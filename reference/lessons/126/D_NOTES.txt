@@ -1,0 +1,132 @@
+D_NOTES, Lesson 126 "Ray queries from a compute shader" (job D, 11 November 2026)
+
+Steps. Old Part 3: Step 7 "The shader" (quick, copy ao.comp), Step 8 "The app" (think), Step 9 Run it. New Part 3, app
+first so that each shader step is seen running: Step 7 "The app" (think, main.cpp, 12 rules in three groups), Step 8
+"The camera's query" (think, shader.comp: the camera, the query, the branch, the hit point, 14 rules in three groups),
+Step 9 "The occlusion rays" (think: the directions, each ray, the colour, 9 rules in three groups), Step 10 Run it.
+Part 1 and 2 keep their numbers (1 to 6). Nothing outside this lesson cites Lesson 126's Steps 7 to 9 (grep of
+lessons/*/lesson.md, the course's fixit/ and practice/). Fixit 126a's page (bundle fixits/126a/page.md, shown in
+Lesson 127's warm-up) named "Lesson 126's ao.comp" in hint 1: now "Lesson 126, Step 9, the rule for the direction"
+(backup /tmp/work-0/d126/fixit126a.page.md.preD).
+
+Shader moved. apps/lesson126/ao.comp deleted from the course (it now holds README.md and expected.spec). Backup:
+/tmp/work-0/d126/given/ao.comp. It is the app's own shader, not a reference, so it does not stay given. The answer's
+shader.comp (steps 8, 9, with a "step 8 until 9" stand-in line) is the given shader without its measurement switches:
+#ifndef SAMPLES / PRIMARY_FLAGS / AO_TMIN / AO_RADIUS and #ifdef FIXED_DIRECTIONS became constants (kSamples, kTmin,
+kRadius) and plain code, and "hit + n * 0.0" became "hit", so that "Compare with mine" shows no mistake switches.
+Measured: the clean shader's frame is byte for byte the given one's (/tmp/work-0/d126127130/x126, cmp), and make.out's
+every number is unchanged (below). reference_apps/lesson126 = answer without markers (checked by diff); backup of the
+folder: /tmp/work-0/d126/reference_apps_lesson126.preD. Other backups there: lesson.md, diagrams.py, README.md,
+expected.spec, answer, sim, renders (.preD).
+
+Scene change (item D c), measured: the two instances stored arrow first (custom index 1), then the floor (custom
+index 0). With the old order a shader reading the instance's own index passed (x126 harness: 0 pixels unlike); with
+the new one it fails, 2 of 7 (variants.out 178-239), and stored floor first it passes (240-249). The reference frame is
+the same in either order (make.out case 9: unlike 0). Lessons that start from this app: 131 copies apps/lesson126's
+main.cpp. Measured: 131's reference app with the arrow stored first, through RunApps on my scratch course: 5 of 5, all
+five stages, out.png byte-identical to the old order's. (The first notes said 131's shaders do not read the custom
+index: wrong. 131's trace.comp, line 21, reads it, rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) * 2u + ...;
+it reads the custom index, not the place in the top level, so the order does not change its picture, as measured.) 132 and 135 replace
+the scene (their own mesh; "take out Lesson 126's arrow and its floor"), so the order does not reach them. 129 measures
+"Lesson 126's floor and arrow" in its own program; not reached.
+
+expected.spec changes (all measured; backup /tmp/work-0/d126/expected.spec.preD):
+- New check 7: region 72 72 88 88 spread 0.0 0.002, "Floor beyond the radius is one even grey". Every pixel of the region
+  is at least 0.320 from the arrow (computed from the geometry), so with radius 0.3 it is 153 whatever the directions:
+  spread 0.0000 for 56 rotations (renders/rotations.out), for 4, 16, 64 and 1,024 rays, fixed directions and the
+  first-hit camera (x126 harness). A radius of 100: spread 0.0086 at least, 13 to 32 pixels darker, in each of 56
+  rotations; variants.out 74-95: 6 of 7, spread 0.0120. It also catches tmin 0 (spread 0.0978, lines 11-63).
+- Check 4, (45, 54): rgb 105 tol 30 -> rgb 92 tol 30. Measured gap: over 56 rotations the pixel is 76, 86, 96 or 105
+  (rotations.out), 92 from 1,024 rays; 76 sat one level inside the old range 75..135, and 7 rays of 16 open (67) would
+  have failed a correct app. The new range 62..122 takes 7 to 12 of 16. No occlusion still fails it (153).
+- Hints rewritten (item S): no code ("geometry == 1u", "ao = open / SAMPLES", "while (...) {}", "(q, true)" gone).
+  Header comment updated. Counts: 6 of 6 -> 7 of 7 everywhere.
+
+Measurements (renders/, shipped with ship_lessons.py 126):
+- measure126.cpp and make.sh read shader.comp from the reference app folder given as the argument (first lines say it
+  needs the maintainer's files, item K); cases by text replacement on the clean shader in place of #defines; the scene
+  stored arrow first; two cases added (8: the camera's first hit with the floor stored first, 9: as written, floor
+  first). Re-run: make.out lines 1-22 differ from the old only in "the reference app's shader.comp" / "as written" for
+  "given"; every number identical; words.out identical; the five pictures byte-identical (cmp).
+- New: a "rotations" mode (make.sh writes renders/rotations.out): 56 rotations (the reference's and 55 from a fixed
+  LCG), each: (45, 54), the mean, the region's spread at 0.3 and at 100, the other checked pixels; then the same with
+  directions uniform over the hemisphere. Result lines 58-63: (45, 54) 76 in 2, 86 in 20, 96 in 24, 105 in 10, 92 from
+  1,024 rays; region spread at 0.3 at most 0.0000, at 100 at least 0.0086 (13 to 32 darker); the other pixels the same
+  in 56 of 56; uniform (45, 54) 96 to 124; the floor beside the arrow, (52, 53)-(75, 64), cosine 0.4341-0.4393, uniform
+  0.4437-0.4491; layer: nothing.
+- variants.py: from the reference app (needs the maintainer's files, said in its docstring), the old 8 variants
+  rewritten as replacements plus 7 new; variants.out (318 lines): unchanged 7/7; tmin 0 3/7; same directions 7/7;
+  radius 100 6/7; four rays 7/7; camera first hit 7/7; arrow's custom index 0 5/7; geometries swapped 5/7; instance id
+  2/7; same floor first 7/7; no occlusion 6/7 ((45, 54) 153); uniform hemisphere 7/7; occlusion rays without
+  TerminateOnFirstHit 7/7; pipeline without set layout stage 4 code 139 after VUID-VkComputePipelineCreateInfo-layout-07988;
+  #version 450 stage 3 "'rayQueryEXT' : undeclared identifier". The last was run alone (ONLY=) and appended.
+
+Tried and not made (item D): a check for the rotation. A region spread of 0 for fixed directions was found
+((37, 56) 4x6), but it depends on the reference's own direction set: 4 or 64 fixed rays spread 0.0745 / 0.0210 there,
+and 1,024 rotated rays 0.0229, so it would judge the pattern, not the mistake. A check that demands grain would fail a
+correct shader with more rays. And cosine weighting: over 126 rotations each way the best region separated the two by
+under 0.007 in brightness, so no check could hold for every rotation (rotations.out's 56 give a gap of 0.0044). Both
+are said on the page (Steps 5, 9) and in the README's "What the checks cannot see". The camera's first-hit flag passes
+here in both instance orders (make.out 7, 8): said, with the specification's sentence (raytraversal.adoc 645-647).
+
+appsim (nice -n 10, FRG_NO_RECORD=1): step 0 stage 2; step 7 stopped at stage 3 ("No .comp ... shader"); step 8 stage 5,
+6 of 7 ((45, 54) 153); step 9 all five stages, 7 of 7. sim/chunks.json and the built page: 0 '"frg/', 0
+'frg/include/frg'. @seen notes written against step-7.txt and step-8.txt. lessons/images/126-step-8.png and
+126-step-9.png are the new sim's (the old 126-step-8.png, the final frame, is overwritten by step 8's).
+
+Page: background Steps 1-5 say "the shader you write" / "the reference app's"; Step 1 gives the two declarations as the
+contract (labelled); Step 1's code calls became names; Steps 2 and 4 show the new make.out lines and rotations.out
+58-60; Step 5's table has the 15 measured rows and a paragraph per passing mistake with its measured reason. New figure
+directions() (Step 9) in diagrams.py; route() renumbered; passes() and hemisphere() reused. README rewritten: the
+contract, both files as requirements in words, the failure table, the passing mistakes. Rule numbers in the README and
+the page agree (16 rays, 0.001, 0.3, 0.57735027, the colours, 0xFF, 100).
+
+Checks: build.sh 126: built; 0 navigation, diagram and prose faults; "mentions flagged: 0"; signatures all found; term
+links read and fixed ([[moves]], [[layout]] twice, [[moved]], [[surface]]); the remaining ones are in their sense. grep:
+no @write, @why, frg/ forms, include list, "copy it", ao.comp. Playwright, all 9 held parts opened: 390 px and 1280 px,
+overflow 0, no wide elements, no broken images, no script errors (/tmp/work-0/d126127130/shots/126-390.png,
+126-1280.png; the directions figure at 390 px scrolls inside its box, item H: shots/f126-0.png). Reference app through
+RunApps on my scratch course with the shipped README and spec: 7 of 7, all five stages.
+
+Could not verify here: Windows/MSVC, another GPU. The Run-it step says the Windows run of 10 November predates the
+changes. Whether another GPU's traversal finds the floor first for a first-hit camera ray is unknown (said).
+
+For the maintainer:
+- lesson.py's app @checks lists left out region checks; the coordinator fixed lesson.py (11 November). Rebuilt: Step 8's
+  list now names "Floor beyond the radius is one even grey" (9 checks), and its note says only what still fails.
+- The independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (11 November, answers REVIEW_D.txt; the coordinator's decision 1)
+Backups of this round: /tmp/work-0/d126/*.preR (lesson.md, README.md, expected.spec, measure126.cpp, make.sh,
+variants.py, variants.out, rotations.out).
+2 [G], taken (decision): new check "Each pixel turns its directions by its own rotation", region 35 56 41 62 spread
+  0.010 1.0. Measured: without the rotation 0.0000, 7 of 8 (variants.out 64-86); with it, 0.0240 or more over the 56
+  rotations, and 0.0555 / 0.0240 / 0.0213 at 4 / 64 / 1,024 rays with the reference's rotation (rotations.out line 63,
+  a new column for every rotation); a PCG hash passes 8 of 8 (351-360). The reviewer measured 0.0204 or more over 151
+  streams and 6 hash families. Step 8 now fails it too (open floor is one grey), 6 of 8: the @checks and @seen notes say
+  so (sim/step-8.txt). Counts 7 -> 8 on the page, in the README and in the Run-it sentence.
+1 [E] Uniform directions: the page and README now give the measured numbers (cosine 0.4341-0.4393, uniform
+  0.4437-0.4491, lighter by 0.004 to 0.015; rotations.out line 62) and why no check is added (about a third of a grey
+  level each side over a large region: too thin for every hash and GPU), and that it can fail: with a PCG hash (45, 54)
+  rgb(124, 124, 124), 7 of 8 (variants.out 361-385); over every rotation uniform puts (45, 54) at 124 for 6.0 per cent
+  (sweep.out). 3 [G] not taken (decision: its margin is about 3 standard deviations).
+4 [E] Four rays: sixteen is now a rule ("sixteen rays; more are fine"), its reason the sweep: four rays leave the
+  (45, 54) check for 2.8 per cent of rotations, sixteen and sixty-four never (sweep.out). The table says four rays pass
+  "with the reference's hash".
+5 [S] Taken: measure126.cpp has a "sweep" mode (the reviewer's method: every pixel traces (45, 54)'s ray with the
+  rotation (x + 0.5, y + 0.5) / 128), and make.sh writes renders/sweep.out: sixteen rays 76 to 115, none outside
+  62 to 122; uniform 6.0 per cent outside; four rays 2.8 per cent; sixty-four none. Same counts as the reviewer's.
+  Step 2 shows it; the colour rule and the spec's why say 76 to 115 over 16,384 rotations.
+6 [S] Taken: the destroy rule's reason has VUID-vkDestroyDevice-device-05137 (text checked in validusage.json),
+  measured: without the loop, stage 4 stops on it (variants.out 386-395). The README says it too.
+7 [S] Taken: "everything else the checks read stayed inside its check".
+8 [S] Taken: the scene-change paragraph above corrected (131's trace.comp reads the custom index).
+expected.spec: the rotation check; the near-arrow check's why (76 to 115 over 16,384 rotations; four rays and uniform
+fail it at 2.8 and 6.0 per cent); header comment. variants.py: three variants added (a PCG hash; the same, uniform;
+no destroy). variants.out re-run whole (395 lines), every line range on the page renumbered from it. The reference
+passes 8 of 8.
+appsim: step 0 stage 2; step 7 stage 3; step 8 stage 5, 6 of 8 ((45, 54) and the rotation's region); step 9 all five
+stages, 8 of 8. chunks.json: no '"frg/'.
+Shipped (ship_lessons.py 126): make.sh, measure126.cpp, rotations.out, sweep.out, variants.out, variants.py. Rebuilt:
+build.sh 126: 0 faults, 0 flagged names, signatures all found; term links in their sense; all 9 held parts open at 390
+and 1280 px, overflow 0, no errors.

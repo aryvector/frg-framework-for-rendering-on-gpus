@@ -1,0 +1,498 @@
+// Generated from the Vulkan registry (vk.xml) by the maintainer bundle's gen_vk_names.py. Do not edit.
+// Names by numeric value, so this compiles against any Vulkan header: an older header just lacks the
+// newer enumerants, and a value this table does not know returns an empty name. MayRepeatInChain, at the end, lists
+// the structures the registry marks allowduplicate, by the same numbers.
+#pragma once
+
+#include <string_view>
+#include <vulkan/vulkan_core.h>
+
+namespace FRG::Core
+{
+
+/// @brief   The name of a VkResult, or an empty view for a value this table does not know.
+[[nodiscard]] constexpr std::string_view NameOf(VkResult value) noexcept
+{
+    switch (static_cast<long long>(value)) {
+    case -1000483000LL: return "VK_ERROR_NOT_ENOUGH_SPACE_KHR";
+    case -1000338000LL: return "VK_ERROR_COMPRESSION_EXHAUSTED_EXT";
+    case -1000299000LL: return "VK_ERROR_INVALID_VIDEO_STD_PARAMETERS_KHR";
+    case -1000298001LL: return "VK_ERROR_NO_PIPELINE_MATCH";
+    case -1000298000LL: return "VK_ERROR_INVALID_PIPELINE_CACHE_DATA";
+    case -1000257000LL: return "VK_ERROR_INVALID_OPAQUE_CAPTURE_ADDRESS";
+    case -1000255000LL: return "VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT";
+    case -1000208000LL: return "VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT";
+    case -1000174001LL: return "VK_ERROR_NOT_PERMITTED";
+    case -1000161000LL: return "VK_ERROR_FRAGMENTATION";
+    case -1000158000LL: return "VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT";
+    case -1000072003LL: return "VK_ERROR_INVALID_EXTERNAL_HANDLE";
+    case -1000069000LL: return "VK_ERROR_OUT_OF_POOL_MEMORY";
+    case -1000023005LL: return "VK_ERROR_VIDEO_STD_VERSION_NOT_SUPPORTED_KHR";
+    case -1000023004LL: return "VK_ERROR_VIDEO_PROFILE_CODEC_NOT_SUPPORTED_KHR";
+    case -1000023003LL: return "VK_ERROR_VIDEO_PROFILE_FORMAT_NOT_SUPPORTED_KHR";
+    case -1000023002LL: return "VK_ERROR_VIDEO_PROFILE_OPERATION_NOT_SUPPORTED_KHR";
+    case -1000023001LL: return "VK_ERROR_VIDEO_PICTURE_LAYOUT_NOT_SUPPORTED_KHR";
+    case -1000023000LL: return "VK_ERROR_IMAGE_USAGE_NOT_SUPPORTED_KHR";
+    case -1000012000LL: return "VK_ERROR_INVALID_SHADER_NV";
+    case -1000011001LL: return "VK_ERROR_VALIDATION_FAILED";
+    case -1000003001LL: return "VK_ERROR_INCOMPATIBLE_DISPLAY_KHR";
+    case -1000001004LL: return "VK_ERROR_OUT_OF_DATE_KHR";
+    case -1000000001LL: return "VK_ERROR_NATIVE_WINDOW_IN_USE_KHR";
+    case -1000000000LL: return "VK_ERROR_SURFACE_LOST_KHR";
+    case -13LL: return "VK_ERROR_UNKNOWN";
+    case -12LL: return "VK_ERROR_FRAGMENTED_POOL";
+    case -11LL: return "VK_ERROR_FORMAT_NOT_SUPPORTED";
+    case -10LL: return "VK_ERROR_TOO_MANY_OBJECTS";
+    case -9LL: return "VK_ERROR_INCOMPATIBLE_DRIVER";
+    case -8LL: return "VK_ERROR_FEATURE_NOT_PRESENT";
+    case -7LL: return "VK_ERROR_EXTENSION_NOT_PRESENT";
+    case -6LL: return "VK_ERROR_LAYER_NOT_PRESENT";
+    case -5LL: return "VK_ERROR_MEMORY_MAP_FAILED";
+    case -4LL: return "VK_ERROR_DEVICE_LOST";
+    case -3LL: return "VK_ERROR_INITIALIZATION_FAILED";
+    case -2LL: return "VK_ERROR_OUT_OF_DEVICE_MEMORY";
+    case -1LL: return "VK_ERROR_OUT_OF_HOST_MEMORY";
+    case 0LL: return "VK_SUCCESS";
+    case 1LL: return "VK_NOT_READY";
+    case 2LL: return "VK_TIMEOUT";
+    case 3LL: return "VK_EVENT_SET";
+    case 4LL: return "VK_EVENT_RESET";
+    case 5LL: return "VK_INCOMPLETE";
+    case 1000001003LL: return "VK_SUBOPTIMAL_KHR";
+    case 1000268000LL: return "VK_THREAD_IDLE_KHR";
+    case 1000268001LL: return "VK_THREAD_DONE_KHR";
+    case 1000268002LL: return "VK_OPERATION_DEFERRED_KHR";
+    case 1000268003LL: return "VK_OPERATION_NOT_DEFERRED_KHR";
+    case 1000297000LL: return "VK_PIPELINE_COMPILE_REQUIRED";
+    case 1000482000LL: return "VK_INCOMPATIBLE_SHADER_BINARY_EXT";
+    case 1000483000LL: return "VK_PIPELINE_BINARY_MISSING_KHR";
+    default: return {};
+    }
+}
+
+/// @brief   The name of a VkFormat, or an empty view for a value this table does not know.
+[[nodiscard]] constexpr std::string_view NameOf(VkFormat value) noexcept
+{
+    switch (static_cast<long long>(value)) {
+    case 0LL: return "VK_FORMAT_UNDEFINED";
+    case 1LL: return "VK_FORMAT_R4G4_UNORM_PACK8";
+    case 2LL: return "VK_FORMAT_R4G4B4A4_UNORM_PACK16";
+    case 3LL: return "VK_FORMAT_B4G4R4A4_UNORM_PACK16";
+    case 4LL: return "VK_FORMAT_R5G6B5_UNORM_PACK16";
+    case 5LL: return "VK_FORMAT_B5G6R5_UNORM_PACK16";
+    case 6LL: return "VK_FORMAT_R5G5B5A1_UNORM_PACK16";
+    case 7LL: return "VK_FORMAT_B5G5R5A1_UNORM_PACK16";
+    case 8LL: return "VK_FORMAT_A1R5G5B5_UNORM_PACK16";
+    case 9LL: return "VK_FORMAT_R8_UNORM";
+    case 10LL: return "VK_FORMAT_R8_SNORM";
+    case 11LL: return "VK_FORMAT_R8_USCALED";
+    case 12LL: return "VK_FORMAT_R8_SSCALED";
+    case 13LL: return "VK_FORMAT_R8_UINT";
+    case 14LL: return "VK_FORMAT_R8_SINT";
+    case 15LL: return "VK_FORMAT_R8_SRGB";
+    case 16LL: return "VK_FORMAT_R8G8_UNORM";
+    case 17LL: return "VK_FORMAT_R8G8_SNORM";
+    case 18LL: return "VK_FORMAT_R8G8_USCALED";
+    case 19LL: return "VK_FORMAT_R8G8_SSCALED";
+    case 20LL: return "VK_FORMAT_R8G8_UINT";
+    case 21LL: return "VK_FORMAT_R8G8_SINT";
+    case 22LL: return "VK_FORMAT_R8G8_SRGB";
+    case 23LL: return "VK_FORMAT_R8G8B8_UNORM";
+    case 24LL: return "VK_FORMAT_R8G8B8_SNORM";
+    case 25LL: return "VK_FORMAT_R8G8B8_USCALED";
+    case 26LL: return "VK_FORMAT_R8G8B8_SSCALED";
+    case 27LL: return "VK_FORMAT_R8G8B8_UINT";
+    case 28LL: return "VK_FORMAT_R8G8B8_SINT";
+    case 29LL: return "VK_FORMAT_R8G8B8_SRGB";
+    case 30LL: return "VK_FORMAT_B8G8R8_UNORM";
+    case 31LL: return "VK_FORMAT_B8G8R8_SNORM";
+    case 32LL: return "VK_FORMAT_B8G8R8_USCALED";
+    case 33LL: return "VK_FORMAT_B8G8R8_SSCALED";
+    case 34LL: return "VK_FORMAT_B8G8R8_UINT";
+    case 35LL: return "VK_FORMAT_B8G8R8_SINT";
+    case 36LL: return "VK_FORMAT_B8G8R8_SRGB";
+    case 37LL: return "VK_FORMAT_R8G8B8A8_UNORM";
+    case 38LL: return "VK_FORMAT_R8G8B8A8_SNORM";
+    case 39LL: return "VK_FORMAT_R8G8B8A8_USCALED";
+    case 40LL: return "VK_FORMAT_R8G8B8A8_SSCALED";
+    case 41LL: return "VK_FORMAT_R8G8B8A8_UINT";
+    case 42LL: return "VK_FORMAT_R8G8B8A8_SINT";
+    case 43LL: return "VK_FORMAT_R8G8B8A8_SRGB";
+    case 44LL: return "VK_FORMAT_B8G8R8A8_UNORM";
+    case 45LL: return "VK_FORMAT_B8G8R8A8_SNORM";
+    case 46LL: return "VK_FORMAT_B8G8R8A8_USCALED";
+    case 47LL: return "VK_FORMAT_B8G8R8A8_SSCALED";
+    case 48LL: return "VK_FORMAT_B8G8R8A8_UINT";
+    case 49LL: return "VK_FORMAT_B8G8R8A8_SINT";
+    case 50LL: return "VK_FORMAT_B8G8R8A8_SRGB";
+    case 51LL: return "VK_FORMAT_A8B8G8R8_UNORM_PACK32";
+    case 52LL: return "VK_FORMAT_A8B8G8R8_SNORM_PACK32";
+    case 53LL: return "VK_FORMAT_A8B8G8R8_USCALED_PACK32";
+    case 54LL: return "VK_FORMAT_A8B8G8R8_SSCALED_PACK32";
+    case 55LL: return "VK_FORMAT_A8B8G8R8_UINT_PACK32";
+    case 56LL: return "VK_FORMAT_A8B8G8R8_SINT_PACK32";
+    case 57LL: return "VK_FORMAT_A8B8G8R8_SRGB_PACK32";
+    case 58LL: return "VK_FORMAT_A2R10G10B10_UNORM_PACK32";
+    case 59LL: return "VK_FORMAT_A2R10G10B10_SNORM_PACK32";
+    case 60LL: return "VK_FORMAT_A2R10G10B10_USCALED_PACK32";
+    case 61LL: return "VK_FORMAT_A2R10G10B10_SSCALED_PACK32";
+    case 62LL: return "VK_FORMAT_A2R10G10B10_UINT_PACK32";
+    case 63LL: return "VK_FORMAT_A2R10G10B10_SINT_PACK32";
+    case 64LL: return "VK_FORMAT_A2B10G10R10_UNORM_PACK32";
+    case 65LL: return "VK_FORMAT_A2B10G10R10_SNORM_PACK32";
+    case 66LL: return "VK_FORMAT_A2B10G10R10_USCALED_PACK32";
+    case 67LL: return "VK_FORMAT_A2B10G10R10_SSCALED_PACK32";
+    case 68LL: return "VK_FORMAT_A2B10G10R10_UINT_PACK32";
+    case 69LL: return "VK_FORMAT_A2B10G10R10_SINT_PACK32";
+    case 70LL: return "VK_FORMAT_R16_UNORM";
+    case 71LL: return "VK_FORMAT_R16_SNORM";
+    case 72LL: return "VK_FORMAT_R16_USCALED";
+    case 73LL: return "VK_FORMAT_R16_SSCALED";
+    case 74LL: return "VK_FORMAT_R16_UINT";
+    case 75LL: return "VK_FORMAT_R16_SINT";
+    case 76LL: return "VK_FORMAT_R16_SFLOAT";
+    case 77LL: return "VK_FORMAT_R16G16_UNORM";
+    case 78LL: return "VK_FORMAT_R16G16_SNORM";
+    case 79LL: return "VK_FORMAT_R16G16_USCALED";
+    case 80LL: return "VK_FORMAT_R16G16_SSCALED";
+    case 81LL: return "VK_FORMAT_R16G16_UINT";
+    case 82LL: return "VK_FORMAT_R16G16_SINT";
+    case 83LL: return "VK_FORMAT_R16G16_SFLOAT";
+    case 84LL: return "VK_FORMAT_R16G16B16_UNORM";
+    case 85LL: return "VK_FORMAT_R16G16B16_SNORM";
+    case 86LL: return "VK_FORMAT_R16G16B16_USCALED";
+    case 87LL: return "VK_FORMAT_R16G16B16_SSCALED";
+    case 88LL: return "VK_FORMAT_R16G16B16_UINT";
+    case 89LL: return "VK_FORMAT_R16G16B16_SINT";
+    case 90LL: return "VK_FORMAT_R16G16B16_SFLOAT";
+    case 91LL: return "VK_FORMAT_R16G16B16A16_UNORM";
+    case 92LL: return "VK_FORMAT_R16G16B16A16_SNORM";
+    case 93LL: return "VK_FORMAT_R16G16B16A16_USCALED";
+    case 94LL: return "VK_FORMAT_R16G16B16A16_SSCALED";
+    case 95LL: return "VK_FORMAT_R16G16B16A16_UINT";
+    case 96LL: return "VK_FORMAT_R16G16B16A16_SINT";
+    case 97LL: return "VK_FORMAT_R16G16B16A16_SFLOAT";
+    case 98LL: return "VK_FORMAT_R32_UINT";
+    case 99LL: return "VK_FORMAT_R32_SINT";
+    case 100LL: return "VK_FORMAT_R32_SFLOAT";
+    case 101LL: return "VK_FORMAT_R32G32_UINT";
+    case 102LL: return "VK_FORMAT_R32G32_SINT";
+    case 103LL: return "VK_FORMAT_R32G32_SFLOAT";
+    case 104LL: return "VK_FORMAT_R32G32B32_UINT";
+    case 105LL: return "VK_FORMAT_R32G32B32_SINT";
+    case 106LL: return "VK_FORMAT_R32G32B32_SFLOAT";
+    case 107LL: return "VK_FORMAT_R32G32B32A32_UINT";
+    case 108LL: return "VK_FORMAT_R32G32B32A32_SINT";
+    case 109LL: return "VK_FORMAT_R32G32B32A32_SFLOAT";
+    case 110LL: return "VK_FORMAT_R64_UINT";
+    case 111LL: return "VK_FORMAT_R64_SINT";
+    case 112LL: return "VK_FORMAT_R64_SFLOAT";
+    case 113LL: return "VK_FORMAT_R64G64_UINT";
+    case 114LL: return "VK_FORMAT_R64G64_SINT";
+    case 115LL: return "VK_FORMAT_R64G64_SFLOAT";
+    case 116LL: return "VK_FORMAT_R64G64B64_UINT";
+    case 117LL: return "VK_FORMAT_R64G64B64_SINT";
+    case 118LL: return "VK_FORMAT_R64G64B64_SFLOAT";
+    case 119LL: return "VK_FORMAT_R64G64B64A64_UINT";
+    case 120LL: return "VK_FORMAT_R64G64B64A64_SINT";
+    case 121LL: return "VK_FORMAT_R64G64B64A64_SFLOAT";
+    case 122LL: return "VK_FORMAT_B10G11R11_UFLOAT_PACK32";
+    case 123LL: return "VK_FORMAT_E5B9G9R9_UFLOAT_PACK32";
+    case 124LL: return "VK_FORMAT_D16_UNORM";
+    case 125LL: return "VK_FORMAT_X8_D24_UNORM_PACK32";
+    case 126LL: return "VK_FORMAT_D32_SFLOAT";
+    case 127LL: return "VK_FORMAT_S8_UINT";
+    case 128LL: return "VK_FORMAT_D16_UNORM_S8_UINT";
+    case 129LL: return "VK_FORMAT_D24_UNORM_S8_UINT";
+    case 130LL: return "VK_FORMAT_D32_SFLOAT_S8_UINT";
+    case 131LL: return "VK_FORMAT_BC1_RGB_UNORM_BLOCK";
+    case 132LL: return "VK_FORMAT_BC1_RGB_SRGB_BLOCK";
+    case 133LL: return "VK_FORMAT_BC1_RGBA_UNORM_BLOCK";
+    case 134LL: return "VK_FORMAT_BC1_RGBA_SRGB_BLOCK";
+    case 135LL: return "VK_FORMAT_BC2_UNORM_BLOCK";
+    case 136LL: return "VK_FORMAT_BC2_SRGB_BLOCK";
+    case 137LL: return "VK_FORMAT_BC3_UNORM_BLOCK";
+    case 138LL: return "VK_FORMAT_BC3_SRGB_BLOCK";
+    case 139LL: return "VK_FORMAT_BC4_UNORM_BLOCK";
+    case 140LL: return "VK_FORMAT_BC4_SNORM_BLOCK";
+    case 141LL: return "VK_FORMAT_BC5_UNORM_BLOCK";
+    case 142LL: return "VK_FORMAT_BC5_SNORM_BLOCK";
+    case 143LL: return "VK_FORMAT_BC6H_UFLOAT_BLOCK";
+    case 144LL: return "VK_FORMAT_BC6H_SFLOAT_BLOCK";
+    case 145LL: return "VK_FORMAT_BC7_UNORM_BLOCK";
+    case 146LL: return "VK_FORMAT_BC7_SRGB_BLOCK";
+    case 147LL: return "VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK";
+    case 148LL: return "VK_FORMAT_ETC2_R8G8B8_SRGB_BLOCK";
+    case 149LL: return "VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK";
+    case 150LL: return "VK_FORMAT_ETC2_R8G8B8A1_SRGB_BLOCK";
+    case 151LL: return "VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK";
+    case 152LL: return "VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK";
+    case 153LL: return "VK_FORMAT_EAC_R11_UNORM_BLOCK";
+    case 154LL: return "VK_FORMAT_EAC_R11_SNORM_BLOCK";
+    case 155LL: return "VK_FORMAT_EAC_R11G11_UNORM_BLOCK";
+    case 156LL: return "VK_FORMAT_EAC_R11G11_SNORM_BLOCK";
+    case 157LL: return "VK_FORMAT_ASTC_4x4_UNORM_BLOCK";
+    case 158LL: return "VK_FORMAT_ASTC_4x4_SRGB_BLOCK";
+    case 159LL: return "VK_FORMAT_ASTC_5x4_UNORM_BLOCK";
+    case 160LL: return "VK_FORMAT_ASTC_5x4_SRGB_BLOCK";
+    case 161LL: return "VK_FORMAT_ASTC_5x5_UNORM_BLOCK";
+    case 162LL: return "VK_FORMAT_ASTC_5x5_SRGB_BLOCK";
+    case 163LL: return "VK_FORMAT_ASTC_6x5_UNORM_BLOCK";
+    case 164LL: return "VK_FORMAT_ASTC_6x5_SRGB_BLOCK";
+    case 165LL: return "VK_FORMAT_ASTC_6x6_UNORM_BLOCK";
+    case 166LL: return "VK_FORMAT_ASTC_6x6_SRGB_BLOCK";
+    case 167LL: return "VK_FORMAT_ASTC_8x5_UNORM_BLOCK";
+    case 168LL: return "VK_FORMAT_ASTC_8x5_SRGB_BLOCK";
+    case 169LL: return "VK_FORMAT_ASTC_8x6_UNORM_BLOCK";
+    case 170LL: return "VK_FORMAT_ASTC_8x6_SRGB_BLOCK";
+    case 171LL: return "VK_FORMAT_ASTC_8x8_UNORM_BLOCK";
+    case 172LL: return "VK_FORMAT_ASTC_8x8_SRGB_BLOCK";
+    case 173LL: return "VK_FORMAT_ASTC_10x5_UNORM_BLOCK";
+    case 174LL: return "VK_FORMAT_ASTC_10x5_SRGB_BLOCK";
+    case 175LL: return "VK_FORMAT_ASTC_10x6_UNORM_BLOCK";
+    case 176LL: return "VK_FORMAT_ASTC_10x6_SRGB_BLOCK";
+    case 177LL: return "VK_FORMAT_ASTC_10x8_UNORM_BLOCK";
+    case 178LL: return "VK_FORMAT_ASTC_10x8_SRGB_BLOCK";
+    case 179LL: return "VK_FORMAT_ASTC_10x10_UNORM_BLOCK";
+    case 180LL: return "VK_FORMAT_ASTC_10x10_SRGB_BLOCK";
+    case 181LL: return "VK_FORMAT_ASTC_12x10_UNORM_BLOCK";
+    case 182LL: return "VK_FORMAT_ASTC_12x10_SRGB_BLOCK";
+    case 183LL: return "VK_FORMAT_ASTC_12x12_UNORM_BLOCK";
+    case 184LL: return "VK_FORMAT_ASTC_12x12_SRGB_BLOCK";
+    case 1000054000LL: return "VK_FORMAT_PVRTC1_2BPP_UNORM_BLOCK_IMG";
+    case 1000054001LL: return "VK_FORMAT_PVRTC1_4BPP_UNORM_BLOCK_IMG";
+    case 1000054002LL: return "VK_FORMAT_PVRTC2_2BPP_UNORM_BLOCK_IMG";
+    case 1000054003LL: return "VK_FORMAT_PVRTC2_4BPP_UNORM_BLOCK_IMG";
+    case 1000054004LL: return "VK_FORMAT_PVRTC1_2BPP_SRGB_BLOCK_IMG";
+    case 1000054005LL: return "VK_FORMAT_PVRTC1_4BPP_SRGB_BLOCK_IMG";
+    case 1000054006LL: return "VK_FORMAT_PVRTC2_2BPP_SRGB_BLOCK_IMG";
+    case 1000054007LL: return "VK_FORMAT_PVRTC2_4BPP_SRGB_BLOCK_IMG";
+    case 1000066000LL: return "VK_FORMAT_ASTC_4x4_SFLOAT_BLOCK";
+    case 1000066001LL: return "VK_FORMAT_ASTC_5x4_SFLOAT_BLOCK";
+    case 1000066002LL: return "VK_FORMAT_ASTC_5x5_SFLOAT_BLOCK";
+    case 1000066003LL: return "VK_FORMAT_ASTC_6x5_SFLOAT_BLOCK";
+    case 1000066004LL: return "VK_FORMAT_ASTC_6x6_SFLOAT_BLOCK";
+    case 1000066005LL: return "VK_FORMAT_ASTC_8x5_SFLOAT_BLOCK";
+    case 1000066006LL: return "VK_FORMAT_ASTC_8x6_SFLOAT_BLOCK";
+    case 1000066007LL: return "VK_FORMAT_ASTC_8x8_SFLOAT_BLOCK";
+    case 1000066008LL: return "VK_FORMAT_ASTC_10x5_SFLOAT_BLOCK";
+    case 1000066009LL: return "VK_FORMAT_ASTC_10x6_SFLOAT_BLOCK";
+    case 1000066010LL: return "VK_FORMAT_ASTC_10x8_SFLOAT_BLOCK";
+    case 1000066011LL: return "VK_FORMAT_ASTC_10x10_SFLOAT_BLOCK";
+    case 1000066012LL: return "VK_FORMAT_ASTC_12x10_SFLOAT_BLOCK";
+    case 1000066013LL: return "VK_FORMAT_ASTC_12x12_SFLOAT_BLOCK";
+    case 1000156000LL: return "VK_FORMAT_G8B8G8R8_422_UNORM";
+    case 1000156001LL: return "VK_FORMAT_B8G8R8G8_422_UNORM";
+    case 1000156002LL: return "VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM";
+    case 1000156003LL: return "VK_FORMAT_G8_B8R8_2PLANE_420_UNORM";
+    case 1000156004LL: return "VK_FORMAT_G8_B8_R8_3PLANE_422_UNORM";
+    case 1000156005LL: return "VK_FORMAT_G8_B8R8_2PLANE_422_UNORM";
+    case 1000156006LL: return "VK_FORMAT_G8_B8_R8_3PLANE_444_UNORM";
+    case 1000156007LL: return "VK_FORMAT_R10X6_UNORM_PACK16";
+    case 1000156008LL: return "VK_FORMAT_R10X6G10X6_UNORM_2PACK16";
+    case 1000156009LL: return "VK_FORMAT_R10X6G10X6B10X6A10X6_UNORM_4PACK16";
+    case 1000156010LL: return "VK_FORMAT_G10X6B10X6G10X6R10X6_422_UNORM_4PACK16";
+    case 1000156011LL: return "VK_FORMAT_B10X6G10X6R10X6G10X6_422_UNORM_4PACK16";
+    case 1000156012LL: return "VK_FORMAT_G10X6_B10X6_R10X6_3PLANE_420_UNORM_3PACK16";
+    case 1000156013LL: return "VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16";
+    case 1000156014LL: return "VK_FORMAT_G10X6_B10X6_R10X6_3PLANE_422_UNORM_3PACK16";
+    case 1000156015LL: return "VK_FORMAT_G10X6_B10X6R10X6_2PLANE_422_UNORM_3PACK16";
+    case 1000156016LL: return "VK_FORMAT_G10X6_B10X6_R10X6_3PLANE_444_UNORM_3PACK16";
+    case 1000156017LL: return "VK_FORMAT_R12X4_UNORM_PACK16";
+    case 1000156018LL: return "VK_FORMAT_R12X4G12X4_UNORM_2PACK16";
+    case 1000156019LL: return "VK_FORMAT_R12X4G12X4B12X4A12X4_UNORM_4PACK16";
+    case 1000156020LL: return "VK_FORMAT_G12X4B12X4G12X4R12X4_422_UNORM_4PACK16";
+    case 1000156021LL: return "VK_FORMAT_B12X4G12X4R12X4G12X4_422_UNORM_4PACK16";
+    case 1000156022LL: return "VK_FORMAT_G12X4_B12X4_R12X4_3PLANE_420_UNORM_3PACK16";
+    case 1000156023LL: return "VK_FORMAT_G12X4_B12X4R12X4_2PLANE_420_UNORM_3PACK16";
+    case 1000156024LL: return "VK_FORMAT_G12X4_B12X4_R12X4_3PLANE_422_UNORM_3PACK16";
+    case 1000156025LL: return "VK_FORMAT_G12X4_B12X4R12X4_2PLANE_422_UNORM_3PACK16";
+    case 1000156026LL: return "VK_FORMAT_G12X4_B12X4_R12X4_3PLANE_444_UNORM_3PACK16";
+    case 1000156027LL: return "VK_FORMAT_G16B16G16R16_422_UNORM";
+    case 1000156028LL: return "VK_FORMAT_B16G16R16G16_422_UNORM";
+    case 1000156029LL: return "VK_FORMAT_G16_B16_R16_3PLANE_420_UNORM";
+    case 1000156030LL: return "VK_FORMAT_G16_B16R16_2PLANE_420_UNORM";
+    case 1000156031LL: return "VK_FORMAT_G16_B16_R16_3PLANE_422_UNORM";
+    case 1000156032LL: return "VK_FORMAT_G16_B16R16_2PLANE_422_UNORM";
+    case 1000156033LL: return "VK_FORMAT_G16_B16_R16_3PLANE_444_UNORM";
+    case 1000288000LL: return "VK_FORMAT_ASTC_3x3x3_UNORM_BLOCK_EXT";
+    case 1000288001LL: return "VK_FORMAT_ASTC_3x3x3_SRGB_BLOCK_EXT";
+    case 1000288002LL: return "VK_FORMAT_ASTC_3x3x3_SFLOAT_BLOCK_EXT";
+    case 1000288003LL: return "VK_FORMAT_ASTC_4x3x3_UNORM_BLOCK_EXT";
+    case 1000288004LL: return "VK_FORMAT_ASTC_4x3x3_SRGB_BLOCK_EXT";
+    case 1000288005LL: return "VK_FORMAT_ASTC_4x3x3_SFLOAT_BLOCK_EXT";
+    case 1000288006LL: return "VK_FORMAT_ASTC_4x4x3_UNORM_BLOCK_EXT";
+    case 1000288007LL: return "VK_FORMAT_ASTC_4x4x3_SRGB_BLOCK_EXT";
+    case 1000288008LL: return "VK_FORMAT_ASTC_4x4x3_SFLOAT_BLOCK_EXT";
+    case 1000288009LL: return "VK_FORMAT_ASTC_4x4x4_UNORM_BLOCK_EXT";
+    case 1000288010LL: return "VK_FORMAT_ASTC_4x4x4_SRGB_BLOCK_EXT";
+    case 1000288011LL: return "VK_FORMAT_ASTC_4x4x4_SFLOAT_BLOCK_EXT";
+    case 1000288012LL: return "VK_FORMAT_ASTC_5x4x4_UNORM_BLOCK_EXT";
+    case 1000288013LL: return "VK_FORMAT_ASTC_5x4x4_SRGB_BLOCK_EXT";
+    case 1000288014LL: return "VK_FORMAT_ASTC_5x4x4_SFLOAT_BLOCK_EXT";
+    case 1000288015LL: return "VK_FORMAT_ASTC_5x5x4_UNORM_BLOCK_EXT";
+    case 1000288016LL: return "VK_FORMAT_ASTC_5x5x4_SRGB_BLOCK_EXT";
+    case 1000288017LL: return "VK_FORMAT_ASTC_5x5x4_SFLOAT_BLOCK_EXT";
+    case 1000288018LL: return "VK_FORMAT_ASTC_5x5x5_UNORM_BLOCK_EXT";
+    case 1000288019LL: return "VK_FORMAT_ASTC_5x5x5_SRGB_BLOCK_EXT";
+    case 1000288020LL: return "VK_FORMAT_ASTC_5x5x5_SFLOAT_BLOCK_EXT";
+    case 1000288021LL: return "VK_FORMAT_ASTC_6x5x5_UNORM_BLOCK_EXT";
+    case 1000288022LL: return "VK_FORMAT_ASTC_6x5x5_SRGB_BLOCK_EXT";
+    case 1000288023LL: return "VK_FORMAT_ASTC_6x5x5_SFLOAT_BLOCK_EXT";
+    case 1000288024LL: return "VK_FORMAT_ASTC_6x6x5_UNORM_BLOCK_EXT";
+    case 1000288025LL: return "VK_FORMAT_ASTC_6x6x5_SRGB_BLOCK_EXT";
+    case 1000288026LL: return "VK_FORMAT_ASTC_6x6x5_SFLOAT_BLOCK_EXT";
+    case 1000288027LL: return "VK_FORMAT_ASTC_6x6x6_UNORM_BLOCK_EXT";
+    case 1000288028LL: return "VK_FORMAT_ASTC_6x6x6_SRGB_BLOCK_EXT";
+    case 1000288029LL: return "VK_FORMAT_ASTC_6x6x6_SFLOAT_BLOCK_EXT";
+    case 1000330000LL: return "VK_FORMAT_G8_B8R8_2PLANE_444_UNORM";
+    case 1000330001LL: return "VK_FORMAT_G10X6_B10X6R10X6_2PLANE_444_UNORM_3PACK16";
+    case 1000330002LL: return "VK_FORMAT_G12X4_B12X4R12X4_2PLANE_444_UNORM_3PACK16";
+    case 1000330003LL: return "VK_FORMAT_G16_B16R16_2PLANE_444_UNORM";
+    case 1000340000LL: return "VK_FORMAT_A4R4G4B4_UNORM_PACK16";
+    case 1000340001LL: return "VK_FORMAT_A4B4G4R4_UNORM_PACK16";
+    case 1000460000LL: return "VK_FORMAT_R8_BOOL_ARM";
+    case 1000460001LL: return "VK_FORMAT_R16_SFLOAT_FPENCODING_BFLOAT16_ARM";
+    case 1000460002LL: return "VK_FORMAT_R8_SFLOAT_FPENCODING_FLOAT8E4M3_ARM";
+    case 1000460003LL: return "VK_FORMAT_R8_SFLOAT_FPENCODING_FLOAT8E5M2_ARM";
+    case 1000464000LL: return "VK_FORMAT_R16G16_SFIXED5_NV";
+    case 1000470000LL: return "VK_FORMAT_A1B5G5R5_UNORM_PACK16";
+    case 1000470001LL: return "VK_FORMAT_A8_UNORM";
+    case 1000609000LL: return "VK_FORMAT_R10X6_UINT_PACK16_ARM";
+    case 1000609001LL: return "VK_FORMAT_R10X6G10X6_UINT_2PACK16_ARM";
+    case 1000609002LL: return "VK_FORMAT_R10X6G10X6B10X6A10X6_UINT_4PACK16_ARM";
+    case 1000609003LL: return "VK_FORMAT_R12X4_UINT_PACK16_ARM";
+    case 1000609004LL: return "VK_FORMAT_R12X4G12X4_UINT_2PACK16_ARM";
+    case 1000609005LL: return "VK_FORMAT_R12X4G12X4B12X4A12X4_UINT_4PACK16_ARM";
+    case 1000609006LL: return "VK_FORMAT_R14X2_UINT_PACK16_ARM";
+    case 1000609007LL: return "VK_FORMAT_R14X2G14X2_UINT_2PACK16_ARM";
+    case 1000609008LL: return "VK_FORMAT_R14X2G14X2B14X2A14X2_UINT_4PACK16_ARM";
+    case 1000609009LL: return "VK_FORMAT_R14X2_UNORM_PACK16_ARM";
+    case 1000609010LL: return "VK_FORMAT_R14X2G14X2_UNORM_2PACK16_ARM";
+    case 1000609011LL: return "VK_FORMAT_R14X2G14X2B14X2A14X2_UNORM_4PACK16_ARM";
+    case 1000609012LL: return "VK_FORMAT_G14X2_B14X2R14X2_2PLANE_420_UNORM_3PACK16_ARM";
+    case 1000609013LL: return "VK_FORMAT_G14X2_B14X2R14X2_2PLANE_422_UNORM_3PACK16_ARM";
+    default: return {};
+    }
+}
+
+/// @brief   The name of a VkPresentModeKHR, or an empty view for a value this table does not know.
+[[nodiscard]] constexpr std::string_view NameOf(VkPresentModeKHR value) noexcept
+{
+    switch (static_cast<long long>(value)) {
+    case 0LL: return "VK_PRESENT_MODE_IMMEDIATE_KHR";
+    case 1LL: return "VK_PRESENT_MODE_MAILBOX_KHR";
+    case 2LL: return "VK_PRESENT_MODE_FIFO_KHR";
+    case 3LL: return "VK_PRESENT_MODE_FIFO_RELAXED_KHR";
+    case 1000111000LL: return "VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_KHR";
+    case 1000111001LL: return "VK_PRESENT_MODE_SHARED_CONTINUOUS_REFRESH_KHR";
+    case 1000361000LL: return "VK_PRESENT_MODE_FIFO_LATEST_READY_KHR";
+    default: return {};
+    }
+}
+
+/// @brief   The name of a VkColorSpaceKHR, or an empty view for a value this table does not know.
+[[nodiscard]] constexpr std::string_view NameOf(VkColorSpaceKHR value) noexcept
+{
+    switch (static_cast<long long>(value)) {
+    case 0LL: return "VK_COLOR_SPACE_SRGB_NONLINEAR_KHR";
+    case 1000104001LL: return "VK_COLOR_SPACE_DISPLAY_P3_NONLINEAR_EXT";
+    case 1000104002LL: return "VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT";
+    case 1000104003LL: return "VK_COLOR_SPACE_DISPLAY_P3_LINEAR_EXT";
+    case 1000104004LL: return "VK_COLOR_SPACE_DCI_P3_NONLINEAR_EXT";
+    case 1000104005LL: return "VK_COLOR_SPACE_BT709_LINEAR_EXT";
+    case 1000104006LL: return "VK_COLOR_SPACE_BT709_NONLINEAR_EXT";
+    case 1000104007LL: return "VK_COLOR_SPACE_BT2020_LINEAR_EXT";
+    case 1000104008LL: return "VK_COLOR_SPACE_HDR10_ST2084_EXT";
+    case 1000104009LL: return "VK_COLOR_SPACE_DOLBYVISION_EXT";
+    case 1000104010LL: return "VK_COLOR_SPACE_HDR10_HLG_EXT";
+    case 1000104011LL: return "VK_COLOR_SPACE_ADOBERGB_LINEAR_EXT";
+    case 1000104012LL: return "VK_COLOR_SPACE_ADOBERGB_NONLINEAR_EXT";
+    case 1000104013LL: return "VK_COLOR_SPACE_PASS_THROUGH_EXT";
+    case 1000104014LL: return "VK_COLOR_SPACE_EXTENDED_SRGB_NONLINEAR_EXT";
+    case 1000213000LL: return "VK_COLOR_SPACE_DISPLAY_NATIVE_AMD";
+    default: return {};
+    }
+}
+
+/// @brief   The name of a VkPhysicalDeviceType, or an empty view for a value this table does not know.
+[[nodiscard]] constexpr std::string_view NameOf(VkPhysicalDeviceType value) noexcept
+{
+    switch (static_cast<long long>(value)) {
+    case 0LL: return "VK_PHYSICAL_DEVICE_TYPE_OTHER";
+    case 1LL: return "VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU";
+    case 2LL: return "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU";
+    case 3LL: return "VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU";
+    case 4LL: return "VK_PHYSICAL_DEVICE_TYPE_CPU";
+    default: return {};
+    }
+}
+
+/// @brief   The name of a VkImageLayout, or an empty view for a value this table does not know.
+[[nodiscard]] constexpr std::string_view NameOf(VkImageLayout value) noexcept
+{
+    switch (static_cast<long long>(value)) {
+    case 0LL: return "VK_IMAGE_LAYOUT_UNDEFINED";
+    case 1LL: return "VK_IMAGE_LAYOUT_GENERAL";
+    case 2LL: return "VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL";
+    case 3LL: return "VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL";
+    case 4LL: return "VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL";
+    case 5LL: return "VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL";
+    case 6LL: return "VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL";
+    case 7LL: return "VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL";
+    case 8LL: return "VK_IMAGE_LAYOUT_PREINITIALIZED";
+    case 1000001002LL: return "VK_IMAGE_LAYOUT_PRESENT_SRC_KHR";
+    case 1000024000LL: return "VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR";
+    case 1000024001LL: return "VK_IMAGE_LAYOUT_VIDEO_DECODE_SRC_KHR";
+    case 1000024002LL: return "VK_IMAGE_LAYOUT_VIDEO_DECODE_DPB_KHR";
+    case 1000111000LL: return "VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR";
+    case 1000117000LL: return "VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL";
+    case 1000117001LL: return "VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_STENCIL_READ_ONLY_OPTIMAL";
+    case 1000164003LL: return "VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR";
+    case 1000218000LL: return "VK_IMAGE_LAYOUT_FRAGMENT_DENSITY_MAP_OPTIMAL_EXT";
+    case 1000232000LL: return "VK_IMAGE_LAYOUT_RENDERING_LOCAL_READ";
+    case 1000241000LL: return "VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL";
+    case 1000241001LL: return "VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL";
+    case 1000241002LL: return "VK_IMAGE_LAYOUT_STENCIL_ATTACHMENT_OPTIMAL";
+    case 1000241003LL: return "VK_IMAGE_LAYOUT_STENCIL_READ_ONLY_OPTIMAL";
+    case 1000299000LL: return "VK_IMAGE_LAYOUT_VIDEO_ENCODE_DST_KHR";
+    case 1000299001LL: return "VK_IMAGE_LAYOUT_VIDEO_ENCODE_SRC_KHR";
+    case 1000299002LL: return "VK_IMAGE_LAYOUT_VIDEO_ENCODE_DPB_KHR";
+    case 1000314000LL: return "VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL";
+    case 1000314001LL: return "VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL";
+    case 1000339000LL: return "VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT";
+    case 1000460000LL: return "VK_IMAGE_LAYOUT_TENSOR_ALIASING_ARM";
+    case 1000553000LL: return "VK_IMAGE_LAYOUT_VIDEO_ENCODE_QUANTIZATION_MAP_KHR";
+    case 1000620000LL: return "VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT";
+    default: return {};
+    }
+}
+
+/// @brief   Whether Vulkan allows a structure of this sType more than once in one pNext chain: true only for
+///          the structures the registry marks allowduplicate. Every other type may appear at most once.
+[[nodiscard]] constexpr bool MayRepeatInChain(VkStructureType type) noexcept
+{
+    switch (static_cast<long long>(type)) {
+    case 1000116007LL:   // VkPerformanceQueryReservationInfoKHR
+    case 1000128004LL:   // VkDebugUtilsMessengerCreateInfoEXT
+    case 1000284001LL:   // VkDeviceDeviceMemoryReportCreateInfoEXT
+    case 1000295001LL:   // VkDevicePrivateDataCreateInfo
+    case 1000298002LL:   // VkDeviceObjectReservationCreateInfo
+    case 1000311000LL:   // VkExportMetalObjectCreateInfoEXT
+    case 1000311003LL:   // VkExportMetalCommandQueueInfoEXT
+    case 1000311004LL:   // VkExportMetalBufferInfoEXT
+    case 1000311006LL:   // VkExportMetalTextureInfoEXT
+    case 1000311007LL:   // VkImportMetalTextureInfoEXT
+    case 1000311008LL:   // VkExportMetalIOSurfaceInfoEXT
+    case 1000311010LL:   // VkExportMetalSharedEventInfoEXT
+    case 1000435000LL:   // VkApplicationParametersEXT
+    case 1000489003LL:   // VkDeviceSemaphoreSciSyncPoolReservationCreateInfoNV
+    case 1000496000LL:   // VkLayerSettingsCreateInfoEXT
+    case 1000507015LL:   // VkDataGraphPipelineConstantTensorSemiStructuredSparsityInfoARM
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace FRG::Core

@@ -1,0 +1,161 @@
+REVIEW1 of Lesson 101 "Shader objects and pipeline libraries" (independent reviewer, 7 November 2026)
+
+SUMMARY: 4 errors (the front face and the vertex input are explained as "not needed" when the specification requires both with shader objects, VUIDs 08628 and 04914, in the text and in the figure; the header cites Steps 4 and 5 for what is in Steps 3 and 4, three times; "every state a draw needs" fails with VUID 08650 on a device made with the engine's own SetDepthClamp(true), which I ran; the warm-up says the statue is mirrored where one of 100a's three wrong cases is not), 5 gaps (7 plausible learner mistakes pass all 5 tests, among them a CreatePair that never links; the shader-object test never compares with a pipeline; a think step with no picture; two spec rules for links not named; one vertex input assumed for every vertex shader), 8 suggestions. Measurements, the VUID numbers and their make.out lines, the spec quotes, "20 changes, 18 caught", test counts, the sims and fixit 101a all check out.
+
+What I ran
+- Read lesson.md, diagrams.py, renders/{make.sh, make.out, words.out, words.1-3, measure101.cpp (the base state of the
+  "every state but one" cases, the device features, the library links), mutations.py, mutations.out}, sim/*,
+  answer/src/ShaderObjects.cpp, ShaderObjects.hpp, Test101ShaderObjects.cpp, the built page
+  lessons/101-shader-objects-and-pipeline-libraries.html (text extracted and read in full).
+- The 3 VUIDs named on the page (06609, 08635, 09418) and every VUID in make.out against validusage.json 1.3.275; plus
+  the shader-object draw VUIDs for the states the page calls unneeded (08628, 08631, 08632, 08634, 04914) and the library
+  VUIDs (06611, 08909).
+- Spec quotes: "is linked to all other shaders created in the same vkCreateShadersEXT call" (docs.vulkan.org refpage
+  VkShaderCreateFlagBitsEXT: right), "a more flexible but comparably performant alternative to Pipeline objects"
+  (VK_EXT_shader_object description: right). Current text, not 1.3.275's (no prose installed).
+- vk.xml: every Vk/vk/VK_ name exists; VK_EXT_shader_object's <require> lists all eight EXT setters Load fetches and
+  vkCmdSetVertexInputEXT, so loading them from a device with only shader_object is right. check_api_names.py: 0 flagged.
+- 8 mutation experiments of my own, one at a time, -O0, refimpl.cpp + TestMain + TestCraft + Test101
+  (/tmp/work-0/mut/mut.py).
+- One extra run: Test101 with MakeShaderObjectKit adding DeviceBuilder::SetDepthClamp(true)
+  (/tmp/work-0/rev101/T101dc.cpp), compiled against the reference.
+- verify_fixits.sh for 100a (this lesson's warm-up) and 101a, one at a time: both "ok"; broken.txt unchanged.
+- Figures rendered with playwright and looked at (route, two_ways, states, library).
+
+Findings
+
+1. E  lesson.md:73-75 (Step 3, "Four were not, because another state made them unused") and diagrams.py:56-63 (the
+   states figure: "needed only when another state asks for it": front face / "cull mode NONE"; and "Vertex input was not
+   asked for either, with no vertex buffers").
+   Two of the five are required by the specification whatever the other states are; only the layer was silent:
+   - VUID-vkCmdDraw-None-08628: "If a shader object is bound to any graphics stage, and the most recent call to
+     vkCmdSetRasterizerDiscardEnable ... set rasterizerDiscardEnable to VK_FALSE, then vkCmdSetFrontFace must have been
+     called ..." No condition on the cull mode.
+   - VUID-vkCmdDraw-None-04914: "If there is a shader object bound to the VK_SHADER_STAGE_VERTEX_BIT stage ... then
+     vkCmdSetVertexInputEXT must have been called in the current command buffer prior to this draw command". No
+     condition on vertex buffers.
+   The other three are conditional as the page says (08631 depth test VK_TRUE, 08634 stencil test VK_TRUE, 08632 the
+   depthBounds feature). So the page turns a layer gap into a rule, the opposite of its own Lesson 84 lesson ("its silence
+   is no proof"). lesson.md:210 (Step 10 why, "the unused four too ... they were not asked for only because of other
+   values") repeats it.
+   Fix: Step 3: "Three were not asked for because another value made them unused: the depth compare op with the depth
+   test off (08631), the stencil op with the stencil test off (08634), the depth bounds test on a device made without
+   the feature (08632). Two the specification asks for anyway and the layer did not report: the front face (08628) and
+   the vertex input (04914)." Figure: move front face and vertex input to a third row "required, the layer silent". Step
+   10 why row: reword the same way.
+
+2. E  ShaderObjects.hpp:10, 54-55, 61-63: three wrong step numbers inside Lesson 101.
+   - line 10: "Lesson 101, Step 4 lists the VUIDs": they are listed in Step 3 (lesson.md:61-80); Step 4 is the libraries.
+   - line 54-55: "(Lesson 101, Step 5: 3 x 3 x 1 is 8 parts and 9 links)": that is Step 4 (lesson.md:96-97); Step 5 is
+     "What the engine decides" and has no numbers.
+   - line 61-63: "the course's GPU returned VK_SUCCESS (Lesson 101, Step 5)": Step 4 (lesson.md:98-99).
+   Fix: Step 3, Step 4, Step 4.
+
+3. E  ShaderObjects.hpp:97-104 ("Records every state a draw with a vertex and a fragment shader object needs"), lesson.md
+   Step 10 title "Every state a draw needs", Step 5 "Every state recorded in one call".
+   It is every state on a device made the way the tests make it. With the engine's own DeviceBuilder::SetDepthClamp(true)
+   added to MakeShaderObjectKit, the reference fails "Shader objects draw the triangle ...":
+     Validation Error: [ VUID-vkCmdDraw-None-08650 ] ... VK_DYNAMIC_STATE_DEPTH_CLAMP_ENABLE_EXT state not set for this
+     command buffer. ... If the depthClamp feature is enabled, and a shader object is bound ... then
+     vkCmdSetDepthClampEnableEXT must have been called ...
+     8 of 9 passing.
+   The same holds for SetAlphaToOne(true) (08655 by the spec; not run), and for the logicOp, depthClipEnable,
+   depthClipControl features and the provoking-vertex, line-rasterization, conservative-rasterization, sample-locations
+   and discard-rectangle extensions (08656, 08663, 08673, 08665, 08666-08672, 08661, 08664, 08648 in validusage.json).
+   Fix: say in the header and in Step 10 "every state a draw needs on a device made without depthClamp, alphaToOne,
+   logicOp ... (the list); each of those adds a state" and, better, set the two the engine's own builder can turn on
+   (depth clamp off, alpha-to-one off) when the device has them, using Device::EnabledFeatures(), with a test that makes
+   the kit with SetDepthClamp(true).
+
+4. E  lesson.md:9-10 (warm-up): "A colleague's renderer culls the wrong faces of a mirrored statue, and only of some."
+   In 100a the three wrong verdicts (broken.txt) are "mirrored in z", "x and y swapped" (mirrored) and "turned 180
+   degrees about y", which is not mirrored: the colleague turns its front face round and culls its fronts. The warm-up
+   tells the learner to look only at mirrored statues.
+   Fix: "A colleague's mirror test gets three of seven statues wrong: two mirrors it misses, and one rotation it takes
+   for a mirror."
+
+5. G  Tests: plausible mistakes that pass every test (one at a time, -O0, each "9 of 9 passing", 5 lesson + 4 craft):
+   a. CreatePair never setting VK_SHADER_CREATE_LINK_STAGE_BIT_EXT (`flags = 0`)       MISSED
+      (the test compares linked with unlinked pixels; both draw 200 either way)
+   b. CreatePair ignoring setLayouts                                                     MISSED (the test passes {})
+   c. Bind with 2 stages instead of 5                                                    MISSED (no tessellation/geometry
+      feature on the test's device: Step 3 measured exactly that)
+   d. RecordState without vkCmdSetVertexInputEXT                                         MISSED (required, 04914: see 1)
+   e. RecordState without vkCmdSetDepthBoundsTestEnable                                  MISSED
+   f. RecordState without vkCmdSetStencilOp                                              MISSED
+   g. RecordState with width and height swapped (viewport and scissor)                    MISSED (64 x 64 target)
+   (h. nextStage always 0: CAUGHT.)
+   Fix: (a) is the one a learner is most likely to get wrong and pixels cannot show it; I know of no query that tells a
+   linked shader from an unlinked one, so add it, honestly, to the "cannot be seen on the course's GPU" list beside the
+   two already there. (b) give the test's pair one set layout. (c) make a second kit with tessellationShader and
+   geometryShader enabled (vulkaninfo here: both true): the layer should then report 08685-08687 for stages not bound.
+   (e) cannot be tested here (vulkaninfo: depthBounds = false), so list it; (f) needs a draw with the stencil test on,
+   which RecordState does not offer, so list it too. (g) use a 64 x 32 target. (d) the layer does not report it on
+   1.3.275: say so on the page beside item 1.
+
+6. G  Test101ShaderObjects.cpp:245-261, name "Shader objects draw the triangle a pipeline draws, with every state
+   recorded": no pipeline is drawn in the test. It checks linked > 150 and linked == unlinked. Step 2 measured 200 for
+   the pipeline; the test would pass a RecordState that drew 151 pixels (a viewport slightly off).
+   Fix: draw the same triangle with Lesson 100's DrawAndCount-style pipeline in the same test and CHECK equality, or
+   rename the test to what it checks.
+
+7. G  lesson.md:170-192 (Step 9 is a {think} step) has no figure. The page's own rule: "think it through steps ... get a
+   picture of the logic". There is logic to picture: two create infos and what differs (stage, nextStage, the flag), one
+   call, the clean-up of a partial failure, and the five stages bound.
+   Fix: a small figure: two VkShaderCreateInfoEXT boxes side by side (vertex: nextStage FRAGMENT; fragment: 0; both:
+   LINK_STAGE when linked) into one vkCreateShadersEXT, and the Bind row of five stages, three of them VK_NULL_HANDLE.
+
+8. G  lesson.md:98-99 (Step 4, "A part missing") and 105-106 (Step 5, "each of the four parts held exactly once"), Step 8
+   why "no VUID on it".
+   Both rules are the specification's, though the layer reported neither: a link without its fragment output part
+   breaks VUID-VkGraphicsPipelineCreateInfo-flags-08909 ("... the pipeline must define fragment output interface state
+   and fragment shader state or include those states in linked pipeline libraries", rasterizer discard off as here), and
+   a part held twice breaks VUID-VkGraphicsPipelineCreateInfo-pLibraries-06611 ("must not include any state subset
+   already defined ... by any other pipeline library"). The page gives "exactly once" no source at all (twice was never
+   measured).
+   Fix: keep the engine's rule of writing VUIDs only where the layer gave them, but name both rules on the page: "the
+   specification forbids it (08909); the layer said nothing", and the same for 06611 in Step 5.
+
+9. G  lesson.md:161 (Step 8 why, "one vertex input | it holds no shader: every combination of these shaders uses the same
+   one"). The vertex input interface holds the vertex buffers' bindings and attributes; it is the same for all only if
+   every vertex shader reads the same vertex layout. PlanLibraries silently assumes it.
+   Fix: "... uses the same one, as long as every vertex shader reads the same vertex layout; shaders with different
+   inputs need a vertex input part each" (and the same in LibraryPlan::parts' comment).
+
+10. S lesson.md:69-72 (Step 3): "Sixteen states were asked for" lists "the viewport and scissor" as one; make.out has 17
+   separate "every state set but ..." cases with an error (18-63), and a learner counting the list counts 17. Say
+   "Seventeen commands, sixteen states counting the viewport and scissor as one".
+
+11. S lesson.md:73-75: "because another state made them unused ... and the depth bounds test, a feature the device was
+   made without": a feature is not "another state". Covered by the rewording in 1.
+
+12. S lesson.md:45-47 (Step 1): "everything a pipeline would have fixed is set by Lesson 100's commands, every one of
+   them". Lesson 100 taught six core commands and named EDS3; eight of Step 10's commands (polygon mode, samples, sample
+   mask, alpha to coverage, blend enable/equation, write mask, vertex input) are not Lesson 100's. Say "by commands like
+   Lesson 100's".
+
+13. S make.out:4, 9, 13 shown in Step 2: "pixels: A 200, B 0". Only A is drawn here; "B 0" is an artefact of the shared
+   ShowPixels. One clause ("B is not drawn here"), or print only A.
+
+14. S make.out:70-73 shown in Step 4: "the layer's errors in all: 4" under one 06609 line; the page does not say why four
+   (one link). Say what the four are, or that each kind is printed once.
+
+15. S lesson.md:237-240: "(Step 2)" for "the course's GPU has both extensions and fast linking": Step 2's terminal does
+   show make.out line 2, but the text that names fast linking is Step 4 (lesson.md:91-92). Cite Step 4.
+
+16. S diagrams.py:67-80 (library, Steps 4 and 8): one arrow from "fragment shader 3" down to the space between link 4 and
+   link 5 says nothing about which parts make which link, which is the point of the figure (one part used by three
+   links). Draw the links as a 3 x 3 grid labelled "vertex i + fragment j", with the shared vertex input and output
+   joined to all of them.
+
+17. S lesson.md:186 (Step 9 why, "both in one call"): the answer makes both in one call also when not linked; the why
+   only covers the linked case. Add "and one call for the unlinked pair too: one result to check, one clean-up".
+
+Checked and right (no action): make.out numbers (200 three times; 8 parts, 9 links, 18 against 6; the missing part's
+VK_SUCCESS; 06609 on the optimised link); 08635's "counts equal"; 09418 "even with blending off" (the VUID requires the
+call itself); the three conditional states; the unused stages bound or not (no tessellation/geometry features:
+measure101.cpp:210-211 enables only fillModeNonSolid among core features); Lesson 78 Step 7; Lesson 99/100 references;
+"5 tests, three need a GPU, the last with shader objects"; "20 changes, 18 caught" and the two missed as named
+(mutations.py: "structures always chained", "fast linking from the feature"); sim counts 1/3/4/5; fixit 101a's page
+against its output (the last case "right for the wrong reasons" is exactly what broken.txt shows); Lesson 102's warm-up
+names 101a.

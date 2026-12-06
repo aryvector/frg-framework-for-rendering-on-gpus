@@ -1,0 +1,114 @@
+building...
+
+Lesson 93 · Indirect command generation
+
+  FAILED   One mesh: one command, every visible object an instance, in the order given
+           Same(d.commands[0], 3u, 3u, 0u, 0u)
+             got: false
+           d.instances == std::vector<uint32_t>({6u, 0u, 3u})
+             got: {0, 0, 0} == {6, 0, 3}
+
+           Why this matters
+             Objects 0, 3 and 6 all of the triangle: one instanced draw of
+             three, its range the whole list.
+
+           Hint
+             Count, prefix sum, place: instanceCount the count, firstInstance
+             0, the objects in the order given.
+  CRASHED  The scene's firstInstance is the counts before each mesh's: 0, 10, 21   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  CRASHED  Each object is placed in its own mesh's range, in the order given   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  FAILED   KeepSlot keeps an empty mesh's command; Compact leaves it out, and the others are unchanged
+           Same(keep.commands[0], 3u, 2u, 0u, 0u)
+             got: false
+           Same(keep.commands[2], 6u, 1u, 9u, 2u)
+             got: false
+           Same(compact.commands[0], 3u, 2u, 0u, 0u)
+             got: false
+           Same(compact.commands[1], 6u, 1u, 9u, 2u)
+             got: false
+           keep.instances == std::vector<uint32_t>({0u, 3u, 2u})
+             got: {0, 0, 0} == {0, 3, 2}
+
+           Why this matters
+             Objects 0, 2 and 3 are triangles and a diamond; no quad. KeepSlot:
+             three commands, the quad's with instanceCount 0 at firstInstance
+             2. Compact: two commands, the same two ranges.
+
+           Hint
+             With Compact, skip the command of a mesh whose count is 0; the
+             prefix sum is the same either way.
+  ok        Nothing visible: a command of 0 per mesh, or none, and an empty list
+  ok        A visible object with no mesh: nothing generated
+  CRASHED  The reference's draws validate cleanly, kept or compacted   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  CRASHED  The inclusive sum's draws: a range past the list, slots in no range, objects not drawn   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  FAILED   A vertex range that is no mesh's is reported, and its command read no further
+           ValidateGeneratedDraws(d, vis, MeshOf(), kMeshes) == Lines({"command 2: 6 vertices from 8 are no mesh's", "instance 2: in no command's range"})
+             got: {command 2: 6 vertices from 8 are no mesh's, instance 0: in no command's range, object 0: in the list 2 times, object 2: visible, not in the list} == {command 2: 6 vertices from 8 are no mesh's, instance 2: in no command's range}
+           ValidateGeneratedDraws(half, vis, MeshOf(), kMeshes) == Lines({"command 1: 3 vertices from 3 are no mesh's", "instance 1: in no command's range"})
+             got: {command 1: 3 vertices from 3 are no mesh's, command 2: instance 3, past the list's 3, instance 0: in no command's range, instance 2: in no command's range, object 0: in the list 2 times, object 2: visible, not in the list} == {command 1: 3 vertices from 3 are no mesh's, instance 1: in no command's range}
+
+           Why this matters
+             A command whose firstVertex is 8, not 9: six vertices from the
+             quad's last and the diamond's first, a shape that is no mesh's.
+             And the quad's command with vertexCount 3: half the quad, as
+             Lesson 83, Step 2 drew it, its firstVertex a mesh's. Which mesh's
+             objects such a range should hold cannot be said, so it is not
+             checked.
+
+           Hint
+             Find the mesh with this firstVertex and this vertexCount, both;
+             none: report, and go to the next command.
+  FAILED   Overlapping ranges, an object past the objects, and the list against the visible objects are reported
+           d.instances == std::vector<uint32_t>({0u, 3u, 1u, 4u})
+             got: {0, 0, 0, 3} == {0, 3, 1, 4}
+
+           Why this matters
+             Two commands reading one slot draw one object twice and another
+             never, and however many read it, the slot's first owner is the one
+             to name; an id past the objects reads past the per-object data; a
+             list that lost one object and holds another twice draws the wrong
+             scene.
+
+           Hint
+             Each slot's owner, kept once set; each object's id against
+             meshOfObject; by object, the list's count less the visible count.
+  CRASHED  The same draws with each range in another order: no difference   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  CRASHED  Commands that differ are reported field by field, and so is their number   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  CRASHED  An object in another mesh's range is reported in both ranges, and once for each time it is out of place   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  CRASHED  A range past either list is reported, not read   (signal 6)
+           malloc(): invalid size (unsorted)
+           malloc(): invalid size (unsorted)
+  CRASHED  On the GPU: the generator's draws agree with the reference; the inclusive sum's differ in every firstInstance   (signal 6)
+           the test crashed
+             got: SIGABRT - Abort (abnormal termination) signal
+
+           A crash is not a failed check
+             It usually means memory was written where it should not have been,
+             and the crash came later, somewhere unrelated to the mistake - so
+             this test's hint would mislead. Run the same lesson under
+             AddressSanitizer to find the line:
+                 ./TestEngine.sh 93 sanitize
+
+  2 of 15 passing.  4 failed.  9 crashed.
+
+
+Not implemented yet: lesson 93 needs 1 function.
+
+  src/GpuDriven/DrawGeneration.cpp
+    CompareGeneratedDraws(GeneratedDraws const&, GeneratedDraws const&)
+
+Write these, then run  ./TestEngine.sh 93  again.

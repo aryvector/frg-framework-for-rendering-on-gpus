@@ -1,0 +1,119 @@
+SUPERSEDED (22 November 2026): this file describes the old app (old-app-answer/). The lesson now has two apps (answer/a, answer/b); work from /home/you/frgtools/reports/111-REVIEW.md and 111-FIX.md.
+
+REVIEW1 of Lesson 111 "GPU sorting and batching after culling" (independent reviewer, 8 November 2026)
+
+SUMMARY: make.out cases 1 to 5, the 13 / 12 / 6 / 20 counts, the 12 runs, slots 5 to 9 (objects 5 12 15 20 26), the
+answer = reference app = page code, the step counts (stage 2, stage 3, 8 of 8) and fixits 110a / 111a check out. But
+the app's "Lesson 107's rules" are not Lesson 107's rules, the real third rule (an id below the object count) is the one
+the app lacks, and the CPU check is true by construction: none of the four measured mistakes makes it fail. The 4-bit
+explanation names mesh 17 only, where mesh 16 spills too (and is what interleaves slots 3 to 8). The Step 5 table and
+the README list only some of the failing checks. The page's picture is shown 32 by 2 pixels.
+Counts: 5 E (1, 2, 4, 5, 9), 5 G (3, 6, 7, 8, 10), 6 S (11-16).
+
+What I ran
+- Decoded apps/lesson111/objects.bin (python): 32 objects, 24 visible; the stable sort by (material << 8) | mesh gives
+  make.out line 4-5 exactly; by (material << 4) | mesh it gives line 8-9 exactly, 13 slots unlike. Key 16 is shared by
+  material 0 mesh 16 (objects 18, 25), material 1 mesh 0 (0, 27) and material 1 mesh 16 (4, 22).
+- Counted the empty slots and wrong slots of make.out cases 3 to 5 by hand: 12, 6 (slots 2 3 4 7 10 17), 20.
+- Read variants.out (246 lines) against the Step 5 table and the README table, check by check.
+- Diffed reference_apps/lesson107/main.cpp against reference_apps/lesson111/main.cpp, and the answer against the
+  reference app (identical but for the //@@ markers); read Lesson 107 lesson.md:31-41 for its three rules.
+- Playwright: the built page's text, its 4 figures (route, key, order, key again) and its two <img>: both
+  images/111-step-8.png, laid out 34 x 4 pixels.
+- verify_fixits.sh 110a (warm-up) and 111a (own): both ok; broken.txt and fixed.txt regenerated identical.
+- tools/check_api_names.py and check_prose.py on the page: 0 flagged, 0 faults.
+
+Findings
+
+1. E  lesson.md:74-75 (Step 4), :120 and :127 (Step 7), apps/lesson111/README.md ("checked with Lesson 107's rules"),
+      answer main.cpp:126 and the reference app's comment.
+   What: "Lesson 107's rules on the CPU: each range inside the list, no two sharing a slot, and each slot's object
+   visible and of its command's key". Lesson 107's rules (107 lesson.md:37-41) are: the range inside the list; no
+   overlap; "The ids in the range, read only inside the list, are below the object count". The third rule given here
+   is not Lesson 107's, and Lesson 107's third rule is the one the app does not check (finding 2).
+   Fix: name what the app checks as its own rules, or check Lesson 107's three and say which are added.
+
+2. E  answer main.cpp:115, 121 and 136 (Step 7 item 5 and 6): unchecked indexing.
+   What: sorted[slot] = lround(byte / 8.0) can be 0 to 32; objects has count (32) entries, and objects[sorted[slot]]
+   is read without a check. A shader that writes a wrong grey (o * 8 without / 255.0 clamps to 1.0, byte 255, id 32;
+   or any id at or past count) makes the app read past the vector: undefined behaviour, a crash or garbage, where
+   Lesson 107's rule "below the object count" would have said what is wrong.
+   Fix: check each id below count first, count it as a broken rule, and skip it; say so in Step 7.
+
+3. G  answer main.cpp:116-139 (Step 7 items 6-7): the CPU check cannot fail on a wrongly sorted list.
+   What: the commands are made from the runs of the list, so every range is inside the list, no two overlap and every
+   slot's object has its command's key by construction. Only "visible" can ever fail. Evidence: all four measured
+   mistakes passed stage 4 (variants.out: each reaches "[5/5] checking what it drew", lines 16, 64, 107, 181), so the
+   app exited 0 with nothing broken on lists that are 13, 21, 23 and 20 slots wrong. The page says the commands "are
+   checked" (Step 4, Step 7 @why) as if that showed something.
+   Fix: check what a sort must give: as many runs as there are distinct keys among the visible objects (12 here: a
+   key split into two runs means the list is not sorted), every visible object exactly once, every id below count;
+   measure the four mistakes again and say which the app now stops at stage 4.
+
+4. E  lesson.md:60 (Step 3), :149 (Step 8 @why), key figure caption (diagrams.py), README "meshes 16 and 17 spill".
+   What: "mesh 17 is 10001, five bits, and its top bit lands in the material's, so material 0's mesh-17 objects sort
+   as material 1". Mesh 16 is 10000, also five bits: material 0's mesh-16 objects 18 and 25 get key 16, the key of
+   material 1 mesh 0 (objects 0, 27) and of material 1 mesh 16 (4, 22). That is make.out line 8, slots 3 to 8:
+   0 4 18 22 25 27, materials 1 1 0 1 0 1 interleaved. The figure and the @why name only mesh 17.
+   Fix: "meshes 16 and 17 are five bits; their top bit lands in the material's: material 0's mesh-16 and mesh-17
+   objects sort among material 1's (slots 3 to 8 and 9 to 15), 13 slots wrong".
+
+5. E  lesson.md:85-88 (Step 5 table) and apps/lesson111/README.md "Reading a failure".
+   What: "What it shows" lists only part of what failed. variants.out: equal keys not broken: also row 1 of slots 6
+   and 8 black (lines 77-92); culled objects counted: also slot 5 and slot 23 the wrong colour, slot 10 black, slots
+   6 and 8 the wrong objects (110-172); mesh first: also slots 6 and 8 the wrong objects (217-234). README: "slots 9
+   and 23 black", "slot 2 black, slot 28 not", "slots 2, 5, 9 and 10 the wrong colour": the same omissions.
+   Fix: list every failing check's pixel, or write "among them" and keep the table to the first.
+
+6. G  lesson.md:62-67 (Step 3), :87 (Step 5): the slot-28 race is not said on the page.
+   What: object 24's write to slot 28 races with invocation 28 writing it black (expected.spec says so; the page
+   does not). The page's sentence is about "two objects write one slot". On another GPU the clear may land last and
+   slot 28 be black, so "slot 28 an object" (table) may not show.
+   Fix: say it in Step 3 and mark the table cell as this GPU's.
+
+7. G  renders/variants.py:3 and V list: the two racing variants are run once.
+   What: its docstring says "A variant whose result may change from run to run is run five times", but "equal keys
+   not broken by index" and "culled objects counted" (both with undefined write order) have runs = 1.
+   Fix: runs = 5 for both, and variants.out shows the five.
+
+8. G  lesson.md:75 (Step 4): "Measured: 12 runs, 12 indirect draws, no rule broken." No file in the bundle shows it:
+   sim strips the app's log lines, and variants.out shows none for the unchanged app.
+   Fix: run the reference app and put its log line on the page (a @terminal from a kept file).
+
+9. E  the built page (lessons/111-...html): both pictures are <img width="32" height="2">, laid out 34 x 4 pixels:
+   the outcome's and Step 8's "What you see now" picture cannot be seen. lessonkit's render_figure now enlarges a
+   picture under 16 pixels high; the page was built before (06:27, lesson.py 08:23).
+   Fix: rebuild the page, look at the enlarged picture.
+
+10. G lesson.md:47-48, :79-80, and the mutation-free page: `renders/measure111.cpp`, `renders/make.sh`,
+    `renders/make.out`, `renders/variants.py`, `renders/variants.out` are the maintainer's, not in the learner's
+    course (none under /home/you/gpud-course). Corrected lessons (58-64, 77-80) say "the maintainer's ..., not in
+    your copy". Fix: the same words here.
+
+11. S lesson.md:111-112 (Step 7 item 2): "count, its first uint32_t; shorter than 16 + 16 x count bytes ..." The
+    answer first refuses a file under 16 bytes (main.cpp:51) before reading count; the write leaves that out, and
+    reading count from a shorter file reads past it. Fix: add "under 16 bytes, log and exit" first.
+
+12. S lesson.md:141-143 (Step 8 items 3-4): "o past count" reads as o > count; the code is o >= count. Fix: "o at
+    least count".
+
+13. S lesson.md:66-67 (Step 3): "the measurement read the same list in three runs here" - nothing on the page or in
+    make.out shows three runs (make.sh runs each case once; the three are make.sh run three times, md5 the same).
+    Fix: say exactly that.
+
+14. S lesson.md:171-174 (At work): "Lists of thousands are sorted with a radix sort over the keys' bits, a few passes
+    of a prefix sum each" is general knowledge, not measured or shown in the course. Fix: say it is how renderers
+    commonly do it, not measured here, or cut "a few passes".
+
+15. S fixit 111a page.md hint2 (this lesson's own fixit, Lesson 112's warm-up): "With `k <= o`, the object counts
+    itself, the one equal key with an index not smaller than its own, and every rank is one too many" - the middle
+    clause is hard to parse. Fix: "With `k <= o`, the object counts itself (its own key is equal and its index is not
+    smaller), so every rank is one too many".
+
+16. S fixit 110a page.md @answer (warm-up): "On the GPU the colleague's frame would not be wrong by a count: a draw
+    with no pipeline bound is invalid." "wrong by a count" is ambiguous. Fix: "On the GPU the colleague's frame is
+    worse than miscounted: a draw with no pipeline bound is invalid."
+
+Not a problem (checked): make.out cases match the page and the order figure; 13 / 12 holes / 6 holes and slot 28 /
+20; 12 runs; Step 7's diff from Lesson 107's app (W, H, DispatchFor, <cmath>, names); the shader against Step 8's five
+items; MeshIndex 16 -> 2, 17 -> 3; expected.spec's pixels against make.out; summary.json (stage 2, stage 3, 8 of 8).

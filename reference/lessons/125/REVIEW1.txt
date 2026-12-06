@@ -1,0 +1,77 @@
+REVIEW1 of Lesson 125 "Ray queries from a fragment shader" (independent reviewer, 7 November 2026)
+
+SUMMARY: The given shaders, make.out (29 lines), variants.out (eight variants, eight rows), the reference app
+(identical to answer/main.cpp apart from the markers), the README, expected.spec and the spec agree with the page. The
+warm-up 124a and the own fixit 125a are right. The faults are in explanations. Step 3 says why the origin at z 0 lost
+every shadow ("the arrow's triangles are at distance 0"), but that holds only for points behind the arrow. The real
+reason is that a ray starting in the arrow's plane can meet that plane only at its start. The figure that draws it
+runs its arrow through its own label. Step 1 says a query takes traceRayEXT's arguments "less the binding table's";
+the payload is missing too. Smaller: the third layer error of Step 4 is not explained; Step 8 does not say to take out
+Lesson 115's sizes; the barrier's stage is given a reason but was never measured; the side figure colours the head
+green. 3 E, 2 G, 2 S.
+
+What I ran
+- Read lesson.md, the built page (text), apps/lesson125 (README.md, expected.spec, scene.vert, arrow.frag,
+  backdrop.frag), answer/main.cpp and shader.frag against reference_apps/lesson125 (identical in code), measure125.cpp
+  (the error count, lines 30-115; the build barrier, 412 and 468), make.out, words.out, variants.py, variants.out, and
+  sim/step-0, step-7, step-8 and final.
+- Every number against make.out: 1,129 shadowed; 308 with a candidate and at most 1; 989 (140 fewer); 1,297 (168
+  more); 0 with the origin at z 0; 140 + 168 = 308, as it must be. The table's eight rows against variants.out:
+  stages and counts all match.
+- validusage.json: VUID-VkGraphicsPipelineCreateInfo-layout-07988, VUID-VkMemoryBarrier2-dstAccessMask-06256,
+  VUID-VkShaderModuleCreateInfo-pCode-08740: the quoted words exact (07988's "a resource variables" is the spec's own).
+- The GLSL extensions' text from raw.githubusercontent.com (KhronosGroup/GLSL, main): GLSL_EXT_ray_tracing.txt:879-890,
+  traceRayEXT(topLevel, rayFlags, cullMask, sbtRecordOffset, sbtRecordStride, missIndex, origin, Tmin, direction,
+  Tmax, payload). GLSL_EXT_ray_query.txt:254-257, rayQueryInitializeEXT(rayQuery, topLevel, rayFlags, cullMask,
+  origin, tMin, direction, tMax).
+- Lessons 115 (the ray query from a compute shader, its app's steps 1-9, "the sizes"), 119 and 121
+  (ignoreIntersectionEXT), and the engine's TriangleMeshDesc::opaque default (AccelerationInputs.hpp:34, true).
+- Rendered route, loop, side and origin with playwright and looked at each; looked at 125-right, -noconfirm and
+  -opaque.png.
+- verify_fixits.sh 124a (warm-up) and 125a (own): both ok, files byte-identical before and after. 125a's numbers
+  checked by hand (object x -0.4375: fract(-4.375) = 0.625, solid; world x -0.575: fract(-5.75) = 0.25, lit).
+
+Findings
+
+1. E  lesson.md:83-85 (Step 3) and diagrams.py:77-90 (figure origin): "every ray began in the arrow's plane, where
+   the arrow's triangles are at distance 0, under the ray's tmin of 0.001: no ray met them". The arrow covers a small
+   part of the backdrop. For most backdrop points, (worldPos.xy, 0) is not on any triangle, so no triangle is at
+   distance 0. The real reason is the same for every ray: it starts in the plane z = 0 and goes to the light at
+   z 2.0, away from that plane, so it can meet the arrow's plane only at its start, t = 0, under tmin. The figure
+   draws only the special case, a start point on the arrow. Fix the sentence: "every ray began in the arrow's plane
+   and left it towards the light, so it could meet the arrow only where it started, at distance 0, under tmin". Fix
+   the figure the same way: one start beside the arrow's triangles, leaving the plane.
+
+2. E  diagrams.py:88-89 (figure origin): the ray's arrow, drawn from (384, 118) to (700, 60), runs through the label
+   "(worldPos.xy, 0): where it starts" at (390, 110). The two overlap in the rendered figure, and the label cannot be
+   read where they cross. check_diagrams reports 0 collisions because it checks text against text, not lines. Fix:
+   move the label below the start point, or start the arrow after it.
+
+3. E  lesson.md:37-38 (Step 1): "the ray, with traceRayEXT's arguments, less the binding table's". traceRayEXT also
+   takes the payload's location (its last argument), which a query does not; GLSL text above. The same wording is in
+   apps/lesson125/expected.spec ("the same arguments as traceRayEXT, less the binding table's"). Fix: "less the
+   binding table's three (sbtRecordOffset, sbtRecordStride, missIndex) and the payload: the query's answers are read
+   from q", in both places.
+
+4. G  lesson.md:162-164 (Step 8, item 1): it takes out the compute pipeline, the storage image, the dispatch and the
+   glass. Lesson 115's app also logs "the sizes" (115/lesson.md:157-158, item 9: three structures' sizes,
+   instanced against merged) and has TurnAndMove and the four-row instance table. The answer has none of them, and
+   Lesson 126's Step 8 lists "the sizes" for the same copy. Fix: "take out the compute pipeline, the storage image,
+   the dispatch, the glass, the four instances and the sizes".
+
+5. G  lesson.md:183 (Step 8 why): "the barrier to the fragment shader stage | the queries read the structure there;
+   Lesson 115's went to the compute stage". A learner who copies Lesson 115's barrier unchanged (compute stage) will
+   be wrong by this reason, but no variant measures it. Each build is waited for by ImmediateSubmit before the draw,
+   and the layer has no synchronization validation on, so it most likely passes here, silently. Fix: add the
+   variant "the build's barrier left at the compute stage" to variants.py, run it, add its row to Step 5's table, and
+   say what it shows. If it passes, say plainly that this GPU and RunApps cannot show it.
+
+6. S  make.out:25-29 and lesson.md:97-102 (Step 4): the measurement printed "layer errors in all: 3", but the page and
+   the table name two VUIDs and do not say which came twice. measure125.cpp records each new kind once and counts
+   them all (lines 60-63, 115). Its build helper records the barrier to the fragment stage for each build (412, 468),
+   so 06256 most likely came once a build. Fix: measure which one repeats (print every error of case 8 once in a
+   scratch copy) and add half a sentence, for example "06256 once for each of the two builds".
+
+7. S  diagrams.py:71-72 (figure side): "green bar: the head, opaque" and "red bar: a solid stripe". In the frame and in
+   arrow.frag the head is red and the shaft yellow, so a learner who compares the figure with 125-right.png sees the
+   colours swapped. Fix: the head red, the stripe yellow (amber), and the rays in matching colours.

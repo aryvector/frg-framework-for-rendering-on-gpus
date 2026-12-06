@@ -1,0 +1,88 @@
+FIXES1 of Lesson 77 "Bandwidth as the limit" (answers REVIEW1.txt, 8 November 2026)
+
+18 findings: 18 fixed, none rejected. Two (1 and 9) were fixed by stating what was measured and by a new deterministic
+measurement, not by re-timing, for the reason below; the owner can still re-time (see "Left for the owner").
+
+Files changed: lesson.md, diagrams.py (roofline: the blue kernel's two roofs drawn; benchmark_flow), renders/
+measure77.cpp (comments, an "ir" mode; the timed code is byte-identical to the one that produced make.out), NEW
+renders/compiled.sh + compiled.out, renders/variants.py (variant renamed, the app's log printed after RunApps' lines),
+renders/variants.out (rerun), renders/app-run.sh (trailing padding stripped), answer/main.cpp =
+reference_apps/lesson77/main.cpp (includes, the valid bits, comments), the course's apps/lesson77/expected.spec (pixels 1
+and 3 checked: 5 checks; the fma check's title, why and hint) and README.md, sim/ (appsim rerun), fixit 77a (main.cpp
+comment, page.md), and Lesson 76's lesson.md (finding 11).
+
+Why make.out was not re-timed: make.out is a timing measurement on lavapipe, which runs on this machine's 2 CPU cores.
+Throughout 8 November other agents kept both cores busy (load average 3 to 7). A guarded runner (scratchpad quiet.py:
+start only after 8 s at 95% idle, keep a run only if everything else used under 4% of the machine during it) found no
+quiet window in about 1.5 hours; one run that was forced through (nice -20 does not help across the container's groups)
+took 379 s instead of about 70 and showed everything 2 to 5 times slower, with the order of kernels changed (in-code
+256 FMAs slower than pushed). Such numbers would make the page wrong, so make.out (6 November, a quiet machine) is kept,
+and the changed kernels I had prepared were taken out again.
+
+1. E  "the same few operations" was false. Step 4 now says what each kernel does: the vec4 kernel adds 1 to each value,
+   the packed one multiplies each by 0.5 and adds 0.25, between the unpack and the pack; the time difference is put to
+   "the unpacking and packing ... and a multiply for each value that the vec4 kernel did not do", and the page says the
+   measurement does not tell those apart and was not repeated with the same arithmetic. measure77.cpp's comment at the
+   packed kernel ("the same add") corrected.
+2. E  "16 Mi elements of four values each".
+3. E  Step 2: the two limits of this kernel meet between 4 and 16 FLOPs a byte, its roofs at 35.47 / 7.22 = 4.9; 7.22 GB/s
+   is this kernel's bytes roof (one float an invocation), not the GPU's; against Step 4's 15.09 GB/s the meeting point
+   would be 35.47 / 15.09 = 2.35 (python). The figure now draws the blue kernel's two roofs dashed and its caption
+   computes 4.9 from the plotted data; fixit 77a's page and main.cpp now call them the roofs of that kernel (4.9 was
+   already its number). One number everywhere: 4.9.
+4. E  "the loop run once (4 FMAs), not push.fmas / 4 times" (table and variants.py).
+5. G  expected.spec checks all five pixels (5 of 5); variants.py prints the app's log after RunApps' lines. variants.out
+   (rerun): the reference passes 5 of 5; the loop-once variant fails pixels 1 to 4 (RunApps prints each) and its log
+   shows "4202 results wrong" at 16 FMAs (the reviewer's numpy figure, now measured) and 4207 at 64, 256, 1024, every
+   run 9 to 185 ms, against 1680 and 3366 ms for the reference's second runs at 256 and 1024 in the same set. The page
+   shows that whole run (variants.out 22-75; the kit cites a variants run whole) and says the machine was busy, so
+   those times compare with each other only.
+6. G  The app now reads the queue family's timestampValidBits (0: refused) and masks the difference; "What you write"
+   item 3 and 4 say so; @why rows for the reset in every submission, WAIT, 64 bits, the valid bits ("Lesson 80 builds
+   all of this properly"; this GPU has 64, vulkaninfo and Lesson 80, Step 2) and the period. Lesson 80's Step 1 now
+   names Lesson 77's use.
+7. G  Item 4 has Invalidate; @why rows for the barrier to the host and for Invalidate (host-cached memory need not be
+   coherent; the course's GPU has one memory type, coherent, vulkaninfo, so leaving it out passes every check here).
+8. G  Step 9 and the README say plainly that RunApps checks only the picture, not the timing code, and to compare the log
+   with Step 5's.
+9. G  Not timed (see above); measured instead what llvmpipe compiled, deterministically: renders/compiled.sh runs each
+   intensity kernel once with GALLIVM_DEBUG=ir and summarises lavapipe's printed NIR (compiled.out, 12 lines, md5
+   b599386fd66d8790715c9bb8602005f7 over 3 runs). In the code, 4/16/64 FMAs: no loop, every multiply and add written
+   out; 256/1024: a loop of four, as pushed at every count; the pushed loop reads the push constant on each pass and
+   tests before it (diff of the two NIRs at 256). Step 3 now shows it and says: unrolling explains 4 to 64; at 256 and
+   1024 the known count still ran 2.3 and 2.4 times as fast, for a reason this print does not show (the machine code
+   was not printed: GALLIVM_DEBUG=asm prints lavapipe's small helper functions, not the shader); the int/uint counter and 16/24-byte push block
+   differences were not measured on their own. Found on the way: no ffma at all, each fma is a multiply and an add in
+   lavapipe's NIR, so the page's "rounded once, as the shader's fma is" was wrong: Step 7's and Step 8's @why and
+   expected.spec's fma check now say Vulkan does not promise a fused fma (the VK_KHR_shader_fma proposal: "is not
+   required to be implemented in hardware as a fused operation", "makes no guarantee about the accuracy", read on
+   docs.vulkan.org) and that the 1e-5 tolerance allows either; the check's title is "The arithmetic is written with fma".
+10. G "the vec4 kernel was bytes-bound, but the conversion was not cheap: it cost more than the bytes it saved."
+11. G Lesson 76, Step 3 (noted here as this page's warm-up): "with firstResident handed in as the sharpest level from
+    which every level to the last is bound (level 2 here)". build.sh 76: clean.
+12. S "8 bytes an element".
+13. S "one pixel a count of FMAs, from its second run" on the page, in main.cpp's header, the README and the flow figure.
+14. S "within 1e-5, relative above 1 and absolute below it (1e-5 * max(1, |want|))".
+15. S "no overflow and no infinities at any count: only the time and the values change with it, and the CPU check
+    follows the values."
+16. S Roofline figure: dashed roofs 7.22 x intensity and 35.47, meeting at 4.9, captioned as the blue kernel's; the amber
+    kernel's caption points to Step 3. Rendered with chromium and looked at.
+17. S <algorithm> and <utility> included. (Not compiled with MSVC here.)
+18. S measure77.cpp's header: k = 4, 16, 64, 256 and 1024; also says what each kernel does.
+
+app-run.txt: rerun with the changed app through the same guarded runner, which found a quiet window for this short run
+(5.9 s, everything else 1.8% of the machine): 14.61 ms then 8.04 at 4 FMAs, 9.2 to 10.4 GFLOP/s from 64 FMAs on, the same
+shape as before (16.81 / 7.93, about 10). Step 5 now says "nearly twice the second, 14.61 ms against 8.04".
+
+Checks run:
+- compiled.sh 3 times: identical. make.out unchanged (md5 32f6a35dba3ed5da48cb8f9bad47e8af, as before).
+- variants.py on a scratch course with the reference engine (run_reference_apps.sh's layout, keep77 beside it).
+- appsim.py 77: step 0 stops at stage 2, step 7 at stage 3, step 8 all five stages, 5 of 5.
+- verify_fixits.sh 77a: ok. Lesson 78's page (77a is its warm-up) rebuilt after.
+- build.sh 77: no bare names, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults; term
+  links read ("moves"/"moving" wrapped: they linked to C++'s move).
+- Pages rebuilt for the other lessons touched: 76 (finding 11) and 81 (Lesson 80's fixit 80a is its warm-up, and its
+  Step 10 quotation of Lesson 80 was corrected): both clean.
+
+Left for the owner: re-time make.sh on a quiet machine, with the two packing kernels doing the same arithmetic, if the
+page is to show the packing cost without the extra multiply.

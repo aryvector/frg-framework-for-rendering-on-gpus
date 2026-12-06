@@ -1,0 +1,23 @@
+//@@ step 8
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 117: one ray per pixel of a 64 x 64 frame, straight down the z axis, orthographic over [-1, 1], with no ray
+// flags, so non-opaque geometry stays non-opaque; every candidate triangle the query hands the shader counted, none
+// confirmed, and the count written as grey, 60 a candidate.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= 64 || p.y >= 64) return;
+    const vec2 xy = (vec2(p) + 0.5) / 64.0 * 2.0 - 1.0;
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsNoneEXT, 0xFF, vec3(xy.x, -xy.y, 1.0), 0.001, vec3(0.0, 0.0, -1.0), 10.0);
+    uint count = 0u;
+    while (rayQueryProceedEXT(q))                               // true once for each candidate the shader must look at
+        if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT) ++count;
+    imageStore(frame, p, vec4(vec3(float(count) * 60.0 / 255.0), 1.0));
+}
+//@@ end

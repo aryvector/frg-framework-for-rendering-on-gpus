@@ -1,0 +1,32 @@
+#version 450
+// A colleague's race detector, Lesson 71's design: each group runs 200 trials of the subject, every lane publishing a
+// value stamped with the trial, then reading its neighbour's; every wrong read counted. Lane 0 writes the verdict at
+// (group, 0): red, it ran; green, nothing was wrong; blue, how many reads were, up to 255. The subject here is right,
+// with its barrier between the publish and the read; the detector, with its own barrier at the end of a trial, counts
+// nothing.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D verdict;
+
+shared uint cell[64];
+shared uint violations;
+
+void main()
+{
+    const uint lane = gl_LocalInvocationID.x;
+    if (lane == 0u)
+        violations = 0u;
+    barrier();                                                   // the count is 0 before any trial counts
+    for (uint trial = 0u; trial < 200u; ++trial)
+    {
+        cell[lane] = lane + trial;                               // the subject: publish, stamped with the trial
+        barrier();                                               // the subject's barrier: every value published
+        const uint other = (lane + 1u) % 64u;
+        if (cell[other] != other + trial)                        // the neighbour's value from this trial?
+            atomicAdd(violations, 1u);
+        barrier();                                               // every read done before the next publish
+    }
+    barrier();                                                   // every count added before lane 0 reads it
+    if (lane == 0u)
+        imageStore(verdict, ivec2(int(gl_WorkGroupID.x), 0),
+                   vec4(1.0, violations == 0u ? 1.0 : 0.0, float(min(violations, 255u)) / 255.0, 1.0));
+}

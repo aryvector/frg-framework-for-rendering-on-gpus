@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11. Engine: The memory allocator — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 11: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 11 · The memory allocator</p>
+<p class="rail-sub">Part 1 · Chapter 3 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">One allocation per resource does not scale</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The free list</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Aligning eats bytes</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Merging, or fragmentation</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Which memory, and mapping it once</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What vkAllocateMemory is told</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Owning raw memory</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The free list: a whole block, and three counts</span><span class="count">1/23</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Taking a range</span><span class="count">6/23</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Giving a range back</span><span class="count">10/23</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">What vkAllocateMemory is told, and the builder</span><span class="count">12/23</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind think"></span><span class="n">13</span><span class="t">Creating, owning and counting</span><span class="count">13/23</span></a></li>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind think"></span><span class="n">14</span><span class="t">Allocating</span><span class="count">15/23</span></a></li>
+<li data-step="step-15"><button type="button" class="tick" aria-label="Mark step 15 done"></button><a href="#step-15"><span class="kind quick"></span><span class="n">15</span><span class="t">Giving memory back</span><span class="count">23/23</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-16"><button type="button" class="tick" aria-label="Mark step 16 done"></button><a href="#step-16"><span class="kind quick"></span><span class="n">16</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 11 · Part 1 · Chapter 3 · Session 1</span></div>
+<div class="eyebrow">Part 1 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🧮</span>Engine: The memory allocator</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 09, about ten minutes. It is a colleague's lighting shader: before you open a hint, say which
+way each of its three directions points.</p>
+<div id="fixit-09a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 09a: The light comes from the wrong side</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's Blinn-Phong shader for a red ball. The light is at (3, 4, 2): above the ball, to the right, and in front
+of it, on the camera's side. In the picture it draws (FixIt saves it, and prints where) the ball is lit from the lower left instead, white highlight and all, and
+its upper right, the side facing the light, is dark. The fixit's spec checks three points. Find out why, and fix the
+shader.</p><pre><code>Fixit 09a - The light comes from the wrong side
+
+[1/2] checking ball.frag with shadertool
+
+
+Lesson 09 · The light comes from the wrong side
+
+<span class="failed">  FAILED   The highlight is on the upper right, towards the light</span>
+           pixel (152, 109) is rgb(20, 8, 8), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             With the light up and to the right, and the camera in front, the
+             halfway vector lines up with the normal on the upper right of the
+             ball: the white spot belongs there.
+
+<span class="failed">  FAILED   The upper side, facing the light, is lit</span>
+           pixel (147, 77) is rgb(20, 8, 8), expected rgb(210, 80, 80) within
+           12
+
+           Why this matters
+             This point faces the light: the cosine to the light is high, so
+             the material shows at about full strength.
+
+<span class="failed">  FAILED   The lower left, facing away, gets only the ambient light</span>
+           pixel (100, 174) is rgb(213, 156, 156), expected rgb(20, 8, 8)
+           within 8
+
+           Why this matters
+             This point faces away from the light, so only the ambient tenth of
+             the material reaches it.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\09a-lit-from-the-wrong-side\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 09a</code>. The code is in <code>fixit/09a-lit-from-the-wrong-side</code>.</p><details><summary>Hint 1: where to look</summary><p>Every term here depends on one direction. Which way does <code>toLight</code> point: from the surface towards the light, or from
+the light towards the surface? Lesson 09, Step 7 says which it must be.</p></details><details><summary>Hint 2: what it means</summary><p>A direction from here to there is "there minus here". <code>v_world - pc.u_light.xyz</code> is "here minus there": it points from
+the light to the surface, exactly opposite to the direction to the light. Every <code>dot(n, toLight)</code> changes sign, so the
+side facing the light gets the ambient only and the side facing away is lit, and the halfway vector, built from it,
+puts the highlight on the wrong side too.</p></details><details><summary>Answer</summary><p>Subtract the other way round:</p>
+<pre><code>vec3 toLight = normalize(pc.u_light.xyz - v_world);   // from the point, towards the light
+</code></pre>
+<p>One line fixes all three checks, because the diffuse term and the highlight both read <code>toLight</code>. <code>toEye</code> was right
+all along: <code>pc.u_camera.xyz - v_world</code> is "there minus here".</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 11 · The memory allocator
+
+  23 of 23 passing.</code></pre></div>
+<p>The framework's memory allocator. It asks Vulkan for a few large blocks of GPU memory and hands out ranges of them to
+buffers and images. Its bookkeeping, which bytes of a block are free, is a class of its own, <code>FreeList</code>, tested
+without a GPU. Every buffer and image from Lesson 15 on gets its memory here.</p>
+<p><strong>Time:</strong> about three hours, in two sittings: the warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps
+12 to 16 (the allocator; its tests from Step 13 on need a GPU). Step 11 is a good place to stop.</p>
+<div class="fig"><!-- diagram:l11-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l11-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="6" y="22" width="140" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="76.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="76.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">blocks, ranges, files</text>
+  <line x1="147" y1="47" x2="157" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-route)"/>
+  <rect x="158" y="22" width="140" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="228.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9 to 11</text>
+  <text x="228.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the free list</text>
+  <line x1="299" y1="47" x2="309" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-route)"/>
+  <rect x="310" y="22" width="140" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 12</text>
+  <text x="380.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">what Vulkan is told</text>
+  <line x1="451" y1="47" x2="461" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-route)"/>
+  <rect x="462" y="22" width="140" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="532.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 13 to 15</text>
+  <text x="532.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the allocator</text>
+  <line x1="603" y1="47" x2="613" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-route)"/>
+  <rect x="614" y="22" width="140" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="684.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 16</text>
+  <text x="684.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">23 of 23</text>
+</svg></div>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · One allocation per resource does not scale">
+<h3><span class="num">Step 1</span>One allocation per resource does not scale</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> Most of what the GPU works on (a model's corners, a picture, a shader's numbers) lives in a buffer or
+an image, and needs memory for its bytes; Lesson 04's push constants are the exception, handed to a draw directly. Three words, one at a time.</p>
+<p>A <dfn id="term-buffer" data-forms="buffer|buffers" data-def="A Vulkan object that stands for a run of bytes the GPU will use: how many, and what for. It has no memory of its own; its bytes are device memory bound to it.">buffer</dfn>
+is a Vulkan object that stands for a run of bytes the GPU will use: how many, and what for (a shader's data, the
+source of a copy, ...). Its handle has the type <code>VkBuffer</code> (a handle is a number naming an object the driver keeps:
+Lesson 01, Step 2). A buffer has <strong>no memory of its own</strong>.</p>
+<p><em>Device memory</em> is the bytes themselves: a <code>VkDeviceMemory</code>, a number of bytes the driver sets aside when you call
+<code>vkAllocateMemory</code>.</p>
+<p><em>Binding</em> joins the two: <code>vkBindBufferMemory(device, buffer, memory, offset)</code> says the buffer's bytes are the ones that
+start at <code>offset</code> in that memory. An <em>image</em>, a picture the GPU reads or draws into (Lesson 26), is the same, with
+<code>vkBindImageMemory</code>.</p>
+<p><strong>One buffer, by numbers</strong>, measured on the course's machine (Windows 11, with Mesa's lavapipe,
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, as its GPU):</p>
+<table>
+<thead>
+<tr>
+<th>You call</th>
+<th>What exists afterwards</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vkCreateBuffer</code>: 1000 bytes, for a shader's storage</td>
+<td>a buffer, 1000 bytes long, with no bytes behind it</td>
+</tr>
+<tr>
+<td><code>vkGetBufferMemoryRequirements</code> on it</td>
+<td>its <em>memory requirements</em>: 1000 bytes, starting at a multiple of 64, of memory type 0 (<code>memoryTypeBits</code> is <code>0x1</code>; Step 5 says what a type is)</td>
+</tr>
+<tr>
+<td><code>vkAllocateMemory</code>: 1000 bytes of type 0</td>
+<td>a <code>VkDeviceMemory</code> of 1000 bytes, used by nothing yet</td>
+</tr>
+<tr>
+<td><code>vkBindBufferMemory</code>: that memory, offset 0</td>
+<td>the buffer's bytes are bytes 0 to 999 of that memory</td>
+</tr>
+</tbody>
+</table>
+<p>The obvious program makes those four calls for every buffer and image. It is wrong twice over:</p>
+<ul>
+<li><strong>There is a limit.</strong> The specification promises only 4096 allocations alive at once (<code>maxMemoryAllocationCount</code>
+  is at least 4096). The course's machine reports 4,294,967,295, so one allocation per buffer runs there, and breaks
+  the rule on a GPU that reports 4096, at its 4097th.</li>
+<li><strong>It is slow.</strong> On the course's machine one <code>vkAllocateMemory</code> of 4 KiB took 0.49 to 1.47 µs; one take or give on a
+  free list like Step 2's, with 16 ranges, took 14 to 18 ns. Divided out, some 27 to 107 times less.</li>
+</ul>
+<details><summary>Deeper: past the limit, and how the times were measured</summary><p>Allocating past the device's limit breaks <code>VUID-vkAllocateMemory-maxMemoryAllocationCount-04101</code>. The validation layer
+checks it (read in layer 1.4.357's source; not run here, since this machine's limit cannot be reached). With a
+messenger that returns <code>VK_TRUE</code>, as the tests' does, the layer stops the call. With one that returns <code>VK_FALSE</code>, as
+FRG's own does, the call reaches the driver, and what the driver does then is undefined: <code>vkAllocateMemory</code> has no
+error code that means "too many".</p>
+<p>The times are wall-clock times, measured on 3 December 2026, in <a href="renders/11/make.out"><code>renders/make.out</code></a>: the
+best of seven runs with 100 to 5000 allocations alive (0.49 to 1.05 µs), and three cold runs of 1000 (1.22 to 1.47 µs).
+The free list's times are Going deeper's table, for 16 ranges. This machine's GPU is a software one, lavapipe; a
+hardware driver's allocation usually involves the operating system, which was not measured here.</p></details>
+<p>So the framework asks Vulkan for a few large <dfn id="term-memory-block" data-forms="memory block|memory blocks" data-def="One large vkAllocateMemory that the allocator carves into ranges for many buffers and images.">memory blocks</dfn>,
+64 MiB each by default, and hands out ranges of them:</p>
+<div class="fig"><!-- diagram:l11-block -->
+<svg viewBox="0 0 760 130" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l11-block" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one block of device memory, 64 MiB, from one vkAllocateMemory</text>
+  <rect x="20.0" y="34.0" width="129.6" height="40.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="84.8" y="58.0" text-anchor="middle" font-size="11" fill="#1A202C">buffer A</text>
+  <rect x="149.6" y="34.0" width="72.0" height="40.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="185.6" y="58.0" text-anchor="middle" font-size="11" fill="#1A202C">free</text>
+  <rect x="221.6" y="34.0" width="158.4" height="40.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.8" y="58.0" text-anchor="middle" font-size="11" fill="#1A202C">image B</text>
+  <rect x="380.0" y="34.0" width="57.6" height="40.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="408.8" y="58.0" text-anchor="middle" font-size="11" fill="#1A202C">buffer C</text>
+  <rect x="437.6" y="34.0" width="302.4" height="40.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="588.8000000000001" y="58.0" text-anchor="middle" font-size="11" fill="#1A202C">free</text>
+  <text x="20" y="98" text-anchor="start" font-size="12" fill="#2D3748">The free list (Step 2) holds only the green ranges, sorted by offset: {18, 10} and {58, 42} here.</text>
+  <text x="20" y="118" text-anchor="start" font-size="12" fill="#4A5568">(Sizes in this picture are in hundredths of the block, for drawing; the code counts bytes.)</text>
+</svg></div>
+<p>An <code>Allocation</code> is one such range, as a plain value: the block's memory, an offset, a size, and a CPU pointer to the
+range when the CPU can reach the block (Step 5). It owns nothing: Lesson 15's <code>Buffer</code> owns its allocation.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The free list</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The free list">
+<h3><span class="num">Step 2</span>The free list</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> For each block, the allocator must know which bytes are free. Most of the mistakes are in that
+bookkeeping, so it is a class of its own, <code>FreeList</code>, with no Vulkan in it: its tests need no GPU.</p>
+<p>A <dfn id="term-free-list" data-forms="free list|free lists" data-def="The record of which ranges of a block are free; here a vector of offset and size, sorted by offset.">free list</dfn>
+is the record of which ranges of a block are free. <code>FreeList</code> keeps a <code>std::vector</code> of ranges, each written
+<code>{offset, size}</code>: <code>size</code> free bytes, starting at <code>offset</code>. They are kept sorted by offset. A new list holds one range,
+the whole block.</p>
+<p>Two functions change it. <code>Take(size, alignment)</code> finds a free range with room, marks those bytes used, and returns the
+offset where they start, or nothing. <code>Give(offset, size)</code> puts a range back.</p>
+<p><strong>One block, by numbers:</strong></p>
+<pre><code>FreeList list{1024};            // free: {0, 1024}
+auto a = list.Take(256, 1);     // a holds 0.      free: {256, 768}
+auto b = list.Take(256, 1);     // b holds 256.    free: {512, 512}
+list.Give(*a, 256);             // free: {0, 256} {512, 512}
+list.Give(*b, 256);             // free: {0, 1024}, one range again
+</code></pre>
+<details><summary>Need a reminder? std::optional</summary><p><code>Take</code> returns a <code>std::optional&lt;VkDeviceSize&gt;</code>: a box that holds one offset, or nothing. <code>if (a)</code> asks which. <code>*a</code> is
+the offset inside. <code>std::nullopt</code> is the box with nothing in it.</p></details>
+<p>Two rules make it correct, one in each of the next two steps.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Aligning eats bytes</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Aligning eats bytes">
+<h3><span class="num">Step 3</span>Aligning eats bytes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Vulkan says where a resource may start: at a multiple of its
+<dfn id="term-alignment" data-forms="alignment|alignments" data-def="The number an offset must be a multiple of; for memory, VkMemoryRequirements::alignment, a power of two.">alignment</dfn>,
+the number in <code>VkMemoryRequirements::alignment</code>, always a power of two. Step 1's buffer must start at a multiple of 64.</p>
+<p>So <code>Take</code> must move a range's start up to the next multiple of the alignment before it can hand it out. The bytes it
+skips, the <em>padding</em>, count against the range. The tests' own example:</p>
+<div class="fig"><!-- diagram:l11-align -->
+<svg viewBox="0 0 760 174" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l11-align" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a 300-byte block after Take(10, 1): free from 10 to 300, 290 bytes</text>
+  <rect x="20.0" y="34.0" width="24.0" height="34.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="44.0" y="34.0" width="696.0" height="34.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="392.0" y="55.0" text-anchor="middle" font-size="11" fill="#1A202C">290 bytes free</text>
+  <text x="20" y="92" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">Take(64, 256): the start must be a multiple of 256, so it moves from 10 to 256</text>
+  <rect x="20.0" y="104.0" width="24.0" height="34.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="44.0" y="104.0" width="590.4" height="34.0" rx="2" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="339.2" y="125.0" text-anchor="middle" font-size="11" fill="#1A202C">246 bytes skipped</text>
+  <rect x="634.4" y="104.0" width="105.6" height="34.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="687.1999999999999" y="125.0" text-anchor="middle" font-size="11" fill="#1A202C">44</text>
+  <text x="20" y="162" text-anchor="start" font-size="12" fill="#2D3748">64 bytes do not fit in the 44 left: refused. Take(44, 256) fits exactly.</text>
+</svg></div>
+<p>The padding is not lost: it stays free, as a range of its own. (Step 14's first trace shows it on the course's
+machine: 3 bytes at offset 0, then an allocation with Step 1's buffer's requirements, 1000 bytes aligned to 64, at 64;
+1003 bytes in use, not 1064.)</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Merging, or fragmentation</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Merging, or fragmentation">
+<h3><span class="num">Step 4</span>Merging, or fragmentation</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Give back three neighbouring ranges, and the free list should hold one range, not three:</p>
+<div class="fig"><!-- diagram:l11-merge -->
+<svg viewBox="0 0 760 214" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l11-merge" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a block of 1024 bytes, three ranges of 256 taken; given back in the order a, c, b</text>
+  <text x="20" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">taken</text>
+  <rect x="100.0" y="34.0" width="90.0" height="28.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A202C">a</text>
+  <rect x="190.0" y="34.0" width="90.0" height="28.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A202C">b</text>
+  <rect x="280.0" y="34.0" width="90.0" height="28.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="325.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A202C">c</text>
+  <rect x="370.0" y="34.0" width="90.0" height="28.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="415.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A202C">free</text>
+  <text x="474" y="52" text-anchor="start" font-size="12" fill="#2D3748">1 free range</text>
+  <text x="20" y="96" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Give(a)</text>
+  <rect x="100.0" y="78.0" width="90.0" height="28.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="145.0" y="96.0" text-anchor="middle" font-size="11" fill="#1A202C">a</text>
+  <rect x="190.0" y="78.0" width="90.0" height="28.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="96.0" text-anchor="middle" font-size="11" fill="#1A202C">b</text>
+  <rect x="280.0" y="78.0" width="90.0" height="28.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="325.0" y="96.0" text-anchor="middle" font-size="11" fill="#1A202C">c</text>
+  <rect x="370.0" y="78.0" width="90.0" height="28.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="415.0" y="96.0" text-anchor="middle" font-size="11" fill="#1A202C">free</text>
+  <text x="474" y="96" text-anchor="start" font-size="12" fill="#2D3748">2: a touches no free range</text>
+  <text x="20" y="140" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Give(c)</text>
+  <rect x="100.0" y="122.0" width="90.0" height="28.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="145.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A202C">a</text>
+  <rect x="190.0" y="122.0" width="90.0" height="28.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A202C">b</text>
+  <rect x="280.0" y="122.0" width="180.0" height="28.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="370.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A202C">c + the rest</text>
+  <text x="474" y="140" text-anchor="start" font-size="12" fill="#2D3748">2: c joined the one after</text>
+  <text x="20" y="184" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Give(b)</text>
+  <rect x="100.0" y="166.0" width="360.0" height="28.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="280.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A202C">one range, 1024 bytes</text>
+  <text x="474" y="184" text-anchor="start" font-size="12" fill="#2D3748">1: b joined both</text>
+</svg></div>
+<p>Without merging, a block used and freed for hours ends up in thousands of small ranges. It can be nearly empty and
+still unable to serve a large request: plenty free, none of it in one piece. That is
+<dfn id="term-fragmentation" data-forms="fragmentation|fragmented" data-def="Free memory split into many small ranges, so a large request fails though the total free would hold it.">fragmentation</dfn>,
+and it looks like running out of memory on a machine that has memory free. So the free list reports two numbers:
+<code>TotalFree</code>, all the free bytes, and <code>LargestFree</code>, the largest single range. The gap between them is the
+fragmentation.</p>
+<p>Merging is by touching, not by being free. After <code>Give(a)</code> above, <code>a</code> and the free range at the end are both free, but
+<code>b</code> and <code>c</code> lie between them, still in use.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Which memory, and mapping it once</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Which memory, and mapping it once">
+<h3><span class="num">Step 5</span>Which memory, and mapping it once</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Memory types, again.</strong> A GPU offers several
+<dfn id="term-memory-type" data-forms="memory type|memory types" data-def="One kind of memory a GPU offers, numbered from 0, with its property flags (device-local, host-visible, coherent, cached, among others); a resource may live only in the types its memoryTypeBits allow.">memory types</dfn>,
+numbered from 0, each with a set of properties (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>). A resource's memory
+requirements say which types it may live in: bit <code>i</code> of <code>memoryTypeBits</code> set means type <code>i</code> will do. <code>FindMemoryType</code>
+returns the first type whose bit is set and that has every property asked for, as a <code>Result</code> (Lesson 10): a value, or
+an error. <code>device</code> here is a <code>Device</code>, Lesson 10's object for the GPU in use.</p>
+<pre><code>Result&lt;uint32_t&gt; found = device.FindMemoryType(0x1, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);   // found holds 0
+Result&lt;uint32_t&gt; none = device.FindMemoryType(0x0, 0);      // none holds a NotSupported error: no bit set
+</code></pre>
+<p>The properties, one at a time:</p>
+<ul>
+<li><strong>Device-local</strong> memory is the memory the GPU reads fastest: on a graphics card, the memory on the card.</li>
+<li><dfn id="term-host-visible" data-forms="host-visible|host visible" data-def="Memory the CPU can map: give it a CPU address and read or write it through a pointer.">Host-visible</dfn>
+  memory can be <em>mapped</em>: <code>vkMapMemory</code> gives the CPU (the <em>host</em>, in Vulkan's words) a pointer to it, and the CPU
+  reads and writes it through that pointer.</li>
+<li><dfn id="term-host-coherent" data-forms="host-coherent|coherent memory" data-def="Mapped memory that needs no flush or invalidate. The CPU&#x27;s writes still reach only work submitted after them, and the GPU&#x27;s writes reach the CPU only after a barrier and a fence (Lesson 16, Step 4).">Coherent</dfn>
+  mapped memory needs no <em>flush</em> or <em>invalidate</em>. Elsewhere the CPU's writes can wait in its cache: a flush pushes them
+  out to the memory, and an invalidate throws away the cache's old copy before the CPU reads. Coherent or not, the
+  CPU's writes reach only work submitted after them. The GPU's writes reach the CPU only after a <em>barrier</em>, a command
+  that makes what follows wait for earlier writes, and a <em>fence</em>, a flag the GPU sets when a submission has finished.
+  The whole order: <a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16, Step 4</a> (flush and invalidate: Lesson 16; fences: Lesson 15;
+  barriers: Lesson 26).</li>
+<li><strong>Cached</strong> mapped memory keeps a copy in the CPU's cache, which makes reading it back fast.</li>
+</ul>
+<p>A caller says what it wants with a <code>MemoryUsage</code>. Each usage is a list of property sets, best first, and the first set
+<code>FindMemoryType</code> finds a type for wins:</p>
+<table>
+<thead>
+<tr>
+<th><code>MemoryUsage</code></th>
+<th>Tried, in order</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DeviceLocal</code></td>
+<td>device-local; then any type at all</td>
+<td>what only the GPU reads: a model's corners, a picture to draw with</td>
+</tr>
+<tr>
+<td><code>HostVisible</code></td>
+<td>host-visible and coherent</td>
+<td>what the CPU writes for the GPU to read</td>
+</tr>
+<tr>
+<td><code>HostCached</code></td>
+<td>host-visible, cached and coherent; host-visible and cached; host-visible and coherent</td>
+<td>what the CPU reads back</td>
+</tr>
+</tbody>
+</table>
+<p><code>HostCached</code>'s second choice, cached but not coherent, asks more of the caller: Lesson 16 is about that memory.</p>
+<p><strong>One map per block.</strong> A block is all of one memory type. A host-visible block is mapped once, when it is made, for
+its whole life, and each allocation's pointer is the block's pointer plus its offset. Mapping per allocation is not
+allowed: memory already mapped must not be mapped again (<code>VUID-vkMapMemory-memory-00678</code>). A VUID is the
+specification's name for one rule (Lesson 03, Step 6); the validation layer (Lesson 10, Step 5) names it when a call
+breaks the rule.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What vkAllocateMemory is told</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What vkAllocateMemory is told">
+<h3><span class="num">Step 6</span>What vkAllocateMemory is told</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>The chain, again.</strong> Most Vulkan structures begin with two members: <code>sType</code>, which says which structure it is, and
+<code>pNext</code>, a pointer to one more structure, or null. A call reads the structure it is given, then follows <code>pNext</code> from
+structure to structure until it meets null: a <em>chain</em> (<a href="06-device-and-features.html#step-5">Lesson 06, Step 5</a>).
+<code>LinkExtensionStructs</code> (<a href="06-device-and-features.html#step-14">Lesson 06, Step 14</a>) links a list of your structures that way and returns
+the first, or null for an empty list.</p>
+<p>Each block is one <code>vkAllocateMemory</code>, given a <code>VkMemoryAllocateInfo</code>: the block's size and memory type. The rest is
+set once, in an <code>AllocatorDesc</code>: the block size, the <em>allocate flags</em>, and structures of yours.</p>
+<p>One flag matters later: from Lesson 75 on, a shader can reach a buffer by its address in GPU memory, its <em>device
+address</em>, which needs memory allocated with <code>VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT</code>. The flag goes in a
+<code>VkMemoryAllocateFlagsInfo</code>, chained after the info.</p>
+<div class="fig"><!-- diagram:l11-chain -->
+<svg viewBox="0 0 760 90" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l11-chain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="200" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="110.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">VkMemoryAllocateInfo</text>
+  <text x="110.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">size, memory type</text>
+  <line x1="211" y1="48" x2="233" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-chain)"/>
+  <rect x="234" y="20" width="230" height="56" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="349.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">VkMemoryAllocateFlagsInfo</text>
+  <text x="349.0" y="60.3" text-anchor="middle" font-size="12" fill="#44337A">only if there are flags</text>
+  <line x1="465" y1="48" x2="487" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-chain)"/>
+  <rect x="488" y="20" width="262" height="56" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="619.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">your structures, in order</text>
+  <text x="619.0" y="60.3" text-anchor="middle" font-size="12" fill="#652B19">VkMemoryPriorityAllocateInfoEXT ...</text>
+</svg></div>
+<p><code>MakeMemoryAllocateInfo</code> builds that chain for one block. The flags structure is not part of what it returns: the
+caller passes it in. Here is why:</p>
+<div class="fig"><!-- diagram:l11-dangling -->
+<svg viewBox="0 0 760 168" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l11-dangling" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">If the flags were a member of what MakeMemoryAllocateInfo returns:</text>
+  <rect x="20" y="32" width="300" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="170.0" y="53.3" text-anchor="middle" font-size="12" fill="#2D3748">the original</text>
+  <text x="170.0" y="69.3" text-anchor="middle" font-size="12" fill="#2D3748">pNext -&gt; its own flags member</text>
+  <path d="M180,82 C180,96 250,96 250,84" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-dangling)"/>
+  <rect x="420" y="32" width="320" height="50" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="580.0" y="53.3" text-anchor="middle" font-size="12" fill="#742A2A">a copy of it</text>
+  <text x="580.0" y="69.3" text-anchor="middle" font-size="12" fill="#742A2A">pNext -&gt; the original&#x27;s flags</text>
+  <line x1="321" y1="57" x2="418" y2="57" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l11-dangling)"/>
+  <text x="370" y="50" text-anchor="middle" font-size="11" fill="#4A5568">copied</text>
+  <text x="20" y="116" text-anchor="start" font-size="12" fill="#742A2A">A copy keeps the pointer, so it points at the original&#x27;s flags, not at its own.</text>
+  <text x="20" y="136" text-anchor="start" font-size="12" fill="#742A2A">Once the original is gone (a local of the function), that is a dangling pointer, and nothing complains.</text>
+  <text x="20" y="158" text-anchor="start" font-size="12" fill="#1C4532">As an argument, the flags live in the caller, for as long as the caller says.</text>
+</svg></div>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Owning raw memory</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Owning raw memory">
+<h3><span class="num">Step 7</span>Owning raw memory</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Owners, again.</strong> From <a href="01-unique-handle.html">Lesson 01</a>: every handle has exactly one <em>owner</em>, the code that destroys it,
+once. An owning class destroys what it holds in its destructor. A move (Lesson 01, Step 8) hands what an object owns to
+another and leaves the first one empty, so that its destructor destroys nothing. In Lesson 01's examples, <code>Handle</code> is
+a wrapper whose handles are plain numbers, and <code>counting</code> a deleter that counts its calls:</p>
+<pre><code>Handle source{7, counting};           // source: [7]
+Handle target{std::move(source)};     // target: [7]    source: [empty]
+</code></pre>
+<p>The allocator owns many blocks at once, each a raw <code>VkDeviceMemory</code> that nothing else frees, so it writes its own
+destructor and moves (Lesson 01's Going deeper said so). A block never freed is reported by the validation layer when
+the device is destroyed (<code>VUID-vkDestroyDevice-device-05137</code>). Step 13
+has the contract.</p>
+<p><strong>Slots stay.</strong> Every allocation names its block by its index in the allocator's list. <code>TrimEmptyBlocks</code> frees blocks
+with nothing live in them, but leaves each one's place in the list, empty: erasing it would change the index of every
+block after it.</p>
+<p>The allocator is not thread-safe, as its header says: a program that allocates from several threads guards it with a
+lock.</p>
+<details><summary>Deeper: why the moves cannot be left to the compiler, measured</summary><p>A defaulted move constructor would happen to work: a moved <code>std::vector</code> is left empty (MSVC's standard library does
+that, and the tests pass), but nothing in the code would say that the source owns nothing. A defaulted move
+assignment is wrong: it destroys the target's old blocks as plain values, without <code>vkFreeMemory</code>. The test of
+assignment fails on code written
+that way, and layer 1.4.357 names <code>VUID-vkDestroyDevice-device-05137</code> to the tests' messenger
+(<a href="renders/11/mutations.vuids.out"><code>renders/mutations.vuids.out</code></a>). A small program of its own, <a href="renders/11/leak.cpp"><code>renders/leak.cpp</code></a>, whose messenger returns <code>VK_FALSE</code> and
+only prints, shows the same report for one block never freed (<a href="renders/11/layer.out"><code>renders/layer.out</code></a>).</p></details>
+<div class="step-next"><a href="#step-8">Next: Step 8 · One file</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · One file">
+<h3><span class="num">Step 8</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Everything goes in <code>frg/src/GpuMemory/MemoryAllocator.cpp</code>, which is new. Start it as every <code>.cpp</code> starts
+(<a href="05-instance.html#step-7">Lesson 05, Step 7</a>): its module's <code>Pch.hpp</code>, its own header, the other headers whose names it uses,
+using lines for <code>FRG::Core</code> and <code>FRG::Devices</code> (the log, <code>Result</code> and the device live there), and the definitions
+inside <code>namespace FRG::GpuMemory</code>.</p>
+<p><code>MemoryAllocator.hpp</code> holds the declarations, and the private <code>Block</code> each allocator keeps: its memory, size, memory
+type, mapped pointer, how many allocations are live in it, and its <code>FreeList</code>, called <code>ranges</code>. The header also declares
+five functions and one <code>Block</code> field that are Lesson 16's, each marked so in its comment: <code>MappedAlignment</code>,
+<code>MakeMappedRange</code>, <code>IsCoherent</code>, <code>Flush</code>, <code>Invalidate</code> and the field <code>properties</code>. Leave them for that lesson.</p>
+<p>Run <code>TestEngine.bat 11</code> before writing anything. Every test waits, each for the first function it needs:</p>
+<pre><code>Lesson 11 · The memory allocator
+
+<span class="waiting">  waiting   A fresh list offers the whole block</span>
+            for FreeList::FreeList(unsigned long long), in src/GpuMemory/MemoryAllocator.cpp</code></pre>
+<pre><code>  0 of 23 passing.  23 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 11 needs 20 functions.</code></pre>
+<p>Eleven of the 23 tests run on your GPU, and six of those also fail on any validation-layer error reported during
+them. Without a Vulkan device the eleven are reported as skipped, never as passed.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The free list: a whole block, and three counts</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The free list: a whole block, and three counts">
+<h3><span class="num">Step 9</span>The free list: a whole block, and three counts</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>explicit FreeList(VkDeviceSize blockSize);   VkDeviceSize LargestFree() const noexcept;   VkDeviceSize TotalFree() const noexcept;   size_t RangeCount() const noexcept;</code></div>
+<p>The constructor starts the bookkeeping of one block. The three counts read it. The header declares the two members:
+<code>blockSize_</code>, and the vector <code>ranges_</code> of <code>Range</code>, a struct declared inside <code>FreeList</code>, with <code>offset</code> and <code>size</code>.</p>
+<pre><code>FreeList fresh{1024};                          // free: {0, 1024}
+VkDeviceSize total = fresh.TotalFree();        // total is 1024
+VkDeviceSize largest = fresh.LargestFree();    // largest is 1024
+size_t count = fresh.RangeCount();             // count is 1
+</code></pre>
+<p><strong>The contract.</strong> A new list holds one range, <code>{0, blockSize}</code> (none for a block of 0 bytes). <code>TotalFree</code> sums the
+ranges' sizes, <code>LargestFree</code> is the largest, <code>RangeCount</code> how many: all 0 with no ranges.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>Free ranges</th>
+<th><code>TotalFree</code></th>
+<th><code>LargestFree</code></th>
+<th><code>RangeCount</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{0, 512}</code> <code>{768, 256}</code> (256 bytes taken between them)</td>
+<td>768</td>
+<td>512</td>
+<td>2</td>
+</tr>
+<tr>
+<td>none: a block used up (Step 10)</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>none: <code>FreeList{0}</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>"Nothing free" is always no range at all, never a range of size 0: a range of 0 bytes is not free memory.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose <code>LargestFree</code> returns the size of the last range. What does it give for the first row of the table?</p><details><summary>The answer</summary><p>256, where it should be 512. The test of separate ranges builds exactly that list, the larger range first, to catch it.</p></details></li><li><p>A version whose constructor always adds <code>{0, blockSize}</code>. What is <code>FreeList{0}</code>'s <code>RangeCount</code>?</p><details><summary>The answer</summary><p>1: a range of 0 bytes, which says "free" about nothing. No test makes a block of 0 bytes, so only reading your code catches this.</p></details></li></ol></div>
+<p><strong>Write</strong> the constructor and the three counts, in <code>MemoryAllocator.cpp</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>What must <code>blockSize_</code> hold after the constructor, and when does <code>ranges_</code> get its one range?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Each count is one walk over <code>ranges_</code>. What does each keep as it goes, and what does it start from?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>FreeList::FreeList(VkDeviceSize blockSize) : blockSize_{blockSize}
+{
+    if (blockSize &gt; 0u)
+        ranges_.push_back({0u, blockSize});                     // all of it free, as one range
+}
+
+VkDeviceSize FreeList::LargestFree() const noexcept
+{
+    VkDeviceSize largest = 0u;
+    for (const Range&amp; range : ranges_)
+        largest = std::max(largest, range.size);
+    return largest;
+}
+
+VkDeviceSize FreeList::TotalFree() const noexcept
+{
+    VkDeviceSize total = 0u;
+    for (const Range&amp; range : ranges_)
+        total += range.size;
+    return total;
+}
+
+size_t FreeList::RangeCount() const noexcept
+{
+    return ranges_.size();
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 23 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A fresh list offers the whole block</span></code></pre><p>One passes: a fresh list. Every other free-list test takes something first.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Taking a range</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Taking a range">
+<h3><span class="num">Step 10</span>Taking a range</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::optional&lt;VkDeviceSize&gt; Take(VkDeviceSize size, VkDeviceSize alignment);</code></div>
+<p><code>Take</code> hands out <code>size</code> bytes that start at a multiple of <code>alignment</code>. This is Step 3's figure as code:</p>
+<pre><code>FreeList list{300};                    // free: {0, 300}
+auto first = list.Take(10, 1);         // first holds 0.     free: {10, 290}
+auto big = list.Take(64, 256);         // big holds nothing: from 256, only 44 bytes are left
+                                       //                    free: {10, 290}
+auto fits = list.Take(44, 256);        // fits holds 256.    free: {10, 246}
+</code></pre>
+<p><strong>The contract.</strong> Returns where <code>size</code> bytes start in the first free range (by offset) that holds them once its start
+is <span class="no-term">moved</span> up to a multiple of <code>alignment</code>, and marks them used. No room, or <code>size</code> 0: nothing, and no change.</p>
+<p>Further cases. The first three are the other ways a range can end up:</p>
+<table>
+<thead>
+<tr>
+<th>Free before</th>
+<th>Call</th>
+<th>Returns</th>
+<th>Free after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{0, 1024}</code></td>
+<td><code>Take(256, 1)</code></td>
+<td>0</td>
+<td><code>{256, 768}</code>: no padding, the range starts later</td>
+</tr>
+<tr>
+<td><code>{0, 256}</code></td>
+<td><code>Take(256, 1)</code></td>
+<td>0</td>
+<td>none: used exactly, so the range is erased</td>
+</tr>
+<tr>
+<td><code>{10, 1014}</code></td>
+<td><code>Take(64, 256)</code></td>
+<td>256</td>
+<td><code>{10, 246}</code> <code>{320, 704}</code>: the padding, and what is left after</td>
+</tr>
+<tr>
+<td><code>{0, 128}</code></td>
+<td><code>Take(256, 1)</code></td>
+<td>nothing</td>
+<td><code>{0, 128}</code></td>
+</tr>
+<tr>
+<td><code>{1, 1023}</code></td>
+<td><code>Take(2^64 - 9, 16)</code></td>
+<td>nothing</td>
+<td><code>{1, 1023}</code></td>
+</tr>
+<tr>
+<td><code>{0, 1024}</code></td>
+<td><code>Take(0, 16)</code></td>
+<td>nothing</td>
+<td><code>{0, 1024}</code>; no test asks for 0 bytes</td>
+</tr>
+<tr>
+<td><code>{0, 1024}</code></td>
+<td><code>Take(8, 0)</code></td>
+<td>0</td>
+<td><code>{8, 1016}</code>: an alignment of 0 means no rounding, as 1 does; no test asks for it</td>
+</tr>
+</tbody>
+</table>
+<p><code>2^64 - 9</code> is a request close to the largest number a <code>VkDeviceSize</code> holds, 2^64 - 1. Asked for by mistake, it must be
+refused like any request too big, though a sum near 2^64 - 1 wraps round past it to a small number.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that asks whether <code>size</code> fits in the range before it <span class="no-term">moves</span> the start up. In the trace, what does <code>big</code> hold?</p><details><summary>The answer</summary><p>256. The 64 bytes from 256 run to 320, past the block's end at 300: memory that is not free. That is why the test leaves 290 bytes free from offset 10.</p></details></li><li><p>A version that asks whether the padding plus the size is more than the range's size, as one sum. What does the <code>{1, 1023}</code> row return?</p><details><summary>The answer</summary><p>16. The padding is 15, and 15 + (2^64 - 9) wraps round past 2^64 - 1 to 6. Six bytes fit, so the request "fits", and offset 16 comes back for bytes that do not exist.</p></details></li><li><p>A version that leaves a used-up range in the list with size 0. After the <code>{0, 256}</code> row, what do <code>TotalFree</code>, <code>LargestFree</code> and <code>RangeCount</code> say?</p><details><summary>The answer</summary><p>0, 0 and 1. The test of a full block checks the first two and that a further <code>Take(1, 1)</code> is refused, which this version passes too; only <code>RangeCount</code> shows the stray range, and no test reads it there.</p></details></li><li><p>A version that puts what is left after the allocation at the end of the list. With free ranges <code>{0, 512}</code> <code>{768, 256}</code>: <code>Take(10, 1)</code>, then <code>Take(64, 256)</code>, then give those 64 bytes back. What is the list?</p><details><summary>The answer</summary><p><code>{10, 310}</code> <code>{768, 256}</code> <code>{320, 192}</code>: three ranges, out of order, where there should be two, <code>{10, 502}</code> <code>{768, 256}</code>. The 192 bytes were not where the give looked, so they were not joined. All 23 tests pass this version, with no warning.</p></details></li></ol></div>
+<p><strong>Also required.</strong> What is left after the allocation goes right after the padding, so the list stays sorted: no test
+reads the order (By hand 4).</p>
+<p><strong>Write</strong> <code>Take</code>.</p>
+<details><summary>Need a reminder? Inserting into and erasing from a vector by index</summary><p><code>v.insert(v.begin() + i, x)</code> puts <code>x</code> before the element at index <code>i</code>, and <code>v.erase(v.begin() + i)</code> removes that
+element. Either shifts every element after <code>i</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>How do you round a number up to the next multiple of another with integer division? Try 10 and 256 on paper.</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>"Does it fit once aligned?" is two questions: does the padding fit inside the range, and does <code>size</code> fit in what the
+range has after the padding? Why ask them one after the other, and never as one sum?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>The table's first three rows are three of the four ways a range can end up. What decides which? What is the fourth?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p>After cutting a range you have changed the vector the loop walks over. What do you do straight away?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>std::optional&lt;VkDeviceSize&gt; FreeList::Take(VkDeviceSize size, VkDeviceSize alignment)
+{
+    if (size == 0u)
+        return std::nullopt;
+    if (alignment == 0u)
+        alignment = 1u;                                         // Vulkan's alignments are powers of two, at least 1
+    for (size_t i = 0; i &lt; ranges_.size(); ++i)
+    {
+        Range&amp; range = ranges_[i];
+        // Round the start UP to the alignment first: the bytes skipped count against this range.
+        const VkDeviceSize start = (range.offset + alignment - 1u) / alignment * alignment;
+        const VkDeviceSize padding = start - range.offset;
+        if (padding &gt; range.size || size &gt; range.size - padding)
+            continue;                                           // does not fit once aligned (and no sum to overflow)
+        const VkDeviceSize after = range.size - padding - size; // what is left beyond the allocation
+        if (padding &gt; 0u)
+        {
+            range.size = padding;                               // the bytes before stay free, where they were
+            if (after &gt; 0u)
+                ranges_.insert(ranges_.begin() + static_cast&lt;std::ptrdiff_t&gt;(i) + 1, Range{start + size, after});
+        }
+        else if (after &gt; 0u)
+        {
+            range.offset = start + size;                        // nothing before: the range just starts later
+            range.size = after;
+        }
+        else
+        {
+            ranges_.erase(ranges_.begin() + static_cast&lt;std::ptrdiff_t&gt;(i));   // used exactly: no range left
+        }
+        return start;
+    }
+    return std::nullopt;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 23 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Taking bytes reduces what is free</span>
+<span class="ok">  ok        A returned offset honours the requested alignment</span>
+<span class="ok">  ok        Alignment padding is counted against the range</span>
+<span class="ok">  ok        A request larger than the block is refused</span>
+<span class="ok">  ok        A fully used block offers nothing</span></code></pre><p>Five more: taking, aligning, padding counted, a request too big refused, a full block offering nothing.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Giving a range back</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Giving a range back">
+<h3><span class="num">Step 11</span>Giving a range back</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>void Give(VkDeviceSize offset, VkDeviceSize size);</code></div>
+<p><code>Give</code> makes <code>size</code> bytes at <code>offset</code> free again. This is Step 4's figure as code:</p>
+<pre><code>FreeList list{1024};
+auto a = list.Take(256, 1);     // a holds 0
+auto b = list.Take(256, 1);     // b holds 256
+auto c = list.Take(256, 1);     // c holds 512.    free: {768, 256}
+list.Give(*a, 256);             // free: {0, 256} {768, 256}
+list.Give(*c, 256);             // free: {0, 256} {512, 512}
+list.Give(*b, 256);             // free: {0, 1024}
+</code></pre>
+<p><strong>The contract.</strong> The range is free again, in its place by offset, joined to the free range just before it and the one
+just after it whenever they touch: one ends exactly where the other starts. A <code>size</code> of 0 changes nothing.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>Free before</th>
+<th>Call</th>
+<th>Free after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{128, 128}</code> <code>{768, 3328}</code></td>
+<td><code>Give(256, 512)</code></td>
+<td><code>{128, 3968}</code>: joined with both neighbours</td>
+</tr>
+<tr>
+<td><code>{256, 768}</code></td>
+<td><code>Give(0, 128)</code></td>
+<td><code>{0, 128}</code> <code>{256, 768}</code>: 128 bytes still in use lie between them</td>
+</tr>
+<tr>
+<td><code>{0, 1024}</code></td>
+<td><code>Give(512, 0)</code></td>
+<td><code>{0, 1024}</code>; no test gives back 0 bytes</td>
+</tr>
+</tbody>
+</table>
+<p>The first row is the middle of one round of the 200-round test: <code>Take(128, 64)</code>, then <code>Take(512, 256)</code>, then both given
+back, the second one first. Its padding, 128 bytes from offset 128, is what the range given back must join from below.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that joins a range only with the one after it. In the trace, what is the list at the end?</p><details><summary>The answer</summary><p><code>{0, 256}</code> <code>{256, 768}</code>. <code>b</code> joined <code>c</code>'s range, but not <code>a</code>'s: two ranges for a block that is wholly free. The 200-round test ends the same way, with two ranges where it expects one.</p></details></li><li><p>A version that joins a range with its neighbours in the list whether or not they touch. What is the list after the fourth line of the trace, <code>list.Give(*a, 256)</code>?</p><details><summary>The answer</summary><p><code>{0, 512}</code>: one range over <code>a</code>'s bytes and <code>b</code>'s, though <code>b</code> is still in use, and the free bytes from 768 are in the list no more. The next <code>Take(512, 1)</code> would hand out <code>b</code>'s bytes a second time. The test of separate ranges expects two ranges where this version has one.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>Give</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Where in the list must the range go, so that its neighbours in memory are its neighbours in the list?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>"Touches the one after" is one comparison of offsets and a size. Which?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Once it has joined the range after it, which range sits at its place in the list? Does the join with the one before
+still work from there?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>void FreeList::Give(VkDeviceSize offset, VkDeviceSize size)
+{
+    if (size == 0u)
+        return;
+    // Keep the list sorted by offset: find the first range that starts after this one.
+    size_t i = 0;
+    while (i &lt; ranges_.size() &amp;&amp; ranges_[i].offset &lt; offset)
+        ++i;
+    ranges_.insert(ranges_.begin() + static_cast&lt;std::ptrdiff_t&gt;(i), Range{offset, size});
+    // The range after: if this one ends exactly where it starts, they are one range.
+    if (i + 1 &lt; ranges_.size() &amp;&amp; ranges_[i].offset + ranges_[i].size == ranges_[i + 1].offset)
+    {
+        ranges_[i].size += ranges_[i + 1].size;
+        ranges_.erase(ranges_.begin() + static_cast&lt;std::ptrdiff_t&gt;(i) + 1);
+    }
+    // The range before: if it ends exactly where this one starts, this one joins it.
+    if (i &gt; 0 &amp;&amp; ranges_[i - 1].offset + ranges_[i - 1].size == ranges_[i].offset)
+    {
+        ranges_[i - 1].size += ranges_[i].size;
+        ranges_.erase(ranges_.begin() + static_cast&lt;std::ptrdiff_t&gt;(i));
+    }
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 23 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Returned ranges become available again</span>
+<span class="ok">  ok        Adjacent free ranges merge back into one</span>
+<span class="ok">  ok        Non-adjacent ranges stay separate</span>
+<span class="ok">  ok        Many allocate and free cycles do not leak space</span></code></pre><p>Four more pass, including 200 rounds of taking and giving that must end as one range again. The free list is finished, and none of it needed a GPU.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · What vkAllocateMemory is told, and the builder</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · What vkAllocateMemory is told, and the builder">
+<h3><span class="num">Step 12</span>What vkAllocateMemory is told, and the builder</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>VkMemoryAllocateInfo MakeMemoryAllocateInfo(const AllocatorDesc&amp; desc, VkDeviceSize size, uint32_t memoryTypeIndex, VkMemoryAllocateFlagsInfo&amp; flagsStorage);   AllocatorBuilder&amp; SetBlockSize(VkDeviceSize bytes);   AllocatorBuilder&amp; SetDeviceAddresses(bool enabled);   AllocatorBuilder&amp; AddAllocateFlags(VkMemoryAllocateFlags flags);   AllocatorBuilder&amp; AddExtensionStruct(void* structure);   Core::Result&lt;MemoryAllocator&gt; Build(const Devices::Device&amp; device) const;</code></div>
+<p>Two small jobs, with a test each: do one, then the other.</p>
+<p><strong>First: the allocate info</strong>, Step 6's chain for one block. "A structure of yours" here is a
+<code>VkMemoryPriorityAllocateInfoEXT</code>, which tells a driver how much memory matters; here it is only something to chain.</p>
+<pre><code>VkMemoryPriorityAllocateInfoEXT priority{};
+priority.sType = VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT;
+AllocatorDesc desc;
+desc.allocateFlags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+desc.extensionStructs = {&amp;priority};
+VkMemoryAllocateFlagsInfo flags{};          // storage the caller keeps
+VkMemoryAllocateInfo info = MakeMemoryAllocateInfo(desc, 1 &lt;&lt; 20, 3, flags);
+    // info:  sType MEMORY_ALLOCATE_INFO, 1 MiB, memory type 3.    info.pNext is &amp;flags
+    // flags: sType MEMORY_ALLOCATE_FLAGS_INFO, the device-address bit.    flags.pNext is &amp;priority
+</code></pre>
+<p><strong>The contract.</strong> The info holds its <code>sType</code>, the size and the type. With flags, <code>flagsStorage</code> gets its <code>sType</code> and
+the flags and comes first, your structures after it; with none, your structures follow the info (null if none).</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The description</th>
+<th><code>info.pNext</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no flags, <code>priority</code> as its one structure</td>
+<td><code>&amp;priority</code></td>
+</tr>
+<tr>
+<td><code>AllocatorDesc{}</code>: no flags, no structures</td>
+<td>null</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Second: the builder.</strong> A builder (Lesson 05, Step 19) collects settings in a description, one setter at a time, and
+<code>Build</code> makes the object from it: here by handing the description to <code>MemoryAllocator::Create</code> (Step 13).
+<code>AddAllocateFlags</code> adds to the flags there; <code>AddExtensionStruct</code> adds a structure through <code>AppendExtensionStruct</code>
+(Lesson 06, Step 14). A bug is reported with <code>AssertionFailed</code> (Lesson 05, Step 18: it logs the bug, then stops the
+program, or calls the handler and returns). <code>DEVICE_MASK</code> is another allocate flag (for several
+GPUs working as one), here only a second bit that must survive. <code>priority</code> is the first trace's. The first line
+counts assertions with a handler, as the tests do:</p>
+<pre><code>int asserts = 0;   SetAssertHandler([&amp;asserts](const AssertionInfo&amp;) { ++asserts; });
+AllocatorBuilder b;
+b.SetBlockSize(16 &lt;&lt; 20);                                // blockSize: 16 MiB
+b.SetDeviceAddresses(true);                              // allocateFlags: DEVICE_ADDRESS
+b.AddAllocateFlags(VK_MEMORY_ALLOCATE_DEVICE_MASK_BIT);  // allocateFlags: DEVICE_ADDRESS and DEVICE_MASK
+b.SetDeviceAddresses(false);                             // allocateFlags: DEVICE_MASK
+b.SetBlockSize(0);                                       // asserts is 1.   blockSize: still 16 MiB
+b.AddExtensionStruct(&amp;priority);                         // extensionStructs: &amp;priority
+SetAssertHandler(nullptr);                               // the default handler again: stop the program
+</code></pre>
+<p><strong>The contract.</strong> Each setter changes one field and returns the builder. <code>SetBlockSize(0)</code> is a bug, reported with
+<code>AssertionFailed</code>, and keeps the old size; <code>SetDeviceAddresses</code> sets or clears that one bit, and no other.</p>
+<details><summary>Need a reminder? Shifting to the left</summary><p><code>a &lt;&lt; n</code> <span class="no-term">moves</span> the bits of <code>a</code> n places to the left, which multiplies it by 2^n. <code>1 &lt;&lt; 20</code> is 1,048,576 bytes, one MiB,
+and <code>16 &lt;&lt; 20</code> is 16 MiB.</p></details>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that turns device addresses off by clearing every allocate flag. After the trace's sixth line?</p><details><summary>The answer</summary><p>No flags at all. <code>DEVICE_MASK</code>, which the caller asked for, is gone. The builder test expects it to survive.</p></details></li><li><p>In the first trace, change <code>desc.allocateFlags</code> to 0. Does <code>flags</code> change? What is <code>info.pNext</code>?</p><details><summary>The answer</summary><p><code>flags</code> stays as the caller made it, and <code>info.pNext</code> is <code>&amp;priority</code>. No test reads <code>flags</code> there; it follows from the contract.</p></details></li></ol></div>
+<p><strong>Also required.</strong> That the flags add up, and that <code>AppendExtensionStruct</code> refuses a repeated structure, no test checks:
+only reading your code does.</p>
+<p><strong>Write</strong> the four setters and <code>Build</code>, and <code>MakeMemoryAllocateInfo</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>LinkExtensionStructs</code> gives you the head of your own chain. Where does that head go when there are flags, and where
+when there are none?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>flagsStorage</code> may hold anything when it arrives. How do you make sure no field of it is left over?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>How do you clear one bit of a set of flags and keep the others? (<code>~</code> on the bit's enumerator works in <code>int</code>: cast the
+bit to <code>VkMemoryAllocateFlags</code> first.)</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p><code>SetBlockSize(0)</code> must report the bug and leave everything as it was. Where does the <code>return</code> go?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>VkMemoryAllocateInfo MakeMemoryAllocateInfo(const AllocatorDesc&amp; desc, VkDeviceSize size, uint32_t memoryTypeIndex,
+                                            VkMemoryAllocateFlagsInfo&amp; flagsStorage)
+{
+    VkMemoryAllocateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    info.allocationSize = size;
+    info.memoryTypeIndex = memoryTypeIndex;
+    void* yours = LinkExtensionStructs(desc.extensionStructs);  // your structures, in order (Lesson 06)
+    if (desc.allocateFlags != 0u)
+    {
+        flagsStorage = VkMemoryAllocateFlagsInfo{};
+        flagsStorage.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
+        flagsStorage.flags = desc.allocateFlags;
+        flagsStorage.pNext = yours;                             // the flags first, then yours
+        info.pNext = &amp;flagsStorage;
+    }
+    else
+    {
+        info.pNext = yours;
+    }
+    return info;
+}
+
+AllocatorBuilder&amp; AllocatorBuilder::SetBlockSize(VkDeviceSize bytes)
+{
+    if (bytes == 0u)
+    {
+        AssertionFailed("bytes &gt; 0", "a memory block of 0 bytes");
+        return *this;                                           // the old size stays
+    }
+    desc_.blockSize = bytes;
+    return *this;
+}
+
+AllocatorBuilder&amp; AllocatorBuilder::SetDeviceAddresses(bool enabled)
+{
+    if (enabled)
+        desc_.allocateFlags |= VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+    else
+        desc_.allocateFlags &amp;= ~static_cast&lt;VkMemoryAllocateFlags&gt;(VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT);
+    return *this;
+}
+
+AllocatorBuilder&amp; AllocatorBuilder::AddAllocateFlags(VkMemoryAllocateFlags flags)
+{
+    desc_.allocateFlags |= flags;
+    return *this;
+}
+
+AllocatorBuilder&amp; AllocatorBuilder::AddExtensionStruct(void* structure)
+{
+    AppendExtensionStruct(desc_.extensionStructs, structure);
+    return *this;
+}
+
+Result&lt;MemoryAllocator&gt; AllocatorBuilder::Build(const Device&amp; device) const
+{
+    return MemoryAllocator::Create(device, desc_);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 23 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An allocator builder sets block size, flags and structures</span>
+<span class="ok">  ok        A block's allocate info carries its flags, then your structures</span></code></pre><p>Two more: the builder's fields, and the chain in the order Step 6 drew it.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Creating, owning and counting</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · Creating, owning and counting">
+<h3><span class="num">Step 13</span>Creating, owning and counting</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;MemoryAllocator&gt; Create(const Devices::Device&amp; device, const AllocatorDesc&amp; desc = {});   ~MemoryAllocator();   MemoryAllocator(MemoryAllocator&amp;&amp; other) noexcept;   MemoryAllocator&amp; operator=(MemoryAllocator&amp;&amp; other) noexcept;   AllocatorStats Stats() const noexcept;</code></div>
+<p><code>Create</code> makes an allocator for a device. The destructor and the moves are Step 7's owner, written out. <code>Stats</code> adds up
+the blocks that have memory: their number and bytes, the bytes used (size less <code>TotalFree</code>), the live allocations, and
+the largest free range.</p>
+<p>From here on the traces run on the GPU. <code>device</code> is a <code>Device</code> made as Lesson 10 makes one, with the validation layer
+on, as the tests' own does. <code>~0u</code> as the type bits means every bit set: any memory type will do. <code>Result</code> (Lesson 10)
+holds a value or an error: <code>-&gt;</code> reaches the value, and <code>std::move(made).Value()</code> takes a move-only value out
+(Lesson 10, Step 3). <code>Allocate</code>, the next step, makes the first block.</p>
+<pre><code>Result&lt;MemoryAllocator&gt; made = MemoryAllocator::Create(device);
+    // made holds an allocator: 0 blocks, 0 live allocations. vkAllocateMemory was not called.
+    // the log: &quot;Memory allocator created: 64 MiB blocks, device addresses off&quot;
+Allocation x = made-&gt;Allocate(1000, 256, ~0u, MemoryUsage::DeviceLocal).Value();
+    // made: 1 block of 64 MiB, 1000 bytes used, 1 live allocation
+{
+    MemoryAllocator a = std::move(made).Value();    // a: 1 block.    made's allocator: 0 blocks
+    MemoryAllocator b = std::move(a);               // b: 1 block.    a: 0 blocks
+    b.Free(x);                                      // b: 1 block, 0 live allocations
+}                                                   // b frees its block; a frees nothing
+</code></pre>
+<p>When the device is destroyed afterwards, the validation layer reports nothing: every block was freed, once. <code>a</code>, moved
+from, may still be destroyed, assigned to or asked for <code>Stats</code>, but not allocated from.</p>
+<p><strong>The contract.</strong> <code>Create</code> keeps the device and description, logs one Info line, allocates nothing; the destructor
+unmaps and frees every block. A move leaves the source no blocks and no device; assignment frees the old ones first.</p>
+<p>Move assignment, with each block named:</p>
+<pre><code>MemoryAllocator target = MemoryAllocator::Create(device).Value();
+MemoryAllocator source = MemoryAllocator::Create(device).Value();
+Allocation old = target.Allocate(1000, 256, ~0u, MemoryUsage::DeviceLocal).Value();    // target: block A
+Allocation kept = source.Allocate(2000, 256, ~0u, MemoryUsage::DeviceLocal).Value();   // source: block B
+target = std::move(source);         // block A is freed now.  target: block B, 1 live.  source: 0 blocks
+MemoryAllocator&amp; same = target;     // a second name for target
+target = std::move(same);           // nothing changes.  target: block B, 1 live
+target.Free(kept);                  // target: block B, 0 live
+</code></pre>
+<p>The log line for other descriptions:</p>
+<table>
+<thead>
+<tr>
+<th>The description</th>
+<th>The line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AllocatorBuilder().SetDeviceAddresses(true)</code></td>
+<td><code>Memory allocator created: 64 MiB blocks, device addresses on</code></td>
+</tr>
+<tr>
+<td>a block size of 512 KiB</td>
+<td><code>Memory allocator created: 0 MiB blocks, device addresses off</code>: whole MiB, rounded down</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A destructor that never calls <code>vkFreeMemory</code>. What happens at the end of the first trace?</p><details><summary>The answer</summary><p>The block outlives the allocator, so when the device is destroyed the layer reports <code>VUID-vkDestroyDevice-device-05137</code>. Five of the tests fail this way, the trim test among them.</p></details></li><li><p>A move assignment with no check for an allocator assigned to itself. After <code>target = std::move(same);</code>, what does <code>target</code> hold?</p><details><summary>The answer</summary><p>Nothing: 0 blocks. It gave its blocks up to be freed, and then took what <code>other</code> had, which was itself, already emptied. Block B is freed while <code>kept</code> still uses it.</p></details></li><li><p>In the first trace, after the <code>Allocate</code> line, what are <code>Stats().totalBytes</code> and <code>Stats().usedBytes</code>?</p><details><summary>The answer</summary><p>67,108,864 (64 MiB) and 1000.</p></details></li></ol></div>
+<p><strong>Also required.</strong> The line is logged in the class's own category, <code>LogCategory()</code> ("Memory": Lesson 05, Step 5).
+<code>usedBytes</code> is read by no test. Both are checked only by reading your code.</p>
+<p><strong>Write</strong> <code>Create</code>, the destructor, the two moves and <code>Stats</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>MemoryAllocator</code> has no public constructor. Which constructor can <code>Create</code>, a member, use?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>One MiB is <code>1 &lt;&lt; 20</code> bytes. Which operator turns a number of bytes into whole MiB?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>After a move, what must the source hold so that its destructor frees nothing?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p>Move assignment must free the target's old blocks. Something you have already written in this step frees blocks. How
+can the old blocks reach it before you take <code>other</code>'s?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 5"><p class="part-of-step">Question 5</p><p>What if <code>other</code> is the target itself?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>Result&lt;MemoryAllocator&gt; MemoryAllocator::Create(const Device&amp; device, const AllocatorDesc&amp; desc)
+{
+    MemoryAllocator allocator;
+    allocator.device_ = &amp;device;
+    allocator.desc_ = desc;                                     // no memory yet: blocks come with the first allocation
+    const bool addresses = (desc.allocateFlags &amp; VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT) != 0u;
+    LogInfo() &lt;&lt; LogCategory() &lt;&lt; "Memory allocator created: " &lt;&lt; static_cast&lt;uint64_t&gt;(desc.blockSize &gt;&gt; 20)
+              &lt;&lt; " MiB blocks, device addresses " &lt;&lt; (addresses ? "on" : "off") &lt;&lt; End();
+    return allocator;
+}
+
+MemoryAllocator::~MemoryAllocator()
+{
+    if (!device_)
+        return;                                                 // moved from: it owns nothing
+    for (Block&amp; block : blocks_)
+    {
+        if (!block.memory)
+            continue;                                           // a slot TrimEmptyBlocks emptied
+        if (block.mapped)
+            vkUnmapMemory(device_-&gt;Handle(), block.memory);
+        vkFreeMemory(device_-&gt;Handle(), block.memory, nullptr);
+    }
+}
+
+MemoryAllocator::MemoryAllocator(MemoryAllocator&amp;&amp; other) noexcept
+    : device_{other.device_}, desc_{std::move(other.desc_)}, blocks_{std::move(other.blocks_)}
+{
+    other.blocks_.clear();                                      // the source owns nothing now
+    other.device_ = nullptr;
+}
+
+MemoryAllocator&amp; MemoryAllocator::operator=(MemoryAllocator&amp;&amp; other) noexcept
+{
+    if (this != &amp;other)
+    {
+        MemoryAllocator old(std::move(*this));                  // takes this one's blocks; frees them when it goes
+        device_ = other.device_;
+        desc_ = std::move(other.desc_);
+        blocks_ = std::move(other.blocks_);
+        other.blocks_.clear();
+        other.device_ = nullptr;
+    }
+    return *this;
+}
+
+AllocatorStats MemoryAllocator::Stats() const noexcept
+{
+    AllocatorStats stats;
+    for (const Block&amp; block : blocks_)
+    {
+        if (!block.memory)
+            continue;
+        ++stats.blockCount;
+        stats.totalBytes += block.size;
+        stats.usedBytes += block.size - block.ranges.TotalFree();
+        stats.liveAllocations += block.liveCount;
+        stats.largestFreeRange = std::max&lt;uint64_t&gt;(stats.largestFreeRange, block.ranges.LargestFree());
+    }
+    return stats;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 23 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An allocator is created, starts empty, and says how it was made</span></code></pre><p>One more: a new allocator is empty and says how it was made. The move, assignment and trim tests check this step's code too, but they also allocate and give back, so they pass at Step 15.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · Allocating</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-14" data-title="Step 14 · Allocating">
+<h3><span class="num">Step 14</span>Allocating</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;Allocation&gt; Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage);</code></div>
+<p><code>Allocate</code> finds room for <code>size</code> bytes, aligned, in a memory type that <code>typeBits</code> allows and that suits <code>usage</code>.
+Step 3's padding on this machine, as code:</p>
+<pre><code>MemoryAllocator allocator = MemoryAllocator::Create(device).Value();
+Allocation small = allocator.Allocate(3, 1, ~0u, MemoryUsage::HostVisible).Value();
+    // small: block 0, offset 0, 3 bytes, mapped: the block's pointer.     1 block of 64 MiB
+Allocation buffer = allocator.Allocate(1000, 64, 0x1, MemoryUsage::HostVisible).Value();
+    // buffer: block 0, offset 64, 1000 bytes, mapped: the block's pointer + 64
+    // still 1 block: 2 live allocations, 1003 bytes used
+</code></pre>
+<p><strong>The contract.</strong> Fails for 0 bytes and when no type suits. Otherwise the range comes from a block with room of the
+first type <code>FindMemoryType</code> finds for the usage (Step 5), else from a new block; it counts one more live there.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+<th>Blocks after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Allocate(0, 16, ~0u, DeviceLocal)</code></td>
+<td>one <code>AssertionFailed</code>, then an <code>InvalidArgument</code> error</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>Allocate(256, 16, 0, DeviceLocal)</code></td>
+<td>a <code>NotSupported</code> error whose text names the usage, <code>device local</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td>1000, 24, 4096, 7 and 500 bytes, each at an alignment of 256</td>
+<td>offsets 0, 1024, 1280, 5376 and 5632</td>
+<td>1 block, 5 live</td>
+</tr>
+<tr>
+<td>with 1 MiB blocks, <code>Allocate(3 &lt;&lt; 20, 256, ~0u, DeviceLocal)</code></td>
+<td>a block of its own, 3 MiB, and a Warning in the log</td>
+<td>1 block, 3 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>A large picture must not fail for being larger than a block, but it is a sign the block size is wrong: hence the Warning.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>On the course's machine, <code>Allocate(1000, 64, 0x1, MemoryUsage::DeviceLocal)</code>. Which memory type, and does it come back mapped?</p><details><summary>The answer</summary><p>Type 0, the only one, and yes: type 0 is device-local and host-visible at once. It lands in the same block as a host-visible allocation would.</p></details></li><li><p>A version that never sets a new block's memory type, so every block says type 0. What changes on the course's machine?</p><details><summary>The answer</summary><p>Nothing: there is only type 0, so all 23 tests still pass. On a GPU with several types, a resource could get a range of memory it cannot use, and binding it there is invalid (<code>VUID-vkBindBufferMemory-memory-01035</code>; not run here: this machine has one type).</p></details></li><li><p>A version that never raises the block's live count. In the five-allocation row, what does <code>Stats().liveAllocations</code> say?</p><details><summary>The answer</summary><p>0, where it should be 5. And <code>TrimEmptyBlocks</code> would free that block though five allocations still use it.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Every block is allocated through <code>MakeMemoryAllocateInfo</code>, so with the description's flags: the device-address
+  test binds a buffer that needs them.</li>
+<li>A host-visible block is mapped whole (offset 0, <code>VK_WHOLE_SIZE</code>) when it is made: the real-buffer test expects a
+  pointer.</li>
+</ul>
+<p>No test reaches the rest, so they are checked only by reading your code:</p>
+<ul>
+<li><code>mapped</code> includes the offset (Step 5), but the tests check only that it is not null: a version without the offset
+  passes all 23 with no warning, and in the trace <code>buffer.mapped</code> would equal <code>small.mapped</code>.</li>
+<li>Everything that can throw <code>std::bad_alloc</code> (reserving room for the slot, making the <code>Block</code> and its <code>FreeList</code>)
+  comes before <code>vkAllocateMemory</code>: after it, a throw would leave memory nobody holds.</li>
+<li>A new block goes into the first slot <code>TrimEmptyBlocks</code> left empty (Step 15), or at the end.</li>
+<li>A refused <code>vkAllocateMemory</code> is an <code>OutOfMemory</code> error, carrying its <code>VkResult</code>.</li>
+<li>A refused <code>vkMapMemory</code> frees the block, then is a <code>VulkanCallFailed</code> error, carrying its <code>VkResult</code>.</li>
+<li>Each failure is logged once, here, in <code>LogCategory()</code>; a Debug line names each new block.</li>
+</ul>
+<details><summary>Need a reminder? std::bad_alloc</summary><p>When <code>new</code>, or a <code>std::vector</code> that must grow, cannot get memory from the system, it throws <code>std::bad_alloc</code>. An
+exception leaves the function at once, from wherever it was thrown, skipping the lines after it.</p></details>
+<p><strong>Write</strong> <code>Allocate</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Step 5's table, row by row: what do you ask <code>FindMemoryType</code> for each preference, and when do you stop?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Carving a range out of a block is needed twice: for a block that has room, and for the new block. How can you write it
+once? (A lambda that returns nothing on one path and an <code>Allocation</code> on another needs its return type written.)</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which of the new block's preparations can throw? Which call must come after all of them?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p>The block's pointer is a <code>void*</code>, and standard C++ does no arithmetic on a <code>void*</code>: MSVC 19.51 refuses it, with
+<code>error C2036: 'void *': unknown size</code> (<a href="renders/11/voidptr.out"><code>renders/voidptr.out</code></a>). How do you add an offset to it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 5"><p class="part-of-step">Question 5</p><p><code>"no memory type suits " + UsageName(usage)</code> does not compile when both are <code>const char*</code>. What must stand on the left
+of the <code>+</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>namespace
+{
+// What each kind of use asks of a memory type, best first: the first set some type has every property of wins.
+std::vector&lt;VkMemoryPropertyFlags&gt; Preferences(MemoryUsage usage)
+{
+    switch (usage)
+    {
+    case MemoryUsage::HostVisible:
+        return {VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT};
+    case MemoryUsage::HostCached:
+        return {VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT};
+    case MemoryUsage::DeviceLocal:
+    default:
+        return {VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0u};       // 0: any type at all, if none is device-local
+    }
+}
+
+const char* UsageName(MemoryUsage usage)
+{
+    switch (usage)
+    {
+    case MemoryUsage::HostVisible: return "host visible";
+    case MemoryUsage::HostCached:  return "host cached";
+    default:                       return "device local";
+    }
+}
+} // namespace
+
+Result&lt;Allocation&gt; MemoryAllocator::Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage)
+{
+    if (size == 0u)
+    {
+        AssertionFailed("size &gt; 0", "an allocation of 0 bytes");
+        return Error(ErrorCode::InvalidArgument, "an allocation of 0 bytes");
+    }
+
+    // 1. The memory type: the usage's preferences in order, through FindMemoryType (Lesson 10).
+    std::optional&lt;uint32_t&gt; typeIndex;
+    for (VkMemoryPropertyFlags wanted : Preferences(usage))
+    {
+        if (const Result&lt;uint32_t&gt; found = device_-&gt;FindMemoryType(typeBits, wanted))
+        {
+            typeIndex = *found;
+            break;
+        }
+    }
+    if (!typeIndex)
+    {
+        Error error(ErrorCode::NotSupported, std::string("no memory type suits ") + UsageName(usage));
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+
+    // 2. A range in a block of that type, if one has room once aligned.
+    const auto carve = [&amp;](uint32_t index) -&gt; std::optional&lt;Allocation&gt; {
+        Block&amp; block = blocks_[index];
+        const std::optional&lt;VkDeviceSize&gt; offset = block.ranges.Take(size, alignment);
+        if (!offset)
+            return std::nullopt;
+        ++block.liveCount;
+        Allocation allocation;
+        allocation.memory = block.memory;
+        allocation.offset = *offset;
+        allocation.size = size;
+        allocation.blockIndex = index;
+        allocation.mapped = block.mapped ? static_cast&lt;char*&gt;(block.mapped) + *offset : nullptr;
+        return allocation;
+    };
+    for (uint32_t index = 0; index &lt; blocks_.size(); ++index)
+        if (blocks_[index].memory &amp;&amp; blocks_[index].memoryTypeIndex == *typeIndex)
+            if (std::optional&lt;Allocation&gt; allocation = carve(index))
+                return *allocation;
+
+    // 3. None has room: a new block, the block size or, for a larger allocation, its own size.
+    const VkDeviceSize blockSize = std::max(desc_.blockSize, size);
+    if (size &gt; desc_.blockSize)
+        LogWarning() &lt;&lt; LogCategory() &lt;&lt; "an allocation of " &lt;&lt; static_cast&lt;uint64_t&gt;(size)
+                     &lt;&lt; " bytes is larger than a block (" &lt;&lt; static_cast&lt;uint64_t&gt;(desc_.blockSize)
+                     &lt;&lt; "): it gets a block of its own" &lt;&lt; End();
+    // Everything that can throw comes before vkAllocateMemory, so a bad_alloc cannot leave memory no one holds.
+    uint32_t slot = static_cast&lt;uint32_t&gt;(blocks_.size());      // an empty slot if TrimEmptyBlocks left one, else the end
+    for (uint32_t index = 0; index &lt; blocks_.size(); ++index)
+        if (!blocks_[index].memory)
+        {
+            slot = index;
+            break;
+        }
+    if (slot == blocks_.size())
+        blocks_.reserve(blocks_.size() + 1u);                   // so the push_back below cannot throw
+    Block block;
+    block.size = blockSize;
+    block.memoryTypeIndex = *typeIndex;
+    block.ranges = FreeList(blockSize);
+    VkMemoryAllocateFlagsInfo flags{};                          // lives until vkAllocateMemory returns
+    const VkMemoryAllocateInfo info = MakeMemoryAllocateInfo(desc_, blockSize, *typeIndex, flags);
+    if (const VkResult result = vkAllocateMemory(device_-&gt;Handle(), &amp;info, nullptr, &amp;block.memory); result &lt; 0)
+    {
+        Error error(ErrorCode::OutOfMemory, "vkAllocateMemory", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+
+    // 4. Host-visible memory is mapped once, now, for the block's whole life.
+    VkPhysicalDeviceMemoryProperties memory{};
+    vkGetPhysicalDeviceMemoryProperties(device_-&gt;PhysicalHandle(), &amp;memory);
+    if (memory.memoryTypes[*typeIndex].propertyFlags &amp; VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
+    {
+        if (const VkResult result = vkMapMemory(device_-&gt;Handle(), block.memory, 0, VK_WHOLE_SIZE, 0, &amp;block.mapped); result &lt; 0)
+        {
+            vkFreeMemory(device_-&gt;Handle(), block.memory, nullptr);
+            Error error(ErrorCode::VulkanCallFailed, "vkMapMemory", result);
+            LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+            return error;
+        }
+    }
+
+    // 5. Into the slot found above, so no other block's index changes.
+    if (slot == blocks_.size())
+        blocks_.push_back(std::move(block));
+    else
+        blocks_[slot] = std::move(block);
+    LogDebug() &lt;&lt; LogCategory() &lt;&lt; "new block: " &lt;&lt; static_cast&lt;uint64_t&gt;(blockSize) &lt;&lt; " bytes, memory type "
+               &lt;&lt; *typeIndex &lt;&lt; ", " &lt;&lt; UsageName(usage) &lt;&lt; End();
+    return *carve(slot);                                        // offset 0 is aligned to anything, and the block is big enough
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 23 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An allocation of 0 bytes is a bug</span>
+<span class="ok">  ok        An allocation no memory type can hold fails, and says why</span></code></pre><p>Two more: an allocation no type can hold fails, as <code>NotSupported</code>, naming the usage, and 0 bytes is a bug. The other GPU tests give their allocations back, which is the next step.</p></div>
+<div class="step-next"><a href="#step-15">Next: Step 15 · Giving memory back</a><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-15" data-title="Step 15 · Giving memory back">
+<h3><span class="num">Step 15</span>Giving memory back</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>void Free(const Allocation&amp; allocation) noexcept;   void TrimEmptyBlocks();</code></div>
+<p><code>Free</code> gives an allocation's range back; <code>TrimEmptyBlocks</code> gives back (unmapped first, if mapped) the blocks with nothing live. The trim test, as a
+trace:</p>
+<pre><code>AllocatorDesc desc;
+desc.blockSize = 1 &lt;&lt; 20;                        // 1 MiB blocks
+MemoryAllocator allocator = MemoryAllocator::Create(device, desc).Value();
+Allocation a = allocator.Allocate(900 &lt;&lt; 10, 256, ~0u, MemoryUsage::DeviceLocal).Value();   // block 0
+Allocation b = allocator.Allocate(900 &lt;&lt; 10, 256, ~0u, MemoryUsage::DeviceLocal).Value();   // block 1
+allocator.Free(a);                    // block 0: nothing live.  2 blocks, 1 live allocation
+allocator.TrimEmptyBlocks();          // block 0 freed, its slot left empty.  1 block
+Allocation c = allocator.Allocate(100, 256, ~0u, MemoryUsage::DeviceLocal).Value();   // block 1, after b
+allocator.Free(b);                    // b names block 1, which is still block 1.  1 live allocation
+</code></pre>
+<p><code>b</code> went to a block of its own because 900 KiB do not fit in the 124 KiB block 0 had left.</p>
+<p><strong>The contract.</strong> <code>Free</code> gives the range back through its block's <code>FreeList::Give</code> (Step 11) and counts one fewer live;
+with no memory or no such block, nothing. <code>TrimEmptyBlocks</code> frees each block with nothing live, leaving <code>Block{}</code>.</p>
+<p>Further case, the merge test: four quarters of a 1 MiB block, the middle two given back. They join into one range of
+half the block, and a half-block allocation fits there, still in one block.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A <code>TrimEmptyBlocks</code> that erases each empty slot from the list. In the trace, what does <code>allocator.Free(b)</code> do?</p><details><summary>The answer</summary><p>Nothing. After the erase there is one block, at index 0, and <code>b</code> names index 1. So <code>b</code>'s range is never given back: 2 live allocations, where the test expects 1.</p></details></li><li><p><code>allocator.Free(Allocation{})</code>: a default-made allocation. What changes?</p><details><summary>The answer</summary><p>Nothing. It has no memory, so there is no block to give it to; nothing to give back is not an error.</p></details></li></ol></div>
+<p><strong>Also required</strong>, reached by no test, so checked only by reading your code. <code>Free</code> runs from destructors, so it never
+fails and never reports. The live count, unsigned, is lowered only when above 0: 0 less 1 would wrap to 4,294,967,295,
+and the block would never count as empty again. <code>Free</code> gives nothing back to a block whose memory is not the
+allocation's (Deeper, below).</p>
+<p><strong>Write</strong> <code>Free</code> and <code>TrimEmptyBlocks</code>.</p>
+<details><summary>Deeper: why the memory check is a guard, not a guarantee</summary><p><code>TrimEmptyBlocks</code> frees only blocks with nothing live, so an allocation can name a trimmed slot only if it was freed
+already. If the slot now holds a new block, a second <code>Free</code> would give the old range to it and corrupt its list.
+Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value:
+on the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
+times in 1000, in two runs, and some value freed before it 992 and 976 times (with layer 1.4.357, never:
+<a href="renders/11/layer.out"><code>renders/layer.out</code></a>). Freeing twice stays the caller's bug. Without the comparison, all 23
+tests still pass (<a href="renders/11/mutations.out"><code>renders/mutations.out</code></a>).</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Before you index <code>blocks_</code> with the allocation's block index, what must you know about that index?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What is a <code>Block{}</code>? Which of its members say "empty slot" to the rest of your code?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>void MemoryAllocator::Free(const Allocation&amp; allocation) noexcept
+{
+    if (allocation.blockIndex &gt;= blocks_.size() || !allocation.memory)
+        return;                                                 // a default-made or failed allocation: nothing to give back
+    Block&amp; block = blocks_[allocation.blockIndex];
+    if (block.memory != allocation.memory)
+        return;                                                 // not this block's memory: given back after a trim
+    block.ranges.Give(allocation.offset, allocation.size);
+    if (block.liveCount &gt; 0u)
+        --block.liveCount;
+}
+
+void MemoryAllocator::TrimEmptyBlocks()
+{
+    for (Block&amp; block : blocks_)
+    {
+        if (!block.memory || block.liveCount != 0u)
+            continue;
+        if (block.mapped)
+            vkUnmapMemory(device_-&gt;Handle(), block.memory);
+        vkFreeMemory(device_-&gt;Handle(), block.memory, nullptr);
+        block = Block{};                                        // an empty slot: the other blocks keep their indices
+    }
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>23 of 23 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 11 · The memory allocator
+
+  23 of 23 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">An allocation serves a real buffer: bound at its offset, without complaint</span></li><li><span class="no-term">Allocations share a block, aligned, and never overlap</span></li><li><span class="no-term">An allocation larger than a block gets one of its own, with a warning</span></li><li><span class="no-term">Freed ranges merge, and are used again</span></li><li><span class="no-term">Emptied blocks can be trimmed, and every block is freed at the end</span></li><li><span class="no-term">Memory for device addresses is allocated with the flag</span></li><li><span class="no-term">A moved allocator keeps its blocks, and nothing is freed twice</span></li><li><span class="no-term">Assigning an allocator frees what it held, and takes the other&#x27;s blocks</span></li></ul><p>All 23 pass.</p></div>
+<div class="step-next"><a href="#step-16">Next: Step 16 · Run the tests</a><button type="button" data-step="step-15">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-16" data-title="Step 16 · Run the tests">
+<h3><span class="num">Step 16</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson
+TestEngine.bat 11
+REM this lesson and every one before it
+TestEngine.bat 11 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A fresh list offers the whole block</td><td>Step 9</td><td></td></tr>
+<tr><td>A fully used block offers nothing</td><td>Step 10</td><td></td></tr>
+<tr><td>A request larger than the block is refused</td><td>Step 10</td><td></td></tr>
+<tr><td>A returned offset honours the requested alignment</td><td>Step 10</td><td></td></tr>
+<tr><td>Alignment padding is counted against the range</td><td>Step 10</td><td></td></tr>
+<tr><td>Taking bytes reduces what is free</td><td>Step 10</td><td></td></tr>
+<tr><td>Adjacent free ranges merge back into one</td><td>Step 11</td><td></td></tr>
+<tr><td>Many allocate and free cycles do not leak space</td><td>Step 11</td><td></td></tr>
+<tr><td>Non-adjacent ranges stay separate</td><td>Step 11</td><td></td></tr>
+<tr><td>Returned ranges become available again</td><td>Step 11</td><td></td></tr>
+<tr><td>A block&#x27;s allocate info carries its flags, then your structures</td><td>Step 12</td><td></td></tr>
+<tr><td>An allocator builder sets block size, flags and structures</td><td>Step 12</td><td></td></tr>
+<tr><td>An allocator is created, starts empty, and says how it was made</td><td>Step 13</td><td></td></tr>
+<tr><td>An allocation no memory type can hold fails, and says why</td><td>Step 14</td><td></td></tr>
+<tr><td>An allocation of 0 bytes is a bug</td><td>Step 14</td><td></td></tr>
+<tr><td>A moved allocator keeps its blocks, and nothing is freed twice</td><td>Step 15</td><td></td></tr>
+<tr><td>Allocations share a block, aligned, and never overlap</td><td>Step 15</td><td></td></tr>
+<tr><td>An allocation larger than a block gets one of its own, with a warning</td><td>Step 15</td><td></td></tr>
+<tr><td>An allocation serves a real buffer: bound at its offset, without complaint</td><td>Step 15</td><td></td></tr>
+<tr><td>Assigning an allocator frees what it held, and takes the other&#x27;s blocks</td><td>Step 15</td><td></td></tr>
+<tr><td>Emptied blocks can be trimmed, and every block is freed at the end</td><td>Step 15</td><td></td></tr>
+<tr><td>Freed ranges merge, and are used again</td><td>Step 15</td><td></td></tr>
+<tr><td>Memory for device addresses is allocated with the flag</td><td>Step 15</td><td></td></tr>
+</table>
+<p><strong>Done when</strong> the summary says 23 passing (not skipped: Step 8), and <code>TestEngine.bat 11 upto</code> passes too.</p>
+<div class="box"><span class="box-title">At work</span><p>Out-of-memory reports from a long-running program are rarely a leak. The first question is whether the memory is free
+but in pieces (<code>largestFreeRange</code> far below what was asked for), free but of the wrong memory type, or really used up;
+<code>AllocatorStats</code> answers the first and the last. A test that allocates and frees in a random order for a few thousand
+rounds, then checks that every block is one range again, catches the merge bugs a test that frees in order never sees.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-16">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>A sorted vector or a linked list?</summary><p>The free list is a sorted <code>std::vector</code>. A linked list (<code>std::list</code>) looks like the textbook choice: inserting and
+erasing in the middle cost nothing, where a vector shifts every element after the place. Measured on the course's
+machine (an AMD Ryzen 5 9600X, as Windows names it; MSVC 19.51 with <code>/O2</code>), a free list like Step 2's, written both
+ways, timed over 20,000 random takes and gives in a list of holes 256 bytes long, aligned to 256, followed by one large
+free range at the end; best of five, in three runs, per operation, as <a href="renders/11/make.out"><code>renders/make.out</code></a> prints them (wall-clock time,
+measured on 3 December 2026):</p>
+<table>
+<thead>
+<tr>
+<th>free ranges in the list</th>
+<th>asking 256: vector</th>
+<th>list</th>
+<th>asking 512: vector</th>
+<th>list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>13.8 to 14.5 ns</td>
+<td>20.2 to 20.4 ns</td>
+<td>17.8 to 18.2 ns</td>
+<td>28.2 to 29.4 ns</td>
+</tr>
+<tr>
+<td>256</td>
+<td>33.3 to 34.5 ns</td>
+<td>20.5 to 20.9 ns</td>
+<td>87.4 to 89.2 ns</td>
+<td>217.6 to 238.6 ns</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>490.6 to 499.9 ns</td>
+<td>20.0 to 20.4 ns</td>
+<td>1,126.0 to 1,153.2 ns</td>
+<td>5,529.5 to 5,596.8 ns</td>
+</tr>
+</tbody>
+</table>
+<p>With 16 ranges the vector is faster both ways: 29 to 38 percent less time than the list in each run (by arithmetic on
+the table). Asking 256 bytes, the first hole fits, and with thousands of ranges the vector loses badly: every take and
+give near the front shifts thousands of ranges behind it, while the list only relinks two nodes. Asking 512 bytes, no
+256-byte hole fits, so first fit walks past every 256-byte hole before it finds room further on. The walk is the cost,
+and the list pays more for it: about 2.5 to 2.7 times the vector's time with 256 ranges, and 4.8 to 5.0 times with 4096,
+in each of the three runs (by arithmetic on the table). Each step of the list's walk follows a pointer to a node of its
+own, where the vector's ranges lie side by side in memory; whether that is where the time goes was not measured. (The
+list's nodes here were allocated in order; a long-running program scatters them over the heap, and that case was not
+measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's list stays
+short, and short is where the vector is faster, and simpler.</p></details>
+<details><summary>What the allocator does not do</summary><p>It does not reliably detect an allocation freed twice: <code>Give</code> would insert the range again, and the list would claim
+memory free that is not (Step 15's comparison catches only some cases). It does not keep apart resources that should
+have an allocation of their own: <code>VkMemoryDedicatedRequirements</code>, core since Vulkan 1.1, says when a driver prefers
+that for a resource (<code>prefersDedicatedAllocation</code>) and when it requires it (<code>requiresDedicatedAllocation</code>, where
+sub-allocating the resource is invalid). And it does not respect <code>bufferImageGranularity</code>, the
+limit on how close a linear resource (a buffer) and an optimal-tiled image may sit in one block. On the course's
+machine it is 64 bytes, and images there ask for an alignment of 64 anyway (every image <a href="renders/11/alloc_best.cpp"><code>renders/alloc_best.cpp</code></a> made;
+both numbers are in <a href="renders/11/layout.out"><code>renders/layout.out</code></a>); on a GPU with a larger granularity,
+Vulkan requires the gap, and this allocator would not leave it. <a href="26-images-and-layouts.html#step-18">Lesson 26, Step 18</a> makes each
+image keep the gap itself.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="15-buffers-and-staging.html">Lesson 15</a> gives every buffer its memory from this allocator, and gives it back when the buffer goes.</li>
+<li><a href="15-buffers-and-staging.html">Lesson 15</a>'s test of <code>Buffer::DeviceAddress</code> makes an allocator with <code>SetDeviceAddresses(true)</code>, and
+  <a href="75-buffer-device-address.html">Lesson 75</a> is where shaders use those addresses.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M2-dot-products.html"><span class="arrow">←</span> M2. Dot products, projections, quaternions</a>
+<a href="12-simt-execution.html" class="next">12. SIMT execution <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

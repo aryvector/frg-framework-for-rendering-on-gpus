@@ -1,0 +1,54 @@
+REVIEW1 of Lesson 98 "Multi-pass orchestration" (independent reviewer, 7 November 2026)
+SUMMARY: the code, the header and the steps agree, and the 17 mutations are counted right, but the measurement no longer
+reproduces (its shaders' folder is gone), one claim of Step 3 was never measured, a test hint contradicts the lesson,
+two plausible ValidateFrame mistakes pass every test, and several tests can crash the shared test process instead of
+failing.
+
+What I ran
+- bash renders/make.sh into /tmp/work-0/rev98/make.out: 8 lines only, the plans; no "memory", "unlike" or "the layer"
+  lines. measure98.cpp:599 reads /home/you/gpud-course/apps/lesson98/*.comp, which does not exist; the child exits.
+- Two extra mutations of refimpl.cpp with a copy of renders/mutations.py (/tmp/work-0/rev98/mut98.py, -O0), result
+  in /tmp/work-0/rev98/mut98.out:
+    rev: history checked only against later  MISSED 20 of 20 passing
+    rev: writes before reads checked         MISSED 20 of 20 passing
+- Counted renders/mutations.out: 17 mutation lines, all CAUGHT (page says 17 of 17: right).
+- Read fixit 97a and 98a (page, broken/fixed, code); lessons 65 and 94 for every cross-reference.
+- Screenshots of the figures of the built page (playwright).
+
+1. E renders/measure98.cpp:598-599, renders/make.sh: make.out cannot be reproduced; the shaders gradient/mask/debug/
+   legend.comp are only in /tmp/bundle/m98/ (and combine98.comp in reference_apps/). Fix: keep the five shaders in
+   renders/ and read them from beside the source; rerun make.sh three times, compare md5sum.
+2. E lesson.md:63-64 (Step 3) "every pixel of the scene read back was the legend's: 129 0 128". measure98.cpp compares
+   the scene only with the combine pass's expected picture (Expected(), 667-683) and prints two pixels; nothing compares
+   with the legend's. Fix: compare with the legend's expected pixels (legend.comp: gradient.r, 1 - mask, 0.5) and print
+   the count; cite it.
+3. E frg/tests/Test98FramePlan.cpp:183, hint of "Sharing the lesson's memory the wrong way is caught": "Lesson 94's
+   ValidateAliases over the plan's lifetimes and slots." The lesson's rule (Step 9 @why, header @warning) is the
+   opposite: lives derived again, never the plan's; the answer does not call ValidateAliases. Fix the hint.
+4. G ValidateFrame's history check against only the resources numbered after it passes all 16 tests (MISSED above). The
+   only case (Test98:215-220) has history resource 0. Fix: add a case where the history resource has the higher number,
+   and the mutation to mutations.py.
+5. G ValidateFrame marking a pass's writes as written before checking its reads passes all 16 tests (MISSED above): a
+   first pass that reads and writes one resource (RW, or an in-place Read + Write) no pass wrote is then not reported.
+   Fix: add such a pass to "Reading something no pass wrote is reported", and the mutation.
+6. G frg/include/frg/FramePlan.hpp:71 "Every way a frame plan cannot run correctly", and ValidateFrame checks no slot
+   number: a used resource in slot UINT32_MAX or past slotBytes.size() is not reported (Lesson 94's ValidateAliases
+   reports "target 2 is in slot 7, the plan has 3"). Fix: check each used resource's slot against slotBytes.size() first.
+7. G test-process safety. Test98:275 indexes slots[plan.slotOf[k]] unchecked: a used resource left at UINT32_MAX by a
+   learner's PlanFrame whose ValidateFrame skips unplaced resources reads past the vector inside the shared TestEngine
+   process. And every plan test indexes plan.used / lifetimes / slotOf (114-153, 161) without a REQUIRE on their sizes:
+   a PlanFrame that so far fills only the order leaves them empty, and the reads past them can end the whole "upto"
+   run instead of failing one test. Fix: REQUIRE the sizes, and each slot below slotBytes.size(), before indexing.
+8. S lesson.md:69-75 (Step 4) "Two more rules": writes out before reads in is Lesson 65's own rule (65 lesson.md Step 10
+   @why "out first, then in"; RenderGraph.hpp PassesNeeded). Only the side effects are new here. Fix the title and the
+   first sentence: one rule recalled, one new.
+9. S lesson.md:83-85 (Step 5) "Its check" leaves out the plan's lengths, which Step 9 item 1 and the header check first.
+10. S diagrams.py:41-42 (figure frame): "pass 2", "pass 3" are positions in the order, while the passes are numbered by
+   declaration elsewhere (the debug pass is pass 2). Say "position 2 (combine)". The same figure appears in Step 1 and
+   Step 8; in Step 1 its red lines state Step 3's result before Step 3.
+11. G Step 4 and Step 7 have no figure, though the in-place order is the lesson's logic: the needed set before and after
+   each pass of light, blur, tonemap, in both orders. Fix: add one.
+12. S lesson.md:203-205 (At work) "The plan and the check are cheap beside a frame" is not measured. Fix: say it is not
+   measured here, or measure it.
+13. S fixit/98a main.cpp:31 prints "the frame would run without 'light'" (passes[0]) whatever differs. Fix: name the
+   first pass LivePasses keeps that the colleague's leaves out.

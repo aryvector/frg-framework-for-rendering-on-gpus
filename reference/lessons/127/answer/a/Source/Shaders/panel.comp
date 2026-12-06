@@ -1,0 +1,76 @@
+//@@ step 13
+#version 460
+
+// Twins' panel: the picture. Its top: the pipeline's view on the left and the inline view on the right, each pixel of
+// one compared with the same pixel of the other, and every pixel that differs counted. Under them, the strip: the last
+// frame's two times as bars, and a tile that says whether the last frame's two views were the same.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 1, rgba8) uniform readonly image2D pipelineView;
+layout(set = 0, binding = 2, rgba8) uniform readonly image2D inlineView;
+layout(set = 0, binding = 3, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 4, std430) buffer Differing
+{
+    uint pixels;   // this frame's pixels that differ between the views
+} differing;
+
+layout(push_constant) uniform Panel
+{
+    float pipelineShare;   // the pipeline's time over the longer of the two
+    float inlineShare;     // the inline time over the longer of the two
+    uint  pipelineKind;    // 0 no time yet, 1 a time, 2 no time: a query unavailable, or not a time
+    uint  inlineKind;
+    int   lastDiffering;   // the last frame's count; -1 before there is one
+} panel;
+
+const vec3 kStrip    = vec3(0.07, 0.08, 0.10);
+const vec3 kTrack    = vec3(0.20, 0.20, 0.22);
+const vec3 kPipeline = vec3(0.95, 0.55, 0.15);
+const vec3 kInline   = vec3(0.25, 0.60, 0.95);
+const vec3 kNoTime   = vec3(0.85, 0.10, 0.10);
+const vec3 kSame     = vec3(0.20, 0.75, 0.35);
+
+// One bar: a time's share of the bar's length, in its colour; red the whole length when it is no time.
+vec3 Bar(int x, int length, float share, uint kind, vec3 colour)
+{
+    if (kind == 0u)
+        return kTrack;
+    if (kind == 2u)
+        return kNoTime;
+    return x < max(4, int(share * float(length))) ? colour : kTrack;
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    const int   view  = imageSize(pipelineView).x;
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    if (pixel.y < view)
+    {
+        // The views, side by side; each pair compared once, by the invocation of the left one.
+        if (pixel.x < view)
+        {
+            const vec4 byPipeline = imageLoad(pipelineView, pixel);
+            if (byPipeline != imageLoad(inlineView, pixel))
+                atomicAdd(differing.pixels, 1u);
+            imageStore(picture, pixel, byPipeline);
+        }
+        else
+            imageStore(picture, pixel, imageLoad(inlineView, pixel - ivec2(view, 0)));
+        return;
+    }
+
+    const int x = pixel.x - 16, y = pixel.y - view, length = size.x - 160;
+    vec3 colour = kStrip;
+    if (x >= 0 && x < length && y >= 14 && y < 32)
+        colour = Bar(x, length, panel.pipelineShare, panel.pipelineKind, kPipeline);
+    else if (x >= 0 && x < length && y >= 42 && y < 60)
+        colour = Bar(x, length, panel.inlineShare, panel.inlineKind, kInline);
+    else if (pixel.x >= size.x - 128 && pixel.x < size.x - 16 && y >= 14 && y < 60)
+        colour = panel.lastDiffering < 0 ? kTrack : panel.lastDiffering == 0 ? kSame : kNoTime;
+    imageStore(picture, pixel, vec4(colour, 1.0));
+}
+//@@ end

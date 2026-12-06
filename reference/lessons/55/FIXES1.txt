@@ -1,0 +1,85 @@
+FIXES1 of Lesson 55 "Compute pipelines" (answers REVIEW1.txt, 8 November 2026)
+
+Every finding fixed; none rejected. Files changed: lesson.md, diagrams.py (figure who_reports), renders/mutations.py
+and renders/mutations.out, the course's frg/tests/Test55Compute.cpp and frg/include/frg/GraphicsPipelineBuilder.hpp
+(one comment), sim/ (re-simulated). No engine code changed (refimpl.cpp and answer/ untouched), so the answer stays
+identical to its refimpl sections.
+
+1. E  "Where this shows up next" said Lesson 57 uses SharedMemoryFits.
+   Checked: grep of every lesson.md, the apps, tests and fixits: SharedMemoryFits appears only in Lesson 55 and
+   Test55Compute.cpp. Lesson 57, Step 1 does use the limit itself ("maxComputeSharedMemorySize: at least 16384 bytes
+   on every device", its tile 264 bytes).
+   Changed: "Lesson 57 is workgroups and shared memory: memory a workgroup shares, as much as Step 5's
+   maxComputeSharedMemorySize allows (at least 16384 bytes on every device)."
+
+2. G  Two mutations survive every test and the page did not say so.
+   Changed: Step 10's Why row "all three axes" adds: on the course's GPU the local size limit is 1024 on all three axes
+   (make.out line 3), so a QueryComputeLimits that read x's size for all three passes every test here (measured);
+   check it by reading. Step 13 has a new Why row "desc_.cache passed on": no test here can tell (a pipeline built
+   through a cache and without one are the same on this GPU, whose cache keeps nothing, Lesson 47, Step 2); measured;
+   check it by reading.
+   Checked: ONLY='limits: size of x for all|build: the cache not passed' python3 mutations.py COURSE, with the new
+   tests: both "MISSED 25 of 25 passing".
+
+3. G  SetShader silently drops a specialization, entry point or stage flags set before it.
+   Chosen: keep the behaviour (every SetShader, Lesson 21's SetShader(file) among them, starts the ShaderStageDesc
+   afresh: refimpl.cpp 4578-4583), and say so and test it.
+   Changed: GraphicsPipelineBuilder.hpp: "Each SetShader replaces the shader, and with it the entry point, the
+   specialization and the stage flags: call it first, then those." (python3 tools/make_headers_md.py run.) lesson.md
+   Step 12: a Why row "so SetShader comes first" (SetShader(words).SetSpecialization(s) keeps it,
+   SetSpecialization(s).SetShader(words) loses it; a test checks the second, Step 13's specialization tests use the
+   first). Test55Compute.cpp, "Each SetShader replaces the shader, and keeps what it was given": SetEntryPoint("other")
+   .SetSpecialization(one).AddStageFlags(REQUIRE_FULL_SUBGROUPS) then SetShader(words) must leave entryPoint "main",
+   specialization nullptr, flags 0; its hint says SetShader comes first. Title unchanged.
+   Mutation added, "setter: words keep the specialization" (SetShader(words) keeping the pointer): CAUGHT, 24 of 25
+   (the SetShader test fails).
+
+4. G  No test of a shader with no push block, nor of the log line for a module or a file.
+   Changed: Test55Compute.cpp. The setters test: k_fill_comp's reflection (REQUIRE pushConstantSize 0) given to
+   AddLayoutFromReflection must leave pushConstants empty; its hint says so. The log test: a pipeline built from a
+   ShaderModule must log an Info record beginning "Compute pipeline built: a shader module (", and one from a .spv file
+   one beginning "Compute pipeline built: <the file's path> ("; its hint names "a shader module" for a module.
+   Mutations added: "reflection: an empty range added" (the !pushConstantSize return removed) CAUGHT 24 of 25 (the
+   setters test); "build: a module logged as words" CAUGHT 24 of 25; "build: a file logged as words" CAUGHT 24 of 25
+   (both the log test).
+
+5. G  The ValidateDispatch-vs-layer test left a MemorySink behind on a failed REQUIRE.
+   Changed: it uses the file's Quiet struct (Log::Reset on construction and destruction), as the log test does; the
+   Log::ClearSinks() at the end is gone.
+
+6. E  Step 9's "a struct left at 0 gives an empty dispatch" (DispatchSize defaults to 1).
+   Changed: "a size worked out as 0 (a division gone wrong, a field never set from the shader) gives an empty
+   dispatch, not a division by zero. (A DispatchSize left at its defaults is 1 on each axis, not 0.)" (Compute.hpp:
+   x{1u}, y{1u}, z{1u}.)
+
+7. S  At work cited Lesson 52 for asking the device.
+   Changed: "unless the device was asked first (QueryComputeLimits, Step 10)".
+
+8. S  "Lesson 21, Step 25 wrote its description, ComputePipelineDesc".
+   Changed: "Its description, ComputePipelineDesc, is given in GraphicsPipelineBuilder.hpp, and Lesson 21, Step 25
+   wrote MakeComputePipelineCreateInfo, which turns that description into ..." (Lesson 21's Step 25 heading is that
+   function; the struct is in the header).
+
+9. S  Figure who_reports named one VUID per row.
+   Changed: diagrams.py: "00386 to 00388" for the group counts and "06429 to 06431" for the sizes (each axis measured
+   at the layer: make.out 13-32 for the sizes, and the ValidateDispatch-vs-layer test for the counts on every axis).
+   Rendered and looked at, light and dark.
+
+10. S Step 6's "the same pipelines without the layer".
+   Changed: Step 6: "Then two of the six pipelines without the layer: the 1025 x 1 one, past both the size of x and
+   the invocations of a group at once, and the one of 32772 bytes of shared memory" (make.out 61-65); the figure's
+   "without it" column now says which pipeline each VK_SUCCESS came from ("the 1025 x 1 pipeline", "the same
+   pipeline", "32772 bytes").
+
+Runs:
+- Mutations (renders/mutations.py, ONLY=..., one run at a time): the four new ones, all CAUGHT; the two that cannot be
+  caught here, still MISSED; and, because their tests changed, the 19 mutations caught by the changed tests
+  (limits: count from size, invocations lost; validate: count at the limit refused; every setter: one; build: graphics
+  bind point, no shader not logged, no log line, bytes not words, logged at Debug): every result line identical to the
+  old one. "unchanged 25 of 25 passing" each time. mutations.out: 49 lines (47 caught, 2 missed, as its note says).
+- python3 simulate.py every COURSE; rm -f cache/fullref.syms; python3 simulate.py run COURSE 55 ...: steps 0/9/10/11/
+  12/13 = 0, 5, 6, 12, 15, 21 of 21; "final: 21 of 21; upto exit 0". sim/step-0.txt 48-76 still the cited block.
+- bash build.sh 55: signatures all found, 0 navigation faults, 0 text collisions, 0 prose faults, nothing flagged;
+  term links read (all in the term's sense). Page screenshotted (Steps 6 and 12, light and dark; phone width 390, no
+  horizontal scroll); that look found a doubled phrase in my first Step 6 edit, fixed and rebuilt.
+- Fixits 54a and 55a: not changed (no finding).

@@ -1,0 +1,74 @@
+REVIEW1 of Lesson 37 "Frame pacing and resource rings" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the model, the seven tests, the answer and both fixits check out; one sentence claims a
+run-to-run difference the cited output does not show, a learner's IsFirstUseOfSlot with the slot count hard-coded as
+2 passes all seven tests (confirmed by building it), and three explanations and one figure need tightening.
+1 E, 1 G, 4 S.
+
+What I ran
+- Read lesson.md, the built page lessons/37-frame-pacing.html (text, and the 8 figures rendered with playwright),
+  renders/make.out (every cited range), make.sh, measure37.cpp (the model, the data loop, the target runs, the timing
+  loops), sim/step-0.txt and summary.json, answer/include/frg/FrameRing.hpp, frg/include/frg/FrameRing.hpp,
+  frg/tests/Test37FrameRing.cpp, TestCraft.cpp:64-71.
+- Re-did the numbers: one slot 8 ms CPU: 12.2/11.9/11.7 ms, waits 4.1/3.9/3.7; two slots 8.2; three 8.2/8.1/8.2; 2 ms
+  CPU and 40 clears: 10.9/10.7/10.7 (mean 10.8), waits 8.8/8.6/8.7; two slots 8.2/8.2/8.5 (mean 8.3), waits
+  6.1/5.9/6.4; three 8.9 to 9.5; swapchain BeginFrame worst 0.0/0.1/0.1, EndFrame mean 4.5/5.6/5.6. 2^32/60 s = 828.5
+  days; 2^32 ns = 4.29 s; (1 + 3 + 200)/3 = 68; 5,000,000,002 mod 3 = 1 while (uint32)5,000,000,002 = 705,032,706,
+  mod 3 = 0, so a cast before the modulo fails the long-run test, as Step 8 says. The model (make.out:1-9) re-traced
+  frame by frame: every TOO EARLY is right.
+- Cross-references: Lesson 36 Steps 4, 5, 6 and its EndFrame (frameIndex_ counted modulo the slots); Lesson 26 Steps 3
+  and 4 ("Lesson 37 measures it, and records it that way, or keeps one target per frame slot"); Lesson 15 Step 12
+  (FenceDesc::signalled, Sync.hpp:30); Lesson 01 (UniqueHandle in the header); Lesson 38 (energy conservation and
+  Fresnel). All correct.
+- Built Test37 against the reference (with Lesson 36's build): 7 of 7. Then FrameRing.hpp with IsFirstUseOfSlot
+  returning `frame < 2u`, Test37 and TestCraft rebuilt: 7 of 7 passing (finding 2).
+- verify_fixits.sh for 36a (warm-up) and 37a (this lesson's own): both "broken: not passing; fixed: PASS". 37a's broken
+  run this time read "2 1 4 5 ..." (3 of 24 own numbers) against the page's 2 of 24, as its page allows ("how many
+  varies from run to run"). (The script rewrites broken.txt and fixed.txt; I restored the originals.)
+
+Findings
+
+1. E  lesson.md:66 (Step 2)
+   What: "The race happened again (the exact numbers differ from run to run)". The two runs the page shows read the same
+   sequence, "1 2 3 ... 14 15 15", and 15 of 16 both times (make.out:11-12 and 47-48). Nothing cited shows a
+   difference, so the parenthesis contradicts the output beside it.
+   Fix: "(the same numbers here; on another run, or another machine, they can differ)", or show two runs that differ.
+
+2. G  frg/tests/Test37FrameRing.cpp:38-48, 68-79, 81-93 (and lesson.md:251, "Three slots cycle ... `slots_`, never a 2")
+   What: IsFirstUseOfSlot written as `frame < 2u` passes every test: the first-frames test uses 2 slots; the 1-slot test
+   asks FrameToWaitFor(5) (5 >= 2 either way); the long-run test uses a frame above 2^32. The lesson has a test whose
+   whole purpose is to catch a 2 written down (the "Three slots" test), but it checks SlotFor only (Test37FrameRing.cpp:25-36).
+   Evidence: my build with that change: "7 of 7 passing".
+   Fix: in "The first frames in each slot wait for nothing" add `CHECK(FrameRing{3u}.IsFirstUseOfSlot(2u));` and
+   `CHECK_FALSE(FrameRing{1u}.IsFirstUseOfSlot(1u));`, and in the single-slot test FrameToWaitFor(1u, has) == 0 with
+   `has` true.
+
+3. S  lesson.md:84-86 (Step 3)
+   What: "The semaphore frame 1 waits on orders only the stages from COLOR_ATTACHMENT_OUTPUT on, and a barrier that
+   waits for nothing is not among them." The image-available semaphore has nothing to do with frame 0's clear unless
+   one follows a chain the page never states: frame 1 acquired image 0, which came back only after frame 0's present
+   had waited on frame 0's render-finished semaphore, signalled after frame 0's clear. Without that, a learner reads it
+   as "the acquire semaphore orders frames against each other", which Step 2's whole point is that it does not.
+   Fix: state the chain in one sentence, or drop the sentence and keep "names no stage to wait for, so nothing earlier
+   reaches it".
+
+4. S  lesson.md:211-213 (Step 9 why)
+   What: "`hasPrevious`, not a sentinel | 0 is a real frame: returning 0 for 'none' would make frame 1 wait for frame
+   0" sits beside an answer that returns 0 for "none" (Step 9 write 2, and the figure "return 0 (meaningless)");
+   and "the subtraction only when there is one | ... would wrap round to a huge number" gives a reason the header
+   removes (FrameRing.hpp: "in which case the return value is meaningless").
+   Fix: "the 0 returned then is only a filler: hasPrevious, not the number, says there is nothing to wait for; and a
+   filler of 0 rather than a wrapped number means a caller who forgets hasPrevious waits for a frame that exists, not
+   for one 2^64 frames away."
+
+5. S  diagrams.py:86-89 (figure "rings", Step 5)
+   What: the left label's second line "the model below)" starts at x = 20 in 12-pixel text and runs to about x = 124,
+   over the left edge of the "image 0" box at x = 110: in the rendered figure the ")" touches the box's border.
+   Fix: move the image boxes (and slot boxes) to x = 130, or shorten the label to "images (3)".
+
+6. S  lesson.md:20-21 (outcome) and lesson.md:150 (Step 5)
+   What: the outcome says the per-slot semaphore is "reused too early from the third frame on"; that is true of the
+   model with 3 images in turn (make.out:4, frame 2). Step 5 does say "This is a model, not a measurement", but the
+   outcome does not, and reads as a measured result beside the measured ones in the same sentence.
+   Fix: "and, in a model with three images returned in turn, the render-finished semaphore ... reused too early from
+   the third frame on".

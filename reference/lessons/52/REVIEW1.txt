@@ -1,0 +1,124 @@
+REVIEW1 of Lesson 52 "Testing: ask before you test" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the judge's per-step outputs, the counts on the rail (4/5/6/7 of 7, with problems 5/2/1/0),
+the quoted VUIDs and specification tables, and the cross-references to Lessons 05, 06, 23, 26, 50 and 51 are right,
+with one exception. One cross-reference is wrong: tests skip without a GPU from Lesson 10 on, not from Lesson 15. Step 5
+says the validation layer "sees the smaller GPU" in a run that pretends something else. A summary line is quoted in a
+form TestEngine never prints. Step 9 calls the GPU "the device" right after Step 2 taught that they differ. The lesson's
+own fixit calls a skipped test one that "passes". Gaps: every world reports maxSamplerAnisotropy 16, so the judge cannot
+catch a test that assumes 16. Step 7 shows only one of the five problems it counts. The table under-reports what the
+second test catches. The matrix figure's catch row has no run kept. 5 E, 5 G, 4 S. Fixit 51a (warm-up) and fixit 52a
+(own) were verified by running them.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 658 lines), testing/52-ask-before-you-test/ (judge.txt,
+  subject/PlanTexture.hpp/.cpp, the shipped MyTests.cpp), answer/MyTests.cpp (with its //@@ markers),
+  renders/make.out, make.sh and measure52.cpp's use, sim/step-0..11, summary.json, judge/answer.txt and shipped.txt,
+  tools/judge/Judge.cpp (the "ran in no world" note at line 357), tests/GpuSupport.hpp, GpuDevice.hpp, GpuKit.hpp and
+  TestMain.cpp (the summary lines).
+- Checked every terminal range the page cites (make.out 1-10, 12-21, 34-44 and 46-56; sim/step-0.txt 1-18 and 48-58)
+  against its file. The shipped and answer test titles are identical (diff).
+- validusage.json: VUID-VkImageViewCreateInfo-viewType-01004 (quoted exactly), VkImageCreateInfo-imageCreateMaxMipLevels-02251,
+  VkSamplerCreateInfo-anisotropyEnable-01070 and -01071. Vulkan-Docs sources: formats.adoc's 16-bit and 32-bit
+  mandatory tables (R32G32B32A32_SFLOAT has no FILTER_LINEAR; R16G16B16A16_SFLOAT has it; R16G16B16A16_UNORM is not
+  required to be sampled), and limits.adoc (maxImageDimension2D 4096; maxSamplerAnisotropy 1 without the feature, 16
+  with it).
+- Bit check: 0xdd83 has bit 12 and 0xcd83 does not.
+- refimpl.cpp: MakeSamplerCreateInfo turns anisotropyEnable on above 1, and Sampler::Create does not check, so the
+  validation layer is the judge, as Step 11 says.
+- Cross-references: Lesson 05 Step 3, Lesson 06, Lessons 10, 11 and 15 (skips), Lesson 23 Step 16 (quote exact),
+  Lesson 26 Steps 7, 21 and 23, Lesson 50 Steps 4, 5 and 10, Lesson 51 Step 3, and Lessons 53 and 54.
+- Rendered the page with playwright in light and dark. All 6 SVGs were screenshotted, and nothing is drawn over text.
+  I listed every term course.js auto-links on the page (finding 10).
+- verify_fixits (a copy writing its logs to my scratch, so the bundle's broken.txt and fixed.txt stay untouched) for 51a and 52a.
+- tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E  lesson.md:37-38 (Step 1): "The course's tests have been skipping since Lesson 15, on a machine with no GPU at all"
+   They have been skipping since Lesson 10. tests/Test10Creation.cpp has 25 FRG_REQUIRE_GPU(), and Test11Allocator.cpp
+   has 11. Lesson 10's own page says it twice: 10/lesson.md:360 "reported as skipped, never as passed" and 1089-1090.
+   Fix: "since Lesson 10".
+
+2. E  lesson.md:123 (Step 5): "With the validation layer above the pretend one (the first run), it sees the smaller GPU"
+   In that run, FRG_PRETEND is make.sh's NO16, "no-format-feature=VK_FORMAT_R16G16B16A16_UNORM:SAMPLED_IMAGE". It is not
+   the smaller GPU: its own lines (make.out:35-39) show 16384, imageCubeArray true and R32 filtering yes. Fix: "it sees
+   the pretend device".
+
+3. E  lesson.md:45 (Step 1): '"11 of 11 passing, 1 GPU test skipped"' is quoted as TestEngine's summary, but no run
+   prints that. TestMain.cpp:348 and 358 print "  11 of 11 passing.   1 GPU test skipped: <reason>.", and the
+   per-test runner (line 639) prints "... skipped: the reason is beside each.". This breaks maintainer rule 3. Fix: paste
+   a real line, for example Lesson 23's on a GPU without inheritedQueries, or drop the quote marks and paraphrase.
+
+4. E  lesson.md:219 (Step 9 why): "QueryFormatFeatures, Lesson 50 | the 64-bit answer, asked of the device the test was given"
+   QueryFormatFeatures takes a VkPhysicalDevice, so it asks the GPU. No device "turns on" a format feature. Step 2 has
+   just taught the reader to keep "what the GPU has" and "what the device was made with" apart, and this row calls the
+   GPU "the device". Fix: "asked of the GPU the kit's device runs on (PhysicalHandle()); format features belong to the
+   GPU, and no device turns them on; under the pretend layer it is the smaller GPU's".
+
+5. E  Fixit 52a (this lesson's own): page.md "both pass on every GPU", and the colleague's MyTests.cpp line 1 "Both pass
+   on every GPU". In fact the first is skipped in both worlds (broken.txt). Lesson 53's warm-up (53/lesson.md:9) repeats
+   it: "passes everywhere". Step 1 of this lesson says "A skip is not a pass". Fix: "neither ever fails: one passes, the
+   other is skipped everywhere".
+
+6. G  Anisotropy, Step 11: maxSamplerAnisotropy is 16 in every world (make.out:2, 13 and 24). The pretend layer cannot
+   lower it, because the specification requires 16 with the feature. So a learner test that hard-codes 16, such as
+   `sharp.anisotropy = 64; CHECK(plan.anisotropy == 16.0f)`, passes the judge. The "why" row (line 261) says "16 is the
+   floor, not a promise", but not that nothing here can catch the mistake. Fix: say plainly "the judge cannot tell a
+   test that assumes 16: every world here reports 16; ask the device anyway".
+
+7. G  lesson.md:167-172 (Step 7): the page shows sim/step-0.txt 1-18 and 48-58, then says "the four tests that need
+   something passed, five times in all ... five problems". Only one of the five is visible (T4 on this GPU). The other
+   four are in the cut lines 20-46: smaller T3 and T5, no-aniso T4 and T7. A learner cannot count what they are told to
+   count. Fix: show 1-58, or say that the other two worlds are cut and name their four problems.
+
+8. G  lesson.md:278-279 (@tests): "Every plan PlanTexture makes is an image the device can make | runs everywhere; the
+   device's own answer" names no bug. By the measured matrix in UPDATE-PLAN.md (6 Nov), this test also catches bugs 04,
+   05 and 07 ("04 all (T1, T2); 05 only in smaller (T1, T2); 07 all (T1, T2)"). The judge prints only the first test
+   that catches a bug, so judge/answer.txt hides it. I did not re-run this. Fix: list "bugs 04, 05, 07 too", or note
+   that the column shows the first catcher only.
+
+9. G  matrix figure, diagrams.py:74: the row "bugs the reference tests catch" per world ('01 03 04 06 07',
+   '02 03 04 05 06 07', '01 03 04 06 07') is hard-coded. No file in the bundle holds a run that shows catches per world:
+   judge/answer.txt names one world per bug. The values agree with UPDATE-PLAN's measured matrix, but maintainer rule 3
+   wants the run kept. Fix: keep that run (for example renders/matrix.out, from Judge with every world printed) and
+   draw the row from it.
+
+10. G  Term links (course.js, checked in the rendered page): "VUID" in Steps 2 and 5 links ahead to Lesson 113
+    ("Still to come: taught in Lesson 113, Step 1"). VUIDs are used from Lesson 06 on (06/lesson.md, 10/lesson.md:918). A learner following the link lands sixty lessons ahead. Fix: give the term a <dfn> where VUIDs are
+    first explained, or mark these mentions no-term. Other auto-links on the page are right: view, filter, sampler,
+    mip chain, layers (Lesson 05), validation layer.
+
+11. S  outcomes figure (Step 1): the decision box shows the call `FRG_REQUIRE_GPU_SUPPORT(has, why)` with "yes" leading
+    to "skipped". The macro's condition is `!(has)` (GpuSupport.hpp:136). Write the box as `!has` ("the device lacks
+    it"), so that "yes" cannot be read as "has".
+
+12. S  lesson.md:110 (Step 5): "That is why there is no pretend maxSamplerAnisotropy of 4 (Step 4)". No 4 has been
+    mentioned, so the reader meets a number from nowhere. Say "the judge cannot pretend a smaller maxSamplerAnisotropy:
+    16 is the least a device with the feature may report".
+
+13. S  Steps 8 to 10, "What you see now": the judge's last line says "Not yet: 5 (2, 1) problem(s) on the correct code",
+    but the lines shown, which are only this step's tests, contain no problem. Add a sentence: the problems are the tests
+    still empty.
+
+14. S  The page uses "device" for the GPU in Step 1 and in the outcomes figure ("the device lacks what the test needs"),
+    then Step 2 makes "device" mean the logical device. Use "GPU" in Step 1, as Step 2 does.
+
+FIXIT 51a (this lesson's warm-up)
+- verify_fixits (my copy): "ok 51a broken: not passing; fixed: PASS". My runs equal the bundle's files, except for
+  timestamps, handles and the Reference.cpp line numbers in the log (3938 etc. on the page; 5327 etc. now), which the
+  Lesson 51 review notes as S18.
+- broken.txt matches page.md's @output. Levels 0 to 3 are at the file's
+  offsets 0, 128, 160 and 168, level 4 is at 170 against the file's 176, the chain is 170 vs ImageBytes 184, and 07975
+  names "pRegions[4].bufferOffset (170)". I recomputed the broken layout: 128 + 32 + 8 + 2 + 0 = 170. Hint 1 (Lesson 51
+  Step 2) and hint 2 are right. The warm-up's question (bytes of 2 by 2 and 1 by 1) leads to the cause.
+- S: the answer's "The function then works for any format, not only BC1" is too wide. A combined depth-stencil format
+  gets a both-aspects region from MakeBufferImageCopy (Lesson 48 Step 11 why, VUID-VkBufferImageCopy-aspectMask-09103),
+  and a format FindFormat lacks would dereference null. Say "for any colour format of the table".
+
+FIXIT 52a (this lesson's own; Lesson 53's warm-up)
+- verify_fixits (my copy): "ok 52a broken: not passing; fixed: PASS". My broken and fixed runs are identical to the
+  bundle's broken.txt and fixed.txt (timestamps aside).
+- broken.txt matches the @output: the first test is skipped on this GPU,
+  with the judge's note that it ran in no world, and bug 01 is not caught. fixed.txt catches bug 01, then PASS. The
+  answer matches fixed/MyTests.cpp, and the hints point at Lesson 52 Steps 2 and 11, which are right. Only E5.

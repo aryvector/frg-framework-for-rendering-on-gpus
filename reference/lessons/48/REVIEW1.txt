@@ -1,0 +1,277 @@
+Lesson 48 "Image types in use": independent review 1 (5 Nov 2026)
+
+SUMMARY: 26 items: 10 E (errors), 11 G (gaps), 5 S (suggestions).
+
+Checked and right, by running each one:
+- make.out: make.sh run again (into /tmp/work-0/r48/make.rerun.out): all 53 lines identical to renders/make.out.
+  Worked again: 299604 = 4 x (65536+8192+1024+128+16+4+1); 299604/262144 = 1.143, 349504/262144 = 1.333. My own
+  extension of measure48.cpp (/tmp/work-0/r48/m2: its rule table with 15 other cases, each case in its own run)
+  gave lines 1-15 identical too.
+- Every @terminal range shows what the text around it says: make.out 1-2, 3-15, 36-45, 50-53, 46-49, 16-35;
+  sim/step-0.txt 38-53.
+- Simulation run again (simulate.py into /tmp/work-0/r48/sim): steps 0/9/10/11/12 give 0/2/8/13/16 of 16, final
+  16 of 16, upto exits 0 ("539 of 539 passing"). Every step-N.txt and final.txt is the same as the shipped sim/ once
+  clock times are taken out. So every @seen count is right (one @seen text is not: item 2).
+  "eight functions" is right (step-0.txt 41-51).
+- Test48Spirv.hpp regenerated with gen_spirv_header.py from generators/test48/*.comp: byte-identical.
+- The shaders sample what the page says: 1D at texel centres; array at layers 0-3 then 1.4, 1.5, 1.6, 2.5; 3D at
+  slice centres then 0.5 and 0.4375; the cube array straight along each axis, cube 0 then cube 1. 0.5 lies halfway
+  between the centres of slices 1 (0.375) and 2 (0.625): 110; 0.4375 is a quarter of the way: 80 + 15 = 95.
+- The answer compiles clean under g++ -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow
+  (the only warning is in the course's Flags.hpp). It does what refimpl's Lesson 48 section does, line for line
+  (refimpl streams LogCategoryName{"Image"}, the answer LogCategory(): the same name).
+- Answer against "What you write": Steps 9 to 12 match in names, order and calls, except where items 3, 4, 14 and 19
+  below say.
+- Spec quotes, word for word, against the Vulkan-Docs checkout (b94f8bd, 30 Oct 2026):
+    "l = clamp(RNE(a), 0, layerCount - 1) + baseArrayLayer" (textures.adoc 1904-1905), with roundTiesToEven
+    "preferred" and floor(a + 0.5) "alternative" (1911-1918): "as the specification prefers ... also allows rounding a
+    half up" is right;
+    VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT "specifies that the image can be used to create a VkImageView of type
+    VK_IMAGE_VIEW_TYPE_2D or VK_IMAGE_VIEW_TYPE_2D_ARRAY" (resources.adoc 4880-4882);
+    "If either of these values is zero, that aspect of the buffer memory is considered to be tightly packed according
+    to the imageExtent" (copies.adoc 1109-1110);
+    "Image Mip Level Sizing" exists (resources.adoc 5765) and says max(floor(n/2), 1) for width, height and depth;
+    the cube face order +X -X +Y -Y +Z -Z = layers 0-5 (textures.adoc 1432-1441).
+- VUIDs: all 20 that ImageViewProblems names, and 07796, 06714, 02257, are in validusage.json (1.3.275), and each says
+  what the page and the header say of it, except 01718 (item 3). The 07796 and 06723 quotes are word for word.
+- The validation layer is 1.3.275.0-1 and Mesa 25.2.8-0ubuntu0.24.04.4 (dpkg), as Step 6 says.
+- Claims about other lessons: Lesson 26 Step 7 (a shader or an attachment sees an image through a view; Image makes
+  one view), Step 8 (layers), Step 21 (SetImageCubeArray, imageCubeArray); Lesson 26's SetFormat sets the aspect
+  from the format (refimpl 3241); Lesson 40 samples a cube map of six faces; Lesson 45 Step 14 ResolveProblems, one
+  message per rule, checked on a machine without the layer too; Lesson 05 Step 16, VkNames.hpp's NameOf; Lesson 15
+  Step 11, SetObjectName(VkObjectType, uint64_t, ...); Lesson 55 builds compute pipelines (17, 21, 30, 47 say so);
+  Lesson 49 is "Formats and their rules".
+- The engine's checks: build.sh rebuilt the page byte-identical; "mentions flagged: 0", "signatures: all found",
+  0 figure texts outside or colliding. Term links: all in the right sense but one (item 5).
+- Fixit 48a: verify_fixits.sh gives "broken: not passing; fixed: PASS"; broken.txt and fixed.txt came out the same
+  as shipped apart from clock times and handles. The @output is right: slice 0 holds 190, slices 1-3 hold 0, six
+  errors, 07983 and 07968 for regions 1, 2 and 3. Both VUID texts are as hint 2 quotes. The page's other fix (one
+  region, MakeBufferImageCopy(volume, 0u, 0u, 1u)) also PASSES (I ran it in a scratch copy, /tmp/work-0/r48/fx).
+  The warm-up's "five fields of a cache's header, in order" matches fixit 47a's hint 1 and Lesson 47 Step 3.
+- Screenshots of the top of the page and Steps 1-13: no overlapping text, figures whole. One terminal line is cut off
+  (item 17). The sticky "<- Map" bar drawn across Steps 3, 5, 6, 9, 10, 11, 12, 13 comes from the screenshot tool;
+  I read the lines it covered in lesson.md.
+
+------------------------------------------------------------------------------------------------------------------
+
+1. E  How many tests need a GPU. "16 tests, 7 of which need a GPU" (Before you start), "Nine of the tests need no GPU;
+   seven need one" (Step 8), "Seven need a GPU" (Step 13). Six tests call FRG_REQUIRE_GPU (Test48ImageViews.cpp
+   356, 390, 413, 450, 475, 528): Create, 1D, array, 3D, slice drawn into, cube array. The ten before them need none.
+   (final.txt shows seven "Instance created" because the cube array test makes two kits.) UPDATE-PLAN.md says
+   "16 (7 GPU)" too.
+   CORRECTION: "16 tests, 6 of which need a GPU"; "Ten of the tests need no GPU; six need one"; "Six need a GPU".
+   RAN: grep -n FRG_REQUIRE_GPU tests/Test48ImageViews.cpp; sim/final.txt.
+
+2. E  Step 11's @seen: "and the array and cube array filled by layers". The array test is not among the thirteen: it
+   waits for ImageView::Create (sim/step-11.txt 18-19), because it also samples a view of one layer. And the cube
+   array is filled with one region of all twelve layers (Step 7's own words; test line 543), not by layers.
+   CORRECTION: "Thirteen: the create info, the copy, and the GPU tests that need no view of their own: a 1D image,
+   a volume filled whole and blended, and a cube array filled with one copy of its twelve layers. The array waits for
+   Step 12: it samples a view of one layer too."
+   RAN: simulate.py (step-11.txt, shipped and re-run).
+
+3. E  A count of 0 mip levels is reported as 01718. 01718 reads "If subresourceRange.levelCount is not
+   VK_REMAINING_MIP_LEVELS, subresourceRange.baseMipLevel + subresourceRange.levelCount must be less than or equal
+   to the mipLevels": 0 + 0 <= 3 keeps it. The rule a count of 0 breaks is VUID-VkImageSubresourceRange-levelCount-01720
+   ("If levelCount is not VK_REMAINING_MIP_LEVELS, it must be greater than 0"). Measured, plain vkCreateImageView of a
+   2D_ARRAY view with levelCount 0 on an image of 3 levels: the layer reports VUID-VkImageSubresourceRange-levelCount-
+   01720 ("pCreateInfo->subresourceRange.levelCount is zero"), and then the course's driver aborts the program:
+   "*** stack smashing detected ***", in libvulkan_lvp.so (gdb backtrace). So the test ("no levels", line 219) checks a
+   wrong VUID, and the page (Step 10 item 3) teaches it.
+   (Layers are different: 06725 and 02725 do say "layerCount must be non-zero", so ours is the specification's; the
+   layer reports a count of 0 as VUID-VkImageSubresourceRange-layerCount-01721, for both 06725's and 02725's case.)
+   CORRECTION:
+   - refimpl and answer, before 01718: `if (r.levelCount == 0u) push("the view sees no mip levels
+     (VUID-VkImageSubresourceRange-levelCount-01720)")`; 01718 then `r.levelCount != VK_REMAINING_MIP_LEVELS &&
+     r.levelCount != 0u && r.baseMipLevel + r.levelCount > image.mipLevels`.
+   - Test line 219: OnlyVuid(b0, "01720"). Hint: "A level count of 0 is VkImageSubresourceRange's 01720; a layer
+     count of 0 breaks 06725 (02725 for slices), whose text says "must be non-zero"."
+   - Step 10 item 3: "The first at or past mipLevels, 01478; a count of 0, 01720 (VkImageSubresourceRange's, so its
+     message says VUID-VkImageSubresourceRange-levelCount-01720); then, on its own, a count that is not
+     VK_REMAINING_MIP_LEVELS whose last level is past the end, 01718." Header @details and the problems_flow figure:
+     add 01720. UPDATE-PLAN's VUID list too. Mutation "last level: no zero count" must then become "01720 not checked".
+   - Step 6 can use it, measured in its own process (it kills the one it runs in): "One more, a view of no mip
+     levels: the layer named VUID-VkImageSubresourceRange-levelCount-01720, and then the course's driver crashed. A
+     check before Vulkan is not only tidier."
+   RAN: /tmp/work-0/r48/m2 (measure48.cpp's rule table with 15 more cases, each case in its own run), gdb -batch.
+
+4. E  Step 10 item 4 does not give a message the test needs. The test (line 199) checks that the 02725 message for
+   slices 1 and 2 at level 1 contains "2 slices at mip level 1". The page says only "The message says "slice" or
+   "layer"", and the hint does not say it either. A learner who follows the page writes another message and fails
+   "ImageViewProblems keeps the rules for 2D views of a 3D image's slices" with no way to know why.
+   CORRECTION: Step 10 item 4, add: "Each layer message ends with what the image has: "; the image has 4" for layers,
+   "; the 3D image has 2 slices at mip level 1" for slices, as in "the view sees slices 1 to 2; the 3D image has 2
+   slices at mip level 1 (VUID-VkImageViewCreateInfo-subresourceRange-02725)"." Test hint, add: "The slice messages
+   say how many slices the level has, "2 slices at mip level 1"."
+   RAN: read against the test; mutation 11 below shows message text is otherwise not checked.
+
+5. E  Term link in the wrong sense. Step 2: "The memory the device asks for is a little more than the texels in both,
+   for its own layout." build.sh links "layout" to [image-layout], Vulkan's VkImageLayout (Lesson 26). Here it means
+   how the driver arranges the texels in memory. The reason is also not measured.
+   CORRECTION: "The memory the device asks for is a little more than the texels in both: room the driver keeps for
+   its own arrangement of them (not measured further)."
+   RAN: build.sh 48 (term link list, step-2).
+
+6. E  The outcome says "every rule a view can break with what the validation layer says of it". validusage.json
+   (1.3.275) has 97 VUIDs for VkImageViewCreateInfo alone (usage, format features, YCbCr, extensions...). The lesson
+   measures 17 views and checks 20 rules.
+   CORRECTION: "seventeen views that each break a rule about the type, the levels, the layers, the samples or the
+   format, with what the validation layer says of each".
+   RAN: python over validusage.json['validation']['VkImageViewCreateInfo'].
+
+7. E  ImageView.hpp, Create's "What to write": "Then FRG_CHECK(vkCreateImageView) with MakeViewCreateInfo". FRG_CHECK
+   (Result.hpp 266) returns without logging, and also returns ValidationFailed when the layer reports something. The
+   page (Step 12 item 4), the answer and refimpl call vkCreateImageView themselves, and log a failure. "What to log: A
+   refusal, once, as an error": the code also logs a failed call.
+   CORRECTION: "Then vkCreateImageView with MakeViewCreateInfo: a negative result is a VulkanCallFailed error. Then
+   the debug name when there is one. @par What to log: a refusal, or a failed call, once, as an error."
+
+8. E  ImageView.hpp, ImageViewProblems @details, "In this order": it puts 04970 ("and one level (04970)") before the
+   levels (01478, 01718). The code pushes 04970 after them (answer 102-110), as Step 10 item 3 and the figure say. It
+   also leaves out 04974, 02962 and 02963, which the code pushes.
+   CORRECTION: "... a 2D or 2D_ARRAY view of a 3D image needs 2D_ARRAY_COMPATIBLE (06723 for 2D_ARRAY, 06728 for 2D);
+   the levels (01478, [01720,] 01718), and one level for a 2D or 2D_ARRAY view of a 3D image (04970); the layers ...;
+   how many layers each type sees (04973 for 1D, 2D and 3D, 04974 when the count is VK_REMAINING_ARRAY_LAYERS; 02960
+   or 02962 for CUBE; 02961 or 02963 for CUBE_ARRAY); ..."
+
+9. E  At work: "the driver makes a broken one without a word (Step 6), and what it then shows depends on the driver".
+   One driver was measured; nothing was shown through a broken view, so "what it then shows" is not measured; Vulkan
+   leaves it undefined. (And one broken view, item 3, crashed the driver.)
+   CORRECTION: "A view is easy to get subtly wrong: the course's driver made every broken view of Step 6 without a
+   word, and crashed on one with no mip levels; what a broken view does elsewhere Vulkan does not define."
+
+10. E  Test why strings that state unmeasured things.
+    - "ImageViewProblems keeps the levels and layers inside the image": "A view past the last level or layer reads
+      memory that is not the image's". Not measured.
+      CORRECTION: "A view past the last level or layer is outside the image, and Vulkan does not say what reading it
+      does: the layer catches it, a run without the layer does not."
+    - "ImageViewProblems finds a view type ...": "the driver may make one anyway and give nonsense when it is sampled".
+      CORRECTION: "the course's driver made such a view anyway (Lesson 48, Step 6), and Vulkan does not say what
+      sampling it gives."
+    - Samples and formats: "A multisampled image is read sample by sample, never filtered, so it has only 2D views".
+      The "so" is not the specification's reason. CORRECTION: "A multisampled image is read sample by sample and never
+      filtered, and Vulkan allows samples only for 2D images: its views are 2D or 2D_ARRAY."
+
+11. G  Mutations that survive every test (mine, /tmp/work-0/r48/mut/mine.py, on the reference engine):
+    The shipped mutations.out is complete: 32 of 32 CAUGHT, unchanged 20 of 20. Mine, 13 more: 2 CAUGHT ("refusal: only
+    the first rule", "01762: UNDEFINED not exempt"), 11 MISSED, each 20 of 20 passing:
+      a. "01004 for a CUBE too": `cube && !enabled.imageCubeArray` refuses every CUBE view on a device without cube
+         arrays. Every CUBE case runs with the feature on. This one matters: on a device without the feature,
+         ImageView::Create would refuse every cube view.
+      b. "04972: 2D_ARRAY refused": a multisampled image's 2D_ARRAY view refused (no valid case has one).
+      c. "01718 on the worked-out count" and d. "06725 on the worked-out count" (item 14).
+      e. "debug name never set" (no test sets debugName).
+      f. "image type names swapped" ("a 3D view cannot be made of a 1D image" for a 2D image).
+      g. "refusal: no count of rules" ("the image view breaks some rules:").
+      h. "CUBE_ARRAY of 0 layers allowed" (`layers % 6u != 0u` alone).
+      i. "04970 on the raw levelCount" (VK_REMAINING_MIP_LEVELS on a 1-level 3D image is then 04970, "not 4294967295").
+      j. "Range: last is first + count" ("layers 2 to 5" for 2 to 4).
+      k. "refusal logged with no category".
+    CORRECTION (Test48ImageViews.cpp):
+      a. In "keeps the cube rules": CHECK(ImageViewProblems(cube12, View(VK_IMAGE_VIEW_TYPE_CUBE, 0u, 1u, 0u, 6u),
+         off).empty()) (a cube needs no feature; Lesson 26's plain kit makes cube maps).
+      b. In "A valid view ...": {"2D_ARRAY of a 4-sample image", 2 layers, samples 4, View(2D_ARRAY, 0, 1, 0, 2)}.
+      c, d. Item 14's two cases.
+      e, g, k. In the Create test, give the broken view debugName "faces" and CHECK that Detail() starts with
+         "the image view 'faces' breaks 2 rules:", and that the one Error record's category is "Image". (Whether
+         SetObjectName is called cannot be seen without a layer message that names the view; say so in the hint.)
+      f, j. CHECK the text of two messages: a 3D view of a 2D image contains "a 3D view cannot be made of a 2D image";
+         layers 2 to 4 of 4 contains "the view sees layers 2 to 4; the image has 4". And give the texts on the page
+         (item 4).
+      h. View(CUBE_ARRAY, 0u, 1u, 12u, VK_REMAINING_ARRAY_LAYERS) of cube12: Vuids {"06724", "02963"} (not measured
+         against the layer: measure it first in m2's way).
+      i. Decide first: 04970's text is "levelCount must be 1", and VK_REMAINING_MIP_LEVELS is not 1. Measure what the
+         layer says for a 2D view of a 1-level 3D image with VK_REMAINING_MIP_LEVELS, then test that answer.
+    RAN: /tmp/work-0/r48/mut/mine.py (mutations.py's harness with my list), output mine.out; the shipped
+    mutations.out after its run ended.
+
+12. G  Step 6's line "2D view of a 3D image, no flag  06728 06724 06725". The label hides that the view starts at slice
+    1 (measure48.cpp line 109, V(2D, 0, 1, 1, 1)), and the page never says why 06724 and 06725 appear. Measured with
+    slice 0 instead, ours and the layer both give 06728 alone.
+    CORRECTION: label "2D view of slice 1 of a 3D image, no flag" (make.sh again), and in Step 6: "Without the flag a
+    slice is not a layer, and a 3D image has one layer: so slice 1 is also a first layer past the end (06724) and a
+    last one past it (06725)."
+    RAN: /tmp/work-0/r48/m2, case "2D view of a 3D image, no flag, slice 0".
+
+13. G  "the layer" means the validation layer in a lesson about array layers. Step 5 "the layer named two rules";
+    Step 6 "only the layer said it was wrong", "The layer agrees", "That is the layer of the course", and "a first
+    layer past the end ... both report both" in one sentence; Step 10's @why "the layer reports both"; the tests'
+    hints ("as the layer does", "the layer catches it"). For a reader this is a trap.
+    CORRECTION: "the validation layer" every time on this page and in Test48's strings; Step 6's last sentence:
+    "When one mistake breaks two rules (a first layer past the end puts the last one past it too), ImageViewProblems
+    and the validation layer both report both."
+
+14. G  Step 10 item 3 does not say that 01718 is checked only when the count is not VK_REMAINING_MIP_LEVELS (it says
+    "on its own, a count of 0 or a last level past the end" right after defining `levels`, the worked-out count). A
+    learner who uses `levels` reports 01478 and 01718 for a first level 3 of 3 with VK_REMAINING_MIP_LEVELS; the layer
+    reports 01478 alone. The same for item 4 and 06725 (layer: 06724 alone for first layer 4 of 4, remaining).
+    CORRECTION: item 3 "... then, when levelCount is not VK_REMAINING_MIP_LEVELS, a last level past the end, 01718";
+    item 4 "... when layerCount is not VK_REMAINING_ARRAY_LAYERS, a count of 0 or a last one past have". Tests: add
+    View(2D_ARRAY, 3u, VK_REMAINING_MIP_LEVELS, 0u, 4u) expecting OnlyVuid "01478", and View(2D_ARRAY, 0u, 1u, 4u,
+    VK_REMAINING_ARRAY_LAYERS) expecting OnlyVuid "06724" (both measured against the layer in m2). See item 11.
+    RAN: /tmp/work-0/r48/m2.
+
+15. G  Step 5: "Sampled, it is not, unless the device enabled an extension the engine does not ask for". 07796, which
+    the page then quotes, needs the image made with VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT as well.
+    CORRECTION: "Sampled, it is not, unless the device enabled the sampler2DViewOf3D feature of
+    VK_EXT_image_2d_view_of_3d, an extension the engine does not ask for, and the image was made with that extension's
+    VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT:". The last sentence of the paragraph can then drop the repeat.
+
+16. G  What one GPU did, stated for every GPU.
+    - Step 6: "Every one of those views was made: vkCreateImageView returned VK_SUCCESS each time" -> "On the course's
+      GPU every one of those views was made ...".
+    - Step 5: "It gave the right number, 140" -> "On the course's GPU it gave the right number, 140, though it is not
+      allowed".
+    - Step 12 @why "the rules before Vulkan | Step 6: Vulkan makes a broken view and says nothing without the layer"
+      -> "Step 6: the course's driver made every broken view and said nothing, and Vulkan does not ask a driver to
+      check; here the same refusal happens everywhere, naming every rule."
+
+17. G  Step 8's terminal: line 49, "MakeBufferImageCopy(ImageDesc const&, unsigned int, unsigned int, unsigned int,
+    unsigned long)", is cut off after "unsigned" at the page's width (pre has overflow-x:auto, so it needs a sideways
+    scroll that nothing points to).
+    CORRECTION: under the terminal: "(the MakeBufferImageCopy line runs on to the right: its last parameter is the
+    VkDeviceSize, "unsigned long" on Linux)". Or end the range at 48 and name the eighth function in the text.
+    RAN: screenshot step-8 at 1100 px.
+
+18. G  Step 11 @why `image.aspect`: "the aspect Lesson 26's SetFormat set from the format: depth for a depth image,
+    colour otherwise". AspectFromFormat (refimpl 319-327) gives DEPTH | STENCIL for D16_UNORM_S8_UINT,
+    D24_UNORM_S8_UINT and D32_SFLOAT_S8_UINT, and STENCIL for S8_UINT. A copy region must name one aspect:
+    VUID-VkBufferImageCopy-aspectMask-09103, "The aspectMask member of imageSubresource must only have a single bit
+    set". So MakeBufferImageCopy of a depth-stencil ImageDesc gives a region that is not allowed.
+    CORRECTION: @why: "the aspect SetFormat set from the format (Lesson 26): colour, or depth for a depth format. A
+    depth-stencil format's is both, and a copy names one (VUID-VkBufferImageCopy-aspectMask-09103): copy each aspect
+    with its own region, setting imageSubresource.aspectMask yourself." Header @details the same sentence.
+    (Read, not run: no test or measurement makes a depth-stencil copy.)
+
+19. G  Step 12 item 3 says "logged with LogError()". The answer writes LogError() << LogCategory() << error << End(),
+    with the category from Step 9's FRG_LOG_CATEGORY_FILE(Image), which has no @why.
+    CORRECTION: item 3 "logged with `LogError() << LogCategory() << error << End()`"; Step 9 @why:
+    "`FRG_LOG_CATEGORY_FILE(Image)` | a refusal is logged under Image, the category of Lesson 26's Image.cpp, so
+    one filter shows both."
+
+20. G  Fixit 48a's hint 1: "Lesson 48, Steps 2 and 7: how many layers does a 3D image have, and which field of a copy
+    region says where in depth it starts?" Step 2 never says how many layers a 3D image has (Step 7 does), and neither
+    step names imageOffset (Step 7 says "an offset and an extent in that level").
+    CORRECTION: Lesson 48 Step 7, add after its first sentence: "To copy part of a level, imageOffset says where it
+    starts: imageOffset.z is the first slice of a 3D image." Hint 1: "Lesson 48, Step 7: how many layers does a 3D
+    image have, and which field of a region says where in depth it starts?"
+
+21. G  Step 10 item 1: "Compatible(view, image), the table of Step 6's first rule". Step 6 shows one line, no table.
+    CORRECTION: "Compatible(view, image), the specification's view type compatibility table (VUID 01021, Step 6's first
+    line): ...".
+
+22. S  Step 2: "On the course's GPU a 3D image may be at most 4096 texels deep". maxImageDimension3D bounds "the largest
+    dimension (width, height, or depth)" (limits.adoc 61-64). CORRECTION: "at most 4096 texels in each dimension".
+
+23. S  Step 7: "the regions' `bufferOffset`s" renders as "bufferOffset s". CORRECTION: "each region's `bufferOffset`
+    just after the one before".
+
+24. S  Step 5: "{{image view range}} is what a view says it sees" starts a sentence in lower case. CORRECTION: "An
+    image view range is what a view says it sees: ...".
+
+25. S  The route figure's last box, "Steps 12, 13 / the view": Step 13 is running the tests. CORRECTION: "Step 12 /
+    the view", then "Step 13 / run".
+
+26. S  06728, 06724 and 06725 also name VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT; ImageViewProblems looks only at
+    2D_ARRAY_COMPATIBLE. Right for the engine, which does not enable the extension. CORRECTION: one line in the header
+    @details: "VK_EXT_image_2d_view_of_3d's flag is not considered: the engine does not enable the extension."

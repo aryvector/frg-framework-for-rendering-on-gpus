@@ -1,0 +1,76 @@
+B_NOTES of Lesson 145 "Reservoir storage" (11 November 2026, batch b24)
+
+Converted: Steps 8 to 11 (all four build steps). Each now has @job, @idea, @figure, @rules, @checks, @hint, @pseudo,
+@mine, @seen in that order (@seen moved after @mine; it had no note, and has none). Step numbers, titles, kinds and
+signatures unchanged. Everything outside Part 3 is byte for byte as before (checked by comparing the file with a copy
+taken first, /tmp/work-0/b24/lesson145.orig.md). diagrams.py unchanged: its figures are maths, not code.
+
+Checks run
+- python3 lessonkit/lesson.py lessons/145 /home/you/gpud-course --out /tmp/work-0/b24/145.html: builds.
+- check_api_names.py's logic on the built page (wrapper /tmp/work-0/b24/tools/names.py): 0 flagged. Course-wide
+  tools/check_api_names.py: 0 flagged.
+- term_links.py's logic on the built page (wrapper /tmp/work-0/b24/tools/terms.py): "layout" (a struct's layout)
+  linked to image-layout; wrapped as [[layout]]. SPIR-V links in its own sense.
+- grep: no @write, @why, frg/include/frg, `frg/X.hpp`, include lists.
+- Part 3 of the built page read as text; every rule compared with answer/src/PathTracing/Reservoir.cpp,
+  frg/tests/Test145Reservoir.cpp (each CHECK and its numbers) and renders/mutations.out (which tests each mutation
+  fails). Pseudocode in the answer's order.
+
+Changed, moved
+- Step 8: the include list removed; the file path given as frg/src/PathTracing/Reservoir.cpp. Every old @why row is
+  in a rule's reason. The multiplication rule now cites the specification's table "Precision of core SPIR-V
+  Instructions" (appendices/spirvenv.adoc of 1.3.275: OpFMul "Correctly rounded", OpFDiv "2.5 ULP"), and quotes what
+  "The keep test is a multiplication" compares (0.28125, weight 1, u = 13094412 / 2^24, then sample 9 and sum 1.28125).
+- New rules from the tests: count goes up whether kept or not (first test, count 2); the return value (first test);
+  kept sample and target together (mutation "update: the target not kept", 4 tests).
+- Step 9: new rules for the RIS test and the GPU test (both start passing at Step 9); the @checks note says only
+  that the GPU test passes here with a given shader. "Without the check both come out NaN (0 / 0)": both reservoirs of
+  the test have sum 0 and count x target 0.
+- Step 10: every old @why row kept; the four tests' numbers quoted ("Another pixel's": W 1, 0.5, u 0, sum 1.5,
+  target 0.5, count 3; "kept nothing": sample 5, count 3 + 4 = 7; combined: count 8 each time).
+- Step 11: every old @why row kept; the 32-bit trap moved into the idea and the hint.
+
+Tolerances stated as doctest computes them (doctest.h 6532: |a - b| < eps x (1 + max(|a|, |b|))): the proportion test
+(epsilon 0.03: about 0.03 to 0.04 either way), the RIS test (mean epsilon 0.01: about 0.013; spread epsilon 0.05:
+about 0.058). These are looser than "3%" or "5%" might suggest.
+
+Could not verify here: that a GPU whose division is off by an ULP picks differently (the old text said so plainly,
+kept).
+
+Test gaps (no change made; for the maintainer)
+- "Each candidate is kept in proportion to its weight" allows about 0.04 absolute on a share of 0.4 (doctest's
+  epsilon is relative to 1 + the value): a keep test with a small systematic error could pass. The mutation that
+  matters (sum after the test) gives 0%, 0%, 33%, 67% and is caught.
+- The RIS spread check, Approx(0.152).epsilon(0.05), accepts roughly 0.094 to 0.21; the "plain spread > 1.8 x" check
+  is the sharper one.
+
+Names to allow-list: none.
+
+Fix round after REVIEW_B (11 November 2026)
+Page built into the course with lesson.py (no --out); names check 0 flagged; term links checked; pseudocode widths
+76 or fewer.
+1. E fixed. Step 8 idea: multiplication is not exact; now "Vulkan lets a GPU's division be up to 2.5 units in the last
+   place off, but requires its multiplication to be correctly rounded, so every GPU gets the CPU's product to the bit".
+2. E fixed. Step 8 hint: "The trap is the order of the sum and the test: add the weight to the sum first, then test
+   against the new sum."
+3. E fixed. Step 11 idea and rule 1: no course shader reads a uvec4. Checked: apps/lesson148/reuse.comp and
+   lessons/149 renders/shaders/validate.comp declare struct Res { uint light; float weightSum; uint count; float W; };
+   Test149Spirv.hpp the same with uints; Lesson 145's own reservoir.comp keeps a five-member Reservoir. The idea now
+   quotes Lesson 148's declaration (not the bare name `Res`: it is allow-listed only for 148's and 150's pages, and the
+   allow list is not mine), offsets 0, 4, 8, 12, "one uvec4's worth" (the header's words); rule 1 "the order the GLSL
+   struct declares its four members".
+4. G fixed on the page. Step 9 rule 2: the count half of the guard is "checked only by reading it" (both test
+   reservoirs that expect 0 have target 0).
+5. S fixed. Job: "records the candidate in the count and in the running sum, keeps it or not, and returns which"; rule
+   1: the sum before the keep test, "the count may go up anywhere: the keep test does not read it".
+6. S fixed. Step 11 idea: "a product, width x height x 16 bytes, then times the two buffers".
+7. S fixed. Step 11 rule 2: "16 bytes is one aligned load" dropped (nothing measures it); now "four numbers, not five,
+   16 bytes a pixel".
+8. S fixed. The long source line re-wrapped (it is now part of the rewritten idea).
+
+FOR THE MAINTAINER (test changes; tests are not mine to change)
+- Test145Reservoir.cpp, "The contribution weight, and nothing kept": add
+    Reservoir noCount{1u, 0.5f, 0.0f, 0u, 0.0f};
+    FinalizeReservoir(noCount);
+    CHECK(noCount.contributionWeight == 0.0f);
+  so that `targetPdf <= 0.0f` alone (without `count == 0u`) fails. Today it passes every test.

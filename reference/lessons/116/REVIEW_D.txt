@@ -1,0 +1,122 @@
+REVIEW_D of Lesson 116 "Build, update, compaction" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The three-way split of the old Step 7 is clear. Step 7 has the square and its two levels, Step 8 the step and the
+updates, Step 9 the compaction. Every rule I checked is true of the answer, expected.spec, RunApps.sh, the headers,
+the registry and the measurements. The cross-references to Lesson 115's new step numbers are right: the barrier is
+Step 7, the app Steps 7 and 8, the sizes Step 9, the shader Step 10, the contract Step 6. A learner who has done
+Lesson 115 could write both files from the jobs, ideas, figures and rules and pass all five stages.
+
+The coordinator asked about rule T. The refit and the update each have checks that fail without them, measured. Update
+against rebuild cannot be told apart by any check: the specification makes both trace the new data, so I agree with
+the page there. Compaction is different. I measured a small change that puts the compacted copy into the picture, and
+then a missing compacting copy fails a pixel (finding 1). That change has a limit, given in the finding.
+
+Verdict: finding 1 needs the maintainer's decision, since it changes the scene, the answer, expected.spec, the README
+and Lesson 117's "taken out" list. Findings 2 and 3 should be settled; findings 4 to 7 are small.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/116 /home/you/gpud-course --out /tmp/work-0/rvD/116.html
+    wrote /tmp/work-0/rvD/116.html
+  It equals the course's lessons/116-build-update-compaction.html except for the navigation links (7 lines). There is
+  no '"frg/' and no 'frg/include/frg' (grep: 0).
+- check_api_names.py: "mentions flagged: 0". term_links.py: 20 links, all in their sense.
+- Playwright, all held parts pressed and held:
+    390 px:  {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures: /tmp/work-0/rv115/shots/116-*-fig*.png. The route figure scrolls inside its box at 390 px (item H).
+- The reference app on my scratch course (/tmp/work-0/rv115/course, reference engine, today's RunApps.sh):
+    5 of 5 passing.   All five stages passed for lesson 116.
+  answer/ split by appsim's split(): step 9 equals reference_apps/lesson116/main.cpp, and step 10 equals its
+  shader.comp. sim: steps 7, 8 and 9 stop at stage 3, step 10 reaches stage 5 with 5 of 5; '"frg/' in chunks.json: 0;
+  the @seen notes match.
+- Re-ran renders/edges.py: identical to edges.out. The registry: 03667, 03668, 03672, 03759, 04630, queryPool-02494,
+  accelerationStructures-03431 and VkCopyAccelerationStructureInfoKHR-src-03411 exist and say what the page says. The
+  properties command's sentence: accelstructures.adoc 1636-1646, as quoted. The coherent HostVisible: Lesson 11,
+  Step 5's table. Lesson 80, Steps 3 and 9 exist as cited.
+- Every line range the rules cite in variants.out matches its section (86-95, 215-224, 143-171, 172-204, 225-237,
+  205-214, 11-39, 40-85, 96-124, 238-247, 248-263, 274-283, 264-273, 284-293, 294-303, 304-313, 125-142).
+- The T measurements for finding 1 (/tmp/work-0/rv115/t116/; the app is t116/app/main.cpp, the spec
+  t116/expected.spec).
+
+Findings
+
+1. E (item T). Step 9, Step 5's paragraph, the README's "What the checks cannot see": "no check sees the compaction at
+   all".
+   What: the technique is not checked because nothing traces the compacted copy. On this GPU the compacted size equals
+   the built size, so a size check cannot work either. But a pixel can see the copy if the copy is in the scene. I
+   measured the smallest such change on my scratch course:
+     - The compaction moves before the two instances. Its copy gets the same barrier as run's after it (without it,
+       the TLAS build reading the copy would be the undefined behaviour of Lesson 115's no-barrier case).
+     - A third instance of the compacted grid joins the top level: scale 0.3, at (0.75, 0.75), custom index 0, mask
+       0xFF. It covers pixels 51 to 60 by 3 to 12, the empty top right, and does not touch the five checked pixels.
+     - The shader is unchanged.
+     - One check added: pixel 55 8 rgb 230 77 51 tol 3. That is material 0, undarkened: the pixel is in quad 697,
+       primitives 1394 and 1395, not primitive 1.
+   Results (RunApps through the reference engine):
+     the change, as written:                        6 of 6 passing, all five stages        (t116/a_ref.out)
+     the compacting copy not recorded:              5 of 6: "pixel (55, 8) is rgb(0, 0, 0), expected rgb(230, 77, 51)"
+                                                    (t116/b_nocopy.out)
+     the original grid instanced, not the copy:     6 of 6 passing                         (t116/c_original.out)
+   The log line was unchanged: "the grid, 3200 triangles: built 332792 bytes, compacted 332792".
+   Limits, to be said on the page if adopted:
+     - A copy never written is undefined to trace. Here it was a miss, black; another GPU may differ, but a correct
+       app passes everywhere.
+     - An app that leaves compaction out and instances the original grid still passes. The check proves the copy is
+       made and right, not that the app uses it in place of the original.
+   Fix (maintainer's decision): adopt the change, or keep the page's honest sentence. If adopted, these change:
+     - the answer and reference_apps/lesson116 (Step 9's block moves before the top level, the third instance, the
+       barrier after the copy)
+     - expected.spec (6 checks), the README's step list and its "cannot see" list
+     - the page: Step 2's scene, Step 5's table and paragraph, Step 7's top-level count 3, Step 9's job ("after the
+       frame" becomes "before the top level"), Run it, the counts
+     - appsim, re-run
+     - Lesson 117's Step 7 "taken out" rule and README, which would also take out the third instance
+   Lesson 118 only cites Lesson 116 in general.
+
+2. G. Steps 7 and 8, the instance records' buffer (the same as Lesson 115, finding 3).
+   What: no rule states that the records' address must be aligned to 16 bytes (VUID-vkCmdBuildAccelerationStructuresKHR-
+   pInfos-03715), or the vertices' and indices' to 4 (03711, 03712). The app relies on the allocator placing each
+   buffer at the device's alignment. The specification promises none for this usage (resources.adoc 8241-8252).
+   Fix: a rule, "checked only by reading it", as proposed for Lesson 115.
+
+3. S. Step 9, rule "Two more functions": "the loader exports none of them by name (Lesson 115, Step 7)".
+   What: Lesson 115 measured only its five functions (renders/loader.out). The two new ones,
+   vkCmdWriteAccelerationStructuresPropertiesKHR and vkCmdCopyAccelerationStructureKHR, were not measured there. The
+   claim is true: I measured it with nm -D --defined-only on /lib/x86_64-linux-gnu/libvulkan.so.1. That prints 250
+   functions, vkGetDeviceProcAddr among them and no name containing AccelerationStructure.
+   Fix: cite a measurement of the two, for example one more line in Lesson 115's loader.sh, or this lesson's own.
+
+4. S. Step 2, after the first terminal: "built anew, the same pixels, for the same scratch, since on this GPU
+   updateScratchSize is the build's".
+   What: "for the same scratch" is hard to parse. make.out line 4 and line 29 mean that the rebuild used the same
+   scratch bytes as the update, because the two sizes are equal here.
+   Fix: "Built anew: the same pixels. It even used the same scratch, since on this GPU updateScratchSize equals the
+   build's (41,256 and 41,304 bytes)."
+
+5. S. README, "Reading a failure" and "What the checks cannot see".
+   What: the page's rows "the update's source not set (04630, then exit code 139)" and "the query pool not reset
+   (02494, exit code 1)" have no README row. The page lists rays through the pixels' corners among the changes that
+   pass. That is a real mistake (Lesson 115 catches it), but the README's "cannot see" list omits it.
+   Fix: add the two rows and the corner rays.
+
+6. S. Step 9, rule "the grid": the indices a, a + 1, a + 41 and a + 1, a + 42, a + 41 are given in the rules.
+   What: that is data rather than logic, so it may stay. But the README says only "a 40 x 40 grid of quads", and item J
+   asks the two to agree.
+   Fix: give the grid's layout (41 by 41 vertices, x and y from -0.5 in steps of 1/40, two triangles a quad) in the
+   README too, or say in the rule that it is the README's data.
+
+7. S. Step 7, rule "build(type, geometry, count, flags)": the old reason's "the specification ... promises no relation
+   between them" (the two scratch sizes) was dropped (check 4). "Reported separately" says less.
+   Fix: keep the old clause.
+
+Update against rebuild (point 5)
+- Measured: both levels built anew in place, mode BUILD, gives 5 of 5. The page's reason is right. A build and an
+  update of the same new inputs must both trace the new scene, so no pixel can tell them apart. The cost is the only
+  difference, and RunApps measures no time. No data change can make only the update work. The page says so in Step
+  8's rule, Step 5 and the README.
+
+Portability (point 6)
+- Every checked pixel is at least 1.70 px from any edge (edges.out, re-run). The darker colours (138, 46, 31) and
+  (31, 76, 138) are within tol 3 of either rounding. The update, the query and the copy are all specified behaviour. A
+  correct app passes elsewhere, with finding 2's unchecked dependency on the allocator.

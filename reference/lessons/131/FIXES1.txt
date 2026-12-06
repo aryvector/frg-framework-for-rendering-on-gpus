@@ -1,0 +1,59 @@
+FIXES1 of Lesson 131 "Traced ambient occlusion" (8 November 2026), against REVIEW1.txt
+
+1. E "box filter" (Gaussian weights). Fixed: renamed "a plain Gaussian filter" everywhere, and Step 2 says what it is:
+   "It is not a box filter, whose weights are all equal: its weights are Gaussian too. What it lacks is any sense of
+   edges." Changed: lesson.md (Steps 2, 3 image caption and text, Step 5 table, Step 7 why), diagrams.py filter() last
+   line, measure131.cpp case 3 label and header comment (make.out line 14), variants.py label, apps/lesson131/README.md
+   table, expected.spec (header comment, the whys of 73 57 and 63 62), and the comments of denoise.comp, its copies
+   answer/shader.comp and reference_apps/lesson131/shader.comp, and Lesson 133's renders/shaders/denoise.comp.
+   Checked: the comments only: glslangValidator of the old and new denoise.comp gives identical SPIR-V ("SPIR-V
+   identical"); denoise.comp = answer/shader.comp (minus markers) = Lesson 133's copy (diff). make.sh run 3 times and once
+   more after the comment change: md5 3cb61334... each time, words.out 11fe8e24... each time, longest line 84;
+   variants.py rerun: results unchanged, only the label and the spec's wording differ (diff shown in the session).
+
+2. E barrier "not tested here", while RunApps had synchronization validation on. Fixed by measuring: measure131.cpp cases
+   8 (no barrier between the passes) and 9 (the barrier back; a fill of the readback buffer, then the copy into it,
+   unordered), each in its own process with VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+   set before the instance. make.out 35-38: case 8 "layer: nothing"; 39-44: case 9 "layer: SYNC-HAZARD-WRITE-AFTER-WRITE,
+   at vkCmdCopyImageToBuffer". Step 5 now shows make.out 35-44 and says RunApps runs with synchronization validation on
+   (Lesson 109), that it said nothing, that case 9 shows it was on, that why layer 1.3.275 does not see the dispatches'
+   accesses was not found here, and that no GPU that overlaps dispatches was tested. README's barrier paragraph says the
+   layer reported nothing.
+
+3. G depth factor unmeasured. Fixed: measure131.cpp case 7, the edge-aware filter with the depth line taken out, against
+   the as-given frame in the same process: make.out 30-34, error 2.7 and 5.7 as given, "pixels unlike case 4's: 553 of
+   16384, by at most 4 of 255". Step 4 (title now "a wider radius, one direction everywhere, no depth factor") shows it
+   and says what it means; Step 7's why "the depth factor" cites it and says no scene with a fold or ledge was measured.
+
+4. G push-constant range on pass 1; binding 1. Fixed: Step 8 why "one set layout for both" names binding 1 as pass 1's and
+   binding 0 as pass 2's; a new row "8 bytes of push constants on pass 1 too" quotes descriptorsets.adoc ("compatible for
+   set N" ... "if they were created with identical push constant ranges", checked in
+   /tmp/work-0/vkdocs-1.3.275/chapters/descriptorsets.adoc:2337-2343) and says the second bind is not needed and does no
+   harm.
+
+5. S "does not change the average". Fixed: "it hardly changes the average".
+
+6. S "a fold or a step". Fixed with 3: "a fold or a ledge within one surface, an edge the identity does not see".
+
+7. S filter figure legend. Fixed: the caption is now two lines, "pixel k (red), on the floor (green, its own surface);"
+   and "the arrow (grey) fills the corner: weight 0, no blue mark". Rendered (playwright, 1100 px) and looked: no
+   overlap; build.sh: 0 diagram collisions.
+
+8. E fixit 131a: 1.000 flagged as more than 1.000. Fixed: main.cpp compares with self * 1.0001f, with a comment naming the
+   1.000001 weight. verify_fixits.sh 131a: ok; broken.txt now flags 7 (not 8) and "4 to the left" only for the
+   nearer/further difference; fixed.txt PASS. The page's @output ("up to 1.649 ... 0.535 down to 0.018") stays true.
+
+9. E fixit 131a: Weight.hpp cites Step 2 for the bug. Fixed: "...count more than the pixel itself: that is the bug.
+   Lesson 131, Step 2, gives the weight as it should be." (and the same, in the past tense, in fixits/131a/fixed/).
+
+10. S why "the barrier". Fixed with 2: "it passed here without one, and synchronization validation said nothing, but only
+   the barrier makes pass 1's writes visible to pass 2's reads."
+
+Checks run after all changes
+- python3 lessonkit/appsim.py COURSE 131 ../lessons/131/answer ../lessons/131/sim: step 0 and 7 stop at stage 2, step 8
+  all five stages, 5 of 5; the step-8 picture equals renders/131-right.png pixel for pixel. (I first ran simulate.py, the
+  engine simulator, on this app lesson by mistake; it overwrote sim/ with "a shader lesson, with no engine tests";
+  appsim.py rewrote every file, and the stray upto.txt was deleted.)
+- bash lessonkit/build.sh 131: 0 navigation faults, 0 diagram collisions, 0 prose faults, mentions flagged 0,
+  signatures all found; term links all in their sense (synchronization validation, pipeline layouts, barrier, ...).
+- verify_fixits.sh 130a and 131a: ok.

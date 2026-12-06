@@ -1,0 +1,76 @@
+REVIEW1 of Lesson 04 "Colour from maths" (independent reviewer, 7 November 2026)
+
+SUMMARY: All three build steps and all four demonstration renders reproduce byte for byte, the four-pixel table is
+exact, and the push-constant arithmetic and the 128 bytes are right. One instruction is incomplete: Step 4's
+aspect-ratio "fix" moves the circle off centre unless the centre is scaled too. The next fixit (04a) sends the learner
+back to that step, and applying it as written fails 3 of 4 checks. The rest is wording. 1 E, 1 G, 5 S.
+
+What I ran
+- shadertool --check shader-specs/lesson04.spec --verbose on shaders/step-8, 9 and 10.frag. The outputs equal
+  sim/step-N.txt, apart from the leading "[shadertool] wrote .frg_check.png" line, and the pictures are byte-identical
+  to lessons/images/04-step-{8,9,10}.png. The exit codes are 1, 1 and 0.
+- renders/uv, hard, smooth and two.frag at 256x256 are each byte-identical to 04-uv, hard, smooth and two.png.
+  04-hard-zoom.png is the 16x16 crop at (168,112) of hard.png, nearest-scaled; 04-smooth-zoom.png is the same crop of
+  smooth.png. The two-circle overlap pixel (128,128) = (255,102,255), which is (1, 0.4, 1).
+- step-8 and step-9.frag with --headless --size 4 4: reds [32, 96, 159, 223] and [0, 85, 170, 255], every row the
+  same, as the table says.
+- `smoothstep(0.0, 1.0, t)` in place of clamp: 6 of 6, as "Compare with mine" says. The inexact
+  `gl_FragCoord.x / width` with clamp: 6 of 6, which the page discloses ("this one is on you").
+- shadertool.hpp:47-58: PushConstants has u_resolution at offset 96, 8 bytes of padding at 120, and a
+  static_assert of 128. This matches "97th byte", "120 bytes" and "pushes 128 bytes".
+- Cross-references checked: 02 Step 5, 05, 07 (fwidth), 09 (dot), 21 (push-constant ranges and the 128 bytes),
+  fixit 02a.
+- Figures (route, edges) with playwright in light and dark: no overlaps. The edges figure's numbers are 0.125, 0.375,
+  0.625, 0.875 and 0, 0.333, 0.667, 1, which are right.
+- Warm-up 02a: verify_fixits.sh ok, with outputs identical to the page's. This lesson's own fixit 04a (Lesson 06's
+  warm-up): verify_fixits.sh ok. The answer's one-line alternative `length((gl_FragCoord.xy - 0.5*res)/res.y)` gives
+  4 of 4. Step 4's fix applied literally to 04a gives 1 of 4 (finding 1).
+
+Findings
+
+1. E  lesson.md:120-122 (Step 4: "The fix is to measure distances in units that are the same on both axes, for example `uv.x *= pc.u_resolution.x / pc.u_resolution.y;` before measuring.")
+   On its own this moves the circle. The centre `vec2(0.5, 0.5)` is still in the old units, so on a 2:1 picture the
+   circle is drawn at a quarter of the width. Evidence: applying exactly this line to fixit 04a's light.frag gives
+   "The middle is red: pixel (64, 32) is rgb(0, 0, 0)" and 1 of 4 passing. 04a's hint 1 says "Lesson 04, Step 4 has
+   the trap", and its answer says "and move the centre the same way", which Step 4 never says. A learner who follows
+   the page exactly is sent to a fix that fails. Fix: "...for example `uv.x *= aspect;` before measuring, with the
+   centre in the same units: `distance(uv, vec2(0.5 * aspect, 0.5))`", or measure from the middle in pixels divided by
+   the height.
+
+2. G  lesson.md:245 ("**Done when** all six pass") vs the outcome at lesson.md:16 ("exact at both ends")
+   The outcome promises exact ends, and Step 7 rightly says no check can see the difference. But "Done when" then
+   accepts the inexact ramp (verified: 6 of 6). The learner has no completion step for the part that matters. Fix:
+   "Done when all six pass and your shader at --size 4 4 gives reds 0, 85, 170, 255 (Step 6)". Give the full command
+   there, see finding 3.
+
+3. S  lesson.md:153 ("Rendering the next steps' shaders four pixels wide (`--headless --out ramp.png --size 4 4`)")
+   Only the flags are given. Every other command on the page is written out in full, with the .bat and .sh forms.
+   Fix: `shadertool.bat --file yours.frag --headless --out ramp.png --size 4 4      (Linux: ./shadertool.sh)`.
+
+4. S  lesson.md:206 ("`1.0`, not `1` | ... keeps the arithmetic visibly in floats (fixit 02a's trap)")
+   `pc.u_resolution.x - 1` is a float minus an int, which GLSL converts to float, so there is no trap here. 02a's trap
+   was an int divided by an int. Calling this 02a's trap suggests that `- 1` would be a bug. Fix: "`- 1` would work
+   (a float minus an int is a float), but `1.0` says so; the trap in fixit 02a is int / int".
+
+5. S  lesson.md:47 and 50 (comments in Step 1's code block)
+   The page block's comments "// the camera's transform (in this lesson's drawing mode, it does nothing)" and "// the
+   picture's size, in pixels" are not in renders/uv.frag, the file that was rendered. Under the rule that every code
+   block comes from a compiled file, add them to uv.frag and re-render. The picture will not change.
+
+6. S  lessonkit/lesson.py:207 and Steps 8 to 10 ("What you see now")
+   As in Lessons 02 and 03, the real run's "Why this matters" and "Hint" blocks and the "[shadertool] wrote" line are
+   left out, and "5 of 6 checks passing." is the page's wording, not the tool's "5 of 6 passing.". Say so once, or
+   show them.
+
+7. S  lesson.md:223 (Step 10: "clamped where it is used | `t` itself stays as computed, so you can still write it to a colour channel to look at while debugging")
+   Writing `t` to a colour channel clamps it anyway (UNORM, Lesson 02 Step 9), so this reason does not hold for the
+   example given. Fix: "so the unclamped value is still there to test or print, for example with
+   `out_color = vec4(t - 1.0, ...)` to see whether anything was over 1".
+
+Warm-up fixit 02a (Lesson 02's)
+- Verified. The broken output on this page equals broken.txt. Two small points (the "vulkan: no" field, and "Add
+  --verbose" in FixIt output) are in Lesson 02's REVIEW1.
+
+Fixit 04a (this lesson's own fixit, Lesson 06's warm-up)
+- Verified. 0.3 x 64 = 19.2 and 0.3 x 128 = 38.4, as hint 2 says. The checks catch a shrunk radius and an
+  unmoved centre. See finding 1 for the clash with Step 4.

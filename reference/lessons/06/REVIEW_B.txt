@@ -1,0 +1,169 @@
+REVIEW_B of Lesson 06 "Device selection and feature chaining" (independent reviewer, 11 November 2026)
+
+SUMMARY: Steps 8 to 15 are sufficient, and almost every rule is true: every comparison, count and string the tests
+read is stated, the VUID and the compiler messages are exact, and the cross-references to Lessons 05, 10, 23 to 26,
+36, 42 and 45 hold. Three E findings:
+- The page says the test "Selection skips unsuitable devices however good they look" checks the skip. It does not:
+  it passes without it.
+- Step 9's idea says the set operators cannot be members, which is false.
+- Step 14 tells the learner the assertion texts are free, then offers a tip that makes Lesson 05's test read them.
+One G: the two new figures give Steps 11 and 12 as code. Six S findings.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/06 /home/you/gpud-course --out /tmp/work-0/rv/06.html
+  at 12:53, from the sim/ the writer used (now in sim.prevA). Read Part 3 of the page as text.
+- At 12:55 resim_all.sh replaced sim/ with a broken run (final 19 of 34: Lesson 01's and ApiVersion's functions
+  were missing), and lesson.py then refused the page ("the finished lesson does not pass everything"). At 12:59
+  sim/ was regenerated again: the summary is the same as sim.prevA's. I rebuilt the page (/tmp/work-0/rv/06b.html)
+  and it differs only in file labels (Core/Flags.hpp, src/Devices/Device.cpp). Step 7's @terminal ranges 3-8 and
+  73-82 still show the right lines. Nothing to fix now. Whoever runs resim_all.sh should know a run can come out
+  like this.
+- Read lesson.md, B_NOTES.txt, /tmp/work-0/backupB/06.lesson.md (the old Part 3, compared row by row), the answer
+  (Core/Flags.hpp, src/Devices/PhysicalDevice.cpp, FeatureChain.cpp, Device.cpp), the headers (Core/Flags.hpp,
+  Devices/PhysicalDevice.hpp, Devices/FeatureChain.hpp, Devices/Device.hpp, Core/VkNames.hpp MayRepeatInChain,
+  Devices/ApiVersion.hpp), frg/tests/Test06Device.cpp, Test05Instance.cpp (lines 254-267), sim/summary.json,
+  sim.prevA/step-*.txt, renders/mutations.out and mutations.py, diagrams.py.
+- I compiled with g++ 13.3 and clang++ 18.1.3, -std=c++20 (scratch: /tmp/work-0/rv/l06), each against the answer's
+  Flags.hpp with one change:
+  - Empty without constexpr: GCC "redeclaration ... differs in 'constexpr' from previous declaration"; Clang
+    "non-constexpr declaration of 'Empty' follows constexpr declaration".
+  - static on FromMask's definition: GCC error "cannot declare member function ... to have static linkage
+    [-fpermissive]"; Clang only warns, "'static' can only be specified inside the class definition".
+  - [[nodiscard]] repeated on Contains's definition: both accept it.
+  - The mixed operators removed: g++ "no match for 'operator|' (operand types are 'FRG::Devices::SubgroupOps' {aka
+    'FRG::Core::Flags<FRG::Devices::SubgroupOp>'} and 'FRG::Devices::SubgroupOp')", with the note "template argument
+    deduction/substitution failed".
+  All as the page says.
+- I compiled answer/src/Devices/PhysicalDevice.cpp with Lesson 05's ApiVersion.hpp and Lesson 06's Flags.hpp. Three
+  versions, each run on the existing skip test and on a proposed case (finding 1):
+  - the answer;
+  - the answer with `if (!verdict.suitable) continue;` removed;
+  - the answer with `!best ||` removed.
+- vk.xml: VkPhysicalDeviceVulkan11Features and Vulkan12Features are required by VK_VERSION_1_2, Vulkan13Features by
+  VK_VERSION_1_3. VkDevicePrivateDataCreateInfo is allowduplicate="true", and MayRepeatInChain lists it.
+- validusage.json: VUID-VkDeviceQueueCreateInfo-pQueuePriorities-00383, "Each element of pQueuePriorities must be
+  between 0.0 and 1.0 inclusive": matches.
+- tools/check_api_names.py: nothing flagged for 06-device-and-features.html. Grep: no @write, @why,
+  frg/include/frg, `frg/X.hpp`, include lists or src/X.cpp.
+
+Findings
+
+1. E · Step 16 @tests table, and Step 11's "What the tests check" · Asked about by the writer.
+   The Step 16 table's "What it proves" column says, for "Selection skips unsuitable devices however good they look",
+   "skip before comparing". That is false. renders/mutations.out has "select: unsuitable not skipped CAUGHT 33 of 34
+   ['FAILED Selection returns nothing when no device qualifies']": with the skip removed, the named test still
+   passes. The reason: a refused verdict keeps score 0, and the modest integrated GPU (500,008) beats it.
+   Step 11's own rule says this correctly ("Measured: without the skip, only the second fails"). But the same step's
+   "What the tests check" opens with "Each name says what it checks" and then lists this test. So within one step
+   the page says both that the test checks the skip and that it does not. The brief's last lesson asks for such
+   notes to be said once, in one place.
+   I measured a case that does catch the missing skip (What I ran): devices = {"old", DiscreteGpu, ApiVersion{1u,1u}}
+   then {"other0", DeviceType::Other, deviceLocalBytes = 0}, expected index 1.
+   - The answer picks 1.
+   - With the skip removed it picks 0.
+   - With `!best ||` removed it picks nothing.
+   So the same case would also test Step 11's rule "the first suitable device is the best so far, whatever its
+   score", which today is "checked only by reading". The existing case passes under all three versions.
+   Fix, either:
+   (a) Maintainer, preferred: add that case to the test, re-run mutations.py, then drop "Measured: without the skip,
+       only the second fails" from Step 11's first rule, and "No test has such a device, so this is checked only by
+       reading" from its second.
+   (b) Without a test change: change the @tests row to "an unusable GPU is not chosen over a usable one; it does not
+       catch a missing skip on its own (a refused verdict scores 0): 'Selection returns nothing when no device
+       qualifies' does". Add "@checks 'Selection skips unsuitable devices' passes even without the skip; 'Selection
+       returns nothing when no device qualifies' is the test that catches it." to Step 11. The @tests line is
+       outside the writer's remit (brief), so either way this needs the maintainer.
+
+2. E · Step 9, The idea · It says "The set operators cannot be members, because a bit may stand on the left".
+   - For the two-set operator| and operator& this is false: both operands are sets, and a member
+     `Flags operator|(Flags) const` would work for set | set.
+   - The step itself says the compound forms `|=` and `&=` are members (The job: "each returns the set itself";
+     hint: "The compound forms are members").
+   Only `bit | set` cannot be a member. The old text, and this step's rule "the operators are free functions",
+   say it of that operator alone: "`SubgroupOp::Ballot | ops`, with the bit on the left, can only be a free
+   function".
+   Fix: "The operator with the bit on its left, `bit | set`, cannot be a member: a member operator needs the class
+   on its left. The header declares all five outside the class, and outside it they reach the bits only through the
+   public `Mask()`."
+
+3. E · Step 14, first rule, and the paragraph after Step 14's "What you see now" · The rule says "The tests count the
+   assertions; they do not read their texts, so the texts in the pseudocode are my answer's (Lesson 05's)", so the
+   texts look free. The paragraph after it says Lesson 05's InstanceBuilder::AddExtensionStruct can become
+   `AppendExtensionStruct(desc_.extensionStructs, structure); return *this;` and "the tests pass either way".
+   They do not, if the learner chose texts of their own. Lesson 05's test "A structure type twice, or no structure,
+   is a bug" (Test05Instance.cpp 254-267) checks `fired[0].message.find("VK_STRUCTURE_TYPE")` and
+   `fired[1].message.find("null")`. Lesson 06's "Done when" asks for `TestEngine.bat 6 upto`, which runs it.
+   Fix: in the rule, after "...my answer's (Lesson 05's)", add "Keep Lesson 05's texts if you will let
+   InstanceBuilder::AddExtensionStruct call this (below): Lesson 05's test looks for "null" in the null one and
+   "VK_STRUCTURE_TYPE" in the repeated-type one." In the paragraph, change "the tests pass either way" to "the tests
+   pass either way, as long as the texts are Lesson 05's (Step 14's first rule)".
+
+4. G · Steps 11 and 12 (check 4, dictation) · The two figures the writer added give the code outside the held parts:
+   - add() (Step 12) has `node == nullptr` -> `return false;`, `Contains(node->sType)` -> `return false;`,
+     `node->pNext = nullptr;`, `!nodes_.empty()` -> `nodes_.back()->pNext = node;`,
+     `nodes_.push_back(node); return true;`. That is the answer's Add line for line.
+   - select() (Step 11) has `!verdict.suitable`, `!best || verdict.score > bestScore`, `best = i;`,
+     `bestScore = verdict.score;`.
+   Step 12's rules already list every effect of Add in order, so with the figure the step leaves nothing to work
+   out. B_NOTES says the code is in the figures on purpose ("Code lines in them are the answer's own expressions"),
+   but the brief's model and its first lesson say the order belongs in the pseudocode. The older score() figure
+   (Step 10) has the conditions as expressions too, which is milder, since the checks are named in the rules
+   anyway.
+   Fix: write the boxes in words. add(): "no node?" -> "refuse: false, nothing changed"; "type held already?" ->
+   "refuse: false, nothing changed"; "clear its pNext"; "is there a last node?" -> "it points at the new one";
+   "append; true". select(): "failed a requirement?" -> "skip"; "nothing chosen yet, or strictly better?" ->
+   "it becomes the best". The link() figure already works this way.
+
+5. S · Step 10, the rule that gives the weights · The weights (1,000,000 / 500,000 / 200,000 / 10,000 / 0) are
+   written as a requirement. No test checks them, only their order and the memory cases. Going deeper says "Any
+   weights work as long as the type always decides first and memory only breaks ties", which contradicts a rule
+   that demands these numbers.
+   Fix: "the score is a weight for the type plus the memory in whole GiB; my weights are discrete 1,000,000, ...
+   (any that keep the type deciding pass: Going deeper)".
+
+6. S · Step 8, the last rule · "`static` and `[[nodiscard]]` are not [repeated]": the reason covers static only.
+   Repeating [[nodiscard]] compiles on both compilers (What I ran), and Lesson 01, Step 4 says so ("allowed but
+   pointless"). A learner who repeats it and sees no error may think the rule is wrong.
+   Fix: add "; `[[nodiscard]]` repeated is allowed but pointless (Lesson 01, Step 4)".
+
+7. S · Step 8, the @checks note and the @seen note · They say the same thing ("build their values with Step 9's |,
+   so they start passing there" / "...so they wait for Step 9's operators"), one under the other.
+   Fix: shorten the @checks note to "The tests of Contains, Intersects and the round trip wait for Step 9 (What you
+   see now says why)", or drop it.
+
+8. S · Step 9, The job · "Until the two-set operator| exists every device test waits for it". Per sim step-0/step-8,
+   the twelve ScoreDevice and selection tests wait for operator|<SubgroupOp>. The builder tests wait for their own
+   setters, the chain tests for FeatureChain, and the gate test for CanChainVulkan11Features. "Device test" could
+   be read as all of Test06Device.
+   Fix: "every device-selection test (the first twelve)".
+
+9. S · Step 12, the hint · "write it first, since Add needs it" reads like a C++ requirement. Contains is declared
+   in the class, so Add can call it wherever its definition sits in the .cpp.
+   Fix: "Add calls it, so it is natural to write it first (the class declares it, so the order in the file does not
+   matter)".
+
+10. S · Step 11, the select figure (if kept) · The green branch's note "an equal score never gets here" is true only
+    after the first suitable device: the first one gets there whatever its score, by `!best`. A one-word fix:
+    "a later equal score never gets here".
+
+Checked and correct, for the record:
+- Each rule's description of a test matches the test body: masks 3, 2 and 5; families 1, 1, 1 and 0; headless
+  refused, then accepted; "variant" in the reason; 500,064 vs 1,000,001; 1,024 GiB; the tie gives index 0; the exact
+  DescribeRejections text; 0xDEADBEEF; the walk's guard at 4; the three gates; 5 calls -> 3 assertions, 2 kept;
+  private data 2 kept, 1 assertion; the tail cases; 0.5, 1.5, NaN with 1.0 kept; both extension lists; the seven
+  features and SetFeatures; 2 structures, 2 assertions.
+- The ExpectAssertions counts are described as counts, never as texts read (except finding 3, which is about
+  Lesson 05's test).
+- The @checks lists match sim.prevA/summary.json and the regenerated sim/summary.json: Step 8: 1, Step 9: 5,
+  Step 10: 8, Step 11: 4, Step 12: 7, Step 13: 1, Step 14: 2, Step 15: 5.
+- Every exact string in the pseudocode matches the answer: the five reject reasons, the three AppendExtensionStruct
+  texts and the priority assertion. The pseudocode follows the answer's order.
+- Nothing needed from the old @write and @why rows is lost, including "as ApiVersion::FromPacked did", the
+  10,001 GiB argument, the NaN reason and the tail used twice in Lesson 10.
+- The cross-references hold:
+  - Lesson 05: Step 7 (how a .cpp starts), Step 20 (the same checks).
+  - Lesson 10: the device's create-info uses LinkExtensionStructs(yours, chain.Head()), and the instance's uses the
+    messenger's create-info.
+  - Lesson 36, Step 14 writes SetSurface; Lesson 42, Step 9 writes SetDescriptorIndexing.
+  - Lessons 23 (Step 9), 24 (Step 9), 25 (Step 11), 26 (Step 21) and 45 (Step 9) write the later feature setters.
+  - Instance.hpp does not include FeatureChain.hpp.

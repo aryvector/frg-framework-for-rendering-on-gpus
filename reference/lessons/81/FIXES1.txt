@@ -1,0 +1,107 @@
+FIXES1 of Lesson 81 "Occlusion and pipeline statistics queries" (answers REVIEW1.txt, 8 November 2026)
+
+All 16 findings fixed; none rejected.
+
+1. E "a quarter" is a sixteenth. FIXED.
+   lesson.md Step 3: "one 64 by 64 square of which only a 16 by 16 corner (a sixteenth of it) is on the target" and
+   "256 for the 16 by 16 corner on the target". measure81.cpp: the column is "corner", the comment "only its 16 x 16
+   corner on the target". make.sh re-run 3 times (with finding 3's case): make.out md5 032513e2... identical x3,
+   words.out e5db290c... identical x3 (unchanged from before); make.out line 23 now reads "corner".
+
+2. E "2 primitives clipped". FIXED.
+   lesson.md Step 3 now says 2 primitives went into clipping and 2 came out, quotes the two statistics' definitions
+   ("the number of primitives processed by" / "output by the Primitive Clipping stage", queries.adoc 1620-1629 of
+   1.3.275) and says neither counts primitives that were cut. Test81Queries.cpp, the description of "A statistics query
+   counts each stage's work": "2 primitives into clipping and 2 out of it (nothing was cut)".
+
+3. E "without the layer there would have been only the crash" was never run. FIXED BY MEASURING.
+   measure81.cpp: Gpu honours g_layer (no layer, no debug-utils extension, no messenger); new case 11 "ended without
+   being begun, the validation layer off". make.out 46-47: "the process was killed by signal 11". (gdb on a copy of
+   that case alone put the fault in libvulkan_lvp.so's queue thread; the page does not claim more than make.out shows.)
+   lesson.md Step 4: "Case 11 is the same program with the layer off: it crashed the same way and printed nothing. So
+   the layer's message, which came before the crash, is the only explanation the program gives." @terminal 34-45 ->
+   34-47.
+
+4. E/G Step 7 asked for names the page never gave. FIXED.
+   lesson.md Step 3: a table of all eleven statistics (bit, VK_QUERY_PIPELINE_STATISTIC_..._BIT, the engine's name);
+   bits checked against /usr/include/vulkan/vulkan_core.h 2437-2447. Step 7 item 4 points at that table "word for word".
+
+5. G thresholds without PRECISE. FIXED.
+   lesson.md Step 2: quotes queries.adoc 1515-1517 ("an implementation may generate any non-zero result value ...") and
+   the Note ("some implementations may only return zero or one"): a threshold above 1 needs PRECISE, and PRECISE needs
+   occlusionQueryPrecise. Step 9 @why says the same. Queries.hpp IsVisible @brief says it, with the quote.
+
+6. G the names test checked 4 of 11. FIXED.
+   Test81Queries.cpp "Each statistic has its name": a table of all eleven bits and names, each checked with a message
+   naming the bit. New mutation "name: tessellation evaluation wrong" (the reviewer's): CAUGHT 14 of 15.
+
+7. G PRECISE on a statistics pool; type_ dead. FIXED.
+   Begin now FRG_ASSERTs !precise || type_ == VK_QUERY_TYPE_OCCLUSION and records the query without the flag, so its
+   End is not a second error (answer/src/Queries.cpp and refimpl.cpp, identical). Queries.hpp Begin @brief says so.
+   lesson.md Step 10 "What you write" 2 (a, b, c) and the @why row reworded ("PRECISE only when asked, on occlusion").
+   type_ is now read. New test "Begin and End refuse a query past the last, and PRECISE on a statistics query"
+   (ExpectAssertions; recorded into a command buffer that is never submitted). Mutations: "begin: precise on statistics
+   passed", "begin: precise on statistics silent", "statistics: type not kept": all CAUGHT.
+
+8. G the engine checks support, not the device. FIXED.
+   lesson.md Step 8 @why: "That is all this function can check: whether the device was made with the feature,
+   FRG::Devices::Device cannot say, so enabling it is the caller's"; after the table, the four lines of MakeQueryKit
+   (Test81Queries.cpp, compiled and run by every test of the lesson) and why the structure is static. Step 4's
+   bullet points to Step 8. Queries.hpp CreateStatistics @brief says the same. MakeQueryKit added to
+   tools/api_names_allow.txt.
+
+9. G test-process safety. FIXED.
+   (a) "A query never begun ..." now runs the Read on a detached std::thread; the kit and pool are shared with it
+   (shared_ptr), the result comes back through a promise awaited 10 s; no REQUIRE inside the thread; the reading
+   thread's layer errors are counted and checked too. The page's mutation paragraph says the test cannot catch a WAIT
+   on this GPU, and what the thread is for. "read: waits" is still MISSED (lavapipe returns).
+   (b) Begin and End: if (query >= count_) { FRG_ASSERT(query < count_, ...); return; }. The new test (finding 7)
+   checks both with test::ExpectAssertions, recording into a command buffer never submitted. Mutations "begin: bound
+   one past", "begin: past the last recorded", "end: past the last recorded": all CAUGHT 14 of 15 (one failing test,
+   no crash).
+
+10. E "passed the depth test". FIXED.
+    lesson.md outcome and Step 1 table: "every per-fragment test: scissor, sample mask, stencil and depth among them
+    (here only the depth test is on)" (fragops.adoc 2152-2158). Queries.hpp file @brief the same. (A shader discard is
+    not mentioned: not measured here, and the quoted list does not name it.)
+
+11. S "the edge of the target decided". FIXED with the reviewer's sentence: "Fragments off the target are never made,
+    on any GPU. And on this GPU the depth test ran before the fragment shader, so the hidden square cost no fragment
+    shading."
+
+12. S test title. FIXED: "A query never begun reads as nothing, and the read does not wait for it"; @tests row the
+    same; tools/sync_test_titles.py run ("79 lessons written").
+
+13. S 80a's pasted output names Reference.cpp:4191. FIXED.
+    Re-ran verify_fixits 80a (ok; broken.txt now from today's reference engine) and added to fixits/80a/page.md's
+    @output the explanation fixit 15a uses: the log lines end in the file and line that wrote them, Reference.cpp in
+    this run, the learner's own file on their machine.
+
+14. S fixit 81a. FIXED.
+    (a) main.cpp line 1: "The dispatch did no work." (b) broken Hud.hpp: kHudStatistics = COMPUTE | VERTEX, under the
+    comment that the compute statistic "is asked for first"; fixed/Hud.hpp written the same way so the answer differs
+    only in the two functions; page.md hint 2 adds that an OR has no order (0x404 either way). verify_fixits 81a: ok;
+    the broken output is unchanged (0 1024 / compute 0, vertex 1024).
+
+15. S figure "order" gaps. FIXED: diagrams.py order() draws "..." boxes for bits 3-5 and 8, 9, and a second caption
+    line. Rendered with playwright/chromium and looked at (/tmp/work-0/order81.png).
+
+16. S a pool per frame in flight. FIXED: "At work" says each frame in flight needs its own pool, read before its own
+    frame's command buffer resets it, and quotes the spec's note "Applications can double-buffer query pool usage, with
+    a pool per frame" (queries.adoc 1216-1217).
+
+What was run
+- make.sh x3: make.out 032513e2de5f7ff0abadac42f98d0d08 and words.out e5db290c81e79a2fe0d92719e4a7a0b9, identical each
+  time; every make.out line <= 86 columns (words.out is unchanged from before, and not shown on the page).
+- mutations.py, all: 29 mutations (renders/mutations.out lines 2-30), 26 CAUGHT, 3 MISSED (feature not asked,
+  precise never, read waits: the page names these three). One line, "statistics: values 1", printed "CAUGHT ?" in the
+  full run (the mutation overflows Read's buffer, and the process died); re-run alone with ONLY it gave "CAUGHT 5 of 15
+  passing", which is the line kept. Unchanged: 15 of 15.
+- simulate.py every + run 81: step 0: 0 of 11, 7: 3, 8: 4, 9: 5, 10: 11 of 11; final 11 of 11; upto exit 0.
+  @terminal sim/step-0.txt 3-26 -> 3-28.
+- tools/sync_test_titles.py, tools/make_headers_md.py.
+- verify_fixits.sh 80a 81a: both ok.
+- build.sh 81: signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults, mentions flagged 0
+  (after adding MakeQueryKit to the allow list). Term links read: command buffer (x2), scissor, handles: all in the
+  term's sense.
+- The answer's code is the refimpl section's, apart from the step markers and IsVisible's place (as before).

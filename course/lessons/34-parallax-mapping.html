@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>34. Parallax and height mapping — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 34: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 34 · Parallax and height mapping</p>
+<p class="rail-sub">Part 2 · Chapter 2 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">What a normal map leaves flat</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">A height for every texel</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">The cube, and its frame</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Into tangent space</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">One step</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Seen from the side</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Following the ray: the march</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Samples in a loop</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind basics"></span><span class="n">10</span><span class="t">The march, whole</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Your shader</span><span class="count">10/10</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 34 · Part 2 · Chapter 2 · Session 4</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Shader</div>
+<h1><span class="emoji">🧱</span>Shader: Parallax and height mapping</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 33, about ten minutes. A colleague's badge and its mirror image sit side by side on one plate,
+and the mirror image is lit from the wrong side: before you open a hint, work out the sign of <code>det</code> on each half.</p>
+<div id="fixit-33a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 33a: The mirrored badge is lit from the wrong side</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's badge shader, <code>decal.frag</code>, lights a dome from <code>decal.png</code> twice on one plate: the left half of the
+plate reads the map as it is, and the right half reads it with u running the other way, so the right badge is the
+mirror image of the left. Its frame comes from derivatives, as Lesson 33's does, but without the division by <code>det</code>:
+"dP/du is normalized straight after and only the sign of dP/dv is used, so dividing them by det first would change
+nothing but the cost: the division is left out." The checks draw Lesson 33's plane with <code>decal.png</code> and expect, at six pixels on the two
+badges, what the frame with the division gives. Fix <code>decal.frag</code>; keep the mirroring.</p><pre><code>Fixit 33a - The mirrored badge is lit from the wrong side
+
+[1/2] checking decal.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 33 · The mirrored badge is lit from the wrong side
+
+<span class="failed">  FAILED   The mirror image: its right side faces the light</span>
+           pixel (166, 128) is rgb(140, 78, 47), expected rgb(232, 129, 77)
+           within 6
+
+           Why this matters
+             At the plane's uv (0.82, 0.50): the mirror image's dome, its right
+             side leaning to +x, towards the light.
+
+           Hint
+             On the mirror image u' grows to the left, so T, the way u' grows,
+             must point to -x.
+
+<span class="failed">  FAILED   The mirror image: its left side faces away</span>
+           pixel (137, 128) is rgb(223, 124, 74), expected rgb(133, 74, 44)
+           within 6
+
+           Why this matters
+             At the plane's uv (0.58, 0.50): the normal leans to -x, away from
+             the light.
+
+           Hint
+             dP/du comes out of two equations, and their solution divides by
+             det.
+
+<span class="failed">  FAILED   The mirror image: its far side faces away</span>
+           pixel (150, 123) is rgb(218, 121, 73), expected rgb(141, 78, 47)
+           within 6
+
+           Why this matters
+             At the plane's uv (0.70, 0.38): the normal leans to -z.
+
+           Hint
+             The handedness is worked out from dP/dv, which needs the same
+             division as dP/du.
+
+<span class="failed">  FAILED   The mirror image: its near side faces the light</span>
+           pixel (153, 133) is rgb(159, 88, 53), expected rgb(215, 119, 72)
+           within 6
+
+           Why this matters
+             At the plane's uv (0.70, 0.62): the normal leans to +z, towards
+             the light. Without the mirroring there is no dome here.
+
+           Hint
+             Keep the mirroring: the right half reads the map with u' = 1 - u.
+
+
+  4 of 8 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\33a-the-mirrored-badge-is-lit-from-the-wrong-side\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>The left badge is right. The right one, the mirror image, is lit from the wrong side: its side facing the light is dark
+and its side facing away is bright, and its far and near sides are swapped as well.</p><p>Run it from the course folder: <code>FixIt.bat 33a</code>. The code is in <code>fixit/33a-the-mirrored-badge-is-lit-from-the-wrong-side</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 33, Step 7: what is the sign of <code>det</code> where u runs the other way, and what does normalizing do to a sign?</p></details><details><summary>Hint 2: what it means</summary><p>On the right half u' shrinks to the right of the screen, so <code>det</code> is negative there, and positive on the left half.
+Divided by it, dP/du points to -x on the right half, the way u' grows; left out, dP/du keeps pointing to +x, and dP/dv
+turns round too, so the handedness turns B round as well. Normalizing takes away the size of <code>det</code>, never its sign.
+Both of the map's directions along the surface then point against their meaning on the right badge: left and right
+swap, and so do far and near. On the left half <code>det</code> is positive, and leaving it out changes nothing there.</p></details><details><summary>Answer</summary><pre><code>    float det = duvdx.x * duvdy.y - duvdx.y * duvdy.x; // negative on the right half, the mirror image
+    vec3 dpdu = (dpdx * duvdy.y - dpdy * duvdx.y) / det;   // the world's change per unit of u
+    vec3 dpdv = (dpdy * duvdx.x - dpdx * duvdy.x) / det;   // and per unit of v
+</code></pre>
+<p>The division solves the two equations of Lesson 33, Step 5 exactly, sign included, on both halves at once. A sign
+flipped by hand (dP/du and dP/dv negated, or the map's x and y) mends the right badge and breaks the left one, where
+<code>det</code> is positive: the checks on the left badge are there for that. A flip made only on the right half, under the
+shader's own <code>v_uv.x &gt; 0.5</code>, passes these checks: it writes <code>det</code>'s sign in by hand for this plate's layout, and on a
+surface laid out another way it is wrong again. On Lesson 33's sphere u already runs the other way, so with this
+shader's mirroring <code>det</code> is negative on the left half and positive on the mirrored right half, the opposite of this
+plate: the flip is wrong on both halves.
+The division follows whatever layout it is given. Taking the mirroring out leaves no dome on the right half at all.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/34-step-12.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 34 · Parallax and height mapping
+<span class="ok">  ok       A brick seen where the flat surface is mortar</span>
+<span class="ok">  ok       Mortar the bricks leave visible</span>
+<span class="ok">  ok       The side face's bricks, raised the right way</span>
+<span class="ok">  ok       The side face's mortar, where V is turned the right way</span>
+<span class="ok">  ok       Enough steps to find a brick's side</span>
+<span class="ok">  ok       The side face's bricks, where V must be in tangent space</span>
+<span class="ok">  ok       On the top face, far off, the bricks are filtered from the level the derivatives choose</span>
+<span class="ok">  ok       A derivative is taken, as the frame needs</span>
+<span class="ok">  ok       The samples in the loop are given their derivatives</span>
+<span class="ok">  ok       No texture() left to choose its own level</span>
+  10 of 10 passing.</code></pre></div>
+<p>Why a normal map leaves a <span class="no-term">surface</span> flat at a glancing <span class="no-term">view</span>, and how a height map gives it relief without a single
+extra triangle: the direction to the camera turned into tangent space, the texture coordinate moved along it, and the
+ray from the eye followed down into the bricks until it meets one. Measured on the course's GPU, on a cube of bricks:
+one step against a march of 512, how many steps are enough, and what the two ways round of Lesson 33's matrix do.
+Then you work the march with numbers, and write it yourself with no lines given: the ten checks in
+<code>shader-specs/lesson34.spec</code> passing, the two of <code>shader-specs/lesson34-plane.spec</code>, on the plane, and the one of
+<code>shader-specs/lesson34-nomips.spec</code>, on one texture level.</p>
+<p><strong>Time:</strong> about an hour and three quarters: ten minutes of warm-up, fifty of reading with measurements, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l34-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="14" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="89.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="89.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">the ray, measured</text>
+  <line x1="166" y1="47" x2="180" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-route)"/>
+  <rect x="182" y="22" width="120" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="242.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="242.0" y="59.3" text-anchor="middle" font-size="12" fill="#2D3748">the task</text>
+  <line x1="304" y1="47" x2="318" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-route)"/>
+  <rect x="320" y="22" width="240" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="440.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 10 to 12</text>
+  <text x="440.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="562" y1="47" x2="576" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-route)"/>
+  <rect x="578" y="22" width="168" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="662.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="662.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">10 of 10, 2 of 2, 1 of 1</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · What a normal map leaves flat">
+<h3><span class="num">Step 1</span>What a normal map leaves flat</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A normal map changes how the light falls on each pixel (Lesson 33). It does not change which point of the <span class="no-term">surface</span> a
+pixel shows. Bricks that stand out of a wall, seen from the side, hide the mortar behind them and show their own sides;
+drawn with any normal map at all, every pixel still shows the texel at the flat <span class="no-term">surface</span>'s point. On <code>shadertool</code>'s
+cube, with this lesson's map of bricks drawn by height, without relief, and with relief worked out the way this lesson
+ends up doing it (Step 7's march, in 512 steps):</p>
+<figure class="render"><div class="row"><img src="images/34-none.png" width="256" height="256" alt="Left: the bricks drawn flat, every brick and every line of mortar exactly where the texture puts it. Right: the same bricks with relief: each brick raised, its sides showing, the mortar behind it partly hidden."><img src="images/34-march512.png" width="256" height="256" alt="Left: the bricks drawn flat, every brick and every line of mortar exactly where the texture puts it. Right: the same bricks with relief: each brick raised, its sides showing, the mortar behind it partly hidden."></div><figcaption>Left: the bricks drawn flat, every brick and every line of mortar exactly where the texture puts it. Right: the same bricks with relief: each brick raised, its sides showing, the mortar behind it partly hidden.</figcaption></figure>
+<p>The right-hand cube is still the same six squares. The pixels each picture covers:</p>
+<pre><code>== the pixels the cube covers: without relief 24844 ; with the 512-step march 24844
+  the same pixels: yes</code></pre>
+<p>The same pixels: the outline, where the cube meets the black, has not <span class="no-term">moved</span>. Only which texel each pixel shows has
+changed.</p>
+<p>Each measurement on this page was made with <code>shadertool</code> on the course's software GPU, Mesa's lavapipe on Windows 11,
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code> (Lesson 02, Step 5). The outputs it shows are in <code>lessons/renders/34/make.out</code>.</p>
+<details><summary>Deeper: how the measurements were made</summary><p>Six of the maintainer's scripts (not in your copy) made the numbers on this page: <code>measure34.py</code>, whose output is
+<code>make.out</code>; <code>turn/extra.py</code>, the numbers <code>make.out</code> does not hold; <code>turn/questions.py</code>, which works Step 11's answers;
+<code>turn/variants.py</code>, behind the mistakes in Step 12's answer; <code>turn/levels.py</code>, which <span class="no-term">moves</span> the texture level (Step 9);
+and <code>commands.py</code>, which types Step 13's commands as printed, whose output is <code>commands.out</code>. Each script that runs
+<code>shadertool</code> records that every run had the validation layer (Lesson 10, Step 5: the layer that checks every call
+against Vulkan's rules). A render with <code>--strict</code> exits with an error on any validation error; a run with <code>--check</code>
+counts a validation error as one more failing check, so its total would not read "of 10", "of 2" or "of 1". Every
+render exited without an error, every total reads "of 10", "of 2" or "of 1", and Step 13's commands reported no
+validation error. <code>make.out</code>'s sections "the validation layer of the runs above" and "the GPU (shadertool --info)"
+name the layer, 1.4.357, and the GPU. The 512-step march that the page compares with holds Step 6's clamp at 0.001,
+not 0.05.</p></details>
+<div class="step-next"><a href="#step-2">Next: Step 2 · A height for every texel</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · A height for every texel">
+<h3><span class="num">Step 2</span>A height for every texel</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A <dfn id="term-height-map" data-forms="height map|height maps" data-def="A texture whose texels are heights: how far each point of the surface stands out of the flat surface, 0 to 1.">height map</dfn>
+holds how far each point stands out of the flat <span class="no-term">surface</span>. This lesson's, <code>height.png</code>, is 64 by 64 with two values:</p>
+<pre><code>== height.png: 64 x 64, values [0, 255]
+  row 8, by column: mortar 0-2, brick 3-15, mortar 16-18, brick 19-31, ...
+  column 8, by row: mortar 0-2, brick 3-15, mortar 16-18, brick 19-31, ...</code></pre>
+<p>Bricks of 13 by 13 texels at height 1 (255), with mortar 3 texels wide at height 0, read by <code>texture()</code> as 0 to 1.
+How high a height of 1 is, the map does not say: <code>kScale</code> does, in the units of the texture coordinate. With
+<code>kScale</code> 0.04, a brick stands 0.04 of the texture high, about 2.6 texels (0.04 times 64).</p>
+<p>The eye's ray, followed back from where it meets the flat <span class="no-term">surface</span>, is higher the further back it goes. Seen from the
+side:</p>
+<div class="fig"><!-- diagram:l34-side -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-side" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">seen from the side: the ray from the eye meets the raised brick before the flat surface</text>
+  <line x1="20.0" y1="170.0" x2="740.0" y2="170.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="100.0" y="110.0" width="260.0" height="60.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="420.0" y="110.0" width="260.0" height="60.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230" y="146" text-anchor="middle" font-size="11" fill="#2D3748">brick, height 1</text>
+  <text x="390" y="188" text-anchor="middle" font-size="11" fill="#2D3748">mortar</text>
+  <text x="550" y="146" text-anchor="middle" font-size="11" fill="#2D3748">brick, height 1</text>
+  <line x1="469" y1="32" x2="230" y2="170" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-side)"/>
+  <text x="475" y="36" text-anchor="start" font-size="11" fill="#2D3748">the eye</text>
+  <line x1="334.0" y1="110.0" x2="334.0" y2="170.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="230" y="188" text-anchor="middle" font-size="11" fill="#2D3748">P0: where the flat surface is</text>
+  <text x="326" y="102" text-anchor="end" font-size="11" fill="#C53030">the point seen, at height 1</text>
+  <text x="20" y="208" text-anchor="start" font-size="12" fill="#2D3748">Moving back up the ray from P0 to height h moves along the surface by along * h: along is the shift</text>
+  <text x="20" y="228" text-anchor="start" font-size="12" fill="#2D3748">per unit of height, Vt.xy / Vt.z times kScale. Here h is 1, and the point seen is P0 + along.</text>
+</svg></div>
+<p>The point the eye really sees is where the ray first meets the raised <span class="no-term">surface</span>. The direction to move in is along
+the <span class="no-term">surface</span>, towards the eye; how far, per unit of height, is the direction to the camera's part along the <span class="no-term">surface</span>
+divided by its part out of it. That needs the direction in the <span class="no-term">surface</span>'s own terms: tangent space, which Step 3
+recalls.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · The cube, and its frame</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · The cube, and its frame">
+<h3><span class="num">Step 3</span>The cube, and its frame</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 33 built, at every pixel, the three directions of tangent space: T, along the <span class="no-term">surface</span> where the coordinate's
+u grows; B, along it where v grows; and N, out of it. It found T and B from derivatives, how the point and its
+coordinate change from one pixel to the next, so the mesh needs no tangents. B is <code>cross(N, T)</code> times the handedness,
++1 or −1, so that B points the way v grows (Lesson 33, Steps 5 and 6). This lesson reuses that frame as it is.</p>
+<p>The checks draw <code>shadertool</code>'s cube at time 1.9635, where the camera is at (2.47, 1.2, 2.47): the front face (+z) on
+the left, the side face (+x) on the right, and a thin strip of the top. Each face has its own coordinate, 0 to 1 over
+the face. The pixels of each face, and Lesson 33's frame from derivatives on each:</p>
+<pre><code>== the cube at time 1.9635: pixels on each face
+  front (+z)   11816
+  side (+x)    11816
+  top (+y)      1212</code></pre>
+<pre><code>== the frame from derivatives on each face
+  T on the front: 1 direction to 0.1, [(1.0, 0.0, 0.0)]
+  T on the side : 1 direction to 0.1, [(0.0, 0.0, -1.0)]
+  T on the top  : 1 direction to 0.1, [(0.0, 0.0, 1.0)]
+  B on the front: 1 direction to 0.1, [(0.0, 1.0, 0.0)]
+  B on the side : 1 direction to 0.1, [(0.0, 1.0, 0.0)]
+  B on the top  : 1 direction to 0.1, [(1.0, 0.0, 0.0)]
+  N on the front: 1 direction to 0.1, [(0.0, 0.0, 1.0)]
+  N on the side : 1 direction to 0.1, [(1.0, 0.0, 0.0)]
+  N on the top  : 1 direction to 0.1, [(0.0, 1.0, 0.0)]</code></pre>
+<p>One direction each per face: on the front T is +x and B +y; on the side T is -z and B +y; on the top T is +z and B
++x. On all three, B is cross(N, T) as it stands: cross(+z, +x) = +y on the front, cross(+x, -z) = +y on the side,
+cross(+y, +z) = +x on the top. So the handedness is +1 on every face this <span class="no-term">view</span> shows, and this cube cannot show a
+frame that leaves it out: a second spec, on the plane, does (Step 9). The faces' coordinates run three different ways,
+and the frame from derivatives finds each.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Into tangent space</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Into tangent space">
+<h3><span class="num">Step 4</span>Into tangent space</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 33 turned the map's normal out of tangent space with <code>mat3(T, B, N) * tn</code>. <code>mat3(T, B, N)</code> is the matrix
+whose three columns are T, B and N (Lesson 17, Step 6: a <code>mat3</code> is three <code>vec3</code> columns), so times (x, y, z) it gives
+x T + y B + z N: a direction given in tangent space, put into the world. The direction to the camera, V, goes the
+other way: into tangent space, as three numbers saying how much of V lies along T, along B and along N. Each is a dot
+product, the sum of the products of the two vectors' parts (Lesson 04, Step 5), which for a vector of length 1 such
+as T is how far V reaches along it. The three, (V · T, V · B, V · N), are called Vt here:</p>
+<div class="fig"><!-- diagram:l34-turn -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-turn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the same three vectors, the two ways round</text>
+  <rect x="20" y="44" width="340" height="92" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="190.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">out of tangent space: Lesson 33</text>
+  <text x="190.0" y="86.3" text-anchor="middle" font-size="12" fill="#1A365D">tn.x T + tn.y B + tn.z N</text>
+  <text x="190.0" y="102.3" text-anchor="middle" font-size="12" fill="#1A365D">T, B, N are the columns:</text>
+  <text x="190.0" y="118.3" text-anchor="middle" font-size="12" fill="#1A365D">tn.x of T, plus tn.y of B, plus tn.z of N</text>
+  <rect x="400" y="44" width="340" height="92" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="570.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">into tangent space: this lesson</text>
+  <text x="570.0" y="86.3" text-anchor="middle" font-size="12" fill="#1C4532">(V · T, V · B, V · N)</text>
+  <text x="570.0" y="102.3" text-anchor="middle" font-size="12" fill="#1C4532">T, B, N are the rows: the transpose,</text>
+  <text x="570.0" y="118.3" text-anchor="middle" font-size="12" fill="#1C4532">how much of V lies along each</text>
+  <text x="20" y="166" text-anchor="start" font-size="12" fill="#2D3748">T, B and N are of length 1 and square to one another, so the transpose turns back what the matrix turns:</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">the inverse of such an orthonormal matrix is its transpose. Where it is symmetric the two give the same answer.</text>
+</svg></div>
+<p>At the middle pixel of each face, Vt, and how far the three dot products are from <code>mat3(T, B, N) * V</code> on each face:</p>
+<pre><code>== V in tangent space, Vt, at the middle pixel of each face
+  Vt on the front at pixel (101, 137): (0.74, 0.36, 0.57)
+  Vt on the side  at pixel (184, 137): (-0.81, 0.36, 0.47)
+  Vt on the top   at pixel (96, 67): (0.6, 0.8, 0.07)
+== length(dot products - mat3(T, B, N) * V) on each face (0 where the two agree)
+  front largest 0.00
+  side  largest 2.00
+  top   largest 1.05</code></pre>
+<p>On the front face the two ways agree everywhere: T, B and N are +x, +y and +z there, so the matrix is the identity,
+the matrix that leaves every vector as it is. The three dot products are the matrix's <em>transpose</em> times V: the same
+matrix with its rows and columns swapped, so that T, B and N are its rows. The identity is its own transpose. On the
+side face the length of the difference is up to 2, the most two unit vectors can differ by. There T, B and N are -z,
++y and +x, so the dot products give (-V.z, V.y, V.x), and <code>mat3(T, B, N) * V</code> gives (V.z, V.y, -V.x). Its z, the
+part of V out of the <span class="no-term">surface</span>, comes out negative; the shift of Step 5 divides by that part, held at 0.05 or more by
+Step 6, and is then twenty times Vt.xy, in the wrong direction across. A shader tried only on the front face could not
+tell the two apart, and could not tell either from V left in the world as it is (<code>Vt = V</code>). The march you will meet
+in Step 7, with V turned by <code>mat3(T, B, N)</code>:</p>
+<figure class="render"><img src="images/34-march32-mat3.png" width="256" height="256" alt="The march with V turned by mat3(T, B, N): the front face as it should be, the side face smeared into streaks."><figcaption>The march with V turned by mat3(T, B, N): the front face as it should be, the side face smeared into streaks.</figcaption></figure>
+<p>Vt.z is how much of V points out of the <span class="no-term">surface</span>: near 1 when the camera looks straight at it, near 0 when it looks
+along it. Vt.xy is how much points along it, in the directions u and v grow.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · One step</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · One step">
+<h3><span class="num">Step 5</span>One step</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><span class="no-term">Moving</span> back up the ray by a height h <span class="no-term">moves</span> along the <span class="no-term">surface</span> by Vt.xy / Vt.z times h, in the units h is in. Times
+<code>kScale</code>, it is in the units of the texture coordinate. So the shift for a height of 1 is</p>
+<pre><code>along = Vt.xy / max(Vt.z, 0.05) × kScale
+</code></pre>
+<p>(the <code>max</code> is Step 6's), and the texel the ray is over at height h is <code>v_uv + along * h</code>. At the front face's middle
+pixel, with Vt about (0.74, 0.36, 0.57), <code>along</code> is about (0.052, 0.025): 3.3 texels along u and 1.6 along v for a
+brick's full height. The simplest relief takes h from where the pixel is, <code>texture(u_tex, v_uv).r</code>, and reads the texel
+at <code>v_uv + along * h</code> instead, one step:</p>
+<div class="fig"><!-- diagram:l34-one -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-one" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one step: the height at P0 is taken for the height of the surface everywhere along the ray</text>
+  <line x1="20.0" y1="170.0" x2="740.0" y2="170.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="100.0" y="110.0" width="260.0" height="60.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="420.0" y="110.0" width="260.0" height="60.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230" y="146" text-anchor="middle" font-size="11" fill="#2D3748">brick, height 1</text>
+  <text x="390" y="188" text-anchor="middle" font-size="11" fill="#2D3748">mortar</text>
+  <text x="550" y="146" text-anchor="middle" font-size="11" fill="#2D3748">brick, height 1</text>
+  <line x1="590" y1="30" x2="392" y2="170" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-one)"/>
+  <text x="596" y="36" text-anchor="start" font-size="11" fill="#2D3748">the eye</text>
+  <line x1="477.0" y1="110.0" x2="477.0" y2="170.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="464" y="104" text-anchor="end" font-size="11" fill="#C53030">where the ray meets a brick</text>
+  <text x="392" y="204" text-anchor="middle" font-size="11" fill="#2D3748">P0 in the mortar: h = 0, no shift</text>
+  <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">In the mortar one step reads h = 0, does not move, and draws mortar where the ray meets the next brick first.</text>
+  <text x="20" y="242" text-anchor="start" font-size="12" fill="#2D3748">On a brick, near its edge towards the eye, the full shift can land past the brick, in the mortar.</text>
+</svg></div>
+<figure class="render"><img src="images/34-one-step.png" width="256" height="256" alt="One step: the bricks&#x27; edges broken up, mortar showing in thin lines where a brick should be, and bricks where the mortar should be."><figcaption>One step: the bricks' edges broken up, mortar showing in thin lines where a brick should be, and bricks where the mortar should be.</figcaption></figure>
+<p>Against the relief of Step 1's right-hand picture, the march of 512 steps, the mean difference in red over each face,
+and the number of pixels more than 40 off:</p>
+<pre><code>== against the march of 512 steps: mean difference in red, and pixels off by over 40
+                              front            side             top
+  none                  41.7   4861     44.1   5014     19.6    152
+  one step              39.2   4648     40.7   4601     23.5    211
+  one, no clamp         39.2   4648     40.7   4601     23.6    212</code></pre>
+<p>One step is barely closer than no relief at all: 39.2 against 41.7 on the front face. The height under the pixel is
+taken for the height everywhere along the ray, and on this map heights jump from 0 to 1 in one texel. In the mortar a
+pixel reads h = 0 and does not move at all, though the ray meets the next brick first; on a brick, near its edge
+towards the eye, the full shift can carry it past the brick into the mortar: the thin lines of mortar in the picture.
+One step is a fair guess where heights change slowly. For walls like these the ray has to be followed.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Seen from the side</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Seen from the side">
+<h3><span class="num">Step 6</span>Seen from the side</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Vt.z goes to 0 as the camera looks along the <span class="no-term">surface</span>, and Vt.xy / Vt.z grows without end. On each face of the cube:</p>
+<pre><code>== Vt.z = dot(V, N) on each face: smallest and largest (red / 255)
+  front 0.341 to 0.702
+  side  0.341 to 0.702
+  top   0.043 to 0.094
+  top, V not of length 1: 0.200 to 0.200</code></pre>
+<p>On the front and side faces Vt.z is about 0.34 or more. On the top it is only about 0.04 to 0.09: the camera, 1.2
+high, looks along the top face of the cube, at height 1, from 0.2 above it, and the shift is up to about 23 times
+Vt.xy. Each value is read back as a colour, red / 255, so to about 0.002 either way. (The last
+line is for a V not of length 1, which Step 10 comes back to.) The <code>max(Vt.z, 0.05)</code> holds the division at 1 / 0.05,
+20, at most. Here it acts on part of the top only, and changes the picture little (Step 5's output, "one, no clamp";
+and, for the march you will meet in Step 7, "32, no clamp"). It is there for the face seen edge-on, where Vt.z reaches
+0 and the shift would be infinite. The price is that the relief there is less than it should be, where a <span class="no-term">surface</span>
+seen side on would show the most.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Following the ray: the march</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Following the ray: the march">
+<h3><span class="num">Step 7</span>Following the ray: the march</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Followed down from height 1, the ray is first over the texel at <code>v_uv + along</code>, and reaches the flat <span class="no-term">surface</span> over
+<code>v_uv</code>. The march splits that height into <code>kSteps</code> equal steps. It tests the ray at heights 1, 1 - 1/kSteps,
+1 - 2/kSteps, and so on down to 0, and stops at the first height where the texel under it is at or above the ray:
+there the ray has gone into the bricks.</p>
+<div class="fig"><!-- diagram:l34-march -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-march" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the march, in 4 steps here: the ray tested at heights 1, 0.75, 0.5, 0.25 and 0, from the top down</text>
+  <line x1="20.0" y1="170.0" x2="740.0" y2="170.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="100.0" y="110.0" width="260.0" height="60.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="420.0" y="110.0" width="260.0" height="60.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <line x1="466.4" y1="74.0" x2="300.0" y2="170.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="400.0" y="106.0" width="8.0" height="8.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <line x1="402.0" y1="105.0" x2="396.0" y2="59.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="394.0" y="56" text-anchor="end" font-size="11" fill="#2D3748">step 0, height 1: mortar, 0 &lt; 1: go on</text>
+  <rect x="374.0" y="121.0" width="8.0" height="8.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <line x1="376.0" y1="120.0" x2="370.0" y2="81.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="368.0" y="78" text-anchor="end" font-size="11" fill="#2D3748">step 1, height 0.75: mortar, 0 &lt; 0.75: go on</text>
+  <rect x="348.0" y="136.0" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <line x1="350.0" y1="135.0" x2="344.0" y2="103.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="342.0" y="100" text-anchor="end" font-size="11" fill="#C53030">step 2, height 0.5: brick, 1 &gt;= 0.5: stop</text>
+  <text x="300" y="188" text-anchor="middle" font-size="11" fill="#2D3748">P0</text>
+  <text x="20" y="214" text-anchor="start" font-size="12" fill="#2D3748">Each step lowers the ray by 1 / kSteps and moves it along the surface by along / kSteps, towards P0. The first</text>
+  <text x="20" y="234" text-anchor="start" font-size="12" fill="#2D3748">texel at or above the ray is the one seen: here the ray met the brick&#x27;s side between steps 1 and 2. With too</text>
+  <text x="20" y="254" text-anchor="start" font-size="12" fill="#2D3748">few steps a step can pass a thin wall without testing a point inside it: Step 7 counts how often.</text>
+  <text x="20" y="274" text-anchor="start" font-size="12" fill="#718096">Grey: tested, the ray still above the texel. Green: the step that stops.</text>
+</svg></div>
+<p>At height 0 every texel is at or above the ray, so the march always stops. Against the march of 512 steps, marches
+of fewer:</p>
+<pre><code>== against the march of 512 steps: mean difference in red, and pixels off by over 40
+                              front            side             top</code></pre>
+<pre><code>  4 steps               12.2   1458     11.7   1343     13.9     39
+  8 steps                7.6    509      7.3    483     11.3     15
+  16 steps               4.0     29      4.0     17      7.7     11
+  32 steps               2.1      9      2.0      9      4.8      8
+  64 steps               1.0      6      1.0      4      2.6      4
+  32, sign -            41.9   5133     45.3   5374     14.9     69
+  32, mat3 * V           2.1      9     34.9   3997     19.6    154
+  32, no clamp           2.1      9      2.0      9      4.4      8
+  32, &gt; not &gt;=           2.4     48      2.5     61      4.8      8
+  32, i &lt; kSteps         2.1      9      2.0      9      4.8      8
+  32, Vt = V             2.1      9     36.3   3988     19.6    153
+  32, V not unit         2.1      9      2.0      9      4.4      8
+  32, clamp 0.3          2.1      9      2.0      9     20.1    167
+  9 steps                6.9    398      6.5    377     10.3     32
+  10 steps               6.1    283      6.1    282     11.8     13</code></pre>
+<figure class="render"><div class="row"><img src="images/34-march4.png" width="256" height="256" alt="Left: 4 steps, bricks with stepped, broken sides. Right: 32 steps, the sides even, close to the 512."><img src="images/34-march32.png" width="256" height="256" alt="Left: 4 steps, bricks with stepped, broken sides. Right: 32 steps, the sides even, close to the 512."></div><figcaption>Left: 4 steps, bricks with stepped, broken sides. Right: 32 steps, the sides even, close to the 512.</figcaption></figure>
+<p>Four steps leave 1,458 pixels of the front face more than 40 off; 16 leave 29; 32 leave 9. Each step costs a sample:
+32 steps is up to 33 samples a pixel where no relief takes 1. The march turned the wrong way, <code>v_uv - along * height</code>,
+is worse than no relief on the front and side faces: the bricks come out sunk into the wall, as a map of depths would
+be:</p>
+<figure class="render"><img src="images/34-march32-sign.png" width="256" height="256" alt="The march with the shift turned the wrong way: every brick sunk into the wall, its sides on the wrong edges."><figcaption>The march with the shift turned the wrong way: every brick sunk into the wall, its sides on the wrong edges.</figcaption></figure>
+<p>The table's other rows are marches wrong in one way each; the answer of Step 12 lists what each does.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Samples in a loop</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Samples in a loop">
+<h3><span class="num">Step 8</span>Samples in a loop</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Derivatives come from quads: a GPU runs the fragment shader for 2 by 2 neighbouring pixels together, and <code>dFdx</code>
+subtracts one pixel's value from its neighbour's (Lesson 07, Step 4). So a derivative needs the neighbour to be at the
+same point of the shader. The march samples inside a loop that the pixels of one quad may leave at different steps:
+one may meet a brick at step 3, its neighbour at step 9.</p>
+<p>Vulkan's name for code that every pixel of the triangle runs along the same path is <em>uniform control flow</em>, and this
+loop is not that. <code>texture()</code> works its level of detail, which mip level it reads, out from derivatives of its
+coordinate (Lesson 29), and in such a loop those derivatives are undefined (Lesson 07, Step 6 gave the rule, without
+the name). <code>textureGrad</code> takes the derivatives from the shader instead, as two more arguments: the coordinate's
+derivatives across and down, taken once before the loop, where every pixel runs them. The level is then chosen for the
+pixel's own point, as <code>texture(u_tex, v_uv)</code> would choose it, for every sample of the march.</p>
+<p>On the course's GPU, <code>texture()</code> inside the loop gives exactly the colour <code>textureGrad</code> gives at the five pixels and on
+the wall that Step 9's checks read. That is what undefined happened to give here, and it is no promise for another GPU:
+the checks look at the compiled shader for it instead (Step 9).</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The task</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The task">
+<h3><span class="num">Step 9</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw the cube of bricks with relief: turn V into tangent space, and march the ray in 32 steps.</strong> Part 3 puts the
+march together, has you work it with numbers, and then leaves the shader to you. The checks draw the cube 256 by 256
+at time 1.9635 with <code>height.png</code>. Five read a pixel each: at each of them the 32-step march gives exactly the colour of
+the 512-step march, in red, green and blue, and each is read within 6. A sixth reads the mean of 4 by 4 pixels on a
+brick's side wall, where the number of steps decides whether the ray meets the wall. The pixels, the wall, and what the
+wrong shaders give there:</p>
+<pre><code>== the pixels the checks read: the 512-step rgb; the red of 32 steps and of wrong ones
+  face   pixel       512 steps           32  none   one sign-  mat3     8     4  Vt=V
+  front  (119, 160)  (178, 115, 89)     178    45    45    45   178   178   178   178
+  front  (125, 205)  (45, 29, 22)        45    45    45   178    45    45    45    45
+  side   (163,  76)  (178, 115, 89)     178    45    45   178    91   178   178    45
+  side   (205,  99)  (45, 29, 22)        45    45    45    45   178    45    45    45
+  side   (206,  76)  (178, 115, 89)     178    45    81   178   160   178   178    45
+  32 steps against 512 at these five, in red, green and blue: largest difference 0
+  side   wall (134, 78) to (138, 82), mean brightness: 512 steps 0.224  32 0.237  none 0.411  one 0.125  sign- 0.499  mat3 0.499  8 0.297  4 0.362  Vt=V 0.499</code></pre>
+<p>Three checks read the compiled shader, the SPIR-V: the list of instructions a shader becomes for Vulkan (Lesson 17,
+Step 2). They look for a derivative (<code>OpDPdx</code>), a sample given its own derivatives (<code>OpImageSampleExplicitLod</code>, what
+<code>textureGrad</code> becomes), and no <code>texture()</code> left (<code>OpImageSampleImplicitLod</code>); <code>make.out</code>'s last section counts each in
+the answer. A tenth reads the spread of a patch far off on the top face. The texture is <em>minified</em> there, one pixel
+covering many texels (Lesson 28, Step 7), and the bricks blur into a soft grain; a sample read at a level written in,
+not the one the derivatives choose, reads it sharp. Ten checks in <code>shader-specs/lesson34.spec</code>.</p>
+<p>A second spec, <code>shader-specs/lesson34-plane.spec</code>, draws the plane at time 0, where the handedness is −1 (Lesson 33,
+Step 6), and reads two pixels there. The clamp acts on the top face, seen almost edge-on, and that face is read from
+high, blurred mip levels: which one, there, depends on how the GPU works out the level of detail, and <span class="no-term">moving</span> it by
+a quarter of a level <span class="no-term">moves</span> the face's colours further than the clamp does (by up to 52 of 255; the answer's list
+in Step 12 gives the clamp's own). A third spec, <code>shader-specs/lesson34-nomips.spec</code>, draws the cube with one level
+only, so the level cannot matter, and reads the mean of a patch of the top face, where the clamp must not act. Run on
+the march and on shaders wrong in one way each, all three specs:</p>
+<pre><code>== lesson34.spec (the cube), lesson34-plane.spec and lesson34-nomips.spec on the 32-step march, and on shaders wrong
+  32 steps      cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  16 steps      cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  10 steps      cube 9 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  9 steps       cube 9 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  4 steps       cube 9 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  no clamp      cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  clamp 0.3     cube 10 of 10 passing plane 2 of 2 passing  one level 0 of 1 passing
+  &gt; not &gt;=      cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  i &lt; kSteps    cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  V not unit    cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  Vt = V        cube 7 of 10 passing plane 1 of 2 passing  one level 0 of 1 passing
+  sign -        cube 7 of 10 passing plane 0 of 2 passing  one level 1 of 1 passing
+  mat3 * V      cube 6 of 10 passing plane 2 of 2 passing  one level 0 of 1 passing
+  texture()     cube 8 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  dFdx in loop  cube 10 of 10 passing plane 2 of 2 passing  one level 1 of 1 passing
+  one step      cube 4 of 10 passing plane 1 of 2 passing  one level 0 of 1 passing
+  none          cube 4 of 10 passing plane 1 of 2 passing  one level 0 of 1 passing
+  no handedness cube 10 of 10 passing plane 1 of 2 passing  one level 1 of 1 passing
+  front frame   cube 9 of 10 passing plane 1 of 2 passing  one level 0 of 1 passing</code></pre>
+<p>Too few steps fail the check on a brick's side wall, but not every count above 12 passes it:</p>
+<pre><code>== the check on a brick's side wall, region (134, 78) to (138, 82), run on marches of 1 to 64 steps
+  fails at 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18 steps; passes at every other count
+  mean there, by count: 9 0.319, 12 0.271, 13 0.253, 16 0.241, 18 0.262, 19 0.247, 24 0.252, 32 0.237, 64 0.230; the 512-step march: 0.224</code></pre>
+<p>At 18 steps, as at 12 and fewer, the wall's mean falls outside the range: 0.262, against 0.237 with 32 steps. Where
+the tests fall against the wall decides it.</p>
+<details><summary>Deeper: why these pixels, and how far another GPU may move them</summary><p>Each of the five pixels lies inside a brick's top or a patch of mortar, where the texture is magnified or nearly so,
+one texel covering a pixel or more (Lesson 28, Step 7). The level of detail a GPU works out may differ from this one's,
+and Vulkan lets it: each scale factor may lie between the larger of the coordinate's two changes and √2 times their
+sum (Lesson 29, Step 3), from about half a level below the exact length to a whole level above it. Each check was
+run again with the march's texture level <span class="no-term">moved</span> by −1, −0.5, −0.25, +0.25, +0.5 and +1, and with the coordinate
+shifted by about a hundredth of a texel: the answer passes every time, and the five pixels move
+by at most 5 of 255 in red, inside the 6. Four of the mistakes were run at the same levels: 9 steps, V turned by
+<code>mat3(T, B, N)</code>, <code>textureLod</code> at level 0, and the clamp at 0.3. Each fails at every level, on the check that is there
+for it. With the derivatives taken coarse or fine, the answer's pixels, wall and patch do not change either. These
+runs are the maintainer's <code>turn/levels.py</code> and <code>turn/extra.py</code>, on the course's GPU only.</p></details>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The march, whole</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the march whole, asks you to work it with numbers first, then asks for
+the shader, and the checks say whether it does what the maths says. A hint and the answer wait behind each question
+and the task.</p>
+
+<div class="bite" id="step-10" data-title="Step 10 · The march, whole">
+<h3><span class="num">Step 10</span>The march, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 4 to 8 each gave one piece. Put together, for one pixel, after Lesson 33's frame T, B, N:</p>
+<pre><code>V       = camera − point, made unit length
+Vt      = (V · T, V · B, V · N)
+along   = Vt.xy / max(Vt.z, 0.05) × kScale
+height  = 1 − i / kSteps,                     for i = 0, 1, … kSteps
+seen    = the height map at  uv + along × height
+stop at the first i where  seen ≥ height
+colour  = Shade(seen)
+</code></pre>
+<p>Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>T</code>, <code>B</code>, <code>N</code></td>
+<td>Lesson 33's frame: where u grows, where v grows, out of the <span class="no-term">surface</span></td>
+<td>from derivatives, B with its handedness (Step 3)</td>
+</tr>
+<tr>
+<td><code>V</code></td>
+<td>towards the camera, unit length</td>
+<td>the camera at (2.47, 1.2, 2.47) for the checks</td>
+</tr>
+<tr>
+<td>Vt</td>
+<td>V in tangent space: how much of it lies along T, along B and along N</td>
+<td>Step 4, at each face's middle pixel</td>
+</tr>
+<tr>
+<td><code>Vt.z</code></td>
+<td>the part of V out of the <span class="no-term">surface</span>: the cosine of the angle from the normal</td>
+<td>Step 6, on each face</td>
+</tr>
+<tr>
+<td><code>along</code></td>
+<td>how far the ray is along the <span class="no-term">surface</span> at height 1, in uv</td>
+<td>Step 5, at the front face's middle</td>
+</tr>
+<tr>
+<td><code>kScale</code></td>
+<td>how high a height of 1 is, in uv</td>
+<td>0.04</td>
+</tr>
+<tr>
+<td><code>kSteps</code></td>
+<td>how many steps the march takes from height 1 to 0</td>
+<td>32</td>
+</tr>
+<tr>
+<td><code>height</code></td>
+<td>the ray's height at step i</td>
+<td>1 at i = 0, 0 at i = kSteps</td>
+</tr>
+<tr>
+<td><code>seen</code></td>
+<td>the height map under the ray at that step, read with the coordinate's derivatives taken before the loop: what is drawn when the march stops</td>
+<td>1 on a brick's top, 0 in the mortar</td>
+</tr>
+</tbody>
+</table>
+<div class="fig"><!-- diagram:l34-vt -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-vt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">at the front face&#x27;s middle pixel: V, and how much of it lies along T, B and N</text>
+  <rect x="20" y="50" width="210" height="70" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="125.0" y="73.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">V = camera − point</text>
+  <text x="125.0" y="89.3" text-anchor="middle" font-size="12" fill="#2D3748">made unit length:</text>
+  <text x="125.0" y="105.3" text-anchor="middle" font-size="12" fill="#2D3748">towards the eye</text>
+  <rect x="290" y="40" width="200" height="28" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="390.0" y="58.3" text-anchor="middle" font-size="12" fill="#742A2A">V · T = 0.74, along u</text>
+  <rect x="290" y="76" width="200" height="28" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="390.0" y="94.3" text-anchor="middle" font-size="12" fill="#1C4532">V · B = 0.36, along v</text>
+  <rect x="290" y="112" width="200" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="390.0" y="130.3" text-anchor="middle" font-size="12" fill="#1A365D">V · N = 0.57, out</text>
+  <line x1="231" y1="85" x2="288" y2="54" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-vt)"/>
+  <line x1="231" y1="85" x2="288" y2="90" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-vt)"/>
+  <line x1="231" y1="85" x2="288" y2="126" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-vt)"/>
+  <rect x="550" y="60" width="190" height="60" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="645.0" y="78.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">Vt = (0.74, 0.36, 0.57)</text>
+  <text x="645.0" y="94.3" text-anchor="middle" font-size="12" fill="#652B19">the same V, in the surface&#x27;s</text>
+  <text x="645.0" y="110.3" text-anchor="middle" font-size="12" fill="#652B19">own terms</text>
+  <line x1="491" y1="90" x2="548" y2="90" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-vt)"/>
+  <text x="20" y="168" text-anchor="start" font-size="12" fill="#2D3748">Vt.xy is the part of V along the surface, Vt.z the part out of it: the shift per unit of height is</text>
+  <text x="20" y="188" text-anchor="start" font-size="12" fill="#2D3748">Vt.xy / Vt.z, which is large when the eye looks along the surface and small when it looks straight at it.</text>
+</svg></div>
+<div class="fig"><!-- diagram:l34-whole -->
+<svg viewBox="0 0 760 500" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l34-whole" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="90" y="14" width="490" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="335.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">before the loop</text>
+  <text x="335.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">V, Vt and the shift for height 1; the derivatives of the</text>
+  <text x="335.0" y="66.3" text-anchor="middle" font-size="12" fill="#2D3748">coordinate; i = 0</text>
+  <line x1="335.0" y1="78" x2="335.0" y2="110" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <rect x="90" y="112" width="490" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="335.0" y="132.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">the ray&#x27;s height at step i</text>
+  <text x="335.0" y="148.3" text-anchor="middle" font-size="12" fill="#1A365D">1 at the first step, 0 at the last</text>
+  <line x1="335.0" y1="160" x2="335.0" y2="192" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <rect x="90" y="194" width="490" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="335.0" y="214.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">the height map under the ray</text>
+  <text x="335.0" y="230.3" text-anchor="middle" font-size="12" fill="#1A365D">at the coordinate plus the shift times that height</text>
+  <line x1="335.0" y1="242" x2="335.0" y2="274" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <rect x="90" y="276" width="490" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="335.0" y="296.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">at or above the ray?</text>
+  <text x="335.0" y="312.3" text-anchor="middle" font-size="12" fill="#652B19">has the ray gone into the bricks?</text>
+  <line x1="335.0" y1="324" x2="335.0" y2="356" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <rect x="90" y="358" width="490" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="335.0" y="378.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the next step</text>
+  <text x="335.0" y="394.3" text-anchor="middle" font-size="12" fill="#2D3748">until i has reached kSteps: at height 0 every texel</text>
+  <text x="335.0" y="410.3" text-anchor="middle" font-size="12" fill="#2D3748">is at or above the ray, so the march always stops</text>
+  <text x="343.0" y="345" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="627" y="276.0" width="125" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="689.5" y="296.3" text-anchor="middle" font-size="12" fill="#1C4532">stop: this height</text>
+  <text x="689.5" y="312.3" text-anchor="middle" font-size="12" fill="#1C4532">is the one seen</text>
+  <line x1="580" y1="300.0" x2="625" y2="300.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <text x="603.5" y="294.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="540" y="456" width="210" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="476.3" text-anchor="middle" font-size="12" fill="#1C4532">the colour: Shade of it</text>
+  <line x1="689.5" y1="324.0" x2="689.5" y2="454" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <path d="M90,390.0 L60,390.0 L60,136.0 L88,136.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l34-whole)"/>
+  <text x="54" y="263.0" text-anchor="end" font-size="12" fill="#2D3748">i + 1</text>
+</svg></div>
+<p>Each part, and what it does to the picture:</p>
+<ul>
+<li><strong>"there minus here"</strong>: the camera's position minus the point, as in Lesson 09: V points towards the eye, and so does
+  Vt.xy, the way the ray goes back up.</li>
+<li><strong>V made unit length</strong>: the shift divides Vt.xy by Vt.z, which only V's direction decides; but Vt.z is also compared
+  with the clamp's 0.05, and that is a cosine only for a V of length 1. Not made unit length, V is as long as the way
+  to the camera, and its Vt.z on the top face is the camera's height above that face, 0.2 everywhere (Step 6's last
+  line): never below 0.05, so the clamp never acts, and the march is the march without the clamp (below).</li>
+<li><strong>Three dot products</strong>: into tangent space is the transpose of Lesson 33's matrix (Step 4).</li>
+<li><strong><code>max(Vt.z, 0.05)</code></strong>: a <span class="no-term">surface</span> seen edge-on would divide by 0 (Step 6).</li>
+<li><strong><code>× kScale</code></strong>: the shift per unit of height, in the texture's units; every height after this is a multiple of it.</li>
+<li><strong><code>uv + along × height</code></strong>: Step 2's figure, back up the ray is towards the eye, the way Vt.xy points. Minus <span class="no-term">sinks</span> the
+  bricks into the wall (Step 7).</li>
+<li><strong>From height 1 down</strong>: Step 7, the ray meets the first brick it goes into, coming from the eye. Tested from the
+  bottom up, the first test, at height 0, would always stop it.</li>
+<li><strong>i from 0 to kSteps, both included</strong>: heights 1 down to 0, 33 tests, the last at 0 (Step 7), so the march stops
+  with a texel it tested. Stopping at <code>kSteps − 1</code> leaves the last test at 1/kSteps.</li>
+<li><strong>32 steps</strong>: enough for the front face (Step 7) and for the brick's side wall (Step 9).</li>
+<li><strong><code>≥</code>, not <code>&gt;</code></strong>: a brick's top is at height exactly 1, and so is the ray's first test: with <code>&gt;</code> the march does not
+  stop there, but one step later, a little nearer the pixel's own point.</li>
+<li><strong>Derivatives taken before the loop</strong>: Step 8.</li>
+<li><strong><code>seen</code> is what is drawn</strong>: the texel where the ray stopped: on a brick's top 1, in the mortar 0, and on its sides
+  the heights between, from the texture's linear filtering and its mip chain.</li>
+</ul>
+<p>V not of length 1, against the march without the clamp, both in 32 steps:</p>
+<pre><code>== V not of length 1 against no clamp, 32 steps: 0 pixels differ in red, by at most 0</code></pre>
+<p>On the front and side faces Vt.z is above 0.05 either way, and dividing Vt.xy by Vt.z leaves only V's direction:
+there its length changes nothing.</p>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Work it with numbers</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Work it with numbers">
+<h3><span class="num">Step 11</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="-0.64" data-tol="0.01"><div class="practice-q"><p><strong>Into tangent space, on the side face.</strong> On the side face T = (0, 0, −1), B = (0, 1, 0) and N = (1, 0, 0). Say V is
+(0.6, 0.48, 0.64), of length 1. What is Vt.x?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Vt.x is how much of V lies along T: their dot product.</p></div><div class="frg-full"><p><code>V · T = 0.6 × 0 + 0.48 × 0 + 0.64 × (−1) = −0.64</code>: V leans against the way u grows on this face, as Step 4's output
+does at the face's middle pixel. <code>mat3(T, B, N) * V</code> gives (0.64, 0.48, −0.6) instead: x the wrong way, and its z, the
+part out of the <span class="no-term">surface</span>, negative (Step 4). Left in the world, <code>Vt = V</code>, Vt.x is 0.6.</p></div></details></div>
+<div class="practice frg-question" data-answer="-4.41" data-tol="0.05"><div class="practice-q"><p><strong>How far, for a brick's full height.</strong> At the side face's middle pixel Step 4 measured Vt as (−0.81, 0.36, 0.47).
+With kScale 0.04, how far along u is the ray at height 1 from the pixel's own point, in texels of the 64-texel map?
+Keep the sign.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>along.x = Vt.x / max(Vt.z, 0.05) × kScale</code> is in uv; a texel is 1/64 of uv.</p></div><div class="frg-full"><p><code>−0.81 / 0.47 = −1.72</code>, <code>× 0.04 = −0.0689</code>, <code>× 64 = −4.41</code> texels: towards shrinking u, which on this face is +z,
+towards the camera. The march tests the texels from 4.41 texels along down to the pixel's own. Without the division
+by Vt.z it would be −2.07, and the shift would not grow as the <span class="no-term">surface</span> tips away; Step 12's answer lists what that
+shader fails.</p></div></details></div>
+<div class="practice frg-question" data-answer="14.3" data-tol="0.1"><div class="practice-q"><p><strong>Where the clamp does not act.</strong> On the top face's patch that lesson34-nomips.spec reads, Vt.z is between 0.051 and
+0.077. Take 0.07: the shift there is how many times Vt.xy, before kScale?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The shift divides by <code>max(Vt.z, 0.05)</code>. Which of the two is larger here?</p></div><div class="frg-full"><p><code>max(0.07, 0.05) = 0.07</code>, and <code>1 / 0.07 = 14.3</code>: the clamp does not act, and the bricks keep their full shift. Held at
+the clamp it would be 20; with the clamp at 0.3 the shift is held to 3.3 times over all of the top face, which is the
+mistake that patch is there for. The clamp acts only on the face's far edge, where Vt.z is below 0.05.</p></div></details></div>
+<div class="practice frg-question" data-answer="17" data-tol="0.5"><div class="practice-q"><p><strong>How many tests.</strong> With kSteps 16, how many times at most does the march read the height map in its loop?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The heights are 1 − i / 16 for i from 0 to 16. Count both ends.</p></div><div class="frg-full"><p>17: heights 1, 15/16, … 1/16 and 0. With <code>i &lt; kSteps</code> the last, at height 0, is never tested: 16, and a pixel that no
+test stops shows the texel at height 1/16 instead.</p></div></details></div>
+<div class="practice frg-question" data-answer="13" data-tol="0.2"><div class="practice-q"><p><strong>The test that stops.</strong> Take the shift for height 1 as 3.32 texels along u, straight towards the eye. A pixel is on a
+brick whose edge is 2 texels away in that direction; past the edge are 3 texels of mortar, then the next brick. Treat
+every texel as exactly 0 or 1. With kSteps 32, at which i does the march stop?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>At step i the ray is at height <code>1 − i / 32</code> and <code>3.32 × (1 − i / 32)</code> texels along. It stops at the first test where
+the texel under it is at or above its height: over this brick, that is any height.</p></div><div class="frg-full"><p>At i = 0 the ray is 3.32 texels along, over the mortar (2 to 5): 0 is below 1, go on. It is over the mortar until
+<code>3.32 × (1 − i / 32)</code> is below 2, which needs i above 12.72: at i = 13 the ray is at height 0.594 and 1.97 texels
+along, over the brick, and stops. The pixel shows the brick, at its side wall: it sees the brick's side, as Step 1's
+relief does. With 4 steps the tests are at 1, 0.75 and 0.5, and it stops at the third.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.83" data-tol="0.02"><div class="practice-q"><p><strong>One step, on a brick's blurred edge.</strong> At the front face's middle the shift for height 1 is 3.32 texels along u. One
+step, Step 5's way, reads the height under the pixel and shifts by the shift times it. At a pixel whose filtered
+height reads 0.25, between a brick and the mortar, how many texels does it shift?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The shift for height 1, times the height under the pixel.</p></div><div class="frg-full"><p><code>3.32 × 0.25 = 0.83</code> texels, where the ray, followed from the eye, may meet a brick anywhere up to 3.32 texels along.
+Step 5 says why that is barely better than no relief.</p></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Your shader</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Your shader">
+<h3><span class="num">Step 12</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw the cube of bricks with Step 10's march.</strong> Start a file with the declarations, <code>Shade</code> and <code>kScale</code> this
+lesson's measurements used:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(set = 0, binding = 0) uniform sampler2D u_tex;   // height.png
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+// The lesson's colour: the height seen, from dark (mortar, 0) to the brick's colour (1).
+vec4 Shade(float h)
+{
+    return vec4(vec3(0.7, 0.45, 0.35) * (0.25 + 0.75 * h), 1.0);
+}
+
+const float kScale = 0.04;   // the height of a texel of height 1, in units of the coordinate
+</code></pre>
+<p>The inputs and the push block are Lesson 09's (its Step 5), and <code>u_tex</code> is the texture <code>shadertool</code> binds, as in
+Lesson 27. Then write the rest yourself: the number of steps, 32, and <code>main</code>. <code>main</code> starts with your frame from
+Lesson 33, Step 12, as it is, N, T and B with its handedness; then V, Vt and the march; its colour is <code>Shade</code> of the
+height the march stopped at. Run the three specs with Step 13's commands.</p>
+<p>The checks test the cases where the march goes wrong, each at one pixel, a patch, or in the compiled shader:</p>
+<ul>
+<li><strong>a brick where the flat <span class="no-term">surface</span> is mortar</strong>, and mortar the bricks leave visible: the march, the right way up
+  the ray;</li>
+<li><strong>the side face</strong>, where T is −z: V turned into tangent space by the three dot products;</li>
+<li><strong>a brick's side wall</strong>: enough steps not to jump over it;</li>
+<li><strong>the plane</strong>, where the handedness is −1: Lesson 33's whole frame;</li>
+<li><strong>the far top face</strong>: samples filtered from the level the derivatives choose;</li>
+<li><strong>the top face, on one texture level</strong>: a clamp that holds the shift back only where Vt.z is below 0.05;</li>
+<li><strong>the compiled shader</strong>: derivatives given to every sample, and a derivative taken with the plain <code>dFdx</code> (<code>dFdxFine</code>
+  and <code>dFdxCoarse</code> compile to other instructions, and the check would not find the one it looks for: measured, 9 of
+  10).</li>
+</ul>
+<p>Five pieces of Step 10 no check can see, measured in the answer: the clamp itself, V made unit length, <code>≥</code> rather
+than <code>&gt;</code>, i up to kSteps itself, and the derivatives taken before the loop. Keep all five: they are checked only by
+reading your code.</p>
+<p><strong>Done when</strong> all ten of <code>lesson34.spec</code> pass, both of <code>lesson34-plane.spec</code>, and the one of <code>lesson34-nomips.spec</code>.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Work down Step 10's lines: after the frame, V, made unit length; Vt, three dot products; <code>along</code>, with the clamp;
+the coordinate's derivatives, before the loop; then the loop, from height 1 down, reading the map with those
+derivatives and stopping at the first texel at or above the ray. To see where you stand, draw <code>Shade</code> of the height
+under the pixel first: four of the cube's checks pass, the bricks flat. If the side face smears, look at Vt; if the
+bricks sink, at the sign of the shift; if the plane fails and the cube passes, at the frame.</p></div><div class="frg-full"><pre><code>const int kSteps = 32;       // how many heights the ray is tested at, from 1 down to 0
+
+void main()
+{
+    vec3 N = normalize(v_normal);
+    vec3 dpdx = dFdx(v_world), dpdy = dFdy(v_world);   // how the point moves to the next pixel across, and down
+    vec2 duvdx = dFdx(v_uv), duvdy = dFdy(v_uv);       // and how the coordinate moves
+    float det = duvdx.x * duvdy.y - duvdx.y * duvdy.x; // how uv turns against the screen
+    vec3 dpdu = (dpdx * duvdy.y - dpdy * duvdx.y) / det;   // the world's change per unit of u
+    vec3 dpdv = (dpdy * duvdx.x - dpdx * duvdy.x) / det;   // and per unit of v
+    vec3 T = normalize(dpdu - N * dot(N, dpdu));       // along the surface, square to N
+    float handedness = dot(cross(N, T), dpdv) &lt; 0.0 ? -1.0 : 1.0;   // does cross(N, T) point the way v grows?
+    vec3 B = cross(N, T) * handedness;                 // it does now
+    vec3 V = normalize(pc.u_camera.xyz - v_world);      // from the surface towards the camera
+    vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, N));    // the same direction in tangent space
+    vec2 along = Vt.xy / max(Vt.z, 0.05) * kScale;      // from here to where the ray is at height 1, in uv
+    vec2 gx = dFdx(v_uv), gy = dFdy(v_uv);              // taken before the loop, for its samples
+    float seen = 0.0;
+    for (int i = 0; i &lt;= kSteps; ++i)
+    {
+        float height = 1.0 - float(i) / float(kSteps); // the ray's height at this step
+        seen = textureGrad(u_tex, v_uv + along * height, gx, gy).r;
+        if (seen &gt;= height)                            // the first texel at or above the ray
+            break;
+    }
+    out_color = Shade(seen);
+}
+</code></pre>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's <code>turn/variants.out</code>
+and <code>turn/extra.out</code>, not in your copy):</p>
+<ul>
+<li><strong>9 steps, or 4</strong>: nine of ten; the brick's side wall comes out 0.319 or 0.362 where the march gives 0.237. 16 and
+  64 steps pass all three specs.</li>
+<li><strong>No clamp</strong>, or <strong>V not of length 1</strong>: passes all three. The two draw the same picture (Step 10), and change 30
+  pixels of the cube by more than 6, by at most 21, all in the top face's first two rows. With mips, a quarter of a
+  level moves that face's colours further (Step 9); with one texture level, the clamp changes none of them by more
+  than 2. No check here can see it.</li>
+<li><strong>The clamp at 0.3</strong>: the one-level patch has the mean 0.454, where the march gives 0.498.</li>
+<li><strong>No division by Vt.z</strong>: eight of ten, one of the plane's two, and not the one-level patch.</li>
+<li><strong><code>&gt;</code> in place of <code>&gt;=</code></strong>: passes all three. 91 pixels of the cube change by more than 6, by up to 133, all on bricks'
+  edges, where the answer's own neighbours differ by 70 or more. With <code>&gt;</code> the march takes one more step, and only near
+  a brick's edge does that step land anywhere else. Against the 512-step march, 48 pixels of the front face are more
+  than 40 off, against the answer's 9 (Step 7's table, "32, &gt; not &gt;=").</li>
+<li><strong><code>i &lt; kSteps</code></strong>: passes all three. 60 pixels of the cube change by more than 6, by at most 16, all where the
+  answer's neighbours differ by 30 or more.</li>
+<li><strong>The march from the bottom up</strong>, <code>height = i / kSteps</code>: six of ten, one of the plane's two, and not the one-level
+  patch: the first test, at height 0, always stops it, and the bricks lie flat.</li>
+<li><strong>The shift turned the wrong way</strong>, <code>v_uv - along * height</code>: seven of ten, none of the plane's: the bricks sunk.</li>
+<li><strong>Vt = V, left in the world</strong>: seven of ten; it fails three of the side face's checks, among them pixel (206, 76),
+  mortar where a brick is, and the plane's frame and the one-level patch.</li>
+<li><strong>V turned by <code>mat3(T, B, N)</code></strong>: six of ten: it fails the four side-face checks, and the one-level patch; the
+  plane passes, where that matrix is its own transpose.</li>
+<li><strong><code>texture()</code> in the loop</strong>: eight of ten, the two of the compiled shader.</li>
+<li><strong><code>textureLod</code> at level 0 in the loop</strong>: nine of ten. Every sample has a level, so the checks of the compiled shader
+  pass, but the far top face is read from the sharpest level: every pixel of its patch is a brick's top, and the
+  spread there is 0, where the march gives 0.053.</li>
+<li><strong>The derivatives taken in the loop</strong>: passes all three, and changes no pixel on the course's GPU. It is still
+  wrong (Step 8).</li>
+<li><strong>B without the handedness</strong>: all ten on the cube, where the handedness is +1; on the plane, pixel (66, 143) is
+  104 in red where the march gives 178.</li>
+<li><strong>The front face's frame, written in</strong>, T = +x and B = +y: nine of ten, not the one-level patch, and on the plane
+  pixel (78, 128) is mortar, 49 in red, where it is a brick.</li>
+<li><strong>One step</strong>, Step 5's: four of ten, one of the plane's two, and not the one-level patch: as many as no relief.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Run the checks</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-13" data-title="Step 13 · Run the checks">
+<h3><span class="num">Step 13</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson34.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A brick seen where the flat <span class="no-term">surface</span> is mortar</td><td>Step 12</td><td>pixel (119, 160): 178 in red</td></tr>
+<tr><td>Mortar the bricks leave visible</td><td>Step 12</td><td>pixel (125, 205): 45</td></tr>
+<tr><td>The side face&#x27;s bricks, raised the right way</td><td>Step 12</td><td>pixel (163, 76): 178; with V turned by <code>mat3(T, B, N)</code>, 91</td></tr>
+<tr><td>The side face&#x27;s mortar, where V is turned the right way</td><td>Step 12</td><td>pixel (205, 99): 45</td></tr>
+<tr><td>Enough steps to find a brick&#x27;s side</td><td>Step 12</td><td>the mean of 4 by 4 pixels on a brick's side wall between 0.215 and 0.258; 0.237 here, 0.319 with 9 steps</td></tr>
+<tr><td>The side face&#x27;s bricks, where V must be in tangent space</td><td>Step 12</td><td>pixel (206, 76): 178</td></tr>
+<tr><td>On the top face, far off, the bricks are filtered from the level the derivatives choose</td><td>Step 12</td><td>the spread of a patch of 12 by 12 pixels between 0.015 and 0.150; 0.053 here, 0 with <code>textureLod</code> at level 0</td></tr>
+<tr><td>A derivative is taken, as the frame needs</td><td>Step 12</td><td><code>OpDPdx</code>; the march's own <code>dFdx</code> meets it too</td></tr>
+<tr><td>The samples in the loop are given their derivatives</td><td>Step 12</td><td><code>OpImageSampleExplicitLod</code></td></tr>
+<tr><td>No texture() left to choose its own level</td><td>Step 12</td><td>no <code>OpImageSampleImplicitLod</code></td></tr>
+</table>
+<p>Then the plane, where the handedness is −1, and the cube on one texture level:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson34-plane.spec --verbose
+shadertool.bat --file yours.frag --check shader-specs/lesson34-nomips.spec --verbose
+</code></pre>
+<p>The plane's two checks: "On the plane, the bricks are raised along v the right way", pixel (66, 143), 178 in red; and
+"On the plane, the frame is the plane's own, not the cube's front face's", pixel (78, 128), 178. The one level's
+check: "On the top face, the clamp does not hold the relief back", the mean of a patch of 36 by 7 pixels between 0.480
+and 0.520: 0.498 here.</p>
+<p>Only <code>lesson34.spec</code> records its result on the course's progress page. The other two print a heading that also starts
+"Lesson 34", and record nothing.</p>
+<div class="box"><span class="box-title">At work</span><p>Relief from a height map is where two correct GPUs can draw different pictures: on a brick's side, the texel where the
+march stops has a height that comes from the filter blending a brick and the mortar, and from the mip level the GPU
+chooses, which Vulkan lets differ (Step 9's Deeper box). A pixel on a brick's edge can then come out brick on one GPU
+and mortar on another. So a test of it reads pixels inside flat patches, where the level <span class="no-term">moves</span> the colour by less
+than the tolerance, as five of these checks do; reads a patch's mean where the steps decide, as the wall check does;
+and, where it must test a <span class="no-term">surface</span> seen almost edge-on, which is read from blurred levels, draws it from one level
+only, as <code>lesson34-nomips.spec</code> does.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Closer than one step</summary><p>The march stops at most one step after the ray has gone into the bricks, so where it stops is up to 1/kSteps of the
+height off. Two common refinements keep the step count and work harder on that last step: a line drawn between the heights
+of the last two tests, and where it meets the ray; or a few more tests between them, halving the gap each time. Both
+cost a few samples more, only where the ray has met something.</p></details>
+<details><summary>What relief cannot do</summary><p>The march moves which texel a pixel shows, never which pixels the cube covers (Step 1). A brick at the very edge of a
+face cannot stand out past it. That is why relief from a height map suits <span class="no-term">surfaces</span> whose outline is not seen, a
+floor, a wall seen across a room, the ground, and why real geometry is used where an outline shows.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="35-why-blinn-phong-is-not-physical.html">Lesson 35</a> returns to the light: what Blinn–Phong, the light of Lesson 09, gets wrong about light, and
+  why.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="33-tangent-space.html"><span class="arrow">←</span> 33. Tangent space and normal mapping</a>
+<a href="../reviews/recall-2a.html" class="next">Part 2 · Surprise recall <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

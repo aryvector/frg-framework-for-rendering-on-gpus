@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>109. Engine: The validation layer&#x27;s other tools — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 109: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 109 · The validation layer's other tools</p>
+<p class="rail-sub">Part 4 · Chapter 5 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">What the core checks cannot see</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: two writes that nothing orders</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: a shader writing past its buffer</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: what a shader printed</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: best practices, and two tools at once</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Measured: the tools asked for in the environment</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">What the framework decides, and one file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-build-it" style="color:inherit;text-decoration:none">Part 2 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Asking for the tools</span><span class="count">4/7</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Hearing and reading what the tools say</span><span class="count">7/7</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 109 · Part 4 · Chapter 5 · Session 3</span></div>
+<div class="eyebrow">Part 4 · Chapter 5 · Engine</div>
+<h1><span class="emoji">🧰</span>Engine: The validation layer's other tools</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 108, about ten minutes. A colleague's label check calls a correct end of a region a mistake.
+Before you open a hint, say over what the specification balances begins and ends: one command buffer, or one queue.</p>
+<div id="fixit-108a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 108a: A region split across command buffers</strong><span class="fixit-who">a colleague's label check</span></div>
+<p>A colleague's <code>Labels.hpp</code> checks debug labels for a crash report, as Lesson 108's <code>QueueLabels</code> does: an end with no
+region open is a mistake, and what is open is where the queue is. <code>main.cpp</code> submits the three command buffers of
+Lesson 108's labels figure to one queue, a region begun in one and ended in the next, then a fourth that ends a region
+with none open. It
+needs no engine. Fix <code>Labels.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 108a · A region split across command buffers
+
+[1/3] building
+[2/3] running
+
+command buffer 1: ends with none open 0 (should be 0); open "frame &gt; shadows" (should be "frame &gt; shadows")
+command buffer 2: ends with none open 1 (should be 0); open "lighting" (should be "frame &gt; lighting")  &lt;- wrong
+command buffer 3: ends with none open 2 (should be 0); open "" (should be "")  &lt;- wrong
+command buffer 4: ends with none open 1 (should be 1); open "" (should be "")
+FAIL: 2 of 4 command buffers judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The first and the fourth are judged right. The second's end of "shadows" is called a mistake, and "frame" is lost from
+where the queue is; the third's two ends are both called mistakes.</p><p>Run it from the course folder: <code>FixIt.bat 108a</code> on Windows, <code>./FixIt.sh 108a</code> on Linux. The code is in <code>fixit/108a-a-region-split-across-command-buffers</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 108, Step 3: over what does the specification say begins and ends must balance: a command buffer, or a queue?</p></details><details><summary>Hint 2: what it means</summary><p>"When viewed from the linear series of submissions to a single queue, the calls ... must be matched and balanced": a
+region may begin in one command buffer and end in a later one. The colleague keeps a fresh list of open regions for each
+command buffer, so an end in the next one finds nothing open, and what the previous one left open is forgotten. One
+list for the queue, kept from one submission to the next, is what the rule describes.</p></details><details><summary>Answer</summary><pre><code>    int Submit(const std::vector&lt;Event&gt;&amp; events)
+    {
+        int wrong = 0;
+        for (const Event&amp; e : events)   // one stack for the queue: a region may end in a later command buffer
+        {
+            if (e.begin) open_.push_back(e.name);
+            else if (open_.empty()) ++wrong;
+            else open_.pop_back();
+        }
+        return wrong;
+    }
+</code></pre>
+<p>All four are judged right, and the fourth's end is still the one mistake.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 109 · The validation layer's other tools
+
+  7 of 7 passing.</code></pre></div>
+<p>The validation layer's four tools beyond its core checks: <strong>synchronization validation</strong>, which sees two commands
+that nothing orders; <strong>GPU-assisted validation</strong>, which sees what shaders do on the GPU; <strong>debug printf</strong>, which brings
+back what a shader printed; and <strong>best practices</strong>, which sees what is valid but likely slow or a mistake. Measured
+first, on the course's GPU, with two versions of the layer: 1.4.357, the course's, the one in the Vulkan SDK 1.4.357,
+and 1.3.275, the one Ubuntu 24.04 installs. One mistake for each tool, with the core checks only and with its tool; two tools that the older layer
+will not run together and the newer one does; the tools asked for with no structure and no extension, through an
+environment variable; and how a message says which tool sent it, which the two versions do differently. Then
+<code>LayerTools.cpp</code>: which tools may be asked for together, the asking, a listener that hears each message with its
+<span class="no-term">ID</span>, and reading what each one says.</p>
+<p><strong>Time:</strong> about ninety minutes: ten minutes of warm-up, thirty-five of reading with measurements, then two steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l109-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l109-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="8" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="93.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">four tools, measured</text>
+  <line x1="179" y1="47" x2="185" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l109-route)"/>
+  <rect x="186" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="226.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="226.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="267" y1="47" x2="273" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l109-route)"/>
+  <rect x="274" y="22" width="150" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="349.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="349.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">asking for tools</text>
+  <line x1="425" y1="47" x2="431" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l109-route)"/>
+  <rect x="432" y="22" width="150" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="507.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="507.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">reading messages</text>
+  <line x1="583" y1="47" x2="589" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l109-route)"/>
+  <rect x="590" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="630.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 10</text>
+  <text x="630.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · What the core checks cannot see">
+<h3><span class="num">Step 1</span>What the core checks cannot see</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Every test so far has run with the validation layer's core checks: each call compared, as it is made, with the rules
+the specification gives for it. A fill at an offset that is not a multiple of 4 is caught that way (Lesson 108,
+Step 2). Some mistakes are not in any one call. Two commands that each are valid can still race on the GPU; a shader
+that is valid SPIR-V can still write past the end of its buffer; a valid allocation can still be a slow one. The layer
+has a tool for each, and each is off until a program asks for it.</p>
+<div class="fig"><!-- diagram:l109-tools -->
+<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l109-tools" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the core checks: each call against the rules, on the CPU, as it is made</text>
+  <rect x="20" y="28" width="720" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="49.0" text-anchor="middle" font-size="11" fill="#2D3748">vkCmdFillBuffer: is the offset a multiple of 4?   vkCreateInstance: is the extension there?</text>
+  <text x="20" y="92" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">four tools, each off until asked for, each seeing what the core checks cannot</text>
+  <rect x="20" y="102" width="200" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">synchronization validation</text>
+  <text x="236" y="118" text-anchor="start" font-size="12" fill="#2D3748">every access of every command, in order:</text>
+  <text x="236" y="134" text-anchor="start" font-size="12" fill="#718096">two writes nothing orders (Step 2)</text>
+  <rect x="20" y="148" width="200" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="171.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">GPU-assisted validation</text>
+  <text x="236" y="164" text-anchor="start" font-size="12" fill="#2D3748">the shaders, rewritten to check themselves:</text>
+  <text x="236" y="180" text-anchor="start" font-size="12" fill="#718096">a write past a buffer (Step 3)</text>
+  <rect x="20" y="194" width="200" height="38" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="120.0" y="217.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">debug printf</text>
+  <text x="236" y="210" text-anchor="start" font-size="12" fill="#2D3748">the shaders, rewritten to send text back:</text>
+  <text x="236" y="226" text-anchor="start" font-size="12" fill="#718096">the values a shader had (Step 4)</text>
+  <rect x="20" y="240" width="200" height="38" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="120.0" y="263.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">best practices</text>
+  <text x="236" y="256" text-anchor="start" font-size="12" fill="#2D3748">valid calls that are likely slow or a mistake:</text>
+  <text x="236" y="272" text-anchor="start" font-size="12" fill="#718096">a tiny allocation (Step 5)</text>
+  <text x="20" y="300" text-anchor="start" font-size="12" fill="#2D3748">GPU-assisted validation and debug printf both rewrite the shaders.</text>
+  <text x="20" y="320" text-anchor="start" font-size="12" fill="#2D3748">1.3.275&#x27;s specification forbade the two at once (02968); 1.4.357&#x27;s has no such rule, and its layer runs both.</text>
+  <text x="20" y="340" text-anchor="start" font-size="12" fill="#2D3748">Each adds work to every command or shader it watches: they are for tests and debugging, not a release.</text>
+</svg></div>
+<p>Synchronization validation is not new here: Lesson 26 switched it on for its tests, and the framework switches it on
+for every app (<a href="37-frame-pacing.html#step-14">Lesson 37</a>, its option <code>--sync_validation</code>, on unless turned off). This lesson
+measures all four side by side, and builds the framework's way to ask for them.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: two writes that nothing orders</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: two writes that nothing orders">
+<h3><span class="num">Step 2</span>Measured: two writes that nothing orders</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Each measurement makes an instance with the layer, a device and a buffer of 16 words, 64 bytes, and then one
+mistake: once with the core checks only, once with the one tool that sees it, asked for in <code>VkValidationFeaturesEXT</code>
+(<a href="renders/109/measure109.cpp"><code>renders/measure109.cpp</code></a>, run by <a href="renders/109/make.sh"><code>renders/make.sh</code></a>). The GPU is lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318).
+Every case was run with two versions of the layer, first with 1.3.275, the one Ubuntu 24.04 installs (run through
+<a href="renders/109/with275.sh"><code>renders/with275.sh</code></a>; what it printed is in <a href="renders/109/make.out"><code>renders/make.out</code></a>, and the specification's words for each rule a message
+named are in <a href="renders/109/words.out"><code>renders/words.out</code></a>).</p>
+<p>Three things about how the measurement listens hold for every case below. Each message the layer sends carries a name
+of its own, its <span class="no-term">ID</span>, which the measurement reads from the callback data's <code>pMessageIdName</code> (Step 6 has more on it).
+The measurement prints an <span class="no-term">ID</span> once a case: a later message under the same <span class="no-term">ID</span> is printed only when it has a
+detail line of its own (a hazard, a GPU-assisted report, one of layer 1.3.275's best practices warnings) or is a
+shader's print. And its messenger returns <code>VK_FALSE</code> for every message, so each call goes on after the layer has
+reported it; with a messenger that returns <code>VK_TRUE</code>, as the tests' does (Lesson 108, Step 3), the layer stops the
+call it reports.</p>
+<p>The first case: two <code>vkCmdFillBuffer</code> of the whole buffer, one after the other, with no barrier between them:</p>
+<pre><code>1. Two fills of the same buffer, no barrier between them
+  core checks only
+    the layer: nothing
+  with synchronization validation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1</code></pre>
+<p>The core checks said nothing: each fill is a valid call. Synchronization validation reported a write after a write,
+and its access info says why: the fill's write (<code>usage</code>) came after another fill's write (<code>prior_usage</code>) with
+<code>write_barriers: 0</code> between them. Commands start in the order they were recorded, but nothing makes the first finish
+its write before the second begins; which value the buffer ends with is not promised. The fix is a barrier between
+them, from the transfer stage's write to the transfer stage's write: Lesson 68's subject.</p>
+<p><strong>Each measurement, again with layer 1.4.357.</strong> Every case of this lesson was run a second time with the course's
+layer, the one of the Vulkan SDK 1.4.357, built here from its source (the tag <code>vulkan-sdk-1.4.357.0</code> of
+Vulkan-ValidationLayers; <a href="renders/109/make357.out"><code>renders/make357.out</code></a>). If you installed that SDK, this is your layer. The same two fills:</p>
+<pre><code>1. Two fills of the same buffer, no barrier between them
+  core checks only
+    the layer: nothing
+  with synchronization validation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE</code></pre>
+<p>The same hazard, under the same <span class="no-term">ID</span>. This version's text for it has no <code>usage</code> and <code>prior_usage</code> line to show here; it
+says the same in words, as case 7 below shows whole.</p>
+<p><strong>What a shader does, 1.4.357 tracks only when asked.</strong> Both versions track the accesses a command makes itself: a
+copy, a fill, a render pass's attachments. The reads and writes a shader makes through its descriptors, layer 1.3.275
+tracks always; layer 1.4.357 tracks them only with its setting <code>syncval_shader_accesses_heuristic</code> on, which is off
+unless set, and which its manifest (the JSON file through which the loader finds the layer: the layer's name, its
+library and its settings) describes as "Take into account memory accesses performed by the shader based on
+SPIR-V static analysis. Warning: can produce false-positives, can ignore certain types of accesses, does not support
+VK_EXT_descriptor_buffer." Measured with Lesson 68's measuring program, its case 3, the barrier of fixit 68a: two
+dispatches with a barrier that orders them but makes the first's write visible to nothing (<a href="renders/109/shader68.sh"><code>renders/shader68.sh</code></a>;
+<a href="renders/109/shader68_275.out"><code>renders/shader68_275.out</code></a> and <a href="renders/109/shader68_357.out"><code>renders/shader68_357.out</code></a>). Layer 1.3.275 reported a read after a write; layer 1.4.357
+reported nothing, and reported the same read after a write once the setting was on. So the course turns the setting on
+wherever it turns synchronization validation on: its tests and fixits chain a <code>VkLayerSettingsCreateInfoEXT</code> naming it
+to their instance, and so does the framework, for your app (<a href="37-frame-pacing.html#step-14">Lesson 37</a>). Layer 1.3.275 has no
+such setting: with it, each of that program's twelve cases reported what it reported without. Step 8's
+<code>RequestLayerTools</code> sets the tools alone, not this setting: an app made with the framework's <code>App</code> has it already
+while <code>--sync_validation</code> is on; any other program that asks for synchronization validation on layer 1.4.357 has to
+turn the setting on itself.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: a shader writing past its buffer</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: a shader writing past its buffer">
+<h3><span class="num">Step 3</span>Measured: a shader writing past its buffer</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A compute shader of four invocations, each writing 1 at index 100 times its own index of a buffer of 16 words: from
+invocation 1 on, far past the end.</p>
+<pre><code>2. A shader writing at index 100 i of a buffer of 16 words
+  core checks only
+    the layer: nothing
+  with GPU-assisted validation
+    error VUID-vkCmdDispatch-None-08613
+      Descriptor size is 64 and highest byte accessed was 403; Global invocation ID
+      (x, y, z) = (1, 0, 0 )</code></pre>
+<p>The core checks said nothing: they see the dispatch, not what the shader does in it. GPU-assisted validation rewrites
+the shader to check each access before it makes it, and reported the first one out of range: invocation (1, 0, 0),
+byte 403 of a descriptor of 64 bytes (word 100 is bytes 400 to 403). Invocations 2 and 3 tried to write past the end
+too; there was one report.</p>
+<p>It reported with a VUID, as the core checks do, so the message itself does not say which part of the layer sent it.
+The VUID is the shader object's rule: in the specification of this version, 1.3.275, <code>VUID-vkCmdDispatch-None-08613</code>
+begins "If the robustBufferAccess feature is not enabled, and any VkShaderEXT bound to a stage". This dispatch used a
+pipeline, whose rule in the same version's registry (<code>validusage.json</code>) is <code>VUID-vkCmdDispatch-storageBuffers-06936</code>.
+Read a GPU-assisted report for what it says happened, the invocation and the byte; the VUID it names may be the
+neighbour of the one that applies. With
+<code>robustBufferAccess</code> (Lesson 78), an access past the range would be allowed, and handled as that lesson measured.</p>
+<p>Layer 1.4.357:</p>
+<pre><code>2. A shader writing at index 100 i of a buffer of 16 words
+  core checks only
+    the layer: nothing
+  with GPU-assisted validation
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)</code></pre>
+<p>It named the pipeline's rule, <code>VUID-vkCmdDispatch-storageBuffers-06936</code>, the one that applies to this dispatch, and
+reported every invocation that wrote out of range, each in a message of its own: invocations 1, 2 and 3, bytes 403,
+803 and 1203. Before them came three warnings about the layer's own settings, under two <span class="no-term">IDs</span>: one
+<code>VALIDATION-SETTINGS</code> and two <code>WARNING-Setting-Limit-Adjusted</code> (the lines above show each <span class="no-term">ID</span> once, as Step 2 said;
+case 10 printed all three whole):</p>
+<pre><code>10. The warnings about the layer's own settings, whole: GPU-assisted validation, debug printf, the variable
+  GPU-assisted validation in the structure, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): Both GPU Assisted Validation and Normal Core Check Validation
+    are enabled, this is not recommend as it  will be very slow. Once all errors in
+    Core Check are solved, please disable, then only use GPU-AV for best performance.
+
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tForcing
+    shaderInt64 to VK_TRUE\n\tForcing shaderInt16 to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModel to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModelDeviceScope to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::scalarBlockLayout to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::storageBuffer8BitAccess to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::shaderInt8 to
+    VK_TRUE\n\tAdding a VkPhysicalDevice16BitStorageFeatures to pNext with
+    storageBuffer16BitAccess set to VK_TRUE\n
+
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tRay Tracing
+    validation option was enabled, but neither the rayTracingPipeline nor the rayQuery
+    feature are supported. [Disabling gpuav_validate_trace_ray]\n\tMesh Shading
+    validation option was enabled, but the meshShader feature is not supported.
+    [Disabling gpuav_mesh_shading]\n</code></pre>
+<p>The first says that GPU-assisted validation with the core checks "will be very slow". The second says the layer
+switched on device features the program did not ask for, <code>shaderInt64</code>, <code>shaderInt16</code> and more, for the checks it adds
+to the shaders. The third says it turned off two of its own checks this GPU has no features for
+(<code>gpuav_validate_trace_ray</code> and <code>gpuav_mesh_shading</code>). So with this tool the device your
+program runs on is not quite the device it asked for: one more reason to read a GPU-assisted run for its reports, and
+time nothing in it. The layer's source calls <code>WARNING-Setting-Limit-Adjusted</code> a "Dedicated warning VUID that likely
+can be ignored".</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: what a shader printed</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: what a shader printed">
+<h3><span class="num">Step 4</span>Measured: what a shader printed</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A shader can print: <code>debugPrintfEXT("invocation %u wrote %u", ...)</code>, from <code>GL_EXT_debug_printf</code>, here in each of four
+invocations, each writing its index times 7:</p>
+<pre><code>3. A shader calling debugPrintfEXT
+  core checks only
+    the layer: nothing
+  with debug printf
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 0 wrote 0
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 1 wrote 7
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 2 wrote 14
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 3 wrote 21</code></pre>
+<p>Without the tool, nothing came back. With it, each print came back as a message at the
+<code>INFO</code> severity, at the <code>vkQueueSubmit</code> that ran it, in a message whose <span class="no-term">ID</span> is <code>WARNING-DEBUG-PRINTF</code>. One message for
+each invocation that printed, four here. Lesson 107, Step 4 used it the same way, for the values a failing command had.</p>
+<p>Layer 1.4.357:</p>
+<pre><code>3. A shader calling debugPrintfEXT
+  core checks only
+    the layer: nothing
+  with debug printf
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 0
+      wrote 0
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 1
+      wrote 7
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2
+      wrote 14
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
+      wrote 21</code></pre>
+<p>The same four prints, at the same severity and the same submit, under another <span class="no-term">ID</span>, <code>VVL-DEBUG-PRINTF</code>, and laid out
+otherwise: the call, then <code>pSubmits[0] DebugPrintf:</code>, a line break (written <code>\n</code> here), and the shader's words. The
+<code>VALIDATION-SETTINGS</code> warning before them is this tool's own, as case 10 printed it: "DebugPrintf <span class="no-term">logs</span> to the
+Information message severity, enabling Information level <span class="no-term">logging</span> otherwise the message will not be seen." A messenger
+that asks for warnings and errors only hears no print. The framework's is one unless told otherwise: warnings and
+errors are <code>InstanceBuilder</code>'s default (<a href="37-frame-pacing.html#step-14">Lesson 37</a>), which is why Lesson 107's App B makes a second
+messenger (its Step 4).</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: best practices, and two tools at once</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: best practices, and two tools at once">
+<h3><span class="num">Step 5</span>Measured: best practices, and two tools at once</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Best practices looks for what is valid and still worth a second look. Here the mistake is an allocation of 256 bytes:</p>
+<pre><code>4. A memory allocation of 256 bytes
+  core checks only
+    the layer: nothing
+  with best practices
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_debug_utils
+    warning UNASSIGNED-BestPractices-vkCreateInstance-deprecated-extension
+      deprecated extension VK_EXT_validation_features; deprecated by
+      VK_EXT_layer_settings
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_validation_features
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 64; current threshold is 262144 bytes
+    warning UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation
+      The required size of the allocation is 64; Current threshold is 1048576 bytes.
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 256; current threshold is 262144 bytes</code></pre>
+<p>It said more than was asked.</p>
+<ul>
+<li><strong>The instance</strong>: three warnings. An extension meant only for debugging, once for each the instance enabled,
+  <code>VK_EXT_debug_utils</code> and <code>VK_EXT_validation_features</code>; and <code>VK_EXT_validation_features</code> deprecated, which the Vulkan
+  registry marks as replaced by <code>VK_EXT_layer_settings</code>.</li>
+<li><strong>The small allocation</strong>, twice: 64 bytes, the buffer every measurement makes, and then the 256 asked for here. Both
+  are far under the threshold their message names, 262144 bytes.</li>
+<li><strong>Between the two</strong>, at the bind of the buffer's memory, <code>small-dedicated-allocation</code>: as its <span class="no-term">ID</span> says, a small
+  buffer with a block of memory all to itself. It names its own threshold, 1048576 bytes.</li>
+</ul>
+<p>The fix for both is one large allocation shared by many buffers. A best practices warning is advice, not an error: here
+it is right, but a test that failed on every one of them would fail on the debugging extensions it needs.</p>
+<p>Layer 1.4.357 said less:</p>
+<pre><code>4. A memory allocation of 256 bytes
+  core checks only
+    the layer: nothing
+  with best practices
+    warning BestPractices-vkBindBufferMemory-small-dedicated-allocation</code></pre>
+<p>One warning, at the bind, and nothing about the two small allocations or the instance's extensions. Its <span class="no-term">ID</span> begins
+<code>BestPractices-</code>, without 1.3.275's <code>UNASSIGNED-</code>. What best practices looks for changes from version to version; read
+it as advice from that version.</p>
+<p>Case 5 asks for GPU-assisted validation and debug printf together, which the specification of 1.3.275 forbids:
+<code>VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968</code>, "If the pEnabledValidationFeatures array contains
+VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT, then it must not contain VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT".</p>
+<pre><code>5. GPU-assisted validation and debug printf asked for together
+  both, the instance and the device made
+    error VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968
+    error UNASSIGNED-DEBUG-PRINTF: vkCreateDevice(): Setup Error. Detail: (Debug
+      Printf cannot be enabled when gpu assisted validation is enabled. Debug Printf
+      disabled.)
+    vkCreateInstance and vkCreateDevice: VK_SUCCESS</code></pre>
+<p>The layer reported it, and then turned debug printf off itself when the device was made, as its second message says.
+Both calls still returned <code>VK_SUCCESS</code>: a program that does not read its messages gets GPU-assisted validation, and no
+prints, and is told only in a message. Case 9 went one step further: the two asked for together, this time through
+the environment variable of Step 6, and then the shader that prints run:</p>
+<pre><code>9. GPU-assisted validation and debug printf asked for together, the shader that prints
+  both in the environment variable
+    error UNASSIGNED-DEBUG-PRINTF: vkCreateDevice(): Setup Error. Detail: (Debug
+      Printf cannot be enabled when gpu assisted validation is enabled. Debug Printf
+      disabled.)
+    the process was killed by signal 11</code></pre>
+<p>Printf turned off, as in case 5, and then the process was killed by signal 11, a crash.</p>
+<p>The specification of 1.4.357 no longer has that rule: its registry (<code>validusage.json</code>) has no VUID 02968. Layer
+1.4.357 made both, with no error: in case 5 it sent only warnings, under the two settings <span class="no-term">IDs</span> of Step 3 (shown by
+<span class="no-term">ID</span> here, not whole). In case 9 it brought every print back:</p>
+<pre><code>5. GPU-assisted validation and debug printf asked for together
+  both, the instance and the device made
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    vkCreateInstance and vkCreateDevice: VK_SUCCESS</code></pre>
+<pre><code>9. GPU-assisted validation and debug printf asked for together, the shader that prints
+  both in the environment variable
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 0
+      wrote 0
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 1
+      wrote 7
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2
+      wrote 14
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
+      wrote 21</code></pre>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Measured: the tools asked for in the environment</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Measured: the tools asked for in the environment">
+<h3><span class="num">Step 6</span>Measured: the tools asked for in the environment</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>VkValidationFeaturesEXT</code> belongs to <code>VK_EXT_validation_features</code>, an extension the layer offers itself, not the
+loader. Lesson 10's <code>Instance::Create</code> (<a href="10-error-handling.html#step-25">its Step 25</a>) plans the layers first and counts the
+extensions each layer it enables offers, so <code>InstanceBuilder</code> can ask for this one as an optional extension, as the
+framework does (Lesson 37). But a structure has to be written into the program. The layer also reads the tools from an
+environment variable, when an instance is made, which asks nothing of the program:</p>
+<pre><code>6. No VkValidationFeaturesEXT, nor its extension: the tools named in the environment
+   variable VK_KHRONOS_VALIDATION_ENABLES, set before the instance is made
+  VK_EXT_validation_features listed by the loader: no; by the layer: yes
+  synchronization validation and best practices; the two fills, then the allocation
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_debug_utils
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 64; current threshold is 262144 bytes
+    warning UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation
+      The required size of the allocation is 64; Current threshold is 1048576 bytes.
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 256; current threshold is 262144 bytes
+  debug printf; the shader that prints
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 0 wrote 0
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 1 wrote 7
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 2 wrote 14
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 3 wrote 21
+  the same two, named the other way round; the same work
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_debug_utils
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 64; current threshold is 262144 bytes
+    warning UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation
+      The required size of the allocation is 64; Current threshold is 1048576 bytes.
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 256; current threshold is 262144 bytes
+  synchronization validation named twice; the two fills
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+  GPU-assisted validation; the shader that writes past the end
+    error VUID-vkCmdDispatch-None-08613
+      Descriptor size is 64 and highest byte accessed was 403; Global invocation ID
+      (x, y, z) = (1, 0, 0 )
+  the same, the descriptor's range 64 bytes of a buffer of 2048: no write leaves it
+    the layer: nothing
+  synchronization validation in VK_LAYER_ENABLES, the manifest's name; the two fills
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+  both names set: VK_LAYER_ENABLES synchronization validation,
+  VK_KHRONOS_VALIDATION_ENABLES debug printf
+  the shader that prints, then the two fills
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1</code></pre>
+<ul>
+<li><strong>Each tool</strong> did what it did in Steps 2 to 5, with no structure and no extension. The deprecated-extension warning is
+  gone, and so is the debugging warning for <code>VK_EXT_validation_features</code>: that extension was not asked for.</li>
+<li><strong>The order, and asking twice</strong>: the two names joined by a comma, then the other way round, gave the same messages in
+  the same order; synchronization validation named twice gave the one hazard.</li>
+<li><strong>GPU-assisted validation</strong> reported the same write as in Step 3. When the descriptor covered only the first 64 bytes
+  of a buffer of 2048, so that every write stayed inside the buffer's own memory, it reported nothing, though
+  invocations 1 to 3 still tried to write past the descriptor's 64 bytes.</li>
+<li><strong>The manifest's name</strong>: the layer's manifest, <code>VkLayer_khronos_validation.json</code>, names this setting's variable
+  <code>VK_LAYER_ENABLES</code>. Alone, it worked. With both set, the layer read
+  <code>VK_LAYER_ENABLES</code> and not <code>VK_KHRONOS_VALIDATION_ENABLES</code>: the hazard the first asked for was reported, and the
+  prints the second asked for never came.</li>
+</ul>
+<p>So a program that sets <code>VK_KHRONOS_VALIDATION_ENABLES</code> is ignored, without a word, wherever <code>VK_LAYER_ENABLES</code> is set.</p>
+<p>Layer 1.4.357, the same cases:</p>
+<pre><code>6. No VkValidationFeaturesEXT, nor its extension: the tools named in the environment
+   variable VK_KHRONOS_VALIDATION_ENABLES, set before the instance is made
+  VK_EXT_validation_features listed by the loader: no; by the layer: yes
+  synchronization validation and best practices; the two fills, then the allocation
+    warning VALIDATION-SETTINGS
+    warning BestPractices-vkBindBufferMemory-small-dedicated-allocation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  debug printf; the shader that prints
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 0
+      wrote 0
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 1
+      wrote 7
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2
+      wrote 14
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
+      wrote 21
+  the same two, named the other way round; the same work
+    warning VALIDATION-SETTINGS
+    warning BestPractices-vkBindBufferMemory-small-dedicated-allocation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  synchronization validation named twice; the two fills
+    warning VALIDATION-SETTINGS
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  GPU-assisted validation; the shader that writes past the end
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)
+  the same, the descriptor's range 64 bytes of a buffer of 2048: no write leaves it
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 2048 bytes, 64 bytes were bound, and the highest out of bounds access
+      was at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 2048 bytes, 64 bytes were bound, and the highest out of bounds access
+      was at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 2048 bytes, 64 bytes were bound, and the highest out of bounds access
+      was at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)
+  synchronization validation in VK_LAYER_ENABLES, the manifest's name; the two fills
+    warning VALIDATION-SETTINGS
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  both names set: VK_LAYER_ENABLES synchronization validation,
+  VK_KHRONOS_VALIDATION_ENABLES debug printf
+  the shader that prints, then the two fills
+    warning VALIDATION-SETTINGS
+    error SYNC-HAZARD-WRITE-AFTER-WRITE</code></pre>
+<p><strong>Each tool</strong> did what it did on this version in Steps 2 to 5, so the variable still works. At every instance made
+with it came a <code>VALIDATION-SETTINGS</code> warning; case 10 printed one whole:</p>
+<pre><code>  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): Application is using deprecated "enables" (VK_LAYER_ENABLES)
+    layer settings.\nDeprecated settings and new settings cannot be mixed, and
+    deprecated ones take precedence. Consider only using the new settings:\n 
+    Deprecated: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT | New:
+    "validate_sync" (VK_LAYER_VALIDATE_SYNC=1)\n</code></pre>
+<p>The variable set was <code>VK_KHRONOS_VALIDATION_ENABLES</code>, and the warning names <code>VK_LAYER_ENABLES</code>: to this version they
+are one setting, deprecated, with a new one for each tool (<code>VK_LAYER_VALIDATE_SYNC=1</code> for synchronization validation).
+The framework keeps the old variable, which both versions read: Lesson 107, Step 4 measured the new
+<code>VK_LAYER_PRINTF_ENABLE</code> under 1.3.275, and nothing was heard.</p>
+<p><strong>GPU-assisted validation</strong> reported the writes past the descriptor's 64 bytes in a buffer of 2048 too ("size is 2048
+bytes, 64 bytes were bound"), which 1.3.275 did not: this version checks against the range the descriptor gives, as
+the specification's rule (06936) is worded, and not only against the buffer's memory.</p>
+<p><strong>The manifest's name</strong>: with both set, <code>VK_LAYER_ENABLES</code> still won. The hazard came, the prints did not.</p>
+<p>Every line above names a message by its <span class="no-term">ID</span>, and the measurement read it from the callback data's
+<code>pMessageIdName</code>, a field of its own beside the text, <code>pMessage</code>. What the text holds differs by version. Case 7
+printed three messages whole, as <code>pMessage</code> holds them. Layer 1.3.275:</p>
+<pre><code>7. Three messages whole, as the callback's pMessage holds them, broken at a space here
+  synchronization validation, debug printf and best practices
+    Validation Error: [ SYNC-HAZARD-WRITE-AFTER-WRITE ] Object 0: handle =
+    0x60000000006, type = VK_OBJECT_TYPE_BUFFER; | MessageID = 0x5c0ec5d6 |
+    vkCmdFillBuffer():  Hazard WRITE_AFTER_WRITE for dstBuffer VkBuffer
+    0x60000000006[]. Access info (usage: SYNC_COPY_TRANSFER_WRITE, prior_usage:
+    SYNC_COPY_TRANSFER_WRITE, write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1,
+    reset_no: 1).
+
+    Validation Information: [ WARNING-DEBUG-PRINTF ] | MessageID = 0x76589099 |
+    vkQueueSubmit():  invocation 2 wrote 14
+
+    Validation Performance Warning: [
+    UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation ] | MessageID =
+    0xdc18ad6b | vkAllocateMemory():  Allocating a VkDeviceMemory of size 256. This is
+    a very small allocation (current threshold is 262144 bytes). You should make large
+    allocations and sub-allocate from one large VkDeviceMemory.</code></pre>
+<p>The <span class="no-term">ID</span> is in the text too, between square brackets, with a space inside each. After the <code>MessageID</code>'s bar comes the name of the call the layer
+was in, two spaces, and then what the layer has to say; for printf, the shader's words and nothing after them. (The handle,
+<code>0x60000000006</code> here, is this run's: yours may be another number.) Layer 1.4.357:</p>
+<pre><code>7. Three messages whole, as the callback's pMessage holds them, broken at a space here
+  synchronization validation, debug printf and best practices
+    vkCmdFillBuffer(): WRITE_AFTER_WRITE hazard detected. vkCmdFillBuffer writes to
+    dstBuffer VkBuffer 0x90000000009, which was previously written by another
+    vkCmdFillBuffer command. \nNo sufficient synchronization is present to ensure that
+    a write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT does not
+    conflict with a prior write of the same type at the same stage.\nBuffer access
+    region: {\n  offset = 0\n  size = 64\n}\n
+
+    vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2 wrote 14
+</code></pre>
+<p>No <span class="no-term">ID</span> in the text at all, and no <code>MessageID</code>: the call's name, then the layer's words, over several lines (each line
+break written <code>\n</code> here). The best practices message is not there because this version did not send it (Step 5). So
+the <span class="no-term">ID</span> can be read from the text on one version only, and from <code>pMessageIdName</code> on both. Lesson 10's messenger
+hands on the text alone, so the framework needs one that hands on both: Step 9's <code>LayerListener</code>.</p>
+<p>One message every measurement above filtered out: the layer's own status message, sent at <code>vkCreateInstance</code>, which
+lists the tools it turned on. Case 8 printed it. Layer 1.3.275's, its <span class="no-term">ID</span> <code>WARNING-CreateInstance-status-message</code>,
+is four lines; its list of tools is the one line <code>Current Enables:</code>, which is all the measurement printed:</p>
+<pre><code>8. The layer's status message at vkCreateInstance: the tools it turned on
+  nothing in the environment
+    Current Enables: None.
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES
+    Current Enables: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION.
+  debug printf in VK_KHRONOS_VALIDATION_ENABLES
+    Current Enables: VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT.</code></pre>
+<p>Layer 1.4.357's, its <span class="no-term">ID</span> <code>CURRENT-VALIDATION-ENABLED</code>, is a list, a tool a line, each line beginning with two spaces:</p>
+<pre><code>8. The layer's status message at vkCreateInstance: the tools it turned on
+  nothing in the environment
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  - Stateless
+    Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n
+
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES
+    warning VALIDATION-SETTINGS
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  -
+    Synchronization\n  - Stateless Parameter\n  - Object lifetime\n  - Thread Safety\n
+     - Handle Wrapping\n
+
+  debug printf in VK_KHRONOS_VALIDATION_ENABLES
+    warning VALIDATION-SETTINGS
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  - Stateless
+    Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n  - Debug
+    Printf\n
+
+    warning WARNING-Setting-Limit-Adjusted</code></pre>
+<p>Layer 1.4.357's source sends it with the severity <code>INFO</code> (<code>LogInfo</code>, in <code>layers/chassis/chassis_manual.cpp</code>); the
+measurement printed no severity for it, on either version.</p>
+<p>It is the plainest way to ask the layer which tools it is running: no mistake has to be made to find out. (In
+1.3.275's line the synchronization name ends without <code>_EXT</code> and the printf one with it; 1.4.357's spells
+"Validaiton". Both are the layer's spelling.)</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · What the framework decides, and one file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · What the framework decides, and one file">
+<h3><span class="num">Step 7</span>What the framework decides, and one file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>Each tool asked for once</strong>, in one fixed order, so that the same tools always make the same variable.</li>
+<li><strong>Debug printf with GPU-assisted validation refused before the instance is made</strong>: printf is left out of the plan
+  and said as a problem with layer 1.3.275's VUID, and the request is refused until it is made again without printf.
+  Layer 1.3.275 itself turned printf off and ran on, saying so only in a message (Step 5; in case 9 the process then
+  crashed). Layer 1.4.357 runs the two together; the rule is for the older version, and costs the newer one the
+  prints.</li>
+<li><strong>Asked for in the environment</strong>, set before the instance is made and cleared after by the caller, with an empty plan, so that the next instance in
+  the process does not get the tools by accident.</li>
+<li><strong>Refused under <code>VK_LAYER_ENABLES</code></strong>: when it is set and names other tools, the request is refused, rather than set
+  and then ignored by the layer without a word.</li>
+<li><strong>A listener of its own</strong>: a second messenger, made on the instance, that hands on each message with its <span class="no-term">ID</span>, from
+  <code>pMessageIdName</code>, which both versions give. Then the tool the <span class="no-term">ID</span> names, and a printf's own words, from either
+  version's text.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Debug/LayerTools.cpp</code> (new)</td>
+<td>which tools, and asking for them; hearing and reading what they say</td>
+<td>8 to 9</td>
+</tr>
+</tbody>
+</table>
+<p>The file's functions go in the module's namespace, <code>FRG::Debug</code>, which <code>LayerTools.hpp</code> declares them in. The file
+starts with the module's <code>Pch.hpp</code>, then <code>Debug/LayerTools.hpp</code>, and has two <code>using</code> lines: one for <code>FRG::Core</code>, for
+<code>Result</code>, <code>Error</code> and <code>UniqueHandle</code>; one for <code>FRG::Devices</code>, for <code>Instance</code> and <code>MessageSeverity</code>.</p>
+<p><code>LayerTools.hpp</code> is given, with <code>LayerTool</code>, <code>LayerToolPlan</code>, <code>LayerMessage</code> and the class <code>LayerListener</code> declared.
+Run <code>TestEngine.bat 109</code> (Linux: <code>./TestEngine.sh 109</code>) before writing anything. All 7 tests wait:</p>
+<pre><code>Lesson 109 · The validation layer's other tools
+
+<span class="waiting">  waiting   Each tool is asked for once, and printf not with GPU-assisted validation</span>
+            for PlanLayerTools(std::span&lt;LayerTool const&gt;), in src/Debug/LayerTools.cpp
+<span class="waiting">  waiting   The environment variable names the tools, joined by commas</span>
+            for PlanLayerTools(std::span&lt;LayerTool const&gt;), in src/Debug/LayerTools.cpp
+<span class="waiting">  waiting   Tools asked for while VK_LAYER_ENABLES names others are refused</span>
+            for RequestLayerTools(LayerToolPlan const&amp;), in src/Debug/LayerTools.cpp
+<span class="waiting">  waiting   A message's ID says which tool sent it, and a printf message what the shader printed</span>
+            for ToolOf(std::string_view), in src/Debug/LayerTools.cpp
+<span class="waiting">  waiting   A listener hears each message with its ID, of the severities asked, until it is gone</span>
+            for LayerListener::Create(Instance const&amp;, unsigned int, std::function&lt;void (LayerMessage const&amp;)&gt;), in src/Debug/LayerTools.cpp
+<span class="waiting">  waiting   Synchronization validation asked for in the environment is what the layer turns on</span>
+            for PlanLayerTools(std::span&lt;LayerTool const&gt;), in src/Debug/LayerTools.cpp
+<span class="waiting">  waiting   Debug printf asked for in the environment brings back what the shader printed</span>
+            for PlanLayerTools(std::span&lt;LayerTool const&gt;), in src/Debug/LayerTools.cpp
+
+  0 of 7 passing.  7 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Asking for the tools</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-build-it">Part 2 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Asking for the tools">
+<h3><span class="num">Step 8</span>Asking for the tools</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>LayerToolPlan PlanLayerTools(std::span&lt;const LayerTool&gt; tools);   std::string LayerToolEnables(const LayerToolPlan&amp; plan);   Core::Result&lt;void&gt; RequestLayerTools(const LayerToolPlan&amp; plan);</code></div>
+<p class="part-of-step">The job</p><p><code>PlanLayerTools</code> turns the tools a caller asks for into a <code>LayerToolPlan</code>: the validation feature to enable for each,
+and the problems with the request, each one a sentence. <code>LayerToolEnables</code> writes a plan's enables as the text the
+layer reads from its environment variable. <code>RequestLayerTools</code> puts that text into <code>VK_KHRONOS_VALIDATION_ENABLES</code> for
+the instances made after it, until an empty plan clears it, and refuses, setting nothing, when the plan has
+problems or when the layer would not read it. They go in the new file <code>frg/src/Debug/LayerTools.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The variable, not a structure.</strong> The layer reads the tools from <code>VK_KHRONOS_VALIDATION_ENABLES</code> when an instance
+   is made: the enables' names, joined by commas (Step 6). It needs no structure in the instance's chain and no
+   extension: one call before the instance is made is enough. (Set from outside, the same variable gives the tools to
+   a program that was never written to ask for them, without a rebuild.)</li>
+<li><strong>The same tools, the same plan.</strong> The layer read the tools in any order, named once or twice (Step 6). So the plan
+   asks about each tool once, in <code>LayerTool</code>'s order (synchronization, GPU-assisted, debug printf, best practices),
+   and the same tools always make the same plan and the same text: something a test can compare.</li>
+<li><strong>Printf with GPU-assisted validation: left out, and said.</strong> Layer 1.3.275 turned printf off itself when both were
+   asked for, saying so only in a message, and in case 9 the process then crashed when the shader that prints was run
+   (Step 5). Its specification forbade the pair (VUID 02968); 1.4.357's has no such rule, and its layer ran both. A
+   plan that is safe on both versions leaves printf out and adds a problem naming the VUID. <code>RequestLayerTools</code> then
+   refuses that plan, as point 5 says, so the caller sees the problem before any instance exists, and asks again
+   without printf. On 1.4.357, where the layer runs both, the rule costs the prints.</li>
+<li><strong>The text.</strong> <code>LayerToolEnables</code> writes each enable's whole name, in the plan's order, with a comma between two
+   names and nothing before the first or after the last.</li>
+<li><strong>A plan with problems is not set.</strong> It is not what was asked for, and setting part of it would run the next
+   instance with tools no one expected, without a word. So <code>RequestLayerTools</code> returns an <code>Error</code> (Lesson 10) holding
+   the first problem before it touches the environment.</li>
+<li><strong><code>VK_LAYER_ENABLES</code> comes first.</strong> The layer reads that variable, its manifest's name, in place of the framework's
+   when both are set (Step 6), so tools asked for while it names others would not run, and nothing would say so. The
+   request is refused instead; not overwritten, since that variable belongs to whoever set it, and clearing it after
+   the instance would take it from every later instance too. When it holds the very same text, or nothing is asked
+   for, nothing is lost, and the request goes ahead.</li>
+<li><strong>Set, or removed.</strong> The variable outlives the instance: every instance made later in the process would get the
+   tools. So an empty plan removes it, and any other plan replaces what was there. Windows has no <code>setenv</code>: its
+   <code>_putenv_s</code> sets a variable, and removes it when given an empty value.</li>
+</ol>
+<p>The figure is both paths, the plan and the request.</p>
+<div class="fig"><!-- diagram:l109-plan -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l109-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">asked for: BestPractices, Synchronization, Synchronization</text>
+  <rect x="20" y="28" width="330" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="185.0" y="52.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">PlanLayerTools</text>
+  <text x="185.0" y="67.0" text-anchor="middle" font-size="11" fill="#1A365D">each tool once, in LayerTool&#x27;s order:</text>
+  <text x="185.0" y="82.0" text-anchor="middle" font-size="11" fill="#1A365D">SYNCHRONIZATION_VALIDATION, BEST_PRACTICES</text>
+  <text x="20" y="128" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">asked for: DebugPrintf, GpuAssisted</text>
+  <rect x="20" y="138" width="330" height="70" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="185.0" y="162.0" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">PlanLayerTools</text>
+  <text x="185.0" y="177.0" text-anchor="middle" font-size="11" fill="#742A2A">enables: GPU_ASSISTED</text>
+  <text x="185.0" y="192.0" text-anchor="middle" font-size="11" fill="#742A2A">problems: debug printf left out ... 02968</text>
+  <line x1="352" y1="63" x2="400" y2="63" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l109-plan)"/>
+  <rect x="402" y="28" width="338" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="571.0" y="52.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">RequestLayerTools</text>
+  <text x="571.0" y="67.0" text-anchor="middle" font-size="11" fill="#1C4532">VK_KHRONOS_VALIDATION_ENABLES =</text>
+  <text x="571.0" y="82.0" text-anchor="middle" font-size="11" fill="#1C4532">the names, joined by commas</text>
+  <line x1="352" y1="173" x2="400" y2="173" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l109-plan)"/>
+  <rect x="402" y="138" width="338" height="70" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="571.0" y="162.0" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">RequestLayerTools</text>
+  <text x="571.0" y="177.0" text-anchor="middle" font-size="11" fill="#742A2A">InvalidArgument, the problem&#x27;s text;</text>
+  <text x="571.0" y="192.0" text-anchor="middle" font-size="11" fill="#742A2A">nothing set</text>
+  <text x="20" y="238" text-anchor="start" font-size="12" fill="#2D3748">The layer reads the variable when an instance is made: set it before InstanceBuilder::Build, and clear it</text>
+  <text x="20" y="256" text-anchor="start" font-size="12" fill="#2D3748">after (an empty plan), so that the next instance in the process does not get the tools too.</text>
+  <text x="20" y="284" text-anchor="start" font-size="12" fill="#2D3748">Tools asked for while VK_LAYER_ENABLES names others: NotSupported, nothing set. The layer would read that one.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new file <code>LayerTools.cpp</code>, in <code>PlanLayerTools</code>: start an empty <code>LayerToolPlan</code>. Go through the four tools in
+   <code>LayerTool</code>'s order, asking for each whether it is among the tools given.</li>
+<li>Synchronization asked for: add <code>VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT</code> to the enables.
+   GPU-assisted asked for: add <code>VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT</code>.</li>
+<li>Debug printf asked for: if GPU-assisted was asked for too, add the problem
+   <code>"debug printf left out: layer 1.3.275 turns it off with GPU-assisted validation (VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968, in its specification)"</code>;
+   otherwise add <code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code>.</li>
+<li>Best practices asked for: add <code>VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT</code>. Return the plan.</li>
+<li>In <code>LayerToolEnables</code>: for each enable of the plan, in order, add its whole name to a text, with <code>","</code> before every
+   name but the first. Write the four names out yourself: nothing in the engine gives an enable's name. Return the
+   text, empty for a plan with no enables.</li>
+<li>In <code>RequestLayerTools</code>: if the plan has problems, return an error with <code>ErrorCode::InvalidArgument</code> and the first
+   problem as its detail.</li>
+<li>Make the plan's text with <code>LayerToolEnables</code>, and read <code>VK_LAYER_ENABLES</code> with <code>std::getenv</code>. If the text is not
+   empty, and that variable is set, not empty, and not the same text, return an error with <code>ErrorCode::NotSupported</code>
+   and the detail <code>"VK_LAYER_ENABLES is set to "</code>, the variable's value, then
+   <code>", which the layer reads in place of VK_KHRONOS_VALIDATION_ENABLES: the tools asked for would not run"</code>.</li>
+<li>Otherwise set <code>VK_KHRONOS_VALIDATION_ENABLES</code>. On Windows (<code>_WIN32</code> defined), give <code>_putenv_s</code> the name and the
+   text. Elsewhere, remove the variable with <code>unsetenv</code> when the text is empty, or set it with <code>setenv</code>, replacing
+   what was there. Return success.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each tool asked for gives one enable, in <code>LayerTool</code>'s order (synchronization, GPU-assisted, debug printf, best practices), however often and in whatever order it was asked</strong></td><td style="padding:4px 8px">the header: "The enables for tools, each once, in LayerTool's order". Step 6: the tools named the other way round, or one named twice, made the layer do the same. The test asks for best practices, synchronization and synchronization, and expects exactly synchronization then best practices, and no problems. Best practices put first is caught (<a href="renders/109/mutations.out"><code>renders/mutations.out</code></a>, "8 plan: best practices first"), and so is synchronization never added ("8 plan: sync never added").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the enables are <code>VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT</code>, <code>..._GPU_ASSISTED_EXT</code>, <code>..._DEBUG_PRINTF_EXT</code> and <code>..._BEST_PRACTICES_EXT</code></strong></td><td style="padding:4px 8px">Step 6 set the variable to these very names, and each tool ran. The test expects printf alone to plan <code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code>, GPU-assisted alone to give its name, and nothing asked for to plan nothing. Printf planned as GPU-assisted is caught ("8 plan: printf planned as GPU-assisted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>debug printf with GPU-assisted validation: printf left out, GPU-assisted kept, and one problem that names VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968</strong></td><td style="padding:4px 8px">the header: "Debug printf with GPU-assisted validation is a problem ending with VUID 02968, and printf is left out: the layer itself left it out". That VUID is in the specification of 1.3.275, and gone from 1.4.357's (Step 5). The test expects the GPU-assisted enable alone and one problem holding "02968". Printf kept is caught ("8 plan: printf kept with GPU-AV").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>LayerToolEnables</code> gives each enable's whole name, in the plan's order, joined by <code>","</code> with nothing before the first or after the last, and <code>""</code> for no enables</strong></td><td style="padding:4px 8px">the header: "their names, joined by commas". Step 6: two names joined by a comma turned both tools on. The test compares the whole text, "VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT,VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT", and expects an empty plan to give an empty one. Semicolons are caught ("8 enables: semicolons"), and so is a name cut short ("8 enables: GPU-assisted misspelt").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the tools go in the variable <code>VK_KHRONOS_VALIDATION_ENABLES</code></strong></td><td style="padding:4px 8px">the header: <code>RequestLayerTools</code> "Sets VK_KHRONOS_VALIDATION_ENABLES to the plan's enables, for the next instance made in this process". Step 6: the variable needs no structure and no extension. The synchronization test asks for synchronization, makes an instance, and expects the layer's status message to list it (Step 6, case 8). Nothing set is caught ("8 request: never set"), and so is a variable the layer does not read ("8 request: a name the layer does not read").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a plan with problems: <code>InvalidArgument</code>, with its first problem as the detail, and nothing set</strong></td><td style="padding:4px 8px">the header: "InvalidArgument when the plan has problems ... Nothing is set then". The test clears the variable, requests the printf-and-GPU-assisted plan, expects <code>InvalidArgument</code>, and expects the variable still unset. The problems ignored are caught ("8 request: problems ignored"), and so is a variable set before the refusal ("8 request: set, then refused").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>tools asked for while <code>VK_LAYER_ENABLES</code> is set, not empty, and not the same text: <code>NotSupported</code>, with a detail that names <code>VK_LAYER_ENABLES</code> and its value, and nothing set</strong></td><td style="padding:4px 8px">the header: "NotSupported when the plan asks for tools and VK_LAYER_ENABLES is set to other ones ... Nothing is set then". Step 6: the layer reads that variable first, so the framework's would be ignored without a word. The test sets it to synchronization, asks for printf, and expects <code>NotSupported</code>, a detail that names <code>VK_LAYER_ENABLES</code>, and nothing set. Not looking at it is caught ("8 request: VK_LAYER_ENABLES not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>when <code>VK_LAYER_ENABLES</code> names the very same tools, or the plan is empty, the request goes ahead</strong></td><td style="padding:4px 8px">the same tools run either way, and an empty plan only clears the framework's own variable. The test, with <code>VK_LAYER_ENABLES</code> set to synchronization, expects a synchronization plan and an empty plan both to succeed. Refusing the same tools is caught ("8 request: refused under the same tools").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an empty plan removes the variable; any other sets it, replacing what was there</strong></td><td style="padding:4px 8px">the header: "an empty plan clears it". The variable outlives the instance: every instance made later in the process would get the tools. The tests clear it right after <code>Build</code>, and the test of a refused plan expects <code>std::getenv</code> to give null, not an empty text. An empty value set in place of removing it is caught ("8 request: an empty plan sets an empty value").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>on Windows <code>_putenv_s</code>, elsewhere <code>setenv</code> and <code>unsetenv</code></strong></td><td style="padding:4px 8px">Windows has no <code>setenv</code>, and <code>_putenv_s</code> with an empty value removes the variable. The header: "Only setenv was run for this course: the Windows branch, _putenv_s, was not". No mutation can reach the Windows branch here: it is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Each tool is asked for once, and printf not with GPU-assisted validation</span></li><li><span class="no-term">The environment variable names the tools, joined by commas</span></li><li><span class="no-term">Tools asked for while VK_LAYER_ENABLES names others are refused</span></li><li><span class="no-term">Synchronization validation asked for in the environment is what the layer turns on</span></li></ul><p>The synchronization test needs a GPU and the validation layer; without them it is skipped, and says so. It reads the layer's status message at <code>vkCreateInstance</code>, not a hazard: a hazard made inside the test process left layer 1.3.275 unstable (Step 10).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::find</code> over <code>tools</code> says whether one tool was asked for; ask it four times, in <code>LayerTool</code>'s order. <code>std::getenv</code>
+returns null for a variable that is not set. <code>setenv(name, value, 1)</code> overwrites; <code>unsetenv(name)</code> removes. For the
+Windows branch, <code>#if defined(_WIN32)</code>, with the other branch under <code>#else</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>PlanLayerTools(tools):
+    asked(t) = t is in tools
+    plan = {}
+    if asked(Synchronization): add SYNCHRONIZATION_VALIDATION
+    if asked(GpuAssisted):     add GPU_ASSISTED
+    if asked(DebugPrintf):
+        if asked(GpuAssisted): add the problem &quot;debug printf left out:
+                               ... (VUID-...-02968, in its specification)&quot;
+        else:                  add DEBUG_PRINTF
+    if asked(BestPractices):   add BEST_PRACTICES
+    return plan
+
+LayerToolEnables(plan):
+    each enable&#x27;s whole name, in order, joined by &quot;,&quot;
+
+RequestLayerTools(plan):
+    if plan has problems: return Error(InvalidArgument, first problem)
+    enables = LayerToolEnables(plan)
+    other = getenv(&quot;VK_LAYER_ENABLES&quot;)
+    if enables is not empty and other is set, not empty, and != enables:
+        return Error(NotSupported, &quot;VK_LAYER_ENABLES is set to &quot; + other
+               + &quot;, which the layer reads in place of
+               VK_KHRONOS_VALIDATION_ENABLES: the tools asked for would
+               not run&quot;)
+    Windows:   _putenv_s(&quot;VK_KHRONOS_VALIDATION_ENABLES&quot;, enables)
+    elsewhere: if enables is empty: unsetenv(...)
+               else: setenv(..., enables, 1)
+    return success</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/LayerTools.cpp</code></p><pre><code>LayerToolPlan PlanLayerTools(std::span&lt;const LayerTool&gt; tools)
+{
+    auto asked = [&amp;](LayerTool t) { return std::find(tools.begin(), tools.end(), t) != tools.end(); };
+    LayerToolPlan plan;
+    if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);
+    if (asked(LayerTool::GpuAssisted)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);
+    if (asked(LayerTool::DebugPrintf))
+    {
+        if (asked(LayerTool::GpuAssisted))   // layer 1.3.275 turns printf off itself; say so, and leave it out
+            plan.problems.push_back("debug printf left out: layer 1.3.275 turns it off with GPU-assisted validation "
+                                    "(VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968, in its specification)");
+        else
+            plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);
+    }
+    if (asked(LayerTool::BestPractices)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);
+    return plan;
+}
+
+std::string LayerToolEnables(const LayerToolPlan&amp; plan)
+{
+    std::string text;
+    for (const VkValidationFeatureEnableEXT e : plan.enables)
+    {
+        const char* name = e == VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT ? "VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT"
+                           : e == VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT              ? "VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT"
+                           : e == VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT              ? "VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT"
+                                                                                             : "VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT";
+        text += (text.empty() ? "" : ",") + std::string(name);
+    }
+    return text;
+}
+
+Result&lt;void&gt; RequestLayerTools(const LayerToolPlan&amp; plan)
+{
+    if (!plan.problems.empty()) return Error(ErrorCode::InvalidArgument, plan.problems.front());
+    const std::string enables = LayerToolEnables(plan);
+    const char* manifest = std::getenv("VK_LAYER_ENABLES");   // read by the layer in place of this framework's variable
+    if (!enables.empty() &amp;&amp; manifest != nullptr &amp;&amp; *manifest != '\0' &amp;&amp; enables != manifest)
+        return Error(ErrorCode::NotSupported, "VK_LAYER_ENABLES is set to " + std::string(manifest) +
+                                                  ", which the layer reads in place of VK_KHRONOS_VALIDATION_ENABLES: "
+                                                  "the tools asked for would not run");
+#if defined(_WIN32)
+    _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());          // an empty value removes it
+#else
+    if (enables.empty()) unsetenv("VK_KHRONOS_VALIDATION_ENABLES");
+    else setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);
+#endif
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 7 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Each tool is asked for once, and printf not with GPU-assisted validation</span>
+<span class="ok">  ok        The environment variable names the tools, joined by commas</span>
+<span class="ok">  ok        Tools asked for while VK_LAYER_ENABLES names others are refused</span>
+<span class="ok">  ok        Synchronization validation asked for in the environment is what the layer turns on</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Hearing and reading what the tools say</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Hearing and reading what the tools say">
+<h3><span class="num">Step 9</span>Hearing and reading what the tools say</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;LayerListener&gt; Create(const Devices::Instance&amp; instance, VkDebugUtilsMessageSeverityFlagsEXT severities, LayerMessageCallback callback);   std::optional&lt;LayerTool&gt; ToolOf(std::string_view messageId) noexcept;   std::string PrintfText(const LayerMessage&amp; message);</code></div>
+<p class="part-of-step">The job</p><p><code>LayerListener::Create</code> makes a messenger of its own on an instance, which hands each message of the severities asked
+for to <code>callback</code> as a <code>LayerMessage</code>: its severity, its <span class="no-term">ID</span> and its text. It refuses a null callback, no severity,
+and an instance without <code>VK_EXT_debug_utils</code>. Its deleter, <code>MessengerDeleter</code>, destroys the messenger with the
+listener. <code>ToolOf</code> says which tool a message <span class="no-term">ID</span> comes from, when the <span class="no-term">ID</span> says. <code>PrintfText</code> gives back the words a
+shader printed, from a printf message in either <span class="no-term">layout</span> Step 6 measured, and an empty string from any other.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The <span class="no-term">ID</span> is the part to trust.</strong> The layer's messages carry their <span class="no-term">ID</span> in the callback data's
+   <code>pMessageIdName</code>, beside the text, on both versions (a message may come with none: point 5); in the text itself
+   only on 1.3.275 (Step 6). Lesson 10's messenger, the one
+   <code>Instance::Create</code> makes (its callback is Lesson 10's Step 24), hands on the severity and the text alone. So the listener is a second
+   messenger on the same instance that hands on both. A second messenger changes nothing for the first: each is given
+   every message its own severities and types ask for.</li>
+<li><strong>Made after the instance.</strong> A messenger is made on an instance, so a listener cannot hear what the layer says
+   while the instance is being made, the status message among it (Step 6): that reaches only Lesson 10's messenger,
+   which is chained into the instance's creation.</li>
+<li><strong>Refuse what cannot work.</strong> A listener with no callback cannot be called, and one with no severity hears nothing:
+   both are mistakes in the caller's code. The command that makes a messenger belongs to <code>VK_EXT_debug_utils</code>, and
+   <code>vkGetInstanceProcAddr</code> gives null for it on an instance made without that extension (the specification's table
+   for it: <code>NULL</code> in "any other case, not covered above"). The listener says why, rather than calling through null.</li>
+<li><strong>The callback on the heap.</strong> A messenger keeps one pointer for you, its user data, and gives it back with every
+   message. Point it at the callback, and keep the callback on the heap: moving the listener then moves the owner,
+   not the thing pointed at. The header declares the callback before the messenger, so when the listener is destroyed
+   the callback goes after the messenger, and the layer never calls a callback that is gone.</li>
+<li><strong>Each message as a <code>LayerMessage</code>.</strong> The severity bit becomes a <code>MessageSeverity</code> (error, then warning, then info,
+   anything else verbose: the order of Lesson 10's own messenger); the <span class="no-term">ID</span> and the text are copied when they are
+   there, since a message may come with no <span class="no-term">ID</span>. The callback returns <code>VK_FALSE</code>, as the specification asks of an
+   application: a listener only listens. (Lesson 108 measured what <code>VK_TRUE</code> does to a call.)</li>
+<li><strong>The messenger owned.</strong> <code>UniqueHandle</code> (Lesson 01: it calls its deleter when it holds a handle and is destroyed)
+   keeps the messenger, with a deleter that holds the instance's handle, looks the destroy command up on it and calls
+   it: Lesson 10's own <code>MessengerDeleter</code> (its Step 24) does the same for the instance's messenger.</li>
+<li><strong>Reading: the <span class="no-term">ID</span> names the tool.</strong> Synchronization's begin with <code>SYNC-</code>; best practices' hold <code>BestPractices</code>
+   (after <code>UNASSIGNED-</code> on 1.3.275, first on 1.4.357); printf's hold <code>DEBUG-PRINTF</code>. A VUID is no tool: GPU-assisted
+   validation reports with VUIDs, as the core checks do (Step 3), and nothing in the <span class="no-term">ID</span> tells the two apart.</li>
+<li><strong>Reading a print: the <span class="no-term">ID</span> first, then the <span class="no-term">layout</span>.</strong> Only a shader's print has words to give back: its
+   <span class="no-term">ID</span> says so, not the words. Then the words are found after a landmark that differs by version: 1.4.357's
+   <code>DebugPrintf:</code> line, looked for first, or 1.3.275's bar after the <code>MessageID</code>, with the call the layer names before
+   them dropped. Both <span class="no-term">layouts</span> are the layer's, not Vulkan's: a third version may lay its messages out otherwise.</li>
+</ol>
+<p>The figure is one message, the three things a messenger is given of it, and both <span class="no-term">layouts</span> of its text.</p>
+<div class="fig"><!-- diagram:l109-message -->
+<svg viewBox="0 0 760 296" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l109-message" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one message, as a messenger is given it: three things (layer 1.4.357, Step 6, case 7)</text>
+  <rect x="20" y="28" width="170" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="105.0" y="48.6" text-anchor="middle" font-size="10" fill="#2D3748">severity: INFO</text>
+  <rect x="198" y="28" width="250" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="323.0" y="48.6" text-anchor="middle" font-size="10" fill="#1A365D">ID: VVL-DEBUG-PRINTF</text>
+  <rect x="456" y="28" width="278" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="595.0" y="48.6" text-anchor="middle" font-size="10" fill="#1C4532">text: as below</text>
+  <text x="20" y="84" text-anchor="start" font-size="12" fill="#2D3748">A LayerListener hands on all three. The Instance&#x27;s own messenger (Lesson 10) hands on the text alone.</text>
+  <text x="20" y="112" text-anchor="start" font-size="12" fill="#718096">the text, layer 1.4.357: no ID in it</text>
+  <rect x="20" y="120" width="196" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="118.0" y="139.6" text-anchor="middle" font-size="10" fill="#2D3748">vkQueueSubmit(): pSubmits[0]</text>
+  <rect x="224" y="120" width="170" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="309.0" y="139.6" text-anchor="middle" font-size="10" fill="#2D3748">DebugPrintf: line break</text>
+  <rect x="402" y="120" width="150" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="477.0" y="139.6" text-anchor="middle" font-size="10" fill="#1C4532">invocation 2 wrote 14</text>
+  <text x="20" y="176" text-anchor="start" font-size="12" fill="#718096">the text, layer 1.3.275: the ID inside it too</text>
+  <rect x="20" y="184" width="132" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="86.0" y="203.6" text-anchor="middle" font-size="10" fill="#2D3748">Validation Information:</text>
+  <rect x="156" y="184" width="168" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="203.6" text-anchor="middle" font-size="10" fill="#2D3748">[ WARNING-DEBUG-PRINTF ]</text>
+  <rect x="328" y="184" width="160" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="408.0" y="203.6" text-anchor="middle" font-size="10" fill="#2D3748">| MessageID = 0x76589099</text>
+  <rect x="492" y="184" width="114" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="549.0" y="203.6" text-anchor="middle" font-size="10" fill="#2D3748">| vkQueueSubmit():</text>
+  <rect x="610" y="184" width="124" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="672.0" y="203.6" text-anchor="middle" font-size="10" fill="#1C4532">invocation 2 wrote 14</text>
+  <text x="20" y="240" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">ToolOf(ID): SYNC- at its start; BestPractices or DEBUG-PRINTF inside it; a VUID, nothing.</text>
+  <text x="20" y="260" text-anchor="start" font-size="12" fill="#2D3748">PrintfText: a shader&#x27;s print only; after &quot;DebugPrintf:&quot; and its line break, or after the first bar</text>
+  <text x="20" y="278" text-anchor="start" font-size="12" fill="#2D3748">after &quot;MessageID = &quot;, without the call&#x27;s name: a shader that printed &quot;a | b&quot; keeps its own bar.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In an unnamed namespace, a function that turns a severity bit into a <code>MessageSeverity</code>: the error bit
+   <code>MessageSeverity::Error</code>, else the warning bit <code>MessageSeverity::Warning</code>, else the info bit <code>MessageSeverity::Info</code>,
+   else <code>MessageSeverity::Verbose</code>.</li>
+<li>In the same namespace, the messenger's callback, a function with <code>VKAPI_ATTR</code> and <code>VKAPI_CALL</code>: make a
+   <code>LayerMessage</code> with that severity; copy the data's <code>pMessageIdName</code> into its <span class="no-term">ID</span> and its <code>pMessage</code> into its
+   text, each only when the data and that field are not null; call the <code>LayerMessageCallback</code> the user data points at
+   with the message; return <code>VK_FALSE</code>.</li>
+<li>In <code>MessengerDeleter</code>: ask <code>vkGetInstanceProcAddr</code>, with the instance the deleter holds, for
+   <code>vkDestroyDebugUtilsMessengerEXT</code>; if it is found, call it with that instance and the handle.</li>
+<li>In <code>LayerListener::Create</code>: a null callback is an error with <code>ErrorCode::InvalidArgument</code>; so are severities of
+   <code>0u</code>.</li>
+<li>Ask <code>vkGetInstanceProcAddr</code>, with the instance's handle, for <code>vkCreateDebugUtilsMessengerEXT</code>. If it is null,
+   return an error with <code>ErrorCode::NotSupported</code> and the detail
+   <code>"the instance has no VK_EXT_debug_utils: it was made without validation"</code>.</li>
+<li>Make a <code>LayerListener</code>, and move the callback onto the heap, into its <code>callback_</code>.</li>
+<li>Fill a <code>VkDebugUtilsMessengerCreateInfoEXT</code>: the severities given; the general, validation and performance types;
+   your callback function; and the heap callback's address as the user data. Call the create command with the
+   instance's handle.</li>
+<li>If it failed, return an error with <code>ErrorCode::VulkanCallFailed</code> that names <code>vkCreateDebugUtilsMessengerEXT</code> and
+   carries its result. Otherwise put the messenger into <code>messenger_</code>, a <code>UniqueHandle</code> with a <code>MessengerDeleter</code>
+   holding the instance's handle, and return the listener.</li>
+<li>In <code>ToolOf</code>: an <span class="no-term">ID</span> that starts with <code>"SYNC-"</code> is <code>LayerTool::Synchronization</code>; one that holds <code>"BestPractices"</code>
+   is <code>LayerTool::BestPractices</code>; one that holds <code>"DEBUG-PRINTF"</code> is <code>LayerTool::DebugPrintf</code>; anything else is no
+   tool.</li>
+<li>In <code>PrintfText</code>: when the message's <span class="no-term">ID</span> is neither <code>"WARNING-DEBUG-PRINTF"</code> nor <code>"VVL-DEBUG-PRINTF"</code>, return an
+    empty text.</li>
+<li>When the text holds <code>"DebugPrintf:"</code> followed by a line break, return everything after that line break.</li>
+<li>Otherwise find <code>"MessageID = "</code>, then the first <code>"| "</code> after it; with either missing, return an empty text. Take
+    everything after that bar and its space.</li>
+<li>If that starts with <code>"vk"</code> and holds <code>"(): "</code>, drop everything up to and including the first <code>"(): "</code>. Drop the
+    spaces at the front, and return the rest.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a null callback, or no severity, is <code>InvalidArgument</code></strong></td><td style="padding:4px 8px">the header: "InvalidArgument for a null callback or no severity". The listener test expects <code>InvalidArgument</code> for each. Either let through is caught (<a href="renders/109/mutations.out"><code>renders/mutations.out</code></a>, "9 listener: null callback taken", "9 listener: no severity taken").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>vkCreateDebugUtilsMessengerEXT</code> comes from <code>vkGetInstanceProcAddr</code> on the instance; null is <code>NotSupported</code></strong></td><td style="padding:4px 8px">the header: "NotSupported when the instance has no VK_EXT_debug_utils (made without validation)". The specification's table for <code>vkGetInstanceProcAddr</code> gives <code>NULL</code> for a command of an extension the instance did not enable ("any other case, not covered above"). The test makes an instance without validation and expects <code>NotSupported</code>. No check is caught ("9 listener: no function not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the callback is moved onto the heap, and that copy's address is the messenger's <code>pUserData</code></strong></td><td style="padding:4px 8px">the header: "The messenger's user data points here. On the heap, so moving the listener does not move what the messenger points at; declared first, so it is destroyed after the messenger". The test moves the listener, destroys the one moved from, and expects the next message heard. The user data pointed at the function's own parameter is caught: the listener test crashed, with <code>SIGSEGV</code> ("9 listener: user data the parameter, not the heap copy"; that run's whole output is <a href="renders/109/mutation-user-data.txt"><code>renders/mutation-user-data.txt</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the messenger asks for exactly the severities given</strong></td><td style="padding:4px 8px">the header: "for the messages of severities". The test asks for warnings, and while the listener lives sends three warnings and an info message: it expects the three warnings, and not the info message. Every severity asked for is caught ("9 listener: every severity").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the messenger's types are general, validation and performance</strong></td><td style="padding:4px 8px">the header: "of the general, validation and performance types (not DEVICE_ADDRESS_BINDING)", the types that need no other extension. With general alone, the printf test hears no print, "printf messages read: 0": caught ("9 listener: general type only"; that run's whole output is <a href="renders/109/mutation-general-type.txt"><code>renders/mutation-general-type.txt</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a failed <code>vkCreateDebugUtilsMessengerEXT</code> is <code>VulkanCallFailed</code>, naming the call, with its result</strong></td><td style="padding:4px 8px">the header: "the Vulkan error when the messenger is not made". No test makes it fail: another code passes every test ("9 listener: a failed create as NotSupported (passes)"), so it is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the messenger is kept in <code>messenger_</code>, whose <code>MessengerDeleter</code> looks up <code>vkDestroyDebugUtilsMessengerEXT</code> on the instance and calls it when found</strong></td><td style="padding:4px 8px">the header: "the messenger is destroyed with it, before its instance must be". The test sends a message after the listener is gone, and expects it unheard. A messenger never kept, and one never destroyed, are caught ("9 listener: messenger not kept", "9 listener: never destroyed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each message becomes a <code>LayerMessage</code>: the severity bit as <code>MessageSeverity</code> (error, then warning, then info, anything else verbose), <code>pMessageIdName</code> as <code>id</code> and <code>pMessage</code> as <code>text</code>, each only when the data and the field are not null</strong></td><td style="padding:4px 8px">the header: <code>LayerMessage</code> is "the severity; the <span class="no-term">ID</span>, the callback data's pMessageIdName ...; and the text, its pMessage", the <span class="no-term">ID</span> "empty when the layer gave none". The test sends one message with a null <code>pMessageIdName</code> and expects an empty <code>id</code>, and expects the first message's severity <code>Warning</code>, its <code>id</code> and its <code>text</code> exactly. Each left out is caught ("9 listener: <span class="no-term">ID</span> not handed on", "9 listener: text not handed on", "9 listener: severity always info").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the callback returns <code>VK_FALSE</code></strong></td><td style="padding:4px 8px">the specification: "The application should always return VK_FALSE. The VK_TRUE value is reserved for use in layer development." <code>VK_TRUE</code> passes every test ("9 listener: VK_TRUE returned (passes)", run with layer 1.4.357): the listener test's messages are its own, sent with <code>vkSubmitDebugUtilsMessageEXT</code>, and in the printf test the submit still returned <code>VK_SUCCESS</code> and all four prints came back. So it is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ToolOf</code>: an <span class="no-term">ID</span> that starts with "SYNC-" is synchronization; one that holds "BestPractices" is best practices; one that holds "DEBUG-PRINTF" is debug printf; anything else, no tool</strong></td><td style="padding:4px 8px">the header's <code>ToolOf</code>, for both versions' <span class="no-term">IDs</span>: <code>SYNC-HAZARD-WRITE-AFTER-WRITE</code>; <code>UNASSIGNED-BestPractices-...</code> (1.3.275) and <code>BestPractices-...</code> (1.4.357); <code>WARNING-DEBUG-PRINTF</code>, <code>VVL-DEBUG-PRINTF</code> and <code>UNASSIGNED-DEBUG-PRINTF</code>. The test checks each of those, and expects no tool for two VUIDs, <code>CURRENT-VALIDATION-ENABLED</code> and "". Best practices known by 1.3.275's prefix alone is caught ("9 tool: best practices by 1.3.275's prefix only"). Looking for "SYNC" anywhere gives the same answer for every <span class="no-term">ID</span> the layer has (Step 10), so that one is checked only by reading it ("9 tool: sync anywhere (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a VUID is no tool</strong></td><td style="padding:4px 8px">Step 3: GPU-assisted validation reports what a shader did with the core checks' VUIDs, and nothing in such an <span class="no-term">ID</span> tells the two apart, so the header's <code>ToolOf</code> gives no tool for it. The test expects no tool for two VUIDs. Caught ("9 tool: VUIDs called GPU-assisted"). The tool's own setup and internal messages have <span class="no-term">IDs</span> that name it (both libraries hold <code>UNASSIGNED-GPU-Assisted-Validation</code> and <code>WARNING-GPU-Assisted-Validation</code>): <code>ToolOf</code> gives no tool for those either, and no test asks about them.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>PrintfText</code> reads only a message whose <span class="no-term">ID</span> is <code>WARNING-DEBUG-PRINTF</code> or <code>VVL-DEBUG-PRINTF</code>; any other gives ""</strong></td><td style="padding:4px 8px">the header: "from a message whose <span class="no-term">ID</span> is a shader's print ...; empty from any other". Step 5: <code>UNASSIGNED-DEBUG-PRINTF</code> is 1.3.275's setup error, "Setup Error. Detail: ...": <code>ToolOf</code> says debug printf for it, rightly, but no shader printed it. The test gives 1.4.357's printf text under a <code>SYNC-</code> <span class="no-term">ID</span> and expects "". Any <span class="no-term">ID</span> read is caught ("9 printf: any message <span class="no-term">ID</span>"), and so is 1.4.357's <span class="no-term">ID</span> refused ("9 printf: 1.4.357 <span class="no-term">ID</span> not known").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>1.4.357's <span class="no-term">layout</span> is looked for first: when the text holds "DebugPrintf:" and a line break, the words are everything after them</strong></td><td style="padding:4px 8px">the header: "layer 1.4.357's, what follows "DebugPrintf:" and its line break". The test expects "invocation 2 wrote 14" from "vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2 wrote 14", and "a | b\nc", later line breaks kept, from a print of two lines. Not read, or the line break kept, is caught ("9 printf: 1.4.357 <span class="no-term">layout</span> not read", "9 printf: line break kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise 1.3.275's: the words follow the first "| " after "MessageID = "; with either missing, ""</strong></td><td style="padding:4px 8px">the header: "what follows the first "| " after "MessageID = "". The shader's words come after that bar and may hold a bar themselves: from the last bar, a shader that printed "a | b" would give back only "b". The test expects "a | b" back, and "" from a text with neither <span class="no-term">layout</span>. The last bar is caught ("9 printf: last bar").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then, in 1.3.275's <span class="no-term">layout</span> only, when the words start with "vk" and hold "(): ", everything up to and including it goes, and then the spaces at the front</strong></td><td style="padding:4px 8px">the header: "without the call the layer names first ("vkQueueSubmit(): ")". A shader's own words that happen to hold "(): " are left as they are. The test expects "invocation 2 wrote 14" from 1.3.275's "vkQueueSubmit():  invocation 2 wrote 14", and "f(): g" kept whole. The call kept is caught ("9 printf: call kept"), and so is any call stripped ("9 printf: call stripped without vk").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A message&#x27;s <span class="no-term">ID</span> says which tool sent it, and a printf message what the shader printed</span></li><li><span class="no-term">A listener hears each message with its <span class="no-term">ID</span>, of the severities asked, until it is gone</span></li><li><span class="no-term">Debug printf asked for in the environment brings back what the shader printed</span></li></ul><p>The listener test hands the layer messages of its own with <code>vkSubmitDebugUtilsMessageEXT</code>, so no driver is given anything invalid (Step 10). If the printf test reads other than four prints, its message lists every <span class="no-term">ID</span> the listener heard and some of the messages: compare them with Step 6's. Both need a GPU and the validation layer.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The callback's signature is <code>VKAPI_ATTR VkBool32 VKAPI_CALL f(VkDebugUtilsMessageSeverityFlagBitsEXT,
+VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT*, void*)</code>, defined in an unnamed namespace;
+the user data comes back as <code>void*</code>, and <code>static_cast&lt;LayerMessageCallback*&gt;</code> turns it into the callback again. The
+function pointers need <code>reinterpret_cast</code> to <code>PFN_vkCreateDebugUtilsMessengerEXT</code> and
+<code>PFN_vkDestroyDebugUtilsMessengerEXT</code>. <code>std::make_unique&lt;LayerMessageCallback&gt;(std::move(callback))</code> puts it on the
+heap; <code>UniqueHandle&lt;VkDebugUtilsMessengerEXT, MessengerDeleter&gt;(handle, MessengerDeleter{instance.Handle()})</code> owns the
+messenger. <code>std::string_view</code> has <code>starts_with</code>, <code>find</code> (which takes a starting position) and <code>remove_prefix</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>SeverityOf(bit):                          (unnamed namespace)
+    ERROR -&gt; Error, WARNING -&gt; Warning, INFO -&gt; Info, else Verbose
+OnLayerMessage(severity, type, data, user):    (VKAPI_ATTR ... VKAPI_CALL)
+    m = { SeverityOf(severity) }
+    if data and data-&gt;pMessageIdName: m.id = it
+    if data and data-&gt;pMessage:       m.text = it
+    call the LayerMessageCallback that user points at, with m
+    return VK_FALSE
+
+MessengerDeleter(handle):
+    destroy = vkGetInstanceProcAddr(owner,
+                                    &quot;vkDestroyDebugUtilsMessengerEXT&quot;)
+    if destroy: destroy(owner, handle, nullptr)
+
+Create(instance, severities, callback):
+    if not callback:      return Error(InvalidArgument, ...)
+    if severities is 0:   return Error(InvalidArgument, ...)
+    create = vkGetInstanceProcAddr(instance, &quot;vkCreateDebugUtils...&quot;)
+    if not create: return Error(NotSupported, &quot;the instance has no
+                   VK_EXT_debug_utils: it was made without validation&quot;)
+    out.callback_ = the callback, moved onto the heap
+    info = { sType, messageSeverity = severities,
+             messageType = GENERAL | VALIDATION | PERFORMANCE,
+             pfnUserCallback = OnLayerMessage,
+             pUserData = out.callback_&#x27;s address }
+    result = create(instance, &amp;info, nullptr, &amp;messenger)
+    if result is not VK_SUCCESS:
+        return Error(VulkanCallFailed, &quot;vkCreateDebugUtilsMessengerEXT&quot;,
+                     result)
+    out.messenger_ = owns messenger, deleter { instance&#x27;s handle }
+    return out
+
+ToolOf(id):
+    starts with &quot;SYNC-&quot;       -&gt; Synchronization
+    holds &quot;BestPractices&quot;     -&gt; BestPractices
+    holds &quot;DEBUG-PRINTF&quot;      -&gt; DebugPrintf
+    otherwise                 -&gt; nothing
+
+PrintfText(m):
+    if m.id is neither WARNING-DEBUG-PRINTF nor VVL-DEBUG-PRINTF: &quot;&quot;
+    if m.text holds &quot;DebugPrintf:\n&quot;: return everything after it
+    at = where &quot;MessageID = &quot; is;  not found: &quot;&quot;
+    bar = the first &quot;| &quot; after at;  not found: &quot;&quot;
+    words = everything after the bar and its space
+    if words starts with &quot;vk&quot; and holds &quot;(): &quot;:
+        drop everything up to and including the first &quot;(): &quot;
+    drop the spaces at the front of words
+    return words</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/LayerTools.cpp</code></p><pre><code>namespace
+{
+MessageSeverity SeverityOf(VkDebugUtilsMessageSeverityFlagBitsEXT s) noexcept
+{
+    if (s &amp; VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) return MessageSeverity::Error;
+    if (s &amp; VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) return MessageSeverity::Warning;
+    if (s &amp; VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT) return MessageSeverity::Info;
+    return MessageSeverity::Verbose;
+}
+
+VKAPI_ATTR VkBool32 VKAPI_CALL OnLayerMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
+                                              const VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
+{
+    LayerMessage m;
+    m.severity = SeverityOf(severity);
+    if (data &amp;&amp; data-&gt;pMessageIdName) m.id = data-&gt;pMessageIdName;
+    if (data &amp;&amp; data-&gt;pMessage) m.text = data-&gt;pMessage;
+    (*static_cast&lt;LayerMessageCallback*&gt;(user))(m);
+    return VK_FALSE;   // what the specification asks of an application: the call goes on
+}
+} // namespace
+
+void LayerListener::MessengerDeleter::operator()(VkDebugUtilsMessengerEXT handle) const noexcept
+{
+    const auto destroy = reinterpret_cast&lt;PFN_vkDestroyDebugUtilsMessengerEXT&gt;(vkGetInstanceProcAddr(owner, "vkDestroyDebugUtilsMessengerEXT"));
+    if (destroy) destroy(owner, handle, nullptr);
+}
+
+Result&lt;LayerListener&gt; LayerListener::Create(const Instance&amp; instance, VkDebugUtilsMessageSeverityFlagsEXT severities,
+                                            LayerMessageCallback callback)
+{
+    if (!callback) return Error(ErrorCode::InvalidArgument, "a listener needs a callback");
+    if (severities == 0u) return Error(ErrorCode::InvalidArgument, "a listener needs at least one severity");
+    // NULL for a command of an extension the instance did not enable: the specification's table for vkGetInstanceProcAddr.
+    const auto create = reinterpret_cast&lt;PFN_vkCreateDebugUtilsMessengerEXT&gt;(vkGetInstanceProcAddr(instance.Handle(), "vkCreateDebugUtilsMessengerEXT"));
+    if (!create) return Error(ErrorCode::NotSupported, "the instance has no VK_EXT_debug_utils: it was made without validation");
+    LayerListener out;
+    out.callback_ = std::make_unique&lt;LayerMessageCallback&gt;(std::move(callback));
+    VkDebugUtilsMessengerCreateInfoEXT info{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+    info.messageSeverity = severities;
+    info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                       VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    info.pfnUserCallback = OnLayerMessage;
+    info.pUserData = out.callback_.get();
+    VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
+    const VkResult r = create(instance.Handle(), &amp;info, nullptr, &amp;messenger);
+    if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkCreateDebugUtilsMessengerEXT", r);
+    out.messenger_ = UniqueHandle&lt;VkDebugUtilsMessengerEXT, MessengerDeleter&gt;(messenger, MessengerDeleter{instance.Handle()});
+    return out;
+}
+
+std::optional&lt;LayerTool&gt; ToolOf(std::string_view messageId) noexcept
+{
+    if (messageId.starts_with("SYNC-")) return LayerTool::Synchronization;
+    if (messageId.find("BestPractices") != std::string_view::npos) return LayerTool::BestPractices;
+    if (messageId.find("DEBUG-PRINTF") != std::string_view::npos) return LayerTool::DebugPrintf;
+    return std::nullopt;   // a VUID: the core checks', or GPU-assisted validation's
+}
+
+std::string PrintfText(const LayerMessage&amp; message)
+{
+    if (message.id != "WARNING-DEBUG-PRINTF" &amp;&amp; message.id != "VVL-DEBUG-PRINTF") return {};   // not printf's setup error
+    const std::string_view all = message.text;
+    const size_t header = all.find("DebugPrintf:\n");   // layer 1.4.357: the call, then this line, then the words
+    if (header != std::string_view::npos) return std::string(all.substr(header + 13u));
+    const size_t id = all.find("MessageID = ");   // layer 1.3.275: one line, the words after the bar that follows the ID
+    if (id == std::string_view::npos) return {};
+    const size_t bar = all.find("| ", id);
+    if (bar == std::string_view::npos) return {};
+    std::string_view text = all.substr(bar + 2u);
+    const size_t call = text.find("(): ");
+    if (text.starts_with("vk") &amp;&amp; call != std::string_view::npos) text.remove_prefix(call + 4u);   // the call it came from
+    while (!text.empty() &amp;&amp; text.front() == ' ') text.remove_prefix(1u);
+    return std::string(text);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 7 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 109 · The validation layer's other tools
+
+  7 of 7 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A message&#x27;s <span class="no-term">ID</span> says which tool sent it, and a printf message what the shader printed</span></li><li><span class="no-term">A listener hears each message with its <span class="no-term">ID</span>, of the severities asked, until it is gone</span></li><li><span class="no-term">Debug printf asked for in the environment brings back what the shader printed</span></li></ul></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the tests</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the tests">
+<h3><span class="num">Step 10</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 109)
+TestEngine.bat 109
+REM this lesson and every one before it
+TestEngine.bat 109 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Each tool is asked for once, and printf not with GPU-assisted validation</td><td>Step 8</td><td>once each</td></tr>
+<tr><td>The environment variable names the tools, joined by commas</td><td>Step 8</td><td>the variable</td></tr>
+<tr><td>Tools asked for while VK_LAYER_ENABLES names others are refused</td><td>Step 8</td><td>under VK_LAYER_ENABLES</td></tr>
+<tr><td>A message&#x27;s <span class="no-term">ID</span> says which tool sent it, and a printf message what the shader printed</td><td>Step 9</td><td>reading</td></tr>
+<tr><td>A listener hears each message with its <span class="no-term">ID</span>, of the severities asked, until it is gone</td><td>Step 9</td><td>listener</td></tr>
+<tr><td>Synchronization validation asked for in the environment is what the layer turns on</td><td>Step 8</td><td>sync on</td></tr>
+<tr><td>Debug printf asked for in the environment brings back what the shader printed</td><td>Step 9</td><td>printf</td></tr>
+</table>
+<p><strong>Done when</strong> all 7 pass, and <code>TestEngine.bat 109 upto</code> passes too. Three need a GPU and the validation layer; elsewhere
+they are skipped, and say so. All 7 pass here with layer 1.4.357, the course's, and with layer 1.3.275 (the line
+"shipped" below: 12 runs, 12 passed). The listener test makes
+no mistake to be heard: it hands the layer messages of its own with <code>vkSubmitDebugUtilsMessageEXT</code>, a call that "will
+propagate through the layers and generate callback(s) as indicated by the message's flags", the listener's among
+them, so no driver is given anything invalid.</p>
+<p>The synchronization test checks the layer's status message (Step 6, case 8), not a hazard. A hazard made inside the
+test process, two fills with no barrier as in Step 2, left layer 1.3.275 unstable: other tests in the same process,
+Lesson 10's, crashed in some runs and not in others. <a href="renders/109/instability.sh"><code>renders/instability.sh</code></a> builds the tests of Lessons 109, 10 and
+15 twice, as shipped and with that hazard added to the synchronization test, and runs each 12 times, here with layer
+1.3.275 (through <a href="renders/109/with275.sh"><code>renders/with275.sh</code></a>; <a href="renders/109/instability.out"><code>renders/instability.out</code></a>):</p>
+<pre><code>the validation layer: 1.3.275
+shipped: 12 runs of Lessons 109, 10 and 15 in one process: 12 passed, 0 failed a check, 0 crashed, 0 hung
+hazard: 12 runs of Lessons 109, 10 and 15 in one process: 8 passed, 0 failed a check, 4 crashed, 0 hung</code></pre>
+<p>The four crashes were in four different tests of Lesson 10, two with <code>SIGSEGV</code> and two with <code>SIGFPE</code>, Linux's names for them
+(<a href="renders/109/instability-crashes.txt"><code>renders/instability-crashes.txt</code></a> names each; on Windows, not run here, doctest names a whole-number division by 0 "Divide
+by zero error", <code>third_party/doctest.h</code>). How many crash is not the same from run to run: an earlier run of the same
+script crashed in 8 of its 12 (<a href="renders/109/instability.run1.out"><code>renders/instability.run1.out</code></a>). A backtrace of one crash, from a run on 8 November,
+inside layer 1.3.275's library, is <a href="renders/109/instability-backtrace.txt"><code>renders/instability-backtrace.txt</code></a>. With layer 1.4.357, the same runs
+(<a href="renders/109/instability357.out"><code>renders/instability357.out</code></a>):</p>
+<pre><code>the validation layer: 1.4.357
+shipped: 12 runs of Lessons 109, 10 and 15 in one process: 12 passed, 0 failed a check, 0 crashed, 0 hung
+hazard: 12 runs of Lessons 109, 10 and 15 in one process: 12 passed, 0 failed a check, 0 crashed, 0 hung</code></pre>
+<p>No crash, and every hazard run heard the hazard. The test checks the status message all the same: that works on both
+versions. The measurements of Steps 2 to 6 make their mistakes each in a process of its own, which is why they could.</p>
+<p>GPU-assisted validation and best practices are measured in Steps 3, 5 and 6 but not tested. Layer 1.3.275's GPU-assisted
+validation reported only a write past the end of the buffer's own memory (Step 6). On this GPU a write past a
+descriptor's range was dropped (Lesson 78), but past a buffer's end, on another GPU without <code>robustBufferAccess</code>, what
+happens is undefined: a test that every learner runs should not make one. Best practices said different things on the
+two versions (Step 5), and on 1.3.275 warns about the tests' own debugging extensions.</p>
+<p>Of 36 small changes to the reference framework's code for this lesson, 33 were caught by these tests
+(<a href="renders/109/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/109/mutations.out"><code>renders/mutations.out</code></a>, run with layer 1.4.357). The three missed cannot be seen here. One
+looks for <code>SYNC</code> anywhere in an <span class="no-term">ID</span> rather than at its start, and gives the same answer for every <span class="no-term">ID</span> the layer
+has: no message <span class="no-term">ID</span> in its library holds <code>SYNC</code> but at its start, in version 1.3.275 or in 1.4.357. One gives a
+failed <code>vkCreateDebugUtilsMessengerEXT</code> another error code, where no test makes it fail. And one returns <code>VK_TRUE</code> from
+the listener's callback: the listener test's messages are its own, and in the printf test, under layer 1.4.357, the
+submit still succeeded and every print came back.</p>
+<div class="box"><span class="box-title">At work</span><p>A common arrangement: the core checks always on in development builds, synchronization validation on in the test runs
+(it is slower, and finds what pictures do not), GPU-assisted validation and debug printf switched on when a shader is
+the suspect, and best practices read now and then, not obeyed by rule. The environment variable is what makes the
+tools cheap to reach for: no rebuild, and the program does not need to know.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="110-measuring-what-the-cpu-stopped-doing.html">Lesson 110</a> measures what the CPU stopped doing.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="108-device-lost-device-fault-and-debug-labels.html"><span class="arrow">←</span> 108. Engine: Device lost, device fault and debug labels</a>
+<a href="110-measuring-what-the-cpu-stopped-doing.html" class="next">110. Engine: Measuring what the CPU stopped doing <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

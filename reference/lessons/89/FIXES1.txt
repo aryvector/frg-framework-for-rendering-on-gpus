@@ -1,0 +1,73 @@
+FIXES1 of Lesson 89 "The meshlet pipeline builder" (for REVIEW1, 18 findings: 18 fixed, 0 rejected)
+
+1. E fixit 89a could not pass. Changed /home/you/gpud-course/fixit/89a-meshlets-go-missing/main.cpp: the limits now
+   set the y and z limits (65535) and the total (4194304) beside the x limit of 1000.
+   Ran: verify_fixits.sh 89a -> "ok 89a broken: not passing; fixed: PASS"; broken.txt "834 x 3 x 1 groups ... groups that
+   exited: 334; meshlets never drawn: 332, the first 834"; fixed.txt "groups that exited: 2 ... PASS".
+2. E fixits/89a/page.md: @output now "334 groups exit ..., and 332 meshlets are never drawn, the first of them 834";
+   @hint2 names both gaps, 834 to 999 and 1834 to 1999, 332 in all, and the last row's 2000 to 2833, 334 groups exiting.
+   Checked against the new broken.txt. Lesson 90's warm-up text now says "leaves 332 of them undrawn" (Lesson 90 FIXES1).
+3. E SplitGroupCount wrapped in 32 bits. answer/src/MeshPipeline.cpp and refimpl.cpp (same code): rows and columns are
+   uint64_t, from uint64_t(groups); returned as uint32_t. MeshPipeline.hpp's "What to write" says "both worked out in 64
+   bits". Test89MeshPipeline.cpp: a new last test, "Limits never read, or a count near 2^32, give nothing rather than a
+   division by 0", with 0xFFFFFFFF groups on the course GPU's limits. lesson.md Step 9: item 4 says uint64_t, item 5 says
+   each back to uint32_t, a why "64 bits" with the reason. Mutation "split: rows in 32 bits": CAUGHT (crashes in that last
+   test, 12 of 17 passing, every other L89 test run). The scratch run of 4294967295 before the fix: Floating point exception.
+4. G LocalSize for 1.2, task shaders. renders/measure89.cpp case 10 now compiles a mesh, a task and a compute shader for
+   1.3 and 1.2 and prints the mode each declared: "mesh: 1.3 LocalSizeId; 1.2 LocalSize", "task: 1.3 LocalSizeId; 1.2
+   LocalSize", "compute: 1.3 LocalSize; 1.2 LocalSize". lesson.md Step 4 says so; MeshPipeline.hpp @details adds that a
+   compute shader of literal sizes gets LocalSize from both. The test file's comment (16 with 17) is now what case 10
+   measured.
+5. G Where the GPU crashed. measure89.cpp: the child installs a SIGSEGV handler that prints the call of ours it was inside
+   and the library of the faulting instruction (dladdr on REG_RIP), then re-raises. make.out:30 "signal 11 inside
+   vkCreateGraphicsPipelines; the fault in libvulkan_lvp.so". lesson.md Step 3 and Step 8's why quote it. (gdb had shown
+   the same frame in phase 1.)
+6. G Output memory. measure89.cpp case 14 prints the specification's formula for the shader's own outputs:
+   make.out:60-61 "256 vertices x 32 locations x 4 scalars x 4 bytes = 131072 bytes" (32 locations: vMeshlet and 31 vec4s;
+   gl_Position not counted, so this is a floor, not the 135168 of the review, which assumed a count for the built-in that
+   the formula's text does not fix). lesson.md Step 4: four times maxMeshOutputMemorySize, forbidden by
+   VUID-RuntimeSpirv-maxMeshOutputMemorySize-08756 (looked up in validusage.json), not reported by this layer, drawn by the
+   course's GPU, another GPU not measured. Step 5's last line rewritten to match. The components point of the review
+   (132 of 128) is not on the page: whether built-ins count toward maxMeshOutputComponents is not settled by the
+   specification's text here, so nothing is claimed.
+7. G Task limits and features shown. measure89.cpp case 1 prints maxMeshOutputComponents, the task limits and both
+   features: make.out:6 "maxTaskWorkGroupCount 65536 65536 65536, maxTaskWorkGroupTotalCount 4194304", make.out:7
+   "features: meshShader yes, taskShader yes". lesson.md Step 2 says they are the same; the mutation paragraph cites Step 2.
+8. G Where 06434 was reported. measure89.cpp case 11 marks the calls: make.out:49-51 "vkCreateShaderModule, three times: the
+   layer said nothing" / "vkCreateGraphicsPipelines:" / "the layer: VUID-RuntimeSpirv-LocalSizeId-06434". Step 4 and Step 10's
+   why say it.
+9. G Boundaries. Test "Zero groups, or more than one launch can hold, give nothing; exactly at a limit is one launch"
+   (retitled) adds 9 groups with a y limit of 3 -> {3, 3, 1} and 12 groups with a total of 12 -> {3, 4, 1}. Mutations
+   "split: y limit or equal" and "split: total or equal": both CAUGHT. tools/sync_test_titles.py run.
+10. G The 3-word guard. Test "A malformed stream ..." adds Module({Op(2u, 331u), 1u, 38u}) -> false. Mutation "m4: no length
+   guard": CAUGHT. Step 10 item 3 says "of at least 3 words", with a why.
+11. G Process safety. (b) The malformed test runs its four calls on a detached thread and waits 10 seconds for them, as
+   Test81Queries.cpp does; mutation "m4: zero not stopped" (the words == 0 stop removed) now FAILS that test (16 of 17
+   passing) instead of hanging. (a) The x-limit-0 case moved into the new last test (finding 3), whose why says a crash there
+   is a division by 0; mutation "split: no-limits guard" crashes there (12 of 17: every other L89 test run). Step 9's why
+   ("a crash in the last test") and Done when say so. Left for the owner: TestMain's generic crash advice ("memory was
+   written where it should not have been") is shared by every lesson and misleads for a SIGFPE; not changed here.
+12. S Step 9 why now "1000001 groups with an x limit of 65535, the least Vulkan allows and the test's" (limits.adoc 5190:
+   65535 minimum).
+13. S Step 3 now "brought five errors, 02095 first".
+14. S Step 4 now: the compiler's words say "less than", but case 14's 256 compiled, so its limit is 256.
+15. S diagrams.py pipelines title now "the stages of a classic pipeline, then of a mesh pipeline". Rendered and looked at.
+16. S diagrams.py launch: "columns, 5 over 2 rounded up, 3"; docstring range now make.out 8-17. Rendered and looked at.
+17. S Step 8 why gains "a fragment shader optional | Vulkan's rule ... The engine's GraphicsPipelineBuilder (Lesson 21,
+   Step 5) still asks for one" (Lesson 21 lesson.md:141 checked).
+18. S Step 2 now "each a quad inset in its own cell".
+
+Also changed: renders/mutations.py (anchors for the 64-bit code; 5 new mutations), renders/mutations.out (27 mutations: 25
+CAUGHT, 2 MISSED, the two the page names); lesson.md's mutation paragraph (27, 25, the two that crash in the last test,
+the one that fails after 10 seconds); @terminal ranges 1-17, 18-43, 44-66, sim/step-0.txt 3-32; "All 13 tests", "all 13
+pass", the test table (retitled row, new row). A term link "moves" -> [move] wrapped as [[moves]].
+
+What I ran
+- bash make.sh three times: make.out md5 52dd2f06dfd07e79c95297ad0b147380 each time, words.out 36a51f5c... each time;
+  no line over 86 characters.
+- ONLY='-' mutations.py: "unchanged 17 of 17 passing"; then all 27 mutations (mutations.out).
+- simulate.py every; simulate.py run 89: steps 0/7/8/9/10 = 0/1/5/10/13 of 13; final 13 of 13; upto exit 0.
+- verify_fixits.sh 89a: ok.
+- build.sh 89: signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults, mentions flagged 0; term
+  links read through. Lesson 90's page rebuilt for the warm-up (Lesson 90 FIXES1).
+- Figures pipelines and launch rendered with playwright and looked at.

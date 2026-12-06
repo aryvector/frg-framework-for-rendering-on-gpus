@@ -1,0 +1,80 @@
+B_NOTES, Lesson 78 "Robustness and null descriptors" (11 November 2026)
+
+STEPS CONVERTED: 7, 8, 9, 10 (all four build steps). Each is now @job, @idea, [@figure], @rules, @checks, @hint,
+@pseudo, @mine, @seen. Nothing outside Part 3 changed (checked: the file outside "# Part 3" .. "# Run the tests" is
+byte-identical to the original; step headers, @figure, @seen and @mine lines identical).
+
+CHECKS RUN
+- python3 lessonkit/lesson.py lessons/78 course: builds.
+- tools/check_api_names.py: 0 mentions flagged (whole course).
+- tools/term_links.py on the built page: two wrong-sense links I had introduced were wrapped ([[moves]] in Step 9's
+  idea, [[view]] for a texel buffer view in Step 10); "real views" reworded to "a real image view ..., a real texel
+  buffer [[view]]".
+- grep: no @write, @why, frg/include/frg, `frg/X.hpp` forms or include lists. Every pseudocode line <= 76.
+- Every rule checked against answer/src/Descriptors/Robustness.cpp and frg/tests/Test78Robustness.cpp (bodies read).
+- VUIDs and their words checked in /usr/share/vulkan/registry/validusage.json: 02998, 02999, 02997, 07683, 02995,
+  04000, VkWriteDescriptorSet-descriptorType-00324 (the last only named, as the test's own text does).
+
+FACTS MOVED (old @write/@why -> new parts)
+- Step 7: the old 3 @why reasons kept in rules (Lesson 74 Step 10 cross-reference re-checked: Step 10 there is "The
+  device's budget", QueryHeapBudgets). Include list item deleted.
+- Step 8: all 5 old reasons kept (04000; every lacking feature named; chain.core only with robustBufferAccess and the
+  Lesson 77 shaderInt64 note; required not optional; the chain the caller's).
+- Step 9: both old reasons kept (bufferBytes - offset; the mask).
+- Step 10: all 5 old reasons kept (each element; 02999 on; 02999 off with make.out's box; input attachment always;
+  the VUID at the end).
+
+FACTS ADDED (with evidence)
+- Step 7: what the test compares (extension list, vkGetPhysicalDeviceFeatures, the alignments, "1 or 4"), the
+  validation watch; the two MISSED mutations ("query: image read as buffer", "query: alignments swapped",
+  renders/mutations.out) stated as "checked only by reading"; the no-extension path checked only on a GPU without it
+  (the test's else branch).
+- Step 8: exact detail strings the test compares; chain.core before chain.robustness2 (test: extensionStructs[0] ==
+  &chain.core); empty plan gives nothing; the recorded assertions and their message "Is one structure given to it
+  twice?" (tests 6 and 15); "apply: core given twice" CAUGHT in mutations.out; the refusal is checked against the plan
+  RobustnessChain non-copyable (header). (Corrected after REVIEW_B 2: I first gave "plan: 2 checked against 1"
+  CAUGHT as evidence that the refusal is checked against the plan; that mutation is a different mistake
+  (robustBufferAccess2 checked against support.robustBufferAccess). Checking the refusal against the request passes
+  every test: the reviewer ran it, /tmp/work-0/rv7881/m78/m2.cpp. The page now says so.)
+- Step 9: every number the tests use (Test78 lines for RobustRangeBytes). Hint: VK_WHOLE_SIZE wraps if rounded first
+  (arithmetic, no claim about a test).
+- Step 10: exact substrings and positions the tests read ("write 1, element 1: ", "not 16 and VK_WHOLE_SIZE",
+  "not 0 and 64", counts 3 / 2 / 4 / 6 / 1); the 02998 quotation from validusage.json; make.out cases 13-14 for what
+  the layer reported per kind (storage, uniform, dynamic uniform; not storage dynamic, which was not measured: the
+  rule says so); the fork/child-process behaviour of the null-arrays test (NullInfosOutcome).
+- @checks notes: Step 8 (the GPU test applies the plan to a dry builder first, passes at Step 10); Step 10 (the GPU
+  test uses Steps 7, 8 and 10; skipped without robustBufferAccess2 and nullDescriptor; the write-dropped check holds
+  without robustness on the course's GPU, from the old "Done when" text).
+
+WRONG BUT NOT CHANGED (outside my part)
+- Step 2: "everything it printed is in renders/make.out, which is not in your copy of the course", and "Run the
+  tests": "(the maintainer's renders/mutations.py and renders/mutations.out, not in your copy)". The renders ARE now
+  shipped: /home/you/gpud-course/lessons/renders/78/ holds make.out, make.sh, measure78.cpp, mutations.out,
+  mutations.py, words.out, and lesson.py links renders/... to them. Both "not in your copy" phrases are false now.
+  (My new rules cite `renders/mutations.out`, which links to the shipped file.)
+- sim/step-0.txt prints "in src/Robustness.cpp" (pre-module layout; to be regenerated, not mine).
+
+TEST GAPS (the maintainer may add cases)
+- QueryRobustness: robustImageAccess2 read from robustBufferAccess2's field, and the two alignments swapped, pass every
+  test on the course's GPU (MISSED in mutations.out). A test cannot catch them on a GPU with every feature and both
+  alignments 1; only a GPU that differs would.
+- No test runs QueryRobustness on a device without VK_EXT_robustness2 (the else branch); and the extension's
+  structures chained always (even without the extension) passes every test on the course's GPU, which has it.
+- PlanRobustness's refusal checked against the request instead of the plan passes every test (REVIEW_B 2). A case
+  that catches it: support with everything but robustBufferAccess, request bufferAccess2, expect FeatureUnsupported
+  "the device lacks robustBufferAccess".
+- ValidateNullDescriptors with the input attachment branch's null-array check left out passes every test (REVIEW_B
+  3, the reviewer's /tmp/work-0/rv7881/m78/t10.cpp: crashes on such a write). A case that catches it: add
+  Write(VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1u, nullptr) to "A write with no array of infos ..." (test 14).
+
+NAMES TO ALLOW-LIST: none (check_api_names: 0 flagged).
+
+REVIEW_B (11 November), every finding:
+1 G  fixed: Step 7's rule now says chaining always passes every test on the course's GPU, checked only by reading.
+2 G  fixed: new Step 8 rule "the refusal looks at the plan's four features ..." with "checked only by reading"; the
+     wrong evidence above corrected; test case suggested under TEST GAPS.
+3 G  fixed: Step 10's null-array rule says the test leaves out the input attachment; test case suggested.
+4 S  fixed: Step 10's idea names the one cell where the figure (the layer) and the check differ.
+5 S  fixed: "a buffer handle that is not VK_NULL_HANDLE (a made-up one, never used) ..., likewise ...".
+6 S  fixed: the prefix is written `"write W, element E: "` (rendered with its space, checked in the built page).
+Not mine (the coordinator's ruling): the stale "not in your copy" sentences, left as they are.

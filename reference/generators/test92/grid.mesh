@@ -1,0 +1,31 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+layout(local_size_x = 1) in;
+layout(triangles, max_vertices = 16, max_primitives = 8) out;
+struct MeshletGpu { uint vertexOffset; uint vertexCount; uint triangleOffset; uint triangleCount; };
+layout(std430, set = 0, binding = 0) readonly buffer Meshlets  { MeshletGpu meshlets[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Positions { float positions[]; };
+layout(std430, set = 0, binding = 2) readonly buffer MVerts    { uint meshletVertices[]; };
+layout(std430, set = 0, binding = 3) readonly buffer MTris     { uint meshletTriangles[]; };
+layout(location = 0) out vec3 vColour[];
+// One invocation a meshlet: it makes every vertex and writes every triangle of the meshlet its workgroup draws.
+void main()
+{
+    const MeshletGpu m = meshlets[gl_WorkGroupID.x];
+    SetMeshOutputsEXT(m.vertexCount, m.triangleCount);
+    for (uint v = 0u; v < m.vertexCount; ++v)
+    {
+        const uint g = meshletVertices[m.vertexOffset + v];
+        const vec2 p = vec2(positions[3u * g], positions[3u * g + 1u]);
+        gl_MeshVerticesEXT[v].gl_Position = vec4(p, 0.5, 1.0);
+        vColour[v] = vec3(p * 0.5 + 0.5, 0.5 + 0.5 * sin(12.0 * p.x) * cos(12.0 * p.y));
+    }
+    for (uint t = 0u; t < m.triangleCount; ++t)
+    {
+        const uint k = 3u * (m.triangleOffset + t);   // three bytes a triangle, four to a uint
+        const uint a = (meshletTriangles[k / 4u] >> (8u * (k % 4u))) & 0xFFu;
+        const uint b = (meshletTriangles[(k + 1u) / 4u] >> (8u * ((k + 1u) % 4u))) & 0xFFu;
+        const uint c = (meshletTriangles[(k + 2u) / 4u] >> (8u * ((k + 2u) % 4u))) & 0xFFu;
+        gl_PrimitiveTriangleIndicesEXT[t] = uvec3(a, b, c);
+    }
+}

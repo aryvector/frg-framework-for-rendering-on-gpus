@@ -1,0 +1,132 @@
+D_NOTES, Lesson 140 "Next event estimation" (job D, 11 November 2026)
+
+Backups before the first edit: /tmp/work-0/d140/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+answer.preD/, sim.preD/, renders.preD/, reference_apps_lesson140.preD/); the given shader: /tmp/work-0/d140/given/
+nee.comp. Scratch: /tmp/work-0/d136137140/.
+
+Steps: the old Step 7 ("copy nee.comp", @write/@why) and Step 8 (the app) are gone. New Part 3, in the D shape:
+  Step 7 The app, and the lamp (think, main.cpp, 10 rules in three groups); Step 8 The shader: two cameras, and BRDF
+  sampling (think, shader.comp, 11 rules in five groups; the right half's branch empty until Step 9, a stand-in comment
+  "//@@ step 8 until 9"); Step 9 Next event estimation (think, 6 rules: the technique, and the four checks that fail
+  without it); Run it 9 -> 10. The route figure follows. Grep of lessons/*/lesson.md, fixit/ and practice/: no other
+  lesson cites Lesson 140's Steps 6 to 9 (Lesson 141's warm-up names fixit 140a; Lesson 146 cites "Lesson 140's" shadow
+  ray stopped short of the light: still true).
+
+Shader moved: nee.comp was answer/shader.comp byte for byte (diff): the answer's file stays, its next-event lines (the
+lamp's constants, f, the right half's body) under //@@ step 9. Deleted from the course's apps/lesson140/ (now README.md
+and expected.spec). /tmp/bundle/reference_apps/lesson140/ holds main.cpp and shader.comp, each equal to the answer
+without its markers. None stays given. /tmp/bundle/m140/ (an old maintainer folder with its own copy) is untouched.
+
+Scene change (rule D, (c), a mistake that passed and a change that shows it): the two instances are now stored lamp
+first (custom index 1), then the floor (custom index 0), in the answer, the reference app (loop "for k : {1u, 0u}") and
+measure140.cpp. Measured first on the scratch course (/tmp/work-0/d136137140/t140/): the reference with this order
+6 of 6; a shader reading rayQueryGetIntersectionInstanceIdEXT in place of the custom index 0 of 6, the whole frame
+magenta; the same shader with the old order 6 of 6. Then in variants.out, lines 317-405. The pictures and make.out's
+numbers are unchanged by the order (cmp, diff). Lessons this reaches: none starts from Lesson 140's app (Lesson 141
+starts from Lesson 135's: "Copy your apps/lesson135/main.cpp"); no later README names lesson140.
+
+Background steps: Step 3 retitled "the two halves, and other random numbers": the reference app's shader, the caption
+"as the reference app writes it", and a streams paragraph with two terminals. Step 4: "the reference shader's 74". Step
+5: the order of the instances; the table from the new variants.out (17 rows); a paragraph on the place mistake; a
+paragraph and terminal (make.out 60-87) on the five changes that pass. Step 6: the contract block.
+
+Measurements (FRG_NO_RECORD=1, nice -n 10, one GPU job at a time):
+- renders/measure140.cpp, make.sh: shader.comp from the folder given (the reference app); make.sh takes COURSE SHADERS
+  and says it needs the maintainer's files. Re-run: lines 1-59 differ from the old only in line 1 and line 11 ("as
+  written"); words.out and both pictures byte-identical. New cases 8-11 (changes that pass): no shadow ray (identical
+  numbers), the lamp point from one number (NEE half 0.1362, off the exact values by 0.0092 against 0.0083), the floor
+  point not offset (NEE half 0.1331, 2% short; BRDF half 0.1359), the bounce left out (identical but for (192, 64), 75).
+- NEW renders/streams.sh, streams.out: 100 other frames of PixelRng (frame k in place of 0), 100 seeds of Lesson 136's
+  generator, rounded down and up. Pixel (192, 64): 72 to 78 over 200 runs, mean 75.0, sd 0.97, 6.2 sd from its nearer
+  bound (5.9 in A alone); pixel (130, 2): 9 to 13, mean 10.4, sd 0.76, 6.1 sd (5.4 in B alone); the half checks 7.8 sd
+  or more (BRDF mean, 7.1 in B alone). These single-pixel checks are the tightest of the three lessons; a 16-sample
+  next-event estimate there is bounded (one sample is 0.252 to 0.318 under the lamp, 0.021 to 0.079 at (2, 2), make.out
+  lines 5-10), so its tail is light; no change made. Rounding moved each pixel by at most one step, each mean by at
+  most 0.0020.
+- renders/variants.py: all files from the reference app; first lines say it needs the maintainer's files; "the lamp
+  left out" rewritten for the new loop. Re-run whole (variants.out, 472 lines): the seven old variants give the same
+  results; new: the place for the custom index (0 of 6), with the floor stored first (passes), BRDF sampling in both
+  halves (3 of 6: rule T, the technique left out fails), one camera across the frame (4 of 6), #version 450 (stage 3),
+  and five that pass: no shadow ray, the bounce left out, both cosines unchecked, the lamp point from one number, the
+  floor point not offset.
+- renders/runlog.sh re-run (the reference app changed): runlog.out the same line, "rays at most: 1048576".
+
+Mistakes that pass (rule D), reasons measured: no shadow ray (nothing between the floor and the lamp: make.out case 8
+identical to case 1); the bounce left out and the cosines unchecked (they add or test nothing here); one number for the
+lamp point (a small bias, inside every range); the floor point not offset (0.1331, inside 0.132 to 0.141). Tried (b)
+for the last: a lower bound of 0.1337 would fail it here, but would leave a right shader on a rounding-down GPU (0.1343)
+only 0.0006, and self-hits differ between GPUs: not made. Tried (c) for the shadow ray in thought only: an occluder
+between the floor and the lamp, above the camera's start height 0.5, would cast a partial shadow over a region of the
+floor, and the lesson's exact values (the form factor, Steps 1 to 3, the RMS errors, the checks' 0.1363) would no
+longer hold there: proposed below, not made, not measured.
+
+expected.spec: no check changed. The hint of "BRDF sampling averages to it too" gains the magenta case (rule S: says
+what to think about, no answer line); three comment lines (the streams, the order). Counts unchanged (6).
+
+README (apps/lesson140/README.md): rewritten for D: no given shader, the contract, both files as requirements in words
+(the instances' order among them), the failure table (9 rows), "What the checks cannot see" (five), the streams
+sentence.
+
+appsim re-run: step 0 stage 2; step 7 stage 3 (no shader); step 8 stage 5, 2 of 6 (the right half black: (192, 64) and
+(130, 2) 0, its mean and spread 0); step 9 all five stages, 6 of 6. Every @seen and @checks note checked against
+step-K.txt; chunks.json has no '"frg/'.
+
+Checks: bash lessonkit/build.sh 140: built, 0 navigation faults, 0 diagram faults, prose 0 faults, signatures all
+found; check_api_names "mentions flagged: 1", which is lessons/131's "bare Fresnel", not this page. Term links read on
+the built page; wrong senses wrapped ([[moved]], [[moves]], [[layout]] of the module layout, [[Pipeline Barriers]]);
+the rest in their sense (BRDF, albedo, push constants, queue, barrier). grep of lesson.md and the README: no @write,
+@why, "frg/" include forms, include list, or "copy" of a shader ("copy it" only of the learner's own Lesson 135 app);
+the built page has no '"frg/' and no 'frg/include/frg'. Renders shipped: python3 /tmp/bundle/tools/ship_lessons.py 140.
+run_reference_apps.sh /home/you/gpud-course 136 137 140: "3 of 3 reference apps passing". Screenshots, every held
+part opened (9), 390 and 1280 px, overflow 0, no broken images, no script errors: /tmp/work-0/d136137140/shots/
+140-390.png, 140-1280.png and their -figNN.png crops (the route figure scrolls inside its box at 390 px, as the
+course's CSS intends).
+
+Could not verify here: Windows/MSVC; another GPU (rounding down simulated in the shader only; how often a ray from a
+surface finds that surface differs by GPU). The Run-it step says the Windows run of 10 November predates the order
+change, the move of the shader and the module layout.
+
+For the maintainer:
+- No check can see a missing shadow ray in this scene (stage 3's "Shadow rays are traced" is met by the camera ray's and
+  the bounces' queries). Making it visible needs an occluder between floor and lamp, which changes the exact values the
+  lesson is built on; a decision for you, not made.
+- Stage 3's check titles in Lessons 136, 137 and 140 claim more than OpRayQueryInitializeKHR / GLSL.Pow can show.
+- Independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (answers REVIEW_D.txt; coordinator's decisions 3 and 4)
+1 [G] done (decision 3): the plate, two triangles in the floor's bottom level at y = 0.51, x and z 0.34 to 0.62 (8
+  vertices, 4 triangles, custom index 0), in the answer, reference_apps/lesson140 (equal to the answer without
+  markers) and measure140.cpp. expected.spec: "pixel 254 126 rgb 0 0 0 tol 3" with the reviewer's title, why and hint;
+  the NEE half's mean range 0.130 to 0.139, its why 0.1345; the spread's why 0.067; the cos' hint 0.1616; the header
+  comment rewritten. Measured:
+  - make.out (re-run): exact values with the plate by a 400 x 400 midpoint sum of what it hides (measure140's Exact;
+    Unoccluded is the old formula): half mean 0.1345, spread 0.0666, 9 pixels of a half exactly 0, (254, 126) 0.0 of
+    255 (0.0387 without the plate), 1,190 pixels darkened by more than 1/255 (the reviewer's 48 x 48 sum: 1,198). The
+    pixels under the lamp and at (2, 2) unchanged (74.9, 10.3). The reference: means 0.1368 and 0.1345, off the exact
+    values by 0.1797 and 0.0084 (21 times), (254, 126) 0. Every mistake's numbers re-measured (twice 0.2667, to the lamp
+    0.1227, cos' 0.1616, area 0.5311; no shadow ray 0.1363 with (254, 126) 9).
+  - streams.out (re-run, block D added): (254, 126) 0 in all 200 streams and on all three roundings; no shadow ray 8 to
+    11 over 100 streams, 9 rounded down. NEE mean 0.1343 to 0.1346, 0.1325 down, 0.1364 up: 0.0025 and 0.0026 inside
+    0.130 to 0.139. The BRDF mean's margin is now 6.5 sd over 200 streams (5.9 in B alone), from 7.8 before.
+  - variants.out (re-run, 492 lines): the reference 7 of 7; no shadow ray 6 of 7, only (254, 126), 9; every other
+    variant as the reviewer found (twice 4, to the lamp 5, cos' 5, area 3, lamp left out 5, both 0 5, BRDF both halves
+    4, place 0, one camera 5, #450 stage 3); the floor point not offset passes 7 of 7 (0.1314 inside 0.130), as the page
+    says.
+  Page: Step 1 (the plate, the exact values with it), the scene figure (the plate drawn; the drawn floor point moved to
+  0.3 so that its shadow ray does not cross it), Step 3 (numbers, the plate's pixel, the streams terminals 208-212 and
+  332-348), Step 4 (numbers, terminal 27-61), Step 5 (table, and four passing changes, terminal 62-89), Step 7 (the
+  plate's rule group, the job, the idea, the pseudocode), Step 8 (the plate's pixel passes at Step 8 since the half is
+  black: rules, @checks note, @seen "3 of 7"), Step 9 (job, the shadow-ray rule now a failing check), Run it (7 of 7;
+  the Windows run predates the plate). README: the plate in "Yours", the failure row "stage 5, 6 of 7: (254, 126) 9 |
+  no shadow ray", counts of 7, four passing changes, the streams sentence. Lesson 141 starts from Lesson 135's app, and
+  no later README names lesson140: no other lesson reached.
+2 [E] done: the paragraph about exact values is gone; the shadow ray is a failing check.
+3 [E] done (decision 4): "The shader traces with a ray query", the reviewer's why with "The check of pixel (254, 126) is
+  the one that sees the shadow ray.", and hint; Step 8's quote changed.
+4 [S] done: Step 9's job says all four fail with the half black, three with BRDF sampling there (its mean passes),
+  and that without the shadow ray alone the plate's pixel fails.
+The reviewer's detail (shadow rays to the plate cross its shared diagonal; "should" not miss at a shared edge): not
+changed; the floor's diagonal already relies on it, and the single-triangle alternative was not measured.
+Re-run: appsim (step 8 stage 5, 3 of 7; step 9 all five, 7 of 7; notes checked), run_reference_apps.sh: 3 of 3.
+Shipped; build.sh 140: 0 faults, 0 flagged names; term links in their sense; screenshots 390 and 1280 px, 9 held
+parts, overflow 0, no errors.

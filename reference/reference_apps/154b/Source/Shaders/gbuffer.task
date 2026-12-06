@@ -1,0 +1,93 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// The task shader: one workgroup, one invocation a patch. Each tests its patch's bounding sphere against the view's
+// six planes; the workgroup launches one mesh workgroup for each patch it keeps, and says which through the payload.
+// Each kept patch's number also goes into the list the CPU checks a frame later.
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint faults;      // 1: the three planted faults
+    vec4 planes[6];   // left, right, top, bottom, near, far: inside where dot(xyz, p) + w >= 0
+} scene;
+
+struct Patch
+{
+    vec4 corner;   // w unused
+    vec4 across;   // w: quads across
+    vec4 down;     // w: quads down
+    vec4 normal;   // w: the surface's number
+    vec4 bound;    // the bounding sphere: xyz its middle, w its radius
+};
+layout(set = 0, binding = 10, std430) readonly buffer Patches { Patch patches[]; };
+layout(set = 0, binding = 11, std430) buffer List
+{
+    uint count;              // slots taken
+    uint padding[3];
+    uint ids[];              // a kept patch's number in each slot taken
+} list;
+
+struct Payload
+{
+    uint ids[64];   // slot k: the patch that mesh workgroup k draws
+};
+taskPayloadSharedEXT Payload payload;
+
+shared uint kept;   // how many mesh workgroups this workgroup launches
+
+const uint kPatchCount = 48u;
+const uint kListSlots  = 64u;
+// The planted faults (--faults planted): a patch left out, one kept though outside the view, one kept twice.
+const uint kLeftOut = 41u, kOutsideKept = 35u, kTwice = 22u;
+
+// Wholly outside one of the planes: the plane's sum at the middle below minus the radius.
+bool Outside(vec4 bound)
+{
+    for (int k = 0; k < 6; ++k)
+    {
+        const vec4 q = scene.planes[k];
+        if (q.x * bound.x + q.y * bound.y + q.z * bound.z + q.w < -bound.w)
+            return true;
+    }
+    return false;
+}
+
+// A mesh workgroup for patch p, and p's number in the list.
+void Keep(uint p)
+{
+    payload.ids[atomicAdd(kept, 1u)] = p;
+    const uint slot = atomicAdd(list.count, 1u);
+    if (slot < kListSlots)
+        list.ids[slot] = p;
+}
+
+void main()
+{
+    if (gl_LocalInvocationIndex == 0u)
+        kept = 0u;
+    barrier();   // the count is 0 before anyone adds to it
+
+    const uint p = gl_LocalInvocationIndex;
+    if (p < kPatchCount)
+    {
+        bool keep = !Outside(patches[p].bound);
+        if (scene.faults != 0u && p == kLeftOut)
+            keep = false;
+        if (scene.faults != 0u && p == kOutsideKept)
+            keep = true;
+        if (keep)
+            Keep(p);
+        if (keep && scene.faults != 0u && p == kTwice)
+            Keep(p);
+    }
+    barrier();   // every kept patch is counted and written before the count is read
+
+    EmitMeshTasksEXT(kept, 1u, 1u);
+}

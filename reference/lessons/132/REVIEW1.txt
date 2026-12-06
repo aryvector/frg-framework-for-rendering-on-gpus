@@ -1,0 +1,77 @@
+REVIEW1 of Lesson 132 "Where the seams show" (independent reviewer, 8 November 2026)
+SUMMARY: the counts in Steps 3 to 5 match make.out and variants.out, the answer equals the reference app, and the
+expected.spec claim at (62, 86) holds (checked on the CPU). Wrong: the small sphere is not "0.03 from" the big one (0.0086
+at its nearest; 0.03 only along the light); the terminator figure's own geometry has the smooth normal at p facing away
+from the light, the opposite of its caption, and a label collides with the arc; "dimly lit in the reference" and
+"0.967 to 1.029" have no evidence in make.out; "as many as" for 22 against 25; "four ways of starting the shadow ray"
+counts flat shading, which starts the ray as MODE 0 does; "onto the round surface" contradicts Step 2's "a little
+outside it". Step 8 has no picture of its loops and leaves out the allocator's three descriptors.
+
+What I ran
+- Read lesson.md, the built page and its figures (playwright, 1100 px), apps/lesson132/*, answer/*,
+  reference_apps/lesson132/main.cpp, renders/{make.sh, measure132.cpp, make.out, variants.py, variants.out}, sim/*.
+- diff answer files against reference_apps (identical but for markers); seams.comp against answer/shader.comp (same).
+- Every number of Steps 3, 4, 5 and the why rows against make.out 1-32 and variants.out (one mismatch, finding 4).
+- python: the gap between the spheres: |normalize(0.7,-0.6,0.3) + 0.25 normalize(1,-0.25,0.2)| - 1 - 0.22 = 0.0086;
+  along the light from normalize(0.7,-0.6,0.3) the gap is 0.25 - 0.22 = 0.03.
+- python: the 16 x 8 mesh's triangle centroids, 0.9662 to 0.9817 from the centre, shifted by seams.comp's MODE 2 rule to
+  1.0172 to 1.0303; the ring 3/4 triangles 0.9675 -> 1.0292 (fixit 132a's fixed.txt: 0.96752 -> 1.02920).
+- python ray cast of the 224 + 960 mesh at (62, 86): smooth normal . L = 0.0822, flat normal . L = -0.0645, shade 26.5;
+  (83, 42) 174.6; (104, 52) 91.9: expected.spec's 26, 175 and 92 hold.
+- The figure's geometry (diagrams.py terminator()): p = 0.55 top + 0.45 left, i.e. at 102.6 degrees of the 90 to 118
+  degree facet; the light at atan(0.2) = 11.3 degrees: smooth normal . L = cos(91.3 degrees) < 0, facet normal (104
+  degrees) . L = cos(92.7 degrees) < 0. Both face away.
+- Ray Tracing Gems II's contents (realtimerendering.com/raytracinggems/rtg2): chapter 4 is Hanika's "Hacking the
+  Shadow Terminator" (true as cited).
+- verify_fixits.sh 131a (warm-up): ok.
+
+Findings
+
+1. E  lesson.md:17 ("with a small sphere 0.03 from it"); README.md lines 1-3; expected.spec line 4; answer/main.cpp and
+   reference_apps comment "0.03 from the big one"; measure132.cpp line 2. The small sphere's surface is 0.0086 from the
+   big sphere's at its nearest; 0.03 is the distance along the light from the point normalize(0.7, -0.6, 0.3), as Step 3
+   and seams.comp say ("0.03 from it along the light"). Unqualified, "0.03 from it" reads as the gap, and is wrong by a
+   factor of 3.5. Fix: "0.03 from it along the light" everywhere, and print the nearest gap in make.out.
+
+2. E  diagrams.py terminator(); lesson.md Steps 1 and 8. The caption says "At p the smooth normal faces the light, just",
+   but in the figure's own geometry (the slice of the sphere, p 0.45 of the way to the left vertex, the light at slope
+   0.2) the blended normal at p is at 102.6 degrees and the light's perpendicular at 101.3: it faces away too, so the
+   pixel would be dark anyway and there is no seam. Also "met from inside" is drawn across the dashed arc (render at
+   1100 px). Fix: put p where the blend faces the light and the facet does not (0.3 of the way: 98.4 degrees), and move
+   the orange label off the arc; render and look.
+
+3. E  lesson.md:73-74. "(62, 86), dimly lit in the reference, black": make.out prints no pixel of the reference frame;
+   (62,86) 26 25 23 is Hanika's frame. Fix: print the reference frame's pixels (as Lesson 131's case 0 does), and fix
+   the @terminal ranges that move.
+
+4. E  lesson.md:87. "The big offset lost 22, as many as on the coarse mesh": make.out line 17 gives 25 on the coarse
+   mesh, line 30 gives 22. Fix: "nearly as many as the 25 on the coarse mesh".
+
+5. E  lesson.md:21 ("four ways of starting the shadow ray"), 61 (title "four origins"). MODE 1 shades with the flat
+   normal and starts its shadow ray exactly as MODE 0 does (seams.comp: o = OffsetRayOrigin(p, ng) for MODE 0 and 1).
+   Three origins were measured, and one shading. Fix the wording.
+
+6. E  lesson.md:19-20 ("move each shadow ray's origin onto the round surface"), README.md ("first moved onto the curved
+   surface"), expected.spec pixel 62 86 hint ("onto the curved surface"). Step 2 measures it landing outside the round
+   surface (0.967 -> 1.029 against 1). Fix: "towards the round surface, just past it".
+
+7. G  lesson.md:55-57. "a triangle's centre 0.967 from the sphere's centre moved to 1.029": not in make.out (only in
+   fixit 132a's run, Lesson 133's warm-up). Fix: compute it in measure132.cpp and print it in make.out.
+
+8. G  lesson.md:158-160 (Step 8 What you write). The descriptor allocator needs three storage-buffer descriptors
+   (answer: SetDescriptorsPerSet(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3)); Lesson 126's allocator has none, and the step
+   does not say so (Lesson 131's Step 8 does, for its one). Fix: add it to item 5.
+
+9. G  lesson.md:145-155 (Step 8). The loops of item 2 (vertex (j, i), two triangles a cell, the pole triangles left out)
+   are the logic of the step, and the step shows the terminator figure instead. Fix: a figure of the grid, rings down
+   and segments across, the two triangles of a cell and the two pole rows that keep one each.
+
+10. S lesson.md:136 (why "MODE 2"). Gives the gain (49 false shadow pixels to 1) and not the cost: 24 pixels of the real
+   shadow lost. Fix: name both, as Step 3 does.
+
+11. S lesson.md:138. "the offset moves the origin off the triangle the ray will meet": the ray starts on that triangle;
+   it is the triangle it must not meet again. Fix: "off the triangle the point is on".
+
+12. S lesson.md:64-66. "compared with the same mesh shaded the same way": for flat shading (MODE 1) the reference is
+   shaded with the smooth normal, which is why flat shading's counts are its facets. Fix: say the reference is always
+   the smooth shading.

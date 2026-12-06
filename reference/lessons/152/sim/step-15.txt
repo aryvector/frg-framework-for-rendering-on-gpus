@@ -1,0 +1,100 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+  FAILED   The filter smooths the orange ball's shadow
+           region (336, 160) to (376, 200): spread 0.0433, expected between
+           0.0000 and 0.0320
+
+           Why this matters
+             In the middle panel the floor in the orange ball's shadow spreads
+             by 0.0266. With the variance E[x^2] - E[x], or the moments not
+             averaged over the frames, the variance is 0, the guide refuses
+             every tap that differs at all, and it spreads by 0.0435; dividing
+             by the variance, not its root, 0.0362; with the group's pixels
+             taken as 8 x 8 neighbours while the tile is the lattice, 0.0625;
+             with no barrier() between loading the tile and reading it, 0.0369
+             in each of four runs, a race: another run or another GPU may give
+             another value (measured, Lesson 152, Step 6).
+
+           Hint
+             Load the whole 12 x 12 tile, then barrier(), then read every tap
+             from it; the group's pixels are lattice + gap x (block x 8 +
+             local).
+
+  FAILED   On the lit floor a spark's footprint reaches 12 pixels
+           region (565, 41) to (572, 48): mean brightness 0.6623, expected
+           between 0.2600 and 0.4200
+
+           Why this matters
+             The spark on the lit floor, where the samples scatter, spreads its
+             1 to the pixels 12 to the right of it: 0.3235 on the heat scale.
+             With the variance 0 (E[x^2] - E[x], or the moments not averaged)
+             the guide keeps it on its own pixel, 0.1986; dividing by the
+             variance, 0.2175; with the sparks summed but not divided by the
+             weights, 0.1997 (measured, Lesson 152, Step 6).
+
+           Hint
+             Carry the sparks with the colour's own weights: the sum of w x
+             spark over the sum of the weights.
+
+  FAILED   The footprint in the shadow stops at the shadow's edge
+           region (609, 172) to (616, 179): mean brightness 0.1744, expected
+           between 0.0000 and 0.1000
+
+           Why this matters
+             The spark in the orange ball's shadow takes its value from the
+             shadow: 20 pixels to its right, where the floor is lit, the heat
+             is 0.0625. Without the brightness guide it spreads onto the lit
+             floor, 0.1457; with the variance not carried from pass to pass,
+             0.1178; with no barrier() in the tile, 0.1489 in each of four
+             runs, a race (measured, Lesson 152, Step 6).
+
+           Hint
+             Multiply each tap's weight by exp(-|b_p - b_q| / (4 x
+             sqrt(variance_p) + 1e-4)), and pass on the sum of w^2 x variance
+             over the square of the weights' sum.
+
+  FAILED   The footprint beside the teal ball stays out of the orange ball's shadow
+           region (640, 144) to (648, 152): mean brightness 0.1362, expected
+           between 0.0000 and 0.1000
+
+           Why this matters
+             The spark on the floor left of the teal ball does not reach into
+             the darker floor 18 pixels to its left: 0.0569. Without the
+             brightness guide it does, 0.1459; with the variance not carried,
+             0.1350 (measured, Lesson 152, Step 6).
+
+           Hint
+             The variance the guide divides by is the variance of the image
+             this pass reads, carried from pass to pass.
+
+  FAILED   The rings' edges are smoothed by 4 samples
+           pixel (698, 151) is rgb(4, 22, 34), expected rgb(129, 133, 136)
+           within 12
+
+           Why this matters
+             Pixel (698, 151) lies on the edge of a ring over the teal ball: 2
+             of its 4 samples are inside, and resolved by averaging it is half
+             the ring's white and half the dimmed ball, 129, 133, 136. Drawn
+             with one sample a pixel straight into the image, its one sample is
+             inside and it is the ring's white, 255, 255, 255 (measured, Lesson
+             152, Step 6). The standard sample locations are assumed (Lesson
+             45); a GPU without them may cover 1 or 3 samples.
+
+           Hint
+             ChooseSampleCount, 4 wanted; the image and the pipeline both of 4
+             samples; MakeResolvingColorAttachment into a single-sample image,
+             mode AVERAGE.
+
+
+  1 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

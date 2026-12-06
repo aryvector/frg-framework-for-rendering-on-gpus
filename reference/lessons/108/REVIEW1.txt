@@ -1,0 +1,169 @@
+REVIEW1 of Lesson 108 "Device lost, device fault and debug labels" (independent reviewer, 7 November 2026)
+
+SUMMARY: The terminal ranges, the spec quotes (balance, 01912, the fault-address formulas), the seven address types, the
+step outputs, the mutation count (16 / 13) and fixits 107a and 108a check out. But the lesson re-teaches Lesson 15's object
+naming as new, contradicting it in two places. Its "no labels in any report" comes from reports whose objects could not
+carry labels: the same layer does list labels when the report names the command buffer or queue. Two of the three
+"cannot be seen here" mutations can be seen. Three of the seven DebugUtils functions are never called or even linked by a
+test. Eleven further learner mistakes pass all 6 tests. "What you write" for DescribeFault is too vague for the test's
+exact strings.
+Counts: 6 E, 2 G, 7 S.
+
+What I ran
+- An experiment against the installed loader and layer 1.3.275 (/tmp/work-0/rev108/exp/e.cpp). It covers:
+  (a) vkGetInstanceProcAddr for the six commands on instances with and without VK_EXT_debug_utils, each with and without
+      the layer;
+  (b) vkGetDeviceProcAddr for vkSetDebugUtilsObjectNameEXT;
+  (c) vkSetDebugUtilsObjectNameEXT with VK_OBJECT_TYPE_UNKNOWN under a messenger;
+  (d) reports whose objects include the labelled command buffer (vkCmdDispatch with no pipeline bound, inside
+      "frame" > "upload"), the fill at offset 2 in the same command buffer, and a vkQueueSubmit error inside the queue
+      label "submit 7".
+- validusage.json for 00025, 01911, 01912, 01913, 02587-02590, 07336-07339 and the VkDeviceFaultAddressInfoEXT VUIDs. The
+  registry man pages for vkCmdEndDebugUtilsLabelEXT (the balance sentence) and VkDeviceFaultAddressInfoEXT (the formulas).
+  vk.xml for VkDeviceFaultAddressTypeEXT.
+- strings of libVkLayer_khronos_validation.so: 01912 is not checked; 01913 (secondary command buffers) and 02587 are.
+- 11 extra mutations, compiled against refimpl.cpp with the 108 tests at -O0, one at a time
+  (/tmp/work-0/rev108/m108.py, results in /tmp/work-0/rev108/m108.out).
+- verify_fixits.sh for 108a: ok. broken.txt and fixed.txt were regenerated identical to the shipped ones.
+- Figures rendered from the built page (/tmp/work-0/rev108/108-*.png). tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E  lesson.md:34-35, 54-55, 109-122 (Steps 1, 2, 7) vs Lesson 15.
+   Lesson 15 already taught naming:
+   - Device::SetObjectName, its Step 11, used by Buffer, Fence and CommandPool through debugName (Device.hpp:158-168,
+     Buffer.hpp:93).
+   - It measured the same mistake, a fill at offset 2 with the buffer named (15/lesson.md:125-131).
+   - It tests it: "A named buffer is named in the validation layer's messages" (15/lesson.md:448).
+   Lesson 108 never mentions any of this. It presents naming as a discovery ("That is the cheapest help there is: one call
+   when the buffer is made") and builds a second naming path with opposite decisions:
+   - Lesson 15: "nothing returned | a name is a convenience". Lesson 108: "`Name` returns its result | ... should be able
+     to see it".
+   - Lesson 15 finds the function with vkGetDeviceProcAddr. Lesson 108 @why: "found with `vkGetInstanceProcAddr`, not the
+     device's". That reads as if Lesson 15 were wrong, and it is not: in my run vkGetDeviceProcAddr(device,
+     "vkSetDebugUtilsObjectNameEXT") returned a pointer.
+   Fix: cite Lesson 15 Step 11 and Device::SetObjectName. Say why DebugUtils exists beside it (labels need the same
+   extension's commands; one lookup at load). Reconcile the two @why rows, or have Name use the same reasoning, or reuse
+   SetObjectName.
+
+2. E  lesson.md:59 and :65 (Step 3). "the layer, version 1.3.275, listed no command buffer labels" / "No labels in any
+   report".
+   Both are true only of these reports, and only because none of them named a labelled command buffer or the queue:
+   - Case 2's report lists only the VkBuffer.
+   - Case 3's lists only a command buffer that had no labels; the queue is not among its objects.
+   The same layer does give labels back. In my run, inside "frame" > "upload":
+   - VUID-vkCmdDispatch-None-08606 (object: the command buffer): pCmdBufLabels = [upload] [frame].
+   - VUID-vkCmdFillBuffer-dstBuffer-00031 (objects: the command buffer and the buffer): [upload] [frame].
+   - VUID-vkQueueSubmit-fence-00063 inside the queue label "submit 7" (objects: the queue and the fence):
+     pQueueLabels = [submit 7].
+   The layer lists them innermost first.
+   As written, the learner leaves believing the layer never shows labels.
+   Also, case 2 names the command buffer "frame 12", but the name appears in no report, for the same reason, and the
+   page never mentions it.
+   Fix: add a case whose report names the command buffer (and one naming the queue), show the labels, and say when they
+   appear: only when the message's objects include the command buffer or queue.
+
+3. E  lesson.md:38 (Step 1). "every call after it returns VK_ERROR_DEVICE_LOST".
+   Wrong: the specification says certain commands return it. Waits must return in finite time with VK_SUCCESS or
+   VK_ERROR_DEVICE_LOST. vkCmd* and vkDestroy* return nothing.
+   Fix: "calls that can report it may return VK_ERROR_DEVICE_LOST from then on, and the work in flight is gone."
+
+4. E  lesson.md:141 (@why `Where`), :69-70, diagrams.py:40. "after a device lost, the open regions are where the queue
+   was" (and, in bold in the figure, "When a device is lost, the open regions are where the queue was").
+   QueueLabels follows what the CPU submitted. After a device lost it says what was open at the end of the last command
+   buffer submitted. With frames in flight, the GPU may have been running an earlier submission.
+   This was not measured (no device was lost, Step 4).
+   Fix: "the regions open in the last submission: where the queue had been told to be". Say that where the GPU itself was
+   needs a marker the GPU writes, which this lesson does not build.
+
+5. G  Insert, BeginQueue and EndQueue are never called by any test; they are not even linked. sim/step-0.txt lists "needs
+   10 functions", and these three are not among them, so a learner who never writes them reaches 6 of 6.
+   Begin's colour is never checked.
+   My mutations "insert: never called", "queue: begin never called", "queue: end never called" and "begin: colour
+   ignored" all pass 10 of 10 (the bundle's own count: 6 lesson tests plus TestCraft's 4).
+   Fix: a GPU test under the layer that:
+   - records Begin with a colour and Insert, then makes a report naming the command buffer (for example, vkCmdDispatch
+     with no pipeline), and checks pCmdBufLabels;
+   - calls BeginQueue, EndQueue and a submit report, and checks pQueueLabels.
+   My experiment shows the layer gives both back. At the least, call all three under a ValidationWatch.
+
+6. E  lesson.md:193-197. "The three missed cannot be seen here". Two of the three can:
+   (a) Load's check. In my run vkGetInstanceProcAddr returned NULL for all six commands on an instance made without
+       VK_EXT_debug_utils, with and without the layer. A test that makes such an instance and expects FeatureUnsupported
+       would catch the mutation.
+   (b) VK_OBJECT_TYPE_UNKNOWN. Layer 1.3.275 reports VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02587 ("pNameInfo->
+       objectType cannot be VK_OBJECT_TYPE_UNKNOWN") and VUID-VkDebugUtilsObjectNameInfoEXT-objectType-02590 at the Name
+       call itself. Test108:51 calls Name before the ValidationWatch starts (:61), which is the only reason this mutation
+       passes.
+   (Only "VK_EXT_device_fault never found" truly cannot be seen on this GPU.)
+   Fix: start the watch before Name and require no new error from it. Add the no-extension Load test. Rewrite the
+   sentence.
+
+7. G  More learner mistakes that pass all tests (mine, each 10 of 10):
+   - Submit `break`s after an unmatched end, dropping the rest of that command buffer's events.
+   - Name returns VK_SUCCESS whatever the call returned (contradicts the @why at :122).
+   - Overlap by `r.lower < k.address + k.size`, which wraps at the top of the address space: the very case @why :165
+     names.
+   - A size-0 region not excluded (@write :160 says it overlaps nothing).
+   - Only the first overlapping region named (@write :157 says "the names of the regions").
+   - EXECUTE_INVALID named as READ_INVALID. Only 2 of the 7 type names are tested.
+   - Features read without the extension (expected on this GPU).
+   Fix: add
+   - Submit({end, begin "x"}) → one problem and Where() == "x";
+   - a region {0xFFFF'FFFF'FFFF'F000, 0x1000} and a fault at 0xFFFF'FFFF'FFFF'FF00;
+   - a size-0 region at the fault address;
+   - two regions overlapping one range;
+   - a loop over all seven address types.
+
+8. E  lesson.md:156-158 (Step 9 "What you write", DescribeFault) against Test108:139-142, which compare whole strings with
+   ==. The page does not give:
+   - the layout "<type name> 0x<lower> to 0x<upper>";
+   - the single quotes around names ('particles');
+   - ", " between several names;
+   - the vendor line "vendor fault: <description>, code 0x<code>, data 0x<data>".
+   A learner following the page cannot pass test 5 without reading the test source.
+   Fix: give the exact form of each line, as a template.
+
+9. S  lesson.md:140. "an end with none open ignored | it closes nothing; reported once, it does not also empty what a later
+   begin opens." It is unclear what "empty what a later begin opens" means.
+   Fix: "it is reported and skipped; it is not kept as a debt that would cancel the next begin."
+
+10. S  Step 5 :85-86 and At work :200-202. Load fails whenever validation is off: the engine enables VK_EXT_debug_utils
+    only with validation (refimpl.cpp:5266; Step 5 says so). So "crash reports from players' machines" cannot get this
+    engine's labels in a release build.
+    Fix: say that a release build would have to enable VK_EXT_debug_utils without the layer, which this engine does not
+    do.
+
+11. S  The labels figure is placed in Step 1 but uses 01912 and QueueLabels, which are introduced in Steps 3 and 8.
+    Fix: show only the three command buffers in Step 1; leave the last two lines to Step 8.
+
+12. S  lesson.md:121 "the handle as 64 bits". Dispatchable handles (VkCommandBuffer, VkQueue) are pointers, and
+    non-dispatchable ones are 64-bit integers here. Both go into a uint64_t, but by different casts: measure108.cpp
+    writes `uint64_t(reinterpret_cast<uintptr_t>(cb))` for the command buffer, and `uint64_t(buffer)` for the buffer.
+    (A plain `uint64_t(cmd)` also compiles: I checked with g++.)
+    Fix: one sentence and one example of naming a dispatchable handle.
+
+13. S  lesson.md:205-207. "Where this shows up next: Lesson 109 is the validation layer's other tools." Lesson 109 does not
+    use Diagnostics.hpp, and a grep of every lesson.md finds no later use of DebugUtils, QueueLabels or DescribeFault.
+    Fix: say that nothing later builds on it yet, or name where it will be used.
+
+14. S  fixit 108a page.md:6. "submits Lesson 108's three command buffers": the lesson text never calls them that. They
+    are the figure's (main.cpp:2 says so correctly).
+    Fix: "the three command buffers of Lesson 108's labels figure".
+
+15. S  measure108.cpp:28-29 comments "outermost first as the layer lists them". The layer lists innermost first (my run:
+    [upload] [frame]). This is not shown on the page, but QueueLabels::Open() is outermost first.
+    Fix: the comment, and a sentence wherever the two orders meet.
+
+Checked and correct
+- make.out:1-13, 14-30 and 31-32 say what the text says. The 00025 report does name "particles" in its text and its
+  object.
+- The balance sentence matches the specification word for word. 01912's words are quoted correctly, and the layer
+  checks only 01913. The fault formulas and "power of two" are right. The seven address types are right.
+- IsDeviceLost, FaultAddressRange (0 taken as 1 is right: with 0, lower = 0 and upper = all ones), and the overlap
+  algebra in the answer.
+- sim/step-0.txt 3-18 is correct, and the step outputs match sim/step-7/8/9. "Two need a GPU, and the first the
+  validation layer" is right (tests 1 and 6).
+- mutations.out: 16 mutations, 13 CAUGHT, 3 MISSED, as stated.
+- Fixit 107a, the warm-up, says "every command ... overlaps the next", which matches its output.
+- Fixit 108a: broken gives 1 and 2 wrong ends and "lighting" without "frame", as page.md says. fixed/ passes.

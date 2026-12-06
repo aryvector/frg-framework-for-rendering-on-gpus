@@ -1,0 +1,232 @@
+//@@ step 11
+#version 460
+#extension GL_EXT_ray_query : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+//@@ step 14
+layout(set = 0, binding = 1, rgba32f) uniform image2D average;
+//@@ step 11
+layout(set = 0, binding = 2) uniform accelerationStructureEXT scene;
+
+layout(push_constant) uniform Push
+{
+    uint  frame;     // this frame's index, for its random numbers
+    uint  seed;      // mixed into every pixel's random numbers
+    uint  samples;   // paths a pixel this frame
+    uint  bounces;   // bounces a path at most this frame: 1 is direct light only
+    float weight;    // this frame's share of the average
+    uint  reset;     // 1: this frame replaces the average
+} push;
+
+//@@ step 12
+const float kPi = 3.14159265358979;
+
+//@@ step 11
+// The camera of each half: from kEye, looking along -z into the box through its open front.
+const vec3  kEye     = vec3(0.0, 1.0, 3.5);
+const float kTanHalf = 0.42;   // the tangent of half the angle of view
+
+// The custom indices the app gave the instances.
+const int kFloor = 0, kCeiling = 1, kBack = 2, kLeft = 3, kRight = 4, kLamp = 5, kBigBall = 6, kSmallBall = 7;
+
+// The lamp: a square in the ceiling, facing down.
+//@@ step 13
+const float kLampHalf   = 0.2;    // x and z from -0.2 to 0.2
+const float kLampHeight = 1.98;
+const float kLampArea   = 4.0 * kLampHalf * kLampHalf;
+//@@ step 11
+const vec3  kLampLight  = vec3(60.0, 54.0, 45.0);
+
+const vec3 kWhite = vec3(0.75), kRed = vec3(0.75, 0.15, 0.12), kGreen = vec3(0.15, 0.60, 0.20),
+           kBlue = vec3(0.25, 0.40, 0.75);
+const vec4 kBigBallAt = vec4(-0.4, 0.45, -0.35, 0.45), kSmallBallAt = vec4(0.45, 0.3, 0.35, 0.3);   // centre, radius
+
+//@@ step 12
+// Lesson 139's generator, in GLSL: PCG's step and output permutation, every uint wrapping at 2^32.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// Lesson 129's OffsetRayOrigin: p moved off its surface along n by a number of float steps (a fixed amount near 0).
+vec3 OffsetRayOrigin(vec3 p, vec3 n)
+{
+    const ivec3 of = ivec3(256.0 * n);
+    const vec3  stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                                    p.z < 0.0 ? -of.z : of.z));
+    return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+                abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+                abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+// Cosine-weighted: a point of the unit disc, sqrt(r) from its centre, lifted onto the hemisphere. pdf = cos / pi.
+vec3 CosineDirection(vec3 n, inout uint rng)
+{
+    const float r = NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), q = sqrt(r);
+    return AboutNormal(vec3(cos(phi) * q, sin(phi) * q, sqrt(1.0 - r)), n);
+}
+
+//@@ step 11
+// What a ray from o along d finds within tmax: the custom index of what it commits, or -1 for nothing; and how far.
+int Trace(vec3 o, vec3 d, float tmax, out float t)
+{
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, d, tmax);
+    while (rayQueryProceedEXT(q)) {}
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+    {
+        t = tmax;
+        return -1;
+    }
+    t = rayQueryGetIntersectionTEXT(q, true);
+    return rayQueryGetIntersectionInstanceCustomIndexEXT(q, true);
+}
+
+// A point the path stands on: where it is, its normal, into the box, and its colour.
+struct Surface
+{
+    vec3 p;
+    vec3 n;
+    vec3 albedo;
+};
+Surface Describe(int index, vec3 p)
+{
+    switch (index)
+    {
+    case kFloor:     return Surface(p, vec3(0.0, 1.0, 0.0), kWhite);
+    case kCeiling:   return Surface(p, vec3(0.0, -1.0, 0.0), kWhite);
+    case kBack:      return Surface(p, vec3(0.0, 0.0, 1.0), kWhite);
+    case kLeft:      return Surface(p, vec3(1.0, 0.0, 0.0), kRed);
+    case kRight:     return Surface(p, vec3(-1.0, 0.0, 0.0), kGreen);
+    case kBigBall:   return Surface(p, normalize(p - kBigBallAt.xyz), kWhite);
+    default:         return Surface(p, normalize(p - kSmallBallAt.xyz), kBlue);
+    }
+}
+
+//@@ step 13
+// Next event estimation: a point chosen on the lamp, uniform over its area, and a shadow ray to it. The lamp's light
+// times the matte BRDF, albedo / pi, and the two cosines, divided by the pdf turned into solid angle, d^2 / (cos' area).
+vec3 LampSeen(Surface s, inout uint rng)
+{
+    const vec3  onLamp = vec3(-kLampHalf + 2.0 * kLampHalf * NextFloat(rng), kLampHeight,
+                              -kLampHalf + 2.0 * kLampHalf * NextFloat(rng));
+    const vec3  origin = OffsetRayOrigin(s.p, s.n);
+    const vec3  toLamp = onLamp - origin;
+    const float d2 = dot(toLamp, toLamp), d = sqrt(d2);
+    const vec3  w = toLamp / d;
+    const float cosTheta = dot(s.n, w);   // at the surface
+    const float cosLamp  = w.y;           // at the lamp, whose normal is -y: the way back, -w, against it
+    if (cosTheta <= 0.0 || cosLamp <= 0.0)
+        return vec3(0.0);
+    // The shadow ray stops just short of the lamp: reaching it, it would find the lamp itself.
+    float t;
+    if (Trace(origin, w, d * (1.0 - 1e-4), t) >= 0)
+        return vec3(0.0);
+    return s.albedo / kPi * kLampLight * cosTheta * cosLamp * kLampArea / d2;
+}
+//@@ step 11
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+    const int  halfWidth = size.x / 2;
+//@@ step 13
+    const bool nee       = pixel.x >= halfWidth;
+//@@ step 11
+
+    // Each half is its own camera on the same box.
+    const vec2 screen = (vec2(pixel.x % halfWidth, pixel.y) + 0.5) / vec2(halfWidth, size.y) * 2.0 - 1.0;
+    const vec3 view   = normalize(vec3(screen.x * kTanHalf, -screen.y * kTanHalf, -1.0));
+//@@ step 12
+    uint rng = PixelRng(uint(pixel.x), uint(pixel.y), uint(size.x), push.frame + 65536u * push.seed);
+//@@ step 11
+
+    vec3  estimate = vec3(0.0);
+    float t;
+    const int first = Trace(kEye, view, 100.0, t);
+    if (first == kLamp)
+        estimate = kLampLight;   // the lamp, seen straight from the camera
+    else if (first >= 0)
+    {
+        const Surface start = Describe(first, kEye + t * view);
+//@@ step 11 until 12
+        estimate = start.albedo;   // for now each surface in its own colour, flat
+//@@ step 12
+        vec3 sum = vec3(0.0);
+        for (uint s = 0u; s < push.samples; ++s)
+        {
+            Surface here = start;
+            vec3 through = vec3(1.0);   // what the path keeps of light that reaches it here
+            for (uint b = 0u; b < push.bounces; ++b)
+            {
+//@@ step 13
+                if (nee)
+                    sum += through * LampSeen(here, rng);
+//@@ step 12
+                // The bounce: cosine-weighted, so f cos / pdf is the albedo.
+                const vec3 origin = OffsetRayOrigin(here.p, here.n);
+                const vec3 d = CosineDirection(here.n, rng);
+                through *= here.albedo;
+                const int next = Trace(origin, d, 100.0, t);
+                if (next < 0)
+                    break;   // out through the open front
+                if (next == kLamp)
+                {
+//@@ step 12 until 13
+                    // The lamp counts when a bounce hits its face, from below.
+                    if (d.y > 0.0)
+                        sum += through * kLampLight;
+//@@ step 13
+                    // Brute force counts the lamp when a bounce hits its face, from below. Next event estimation has
+                    // counted it already: not twice.
+                    if (!nee && d.y > 0.0)
+                        sum += through * kLampLight;
+//@@ step 12
+                    break;
+                }
+                here = Describe(next, origin + t * d);
+            }
+        }
+        estimate = sum / float(push.samples);
+//@@ step 11
+    }
+//@@ step 11 until 14
+    imageStore(picture, pixel, vec4(clamp(estimate, 0.0, 1.0), 1.0));
+//@@ step 14
+
+    // The running average (Lesson 138): the first frame of an average replaces it, every later one moves it by weight.
+    vec3 mean = estimate;
+    if (push.reset == 0u)
+    {
+        const vec3 before = imageLoad(average, pixel).rgb;
+        mean = before + (estimate - before) * push.weight;
+    }
+    imageStore(average, pixel, vec4(mean, 1.0));
+    imageStore(picture, pixel, vec4(clamp(mean, 0.0, 1.0), 1.0));
+//@@ step 11
+}

@@ -1,0 +1,99 @@
+C_NOTES for Lesson 03 "GLSL fluency" (job C, guided shape, 11 November 2026)
+
+WHAT CHANGED
+- lesson.md: new "# Your turn" section after "# Run the checks", before "# Going deeper": "## Step 10 · A triangle of
+  your own, both stages, with no lines given {think}", one @practice block (task with a table of the three corners
+  and colours, @image, command, Done when, @hint, @answer with both solution files and eleven measured variants).
+  Steps 1 to 9 untouched. Time line (metadata and "**Time:**") now "about two and a half hours ... and a triangle of
+  your own".
+- diagrams.py route(): a fifth box "Step 10 / your own triangle"; the first box's second line shortened from "two
+  stages and a wire" to "two stages, a wire" so five boxes of 139 px fit (svgkit's fit check). Looked at rendered.
+- NEW shader-specs/lesson03-corners.spec (9 checks, each with title, why, hint). Lesson line "lesson T03 ..." (fix
+  round, coordinator's decision): the heading prints "Lesson 03 · Your turn: a triangle of your own", no record. It is run with the learner's own
+  vertex shader: --file corners.frag --vert corners.vert --check. Checked in shadertool's source that this works: in
+  --check mode load_shaders(o) uses o.vert (main.cpp ~2984), and the quad mode draws vkCmdDraw(cmd, 3, ...)
+  (main.cpp 1351) with no vertex buffer and cull mode NONE (main.cpp 847); the clear colour is (0, 0, 0, 1) (main.cpp
+  1267). The method checks read the fragment shader only (methodSpirv = sp.fs), said in the spec's header comment.
+- NEW turn/corners.vert, turn/corners.frag (the solution), turn/variants.py, turn/variants.out, turn/variants/*.
+- NEW lessons/images/03-corners.png from the solution with --headless --size 256 256 --out; byte-identical to the
+  .frg_check.png that --check writes (cmp).
+- lesson03.spec NOT changed; shaders/ and sim/ not changed, so the sim was not re-run.
+- Backups: lesson.md.preC, diagrams.py.preC, lesson03.spec.preC.
+- Built with lessonkit/build.sh 03: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures all found,
+  no flagged names on this page. Term links of Step 10 read: "moves" (C++ move) fixed with [[moves]]; "validation
+  layer" and "locations" are in their terms' sense.
+- Screenshots (playwright, 390 px and 1280 px), both held parts opened: scrollWidth 390 at 390, nothing wider.
+
+WHY THIS TASK: Steps 1 to 5 teach the vertex shader, clip space (y -1 at the top), the wire by location and the
+rasteriser's blend, but Part 3 only writes a fragment shader. The task uses all four together, and the corners are
+given in pixels so that Step 2's table has to be applied (p / 128 - 1; the page asks for it in the hint's thinking
+and gives the formula only in the answer). It does not touch flat material numbers: that is fixit 03a (Lesson 06's
+warm-up), which I read so as not to give it away.
+
+THE SPEC'S CHECKS (9); the solution passes all 9 (variants.out line 1). Expected colours were computed with
+barycentric weights at pixel centres (python) and equal the render exactly at every checked pixel:
+  pixel 128 44  = 235,10,9  tol 12 (weights 0.9229, 0.0411, 0.0359)
+  pixel 212 214 = 9,235,11  tol 12 (0.0354, 0.9224, 0.0422)
+  pixel 44 158  = 9,12,234  tol 12 (0.0354, 0.0474, 0.9172)
+  pixel 128 138 = 86,85,84  tol 8  (0.3354, 0.3349, 0.3297)
+  pixel 174 128 = 126,126,3 tol 8  (0.4938, 0.4953, 0.0109)
+  pixel 200 64  = 0,0,0 tol 4 (outside; inside the upside-down triangle)
+  pixel 64 224  = 0,0,0 tol 4 (outside)
+  mean 0.07 to 0.09: measured 0.0783; area 15,360 px (shoelace) of 65,536 = 0.234, lit pixels 15,392; r+g+b of lit
+    pixels 254 to 256 (variants.out), so a third of white each: 0.234 / 3 = 0.078
+  forbids BuiltIn.FragCoord (the BuiltIn table in ShaderCheck.cpp has FragCoord, 15)
+  After the first variants run the three corner hints were widened to name both causes (black = misplaced corner,
+  another colour = colours out of order); variants re-run after that edit.
+
+NUMBERS ON THE PAGE, all from turn/variants.out (python3 variants.py /home/you/gpud-course > variants.out):
+  upside down (OpenGL y)          4 of 9; three corner pixels black; (200,64) rgb(39,204,12)
+  pixels / 128 without - 1        3 of 9; 3,456 lit pixels, x 184-255, y 161-255; all checked pixels black
+  pixels / 256                    3 of 9; lit x 144-239, y 145-239: half size, bottom-right quarter
+  flat on both / fragment only    4 of 9 each; every lit pixel (255,0,0)
+  flat on the vertex output only  9 of 9 (PASSES); picture identical (0 pixels differ); no VUID in the output
+  the wire at two locations       3 of 10; extra check "The shader runs without validation errors" fails;
+                                  VUID-RuntimeSpirv-OpEntryPoint-08743; 0 lit pixels (an undefined input: 0 on lavapipe)
+  colours in the other order      6 of 9; top (9,10,235), left (234,12,9); green check passes
+  w = 0                           3 of 9; 0 lit pixels
+  colour from gl_FragCoord        8 of 9; only the FragCoord check fails; 187 pixels differ, by at most 1
+  not a mistake: p / 128 - 1 in the shader   9 of 9, identical picture
+  "a tenth check appears" is shadertool's validationClean assertion (main.cpp ~3036), added only when the layer
+  reports errors; measured above.
+
+MISTAKES THAT PASS
+- flat on the vertex side only: the same picture, no validation message; no check can see it (method checks read the
+  fragment shader only, and the picture does not differ). Said on the page as passing, with Step 5's "write the two
+  sides alike". A check would need shadertool to run method checks on --vert; FOR THE MAINTAINER if wanted.
+
+CANNOT BE VERIFIED HERE
+- Windows shadertool.bat with --vert and --check together: same binary; not run here.
+- The validation layer's wording on other versions: the page names only the VUID (layer 1.3.275 here).
+
+FOR THE MAINTAINER
+- Spec lesson line now "T03": no record. My runs used FRG_NO_RECORD=1 and, in variants.py, fresh folders (see
+  Lesson 02's notes on .frg_check.png and on the one early run that did record, for Lesson 02).
+- Independent review: done (REVIEW_C.txt), handled below.
+
+FIX ROUND (REVIEW_C.txt: 1 E, 1 G, 4 S; all six applied)
+1 E "lesson L03" recorded a Your-turn run as Lesson 03's. Fixed: "lesson T03". Re-run: the solution 9 of 9, heading
+    "Lesson 03 · Your turn: a triangle of your own".
+2 G "The triangle is black" for an input nobody writes was this GPU's result stated as general. Fixed: "The triangle
+    is drawn with a value nobody wrote: black here, on the course's GPU (another GPU may show anything), and the tenth
+    check fails".
+3 S the 174 128 check's hint missed the colours-in-the-wrong-order result (cyan, (3,126,126)). Fixed: "Another
+    half-and-half mix (cyan, magenta) means the colours are not in the order of the positions."
+4 S "Write the two sides alike anyway" could be read as "add flat to the fragment side too". Fixed: "Take it out
+    anyway: the vertex file would claim something the picture does not do, and Step 5 asks that the two sides say the
+    same."
+5 S "half the size" read as area. Fixed: "half as wide and half as tall" (lit x 144-239, y 145-239; 3,856 pixels).
+6 S forgetting --vert. Measured as a new last line of variants.out ("--vert forgotten: corners.frag alone"): 1 of 10;
+    the validation check, all seven pixel checks and the mean fail; 65,535 pixels lit with shadertool's own quad
+    coordinate; VUID-RuntimeSpirv-OpEntryPoint-08743, whose message reads "declared input at Location 0 Component 2 but
+    it is not an Output" (run by hand, stderr). Page, after Done when: "Give both files on every run. Without --vert,
+    shadertool uses its own vertex shader, which sends a vec2 at location 0 and covers the whole picture: measured, 1 of
+    10 checks passes, and the validation layer reports Location 0 Component 2, the third number, as written by nobody
+    (VUID-RuntimeSpirv-OpEntryPoint-08743)." The built-in quad vertex shader (shadertool.cpp 650) writes
+    layout(location = 0) out vec2 v_uv and a full-screen triangle.
+Also: variants.py silences Pillow's getdata DeprecationWarning (stderr of the last run empty). The counts of every
+other variant are unchanged by the hint edits (variants.out re-run after them). Page rebuilt (build.sh 03: 0 faults,
+check_api_names 0 flagged); playwright 390 and 1280 px, both held parts opened, scrollWidth 390 and 1280.

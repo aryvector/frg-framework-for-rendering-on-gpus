@@ -1,0 +1,99 @@
+REVIEW1 of Lesson 03 "GLSL fluency" (independent reviewer, 7 November 2026)
+
+SUMMARY: The build steps, the four demonstration renders, the validation message and every number in the @tests table
+reproduce: pixel values, the row 68 to 187, and the 5,268 green pixels. Two things are wrong. A cross-reference
+promises that Lesson 45 explains `centroid`, and no lesson does. The clip-space figure draws axis lines through two of
+its labels and hides the origin under the triangle. The warm-up fixits 01a and 01b are correct. 2 E, 1 G, 6 S.
+
+What I ran
+- shadertool --check shader-specs/lesson03.spec --verbose on shaders/step-7 and step-8.frag. The outputs equal
+  sim/step-N.txt, apart from the first "[shadertool] wrote .frg_check.png" line, and the pictures are byte-identical
+  to lessons/images/03-step-{7,8}.png.
+- renders/tri.vert + tri.frag gives smooth.png, byte-identical to 03-smooth.png. flat.vert + flat.frag gives
+  flat.png, identical to 03-flat.png. flat.frag with the smooth tri.vert gives a picture also identical to
+  03-flat.png, with no validation output (Step 5's claim holds). tri.frag on --geometry plane gives nowire.png,
+  identical to 03-nowire.png. The layer printed VUID-RuntimeSpirv-OpEntryPoint-08743 "...VK_SHADER_STAGE_FRAGMENT_BIT
+  declared input at Location 0 Component 2 but it is not an Output declared in VK_SHADER_STAGE_VERTEX_BIT", as
+  quoted, and the plane's blue channel is 0 everywhere.
+- Measured the step-7 render: centre (129,131,0); (60,150) = (17,241,0); row 128 covered from x = 68 to 187; the
+  largest fall in red from 70 to 185 is none (the biggest step down is -2, a rise). The corner (0,1) is at (48,153)
+  with value (1,253,0).
+- A shader that paints red outside 0..1 and green inside: 5,268 green and 0 red, as Step 8 says.
+- Variants against the spec: min(max()) passes 5 of 5; uv from gl_FragCoord fails only the corner check; swapped
+  red and green fails only the corner check; `flat in` gives 2 of 5; `noperspective` gives 4 of 5 (the centre check
+  fails); blue = 1 gives 3 of 5.
+- glslangValidator: `in int` and `in ivec2` without flat give "must be qualified as flat in". Step 1's vertex shader
+  compiles on its own. In Going deeper's three forms, the if becomes OpBranchConditional, ?: becomes OpSelect, and
+  step becomes OpExtInst Step.
+- Read shadertool's built-in mesh vertex shader (shadertool.cpp:654-693): `layout(location = 0) out vec2 v_uv;`
+  plus v_normal and v_world, as Step 6 says. Read ShaderCheck.cpp's RowMonotonic, which allows a drop of 1.
+- Cross-references checked in lesson.md: 02, 04 (gl_FragCoord), 07 (w and quads), 12 (OpSelect), 17 (location
+  check), 22 (provoking vertex), 24 (viewport), 43 (depth precision), 45, and maths weekend M6 (perspective correction).
+- Rendered the figures (route, clip, wire) with playwright and zoomed into clip.
+- Warm-up: verify_fixits.sh 01a and 01b both ok, with outputs identical to the page's. FixIt 01b on a copy with no
+  progress refuses with "builds on your Lesson 01, which has not passed yet", as the page says. This lesson's own
+  fixit 03a (Lesson 06's warm-up): verify_fixits.sh ok. Its two other answers behave as the page says: `flat in float`
+  alone gives 4 of 5, and an int read against a float write gives validation VUID-...-07754.
+
+Findings
+
+1. E  lesson.md:235-236 ("(The `centroid` qualifier moves that point inside the triangle; Lesson 45 shows when to use it.)")
+   No lesson teaches centroid: `grep -il centroid /tmp/bundle/lessons/*/lesson.md` finds only 03. Lesson 45
+   ("Multisampling and resolve") covers sample shading and gl_SampleMaskIn, but not centroid. Fix: either add centroid
+   to Lesson 45, whose topic it belongs to, or say here what it does in one more sentence, drop the promise, and record
+   the gap in the plan.
+
+2. E  diagrams.py clip() / old/00.svg (Step 2's figure)
+   (a) The x axis (line 50,150 to 450,150) runs through the label "x=-1" at x = 35, so the "-1" reads as struck
+   through. (b) The y axis (x = 250) passes through the middle of the label "(0.0, -0.5)", which is centred at x = 250,
+   y = 80, so it reads "(0.0, |-0.5)". (c) The origin label "0" (255,145) and both axes inside the triangle are drawn
+   before the opaque triangle polygon, so the centre point of clip space is invisible. That is the one reference that
+   lets a learner see that the corners are at half the reach. Evidence: playwright screenshots at 3x zoom
+   (/tmp/work-0/rev03/clipzoom.png and clipcenter.png). Fix: draw the triangle with a translucent fill or first, then
+   the axes and labels. Move "x=-1" left of the line's end (or start the line at x = 70). Put "(0.0, -0.5)" beside the
+   vertex rather than on the axis, for example text-anchor start at x = 258.
+
+3. G  lesson.md:274-275 (At work: "a vertex and fragment shader that disagree on a location are each valid alone, run without any error, and draw something plausible. Only the validation layer said anything")
+   Step 6's example is not a disagreement on a location: both are at location 0, and they disagree on size (vec3 read,
+   vec2 written). "Run without any error" also sits beside a "Validation Error" printed by the layer. A learner can
+   read the two sentences as contradicting each other. Fix: "a vertex and fragment shader that disagree about what is
+   at a location ... run, return no error code, and draw something plausible; only the validation layer reported it".
+
+4. S  lesson.md:263-264 (the test "Red increases across the surface")
+   The check only requires red never to fall by more than 1 (ShaderCheck.cpp RowMonotonic). A constant red passes it,
+   so the title and the spec's hint ("If red is flat, check whether you declared the input with the flat qualifier")
+   suggest a check it does not make. Here `flat in` fails it only because the plane's two triangles have different
+   provoking values. Fix: name it "Red never falls across the surface", or add a second condition such as red at
+   x = 185 minus red at x = 70 > 100.
+
+5. S  lesson.md:97, 110 (comments on the page's triangle.vert and triangle.frag), against course rule 2
+   The page's two blocks carry comments ("// one colour for each corner", "// a blend of the corners' colours, for
+   this pixel") that are not in the files rendered (renders/tri.vert and tri.frag). The code is otherwise identical.
+   The rule says every code block comes from a compiled file. Fix: put the comments in renders/*.vert and *.frag and
+   re-render. The pictures will not change.
+
+6. S  lesson.md:75 ("z | from 0 to +1 | the depth, 0 nearest")
+   0 is the nearest only under the usual depth test. Lesson 43 teaches reverse-Z, where 1 is nearest. Fix: "0 nearest,
+   by the usual convention (Lesson 43 turns it round)".
+
+7. S  lesson.md:191-193 (the validation message shown)
+   The real line also has "[shadertool] 1 validation error(s) were reported" after it, and shadertool's exit code is 0.
+   A learner told "who notices" may expect a failing exit code. Fix: one clause: "shadertool still exits with 0: only
+   the message tells you".
+
+8. S  lesson.md:9 ("Two fixits from Lesson 01, each about ten minutes") and the 01b page
+   01b requires TestEngine 1 to have passed. A learner who did Lesson 01 in another sitting may have a stale progress
+   record. The page says so, but not before they start. Fix: a short line in the warm-up intro: "01b needs Lesson 01
+   passing; run TestEngine 1 first if unsure".
+
+9. S  Step 7 to 8 rail ("4/5", "5/5")
+   Correct. The "What you see now" in both steps drops the Why and Hint lines and the "[shadertool] wrote" line, as in
+   Lesson 02 (see REVIEW1 of 02, finding 8). Same fix.
+
+Warm-up fixits (01a and 01b, both Lesson 01's)
+- Both verified. Details and one gap for 01a (deleting the copy constructor also passes) are in Lesson 01's REVIEW1,
+  under "Lesson 01's own fixits".
+
+Fixit 03a (this lesson's own fixit, Lesson 06's warm-up)
+- Verified. Hint 2's arithmetic is right: the value 7 - 2*w0 is below 6 only where w0 > 0.5, a quarter of the
+  triangle's area. The page's other answers behave as claimed. No finding.

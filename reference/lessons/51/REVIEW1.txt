@@ -1,0 +1,167 @@
+REVIEW1 of Lesson 51 "Compressed formats" (independent reviewer, 7 November 2026)
+
+SUMMARY: The answer equals refimpl.cpp's Lesson 51 section. The measurements, sims and VUID quotations check out, and
+so do the Data Format Specification quotations (S3TC chapter) and the per-step counts. The prose has five errors:
+- Step 5's "half of them three-colour" (44 of the 64 are);
+- Step 10 says the three features let a texture "make its mip chain by blits", but compressed formats have no BLIT_DST;
+- Step 10 says "the registry has no family field", but vk.xml has compressed="BC" and the others;
+- Step 6 says MakeBufferImageCopy's regions "keep every rule for any format", but this lesson's own fixit 51a breaks
+  07975 with them;
+- one "family" auto-links to Lesson 06's queue family.
+The tests miss three plausible mistakes: the extent height or bufferImageHeight checked against the block's width
+(the only oblong case reaches the edge, and its bufferImageHeight is 0), and ImageBytes refusing a depth-only format.
+renders/mutations.out is stale: four of its six MISSED now fail the tests (the other two, "has: any format enough"
+and "has: linear tiling", cannot be caught on this GPU, as Step 10 says). 5 E, 6 G, 7 S.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 499 lines), Compressed.hpp, Test51Compressed.cpp, answer/src/
+  Compressed.cpp, refimpl.cpp's Lesson 51 section (a diff against the answer differs only in the helper's name,
+  InCompressionFamily51), renders/make.out, make.sh, measure51.cpp, mutations.py, mutations.out, and sim/step-0, 8,
+  9, 10, 11 and summary.json.
+- Checked every terminal range against its file: make.out 1-7, 8-13, 14-17, 18-27 and 28-38, and sim/step-0.txt
+  26-41. The rail counts (2, 4, 7, 10 of 10) match summary.json, and the Step 12 table's "passes after" column matches
+  the sims.
+- Recomputed by hand: R8G8B8A8 3199588 and BC1 400744 for the 1000 x 600 chain (10 levels); 3072 = 64 x 16 x 3; the
+  ratio column; and fixit 51a's broken offsets.
+- validusage.json: the VUIDs vkCmdCopyBufferToImage-dstImage-07274/07275/07276/00207/00208/00209/07975/07978,
+  -bufferRowLength-09106, -bufferImageHeight-09107 and -imageOffset-07738, and vkCmdCopyImageToBuffer-srcImage-*
+  (same numbers). Every quoted fragment is exact, including the specification's own "extent.width" and "srcSubresource".
+- Vulkan-Docs sources (/tmp/work-0/l27/vkdocs): devsandqueues.adoc (the minImageTransferGranularity "unit of
+  compressed texel blocks" sentence and "must report (1,1,1)"); formats.adoc (the "for all the formats in at least one
+  of" sentence; the BC, ETC2/EAC and ASTC table counts 16, 10 and 28); appendices/compressedtex.adoc (BC1-BC3 refer to
+  the DFS S3TC chapter).
+- Khronos DFS sources (/tmp/work-0/dfs/s3tc.txt, bptc.txt): "the R channel in the high 5 bits...", "Arithmetic
+  operations are done per component...", "color0 <= color1 and code(x, y) = 3", "irrelevant and undefined", the
+  ceil(w/4) x ceil(h/4) size, and the note on "an analysis of the precise conversions performed by a range of
+  real-world GPU hardware" (Fabian "ryg" Giesen's blog). All exact.
+- vk.xml: the compressed= attribute (finding 3), and bitpos 33 of SAMPLED_IMAGE_DEPTH_COMPARISON (fixit 50a).
+- vulkaninfo --show-formats on lavapipe: the BC group's optimal features are SAMPLED_IMAGE, BLIT_SRC,
+  SAMPLED_IMAGE_FILTER_LINEAR, TRANSFER_SRC, TRANSFER_DST and HOST_IMAGE_TRANSFER, with no BLIT_DST (finding 2).
+- Built and ran the test's block generator (mt19937(51), the same calls as Test51Compressed.cpp:291-299 and
+  measure51.cpp:100-106): 44 of 64 blocks are three-colour, and none has equal colours (finding 1).
+- Mutations of refimpl.cpp, run with mutations.py at -O1 and ONLY= (8 builds): the four marked MISSED in mutations.out,
+  and four of my own (findings 6 to 8).
+- Cross-references: Lessons 44 (cut-out term), 46, 48 (Steps 9 and 11), 49 (FormatInfo, Steps 7, TexelValue), 50
+  (Steps 3 and 4, and make.out 31-37), 52 and 53.
+- Rendered the page with playwright in light and dark (data-theme=dark). All 6 SVGs were screenshotted, and nothing is
+  drawn over text. I listed every term course.js auto-links (finding 5).
+- verify_fixits (a copy writing logs to my scratch) for 50a and 51a. tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E  lesson.md:93 (Step 5): "64 random BC1 blocks, half of them three-colour"; the same claim is in
+   Test51Compressed.cpp:273 (the test's hint) and measure51.cpp:106 (a comment).
+   The generator forces the odd blocks to three-colour (`if (i % 2u == 1u && c0 > c1) std::swap(c0, c1)`) and leaves
+   the even ones random, so about half of those are three-colour too. Run with the same seed: 44 of the 64 are
+   three-colour (c0 <= c1), and 20 are four-colour. Fix: say "at least half (44 of the 64)". Or make the even blocks
+   four-colour (swap when c0 < c1, and bump c0 when they are equal), then re-measure make.out 18-27.
+
+2. E  lesson.md:207 (Step 10 why, "these three features"): "what it takes to sample a texture, filtered, and make its
+   mip chain by blits"
+   BLIT_SRC lets the image be the source of a blit. Making a mip chain by blits writes every level after the first as
+   a blit's destination, and that needs BLIT_DST (VUID-vkCmdBlitImage-dstImage-02000, "The format features of dstImage
+   must contain VK_FORMAT_FEATURE_BLIT_DST_BIT"). The required tables do not ask BLIT_DST of any compressed format, and
+   lavapipe gives none (vulkaninfo: the BC group has no BLIT_DST). A compressed texture's mips are made by the texture
+   tool and shipped, which is what the At work box says. Fix: "what it takes to sample a texture, filtered, and to
+   blit from it (into an uncompressed image, say); its mip levels are encoded offline, since no compressed format here
+   can be a blit's destination".
+
+3. E  lesson.md:204 (Step 10 why, "by name"): "the registry has no family field"
+   vk.xml has one. Every <format> carries compressed="BC" (16 formats), "ETC2" (6), "EAC" (4), "ASTC LDR" (28),
+   "ASTC HDR" (14) or "PVRTC" (8). For example: `<format name="VK_FORMAT_BC1_RGB_UNORM_BLOCK" class="BC1_RGB"
+   blockSize="8" texelsPerBlock="16" blockExtent="4,4,1" compressed="BC">`. What lacks the field is the course's
+   FormatInfo (`bool compressed`). Fix: "the course's format table keeps only whether a format is compressed, not
+   vk.xml's compressed= family, so the name decides; vk.xml's attribute gives the same 16, 10 and 28". Or carry the
+   attribute into FormatTable.hpp and use it.
+
+4. E  lesson.md:119-121 (Step 6): "Lesson 48's MakeBufferImageCopy copies whole levels, and a whole level always reaches
+   its edges, so its regions keep every rule for any format."
+   That is not true of 07975. bufferOffset is whatever the caller passes, and this lesson's own fixit 51a shows
+   MakeBufferImageCopy regions drawing "VUID-vkCmdCopyBufferToImage-dstImage-07975 ... pRegions[4].bufferOffset (170)
+   must be a multiple of ... (8)" (fixits/51a/broken.txt). It is also not true "for any format": for a combined
+   depth-stencil format the region's aspect is both, which Lesson 48 Step 11's why calls out
+   (VUID-VkBufferImageCopy-aspectMask-09103). Fix: "keep every rule of offset, extent and row length for any colour
+   format; the bufferOffset is the caller's, and a sum of whole levels' LevelBytes keeps 07975".
+
+5. E  Rendered page, Step 10 "What you see now" (lesson.md:213, "any one format of the family, not all"): this plain
+   "family" is auto-linked by course.js to the term queue-family (Lesson 06, "A group of a GPU's queues..."). Playwright
+   shows `step-10 | family -> 06-device-and-features.html#term-queue-family`. Every other mention is wrapped
+   [[family]] (no-term); this one was missed. Fix: [[family]].
+
+6. G  Test gap, CopyRegionProblems on a block that is not square, away from the edge. My mutations, one at a time on
+   refimpl.cpp, both pass all tests:
+     `extent("height", ..., block.width, ...)`   (00208 checked against the block's width)     MISSED, 14 of 14
+     `region.bufferImageHeight % block.width`    (09107 checked against the block's width)     MISSED, 14 of 14
+   The only oblong case (Test51Compressed.cpp:143-145, ASTC 8 x 5, offset (8, 5), 8 x 5, on 16 x 10) reaches the
+   level's edge on both axes, so the extent checks are never asked. Its bufferImageHeight is 0, and every BC1 case has
+   a square block. Fix: add, for ASTC 8 x 5 on 16 x 15, Region(0, 0, 8, 5) (expect none: 5 is not at the edge and is a
+   multiple of 5), a bufferImageHeight of 5 (expect none), and one of 8 (expect 09107 only).
+
+7. G  Test gap, ImageBytes for a depth-only or stencil-only format. The mutation `if (depth || stencil)` (refusing D32,
+   D16 and S8 as well) gives MISSED, 14 of 14. The header (Compressed.hpp:43-44) refuses only "a combined
+   depth-stencil format", and the test checks only D24_UNORM_S8_UINT refused. Fix: CHECK that ImageBytes of D32_SFLOAT
+   16 x 16 is 1024 and of S8_UINT is 256.
+
+8. G  Test gap, CopyRegionProblems for a format FindFormat lacks. The header (line 56) promises "breaks no rule here",
+   but no test passes, say, G8_B8R8_2PLANE_420_UNORM. An implementation that dereferences f without the null check
+   passes all 10, and crashes the first time a YCbCr image is copied. Fix: one CHECK, empty result for a 2-plane format.
+   (My fourth mutation, the depth extent checked against the block's width, is CAUGHT, 13 of 14, by the z-offset case
+   at Test51Compressed.cpp:124-125 and 146-147.)
+
+9. G  renders/mutations.out is stale. It lists MISSED for "bytes: 32-bit product", "copy: offset y by width", "pack:
+   codes not masked" and "decode: mode by >=" (beside "has: any format enough" and "has: linear tiling", which Step 10
+   explains). The current tests catch all four. Re-run with the current mutations.py
+   (ONLY=...): CAUGHT, 13 of 14 each, failing respectively "BlockCount and LevelBytes count whole blocks...",
+   "CopyRegionProblems keeps a copy...", "PackBc1Block lays out...", and "DecodeBc1Block decodes both modes...". The
+   .out also lacks the NOTE line the script now prints first, so it predates the script. Fix: re-run it, and add
+   findings 6 and 7's mutations once their tests exist.
+
+10. G  Term link to a later lesson: "VUID" (Steps 6 and 9) links to Lesson 113 ("Still to come: taught in Lesson 113").
+    VUIDs are used from Lesson 06 on (06/lesson.md, 10/lesson.md:918). Fix: give the term a <dfn> in the first lesson
+    that explains what a VUID is, or mark these mentions no-term. (The
+    same holds in Lesson 52.)
+
+11. G  Step 10 has a loop with an early "false" (all of the family, or not the family) and no picture. It is a small
+    thing, but the maintainer rules asks for a diagram where there is logic. One flow of three boxes would do.
+
+12. S  lesson.md:43-44 (Step 1): "up to 36 times smaller at 12 by 12" sits right under the measured 35.71:1. Say "about
+    36: 35.71 for this picture, whose 1000 is not a multiple of 12". Also, the terminal's "ratio" column is level 0's
+    (ASTC 12x12 over all levels is 3199588 / 90160 = 35.49). Head it "level 0 ratio".
+
+13. S  bc1_layout figure: "0: c0 1: c1 2: (2 c0 + c1) / 3 3: (c0 + 2 c1) / 3" runs the four codes together with single
+    spaces, so "/ 3 3:" reads as one expression. Separate them with " · ", or give each code its own line.
+
+14. S  lesson.md:155 (Step 8 why, "VkDeviceSize before multiplying"): "a large 3D image's blocks times 16 bytes can
+    pass 4 GiB". The test's own case is a 2D image, 32768 x 32768 of R32G32B32A32_SFLOAT = 16 GiB
+    (Test51Compressed.cpp:80-81). Cite that, so the reader sees that 2D images reach it too.
+
+15. S  Test51Compressed.cpp:271-272 (test text): "A GPU decodes to 8 bits and rounds its own way" generalizes from the
+    one GPU measured. The page itself (Step 5) is careful ("every number the GPU read is a whole number of 255ths").
+    Say "The course's GPU decodes to 8 bits; each GPU rounds its own way".
+
+16. S  Figures decode_flow and copy_flow use the left 60 % of the frame and leave the right empty. This is cosmetic.
+
+17. S  Fixit 51a (this lesson's own) answer: "The function then works for any format, not only BC1" is not true of a
+    combined depth-stencil format (MakeBufferImageCopy's aspect is both) or of a format FindFormat lacks (null is
+    dereferenced). Say "any colour format of the table".
+
+18. S  Fixits 50a and 51a: the log lines on the pages (broken.txt) cite "Reference.cpp:3938/4207/4185/4246/3850". A
+    run against today's refimpl.cpp prints 5327/5598/5576/5637/5239, so the pasted runs predate the current
+    reference. The learner sees their own file names, so nothing misleads, but the pages are no longer what a re-run
+    prints. Re-run verify_fixits for 50a and 51a when the bundle is next regenerated.
+
+FIXIT 50a (this lesson's warm-up)
+- verify_fixits (my copy): "ok 50a broken: not passing; fixed: PASS". My broken and fixed runs equal the bundle's
+  broken.txt and fixed.txt, except for timestamps, handles and the Reference.cpp line numbers in the log (see S18).
+- The page.md @output matches broken.txt: all three formats "has all a shadow map needs", ShadowFormat chose
+  "nothing", FAIL. fixed/ShadowFormat.hpp equals the page's @answer, and fixed.txt shows D32_SFLOAT chosen, the
+  2048 x 2048 map allowed, PASS. Bit 33 checks against vk.xml (bitpos="33"). Hint 1 points at Lesson 50 Step 3
+  ("32 bits, and 64"), which is right. Hint 2 now quotes the code as written (Lesson 50 REVIEW1 S10 has been applied).
+  The warm-up question in lesson.md:9-10 fits. No findings.
+
+FIXIT 51a (this lesson's own; Lesson 52's warm-up)
+- verify_fixits (my copy): "ok 51a broken: not passing; fixed: PASS". My runs equal the bundle's files, except for
+  timestamps, handles and the Reference.cpp line numbers in the log (S18).
+- The page.md @output matches broken.txt (offsets 0/128/160/168/170 against the file's 176, 170 vs 184, 07975 at 170),
+  and fixed.txt passes with 184 bytes and every level at the file's offset. The broken arithmetic (2 x 2 gives 2 bytes,
+  1 x 1 gives 0) is the bug the hints describe. Only S17. (The same check is in the Lesson 52 review.)

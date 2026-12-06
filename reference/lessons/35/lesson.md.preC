@@ -1,0 +1,336 @@
+lesson: 35
+title: Why Blinn-Phong is not physical
+emoji: ⚖️
+kind: Shader
+time: about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 34, about ten minutes. A colleague's brick walls stand out on the front of a cube and smear on
+its side: before you open a hint, write down what T, B and N are on each face.
+
+@fixit 34a
+
+# Before you start
+
+@outcome
+What a [[reflection]] model must keep to: send back no more light than arrives, summed over every direction it can leave
+in. How to measure that for a model, by adding it up over the hemisphere; what Lesson 09's Blinn–Phong gets wrong
+(its highlight loses energy as it gets shinier, and makes some when it is broad); the factor that mends most of it,
+and what it does not mend. Measured: the sums, and the sphere drawn each way. Then you write the model as a BRDF, with
+the four checks in `shader-specs/lesson35.spec` passing.
+
+**Time:** about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then three edits,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Shinier, and duller {background}
+
+Lesson 09's highlight is `pow(max(0.0, dot(N, H)), 32.0)`, 32 being its exponent s: the larger s, the shinier the
+[[surface]] looks.
+Its peak is 1 whatever s is, because 1 to any power is 1. So raising s makes the highlight smaller and no brighter.
+The sphere with the light to its right, with s = 8 and s = 128:
+
+@image 35-plain-8.png,35-plain-128.png The highlight without the factor (weighted by the light's cosine, as this lesson's model does, Step 5): with s = 8 (left) a broad, soft glow; with s = 128 (right) a small spot, no brighter than the glow was.
+
+The highlight alone, summed over the picture (each picture drawn at a scale where no pixel clips, then divided by
+it), for s = 8, 32 and 128, without the factor ("plain") and with a factor this lesson comes to in Step 4 ("normalised"):
+
+@terminal renders/make.out 33-40
+
+Plain, the light in the highlight falls to a third at s = 32 and to 0.09 at s = 128, while its peak stays at about
+0.4. A shinier [[surface]] sends back less light. That is what an artist who makes a material shinier then has to make up
+for, by hand, with a brighter highlight colour.
+
+## Step 2 · Send back no more than arrives {background}
+
+A model of [[reflection]] is a
+{{BRDF|brdf|BRDF,BRDFs|A reflection model as a function f(L, V): of the light arriving from direction L, how much leaves towards direction V, per unit of solid angle.}}:
+of the light that arrives from L, how much leaves towards V. A shader uses it once per light:
+
+@figure rule
+
+The rule: f times the cosine towards V, summed over every V of the hemisphere, comes to at most 1. Maths weekend M5
+gives that sum: the cosine over the hemisphere adds up to π. The sums this lesson does, the hemisphere cut into 2,000
+rings by 4,000 slices, each weighted by its solid angle:
+
+@terminal renders/make.out 1-4
+
+Lambert's BRDF is a constant, the same towards every V, and that constant is
+{{albedo|albedo|albedo|The fraction of the light arriving that a surface sends back, over every direction together: for Lambert, the constant f times pi.}}
+/ π: summed with the cosine, it sends back exactly the albedo. A [[surface]] of albedo (0.5, 0.28, 0.22) sends back half
+of the red that arrives. Lesson 09's `(ambient + diffuse) * material` multiplies the material by the cosine and leaves
+the π out, which is the same as a light π times brighter: harmless while nothing else is measured against it.
+
+Two cosines, not to be mixed up. The one in the rule is the cosine towards V, the direction the light leaves in: light
+leaving at a slant leaves from more [[surface]] for the same beam, as light arriving at a slant is spread over more, so
+the cosine turns light per unit of solid angle into light per unit of the [[surface]]'s area. The one in the shader,
+`cosL`, is towards L: how spread out the light arriving is. (M5's sine is a third thing: it is in the sum because the
+rings near the pole are small.)
+
+## Step 3 · Blinn–Phong's lobe, measured {background}
+
+The highlight as a BRDF is `pow(dot(N, H), s)`. Summed the same way, with the light straight down onto the [[surface]] (0
+degrees) and at 60 degrees from it:
+
+@terminal renders/make.out 5-14
+
+Read the "plain" columns. At s = 1 the lobe sends back 2.86 times the light that arrives: it makes light. At s = 16
+about 1.1, and from there down: 0.66 at s = 32, 0.096 at s = 256. The width the exponent controls is also, without
+anyone asking, how much light the highlight [[reflects]].
+
+@figure lobe
+
+## Step 4 · The factor {background}
+
+Multiplied by (s + 8) / (8π), the lobe is taller the narrower it is: 0.64 at s = 8, 1.59 at s = 32, 5.41 at s = 128.
+The two right-hand columns of Step 3's output: with the light straight down it sends back 1.008 to 1.075 of what
+arrives for every s in the table. The factor is an approximation: close to 1, not exactly 1, and a little more than 1,
+by up to 7.5% at s = 8. Where the factor comes from, and why it errs on the side of more, is in Going deeper.
+
+On the sphere (Step 1's "normalised" lines), the light in the highlight at s = 128 is now 0.80 of s = 8's,
+while its peak climbs from 0.25 to 2.00: the narrow highlight is the bright one. Not 1.00, and the picture is not the
+sum the factor is made for. Step 3 adds up, at one point of the [[surface]], the light leaving towards every direction of
+its hemisphere; the picture adds up, over the sphere's points, the light leaving each one towards a single camera.
+The factor brings the first close to 1, and says nothing exact about the second. Nor is the slant of the light the
+reason: with the light [[moved]] to the camera, so that it falls square on where the highlight is, s = 128 keeps less of
+s = 8's light, not more:
+
+@terminal renders/make.out 41-44
+
+Even Step 3's sum, straight down, is a little less at s = 128 than at s = 8 (1.014 against 1.075).
+
+@image 35-normalised-8.png,35-normalised-128.png The normalised highlight: with s = 8 (left) broad and dim; with s = 128 (right) small and bright white.
+
+## Step 5 · The highlight, weighted by the light's cosine {background}
+
+The BRDF is multiplied by the light arriving, `kLight * cosL`, once, diffuse and specular together (Step 2's figure).
+Lesson 09 added its highlight outside that, as if the light arrived square on wherever the highlight is. With the light
+to the right of the sphere, nearly square to the [[view]], the highlight sits near the edge of the lit side, where the
+cosine is well below 1. The light and the camera, seen from the sphere's centre, are 81.7 degrees apart:
+
+@terminal renders/make.out 65-65
+
+@image 35-right.png,35-no-cosL.png The sphere lit by the lesson's model: left, the highlight weighted by the cosine; right, added outside it, larger and brighter, reaching towards the dark side.
+
+Outside the cosine, the highlight is too bright everywhere the light falls at a slant, and it reaches past where the
+diffuse light fades. Inside, it fades with the diffuse light, as light arriving at a slant is spread over more [[surface]].
+
+## Step 6 · What the factor does not mend {background}
+
+Four things, each the subject of a later lesson.
+
+- With the light at 60 degrees, the normalised lobe sends back only 0.26 to 0.84 (Step 3's last column), and less the
+  shinier it is: 0.312, 0.266 and 0.258 at s = 32, 128 and 256. What it lacks is a division: the same `pow` as a
+  distribution of facets, with its factor (s + 2) / (2π) in place of (s + 8) / (8π), divided by 4 times the cosine to
+  L times the cosine to V, as Lesson 39's model is (its other two terms left out), sends back 1.000 straight down and,
+  at 60 degrees, 0.971, 0.999 and 1.000 at those same s (the columns: s, then 0 and 60 degrees):
+
+@terminal renders/make.out 28-32
+
+- Real shiny [[surfaces]] send back more towards a glancing light, not less: that is Fresnel's reflectance, Lesson 38.
+- The diffuse part and the specular part are each sized on their own. Nothing in the model stops their sum from
+  passing 1: here kAlbedo's red, 0.5, plus kSpecular, 0.3, times the lobe's 1.046 at s = 32, is 0.81, below 1 because
+  the constants were chosen so. Lesson 38 splits the light between the two.
+- The lobe's shape, a cosine to a power, is chosen because it looks right, not derived from what a [[surface]] is made of.
+  Lesson 39 builds one from the [[surface]]'s tiny facets.
+
+## Step 7 · The model, written as a BRDF {background}
+
+Put together: the BRDF is Lambert's plus the normalised lobe, times the light arriving once.
+
+```
+vec3 f = kAlbedo / kPi + vec3(kSpecular * (kShininess + 8.0) / (8.0 * kPi) * pow(max(dot(N, H), 0.0), kShininess));
+out_color = vec4(f * kLight * max(dot(N, L), 0.0), 1.0);
+```
+
+Written this way, three mistakes are easy to see: the cosine is applied to both parts, the factor to the lobe only, and
+the π divides the diffuse because it is part of the BRDF. Step 8 shows what each of the three does.
+
+## Step 8 · The checks, measured {background}
+
+The checks draw the sphere 256 by 256 with the light at (4, 2, 0), and read three pixels: the top of the highlight,
+the pixel where the light arrives most slanted of the three (the smallest cosine, 0.42), and a pixel of almost only
+diffuse light (there the whole model is at most 2 from the diffuse light alone: the line under the table). At each,
+the lesson's model, how far each wrong model is from it, in its channel furthest off, and the cosine to the light:
+
+@terminal renders/make.out 45-54
+
+"plain" is the lobe without the factor; "no cosL" the highlight added outside the cosine; "no / pi" the diffuse
+without the division; "on all" the factor on the diffuse as well; "L09" Lesson 09's model with this lesson's colour
+and without its ambient. Every wrong model is 35 or more off at one pixel at least. These colours were measured on
+the course's software GPU only; another GPU may round a channel differently, which the tolerance of 8 allows for.
+Run through the checks:
+
+@terminal renders/make.out 55-61
+
+Two mistakes this picture cannot show at all: the `max` left out inside the `pow`, and the `max` left out of `cosL`.
+Each leaves every pixel as it is:
+
+@terminal renders/make.out 62-64
+
+Where the light falls and the camera sees, N is within 90 degrees of both L and V, so of H, halfway between them:
+dot(N, H) is above 0, and the `max` inside the `pow` changes nothing. Where the light does not fall, the right model
+is black, and without either `max` it is black there too. Lesson 09 caught the `pow` with a check on the side facing away, which its
+ambient light keeps from black; this model has no ambient light. Both are checked by reading your code (Step 13).
+
+# Part 2 · Where the code goes
+
+## Step 9 · The task {background}
+
+**Light the sphere with Lambert's BRDF plus the normalised Blinn–Phong lobe, times the light arriving.** The checks
+draw `shadertool`'s sphere at time 0 with `--light 4 2 0`, read the three pixels of Step 8 within 8 in each channel,
+and look for a `pow` in the SPIR-V. Start a file of your own with the declarations and the constants this lesson's
+measurements used:
+
+```
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const vec3  kAlbedo    = vec3(0.5, 0.28, 0.22);   // the diffuse reflectance: how much of the light the colour sends back
+const float kSpecular  = 0.3;                     // the specular reflectance, for white light
+const float kShininess = 32.0;
+const float kLight     = 2.0;                     // the light's irradiance, square on: how much arrives per unit of area
+const float kPi        = 3.14159265;
+```
+
+The light here is a point at `u_light`, with no fall-off with distance: L is worked out per pixel from that position.
+`kLight` is 2 so that the diffuse part, divided by π, is not too dark; `kSpecular` is 0.3 so that, with the albedo's
+red, the two stay below 1 (Step 6).
+Run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson35.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.)
+
+# Part 3 · Build it
+
+## Step 10 · Lambert's BRDF {quick}
+
+@write
+1. In `main`: `vec3 N = normalize(v_normal);` and `vec3 L = normalize(pc.u_light.xyz - v_world);`.
+2. `float cosL = max(dot(N, L), 0.0);`.
+3. `vec3 f = kAlbedo / kPi;`.
+4. `out_color = vec4(f * kLight * cosL, 1.0);`.
+
+@figure lambert
+
+@why
+`kAlbedo / kPi` | Step 2: the constant Lambert's BRDF must be to send back exactly the albedo. Without the π, 126 too bright at the diffuse pixel (Step 8).
+`max(..., 0.0)` | a [[surface]] facing away from the light receives none; a negative cosine would subtract light from whatever else lights it, a second light or an ambient term. With this one light no check sees it: left out, the picture is the same to the pixel (Step 8).
+`f * kLight * cosL` | Step 2's figure: the BRDF times the light arriving, the one line every part of the model goes through.
+
+@seen One of four: the pixel of diffuse light alone. The sphere is lit, with no highlight.
+
+@mine
+
+## Step 11 · The lobe {quick}
+
+@write
+1. After L: `vec3 V = normalize(pc.u_camera.xyz - v_world);` and `vec3 H = normalize(L + V);`.
+2. After `cosL`: `float lobe = pow(max(dot(N, H), 0.0), kShininess);`.
+3. `vec3 f = kAlbedo / kPi + vec3(kSpecular * lobe);` in place of Step 10's.
+
+@figure add_lobe
+
+@why
+inside f | Step 5: the highlight is part of the BRDF, so the cosine and the light weigh it as they weigh the diffuse. Added outside, the highlight is 49 too bright where the light falls off (Step 8).
+`vec3(kSpecular * lobe)` | the light is white and so is the highlight: the same in all three channels, not tinted by the albedo.
+`kSpecular` | about how much the highlight part [[reflects]]: with the diffuse part's 0.5 in red, the two stay below 1 (Step 6).
+`max` inside the `pow` | `pow` of a negative number is undefined in GLSL (Lesson 09, Step 9): where N faces away from H the lobe must be 0, not whatever the device makes of it. No check here sees it: left out, the picture is the same to the pixel (Step 8).
+
+@seen Two of four: the diffuse pixel, and the `pow`. The top of the highlight is 57 too dark: the plain lobe at s = 32 sends back 0.66 of the light, not about 1 (Step 3). The pixel at a slant is 13 too dark for the same reason; it passes at Step 12.
+
+@mine
+
+## Step 12 · The factor {quick}
+
+@write
+1. After `lobe`: `float norm = (kShininess + 8.0) / (8.0 * kPi);`.
+2. `vec3 f = kAlbedo / kPi + vec3(kSpecular * norm * lobe);` in place of Step 11's.
+
+@figure factor
+
+@why
+(s + 8) / (8π) | Step 4: the lobe sends back 1.008 to 1.075 of the light, straight down, for every s in Step 3's table.
+on the lobe only | the diffuse is right as it is (Step 2). The factor on it too makes the diffuse 1.59 times too bright, 35 at the diffuse pixel (Step 8).
+a constant | s is a constant here, so the factor is one too. A material with its own s per pixel would work the factor out per pixel.
+
+@seen All four: the top of the highlight 204 in red, as bright as the model says.
+
+@mine
+
+# Run the checks
+
+## Step 13 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson35.spec --verbose
+```
+
+@tests
+The highlight carries the normalised energy | pixel (172, 105): 204 in red
+The highlight fades with the light's cosine | pixel (159, 108): 69
+The diffuse part is albedo over pi | pixel (185, 125): 61
+The lobe is a pow | `GLSL.Pow`
+
+**Done when** all four pass, with the `max` inside the `pow` and the `max` on `cosL`: without either the picture is
+the same to the pixel (Step 8), so they are checked by reading your code.
+
+@box At work
+A [[reflection]] model is tested the way Steps 3 and 4 tested this one: send light in from a direction, add up what
+comes back over every direction, and check that it is no more than came in, and how close to it a [[surface]] that should
+lose nothing comes. A renderer's tests do that for every material, at many angles and many settings, because a model
+that makes energy shows most plainly when light bounces many times, as in Lessons 134 onwards, where each bounce
+multiplies the excess.
+@end
+
+# Going deeper
+
+@details Where the 8 comes from
+With the light straight down, the plain lobe's sum has an exact form, 8π (s + 2^(-s/2)) / ((s + 2)(s + 4)), which
+the sums of this lesson match to four places:
+
+@terminal renders/make.out 15-20
+
+Its reciprocal, the exact factor, is (s + 2)(s + 4) / (8π (s + 2^(-s/2))), close to (s + 6) / (8π) for large s. The
+factor in use, (s + 8) / (8π), is the reciprocal of the simpler fit 8π / (s + 8): 2.79 at s = 1 against the exact 2.86,
+0.63 at s = 32 against 0.66. A fit below the exact sum makes a factor above the exact one, which is why the normalised
+column of Step 3 sits a little above 1. Why 8, then: it is the smallest whole number that keeps the fit below the exact
+sum for every s, checked from 0.01 to 256:
+
+@terminal renders/make.out 21-27
+
+The last two lines are the normalised lobe straight down, the factor times the exact sum, over the same s. So,
+straight down, the factor never sends back less than the light that arrives, and at most 7.5% more. And all of it
+is for light straight down: at a slant the lobe needs the division of Step 6.
+@end
+
+# Where this shows up next
+
+- [Lesson 38](lesson:38) measures how shiny [[surfaces]] [[reflect]] more towards a glancing light, and splits the light
+  between the diffuse and the specular parts so that their sum never passes 1.
+- [Lesson 39](lesson:39) replaces the lobe with one built from the [[surface]]'s facets.

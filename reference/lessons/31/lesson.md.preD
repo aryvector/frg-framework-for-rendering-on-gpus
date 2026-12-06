@@ -1,0 +1,716 @@
+lesson: 31
+title: Descriptor writing and update
+emoji: ✍️
+kind: Engine
+time: about two hours: ten minutes of warm-up, forty minutes of reading with measurements, then four steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 30, about ten minutes. A colleague's particles all move, and the validation layer objects:
+before you open a hint, read the shader's two declarations against the set layout's two bindings.
+
+@fixit 30a
+
+# Before you start
+
+@outcome
+How a set allocated in Lesson 30 is filled: one `vkUpdateDescriptorSets` call carrying a write per binding, each
+naming the binding, the first element and how many, and pointing at the buffers, images and samplers. Measured on the
+course's GPU: a wrong write is reported only by the validation layer, and one let through crashes even the layer,
+a write can run on into the next binding, a set written at the wrong moment spoils the command buffer that uses it,
+and an immutable sampler ignores the one written, without a word.
+Then FRG's `DescriptorWriter`, which collects writes and applies them, and a check of the writes against the
+set layout that a test can run without a GPU. A texture is sampled through a set at the end. Your FRG gains 11
+functions; 2 of the 18 tests need a GPU.
+
+**Time:** about two hours: ten minutes of warm-up, forty minutes of reading with measurements, then four steps, each
+checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · What a write says {background}
+
+A set from the pool holds nothing (Lesson 30, Step 4). Each descriptor is filled by a write, a
+`VkWriteDescriptorSet`: the set, the binding, the first array element, how many descriptors, their type, and a pointer
+to what they describe. The writes of one set can go to Vulkan together, in one `vkUpdateDescriptorSets` call, which the
+specification (Vulkan 1.4.357, the version installed here; every quotation on this page is from it) says performs them
+"in the order they appear in the array":
+
+@figure write
+
+What the pointer points at depends on the type. Buffers (uniform and storage) take a `VkDescriptorBufferInfo`: the
+buffer, an offset and a range. Images, samplers and the two together take a `VkDescriptorImageInfo`: a sampler, an
+image view and the image's layout, of which a type uses what it needs ("Members of VkDescriptorImageInfo that are not
+used in an update ... are ignored"). Texel buffers (a buffer that a shader reads, or writes, as texels of one format)
+take a buffer view: the buffer with that format, and the range of it the shader sees. An acceleration structure (a
+scene's triangles sorted into a tree that rays can be tested against quickly, Lesson 114; the ray queries of Lessons
+125 and 126 read one) takes a structure of its own, chained to the write's `pNext`.
+
+## Step 2 · A buffer and a texture through a set {background}
+
+Lesson 30's tests wrote one storage buffer by hand, and `fill.comp` filled it. A texture works the same way, with an
+image info in place of a buffer info. The tests of this lesson use `sample.comp`, which reads a 2 by 1 texture, black
+then white, at the coordinate 0.5 across, exactly between the two texel centres, and writes the red it got into a
+buffer:
+
+```
+#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2D tex;
+layout(set = 0, binding = 1) buffer Out { float v[]; } outBuf;
+void main() { outBuf.v[0] = texture(tex, vec2(0.5, 0.5)).r; }
+```
+
+Binding 0 is a combined image sampler: the image's view, the sampler and the layout in one image info. Every output
+on this page comes from the course's GPU, lavapipe (llvmpipe, a software GPU, Vulkan 1.4.318), and every line that says
+"validation" from this validation layer, version 1.4.357:
+
+@terminal renders/make.out 4-4
+
+Written with a linear sampler:
+
+@terminal renders/make.out 24-25
+
+Half way between black and white: the sampler's linear filter (Lesson 28, Steps 1 and 2) blended the two texels.
+The exact blend is 127.5 of 255, and the course's GPU rounds a value exactly half way up (Lesson 28, Step 5): 128 of
+255, 0.502. That is the whole path from Lessons 26 to 28 to a shader, through a set: `shadertool` has done this for
+every shader lesson so far.
+
+## Step 3 · A wrong write {background}
+
+`vkUpdateDescriptorSets` returns nothing: it has no result to fail with. Three wrong writes into a set whose set
+layout has one storage buffer at binding 0:
+
+@terminal renders/make.out 5-10
+
+Each one reported by the validation layer, at the update itself, and by nothing else: a write to binding 3, which the
+set layout does not have (VUID-VkWriteDescriptorSet-dstBinding-00315: it "must be less than or equal to the maximum
+value of binding"); a uniform buffer written where the binding is a storage buffer (00319: the type "must match the
+type of dstBinding"); and two descriptors where the binding holds one (00321).
+
+A report does not stop the call by itself. The layer reports a write and passes it on, unless a debug messenger's
+callback returns `VK_TRUE` for the report, which the specification reserves for layer development and the layer takes
+as an instruction not to pass the call on; and what happens to a wrong write passed on is undefined. The write to binding 3 again,
+let through: no messenger of the program stops it, and each run is a process of its own:
+
+@terminal renders/make.out 49-56
+
+Reported, then the process died, in every run of two series of 20, and not in the driver: gdb found the fault in the
+validation layer itself, after its report. So the other measurements on this page (all but the ones that say "let through", and those run
+with every layer turned off) keep the messenger that every test of the course keeps: its callback returns `VK_TRUE`
+for every error the layer reports; this program adds one of its own for updates. An update returns nothing, so a
+stopped one looks the same as one passed on; the runs show the stop where a write passed on crashes: the write to
+binding 3 above, stopped in the main run, which went on past it, and the set layout of no bindings below, whose write
+returned in all 20 runs with the layer and died in 11 of 20 without it. The submission of Step 7's invalid command
+buffer was stopped too: it returned `VK_ERROR_VALIDATION_FAILED`. The submission of Step 6, whose report is about an
+image's layout, was not. Which reports can stop their call, the layer does not say: that is measured here, not
+explained. And Step 4's write of another type was reported for one rule when stopped, and for two when let through.
+
+A binding number below the highest that the set layout skips, or one declared with a count of 0, breaks 00316: it
+"must be a binding with a non-zero descriptorCount", and "Bindings that are not specified have a descriptorCount and
+stageFlags of zero". A set layout of no bindings at all has a rule of its own in the current specification, 10009: the
+binding "must be a binding with a non-zero ... bindingCount". 10009 is in the 1.4 specification
+(1.4.357, installed here); the 1.3.275 specification does not have it. Measured, each case in processes of its own, with the layer (stopping what it reports)
+and with every layer turned off:
+
+@terminal renders/make.out 32-48
+
+The layer reports all four at the update: 00316 for the skipped binding and for the two bindings of count 0, 10009
+for the set layout of no bindings. With every layer turned off, nothing reports any of them: lavapipe takes the first
+three without a word, and on the fourth the process died inside it in 11 of the 20 runs, while in the other 9 the call
+returned: the same call, sometimes a crash and sometimes not, which is what undefined looks like. A write to a binding of count 0 let through, with
+binding 2 after it, is reported and returns:
+
+@terminal renders/make.out 57-59
+
+Without the validation layer, FRG's check (Step 10) is the only report of all four, and it is there before the call
+that crashes. What a shader reads through a descriptor written wrongly, the specification does not say.
+
+## Step 4 · A write that runs on into the next binding {background}
+
+The third wrong write of Step 3 had no binding after binding 0. With one, the same write is valid. The specification,
+on consecutive binding updates: "If the dstBinding has fewer than descriptorCount array elements remaining
+starting from dstArrayElement, then the remainder will be used to update the subsequent binding". A set layout of two
+storage buffers, and one write of two descriptors at binding 0: two buffer infos, bytes 0 to 1023 and bytes 2048 to
+3071 of one buffer (words 0 to 255 and 512 to 767). Then a shader, `fill2.comp`, that fills words 0 to 255 of each
+binding's range:
+
+@terminal renders/make.out 11-13
+
+@figure carry
+
+Both bindings were written, by one write that names only binding 0. The rule is that the bindings carried into "must
+have identical VkDescriptorType, VkShaderStageFlags, VkDescriptorBindingFlagBits, and immutable samplers references".
+With a uniform buffer at binding 1, in the main run, where the layer's report stops the update:
+
+@terminal renders/make.out 14-15
+
+00317, for the types, and nothing more. The same write let through as in Step 3, so that nothing stops it:
+
+@terminal renders/make.out 60-63
+
+00317 again, and 00321 as well (stopped, this write was reported for its first rule only; passed on, for both): the layer counts no room in a binding of another type ("all applicable
+consecutive bindings", 00321 says), so the two descriptors do not fit. And when the bindings after
+it cannot hold the rest, the write breaks 00321 whatever their types: three descriptors where bindings 0 and 1 hold
+one each,
+
+@terminal renders/make.out 30-31
+
+Valid, then, only while the bindings after it match and have room, and a trap for the reader of the code even then: a
+write that says binding 0 changes binding 1. FRG's check of the writes (Step 10) reports it, so that every write
+changes only the binding it names.
+
+## Step 5 · Buffers: where they start, and how much {background}
+
+A buffer info's offset must be a multiple of the device's alignment for that kind of buffer
+(VUID-VkWriteDescriptorSet-descriptorType-00328 for storage buffers, 00327 for uniform buffers), and its range is the
+bytes the shader may read or write from there, or `VK_WHOLE_SIZE`, "the range from offset to the end of the buffer". The
+course's GPU, and a storage buffer written at offset 8:
+
+@terminal renders/make.out 1-3
+
+@terminal renders/make.out 16-17
+
+Reported at the update. The specification's note on `VK_WHOLE_SIZE`: its range "must not be larger than the maximum
+range for the descriptor type", so for a uniform buffer that is a slice of a large buffer, give the slice's size: the
+course's GPU allows 65,536 bytes for a uniform buffer and 134,217,728 for a storage buffer. The tests of this lesson
+use `VK_WHOLE_SIZE` on small buffers made for the purpose.
+
+## Step 6 · Images: the layout written, and immutable samplers {background}
+
+An image info names a layout, and the specification says what it means: "the layout that the image subresources
+accessible from imageView will be in at the time this descriptor is accessed". Not the layout now: the one the
+image will be in when the shader reads it. Step 2's texture, written as `GENERAL` while it is in
+`SHADER_READ_ONLY_OPTIMAL`:
+
+@terminal renders/make.out 26-27
+
+The same red came back (the result was set to -1 before each submission, so it is this run's), and the validation
+layer reported the mismatch when the command buffer was submitted, the first moment the layer can compare the two. It
+names a VUID of the draw commands, VUID-vkCmdDraw-None-09600, for this dispatch; the dispatch's own,
+VUID-vkCmdDispatch-None-09600, has the same words: the image "must be in the image layout identified when the
+descriptor was written". This report did not stop the submission: `vkQueueSubmit` returned 0, `VK_SUCCESS`, and the
+shader ran. The rule is the definition just quoted: the layout written is the one the
+image must be in when the shader reads it. The course's GPU read the image the same in either layout; what another
+GPU reads from an image in a layout other than the one written is not defined.
+
+An immutable sampler (Lesson 30, Step 8) is part of the set layout, and a write cannot replace it. For a `SAMPLER`
+binding, writing it at all "is not allowed" (VUID-VkWriteDescriptorSet-descriptorType-02752): it holds its samplers
+from allocation, and needs no write. For a combined image sampler, the write goes through, and only half of it
+counts. The specification: such a write does not change the sampler, "(the image views are updated, but the sampler
+updates are ignored)". A set layout with a nearest sampler built in, and a linear one written:
+
+@terminal renders/make.out 28-29
+
+1.0, white: the nearest sampler picked one texel (Lesson 28, Step 1; at 0.5 times 2 texels, 1.0, the coordinate is on
+the edge between them, and nearest takes texel 1), and the linear sampler written was ignored, with no message. Whoever reads the write sees a linear sampler; only the set layout says otherwise.
+
+## Step 7 · When a set may be written {background}
+
+Vulkan does not say whether a command buffer takes a set's descriptors when it is recorded or when it runs, so a write
+while a command buffer that uses the set is recorded or executable makes that command buffer invalid, and a write
+while one is pending is forbidden. If a set "is bound, accessed, or modified by any command that
+was recorded to a command buffer which is currently in the recording or executable state", writing it means "that
+command buffer becomes invalid". And the set written "must not be used by any command that was recorded to a command
+buffer which is in the pending state" (VUID-vkUpdateDescriptorSets-None-03047). Both, on the course's GPU:
+
+@terminal renders/make.out 18-23
+
+@figure when
+
+Written after recording: nothing said at the write, and the submission reported, because the command buffer is no
+longer one that may be submitted (00070: it must be "in the pending or executable state"). And the submission did not
+happen: -1000011001 is `VK_ERROR_VALIDATION_FAILED`, the layer's answer for a call it stopped. This program, like the
+tests, keeps a debug messenger that asks the layer to stop every call it reports an error for (Step 3 says how, and
+that one report at a submit, Step 6's, did not stop it), and this submission was stopped: the invalid command buffer
+never reached lavapipe. Written while pending: reported at the write. The habit that follows is the order of a frame: write the sets, then record, then submit, and
+write a set again only after the fence of the last submission that used it (Lesson 30, Step 19 is the same rule for
+resetting a pool). Lesson 42 makes bindings that relax both rules, with the binding flags of Lesson 30, Step 8:
+`UPDATE_AFTER_BIND` allows a write between the bind and the submit; `UPDATE_UNUSED_WHILE_PENDING` allows writes
+after the bind and while pending, of descriptors the commands do not use (Lesson 42, Step 2).
+
+## Step 8 · The framework's two halves {background}
+
+Two things FRG adds to `vkUpdateDescriptorSets`. A writer, `DescriptorWriter`, that collects the writes of one
+set with a call each and applies them in one `vkUpdateDescriptorSets`: it keeps every info it is given in its own
+storage, so the pointers Vulkan reads stay valid until the update, whatever happened to the caller's variables.
+And a check, `ValidateDescriptorWrites`, of a writer's writes against the bindings of the set layout, which Lesson 30's
+`Build` kept for this (`DescriptorSetLayout::Bindings`, Lesson 30, Step 14):
+
+@figure writer
+
+The check is pure comparison, so it runs and is tested without a GPU. It reports what Step 3 measured the validation
+layer reporting at the update, a write of no descriptors (Vulkan requires a count greater than 0), and 02752 (Step 6, from the specification), with the binding's number and the same
+VUID; and it reports them without the layer, where nothing else does, and before a call that may crash (Step 3).
+It adds FRG's own
+rules, which have no VUID: a write that runs on into the next binding (Step 4, valid Vulkan), and an element written
+twice, where the second write wins silently. And it reports a binding never written (Lesson 30, Step 4), or elements of
+one left out, which the layer can only report later, at a dispatch or draw that uses them. It judges a writer's writes as the whole of what a
+new set is given. It is a separate function rather than
+part of `Update` because `Update` is given only a set, and a set does not say which set layout it was made from; the
+caller has both, and calls the check where it wants it, in a test or a debug build.
+
+# Part 2 · Where the code goes
+
+## Step 9 · One file {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Descriptors/DescriptorSetLayout.cpp` (yours, from Lesson 30) | the check of the writes, then `DescriptorWriter` | 10 to 13 |
+
+They go after Lesson 30's functions, inside `namespace FRG::Descriptors`, before its closing brace: the check uses Lesson 30's
+`DescriptorTypeName`, from its unnamed namespace. Run `TestEngine.bat 31` (Linux: `./TestEngine.sh 31`) before writing anything. All 18
+tests wait (the first two shown):
+
+@terminal sim/step-0.txt 3-8
+
+@terminal sim/step-0.txt 45-60
+
+# Part 3 · Build it
+
+## Step 10 · The check of the writes {think} `std::vector<std::string> ValidateDescriptorWrites(const std::vector<DescriptorBinding>& layout, const std::vector<PlannedWrite>& writes);`
+
+@job
+Check the writes planned for a new set against the bindings of its set layout, and return one message per problem,
+naming the binding, with the VUID where the problem breaks a Vulkan rule; an empty list means they agree. `writes`
+says, per write, a binding, a descriptor type, a count and a first array element; `layout` is the set layout's
+bindings, as `DescriptorSetLayout::Bindings()` gives them. The check reports what Step 3 measured the validation layer
+reporting at the update (and without the layer, where nothing else reports them), FRG's own two rules (a write that runs on into the next
+binding, an element written twice), and every binding or element no write reached (Step 8). Pure comparison, no GPU.
+It judges the writes as the whole of what a new set is given, as the header says: a later update of a few bindings of
+a set already written (streaming textures in) would be reported for what it leaves out, so check such an update
+another way. And for a binding with `VARIABLE_DESCRIPTOR_COUNT`, the set layout's count is only the most a set may
+have; the real count is given when the set is allocated ([Lesson 42](lesson:42#step-9), Step 9). The check knows only
+the set layout, so a write within the set layout's count and past the set's passes it. The function goes in your
+`DescriptorSetLayout.cpp`, after Lesson 30's functions (Step 9).
+
+@idea
+1. **Two facts about the set layout, first.** The bindings come from `DescriptorSetLayout::Bindings()`
+   ([Lesson 30](lesson:30#step-14), Step 14): a list of `DescriptorBinding`, each with its number, type, count, flags
+   and immutable samplers. Two things are worked out from it before any write: the highest binding number, which
+   tells a write past the end (00315) from one into a gap (00316); and, for a binding, how many descriptors the
+   bindings numbered above it hold, which is the room Vulkan would carry a long write into (Step 4).
+2. **Each write: is there anything to compare it with?** Its binding is looked up by number. None, or one of count 0:
+   there is no type or range to check the write against, so it is reported and the next write begins. A write of no
+   descriptors has no range either: reported, next. These are the only two problems that stop a write's checks.
+3. **Its type, in words.** The write's type is compared with the binding's, and the message names both through
+   `DescriptorTypeName` ([Lesson 30](lesson:30#step-18), Step 18), which gives words such as "storage buffer" for a type,
+   or "descriptor type 4" for one it has no words for. A wrong type does not stop the checks: the write's range still
+   says which elements it meant. A write of type `SAMPLER` into a `SAMPLER` binding of immutable samplers breaks 02752
+   (Step 6).
+4. **Its range, in 64 bits.** The write covers [first, end): end is the first element plus the count. Both are 32-bit
+   numbers, and summed in 32 bits element 4,294,967,295 plus 2 wraps round to 1, which looks inside an array of 4.
+   An end past the binding's count is reported: with 00321 when the bindings after it cannot hold the rest, with
+   FRG's own rule when they could (Step 4).
+5. **Meeting an earlier write.** Each binding keeps the ranges its writes covered so far. Two ranges meet when each
+   starts before the other ends: elements, not bindings, because a bindless table (one large array binding that
+   holds, say, every texture, which a shader picks from by number) is written a slot at a time, many
+   writes to one binding ([Lesson 41](lesson:41) hands out the slots, [Lesson 42](lesson:42) writes them). A write is
+   one mistake however many earlier writes it meets: one message. Then its range joins its binding's list, whatever
+   else was wrong with it.
+6. **After the last write, the walk.** For each binding that must be filled (it has descriptors, it is not
+   `PARTIALLY_BOUND`, it is not a `SAMPLER` of immutable samplers), its ranges are sorted by their start and walked
+   with a mark, "covered up to here": a range that starts past the mark leaves a gap. Sorted ranges, not a flag per
+   element: a binding may have 16,384 elements (Lesson 30's bindless test), and the walk finds the gaps without a
+   vector of that size. A range counts only up to the binding's count: what lies past it was reported already. A gap
+   of the whole binding is "never written"; a part of it, "K of its C elements".
+
+The figures: the whole check, then when two writes meet, then the walk.
+
+@figure validate
+
+@figure overlap
+
+@figure gaps
+
+@plan
+1. Start an empty list of messages. Find the highest binding number in `layout`, bindings of count 0 included, or
+   `0u` when it has none.
+2. Write two small [[helpers]]: one says whether a binding is a `VK_DESCRIPTOR_TYPE_SAMPLER` binding with immutable
+   samplers; the other adds up, in 64 bits, the counts of every binding numbered above a given number.
+3. Keep a map from binding number to a list of ranges, each a pair of 64-bit numbers: the first element, and one past
+   the last.
+4. For each write, look its binding up in `layout` with `std::find_if`. None, or one of count 0: add the first rule's
+   message, its VUID chosen as the second rule says, and go on to the next write.
+5. A count of `0u`: add the message of no descriptors, and go on to the next write.
+6. A type that is not the binding's: add the type message, both types named by `DescriptorTypeName`. A write of type
+   `VK_DESCRIPTOR_TYPE_SAMPLER` to a binding of immutable samplers: add the 02752 message.
+7. Work out the first element and the end in 64 bits. An end past the binding's count: add the "runs past" message,
+   ending in the note that Vulkan would carry the rest when what is left over fits in the room after this binding, or
+   in 00321 when it does not.
+8. Go through the binding's earlier ranges; at the first that meets this one, add the "written twice" message and stop
+   looking. Then add this write's range to its binding's list.
+9. After the last write, for each binding of `layout` that has descriptors, does not have
+   `VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT` and is not a sampler binding of immutable samplers: sort its ranges,
+   walk them counting the elements no range covered and noting the first of them, and add the "never written" message
+   when none was covered, or the "K of its C" message when some were not.
+10. Return the list. The exact words of every message are in the rules.
+
+@rules
+== each write
+a write is looked up by its binding number; none in `layout`, or one of count 0: `a write to binding N, which the set layout does not declare`, then ` with any descriptors` if the binding was found, then the VUID, and the write is checked no further | a binding declared with no descriptors cannot be written (00316): the test declares binding 2 with a count of 0, writes it, and expects 00316, the same as for binding 1, which it skips. A write to a binding that is not there has no type or range to check. For a binding of count 0 the tests cannot see whether the write was checked further (what more it would add is never looked for): that part is checked only by reading it.
+that VUID is ` (VUID-VkWriteDescriptorSet-dstBinding-10009)` if `layout` is empty, ` (VUID-VkWriteDescriptorSet-dstBinding-00315)` if N is above the highest binding number in `layout` (bindings of count 0 included), and ` (VUID-VkWriteDescriptorSet-dstBinding-00316)` otherwise | the VUIDs of Step 3: where a message is a Vulkan rule, it carries the number the specification gives it, so that it can be looked up (10009 is in the 1.4 specification, not in 1.3.275's). The test writes binding 3 past a highest of 2 and looks for "binding 3" and 00315, binding 1, which the set layout skips, for 00316, binding 2, of count 0 and the highest, for 00316, and binding 0 of a set layout of none for 10009.
+a write of count 0: `a write to binding N of no descriptors (VUID-VkWriteDescriptorSet-descriptorCount-arraylength)`, and checked no further | Vulkan requires a write's `descriptorCount` to be greater than 0. The test looks for "no descriptors" only: that the write goes no further is checked only by reading it.
+a type that is not the binding's: `binding N is a TYPE in the set layout, and the write a TYPE (VUID-VkWriteDescriptorSet-descriptorType-00319)`, the binding's type then the write's, each by `DescriptorTypeName` | both types, as words, say what to change: the test looks for "binding 0", "combined image sampler", "uniform buffer" and 00319 from one pair, and for "is a storage image in the set layout, and the write a sampled image" from a second, so that the words come from the two types and not from a fixed text. A wrong type does not end the write's checks, and its range is still noted for the walk; no test gives a wrong-typed write a bad range or reads what the walk says of its binding: checked only by reading it.
+a write of type `SAMPLER` to a `SAMPLER` binding with immutable samplers: `binding N has immutable samplers, which a write may not replace (VUID-VkWriteDescriptorSet-descriptorType-02752)` | 02752 is a rule for writes of type `SAMPLER`: "If descriptorType is VK_DESCRIPTOR_TYPE_SAMPLER, then dstSet must not have been allocated with a [[layout]] that included immutable samplers for dstBinding". The test writes one, and looks for 02752. Written as another type, it is the wrong type (00319), and the test expects that and not 02752.
+a write's end is `arrayElement + count`, worked out in 64 bits | element and count are `uint32_t`: element 4,294,967,295 plus 2 wraps to 1 in 32 bits, which is within an array of 4. The test writes exactly that and expects "runs past".
+an end past the binding's count C: `the write of elements F to L of binding N runs past its C: one write, one binding`, F the first element and L the 64-bit `end - 1`, then ` (Vulkan would carry the rest into the bindings after it, if they match)` if the bindings numbered above N hold at least the `end - C` left over, or ` (VUID-VkWriteDescriptorSet-dstArrayElement-00321)` if they do not | Step 4: Vulkan would carry the rest into the bindings after it, valid but surprising; reported, every write changes only the binding it names. When the bindings after it cannot hold the rest, the write breaks 00321 (Step 3, and Step 4's three descriptors in two bindings); a binding of count 0 holds none of it. The test expects the VUID for one binding of 4 written with 6, for the same followed by a binding of count 0, and for ten descriptors at binding 0 of two bindings of 4, and not for six there. Whether the bindings carried into match (00317) the check does not judge: the write is reported either way.
+a write that fills a binding exactly is not past it | the test writes 4 into a binding of 4, and elements 2 and 3 of 4, and expects no "runs past".
+a write whose elements meet an earlier write's to the same binding: `binding N has elements written twice: the second write wins`, once for this write however many earlier writes it meets | [first, end) and [otherFirst, otherEnd) meet when `first < otherEnd` and `otherFirst < end`. The test writes elements 0, 1 and 2 to 7 of one array and expects no message, and 0 to 3 then 3 to 4 and expects "written twice"; comparing binding numbers alone reports the first case too. The test also writes one element three times and expects exactly two messages, one for each write after the first.
+== the walk
+after the last write: for each binding of `layout` with descriptors, unless it is `PARTIALLY_BOUND` or a `SAMPLER` with immutable samplers, the elements of [0, C) that no write covered | a set used before it is written is invalid ([Lesson 30](lesson:30#step-4), Step 4). A `PARTIALLY_BOUND` binding is allowed descriptors nobody wrote: the test has one of 1,024 elements, unwritten, and a binding of count 0, unwritten, and expects no message. A `SAMPLER` binding with immutable samplers holds them from allocation: the test has one, writes the rest, and expects nothing. A combined image sampler with immutable samplers still needs its image, and the test expects "binding 2 is never written" for one left out.
+the ranges walked in order of their start | the test writes elements 2 and 3 of 4, then 0 and 1, and expects no message: walked in the order they were written, the first range would leave a gap before it.
+no element covered: `binding N is never written: a dispatch or draw whose shader uses it is invalid (VUID-vkCmdDispatch-None-08114, for a dispatch)` | Lesson 30, Step 4 measured 08114 at a dispatch through a set never written. The test writes binding 0 of two and looks for "binding 1 is never written".
+some elements not covered: `binding N has K of its C elements never written, the first at element E: a shader that uses the array uses them all, unless the binding is PARTIALLY_BOUND` | in a binding without `PARTIALLY_BOUND`, "all descriptors in that binding that are statically used must have been populated before the descriptor set is consumed", and a shader that uses an array uses all of it. The test writes elements 2 and 3 of 4 and expects "2 of its 4 elements never written, the first at element 0", elements 0 and 3 and expects "... the first at element 1", and [2, 4) and [6, 8) of 8 and expects "binding 0 has 4 of its 8 elements never written, the first at element 0" (the figure); it expects nothing for elements 2 and 3 of 4 once the binding is `PARTIALLY_BOUND`.
+in the walk, a range counts only up to C | a write past the binding is reported once, as "runs past"; in the walk it covers only what lies inside. Without the limit, the write at element 4,294,967,295 would make the gap before it "4294967295 of its 4 elements": the test expects "binding 0 is never written" for it, and no "of its".
+writes that match the set layout, and an empty set layout with no writes, get no message | the test's ordinary case: every binding written once, with the right type, and nothing reported.
+
+@checks
+
+@hint
+`std::find_if` finds a binding by its number. A `std::map<uint32_t, std::vector<std::pair<uint64_t, uint64_t>>>` keeps
+each binding's ranges; `std::sort` puts pairs in order of their first element. The room after binding N is the sum of
+the counts of every binding numbered above N. `DescriptorTypeName` is Lesson 30's, in its unnamed namespace, so this
+function goes after it in the same file. `std::min<uint64_t>(x, count)` keeps a range inside the binding in the walk.
+
+@pseudo
+problems = an empty list; highest = the largest binding number in
+layout, 0 if it has none; written = for each binding number, a list
+of [first, end) ranges
+for each write w:
+    name = "binding " + w.binding
+    b = the binding of layout numbered w.binding
+    if there is none, or b.count is 0:
+        add "a write to " + name + ", which the set layout does not
+            declare" + (" with any descriptors" if b was found)
+            + the VUID: 10009 if layout is empty, 00315 if
+            w.binding > highest, 00316 otherwise
+        next write
+    if w.count is 0:
+        add "a write to " + name + " of no descriptors
+            (VUID-...-descriptorCount-arraylength)"; next write
+    if b.type is not w.type:
+        add name + " is a " + DescriptorTypeName(b.type) + " in the set
+            layout, and the write a " + DescriptorTypeName(w.type)
+            + " (VUID-...-descriptorType-00319)"
+    if b is a SAMPLER with immutable samplers and w.type is SAMPLER:
+        add name + " has immutable samplers, which a write may not
+            replace (VUID-...-descriptorType-02752)"
+    first = w.arrayElement; end = first + w.count      (64 bits)
+    if end > b.count:
+        add "the write of elements " + first + " to " + (end - 1)
+            + " of " + name + " runs past its " + b.count
+            + ": one write, one binding"
+            + " (Vulkan would carry the rest into the bindings
+              after it, if they match)", if end - b.count fits in
+              the room after w.binding,
+            or " (VUID-...-dstArrayElement-00321)" if it does not
+    for each [f, e) in written[w.binding]:
+        if first < e and f < end:
+            add name + " has elements written twice: the second
+                write wins"; stop looking
+    add [first, end) to written[w.binding]
+
+for each binding b of layout, unless b.count is 0, b is
+PARTIALLY_BOUND, or b is a SAMPLER with immutable samplers:
+    ranges = written[b.binding], sorted
+    covered = 0; missing = 0; firstMissing = b.count
+    for each [f, e) of ranges:
+        if f > covered:
+            missing += min(f, b.count) - covered
+            firstMissing = min(firstMissing, covered)
+        covered = max(covered, min(e, b.count))
+        if covered >= b.count: stop
+    if covered < b.count:
+        missing += b.count - covered
+        firstMissing = min(firstMissing, covered)
+    if missing == b.count:
+        add "binding " + b.binding + " is never written: a dispatch
+            or draw whose shader uses it is invalid
+            (VUID-vkCmdDispatch-None-08114, for a dispatch)"
+    else if missing is not 0:
+        add "binding " + b.binding + " has " + missing + " of its "
+            + b.count + " elements never written, the first at
+            element " + firstMissing + ": a shader that uses the
+            array uses them all, unless the binding is
+            PARTIALLY_BOUND"
+return problems
+(each "VUID-..." is written out in full: the rules have them)
+
+@mine
+
+@seen Eleven: every test of the check, with no GPU needed.
+
+## Step 11 · The writes as Vulkan reads them {think} `DescriptorWriter& WriteImage(uint32_t binding, VkImageView view, VkSampler sampler, VkImageLayout layout, VkDescriptorType type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, uint32_t arrayElement = 0u);   DescriptorWriter& WriteImages(uint32_t binding, std::span<const VkDescriptorImageInfo> images, VkDescriptorType type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, uint32_t firstElement = 0u);   DescriptorWriter& WriteBuffer(uint32_t binding, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize range, VkDescriptorType type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t arrayElement = 0u);   DescriptorWriter& WriteBuffers(uint32_t binding, std::span<const VkDescriptorBufferInfo> buffers, VkDescriptorType type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t firstElement = 0u);   DescriptorWriter& WriteTexelBuffer(uint32_t binding, VkBufferView view, VkDescriptorType type = VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, uint32_t arrayElement = 0u);   DescriptorWriter& WriteAccelerationStructure(uint32_t binding, VkAccelerationStructureKHR structure, uint32_t arrayElement = 0u);   std::vector<VkWriteDescriptorSet> MakeWrites(VkDescriptorSet set) const &;`
+
+@job
+The writer's `Write` functions collect writes, one per call, each returning the writer so that calls chain: images
+(`WriteImage`, one; `WriteImages`, several), buffers (`WriteBuffer`, `WriteBuffers`), a texel buffer's [[view]], an
+acceleration structure. Each keeps a copy of what it is given, in the writer's own storage. `MakeWrites` then turns
+them into the `VkWriteDescriptorSet` list Vulkan reads, for `set`: one per write, each pointing into that storage.
+Nothing here calls Vulkan, and nothing can fail.
+
+@idea
+1. **A copy of everything.** Every pointer a `VkWriteDescriptorSet` holds must still be valid when the update reads
+   it, whatever has happened to the caller's variables by then (Step 8): `WriteImage`'s info is a local of the call,
+   and a caller's span may point at a temporary. So each `Write` copies its infos to the end of a vector of the
+   writer's own, one vector per kind: image infos, buffer infos, texel buffer [[views]], acceleration structures.
+2. **An index, not a pointer.** A vector that grows may move its elements to new memory, so a pointer taken at one
+   write may dangle after the very next. The header's `PendingWrite` keeps `first` instead: the index where the
+   write's infos start in its kind's vector, which is that vector's size just before the copy. An index stays right
+   when the vector [[moves]].
+3. **One place per kind.** `WriteImage` is `WriteImages` with a span of one info, and `WriteBuffer` is `WriteBuffers`
+   the same way, so one image and an array of 3 (Step 12) go through one place. A texel buffer and an acceleration
+   structure take one handle each, and an acceleration structure is only ever written as one type.
+4. **Pointers at the end.** `MakeWrites` runs when every write is in and nothing grows any more: each write becomes a
+   `VkWriteDescriptorSet` whose one pointer (image, buffer or texel [[view]], by its kind; Vulkan reads only the one that
+   matches the descriptor type) is its kind's vector's start plus `first`. The figure is that moment.
+5. **An acceleration structure rides in pNext.** `VkWriteDescriptorSet` has no pointer for it: Vulkan reads it from a
+   `VkWriteDescriptorSetAccelerationStructureKHR` chained to the write. Those structures live in the writer's
+   `structureWrites_`, sized once, before any write points into it, so that it never [[moves]] under them. It is
+   `mutable` because `MakeWrites` is `const`: what it holds is built from the writes, not part of them. Each
+   `MakeWrites` call builds it again, so only the list from the latest call is valid, as the header says.
+
+@figure pointers
+
+@plan
+1. `WriteImages`: append a `PendingWrite` of the binding, the type, the first element, the span's length (cast to 32
+   bits), the image kind, and the image vector's size; then append the span's infos to the image vector. Return the
+   writer.
+2. `WriteImage`: make one image info of the sampler, the view and the layout, in the structure's own order, and return
+   what `WriteImages` returns for a span of that one info.
+3. `WriteBuffers` and `WriteBuffer`: the same, with the buffer kind and vector, and a buffer info of the buffer, the
+   offset and the range.
+4. `WriteTexelBuffer`: append a `PendingWrite` of count `1u`, the texel-buffer kind and the view vector's size; then
+   append the view. `WriteAccelerationStructure`: the same, with the type
+   `VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR`, the acceleration-structure kind and its vector.
+5. `MakeWrites`: count the acceleration-structure writes, and size `structureWrites_` to that count, zeroed, before the
+   loop.
+6. For each pending write, in order, fill a `VkWriteDescriptorSet`: its `sType`, the set, and the write's binding,
+   element, count and type. By kind, point the image, buffer or texel-view pointer at its vector's data plus the
+   write's `first`. For an acceleration structure, fill the next entry of `structureWrites_` (its `sType`, a count of
+   `1u`, a pointer at the write's handle) and chain it to the write's `pNext`.
+7. Append each one to the list, and return the list.
+
+@rules
+each `Write` call adds one `PendingWrite` and copies its infos to the end of its kind's storage, `first` being that storage's size before the copy | the infos copied live as long as the writer. A `first` taken after the copy points one write too far: the test writes two images and two buffers, and expects each to show its own view and layout, offset and range.
+each write points at its kind's storage plus its `first` | without `+ first`, every write of a kind would point at that kind's first info: the test expects the second image and the second buffer to show their own view and layout, offset and range, and the second texel buffer its own buffer [[view]].
+`WriteImages` and `WriteBuffers` make one write of the span's length, from `firstElement` | an array binding is written in one go: the tests expect one write of count 2 whose second buffer info is the second buffer, and one write of count 3 at element 100 whose third image info is the third view.
+the image info's fields in `VkDescriptorImageInfo`'s order: sampler, view, layout | `WriteImage` takes the view, then the sampler; `VkDescriptorImageInfo` holds the sampler first. The test reads the view and the layout back through `pImageInfo`.
+an acceleration structure is written as `VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR`, one descriptor | `WriteAccelerationStructure` takes no type: there is no other an acceleration structure is written as. The test expects that type on the write.
+`MakeWrites`: one `VkWriteDescriptorSet` per write, in order, with `dstSet` the set given and the write's binding, element, count and type | the test reads `dstSet`, `dstBinding`, `dstArrayElement`, `descriptorCount` and `descriptorType` back.
+by kind, one pointer: `pImageInfo`, `pBufferInfo` or `pTexelBufferView` | the specification: Vulkan reads only the member that matches the write's descriptor type, and ignores the others. The test reads each write through the pointer of its kind.
+for an acceleration structure, a `VkWriteDescriptorSetAccelerationStructureKHR` of its own in the write's `pNext`, with its `sType`, `accelerationStructureCount` 1 and `pAccelerationStructures` at the write's handle | Vulkan reads the handle from that structure, whose count must equal the write's (`VUID-VkWriteDescriptorSet-descriptorType-02382`). The test writes two, and expects each write's `pNext` to name a structure with its own handle; for the first it also reads the `sType` and the count of 1.
+`MakeWrites` only on a writer that is not a temporary | the header deletes `MakeWrites` on a temporary writer: `DescriptorWriter().MakeWrites(set)` does not compile, and the test checks that with a `static_assert`. A chain does compile: `DescriptorWriter().WriteImage(...).MakeWrites(set)`, because `WriteImage` returns a reference, and its list points into a writer gone at the end of the line. So keep a writer in a variable to call `MakeWrites`; a chain that ends with `Update` is safe, because the update happens within the line.
+
+@checks
+
+@hint
+`insert` at a vector's `end()` copies a whole span onto it. A span of one info is
+`std::span<const VkDescriptorImageInfo>(&info, 1u)`. A `PendingWrite` built with braces takes its fields in its own
+order, binding, type, element, count, kind, first: check it against the header. So do the two infos: an image info is
+`{sampler, view, layout}`, a buffer info `{buffer, offset, range}`. `assign` sizes `structureWrites_` in one call. A
+`switch` on the write's kind picks the pointer. A span's size is a `size_t` and a write's count a `uint32_t`:
+inside braces a narrowing conversion is ill-formed C++, so cast the size, as Vulkan's own counts are.
+
+@pseudo
+WriteImages(binding, images, type, firstElement):
+    append PendingWrite{ binding, type, firstElement,
+        images.size() as uint32_t, Image, first = imageInfos_.size() }
+    append images to imageInfos_; return *this
+WriteImage(binding, view, sampler, layout, type, element):
+    info = { sampler, view, layout }
+    return WriteImages(binding, a span of info alone, type, element)
+WriteBuffers, WriteBuffer: the same, with Buffer, bufferInfos_ and
+    info = { buffer, offset, range }
+WriteTexelBuffer(binding, view, type, element):
+    append PendingWrite{ binding, type, element, 1, TexelBuffer,
+        first = texelViews_.size() }; append view to texelViews_
+WriteAccelerationStructure(binding, structure, element):
+    the same, with the type ACCELERATION_STRUCTURE_KHR,
+    AccelerationStructure and structures_
+
+MakeWrites(set):
+    structureWrites_ = one zeroed entry per AccelerationStructure write
+    for each PendingWrite w, in order:
+        write = { sType, dstSet = set, w's binding, element, count,
+                  type }
+        Image:       pImageInfo       = imageInfos_.data() + w.first
+        Buffer:      pBufferInfo      = bufferInfos_.data() + w.first
+        TexelBuffer: pTexelBufferView = texelViews_.data() + w.first
+        AccelerationStructure:
+            s = the next entry of structureWrites_
+            s: sType, accelerationStructureCount = 1,
+               pAccelerationStructures = structures_.data() + w.first
+            write.pNext = &s
+        append write to the list
+    return the list
+
+@mine
+
+@seen Fourteen: each write lands with its binding, element, count and info; texel buffers and acceleration structures;
+several buffers in one write.
+
+## Step 12 · What was planned, and starting again {quick} `std::vector<PlannedWrite> Planned() const;   DescriptorWriter& Reset() noexcept;`
+
+@job
+`Planned` lists the writer's writes as Step 10's check reads them: one `PlannedWrite` (binding, type, count, element)
+per write, in order. `Reset` empties the writer, so that one writer can serve set after set.
+
+@idea
+1. **What the check needs.** Step 10's check reads, per write, a binding, a type, a count and a first element, and
+   nothing the write points at. `Planned` is that [[view]] of the writer: a caller checks a writer before its
+   `Update` by giving `ValidateDescriptorWrites` the set layout's bindings and the writer's planned writes.
+2. **Two structures, two orders.** `PlannedWrite` is binding, type, count, element; the header's `PendingWrite` is
+   binding, type, element, count. Count and element are both `uint32_t`, so a structure filled in the other's order
+   compiles, and is wrong.
+3. **Reset forgets everything.** One writer serves set after set only if nothing of the last set is left in it: every
+   vector, the infos as well as the list of writes. Clearing only the list would leave the old infos in the writer,
+   growing with every set.
+
+@plan
+1. `Planned`: for each pending write, in order, append a `PlannedWrite` of its binding, type, count and element, in
+   that order. Return the list.
+2. `Reset`: clear the four storage vectors, `structureWrites_` and the list of writes. Return the writer.
+
+@rules
+one `PlannedWrite` per write, in order | `Planned` is what the check reads. The test of an array of 3 images at element 100 of a `PARTIALLY_BOUND` binding of 4,096 (a bindless table, whose empty slots are allowed) checks it with no message.
+the fields in `PlannedWrite`'s order: binding, type, count, element | built in `PendingWrite`'s order it still compiles. The test reads the planned write back: binding 2, its type, count 3, element 100.
+`Reset` clears every vector: the four kinds of storage, `structureWrites_`, and the writes; and returns the writer | the next set must start with nothing of the last. The test resets a writer with an image and a texel buffer in it, and expects no writes and nothing planned. Clearing the writes alone passes it, and leaves the old infos in the writer: that part is checked only by reading it.
+
+@checks
+
+@hint
+Each vector has `clear()`, which cannot throw, so `Reset` can be `noexcept`. A `PlannedWrite` built with braces takes
+its fields in its own order: check it against the header, beside `PendingWrite`'s.
+
+@pseudo
+Planned():
+    for each PendingWrite w, in order:
+        append PlannedWrite{ w.binding, w.type, w.count,
+                             w.arrayElement }
+    return the list
+Reset():
+    clear imageInfos_, bufferInfos_, texelViews_, structures_,
+    structureWrites_ and writes_
+    return *this
+
+@mine
+
+@seen Sixteen: the array of images checked against its binding, and Reset.
+
+## Step 13 · The update {quick} `void Update(const Devices::Device& device, VkDescriptorSet set);`
+
+@job
+Write the writer's writes into `set`: Step 11's list, given to Vulkan in one `vkUpdateDescriptorSets` call. It returns
+nothing, and checks nothing.
+
+@idea
+1. **Everything is ready.** `MakeWrites` (Step 11) gives the list, every pointer in it into the writer, which is alive
+   for the whole call. The device's handle comes from `Device::Handle` ([Lesson 10](lesson:10#step-28), Step 28).
+2. **One call, one moment.** `vkUpdateDescriptorSets` performs the writes in the order of the array (Step 1), so the
+   set changes at one moment. Its last two parameters are descriptor copies between sets (`VkCopyDescriptorSet`),
+   which [Lesson 32](lesson:32) is about: none here.
+3. **Nothing to return, nothing to check.** `vkUpdateDescriptorSets` returns nothing (Step 3): a wrong write is
+   reported by the validation layer, or by the check, never by `Update`. And `Update` is given only a set, which does
+   not say which set layout it was made from (Step 8): the check is the caller's, with `Planned`.
+
+@plan
+1. Make the list with `MakeWrites` for the set.
+2. Call `vkUpdateDescriptorSets` with the device's `Handle()`, the number of writes and the list's data, then `0u`
+   copies and `nullptr`.
+
+@rules
+one `vkUpdateDescriptorSets` call, with every write, in order | Step 1: the writes in order, and one moment at which the set changes. The sampler test writes two bindings with one writer; an `Update` that gave Vulkan only the first write fails it (renders/mutations.out). One call rather than one per write is checked only by reading it: no test can see the moment the set changes.
+judged by the shader | the tests write a set and dispatch: `fill.comp` must fill the buffer written into binding 0, and `sample.comp` must read the texture written into binding 0 and write into the buffer at binding 1, nearest giving one texel's value (0 or 1) and linear 0.5, within 0.01; with no validation error.
+
+@checks Both tests need a GPU, and are reported as skipped without one. Both watch the validation layer, where it is installed, and fail on any validation error it reports. They take their sets from Lesson 30's allocator, with its default pool sizes.
+
+@hint
+`MakeWrites(set)` is Step 11's; `vkUpdateDescriptorSets` takes the device's handle, the number of writes and their
+`data()`, then the copies.
+
+@pseudo
+writes = MakeWrites(set)
+vkUpdateDescriptorSets(device's handle, the number of writes,
+                       writes.data(), 0, null)
+
+@mine
+
+@seen All 18: a buffer written into a set and filled by `fill.comp`, and a texture sampled through a set, nearest
+giving one texel and linear within 0.01 of 0.5 (Step 2 measured 0.502), with no validation message.
+
+# Run the tests
+
+## Step 14 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 31)
+TestEngine.bat 31
+REM this lesson and every one before it
+TestEngine.bat 31 upto
+```
+
+@tests
+A matching set of writes is accepted | no message
+Writing a binding the set layout does not declare is reported | 10009, 00315, 00316, a count of 0
+A write of no descriptors is reported | on to the next write
+A type mismatch is reported, naming both types | `DescriptorTypeName`, 00319
+A write running past the end of an array binding is reported | 64 bits, 00321 or FRG's own rule
+Elements of an array left out are reported, unless the binding is partially bound | the ranges, sorted
+Two writes to one binding are reported only where their elements meet | ranges, not binding numbers
+A binding left unwritten is reported | never written
+A binding with no descriptors, or partially bound, need not be written | the two exceptions
+A binding of immutable samplers is not written, and need not be | 02752, and the third exception
+An empty set layout with no writes is fine | empty in, empty out
+Each write lands with its binding, array element, count and data | `MakeWrites`
+Texel buffers and acceleration structures are written too | `pTexelBufferView`, `pNext`
+WriteBuffers writes several buffers with one write | one write, a count of 2
+A whole array of images is one write, from its first element | `Planned`, checked
+Reset forgets every write | every vector
+WriteBuffer points the shader at the buffer | `Update`, judged by `fill.comp`
+A sampler filters as its settings say: nearest picks a texel, linear blends two | a texture through a set
+
+**Done when** all 18 pass, and `TestEngine.bat 31 upto` passes too. Two need a GPU; on a machine without one they are
+skipped, and say so. Both watch the validation layer, where it is installed, and fail on any validation error.
+
+@box At work
+"The texture is black" and "the texture is the wrong one" are often descriptors: written with the wrong binding, the
+wrong layout, written after the command buffer was recorded, or not at all. The habits this lesson builds: write a
+set, then record the command buffer that uses it, and write it again only after that command buffer's fence; check a
+set's writes against its set layout in tests and debug builds, where the check costs nothing that matters; and when a
+picture is wrong, run with the validation layer before reading shaders, because every invalid write or use measured
+here is reported by it (layer 1.4.357), and by nothing else in Vulkan. Two things measured here are valid Vulkan, and
+the layer says nothing of them: a sampler written over an immutable one, which is ignored (Step 6), and a write that
+runs on into the next binding (Step 4), which FRG's check reports. (The wrong layout gave the right picture on the course's GPU;
+on another GPU it may not, which cannot be measured here.)
+@end
+
+# Going deeper
+
+@details Descriptor update templates
+`vkUpdateDescriptorSetWithTemplate` writes a whole set from one block of the program's own memory, by a template made
+once (`vkCreateDescriptorUpdateTemplate`) that says where in the block each binding's info is. It suits a renderer
+that writes the same shape of set many times a frame from its own structures: no `VkWriteDescriptorSet` list is built
+each time. FRG does not use it. Push descriptors (Lesson 32) can be written with a template too, with
+`vkCmdPushDescriptorSetWithTemplateKHR` (from `VK_KHR_push_descriptor`, as Lesson 32 uses it).
+@end
+
+@details Writing several sets at once
+One `vkUpdateDescriptorSets` call can write any number of sets: each write names its own `dstSet`. A renderer that
+writes a frame's sets together saves the calls. `DescriptorWriter::Update` writes one set, because a writer's writes
+are planned against one set layout; writers for several sets can be made into one list with `MakeWrites` on each and
+one call by hand.
+@end
+
+# Where this shows up next
+
+- [Lesson 32](lesson:32) is push descriptors, dynamic offsets and descriptor copies: the last two parameters of
+  `vkUpdateDescriptorSets`, and sets with no write at all.
+- [Lesson 41](lesson:41) hands out a bindless table's slots, and [Lesson 42](lesson:42) writes them a slot at a
+  time, which the check of Step 10 allows, with the update-after-bind flags that relax Step 7.

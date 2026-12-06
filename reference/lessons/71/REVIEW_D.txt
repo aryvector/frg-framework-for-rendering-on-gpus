@@ -1,0 +1,133 @@
+REVIEW_D of Lesson 71 "Finding a race on purpose" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. A learner who has done the earlier lessons could write main.cpp and shader.comp from the job,
+idea, figure and rules alone and pass all five stages. Every rule I checked is true of the answer, the spec and the
+measurements. The correct app is portable: every barrier is in uniform control flow, and the count is atomic. I ran it
+with subgroups of 4 and of 8, and both passed. The writer's three judgement calls, as asked:
+- The warning that the race may not show on the learner's GPU is right, and well grounded.
+- The "second run that fails on any GPU" (the subject publishing one more) does fail on any GPU (measured at 4 and 8
+  wide). But it cannot tell a detector that reads its own cell from a working one. I measured that; the page half says
+  it, and the README and the writer's notes say the opposite (finding 1).
+- Not adding an in-app check of the racy subject is the right decision. I add the reason: no race-free subject can
+  ever tell those two detectors apart. The maintainer proposal in D_NOTES is wrong (finding 1).
+The Windows sentence needs the "predates" clause (finding 2). One process point for the maintainer: an
+LP_NATIVE_VECTOR_WIDTH run reuses Mesa's cached 8-wide shaders unless the shader cache is off (finding 3).
+Verdict: fix findings 1 and 2; then it is done.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/71 /home/you/gpud-course --out /tmp/work-0/rvD/71.html
+    wrote /tmp/work-0/rvD/71.html
+  Equal to the course's lessons/71-finding-a-race-on-purpose.html but for navigation (7 diff lines). No '"frg/' or
+  'frg/include/frg' (grep -c: 0).
+- check_api_names.py: "mentions flagged: 1", which is Lesson 76's page, not this one. check_prose.py: "prose rules on
+  178 pages: 0 faults". term_links.py: every link read. The links are lanes, subgroups, logs, the validation layer,
+  the command pool, the queue family, the command buffer and the pipeline, each in its sense. The shader's barrier()
+  is wrapped [[barrier]] throughout, so it never links to a pipeline barrier.
+- Playwright, all held parts opened:
+    390 px:  {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures at 390 px: /tmp/work-0/rvD/r707175/work/f71-fig01.png to fig04.png. The "trial" figure is now words, not
+  lines of the answer, and scrolls in its own box.
+- On my scratch course (/tmp/work-0/rvD/r707175/course, the reference engine), each with FRG_NO_RECORD=1 and
+  nice -n 10, using my runner /tmp/work-0/rvD/r707175/work/run1.sh. All shaders are in /tmp/work-0/rvD/r707175/work/.
+    the reference app, 8 wide (default):                              2 of 2 passing. All five stages passed
+    the reference app, 4 wide (LP_NATIVE_VECTOR_WIDTH=128, cache off): 2 of 2 passing.
+    the reset's barrier inside the if, 4 wide, cache off:             2 of 2 passing.
+    the subject's barrier left out, 4 wide, cache off:                pixel (0, 0) is rgb(255, 0, 255) ... 0 of 2 passing.
+    the subject's race, the count written as two bytes (green = count >> 8, blue = count & 255), cache off:
+        8 wide: pixel (0, 0) is rgb(255, 5, 120): 1400, 7 a trial (as make.out)
+        4 wide: pixel (0, 0) is rgb(255, 11, 184): 3000, 15 a trial (the subgroups' last lanes, 3, 7, ..., 59)
+      So the page's explanation ("fits the lanes running as subgroups of 8", Step 2, Run it) holds up: with subgroups
+      of 4 the count follows them.
+    The proposal of D_NOTES (a 9th group whose subject publishes one more, W = 9, a check at (8, 0) for
+    rgb(255, 0, 255); work/p71, spec work/p71/expected.spec):
+        the answer with it, 8 wide and 4 wide:                        3 of 3 passing. All five stages passed
+        the same with the detector reading its own cell (other = lane), 8 and 4 wide:   3 of 3 passing.
+- Re-read: variants.out (all twelve sections, and the line ranges cited: 128-137, 138-168, 169-185, 186-194),
+  make.out 1-21, sim/summary.json, step-0/7/8.txt (the @seen and @checks notes match), expected.spec.
+- Spec: memorymodel.adoc 996, "Applications must: ensure that no data races occur during the execution of their
+  application" (quoted on the page as "Applications must ensure"). VUID-vkQueueSubmit2-commandBuffer-03878 and
+  VUID-VkComputePipelineCreateInfo-layout-07988 in validusage.json.
+
+The questions asked
+
+A. "The race may not show on the learner's GPU." True, and the page says why in the right terms: a data race, whose
+   outcome the specification leaves to the implementation. On this GPU the wrong reads follow the subgroups (measured
+   above at 4 and 8). A GPU that runs the 64 lanes as one wave of 64, which RDNA can do for compute, writes all 64
+   cells before any lane reads, so there is no wrong read to count. That GPU was not measured (the page says the second
+   run was made only here).
+
+B. "A second run that fails on any GPU." With every barrier in place, a subject that publishes lane + trial + 1 makes
+   every one of the 64 x 200 reads wrong, and the count passes 255. That is not a race, so it holds on any GPU, and it
+   did at 4 and 8 wide. It shows that the counting and the verdict work. It does not show the detector reads its
+   neighbour: see finding 1.
+
+C. "No in-app check of the racy subject." Right. Such a check fails a correct app on any GPU where the race does not
+   show (portability, item O). And no race-free check can replace it for the mistake it would catch. Without a race,
+   a cell holds one value from the barrier after its write to the barrier before the next write. The working
+   detector reads cell c at lane c - 1, and the own-cell detector reads it at lane c. Both compare it with c + trial.
+   So in any run without a race, the two count exactly the same reads, whatever the subject publishes. Only a race can
+   tell them apart.
+
+Findings
+
+1. [G] The wrong-value run, and what it can show. Three places say more than it can:
+   - D_NOTES, "For the maintainer": "a check of the counting that needs no race (the wrong-value subject in a second
+     set of columns ...) would catch "reads its own cell" and the plain increment on any GPU". False, measured. With the
+     9th group and the detector reading its own cell, all 3 checks pass (above). The plain increment is caught at
+     stage 3 already. Drop the proposal, and replace it with the reasoning in C.
+   - The page, Step 9 (lesson.md 281): "A detector that never counts, such as one that reads its own cell". And Step 5
+     (lesson.md 129): "A lane's own write is always there for its own read, so it never counts." Both say "never". But
+     against the wrong-value subject (row 10) the own-cell detector counts every read, and stage 5 fails as it does for
+     a working detector. The README says the same ("it never counts, with or without the subject's race").
+   - The page, Step 9 (lesson.md 293): "That shows the counting works; only a race that shows can show the detector
+     sees a race." This is right, but it stops short of what the learner on a GPU without the race needs to hear:
+     there, nothing in this lesson can tell their detector from one that reads its own cell (rows 8 and 9).
+   Why it matters: a learner whose second run passes is sent to the wrong-value run. When it fails as promised, they
+   will read it as a working detector. Measured: an own-cell detector gives the same rgb(255, 0, 255).
+   Fix: in Step 5, "A lane's own write is always there for its own read, so it counts only a value that was wrong when
+   it was published, never a read too early." In Step 9, after "That shows the counting works": "It cannot show that
+   your detector reads its neighbour. A detector that reads its own cell fails this run too (measured): without a race,
+   both read each cell after the same barrier and compare it with the same value. On a GPU where the race does not
+   show, read that line of your detector yourself: it is Step 8's rule." The README's "Run it both ways" and "What the
+   checks cannot see" bullets need the same change. "Lesson 71 measured both" can stay.
+
+2. [G] Run it (lesson.md 297): "the reference app passed all five stages on both (Linux 9 November, Windows 10
+   November)". The reference app's main.cpp changed on 11 November at 11:47 (the module-layout include lines; ls
+   --full-time /tmp/bundle/reference_apps/lesson71/main.cpp). Brief items I and R: the sentence must say that the
+   Windows run predates it. The Linux date can follow appsim's run of today (step 8: all five stages, 2 of 2).
+   Fix: "... (Linux 11 November, appsim; Windows 10 November, before the app's include lines changed to the module
+   layout, and not repeated since)."
+
+3. [G, for the maintainer; affects brief item Q, not this page] With LP_NATIVE_VECTOR_WIDTH=128, Mesa's on-disk
+   shader cache hands back the shader compiled for the 8-wide default when the same SPIR-V was compiled before. The
+   environment variable is not part of the cache key. Measured with the two-byte count above:
+     default, then 128 with the cache on:      rgb(255, 5, 120) both times: 1400, the 8-wide count
+     128 with MESA_SHADER_CACHE_DISABLE=true:  rgb(255, 11, 184): 3000
+   The run log said "llvmpipe (LLVM 20.1.2, 128 bits)" in the cached run too. So a run "at 4 wide" whose shader was
+   compiled before at 8 wide was still 8 wide. Any lesson whose subgroup checks were "tried at 4 and 8" should be
+   re-run with MESA_SHADER_CACHE_DISABLE=true, or the brief's item Q should say to set it. This lesson's writer did not
+   claim a 4-wide run; my 4-wide results above are all with the cache off.
+
+4. [S] README (apps/lesson71/README.md), "Run it both ways": "If it passes there, make the run that needs no race". The
+   "there" points back to "the course's GPU" in the sentence before, where the run does fail. Meant: "If it passes on
+   your GPU". The same paragraph should carry finding 1's change.
+
+5. [S] Step 9 could use the 4-wide measurement. "On the course's GPU it found a wrong value 7 times a trial, which fits
+   the lanes running as subgroups of 8" is an explanation from one width. With subgroups of 4 it found 15 a trial, the
+   last lane of each subgroup of 4 (my run above). That is a measurement that tests the explanation, if the writer
+   wants it (a renders/ script with MESA_SHADER_CACHE_DISABLE=true would be needed). Optional.
+
+Not findings (checked and right)
+- The rules cover everything a check, RunApps or the layer reads: 8 by 1, R8G8B8A8_UNORM, the clear (column 7 black
+  with one group, measured), DispatchFor of 8 x the group's width, set 0 binding 0 rgba8 writeonly, groups of 64,
+  OpAtomicIAdd and OpControlBarrier, rgb(255, 255, 0) at (0, 0) and (7, 0), --out, exit code 0, the pool's family
+  (named as checked only by reading).
+- The reset's barrier inside the if is named as undefined behaviour on the page (Step 5's row and paragraph, Step 8's
+  rule and hint), in the README, with Lesson 57, Step 3's rule. Not just "passes".
+- The count not reset is named "by luck"; "Vulkan does not promise that shared memory starts at 0" is right.
+- The barrier after the loop: the reason ("the loop's last barrier already makes that so") is now measured
+  (variants.out 186-194).
+- No line of the answer outside a held part; the background steps' code moved into words.
+- Nothing of the old page a learner needs was lost.

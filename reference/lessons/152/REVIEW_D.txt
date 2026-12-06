@@ -1,0 +1,114 @@
+REVIEW_D of Lesson 152 "Spatiotemporal filtering" (independent reviewer, 12 November 2026)
+
+SUMMARY
+The conversion is sound. The answer, stripped by appsim's markers (the "until" stand-ins dropped), is
+reference_apps/lesson152. The course's apps/lesson152 holds only README.md and expected.spec. The built page is the same
+as the course's page apart from its links, and it has no '"frg/' and no 'frg/include/frg'. Every number on the page
+matches make.out, variants.out, streams.out and syncval.out. Every variants.out line range cited holds what it says.
+The cross-references (Lessons 05, 56, 109, 139, 146 Steps 6/7/8/10, 147, 148 Steps 4/7, and 151 Steps 8/9/10) say what
+the page says. The new box-edge check sits 0.016 inside the box's edge (band column 16 is x = -0.484; the box edge is at
+-0.5) and 20 sd from its bounds. It is robust. A learner could write both files from the jobs, ideas, figures and rules.
+
+I recomputed the margins with python from streams.out: the smallest is 7.0 sd, pooled. My portability verdict is that
+no correct app on another GPU is plausibly outside a range.
+
+Three more changes pass 10 of 10 that the page does not list (findings 1 and 2). One of them is the a-trous gaps,
+which are this step's named technique. There are five small wording points.
+E 0, G 2, S 5.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/152 /home/you/gpud-course --out /tmp/work-0/rvD/152.html
+    wrote /tmp/work-0/rvD/152.html   (same as lessons/152-the-spatiotemporal-filter.html apart from its hrefs)
+  check_api_names.py: "mentions flagged: 0". check_prose.py: "0 faults".
+- Playwright (/tmp/work-0/rv150152/probe.js), with every hold button pressed for 1 s:
+    152 390  opened 12 {"overflow":0,...,"broken":[]} errors 0
+    152 1280 opened 12 {"overflow":0,"wide":[],"broken":[]} errors 0
+  I looked at all 7 figures at 1280 and 390 px (/tmp/work-0/rv150152/shots/152-*-figN.png): they are legible, and the
+  formulas they show are formulas, not lines.
+- The reference app on my scratch course (/tmp/work-0/rv150152/course, the reference engine), with flock, nice -n 10
+  and FRG_NO_RECORD=1:
+    Lesson 152 · Spatiotemporal filtering   10 of 10 passing.   All five stages passed for lesson 152.
+- The margins (/tmp/work-0/rv150152/margins.py), 200 streams, the nearer bound in sd, then with rounding:
+    A mean 14.0/10.0   A shadow 7.5/7.1   B shadow 7.7/7.0   C shadow 7.9/7.2   D shadow 7.7/7.0   C mean 13.6/9.8
+    A spread 16.3/16.3   C spread 7.8/7.8   D spread 8.3/8.3   box edge 20.6/19.5;   failures 0 of 200 everywhere.
+  These agree with streams.out 236-246 within the rounding of the printed means, so "at least 7.0" is true.
+  streams-first.out line 238: the old C window "failed in 74", as Step 3 says.
+- Step 1's arithmetic: the weights 0.1024 x 5, 0.128, 0.16, 0.2; the sum of squares 0.1344128; 1 / 0.1344 = 7.44; and
+  0.120 x sqrt(0.1344) = 0.0440. Step 3: exp(-0.05/0.546) = 0.912 and exp(-0.0754/0.1523) = 0.610.
+- The registry: VUID-vkCmdDispatch-None-08114 and VUID-vkQueueSubmit2-commandBuffer-03878 exist. RunApps.sh lines
+  178-185 switch synchronization validation on for every app, and lines 200-204 check for SYNC-HAZARD.
+- My variants (/tmp/work-0/rv150152/variant.sh), each a full RunApps run:
+    == band D 3 iterations, not 5 (passes = band == 0 ? 0 : 3)
+         10 of 10 passing.   All five stages passed.   band D 0.2596, spread 0.0741; its shadow 0.1526
+    == no gaps: every iteration's taps 1 apart (step = 1)
+         10 of 10 passing.   All five stages passed.   spreads B 0.0759, C 0.0766, D 0.0755; D's shadow 0.1486
+    == band B guided by variance too (byVariance = band >= 1)
+         10 of 10 passing.   All five stages passed.   B's shadow 0.1546; box edge 0.4099
+  None of these has a robust check that I can find. The no-gap D spread, 0.0755 against the streams' 0.0736 with sd
+  0.00053, is 3.6 sd. The D shadow, 0.1486 against 0.1553 with sd 0.0036, is under 2 sd.
+- The old page against the new one: dropped are "one frame: band C's shadow 0.1321" (that variant now fails on band
+  A's spread, 0.1420, which the page shows) and the specification quote on undefined memory (finding 5).
+
+Portability (point 6). There are no subgroup operations and no races. Within a dispatch, each pass reads images it
+does not write: pass 1 reads mean, square and depth and writes ping and var ping; pass 2 reads src and vsrc and
+writes dst and vdst. A barrier comes after every dispatch.
+(a) The 8-bit rounding is covered.
+(b) exp has a precision of 3 + 2|x| ULP, which is negligible.
+(c) The one assumption not measured is the depth weight's divisor of 1e-4: it needs a GPU's hit distance t on the flat
+    floor (2.0) and on the box's top (1.45) to vary by well under 1e-5 between pixels. One ULP at 2.0 is 2.4e-7, which
+    gives a weight of 0.998, and fp32 hardware intersection is within a few ULP. So it is safe, but say so (finding 6).
+I find no plausible way for a correct app to fall outside a range.
+
+Findings
+
+1. [G] The a-trous gaps can be left out and nothing sees it.
+   Where: Step 9's job ("A-trous filtering is this step's technique, and band C's spread check is the one that fails
+   without it"), its taps rule, and Step 5's "Six changes pass".
+   What: the job is true of no filter at all. With every iteration's taps 1 apart (step = 1), the a-trous part itself,
+   all ten passed (above). The kernel then reaches 2 pixels per iteration in place of 2, 4, 8 and so on, and the
+   spreads barely move.
+   Fix: say it in the taps rule and in Step 5's list ("the gaps left out, taps 1 apart in every iteration: all ten
+   passed, spreads 0.0759 to 0.0766; no check here can see how far the filter reaches"), and in the README's list.
+   Rule T asks for a check. I found none robust on this scene (3.6 sd at best), so the honest sentence is the fix
+   unless the maintainer wants a scene change.
+
+2. [G] Two band settings pass and are not listed: band D running 3 iterations, not 5, and band B guided by variance
+   too. Both pass 10 of 10 (above).
+   Where: Step 5's "Six changes pass", the Step 9 rule "the iterations a band runs" (whose reason is only "the bands of
+   Step 3"), the Step 10 brightness-weight rule "in bands 2 and 3 only", and the README.
+   Step 3 already says that the windows cannot tell band B's blur from band C's. "Told 4" is listed, but the band's own
+   count is the plainer mistake.
+   Fix: add both to Step 5's list and the README ("band D with 3 iterations: shadow 0.1526, spread 0.0741; band B with
+   the guide: its shadow 0.1546"), and give the two rules "checked only by reading it".
+
+3. [S] Step 3 says "Band D's window can see the guide: without it, 0.2138, against 0.1553 with it". 0.1553 is the
+   streams' average. The reference and expected.spec's D why give 0.1550. Separately, expected.spec's C why uses 0.1553
+   for band C with the guide off (make.out line 15). The same number with two meanings confuses.
+   Fix: "against 0.1550 with it (0.1553 on average over the 200 streams)".
+
+4. [S] Step 3's iteration bullets.
+   - "Iteration 2: ... the brighter taps 2 pixels away": iteration 2's taps are 2 apart, so 2 and 4 pixels away
+     (make.out line 46: "taps 2 apart").
+   - "538 of the 589 differ by more than 4 x noise and count 0.23 on average": 0.2251 is the mean weight of all 589
+     brighter taps (make.out 48-49), not of the 538.
+   Fix: "the brighter taps, 2 and 4 pixels away", and "the 589 count 0.23 on average; 538 of them differ by more than
+   4 x noise".
+
+5. [S] Wording that says more than was measured, or that disagrees:
+   - "device-local memory is not cleared" (Step 5 line 193, the Step 7 fill rule). The spec: "When memory is allocated,
+     its contents are undefined" (memory.adoc 1059). The old page quoted it. Some drivers zero new allocations.
+   - README "Reading a failure", row 3: "it comes out 0". Only where a pixel's estimates are all below 1 (page Step 4).
+   - expected.spec's C-spread hint says "every tap is refused". The page says "nearly every tap" (make.out: 0.0426
+     against band A's 0.0438).
+   - README Pass 1: "weighed by the B3-spline (1/16, 1/4, 3/8, 1/4, 1/16) in x and in y" for a 3 x 3 does not say which
+     three entries. The page's rule says [dx + 2] x [dy + 2] (rule J: word for word).
+
+6. [S] Step 9's depth-weight rule, "exp(-|z_p - z_q| / max(0 x the tap's distance, 1e-4))", reads as a line of the
+   answer: 0 x anything is 0. Its effect is a divisor of 1e-4, which needs the same surface's depths to agree to well
+   under 1e-5.
+   Fix: "exp(-|z_p - z_q| / 1e-4): Lesson 151's DepthWeight with a gradient of 0, so the floor of 1e-4 is the divisor;
+   one ULP of a depth near 2 (2.4e-7) still counts 0.998". This also answers the portability question for the reader.
+
+7. [S] Step 3's first terminal (streams.out 208-212) prints ten unlabelled columns.
+   Fix: one sentence naming them in expected.spec's order: the means and shadow windows, band C's mean, the spreads of
+   A, C and D, and the box edge.

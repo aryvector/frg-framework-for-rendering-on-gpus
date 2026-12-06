@@ -1,0 +1,79 @@
+REVIEW_B of Lesson 41 "Bindless descriptor indexing" (independent reviewer, 2026-11-11)
+
+SUMMARY: 0 E, 4 G, 5 S. Steps 8 to 11 are sufficient and true to the answer, the header and Test41Bindless.cpp; the
+braces claim and the two "checked only by reading it" claims hold. Faults: one rule cites a test that passes only a
+step later without saying so, the page's Step 7 terminal names the old file path (sim/ from before the module layout),
+and the Acquire figure is a flowchart whose "yes" branches do not branch.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/41 /home/you/gpud-course --out /tmp/work-0/rv/41.html
+  (built); page text extracted with playwright (/tmp/work-0/rv/41.rvB.txt); the three flow figures screenshotted
+  (/tmp/work-0/rv/f41_l41-*.png) and looked at.
+- Read: lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/41.lesson.md (diffed: every old @why reason is kept), the
+  answer BindlessIndex.cpp (via chunks.json and the page), the header Descriptors/BindlessIndex.hpp,
+  Test41Bindless.cpp (all eight bodies), sim/summary.json, step-0.txt, step-8.txt.
+- g++ -std=c++20 and clang++ -std=c++20 on `held_{capacity, false}` in a member initialiser
+  (/tmp/work-0/rv/l37/br.cpp): g++ warns -Wnarrowing twice and builds a vector of size 2; clang refuses
+  ("non-constant-expression cannot be narrowed"). As the rule says.
+- Traced every test by hand against the rules (numbers below).
+- python3 tools/check_api_names.py: 0 flagged. grep of lesson.md: no @write, @why, old paths, include lists.
+- sim/ files: dated 2026-11-04 22:56 to 23:22, before the module layout.
+
+Findings
+
+1. G, Part 2 Step 7 (terminal against prose), caused by sim/. The table says the new file is
+   `frg/src/Descriptors/BindlessIndex.cpp`; the terminal under it (sim/step-0.txt lines 22-36, file time
+   2026-11-04 23:21:44) prints "src/BindlessIndex.cpp". Every "waiting" line of that run (lines 5-20, not shown) says
+   "in src/BindlessIndex.cpp" too. A learner who creates the file where the table says will see TestEngine name another
+   path. Fix: regenerate sim/ in the module layout (the writer's brief says this is planned); until then the page
+   contradicts itself.
+
+2. G, Step 10, rule "a slot taken back: held_ false for it, and inUse_ one less". The reason cites "the counts test"
+   ("In-use and pending counts stay honest"), which calls EndFrame and so passes only at Step 11 (sim/summary.json).
+   The test of this step that does catch a missing `--inUse_` is "A slot that is not in use cannot be released": one
+   acquire, one release, two acquires, then `InUse() == 2u` (3 if Release forgot to count down). Fix: cite that test,
+   and say of the counts test "which passes in Step 11", as Step 9's first rule already does for the reclaim test.
+
+3. G, Step 11, rule "the frame count goes up first": a test catches the other order (counting after the comparison
+   leaves "A released slot becomes reusable after enough frames" with Pending() 1 after two EndFrames, and the reclaim
+   test with nothing to reuse), but the reason names no test. Fix: add "the reuse test expects Pending() 0 after the
+   second EndFrame, and the reclaim test (1 frame in flight) the slot back after one: counted afterwards, both fail."
+
+4. G, Step 9, rule "a slot taken from free_ comes off it, from the back": "from the back" is stated as a requirement,
+   while the reason says which freed slot comes first does not matter, and no test can tell (no test has two slots on
+   the free list). Taking it off at all is caught ("A slot that is not in use cannot be released": a and b must
+   differ). Fix: split: "a slot taken from free_ comes off it | left on, it is handed out twice: the test expects two
+   different slots after one release" and move "the back is the cheap end" to the hint, where back()/pop_back() are.
+
+5. S, Step 9, figure acquire_flow. The two blue boxes hold a question and a "yes:" inside them, then an arrow straight
+   down into the next box whatever the answer, and then an amber "otherwise: neither / the table is full" check whose
+   "no" leads to "the slot taken is now out". Read as a flowchart it says: after taking a free slot, also ask whether an
+   unused one is left, then ask "neither?". Fix: draw it as two real checks ("a slot on the free list?" yes -> take the
+   last one; no -> "a slot never handed out left?" yes -> take it; no -> answer nothing), both yes-branches joining the
+   green box.
+
+6. S, Step 10, rule "bool, [[nodiscard]]": the header already declares `[[nodiscard]] bool Release(...)`; the learner
+   writes neither in the .cpp. As a rule it reads like something to add. Fix: "the answer is a bool, and the header's
+   [[nodiscard]] makes the compiler warn a caller who ignores it | the caller learns of its own bug".
+
+7. S, Step 8, rule "the other members as they are | nextUnused_, frame_ and inUse_ start at 0 in the header": also
+   framesInFlight_ starts at 2 and capacity_ at 0 there, overwritten by the constructor; fine as is, but The idea says
+   "The header already gives every member its starting value (Step 7)" while Step 7 lists the members without their
+   values. Fix: say "(the header)" instead of "(Step 7)".
+
+8. S, Step 11, The idea: "entries removed from a vector while a loop goes through it shift under the loop" is the
+   trap, and the rule says no test catches a walk that skips one. B_NOTES proposes a test case (release two slots in
+   one frame, two EndFrames, expect Pending() 0); pass it on to the maintainer. Same for Release asking held_ before the
+   range (no test, undefined behaviour).
+
+9. S, Step 9 hint: "nextUnused_++ gives the old value and then adds 1" is the answer's line in words; harmless in a
+   held hint, but the pseudocode then writes it as two statements. Pick one form so the two held parts do not look like
+   two different methods.
+
+Checked and right (no finding): Capacity 4 from a table of 4; 0 then 1 and InUse 2; a table of 2 gives two then none;
+release with 2 in flight: Pending 1 and a different slot; with 0 in flight: Pending 0 and the same slot; release twice
+false, a and b differ, Release(3) and Release(4) false, InUse 2; Pending 1 after one EndFrame and 0 after two, then the
+same slot; reclaim in a table of 100 with 1 in flight gives slot 0 back; counts 1 and 1, then 0 and 1. ">= not >" is
+caught (with ">" Pending stays 1). `frame_ >= frame_ + framesInFlight_` true only with 0 in flight; releasedOnFrame is
+frame_. 828 days at 60 frames a second for 2^32. Step 1 says the index goes in a push constant. Pseudocode matches the
+answer's order, every line under 76. The job and the idea say what and why; the order is left to the pseudocode.

@@ -1,0 +1,82 @@
+REVIEW1 of Lesson 76 "Residency and streaming" (independent reviewer, 8 November 2026)
+
+SUMMARY: The measurements hold, and the blends check by arithmetic: 1.5 gives (35, 100, 40, 128) as half of level 2;
+1.9 gives (63, 180, 72, 230); 2.1 gives (72, 200, 79); 2.5 gives (82, 200, 75); 3.5 gives (108, 200, 65). So do the
+variants table (five runs, each row matching variants.out), nearest.txt and linear.txt, the sims, and the reference
+app: RunApps 76 passes 7 of 7 here. Fixits 75a and 76a are right. But the lesson twice says that a level with no
+memory "reads the same" as a black one. That was never measured. It is false for opaque black. It contradicts Lesson
+73, which measured an unbound tile reading back blue. One why row says the blend gave this app "the same answers",
+and linear.txt differs from nearest.txt at column 3. The image checks leave out the first bound level's feedback
+pixel, which is the boundary that matters. A sentence in Step 4 can be read the wrong way.
+
+What I ran
+- Scratch course with the reference engine (/tmp/work-0/rev73/sc/course), the reference app in apps/lesson76:
+  RunApps.sh 76: "7 of 7 passing. All five stages passed for lesson 76."
+- verify_fixits.sh 75a (the warm-up) and 76a (this lesson's own): both ok, broken.txt and fixed.txt byte-identical to
+  the bundle's; put back.
+- make.out checked by hand against the level colours rgb(20 + 25k, 200, 100 - 10k) for every blended value (above).
+- measure76.cpp read: local_size_x = 1, one dispatch of probes.size() groups; NEAREST mag/min filter; LINEAR or
+  NEAREST mipmap mode; probes from a buffer. The app reads vec2(0.5) in one group of 16.
+- expected.spec, README.md and answer/ read against the reference app (identical but for the //@@ markers).
+- Lesson 73 Step 4 (make.out 29-39) and Lesson 74 Step 5 read for the cross-references.
+- Figures rendered with playwright at 1100 and 390 px: legible, page width 390 at 390.
+
+Findings
+
+1. E - lesson.md 171 (Step 8 why): "the code, not the colour | Step 2: a level with no memory and a black one read the
+   same; only the code can tell them apart." Also lesson.md 170 ("Step 2: a level without memory reads as black and
+   transparent"), and apps/lesson76/expected.spec 42: "textureLod alone cannot tell a level without memory from a
+   black one: Lesson 76 measured both read as 0."
+   What is wrong:
+   (a) No black level was measured. Step 2 measured only unbound levels, which read as rgba(0, 0, 0, 0).
+   (b) An opaque black level reads (0, 0, 0, 255). By alpha, a shader could tell it from what the unbound levels gave
+       here.
+   (c) What an unbound level reads is not a rule on this GPU. residencyNonResidentStrict is 0 (Lesson 73, Step 2), so
+       reads are "undefined values". Lesson 73, Step 4 measured an unbound tile read back blue after a copy wrote into
+       it (make.out 32: "B-").
+   Stated as they are, these lines teach a rule the course itself measured false.
+   Fix: "Step 2: the unbound levels read as rgba(0, 0, 0, 0) here, because nothing was written to them. Lesson 73,
+   Step 4 measured an unbound tile read back a colour a copy had put there. With residencyNonResidentStrict 0, what a
+   level without memory reads is undefined: only the code can say." Correct expected.spec 42 the same way.
+
+2. E - lesson.md 148 (Step 7 why): "nearest filtering, nearest level | ... Step 5's table: the blend gave this app the
+   same answers, and Step 2's program other ones."
+   What is wrong: renders/linear.txt (the app with the blend) and renders/nearest.txt (the app as it is) differ at
+   column 3, level 1.5: red with the blend, black with the nearest level. Step 5 (lesson.md 101) correctly says the
+   blend's row was "right at every column", which is a different claim: right for what each sampler reads.
+   Fix: "the blend gave this app right answers too (Step 5), and Step 2's program wrong ones at whole levels; the
+   nearest level is where both agreed".
+
+3. E (prose) - lesson.md 79-80 (Step 4): "Halfway between two levels, the two ways went different ways: 2.5 took level
+   2, 3.5 took level 4."
+   What is wrong: since Step 2, "the two ways" has meant textureLod and sparseTextureLodARB, and here they agreed at
+   every LOD (make.out 58-63). A learner reads that the two functions disagreed. The sentence means that the two
+   halfway points rounded in opposite directions. 1.5 rounded up too (make.out 50-51).
+   Fix: "Halfway between two levels, the rounding went both ways: 1.5 and 3.5 took the level above, 2.5 the level
+   below."
+
+4. G - apps/lesson76/expected.spec 25-38 (the feedback row checks: (0,1) red, (2,1) red, (6,1) black).
+   What is wrong: the first bound level, column 4 (level 2.0), has no feedback check. That is the boundary where Step
+   2 found the blended code wrong, and where an off-by-one lands. A shader that computes the feedback from the push
+   constant (`wanted > push.firstResident`) and still calls the two sparse functions passes every check: requires
+   only sees that the opcodes exist. nearest.txt shows the reference's (4, 1) is black.
+   Fix: add "pixel 4 1 rgb 0 0 0 tol 0 / title The first level bound is not asked for". To tell the code from
+   arithmetic, a check is needed where the two differ. For example, leave a hole as fixit 76a does (bind levels 2, 3,
+   5 to 8, push firstResident 5). Then (6, 1), level 3, is black from the code, because level 3 is bound, while
+   arithmetic on the push says red. (8, 1), level 4, the hole, is red either way.
+
+5. S - lesson.md 147 (Step 7 why): "refuse a mip tail | the course's GPU has none (Lesson 73, Step 3)".
+   What is wrong: Lesson 73, Step 3 measured a different image (1000 x 600, 10 levels). This lesson's own
+   measurement of its 256 x 256 texture says "mip tail from level 9" (make.out 3, shown in Step 2).
+   Fix: cite Step 2's line ("mip tail from level 9": none for 9 levels).
+
+6. S - lesson.md 161-164 (Step 8 write): "groups of 16" and "`x`, `gl_LocalInvocationID.x`" have no why row. Lesson
+   75's shader used gl_GlobalInvocationID with groups of 8. Step 5 (line 103) mentions "16 invocations in one group"
+   only as a difference from Step 2's program.
+   Fix: "one group of 16, one invocation per column: x is the column, and the LOD x / 2".
+
+7. S - lesson.md 101-104 (Step 5).
+   What is wrong: "Why the two differ on this GPU was not found" is honest, but one difference that could matter is
+   not listed. Step 2's program reads its coordinates and LOD from a buffer (measure76.cpp 353, 356: at[k]), while the
+   app uses constants (vec2(0.5), x * 0.5).
+   Fix: list both differences (one invocation per group against 16; coordinates from a buffer against constants).

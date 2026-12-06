@@ -1,0 +1,122 @@
+REVIEW1 of Lesson 114 "Acceleration structure basics" (independent reviewer, 8 November 2026)
+
+SUMMARY: make.out (47 lines) supports every number on the page (8, 320 / 41368 / 544 / 41440, 375 and 273 = 102 fewer,
+936, the 24-bit field 0 and 247 pixels, 03710 twice), 03710's sentence is validusage.json's exactly, "row-major affine
+transformation matrix" and "is the number of triangles to be built" are 1.3.275's words, the 256 maximum and the
+power-of-two rule are in limits.adoc, the pictures equal the renders, mutations.out has 35 CAUGHT lines, and the
+answer equals refimpl. But the page quotes the maxVertex definition from a later specification as "the
+specification", against the course's 1.3.275 whose words differ, and cites a VUID (10774) that is in neither the
+installed registry nor any reference page I could fetch. Address 0 is a valid, inactive instance in the specification,
+not "no structure". And the GPU test hands the learner's values straight to the driver: a plausible AlignUp mistake
+crashes the whole test process (measured: SIGSEGV, "4 not run"), which mutations.out records as an ordinary catch.
+Counts: 4 E (1, 2, 3, 4), 3 G (5, 6, 7), 6 S (8-13).
+
+What I ran
+- grep of /tmp/work-0/vkdocs-1.3.275/chapters: accelstructures.adoc:747-748 "maxVertex is the highest index of a
+  vertex that will be addressed by a build command using this structure."; :992 "a 3x4 row-major affine
+  transformation matrix"; :1529 "primitiveCount is the number of triangles to be built"; :150 "An _inactive_ instance
+  is one whose acceleration structure reference is `0`."; :159 "An inactive object is considered invisible to all
+  rays"; limits.adoc:2915 "must be a power of two", :5262 maximum 256.
+- validusage.json (1.3.275): "10774" occurs 0 times; no VUID text mentions maxVertex except 03764 (update mode).
+  03710's text equals the page's quote. vertexStride-03735 and indexType-03798 read.
+- The current reference pages (docs.vulkan.org, fetched): VkAccelerationStructureGeometryTrianglesDataKHR now says
+  "maxVertex is the number of vertices in vertexData minus one." and lists no maxVertex VUID;
+  VkAccelerationStructureBuildRangeInfoKHR lists no VUID with maxVertex or 10774.
+- renders/mutations.py with one mutation, "header: AlignUp 32-bit mask", its full test output kept
+  (/tmp/work-0/rev114/out_header_AlignUp_32-bit_mask.txt): the layer reports VUID-...-pInfos-03802, then "CRASHED
+  On the GPU: ... SIGSEGV", "14 of 20 passing. 4 not run: the run stopped at the crash.", exit -11.
+- Playwright: page text, 7 figures (route, levels, mesh, matrix, fields, mesh, matrix), both <img> 258 x 258; md5 of
+  lessons/images/114-*.png equal to renders/114-*.png.
+- verify_fixits.sh 113a (warm-up) and 114a (own): see finding 13.
+- tools/check_api_names.py and check_prose.py: 0 flagged, 0 faults.
+
+Findings
+
+1. E  lesson.md:80 (Step 4), AccelerationInputs.hpp:49-51 (@par What to write), Test114AccelerationInputs.cpp:37.
+   What: "The specification: maxVertex 'is the number of vertices in vertexData minus one'". The course's
+   specification, 1.3.275, says "maxVertex is the highest index of a vertex that will be addressed by a build command
+   using this structure" (accelstructures.adoc:747-748). The quoted sentence is the current reference page's, a later
+   version. Both give 6 for the arrow, but the page presents a quotation that is not in the version it is built on.
+   Fix: quote 1.3.275's sentence; add that later versions define it as the vertex count minus one, which this engine
+   uses because it satisfies both (with the version and that it was read on docs.vulkan.org, not the installed files).
+
+2. E  lesson.md:88-91 (Step 4): "5 is below the largest index, 6, which the specification forbids
+   (`VUID-VkAccelerationStructureBuildRangeInfoKHR-maxVertex-10774`)" and "the layer ... 1.3.275, does not contain
+   that rule".
+   What: 10774 is not in validusage.json 1.3.275, and the current reference pages I could fetch list no such VUID
+   either: it is unverified. What 1.3.275 does say is the member's definition: maxVertex is the highest index
+   addressed, so 5 with an index 6 contradicts the definition; no VUID states it.
+   Fix: drop the VUID, or keep it only with "(in a later specification; not checked here)"; say that under 1.3.275
+   the rule is the definition itself, which no VUID of that version states and the layer does not check.
+
+3. E  Test-process safety. Test114AccelerationInputs.cpp:290-417 ("On the GPU ...") passes the learner's results to
+   the driver unchecked: the scratch address from AlignUp, the counts from DescribeTriangles, the records from
+   MakeInstance.
+   What: an AlignUp with a 32-bit mask, (value + alignment - 1u) & ~uint32_t(alignment - 1u), a plausible slip,
+   clears the address's top 32 bits; the build writes scratch at that address and lavapipe SIGSEGVs: measured, "4 not
+   run: the run stopped at the crash", exit -11. In `TestEngine 114 upto` every later suite is lost, and the crash
+   hides which function was wrong (its own test, "AlignUp gives the same answer", does fail first). Also
+   primitiveCount = indexCount (mutation "primitiveCount: the index count") passes the GPU test while the build reads
+   72 bytes past the 36-byte index buffer: undefined, and on another driver possibly a fault. mutations.out shows the
+   crash as "CAUGHT 14 of 20 passing" with two FAILED lines, so its record hides that the run died.
+   Fix: before any build, REQUIRE what the GPU will be given: ValidateTriangles empty, primitiveCount 3 and maxVertex 6,
+   the aligned scratch address a multiple of the alignment and inside the scratch buffer (address >= base and address
+   + buildScratchSize <= base + size), each instance's reference equal to the BLAS; then a wrong function fails this
+   test cleanly. Rerun the mutations and record a crash as one (mutations.py could report "CRASHED" lines).
+
+4. E  lesson.md:181 (Step 9 @why "no BLAS, no instance": "address 0 is no structure: an instance has to point at one
+   that was built"), Test114:206 (the same), lesson.md:113-114 (Step 6).
+   What: 1.3.275 defines an instance whose reference is 0 as inactive, valid and "invisible to all rays"
+   (accelstructures.adoc:150, 159). Refusing it is the engine's choice; the stated reason contradicts the
+   specification.
+   Fix: "the specification allows 0: an inactive instance, which no ray hits. The engine refuses it because an address
+   of 0 is far more often a BLAS never built or never asked for than a choice, and it would make an object vanish
+   without a word; an engine that wants inactive instances says so with a flag of its own."
+
+5. G  lesson.md:111-112 (Step 6), :157 (Step 8 @why), AccelerationInputs.hpp:70-72: the stride rule is the engine's,
+   not the specification's, and the specification's rule is not checked.
+   What: 1.3.275's VUID-VkAccelerationStructureGeometryTrianglesDataKHR-vertexStride-03735 only asks that vertexStride
+   be a multiple of the size of the smallest component of vertexFormat: a stride of 8 for R32G32B32_SFLOAT is valid
+   Vulkan (overlapping vertices), and a stride of 14 passes ValidateTriangles but breaks 03735. The page calls the
+   checks "every rule broken" and the lesson's inputs "filled in as the specification defines them".
+   Fix: say the 12-byte rule is the engine's (a position must not overlap the next), not the specification's, and
+   name 03735 as the one the specification has; optionally add it to ValidateTriangles with a test.
+
+6. G  lesson.md:115, :194 (Step 10): AlignUp moves the address up, so the scratch buffer must be allocated with room
+   for the move: the GPU test allocates buildScratchSize + alignment (Test114:340). The page never says it; a
+   learner's Lesson 115 code that aligns a buffer of exactly buildScratchSize writes past its end.
+   Fix: add an @why line: "the buffer one alignment larger than the size asked: rounded up, the start moves by up to
+   alignment - 1 bytes".
+
+7. G  lesson.md:51-52, :234-235: `renders/measure114.cpp`, `renders/make.sh`, `renders/make.out`,
+   `renders/mutations.py`, `renders/mutations.out` are the maintainer's, not in the learner's course. Corrected lessons
+   (58-64, 77-80) say "the maintainer's ..., not in your copy". Fix: the same.
+
+8. S  lesson.md:41-43 (Step 1): "the course's GPU offers both extensions, VK_KHR_acceleration_structure and
+   VK_KHR_ray_query". A third is needed: VK_KHR_deferred_host_operations, which VK_KHR_acceleration_structure requires
+   and the GPU test asks for (Test114:274-275, 298). Fix: name all three.
+
+9. S  lesson.md:113-114 (Step 6): "a value too large for its field refused, not cut: a custom index or offset of 2^24
+   or more, flags above 0xFF, and a BLAS address of 0" puts the BLAS of 0 among values too large. Fix: two clauses.
+
+10. S lesson.md:112 (Step 6) / Test114:93: "an index type other than 16 or 32 bits": VK_INDEX_TYPE_NONE_KHR (no
+    indices) is valid for triangles in 1.3.275 (indexType-03798); the engine refuses it because its mesh is indexed.
+    Say so in one clause, so the learner does not take the refusal for the specification's.
+
+11. S lesson.md:213-229 (@tests): the "What it proves" column holds a word or two ("maxVertex", "the geometry",
+    "on the GPU"), not what the test proves. Fix: one short clause each.
+
+12. S lesson.md:85-87 (Step 4): "here the index buffer was padded with zeros, so the six extra triangles were all
+    vertex 0" - degenerate triangles (three equal vertices), which is why nothing showed; say "degenerate, of no area",
+    so the learner knows why the picture is unchanged.
+
+13. S fixits: 113a (warm-up) and 114a (own): verify_fixits.sh ok for both; broken.txt / fixed.txt regenerated
+    identical; the hints and answers hold (113a: 4 + 3 x 24 + 16 = 92 > 91, Lesson 113 make.out:34-38; 114a: the rows
+    match Test114's TurnAndMove). No change needed; 114a teaches the very mistake Step 3 measures and Step 9's test
+    "The transform turns the right way" checks, so as Lesson 115's warm-up it is a repeat, not a new angle (a choice
+    for the course owner).
+
+Not a problem (checked): make.out lines quoted by each @terminal range (1-8, 9-14, 15-33, 34-47); the 3 x 4 / column
+order in the matrix figure; the fields figure; the mesh figure's 7 vertices and three triangles against the GPU test's
+arrays; 114-right / 114-copied against the text (second arrow up; second and third turned the wrong way; centre hit by
+instance 0); the summary counts (7, 13, 16 of 16); the answer's step markers; the Done-when sentence on the skip.

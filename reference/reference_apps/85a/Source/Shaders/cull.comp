@@ -1,0 +1,71 @@
+#version 450
+// The culling: one invocation a rock. A rock whose bounding sphere is wholly outside one of the planes writes nothing;
+// a rock that is kept takes the next slot from the count and writes its draw command there.
+layout(local_size_x = 64) in;
+
+struct Rock
+{
+    vec3  centre;
+    float radius;
+    vec3  colour;
+    uint  shape;
+};
+
+struct Shape
+{
+    uint indexCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint unused;
+};
+
+struct Command   // VkDrawIndexedIndirectCommand, 20 bytes
+{
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint firstInstance;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Rocks
+{
+    Rock rocks[];
+};
+
+layout(std430, set = 0, binding = 1) readonly buffer Shapes
+{
+    Shape shapes[4];
+};
+
+layout(std430, set = 0, binding = 2) writeonly buffer Commands
+{
+    Command commands[];
+};
+
+layout(std430, set = 0, binding = 3) buffer Count
+{
+    uint drawCount;
+};
+
+layout(push_constant) uniform Frustum
+{
+    vec4 planes[5];   // left, right, top, bottom, far: xyz the normal, pointing in; w the distance
+} frustum;
+
+const uint kRocks = 512u;
+
+void main()
+{
+    uint rock = gl_GlobalInvocationID.x;
+    if (rock >= kRocks)
+        return;
+    Rock r = rocks[rock];
+    // How far the centre is inside each plane; farther outside than the radius, and no part of the sphere is inside.
+    for (int p = 0; p < 5; ++p)
+        if (dot(frustum.planes[p].xyz, r.centre) + frustum.planes[p].w < -r.radius)
+            return;
+    uint slot = atomicAdd(drawCount, 1u);
+    Shape s = shapes[r.shape];
+    commands[slot] = Command(s.indexCount, 1u, s.firstIndex, s.vertexOffset, rock);
+}

@@ -1,0 +1,19 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// The mesh workgroup a task workgroup launched: it marks the task's number in the second half of the buffer, and draws
+// nothing.
+layout(local_size_x = 1) in;
+layout(triangles, max_vertices = 3, max_primitives = 1) out;
+
+layout(set = 0, binding = 0, std430) buffer Seen { uint bits[]; } seen;
+const uint kMesh = 2560u;   // where the mesh bits start: 81920 numbers, 32 to a word
+
+struct Payload { uint id; };
+taskPayloadSharedEXT Payload payload;
+
+void main()
+{
+    SetMeshOutputsEXT(0u, 0u);
+    atomicOr(seen.bits[kMesh + (payload.id >> 5u)], 1u << (payload.id & 31u));
+}

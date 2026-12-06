@@ -1,0 +1,94 @@
+REVIEW_B of Lesson 104 "Conservative rasterisation, enabled" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, names clean, no old paths or include lists, parts in the right order. 1 E (Step 7: a rule and its
+reason contradict VUID 01769, which has no mode condition), 2 G (Step 7's pseudocode drops the one word the LINE_STRIP
+check reads; Step 8's pseudocode indexes the edge wrongly), 5 S. Every number a rule quotes was recomputed and holds.
+The pseudocode follows the answer's order in all three steps; no line is over 76.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/104 /home/you/gpud-course --out
+  /tmp/work-0/rv104110/104.html -> "wrote". Turned into text (/tmp/work-0/rv104110/104.txt, bs4) and read Part 3
+  top to bottom, and the whole lesson.
+- check_api_names.py run on the built page (a scratch root /tmp/work-0/rv104110/root whose lessons/ holds only the
+  five pages built for this review, frg and apps linked to the course's): "mentions flagged: 0".
+- grep of lesson.md for @write, @why, frg/include/frg, `frg/X, src/X.cpp without a module, #include, "includes (":
+  nothing. The built page labels every file src/Rasterizer/ConservativeRasterization.cpp. A scan of every `code span`
+  for a leading or trailing space: none.
+- diff of lesson.md against /tmp/work-0/backupB/104.lesson.md outside Part 3: only the Step 5 table's path and the
+  "What the tests do not pin" sentence (both as B_NOTES.txt says).
+- Read: lesson.md, B_NOTES.txt, FIXES1.txt/REVIEW1.txt (for what was settled before), the answer
+  (answer/src/Rasterizer/ConservativeRasterization.cpp), frg/tests/Test104ConservativeRasterization.cpp (all of it),
+  GpuSupport.hpp (ValidationWatch, FRG_CHECK_NO_VALIDATION_ERRORS), the header Rasterizer/ConservativeRasterization.hpp,
+  sim/summary.json (Step 6: support; Step 7: rules, state; Step 8: the two model tests), renders/make.out,
+  renders/mutations.out (26 changes, 3 MISSED, as Step 9 says), diagrams.py (touch, counts, modes).
+- /tmp/work-0/rv104110/m104.py: Step 8's model in Python (double), on the tests' float inputs: 43/103/32/88
+  overestimated, 0/52/0/26 underestimated; with <= in place of <: 38/96/29 (and 86 for the near miss); on 15 x 15:
+  34 and 15; on 16 x 16: 43 and 22; needle (1,2) and spike (16,13) covered, spike (0,0) and near miss (20,9) not; the
+  right triangle's (0,0) and (1,1) covered, (2,2) not. Every number in Step 8's rules and the touch figure is right.
+- validusage.json (1.3.275): 01769, 08892, 06760, 06761, 00749, and every VUID whose text names
+  extraPrimitiveOverestimationSize (01769 and vkCmdSetExtraPrimitiveOverestimationSizeEXT-07428 only).
+- Spec sources: primsrast.adoc 4055-4100 (the structure, "this value is ignored", 01769 in its Valid Usage),
+  initialization.adoc 191-206 (Step 6's quote: correct).
+- Cross-references: Lesson 78 Step 7 is QueryRobustness (78/lesson.md:153); Lesson 103 lines 38-42 (its five axes) and
+  its Step 2 (line 62: 163 = 38 + 96 + 29, its separating axis test agreeing with the area clipping); fixit 103a and 104a exist
+  in the course (fixit/103a-the-mirrored-triangle-covers-nothing, fixit/104a-the-corner-pixel-is-left-out).
+
+Findings
+
+1. E  Step 7, @rules "the extra size is checked only in `OVERESTIMATE` | the specification: "If
+      conservativeRasterizationMode is not VK_CONSERVATIVE_RASTERIZATION_MODE_OVERESTIMATE_EXT, this value is ignored.""
+      and the rule beside it, "The extra size is stored whatever the mode, since only `OVERESTIMATE` reads it."
+      The quoted sentence is true (primsrast.adoc:4068-4070), but the reason it is given for is not: the same
+      structure's only Valid Usage, VUID-VkPipelineRasterizationConservativeStateCreateInfoEXT-extraPrimitiveOverestimationSize-01769
+      (primsrast.adoc:4094-4097; validusage.json), is "extraPrimitiveOverestimationSize must be in the range of 0.0 to
+      ...maxExtraPrimitiveOverestimationSize inclusive", with no condition on the mode. "Ignored" says what the
+      implementation does with the value, not that any value is valid. So ValidateConservative(capable,
+      UNDERESTIMATE, 5, TRIANGLE_LIST) returns no problem (Test104ConservativeRasterization.cpp:159 expects exactly that), and
+      ConservativeState(UNDERESTIMATE, 5) then makes a structure that breaks 01769. The page, and the header's
+      comment, present the engine's check as Vulkan's rule here, which it is not. (The old text had the same row; it
+      was not raised in REVIEW1.)
+      Fix, two ways. (a) In the lesson only: say it plainly, "01769 has no mode condition: the value must be in range
+      in every mode, though only OVERESTIMATE reads it. This check looks at it only in OVERESTIMATE, so pass 0 in the
+      other modes", and give ConservativeState's rule the same warning. (b) For the maintainer, better: check the
+      range in every mode except DISABLED (the answer's condition loses "mode == OVERESTIMATE &&"), change the test's
+      UNDERESTIMATE-with-5 line to expect "01769" (or use 0.5, inside the range, to keep "only the mode's rules"), and
+      say the spec sentence as "ignored, but still bound by 01769". Either way B_NOTES should record it as a test
+      change for the maintainer.
+
+2. G  Step 7, @pseudo, the last add: `add "points or lines, which ... (VUID-...-08892)"`. The test reads
+      "conservativePointAndLineRasterization" for LINE_STRIP (Test104ConservativeRasterization.cpp:166-167),
+      and both places the word stands in the sentence (after "only with" and inside the VUID) are cut to "...". Check 3
+      of the brief: the pseudocode keeps every exact string the tests read. The rules have the full sentence, so a
+      learner is not stuck, but the held pseudocode is the one place they look when it fails.
+      Fix: two lines, within 76: `add "points or lines, which the device rasterizes conservatively only`
+      / `with conservativePointAndLineRasterization (VUID-...-08892)"`.
+
+3. G  Step 8, @pseudo: "for each edge e = (v[e+1] - v[e]), as (ex, ey):". Here v is "the six coordinates as
+      doubles" (the line above), so v[e+1] - v[e] is a y minus an x, and edge 2 has no wrap to vertex 0. The hint says
+      it right ("Edge e runs from vertex e to vertex (e + 1) % 3"); the pseudocode a stuck learner copies from does
+      not.
+      Fix: "for each edge e from vertex e to vertex (e + 1) mod 3, as (ex, ey):".
+
+4. S  Step 8, @idea: "the normals of the triangle's three edges. Lesson 103's shader did the same." It used the same
+      five axes, but counted a touch as a gap: 103's separating axis test agreed with the area clipping on every pixel,
+      163 = 38 + 96 + 29 (103/lesson.md:62, its Step 2). A learner who reuses 103's comparison gets exactly the
+      counts this step's tests refuse, which is also fixit 104a. The idea's next sentence names the trap, but not
+      that 103 fell into it on purpose.
+      Fix: "Lesson 103's shader used the same five axes, with a touch counted as a gap: its counts were 38, 96 and 29.
+      Here a touch is covered."
+
+5. S  Step 6, @rules row 1: "an extension never found passes every test here (renders/mutations.out): this half is
+      checked only by reading it." "This half" has no antecedent in the row (the rule is one sentence, "true exactly
+      when"). Fix: "finding it when it is there is checked only by reading it; its absence, which the course's GPU
+      shows, is tested."
+
+6. S  Step 7, @rules row 2: "every rule broken is its own problem, in this order: ...". The order is required but no
+      test reads it (the three-at-once test only counts .size() == 3u; the others use Says). By the brief's rule,
+      "and only what it checks": say so. Fix: append "No test reads the order: it is checked only by reading it."
+
+7. S  Step 8, @rules, underestimation row: "and checks that every pixel underestimation covers, overestimation covers
+      too." The loop (Test104ConservativeRasterization.cpp:132-134) runs only over the ordinary triangle. Fix: "...every pixel
+      of the ordinary triangle that underestimation covers, overestimation covers too."
+
+8. S  Step 8, @hint: "...the square's corners and an axis (ax, ay)". The helper takes two corners, (x0, y0) and
+      (x1, y1), and makes the four from them (the pseudocode's signature). Fix: "the square's two opposite corners".

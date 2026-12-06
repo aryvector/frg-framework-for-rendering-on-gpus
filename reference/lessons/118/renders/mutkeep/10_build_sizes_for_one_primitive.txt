@@ -1,0 +1,96 @@
+
+Lesson 118 · AS memory management
+
+  FAILED   BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its instances are
+           at(15u, 17u) == 0
+             got: -1 == 0
+             pixel (15, 17), the left square: -1
+           at(47u, 17u) == 1
+             got: -1 == 1
+             pixel (47, 17), the right square: -1
+           at(31u, 48u) == 2
+             got: -1 == 2
+             pixel (31, 48), the triangle: -1
+           (watch).New() == 0u
+             got: 4 == 0
+             the validation layer reported 4 error(s) during this test; the
+             last: vkCmdBuildAccelerationStructuresKHR():
+             pInfos[0].scratchData.deviceAddress [0x7f8411e003c0,
+             0x7f8411e0a5a0) (41440 bytes) has no buffer(s) associated that are
+             valid.
+The scratch size (41440) does not fit in any buffer:
+ 
+             VkBuffer 0x180000000018, size: 41216 bytes, range:
+             [0x7f8411e003c0, 0x7f8411e0a4c0) 
+The Vulkan spec states: If
+             pInfos[i].mode is VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
+             and N is not 0, all addresses between
+             pInfos[i].scratchData.deviceAddress and
+             pInfos[i].scratchData.deviceAddress + N - 1 must be in the buffer
+             device address range of the same buffer, where N is given by the
+             buildScratchSize member of the
+             VkAccelerationStructureBuildSizesInfoKHR structure returned from a
+             call to vkGetAccelerationStructureBuildSizesKHR with an identical
+             VkAccelerationStructureBuildGeometryInfoKHR structure and
+             primitive count
+             (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html
+             #VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-12258)
+
+           Why this matters
+             Every ray-traced app from here on builds its structures; the
+             ceremony (sizes, buffers, scratch alignment, barriers, the wait)
+             is the same each time, and the scene is the app's.
+
+           Hint
+             Build: sizes, a storage buffer and the structure in it, scratch
+             aligned up, then barrier, build, barrier in one ImmediateSubmit;
+             the address last. BuildTopLevel puts the instances at a
+             16-byte-aligned address first.
+
+
+craft
+
+
+  21 of 22 passing.
+  For file, line and expression detail:  ./TestEngine.sh 118 verbose
+
+
+--- stderr ---
+13:13:26.252  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+13:13:26.253  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+13:13:26.265  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 3 extensions, queue family 0  refimpl.cpp:5837
+13:13:26.265  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses on  refimpl.cpp:5900
+13:13:26.265  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses on refimpl.cpp:5900
+13:13:26.266  WARNING  Memory            an allocation of 84 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.266  WARNING  Memory            an allocation of 36 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.440  WARNING  Memory            an allocation of 48 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.441  WARNING  Memory            an allocation of 24 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.441  WARNING  Memory            an allocation of 36 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.441  WARNING  Memory            an allocation of 12 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.482  WARNING  Memory            an allocation of 192 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.530  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   refimpl.cpp:5561
+13:13:26.531  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+13:13:26.551  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 3 extensions, queue family 0  refimpl.cpp:5837
+13:13:26.556  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses on  refimpl.cpp:5900
+13:13:26.556  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses on refimpl.cpp:5900
+13:13:26.557  WARNING  Memory            an allocation of 48 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.557  WARNING  Memory            an allocation of 24 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.810  ERROR    Validation        vkCmdBuildAccelerationStructuresKHR(): pInfos[0].dstAccelerationStructure  was created with size (152), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (208).  refimpl.cpp:5470
+                                         The Vulkan spec states: For each pInfos[i], dstAccelerationStructure must have been created with a value of VkAccelerationStructureCreateInfoKHR::size greater than or equal to either: the memory size required by the build operation, as returned by vkGetAccelerationStructureBuildSizesKHR with pBuildInfo = pInfos[i] and with each element of the pMaxPrimitiveCounts array greater than or equal to the equivalent ppBuildRangeInfos[i][j].primitiveCount values for j in [0,pInfos[i].geometryCount) or, the result of querying the corresponding VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, if updating a compacted acceleration structure (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-10126)
+13:13:26.810  ERROR    Validation        vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress [0x7f8411e000c0, 0x7f8411e0a1e8) (41256 bytes) has no buffer(s) associated that are valid.  refimpl.cpp:5470
+                                         The scratch size (41256) does not fit in any buffer:
+                                           VkBuffer 0xb000000000b, size: 41192 bytes, range: [0x7f8411e000c0, 0x7f8411e0a1a8) 
+                                         The Vulkan spec states: If pInfos[i].mode is VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR, and N is not 0, all addresses between pInfos[i].scratchData.deviceAddress and pInfos[i].scratchData.deviceAddress + N - 1 must be in the buffer device address range of the same buffer, where N is given by the buildScratchSize member of the VkAccelerationStructureBuildSizesInfoKHR structure returned from a call to vkGetAccelerationStructureBuildSizesKHR with an identical VkAccelerationStructureBuildGeometryInfoKHR structure and primitive count (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-12258)
+13:13:26.812  WARNING  Memory            an allocation of 36 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.812  WARNING  Memory            an allocation of 12 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:13:26.867  ERROR    Validation        vkCmdBuildAccelerationStructuresKHR(): pInfos[0].dstAccelerationStructure  was created with size (264), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (544).  refimpl.cpp:5470
+                                         The Vulkan spec states: For each pInfos[i], dstAccelerationStructure must have been created with a value of VkAccelerationStructureCreateInfoKHR::size greater than or equal to either: the memory size required by the build operation, as returned by vkGetAccelerationStructureBuildSizesKHR with pBuildInfo = pInfos[i] and with each element of the pMaxPrimitiveCounts array greater than or equal to the equivalent ppBuildRangeInfos[i][j].primitiveCount values for j in [0,pInfos[i].geometryCount) or, the result of querying the corresponding VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, if updating a compacted acceleration structure (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-10126)
+13:13:26.867  ERROR    Validation        vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress [0x7f8411e003c0, 0x7f8411e0a5a0) (41440 bytes) has no buffer(s) associated that are valid.  refimpl.cpp:5470
+                                         The scratch size (41440) does not fit in any buffer:
+                                           VkBuffer 0x180000000018, size: 41216 bytes, range: [0x7f8411e003c0, 0x7f8411e0a4c0) 
+                                         The Vulkan spec states: If pInfos[i].mode is VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR, and N is not 0, all addresses between pInfos[i].scratchData.deviceAddress and pInfos[i].scratchData.deviceAddress + N - 1 must be in the buffer device address range of the same buffer, where N is given by the buildScratchSize member of the VkAccelerationStructureBuildSizesInfoKHR structure returned from a call to vkGetAccelerationStructureBuildSizesKHR with an identical VkAccelerationStructureBuildGeometryInfoKHR structure and primitive count (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-12258)
+13:13:26.916  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+13:13:26.917  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+13:13:26.942  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+13:13:26.942  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+13:13:26.942  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900

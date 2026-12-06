@@ -1,0 +1,311 @@
+lesson: 39
+title: A microfacet BRDF
+emoji: 🔬
+kind: Shader
+time: about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 38, about ten minutes. A colleague's floor glares too brightly: before you open a hint, say
+which angle Schlick's term needs for one light's highlight.
+
+@fixit 38a
+
+# Before you start
+
+@outcome
+The specular part built the way physically based renderers build it: a rough [[surface]] as countless tiny mirrors, with
+three terms, how many face the right way (D, GGX's distribution), how many of those neither the light nor the eye is
+blocked from (G, Smith's shadowing), and what each [[reflects]] (F, Lesson 38's Fresnel), divided by 4 cos(to L) cos(to V).
+Measured: that the distribution adds up as it must, what the lobe sends back at each angle with and without G, and the
+sphere drawn each way. Then you write it in three edits, with the four checks in `shader-specs/lesson39.spec` passing.
+
+**Time:** about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then three edits,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A surface of tiny mirrors {background}
+
+Lesson 35's lobe, `pow(dot(N, H), s)`, was a shape chosen to look right. Lessons 35 and 38 found what it gets wrong:
+it sends back less light the more the light is at a slant (Lesson 35, Step 6), so the rise Fresnel promises at a
+glancing angle does not appear (Lesson 38, Step 5). The microfacet model starts from what a rough [[surface]] is:
+
+@figure facets
+
+Seen close enough, it is made of flat facets, each a perfect mirror. A mirror sends light from L to V only if its
+normal is H, half-way between them. So the light a rough [[surface]] sends towards the eye is the share of its facets
+that face H, times what each of them [[reflects]], less those that cannot be reached. Lesson 35's Step 6 already used one
+form of this, `(s + 2) / (2π) pow(dot(N, H), s) / (4 cos(to L) cos(to V))`, and found it kept the light at 60 degrees
+(0.971 to 1.000); Step 5 shows what happens at a steeper slant.
+
+## Step 2 · D: how many facets face H {background}
+
+D(H) is the distribution of the facets' normals: how densely the facets' area faces each direction, per unit of solid
+angle. It is a density, not a share: it can be far above 1 where the facets crowd round one direction. GGX's, the one most renderers use:
+
+```
+a = roughness * roughness
+D = a^2 / (pi * (cos(N to H)^2 * (a^2 - 1) + 1)^2)
+```
+
+The roughness is the artist's number, 0 for a mirror and 1 for very rough; GGX works with its square, a. A
+distribution must keep one rule: the facets of a patch of [[surface]], laid flat onto it, cover exactly that patch. So D
+times cos(N to H), summed over every direction a facet can face, must be 1. Summed over the hemisphere as in Lesson 35:
+
+@terminal renders/make.out 1-8
+
+1 for every roughness (1.0021 at 0.1, where the peak is too narrow for the sum's cells). The peak, D facing N
+exactly, is 3183 at roughness 0.1 and 0.32 at 1: a smooth [[surface]] has nearly all its facets facing N, a rough one
+spreads them out.
+
+## Step 3 · The division by 4 cos cos {background}
+
+D counts facets per unit of the directions they face; the BRDF needs light per unit of the directions it leaves in,
+and per unit of the [[surface]]'s own area as the light and the eye see it. Turning one into the other gives Cook and
+Torrance's form of the specular part:
+
+@figure terms
+
+The 4 cos(to L) cos(to V) is that change of units, worked out in the papers (Walter and others, 2007, for GGX); it is
+not derived here. Cook and Torrance's own paper (1982) has π where the 4 is; the 4 is what the change of units gives,
+and it is the form renderers use under their name. Without it, the lobe has the wrong strength at every angle, and Step 7 measures it at the
+highlight.
+
+## Step 4 · G: facets in shadow, facets hidden {background}
+
+At a glancing angle the facets block one another: some that face H are in the shadow of their neighbours, and some
+the eye cannot see.
+
+@figure shadowing
+
+G is the share of the facets facing H that the light and the eye both reach. Smith's form multiplies one factor for
+the light and one for the eye, and real-time renderers take Schlick's approximation of each, with k as Karis gave it
+for a light in 2013's "Real Shading in Unreal Engine 4":
+
+```
+k = (roughness + 1)^2 / 8
+G1(c) = c / (c * (1 - k) + k)        G = G1(cos(to L)) * G1(cos(to V))
+```
+
+Each factor is close to 1 when its cosine is near 1, and falls to 0 as the cosine does.
+
+## Step 5 · What the lobe sends back {background}
+
+Every facet a perfect mirror, F = 1, so that the lobe alone is measured: what it sends back, summed over the
+hemisphere, for three roughnesses, with G and without:
+
+@terminal renders/make.out 9-16
+
+Without G, the lobe sends back about 1 square on for roughness 0.25 and 0.4 (0.996, 0.975), but 0.709 for 0.8; and
+more than arrives at a slant: 1.498 at 85 degrees for roughness 0.4, 3.972 for 0.8. The 0.709 is the wide spread of a
+rough [[surface]]'s facets: light square on comes back above the [[surface]] only from a facet facing within 45 degrees
+of N, and for roughness 0.8 those are 0.709 of the facets' projected area, the same numbers as the sums square on:
+
+@terminal renders/make.out 49-50
+
+At a slant, the division by 4 cos cos grows without limit as the cosines fall, and only G, falling with them, holds it
+back. With G, every sum is at most 1.
+
+Two things take light away with G, and the same sums with two other forms of G tell them apart: k = a / 2, Karis's
+form before he remaps the roughness (he keeps the remapping for lights alone: "if applied to image-based lighting, the
+results at glancing angles will be much too dark"), and Smith's exact term for GGX, G1 = 2 / (1 + sqrt(1 + a² tan²(angle))):
+
+@terminal renders/make.out 38-48
+
+For a rough [[surface]] the sum is below 1 even square on, and with every form of G: 0.515 to 0.555 at roughness 0.8.
+That is light a facet sends into another facet, lost to this model, which counts one bounce; renderers that care add
+it back, and this course does not. The steep fall at a slant for a smooth [[surface]], 0.179 at 85 degrees for
+roughness 0.25, is not that: with Smith's exact G the same sum is 0.886. Schlick's form with k = a / 2 takes it to
+0.668, and most of the rest is Karis's remap: the roughness remapped to (roughness + 1) / 2 before it is squared, which
+makes k = (roughness + 1)² / 8 and brings the sum to 0.179. Karis took that change from Disney, he writes, to reduce
+"hotness".
+
+## Step 6 · With Fresnel, and the diffuse {background}
+
+Roughness 0.4, Lesson 38's F of `dot(H, V)` on the facets, and a white diffuse times (1 − F):
+
+@terminal renders/make.out 17-19
+
+The specular part now rises at a slant: from 0.037 square on, through a dip to 0.035 at 30 degrees, to 0.063 at 75
+and 0.065 at 85, what Lesson 38 promised the facets would give. With the diffuse, the sum stays within about 1 per cent of 1,
+from 0.994 to 1.011: the split by (1 − F) of `dot(H, V)` is not exact for every direction at once, and a little over
+1 at 75 and 85 degrees (1.011, 1.004) is what it costs here.
+
+@image 39-right.png,39-no-g.png The sphere lit by the lesson's model: left, with G; right, without G, the highlight brighter, and a few white pixels on the lit edge, where cosV is nearly 0 (Step 10 says why).
+
+## Step 7 · The checks, measured {background}
+
+The checks draw the sphere 256 by 256 with the light at (4, 2, 0), as Lesson 35 did, and read three pixels: the top
+of the highlight, its edge, and the diffuse away from it. At each, the lesson's model and how far each wrong one is
+from it, in its channel furthest off:
+
+@terminal renders/make.out 20-24
+
+"no G" is G = 1; "no 4cc" the specular not divided by 4 cos cos; "a" GGX with a = roughness instead of its square;
+"G(V)" G of the eye's cosine alone; "no /pi" the diffuse without the division; "L38" Lesson 38's lobe at the
+matching shininess, s = 2 / a² − 2, a common match between the two. Every wrong model is 14 or more off at the top of
+the highlight. Which way each is off, + too bright:
+
+@terminal renders/make.out 33-37
+
+Without G, without the division by 4 cos cos and with G of the eye alone the highlight is too bright; without the
+division by π the whole sphere is far too bright; with a = roughness, its peak is spread out and too dark, and Lesson
+38's lobe is too dark too. Without G, a few pixels on the lit edge are worse than too bright: the brightest,
+
+@terminal renders/make.out 51-52
+
+where cosV is 0 to two places, so `max(4.0 * cosL * cosV, 0.001)` divides by the floor, 0.001, and only G, which
+falls to 0 with cosV, brings the pixel back to the model's. The colours were measured on the course's
+software GPU only; another GPU may round a channel differently, which the tolerance of 8 is meant to allow for; no
+other GPU has been tried here. Run through the checks:
+
+@terminal renders/make.out 25-32
+
+"G(V)" passes three of four: G of the eye alone is wrong by 14 at the top of the highlight, and within the tolerance
+elsewhere, so only the first check catches it.
+
+# Part 2 · Where the code goes
+
+## Step 8 · The task {background}
+
+**Light the sphere with the diffuse of Lesson 38 and Cook and Torrance's specular: GGX's D, Smith's G in Schlick's
+form, Schlick's F, over 4 cos cos.** The checks draw `shadertool`'s sphere at time 0 with `--light 4 2 0`, read the
+three pixels of Step 7 within 8 in each channel, and look for a `pow` in the SPIR-V. Start a file of your own with the
+declarations and the constants this lesson's measurements used:
+
+```
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const vec3  kAlbedo    = vec3(0.5, 0.28, 0.22);   // the diffuse reflectance: how much of the light the colour sends back
+const float kF0        = 0.04;                    // the Fresnel reflectance facing the light square on: 4 per cent, for most non-metals
+const float kRoughness = 0.4;                     // the facets' spread: 0 a mirror, 1 very rough
+const float kLight     = 2.0;                     // the light's irradiance, square on: how much arrives per unit of area
+const float kPi        = 3.14159265;
+```
+
+`kRoughness` takes `kShininess`'s place, and `kLight` is back to Lesson 35's 2.0: the sphere faces the light, where
+Lesson 38's plane met it at a slant and needed 6. Run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson39.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`.)
+
+# Part 3 · Build it
+
+## Step 9 · The four cosines, F, and the diffuse {quick}
+
+@write
+1. Add `void main()`, and in it, as in Lesson 38: `vec3 N = normalize(v_normal);`,
+   `vec3 L = normalize(pc.u_light.xyz - v_world);`, `vec3 V = normalize(pc.u_camera.xyz - v_world);` and
+   `vec3 H = normalize(L + V);`.
+2. `float cosL = max(dot(N, L), 0.0);`, `float cosV = max(dot(N, V), 0.0);`, `float cosH = max(dot(N, H), 0.0);`.
+3. `float F = kF0 + (1.0 - kF0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);`.
+4. `vec3 f = (1.0 - F) * kAlbedo / kPi;` and `out_color = vec4(f * kLight * cosL, 1.0);`.
+
+@why
+the cosines first | every term of the model is built from them: cosH for D, cosL and cosV for G and the division, and the dot of H and V for F.
+`max(..., 0.0)` each | a facet model has no meaning below the [[surface]]; a negative cosine would make G and the division negative.
+the diffuse as Lesson 38's | what the facets do not [[reflect]] goes in; this lesson changes only the specular part.
+
+@seen Two of four: the diffuse pixel, and the `pow`. No highlight yet.
+
+@mine
+
+## Step 10 · D, the facets as mirrors {think}
+
+@write
+1. After `F`: `float a = kRoughness * kRoughness;`.
+2. `float d = cosH * cosH * (a * a - 1.0) + 1.0;` and `float D = a * a / (kPi * d * d);`.
+3. In place of Step 9's `vec3 f` line: `vec3 f = (1.0 - F) * kAlbedo / kPi + vec3(D * F / max(4.0 * cosL * cosV, 0.001));`.
+
+@figure d_flow
+
+@why
+a = roughness squared | GGX is written in terms of a; with a = roughness the lobe is far too wide, 78 too dark at the top of the highlight (Step 7).
+`d` and `d * d` | GGX's denominator: d is 1 − (1 − a²) cos², smallest where the facet faces N; squared, it makes the peak sharp.
+`kPi` in D | the π that makes D times cos sum to 1 (Step 2).
+`max(4.0 * cosL * cosV, 0.001)` | at the sphere's edge cosV reaches 0, and where the light stops reaching cosL does; either makes the product 0. 0.001 keeps the division finite there, where G (Step 11) brings the result to 0 anyway.
+
+@seen Still two of four: the highlight is there, too bright, 31 at its top and 12 at its edge: nothing is blocked yet. One pixel on the sphere's edge, (188, 142), is almost white, (255, 233, 227): there cosV is 0.00 to two places and cosL 0.67, so the division by 4 cos cos is by the 0.001 floor, and nothing yet stops D F from growing. G does, in Step 11: the model gives (52, 29, 23) there (Step 7).
+
+@mine
+
+## Step 11 · G, the shadowed and the hidden {quick}
+
+@write
+1. After `D`: `float k = (kRoughness + 1.0) * (kRoughness + 1.0) / 8.0;`.
+2. `float G = cosV / (cosV * (1.0 - k) + k) * (cosL / (cosL * (1.0 - k) + k));`.
+3. In place of Step 10's `vec3 f` line: `vec3 f = (1.0 - F) * kAlbedo / kPi + vec3(D * G * F / max(4.0 * cosL * cosV, 0.001));`.
+
+@figure g_flow
+
+@why
+one factor each | Smith's G: what blocks the light and what blocks the eye are counted separately. With the eye's alone, 14 too bright at the top of the highlight.
+k from the roughness | Karis's choice for a light; a rougher [[surface]] blocks more.
+G times D times F | three terms for the same facets: how densely they face H, what share of those are reached, what each [[reflects]].
+
+@seen All four: the highlight, its edge and the diffuse, as the model says.
+
+@mine
+
+# Run the checks
+
+## Step 12 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson39.spec --verbose
+```
+
+@tests
+The highlight comes from the facets | pixel (172, 107): 141 120 114
+The highlight's edge falls as the facets say | pixel (173, 113): 82 61 56
+The diffuse is the light let in | pixel (184, 118): 62 36 29
+Schlick's term is a pow | `GLSL.Pow`
+
+**Done when** all four pass.
+
+@box At work
+A microfacet BRDF is checked with what is called a white furnace test: every facet a perfect mirror, the [[surface]]
+lit equally from every direction by white light, as inside a furnace; a model that loses nothing then vanishes against
+the background. Looked at from one direction, it sends back the same sum as Step 5's, light from one direction and
+everything sent back added up (the two are equal because a BRDF is the same with L and V swapped), so Step 5's table,
+at many angles and roughnesses, is the test. A sum above 1 for the lobe alone, F = 1, is a bug; one below 1 at high roughness is the known cost of
+a one-bounce model, plus whatever the approximation of G takes, and the test's numbers say how large (Step 5).
+Renderers keep such sums as tests, so that a change to D or G that breaks them is found before it is seen.
+@end
+
+# Going deeper
+
+@details Metals
+A metal's F0 is high and coloured and it has no diffuse part: the same D and G, with F0 the metal's colour. Lesson 38's
+Going deeper has the "metalness" switch between the two.
+@end
+
+# Where this shows up next
+
+- [Lesson 40](lesson:40) lights with an environment instead of one light, where F of `dot(N, V)` weights what the
+  [[surface]] [[reflects]].

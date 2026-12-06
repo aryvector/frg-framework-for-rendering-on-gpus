@@ -1,0 +1,37 @@
+//@@ step 20
+#version 450
+// The histogram of the picture's top-left size.x x size.y pixels: 64 bins of brightness, counted by each group in
+// shared memory, then added into the buffer once a bin a group.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0, rgba8) uniform readonly image2D picture;
+layout(std430, set = 0, binding = 1) buffer Counts
+{
+    uint counts[64];
+};
+layout(push_constant) uniform Area
+{
+    uvec2 size;   // the pixels counted: from (0, 0), this many across and down
+} area;
+
+shared uint bins[64];   // this group's own counts
+
+void main()
+{
+    const uint i = gl_LocalInvocationIndex;
+    if (i < 64u)
+        bins[i] = 0u;                               // shared memory starts with whatever it held
+    barrier();                                      // every bin is 0 before anyone adds to one
+
+    const uvec2 p = gl_GlobalInvocationID.xy;
+    if (p.x < area.size.x && p.y < area.size.y)     // past the area's edge: no pixel, but the barriers still
+    {
+        const uvec3 bytes = uvec3(round(imageLoad(picture, ivec2(p)).rgb * 255.0));
+        atomicAdd(bins[(bytes.r + bytes.g + bytes.b) / 12u], 1u);
+    }
+    barrier();                                      // every pixel of the group counted before the bins are read
+
+    if (i < 64u && bins[i] != 0u)
+        atomicAdd(counts[i], bins[i]);              // one add a bin a group, from every group at once
+}
+//@@ end

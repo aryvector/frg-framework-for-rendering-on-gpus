@@ -1,0 +1,95 @@
+REVIEW_C of Lesson 13 "Occupancy and registers" (independent reviewer, 11 November 2026)
+
+SUMMARY: The Work-it-out shape is in place and the shader is sound: the answer passes 8 of 8, variants.out
+reproduces byte for byte, and every measured colour and pass count on the page matches a run. Two errors in shown
+arithmetic (Q3's sum, Q5's product). One question's tolerance lets in a usual wrong answer (Q4 accepts 29, the dimmer
+light's red). Gaps: the spec's hints print most of the answer on the first failing run, and renders/13/accumulate.frag
+in the learner's copy is the answer's code (question (b), answered in Lesson 14's report).
+
+WHAT I RAN
+- Build: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/13 /home/you/gpud-course --out /tmp/work-0/rvC/13.html
+    wrote /tmp/work-0/rvC/13.html
+- Answer: FRG_NO_RECORD=1 ./shadertool.sh --file /tmp/bundle/lessons/13/shaders/step-9.frag --check shader-specs/lesson13.spec --verbose
+    ok       The first light, at angle 0, is at full brightness
+    ok       The second light, 45 degrees round, is there too
+    ok       The light opposite the first is there
+    ok       The last light, 315 degrees round, is there
+    ok       Between two lights, both add
+    ok       The middle, far from every light, is dark
+    ok       The falloff uses exp
+    ok       No array of terms waits to be added
+    8 of 8 passing.
+- Variants: (cd turn && python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/r1214/13-variants.out)
+    diff with turn/variants.out: identical (rc 0, stderr empty). 12 variants plus the answer.
+- The page's declaration block followed by its answer block is identical to shaders/step-9.frag.
+- sim/final.txt "8 of 8 passing."; summary.json final 8 of 8. lessons/images/13-step-9.png equals a fresh 200x200
+  render of the answer.
+- Questions, computed with python3:
+    Q1 0.5 + 0.35 cos(pi/4) = 0.747487 (page 0.7475 tol 0.001); 0.6839, 0.85, 0.675 rejected; x 200 = 149.497.
+    Q2 e^-1.2 = 0.301194 (tol 0.005); 0.000006, 0.0082, 0.887, 0 rejected.
+    Q3 uv (0.7975, 0.6225); d.d 0.0177625 and 0.0181231; terms 0.118659 and 0.113634, the other six under 1e-7;
+       sum 0.232293; rgb 59.23, 47.39, 29.62 -> (59, 47, 30), as the spec and variants.out. Tol 1: 30, 29, 89 rejected.
+    Q4 0.118659 x 255 = 30.26 -> 30 (tol 1). 59 and 15 rejected; 29 ACCEPTED (finding 3).
+    Q5 at (169, 100): sum 0.998892, light 0's term 0.998501; (sum + term) x 0.8 x 255 = 407.47 -> 255. 204, 407, 408
+       rejected. Between lights with i <= 8: 89.49, 71.59, 44.75 -> (89, 72, 45), as measured.
+    Q6 82 -> 88, 512/88 = 5.82 -> 5 (tol 0.5); 6 (512/82 = 6.24), 4, 8 rejected; 512/80 = 6.4 -> 6.
+  Typed every answer into the course page (playwright): "Right." for all six.
+- Measured values quoted on the page against variants.out: max (30, 24, 15); i <= 8 white and (89, 72, 45); loop from
+  1, black and (29, 23, 14); distance not squared (167, 133, 83) at light 0's pixel, 5 of 8 (three fail, as Q2 says);
+  degrees 3 of 8 (five fail, as Q1 says), light 6 at (168.9, 87.7) by python, 12.3 pixels above light 0's (170, 100);
+  /256 3 of 8, ring round (128, 128); array 7 of 8, no pixel differs; 200 written in and the int unconverted 8 of 8,
+  no pixel differs. renders/checks.out: twovec4 8 of 8, array 7 of 8. All as the page says.
+- Playwright at 390 and 1280 wide, 14 hold buttons pressed: no sideways scroll. Every figure looked at.
+- check_api_names 0 flagged; check_prose 0 faults; check_diagrams 0, 0.
+- Cross-references: Lesson 04 Step 1 ("(0, 0) at the top left") and Step 6 (pixel centres); Lesson 12 Step 1.
+
+FINDINGS
+
+1. E  Step 8, Q3 worked answer (lesson.md line 304).
+   What: "= 0.119 and ... = 0.114, which add to 0.232". 0.119 + 0.114 = 0.233. The 0.232 is the sum of the unrounded
+   terms (0.11866 + 0.11363 = 0.23229). A learner checking the line by hand gets 0.233.
+   Fix: four decimals: "e^-2.131 = 0.1187 and e^-2.175 = 0.1136, which add to 0.2323; red is 0.2323 x 255 = 59.2".
+
+2. E  Step 8, Q5 worked answer (line 328).
+   What: "2 x 0.999 x 0.8 x 255 = 407.5". That product is 407.59, 407.6. 407.5 is the exact sum,
+   (0.99889 + 0.99850) x 0.8 x 255 = 407.47.
+   Fix: "about 2 x 0.999 x 0.8 x 255 = 407.6" (or keep 407.5 and write the sum that gives it).
+
+3. G  Step 8, Q4 tolerance ("@question 30 1", line 309).
+   What: tolerance 1 accepts 29, the red of the dimmer of the two terms (light 1's: 0.1136 x 255 = 28.98). Taking the
+   wrong one of the two is the usual slip in "the brighter of the two", and 29 is also what "a loop from i = 1" gives
+   at this pixel (measured rgb(29, 23, 14)). The notes list only 59 and 15 as excluded.
+   Fix: tolerance 0.5: 30 and 30.3 are accepted, 29 and 31 rejected (python, the page's rule |x - 30| <= tol).
+
+4. G  shader-specs/lesson13.spec hints, printed under every FAILED line (the practice says so).
+   What: they are the answer, nearly whole: "The centre of light i is vec2(0.5) + 0.35 * vec2(cos(a), sin(a)), with
+   a = 0.7853982 * float(i), and uv = gl_FragCoord.xy / pc.u_resolution", "for (int i = 0; i < 8; ++i), each light's
+   term added to the sum", "light += exp(-dot(d, d) * 120.0): add every term", "float light = 0.0; then light += ...
+   inside the loop, with no array". One failing first try shows every line of main but the last.
+   Fix (maintainer's decision; pilot 09's spec is the same kind): thinking hints, as lesson04-ring.spec's ("Dark here:
+   is your position a fraction of the picture, both ways?"). Text only; no count changes. The shipped
+   lessons/renders/13/checks.sh also holds answer lines as search strings ('light += exp(-dot(d, d) * 120.0);',
+   'gl_FragCoord.xy / pc.u_resolution;', '0.7853982 * float(i)').
+
+5. G  lessons/renders/13/accumulate.frag in the learner's copy (the writer's note; question (b)).
+   What: its main is the answer's main, line for line (it is not byte-identical: the block is on one line and there
+   are no comments; diff shows only those). Step 5's table names it, "accumulate.frag, the same added as they are
+   made", so a learner who wants to see the measured shader opens the answer, with no press-and-hold.
+   Fix: see question (b) in Lesson 14's REVIEW_C.txt. For this page: leave accumulate.frag out of the learner's copy
+   (make.out keeps what it printed), and say in Step 5 "accumulate.frag is Step 9's answer, so it is not in your copy"
+   (or ship it in a folder named as the answer, and say that here).
+
+6. S  "pixel (169, 100), light 0's centre" (Q5's question) and "light 0's centre, pixel (169, 100)" (the practice).
+   Light 0's centre is at (170, 100) in pixels, the corner between pixels 169 and 170; pixel 169's centre is 0.0035
+   from it, as Q2's worked answer says. The spec's why says "This pixel is at the light's centre" too. Suggest
+   "light 0's pixel, (169, 100), beside its centre" or "the pixel at light 0's centre, to half a pixel".
+
+7. S  sim/step-7.txt and sim/step-8.txt are still in sim/, identical to sim.preC/. Nothing reads them; delete them.
+
+Checked and found right (no finding): Step 7's table (uv (0.8475, 0.5025); a_7 5.4978; light 0 at (0.85, 0.5);
+rgb(255, 204, 127)); Step 7's bullets (e^-1.2 about 0.30, e^-4.8 = 0.0082 under 0.01, e^-14.7 at the middle; light 1
+below light 0); every "N of 8" and pixel in the answer's mistake list; the practice's edge-case bullets against the
+spec's checks; the task gives every number the checks need (0.35, 45 degrees from straight right, 120, the colour,
+the size from the block, Exp named, no array); the passing mistakes (200 written in; eight floats or two vec4s) are
+said as passing, and the grammar cannot see either; every @why of the old Steps 7 and 8 is on the page; the ring
+figure is words only and matches the spec's six pixels.

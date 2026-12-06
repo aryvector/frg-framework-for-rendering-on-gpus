@@ -1,0 +1,74 @@
+//@@ step 15
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+//@@ step 17
+#extension GL_KHR_shader_subgroup_arithmetic : require
+//@@ step 15
+// A ring of 64 lanterns, one a lane, and a detector watching it. In each of 200 trials every lane publishes a value into
+// its cell of shared memory (the subject), waits at the subject's barrier, and reads its neighbour's cell; the detector
+// counts every read that is not the neighbour's value for this trial. Four groups, four rings: groups 0 to 2 run the
+// subject as it is; group 3 is the control, whose subject publishes a wrong value on purpose.
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) writeonly buffer Record
+{
+    uint wrong[256];      // each lane's wrong reads, 64 a group
+    uint subgroup[256];   // the subgroup each lane ran in
+    uint total[4];        // each group's count
+} record;
+
+const uint kLanes   = 64u;
+const uint kTrials  = 200u;
+const uint kControl = 3u;    // the control group
+const uint kWrong   = 1000u; // what the control's subject adds to every value it publishes
+
+shared uint cell[64];   // the subject's: one cell a lane
+//@@ step 17
+shared uint total;      // the detector's: the group's count
+//@@ step 15
+
+void main()
+{
+    const uint lane = gl_LocalInvocationID.x;
+    const uint group = gl_WorkGroupID.x;
+    const uint offset = group == kControl ? kWrong : 0u;
+//@@ step 17
+
+    if (lane == 0u)
+        total = 0u;
+    barrier();
+//@@ step 15
+
+    uint wrong = 0u;   // this lane's own count: no other lane touches it
+    for (uint trial = 0u; trial < kTrials; ++trial)
+    {
+        cell[lane] = lane + trial + offset;   // the subject publishes, stamped with the trial
+#ifndef DROP_SUBJECT_BARRIER
+        barrier();                            // the subject's barrier
+#endif
+        const uint other = (lane + 1u) % kLanes;
+        if (cell[other] != other + trial)     // the detector: the neighbour's value for this trial?
+            wrong += 1u;
+#ifndef DROP_DETECTOR_BARRIER
+        barrier();                            // the detector's own: no publish before every read of this trial
+#endif
+    }
+//@@ step 17
+
+    // The count: each subgroup adds its lanes' counts in one operation, and one lane of it adds that to the total.
+    const uint sum = subgroupAdd(wrong);
+    if (subgroupElect())
+        atomicAdd(total, sum);
+#ifndef DROP_TOTAL_BARRIER
+    barrier();                                // every subgroup's add, before lane 0 reads the total
+#endif
+//@@ step 15
+
+    record.wrong[group * kLanes + lane] = wrong;
+    record.subgroup[group * kLanes + lane] = gl_SubgroupID;
+//@@ step 17
+    if (lane == 0u)
+        record.total[group] = total;
+//@@ step 15
+}
+//@@ end

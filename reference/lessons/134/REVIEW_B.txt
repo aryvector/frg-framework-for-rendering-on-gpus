@@ -1,0 +1,90 @@
+REVIEW_B of Lesson 134 "Path tracer scaffolding" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 to 10 are true to the answer, the header, the tests and the measurements; every number and
+mutation result a rule quotes checks out. No E. Four gaps: Step 8's rules give the function line by line, in order
+(criterion 4); a code span mixes the variable x with "x" meaning times; Step 10's 64-bit accumulationBytes is not
+caught by any test and the page does not say so; Step 8's integer-division trap is warned about only in the hint, not
+in a rule. Several suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/134 /home/you/gpud-course --out
+  /tmp/work-0/rv134144/134.html: built, no complaint. Read Part 3 as text (pandoc) top to bottom.
+- tools/check_api_names.py, copied to /tmp/work-0/rv134144/chk.py and pointed at my built page: one flag, "Choose"
+  (the warm-up's fixit), which the allow list carries for the course's own page path; not a real flag.
+- Playwright screenshots of the figures camera and loop (/tmp/work-0/rv134144/fig-l134-*.png).
+- Read lesson.md, B_NOTES.txt, the backup /tmp/work-0/backupB/134.lesson.md (diffed), answer/src/PathTracing/
+  PathTracer.cpp, PathTracing/PathTracer.hpp, Test134PathTracer.cpp (every test body), sim/summary.json,
+  renders/mutations.py, mutations.out, mutations.err (empty), make.out (lines 3, 15, 33, 35, 41).
+- Checked by arithmetic: 256 x 128 x 64 x 5 = 10,485,760; 1920 x 1080 x 4 x 4 = 33,177,600; 1920 x 1080 x 16 =
+  33,177,600; 7,680 x 4,320 x 16 = 530,841,600; 7,680 x 4,320 x 64 x 9 = 19,110,297,600 = 4.45 x 2^32; atan 2 = 63.43
+  degrees; (2, 2, 0.9375); float(4294967295) + 1 = 2^32, pow(0.5, 2^32) = 0, so 2; 12 rays = 3 rows x 4 columns.
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/ include form, include list, stale "not in your copy"
+  sentence; every @pseudo line at most 76 characters; parts in the right order in all three steps.
+
+Findings
+
+1. G, Step 8, The rules (criterion 4, dictation). The rules column, read top to bottom, is the function: origin
+   camera.position; right = Normalize(Cross(forward, up)); trueUp = Cross(right, forward); t = tan(fov x pi / 360);
+   u = (2 (x + jitterX) / width - 1) x t x width / height; v = (1 - 2 (y + jitterY) / height) x t; direction =
+   Normalize(forward + u x right + v x trueUp). That is the pseudocode, outside the held parts, in the answer's order.
+   Unlike a bit-exact hash, no test needs these exact expressions: the camera tests check angles and signs with a
+   tolerance. Fix: state the rules as requirements and keep the formulas for the pseudocode, e.g. "right is a unit
+   vector at right angles to forward and up, pointing to the image's right (forward (0, 0, -1), up (0, 1, 0) gives
+   (1, 0, 0))"; "across the image, the ray's offset runs from -1 at the left edge of column 0 to 1 at the right edge
+   of the last column, times tan(fov / 2) times width / height"; "down the image, from 1 at the top edge of row 0 to
+   -1 at the bottom edge of the last row, times tan(fov / 2)"; "the direction is unit length". Keep every reason and
+   every mutation result as they are.
+
+2. G, Step 8, The rules: `u = (2 (x + jitterX) / width - 1) x t x width / height` is a code span in which "x" is both
+   the pixel's column (the parameter x) and "times". "(... - 1) x t x width" can be read as a variable. Same, less
+   badly, in `Normalize(forward + u x right + v x trueUp)` and `tan(verticalFovDegrees x pi / 360)`. Part 1 Step 2
+   and the pseudocode use other notation (the pseudocode writes *). Fix: inside code spans write * (as the
+   pseudocode does), or take the formula out of the rule (finding 1).
+
+3. G, Step 10, rule "`accumulationBytes` is width x height x 16, in 64 bits": no test catches it computed in 32 bits.
+   The largest test size is 7,680 x 4,320 x 16 = 530,841,600, below 2^32 = 4,294,967,296, so
+   `extent.width * extent.height * 16u` passes both plan tests (mutations.py has no such mutation). The brief: a rule
+   no test exercises says "checked only by reading it". Fix: add "no test reaches 2^32 bytes (16,384 by 16,384 would,
+   4 GiB exactly): checked only by reading it", and list it in B_NOTES as a possible test case (e.g. 16,384 x 16,384,
+   expecting 4,294,967,296).
+
+4. G, Step 8, integer division: the hint says "extent.width / extent.height ... is 1 for 1920 by 1080 ... No test
+   catches that one ... checked only by reading it", but the rule for u says nothing about float, and the brief puts
+   an untested mistake "plainly in the rule". A learner who does not open the hint never sees it. Fix: add to the u
+   rule (or its own row) "width over height in float: in uint32_t, 1920 / 1080 is 1; every test with a non-square
+   image is exactly 2:1, so no test catches it: checked only by reading it". Keep the hint's sentence. (The hint's
+   claim itself is true: the centre test, 101 by 61, sits at u = 0; the unit-length test, 13 by 7, normalises; all
+   others are square or 200 by 100.)
+
+5. S, Step 9, rule "and never more than the steps given": "the crash fails this test with "PathRadiance of a path
+   with no steps crashed, signal ..." (measured, renders/mutations.out, "path: no size check")". mutations.out records
+   only "FAILED   A miss brings back the sky, times what survived"; the message is the test's own
+   (Test134PathTracer.cpp line 70), not in any measurement file. The mutation run was g++ -O0 (mutations.py line 48).
+   Fix: "the test then fails (measured, renders/mutations.out); its message, from the test, is "PathRadiance of a path
+   with no steps crashed, signal ...". Measured with g++ at -O0; reading through a null pointer is undefined, so
+   another compiler or optimisation level may not crash the same way."
+
+6. S, Step 8, rule on the jitter: "with the jitter ignored, both failed, and ... with them". The mutation "camera:
+   jitter ignored" (mutations.py line 17) replaces jitterX only; jitterY was kept. Fix: "with jitterX ignored (0.5 in
+   its place), both failed ...". (Kept from the old text, but the old text was not exact either.)
+
+7. S, Steps 9 pseudocode: "throughput = (1, 1, 1);  radiance = (0, 0, 0)" uses a semicolon; the brief says the
+   pseudocode has none. Fix: two lines, or "throughput = (1, 1, 1), radiance = (0, 0, 0)".
+
+8. S, Step 8, The idea: "u across ... and v up ..., each then scaled to the rectangle's real size by the field of
+   view". u is scaled by the field of view and by width over height; only the rule says the second. Fix: "each then
+   scaled by the field of view, and u by the width over the height as well".
+
+9. S, figures camera and loop (Part 1 Steps 1 and 2, reused in Steps 8 and 9). The camera figure prints
+   "u = 2 (x + jitterX) / width - 1, times tan(fov / 2) x width / height" and "direction = normalize(forward + u right
+   + v trueUp)"; the loop figure's boxes print "L += T x emission, then T x= albedo". The brief's figure rule ("its
+   boxes say what each part does, in words") is broken by both, outside the held parts. They were not changed
+   (B_NOTES: "diagrams.py not changed"). Fix: words in the boxes ("the throughput dims by the wall's albedo"), the
+   formulas left to the pseudocode; or note in B_NOTES why these background figures keep their maths.
+
+10. S, Step 10, The rules: like Step 8, the rules give each line of PlanPathTracer in order (copy the inputs; rays =
+    w x h x spp x (b + 1); bytes = w x h x 16; groups = DispatchFor). Here the tested numbers are those formulas, so
+    this is closer to a specification than dictation; noted for consistency with finding 1.
+
+No other findings: every rule's numbers, test names, mutation results and Step-number references were checked
+against the test bodies, mutations.out and make.out, and are right; every old @why reason is still on the page.

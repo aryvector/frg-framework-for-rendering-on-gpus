@@ -1,0 +1,189 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/show.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 95b · The visibility buffer: a wall of toys, and one picked
+
+  FAILED   A toy that was not picked keeps its colour
+           pixel (68, 95) is rgb(19, 22, 33), expected rgb(159, 53, 53)
+           within 3
+
+           Why this matters
+             This pixel is on toy 0, the die at the top left: rgb(159, 53, 53),
+             its colour in this triangle's tone. Toy 0 is not the picked toy,
+             so it is not tinted. If it is, the picked id lost its upper bits
+             on the way back: one byte copied out of the texel's four names toy
+             0.
+
+           Hint
+             The picked id is all four bytes of the texel. A pixel is tinted
+             only when its toy is the picked id's toy.
+
+  FAILED   A die shows its front faces
+           pixel (309, 73) is rgb(19, 22, 33), expected rgb(135, 17, 137)
+           within 3
+
+           Why this matters
+             This pixel is on a front face of toy 2, the die in the top row:
+             rgb(135, 17, 137). There is no depth target, so what makes the
+             front of a toy win is that its back faces are never drawn. With no
+             culling, a back face drawn later covers the front, and this pixel
+             has another triangle's tone.
+
+           Hint
+             The first pass culls back faces; the meshes' fronts are
+             counter-clockwise.
+
+  FAILED   An id is the toy and the triangle, plus 1
+           pixel (333, 74) is rgb(19, 22, 33), expected rgb(116, 15, 117)
+           within 3
+
+           Why this matters
+             Another face of toy 2: rgb(116, 15, 117), the toy's colour in the
+             tone of this triangle. The first pass adds 1 so that 0 stays
+             "nothing here", and the second pass takes it off before it splits
+             the number. With the 1 added and not taken off, or taken off and
+             never added, every pixel is shown as the triangle beside its own,
+             in that one's tone.
+
+           Hint
+             One pass adds the 1 and the other takes it off, before the shift
+             and the mask.
+
+  FAILED   Every command is drawn, each toy in its own place
+           pixel (447, 327) is rgb(19, 22, 33), expected rgb(215, 128, 38)
+           within 3
+
+           Why this matters
+             This pixel is on toy 11, the last, the mirror ball at the bottom
+             right: rgb(215, 128, 38). Its command is the twelfth of the call,
+             and its firstInstance, 11, is what puts it there and gives it its
+             colour. A call of one command draws toy 0 alone; commands whose
+             firstInstance is 0 draw twelve toys on top of each other at toy
+             0's place. Either way this pixel is wall.
+
+           Hint
+             One call, twelve commands, 20 bytes apart. Each command's
+             firstInstance is its toy's number, and the vertex shader reads it
+             as gl_InstanceIndex.
+
+  FAILED   A ball is drawn from the ball's own vertices
+           pixel (197, 115) is rgb(19, 22, 33), expected rgb(168, 30, 100)
+           within 3
+
+           Why this matters
+             This pixel is on toy 1, a mirror ball: rgb(168, 30, 100). The
+             ball's indices count from the ball's first vertex, which is vertex
+             24 of the pool, and they start at index 36. A ball's command with
+             a vertexOffset of 0 or a firstIndex of 0 draws something else out
+             of the pool, and this pixel changes.
+
+           Hint
+             A ball's command: 672 indices from index 36, with 24 added to
+             each.
+
+  FAILED   The picked triangle is white
+           pixel (306, 258) is rgb(19, 22, 33), expected rgb(255, 255, 255)
+           within 2
+
+           Why this matters
+             This is the picked pixel itself. The id read back from under it is
+             the id of every pixel of its triangle, and the second pass paints
+             those white. If it is not white, the id read back is not the one
+             under (306, 258): the texels come back row after row from the top,
+             4 bytes each, so the texel starts at byte 4 x (258 x 512 + 306).
+
+           Hint
+             Rows from the top, each the target's width; 4 bytes a texel; y
+             times the width, plus x. The ids are read after the frame that
+             drew them is submitted.
+
+  FAILED   The picked toy is tinted
+           pixel (323, 213) is rgb(19, 22, 33), expected rgb(128, 219, 219)
+           within 3
+
+           Why this matters
+             This pixel is on toy 6, the picked toy, in another triangle than
+             the picked one: its colour mixed towards white by 0.45, rgb(128,
+             219, 219). With nothing picked, or the whole toy painted white, it
+             is another colour.
+
+           Hint
+             Compare toys for the tint, and whole ids for the white triangle.
+
+  FAILED   The picked toy has a rim of gold
+           pixel (309, 184) is rgb(19, 22, 33), expected rgb(255, 209, 51)
+           within 3
+
+           Why this matters
+             This pixel is just outside toy 6, within three pixels of it: gold,
+             rgb(255, 209, 51). The rim is drawn where a pixel and a texel
+             three pixels away disagree about belonging to the picked toy: only
+             the ids know where a toy ends.
+
+           Hint
+             Four places, three pixels away each way, clamped into the target;
+             only when something was picked.
+
+  FAILED   The first tile says something was picked
+           pixel (23, 490) is rgb(19, 22, 33), expected rgb(255, 209, 51)
+           within 2
+
+           Why this matters
+             Tile 0 is gold when the picked id is not 0. If it is dark here,
+             the id read back was 0: the texel read is not the picked pixel's,
+             or the ids were read before they were drawn.
+
+           Hint
+             The picked id is pushed to the second pass of the next frame;
+             RunApps checks the second frame.
+
+  FAILED   The toy's tiles read 6: the tile worth 4 is lit
+           pixel (77, 490) is rgb(19, 22, 33), expected rgb(255, 209, 51)
+           within 2
+
+           Why this matters
+             Tiles 2 to 5 are the picked toy's number, the highest bit first:
+             0110. This is tile 3, worth 4. If it is dark, the toy read back is
+             not 6: the upper 16 bits of the id did not arrive, or the two
+             passes disagree on where the toy sits in the id.
+
+           Hint
+             The toy is the picked id less 1, shifted right by 16. Tile k of 2
+             to 5 shows bit 5 - k.
+
+  FAILED   The triangle's tiles read 96: the tile worth 64 is lit
+           pixel (167, 490) is rgb(19, 22, 33), expected rgb(255, 209, 51)
+           within 2
+
+           Why this matters
+             Tiles 7 to 14 are the picked triangle's number, the highest bit
+             first: 01100000. This is tile 8, worth 64. Shown lowest bit first,
+             96 lights other tiles, and this one is dark.
+
+           Hint
+             The triangle is the picked id less 1, masked with 0xffff. Tile k
+             of 7 to 14 shows bit 14 - k.
+
+  FAILED   The triangle's tiles read 96: the tile worth 1 is dark
+           pixel (275, 490) is rgb(19, 22, 33), expected rgb(41, 43, 56)
+           within 2
+
+           Why this matters
+             Tile 14 is the lowest bit of the triangle's number, and 96 is
+             even. If it is lit, the tiles show the id as it was read, 393313,
+             with the 1 still on it, or another triangle's number.
+
+           Hint
+             Take the 1 off the picked id before splitting it, in the tiles as
+             everywhere else.
+
+
+  1 of 13 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

@@ -1,0 +1,22 @@
+#version 460
+// Reservoirs as a GPU writes them, Lesson 145's 16 bytes, 1,024 of them, each eighth a different kind: healthy, a NaN W,
+// an infinite weight sum, a negative W, a light past the end, a runaway count, a weight with no count, and empty. The
+// CPU's ValidateReservoirs must find each kind. Every field is written as its 32 bits, the NaN and the infinity too:
+// Vulkan does not promise that 0 / 0 or an overflow gives them in a shader without the float controls that preserve
+// them, and an AMD Radeon RX 9070 XT gave a finite 0 / 0 (9 November). Bits are only moved, never computed.
+layout(local_size_x = 64) in;
+struct Res { uint light; uint weightSum; uint count; uint W; };
+layout(set = 0, binding = 0, std430) buffer Out { Res r[]; } outBuf;
+layout(push_constant) uniform PC { float zero; float big; } pc;      // unused now; kept so the test pushes as before
+void main() {
+  const uint i = gl_GlobalInvocationID.x, kind = i % 8u;
+  Res r = Res(i % 32u, floatBitsToUint(2.0), 8u, floatBitsToUint(0.5)); // healthy: light 0 to 31, a sum, a count, a weight
+  if (kind == 1u) r.W = 0x7FC00000u;                                  // a quiet NaN
+  if (kind == 2u) r.weightSum = 0x7F800000u;                          // +infinity
+  if (kind == 3u) r.W = floatBitsToUint(-0.5);                        // negative
+  if (kind == 4u) r.light = 32u + i % 8u;                             // past the 32 lights
+  if (kind == 5u) r.count = 169u + i;                                 // past the cap, 168
+  if (kind == 6u) r.count = 0u;                                       // a weight that stands for nothing
+  if (kind == 7u) r = Res(0u, 0u, 0u, 0u);                            // empty: healthy
+  outBuf.r[i] = r;
+}

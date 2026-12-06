@@ -1,0 +1,97 @@
+REVIEW_D of Lesson 90 "Mesh and task shaders" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move of shader.mesh and shader.frag is complete: the course's apps/lesson90 holds only README.md and
+expected.spec; answer/ without its markers equals reference_apps/lesson90 (all four files); no page, README or later
+lesson names the moved files; lessons/images has 90-step-9.png and no 90-step-8.png. Lesson 02 already says the mesh
+shaders start with 460 "though glslang accepts them at 450", which agrees with renders/glsl450.out. The sentences that
+depend on Lesson 83's change (Step 7's rendering rule and pseudocode) are true of the changed 83 app. The mesh-shader
+syntax the course had not taught is given as the contract and explained. A learner could write all four files from
+the jobs, ideas, figures and rules, with Lesson 89 Step 1's names, and pass all five stages.
+
+The missing barrier after the 0 is named a race that Vulkan leaves undefined, and the reason it passes is measured. I
+reproduced the crash, and it happens at subgroups of 4 as well. One finding is serious: rule T is not met. A task
+shader that launches every meshlet and leaves the culling to the mesh shader passes 8 of 8 (finding 1). I measured a
+small colour change that catches it. The spec's check for meshlet 12 has a false "why" (finding 2).
+Verdict: settle findings 1 and 2. Finding 1 needs the maintainer's yes (the fragment shader's colour, the spec, the
+README).
+
+What I ran (scratch course /tmp/work-0/rvD/r858690/course with the reference engine; rv.py, variants_defs.py; every
+run nice -n 10, FRG_NO_RECORD=1, MESA_SHADER_CACHE_DISABLE=true; output v90.out, v90b.out)
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/90 /home/you/gpud-course --out /tmp/work-0/rvD/90.html
+    wrote /tmp/work-0/rvD/90.html      (equal to the course's page but for navigation links: diff, 7 lines)
+  '"frg/' on it and in sim/chunks.json: 0.
+- check_api_names.py: "mentions flagged: 0"; check_prose.py: 0 faults; term_links.py: 23 links, all in the right sense.
+- Playwright, 9 held parts opened: 390 px {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":5}.
+- sim/: step 7 stage 3; step 8 stage 4 ("Loading the mesh shader failed: FileNotFound: apps/lesson90/shader.mesh");
+  step 9 all five, 8 of 8. Notes match.
+- spirv-dis of the reference task shader: "OpControlBarrier %uint_2 %uint_2 %uint_264" twice (workgroup scope,
+  AcquireRelease | WorkgroupMemory), OpEmitMeshTasksEXT, "OpExecutionModeId %main LocalSizeId" (so maintenance4 is
+  needed, as Step 7 says).
+- VUIDs in validusage.json: RuntimeSpirv-LocalSizeId-06434, VkPipelineShaderStageCreateInfo-stage-02092,
+  VkDeviceCreateInfo-pNext-06532, vkQueueSubmit2-commandBuffer-03878: as quoted. Device.hpp's extensionStructs note
+  (the 1.3 structure merged; Maintenance4Features forbidden beside it): as the rule says.
+- Runs:
+    reference                                              8 of 8
+    the count set to 0 by invocation 15, no barrier after  stage 4, "Your app exited with code 139" (at 8, and at 4: new)
+    the same with the barrier after it, subgroups of 4     8 of 8
+    culling in the mesh shader: the task shader writes     8 of 8, no Validation Error
+      payload[i] = i for all 16 and launches 16; each
+      mesh workgroup tests its meshlet and, culled, calls
+      SetMeshOutputsEXT(0, 0) and returns
+    + launch colour (the mesh shader passes gl_NumWorkGroups.x as a second flat output; the fragment's blue is
+      launch / 16; the four survivors' checks expect blue 64):
+      reference                                            8 of 8; (48,48) = (85, 85, 64); also 8 of 8 at subgroups of 4
+      culling in the mesh shader                           4 of 8: all four survivors fail (blue 255)
+- Cross-references looked up: Lesson 89 Steps 1 to 4, 7 to 10; Lesson 85 Steps 2 and 3; Lesson 57; Lesson 21 Step 10;
+  Lesson 02 line 59; fixit 90a and Lesson 91 (they cite Steps 1 and 2 and the lesson: unchanged).
+
+Findings
+
+1. [E] Rule T: the task shader's culling can be left out, and every check passes.
+   Where: Step 4's table, Step 8, the spec.
+   What: the lesson teaches culling in the task shader, before any mesh workgroup runs ("Culling before a single
+   vertex is made"). A task shader that launches all 16 and leaves the test to each mesh workgroup (an empty mesh,
+   SetMeshOutputsEXT(0, 0), when culled) draws the same picture: 8 of 8, no validation message. Stage 3 still finds
+   OpEmitMeshTasksEXT and OpControlBarrier, and "nothing culled" (5 of 8) does not cover this case, because here
+   something is culled, only later. Measured, a small change that catches it: the mesh shader passes the launch's size,
+   gl_NumWorkGroups.x, to the fragment shader, whose blue becomes launch / 16. Then the four survivors expect blue 64
+   (4 launched). The reference passes 8 of 8 at both widths; culling in the mesh shader fails 4 of 8 (blue 255, 16
+   launched). It also teaches something true: the launch is the count.
+   Fix (maintainer's yes): the fragment's colour rule, the mesh shader's second output (contract), the four checks'
+   values, the README, the answer and reference app, appsim. If not made, the page and the README must say plainly
+   that culling in the mesh shader passes every check. A CPU-side cull that passes the survivors in push constants
+   would pass even with this change (4 launched). Say that too: the scene is a formula the CPU can work out.
+
+2. [S] expected.spec, meshlet 12's check: "why Outside the region, and outside every mistake's reach measured here."
+   What: false. The page's own "nothing culled: every meshlet kept" draws meshlet 12: "FAILED Meshlet 12 is culled and
+   not drawn" (renders/variants.out, lines 482 to 521).
+   Fix: "Outside the region. Drawn only when nothing is culled (with meshlets 0 and 3)." This changes no count.
+
+3. [G] Step 8's rule "a barrier() after the test": "(`renders/variants.out`, lines 656 to 895)" cites only the
+   subgroups-of-4 runs. The 8-wide runs, 6 of 8 in each of five, are lines 102 to 261.
+   Fix: "lines 102 to 261; with subgroups of 4, lines 656 to 895".
+
+4. [G] The race with the 0 set by invocation 15: the page says that the app crashed, but not why. Measured again here,
+   exit code 139 at width 8 and also at width 4 (new). The likely mechanism: the subgroups before invocation 15's
+   counted from whatever the shared memory held, so atomicAdd returned slots far outside the payload's 16. That is
+   not measured: if it is said, say it is likely, or measure it (print the count). Step 8's rule could add "with
+   subgroups of 4 too".
+
+5. [G] The README's "Reading a failure" has no row for "meshlets 0, 3 and 12 fail: nothing is culled", which the page
+   has (5 of 8). Its "What the checks cannot see" lacks finding 1.
+
+6. [G] Step 6: "The README also gives the task shader's declarations". It gives the mesh shader's and the fragment
+   shader's too. Say "the shaders' declarations".
+
+Checked and right (no finding): the missing barrier after the 0 is named a race Vulkan leaves undefined, with the
+measured reason (the subgroup holding invocation 0 runs first; moved to 15 it crashes; with the barrier it passes),
+and "keep the barrier"; "No scene can change which subgroup this GPU runs first" is true, since the shader chooses
+which invocation writes the 0; Step 3's counts against make.out 13-40; the colours (85, 85, 255) and the others are
+k/3 * 255 exactly; the gap (32, 48) lies between meshlets 4 and 5 (x NDC -0.49, in the gap -0.58 to -0.42);
+460 is called the reference app's choice, measured; the Windows sentence says the run predates the change; no include
+lists; the hint names (gl_MeshVerticesEXT, gl_PrimitiveTriangleIndicesEXT) are also named in Lesson 89 Step 1, which
+the idea cites. Portability: on AMD and NVIDIA (subgroups of 32 or 64) all 16 invocations share one subgroup, so the
+order measured here does not arise there; the reference's two barriers keep it correct either way. The correct app has
+its barriers in uniform control flow and EmitMeshTasksEXT once by every invocation;
+maxTaskWorkGroupInvocations is at least 128 everywhere. Nothing found that would fail a correct app on Windows.

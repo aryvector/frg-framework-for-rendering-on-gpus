@@ -1,0 +1,143 @@
+REVIEW1 of Lesson 67 "Render passes and subpasses" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the VUID quotations, the 17 tests and the 35-mutation count (all caught) agree with the
+evidence. But ValidateRenderPass refuses a depth-format input attachment. Vulkan allows one, Step 10 explains how to
+read one, and one of the lesson's own tests builds one (finding 1). Step 7's "What you see now" says something false
+about the waiting tests (2). Step 4 names the wrong prior write for the hazard after the render pass (3). The page
+points to "line 13", which the page does not show (4). Step 9 does not give the exact message texts the tests require
+(5). Three create-info fields are checked by no test (6). The structure figure draws subpass 0's colour arrow the wrong
+way (7). Total: 5 E, 6 G, 4 S.
+
+What I ran
+- Read lesson.md, the built page, RenderPass.hpp, Test67RenderPass.cpp, answer/src/RenderPass.cpp, the refimpl.cpp Lesson 67
+  section, measure67.cpp (OnMessage, the cases, finalLayout), make.sh, make.out, words.out, mutations.py, mutations.out
+  (counted: 35 lines, 35 CAUGHT), sim step-0/7/8/9/10/11.
+- validusage.json: VkSubpassDependency2-srcSubpass-03084, -srcAccessMask-03088, -dstAccessMask-03089,
+  vkCmdDraw-subpass-02685, vkCmdEndRenderPass2-None-03103, VkSubpassDescription2-pInputAttachments-02897,
+  VkSubpassDescription2-attachment-06912.
+- vulkaninfo: VK_KHR_dynamic_rendering_local_read is listed, so the @box claim holds. No bundle file records it.
+- Cross-references: Lesson 21 (VkPipelineRenderingCreateInfo, the formats), Lesson 65 (DependenciesOf, every earlier
+  pass), Lesson 66 (Step 2, Step 3, StageAccessFor), Lesson 68 (title).
+- My own mutations of refimpl.cpp, -O0, built against Test67RenderPass.cpp (/tmp/work-0/mutscripts/m67.out):
+    create info: depth ref layout COLOR      MISSED 21 of 21 passing
+    create info: initialLayout from final    CAUGHT 20 of 21 passing (only by the GPU test)
+    create info: aspect always COLOR         MISSED 21 of 21 passing
+    create info: load op always CLEAR        MISSED 21 of 21 passing
+- I rendered the figures (route, structure, derive) with playwright.
+- verify_fixits.sh 66a (the warm-up): "ok 66a". verify_fixits.sh 67a (this lesson's fixit), and two hand-written variants
+  of 67a's Deferred.hpp run through FixIt with the reference engine: see 10.
+
+Findings
+
+1. E  answer RenderPass.cpp 171-174 and 178-179 (check("input", a, false)); RenderPass.hpp 122-123; lesson.md 210-212
+   (Step 9, "a colour or input one to a depth format"); lesson.md 248 (Step 10 @why "the aspect from the format | an
+   input of a depth image is read through its depth aspect"); Test67RenderPass.cpp 130-157.
+   The engine reports an input attachment with a depth format as an error, but Vulkan allows it.
+   VUID-VkSubpassDescription2-pInputAttachments-02897 requires an input attachment's format to support "at least
+   VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT or VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT". Reading depth as an input
+   attachment in a later subpass is the usual deferred-lighting case.
+   This contradicts the lesson in three places:
+   - Step 10's @why gives the aspect logic for a depth input, which RenderPass::Create can now never reach.
+   - The test "A store is a write of its own, at the last use" builds exactly that description (attachment 0
+     D32_SFLOAT, first.depth = 0, second.input = {0}) and derives its dependencies. ValidateRenderPass would refuse the
+     same description.
+   - Step 5's last paragraph lists the "plain mistakes" as "a depth format used as colour", not "as input".
+   Fix: report a depth format only for a colour reference. Keep the depth-reference check. Add a test that a depth input
+   is accepted (ValidateRenderPass on the test's own description, which should be empty). Update the header, Step 9
+   item 2, and the refimpl and the answer.
+
+2. E  lesson.md 168-169 (Step 7 @seen): "The rest wait for DeriveDependencies, which each uses to make a description or
+   to compare with". sim/step-7.txt shows four of the sixteen waiting for something else:
+   - "An attachment index past the end is reported", "A depth reference must be...", and "An input read with no
+     dependency..." wait for ValidateRenderPass.
+   - "RenderPass::Create refuses..." waits for RenderPass::Create.
+   The first two call no DeriveDependencies at all.
+   Fix: "Twelve wait for DeriveDependencies, which they use to make a description or to compare with; three for
+   ValidateRenderPass; one for RenderPass::Create."
+
+3. E  lesson.md 107-108 (Step 4): "The copy after the render pass reads A and B while nothing has ordered it after their
+   stores". words.out line 12 shows the hazard's prior_usage is SYNC_IMAGE_LAYOUT_TRANSITION from vkCmdEndRenderPass2.
+   That is the change to finalLayout (TRANSFER_SRC_OPTIMAL, measure67.cpp 432), which comes after the store.
+   Fix: "while nothing has ordered it after the render pass's last writes, the stores and the change to the final
+   layout: the layer names the change of layout".
+
+4. E  lesson.md 74 ("right, as line 13 shows"). The terminal block shows no line numbers; the learner sees cases "1."
+   to "3.". Line 13 of make.out is case 3's "the layer: nothing".
+   Fix: "as case 3 shows".
+
+5. G  lesson.md 206-218 (Step 9) against Test67RenderPass.cpp 259, 268, 271, 307, 312, 328, 331. The tests match exact
+   substrings, and the plain reporter does not show the expected text (TestMain.cpp: expressions only in verbose). The
+   page gives only fragments ("there are only N attachments", "(03084)"). The tests require:
+     "subpass 1: colour attachment 5: there are only 2 attachments"
+     "subpass 0: depth attachment 1 has a format with no depth aspect"
+     "subpass 1: colour attachment 1 has a depth format"
+     "subpass 1: attachment 0 is both colour and input"
+     "srcSubpass-03084", "srcAccessMask-03088", "dstAccessMask-03089" (a learner writing "VUID 03084" fails)
+     "A dependency between subpasses 0 and 1 must exist but one is not specified"
+   Fix: give each message's full text in "What you write", as Lesson 69 Step 10 does.
+   Also, item 2's "one past the attachments" reads as index == size. The rule is any index not below size (the header:
+   "not below attachments.size()"). Write "an index not below the number of attachments".
+
+6. G  Test67RenderPass.cpp 334-373 ("The create info points at storage..."). The depth reference's layout, every
+   reference's aspect for a depth format, and each attachment's loadOp are checked by no test. My mutations — depth
+   reference in COLOR_ATTACHMENT_OPTIMAL, aspect always COLOR, loadOp always CLEAR — each passed 21 of 21. initialLayout
+   is caught only by the GPU test, not by the create-info test. The header (154) and Step 10 promise "its depth in
+   DEPTH_STENCIL_ATTACHMENT_OPTIMAL" and "the aspect from AspectFromFormat".
+   Fix: in the create-info test, add a subpass with a depth attachment (and, after 1, a depth input). Check its
+   reference layout, its aspectMask DEPTH, and pAttachments[k].loadOp/initialLayout. Add the four mutations.
+
+7. E  diagrams.py structure() 38-40; page Step 1 figure. The arrow labelled "colour" goes from attachment A into subpass
+   0, the direction of a read. Subpass 0 writes A, and the same figure draws subpass 1's colour write the other way,
+   from the subpass to B. A learner reads A as subpass 0's input.
+   Fix: s.arrow(248, 65, 172, 65), so the arrow points from subpass 0 to A.
+
+8. G  lesson.md 67-70 and make.out 5-9 (case 2). The block shows "the layer's errors in all: 5" under three IDs. The text
+   names three messages: the missing dependency and "two hazards". It does not say what the other two errors were.
+   words.out records only the first of each kind (measure67.cpp 31-36), so the page cannot say either.
+   Fix: say "five errors, of these three kinds", and if possible print every ID in measure67 for this case.
+
+9. G  make.out 26-31 (case 6, subpass 0's pipeline bound in subpass 1) shows SYNC-HAZARD-WRITE-AFTER-WRITE, which Step 4
+   does not mention. words.out line 16 shows it is Step 3's store hazard: A's store against its change of layout. It
+   happens because subpass 0's shader does not read A as an input. The learner sees an unexplained hazard.
+   Fix: one sentence in Step 4: "the write-after-write is Step 3's store: the pipeline bound reads no input, so nothing
+   in the dependency covers the store".
+
+10. G  Fixits.
+    - 66a (the warm-up): verified "ok 66a"; see Lesson 66's REVIEW1, finding 11, for its title.
+    - 67a (this lesson's fixit): verify_fixits.sh 67a, "ok 67a broken: not passing; fixed: PASS". broken.txt shows what
+      page.md's @output says (03089 and the missing-dependency message, Create refused). The page.md answer says the
+      hand-written alternative "passes too, measured", but no file in the bundle records that run. I ran it with
+      /tmp/work-0/mutscripts/fixvar.sh and the reference engine:
+        first dependency's destination FRAGMENT_SHADER|COLOR_ATTACHMENT_OUTPUT, INPUT_ATTACHMENT_READ|COLOR_ATTACHMENT_WRITE:
+          "the lit picture at (8, 8): rgba(0, 0, 255, 255); validation errors: 0 / PASS"
+        the stage changed to FRAGMENT_SHADER only, as hint 2 warns:
+          "SYNC-HAZARD-WRITE-AFTER-WRITE ... during store with storeOp VK_ATTACHMENT_STORE_OP_DONT_CARE ... validation
+           errors: 1 / FAIL"
+      So the claim and hint 2 are true, but the evidence should be kept in the bundle (a variants file for 67a), as rule 3
+      asks.
+
+11. G  lesson.md 186-187 (Step 8 item 4) and the answer. "When stored: Merge one from lastUse". For a stored attachment
+    that no subpass uses, lastUse is empty. The answer guards against it (if (lastUse && stored)), and the header says
+    "and that a subpass uses". The page's What you write does not. A learner who writes *lastUse dereferences an empty
+    std::optional (undefined behaviour), and no test has an unused attachment.
+    Fix: "When stored and some subpass uses it", and a test with an unused, stored attachment, which should give no
+    dependency.
+
+12. S  lesson.md 69-70: "The picture was right all the same: here, subpass 0 had finished in time. On another, subpass 1
+    may read A before it is drawn." "On another" has no noun. Write "On another GPU".
+
+13. S  lesson.md 40-41 (Step 1) lists the stores "STORE, DONT_CARE", but Step 3 and Step 5 depend on STORE_OP_NONE,
+    which the header, the tests and DeriveDependencies use. List NONE in Step 1 too, as "NONE: not touched".
+
+14. S  lesson.md 116-133 (Step 5): no word about a dependency into the render pass (from VK_SUBPASS_EXTERNAL to the first
+    use). The learner may wonder why none is derived. One sentence: "nothing before the render pass touches these
+    attachments (initialLayout UNDEFINED), so none is needed; an attachment loaded with LOAD after other work would need
+    one."
+
+15. S  lesson.md 313 (@box): "VK_KHR_dynamic_rendering_local_read, which the course's GPU lists". This is true (vulkaninfo
+    lists it, revision 1), but the bundle keeps no output that shows it. Add it to make.out (rule 3).
+
+Checked and correct, for the record: the 17 test titles and @tests rows; "2 of which need a GPU"; @seen counts 1/9/14/
+15/17 against sim; @terminal 1-15, 16-20, 36-51, 21-35; the quotations of 03089 (a prefix), 02685, the DONT_CARE access
+and the VkMemoryBarrier2 pNext sentence; the 35 mutations; Lesson 21's "only which formats"; Lesson 66 references;
+figures route and derive (legible, consistent with the code); "Where this shows up next".

@@ -1,0 +1,44 @@
+#version 450
+// One generation of the Game of Life on a torus, and the generation it read painted into the picture.
+// One invocation a cell. A cell's value is its age: 0 dead, 1 born this generation, 2 alive for two, and so on.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, r32ui) uniform readonly uimage2D now;     // generation k
+layout(set = 0, binding = 1, r32ui) uniform writeonly uimage2D next;   // generation k + 1
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;  // generation k, one pixel a cell
+
+// A cell's colour by its age, as the bytes the picture stores.
+vec3 Colour(uint age)
+{
+    if (age == 0u) return vec3(14.0, 23.0, 38.0) / 255.0;     // dead: night blue
+    if (age == 1u) return vec3(255.0, 241.0, 168.0) / 255.0;  // just born: pale yellow
+    if (age == 2u) return vec3(255.0, 200.0, 87.0) / 255.0;   // gold
+    if (age < 8u) return vec3(240.0, 138.0, 75.0) / 255.0;    // orange
+    if (age < 32u) return vec3(215.0, 38.0, 61.0) / 255.0;    // red
+    return vec3(106.0, 76.0, 147.0) / 255.0;                  // 32 generations or more: purple, mostly still lifes
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(now);
+    if (p.x >= size.x || p.y >= size.y)
+        return;                                         // past the board's edge: no cell for this invocation
+
+    uint neighbours = 0u;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+        {
+            if (dx == 0 && dy == 0) continue;
+            const ivec2 q = (p + ivec2(dx, dy) + size) % size;   // a torus: off one edge, on at the other
+            if (imageLoad(now, q).r > 0u) ++neighbours;
+        }
+    const uint age = imageLoad(now, p).r;
+    uint older;
+    if (age > 0u)
+        older = (neighbours == 2u || neighbours == 3u) ? age + 1u : 0u;   // survives, or dies
+    else
+        older = neighbours == 3u ? 1u : 0u;                               // is born, or stays empty
+    imageStore(next, p, uvec4(older, 0u, 0u, 0u));
+    imageStore(picture, p, vec4(Colour(age), 1.0));
+}

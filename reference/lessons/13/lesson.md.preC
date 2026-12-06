@@ -1,0 +1,318 @@
+lesson: 13
+title: Occupancy and registers
+emoji: 📊
+kind: Shader
+time: about an hour and a quarter: fifteen minutes of warm-up, forty-five of reading with measurements, then two short edits.
+
+# Warm-up
+
+One fixit from Lesson 11, about fifteen minutes. It is a colleague's sub-allocator: before you open a hint, work out on
+paper what its free list holds after three neighbouring ranges are given back.
+
+@fixit 11a
+
+# Before you start
+
+@outcome
+Where a shader's values live while it runs, why the number of them alive at once decides how many groups of pixels a
+GPU can keep ready, and how a GPU uses those groups to hide the time it waits for memory. Then a shader that adds eight
+lights as it goes, holding one running sum instead of eight terms. The eight checks in `shader-specs/lesson13.spec`
+passing.
+
+**Time:** about an hour and a quarter: fifteen minutes of warm-up, forty-five of reading with measurements, then two
+short edits.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Where a value lives {background}
+
+Lesson 12, Step 1 gave the shape: a subgroup (a wavefront, or wave, in AMD's word) runs one instruction for all its
+lanes at once, and each lane has registers of its own. A register is where a value sits while the shader works on it: the fastest storage
+there is, right beside the arithmetic. Every value the shader has computed and will still use is a
+{{live value|live-value|live value,live values|A value a shader has computed and will still use; until its last use it must be held, in a register or, failing that, in memory.}}, and it needs a register, in every lane of the wave, until its
+last use.
+
+What counts is how many values are live at the same moment, not how many variables the source declares. Two ways of
+adding eight lights:
+
+@figure live
+
+Both compute the same eight terms and the same sum. Kept in an array and added at the end, all eight terms are live
+together after the loop's last pass; added as they are made, there is only ever the sum and the one term being made.
+
+The registers belong to a fixed pool on the chip, the
+{{register file|register-file|register file,register files|The fixed pool of registers one SIMD of the GPU has; every wave resident on it takes its share.}}, which every wave
+running there shares. AMD, for its MI355X: each SIMD (one of the units that run waves) has a "512-entry-per-lane vector
+register file, private to the SIMD", and holds at most 8 waves of 64 lanes (AMD's ROCm blog, in Sources below). AMD
+calls these vector registers VGPRs: 512 of them for each lane, and every wave resident on the SIMD takes its share of
+them (that is what the division in Step 3 counts).
+
+## Step 2 · Waiting for memory, and hiding it {background}
+
+A shader that reads a texture or a buffer asks memory for the value and must wait for it before it can use it. A GPU
+does not make that wait shorter; it fills it. The SIMD keeps several waves resident, each with its registers already
+in the register file, and when the one it is running has to wait, it runs another that is ready:
+
+@figure waiting
+
+That only works if the other waves are there. With one wave resident, the SIMD sits idle through every wait. AMD puts
+it plainly: "[[Occupancy]] is one mechanism for hiding latency" (occupancy is the next step's subject: how many waves
+are resident, out of the most the SIMD can hold), and "More resident waves means more stalls you can paper over" (the
+ROCm blog). For its earlier graphics GPUs, AMD's GDC 2017 talk on GCN makes a related point, on a slide
+about how a SIMD issues instructions from several waves at once: "prefer high enough wave occupancy as this can
+increase IPC (instructions per clock)".
+
+## Step 3 · Occupancy: a division {background}
+
+{{Occupancy|occupancy|occupancy|The waves resident on one SIMD divided by the most it can hold; set by whichever resource, registers above all, runs out first.}}
+is the number of waves resident on a SIMD divided by the most it can hold. AMD's definition, for the MI355X: "the
+number of wavefronts resident on a SIMD divided by the maximum that SIMD can hold (8)". The registers decide it, and
+the arithmetic is exact. Each wave needs its registers for every one of its lanes, and they are handed out in groups of
+8 ("VGPRs round up to groups of 8"), so:
+
+```
+registers      = the VGPRs a lane uses, rounded up to a multiple of 8
+waves per SIMD = min(8, floor(512 / registers))
+```
+
+The register counts in AMD's examples, from the same blog, with the rounding done (the blog itself divides 512 by
+498 directly, which gives the same answer):
+
+| Registers a lane uses | Rounded up to | Waves per SIMD | Occupancy |
+|---|---|---|---|
+| 96 | 96 | floor(512 / 96) = 5 | 5 of 8, 62.5% |
+| 100 | 104 | floor(512 / 104) = 4 | 4 of 8, 50% |
+| 128 | 128 | floor(512 / 128) = 4 | 4 of 8, 50% |
+| 498 | 504 | floor(512 / 504) = 1 | 1 of 8, 12.5% |
+
+The whole curve, from that formula:
+
+@figure occupancy
+
+Registers are not the only limit. The blog names the others: the shared memory a workgroup uses ("LDS (Local Data
+Share) — 160 KB, shared across all four SIMDs"), the scalar registers, and how many workgroups a compute unit can hold
+at once. "Your occupancy is the minimum of the four, then clamped by the hardware caps (8 waves/SIMD, 32 waves/CU)."
+For AMD's older GCN GPUs the numbers differ ("Each SIMD has
+capacity for 10 waves (64 lanes/wave)", GDC 2017), and so do every other GPU's. The numbers here are AMD's, for the
+GPUs they name; this course measured no hardware GPU.
+
+## Step 4 · Steps, not a slope, and not a score {background}
+
+The curve in Step 3 is a staircase. A change that saves registers only helps if it crosses a step: from 100 registers
+to 96, the waves go from 4 to 5; from 100 to 98, nothing changes, because 98 still rounds up to 104. So a small
+saving often buys nothing, and occasionally a whole wave.
+
+And more waves is not always faster. More resident waves hide more waiting, but if a shader rarely waits, it has
+nothing to hide, and the registers it uses to keep values close may be worth more. AMD again: "maximizing occupancy
+is usually the wrong goal", and for their matrix-heavy kernels "the sweet spot is routinely 2–4 waves/SIMD, not 8".
+Occupancy is a budget for hiding waits. Whether a shader needs more of it is a measurement, not a rule: Lesson 14 is
+about making it.
+
+What is true without measuring: values a shader does not need to keep do not cost registers. Adding a term as soon as
+it is made, instead of keeping it for later, is the habit this lesson's task practises.
+
+## Step 5 · What the course's GPU shows {background}
+
+lavapipe runs on the CPU: there are no waves to switch between, so occupancy cannot be measured here. But it does show
+the other half: what happens when more values are live than there are registers. Its compiler turns each fragment
+shader into x86 machine code, and with `GALLIVM_DEBUG=asm` set (and Mesa's shader cache off, with
+`MESA_SHADER_CACHE_DISABLE=true`, or a cached shader prints nothing) it prints that code. A shader that keeps four
+values live, so that the first is needed together with the last:
+
+```
+float Wave(vec2 p, float k) { return 0.5 + 0.5 * sin(p.x * (3.0 + k) + p.y * (5.0 - 0.25 * k) + k); }
+void main()
+{
+    vec2 p = gl_FragCoord.xy / pc.u_resolution * 6.2831853;
+    float v[4];
+    for (int i = 0; i < 4; ++i) v[i] = Wave(p, float(i));   // all 4 live at once...
+    float s = 0.0;
+    for (int i = 0; i < 4; ++i) s += v[i] * v[4 - 1 - i];  // ...because the first is needed with the last
+    out_color = vec4(vec3(s / float(4)), 1.0);
+}
+```
+
+`live32.frag` is the same with 32 in place of 4. `ctl32.frag` does the same 32 sines but keeps only a running sum, so
+that the two differ in what is live, not in the work:
+
+```
+    for (int i = 0; i < 32; ++i) { float w = Wave(p, float(i)); s += w * w; }   // 32 sines, one sum live
+```
+
+In the code lavapipe made for each, its own code wraps the shader's in a loop. What is counted is the instructions
+inside that loop that store a vector register to the stack, which is memory: the register is wanted for something
+else while its value is still live, so the value goes to memory and is loaded back when it is needed. Stores before
+the loop are left out, because they happen once per call, not once for every block of pixels. They are not all
+lavapipe's own, though: eight are, the same in every shader here, and the rest are the shader's constants, put on the
+stack once because no register is left to keep them in through the loop: 5 for `live4.frag`, 25 for `live32.frag`.
+Measured on the course's machine, the same counts on each run made:
+
+| Shader | Values live at once, as written | Stack stores inside the loop |
+|---|---|---|
+| `live4.frag` | 4 | 0 |
+| `ctl32.frag`, 32 sines added as they come | 2: the sum and one term | 9 |
+| `live32.frag`, the same 32 sines kept | 32 | 66 |
+| `array.frag`, this task's eight terms kept in an array | 8 | 0 |
+| `accumulate.frag`, the same added as they are made | 2: the sum and one term | 0 |
+
+One of `live32.frag`'s stores, near the start of the loop, and the instruction that loads the value back, near its
+end (the loop runs from 372 to 26f6, in the same numbering):
+
+```
+3aa:	vmovdqa	%ymm1, 2496(%rsp)
+26d4:	vmovaps	2496(%rsp), %ymm1
+```
+
+`%ymm1` is one of the CPU's 256-bit vector registers, eight lanes of 32 bits (Lesson 12, Step 1); `2496(%rsp)` is an
+address on the stack, 2496 bytes past the stack pointer. Storing a live value to memory and loading it back later is a
+{{spill|spill|spill,spills,spilled,spilling|A live value the compiler stores to memory because it has run out of registers, and loads back when it is needed.}}.
+The same work, 32 sines, spills 9 times kept as a running sum and 66 times kept as 32 values. A GPU's compiler does
+the same when a shader needs more registers than a lane may have, and AMD's tools count it (`.vgpr_spill_count`, in
+the same blog).
+
+Why does `ctl32.frag` spill at all, with only two values live as written? Because the compiled code holds more than
+the source does. lavapipe's compiler unrolls the loop: the machine code works out the 32 sines one after another, with
+no loop of its own. And the factor `5.0 - 0.25 * k` comes in pairs that differ only in sign, such as 2.0 at k = 12 and
+-2.0 at k = 28, eleven pairs in all, so `p.y` times one factor of a pair is minus `p.y` times the other. The compiler
+uses that: it makes the product once, at the first sine of a pair, and keeps it until the second sine, which subtracts
+it. In the machine code, seven of the nine stores are the pixel's y position times a constant, each read back
+by a subtraction in a later sine; with 0.3 in place of 0.25, so that no factor is minus another, the loop stores nothing to
+the stack. A compiler's own rearranging can raise the number of live values, as here, or lower it, as in the next
+paragraph.
+
+The last two rows are this lesson's task, written both ways, and lavapipe made exactly the same machine code for them
+(compared with the addresses, which change from run to run, left out). Its compiler saw that each term is used only by
+the sum, and added them as they came. A compiler can do that when the order of the arithmetic allows it, and not when
+the first value is needed with the last, as in `live32.frag`. So the habit is worth having even when a compiler would
+often rescue the other way: it does not depend on the compiler noticing.
+
+# Part 2 · Where the code goes
+
+## Step 6 · The task {background}
+
+**Eight soft lights on a ring round the middle of the picture, added up as they are made: a running sum, and no array
+of terms.** Light `i`, for `i` from 0 to 7, has its centre at `vec2(0.5) + 0.35 * vec2(cos(a), sin(a))`, with `a =
+0.7853982 * float(i)`, 45 degrees in radians; its brightness at a pixel is `exp(-dot(d, d) * 120.0)`, with `d` the
+pixel's position minus the centre; the colour is the brightness times `vec3(1.0, 0.8, 0.5)`.
+
+@figure ring
+
+The checks draw the picture 200 by 200, read the six pixels in the figure, and look in the compiled shader for `exp`
+and for an array. The size is not 256 on purpose: a shader that divides by 256 instead of `pc.u_resolution` puts its
+lights in the wrong place, and the checks see it.
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson13.spec --verbose     (Linux: ./shadertool.sh)
+```
+
+# Part 3 · Build it
+
+## Step 7 · One light {quick}
+
+@write
+1. `#version 450` on the first line, as in every shader since Lesson 02, Step 8. Then declare `layout(location = 0) out vec4 out_color;` and Lesson 04's push-constant block, all of it, in order.
+2. In `main`: `vec2 uv = gl_FragCoord.xy / pc.u_resolution;`, 0 to 1 across the picture in both directions.
+3. The first light only, at angle 0: `vec2 d = uv - (vec2(0.5) + 0.35 * vec2(1.0, 0.0));`.
+4. `float light = exp(-dot(d, d) * 120.0);`, then `out_color = vec4(light * vec3(1.0, 0.8, 0.5), 1.0);`.
+
+@why
+`gl_FragCoord.xy / pc.u_resolution` | both coordinates at once, 0 at one edge and 1 at the other, whatever the picture's size; the checks draw at 200 by 200, so a size written into the shader, such as 256, shows; 200 itself would pass all eight here, and draw the ring in the wrong place at any other size.
+`vec2(1.0, 0.0)` | `vec2(cos(0), sin(0))`, written out: light 0's direction from the middle. Step 8 replaces it with the general angle.
+`dot(d, d)` | the squared distance, `d.x * d.x + d.y * d.y`, with no square root: the falloff wants the square anyway.
+`exp(-dot(d, d) * 120.0)` | 1 at the centre, falling smoothly on every side: a Gaussian. 120 sets its width: at a distance of 0.1 the light is `exp(-1.2)`, about 0.30; at 0.2, `exp(-4.8)`, under 0.01.
+`light * vec3(1.0, 0.8, 0.5)` | a warm colour scaled by the brightness: at the centre, about rgb(255, 204, 127).
+
+@seen Four of eight pass: light 0, the dark middle, `exp`, and no array. The other four need the other lights: between lights 0 and 1, light 0 alone gives half of what the check expects.
+
+@mine
+
+## Step 8 · Eight lights, one running sum {think}
+
+@write
+1. Replace Step 7's two lines that make `d` and `light` with these. Before the loop: `float light = 0.0;`.
+2. A loop, `for (int i = 0; i < 8; ++i)`, holding: `float a = 0.7853982 * float(i);`, then `vec2 d = uv - (vec2(0.5) +
+   0.35 * vec2(cos(a), sin(a)));`, then `light += exp(-dot(d, d) * 120.0);`.
+3. The `out_color` line stays as it was, after the loop.
+
+@why
+`float light = 0.0` before the loop | the sum starts at nothing, and it is the only value that lives through the whole loop.
+`light +=` inside the loop | each term is added the moment it is made, and is dead after that line: one term live at a time, never eight (Step 1).
+no `float terms[8]` | an array keeps all eight until the end. lavapipe's compiler removed it here (Step 5), but a check of the shader you wrote cannot count on that, so it fails an array.
+`0.7853982 * float(i)` | 45 degrees in radians, π / 4, so eight lights go once round. `float(i)` says the conversion is meant; GLSL 4.50 would also convert the `int` by itself (glslang accepts `0.7853982 * i`).
+`+=`, not `max` | between two lights both shine on the pixel, so both add; `max` keeps only the brighter, about half (Step 6's figure, the pixel between lights 0 and 1).
+
+@seen All eight pass.
+
+@mine
+
+# Run the checks
+
+## Step 9 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson13.spec --verbose     (Linux: ./shadertool.sh)
+```
+
+@tests
+The first light, at angle 0, is at full brightness | pixel (169, 100) is rgb(255, 204, 127) within 8
+The second light, 45 degrees round, is there too | pixel (149, 149) is rgb(255, 204, 128) within 8
+The light opposite the first is there | pixel (29, 100) is rgb(255, 204, 127) within 8
+The last light, 315 degrees round, is there | pixel (149, 50) is rgb(255, 204, 127) within 8
+Between two lights, both add | pixel (159, 124) is rgb(59, 47, 30) within 6; `max` instead of `+=` gives about half
+The middle, far from every light, is dark | pixel (100, 100) is rgb(0, 0, 0) within 4
+The falloff uses exp | the compiled SPIR-V calls GLSL.std.450's `Exp`
+No array of terms waits to be added | the compiled SPIR-V has no `OpTypeArray`
+
+**Done when** all eight pass. Written with the eight terms in an array and added at the end, the shader draws the same
+picture and passes seven: the picture cannot tell the two apart, and only the last check, on the compiled shader, can.
+That check sees only an array: eight separate `float`s, or two `vec4`s, hold eight values just the same and pass it,
+which is why the habit is yours to keep, not the checker's.
+
+@box At work
+A shader's register count is a number its compiler reports, and worth reading before timing anything. Two versions of
+a shader that should differ in speed can be compared first by their counts: if both land on the same step of Step
+4's staircase, occupancy cannot be what separates them. On a GPU the number to compare is the register count, read as
+"Where to find a real GPU's register count", under Going deeper, describes; on the course's GPU, the spill count Step 5
+made.
+@end
+
+# Going deeper
+
+@details How the counts in Step 5 were made
+The five shaders, and `ctl32.frag` with 0.3 in place of 0.25, were drawn 64 by 64 with `shadertool --headless`, with
+`GALLIVM_DEBUG=asm` and `MESA_SHADER_CACHE_DISABLE=true` set. lavapipe prints several functions for each shader; the fragment shader for blocks
+of pixels a triangle covers completely is the one named `fs_variant_whole`, and the counts are of its lines. An
+instruction is counted as a store to the stack when it moves a `%ymm` register to a fixed offset from `%rsp`, and as
+inside the loop when it comes after the function's first `jmp` and before the backward `jmp` that closes the loop. A
+store before the loop is counted as a constant when the value it stores was read from a fixed address and copied into
+every lane. For `ctl32`, each store inside the loop is followed to the first instruction that reads it back. Comparing
+`array` and `accumulate`, every instruction matched once the long constant addresses (nine digits or more) were left
+out: they are where the shader's constants happen to be loaded, and change from run to
+run. The same counts came out on each run.
+@end
+
+@details Where to find a real GPU's register count
+For its compute kernels, AMD's blog shows the compiler reporting them (`hipcc -Rpass-analysis=kernel-resource-usage`)
+and the compiled code object carrying them (`.vgpr_count`, `.sgpr_count`, `.vgpr_spill_count`). The blog also warns to
+use the rounded count from the binary, because of the groups of 8. For graphics shaders, look in the GPU vendor's own
+shader tools; none were run for this course, so none are described here.
+@end
+
+@details Sources
+- AMD ROCm blog, "Occupancy math on MI355X":
+  https://rocm.blogs.amd.com/software-tools-optimization/occupancy-math-mi355x/README.html
+- AMD GPUOpen, "Advanced Shader Programming on GCN" (GDC 2017):
+  https://gpuopen.com/download/GDC2017-Advanced-Shader-Programming-On-GCN.pdf
+@end
+
+# Where this shows up next
+
+- [Lesson 14](lesson:14) is about finding what limits a shader before changing it.
+- [Lesson 19](lesson:19) works with the subgroup directly, sharing values between its lanes.
+- [Lesson 20](lesson:20) reads the compiled shader, SPIR-V and the driver's code beneath it, as Step 5 began to.
+- [Lesson 57](lesson:57) brings in shared memory for workgroups, the other resource Step 3 named that limits how many
+  fit at once.

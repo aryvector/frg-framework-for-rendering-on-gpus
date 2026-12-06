@@ -1,0 +1,61 @@
+REVIEW1 of Lesson 77 "Bandwidth as the limit" (independent reviewer, 7 November 2026)
+SUMMARY: the numbers on the page match make.out, app-run.txt and variants.out, both fixits verify, and every engine name exists. But Step 4 says two false things about the measured kernels, and its own 15 GB/s undercuts Step 2's ridge "near 4". Step 5's table claims what the cited run does not show. The app uses timestamp queries a whole lesson before Lesson 80 teaches them, with no pointer to Lesson 80 and no reasons for the query reset, the WAIT, the barrier or the Invalidate. 4 E, 7 G, 7 S.
+
+What I ran
+- Read lesson.md, the built page lessons/77-bandwidth-as-the-limit.html (as text), measure77.cpp, make.sh/make.out/words.out (empty), app-run.sh/app-run.txt, variants.py/variants.out, sim/*, answer/ (identical to reference_apps/lesson77 apart from the //@@ markers), apps/lesson77/README.md and expected.spec, diagrams.py.
+- Checked every number in Steps 2 to 5 against make.out and app-run.txt by hand: 98.98/35.58 = 2.78, 16 Mi x 32 B / 35.58 ms = 15.09 GB/s, 16.81/7.93 = 2.12, and the rest.
+- vulkaninfo: timestampPeriod = 1, timestampValidBits = 64, so "(1 on this GPU)" is true.
+- Rendered the three figures with playwright/chromium from the built page. Nothing overlaps, the labels are legible, and the plotted points equal make.out 8-12 and 16-20.
+- bash verify_fixits.sh <course> 76a: "ok 76a broken: not passing; fixed: PASS". Same for 77a: "ok 77a ...". broken.txt for 76a matches the page.
+- python tools/check_api_names.py: 0 flagged.
+- A CPU simulation (numpy float32) of the "loop count fixed at 4" variant, against the app's own check: at 16 FMAs, 4202 of 4207 sampled elements are wrong; at 256 FMAs, 4207 of 4207 (used in finding 5).
+- Looked up Lesson 06 (llvmpipe "runs on the CPU": true), Lesson 75 (Buffer device address, and its reference app has the image, set, materials and objects named in Step 7), Lesson 76 Step 3 (the hint of 76a), Lesson 74 (eviction) and Lesson 80 (timestamps, finding 6).
+
+Findings
+
+1. E. lesson.md:73-74 (Step 4): "around the same few operations" is false. The two kernels do different arithmetic. measure77.cpp:348, kCopy, does `In.v[i] + vec4(1.0)`, one add. measure77.cpp:362, kPacked, does `unpackUnorm4x8(...) * 0.5 + 0.25`, a multiply and an add, then packUnorm4x8. measure77.cpp's own comment at line 351 ("the same add") is wrong too. Since Step 4's whole point is what sets the packed kernel's time, the operations must really be the same.
+   Fix: make both kernels do the same `* 0.5 + 0.25` (or both `+ 1.0`), rerun make.sh, and repaste lines 1-5. Or, if the measurement is kept, say what each kernel does.
+
+2. E. lesson.md:73 (Step 4): "The same 16 Mi values, four to an element" is wrong. measure77.cpp:338 has kCount = 16 Mi elements, each a vec4 (kCopy) or a uint of four 8-bit values (kPacked): 64 Mi values. make.out:4 itself says "16 Mi elements".
+   Fix: "16 Mi elements of four values each".
+
+3. E. lesson.md:57 (Step 2) against lesson.md:78 (Step 4). Step 2 concludes "So this GPU's two limits meet near 4 FLOPs a byte", taking 7.22 GB/s as the bytes limit. Step 4 then measures the same GPU moving 15.09 GB/s (make.out:2) and says "wide loads move more for each step". So 7.22 GB/s was not the GPU's bytes ceiling. It was what that kernel's one-float-per-invocation access reached. Step 3 says as much without saying so: at 1 FLOP a byte the pushed kernel ran at 4.00, not 7.22, with the same bytes, so something other than bytes was setting the time there. Against a 15 GB/s roof and a 35.47 GFLOP/s ceiling, the ridge is about 2.3, not 4. Fixit 77a carries the same 7.22 GB/s as "the ceilings Lesson 77 measured" and a ridge of 4.9 (its main.cpp:30-31, page.md:7 and :26). Three nearby statements also contradict each other: Step 2's "near 4", fixit 77a's "the ridge of 4.9", and the figure caption's "about 4".
+   Fix: say in Step 2 that 7.22 GB/s is what a one-float kernel reaches, a bytes roof for that kernel and not the GPU's, and that Step 4 shows the GPU moving twice that with vec4 loads. Then state the ridge as measured for this kernel ("near 4 for this kernel; 7.22 x 35.47 gives 4.9"), and make the page, the figure caption and fixit 77a use one number.
+
+4. E. lesson.md:100 (Step 5 table, second row): "the loop count fixed at 4". The variant (variants.py:10) replaces `k < push.fmas / 4u` with `k < 1u`. The loop count is 1, and the FMA count is 4. A learner who reads "loop count fixed at 4" will picture 16 FMAs.
+   Fix: "the loop run once (4 FMAs), not push.fmas / 4 times".
+
+5. G. lesson.md:100 and :103 (Step 5 table and the sentence after it): "red from 16 FMAs on: fast, and wrong" and "a kernel that ignores its count runs faster at every count". The cited evidence, variants.out:18-32, shows only pixels (2,0) and (4,0) red, and no times at all. expected.spec checks only pixels 0, 2 and 4 (lines 5, 10, 15), so pixels 1 and 3 (16 and 256 FMAs) are never checked by RunApps. My numpy simulation says pixel 1 would be red (4202 of 4207 elements wrong), but no run on the page shows it. "Fast" is not shown anywhere. This breaks the rule that every output shown is pasted from a real run.
+   Fix: either have variants.py print the run's log lines (the times) and the pixel colours of all five pixels, or cut the claim to what variants.out shows: "red at 64 and 1024 FMAs, the pixels RunApps checks". Also consider adding `pixel 1 0` and `pixel 3 0` to expected.spec, so all five runs are checked.
+
+6. G. Step 7 (lesson.md:131-135 and @why 141-147): the app uses timestamp queries (vkCreateQueryPool, vkCmdResetQueryPool, vkCmdWriteTimestamp at TOP_OF_PIPE and BOTTOM_OF_PIPE, vkGetQueryPoolResults with 64_BIT|WAIT), and the Step 2 measurement relies on them. Lesson 80, three lessons later, is "Timestamp queries" and teaches them from scratch: its Step 8 refuses a family with timestampValidBits 0, and its Step 7 masks a difference to the valid bits (80/lesson.md:82, "masked, subtracted, and masked again"). Lesson 77 never names Lesson 80. It gives no reason for the query reset in every submit, for VK_QUERY_RESULT_WAIT_BIT, or for the 64-bit results. It never checks timestampValidBits, and it subtracts the two stamps unmasked (answer/main.cpp:108), which is wrong on a GPU whose counter wraps below 64 bits. The only earlier mention, Lesson 14:267, is also a forward pointer to Lesson 80.
+   Fix: add @why rows for the reset ("a query must be reset before it is written again"), for WAIT ("the read blocks until both stamps are written"), and for 64-bit. Add one sentence: "Lesson 80 builds this properly, with the valid bits; this GPU's counter has all 64 (vulkaninfo), so the plain difference is right here and may not be elsewhere."
+
+7. G. Step 7 "What you write" (lesson.md:133-137) never mentions `output.Invalidate()`, yet the answer calls it after every run (answer/main.cpp:107) before reading host-cached memory. The barrier to HOST (main.cpp:101-102) is listed but has no @why row. A learner who follows the list leaves out the Invalidate, and lavapipe's memory will hide that, so every check still passes.
+   Fix: add "Invalidate the output before reading it" to item 4 or 5, with a @why row ("host-cached memory is not coherent: without Invalidate the CPU may read stale lines"). Add a @why row for the barrier too.
+
+8. G. Mistakes a learner can make in Step 7 that pass every RunApps check: not running twice, logging no line, getting the GB/s or GFLOP/s formula wrong, ignoring timestampPeriod (1 here), and leaving out the Invalidate (finding 7). README.md:46-48 already says the times are unchecked, which is honest, but the page never says it.
+   Fix: in Step 9 or Step 7's @seen, say plainly that RunApps checks only the pixels (that each run computed the right thing), not the timing code. The learner should compare their log's format with Step 5's.
+
+9. G. Step 3 (lesson.md:67-69): "with the count in its code, the compiler can lay the loop out ahead of time" is offered as the cause of a 2.5 to 3.6 times difference, but nothing on the page or in the renders checks it: no unrolled-versus-not comparison, no look at the compiled code. "What fits" softens it, but maintainer rule 7 asks for plainness. The two kernels also differ in two other ways (measure77.cpp:378 against :395): an `int` against a `uint` loop counter, and a 16-byte against a 24-byte push block. Either could matter.
+   Fix: say "not checked here: the course did not look at what llvmpipe compiled". Or add a third variant with the count known but the loop marked `[[dont_unroll]]`, to separate unrolling from the rest.
+
+10. G. Step 4 (lesson.md:81): "Packing pays when a kernel is bytes-bound and the conversion is cheap; here neither held." The first half is not true of the measured case. The vec4 kernel, at 15 GB/s with one add, is as bytes-bound as anything on the page. What failed was the second condition: the conversion was not cheap. A learner will read "neither held" as "the kernel was not bytes-bound", against "The vec4 kernel moved 15 GB/s".
+    Fix: "the vec4 kernel was bytes-bound, but the conversion was not cheap: it cost more than the bytes it saved."
+
+11. G. Lesson 76's Step 3 (76/lesson.md:69-70) recommends `max(wanted, firstResident)` "with the first level bound handed in". That is word for word the colleague's mistake in fixit 76a, which this page uses as its warm-up. A learner who reread Lesson 76 for Hint 1 finds the colleague's rule there.
+    Fix (Lesson 76, noted here because it is this page's warm-up): "with the sharpest level from which every smaller level is bound handed in".
+
+12. S. lesson.md:45 (Step 2): "one float in and one out, 8 bytes each" can be read as an 8-byte float. Write "one float in and one out, 8 bytes an element", as make.out:6 does.
+
+13. S. lesson.md:94, answer/main.cpp:5, benchmark_flow and README.md:18 all say "one pixel a run" or "the run's pixel", but each count is run twice (Step 7 item 4) and only the second run is checked. Write "one pixel a count of FMAs, from its second run".
+
+14. S. lesson.md:137 (Step 7 item 5) says "a relative tolerance of 1e-5", but the answer's test is `1e-5f * std::max(1.0f, |want|)` (main.cpp:125): an absolute 1e-5 below 1, relative above. At 4 FMAs, want ranges from about 0.004 upward. Write "1e-5, relative above 1 and absolute below it".
+
+15. S. lesson.md:164 (@why "multipliers below 1"): "nothing that changes with the count but the time" is false. The result changes with the count, and that is exactly what the check and the second-row variant rely on. Write "no overflow and no infinities at any count: only the time and the values change, and the CPU check follows the values."
+
+16. S. roofline figure (diagrams.py:24-48): titled the roofline, but it draws neither the bytes slope nor the arithmetic ceiling, only the measured points. Its caption "below about 4 FLOPs a byte the bytes set the time" fits the blue series only. The amber series is never bytes-bound (Step 3). Draw the two roofs for the blue kernel (7.22 x intensity, 35.47), and say in the caption that it is the blue kernel's.
+
+17. S. answer/main.cpp uses std::max with no <algorithm> and std::move with no <utility>. It compiles with libstdc++ through other headers, but MSVC is not guaranteed to, and has not been tried here. Add both includes.
+
+18. S. measure77.cpp:1-3, the maintainer header, says "for k from 1 to 1024". The code runs 4, 16, 64, 256 and 1024 (line 424). Correct the comment.

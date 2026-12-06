@@ -1,0 +1,51 @@
+<div class="box"><span class="box-title">How to use the day</span>
+<p>Four parts, each about one kind of error Part 6 met: the trade between bias and noise that every filter makes; the limit that no
+number of samples can pass; the rounding of floating point, with a bound; and how to set a tolerance so it neither hides a bias nor
+fails by chance. Every number is recomputed here — the fp16 errors on Lesson 153's own data — and the chart is drawn from exact formulas.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Part 6's last chapters kept finding the same things. Two filter passes beat five, then three beat two. A bias of 2% hid inside a
+tolerance set for noise; later a 0.13% one did. A two-valued estimator came out 0.7% low, and the renderer was innocent. Each was found by
+measuring. Today gives each its theory, so next time the number can be predicted before it is measured.</p></div>
+
+{{H 0}}
+<p>For any estimate X of a true value μ, the expected squared error splits exactly in two:</p>
+<pre><code>E[(X − μ)²] = (E[X] − μ)² + E[(X − E[X])²]  =  bias² + variance</code></pre>
+<p>Averaging reduces variance and does nothing for bias; filtering reduces variance and <em>adds</em> bias, by mixing neighbours' true values
+in. So a filter has a best width. For a step with noise σ = 0.5 per pixel and a box of n = 2h + 1 taps, the variance is σ²/n and the bias sits
+within h pixels of the step:</p>
+{{CHART}}
+<p>The least error, averaged over 60 pixels around the step, is at 13 taps: bias² 0.0179 + variance 0.0192 = <strong>0.0372</strong>, and
+0.0372 ± 0.0001 simulated over 20,000 noisy steps. Lesson 151's à-trous passes found the same shape — best at three passes, not five — and
+Lesson 154's denoised shadow, 20% bright with the noise gone, is the bias side of it.</p>
+
+{{H 1}}
+<p>Monte Carlo's variance falls as 1/N, its error as N<sup>−1/2</sup> (Lesson 136); stratified points do better — for the quarter disc,
+about N<sup>−3/4</sup> (Lesson 144). But MSE = bias² + variance, and bias does not depend on N. Past the point where the variance has fallen
+below bias², more samples buy nothing: the error has a floor. That is why a biased method — a denoiser, a simple spatial combine, a missing
+Jacobian — must be judged by its bias, measured against a reference, and never by how smooth its image looks: Lesson 150's band without
+the Jacobian had one of the smallest errors per pixel and was 11% too dark.</p>
+
+{{H 2}}
+<p>Every floating-point operation rounds to the nearest representable number, with relative error at most the <strong>unit roundoff</strong> u:
+2⁻²⁴ ≈ 6.0 × 10⁻⁸ for fp32, 2⁻¹¹ ≈ 4.9 × 10⁻⁴ for fp16. A sum of n terms, added one after another, errs by at most</p>
+<pre><code>γₙ × Σ|terms|,   γₙ = n u / (1 − n u)</code></pre>
+<p>For Lesson 153's 16-term sums: γ₁₆ = 7.9 × 10⁻³ in fp16 and 9.5 × 10⁻⁷ in fp32. Measured on the same data: fp16's largest error 1.665 × 10⁻³ —
+the GPU's figure exactly — at most 1.7 × 10⁻³ of Σ|terms|; fp32's 2.4 × 10⁻⁷. Both within their bounds; real errors partly cancel. The product
+of two fp16 numbers is exact in fp32 — 11 bits times 11 fits in 24 — so only the sums round.</p>
+<p>An 8-bit image rounds too, to steps of 1/255. When pixel values are spread out, the rounding error is uniform in ± half a step: mean 0, spread
+1/(255 √12) = 0.00113. When they take only a few values it is not random at all: Lesson 150's 0.08 and 0.24 rounded to 20 and 61 of 255, low by
+0.00157 and 0.00078 every time — a bias of 0.7% that no number of renders averages away.</p>
+
+{{H 3}}
+<p>A band's mean over n pixels, each with error s, is uncertain by the <strong>standard error</strong> s / √n; the mean of k independent renders by
+their spread over √k (Lesson 149). A tolerance should be a few to ten standard errors: tight enough that a real bias falls outside it, loose enough
+that noise never does. Lesson 146's band of 8,192 pixels with error 0.088 each has a standard error of 9.7 × 10⁻⁴, 0.38% of its mean — so its 2%
+bias was five standard errors out, and a range set by eye for single pixels let it in. Lesson 154's two references agreed to 2.3 × 10⁻⁶ by noise
+alone at 2,048 paths — 0.0013% — so a tolerance of 0.2% was a hundred and fifty standard errors wide. Measure the noise first; then set the
+tolerance from it.</p>
+
+{{H 4}}
+{{QA}}
+
+{{H 5}}
+{{HARD}}

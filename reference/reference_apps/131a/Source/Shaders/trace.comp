@@ -1,0 +1,120 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+// ClayCity: one invocation a pixel. A ray query finds what the pixel sees; one short ray from there asks whether one
+// direction of the sky is open. The answer, 0 or 1, is added to the pixel's running sum; the guides, the surface, its
+// normal and its depth, are kept beside it for the filter.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT city;
+
+struct Pixel
+{
+    vec3  normal;   // which way the surface faces
+    float depth;    // the distance along the camera's ray
+    float sum;      // open rays so far, one a frame
+    uint  id;       // the custom index: 0 the ground, k building k; kSky the sky
+    vec2  unused;   // to 32 bytes
+};
+layout(set = 0, binding = 1, std430) buffer Pixels
+{
+    Pixel pixel[];
+} pixels;
+
+layout(push_constant) uniform Push
+{
+    uint width;    // the picture's size
+    uint height;
+    uint frame;    // this frame's number, from 0
+} push;
+
+// The camera: a pinhole at kEye looking at kLookAt.
+const vec3  kEye     = vec3(5.5, 6.5, 8.5);
+const vec3  kLookAt  = vec3(0.0, 0.8, 0.0);
+const float kTanHalf = 0.50;   // the tangent of half the angle of view, top to bottom
+
+const uint  kSky     = 0xFFFFu;
+const float kTmin    = 0.001;  // an occlusion ray starts past the surface it leaves
+const float kRadius  = 1.0;    // occlusion is of what is near
+
+// The "lowbias32" integer hash: three xor-shifts and two multiplies.
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+void main()
+{
+    const ivec2 px   = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = ivec2(push.width, push.height);
+    if (px.x >= size.x || px.y >= size.y)
+        return;
+    const uint k = uint(px.y) * push.width + uint(px.x);
+
+    // 1. What does this pixel see? The closest hit.
+    const vec3  forward   = normalize(kLookAt - kEye);
+    const vec3  right     = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up        = cross(right, forward);
+    const vec2  screen    = (vec2(px) + 0.5) / vec2(size) * 2.0 - 1.0;
+    const float aspect    = float(size.x) / float(size.y);
+    const vec3  direction = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+
+    rayQueryEXT eyeRay;
+    rayQueryInitializeEXT(eyeRay, city, gl_RayFlagsOpaqueEXT, 0xFF, kEye, 0.001, direction, 100.0);
+    while (rayQueryProceedEXT(eyeRay)) {}
+    if (rayQueryGetIntersectionTypeEXT(eyeRay, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+    {
+        pixels.pixel[k].id = kSky;   // the filter draws the sky, and averages in no estimate of it
+        return;
+    }
+    const float t   = rayQueryGetIntersectionTEXT(eyeRay, true);
+    const vec3  hit = kEye + t * direction;
+    const uint  id  = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(eyeRay, true));
+
+    // 2. The normal. The ground's is up. A building is the cube of side 1, scaled and moved but never turned: the face
+    // hit is the axis on which the hit point, in the cube's own space, is farthest from the centre, at 0.5.
+    vec3 normal = vec3(0.0, 1.0, 0.0);
+    if (id != 0u)
+    {
+        const vec3 local = rayQueryGetIntersectionObjectRayOriginEXT(eyeRay, true) +
+                           t * rayQueryGetIntersectionObjectRayDirectionEXT(eyeRay, true);
+        const vec3 a = abs(local);
+        if (a.x >= a.y && a.x >= a.z)
+            normal = vec3(sign(local.x), 0.0, 0.0);
+        else if (a.y >= a.z)
+            normal = vec3(0.0, sign(local.y), 0.0);
+        else
+            normal = vec3(0.0, 0.0, sign(local.z));
+    }
+
+    // 3. Two directions across the normal, so that a direction about +z can be turned to be about the normal.
+    const float s       = normal.z >= 0.0 ? 1.0 : -1.0;
+    const float a       = -1.0 / (s + normal.z);
+    const float b       = normal.x * normal.y * a;
+    const vec3  tangent = vec3(1.0 + s * normal.x * normal.x * a, s * b, -s * normal.x);
+    const vec3  other   = vec3(b, s + normal.y * normal.y * a, -normal.y);
+
+    // 4. One cosine-weighted direction, turned by this pixel's and this frame's rotation.
+    const uint  x   = uint(px.x), y = uint(px.y), f = push.frame;
+    const vec2  u   = vec2(Hash(x * 1973u + y * 9277u + f * 26699u), Hash(x * 26699u + y * 3181u + f * 1973u)) *
+                      2.3283064365386963e-10;
+    const float r   = sqrt(u.x);
+    const float phi = 6.2831853 * u.y;
+    const vec3  d   = r * cos(phi) * tangent + r * sin(phi) * other + sqrt(1.0 - u.x) * normal;
+    rayQueryEXT occlusionRay;
+    rayQueryInitializeEXT(occlusionRay, city, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, hit, kTmin,
+                          d, kRadius);
+    while (rayQueryProceedEXT(occlusionRay)) {}
+    const float open =
+        rayQueryGetIntersectionTypeEXT(occlusionRay, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+
+    // 5. The running sum: frame 0 starts it, every later frame adds to it.
+    const float before = push.frame == 0u ? 0.0 : pixels.pixel[k].sum;
+    pixels.pixel[k].sum    = before + open;
+    pixels.pixel[k].normal = normal;
+    pixels.pixel[k].depth  = t;
+    pixels.pixel[k].id     = id;
+}

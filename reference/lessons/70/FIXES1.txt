@@ -1,0 +1,75 @@
+FIXES1 of Lesson 70 "Async compute and its hazards" (fixer, 8 November 2026), answering REVIEW1.txt.
+Every finding fixed; none rejected.
+
+1. G (Step 3 draws its rule from cases the layer cannot tell apart) - FIXED, by measuring and by saying what the layer does not see.
+   - renders/measure70.cpp: new case 8, "the same, the next frame waiting for 1, the first submission's value" (the
+     reviewer's X1: ordered after this frame's write, not after its read); Choice gains thirdValue. Old cases 8 and 9 are
+     now 9 and 10. make.out is now 31 lines (case 8 at lines 23-25: "the layer: nothing").
+   - lesson.md Step 3: the introduction names every case (wait for 2, for 1, none, barriers, and this frame's two in one
+     submission with the next frame's in its own: finding 8); @terminal 17-28 -> 17-31. The text now says lines 18, 21 and
+     24 are the same, so the layer did not see this hazard and these runs cannot show the wait matters; lines 27 and 30 are
+     a different pair, the next write against this frame's first write (prior_usage ...STORAGE_WRITE, write_barriers
+     ...STORAGE_READ, both from words.out), not against this frame's read; and the rule is the specification's, quoted:
+     a semaphore wait's second scope "additionally includes all commands that occur later in submission order"
+     (Vulkan 1.3 chapter 7, wording checked against registry.khronos.org chap7.html today).
+   - diagrams.py "frames": the text under the figure now says lines 18, 21 and 24 showed nothing and the rule is the
+     specification's (finding 7).
+   Checked: bash make.sh three times: make.out md5 4ff557d8f23f7c6a01457063b94cae3d all three; words.out identical once
+   handles are masked (88d8bd0d...); longest line 86. Lines 1-22 are unchanged from the old make.out.
+
+2. G (a second signal at `written` passes every stage) - FIXED, measured and said.
+   - renders/variants.py: new row "the second signal at the write stage, not after the copies" (AddSignal(..., written,
+     2)). Run 5 times through RunApps with the reference engine: 5 of 5 passing every time. variants.out regenerated in
+     full today (all 6 rows; the first 5 give the same stages and layer IDs as before).
+   - lesson.md Step 5: the row "the second signal at `COMPUTE_SHADER`, the second pass's stage | passes, 5 of 5", and a
+     paragraph: a mistake the checks cannot see, why (the copies and the host-read barrier are outside its first scope),
+     and that here the picture was right in each of five runs with the layer silent.
+   - Step 9 @why: row "not `written` for the second signal ... Not checked".
+   - Step 10 "Done when": passing does not show the second signal is after the copies; check that line yourself.
+   - apps/lesson70/README.md "What the checks cannot see": a paragraph saying the same.
+   (StageAccessFor(StorageWrite).stage is COMPUTE_SHADER: refimpl.cpp line 832.)
+
+3. E (cross-reference) - FIXED. Step 5: "the engine's `Queue::Submit` (Lesson 15) returned the layer's error as
+   `ValidationFailed`, `SubmitBuilder::Submit` (Lesson 59) logged it". Checked: Lesson 15 Step 16 defines Queue::Submit;
+   Lesson 59 line 176-178 says SubmitBuilder::Submit logs it once. The sentence now covers only the four rows that stop.
+
+4. S (header comment contradicts Steps 7 and 8) - FIXED. answer/main.cpp: the header comment is now under markers,
+   "step 7 until 8" (one submission, Lesson 68's barrier), "step 8 until 9" (two submissions, nothing between yet),
+   "step 9" (the present one). Checked with appsim.split/at_step: the file at step 9 is byte-identical to
+   reference_apps/lesson70/main.cpp. sim/ regenerated (appsim.py): step 0 stage 2, step 7 all five, step 8 stage 4
+   (the same RAW, WAW, ValidationFailed and "The second submission failed" at lines 16-19, so @terminal 16-19 is
+   unchanged), step 9 all five.
+
+5. S (Step 1 quote and "only a semaphore") - FIXED. The whole sentence is quoted: "There are no implicit ordering
+   constraints between queue operations on different queues, or between queues and the host, so these may operate in
+   any order with respect to each other." (chap3.html, checked today). "Between queues, on the GPU, only a semaphore
+   does", and a sentence that a fence orders them only through the host, which waits for it before it submits the next
+   work (the spec's next sentence: "...can be expressed with semaphores and fences").
+
+6. S (figure "queues": a 6-pixel arrow) - FIXED. Boxes narrowed and moved; the one-queue arrow runs 402 -> 478 with the
+   label "value 1"; the two-queue arrow 400,58 -> 490,78. The same 6-pixel stub in figure "frames" (172 -> 178) was fixed
+   too (172 -> 218, 372 -> 468). Rendered with playwright and looked at.
+
+7. S (figure "frames" says "Step 3 measured what the layer sees") - FIXED: "The two images were not measured." and
+   "Step 3, lines 18, 21 and 24: the layer said nothing with a wait for 2, for 1, or none. The rule comes from the
+   specification, not from the layer."
+
+8. S ("then in one submission") - FIXED in Step 3's introduction (see 1).
+
+9. S (fixit 70a hint 1 points to a rule Step 2 did not state) - FIXED in Step 2, so the hint is now true: "A wait holds
+   back the stages it names and the stages after them", with the specification's words for a destination stage mask
+   ("only includes execution of the pipeline stages specified in that mask and any logically later stages", chap7.html,
+   checked today), and why VERTEX_SHADER holds back no dispatch (line 9).
+
+10. S (stale reference-engine line numbers) - FIXED. sim/ regenerated with appsim.py (step-8.txt now refimpl.cpp:5333
+    etc.); fixits/70a regenerated with verify_fixits.sh 70a: "ok 70a broken: not passing; fixed: PASS", broken.txt now
+    Reference.cpp:5333 etc., same messages.
+
+11. Nothing to fix (no tests; the hazards are provoked in the measure program's forked cases and in the app/fixit
+    processes, as before).
+
+Also: "moves" (Step 4) and "pipeline" (inside the Step 2 quote) were linked to the wrong terms; wrapped [[...]].
+
+Final checks: bash lessonkit/build.sh 70: 0 navigation faults, 0 texts outside their frame, 0 text collisions, 0 prose
+faults, mentions flagged 0, signatures: all found; term links read. Page at 390 px: document scrollWidth 390, no
+overflowing paragraph (playwright). Figures route, queues, frames rendered and looked at.

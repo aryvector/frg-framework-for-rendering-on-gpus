@@ -1,0 +1,267 @@
+Lesson 46 "Gamma and colour spaces": independent review 1 (5 Nov 2026)
+
+SUMMARY: 27 items: 4 E (errors), 9 G (gaps), 14 S (suggestions).
+
+Checked and right, by running each one:
+- make.out: measure46.py run again, output identical to renders/make.out. 46-right.png has the same md5
+  (72da6e4a...) before and after.
+- gpu.out: make.sh run again (built against the reference engine), output identical. The device is
+  "llvmpipe (LLVM 20.1.2, 256 bits)", PHYSICAL_DEVICE_TYPE_CPU (vulkaninfo).
+- Steps 9, 10 and 11 run against lesson46.spec: 3, 4 and 5 of 5, the same text as sim/step-N.txt. The renders are
+  byte-identical to images/46-step-N.png, and step 11's is byte-identical to 46-right.png.
+- The page's "Compare with mine" blocks are the same as shaders/step-N.frag, and Step 8's header is the same as
+  head.glsl. Every @write matches the diff from one step to the next.
+- Every @terminal range shows the lines the text says (make.out 1-3, 4-5, 6-7, 8-9, 10-16, 17-21, 22-27, 28-30;
+  gpu.out 1-8).
+- Numbers worked out again in my own numpy: decode(0.5) 0.2140; encode(0.5) 0.73536 (187.516, so 188); the 2.2
+  shortcut is -2..+8 with +8 at 1/255 (13 against 21); the steps are 0.0003035 and 0.0088979 (ratio 29.3); the curve
+  pieces meet at 0.0404499 and 0.0404499; the power part's slope at the join is 12.70 (< 12.92, so "steepest 12.92"
+  is right); the pixel at (2,32) is light 0.00488, giving 15 / 23 (2.2 shortcut) / 1; (256,160) gives 187.35 and
+  187.68, so 187 188 0.
+- "No line" variant rendered: 9,024 pixels change, at most 2. In the top band only column 0 (64 pixels); in the third
+  band 8,960 pixels across 140 columns. So the page's "left end of the top band and in the third band" is right.
+- pow(vec3, float) fails to compile in glslang ("no matching overloaded function"), so that @why is right.
+  1.0/2.4, 1/12.92 and 1/1.055 are folded in the SPIR-V (OpConstant 0.416666657, 0.0773993805, 0.947867274), and
+  there are two GLSL.std.450 Pow.
+- shadertool renders R8G8B8A8_UNORM (src/main.cpp 1608, 1803, 2697). 46-right.png and a fresh render hold only
+  IHDR, IDAT and IEND: no gAMA, cHRM, sRGB or iCCP chunk.
+- sRGB constants and thresholds ("<= 0.0031308", "<= 0.04045") match the IEC 61966-2-1 equations as reproduced at
+  ic.unicamp.br/~stolfi/.../sRGB.pdf (sections A.8 and B.1). I could not read the IEC standard itself (it is
+  paywalled).
+- Vulkan rules, from the local Vulkan-Docs checkout (1.4.367, /tmp/work-0/l27/vkdocs):
+    blending linearizes the sRGB destination and encodes the result (framebuffer.adoc 764-776);
+    a blit decodes an sRGB source and encodes an sRGB destination (copies.adoc 2493-2498);
+    sampling decodes (images.adoc 134-138, "Texel Decode");
+    a clear value is treated as linear for an sRGB image (clears.adoc 454-457).
+  All four agree with Step 5. I did not find, and so did not check, any precision the spec allows for sRGB
+  conversion.
+- Promises other lessons make about this one:
+    Lesson 36 ("what an _SRGB swapchain format does on write"): KEPT, in Step 5's last sentence (see item 14).
+    Lesson 40 ("what a PNG's numbers mean"): KEPT, in Step 1 (an untagged PNG is shown as sRGB) (see item 25).
+    Lesson 44 ("in which colour blending is right"): KEPT, in Step 4 (decode, mix, encode) and Step 5 (an _SRGB
+    blend mixes as light).
+- Claims about other lessons: Lesson 21's AlphaBlend is SRC_ALPHA / ONE_MINUS_SRC_ALPHA (21/lesson.md 348).
+  Lesson 33 uses UNORM for normal textures (33/lesson.md 58). Lesson 40's faces are "read as numbers from 0 to 1"
+  (40/lesson.md 38-39). Lesson 45 averages samples. Lesson 47's page is "Pipeline caching". The warm-up text
+  matches fixit 45a.
+- Glossary: build.sh 46 lists 7 term links, each in the right sense (cube map, filtering a texture, swapchain,
+  SPIR-V x3, sRGB curve). The forms "sRGB curve" and "sRGB-encoded" appear on no other lesson page. The only other
+  "sRGB curve" is math-weekends M7, where it has the same sense.
+- Learner command: ./shadertool.sh --file yours.frag --check shader-specs/lesson46.spec --verbose works (step 9:
+  3 of 5).
+- Fixit 46a: fade.frag run against fixit.spec gives 0 of 3, with exactly the pixels in @output and broken.txt. The
+  fix gives 3 of 3. Every number in the page and spec is the same in my numpy (255 140 51; 51 115 217; 0.263 -> 67;
+  dec(0.214) = 0.038; 253 67 10 / 131 55 93 / 11 44 175; 254 140 56 / 190 128 163 / 58 115 216).
+- Figures: screenshots of every step. check_diagrams reports 0 texts outside their frame and 0 collisions, and I
+  saw no overlap.
+
+------------------------------------------------------------------------------------------------------------------
+
+1. E  Step 1, the CSS Color 4 quote.
+   "Colors specified in HTML and untagged images are in the sRGB color space unless otherwise specified" is the
+   wording of the W3C Working Draft of 5 November 2019, section 3.2. The current CSS Color 4 (W3C Candidate
+   Recommendation Draft, section 3.5 "Color Spaces of Untagged Colors") reads: "For compatibility, colors specified
+   in HTML, and untagged images must be treated as being in the sRGB color space unless otherwise specified."
+   CORRECTION: quote the current text: ...the CSS Color specification, Level 4, says "For compatibility, colors
+   specified in HTML, and untagged images must be treated as being in the sRGB color space unless otherwise
+   specified". Or keep the old words and say "the 2019 Working Draft of CSS Color Level 4 said ...".
+   RAN: WebFetch of https://www.w3.org/TR/css-color-4/ (section 3.5) and of
+   https://www.w3.org/TR/2019/WD-css-color-4-20191105/ (section 3.2).
+
+2. E  Step 7's last paragraph and Going deeper, "Why the curve has a straight start": the reason given does not fit
+   the curve that was measured.
+   - The measured "no line" model is 1.055 l^(1/2.4) - 0.055 for all light, with Decode
+     ((e + 0.055)/1.055)^2.4 (measure46.py lines 42-43).
+   - Going deeper reasons about "a pure power curve, l^(1/2.4)" and then says "Step 7 measured how little it changes
+     this picture". Step 7 measured a different curve.
+   - The measured curve does start with a finite slope: it crosses 0 at light 0.000834, with slope 27.5 there.
+   - What is wrong with it is different: it is below 0 for light under 0.000834 (written out as 0), and its Decode
+     turns a stored 0 into light 0.000834, not black.
+   - "so that the curve starts at 0 with a slope that is not infinite" is stated as the standard's purpose. The
+     standard's text was not consulted, so this is the maths, not a quote.
+   CORRECTION, Step 7: "The curve without its straight line, 1.055 l^(1/2.4) - 0.055 all the way down, passes every
+   check: it changes 9,024 pixels by at most 2 of 255, ... and no check here can tell. Without the line the curve
+   misses 0: it is below 0 for light under 0.00083, and a stored 0 decodes to light 0.00083, not black (Going
+   deeper)."
+   CORRECTION, Going deeper: "Of the two power curves that come to mind, neither works alone. The scaled one of the
+   standard, 1.055 l^(1/2.4) - 0.055, does not go through 0: it is 0 at light 0.00083 and below 0 under it. The pure
+   power l^(1/2.4) goes through 0, but rises infinitely steeply there. The straight line 12.92 l does both: it
+   starts at 0 with slope 12.92 and meets the power part at 0.0031308, where both give 0.04045. Step 7 measured what
+   leaving it out of the first one changes here: 9,024 pixels by at most 2 of 255. Why the standard's authors chose
+   it was not looked up."
+   RAN: chk.py: (0.055/1.055)^2.4 = 0.000834, and 1.055/2.4 * 0.000834^(-0.5833) = 27.5. noline.frag rendered and
+   diffed.
+
+3. E  Step 3, figure "steps" (diagrams.py steps(), the text lines at y 136-172).
+   The figure says "where a small change in light is easiest to see" and "waste fine steps in the bright". Step 3's
+   own text says: "Why that is the right place, how the eye sees steps in the dark, is not something this course
+   measured". The figure states as fact what the page says was not measured.
+   CORRECTION, figure text: "The encoding spends its 256 numbers unevenly: 128 of them, half, on the darkest 0.216
+   of the light. Stored as light itself, 8 bits would step by 1/255 = 0.0039 everywhere: 13 times the curve's first
+   step, and 0.44 of its last."
+   RAN: (1/255)/0.0003035 = 12.9; (1/255)/0.0088979 = 0.44.
+
+4. E  An old page that cites Lesson 46 now disagrees with it:
+   /home/you/gpud-course/math-weekends/M6-interpolation-and-continuity.html line 55: "Lesson 46 is this same
+   error in a different costume: blending 0 and 1 in encoded space gives a result far lighter than half the
+   energy."
+   It is darker. Stored 0.5 is 0.214 of the light (Lesson 46 Steps 1 and 4: the mix of numbers is never brighter,
+   down to 73 of 255 darker).
+   CORRECTION: "...blending 0 and 1 in encoded space gives 0.5, which is 0.214 of the light: far darker than half."
+   RAN: grep of the course for "Lesson 46"; make.out lines 2 and 8.
+
+5. G  Steps 11 and 7: Decode is not tested, and the page does not say so.
+   Decode(0) = 0 and Decode(1) = 1, so for kRed and kGreen Decode changes nothing.
+   - Measured: Encode(mix(kRed, kGreen, x)) without Decode gives the same picture, 0 of 131,072 pixels different.
+   - A Decode that returns e unchanged also passes 5 of 5.
+   - Step 11's @why "Decode first" reads as if this picture needs it.
+   CORRECTION, add to Step 11's @why "Decode first", or to Step 7: "Here it changes nothing: red and green are made
+   of 0 and 1, and the curve leaves 0 and 1 where they are. Measured, the picture without Decode is the same in
+   every pixel, so no check here can tell. Decode matters for every number between, such as fixit 46a's 0.55, which
+   is light 0.263."
+   RAN: nodecode.frag and decid.frag (scratchpad): 5 of 5 each, 0 pixels differ from step-11.
+
+6. G  Step 5: "Measured on the course's GPU with the reference engine".
+   That device is llvmpipe, a CPU Vulkan implementation (vulkaninfo: PHYSICAL_DEVICE_TYPE_CPU). Other lessons say
+   "this course's software GPU (lavapipe)", and lesson46.spec's own comment says "software GPU". Rule 7 asks the
+   page to say plainly what a real GPU was not measured for.
+   CORRECTION: "Measured on the course's software GPU, lavapipe, with the reference engine (no hardware GPU was
+   measured), beside R8G8B8A8_UNORM ...".
+   RAN: vulkaninfo --summary; grep of the other lessons.
+
+7. G  Step 5 and the At work box: 187 against 188.
+   Step 5 gives "stores 187" for the blend and does not say why it is not 188, after the clear stored 188.
+   Light 0.5 encodes to 187.516, half a step from the edge between 187 and 188: the clear rounded up and the blend
+   down. The At work box then tells the learner to "read back the number, 188 in an 8-bit sRGB image". The blend
+   measured on this page gives 187.
+   CORRECTION, Step 5, after "encoded again": "...187, not the clear's 188: light 0.5 is 187.52 of 255, on the edge
+   between the two, and the blend rounded it down."
+   CORRECTION, At work: "...and read back the number, 187 or 188 in an 8-bit sRGB image (light 0.5 is 187.52)."
+   (Whether the Vulkan spec's sRGB precision allows exactly this was not checked.)
+   RAN: chk.py enc(0.5)*255 = 187.516; gpu.out lines 5 and 7.
+
+8. G  Step 5: two lines of the terminal are never explained.
+   @terminal gpu.out 1-8 shows lines 3 and 6 ("cleared to 0.214041": _UNORM 55/55, _SRGB 127/54), and the text
+   never mentions them.
+   CORRECTION, add: "Cleared to 0.214041, the light of a stored 0.5: the _UNORM image stores 55, the number 0.214.
+   The _SRGB image encodes it back to 127.5 of 255, stored as 127, and 127 decodes to 0.212, blitted as 54. That is
+   the round trip off by one step at the edge." Or show only lines 1, 2, 4, 5, 7, 8.
+   RAN: chk.py: enc(0.214041)*255 = 127.49996; dec(127/255)*255 = 54.12; 0.214041*255 = 54.58.
+
+9. G  Step 5: the method sentence is not what measure46.cpp does.
+   The sentence reads "...then a blit of each image into an _UNORM one to read it back". The "stored" column is read
+   by copying the image's own bytes to a buffer (vkCmdCopyImageToBuffer, measure46.cpp line 63). Only the "blitted"
+   column goes through a blit (lines 58 and 65).
+   CORRECTION: "(a clear, then a draw of white at alpha 0.5 blended with Lesson 21's AlphaBlend over black; each
+   image's bytes copied out as they are, "stored", and the image also blitted into an _UNORM one and that copied
+   out, "blitted")".
+   RAN: read measure46.cpp and ran make.sh.
+
+10. G  Step 6: the measurement does not match how this course's pages draw the picture.
+    The page's CSS draws every render with image-rendering: pixelated (assets css line 445, figure.render img), and
+    the Chromium measurement used a plain page with default smoothing. Measured on the lesson page itself:
+    - On a narrow screen (390 px, DPR 1) the picture is 352 px wide and the stripes stay 0 and 255, of uneven
+      width, with an average light of about 0.5. There is no 127.
+    - At DPR 2 (pixelated) the stripes stay 0/255, average light 0.498.
+    The darkening the step warns about happens outside the page. On a plain page (an img tag of 512 by 256 with no
+    image-rendering style) I measured average light 0.312 at DPR 1.25, 0.326 at 1.5 and 0.285 at 2 (at DPR 2 the
+    stripes become 63/191). That means even "at its own size", on a HiDPI screen. A browser tab showing the PNG
+    alone probably does the same, but I did not measure it.
+    CORRECTION, replace "So look at the picture at its own size, ... (on a narrow screen, it is shrunk)" with: "This
+    page draws its pictures pixel by pixel (image-rendering: pixelated), which mixes nothing: shrunk on a narrow
+    screen, the stripes only become uneven, still black and white. On a plain page in Chromium, the picture is
+    smoothed when the screen has more than one device pixel per page pixel: at 2, measured, the stripes become 63
+    and 191, 0.285 of the light instead of 0.5. So look at it here, from a little way off."
+    RAN: Playwright screenshots of the lesson page at DPR 1/1.25/1.5/2 and at 390 px wide; plain page dpr.html at
+    the same ratios; mean light by numpy decode.
+
+11. G  Fixit 46a: the 2.2 shortcut passes.
+    out_color = vec4(pow(light, vec3(1.0 / 2.2)), 1.0) passes 3 of 3. On the fade's middle row the curve and the
+    shortcut differ by at most 3 anywhere (pixel 2: 254 140 56 against 254 139 59; pixel 253: 58 115 216 against
+    61 114 215), under tol 4. Lesson 46 Step 2 teaches that the shortcut is wrong.
+    CORRECTION: either say it on the page, after the answer: "pow(light, 1/2.2) passes these checks too: on this
+    fade it is never more than 3 from the curve; Lesson 46, Step 2, says where it is not". Or tighten the end checks
+    to tol 2 (the right fix gives the exact numbers, and the shortcut is 3 off at pixels 2 and 253). That second
+    option needs re-checking against both shaders.
+    RAN: alt.frag variants run against fixit.spec; numpy over all 256 columns.
+
+12. G  The built page was stale, and needs building again.
+    At the start of this review, lessons/46-gamma-and-colour.html had an older Step 7 paragraph ("near black and in
+    the mixed bands ... exactly 0 at 0") and an older image alt text ("that looks even") than lesson.md. Running
+    `bash /tmp/bundle/lessonkit/build.sh 46` rebuilt it from the unchanged lesson.md.
+    Since then, /tmp/bundle/fixits/45a/page.md was changed (01:55, Lesson 45 review item 29). The page's warm-up
+    therefore still shows the old 45a @output ("all 192 pixels round it are black").
+    CORRECTION: rebuild Lesson 46 after the 45a change, and before the zip.
+    RAN: cmp/diff of the page before and after build.sh; ls --time-style=full-iso.
+
+13. G  docs/STATUS.md (and .html), lines 2106, 2109, 2947 and 3112: these speak of "Lesson 46" as a lesson with
+    pools and "an 16-core machine", an older numbering. If docs/STATUS ships, it now disagrees with Lesson 46.
+    CORRECTION: mark those lines as old numbering ("old 46"), or give the lesson's current number.
+    RAN: grep -rn "Lesson 46" over the course.
+
+14. S  Step 5's last sentence (Lesson 36's promise). The promise is kept, but no swapchain was measured, only
+    offscreen images. CORRECTION: "That is, by the same rules (a swapchain image was not measured here), what
+    Lesson 36's _SRGB swapchain format does on write: ...". Optionally add that alpha is never encoded: the stored
+    alpha is 255 in every row (framebuffer.adoc line 783).
+
+15. S  Step 9 @why "mix(..., ..., step(...))": the edge case at 0.0031308.
+    Step 2 says "for light l up to 0.0031308, the number is 12.92 l". step() gives the power part AT 0.0031308. The
+    two agree there to 3e-8, so nothing is wrong, but the two sentences disagree on the edge.
+    CORRECTION: "...so the mix picks the straight line below 0.0031308 and the power from it on; at 0.0031308 itself
+    the two agree to 0.00000003". The same applies to Decode at 0.04045 in Step 11.
+    RAN: chk.py join values 0.040449936 and 0.040449907.
+
+16. S  Step 11 @why "* (1.0 / 12.92), * (1.0 / 1.055)": "the same as dividing" holds only to within the last bit of
+    a float (x * (1/c) and x / c can differ by one ulp). CORRECTION: "the same as dividing, to the last bit of a
+    float; written as multiplications by constants worked out once".
+
+17. S  The glossary definition {{sRGB encoding}} says "a power of 1/2.4 above it". It is 1.055 times the power,
+    less 0.055. CORRECTION: "...a straight line near black and, above it, 1.055 times a power of 1/2.4, less 0.055."
+
+18. S  Fixit 46a @hint2.
+    "light 0.214, written out as the number 0.214, is shown as 0.038 of the light": 0.214 is Lesson 46's number;
+    nothing in this fade is 0.214. CORRECTION: "the middle's green is light 0.217; written out as the number 0.217
+    (55), it is shown as 0.039 of the light."
+    Also "Even at the ends, where the mix is one colour alone": the checks are at pixels 2 and 253, which are 99 per
+    cent one colour. CORRECTION: "...where the mix is almost one colour alone".
+    RAN: numpy: middle G light 0.2168, which decodes to 0.0386.
+
+19. S  math-weekends/M6 H3 approach: "Connect it to Lesson 46: this is exactly why sRGB allocates more codes to the
+    dark end." Lesson 46 Step 3 now says the perceptual reason was not measured. CORRECTION: "Connect it to Lesson
+    46, Step 3, which measured where sRGB puts its codes: half of them on the darkest 0.216 of the light."
+
+20. S  frg/tests/Test36Swapchain.cpp line 137: "which is Lesson 46 done for free and exactly". Lesson 46 measured
+    the hardware blend storing 187 where the curve rounds to 188 (item 7). CORRECTION: "done for free and
+    correctly" (the word Swapchain.hpp line 54 already uses).
+
+21. S  Figure "mixing" (diagrams.py mixing(), line 74): "(1,000,000 random mixes, Step 4)" points to Step 4 from
+    inside Step 4. CORRECTION: "(1,000,000 random mixes, above)".
+
+22. S  Figure "curve": at this scale the sRGB curve and the 2.2 shortcut sit on top of each other, so the 13 against
+    21 at light 1/255, which the text is about, cannot be seen. CORRECTION: add an inset of light 0 to 0.02 (stored
+    0 to about 40 of 255), where the dashed red runs visibly above the green.
+
+23. S  Step 6 starts "This lesson's picture has black and white stripes...", but the picture first appears in Step
+    7. CORRECTION: "This lesson's picture (Step 7 shows it; it is also at the top of the page) has...".
+
+24. S  Steps 9 to 11 have no diagram, though there is logic to picture: band = int(v_uv.y * 4.0) and
+    third = floor(x * 3.0). CORRECTION: one small figure of the 512 by 256 picture: the four bands (rows 0-63,
+    64-127, 128-191, 192-255), the thirds' edges at x 170.7 and 341.3, and the four checked pixels (2,32), (256,32),
+    (256,96) and (256,160) marked. Use it in Step 7 and point back to it from Steps 9 to 11.
+
+25. S  Step 1 on Lesson 40: "there they were taken as numbers, not as light". This keeps Lesson 40's promise, but
+    leaves the learner to work out whether Lesson 40 was wrong. CORRECTION, add: "Its lighting summed those numbers
+    as if they were light; to sum light, they would be decoded first, or the faces uploaded as an _SRGB format".
+    (This is the lesson's own rule applied, not a measurement of Lesson 40's picture.)
+
+26. S  The step shaders' comment (step-9/10/11.frag line 21): "Light to the sRGB encoding a PNG and the screen
+    expect". A PNG without colour chunks expects nothing (Step 1). CORRECTION: "Light to the sRGB encoding, which
+    a page assumes for a PNG without colour chunks: a straight line near black, a power curve above it."
+
+27. S  Step 7, make.out line 11, "(a "*" after a pixel would mean ...)", is wider than the terminal box at 1,100 px
+    and is cut at "colou", so it needs scrolling. CORRECTION, in measure46.py line 63: "(a "*" after a pixel would
+    mean the 7 pixels from 3 above to 3 below differ)". Then run it again and paste the output again.
+
+Could not verify here: the IEC 61966-2-1 text itself (paywalled; the constants were checked against a reproduction
+of its equations), the standard's stated reason for the straight segment, the precision Vulkan allows for sRGB
+conversion, any hardware GPU, and how any real display shows the stripes.

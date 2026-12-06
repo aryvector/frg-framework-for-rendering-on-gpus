@@ -1,0 +1,108 @@
+REVIEW_C of Lesson 43 "Depth precision and reverse-Z" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, the answer passes 5 of 5, variants.out reproduces byte for byte, every question's answer, tolerance
+and worked arithmetic recomputed and typed into the page (all as stated). Two errors: the second check, (456, 220),
+holds on the course's GPU by only 1.4 float steps of the depth and a correct shader can plausibly fail it on another
+GPU (also in fixit 43a, Lesson 44's warm-up); and "The input ... are Lesson 04's" is wrong (Lesson 04 has no v_uv).
+One gap: Question 3's number cannot be typed as the page writes it ("15,101" is read as 15.101). Two suggestions.
+
+WHAT I RAN (MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1 throughout, nice -n 10)
+- ./shadertool.sh --file /tmp/bundle/lessons/43/shaders/step-11.frag --check shader-specs/lesson43.spec --verbose
+    ok Far away, standard depth cannot tell them apart / ok Reversed, a separation of 1e-7 is told apart /
+    ok Near, and far apart, both tell them apart / ok Near, standard depth tells apart a separation of 1e-6 /
+    ok Depth comes from a division        5 of 5 passing.
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/43-variants.out (run in turn/):
+    diff with turn/variants.out: identical. Every mistake the answer names has the count and pixel colour the page
+    states (checked line by line, 14 variants), incl. no precise 5/5 with 0 pixels differing, GPU order 5/5 with 3,725.
+- From the PNGs (numpy): every check pixel's 7 x 7 patch is one colour; rows 228-255 have 0 white pixels, row 227
+    44 left / 246 right; white 43,514 left, 58,188 right; GPU order differs in 3,725 pixels, 3,437 in the left half;
+    column 40 is white down to eps 1.87e-7 on the log axis and 7.4e-5 on the straight one (the spec's "about 2e-7",
+    "about 7e-5"); exactly 10 right-half columns are black above the floor, all to row 210 (eps 1.75e-7).
+- glslangValidator + spirv-dis on the answer: 2 OpFDiv, 11 NoContraction, the constants chosen by OpSelect, no branch.
+    The linear-depth variant: 2 OpFDiv.
+- python3 lesson.py ... --out /tmp/work-0/rvC/43.html: built; same text as the course page except the bottom nav.
+- check_api_names.py: 0 flagged. Playwright 390 and 1280 px, held parts unhidden: scrollWidth 390 = clientWidth, no
+    unclipped wide element. Figures route and model looked at (words only).
+- Questions typed into the built page (Chromium): Q1 0.9501 R, 0.95 R, 0.0019 x, 0.0499 x; Q2 0.0499 R, 0.9501 x,
+    -0.0499 x; Q3 15101 R, 15102 R, "15,101" x, "15 101" x, 7551 x; Q4 0.0238 R, 0.0241 R, 0.0477 x, 0.00012 x, 0.15 x;
+    Q5 28 R, 39 x, 29 x, 27 x; Q6 661 R, 661.17 R, 649 x, 955 x, 8.1 x.
+- Own python3: Q1 0.950095; Q2 0.049905; Q3 (1 - 0.9990999) x 2^24 = 15,101.07, 2^-23 gives 7,551; Q4 2^-24 / 2.50025e-6
+    = 0.02384, 2^-23 0.0477, no square 0.000119; Q5 rows 228-255 = 28 (eps(227) = 6.016e-8, eps(220) = 9.35e-8), 2^-23
+    gives 39; Q6 u = 0.95508, d = 661.17, corner 649.4, u = x 8.13, straight 955.1.
+- Portability model (numpy float32, /tmp/work-0/rvC/scr/p43.py, p43b.py, p43c.py) and a scratch spec
+    (/tmp/work-0/rvC/g43/specs/lesson43.spec, variants in /tmp/work-0/rvC/g43/variants.out): finding 1.
+
+FINDINGS
+
+1. E (portability) shader-specs/lesson43.spec, check "Reversed, a separation of 1e-7 is told apart", pixel (456, 220);
+   the same pixel in fixit/43a-reverse-z-in-one-line/fixit.spec (Lesson 44's warm-up).
+   What: a correct shader can plausibly draw this pixel black on another GPU. At (456, 220) d = 135.77 and d2 is the
+   next float after d; b / d and b / d2 differ by only 1.42 of their own float steps (1.15 to 1.76 over the 7 x 7
+   patch). Vulkan allows OpFDiv 2.5 ULP (spirvenv.adoc, "Precision of SPIR-V Instructions"), and GPUs usually divide
+   by a reciprocal that is not correctly rounded. Measured in a model: with q = b x rcp(d), the depths stay different
+   with exact reciprocals, but one reciprocal off by 1 ULP and the other exact makes z1 = z2, black, at (456, 220),
+   (456, 215) and (456, 224) (p43b.py: combinations ('rcp exact', 'rcp +1ulp') and ('rcp -1ulp', 'rcp exact')).
+   Different pow results for d do not matter here (p43c.py: no d within +-40 ULP turns it black with a correctly
+   rounded division); the division does. On the course's GPU a black single column already stands 8 columns away, at
+   464 (one of the 10 Step 4 counts). The mistake side is fragile too: "u not doubled" fails only this check, and only
+   because its distance there, 368, gives a difference of 0.77 float steps, which lavapipe happened to round equal.
+   Proposed fix, measured: move the check to (456, 180) (eps 1.16e-6, the row of the fourth check): the difference is
+   10 float steps over the whole 7 x 7 patch and no rcp +-1 ULP combination turns it black; reversed as 1 - standard,
+   standard in both halves, the halves swapped, no fract, the separation added and the tolerance are all black there.
+   "u not doubled" is white there, so add a region check that catches it on any GPU:
+     region 160 120 256 227 mean 0.03 0.25
+     title Far on the left, standard depth needs large separations
+     (the answer 0.1155, the GPU's order 0.0986; u not doubled 0.5712, linear 1.0, halves swapped 0.9937, axis the
+     other way 0.8531, separation upside down 0.8586, separation on a straight axis 1.0, straight distance axis 0.0195,
+     separation added 0.0001, tolerance 0.0: a range of 56 levels of mean brightness, far wider than a few ragged edges)
+   With both, run through shadertool on a scratch spec (/tmp/work-0/rvC/g43/variants.out): the answer 6 of 6, the
+   GPU's order 6 of 6, no precise 6 of 6; reversed as 1 - standard 5/6, linear 4/6 (check 1 and the region), standard
+   both 5/6, halves swapped 3/6, no fract 5/6, u not doubled 5/6 (the region only), straight distance axis 4/6, axis
+   the other way 3/6, separation upside down 4/6, on a straight axis 4/6, added 4/6, tolerance 3/6: every mistake still
+   fails at least one check. The why of the moved check must drop "a right half that does not run the whole distance
+   range" for u not doubled (no fract is still black there).
+   Reaches: the spec (5 -> 6 checks), measure43.py CHECKS and make.out 35-46 and 47-51, every "five" (outcome, Step 7,
+   Step 8, practice "all five", Step 12 and its @tests, route figure "5 of 5"), the practice bullet "the right half,
+   136 units away, a separation of about 1e-7", Question 5's worked answer ("The second check's pixel is in row 220,
+   eps 9.3e-8, 8 rows above the band"), every "(456, 220)" in the answer's mistake list, sim re-run, fixit 43a's spec
+   and broken.txt ("pixel (456, 220) is rgb(0, 0, 0)"; the fixit's 1 - z shader is black at (456, 180) too: it is the
+   "reversed as 1 - standard" picture), and /tmp/bundle/l43_ok.frag via spec_checks.txt (passes the current spec).
+   If the maintainer keeps (456, 220) instead: the check's why must say it describes the course's GPU, and the page
+   must tell the learner that on their GPU this one pixel may come out black with everything else passing, because
+   there the two depths differ by little more than one float step and Vulkan allows a division to be off by 2.5.
+
+2. E lesson.md, Step 11 practice: "The input and the push-constant block are Lesson 04's, with the lesson's two
+   constants". Lesson 04's shader has no input (grep: 0 occurrences of v_uv in 04/lesson.md; it uses gl_FragCoord /
+   u_resolution); the quad's `in vec2 v_uv` is Lesson 03, Step 7 ("Declare the input: layout(location = 0) in vec2
+   v_uv;"). Fix: "The input is the quad's v_uv (Lesson 03) and the push-constant block is Lesson 04's". The same
+   sentence is in Lessons 44 and 46.
+
+3. G lesson.md, Step 10, Question 3 (answer 15101 tol 100). The worked answer writes "15,101" and "15,102"; the page's
+   checker (assets/course-ui.js, check(): input.value.replace(',', '.')) reads "15,101" as 15.101, and parseFloat reads
+   "15 101" as 15: both get "Not yet" (typed in Chromium). A learner who writes the number as the page does is told
+   wrong. Fix: add "(type it without a comma)" to the question, or have the checker drop thousands separators
+   (course-ui.js is the maintainer's). No other question of the three lessons has an answer of 1000 or more.
+
+4. S lesson.md, Step 9 bullet "a + b / d": "The fifth check looks for the division ...: perspective depth is a division,
+   and a depth with none, a linear one, is not a projection's." A linear depth written as (d - n) / (f - n) has a
+   division: the linear variant compiles to 2 OpFDiv and passes the fifth check (variants.out: it fails checks 1 and 2
+   only); no measured mistake fails the fifth check. Proposed: "... and a depth with none, such as a linear one written
+   as a multiplication by 1 / (f - n), is not a projection's; a linear depth written with / passes it, and the first
+   check catches it instead."
+
+5. S lesson.md, Question 3 worked: "15,102 different standard depths, which is 15,101 gaps and their two ends". 15,101
+   gaps between neighbouring values have 15,102 ends in all, not 15,101 plus two. Proposed: "15,102 different
+   standard depths: 15,101 gaps, and one value more than there are gaps".
+
+CHECKED AND FOUND RIGHT (no finding)
+- Sufficient: the task, Step 9's maths and table give every number the checks need (halves at x = 0.5, the log axis,
+  eps = 10^(-8 + 7(1 - y)), d2 = d (1 + eps), both pairs of constants, exact comparison, white/black).
+- Not dictated: no answer line outside @hint/@answer; the declarations are given as allowed.
+- Kept: every old Part 3 why is on the page (fract, log axis, 1 - v_uv.y, a + b / d and the GPU's order, precise and
+  its 0 pixels, != exactly, a and b of their own); the 0.4342945 display row went with its step, as the notes say.
+- True: precise -> NoContraction, and Vulkan may rearrange without it (spirvenv.adoc 2168-2192); OpFDiv 2.5 ULP; the
+  quad's missing outputs would break VUID-RuntimeSpirv-OpEntryPoint-08743; Lesson 25, Step 7 has r = 2^(e - n), n
+  taken as 23; Lesson 21, Step 19 is SetDepthTest; declarations + answer == shaders/step-11.frag; sim step 11 5 of 5.
+- Portability of the other checks: (244, 216) black: the depths differ by 0.0002 of a float step, so a white pixel there
+  is a 1-in-4000 chance under any rounding; (40, 60) and (40, 180) white by 4.6 or more float steps of z and 18 of
+  b / d, safe within 2.5 ULP; OpFDiv is structural.

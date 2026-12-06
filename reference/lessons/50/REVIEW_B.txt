@@ -1,0 +1,87 @@
+REVIEW_B of Lesson 50 "Format support: ask before you use" (independent reviewer, 2026-11-11)
+
+SUMMARY: Part 3 (Steps 8 to 11) is sufficient and true against the answer, the tests and the registry; every VUID
+exists with the meaning given and every "fails it" is a CAUGHT line of mutations.out. One rendering error makes the
+exact joining of Steps 8 and 10 unreadable (` | ` shows as a bare bar), one claim about what a test listens to is
+false (Step 11), smaller precision points, and the Step 7 terminal that shows the old layout.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/50 /home/you/gpud-course --out
+  /tmp/work-0/rv4750/50.html (built; identical to the course's lessons/50-format-support-ask-before-you-use.html);
+  read Part 3 as text and as raw HTML.
+- check_api_names.py: nothing flagged for page 50.
+- Diff with /tmp/work-0/backupB/50.lesson.md: outside Part 3 only the Step 7 path changed; every old @why reason
+  is in a rule's reason.
+- sim/chunks.json against answer/src/Formats/FormatSupport.cpp //@@ blocks: all four steps match.
+- Read Test50FormatSupport.cpp (all 9 tests), the answer, Formats/FormatSupport.hpp, Core/VkNames.hpp (NameOf returns
+  std::string_view), sim/summary.json (3, 5, 7, 9), renders/mutations.out, diagrams.py (problems_flow, check_flow:
+  words, no code).
+- validusage.json: vkCmdCopyImageToBuffer-srcImage-01998, vkCmdCopyBufferToImage-dstImage-01997,
+  VkImageViewCreateInfo-usage-02274, -02275, -08931 (02276 is not in this registry, as Step 2 says), -02277,
+  VkImageCreateInfo-imageCreateMaxMipLevels-02251, -extent-02252/02253/02254, -mipLevels-02255, -arrayLayers-02256,
+  -samples-02258: each exists with the meaning given.
+- vulkan_core.h: STORAGE_READ_WITHOUT_FORMAT 0x80000000 (bit 31), STORAGE_WRITE_WITHOUT_FORMAT 0x100000000 (bit 32),
+  SAMPLED_IMAGE_DEPTH_COMPARISON 0x200000000 (bit 33), SAMPLED_IMAGE_FILTER_CUBIC 0x2000 (core 1.3). Counted the
+  answer's table: 27 bits, in increasing order of value.
+- Cross-references: Lesson 06 (pNext chains), Lesson 45 (ImageSampleCounts, ResolveProblems), Lesson 48
+  (ImageViewProblems, ImageView::Create's message form).
+- grep of lesson.md: no @write, @why, old paths or include lists; no pseudocode line over 76; rules lines with more
+  than one " | " have the extra ones in the reason only, so they split right.
+- sim/ times unchanged during the review (step-0.txt 2026-11-09 11:27:51 UTC).
+
+Findings
+
+1. E (rendering) Step 8, rule "FormatFeatureNames: ...", and Step 10, rule "TYPE is ...; USAGE ...": the source says
+   "the names are joined with ` | `, a space, a bar and a space" and "Step 8's joining is ` | `, a space, a bar and a
+   space". Python-Markdown strips the spaces at the ends of a code span, so the page reads "the names are joined with
+   <code>|</code>, a space, a bar and a space" (grep of 50.html): a bar, then apparently a space, a bar and a space. The
+   rule's own first part sends the reader there: "(the reason shows the exact form)". The test compares
+   "SAMPLED_IMAGE | TRANSFER_DST" exactly (Test50FormatSupport.cpp line 67); that example, a code span with inner
+   spaces, renders right, which is the only thing that saves a learner. Fix: say it without a code span at the ends,
+   e.g. "joined by a space, a bar and a space, as in `SAMPLED_IMAGE | TRANSFER_DST`", in both rules. (B_NOTES already
+   asks for a lesson.py docstring line about " | " in rules; this is a second lesson.py point: leading and trailing
+   spaces in a code span are dropped.)
+
+2. E (minor) Step 11, rule "nothing is logged": "The test listens to the log through every call and expects nothing."
+   It does not: the MemorySink is added at line 394, after the good image, the wide image and the 1D BC1 image were
+   checked, and covers only the storage-format refusal and one repeat of the wide image (lines 394-411). Fix: "The
+   test listens to the log through a refusal by the features and one by the limits, and expects nothing."
+
+3. S (rendering) Step 11: "its Detail() followed by ` (VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)`"
+   renders without the leading space, and "each reason after `\n  ` (a line break and two spaces)" renders as
+   <code>\n</code>. The words in brackets save the second; the first loses the space the answer writes (line 245). The
+   tests look only for "02251)", so nothing fails. Fix: "followed by a space and (VUID-...-02251)"; "each reason on a
+   line of its own, after a line break and two spaces".
+
+4. S Step 11, rule "its answer agrees with the validation layer's": "every one it refuses at least one [error]". The
+   test counts an image as objected to when the layer reported an error or vkCreateImage did not return VK_SUCCESS
+   (line 475: made.New() != 0u || r != VK_SUCCESS). Fix: "every one it refuses at least one error, or a failed
+   vkCreateImage".
+
+5. S Step 10, rule "VK_ERROR_FORMAT_NOT_SUPPORTED is Error(...TILING...)": TILING is defined only in Step 9's rules
+   (OPTIMAL, LINEAR or another), and the Step 10 rule that defines TYPE, USAGE and FLAGS does not mention it. The answer
+   reuses Step 9's TilingName. Fix: add "TILING as in Step 9" to that rule, and "Step 9's tiling name serves here too"
+   to the hint.
+
+6. G Step 7 (Part 2) terminal vs prose: the table says `frg/src/Formats/FormatSupport.cpp`; the terminal under it
+   (@terminal sim/step-0.txt 24-39) prints "src/FormatSupport.cpp". sim/step-0.txt is dated 2026-11-09 11:27:51 UTC,
+   before the module layout (unchanged 13:19 to 13:29 UTC 11 November). Regenerate sim/ in the module layout.
+
+7. S Step 8, rule "FormatFeatureNames: ...": "with a bar between each two (the reason shows the exact form)" is a
+   workaround for lesson.py's split at the first " | " (B_NOTES, LAYOUT FIX). With finding 1 fixed, the first part
+   can say "joined by a space, a bar and a space" in words, and the parenthesis can go.
+
+Not caught by any test, said on the page and confirmed: QueryImageLimits' VulkanCallFailed for another negative
+result, and CheckImageSupport returning such an error as it is.
+
+Checked and found right (no finding): every exact string the tests read is in a rule ("none", "SAMPLED_IMAGE |
+TRANSFER_DST", "DEPTH_STENCIL_ATTACHMENT | BLIT_SRC", "0x400000000000", "VERTEX_BUFFER | 0x400020000000", the six
+usage sentences and "VK_FORMAT_R8G8B8A8_SRGB with OPTIMAL tiling", "COLOR_ATTACHMENT or DEPTH_STENCIL_ATTACHMENT",
+each VUID number followed by ")", the NotSupported parts format/"2D"/"OPTIMAL"/"SAMPLED"/"flags 0x10", "the image
+'wide' cannot be made on this device: 1 reason:", "the image cannot be made on this device: 1 reason:\n  the device
+makes no 1D image", 02252, 02251, 02275); the orders (01998 before 02275; 02252 before 02256; 65 and 64 in the width's
+sentence); the limits the test checks (maxImageDimension2D, the full chain, maxImageArrayLayers, one sample, 2^31, the
+1.0 call's answer for linear and cube-compatible); the 43 images (7 formats x 3 usages x 2 tilings + one too wide);
+every mutation claim (1.0 struct read, no chain, linear/optimal swapped, buffer lost, problems always optimal, bit not
+cleared, limits tiling/flags not passed, equal refused = three tests, limits always asked, no debug name, no count);
+the hints (%llx with unsigned long long; NameOf is a string_view).

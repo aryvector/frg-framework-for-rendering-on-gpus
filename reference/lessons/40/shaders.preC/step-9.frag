@@ -1,0 +1,34 @@
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+layout(set = 0, binding = 0) uniform samplerCube u_env;   // the surroundings: six faces, looked up by a direction
+
+const vec3  kAlbedo    = vec3(0.5, 0.28, 0.22);   // the diffuse reflectance: how much of the light the colour sends back
+const float kF0        = 0.04;                    // the Fresnel reflectance square on: 4 per cent, for most non-metals
+const float kEnvironment = 2.0;                   // how bright the surroundings are: the cube map's values times this
+const int   kRings     = 16;                      // the directions the diffuse gathers: kRings by kRings
+const float kPi        = 3.14159265;
+
+void main()
+{
+    vec3 N = normalize(v_normal);
+    vec3 arriving = texture(u_env, N).rgb;                      // the light from the one face N points at
+    vec3 f = kAlbedo * arriving;                                // Lambert's BRDF, albedo / pi, times pi of it
+    out_color = vec4(f * kEnvironment, 1.0);
+}

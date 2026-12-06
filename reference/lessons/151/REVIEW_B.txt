@@ -1,0 +1,57 @@
+REVIEW_B of Lesson 151 "The denoiser pass" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds; Steps 8 to 11 are in the new shape and every number a test reads is stated in a rule. I found 1 error:
+a sentence in Step 10's idea that, read literally, leads to Step 5's measured mistake (a pixel compared with itself).
+There are 2 gaps (one untested rule, and no Invalidate in the GPU test) and 1 suggestion.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/151 /home/you/gpud-course --out /tmp/work-0/rv145151/151.html:
+  it builds. I read Part 3 as text (/tmp/work-0/rv145151/151.txt). No [[ ]] or {{ }} is left on the page.
+- check_api_names.py logic on the built page: nothing flagged for 151. Course-wide: 0 flagged.
+- grep of lesson.md for @write, @why, old paths and include lists: none.
+- diff against /tmp/work-0/backupB/151.lesson.md: only Part 3 and the Step 7 path changed. Every old @why reason is in
+  a rule. The old floor reason ("not divide by zero") is correctly replaced by what the mutation measured: the same depth
+  gives 0 / 0 = NaN, while the jump still gives exp(-inf) = 0.
+- Compared every rule with answer/src/PathTracing/Denoiser.cpp, the header, Test151Denoiser.cpp,
+  renders/mutations.out and mutations.py.
+- Checked by hand:
+  - ramp: (0 x 3/8 + 1 x 1/4 + 2 x 1/16) / (11/16) = 6/11; clamped, 0.375;
+  - corner weights: (11/16)^2;
+  - 0.3 / (0.1 x 3) = 1, so 1 / e; at sigma 2, 1 / sqrt(e);
+  - cos 8 degrees = 0.990, and 0.990^128 = 0.286;
+  - 0.2734375^2 = 0.0748, Approx epsilon(0.05) allows 0.054;
+  - 2,073,600 x 16 = 33,177,600; x 42 = 87,091,200; 2^32 x 42 = 180,388,626,432;
+  - the guides figure: 0.55 / 1e-4 = 5,500.
+- Spec appendices/spirvenv.adoc 2455 to 2457: exp is 3 + 2|x| ULP; log2 has an absolute error < 2^-21 in [0.5, 2]; pow
+  is inherited from exp2(y x log2(x)). This confirms the GPU rule's "(Step 4)".
+- Vec3 is `using Vec3 = std::array<float, 3>` in RayTracing/ShadowRays.hpp, Lesson 129. Confirmed.
+
+Findings
+
+1. E, Step 10, @idea. "The guides come from the centre pixel: its gradient, and the tap's real distance in pixels,
+   offset times gap."
+   What is wrong: the depth and the normal are compared between the centre and the tap. Only the gradient is the
+   centre's alone. Read literally, "the guides come from the centre pixel" gives depth_p and depth_p (and n_p, n_p). That
+   is Step 5's measured mistake "the depth weight comparing a pixel with itself": exactly the guides ignored. Rule 7 gets
+   it right, so the step contradicts itself.
+   Evidence: answer line 56, DepthWeight(depth[p], depth[q], depthGradient[p], ...); Step 5's table and its bullet "A
+   pixel compared with itself".
+   Fix: "Each guide compares the centre with the tap: their depths and their normals. Only the gradient is the
+   centre's, and the distance is the tap's offset times the gap, in pixels."
+
+2. G, Step 11, rule 1. "`extent` is stored as given."
+   What is wrong: no test reads `plan.extent` (Test151Denoiser.cpp 152 to 160 read pingPongBytes, totalBytes,
+   stepWidths[4] and [5], and iterations).
+   Fix: add "checked only by reading it". Report it to the maintainer, who could add CHECK(d.extent.width == 1920u).
+
+3. G, Step 10, the GPU test (for the maintainer; the writer's notes also list it). It reads `data.MappedData()` after
+   the dispatch without `data.Invalidate()` (Test151Denoiser.cpp 225; Lesson 145's test does invalidate).
+   Fix: add REQUIRE(data.Invalidate()) before the read.
+
+4. S, Step 10, rule 6. "guided, at gap 2, they must stay 0 and 1, to within a few millionths".
+   What is wrong: Approx(0.0f).epsilon(1e-6) allows about 1e-6, and Approx(1.0f).epsilon(1e-6) about 2e-6
+   (doctest: eps x (1 + |x|)). "A few millionths" is looser than the test.
+   Fix: "to within a millionth or two (doctest's `epsilon(1e-6)`)".
+
+Not counted: "Compare with mine" and the step-0 output label src/Denoiser.cpp (sim/ is from before the module layout;
+it is regenerated later).

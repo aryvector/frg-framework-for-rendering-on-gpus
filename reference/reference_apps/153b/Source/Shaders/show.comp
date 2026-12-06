@@ -1,0 +1,47 @@
+#version 460
+// The picture, four panels of 256 x 256: the input, each pixel four times its size (top left); the network's
+// (top right); the truth (bottom left); and the errors (bottom right).
+// The errors: for each of the 64 rows a bar of the nearest pixel's error, amber, and one of the network's, cyan;
+// below them, the same over the whole picture.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0, std430) readonly buffer Low { float low[]; };
+layout(set = 0, binding = 1, std430) readonly buffer Truth { float truth[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Upscaled { float up[]; };
+layout(set = 0, binding = 3, std430) readonly buffer Errors { vec2 rowError[]; };
+layout(set = 0, binding = 4, rgba8) writeonly uniform image2D picture;
+
+const vec3 kNearest = vec3(1.0, 0.6, 0.15), kNetwork = vec3(0.2, 0.85, 1.0), kBack = vec3(0.06, 0.07, 0.1);
+
+// A bar: lit from the left edge to 1,000 pixels a unit of root-mean-square error.
+vec3 Bar(float x, float squared, float count, vec3 colour)
+{
+    return x < 1000.0 * sqrt(squared / count) ? colour : kBack;
+}
+
+void main()
+{
+    const uvec2 p = gl_GlobalInvocationID.xy;
+    const uvec2 q = p % 256u;
+    vec3 c;
+    if (p.y < 256u)
+        c = vec3(p.x < 256u ? low[(q.y / 4u) * 64u + q.x / 4u]
+                            : up[((q.y / 4u) * 64u + q.x / 4u) * 16u + (q.y % 4u) * 4u + q.x % 4u]);
+    else if (p.x < 256u)
+        c = vec3(truth[q.y * 256u + q.x]);
+    else if (q.y < 192u)
+    {
+        // Rows: three lines each, the nearest's, the network's, and a gap.
+        const vec2 e = rowError[q.y / 3u];
+        c = q.y % 3u == 0u ? Bar(q.x, e.y, 1024.0, kNearest) : q.y % 3u == 1u ? Bar(q.x, e.x, 1024.0, kNetwork) : kBack;
+    }
+    else
+    {
+        // The whole picture: the rows' errors added up.
+        vec2 all = vec2(0.0);
+        for (uint r = 0u; r < 64u; ++r)
+            all += rowError[r];
+        c = q.y >= 200u && q.y < 224u ? Bar(q.x, all.y, 65536.0, kNearest)
+          : q.y >= 230u && q.y < 254u ? Bar(q.x, all.x, 65536.0, kNetwork) : kBack;
+    }
+    imageStore(picture, ivec2(p), vec4(clamp(c, 0.0, 1.0), 1.0));
+}

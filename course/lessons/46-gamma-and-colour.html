@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>46. Gamma and colour spaces — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 46: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 46 · Gamma and colour spaces</p>
+<p class="rail-sub">Part 2 · Chapter 4 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A stored number is not an amount of light</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The curve, and the 2.2 shortcut</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Why store anything but light</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Mixing numbers and mixing light</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What an _SRGB format does</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Looking at the picture</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The checks, measured</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The curve and the bands, whole</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Your shader</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 46 · Part 2 · Chapter 4 · Session 5</span></div>
+<div class="eyebrow">Part 2 · Chapter 4 · Shader</div>
+<h1><span class="emoji">🌗</span>Shader: Gamma and colour spaces</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 45, about ten minutes. A colleague's frame keeps the window and loses the sky: before you open a
+hint, say what each rendering does to the samples when it starts and when it ends.</p>
+<div id="fixit-45a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 45a: The window is there and the sky is gone</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Frame.hpp</code> gives the two attachments of a frame drawn in two renderings into one 4-sample target: the
+sky first, then a window over it, each resolved into the picture: "every rendering into a multisampled target is a
+resolving one, and <code>MakeResolvingColorAttachment</code> does all of it". <code>main.cpp</code> draws one 16 by 16 frame with them on your
+Lesson 45 engine: the first rendering clears the target to the sky, the second clears a window, pixels 4 to 11 across
+and down, inside it; then it reads the picture back. It passes when the window is in the middle and the sky all round
+it, the first rendering keeps its samples for the second (<code>storeOp</code> <code>STORE</code>), the second starts from them (<code>loadOp</code>
+<code>LOAD</code>), and the validation layer reports nothing. It builds on your Lesson 45, so FixIt runs it only once
+<code>TestEngine 45</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 45a · The window is there and the sky is gone
+
+[1/3] building
+[2/3] running
+
+02:24:26.448  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:24:26.449  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:24:26.460  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:24:26.460  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+the window, pixel (8, 8): 230 230 153 (the window's colour is 230 230 153)
+the sky, pixel (1, 1): 0 0 0 (the sky's colour is 51 102 204)
+pixels wrong: 192 of the 192 round the window, 0 of the 64 in it
+the first rendering keeps its samples (storeOp STORE): no
+the second rendering starts from them (loadOp LOAD): no
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The window is right; pixel (1, 1) is black, 0 0 0, where the sky belongs, and all 192 pixels round the window are
+wrong. Neither rendering's attachment is as the frame needs, and the layer reports nothing.</p><p>Run it from the course folder: <code>FixIt.bat 45a</code> on Windows, <code>./FixIt.sh 45a</code> on Linux. The code is in <code>fixit/45a-the-window-is-there-and-the-sky-is-gone</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 45, Steps 6 and 15: what do <code>loadOp CLEAR</code> and <code>storeOp DONT_CARE</code> do to the samples at the start and at the end
+of each rendering?</p></details><details><summary>Hint 2: what it means</summary><p><code>MakeResolvingColorAttachment</code> is for a rendering that is the target's whole life: it clears the samples, resolves them,
+and lets them go. The window's rendering clears them again, to the clear value 0, so only the window is in the picture.
+A frame in two renderings needs the first to keep its samples (<code>storeOp STORE</code>) and the second to start from them
+(<code>loadOp LOAD</code>). Loading samples that were stored with <code>DONT_CARE</code> reads what the specification leaves undefined: it may
+show the sky on one GPU and not on another, which is why <code>main.cpp</code> checks the fields as well as the picture.</p></details><details><summary>Answer</summary><pre><code>inline VkRenderingAttachmentInfo SkyAttachment(VkImageView samples, VkImageView picture, VkClearColorValue sky)
+{
+    VkRenderingAttachmentInfo a = FRG::Rasterizer::MakeResolvingColorAttachment(samples, picture, sky);
+    a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    a.resolveMode = VK_RESOLVE_MODE_NONE;
+    a.resolveImageView = VK_NULL_HANDLE;
+    return a;
+}
+
+inline VkRenderingAttachmentInfo WindowAttachment(VkImageView samples, VkImageView picture)
+{
+    VkRenderingAttachmentInfo a = FRG::Rasterizer::MakeResolvingColorAttachment(samples, picture, VkClearColorValue{});
+    a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    return a;
+}
+</code></pre>
+<p>The first rendering keeps its samples and resolves nothing: the picture is made once, by the last rendering. Resolving
+in the first as well would not be wrong, only work that the second overwrites.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/46-step-11.png" width="512" height="256" alt="The finished picture"></figure><pre><code>Lesson 46 · Gamma and colour spaces
+<span class="ok">  ok       At light 0.001, the curve's straight line stores 3</span>
+<span class="ok">  ok       Near black, the curve and not the 2.2 shortcut</span>
+<span class="ok">  ok       Half the light is stored as 188</span>
+<span class="ok">  ok       The stripes: an even column is black</span>
+<span class="ok">  ok       The stripes: the odd column next to it is white</span>
+<span class="ok">  ok       A solid half of the light matches the stripes beside it</span>
+<span class="ok">  ok       Red and green mixed as light</span>
+<span class="ok">  ok       The curve uses pow</span>
+  8 of 8 passing.</code></pre></div>
+<p>Why the number a shader writes is not the amount of light the screen gives, and what to do about it. Measured: what a
+stored 0.5 means, the sRGB curve beside its 2.2 shortcut, how the curve spends its 256 numbers, mixing colours as
+numbers and as light, what an <code>_SRGB</code> image does when it is written, blended and read, and what a browser does to a
+picture it scales. Then you work the curve with numbers, and write the shader yourself, the curve and a mix done as
+light, with no lines given, until the eight checks in <code>shader-specs/lesson46.spec</code> pass.</p>
+<p><strong>Time:</strong> about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then five
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l46-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="200" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="110.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 7</text>
+  <text x="110.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">numbers and light, measured</text>
+  <line x1="211" y1="47" x2="227" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l46-route)"/>
+  <rect x="228" y="22" width="130" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="293.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 8</text>
+  <text x="293.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the task</text>
+  <line x1="359" y1="47" x2="375" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l46-route)"/>
+  <rect x="376" y="22" width="210" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="481.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9 to 11</text>
+  <text x="481.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="587" y1="47" x2="603" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l46-route)"/>
+  <rect x="604" y="22" width="146" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="677.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 12</text>
+  <text x="677.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">8 of 8 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A stored number is not an amount of light">
+<h3><span class="num">Step 1</span>A stored number is not an amount of light</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Every picture of this course so far was a grid of numbers from 0 to 255 that a shader wrote. <code>shadertool</code> renders into
+an <code>R8G8B8A8_UNORM</code> image, where a shader's 0.5 is stored as 128, and writes the numbers into a PNG as they are; the PNG
+says nothing about its colours (it has no colour chunk). A page shows such a picture as sRGB: the CSS Color
+specification, Level 4, says "For compatibility, colors specified in HTML, and untagged images must be treated as being
+in the sRGB color space unless otherwise specified". And a stored number in sRGB is not the light: worked out from the
+standard's curve,</p>
+<pre><code>== the sRGB curve, in numpy (double precision)
+  a stored 0.5 is light 0.214; stored 128 (128 / 255) is light 0.216
+  light 0.5 is stored as 0.7354, 187.52 of 255, 8 bits: 188</code></pre>
+<p>A stored 0.5 is only 0.214 of the light. To show half the light, the number must be 188.
+<dfn id="term-srgb-encoding" data-forms="sRGB curve|sRGB-encoded" data-def="The curve that turns an amount of light, 0 to 1, into the number stored for it, and back: a straight line near black and, above it, 1.055 times a power of 1/2.4, less 0.055. A stored 0.5 is 0.214 of the light; half the light is stored as 0.735 (188 of 255).">sRGB encoding</dfn>
+is the name for that curve, and every colour that goes to the screen through an <code>_UNORM</code> image needs it, written by the
+shader. Lesson 40's cube map faces were read as they are stored: there they were taken as numbers, not as light, and
+its lighting summed those numbers as if they were light. To sum light, they would be decoded first, or the faces
+uploaded as an <code>_SRGB</code> format (Step 5). That is this lesson's rule applied; Lesson 40's picture was not measured for it.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The curve, and the 2.2 shortcut</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The curve, and the 2.2 shortcut">
+<h3><span class="num">Step 2</span>The curve, and the 2.2 shortcut</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The sRGB standard (IEC 61966-2-1) defines the curve in two parts: for light <code>l</code> up to 0.0031308, the number is
+<code>12.92 l</code>; above it, <code>1.055 l^(1/2.4) - 0.055</code>. Decoding is the same backwards: up to 0.04045, <code>e / 12.92</code>; above,
+<code>((e + 0.055) / 1.055)^2.4</code>. A shortcut often seen is <code>pow(l, 1 / 2.2)</code>:</p>
+<div class="fig"><!-- diagram:l46-curve -->
+<svg viewBox="0 0 760 520" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-curve" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the number stored (up) for each amount of light (across), both from 0 to 1</text>
+  <line x1="70.0" y1="250.0" x2="470.0" y2="250.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="70.0" y1="250.0" x2="70.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="70.0" y="268" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <text x="64" y="254.0" text-anchor="end" font-size="11" fill="#2D3748">0</text>
+  <text x="270.0" y="268" text-anchor="middle" font-size="11" fill="#2D3748">0.5</text>
+  <text x="64" y="154.0" text-anchor="end" font-size="11" fill="#2D3748">0.5</text>
+  <text x="470.0" y="268" text-anchor="middle" font-size="11" fill="#2D3748">1</text>
+  <text x="64" y="54.0" text-anchor="end" font-size="11" fill="#2D3748">1</text>
+  <text x="270.0" y="286" text-anchor="middle" font-size="11" fill="#718096">light</text>
+  <polyline points="70.0,250.0 72.0,237.8 74.0,230.0 76.0,224.3 78.0,219.7 80.0,215.6 82.0,212.1 84.0,208.8 86.0,205.8 88.0,203.0 90.0,200.4 92.0,198.0 94.0,195.7 96.0,193.4 98.0,191.3 100.0,189.3 102.0,187.3 104.0,185.5 106.0,183.6 108.0,181.9 110.0,180.2 112.0,178.5 114.0,176.9 116.0,175.3 118.0,173.8 120.0,172.3 122.0,170.8 124.0,169.4 126.0,168.0 128.0,166.6 130.0,165.3 132.0,164.0 134.0,162.7 136.0,161.4 138.0,160.2 140.0,158.9 142.0,157.7 144.0,156.5 146.0,155.4 148.0,154.2 150.0,153.1 152.0,152.0 154.0,150.9 156.0,149.8 158.0,148.7 160.0,147.7 162.0,146.6 164.0,145.6 166.0,144.6 168.0,143.6 170.0,142.6 172.0,141.6 174.0,140.6 176.0,139.7 178.0,138.7 180.0,137.8 182.0,136.9 184.0,135.9 186.0,135.0 188.0,134.1 190.0,133.2 192.0,132.4 194.0,131.5 196.0,130.6 198.0,129.8 200.0,128.9 202.0,128.1 204.0,127.2 206.0,126.4 208.0,125.6 210.0,124.8 212.0,124.0 214.0,123.1 216.0,122.4 218.0,121.6 220.0,120.8 222.0,120.0 224.0,119.2 226.0,118.5 228.0,117.7 230.0,117.0 232.0,116.2 234.0,115.5 236.0,114.7 238.0,114.0 240.0,113.3 242.0,112.6 244.0,111.8 246.0,111.1 248.0,110.4 250.0,109.7 252.0,109.0 254.0,108.3 256.0,107.6 258.0,107.0 260.0,106.3 262.0,105.6 264.0,104.9 266.0,104.3 268.0,103.6 270.0,102.9 272.0,102.3 274.0,101.6 276.0,101.0 278.0,100.3 280.0,99.7 282.0,99.0 284.0,98.4 286.0,97.8 288.0,97.1 290.0,96.5 292.0,95.9 294.0,95.3 296.0,94.7 298.0,94.1 300.0,93.5 302.0,92.8 304.0,92.2 306.0,91.6 308.0,91.0 310.0,90.5 312.0,89.9 314.0,89.3 316.0,88.7 318.0,88.1 320.0,87.5 322.0,86.9 324.0,86.4 326.0,85.8 328.0,85.2 330.0,84.7 332.0,84.1 334.0,83.5 336.0,83.0 338.0,82.4 340.0,81.9 342.0,81.3 344.0,80.8 346.0,80.2 348.0,79.7 350.0,79.1 352.0,78.6 354.0,78.1 356.0,77.5 358.0,77.0 360.0,76.5 362.0,75.9 364.0,75.4 366.0,74.9 368.0,74.4 370.0,73.8 372.0,73.3 374.0,72.8 376.0,72.3 378.0,71.8 380.0,71.3 382.0,70.8 384.0,70.2 386.0,69.7 388.0,69.2 390.0,68.7 392.0,68.2 394.0,67.7 396.0,67.2 398.0,66.7 400.0,66.3 402.0,65.8 404.0,65.3 406.0,64.8 408.0,64.3 410.0,63.8 412.0,63.3 414.0,62.9 416.0,62.4 418.0,61.9 420.0,61.4 422.0,60.9 424.0,60.5 426.0,60.0 428.0,59.5 430.0,59.1 432.0,58.6 434.0,58.1 436.0,57.7 438.0,57.2 440.0,56.7 442.0,56.3 444.0,55.8 446.0,55.4 448.0,54.9 450.0,54.5 452.0,54.0 454.0,53.6 456.0,53.1 458.0,52.7 460.0,52.2 462.0,51.8 464.0,51.3 466.0,50.9 468.0,50.4 470.0,50.0" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <polyline points="70.0,250.0 72.0,232.0 74.0,225.3 76.0,220.4 78.0,216.2 80.0,212.6 82.0,209.4 84.0,206.4 86.0,203.7 88.0,201.2 90.0,198.8 92.0,196.5 94.0,194.3 96.0,192.3 98.0,190.3 100.0,188.4 102.0,186.5 104.0,184.8 106.0,183.1 108.0,181.4 110.0,179.8 112.0,178.2 114.0,176.7 116.0,175.2 118.0,173.7 120.0,172.3 122.0,170.9 124.0,169.5 126.0,168.2 128.0,166.9 130.0,165.6 132.0,164.3 134.0,163.1 136.0,161.8 138.0,160.6 140.0,159.4 142.0,158.3 144.0,157.1 146.0,156.0 148.0,154.9 150.0,153.8 152.0,152.7 154.0,151.6 156.0,150.6 158.0,149.5 160.0,148.5 162.0,147.5 164.0,146.4 166.0,145.5 168.0,144.5 170.0,143.5 172.0,142.5 174.0,141.6 176.0,140.6 178.0,139.7 180.0,138.8 182.0,137.9 184.0,137.0 186.0,136.1 188.0,135.2 190.0,134.3 192.0,133.4 194.0,132.6 196.0,131.7 198.0,130.8 200.0,130.0 202.0,129.2 204.0,128.3 206.0,127.5 208.0,126.7 210.0,125.9 212.0,125.1 214.0,124.3 216.0,123.5 218.0,122.7 220.0,121.9 222.0,121.2 224.0,120.4 226.0,119.6 228.0,118.9 230.0,118.1 232.0,117.4 234.0,116.6 236.0,115.9 238.0,115.2 240.0,114.4 242.0,113.7 244.0,113.0 246.0,112.3 248.0,111.6 250.0,110.9 252.0,110.2 254.0,109.5 256.0,108.8 258.0,108.1 260.0,107.4 262.0,106.7 264.0,106.1 266.0,105.4 268.0,104.7 270.0,104.1 272.0,103.4 274.0,102.7 276.0,102.1 278.0,101.4 280.0,100.8 282.0,100.1 284.0,99.5 286.0,98.9 288.0,98.2 290.0,97.6 292.0,97.0 294.0,96.3 296.0,95.7 298.0,95.1 300.0,94.5 302.0,93.9 304.0,93.3 306.0,92.6 308.0,92.0 310.0,91.4 312.0,90.8 314.0,90.2 316.0,89.7 318.0,89.1 320.0,88.5 322.0,87.9 324.0,87.3 326.0,86.7 328.0,86.1 330.0,85.6 332.0,85.0 334.0,84.4 336.0,83.9 338.0,83.3 340.0,82.7 342.0,82.2 344.0,81.6 346.0,81.0 348.0,80.5 350.0,79.9 352.0,79.4 354.0,78.8 356.0,78.3 358.0,77.7 360.0,77.2 362.0,76.7 364.0,76.1 366.0,75.6 368.0,75.0 370.0,74.5 372.0,74.0 374.0,73.5 376.0,72.9 378.0,72.4 380.0,71.9 382.0,71.4 384.0,70.8 386.0,70.3 388.0,69.8 390.0,69.3 392.0,68.8 394.0,68.3 396.0,67.8 398.0,67.3 400.0,66.7 402.0,66.2 404.0,65.7 406.0,65.2 408.0,64.7 410.0,64.2 412.0,63.7 414.0,63.3 416.0,62.8 418.0,62.3 420.0,61.8 422.0,61.3 424.0,60.8 426.0,60.3 428.0,59.8 430.0,59.4 432.0,58.9 434.0,58.4 436.0,57.9 438.0,57.4 440.0,57.0 442.0,56.5 444.0,56.0 446.0,55.5 448.0,55.1 450.0,54.6 452.0,54.1 454.0,53.7 456.0,53.2 458.0,52.7 460.0,52.3 462.0,51.8 464.0,51.4 466.0,50.9 468.0,50.5 470.0,50.0" fill="none" stroke="#C53030" stroke-width="2" stroke-dasharray="5 4"/>
+  <polyline points="70.0,250.0 72.0,249.0 74.0,248.0 76.0,247.0 78.0,246.0 80.0,245.0 82.0,244.0 84.0,243.0 86.0,242.0 88.0,241.0 90.0,240.0 92.0,239.0 94.0,238.0 96.0,237.0 98.0,236.0 100.0,235.0 102.0,234.0 104.0,233.0 106.0,232.0 108.0,231.0 110.0,230.0 112.0,229.0 114.0,228.0 116.0,227.0 118.0,226.0 120.0,225.0 122.0,224.0 124.0,223.0 126.0,222.0 128.0,221.0 130.0,220.0 132.0,219.0 134.0,218.0 136.0,217.0 138.0,216.0 140.0,215.0 142.0,214.0 144.0,213.0 146.0,212.0 148.0,211.0 150.0,210.0 152.0,209.0 154.0,208.0 156.0,207.0 158.0,206.0 160.0,205.0 162.0,204.0 164.0,203.0 166.0,202.0 168.0,201.0 170.0,200.0 172.0,199.0 174.0,198.0 176.0,197.0 178.0,196.0 180.0,195.0 182.0,194.0 184.0,193.0 186.0,192.0 188.0,191.0 190.0,190.0 192.0,189.0 194.0,188.0 196.0,187.0 198.0,186.0 200.0,185.0 202.0,184.0 204.0,183.0 206.0,182.0 208.0,181.0 210.0,180.0 212.0,179.0 214.0,178.0 216.0,177.0 218.0,176.0 220.0,175.0 222.0,174.0 224.0,173.0 226.0,172.0 228.0,171.0 230.0,170.0 232.0,169.0 234.0,168.0 236.0,167.0 238.0,166.0 240.0,165.0 242.0,164.0 244.0,163.0 246.0,162.0 248.0,161.0 250.0,160.0 252.0,159.0 254.0,158.0 256.0,157.0 258.0,156.0 260.0,155.0 262.0,154.0 264.0,153.0 266.0,152.0 268.0,151.0 270.0,150.0 272.0,149.0 274.0,148.0 276.0,147.0 278.0,146.0 280.0,145.0 282.0,144.0 284.0,143.0 286.0,142.0 288.0,141.0 290.0,140.0 292.0,139.0 294.0,138.0 296.0,137.0 298.0,136.0 300.0,135.0 302.0,134.0 304.0,133.0 306.0,132.0 308.0,131.0 310.0,130.0 312.0,129.0 314.0,128.0 316.0,127.0 318.0,126.0 320.0,125.0 322.0,124.0 324.0,123.0 326.0,122.0 328.0,121.0 330.0,120.0 332.0,119.0 334.0,118.0 336.0,117.0 338.0,116.0 340.0,115.0 342.0,114.0 344.0,113.0 346.0,112.0 348.0,111.0 350.0,110.0 352.0,109.0 354.0,108.0 356.0,107.0 358.0,106.0 360.0,105.0 362.0,104.0 364.0,103.0 366.0,102.0 368.0,101.0 370.0,100.0 372.0,99.0 374.0,98.0 376.0,97.0 378.0,96.0 380.0,95.0 382.0,94.0 384.0,93.0 386.0,92.0 388.0,91.0 390.0,90.0 392.0,89.0 394.0,88.0 396.0,87.0 398.0,86.0 400.0,85.0 402.0,84.0 404.0,83.0 406.0,82.0 408.0,81.0 410.0,80.0 412.0,79.0 414.0,78.0 416.0,77.0 418.0,76.0 420.0,75.0 422.0,74.0 424.0,73.0 426.0,72.0 428.0,71.0 430.0,70.0 432.0,69.0 434.0,68.0 436.0,67.0 438.0,66.0 440.0,65.0 442.0,64.0 444.0,63.0 446.0,62.0 448.0,61.0 450.0,60.0 452.0,59.0 454.0,58.0 456.0,57.0 458.0,56.0 460.0,55.0 462.0,54.0 464.0,53.0 466.0,52.0 468.0,51.0 470.0,50.0" fill="none" stroke="#718096" stroke-width="2"/>
+  <line x1="270.0" y1="250" x2="270.0" y2="102.9" stroke="#2D3748" stroke-dasharray="3 3"/>
+  <line x1="70" y1="102.9" x2="270.0" y2="102.9" stroke="#2D3748" stroke-dasharray="3 3"/>
+  <text x="500" y="80" text-anchor="start" font-size="12" font-weight="600" fill="#2F855A">green: the sRGB curve</text>
+  <text x="500" y="98" text-anchor="start" font-size="11" fill="#2D3748">light 0.5 is stored as 0.735 (188)</text>
+  <text x="500" y="130" text-anchor="start" font-size="12" font-weight="600" fill="#C53030">red, dashed: pow(light, 1 / 2.2)</text>
+  <text x="500" y="148" text-anchor="start" font-size="11" fill="#2D3748">close, but not the curve: up to 8 of</text>
+  <text x="500" y="164" text-anchor="start" font-size="11" fill="#2D3748">255 apart, near black</text>
+  <text x="500" y="196" text-anchor="start" font-size="12" font-weight="600" fill="#718096">grey: the number is the light</text>
+  <text x="500" y="214" text-anchor="start" font-size="11" fill="#2D3748">what a shader that does not encode</text>
+  <text x="500" y="230" text-anchor="start" font-size="11" fill="#2D3748">writes: too dark on the screen</text>
+  <text x="20" y="312" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">near black, closer: light 0 to 0.02 across, the number stored 0 to 0.2 up</text>
+  <line x1="70.0" y1="480.0" x2="470.0" y2="480.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="70.0" y1="480.0" x2="70.0" y2="340.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="70.0" y="498" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <text x="270.0" y="498" text-anchor="middle" font-size="11" fill="#2D3748">0.01</text>
+  <text x="470.0" y="498" text-anchor="middle" font-size="11" fill="#2D3748">0.02</text>
+  <text x="64" y="484.0" text-anchor="end" font-size="11" fill="#2D3748">0</text>
+  <text x="64" y="414.0" text-anchor="end" font-size="11" fill="#2D3748">0.1</text>
+  <text x="64" y="344.0" text-anchor="end" font-size="11" fill="#2D3748">0.2</text>
+  <polyline points="70.0,480.0 72.0,479.1 74.0,478.2 76.0,477.3 78.0,476.4 80.0,475.5 82.0,474.6 84.0,473.7 86.0,472.8 88.0,471.9 90.0,471.0 92.0,470.1 94.0,469.1 96.0,468.2 98.0,467.3 100.0,466.4 102.0,465.5 104.0,464.6 106.0,463.7 108.0,462.8 110.0,461.9 112.0,461.0 114.0,460.1 116.0,459.2 118.0,458.3 120.0,457.4 122.0,456.5 124.0,455.6 126.0,454.7 128.0,453.8 130.0,452.9 132.0,452.0 134.0,451.1 136.0,450.2 138.0,449.3 140.0,448.5 142.0,447.7 144.0,446.9 146.0,446.1 148.0,445.3 150.0,444.5 152.0,443.7 154.0,443.0 156.0,442.2 158.0,441.5 160.0,440.8 162.0,440.1 164.0,439.4 166.0,438.7 168.0,438.0 170.0,437.3 172.0,436.6 174.0,436.0 176.0,435.3 178.0,434.6 180.0,434.0 182.0,433.4 184.0,432.7 186.0,432.1 188.0,431.5 190.0,430.9 192.0,430.3 194.0,429.7 196.0,429.1 198.0,428.5 200.0,427.9 202.0,427.3 204.0,426.8 206.0,426.2 208.0,425.6 210.0,425.1 212.0,424.5 214.0,424.0 216.0,423.4 218.0,422.9 220.0,422.3 222.0,421.8 224.0,421.3 226.0,420.8 228.0,420.2 230.0,419.7 232.0,419.2 234.0,418.7 236.0,418.2 238.0,417.7 240.0,417.2 242.0,416.7 244.0,416.2 246.0,415.7 248.0,415.2 250.0,414.8 252.0,414.3 254.0,413.8 256.0,413.3 258.0,412.9 260.0,412.4 262.0,411.9 264.0,411.5 266.0,411.0 268.0,410.6 270.0,410.1 272.0,409.7 274.0,409.2 276.0,408.8 278.0,408.3 280.0,407.9 282.0,407.4 284.0,407.0 286.0,406.6 288.0,406.1 290.0,405.7 292.0,405.3 294.0,404.9 296.0,404.4 298.0,404.0 300.0,403.6 302.0,403.2 304.0,402.8 306.0,402.4 308.0,402.0 310.0,401.5 312.0,401.1 314.0,400.7 316.0,400.3 318.0,399.9 320.0,399.5 322.0,399.1 324.0,398.8 326.0,398.4 328.0,398.0 330.0,397.6 332.0,397.2 334.0,396.8 336.0,396.4 338.0,396.0 340.0,395.7 342.0,395.3 344.0,394.9 346.0,394.5 348.0,394.2 350.0,393.8 352.0,393.4 354.0,393.1 356.0,392.7 358.0,392.3 360.0,392.0 362.0,391.6 364.0,391.2 366.0,390.9 368.0,390.5 370.0,390.2 372.0,389.8 374.0,389.4 376.0,389.1 378.0,388.7 380.0,388.4 382.0,388.0 384.0,387.7 386.0,387.3 388.0,387.0 390.0,386.7 392.0,386.3 394.0,386.0 396.0,385.6 398.0,385.3 400.0,385.0 402.0,384.6 404.0,384.3 406.0,383.9 408.0,383.6 410.0,383.3 412.0,383.0 414.0,382.6 416.0,382.3 418.0,382.0 420.0,381.6 422.0,381.3 424.0,381.0 426.0,380.7 428.0,380.3 430.0,380.0 432.0,379.7 434.0,379.4 436.0,379.1 438.0,378.7 440.0,378.4 442.0,378.1 444.0,377.8 446.0,377.5 448.0,377.2 450.0,376.9 452.0,376.6 454.0,376.2 456.0,375.9 458.0,375.6 460.0,375.3 462.0,375.0 464.0,374.7 466.0,374.4 468.0,374.1 470.0,373.8" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <polyline points="70.0,480.0 72.0,469.4 74.0,465.4 76.0,462.5 78.0,460.0 80.0,457.9 82.0,456.0 84.0,454.2 86.0,452.6 88.0,451.1 90.0,449.7 92.0,448.4 94.0,447.1 96.0,445.9 98.0,444.7 100.0,443.6 102.0,442.5 104.0,441.4 106.0,440.4 108.0,439.4 110.0,438.5 112.0,437.5 114.0,436.6 116.0,435.8 118.0,434.9 120.0,434.0 122.0,433.2 124.0,432.4 126.0,431.6 128.0,430.8 130.0,430.1 132.0,429.3 134.0,428.6 136.0,427.9 138.0,427.2 140.0,426.4 142.0,425.8 144.0,425.1 146.0,424.4 148.0,423.7 150.0,423.1 152.0,422.5 154.0,421.8 156.0,421.2 158.0,420.6 160.0,420.0 162.0,419.4 164.0,418.8 166.0,418.2 168.0,417.6 170.0,417.0 172.0,416.5 174.0,415.9 176.0,415.3 178.0,414.8 180.0,414.2 182.0,413.7 184.0,413.2 186.0,412.6 188.0,412.1 190.0,411.6 192.0,411.1 194.0,410.6 196.0,410.0 198.0,409.5 200.0,409.0 202.0,408.6 204.0,408.1 206.0,407.6 208.0,407.1 210.0,406.6 212.0,406.1 214.0,405.7 216.0,405.2 218.0,404.7 220.0,404.3 222.0,403.8 224.0,403.4 226.0,402.9 228.0,402.5 230.0,402.0 232.0,401.6 234.0,401.1 236.0,400.7 238.0,400.3 240.0,399.8 242.0,399.4 244.0,399.0 246.0,398.6 248.0,398.2 250.0,397.7 252.0,397.3 254.0,396.9 256.0,396.5 258.0,396.1 260.0,395.7 262.0,395.3 264.0,394.9 266.0,394.5 268.0,394.1 270.0,393.7 272.0,393.3 274.0,392.9 276.0,392.5 278.0,392.1 280.0,391.8 282.0,391.4 284.0,391.0 286.0,390.6 288.0,390.3 290.0,389.9 292.0,389.5 294.0,389.1 296.0,388.8 298.0,388.4 300.0,388.0 302.0,387.7 304.0,387.3 306.0,387.0 308.0,386.6 310.0,386.2 312.0,385.9 314.0,385.5 316.0,385.2 318.0,384.8 320.0,384.5 322.0,384.1 324.0,383.8 326.0,383.5 328.0,383.1 330.0,382.8 332.0,382.4 334.0,382.1 336.0,381.8 338.0,381.4 340.0,381.1 342.0,380.8 344.0,380.4 346.0,380.1 348.0,379.8 350.0,379.4 352.0,379.1 354.0,378.8 356.0,378.5 358.0,378.1 360.0,377.8 362.0,377.5 364.0,377.2 366.0,376.9 368.0,376.6 370.0,376.2 372.0,375.9 374.0,375.6 376.0,375.3 378.0,375.0 380.0,374.7 382.0,374.4 384.0,374.1 386.0,373.8 388.0,373.5 390.0,373.1 392.0,372.8 394.0,372.5 396.0,372.2 398.0,371.9 400.0,371.6 402.0,371.3 404.0,371.0 406.0,370.8 408.0,370.5 410.0,370.2 412.0,369.9 414.0,369.6 416.0,369.3 418.0,369.0 420.0,368.7 422.0,368.4 424.0,368.1 426.0,367.8 428.0,367.6 430.0,367.3 432.0,367.0 434.0,366.7 436.0,366.4 438.0,366.1 440.0,365.9 442.0,365.6 444.0,365.3 446.0,365.0 448.0,364.7 450.0,364.5 452.0,364.2 454.0,363.9 456.0,363.6 458.0,363.4 460.0,363.1 462.0,362.8 464.0,362.5 466.0,362.3 468.0,362.0 470.0,361.7" fill="none" stroke="#C53030" stroke-width="2" stroke-dasharray="5 4"/>
+  <polyline points="70.0,480.0 72.0,479.9 74.0,479.9 76.0,479.8 78.0,479.7 80.0,479.6 82.0,479.6 84.0,479.5 86.0,479.4 88.0,479.4 90.0,479.3 92.0,479.2 94.0,479.2 96.0,479.1 98.0,479.0 100.0,478.9 102.0,478.9 104.0,478.8 106.0,478.7 108.0,478.7 110.0,478.6 112.0,478.5 114.0,478.5 116.0,478.4 118.0,478.3 120.0,478.2 122.0,478.2 124.0,478.1 126.0,478.0 128.0,478.0 130.0,477.9 132.0,477.8 134.0,477.8 136.0,477.7 138.0,477.6 140.0,477.6 142.0,477.5 144.0,477.4 146.0,477.3 148.0,477.3 150.0,477.2 152.0,477.1 154.0,477.1 156.0,477.0 158.0,476.9 160.0,476.9 162.0,476.8 164.0,476.7 166.0,476.6 168.0,476.6 170.0,476.5 172.0,476.4 174.0,476.4 176.0,476.3 178.0,476.2 180.0,476.1 182.0,476.1 184.0,476.0 186.0,475.9 188.0,475.9 190.0,475.8 192.0,475.7 194.0,475.7 196.0,475.6 198.0,475.5 200.0,475.4 202.0,475.4 204.0,475.3 206.0,475.2 208.0,475.2 210.0,475.1 212.0,475.0 214.0,475.0 216.0,474.9 218.0,474.8 220.0,474.8 222.0,474.7 224.0,474.6 226.0,474.5 228.0,474.5 230.0,474.4 232.0,474.3 234.0,474.3 236.0,474.2 238.0,474.1 240.0,474.1 242.0,474.0 244.0,473.9 246.0,473.8 248.0,473.8 250.0,473.7 252.0,473.6 254.0,473.6 256.0,473.5 258.0,473.4 260.0,473.4 262.0,473.3 264.0,473.2 266.0,473.1 268.0,473.1 270.0,473.0 272.0,472.9 274.0,472.9 276.0,472.8 278.0,472.7 280.0,472.6 282.0,472.6 284.0,472.5 286.0,472.4 288.0,472.4 290.0,472.3 292.0,472.2 294.0,472.2 296.0,472.1 298.0,472.0 300.0,471.9 302.0,471.9 304.0,471.8 306.0,471.7 308.0,471.7 310.0,471.6 312.0,471.5 314.0,471.5 316.0,471.4 318.0,471.3 320.0,471.2 322.0,471.2 324.0,471.1 326.0,471.0 328.0,471.0 330.0,470.9 332.0,470.8 334.0,470.8 336.0,470.7 338.0,470.6 340.0,470.6 342.0,470.5 344.0,470.4 346.0,470.3 348.0,470.3 350.0,470.2 352.0,470.1 354.0,470.1 356.0,470.0 358.0,469.9 360.0,469.9 362.0,469.8 364.0,469.7 366.0,469.6 368.0,469.6 370.0,469.5 372.0,469.4 374.0,469.4 376.0,469.3 378.0,469.2 380.0,469.1 382.0,469.1 384.0,469.0 386.0,468.9 388.0,468.9 390.0,468.8 392.0,468.7 394.0,468.7 396.0,468.6 398.0,468.5 400.0,468.4 402.0,468.4 404.0,468.3 406.0,468.2 408.0,468.2 410.0,468.1 412.0,468.0 414.0,468.0 416.0,467.9 418.0,467.8 420.0,467.8 422.0,467.7 424.0,467.6 426.0,467.5 428.0,467.5 430.0,467.4 432.0,467.3 434.0,467.3 436.0,467.2 438.0,467.1 440.0,467.1 442.0,467.0 444.0,466.9 446.0,466.8 448.0,466.8 450.0,466.7 452.0,466.6 454.0,466.6 456.0,466.5 458.0,466.4 460.0,466.4 462.0,466.3 464.0,466.2 466.0,466.1 468.0,466.1 470.0,466.0" fill="none" stroke="#718096" stroke-width="2"/>
+  <circle cx="148.4" cy="444.3" r="4" fill="#2F855A"/>
+  <circle cx="148.4" cy="422.4" r="4" fill="#C53030"/>
+  <line x1="148.4" y1="480" x2="148.4" y2="422.4" stroke="#2D3748" stroke-dasharray="3 3"/>
+  <text x="500" y="380" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">at light 1/255 (the dotted line):</text>
+  <text x="500" y="398" text-anchor="start" font-size="11" fill="#2D3748">the curve stores 13 (green dot),</text>
+  <text x="500" y="414" text-anchor="start" font-size="11" fill="#2D3748">the shortcut 21 (red dot)</text>
+  <text x="500" y="446" text-anchor="start" font-size="11" fill="#2D3748">the straight line of the curve ends</text>
+  <text x="500" y="462" text-anchor="start" font-size="11" fill="#2D3748">at light 0.0031308, left of the dots</text>
+</svg></div>
+<pre><code>  pow(light, 1 / 2.2) minus the curve, lights 0/255 to 255/255: -2 to +8, most at 1/255
+    there: the curve 13, the shortcut 21
+  the parts meet: light 0.0031308 is 0.040449936 on the line, 0.040449907 on the power;
+    stored 0.04045 is light 0.003130805 on the line, 0.003130807 on the power</code></pre>
+<p>Over the 256 levels of light from 0/255 to 255/255, the shortcut is from 2 below to 8 above the curve, most near black:
+at light 1/255 the curve stores 13 and the shortcut 21 (the close-up in the figure). At the join, light 0.0031308, the
+line and the power give the same number to within 0.00000003, and decoding at 0.04045 they agree as closely.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Why store anything but light</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Why store anything but light">
+<h3><span class="num">Step 3</span>Why store anything but light</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Eight bits give 256 numbers. The curve spends them where they are needed:</p>
+<pre><code>  the light between stored 1 and 2: 0.000304; between 254 and 255: 0.008898
+  stored numbers below 128, that is light below 0.216: 128 of 256
+  stored as light, 8 bits would step by 1/255 = 0.003922 everywhere:
+    12.9 times the step from 1 to 2, and 0.44 of the step from 254 to 255</code></pre>
+<div class="fig"><!-- diagram:l46-steps -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-steps" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one step of the stored number, in light: in the dark, and in the bright</text>
+  <rect x="20" y="44" width="340" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="190.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">from 1 to 2</text>
+  <text x="190.0" y="86.3" text-anchor="middle" font-size="12" fill="#1A365D">light 0.000304 more</text>
+  <rect x="400" y="44" width="340" height="60" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="570.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">from 254 to 255</text>
+  <text x="570.0" y="86.3" text-anchor="middle" font-size="12" fill="#652B19">light 0.008898 more: 29 times as much</text>
+  <text x="20" y="136" text-anchor="start" font-size="12" fill="#2D3748">The encoding spends its 256 numbers unevenly: 128 of them, half, on the darkest 0.216 of the light.</text>
+  <text x="20" y="154" text-anchor="start" font-size="12" fill="#2D3748">Stored as light itself, 8 bits would step by 1/255 = 0.0039 everywhere: 13 times the curve&#x27;s step from</text>
+  <text x="20" y="172" text-anchor="start" font-size="12" fill="#2D3748">1 to 2, and 0.44 of its step from 254 to 255.</text>
+</svg></div>
+<p>One step near black is 0.0003 of the light; one step at the top is 0.0089, 29 times as much. Half the numbers go to the
+darkest 0.216 of the light. Stored as light, every step would be 1/255: 13 times the curve's step near black, and 0.44
+of its step at the top. Why that is the right place, how the eye sees steps in the dark, is not something this
+course measured; what is measured is that it is where the curve puts them.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Mixing numbers and mixing light</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Mixing numbers and mixing light">
+<h3><span class="num">Step 4</span>Mixing numbers and mixing light</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Blending (Lesson 44), filtering a texture, averaging samples (Lesson 45): each is a mix of colours, and the light is
+what mixes. A mix done on the stored numbers is a different answer:</p>
+<pre><code>  1,000,000 random mixes of two stored numbers, as numbers minus as light: from -73 to 0
+  red and green half and half: as numbers 128 128 0, as light 188 188 0</code></pre>
+<div class="fig"><!-- diagram:l46-mix -->
+<svg viewBox="0 0 760 218" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-mix" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">red and green, half and half</text>
+  <rect x="20" y="44" width="340" height="76" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="190.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">as stored numbers</text>
+  <text x="190.0" y="86.3" text-anchor="middle" font-size="12" fill="#742A2A">mix(red, green, 0.5) = 0.5 0.5 0</text>
+  <text x="190.0" y="102.3" text-anchor="middle" font-size="12" fill="#742A2A">shown as light 0.214 0.214 0: dark</text>
+  <rect x="400" y="44" width="340" height="76" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="570.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">as light</text>
+  <text x="570.0" y="86.3" text-anchor="middle" font-size="12" fill="#1C4532">decode, mix, encode</text>
+  <text x="570.0" y="102.3" text-anchor="middle" font-size="12" fill="#1C4532">light 0.5 0.5 0, stored 188 188 0</text>
+  <text x="20" y="150" text-anchor="start" font-size="12" fill="#2D3748">The curve bends one way everywhere, so mixing the numbers always comes out darker than mixing the light,</text>
+  <text x="20" y="168" text-anchor="start" font-size="12" fill="#2D3748">or the same: never brighter (1,000,000 random mixes, above). Blending, filtering and averaging samples are</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">all mixing, and are right only on light.</text>
+</svg></div>
+<p>In a million random mixes of two stored numbers, the mix of numbers was never brighter than the mix of light, and up
+to 73 of 255 darker. Red and green half and half is 128 128 0 mixed as numbers, a dark olive, and 188 188 0 mixed as
+light. So: decode, mix, encode.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What an _SRGB format does</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What an _SRGB format does">
+<h3><span class="num">Step 5</span>What an _SRGB format does</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>An image of an <code>_SRGB</code> format, <code>R8G8B8A8_SRGB</code> say, holds encoded numbers, and the GPU does the curve for you at its
+edges. Measured on the course's software GPU, lavapipe (llvmpipe; Vulkan 1.4.318), with the reference engine and the
+validation layer, version 1.4.357, which reported no error (the last line); no hardware GPU was measured. Beside
+<code>R8G8B8A8_UNORM</code>: a clear, then a draw of white at alpha 0.5 blended with Lesson 21's <code>AlphaBlend</code> over black.
+Each image's bytes were copied out as they are, "stored", and the image was also blitted into an <code>_UNORM</code> one and that
+copied out, "blitted":</p>
+<pre><code>== pixel (8, 8) as stored (r g b a), and after a blit into R8G8B8A8_UNORM
+  _UNORM  cleared to 0.5                 stored 128 128 128 255   blitted 128 128 128 255
+  _UNORM  cleared to 0.214041            stored  55  55  55 255   blitted  55  55  55 255
+  _UNORM  white at alpha 0.5 over black  stored 128 128 128 255   blitted 128 128 128 255
+  _SRGB   cleared to 0.5                 stored 188 188 188 255   blitted 128 128 128 255
+  _SRGB   cleared to 0.214041            stored 127 127 127 255   blitted  54  54  54 255
+  _SRGB   white at alpha 0.5 over black  stored 187 187 187 255   blitted 127 127 127 255
+  validation errors: 0</code></pre>
+<div class="fig"><!-- diagram:l46-srgb -->
+<svg viewBox="0 0 760 236" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-srgb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">an image of an _SRGB format holds encoded numbers, and the GPU converts at its edges</text>
+  <rect x="20" y="46" width="220" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="130.0" y="70.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">written (a draw, a clear)</text>
+  <text x="130.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">light in, encoded on the way</text>
+  <text x="130.0" y="100.0" text-anchor="middle" font-size="11" fill="#1A365D">0.5 is stored as 188</text>
+  <rect x="270" y="46" width="220" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="70.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">blended</text>
+  <text x="380.0" y="85.0" text-anchor="middle" font-size="11" fill="#1C4532">what is there is decoded,</text>
+  <text x="380.0" y="100.0" text-anchor="middle" font-size="11" fill="#1C4532">mixed as light, encoded again</text>
+  <rect x="520" y="46" width="220" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="630.0" y="70.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">read (sampled, blitted)</text>
+  <text x="630.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">decoded on the way out</text>
+  <text x="630.0" y="100.0" text-anchor="middle" font-size="11" fill="#1A365D">188 is read as 0.5</text>
+  <rect x="20" y="140" width="720" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="167.0" text-anchor="middle" font-size="11" fill="#2D3748">an _UNORM image converts nothing: the numbers are the shader&#x27;s own, encoded or not</text>
+  <text x="20" y="216" text-anchor="start" font-size="12" fill="#2D3748">By the same rules (not measured here), an _SRGB swapchain image encodes what the shader writes.</text>
+</svg></div>
+<p>Cleared to 0.5, the <code>_SRGB</code> image stores 188: written as light, encoded on the way in. The blend of white at 0.5 over
+black stores 187: the black already there was decoded, the two mixed as light, the result encoded again (the <code>_UNORM</code>
+image mixes the numbers: 128). It is 187, not the clear's 188. Worked out exactly, the blend is light 0.5, 187.52 of
+255, which rounds to 188; but that is only 0.02 above the edge between the two, and the GPU's blend came out below it.
+Why, and how much error the Vulkan specification allows here, was not checked. Blitted into an <code>_UNORM</code> image, 188 comes out as 128: decoded on the way out,
+0.5 of the light, then stored in the <code>_UNORM</code> image as the number 0.5.</p>
+<p>The two rows cleared to 0.214041, about the light of a stored 0.5, show what rounding does to a number that falls
+just under a half. The <code>_UNORM</code> image stores 55 (0.214 is 54.58 of 255). The <code>_SRGB</code> image encodes it to 127.49996, just under 127.5, and stores 127; 127
+decodes to 54.12 of 255, so the blit gives 54, one less than the <code>_UNORM</code> image's 55:</p>
+<pre><code>  light 0.214041 (stored 0.5 is 0.2140411) encodes to 127.49996 of 255;
+    127 decodes to 54.12 of 255</code></pre>
+<p>So a round trip through 8 bits can come back one step off where the number falls near the half. A texture of an
+<code>_SRGB</code> format is decoded when it is sampled the same way, by the Vulkan specification (1.4.357, "Image Reads":
+"sRGB to linear conversion is performed on the converted (R,G,B) components"); sampling was not measured here. And by
+the same rules (a swapchain image was not measured here), that is what Lesson 36's <code>_SRGB</code> swapchain format does on
+write: the shader writes light, and the screen gets numbers. Alpha is never encoded: the Vulkan specification (1.4.357,
+"Blending") says "The value of A is never sRGB encoded". (Every alpha stored here is 255, the number 1: <code>AlphaBlend</code> adds the drawn 0.5 to
+half of the 1 already there. The curve leaves 1 as it is, so this measurement cannot show it.)</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Looking at the picture</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Looking at the picture">
+<h3><span class="num">Step 6</span>Looking at the picture</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>This lesson's picture (Step 7 shows it; it is also at the top of the page) has black and white stripes a pixel wide
+beside a solid grey: at its own size, the stripes give half the light, and the grey that matches them is 188, not 128.
+A browser that smooths the picture mixes the stripes' numbers, not their light. Measured in Chromium run by a script,
+with no window and no screen: the script sets how many device pixels each page pixel gets, one (DPR 1) or two (DPR 2),
+and reads the pixels Chromium draws, on a plain page and on this lesson's page:</p>
+<pre><code>== the lesson's picture in Chromium (playwright): the second band, stripes and solid
+  shown on                 DPR   width  stripes   light   solid
+  a plain page, own size     1  512 px  0 255     0.500   188
+  a plain page, own size     2  512 px  63 191    0.285   188
+  a plain page, half size    1  256 px  127       0.212   188
+  this lesson page           1  514 px  0 255     0.500   188
+  this lesson page           2  514 px  0 255     0.500   188
+  this lesson page, narrow   1  354 px  0 255     0.545   188
+  (DPR: device pixels for each page pixel; width: in page pixels, with this page's
+   1-pixel border; light: the mean light of the stripes, decoded)</code></pre>
+<p>On a plain page, shown at half size, the stripes become 127, the number half way, 0.212 of the light: darker than the
+solid beside them. A plain page smooths the picture even at its own size when there are two device pixels for each
+page pixel, as on a high-density screen: the stripes become 63 and 191, 0.285 of the light instead of 0.5. This page draws its pictures pixel by
+pixel (<code>image-rendering: pixelated</code>), which mixes nothing: shrunk on a narrow screen, the stripes only become uneven in
+width, still black and white (0.545 of the light). So look at the picture here, from a little way off, and the stripes
+and the 188 beside them should look about the same. Whether they do on your screen depends on the screen too, and on the
+browser: only Chromium was measured.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The checks, measured</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · The checks, measured">
+<h3><span class="num">Step 7</span>The checks, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The lesson's picture, four bands from top to bottom: light from 0 to 1 across, encoded; the stripes, then light 0.5
+encoded, then the number 0.5; red to green mixed as light; the same mixed as numbers. Where the bands and the thirds
+are, and the seven pixels the checks read:</p>
+<div class="fig"><!-- diagram:l46-bands -->
+<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-bands" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the 512 by 256 picture, to scale: the bands, the thirds, and the pixels checked</text>
+  <rect x="20.0" y="40.0" width="512.0" height="64.0" rx="0" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="276" y="92" text-anchor="middle" font-size="11" fill="#2D3748">the ramp, encoded</text>
+  <text x="548" y="70" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 0: rows 0 to 63</text>
+  <text x="548" y="86" text-anchor="start" font-size="11" fill="#718096">the top quarter</text>
+  <rect x="20.0" y="104.0" width="512.0" height="64.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="548" y="134" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 1: rows 64 to 127</text>
+  <text x="548" y="150" text-anchor="start" font-size="11" fill="#718096">quarter 2 from the top</text>
+  <rect x="20.0" y="168.0" width="512.0" height="64.0" rx="0" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="276" y="220" text-anchor="middle" font-size="11" fill="#2D3748">red to green, mixed as light</text>
+  <text x="548" y="198" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 2: rows 128 to 191</text>
+  <text x="548" y="214" text-anchor="start" font-size="11" fill="#718096">quarter 3 from the top</text>
+  <rect x="20.0" y="232.0" width="512.0" height="64.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="276" y="284" text-anchor="middle" font-size="11" fill="#2D3748">red to green, mixed as numbers</text>
+  <text x="548" y="262" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 3: rows 192 to 255</text>
+  <text x="548" y="278" text-anchor="start" font-size="11" fill="#718096">quarter 4 from the top</text>
+  <line x1="190.7" y1="104.0" x2="190.7" y2="168.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="361.3" y1="104.0" x2="361.3" y2="168.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="105.33333333333333" y="156" text-anchor="middle" font-size="11" fill="#2D3748">stripes</text>
+  <text x="276.0" y="156" text-anchor="middle" font-size="11" fill="#2D3748">light 0.5, encoded</text>
+  <text x="446.66666666666663" y="156" text-anchor="middle" font-size="11" fill="#2D3748">the number 0.5</text>
+  <text x="194.66666666666666" y="117" text-anchor="start" font-size="10" fill="#2B6CB0">x 170.7</text>
+  <text x="365.3333333333333" y="117" text-anchor="start" font-size="10" fill="#2B6CB0">x 341.3</text>
+  <circle cx="20.5" cy="72.5" r="3" fill="#C53030"/>
+  <circle cx="22.5" cy="72.5" r="3" fill="#C53030"/>
+  <circle cx="276.5" cy="72.5" r="3" fill="#C53030"/>
+  <circle cx="104.5" cy="136.5" r="3" fill="#C53030"/>
+  <circle cx="105.5" cy="136.5" r="3" fill="#C53030"/>
+  <circle cx="276.5" cy="136.5" r="3" fill="#C53030"/>
+  <circle cx="276.5" cy="200.5" r="3" fill="#C53030"/>
+  <text x="37" y="76" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(0, 32) and (2, 32)</text>
+  <text x="285" y="76" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(256, 32)</text>
+  <text x="285" y="140" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(256, 96)</text>
+  <text x="285" y="204" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(256, 160)</text>
+  <text x="26" y="126" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(84, 96) and (85, 96)</text>
+  <text x="20" y="326" text-anchor="start" font-size="11" fill="#2D3748">red dots: the seven pixels the checks read. The thirds split the second band at x 170.7 and 341.3.</text>
+</svg></div>
+<figure class="render"><img src="images/46-right.png" width="512" height="256" alt="The lesson&#x27;s picture, top to bottom: a grey ramp from black to white; fine black and white stripes on the left third, a light grey in the middle third, a darker grey on the right third; red to green through a bright yellow; red to green through a dark olive."><figcaption>The lesson's picture, top to bottom: a grey ramp from black to white; fine black and white stripes on the left third, a light grey in the middle third, a darker grey on the right third; red to green through a bright yellow; red to green through a dark olive.</figcaption></figure>
+<p>The checks read seven pixels, each where the 7 pixels from 3 above to 3 below are one colour (a <code>*</code> would mark one
+that is not): the first column of the ramp, near black and at its middle; two neighbouring columns of the stripes, the
+middle third of the second band, and the middle of the third. At each, the lesson's picture and four wrong ones: no
+encoding at all, the 2.2 shortcut, the curve without its straight line near black ("no line"), and red and green mixed
+as numbers:</p>
+<pre><code>== the pixels the checks read (rgb), from the lesson's shader and from each wrong one
+   (a "*" after a pixel would mean the 7 pixels from 3 above to 3 below differ)
+  pixel       right             not encoded    pow 1 / 2.2        no line  mixed numbers
+  (  0,  32)    3   3   3        0   0   0     11  11  11      1   1   1      3   3   3
+  (  2,  32)   15  15  15        1   1   1     23  23  23     15  15  15     15  15  15
+  (256,  32)  188 188 188      128 128 128    186 186 186    188 188 188    188 188 188
+  ( 84,  96)    0   0   0        0   0   0      0   0   0      0   0   0      0   0   0
+  ( 85,  96)  255 255 255      255 255 255    255 255 255    255 255 255    255 255 255
+  (256,  96)  188 188 188      128 128 128    186 186 186    188 188 188    188 188 188
+  (256, 160)  187 188  35      127 128  26    186 186  37    187 188  35    127 128  26</code></pre>
+<p>How many pixels each wrong picture changes, of the 131,072, and three more: "no Decode", with <code>Decode</code> returning its
+number as it is, and the stripes worked out from the column's position without rounding it down ("no floor") or two
+pixels wide:</p>
+<pre><code>== pixels of each wrong picture that differ from the lesson's, of 131,072
+                       pixels  by at most  in the bands, 0 at the top (how many columns)
+  not encoded           76288          74  0 (510), 1 (170), 2 (512)
+  pow 1 / 2.2           69376           8  0 (407), 1 (170), 2 (507)
+  no line               22336           3  0 (1), 2 (348)
+  mixed numbers         32768          74  2 (512)
+  no Decode             32768          72  2 (512)
+  stripes, no floor      5504         128  1 (86)
+  stripes 2 wide         5504         255  1 (86)</code></pre>
+<p>Run through the checks, with an eighth that looks for <code>pow</code> in the SPIR-V:</p>
+<pre><code>== lesson46.spec on the right model, and on each wrong one
+  right                8 of 8 passing
+  not encoded          2 of 8 passing
+  pow 1 / 2.2          6 of 8 passing
+  no line              7 of 8 passing
+  mixed numbers        7 of 8 passing
+  no Decode            7 of 8 passing
+  stripes, no floor    7 of 8 passing
+  stripes 2 wide       7 of 8 passing</code></pre>
+<p>The curve without its straight line, <code>1.055 l^(1/2.4) - 0.055</code> all the way down, changes 22,336 pixels by at most 3 of
+255, in the first column of the top band and in 348 columns of the third. Only one check can tell: the first column of
+the ramp, where the line stores 3 and the power alone 1, and the check allows 1 either side. The two checks on the
+stripes are there for the two stripe mistakes, "no floor" and two pixels wide: each of those pictures has the lesson's
+colours at every other pixel the checks read. Without the line the curve misses 0:</p>
+<pre><code>  without the straight line, 1.055 l^(1/2.4) - 0.055 is 0 at light 0.000834,
+    with slope 27.5 there, and below 0 under it;
+    and its decode turns a stored 0 into light 0.000834</code></pre>
+<p>It is below 0 for light under 0.00083 (written out as 0), and a stored 0 decodes to light 0.00083, not black (Going
+deeper). "No Decode" changes 32,768 pixels, every pixel of band 2, and fails the check on band 2's middle: Step 9 says
+why.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The task</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The task">
+<h3><span class="num">Step 8</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw the four bands: light 0 to 1 across, encoded with the sRGB curve; then black and white stripes a pixel wide,
+light 0.5 encoded, and the number 0.5, a third each; then <code>kRed</code> to <code>kGreen</code> mixed as light and encoded; then the two
+mixed as numbers.</strong> Part 3 puts the maths together, has you work it with numbers, and then leaves the shader to you.
+The checks draw <code>shadertool</code>'s <span class="no-term">quad</span>, 512 by 256, read the seven pixels of Step 7, and look for <code>pow</code> in the SPIR-V.
+To look at your own picture exactly as the checks see it, write the same picture to a file and open <code>mine.png</code>:</p>
+<pre><code>shadertool.bat --file yours.frag --headless --size 512 256 --out mine.png
+</code></pre>
+<p>(On Linux, <code>./shadertool.sh</code> in place of <code>shadertool.bat</code>, here and below.) Run the checks with:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson46.spec --verbose
+</code></pre>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The curve and the bands, whole</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the maths whole, asks you to work it with numbers first, then asks for
+the shader, and the checks say whether it draws what the maths says. A hint and the answer wait behind each question
+and the task.</p>
+
+<div class="bite" id="step-9" data-title="Step 9 · The curve and the bands, whole">
+<h3><span class="num">Step 9</span>The curve and the bands, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 1 to 4 each gave one piece. The curve both ways, from the standard (Step 2), for each of red, green and blue on
+its own:</p>
+<pre><code>encode(l) = 12.92 × l                       for light l up to 0.0031308
+          = 1.055 × l^(1/2.4) - 0.055        above it
+decode(e) = e / 12.92                       for a stored number e up to 0.04045
+          = ((e + 0.055) / 1.055)^2.4        above it
+</code></pre>
+<p>and the picture, with <code>x</code> running 0 to 1 across and the bands a quarter of the height each, band 0 at the top:</p>
+<pre><code>band 0   encode(x): light from 0 to 1, as numbers
+band 1   a third each: the stripes, encode(0.5), and 0.5
+         (a stripe is 0 in an even column, 1 in an odd one)
+band 2   encode(mix(decode(kRed), decode(kGreen), x)): decode, mix as light, encode
+band 3   mix(kRed, kGreen, x): the numbers mixed, to compare
+</code></pre>
+<div class="fig"><!-- diagram:l46-bands -->
+<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l46-bands-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the 512 by 256 picture, to scale: the bands, the thirds, and the pixels checked</text>
+  <rect x="20.0" y="40.0" width="512.0" height="64.0" rx="0" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="276" y="92" text-anchor="middle" font-size="11" fill="#2D3748">the ramp, encoded</text>
+  <text x="548" y="70" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 0: rows 0 to 63</text>
+  <text x="548" y="86" text-anchor="start" font-size="11" fill="#718096">the top quarter</text>
+  <rect x="20.0" y="104.0" width="512.0" height="64.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="548" y="134" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 1: rows 64 to 127</text>
+  <text x="548" y="150" text-anchor="start" font-size="11" fill="#718096">quarter 2 from the top</text>
+  <rect x="20.0" y="168.0" width="512.0" height="64.0" rx="0" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="276" y="220" text-anchor="middle" font-size="11" fill="#2D3748">red to green, mixed as light</text>
+  <text x="548" y="198" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 2: rows 128 to 191</text>
+  <text x="548" y="214" text-anchor="start" font-size="11" fill="#718096">quarter 3 from the top</text>
+  <rect x="20.0" y="232.0" width="512.0" height="64.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="276" y="284" text-anchor="middle" font-size="11" fill="#2D3748">red to green, mixed as numbers</text>
+  <text x="548" y="262" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">band 3: rows 192 to 255</text>
+  <text x="548" y="278" text-anchor="start" font-size="11" fill="#718096">quarter 4 from the top</text>
+  <line x1="190.7" y1="104.0" x2="190.7" y2="168.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="361.3" y1="104.0" x2="361.3" y2="168.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="105.33333333333333" y="156" text-anchor="middle" font-size="11" fill="#2D3748">stripes</text>
+  <text x="276.0" y="156" text-anchor="middle" font-size="11" fill="#2D3748">light 0.5, encoded</text>
+  <text x="446.66666666666663" y="156" text-anchor="middle" font-size="11" fill="#2D3748">the number 0.5</text>
+  <text x="194.66666666666666" y="117" text-anchor="start" font-size="10" fill="#2B6CB0">x 170.7</text>
+  <text x="365.3333333333333" y="117" text-anchor="start" font-size="10" fill="#2B6CB0">x 341.3</text>
+  <circle cx="20.5" cy="72.5" r="3" fill="#C53030"/>
+  <circle cx="22.5" cy="72.5" r="3" fill="#C53030"/>
+  <circle cx="276.5" cy="72.5" r="3" fill="#C53030"/>
+  <circle cx="104.5" cy="136.5" r="3" fill="#C53030"/>
+  <circle cx="105.5" cy="136.5" r="3" fill="#C53030"/>
+  <circle cx="276.5" cy="136.5" r="3" fill="#C53030"/>
+  <circle cx="276.5" cy="200.5" r="3" fill="#C53030"/>
+  <text x="37" y="76" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(0, 32) and (2, 32)</text>
+  <text x="285" y="76" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(256, 32)</text>
+  <text x="285" y="140" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(256, 96)</text>
+  <text x="285" y="204" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(256, 160)</text>
+  <text x="26" y="126" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">(84, 96) and (85, 96)</text>
+  <text x="20" y="326" text-anchor="start" font-size="11" fill="#2D3748">red dots: the seven pixels the checks read. The thirds split the second band at x 170.7 and 341.3.</text>
+</svg></div>
+<p>Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>l</code></td>
+<td>an amount of light, 0 to 1</td>
+<td></td>
+</tr>
+<tr>
+<td><code>e</code></td>
+<td>a stored number, 0 to 1, as the image holds it (0 to 255 in its bytes)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>how far across the picture the pixel is, 0 at the left edge, 1 at the right</td>
+<td><code>v_uv.x</code></td>
+</tr>
+<tr>
+<td>the band</td>
+<td>which quarter of the height the pixel is in: rows 0 to 63, 64 to 127, 128 to 191, 192 to 255</td>
+<td>from <code>v_uv.y</code></td>
+</tr>
+<tr>
+<td>the third</td>
+<td>which third of the width, in band 1: columns 0 to 170, 171 to 340, 341 to 511</td>
+<td></td>
+</tr>
+<tr>
+<td>the column</td>
+<td>the pixel's column, a whole number, 0 to 511</td>
+<td>from <code>gl_FragCoord.x</code></td>
+</tr>
+<tr>
+<td><code>kRed</code>, <code>kGreen</code></td>
+<td>the two colours as stored numbers, as a colour picker gives them</td>
+<td>(1, 0, 0) and (0, 1, 0.2)</td>
+</tr>
+<tr>
+<td><code>mix(a, b, x)</code></td>
+<td><code>a × (1 - x) + b × x</code>: <code>a</code> at the left edge, <code>b</code> at the right</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Each part, and what it does to the picture:</p>
+<ul>
+<li><strong>Two parts, chosen by an edge</strong>: the straight line below 0.0031308 and the power from there on, for each channel on
+  its own. At the edge itself it does not matter which is taken: the two agree there to 0.00000003 (Step 2's
+  terminal), and decoding at 0.04045 the same. Working out both parts and choosing afterwards is fine: at light 0,
+  <code>0^(1/2.4)</code> is 0 and harmless.</li>
+<li><strong>The two edges differ</strong>: 0.0031308 is a light, for encoding; 0.04045 is a stored number, the same point of the curve
+  seen from the other side (<code>12.92 × 0.0031308 = 0.04045</code>).</li>
+<li><strong>Band 0 is light, encoded</strong>: the image is <code>_UNORM</code> and stores the number written as it is (Step 1), so the shader
+  writes the number for the light. The middle, light 0.5, is 188.</li>
+<li><strong>The stripes</strong>: the column's whole number, even or odd, gives 0 or 1, so every other column is white: half the
+  pixels black and half white, half the light on average. <code>gl_FragCoord.x</code> is the column with its centre at .5, so it
+  is rounded down first.</li>
+<li><strong>The three thirds</strong> put side by side the stripes, half the light; <code>encode(0.5)</code>, the number for half the light; and
+  the number 0.5, which is not. Step 6 says how to look at them. The thirds' edges are at pixel x 170.7 and 341.3.</li>
+<li><strong>Decode first</strong>: <code>kRed</code> and <code>kGreen</code> are colours as stored, the numbers a colour picker gives. Decoded, they are
+  light, which can be mixed (Step 4). The curve leaves 0 and 1 where they are, so decoding changes nothing in red's
+  and green's own channels; it matters for every number between, such as <code>kGreen</code>'s blue, 0.2, which is light 0.033.
+  Mixed without decoding, that blue counts six times its share: measured in Step 7, the picture without <code>decode</code>
+  differs in every pixel of band 2, and band 2's middle stores a blue of 89 where 35 is right.</li>
+<li><strong>Encode last</strong>: the mix is light, and the image is <code>_UNORM</code>: the number written is the encoded light, as in band 0.</li>
+<li><strong>Band 3 is kept</strong>: it shows what band 2's check rules out, the dark olive in the middle.</li>
+</ul>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Work it with numbers</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Work it with numbers">
+<h3><span class="num">Step 10</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="123.6" data-tol="0.5"><div class="practice-q"><p><strong>Light 0.2, encoded.</strong> What number does the curve store for light 0.2, out of 255, before rounding? One decimal.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>0.2 is above 0.0031308, so it is the power part: <code>1.055 × 0.2^(1/2.4) - 0.055</code>, then times 255.</p></div><div class="frg-full"><p><code>0.2^(1/2.4) = e^(ln 0.2 / 2.4) = e^-0.6706 = 0.51140</code>, <code>× 1.055 = 0.53953</code>, <code>- 0.055 = 0.48453</code>, and <code>× 255 = 123.6</code>:
+stored 124. A fifth of the light takes almost half the numbers. The 2.2 shortcut gives <code>0.2^(1/2.2) × 255 = 122.7</code>,
+close here; Step 2 measured where it is far off, near black. Without the scale and the offset, <code>0.2^(1/2.4) × 255</code>
+is 130.4; written unencoded, 0.2 is stored as 51.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.2633" data-tol="0.003"><div class="practice-q"><p><strong>A stored 0.55, as light.</strong> The designer of the fade in fixit 46a, Lesson 47's warm-up, picked a green of 0.55,
+as stored. How much light is that?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>0.55 is above 0.04045, so it is the power part of <code>decode</code>: <code>((0.55 + 0.055) / 1.055)^2.4</code>.</p></div><div class="frg-full"><p><code>(0.55 + 0.055) / 1.055 = 0.5735</code>, and <code>0.5735^2.4 = e^(2.4 × ln 0.5735) = e^-1.3344 = 0.2633</code>. A stored 0.55 is only
+about a quarter of the light, not 55 per cent: mixed as a number, it would count more than twice its share. That is
+why <code>decode</code> comes first, and why leaving it out matters for every number between 0 and 1: <code>kGreen</code>'s blue, 0.2, is
+light 0.033, and mixed as a number it would count six times its share. The shortcut, <code>0.55^2.2</code>, gives 0.2684, outside the tolerance; taken as light, unencoded, it would
+be 0.55.</p></div></details></div>
+<div class="practice frg-question" data-answer="2" data-tol="0.5"><div class="practice-q"><p><strong>How much of the ramp is the straight line.</strong> Band 0 is light <code>x</code> encoded, with <code>x = (column + 0.5) / 512</code> at a
+pixel's centre. How many columns of it does the straight part of the curve draw?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The line is for light up to 0.0031308. Which columns have <code>(column + 0.5) / 512</code> that small?</p></div><div class="frg-full"><p><code>(column + 0.5) / 512 ≤ 0.0031308</code> gives <code>column + 0.5 ≤ 1.603</code>: columns 0 and 1, two of the 512. That is why the
+check for the line reads column 0, where the line stores <code>12.92 × 0.00098 × 255 = 3.2</code>, stored 3, and the power part
+alone 1; at column 1 the two round to the same number, 10. Taking the decoding edge 0.04045 for encoding instead gives
+21 columns: the two edges are the same point of the curve, one in light and one in stored numbers.</p></div></details></div>
+<div class="practice frg-question" data-answer="22.5" data-tol="0.6"><div class="practice-q"><p><strong>Band 2's blue, a quarter of the way across.</strong> Where <code>x = 0.25</code>, what blue does band 2 store, out of 255, before
+rounding? <code>kRed</code> is (1, 0, 0) and <code>kGreen</code> (0, 1, 0.2).</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Decode the two blues first: 0, and the stored 0.2. Mix them with <code>x</code>. Then encode the mix.</p></div><div class="frg-full"><p><code>decode(0) = 0</code>, and <code>decode(0.2) = ((0.2 + 0.055) / 1.055)^2.4 = 0.2417^2.4 = 0.0331</code>. The mix is
+<code>0 × 0.75 + 0.0331 × 0.25 = 0.00828</code> of the light, above the join, so <code>encode(0.00828) = 1.055 × 0.00828^(1/2.4) -
+0.055 = 1.055 × 0.13568 - 0.055 = 0.0881</code>, and <code>× 255 = 22.5</code>: stored 22 or 23. Measured, pixel (128, 160), where
+<code>x</code> is 0.2510, stores 23. Without <code>decode</code> the mix is <code>0.2 × 0.25 = 0.05</code>, encoded 63.2: almost three times as blue,
+the mistake the check on band 2's middle catches, where it gives 89 and 35 is right. Mixed as numbers, band 3, it is
+<code>0.05 × 255 = 12.75</code>; mixed as light and not encoded again, 2.1; the middle's blue, <code>x = 0.5</code>, is 34.7.</p></div></details></div>
+<div class="practice frg-question" data-answer="222.7" data-tol="1"><div class="practice-q"><p><strong>Encoded twice.</strong> A shader encodes light 0.5, 0.7354, and writes it into an <code>_SRGB</code> image, which encodes it again on
+the way in (Step 5). What number is stored, out of 255, before rounding?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Encode 0.7354 as if it were light: the power part again.</p></div><div class="frg-full"><p><code>0.7354^(1/2.4) = e^(ln 0.7354 / 2.4) = e^-0.1281 = 0.8798</code>, <code>× 1.055 = 0.9282</code>, <code>- 0.055 = 0.8732</code>, <code>× 255 =
+222.7</code>: stored 223 where 188 is right. Encoded twice, everything is lighter and greyer, the washed-out look of the box
+at the end of this lesson. Measured, a shader that encodes the light a second time before writing it gives rgb(223,
+223, 223) at the middle of the ramp, and fails five of the eight checks.</p></div></details></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Your shader</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Your shader">
+<h3><span class="num">Step 11</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw Step 9's four bands.</strong> The curve both ways, each as a function of a <code>vec3</code> with its two parts chosen by the
+edge, for each channel on its own; band 0 the ramp of light, encoded; band 1 the stripes a pixel wide,
+light 0.5 encoded and the number 0.5, a third each; band 2 decoded, mixed as light and encoded again; band 3 mixed as
+numbers. The input is the <span class="no-term">quad</span>'s <code>v_uv</code>, as Lesson 03, Step 7 declared it, the push-constant block is Lesson 04's,
+and the lesson's two colours follow; start a file with them:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;       // where on the quad: 0 to 1 across, 0 to 1 down
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const vec3 kRed   = vec3(1.0, 0.0, 0.0);
+const vec3 kGreen = vec3(0.0, 1.0, 0.2);
+</code></pre>
+<p>Then write the rest yourself, and run:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson46.spec --verbose
+</code></pre>
+<p>(On Linux, <code>./shadertool.sh</code> in place of <code>shadertool.bat</code>.)</p>
+<p>The checks test the places where this picture goes wrong, each at one pixel or in the compiled shader:</p>
+<ul>
+<li><strong>the first column of the ramp</strong>, light 0.001: the straight line near black;</li>
+<li><strong>near black, two columns on</strong>: the standard's curve, not the 2.2 shortcut;</li>
+<li><strong>the middle of the ramp</strong>: half the light is 188;</li>
+<li><strong>two neighbouring columns of the stripes</strong>: black, then white, a pixel each;</li>
+<li><strong>the middle third of band 1</strong>: the solid that matches the stripes is 188;</li>
+<li><strong>the middle of band 2</strong>: decoded, mixed as light, encoded again;</li>
+<li><strong>the compiled shader</strong>: a <code>pow</code>.</li>
+</ul>
+<p><strong>Done when</strong> all eight pass. Step 12 lists every check and what it measures.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Write the curve first, encoding and decoding, each one line: both parts worked out, and a built-in that turns "is this
+channel past the edge?" into 0 or 1 to choose between them. Then in <code>main</code>: how far across, which band, each band's
+colour, and the pixel takes the one its band names. For the stripes, start from the pixel's column, rounded down. If
+the middle of the ramp is 128, look at where the light is encoded; if the stripes are grey, at the rounding.</p></div><div class="frg-full"><pre><code>// Light to the sRGB encoding, which a page assumes for a PNG without colour chunks:
+// a straight line near black, a power curve above it.
+vec3 Encode(vec3 l) { return mix(12.92 * l, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
+// And back, from a stored number to light.
+vec3 Decode(vec3 e) { return mix(e * (1.0 / 12.92), pow((e + 0.055) * (1.0 / 1.055), vec3(2.4)), step(vec3(0.04045), e)); }
+
+void main()
+{
+    float x = v_uv.x;                                               // 0 to 1 across
+    int band = int(v_uv.y * 4.0);                                   // four bands, top to bottom
+    vec3 ramp = Encode(vec3(x));                                    // 0: light from 0 to 1, encoded
+    float third = floor(x * 3.0);                                   // 1: stripes, Encode(0.5), 0.5
+    vec3 stripes = vec3(mod(floor(gl_FragCoord.x), 2.0));
+    vec3 halves = third &lt; 1.0 ? stripes : third &lt; 2.0 ? Encode(vec3(0.5)) : vec3(0.5);
+    vec3 linearMix = Encode(mix(Decode(kRed), Decode(kGreen), x));  // 2: red to green, mixed as light
+    vec3 encodedMix = mix(kRed, kGreen, x);                         // 3: the same, mixed as numbers
+    vec3 c = band == 0 ? ramp : band == 1 ? halves : band == 2 ? linearMix : encodedMix;
+    out_color = vec4(c, 1.0);
+}
+</code></pre>
+<p>Each line, and why it is written that way:</p>
+<ul>
+<li><strong><code>mix(..., ..., step(...))</code></strong>: <code>step(edge, x)</code> is 0 below the edge and 1 from it on, so the mix picks the straight
+  line below 0.0031308 and the power from it on, for each channel on its own: the curve of Step 2 in one line. At
+  0.0031308 itself Step 2 takes the line and this takes the power; the two agree there to 0.00000003.</li>
+<li><strong><code>vec3(1.0 / 2.4)</code></strong>: <code>pow</code> of a <code>vec3</code> wants a <code>vec3</code> exponent; <code>1.0 / 2.4</code> divides two constants, which the
+  compiler works out once. <strong><code>* (1.0 / 12.92)</code>, <code>* (1.0 / 1.055)</code></strong>: multiplications by constants worked out once, and close
+  to dividing but not the same to the last bit. Worked out in float32 on the CPU (numpy; the maintainer's
+  <code>turn/f32.py</code>, not in your copy), with the constants as the compiler folds them,
+  <code>e * (1.0 / 12.92)</code> differs from <code>e / 12.92</code> by one unit in the last place for 20 of the 256 stored numbers, and
+  <code>(e + 0.055) * (1.0 / 1.055)</code> from <code>(e + 0.055) / 1.055</code> by one or two for 224 of them: far below a level of 255. A
+  division on the GPU is itself allowed 2.5 units in the last place (the precision table of the Vulkan specification,
+  1.4.357).</li>
+<li><strong><code>int(v_uv.y * 4.0)</code></strong>: <code>v_uv.y</code> runs 0 to 1 down the picture, so this is 0, 1, 2 or 3, a band of 64 rows each.</li>
+<li><strong><code>floor(x * 3.0)</code></strong>: 0, 1 or 2, which third; <code>third &lt; 1.0 ? ... : third &lt; 2.0 ? ...</code> picks the first third, else
+  the second, else the last.</li>
+<li><strong><code>mod(floor(gl_FragCoord.x), 2.0)</code></strong>: the column's whole number, 0 for even and 1 for odd.</li>
+<li><strong><code>Encode(mix(Decode(kRed), Decode(kGreen), x))</code></strong>: decode, mix, encode.</li>
+</ul>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's
+<code>turn/variants.py</code> and <code>turn/variants.out</code>, not in your copy):</p>
+<ul>
+<li><strong>not encoded</strong>, the curve left out both ways: 2 of 8, only the stripes pass. The middle of the ramp is 128.</li>
+<li><strong>the 2.2 shortcut</strong>, both ways: 6 of 8. Column 0 is 11 and column 2 is 23, where the curve gives 3 and 15.</li>
+<li><strong>no straight line near black</strong>, both ways: 7 of 8. Only column 0 shows it, 1 where the line gives 3. That check was
+  added to the spec for this mistake: without it, all the others passed.</li>
+<li><strong>the line and the power swapped</strong>, the power below the edge: 4 of 8. Half the light comes out 255.</li>
+<li><strong>the exponent 2.4, not 1 / 2.4, in <code>Encode</code></strong>: 4 of 8. Half the light comes out 37: darker, not lighter.</li>
+<li><strong>encoded twice</strong>: 3 of 8. The middle of the ramp is 223, and band 2's middle rgb(223, 223, 103).</li>
+<li><strong>band 2 mixed as numbers</strong>, <code>mix(kRed, kGreen, x)</code>: 7 of 8, rgb(127, 128, 26) at its middle. <strong>Mixed as light
+  and not encoded again</strong>: 7 of 8, rgb(127, 128, 4).</li>
+<li><strong>the middle third the number 0.5</strong>: 7 of 8, 128 where 188 is right.</li>
+<li><strong>the stripes without <code>floor</code></strong>, <code>mod(gl_FragCoord.x, 2.0)</code>: 7 of 8. The even columns get 0.5, grey. <strong>Two pixels
+  wide</strong>: 7 of 8, column 85 black. <strong>A solid grey 0.5</strong>: 6 of 8. The two checks on the stripes were added to the spec
+  for these: without them, all three passed.</li>
+<li><strong>the bands upside down</strong>: 1 of 8.</li>
+<li><strong>no <code>Decode</code></strong>, <code>Encode(mix(kRed, kGreen, x))</code>: 7 of 8. Band 2's middle is rgb(187, 188, 89) where 187 188 35
+  is right: red and green, made of 0 and 1, come out the same, and only <code>kGreen</code>'s blue, 0.2, shows the mistake. The
+  blue is in <code>kGreen</code> for this: with a kGreen of (0, 1, 0), no pixel differed and no check could see it.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the checks</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the checks">
+<h3><span class="num">Step 12</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson46.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>At light 0.001, the curve&#x27;s straight line stores 3</td><td>Step 11</td><td>pixel (0, 32): 3 3 3, within 1; without the line, 1</td></tr>
+<tr><td>Near black, the curve and not the 2.2 shortcut</td><td>Step 11</td><td>pixel (2, 32): 15 15 15</td></tr>
+<tr><td>Half the light is stored as 188</td><td>Step 11</td><td>pixel (256, 32): 188 188 188</td></tr>
+<tr><td>The stripes: an even column is black</td><td>Step 11</td><td>pixel (84, 96): 0 0 0</td></tr>
+<tr><td>The stripes: the odd column next to it is white</td><td>Step 11</td><td>pixel (85, 96): 255 255 255</td></tr>
+<tr><td>A solid half of the light matches the stripes beside it</td><td>Step 11</td><td>pixel (256, 96): 188 188 188</td></tr>
+<tr><td>Red and green mixed as light</td><td>Step 11</td><td>pixel (256, 160): 187 188 35; without <code>Decode</code>, 187 188 89</td></tr>
+<tr><td>The curve uses pow</td><td>Step 11</td><td><code>pow</code> in the SPIR-V</td></tr>
+</table>
+<p><strong>Done when</strong> all eight pass.</p>
+<div class="box"><span class="box-title">At work</span><p>A picture that is too dark in the shadows and too strong in its colours, or a blend that goes muddy in the middle, is
+usually the curve missing once; one that looks washed out and grey is usually the curve applied twice, by a shader and
+by an <code>_SRGB</code> image both. The test that finds either is this lesson's: draw half the light in a known way and check it:
+white drawn at alpha 0.5 over black in an <code>_SRGB</code> image reads back as 187 or 188 (light 0.5 is 187.52 of 255; Step 5
+measured 187), and stripes a pixel wide, seen at their own size, match a solid 188 (Step 6). Textures are the other half of it: a colour
+texture is stored encoded and read through an <code>_SRGB</code> format, and a texture of data (normals, Lesson 33; roughness) is
+<code>_UNORM</code>, because its numbers are not light.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why the curve has a straight start</summary><p>Of the two power curves that come to mind, neither works alone. The scaled one of the standard,
+<code>1.055 l^(1/2.4) - 0.055</code>, does not go through 0: it is 0 at light 0.00083 and below 0 under it (Step 7). The pure
+power <code>l^(1/2.4)</code> goes through 0, but rises infinitely steeply there: light 0.0001 would already be stored as 5 of 255
+and light 0.0003 as 9, where the line stores 0 and 1 (worked out, not measured). The straight line <code>12.92 l</code> does both: it starts at 0 with slope 12.92 and meets the power part at
+0.0031308, where both give 0.04045. Step 7 measured what leaving it out of the first one changes here: 22,336 pixels by
+at most 3 of 255. Why the standard's authors chose it was not looked up; this is the maths, not their reasons.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="47-pipeline-caching.html">Lesson 47</a> is about pipeline caching.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="45-multisampling-and-resolve.html"><span class="arrow">←</span> 45. Engine: Multisampling and resolve</a>
+<a href="47-pipeline-caching.html" class="next">47. Engine: Pipeline caching <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

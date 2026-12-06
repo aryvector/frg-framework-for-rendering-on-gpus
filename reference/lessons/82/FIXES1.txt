@@ -1,0 +1,91 @@
+FIXES1 of Lesson 82 "Indirect command buffers" (answers REVIEW1.txt, 8 November 2026)
+
+All 12 findings fixed; none rejected.
+
+1. E "the layer cannot see firstInstance". FIXED BY MEASURING.
+   measure82.cpp: Gpu takes gpuav (VkValidationFeaturesEXT, VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT); new case 4b,
+   case 4 again with GPU-assisted validation on. make.out 14-16: "the layer: VUID-VkDrawIndirectCommand-firstInstance-00501",
+   16 draws seen. Every claim qualified to "the layer's default checks" / "with its usual settings":
+   lesson.md outcome, Step 2 (now quotes 00501 and case 4b), Step 3's last paragraph, Step 9 @why ("checked on the
+   CPU": caught before the GPU runs, whatever the layer's settings); diagrams.py layout ("the layer's usual checks:
+   ... not the commands in it"); IndirectCommands.hpp file @brief, @details, FirstInstanceViolations @brief;
+   Test82Indirect.cpp file @brief and the description of "A firstInstance the device does not allow ...";
+   Lesson 83 lesson.md Step 7 @why (done in Lesson 83's fixes, its finding 6).
+
+2. E indexed calls got vkCmdDrawIndirect's VUIDs. FIXED, option (b), and measured.
+   ValidateIndirectDraw (answer and refimpl.cpp, identical) names every VUID after the command: commandSize 20 ->
+   "VUID-vkCmdDrawIndexedIndirect-", with 00528 (stride), 00540 / 00539 (size); otherwise vkCmdDrawIndirect's.
+   measure82.cpp new cases 9b-9g (vkCmdDrawIndexedIndirect with an index buffer): make.out 39-57 show the layer printing
+   VUID-vkCmdDrawIndexedIndirect-drawCount-02718, -00540, -00539, -00528, -buffer-02709. Case 9c, an offset of 2: the
+   layer printed nothing, though VUID-vkCmdDrawIndexedIndirect-offset-02710 exists in validusage.json; the page says so.
+   New test "An indexed call's problems carry vkCmdDrawIndexedIndirect's VUIDs" (all six names, and no
+   "vkCmdDrawIndirect-" in any problem). The old line requiring 00476 for a 20-byte command was removed from the stride
+   test. Header @brief and lesson.md Step 8 "What you write" 1-6 and @why updated. Fixit 82a re-run: its broken
+   output now names VUID-vkCmdDrawIndexedIndirect-drawCount-00528 and -00540.
+
+3. E the maxDrawIndirectCount problem had no VUID. FIXED.
+   It ends "(VUID-...-drawCount-02719)"; "Many draws without multiDrawIndirect" checks
+   Ends({p[1]}, "VUID-vkCmdDrawIndirect-drawCount-02719)"); Step 8 "What you write" 4 says so; a @why row says 02719 is
+   not measured (the course's GPU allows 4294967295 draws), and Step 3 says the same.
+
+4. E "(Lesson 82, Step 4)". FIXED: "(Lesson 82, Step 3)" in IndirectCommands.hpp.
+
+5. E Step 3's "15 of 16" and "2 drew". FIXED.
+   (a) measure82.cpp case 6 is titled "6. 15 draws at an offset of 2:". (b) Step 3 now says case 6 asked for only 15
+   draws (a 16th would not fit at offset 2) and drew all 15; case 7 drew 15 of 16; with a stride of 12 every command
+   read the next one's vertexCount, 6, as its first instance, commands 0-14 landing on square 6 and command 15 on
+   square 15, so only 2 squares show (worked out from Indirect(), which writes the 16-byte commands at stride 12).
+
+6. G limits are the GPU's, not the device's. FIXED.
+   Step 7 @why says it plainly, with Step 3 case 5 as the consequence; after the table, the four lines that make the
+   last test's device with both features (copied from Test82Indirect.cpp, compiled and run), and that the test does
+   so only after QueryIndirectLimits said the GPU has them (Lesson 78, Step 5). QueryIndirectLimits @brief says to set a
+   feature false for a device made without it.
+
+7. G drawCount 0 past the end. FIXED, decided by the specification and measured.
+   measure82.cpp case 7c: 0 draws at offset 64 in a 16-byte buffer: the layer said nothing (make.out 30-32). The size
+   check now runs only for drawCount >= 1; the header and Step 8 say no draws have no size rule. Tested in "A buffer
+   too small for the last command is reported" (ValidateIndirectDraw(16, ..., 64, 0, ...) empty). Mutation "size: no
+   draws checked": CAUGHT.
+
+8. S forward reference to Lesson 85. FIXED BY MEASURING.
+   measure82.cpp case 11b: the same compute shader with its buffer declared writeonly: the layer reported
+   SYNC-HAZARD-READ-AFTER-WRITE (make.out 65-67). Step 4 now states what was measured here; Lesson 85 is cited only as
+   finding the same.
+
+9. S the 5.7 ms included the layer. FIXED BY MEASURING.
+   Case 14 runs the same recording with no layer. Times vary run to run and with load (5.7 to 20 ms with the layer in
+   runs here), so the program prints each time against a bound far from it, and the ratio against 100 (make.out 72-77):
+   layer on, more than 1 ms against less than 0.1 ms; layer off, 0.01 to 1 ms against less than 0.01 ms; both more
+   than 100 times as long. Step 5 says why bounds and not times, and that the layer's checks are part of each call's
+   cost.
+
+10. S layout figure. FIXED: brackets under the offset and under one stride, each labelled, with dashed lines up to the
+    commands. Rendered and looked at (/tmp/work-0/lay82.png).
+
+11. S fixit 82a's main.cpp title. FIXED: "The batch loses its instances."; verify_fixits 82a re-run (see below).
+
+12. S fixit 81a (the warm-up). FIXED in Lesson 81 (its finding 14): title and compute-first kHudStatistics;
+    verify_fixits 81a ok.
+
+Also: measure82.cpp's words.out held the layer's SYNC message with command-buffer addresses, which differ every run;
+handles are now printed as 0x... so words.out is the same each run.
+
+What was run
+- make.sh x3: make.out ad3577150b19fdd73883d9eb886dfee8 and words.out 27b5f893619f12c68b742144a0a99655, identical each
+  time; every make.out line <= 86 columns. @terminal ranges: 1-13 -> 1-16, 14-32 -> 17-38 and 39-57, 33-42 -> 58-70,
+  43-45 -> 71-77.
+- mutations.py, all: 24 mutations, 23 CAUGHT, 1 MISSED ("limits: multi from first", as before). New: "size: no draws
+  checked", "size: indexed as plain", "stride: indexed as plain", "names: always vkCmdDrawIndirect", "names: always
+  indexed", "max: no VUID": all CAUGHT. Unchanged 17 of 17.
+- tools/sync_test_titles.py, tools/make_headers_md.py; simulate.py every + run 82: step 0: 1 of 13, 7: 2, 8: 10,
+  9: 13 of 13; final 13 of 13; upto exit 0. @terminal sim/step-0.txt 3-30 -> 3-31.
+- verify_fixits.sh 82a: ok. Its broken.txt now names VUID-vkCmdDrawIndexedIndirect-drawCount-00528 and -00540 (shown
+  on Lesson 83's warm-up, rebuilt). 85a's output, which calls ValidateIndirectDraw with 16-byte commands, keeps its
+  "(VUID-vkCmdDrawIndirect-drawCount-00488)" text unchanged (same string as before the change).
+- tools/make_catalogues.py --check: 5 checked, 0 faults (part4.cpp calls ValidateIndirectDraw and the Lesson 84
+  functions).
+- build.sh 82: signatures all found, 0 navigation faults, 0 diagram collisions or texts outside, 0 prose faults,
+  mentions flagged 0. Term links read (VUID x4, barrier, synchronization validation): all in the term's sense. No
+  horizontal scroll at 390 px (playwright: scrollWidth 390).
+- The answer's code is identical to its refimpl section (compared line by line, step markers removed).

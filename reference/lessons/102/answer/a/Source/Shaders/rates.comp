@@ -1,0 +1,39 @@
+//@@ step 10
+#version 450
+// The rate decision: one invocation for each 8 x 8 tile of the target. A tile the lamp lights is shaded at full rate,
+// one at the edge of its light 2 x 1, one in the dark 2 x 2. The code is Vulkan's: log2(width) << 2 | log2(height).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, r8ui) uniform writeonly uimage2D rates;   // one texel for each tile
+layout(set = 0, binding = 1) uniform sampler1D beam;                    // the lamp's beam, u from 0 to 1
+
+layout(push_constant) uniform Lamp
+{
+    vec2  foot;     // the point under the lamp, in pixels
+    float height;   // how high it hangs, in pixels
+    float radius;   // its pool of light's radius: u = 1 there
+} lamp;
+
+const float kTile  = 8.0;
+const float kFull  = 0.30;   // light at least this: full rate
+const float kWide  = 0.04;   // at least this: 2 x 1; less: 2 x 2
+
+void main()
+{
+    const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(tile, imageSize(rates))))
+        return;   // past the last tile: an invocation of a group that sticks out
+
+    // The tile's brightest point: the beam never rises as u grows, so it is the tile's point nearest the lamp.
+    const vec2  lo      = vec2(tile) * kTile;
+    const vec2  nearest = clamp(lamp.foot, lo, lo + kTile);
+    const float light   = textureLod(beam, distance(nearest, lamp.foot) / lamp.radius, 0.0).r;
+
+    uint code = (1u << 2) | 1u;      // 2 x 2
+    if (light >= kFull)
+        code = 0u;                   // 1 x 1
+    else if (light >= kWide)
+        code = (1u << 2) | 0u;       // 2 x 1
+    imageStore(rates, tile, uvec4(code));
+}
+//@@ end

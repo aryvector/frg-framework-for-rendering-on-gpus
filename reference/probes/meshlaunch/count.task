@@ -1,0 +1,27 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// One workgroup a number: it marks its number as run, and launches one mesh workgroup that marks it again.
+layout(local_size_x = 1) in;
+
+layout(push_constant) uniform Push
+{
+    uint first;   // this draw's first number
+    uint total;   // how many numbers all the draws together cover
+} push;
+
+layout(set = 0, binding = 0, std430) buffer Seen { uint bits[]; } seen;   // task bits, then mesh bits from word kMesh
+
+struct Payload { uint id; };
+taskPayloadSharedEXT Payload payload;
+
+void main()
+{
+    // The workgroup's place in its launch, on all three axes, after the draws before this one.
+    const uint id = push.first + gl_WorkGroupID.x + gl_NumWorkGroups.x * (gl_WorkGroupID.y + gl_NumWorkGroups.y * gl_WorkGroupID.z);
+    const bool counted = id < push.total;
+    if (counted)
+        atomicOr(seen.bits[id >> 5u], 1u << (id & 31u));
+    payload.id = id;
+    EmitMeshTasksEXT(counted ? 1u : 0u, 1u, 1u);
+}

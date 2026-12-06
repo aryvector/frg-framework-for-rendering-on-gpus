@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 1 · Surprise recall — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">From memory</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 1 · Surprise recall</span></div>
+<div class="eyebrow">Part 1 · Chapter 5 · Surprise recall</div>
+<h1><span class="emoji">🎲</span>Surprise recall</h1>
+<div class="box purple"><span class="box-title">No warning, on purpose</span>
+<p>Three fixits from lessons further and further back. Recalling something after a gap, rather than rereading it, is what keeps it; the harder it feels, the more it helps. Read each bug report and say what you think is wrong before you run it or hold for a hint, then carry on where you were.</p></div>
+
+<h2 id="sec0">From memory</h2>
+<p class="review-from">3 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/21-pipeline-builder.html#fixit-17b">21. Engine: Shaders and the pipeline builder</a>.</p>
+<div id="fixit-17b"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 17b: Their stage check looks the wrong way</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's version of Lesson 17's <code>ValidateStageInterface</code>, <code>QuickInterface</code> in <code>theirs/QuickInterface.hpp</code>, takes
+the same two reflections, and all three of their tests pass. In use, a fragment shader that reads an input no vertex
+shader writes gets through it with no message, while a vertex shader with a spare output it does not need is
+reported as a problem.</p>
+<p>It builds on your Lesson 17, so FixIt runs it only once <code>TestEngine 17</code> has passed. Do not fix their function. Write
+<strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>QuickInterface</code> and pass on your
+<code>FRG::Shaders::ValidateStageInterface</code>. FixIt builds the tests twice, once against each, and passes when yours tells them apart.
+As shipped, <code>MyTest.cpp</code> checks nothing useful, so it passes on both:</p><pre><code>Fixit 17b - Their stage check looks the wrong way
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass matching outputs and inputs agree
+  pass a width mismatch is reported
+  pass the report names the location
+on yours:
+  pass my test
+  pass matching outputs and inputs agree
+  pass a width mismatch is reported
+  pass the report names the location
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your function is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 17b</code>. The code is in <code>fixit/17b-their-stage-check-looks-the-wrong-way</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 17, Step 15 says which stage's variables drive the loop, and why. Read the loop in <code>QuickInterface</code>: whose list
+does it walk? Then look at their tests: in which of them does one side have a location the other does not?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>They walk the producer's outputs and look each one up among the consumer's inputs. So an input with no output at its
+location is never looked at, and an output with no input is reported, which is legal. In every one of their tests both
+sides have the same locations, where the two directions give the same answer. Give the vertex stage a spare output
+and the fragment stage an input nothing writes.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;an input nothing writes is reported, and an output nothing reads is not&quot;)
+{
+    ReflectionResult vertex, fragment;
+    vertex.outputs = {ReflectedIoVariable{0u, 4u, &quot;colour&quot;}, ReflectedIoVariable{3u, 4u, &quot;spare&quot;}};
+    fragment.inputs = {ReflectedIoVariable{0u, 4u, &quot;colour&quot;}, ReflectedIoVariable{1u, 2u, &quot;uv&quot;}};
+    const auto problems = CheckStages(vertex, fragment);
+    CHECK(problems.size() == 1u);                                              // uv, and only uv
+    CHECK(!problems.empty() &amp;&amp; problems[0].find(&quot;location 1&quot;) != std::string::npos);
+}
+</code></pre>
+<p>On their code it gets one problem, but the wrong one: location 3, the spare output. On yours it gets exactly one, for
+location 1. Checking both that there is one problem and which location it names is what makes the test fail on theirs:
+a test that only asked for "not empty" would pass on both.</p></div></details>
+</div>
+<p class="review-from">8 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/16-mapped-memory-coherent-or-not.html#fixit-01d">16. Engine: Mapped memory: coherent or not</a>.</p>
+<div id="fixit-01d"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 01d: The loader waits on the fence</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's start-up loader, <code>UploadMesh</code> in <code>MeshUpload.hpp</code>, uploads a mesh through a staging buffer and returns a
+fence. Their comment says the caller waits on that fence before drawing, "so the upload is always finished in time".
+<code>main.cpp</code> uploads 32 MiB and checks one rule before it waits: the staging buffer the
+copy reads must still exist until the fence says the copy has run. It counts the allocator's live allocations to see.
+It builds on your Lesson 15, so FixIt runs it only once <code>TestEngine 15</code> has passed. Fix <code>MeshUpload.hpp</code>; leave
+<code>main.cpp</code> and <code>UploadCheck.hpp</code> as they are.</p><pre><code>Fixit 01d - The loader waits on the fence
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+16:01:26.345  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5574
+16:01:26.347  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5876
+16:01:26.373  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5853
+16:01:26.373  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5916
+16:01:26.429  ERROR    Validation        vkDestroyBuffer(): can't be called on VkBuffer 0x50000000005[staging] that is currently in use by VkCommandBuffer 0x24c7fd4e120  Reference.cpp:5483
+                                         The Vulkan spec states: All submitted commands that refer to buffer, either directly or via a VkBufferView, must have completed execution (https://docs.vulkan.org/spec/latest/chapters/resources.html#VUID-vkDestroyBuffer-buffer-00922)
+live allocations: 1 before the upload, 1 after it returned; the copy has run
+ERROR: the validation layer reported errors
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>This run is on lavapipe, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, with the SDK 1.4.357 validation layer. The copy had
+already run by the time <code>main.cpp</code> asked, so its own check could not see the mistake; the count, 1 before and 1 after,
+still shows that the staging buffer's memory went back. The validation layer caught the mistake at the moment it happened:
+<code>vkDestroyBuffer</code> on a buffer still in use by a command buffer (<code>VUID-vkDestroyBuffer-buffer-00922</code>). FRG's own
+messenger returns <code>VK_FALSE</code>, so the layer only reports: the buffer is destroyed all the same. On a slower device the
+copy may still be running when <code>main.cpp</code> asks, and then its own line says so too; no other device was run here.</p><p>Run it from the course folder: <code>FixIt.bat 01d</code>. The code is in <code>fixit/01d-the-loader-waits</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 15, Step 6 says how long a staging buffer must live, and why <code>StageUpload</code> returns it instead of destroying it.
+In <code>UploadMesh</code>, find the line where <code>staging</code> is destroyed. Nothing in the file says "destroy": look for where its
+scope ends.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>staging</code> is a local <code>FRG::Resources::Buffer</code>, so its destructor runs at <code>return done;</code>, and it gives its memory back to the
+allocator there: the count after the call is the same as before. Nothing guarantees that the copy has run at that moment:
+the fence has not been waited on, so the GPU may not have read those bytes yet. Waiting on the fence afterwards does not help, because the buffer was gone
+before the wait began. <code>UploadMesh</code> has to hand the staging buffer to its caller with the fence, so the caller can keep
+it until the wait. <code>UploadCheck.hpp</code> says what it accepts: a <code>FRG::Sync::Fence</code>, or a struct with a member named <code>fence</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Return both, in one struct:</p>
+<pre><code>struct PendingUpload final
+{
+    FRG::Sync::Fence  fence;      // signalled when the copy has run
+    FRG::Resources::Buffer staging;    // the copy reads it until then
+};
+
+inline FRG::Core::Result&lt;PendingUpload&gt; UploadMesh(const FRG::Devices::Device&amp; device, FRG::GpuMemory::MemoryAllocator&amp; allocator, FRG::Commands::CommandPool&amp; pool,
+                                             FRG::Resources::Buffer&amp; destination, std::span&lt;const std::byte&gt; bytes)
+{
+    // ... the body as it was, up to the submit ...
+    return PendingUpload{std::move(done), std::move(staging)};
+}
+</code></pre>
+<p>Now the live count goes from 1 before the call (the mesh) to 2 after it (the mesh and the staging buffer), as the fixed
+run prints, and the staging buffer lives as
+long as the caller keeps the <code>PendingUpload</code>: past the wait, as <code>main.cpp</code> does. Both members are moved, because a
+<code>FRG::Resources::Buffer</code> and a <code>FRG::Sync::Fence</code> own Vulkan objects and cannot be copied. The command buffer from <code>AllocatePrimary</code> is
+not freed here either; the pool frees it when the pool is destroyed, so it is not part of this bug.</p>
+<p>A fix that works but misses the point: waiting on the fence inside <code>UploadMesh</code> before returning keeps the staging
+buffer alive long enough, but every upload then stalls the CPU until the GPU has finished, which is what returning a
+fence was meant to avoid.</p></div></details>
+</div>
+<p class="review-from">15 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/09-lighting-from-scratch.html#fixit-07a">09. Lighting from scratch</a>.</p>
+<div id="fixit-07a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 07a: The floor tiles bend along a diagonal</strong><span class="fixit-who">a colleague's shaders</span></div>
+<p>A floor of eight by eight tiles, seen in perspective. On the screen the tiles do not look like a floor: their rows are
+evenly spaced from the near edge to the far one instead of shrinking with distance, and the lines between the columns
+of tiles bend where they cross a diagonal from one corner of the floor to the other. The fixit's spec checks three points against where the tiles should be. Find out
+why, and fix the shaders.</p><pre><code>Fixit 07a - The floor tiles bend along a diagonal
+
+[1/2] checking floor.frag with shadertool
+
+
+Lesson 07 · The floor tiles bend along a diagonal
+
+<span class="failed">  FAILED   A bright tile in the second row from you</span>
+           pixel (116, 204) is rgb(38, 51, 128), expected rgb(255, 217, 76)
+           within 6
+
+           Why this matters
+             On a floor seen in perspective, the rows of tiles shrink with
+             distance: the nearest row is 31 pixels tall here, the next 18.
+             This point is in the second row, on a bright tile.
+
+<span class="failed">  FAILED   A bright tile in the nearest row, right of the middle</span>
+           pixel (134, 216) is rgb(38, 51, 128), expected rgb(255, 217, 76)
+           within 6
+
+           Why this matters
+             A tile's edges are straight lines on the floor, so they stay
+             straight on the screen; this point is inside a bright tile.
+
+<span class="failed">  FAILED   A dark tile in the nearest row, at the left</span>
+           pixel (66, 226) is rgb(255, 217, 76), expected rgb(38, 51, 128)
+           within 6
+
+           Why this matters
+             The tiles are evenly spaced on the floor, not on the screen; this
+             point falls in a dark tile.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\07a-the-floor-tiles-bend\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 07a</code>. The code is in <code>fixit/07a-the-floor-tiles-bend</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>The tiles come from <code>v_uv</code>, so look at how <code>v_uv</code> reaches the fragment shader: the qualifiers on it, in both files.
+Lesson 07, Step 2 drew this same floor both ways.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>noperspective</code> blends <code>v_uv</code> evenly across the screen, ignoring <code>w</code>. On a floor seen at an angle, equal steps on the
+screen are not equal steps on the floor, so the rows come out evenly spaced on the screen instead of shrinking with
+distance. The plane is two triangles, each blended evenly on its own: they agree on the diagonal they share, but change at
+different rates on either side of it, so the columns' edges bend there.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Remove <code>noperspective</code> from both files, so <code>v_uv</code> is blended the default way, <code>smooth</code>, corrected for perspective:</p>
+<pre><code>// floor.vert
+layout(location = 0) out vec2 v_uv;
+
+// floor.frag
+layout(location = 0) in vec2 v_uv;
+</code></pre>
+<p>The fragment shader's qualifier is the one that decides (Lesson 03, Step 5): removing it from <code>floor.frag</code> alone
+passes all three checks, and removing it from <code>floor.vert</code> alone passes none. Change both anyway, so the two files say
+the same thing to whoever reads them next. <code>v_uv</code> is a position on the floor, a quantity in 3D, so it wants
+perspective correction; <code>noperspective</code> is for values measured on the screen.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/23-lines-points-and-polygon-mode.html"><span class="arrow">←</span> 23. Engine: Lines, points and polygon mode</a>
+<a href="../lessons/24-clipping-depth-clamp-and-the-viewport.html" class="next">24. Engine: Clipping, depth clamp and the viewport <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>33. Tangent space and normal mapping — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 33: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 33 · Tangent space and normal mapping</p>
+<p class="rail-sub">Part 2 · Chapter 2 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A normal for every texel</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The plane, and five points on it</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">The map's normal used as it is</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Three vectors, one rotation</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The frame from derivatives</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Which way B points</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Mirrored coordinates</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Seams</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind basics"></span><span class="n">10</span><span class="t">The frame, whole</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Your shader</span><span class="count">7/7</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 33 · Part 2 · Chapter 2 · Session 3</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Shader</div>
+<h1><span class="emoji">🧭</span>Shader: Tangent space and normal mapping</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 32, about ten minutes. A colleague's object pass gives every object the wrong numbers, and
+validation layer 1.4.357 reports nothing: before you open a hint, write down which binding the first dynamic offset goes to.</p>
+<div id="fixit-32a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 32a: Every object gets the wrong numbers</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's object pass gives each object two slices through one set: binding 0, the object's input, and binding 1,
+its output, both dynamic storage buffers. Their set layout, in <code>ObjectPass.hpp</code>, adds binding 1 first, and their
+<code>ObjectOffsets</code> gives the two dynamic offsets in that order: "The set layout lists the output first, so the offsets are
+given in that order: output, then input." <code>main.cpp</code> runs 4 objects on your Lesson 32 engine with the validation layer
+on: each object's input slice holds its own numbers (object 0's start at 1000, object 1's at 2000), and <code>double.comp</code>
+writes each input word times 2 plus 1 into the output. It passes when every object's output is its own input doubled
+plus 1 and the layer reports nothing. It builds on your Lesson 32, so FixIt runs it only once <code>TestEngine.bat 32</code> has
+passed. Fix <code>ObjectPass.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 32a - Every object gets the wrong numbers
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+12:46:53.512  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+12:46:53.514  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+12:46:53.549  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+12:46:53.550  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+object 0: output word 0 is 0, expected 2001: WRONG
+object 1: output word 0 is 1, expected 4001: WRONG
+object 2: output word 0 is 2001, expected 6001: WRONG
+object 3: output word 0 is 4001, expected 8001: WRONG
+
+objects right: 0 of 4
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Every object is wrong, and the validation layer (1.4.357) reports nothing: object 0's output is 0, object 1's is 1, object 2's
+2001, object 3's 4001. Object 0's output slice was never written, and holds the zeros it started with; each other
+object's output slice was written by the object before it, from the input of the object two before it, or from zeros
+where there is none.</p><p>Run it from the course folder: <code>FixIt.bat 32a</code>. The code is in <code>fixit/32a-every-object-gets-the-wrong-numbers</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 32, Step 3: which offset of <code>pDynamicOffsets</code> goes to which binding, and does the order the bindings were added
+to the set layout come into it?</p></details><details><summary>Hint 2: what it means</summary><p>Vulkan takes the offsets "ordered by the binding numbers in the descriptor set layouts", not in the order the set
+layout was built. So the first offset, the colleague's output offset, goes to binding 0, the input, and the second to
+binding 1, the output: each object reads the slice before its own input and writes the slice after its own output.
+Every offset is aligned and every slice inside its buffer, so nothing breaks a rule the layer checks: the bug is in the
+meaning, not the form. <code>ValidateDynamicOffsets</code> (Lesson 32, Step 11) sorts the bindings the same way Vulkan does,
+and would not catch this either: both orders are aligned, and it cannot know which slice was meant.</p></details><details><summary>Answer</summary><pre><code>// The dynamic offsets of object `index`'s two slices, `stride` bytes apart, in order of binding number: 0, then 1.
+inline std::array&lt;uint32_t, 2&gt; ObjectOffsets(uint32_t index, uint32_t stride, uint32_t inputBase, uint32_t outputBase)
+{
+    return {inputBase + index * stride, outputBase + index * stride};
+}
+</code></pre>
+<p>The offsets now go in binding-number order: the input's (binding 0) first, the output's (binding 1) second, whatever
+order <code>MakeObjectLayout</code> adds the bindings in. Adding binding 0 before binding 1 in the set layout would read more
+plainly, but would not by itself mend <code>ObjectOffsets</code>, which is where the order is decided. The validation layer could
+not help here: it checks that each offset is aligned and inside its buffer, which both orders are, and cannot know
+which slice was meant.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/33-step-12.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 33 · Tangent space and normal mapping
+<span class="ok">  ok       The side of the bump that faces the light is brighter</span>
+<span class="ok">  ok       The side that faces away is darker</span>
+<span class="ok">  ok       The far side of the bump is darker</span>
+<span class="ok">  ok       The near side is brighter</span>
+<span class="ok">  ok       Outside the bump the surface is unchanged</span>
+<span class="ok">  ok       The frame comes from the change across</span>
+<span class="ok">  ok       And from the change down</span>
+  7 of 7 passing.</code></pre></div>
+<p>What a normal map holds, and why its directions are relative to the <span class="no-term">surface</span>; how three vectors, T, B and N, turn them
+into the world; how to build those three from the derivatives of the <span class="no-term">surface</span>'s position and coordinate when the mesh
+has no tangents; and why B needs a sign. Measured on the course's GPU, at five points of a bump: the plane lit with
+its own normal, with the map's normal used as it is, with the frame, and with the frame's B the wrong way round. Then
+you work the frame with numbers, and write it yourself with no lines given: the seven checks in
+<code>shader-specs/lesson33.spec</code> passing, and the five of <code>shader-specs/lesson33-sphere.spec</code>, on Lesson 09's low-poly sphere,
+where the mistakes the plane cannot see show.</p>
+<p><strong>Time:</strong> about an hour and three quarters: ten minutes of warm-up, forty of reading with measurements, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l33-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="14" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="89.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="89.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">frames, measured</text>
+  <line x1="166" y1="47" x2="180" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-route)"/>
+  <rect x="182" y="22" width="120" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="242.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="242.0" y="59.3" text-anchor="middle" font-size="12" fill="#2D3748">the task</text>
+  <line x1="304" y1="47" x2="318" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-route)"/>
+  <rect x="320" y="22" width="240" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="440.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 10 to 12</text>
+  <text x="440.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="562" y1="47" x2="576" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-route)"/>
+  <rect x="578" y="22" width="168" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="662.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="662.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">7 of 7, and 5 of 5</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A normal for every texel">
+<h3><span class="num">Step 1</span>A normal for every texel</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Three things from earlier lessons come first, because every step of this one uses them.</p>
+<ul>
+<li>A <em>normal</em> is the direction straight out of a <span class="no-term">surface</span> at one point, of length 1. Lesson 09 lit a sphere with it:
+  how much light a point sends back depends on the angle between its normal and the direction to the light (Lesson
+  09, Step 2).</li>
+<li>A mesh stores a normal at each vertex, and the rasteriser blends the three corners' values for every pixel of a
+  triangle (Lesson 03, Step 4). That <em>blended normal</em> changes smoothly across a triangle, so the lighting can show no
+  more detail than the triangles have.</li>
+<li>A <em>texture</em> is an image a shader reads, one <em>texel</em> at a time: <code>texture(u_tex, uv)</code> reads it at the coordinate <code>uv</code>,
+  from 0 to 1 across the image and down it (Lesson 27, Step 1).</li>
+</ul>
+<p>A <dfn id="term-normal-map" data-forms="normal map|normal maps" data-def="A texture whose texels are directions: at each texel, the normal to light that point of the surface with, stored as a colour.">normal map</dfn>
+gives the lighting more detail than the triangles: each texel holds a direction, the normal to light that point with.
+A direction has three numbers from -1 to 1, and a texel three channels, each stored as a whole number from 0 to 255,
+which <code>texture()</code> reads as 0 to 1 (255 as 1.0, 128 as 0.502). So a normal n is stored as (n + 1) / 2, and read back
+as <code>rgb * 2 - 1</code>:</p>
+<div class="fig"><!-- diagram:l33-decode -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-decode" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one texel of normalmap.png, at the right of the bump: rgb to a direction</text>
+  <rect x="20" y="44" width="190" height="60" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="115.0" y="62.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">stored</text>
+  <text x="115.0" y="78.3" text-anchor="middle" font-size="12" fill="#2D3748">rgb (203, 130, 230)</text>
+  <text x="115.0" y="94.3" text-anchor="middle" font-size="12" fill="#2D3748">0 to 255 each</text>
+  <rect x="285" y="44" width="190" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="62.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">read by texture()</text>
+  <text x="380.0" y="78.3" text-anchor="middle" font-size="12" fill="#1A365D">(0.796, 0.510, 0.902)</text>
+  <text x="380.0" y="94.3" text-anchor="middle" font-size="12" fill="#1A365D">0 to 1 each</text>
+  <rect x="550" y="44" width="190" height="60" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="62.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">times 2, minus 1</text>
+  <text x="645.0" y="78.3" text-anchor="middle" font-size="12" fill="#1C4532">(0.592, 0.020, 0.804)</text>
+  <text x="645.0" y="94.3" text-anchor="middle" font-size="12" fill="#1C4532">-1 to 1 each</text>
+  <line x1="211" y1="74" x2="283" y2="74" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-decode)"/>
+  <line x1="476" y1="74" x2="548" y2="74" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-decode)"/>
+  <text x="20" y="140" text-anchor="start" font-size="12" fill="#2D3748">x leans along u (here +0.59: toward growing u), y along v, z straight out of the surface.</text>
+  <text x="20" y="160" text-anchor="start" font-size="12" fill="#2D3748">A flat texel, (128, 128, 255), decodes to about (0, 0, 1): straight out, whatever way the surface faces.</text>
+  <text x="20" y="188" text-anchor="start" font-size="12" fill="#718096">The directions are relative to the surface. On their own they are not yet directions in the world.</text>
+</svg></div>
+<p>This lesson's map, <code>normalmap.png</code>, is 64 by 64: a round bump in the middle of a flat square. Its texels along the
+middle row and down the middle column, decoded:</p>
+<pre><code>== normalmap.png: 64 x 64; each texel decoded as rgb / 255 * 2 - 1
+  along the middle row (row 32), every 8th column:
+    column  0: rgb (128, 128, 255) -&gt; (0.004, 0.004, 1.0)
+    column  8: rgb (128, 128, 255) -&gt; (0.004, 0.004, 1.0)
+    column 16: rgb (57, 130, 234) -&gt; (-0.553, 0.02, 0.835)
+    column 24: rgb (93, 130, 250) -&gt; (-0.271, 0.02, 0.961)
+    column 32: rgb (130, 130, 255) -&gt; (0.02, 0.02, 1.0)
+    column 40: rgb (166, 130, 249) -&gt; (0.302, 0.02, 0.953)
+    column 48: rgb (203, 130, 230) -&gt; (0.592, 0.02, 0.804)
+    column 56: rgb (128, 128, 255) -&gt; (0.004, 0.004, 1.0)
+  down the middle column (column 32), every 8th row:
+    row  0: rgb (128, 128, 255) -&gt; (0.004, 0.004, 1.0)
+    row  8: rgb (128, 128, 255) -&gt; (0.004, 0.004, 1.0)
+    row 16: rgb (130, 57, 234) -&gt; (0.02, -0.553, 0.835)
+    row 24: rgb (130, 93, 250) -&gt; (0.02, -0.271, 0.961)
+    row 32: rgb (130, 130, 255) -&gt; (0.02, 0.02, 1.0)
+    row 40: rgb (130, 166, 249) -&gt; (0.02, 0.302, 0.953)
+    row 48: rgb (130, 203, 230) -&gt; (0.02, 0.592, 0.804)
+    row 56: rgb (128, 128, 255) -&gt; (0.004, 0.004, 1.0)
+  texels exactly (128, 128, 255), flat: 2528 of 4096</code></pre>
+<p>Outside the bump every texel is (128, 128, 255), which decodes to (0.004, 0.004, 1.0): straight out, to within one
+step of 8 bits (an exact 0 would need 127.5). On the bump the directions lean away from its middle: along the row, x
+runs from -0.553 on the left to +0.592 on the right; down the column, y runs the same way, from row 16 to row 48. The
+bump is a dome.</p>
+<p>Each measurement on this page was made with <code>shadertool</code> on the course's software GPU, Mesa's lavapipe on Windows 11,
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code> (Lesson 02, Step 5). The outputs it shows are in <code>lessons/renders/33/make.out</code>.</p>
+<details><summary>Deeper: how the measurements were made</summary><p>Seven of the maintainer's scripts (not in your copy) made the numbers on this page: <code>measure33.py</code>, whose output is
+<code>make.out</code>; <code>across.py</code>, whose output is <code>across.out</code> (Step 10); <code>turn/length.py</code> (Step 10); <code>turn/questions.py</code>, which
+works Step 11's answers; <code>turn/variants.py</code>, behind the mistakes of Steps 11 and 12; <code>turn/levels.py</code> (Step 13); and
+<code>commands.py</code>, which types Step 13's commands as printed, whose output is <code>commands.out</code>. Each script that runs
+<code>shadertool</code> records that every run had the validation layer (Lesson 10, Step 5: the layer that checks every call
+against Vulkan's rules). A render with <code>--strict</code> exits with an error on any validation error; a run with <code>--check</code>
+counts a validation error as one more failing check, so its total would not read "of 7" or "of 5". Every render
+exited without an error, every total reads "of 7" or "of 5", and Step 13's commands reported no validation error.
+<code>make.out</code>'s sections "the validation layer of the renders above" and "the GPU (shadertool --info)" name the layer,
+1.4.357, and the GPU.</p></details>
+<p>Which way do the rows run in the shader's coordinates? <code>texture()</code> at the centres of two texels, against the file:</p>
+<pre><code>== texture() at two texel centres, against the file
+  uv (0.5078, 0.2578): rgb (130, 57, 234);  file, column 32, row 16: (130, 57, 234)
+  uv (0.5078, 0.7578): rgb (130, 203, 230);  file, column 32, row 48: (130, 203, 230)</code></pre>
+<p>The same colours exactly, so nothing converts the numbers between the file and the shader: <code>shadertool</code> makes its
+textures <code>VK_FORMAT_R8G8B8A8_UNORM</code>, a format that reads each stored byte c as c / 255 (Lesson 49 has formats in
+full). An sRGB format would not: it stores colours on a curve meant for the eye, and converts each byte through that
+curve as it is read (Lesson 46), which would bend every direction. A normal map is read through a UNORM format. And
+v = 0 is the first row of the file: v grows down the image, and so does the map's y.</p>
+<details><summary>Deeper: what glTF says</summary><p>glTF, a common file format for 3D models, says so of its normal maps: "The normal texture MUST be encoded with the
+linear transfer function." (glTF 2.0 specification; the passage is kept in <code>lessons/renders/33/quotes.excerpt.txt</code>.)</p></details>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The plane, and five points on it</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The plane, and five points on it">
+<h3><span class="num">Step 2</span>The plane, and five points on it</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The lesson draws <code>shadertool</code>'s plane: four vertices at y = 0, x and z from -1 to 1, every normal (0, 1, 0), and the
+coordinate uv = ((x + 1) / 2, (z + 1) / 2). So u grows along +x, to the right, and v along +z, towards the camera. The
+camera is Lesson 09's, at (0, 1.2, 3.5), the light at (3, 4, 2), and the map covers the plane once. Five points of the
+map, and the pixels of a 256 by 256 picture they land on (found by drawing uv as a colour and reading it back):</p>
+<pre><code>== the plane, 256 x 256: the pixel each point of the map lands on (uv drawn as colour)
+  left of the bump       uv (0.30, 0.50): pixel (103, 128)
+  right of the bump      uv (0.70, 0.50): pixel (152, 128)
+  far side of the bump   uv (0.50, 0.30): pixel (127, 120)
+  near side of the bump  uv (0.50, 0.70): pixel (127, 136)
+  outside the bump       uv (0.92, 0.50): pixel (178, 128)</code></pre>
+<p>The light is Lesson 09's Lambert (its Step 2). L is the direction from the point to the light, made of length 1, and
+the diffuse term is <code>max(dot(n, L), 0.0)</code>: the cosine of the angle between the normal n and L, and 0 for a point that
+faces away. This lesson adds a constant 0.08 to it, the ambient light of Lesson 09, Step 1, which keeps the side facing
+away from black, and multiplies by an orange, (0.9, 0.5, 0.3). Lit with the plane's own normal:</p>
+<figure class="render"><img src="images/33-flat.png" width="256" height="256" alt="The plane lit with its own normal: one flat orange, a little brighter towards the light on the right."><figcaption>The plane lit with its own normal: one flat orange, a little brighter towards the light on the right.</figcaption></figure>
+<p>The numbers that follow are the red channel at the five pixels: the plane's orange is mostly red, so red <span class="no-term">moves</span> the
+most.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · The map's normal used as it is</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · The map&#x27;s normal used as it is">
+<h3><span class="num">Step 3</span>The map's normal used as it is</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The first thing to try is the map's normal as the normal: decoded as in Step 1, made unit length, in place of the
+plane's. The red at the five points, for four ways of lighting the plane (this step reads the first two
+columns; Steps 4 and 6 the other two):</p>
+<pre><code>== the plane lit four ways: the red of each pixel
+  flat: the plane's own normal; raw: the map's normal used as a world direction;
+  tbn: turned by T, B, N from derivatives, B with its sign; cross: B = cross(N, T)
+                            flat     raw     tbn   cross
+  left of the bump           182      31     102      98
+  right of the bump          196     155     232     227
+  far side of the bump       183      24     112     210
+  near side of the bump      193     157     204     142
+  outside the bump           204     111     204     204</code></pre>
+<figure class="render"><img src="images/33-raw.png" width="256" height="256" alt="The map&#x27;s normal used as a world direction: the whole plane darker, the bump dark on its far and left sides, its near and right rim brightest."><figcaption>The map's normal used as a world direction: the whole plane darker, the bump dark on its far and left sides, its near and right rim brightest.</figcaption></figure>
+<p>Outside the bump the plane goes from 204 to 111. There the map holds (0, 0, 1), and used as a world direction, (0, 0,
+1) is +z: towards the camera, not up out of the plane. The map's (0, 0, 1) does not mean +z; it means "straight out of
+the <span class="no-term">surface</span>", whichever way the <span class="no-term">surface</span> faces. Its x means "the way u grows along the <span class="no-term">surface</span>", and its y "the way v
+grows". Those three directions of one point of a <span class="no-term">surface</span> are its
+<dfn id="term-tangent-space" data-forms="tangent space" data-def="The three directions of one point of a surface: T where u grows and B where v grows, both along the surface, and N out of it. A normal map&#x27;s directions are given in them.">tangent space</dfn>.
+It is what lets one map serve a floor, a wall and a curved pillar alike: a map of world directions would fit one
+<span class="no-term">surface</span>, facing one way.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Three vectors, one rotation</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Three vectors, one rotation">
+<h3><span class="num">Step 4</span>Three vectors, one rotation</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The tangent space of a point is three vectors: T, the way u grows; B, the way v grows; N, out of the <span class="no-term">surface</span>. Each
+is of length 1, and each is <em>square to</em> the other two: at right angles to it, as the edges of a box are. Put as the
+columns of a matrix, they turn the map's direction into the world's:</p>
+<div class="fig"><!-- diagram:l33-frame -->
+<svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-frame" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the frame on the plane, and what the matrix of T, B and N does to the map&#x27;s normal</text>
+  <rect x="20" y="44" width="220" height="54" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="130.0" y="67.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">T: where u grows</text>
+  <text x="130.0" y="83.3" text-anchor="middle" font-size="12" fill="#742A2A">on this plane +x</text>
+  <rect x="20" y="108" width="220" height="54" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="130.0" y="131.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">B: where v grows</text>
+  <text x="130.0" y="147.3" text-anchor="middle" font-size="12" fill="#1C4532">on this plane +z</text>
+  <rect x="20" y="172" width="220" height="54" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="130.0" y="195.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">N: out of the surface</text>
+  <text x="130.0" y="211.3" text-anchor="middle" font-size="12" fill="#1A365D">on this plane +y</text>
+  <rect x="320" y="96" width="180" height="80" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="410.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the turn</text>
+  <text x="410.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">T times tn.x, plus</text>
+  <text x="410.0" y="148.3" text-anchor="middle" font-size="12" fill="#652B19">B times tn.y, plus</text>
+  <text x="410.0" y="164.3" text-anchor="middle" font-size="12" fill="#652B19">N times tn.z</text>
+  <line x1="241" y1="71" x2="318" y2="120" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-frame)"/>
+  <line x1="241" y1="135" x2="318" y2="136" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-frame)"/>
+  <line x1="241" y1="199" x2="318" y2="152" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-frame)"/>
+  <rect x="580" y="106" width="160" height="60" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="660.0" y="132.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">n, in the world</text>
+  <text x="660.0" y="148.3" text-anchor="middle" font-size="12" fill="#2D3748">normalized, then lit</text>
+  <line x1="501" y1="136" x2="578" y2="136" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-frame)"/>
+  <text x="20" y="250" text-anchor="start" font-size="12" fill="#2D3748">The columns of the matrix are the three vectors: each component of tn says how much of each to take.</text>
+</svg></div>
+<p>A <code>mat3</code> is a matrix of three columns, each a <code>vec3</code> (Lesson 17, Step 6). <code>mat3(T, B, N)</code> takes its arguments as those
+columns, and a matrix times a vector takes each column as many times as the vector's number for it says: <code>mat3(T, B,
+N) * tn</code> is <code>tn.x</code> times T, plus <code>tn.y</code> times B, plus <code>tn.z</code> times N. For a flat texel, (0, 0, 1), that is N itself:
+the <span class="no-term">surface</span> lit as if there were no map. On this plane T is (1, 0, 0), because u grows along +x; B is (0, 0, 1),
+because v grows along +z; and N is (0, 1, 0).</p>
+<p>That is the third column of Step 3's output, "tbn". Outside the bump, 204, the same as the plane's own normal. The
+right of the bump, whose normal leans to +x, towards the light at x = 3: 232, brighter. The left: 102. The far side,
+leaning to -z, away from the light at z = 2: 112. The near side: 204, brighter than the plane's 193.</p>
+<figure class="render"><img src="images/33-tbn.png" width="256" height="256" alt="The map&#x27;s normal turned by the frame: the plane as before outside the bump, and the bump lit as a dome, bright on the right and the near side, dark on the left and the far side."><figcaption>The map's normal turned by the frame: the plane as before outside the bump, and the bump lit as a dome, bright on the right and the near side, dark on the left and the far side.</figcaption></figure>
+<p>Three vectors of length 1, square to one another, turn a direction without stretching it. The result is still made
+unit length once more: the map's numbers are 8 bits each, and (0.592, 0.020, 0.804) from Step 1 is 0.999 long, not 1.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The frame from derivatives</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The frame from derivatives">
+<h3><span class="num">Step 5</span>The frame from derivatives</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>shadertool</code>'s vertices carry a position, a normal and a coordinate: no tangent. N is the normal, blended. T and B
+come from derivatives. Lesson 07, Step 4: fragment shaders run in quads, two by two pixels at the same instruction, so
+a pixel can read how different a value is at its neighbour. For a value <code>a</code>, <code>dFdx(a)</code> is how much <code>a</code> changes from
+one pixel to the next across the screen, and <code>dFdy(a)</code> to the next one down: if <code>a</code> is 0.30 at one pixel and 0.34 at
+the next one across, <code>dFdx(a)</code> is 0.04.</p>
+<p>Call the point on the <span class="no-term">surface</span> P: <code>v_world</code>, a <code>vec3</code> (Lesson 09, Step 5). From one pixel to the next one across, P <span class="no-term">moves</span> by
+<code>dFdx(v_world)</code>, written dP/dx, and the coordinate by <code>dFdx(v_uv)</code>: du/dx and dv/dx. To the next one down, by dP/dy,
+du/dy and dv/dy. What the frame needs is different: dP/du, how far P <span class="no-term">moves</span> when u grows by 1 and v stays, and
+dP/dv, the same for v. Near one point the <span class="no-term">surface</span> is flat enough that every step of P is a step along u plus a
+step along v. So each of the two screen steps gives one equation, and two equations give the two unknowns:</p>
+<div class="fig"><!-- diagram:l33-solve -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-solve" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">from one pixel to the next, the position and the uv both change: two equations, two unknowns</text>
+  <rect x="20" y="44" width="340" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="68.3" text-anchor="middle" font-size="12" fill="#2D3748">across: dP/dx = dP/du × du/dx</text>
+  <text x="190.0" y="84.3" text-anchor="middle" font-size="12" fill="#2D3748">          + dP/dv × dv/dx</text>
+  <rect x="20" y="112" width="340" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="136.3" text-anchor="middle" font-size="12" fill="#2D3748">down:   dP/dy = dP/du × du/dy</text>
+  <text x="190.0" y="152.3" text-anchor="middle" font-size="12" fill="#2D3748">          + dP/dv × dv/dy</text>
+  <rect x="400" y="44" width="340" height="124" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="570.0" y="86.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">solved</text>
+  <text x="570.0" y="102.3" text-anchor="middle" font-size="12" fill="#1C4532">det = du/dx × dv/dy − dv/dx × du/dy</text>
+  <text x="570.0" y="118.3" text-anchor="middle" font-size="12" fill="#1C4532">dP/du = (dP/dx × dv/dy − dP/dy × dv/dx) / det</text>
+  <text x="570.0" y="134.3" text-anchor="middle" font-size="12" fill="#1C4532">dP/dv = (dP/dy × du/dx − dP/dx × du/dy) / det</text>
+  <line x1="361" y1="106" x2="398" y2="106" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-solve)"/>
+  <text x="20" y="200" text-anchor="start" font-size="12" fill="#2D3748">dP/du is the direction in which u grows: T before it is made unit length and square to N.</text>
+  <text x="20" y="220" text-anchor="start" font-size="12" fill="#2D3748">The sign of det says which way uv turns on the screen: it is what keeps dP/du pointing where u grows</text>
+  <text x="20" y="238" text-anchor="start" font-size="12" fill="#2D3748">when uv turns the other way (Step 7).</text>
+</svg></div>
+<p>With numbers, made up so that a pixel across changes v as well as u, as it does on the plane once the camera has
+turned: one pixel across, P <span class="no-term">moves</span> by dP/dx = (12, 0, 2) thousandths and uv by du/dx = 6 and dv/dx = 1; one pixel
+down, by dP/dy = (1, 0, 16) and du/dy = 0.5, dv/dy = 8. The rule is the plane's own, u = (x + 1) / 2 and v = (z + 1) /
+2, so each uv step is half the x or z step. Step 11 solves these for dP/du and dP/dv.</p>
+<p>The solution divides by one number, <em>det</em> = du/dx × dv/dy − dv/dx × du/dy. On this plane, where a pixel across
+changes u and not v, it is du/dx × dv/dy, and positive. Its sign says which way uv turns on the screen; Step 7 shows
+what it does.</p>
+<p>dP/du is the direction in which u grows: T, before it is made of length 1 and square to N. On a curved mesh, N is
+blended from the vertices and dP/du comes from the flat triangle, so the two need not be exactly square. <code>dot(a, b)</code>
+multiplies two vectors part by part and adds (Lesson 04, Step 5); with N of length 1, <code>dot(N, a)</code> is how far a vector
+<code>a</code> reaches along N. Taking that part away, dP/du − N (N · dP/du), leaves the part in the <span class="no-term">surface</span>. That is one step of
+what is called <em>Gram–Schmidt</em>: with N = (0, 1, 0) and dP/du = (2, 0.2, 0), N · dP/du is 0.2, and (2, 0.2, 0) − 0.2 N = (2, 0, 0). Then it is
+normalized. On this plane, T drawn as a colour (<code>T * 0.5 + 0.5</code>), and B as Step 6 makes it:</p>
+<pre><code>== T and B from derivatives, drawn as colour (rgb = xyz * 0.5 + 0.5) over the plane
+  T: 1 colour over the whole plane: [(255, 128, 128)]
+  B: 1 colour over the whole plane: [(128, 128, 255)]</code></pre>
+<p>One colour each over the whole plane: T = (1, 0, 0) and B = (0, 0, 1) at every pixel, the plane's own frame of Step 4,
+worked out from nothing but how the position and the coordinate change across the screen.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Which way B points</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Which way B points">
+<h3><span class="num">Step 6</span>Which way B points</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>B is the direction across T in the <span class="no-term">surface</span>, and there are two of those, one the opposite of the other. The
+<em>cross product</em> finds one. <code>cross(a, b)</code> is a vector square to both a and b, worked part by part as
+(a.y b.z − a.z b.y, a.z b.x − a.x b.z, a.x b.y − a.y b.x). When a and b are of length 1 and square to each other, it is
+of length 1 too; and <code>cross(b, a)</code> is its opposite. With N and T, <code>cross(N, T)</code> is across T and in the <span class="no-term">surface</span>,
+and the other choice is <code>cross(T, N)</code>:</p>
+<div class="fig"><!-- diagram:l33-hand -->
+<svg viewBox="0 0 760 220" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-hand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">across T there are two directions; dP/dv says which one is B</text>
+  <rect x="20" y="44" width="220" height="52" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="130.0" y="74.3" text-anchor="middle" font-size="12" fill="#2D3748">N = +y, T = +x</text>
+  <rect x="300" y="44" width="200" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="400.0" y="74.3" text-anchor="middle" font-size="12" fill="#652B19">N × T = −z</text>
+  <rect x="560" y="44" width="180" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="650.0" y="74.3" text-anchor="middle" font-size="12" fill="#1C4532">dP/dv = +z</text>
+  <line x1="241" y1="70" x2="298" y2="70" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-hand)"/>
+  <line x1="501.0" y1="70.0" x2="558.0" y2="70.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="508" y="62" text-anchor="start" font-size="11" fill="#C53030">opposite</text>
+  <text x="20" y="130" text-anchor="start" font-size="12" fill="#2D3748">(N × T) · dP/dv is negative here, so the handedness is −1 and B = −(N × T) = +z.</text>
+  <text x="20" y="150" text-anchor="start" font-size="12" fill="#2D3748">With B = N × T alone, B is −z: the map&#x27;s +y, which means &quot;toward growing v&quot;, turns the</text>
+  <text x="20" y="170" text-anchor="start" font-size="12" fill="#2D3748">normal toward the far edge instead of the near one, and the bump&#x27;s near and far sides swap.</text>
+  <text x="20" y="198" text-anchor="start" font-size="12" fill="#718096">Which sign a mesh needs depends on how its uv run, so it is worked out, never assumed.</text>
+</svg></div>
+<p>On this plane <code>cross(N, T)</code> is <code>cross((0, 1, 0), (1, 0, 0))</code> = (1 × 0 − 0 × 0, 0 × 1 − 0 × 0, 0 × 0 − 1 × 1) =
+(0, 0, -1): the far edge. v grows towards the near one. The fourth column of Step 3's output, "cross", is the frame with
+<code>B = cross(N, T)</code>: the left and the right, 98 and 227, within a few steps of the frame's 102 and 232, because T is
+right. But the far side is 210 and the near side 142, where the frame gives 112 and 204: the two are swapped, and the
+bump is lit as if the light were behind it.</p>
+<figure class="render"><img src="images/33-cross.png" width="256" height="256" alt="The frame with B the wrong way round: left and right as before, but the far side of the bump bright and the near side dark."><figcaption>The frame with B the wrong way round: left and right as before, but the far side of the bump bright and the near side dark.</figcaption></figure>
+<p>Which of the two B must take is the frame's
+<dfn id="term-handedness" data-forms="handedness" data-def="Which of the two directions across T a frame&#x27;s B takes: +1 when cross(N, T) points the way v grows, -1 when it points the other way.">handedness</dfn>:
++1 when <code>cross(N, T)</code> points the way v grows, -1 when it points the other way. dP/dv from Step 5 is the way v grows,
+so the sign is that of the dot product (N × T) · dP/dv. It depends on how the coordinates were laid out, not on the
+<span class="no-term">surface</span>, so it is worked out, never assumed. <code>shadertool</code>'s own meshes differ in it: the sign of <code>det</code> and the
+handedness at every pixel of the plane and of the sphere,</p>
+<pre><code>== the sign of det and the handedness at every pixel the object covers, at time 0
+  plane    5268 pixels: det &lt; 0 at 0, handedness +1 at 0
+  sphere  12140 pixels: det &lt; 0 at 12140, handedness +1 at 12140</code></pre>
+<p>-1 at every pixel of the plane, +1 at every pixel of the sphere (whose <code>det</code> is negative everywhere, with nothing
+mirrored: its v runs down the screen as the plane's does, but its u grows to the left). A sign assumed right for one is
+wrong for the other.</p>
+<details><summary>Deeper: where a model file keeps the handedness</summary><p>glTF stores it in each vertex. Its tangents are "XYZW vertex tangents where the XYZ portion is normalized, and the W
+component is a sign value (-1 or +1) indicating the handedness of the tangent basis", and "The bitangent vectors are
+computed by taking the cross product of the XYZ components of the normal and tangent vectors and multiplying that cross
+product by the W component of the tangent." (glTF 2.0 specification, kept in <code>lessons/renders/33/quotes.excerpt.txt</code>;
+its bitangent is this lesson's B.) By that rule, this plane's vertices would carry a W of -1.</p></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Mirrored coordinates</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Mirrored coordinates">
+<h3><span class="num">Step 7</span>Mirrored coordinates</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A model that is the same on its left and its right often uses one half of a texture for both halves of itself: on one
+of them u runs the other way. The plane with u' = 1 - u, which runs from right to left, at the same five points, with
+the frame of Steps 5 and 6, and with the same frame worked out without the division by <code>det</code>:</p>
+<pre><code>== mirrored uv (u' = 1 - u): the red at the same points
+                             tbn  mirror  no det
+  left of the bump           102     101     226
+  right of the bump          232     232     121
+  far side of the bump       112     112     213
+  near side of the bump      204     204     145
+  outside the bump           204     204     204</code></pre>
+<figure class="render"><div class="row"><img src="images/33-mirror.png" width="256" height="256" alt="Mirrored coordinates. Left, with the division by det: the bump lit as before. Right, without it: the bump lit from the wrong side, dark on the right and the near side."><img src="images/33-mirror-nodet.png" width="256" height="256" alt="Mirrored coordinates. Left, with the division by det: the bump lit as before. Right, without it: the bump lit from the wrong side, dark on the right and the near side."></div><figcaption>Mirrored coordinates. Left, with the division by det: the bump lit as before. Right, without it: the bump lit from the wrong side, dark on the right and the near side.</figcaption></figure>
+<p><code>det</code>'s sign says which way uv turns on the screen: positive on this plane, where u grows to the right and v down
+the screen, negative on its mirror image, where u' shrinks to the right. With the division, the bump is lit as before,
+to within 1: dP/du comes out as -x, which is where u' grows, and the map's x, read from the other end, turns the right
+way. Without it, as a frame that only normalizes might be written, dP/du keeps pointing +x, and dP/dv turns round
+too, to −z; the handedness follows dP/dv, so B comes out the wrong way as well:</p>
+<div class="fig"><!-- diagram:l33-mirror -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-mirror" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the frame from derivatives on the plane, on its mirror image (u&#x27; = 1 - u), and there without det</text>
+  <rect x="20" y="44" width="230" height="92" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="135.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">the plane, as drawn</text>
+  <text x="135.0" y="86.3" text-anchor="middle" font-size="12" fill="#1A365D">det &gt; 0</text>
+  <text x="135.0" y="102.3" text-anchor="middle" font-size="12" fill="#1A365D">T = +x, where u grows</text>
+  <text x="135.0" y="118.3" text-anchor="middle" font-size="12" fill="#1A365D">B = +z, where v grows</text>
+  <rect x="265" y="44" width="230" height="92" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">mirrored, divided by det</text>
+  <text x="380.0" y="86.3" text-anchor="middle" font-size="12" fill="#1C4532">det &lt; 0</text>
+  <text x="380.0" y="102.3" text-anchor="middle" font-size="12" fill="#1C4532">T = -x, where u&#x27; grows</text>
+  <text x="380.0" y="118.3" text-anchor="middle" font-size="12" fill="#1C4532">B = +z, where v grows</text>
+  <rect x="510" y="44" width="230" height="92" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">mirrored, not divided</text>
+  <text x="625.0" y="86.3" text-anchor="middle" font-size="12" fill="#742A2A">the sign of det lost</text>
+  <text x="625.0" y="102.3" text-anchor="middle" font-size="12" fill="#742A2A">T = +x: wrong</text>
+  <text x="625.0" y="118.3" text-anchor="middle" font-size="12" fill="#742A2A">B = -z: wrong as well</text>
+  <text x="20" y="168" text-anchor="start" font-size="12" fill="#2D3748">With the division, T follows u&#x27; and the map&#x27;s x keeps its meaning: the bump is lit as before.</text>
+  <text x="20" y="188" text-anchor="start" font-size="12" fill="#2D3748">Without it, dP/du and dP/dv both take det&#x27;s negative sign: dP/du stays +x, where u&#x27; shrinks, and dP/dv</text>
+  <text x="20" y="208" text-anchor="start" font-size="12" fill="#2D3748">becomes -z; the handedness, worked out from dP/dv, turns B round too. Left and right swap, and far and near.</text>
+</svg></div>
+<p>Both of the map's x and y are then turned against their meaning: left and right swap (226 and 121), and so do far and
+near (213 and 145). Normalizing takes away the size of <code>det</code>, never its sign.</p>
+<p>The checks of this lesson draw the plane unmirrored, where <code>det</code> is positive and the handedness -1, so they cannot see
+every mistake. Run on the final frame and on frames wrong in one way each:</p>
+<pre><code>== lesson33.spec on the final shader, and on shaders wrong in one way each
+  no det: dP/du, dP/dv not divided by det;  assumed: B = cross(T, N), a sign assumed;
+  tn.y flip: B = cross(N, T) and the map's y negated;  no GS: T = normalize(dP/du);
+  cross: B = cross(N, T)
+  tbn        7 of 7 passing
+  no det     7 of 7 passing
+  assumed    7 of 7 passing
+  tn.y flip  7 of 7 passing
+  no GS      7 of 7 passing
+  cross      5 of 7 passing
+  flat       1 of 7 passing
+  raw        0 of 7 passing</code></pre>
+<p>Of the frames, four pass all seven: without the division, with the sign assumed (<code>cross(T, N)</code>, right for this plane
+only), with <code>B = cross(N, T)</code> and the map's y negated to make up for it, and without Gram–Schmidt (on a flat plane dP/du is
+square to N already). ("flat" and "raw" are the first two columns of Step 3: they take no derivatives, so they fail
+the two checks on the compiled shader as well.) The sphere, where <code>det</code> and the handedness have the other signs
+(Step 6), shows three of them, of which "tn.y flip" draws the same sphere as the sign assumed:</p>
+<pre><code>== the sphere at time 0, with normalmap.png: pixels off the final frame by over 6
+  no det      7273 pixels, by at most 230
+  assumed     7899 pixels, by at most 200
+  tn.y flip   7899 pixels, by at most 200
+  no GS          0 pixels, by at most 2
+  cross          0 pixels, by at most 0</code></pre>
+<figure class="render"><div class="row"><img src="images/33-sphere-tbn.png" width="256" height="256" alt="The sphere lit with normalmap.png at time 0: first the final frame; second, without the division by det, most of the sphere dark; third, with the sign assumed, the lit and dark sides of the bump&#x27;s edge swapped."><img src="images/33-sphere-nodet.png" width="256" height="256" alt="The sphere lit with normalmap.png at time 0: first the final frame; second, without the division by det, most of the sphere dark; third, with the sign assumed, the lit and dark sides of the bump&#x27;s edge swapped."><img src="images/33-sphere-assumed.png" width="256" height="256" alt="The sphere lit with normalmap.png at time 0: first the final frame; second, without the division by det, most of the sphere dark; third, with the sign assumed, the lit and dark sides of the bump&#x27;s edge swapped."></div><figcaption>The sphere lit with normalmap.png at time 0: first the final frame; second, without the division by det, most of the sphere dark; third, with the sign assumed, the lit and dark sides of the bump's edge swapped.</figcaption></figure>
+<p>A missing Gram–Schmidt changes no pixel by more than 2 even there: the sphere is fine enough for dP/du to be almost
+square to N. On Lesson 09's low-poly sphere, 6 rings and 12 sectors, the blended N and the flat triangles part more:</p>
+<pre><code>== the low-poly sphere (6 rings, 12 sectors) at time 0: no GS against the final frame
+  354 pixels off by over 6, by at most 10</code></pre>
+<p>354 pixels off by more than the checks' tolerance of 6, by up to 10, where the fine sphere's largest difference was 2:
+small, but past what a check allows, so keep it. That is why the sphere's checks draw this low-poly sphere, whose
+<code>det</code> and handedness have the fine sphere's signs at every pixel (Step 13 has the count): there all four mistakes
+show.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Seams</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Seams">
+<h3><span class="num">Step 8</span>Seams</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 27, Step 8: an artist cuts a model's <span class="no-term">surface</span> along chosen edges to lay it flat in the image, so where the
+coordinates are cut, one position needs two vertices, one with each side's coordinate. <code>shadertool</code>'s sphere has 97
+vertices in each ring for 96 sectors: the first and the last of a ring are at the same position, on the +x side, one
+with u = 0 and one with u = 1. At time 3.927 the camera, at (3.5, 1.2, 0), faces that cut. Along row 128, u, and T
+drawn as a colour:</p>
+<pre><code>== the sphere at time 3.927, facing its seam: on row 128, u jumps at columns 127, 128
+   column, u (red of uv * 255), T as rgb (xyz * 0.5 + 0.5)
+    124  u   2  T (122, 127, 255)
+    125  u   1  T (123, 128, 255)
+    126  u   1  T (125, 128, 255)
+    127  u   0  T (126, 129, 255)
+    128  u 255  T (129, 126, 255)
+    129  u 254  T (130, 127, 255)
+    130  u 254  T (132, 127, 255)
+    131  u 253  T (133, 128, 255)</code></pre>
+<figure class="render"><img src="images/33-sphere-seam-T.png" width="256" height="256" alt="T from derivatives over the sphere facing its seam, drawn as a colour: a smooth blend from blue on the left to pink on the right, with no line where u jumps."><figcaption>T from derivatives over the sphere facing its seam, drawn as a colour: a smooth blend from blue on the left to pink on the right, with no line where u jumps.</figcaption></figure>
+<p>u jumps from 0 to 1 between columns 127 and 128. T does not: its red goes from 126 to 129, a step of 3, where the steps
+beside it are 1 and 2. Derivatives are never taken across two triangles. Lesson 07, Step 5: a quad on a triangle's
+edge is still run as four pixels, and those outside the triangle are helpers, whose values are blended from that
+triangle's own corners. So every pixel's T comes from a triangle whose coordinates run evenly, and on each side of
+this cut they run the same way.</p>
+<p>So what differs across a cut is where the map is read, and, on a mirror cut (Step 7), the frame too: T points one way
+on one side and the other way on the other. The frame from derivatives works itself out for each triangle, on either
+side.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The task</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The task">
+<h3><span class="num">Step 9</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Light the plane with <code>normalmap.png</code>'s normals, turned into the world by a frame you work out from <code>dFdx</code> and
+<code>dFdy</code>.</strong> Part 3 puts the frame together, has you work it with numbers, and then leaves the shader to you. The checks
+draw the plane 256 by 256 at time 0, with <code>normalmap.png</code>, and read the colour at the five pixels of Step 2, within 6
+in each channel; the colours they expect are the frame's, Step 3's "tbn" column. A second spec,
+<code>lesson33-sphere.spec</code>, draws Lesson 09's low-poly sphere, where the mistakes the plane cannot see show (Step 7).
+Step 12 lists every case the two test, and Step 13 runs them.</p>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The frame, whole</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the frame whole, asks you to work it with numbers first, then asks for
+the shader, and the checks say whether it does what the maths says. A hint and the answer wait behind each question
+and the task.</p>
+
+<div class="bite" id="step-10" data-title="Step 10 · The frame, whole">
+<h3><span class="num">Step 10</span>The frame, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 1 to 7 each gave one piece. Put together, for one pixel:</p>
+<pre><code>det    = du/dx × dv/dy  −  dv/dx × du/dy
+dP/du  = (dP/dx × dv/dy  −  dP/dy × dv/dx) / det
+dP/dv  = (dP/dy × du/dx  −  dP/dx × du/dy) / det
+T      = dP/du − N (N · dP/du), made unit length
+B      = (N × T) × the sign of (N × T) · dP/dv
+tn     = the map's colour × 2 − 1
+n      = tn.x T + tn.y B + tn.z N, made unit length
+colour = Light(n)
+</code></pre>
+<p><code>×</code> between two numbers, or a vector and a number, is a product; <code>N × T</code> between two vectors is the cross product,
+<code>cross(N, T)</code>; <code>·</code> is the dot product. Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>From</th>
+<th>On this plane</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>N</code></td>
+<td>out of the <span class="no-term">surface</span>, unit length</td>
+<td>the blended normal, normalised (Lesson 09)</td>
+<td>(0, 1, 0)</td>
+</tr>
+<tr>
+<td><code>dP/dx</code>, <code>dP/dy</code></td>
+<td>how far the <span class="no-term">surface</span> point <span class="no-term">moves</span> to the next pixel across, and to the next one down</td>
+<td>the derivatives of <code>v_world</code> (Lesson 07, Step 4)</td>
+<td>small, and different at every pixel</td>
+</tr>
+<tr>
+<td><code>du/dx</code>, <code>dv/dx</code>, <code>du/dy</code>, <code>dv/dy</code></td>
+<td>how far the coordinate <span class="no-term">moves</span>, across and down</td>
+<td>the derivatives of <code>v_uv</code></td>
+<td>half of dP/dx's and dP/dy's x and z, because u = (x + 1) / 2 and v = (z + 1) / 2</td>
+</tr>
+<tr>
+<td><code>det</code></td>
+<td>which way, and how much, uv turns against the screen</td>
+<td>Step 5</td>
+<td>positive</td>
+</tr>
+<tr>
+<td><code>dP/du</code>, <code>dP/dv</code></td>
+<td>how the point <span class="no-term">moves</span> per unit of u, and per unit of v: the way each grows along the <span class="no-term">surface</span></td>
+<td>Step 5's two equations, solved</td>
+<td>worked out in Step 11</td>
+</tr>
+<tr>
+<td><code>T</code></td>
+<td>where u grows, unit length and square to N</td>
+<td>Step 5</td>
+<td>(1, 0, 0)</td>
+</tr>
+<tr>
+<td><code>B</code></td>
+<td>where v grows, unit length</td>
+<td>Step 6</td>
+<td>(0, 0, 1)</td>
+</tr>
+<tr>
+<td><code>tn</code></td>
+<td>the map's normal, in tangent space</td>
+<td>the texel, decoded (Step 1)</td>
+<td>about (0, 0, 1) outside the bump</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>the normal to light with, in the world</td>
+<td>Step 4</td>
+<td>N outside the bump</td>
+</tr>
+</tbody>
+</table>
+<div class="fig"><!-- diagram:l33-whole -->
+<svg viewBox="0 0 760 486" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l33-whole" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="560" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="300.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">N, and the derivatives</text>
+  <text x="300.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">how the point and the coordinate move, a pixel across and a pixel down</text>
+  <line x1="300.0" y1="62" x2="300.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-whole)"/>
+  <rect x="20" y="96" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">dP/du and dP/dv</text>
+  <text x="300.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">the two equations solved, each divided by det, its sign kept</text>
+  <line x1="300.0" y1="144" x2="300.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-whole)"/>
+  <rect x="20" y="178" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">T</text>
+  <text x="300.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">dP/du less its part along N, made unit length: where u grows</text>
+  <line x1="300.0" y1="226" x2="300.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-whole)"/>
+  <rect x="20" y="260" width="560" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="300.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">B</text>
+  <text x="300.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">across T, from N and T; its sign from dP/dv: where v grows</text>
+  <line x1="300.0" y1="308" x2="300.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-whole)"/>
+  <rect x="20" y="342" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="362.3" text-anchor="middle" font-size="12" fill="#1A365D">n</text>
+  <text x="300.0" y="378.3" text-anchor="middle" font-size="12" fill="#1A365D">the map&#x27;s x, y and z times T, B and N, added, made unit length</text>
+  <line x1="300.0" y1="390" x2="300.0" y2="422" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l33-whole)"/>
+  <rect x="20" y="424" width="560" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="300.0" y="444.3" text-anchor="middle" font-size="12" fill="#1C4532">the colour</text>
+  <text x="300.0" y="460.3" text-anchor="middle" font-size="12" fill="#1C4532">Lambert with n, as the lesson&#x27;s light computes it</text>
+</svg></div>
+<p>What each part guards against, where Steps 1 to 7 did not already say it:</p>
+<ul>
+<li><strong><code>N</code>, normalised</strong>: the blended normal is shorter than 1 between vertices (Lesson 09, Step 4). On this plane every
+  vertex has the same normal, but a shader is not written for one mesh.</li>
+<li><strong>Both derivatives, across and down</strong> (Step 5): on this plane at time 0, as the checks draw it, a pixel across
+  changes u alone; with the camera turned, at time 1, it changes v too, by up to 0.0043 (measured,
+  <code>lessons/renders/33/across.out</code>). That is why the plane's checks cannot see T taken from the step across alone, and
+  the sphere's can.</li>
+<li><strong>Only the sign of (N × T) · dP/dv</strong>, so B stays of length 1: the dot product itself is the length of dP/dv times a
+  cosine, and dP/dv is not of length 1 (Step 11 works out how long it is on this plane).</li>
+<li><strong>Made unit length at the end</strong>: besides the 8 bits of Step 4, the filter shortens the map's normal: between two
+  texels that point different ways, <code>texture()</code> blends them (Lesson 28), and a blend of two directions is shorter than
+  either, as Lesson 09's blended normal was. Measured on the plane, the map's normal as <code>texture()</code> returns it is as
+  short as 0.896, on the bump's rim, where a steep texel meets a flat one.</li>
+</ul>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Work it with numbers</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Work it with numbers">
+<h3><span class="num">Step 11</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="-0.412" data-tol="0.005"><div class="practice-q"><p><strong>One texel, decoded.</strong> <code>normalmap.png</code>'s texel in column 20 of the middle row holds rgb (75, 130, 244). What is the x
+of the direction it stores?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>texture()</code> reads 75 as 75 / 255. Then Step 1's decoding: times 2, minus 1.</p></div><div class="frg-full"><p><code>75 / 255 = 0.294</code>, and <code>0.294 × 2 − 1 = −0.412</code>. Negative: the direction leans towards shrinking u. Column 20 is left
+of the middle, column 32, so this is the bump's left slope leaning left, out of the dome, as Step 1's row says.
+Undecoded, 0.294 would lean right, as every direction would: towards (1, 1, 1). Step 12's answer lists what the checks
+measure for each mistake.</p></div></details></div>
+<div class="practice frg-question" data-answer="47.5" data-tol="0.05"><div class="practice-q"><p><strong>det, from a pixel's steps.</strong> Take Step 5's steps, in thousandths: one pixel across, the point <span class="no-term">moves</span> by (12, 0, 2)
+and uv by (6, 1); one pixel down, by (1, 0, 16) and (0.5, 8). What is <code>det</code>, in millionths?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>det = du/dx × dv/dy − dv/dx × du/dy</code>. Across, du/dx is 6 and dv/dx is 1; down, du/dy is 0.5 and dv/dy is 8.</p></div><div class="frg-full"><p><code>6 × 8 − 1 × 0.5 = 48 − 0.5 = 47.5</code>. Positive: u grows to the right on the screen and v down it, as Step 7 said of this
+plane. The two products are subtracted, not added (48.5). Taken the other way round, −47.5, the sign would turn T
+and B round where nothing is mirrored.</p></div></details></div>
+<div class="practice frg-question" data-answer="2" data-tol="0.02"><div class="practice-q"><p><strong>dP/du, solved.</strong> With the same steps, what is the x component of <code>dP/du</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>dP/du = (dP/dx × dv/dy − dP/dy × dv/dx) / det</code>. For x: dP/dx's x is 12, dP/dy's is 1.</p></div><div class="frg-full"><p><code>(12 × 8 − 1 × 1) / 47.5 = 95 / 47.5 = 2</code>, and its z is <code>(2 × 8 − 16 × 1) / 47.5 = 0</code>: <code>dP/du = (2, 0, 0)</code>, straight
+along x, 2 long because the plane is 2 units wide and u covers 1 over it (u = (x + 1) / 2). Not divided by <code>det</code> it
+would be 95; made unit length it would be 1, which is T, not dP/du. The step across alone, <code>(12, 0, 2) / 6</code>, is
+(2, 0, 0.333): tilted towards z, because with these steps one pixel across <span class="no-term">moves</span> v as well as u. The second
+equation takes v's part out.</p></div></details></div>
+<div class="practice frg-question" data-answer="-2" data-tol="0.05"><div class="practice-q"><p><strong>Which way <code>N × T</code> points.</strong> On the plane, <code>N = (0, 1, 0)</code> and <code>T = (1, 0, 0)</code>. Solve <code>dP/dv</code> from the same steps,
+then: what is <code>(N × T) · dP/dv</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>dP/dv = (dP/dy × du/dx − dP/dx × du/dy) / det</code>. And <code>N × T</code> part by part, as Step 6 worked it.</p></div><div class="frg-full"><p><code>dP/dv = ((1, 0, 16) × 6 − (12, 0, 2) × 0.5) / 47.5 = (0, 0, 95) / 47.5 = (0, 0, 2)</code>, and <code>N × T = (0, 0, −1)</code>: the
+far edge. Their dot product is −2: negative, so <code>N × T</code> points against the way v grows, the handedness is −1, and
+B = −(0, 0, −1) = (0, 0, 1). Without the handedness, B = <code>N × T</code> swaps the far and near sides, as Step 6 measured.
+Multiplied by −2 itself instead of its sign, B would be 2 long.</p></div></details></div>
+<div class="practice frg-question" data-answer="-2" data-tol="0.02"><div class="practice-q"><p><strong>The mirror image.</strong> The same pixel on the plane mirrored, u' = 1 − u: the point's steps are the same, and uv <span class="no-term">moves</span>
+by (−6, 1) across and (−0.5, 8) down. What is the x component of <code>dP/du'</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>det</code> first, with the new du/dx and du/dy. The numerator for x does not change: it uses only v's steps.</p></div><div class="frg-full"><p><code>det = −6 × 8 − 1 × (−0.5) = −47.5</code>, and the x numerator is <code>12 × 8 − 1 × 1 = 95</code> as before, so <code>dP/du' = −2</code>: −x, the
+way u' grows. Without the division it stays +95, which normalises to +1: T points where u' shrinks, the frame of
+Step 7's figure without det. On the plane the checks draw, <code>det</code> is positive, and that mistake passes; on
+<code>shadertool</code>'s spheres, where <code>det</code> is negative at every pixel (Step 6, Step 13), it fails.</p></div></details></div>
+<div class="practice frg-question" data-answer="-0.552" data-tol="0.005"><div class="practice-q"><p><strong>The far side, turned.</strong> The map's texel in column 32, row 16, on the bump's far side, decodes to
+(0.020, −0.553, 0.835). Turned by this plane's frame, T = (1, 0, 0), B = (0, 0, 1), N = (0, 1, 0), and made unit length:
+what is the z of <code>n</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>n = tn.x T + tn.y B + tn.z N</code>: each of T, B and N has one 1 in it, so each of <code>tn</code>'s three numbers lands in one of
+n's. Then divide by the length.</p></div><div class="frg-full"><p><code>n = 0.020 (1, 0, 0) − 0.553 (0, 0, 1) + 0.835 (0, 1, 0) = (0.020, 0.835, −0.553)</code>, 1.002 long, so made unit length its
+z is −0.552: the normal leans to −z, away from the light at z = 2, and the far side, which leans the same way and
+which the check reads at pixel (127, 120), is dark. With B the wrong way round it is +0.552 and that side is lit (Step
+6). Used as a world direction without the frame, the map's z, 0.835, would be the z: towards the camera, the "raw"
+column of Step 3. (Not made unit length, the z is −0.553. The page takes that too: it is 0.001 away, less than this
+question can tell apart. Step 10 says where the length matters.)</p></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Your shader</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Your shader">
+<h3><span class="num">Step 12</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Light the plane with the map's normal, turned into the world by Step 10's frame.</strong> The mesh brings no tangents: T and
+B come from the derivatives of <code>v_world</code> and <code>v_uv</code>, and B's sign is worked out, never assumed. Start a file with the
+declarations and the light this lesson's measurements used:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(set = 0, binding = 0) uniform sampler2D u_tex;   // normalmap.png
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+// The lesson's light: Lambert from the light's position (Lesson 09), in the plane's orange, with a little ambient.
+vec4 Light(vec3 n)
+{
+    vec3 L = normalize(pc.u_light.xyz - v_world);
+    float diffuse = max(dot(n, L), 0.0);
+    return vec4(vec3(0.9, 0.5, 0.3) * (0.08 + diffuse), 1.0);
+}
+</code></pre>
+<p>The inputs and the push block are Lesson 09's (its Step 5), and <code>u_tex</code> is the texture <code>shadertool</code> binds, as in
+Lesson 27. Then write <code>main</code> yourself: its colour is <code>Light</code> of the turned normal. Run both specs with Step 13's two
+commands.</p>
+<p>The checks test the cases where a frame goes wrong, each at one pixel or in the compiled shader:</p>
+<ul>
+<li><strong>outside the bump</strong>, where the map is flat: its (0, 0, 1) must come out as N, the plane as if there were no map;</li>
+<li><strong>the left and the right of the bump</strong>: T must point where u grows;</li>
+<li><strong>the far and the near side</strong>: B must point where v grows, which on the plane is against <code>N × T</code>;</li>
+<li><strong>the low-poly sphere</strong>, where <code>det</code> is negative and the handedness +1: a division left out, or a sign that suits
+  the plane only, shows there and not on the plane;</li>
+<li><strong>the bump's rim on that sphere</strong>, where the map's normal comes out short (Step 10): the <code>normalize</code> at the end;</li>
+<li><strong>a strip of that sphere</strong> where the blended N and the flat triangle part: N's part taken away from dP/du;</li>
+<li><strong>the compiled shader</strong>: both derivatives are taken, with the plain <code>dFdx</code> and <code>dFdy</code> (<code>dFdxFine</code> and <code>dFdxCoarse</code>
+  compile to other instructions, and the checks would not find the one they look for: measured, 5 of 7).</li>
+</ul>
+<p><strong>Done when</strong> all seven of <code>lesson33.spec</code> pass, and all five of <code>lesson33-sphere.spec</code>.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Work down Step 10's figure, a line each: N; the four derivatives; <code>det</code>; dP/du and dP/dv, each divided by it; T, the
+part of dP/du square to N, made unit length; B, across T, with the sign of Step 6; then the map's normal, decoded,
+turned by T, B and N, made unit length, and lit. To see where you stand, light with N alone first: the check outside
+the bump passes, and the bump is not there. If the far and near sides come out swapped, B points the wrong way. If the
+plane passes and the sphere does not, look at <code>det</code>, at where B's sign comes from, and at the two lines that make
+something unit length. Each check's hint names the piece to look at.</p></div><div class="frg-full"><pre><code>void main()
+{
+    vec3 N = normalize(v_normal);
+    vec3 dpdx = dFdx(v_world), dpdy = dFdy(v_world);   // how the point moves to the next pixel across, and down
+    vec2 duvdx = dFdx(v_uv), duvdy = dFdy(v_uv);       // and how the coordinate moves
+    float det = duvdx.x * duvdy.y - duvdx.y * duvdy.x; // how uv turns against the screen
+    vec3 dpdu = (dpdx * duvdy.y - dpdy * duvdx.y) / det;   // the world's change per unit of u
+    vec3 dpdv = (dpdy * duvdx.x - dpdx * duvdy.x) / det;   // and per unit of v
+    vec3 T = normalize(dpdu - N * dot(N, dpdu));       // along the surface, square to N
+    float handedness = dot(cross(N, T), dpdv) &lt; 0.0 ? -1.0 : 1.0;   // does cross(N, T) point the way v grows?
+    vec3 B = cross(N, T) * handedness;                 // it does now
+    vec3 tn = texture(u_tex, v_uv).xyz * 2.0 - 1.0;
+    vec3 n = normalize(mat3(T, B, N) * tn);            // the map's normal, turned into the world
+    out_color = Light(n);
+}
+</code></pre>
+<p>Each line is a row of Step 10. The <code>? :</code> picks between two constants: glslang compiles it to a select, <code>OpSelect</code>, not
+a branch (Lesson 12, Step 5; counted in <code>make.out</code>'s last section, the answer disassembled). The handedness could
+as well be <code>sign(...)</code>, except where the dot product is exactly 0, where <code>sign</code> gives 0 and B would vanish.</p>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's <code>turn/variants.py</code>
+and <code>turn/variants.out</code>, not in your copy):</p>
+<ul>
+<li><strong><code>B = cross(N, T)</code>, without the handedness</strong>: five of seven on the plane, the far and near sides swapped as Step 6
+  measured them. The sphere passes all five: its handedness is +1.</li>
+<li><strong>B's sign assumed, <code>cross(T, N)</code></strong>: all seven on the plane, which it suits; none of five on the sphere, pixel
+  (115, 94) 129 in red where the frame gives 237.</li>
+<li><strong>The sign made up by the map</strong>, <code>cross(N, T)</code> with the map's y negated: the same, all seven and none of five; on
+  the sphere it draws the same picture as the sign assumed.</li>
+<li><strong>No division by <code>det</code></strong>: all seven on the plane, one of five on the sphere: pixels (115, 94) and (132, 109) are 18
+  in red, only the ambient light.</li>
+<li><strong>T from the step across alone</strong>, <code>dP/dx</code> in place of <code>dP/du</code>: all seven on the plane, whose u happens to grow
+  across the screen; one of five on the sphere, whose u grows to the left: (115, 94) is 80 in red.</li>
+<li><strong>The handedness as a length</strong>, B times the dot product itself: the far side 52 in red; five of seven, and two of
+  five on the sphere.</li>
+<li><strong>The matrix transposed</strong>, its rows and columns swapped, <code>transpose(mat3(T, B, N)) * tn</code>: all seven on the plane,
+  where swapping them changes nothing (its columns +x, +z and +y); three of five on the sphere, (115, 94) 220 in red.</li>
+<li><strong>No Gram–Schmidt</strong>, <code>T = normalize(dpdu)</code>: all seven on the plane, four of five on the sphere. The strip check
+  fails: its mean brightness is 0.422 where the frame gives 0.441, every pixel of it 7 to 9 levels darker in red. On
+  the fine sphere no pixel changes by more than 2.</li>
+<li><strong>No <code>normalize</code> at the end</strong>: all seven on the plane, where it changes 241 pixels by more than 6, by up to 23, all
+  on the bump's rim: about 21 to 24 texels from its middle, where the bump ends at about 22; four of five on the
+  sphere, the rim's pixel (152, 113) 224 in red where the frame gives 242: darker, because a short normal gives a
+  smaller dot product.</li>
+<li><strong>The map not decoded</strong>: two of seven, only the two on the compiled shader. Outside the bump, (178, 128), is 248 in
+  red where the frame gives 204; one of five on the sphere.</li>
+<li><strong>The map's normal used as a world direction</strong>, <code>normalize(tn)</code>: two of seven, Step 3's "raw" column; none of five
+  on the sphere.</li>
+<li><strong>Lit with N, the map read but not used</strong>: three of seven, the plane as Step 2 lit it; one of five on the sphere.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Run the checks</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-13" data-title="Step 13 · Run the checks">
+<h3><span class="num">Step 13</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson33.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The side of the bump that faces the light is brighter</td><td>Step 12</td><td>pixel (152, 128): 232 in red</td></tr>
+<tr><td>The side that faces away is darker</td><td>Step 12</td><td>pixel (103, 128): 102</td></tr>
+<tr><td>The far side of the bump is darker</td><td>Step 12</td><td>pixel (127, 120): 112</td></tr>
+<tr><td>The near side is brighter</td><td>Step 12</td><td>pixel (127, 136): 204</td></tr>
+<tr><td>Outside the bump the <span class="no-term">surface</span> is unchanged</td><td>Step 12</td><td>pixel (178, 128): 204</td></tr>
+<tr><td>The frame comes from the change across</td><td>Step 12</td><td><code>OpDPdx</code></td></tr>
+<tr><td>And from the change down</td><td>Step 12</td><td><code>OpDPdy</code></td></tr>
+</table>
+<p>Then the sphere. A spec draws one mesh, so the low-poly sphere of Step 7 has a spec of its own,
+<code>shader-specs/lesson33-sphere.spec</code>:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson33-sphere.spec --verbose
+</code></pre>
+<p>Its five checks are the sphere's cases of Step 12: four read a pixel of the bump, and the fifth the mean brightness of
+a strip of 4 by 18 pixels. On the final frame and on the wrong ones of Step 7, with a frame that leaves out the last
+<code>normalize</code> beside them:</p>
+<pre><code>== the low-poly sphere at time 0: 11420 pixels, det &lt; 0 at 11420, handedness +1 at 11420
+== the low-poly sphere: red at the four pixels of lesson33-sphere.spec, and the mean of its strip
+  pixel       uv                final    no det   assumed tn.y flip     no GS   no norm
+  (115, 94)   (0.30, 0.25)        237        18       129       129       237       236
+  (132, 109)  (0.24, 0.32)        247        18       172       172       248       247
+  (147, 177)  (0.20, 0.65)         18        18       150       150        18        18
+  (152, 113)  (0.19, 0.35)        242        70       179       179       242       224
+  strip, (124, 130) to (128, 148), mean     0.441     0.044     0.327     0.327     0.422     0.441
+== lesson33-sphere.spec on the final shader, and on the same wrong ones
+  tbn        5 of 5 passing
+  no det     1 of 5 passing
+  assumed    0 of 5 passing
+  tn.y flip  0 of 5 passing
+  no GS      4 of 5 passing
+  cross      5 of 5 passing
+  no norm    4 of 5 passing</code></pre>
+<details><summary>Deeper: how wide the strip&#x27;s range is, and why</summary><p>The strip's range, 0.432 to 0.470, reaches 0.009 below the 0.441 measured here: about 2.2 levels of mean brightness,
+each about 1.6 levels of red in this strip. A missing Gram–Schmidt darkens it by about 5 such levels, to 0.422.
+Measured, the answer's mean stays 0.441 with the mip level the map is read from (Lesson 29: level 0 is the map at full
+size, and each level after it half the width and height of the one before) <span class="no-term">moved</span> by −1 to +1, read from level 0
+alone, and with coarse or fine derivatives (Lesson 07, Step 4); the range is wide above, where the mistakes already
+fail other checks. It was measured on the course's GPU only.</p></details>
+<p>To see your sphere as the checks do, and the fine sphere beside it:</p>
+<pre><code>shadertool.bat --file yours.frag --geometry sphere-low --texture shader-specs/normalmap.png --headless --out low.png --size 256 256
+shadertool.bat --file yours.frag --geometry sphere --texture shader-specs/normalmap.png --headless --out sphere.png --size 256 256
+</code></pre>
+<p><code>sphere.png</code> should look like the first sphere of Step 7, not the second (no division by <code>det</code>) or the third (a sign
+assumed).</p>
+<p>Only <code>lesson33.spec</code> records its result on the course's progress page. <code>lesson33-sphere.spec</code> prints a heading that
+also starts "Lesson 33", and records nothing, so a pass on the sphere never hides a failure on the plane.</p>
+<div class="box"><span class="box-title">At work</span><p>A normal map is made by a tool, against a frame of that tool's choosing, and it looks right only when it is read with
+the same frame. That is why file formats name one: glTF says that "When tangents are not specified and the material
+has a normal texture, the tangent vectors are calculated using the default MikkTSpace algorithms with the vertex
+positions, normals (specified or generated as mentioned above), and texture coordinates associated with the normal
+texture". MikkTSpace is a published algorithm that works out a mesh's tangents from its positions, normals and
+coordinates. This lesson's frame from derivatives is another construction. On a flat plane the two should agree,
+because both come down to the direction of dP/du and the side dP/dv is on; on a curved mesh with a map made for
+MikkTSpace, read it with MikkTSpace's tangents. MikkTSpace was not run here: neither the agreement on a plane nor how
+far apart the two are on a curved mesh was measured.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>A map whose y runs the other way</summary><p><code>normalmap.png</code>'s y grows with v, down the image (Step 1). A map made by another tool may store y the other way,
+towards shrinking v. Read with this lesson's frame, such a map swaps the far and near sides of every bump, as the
+wrong sign of Step 6 did, and the cure is <code>tn.y = -tn.y</code> after decoding. Which way a map's y runs belongs to the tool
+that made it: check one texel whose direction you know, as Step 1 did with this map.</p></details>
+<details><summary>Tangents in the vertices</summary><p>A mesh that carries a tangent in each vertex hands the shader T and the handedness, already worked out, and the shader
+only blends them and computes B. That costs four numbers a vertex, and a tool that makes them. Blended from the
+vertices, T turns smoothly across a curved mesh. From derivatives, dP/du is the same over the whole of each triangle (on
+a flat triangle the position is a linear function of the coordinate), so T can change in steps from one triangle to
+the next. The frame from derivatives costs a few instructions a pixel and nothing in the mesh, and works on any mesh
+with coordinates, mirrored ones included (Step 7). A mesh that carries its tangents must give the two sides of a mirror
+cut (Step 8) different vertices, with opposite W (Step 6's glTF rule), even where the coordinates alone would not need
+it.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="34-parallax-mapping.html">Lesson 34</a> uses the same frame the other way round, to turn the direction to the camera into tangent
+  space and shift where the map is read.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html"><span class="arrow">←</span> 32. Engine: Push descriptors, dynamic offsets and descriptor copies</a>
+<a href="34-parallax-mapping.html" class="next">34. Parallax and height mapping <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

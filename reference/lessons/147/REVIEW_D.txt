@@ -1,0 +1,67 @@
+REVIEW_D of Lesson 147 "Reprojection and its failures" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound and the page builds clean. From Step 7's and Steps 8 and 9's jobs, ideas, figures and rules a
+learner can write main.cpp and shader.comp and pass all five stages; every rule I checked is true of the answer, the
+spec and RunApps. Fixit 147a's hint now points to Step 8, whose rule is exactly what it names (the position plus a
+half, rounded down with floor), and the hint's arithmetic is right (-0.7 and -1.3 go to -1). The checks are portable:
+the two windows on the hidden floor sit on the edge of the disoccluded region, but measured on the CPU their pixels
+need a shift of more than 0.6 pixel in frame 0 to change class. One reason on the page is wrong: `% 2` does not "happen
+to" keep the parity on this GPU; the compiler makes it defined, on every GPU (finding 1). 1 E, 1 G, 2 S.
+
+What I ran
+- Page: lesson.py 147 -> /tmp/work-0/rvD/147.html, built; check_api_names.py "mentions flagged: 0"; 0 '"frg/'; term
+  links (scratch course): right senses ("layout" in Step 7 is the image layout GENERAL, "view" the history's view).
+- Playwright, held parts open: 390 px scrollWidth 390, no broken images, 0 errors; 1280 px the same.
+- RunApps, scratch course with the reference engine, reference app and the course's README and spec:
+  "6 of 6 passing." "All five stages passed for lesson 147."
+  Without the barrier between the passes: "6 of 6 passing.", run.log has no "SYNC" line (layer 1.3.275), as Step 4 says.
+- The `% 2` variant compiled with this machine's glslang (the compiler shaderc wraps, which the engine uses on Windows
+  too, frg/CMakeLists.txt line 20):
+    glslangValidator --target-env vulkan1.3 -S comp mod.comp; spirv-dis | grep Mod
+        %140 = OpSMod %int %138 %int_2
+- The hidden floor's window (75,40)-(81,48), classified again on the CPU in double from the shader's own formulas
+  (/tmp/work-0/rvD/147w/margin.py; it reproduces the GPU's map around the window exactly: rows 40-42 dark from x 74,
+  rows 43 on from x 75, row 39 valid):
+    (75, 40) class 0.0 rounding margin 0.3028 flip shift None      (no shift up to 0.6 px flips it)
+    (75, 43) class 0.0 rounding margin 0.3537 flip shift None
+    (75, 47) class 0.0 rounding margin 0.0882 flip shift None
+    (75, 39) class 0.5 rounding margin 0.3809 flip shift 0.075     (outside the window)
+
+Findings
+
+1. E. The reason given for `% 2` passing. Step 5's last paragraph ("this GPU's remainder of a negative sum happened to
+   give the same parity, so another GPU may colour those squares otherwise"), Step 8's checker rule ("whose remainder
+   of a negative sum happened to keep the parity. That is undefined behaviour, not a rule: another GPU may colour the
+   negative squares otherwise") and the README ("this GPU happened to give the same parity; another GPU may not").
+   GLSL does leave `%` undefined for a negative operand, so `& 1` is right as the rule. But the GPU never sees GLSL:
+   the course compiles with glslang (shaderc), on Windows too, and it turns `%` on ints into SPIR-V's OpSMod (measured
+   above), whose result takes the sign of the divisor, so with 2 it is 0 or 1 on every conformant driver (SPIR-V's
+   OpSMod; OpSRem is the one that takes the dividend's sign). And even a truncating remainder (-1 for an odd negative
+   sum) gives 0 exactly for the even sums, so `(s % 2) == 0` colours alike either way. The mistake's passing is
+   therefore not this GPU's luck and not GPU-dependent; it depends on the compiler, and only `% 2 == 1` would differ
+   under a truncating one. Item D(a): the stated reason is a claim and is not what was measured.
+   Fix (three places): "GLSL leaves `%` undefined when an operand is negative, so the rule is `& 1`. Measured: the
+   course's compiler, glslang (through shaderc, on Windows too), turns `%` on ints into SPIR-V's OpSMod, which takes
+   the divisor's sign, so `% 2` gave 0 or 1 and the same squares, and all six passed. No GPU can show it: it is a rule
+   of GLSL, checked only by reading it; another GLSL compiler may do otherwise."
+
+2. G. Step 7's first rule: "stage 4 fails on any code but 0, and on any validation message". RunApps fails only on
+   "Validation Error" or "SYNC-HAZARD" lines; warnings pass (RunApps.sh's own comment). Say it as Lesson 56 does.
+
+3. S. Step 8's rule "the floor's colour at a point: 0.8 where ...": the answer gives every point hit this colour, the
+   box's top included (pass 0's history and pass 1's error both call Checker(p) for any hit). "A point's colour, the
+   floor's and the box's alike: ..." says what the code must do. (A learner who coloured the box otherwise in both
+   passes would still pass; the wording is the issue, not a check.)
+
+4. S. Step 4's barrier bullet and Step 7's barrier rule: true of layer 1.3.275 here. Windows' layer (RunApps names
+   1.4.357 and sets VK_KHRONOS_VALIDATION_SYNCVAL_SHADER_ACCESSES_HEURISTIC) may report the missing barrier there and
+   stop stage 4. Not verifiable here; "on this machine's layer" is already said, so this is only a note that the
+   Windows run may be stricter (which is good).
+
+Checked and right: every rule of Steps 7 to 9 against the answer and spec; the plan's 16 x 16 groups; the history's
+format and usage; the OutOfMemory, 07988 and 08114 rows against variants.out; 1.90 to 13.05 (make.out line 9); the
+clamp quote (fundamentals.adoc, "first clamping f to the range [0,1]"); 7,826 / 6,465 / 3,041 / 5,620 / 2,206 / 64;
+the Windows sentence predates the move. The spec is unchanged and deterministic (one ray a pixel), so no stream study
+is needed; the narrowest check, the left half 0.585 to 0.61 around 0.5983, allows about 380 pixels to change class by
+half a step upward (0.0117 x 16,384 / 0.5) and 436 downward; D_NOTES' "about 200 pixels" undersells it (notes only).

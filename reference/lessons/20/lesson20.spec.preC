@@ -1,0 +1,43 @@
+# Lesson 20 — Reading shader assembly
+lesson L20 Reading shader assembly
+render size 320 200 time 0.0 geometry quad
+
+pixel 80 50 rgb 64 19 6 tol 3
+title The left half is warm, and dark near the top
+why The left half is vec3(1.0, 0.3, 0.1) times uv.y: a quarter of the way down, a quarter of that colour.
+hint uv is gl_FragCoord.xy / pc.u_resolution; on the left, where uv.x < 0.5, the colour is vec3(1.0, 0.3, 0.1) * uv.y.
+
+pixel 80 150 rgb 192 58 19 tol 3
+title And brighter lower down
+why Three quarters of the way down, three quarters of the colour: the left half grows brighter downwards.
+hint If the left half is brightest at the top, the 1.0 - uv.y belongs to the right half, not the left.
+
+pixel 240 50 rgb 19 76 191 tol 3
+title The right half is cool, and bright near the top
+why The right half is vec3(0.1, 0.4, 1.0) times 1.0 - uv.y: a quarter of the way down, three quarters of that colour.
+hint On the right, the colour is vec3(0.1, 0.4, 1.0) * (1.0 - uv.y).
+
+pixel 240 150 rgb 6 25 63 tol 3
+title And darker lower down
+why Three quarters of the way down, a quarter of the colour.
+hint If both halves grow the same way, one of the two factors is the wrong way round.
+
+pixel 159 100 rgb 128 38 13 tol 3
+title The last pixel on the left is still warm
+why Pixel 159's centre is at uv.x = 0.498, just left of the middle.
+hint The split is at uv.x = 0.5: left of it the warm colour, from it on the cool one.
+
+pixel 160 100 rgb 13 51 127 tol 3
+title The first pixel on the right is already cool
+why Pixel 160's centre is at uv.x = 0.502, just right of the middle: the two checks pin the split to the middle of the picture.
+hint step(0.5, uv.x) is 0 left of the middle and 1 from it on; mix with it picks the left colour, then the right.
+
+forbids OpBranchConditional
+title No branch in the SPIR-V
+why The task of Step 9: the same picture with no if. An if becomes OpSelectionMerge and OpBranchConditional in SPIR-V; this check finds the second. A switch becomes OpSelectionMerge and OpSwitch, so it passes this check and the next one catches it.
+hint Compute both colours, then choose with mix(left, right, step(0.5, uv.x)).
+
+forbids OpSelectionMerge
+title No merge either
+why OpSelectionMerge marks where the two sides of an if meet again. mix and step compile to OpExtInst calls into GLSL.std.450, and a ternary between two values to OpSelect: neither has blocks, so neither has a merge.
+hint Compute both colours into two variables first, then choose: mix(left, right, step(0.5, uv.x)), or uv.x < 0.5 ? left : right. A ternary over the two expressions themselves still compiles to a branch.

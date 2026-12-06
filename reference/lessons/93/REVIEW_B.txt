@@ -1,0 +1,97 @@
+REVIEW_B of Lesson 93 "Indirect command generation" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 to 10 pass their tests from the rules alone, and every exact line and order the tests compare is a
+rule. Four gaps:
+- The rule for a range past the list gives only the plural form; the answer writes "instance A" for one slot (G1).
+- Step 9's job points to "the order the header lists", which, read literally, fails a test (G2).
+- Two mistakes the page warns about are caught only in sanitize mode, and the page does not say so at the rule (G3).
+- One rule gives the answer's code line verbatim (G4).
+There are a few suggestions. Names, paths and figures are clean.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/93 /home/you/gpud-course --out /tmp/work-0/rv9194/93.html
+  (built), and read Part 3 as text (/tmp/work-0/rv9194/93.txt).
+- check_api_names.py on a copy of the course root holding the four built pages under their course names
+  (/tmp/work-0/rv9194/fakeroot): 0 flagged. Under a short file name it flags SceneLaneUse, which the allow list covers
+  for the course's page name.
+- diff against /tmp/work-0/backupB/93.lesson.md: Part 1 and Run the tests are unchanged, and every old @why row is
+  kept in a rule.
+- I read every test in frg/tests/Test93DrawGeneration.cpp, plus sim/summary.json, sim-inclusive/final.txt and
+  final-sanitize.txt, renders/mutations.py and mutations.out, answer/src/GpuDriven/DrawGeneration.cpp,
+  include/GpuDriven/DrawGeneration.hpp and frg/src/Rendering/Pch.hpp (<map>, <algorithm> and <numeric> are there).
+- I looked up the cross-references: Lesson 82 Step 4 (a command of 0 instances drew nothing) and Lesson 83 Step 2 ("a
+  command that points at the wrong vertices is still a valid command", the layer silent). Both agree.
+- /tmp/work-0/rv9194/c93/t.cpp compiles the answer against the headers and prints:
+    V1: command 2: instance 3, past the list's 3            (one slot past the list)
+    V0: command 2: instances 40 to 39, past the list's 3    (0 instances, firstInstance 40)
+    C1: command 2: instances 2 to 2, past the GPU's list of 2
+
+Findings
+
+1. G (Step 9, rule on a range past the list) The rule gives the message as `command C: instances A to B, past the
+   list's N`. The answer builds it with Slots (pseudocode line "Slots(begin, end - 1)"), so a range of one slot reads
+   "command 2: instance 3, past the list's 3" (run above). A learner who follows the rule writes the plural every time.
+   That passes the tests, since the only case is 32 to 42, but it differs from the answer and from the hint ("Slots ...
+   serves both the range past the list and the runs of empty slots").
+   Fix: "`command C: instances A to B, past the list's N`, or `command C: instance A, ...` for one slot, as for the runs
+   below (no test has a one-slot range past the list: checked only by reading it)".
+
+2. G (Step 9 job) "It returns one line of text for each problem, in the order the header lists". The header lists kinds
+   of problem: ranges and overlaps, then the objects of instances, then slots in no range, then the list. The tests want
+   the lines interleaved per command and per slot. The stacked test expects overlap c1, object c1, overlap c2, object c2.
+   Read literally, the header order (all overlap lines, then all object lines) fails it. The rules are right; the job
+   sends the learner to the wrong place.
+   Fix: "in the order the rules below give (the header lists the kinds of problem; within a command the lines come slot
+   by slot)".
+
+3. G (Step 8, first rule; Step 10, range rule) Two mistakes the rules guard against pass the normal tests and are caught
+   only by `TestEngine.bat 93 sanitize`. renders/mutations.out lists "generate: object id unchecked, sanitize" and
+   "compare: past not checked, sanitize", both "stopped by the sanitizer". Run the tests says "two of them ... only in
+   sanitize mode", but neither rule says which. The brief: "When a test cannot catch a mistake the page warns about, say
+   so plainly in the rule".
+   Fix:
+   - Step 8 rule: "an id past meshOfObject, left unchecked, reads past the vector: the normal run passes, and only
+     `TestEngine.bat 93 sanitize` stops on it".
+   - Step 10 rule: "a check that reports the line and reads the range anyway passes the normal run; sanitize mode stops
+     on it".
+   Also add the Step 8 reason it lacks: "an object past meshOfObject would index past meshOfObject". Today only "past
+   the counts" is given.
+
+4. G (Step 8, rule "one command per mesh") It gives
+   `{meshes[m].vertexCount, count[m], meshes[m].firstVertex, first[m]}`, which is the answer's line 28 verbatim,
+   outside the held parts. The old @write had it too; the new shape is meant to stop that.
+   Fix: "vertexCount and firstVertex the mesh's, instanceCount its count, firstInstance its range's start, in
+   VkDrawIndirectCommand's order of fields (vertexCount, instanceCount, firstVertex, firstInstance)". The braces stay in
+   the pseudocode.
+
+5. S (Step 9 and Step 10, a range of 0 instances) A command of 0 instances whose firstInstance is past the list draws
+   nothing and reads nothing. The answer reports it as "command 2: instances 40 to 39, past the list's 3" (run above):
+   a false problem in a message that counts backwards. No test has the case. The two functions also disagree on one
+   slot: Validate says "instance 3", Compare says "instances 2 to 2" (run above).
+   Fix: for the maintainer. Skip the range check when instanceCount is 0, and use one form in both functions. On the
+   page, the rules can state what the code does once that is settled.
+
+6. S (Step 10, range rule) "the GPU's checked first". When both lists are too short, both lines come, the GPU's first.
+   No test has both short: one test cuts the GPU's list only, the other the reference's only.
+   Fix: add "(both short together: no test, checked only by reading it)".
+
+7. S (Step 8, first rule) "The test gives object 70 of 64, then an object of mesh 3 of 3, and expects no command and an
+   empty list." For object 70 the test checks only commands.empty() (Test93DrawGeneration.cpp:126). The empty list is
+   checked for the mesh-3 case only.
+   Fix: "...expects no command, and for the second an empty list too".
+
+8. S (Step 9, the "in the list N times" rule) "N the times it is there". The answer writes extra + 1, which is the
+   times it is there only when the object is in visibleObjects once. That is a fair input assumption, never tested
+   otherwise.
+   Fix: none needed, or add "(each visible object listed once)".
+
+9. S (Step 8 @checks note) "the run can stop with a message from malloc". That was measured on Linux
+   (sim-inclusive/final.txt). With MSVC the heap's message differs, and that cannot be verified here.
+   Fix: "on Linux, the run can stop with a message from malloc (Windows says it differently; not checked here)".
+
+10. S (Step 7 terminal, and Step 5's sanitizer lines, sim/ older than the module layout) Part 2 says
+    `frg/src/GpuDriven/DrawGeneration.cpp`. sim/step-0.txt (2026-11-08 11:49:11 UTC; summary.json 11:50:04, chunks.json
+    11:45:13; not regenerated as of 2026-11-11 13:42 UTC) says "in src/DrawGeneration.cpp" fifteen times. Step 5's
+    sim-inclusive/final-sanitize.txt (2026-11-07 04:28:06) shows "src/DrawGeneration.cpp:36". Step 5's prose
+    ("line 36 ... in the file this run was built from") stays true of that run. In today's answer the placing line is
+    line 33, so if sim-inclusive is regenerated, that prose must follow the new line number.

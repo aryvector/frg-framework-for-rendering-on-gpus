@@ -1,0 +1,58 @@
+REVIEW_B of Lesson 138 "Accumulation buffers" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 to 10 are true to the answer, the header, the tests and the measurements; every number checked
+(1,444, 1443.62, 225.00000000000006, 0.030000000000000002, 901 and 451 before the step back, 0.018625, 0.03725, 12 / 16)
+is right. No E. One gap: "the division is done in double" is a rule no test can catch, and the page does not say so.
+Suggestions on an untested while, pseudocode semicolons, and a rule that tests one of 16 numbers.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/138 /home/you/gpud-course --out
+  /tmp/work-0/rv134144/138.html: built, no complaint. Read Part 3 as text top to bottom.
+- check_api_names (copy pointed at my built page): nothing flagged for 138.
+- Playwright screenshots of the changed figures key and cost (/tmp/work-0/rv134144/fig-l138-key.png,
+  fig-l138-cost.png): words only, no code; the cost figure's loop arrow returns to the check as drawn.
+- Read lesson.md, B_NOTES.txt, the backup (diffed: every old @why reason is on the page), the answer
+  (answer/src/PathTracing/Accumulation.cpp), PathTracing/Accumulation.hpp, every test body of Test138Accumulation.cpp,
+  the GPU shader's source comment in Test138Spirv.hpp ("pc.weight >= 1.0 ? v : old + (v - old) * pc.weight"),
+  sim/summary.json (Step 8: 4 tests, the GPU test among them; Step 9: 8; Step 10: 11), renders/mutations.out,
+  diagrams.py.
+- python3: (0.9 / 0.03)^2 / 4 = 225.00000000000006; 0.9 / sqrt(900) = 0.030000000000000002; (0.298 x 255)^2 / 4 =
+  1443.62; (0.9 / 0.03)^2 = 900.0000000000002 and (1.8 / 0.03)^2 / 8 = 450.0000000000001, ceilings 901 and 451.
+- grep of lesson.md: no @write, @why, old path, include list, stale sentence; pseudocode lines at most 76.
+
+Findings
+
+1. G, Step 8, rule "the division is done in double, then made a float | state.samples is a 64-bit count, and a float
+   holds whole numbers exactly only up to 2^24." No test can tell: no test's sample count goes above 40 (the GPU test's
+   six frames after the reset), small whole numbers that float holds exactly, so float division gives weights that
+   the tests' Approx comparisons and exact 1.0f comparisons accept just the same (not run; by reading the tests and
+   the IEEE rule that a quotient of exact operands is correctly rounded). The brief: a path no test exercises says "checked only by reading it". Fix: append "No test reaches 2^24
+   samples (4,194,304 frames of 4): checked only by reading it", and list it in B_NOTES as a possible test case (a
+   state with samples near 2^24 + 1 and a frame of 1 sample).
+
+2. S, Step 10, hint: "The step back is a while, not an if: after each frame taken off, it asks again." No test needs
+   more than one step back: 226 -> 225, 901 -> 900, 451 -> 450, and 1,444 does not step (0.298 / sqrt(1443 x 4) =
+   0.0039225 > 1/255 = 0.0039216). An `if` passes every test. The rule says "while", which matches the header; the
+   brief asks that an untested mistake the page warns about be named as such. Fix: add to the hint (or the step-back
+   rule) "an if passes the tests too, since no test case needs two frames taken off; checked only by reading it".
+
+3. S, Step 8, rule "still valid means every field of the key equal: all 16 numbers of viewProjection ...": the test
+   changes viewProjection[12] only, so a comparison that skips the other 15 passes. Fix: "the test changes one of the
+   16 (element 12): the others are checked only by reading it", or leave as is if std::array == is the expected
+   answer (the hint names it).
+
+4. S, Steps 8 and 9 pseudocode: "state.frames = 0;  state.samples = 0;  state.key = now" and "state.frames += 1;
+   state.samples += samplesPerFrame" use semicolons; the brief says none. Fix: one assignment a line, or commas.
+
+5. S, Step 9, rule "weight 1 gives the sample only while the old value is an ordinary number": it is a fact about the
+   shader, not a requirement on Accumulate, in a column of requirements; a learner may wonder whether Accumulate should
+   special-case weight 1. The reason does say "that is the shader's choice, not Accumulate's". Fix: lead with that:
+   "Accumulate does not special-case weight 1; the shader assigns on a reset ...".
+
+6. S, Step 8, rule "on a reset, frames and samples go to 0 and key becomes the key now": "the next frame, under the same
+   key, must not reset again" is the reason for keeping the key; the reason for zeroing samples (the weight must come
+   out 1) is only implied by the next rule. Mutations "samples kept on a reset" and "frames not reset" are both caught
+   (mutations.out). Fix: add "samples to 0 so the weight is 4 / (0 + 4) = 1".
+
+No other findings: every rule's test names and numbers were compared with the test bodies, every mutation named with
+mutations.out, the @checks notes with sim/summary.json, and the hints with the answer.

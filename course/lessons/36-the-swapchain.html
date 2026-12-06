@@ -1,0 +1,2062 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>36. Engine: The swapchain — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 36: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 36 · The swapchain</p>
+<p class="rail-sub">Part 2 · Chapter 2 · Session 6</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A frame, borrowed and handed back</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">What the window offers</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">The choices, against the offer</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Two semaphores and a fence: who owns which</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The first barrier: after the presentation engine</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The depth image, shared by every frame</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The last barrier: before the present</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">When the window changes</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">Three files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The choices</span><span class="count">9/25</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">The builder</span><span class="count">10/25</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">The plan</span><span class="count">15/25</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">The create-info</span><span class="count">16/25</span></a></li>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">The surface, the semaphores and SetSurface</span><span class="count">19/25</span></a></li>
+<li data-step="step-15"><button type="button" class="tick" aria-label="Mark step 15 done"></button><a href="#step-15"><span class="kind think"></span><span class="n">15</span><span class="t">The swapchain, made</span><span class="count">20/25</span></a></li>
+<li data-step="step-16"><button type="button" class="tick" aria-label="Mark step 16 done"></button><a href="#step-16"><span class="kind think"></span><span class="n">16</span><span class="t">BeginFrame</span><span class="count">20/25</span></a></li>
+<li data-step="step-17"><button type="button" class="tick" aria-label="Mark step 17 done"></button><a href="#step-17"><span class="kind think"></span><span class="n">17</span><span class="t">EndFrame</span><span class="count">23/25</span></a></li>
+<li data-step="step-18"><button type="button" class="tick" aria-label="Mark step 18 done"></button><a href="#step-18"><span class="kind quick"></span><span class="n">18</span><span class="t">Recreate</span><span class="count">24/25</span></a></li>
+<li data-step="step-19"><button type="button" class="tick" aria-label="Mark step 19 done"></button><a href="#step-19"><span class="kind quick"></span><span class="n">19</span><span class="t">The swapchain's handle and images</span><span class="count">25/25</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-20"><button type="button" class="tick" aria-label="Mark step 20 done"></button><a href="#step-20"><span class="kind quick"></span><span class="n">20</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 36 · Part 2 · Chapter 2 · Session 6</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🔁</span>Engine: The swapchain</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 35, about ten minutes. A colleague's ball gets brighter all over as it gets shinier: before you
+open a hint, say which part of the BRDF the factor (s + 8) / (8π) was worked out for.</p>
+<div id="fixit-35a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 35a: Shinier makes the whole ball brighter</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's ball shader, <code>ball.frag</code>, is Lesson 35's model with one change: "The normalisation keeps the material's
+energy right, so it goes on the whole material." Since then, making the ball shinier makes all of it brighter, not
+only its highlight: at a shininess of 32 the factor is 1.59, and the dull side of the ball is 1.59 times as bright as
+before. The checks draw Lesson 35's sphere and expect, at three pixels, what the lesson's model gives. Fix <code>ball.frag</code>.</p><pre><code>Fixit 35a - Shinier makes the whole ball brighter
+
+[1/2] checking ball.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 35 · Shinier makes the whole ball brighter
+
+<span class="failed">  FAILED   The highlight carries the normalised energy</span>
+           pixel (172, 105) is rgb(235, 198, 188), expected rgb(204, 181,
+           175) within 8
+
+           Why this matters
+             At the top of the highlight. With the lobe's factor on the diffuse
+             part too, the diffuse light under the highlight is 1.59 times too
+             bright, and this pixel is 31 brighter in its channel furthest off.
+
+           Hint
+             The highlight itself is right: what else adds to this pixel?
+
+<span class="failed">  FAILED   The highlight fades with the light's cosine</span>
+           pixel (159, 108) is rgb(89, 65, 59), expected rgb(69, 54, 50)
+           within 8
+
+           Why this matters
+             Where the light falls at a slant. The highlight here is right; the
+             diffuse light under it, times the factor, makes this pixel 20
+             brighter in its channel furthest off.
+
+           Hint
+             Look at the diffuse part alone first: the next check.
+
+<span class="failed">  FAILED   The diffuse part is albedo over pi</span>
+           pixel (185, 125) is rgb(96, 54, 43), expected rgb(61, 35, 28)
+           within 8
+
+           Why this matters
+             Away from the highlight: Lambert's BRDF is kAlbedo / kPi, which
+             already sends back exactly the albedo (Lesson 35, Step 2). Times
+             the factor (s + 8) / (8 pi), 1.59 at s = 32, it sends back 1.59
+             times the albedo: 35 brighter here.
+
+           Hint
+             Lesson 35, Step 2: what does Lambert's BRDF send back, summed over
+             the hemisphere, before anything multiplies it?
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\35a-shinier-makes-the-whole-ball-brighter\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>All three checks fail. The pixel of diffuse light alone is too bright; the two highlight pixels fail only because the
+diffuse light under them is too bright too: the highlight itself is as the lesson's.</p><p>Run it from the course folder: <code>FixIt.bat 35a</code>. The code is in <code>fixit/35a-shinier-makes-the-whole-ball-brighter</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 35, Step 2: Lambert's BRDF, kAlbedo / kPi, sends back exactly the albedo already. What would multiplying it by
+1.59 make it send back?</p></details><details><summary>Hint 2: what it means</summary><p>(s + 8) / (8 pi) is there because the Blinn-Phong lobe, as it is, sends back less light the larger s is (Lesson 35,
+Step 3): it makes the lobe send back about 1. The diffuse part has no s, and sends back the albedo whatever the
+shininess; times 1.59 it sends back 1.59 times the albedo, 0.8 of the red that arrives where it should be 0.5. The
+factor belongs to the lobe, the one part it was worked out for.</p></details><details><summary>Answer</summary><pre><code>    vec3 f = kAlbedo / kPi + vec3(kSpecular * norm * lobe);   // the specular part of the BRDF beside the diffuse
+</code></pre>
+<p>The factor on the lobe only. Lesson 35, Step 8 measured the colleague's version as "on all": 35 too bright at the
+pixel of diffuse light alone.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 36 · The swapchain
+
+  25 of 25 passing.</code></pre></div>
+<p>How a program shows what it draws in a window: a <dfn id="term-swapchain" data-forms="swapchain|swapchains" data-def="A set of images that the program and the presentation engine pass back and forth: the program borrows one, draws into it, and hands it back to be shown.">swapchain</dfn> of
+images, borrowed from the <dfn id="term-presentation-engine" data-forms="presentation engine" data-def="What takes a finished image from the program and puts it on the screen: the window system, the compositor and the display, as Vulkan sees them.">presentation engine</dfn>,
+drawn into and handed back, frame after frame. The choices made before it exists, against what the window offers;
+the two signals and the fence of each frame; the three barriers a frame needs, each measured wrong. Your FRG gains 51
+functions in <code>Swapchain.cpp</code>, <code>Sync.cpp</code> and <code>Device.cpp</code>.</p>
+<p><strong>Time:</strong> about three hours, in two sittings: the warm-up and Steps 1 to 13 (the frame loop measured, then the
+choices and the plan, which need no GPU), then Steps 14 to 20 (the swapchain and its frames on the GPU). Step 13 is a
+good place to stop.</p>
+<div class="fig"><!-- diagram:l36-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the loop, measured</text>
+  <line x1="161" y1="47" x2="171" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-route)"/>
+  <rect x="172" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="217.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="217.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the files</text>
+  <line x1="263" y1="47" x2="273" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-route)"/>
+  <rect x="274" y="22" width="130" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="339.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 10 to 13</text>
+  <text x="339.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">choices and plan</text>
+  <line x1="405" y1="47" x2="415" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-route)"/>
+  <rect x="416" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="476.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 14, 15</text>
+  <text x="476.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the swapchain</text>
+  <line x1="537" y1="47" x2="547" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-route)"/>
+  <rect x="548" y="22" width="110" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="603.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 16 to 19</text>
+  <text x="603.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">frames, handle</text>
+  <line x1="659" y1="47" x2="669" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-route)"/>
+  <rect x="670" y="22" width="80" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="710.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 20</text>
+  <text x="710.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">25 of 25</text>
+</svg></div>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A frame, borrowed and handed back">
+<h3><span class="num">Step 1</span>A frame, borrowed and handed back</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> Every lesson so far drew into an image the program made itself, and read it back. A window shows
+images too, but not the program's own: they belong to a <em>swapchain</em>, and the program has one only between two calls.</p>
+<p><strong>Where it sits.</strong> Three calls make a frame:</p>
+<div class="fig"><!-- diagram:l36-loop -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one frame: an image is borrowed from the presentation engine, drawn into, and handed back</text>
+  <rect x="20" y="50" width="220" height="92" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="130.0" y="68.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1 acquire</text>
+  <text x="130.0" y="84.3" text-anchor="middle" font-size="12" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#652B19">vkAcquireNextImageKHR</text>
+  <text x="130.0" y="100.3" text-anchor="middle" font-size="12" fill="#652B19">gives an image index now;</text>
+  <text x="130.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">signals a semaphore when the</text>
+  <text x="130.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">engine has finished reading it</text>
+  <rect x="270" y="50" width="220" height="92" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="68.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">2 draw</text>
+  <text x="380.0" y="84.3" text-anchor="middle" font-size="12" fill="#1A365D">record into the frame&#x27;s</text>
+  <text x="380.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">command buffer; submit it,</text>
+  <text x="380.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">waiting on that semaphore,</text>
+  <text x="380.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">signalling a second one</text>
+  <rect x="520" y="50" width="220" height="92" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="630.0" y="68.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">3 present</text>
+  <text x="630.0" y="84.3" text-anchor="middle" font-size="12" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#1C4532">vkQueuePresentKHR</text>
+  <text x="630.0" y="100.3" text-anchor="middle" font-size="12" fill="#1C4532">waits on the second semaphore,</text>
+  <text x="630.0" y="116.3" text-anchor="middle" font-size="12" fill="#1C4532">then hands the image back</text>
+  <text x="630.0" y="132.3" text-anchor="middle" font-size="12" fill="#1C4532">to be shown</text>
+  <line x1="241" y1="96" x2="268" y2="96" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-loop)"/>
+  <line x1="491" y1="96" x2="518" y2="96" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-loop)"/>
+  <path d="M 630 143 L 630 176 L 130 176 L 130 145" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-loop)"/>
+  <text x="380" y="170" text-anchor="middle" font-size="11" fill="#718096">the image goes back into the engine&#x27;s hands; a later acquire may return it again</text>
+  <rect x="20" y="196" width="720" height="58" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="213.3" text-anchor="middle" font-size="12" fill="#2D3748">The swapchain owns several images (3 here). At any moment some are the program&#x27;s, being drawn into,</text>
+  <text x="380.0" y="229.3" text-anchor="middle" font-size="12" fill="#2D3748">and the rest the presentation engine&#x27;s: on the screen, waiting to be, or free. Which one an acquire</text>
+  <text x="380.0" y="245.3" text-anchor="middle" font-size="12" fill="#2D3748">returns is the engine&#x27;s choice, not the program&#x27;s.</text>
+  <text x="20" y="280" text-anchor="start" font-size="12" fill="#2D3748">The two semaphores order the GPU&#x27;s work; a fence per frame slot tells the CPU when it may reuse that slot.</text>
+</svg></div>
+<p><code>vkAcquireNextImageKHR</code> borrows an image: it returns the image's index, a number from 0. <code>vkQueueSubmit2</code> runs the
+frame's commands, which draw into that image. <code>vkQueuePresentKHR</code> hands the image back, to be shown. The swapchain
+owns several images, so the program can draw into one while another is on the screen.</p>
+<p><strong>One loop, by numbers.</strong> Eight frames of the swapchain you will write, on the course's GPU, in a 320 x 240 window.
+For each frame, the <em>frame slot</em> (Step 4) and the image the acquire returned:</p>
+<pre><code>== 8 frames with depth, the engine's barriers; 3 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
+  EndFrame succeeded every time
+  validation: nothing</code></pre>
+<p>The swapchain had 3 images, and every acquire returned image 0. Which image an acquire returns is the presentation
+engine's choice, not the program's.</p>
+<p>Every <a href="renders/36/make.out"><code>renders/make.out</code></a> block on this page comes from the maintainer's measuring program (not shipped: it writes
+the frame loop of Steps 16 and 17 by hand), built against the reference engine and run on Mesa's lavapipe on Windows 11 (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a
+GPU in software), with validation layer 1.4.357 and FRG's own messenger, which lets a reported call go on:</p>
+<pre><code>== the validation layer: VK_LAYER_KHRONOS_validation, version 1.4.357, syncval_shader_accesses_heuristic on, as the tests set it</code></pre>
+<div class="step-next"><a href="#step-2">Next: Step 2 · What the window offers</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · What the window offers">
+<h3><span class="num">Step 2</span>What the window offers</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A swapchain must fit its window: its size, the formats the screen can show, how many images the
+window system needs. Vulkan reports all of that before the swapchain exists.</p>
+<p><strong>Where it sits.</strong> A window becomes a
+<dfn id="term-surface" data-forms="surface|surfaces" data-def="The window as Vulkan sees it: what a swapchain presents to. It belongs to the instance, and the platform makes it.">surface</dfn>
+through a platform call: <code>vkCreateWin32SurfaceKHR</code>, given the window's handle. The surface belongs to the instance;
+<code>vkGetPhysicalDeviceSurfaceCapabilitiesKHR</code> and two more calls ask a GPU what it can do with it.</p>
+<p><strong>One window, by numbers.</strong> The tests open a window of 320 x 240 pixels, border and title bar included. Its surface,
+on the course's GPU:</p>
+<pre><code>== the surface of a 320 x 240 window (VK_KHR_win32_surface), inside it 304 x 201, on llvmpipe (LLVM 21.1.7, 256 bits)
+  minImageCount 1, maxImageCount 0
+  currentExtent 304 x 201
+  minImageExtent 1 x 1, maxImageExtent 16384 x 16384
+  supportedUsageFlags 0x8009f, supportedCompositeAlpha 0x7, currentTransform 0x1
+  2 formats, in the order the surface lists them:
+    VK_FORMAT_B8G8R8A8_SRGB, SRGB_NONLINEAR
+    VK_FORMAT_B8G8R8A8_UNORM, SRGB_NONLINEAR
+  1 present modes, in that order: FIFO</code></pre>
+<table>
+<thead>
+<tr>
+<th>Reported</th>
+<th>Here</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minImageCount</code>, <code>maxImageCount</code></td>
+<td>1 and 0</td>
+<td>at least 1 image; a maximum of 0 means no maximum at all</td>
+</tr>
+<tr>
+<td><code>currentExtent</code></td>
+<td>304 x 201</td>
+<td>the inside of the window: the swapchain must have this size</td>
+</tr>
+<tr>
+<td><code>supportedUsageFlags</code></td>
+<td>0x8009f</td>
+<td>TRANSFER_SRC, TRANSFER_DST, SAMPLED, STORAGE, COLOR_ATTACHMENT, INPUT_ATTACHMENT, and 0x80000, ATTACHMENT_<wbr>FEEDBACK_<wbr>LOOP_<wbr>BIT_<wbr>EXT</td>
+</tr>
+<tr>
+<td><code>supportedCompositeAlpha</code></td>
+<td>0x7</td>
+<td>OPAQUE, PRE_MULTIPLIED and POST_MULTIPLIED: how the window's alpha mixes with what is behind it</td>
+</tr>
+<tr>
+<td><code>currentTransform</code></td>
+<td>0x1</td>
+<td>IDENTITY: the screen is not rotated</td>
+</tr>
+<tr>
+<td>formats</td>
+<td>two, <code>_SRGB</code> first</td>
+<td>each in SRGB_NONLINEAR, the ordinary colour space of a screen</td>
+</tr>
+<tr>
+<td>present modes</td>
+<td>FIFO alone</td>
+<td>Step 3</td>
+</tr>
+</tbody>
+</table>
+<p>The specification (Vulkan 1.4.357, the window system chapter) on <code>currentExtent</code>: "the current width and height of
+the surface, or the special value (0xFFFFFFFF, 0xFFFFFFFF) indicating that the surface size will be determined by the
+extent of a swapchain targeting the surface". A window has a size, so it reports it. And for Windows: "With Win32,
+minImageExtent, maxImageExtent, and currentExtent must always equal the window size." This driver reports 1 x 1 and
+16384 x 16384 for the two limits, not 304 x 201: a driver can differ from the text. FRG reads <code>currentExtent</code>, and
+that one is the window's.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · The choices, against the offer</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · The choices, against the offer">
+<h3><span class="num">Step 3</span>The choices, against the offer</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> What a program asks for and what a window offers often differ. A swapchain that refused to exist
+would show nothing, so four choices are made, each the nearest the window allows.</p>
+<p><strong>Where it sits.</strong> Before the swapchain is made:</p>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>The rule</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>format and colour space</td>
+<td>yours if offered; else yours in another colour space; else an <code>_SRGB</code> one; else the first listed</td>
+<td>every surface offers at least one, and drawing in the wrong colour space beats not drawing</td>
+</tr>
+<tr>
+<td>present mode</td>
+<td>the first of yours that is offered; else FIFO</td>
+<td>FIFO is the one mode the specification requires every surface to offer</td>
+</tr>
+<tr>
+<td>image count</td>
+<td>yours, raised to the minimum, lowered to the maximum unless the maximum is 0</td>
+<td>0 means "no limit"</td>
+</tr>
+<tr>
+<td>extent</td>
+<td>the surface's <code>currentExtent</code>, unless it is 0xFFFFFFFF; then yours, within the limits</td>
+<td>a surface that has decided must be obeyed</td>
+</tr>
+</tbody>
+</table>
+<p>A <em>present mode</em> is how finished images reach the screen. FIFO <span class="no-term">queues</span> them and shows one per refresh of the
+screen: nothing tears, and the program waits when the <span class="no-term">queue</span> is full. MAILBOX shows one per refresh too, but a newer
+image replaces the one waiting. IMMEDIATE shows an image at once, even halfway through a refresh, and the picture can
+tear.</p>
+<p><strong>Two swapchains, by numbers.</strong> The swapchain asked for the default and for 160 x 120, then for what this window
+lacks:</p>
+<pre><code>== SetExtent(160, 120), SetFormat(VK_FORMAT_B8G8R8A8_UNORM), and 3 images (the default)
+  log: Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images
+  validation: nothing
+== the same with VK_FORMAT_R16G16B16A16_SFLOAT, IMMEDIATE then MAILBOX, and 2 images
+  log: Present mode VK_PRESENT_MODE_IMMEDIATE_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR
+  log: Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB
+  log: Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images
+  validation: nothing</code></pre>
+<p>The first got the format asked for, FIFO, 3 images, and the window's 304 x 201, not 160 x 120. The second asked for
+<code>R16G16B16A16_SFLOAT</code>, not offered, and got <code>B8G8R8A8_SRGB</code>, the <code>_SRGB</code> one; it asked for IMMEDIATE, then MAILBOX,
+and got FIFO. Each fallback is a warning in the log, not an error: the swapchain works, and the log says what it is.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Two semaphores and a fence: who owns which</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Two semaphores and a fence: who owns which">
+<h3><span class="num">Step 4</span>Two semaphores and a fence: who owns which</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> The CPU records frame 2 while the GPU still runs frame 1; that overlap is why a program has more
+than one frame in flight. So a frame's command buffer, its signals and its fence cannot be one set used every frame.</p>
+<p><strong>Where it sits.</strong> A
+<dfn id="term-semaphore" data-forms="semaphore|semaphores" data-def="A signal from one piece of GPU work to another: one submission or present signals it, another waits on it. The CPU cannot wait on a binary semaphore; it waits on a fence.">semaphore</dfn>
+is such a signal: the acquire signals one when the presentation engine has finished reading the image (<em>image
+available</em>), and the frame's submit waits on it; the submit signals a second (<em>render finished</em>), and the present waits
+on that. A fence, which the submit signals too, is what the CPU waits on. (These are binary semaphores; Lesson 59 has
+another kind.)</p>
+<div class="fig"><!-- diagram:l36-owners -->
+<svg viewBox="0 0 760 268" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-owners" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">two frame slots, three images: who owns what</text>
+  <rect x="20" y="44" width="330" height="96" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="185.0" y="72.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">each frame slot (2): the CPU&#x27;s side</text>
+  <text x="185.0" y="88.3" text-anchor="middle" font-size="12" fill="#1A365D">a command pool and command buffer</text>
+  <text x="185.0" y="104.3" text-anchor="middle" font-size="12" fill="#1A365D">an image-available semaphore</text>
+  <text x="185.0" y="120.3" text-anchor="middle" font-size="12" fill="#1A365D">a fence, made signalled</text>
+  <rect x="410" y="44" width="330" height="96" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="575.0" y="72.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">each swapchain image (3): the screen&#x27;s side</text>
+  <text x="575.0" y="88.3" text-anchor="middle" font-size="12" fill="#1C4532">the image and its view</text>
+  <text x="575.0" y="104.3" text-anchor="middle" font-size="12" fill="#1C4532">a render-finished semaphore</text>
+  <text x="575.0" y="120.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
+  <text x="20" y="166" text-anchor="start" font-size="12" fill="#2D3748">Frame k uses slot k mod 2, and whichever image the acquire returns. The slot&#x27;s fence says when its command</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">buffer and semaphore are free again: the submit that used them has finished. Nothing in core Vulkan says when a</text>
+  <text x="20" y="206" text-anchor="start" font-size="12" fill="#2D3748">present has finished waiting on its semaphore, except this: once its image is acquired again, and that acquire&#x27;s</text>
+  <text x="20" y="226" text-anchor="start" font-size="12" fill="#2D3748">semaphore waited on, it is done. So the semaphore the present waits on belongs to the image, and is signalled</text>
+  <text x="20" y="246" text-anchor="start" font-size="12" fill="#2D3748">again only after the image has come back.</text>
+</svg></div>
+<p>A <dfn id="term-frame-slot" data-forms="frame slot|frame slots" data-def="One of the sets of CPU-side things a frame in flight needs (a command buffer, a semaphore, a fence), used in turn, so that the CPU can record the next frame while the GPU still runs the last.">frame slot</dfn>
+(two here) holds what the CPU records and waits on: a command pool and buffer, the image-available semaphore, and a
+fence. Frame k uses slot k mod 2. Before using a slot again the CPU waits on its fence: once the slot's last submit has
+run, its command buffer and its image-available semaphore are free.</p>
+<p>The render-finished semaphore belongs to the image, not the slot. Core Vulkan gives no way to know when a present has
+finished waiting on its semaphore: a present signals no fence. What <a href="https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html">the Vulkan
+guide</a> gives is this: "Acquiring the image index
+from vkAcquireNextImageKHR and then waiting on its semaphore or fence guarantees that the previous presentation
+operation that used the just-acquired image index has completed". So a semaphore kept per image is signalled again only
+after its image came back. A semaphore kept per slot is signalled again whenever the slot comes round, perhaps while a
+present still waits on it.</p>
+<p><strong>Twelve frames, by numbers.</strong> The same loop written by hand, two slots, 3 images, once with the render-finished
+semaphore per slot and once per image:</p>
+<pre><code>== 12 frames by hand, 2 slots, 3 images, a render-finished semaphore per slot
+  images acquired: 0 0 0 0 0 0 0 0 0 0 0 0 
+  validation: nothing
+== 12 frames by hand, 2 slots, 3 images, a render-finished semaphore per image
+  images acquired: 0 0 0 0 0 0 0 0 0 0 0 0 
+  validation: nothing</code></pre>
+<p>Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be
+told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands images back in its own order, it is what
+keeps a present from losing its semaphore; Lesson 37 works out frame by frame when a per-slot semaphore is reused too
+early.</p>
+<p>One more order, inside a frame's start: wait on the slot's fence, acquire, and only then reset the fence. An acquire
+can fail (Step 8); with the fence already reset, no submit follows to signal it, and the next wait on that slot never
+ends. No acquire failed here, so this order is the reasoning's, not a run's.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The first barrier: after the presentation engine</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The first barrier: after the presentation engine">
+<h3><span class="num">Step 5</span>The first barrier: after the presentation engine</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> An acquired image may still be on its way to the screen: the acquire returns as soon as it knows
+which image, not when the image is free. The frame's first write to it must wait.</p>
+<p><strong>Where it sits.</strong> The frame <span class="no-term">moves</span> the image to <code>COLOR_ATTACHMENT_OPTIMAL</code> from <code>UNDEFINED</code> (its old contents do
+not matter: it is about to be cleared). A layout change writes the image, so it must come after the presentation
+engine's read:</p>
+<div class="fig"><!-- diagram:l36-chain -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-chain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the colour image&#x27;s first barrier, with its source half COLOR_ATTACHMENT_OUTPUT (left) and NONE (right)</text>
+  <rect x="20" y="44" width="340" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="190.0" y="60.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the presentation engine reads the image</text>
+  <text x="190.0" y="75.5" text-anchor="middle" font-size="11" fill="#652B19">(the acquire returned already)</text>
+  <rect x="20" y="104" width="340" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="190.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the acquire&#x27;s semaphore is signalled</text>
+  <text x="190.0" y="135.5" text-anchor="middle" font-size="11" fill="#652B19">the read is done</text>
+  <rect x="20" y="164" width="340" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="180.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">the submit&#x27;s wait: COLOR_ATTACHMENT_OUTPUT</text>
+  <text x="190.0" y="195.5" text-anchor="middle" font-size="11" fill="#2D3748">that stage, and later ones, wait for the semaphore</text>
+  <rect x="20" y="224" width="340" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="190.0" y="240.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the layout change, src COLOR_ATTACHMENT_OUTPUT</text>
+  <text x="190.0" y="255.5" text-anchor="middle" font-size="11" fill="#1C4532">after the wait: chained to it</text>
+  <line x1="190" y1="85" x2="190" y2="102" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-chain)"/>
+  <line x1="190" y1="145" x2="190" y2="162" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-chain)"/>
+  <line x1="190" y1="205" x2="190" y2="222" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-chain)"/>
+  <rect x="400" y="44" width="340" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="570.0" y="60.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the presentation engine reads the image</text>
+  <text x="570.0" y="75.5" text-anchor="middle" font-size="11" fill="#652B19">(the acquire returned already)</text>
+  <rect x="400" y="104" width="340" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="570.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the acquire&#x27;s semaphore is signalled</text>
+  <text x="570.0" y="135.5" text-anchor="middle" font-size="11" fill="#652B19">the read is done</text>
+  <rect x="400" y="164" width="340" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="570.0" y="180.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">the submit&#x27;s wait: COLOR_ATTACHMENT_OUTPUT</text>
+  <text x="570.0" y="195.5" text-anchor="middle" font-size="11" fill="#2D3748">that stage, and later ones, wait for the semaphore</text>
+  <rect x="400" y="224" width="340" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="570.0" y="240.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">the layout change, src NONE</text>
+  <text x="570.0" y="255.5" text-anchor="middle" font-size="11" fill="#742A2A">waits for nothing: may run during the read</text>
+  <line x1="570" y1="85" x2="570" y2="102" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-chain)"/>
+  <line x1="570" y1="145" x2="570" y2="162" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-chain)"/>
+  <line x1="570" y1="205" x2="570" y2="222" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ah-l36-chain)"/>
+  <text x="20" y="290" text-anchor="start" font-size="12" fill="#2D3748">A layout change writes the image. Its source half says what it waits for. COLOR_ATTACHMENT_OUTPUT is the stage</text>
+  <text x="20" y="310" text-anchor="start" font-size="12" fill="#2D3748">the semaphore is waited at, so the change waits for the semaphore; with NONE it waits for nothing (Lesson 26).</text>
+</svg></div>
+<p>The submit waits on the image-available semaphore at COLOR_ATTACHMENT_OUTPUT: that stage, and every stage after it,
+wait. A barrier whose source half is COLOR_ATTACHMENT_OUTPUT starts after that stage, so after the wait.
+Lesson 26's table (Step 3) names no source stage for <code>UNDEFINED</code>, and a barrier that waits for nothing
+can run before the semaphore's wait.</p>
+<p><strong>One frame, by numbers.</strong> The swapchain built with that barrier's source half NONE, synchronization validation on
+(the layer's words, up to its hint):</p>
+<pre><code>== 1 frame with depth, colour barrier's source half NONE; 3 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) 
+  EndFrame returned ValidationFailed, from vkQueueSubmit2
+  validation: SYNC-HAZARD-WRITE-AFTER-READ, in vkQueueSubmit2()
+    WRITE_AFTER_READ hazard detected. vkCmdPipelineBarrier2 (from VkCommandBuffer 0x1a3d6947c30
+    submitted on the current VkQueue 0x1a3d63cbcc0) writes to VkImage 0x50000000005, which was
+    previously accessed by vkAcquireNextImageKHR. The current synchronization defines the destination
+    stage mask as VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, but layout transition does not
+    synchronize with these stages.</code></pre>
+<p>(The <code>0x...</code> numbers are handles, and yours will differ.) The barrier "writes to VkImage": a layout change is a
+write. The image "was previously accessed by vkAcquireNextImageKHR": the presentation engine's read. The submit waits
+at COLOR_ATTACHMENT_OUTPUT, "but layout transition does not synchronize with these stages". With
+COLOR_ATTACHMENT_OUTPUT in the barrier's source half, it does: the swapchain's own barriers ran the eight frames of
+Step 1 with nothing reported.</p>
+<p>The run stops at that first frame. The submit was made, but the layer reported an error during it, so <code>FRG_CHECK</code>
+(Lesson 10) turned it into <code>Error{ValidationFailed}</code>, and <code>EndFrame</code> returned before presenting. An image never
+presented is never handed back. The same program, going on after each failure:</p>
+<pre><code>== colour barrier's source half NONE, going on after each failure; 3 images
+  frame 0: BeginFrame ... returned slot 0, image 0; EndFrame: ValidationFailed
+    layer: SYNC-HAZARD-WRITE-AFTER-READ
+  frame 1: BeginFrame ... returned slot 0, image 1; EndFrame: ValidationFailed
+    layer: SYNC-HAZARD-WRITE-AFTER-READ
+  frame 2: BeginFrame ... returned slot 0, image 2; EndFrame: ValidationFailed
+    layer: SYNC-HAZARD-WRITE-AFTER-READ
+  frame 3: BeginFrame ...
+  (the program crashed there: SIGSEGV - Segmentation violation signal, as the test runner reports it)</code></pre>
+<p>Each failed frame returned before its slot moved on, so every frame used slot 0; and before its present, so its
+image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held all
+three. The specification (1.4.357, the window system chapter), with S the swapchain's images and M the surface's
+<code>minImageCount</code>: <code>vkAcquireNextImageKHR</code> "should not be called if the number of images that the application has
+currently acquired is greater than S-M", and "Acquiring too many images at once may block indefinitely". Here S-M is
+3 - 1 = 2. The layer reported that acquire, <code>VUID-vkAcquireNextImageKHR-surface-07783</code>: "Application has already
+previously acquired 3 images from swapchain" (the last line of <a href="renders/36/make.messages.txt"><code>renders/make.messages.txt</code></a>, the layer's whole
+messages). This driver did not block: the program crashed inside that fourth <code>BeginFrame</code>.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The depth image, shared by every frame</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · The depth image, shared by every frame">
+<h3><span class="num">Step 6</span>The depth image, shared by every frame</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> The swapchain has one depth image, its own size, and every frame uses it. Two frames are in flight
+at once, so frame 1 is recorded and submitted while frame 0 may still be writing depth.</p>
+<p><strong>Where it sits.</strong></p>
+<div class="fig"><!-- diagram:l36-depth -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-depth" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one depth image serves every frame: the next frame&#x27;s first write must wait for the last one&#x27;s</text>
+  <rect x="20" y="50" width="330" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="185.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">frame 0, slot 0, on the GPU</text>
+  <text x="185.0" y="86.3" text-anchor="middle" font-size="12" fill="#1A365D">clears and writes depth</text>
+  <text x="185.0" y="102.3" text-anchor="middle" font-size="12" fill="#1A365D">at EARLY_ and LATE_FRAGMENT_TESTS</text>
+  <rect x="410" y="50" width="330" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="575.0" y="70.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">frame 1, slot 1, recorded at once</text>
+  <text x="575.0" y="86.3" text-anchor="middle" font-size="12" fill="#1A365D">its first barrier on the depth image:</text>
+  <text x="575.0" y="102.3" text-anchor="middle" font-size="12" fill="#1A365D">UNDEFINED to DEPTH_ATTACHMENT_OPTIMAL</text>
+  <line x1="351" y1="82" x2="408" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-depth)"/>
+  <text x="380" y="74" text-anchor="middle" font-size="11" fill="#C53030">must wait</text>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">Frame 1 waits on its own slot&#x27;s fence and its own acquire, neither of which says anything about frame 0&#x27;s</text>
+  <text x="20" y="166" text-anchor="start" font-size="12" fill="#2D3748">depth writes. Its depth barrier is a write too (a layout change), so its source half must name frame 0&#x27;s writes:</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">the fragment-test stages, and DEPTH_STENCIL_ATTACHMENT_WRITE. The colour image needs no such thing: each</text>
+  <text x="20" y="206" text-anchor="start" font-size="12" fill="#2D3748">frame draws into a different image, or into the same one only after the presentation engine handed it back.</text>
+</svg></div>
+<p>The depth barrier also starts from <code>UNDEFINED</code>, because each frame clears depth. As Lesson 26, Step 4 said,
+<code>UNDEFINED</code> as the source "names nothing to wait for", which is right only when nothing earlier still uses the image.
+Here frame 0 does. So the barrier names frame 0's writes in its source half, by hand: EARLY_ and LATE_FRAGMENT_TESTS,
+where depth is written (the store at the end of rendering is at the late one), and <code>DEPTH_STENCIL_ATTACHMENT_WRITE</code>.</p>
+<p><strong>Two frames, by numbers.</strong> The depth barrier with its source half NONE:</p>
+<pre><code>== 2 frames with depth, depth barrier's source half NONE; 3 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) 
+  EndFrame returned ValidationFailed, from vkQueueSubmit2
+  validation: SYNC-HAZARD-WRITE-AFTER-WRITE, in vkQueueSubmit2()
+    WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 (from VkCommandBuffer 0x20f6a2089d0
+    submitted on the current VkQueue 0x20f6833a7a0) writes to VkImage 0xe000000000e, which was
+    previously written at the end of the render pass instance (vkCmdEndRendering) by the attachment
+    storeOp (from VkCommandBuffer 0x20f683740b0 submitted on VkQueue 0x20f6833a7a0). No sufficient
+    synchronization is present to ensure that a layout transition does not conflict with a prior write
+    (VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT.</code></pre>
+<p>Frame 0 passed. Frame 1's layout change was found writing after frame 0's depth store, "at the end of the render pass
+instance ... by the attachment storeOp", with nothing ordering the two. The colour image needs no such thing: each
+frame's colour barrier already waits for the presentation engine, which had the image last.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The last barrier: before the present</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · The last barrier: before the present">
+<h3><span class="num">Step 7</span>The last barrier: before the present</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> The present reads the image in <code>PRESENT_SRC_KHR</code>, so the frame's last command <span class="no-term">moves</span> it there.
+That change must be done before the present reads.</p>
+<p><strong>Where it sits.</strong> The present waits only on the render-finished semaphore, which the submit signals at ALL_COMMANDS:
+the signal waits for every command of the frame, at every stage.</p>
+<div class="fig"><!-- diagram:l36-present -->
+<svg viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-present" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the end of the frame: the image&#x27;s last layout change, then the semaphore the present waits on</text>
+  <text x="20" y="44" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">FRG&#x27;s table (Lesson 26)</text>
+  <rect x="20" y="56" width="340" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="190.0" y="72.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">the clear: COLOR_ATTACHMENT_OUTPUT writes</text>
+  <text x="190.0" y="87.5" text-anchor="middle" font-size="11" fill="#1A365D">the frame&#x27;s last drawing</text>
+  <rect x="20" y="116" width="340" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="190.0" y="132.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the layout change to PRESENT_SRC_KHR</text>
+  <text x="190.0" y="147.5" text-anchor="middle" font-size="11" fill="#1C4532">src: those writes; dst: COLOR_ATTACHMENT_OUTPUT</text>
+  <rect x="20" y="176" width="340" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="192.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">the render-finished semaphore</text>
+  <text x="190.0" y="207.5" text-anchor="middle" font-size="11" fill="#2D3748">signalled at ALL_COMMANDS: after every command</text>
+  <rect x="20" y="236" width="340" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="190.0" y="252.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the present</text>
+  <text x="190.0" y="267.5" text-anchor="middle" font-size="11" fill="#652B19">waits on the semaphore, then reads</text>
+  <line x1="190" y1="97" x2="190" y2="114" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-present)"/>
+  <line x1="190" y1="157" x2="190" y2="174" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-present)"/>
+  <line x1="190" y1="217" x2="190" y2="234" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-present)"/>
+  <text x="400" y="44" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the specification&#x27;s note</text>
+  <rect x="400" y="56" width="340" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="570.0" y="72.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">the clear: COLOR_ATTACHMENT_OUTPUT writes</text>
+  <text x="570.0" y="87.5" text-anchor="middle" font-size="11" fill="#1A365D">the frame&#x27;s last drawing</text>
+  <rect x="400" y="116" width="340" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="570.0" y="132.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the layout change to PRESENT_SRC_KHR</text>
+  <text x="570.0" y="147.5" text-anchor="middle" font-size="11" fill="#1C4532">src: those writes; dst: NONE</text>
+  <rect x="400" y="176" width="340" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="570.0" y="192.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">the render-finished semaphore</text>
+  <text x="570.0" y="207.5" text-anchor="middle" font-size="11" fill="#2D3748">signalled at ALL_COMMANDS: after every command</text>
+  <rect x="400" y="236" width="340" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="570.0" y="252.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the present</text>
+  <text x="570.0" y="267.5" text-anchor="middle" font-size="11" fill="#652B19">waits on the semaphore, then reads</text>
+  <line x1="570" y1="97" x2="570" y2="114" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-present)"/>
+  <line x1="570" y1="157" x2="570" y2="174" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-present)"/>
+  <line x1="570" y1="217" x2="570" y2="234" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-present)"/>
+  <text x="20" y="302" text-anchor="start" font-size="12" fill="#2D3748">A signal at ALL_COMMANDS waits for the frame&#x27;s every command; FRG&#x27;s row is right with a narrower signal too.</text>
+</svg></div>
+<p>The specification has a note on this very barrier (1.4.357, the window system chapter): "When transitioning the image
+to the appropriate layout, there is no need to delay subsequent processing, or perform any visibility operations (as
+vkQueuePresentKHR performs automatic visibility operations). To achieve this, the dstAccessMask member of the
+VkImageMemoryBarrier should be 0, and the dstStageMask parameter should be VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT." In
+synchronization2's terms that destination is NONE: the barrier orders nothing after the change.</p>
+<p>That is enough because of the signal. For <code>vkQueueSubmit2</code>, the specification says the signal waits for "every command
+in the same batch that the signal operation is defined in, and all commands that occur earlier in submission order",
+limited by the signal's stage; and <code>VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT</code> "specifies all operations performed by all
+commands supported on the queue it is used with". A layout change is an operation of a command, the barrier, so a
+signal at ALL_COMMANDS waits for it without the barrier's help. A program that signals at COLOR_ATTACHMENT_OUTPUT needs
+the change ordered before that stage, by the barrier. Lesson 26's table names COLOR_ATTACHMENT_OUTPUT as the destination
+for <code>PRESENT_SRC_KHR</code>, which is right with either signal stage; FRG signals at ALL_COMMANDS, where NONE would do too.
+Khronos's <a href="https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples">synchronization examples</a> say the
+same for a render pass: with the semaphore signalled at ALL_COMMANDS, the dependency that would order the change "could
+be omitted", and then the render pass's implicit dependency, whose destination stage is NONE, is the one that applies.</p>
+<p><strong>Eight frames, by numbers.</strong> The swapchain built with that row's destination stage NONE, synchronization validation
+on:</p>
+<pre><code>== 8 frames with depth, present barrier's destination NONE; 3 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
+  EndFrame succeeded every time
+  validation: nothing</code></pre>
+<p>Nothing reported, and <code>EndFrame</code> succeeded every time: what the specification allows with the signal at ALL_COMMANDS,
+though a layer's silence is not the proof; the text above is. One more
+thing <code>EndFrame</code> shows: it reads the present's <code>VkResult</code> itself, without <code>FRG_CHECK</code> (Step 17 says why), so a message
+from the layer at the present would be the only sign of a mistake there.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · When the window changes</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · When the window changes">
+<h3><span class="num">Step 8</span>When the window changes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A window resized, or <span class="no-term">moved</span> to another screen, no longer fits its swapchain, and a swapchain
+cannot be resized: it is replaced.</p>
+<p><strong>Where it sits.</strong> Vulkan can say so through two results:</p>
+<div class="fig"><!-- diagram:l36-recreate -->
+<svg viewBox="0 0 760 404" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-recreate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">BeginFrame</text>
+  <text x="235.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">wait, acquire</text>
+  <line x1="235.0" y1="62" x2="235.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-recreate)"/>
+  <rect x="20" y="96" width="430" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="116.3" text-anchor="middle" font-size="12" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#652B19">VK_ERROR_OUT_OF_DATE_KHR</text>
+  <text x="235.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">the swapchain no longer fits the surface</text>
+  <line x1="235.0" y1="144" x2="235.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-recreate)"/>
+  <text x="243.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="510" y="96.0" width="240" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="630.0" y="116.3" text-anchor="middle" font-size="12" fill="#742A2A">Error{NotSupported}: Recreate,</text>
+  <text x="630.0" y="132.3" text-anchor="middle" font-size="12" fill="#742A2A">and skip this frame</text>
+  <line x1="450" y1="120.0" x2="508" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-recreate)"/>
+  <text x="476.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="178" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">VK_SUCCESS or VK_SUBOPTIMAL_KHR</text>
+  <text x="235.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">the image is usable: draw the frame</text>
+  <line x1="235.0" y1="226" x2="235.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-recreate)"/>
+  <rect x="20" y="260" width="430" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="280.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">EndFrame: the present says OUT_OF_DATE or SUBOPTIMAL</text>
+  <text x="235.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">the frame was handed over all the same</text>
+  <line x1="235.0" y1="308" x2="235.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-recreate)"/>
+  <text x="243.0" y="329.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="510" y="260.0" width="240" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="630.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">Error{NotSupported}:</text>
+  <text x="630.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">Recreate before the next</text>
+  <line x1="450" y1="284.0" x2="508" y2="284.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-recreate)"/>
+  <text x="476.0" y="278.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="342" width="430" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="362.3" text-anchor="middle" font-size="12" fill="#1C4532">the next frame</text>
+  <text x="235.0" y="378.3" text-anchor="middle" font-size="12" fill="#1C4532">and Recreate on a 0 x 0 window is WindowMinimized: wait</text>
+</svg></div>
+<p><code>VK_ERROR_OUT_OF_DATE_KHR</code> from the acquire means there is no image this frame: recreate, and skip it.
+<code>VK_SUBOPTIMAL_KHR</code> means the image is usable but no longer the best fit: draw the frame, and recreate afterwards. The
+present can say either. The caller recreates, because only the caller knows when it wants the new size. A minimised
+window has a size of 0 x 0, and no swapchain can be that size: the specification says one "cannot be created until the
+size changes", so <code>PlanSwapchain</code> returns <code>Error{WindowMinimized}</code>, which the caller waits out.</p>
+<p><code>Recreate</code> waits for the device to go idle, then builds a new swapchain with the old one passed as <code>oldSwapchain</code>, so
+the driver may reuse what it can, and destroys the old one. Passing it is also required: "If oldSwapchain is
+VK_NULL_HANDLE, and the native window referred to by pCreateInfo-&gt;surface is already associated with a Vulkan
+swapchain, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR must be returned". The frame slots are kept: they do not depend on the size.</p>
+<p><strong>One window, by numbers.</strong> After Step 1's eight frames, <code>Recreate</code> asked for 200 x 100:</p>
+<pre><code>== Recreate({200, 100}), then a frame: extent 304 x 201
+  log: Swapchain recreated: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images
+  validation: nothing</code></pre>
+<p>The window decides the size, so the new swapchain is 304 x 201 again. Step 18 resizes the window and minimises it, on
+this machine. After the resize, a frame still began and ended with success: the acquire did not say out of date, and
+the present said neither out of date nor suboptimal. (<code>BeginFrame</code> takes a suboptimal acquire as success, so the trace
+cannot tell whether the acquire said that.) The specification allows a present that says neither. <code>VK_SUBOPTIMAL_KHR</code> "may be returned if an image became
+available, and the swapchain no longer matches the surface properties exactly", and "If the native surface and
+presented image sizes no longer match, presentation may fail". So a program cannot count on either result: it
+recreates when its window says it was resized, and handles the two results when they come.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Three files</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Three files">
+<h3><span class="num">Step 9</span>Three files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Presentation/Swapchain.cpp</code> (new)</td>
+<td>the choices, the builder, the plan and create-info, the surface, the swapchain, its frame loop, its handle and images</td>
+<td>10 to 19</td>
+</tr>
+<tr>
+<td><code>frg/src/Sync/Sync.cpp</code> (yours, from Lesson 15)</td>
+<td><code>Semaphore</code> and two of <code>SemaphoreBuilder</code>'s functions, after the fences</td>
+<td>14</td>
+</tr>
+<tr>
+<td><code>frg/src/Devices/Device.cpp</code> (yours)</td>
+<td><code>DeviceBuilder::SetSurface</code></td>
+<td>14</td>
+</tr>
+</tbody>
+</table>
+<p><code>frg/include/Presentation/Swapchain.hpp</code> declares everything; its comments say what each function does. The new file
+starts as <code>frg/src/README.md</code> shows: the module's <code>Pch.hpp</code>, its own header and the headers it uses, a <code>using
+namespace</code> line for each other module it names (Core, Devices, GpuMemory, Resources, Commands, Sync), then the
+definitions inside <code>namespace FRG::Presentation</code>. Run <code>TestEngine.bat 36</code> before writing anything. All 25 tests wait
+(the first two shown), and the list of what to write follows:</p>
+<pre><code>Lesson 36 · The swapchain
+
+<span class="waiting">  waiting   The wanted format is chosen when offered</span>
+            for ChooseSurfaceFormat(std::vector&lt;VkSurfaceFormatKHR&gt; const&amp;, VkFormat), in src/Presentation/Swapchain.cpp
+<span class="waiting">  waiting   An unavailable format falls back rather than failing</span>
+            for ChooseSurfaceFormat(std::vector&lt;VkSurfaceFormatKHR&gt; const&amp;, VkFormat), in src/Presentation/Swapchain.cpp</code></pre>
+<pre><code>Not implemented yet: lesson 36 needs 47 functions.
+
+  src/Devices/Device.cpp
+    DeviceBuilder::SetSurface(VkSurfaceKHR_T*)
+
+  src/Presentation/Swapchain.cpp
+    ChooseCompositeAlpha(unsigned int, VkCompositeAlphaFlagBitsKHR)
+    ChooseExtent(SurfaceCapabilities const&amp;, VkExtent2D)</code></pre>
+<p>The list goes on: 47 functions. Four more have no test of their own and are reached through others: <code>Swapchain::Create</code>,
+the private <code>Swapchain::Build</code> it shares with <code>Recreate</code>, the swapchain's deleter, and
+<code>Semaphore::Create(const Device&amp;, const SemaphoreDesc&amp;)</code>. Steps 14 and 15 write them.</p>
+<p>From Step 14 on, the GPU traces run as the surface tests do. <code>instance</code> is an <code>Instance</code> with validation layer 1.4.357
+and the two surface extensions (<code>VK_KHR_surface</code>, <code>VK_KHR_win32_surface</code>); <code>WindowSurface(instance)</code> opens a 320 x 240
+window and makes its surface with the platform's call; <code>window</code> is that window's handle. In Steps 15 to 19, <code>device</code>,
+<code>allocator</code> and <code>surface</code> are a device that can present to it, Lesson 11's allocator, and the adopted surface. FRG's
+messenger lets a reported call go on, as in the surface tests, and each trace ends with no report unless it says one.</p>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The choices</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · The choices">
+<h3><span class="num">Step 10</span>The choices</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector&lt;VkSurfaceFormatKHR&gt;&amp; available, VkFormat wanted) noexcept;   VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector&lt;VkSurfaceFormatKHR&gt;&amp; available, VkFormat wanted, VkColorSpaceKHR colorSpace) noexcept;   VkPresentModeKHR ChoosePresentMode(const std::vector&lt;VkPresentModeKHR&gt;&amp; available, VkPresentModeKHR wanted) noexcept;   VkPresentModeKHR ChoosePresentMode(const std::vector&lt;VkPresentModeKHR&gt;&amp; available, std::span&lt;const VkPresentModeKHR&gt; preferences) noexcept;   uint32_t ChooseImageCount(const SurfaceCapabilities&amp; capabilities, uint32_t wanted) noexcept;   VkExtent2D ChooseExtent(const SurfaceCapabilities&amp; capabilities, VkExtent2D wanted) noexcept;   VkCompositeAlphaFlagBitsKHR ChooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported, VkCompositeAlphaFlagBitsKHR wanted) noexcept;</code></div>
+<p>Step 3's table, as seven small functions, the first code in the new <code>Swapchain.cpp</code>. Each takes the offer as plain
+data, a list or a <code>SurfaceCapabilities</code> (FRG's copy of what Step 2 printed), so none needs a GPU, and each always
+answers. On Step 2's window:</p>
+<pre><code>std::vector&lt;VkSurfaceFormatKHR&gt; offered = {{VK_FORMAT_B8G8R8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+                                           {VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR}};   // Step 2's
+VkSurfaceFormatKHR a = ChooseSurfaceFormat(offered, VK_FORMAT_B8G8R8A8_UNORM);        // B8G8R8A8_UNORM, listed second
+VkSurfaceFormatKHR b = ChooseSurfaceFormat(offered, VK_FORMAT_R16G16B16A16_SFLOAT);   // B8G8R8A8_SRGB: an _SRGB one
+VkSurfaceFormatKHR c = ChooseSurfaceFormat({}, VK_FORMAT_B8G8R8A8_UNORM);             // UNDEFINED: nothing offered
+VkPresentModeKHR m = ChoosePresentMode({VK_PRESENT_MODE_FIFO_KHR}, VK_PRESENT_MODE_MAILBOX_KHR);   // FIFO
+SurfaceCapabilities caps;            // Step 2's window, in FRG's structure
+caps.minImageCount = 1u;
+caps.maxImageCount = 0u;             // no maximum
+caps.currentExtent = {304u, 201u};
+caps.minImageExtent = {1u, 1u};
+caps.maxImageExtent = {16384u, 16384u};
+uint32_t n = ChooseImageCount(caps, 3u);           // 3
+VkExtent2D e = ChooseExtent(caps, {160u, 120u});   // 304 x 201: the window has decided
+VkCompositeAlphaFlagBitsKHR alpha = ChooseCompositeAlpha(0x7u, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR);   // OPAQUE
+</code></pre>
+<p><strong>The contract.</strong> Each choice is yours if offered, else the next best in the header's order. The format is looked for
+level by level, each level through the whole list; a maximum of 0 and an extent of 0xFFFFFFFF are not numbers to
+clamp against.</p>
+<p>Further cases (the tests' own):</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a list of <code>B8G8R8A8_UNORM</code>, <code>B8G8R8A8_SRGB</code>, and <code>A2B10G10R10_<wbr>UNORM_<wbr>PACK32</code> twice (SRGB_NONLINEAR, HDR10_ST2084), asked for <code>B8G8R8A8_SRGB</code></td>
+<td><code>B8G8R8A8_SRGB</code></td>
+</tr>
+<tr>
+<td>that list's first two, asked for <code>R16G16B16A16_SFLOAT</code></td>
+<td><code>B8G8R8A8_SRGB</code>: the <code>_SRGB</code> level beats the first listed</td>
+</tr>
+<tr>
+<td>a list of <code>R8G8B8A8_UNORM</code> alone, asked for <code>B8G8R8A8_SRGB</code></td>
+<td><code>R8G8B8A8_UNORM</code>, the first listed</td>
+</tr>
+<tr>
+<td>the colour-space overload, <code>A2B10G10R10_<wbr>UNORM_<wbr>PACK32</code> in <code>HDR10_ST2084_EXT</code></td>
+<td>the HDR10 entry; the plain overload gives the SRGB_NONLINEAR one</td>
+</tr>
+<tr>
+<td><code>ChoosePresentMode</code> of FIFO and IMMEDIATE, preferring MAILBOX then IMMEDIATE</td>
+<td>IMMEDIATE; preferring MAILBOX alone, FIFO</td>
+</tr>
+<tr>
+<td><code>ChooseImageCount</code> with a minimum of 2 and a maximum of 0: 6, then 1</td>
+<td>6, then 2; with a maximum of 3, 6 gives 3</td>
+</tr>
+<tr>
+<td><code>ChooseExtent</code> of a surface at 0xFFFFFFFF, limits 640 x 480 to 1920 x 1080: 320 x 240, 4000 x 4000, 1280 x 720</td>
+<td>640 x 480, 1920 x 1080, 1280 x 720: each side clamped on its own</td>
+</tr>
+<tr>
+<td><code>ChooseCompositeAlpha</code> of INHERIT and POST_MULTIPLIED, asked for OPAQUE</td>
+<td>POST_MULTIPLIED</td>
+</tr>
+<tr>
+<td><code>ChooseCompositeAlpha(0u, ...)</code></td>
+<td>OPAQUE: nothing is supported, and the function must still answer</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version with one loop that returns the first entry matching any level. What does <code>a</code> hold?</p><details><summary>The answer</summary><p><code>B8G8R8A8_SRGB</code>: the window lists it first, and the <code>_SRGB</code> level matches it before the loop reaches the format asked for.</p></details></li><li><p>A version that always lowers the count to the maximum, <code>std::min(count, caps.maxImageCount)</code>. What is <code>n</code>?</p><details><summary>The answer</summary><p>0: <code>std::min(3, 0)</code>. A maximum of 0 means no maximum, and <code>std::clamp(3, 1, 0)</code> is undefined behaviour besides.</p></details></li><li><p>A version that clamps the size asked for whatever the surface reports. What is <code>e</code>?</p><details><summary>The answer</summary><p>160 x 120, a swapchain that is not the window's size. On Windows the specification makes the extent's limits the window's size (Step 2), so no other size is allowed.</p></details></li><li><p>The surface lists FIFO then IMMEDIATE; you prefer IMMEDIATE, then FIFO. A version walks the surface's list in the outer loop. What does it choose?</p><details><summary>The answer</summary><p>FIFO, where your first preference, IMMEDIATE, is offered. The tests never list two offered preferences, so only reading the code finds this.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>FRG_LOG_CATEGORY_FILE(Swapchain)</code> (Lesson 05, Step 5) at the top of the namespace.</li>
+<li>An empty format list gives <code>VK_FORMAT_UNDEFINED</code> in SRGB_NONLINEAR: it has no first entry. <code>PlanSwapchain</code> refuses
+  such a surface before it asks (Step 12), so no test reaches this case: checked only by reading it.</li>
+<li><code>ChooseCompositeAlpha</code> asks for <code>wanted</code> first: asked for INHERIT of OPAQUE and INHERIT, it gives INHERIT.</li>
+</ul>
+<p><strong>Write</strong> the seven functions in the new <code>Swapchain.cpp</code>, inside <code>namespace FRG::Presentation</code>.</p>
+<details><summary>Need a reminder? A set of bits</summary><p>A <code>VkCompositeAlphaFlagsKHR</code> is a set of bits. <code>supported &amp; wanted</code> is not 0 exactly when the bit <code>wanted</code> is in the
+set. A braced list of values, <code>{A, B, C}</code>, can be walked by a range-<code>for</code> in that order.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which levels of the format choice can match the same entry, and which level must win when they do?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which two numbers from the surface mean "no opinion" rather than a limit?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>When nothing you asked for is offered, which answer is always possible, and why?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>FRG_LOG_CATEGORY_FILE(Swapchain)
+
+VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector&lt;VkSurfaceFormatKHR&gt;&amp; available, VkFormat wanted) noexcept
+{
+    if (available.empty())
+        return VkSurfaceFormatKHR{VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    for (const VkSurfaceFormatKHR&amp; f : available)                     // 1: the format, in the ordinary colour space
+        if (f.format == wanted &amp;&amp; f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+            return f;
+    for (const VkSurfaceFormatKHR&amp; f : available)                     // 2: the format, in any colour space
+        if (f.format == wanted)
+            return f;
+    for (const VkSurfaceFormatKHR&amp; f : available)                     // 3: an _SRGB format: the GPU encodes on write
+        if (f.format == VK_FORMAT_B8G8R8A8_SRGB || f.format == VK_FORMAT_R8G8B8A8_SRGB)
+            return f;
+    return available.front();                                         // 4: whatever the surface lists first
+}
+
+VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector&lt;VkSurfaceFormatKHR&gt;&amp; available, VkFormat wanted,
+                                       VkColorSpaceKHR colorSpace) noexcept
+{
+    for (const VkSurfaceFormatKHR&amp; f : available)
+        if (f.format == wanted &amp;&amp; f.colorSpace == colorSpace)
+            return f;
+    return ChooseSurfaceFormat(available, wanted);
+}
+
+VkPresentModeKHR ChoosePresentMode(const std::vector&lt;VkPresentModeKHR&gt;&amp; available, VkPresentModeKHR wanted) noexcept
+{
+    for (VkPresentModeKHR m : available)
+        if (m == wanted)
+            return m;
+    return VK_PRESENT_MODE_FIFO_KHR;                                  // the one mode every surface must offer
+}
+
+VkPresentModeKHR ChoosePresentMode(const std::vector&lt;VkPresentModeKHR&gt;&amp; available,
+                                   std::span&lt;const VkPresentModeKHR&gt; preferences) noexcept
+{
+    for (VkPresentModeKHR wanted : preferences)                       // your order, not the surface's
+        for (VkPresentModeKHR m : available)
+            if (m == wanted)
+                return m;
+    return VK_PRESENT_MODE_FIFO_KHR;
+}
+
+uint32_t ChooseImageCount(const SurfaceCapabilities&amp; capabilities, uint32_t wanted) noexcept
+{
+    uint32_t count = std::max(wanted, capabilities.minImageCount);
+    if (capabilities.maxImageCount != 0u)                             // 0 means no limit, not "at most 0"
+        count = std::min(count, capabilities.maxImageCount);
+    return count;
+}
+
+VkExtent2D ChooseExtent(const SurfaceCapabilities&amp; capabilities, VkExtent2D wanted) noexcept
+{
+    if (capabilities.currentExtent.width != 0xFFFFFFFFu)              // the surface has decided: use it exactly
+        return capabilities.currentExtent;
+    VkExtent2D extent = wanted;                                       // it has not: yours, within its limits
+    extent.width = std::clamp(extent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+    extent.height = std::clamp(extent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+    return extent;
+}
+
+VkCompositeAlphaFlagBitsKHR ChooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported,
+                                                 VkCompositeAlphaFlagBitsKHR wanted) noexcept
+{
+    if (supported &amp; wanted)
+        return wanted;
+    for (VkCompositeAlphaFlagBitsKHR a : {VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+                                          VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR})
+        if (supported &amp; a)
+            return a;
+    return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;                         // supported is 0: PlanSwapchain refuses first
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>9 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The wanted format is chosen when offered</span>
+<span class="ok">  ok        An unavailable format falls back rather than failing</span>
+<span class="ok">  ok        FIFO is the fallback for any present mode</span>
+<span class="ok">  ok        Image count is raised to the surface minimum</span>
+<span class="ok">  ok        A maximum of zero means no limit, not no images</span>
+<span class="ok">  ok        A surface that dictates its extent is obeyed</span>
+<span class="ok">  ok        A surface with no opinion lets you choose, within limits</span>
+<span class="ok">  ok        An SRGB format is preferred over a UNORM one at equal preference</span>
+<span class="ok">  ok        Composite alpha falls back in a fixed order</span></code></pre><p>Nine: every choice, alone.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The builder</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The builder">
+<h3><span class="num">Step 11</span>The builder</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>SwapchainBuilder&amp; SetExtent(uint32_t width, uint32_t height);   SwapchainBuilder&amp; SetFormat(VkFormat format, VkColorSpaceKHR colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);   SwapchainBuilder&amp; AddPresentMode(VkPresentModeKHR mode);   SwapchainBuilder&amp; SetImageCount(uint32_t count);   SwapchainBuilder&amp; SetFramesInFlight(uint32_t frames);   SwapchainBuilder&amp; SetDepth(bool enabled);   SwapchainBuilder&amp; AddDepthFormat(VkFormat format);   SwapchainBuilder&amp; AddUsage(VkImageUsageFlags usage);   SwapchainBuilder&amp; SetCompositeAlpha(VkCompositeAlphaFlagBitsKHR alpha);   SwapchainBuilder&amp; SetPreTransform(VkSurfaceTransformFlagBitsKHR transform);   SwapchainBuilder&amp; SetClipped(bool clipped);   SwapchainBuilder&amp; SetArrayLayers(uint32_t layers);   SwapchainBuilder&amp; AddFlags(VkSwapchainCreateFlagsKHR flags);   SwapchainBuilder&amp; AddQueueFamily(uint32_t index);   SwapchainBuilder&amp; AddExtensionStruct(void* structure);   SwapchainBuilder&amp; SetDebugName(std::string name);</code></div>
+<p>The builder's setters fill its <code>SwapchainDesc</code> and return the builder, so that calls chain, as the instance builder's
+do (<a href="05-instance.html#step-19">Lesson 05, Step 19</a>). With an assert handler that counts, as the tests install one:</p>
+<pre><code>SwapchainBuilder b;
+b.AddPresentMode(VK_PRESENT_MODE_MAILBOX_KHR).AddPresentMode(VK_PRESENT_MODE_FIFO_KHR);   // presentModes: MAILBOX, FIFO
+b.AddUsage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT);       // imageUsage: COLOR_ATTACHMENT | TRANSFER_SRC
+b.SetImageCount(0u);                               // an assertion; preferredImageCount still 3
+b.AddQueueFamily(0u).AddQueueFamily(0u);           // an assertion; queueFamilies: 0
+</code></pre>
+<p><strong>The contract.</strong> Each setter stores its value in its own field. The first <code>AddPresentMode</code> and the first
+<code>AddDepthFormat</code> replace the default list; usage and flags are added bit by bit; a 0 count, 0 frames, 0 layers or a
+family named twice is an assertion, and nothing is stored.</p>
+<p><code>AssertionFailed</code> (<a href="05-instance.html#step-18">Lesson 05, Step 18</a>) reports a bug in the calling code. The default lists are
+FIFO, and three depth formats: <code>D32_SFLOAT</code>, <code>D32_SFLOAT_S8_UINT</code>, <code>D24_UNORM_S8_UINT</code>. Further cases:
+<code>AddDepthFormat(D16_UNORM)</code> then <code>(D32_SFLOAT)</code> leaves exactly those two; <code>SetFramesInFlight(0u)</code> and
+<code>SetArrayLayers(0u)</code> assert and keep 2 and 1.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>An <code>AddPresentMode</code> that only appends. What does <code>b.Desc().presentModes</code> hold?</p><details><summary>The answer</summary><p>FIFO, MAILBOX, FIFO: the default stays first, and Step 12's plan always chooses it.</p></details></li><li><p>A <code>SetImageCount</code> that stores the 0 after its assertion. What is <code>preferredImageCount</code>?</p><details><summary>The answer</summary><p>0. The test counts the assertions and expects the default, 3, still there.</p></details></li><li><p>Why is a family named twice a bug, not a value to keep?</p><details><summary>The answer</summary><p>Vulkan requires the families of a shared swapchain to be unique (<code>VUID-VkSwapchainCreateInfoKHR-imageSharingMode-01428</code>).</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The four assertions' words: <code>"count &gt; 0"</code> and <code>"a swapchain of 0 images"</code>, <code>"frames &gt; 0"</code> and <code>"0 frames in
+  flight"</code>, <code>"layers &gt; 0"</code> and <code>"a swapchain of 0 array layers"</code>, <code>"unique queue family"</code> and "queue family N named
+  twice", N the number (<code>std::to_string</code>). No test reads them.</li>
+<li>Two members, <code>presentModesSet_</code> and <code>depthFormatsSet_</code>, start false: the first add clears its list and sets its flag.</li>
+<li><code>AddExtensionStruct</code> hands the structure to <code>AppendExtensionStruct</code> (<a href="06-device-and-features.html#step-14">Lesson 06, Step 14</a>).</li>
+<li><code>SetFramesInFlight</code>'s value no test reads back: checked only by reading it (renders/mutations.out).</li>
+</ul>
+<p><strong>Write</strong> the sixteen setters, in <code>Swapchain.cpp</code>.</p>
+<details><summary>Compare with mine</summary><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>SwapchainBuilder&amp; SwapchainBuilder::SetExtent(uint32_t width, uint32_t height)
+{
+    desc_.preferredExtent = VkExtent2D{width, height};
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetFormat(VkFormat format, VkColorSpaceKHR colorSpace)
+{
+    desc_.preferredFormat = format;
+    desc_.preferredColorSpace = colorSpace;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::AddPresentMode(VkPresentModeKHR mode)
+{
+    if (!presentModesSet_)                                            // your first mode replaces the default FIFO
+    {
+        desc_.presentModes.clear();
+        presentModesSet_ = true;
+    }
+    desc_.presentModes.push_back(mode);
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetImageCount(uint32_t count)
+{
+    if (count == 0u)
+    {
+        AssertionFailed("count &gt; 0", "a swapchain of 0 images");
+        return *this;
+    }
+    desc_.preferredImageCount = count;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetFramesInFlight(uint32_t frames)
+{
+    if (frames == 0u)
+    {
+        AssertionFailed("frames &gt; 0", "0 frames in flight");
+        return *this;
+    }
+    desc_.framesInFlight = frames;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetDepth(bool enabled)
+{
+    desc_.enableDepth = enabled;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::AddDepthFormat(VkFormat format)
+{
+    if (!depthFormatsSet_)                                            // your first format replaces the three defaults
+    {
+        desc_.depthFormats.clear();
+        depthFormatsSet_ = true;
+    }
+    desc_.depthFormats.push_back(format);
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::AddUsage(VkImageUsageFlags usage)
+{
+    desc_.imageUsage |= usage;                                        // added to COLOR_ATTACHMENT, never replacing it
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetCompositeAlpha(VkCompositeAlphaFlagBitsKHR alpha)
+{
+    desc_.compositeAlpha = alpha;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetPreTransform(VkSurfaceTransformFlagBitsKHR transform)
+{
+    desc_.preTransform = transform;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetClipped(bool clipped)
+{
+    desc_.clipped = clipped;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetArrayLayers(uint32_t layers)
+{
+    if (layers == 0u)
+    {
+        AssertionFailed("layers &gt; 0", "a swapchain of 0 array layers");
+        return *this;
+    }
+    desc_.arrayLayers = layers;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::AddFlags(VkSwapchainCreateFlagsKHR flags)
+{
+    desc_.flags |= flags;
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::AddQueueFamily(uint32_t index)
+{
+    if (std::find(desc_.queueFamilies.begin(), desc_.queueFamilies.end(), index) != desc_.queueFamilies.end())
+    {
+        AssertionFailed("unique queue family", "queue family " + std::to_string(index) + " named twice");
+        return *this;
+    }
+    desc_.queueFamilies.push_back(index);
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::AddExtensionStruct(void* structure)
+{
+    AppendExtensionStruct(desc_.extensionStructs, structure);
+    return *this;
+}
+
+SwapchainBuilder&amp; SwapchainBuilder::SetDebugName(std::string name)
+{
+    desc_.debugName = std::move(name);
+    return *this;
+}</code></pre></details>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The swapchain builder replaces defaults when you give your own</span></code></pre><p>Ten: the builder's defaults replaced, its zeros refused.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · The plan</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · The plan">
+<h3><span class="num">Step 12</span>The plan</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;SwapchainPlan&gt; PlanSwapchain(const SurfaceCapabilities&amp; capabilities, const SwapchainDesc&amp; desc);   std::string DescribeSwapchain(const SwapchainPlan&amp; plan);</code></div>
+<p><code>PlanSwapchain</code> makes every choice a swapchain needs with Step 10's functions, notes which fell back, and refuses what
+cannot be made. <code>DescribeSwapchain</code> turns a plan into the line the log prints. <code>caps</code> is Step 2's window in FRG's
+structure, as in Step 10, with its two formats, FIFO, usage 0x8009f and composite alpha 0x7:</p>
+<pre><code>Result&lt;SwapchainPlan&gt; plan = PlanSwapchain(caps, SwapchainDesc{});   // the defaults: B8G8R8A8_UNORM, FIFO, 3 images
+    // 304 x 201, B8G8R8A8_UNORM in SRGB_NONLINEAR, FIFO, 3 images, IDENTITY, OPAQUE; nothing fell back
+std::string line = DescribeSwapchain(*plan);   // &quot;304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images&quot;
+SwapchainDesc asked = SwapchainBuilder().SetFormat(VK_FORMAT_R16G16B16A16_SFLOAT)
+                          .AddPresentMode(VK_PRESENT_MODE_MAILBOX_KHR).Desc();
+Result&lt;SwapchainPlan&gt; fell = PlanSwapchain(caps, asked);
+    // B8G8R8A8_SRGB, FIFO: formatFellBack and presentModeFellBack both true
+caps.currentExtent = {0u, 0u};                 // the window minimised (Step 8)
+Result&lt;SwapchainPlan&gt; none = PlanSwapchain(caps, SwapchainDesc{});
+    // WindowMinimized: &quot;the window is minimised (0 x 0): wait until it has a size&quot;
+</code></pre>
+<p><strong>The contract.</strong> No formats is refused first. Then the four choices, and a flag for each fallback; then the checks,
+in order: a side of 0 is <code>WindowMinimized</code>, and usage, transform, composite alpha and array layers the surface cannot
+give are <code>NotSupported</code>, each naming what is missing.</p>
+<p>A <code>SwapchainDesc</code> made with no arguments holds the header's defaults: <code>B8G8R8A8_UNORM</code>, FIFO, 3 images, 2 frames in
+flight, depth, COLOR_ATTACHMENT usage, OPAQUE, and a transform of <code>VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR</code>, which
+means "the surface's current one". <code>NameOf</code> (<code>Core/VkNames.hpp</code>, given; Lesson 05, Step 16) gives a value's name, or
+an empty <code>std::string_view</code>. Further cases, on the same window:</p>
+<table>
+<thead>
+<tr>
+<th>Asked</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>usage with <code>DEPTH_<wbr>STENCIL_<wbr>ATTACHMENT</code></td>
+<td><code>NotSupported</code>: "the surface cannot be used as 0x20" (a bit with no name in the list, in hexadecimal)</td>
+</tr>
+<tr>
+<td>2 array layers</td>
+<td><code>NotSupported</code>: "2 array layers asked for; the surface allows 1"</td>
+</tr>
+<tr>
+<td>the transform ROTATE_90</td>
+<td><code>NotSupported</code>: "the surface does not support the transform 0x2"</td>
+</tr>
+<tr>
+<td>a surface with no formats</td>
+<td><code>NotSupported</code>: "the surface offers no formats"</td>
+</tr>
+<tr>
+<td>STORAGE and TRANSFER_SRC, of a surface with TRANSFER_SRC (the tests')</td>
+<td>"the surface cannot be used as STORAGE": only what is missing</td>
+</tr>
+<tr>
+<td><code>DescribeSwapchain</code> of 1280 x 720, format 1234567, mode 99, 1 image</td>
+<td><code>"1280 x 720, VkFormat(1234567), VkPresentModeKHR(99), 1 image"</code></td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never sets <code>formatFellBack</code>. What does Step 15's log then miss?</p><details><summary>The answer</summary><p>The warning "Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB" (Step 3's output). The test "A colour space of your own is honoured when the surface offers it" plans for a format the surface lacks, expects the flag, and fails (renders/mutations.out).</p></details></li><li><p>A version that returns a minimised window as <code>NotSupported</code>. Why is that wrong?</p><details><summary>The answer</summary><p><code>NotSupported</code> is final; a minimised window comes back. The render loop waits on <code>WindowMinimized</code> and tries again.</p></details></li><li><p>Why are the checks after the choices, not before?</p><details><summary>The answer</summary><p>The size, the transform and the alpha mode are known only once chosen: a 0 side is a fact about the chosen extent.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>formatFellBack</code> is true when the format or the colour space differs from those asked for; <code>presentModeFellBack</code>
+  when the list asked for is not empty and the mode is not its first.</li>
+<li>The minimised message has the real numbers: "the window is minimised (W x H): wait until it has a size".</li>
+<li>The usage names, in this order: TRANSFER_SRC, TRANSFER_DST, SAMPLED, STORAGE, COLOR_ATTACHMENT, INPUT_ATTACHMENT,
+  joined by <code>" | "</code>; whatever is left, in <code>"0x%X"</code> form (<code>std::snprintf</code>). Two bits missing at once are in no test:
+  checked only by reading it.</li>
+<li><code>DescribeSwapchain</code>: <code>"W x H, format, mode, N images"</code>, <code>VkFormat(N)</code> or <code>VkPresentModeKHR(N)</code> for a nameless value,
+  and "1 image" for one.</li>
+</ul>
+<p><strong>Write</strong> <code>PlanSwapchain</code>, <code>DescribeSwapchain</code> and a helper for the usage names in an unnamed namespace, in
+<code>Swapchain.cpp</code>.</p>
+<details><summary>Need a reminder? A function only this file sees</summary><p>A function inside <code>namespace { ... }</code> (an unnamed namespace) is visible only in its own <code>.cpp</code> file: no other file can
+call it, and its name cannot clash with one elsewhere.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which refusal must come before any choice is made, and what would the format choice answer without it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Of the plan's refusals, which one is not final, and what does the caller do with it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>What is the usage the surface lacks, as one expression of two sets of bits?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>namespace
+{
+// The usage bits in @p usage by name, "TRANSFER_SRC | STORAGE", and any bit without a name in hexadecimal.
+std::string UsageNames(VkImageUsageFlags usage)
+{
+    static const std::pair&lt;VkImageUsageFlagBits, const char*&gt; kNames[] = {
+        {VK_IMAGE_USAGE_TRANSFER_SRC_BIT, "TRANSFER_SRC"}, {VK_IMAGE_USAGE_TRANSFER_DST_BIT, "TRANSFER_DST"},
+        {VK_IMAGE_USAGE_SAMPLED_BIT, "SAMPLED"},           {VK_IMAGE_USAGE_STORAGE_BIT, "STORAGE"},
+        {VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, "COLOR_ATTACHMENT"}, {VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, "INPUT_ATTACHMENT"}};
+    std::string out;
+    for (const auto&amp; [bit, name] : kNames)
+        if (usage &amp; bit)
+        {
+            out += (out.empty() ? "" : " | ") + std::string(name);
+            usage &amp;= ~VkImageUsageFlags(bit);
+        }
+    if (usage != 0u)
+    {
+        char hex[24];
+        std::snprintf(hex, sizeof hex, "0x%X", usage);
+        out += (out.empty() ? "" : " | ") + std::string(hex);
+    }
+    return out;
+}
+} // namespace
+
+Result&lt;SwapchainPlan&gt; PlanSwapchain(const SurfaceCapabilities&amp; capabilities, const SwapchainDesc&amp; desc)
+{
+    if (capabilities.formats.empty())
+        return Error(ErrorCode::NotSupported, "the surface offers no formats");
+    SwapchainPlan plan;
+    plan.format = ChooseSurfaceFormat(capabilities.formats, desc.preferredFormat, desc.preferredColorSpace);
+    plan.formatFellBack = plan.format.format != desc.preferredFormat || plan.format.colorSpace != desc.preferredColorSpace;
+    plan.presentMode = ChoosePresentMode(capabilities.presentModes, desc.presentModes);
+    plan.presentModeFellBack = !desc.presentModes.empty() &amp;&amp; plan.presentMode != desc.presentModes.front();
+    plan.imageCount = ChooseImageCount(capabilities, desc.preferredImageCount);
+    plan.extent = ChooseExtent(capabilities, desc.preferredExtent);
+    if (plan.extent.width == 0u || plan.extent.height == 0u)
+        return Error(ErrorCode::WindowMinimized, "the window is minimised (" + std::to_string(plan.extent.width) + " x " +
+                                                     std::to_string(plan.extent.height) + "): wait until it has a size");
+    if (const VkImageUsageFlags missing = desc.imageUsage &amp; ~capabilities.supportedUsage)
+        return Error(ErrorCode::NotSupported, "the surface cannot be used as " + UsageNames(missing));
+    plan.transform = desc.preTransform == VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR ? capabilities.currentTransform
+                                                                                      : desc.preTransform;
+    if (!(capabilities.supportedTransforms &amp; plan.transform))
+    {
+        char hex[24];
+        std::snprintf(hex, sizeof hex, "0x%X", unsigned(plan.transform));
+        return Error(ErrorCode::NotSupported, std::string("the surface does not support the transform ") + hex);
+    }
+    if (capabilities.supportedCompositeAlpha == 0u)
+        return Error(ErrorCode::NotSupported, "the surface supports no composite alpha mode");
+    plan.compositeAlpha = ChooseCompositeAlpha(capabilities.supportedCompositeAlpha, desc.compositeAlpha);
+    if (desc.arrayLayers &gt; capabilities.maxImageArrayLayers)
+        return Error(ErrorCode::NotSupported, std::to_string(desc.arrayLayers) + " array layers asked for; the surface allows " +
+                                                  std::to_string(capabilities.maxImageArrayLayers));
+    return plan;
+}
+
+std::string DescribeSwapchain(const SwapchainPlan&amp; plan)
+{
+    const std::string_view format = NameOf(plan.format.format);
+    const std::string_view mode = NameOf(plan.presentMode);
+    return std::to_string(plan.extent.width) + " x " + std::to_string(plan.extent.height) + ", " +
+           (format.empty() ? "VkFormat(" + std::to_string(int(plan.format.format)) + ")" : std::string(format)) + ", " +
+           (mode.empty() ? "VkPresentModeKHR(" + std::to_string(int(plan.presentMode)) + ")" : std::string(mode)) + ", " +
+           std::to_string(plan.imageCount) + (plan.imageCount == 1u ? " image" : " images");
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A colour space of your own is honoured when the surface offers it</span>
+<span class="ok">  ok        Present modes are tried in your order; FIFO is always there</span>
+<span class="ok">  ok        A plan makes every choice, and the log describes it</span>
+<span class="ok">  ok        A minimised window is its own error, to wait out</span>
+<span class="ok">  ok        What the surface cannot do is named</span></code></pre><p>Fifteen: the plan, its fallbacks, its refusals and its log line.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · The create-info</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · The create-info">
+<h3><span class="num">Step 13</span>The create-info</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkSwapchainCreateInfoKHR MakeSwapchainCreateInfo(const SwapchainDesc&amp; desc, const SwapchainPlan&amp; plan, VkSurfaceKHR surface, VkSwapchainKHR oldSwapchain) noexcept;</code></div>
+<p>The <code>VkSwapchainCreateInfoKHR</code> that <code>vkCreateSwapchainKHR</code> takes, field by field from the description and the plan,
+for a given surface, replacing a given old swapchain. <code>plan</code> is Step 12's first:</p>
+<pre><code>VkSurfaceKHR surface = reinterpret_cast&lt;VkSurfaceKHR&gt;(uintptr_t{0x5});   // made-up handles: nothing reaches the GPU
+VkSwapchainKHR old = reinterpret_cast&lt;VkSwapchainKHR&gt;(uintptr_t{0x9});
+SwapchainDesc desc = SwapchainBuilder().AddUsage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT).SetClipped(false)
+                         .AddQueueFamily(0u).AddQueueFamily(2u).Desc();
+VkSwapchainCreateInfoKHR info = MakeSwapchainCreateInfo(desc, plan, surface, old);
+    // surface 0x5, minImageCount 3, B8G8R8A8_UNORM in SRGB_NONLINEAR, 304 x 201, 1 array layer,
+    // usage COLOR_ATTACHMENT | TRANSFER_SRC, CONCURRENT with families 0 and 2, IDENTITY, OPAQUE, FIFO,
+    // clipped VK_FALSE, oldSwapchain 0x9, pNext null
+</code></pre>
+<p><strong>The contract.</strong> From the plan: the count (as <code>minImageCount</code>), format, colour space, extent, transform, alpha and
+present mode. From the description: <code>pNext</code>, flags, array layers, usage and clipped. Two or more families share the
+images (<code>CONCURRENT</code>); otherwise <code>EXCLUSIVE</code>.</p>
+<div class="fig"><!-- diagram:l36-create-info -->
+<svg viewBox="0 0 760 262" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-create-info" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">VkSwapchainCreateInfoKHR: the plan&#x27;s choices, and the description&#x27;s settings, field by field</text>
+  <rect x="20" y="44" width="360" height="170" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="200.0" y="77.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">from the plan</text>
+  <text x="200.0" y="93.3" text-anchor="middle" font-size="12" fill="#1A365D">the image count, as a minimum</text>
+  <text x="200.0" y="109.3" text-anchor="middle" font-size="12" fill="#1A365D">the format and its colour space</text>
+  <text x="200.0" y="125.3" text-anchor="middle" font-size="12" fill="#1A365D">the extent</text>
+  <text x="200.0" y="141.3" text-anchor="middle" font-size="12" fill="#1A365D">the transform</text>
+  <text x="200.0" y="157.3" text-anchor="middle" font-size="12" fill="#1A365D">the composite alpha</text>
+  <text x="200.0" y="173.3" text-anchor="middle" font-size="12" fill="#1A365D">the present mode</text>
+  <text x="200.0" y="189.3" text-anchor="middle" font-size="12" fill="#1A365D"></text>
+  <rect x="400" y="44" width="340" height="170" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="570.0" y="77.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">from the description</text>
+  <text x="570.0" y="93.3" text-anchor="middle" font-size="12" fill="#1C4532">your structures, linked into the chain</text>
+  <text x="570.0" y="109.3" text-anchor="middle" font-size="12" fill="#1C4532">the flags, the array layers, the usage</text>
+  <text x="570.0" y="125.3" text-anchor="middle" font-size="12" fill="#1C4532">shared by two or more queue families, or not</text>
+  <text x="570.0" y="141.3" text-anchor="middle" font-size="12" fill="#1C4532">whether hidden pixels may be skipped</text>
+  <text x="570.0" y="157.3" text-anchor="middle" font-size="12" fill="#1C4532">and the arguments: the surface,</text>
+  <text x="570.0" y="173.3" text-anchor="middle" font-size="12" fill="#1C4532">the swapchain being replaced</text>
+  <text x="570.0" y="189.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
+  <text x="20" y="238" text-anchor="start" font-size="12" fill="#2D3748">minImageCount is a minimum: the driver may make more, so the real count comes from vkGetSwapchainImagesKHR.</text>
+</svg></div>
+<p>Further cases: one family gives <code>EXCLUSIVE</code> with a count of 0; a structure given to <code>AddExtensionStruct</code> comes back as
+<code>pNext</code> (<code>LinkExtensionStructs</code>, <a href="06-device-and-features.html#step-14">Lesson 06, Step 14</a>); no old swapchain gives a null <code>oldSwapchain</code>;
+the default <code>clipped</code> is <code>VK_TRUE</code>.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that shares the images whenever a family is named. What does it make of one family?</p><details><summary>The answer</summary><p><code>CONCURRENT</code> with a count of 1, which Vulkan forbids (<code>VUID-VkSwapchainCreateInfoKHR-imageSharingMode-01278</code>: more than one family). The create-info test fails.</p></details></li><li><p><code>info.pQueueFamilyIndices</code> points into <code>desc</code>. What must therefore outlive the create call?</p><details><summary>The answer</summary><p>The description: the create-info holds a pointer to its list, not a copy (the header says so).</p></details></li></ol></div>
+<p><strong>Also required.</strong> <code>sType</code> <code>VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR</code>; the family count cast to <code>uint32_t</code>.</p>
+<p><strong>Write</strong> <code>MakeSwapchainCreateInfo</code>, in <code>Swapchain.cpp</code>.</p>
+<details><summary>Compare with mine</summary><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>VkSwapchainCreateInfoKHR MakeSwapchainCreateInfo(const SwapchainDesc&amp; desc, const SwapchainPlan&amp; plan, VkSurfaceKHR surface,
+                                                 VkSwapchainKHR oldSwapchain) noexcept
+{
+    VkSwapchainCreateInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    info.pNext = LinkExtensionStructs(desc.extensionStructs);
+    info.flags = desc.flags;
+    info.surface = surface;
+    info.minImageCount = plan.imageCount;                             // a minimum: the driver may make more
+    info.imageFormat = plan.format.format;
+    info.imageColorSpace = plan.format.colorSpace;
+    info.imageExtent = plan.extent;
+    info.imageArrayLayers = desc.arrayLayers;
+    info.imageUsage = desc.imageUsage;
+    if (desc.queueFamilies.size() &gt;= 2u)                              // graphics and present in different families
+    {
+        info.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
+        info.queueFamilyIndexCount = static_cast&lt;uint32_t&gt;(desc.queueFamilies.size());
+        info.pQueueFamilyIndices = desc.queueFamilies.data();
+    }
+    else
+        info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    info.preTransform = plan.transform;
+    info.compositeAlpha = plan.compositeAlpha;
+    info.presentMode = plan.presentMode;
+    info.clipped = desc.clipped ? VK_TRUE : VK_FALSE;
+    info.oldSwapchain = oldSwapchain;
+    return info;
+}</code></pre></details>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The create-info is the plan, on your surface, replacing the old swapchain</span></code></pre><p>Sixteen: the create-info is the plan, on your surface. A good place to stop.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · The surface, the semaphores and SetSurface</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-14" data-title="Step 14 · The surface, the semaphores and SetSurface">
+<h3><span class="num">Step 14</span>The surface, the semaphores and SetSurface</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>static Core::Result&lt;Surface&gt; Adopt(const Devices::Instance&amp; instance, VkSurfaceKHR surface);   VkSurfaceKHR Handle() const noexcept;   static Core::Result&lt;Semaphore&gt; Create(const Devices::Device&amp; device);   static Core::Result&lt;Semaphore&gt; Create(const Devices::Device&amp; device, const SemaphoreDesc&amp; desc);   VkSemaphore Handle() const noexcept;   bool IsTimeline() const noexcept;   SemaphoreBuilder&amp; SetDebugName(std::string name);   Core::Result&lt;Semaphore&gt; Build(const Devices::Device&amp; device) const;   DeviceBuilder&amp; SetSurface(VkSurfaceKHR surface);</code></div>
+<p>Two small owners and a setter, in three files. FRG links no window library, so the platform makes the surface and
+<code>Surface::Adopt</code> takes ownership of it. <code>Semaphore</code> owns one <code>VkSemaphore</code>. <code>DeviceBuilder::SetSurface</code> tells the
+device builder which surface it must be able to present to:</p>
+<pre><code>VkSurfaceKHR raw = WindowSurface(instance);                // a 320 x 240 window's surface (Step 2)
+Result&lt;Surface&gt; surface = Surface::Adopt(instance, raw);   // owns raw: Handle() is raw
+Result&lt;Surface&gt; none = Surface::Adopt(instance, VK_NULL_HANDLE);
+    // InvalidArgument: &quot;Surface::Adopt was given a null surface&quot;
+Device device = DeviceBuilder().SetSurface(raw).AddRequiredExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)
+                    .Build(instance).Value();              // a GPU, and a queue family, that can present to raw
+Result&lt;Semaphore&gt; ready = Semaphore::Create(device);       // binary: IsTimeline() false
+Result&lt;Semaphore&gt; named = SemaphoreBuilder().SetDebugName(&quot;image available&quot;).Build(device);   // binary too
+</code></pre>
+<p><strong>The contract.</strong> <code>Adopt</code> refuses a null surface; otherwise the <code>Surface</code> owns it and destroys it with its instance.
+<code>Semaphore</code> owns its handle, binary unless asked for a timeline. <code>SetSurface</code> only stores the surface.</p>
+<div class="fig"><!-- diagram:l36-lifetimes -->
+<svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l36-lifetimes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">made left to right; destroyed right to left</text>
+  <rect x="20" y="44" width="165" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="102.5" y="65.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Instance</text>
+  <text x="102.5" y="81.3" text-anchor="middle" font-size="12" fill="#2D3748">Lesson 05</text>
+  <rect x="205" y="44" width="165" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="287.5" y="65.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">Surface</text>
+  <text x="287.5" y="81.3" text-anchor="middle" font-size="12" fill="#652B19">the instance&#x27;s child</text>
+  <line x1="186" y1="69" x2="203" y2="69" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-lifetimes)"/>
+  <rect x="390" y="44" width="165" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="472.5" y="65.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Device</text>
+  <text x="472.5" y="81.3" text-anchor="middle" font-size="12" fill="#1A365D">can present to it</text>
+  <line x1="371" y1="69" x2="388" y2="69" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-lifetimes)"/>
+  <rect x="575" y="44" width="165" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="657.5" y="65.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Swapchain</text>
+  <text x="657.5" y="81.3" text-anchor="middle" font-size="12" fill="#1C4532">on device and surface</text>
+  <line x1="556" y1="69" x2="573" y2="69" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l36-lifetimes)"/>
+  <text x="20" y="126" text-anchor="start" font-size="12" fill="#2D3748">The swapchain goes before its surface, and the surface before the instance: vkDestroySurfaceKHR takes the</text>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">instance, not the device. The device needed the surface only to choose a queue family that can present.</text>
+</svg></div>
+<p>Lesson 10's <code>Build</code> already hands the stored surface to <code>DescribePhysicalDevice</code> (<a href="10-error-handling.html#step-27">Lesson 10, Step 27</a>),
+which asks each queue family whether it can present to it, so a GPU without such a family is rejected. Each owner
+keeps its handle in a <code>UniqueHandle</code> (<a href="01-unique-handle.html">Lesson 01</a>) with a small deleter holding the owner's handle, as
+Lesson 15's fences do.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A surface deleter that destroys nothing. What does the layer say when the instance goes?</p><details><summary>The answer</summary><p><code>VUID-vkDestroyInstance-instance-00629</code>: a surface still alive as its instance is destroyed. The surface test watches the layer, and all seven surface tests fail (renders/mutations.out).</p></details></li><li><p>Why does <code>vkDestroySurfaceKHR</code> take the instance, not the device?</p><details><summary>The answer</summary><p>A surface is the instance's child: it exists before any device is chosen, and the device only needed it to pick a queue family that can present.</p></details></li><li><p>In <code>Create(device, desc)</code>, why must the <code>VkSemaphoreTypeCreateInfo</code> be declared at the function's own level, not inside <code>if (desc.timeline)</code>?</p><details><summary>The answer</summary><p>A variable declared inside the braces is gone at the closing brace, and the create-info would point at it when <code>vkCreateSemaphore</code> reads it.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The null surface's error: <code>ErrorCode::InvalidArgument</code>, "Surface::Adopt was given a null surface".</li>
+<li><code>Create(device)</code> is <code>Create(device, SemaphoreDesc{})</code>. With <code>desc.timeline</code>, a <code>VkSemaphoreTypeCreateInfo</code>
+  (TIMELINE, <code>desc.initialValue</code>) goes in front of your structures (<code>LinkExtensionStructs</code>). No test makes a timeline
+  here (Lesson 59 does): checked only by reading it.</li>
+<li>A failed <code>vkCreateSemaphore</code>: logged at Error and returned as <code>VulkanCallFailed</code> naming <code>"vkCreateSemaphore"</code>. No
+  test makes it fail: checked only by reading it.</li>
+<li>The semaphore is named with <code>SetObjectName</code> (<code>VK_OBJECT_TYPE_SEMAPHORE</code>, <a href="15-buffers-and-staging.html#step-11">Lesson 15, Step 11</a>);
+  <code>SemaphoreBuilder::Build</code> is <code>Semaphore::Create(device, desc_)</code>.</li>
+</ul>
+<p><strong>Write</strong> the surface's deleter, <code>Adopt</code> and <code>Handle</code> in <code>Swapchain.cpp</code>; the semaphore's deleter, both <code>Create</code>, <code>Handle</code>,
+<code>IsTimeline</code>, <code>SetDebugName</code> and <code>Build</code> in <code>Sync.cpp</code>, after the fences; <code>SetSurface</code> in <code>Device.cpp</code>.</p>
+<details><summary>Compare with mine</summary><p class="code-file"><code>src/Devices/Device.cpp</code></p><pre><code>DeviceBuilder&amp; DeviceBuilder::SetSurface(VkSurfaceKHR surface)
+{
+    surface_ = surface;     // Build then keeps only a GPU, and a queue family, that can present to it
+    return *this;
+}</code></pre><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>void Surface::SurfaceDeleter::operator()(VkSurfaceKHR handle) const noexcept
+{
+    if (handle &amp;&amp; owner)
+        vkDestroySurfaceKHR(owner, handle, nullptr);                  // a surface belongs to the instance, not a device
+}
+
+Result&lt;Surface&gt; Surface::Adopt(const Instance&amp; instance, VkSurfaceKHR surface)
+{
+    if (surface == VK_NULL_HANDLE)
+        return Error(ErrorCode::InvalidArgument, "Surface::Adopt was given a null surface");
+    Surface out;
+    out.surface_ = UniqueHandle&lt;VkSurfaceKHR, SurfaceDeleter&gt;(surface, SurfaceDeleter{instance.Handle()});
+    return out;
+}
+
+VkSurfaceKHR Surface::Handle() const noexcept
+{
+    return surface_.Get();
+}</code></pre><p class="code-file"><code>src/Sync/Sync.cpp</code></p><pre><code>void Semaphore::SemaphoreDeleter::operator()(VkSemaphore handle) const noexcept
+{
+    if (handle &amp;&amp; owner)
+        vkDestroySemaphore(owner, handle, nullptr);
+}
+
+Result&lt;Semaphore&gt; Semaphore::Create(const Device&amp; device)
+{
+    return Create(device, SemaphoreDesc{});                           // binary, unnamed
+}
+
+Result&lt;Semaphore&gt; Semaphore::Create(const Device&amp; device, const SemaphoreDesc&amp; desc)
+{
+    void* const yours = LinkExtensionStructs(desc.extensionStructs);
+    VkSemaphoreTypeCreateInfo type{};                                 // lives until vkCreateSemaphore returns
+    VkSemaphoreCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    info.pNext = yours;
+    if (desc.timeline)                                                // a timeline: its type first, your structures after
+    {
+        type.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
+        type.pNext = yours;
+        type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+        type.initialValue = desc.initialValue;
+        info.pNext = &amp;type;
+    }
+    VkSemaphore handle = VK_NULL_HANDLE;
+    if (const VkResult result = vkCreateSemaphore(device.Handle(), &amp;info, nullptr, &amp;handle); result &lt; 0)
+    {
+        Error error(ErrorCode::VulkanCallFailed, "vkCreateSemaphore", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    Semaphore semaphore;
+    semaphore.semaphore_ = UniqueHandle&lt;VkSemaphore, SemaphoreDeleter&gt;(handle, SemaphoreDeleter{device.Handle()});
+    semaphore.timeline_ = desc.timeline;
+    semaphore.device_ = device.Handle();
+    device.SetObjectName(VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast&lt;uint64_t&gt;(handle), desc.debugName);
+    return semaphore;
+}
+
+VkSemaphore Semaphore::Handle() const noexcept
+{
+    return semaphore_.Get();
+}
+
+bool Semaphore::IsTimeline() const noexcept
+{
+    return timeline_;
+}
+
+SemaphoreBuilder&amp; SemaphoreBuilder::SetDebugName(std::string name)
+{
+    desc_.debugName = std::move(name);
+    return *this;
+}
+
+Result&lt;Semaphore&gt; SemaphoreBuilder::Build(const Device&amp; device) const
+{
+    return Semaphore::Create(device, desc_);
+}</code></pre></details>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>19 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A surface is adopted and destroyed with its instance; binary semaphores are made</span>
+<span class="ok">  ok        The remaining swapchain and semaphore setters land in the description</span>
+<span class="ok">  ok        SemaphoreBuilder builds a binary semaphore</span></code></pre><p>Nineteen: a surface adopted, binary semaphores made both ways, and the setters' values stored.</p></div>
+<div class="step-next"><a href="#step-15">Next: Step 15 · The swapchain, made</a><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-15" data-title="Step 15 · The swapchain, made">
+<h3><span class="num">Step 15</span>The swapchain, made</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;Swapchain&gt; Create(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, const Surface&amp; surface, const SwapchainDesc&amp; desc);   ~Swapchain();   VkFormat ColorFormat() const noexcept;   VkFormat DepthFormat() const noexcept;   VkExtent2D Extent() const noexcept;   uint32_t ImageCount() const noexcept;   Result&lt;void&gt; Build(VkExtent2D extent, VkSwapchainKHR old);   Core::Result&lt;Swapchain&gt; Build(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, const Surface&amp; surface) const;</code></div>
+<p><code>Create</code> makes everything a frame needs: the swapchain from Steps 12 and 13, a view of each of its images with a
+render-finished semaphore for each, a depth image its size, and the frame slots of Step 4. It does that through the
+private <code>Build</code>, which <code>Recreate</code> (Step 18) calls again. With the log captured:</p>
+<pre><code>Swapchain sc = SwapchainBuilder().SetExtent(160u, 120u).AddUsage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+                   .Build(device, allocator, surface).Value();
+    // log: Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images
+    // Extent() 304 x 201, not 160 x 120: the window has decided. ImageCount() 3. DepthFormat() D32_SFLOAT
+</code></pre>
+<p><strong>The contract.</strong> <code>Build</code> reads the surface afresh, plans, makes the swapchain replacing the old one, wraps its images,
+makes the depth image and, once, the slots, then logs what it made. Each failure is returned and logged once, where it
+is found; a minimised window is returned unlogged.</p>
+<p>Further cases: asked for <code>R16G16B16A16_SFLOAT</code>, MAILBOX and 2 images without depth, the log has two warnings,
+"Present mode VK_PRESENT_MODE_MAILBOX_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR" and "Format
+VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB", then "Swapchain created: 304 x 201,
+VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images", and <code>DepthFormat()</code> is <code>VK_FORMAT_UNDEFINED</code>.</p>
+<p>The pieces, each from an earlier lesson:</p>
+<ul>
+<li><code>Image::Wrap</code> (<a href="26-images-and-layouts.html#step-20">Lesson 26, Step 20</a>) wraps each swapchain image with a view, and never destroys
+  it: the swapchain owns its images.</li>
+<li><code>Device::FindSupportedFormat</code> (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>) gives the first depth format the GPU can
+  render depth into, or <code>NotSupported</code>, unlogged; <code>Image::Create</code> (<a href="26-images-and-layouts.html#step-19">Lesson 26, Step 19</a>) makes it.</li>
+<li>A slot: <code>CommandPool::Create</code> (<a href="15-buffers-and-staging.html#step-13">Lesson 15, Step 13</a>) with <code>VK_COMMAND_POOL_CREATE_TRANSIENT_BIT</code>,
+  <code>AllocatePrimary</code> (its error is <code>FRG_CHECK</code>'s, unlogged), a <code>Semaphore</code>, and a fence made signalled
+  (<a href="15-buffers-and-staging.html#step-12">Lesson 15, Step 12</a>), so the first wait on each slot returns at once.</li>
+<li>An error a callee has logged is returned with a frame added (<code>Context</code>, <a href="10-error-handling.html#step-15">Lesson 10, Step 15</a>);
+  one nothing has logged yet is logged here, at Error.</li>
+</ul>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why one <code>Build</code> for both <code>Create</code> and <code>Recreate</code>?</p><details><summary>The answer</summary><p>Both make the same things against the surface as it is at that moment; only the old swapchain differs (none, or the current one). Reading the surface afresh is what picks up a window's new size.</p></details></li><li><p>Asked for 3 images, a driver may make more. Which count goes in the Info line, and how many render-finished semaphores are made?</p><details><summary>The answer</summary><p>The count <code>vkGetSwapchainImagesKHR</code> gives, for both. Here Vulkan made the 3 asked for, so a count taken from the plan passes every test too (renders/mutations.out): checked only by reading it.</p></details></li><li><p>A version that wraps each image in <code>R8G8B8A8_UNORM</code>, whatever the swapchain's format. What does the layer say?</p><details><summary>The answer</summary><p><code>VUID-VkImageViewCreateInfo-image-12397</code>: a view's format differs from its image's, which was made without MUTABLE_FORMAT.</p></details></li><li><p>Why must the slots' fences be made signalled?</p><details><summary>The answer</summary><p><code>BeginFrame</code> waits on the slot's fence first, with no time limit. A fence nothing has signalled would never let the first frame start.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>What was made for the old swapchain (the images' views, the depth image, the render-finished semaphores) is let go
+  before the new handle replaces the old, which destroys the old swapchain.</li>
+<li>A given extent with no side 0 becomes the copy's preferred extent; the swapchain is named with <code>SetObjectName</code>
+  (<code>VK_OBJECT_TYPE_SWAPCHAIN_KHR</code>). A window decides its own size, so the extent ignored passes every test
+  (renders/mutations.out): checked only by reading it.</li>
+<li>No old swapchain passed also passes every test here (renders/mutations.out), but only because this driver returned
+  success where the specification says the create must fail with <code>VK_ERROR_NATIVE_WINDOW_IN_USE_KHR</code> (Step 8). A driver that
+  follows the specification fails it.</li>
+<li>The log: a Warning per fallback (the first mode asked for and the one got; the format asked for and the one got),
+  then at Info <code>"Swapchain created: "</code> or <code>"Swapchain recreated: "</code> with <code>DescribeSwapchain</code> of the plan, its count
+  Vulkan's. No test reads the log, so what is logged and how often (the warnings, the Info line, each failure once, a
+  minimised window not at all) is checked only by reading it: a <code>WindowMinimized</code> logged as a failure passes every test
+  (renders/mutations.out).</li>
+<li>The deleter calls <code>vkDestroySwapchainKHR</code> with the device. The destructor waits for the device to go idle when it
+  has a swapchain, the result ignored; every test waits for the device itself first, so a missing wait passes them
+  all: checked only by reading it.</li>
+<li>The slots are made only while there are fewer than <code>framesInFlight</code> (at least 1); made again at every <code>Build</code>, every
+  test still passes: checked only by reading it.</li>
+</ul>
+<p><strong>Write</strong> a helper that reads the surface's capabilities, formats and present modes into a <code>SurfaceCapabilities</code> (an
+unnamed namespace), the swapchain's deleter, the destructor, the four accessors, <code>Build</code>, <code>Create</code> and
+<code>SwapchainBuilder::Build</code>, in <code>Swapchain.cpp</code>.</p>
+<details><summary>Need a reminder? A lambda that returns what it is given</summary><p>A lambda is a small function written where it is used: <code>const auto twice = [](int x) { return 2 * x; };</code> makes one, and
+<code>twice(4)</code> is 8. One that takes an <code>Error</code>, logs it, and returns it makes each "log it, then return it" a single
+<code>return</code> line.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which things does <code>Build</code> make again for every swapchain, and which once for the object's whole life?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>After <code>vkCreateSwapchainKHR</code> succeeds, what must go before the old swapchain does, and why?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>For each failure, has the function that failed already logged it?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>namespace
+{
+// What the surface offers this GPU, in the engine's own structure: what PlanSwapchain reads.
+SurfaceCapabilities ReadCapabilities(VkPhysicalDevice gpu, VkSurfaceKHR surface)
+{
+    VkSurfaceCapabilitiesKHR c{};
+    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, surface, &amp;c);
+    SurfaceCapabilities out;
+    out.minImageCount = c.minImageCount;
+    out.maxImageCount = c.maxImageCount;
+    out.currentExtent = c.currentExtent;
+    out.minImageExtent = c.minImageExtent;
+    out.maxImageExtent = c.maxImageExtent;
+    out.supportedTransforms = c.supportedTransforms;
+    out.currentTransform = c.currentTransform;
+    out.supportedCompositeAlpha = c.supportedCompositeAlpha;
+    out.supportedUsage = c.supportedUsageFlags;
+    out.maxImageArrayLayers = c.maxImageArrayLayers;
+    uint32_t count = 0u;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, &amp;count, nullptr);
+    out.formats.resize(count);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, &amp;count, out.formats.data());
+    count = 0u;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &amp;count, nullptr);
+    out.presentModes.resize(count);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &amp;count, out.presentModes.data());
+    return out;
+}
+} // namespace
+
+void Swapchain::SwapchainDeleter::operator()(VkSwapchainKHR handle) const noexcept
+{
+    if (handle &amp;&amp; owner)
+        vkDestroySwapchainKHR(owner, handle, nullptr);
+}
+
+Swapchain::~Swapchain()
+{
+    if (device_ &amp;&amp; swapchain_.Get())                                  // a moved-from swapchain has nothing in flight
+        (void)device_-&gt;WaitIdle();
+}
+
+VkFormat Swapchain::ColorFormat() const noexcept
+{
+    return colorFormat_;
+}
+
+VkFormat Swapchain::DepthFormat() const noexcept
+{
+    return depthFormat_;
+}
+
+VkExtent2D Swapchain::Extent() const noexcept
+{
+    return extent_;
+}
+
+uint32_t Swapchain::ImageCount() const noexcept
+{
+    return static_cast&lt;uint32_t&gt;(images_.size());
+}
+
+Result&lt;void&gt; Swapchain::Build(VkExtent2D extent, VkSwapchainKHR old)
+{
+    // For an error nothing has logged yet: found here, or returned unlogged (PlanSwapchain, FindSupportedFormat,
+    // AllocatePrimary). One that a callee has logged is returned with a frame added: each failure logged once.
+    const auto fail = [](Error error) {
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    };
+    // 1: the plan, against what the surface offers now.
+    const SurfaceCapabilities capabilities = ReadCapabilities(device_-&gt;PhysicalHandle(), surface_);
+    SwapchainDesc desc = desc_;
+    if (extent.width != 0u &amp;&amp; extent.height != 0u)
+        desc.preferredExtent = extent;
+    auto plan = PlanSwapchain(capabilities, desc);
+    if (!plan)
+    {
+        if (plan.GetError().Code() == ErrorCode::WindowMinimized)
+            return plan.GetError();                                   // not a failure: the caller waits for a size
+        return fail(plan.GetError());
+    }
+    if (plan-&gt;presentModeFellBack)
+        LogWarning() &lt;&lt; LogCategory() &lt;&lt; "Present mode " &lt;&lt; desc.presentModes.front() &lt;&lt; " is not offered: using "
+                     &lt;&lt; plan-&gt;presentMode &lt;&lt; End();
+    if (plan-&gt;formatFellBack)
+        LogWarning() &lt;&lt; LogCategory() &lt;&lt; "Format " &lt;&lt; desc.preferredFormat &lt;&lt; " is not offered: using " &lt;&lt; plan-&gt;format.format
+                     &lt;&lt; End();
+
+    // 2: the swapchain, replacing the old one if there is one.
+    const VkSwapchainCreateInfoKHR info = MakeSwapchainCreateInfo(desc, *plan, surface_, old);
+    VkSwapchainKHR handle = VK_NULL_HANDLE;
+    if (const VkResult result = vkCreateSwapchainKHR(device_-&gt;Handle(), &amp;info, nullptr, &amp;handle); result &lt; 0)
+        return fail(Error(ErrorCode::VulkanCallFailed, "vkCreateSwapchainKHR", result));
+    device_-&gt;SetObjectName(VK_OBJECT_TYPE_SWAPCHAIN_KHR, reinterpret_cast&lt;uint64_t&gt;(handle), desc.debugName);
+    // The old images' views, the old depth image and the old semaphores go before the old swapchain does.
+    images_.clear();
+    depthImage_.reset();
+    renderFinished_.clear();
+    swapchain_ = UniqueHandle&lt;VkSwapchainKHR, SwapchainDeleter&gt;(handle, SwapchainDeleter{device_-&gt;Handle()});
+    extent_ = plan-&gt;extent;
+    colorFormat_ = plan-&gt;format.format;
+
+    // 3: its images, each wrapped with a view, and a render-finished semaphore for each.
+    uint32_t count = 0u;
+    vkGetSwapchainImagesKHR(device_-&gt;Handle(), handle, &amp;count, nullptr);
+    std::vector&lt;VkImage&gt; raw(count);
+    vkGetSwapchainImagesKHR(device_-&gt;Handle(), handle, &amp;count, raw.data());
+    for (VkImage image : raw)
+    {
+        ImageDesc id;
+        id.extent = extent_;
+        id.format = colorFormat_;
+        id.usage = desc.imageUsage | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        id.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        id.arrayLayers = desc.arrayLayers;
+        auto wrapped = Image::Wrap(*device_, image, id);              // borrowed: the swapchain destroys its images
+        if (!wrapped)                                                 // Wrap has logged it
+            return std::move(wrapped).GetError().Context("wrapping a swapchain image");
+        images_.push_back(std::move(*wrapped));
+        auto semaphore = Semaphore::Create(*device_);
+        if (!semaphore)                                               // Semaphore::Create has logged it
+            return std::move(semaphore).GetError().Context("making a render-finished semaphore");
+        renderFinished_.push_back(std::move(*semaphore));
+    }
+
+    // 4: the depth image, in the first of the formats the GPU can render depth into.
+    depthFormat_ = VK_FORMAT_UNDEFINED;
+    if (desc.enableDepth)
+    {
+        auto format = device_-&gt;FindSupportedFormat(desc.depthFormats, VK_IMAGE_TILING_OPTIMAL,
+                                                   VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
+        if (!format)                                                  // NotSupported: FindSupportedFormat logs nothing
+            return fail(format.GetError());
+        depthFormat_ = *format;
+        ImageDesc dd;
+        dd.extent = extent_;
+        dd.format = depthFormat_;
+        dd.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+        dd.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+        auto depth = Image::Create(*device_, *allocator_, dd);
+        if (!depth)                                                   // Image::Create, or the allocator, has logged it
+            return std::move(depth).GetError().Context("making the depth image");
+        depthImage_.emplace(std::move(*depth));
+    }
+
+    // 5: the frame slots, made once: they do not depend on the size, so they outlive a Recreate.
+    while (frames_.size() &lt; std::max(1u, desc.framesInFlight))
+    {
+        CommandPoolDesc pd;
+        pd.queueFamily = device_-&gt;GraphicsQueue().FamilyIndex();
+        pd.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;               // reset whole, once a frame
+        auto pool = CommandPool::Create(*device_, pd);
+        if (!pool)                                                    // CommandPool::Create has logged it
+            return std::move(pool).GetError().Context("making a frame slot's command pool");
+        auto commandBuffer = pool-&gt;AllocatePrimary();
+        if (!commandBuffer)                                           // FRG_CHECK's error: not logged yet
+            return fail(commandBuffer.GetError());
+        auto semaphore = Semaphore::Create(*device_);
+        if (!semaphore)                                               // Semaphore::Create has logged it
+            return std::move(semaphore).GetError().Context("making a frame slot's semaphore");
+        FenceDesc fd;
+        fd.signalled = true;                                          // so the first wait on each slot returns at once
+        auto fence = Fence::Create(*device_, fd);
+        if (!fence)                                                   // Fence::Create has logged it
+            return std::move(fence).GetError().Context("making a frame slot's fence");
+        frames_.push_back(FrameResources{std::move(*pool), *commandBuffer, std::move(*semaphore), std::move(*fence)});
+    }
+    SwapchainPlan made = *plan;                                       // the log says what Vulkan made, not what was asked
+    made.imageCount = static_cast&lt;uint32_t&gt;(images_.size());
+    LogInfo() &lt;&lt; LogCategory() &lt;&lt; (old ? "Swapchain recreated: " : "Swapchain created: ") &lt;&lt; DescribeSwapchain(made) &lt;&lt; End();
+    return {};
+}
+
+Result&lt;Swapchain&gt; Swapchain::Create(const Device&amp; device, MemoryAllocator&amp; allocator, const Surface&amp; surface,
+                                    const SwapchainDesc&amp; desc)
+{
+    Swapchain out;
+    out.device_ = &amp;device;
+    out.allocator_ = &amp;allocator;
+    out.surface_ = surface.Handle();
+    out.desc_ = desc;
+    if (auto built = out.Build(desc.preferredExtent, VK_NULL_HANDLE); !built)
+        return built.GetError();
+    return out;
+}
+
+Result&lt;Swapchain&gt; SwapchainBuilder::Build(const Device&amp; device, MemoryAllocator&amp; allocator, const Surface&amp; surface) const
+{
+    return Swapchain::Create(device, allocator, surface, desc_);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>20 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A swapchain is made to fit the surface</span></code></pre><p>Twenty: a swapchain made on the window, its count and extent as the window allows, with a depth image.</p></div>
+<div class="step-next"><a href="#step-16">Next: Step 16 · BeginFrame</a><button type="button" data-step="step-15">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-16" data-title="Step 16 · BeginFrame">
+<h3><span class="num">Step 16</span>BeginFrame</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;FrameContext&gt; BeginFrame();</code></div>
+<p>Begins a frame: a slot the GPU has finished with, an image borrowed from the presentation engine, its command buffer
+recording, and the two barriers of Steps 5 and 6 in it. It returns a <code>FrameContext</code>, everything the caller needs to
+record the frame. <code>sc</code> is a swapchain made with the defaults:</p>
+<pre><code>Result&lt;FrameContext&gt; f = sc.BeginFrame();
+    // imageIndex 0, frameIndex 0, extent 304 x 201, a colour view and a depth view;
+    // the slot's command buffer recording, the two barriers in it
+</code></pre>
+<p><strong>The contract.</strong> Wait on the slot's fence; acquire, signalling the slot's image-available semaphore; only then reset
+the fence and the pool, and begin recording. Then one command with both barriers, each <code>MakeImageBarrier</code>'s with its
+source half by hand.</p>
+<p><code>MakeImageBarrier</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26, Step 14</a>) gives a whole barrier from the table: right in its
+destination half, but its <code>UNDEFINED</code> row names nothing in the source half. Colour: its source stage becomes
+COLOR_ATTACHMENT_OUTPUT (Step 5). Depth: its source stages EARLY_ and LATE_FRAGMENT_TESTS, its source access
+<code>DEPTH_STENCIL_ATTACHMENT_WRITE</code> (Step 6); its aspect from <code>AspectFromFormat</code> (<a href="26-images-and-layouts.html#step-12">Lesson 26, Step 12</a>),
+and <code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code> when that aspect has stencil, else <code>DEPTH_ATTACHMENT_OPTIMAL</code>.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version without the fence wait. What does the layer say once the slots come round?</p><details><summary>The answer</summary><p>The image-available semaphore is given to an acquire while a wait on it is still pending (<code>VUID-vkAcquireNextImageKHR-semaphore-01779</code>), or the fence is reset while its submit runs (<code>VUID-vkResetFences-pFences-01123</code>). The frame tests fail (renders/mutations.out).</p></details></li><li><p>A version that resets the fence before the acquire. What breaks, and when?</p><details><summary>The answer</summary><p>Nothing here: no acquire failed on this machine. Where one fails, no submit follows, and the next wait on that slot never ends. Checked only by reading it.</p></details></li><li><p>The colour barrier left as <code>MakeImageBarrier</code> gives it. What does synchronization validation say?</p><details><summary>The answer</summary><p>Step 5's <code>SYNC-HAZARD-WRITE-AFTER-READ</code> at <code>vkQueueSubmit2</code>, and <code>EndFrame</code> returns <code>ValidationFailed</code>.</p></details></li><li><p>Why does the acquire need no fence and no time limit?</p><details><summary>The answer</summary><p>The CPU has already waited, on the slot's fence; and the frame cannot go on without an image. With every frame presented, an image always comes back (Step 5 measured what happens when one is not).</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>VK_ERROR_OUT_OF_DATE_KHR</code> from the acquire: <code>Error(ErrorCode::NotSupported, "the swapchain is out of date:
+  Recreate, and skip this frame", result)</code>, not logged. <code>VK_SUBOPTIMAL_KHR</code> is success. Any other negative result:
+  <code>VulkanCallFailed</code> naming <code>"vkAcquireNextImageKHR"</code>, logged. No acquire returned either result here: checked only by
+  reading it.</li>
+<li>The command buffer begun with <code>VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT</code>, under <code>FRG_CHECK</code>.</li>
+<li>The depth image here is <code>D32_SFLOAT</code>, with no stencil: the stencil path is checked only by reading it.</li>
+<li>The <code>FrameContext</code>: the slot's command buffer, the image and view of the acquired index, the depth image and view
+  (or <code>VK_NULL_HANDLE</code> for both), the extent, the image's index and the slot's. The slot does not move here.</li>
+</ul>
+<p><strong>Write</strong> <code>BeginFrame</code>, in <code>Swapchain.cpp</code>.</p>
+<details><summary>Need a reminder? An array of two, one or two used</summary><p><code>int pair[2]{};</code> makes an array of two <code>int</code>s, both 0. An array's name is a pointer to its first element, so a
+structure that takes a count and a pointer, as <code>VkDependencyInfo</code> takes its image barriers, can be given the array and
+1 or 2: it reads that many from the start.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which of the slot's things may be touched only after its fence has been waited on?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>If the acquire fails, what must still be true of the slot's fence for the next frame on this slot?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which half of each barrier does the table already get right?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>Result&lt;FrameContext&gt; Swapchain::BeginFrame()
+{
+    FrameResources&amp; f = frames_[frameIndex_];
+    // 1: wait until this slot's last frame is done with its command buffer and semaphore.
+    if (auto waited = f.inFlight.Wait(); !waited)
+        return waited.GetError();
+    // 2: an image, and a semaphore the presentation engine signals when it has finished reading it.
+    uint32_t index = 0u;
+    const VkResult result = vkAcquireNextImageKHR(device_-&gt;Handle(), swapchain_.Get(), UINT64_MAX, f.imageAvailable.Handle(),
+                                                  VK_NULL_HANDLE, &amp;index);
+    if (result == VK_ERROR_OUT_OF_DATE_KHR)
+        return Error(ErrorCode::NotSupported, "the swapchain is out of date: Recreate, and skip this frame", result);
+    if (result &lt; 0)
+    {
+        Error error(ErrorCode::VulkanCallFailed, "vkAcquireNextImageKHR", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    // 3: only now the fence is reset. Reset before an acquire that fails, it is never signalled again.
+    if (auto reset = f.inFlight.Reset(); !reset)
+        return reset.GetError();
+    if (auto reset = f.commandPool.Reset(); !reset)
+        return reset.GetError();
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    FRG_CHECK(vkBeginCommandBuffer(f.commandBuffer, &amp;begin));
+
+    // 4: the colour image waits for the presentation engine; the depth image for the frame before.
+    VkImageMemoryBarrier2 barriers[2]{};
+    barriers[0] = MakeImageBarrier(images_[index].Handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                                   VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    barriers[0].srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;   // the stage EndFrame's submit waits at
+    uint32_t count = 1u;
+    if (depthImage_)
+    {
+        const VkImageAspectFlags aspect = AspectFromFormat(depthFormat_);   // depth, and stencil if the format has it
+        const bool stencil = (aspect &amp; VK_IMAGE_ASPECT_STENCIL_BIT) != 0u;
+        barriers[1] = MakeImageBarrier(depthImage_-&gt;Handle(), aspect, VK_IMAGE_LAYOUT_UNDEFINED,
+                                       stencil ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                                               : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+        barriers[1].srcStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        barriers[1].srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        count = 2u;
+    }
+    VkDependencyInfo dependency{};
+    dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.imageMemoryBarrierCount = count;
+    dependency.pImageMemoryBarriers = barriers;
+    vkCmdPipelineBarrier2(f.commandBuffer, &amp;dependency);
+
+    FrameContext frame;
+    frame.commandBuffer = f.commandBuffer;
+    frame.colorImage = images_[index].Handle();
+    frame.colorView = images_[index].View();
+    frame.depthImage = depthImage_ ? depthImage_-&gt;Handle() : VK_NULL_HANDLE;
+    frame.depthView = depthImage_ ? depthImage_-&gt;View() : VK_NULL_HANDLE;
+    frame.extent = extent_;
+    frame.imageIndex = index;
+    frame.frameIndex = frameIndex_;
+    return frame;                                                     // VK_SUBOPTIMAL_KHR: usable now; recreate afterwards
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>20 of 25 passing.</strong> No new test passes at this step.</p><p>Still twenty: a frame is begun but never ended, so the frame tests still wait, for <code>EndFrame</code>.</p></div>
+<div class="step-next"><a href="#step-17">Next: Step 17 · EndFrame</a><button type="button" data-step="step-16">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-17" data-title="Step 17 · EndFrame">
+<h3><span class="num">Step 17</span>EndFrame</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;void&gt; EndFrame(const FrameContext&amp; frame);</code></div>
+<p>Finishes the frame <code>BeginFrame</code> started: the image to <code>PRESENT_SRC_KHR</code>, the frame's work submitted, the image handed
+back to be shown once that work is done, and the next slot ready. <code>ClearFrame(f, kGreen)</code> records rendering that
+clears the frame's colour image to green and its depth image to 1, and draws nothing:</p>
+<pre><code>std::vector&lt;std::pair&lt;uint32_t, uint32_t&gt;&gt; seen;   // (frameIndex, imageIndex) of each frame
+for (int i = 0; i &lt; 6; ++i)
+{
+    FrameContext f = sc.BeginFrame().Value();
+    seen.push_back({f.frameIndex, f.imageIndex});
+    ClearFrame(f, kGreen);
+    Result&lt;void&gt; shown = sc.EndFrame(f);   // success, each time
+}
+// seen: (0, 0), (1, 0), (0, 0), (1, 0), (0, 0), (1, 0): the slots in turn; image 0 every time
+</code></pre>
+<p><strong>The contract.</strong> Move the image to <code>PRESENT_SRC_KHR</code> and end the recording. Submit: wait on the slot's semaphore at
+COLOR_ATTACHMENT_OUTPUT, signal the image's at ALL_COMMANDS, and the slot's fence. Present, waiting on that same
+semaphore; then the next slot, whatever the present said.</p>
+<p><code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26, Step 14</a>) records the move from <code>COLOR_ATTACHMENT_OPTIMAL</code>, as Lesson
+26's table has it (this lesson's Step 7 says why that stage). <code>Queue::Submit</code> (<a href="15-buffers-and-staging.html#step-16">Lesson 15, Step 16</a>) takes the <code>VkSubmitInfo2</code> and
+the fence. The slots took turns, 0 then 1; every acquire returned image 0, as in Step 1.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose slot never moves. What does <code>seen</code> hold?</p><details><summary>The answer</summary><p>Every frame on slot 0: the test that checks two frames in a row never share a slot fails.</p></details></li><li><p>A present that waits on nothing. What does the layer say?</p><details><summary>The answer</summary><p>The render-finished semaphore stays signalled, so the next submit signals it again: <code>VUID-vkQueueSubmit2-semaphore-03868</code>. Under synchronization validation the layer also reports <code>SYNC-HAZARD-PRESENT-AFTER-WRITE</code> at the present. The frame tests fail (renders/mutations.out).</p></details></li><li><p>The submit's wait at BOTTOM_OF_PIPE instead of COLOR_ATTACHMENT_OUTPUT. What does synchronization validation say?</p><details><summary>The answer</summary><p>Step 5's <code>SYNC-HAZARD-WRITE-AFTER-READ</code>: the colour barrier, whose source half is COLOR_ATTACHMENT_OUTPUT, is no longer after the wait.</p></details></li><li><p>A version that signals the render-finished semaphore of the slot, not of the image. Which test notices?</p><details><summary>The answer</summary><p>None here: the tests cannot see which semaphore a frame signals (Step 4). Checked only by reading it.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Without the move to <code>PRESENT_SRC_KHR</code>, the layer reports <code>VUID-VkPresentInfoKHR-pImageIndices-01430</code> at the present.</li>
+<li>A failed submit is returned at once: nothing is presented, and the slot stays. No submit failed in the tests:
+  checked only by reading it.</li>
+<li>The present's result is read here, not through <code>FRG_CHECK</code>: <code>VK_ERROR_OUT_OF_DATE_KHR</code> or <code>VK_SUBOPTIMAL_KHR</code> gives
+  <code>Error(ErrorCode::NotSupported, "the swapchain no longer matches the surface: Recreate", result)</code>; any other negative
+  result is <code>VulkanCallFailed</code> naming <code>"vkQueuePresentKHR"</code>, logged. No present returned them here: checked only by
+  reading it.</li>
+<li><code>VkPresentInfoKHR</code> takes arrays: copy the swapchain's handle into a local, and point at it.</li>
+</ul>
+<p><strong>Write</strong> <code>EndFrame</code>, in <code>Swapchain.cpp</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which semaphore does the submit wait on, and which does the present wait on?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>At which stage does the frame first write the image, and so what must wait for the presentation engine?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Why does the slot move on even when the present returns an error?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>Result&lt;void&gt; Swapchain::EndFrame(const FrameContext&amp; frame)
+{
+    FrameResources&amp; f = frames_[frame.frameIndex];
+    // 1: the image to the layout the presentation engine reads, then the recording ends.
+    TransitionImage(frame.commandBuffer, frame.colorImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    FRG_CHECK(vkEndCommandBuffer(frame.commandBuffer));
+
+    // 2: the submit waits on the slot's image-available semaphore and signals the image's render-finished one.
+    const VkSemaphore renderFinished = renderFinished_[frame.imageIndex].Handle();
+    VkSemaphoreSubmitInfo wait{};
+    wait.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+    wait.semaphore = f.imageAvailable.Handle();
+    wait.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;   // what waits: the first write to the image
+    VkSemaphoreSubmitInfo signal{};
+    signal.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+    signal.semaphore = renderFinished;
+    signal.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;           // signalled when everything recorded is done
+    VkCommandBufferSubmitInfo commands{};
+    commands.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+    commands.commandBuffer = frame.commandBuffer;
+    VkSubmitInfo2 submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+    submit.waitSemaphoreInfoCount = 1u;
+    submit.pWaitSemaphoreInfos = &amp;wait;
+    submit.commandBufferInfoCount = 1u;
+    submit.pCommandBufferInfos = &amp;commands;
+    submit.signalSemaphoreInfoCount = 1u;
+    submit.pSignalSemaphoreInfos = &amp;signal;
+    if (auto submitted = device_-&gt;GraphicsQueue().Submit(submit, f.inFlight.Handle()); !submitted)
+        return submitted.GetError();
+
+    // 3: the present waits on that semaphore. The slot moves on whatever the present says.
+    const VkSwapchainKHR swapchain = swapchain_.Get();
+    VkPresentInfoKHR present{};
+    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    present.waitSemaphoreCount = 1u;
+    present.pWaitSemaphores = &amp;renderFinished;
+    present.swapchainCount = 1u;
+    present.pSwapchains = &amp;swapchain;
+    present.pImageIndices = &amp;frame.imageIndex;
+    const VkResult result = vkQueuePresentKHR(device_-&gt;GraphicsQueue().Handle(), &amp;present);
+    frameIndex_ = (frameIndex_ + 1u) % static_cast&lt;uint32_t&gt;(frames_.size());
+    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+        return Error(ErrorCode::NotSupported, "the swapchain no longer matches the surface: Recreate", result);
+    if (result &lt; 0)
+    {
+        Error error(ErrorCode::VulkanCallFailed, "vkQueuePresentKHR", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>23 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Frames are acquired, drawn and presented - and the image holds what was drawn</span>
+<span class="ok">  ok        Each frame in flight uses its own command buffer, in turn</span>
+<span class="ok">  ok        The frame's barriers wait for the presentation engine and for the frame before</span></code></pre><p>Twenty-three: frames acquired, drawn and presented, the image holding the green drawn; the slots in turn; and the frame's barriers clean under synchronization validation.</p></div>
+<div class="step-next"><a href="#step-18">Next: Step 18 · Recreate</a><button type="button" data-step="step-17">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-18" data-title="Step 18 · Recreate">
+<h3><span class="num">Step 18</span>Recreate</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Result&lt;void&gt; Recreate(VkExtent2D newExtent);</code></div>
+<p>Replaces the swapchain: wait until nothing of the old one is in use, then <code>Build</code> again with the current swapchain as
+the one to replace. After three frames:</p>
+<pre><code>Result&lt;void&gt; same = sc.Recreate({96u, 72u});    // success; Extent() 304 x 201 still: the window decides
+SetWindowPos(window, nullptr, 0, 0, 400, 300, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);   // the window resized
+FrameContext f = sc.BeginFrame().Value();       // success: this driver does not say &quot;out of date&quot;
+ClearFrame(f, kGreen);
+Result&lt;void&gt; shown = sc.EndFrame(f);            // success too; the swapchain is still 304 x 201
+Result&lt;void&gt; bigger = sc.Recreate({96u, 72u});  // success; Extent() 384 x 261: the window's new inside
+ShowWindow(window, SW_MINIMIZE);
+Result&lt;void&gt; gone = sc.Recreate({96u, 72u});
+    // WindowMinimized: &quot;the window is minimised (0 x 0): wait until it has a size&quot;
+</code></pre>
+<p><strong>The contract.</strong> Wait for the device to go idle, its error returned; then return <code>Build(newExtent, the current
+swapchain)</code>, <code>WindowMinimized</code> included. The frame slots stay.</p>
+<p><code>Device::WaitIdle</code> (<a href="10-error-handling.html#step-34">Lesson 10, Step 34</a>) returns once the device has run everything it was
+given. The test's own run (three frames, <code>Recreate(96 x 72)</code>, three frames) with the reference engine as it is, then
+with its wait taken out:</p>
+<pre><code>== the validation layer: 1.4.357, as the loader here finds it
+== Recreate as it is: 3 frames, Recreate(96 x 72), 3 frames
+  Recreate succeeded; extent 304 x 201; 6 of 6 frames succeeded
+  validation: nothing
+== Recreate without its WaitIdle: 3 frames, Recreate(96 x 72), 3 frames
+  Recreate succeeded; extent 304 x 201; 6 of 6 frames succeeded
+  validation: VUID-vkDestroyImage-image-01000, in vkDestroyImage()
+  validation: VUID-vkDestroySemaphore-semaphore-05149, in vkDestroySemaphore()
+  validation: VUID-vkDestroySwapchainKHR-swapchain-01282, in vkDestroySwapchainKHR()</code></pre>
+<p>Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on), and the
+layer reported the old depth image (01000), the old semaphores
+(05149) and the old swapchain's images (01282) destroyed while work that uses them may still run.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why is waiting for the whole device "the usual way", and not a guaranteed one?</p><details><summary>The answer</summary><p>Idle is defined by fences, and a present signals none: the Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.</p></details></li><li><p>The test is called "Recreate gives a swapchain of the new size". What does it check of the size?</p><details><summary>The answer</summary><p>Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. A window keeps its own size, as the trace shows.</p></details></li></ol></div>
+<p><strong>Also required.</strong> The handle to replace is <code>swapchain_.Get()</code>.</p>
+<p><strong>Write</strong> <code>Recreate</code>, in <code>Swapchain.cpp</code>.</p>
+<details><summary>Compare with mine</summary><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>Result&lt;void&gt; Swapchain::Recreate(VkExtent2D newExtent)
+{
+    if (auto idle = device_-&gt;WaitIdle(); !idle)                       // nothing of the old swapchain may still be in use
+        return idle.GetError();
+    return Build(newExtent, swapchain_.Get());
+}</code></pre></details>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>24 of 25 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Recreate gives a swapchain of the new size, and frames go on</span></code></pre><p>Twenty-four: every test but Step 19's, which waits for the handle and the images.</p></div>
+<div class="step-next"><a href="#step-19">Next: Step 19 · The swapchain's handle and images</a><button type="button" data-step="step-18">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-19" data-title="Step 19 · The swapchain&#x27;s handle and images">
+<h3><span class="num">Step 19</span>The swapchain's handle and images</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkSwapchainKHR Handle() const noexcept;   std::span&lt;const Resources::Image&gt; Images() const noexcept;</code></div>
+<p>Two accessors, for code that acquires and presents on its own: the framework of <a href="37-frame-pacing.html">Lesson 37</a> keeps one frame
+in flight and records its frames its own way, with its own calls to <code>vkAcquireNextImageKHR</code> and <code>vkQueuePresentKHR</code>.</p>
+<pre><code>VkSwapchainKHR handle = sc.Handle();              // the swapchain sc owns now
+std::span&lt;const Image&gt; images = sc.Images();      // 3, in vkGetSwapchainImagesKHR's order, each borrowed
+</code></pre>
+<p><strong>The contract.</strong> <code>Handle()</code> is the swapchain the object owns now; <code>Images()</code> the wrapped images, in
+<code>vkGetSwapchainImagesKHR</code>'s order, so image i is the one an acquire's index i names.</p>
+<p>A <code>std::span</code> is a <span class="no-term">view</span> onto the vector, not a copy: nothing is made, nothing can fail. The price, which the header
+states: <code>Recreate</code> replaces the images, and a span taken before it then points at images that are gone. The test
+compares each image with Vulkan's i-th, and checks a view, the colour format, and <code>IsBorrowed()</code>
+(<a href="26-images-and-layouts.html#step-19">Lesson 26, Step 19</a>).</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A span taken, then <code>Recreate</code>. What may the span be used for afterwards?</p><details><summary>The answer</summary><p>Nothing: it points into the old vector's storage, whose images are gone. Take <code>Images()</code> again.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>Handle</code> and <code>Images</code>, in <code>Swapchain.cpp</code>.</p>
+<details><summary>Compare with mine</summary><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>VkSwapchainKHR Swapchain::Handle() const noexcept
+{
+    return swapchain_.Get();
+}
+
+std::span&lt;const Resources::Image&gt; Swapchain::Images() const noexcept
+{
+    return images_;                                       // a vector converts to a span of its elements
+}</code></pre></details>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>25 of 25 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 36 · The swapchain
+
+  25 of 25 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">The swapchain hands out its handle and its images, for code that acquires and presents itself</span></li></ul><p>All 25.</p></div>
+<div class="step-next"><a href="#step-20">Next: Step 20 · Run the tests</a><button type="button" data-step="step-19">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-20" data-title="Step 20 · Run the tests">
+<h3><span class="num">Step 20</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<p>From the <code>frg</code> folder, the first line runs this lesson's tests, the second this lesson's and every one before it.</p>
+<pre><code>cd frg
+TestEngine.bat 36
+TestEngine.bat 36 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The wanted format is chosen when offered</td><td>Step 10</td><td>the first loop</td></tr>
+<tr><td>An unavailable format falls back rather than failing</td><td>Step 10</td><td>the first listed</td></tr>
+<tr><td>FIFO is the fallback for any present mode</td><td>Step 10</td><td><code>ChoosePresentMode</code></td></tr>
+<tr><td>Image count is raised to the surface minimum</td><td>Step 10</td><td><code>std::max</code></td></tr>
+<tr><td>A maximum of zero means no limit, not no images</td><td>Step 10</td><td>0 is no maximum</td></tr>
+<tr><td>A surface that dictates its extent is obeyed</td><td>Step 10</td><td>the sentinel</td></tr>
+<tr><td>A surface with no opinion lets you choose, within limits</td><td>Step 10</td><td>each side clamped</td></tr>
+<tr><td>An SRGB format is preferred over a UNORM one at equal preference</td><td>Step 10</td><td>the third loop</td></tr>
+<tr><td>A colour space of your own is honoured when the surface offers it</td><td>Step 12</td><td>HDR10, and <code>formatFellBack</code></td></tr>
+<tr><td>Present modes are tried in your order; FIFO is always there</td><td>Step 12</td><td>the preference list</td></tr>
+<tr><td>Composite alpha falls back in a fixed order</td><td>Step 10</td><td><code>ChooseCompositeAlpha</code></td></tr>
+<tr><td>A plan makes every choice, and the log describes it</td><td>Step 12</td><td><code>PlanSwapchain</code>, <code>DescribeSwapchain</code></td></tr>
+<tr><td>A minimised window is its own error, to wait out</td><td>Step 12</td><td><code>WindowMinimized</code></td></tr>
+<tr><td>What the surface cannot do is named</td><td>Step 12</td><td>usage, transform, <span class="no-term">layers</span>, alpha, no formats</td></tr>
+<tr><td>The create-info is the plan, on your surface, replacing the old swapchain</td><td>Step 13</td><td><code>MakeSwapchainCreateInfo</code></td></tr>
+<tr><td>The swapchain builder replaces defaults when you give your own</td><td>Step 11</td><td>the flags, the asserts</td></tr>
+<tr><td>A surface is adopted and destroyed with its instance; binary semaphores are made</td><td>Step 14</td><td><code>Adopt</code>, <code>Semaphore::Create</code></td></tr>
+<tr><td>A swapchain is made to fit the surface</td><td>Step 15</td><td><code>Create</code>, <code>Build</code></td></tr>
+<tr><td>Frames are acquired, drawn and presented - and the image holds what was drawn</td><td>Step 17</td><td><code>BeginFrame</code>, <code>EndFrame</code></td></tr>
+<tr><td>Each frame in flight uses its own command buffer, in turn</td><td>Step 17</td><td>the slots</td></tr>
+<tr><td>The frame&#x27;s barriers wait for the presentation engine and for the frame before</td><td>Step 17</td><td>Steps 5 and 6, under synchronization validation</td></tr>
+<tr><td>Recreate gives a swapchain of the new size, and frames go on</td><td>Step 18</td><td><code>Recreate</code>; the size is not checked (Step 18)</td></tr>
+<tr><td>The remaining swapchain and semaphore setters land in the description</td><td>Step 14</td><td>the setters</td></tr>
+<tr><td>SemaphoreBuilder builds a binary semaphore</td><td>Step 14</td><td><code>SemaphoreBuilder::Build</code></td></tr>
+<tr><td>The swapchain hands out its handle and its images, for code that acquires and presents itself</td><td>Step 19</td><td><code>Handle</code>, <code>Images</code></td></tr>
+</table>
+<p><strong>Done when</strong> all 25 pass, and <code>TestEngine.bat 36 upto</code> passes too. Eight need a GPU, and seven of those a surface:
+the tests open a small window of their own, and present to it; without <code>VK_KHR_win32_surface</code> they are skipped, and
+say so.</p>
+<p>DONE_WHEN_MUTATIONS</p>
+<div class="box"><span class="box-title">At work</span><p>A renderer's frame loop is this lesson's, with more in the frame: the same acquire, an image-available semaphore and a
+fence per slot, a render-finished semaphore per image, the same three barriers. Debug builds usually run with the
+validation layer, and its synchronization part belongs in the build that tests the renderer: in Steps 5 and 6 no
+Vulkan call returned an error, and the layer's messages were the only sign. Swapchain recreation is tested by resizing
+and minimising a real window in a loop, on more than one driver: this machine's said "success" after a resize
+(Step 8), and another's may say out of date.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-20">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Present fences, and present modes changed without recreating</summary><p><code>VK_EXT_swapchain_maintenance1</code> (and its later KHR version) adds a fence to <code>vkQueuePresentKHR</code>
+(<code>VkSwapchainPresentFenceInfoEXT</code>), signalled when the present has finished with its semaphores: with it, the
+render-finished semaphore could be kept per slot after all, and freed exactly. The same extension lets a swapchain made
+with several present modes (<code>VkSwapchainPresentModesCreateInfoEXT</code>, the structure the create-info test chains) switch
+between them at a present, without recreating. FRG uses neither. <code>AddExtensionStruct</code> chains the create-time
+structure; the present fence and the mode chosen at each present go on <code>VkPresentInfoKHR</code>, which <code>EndFrame</code> builds
+itself, so a renderer using them changes <code>EndFrame</code>.</p></details>
+<details><summary>Why the default is 3 images and 2 frames in flight</summary><p>With FIFO, one image is on the screen and one waits for the next refresh; a third lets the program draw while both
+are taken, so the GPU does not wait for the screen. Two frames in flight let the CPU record frame k + 1 while the GPU
+draws frame k; a third would let the CPU run further ahead, and make what is shown one frame older still. The
+window here allows from 1 image, so the swapchain got the 3 it asked for.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="37-frame-pacing.html">Lesson 37</a> is frame pacing: when each slot's things are really free, a ring of per-frame buffers, and
+  the frame at which a render-finished semaphore kept per slot would be signalled too early. It also writes the
+  Framework module, whose frames acquire and present with this swapchain's <code>Handle()</code> and <code>Images()</code>.</li>
+<li><a href="46-gamma-and-colour.html">Lesson 46</a> is gamma and colour spaces: what an <code>_SRGB</code> swapchain format does on write.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="35-why-blinn-phong-is-not-physical.html"><span class="arrow">←</span> 35. Why Blinn-Phong is not physical</a>
+<a href="../reviews/chapter-2-2.html" class="next">Part 2 · Chapter 2 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

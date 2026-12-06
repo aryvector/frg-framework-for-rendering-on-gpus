@@ -1,0 +1,183 @@
+REVIEW_D of Lesson 131 "Traced ambient occlusion" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move is clean. denoise.comp and trace.comp are now the learner's shader.comp and trace.comp. The answer without its
+markers equals reference_apps/lesson131, the stand-in line aside. The course's apps/lesson131 holds only README.md and
+expected.spec. The arrow is stored first, as in Lesson 126. Every number, line range and VUID I checked is true of
+make.out, variants.out, rotations.out, pixels.out, the registry and the 1.3.275 chapters. A learner could write all
+three files from the jobs, ideas, figures and rules, and pass all five stages, because the hash is given exactly.
+
+The question I was asked to judge is the hash. The writer made the reference app's rotation part of the contract,
+because at one ray a pixel 28 of 63 other correct hashes fail a check. Here is my judgement of both ways.
+
+- The contract way is portable across rounding. I measured perturbations far larger than a GPU's float error, and no
+  checked pixel moved (finding 1). But nothing checks the contract. A learner with Lesson 126's own hash, which that
+  lesson said was theirs, passes or fails by luck: 36 of 64 hashes pass. The ones that fail get "off by a little" from
+  a check that is reading grain, not the method.
+- The spec fix is possible, and I measured it (finding 1). The fix keeps (73, 57), (64, 19) and (2, 2), puts a region
+  mean and a region spread under the shaft in place of (63, 62), and widens (36, 45) to tol 45. With it, all 64
+  hashes pass (64 of 64). Each of the five mistakes the lesson's techniques must catch fails with every one of 20
+  hashes tried: no filter, the plain Gaussian filter, one direction everywhere, tmin 0, and the instance's own index.
+  The cost is that radius 8 is no longer seen. The current spec does not see it reliably either: radius 8 passes with
+  6 of 20 hashes.
+I recommend the spec fix. It needs the maintainer's yes, because it changes the spec, the counts, the page and the
+README.
+
+Other findings: two "traps" in the hints are false (finding 2, E). GLSL 4.60 converts int to float and int to uint
+on its own. I measured it: the shader without the u suffixes and without float() compiles and draws the same frame,
+byte for byte. The rest are small (findings 3 to 7).
+
+Verdict: settle finding 2. Settle finding 1 one way or the other, with the maintainer. The rest are S.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/131 /home/you/gpud-course --out /tmp/work-0/rvD/131.html
+    wrote /tmp/work-0/rvD/131.html
+  The diff against the course's lessons/131-traced-ambient-occlusion.html is 7 lines (navigation). The page has 0
+  '"frg/' and 0 'frg/include/frg'.
+- check_api_names.py: "mentions flagged: 0". check_prose.py: "prose rules on 178 pages: 0 faults". term_links.py: every
+  link is in its sense (shader, push constants, set layout, command buffer, barrier, descriptor, logged, command pool,
+  queue, family, SPIR-V, synchronization validation).
+- Playwright, all held parts pressed and held, at 390 px:
+    {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":6,"figw":[[600,624,352],...]}
+  The figures scroll inside their own boxes, as item H accepts. The figures at 1280 px are in
+  /tmp/work-0/rv131132135/shots/131-1280-fig*.png. The filter figure's blue marks are right: weight above 0.3 means
+  dx² + dy² < 9.63 at sigma 2. The passes figure gives no lines.
+- The reference app on my scratch course, /tmp/work-0/rv131132135/course (made with the reference engine by
+  /tmp/work-0/d126127130/mkcourse.py; reference_apps/lesson131 copied in):
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 131      5 of 5 passing. All five stages passed for lesson 131.
+- answer/ without its markers against reference_apps/lesson131: main.cpp and trace.comp are identical. shader.comp
+  differs only by the "until Step 10" stand-in line.
+- sim/: step-0 is stage 2; step-7 is stage 3 ("No .comp ..."); step-8 is stage 4 ("Loading trace.comp failed:
+  FileNotFound"); step-9 is 3 of 5, with (73, 57) and (63, 62) failing; step-10 is 5 of 5. Each @checks note agrees.
+- The registry and the chapters: VUID-vkCmdDispatch-maintenance4-08602, VUID-vkCmdDispatch-None-08600,
+  VUID-VkWriteDescriptorSet-dstBinding-00315, VUID-vkQueueSubmit2-commandBuffer-03878 and
+  VUID-VkComputePipelineCreateInfo-layout-07988 each say what the page quotes. "compatible for set N ... if they were
+  created with identical push constant ranges" is in descriptorsets.adoc, lines 2333 to 2344.
+- Cross-references I looked up: Lesson 126's hash and multipliers (reference_apps/lesson126/shader.comp, line 31,
+  identical); Lesson 126, Step 7 (the crash without the set layout, VUID ...-07988); Lesson 126 line 361 ("with 56
+  different rotations every value a check reads stayed inside its check"); Lesson 115's app has the VkMemoryBarrier2
+  build barrier that the hint names.
+- My frames, all from the built reference app run directly with its shaders changed as text
+  (/tmp/work-0/rv131132135/s/rv131.py; frames in /tmp/work-0/rv131132135/f131). The 64 correct rotations and
+  hashes are those of renders/rotations.py: the reference, Lesson 126's 55 others, 4 PCG and 4 other hashes. Each of
+  nine mistakes ran with 20 of them (the reference, rotations 1 to 11, and the 8 other hashes). Each frame was checked
+  with shadertool --check-image (s/check131.sh), against the course's spec (specA131.out) and against my candidate
+  (specB131.spec, specB131.out):
+    the course's spec:  correct 36 pass, 28 fail; r0 0/20 pass; r8 6/20; plain 0/20; fixed 0/20; tmin0 0/20; own 0/20;
+                        depth factor left out 11/20; sigma = radius 12/20; tmax 100 12/20
+    candidate spec B:   correct 64 pass, 0 fail; r0 0/20; r8 20/20; plain 0/20; fixed 0/20; tmin0 0/20; own 0/20;
+                        depth factor left out 20/20; sigma = radius 20/20; tmax 100 18/20 ((64, 19) 148 with 2 hashes)
+  The values behind them (specB131_values.out):
+    correct (64)   region (45,54)-(55,58) mean 0.3342..0.4936, spread 0.0212..0.0940; (73,57) 230; (36,45) 112..153; (64,19) 153
+    r0 (20)        spread 0.2505..0.3000; (36,45) 0..153
+    plain (20)     (73,57) 191..218
+    fixed (20)     spread 0.2183; (36,45) 52
+    tmin0 (20)     (73,57) 155..212; (64,19) 130
+    own (20)       (73,57) 153; (36,45) 182..228; (64,19) 230
+    r8 (20)        mean 0.4017..0.5030, spread 0.0180..0.0508; (36,45) 135..147
+  Sixteen rays, and pass 1 at 4 by 4 (s/extra131.py): sixteen rays passes both specs (5 of 5, 6 of 6); 4 by 4 gives
+  2 of 5 and 4 of 6.
+- Portability of the contract way (s/perturb131.py, perturb131.out). These are the reference app's trace.comp with
+  changes far larger than float rounding:
+    phi +-1e-6, +-1e-5, +-1e-4, +-1e-3          0 pixels unlike the reference
+    r times (1 - 1e-6 .. 1e-3)                  0 pixels unlike the reference
+    phi +-1e-2 / +-3e-2 / +-0.1                 103 to 845 pixels changed; (63,62) 109 (108 at -0.1); (36,45) 138
+    the hit distance times (1 + 1e-6)           0 pixels
+    the hit distance times (1 + 1e-5)           121 pixels changed, by at most 8; no checked pixel
+    the hit distance times (1 + 1e-4)           (73,57) 199, (63,62) 101: checks fail
+  So the reference hash's grain survives direction errors up to 1e-3 radian. GPU sin and cos are good to about 1e-6.
+  It also survives the camera ray's distance being off by up to about a hundred float steps; a GPU differs by a few.
+  The weak spot is the fixed tmin 0.001: a hit point pushed under the floor by 2.6e-5 lets grazing occlusion rays meet
+  the floor beyond tmin.
+- GLSL conversions (/tmp/work-0/rv131132135/glsl): glslangValidator --target-env vulkan1.2 compiles trace.comp with
+  "* 1973 + ... * 9277" (no u), and shader.comp with "exp(-(dx * dx + dy * dy) / ...)" (no float()). The app, through
+  shaderc, ran both: "no-u frame identical to the reference" (cmp), and 5 of 5 with the course's spec.
+- A ledge for the depth factor (finding 4): reference app with a second arrow instance (custom index 1, at (0.05,
+  -0.25, -0.35), 0.15 above the first and overlapping it). With and without the depth factor: 774 pixels differ, by
+  at most 28; (56, 63), the upper arrow's edge, 228 with it, 206 without; (55, 62) 173 with it, 201 without. The
+  course's spec on that scene: 4 of 5 ((63, 62) 83). My scratch main.cpp was restored and RunApps passed 5 of 5 again.
+
+Findings
+
+1. [G] The hash: the spec can be made to pass every hash, measured; I recommend it over the contract.
+   Where: expected.spec (the (63, 62) and (36, 45) checks and their hints); Step 4 (the rotation paragraph); Step 9's
+   idea and its rotation rule; Step 5's table; README ("The rotation is the reference app's exactly", the failure row
+   "another rotation's hash"); D_NOTES' "MEASURED GAP".
+   What: the brief says a correct app must pass with any reasonable hash, or else the hash must be contract, given
+   exactly and checked. The page gives it exactly, but no check reads it. With another hash the checks at (63, 62)
+   and (36, 45) read that hash's grain, so the result is a lottery: 36 of 64 pass. A learner who kept Lesson 126's own
+   hash, which Lesson 126 told them was theirs, is told "off by a little" by a check that cannot say what is wrong.
+   Each correct pixel's spread across hashes is 12.9 levels at (63, 62) and 9.5 at (36, 45), while the checks hold +-12
+   and +-20. No pixel check reading grain can be tight and pass every hash.
+   Evidence: "What I ran", the 64-hash and 20-hash tallies. Candidate spec B, measured:
+     pixel 73 57 rgb 230 51 51 tol 8          unchanged: correct 230 for every hash; plain 191..218; own 153; tmin0 155..212
+     region 45 54 55 58 mean 0.20 0.56        new: the floor under the shaft (40 pixels, all floor) is darkened. Correct
+                                              0.3342..0.4936 (mean 0.4217, sd 0.0380). Open floor would be 0.6.
+     region 45 54 55 58 spread 0.0 0.17       new: the estimates are averaged. Correct 0.0212..0.0940 (mean 0.0535, sd
+                                              0.0171, so 0.17 is 6.8 sd above). No filter 0.2505..0.3000; one direction
+                                              everywhere 0.2183.
+     pixel 36 45 rgb 133 133 133 tol 45       widened from 138 tol 20: correct 112..153 (sd 9.5); one direction 52
+     pixel 64 19 rgb 153 153 153 tol 3, pixel 2 2 ..., requires GLSL.Exp    unchanged
+   Results: all 64 correct hashes pass, 6 of 6. No filter, plain filter, one direction, tmin 0 and the instance's own
+   index each fail with all 20 hashes. Sixteen rays pass. These all pass, for every hash: radius 8, the depth factor
+   left out, and sigma = radius. tmax 100 fails (64, 19), at 148, with 2 of 20 hashes.
+   Fix (maintainer's yes needed): take spec B, with titles, whys and hints written in the course's way; my titles are
+   placeholders. Then: give the hash back to the learner, as Lesson 126 did. Step 9's rotation rule becomes "two
+   numbers from a hash of x and y, yours", and keeps the reference's as the example in the held parts. The README
+   loses its "exactly" paragraph and its "another rotation's hash" row. Step 5's table and the README's tables move
+   "radius 8" to the passing rows, with its measured reason: it moves the floor under the shaft by less than a hash
+   does, 0.4017..0.5030 against 0.3342..0.4936. Steps 3 and 4 keep their make.out numbers, which are measurements, not
+   checks. Every count goes from x of 5 to x of 6. Step 9's first picture becomes 5 of 6, with only (73, 57) failing
+   (plain-ref: 5 of 6). appsim re-run. Lesson 133 reads its own copies of the shaders, so no other lesson is reached.
+   If the maintainer keeps the contract instead, it is portable (see "What I ran": no checked pixel moved for
+   direction errors up to 1e-3 radian, or distance errors up to 1e-5). Then Step 4's "Five changes the size of a
+   rounding" should cite these larger margins, and the README should say plainly that no check verifies the hash: a
+   wrong hash passes about half the time.
+
+2. [E] Two "traps" in the hints are false. Where: Step 8's hint ("the loop's bounds are ints, so convert dx * dx + dy *
+   dy to a float before dividing") and Step 9's hint ("write the multipliers as 1973u and the like, or GLSL will not
+   mix int and uint").
+   Evidence: GLSL 4.60 converts int to float and int to uint implicitly. Both changed shaders compile with
+   glslangValidator and with the app's shaderc. The frame drawn without the u suffixes and without float() is
+   byte-identical to the reference's (cmp), and RunApps gives 5 of 5. An int divided by a float is a float division
+   anyway.
+   Fix: drop both "traps", or turn them into habits ("the course writes 1973u so that every term of the sum is
+   visibly a uint; GLSL 4.60 would convert an int for you"). For Step 8, a real trap is the sigma floor of 0.5, or
+   that the pixel itself must count, weight 1.
+
+3. [S] Pass 1 at 4 by 4: the page should say why the result is undefined. Where: Step 7's group rule and Step 9's
+   group rule ("only the first 64 by 64 pixels were traced, (73, 57) came out white"); README "(73, 57) and (64, 19)
+   white".
+   What: the other three quarters of the guides were never written. Pass 2 read device-local memory that nothing had
+   written, and Vulkan leaves its contents undefined. White is what this GPU's memory held. Another GPU fails
+   differently. Fix: add "never written, so pass 2 read whatever the memory held: white here".
+
+4. [G] Rule T: the depth factor, part of the edge-aware technique, has no check, and a small scene change shows it.
+   Where: Steps 4, 10 and 5 ("No such scene was measured here"); README "What the checks cannot see".
+   What: Step 4 says no scene with a ledge within one surface was measured. I measured one. A second arrow instance,
+   custom index 1, at (0.05, -0.25, -0.35), lies 0.15 above the first and overlaps it. Without the depth factor, the
+   upper arrow's edge pixel (56, 63) drops from 228 to 206. The lower arrow's shadowed pixel (55, 62) rises from 173
+   to 201. 774 pixels change, by at most 28.
+   But the scene change moves (63, 62) to 83, so the whole spec would need re-measuring, across hashes too. I did not
+   measure (56, 63) across hashes. Proposal only, for the maintainer: if taken, measure it with spec B's region
+   checks. Otherwise the page's "checked only by reading it" stays honest, and could say a ledge scene was tried here
+   and showed a 22-level difference at the edge.
+
+5. [S] Step 8's hint prints code. Where: Step 8 @hint, "any(lessThan(q, ivec2(0))) and any(greaterThanEqual(q,
+   ivec2(128)))".
+   What: the brief asks for names, not lines. This is the answer's bounds test, verbatim. Fix: "GLSL's lessThan and
+   greaterThanEqual compare vectors component by component; any() asks whether one is true".
+
+6. [S] Under the contract, three "passes" in Step 5 and the README are true only of the reference hash. Where: Step 5
+   rows "the depth factor left out", "a sigma of the radius", "the occlusion ray to tmax 100"; README "What the checks
+   cannot see".
+   Evidence: with the course's spec, across 20 hashes, they pass 11, 12 and 12 times. That is consistent while the hash
+   is the contract. If finding 1 is taken, the first two pass with every hash. tmax 100 then fails with 2 of 20 hashes,
+   at (64, 19). The reasons on the page must follow whichever spec is kept.
+
+7. [S] D_NOTES has one claim to keep: "Five rounding-sized changes left every checked pixel unchanged". It is true, and
+   my larger perturbations (above) support it with margins. Worth adding to renders/rotations.out if the contract stays.
+
+Point 4 (kept): every number, VUID and (x, y) of the old page is still on the new one (a script compared them:
+nothing missing). Point 3 (not dictated): no answer line sits in @job, @idea or @rules, apart from the hash in
+Step 9's rules, which is labelled as the contract. Step 1's block is labelled as the contract.

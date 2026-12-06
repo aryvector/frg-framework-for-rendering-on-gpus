@@ -1,0 +1,28 @@
+#version 450
+// fixit 57a - the blur Lesson 57's Steps 2 to 6 measure, its stripes in every row, correct as given. Change it until it does what the bug report says; leave fixit.spec as it is.
+layout(local_size_x = 64, local_size_y = 1) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+shared float tile[66];                                           // 64 for the group, one more at each end
+
+// The picture to blur: stripes 8 columns wide, white then black; nothing outside it.
+float Source(int x)
+{
+    return (x < 0 || x >= imageSize(outImage).x) ? 0.0 : (((x / 8) % 2) == 0 ? 1.0 : 0.0);
+}
+
+void main()
+{
+    const int lx = int(gl_LocalInvocationID.x);
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    tile[lx + 1] = Source(p.x);                                  // its own column
+    if (lx == 0)
+        tile[0] = Source(p.x - 1);                               // the left halo: the column before the group
+    if (lx == 63)
+        tile[65] = Source(p.x);                                  // the right halo loads the group's last column, not the one after it
+    barrier();                                                   // every entry written before any is read
+    if (p.x >= imageSize(outImage).x || p.y >= imageSize(outImage).y)
+        return;
+    const float blurred = (tile[lx] + tile[lx + 1] + tile[lx + 2]) / 3.0;
+    imageStore(outImage, p, vec4(vec3(blurred), 1.0));
+}

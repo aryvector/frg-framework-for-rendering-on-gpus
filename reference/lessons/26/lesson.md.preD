@@ -1,0 +1,1785 @@
+lesson: 26
+title: Images, samplers and layouts
+emoji: 🖼️
+kind: Engine
+time: about three and a half hours: fifteen minutes of warm-up, an hour of reading and measurements, then fifteen steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 25, about fifteen minutes. A colleague's mouse picking selects two triangles at once on the
+line between them: before you change anything, find what it does with a centre exactly on an edge, and what the GPU
+does.
+
+@fixit 25a
+
+# Before you start
+
+@outcome
+Images: what they ask of memory, the layouts they move between, and the barriers that move them, which must say what
+came before and what comes after or the GPU is free to overlap the two. You measure that with synchronization
+validation, which reports a barrier that is too narrow even when the picture comes out right. Then the image itself,
+with its memory and its view, images with several [[layers]] drawn into with `gl_Layer`, borrowed images, and samplers,
+checked against Vulkan's rules and against what the device switched on. Last, two tools later lessons use all the time:
+a memory barrier whose two halves the caller names, the same on some bytes of one buffer, and an image read back to the CPU in one call. Your FRG gains 74
+functions and two more Vulkan 1.0 features; 14 of the 34 tests need a GPU.
+
+**Time:** about three and a half hours: fifteen minutes of warm-up, an hour of reading and measurements, then fifteen
+steps, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · An image is not a buffer {background}
+
+A buffer (Lesson 15) is bytes in a row. An image is a picture: a width and a height (and a depth, for a 3D image), a
+format, a number of
+{{mip levels|mip-chain|mip chain,mip level,mip levels|An image's full-size picture and its halvings, each level half the width and height of the one before (rounded down), to 1 x 1: what a texture seen from far away is read from.}}
+and of [[array layers]], and a usage, the list of things it will be used for. How its texels sit in memory is the
+driver's choice for an OPTIMAL image (the default), and rows one after another only for a LINEAR one. Like a buffer
+(Lesson 15), an image asks the driver how much memory it needs, and at what alignment; for an image the answer depends
+on an arrangement only the driver knows. On the course's GPU:
+
+@terminal renders/make.out 1-9
+
+Read the first two columns: a 1 x 1 image of one byte asks for 256 bytes, a 16 x 16 image of 4-byte texels for exactly
+its 1024, and the same with its four smaller mip levels for 2304, more than the 1364 bytes of its texels
+(1024 + 256 + 64 + 16 + 4): how the levels are laid out is the driver's affair. The rest
+of each line is Step 9's.
+
+A second difference is the
+{{layout|image-layout|image layout,layout,layouts|How an image's memory is arranged for what is about to be done with it: written by a copy, sampled, drawn into, presented. Each mip level and layer of an image is in one layout at a time, and a barrier moves it to the next.}}.
+Each part of an image (each mip level, each layer) is in exactly one layout at a time, chosen for what is done with it
+next: `TRANSFER_DST_OPTIMAL` to be written by a copy, `SHADER_READ_ONLY_OPTIMAL` to be sampled,
+`COLOR_ATTACHMENT_OPTIMAL` to be drawn into. Every command that uses an image names the layout it expects, and the
+parts it uses must be in it. The framework [[moves]] every part of an image together (Step 5 shows why). A just-made image is
+`UNDEFINED`: its contents mean nothing yet.
+
+@figure upload
+
+## Step 2 · A barrier says what must wait for what {background}
+
+A GPU may run the commands of a command buffer at the same time, and finish them in any order, unless something
+orders them: Vulkan's specification (version 1.4.357, the version of the course's validation layer) says "In the absence of
+explicit synchronization or implicit ordering guarantees, action commands may overlap execution or execute out of
+order". A copy out of an image may start while the
+copy into it is still writing, unless something says it must wait. That something is a
+{{barrier|barrier|barrier,barriers|A command between two others that makes the second wait for the first: which stages must finish (and whose writes be made available), which stages must wait, and, for an image, the layout it moves from and to.}},
+and the barrier that [[moves]] an image to its next layout is also where that is said. Copy 256 texels into an image, move
+it to `TRANSFER_SRC_OPTIMAL`, and copy them out again, with three barriers: the framework's (this lesson's), one that
+names no source at all, and one that names the copy's stage but not its write.
+
+Every measurement on this page comes from one program, `renders/measure26.cpp`, run on the course's GPU (llvmpipe, a GPU
+in software that runs on the CPU: the first line of Step 1's output) with the validation layer `VK_LAYER_KHRONOS_validation` 1.4.357 (the last line of its output says so); each line `validation:`
+is the name the layer gives its message. The tests have a messenger of their own that answers every error the layer reports by asking the layer to skip the
+call that caused it. For the creates measured here the layer does skip it, and nothing is made (Steps 7 and 10); but
+not every report can stop its call: [Lesson 31](lesson:31#step-6), Step 6, measures a submit the layer reported, which
+still went to the GPU. The program switches that messenger off, so that every command runs as written, and the layer's report is all that changes (Steps 7 and 10 show
+the difference it makes):
+
+@terminal renders/make.out 106-106
+
+First with the validation layer as every test so far has run it:
+
+@terminal renders/make.out 13-18
+
+All three give back every texel, and the validation layer says nothing: the layouts are right, and layouts are what it
+checks. The same three with
+{{synchronization validation|sync-validation|synchronization validation|A part of the validation layer, off by default, that tracks every read and write of every resource and reports a hazard where nothing orders two of them, even when the result happens to come out right.}}
+switched on (the tests' `MakeKit` and `MakeCanvas` can ask for it, through `VkValidationFeaturesEXT`):
+
+@terminal renders/make.out 19-24
+
+The two short barriers are hazards. Write after write: the layout change is itself a write to the image, and nothing
+ordered it after the copy's write. The texels came back right anyway, on the course's GPU, by the way it happened to
+schedule the commands, which nothing in the code guarantees: a GPU that overlaps them may read half-copied data, or
+none, on one machine and not another. Synchronization validation is the only way to see this bug on the course's machine, so this lesson's GPU
+test of `TransitionImage` runs with it on.
+
+What it tracks depends on the layer's version. [Lesson 109](lesson:109#step-2), Step 2, measured the two layers the
+course uses, 1.3.275 and 1.4.357: both track the accesses a command makes itself (a copy, a fill, a render pass's
+attachments), while the reads and writes a shader makes through its descriptors, layer 1.4.357 tracks only with its
+setting `syncval_shader_accesses_heuristic` on. The tests turn that setting on whenever they turn synchronization
+validation on, and so does the framework's `App` for your app ([Lesson 37](lesson:37#step-14)). Every
+synchronization-validation run on this page had it on: the measuring program makes its devices with the tests' own
+code. None of this page's hazards is a shader's access (they are copies, clears, layout changes and an attachment's
+load and store), so the setting should not change them; but they were measured with it on, not with it off.
+
+## Step 3 · The two halves of a barrier {background}
+
+A barrier (here `VkImageMemoryBarrier2`, synchronization2's, which the framework's devices enable) has two halves:
+
+@figure halves
+
+The source half names the stages that must finish before the barrier, and the writes among them to make available. The
+destination half names the stages that must wait until after it, and the reads and writes that must see those writes.
+For a layout change, both halves follow from the layouts: an image in `TRANSFER_DST_OPTIMAL` was last written by a
+copy, and an image going to `TRANSFER_SRC_OPTIMAL` is next read by one. So the framework works the masks out from the two
+layouts, once, in `ComputeBarrierMasks` (Step 13), with this table:
+
+| Layout | As the source: last used by | As the destination: next used by |
+|---|---|---|
+| `UNDEFINED`, `PREINITIALIZED` | nothing (NONE, NONE) | not allowed |
+| `COLOR_ATTACHMENT_OPTIMAL` | COLOR_ATTACHMENT_OUTPUT, COLOR_ATTACHMENT_WRITE | COLOR_ATTACHMENT_OUTPUT, COLOR_ATTACHMENT_READ and WRITE |
+| `DEPTH_ATTACHMENT_OPTIMAL`, `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` | EARLY_ and LATE_FRAGMENT_TESTS, DEPTH_STENCIL_ATTACHMENT_WRITE | EARLY_ and LATE_FRAGMENT_TESTS, DEPTH_STENCIL_ATTACHMENT_READ and WRITE |
+| `SHADER_READ_ONLY_OPTIMAL` | VERTEX_, FRAGMENT_ and COMPUTE_SHADER, NONE | the same three stages, SHADER_READ |
+| `DEPTH_READ_ONLY_OPTIMAL`, `DEPTH_STENCIL_READ_ONLY_OPTIMAL` | EARLY_ and LATE_FRAGMENT_TESTS and the three shader stages, DEPTH_STENCIL_ATTACHMENT_WRITE | the same five stages, DEPTH_STENCIL_ATTACHMENT_READ and SHADER_READ |
+| `TRANSFER_SRC_OPTIMAL` | TRANSFER, NONE | TRANSFER, TRANSFER_READ |
+| `TRANSFER_DST_OPTIMAL` | TRANSFER, TRANSFER_WRITE | TRANSFER, TRANSFER_WRITE |
+| `PRESENT_SRC_KHR` | COLOR_ATTACHMENT_OUTPUT, NONE | COLOR_ATTACHMENT_OUTPUT, NONE |
+| any other (`GENERAL` among them) | ALL_COMMANDS, MEMORY_WRITE | ALL_COMMANDS, MEMORY_READ and WRITE |
+
+Five rows deserve a reason each, and Step 4 gives them.
+
+## Step 4 · Why the table says what it says {background}
+
+**A read has nothing to make available.** An image last read (sampled, or copied from) leaves no write behind, so the
+source access is NONE; the stage is still named, so that the reads finish before the layout changes under them.
+
+**A colour attachment is read as well as written.** Rendering with `VK_ATTACHMENT_LOAD_OP_LOAD`, or with blending,
+reads what is there. A barrier into `COLOR_ATTACHMENT_OPTIMAL` with only the write in its destination access, then
+rendering that loads, with synchronization validation:
+
+@terminal renders/make.out 27-30
+
+**Depth is written at two stages.** Depth is tested and written at EARLY_FRAGMENT_TESTS when the GPU can do it before
+the fragment shader, and at LATE_FRAGMENT_TESTS when it cannot (a shader that writes `gl_FragDepth`, for one). The two
+stages also hold the attachment's load and its store: Vulkan's specification puts "render pass load operations for
+framebuffer attachments with a depth/stencil format" in EARLY_FRAGMENT_TESTS and their "store operations" in
+LATE_FRAGMENT_TESTS. So even a shader that never writes `gl_FragDepth` leaves a write at the late stage, the store at
+the end of rendering, and a barrier after depth was drawn must wait for both:
+
+@terminal renders/make.out 31-34
+
+The layer's message names the write it found unordered: the image "was previously written at the end of the render
+pass instance (vkCmdEndRendering) by the attachment storeOp", a write of `VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT`
+"at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT": the store.
+
+**A depth image that is only read is read two ways.** In `DEPTH_READ_ONLY_OPTIMAL` or
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL`, a depth image can be tested against by a later pass that does not write depth, and
+sampled by a shader (a shadow map is one). So both rows name the two fragment-test stages and the three shader stages.
+As the source it names a write all the same: a render pass that used it with `VK_ATTACHMENT_STORE_OP_STORE` stored
+it at LATE_FRAGMENT_TESTS, with DEPTH_STENCIL_ATTACHMENT_WRITE, as the depth paragraph above says, in a read-only
+layout too. Only `STORE_OP_NONE` writes nothing there, and the table cannot know which was used, so it names the
+write: a wait too many after sampling, never one too few. As the destination it names both reads:
+DEPTH_STENCIL_ATTACHMENT_READ for the test, SHADER_READ for the sampler.
+
+**Presenting is waited for by a semaphore.** The swapchain (Lesson 36) hands an image back with a semaphore that the
+frame waits on at COLOR_ATTACHMENT_OUTPUT, so a barrier from `PRESENT_SRC_KHR` names that stage. One into it names no
+access: presentation waits on another semaphore, the one the frame's submit signals, not on a barrier. But it names
+COLOR_ATTACHMENT_OUTPUT as its stage, so that the layout change is in the scope of that semaphore: a destination stage
+of NONE puts the change in no later scope at all. [Lesson 36](lesson:36#step-7), Step 7, ran that mistake under both
+layers the course uses: layer 1.3.275 reported a present-after-write hazard at each present, and layer 1.4.357
+reports nothing. The two disagree, so the reason for this row is the reasoning above, not a measurement.
+
+`UNDEFINED` as the source names nothing to wait for. Throwing the old contents away is not the same as nothing having
+used the image, so that is right only when nothing earlier still uses it: a new image, or one whose last use a fence
+has already waited for. An image used again in the same stream of work is not. Twice in one command buffer, the
+framework's barrier from `UNDEFINED` and a clear, with synchronization validation:
+
+@terminal renders/make.out 93-94
+
+The second barrier's layout change is a write that nothing ordered after the first clear's write. An image used again
+is [[moved]] from the layout it is really in, which names what used it last; a render target cleared every frame with
+several frames in flight is the common case: Lesson 37 measures it, and records it that way, or keeps one target per
+frame slot. Lesson 36's depth image takes the third way: it is [[moved]] from `UNDEFINED`, with the barrier's source
+half set by hand to the depth writes of the frame before. A swapchain image [[moved]]
+out of `UNDEFINED` right after it is acquired must wait for the acquire semaphore too, so Lesson 36 records that
+barrier with COLOR_ATTACHMENT_OUTPUT in its source half, as the `PRESENT_SRC_KHR` row does.
+
+The stages are those of a graphics queue: a queue without graphics has no VERTEX_SHADER or fragment tests, and the
+framework [[moves]] images on its graphics queue only. Lesson 68 is barriers in full, stage by stage.
+
+## Step 5 · The whole image, through the right aspect {background}
+
+A barrier names which part of the image it [[moves]]: a range of mip levels and array layers, and an aspect (colour, depth,
+or stencil). An image of five mip levels [[moved]] with level 0 only, then cleared on every level:
+
+@terminal renders/make.out 35-39
+
+Levels 1 to 4 are still `UNDEFINED`, one error each, reported when the command buffer is submitted. The submit itself
+goes through: the same commands submitted by hand, `vkQueueSubmit2` returns 0, `VK_SUCCESS`, and the GPU runs them:
+
+@terminal renders/make.out 101-101
+
+What fails is the framework's `ImmediateSubmit`: it returns `ValidationFailed`, its answer when the layer reported an
+error during the submit, while the work runs ([Lesson 15](lesson:15#step-16), Step 16). Each message
+reads "expects VkImage ... (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in
+layout VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED", for levels 1 to 4;
+layer 1.4.357 files it under the [[ID]] `VUID-vkCmdDraw-None-09600`, a draw's rule, although the command is a clear. A depth image [[moved]]
+through the colour aspect:
+
+@terminal renders/make.out 40-41
+
+The wrong aspect is reported at the barrier itself, when it is recorded. The forgotten levels are reported only when
+something uses them, at the submit, which in a real renderer is often far from the barrier that forgot them. So the
+framework's usual barrier covers every level and [[layer]] (`VK_REMAINING_MIP_LEVELS`, `VK_REMAINING_ARRAY_LAYERS`), and
+the aspect comes from the format: `AspectFromFormat` (Step 12) gives depth for `D16_UNORM`, `X8_D24_UNORM_PACK32` and
+`D32_SFLOAT`, depth and stencil for the formats with both (`D24_UNORM_S8_UINT` among them), stencil for `S8_UINT`, and
+colour for a format with no depth or stencil. (A mip chain filled level by level, each blitted from the one before, needs a
+barrier per level: the range form of `TransitionImage`, Step 14.)
+
+## Step 6 · What the CPU reads back {background}
+
+Lesson 16, Step 4 left one barrier for this lesson: the one that makes the GPU's writes readable by the CPU. A fence
+tells the CPU that the work has run, not that its writes have left the GPU's caches; the specification orders them for
+the CPU only with a memory barrier from the writes' stage to `VK_PIPELINE_STAGE_2_HOST_BIT`, with
+`VK_ACCESS_2_HOST_READ_BIT`, recorded after the writes, before the fence. `RecordHostReadBarrier` (Step 15) records it,
+and every read-back in this lesson's tests ends with one (the test of Step 14, written before `RecordHostReadBarrier`
+exists, records the same barrier by hand).
+
+What cannot be shown here: on the course's GPU the CPU gets the GPU's writes with the barrier or without it, and
+synchronization validation does not report the missing barrier either:
+
+@terminal renders/make.out 25-26
+
+So no test here can tell a missing barrier from a present one: a `RecordHostReadBarrier` that records nothing passes every
+test of this lesson (renders/mutations.out). What pins it down is the test of `MakeHostReadBarrier`, which checks
+each field of the barrier it makes, and `RecordHostReadBarrier` is one call that records that barrier. That a GPU with
+caches of its own needs it is the specification's word, not a measurement.
+
+The lesson ends with two tools built on these. `RecordMemoryBarrier` (Step 25) records a barrier whose two halves the
+caller names, for work that changes no layout: a fill and the copy that reads it, one compute pass and the next.
+`ReadBack` (Step 26) is Lesson 16's whole chain for an image, in one call: the image [[moved]] to where a copy can read it,
+copied into a buffer, [[moved]] back, the host-read barrier, the wait, the invalidate, the bytes.
+
+## Step 7 · Views {background}
+
+Shaders and attachments do not use an image directly, but through an
+{{image view|image-view|image view,view,views|How a shader or an attachment sees an image: which format, which type (2D, a 2D array, a cube), which mip levels and layers, which aspect, and which channel each channel reads.}}:
+its type (2D, 2D array, cube, 3D), its format, which levels, [[layers]] and aspect it sees, and a swizzle. The framework's
+`Image` makes one view of the whole image with it, of the type `ViewTypeFor` gives: the type the caller asked for, if
+any; for a 3D image, 3D; for a 1D image, 1D, or a 1D array with several [[layers]]; for a cube-compatible image with 6
+[[layers]], a cube, and with 12, 18 or more in sixes, a cube array; otherwise 2D, or a 2D array with several [[layers]].
+Step 17 writes it, with a flowchart of that order.
+
+One of those types needs the device's help: a `CUBE_ARRAY` view needs Vulkan 1.0's `imageCubeArray` feature
+(VUID-VkImageViewCreateInfo-viewType-01004). The framework turns it on only when asked (Step 21), and
+`ImageBuilder::Build` refuses such a view on a device without it (Step 19).
+
+An image whose usage is only copies (`TRANSFER_SRC` and `TRANSFER_DST`) can have no view:
+
+@terminal renders/make.out 10-12
+
+The call returned 0, which is `VK_SUCCESS`: with the tests' call-stopping messenger switched off (Step 2), the driver
+made the view anyway, and only the validation layer said it was invalid. With that messenger on, as the tests run, the
+layer skips the call: it returns -1000011001, `VK_ERROR_VALIDATION_FAILED_EXT`, and no view is made:
+
+@terminal renders/make.out 97-98
+
+Either way the mistake is only seen where the layer is installed. So `Image::Create` makes a view only when the usage
+includes one a view can serve, and `View()` is null otherwise.
+
+## Step 8 · Layers, and gl_Layer {background}
+
+Lesson 18 described [[layers]] and `gl_Layer`, and left the images with several [[layers]] to this lesson. An image
+with two array layers has a 2D array view; rendering into it with `VkRenderingInfo::layerCount` 2 lets a vertex shader
+pick the [[layer]] of each primitive. That needs Vulkan 1.2's `shaderOutputLayer` (Lesson 18, Step 3's table), which the
+framework's `DeviceBuilder::SetViewportIndexFromVertex` (Lesson 06) turns on together with `shaderOutputViewportIndex`. A
+triangle with `gl_Layer = 1`, both [[layers]] copied out:
+
+@terminal renders/make.out 42-78
+
+Layer 0 is as it was cleared; the triangle is in [[layer]] 1 only. The six faces of a cube map, or one shadow map per range
+of distance, are [[layers]] like these.
+
+## Step 9 · Memory: bufferImageGranularity {background}
+
+Lesson 11's allocator puts many resources into one block of memory, and Lesson 11 said what it does not do: keep apart
+a buffer and an image. Vulkan requires a linear resource (a buffer, or a LINEAR image) and a non-linear one (an OPTIMAL
+image) bound to the same memory to sit on different pages of `bufferImageGranularity` bytes:
+
+@figure granularity
+
+The allocator knows nothing of tiling. The framework's answer is in the image: `ImageMemoryShape` (Step 18) asks for an
+optimal image's memory with an alignment of at least one page and a size rounded up to whole pages, so nothing else can
+share a page with it. On the course's GPU a page is 64 bytes (the second line of Step 1's measurement), and every image already asks for whole pages of
+64; at a granularity of 1024 (an example: the course's GPU has no such page), the shapes change, in the last two
+columns of Step 1's measurement:
+
+@terminal renders/make.out 3-9
+
+The 1 x 1 image's 256 bytes become a whole page of 1024; the LINEAR image is left as it is. Because nothing changes on
+the course's GPU, no GPU test here can see whether `Image::Create` uses the shape: the CPU test of `ImageMemoryShape`
+checks the arithmetic, and Step 19's code is checked by reading.
+
+## Step 10 · Samplers, and one more feature {background}
+
+A
+{{sampler|sampler|sampler,samplers|A small object that says how a shader reads an image: the filter (nearest or linear), how mip levels blend, what happens past the edge, the level-of-detail range, comparison. It holds no image data, so a few samplers serve every texture.}}
+says how a shader reads an image: filters, mipmapping, what happens past the edge, the range of mip levels, a
+comparison for shadow maps. It holds no image data, so a handful serve every texture; what each setting does to a
+picture is Lesson 28's. Two kinds of rule apply before a sampler is made. Texel coordinates
+(`unnormalizedCoordinates`) come with six of Vulkan's (VUIDs 01072 to 01077), which `ValidateSampler` (Step 22) names
+one by one. And anisotropic filtering, which keeps a texture sharp at a glancing angle, is a device feature,
+`samplerAnisotropy`, with a limit. On the course's GPU:
+
+@terminal renders/make.out 79-92
+
+Made by hand, with the tests' call-stopping messenger switched off (Step 2), each sampler is created anyway
+(`vkCreateSampler` returned 0, `VK_SUCCESS`), and the validation layer names the rule. With the messenger on, as the
+tests run, the layer skips both calls, and no sampler is made:
+
+@terminal renders/make.out 95-96
+
+@terminal renders/make.out 99-100
+
+Without the layer, nothing would stop either sampler. The framework's `SamplerBuilder::Build` refuses both, with the setter in the message, as
+`GraphicsPipelineBuilder::Build` refuses the features of Lessons 23 to 25. `samplerAnisotropy` goes into Lesson 23's
+table of Vulkan 1.0 features, one more row, and Step 7's `imageCubeArray` another.
+
+# Part 2 · Where the code goes
+
+## Step 11 · Four files, and the order {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Resources/Image.cpp` (new) | the barriers, the image's description and view, its memory, `Image`; at the end, `ReadBack` | 12 to 20, 26 |
+| `frg/src/Devices/Device.cpp` (yours, from Lesson 25) | two setters, and two rows in Lesson 23's table | 21 |
+| `frg/src/Resources/Sampler.cpp` (new) | the sampler's description, its rules, `Sampler` | 22 to 24 |
+| `frg/src/Sync/Sync.cpp` (yours, from Lesson 15) | `RecordMemoryBarrier`, `MakeBufferBarrier`, `RecordBufferBarrier` | 25 |
+
+The two new files start as `frg/src/README.md` shows: the module's `Pch.hpp`, the file's own header and the headers it
+uses, a `using namespace` line for each other module it names (`FRG::Core` for `Result` and the log, `FRG::Devices` for
+`Device`, and in `Image.cpp` `FRG::GpuMemory` for the allocator), then its definitions inside `namespace
+FRG::Resources`. Steps 25 and 26 say what they add.
+
+The barriers come first: they are free functions, tested on raw images before the framework's `Image` exists. Run
+`TestEngine.bat 26` (Linux: `./TestEngine.sh 26`) before writing anything. All 34 tests wait:
+
+@terminal sim/step-0.txt 3-12
+
+@terminal sim/step-0.txt 74-81
+
+The list goes on: 70 functions, two in `Device.cpp`, then 44 in `Image.cpp` and 21 in `Sampler.cpp`, and last the
+three in `Sync.cpp`. It cannot list what nothing calls yet, so four more come in the steps too: `Image::Create` and
+`Sampler::Create`, which only the builders call, and the image's two deleters, which only `Image`'s own destructor and
+moves reach, and those are in the `Image.cpp` you have not written yet. (The sampler's deleter is on the list:
+`Sampler`'s destructor comes from the header, which the tests use.) Seventy-four in all.
+
+# Part 3 · Build it
+
+## Step 12 · Mip chains and aspects {quick} `uint32_t MipLevelCount(VkExtent2D extent) noexcept;   VkImageAspectFlags AspectFromFormat(VkFormat format) noexcept;`
+
+@job
+Two small functions, the first code in the new file `frg/src/Resources/Image.cpp`, inside `namespace FRG::Resources`.
+`MipLevelCount` says how many mip levels a full chain has for an image of `extent`: the image itself, then each
+halving, down to 1 x 1 (Step 1). `AspectFromFormat` says through which aspect an image of `format` is used: colour,
+depth, stencil, or depth and stencil (Step 5). Neither calls Vulkan, and neither can fail.
+
+@idea
+1. **The longer side sets the length.** Each level is the one before halved, rounded down, and never below 1: Vulkan's
+   level k of a side is the larger of 1 and the side shifted right by k. So the shorter side reaches 1 first and stays
+   there, and the chain ends when the longer side reaches 1. Only the longer side's halvings count.
+2. **Halvings, plus one.** Halve the longer side until it is 1, counting each halving; the image itself is one more
+   level. 1000 halves nine times (500, 250, 125, 62, 31, 15, 7, 3, 1): ten levels. 1024 halves ten times: eleven.
+3. **The aspect is a fact of the format.** Seven formats hold depth or stencil (Step 5 lists them), and each says
+   which; every other format is used through its colour. So a fixed list, with colour for everything not on it, is the
+   whole answer, and no caller has to remember it: Step 16's `SetFormat` asks this function.
+
+@plan
+1. `MipLevelCount`: take the larger of the extent's width and height as the side, and start a count at `1u` (the image
+   itself).
+2. While the side is above `1u`, halve it in whole numbers (the remainder is dropped) and add one to the count. Then
+   return the count.
+3. `AspectFromFormat`: for `VK_FORMAT_D16_UNORM`, `VK_FORMAT_X8_D24_UNORM_PACK32` and `VK_FORMAT_D32_SFLOAT`, return
+   `VK_IMAGE_ASPECT_DEPTH_BIT`.
+4. For `VK_FORMAT_D16_UNORM_S8_UINT`, `VK_FORMAT_D24_UNORM_S8_UINT` and `VK_FORMAT_D32_SFLOAT_S8_UINT`, return the depth
+   bit and `VK_IMAGE_ASPECT_STENCIL_BIT` together; for `VK_FORMAT_S8_UINT`, the stencil bit alone.
+5. For any other format, return `VK_IMAGE_ASPECT_COLOR_BIT`. Both functions are `noexcept`, as the header declares them.
+
+@rules
+the chain follows the longer side | the shorter side reaches 1 first and stays there. The test asks for 1024 x 256 and 256 x 1024 alike and expects 11 for both, and 11 for 1920 x 1080.
+each level is half the one before, rounded down, and the 1 x 1 level counts | Vulkan's mip level k is max(1, side >> k): 1000 gives 1000, 500, 250, 125, 62, 31, 15, 7, 3, 1, ten levels. The tests ask for 1000 (10), 1024 (11: "Count the 1 x 1 level"), 1 x 1 (1), and 2 and 3 wide (2 each). A chain one level too long fails five tests of this lesson (renders/mutations.out).
+`D16_UNORM`, `X8_D24_UNORM_PACK32` and `D32_SFLOAT` give `VK_IMAGE_ASPECT_DEPTH_BIT` | every barrier and view of a depth image needs the depth aspect, and Step 5 measured the colour one reported, at the barrier itself. The test checks the three.
+`D16_UNORM_S8_UINT`, `D24_UNORM_S8_UINT` and `D32_SFLOAT_S8_UINT` give depth and stencil together; `S8_UINT` stencil alone | the formats with both have both aspects. The test checks the combined three as exactly the two bits, and `S8_UINT` as stencil; `S8_UINT` taken for colour fails it (renders/mutations.out).
+every other format gives `VK_IMAGE_ASPECT_COLOR_BIT` | Step 5: colour for a format with no depth or stencil. The test gives `R8G8B8A8_UNORM` and `R32_SFLOAT`.
+
+@checks
+
+@hint
+`std::max` gives the longer side, and a `while` loop that halves it with integer division and counts is all the chain
+needs; start the count at 1. For the aspect, a `switch` on the format with several `case` labels sharing one `return`,
+and the colour bit in its `default`. The formats are `VK_FORMAT_` and the names above.
+
+@pseudo
+MipLevelCount(extent):
+    side = the larger of extent.width and extent.height
+    levels = 1                         (level 0, the image itself)
+    while side > 1:
+        side = side / 2                (integer division: rounds down)
+        levels = levels + 1
+    return levels
+
+AspectFromFormat(format):
+    D16_UNORM, X8_D24_UNORM_PACK32, D32_SFLOAT     -> DEPTH
+    D16_UNORM_S8_UINT, D24_UNORM_S8_UINT,
+    D32_SFLOAT_S8_UINT                             -> DEPTH | STENCIL
+    S8_UINT                                        -> STENCIL
+    any other format                               -> COLOR
+
+@mine
+
+@seen Three: the mip and aspect tests.
+
+## Step 13 · The barrier table {think} `BarrierMasks ComputeBarrierMasks(VkImageLayout oldLayout, VkImageLayout newLayout) noexcept;`
+
+@job
+`ComputeBarrierMasks` turns a layout change into the four masks its barrier needs (Step 3): the stages that must finish
+and the writes they made, from `oldLayout`, and the stages that must wait and the accesses that must see those writes,
+from `newLayout`. It returns them in a `BarrierMasks` with `valid` true. A new layout that no image can be [[moved]] into,
+`UNDEFINED` or `PREINITIALIZED`, is refused: `valid` false. No Vulkan call.
+
+@idea
+1. **Refuse first.** [[Moving]] an image into `UNDEFINED` or `PREINITIALIZED` is invalid (the VUID is in the rules). A
+   `BarrierMasks` made with no arguments already says "not valid", with every mask NONE (`Image.hpp` gives its fields
+   those defaults). So the refusal is to return one as it is, before anything is filled in: a refused answer carries no
+   masks a careless caller could record.
+2. **The source half, from the old layout alone.** What an image in a layout was last used for is a fact of that
+   layout: Step 3's table, its middle column, each row with its reason in Step 4. A read leaves no write to make
+   available, so its access is NONE; its stage is still named, so that the read finishes before the layout changes
+   under it.
+3. **The destination half, from the new layout alone.** What an image in the new layout is used for next: the table's
+   last column. Two lookups of nine rows each, not one of 81 pairs, and a new layout is one more row on each side.
+4. **Anything else waits for everything.** A layout the table does not name (`GENERAL` among them) gets ALL_COMMANDS,
+   with MEMORY_WRITE as the source and MEMORY_READ and MEMORY_WRITE as the destination: always correct, if slow, where a
+   guess could wait for too little.
+5. **Valid, with nothing special for the same layout.** Mark the answer valid and return it. `GENERAL` to `GENERAL`
+   goes through the same two lookups: with no layout change, a barrier is still a memory dependency (one compute pass's
+   writes, made visible to the next pass's reads).
+
+@plan
+1. Make a `BarrierMasks` with no arguments (not valid, every mask NONE). If the new layout is
+   `VK_IMAGE_LAYOUT_UNDEFINED` or `VK_IMAGE_LAYOUT_PREINITIALIZED`, return it as it is.
+2. By the old layout, set the source stage and the source access from Step 3's table: `UNDEFINED` and `PREINITIALIZED`
+   (both NONE), the colour attachment, the two depth layouts (one row), shader-read-only, the two depth read-only
+   layouts (one row), the two transfer layouts and present each have their row; any other layout gets `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT` with
+   `VK_ACCESS_2_MEMORY_WRITE_BIT`.
+3. By the new layout, set the destination stage and the destination access from the table's last column; any other
+   layout gets all commands with `VK_ACCESS_2_MEMORY_READ_BIT` and `VK_ACCESS_2_MEMORY_WRITE_BIT`.
+4. Set `valid` to true, and return the masks.
+
+@rules
+a new layout of `UNDEFINED` or `PREINITIALIZED` returns `valid` false with all four masks NONE | VUID-VkImageMemoryBarrier2-newLayout-01198: "newLayout must not be VK_IMAGE_LAYOUT_UNDEFINED ... or VK_IMAGE_LAYOUT_PREINITIALIZED" when the layouts are not ignored. UNDEFINED to UNDEFINED is no transition, but it does nothing either, so the framework refuses every new layout of UNDEFINED. The test [[moves]] from `COLOR_ATTACHMENT_OPTIMAL` to each and checks `valid` false and every mask NONE.
+every row is Step 3's table, stage and access exactly, and `valid` is true for each | the tests compare each mask with `==`, so a bit too many fails as a bit too few does: the source half of twelve old layouts (`UNDEFINED`, `PREINITIALIZED`, the colour attachment, both depth layouts, `SHADER_READ_ONLY_OPTIMAL`, both depth read-only layouts, both transfer layouts, `PRESENT_SRC_KHR`, `GENERAL`), each [[moved]] into `TRANSFER_DST_OPTIMAL`, and the destination half of ten new ones, each [[moved]] out of `TRANSFER_DST_OPTIMAL`. `TRANSFER_DST_OPTIMAL` as the source without its TRANSFER_WRITE fails this test, the GPU test of Step 14 and Step 26's `ReadBack` test (renders/mutations.out).
+a read's source access is NONE, its stage still named | Step 4: a read leaves nothing to make available. The source test checks `SHADER_READ_ONLY_OPTIMAL` (the vertex, fragment and compute shader stages), `TRANSFER_SRC_OPTIMAL` (TRANSFER) and `PRESENT_SRC_KHR`, each with NONE.
+`COLOR_ATTACHMENT_OPTIMAL` as the destination has COLOR_ATTACHMENT_READ as well as WRITE | Step 4 measured the hazard without it: a load reads the attachment. The destination test checks both bits.
+the depth layouts name both fragment-test stages, EARLY and LATE, on both halves | Step 4 measured the hazard with EARLY only: the store at the end of rendering is a write at LATE_FRAGMENT_TESTS. Both tests check both stages, for both depth layouts.
+the depth read-only layouts name the fragment-test stages and the shader stages; as the source, DEPTH_STENCIL_ATTACHMENT_WRITE; as the destination, DEPTH_STENCIL_ATTACHMENT_READ and SHADER_READ | Step 4: such an image is tested against, and sampled, and a render pass's STORE writes it even in a read-only layout. Both tests check both layouts, every mask with `==`.
+`PRESENT_SRC_KHR` is COLOR_ATTACHMENT_OUTPUT with no access, on both halves | as the source, the stage the frame waits for its acquire semaphore at (Lesson 36); as the destination, inside the scope of the semaphore the present waits on: with NONE the layout change is in no later scope (Lesson 36, Step 7: layer 1.3.275 reported a hazard at the present, layer 1.4.357 reports nothing). Both tests check the row.
+the same layout on both sides is valid, with its masks | the test asks for `GENERAL` to `GENERAL` and expects `valid`, MEMORY_WRITE, and MEMORY_READ with MEMORY_WRITE.
+
+@checks
+
+@hint
+A default-made `BarrierMasks` already has `valid` false and every mask NONE, so the refusal is to return one as it is.
+Then two `switch` statements, one on `oldLayout` filling `srcStage` and `srcAccess`, one on `newLayout` filling
+`dstStage` and `dstAccess`, each with a `default`; several `case` labels can share a row. Two `constexpr
+VkPipelineStageFlags2` values, the three shader stages and the two fragment-test stages, save writing them twice. The
+names are synchronization2's: `VK_PIPELINE_STAGE_2_..._BIT` and `VK_ACCESS_2_..._BIT`, and `VK_PIPELINE_STAGE_2_NONE`
+and `VK_ACCESS_2_NONE`.
+
+@pseudo
+m = a default BarrierMasks           (valid false, every mask NONE)
+if newLayout is UNDEFINED or PREINITIALIZED: return m
+kShaders = VERTEX_SHADER | FRAGMENT_SHADER | COMPUTE_SHADER
+kTests   = EARLY_FRAGMENT_TESTS | LATE_FRAGMENT_TESTS
+
+by oldLayout, set m.srcStage, m.srcAccess:
+    UNDEFINED, PREINITIALIZED    -> NONE, NONE
+    COLOR_ATTACHMENT_OPTIMAL     -> COLOR_ATTACHMENT_OUTPUT,
+                                    COLOR_ATTACHMENT_WRITE
+    DEPTH_ATTACHMENT_OPTIMAL,
+    DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                                 -> kTests, DEPTH_STENCIL_ATTACHMENT_WRITE
+    SHADER_READ_ONLY_OPTIMAL     -> kShaders, NONE
+    DEPTH_READ_ONLY_OPTIMAL,
+    DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                                 -> kTests | kShaders,
+                                    DEPTH_STENCIL_ATTACHMENT_WRITE
+    TRANSFER_SRC_OPTIMAL         -> TRANSFER, NONE
+    TRANSFER_DST_OPTIMAL         -> TRANSFER, TRANSFER_WRITE
+    PRESENT_SRC_KHR              -> COLOR_ATTACHMENT_OUTPUT, NONE
+    any other                    -> ALL_COMMANDS, MEMORY_WRITE
+
+by newLayout, set m.dstStage, m.dstAccess:
+    COLOR_ATTACHMENT_OPTIMAL     -> COLOR_ATTACHMENT_OUTPUT,
+                                    COLOR_ATTACHMENT_READ and _WRITE
+    the two depth layouts        -> kTests,
+                                    DEPTH_STENCIL_ATTACHMENT_READ and _WRITE
+    SHADER_READ_ONLY_OPTIMAL     -> kShaders, SHADER_READ
+    the two depth read-only layouts
+                                 -> kTests | kShaders,
+                                    DEPTH_STENCIL_ATTACHMENT_READ,
+                                    SHADER_READ
+    TRANSFER_SRC_OPTIMAL         -> TRANSFER, TRANSFER_READ
+    TRANSFER_DST_OPTIMAL         -> TRANSFER, TRANSFER_WRITE
+    PRESENT_SRC_KHR              -> COLOR_ATTACHMENT_OUTPUT, NONE
+    any other                    -> ALL_COMMANDS,
+                                    MEMORY_READ and MEMORY_WRITE
+
+m.valid = true
+return m
+
+@mine
+
+@seen Seven: the four barrier-table tests.
+
+## Step 14 · The barrier, recorded {quick} `VkImageMemoryBarrier2 MakeImageBarrier(VkImage image, const VkImageSubresourceRange& range, VkImageLayout oldLayout, VkImageLayout newLayout) noexcept;   VkImageMemoryBarrier2 MakeImageBarrier(VkImage image, VkImageAspectFlags aspect, VkImageLayout oldLayout, VkImageLayout newLayout) noexcept;   void TransitionImage(VkCommandBuffer commandBuffer, VkImage image, const VkImageSubresourceRange& range, VkImageLayout oldLayout, VkImageLayout newLayout);   void TransitionImage(VkCommandBuffer commandBuffer, VkImage image, VkImageAspectFlags aspect, VkImageLayout oldLayout, VkImageLayout newLayout);`
+
+@job
+Two functions, each in two forms. `MakeImageBarrier` builds the `VkImageMemoryBarrier2` that [[moves]] part of `image`
+from `oldLayout` to `newLayout`, with the masks Step 13 gives and no change of queue family. The part is a
+`VkImageSubresourceRange`: an aspect, some mip levels and some array [[layers]]. The second form takes only an aspect, and
+[[moves]] every level and [[layer]]. `TransitionImage` records that barrier into `commandBuffer`, in the same two forms; a
+[[move]] Step 13 calls invalid is the caller's bug, which it reports and records nothing for.
+
+@idea
+1. **The masks come from the table.** `ComputeBarrierMasks` (Step 13) gives the four masks for the two layouts. Every
+   barrier goes through that one table, so a mistake in it is fixed once, and tested once.
+2. **The whole image, unless a range is named.** The usual barrier is every mip level and every [[layer]], counted from 0
+   with `VK_REMAINING_MIP_LEVELS` and `VK_REMAINING_ARRAY_LAYERS` ("all the rest"), through the aspect the caller gives.
+   Step 5 measured a level left out staying behind, reported only at the submit, far from the barrier that forgot it.
+   But a mip chain is built level by level (Lesson 48): one level is read from while the next is still written. So the
+   range form [[moves]] exactly the levels and [[layers]] it is given. The whole-image form is the range form with the
+   whole range: one function does the work.
+3. **No change of owner.** Both queue family indices are `VK_QUEUE_FAMILY_IGNORED`: the image stays with the queue
+   family it is used on. Handing it to another family is a pair of barriers of its own (Going deeper).
+4. **Made apart from recorded.** A barrier built as a value can be checked field by field without a GPU, and the first
+   test does just that. Recording it is then one call. `MakeImageBarrier` refuses nothing: for an invalid [[move]] its masks
+   are all NONE, as Step 13 left them.
+5. **Refused where it is recorded.** A [[move]] into `UNDEFINED` is the caller's bug, so `TransitionImage` asks
+   `ComputeBarrierMasks` first. `AssertionFailed` ([Lesson 05](lesson:5#step-18), Step 18) logs the bug at Critical and
+   calls the assertion handler, which in the tests returns; so return straight after it, with nothing recorded: a
+   recorded barrier into `UNDEFINED` would add a validation error to the bug.
+6. **One barrier in a dependency.** `vkCmdPipelineBarrier2` takes a `VkDependencyInfo`, which holds arrays of memory,
+   buffer and image barriers; here an array of one image barrier.
+
+@plan
+1. `MakeImageBarrier` with a range: ask `ComputeBarrierMasks` for the two layouts' masks.
+2. Make a zeroed `VkImageMemoryBarrier2` with the sType `VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2`; copy in the four
+   masks, the two layouts, the image and the range as given.
+3. Set both queue family indices to `VK_QUEUE_FAMILY_IGNORED`. Return the barrier.
+4. `MakeImageBarrier` with an aspect: the range form, with the whole range: the aspect given, from level `0u` for
+   `VK_REMAINING_MIP_LEVELS`, from [[layer]] `0u` for `VK_REMAINING_ARRAY_LAYERS`.
+5. `TransitionImage` with a range: if `ComputeBarrierMasks` says the [[move]] is not valid, call `AssertionFailed` with
+   the condition `"a layout an image can move into"` and the message `"a transition to UNDEFINED or PREINITIALIZED"`,
+   then return.
+6. Otherwise make the barrier with the range form of `MakeImageBarrier`; put it in a zeroed `VkDependencyInfo` (the
+   sType `VK_STRUCTURE_TYPE_DEPENDENCY_INFO`, an image memory barrier count of `1u`, pointing at the barrier), and record
+   it with `vkCmdPipelineBarrier2`.
+7. `TransitionImage` with an aspect: the range form, with the whole range of step 4.
+
+@rules
+`sType` is `VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2`, and `pNext` null | the test checks both.
+the four masks are `ComputeBarrierMasks(oldLayout, newLayout)`'s, as they are; the two layouts, and `image`, as given | the test compares the four with Step 13's for `DEPTH_ATTACHMENT_OPTIMAL` to `SHADER_READ_ONLY_OPTIMAL`, checks both layouts, and checks that the barrier's `image` is the handle it passed. For `GENERAL` to `UNDEFINED` it expects every mask NONE: the header's `@return`.
+both queue families are `VK_QUEUE_FAMILY_IGNORED` | the header: no queue-family transfer. The test checks both.
+the aspect forms' `subresourceRange` is `{aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS}`: the whole image, through the aspect given | the header ("every mip level and array layer"); Step 5 measured what a level left out does. The test checks the five fields (with the depth aspect), and on the GPU clears all five levels of a mip chain under the barrier and [[moves]] a depth image through the depth aspect.
+the range forms' `subresourceRange` is the range as given, every field | the header ("the mip levels and array layers of @p range"). A test checks the five fields of `{COLOR, 2, 1, 3, 2}`, then on the GPU [[moves]] level 2 of a chain alone and clears level 0 after it, still in `TRANSFER_DST_OPTIMAL`. A range form that [[moved]] the whole image instead fails that test (`renders/p8-mutations.out`).
+`TransitionImage` with a [[move]] that is not valid: an assertion, and nothing recorded | the header ("An invalid transition is a bug ... nothing is recorded"); a recorded barrier into UNDEFINED breaks VUID-VkImageMemoryBarrier2-newLayout-01198. The test records one under `ExpectAssertions`, expects one assertion (it counts them; it does not read the text) and no validation error.
+otherwise one `vkCmdPipelineBarrier2`, with a `VkDependencyInfo` holding this one image barrier | synchronization2's form, which needs that feature (VUID-vkCmdPipelineBarrier2-synchronization2-03848) and which the framework's devices enable (Step 3). The GPU test runs an upload's path, a depth attachment and a mip chain with synchronization validation on, and expects no error and the texels back.
+
+@checks The GPU test runs with synchronization validation, which is part of the validation layer: where the layer is
+not installed, it is skipped, and says why. A source half missing the copy's stage or its write shows as
+`SYNC-HAZARD-WRITE-AFTER-WRITE` (Step 2 measured it, with the texels back right), and a destination half missing a
+read as `READ-AFTER-WRITE` (the test's own hint says so; Step 4 measured it for a colour attachment that is loaded). Its read-backs record the host-read barrier by hand: `RecordHostReadBarrier` is Step 15.
+
+@hint
+Value-initialise the barrier (`{}`) and set what the plan names. `VkDependencyInfo` has `imageMemoryBarrierCount` and
+`pImageMemoryBarriers`; the barrier can be a local variable, because Vulkan's specification (version 1.4.357) says
+"Application-owned memory and Vulkan objects may be accessed at any time during the execution of a command they are
+passed to", and keeps only objects, not memory, for longer after a recording command. Ask
+`ComputeBarrierMasks(oldLayout, newLayout).valid` before making anything.
+
+@pseudo
+MakeImageBarrier(image, range, oldLayout, newLayout):
+    masks = ComputeBarrierMasks(oldLayout, newLayout)
+    b = zeroed VkImageMemoryBarrier2, sType IMAGE_MEMORY_BARRIER_2
+    b.srcStageMask, srcAccessMask, dstStageMask, dstAccessMask = masks
+    b.oldLayout = oldLayout;  b.newLayout = newLayout
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = QUEUE_FAMILY_IGNORED
+    b.image = image
+    b.subresourceRange = range
+    return b
+
+MakeImageBarrier(image, aspect, oldLayout, newLayout):
+    whole = { aspect, 0, REMAINING_MIP_LEVELS, 0, REMAINING_ARRAY_LAYERS }
+    return MakeImageBarrier(image, whole, oldLayout, newLayout)
+
+TransitionImage(commandBuffer, image, range, oldLayout, newLayout):
+    if not ComputeBarrierMasks(oldLayout, newLayout).valid:
+        AssertionFailed("a layout an image can move into",
+                        "a transition to UNDEFINED or PREINITIALIZED")
+        return                           (nothing recorded)
+    b = MakeImageBarrier(image, range, oldLayout, newLayout)
+    dependency = { sType DEPENDENCY_INFO,
+                   imageMemoryBarrierCount 1, pImageMemoryBarriers = &b }
+    vkCmdPipelineBarrier2(commandBuffer, &dependency)
+
+TransitionImage(commandBuffer, image, aspect, oldLayout, newLayout):
+    whole = { aspect, 0, REMAINING_MIP_LEVELS, 0, REMAINING_ARRAY_LAYERS }
+    TransitionImage(commandBuffer, image, whole, oldLayout, newLayout)
+
+@mine
+
+@seen Ten: the barrier's fields; the GPU test with synchronization validation on: an upload's path twice, a depth
+image cleared and loaded as an attachment, every level of a mip chain, and the refused [[move]], with no hazard and the
+texels back; and the range form: its fields, and one level of a chain [[moved]] alone.
+
+## Step 15 · The read-back barrier {quick} `VkMemoryBarrier2 MakeHostReadBarrier(VkPipelineStageFlags2 writeStage, VkAccessFlags2 writeAccess) noexcept;   void RecordHostReadBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags2 writeStage, VkAccessFlags2 writeAccess);`
+
+@job
+`MakeHostReadBarrier` builds the barrier that makes writes the GPU made at `writeStage`, with `writeAccess`, available
+to the CPU (Step 6). `RecordHostReadBarrier` records it into `commandBuffer`. Recorded after the writes and before the
+fence, it is the first link of Lesson 16's chain for every read-back.
+
+@idea
+1. **A fence is not enough.** A fence says the work has run, not that its writes have left the GPU's caches.
+   [Lesson 16](lesson:16#step-4), Step 4, gives the chain that does: a memory barrier from the writes to the CPU, then
+   the fence and the CPU's wait on it, then, for memory that is not coherent, the invalidate. This step is the first
+   link.
+2. **The source half is the caller's.** Only the caller knows what wrote: a copy at TRANSFER with TRANSFER_WRITE, a
+   compute shader at COMPUTE_SHADER with SHADER_STORAGE_WRITE. So they are its two parameters.
+3. **The destination half is always the CPU reading.** The HOST stage, with HOST_READ.
+4. **A memory barrier, not a buffer or an image one.** It is about the GPU's writes reaching the CPU, whatever they were
+   written into, and a global memory barrier (`VkMemoryBarrier2`: no handle, no range) covers them all.
+5. **Recorded as Step 14 records.** The same `VkDependencyInfo` and `vkCmdPipelineBarrier2`, holding one memory barrier
+   where Step 14's held an image barrier. Made by calling `MakeHostReadBarrier`, not filled again by hand: no test can
+   see this barrier missing (Step 6), so the field-by-field test of `MakeHostReadBarrier` is the only check of what is
+   recorded.
+
+@plan
+1. `MakeHostReadBarrier`: make a zeroed `VkMemoryBarrier2` with the sType `VK_STRUCTURE_TYPE_MEMORY_BARRIER_2`.
+2. Its source stage and source access are the two given; its destination stage is `VK_PIPELINE_STAGE_2_HOST_BIT` and its
+   destination access `VK_ACCESS_2_HOST_READ_BIT`. Return it.
+3. `RecordHostReadBarrier`: make the barrier by calling `MakeHostReadBarrier` with the stage and access given.
+4. Put it in a zeroed `VkDependencyInfo` (the sType `VK_STRUCTURE_TYPE_DEPENDENCY_INFO`, a memory barrier count of
+   `1u`, pointing at it), and record it with `vkCmdPipelineBarrier2`.
+
+@rules
+`sType` is `VK_STRUCTURE_TYPE_MEMORY_BARRIER_2`, and `pNext` null | the test checks both.
+the source half is `writeStage` and `writeAccess`, as given | the barrier waits for exactly those writes. The test gives two pairs, TRANSFER with TRANSFER_WRITE and COMPUTE_SHADER with SHADER_STORAGE_WRITE, and checks each.
+the destination half is `VK_PIPELINE_STAGE_2_HOST_BIT` and `VK_ACCESS_2_HOST_READ_BIT` | the header; Lesson 16, Step 4's chain, from the specification's "Signaling a fence and waiting on the host does not guarantee that the results of memory accesses will be visible to the host". The test checks both.
+`RecordHostReadBarrier` records `MakeHostReadBarrier`'s barrier, alone, in one `VkDependencyInfo` | the header. On the course's GPU no test can tell a missing barrier from a present one (Step 6): a `RecordHostReadBarrier` that records nothing passes every test of this lesson (renders/mutations.out), so what it records is checked only by reading it. Its GPU test fills a buffer, records the barrier, and expects every word back and no validation error.
+
+@checks
+
+@hint
+The same `VkDependencyInfo` and `vkCmdPipelineBarrier2` as `TransitionImage`, with `memoryBarrierCount` and
+`pMemoryBarriers` in place of the image barrier's two fields.
+
+@pseudo
+MakeHostReadBarrier(writeStage, writeAccess):
+    b = zeroed VkMemoryBarrier2, sType MEMORY_BARRIER_2
+    b.srcStageMask = writeStage;   b.srcAccessMask = writeAccess
+    b.dstStageMask = HOST;         b.dstAccessMask = HOST_READ
+    return b
+
+RecordHostReadBarrier(commandBuffer, writeStage, writeAccess):
+    b = MakeHostReadBarrier(writeStage, writeAccess)
+    dependency = { sType DEPENDENCY_INFO,
+                   memoryBarrierCount 1, pMemoryBarriers = &b }
+    vkCmdPipelineBarrier2(commandBuffer, &dependency)
+
+@mine
+
+@seen Twelve: the barrier's fields, and a fill read back after it. Step 6 says what the course's GPU cannot show of it.
+
+## Step 16 · The image described {quick} `VkImageCreateInfo MakeImageCreateInfo(const ImageDesc& desc) noexcept;   ImageBuilder& SetExtent(uint32_t width, uint32_t height, uint32_t depth = 1u);   ImageBuilder& SetFormat(VkFormat format);`
+
+@job
+`MakeImageCreateInfo` turns an `ImageDesc` into the `VkImageCreateInfo` that `vkCreateImage` takes, every field of it.
+The `ImageBuilder` setters fill the builder's `ImageDesc` one field at a time, each returning the builder so calls
+chain: `SetExtent` and `SetFormat`, and the other sixteen `Image.hpp` declares, from `SetType` to `AddExtensionStruct`.
+Four of them refuse a value that can only be a bug, and keep what the description held.
+
+@idea
+1. **Lesson 15 again, for an image.** `MakeBufferCreateInfo` ([Lesson 15](lesson:15#step-10), Step 10) translated a
+   description field by field and made one decision, the sharing mode. An image's create info is the same, with more
+   fields to copy.
+2. **The extent is three numbers.** `ImageDesc::extent` is a `VkExtent2D`, so every `{w, h}` the framework already
+   writes stays valid; a 3D image's depth is a field of its own, `depth`, and the create info joins the three.
+3. **Sharing, as for a buffer.** Two or more queue families: CONCURRENT, with the count and the list; otherwise
+   EXCLUSIVE. Vulkan rejects CONCURRENT with fewer than two.
+4. **The structures you chain.** `LinkExtensionStructs` ([Lesson 06](lesson:6#step-14), Step 14) links the description's
+   list of structures one to the next and returns the first, or null for none: that is the create info's `pNext`.
+   `AppendExtensionStruct` (the same step) adds one to the list, for `AddExtensionStruct`.
+5. **A setter stores one field and returns the builder.** So calls chain. Two of them OR into what is there, the usage
+   and the flags: a sampled image that is also a storage image is two `AddUsage` calls, and the second must not undo
+   the first.
+6. **The format decides the aspect.** `SetFormat` also stores `AspectFromFormat` (Step 12) of the format, so a depth
+   image is viewed and [[moved]] as depth without a second call; `SetAspect` afterwards overrides it.
+7. **A zero is a bug.** A 0 anywhere in the extent, 0 mip levels or 0 [[layers]], or a queue family named twice, is never
+   meant: `AssertionFailed` (Lesson 05, Step 18). In the tests the handler returns and the program goes on, so the
+   setter returns without storing, and the description keeps what it held.
+
+@plan
+1. `MakeImageCreateInfo`: a zeroed `VkImageCreateInfo` with the sType `VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO`; its `pNext`
+   is what `LinkExtensionStructs` returns for the description's structures.
+2. Copy from the description the flags, the image type (its `type`), the format, the mip levels, the [[layers]], the
+   samples, the tiling, the usage and the initial layout; the extent is the description's width and height with its
+   `depth`.
+3. With two or more queue families, the sharing mode is `VK_SHARING_MODE_CONCURRENT`, with their count and a pointer to
+   the description's list. Otherwise it is `VK_SHARING_MODE_EXCLUSIVE`, with a count of 0. Return the create info.
+4. The setters, in the header's order, each returning the builder: each stores its one field. `AddUsage` and `AddFlags`
+   OR into what is there; `SetDebugName` moves the name in; `AddExtensionStruct` calls `AppendExtensionStruct` on the
+   description's list.
+5. `SetFormat` stores the format and, as the aspect, `AspectFromFormat` of it. `SetFullMipChain` stores `MipLevelCount`
+   of the extent set so far.
+6. `SetExtent`: if the width, the height or the depth is 0, call `AssertionFailed` with a message naming the three, and
+   return without storing. Otherwise store the width and height as the extent, and the depth.
+7. `SetMipLevels` or `SetArrayLayers` given 0, and `AddQueueFamily` given a family already listed: `AssertionFailed`,
+   and return without storing.
+
+@rules
+the create info's fields all come from `desc`: `pNext` the chain `LinkExtensionStructs(desc.extensionStructs)` makes, `flags`, `imageType` (`desc.type`), `format`, `extent`, `mipLevels`, `arrayLayers`, `samples`, `tiling`, `usage`, `initialLayout`; `sType` `VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO` | the test sets each through the builder (a 3D image of 64 x 32 x 16, LINEAR, `PREINITIALIZED`, `MUTABLE_FORMAT`, 4 mip levels, your `VkImageFormatListCreateInfo`) and reads each back from the create info; then 6 [[layers]], and 4 samples, on their own.
+the extent is `{desc.extent.width, desc.extent.height, desc.depth}` | a create info without the depth fails the test (renders/mutations.out).
+two or more queue families: `VK_SHARING_MODE_CONCURRENT`, with the count and the list; otherwise `EXCLUSIVE`, with count 0 | one rule for buffers and images (Lesson 15, Step 10): Vulkan rejects CONCURRENT with fewer than two (VUID-VkImageCreateInfo-sharingMode-00942). The tests check the CONCURRENT list of families 0 and 1, and the EXCLUSIVE count of 0 for one family.
+the create info points into `desc` | the header: "Points into @p desc: keep it alive". `pQueueFamilyIndices` points into the description's list and `pNext` at its structures; the test keeps its `ImageDesc` in a variable for that reason. Checked only by reading it.
+each setter stores its one field and returns `*this`; `AddUsage` and `AddFlags` OR into what is there; `SetDebugName` moves the name in; `AddExtensionStruct` appends with `AppendExtensionStruct` | the test makes fourteen setter calls in one expression, `AddUsage` twice among them, and expects `SAMPLED` with `STORAGE`, then the memory (`HostVisible`) and the name (`volume`) back from the description; two `AddFlags` give `CUBE_COMPATIBLE` with `MUTABLE_FORMAT`. `SetComponents` is read back in Step 17's test, `SetViewType` in "The remaining image and sampler setters", which passes at Step 22.
+`SetFormat` also sets the aspect to `AspectFromFormat(format)`; `SetAspect` afterwards overrides it | the test: `SetFormat(D32_SFLOAT)` gives DEPTH, and with `SetAspect(COLOR)` after it, COLOR.
+`SetFullMipChain` sets `mipLevels` to `MipLevelCount` of the extent set so far | so it comes after `SetExtent`, as the header says; the test's `SetExtent(1024, 256).SetFullMipChain()` gives 11.
+an extent with a 0 anywhere (width, height or depth), 0 mip levels, 0 [[layers]], and a family named twice are bugs: `AssertionFailed` | Vulkan requires each count above 0 (VUID-VkImageCreateInfo-extent-00944, 00945 and 00946, mipLevels-00947, arrayLayers-00948) and the families of a CONCURRENT image unique (sharingMode-01420). The test counts five assertions: the two extents, the mip levels, the [[layers]] and the family named twice (the calls, not their text). Without the depth's check it fails (renders/mutations.out).
+after a refusal the description keeps what it held | the program goes on, so the image it later builds is the one asked for before the mistake. The test sets 8 x 8, then `SetExtent(0, 8)` and `SetExtent(8, 8, 0)`, and checks that 8 x 8, with a depth of 1, is still there, the mip levels and [[layers]] still 1, and one family listed. (Before any extent is set, the description's is 0 x 0: an image always needs its extent set.)
+
+@checks
+
+@hint
+Lesson 15's `MakeBufferCreateInfo` is the pattern for the sharing mode; value-initialise the create info (`{}`) so
+every field you do not set is zero. A refusal is `AssertionFailed` with a condition and a message, then `return *this`
+before storing; a message built with `std::to_string` says which numbers were wrong. `std::find` over
+`desc_.queueFamilies` finds a family named twice. The default `= 1u` of `SetExtent`'s depth stays in the header:
+written again on the definition it is a compile error (g++: "default argument given for parameter"; Lesson 01, Step 4;
+Lesson 10, Step 15).
+
+@pseudo
+MakeImageCreateInfo(desc):
+    info = zeroed VkImageCreateInfo, sType IMAGE_CREATE_INFO
+    info.pNext = LinkExtensionStructs(desc.extensionStructs)
+    info.flags = desc.flags;  info.imageType = desc.type
+    info.format = desc.format
+    info.extent = { desc.extent.width, desc.extent.height, desc.depth }
+    mipLevels, arrayLayers, samples, tiling, usage = from desc
+    if desc.queueFamilies has 2 or more:
+        CONCURRENT; count and pointer = the list
+    else:
+        EXCLUSIVE   (count 0)
+    info.initialLayout = desc.initialLayout
+    return info
+
+the setters, in the header's order; every one returns *this:
+SetType:          store
+SetExtent(width, height, depth):
+    if any of the three is 0:
+        AssertionFailed("extent > 0",
+                        "an image extent of W x H x D")
+        return *this               (the old extent and depth stay)
+    desc_.extent = { width, height };  desc_.depth = depth
+SetFormat(format):
+    desc_.format = format;  desc_.aspect = AspectFromFormat(format)
+AddUsage:         OR into desc_.usage
+SetAspect:        store
+SetMipLevels(levels):
+    if 0: AssertionFailed("levels > 0", "an image with 0 mip levels")
+    else store
+SetFullMipChain:  desc_.mipLevels = MipLevelCount(desc_.extent)
+SetArrayLayers(layers):
+    if 0: AssertionFailed("layers > 0", "an image with 0 array layers")
+    else store
+SetSamples, SetTiling: store
+AddFlags:         OR into desc_.flags
+SetInitialLayout, SetMemory: store
+AddQueueFamily(index):
+    if listed already: AssertionFailed("unique queue family",
+                                       "queue family N named twice")
+    else append
+SetViewType, SetComponents: store
+SetDebugName:     move the name in
+AddExtensionStruct(s): AppendExtensionStruct(desc_.extensionStructs, s)
+
+@mine
+
+@seen Fourteen: the setter tests and the sharing and zero-size tests.
+
+## Step 17 · The view described {think} `VkImageViewType ViewTypeFor(const ImageDesc& desc) noexcept;   VkImageViewCreateInfo MakeImageViewCreateInfo(const ImageDesc& desc, VkImage image) noexcept;`
+
+@job
+`ViewTypeFor` says which type of view (Step 7) a description implies: the type the caller asked for, if any, or else the
+one that follows from the image's type, its [[layers]] and its flags. `MakeImageViewCreateInfo` builds the
+`VkImageViewCreateInfo` for the view `Image::Create` makes of `image`: that type, the format, the swizzle, and every mip
+level and [[layer]], through the description's aspect.
+
+@idea
+1. **Asked for, it wins.** A description's view type other than `VK_IMAGE_VIEW_TYPE_MAX_ENUM` (its default, meaning "none
+   asked for") is returned as it is: the caller may want a cube-compatible image of 6 [[layers]] seen as a 2D array on
+   purpose, six faces side by side.
+2. **Then the image types that are not 2D.** A 3D image gets a 3D view; a 1D image a 1D view, or a 1D array with
+   several [[layers]]. The view's type follows the image's.
+3. **Then whole cubes.** A cube view needs exactly 6 [[layers]] and a cube array a multiple of 6, and either needs an
+   image made cube-compatible. So the question is all three at once: the flag, at least 6, and a multiple of 6. 6 is a
+   cube; 12, 18 and so on a cube array; 7 [[layers]], or 6 without the flag, are not cubes at all. (0 is a multiple of
+   6 too, which is why "at least 6" is asked.)
+4. **Otherwise 2D, or a 2D array.** Several [[layers]]: a 2D array; one: 2D. The flowchart is this order.
+5. **The view sees the whole image.** Its range is every mip level and every [[layer]] the description has, counted from
+   0, through the description's aspect (from `SetFormat`, Step 16); its format and swizzle are the description's.
+
+@figure views
+
+@plan
+1. `ViewTypeFor`: if the description's view type is not `VK_IMAGE_VIEW_TYPE_MAX_ENUM`, return it.
+2. If the image type is `VK_IMAGE_TYPE_3D`, return `VK_IMAGE_VIEW_TYPE_3D`. If it is `VK_IMAGE_TYPE_1D`, return
+   `VK_IMAGE_VIEW_TYPE_1D_ARRAY` for more than one [[layer]], else `VK_IMAGE_VIEW_TYPE_1D`.
+3. If the flags have `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT` and the [[layers]] are at least 6 and a multiple of 6, return
+   `VK_IMAGE_VIEW_TYPE_CUBE` for exactly 6, else `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY`.
+4. Otherwise return `VK_IMAGE_VIEW_TYPE_2D_ARRAY` for more than one [[layer]], else `VK_IMAGE_VIEW_TYPE_2D`.
+5. `MakeImageViewCreateInfo`: a zeroed `VkImageViewCreateInfo` with the sType `VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO`;
+   the image given; the view type from `ViewTypeFor`; the description's format and components.
+6. Its range: the description's aspect, from level `0u` for the description's mip levels, from [[layer]] `0u` for its
+   [[layers]]. Return it.
+
+@rules
+a view type other than `VK_IMAGE_VIEW_TYPE_MAX_ENUM` is returned as it is, before anything else | the caller knows best. The test asks for `2D_ARRAY` on a cube-compatible image of 6 [[layers]] and gets it. (A plain `2D` view of an image with several [[layers]] would be invalid: VUID-VkImageViewCreateInfo-imageViewType-04973 says a 2D view's [[layer]] count must be 1.)
+a 3D image gets `3D`; a 1D image `1D_ARRAY` with more than one [[layer]], else `1D` | the view's type follows the image's. The test: a 3D description gives 3D, a 1D one 1D, and the 1D one with 3 [[layers]] 1D_ARRAY.
+`CUBE` for a `CUBE_COMPATIBLE` image of exactly 6 [[layers]], `CUBE_ARRAY` for 12, 18 and so on | whole cubes only: a cube view needs 6 [[layers]] (VUID-VkImageViewCreateInfo-viewType-02960), a cube array a multiple of 6 (02961), and either needs the flag (image-01003). The test asks for 6 with the flag (CUBE), 12 (CUBE_ARRAY), 7 with the flag and 6 without it (2D_ARRAY both); 7 taken for a cube array fails it (renders/mutations.out).
+otherwise `2D_ARRAY` with more than one [[layer]], else `2D` | the test: a default description is 2D, one of 4 [[layers]] 2D_ARRAY.
+the view's range is `{desc.aspect, 0, desc.mipLevels, 0, desc.arrayLayers}`: counts, not `VK_REMAINING_...` | the view the framework makes sees the whole image; the test checks the counts: 10 levels and 3 [[layers]] for a 512 x 512 image with a full chain and 3 [[layers]].
+`sType` `VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO`, `image`, `viewType` from `ViewTypeFor`, `format` and `components` from `desc` | the test checks each, with a swizzle of B, G, R, ONE, and that a `D32_SFLOAT` description's view has the depth aspect (from `SetFormat`, Step 16).
+
+@checks
+
+@hint
+Four `if`s, each with its `return`, then a last `return` for 2D or a 2D array, in the flowchart's order (its
+second question is two `if`s, one for 3D and one for 1D). `(desc.flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) != 0u`
+tests the flag, and `% 6u == 0u` whole cubes. A `VkImageSubresourceRange` is five fields in this order: aspect, base
+level, level count, base [[layer]], [[layer]] count.
+
+@pseudo
+ViewTypeFor(desc):
+    if desc.viewType is not MAX_ENUM:   return desc.viewType
+    if desc.type is 3D:                 return 3D
+    if desc.type is 1D:
+        return 1D_ARRAY if desc.arrayLayers > 1, else 1D
+    if desc.flags has CUBE_COMPATIBLE
+       and desc.arrayLayers is 6 or more, and a multiple of 6:
+        return CUBE if desc.arrayLayers is 6, else CUBE_ARRAY
+    return 2D_ARRAY if desc.arrayLayers > 1, else 2D
+
+MakeImageViewCreateInfo(desc, image):
+    info = zeroed VkImageViewCreateInfo, sType IMAGE_VIEW_CREATE_INFO
+    info.image = image;  info.viewType = ViewTypeFor(desc)
+    info.format = desc.format;  info.components = desc.components
+    info.subresourceRange = { desc.aspect, 0, desc.mipLevels,
+                              0, desc.arrayLayers }
+    return info
+
+@mine
+
+@seen Sixteen: the view-type and view tests.
+
+## Step 18 · An image's memory {quick} `MemoryShape ImageMemoryShape(const VkMemoryRequirements& requirements, VkDeviceSize bufferImageGranularity, VkImageTiling tiling) noexcept;`
+
+@job
+`ImageMemoryShape` says how much memory to ask the allocator for, and at what alignment, for an image with the memory
+requirements `requirements`: for an OPTIMAL image, whole pages of `bufferImageGranularity` bytes (Step 9), so that
+nothing linear can share a page with it; for a LINEAR image, the requirements as they are. It returns a
+`MemoryShape`, a size and an alignment. No Vulkan call.
+
+@idea
+1. **The allocator knows nothing of tiling.** Lesson 11's allocator puts buffers and images side by side in one block,
+   so the image keeps Step 9's rule itself.
+2. **A linear image is like a buffer.** Two linear resources may share a page, so a LINEAR image's requirements are
+   returned as they are. So are they at a page of 1 byte or less: such pages keep nothing apart, and the rounding below
+   divides by the page, which must not be 0.
+3. **Start on a page.** An alignment of at least one page means nothing before the image shares its first page. An
+   image may ask for more than a page (an alignment of 4096 against pages of 1024); its own alignment then stays, since
+   the larger of the two is a multiple of the smaller (the specification makes both powers of two).
+4. **End on a page.** The size rounded up to whole pages means nothing after the image shares its last page. Step 9's
+   figure is the picture.
+
+@plan
+1. If the tiling is `VK_IMAGE_TILING_LINEAR`, or the granularity is `1u` or less, return a `MemoryShape` of the
+   requirements' size and alignment, unchanged.
+2. Otherwise the page is the granularity. Round the requirements' size up to a whole number of pages.
+3. Return a `MemoryShape` of that size, and an alignment of the larger of the requirements' alignment and the page.
+
+@rules
+LINEAR tiling, or a granularity of 1 or less, returns the size and alignment unchanged | the specification's "Buffer-Image Granularity" keeps linear and non-linear resources apart, never two linear ones, and says an implementation without the restriction "may report a bufferImageGranularity value of one". The test gives a LINEAR image at 1024 (2304 and 64 back, as given) and an optimal one at 1 (1000 and 16 back). It never gives 0, so a check for exactly 1, which lets 0 through to the division, passes every test (renders/mutations.out): checked only by reading it.
+the size is rounded up to a whole number of pages | starting on a page and ending on one, the image shares no page with anything beside it. The test: 256 at a page of 1024 becomes 1024, 2304 becomes 3072, and 2304 at 64 stays 2304, already whole pages, as every image on the course's GPU is (Step 1).
+the alignment is the larger of the image's own and the page | an image may ask for more than a page; rounding it down to the granularity would break its own requirement. The test gives an alignment of 4096 against a page of 1024 and expects 4096; 64 against 1024 becomes 1024.
+
+@checks This test checks the arithmetic only. Whether `Image::Create` (Step 19) uses the shape, no test can see: on the
+course's GPU it changes nothing (Step 9).
+
+@hint
+`(size + page - 1) / page * page` rounds a size up to a multiple of `page` in whole numbers; `std::max` gives the
+larger alignment. `MemoryShape` is two fields, `size` then `alignment`, so `MemoryShape{size, alignment}` makes one.
+
+@pseudo
+if tiling is LINEAR or bufferImageGranularity <= 1:
+    return { requirements.size, requirements.alignment }
+page = bufferImageGranularity
+size = (requirements.size + page - 1) / page * page
+return { size, the larger of requirements.alignment and page }
+
+@mine
+
+@seen Seventeen: the shape test.
+
+## Step 19 · An image, for real {think} `static Core::Result<Image> Create(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const ImageDesc& desc);   ~Image();   Image(Image&& other) noexcept;   Image& operator=(Image&& other) noexcept;   VkImage Handle() const noexcept;   VkImageView View() const noexcept;   VkFormat Format() const noexcept;   VkExtent2D Extent() const noexcept;   VkImageUsageFlags Usage() const noexcept;   VkSampleCountFlagBits Samples() const noexcept;   bool IsBorrowed() const noexcept;   Core::Result<Image> Build(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator) const;`
+
+@job
+`Image::Create` makes the image `desc` describes, ready to use: with its own memory from Lesson 11's allocator, in the
+shape Step 18 gives, and a view of all of it when its usage allows one (Step 7). The figure is the order. The destructor
+gives back all three; the moves pass them on, so that exactly one `Image` ever gives back a given image and range. Seven
+accessors say what the image is, its usage and sample count among them: a capture (Lesson 37) needs both. `ImageBuilder::Build` refuses, before anything is made, a `CUBE_ARRAY` view on a device
+without `imageCubeArray` (Step 7), and is otherwise `Create` with the builder's description. `Image.cpp` also gets its
+log category, the image's two deleters, and a [[helper]] that says whether a usage allows a view.
+
+@idea
+1. **The image, owned at once.** `vkCreateImage` with Step 16's create info makes the handle. It goes into the `Image`
+   the moment it exists, in a `UniqueHandle` ([Lesson 01](lesson:1)) with the image's deleter: from then on any early
+   `return` destroys the half-made `Image`, and its destructor cleans up whatever it holds, with no cleanup code on any
+   path. This is Lesson 15's `Buffer::Create` ([Lesson 15](lesson:15#step-14), Step 14), with an image in place of a
+   buffer.
+2. **The memory, in the image's shape.** `vkGetImageMemoryRequirements` says what the driver wants; `ImageMemoryShape`
+   (Step 18) turns that into whole pages for the device's `bufferImageGranularity` (from `Properties()`,
+   [Lesson 10](lesson:10#step-28), Step 28). `Allocate` ([Lesson 11](lesson:11#step-14), Step 14) returns the range, or
+   an error it has already logged.
+3. **Kept before it is bound.** The allocator and the range go into the `Image` at once, so the destructor gives the
+   range back even if the bind then fails. `vkBindImageMemory` binds at the range's offset in its block, as a buffer's
+   is bound.
+4. **A view only where one can be.** An image whose usage is only copies can have no view (Step 7 measured the error).
+   Six core usages allow one: sampled, storage, colour attachment, depth-stencil attachment, transient attachment, input
+   attachment. A small [[helper]] asks that, here and in `Build`. The view is made from Step 17's create info and owned as
+   the image is. (Extensions add more usages that allow a view, and the helper leaves them out. One of them comes back
+   later: the shading-rate attachment usage of [Lesson 102](lesson:102#step-18), Step 18. An image with only that usage
+   and copies gets no view from the helper, so Lesson 102 gives its rate image the sampled usage as well.)
+5. **Every failure said once, where it is found.** A failed Vulkan call is logged here and returned as
+   `VulkanCallFailed`, naming the call. A failed allocation was logged by the allocator: it is returned with a frame
+   added (`Context`, [Lesson 10](lesson:10#step-15), Step 15), not logged again.
+6. **Undone in reverse.** The destructor destroys the view, then the image, then gives the memory back. A move takes
+   all nine members and leaves the source owning nothing, so the memory goes back exactly once; move assignment first
+   gives back what it held.
+7. **`Build` asks the device first.** A `CUBE_ARRAY` view needs the `imageCubeArray` feature, which Step 21 adds:
+   refused here, with the setter that turns it on in the message, rather than reported by the validation layer later,
+   or by nothing on a machine without it.
+
+@figure create
+
+@plan
+1. At the top of the step's code: `FRG_LOG_CATEGORY_FILE` with the name Image. In an unnamed namespace, a [[helper]] that
+   says whether a usage has any of `VK_IMAGE_USAGE_SAMPLED_BIT`, `VK_IMAGE_USAGE_STORAGE_BIT`,
+   `VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT`, `VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT`,
+   `VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT` or `VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT`.
+2. The image's deleter calls `vkDestroyImage` when it has a handle and an owner and is not borrowed; the view's deleter
+   calls `vkDestroyImageView` when it has a handle and an owner.
+3. `Create`: call `vkCreateImage` with `MakeImageCreateInfo` of the description. On a negative result, log and return a
+   `VulkanCallFailed` error naming `"vkCreateImage"` and the result.
+4. Make an `Image` and give it the handle at once, with the image deleter for this device, not borrowed. Store the
+   description's format, extent, usage and sample count.
+5. Ask `vkGetImageMemoryRequirements`; shape them with `ImageMemoryShape`, the device's `bufferImageGranularity` and the
+   description's tiling; call the allocator's `Allocate` with the shape's size and alignment, the requirements' memory
+   type bits and the description's memory. If that failed, return its error with a frame added by `Context`, without
+   logging it.
+6. Store the allocator and the allocation in the `Image`. Call `vkBindImageMemory` with the allocation's memory and
+   offset; on a negative result, log and return a `VulkanCallFailed` error naming the call.
+7. If the usage allows a view: `vkCreateImageView` with `MakeImageViewCreateInfo` of the description and the handle (on
+   a negative result, log and return the error); give the view to the `Image` with the view deleter; name it with
+   `SetObjectName`.
+8. Name the image with `SetObjectName`, log one Debug line (the name, width x height, the format's name, the mip
+   levels), and return the `Image`.
+9. The destructor: reset the view, reset the image, and if there is an allocator, free the allocation.
+10. The move constructor takes all nine members and leaves the source with no allocator and an empty allocation. Move
+    assignment, unless assigned to itself, first releases what it holds as the destructor does, then does the same.
+    The seven accessors return their members.
+11. `ImageBuilder::Build`: if the usage allows a view, `ViewTypeFor` of the description is
+    `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY`, and the device's `EnabledFeatures()` lack `imageCubeArray`, log and return one
+    `FeatureUnsupported` error whose message names `SetImageCubeArray`. Otherwise return `Create` with the builder's
+    description.
+
+@rules
+a failed `vkCreateImage`, `vkBindImageMemory` or `vkCreateImageView` is logged once at Error and returned as `VulkanCallFailed`, naming the call; a failed allocation's error is returned with a frame added (`Context`), and is not logged again | the header's "What must hold": checked by hand, because `FRG_CHECK` would return the error from `Create` before `Create` could log it. No test makes one fail. renders/logonce.out makes two of them fail on purpose, the allocation and `vkBindImageMemory`, and counts one Error record each, and two for the failed allocation when `Create` logs it again. No run makes `vkCreateImage` or `vkCreateImageView` fail: their logging is checked only by reading it.
+the image is owned at once, and every failure after `vkCreateImage` leaves nothing behind | the header: "the image is destroyed and its memory given back". No test makes a later call fail: checked only by reading it.
+the allocation is `ImageMemoryShape(requirements, device.Properties().limits.bufferImageGranularity, desc.tiling)`'s size and alignment, with the requirements' `memoryTypeBits` and `desc.memory` | the header's "What must hold". On the course's GPU the shape changes nothing (Step 9), so allocating the requirements passes every test (renders/mutations.out): checked only by reading it.
+the memory is bound at `allocation.offset` | the header ("bound at the allocation's offset"): the range starts at its offset in its block (Lesson 11), as a buffer's does (Lesson 15). Binding every image at 0 passes every test of this lesson (renders/mutations.out): checked only by reading it.
+a view only when the usage has one of SAMPLED, STORAGE, COLOR_ATTACHMENT, DEPTH_STENCIL_ATTACHMENT, TRANSIENT_ATTACHMENT, INPUT_ATTACHMENT; `View()` is null otherwise | the header; VUID-VkImageViewCreateInfo-image-04441, which Step 7 measured for a view of a copy-only image. These six are core Vulkan's usages valid for a view. In the 1.4.357 registry, 04441 also lists ten extension usages, `VK_IMAGE_USAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR` among them. The helper leaves them all out, so an image whose only view usage is one of them gets no view: Lesson 102's rate image keeps `VK_IMAGE_USAGE_SAMPLED_BIT` beside the shading-rate usage for that reason (Lesson 102, Step 18). The test makes a copy-only image and expects `View()` null, and an input attachment, a storage image and a depth buffer, each with that usage alone, and expects a view for each (each of the three left out of the list was caught, renders/mutations.out). TRANSIENT_ATTACHMENT never decides alone (VUID-VkImageCreateInfo-usage-00966 asks for a colour, depth or input attachment beside it), so leaving it out passes every test.
+the view is made from `MakeImageViewCreateInfo(desc, handle)` | the header. The full-mip-chain test clears and reads back the 1 x 1 level 4 through the image, and the `gl_Layer` test draws into a 2D array view of two [[layers]] and finds the triangle in layer 1 only.
+the view, if any, and the image are named from `desc.debugName`; then one Debug line: `Image 'shadow map': 2048 x 2048, VK_FORMAT_D32_SFLOAT, 1 mip level` | the header's "What must hold" and "What to log". No test of this lesson reads the names or this line: both are checked only by reading them.
+the destructor destroys the view, then the image, then gives the memory back | the header's order. No test can see the order: it is checked only by reading it. (Vulkan does not require it: its specification, version 1.4.357, says "Applications can free or destroy objects in any order, except that parent objects must be freed only after all child objects are freed", and a parent is the object a child was created from, its first parameter: the device, for the view, the image and the memory alike. It is the framework's habit, kept everywhere.)
+the moves take all nine members (the image, the view, the allocator, the allocation, the format, the extent, the usage, the sample count, `borrowed_`) and leave the source with no allocator and an empty allocation | the header: "Moving leaves the source owning nothing". The test moves a 4-sample colour attachment and expects its `Samples()` and `Usage()` after the move, assigns it over a live one (the 4 x 4 image is destroyed, the 8 x 8 kept: `Extent().width` is 8, and the sample count and usage are the moved image's), moves it into a `std::vector`, and checks one live allocation, then 0 bytes in use once every image is gone. No test assigns an image to itself: that check is checked only by reading it.
+`Handle`, `View`, `Format`, `Extent`, `Usage`, `Samples` and `IsBorrowed` return their members | the test reads all seven (`IsBorrowed` false for a made image), and the `Samples()` and `Usage()` of a 4-sample image. A usage or sample count not stored, or not moved, fails it (`renders/p10-mutations.out`).
+`ImageBuilder::Build` refuses a `CUBE_ARRAY` view without `imageCubeArray`: one `FeatureUnsupported` error, logged, naming `SetImageCubeArray` | VUID-VkImageViewCreateInfo-viewType-01004. The test checks the code, and looks for `SetImageCubeArray` in the message; then, with the feature, that `Build` makes the view.
+
+@checks `Image::Create` and the two deleters are not on TestEngine's list of functions to write (Step 11): only your
+`Build`, destructor and moves reach them. The cube-array test also needs Step 21's setter, so it waits until then.
+
+One more test starts passing here, and you write nothing for it: `MakeDepthTarget`, given in
+`Resources/DepthTarget.hpp`, makes the depth image every app that tests depth needs. It asks the device for its depth
+format (`FindSupportedDepthFormat`, Lesson 10), builds the image with `DEPTH_STENCIL_ATTACHMENT` usage, calls
+`SetAspect(VK_IMAGE_ASPECT_DEPTH_BIT)` after `SetFormat` so the view sees depth alone (a view that is sampled, as a
+shadow map is, must have one aspect: VUID-VkDescriptorImageInfo-imageView-01976), and moves the image out of
+`UNDEFINED` in one `ImmediateSubmit` (Lesson 15). The layout it leaves the image in is in the result, `layout`:
+`DEPTH_ATTACHMENT_OPTIMAL` for a depth-only format, `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` for one with stencil, whose
+barriers must name both aspects (VUID-VkImageMemoryBarrier2-image-03320). The test makes one of the device's format
+and one of each format with stencil the device supports, moves each from that layout (the validation layer checks,
+at the submit, that the image really is there), clears it to 0.25 and reads 0.25 back; and expects a colour format
+refused. It writes each view into a sampled-image descriptor, which the validation layer refuses for a view of both
+aspects: with the `SetAspect` call taken out of `MakeDepthTarget`, the test fails (`renders/p10-mutations.out`,
+"aspect"). It uses your `ImageBuilder`, `Image` (its `Usage()` among them), `AspectFromFormat` and `TransitionImage`,
+which is why it waits for this step. The image's usage is what the caller asks for beside the attachment: to capture
+it (Lesson 37), add `TRANSFER_SRC`; to sample it, `SAMPLED`.
+
+@hint
+`vkGetImageMemoryRequirements` gives the size, the alignment and `memoryTypeBits`. A small lambda that logs an error and
+returns it keeps each failure to one line. A `UniqueHandle` is made from a handle and a deleter, and its `Reset()`
+([Lesson 01](lesson:1#step-11), Step 11) destroys what it holds at once, which gives the destructor and the move
+assignment their order. `SetObjectName` (Lesson 15, Step 11) takes the handle as `reinterpret_cast<uint64_t>(handle)`:
+on a 64-bit system a `VkImage` is a pointer, and `static_cast` will not turn a pointer into a number. `NameOf(VkFormat)`
+is in `Core/VkNames.hpp` (Lesson 05).
+
+@pseudo
+FRG_LOG_CATEGORY_FILE(Image)
+
+UsageAllowsView(usage):                   (unnamed namespace)
+    usage has any of SAMPLED, STORAGE, COLOR_ATTACHMENT,
+    DEPTH_STENCIL_ATTACHMENT, TRANSIENT_ATTACHMENT, INPUT_ATTACHMENT
+
+ImageDeleter(handle): if handle and owner and not borrowed:
+                          vkDestroyImage(owner, handle)
+ViewDeleter(handle):  if handle and owner:
+                          vkDestroyImageView(owner, handle)
+
+Create(device, allocator, desc):
+    handle = vkCreateImage(MakeImageCreateInfo(desc))
+    on failure: log, return Error(VulkanCallFailed, "vkCreateImage", r)
+    image = an Image;  image_ owns handle, ImageDeleter{device, false}
+    image.format_ = desc.format;  image.extent_ = desc.extent
+    image.usage_ = desc.usage;    image.samples_ = desc.samples
+    req = vkGetImageMemoryRequirements(handle)
+    shape = ImageMemoryShape(req,
+                device.Properties().limits.bufferImageGranularity,
+                desc.tiling)
+    allocation = allocator.Allocate(shape.size, shape.alignment,
+                                    req.memoryTypeBits, desc.memory)
+    on failure: return its error, with a frame (Context);
+                not logged: Allocate has logged it
+    image.allocator_ = &allocator;  image.allocation_ = allocation
+    vkBindImageMemory(device, handle, allocation.memory,
+                      allocation.offset)
+    on failure: log, return the error
+    if UsageAllowsView(desc.usage):
+        view = vkCreateImageView(MakeImageViewCreateInfo(desc, handle))
+        on failure: log, return the error
+        view_ owns view, ViewDeleter{device}
+        name it (IMAGE_VIEW, desc.debugName)
+    name the image (IMAGE, desc.debugName)
+    log Debug: "Image 'NAME': W x H, FORMAT, N mip level(s)"
+    return image
+
+ImageBuilder::Build(device, allocator):
+    if UsageAllowsView(desc_.usage)
+       and ViewTypeFor(desc_) is CUBE_ARRAY
+       and not device.EnabledFeatures().imageCubeArray:
+        message = "a CUBE_ARRAY view needs the imageCubeArray feature: "
+                + "DeviceBuilder::SetImageCubeArray(true) "
+                + "(VUID-VkImageViewCreateInfo-viewType-01004)"
+        log, return Error(FeatureUnsupported, message)
+    return Image::Create(device, allocator, desc_)
+
+~Image:
+    view_.Reset(); image_.Reset()
+    if allocator_: allocator_->Free(allocation_)
+
+move constructor:
+    take all nine members; other: allocator_ null, allocation_ {}
+move assignment:
+    if this != &other:
+        release what this holds, as ~Image does
+        take all nine; empty other the same way
+    return *this
+
+Handle, View, Format, Extent, Usage, Samples, IsBorrowed: return the member
+
+@mine
+
+@seen Twenty-two: an image with its view written and read back, a copy-only one with none, a storage image and a depth
+buffer with theirs, a full mip chain, two [[layers]] drawn into with `gl_Layer`, moves that return the memory once, and the given depth target.
+
+## Step 20 · A borrowed image {quick} `static Core::Result<Image> Wrap(const Devices::Device& device, VkImage existing, const ImageDesc& desc);`
+
+@job
+`Image::Wrap` makes an `Image` around a `VkImage` that someone else owns, such as a swapchain image (Lesson 36), so that
+the framework can use it as it uses its own: with a view of it when the usage allows one, the format, extent, usage and
+sample count from `desc`, and `IsBorrowed()` true. When the wrapper goes, its view goes with it, and the image stays. Its one failure is
+the view's.
+
+@idea
+1. **One flag, in two places.** Owning and borrowing differ by one flag, and it must reach the one place that destroys
+   the image: Step 19's image deleter, which already skips a borrowed image. `IsBorrowed` cannot ask the deleter (its
+   copy is private to `UniqueHandle`), so the `Image` keeps the flag too.
+2. **No memory of its own.** The owner bound the image's memory. So nothing is allocated, the allocator stays null, and
+   the destructor gives nothing back.
+3. **The view is the wrapper's.** A view made here is made as `Create` makes one, with Step 19's [[helper]] and Step 17's
+   create info, and destroyed with the wrapper: only the image is someone else's.
+
+@plan
+1. `Wrap` is a member, so it can make an `Image` (whose constructor is private). Give it the handle given, with the
+   image deleter for this device, borrowed.
+2. Store the description's format, extent, usage and sample count, and set the borrowed flag. Allocate nothing.
+3. If the usage allows a view, make one with `vkCreateImageView` and `MakeImageViewCreateInfo` of the description and the
+   handle; on a negative result, log and return a `VulkanCallFailed` error naming `"vkCreateImageView"`. Give the view to
+   the `Image` with the view deleter.
+4. Return the `Image`.
+
+@rules
+the image deleter is made with `borrowed` true | the swapchain (Lesson 36) owns its images and hands the same ones out again; destroying one is invalid (VUID-vkDestroyImage-image-04882: an image from `vkGetSwapchainImagesKHR` must not be destroyed). The test wraps an image, lets the wrapper go, and uses the image after, with no validation error.
+`borrowed_` is true; `format_`, `extent_`, `usage_` and `samples_` come from `desc` | `IsBorrowed` reads `borrowed_` (the header says why). The test checks `IsBorrowed()`, that `Handle()` is the image wrapped, `Format()`, `Usage()` and `Samples()`; it does not read a wrapped image's `Extent()`, so that one is checked only by reading it. The usage not stored here fails it (`renders/p10-mutations.out`).
+no memory: nothing is allocated, and `allocator_` stays null | the header: "A borrowed image owns neither". The test checks that the allocator's count of live allocations is the same after `Wrap` as before it, while the wrapper is alive.
+a view made from `MakeImageViewCreateInfo(desc, existing)`, as `Create` makes one, when the usage allows it; a failed `vkCreateImageView` is logged and returned as `VulkanCallFailed` | the header: "its view made as Create's is, usage permitting". The test's usage is a swapchain image's (a colour attachment, and copies), and it expects a view.
+
+@checks
+
+@hint
+Step 19's [[helper]] and Step 17's `MakeImageViewCreateInfo` make the view; there is no memory call at all.
+
+@pseudo
+Wrap(device, existing, desc):
+    image = an Image
+    image_ holds existing, ImageDeleter{device, borrowed = true}
+    image.format_ = desc.format;  image.extent_ = desc.extent
+    image.usage_ = desc.usage;    image.samples_ = desc.samples
+    image.borrowed_ = true        (no allocation: allocator_ stays null)
+    if UsageAllowsView(desc.usage):
+        view = vkCreateImageView(MakeImageViewCreateInfo(desc, existing))
+        on failure: log, return Error(VulkanCallFailed,
+                                      "vkCreateImageView", result)
+        view_ owns view, ViewDeleter{device}
+    return image
+
+@mine
+
+@seen Twenty-three: the wrapped image.
+
+## Step 21 · Two more rows, and two setters {quick} `DeviceBuilder& SetSamplerAnisotropy(bool enabled);   DeviceBuilder& SetImageCubeArray(bool enabled);`
+
+@job
+Two setters on `DeviceBuilder`, in your `frg/src/Devices/Device.cpp`, after Lesson 25's `SetDepthBiasClamp`:
+`SetSamplerAnisotropy` and `SetImageCubeArray` record whether the device is to be made with Vulkan 1.0's
+`samplerAnisotropy` (Step 10) and `imageCubeArray` (Step 7) features, and return the builder. And two rows in Lesson
+23's table of Vulkan 1.0 features, so that what they record reaches the device.
+
+@idea
+1. **The setter only records the request.** It stores the flag in the builder's description, and returns the builder,
+   as Lesson 25's `SetDepthBiasClamp` ([Lesson 25](lesson:25#step-11), Step 11) does.
+2. **The row makes it real.** [Lesson 23](lesson:23#step-10), Step 10, made a table of Vulkan 1.0 features, one row a
+   feature: where it lives in `DeviceFeatures`, where in `VkPhysicalDeviceFeatures`, and its name. Its functions walk
+   the rows, so a feature with a row is checked against the GPU, enabled, and reported by `EnabledFeatures()`. A setter
+   without its row is a flag that never reaches Vulkan, and `EnabledFeatures()` then says no.
+3. **Off unless asked.** Asking for a feature the GPU lacks fails device creation, and some features cost speed, so
+   both stay off until a program says it uses them.
+
+@plan
+1. In `Device.cpp`, after `SetDepthBiasClamp`: `SetSamplerAnisotropy` stores the flag given as the description's
+   `samplerAnisotropy` feature, and returns the builder.
+2. `SetImageCubeArray` stores the flag given as the description's `imageCubeArray` feature, and returns the builder.
+3. At the end of the Vulkan 1.0 feature table, after Lesson 25's `depthBiasClamp` row, add a row for `samplerAnisotropy`
+   and a row for `imageCubeArray`: each the `DeviceFeatures` member, the `VkPhysicalDeviceFeatures` member of the same
+   name, and the name as text.
+
+@rules
+`SetSamplerAnisotropy(enabled)` sets the description's `samplerAnisotropy`, and `SetImageCubeArray(enabled)` its `imageCubeArray`, to `enabled`; each returns `*this` | the test checks both are off on a new builder, and on after `(true)`.
+one row each in the table: the `DeviceFeatures` member, the `VkPhysicalDeviceFeatures` member, and the name, `"samplerAnisotropy"` or `"imageCubeArray"` | the table's functions enable the feature and report it in `EnabledFeatures()`, which Step 24's `Build` reads for anisotropy and Step 19's `ImageBuilder::Build` for cube arrays. The cube-array test checks `EnabledFeatures().imageCubeArray` after `SetImageCubeArray(true)`, and that `Build` then makes the view; the sampler test makes an anisotropic sampler on a device with `SetSamplerAnisotropy(true)`. A row that never enables its feature fails the cube-array test, or the sampler test (renders/mutations.out).
+both off by default | Vulkan's specification warns that "some features ... may incur a runtime performance cost". The test checks both off on a new builder.
+
+@checks
+
+@hint
+Lesson 25's `SetDepthBiasClamp` and its row are the pattern: one assignment and `return *this`; one row of three
+values at the end of the `kFeatures10` array. `Lacking10`, `Wanted10`, `AnyWanted10` and `Report10` (Lesson 23, Step
+10) walk the rows as they are, and need no change.
+
+@pseudo
+SetSamplerAnisotropy(enabled): desc_.features.samplerAnisotropy = enabled
+SetImageCubeArray(enabled):    desc_.features.imageCubeArray = enabled
+each returns *this
+
+kFeatures10, after Lesson 25's depthBiasClamp row, two more rows:
+    { &DeviceFeatures::samplerAnisotropy,
+      &VkPhysicalDeviceFeatures::samplerAnisotropy, "samplerAnisotropy" }
+    { &DeviceFeatures::imageCubeArray,
+      &VkPhysicalDeviceFeatures::imageCubeArray, "imageCubeArray" }
+
+@mine
+
+@seen Twenty-five: the setter test, and the cube-array test, which needed both Step 19's check and this step's row.
+
+## Step 22 · The sampler described {quick} `VkSamplerCreateInfo MakeSamplerCreateInfo(const SamplerDesc& desc) noexcept;   std::vector<std::string> ValidateSampler(const SamplerDesc& desc);`
+
+@job
+The file `frg/src/Resources/Sampler.cpp` is new. `MakeSamplerCreateInfo` turns a `SamplerDesc` into the
+`VkSamplerCreateInfo` that `vkCreateSampler` takes, every field of it, the framework's enums turned into Vulkan's.
+`ValidateSampler` checks a description against Vulkan's six rules for unnormalised coordinates (Step 10), and returns
+one message for each rule broken, with its VUID, or nothing. The `SamplerBuilder` setters fill the builder's
+description and return the builder; two of them refuse a value that can only be a bug.
+
+@idea
+1. **Three small translations.** `Filter` to `VkFilter`, `AddressMode` to `VkSamplerAddressMode`, `MipmapMode` to
+   `VkSamplerMipmapMode`. Small [[helpers]] in an unnamed namespace keep the create info to one line a field.
+2. **One field is not a translation.** `anisotropyEnable`: the description has no switch for it, because a
+   `maxAnisotropy` above 1 is the switch. A separate switch could say "on" with a maximum of 1, or "off" with 16; one
+   value cannot disagree with itself.
+3. **Six separate questions.** Vulkan has six rules for a sampler with unnormalised (texel) coordinates, VUIDs 01072
+   to 01077. `ValidateSampler` asks each on its own, none stopping the others, because a sampler can break several at
+   once and each should be said. With normalised coordinates none applies, so it returns nothing at once.
+4. **Setters, as the image's.** Each stores its fields and returns the builder; two refuse a value that can only be a
+   bug (an anisotropy below 1, a LOD range upside down), with `AssertionFailed`, keeping what was there.
+
+@plan
+1. In the new file `Sampler.cpp`, inside the namespace `FRG::Resources`, an unnamed namespace with three [[helpers]]: a
+   `Filter` to `VK_FILTER_NEAREST` or `VK_FILTER_LINEAR`; an `AddressMode` to its `VkSamplerAddressMode`; and whether an
+   address mode clamps (to the edge or to the border).
+2. `MakeSamplerCreateInfo`: a zeroed `VkSamplerCreateInfo` with the sType `VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO`, its
+   `pNext` from `LinkExtensionStructs`, the flags, the two filters and three address modes through the [[helpers]], the
+   mipmap mode (`VK_SAMPLER_MIPMAP_MODE_NEAREST` for Nearest, else LINEAR), the bias, the anisotropy, the comparison
+   switch and operation, both LODs, the border colour and the coordinates switch, from the description.
+3. `anisotropyEnable` is `VK_TRUE` when the description's anisotropy is above 1, else `VK_FALSE`. Return the create info.
+4. `ValidateSampler`: start an empty list. If the coordinates are normalised, return it.
+5. Add one message for each rule broken, each ending with its VUID: the two filters differ (01072); mipmapping is not
+   Nearest (01073); either LOD is not 0 (01074); U or V does not clamp (01075); the anisotropy is above 1 (01076);
+   comparison is on (01077). Return the list.
+6. The setters, in the header's order, each returning the builder: `SetFilter` stores both filters, `SetAddressMode`
+   all three modes, `SetAddressModes` the three given, `SetCompare` the switch and the operation; `AddFlags` ORs in;
+   `SetDebugName` moves the name in; `AddExtensionStruct` calls `AppendExtensionStruct`; the rest store their field.
+7. `SetAnisotropy` below 1, and `SetLodRange` with its minimum above its maximum: `AssertionFailed`, and return without
+   storing.
+
+@rules
+the create info's fields all come from `desc`: `pNext` the chain of `desc.extensionStructs`, `flags`, `magFilter`, `minFilter`, `mipmapMode`, `addressModeU`, `addressModeV`, `addressModeW`, `mipLodBias`, `maxAnisotropy`, `compareEnable`, `compareOp`, `minLod`, `maxLod`, `borderColor`, `unnormalizedCoordinates`; `sType` `VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO` | the test sets each through the builder (Nearest magnification with Linear minification, three different address modes, a bias of -0.5, LODs 1 to 4, comparison `GREATER_OR_EQUAL`, opaque white) and reads them back from the create info, your `VkSamplerReductionModeCreateInfo` as `pNext`. `flags` is read back only from the description ("The remaining image and sampler setters"), so its copy into the create info is checked only by reading it (renders/mutations.out).
+`anisotropyEnable` is `VK_TRUE` exactly when `maxAnisotropy > 1` | the test: `SetAnisotropy(8)` is on with 8, `SetAnisotropy(1)` off. Never enabling it fails the test (renders/mutations.out).
+`ValidateSampler` returns an empty list when `unnormalizedCoordinates` is false | the six rules are for texel coordinates only; the test expects nothing for a default description.
+with unnormalised coordinates, one message for each rule broken, each with its VUID: the two filters differ (01072); mipmapping is not Nearest (01073); `minLod` or `maxLod` is not 0 (01074); U or V is neither ClampToEdge nor ClampToBorder (01075); `maxAnisotropy` is above 1 (01076); comparison is on (01077) | the test breaks each alone and expects exactly one message, holding its number (`01072` to `01077`), and all six at once gives six. The full name is `VUID-VkSamplerCreateInfo-unnormalizedCoordinates-01072`, and so on; the first message reads `unnormalised coordinates need the same min and mag filter (VUID-VkSamplerCreateInfo-unnormalizedCoordinates-01072)`.
+U and V only, not W | the specification's rule 01075 names addressModeU and addressModeV; the test leaves W at Repeat and expects nothing.
+`SetFilter` sets both filters and `SetAddressMode` all three address modes; every other setter stores its own fields; `AddFlags` ORs in; `SetDebugName` moves the name in; `AddExtensionStruct` appends with `AppendExtensionStruct`; each returns `*this` | the tests read them back: `SetFilter(Nearest)` gives both NEAREST, `SetUnnormalizedCoordinates(true)` `VK_TRUE`; and, in "The remaining image and sampler setters", the flags, one extension structure listed, and the name. The only `SetAddressMode` a test reads back is `SetAddressMode(Repeat)`, and Repeat is all three modes' default, so a `SetAddressMode` that sets U alone passes every test (renders/mutations.out): that it sets V and W is checked only by reading it.
+`SetAnisotropy` below 1, and `SetLodRange` with its minimum above its maximum, are bugs: `AssertionFailed`, and what was there stays | an anisotropy below 1 is no anisotropy, and Vulkan requires `maxLod` at least `minLod` (VUID-VkSamplerCreateInfo-maxLod-01973). The test counts two assertions (the calls, not their text) and finds the defaults still there: an anisotropy of 1, LODs of 0 and `VK_LOD_CLAMP_NONE`. Two equal ends are allowed: the unnormalised test sets a range of 0 to 0.
+
+@checks
+
+@hint
+`ToVulkan(Filter)`, `ToVulkan(AddressMode)` (a `switch` over the four) and `Clamps(AddressMode)` are the three [[helpers]].
+`MipmapMode` has two values, so `?:` maps it. The messages go into a `std::vector<std::string>` with `push_back`; the
+VUID numbers are written as in the rules, five digits with the leading 0.
+
+@pseudo
+in an unnamed namespace:
+    ToVulkan(filter): NEAREST for Nearest, else LINEAR
+    ToVulkan(mode):   REPEAT, MIRRORED_REPEAT, CLAMP_TO_EDGE or
+                      CLAMP_TO_BORDER, for the four modes in order
+    Clamps(mode):     mode is ClampToEdge or ClampToBorder
+
+MakeSamplerCreateInfo(desc):
+    info = zeroed VkSamplerCreateInfo, sType SAMPLER_CREATE_INFO
+    info.pNext = LinkExtensionStructs(desc.extensionStructs)
+    info.flags = desc.flags
+    magFilter, minFilter = ToVulkan of desc's two filters
+    mipmapMode = NEAREST for MipmapMode::Nearest, else LINEAR
+    addressModeU, V, W = ToVulkan of desc.addressU, V, W
+    mipLodBias = desc.mipLodBias
+    anisotropyEnable = TRUE if desc.maxAnisotropy > 1, else FALSE
+    maxAnisotropy = desc.maxAnisotropy
+    compareEnable = TRUE or FALSE, from desc;  compareOp = desc's
+    minLod, maxLod, borderColor = from desc
+    unnormalizedCoordinates = TRUE or FALSE, from desc
+    return info
+
+ValidateSampler(desc):
+    problems = an empty list
+    if not desc.unnormalizedCoordinates: return problems
+    each message is "unnormalised coordinates " + RULE + " (VUID-"
+        + "VkSamplerCreateInfo-unnormalizedCoordinates-" + N + ")"
+    minFilter != magFilter:     "need the same min and mag filter", 01072
+    mipmapMode is not Nearest:  "need Nearest mipmapping", 01073
+    minLod or maxLod is not 0:  "need both LODs to be 0", 01074
+    U or V does not clamp:      "need U and V to clamp, to the edge or
+                                the border", 01075
+    maxAnisotropy > 1:          "cannot use anisotropic filtering", 01076
+    compareEnable:              "cannot use comparison", 01077
+    return problems
+
+the setters, in the header's order; every one returns *this:
+SetFilter(f):         magFilter = minFilter = f
+SetMagFilter, SetMinFilter, SetMipmapMode: store
+SetAddressMode(m):    addressU = addressV = addressW = m
+SetAddressModes(u, v, w): store the three
+SetAnisotropy(a):
+    if a < 1: AssertionFailed("maxAnisotropy >= 1",
+                              "an anisotropy below 1")
+    else store
+SetLodBias:           store
+SetLodRange(lo, hi):
+    if lo > hi: AssertionFailed("minLod <= maxLod",
+                    "a LOD range whose minimum is above its maximum")
+    else store both
+SetCompare(enabled, op): compareEnable = enabled; compareOp = op
+SetBorderColor, SetUnnormalizedCoordinates: store
+AddFlags: OR in;  SetDebugName: move the name in
+AddExtensionStruct(s): AppendExtensionStruct(desc_.extensionStructs, s)
+
+@mine
+
+@seen Twenty-nine: the setter and create-info test, the rules, the impossible settings, and the remaining setters.
+
+## Step 23 · What a sampler needs of the device {quick} `std::vector<std::string> MissingSamplerSupport(const SamplerDesc& desc, const Devices::DeviceFeatures& enabled, const VkPhysicalDeviceLimits& limits);`
+
+@job
+`MissingSamplerSupport` says what a sampler description needs of a device that the device does not give: one message
+for each, or nothing. Only anisotropy asks anything of the device (Step 10): the `samplerAnisotropy` feature, which
+`enabled` says the device was or was not made with, and a value no greater than `limits.maxSamplerAnisotropy`.
+
+@idea
+1. **Testable without a GPU.** As `MissingDeviceFeatures` ([Lesson 23](lesson:23)): a function of its own, over plain
+   values, so the tests can give it any features and limits, and `Build` (Step 24) is one call to it.
+2. **An anisotropy of 1 asks nothing.** It is anisotropy off (Step 22), so there is nothing to check.
+3. **Two independent needs.** The feature must be on, and the value must be within the device's limit (the limit
+   itself is allowed). Either can be missing without the other, so both are checked, and both said when both apply.
+4. **The number, as people write it.** The value is printed with `"%g"`, which drops trailing zeros: "16", not
+   "16.000000", as Step 10's measured messages read.
+
+@plan
+1. Start an empty list. If the description's anisotropy is 1 or less, return it.
+2. Print the anisotropy with `std::snprintf` and `"%g"` into a small character array.
+3. If the features given lack `samplerAnisotropy`, add the message for VUID 01070, with the value, naming
+   `SetSamplerAnisotropy`.
+4. If the anisotropy is above the limits' `maxSamplerAnisotropy`, print the limit the same way and add the message for
+   VUID 01071, with both values. Return the list.
+
+@rules
+nothing when `desc.maxAnisotropy` is 1 or less | anisotropy is off (Step 22); the test expects an empty list for a default description.
+without `enabled.samplerAnisotropy`: `an anisotropy of 8 needs the samplerAnisotropy feature: DeviceBuilder::SetSamplerAnisotropy(true) (VUID-VkSamplerCreateInfo-anisotropyEnable-01070)`, with the value in place of 8 | VUID-VkSamplerCreateInfo-anisotropyEnable-01070; the fix is in the message. The test, at 8 without the feature, expects one message, holding `samplerAnisotropy`, `SetSamplerAnisotropy` and `01070`; with the feature, none.
+above `limits.maxSamplerAnisotropy`: `an anisotropy of 17 is above the device's maxSamplerAnisotropy, 16 (VUID-VkSamplerCreateInfo-anisotropyEnable-01071)`, with the two values | Step 10 measured 01071 for 17 on a device whose limit is 16; the limit itself is allowed ("between 1.0 and maxSamplerAnisotropy, inclusive"), and the test gives 16 and expects nothing, then 17 and expects one message holding `01071`. Not checking the limit fails the test (renders/mutations.out).
+both messages when both apply | the test gives 17 without the feature and expects two.
+the values printed with `"%g"` | Step 10's measured messages read "an anisotropy of 16" and "maxSamplerAnisotropy, 16", not 16.000000. No test reads the number: checked only by reading it.
+
+@checks
+
+@hint
+`std::snprintf(buffer, sizeof buffer, "%g", static_cast<double>(value))`, into a `char` array of 32, prints a float
+without trailing zeros; `"%g"` takes a `double`. Make the value's text once and use it in both messages.
+
+@pseudo
+missing = an empty list
+if desc.maxAnisotropy <= 1: return missing
+value = desc.maxAnisotropy printed with "%g"
+if not enabled.samplerAnisotropy:
+    add "an anisotropy of " + value
+        + " needs the samplerAnisotropy feature: "
+        + "DeviceBuilder::SetSamplerAnisotropy(true) "
+        + "(VUID-VkSamplerCreateInfo-anisotropyEnable-01070)"
+if desc.maxAnisotropy > limits.maxSamplerAnisotropy:
+    limit = limits.maxSamplerAnisotropy printed with "%g"
+    add "an anisotropy of " + value
+        + " is above the device's maxSamplerAnisotropy, " + limit
+        + " (VUID-VkSamplerCreateInfo-anisotropyEnable-01071)"
+return missing
+
+@mine
+
+@seen Thirty: the support test.
+
+## Step 24 · A sampler, for real {quick} `static Core::Result<Sampler> Create(const Devices::Device& device, const SamplerDesc& desc);   VkSampler Handle() const noexcept;   Core::Result<Sampler> Build(const Devices::Device& device) const;`
+
+@job
+`Sampler::Create` makes the sampler a description describes; `Handle` returns it.
+`SamplerBuilder::Build` refuses, before Vulkan is asked, a description that breaks Vulkan's rules (Step 22) or that the
+device cannot make (Step 23), each with one error that lists every reason; otherwise it is `Create` with the builder's
+description. `Sampler.cpp` also gets its log category and the sampler's deleter.
+
+@idea
+1. **Vulkan makes bad samplers anyway.** Step 10 measured `vkCreateSampler` returning success for both bad samplers,
+   with the tests' call-stopping messenger switched off; with it on, the layer skipped both calls. Left to Vulkan, the
+   mistake is a validation message, or a skipped call, on a machine with the layer, and silence on one without.
+2. **So `Build` asks first.** `ValidateSampler` (Step 22), then `MissingSamplerSupport` (Step 23), each returning a list
+   of reasons. A list that is not empty becomes one error, every reason on a line of its own, logged once. Only a
+   sampler that passes both reaches `vkCreateSampler`.
+3. **What the device was made with.** `MissingSamplerSupport` is given `EnabledFeatures()` and `Properties()`'s limits
+   (Lesson 10, Step 28): what counts is what the device was created with, not what the GPU could do.
+4. **`Create` as `Image::Create`, smaller.** One Vulkan call, the handle owned at once by a `UniqueHandle` with the
+   sampler's deleter, a name, one Debug line. `Sampler`'s destructor and moves are the header's defaults: its
+   `UniqueHandle` does the work.
+
+@figure sampler_build
+
+@plan
+1. `FRG_LOG_CATEGORY_FILE` with the name Sampler. The sampler's deleter calls `vkDestroySampler` when it has a handle
+   and an owner.
+2. `Create`: call `vkCreateSampler` with `MakeSamplerCreateInfo` of the description; on a negative result, log and
+   return a `VulkanCallFailed` error naming `"vkCreateSampler"` and the result.
+3. Make a `Sampler`, give it the handle with the deleter for this device, name it with `SetObjectName`, log one Debug
+   line (the name, "linear" or "nearest" for the minification filter, the anisotropy), and return it. `Handle()` returns
+   the handle.
+4. `Build`: ask `ValidateSampler` of the builder's description. If the list is not empty, log and return one
+   `InvalidArgument` error: the heading `"the sampler is not valid:"`, then each reason on a new line, indented.
+5. Then ask `MissingSamplerSupport` with the description, the device's `EnabledFeatures()` and its `Properties()`'s
+   limits. If the list is not empty, log and return one `FeatureUnsupported` error headed
+   `"the device cannot make the sampler:"`, laid out the same way.
+6. Otherwise return `Create` with the device and the builder's description.
+
+@rules
+a failed `vkCreateSampler` is logged once at Error and returned as `VulkanCallFailed`, naming the call | the header's "What must hold": `FRG_CHECK` would return the error without logging it. No test makes it fail: checked only by reading it.
+the sampler is owned at once by `sampler_`, with the deleter for this device, and `Handle` returns it | the test checks `Handle()` is not null for the samplers it makes.
+the sampler is named from `desc.debugName`, then one Debug line, the minification filter and the anisotropy: `Sampler 'shadow': linear, anisotropy 1` | the header's "What must hold" and "What to log". No test of this lesson reads the name or this line: both are checked only by reading them.
+`Build` asks `ValidateSampler(desc_)` first: if it has anything, one `InvalidArgument` error, logged once | refused before Vulkan is asked, so it fails the same way everywhere, with the fix in it. The test builds a sampler with only `SetUnnormalizedCoordinates(true)` (its defaults break 01073, 01074 and 01075) and expects `InvalidArgument`; it reads only the code, so the heading and the [[layout]] of the lines are checked only by reading them.
+then `MissingSamplerSupport(desc_, device.EnabledFeatures(), device.Properties().limits)`: if it has anything, one `FeatureUnsupported` error, logged once | the test's second device has no `SetSamplerAnisotropy(true)` and must be refused, with `SetSamplerAnisotropy` in the message. No test breaks a rule and lacks a feature at once, so which check comes first is checked only by reading it (renders/mutations.out).
+only then `Sampler::Create(device, desc_)` | the test makes a plain sampler, and one with an anisotropy of 8 (or the device's limit, if lower), on a device with the feature, and expects both, with no validation error.
+
+@checks
+
+@hint
+`ValidateSampler` and `MissingSamplerSupport` both return a list, so one small lambda can turn an error code, a
+heading and a list into the error: the heading, then `"\n  "` and each item, logged with `LogError()` and returned.
+`SetObjectName` takes the handle as `reinterpret_cast<uint64_t>(handle)`, as for the image. `Sampler()` is private,
+but `Create` is a member and can make one.
+
+@pseudo
+FRG_LOG_CATEGORY_FILE(Sampler)
+
+SamplerDeleter(handle): if handle and owner:
+                            vkDestroySampler(owner, handle)
+
+Create(device, desc):
+    handle = vkCreateSampler(MakeSamplerCreateInfo(desc))
+    on failure: log, return Error(VulkanCallFailed,
+                                  "vkCreateSampler", result)
+    sampler = a Sampler;  sampler_ owns handle, SamplerDeleter{device}
+    name it (SAMPLER, desc.debugName)
+    log Debug: "Sampler 'NAME': linear, anisotropy A"
+               ("nearest" when desc.minFilter is Nearest)
+    return sampler
+
+Handle: return sampler_'s handle
+
+Build(device):
+    problems = ValidateSampler(desc_)
+    if problems is not empty:
+        log, return Error(InvalidArgument, "the sampler is not valid:"
+                          + "\n  " + each problem, in order)
+    missing = MissingSamplerSupport(desc_, device.EnabledFeatures(),
+                                    device.Properties().limits)
+    if missing is not empty:
+        log, return Error(FeatureUnsupported,
+                          "the device cannot make the sampler:"
+                          + "\n  " + each one, in order)
+    return Sampler::Create(device, desc_)
+
+@mine
+
+@seen Thirty-one of the 34: samplers made, the anisotropic one on a device with the feature, and both refusals on a
+device without it. Three tests wait for the last two steps.
+
+## Step 25 · One memory barrier, and one on a buffer's bytes {quick} `void RecordMemoryBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess);   VkBufferMemoryBarrier2 MakeBufferBarrier(VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess) noexcept;   void RecordBufferBarrier(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess);`
+
+@job
+One free function, added to your `frg/src/Sync/Sync.cpp` (the file of [Lesson 15](lesson:15#step-12)'s fences), inside
+`namespace FRG::Sync`. `RecordMemoryBarrier` records into `commandBuffer` one barrier: work at `dstStage` that touches
+memory with `dstAccess` waits for the work at `srcStage`, and sees that work's `srcAccess` writes. It [[moves]] no image
+from layout to layout (that is `TransitionImage`, Step 14), and returns nothing.
+
+Two more, beside it. `MakeBufferBarrier` describes a barrier on `size` bytes of one buffer, from `offset`
+(`VK_WHOLE_SIZE`: to its end), with the same four masks, and returns it. `RecordBufferBarrier` records that one
+barrier. Neither fails; neither moves anything between queue families.
+
+@idea
+1. **Not every barrier [[moves]] an image.** Step 14's barrier changes a layout and covers one image. Work that writes a
+   buffer and work that reads it need only the order between them: a `VkMemoryBarrier2`, which names no buffer, no
+   image and no range, and covers every write its source half names, in any memory.
+2. **The same two halves.** The source half: the stage that must finish, and the writes of it to make available. The
+   destination half: the stage that must wait, and the accesses that must see those writes (Step 3's figure, without a
+   layout in the middle).
+3. **All four from the caller.** `TransitionImage` worked its masks out from two layouts; here there is nothing to work
+   them out from, so the caller names all four. The test's are a fill and a copy: `vkCmdFillBuffer` is one of the
+   specification's clear commands, so it writes at the CLEAR stage, with TRANSFER_WRITE (it "is treated as a
+   “transfer” operation for the purposes of synchronization barriers"); a buffer copy reads at the COPY stage, with TRANSFER_READ. (Synchronization2 splits TRANSFER into COPY,
+   BLIT, RESOLVE, CLEAR and the acceleration-structure copy, so a barrier can name exactly the one it means.)
+4. **Recorded as Step 15 records.** One memory barrier in a `VkDependencyInfo`, recorded with `vkCmdPipelineBarrier2`:
+   `RecordHostReadBarrier`'s recording, with the caller's four masks where it had the fixed HOST half.
+5. **A barrier on some bytes of one buffer.** A memory barrier covers every write its source half names, everywhere.
+   Often the order is needed on one buffer only: a compute pass writes an indirect-draw buffer, and the draw reads it.
+   A `VkBufferMemoryBarrier2` names the buffer, an offset and a size, and orders only those bytes. Its two halves are
+   the same four masks.
+6. **No queue-family transfer.** A buffer barrier can also hand a buffer from one queue family to another. The
+   framework's barriers never do: `VK_QUEUE_FAMILY_IGNORED` on both sides says so.
+7. **Made, then recorded.** `MakeBufferBarrier` only fills the structure, so a test can read every field without a GPU.
+   `RecordBufferBarrier` calls it, and records its answer as `RecordMemoryBarrier` records its own: one barrier in a
+   `VkDependencyInfo`, now as its buffer barrier.
+8. **Why not "MemoryBarrier".** Windows' `<windows.h>` defines a macro named `MemoryBarrier`. On the course's machine,
+   with MinGW-w64's `<windows.h>` (GCC 13.2), a function declared as `FRG::Sync::MemoryBarrier` compiles without a word
+   and comes out named `FRG::Sync::_mm_mfence`: a file that includes `<windows.h>` and one that does not would then name
+   two different functions, and the program would not link. MSVC's own headers could not be tried here; the header says
+   the same of them.
+
+@figure membarrier
+
+@plan
+1. In your `Sync.cpp`, inside the namespace `FRG::Sync`, after Lesson 15's fences: make a zeroed `VkMemoryBarrier2` with the
+   sType `VK_STRUCTURE_TYPE_MEMORY_BARRIER_2`.
+2. Set its source stage and source access, and its destination stage and destination access, to the four given, each
+   in its own field.
+3. Put it in a zeroed `VkDependencyInfo`: the sType `VK_STRUCTURE_TYPE_DEPENDENCY_INFO`, a memory barrier count of
+   `1u`, pointing at the barrier. Leave its dependency flags at `0u`, with no buffer or image barriers.
+4. Record it into the command buffer given, with `vkCmdPipelineBarrier2`.
+5. `MakeBufferBarrier`: make a zeroed `VkBufferMemoryBarrier2` with the sType `VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2`.
+   Set its four masks, its buffer, its offset and its size to the ones given, and both queue family indices to
+   `VK_QUEUE_FAMILY_IGNORED`. Return it.
+6. `RecordBufferBarrier`: make the barrier with `MakeBufferBarrier`. Put it in a zeroed `VkDependencyInfo` with a buffer
+   memory barrier count of `1u`, pointing at it, and record that with `vkCmdPipelineBarrier2`.
+
+@rules
+one `VkMemoryBarrier2` (sType `VK_STRUCTURE_TYPE_MEMORY_BARRIER_2`), with exactly the four masks given, each in its own field | the header's "What must hold". The test fills a buffer with `vkCmdFillBuffer`, records the barrier from CLEAR with TRANSFER_WRITE to COPY with TRANSFER_READ, copies into a second buffer and reads every word back, with synchronization validation on, which is there to report a missing or narrowed half as a hazard: a read that nothing ordered after the fill's write. The test fails for each of these mistakes: no barrier recorded, either access left out, either stage NONE, the two halves swapped (renders/mutations.out, which records which test failed, not the layer's message).
+in a `VkDependencyInfo` with no other barrier and no dependency flags | the header's "What must hold". A dependency flag set by mistake (`VK_DEPENDENCY_BY_REGION_BIT`) passes every test (renders/mutations.out): checked only by reading it.
+recorded with `vkCmdPipelineBarrier2` | synchronization2's command, which needs that feature (VUID-vkCmdPipelineBarrier2-synchronization2-03848); the framework's devices enable it (Step 3). Recorded nowhere, the copy races the fill.
+`MakeBufferBarrier`: sType `VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2`, no `pNext`, the four masks, the buffer, the offset and the size exactly as given | the header's "What must hold". The buffer barrier's test makes one with a made-up handle (`0x42`), offset 16, size 32, COMPUTE_SHADER with SHADER_STORAGE_WRITE to DRAW_INDIRECT with INDIRECT_COMMAND_READ, and checks every field.
+both queue families `VK_QUEUE_FAMILY_IGNORED` | the header: "No queue-family transfer: VK_QUEUE_FAMILY_IGNORED on both sides". Two different families would ask for an ownership transfer. The test checks both fields.
+`RecordBufferBarrier` records that one buffer barrier, in a `VkDependencyInfo` with no other barrier and no dependency flags | the header. The test fills bytes 16 to 48 of a buffer, records the barrier on those bytes from CLEAR with TRANSFER_WRITE to COPY with TRANSFER_READ, copies those 32 bytes into a second buffer and reads the 8 words back, with synchronization validation on. A barrier on bytes 48 to 64 instead misses the bytes the copy reads, and fails the test (`renders/p9_checks.txt`).
+
+@checks The memory barrier's test needs a GPU, and runs with synchronization validation where the validation layer is
+installed. The buffer barrier's test checks `MakeBufferBarrier`'s fields first, with no GPU; its GPU half runs as the
+memory barrier's test does.
+
+@hint
+Step 15's `RecordHostReadBarrier` is the pattern: the same dependency and the same call, with all four masks from the
+parameters. For the buffer barrier, the dependency's fields are `bufferMemoryBarrierCount` and
+`pBufferMemoryBarriers`. Your `Sync.cpp` already has its `using` lines and its namespace from Lesson 15: the function goes inside
+that namespace. The barrier can be a local variable, as in Step 14.
+
+@pseudo
+RecordMemoryBarrier(commandBuffer, srcStage, srcAccess,
+                    dstStage, dstAccess):
+    b = zeroed VkMemoryBarrier2, sType MEMORY_BARRIER_2
+    b.srcStageMask = srcStage;   b.srcAccessMask = srcAccess
+    b.dstStageMask = dstStage;   b.dstAccessMask = dstAccess
+    dependency = { sType DEPENDENCY_INFO,
+                   memoryBarrierCount 1, pMemoryBarriers = &b }
+    vkCmdPipelineBarrier2(commandBuffer, &dependency)
+
+MakeBufferBarrier(buffer, offset, size, srcStage, srcAccess,
+                  dstStage, dstAccess):
+    b = zeroed VkBufferMemoryBarrier2, sType BUFFER_MEMORY_BARRIER_2
+    the four masks as in RecordMemoryBarrier
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED
+    b.buffer = buffer;   b.offset = offset;   b.size = size
+    return b
+
+RecordBufferBarrier(commandBuffer, buffer, offset, size, the four masks):
+    b = MakeBufferBarrier(buffer, offset, size, the four masks)
+    dependency = { sType DEPENDENCY_INFO,
+                   bufferMemoryBarrierCount 1, pBufferMemoryBarriers = &b }
+    vkCmdPipelineBarrier2(commandBuffer, &dependency)
+
+@mine
+
+@seen Thirty-three: the fill and the copy, ordered, every word back as the fill wrote it; and the same on 32 bytes of one
+buffer.
+
+## Step 26 · Reading an image back {think} `Core::Result<std::vector<std::byte>> ReadBack(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, Commands::CommandPool& pool, VkImage image, VkImageLayout layout, VkExtent2D extent, uint32_t bytesPerTexel = 4u);`
+
+@job
+One free function at the end of your `Image.cpp`, inside `namespace FRG::Resources`. `ReadBack` returns the bytes of
+`image`'s first mip level and first [[layer]], through the colour aspect, as the CPU can read them: rows of `extent.width`
+texels of `bytesPerTexel` bytes each (4 when not given), tightly packed, top row first. The image is in `layout` when
+`ReadBack` is called, and in `layout` again when it returns. It makes its own buffer from `allocator`, and runs its
+commands with one `ImmediateSubmit` through `pool`. A failure (the buffer, the submit, the invalidate) comes back as it
+was.
+
+@idea
+1. **A buffer the CPU reads fast.** The bytes need somewhere the CPU can see: a buffer of width x height x bytes a
+   texel, made with the TRANSFER_DST usage (a copy writes into it) and Lesson 11's `HostCached` memory (host-visible,
+   and cached where the GPU has such memory: Lesson 11's choice for what the CPU reads back). `BufferBuilder` ([Lesson 15](lesson:15#step-10), Steps 10 and 14) makes it;
+   its `Build` returns the buffer, or an error it has already logged, to be returned as it is.
+2. **A copy reads from TRANSFER_SRC.** `vkCmdCopyImageToBuffer` reads an image in TRANSFER_SRC_OPTIMAL (or GENERAL, or
+   a shared presentable layout). So unless the image is there already, `TransitionImage` (Step 14) [[moves]] it there from
+   the layout given, with a barrier that waits for whatever last used the image (Step 13's table).
+3. **The copy.** One region: level 0, [[layer]] 0, through the colour aspect, at the image's corner, the extent's width and
+   height with a depth of 1. A row length and an image height of 0 in the region mean "packed": each row straight after
+   the one before.
+4. **Back where it was.** The caller's next command expects the image in its layout, so a second `TransitionImage`
+   [[moves]] it back, from TRANSFER_SRC to the layout given; when it was never [[moved]], nothing is recorded. (A layout of
+   `UNDEFINED` has nothing to read, and Step 13 refuses a [[move]] back into it: there is no reason to ask.)
+5. **The barrier for the CPU, then run and wait.** `RecordHostReadBarrier` (Step 15) after the copy, from the copy's own
+   stage, COPY, with TRANSFER_WRITE. All of it is recorded inside one `ImmediateSubmit`
+   ([Lesson 15](lesson:15#step-16), Step 16), which records through the function you give it, submits, and waits on a
+   fence; it returns success, or the error.
+6. **Invalidate, then copy out.** After the wait, the buffer's `Invalidate()` ([Lesson 16](lesson:16#step-13), Step 13)
+   makes the GPU's writes visible in memory that is not coherent; it returns success or an error. Then the bytes are
+   copied from the buffer's mapped memory into a vector, and the vector returned. This is Lesson 16, Step 4's chain,
+   whole: barrier, fence, wait, invalidate.
+
+@figure readback
+
+@plan
+1. Work out the size in bytes: the width times the height times the bytes a texel, as a `VkDeviceSize` before the first
+   multiplication, so that a large image cannot overflow 32 bits.
+2. Build a buffer with `BufferBuilder`: that size, the usage `VK_BUFFER_USAGE_TRANSFER_DST_BIT`, the memory
+   `MemoryUsage::HostCached`, the name `"ReadBack"`, from the device and the allocator given. If that failed, return its
+   error.
+3. Note whether the layout given is `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL` already.
+4. Call `ImmediateSubmit` with the device, the pool, and a function that records, in order: unless it was there
+   already, `TransitionImage` of the image through `VK_IMAGE_ASPECT_COLOR_BIT` from the layout given to TRANSFER_SRC;
+   `vkCmdCopyImageToBuffer` from the image, in TRANSFER_SRC, into the buffer, with the one region of station 3;
+   unless it was there already, `TransitionImage` back from TRANSFER_SRC to the layout given; last,
+   `RecordHostReadBarrier` from `VK_PIPELINE_STAGE_2_COPY_BIT` with `VK_ACCESS_2_TRANSFER_WRITE_BIT`.
+5. If the submit failed, return its error.
+6. Call the buffer's `Invalidate()`; if it failed, return its error.
+7. Make a vector of that many bytes, copy the buffer's mapped data into it, and return it.
+
+@rules
+the image ends in the layout it began in | the header's "What must hold". The test reads the same image twice from `SHADER_READ_ONLY_OPTIMAL`; a `ReadBack` that does not [[move]] it back fails it (renders/mutations.out, which records which test failed, not why). What the second read then does wrong is the specification's rule, not a measured message: its first barrier names a layout the image is no longer in, which Vulkan forbids (VUID-VkImageMemoryBarrier2-oldLayout-01197: the old layout must be `UNDEFINED` or the layout the image is in).
+the image is in TRANSFER_SRC_OPTIMAL for the copy, [[moved]] there with `TransitionImage` | VUID-vkCmdCopyImageToBuffer-srcImageLayout-01397: the source layout "must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, or VK_IMAGE_LAYOUT_GENERAL", and the image must really be in it (00189). The test's image starts in `SHADER_READ_ONLY_OPTIMAL`, and a `ReadBack` that never [[moves]] it fails the test (renders/mutations.out).
+no [[move]] is recorded when the layout is TRANSFER_SRC_OPTIMAL already | the header's "What must hold". The test never passes TRANSFER_SRC_OPTIMAL, and a [[move]] from a layout to itself is valid anyway (Step 13), so [[moving]] always passes every test (renders/mutations.out): checked only by reading it.
+the bytes are level 0, [[layer]] 0, through the colour aspect, rows tightly packed, the extent's width and height | the header's `@brief`. The test clears a 4 x 4 image to blue and expects 64 bytes, each texel 0, 0, 255, 255; a copy of one row fails it (renders/mutations.out).
+the buffer has the TRANSFER_DST usage | VUID-vkCmdCopyImageToBuffer-dstBuffer-00191: the copy's buffer "must have been created with the VK_BUFFER_USAGE_TRANSFER_DST_BIT usage flag set". A buffer made with TRANSFER_SRC in its place fails the test (renders/mutations.out).
+after the copy, the host-read barrier from COPY with TRANSFER_WRITE; after the wait, `Invalidate()` | the header's `@details`; Lesson 16, Step 4's chain. On the course's GPU neither can be seen missing (Step 6; its host memory is coherent), so both are checked only by reading them (renders/mutations.out).
+a failure of the buffer, the submit or the invalidate is returned as it was | the header's "What must hold"; each has been logged where it was found. No test makes one fail: checked only by reading it.
+
+@checks The test needs a GPU, and runs with synchronization validation where the validation layer is installed. It
+reads the image twice, so that the second read finds it where the first left it.
+
+@hint
+`ReadBack` uses Lesson 15's `BufferBuilder` and `ImmediateSubmit`, so `Image.cpp` now needs their headers,
+`Resources/Buffer.hpp` and `Commands/Command.hpp`, and a `using namespace FRG::Commands;` line beside the others
+(`CommandPool` and `ImmediateSubmit` are in that module). The recording function can be a lambda that captures by
+reference: `ImmediateSubmit` runs it before it returns. A `VkBufferImageCopy` value-initialised with `{}` already has
+the offsets and the row lengths at 0; its `imageSubresource` is the aspect, the level, the first [[layer]] and the [[layer]]
+count. The buffer's `MappedData()` (Lesson 15, Step 15) is where its bytes are.
+
+@pseudo
+ReadBack(device, allocator, pool, image, layout, extent, bytesPerTexel):
+    size = VkDeviceSize(extent.width) * extent.height * bytesPerTexel
+    staging = BufferBuilder: size, TRANSFER_DST, HostCached, "ReadBack"
+              .Build(device, allocator)
+    if it failed: return its error
+    move = layout is not TRANSFER_SRC_OPTIMAL
+    ran = ImmediateSubmit(device, pool, record:
+        if move: TransitionImage(cb, image, COLOR, layout, TRANSFER_SRC)
+        region = { COLOR, level 0, layer 0, 1 layer;
+                   extent.width x extent.height x 1 }
+        vkCmdCopyImageToBuffer(cb, image, TRANSFER_SRC, staging, region)
+        if move: TransitionImage(cb, image, COLOR, TRANSFER_SRC, layout)
+        RecordHostReadBarrier(cb, COPY, TRANSFER_WRITE))
+    if it failed: return its error
+    if staging.Invalidate() failed: return its error
+    bytes = size bytes, copied from staging's mapped data
+    return bytes
+
+@mine
+
+@seen All 34 pass.
+
+# Run the tests
+
+## Step 27 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 26)
+TestEngine.bat 26
+REM this lesson and every one before it
+TestEngine.bat 26 upto
+```
+
+@tests
+A mip chain covers the larger dimension | the longer side
+Non-power-of-two sizes round down | integer halving
+The aspect mask follows from the format | the `switch`
+The source half of a barrier is what the old layout was last used for | the table, row by row
+The destination half of a barrier is what the new layout is used for next | the table, row by row
+A new layout of UNDEFINED or PREINITIALIZED is refused | valid false
+A transition to the same layout is still valid | no special case
+MakeImageBarrier covers the whole image, with the table's masks | the fields
+TransitionImage changes an image's layout as the GPU sees it, with no hazard under synchronization validation | the barriers on the GPU
+A barrier on part of an image moves only the levels and layers it names | the range, as given
+MakeHostReadBarrier makes the GPU's writes available to the CPU | HOST, HOST_READ
+A copy read back after RecordHostReadBarrier holds what the GPU wrote | the barrier, recorded
+Every image setter lands in the create-info; the format chooses the aspect | the setters
+Images share across queue families as buffers do; zero sizes are bugs | sharing, assertions
+The view's type follows from the image unless you name one | `ViewTypeFor`
+The view covers every mip level and array layer, with the aspect and components | the view's range
+An optimal image gets whole bufferImageGranularity pages; a linear one its own requirements | whole pages
+An image is made with its memory and its view, and the GPU writes it | `Create`, a view where allowed
+A full mip chain is made, and every level can be written | every level
+An image with two array layers is drawn into layer by layer: gl_Layer picks the layer | [[layers]] and the 2D array view
+A wrapped image is used, and never destroyed | borrowed
+A moved image keeps its memory, and returns it exactly once | the moves
+The device builder records samplerAnisotropy and imageCubeArray | the setters
+A cube-array view is refused without imageCubeArray, and made with it | `Build`'s check and the row
+Every sampler setter lands in the create-info; anisotropy follows its value | the setters, `anisotropyEnable`
+Unnormalised coordinates are checked against each of Vulkan's rules | one message per rule
+A sampler's impossible settings are bugs | assertions
+MissingSamplerSupport names what anisotropy needs of the device | the feature and the limit
+Samplers are made as described; Build refuses what the device cannot do | `Build`
+The remaining image and sampler setters land in the description | the rest
+RecordMemoryBarrier orders a copy after the fill it reads | the four masks, on the GPU
+RecordBufferBarrier orders a copy after the fill of the bytes it names | the buffer barrier's fields, then on the GPU
+ReadBack returns an image's texels, and leaves the image in its layout | read twice
+MakeDepthTarget makes a depth image with a depth-only view, already in its depth layout | nothing of yours to write: it runs on your `ImageBuilder`, `AspectFromFormat` and `TransitionImage`
+
+**Done when** all 34 pass, and `TestEngine.bat 26 upto` passes too. Fourteen need a GPU; on a machine without one they
+are skipped, and say so. The GPU test of `TransitionImage` also skips, with its reason, where the validation layer is
+not installed: synchronization validation is part of it.
+
+Of 90 small changes to the reference framework's code for this lesson (`renders/mutations.py`), these tests catch 77
+(`renders/mutations.out`, from two runs: 89 changes in one, and the 90th, `Build`'s two checks in the other order,
+corrected after that run and then run alone, its line copied from `mutations.only24.out` beside it), among them every barrier-table row made wrong, a barrier recorded nowhere, each half of
+`RecordMemoryBarrier` left out, and a `ReadBack` that leaves the image in TRANSFER_SRC. Twelve of the 13 that pass are
+the rules this page says are checked only by reading them: `TRANSIENT_ATTACHMENT` left out of the usages that allow a
+view, the requirements allocated instead of the shape, the memory bound at offset 0, a `RecordHostReadBarrier` that
+records nothing, a granularity check for exactly 1, a sampler's flags not copied, a `SetAddressMode` that sets U alone,
+`Build`'s two checks in the other order, a dependency flag set by mistake, and a `ReadBack` that [[moves]] the image even
+from TRANSFER_SRC, leaves out its host-read barrier, or leaves out its invalidate. The thirteenth deletes a line only the
+reference has (its device copies the features asked for before it reports what was enabled), so it says nothing about
+your code. Those runs came before the range forms of Step 14 (added 25 November). One more change was made by hand
+on 25 November: a range form that [[moves]] the whole image. The new test catches it (`renders/p8-mutations.out`). Those runs also came before the two depth read-only rows of
+the table (Step 13) and the buffer barrier (Step 25), added 26 November. Three changes were made by hand then: the two
+rows left out, and a buffer barrier on the wrong bytes. The tests catch each (`renders/p9_checks.txt`). The depth-target
+test (Step 19) came after all of these. Run again with it, 12 of the 13 changes that passed still pass, 34 of 34
+(`renders/p10-mutations.out`). The other, a dependency flag set on the memory barrier, could not be run: the reference's
+memory barrier has changed since, and the change no longer finds its line. The depth-target test records no memory
+barrier.
+
+@box At work
+"It works on my machine" is the sound of a missing barrier. The habit this lesson's tests show: when correctness
+depends on ordering the hardware may or may not keep, run with the tool that checks the ordering itself
+(synchronization validation), not only the one that checks the result. A texture that comes out right on a CPU or on
+one vendor's GPU, with a barrier that names no source, is a texture that may come out wrong on the next one. And keep the
+rules in one table that every barrier goes through: a mistake in it is then fixed once, and tested once.
+@end
+
+# Going deeper
+
+@details An ownership transfer between queue families
+An image used by two queue families (a transfer queue that uploads, a graphics queue that samples) with EXCLUSIVE
+sharing must be handed over: a release barrier on the first queue and an acquire barrier on the second, with the same
+two family indices and the same layouts, ordered by a semaphore between the two submissions. The release half has no
+destination masks and the acquire half no source masks: nothing on one queue follows the release, nothing on the other
+precedes the acquire. `BuildOwnershipTransfer` in `Image.hpp` builds both halves from the barrier table; it is
+optional, tested by `TestEngine.bat bonus` (Linux: `./TestEngine.sh bonus`), and Lesson 59 is the lesson about several queues.
+@end
+
+@details Why the framework does not remember an image's layout
+It could: callers would then never name the old layout. But a layout belongs to a point in a command stream, not to an
+image. Two command buffers recorded at the same time, both using one image, would each read the remembered layout when
+recorded, and whichever runs second would name a layout the image is no longer in. Only something that knows the order
+of execution can track layouts: a render graph, which sees every pass in submission order (Lessons 65 and 66).
+@end
+
+# Where this shows up next
+
+- Lesson 28 is what a sampler's filters and address modes do to a picture.
+- Lesson 29 is mip levels: how a shader's derivatives pick one, and why the chain exists.
+- Lessons 30 and 31 are descriptors: a sampler and an image's view handed to a shader, and sampled.
+- Lesson 36 is the swapchain, its borrowed images, and the barrier after acquiring one.
+- Lesson 45 is images with several samples a pixel, and resolving them.
+- Lesson 56's two apps order one command's writes before the next one's reads with `RecordMemoryBarrier`, and the
+  second checks its result with `ReadBack`.
+- Lesson 68 is barriers in full: every stage, every access.
+- Lesson 118 builds acceleration structures between two `RecordMemoryBarrier` calls.

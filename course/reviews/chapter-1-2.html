@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 1 · Chapter 2 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">Questions answered with a number</a>
+<a href="#sec2">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 1 · Chapter 2 review</span></div>
+<div class="eyebrow">Part 1 · Chapter 2 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 2 review — Interpolation and light</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The six fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">Questions answered with a number</a>: The questions answered with a number from its shader lessons. Type your answer and press Check before you hold for a hint.</li><li><a href="#sec2">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/06-device-and-features.html#fixit-03a">06. Engine: Device selection and feature chaining</a>.</p>
+<div id="fixit-03a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 03a: A material nobody chose</strong><span class="fixit-who">a colleague's shaders</span></div>
+<p>One triangle, whose material is the number its first vertex carries: 5, the brick, orange. The other two vertices
+carry 7. The fragment shader looks the material up in a palette, where 6 is deliberately magenta because no material
+has that number. The triangle comes out mostly magenta, orange only in the corner nearest the first vertex. Fix the shaders so the triangle is orange
+everywhere it covers.</p><pre><code>Fixit 03a - A material nobody chose
+
+[1/2] checking material.frag with shadertool
+
+
+Lesson 03 · A material nobody chose
+
+<span class="failed">  FAILED   Near the second vertex, still orange</span>
+           pixel (52, 6) is rgb(255, 0, 255), expected rgb(255, 128, 0)
+           within 6
+
+           Why this matters
+             One triangle, one material: the first vertex's.
+
+<span class="failed">  FAILED   Near the third vertex, still orange</span>
+           pixel (6, 52) is rgb(255, 0, 255), expected rgb(255, 128, 0)
+           within 6
+
+           Why this matters
+             One triangle, one material: the first vertex's.
+
+<span class="failed">  FAILED   In the middle, still orange</span>
+           pixel (22, 22) is rgb(255, 0, 255), expected rgb(255, 128, 0)
+           within 6
+
+           Why this matters
+             No pixel of this triangle may show a material between 5 and 7.
+
+
+  1 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\03a-a-material-nobody-chose\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 03a</code>. The code is in <code>fixit/03a-a-material-nobody-chose</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>The fragment shader turns <code>v_material</code> into an <code>int</code>. What value does <code>v_material</code> have at a pixel between the first
+vertex and the other two? Lesson 03, Step 4 says what the rasteriser does with every vertex output.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>v_material</code> is blended across the triangle like any other output: 5 at the first vertex, 7 at the others, and
+everything between elsewhere. <code>int()</code> cuts off the fraction: 5.3 becomes 5 and 6.9 becomes 6. The value is below 6
+only where a pixel is more than halfway from the far edge towards the first vertex, a quarter of the triangle; the
+other three quarters are 6. A material number means nothing between two values. Lesson 03, Step 5 has the qualifier for that.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Do not blend it: declare it <code>flat</code>, so every pixel gets the provoking vertex's value, the first vertex's 5. And since
+it is a number of a thing, make it an <code>int</code>, which GLSL only allows as a fragment input when it is <code>flat</code>:</p>
+<pre><code>// material.vert
+int materials[3] = int[](5, 7, 7);
+layout(location = 0) flat out int v_material;
+
+// material.frag
+layout(location = 0) flat in int v_material;
+...
+int material = v_material;
+</code></pre>
+<p>Writing only <code>flat in float v_material</code> in the fragment shader would also pass (measured: all 4 checks): in Vulkan the
+fragment shader's input decides (Lesson 03, Step 5), and the value is then exactly 5.0. But an <code>int</code> says what the
+value is, and GLSL's rule that an integer input must be <code>flat</code> means the mistake cannot come back. Change both files:
+if one stage writes an <code>int</code> and the other reads a <code>float</code>, the validation layer reports a type mismatch at location 0
+(measured, validation layer 1.4.357: VUID-RuntimeSpirv-OpEntryPoint-07754).</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/06-device-and-features.html#fixit-04a">06. Engine: Device selection and feature chaining</a>.</p>
+<div id="fixit-04a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 04a: The round light is an egg</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>The status bar is twice as wide as it is tall, and the "recording" light in its middle should be a circle whose
+radius is 30% of the bar's height. It comes out as a wide oval, twice as wide as it is tall. Fix <code>light.frag</code>.</p><pre><code>Fixit 04a - The round light is an egg
+
+[1/2] checking light.frag with shadertool
+
+
+Lesson 04 · The round light is an egg
+
+<span class="failed">  FAILED   26 pixels to the right of the middle is outside</span>
+           pixel (90, 32) is rgb(255, 0, 0), expected rgb(0, 0, 0) within 8
+
+           Why this matters
+             26 pixels is more than the radius, 19, so it is outside a circle.
+
+
+  3 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\04a-the-round-light-is-an-egg\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 04a</code>. The code is in <code>fixit/04a-the-round-light-is-an-egg</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>The check that fails is the one to the side. How long is 0.3 in <code>uv</code> going across the bar, in pixels, and how long
+going down? Lesson 04, Step 4 has the trap.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>uv</code> runs from 0 to 1 across 128 pixels and also from 0 to 1 down 64 pixels, so one unit of <code>uv</code> is 128 pixels
+sideways and 64 pixels down. A distance of 0.3 is then 38 pixels sideways and 19 down: an oval. Distances only make a
+circle in units that are the same length on both axes.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Measure in units of the bar's height on both axes: stretch <code>uv.x</code> by the bar's aspect ratio, and move the centre the
+same way.</p>
+<pre><code>vec2 uv = gl_FragCoord.xy / pc.u_resolution;              // 0 to 1 across the bar, both ways
+float aspect = pc.u_resolution.x / pc.u_resolution.y;     // 2 for this bar
+uv.x *= aspect;                                          // now one unit is the bar's height, on both axes
+float dist = distance(uv, vec2(0.5 * aspect, 0.5));      // the middle, in the same units
+</code></pre>
+<p>The radius 0.3 is now 0.3 of the height, 19 pixels, both ways. <code>length((gl_FragCoord.xy - 0.5 * pc.u_resolution) /
+pc.u_resolution.y)</code> is the same distance in one line: pixels from the middle, divided by the height.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/07-interpolation-and-derivatives.html#fixit-05a">07. Interpolation and derivatives</a>.</p>
+<div id="fixit-05a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 05a: Their tests pass, and the laptop will not start</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The tools team's editor plans its instance extensions with their own <code>PlanExtensions</code>, the same job as yours from
+Lesson 05: required names, optional names, and what the machine has. <code>VK_EXT_swapchain_colorspace</code> is optional: with
+it, the editor can show HDR colours; without it, it should start anyway in ordinary colours. Their three tests pass.
+But on a laptop whose driver lacks that extension, the editor refuses to start: "missing required extension
+VK_EXT_swapchain_colorspace".</p>
+<p>It builds on your Lesson 05, so FixIt runs it only once <code>TestEngine 5</code> has passed. Do not fix their planner. Write
+<strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>PlanExtensions</code> and pass on your
+<code>FRG::Devices::PlanExtensions</code>. FixIt builds the tests twice, once against each. As shipped, <code>MyTest.cpp</code> checks nothing, so
+it passes on both:</p><pre><code>Fixit 05a - Their tests pass, and the laptop will not start
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass everything available: required first, then optional
+  pass a required extension missing stops the start
+  pass a name in both lists is enabled once
+on yours:
+  pass my test
+  pass everything available: required first, then optional
+  pass a required extension missing stops the start
+  pass a name in both lists is enabled once
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your planner is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 05a</code>. The code is in <code>fixit/05a-the-laptop-will-not-start</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Their tests try a machine with everything, and a machine missing a required name. Which kind of machine is the
+laptop? Build that case: the laptop's <code>available</code> list, the editor's two lists, and what a right plan says about it.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Read their <code>PlanExtensions</code>: it calls <code>PlanList</code> once per list. Which vector does the second call write a missing
+name into? Then check, on the plan for the laptop, <code>Ok()</code> and where the missing name went.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;a missing optional extension does not stop the start&quot;)
+{
+    // The laptop: both surface extensions, no colour-space extension.
+    const std::vector&lt;std::string&gt; laptop = {&quot;VK_KHR_surface&quot;, &quot;VK_KHR_win32_surface&quot;};
+    const ExtensionPlan plan = PlanExtensions(laptop,
+                                              {&quot;VK_KHR_surface&quot;, &quot;VK_KHR_win32_surface&quot;},
+                                              {&quot;VK_EXT_swapchain_colorspace&quot;});
+    CHECK(plan.Ok());                       // it starts
+    CHECK(plan.missingRequired.empty());
+    // and it says what it went without
+    CHECK(plan.missingOptional == std::vector&lt;std::string&gt;{&quot;VK_EXT_swapchain_colorspace&quot;});
+}
+</code></pre>
+<p>Their second call is <code>PlanList(available, optional, plan.enable, plan.missingRequired)</code>: a copy of the first line
+with only the list changed, so a missing optional name lands in <code>missingRequired</code> and <code>Ok()</code> says no. All three
+<code>CHECK</code>s fail on their code and pass on yours, which keeps the two lists apart (Lesson 05, Step 10).</p>
+<p>Why compare the whole vector rather than check <code>missingOptional[0]</code>: <code>CHECK</code> records a failure and carries on, so on
+their code, where <code>missingOptional</code> is empty, reading element 0 is undefined behaviour, and here (MSVC 19.51 on
+Windows) it crashed the test run instead of failing it: FixIt says <code>The program did not fail: it crashed (exit code
+-1073741819, an exception such as an access violation).</code> A test must fail cleanly on the code it catches.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/08-builtins-you-use-daily.html#fixit-06a">08. Built-ins you use daily</a>.</p>
+<div id="fixit-06a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 06a: The big GPU is chosen, and it cannot add</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The renderer team picks a GPU with their own <code>PickGpu</code>: among the GPUs that support the subgroup operations a shader
+needs, the one with the most memory. On a machine with two GPUs, the reduction shader, which needs subgroup arithmetic
+and ballot, is sent to <code>BigGpu</code>, which has no subgroup arithmetic at all: the shader cannot legally run there.
+<code>main.cpp</code> asks for three shaders' needs and says what it expected. Find out why, and fix <code>GpuPicker.hpp</code>.</p><pre><code>Fixit 06a - The big GPU is chosen, and it cannot add
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+the reduction shader: arithmetic and ballot  chose BigGpu       expected RightGpu
+the vote shader: vote only                   chose BigGpu       expected BigGpu
+the blur shader: arithmetic and quad         chose RightGpu     expected none
+FAIL: a GPU must have every operation a shader needs, or it is not chosen
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 06a</code>. The code is in <code>fixit/06a-the-big-gpu-cannot-add</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Look at the line that skips a GPU: <code>(gpus[i].subgroupOps &amp; needed) == 0</code>. Work it out by hand for <code>BigGpu</code> and the
+reduction shader: which bits does <code>&amp;</code> keep, and is the result 0?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>&amp;</code> keeps the bits both have. <code>BigGpu</code> has ballot, so <code>ops &amp; needed</code> is the ballot bit: not 0, so it is not skipped,
+though it lacks arithmetic. The test asks "does it have any of them?" where the picker needed "does it have all of
+them?". Lesson 06, Step 8 has the two questions side by side.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Skip a GPU unless every bit asked for is set, which is <code>Contains</code> from Lesson 06:</p>
+<pre><code>if ((gpus[i].subgroupOps &amp; needed) != needed)
+    continue;                                   // lacks at least one of them
+</code></pre>
+<p><code>ops &amp; needed</code> keeps exactly the bits of <code>needed</code> that the GPU has. If that is all of <code>needed</code>, the GPU has every
+operation; if it is anything less, even one bit less, it does not. The old line asked whether the result was empty,
+which is <code>Intersects</code>: it let <code>BigGpu</code> through on ballot alone for the reduction shader, and <code>RightGpu</code> through on
+arithmetic alone for the blur shader, which needs quad operations that neither GPU has.</p>
+<p>The vote shader was right before and after: it asks for one bit, and for a single bit "any" and "all" are the same
+question. That is why a test with one requirement at a time would never have found this.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/09-lighting-from-scratch.html#fixit-07a">09. Lighting from scratch</a>.</p>
+<div id="fixit-07a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 07a: The floor tiles bend along a diagonal</strong><span class="fixit-who">a colleague's shaders</span></div>
+<p>A floor of eight by eight tiles, seen in perspective. On the screen the tiles do not look like a floor: their rows are
+evenly spaced from the near edge to the far one instead of shrinking with distance, and the lines between the columns
+of tiles bend where they cross a diagonal from one corner of the floor to the other. The fixit's spec checks three points against where the tiles should be. Find out
+why, and fix the shaders.</p><pre><code>Fixit 07a - The floor tiles bend along a diagonal
+
+[1/2] checking floor.frag with shadertool
+
+
+Lesson 07 · The floor tiles bend along a diagonal
+
+<span class="failed">  FAILED   A bright tile in the second row from you</span>
+           pixel (116, 204) is rgb(38, 51, 128), expected rgb(255, 217, 76)
+           within 6
+
+           Why this matters
+             On a floor seen in perspective, the rows of tiles shrink with
+             distance: the nearest row is 31 pixels tall here, the next 18.
+             This point is in the second row, on a bright tile.
+
+<span class="failed">  FAILED   A bright tile in the nearest row, right of the middle</span>
+           pixel (134, 216) is rgb(38, 51, 128), expected rgb(255, 217, 76)
+           within 6
+
+           Why this matters
+             A tile's edges are straight lines on the floor, so they stay
+             straight on the screen; this point is inside a bright tile.
+
+<span class="failed">  FAILED   A dark tile in the nearest row, at the left</span>
+           pixel (66, 226) is rgb(255, 217, 76), expected rgb(38, 51, 128)
+           within 6
+
+           Why this matters
+             The tiles are evenly spaced on the floor, not on the screen; this
+             point falls in a dark tile.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\07a-the-floor-tiles-bend\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 07a</code>. The code is in <code>fixit/07a-the-floor-tiles-bend</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>The tiles come from <code>v_uv</code>, so look at how <code>v_uv</code> reaches the fragment shader: the qualifiers on it, in both files.
+Lesson 07, Step 2 drew this same floor both ways.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>noperspective</code> blends <code>v_uv</code> evenly across the screen, ignoring <code>w</code>. On a floor seen at an angle, equal steps on the
+screen are not equal steps on the floor, so the rows come out evenly spaced on the screen instead of shrinking with
+distance. The plane is two triangles, each blended evenly on its own: they agree on the diagonal they share, but change at
+different rates on either side of it, so the columns' edges bend there.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Remove <code>noperspective</code> from both files, so <code>v_uv</code> is blended the default way, <code>smooth</code>, corrected for perspective:</p>
+<pre><code>// floor.vert
+layout(location = 0) out vec2 v_uv;
+
+// floor.frag
+layout(location = 0) in vec2 v_uv;
+</code></pre>
+<p>The fragment shader's qualifier is the one that decides (Lesson 03, Step 5): removing it from <code>floor.frag</code> alone
+passes all three checks, and removing it from <code>floor.vert</code> alone passes none. Change both anyway, so the two files say
+the same thing to whoever reads them next. <code>v_uv</code> is a position on the floor, a quantity in 3D, so it wants
+perspective correction; <code>noperspective</code> is for values measured on the screen.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/10-error-handling.html#fixit-08a">10. Engine: Errors and the command line</a>.</p>
+<div id="fixit-08a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 08a: The top of the box never lights up</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A debug view of <code>shadertool</code>'s cube: everything grey, except the top face, which should be orange so that it can be
+found at a glance. Drawn at time 1.9635, when the front, the right and the top all show, the picture has no orange
+anywhere. The fixit's spec checks two points on the top face and one on the front. Find out why, and fix the shader.</p><pre><code>Fixit 08a - The top of the box never lights up
+
+[1/2] checking highlight.frag with shadertool
+
+
+Lesson 08 · The top of the box never lights up
+
+<span class="failed">  FAILED   The top face is orange where its first triangle is</span>
+           pixel (115, 67) is rgb(128, 128, 128), expected rgb(255, 153, 26)
+           within 6
+
+           Why this matters
+             The top is face 4 of shadertool's cube. This point is inside one
+             of its two triangles.
+
+<span class="failed">  FAILED   The top face is orange where its second triangle is</span>
+           pixel (161, 67) is rgb(128, 128, 128), expected rgb(255, 153, 26)
+           within 6
+
+           Why this matters
+             A face is two triangles, and both are the face: the highlight must
+             cover the whole square, not half of it.
+
+
+  1 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\08a-the-top-never-lights-up\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 08a</code>. The code is in <code>fixit/08a-the-top-never-lights-up</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>What does <code>gl_PrimitiveID</code> count: faces, or something smaller? Lesson 08, Step 3 says how the cube is drawn.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>gl_PrimitiveID</code> numbers triangles, and the cube is drawn face by face, two triangles to a face: triangles 0 and 1 are
+face 0, 2 and 3 face 1, and so on. Triangle 4 is the first triangle of face 2, the left face (-x), which does not show
+at this time, so nothing on the screen is orange. The top, face 4, is triangles 8 and 9.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Turn the triangle's number into its face's number before comparing, as Lesson 08, Step 7 does:</p>
+<pre><code>bool top = gl_PrimitiveID / 2 == kTopFace;   // two triangles to a face
+</code></pre>
+<p><code>/</code> on two <code>int</code>s drops the remainder, so triangles 8 and 9 both give 4. Writing <code>gl_PrimitiveID == 8</code> instead passes
+the first check and fails the second: half the square orange, cut along its diagonal, because a face is two triangles
+and that picks one of them.</p></div></details>
+</div>
+
+<h2 id="sec1">Questions answered with a number</h2>
+<p>Every question of each of these lessons is here, in the order the lesson asks them, so a question or hint that refers to another ("the last question", "the first question", "the same pixel") means the same one here, in its lesson's group. A step a question names is a step of its lesson, linked in the group's heading.</p>
+<h3>From <a href="../lessons/09-lighting-from-scratch.html">09. Lighting from scratch</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="0.7071" data-tol="0.005"><div class="practice-q"><p><strong>The light at 45 degrees.</strong> <code>N = (0, 1, 0)</code> and <code>L</code> is <code>(1, 1, 0)</code> normalised. What is <code>max(0, N · L)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Normalise first: <code>(1, 1, 0)</code> is <code>√2</code> long. Then the dot product of <code>(0, 1, 0)</code> with it is its y component.</p></div><div class="frg-full"><p><code>L = (1, 1, 0) / √2 = (0.7071, 0.7071, 0)</code>. <code>N · L = 0 × 0.7071 + 1 × 0.7071 + 0 × 0 = 0.7071</code>, which is <code>cos 45°</code>;
+<code>max(0, 0.7071) = 0.7071</code>. Unnormalised, <code>(0, 1, 0) · (1, 1, 0)</code> is 1: the <span class="no-term">surface</span> would look lit square on.</p></div></details></div>
+<div class="practice frg-question" data-answer="0" data-tol="0.005"><div class="practice-q"><p><strong>The light below the horizon.</strong> The same <code>N</code>, and <code>L</code> is <code>(1, -1, 0)</code> normalised. What is <code>max(0, N · L)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The dot product comes out negative. What does <code>max(0, ...)</code> make of a negative number?</p></div><div class="frg-full"><p><code>N · L = -0.7071</code>: the <span class="no-term">surface</span> faces away from the light. <code>max(0, -0.7071) = 0</code>, so the diffuse adds nothing and
+only the ambient lights this point. Without the <code>max</code>, the diffuse would take light away: the dark side would be
+darker than the ambient alone.</p></div></details></div>
+<div class="practice frg-question" data-answer="20" data-tol="1"><div class="practice-q"><p><strong>The dark side's red.</strong> A point facing away: the diffuse is 0, the specular is 0. With ambient 0.1 and the material's
+red 0.8, what red does the picture store, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>(ambient + diffuse) × material</code> for red, then scale 0 to 1 up to 0 to 255.</p></div><div class="frg-full"><p><code>(0.1 + 0) × 0.8 = 0.08</code>, and <code>0.08 × 255 = 20.4</code>, stored as 20. That is the check "The side facing away gets only
+the ambient light", pixel (100, 174), rgb(20, 8, 8): green and blue are <code>0.1 × 0.3 × 255 = 7.65</code>, stored as 8.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.4142" data-tol="0.005"><div class="practice-q"><p><strong>Why <code>H</code> is normalised.</strong> <code>L = (0, 1, 0)</code> and <code>V = (1, 0, 0)</code>, both unit length. How long is <code>L + V</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>L + V = (1, 1, 0)</code>. Its length is the square root of the sum of its components squared.</p></div><div class="frg-full"><p><code>|L + V| = √(1 + 1 + 0) = √2 = 1.4142</code>. Halfway between two unit vectors, but not unit length itself: its length is
+<code>2 cos(γ / 2)</code>, γ being the angle between <code>L</code> and <code>V</code>, 90 degrees here. Its dot product with <code>N</code> would be 1.41 times too
+large; normalised, <code>H = (0.7071, 0.7071, 0)</code>.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.49" data-tol="0.02"><div class="practice-q"><p><strong>The highlight's edge.</strong> Where the normal is tilted 12 degrees from <code>H</code>, <code>N · H = cos 12° = 0.978</code>. What is
+<code>pow(0.978, 32)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>A calculator's power key, or: <code>0.978^32 = e^(32 × ln 0.978)</code>.</p></div><div class="frg-full"><p><code>ln 0.978 = -0.0222</code>, <code>× 32 = -0.712</code>, <code>e^-0.712 = 0.49</code>: half brightness, as Step 3's table says for 32. With 24 it
+would be 0.59 and with 40 it would be 0.41; a check on the highlight's rim tells them apart.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.116" data-tol="0.005"><div class="practice-q"><p><strong>A short normal, at the highlight's centre.</strong> Step 4: between vertices the blended normal can be 0.935 long. At the
+highlight's centre the unit normal gives <code>N · H = 1</code>. Unnormalised, it gives 0.935. What is <code>pow(0.935, 32)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same as the last question: <code>e^(32 × ln 0.935)</code>.</p></div><div class="frg-full"><p><code>ln 0.935 = -0.0672</code>, <code>× 32 = -2.15</code>, <code>e^-2.15 = 0.116</code>: about an eighth of the highlight where it should be at its
+brightest. A length 6.5 per cent short loses almost all of it, because the 32nd power takes the shortfall 32 times
+over: 0.935 × 0.935 × ..., 32 of them. At the check's own pixel, (152, 109), the blend is 0.976 long (Step 4's Deeper
+box): <code>pow(0.976, 32)</code> is 0.46, so more than half the highlight goes there. That is why <code>N</code> is normalised before
+anything else, and why the check on the highlight's centre fails without it.</p></div></details></div>
+
+<h2 id="sec2">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/04-color-from-math.html#fixit-02a">04. Colour from maths</a>.</p>
+<div id="fixit-02a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 02a: The orange comes out red</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>The "low fuel" light should be the design document's orange, rgb(255, 128, 0). A colleague remembered Lesson 02's
+trap, that GLSL colours run from 0 to 1, and divided each byte by 255. The light comes out pure red. Fix
+<code>warning.frag</code>.</p><pre><code>Fixit 02a - The orange comes out red
+
+[1/2] checking warning.frag with shadertool
+
+
+Lesson 02 · The orange comes out red
+
+<span class="failed">  FAILED   The light is the design document's orange</span>
+           pixel (32, 32) is rgb(255, 0, 0), expected rgb(255, 128, 0) within
+           4
+
+           Why this matters
+             The colour is the one the design document gives, rgb(255, 128, 0).
+
+
+  0 of 1 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\02a-the-orange-comes-out-red\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 02a</code>. The code is in <code>fixit/02a-the-orange-comes-out-red</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Red is 1 and green is 0. Work out <code>255 / 255</code> and <code>128 / 255</code> exactly as written: what type is each number?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>255</code>, <code>128</code> and <code>0</code> have no decimal point, so they are <code>int</code>s, and an <code>int</code> divided by an <code>int</code> is an <code>int</code>, with the
+fraction thrown away: <code>128 / 255</code> is 0. The <code>vec4</code> constructor then turns 1, 0 and 0 into floats, too late.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Write the numbers as floats, so the division keeps its fraction:</p>
+<pre><code>out_color = vec4(255.0 / 255.0, 128.0 / 255.0, 0.0 / 255.0, 1.0);
+</code></pre>
+<p>One <code>.0</code> in each division is enough (<code>128.0 / 255</code> is a <code>float</code>, because GLSL turns the <code>int</code> into a <code>float</code> to match),
+but writing both makes the type plain to the next reader. Lesson 02 divided a whole <code>vec4</code> by <code>255.0</code>, which is a
+<code>float</code> division for all four components at once.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/10-error-handling.html"><span class="arrow">←</span> 10. Engine: Errors and the command line</a>
+<a href="../math-weekends/M2-dot-products.html" class="next">M2. Dot products, projections, quaternions <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

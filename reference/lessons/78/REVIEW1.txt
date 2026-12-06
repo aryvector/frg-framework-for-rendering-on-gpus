@@ -1,0 +1,65 @@
+REVIEW1 of Lesson 78 "Robustness and null descriptors" (independent reviewer, 7 November 2026)
+SUMMARY: the VUIDs and their quoted words match validusage.json, and the non-VUID spec quotations match the Khronos text. The test titles, the count (14), the GPU tests (first and last) and the mutation count (36, 34 caught, 2 missed) are all right. But Step 4 presents a hard-coded 0 from measure78.cpp as a measurement. Two places in the test file (its helper's comment and test 1's "why" text) point to the wrong step and the wrong alignments. Step 10's "Either way" does what the layer did not do, with no reason given. Three plausible ValidateNullDescriptors mistakes pass every test (I ran them). 3 E, 6 G, 8 S.
+
+What I ran
+- Read lesson.md, the built page (as text), Robustness.hpp, Test78Robustness.cpp, Test78Spirv.hpp (the GLSL), answer/src/Robustness.cpp, measure78.cpp, make.sh, make.out, words.out, mutations.py and mutations.out, sim/*, diagrams.py.
+- validusage.json (1.3.275): 04000, 02998, 02999, 07683, 02997, 02995 and vkCmdDispatch-None-08114 are word for word what the page and words.out quote.
+- The non-VUID quotations are not in the local registry, so I checked them on the Khronos pages, a source outside this machine. The VkPhysicalDeviceFeatures man page has robustBufferAccess's "may modify values within the memory range(s) bound to the buffer, but must not modify any other memory" and "Values from anywhere within the memory range(s) bound to the buffer". The VkPhysicalDeviceRobustness2PropertiesEXT man page has "the number of bytes that the range of a storage buffer descriptor is rounded up to when used for bounds-checking", "This value must be either 1 or 4" and "a power of two in the range [1, 256]". The VK_EXT_robustness2 extension text (through the Hackage vulkan docs) has "This extension adds stricter requirements ...", "... should only be enabled when truly necessary", "out of bounds writes must be discarded, out of bound reads must return zero", "Accesses to null descriptors have well-defined behavior, and do not rely on robustness." and "missing components are inserted based on the format". All match the page.
+- Counted: 14 FRG_TEST, and their titles equal the @tests column (diff). FRG_REQUIRE_GPU is on tests 1 and 14 only. mutations.out has 36 mutation lines, 34 CAUGHT and 2 MISSED, as the page says.
+- My own mutations of refimpl.cpp, one at a time at -O0, with the tests compiled as mutations.py does (/tmp/work-0/rev77/mut/mut.py):
+    null: STORAGE_BUFFER_DYNAMIC case removed            rc=0 18 of 18 passing  (MISSED)
+    null: STORAGE_TEXEL_BUFFER case removed              rc=0 18 of 18 passing  (MISSED)
+    null: no `pBufferInfo == nullptr` check for buffers  rc=0 18 of 18 passing  (MISSED)
+- bash verify_fixits.sh <course> 77a (the warm-up): ok. Same for 78a (this lesson's own fixit): ok. The 78a run rewrote fixits/78a/broken.txt. Its only change was the reference engine's line in the two layer lines, Reference.cpp:4100 to Reference.cpp:5245, so I put the old file back (see Lesson 79's review).
+- Rendered the five figures with playwright. All are legible, with nothing drawn over text.
+- Looked up Lesson 42 Step 2 (PARTIALLY_BOUND, as quoted: right) and Lesson 74 Step 10 (QueryHeapBudgets, the extension asked for by name: right).
+
+Findings
+
+1. E. lesson.md:93 (Step 4), on make.out:36 and :43 ("word 20 after the write: 0"): "the write went nowhere". The 0 is not measured. measure78.cpp:412 prints `nullBuffer ? 0u : data.words[20]`, a constant 0 whenever the descriptor is null. No buffer is bound to binding 0 in those cases, so nothing about the write was observed. Worse, the line reads as though word 20 became 0, where Step 2 showed 21. The real data buffer still holds 21 (it is never bound). The shader's write to a null descriptor was not looked at in any way.
+   Fix: in the null case, print something measured or nothing at all. Either "the write: no buffer to land in", or, better, the test's own check: write through the null descriptor, read the descriptor back (`empty.v[0]`, as Test78Spirv.hpp's bounds.comp does) and print that. Rerun make.sh and repaste lines 33-45. Then reword "the write went nowhere" to what was measured.
+
+2. E. Test78Robustness.cpp has two errors a learner reads:
+   (a) Line 23, the comment on Everything(): "the course's GPU as Lesson 78, Step 1 measured it, with a storage alignment of 4". Step 1 measures nothing (it is the background table). The device is printed in Step 2 (make.out:1-6). The course's GPU also has alignments 1 and 1 (make.out:4-5), not 4 (and 16).
+   (b) Line 63, test 1's "why", shown when the test fails: "Lesson 78, Step 1 found the course's GPU with all of it". Again Step 1, where it should be Step 2.
+   Fix: (a) "A device with everything, its alignments 4 and 16 so the rounding shows (the course's GPU has 1 and 1, Lesson 78, Step 2)". (b) "Lesson 78, Step 2".
+
+3. E. Step 10 (lesson.md:208-209, @why 216-219) against Step 4's measurement and the null_table figure. "Either way, an offset other than 0 or a range other than VK_WHOLE_SIZE: a problem ... 02999". Without the feature, that gives two problems for each element, and the test requires it (Test78Robustness.cpp:292, `q.size() == 4u`). But the layer, with the feature off, reported 02998 alone for both the offset-16 and the range-64 buffers (make.out:100-103). The figure's own caption says so: "with the feature off, another offset or range drew 02998 alone". Then the @why "the VUID at the end | the same words the layer would print, so the two can be matched" is false in that case: the engine prints 02999 where the layer did not. Nothing on the page explains why the engine reports more than the layer.
+   Fix: add a @why row. "02999 with the feature off too: the rule has no condition on the feature (its words: 'If buffer is VK_NULL_HANDLE, offset must be zero ...'). The layer stops at 02998 (make.out:100-103), but both rules are broken." And reword the last row: "the VUID at the end: the rule each problem breaks, as the layer names it".
+
+4. G. Three plausible mistakes in ValidateNullDescriptors pass all 14 tests (run, see above):
+   (a) Leaving out VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC. The tests use only UNIFORM_BUFFER_DYNAMIC.
+   (b) Leaving out VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER. The only storage texel write in the tests (line 334) has a real view.
+   (c) Never checking `pBufferInfo == nullptr` before indexing it. The header promises (Robustness.hpp:127) "writes with no array of infos for their type, are not looked at", and no test has a buffer-type write with a null pBufferInfo. A learner's version that dereferences it would crash the shared test process the first time a real program does this, not in a test.
+   Fix: add to "Images and texel buffers ..." a STORAGE_TEXEL_BUFFER with a null view (off: 02995). Add a STORAGE_BUFFER_DYNAMIC NullBufferInfo to "A null buffer without the feature is reported". Add a test "A write with no array of infos is not looked at": a STORAGE_BUFFER write of descriptorCount 2 with pBufferInfo nullptr, and an image write with pImageInfo nullptr, both expecting an empty result.
+
+5. G. Step 1's table (lesson.md:39-45) and the text never mention robustImageAccess (Vulkan 1.3). Yet Step 2's terminal prints it (make.out:2), Step 3's case 10 is "robustImageAccess" (make.out:51, :64), and case 11, labelled "robustImageAccess2", in fact turns on robustImageAccess too (measure78.cpp:625, `w.ria = w.ria2 = true`). A learner meets a feature the page never explains, and a label that names only half of what was enabled.
+   Fix: add a row "robustImageAccess | Vulkan 1.3 | image accesses out of bounds are defined, loosely". Relabel case 11 "robustImageAccess and robustImageAccess2", as case 4 is labelled for buffers.
+
+6. G. lesson.md:98-99 (Step 4): "(the run with it off is lines 97 to 119)". Those are lines of renders/make.out, which is in the maintainer bundle and is not shipped with the course (no make.out or measure78.cpp anywhere under /home/you/gpud-course). The learner cannot open it. The null_table figure shows the off run, but only in summary. The same holds for every "renders/..." name on the page (Step 2, the mutations line). No course page says where renders/ is.
+   Fix: show make.out 97-119 in a second @terminal, or say "the off run is drawn in the figure below". Course-wide, say once (on the start page) that renders/ files are the maintainers' and their output is pasted on the page.
+
+7. G. Step 8's @why "chain.core only with robustBufferAccess | the engine takes one VkPhysicalDeviceFeatures2 of yours". It does not say what a program that also needs other Vulkan 1.0 features must do. The header (Robustness.hpp:95-96) says "sets them in chain.core too: a second VkPhysicalDeviceFeatures2 given to AddExtensionStruct is a FRG_ASSERT". Lesson 77's app, for one, passes its own VkPhysicalDeviceFeatures2 (shaderInt64) to AddExtensionStruct. Combined with ApplyRobustness, it would abort.
+   Fix: add the header's sentence to the @why, or to Step 5's decisions: "your other 1.0 features go in chain.core, before ApplyRobustness".
+
+8. G. Test-process safety. "A plan is chained into the builder only as far as it goes" (Test78Robustness.cpp:182-222) calls the learner's ApplyRobustness on real DeviceBuilders, with no test::ExpectAssertions. DeviceBuilder::AddExtensionStruct is a FRG_ASSERT for the same structure twice (Device.hpp:272-273), and FRG_ASSERT "stop[s] right here" (Log.hpp:253). A learner who adds chain.core in two branches (once for robustBufferAccess, once more beside robustness2) aborts the whole TestEngine run, `78 upto` included, instead of failing this one test.
+   Fix: wrap the three blocks in `test::ExpectAssertions` and CHECK `fired.empty()` with a message ("the same structure was given to AddExtensionStruct twice").
+
+9. G. Test 14's "a write there is dropped" (Test78Robustness.cpp:413) cannot fail on the course's GPU for a robustness mistake. Step 2 measured the write past the range dropped with no robustness at all (make.out:10, "word 20 after the write: 21"). So this CHECK holds whether or not robustness was applied. The past-range reads catch a missing plan, so nothing slips through, but the title promises a check that is not one here.
+   Fix: say so in the test's comment, and on the page under "Done when" ("on the course's GPU the write is dropped without robustness too; the reads are what tell").
+
+10. S. lesson.md:94 (Step 4): "the layer reported the write and the dispatch". The sentence before is about the shader's write ("the write went nowhere"), so "the write" reads as the shader's write. It was the descriptor write, vkUpdateDescriptorSets (02998), and the dispatch (08114). Write "the layer reported the descriptor write (02998) and the dispatch (08114)".
+
+11. S. lesson.md:211 (Step 10 item 3): "Input attachments: one, ever, ending ...-07683" can be read as "only one input attachment, ever". Write "Input attachments: a problem whenever the view is VK_NULL_HANDLE, feature or not, ending ...-07683".
+
+12. S. lesson.md:116 (Step 5): "The plan holds exactly what was asked for" contradicts the very next bullet, which adds robustBufferAccess for bufferAccess2. Write "exactly what was asked for, and what Vulkan requires with it".
+
+13. S. lesson.md:44 (Step 1 table): robustImageAccess2, "the extension's stricter rules, for images", is thin next to the buffer rows. Quote the extension's rule as Step 3 does ("the out of bounds values are treated as zero, and then missing components are inserted based on the format").
+
+14. S. measure78.cpp:23-24 and :625. Case 12 is labelled "no image, nullDescriptor on", but the device also has robustImageAccess2 on (`w.ria2 = w.nullDescriptor = true`). Name both, so a reader does not credit the 0 0 0 0 to the null descriptor alone.
+
+15. S. Fixit 78a (this lesson's own, Lesson 79's warm-up). The layer's message the learner sees says "offset (0) is not zero and range (256) is not VK_WHOLE_SIZE" (broken.txt, the two ERROR lines). That is the 1.3.275 layer's wording, and its first half is false: offset 0 is zero. A learner will stop at "offset (0) is not zero". page.md @output should say "the layer's sentence names both conditions whenever either fails; here only the range is wrong".
+
+16. S. Robustness.hpp:102-105 and the rounding figure say bytes 18 and 19, past an 18-byte range with an alignment of 4, are "read from the buffer all the same". That is an inference from "rounded up to ... when used for bounds-checking", and was not observed: the course's GPU has an alignment of 1 (the page says so in "Done when"). Add "(not seen here)" to the figure caption.
+
+17. S. Step 7 "What you write" (lesson.md:147-153) never says the two alignments stay at their default of 1 without the extension. Only the @why does ("the alignments left at 1 without it"), and the learner has to know the struct's defaults (Robustness.hpp:39-41). Add it to item 4: "Without the extension, return: the three features false and both alignments 1, the struct's defaults".

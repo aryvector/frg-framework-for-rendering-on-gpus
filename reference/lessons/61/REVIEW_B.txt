@@ -1,0 +1,101 @@
+REVIEW_B of Lesson 61 "Secondary command buffers and inherited queries" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 (Steps 7 to 11) is sufficient: every exact thing the 15 tests check is a rule, the VUIDs and quoted
+texts are right, the pseudocode follows the answer. No E findings. Two G (a false count in Step 9's idea; the Part 2
+terminal's pre-module path) and eight S (test descriptions a little wider than the tests, notes that now repeat the
+reworded automatic line, two loose sentences).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/61 /home/you/gpud-course --out /tmp/work-0/rv6066/61.html
+  (built with no complaint); read Part 3 as text (/tmp/work-0/rv6066/61.txt); looked at the two Part 3 figures
+  (rendering_checks, query_checks) as screenshots, /tmp/work-0/rv6066/p61-fig4.png and p61-fig5.png: words only, no
+  code.
+- check_api_names.py on the review pages: 0 flagged.
+- diff against /tmp/work-0/backupB/61.lesson.md: only Part 3 and the Part 2 table's path changed; every old @why
+  reason is still on the page (rules, idea or job).
+- sim/chunks.json against the answer's //@@ blocks: identical for Steps 7 to 11. sim/summary.json per step: Step 7 +2,
+  Step 8 +0, Step 9 +6, Step 10 +2, Step 11 +5.
+- Test61Secondary.cpp read test by test against every rule, including ContinueProblem and InheritanceProblem.
+- validusage.json: vkBeginCommandBuffer-commandBuffer-00051; vkCmdExecuteCommands-pCommandBuffers-00096,
+  -commandBufferCount-arraylength, -commandBuffer-00101/00102/00103/00104, -flags-06024/06026,
+  -colorAttachmentCount-06027, -imageView-06028, -pDepthAttachment-06029, -pStencilAttachment-06030, -viewMask-06031,
+  -pNext-06035/06036/06037; vkCmdFillBuffer-renderpass; VkCommandBufferInheritanceInfo-occlusionQueryEnable-00056. All
+  exist; every quoted sentence matches.
+- renders/mutations.out: 25 changes, 24 CAUGHT, 1 MISSED ("queries: flags any, not all"), none crashed; "begin:
+  rendering not passed" fails the three drawing tests, as Step 8 says.
+- Headers: Commands/Secondary.hpp, Commands/Command.hpp (CommandBuffer::Begin), Core/VkNames.hpp (NameOf(VkFormat)).
+- sim/ timestamps at start and end: not regenerated (step-0.txt 2026-11-08 08:35:38 UTC).
+
+Findings
+
+1. G · Step 9, The idea: "Two of them depend on what the primary has. A count that differs leaves nothing to pair, ...
+   And Vulkan compares only against something real: an attachment with no image view (UNDEFINED), a depth or stencil
+   the rendering does not have, or samples where it has no attachment at all".
+   What: "two of them" is not the number of checks that are made only sometimes. The figure right below shows four
+   conditional rows (formats per attachment, depth, stencil, samples), and the first condition named (the counts agree)
+   is not about what the primary has. A learner counting "two" will look for two checks.
+   Evidence: the figure rendering_checks, column "made only when"; the answer's conditions at lines 72, 78, 82, 85, 98.
+   Fix: "Four of them are made only sometimes, for two reasons. A count that differs leaves nothing to pair, so the
+   per-attachment formats are compared only when the counts agree. And Vulkan compares only against something real:
+   ..."
+
+2. G · Part 2 (Step 6), the terminal sim/step-0.txt 36-49 lists "src/Secondary.cpp"; the table above it says
+   `frg/src/Commands/Secondary.cpp`.
+   Evidence: /tmp/work-0/rv6066/61.txt lines 267 and 274; sim/step-0.txt dated 2026-11-08 08:35:38 UTC, not
+   regenerated when I finished (13:27 UTC).
+   Fix: regenerate sim/ in the module layout.
+
+3. S · Step 9, the samples rule: "The test with colour, depth and stencil and every other field different expects 4
+   messages in all, the samples one of them".
+   What: in that test the colour count and format and the flags are the same on both sides; only depth, stencil,
+   samples and view mask differ. And what makes the one-message rule testable is not stated: the test looks for each of
+   06035, 06036 and 06037, and with 4 messages in all (depth, stencil, view mask, samples) the three must be in the
+   samples message.
+   Evidence: Test61Secondary.cpp lines 150-162.
+   Fix: "A primary with one colour, a depth and a stencil attachment, and a secondary told the same colour, no depth or
+   stencil, 4 samples and view mask 1: exactly 4 messages, and 06035, 06036 and 06037 all named, so all three in the
+   samples one."
+
+4. S · Step 8, @checks note, now beside the reworded automatic line.
+   What: the page now reads "No new test passes at this step; the next ones pass at Step 9." and then "Step 9 is only
+   the next step at which any test starts passing. The tests of this step wait for Step 11: ...", and the @seen note
+   says it a third time. The note was written for the old automatic wording; its first sentence now repeats the
+   automatic one.
+   Evidence: /tmp/work-0/rv6066/61.txt lines 380-382 and the "What you see now" of Step 8.
+   Fix: "BeginSecondary's own tests pass at Step 11, not Step 9 (those are the next step's): every test that begins a
+   secondary also runs it, with ExecuteSecondaries."
+
+5. S · Step 8, rule 3: "The GPU tests check it before they draw: they record a fill, never run, into a secondary
+   BeginSecondary began with a rendering, and the layer must report it".
+   What: three of the five GPU tests do this (the drawing test, the two-thread test, the agreement test), and only when
+   the validation layer is installed: ContinueProblem returns "" without it. Without the layer a missing
+   RENDER_PASS_CONTINUE is not caught this way.
+   Evidence: Test61Secondary.cpp lines 312-332, 405, 427, 496.
+   Fix: "The three drawing tests check it first, when the validation layer is installed: ..."
+
+6. S · Step 8, rule 4: "expects no validation error and the buffer filled with 0x61".
+   What: the test reads only the first word: `test::Words(b, 1u)[0] == 0x61u`. Lessons from the first review: quote
+   what the test compares.
+   Fix: "... and expects no validation error and the buffer's first word 0x61."
+
+7. S · Step 9, rule "it agrees with the layer": the test it describes starts passing at Step 11, not at this step.
+   What: a learner who finishes Step 9 and does not see "ValidateSecondaryInRendering agrees with the validation layer"
+   pass may think the check is wrong. Step 11's @checks says it, but Step 9 does not.
+   Fix: add "It needs ExecuteSecondaries, so it passes at Step 11."
+
+8. S · Step 7, The idea: "Neither copies anything: each points at what it was given".
+   What: both copy fields (formats, samples, view mask; the query flags). What they do not copy is the array of colour
+   formats and the rendering structure: they point at those.
+   Fix: "Neither copies the arrays or structures it is given: MakeInheritanceRendering points at the vector's formats,
+   MakeInheritanceInfo at the rendering structure, so what they point at must outlive them."
+
+9. S · Step 11, The idea: "The only decision is the one Vulkan does not make for you politely: it has no meaning for
+   zero command buffers, and says so only through the layer".
+   What: "politely" is a joke that can be misread, and "has no meaning" is weaker than the rule below (Vulkan forbids
+   it: commandBufferCount must be greater than 0).
+   Fix: "The only decision is the empty list. Vulkan forbids it (the first rule), but only the layer says so, and only
+   when it is on. Refused here, the caller hears it every time, from the engine's own function."
+
+10. S · Steps 7 to 11, rules citing renders/mutations.out ("begin: rendering not passed", "queries: flags any, not
+    all"): the Run step says that file is not in the learner's copy. Same as Lesson 60 finding 4: name it as the
+    maintainer's run.

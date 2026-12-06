@@ -1,0 +1,75 @@
+//@@ step 14
+#version 450
+
+//@@ step 14 until 15
+// One group a row of the environment map: each invocation makes one texel, its light and its weight.
+//@@ step 15
+// One group a row of the environment map: each invocation makes one texel, its light and its weight, and the group
+// works out the row's prefix sum of the weights in shared memory (Lesson 58's rounds), over the row's total.
+//@@ step 14
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 1, std430) writeonly buffer Map { vec4 texel[]; } map;   // rgb the light, a the weight
+//@@ step 15
+layout(set = 0, binding = 2, std430) writeonly buffer Rows { float cdf[]; } rows;
+layout(set = 0, binding = 3, std430) writeonly buffer Marginal
+{
+    float rowTotal[128];   // each row's weights added up
+    float cdf[128];        // their prefix sum over the map's total (marginal.comp)
+    float total;           // the map's total (marginal.comp)
+} marginal;
+//@@ step 14
+
+const float kPi = 3.14159265358979;
+const uint  kWidth = 256u, kHeight = 128u;   // longitude across, latitude down: row 0 at the zenith
+
+// The sky at sunset: a ground below the horizon, a gradient above it, and a small bright sun low in the sky.
+const vec3  kGround   = vec3(0.20, 0.17, 0.14);
+const vec3  kHorizon  = vec3(1.00, 0.62, 0.35);
+const vec3  kZenith   = vec3(0.10, 0.20, 0.50);
+const vec3  kSun      = vec3(-0.90, 0.20, 0.30);   // towards the sun, not yet unit length
+const float kSunCos   = 0.9962;                    // the sun's edge: about 5 degrees from its centre
+const vec3  kSunLight = vec3(100.0, 75.0, 45.0);
+
+vec3 Sky(vec3 d)
+{
+    vec3 light = d.y < 0.0 ? kGround : mix(kHorizon, kZenith, sqrt(d.y));
+    if (dot(d, normalize(kSun)) > kSunCos)
+        light += kSunLight;
+    return light;
+}
+
+//@@ step 15
+shared float running[256];
+//@@ step 14
+
+void main()
+{
+    const uint column = gl_LocalInvocationID.x, row = gl_WorkGroupID.x;
+
+    // The texel's centre: theta from the zenith down, phi around.
+    const float theta = kPi * (float(row) + 0.5) / float(kHeight);
+    const float phi   = 2.0 * kPi * (float(column) + 0.5) / float(kWidth);
+    const vec3  d     = vec3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+    const vec3  light = Sky(d);
+    // The weight: how bright the texel is, times sin(theta), the share of the sphere a texel of its row covers.
+    const float weight = dot(light, vec3(0.2126, 0.7152, 0.0722)) * sin(theta);
+    map.texel[row * kWidth + column] = vec4(light, weight);
+//@@ step 15
+
+    // The inclusive prefix sum: at distance 1, 2, 4 ... 128, each adds the running total that far to its left.
+    running[column] = weight;
+    barrier();
+    for (uint distance = 1u; distance < kWidth; distance <<= 1)
+    {
+        const float add = column >= distance ? running[column - distance] : 0.0;
+        barrier();   // every read of this round before any write
+        running[column] += add;
+        barrier();   // every write of this round before the next round reads
+    }
+    const float total = running[kWidth - 1u];
+    rows.cdf[row * kWidth + column] = running[column] / total;
+    if (column == 0u)
+        marginal.rowTotal[row] = total;
+//@@ step 14
+}

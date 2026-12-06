@@ -1,0 +1,66 @@
+FIXES1 of Lesson 91 "Meshlet generation and culling" (for REVIEW1, 8 findings: 8 fixed, 0 rejected)
+
+State found: the earlier fixer had changed the answer, refimpl.cpp, Meshlets.hpp, Test91Meshlets.cpp, mutations.py,
+diagrams.py and lesson.md (11:01-11:05) and run none of the checks. This fixer re-read every change, kept what was right,
+changed what follows, and ran every check below.
+
+Code identity: answer/src/Meshlets.cpp (markers taken out) against refimpl.cpp's BuildMeshlets ... ConeCulled: identical
+(diff, blank lines aside).
+
+1. E Vertex limit 1 or 2. answer and refimpl.cpp: BuildMeshlets returns an empty build for maxVertices below 3 (with 0,
+   above 256 and maxTriangles 0). Meshlets.hpp @return says below 3, with the reason. lesson.md Step 5 ("too small for
+   one triangle"), Step 7 item 2 and its why "below 3" (the reviewer's run: an empty meshlet closed, then 3 vertices in a
+   meshlet allowed 2, /tmp/work-0/rev91/t.cpp). Test "More than 256 vertices per meshlet cannot be expressed, and fewer
+   than 3 cannot hold a triangle": maxVertices 2 gives nothing, 3 gives 4 meshlets. Mutation "build: under 3 allowed":
+   CAUGHT 21 of 22, in that test.
+2. E "the narrowest cone": Meshlets.hpp @details now "a cone of directions around the normals' mean that holds every one
+   of its triangles' normals".
+3. G triangleOffset's unit. lesson.md Step 7 item 4: "triangleOffset triangles.size() / 3"; a why "triangles.size() / 3".
+   This fixer corrected that why: counted in bytes it points three times too far, "at another meshlet's triangles, and
+   for the later meshlets past the end of the array" (not always past the array, as it said). Mutation "build: offset in
+   bytes": CAUGHT 18 of 22, four FAILED lines and every test run (passing + failed = 22: no crash).
+4. G Test process safety. ValidateMeshlets (answer and refimpl): each meshlet's vertex and triangle ranges checked in 64
+   bits against the arrays, "meshlet 1: 6 vertices from 10, past the build's 12", "meshlet 1: 4 triangles from 12, past
+   the build's 8", and such a meshlet not read further. Meshlets.hpp's list and lesson.md Step 5, Step 8 item 2 and why
+   say so. Tests: Normals() REQUIREs both ranges before indexing; the local-index test REQUIREs meshlet 1's triangleOffset
+   inside before writing; new test "A meshlet whose ranges pass the build's arrays is reported, and not read".
+   The earlier fixer's version of that test let mutation "validate: ranges unchecked" (report, then read anyway) pass:
+   MISSED 22 of 22 in this fixer's first full run. This fixer added to the test (Test91Meshlets.cpp) a check that only
+   meshlet 0's triangles come back ("the meshlets hold 4 triangles, the mesh 8"): a check that reads the meshlet anyway
+   gives back one index per read, all 8 triangles, so the message is missing; the arrays' reserve keeps such a read
+   inside memory of its own. Its expected text and the Step 8 why "the ranges before the indices" say so. Rerun:
+   "validate: ranges unchecked" CAUGHT 21 of 22. A further Step 8 item 3 wording fix: the vertex is checked against the
+   parameter vertexCount, the mesh's (it read as the meshlet's).
+5. G The root of a negative. The reference had started smallest at 1 AND clamped with max(0, ...); the start at 1 alone
+   keeps 1 - smallest^2 at 0 or more, which is why the reviewer's "cone: no clamp" mutation was MISSED (the clamp did
+   nothing). The earlier fixer took the clamp out (answer and refimpl the same) and made the page true to the code:
+   Step 9 item 2 "smallest, starting at 1", and a why "smallest from 1" with the measured case: (1, 7, 3) normalised in
+   floats, dot with its own cone's axis 1.00000012 (/tmp/work-0/rev91/clamp3.cpp, run: "a=1 b=7
+   n=(0.130188912 0.911322415 0.390566736) smallest=1.00000012"). Test "Identical normals give a zero-width cone, culled
+   only from behind" has that normal twice and checks a cutoff under 1e-3 and the cull. This fixer added the start at 1,
+   and why, to Meshlets.hpp's "What to write". Mutation "cone: smallest from the largest float": CAUGHT 21 of 22, in
+   that test (its first two cases have dots of exactly 1, so the third failed).
+6. S diagrams.py figure cut: "kept from meshlet 0, vertex 4 would keep local index 4 in meshlet 1, whose own list has
+   nothing in its slot 4 yet". Rendered with playwright and looked at.
+7. S diagrams.py figure cone: the view direction (0, 0, 1) drawn beside each cone, dashed, labelled ("view (0, 0, 1), 50
+   degrees off" for D; "axis, and the view (0, 0, 1) along it" for E). Rendered and looked at: D's axis and the view 50
+   degrees apart (cos 50 = 0.64, make.out:16), E's cone edges at 150 degrees.
+8. S lesson.md Step 3: "The test takes one direction for the whole mesh, as Step 2's camera looked along (0, 0, 1)
+   everywhere; a perspective camera looks at each meshlet along a direction of its own, which this lesson does not test."
+
+What was run
+- mutations.py (23 mutations: 19 before, plus under 3, offset in bytes, ranges unchecked, smallest from the largest
+  float): unchanged 22 of 22; 23 of 23 CAUGHT, none ending in a crash (passing + FAILED = 22 for every line).
+  renders/mutations.out replaced (24 lines with the unchanged one); the page says "Of 23 small changes ... all 23".
+- simulate.py every, then run 91: step 0: 0 of 18; step 7: 7 of 18; step 8: 12 of 18; step 9: 18 of 18; final 18 of 18;
+  upto exit 0. The page's "All 18 tests wait" holds; @terminal sim/step-0.txt now 3-42 (to the "0 of 18 passing" line,
+  as other lessons end it; it ended at 40, before it).
+- tools/sync_test_titles.py; tools/make_headers_md.py (after the header and test changes).
+- verify_fixits.sh 91a: "ok 91a broken: not passing; fixed: PASS"; broken.txt and fixed.txt unchanged (md5). 90a (this
+  lesson's warm-up): ok, unchanged (Lesson 90 FIXES1).
+- renders/make.out not rerun: measure91.cpp has its own cone (its sinAngle keeps a max(0, ...) for the sine "whatever
+  the half-angle"), unchanged since 7 November, and the reviewer checked its output.
+- build.sh 91 (last after every edit): 0 navigation faults, 0 text collisions, 0 prose faults, mentions flagged 0,
+  "signatures: all found"; term links read (one, "rasterizer", in its sense). Steps 7 to 9 of the page and the figures
+  looked at in chromium. Also reworded the why "smallest from 1": the dot is of the axis and a normal (the test's normal,
+  twice), not of two normals.

@@ -1,0 +1,59 @@
+FIXES1 of Lesson 133 "Performance of tracing" (8 November 2026), against REVIEW1.txt
+
+1. E FitLinearCost not empty at one ray count that is not exact in binary. Fixed in answer/src/TraceBudget.cpp and the
+   same code in refimpl.cpp's "// ---- Lesson 133" section: first, whether any sample's rays differs from the first's,
+   compared exactly; if not, empty; the old "if (sxx <= 0.0)" is gone (with two different counts sxx is above 0).
+   Test133TraceBudget.cpp "One ray count cannot determine a line" adds FitLinearCost({{1e5,4.0},{1e5,4.1},{1e5,4.2}})
+   and its hint says why the counts are compared. mutations.py: "fit: one ray count fits" now removes the new check, and
+   a new "fit: one ray count by the spread alone" puts the old rule back; both CAUGHT. Lesson.md Step 5 (the fit's
+   decision), Step 8 item 2 and a new why row "the counts compared, not sxx" (0.10000000000000002, 6e-34, checked in
+   python: 5.78e-34). measure133 links this file: I did not rerun make.sh, since it rewrites timing.out with new timings
+   every run and the page quotes run 1 to 3; instead I ran the old and the new FitLinearCost on timing.out's printed
+   medians of all three runs: both give 2.085/28.85, 2.091/25.77, 2.004/29.27 (2.085 against timing.out's 2.084
+   because the printed medians are rounded to 3 decimals), so the change does not touch these fits.
+
+2. G a missing empty check crashed the run. Fixed: Test133TraceBudget.cpp's ChooseEffects calls go through Chosen(), which
+   on Linux runs ChooseEffects in a child process (as Lesson 118's test does), sends the answer back through a pipe, and
+   turns a crash into this test's failure ("ChooseEffects crashed, signal 11. An effect with no options, indexed anyway?
+   Check for one before the loop."); a stand-in's exit 86 is passed on; on Windows it runs in the test process (said in
+   the comment and on the page; not run on Windows here). It also removes the unchecked "*ChooseEffects(...)" derefs:
+   mutations.out "predict: rays not in millions" went from 6 of 19 (a crash on an empty optional, 7 tests not run) to
+   12 of 19, every test run. "choose: empty effect allowed": 18 of 19, the test failing with the message above (run
+   with the output kept: "!crashed ... ChooseEffects crashed, signal 11").
+   Found on the way, for the course owner: the course's reporter (tests/TestMain.cpp) counts failed assertions only;
+   doctest's FAIL() reaches it as log_message, which it ignores, so a test whose only failure is a FAIL() is reported
+   as passing. Measured: my first version used FAIL() and the hanging "With room to spare" test came out "1 of 1
+   passing". No test in the course used FAIL() before (grep); mine now use REQUIRE_MESSAGE, with a comment saying why.
+
+3. G a counter that never carries hung the run. Fixed by the same child process: alarm(10) there, and a hang fails the
+   test with "ChooseEffects did not return within 10 seconds: an endless loop. Does the counter carry to the next
+   effect, and stop when the carry runs past the last?". New mutation "choose: the carry never moves on": CAUGHT, 12 of
+   19, every test run.
+
+4. G upto failed in the simulation (Lesson 80's timing test). Rerun: simulate.py every + run 133: steps 8, 9, 10 at 4, 7,
+   15 of 15; "upto exit 0", upto.txt "1160 of 1160 passing". For the course owner: Lesson 80's "A region times the work
+   between its begin and its end" failed once under load on 7 November (756529 ns for 4096 groups against 761260 for
+   one); it passed this time.
+
+5. E fixit 133a's answer took the dearer of equal quality. Fixed: fixed/Choose.hpp and page.md's answer keep the cheaper of
+   equal quality (bestMs); main.cpp checks it too (of equal quality, the cheapest) and prints the best's milliseconds;
+   page.md's text and hint 2 say so, and the answer's closing line names frame 2's 6 ms. Checked: verify_fixits.sh 133a
+   ok (broken FAIL on frame 1 only, fixed PASS with frame 2 "quality 5 in 6 ms"); the old answer against the new
+   main.cpp: "frame 2, 7 ms: quality 5 in 7 ms; the most that fits is 5, in 6 ms", FAIL (run in
+   /tmp/work-0/rev131/old133a); the page's answer block is the fixed file's code (diff).
+
+6. S "or more quality". Fixed: Step 10 item 3 says "more quality by more than 1e-9" and "fewer milliseconds (by more
+   than 1e-9)".
+
+7. S no picture of the counter. Fixed: diagrams.py counter(), shown in Step 10 after the greedy figure: the six
+   combinations of 3 x 2 options in the counter's order, where each carry happens, the line of code, and what a missing
+   k++ does. Rendered (playwright, 1100 px) and looked; build.sh 0 collisions.
+   Also: a why row "the empty check first" in Step 10, and the mutation sentence: "Of 22 small changes ..., all 22 were
+   caught" (mutations.out: 22 CAUGHT lines after "unchanged", 0 MISSED).
+
+Checks run after all changes
+- python3 renders/mutations.py COURSE: unchanged 19 of 19; 22 of 22 CAUGHT (mutations.out, .err).
+- simulate.py every, then run 133: 4, 7, 15 of 15; upto exit 0 (1160 of 1160).
+- bash lessonkit/build.sh 133: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 flagged, signatures all
+  found, test titles up to date; no term links.
+- verify_fixits.sh 132a (warm-up) and 133a: ok.

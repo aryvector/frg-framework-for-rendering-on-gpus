@@ -1,0 +1,48 @@
+the plan: 5 barriers, before steps 1 2 4 5 6
+1. the plan: 0 problems
+2. the ray tracing stage in place of the fragment stage: 2 problems
+    step 2 (TraceFromFragment) reads the top level after step 1 (BuildTlas): it runs
+      in FRAGMENT_SHADER, which no barrier between them names
+    step 6 (TraceFromFragment) reads the top level after step 5 (BuildTlas): it runs
+      in FRAGMENT_SHADER, which no barrier between them names
+3. SHADER_READ in place of ACCELERATION_STRUCTURE_READ for the traces: 4 problems
+    step 2 (TraceFromFragment) reads the top level after step 1 (BuildTlas): the
+      barrier has the stages but not the access, ACCELERATION_STRUCTURE_WRITE to
+      ACCELERATION_STRUCTURE_READ
+    step 3 (TraceFromCompute) reads the top level after step 1 (BuildTlas): the
+      barrier has the stages but not the access, ACCELERATION_STRUCTURE_WRITE to
+      ACCELERATION_STRUCTURE_READ
+    step 6 (TraceFromFragment) reads the top level after step 5 (BuildTlas): the
+      barrier has the stages but not the access, ACCELERATION_STRUCTURE_WRITE to
+      ACCELERATION_STRUCTURE_READ
+    step 7 (TraceFromCompute) reads the top level after step 5 (BuildTlas): the
+      barrier has the stages but not the access, ACCELERATION_STRUCTURE_WRITE to
+      ACCELERATION_STRUCTURE_READ
+4. the rebuild not waiting for the traces before it: 2 problems
+    step 5 (BuildTlas) rewrites the top level after step 2 (TraceFromFragment), but no
+      barrier between them waits for FRAGMENT_SHADER
+    step 5 (BuildTlas) rewrites the top level after step 3 (TraceFromCompute), but no
+      barrier between them waits for COMPUTE_SHADER
+5. no barriers at all: 11 problems
+    step 1 (BuildTlas) reads the instance buffer after step 0 (WriteInstances), with
+      no barrier between them
+    step 2 (TraceFromFragment) reads the top level after step 1 (BuildTlas), with no
+      barrier between them
+    step 3 (TraceFromCompute) reads the top level after step 1 (BuildTlas), with no
+      barrier between them
+    step 4 (WriteInstances) rewrites the instance buffer after step 1 (BuildTlas),
+      with no barrier between them
+    step 4 (WriteInstances) rewrites the instance buffer after step 0
+      (WriteInstances), with no barrier between them
+    step 5 (BuildTlas) reads the instance buffer after step 4 (WriteInstances), with
+      no barrier between them
+    step 5 (BuildTlas) rewrites the top level after step 2 (TraceFromFragment), with
+      no barrier between them
+    step 5 (BuildTlas) rewrites the top level after step 3 (TraceFromCompute), with no
+      barrier between them
+    step 5 (BuildTlas) rewrites the top level after step 1 (BuildTlas), with no
+      barrier between them
+    step 6 (TraceFromFragment) reads the top level after step 5 (BuildTlas), with no
+      barrier between them
+    step 7 (TraceFromCompute) reads the top level after step 5 (BuildTlas), with no
+      barrier between them

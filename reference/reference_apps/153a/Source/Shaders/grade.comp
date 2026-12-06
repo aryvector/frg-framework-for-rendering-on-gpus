@@ -1,0 +1,26 @@
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_KHR_shader_subgroup_basic : require
+// The emulated path: the same C = A x B as grade_coop.comp, one 16 x 16 tile of C a subgroup, with no cooperative
+// matrices. The subgroup's lanes share the tile's 256 elements out: lane i takes elements i, i + S, i + 2S, ...,
+// S the subgroup's size, read, never assumed. Each element is 16 products of halves, each exact in fp32, summed in fp32.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Features { float16_t a[]; };   // A: 65,536 rows of 16
+layout(set = 0, binding = 1, std430) readonly buffer Looks { float16_t b[]; };      // B: 16 x 16
+layout(set = 0, binding = 2, std430) writeonly buffer Graded { float c[]; };        // C: 65,536 rows of 16
+
+void main()
+{
+    const uint tile = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;   // rows 16 tile to 16 tile + 15
+    if (tile >= 4096u)
+        return;
+    for (uint e = gl_SubgroupInvocationID; e < 256u; e += gl_SubgroupSize)
+    {
+        const uint row = tile * 16u + e / 16u, column = e % 16u;
+        float sum = 0.0;
+        for (uint k = 0u; k < 16u; ++k)
+            sum += float(a[row * 16u + k]) * float(b[k * 16u + column]);
+        c[row * 16u + column] = sum;
+    }
+}

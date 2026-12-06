@@ -1,0 +1,105 @@
+
+Lesson 78 · Robustness and null descriptors
+
+  FAILED   Null descriptors alone need the extension, and not robustBufferAccess
+           p->nullDescriptor
+             got: false
+           p->needsRobustness2
+             got: false
+
+           Why this matters
+             A null descriptor's reads and writes are defined without
+             robustness: "Accesses to null descriptors have well-defined
+             behavior, and do not rely on robustness."
+
+           Hint
+             needsRobustness2 for robustBufferAccess2, robustImageAccess2 or
+             nullDescriptor.
+
+  FAILED   A feature the device lacks is refused, every one named
+           p.GetError().Detail() == "the device lacks robustBufferAccess2, nullDescriptor"
+             got: the device lacks robustBufferAccess2 == the device lacks robustBufferAccess2, nullDescriptor
+
+           Why this matters
+             A device asked for a feature it lacks is not made: vkCreateDevice
+             fails. Refused here, the program learns which, all at once, and
+             can ask for less.
+
+           Hint
+             FeatureUnsupported, "the device lacks " and the names in the
+             plan's order, joined by ", ".
+
+  FAILED   On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0
+           r[i] == i + 1u
+             got: 4008636142 == 1
+           r[i] == i + 1u
+             got: 4008636142 == 2
+           r[i] == i + 1u
+             got: 4008636142 == 3
+           r[i] == i + 1u
+             got: 4008636142 == 4
+           past == 28u
+             got: 0 == 28
+             0 of the 28 words past the range read as 0
+           empty == 32u
+             got: 0 == 32
+             0 of the 32 words of the null descriptor read as 0
+           r[64] == 4u
+             got: 4008636142 == 4
+             length() of a range of 16 bytes was 4008636142
+           r[65] == 0u
+             got: 4008636142 == 0
+             length() of a null descriptor was 4008636142
+           (watch).New() == 0u
+             got: 4 == 0
+             the validation layer reported 4 error(s) during this test; the
+             last: vkCmdDispatch(): the descriptor [VkDescriptorSet
+             0x90000000009, Set 0, Binding 1, Index 0, variable "outBuf"] is
+             being used in dispatch but has never been updated via
+             vkUpdateDescriptorSets() or a similar call.
+The Vulkan spec
+             states: Descriptors in each bound descriptor set, specified via
+             vkCmdBindDescriptorSets, must be valid if they are accessed as
+             described by descriptor validity by the VkPipeline bound to the
+             pipeline bind point used by this command and the bound VkPipeline
+             was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT
+             (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-v
+             kCmdDispatch-None-08114)
+
+           Why this matters
+             Lesson 78 measured the course's GPU without robustness reading
+             past the range what was in the buffer. A device made with the plan
+             must give zeros and drop the writes, and the layer must accept the
+             null descriptor.
+
+           Hint
+             PlanRobustness for bufferAccess2 and nullDescriptor;
+             ApplyRobustness into the device's builder; a range of 16 bytes of
+             a 128-byte buffer, and a NullBufferInfo.
+
+
+craft
+
+
+  16 of 19 passing.
+  For file, line and expression detail:  ./TestEngine.sh 78 verbose
+
+00:20:34.887  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+00:20:34.889  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+00:20:34.926  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+00:20:34.964  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+00:20:34.966  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+00:20:35.007  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+00:20:35.081  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+00:20:35.083  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+00:20:35.114  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 1 extension, queue family 0  refimpl.cpp:5836
+00:20:35.114  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+00:20:35.115  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+00:20:35.120  ERROR    Validation        vkUpdateDescriptorSets(): pDescriptorWrites[2].pBufferInfo[0].buffer is VK_NULL_HANDLE, and descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER.  refimpl.cpp:5469
+                                         The Vulkan spec states: If the nullDescriptor feature is not enabled, buffer must not be VK_NULL_HANDLE (https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html#VUID-VkDescriptorBufferInfo-buffer-02998)
+00:20:35.123  ERROR    Validation        vkCmdDispatch(): the descriptor [VkDescriptorSet 0x90000000009, Set 0, Binding 2, Index 0, variable "empty"] is being used in dispatch but has never been updated via vkUpdateDescriptorSets() or a similar call.  refimpl.cpp:5469
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+00:20:35.125  ERROR    Validation        vkCmdDispatch(): the descriptor [VkDescriptorSet 0x90000000009, Set 0, Binding 0, Index 0, variable "data"] is being used in dispatch but has never been updated via vkUpdateDescriptorSets() or a similar call.  refimpl.cpp:5469
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+00:20:35.125  ERROR    Validation        vkCmdDispatch(): the descriptor [VkDescriptorSet 0x90000000009, Set 0, Binding 1, Index 0, variable "outBuf"] is being used in dispatch but has never been updated via vkUpdateDescriptorSets() or a similar call.  refimpl.cpp:5469
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)

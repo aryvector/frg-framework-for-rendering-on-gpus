@@ -1,0 +1,274 @@
+lesson: 14
+title: Shader optimisation
+emoji: ⚡
+kind: Shader
+time: about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then two edits, each measured.
+
+# Warm-up
+
+One fixit from Lesson 12, about ten minutes. It is a colleague's two-colour sign: before you open a hint, work out by
+hand what its `step` gives on the left of the sign.
+
+@fixit 12a
+
+# Before you start
+
+@outcome
+How to find out what makes a shader slow before changing anything: measure, change one thing, measure again. What the
+compiler already does for you, so that some hand "optimisations" change nothing at all; and what only you know about a
+shader, which is where the real gains are. Then a colleague's 64-light shader made many times faster on the course's
+GPU, with its picture unchanged to within one level of 255. The nine checks in `shader-specs/lesson14.spec` passing,
+and `--bench` showing the difference.
+
+**Time:** about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then two edits, each
+measured.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Measure first {background}
+
+A colleague's shader draws 64 small coloured lights on an 8 by 8 grid, and it is slow. Step 7 has it in full; for each
+pixel it adds up all 64 lights, each one a colour times `exp(-dot(d, d) * 800.0)`, the soft falloff of Lesson 13.
+
+The first move is not to change it. A guess about what is slow is often wrong, and a change made on a wrong guess
+costs time and proves nothing. So the first move is to measure, and `shadertool` can time a shader:
+
+```
+shadertool.bat --file yours.frag --headless --size 1024 1024 --frames 20 --bench
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, here and below.)
+
+`--bench` times every frame on the CPU's clock, from handing the frame to the GPU to the GPU saying it is done, and
+prints the times. On the course's machine, for the colleague's shader:
+
+@terminal renders/make.out 2-4
+
+Three things to read there. Frame 1 is slower, and is left out of the rest: it can include the driver compiling the
+shader. The median is the number to compare, because a single frame can be held up by anything else the machine is
+doing. And the numbers belong to this machine: the course's GPU is a software one, lavapipe, running on the CPU, so a
+hardware GPU's times are entirely different and were not measured here. What carries over is the method.
+
+## Step 2 · One change at a time {background}
+
+A shader's time is limited by one thing more than any other, and the kinds are few:
+
+| What limits it | What its time follows | Seen in |
+|---|---|---|
+| arithmetic | how many instructions each pixel runs | this lesson |
+| memory bandwidth | how many bytes it reads | textures, from Lesson 26 |
+| waiting for memory | how long reads take, against how many waves can wait together | Lesson 13 |
+| divergence | how the pixels are arranged, not how many there are | Lesson 12 |
+
+The colleague's shader reads no memory at all: no texture, no buffer. It has no `if`. So it can only be arithmetic, and
+the question becomes which arithmetic. To find out, change one thing, measure, and put it back. Each of these changes
+the picture, so none of them is a fix: they are questions, asked of the clock. Measured three times each:
+
+@figure costs
+
+- **32 lights instead of 64** takes about half the time: the cost is per light, for every pixel.
+- **Without `exp`**, with a cheaper falloff in its place: no clear change. The `exp` is a small part of the cost, too
+  small to see against the variation between runs.
+- **Without the colour's `cos`**, one fixed colour for every light: about 60 to 65 per cent of the time is gone. The
+  colour, `0.5 + 0.5 * cos(...)` on three channels, computed again for every light at every pixel, is most of the cost.
+- **Only the 64 distances**, with nothing else: 37 to 41 ms. Just visiting 64 lights at every pixel costs that much.
+
+The `exp` looks like the expensive call; on this machine it is the colour. On a hardware GPU the balance between them
+will be different, and was not measured here; the habit of asking the clock does not change.
+
+## Step 3 · What the compiler already does {background}
+
+A change that looks faster may do nothing at all, because the compiler made it already. In the colleague's shader the
+centre of each light is `(vec2(i % 8, i / 8) + 0.5) / 8.0`. Multiplying is cheaper than dividing, so `* 0.125` looks
+like a free win. Measured (the last bar of Step 2's figure), it is the same time, and Lesson 13's way of reading
+lavapipe's machine code says why: the two shaders compile to exactly the same machine code.
+
+Dividing by 8 and multiplying by 0.125 give exactly the same result for every number, because 8 is a power of two, so
+the change is safe for any compiler. Two one-line shaders, `x / 3.0` and `x / 8.0`, counted in the same way: lavapipe
+keeps a division for `x / 3.0` (`vdivps`, one), where `x * (1.0 / 3.0)` can round differently, and has none for
+`x / 8.0`. That is lavapipe's choice, not a rule: Vulkan allows a driver to rearrange floating-point arithmetic, and
+gives division some error to spare (2.5 ULP, units in the last place, in single precision), so another driver may well
+turn `x / 3.0` into a multiply. (Both are in the Vulkan specification's appendix "Vulkan Environment for SPIR-V":
+"Evaluation of Expressions" for the rearranging, "Precision of Individual Operations" for `OpFDiv`, the division.) Only the compiled code shows what a given driver did.
+
+So the rule is to measure the code before the clock. Lesson 13, Step 5 compared machine code, and Lesson 20 reads
+compiled shaders in detail. A change whose code comes out the same cannot change the time.
+
+## Step 4 · What only you know {background}
+
+A compiler may rearrange the arithmetic, but it may not leave work out because its result is small: that would change
+what the shader asked for. You know things about this shader that it cannot:
+
+- **A far light adds almost nothing.** Where `dot(d, d)` is above 0.008, a light's `exp(-dot(d, d) * 800.0)` is below
+  `exp(-6.4)`, about 1/600, under half of one level of 255. Leaving such lights out changes a pixel only where its value
+  was within that much of a rounding boundary.
+- **The lights sit on a grid.** The centre of light `i` is at a known place, so for any pixel you can say which lights
+  are near without looking at the others.
+
+The first can be used with an `if`: work out the distance, and only when it is under the limit, compute the colour and
+the `exp`. Measured, that is about three times faster: 66 to 69 ms, and over the 320 by 200 picture it changes 7,614
+of the 64,000 pixels, 12 per cent of them, each by one level of 255. The second goes further. In grid units, light
+centres sit on whole numbers, and only the four round the pixel are near enough to matter:
+
+@figure grid
+
+Visiting only those four, the picture takes 11 to 14 ms against the colleague's 189 to 199: between 14 and 18
+times faster across these runs. Compared over the whole 320 by 200 picture the checks draw, 10 pixels of 64,000 differ
+from the colleague's, by one level of 255.
+
+## Step 5 · The part you cannot change {background}
+
+Why did the `if` give only about three times? Because it removes work inside the loop, never the loop. Every pixel still
+works out the distance to all 64 lights before deciding to skip, and Step 2 measured that alone at 37 to 41 ms:
+
+@figure amdahl
+
+This is {{Amdahl's law|amdahl|Amdahl's law|Speeding up one part of the time can never bring the whole below the time of the parts left as they were.}}: speeding up one part of the time can never take you below the parts you did not touch. If a
+fraction p of the time is made free, the whole can become at most 1 / (1 - p) times faster. Here, everything but the
+visiting is at most the 189 to 199 ms less the 37 to 41, so the `if`'s best possible is about five times; it got about
+three. Visiting four lights instead of 64 removes most of the visiting itself, which is why it goes so much further.
+
+So before speeding a part up, measure what it is worth: a part that is a fifth of the time can never give more than a
+fifth back.
+
+# Part 2 · Where the code goes
+
+## Step 6 · The task {background}
+
+**Write the colleague's shader and measure it, then draw the same picture, to within one level of 255, by visiting only the four lights round each
+pixel, and measure again.** Light `i`, for `i` from 0 to 63, sits in grid cell `(i % 8, i / 8)`, with its centre at
+`(vec2(i % 8, i / 8) + 0.5) / 8.0` of the picture, colour `0.5 + 0.5 * cos(6.2831853 * (float(i) / 64.0 + vec3(0.0,
+0.33, 0.67)))`, and brightness `exp(-dot(d, d) * 800.0)`.
+
+The checks draw the picture 320 by 200 and read nine pixels: three lights' centres, one pixel between two lights in a
+row and one between two in a column, and one beside each edge of the picture, where a light outside the grid would
+show. They cannot time a shader; `--bench`
+is how you measure its speed, before and after.
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson14.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.)
+
+# Part 3 · Build it
+
+## Step 7 · The colleague's shader, measured {quick}
+
+@write
+1. `#version 450` on the first line, `layout(location = 0) out vec4 out_color;` and Lesson 04's push-constant block,
+   all of it, in order.
+2. In `main`: `vec2 uv = gl_FragCoord.xy / pc.u_resolution;` and `vec3 sum = vec3(0.0);`.
+3. A loop, `for (int i = 0; i < 64; ++i)`, holding: `vec2 centre = (vec2(i % 8, i / 8) + 0.5) / 8.0;`, then `vec2 d
+   = uv - centre;`, then `vec3 colour = 0.5 + 0.5 * cos(6.2831853 * (float(i) / 64.0 + vec3(0.0, 0.33, 0.67)));`,
+   then `sum += colour * exp(-dot(d, d) * 800.0);`.
+4. After the loop: `out_color = vec4(sum, 1.0);`.
+5. Measure it: `shadertool.bat --file yours.frag --headless --size 1024 1024 --frames 20 --bench`, and write the
+   median down.
+
+@why
+`vec2(i % 8, i / 8)` | light `i`'s cell: its column is the remainder after dividing by 8, its row the whole number of eights. `vec2(...)` turns the two `int`s into `float`s.
+`+ 0.5) / 8.0` | the middle of the cell, as a fraction of the picture: cell 0 spans 0 to 1/8, its middle is 0.0625.
+`0.5 + 0.5 * cos(...)` | a cosine runs from -1 to 1, so this runs from 0 to 1. The three channels are about a third of a turn apart (0, 0.33, 0.67), so the colour walks round the hues as `i` goes from 0 to 63.
+`exp(-dot(d, d) * 800.0)` | Lesson 13's soft falloff, narrower: at a distance of 0.05 it is `exp(-2.0)`, about 0.14.
+the median written down | the number the next step is measured against. A change measured against a number remembered is not measured.
+
+@seen All nine pass: the checks' values were read from Step 8's shader, and this one draws the same at every pixel they read. The checks cannot see the time; on the course's machine, the median was 181 ms in Step 1's run, and 189 to 199 ms in three more.
+
+@mine
+
+## Step 8 · Only the four lights round the pixel {think}
+
+@write
+1. In place of Step 7's loop, first two lines: `vec2 grid = uv * 8.0 - 0.5;` and `ivec2 corner = ivec2(floor(grid));`.
+2. Then a loop over the four corners, `for (int k = 0; k < 4; ++k)`, holding:
+    1. `ivec2 c = corner + ivec2(k % 2, k / 2);`, this corner's cell.
+    2. `if (c.x < 0 || c.y < 0 || c.x > 7 || c.y > 7) continue;`: no light outside the grid.
+    3. `int i = c.y * 8 + c.x;`, the light's index, then `vec2 centre = (vec2(c) + 0.5) / 8.0;`.
+    4. `d`, `colour` and `sum +=` as in Step 7.
+3. Measure it again, as in Step 7, and compare the medians.
+
+What the loop visits, for a pixel in the middle of the grid and for one at its edge:
+
+@figure edge
+
+@why
+`uv * 8.0 - 0.5` | in grid units each cell is 1 wide, and the `- 0.5` [[moves]] every light centre onto a whole number: light (x, y) is at exactly (x, y).
+`floor(grid)` | the centre with the smaller x and y next to the pixel. With centres on whole numbers, the pixel sits in the square four of them make: the four lights round it. (Near one corner of its square, a light outside the square can be nearer than the square's far corner; it is still a whole cell away in x or in y, as the row "the other 60 left out" says.) `ivec2(grid)` alone would round towards zero: -0.3, for a pixel near the left edge, becomes 0, not -1, so the loop visits cells 0 and 1 instead of -1 and 0. Here that happens to change no pixel, measured, because cell -1 has no light and cell 1 is more than a cell away; `floor` is what "the centre with the smaller x and y" means, for negative numbers too, so write it.
+`ivec2(k % 2, k / 2)` | k = 0, 1, 2, 3 gives (0, 0), (1, 0), (0, 1), (1, 1): the four corners of the square, in one short loop.
+the other 60 left out | every other centre is at least one cell away in x or in y, 0.125 of the picture, where a light adds `exp(-12.5)`, under 0.000004 (Step 4's figure).
+`continue` outside the grid | at the picture's edge a corner can be cell -1 or cell 8, where the colleague's shader has no light. Clamping the cell instead would count the edge light twice, or four times in a corner of the picture; seven of the nine checks catch it.
+`c.y * 8 + c.x` | the same index the 64-light loop gave the light in that cell, so the same colour.
+an `if` that is fine here | the cells outside the grid are only round the picture's edge, so neighbouring pixels nearly always take the `continue` together, or not at all (Lesson 12).
+
+@seen All nine pass, with the same picture as Step 7's to within one level of 255. And the time, on the course's machine:
+
+@terminal renders/make.out 5-7
+
+@mine
+
+# Run the checks
+
+## Step 9 · Run the checks, and the clock {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson14.spec --verbose
+shadertool.bat --file yours.frag --headless --size 1024 1024 --frames 20 --bench
+```
+
+@tests
+Light 0, top left, is where it was | pixel (19, 12) is rgb(255, 66, 66) within 3
+Light 63, bottom right, is there too | pixel (299, 187) is rgb(254, 77, 55) within 3
+A light in the middle keeps its own colour | pixel (179, 87), light 28, is rgb(10, 141, 227) within 3
+Between two lights, both still add | pixel (42, 12) is rgb(28, 6, 8) within 3
+Between two lights in a column, both add too | pixel (19, 26) is rgb(24, 2, 16) within 3
+No light beyond the left edge | pixel (2, 12) is rgb(23, 6, 6) within 3
+No light beyond the top edge | pixel (19, 1) is rgb(23, 6, 6) within 3
+No light beyond the right edge | pixel (317, 187) is rgb(23, 7, 5) within 3
+No light beyond the bottom edge | pixel (19, 198) is rgb(19, 14, 0) within 3
+
+**Done when** all nine pass, and you have both medians written down. The colleague's shader passes all nine too:
+the checks are there to prove the faster one draws the same picture, to within a level, and the clock is there to prove it is faster.
+Measure at 1024 by 1024, as written: a shader with its size written in, such as `gl_FragCoord.xy / vec2(320.0,
+200.0)`, passes the checks, which draw at 320 by 200, but draws something else at 1024, and its time then measures
+different work. On
+the course's machine the second was between 14 and 18 times faster; on a hardware GPU the ratio will differ, and was
+not measured here.
+
+@box At work
+A performance number is worth having only with what was held fixed beside it: the picture size, the number of frames,
+which statistic (the median here), the driver and the machine. A change claimed to make something faster comes with
+the before and after, measured the same way, and the size of the variation between runs: here, 181 to 199 ms over the
+four runs of one shader on this page, so a change of 5 ms would have meant nothing. When two drivers, or two versions of a compiler, are compared on
+one shader, the same rule holds: change one thing, and measure it the same way every time.
+@end
+
+# Going deeper
+
+@details An if around a little work may not be a branch at all
+The `if` of Step 4 put the colour and the `exp` both inside it. Putting only the `exp` inside, and leaving the colour
+outside, gives the same picture. glslang compiled both versions with a branch (`OpSelectionMerge` and a second
+`OpBranchConditional`, against the colleague's one, for the loop), but lavapipe then compiled the `exp`-only version
+without a jump: its machine code has the same five jumps as the colleague's shader, where the version with both inside
+has seven. Without a jump, the `exp` is worked out for every pixel and the result kept or dropped, so that `if` cannot
+skip any work. Whether an `if` becomes a jump is the driver's choice, one level below the SPIR-V of Lesson 12, Step 5,
+and only the machine code shows it.
+@end
+
+@details How the times were made
+Every time on this page is from `shadertool.sh --headless --size 1024 1024 --frames 20 --bench` on the course's machine
+(two cores, lavapipe), taking the median of frames 2 to 20: three runs of each shader, plus the one run of the
+colleague's shader and of the faster one shown in Steps 1 and 8. `--bench` reads the CPU's clock
+around each frame's submit and the wait for it to finish; it does not see the GPU's own clock. Lesson 80 measures time
+on the GPU itself, with timestamp queries.
+@end
+
+# Where this shows up next
+
+- [Lesson 20](lesson:20) reads compiled shaders in detail, so that you can see, before timing, whether a change
+  changed anything.
+- [Lesson 80](lesson:80) measures GPU time from inside the GPU, with timestamp queries.

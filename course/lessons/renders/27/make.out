@@ -1,0 +1,54 @@
+== where (0, 0) is: uv = v_uv, 80 x 80, 10 pixels a texel; the texel (column,row) read
+  top-left pixel     (5, 5): texel 0,0
+  top-right pixel    (75, 5): texel 7,0
+  bottom-left pixel  (5, 75): texel 0,7
+  the same with uv.y = 1 - uv.y (a coordinate made for a bottom-left origin):
+  top-left pixel     (5, 5): texel 0,7
+  bottom-left pixel  (5, 75): texel 0,0
+== the five modes: s from -1 to 2 across 240 pixels; the column read every 10 pixels
+  repeat       0 1 2 3 4 5 6 7 | 0 1 2 3 4 5 6 7 | 0 1 2 3 4 5 6 7
+  mirror       7 6 5 4 3 2 1 0 | 0 1 2 3 4 5 6 7 | 7 6 5 4 3 2 1 0
+  clamp        0 0 0 0 0 0 0 0 | 0 1 2 3 4 5 6 7 | 7 7 7 7 7 7 7 7
+  border       - - - - - - - - | 0 1 2 3 4 5 6 7 | - - - - - - - -
+  mirrorclamp  7 6 5 4 3 2 1 0 | 0 1 2 3 4 5 6 7 | 7 7 7 7 7 7 7 7
+== nearest at the edges between texels: s = k / 8 exactly, t = 0.5 / 8; column read
+  repeat  k=0: 0  k=1: 1  k=2: 2  k=3: 3  k=4: 4  k=5: 5  k=6: 6  k=7: 7  k=8: 0
+  clamp   k=0: 0  k=1: 1  k=2: 2  k=3: 3  k=4: 4  k=5: 5  k=6: 6  k=7: 7  k=8: 7
+== linear, row 0: s at a centre, (i + 0.5) / 8, or at an edge, i / 8; the red read
+  centre of column 0: red 16   (column 0 is 16)
+  edge 1/8, between 0 and 1: red 32   (16 and 48: halfway is 32)
+  centre of column 3: red 112   (column 3 is 112)
+  edge 4/8, between 3 and 4: red 128   (112 and 144: halfway is 128)
+  s = 0 exactly, repeat: red 128
+  s = 0 exactly, clamp : red 16
+== % and mod of a negative number at run time (from gl_FragCoord, so not folded)
+  i = -1:  i % 8 = 7   mod(float(i), 8.0) = 7
+== i from -9 to 9: i % 8 on the course's compiler and GPU, and the lesson's Repeat
+  i         -9  -8  -7  -6  -5  -4  -3  -2  -1   0   1   2   3   4   5   6   7   8   9
+  i % 8      7   0   1   2   3   4   5   6   7   0   1   2   3   4   5   6   7   0   1
+  Repeat     7   0   1   2   3   4   5   6   7   0   1   2   3   4   5   6   7   0   1
+== textureSize(u_tex, 0): (8, 8)
+== texelFetch outside the image (Vulkan 1.3: an invalid texel, value undefined); RGBA:
+  shadertool exit 0 (--strict: non-zero on any validation error)
+  c = -1: (0, 0, 0, 0)
+  c =  0: (16, 16, 96, 255)
+  c =  7: (240, 16, 96, 255)
+  c =  8: (0, 0, 0, 0)
+== what glslang makes of i % 8 and mod(float(i), 8.0) (spirv-dis of the -1 % 8 shader)
+  %24 = OpSMod %int %22 %int_8
+  %30 = OpFMod %float %28 %float_8
+== branches in the answer's SPIR-V (step-12.frag): OpBranchConditional 2, OpSelect 0
+== the answer against texture() with REPEAT across, MIRRORED_REPEAT down, 240 x 240
+  pixels that differ: 0 of 57600
+== two wraps that go wrong further out (n = 8): the checks, and i = -17 and 24
+  A: Repeat as  i < 0 ? i + n : i % n
+  B: MirroredRepeat as  i < 0 ? -(1 + i) : (i >= n ? 2 * n - 1 - i : i)
+  each as the only change to shaders/step-12.frag, against shader-specs/lesson27.spec and lesson27-far.spec:
+  A  16 of 16 passing     0 of 4 passing
+  B  16 of 16 passing     0 of 4 passing
+  i                              -17   24
+  Repeat, the lesson's             7    0
+  A                               -9    0
+  MirroredRepeat, the lesson's     0    7
+  B                               16   -9
+== validation layer: 1.4.357 (VkLayer_khronos_validation.json, the Vulkan SDK's)

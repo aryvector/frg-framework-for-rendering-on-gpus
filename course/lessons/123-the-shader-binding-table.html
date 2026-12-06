@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>123. Engine: The shader binding table — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 123: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 123 · The shader binding table</p>
+<p class="rail-sub">Part 5 · Chapter 2 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Four regions, one formula</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: the table as planned</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: the record offsets, and the stride the trace counts in</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: three rules the picture does not show</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: records closer together than a handle</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">The limits and the regions</span><span class="count">2/20</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The plan</span><span class="count">8/20</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The check</span><span class="count">17/20</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Filling</span><span class="count">20/20</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 123 · Part 5 · Chapter 2 · Session 5</span></div>
+<div class="eyebrow">Part 5 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🗂️</span>Engine: The shader binding table</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 122, about ten minutes. A colleague's boxes cut every sphere down. Before you open a hint, say how
+far from its centre a sphere of radius <code>r</code> reaches along x.</p>
+<div id="fixit-122a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 122a: The spheres are cut to their boxes</strong><span class="fixit-who">a colleague's boxes</span></div>
+<p>A colleague's <code>Boxes.hpp</code> makes Lesson 122's box geometry: <code>BoxAround</code> gives the box around a sphere, as the six floats
+of a <code>VkAabbPositionsKHR</code>. With its boxes in the bottom level, every sphere is cut down to its box. <code>main.cpp</code> asks
+<code>BoxAround</code> for the lesson's three spheres, at their object-space centres (Lesson 122, Step 2), and passes when each box holds the six points of its sphere that lie
+furthest along each axis: the centre less and plus the radius on x, y and z. It needs no engine. Fix <code>Boxes.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 122a · The spheres are cut to their boxes
+
+[1/3] building
+[2/3] running
+
+sphere 0, radius 0.28: box 0.28 wide; of its six furthest points, 6 outside
+sphere 1, radius 0.28: box 0.28 wide; of its six furthest points, 6 outside
+sphere 2, radius 0.33: box 0.33 wide; of its six furthest points, 6 outside
+FAIL: 18 points of the spheres lie outside their boxes
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every box is as wide as its sphere's radius, not its diameter, and all six of each sphere's furthest points lie outside it.</p><p>Run it from the course folder: <code>FixIt.bat 122a</code> on Windows, <code>./FixIt.sh 122a</code> on Linux. The code is in <code>fixit/122a-spheres-cut-to-boxes</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 122, Step 4: the intersection shader runs only for a ray that enters a box. How far from its centre does a
+sphere reach on each axis?</p></details><details><summary>Hint 2: what it means</summary><p>A sphere reaches its radius from the centre on every side, so its box runs from the centre less the radius to the
+centre plus the radius: as wide as the diameter. The colleague takes half the radius on each side, a box as wide as the
+radius: the kind of mistake Step 4 measured, a box smaller than its sphere (there, 60 per cent of the radius). Rays
+that miss the box never ask the shader.</p></details><details><summary>Answer</summary><pre><code>    return {x - r, y - r, z - r, x + r, y + r, z + r};
+</code></pre>
+<p>Each box is now twice the radius wide, and the six points at the centre less and plus the radius on each axis lie on
+its faces, inside it.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 123 · The shader binding table
+
+  20 of 20 passing.</code></pre></div>
+<p>The shader binding table, laid out by the device's own rules: its four limits read, the regions planned, the plan checked
+at the address it will live at, each group's handle written into its record, and the regions handed to the trace.
+Measured first, on the course's GPU: Lesson 114's three arrows, each drawn by its own hit group, chosen by the instance's
+record offset, then the table changed one way at a time. Then <code>ShaderBindingTable.cpp</code>, in four steps.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l123-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="160" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="90.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="90.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the table, measured</text>
+  <line x1="171" y1="47" x2="179" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-route)"/>
+  <rect x="180" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="220.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="220.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="261" y1="47" x2="269" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-route)"/>
+  <rect x="270" y="22" width="110" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="325.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 8</text>
+  <text x="325.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">limits, regions</text>
+  <line x1="381" y1="47" x2="389" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-route)"/>
+  <rect x="390" y="22" width="80" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="430.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="430.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the plan</text>
+  <line x1="471" y1="47" x2="479" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-route)"/>
+  <rect x="480" y="22" width="80" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="520.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="520.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the check</text>
+  <line x1="561" y1="47" x2="569" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-route)"/>
+  <rect x="570" y="22" width="80" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="610.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="610.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">filling</text>
+  <line x1="651" y1="47" x2="659" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-route)"/>
+  <rect x="660" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="705.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
+  <text x="705.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run it</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Four regions, one formula">
+<h3><span class="num">Step 1</span>Four regions, one formula</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lessons 120 to 122 laid their tables out by hand, one or two records a region. The table is plain memory in a buffer made
+with the usage <code>VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR</code>, in four <strong>regions</strong>: ray generation, miss, hit and callable. Each region is what
+<code>vkCmdTraceRaysKHR</code> is given, a <code>VkStridedDeviceAddressRegionKHR</code>: a device address, a <strong>stride</strong> between its records,
+and a size in bytes. A <strong>record</strong> is a group's <span class="no-term">handle</span>, the bytes <code>vkGetRayTracingShaderGroupHandlesKHR</code> gives for it,
+then any data of your own.</p>
+<p>The trace finds a record by arithmetic. The ray generation region holds one record, "there is no indexing". A miss runs
+the record at the miss region's address plus its stride times the ray's miss index, as Lesson 120 measured. A hit runs
+the record at the hit region's address plus its stride times</p>
+<p><code>instanceShaderBindingTableRecordOffset + geometryIndex × sbtRecordStride + sbtRecordOffset</code></p>
+<p>the first term from the <span class="no-term">instance</span>, the 24-bit field Lesson 114's <code>MakeInstance</code> packs; the second from which geometry
+of the instance's bottom level was hit; the last two from the <code>traceRayEXT</code> call. This lesson uses the first: three
+<span class="no-term">instances</span> at record offsets 0, 1 and 2, each drawn by its own hit group.</p>
+<div class="fig"><!-- diagram:l123-table -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-table" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the table as planned here: handle 32 bytes, strides multiples of 16, regions on 32: bytes from its start</text>
+  <rect x="40.0" y="44" width="111.2" height="40" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.6" y="68.0" text-anchor="middle" font-size="11" fill="#44337A">ray gen</text>
+  <rect x="155.2" y="44" width="111.2" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="210.8" y="68.0" text-anchor="middle" font-size="11" fill="#2D3748">miss</text>
+  <rect x="270.4" y="44" width="111.2" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="326.0" y="68.0" text-anchor="middle" font-size="11" fill="#742A2A">hit 0</text>
+  <rect x="385.6" y="44" width="111.2" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="441.2" y="68.0" text-anchor="middle" font-size="11" fill="#1C4532">hit 1</text>
+  <rect x="500.8" y="44" width="111.2" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="556.4" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">hit 2</text>
+  <text x="40.0" y="100" text-anchor="start" font-size="10" fill="#718096">0</text>
+  <text x="155.2" y="100" text-anchor="start" font-size="10" fill="#718096">32</text>
+  <text x="270.4" y="100" text-anchor="start" font-size="10" fill="#718096">64</text>
+  <text x="385.6" y="100" text-anchor="start" font-size="10" fill="#718096">96</text>
+  <text x="500.8" y="100" text-anchor="start" font-size="10" fill="#718096">128</text>
+  <text x="616.0" y="100" text-anchor="start" font-size="10" fill="#718096">160</text>
+  <text x="40" y="124" text-anchor="start" font-size="11" fill="#2D3748">ray generation {0, 32, 32}, its size its stride: one record; miss {32, 32, 32}; hit {64, 32, 96}</text>
+  <text x="20" y="160" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">a ray that hits an instance reads the hit record at</text>
+  <text x="20" y="180" text-anchor="start" font-size="11" fill="#2D3748">hit start + stride x (instance offset + geometry index x sbtRecordStride + sbtRecordOffset)</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#718096">here one geometry and sbtRecordOffset 0: the record is the instance&#x27;s own offset</text>
+  <rect x="40" y="222" width="200" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="140.0" y="246.0" text-anchor="middle" font-size="11" fill="#742A2A">instance 0: offset 0</text>
+  <text x="140" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 64: the red hit group (group 2)</text>
+  <rect x="280" y="222" width="200" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="246.0" text-anchor="middle" font-size="11" fill="#1C4532">instance 1: offset 1</text>
+  <text x="380" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 96: the green hit group (group 3)</text>
+  <rect x="520" y="222" width="200" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="620.0" y="246.0" text-anchor="middle" font-size="11" fill="#1A365D">instance 2: offset 2</text>
+  <text x="620" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 128: the blue hit group (group 4)</text>
+</svg></div>
+<p>The rules the regions must keep are in the valid usage of <code>vkCmdTraceRaysKHR</code>: every region's address a multiple of
+<code>shaderGroupBaseAlignment</code>; every miss, hit and callable stride a multiple of <code>shaderGroupHandleAlignment</code> and at most
+<code>maxShaderGroupStride</code>; the ray generation region's size equal to its stride; and, in the indexing rules, "All data
+accessed must be less than pHitShaderBindingTable-&gt;size bytes from the base address".</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: the table as planned</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: the table as planned">
+<h3><span class="num">Step 2</span>Measured: the table as planned</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 114's three arrows through Lesson 120's camera and sky; five stages and five groups, ray generation, the sky miss,
+and three triangles hit groups that colour red, green and blue; the table laid out by the rules, the <span class="no-term">instances</span> at record
+offsets 0, 1 and 2 (<a href="renders/123/measure123.cpp"><code>renders/measure123.cpp</code></a>, run by <a href="renders/123/make.sh"><code>renders/make.sh</code></a>; measured with validation layer 1.4.357 on lavapipe
+(llvmpipe, a software GPU; Vulkan 1.4.318); everything it printed is in <a href="renders/123/make.out"><code>renders/make.out</code></a>, and the specification's
+words for each rule the layer named, once each, in <a href="renders/123/words.out"><code>renders/words.out</code></a>). Its messenger answers
+<code>VK_FALSE</code>, as the specification asks of an application: the layer reports what is wrong, and the trace still goes on
+to the GPU. So each case below shows what this GPU did with it; Step 4 ends with what changes under the course's
+tests. The messenger asks the layer for errors only, not warnings: "layer: nothing" in the output means the layer
+reported no error.</p>
+<pre><code>this GPU: handle 32 bytes, handle alignment 16, base alignment 32, stride limit 16384
+1. as planned: instances at records 0, 1 and 2
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 96}
+    red 93, green 90, blue 93; every other pixel 3820
+    layer: nothing</code></pre>
+<figure class="render"><img src="images/123-right.png" width="256" height="256" alt="The frame, four times as large: each arrow drawn by its own hit group."><figcaption>The frame, four times as large: each arrow drawn by its own hit group.</figcaption></figure>
+<p>This GPU's handle is 32 bytes, every miss, hit and callable stride is a multiple of 16, and regions start on multiples
+of 32. The plan: ray generation at 0, one record of 32; the miss region at 32; the hit region at 64, three records of
+32, to byte 160. The 276 arrow pixels are 93 red, 90 green and 93 blue.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the record offsets, and the stride the trace counts in</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: the record offsets, and the stride the trace counts in">
+<h3><span class="num">Step 3</span>Measured: the record offsets, and the stride the trace counts in</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>2. every instance at record 0
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 96}
+    red 276, green 0, blue 0; every other pixel 3820
+    layer: nothing
+3. the hit region traced at twice the stride it was written at
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 64, 192}
+    layer: VUID-VkStridedDeviceAddressRegionKHR-size-04631
+    red 93, green 0, blue 90; every other pixel 3913</code></pre>
+<figure class="render"><div class="row"><img src="images/123-zero.png" width="256" height="256" alt="Left: every instance at record 0. Right: the hit region traced at twice the stride it was written at."><img src="images/123-twice.png" width="256" height="256" alt="Left: every instance at record 0. Right: the hit region traced at twice the stride it was written at."></div><figcaption>Left: every instance at record 0. Right: the hit region traced at twice the stride it was written at.</figcaption></figure>
+<p>Every instance at record 0 ran the first hit group: 276 red pixels, and the layer reported no error. To Vulkan, three <span class="no-term">instances</span>
+sharing a hit group is an ordinary choice.</p>
+<div class="fig"><!-- diagram:l123-doubled -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-doubled" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">written at a stride of 32, traced at 64: record 1 is read where record 2 was written, record 2 past the end</text>
+  <text x="20" y="78" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">as written</text>
+  <rect x="100.0" y="54" width="92.0" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="146.0" y="78.0" text-anchor="middle" font-size="11" fill="#742A2A">hit 0</text>
+  <rect x="196.0" y="54" width="92.0" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="242.0" y="78.0" text-anchor="middle" font-size="11" fill="#1C4532">hit 1</text>
+  <rect x="292.0" y="54" width="92.0" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="338.0" y="78.0" text-anchor="middle" font-size="11" fill="#1A365D">hit 2</text>
+  <rect x="388.0" y="54" width="284.0" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="530.0" y="78.0" text-anchor="middle" font-size="11" fill="#2D3748">past the table</text>
+  <text x="100.0" y="110" text-anchor="start" font-size="10" fill="#718096">64</text>
+  <text x="196.0" y="110" text-anchor="start" font-size="10" fill="#718096">96</text>
+  <text x="292.0" y="110" text-anchor="start" font-size="10" fill="#718096">128</text>
+  <text x="388.0" y="110" text-anchor="start" font-size="10" fill="#718096">160</text>
+  <text x="676.0" y="110" text-anchor="start" font-size="10" fill="#718096">256</text>
+  <text x="20" y="150" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">as read</text>
+  <line x1="104.0" y1="138" x2="104.0" y2="116" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-doubled)"/>
+  <text x="112.0" y="144" text-anchor="start" font-size="11" fill="#2D3748">offset 0 reads byte 64: hit 0, red</text>
+  <line x1="296.0" y1="160" x2="296.0" y2="116" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-doubled)"/>
+  <text x="304.0" y="166" text-anchor="start" font-size="11" fill="#2D3748">offset 1 reads byte 128: hit 2, blue</text>
+  <line x1="488.0" y1="182" x2="488.0" y2="116" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-doubled)"/>
+  <text x="496.0" y="188" text-anchor="start" font-size="11" fill="#2D3748">offset 2 reads byte 192: past the end</text>
+  <text x="20" y="236" text-anchor="start" font-size="11" fill="#2D3748">Measured: the green arrow drawn blue, the blue one gone to the sky; the layer reported the region past its buffer.</text>
+</svg></div>
+<p>Traced at twice the stride, the record offsets count in steps of 64: the second arrow read the third record and came out
+blue, all 90 of its pixels; the third read 192 bytes in, past the table, and its 93 pixels went to the sky. What lies
+there is not defined; this GPU ran no hit group for it. The layer reported the region the trace was given, 192 bytes
+from byte 64 of a buffer of 192: "The pHitShaderBindingTable-&gt;size (192) - 1 does not fit in any buffer", against the
+rule "all addresses between deviceAddress and deviceAddress + size - 1 must be in the buffer device address range of
+the same buffer" (<code>VUID-VkStridedDeviceAddressRegionKHR-size-04631</code>; layer 1.4.357, its whole message in
+<a href="renders/123/full.out"><code>renders/full.out</code></a>; the addresses in it are that run's). One description of the <span class="no-term">layout</span>, used to write the table
+and to trace it, keeps the two strides the same.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: three rules the picture does not show</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: three rules the picture does not show">
+<h3><span class="num">Step 4</span>Measured: three rules the picture does not show</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>4. the hit region's size one record, not three
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 32}
+    red 93, green 90, blue 93; every other pixel 3820
+    layer: nothing
+5. the ray generation region's size twice its stride
+    regions: ray generation {0, 32, 64}, miss {32, 32, 32}, hit {64, 32, 96}
+    layer: VUID-vkCmdTraceRaysKHR-size-04023
+    red 93, green 90, blue 93; every other pixel 3820
+6. the table placed 16 bytes past the base alignment
+    the table at 16 bytes past the base alignment
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 96}
+    layer: VUID-vkCmdTraceRaysKHR-pRayGenShaderBindingTable-03682
+    layer: VUID-vkCmdTraceRaysKHR-pMissShaderBindingTable-03685
+    layer: VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-03689
+    red 93, green 90, blue 93; every other pixel 3820
+    layer errors in all: 3</code></pre>
+<p>The hit region given to the trace as one record, not three: the picture was right, and the layer reported no error, though
+the second and third arrows read records past the region's size, which the specification's "must" forbids. The ray
+generation region's size twice its stride: right again, and the layer reported "pRaygenShaderBindingTable-&gt;size (64) is
+not equal to stride (32)", against the rule "The size member of pRayGenShaderBindingTable must be equal to its stride
+member" (<code>VUID-vkCmdTraceRaysKHR-size-04023</code>). The table placed 16 bytes past the base alignment: right again, and
+three VUIDs, one for each region with records, since each region's address is the table's plus its offset; for the miss
+region, "pMissShaderBindingTable-&gt;deviceAddress (0x...) must be aligned to
+VkPhysicalDeviceRayTracingPipelinePropertiesKHR::shaderGroupBaseAlignment (32)", the address a different one in every
+run (layer 1.4.357, <a href="renders/123/full.out"><code>renders/full.out</code></a>). A picture that is right proves none of these rules kept. A check of the
+<span class="no-term">layout</span> at its real address catches the last two. The first, a hit region shorter than the records the <span class="no-term">instances</span>
+use, depends on the <span class="no-term">instances</span>, which no <span class="no-term">layout</span> knows: the check has nothing to say of it, and filling refuses it
+when it is given the three hit groups the <span class="no-term">instances</span> use (Step 11). Both were run on the regions of cases 3 to 7 with the
+code this lesson ends with (<a href="renders/123/cases.cpp"><code>renders/cases.cpp</code></a>, <a href="renders/123/cases.out"><code>renders/cases.out</code></a>; plain arithmetic, no GPU).</p>
+<p>Under the course's tests, the messenger answers <code>VK_TRUE</code>, and then the layer stops the call it reported, so no driver is
+given it (<a href="108-device-lost-device-fault-and-debug-labels.html#step-3">Lesson 108</a>, Step 3, measured it for a submit and for a recorded command). The same program run that way (<code>STOP=1</code>;
+<a href="renders/123/make_stop.out"><code>renders/make_stop.out</code></a>, the same layer and GPU), cases 3 to 6:</p>
+<pre><code>3. the hit region traced at twice the stride it was written at
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 64, 192}
+    layer: VUID-VkStridedDeviceAddressRegionKHR-size-04631
+    red 0, green 0, blue 0; every other pixel 4096
+4. the hit region's size one record, not three
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 32}
+    red 93, green 90, blue 93; every other pixel 3820
+    layer: nothing
+5. the ray generation region's size twice its stride
+    regions: ray generation {0, 32, 64}, miss {32, 32, 32}, hit {64, 32, 96}
+    layer: VUID-vkCmdTraceRaysKHR-size-04023
+    red 0, green 0, blue 0; every other pixel 4096
+6. the table placed 16 bytes past the base alignment
+    the table at 16 bytes past the base alignment
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 96}
+    layer: VUID-vkCmdTraceRaysKHR-pRayGenShaderBindingTable-03682
+    layer: VUID-vkCmdTraceRaysKHR-pMissShaderBindingTable-03685
+    layer: VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-03689
+    red 0, green 0, blue 0; every other pixel 4096
+    layer errors in all: 3</code></pre>
+<p>Each of the three traces the layer reported left not one arrow pixel: the trace was stopped. The one-record hit region,
+which the layer does not report, drew the right picture as before.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: records closer together than a handle</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: records closer together than a handle">
+<h3><span class="num">Step 5</span>Measured: records closer together than a handle</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>7. the hit records 16 bytes apart, the region to the last handle's end
+    regions: ray generation {0, 32, 32}, miss {32, 32, 32}, hit {64, 16, 64}
+    red 93, green 90, blue 93; every other pixel 3820
+    layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l123-overlap -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-overlap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">records 16 bytes apart, handles 32 long: each handle written over the back half of the one before</text>
+  <rect x="120.0" y="44" width="168.8" height="28" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="204.4" y="61.6" text-anchor="middle" font-size="10" fill="#742A2A">handle 0, written at 0</text>
+  <rect x="206.4" y="78" width="168.8" height="28" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="290.8" y="95.6" text-anchor="middle" font-size="10" fill="#1C4532">handle 1, written at 16</text>
+  <rect x="292.8" y="112" width="168.8" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="377.2" y="129.6" text-anchor="middle" font-size="10" fill="#1A365D">handle 2, written at 32</text>
+  <text x="20" y="168" text-anchor="start" font-size="11" fill="#2D3748">Left in the table: the front half of handles 0 and 1, all of handle 2. A record&#x27;s handle is not whole.</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">Measured: this GPU drew the right picture anyway, and the layer reported no error; FillSbt refuses it.</text>
+</svg></div>
+<p>A stride of 16 is a multiple of this GPU's handle alignment, so no stride rule forbids it, and the layer has no VUID
+for it; but each 32-byte handle, written 16 bytes after the one before, covers that one's back half. The
+specification does forbid that result, in its text: "Each entry in the shader binding table consists of
+shaderGroupHandleSize bytes of data", as <code>vkGetRayTracingShaderGroupHandlesKHR</code> gave them or all zeros, and "The
+application must organize the contents of the shader binding table's memory in a way that application of the
+indexing rules will lead to correct records" (Vulkan-Docs 1.4.357, raytracing.adoc). The hit region's size is 64 here, to the end of the last
+handle: three records of 16 would be 48, and the last handle, bytes 32 to 63 of the region, would break "All data
+accessed must be less than pHitShaderBindingTable-&gt;size bytes from the base address" as well. At 64, the overlap is
+the only mistake measured. The picture was right and the layer reported no error. Why this GPU drew it right was not
+measured: it seems to find a group from part of its handle, and nothing promises that, here or on another GPU, where
+the handle's last 16 bytes may matter. Filling refuses two groups or more written closer together than a handle, and takes one group alone
+(<a href="renders/123/cases.out"><code>renders/cases.out</code></a>, case 7).</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The limits</strong>: read from the device, all four; all 0 until read, and the check says so when they never were.</li>
+<li><strong>The plan</strong>: one ray generation record, rounded to the base alignment; each region after it on the base alignment;
+  every stride the handle plus your data, rounded to the handle alignment; an empty region of size 0.</li>
+<li><strong>The check</strong>: at the table's real address, every rule of Steps 3 and 4 that a <span class="no-term">layout</span> alone can break, one
+  sentence each, with the number that is wrong, the limit, and the VUID. Step 1's rule, every record read within its
+  region's size, depends on the <span class="no-term">instances</span>' record offsets, which the check does not know.</li>
+<li><strong>Filling</strong>: every record checked before any is written, so a refusal writes nothing. A region given more groups
+  than it has records is refused, and so are two groups or more written closer together than a handle.</li>
+<li><strong>The regions for the trace</strong>: the table's address added once, and an empty region all zero, the specification's
+  "zero if the region is unused".</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/RayTracing/ShaderBindingTable.cpp</code> (new)</td>
+<td>the limits and the regions; the plan; the check; filling</td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p>The file's functions go in the module's namespace, <code>FRG::RayTracing</code>, which <code>ShaderBindingTable.hpp</code> declares them
+in. The file starts with the module's <code>Pch.hpp</code>, then <code>RayTracing/ShaderBindingTable.hpp</code>, and needs no <code>using
+namespace</code> line: it uses only its own module's types, Vulkan's and the standard library's.</p>
+<p><code>ShaderBindingTable.hpp</code> is given, with <code>SbtLimits</code>, <code>SbtRegion</code>, <code>SbtLayout</code>, <code>HitRecordIndex</code> (written there: it is
+<code>constexpr</code>) and the sentences <code>ValidateSbt</code> gives. Run <code>TestEngine.bat 123</code> (Linux: <code>./TestEngine.sh 123</code>) before
+writing anything. One test passes, the formula's; 19 wait:</p>
+<pre><code>Lesson 123 · The shader binding table
+
+<span class="waiting">  waiting   A record's stride is the handle plus its data, rounded to the handle alignment</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   The ray generation region's size equals its stride</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   Every region starts on the base alignment</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A region's size is its records times its stride</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   An empty region has size zero, and the total ends at the last record</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   An alignment of 0 is taken as 1</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="ok">  ok        The hit record index follows the specification's formula</span>
+<span class="waiting">  waiting   A planned layout validates at an aligned address</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A table off the base alignment is reported, region by region</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A stride that is not a multiple of the handle alignment is reported</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A stride above maxShaderGroupStride is reported</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A region past the table's end is reported</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A ray generation size different from its stride is reported, and so is no ray generation record</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   Limits never read are said, and only that</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   Every problem is said, the regions in order, then ray generation's size</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   Filling writes each group's handle into its record</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   Filling refuses what it cannot write, and writes nothing</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   A region for the trace is the table's address plus its offset, and an empty one is all zero</span>
+            for PlanSbt(SbtLimits const&amp;, unsigned int, unsigned int, unsigned int, unsigned int), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   The limits are the device's own</span>
+            for QuerySbtLimits(VkPhysicalDevice_T*), in src/RayTracing/ShaderBindingTable.cpp
+<span class="waiting">  waiting   Each instance runs the hit group its record offset names</span>
+            for QuerySbtLimits(VkPhysicalDevice_T*), in src/RayTracing/ShaderBindingTable.cpp
+
+  1 of 20 passing.  19 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The limits and the regions</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The limits and the regions">
+<h3><span class="num">Step 8</span>The limits and the regions</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>SbtLimits QuerySbtLimits(VkPhysicalDevice physicalDevice);   VkStridedDeviceAddressRegionKHR StridedRegion(const SbtRegion&amp; region, VkDeviceAddress tableAddress) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Two small functions, one at each end of the table's life. <code>QuerySbtLimits</code> reads from the device the four numbers a
+table is laid out by, into an <code>SbtLimits</code>. <code>StridedRegion</code> turns one planned region, whose offset counts from the
+table's start, into the <code>VkStridedDeviceAddressRegionKHR</code> that <code>vkCmdTraceRaysKHR</code> takes, at the table's real address.
+They go in the new <code>ShaderBindingTable.cpp</code>, with a small rounding helper in an unnamed namespace that Step 9 uses.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The limits are the device's, never numbers of yours.</strong> A table laid out by made-up numbers is right on one GPU
+   only: this GPU's are 32, 16, 32 and 16,384 (Step 2), and the specification allows others. The four are not among
+   the limits of <code>VkPhysicalDeviceProperties</code>: they are in <code>VkPhysicalDeviceRayTracingPipelinePropertiesKHR</code>, the ray
+   tracing pipeline extension's own structure, which the device fills when it is chained to the <code>pNext</code> of a
+   <code>VkPhysicalDeviceProperties2</code> given to <code>vkGetPhysicalDeviceProperties2</code>.</li>
+<li><strong>Offsets in the plan, the address added once.</strong> The plan keeps every offset from the table's start, and
+   <code>StridedRegion</code> adds the table's address, in this one place. Step 4's table placed 16 bytes off <span class="no-term">moved</span> every
+   region with it: one address added in one place is one thing to get right.</li>
+<li><strong>An empty region is all zero.</strong> The specification says a region's address is "zero if the region is unused", so
+   a region of size 0 goes to the trace as three zeros, whatever its offset and stride in the plan.</li>
+<li><strong>A rounding helper, for Step 9.</strong> It rounds a value up to a multiple of an alignment. Limits never read are all 0
+   (Step 6), and rounding to a multiple of 0 would divide by zero; a multiple of 1 asks nothing. So an alignment of 0
+   or 1 leaves the value as it is. Lesson 114's <code>AlignUp</code> does not serve here: it asks for a power of two, and for an
+   alignment of 0 its arithmetic gives 0, not the value.</li>
+</ol>
+<div class="fig"><!-- diagram:l123-table -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-table-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the table as planned here: handle 32 bytes, strides multiples of 16, regions on 32: bytes from its start</text>
+  <rect x="40.0" y="44" width="111.2" height="40" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.6" y="68.0" text-anchor="middle" font-size="11" fill="#44337A">ray gen</text>
+  <rect x="155.2" y="44" width="111.2" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="210.8" y="68.0" text-anchor="middle" font-size="11" fill="#2D3748">miss</text>
+  <rect x="270.4" y="44" width="111.2" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="326.0" y="68.0" text-anchor="middle" font-size="11" fill="#742A2A">hit 0</text>
+  <rect x="385.6" y="44" width="111.2" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="441.2" y="68.0" text-anchor="middle" font-size="11" fill="#1C4532">hit 1</text>
+  <rect x="500.8" y="44" width="111.2" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="556.4" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">hit 2</text>
+  <text x="40.0" y="100" text-anchor="start" font-size="10" fill="#718096">0</text>
+  <text x="155.2" y="100" text-anchor="start" font-size="10" fill="#718096">32</text>
+  <text x="270.4" y="100" text-anchor="start" font-size="10" fill="#718096">64</text>
+  <text x="385.6" y="100" text-anchor="start" font-size="10" fill="#718096">96</text>
+  <text x="500.8" y="100" text-anchor="start" font-size="10" fill="#718096">128</text>
+  <text x="616.0" y="100" text-anchor="start" font-size="10" fill="#718096">160</text>
+  <text x="40" y="124" text-anchor="start" font-size="11" fill="#2D3748">ray generation {0, 32, 32}, its size its stride: one record; miss {32, 32, 32}; hit {64, 32, 96}</text>
+  <text x="20" y="160" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">a ray that hits an instance reads the hit record at</text>
+  <text x="20" y="180" text-anchor="start" font-size="11" fill="#2D3748">hit start + stride x (instance offset + geometry index x sbtRecordStride + sbtRecordOffset)</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#718096">here one geometry and sbtRecordOffset 0: the record is the instance&#x27;s own offset</text>
+  <rect x="40" y="222" width="200" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="140.0" y="246.0" text-anchor="middle" font-size="11" fill="#742A2A">instance 0: offset 0</text>
+  <text x="140" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 64: the red hit group (group 2)</text>
+  <rect x="280" y="222" width="200" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="246.0" text-anchor="middle" font-size="11" fill="#1C4532">instance 1: offset 1</text>
+  <text x="380" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 96: the green hit group (group 3)</text>
+  <rect x="520" y="222" width="200" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="620.0" y="246.0" text-anchor="middle" font-size="11" fill="#1A365D">instance 2: offset 2</text>
+  <text x="620" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 128: the blue hit group (group 4)</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new file, in an unnamed namespace, the rounding helper: given a value and an alignment, both <code>VkDeviceSize</code>,
+   return the value rounded up to a multiple of the alignment when the alignment is above 1, and the value itself
+   otherwise.</li>
+<li><code>QuerySbtLimits</code>: a <code>VkPhysicalDeviceRayTracingPipelinePropertiesKHR</code> with its structure type, chained to the <code>pNext</code>
+   of a <code>VkPhysicalDeviceProperties2</code> with its own; give the second to <code>vkGetPhysicalDeviceProperties2</code> with the
+   physical device given.</li>
+<li>Return an <code>SbtLimits</code> holding its <code>shaderGroupHandleSize</code>, <code>shaderGroupHandleAlignment</code>, <code>shaderGroupBaseAlignment</code>
+   and <code>maxShaderGroupStride</code>, each in its own field.</li>
+<li><code>StridedRegion</code>: for a region of size 0, return a region of three zeros. Otherwise return the table's address plus
+   the region's offset, then the region's stride and its size.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>handleSize</code>, <code>handleAlignment</code>, <code>baseAlignment</code> and <code>maxStride</code> are the device's <code>shaderGroupHandleSize</code>, <code>shaderGroupHandleAlignment</code>, <code>shaderGroupBaseAlignment</code> and <code>maxShaderGroupStride</code>, read from its ray tracing pipeline properties</strong></td><td style="padding:4px 8px">the header: "The device's limits, from its VkPhysicalDeviceRayTracingPipelinePropertiesKHR". The GPU test compares each with the device's own and checks that the handle size is above 0. Caught (<a href="renders/123/mutations.out"><code>renders/mutations.out</code></a>): "8 query: handle size lost", "8 query: base alignment from the handle", "8 query: handle alignment lost", "8 query: stride limit lost".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>StridedRegion</code> of a region of size 0 is <code>{0, 0, 0}</code></strong></td><td style="padding:4px 8px">the header: "all zero for an empty region", which it calls the specification's "zero if the region is unused". The test expects all three fields 0 for the empty callable region. Caught ("8 strided: empty region kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise it is <code>{tableAddress + offset, stride, size}</code></strong></td><td style="padding:4px 8px">the header: "the table's address plus the region's offset, its stride and its size". With the table at <code>0x10000</code>, the test expects the hit region to start at <code>0x10040</code>, with stride 32 and size 96, and the ray generation region's size equal to its stride. Before the GPU test traces, it requires each region to be exactly that. Caught ("8 strided: table address left out").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>StridedRegion</code> is <code>noexcept</code></strong></td><td style="padding:4px 8px">the header declares it so: it adds two numbers, and nothing in it can fail. A definition without it does not compile ("8 strided: noexcept dropped (does not build)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the helper rounds a value up to a multiple of the alignment when the alignment is above 1, and leaves it as it is otherwise</strong></td><td style="padding:4px 8px">the header: "An alignment of 0 is taken as 1" (<code>PlanSbt</code>, Step 9). It is used, and tested, from Step 9 on: rounding by an alignment of 0 crashes the run in "An alignment of 0 is taken as 1" ("8 align: 0 not taken as 1").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The limits are the device&#x27;s own</span></li></ul><p>The test of <code>StridedRegion</code> plans its <span class="no-term">layout</span> with Step 9's <code>PlanSbt</code>, so it passes at Step 9. The test of the limits needs a GPU with ray tracing pipelines; on one without, it is skipped, and says why.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>vkGetPhysicalDeviceProperties2</code> fills a <code>VkPhysicalDeviceProperties2</code>, whose <code>pNext</code> can point at the ray tracing
+structure, <code>sType</code> <code>VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR</code>. A
+<code>VkStridedDeviceAddressRegionKHR</code> is three numbers, <code>deviceAddress</code>, <code>stride</code> and <code>size</code>, and can be returned as
+<code>{a, b, c}</code>. Rounding up to a multiple of <code>a</code>: <code>(v + a - 1) / a * a</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>SbtAlign(v, a):                               (unnamed namespace)
+    if a &gt; 1: return v rounded up to a multiple of a
+    return v                                  (0 or 1 asks nothing)
+
+QuerySbtLimits(physicalDevice):
+    rt = ray tracing pipeline properties, sType set
+    p2 = VkPhysicalDeviceProperties2, sType set, pNext = &amp;rt
+    vkGetPhysicalDeviceProperties2(physicalDevice, &amp;p2)
+    return { rt.shaderGroupHandleSize, rt.shaderGroupHandleAlignment,
+             rt.shaderGroupBaseAlignment, rt.maxShaderGroupStride }
+
+StridedRegion(region, tableAddress):
+    if region.size is 0: return { 0, 0, 0 }
+    return { tableAddress + region.offset, region.stride, region.size }</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShaderBindingTable.cpp</code></p><pre><code>namespace
+{
+// v rounded up to a multiple of a; an alignment of 0 is taken as 1.
+VkDeviceSize SbtAlign(VkDeviceSize v, VkDeviceSize a) noexcept
+{
+    return a &gt; 1u ? (v + a - 1u) / a * a : v;
+}
+} // namespace
+
+SbtLimits QuerySbtLimits(VkPhysicalDevice physicalDevice)
+{
+    VkPhysicalDeviceRayTracingPipelinePropertiesKHR rt{};
+    rt.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR;
+    VkPhysicalDeviceProperties2 p2{};
+    p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    p2.pNext = &amp;rt;
+    vkGetPhysicalDeviceProperties2(physicalDevice, &amp;p2);
+    SbtLimits l;
+    l.handleSize = rt.shaderGroupHandleSize;
+    l.handleAlignment = rt.shaderGroupHandleAlignment;
+    l.baseAlignment = rt.shaderGroupBaseAlignment;
+    l.maxStride = rt.maxShaderGroupStride;
+    return l;
+}
+
+VkStridedDeviceAddressRegionKHR StridedRegion(const SbtRegion&amp; region, VkDeviceAddress tableAddress) noexcept
+{
+    if (region.size == 0u) return {0u, 0u, 0u};
+    return {tableAddress + region.offset, region.stride, region.size};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 20 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The limits are the device's own</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The plan</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The plan">
+<h3><span class="num">Step 9</span>The plan</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>SbtLayout PlanSbt(const SbtLimits&amp; limits, uint32_t missCount, uint32_t hitCount, uint32_t callableCount, uint32_t recordDataBytes = 0u) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>PlanSbt</code> lays the table out from the limits, the number of miss, hit and callable records, and the bytes of your own
+data after each handle. It returns an <code>SbtLayout</code>: for each of the four regions its offset from the table's start, its
+stride and its size, and the table's <code>totalSize</code>. It cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One stride for the whole table.</strong> Every record has the same shape, a handle and then your data, and every
+   record's handle must start on the handle alignment: the specification asks every miss, hit and callable stride to
+   be a multiple of it (VUIDs 03686, 03690 and 03694). So the record stride is that length rounded up to
+   <code>handleAlignment</code>, with Step 8's helper.</li>
+<li><strong>Ray generation first: one record.</strong> Vulkan asks only that its size equal its stride (VUID 04023, Step 4).
+   The course's choice: its stride, and its size, are the record stride rounded up to <code>baseAlignment</code>. Every region
+   starts on the base alignment (idea 3), so the region after it starts exactly where it ends: the ray generation
+   region covers every byte up to there.</li>
+<li><strong>Each region in turn, where the table has reached.</strong> The miss, hit and callable regions follow in that order, each
+   starting at the place reached, rounded up to <code>baseAlignment</code>, and reaching its count times the stride further. The
+   figure is this GPU's plan, region by region.</li>
+<li><strong>The trap: an empty region.</strong> It takes no bytes, so it must not move the place reached: its offset is where it
+   would have started, and its size 0. The total is where the last region with records ends.</li>
+<li><strong>Limits filled in part, by hand, still give a plan.</strong> An alignment of 0 is taken as 1 (Step 8's helper does that), so a plan
+   is made, and <code>ValidateSbt</code> (Step 10) then says what is wrong with it.</li>
+</ol>
+<div class="fig"><!-- diagram:l123-table -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-table-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the table as planned here: handle 32 bytes, strides multiples of 16, regions on 32: bytes from its start</text>
+  <rect x="40.0" y="44" width="111.2" height="40" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.6" y="68.0" text-anchor="middle" font-size="11" fill="#44337A">ray gen</text>
+  <rect x="155.2" y="44" width="111.2" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="210.8" y="68.0" text-anchor="middle" font-size="11" fill="#2D3748">miss</text>
+  <rect x="270.4" y="44" width="111.2" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="326.0" y="68.0" text-anchor="middle" font-size="11" fill="#742A2A">hit 0</text>
+  <rect x="385.6" y="44" width="111.2" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="441.2" y="68.0" text-anchor="middle" font-size="11" fill="#1C4532">hit 1</text>
+  <rect x="500.8" y="44" width="111.2" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="556.4" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">hit 2</text>
+  <text x="40.0" y="100" text-anchor="start" font-size="10" fill="#718096">0</text>
+  <text x="155.2" y="100" text-anchor="start" font-size="10" fill="#718096">32</text>
+  <text x="270.4" y="100" text-anchor="start" font-size="10" fill="#718096">64</text>
+  <text x="385.6" y="100" text-anchor="start" font-size="10" fill="#718096">96</text>
+  <text x="500.8" y="100" text-anchor="start" font-size="10" fill="#718096">128</text>
+  <text x="616.0" y="100" text-anchor="start" font-size="10" fill="#718096">160</text>
+  <text x="40" y="124" text-anchor="start" font-size="11" fill="#2D3748">ray generation {0, 32, 32}, its size its stride: one record; miss {32, 32, 32}; hit {64, 32, 96}</text>
+  <text x="20" y="160" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">a ray that hits an instance reads the hit record at</text>
+  <text x="20" y="180" text-anchor="start" font-size="11" fill="#2D3748">hit start + stride x (instance offset + geometry index x sbtRecordStride + sbtRecordOffset)</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#718096">here one geometry and sbtRecordOffset 0: the record is the instance&#x27;s own offset</text>
+  <rect x="40" y="222" width="200" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="140.0" y="246.0" text-anchor="middle" font-size="11" fill="#742A2A">instance 0: offset 0</text>
+  <text x="140" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 64: the red hit group (group 2)</text>
+  <rect x="280" y="222" width="200" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="246.0" text-anchor="middle" font-size="11" fill="#1C4532">instance 1: offset 1</text>
+  <text x="380" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 96: the green hit group (group 3)</text>
+  <rect x="520" y="222" width="200" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="620.0" y="246.0" text-anchor="middle" font-size="11" fill="#1A365D">instance 2: offset 2</text>
+  <text x="620" y="282" text-anchor="middle" font-size="10" fill="#2D3748">byte 128: the blue hit group (group 4)</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>The record stride: the handle size, made a <code>VkDeviceSize</code>, plus the data's bytes, rounded up to the handle
+   alignment with Step 8's helper.</li>
+<li>The ray generation region: offset <code>0u</code>, and its stride and its size both the record stride rounded up to the base
+   alignment. The place the table has reached is its end.</li>
+<li>For the miss, hit and callable regions, in that order, each with its count: its offset is the place reached
+   rounded up to the base alignment, its stride the record stride, and its size the count times the stride. When the
+   count is above 0, the place reached becomes the region's offset plus its size; an empty region leaves it where it
+   was.</li>
+<li>The total size is the place reached after the three. Return the <span class="no-term">layout</span>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one record stride for the miss, hit and callable regions: <code>handleSize + recordDataBytes</code>, rounded up to <code>handleAlignment</code></strong></td><td style="padding:4px 8px">the header: "every stride is that rounded up to the handle alignment"; every miss, hit and callable stride must be a multiple of <code>shaderGroupHandleAlignment</code> (VUIDs 03686, 03690 and 03694). The test expects 32 with no data, 48 for 8 bytes at an alignment of 16, and 64 for 8 bytes at 32. Caught (<a href="renders/123/mutations.out"><code>renders/mutations.out</code></a>): "9 plan: record data ignored", "9 plan: stride not aligned".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the ray generation region is at 0, and its stride and its size are both the record stride rounded up to <code>baseAlignment</code></strong></td><td style="padding:4px 8px">the header: "The ray generation region's size equals its stride (VUID-vkCmdTraceRaysKHR-size-04023)". Vulkan asks no more; the rounding is the course's choice, so that the region reaches the place the next region starts at. The test expects 64 for both at a base alignment of 64, and 64 for a 48-byte record at 32. Caught: "9 plan: ray generation not rounded", "9 plan: ray generation size not its stride".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the miss, hit and callable regions follow in that order, each starting at the place reached rounded up to <code>baseAlignment</code></strong></td><td style="padding:4px 8px">the header: "each region starting on the base alignment"; Step 4: three VUIDs, one a region. At 64, the test expects the miss region at 64, hit at 128 and callable at 256, 288 in all. Caught ("9 plan: regions not on the alignment").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a region's size is its count times the stride</strong></td><td style="padding:4px 8px">"All data accessed must be less than pHitShaderBindingTable-&gt;size bytes from the base address": the test expects 96, 144 and 192 for 2, 3 and 4 records of 48 bytes. Caught ("9 plan: size one record").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an empty region has size 0 and its offset where it would have started, and the place reached does not move for it</strong></td><td style="padding:4px 8px">the header: "A region of no records has size 0, its offset where it would have started". The test expects a trailing empty callable region at 160 with a total of 160, and an empty miss region at 64 with the hit region at 64 too. Caught ("9 plan: empty region <span class="no-term">moves</span> the end").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>totalSize</code> is where the last region with records ends</strong></td><td style="padding:4px 8px">the header: "the table's bytes: where the last region with records ends". An empty region at the end adds nothing: the test expects 224 with the empty callable region at 256. Caught ("9 plan: total at the callable region").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an empty region gets the record stride too</strong></td><td style="padding:4px 8px">the header: "every stride is that rounded up to the handle alignment". Nothing reads it: <code>StridedRegion</code> hands the trace zeros for an empty region. A stride of 0 there passes every test ("9 plan: empty region stride 0 (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an alignment of 0 is taken as 1, for both alignments</strong></td><td style="padding:4px 8px">the header: "An alignment of 0 is taken as 1". With only a 32-byte handle set and 4 bytes of data, the test expects ray generation 36 bytes, the miss region at 36, the hit region at 72 and 144 in all. Caught ("8 align: 0 not taken as 1", by the run crashing in that test).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>PlanSbt</code> is <code>noexcept</code></strong></td><td style="padding:4px 8px">the header declares it so: integer arithmetic on numbers it was given. A definition without it does not compile ("9 plan: noexcept dropped (does not build)").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A record&#x27;s stride is the handle plus its data, rounded to the handle alignment</span></li><li><span class="no-term">The ray generation region&#x27;s size equals its stride</span></li><li><span class="no-term">Every region starts on the base alignment</span></li><li><span class="no-term">A region&#x27;s size is its records times its stride</span></li><li><span class="no-term">An empty region has size zero, and the total ends at the last record</span></li><li><span class="no-term">A region for the trace is the table&#x27;s address plus its offset, and an empty one is all zero</span></li></ul><p>The test of an alignment of 0 also checks its <span class="no-term">layout</span> with Step 10's <code>ValidateSbt</code>, so it passes at Step 10.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Step 8's helper does every rounding. A lambda <code>place(region, count)</code>, which reads and <span class="no-term">moves</span> the place reached, serves
+the three regions after ray generation. Make the handle size a <code>VkDeviceSize</code> before adding the data's bytes, so that
+the sums are 64-bit like the offsets.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>PlanSbt(limits, missCount, hitCount, callableCount, dataBytes):
+    stride = SbtAlign(handleSize + dataBytes, handleAlignment)
+    first  = SbtAlign(stride, baseAlignment)
+    raygen = { offset 0, stride first, size first }
+    end    = first                          (where the table is)
+    place(region, count):
+        region.offset = SbtAlign(end, baseAlignment)
+        region.stride = stride
+        region.size   = count * stride
+        if count &gt; 0: end = region.offset + region.size
+    place(miss, missCount)
+    place(hit, hitCount)
+    place(callable, callableCount)
+    totalSize = end
+    return the layout</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShaderBindingTable.cpp</code></p><pre><code>SbtLayout PlanSbt(const SbtLimits&amp; limits, uint32_t missCount, uint32_t hitCount, uint32_t callableCount,
+                  uint32_t recordDataBytes) noexcept
+{
+    SbtLayout layout;
+    const VkDeviceSize stride = SbtAlign(VkDeviceSize(limits.handleSize) + recordDataBytes, limits.handleAlignment);
+    const VkDeviceSize first = SbtAlign(stride, limits.baseAlignment);
+    layout.raygen = {0u, first, first};
+    VkDeviceSize end = first;
+    // Each region on the base alignment after the one before; a region of no records keeps size 0.
+    auto place = [&amp;](SbtRegion&amp; region, uint32_t count) {
+        region.offset = SbtAlign(end, limits.baseAlignment);
+        region.stride = stride;
+        region.size = VkDeviceSize(count) * stride;
+        if (count &gt; 0u) end = region.offset + region.size;
+    };
+    place(layout.miss, missCount);
+    place(layout.hit, hitCount);
+    place(layout.callable, callableCount);
+    layout.totalSize = end;
+    return layout;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 20 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A record's stride is the handle plus its data, rounded to the handle alignment</span>
+<span class="ok">  ok        The ray generation region's size equals its stride</span>
+<span class="ok">  ok        Every region starts on the base alignment</span>
+<span class="ok">  ok        A region's size is its records times its stride</span>
+<span class="ok">  ok        An empty region has size zero, and the total ends at the last record</span>
+<span class="ok">  ok        A region for the trace is the table's address plus its offset, and an empty one is all zero</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The check</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The check">
+<h3><span class="num">Step 10</span>The check</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateSbt(const SbtLayout&amp; layout, const SbtLimits&amp; limits, VkDeviceAddress tableAddress);</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateSbt</code> says every rule of <code>vkCmdTraceRaysKHR</code> about the regions' addresses, strides and sizes that a <span class="no-term">layout</span>
+can break on its own when the table sits at <code>tableAddress</code>, one sentence each, naming what is wrong and, where Vulkan has one, the limit and the VUID; an empty list means the
+<span class="no-term">layout</span> can be traced. It judges any <span class="no-term">layout</span>, not only <code>PlanSbt</code>'s: one edited by hand, or a planned one placed at
+an address the plan never saw.</p>
+<p>It knows no buffer and no <span class="no-term">instance</span>, so three kinds of rule of the same command are not its to judge: that each
+region's address comes from a buffer made with <code>VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR</code> (VUIDs 03681, 03684,
+03688 and 03692); that a stride is no larger than that buffer (<code>VUID-VkStridedDeviceAddressRegionKHR-size-04632</code>);
+and Step 1's rule that every record a ray reads lies within its region's size, which depends on the <span class="no-term">instances</span>'
+record offsets.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Rules about addresses, a <span class="no-term">layout</span> of offsets.</strong> A region's address is the table's plus its offset, so every
+   alignment question is asked of that sum. Step 4: every planned offset aligned, the table 16 bytes off, three VUIDs.</li>
+<li><strong>Limits never read: said alone.</strong> A handle size of 0 means the limits were never read, and every other rule would
+   be judged against a <span class="no-term">layout</span> of nothing. So that one sentence, and nothing else.</li>
+<li><strong>Each region with records, in order.</strong> Ray generation, miss, hit, callable. An empty region is skipped: it goes to
+   the trace as zeros (Step 8), so there is no address to judge.</li>
+<li><strong>Four questions for a region, in this order.</strong> Its address on the base alignment. For miss, hit and callable
+   only, its stride a multiple of the handle alignment, then at most the stride limit: the specification gives ray
+   generation no stride rule, since its size must equal its stride instead. Last, its end inside the table's <code>totalSize</code> bytes: the table is taken to end there, and a region past the buffer
+   is the layer's VUID 04631 of Step 3.</li>
+<li><strong>Alignments only above 1.</strong> Limits filled only in part, by hand, can hold alignments of 0: a remainder by 0 would divide by
+   zero, and a multiple of 1 asks nothing.</li>
+<li><strong>Then ray generation's size.</strong> A rule about that region alone: empty, a trace has no record to read; otherwise its
+   size must equal its stride (VUID 04023, Step 4).</li>
+<li><strong>Every fault a sentence, with its numbers.</strong> Step 4: right pictures hid every one of these rules, so the sentence
+   is where the reader learns what to change: the number that is wrong, the limit, and the VUID. The figure is the
+   whole order.</li>
+</ol>
+<div class="fig"><!-- diagram:l123-check -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">ValidateSbt: the limits first, then each region with records, then the ray generation region&#x27;s size</text>
+  <rect x="20" y="40" width="210" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="125.0" y="61.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">handle size 0?</text>
+  <text x="125.0" y="76.5" text-anchor="middle" font-size="11" fill="#652B19">said alone, and nothing else</text>
+  <line x1="232" y1="65" x2="258" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-check)"/>
+  <rect x="260" y="40" width="250" height="160" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="385.0" y="71.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">each region with records</text>
+  <text x="385.0" y="86.5" text-anchor="middle" font-size="11" fill="#1A365D">ray generation, miss, hit,</text>
+  <text x="385.0" y="101.5" text-anchor="middle" font-size="11" fill="#1A365D">callable, in that order:</text>
+  <text x="385.0" y="116.5" text-anchor="middle" font-size="11" fill="#1A365D"></text>
+  <text x="385.0" y="131.5" text-anchor="middle" font-size="11" fill="#1A365D">its address on the alignment</text>
+  <text x="385.0" y="146.5" text-anchor="middle" font-size="11" fill="#1A365D">its stride a multiple (not ray gen)</text>
+  <text x="385.0" y="161.5" text-anchor="middle" font-size="11" fill="#1A365D">its stride at most the limit (not ray gen)</text>
+  <text x="385.0" y="176.5" text-anchor="middle" font-size="11" fill="#1A365D">its end within the table</text>
+  <line x1="512" y1="120" x2="528" y2="120" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-check)"/>
+  <rect x="530" y="90" width="210" height="60" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="635.0" y="109.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the ray generation region</text>
+  <text x="635.0" y="124.0" text-anchor="middle" font-size="11" fill="#1C4532">empty: said; else its size</text>
+  <text x="635.0" y="139.0" text-anchor="middle" font-size="11" fill="#1C4532">must be its stride</text>
+  <text x="20" y="222" text-anchor="start" font-size="11" fill="#2D3748">Each sentence names what is wrong and, where Vulkan has one, the limit and the VUID of the rule it keeps.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>If the limits' handle size is 0, return only <code>"shaderGroupHandleSize is 0: the limits were never read"</code>.</li>
+<li>Otherwise, with an empty list of sentences, go through the four regions in the order ray generation, miss, hit,
+   callable, each with its name as the sentences say it ("ray generation", "miss", "hit", "callable") and the endings
+   of its VUIDs, as the header lists them. Skip a region of size 0. Every VUID ends its sentence as the header shows:
+   a space, then the VUID's whole name in round brackets, as in "... shaderGroupHandleAlignment, 16
+   (VUID-vkCmdTraceRaysKHR-stride-03690)".</li>
+<li>Its address: when the base alignment is above 1, take the remainder of the table's address plus the region's offset
+   by the base alignment. If it is not 0, add the header's sentence "the NAME region starts PAST bytes past a multiple
+   of shaderGroupBaseAlignment, B", with the region's address VUID.</li>
+<li>For miss, hit and callable only: when the handle alignment is above 1 and the stride is not a multiple of it, add
+   "the NAME stride S is not a multiple of shaderGroupHandleAlignment, H"; then, when the stride is above the stride
+   limit, "the NAME stride S exceeds maxShaderGroupStride, M"; each with the region's own VUID.</li>
+<li>Its end, the offset plus the size: when it is past the <span class="no-term">layout</span>'s total size, add "the NAME region ends at byte E,
+   past the table's T", with VUID-VkStridedDeviceAddressRegionKHR-size-04631.</li>
+<li>After the four: a ray generation region of size 0 adds
+   <code>"the ray generation region is empty: a trace reads its one record from it"</code>; otherwise, a size that is not its
+   stride adds "the ray generation region's size Z is not its stride S", with VUID-vkCmdTraceRaysKHR-size-04023.
+   Return the sentences.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a handle size of 0: only "shaderGroupHandleSize is 0: the limits were never read"</strong></td><td style="padding:4px 8px">the header: "a handle size of 0, said alone". With a handle of 0 bytes, every other rule would be judged against a <span class="no-term">layout</span> of nothing. The test plans with empty limits, places the table 16 bytes off, and expects this one sentence. Caught (<a href="renders/123/mutations.out"><code>renders/mutations.out</code></a>, "10 validate: unread limits not alone").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then the regions in the order ray generation, miss, hit, callable, each skipped when its size is 0</strong></td><td style="padding:4px 8px">the header: "for the ray generation, miss, hit and callable regions in turn, each with records". An empty region goes to the trace as zeros (Step 8), so there is no address to judge. The test places a table with an empty callable region 16 bytes off, and expects three sentences, not four. Caught ("10 validate: empty regions checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a region's address, <code>tableAddress + offset</code>, not a multiple of <code>baseAlignment</code> (when it is above 1): "the miss region starts 16 bytes past a multiple of shaderGroupBaseAlignment, 32 (VUID-vkCmdTraceRaysKHR-pMissShaderBindingTable-03685)", with <code>pRayGenShaderBindingTable-03682</code>, <code>pHitShaderBindingTable-03689</code> and <code>pCallableShaderBindingTable-03693</code> for the others</strong></td><td style="padding:4px 8px">Step 4: the planned offsets were all aligned, and the table 16 bytes off broke three rules. The test places a table 16 bytes off, one 32 bytes off a base alignment of 64, and <span class="no-term">moves</span> one region's offset to 48 at an aligned address, where only that region is said. Caught: "10 validate: offset alone", "10 validate: table address alone".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for miss, hit and callable only, a stride that is not a multiple of <code>handleAlignment</code> (when it is above 1): "the hit stride 40 is not a multiple of shaderGroupHandleAlignment, 16 (VUID-vkCmdTraceRaysKHR-stride-03690)", with <code>stride-03686</code> for miss and <code>stride-03694</code> for callable</strong></td><td style="padding:4px 8px">the specification gives ray generation no stride rule: its size must equal its stride instead. The test gives all four regions a stride of 40 and expects three sentences. Caught: "10 validate: stride multiple unchecked", "10 validate: ray generation stride checked", "10 validate: hit VUID for miss".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for miss, hit and callable only, a stride above <code>maxStride</code>: "the hit stride 16400 exceeds maxShaderGroupStride, 16384 (VUID-vkCmdTraceRaysKHR-stride-04035)", with <code>stride-04029</code> for miss and <code>stride-04041</code> for callable</strong></td><td style="padding:4px 8px">"less than or equal to" the limit, so a stride equal to it is allowed: the test keeps 16,384 and reports 16,400. Caught ("10 validate: stride limit &gt;=").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for every region with records, its end, <code>offset + size</code>, past <code>totalSize</code>: "the hit region ends at byte 256, past the table's 160 (VUID-VkStridedDeviceAddressRegionKHR-size-04631)"</strong></td><td style="padding:4px 8px">the header: "the table is taken to be totalSize bytes from that address". Step 3: the region traced past its buffer was the layer's VUID 04631, a rule about the buffer. The check knows no buffer, so it asks the same of the table's <code>totalSize</code> bytes; the two agree when the buffer ends where the table does. A region ending exactly at the total is inside it: the test checks both, and a ray generation region that ends past it. Caught: "10 validate: end &gt;=", "10 validate: end unchecked".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>within one region, the questions in that order: its address, its stride's multiple, its stride's limit, its end</strong></td><td style="padding:4px 8px">the header's order. The test of every problem expects the hit region's address, then its stride, then its end. The test of a stride above the limit also gives the hit region a stride of 16,408, 8 past a multiple of 16 and above 16,384, and expects the multiple's sentence, then the limit's. Caught ("10 validate: limit before multiple").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>after the regions, the ray generation region: size 0, "the ray generation region is empty: a trace reads its one record from it"; otherwise a size that is not its stride, "the ray generation region's size 32 is not its stride 16 (VUID-vkCmdTraceRaysKHR-size-04023)"</strong></td><td style="padding:4px 8px">the header's last two sentences. Step 4: a size twice the stride drew the right picture, and the layer reported it. A stride of 16 is legal on its own; only the size and the stride disagree. Caught: "10 validate: empty ray generation not said", "10 validate: size and stride unchecked".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the alignments are used only when above 1</strong></td><td style="padding:4px 8px">limits filled only in part, by hand, a handle size with alignments of 0, would divide by zero; a multiple of 0 or 1 asks nothing. The test of an alignment of 0 also validates its <span class="no-term">layout</span> against limits with a 32-byte handle, a stride limit of 16,384 and both alignments 0, at address 0x10004, and expects no problem. A remainder by either alignment of 0 crashes the run there instead ("10 validate: base alignment 0 divides, sanitize", "10 validate: handle alignment 0 divides, sanitize").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every one of these rules is asked, and every sentence names its numbers</strong></td><td style="padding:4px 8px">the header: "one sentence each". Step 4: right pictures hid every one of these; the sentence is where the reader learns what to change. The test gives one <span class="no-term">layout</span> four faults and expects six sentences: the address once for each of the three regions with records, then the hit stride, the hit region's end and the ray generation size. Stopping at the first is caught ("10 validate: first problem only").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>9 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An alignment of 0 is taken as 1</span></li><li><span class="no-term">A planned <span class="no-term">layout</span> validates at an aligned address</span></li><li><span class="no-term">A table off the base alignment is reported, region by region</span></li><li><span class="no-term">A stride that is not a multiple of the handle alignment is reported</span></li><li><span class="no-term">A stride above maxShaderGroupStride is reported</span></li><li><span class="no-term">A region past the table&#x27;s end is reported</span></li><li><span class="no-term">A ray generation size different from its stride is reported, and so is no ray generation record</span></li><li><span class="no-term">Limits never read are said, and only that</span></li><li><span class="no-term">Every problem is said, the regions in order, then ray generation&#x27;s size</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A small table of the four regions, each with its name and the endings of its VUIDs (ray generation has only the address
+one), lets one loop ask every question. <code>%</code> gives how far past a multiple an address is. <code>std::to_string</code> writes every
+number; copy each sentence from the header, since the tests compare whole strings.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ValidateSbt(layout, limits, tableAddress):
+    if handleSize is 0:
+        return only &quot;shaderGroupHandleSize is 0: the limits were
+                     never read&quot;
+    for each region R, NAME and VUIDs, in the order raygen, miss,
+        hit, callable;  skip R when its size is 0:
+        past = (tableAddress + R.offset) % baseAlignment
+               (0 when baseAlignment is 0 or 1)
+        past != 0 -&gt; &quot;the NAME region starts PAST bytes past
+                      a multiple of shaderGroupBaseAlignment, B
+                      (VUID-vkCmdTraceRaysKHR-&quot; + R&#x27;s address
+                      VUID + &quot;)&quot;
+        not raygen, handleAlignment &gt; 1,
+          R.stride % handleAlignment != 0
+                  -&gt; &quot;the NAME stride S is not a multiple of
+                      shaderGroupHandleAlignment, H
+                      (VUID-vkCmdTraceRaysKHR-&quot; + R&#x27;s multiple
+                      VUID + &quot;)&quot;
+        not raygen, R.stride &gt; maxStride
+                  -&gt; &quot;the NAME stride S exceeds
+                      maxShaderGroupStride, M
+                      (VUID-vkCmdTraceRaysKHR-&quot; + R&#x27;s limit
+                      VUID + &quot;)&quot;
+        R.offset + R.size &gt; totalSize
+                  -&gt; &quot;the NAME region ends at byte E, past the
+                      table&#x27;s T (VUID-VkStridedDeviceAddressRegionKHR
+                      -size-04631)&quot;
+    raygen size 0  -&gt; &quot;the ray generation region is empty: a trace
+                       reads its one record from it&quot;
+    else size != stride
+                   -&gt; &quot;the ray generation region&#x27;s size Z is not its
+                       stride S (VUID-vkCmdTraceRaysKHR-size-04023)&quot;
+    return the sentences</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShaderBindingTable.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateSbt(const SbtLayout&amp; layout, const SbtLimits&amp; limits, VkDeviceAddress tableAddress)
+{
+    if (limits.handleSize == 0u) return {"shaderGroupHandleSize is 0: the limits were never read"};
+    std::vector&lt;std::string&gt; problems;
+    struct Rules { const SbtRegion&amp; region; const char* name; const char* address; const char* multiple; const char* most; };
+    const Rules regions[] = {
+        {layout.raygen, "ray generation", "pRayGenShaderBindingTable-03682", nullptr, nullptr},
+        {layout.miss, "miss", "pMissShaderBindingTable-03685", "stride-03686", "stride-04029"},
+        {layout.hit, "hit", "pHitShaderBindingTable-03689", "stride-03690", "stride-04035"},
+        {layout.callable, "callable", "pCallableShaderBindingTable-03693", "stride-03694", "stride-04041"}};
+    for (const Rules&amp; r : regions)
+    {
+        if (r.region.size == 0u) continue;
+        const std::string name = r.name, stride = std::to_string(r.region.stride);
+        const VkDeviceSize past = limits.baseAlignment &gt; 1u ? (tableAddress + r.region.offset) % limits.baseAlignment : 0u;
+        if (past != 0u)
+            problems.push_back("the " + name + " region starts " + std::to_string(past) + " bytes past a multiple of "
+                               "shaderGroupBaseAlignment, " + std::to_string(limits.baseAlignment) + " (VUID-vkCmdTraceRaysKHR-" +
+                               r.address + ")");
+        if (r.multiple &amp;&amp; limits.handleAlignment &gt; 1u &amp;&amp; r.region.stride % limits.handleAlignment != 0u)
+            problems.push_back("the " + name + " stride " + stride + " is not a multiple of shaderGroupHandleAlignment, " +
+                               std::to_string(limits.handleAlignment) + " (VUID-vkCmdTraceRaysKHR-" + r.multiple + ")");
+        if (r.most &amp;&amp; r.region.stride &gt; limits.maxStride)
+            problems.push_back("the " + name + " stride " + stride + " exceeds maxShaderGroupStride, " +
+                               std::to_string(limits.maxStride) + " (VUID-vkCmdTraceRaysKHR-" + r.most + ")");
+        const VkDeviceSize end = r.region.offset + r.region.size;
+        if (end &gt; layout.totalSize)
+            problems.push_back("the " + name + " region ends at byte " + std::to_string(end) + ", past the table's " +
+                               std::to_string(layout.totalSize) + " (VUID-VkStridedDeviceAddressRegionKHR-size-04631)");
+    }
+    if (layout.raygen.size == 0u)
+        problems.push_back("the ray generation region is empty: a trace reads its one record from it");
+    else if (layout.raygen.size != layout.raygen.stride)
+        problems.push_back("the ray generation region's size " + std::to_string(layout.raygen.size) + " is not its stride " +
+                           std::to_string(layout.raygen.stride) + " (VUID-vkCmdTraceRaysKHR-size-04023)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>17 of 20 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An alignment of 0 is taken as 1</span>
+<span class="ok">  ok        A planned layout validates at an aligned address</span>
+<span class="ok">  ok        A table off the base alignment is reported, region by region</span>
+<span class="ok">  ok        A stride that is not a multiple of the handle alignment is reported</span>
+<span class="ok">  ok        A stride above maxShaderGroupStride is reported</span>
+<span class="ok">  ok        A region past the table's end is reported</span>
+<span class="ok">  ok        A ray generation size different from its stride is reported, and so is no ray generation record</span>
+<span class="ok">  ok        Limits never read are said, and only that</span>
+<span class="ok">  ok        Every problem is said, the regions in order, then ray generation's size</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Filling</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Filling">
+<h3><span class="num">Step 11</span>Filling</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool FillSbt(std::span&lt;std::byte&gt; table, const SbtLayout&amp; layout, const SbtLimits&amp; limits, std::span&lt;const std::byte&gt; handles, uint32_t raygen, std::span&lt;const uint32_t&gt; miss, std::span&lt;const uint32_t&gt; hit, std::span&lt;const uint32_t&gt; callable);</code></div>
+<p class="part-of-step">The job</p><p><code>FillSbt</code> writes each group's handle into its record of the table. <code>handles</code> are the bytes
+<code>vkGetRayTracingShaderGroupHandlesKHR</code> returned, one handle a group in group order; <code>raygen</code>, <code>miss</code>, <code>hit</code> and
+<code>callable</code> say which group goes in each region's records, in record order. It returns true when every record was
+written, and false, having written nothing at all, when any record cannot be.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Where a record is, and where its handle comes from.</strong> Record k of a region sits at the region's offset plus k
+   strides; group g's handle starts g handle sizes into <code>handles</code>. The writing is that, repeated.</li>
+<li><strong>All the thinking is in refusing.</strong> The header lists when: a handle size of 0 (the limits never read; and the
+   number of groups, the <span class="no-term">handles</span>' bytes over the handle size, would divide by zero); a group index past the
+   <span class="no-term">handles</span>; more groups than a region has records, since record k's handle must end within the region's size, or
+   it would be written into the next region; a region given two groups or more whose stride is shorter than a handle
+   (Step 5: each handle written over half of the one before); a record that runs past the table.</li>
+<li><strong>Every question first, then every write.</strong> A table half filled and a <code>false</code> is worse than an untouched one: the
+   caller cannot know which records are right. So every question is asked of every record of every region, and only
+   then is anything written.</li>
+<li><strong>Ray generation is a region like the others</strong>, with a list of one group: the same checks and the same writing
+   serve all four.</li>
+<li><strong>Only the handle.</strong> A record's bytes after its handle are your data's, and are left as they were.</li>
+</ol>
+<div class="fig"><!-- diagram:l123-overlap -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l123-overlap-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">records 16 bytes apart, handles 32 long: each handle written over the back half of the one before</text>
+  <rect x="120.0" y="44" width="168.8" height="28" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="204.4" y="61.6" text-anchor="middle" font-size="10" fill="#742A2A">handle 0, written at 0</text>
+  <rect x="206.4" y="78" width="168.8" height="28" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="290.8" y="95.6" text-anchor="middle" font-size="10" fill="#1C4532">handle 1, written at 16</text>
+  <rect x="292.8" y="112" width="168.8" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="377.2" y="129.6" text-anchor="middle" font-size="10" fill="#1A365D">handle 2, written at 32</text>
+  <text x="20" y="168" text-anchor="start" font-size="11" fill="#2D3748">Left in the table: the front half of handles 0 and 1, all of handle 2. A record&#x27;s handle is not whole.</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">Measured: this GPU drew the right picture anyway, and the layer reported no error; FillSbt refuses it.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>If the limits' handle size is 0, return false. The number of groups is the <span class="no-term">handles</span>' size divided by the handle
+   size.</li>
+<li>Pair each region with its list of groups: the ray generation region with a list of the one group given, then the
+   miss, hit and callable regions with theirs.</li>
+<li>First, every check, pair by pair: when the list has two groups or more and the region's stride is less than the
+   handle size, return false. Then for each record k of the list: a group index at the number of groups or past it
+   returns false; and with the record's end, k times the stride plus the handle size, past the region's size, or the
+   region's offset plus that end past the table's size, return false.</li>
+<li>Then, pair by pair and record by record: copy the handle size's bytes from the <span class="no-term">handles</span>, starting at the group's
+   index times the handle size, into the table at the region's offset plus k times the stride.</li>
+<li>Return true.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a handle size of 0: false</strong></td><td style="padding:4px 8px">the header: false "if the handle size is 0". The limits were never read; and the number of groups is the <span class="no-term">handles</span>' bytes over the handle size, which would divide by zero. Caught (<a href="renders/123/mutations.out"><code>renders/mutations.out</code></a>, "11 fill: handle size 0 accepted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a group index at the number of groups or past it: false</strong></td><td style="padding:4px 8px">the header: "a group index is past the <span class="no-term">handles</span>": a handle that does not exist. The test gives a hit list naming group 4 of four <span class="no-term">handles</span>, and a ray generation group of 4. Caught ("11 fill: index &lt;=").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a record whose handle would end past its region's size, <code>k * stride + handleSize &gt; size</code>: false</strong></td><td style="padding:4px 8px">the header: "a region is given more groups than it has records (record k's handle must end within the region's size)". More groups than records would be written into the next region, and a trace may read nothing past a region's size. The test gives three hit groups for two records, two miss groups for one, a callable group for an empty region, and a ray generation region of 16 bytes. Caught ("11 fill: region size unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a region given two groups or more whose stride is shorter than a handle: false</strong></td><td style="padding:4px 8px">the header: "each handle would be written over the one before". Step 5: this GPU did not mind, and another may. One group alone has nothing to overlap: the test refuses a stride of 16 for two hit groups and accepts it for one. Caught: "11 fill: overlap allowed", "11 fill: overlap for one record".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a record that runs past the table, <code>offset + k * stride + handleSize &gt; table.size()</code>: false</strong></td><td style="padding:4px 8px">the header: "a record runs past table". The test gives a table one byte short. Caught ("11 fill: table size unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every check is made before any byte is written</strong></td><td style="padding:4px 8px">the header: "false, writing nothing". The test checks that three tables it was refused on are still all zero. Caught ("11 fill: written while checking").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>record k of each region gets <code>handleSize</code> bytes, copied from <code>handles</code> at its group index times <code>handleSize</code>, to the region's offset plus <code>k * stride</code></strong></td><td style="padding:4px 8px">the header: the lists are "the group indices of each region's records, in record order": record 0 of the hit region holds whichever group the list says. The test fills the hit region with groups 3 then 2, and reads the handle bytes of the records. Caught: "11 fill: handle by record number", "11 fill: records a handle apart".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>only the handle is written</strong></td><td style="padding:4px 8px">the bytes after it are your data's, left as they were: the test checks that the byte after a handle is still 0. Caught ("11 fill: your data overwritten").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>all four regions are written, callable too</strong></td><td style="padding:4px 8px">the test reads the callable record. Caught ("11 fill: callable not written").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Filling writes each group&#x27;s handle into its record</span></li><li><span class="no-term">Filling refuses what it cannot write, and writes nothing</span></li><li><span class="no-term">Each instance runs the hit group its record offset names</span></li></ul><p>The traced test needs a GPU with ray tracing pipelines; on one without, it is skipped, and says why.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A small struct pairing a region with its list of groups, and an array of four of them (the ray generation one with a
+one-element array made from <code>raygen</code>), lets two loops cover everything: one that checks, then one that writes.
+<code>std::memcpy</code> copies; do the offsets in <code>size_t</code> or <code>VkDeviceSize</code>, not in <code>uint32_t</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>FillSbt(table, layout, limits, handles, raygen, miss, hit, callable):
+    if handleSize is 0: return false
+    groups = handles.size() / handleSize
+    parts = (raygen region, [raygen]), (miss region, miss),
+            (hit region, hit), (callable region, callable)
+    for each part (region R, list ids):          first, every check
+        if ids has 2 or more and R.stride &lt; handleSize: return false
+        for each record k of ids:
+            if ids[k] &gt;= groups: return false
+            end = k * R.stride + handleSize
+            if end &gt; R.size or R.offset + end &gt; table.size():
+                return false
+    for each part, each record k:                 then, every write
+        copy handleSize bytes from handles at ids[k] * handleSize
+             to table at R.offset + k * R.stride
+    return true</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShaderBindingTable.cpp</code></p><pre><code>bool FillSbt(std::span&lt;std::byte&gt; table, const SbtLayout&amp; layout, const SbtLimits&amp; limits, std::span&lt;const std::byte&gt; handles,
+             uint32_t raygen, std::span&lt;const uint32_t&gt; miss, std::span&lt;const uint32_t&gt; hit, std::span&lt;const uint32_t&gt; callable)
+{
+    if (limits.handleSize == 0u) return false;
+    const size_t groups = handles.size() / limits.handleSize;
+    const uint32_t first[] = {raygen};
+    struct Part { const SbtRegion&amp; region; std::span&lt;const uint32_t&gt; ids; };
+    const Part parts[] = {{layout.raygen, first}, {layout.miss, miss}, {layout.hit, hit}, {layout.callable, callable}};
+    // Every check first, so that a refusal writes nothing.
+    for (const Part&amp; p : parts)
+    {
+        if (p.ids.size() &gt; 1u &amp;&amp; p.region.stride &lt; limits.handleSize) return false;
+        for (size_t k = 0; k &lt; p.ids.size(); ++k)
+        {
+            if (p.ids[k] &gt;= groups) return false;
+            const VkDeviceSize end = k * p.region.stride + limits.handleSize;
+            if (end &gt; p.region.size || p.region.offset + end &gt; table.size()) return false;
+        }
+    }
+    for (const Part&amp; p : parts)
+        for (size_t k = 0; k &lt; p.ids.size(); ++k)
+            std::memcpy(&amp;table[p.region.offset + k * p.region.stride], &amp;handles[size_t(p.ids[k]) * limits.handleSize],
+                        limits.handleSize);
+    return true;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>20 of 20 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 123 · The shader binding table
+
+  20 of 20 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Filling writes each group&#x27;s handle into its record</span></li><li><span class="no-term">Filling refuses what it cannot write, and writes nothing</span></li><li><span class="no-term">Each instance runs the hit group its record offset names</span></li></ul></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 123)
+TestEngine.bat 123
+REM this lesson and every one before it
+TestEngine.bat 123 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A record&#x27;s stride is the handle plus its data, rounded to the handle alignment</td><td>Step 9</td><td>strides</td></tr>
+<tr><td>The ray generation region&#x27;s size equals its stride</td><td>Step 9</td><td>ray generation</td></tr>
+<tr><td>Every region starts on the base alignment</td><td>Step 9</td><td>offsets</td></tr>
+<tr><td>A region&#x27;s size is its records times its stride</td><td>Step 9</td><td>sizes</td></tr>
+<tr><td>An empty region has size zero, and the total ends at the last record</td><td>Step 9</td><td>empty regions</td></tr>
+<tr><td>An alignment of 0 is taken as 1</td><td>Step 10</td><td>alignment 0</td></tr>
+<tr><td>The hit record index follows the specification&#x27;s formula</td><td>before you start</td><td>the formula</td></tr>
+<tr><td>A planned <span class="no-term">layout</span> validates at an aligned address</td><td>Step 10</td><td>clean</td></tr>
+<tr><td>A table off the base alignment is reported, region by region</td><td>Step 10</td><td>addresses</td></tr>
+<tr><td>A stride that is not a multiple of the handle alignment is reported</td><td>Step 10</td><td>stride multiple</td></tr>
+<tr><td>A stride above maxShaderGroupStride is reported</td><td>Step 10</td><td>stride limit</td></tr>
+<tr><td>A region past the table&#x27;s end is reported</td><td>Step 10</td><td>the end</td></tr>
+<tr><td>A ray generation size different from its stride is reported, and so is no ray generation record</td><td>Step 10</td><td>ray generation size</td></tr>
+<tr><td>Limits never read are said, and only that</td><td>Step 10</td><td>unread</td></tr>
+<tr><td>Every problem is said, the regions in order, then ray generation&#x27;s size</td><td>Step 10</td><td>every problem</td></tr>
+<tr><td>Filling writes each group&#x27;s handle into its record</td><td>Step 11</td><td>filling</td></tr>
+<tr><td>Filling refuses what it cannot write, and writes nothing</td><td>Step 11</td><td>refusals</td></tr>
+<tr><td>A region for the trace is the table&#x27;s address plus its offset, and an empty one is all zero</td><td>Step 9</td><td>regions</td></tr>
+<tr><td>The limits are the device&#x27;s own</td><td>Step 8</td><td>the limits</td></tr>
+<tr><td>Each instance runs the hit group its record offset names</td><td>Step 11</td><td>traced</td></tr>
+</table>
+<p><strong>Done when</strong> all 20 pass, and <code>TestEngine.bat 123 upto</code> passes too. Two need a GPU with ray tracing <span class="no-term">pipelines</span>;
+elsewhere they are skipped, and say why.</p>
+<p>Of 45 small changes to the reference implementation's code for this lesson, 42 were caught by these tests
+(<a href="renders/123/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/123/mutations.out"><code>renders/mutations.out</code></a>): 39 as a failed test, and three, a division by an alignment of 0, by
+the run crashing in "An alignment of 0 is taken as 1" (SIGFPE on Linux, where they were run; on Windows doctest's name for it is "Divide by zero error", read in <code>third_party/doctest.h</code> and not run here; their whole output is in <a href="renders/123/crash.out"><code>renders/crash.out</code></a>). Two more are refused by the compiler: <code>StridedRegion</code> and
+<code>PlanSbt</code> defined without the <code>noexcept</code> their header declares. The one missed gives an empty region a stride of 0
+instead of the record stride: nothing reads an empty region's stride, and <code>StridedRegion</code> hands the trace all zeros
+for it.</p>
+<div class="box"><span class="box-title">At work</span><p>A renderer's table has a hit record for each geometry of each instance, and more for each kind of ray: Lesson 124 lays
+those out. It is rebuilt when the <span class="no-term">pipeline</span> changes, since the <span class="no-term">handles</span> are the <span class="no-term">pipeline</span>'s, and it is often kept in memory only the GPU
+reads, copied in once. The <span class="no-term">layout</span> is computed in one place and used both to write the table and to trace it: the
+doubled stride of Step 3 is what happens when the two are worked out separately.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="124-hit-records-for-a-scene.html">Lesson 124</a> is hit records for a scene.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="122-intersection-shaders.html"><span class="arrow">←</span> 122. Intersection shaders</a>
+<a href="../reviews/chapter-5-2.html" class="next">Part 5 · Chapter 2 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

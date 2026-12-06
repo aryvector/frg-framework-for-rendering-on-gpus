@@ -1,0 +1,90 @@
+REVIEW_B of Lesson 91 "Meshlet generation and culling" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 7 to 9 are sufficient and true against the answer, the tests and the header, with one exception. Step 9's
+"a cutoff of 1 is never culled" (also Step 3) is false at the rounding edge the page itself measures (E1). Two gaps: the
+pseudocode's {vertexCount} is ambiguous in exactly the way the rules warn about, and no test catches that mix-up (G1).
+Step 8 has a misplaced reason and an ambiguous "over 3" (G2, S1). There are a few suggestions. No dictation outside the
+held parts, no stale paths, no include lists.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/91 /home/you/gpud-course --out /tmp/work-0/rv9194/91.html
+  (built), and read Part 3 of the page as text (/tmp/work-0/rv9194/91.txt).
+- check_api_names.py on a copy of the course root holding the four built pages under their course names
+  (/tmp/work-0/rv9194/fakeroot): 0 flagged.
+- diff /tmp/work-0/backupB/91.lesson.md against lesson.md: Part 1, Part 2 (except the path) and Run the tests are
+  unchanged, and every old @why row of Steps 7 to 9 is still on the page.
+- I read every test in frg/tests/Test91Meshlets.cpp and the shader comment in Test91Spirv.hpp, plus sim/summary.json,
+  renders/make.out, renders/mutations.out, answer/src/MeshShading/Meshlets.cpp and include/MeshShading/Meshlets.hpp.
+- /tmp/work-0/rv9194/c91/dot.cpp: the test's normal (0.130188912, 0.911322415, 0.390566736), twice. Its dot with the
+  normalised axis is 1.00000012, and a smallest dot started from a large float gives 1 - s*s = -2.38e-07, whose sqrt is
+  nan. The page's numbers are confirmed.
+- /tmp/work-0/rv9194/c91/wide.cpp: the answer's ComputeCone and ConeCulled, searched for a cone with cutoff 1 that is
+  culled (see E1).
+- Grep of lesson.md for @write, @why, frg/include/frg, `frg/, src/X.cpp and include lists: none.
+
+Findings
+
+1. E (Step 9 job, idea and rules; Part 1 Step 3) "A cone that cannot be tested must come out as never culled: a cutoff
+   of 1". Step 3 says "its cutoff is 1 and the test can never pass". That is not true in floats. The page's own rule
+   shows that the dot of a normalised axis with a unit vector can round to 1.00000012, which is greater than 1.
+   Evidence: /tmp/work-0/rv9194/c91/wide.cpp uses the answer's code. Six normals n = (-0.235011011, -0.657799959,
+   0.71559) and one m = (0.11237707, 0.698560774, -0.706671298) give a cone of cutoff 1, a hemisphere or more. Seen
+   along its own axis (-0.259016752, -0.648343623, 0.715933621), ConeCulled returns true: the meshlet is culled, and its
+   triangle m faces the camera. The header's "1 means never cull" has the same flaw. No test sees it, since kIntoScene
+   with the exact axis (0, 0, 1) gives exactly 1.
+   Fix: say it truly on the page, for example: "a cutoff of 1, which a dot of unit vectors passes only by rounding (Step
+   9's 1.00000012), so in practice never". Or, for the maintainer: give the untestable cases a cutoff above 1 (say 2),
+   in the header comment, the answer and the default NormalCone, and add a test with a viewDir equal to a normalised
+   axis whose dot rounds past 1.
+
+2. G (Step 8 pseudocode, and a test gap) The pseudocode writes {vertexCount} for the meshlet's field in "add name + ":
+   {vertexCount} vertices, more than {maxVertices}"" and in "vertsPast = vertexOffset + vertexCount". It writes
+   {vertexCount} for the mesh's parameter in "past the mesh's {vertexCount}", and {m.vertexCount} in the local-index
+   line. The rules warn about exactly this confusion ("the parameter vertexCount, the mesh's, not the meshlet's field").
+   The test cannot tell the two apart. "A meshlet over its limit is reported" calls ValidateMeshlets(b, idx, 10u, 4u,
+   124u) on a build of one meshlet of 10 vertices, so a message built from the parameter also reads "meshlet 0: 10
+   vertices, more than 4" and passes. The same holds for triangles: 8 in the meshlet and 8 in the mesh.
+   Fix: write m.vertexCount, m.triangleCount, m.vertexOffset and m.triangleOffset throughout the pseudocode, and keep
+   the bare vertexCount for the parameter. In B_NOTES or a test request, ask the maintainer for a limit test where the
+   mesh's count differs from the meshlet's (for example, the strip cut in two, mesh 10, meshlet 6).
+
+3. G (Step 8, rule "a vertex range past the array") Its reason begins "an offset in bytes where triangles are meant, or a
+   stale one, points past the arrays". A byte offset is a triangleOffset mistake (Step 7's @checks note), not a vertex
+   range one. In this rule a learner may read it as "vertexOffset can be in bytes". The test's own description covers
+   both ranges together.
+   Fix: move "an offset in bytes where triangles are meant" to the triangle range rule. Keep "a stale one" for the
+   vertex range.
+
+4. S (Step 8, rule "the list given back of another length") "each length over 3" reads as "each length greater than
+   3" as easily as "divided by 3".
+   Fix: "X and Y the two lengths divided by 3" (back.size() / 3 and indices.size() / 3).
+
+5. S (Step 8, first rule) "The tests look for each expected text among the lines returned, in any order." Has() is a
+   substring search within a line, and the swapped test passes a prefix ("... index 0 is").
+   Fix: "The tests look for each expected text inside one of the lines returned, in any order."
+
+6. S (Step 9, rule "smallest above 0") "Step 3: the test culled exactly B and D". Here "the test" is the cone test. The
+   next sentences use "the test" for the unit test ("which the test expects within 0.00001 of 0").
+   Fix: "Step 3: the cone test culled exactly B and D".
+
+7. S (Step 9, first rule) "no normals" is never given by a test: ComputeCone({}) is not called. It goes through the same
+   length check, so it is harmless.
+   Fix: add "(no test gives an empty list: checked only by reading it)", as the brief asks for an untested path.
+
+8. S (Step 7, rule "the triangles are taken in the order given, three indices at a time") The answer ignores one or two
+   trailing indices that make no whole triangle (t + 2 < indices.size(); the pseudocode says "for each whole
+   triangle"). No rule says what happens to them, and no test gives such a list.
+   Fix: add "a last one or two indices that make no triangle are left out (no test gives them: checked only by
+   reading it)".
+
+9. S (Step 8, the old @why "the triangles given back") The old reason was "a cut that loses a triangle, or changes one,
+   passes every other check". The rule keeps only "loses". "Changes" now appears only in the idea, and the swapped-index
+   rule says "one triangle out of place".
+   Fix: keep "or changes one" in the length rule's reason, or put it in the different-index rule's reason.
+
+10. S (Step 6 terminal and the prose, sim/ older than the module layout) Part 2 says `frg/src/MeshShading/Meshlets.cpp`.
+    The terminal under it, sim/step-0.txt (2026-11-08 16:03:57 UTC; summary.json 16:05:04, chunks.json 15:56:55; not
+    regenerated as of 2026-11-11 13:42 UTC), says "in src/Meshlets.cpp" eighteen times, and it lists
+    "ComputeCone(std::vector<Vec3> const&)". The header's signature uses std::array<float, 3>; Vec3 is the missing-report
+    tool's alias (frg/tools/MissingReport.cpp:68), not a name in Meshlets.hpp. That needs regenerated sim/ output (not the
+    writer's). A one-line note may help: "the report writes Vec3 for std::array<float, 3>".

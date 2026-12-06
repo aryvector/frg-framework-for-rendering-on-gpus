@@ -1,0 +1,104 @@
+REVIEW1 of Lesson 93 "Indirect command generation" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements, the answer and the page agree with each other and with make.out; refimpl's Lesson 93 section
+is the answer's code. But three plausible mistakes in the check and the comparison pass all 15 tests (run here), one
+mutation is caught only by the GPU test, a test's "why" cites the wrong step, the "shifted" figure's caption is false
+for its own first row, and the lesson's own fixit (93a) promises output the learner cannot see.
+
+What I ran
+- Read lesson.md, the built page (text via playwright), DrawGeneration.hpp, Test93DrawGeneration.cpp, the answer,
+  refimpl.cpp section "Lesson 93" (diffed against the answer: identical code), measure93.cpp (shaders, features),
+  make.out (lines counted against every @terminal range), mutations.py/.out (25 lines: unchanged + 24), sim/,
+  sim-inclusive/ (final.txt 3-29, final-sanitize.txt 7-10).
+- Lessons 63, 78, 82, 83, 85, 92 looked up for every cross-reference (all true; see the findings for wording).
+- The spec sentence "The relative execution order of invocations of the same shader type is undefined." found in
+  /tmp/work-0/vkdocs-1.3.275/chapters/shaders.adoc line 1585: exact.
+- Three extra mutations of refimpl.cpp through a copy of renders/mutations.py (/tmp/work-0/rev93/m93.py):
+    x: validate firstVertex only             MISSED 19 of 19 passing
+    x: compare once per object               MISSED 19 of 19 passing
+    x: validate owner overwritten            MISSED 19 of 19 passing
+- Rendered the page's four figures with playwright/chromium (/tmp/work-0/rev93/fig*.png) and looked at them.
+- Fixits 92a (warm-up) and 93a (own): page.md, broken.txt, fixed.txt, the course folder and fixed/ diffed.
+
+Findings
+
+1. E  Test93DrawGeneration.cpp line 217 (test "The same draws with each range in another order: no difference"),
+   why text: "Lesson 93, Step 4: the GPU places objects with atomics, in an order Vulkan does not promise." The order
+   and the spec sentence are Step 2 (lesson.md lines 63-69); Step 4 is "ranges at 0, and the barriers".
+   Fix: "Lesson 93, Step 2".
+
+2. G  ValidateGeneratedDraws: a check that finds the command's mesh by firstVertex alone passes every test
+   (mutation "x: validate firstVertex only": MISSED, 19 of 19). Lesson 83, Step 2's own example is exactly that case
+   (the quad's vertexCount 3: half a quad drawn, the layer silent), and the page's Step 9 why cites it.
+   Fix: in the "vertex range" test add a command with the quad's firstVertex and vertexCount 3, expecting
+   "command 1: 3 vertices from 3 are no mesh's"; add the mutation to renders/mutations.py and the page's count.
+
+3. G  CompareGeneratedDraws: "once for each" (header line 93, page Step 10 item 4) is not tested: a comparison that
+   reports each differing object once, whatever the count, passes (mutation "x: compare once per object": MISSED).
+   Fix: a case where the GPU's range holds one object three times (two more than the reference), expecting its line
+   twice; add the mutation.
+
+4. G  ValidateGeneratedDraws: a slot already owned is reported, but a version that then gives the slot to the new
+   command anyway (the "else" left out) passes every test (mutation "x: validate owner overwritten": MISSED). With three
+   commands on one slot it names the wrong first owner ("command 1's range and command 2's" instead of command 0's).
+   Fix: a case with three commands on slot 0; add the mutation.
+
+5. G  mutations.out line "compare: differing range read" is caught only by the GPU test. On a machine without a GPU
+   that test is skipped (page line 256 says so), and a comparison that reads the ranges of differing commands passes
+   every remaining test: in "Commands that differ ..." the shifted commands' list is the reference's list resized, so
+   reading its ranges finds nothing. Fix: build that test's list as the inclusive sum's GPU list really is, the objects
+   at the shifted slots (10 to 19, 21 to 31, 32 to 42 of 64), so reading a differing range adds lines on the CPU too.
+
+6. G  Test-process safety: several tests index the reference's output without a REQUIRE on its size, so a wrong
+   GenerateInstancedDraws (an empty result, too few commands, a short list) makes undefined behaviour in the shared
+   test process instead of a failed test: line 188 d.commands[2]; line 224 the reverse over firstInstance + count;
+   lines 244-245 fewer.commands.pop_back() and fewer.commands[1]; line 256 instances[0] and instances[10].
+   Fix: REQUIRE the command count and the list's length before each.
+
+7. E  diagrams.py shifted(), caption (page Step 3 figure): "Slots 0 to 9 and 20 are no command's, and nothing reads
+   them." For the first row, room for 64, slots 43 to 63 are no command's too. Likewise lesson.md line 81 "slots 10 to
+   42 of the 64" (slot 20 is in no range) and line 200, Step 9 why "Step 3's shifted ranges left slots 0 to 9 and 20
+   empty: two lines, not eleven", true only of a list of 32 (the CPU's, Step 5, and the test), not of Step 3's 64.
+   Fix: say which list each is about; "slots 10 to 19 and 21 to 42".
+
+8. G  The "shifted" figure has no slot numbers: a learner cannot see where 10, 21, 32 or 42 fall on the rows of 64
+   cells. Fix: tick labels under the slots (0, 10, 21, 32, 43, 64).
+
+9. S  lesson.md line 122: "at line 36 of DrawGeneration.cpp: the line that places the objects". 36 is the line in the
+   file this run was built from (the reference without its step marks; in answer/src it is line 37); the learner's
+   own file will name its own line. Say so.
+
+10. S lesson.md line 39: "Lesson 83, Step 1 drew one instance a command, so it was firstInstance" - "it" has no
+   antecedent in the sentence (it is gl_InstanceIndex). Fix: "so gl_InstanceIndex was the command's firstInstance".
+
+11. S lesson.md line 92 says "the barrier between counting and the ranges"; the terminal (make.out line 67) says
+   "between counting and the scan", a word the page never defines. Fix: define the scan once in Step 1 (the prefix sum
+   that gives the ranges).
+
+12. S lesson.md line 100-101: "invocation 0 read the counts before the other invocations had added to them" states as
+   fact what the measurement shows only on this GPU (every count 0 in five runs); without the barrier the order is
+   undefined. Fix: "on this GPU, invocation 0 read ...".
+
+13. S lesson.md lines 259-260: "two of them, a read past the end of a vector, only in sanitize mode" reads as if two
+   mutations were one read. Also mutations.out line 4, "generate: inclusive CAUGHT ?", is caught by the run stopping
+   (no "passing" line: Step 5's crash), which the sentence does not say. Fix: "two, each a read past the end of a
+   vector, only in sanitize mode; one, the inclusive sum, by stopping the run, as in Step 5".
+
+14. S Step 11 @tests "What it proves" column: bare tags ("one mesh", "placing", "0, 10, 21", "order") do not say what
+   each test proves. Fix: a short phrase each.
+
+15. S Warm-up, lesson.md lines 9-11: "how many lanes one cube's workgroup launches, and how many the report counts for
+   it" - "counts for it" can be read as lanes launched or lanes used. Fix: "how many of them do work, and what share
+   the report gives the scene".
+
+16. E Fixit 93a (this lesson's own), page.md @output: "The check finds quads in the triangles' range, diamonds in the
+   quads', and the diamonds' range past the list." broken.txt prints only the first four of 24 problems, all quads in
+   the triangles' range, then "... and 20 more": the other two kinds are not in the output the learner reads.
+   Fix: main.cpp prints the problems' last line too, or @output says only what is printed.
+
+17. S Fixit 93a page.md line 1-2 and Batcher.hpp line 1: "in three loops" - Batch has four (count, starts, place,
+   commands). The colleague's own words, but the page presents them as the engine's way. Fix: "in three phases".
+   page.md answer prose: "The commands written before the placing moves the starts." lacks its verb: "The commands are
+   written before ...".
+
+Fixit 92a (warm-up): page.md, broken.txt (100.0% against 75.0%) and fixed/CutReport.hpp agree; Lesson 92, Steps 5
+and 8 say what the hints cite. No finding.

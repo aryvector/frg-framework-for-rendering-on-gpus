@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M19. Importance sampling, revisited — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · The estimator, and when it is exact</a>
+<a href="#sec1">Part two · A small, bright light — and two samplers</a>
+<a href="#sec2">Part three · When importance sampling makes it worse</a>
+<a href="#sec3">Part four · Where it runs</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M19 · Part 5 · Chapter 3 · Maths day</span></div>
+<div class="eyebrow">Part 5 · Chapter 3 · Maths day</div>
+<h1><span class="emoji">&#127919;</span>Importance sampling, revisited</h1>
+<div class="box"><span class="box-title">How to use the day</span>
+<p>Four parts: why an estimator f/p works for any density and when it has no error at all; a small bright light, and combining two
+samplers; how importance sampling makes things worse when the density is wrong; and where it runs through Parts 5 and 6. Every error
+below is the root mean square over 2,000 estimates of 16 samples each.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Lesson 126 sent its occlusion rays in cosine-weighted directions and Lesson 130's rough reflections sample the GGX lobe. Maths day M3
+introduced the idea; this chapter used it. Today measures what it buys, what it costs when it is wrong, and why Part 6 will combine
+several samplers rather than trust one.</p></div>
+
+<h2 id="sec0">Part one · The estimator, and when it is exact</h2>
+<p>To estimate an integral <code>I = ∫ f(ω) dω</code>, draw directions ω from any density p that is positive wherever f is, and average
+<code>f(ω) / p(ω)</code>. Its expected value is I, whatever p is. Its variance is not: it is small when f/p hardly changes, and zero when p is
+exactly proportional to f.</p>
+<p>Irradiance under a constant sky is <code>∫ L cos θ dω = πL</code>. Sampled uniformly over the hemisphere, <code>f/p = 2πL cos θ</code>, which
+varies; sampled with density <code>cos θ / π</code>, <code>f/p = πL</code> for every single sample:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Sampling</th><th style="padding:6px 8px">RMSE, constant sky (truth π)</th></tr>
+<tr><td style="padding:5px 8px">Uniform over the hemisphere</td><td style="padding:5px 8px">0.444</td></tr>
+<tr><td style="padding:5px 8px">Cosine-weighted</td><td style="padding:5px 8px"><strong>0.0000</strong></td></tr>
+</table>
+
+<h2 id="sec1">Part two · A small, bright light — and two samplers</h2>
+<p>A sun 2° across, 20,000 times brighter than a sky of radiance 1, covering 0.061% of the hemisphere. Uniform sampling finds it about
+once in 1,640 samples, cosine sampling once in about 950; when either does, f/p is enormous. Sampling only the sun's cone always finds the sun and never the sky. Multiple
+importance sampling draws from both and weighs each sample by the <em>balance heuristic</em> — divide by the average of both densities
+at that direction:</p>
+<pre><code>estimate = Σ f(ω) / (½ p_cos(ω) + ½ p_sun(ω)) / N      over samples from both samplers</code></pre>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Sampling</th><th style="padding:6px 8px">RMSE</th><th style="padding:6px 8px">Mean (truth 69.43)</th></tr>
+<tr><td style="padding:5px 8px">Uniform over the hemisphere</td><td style="padding:5px 8px">662</td><td style="padding:5px 8px">68.0</td></tr>
+<tr><td style="padding:5px 8px">Cosine-weighted</td><td style="padding:5px 8px">615</td><td style="padding:5px 8px">93.5</td></tr>
+<tr><td style="padding:5px 8px">The sun's cone only</td><td style="padding:5px 8px">3.2</td><td style="padding:5px 8px"><strong>66.3 — biased</strong></td></tr>
+<tr><td style="padding:5px 8px">Both, balance heuristic</td><td style="padding:5px 8px"><strong>0.68</strong></td><td style="padding:5px 8px">69.39</td></tr>
+</table>
+<p>The sun-only sampler's error is almost all bias: the sky's π, which it can never see. More samples will not remove it. The combination
+is both unbiased and nearly a thousand times less noisy than either lobe sampler.</p>
+
+<h2 id="sec2">Part three · When importance sampling makes it worse</h2>
+<p>Light in a bright band near the horizon, and densities that favour the zenith more and more:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Sampling</th><th style="padding:6px 8px">RMSE</th><th style="padding:6px 8px">Mean (truth 6.63)</th></tr>
+<tr><td style="padding:5px 8px">Uniform over the hemisphere</td><td style="padding:5px 8px"><strong>0.84</strong></td><td style="padding:5px 8px">6.62</td></tr>
+<tr><td style="padding:5px 8px">Cosine-weighted</td><td style="padding:5px 8px">3.04</td><td style="padding:5px 8px">6.63</td></tr>
+<tr><td style="padding:5px 8px">cos³ θ</td><td style="padding:5px 8px">32.7</td><td style="padding:5px 8px">7.20</td></tr>
+<tr><td style="padding:5px 8px">cos²⁰ θ</td><td style="padding:5px 8px">8.71</td><td style="padding:5px 8px"><strong>2.14</strong></td></tr>
+</table>
+<p>Cosine weighting — the right choice in Part one — was 3.6 times <em>worse</em> than uniform here: it spends its samples overhead, and the light
+is at the horizon. cos³ θ produced fireflies. And cos²⁰ θ is still unbiased in theory, but it almost never samples the horizon: over 2,000
+estimates its average was 2.14 against a truth of 6.63. A density that rarely visits where the light is does not converge in any number of
+samples you can afford. <strong>Importance sampling is a bet on where the integrand is large; it pays only when the bet is right.</strong></p>
+
+<h2 id="sec3">Part four · Where it runs</h2>
+<table>
+<tr><th>Where</th><th>What is sampled</th></tr>
+<tr><td><strong>Lesson 126 and 131</strong></td><td>Occlusion: the cosine, exactly Part one's density.</td></tr>
+<tr><td><strong>Lesson 130</strong></td><td>Rough reflections: the GGX lobe of Lesson 39, as a sampler.</td></tr>
+<tr><td><strong>Lesson 137</strong></td><td>Importance sampling in a path tracer: the material's lobe at every bounce.</td></tr>
+<tr><td><strong>Lessons 140 and 141</strong></td><td>Multiple importance sampling and next event estimation: Part two, done properly.</td></tr>
+</table>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. Why is f/p an unbiased estimate of ∫ f for any density p that is positive wherever f is?</div><details><summary>Show answer</summary><p>Its expected value is ∫ (f/p) p dω = ∫ f dω.</p></details><div class="practice-q">2. When does the estimator have no variance at all?</div><details><summary>Show answer</summary><p>When p is exactly proportional to f: then f/p is the same constant, the integral, for every sample.</p></details><div class="practice-q">3. Why did sampling only the sun give a wrong answer however many samples were used?</div><details><summary>Show answer</summary><p>It never samples the sky, so the sky's contribution is never counted: bias, not noise.</p></details><div class="practice-q">4. What does the balance heuristic divide each sample by?</div><details><summary>Show answer</summary><p>The average of all the samplers' densities at that direction — here ½ p_cos + ½ p_sun.</p></details><div class="practice-q">5. Why was cosine sampling worse than uniform for a bright horizon?</div><details><summary>Show answer</summary><p>It puts few samples near the horizon, where the light is: rare samples there have large f/p.</p></details><div class="practice-q">6. What is a firefly, in terms of f and p?</div><details><summary>Show answer</summary><p>A single sample where f is large and p is tiny, so f/p is enormous.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Derive cosine-weighted sampling of the hemisphere from two uniform numbers, and its density.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Choose the density p(ω) = cos θ / π — it integrates to 1 over the hemisphere. Write it over θ and φ (remember sin θ from the solid angle), find the distribution of θ, and invert it.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>With solid angle <code>dω = sin θ dθ dφ</code>, the density over θ and φ is <code>cos θ sin θ / π</code>. φ is uniform on [0, 2π). For θ,
+the cumulative distribution is</p>
+<pre><code>P(θ) = ∫₀^θ 2 cos t sin t dt = sin² θ          so  sin² θ = u,  cos θ = √(1 − u)
+float z   = sqrt(1.0 - u1);                       // cos θ
+float r   = sqrt(u1);                             // sin θ
+float phi = 2.0 * PI * u2;
+vec3  d   = vec3(r * cos(phi), r * sin(phi), z);  // about the normal (0, 0, 1)
+float pdf = z / PI;</code></pre>
+<p>Lesson 126's occlusion rays are exactly this. And for irradiance under a constant sky, f/p = (L cos θ) / (cos θ / π) = πL for
+every sample: the zero variance measured in Part one.</p></div></details><div class="practice-q">H2. <strong>Debug.</strong> A path tracer's frames converge except for rare, very bright single pixels — fireflies — that take thousands of frames to fade. They appear only in scenes lit from near the horizon. What is wrong?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>A firefly is one sample whose f/p is enormous. When is f large while p is tiny?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p><strong>The sampling density is too small where the light is.</strong> Fireflies are samples that happen to land where f is large and p is
+tiny: f/p explodes. Sampling concentrated near the normal — a peaked lobe, or cosine weighting — almost never sends rays towards the
+horizon, so when one does and finds the bright band, it counts enormously.</p>
+<p><strong>Measured:</strong> for light in a band near the horizon, 16 samples per estimate, the root-mean-square error was 0.84 sampling uniformly,
+3.0 with cosine weighting, 32.7 with a cos³ θ density. The estimate is still unbiased — its average over many frames is right — but its
+spread is fireflies.</p>
+<p><strong>The fix:</strong> sample the light as well as the surface's lobe, and combine them with multiple importance sampling — Part two's 0.68.
+Clamping f/p also hides fireflies, at the price of bias.</p></div></details><div class="practice-q">H3. <strong>Judgement.</strong> For a sunny outdoor scene, sample the sun, sample the surface's lobe, or both?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Put each against the two lights: the sun, tiny and bright, and the sky, large and dim. Which sampler can see each, and at what cost?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Sampling</th><th style="padding:6px 8px">Finds the sun</th><th style="padding:6px 8px">Finds the sky</th><th style="padding:6px 8px">Measured RMSE</th></tr>
+<tr><td style="padding:5px 8px">The surface's lobe (cosine)</td><td style="padding:5px 8px">0.11% of the time — once in 948</td><td style="padding:5px 8px">yes</td><td style="padding:5px 8px">615 — fireflies</td></tr>
+<tr><td style="padding:5px 8px">The sun's cone only</td><td style="padding:5px 8px">always</td><td style="padding:5px 8px">never — biased</td><td style="padding:5px 8px">3.2, all of it bias</td></tr>
+<tr><td style="padding:5px 8px">Both, balance heuristic</td><td style="padding:5px 8px">yes</td><td style="padding:5px 8px">yes</td><td style="padding:5px 8px"><strong>0.68</strong></td></tr>
+</table>
+<p><strong>Both.</strong> Sampling only the sun is unbiased for the sun and blind to the sky: its error is a fixed wrong answer that more samples will
+not fix. Multiple importance sampling weighs each sample by how likely either strategy was to produce it, so each light is found by the
+sampler that suits it — Lessons 140 and 141 build it properly.</p></div></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> the estimator f/p, zero variance when p matches f, cosine-weighted sampling derived, small bright lights, the balance heuristic, bias against noise, mismatched densities and fireflies, where importance sampling runs through Parts 5 and 6.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-5-3.html"><span class="arrow">←</span> Part 5 · Chapter 3 review</a>
+<a href="../lessons/129-traced-shadow-integration.html" class="next">129. Engine: Traced shadow integration <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

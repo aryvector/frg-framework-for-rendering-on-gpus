@@ -1,0 +1,102 @@
+REVIEW_B of Lesson 78 "Robustness and null descriptors" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 (Steps 7 to 10) is sound: every rule I checked is true of the answer, the header and
+Test78Robustness.cpp, every VUID and quotation matches validusage.json and the 1.3.275 spec sources, the pseudocode
+follows the answer's order with every exact string, and the facts of the old @write/@why are all still on the page. No
+E findings. Three G findings: three mistakes that the page warns about pass every test on the course's GPU, and the
+page does not say so (Step 7's always-chained structure, Step 8's refusal checked against the request, Step 10's input
+attachment read through a null array). One of them, Step 8's, is backed in B_NOTES by the wrong mutation. Three S
+findings on wording.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/78 /home/you/gpud-course --out
+  /tmp/work-0/rv7881/78.html: builds. Read Part 3 as text (/tmp/work-0/rv7881/78.txt).
+- Read lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/78.lesson.md (old Part 3), answer
+  src/Descriptors/Robustness.cpp, include/Descriptors/Robustness.hpp, Device.hpp (AddExtensionStruct, DeviceDesc),
+  refimpl.cpp AppendExtensionStruct/MayRepeatInChain, frg/tests/Test78Robustness.cpp (all 15 bodies), TestMain.cpp
+  (crash handling on Windows), sim/summary.json, sim/chunks.json, renders/make.out, mutations.out, mutations.py,
+  words.out, diagrams.py.
+- validusage.json: 00324, 02995, 02997, 02998, 02999, 07683, 04000: all exist with the quoted words. limits.adoc 3185:
+  "This value must: be either 1 or 4" (the test's comment and Step 7's rule). Lesson 74 Step 10 is "The device's
+  budget" (QueryHeapBudgets); Lesson 42 Step 2 is "The four flags"; Lesson 77 mentions shaderInt64.
+- Compiled and ran /tmp/work-0/rv7881/m78/m2.cpp: PlanRobustness's refusal checked against the request instead of
+  the plan, run on every condition of tests 2 to 5 (see 2).
+- Compiled and ran /tmp/work-0/rv7881/m78/t10.cpp: the answer's ValidateNullDescriptors with the input attachment's
+  null check removed, on test 14's writes in a child process (see 3).
+- check_api_names.py (course): 0 flagged. Pseudocode lines all <= 76; no @write, @why, frg/include/frg, "frg/X.hpp",
+  or src/X.cpp without its module; no include list.
+
+Findings
+
+1. G, Step 7, rule "the extension's structures go into the queries only when the device has the extension".
+   What is wrong: its reason ends "The test watches the validation layer and fails on any error it reports", which
+   reads as if the test catches the mistake the rule is about. It cannot on the course's GPU: that GPU has
+   VK_EXT_robustness2 (make.out line 3), so a structure chained always is exactly the answer there. No mutation in
+   mutations.out tries it ("query: structure never chained" is the opposite mistake). Whether the layer would report
+   it on a GPU without the extension is not measured either.
+   Fix: end the reason with "On the course's GPU, which has the extension, chaining it always passes every test:
+   checked only by reading your code (and only on a GPU without the extension could a test see it)." Note it under
+   TEST GAPS in B_NOTES.
+
+2. G, Step 8, idea ("The refusal is checked against the plan, not the request, ...") and hint ("Check the plan's
+   fields, not the request's").
+   What is wrong: the page warns about this mistake, but no test can see it, and the page does not say so. Every
+   test's support either has robustBufferAccess (Everything(), and test 5's first support) or the request asks for
+   bufferAccess itself (test 5's second case), so need(request.bufferAccess, ...) in place of
+   need(plan.robustBufferAccess, ...) gives the same answers.
+   Evidence: /tmp/work-0/rv7881/m78/m2.cpp ran both versions on every condition of tests 2 to 5:
+     answer (plan): test checks failing 0; a device with robustBufferAccess2 but not robustBufferAccess, asked
+       bufferAccess2: "the device lacks robustBufferAccess"
+     mutated (request): test checks failing 0; ... asked bufferAccess2: ""
+   B_NOTES cites '"plan: 2 checked against 1" CAUGHT' as the evidence for this rule; that mutation
+   (mutations.py line 25) checks robustBufferAccess2 against support.robustBufferAccess, a different mistake.
+   Fix: add a rule "the refusal looks at the plan's four features, not the request's | the device must have
+   everything it is made with, including the robustBufferAccess the plan adds for bufferAccess2. No test has a device
+   with robustBufferAccess2 and without robustBufferAccess, so checking the request passes every test: checked only by
+   reading your code." Correct the evidence in B_NOTES; the maintainer may add a test case (support with everything
+   but robustBufferAccess, request bufferAccess2, expect "the device lacks robustBufferAccess").
+
+3. G, Step 10, rule "an element's info is read only when the write's array for its type is not null", and the hint
+   ("Check the array's pointer before indexing it, in every group, not only the buffers'").
+   What is wrong: the input attachment group is a branch of its own (it has its own rule), and no test writes an input
+   attachment with a null pImageInfo: test 14 writes a storage buffer, a dynamic uniform buffer, a sampled image and a
+   storage texel buffer. So the null check left out of that one branch passes every test, and the rule's reason
+   ("On Linux the test calls your function in a child process, so a crash there fails that test alone") reads as if
+   every group were covered.
+   Evidence: /tmp/work-0/rv7881/m78/t10.cpp, the answer with that one check removed: "the test's writes -> 0
+   (0 = passes); an input attachment with no array -> 2 (2 = crashed)". Tests 12 and 13 give their input attachments
+   an array, so they are unaffected.
+   Fix: add to the reason "The test covers the buffers, the images and the texel buffers; an input attachment with no
+   array is not in it, so that branch's check is checked only by reading your code." Report it under TEST GAPS (the
+   maintainer may add Write(VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1u, nullptr) to test 14).
+
+4. S, Step 10, idea: "Step 4's figure is the rules, one row per group of types."
+   What is wrong: the figure (null_table) shows what the layer reported, and in one cell the check's rule differs:
+   with the feature off, "a buffer, another offset or range" shows 02998 alone, while the check reports 02998 and
+   02999 (the third rule says why). A learner who takes the figure as the rules writes one problem there and fails
+   "A null buffer at an offset, or with a range, is reported even with the feature" (it counts four).
+   Fix: "Step 4's figure is the rules, one row per group of types, but for one cell: with the feature off, a null
+   buffer at another offset or range is both problems, 02998 and 02999 (the rules below)."
+
+5. S, Step 10, rule "a descriptor with a real resource is not looked at ...": its reason says "The test gives a real
+   buffer at offset 16 with a range of 64, a real image view ..., a real texel buffer view". The test's handles are
+   stand-ins, Fake<VkBuffer>(1u), Fake<VkImageView>(2u), Fake<VkBufferView>(3u) ("A stand-in for a real handle: never
+   used, only compared with VK_NULL_HANDLE", Test78Robustness.cpp line 60). A learner may wonder how a real buffer
+   exists in a test with no GPU.
+   Fix: "The test gives a buffer handle that is not VK_NULL_HANDLE (a made-up one, never used) at offset 16 with a
+   range of 64, likewise an image view ..., a texel buffer view, and a sampler, and expects nothing."
+
+6. S, Step 10, first rule: the prefix is written `write W, element E: ` with its trailing space inside the code span.
+   The page built here keeps the space, but the copy of the page now in the course
+   (lessons/78-robustness-and-null-descriptors.html) shows "write W, element E:" with the space dropped, which the
+   brief warns of. Fix: write it as `"write W, element E: "`, as the reason already writes `"write 1, element 1: "`.
+
+Checked and found right (no finding): Step 7 rules 1, 2, 4, 5 (the two MISSED mutations stated as checked only by
+reading; the no-extension path stated as checked only on a GPU without it); Step 8 rules (04000 and its words; the
+whole detail strings of test 5; chain.core only with the feature, first of two; the extension required; an empty plan
+gives nothing; the assertion recorded, its message "Is one structure given to it twice?", "apply: core given twice"
+CAUGHT; RobustnessChain's copy deleted, so not movable either); Step 9 every number against the tests and the
+rounding argument of the idea; Step 10 every exact substring, position and count (3, 2/4, 6/1), the layer's VUIDs per
+kind against make.out cases 13 and 14; the @checks notes of Steps 8 and 10 against the GPU test; the Windows
+behaviour of the child-process test against TestMain.cpp's own comment (found on Windows, 28 September). The old
+text's facts (all @why reasons, the include item deleted) are kept.

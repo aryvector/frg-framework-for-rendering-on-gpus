@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice: find it in the frame debugger — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Before you start</a>
+<a href="#sec1">1 · The lighting is wrong</a>
+<a href="#sec2">2 · The floor is gone, and the cubes are inside out</a>
+<a href="#sec3">3 · The back cube is in front</a>
+<a href="#sec4">4 · The front cube wears the wrong texture</a>
+<a href="#sec5">5 · The picture is chaos</a>
+<a href="#sec6">6 · The scene is squashed into the top half</a>
+<a href="#sec7">7 · Nothing but sky</a>
+<a href="#sec8">8 · Part of the front cube is missing</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 2 · Practice</span></div>
+<div class="eyebrow">Part 2 · Practice</div>
+<h1><span class="emoji">🔍</span>Practice: find it in the frame debugger</h1>
+<div class="scenario"><span class="scenario-label">Picture this</span>
+<p>The validation layer is silent. The code compiles, the program runs, nothing crashes — and the picture is wrong. You can
+stare at the source for an hour, or you can capture the frame and ask it: what did this draw actually read, what state was
+it drawn with, which draws touched this pixel, and why did it end up this colour? Eight mistakes, eight ways of asking.</p></div>
+
+<h2 id="sec0">Before you start</h2>
+<p>The practice program is in <code>practice/frame-debugger/</code>: a small scene, two textured cubes on a floor, one draw
+each. <code>--bug 1</code> to <code>--bug 8</code> each plant one mistake; <code>--bug 0</code> is the correct frame. Every
+mistake is legal Vulkan — run any of them with <code>--validate</code> and the layer reports <code>0 messages</code>. That is
+the point: these are the bugs only a frame debugger finds.</p>
+<pre><code>build.bat
+practice --bug 0 --out correct.png
+practice --bug 3 --validate    validation: 0 messages</code></pre>
+<p><strong>Capturing it in RenderDoc:</strong> File › Launch Application. Executable: <code>practice.exe</code> in that folder;
+working directory: the folder; command-line arguments: <code>--bug 3</code>. Launch. There is no window: the program marks its
+own frame through RenderDoc's in-app API, and says <em>RenderDoc is attached: this frame will be captured</em>. Open the capture
+from the launch tab.</p>
+<div class="box teal"><span class="box-title">The rules</span>
+<p>Find each one <strong>from the capture</strong>. <code>Practice.cpp</code> contains the mistakes too — reading it is the
+"I give up" button, and it teaches nothing about the tool. The objects have debug names (<em>front cube's set</em>,
+<em>orange checks</em>, <em>camera</em>), so RenderDoc shows names rather than handles. Each answer below says where to look
+first; open the hint only after you have tried.</p>
+<p style="font-size:14px;color:var(--muted)">The panel names here are RenderDoc 1.x's, written without RenderDoc to hand. If one
+is called something else in your version, the same information is there — tell me, and the page gets fixed.</p></div>
+
+<h2 id="sec1">1 · The lighting is wrong</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug1.png" alt="the frame with mistake 1" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 1</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> The shapes are right and so are the textures, but the light is nonsense: the floor darkens in bands, the cubes are lit from nowhere in particular. Capture <code>--bug 1</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Open the <strong>Mesh Viewer</strong> on the front cube's draw and look at the <strong>VS Input</strong> table. Every attribute has a column. Compare two of them, row by row.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The <code>inNormal</code> column holds the same numbers as <code>inPosition</code>. The <strong>Pipeline State › VTX</strong> tab says why: attribute 1 (the normal) reads from offset 0 — the position's bytes — instead of offset 12. The fix is one number: <code>offsetof(Vertex, normal)</code>. Validation cannot object: reading a float3 from offset 0 of a 32-byte vertex is perfectly legal. Only the <em>values</em> are wrong, and the Mesh Viewer is where you see values.</p></div></details>
+</div>
+
+<h2 id="sec2">2 · The floor is gone, and the cubes are inside out</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug2.png" alt="the frame with mistake 2" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 2</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> No floor at all. The cubes are drawn, but you are looking at their inside faces — the far walls, lit as if from behind. Capture <code>--bug 2</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Nothing is missing from the draws: the <strong>Event Browser</strong> still lists three. So look at what decides which triangles survive. <strong>Pipeline State › RS</strong>.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The rasterizer's <strong>Front Face</strong> is <em>Clockwise</em>, with back faces culled. The geometry is wound counter-clockwise, so every triangle facing the camera counts as a back face and is culled — the floor entirely, the cubes' near faces too, leaving their far faces. The fix: <code>VK_FRONT_FACE_COUNTER_CLOCKWISE</code>, matching the winding. Validation cannot know which way your geometry is wound. In <strong>Pixel History</strong>, a floor pixel shows the floor's draw failing a test: that is how culling looks from the pixel's side.</p></div></details>
+</div>
+
+<h2 id="sec3">3 · The back cube is in front</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug3.png" alt="the frame with mistake 3" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 3</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> The striped cube, which stands behind the orange one, is painted over it where they overlap. Capture <code>--bug 3</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Pick a pixel where the two overlap and open its <strong>Pixel History</strong> (Texture Viewer: select the pixel, then History). Which draws wrote it, in what order — and what stopped none of them?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>Both cubes write the pixel, and the one drawn last wins: the back cube is the third draw. Nothing compares depths, because <strong>Pipeline State › FB</strong> shows <strong>Depth Test</strong> disabled — while depth writes are on, so the depth image fills up with values nobody reads. The fix: enable the depth test. Validation cannot object: drawing in painter's order is a legitimate choice, and some passes do exactly that on purpose.</p></div></details>
+</div>
+
+<h2 id="sec4">4 · The front cube wears the wrong texture</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug4.png" alt="the frame with mistake 4" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 4</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> The front cube should be orange checks. It is blue stripes, like the cube behind it. Capture <code>--bug 4</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Select the front cube's draw — the second one in the <strong>Event Browser</strong> — and open <strong>Pipeline State › FS</strong>. The bound descriptor set is listed there, binding by binding. The objects have names: read them.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>Binding 1 of the <em>front cube's set</em> is the image named <em>blue stripes</em>. The draw is fine and so is the shader; the set was written with the wrong image. The fix is in the descriptor write for that set. Validation cannot object: any image of the right type is a valid thing to put there. This is what debug names are for — without them this panel shows handles, and you would be comparing hexadecimal numbers.</p></div></details>
+</div>
+
+<h2 id="sec5">5 · The picture is chaos</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug5.png" alt="the frame with mistake 5" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 5</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> Stretched stripes across the frame, no floor, nothing where anything should be. Capture <code>--bug 5</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Open the <strong>Mesh Viewer</strong> and switch from VS Input to <strong>VS Output</strong>: the positions the vertex shader produced. Then find what they were computed from — the uniform buffer, in <strong>Pipeline State › VS</strong>; open it to see its contents. A capture of the correct frame is the best thing to compare it with.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The VS Input positions are fine; the VS Output positions are wild, so the matrix is the suspect. Capture <code>--bug 0</code> as well and compare the two <code>camera.viewProjection</code> matrices: the same sixteen numbers, each mirrored across the diagonal — the camera's distance, about 6, has moved from the last column into the bottom row. It was uploaded transposed: row-major, from code that thinks in rows, into a shader that reads columns. The fix: upload the matrix as GLSL reads it (or transpose it once on the way). Validation sees sixteen floats and has no opinion about their order.</p></div></details>
+</div>
+
+<h2 id="sec6">6 · The scene is squashed into the top half</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug6.png" alt="the frame with mistake 6" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 6</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> Everything is there, and correctly lit, but flattened into the upper half of the frame, over sky. Capture <code>--bug 6</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>The geometry is right (the Mesh Viewer agrees). So look at where the rasterizer is told to put it: <strong>Pipeline State › RS</strong>, the viewport and scissor.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The viewport is 480 × <strong>160</strong> on a 480 × 320 image: the whole scene is mapped into half the height. The scissor is the full image, so nothing is clipped — only squashed. The fix: the viewport's height is the image's. Validation cannot object: a viewport smaller than the image is normal (split-screen does it).</p></div></details>
+</div>
+
+<h2 id="sec7">7 · Nothing but sky</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug7.png" alt="the frame with mistake 7" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 7</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> The frame is empty. Every draw happens — the Event Browser lists them — and still nothing shows. Capture <code>--bug 7</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Take a pixel where the floor should be and open its <strong>Pixel History</strong>. The floor's draw is there. Look at what its fragment shader wrote, and what the pixel became. Then <strong>Pipeline State › FB</strong>.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The fragment shader writes the floor's colour with <strong>alpha 0</strong> — harmless while blending is off, and the shader's comment even says so. <strong>FB</strong> shows <strong>blending enabled</strong>, <code>SRC_ALPHA</code> and <code>ONE_MINUS_SRC_ALPHA</code>: colour × 0 + sky × 1. Every fragment was written; every one blended into nothing. The fix: blending off, or an alpha of 1 from the shader. Compare exercise 5 — also an empty-looking frame, with a completely different cause. From the picture alone you cannot tell them apart; the capture tells you in two clicks.</p></div></details>
+</div>
+
+<h2 id="sec8">8 · Part of the front cube is missing</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 10px">
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/correct.png" alt="the correct frame" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">correct</figcaption></figure>
+<figure style="margin:0;flex:1 1 220px"><img src="frame-debugger/images/bug8.png" alt="the frame with mistake 8" style="width:100%;border-radius:6px"><figcaption style="font-size:13px;color:var(--muted)">--bug 8</figcaption></figure>
+</div>
+<div class="practice"><span class="practice-label">Find it</span>
+<div class="practice-q"><strong>What you see:</strong> Two triangles of the orange cube's near face are gone: you can see into it. Capture <code>--bug 8</code> and find the setting that causes it — then say what the fix is.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Look at the draw calls themselves: the <strong>Event Browser</strong> lists each <code>vkCmdDrawIndexed</code> with its parameters. Compare the two cubes' draws.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The back cube draws 36 indices; the front cube draws <strong>30</strong> — its last face, the one facing the camera, never drawn. The <strong>Mesh Viewer</strong> for that draw shows ten triangles instead of twelve. The fix: 36. Validation cannot object: drawing part of an index buffer is exactly what <code>indexCount</code> is for.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../reviews/chapter-2-5.html"><span class="arrow">←</span> Part 2 · Chapter 5 review</a>
+<a href="../catalogues/part-2.html" class="next">Part 2 catalogue <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

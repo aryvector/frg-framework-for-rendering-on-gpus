@@ -1,0 +1,43 @@
+//@@ step 15
+#version 450
+// The blur, read straight from the image: one invocation a texel, the average of the 17 texels along its row (or its
+// column), each fetched from the plaid. A group is 64 texels of one row, or of one column.
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) uniform sampler2D plaid;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D result;   // one layer of the results
+layout(std430, set = 0, binding = 2) buffer Reads
+{
+    uint reads[4];
+};
+layout(push_constant) uniform Pass
+{
+    ivec2 dir;     // (1, 0) along the rows, (0, 1) along the columns
+    uint  count;   // 1: add this invocation's reads to its way's counter
+    uint  way;
+} pass;
+
+const int kLine   = 64;
+const int kRadius = 8;
+
+void main()
+{
+    const ivec2 size  = textureSize(plaid, 0);
+    // The group's first texel: groups go along the line, then one line after another.
+    const ivec2 first = pass.dir.x == 1 ? ivec2(gl_WorkGroupID.x * kLine, gl_WorkGroupID.y)
+                                        : ivec2(gl_WorkGroupID.x, gl_WorkGroupID.y * kLine);
+    const ivec2 p = first + int(gl_LocalInvocationID.x) * pass.dir;
+    if (p.x >= size.x || p.y >= size.y)
+        return;
+    vec4 sum = vec4(0.0);
+    uint n = 0u;
+    for (int k = -kRadius; k <= kRadius; ++k)
+    {
+        sum += texelFetch(plaid, clamp(p + k * pass.dir, ivec2(0), size - 1), 0);   // past an edge: the edge's texel
+        ++n;
+    }
+    imageStore(result, p, sum / float(2 * kRadius + 1));
+    if (pass.count != 0u)
+        atomicAdd(reads[pass.way], n);
+}
+//@@ end

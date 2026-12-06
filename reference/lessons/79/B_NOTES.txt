@@ -1,0 +1,73 @@
+B_NOTES, Lesson 79 "External memory and semaphores" (11 November 2026)
+
+STEPS CONVERTED: 7, 8, 9, 10, 11 (all five build steps). Nothing outside Part 3 changed (byte-identical outside
+"# Part 3" .. "# Run the tests"; step headers, @figure, @seen and @mine lines identical; Step 11's @seen note kept
+word for word).
+
+CHECKS RUN
+- lesson.py builds; check_api_names.py 0 flagged; term_links.py read for Steps 7-11 (see below); grep clean; every
+  pseudocode line <= 76.
+- Every rule checked against answer/src/GpuMemory/ExternalMemory.cpp and frg/tests/Test79ExternalMemory.cpp.
+- VUIDs in validusage.json: VkMemoryAllocateInfo-allocationSize-01742 and -01743 (both name allocationSize AND
+  memoryTypeIndex), vkBindBufferMemory-memory-02985, vkGetMemoryFdPropertiesKHR-handleType-00674,
+  VkPhysicalDeviceExternalBufferInfo-None-09500 ("usage: must not be 0").
+- The Windows half, re-checked here: x86_64-w64-mingw32-g++-posix -std=c++20 -fsyntax-only on
+  answer/src/GpuMemory/ExternalMemory.cpp with the course's headers and MinGW Vulkan headers: rc 0 (one warning, from
+  Core/Flags.hpp, unrelated). So "compiled here with MinGW, not run" holds (syntax-checked again; not linked, not run).
+- Measured for Step 11's new reason: g++ -DWIN32_LEAN_AND_MEAN on a file that #defines it again prints
+  'warning: "WIN32_LEAN_AND_MEAN" redefined' (GCC 'only if not yet defined'). MSVC's behaviour not claimed.
+
+WINDOWS, SAID PLAINLY ON THE PAGE
+- Step 9: allocating for OPAQUE_FD whatever handleType says passes every Linux test (mutations.out MISSED "allocate:
+  always OPAQUE_FD"); only the tests' Windows run can show it, and they have not run there.
+- Step 10 @checks: on Windows the test across two devices and the refused-by-the-check test go through Step 11's pair,
+  so they pass only from Step 11 there; the pipe test is skipped. Worked out from the test code (Export/Import
+  helpers, kNative), said to be not run on Windows.
+- Step 11: job, rules and @checks say each Windows-only behaviour is not run here; only the #else answers ran.
+
+FACTS MOVED: every old @why reason kept in the matching rule (Step 7: 3; Step 8: 5; Step 9: 5, including the
+DEDICATED_ONLY quotation and the import-side caveat; Step 10: 3; Step 11: 6, including the vulkan_win32.h, the
+WIN32_LEAN_AND_MEAN / NOMINMAX / near-far (Lesson 23's `near` re-checked: LinesAndPoints.cpp:95), const exported,
+handle closed at once, #else, the same check). The include item of Step 7 deleted. Step 11's Windows includes kept as
+rules (a real lesson: Windows-only headers, and kept out of headers every file sees).
+
+FACTS ADDED (with evidence)
+- Exact strings and positions the tests read (Step 8: "no file descriptor", "no handle", "deviceUUID" before
+  "driverUUID", "512, not the exporter's 1024", "memory type 0, not the exporter's 2", "01742", "01743", "02985";
+  Step 10: InvalidArgument with "driverUUID" and "; ").
+- MISSED mutations stated as "checked only by reading": "buffer: dedicated never", "buffer: usage not asked",
+  "export: type not carried", "allocate: always OPAQUE_FD".
+- Step 7: the tests ask with a device made without any external memory extension (the tests REQUIRE
+  vkGetMemoryFdKHR and vkGetMemoryWin32HandleKHR null on test::MakeGpu()'s device).
+
+WRONG BUT NOT CHANGED (outside my part)
+- Step 2 and "Run the tests": "renders/make.out, which is not in your copy of the course" / "not in your copy". The
+  renders are shipped now (/home/you/gpud-course/lessons/renders/79/), so these are false.
+- The @checks list of Step 8 is generated from the test names; the name "... needs a handle, not a file descriptor"
+  makes course.js link "descriptor" to the Vulkan descriptor term there (term_links.py step-8), as it already does in
+  the @tests table (step-12). A generated list cannot carry [[descriptor]]; a fix belongs in lesson.py or the test name.
+- On Windows the step rail's counts (from the Linux simulation) differ: at Step 10 two tests that pass on Linux would not
+  pass yet on Windows; from Step 11 the two agree, but for the pipe test, skipped on Windows (see above). The page says it in Steps 10 and 11; the rail itself cannot.
+
+TEST GAPS: the four MISSED mutations above; the Windows half has never run.
+
+NAMES TO ALLOW-LIST: none.
+
+REVIEW_B (11 November), every finding:
+1 G  the maintainer's (coordinator's ruling), not changed. What must move: in answer/src/GpuMemory/ExternalMemory.cpp
+     the Windows block, lines 6 to 15 ("#ifdef _WIN32" ... "#ifndef WIN32_LEAN_AND_MEAN / #define ... / #endif",
+     "#ifndef NOMINMAX / #define ... / #endif", "#include <windows.h>", "#include <vulkan/vulkan_win32.h>", "#endif"),
+     sits above the first "//@@ step 7" marker, so sim/chunks.json's step 11 starts at ExportMemoryWin32 and Step 11's
+     "Compare with mine" lacks the code of its first two rules and its pseudocode's first block. Fix: put that block
+     inside a "//@@ step 11" ... "//@@ end" pair of its own at the top of the file (or move the marker), then rerun
+     the simulation so chunks.json's step 11 carries it.
+2 S  fixed: Step 10's rule, and "Done when" (Run the tests, the same claim), now say the test makes the descriptor
+     with POSIX's pipe() and is skipped on Windows, where an import takes an NT handle (the test's own skip message:
+     "a pipe's descriptor, which this test imports, is POSIX only"). "Done when" is outside Part 3: changed because
+     the reviewer found the same false sentence there.
+3 S  fixed: "Leaving it out asks with a usage of 0, which Vulkan forbids (...09500: without a
+     VkBufferUsageFlags2CreateInfoKHR, usage must not be 0)."
+4 S  fixed: "The specification's compatibility table (Step 4 quotes its OPAQUE_FD row) holds ..."; the figure is "what
+     each field of an OPAQUE_FD export is for; a Windows export carries its handle in win32Handle instead (Step 11)".
+5 S  the maintainer's (lesson.py or the test name), already noted above under WRONG BUT NOT CHANGED.
+Not mine (the coordinator's ruling): the stale "not in your copy" sentences.

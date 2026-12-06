@@ -1,0 +1,98 @@
+REVIEW_B of Lesson 45 "Multisampling and resolve" (independent reviewer, 2026-11-11)
+
+SUMMARY: 2 E, 3 G, 6 S. Steps 9 to 15 are sufficient: every number, VUID, message fragment and field a test reads is in
+a rule, and every VUID quoted is right. Errors: Step 14 says every test of the course that draws with a depth image
+gives it NONE, which this lesson's own depth test contradicts; Step 12's hint says `<=` needs a number, which is false.
+The page's Step 8 terminal names the old file paths (sim/ from before the module layout).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/45 /home/you/gpud-course --out /tmp/work-0/rv/45.html
+  (built); page text extracted with playwright (/tmp/work-0/rv/45.rvB.txt); figures screenshotted
+  (/tmp/work-0/rv/f45_5.png choose_flow, f45_6.png problems_flow) and looked at.
+- Read: lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/45.lesson.md (diffed: every old @why reason is kept;
+  the uint32_t reason moved to the hint), the answer (Multisample.cpp, GraphicsPipelineBuilder.cpp, Device.cpp,
+  //@@ steps 9 to 15), the header Rasterizer/Multisample.hpp, Test45Multisample.cpp (all 17 bodies), sim/summary.json,
+  step-0.txt (11-21, 32-36, 70-90), step-9.txt, renders/make.out (lines 1-16, 89-126), renders/mutations.out and
+  mutations.py, lesson 23 Step 10 (kFeatures10), lesson 26 Step 12 (AspectFromFormat), Core/VkNames.hpp (NameOf).
+- validusage.json (1.3.275): VUID-VkPipelineMultisampleStateCreateInfo-sampleShadingEnable-00784, -alphaToOneEnable-00785,
+  VUID-VkRenderingInfo-multisampledRenderToSingleSampled-06857, VUID-VkImageCreateInfo-samples-02257,
+  VUID-VkRenderingAttachmentInfo-imageView-06861/-06864/-06865/-06129/-06130, VUID-VkRenderingInfo-pDepthAttachment-06102,
+  VUID-VkRenderingInfo-pStencilAttachment-06103: all exist and say what the page says; the two quoted fragments ("must be
+  VK_RESOLVE_MODE_NONE or VK_RESOLVE_MODE_AVERAGE_BIT", "must be one of the bits set in [...] supportedDepthResolveModes")
+  are verbatim.
+- g++ and clang++ -std=c++20 -Wall -Wextra on a loop over VkSampleCountFlagBits (/tmp/work-0/rv/l37/en.cpp):
+  `bit <= atMost` with both enums, and `uint32_t <= atMost`, compile without a warning; `bit >>= 1u` on the enum is an
+  error ("invalid conversion from 'int' to 'VkSampleCountFlagBits'").
+- Counted the tests: 8 without a GPU, 9 with, 4 of those draw, 3 through the attachments (as Step 8 and Step 15 say).
+- python3 tools/check_api_names.py: 0 flagged. grep of lesson.md: no @write, @why, old paths, include lists.
+- sim/: dated 2026-11-05 01:26 to 02:00, before the module layout.
+
+Findings
+
+1. E, Step 14, rule "mode NONE first: no messages at all", its reason: "... the validation layer reports nothing for
+   it, and every test of the course that draws with a depth image gives it NONE." This lesson's test "Depth resolved
+   with SAMPLE_ZERO holds sample 0's depth" draws with a depth image and gives it SAMPLE_ZERO (DrawResolved calls
+   MakeResolvingDepthAttachment(..., VK_RESOLVE_MODE_SAMPLE_ZERO_BIT)). The sentence came from the old @why unchanged,
+   but it is false as it stands. Fix: "and every other test of the course that draws with a depth image, without
+   resolving it, gives it NONE, with the layer on and silent".
+
+2. E, Step 12, hint: "a VkSampleCountFlagBits is an enum, and >>= and <= want a number." Only `>>=` does: `<=`
+   between two VkSampleCountFlagBits, or a uint32_t and one, compiles without a warning on g++ and clang (checked).
+   Fix: "a VkSampleCountFlagBits is an enum, and `bit >>= 1` on an enum does not compile: count in a uint32_t and turn
+   the answer back with static_cast<VkSampleCountFlagBits>".
+
+3. G, Part 2 Step 8 (terminal against prose), caused by sim/. The table names `frg/src/Devices/Device.cpp` and
+   `frg/src/Rasterizer/Multisample.cpp`; the terminal under it (sim/step-0.txt lines 70-90, file time
+   2026-11-05 01:59:19) prints "src/Device.cpp" and "src/Multisample.cpp". Fix: regenerate sim/ in the module layout;
+   until then the page contradicts itself.
+
+4. G, Step 9, rule 1: "the builder test checks that both start false and that each setter turns on its own field".
+   The builder test calls both setters together (WithBoth: SetSampleRateShading(true).SetAlphaToOne(true)) and then
+   reads both fields, so two setters that each set the other's field pass it. What does tell them apart is the device
+   tests: the sampleRateShading test reads EnabledFeatures().sampleRateShading after SetSampleRateShading(true) alone,
+   and the alphaToOne test reads alphaToOne on and sampleRateShading off after SetAlphaToOne(true) alone. Fix: "the
+   builder test checks that both start false and that both are on after calling both; the two device tests, each with
+   one setter, check that each turns on its own".
+
+5. G, Step 13, ImageSampleCounts and ChooseSampleCount: no rule says whether their errors are logged. The answer logs
+   neither, and Lesson 42's refusals were logged, so a learner has no way to know which is meant (no test reads the
+   log). Fix: a rule "the errors are returned, not logged | NotSupported is an ordinary answer about this device, which
+   ChooseSampleCount's caller may handle by choosing another format; checked only by reading it".
+
+6. S, Step 12, rule on CommonSampleCounts: "The test gives made-up counts, as other GPUs have them: on the course's GPU
+   every attachment format allows 1 and 4, so a union or the last attachment alone would give the same answer there."
+   "there" can be read as "in the test", which is the opposite of the point (mutations.out: "common: union from 0" and
+   "common: last only" are both CAUGHT by CommonSampleCounts' test). Fix: "... so ChooseSampleCount's test, which asks
+   the real GPU, could not tell a union or the last attachment from the AND; the made-up counts can".
+
+7. S, Step 14, pseudocode: the 06861 message is split as "(VUID-VkRenderingAttachmentInfo-" / "imageView-06861)"
+   across two lines, which reads as if there were a space or a line break in the VUID. Fix: write it as
+   "(VUID-...-06861)" like the others, with the footnote that already explains "VUID-...".
+
+8. S, Step 13, figure choose_flow: "keep its counts, then the next format" goes straight down to the result; the loop
+   back to "for each format" is not drawn. Fix: a back arrow, or "... then the next format (back to the top); after
+   the last:" in the box.
+
+9. S, Step 14, figure problems_flow: "depth: mode not in depthResolveModes (06102)" and "stencil: not in
+   stencilResolveModes" do not say "a format with depth / with stencil", which is the half of the rule that makes
+   D24_UNORM_S8_UINT break both. Fix: "a format with depth: ...; with stencil: ...".
+
+10. S, Step 11 @seen: the verified note's last words were changed from "compare each with item 3 above" to "compare
+    each with the rules above" (B_NOTES says so; item 3 no longer exists). The change is right; noted because the
+    brief says @seen text is kept exactly, so the maintainer should accept it knowingly.
+
+11. S, Step 13, rule "the first attachment refused ends it, with its error as it is": "first" is not tested (the test
+    has one refused format). Harmless; add "the order is checked only by reading it" if the rule is to say exactly what
+    the test checks.
+
+Checked and right (no finding): the setters' fields and returns; kFeatures10 rows (lesson 23 Step 10); the two
+MissingDeviceFeatures messages (answer) and what the test looks for ("sampleRateShading", "SetSampleRateShading(true)",
+"alphaToOne", "SetAlphaToOne(true)", two messages for both, none with both features or neither use); Build's
+FeatureUnsupported with "SetSampleRateShading"; ReadMultisampleLimits' eight fields and the test's comparisons; the
+course GPU's 1 4 / 1 / 1 4 / 1 4, SAMPLE_ZERO, false, false (make.out 1-5); R32_UINT 4 where the limit says 1 (make.out
+10); every HighestSampleCount case (64, 8, 4, 2, 1 with 1|4; 0x7F at 8 and 64; 1|16 at 8; 0 at 4); the AND and
+~VkSampleCountFlags{0u}; formats 1 to 184 and UNDEFINED; NotSupported naming VK_FORMAT_R8G8B8A8_UNORM; InvalidArgument
+for no attachments; S8_UINT; BC1_RGB_UNORM_BLOCK refused; wanted 1, 2, 4, 8, 64 and 4 -> 4; each ResolveProblems case
+and the order 06861, 06864, 06865, 06129 of the four-at-once case; "has 4 samples"; VK_FORMAT_R8G8B8A8_SRGB; the D24 MIN
+and MAX cases; the attachments' fields, defaults and the modes given (SAMPLE_ZERO for colour, MIN for depth); clear
+values; sType and pNext. Pseudocode matches the answer's order and strings; every line under 76.

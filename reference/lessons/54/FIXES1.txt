@@ -1,0 +1,106 @@
+FIXES1 of Lesson 54 "Testing: sweeps and edge cases" (answers REVIEW1.txt, 8 November 2026)
+
+Every finding fixed; none rejected. Files changed: answer/MyTests.cpp (and the same test heads in the course's
+testing/54-sweeps-and-edge-cases/MyTests.cpp), renders/measure54.cpp, renders/make.sh, renders/make.out (+ words.out,
+empty), renders/narrow-MyTests.cpp, diagrams.py, lesson.md, sim/ (re-simulated), judge/ (re-verified); the shared
+generator /tmp/bundle/lessonkit/lesson.py (item 12).
+
+1. E  The GPU test overran its buffers on a short plan.
+   Changed: answer/MyTests.cpp, Step 11's test. Before anything reaches the GPU the plan is checked with the test's
+   own arithmetic: as many regions as levels; each region the whole of its level (mipLevel, MipExtent, aspect
+   AspectFromFormat, baseArrayLayer 0, all layers, bufferRowLength and bufferImageHeight 0); each level's
+   LevelBytes x layers from its offset ending inside totalBytes; and no copy rule broken (CopyRegionProblems and
+   07978). A plan that fails is a counted problem, the first kept by name, and the format is not copied, so the driver
+   is never handed an invalid or out-of-range copy. lesson.md Step 11 "What you write" item 2 and a Why row ("the plan
+   checked before the copy": a wrong plan must fail the test, not overrun the buffers it describes); figure
+   sample_flow has the new check (`!wrong.empty()`). The test's hint (answer and shipped MyTests.cpp) says to check
+   the plan before any copy.
+   Checked: the answer's MyTests.cpp built with -fsanitize=address, linked against planted/05.cpp and then 03.cpp
+   (reference engine), GPU test alone: "FAILED", no AddressSanitizer report, no validation error, exit 1 (it was a
+   heap-buffer-overflow at MyTests.cpp:217 in the review). The judge's own per-bug results: bug 05 "10 problems; the
+   first: VK_FORMAT_R8_UNORM 13 x 7, 2 layer(s), 4 level(s): level 0 ends past totalBytes, 113, so it was not
+   copied"; bug 03 "2 problems; the first: VK_FORMAT_BC1_RGB_UNORM_BLOCK ... level 2 ends past totalBytes, 128";
+   bug 02 "1 problems; the first: VK_FORMAT_S8_UINT ..." (no longer 4 layer errors 07978).
+
+2. E  The test table read as "which test catches which bug".
+   Changed: lesson.md Step 12 @tests: each row now lists every bug its test fails on and which it is the first to fail
+   on; a paragraph under the table says the judge names only the first test in the file that fails on a bug, where
+   each bug's own results are (testing/54-.../build/bin/01-this.txt to 05-this.txt) and why the GPU test is never
+   named. Measured from JudgeTests' own per-bug files (reference engine, the answer): rules test fails on 01, 02;
+   levels on 01, 02, 03, 05; extents on 04; GPU test on 02, 03, 04, 05 (good: all four ok). Judge.cpp reports the
+   first FAILED in RunTests' order (a vector, file order).
+
+3. G  The 07978 check is not required by the judge.
+   Changed: lesson.md Step 8 Why row "07978 by hand": the levels test catches bug 02 too, so the judge passes without
+   the check; the check is what names the rule in the message.
+   Checked: the answer with the two 07978 lines removed from the rules test, judged (JudgeTests on a reference-engine
+   copy): PASS, "bug 02, caught ... by: PlanUpload's levels follow one another, and the total is ImageBytes".
+
+4. E  "one of each block size": no 4-byte format; no 3-byte image here.
+   Changed: R8G8B8A8_UNORM added to the sample (11 formats; answer, measure54.cpp, narrow file unchanged in that
+   respect); hint "(1, 2, 3, 4, 8, 12 and 16 bytes ...)"; "at least 4 of 11"; Step 11 Why rows say the sample is the
+   commonest block sizes, that the table's 6-, 24- and 32-byte formats are left to the CPU sweep (block sizes counted
+   from AllFormats(): 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 bytes, 212 formats), and that on llvmpipe no 3-byte image is
+   made, so the 3-byte case is checked by the CPU sweep only. Step 12 "Done when": 10 of the 11 here.
+   Checked: make.out lines 3-15 (R8G8B8A8_UNORM "can be made"; "10 of 11 can be made").
+
+5. E  Figure "axes": "all in the table but depth + stencil ones".
+   Changed: diagrams.py axes(): "all 215 in the table but the 3 combined depth-stencil ones"; its footer "in under
+   0.05 s" (was "in milliseconds"). Rendered light and dark with playwright and looked at: fits its box.
+
+6. E  "a few milliseconds" was an -O1 measurement of the check alone.
+   Changed: measure54.cpp times the sweep in CPU time (std::clock) and prints a bound, "under 0.05 s of CPU time",
+   built with -O1; make.sh now also builds TestMain + the answer's MyTests.cpp + PlanUpload + the reference engine with
+   JudgeTests' flags (-std=c++20 -g, no -O) and runs each of the three CPU tests on its own 5 times, reporting the
+   worst CPU time (getrusage of the child): "under 0.1 s of CPU time a run" for each (make.out 22-25). lesson.md
+   Step 3 shows both and says which is which.
+   Checked: bash make.sh run 3 times, md5sum identical (111a6827854f4794beff73110a75bfd3), stderr empty, no line over
+   86 characters. @terminal ranges updated: 1-2, 22-25 (new), 16-21 (was 15-20, Step 9 and the levels figure's
+   docstring), 3-15 (was 3-14). (A raw time cannot be identical over 3 runs, so the lines print a bound.)
+
+7. E  The GPU test printed a CHECK per failing level.
+   Changed: the comparison now counts and keeps the first by name (one CHECK_MESSAGE after the loop), as the CPU
+   tests do; Step 11 Why row "count, and the first by name".
+   Checked: bug 05's results show one failure line, "10 problems; the first: ..." (and "made >= 4").
+
+8. G  No Flush / Invalidate.
+   Changed: REQUIRE(in.Flush()) after the memcpy and REQUIRE(out.Invalidate()) after test::Run; Step 11 "What you
+   write" and a Why row (needed where host-visible memory is not coherent; the course's GPU has only coherent memory,
+   so leaving them out passes here). Checked: the judge on the correct code: all four ok, no validation errors.
+
+9. G  No CPU test checked aspectMask or baseArrayLayer.
+   Changed: the extents test (Step 10) also checks aspectMask == AspectFromFormat(format) and baseArrayLayer == 0
+   (answer; hint in answer and shipped file); Step 10 "What you write" and a Why row (no planted bug breaks these;
+   the check is for the header's promise).
+   Checked: the judge: extents test ok on the correct code and on bugs 01, 02, 03, 05; fails on 04 as before.
+
+10. G measure54 printed "made" for formats it only asked about.
+   Changed: measure54.cpp prints "can be made" / "left out: CheckImageSupport refuses it" and "10 of 11 can be made";
+   the page's lead-in says the measurement only asks and the test makes and copies each.
+
+11. S Figure sample_flow cited Lesson 52.
+   Changed: "left out: asked first (Lesson 50's CheckImageSupport)" (Lesson 50, Step 11 defines it). Rendered and
+   looked at, light and dark; the side box widened (main 450, side 230) so the longer text fits.
+
+12. S The rail's "2/5" in a testing lesson.
+   Changed: lesson.py: a Testing page's rail count is "bugs 2/5", and LABELS_TESTING adds "The step map counts, after
+   each step, the planted bugs your tests catch: bugs 2/5 is two of five." Every testing page rebuilt with build.sh,
+   one at a time: 52, 53, 54, 72, 113 (each: build exit 0, signatures all found, 0 navigation faults, 0 diagram
+   collisions, 0 prose faults, no names flagged; rails "bugs 4/7 ...", "bugs 2/7 ...", "bugs 2/5 bugs 4/5 bugs 5/5
+   bugs 5/5", "bugs 2/6 ...", "bugs 6/15 ..."). Page 54's rail screenshotted.
+
+Narrow test (Step 5): renders/narrow-MyTests.cpp regenerated from the new answer with the same NARROW changes (one
+format, one size, one layer, made >= 1); bash narrow.sh: output identical to narrow.txt (lines 14-22 unchanged).
+
+Also found and fixed: Step 11 "What you write" had "`Flush`ed", which the page rendered badly; now "then its Flush".
+
+Runs:
+- python3 simulate_judge.py COURSE 54 ../lessons/54/answer/MyTests.cpp ../lessons/54/sim: step 0 0/5, step 8 2/5,
+  step 9 4/5, step 10 5/5, step 11 5/5, 0 problems; final judge exit 0. sim/step-0.txt 6-22 unchanged.
+- bash /tmp/bundle/verify_judges.sh /home/you/gpud-course 54: "ok 54 shipped: not passing; answer: PASS";
+  judge/answer.txt equals sim/final.txt from [3/4] on.
+- Test heads (titles, whys, hints) of the answer and the shipped MyTests.cpp compared: identical.
+- bash /tmp/bundle/lessonkit/build.sh 54: signatures all found, 0 navigation faults, 0 text collisions, 0 prose
+  faults, mentions flagged 0; term links read (all in the term's sense). Page screenshotted (rail, Steps 3, 11, 12),
+  light and dark; phone width 390: no horizontal scroll.
+- Fixits 53a and 54a: not changed (the review found no fault in them).

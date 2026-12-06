@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>110. Engine: Measuring what the CPU stopped doing — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 110: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 110 · Measuring what the CPU stopped doing</p>
+<p class="rail-sub">Part 4 · Chapter 5 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">What the CPU records</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: one frame, both ways</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: unsorted</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: a hundred times the scene</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">The tally</span><span class="count">1/13</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">CPU-driven</span><span class="count">8/13</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">GPU-driven</span><span class="count">13/13</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 110 · Part 4 · Chapter 5 · Session 4</span></div>
+<div class="eyebrow">Part 4 · Chapter 5 · Engine</div>
+<h1><span class="emoji">📉</span>Engine: Measuring what the CPU stopped doing</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 109, about ten minutes. A colleague's reader of debug printf messages gives back only part of
+what a shader printed. Before you open a hint, say where in a printf message the shader's own words begin.</p>
+<div id="fixit-109a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 109a: Half of what the shader printed</strong><span class="fixit-who">a colleague's printf reader</span></div>
+<p>A colleague's <code>Printf.hpp</code> reads the words a shader printed out of the layer's debug printf message, as Lesson 109's
+<code>PrintfText</code> does. <code>main.cpp</code> gives it two messages in the form layer 1.3.275 wrote in Lesson 109, for what
+invocations 0 and 3 printed there, a third in that form, and a fourth in which the shader itself printed a bar, <code>a | b</code>.
+It needs no engine. Fix <code>Printf.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 109a · Half of what the shader printed
+
+[1/3] building
+[2/3] running
+
+printed "invocation 0 wrote 0", read "invocation 0 wrote 0"
+printed "invocation 3 wrote 21", read "invocation 3 wrote 21"
+printed "tile (2, 5) light 7", read "tile (2, 5) light 7"
+printed "a | b", read "b"  &lt;- wrong
+FAIL: 1 of 4 messages read wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The first three are read right. Of the fourth, only <code>b</code> comes back: the shader printed <code>a | b</code>.</p><p>Run it from the course folder: <code>FixIt.bat 109a</code> on Windows, <code>./FixIt.sh 109a</code> on Linux. The code is in <code>fixit/109a-half-of-what-the-shader-printed</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 109, Step 9: which bar does <code>PrintfText</code> start from, and why not the last one in the message?</p></details><details><summary>Hint 2: what it means</summary><p>The message is the layer's text, then the shader's: "... | MessageID = 0x76589099 | vkQueueSubmit():  a | b". The
+colleague starts after the last "| ", which is the shader's own when it printed one. The layer's last bar is the one
+after the message ID: find "MessageID = " first, and the first "| " after it.</p></details><details><summary>Answer</summary><pre><code>    const size_t id = message.find(&quot;MessageID = &quot;);   // the shader's words follow the bar after the ID
+    if (id == std::string_view::npos) return {};
+    const size_t bar = message.find(&quot;| &quot;, id);
+    if (bar == std::string_view::npos) return {};
+</code></pre>
+<p>All four are read right. Lesson 109's test checks the same case: a message whose printed text holds a bar.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 110 · Measuring what the CPU stopped doing
+
+  13 of 13 passing.</code></pre></div>
+<p>A count of what the CPU records for one frame, driven by the CPU and driven by the GPU: the binds, pushes, draws and
+dispatches each way records for the same visible objects. Measured first, on the course's GPU: Lesson 93's scene, each
+mesh given a material of its own, recorded both ways, every command counted as it was recorded, the two pictures
+compared; the CPU-driven way unsorted; and the scene a hundred times over, both ways. Then <code>CommandTally.cpp</code>: the
+tally, the CPU-driven recording and its sort, and the GPU-driven recording.</p>
+<p><strong>Time:</strong> about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l110-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l110-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">recordings, counted</text>
+  <line x1="181" y1="47" x2="189" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-route)"/>
+  <rect x="190" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="230.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="271" y1="47" x2="279" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-route)"/>
+  <rect x="280" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="330.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="330.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the tally</text>
+  <line x1="381" y1="47" x2="389" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-route)"/>
+  <rect x="390" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="450.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="450.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">CPU-driven</text>
+  <line x1="511" y1="47" x2="519" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-route)"/>
+  <rect x="520" y="22" width="120" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="580.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="580.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">GPU-driven</text>
+  <line x1="641" y1="47" x2="649" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-route)"/>
+  <rect x="650" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="695.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 10</text>
+  <text x="695.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · What the CPU records">
+<h3><span class="num">Step 1</span>What the CPU records</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A frame driven by the CPU is culled on the CPU, and the CPU records each visible object: its material's pipeline and
+set when they change, a push of the object's index, a draw. A frame driven by the GPU records a compute pass that culls
+and writes the draws, as Lesson 93's did, then one indirect draw for each material. (Lesson 93's scene had no
+materials, so it drew everything with one <code>vkCmdDrawIndirectCount</code>; here each mesh is given a material, and each
+material needs its own pipeline and set, so each gets its own indirect draw.) Both draw the same picture; what differs
+is the recording, the work on the CPU every frame. The framework counts it: each recording as a list of commands, and a
+tally by kind.</p>
+<div class="fig"><!-- diagram:l110-streams -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l110-streams" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">what the CPU recorded for the same picture: a square for each command, in order</text>
+  <text x="20" y="44" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">GPU-driven: 12 commands</text>
+  <rect x="20" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="30" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="40" y="52" width="9" height="9" fill="#FED7D7" stroke="#C53030" stroke-width="2"/>
+  <rect x="50" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="60" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="70" y="52" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="2"/>
+  <rect x="80" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="90" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="100" y="52" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="2"/>
+  <rect x="110" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="120" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="130" y="52" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="2"/>
+  <text x="20" y="114" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">CPU-driven, sorted: 70 commands</text>
+  <rect x="20" y="122" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="30" y="122" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="40" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="50" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="60" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="70" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="80" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="90" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="100" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="110" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="120" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="130" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="140" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="150" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="160" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="170" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="180" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="190" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="200" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="210" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="220" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="230" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="240" y="122" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="250" y="122" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="260" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="270" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="280" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="290" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="300" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="310" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="320" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="330" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="340" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="350" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="360" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="370" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="380" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="390" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="400" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="410" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="420" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="430" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="440" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="450" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="460" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="470" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="480" y="122" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="490" y="122" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="500" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="510" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="520" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="530" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="540" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="550" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="560" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="570" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="580" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="590" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="600" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="610" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="620" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="630" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="640" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="650" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="660" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="670" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="680" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="690" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="700" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="710" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="20" y="196" width="12" height="12" fill="#BEE3F8" stroke="#2B6CB0"/>
+  <text x="38" y="207" text-anchor="start" font-size="11" fill="#2D3748">bind a pipeline</text>
+  <rect x="240" y="196" width="12" height="12" fill="#E9D8FD" stroke="#6B46C1"/>
+  <text x="258" y="207" text-anchor="start" font-size="11" fill="#2D3748">bind a set</text>
+  <rect x="460" y="196" width="12" height="12" fill="#FEEBC8" stroke="#C05621"/>
+  <text x="478" y="207" text-anchor="start" font-size="11" fill="#2D3748">push constants</text>
+  <rect x="20" y="218" width="12" height="12" fill="#C6F6D5" stroke="#2F855A"/>
+  <text x="38" y="229" text-anchor="start" font-size="11" fill="#2D3748">draw</text>
+  <rect x="240" y="218" width="12" height="12" fill="#FED7D7" stroke="#C53030"/>
+  <text x="258" y="229" text-anchor="start" font-size="11" fill="#2D3748">dispatch, heavy outline</text>
+  <rect x="460" y="218" width="12" height="12" fill="#C6F6D5" stroke="#2F855A"/>
+  <text x="478" y="229" text-anchor="start" font-size="11" fill="#2D3748">indirect draw, heavy outline</text>
+  <text x="20" y="260" text-anchor="start" font-size="11" fill="#2D3748">The same 32 objects drawn: CPU-driven, two commands for each, a push and a draw; GPU-driven, one indirect</text>
+  <text x="20" y="278" text-anchor="start" font-size="11" fill="#2D3748">draw for each material, and the compute pass that wrote its commands. The two pictures differ in no pixel.</text>
+</svg></div>
+<p>The rendering's begin and end and the barriers around the picture are the same either way. The GPU-driven frame also
+records a fill that sets the culling pass's count of draws to zero, and two barriers around the culling pass. Like the
+others, these do not grow with the scene. None of them is counted: the count is the commands that grow, or do not grow,
+with the scene.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: one frame, both ways</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: one frame, both ways">
+<h3><span class="num">Step 2</span>Measured: one frame, both ways</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 93's 64 objects and three meshes, and for the GPU-driven frame Lesson 93's culling compute pass, the same but
+for a count of copies (Step 4 uses it). The drawing changed: each mesh has its own material here, a pipeline (the same
+shaders for all three) and a set holding the material's colour, and each material has its own indirect draw. Recorded
+GPU-driven and CPU-driven, sorted by material, each command counted by kind as it was recorded, both run, and the
+pictures compared
+(the maintainer's measurement, <a href="renders/110/measure110.cpp"><code>renders/measure110.cpp</code></a> run by <a href="renders/110/make.sh"><code>renders/make.sh</code></a>; everything it printed is below):</p>
+<pre><code>Lesson 93's 64 objects, 32 visible; three meshes, each its own material
+1. GPU-driven: a compute pass culls, writes the draws; an indirect draw per material
+    recorded: 12 commands: 4 pipeline binds, 4 set binds, 0 bytes pushed,
+      0 draws, 1 dispatch, 3 indirect draws
+2. CPU-driven: culled on the CPU, sorted by material; a push and a draw per object
+    recorded: 70 commands: 3 pipeline binds, 3 set binds, 128 bytes pushed,
+      32 draws, 0 dispatches, 0 indirect draws
+    the two pictures: 0 of 4096 pixels differ; 708 pixels drawn</code></pre>
+<p>GPU-driven, 12 commands: the culling pass's pipeline, its set and its dispatch, and for each of three materials a
+pipeline, a set and an indirect draw. CPU-driven, 70: a pipeline and a set for each material, 6, and a push and a draw
+for each of the 32 visible objects, 64. Not one pixel differs: each object is drawn in a colour of its own, its red
+the object's number plus one and its green the material's number plus one, so a missing object, or one that culling
+should have removed, would show; 708 of the 4096 pixels are covered.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: unsorted</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: unsorted">
+<h3><span class="num">Step 3</span>Measured: unsorted</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The CPU-driven frame in the order culling found the objects, object by object:</p>
+<pre><code>3. CPU-driven, unsorted: in the order culling found them
+    recorded: 122 commands: 29 pipeline binds, 29 set binds, 128 bytes pushed,
+      32 draws, 0 dispatches, 0 indirect draws
+    against the GPU-driven picture: 0 pixels differ</code></pre>
+<p>29 pipeline binds and 29 set binds where sorted there were 3 each: objects i and i + 1 are of different meshes, and a
+bind is skipped only where two visible objects in a row share a material. The draws, the pushes and the picture are the
+same. Unsorted, skipping saved 3 binds of 32; sorted, 29. Sorting is what makes skipping a bind worth much.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: a hundred times the scene</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: a hundred times the scene">
+<h3><span class="num">Step 4</span>Measured: a hundred times the scene</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Both ways again, over the 64 objects copied a hundred times, every copy at its object's place. For the GPU-driven
+frame, the culling pass's one workgroup takes, for each of its 64 places, the hundred copies there:</p>
+<pre><code>4. CPU-driven, sorted, over the 64 objects a hundred times, 6400, 3200 visible
+    recorded: 6406 commands: 3 pipeline binds, 3 set binds, 12800 bytes pushed,
+      3200 draws, 0 dispatches, 0 indirect draws
+5. GPU-driven, over the same 6400 objects
+    recorded: 12 commands: 4 pipeline binds, 4 set binds, 0 bytes pushed,
+      0 draws, 1 dispatch, 3 indirect draws
+    the culling pass's draws held 3200 instances
+    against the CPU-driven picture of the 6400: 0 pixels differ</code></pre>
+<div class="fig"><!-- diagram:l110-growth -->
+<svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l110-growth" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">commands recorded against visible objects: sorted, 6 + 2 for each object; GPU-driven, 12</text>
+  <line x1="80.0" y1="200.0" x2="700.0" y2="200.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="80.0" y1="40.0" x2="80.0" y2="200.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="86.2" y1="198.3" x2="700.0" y2="40.0" stroke="#2B6CB0" stroke-width="2"/>
+  <line x1="86.2" y1="199.7" x2="700.0" y2="199.7" stroke="#2F855A" stroke-width="2"/>
+  <circle cx="86.2" cy="198.3" r="4" fill="#2B6CB0"/>
+  <circle cx="700.0" cy="40.0" r="4" fill="#2B6CB0"/>
+  <circle cx="86.2" cy="199.7" r="4" fill="#2F855A"/>
+  <circle cx="700.0" cy="199.7" r="4" fill="#2F855A"/>
+  <text x="696.0" y="32.0" text-anchor="end" font-size="11" fill="#2D3748">3200 visible, CPU-driven: 6406 commands</text>
+  <line x1="89.2" y1="193.3" x2="126.2" y2="106" stroke="#718096" stroke-width="1"/>
+  <text x="130.2" y="104" text-anchor="start" font-size="11" fill="#2D3748">32 visible, CPU-driven: 70 commands</text>
+  <text x="390.0" y="191.70028098657508" text-anchor="middle" font-size="11" fill="#1C4532">GPU-driven: 12 at 32 visible, 12 at 3200</text>
+  <text x="80" y="218" text-anchor="middle" font-size="10" fill="#718096">0</text>
+  <text x="700.0" y="218" text-anchor="middle" font-size="10" fill="#718096">3200 visible</text>
+  <text x="74" y="44.0" text-anchor="end" font-size="10" fill="#718096">6406</text>
+  <text x="20" y="244" text-anchor="start" font-size="11" fill="#2D3748">Each point counted as a real recording made it. The times those recordings take are not measured here.</text>
+</svg></div>
+<p>3200 visible objects: 6406 commands CPU-driven, 6 + 2 for each object. GPU-driven, the same 12 commands as for 32: the
+culling pass's draws held 3200 <span class="no-term">instances</span>, so the work grew on the GPU. Not one pixel differs from the CPU-driven
+picture. That shows every place is drawn, and not every copy: the hundred copies of a place cover the same pixels in
+the same colour. The count of 3200 <span class="no-term">instances</span> is what shows the copies. How long each recording takes depends on the
+CPU and the driver, and is not measured here: on this course's
+GPU the driver itself runs on the CPU, so its times would not stand for any other.</p>
+<p>Over all five runs, the validation layer reported no error: "nothing" below is the program's word for that. The
+measurement was made with validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318). The
+program's own messenger hears the layer's errors only, not its warnings, and returns <code>VK_FALSE</code>, so a reported call
+would have gone on. These are the layer's core checks; synchronization validation was not on:</p>
+<pre><code>the validation layer over all five runs (synchronization validation off):
+    the layer: nothing</code></pre>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
+<h3><span class="num">Step 5</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The tally</strong>: each command counted, by kind; the pushes as bytes; an indirect draw as one call, its <code>arg</code> the draws in
+  it.</li>
+<li><strong>The CPU-driven recording</strong>: a pipeline and a set bound when the material changes, nothing bound at first; a push of
+  the given bytes and a draw for each object. The sort: by material, then mesh, objects alike keeping their order.</li>
+<li><strong>The GPU-driven recording</strong>: the culling pass's pipeline and set, <code>arg</code> <code>UINT32_MAX</code>, and one dispatch; then for each
+  material its pipeline, its set and one indirect draw whose <code>arg</code> is <code>meshCount</code>, the meshes each material draws.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Profiling/CommandTally.cpp</code> (new)</td>
+<td>the tally; the CPU-driven recording and its sort; the GPU-driven recording</td>
+<td>7 to 9</td>
+</tr>
+</tbody>
+</table>
+<p><code>frg/include/Profiling/CommandTally.hpp</code> is given, with <code>CmdOp</code>, <code>RecordedCmd</code>, <code>ObjectDraw</code> and <code>CommandTally</code>, in
+<code>namespace FRG::Profiling</code>: the Profiling module's namespace, which the new file's functions go inside too. The file
+starts as frg/src/README.md shows: the module's <code>Pch.hpp</code>, then its own header, <code>Profiling/CommandTally.hpp</code>. Run
+<code>TestEngine.bat 110</code> (Linux: <code>./TestEngine.sh 110</code>) before writing anything. All 13 tests wait:</p>
+<pre><code>Lesson 110 · Measuring what the CPU stopped doing
+
+<span class="waiting">  waiting   Every object is a draw on the CPU-driven path</span>
+            for RecordCpuDriven(std::vector&lt;ObjectDraw&gt; const&amp;, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   A bind is skipped when the same material is already bound</span>
+            for RecordCpuDriven(std::vector&lt;ObjectDraw&gt; const&amp;, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   Each object records its material's binds, then its push, then a draw of one instance</span>
+            for RecordCpuDriven(std::vector&lt;ObjectDraw&gt; const&amp;, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   Unsorted, materials alternate and every object rebinds</span>
+            for RecordCpuDriven(std::vector&lt;ObjectDraw&gt; const&amp;, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   Sorted by material, each material binds once</span>
+            for SortForState(std::vector&lt;ObjectDraw&gt;), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   Sorting keeps equal objects in their original order</span>
+            for SortForState(std::vector&lt;ObjectDraw&gt;), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   Material comes before mesh in the sort</span>
+            for SortForState(std::vector&lt;ObjectDraw&gt;), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   The GPU-driven path records the same few commands for any number of objects</span>
+            for RecordGpuDriven(unsigned int, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   The culling pass binds its own pipeline and set before it dispatches</span>
+            for RecordGpuDriven(unsigned int, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   The lesson's scene: 70 commands CPU-driven, 12 GPU-driven</span>
+            for SortForState(std::vector&lt;ObjectDraw&gt;), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   Each indirect draw says how many draws it makes</span>
+            for RecordGpuDriven(unsigned int, unsigned int), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   The tally counts every command</span>
+            for Tally(std::vector&lt;RecordedCmd&gt; const&amp;), in src/Profiling/CommandTally.cpp
+<span class="waiting">  waiting   The CPU-driven path grows with the scene; the GPU-driven path does not</span>
+            for SortForState(std::vector&lt;ObjectDraw&gt;), in src/Profiling/CommandTally.cpp
+
+  0 of 13 passing.  13 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 110 needs 4 functions.
+
+  src/Profiling/CommandTally.cpp
+    RecordCpuDriven(std::vector&lt;ObjectDraw&gt; const&amp;, unsigned int)
+    RecordGpuDriven(unsigned int, unsigned int)
+    SortForState(std::vector&lt;ObjectDraw&gt;)
+    Tally(std::vector&lt;RecordedCmd&gt; const&amp;)
+
+Write these, then run  ./TestEngine.sh 110  again.</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The tally</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · The tally">
+<h3><span class="num">Step 7</span>The tally</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>CommandTally Tally(const std::vector&lt;RecordedCmd&gt;&amp; cmds) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>Tally</code> counts a recording: given the list of commands one frame recorded, in order, it returns a <code>CommandTally</code> with
+every command counted once in <code>commands</code>, and each kind in its own field. A push counts its bytes, not its calls. It
+cannot fail, and the header declares it <code>noexcept</code>. It is the first function of the new file
+<code>frg/src/Profiling/CommandTally.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A new file, in the Profiling module.</strong> <code>CommandTally.hpp</code> is in <code>frg/include/Profiling/</code>, so its functions are
+   defined inside <code>namespace FRG::Profiling</code>, the module's namespace. They use nothing from another module, so the file
+   needs no <code>using namespace</code> line. The types it works with are all given in that header: <code>CmdOp</code>, the six kinds of
+   command; <code>RecordedCmd</code>, one command, a kind and a number called <code>arg</code>; and <code>CommandTally</code>, seven counters that
+   start at 0.</li>
+<li><strong>One pass, two counts for each command.</strong> Every command adds one to <code>commands</code>, the total the lesson compares
+   (70 against 12, Step 2). Then it adds to the field of its own kind, so the tally also says what the total is made
+   of: binds, pushes, draws or dispatches.</li>
+<li><strong>A push counts its bytes.</strong> What a push costs is the data it carries: four bytes for an object's index here, 64 for
+   a matrix. So a <code>PushConstants</code> adds its <code>arg</code>, the bytes, to <code>pushConstantBytes</code>, and two pushes of 16 and 48 bytes
+   count 64.</li>
+<li><strong>An indirect draw counts as one.</strong> The CPU records one command for it, however many draws its <code>arg</code> says the GPU
+   will make from it. Counting the <code>arg</code> instead would count the GPU's work as the CPU's, and hide the very
+   difference this lesson measures.</li>
+<li><strong>Nothing can fail.</strong> A count over a list has no error to give, so <code>Tally</code> returns the tally itself, not a
+   <code>Result</code>.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new file <code>CommandTally.cpp</code>, inside the Profiling module's namespace, define <code>Tally</code>, marked <code>noexcept</code> as the
+   header declares it. Start with a <code>CommandTally</code> as it comes: every counter at <code>0u</code>.</li>
+<li>Go through the commands in order. For each one, first add one to the tally's command count.</li>
+<li>Then look at the command's kind. A <code>BindPipeline</code> adds one to the pipeline binds; a <code>BindDescriptors</code>, one to the
+   set binds; a <code>Draw</code>, one to the draws; a <code>Dispatch</code>, one to the dispatches; a <code>DrawIndirect</code>, one to the indirect
+   draws. A <code>PushConstants</code> adds the command's argument to the bytes pushed.</li>
+<li>After the last command, return the tally.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>commands</code> goes up by one for every command, whatever its kind</strong></td><td style="padding:4px 8px">the header: "commands counts every recorded command". It is the total the lesson compares, 70 against 12 (Step 2). The tally test counts five commands and expects 5; not counting them is caught (<a href="renders/110/mutations.out"><code>renders/mutations.out</code></a>, "tally: commands not counted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>BindPipeline</code>, <code>BindDescriptors</code>, <code>Draw</code> and <code>Dispatch</code> each add one to their own field: <code>pipelineBinds</code>, <code>descriptorBinds</code>, <code>draws</code>, <code>dispatches</code></strong></td><td style="padding:4px 8px">the header: "a bind of each kind counted, ... the draws and dispatches counted". The tests read each field apart: the pipeline binds here, the set binds and the draws in Step 8's tests, the dispatches in Step 9's. A set bind counted as a pipeline bind is caught ("tally: sets as pipelines"), and so is each of a pipeline bind, a draw and a dispatch not counted ("tally: pipeline binds lost", "tally: draws lost", "tally: dispatch lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>PushConstants</code> adds its <code>arg</code> to <code>pushConstantBytes</code></strong></td><td style="padding:4px 8px">the header: "the pushes' bytes added up". The tally test pushes 16 bytes and 48 bytes and expects 64. Counting the calls instead is caught ("tally: push calls not bytes").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>DrawIndirect</code> adds one to <code>indirectDraws</code>, not its <code>arg</code></strong></td><td style="padding:4px 8px">the header: "the indirect draws counted as calls". Step 9's GPU-driven test expects three indirect draws of two draws each to count 3. Adding the <code>arg</code> is caught ("tally: indirect by draws").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The tally counts every command</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>switch</code> on <code>c.op</code> with one <code>case</code> for each of the six <code>CmdOp</code>s, and the <code>++t.commands</code> before it, outside the
+<code>switch</code>. Leave out <code>default</code>: then the compiler can warn when a <code>case</code> for one of the six is missing. Clang 18.1.3
+warns without being asked; GCC 13.3.0 warns only with <code>-Wall</code>, which <code>TestEngine.sh</code> does not pass, so its build shows
+no warning (both checked with the <code>DrawIndirect</code> case left out, <a href="renders/110/checks.out"><code>renders/checks.out</code></a>; the warning is <code>-Wswitch</code>). MSVC
+was not checked.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>t = CommandTally{}                        (every field 0)
+for each command c:
+    t.commands += 1
+    BindPipeline:    t.pipelineBinds += 1
+    BindDescriptors: t.descriptorBinds += 1
+    PushConstants:   t.pushConstantBytes += c.arg      (bytes)
+    Draw:            t.draws += 1
+    Dispatch:        t.dispatches += 1
+    DrawIndirect:    t.indirectDraws += 1              (calls)
+return t</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Profiling/CommandTally.cpp</code></p><pre><code>CommandTally Tally(const std::vector&lt;RecordedCmd&gt;&amp; cmds) noexcept
+{
+    CommandTally t;
+    for (const RecordedCmd&amp; c : cmds)
+    {
+        ++t.commands;
+        switch (c.op)
+        {
+            case CmdOp::BindPipeline: ++t.pipelineBinds; break;
+            case CmdOp::BindDescriptors: ++t.descriptorBinds; break;
+            case CmdOp::PushConstants: t.pushConstantBytes += c.arg; break;   // bytes, not calls
+            case CmdOp::Draw: ++t.draws; break;
+            case CmdOp::Dispatch: ++t.dispatches; break;
+            case CmdOp::DrawIndirect: ++t.indirectDraws; break;               // calls; arg is the draws in each
+        }
+    }
+    return t;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The tally counts every command</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · CPU-driven</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · CPU-driven">
+<h3><span class="num">Step 8</span>CPU-driven</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;RecordedCmd&gt; RecordCpuDriven(const std::vector&lt;ObjectDraw&gt;&amp; visible, uint32_t pushBytes);   std::vector&lt;ObjectDraw&gt; SortForState(std::vector&lt;ObjectDraw&gt; objects);</code></div>
+<p class="part-of-step">The job</p><p><code>RecordCpuDriven</code> gives the commands a CPU-driven frame records for the visible objects, in the order given: for each
+object, its material's pipeline and set bound when they are not bound already, a push of <code>pushBytes</code> bytes, and a draw
+of one instance. <code>SortForState</code> gives the same objects grouped by material, then by mesh, so that the recording binds
+as little as possible. Neither can fail. An <code>ObjectDraw</code>, from the header, is one visible object: its number
+(<code>object</code>), its <code>material</code> and its <code>mesh</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One thing remembered: the material bound now.</strong> The recording walks the objects in the order given, and binds
+   only when an object needs a material other than the one bound. Bound for every object, Step 2's 32 objects would
+   record 32 binds of each kind, for the same picture.</li>
+<li><strong>At the start nothing is bound, and the recording must be able to say so.</strong> A material number alone cannot: a
+   <code>bound</code> that simply starts at 0 would take material 0 for bound already, and skip its binds. So beside the material
+   bound, a flag says whether anything is bound yet. This is the trap of the step.</li>
+<li><strong>A change of material: two binds.</strong> A material is a pipeline and a set (Step 1), so a change records a pipeline
+   bind, then a set bind, each with the material's number as its <code>arg</code>. Then the material is the one bound.</li>
+<li><strong>Every object: a push, then a draw.</strong> Bound or not, each object pushes the caller's bytes (its index, in the real
+   recording) and draws one instance. The push comes first because a draw uses what was bound and pushed before it.
+   The first figure is the result for the lesson's scene, a square for each command; the second is this loop.</li>
+<li><strong>Sort, so that skipping is worth something.</strong> A bind is skipped only when two objects in a row share a material:
+   unsorted, Step 3 skipped 3 binds of 32; sorted, 29. So <code>SortForState</code> groups the objects by material first, because
+   a change of material costs two binds and a change of mesh none, and by mesh only between objects of one material.</li>
+<li><strong>Stable, so that objects alike keep their order.</strong> Objects of the same material and mesh stay in the order culling
+   found them. When the visible set changes from one frame to the next, a sort that is not stable may put such objects
+   in another order, and wherever draw order shows, blending or equal depths, the picture flickers. <code>std::stable_sort</code>
+   keeps their order. <code>SortForState</code> takes its list by value, so the caller's list is left as it was, and the sorted
+   copy is what it returns.</li>
+</ol>
+<div class="fig"><!-- diagram:l110-streams -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l110-streams-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">what the CPU recorded for the same picture: a square for each command, in order</text>
+  <text x="20" y="44" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">GPU-driven: 12 commands</text>
+  <rect x="20" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="30" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="40" y="52" width="9" height="9" fill="#FED7D7" stroke="#C53030" stroke-width="2"/>
+  <rect x="50" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="60" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="70" y="52" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="2"/>
+  <rect x="80" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="90" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="100" y="52" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="2"/>
+  <rect x="110" y="52" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="120" y="52" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="130" y="52" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="2"/>
+  <text x="20" y="114" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">CPU-driven, sorted: 70 commands</text>
+  <rect x="20" y="122" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="30" y="122" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="40" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="50" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="60" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="70" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="80" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="90" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="100" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="110" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="120" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="130" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="140" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="150" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="160" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="170" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="180" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="190" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="200" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="210" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="220" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="230" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="240" y="122" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="250" y="122" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="260" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="270" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="280" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="290" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="300" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="310" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="320" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="330" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="340" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="350" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="360" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="370" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="380" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="390" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="400" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="410" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="420" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="430" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="440" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="450" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="460" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="470" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="480" y="122" width="9" height="9" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="0.8"/>
+  <rect x="490" y="122" width="9" height="9" fill="#E9D8FD" stroke="#6B46C1" stroke-width="0.8"/>
+  <rect x="500" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="510" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="520" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="530" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="540" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="550" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="560" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="570" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="580" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="590" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="600" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="610" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="620" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="630" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="640" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="650" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="660" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="670" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="680" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="690" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="700" y="122" width="9" height="9" fill="#FEEBC8" stroke="#C05621" stroke-width="0.8"/>
+  <rect x="710" y="122" width="9" height="9" fill="#C6F6D5" stroke="#2F855A" stroke-width="0.8"/>
+  <rect x="20" y="196" width="12" height="12" fill="#BEE3F8" stroke="#2B6CB0"/>
+  <text x="38" y="207" text-anchor="start" font-size="11" fill="#2D3748">bind a pipeline</text>
+  <rect x="240" y="196" width="12" height="12" fill="#E9D8FD" stroke="#6B46C1"/>
+  <text x="258" y="207" text-anchor="start" font-size="11" fill="#2D3748">bind a set</text>
+  <rect x="460" y="196" width="12" height="12" fill="#FEEBC8" stroke="#C05621"/>
+  <text x="478" y="207" text-anchor="start" font-size="11" fill="#2D3748">push constants</text>
+  <rect x="20" y="218" width="12" height="12" fill="#C6F6D5" stroke="#2F855A"/>
+  <text x="38" y="229" text-anchor="start" font-size="11" fill="#2D3748">draw</text>
+  <rect x="240" y="218" width="12" height="12" fill="#FED7D7" stroke="#C53030"/>
+  <text x="258" y="229" text-anchor="start" font-size="11" fill="#2D3748">dispatch, heavy outline</text>
+  <rect x="460" y="218" width="12" height="12" fill="#C6F6D5" stroke="#2F855A"/>
+  <text x="478" y="229" text-anchor="start" font-size="11" fill="#2D3748">indirect draw, heavy outline</text>
+  <text x="20" y="260" text-anchor="start" font-size="11" fill="#2D3748">The same 32 objects drawn: CPU-driven, two commands for each, a push and a draw; GPU-driven, one indirect</text>
+  <text x="20" y="278" text-anchor="start" font-size="11" fill="#2D3748">draw for each material, and the compute pass that wrote its commands. The two pictures differ in no pixel.</text>
+</svg></div>
+<div class="fig"><!-- diagram:l110-bind -->
+<svg viewBox="0 0 760 412" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l110-bind" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="390" height="52" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="215.0" y="36.0" text-anchor="middle" font-size="14" font-weight="600" fill="#2D3748">RecordCpuDriven(visible, pushBytes)</text>
+  <text x="215.0" y="54.0" text-anchor="middle" font-size="14" fill="#2D3748">at first, no material is bound</text>
+  <line x1="215.0" y1="66" x2="215.0" y2="98" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-bind)"/>
+  <rect x="20" y="100" width="390" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="215.0" y="122.0" text-anchor="middle" font-size="14" fill="#1A365D">for each object, in the order given</text>
+  <line x1="215.0" y1="134" x2="215.0" y2="166" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-bind)"/>
+  <rect x="20" y="168" width="390" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="215.0" y="190.0" text-anchor="middle" font-size="14" font-weight="600" fill="#652B19">is nothing bound yet,</text>
+  <text x="215.0" y="208.0" text-anchor="middle" font-size="14" fill="#652B19">or another material than this one?</text>
+  <line x1="215.0" y1="220" x2="215.0" y2="252" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-bind)"/>
+  <text x="223.0" y="241.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="460" y="159.0" width="290" height="70" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="605.0" y="181.0" text-anchor="middle" font-size="14" fill="#44337A">bind its material&#x27;s pipeline</text>
+  <text x="605.0" y="199.0" text-anchor="middle" font-size="14" fill="#44337A">bind its material&#x27;s set</text>
+  <text x="605.0" y="217.0" text-anchor="middle" font-size="14" fill="#44337A">remember that material as bound</text>
+  <line x1="410" y1="194.0" x2="458" y2="194.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-bind)"/>
+  <text x="431.0" y="188.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M605.0,229.0 L605.0,280.0 L412,280.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-bind)"/>
+  <rect x="20" y="254" width="390" height="52" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="215.0" y="276.0" text-anchor="middle" font-size="14" fill="#1A365D">push the constants</text>
+  <text x="215.0" y="294.0" text-anchor="middle" font-size="14" fill="#1A365D">draw the object, one instance</text>
+  <line x1="215.0" y1="306" x2="215.0" y2="338" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l110-bind)"/>
+  <rect x="20" y="340" width="390" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="215.0" y="362.0" text-anchor="middle" font-size="14" fill="#1C4532">next object; at the end, return the list</text>
+  <text x="380.0" y="400" text-anchor="middle" font-size="12" fill="#2D3748">Sorted, the condition is true three times for the 32 objects; unsorted, 29 times (Step 3).</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>RecordCpuDriven</code>: start an empty list of commands, a flag saying nothing is bound yet, and a material bound,
+   <code>0u</code> for now.</li>
+<li>Go through the visible objects in the order given. When nothing is bound yet, or the object's material is not the
+   one bound, add a <code>BindPipeline</code> with the object's material as its argument, then a <code>BindDescriptors</code> with the same;
+   then remember that material as the one bound, and that something is bound.</li>
+<li>Then, for every object, whether it bound or not: add a <code>PushConstants</code> whose argument is the push bytes the
+   function was given, then a <code>Draw</code> whose argument is <code>1u</code>.</li>
+<li>After the last object, return the list.</li>
+<li><code>SortForState</code>: sort the objects it was given with <code>std::stable_sort</code>, an object going before another when its
+   material is smaller, or, when the two materials are equal, when its mesh is smaller. Return the objects.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>nothing is bound at first: the first object binds its material, whatever it is, 0 included</strong></td><td style="padding:4px 8px">the header's "What must hold": "Nothing is bound before the first object, so the first object binds whatever its material". Sorted, the tests' twelve objects start with material 0 and must bind three times, not two. A <code>bound</code> starting at 0 with no flag is caught (<a href="renders/110/mutations.out"><code>renders/mutations.out</code></a>, "cpu: bound starts at 0, no flag"), and so is a first object that never binds ("cpu: first never bound").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an object whose material is the one bound binds nothing</strong></td><td style="padding:4px 8px">the header: a bind "only when they differ from what is bound". The test records two objects of material 5 and expects one bind of each kind. Binding for every object is caught ("cpu: binds every object").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a change of material records a <code>BindPipeline</code>, then a <code>BindDescriptors</code>, both with the material as <code>arg</code></strong></td><td style="padding:4px 8px">the header: "a BindPipeline and a BindDescriptors of that material". The exact-sequence test checks every command's kind and argument. Binding the mesh's or the object's number is caught ("cpu: pipeline of the mesh", "cpu: set of the object"), and so is a set never bound ("cpu: no set bind").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then every object records a <code>PushConstants</code> with <code>arg</code> <code>pushBytes</code>, then a <code>Draw</code> with <code>arg</code> 1</strong></td><td style="padding:4px 8px">the header's "What must hold": after the binds, a push of the push bytes, "then a Draw of 1 instance". The test records materials 4, 4 and 7 with 16 bytes and expects exactly: bind pipeline 4, bind set 4, push 16, draw 1, push 16, draw 1, bind pipeline 7, bind set 7, push 16, draw 1. A fixed 64 bytes, a draw before its push, a draw of 0 <span class="no-term">instances</span> and no draw are each caught ("cpu: push not given bytes", "cpu: draw before push", "cpu: draw of 0 <span class="no-term">instances</span>", "cpu: no draw").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SortForState</code> is a stable sort</strong></td><td style="padding:4px 8px">the header: "objects with the same material and mesh keep their order (a stable sort)". The test sorts four objects and expects 3, 7, 9, 2, and 200 objects of two materials, each material's objects in increasing number. <code>std::sort</code> in its place is caught ("sort: unstable"). The 200 are what catch it: on the four objects, <code>std::sort</code> here (GCC 13.3.0's library) happens to keep the order too, and on the 200 it leaves 102 neighbours out of order (<a href="renders/110/checks.out"><code>renders/checks.out</code></a>). One small case does not prove a sort stable.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the sort compares the material first, and the mesh only when the materials are equal</strong></td><td style="padding:4px 8px">the header: "grouped by material, then mesh". Sorted by mesh first, the materials interleave again and the binds come back. (That a pipeline change also costs the GPU more than a change of mesh is the usual rule; it is not measured here.) The test sorts four objects of two materials and two meshes, and expects two pipeline binds and the first object of material 0 and mesh 0. Mesh first is caught ("sort: mesh first"), and so is the material alone ("sort: material only").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SortForState</code> returns the sorted objects</strong></td><td style="padding:4px 8px">the header: it gives "The objects grouped by material, then mesh". Returning an empty list is caught ("sort: returns nothing").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Every object is a draw on the CPU-driven path</span></li><li><span class="no-term">A bind is skipped when the same material is already bound</span></li><li><span class="no-term">Each object records its material&#x27;s binds, then its push, then a draw of one instance</span></li><li><span class="no-term">Unsorted, materials alternate and every object rebinds</span></li><li><span class="no-term">Sorted by material, each material binds once</span></li><li><span class="no-term">Sorting keeps equal objects in their original order</span></li><li><span class="no-term">Material comes before mesh in the sort</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::stable_sort</code> takes the objects' <code>begin()</code> and <code>end()</code> and a lambda that says whether <code>a</code> goes before <code>b</code>:
+compare the materials when they differ, and the meshes when they do not. A <code>bool anyBound</code> beside the <code>uint32_t bound</code>
+says whether anything is bound yet. <code>RecordedCmd</code> is two fields, so <code>cmds.push_back({CmdOp::Draw, 1u})</code> makes one.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>RecordCpuDriven(visible, pushBytes):
+    cmds = []
+    anyBound = false;  bound = 0
+    for each object o, in order:
+        if not anyBound or o.material != bound:
+            add { BindPipeline, o.material }
+            add { BindDescriptors, o.material }
+            bound = o.material;  anyBound = true
+        add { PushConstants, pushBytes }
+        add { Draw, 1 }
+    return cmds
+
+SortForState(objects):
+    stable sort: a before b when a.material &lt; b.material,
+                 or the materials are equal and a.mesh &lt; b.mesh
+    return objects</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Profiling/CommandTally.cpp</code></p><pre><code>std::vector&lt;RecordedCmd&gt; RecordCpuDriven(const std::vector&lt;ObjectDraw&gt;&amp; visible, uint32_t pushBytes)
+{
+    std::vector&lt;RecordedCmd&gt; cmds;
+    bool anyBound = false;                                       // nothing is bound before the first object
+    uint32_t bound = 0u;
+    for (const ObjectDraw&amp; o : visible)
+    {
+        if (!anyBound || o.material != bound)
+        {
+            cmds.push_back({CmdOp::BindPipeline, o.material});
+            cmds.push_back({CmdOp::BindDescriptors, o.material});
+            bound = o.material;
+            anyBound = true;
+        }
+        cmds.push_back({CmdOp::PushConstants, pushBytes});
+        cmds.push_back({CmdOp::Draw, 1u});
+    }
+    return cmds;
+}
+
+std::vector&lt;ObjectDraw&gt; SortForState(std::vector&lt;ObjectDraw&gt; objects)
+{
+    std::stable_sort(objects.begin(), objects.end(), [](const ObjectDraw&amp; a, const ObjectDraw&amp; b) {
+        return a.material != b.material ? a.material &lt; b.material : a.mesh &lt; b.mesh;
+    });
+    return objects;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Every object is a draw on the CPU-driven path</span>
+<span class="ok">  ok        A bind is skipped when the same material is already bound</span>
+<span class="ok">  ok        Each object records its material's binds, then its push, then a draw of one instance</span>
+<span class="ok">  ok        Unsorted, materials alternate and every object rebinds</span>
+<span class="ok">  ok        Sorted by material, each material binds once</span>
+<span class="ok">  ok        Sorting keeps equal objects in their original order</span>
+<span class="ok">  ok        Material comes before mesh in the sort</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · GPU-driven</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · GPU-driven">
+<h3><span class="num">Step 9</span>GPU-driven</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;RecordedCmd&gt; RecordGpuDriven(uint32_t materialCount, uint32_t meshCount);</code></div>
+<p class="part-of-step">The job</p><p><code>RecordGpuDriven</code> gives the commands a GPU-driven frame records: the culling pass, which binds its own pipeline and set
+and dispatches, and then, for each material, its pipeline and set bound and one indirect draw of <code>meshCount</code> draws.
+<code>meshCount</code> is how many meshes each material draws; in this model every material draws the same number. It is given no
+objects at all, and cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>No objects at all.</strong> This is the point of the lesson in one function. The GPU culls the objects and writes the
+   draws (<a href="93-indirect-command-generation.html">Lesson 93</a>), so the CPU's recording no longer depends on them: the function is given only how
+   many materials there are, and how many meshes each material draws. Three commands for the culling pass and three
+   for each material,
+   <code>3 + 3 × materialCount</code>, whether 32 objects are visible or 3200 (Step 4).</li>
+<li><strong>The culling pass first: its pipeline, its set, one dispatch.</strong> The dispatch writes the draws through its set (a
+   real culling pass also reads the objects' bounds through it; Step 2's works each object's place out from its
+   number). So the pipeline and the set are bound before it, as in Step 2's real recording. A dispatch with no
+   pipeline bound, or without the set its shader uses, breaks a rule of the specification
+   (VUID-vkCmdDispatch-None-08606 and VUID-vkCmdDispatch-None-08600, both in Vulkan-Docs 1.4.357). The culling is one
+   workgroup here, so the dispatch's <code>arg</code> is 1.</li>
+<li><strong>A name for what is no material.</strong> The culling pass's pipeline and set belong to no material, and 0 would name the
+   first material. So both binds carry <code>UINT32_MAX</code>, the largest <code>uint32_t</code>, which no material number reaches here.</li>
+<li><strong>Then each material: its pipeline, its set, one indirect draw.</strong> Each material needs its own pipeline and set, and
+   so its own indirect draw (Step 1). Its <code>arg</code> is how many draws the GPU makes from it: one for each mesh the material
+   draws, each of them a command the culling pass wrote, as Lesson 93's generator does. In Step 2's scene each mesh is
+   its own material, so each indirect draw holds one draw: that recording is <code>RecordGpuDriven(3, 1)</code>.</li>
+</ol>
+<div class="fig"><!-- diagram:l110-growth -->
+<svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l110-growth-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">commands recorded against visible objects: sorted, 6 + 2 for each object; GPU-driven, 12</text>
+  <line x1="80.0" y1="200.0" x2="700.0" y2="200.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="80.0" y1="40.0" x2="80.0" y2="200.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="86.2" y1="198.3" x2="700.0" y2="40.0" stroke="#2B6CB0" stroke-width="2"/>
+  <line x1="86.2" y1="199.7" x2="700.0" y2="199.7" stroke="#2F855A" stroke-width="2"/>
+  <circle cx="86.2" cy="198.3" r="4" fill="#2B6CB0"/>
+  <circle cx="700.0" cy="40.0" r="4" fill="#2B6CB0"/>
+  <circle cx="86.2" cy="199.7" r="4" fill="#2F855A"/>
+  <circle cx="700.0" cy="199.7" r="4" fill="#2F855A"/>
+  <text x="696.0" y="32.0" text-anchor="end" font-size="11" fill="#2D3748">3200 visible, CPU-driven: 6406 commands</text>
+  <line x1="89.2" y1="193.3" x2="126.2" y2="106" stroke="#718096" stroke-width="1"/>
+  <text x="130.2" y="104" text-anchor="start" font-size="11" fill="#2D3748">32 visible, CPU-driven: 70 commands</text>
+  <text x="390.0" y="191.70028098657508" text-anchor="middle" font-size="11" fill="#1C4532">GPU-driven: 12 at 32 visible, 12 at 3200</text>
+  <text x="80" y="218" text-anchor="middle" font-size="10" fill="#718096">0</text>
+  <text x="700.0" y="218" text-anchor="middle" font-size="10" fill="#718096">3200 visible</text>
+  <text x="74" y="44.0" text-anchor="end" font-size="10" fill="#718096">6406</text>
+  <text x="20" y="244" text-anchor="start" font-size="11" fill="#2D3748">Each point counted as a real recording made it. The times those recordings take are not measured here.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>RecordGpuDriven</code>: start the list with the culling pass's three commands: a <code>BindPipeline</code> and a <code>BindDescriptors</code>,
+   each with <code>UINT32_MAX</code> as its argument, then a <code>Dispatch</code> with <code>1u</code>.</li>
+<li>For each material number, from <code>0u</code> up to the material count and not including it: add a <code>BindPipeline</code> and a
+   <code>BindDescriptors</code>, each with the material's number, then a <code>DrawIndirect</code> whose argument is the mesh count.</li>
+<li>Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>first a <code>BindPipeline</code> and a <code>BindDescriptors</code>, then a <code>Dispatch</code> with <code>arg</code> 1</strong></td><td style="padding:4px 8px">the header's "What must hold": "First a BindPipeline and a BindDescriptors ... and a Dispatch of 1". The test checks the first three commands exactly. Leaving out the culling pass's set is caught (<a href="renders/110/mutations.out"><code>renders/mutations.out</code></a>, "gpu: no culling set").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both culling binds with <code>arg</code> <code>UINT32_MAX</code></strong></td><td style="padding:4px 8px">the header: "arg UINT32_MAX, the culling pass's, not a material's"; 0 would name the first material. The test expects <code>UINT32_MAX</code> in both binds. 0 in their place is caught ("gpu: culling arg 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then, for each material m from 0, a <code>BindPipeline</code> m, a <code>BindDescriptors</code> m and a <code>DrawIndirect</code> with <code>arg</code> <code>meshCount</code></strong></td><td style="padding:4px 8px">the header: "for each material m from 0: BindPipeline m, BindDescriptors m, DrawIndirect with arg meshCount". The tests check each material's three commands in order, that every indirect draw's <code>arg</code> is the mesh count, and 12 commands for three materials, with one mesh and with two. A material's set left out is caught ("gpu: no material set"), and so is recording, for each material, <code>meshCount</code> indirect draws of one draw each in place of one indirect draw of <code>meshCount</code> draws ("gpu: draws per mesh").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The GPU-driven path records the same few commands for any number of objects</span></li><li><span class="no-term">The culling pass binds its own pipeline and set before it dispatches</span></li><li><span class="no-term">The lesson&#x27;s scene: 70 commands CPU-driven, 12 GPU-driven</span></li><li><span class="no-term">Each indirect draw says how many draws it makes</span></li><li><span class="no-term">The CPU-driven path grows with the scene; the GPU-driven path does not</span></li></ul><p>Two of the tests that pass now are comparisons of both paths, Steps 8 and 9 together: the lesson's scene, 70 commands against 12, and a scene of 12 objects and one of 1200, 30 and 2406 commands against 12.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The vector can start with the three culling commands already in it, written as a list in braces; then one loop
+appends three commands for each material.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>cmds = [ { BindPipeline, UINT32_MAX },
+         { BindDescriptors, UINT32_MAX },
+         { Dispatch, 1 } ]
+for each material m from 0 to materialCount - 1:
+    add { BindPipeline, m }
+    add { BindDescriptors, m }
+    add { DrawIndirect, meshCount }
+return cmds</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Profiling/CommandTally.cpp</code></p><pre><code>std::vector&lt;RecordedCmd&gt; RecordGpuDriven(uint32_t materialCount, uint32_t meshCount)
+{
+    std::vector&lt;RecordedCmd&gt; cmds{{CmdOp::BindPipeline, UINT32_MAX}, {CmdOp::BindDescriptors, UINT32_MAX}, {CmdOp::Dispatch, 1u}};
+    for (uint32_t m = 0; m &lt; materialCount; ++m)
+    {
+        cmds.push_back({CmdOp::BindPipeline, m});
+        cmds.push_back({CmdOp::BindDescriptors, m});
+        cmds.push_back({CmdOp::DrawIndirect, meshCount});
+    }
+    return cmds;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 13 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 110 · Measuring what the CPU stopped doing
+
+  13 of 13 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">The GPU-driven path records the same few commands for any number of objects</span></li><li><span class="no-term">The culling pass binds its own pipeline and set before it dispatches</span></li><li><span class="no-term">The lesson&#x27;s scene: 70 commands CPU-driven, 12 GPU-driven</span></li><li><span class="no-term">Each indirect draw says how many draws it makes</span></li><li><span class="no-term">The CPU-driven path grows with the scene; the GPU-driven path does not</span></li></ul></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the tests</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the tests">
+<h3><span class="num">Step 10</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 110)
+TestEngine.bat 110
+REM this lesson and every one before it
+TestEngine.bat 110 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Every object is a draw on the CPU-driven path</td><td>Step 8</td><td>each object gets a push and a draw</td></tr>
+<tr><td>A bind is skipped when the same material is already bound</td><td>Step 8</td><td>a second object of the bound material binds nothing</td></tr>
+<tr><td>Each object records its material&#x27;s binds, then its push, then a draw of one instance</td><td>Step 8</td><td>every command's kind, argument and place</td></tr>
+<tr><td>Unsorted, materials alternate and every object rebinds</td><td>Step 8</td><td>without sorting, a change of material binds every time</td></tr>
+<tr><td>Sorted by material, each material binds once</td><td>Step 8</td><td>sorted, three materials bind three times</td></tr>
+<tr><td>Sorting keeps equal objects in their original order</td><td>Step 8</td><td>the sort is stable, on 4 objects and on 200</td></tr>
+<tr><td>Material comes before mesh in the sort</td><td>Step 8</td><td>the material is compared first, the mesh only on a tie</td></tr>
+<tr><td>The GPU-driven path records the same few commands for any number of objects</td><td>Step 9</td><td>the culling pass and three commands a material</td></tr>
+<tr><td>The culling pass binds its own pipeline and set before it dispatches</td><td>Step 9</td><td>the first three commands, and <code>UINT32_MAX</code> for the culling pass</td></tr>
+<tr><td>The lesson&#x27;s scene: 70 commands CPU-driven, 12 GPU-driven</td><td>Step 9</td><td>the counts of Step 2's real recordings</td></tr>
+<tr><td>Each indirect draw says how many draws it makes</td><td>Step 9</td><td>an indirect draw's <code>arg</code> is the mesh count</td></tr>
+<tr><td>The tally counts every command</td><td>Step 7</td><td>every command counted, the pushes as bytes</td></tr>
+<tr><td>The CPU-driven path grows with the scene; the GPU-driven path does not</td><td>Step 9</td><td>30 and 2406 commands CPU-driven, 12 GPU-driven</td></tr>
+</table>
+<p><strong>Done when</strong> all 13 pass, and <code>TestEngine.bat 110 upto</code> passes too.</p>
+<p>Of 25 small changes to the reference implementation's code for this lesson, all 25 were caught by these tests (the
+maintainer's <a href="renders/110/mutations.py"><code>renders/mutations.py</code></a> and <a href="renders/110/mutations.out"><code>renders/mutations.out</code></a>).</p>
+<div class="box"><span class="box-title">At work</span><p>A renderer that <span class="no-term">moves</span> to GPU-driven drawing measures the recording before and after: the commands, as here, and on the
+machines it ships for, the time the recording takes, which is what the count stands for. The count is the part that
+does not depend on the machine.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="111-gpu-sorting-and-batching-after-culling.html">Lesson 111</a> is GPU sorting and batching after culling.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="109-the-validation-layers-other-tools.html"><span class="arrow">←</span> 109. Engine: The validation layer&#x27;s other tools</a>
+<a href="111-gpu-sorting-and-batching-after-culling.html" class="next">111. GPU sorting and batching after culling <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

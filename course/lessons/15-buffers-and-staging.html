@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>15. Engine: Buffers and staging — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 15: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 15 · Buffers and staging</p>
+<p class="rail-sub">Part 1 · Chapter 3 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Two kinds of memory, and the way into each</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Deciding before doing</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">A buffer and its memory, one object</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Making the GPU do something</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Waiting has three answers</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">How long a staging buffer lives</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Names</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Four files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Choosing the route in</span><span class="count">8/27</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">The create info, and the builder</span><span class="count">11/27</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Naming an object</span><span class="count">11/27</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Fences</span><span class="count">14/27</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Command pools</span><span class="count">15/27</span></a></li>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind think"></span><span class="n">14</span><span class="t">A buffer: made, destroyed, moved</span><span class="count">15/27</span></a></li>
+<li data-step="step-15"><button type="button" class="tick" aria-label="Mark step 15 done"></button><a href="#step-15"><span class="kind quick"></span><span class="n">15</span><span class="t">A buffer: its accessors, and Write</span><span class="count">18/27</span></a></li>
+<li data-step="step-16"><button type="button" class="tick" aria-label="Mark step 16 done"></button><a href="#step-16"><span class="kind think"></span><span class="n">16</span><span class="t">Submitting, and ImmediateSubmit</span><span class="count">23/27</span></a></li>
+<li data-step="step-17"><button type="button" class="tick" aria-label="Mark step 17 done"></button><a href="#step-17"><span class="kind think"></span><span class="n">17</span><span class="t">Staging an upload</span><span class="count">24/27</span></a></li>
+<li data-step="step-18"><button type="button" class="tick" aria-label="Mark step 18 done"></button><a href="#step-18"><span class="kind quick"></span><span class="n">18</span><span class="t">A buffer's device address</span><span class="count">25/27</span></a></li>
+<li data-step="step-19"><button type="button" class="tick" aria-label="Mark step 19 done"></button><a href="#step-19"><span class="kind quick"></span><span class="n">19</span><span class="t">A host-visible buffer in one call</span><span class="count">27/27</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-20"><button type="button" class="tick" aria-label="Mark step 20 done"></button><a href="#step-20"><span class="kind quick"></span><span class="n">20</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 15 · Part 1 · Chapter 3 · Session 5</span></div>
+<div class="eyebrow">Part 1 · Chapter 3 · Engine</div>
+<h1><span class="emoji">📦</span>Engine: Buffers and staging</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 11, about fifteen minutes. It is a colleague's free list whose own tests all pass: before you
+write a test, read their <code>Take</code> and say which it does first, check the size or align the start.</p>
+<div id="fixit-11b"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 11b: All their tests pass</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's free list, <code>QuickFreeList</code> in <code>theirs/QuickFreeList.hpp</code>, has the same interface as your <code>FRG::GpuMemory::FreeList</code>
+from Lesson 11, and all four of their tests pass. Under load it still hands out memory past the end of a block, now
+and then, and two textures end up sharing bytes.</p>
+<p>It builds on your Lesson 11, so FixIt runs it only once <code>TestEngine 11</code> has passed. Do not fix their class. Write <strong>one
+test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>QuickFreeList</code> and pass on your <code>FRG::GpuMemory::FreeList</code>.
+FixIt builds the tests twice, once against each, and passes when yours tells them apart. As shipped, <code>MyTest.cpp</code>
+checks nothing, so it passes on both:</p><pre><code>Fixit 11b - All their tests pass
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass a new list has the whole block free
+  pass a range is taken from the front, aligned
+  pass a request larger than the block is refused
+  pass ranges given back merge with their neighbours
+on yours:
+  pass my test
+  pass a new list has the whole block free
+  pass a range is taken from the front, aligned
+  pass a request larger than the block is refused
+  pass ranges given back merge with their neighbours
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your free list is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 11b</code>. The code is in <code>fixit/11b-their-tests-pass</code>.</p><details><summary>Hint 1: where to look</summary><p>Read their <code>Take</code> in the order it runs, and compare it with Lesson 11, Step 10's: which does it do first, decide
+whether a range fits, or round the range's start up to the alignment? Then find a range that fits one way and not the
+other.</p></details><details><summary>Hint 2: what it means</summary><p>They check <code>r.size &lt; size</code> before aligning. A free range that starts at an unaligned offset loses bytes when its start
+is rounded up, so a request can fit the range's size and still not fit once aligned: their <code>Take</code> returns it anyway,
+running past the end. Make a free range that starts unaligned by taking a few bytes first, then ask for a size that
+fits its length but not what is left after aligning.</p></details><details><summary>Answer</summary><pre><code>TEST(&quot;a range that fits only before alignment is refused&quot;)
+{
+    FreeList list(512);
+    CHECK(list.Take(100, 1) == 0u);          // the free range is now [100, 512): 412 bytes, starting unaligned
+    CHECK(list.Take(256, 256) == 256u);      // aligned to 256: [256, 512) still fits
+    FreeList other(512);
+    CHECK(other.Take(100, 1) == 0u);
+    CHECK(!other.Take(300, 256));            // aligned to 256 it would end at 556, past the block
+}
+</code></pre>
+<p>After <code>Take(100, 1)</code>, the free range is [100, 512), 412 bytes. A request of 300 bytes aligned to 256 fits those 412
+bytes, so their size check lets it through; aligned, it starts at 256 and ends at 556, past the block's 512. Their
+<code>Take</code> returns 256, and the last <code>CHECK</code> fails. Yours aligns first (Lesson 11, Step 10): from 256 only 256 bytes are
+left, too few, and it refuses. The <code>Take(256, 256)</code> in the same test is there so a free list that refuses too much
+fails as well: aligned, those 256 bytes do fit.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 15 · Buffers and staging
+
+  27 of 27 passing.</code></pre></div>
+<p>The first work your framework gives the GPU: buffers with Lesson 11's memory bound to them, filled through a mapping
+or copied in from a staging buffer. Around them, what makes the GPU work at all (command pools and buffers, a queue, a
+fence, <code>ImmediateSubmit</code>), names for the validation layer's reports, and <code>HostBuffer</code>, a filled buffer in one call.</p>
+<p><strong>Time:</strong> about four hours, in two or three sittings: the warm-up and Steps 1 to 13 (the routes in, fences, pools),
+then Steps 14 to 20 (buffers on the GPU, submitting, staging, a buffer in one call). Step 13 is a good place to stop.</p>
+<div class="fig"><!-- diagram:l15-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l15-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="160" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="90.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="90.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the routes in, files</text>
+  <line x1="171" y1="47" x2="185" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-route)"/>
+  <rect x="186" y="22" width="200" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="286.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9 to 13</text>
+  <text x="286.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">decision, names, fences, pools</text>
+  <line x1="387" y1="47" x2="401" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-route)"/>
+  <rect x="402" y="22" width="220" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="512.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 14 to 19</text>
+  <text x="512.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">buffers, staging, HostBuffer</text>
+  <line x1="623" y1="47" x2="637" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-route)"/>
+  <rect x="638" y="22" width="112" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="694.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 20</text>
+  <text x="694.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">27 of 27</text>
+</svg></div>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Two kinds of memory, and the way into each">
+<h3><span class="num">Step 1</span>Two kinds of memory, and the way into each</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A model's corners, a shader's numbers: the GPU reads them from a buffer. Lesson 11, Step 1 taught
+the word: a <em>buffer</em> is a Vulkan object that stands for a run of bytes the GPU will use, how many and what for, with
+no memory of its own; its bytes are device memory bound to it. This lesson makes buffers and fills them.</p>
+<p><strong>Where it sits.</strong> How bytes get in depends on the memory behind the buffer. Lesson 11, Step 5 named the two kinds:
+<em>host-visible</em> memory can be mapped, so the CPU has a pointer to it; <em>device-local</em> memory is the memory the GPU reads
+fastest, and on many GPUs the CPU cannot see it at all.</p>
+<div class="fig"><!-- diagram:l15-routes -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l15-routes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">three buffers, three answers to &quot;how do my bytes get in?&quot;</text>
+  <rect x="20" y="40" width="150" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="95.0" y="59.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">your bytes</text>
+  <text x="95.0" y="74.5" text-anchor="middle" font-size="11" fill="#2D3748">a span of bytes</text>
+  <line x1="171" y1="63" x2="250" y2="63" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-routes)"/>
+  <text x="184" y="56" text-anchor="start" font-size="11" fill="#2D3748">memcpy</text>
+  <rect x="252" y="40" width="210" height="46" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="357.0" y="59.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">a host-visible buffer</text>
+  <text x="357.0" y="74.5" text-anchor="middle" font-size="11" fill="#1C4532">Buffer::Write</text>
+  <text x="476" y="60" text-anchor="start" font-size="12" fill="#1C4532">Direct: the CPU writes</text>
+  <text x="476" y="76" text-anchor="start" font-size="12" fill="#1C4532">through the mapped pointer</text>
+  <rect x="20" y="110" width="150" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="95.0" y="137.0" text-anchor="middle" font-size="11" fill="#2D3748">your bytes</text>
+  <line x1="171" y1="133" x2="250" y2="133" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-routes)"/>
+  <text x="184" y="126" text-anchor="start" font-size="11" fill="#2D3748">memcpy</text>
+  <rect x="252" y="110" width="120" height="46" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="312.0" y="129.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">a staging buffer</text>
+  <text x="312.0" y="144.5" text-anchor="middle" font-size="11" fill="#652B19">host visible</text>
+  <line x1="373" y1="133" x2="488" y2="133" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-routes)"/>
+  <text x="380" y="126" text-anchor="start" font-size="11" fill="#2D3748">vkCmdCopyBuffer</text>
+  <rect x="490" y="110" width="250" height="46" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="615.0" y="129.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">device-local, CPU cannot see it</text>
+  <text x="615.0" y="144.5" text-anchor="middle" font-size="11" fill="#1A365D">with TRANSFER_DST: Staging</text>
+  <rect x="490" y="180" width="250" height="46" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="615.0" y="199.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">device-local, CPU cannot see it</text>
+  <text x="615.0" y="214.5" text-anchor="middle" font-size="11" fill="#742A2A">without TRANSFER_DST: Rejected</text>
+</svg></div>
+<p>Memory the CPU cannot see is written by the GPU: the bytes go first into a
+<dfn id="term-staging-buffer" data-forms="staging buffer|staging buffers" data-def="A temporary host-visible buffer the CPU fills, so that the GPU can copy the bytes on into memory the CPU cannot see.">staging buffer</dfn>,
+a temporary host-visible buffer the CPU fills, and the GPU copies them across with <code>vkCmdCopyBuffer</code>. A copy may only
+write into a buffer made with <code>VK_BUFFER_USAGE_TRANSFER_DST_BIT</code> (<code>VUID-vkCmdCopyBuffer-dstBuffer-00120</code>), so such
+memory in a buffer made without it has no way in, though the buffer is created without complaint.</p>
+<p><strong>One buffer, by numbers.</strong> 256 bytes to put into a 1024-byte buffer:</p>
+<table>
+<thead>
+<tr>
+<th>The buffer's memory</th>
+<th>Can the CPU see it?</th>
+<th>How the 256 bytes get in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>host-visible</td>
+<td>yes</td>
+<td>one <code>memcpy</code> of 256 bytes, through the mapping</td>
+</tr>
+<tr>
+<td>device-local, on a graphics card</td>
+<td>often not</td>
+<td><code>memcpy</code> into a 256-byte staging buffer, then the GPU copies 256 bytes across</td>
+</tr>
+<tr>
+<td>device-local, on the course's machine</td>
+<td>yes: its one memory type has every property (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>)</td>
+<td>one <code>memcpy</code></td>
+</tr>
+</tbody>
+</table>
+<p>So code asks the buffer whether it can be written directly, never the memory it asked for (no hardware GPU was
+measured here).</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Deciding before doing</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Deciding before doing">
+<h3><span class="num">Step 2</span>Deciding before doing</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Which route a write takes, if any, is a decision over a few numbers and two yes-or-no facts, so it is a function of
+its own, <code>ChooseUploadPath</code>, tested without a GPU. Most of the mistakes are at the edges. In a 256-byte buffer:</p>
+<table>
+<thead>
+<tr>
+<th>The write</th>
+<th>Allowed?</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200 bytes at offset 100</td>
+<td>no</td>
+<td>it would end at 300, past the end, in whatever the allocator put next: another buffer, silently</td>
+</tr>
+<tr>
+<td><code>2^64 - 9</code> bytes at offset 16</td>
+<td>no</td>
+<td>the end, <code>16 + (2^64 - 9)</code>, wraps round past the largest 64-bit number to 7, which looks small</td>
+</tr>
+<tr>
+<td>256 bytes at offset 0</td>
+<td>yes</td>
+<td>it ends exactly at the end</td>
+</tr>
+<tr>
+<td>0 bytes at offset 0</td>
+<td>yes</td>
+<td>nothing to write: no work at all, whatever the memory</td>
+</tr>
+<tr>
+<td>0 bytes at offset 256</td>
+<td>yes</td>
+<td>an offset exactly at the end, with room for 0 bytes</td>
+</tr>
+</tbody>
+</table>
+<p>The second row is why the check is two comparisons and never a sum: the offset against the size, then the count
+against what is left after the offset (256 - 16 = 240). Lesson 11, Step 10 met the same wrap in <code>Take</code>.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · A buffer and its memory, one object</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · A buffer and its memory, one object">
+<h3><span class="num">Step 3</span>A buffer and its memory, one object</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><a href="11-memory-allocator.html#step-1">Lesson 11, Step 1</a> made a buffer by hand, in four calls in the order Vulkan fixes: create it, ask
+what memory it needs (its <em>memory requirements</em>: a size, an alignment, the memory types that will do), allocate that,
+bind the two. Lesson 11's allocator now does the allocating. On the course's machine, for 1000 bytes that a copy reads:</p>
+<table>
+<thead>
+<tr>
+<th>You call</th>
+<th>What exists afterwards</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vkCreateBuffer</code>, 1000 bytes, <code>TRANSFER_SRC</code> usage</td>
+<td>a buffer with no bytes behind it</td>
+</tr>
+<tr>
+<td><code>vkGetBufferMemoryRequirements</code></td>
+<td>1000 bytes, at a multiple of 64, of memory type 0 (<code>memoryTypeBits</code> <code>0x1</code>)</td>
+</tr>
+<tr>
+<td><code>allocator.Allocate(1000, 64, 0x1, ...)</code></td>
+<td>an <code>Allocation</code>: a block's memory, an offset in it, and the mapped pointer</td>
+</tr>
+<tr>
+<td><code>vkBindBufferMemory</code> at the allocation's offset</td>
+<td>the buffer's bytes are that range of the block</td>
+</tr>
+</tbody>
+</table>
+<p>A buffer with no memory bound is unusable, and memory given back while a buffer still uses it is a use-after-free. So
+FRG keeps the two in one object, <code>Buffer</code>, that owns both and gives both back: the buffer first, then the range,
+because memory must outlive whatever is bound to it.</p>
+<p>A <code>Buffer</code> moves as the <code>UniqueHandle</code> inside it does (Lesson 01): the source is left owning nothing.</p>
+<div class="fig"><!-- diagram:l15-moves -->
+<svg viewBox="0 0 760 176" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l15-moves" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">Buffer second = std::move(first);</text>
+  <rect x="20" y="40" width="220" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="130.0" y="68.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">first, before</text>
+  <text x="130.0" y="83.5" text-anchor="middle" font-size="11" fill="#1A365D">handle, allocator, range</text>
+  <line x1="241" y1="72" x2="300" y2="72" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-moves)"/>
+  <rect x="302" y="40" width="210" height="64" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="407.0" y="68.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">second</text>
+  <text x="407.0" y="83.5" text-anchor="middle" font-size="11" fill="#1C4532">handle, allocator, range</text>
+  <rect x="530" y="40" width="210" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="635.0" y="68.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">first, after</text>
+  <text x="635.0" y="83.5" text-anchor="middle" font-size="11" fill="#2D3748">null handle, no allocator</text>
+  <text x="20" y="134" text-anchor="start" font-size="12" fill="#2D3748">Each destructor gives back what its own object holds: second the range, first nothing.</text>
+  <text x="20" y="158" text-anchor="start" font-size="12" fill="#742A2A">A move that copies the allocator pointer and the range, instead, leaves both to give it back.</text>
+</svg></div>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Making the GPU do something</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Making the GPU do something">
+<h3><span class="num">Step 4</span>Making the GPU do something</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> Until now nothing in your framework has asked the GPU to do any work (<code>shadertool</code>, which ran the
+shader lessons, did its own submitting). A copy is work: the GPU carries it out. Four new things, one at a time.</p>
+<div class="fig"><!-- diagram:l15-submit -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l15-submit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the CPU and the GPU, left to right in time</text>
+  <text x="20" y="62" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">CPU</text>
+  <text x="20" y="142" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">GPU</text>
+  <rect x="70" y="40" width="170" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="155.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">record commands</text>
+  <text x="155.0" y="71.5" text-anchor="middle" font-size="11" fill="#1A365D">nothing runs yet</text>
+  <rect x="250" y="40" width="150" height="40" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="325.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Queue::Submit</text>
+  <text x="325.0" y="71.5" text-anchor="middle" font-size="11" fill="#44337A">with a fence</text>
+  <rect x="560" y="40" width="180" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="650.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Fence::Wait returns</text>
+  <text x="650.0" y="71.5" text-anchor="middle" font-size="11" fill="#1C4532">the work is done</text>
+  <rect x="410.0" y="52.0" width="140.0" height="16.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="480" y="64" text-anchor="middle" font-size="11" fill="#4A5568">waiting</text>
+  <line x1="325" y1="81" x2="325" y2="118" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-submit)"/>
+  <rect x="250" y="120" width="300" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="400.0" y="144.0" text-anchor="middle" font-size="11" fill="#652B19">the queue runs the command buffer</text>
+  <line x1="551" y1="140" x2="640" y2="140" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-submit)"/>
+  <line x1="640" y1="140" x2="640" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-submit)"/>
+  <text x="560" y="134" text-anchor="start" font-size="11" fill="#2D3748">signals</text>
+  <text x="20" y="188" text-anchor="start" font-size="12" fill="#2D3748">A command buffer is a list, written down; a queue runs it; a fence is how the CPU hears it has finished.</text>
+</svg></div>
+<p>A <dfn id="term-command-buffer" data-forms="command buffer|command buffers" data-def="A list of commands written down for the GPU; recording one runs nothing, and a queue runs it later.">command buffer</dfn>
+is a list of commands written down for the GPU. Recording <code>vkCmdCopyBuffer</code> into one runs nothing: it adds a line to
+the list. You <em>begin</em> a command buffer, record into it, and <em>end</em> it.</p>
+<p>Command buffers come from a <dfn id="term-command-pool" data-forms="command pool|command pools" data-def="What command buffers are allocated from: made for one queue family, and used by one thread.">command pool</dfn>,
+made for one queue family (<a href="06-device-and-features.html#step-2">Lesson 06, Step 2</a>: a group of a GPU's queues that do the same kinds of
+work). A command buffer is one of two kinds, fixed when it is allocated: a <em>primary</em> is handed to a queue; a
+<em>secondary</em> cannot be, and runs only from inside a primary, through <code>vkCmdExecuteCommands</code>.</p>
+<p>A <dfn id="term-queue" data-forms="queue|queues" data-def="Where the GPU takes submitted command buffers from and runs them, in order of submission.">queue</dfn>
+runs command buffers. <em>Submitting</em> hands one over, and may name a fence for the GPU to signal when the work is done.</p>
+<p>A <dfn id="term-fence" data-forms="fence|fences" data-def="A flag the GPU sets when a submission has finished, which the CPU can wait on.">fence</dfn> is a
+flag the GPU sets when a submission has finished. The CPU can wait on it, ask without waiting, or lower it again (<em>reset</em>
+it) for the next use.</p>
+<p><code>ImmediateSubmit</code> does all of it in one call, for work done once, an upload at load time say, and waits until the GPU
+has finished. In a frame loop that wait would make the CPU and the GPU take turns: <a href="37-frame-pacing.html">Lesson 37</a> measures how
+long the CPU waits with one, two and three frames in flight.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Waiting has three answers</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Waiting has three answers">
+<h3><span class="num">Step 5</span>Waiting has three answers</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>vkWaitForFences</code> waits up to a timeout, in nanoseconds. A frame loop often asks with a short one: is it done yet?
+Its answers are not all failures. <code>VK_TIMEOUT</code> is a positive <code>VkResult</code> (<a href="10-error-handling.html#step-5">Lesson 10, Step 5</a>:
+negative results are failures):</p>
+<table>
+<thead>
+<tr>
+<th><code>vkWaitForFences</code> returns</th>
+<th>What it means</th>
+<th><code>Fence::Wait</code> returns</th>
+<th>Logged?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VK_SUCCESS</code></td>
+<td>the fence is signalled</td>
+<td>success</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>VK_TIMEOUT</code></td>
+<td>not yet</td>
+<td><code>ErrorCode::Timeout</code></td>
+<td>no: a loop that asks often would fill the log with "errors" that are not</td>
+</tr>
+<tr>
+<td><code>VK_<wbr>ERROR_<wbr>DEVICE_<wbr>LOST</code></td>
+<td>the GPU stopped working; nothing more will</td>
+<td><code>ErrorCode::DeviceLostDuringWait</code></td>
+<td>yes, at once</td>
+</tr>
+<tr>
+<td>any other failure (out of memory)</td>
+<td>the wait itself failed</td>
+<td><code>ErrorCode::VulkanCallFailed</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<div class="step-next"><a href="#step-6">Next: Step 6 · How long a staging buffer lives</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · How long a staging buffer lives">
+<h3><span class="num">Step 6</span>How long a staging buffer lives</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>StageUpload</code> makes the staging buffer, writes your bytes into it, and records the copy into a command buffer you are
+recording. The copy runs later, when that command buffer is submitted and executes:</p>
+<div class="fig"><!-- diagram:l15-staging -->
+<svg viewBox="0 0 760 162" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l15-staging" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one ImmediateSubmit around a StageUpload, in time order</text>
+  <rect x="20" y="40" width="136" height="62" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="88.0" y="60.0" text-anchor="middle" font-size="11" fill="#1A365D">StageUpload: staging</text>
+  <text x="88.0" y="75.0" text-anchor="middle" font-size="11" fill="#1A365D">made, bytes in,</text>
+  <text x="88.0" y="90.0" text-anchor="middle" font-size="11" fill="#1A365D">copy recorded</text>
+  <line x1="157" y1="71" x2="165" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-staging)"/>
+  <rect x="166" y="40" width="136" height="62" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="234.0" y="60.0" text-anchor="middle" font-size="11" fill="#44337A">it returns the</text>
+  <text x="234.0" y="75.0" text-anchor="middle" font-size="11" fill="#44337A">staging buffer</text>
+  <text x="234.0" y="90.0" text-anchor="middle" font-size="11" fill="#44337A">to you</text>
+  <line x1="303" y1="71" x2="311" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-staging)"/>
+  <rect x="312" y="40" width="136" height="62" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380.0" y="60.0" text-anchor="middle" font-size="11" fill="#652B19">submit: the</text>
+  <text x="380.0" y="75.0" text-anchor="middle" font-size="11" fill="#652B19">GPU now</text>
+  <text x="380.0" y="90.0" text-anchor="middle" font-size="11" fill="#652B19">copies</text>
+  <line x1="449" y1="71" x2="457" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-staging)"/>
+  <rect x="458" y="40" width="136" height="62" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="526.0" y="60.0" text-anchor="middle" font-size="11" fill="#1C4532">the fence</text>
+  <text x="526.0" y="75.0" text-anchor="middle" font-size="11" fill="#1C4532">signals: the</text>
+  <text x="526.0" y="90.0" text-anchor="middle" font-size="11" fill="#1C4532">copy has run</text>
+  <line x1="595" y1="71" x2="603" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l15-staging)"/>
+  <rect x="604" y="40" width="136" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="672.0" y="60.0" text-anchor="middle" font-size="11" fill="#2D3748">only now may</text>
+  <text x="672.0" y="75.0" text-anchor="middle" font-size="11" fill="#2D3748">the staging buffer</text>
+  <text x="672.0" y="90.0" text-anchor="middle" font-size="11" fill="#2D3748">be destroyed</text>
+  <rect x="20.0" y="112.0" width="574.0" height="16.0" rx="2" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#652B19">the staging buffer must be alive for all of this bar: from the copy being recorded to the fence</text>
+</svg></div>
+<p>So <code>StageUpload</code> returns the staging buffer. Destroyed at the end of <code>StageUpload</code>, its memory would go back to the
+allocator before the GPU had read it, and the copy would read memory that might already belong to something else.
+Returning it makes keeping it alive the caller's visible job: keep it until the fence of the submission has signalled.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Names</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Names">
+<h3><span class="num">Step 7</span>Names</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A validation message, or a capture in RenderDoc (a free tool that records a frame's GPU work for you to inspect),
+identifies objects by handle: <code>VkBuffer 0x20000000002</code> says nothing about
+which buffer. Vulkan's <code>VK_EXT_debug_utils</code> extension, which FRG's instance enables whenever it validates
+(<a href="10-error-handling.html#step-9">Lesson 10, Step 9</a>), lets a program give any object a name with <code>vkSetDebugUtilsObjectNameEXT</code>,
+and from then on the layer can name it too.</p>
+<p>Each report lists the objects it is about (the callback's <code>pObjects</code>, each with its <code>pObjectName</code>), whatever its text
+says. A raw-Vulkan program names a buffer <code>named-probe</code>, made without <code>TRANSFER_DST</code> usage, then fills it; it prints the
+layer's version, the message, then each listed object with its name (type 9 is a buffer, type 6 the command buffer):</p>
+<pre><code>layer VK_LAYER_KHRONOS_validation, spec version 1.4.357
+device llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318
+1. vkCmdFillBuffer into a buffer named named-probe, made without TRANSFER_DST:
+ERROR [VUID-vkCmdFillBuffer-dstBuffer-00029]: vkCmdFillBuffer(): dstBuffer (VkBuffer 
+0x20000000002[named-probe]) was created with VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT but requires 
+VK_BUFFER_USAGE_2_TRANSFER_DST_BIT.
+The Vulkan spec states: dstBuffer must have been created with the VK_BUFFER_USAGE_TRANSFER_DST_BIT usage flag 
+set (https://docs.vulk
+  pObjects[0]: type 6, pObjectName (none)
+  pObjects[1]: type 9, pObjectName named-probe</code></pre>
+<p>This text names the buffer, so the name stands beside its handle. A fill at an offset that is not a multiple of 4 gets
+a message whose text names no object; the buffer and its name are still in the list (the same program, its fourth
+case):</p>
+<pre><code>4. vkCmdFillBuffer at offset 2 into named-probe:
+ERROR [VUID-vkCmdFillBuffer-dstOffset-00025]: vkCmdFillBuffer(): dstOffset (2) is not a multiple of 4.
+The Vulkan spec states: dstOffset must be a multiple of 4 
+(https://docs.vulkan.org/spec/latest/chapters/clears.html#VUID-vkCmdFillBuffer-dstOffset-00025)
+  pObjects[0]: type 6, pObjectName (none)
+  pObjects[1]: type 9, pObjectName named-probe</code></pre>
+<p>FRG's messenger (<a href="10-error-handling.html#step-24">Lesson 10, Step 24</a>) logs the text only, so a name reaches FRG's log only when
+the text names the object. The naming test reads the list. <code>Device::SetObjectName</code> names every kind of object; a name is
+a convenience, never a reason to stop, so it never fails.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Four files</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Four files">
+<h3><span class="num">Step 8</span>Four files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Resources/Buffer.cpp</code> (new)</td>
+<td>the decision, the create info, the builder, <code>Buffer</code>, <code>StageUpload</code>, <code>HostBuffer</code></td>
+<td>9, 10, 14, 15, 17, 18, 19</td>
+</tr>
+<tr>
+<td><code>frg/src/Devices/Device.cpp</code> (yours, from Lesson 06)</td>
+<td><code>Device::SetObjectName</code> and <code>Queue::Submit</code>, added</td>
+<td>11, 16</td>
+</tr>
+<tr>
+<td><code>frg/src/Sync/Sync.cpp</code> (new)</td>
+<td><code>Fence</code> and <code>FenceBuilder</code></td>
+<td>12</td>
+</tr>
+<tr>
+<td><code>frg/src/Commands/Command.cpp</code> (new)</td>
+<td><code>CommandPool</code> and <code>ImmediateSubmit</code></td>
+<td>13, 16</td>
+</tr>
+</tbody>
+</table>
+<p>Each file's definitions go inside its module's namespace: <code>namespace FRG::Resources { ... }</code> in <code>Buffer.cpp</code>,
+<code>FRG::Devices</code> in <code>Device.cpp</code>, <code>FRG::Sync</code> in <code>Sync.cpp</code>, <code>FRG::Commands</code> in <code>Command.cpp</code>, with a
+<code>using namespace</code> line above it for each other module the file uses (<code>frg/src/README.md</code>). <code>Sync.hpp</code> and
+<code>Command.hpp</code> also declare what Lessons 36 and 59 write. <code>Commands/Recording.hpp</code> is given whole.</p>
+<p>Run <code>TestEngine.bat 15</code> before writing anything. Every test waits, each for the first function it needs, and the list
+of functions to write comes after the results:</p>
+<pre><code>Lesson 15 · Buffers and staging
+
+<span class="waiting">  waiting   Host-visible memory is written directly</span>
+            for ChooseUploadPath(UploadQuery const&amp;), in src/Resources/Buffer.cpp</code></pre>
+<pre><code>  0 of 27 passing.  27 waiting for functions not written yet.</code></pre>
+<p>The list begins like this; on your screen it goes on, file by file, to all 42 functions:</p>
+<pre><code>Not implemented yet: lesson 15 needs 42 functions.
+
+  src/Commands/Command.cpp
+    CommandPool::AllocatePrimary()
+    CommandPool::AllocatePrimary(unsigned int)
+    CommandPool::AllocateSecondary(unsigned int)</code></pre>
+<p>Fifteen of the 27 tests run on your GPU, and twelve of those fail on any validation-layer error; without a Vulkan
+device they are reported as skipped, never as passed. Every GPU trace here ran on Windows 11, on Mesa's lavapipe (a
+software GPU, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, Vulkan 1.4.318) with validation layer 1.4.357; no hardware GPU was
+tried. From Step 11 on, the traces have <code>device</code>, a <code>Device</code>; <code>allocator</code>, Lesson 11's <code>MemoryAllocator</code>; and <code>pool</code>, a
+<code>CommandPool</code> on the graphics queue's family (Step 13). They run as an app does, under FRG's own messenger, which lets a
+call the layer reports go on. The tests add a messenger that stops such a call in the layer (Step 16's Deeper box);
+where that changes a result, the page gives both.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Choosing the route in</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Choosing the route in">
+<h3><span class="num">Step 9</span>Choosing the route in</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>UploadPath ChooseUploadPath(const UploadQuery&amp; query) noexcept;</code></div>
+<p>Step 2's decision, as a function. <code>UploadQuery</code> holds the facts: whether the buffer's memory is host visible, the
+buffer's size, the write's byte count and offset, and whether the buffer has <code>TRANSFER_DST</code> usage (<code>canTransfer</code>).
+The answer is an <code>UploadPath</code>: <code>Direct</code>, <code>Staging</code> or <code>Rejected</code>.</p>
+<pre><code>UploadQuery q{.hostVisible = false, .bufferSize = 1024u, .byteCount = 256u, .offset = 0u, .canTransfer = true};
+UploadPath p = ChooseUploadPath(q);   // Staging: the CPU cannot see the memory, and a copy can reach it
+q.hostVisible = true;
+p = ChooseUploadPath(q);              // Direct: the CPU writes it through the mapping
+q.offset = 900u;
+p = ChooseUploadPath(q);              // Rejected: 256 bytes from 900 would end at 1156, past 1024
+</code></pre>
+<p><strong>The contract.</strong> A write that does not fit is <code>Rejected</code>, whatever else is true. Otherwise 0 bytes or host-visible
+memory is <code>Direct</code>; device-local memory is <code>Staging</code> with <code>canTransfer</code> and <code>Rejected</code> without.</p>
+<p>Further cases, the tests' own:</p>
+<table>
+<thead>
+<tr>
+<th><code>hostVisible</code></th>
+<th><code>bufferSize</code></th>
+<th><code>byteCount</code></th>
+<th><code>offset</code></th>
+<th><code>canTransfer</code></th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>true</td>
+<td>256</td>
+<td>512</td>
+<td>0</td>
+<td>true</td>
+<td><code>Rejected</code></td>
+</tr>
+<tr>
+<td>true</td>
+<td>256</td>
+<td>200</td>
+<td>100</td>
+<td>true</td>
+<td><code>Rejected</code></td>
+</tr>
+<tr>
+<td>true</td>
+<td>256</td>
+<td>156</td>
+<td>100</td>
+<td>true</td>
+<td><code>Direct</code>: it ends exactly at 256</td>
+</tr>
+<tr>
+<td>true</td>
+<td>256</td>
+<td><code>2^64 - 9</code></td>
+<td>16</td>
+<td>true</td>
+<td><code>Rejected</code></td>
+</tr>
+<tr>
+<td>true</td>
+<td>256</td>
+<td>256</td>
+<td>0</td>
+<td>true</td>
+<td><code>Direct</code></td>
+</tr>
+<tr>
+<td>false</td>
+<td>256</td>
+<td>256</td>
+<td>0</td>
+<td>true</td>
+<td><code>Staging</code></td>
+</tr>
+<tr>
+<td>false</td>
+<td>1024</td>
+<td>256</td>
+<td>0</td>
+<td>false</td>
+<td><code>Rejected</code>: no way in</td>
+</tr>
+<tr>
+<td>true</td>
+<td>1024</td>
+<td>256</td>
+<td>0</td>
+<td>false</td>
+<td><code>Direct</code>: the CPU writes it, no copy needed</td>
+</tr>
+<tr>
+<td>false</td>
+<td>1024</td>
+<td>0</td>
+<td>0</td>
+<td>true</td>
+<td><code>Direct</code>: nothing to copy</td>
+</tr>
+<tr>
+<td>true</td>
+<td>256</td>
+<td>0</td>
+<td>300</td>
+<td>true</td>
+<td><code>Rejected</code>: past the end, even with nothing to write</td>
+</tr>
+<tr>
+<td>true</td>
+<td>256</td>
+<td>0</td>
+<td>256</td>
+<td>true</td>
+<td><code>Direct</code></td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version checks the end as a sum, <code>offset + byteCount &gt; bufferSize</code>. Which row of the table does it get wrong, and what does it answer?</p><details><summary>The answer</summary><p>The fourth: <code>Direct</code>, where it should be <code>Rejected</code>: Step 2's wrap round to 7.</p></details></li><li><p>A version asks about host-visible memory before it asks whether the write fits. Which rows does it get wrong?</p><details><summary>The answer</summary><p>The first, second, fourth and tenth: every host-visible write that does not fit becomes <code>Direct</code>. The tests of the bounds use host-visible memory to catch exactly that.</p></details></li><li><p>A version answers 0 bytes with <code>Direct</code> before it checks the bounds. Which row does it get wrong?</p><details><summary>The answer</summary><p>The tenth: 0 bytes at offset 300 of a 256-byte buffer becomes <code>Direct</code>. An offset past the end is the caller's mistake even with nothing to write.</p></details></li><li><p>A version compares the count with what is left using <code>&gt;=</code> instead of <code>&gt;</code>. Which rows change?</p><details><summary>The answer</summary><p>The third, fifth, sixth and last: every write that ends exactly at the end becomes <code>Rejected</code>. Refusing an exact fit would make every buffer one byte larger than it needs to be.</p></details></li><li><p>0 bytes into device-local memory with no <code>TRANSFER_DST</code> usage. What is the answer?</p><details><summary>The answer</summary><p><code>Direct</code>: there is nothing to copy, so no way in is needed.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>ChooseUploadPath</code>, in <code>Buffer.cpp</code>.</p>
+<details><summary>Need a reminder? Naming the members as you fill them</summary><p><code>UploadQuery q{.hostVisible = false, .bufferSize = 1024u, ...}</code> is a <em>designated initialiser</em> (C++20): each member
+named, in the order the struct declares them. A member left out takes its default from the struct.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which question has to come first, so that no later answer can let a write past the end through?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Step 2 gave the two comparisons. In what order must they come, so that the second never wraps?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>After the bounds, which matters more for 0 bytes: the memory, or the usage?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>UploadPath ChooseUploadPath(const UploadQuery&amp; query) noexcept
+{
+    // Bounds first, written so nothing can overflow: offset alone, then what is left after it.
+    if (query.offset &gt; query.bufferSize)
+        return UploadPath::Rejected;
+    if (query.byteCount &gt; query.bufferSize - query.offset)
+        return UploadPath::Rejected;
+    if (query.byteCount == 0u)
+        return UploadPath::Direct;                              // nothing to copy: no staging, no transfer usage needed
+    if (query.hostVisible)
+        return UploadPath::Direct;
+    if (!query.canTransfer)
+        return UploadPath::Rejected;                            // device-local with no TRANSFER_DST: no way in
+    return UploadPath::Staging;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Host-visible memory is written directly</span>
+<span class="ok">  ok        Device-local memory goes through staging</span>
+<span class="ok">  ok        A write larger than the buffer is refused</span>
+<span class="ok">  ok        A write that overflows because of its offset is refused</span>
+<span class="ok">  ok        A write that exactly fills the buffer is allowed</span>
+<span class="ok">  ok        Device-local memory without transfer usage cannot be filled</span>
+<span class="ok">  ok        A zero-length write is allowed and needs no work</span>
+<span class="ok">  ok        An offset at the very end with nothing to write is allowed</span></code></pre><p>Eight pass: every test of the decision. None of them needed a GPU.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The create info, and the builder</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The create info, and the builder">
+<h3><span class="num">Step 10</span>The create info, and the builder</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkBufferCreateInfo MakeBufferCreateInfo(const BufferDesc&amp; desc) noexcept;   BufferBuilder&amp; SetSize(VkDeviceSize bytes);   BufferBuilder&amp; AddUsage(VkBufferUsageFlags usage);   BufferBuilder&amp; SetMemory(GpuMemory::MemoryUsage memory);   BufferBuilder&amp; SetDebugName(std::string name);   BufferBuilder&amp; AddFlags(VkBufferCreateFlags flags);   BufferBuilder&amp; AddQueueFamily(uint32_t index);   BufferBuilder&amp; AddExtensionStruct(void* structure);</code></div>
+<p>A <code>BufferDesc</code> describes a buffer; the <code>BufferBuilder</code> fills one setter by setter, as Lesson 05's <code>InstanceBuilder</code>
+did (<a href="05-instance.html#step-19">Lesson 05, Step 19</a>). Two requests only a bug can make, a size of 0
+(<code>VUID-VkBufferCreateInfo-size-00912</code>) and a family named twice, are reported with <code>AssertionFailed</code>
+(<a href="05-instance.html#step-18">Lesson 05, Step 18</a>). It calls the assert handler, which stops the program by default; the handler
+<code>SetAssertHandler</code> installs here, a lambda (Lesson 05, Step 17's reminder), counts and returns:</p>
+<pre><code>int assertions = 0;
+SetAssertHandler([&amp;assertions](const AssertionInfo&amp;) { ++assertions; });   // count each one, and carry on
+BufferBuilder builder;
+builder.SetSize(65536u);                                 // size 65536
+builder.AddUsage(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);     // usage VERTEX_BUFFER
+builder.AddUsage(VK_BUFFER_USAGE_TRANSFER_DST_BIT);      // usage VERTEX_BUFFER | TRANSFER_DST
+builder.SetSize(0u);                                     // assertions 1. size still 65536
+builder.AddQueueFamily(0u);                              // queueFamilies {0}
+builder.AddQueueFamily(0u);                              // assertions 2. still {0}
+builder.AddQueueFamily(2u);                              // queueFamilies {0, 2}
+SetAssertHandler(nullptr);                               // the default handler again
+</code></pre>
+<p><code>MakeBufferCreateInfo</code> makes the <code>VkBufferCreateInfo</code> that <code>vkCreateBuffer</code> takes. Its one decision is who shares the
+buffer: one queue family at a time, <code>VK_SHARING_MODE_EXCLUSIVE</code>, the faster case; or several, <code>CONCURRENT</code>, with the list.</p>
+<pre><code>VkBufferOpaqueCaptureAddressCreateInfo capture{};    // a structure of yours, to chain
+capture.sType = VK_STRUCTURE_TYPE_BUFFER_OPAQUE_CAPTURE_ADDRESS_CREATE_INFO;
+BufferDesc wanted;
+wanted.size = 256u;
+wanted.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+wanted.extensionStructs = {&amp;capture};
+VkBufferCreateInfo one = MakeBufferCreateInfo(wanted); // size 256, usage STORAGE_BUFFER, pNext &amp;capture,
+                                                       // EXCLUSIVE, queueFamilyIndexCount 0, pQueueFamilyIndices null
+wanted.queueFamilies = {3u};
+VkBufferCreateInfo alone = MakeBufferCreateInfo(wanted); // one family is no sharing: EXCLUSIVE, count 0, null
+wanted.queueFamilies = {0u, 3u};
+VkBufferCreateInfo two = MakeBufferCreateInfo(wanted);  // CONCURRENT, count 2,
+                                                        // pQueueFamilyIndices == wanted.queueFamilies.data()
+</code></pre>
+<p><strong>The contract.</strong> Each setter stores into the description, usage and flags ORed in; a size of 0 or a repeated family
+is one assertion, with nothing stored. The create info is the description, structures chained into <code>pNext</code>, and
+<code>CONCURRENT</code> only for two or more families.</p>
+<p>Lesson 06's <span class="no-term">helpers</span> (<a href="06-device-and-features.html#step-14">Step 14</a>) do the chain: <code>AppendExtensionStruct(list, s)</code> adds a structure to a
+list; <code>LinkExtensionStructs(list)</code> links it in order and returns the first structure, or null for an empty list.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version stores the usage with <code>=</code> instead of ORing it in. What is the usage after the trace's second <code>AddUsage</code>?</p><details><summary>The answer</summary><p><code>TRANSFER_DST</code> alone. A vertex buffer that is also a copy's destination needs both bits.</p></details></li><li><p>A version chooses <code>CONCURRENT</code> for one family or more. What does <code>alone</code> hold?</p><details><summary>The answer</summary><p><code>CONCURRENT</code>, count 1. Vulkan rejects <code>CONCURRENT</code> with fewer than two families unless the device enabled the <code>maintenance11</code> feature (<code>VUID-VkBufferCreateInfo-sharingMode-00914</code>, as the 1.4.357 registry words it).</p></details></li><li><p><code>two</code> points into <code>wanted</code>'s own list. What must therefore be true of <code>wanted</code> while <code>two</code> is used?</p><details><summary>The answer</summary><p>It must still exist: <code>two.pQueueFamilyIndices</code> is <code>wanted.queueFamilies.data()</code>, and the header warns of it.</p></details></li><li><p><code>AddFlags(VK_BUFFER_CREATE_PROTECTED_BIT)</code> then <code>AddFlags(VK_BUFFER_CREATE_DEVICE_ADDRESS_CAPTURE_REPLAY_BIT)</code>. What are the flags?</p><details><summary>The answer</summary><p>Both bits: flags are ORed in, as usage is.</p></details></li></ol></div>
+<p><strong>Also required.</strong> The messages: <code>"bytes &gt; 0"</code>, <code>"a buffer of 0 bytes"</code>; <code>"unique queue family"</code>,
+<code>"queue family 0 named twice"</code> (the family's number). The test counts the assertions, so the words are checked only by
+reading your code.</p>
+<p><strong>Write</strong> <code>MakeBufferCreateInfo</code> and the seven setters, in <code>Buffer.cpp</code>.</p>
+<details><summary>Need a reminder? Empty braces</summary><p><code>T x{};</code> makes a struct with every member zero, or null for a pointer, as <code>capture{}</code> in the trace does.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which member of the create info does Lesson 06's <code>LinkExtensionStructs</code> fill?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>For a repeated family, how do you ask a <code>std::vector</code> whether it already holds a number?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>VkBufferCreateInfo MakeBufferCreateInfo(const BufferDesc&amp; desc) noexcept
+{
+    VkBufferCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    info.pNext = LinkExtensionStructs(desc.extensionStructs);
+    info.flags = desc.flags;
+    info.size = desc.size;
+    info.usage = desc.usage;
+    if (desc.queueFamilies.size() &gt;= 2u)
+    {
+        info.sharingMode = VK_SHARING_MODE_CONCURRENT;          // shared by several families: every one listed
+        info.queueFamilyIndexCount = static_cast&lt;uint32_t&gt;(desc.queueFamilies.size());
+        info.pQueueFamilyIndices = desc.queueFamilies.data();
+    }
+    else
+    {
+        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;           // one family, or none named: count 0, no pointer
+    }
+    return info;
+}
+
+BufferBuilder&amp; BufferBuilder::SetSize(VkDeviceSize bytes)
+{
+    if (bytes == 0u)
+    {
+        AssertionFailed("bytes &gt; 0", "a buffer of 0 bytes");
+        return *this;
+    }
+    desc_.size = bytes;
+    return *this;
+}
+
+BufferBuilder&amp; BufferBuilder::AddUsage(VkBufferUsageFlags usage)
+{
+    desc_.usage |= usage;
+    return *this;
+}
+
+BufferBuilder&amp; BufferBuilder::SetMemory(MemoryUsage memory)
+{
+    desc_.memory = memory;
+    return *this;
+}
+
+BufferBuilder&amp; BufferBuilder::SetDebugName(std::string name)
+{
+    desc_.debugName = std::move(name);
+    return *this;
+}
+
+BufferBuilder&amp; BufferBuilder::AddFlags(VkBufferCreateFlags flags)
+{
+    desc_.flags |= flags;
+    return *this;
+}
+
+BufferBuilder&amp; BufferBuilder::AddQueueFamily(uint32_t index)
+{
+    if (std::find(desc_.queueFamilies.begin(), desc_.queueFamilies.end(), index) != desc_.queueFamilies.end())
+    {
+        AssertionFailed("unique queue family", "queue family " + std::to_string(index) + " named twice");
+        return *this;
+    }
+    desc_.queueFamilies.push_back(index);
+    return *this;
+}
+
+BufferBuilder&amp; BufferBuilder::AddExtensionStruct(void* structure)
+{
+    AppendExtensionStruct(desc_.extensionStructs, structure);
+    return *this;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>11 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A buffer builder fills every field of the description</span>
+<span class="ok">  ok        The create-info is what the description says</span>
+<span class="ok">  ok        Two queue families share a buffer concurrently; one or none, exclusively</span></code></pre><p>Three more: the builder's fields, the create info, and the sharing mode.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Naming an object</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Naming an object">
+<h3><span class="num">Step 11</span>Naming an object</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>void Device::SetObjectName(VkObjectType type, uint64_t handle, std::string_view name) const noexcept;</code></div>
+<p>Step 7's names: the caller gives the object's type, its handle as a 64-bit number, and the name. <code>buffer</code> is a 64-byte
+buffer (Steps 14 and 15 write <code>Buffer</code>); "reports about it" means the layer's next report about it:</p>
+<pre><code>uint64_t number = reinterpret_cast&lt;uint64_t&gt;(buffer.Handle());   // the buffer's handle, as a number
+device.SetObjectName(VK_OBJECT_TYPE_BUFFER, number, &quot;vertices&quot;);   // reports about it: &quot;vertices&quot;
+device.SetObjectName(VK_OBJECT_TYPE_BUFFER, number, &quot;&quot;);           // nothing happens: still &quot;vertices&quot;
+device.SetObjectName(VK_OBJECT_TYPE_BUFFER, 0u, &quot;nothing&quot;);        // nothing happens: no report
+</code></pre>
+<p><strong>The contract.</strong> An empty name or a null handle does nothing. Otherwise the object is named through
+<code>vkSetDebugUtilsObjectNameEXT</code>; when the device has no such function, nothing happens.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version passes the empty name on to Vulkan. What do reports about the buffer say after the trace's third line?</p><details><summary>The answer</summary><p>No name. An empty name removes "any previously set name" (the specification's words, Vulkan-Docs 1.4.357).</p></details></li><li><p>A version passes the null handle on. What happens on the fourth line?</p><details><summary>The answer</summary><p>Layer 1.4.357 reports <code>VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588</code>: a null handle is not an object. In an app, FRG's messenger lets the call go on; the layer also reports <code>VUID-VkDebugUtilsObjectNameInfoEXT-objectType-02590</code>, and on the course's machine the program is then killed for touching memory it may not (an access violation, exception code <code>0xC0000005</code>). In the tests the layer stops the call, nothing crashes, and the naming test fails: "it reported 5" (renders/messengers.out, renders/mutations.out).</p></details></li><li><p>Vulkan reads the name up to a zero byte. Does a <code>std::string_view</code> end in one?</p><details><summary>The answer</summary><p>Not necessarily: it is a pointer and a length, and may point into the middle of another string. Every name the tests pass happens to end in one, so this is checked only by reading your code.</p></details></li></ol></div>
+<p><strong>Also required.</strong> A null function pointer means return: calling it would crash. Every test runs with validation on, so
+the lookup never gives null here: checked only by reading it.</p>
+<p><strong>Write</strong> <code>Device::SetObjectName</code>, in your <code>Device.cpp</code>.</p>
+<details><summary>Need a reminder? reinterpret_cast</summary><p><code>reinterpret_cast&lt;uint64_t&gt;(p)</code> reads a pointer's bits as a number. On a 64-bit system a <code>VkBuffer</code> is a pointer, and
+<code>static_cast</code> will not turn a pointer into a number.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which two inputs mean there is nothing to name?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The loader does not export extension functions to link against. Which call, given the device's <code>Handle()</code>
+(<a href="10-error-handling.html#step-28">Lesson 10, Step 28</a>), finds one by name, and which <code>PFN_</code> type do you cast what it returns to?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>A <code>std::string</code> made from the <code>string_view</code>: what does its <code>c_str()</code> end in?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Devices/Device.cpp</code></p><pre><code>void Device::SetObjectName(VkObjectType type, uint64_t handle, std::string_view name) const noexcept
+{
+    if (name.empty() || handle == 0u)
+        return;                                                 // nothing to name, or nothing to name it with
+    const auto setName = reinterpret_cast&lt;PFN_vkSetDebugUtilsObjectNameEXT&gt;(
+        vkGetDeviceProcAddr(Handle(), "vkSetDebugUtilsObjectNameEXT"));
+    if (!setName)
+        return;                                                 // the instance has no VK_EXT_debug_utils
+    const std::string terminated(name);                         // Vulkan reads up to a zero byte; a string_view has none
+    VkDebugUtilsObjectNameInfoEXT info{};
+    info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+    info.objectType = type;
+    info.objectHandle = handle;
+    info.pObjectName = terminated.c_str();
+    setName(Handle(), &amp;info);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>11 of 27 passing.</strong> No new test passes at this step.</p><p>The fence and pool code of Steps 12 and 13 calls it, so their tests need it written; the test that reads a name back, and calls it with a null handle and an empty name, passes at Step 15, when buffers exist.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Fences</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Fences">
+<h3><span class="num">Step 12</span>Fences</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;Fence&gt; Create(const Devices::Device&amp; device, const FenceDesc&amp; desc = {});   VkFence Handle() const noexcept;   Result&lt;void&gt; Wait(uint64_t timeoutNanoseconds = UINT64_MAX) const;   Result&lt;void&gt; Reset() const;   bool IsSignalled() const noexcept;   FenceBuilder&amp; SetSignalled(bool signalled);   FenceBuilder&amp; AddExtensionStruct(void* structure);   FenceBuilder&amp; SetDebugName(std::string name);   Core::Result&lt;Fence&gt; Build(const Devices::Device&amp; device) const;</code></div>
+<p>A <code>Fence</code> owns one <code>VkFence</code> (Step 4) in a <code>UniqueHandle</code> (Lesson 01), and keeps the <code>VkDevice</code> beside it for <code>Wait</code>
+and <code>Reset</code>: the deleter's copy is private to <code>UniqueHandle</code>. <code>FenceBuilder</code> fills a <code>FenceDesc</code>. A frame loop needs a
+fence made signalled, so that its very first wait does not block for ever; a one-off submission's starts unsignalled.</p>
+<pre><code>Fence fence = Fence::Create(device).Value();           // made unsignalled: nothing will signal it
+bool now = fence.IsSignalled();                        // false
+Result&lt;void&gt; waited = fence.Wait(0u);                  // Timeout, at once; nothing logged
+Fence ready = FenceBuilder().SetSignalled(true).Build(device).Value();   // signalled from the start
+bool at = ready.IsSignalled();                         // true
+Result&lt;void&gt; w = ready.Wait(1'000'000'000ull);         // success, at once
+Result&lt;void&gt; reset = ready.Reset();                    // success
+bool after = ready.IsSignalled();                      // false: lowered again
+</code></pre>
+<p><code>Value()</code> takes the fence out of the <code>Result</code> (<a href="10-error-handling.html#step-13">Lesson 10, Step 13</a>).</p>
+<p><strong>The contract.</strong> <code>Create</code> makes the fence, signalled exactly when the description asks, and names it (Step 11).
+<code>Wait</code> answers as Step 5's table says, <code>Reset</code> lowers the fence, <code>IsSignalled</code> asks without waiting.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version treats <code>VK_TIMEOUT</code> like any other failure. What does <code>fence.Wait(0u)</code> give, and what is logged?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>, and one Error line in the log: "not yet" reported as a failure. The timeout test fails.</p></details></li><li><p>A version never sets <code>VK_FENCE_CREATE_SIGNALED_BIT</code>. What do <code>at</code> and <code>w</code> hold?</p><details><summary>The answer</summary><p><code>false</code>, and a <code>Timeout</code>, after waiting the whole second.</p></details></li><li><p><code>FenceBuilder().SetDebugName("frame fence")</code>. What is the description's name?</p><details><summary>The answer</summary><p><code>"frame fence"</code>. <code>AddExtensionStruct</code> likewise appends: the test passes a <code>VkExportFenceCreateInfo</code> and finds it first in the list.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>Sync.cpp</code> is new: <code>FRG_LOG_CATEGORY_FILE(Sync)</code> at its top (<a href="05-instance.html#step-5">Lesson 05, Step 5</a>), and the
+  deleter, which calls <code>vkDestroyFence</code> only with both a device and a handle (<code>VUID-vkDestroyFence-device-parameter</code>).</li>
+<li>A failed <code>vkCreateFence</code> is logged once at Error and returned as <code>VulkanCallFailed</code>, naming the call and its result:
+  each failure logged once, where it is found (Lesson 10). No test makes it fail, or loses a device.</li>
+<li>Your structures go in <code>pNext</code>; <code>IsSignalled</code> is <code>vkGetFenceStatus</code> answering <code>VK_SUCCESS</code>; <code>Build</code> is <code>Create</code>.</li>
+<li><code>Reset</code> is <code>vkResetFences</code> under <code>FRG_CHECK</code> (<a href="10-error-handling.html#step-6">Lesson 10, Step 6</a>: a negative result returns
+  <code>VulkanCallFailed</code>, a validation error during the call <code>ValidationFailed</code>).</li>
+</ul>
+<p><strong>Write</strong> <code>Fence</code> and <code>FenceBuilder</code>, in the new <code>Sync.cpp</code>. Fill the create info in place: <a href="59-multi-queue-submission.html">Lesson 59</a>
+<span class="no-term">moves</span> it into <code>MakeFenceCreateInfo</code>, with tests of its own.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which <code>VkFenceCreateInfo</code> member decides the starting state, and with which bit?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>vkWaitForFences</code> takes a list of fences. How many, and does "wait for all" matter for one?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Step 5's table has four rows. How many <code>if</code>s does that take, and which row needs none?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Sync/Sync.cpp</code></p><pre><code>FRG_LOG_CATEGORY_FILE(Sync)
+
+void Fence::FenceDeleter::operator()(VkFence handle) const noexcept
+{
+    if (handle &amp;&amp; owner)
+        vkDestroyFence(owner, handle, nullptr);
+}
+
+Result&lt;Fence&gt; Fence::Create(const Device&amp; device, const FenceDesc&amp; desc)
+{
+    VkFenceCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    info.pNext = LinkExtensionStructs(desc.extensionStructs);
+    info.flags = desc.signalled ? VkFenceCreateFlags{VK_FENCE_CREATE_SIGNALED_BIT} : VkFenceCreateFlags{0u};
+    VkFence handle = VK_NULL_HANDLE;
+    if (const VkResult result = vkCreateFence(device.Handle(), &amp;info, nullptr, &amp;handle); result &lt; 0)
+    {
+        Error error(ErrorCode::VulkanCallFailed, "vkCreateFence", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    Fence fence;
+    fence.fence_ = UniqueHandle&lt;VkFence, FenceDeleter&gt;(handle, FenceDeleter{device.Handle()});
+    fence.device_ = device.Handle();
+    device.SetObjectName(VK_OBJECT_TYPE_FENCE, reinterpret_cast&lt;uint64_t&gt;(handle), desc.debugName);
+    return fence;
+}
+
+VkFence Fence::Handle() const noexcept
+{
+    return fence_.Get();
+}
+
+Result&lt;void&gt; Fence::Wait(uint64_t timeoutNanoseconds) const
+{
+    const VkFence handle = fence_.Get();
+    const VkResult result = vkWaitForFences(device_, 1u, &amp;handle, VK_TRUE, timeoutNanoseconds);
+    if (result == VK_SUCCESS)
+        return {};
+    if (result == VK_TIMEOUT)
+        return Error(ErrorCode::Timeout, "the fence was not signalled in time", result);   // an answer: not logged
+    Error error(result == VK_ERROR_DEVICE_LOST ? ErrorCode::DeviceLostDuringWait : ErrorCode::VulkanCallFailed,
+                "vkWaitForFences", result);
+    LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+    return error;
+}
+
+Result&lt;void&gt; Fence::Reset() const
+{
+    const VkFence handle = fence_.Get();
+    FRG_CHECK(vkResetFences(device_, 1u, &amp;handle));
+    return {};
+}
+
+bool Fence::IsSignalled() const noexcept
+{
+    return vkGetFenceStatus(device_, fence_.Get()) == VK_SUCCESS;
+}
+
+FenceBuilder&amp; FenceBuilder::SetSignalled(bool signalled)
+{
+    desc_.signalled = signalled;
+    return *this;
+}
+
+FenceBuilder&amp; FenceBuilder::AddExtensionStruct(void* structure)
+{
+    AppendExtensionStruct(desc_.extensionStructs, structure);
+    return *this;
+}
+
+FenceBuilder&amp; FenceBuilder::SetDebugName(std::string name)
+{
+    desc_.debugName = std::move(name);
+    return *this;
+}
+
+Result&lt;Fence&gt; FenceBuilder::Build(const Device&amp; device) const
+{
+    return Fence::Create(device, desc_);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>14 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A fence starts as asked, is waited on, and is reset</span>
+<span class="ok">  ok        A wait that runs out is a timeout, not an error</span>
+<span class="ok">  ok        FenceBuilder keeps the name and the structures it is given</span></code></pre><p>Three more: a fence that starts as asked, a timeout that is not an error, and the builder.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Command pools</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · Command pools">
+<h3><span class="num">Step 13</span>Command pools</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>static Core::Result&lt;CommandPool&gt; Create(const Devices::Device&amp; device, const CommandPoolDesc&amp; desc);   VkCommandPool Handle() const noexcept;   Result&lt;VkCommandBuffer&gt; AllocatePrimary();   Result&lt;std::vector&lt;VkCommandBuffer&gt;&gt; AllocatePrimary(uint32_t count);   Result&lt;std::vector&lt;VkCommandBuffer&gt;&gt; AllocateSecondary(uint32_t count);   Result&lt;void&gt; Reset(VkCommandPoolResetFlags flags = 0u);</code></div>
+<p>A <code>CommandPool</code> owns one <code>VkCommandPool</code> (Step 4), made from a <code>CommandPoolDesc</code>. A command buffer may only be
+submitted to a queue of its pool's family, so the tests make theirs on the graphics queue's family.</p>
+<pre><code>CommandPoolDesc desc;
+desc.queueFamily = device.GraphicsQueue().FamilyIndex();         // 0 on this machine
+CommandPool commands = CommandPool::Create(device, desc).Value();   // commands.Handle(): a pool, not null
+VkCommandBuffer one = commands.AllocatePrimary().Value();             // one primary
+std::vector&lt;VkCommandBuffer&gt; three = commands.AllocatePrimary(3u).Value();   // three more primaries
+std::vector&lt;VkCommandBuffer&gt; two = commands.AllocateSecondary(2u).Value();   // two secondaries
+                                                                    // six handles, none null, no two the same
+Result&lt;void&gt; reset = commands.Reset();     // success
+</code></pre>
+<p><strong>The contract.</strong> <code>Create</code> makes the pool for the description's family, flags and structures, names it, and keeps the
+<code>Device</code>'s address. Each <code>Allocate</code> hands out as many new command buffers as asked, at its level; <code>Reset</code> resets them all.</p>
+<p>The three <code>Allocate</code>s differ only in the level (<code>VK_COMMAND_BUFFER_LEVEL_PRIMARY</code> or <code>_SECONDARY</code>) and the count,
+which go, with the pool, in a <code>VkCommandBufferAllocateInfo</code> for <code>vkAllocateCommandBuffers</code>.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version allocates <code>AllocateSecondary</code>'s buffers at the primary level. The test records a fill into one and runs it from a primary with <code>vkCmdExecuteCommands</code>. What happens?</p><details><summary>The answer</summary><p>The layer reports <code>VUID-vkCmdExecuteCommands-pCommandBuffers-00088</code>: only secondaries may be executed. The level cannot be changed after allocation.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>Command.cpp</code> is new, with <code>FRG_LOG_CATEGORY_FILE(Command)</code> and a deleter, as <code>Sync.cpp</code>; a failed
+  <code>vkCreateCommandPool</code> is handled as the fence's create.</li>
+<li>The <code>Device</code>'s address is kept because allocating needs its handle later. Allocating and <code>vkResetCommandPool</code> run
+  under <code>FRG_CHECK</code>.</li>
+<li>The graphics family here is 0, what an unset family would be: leaving it out goes unseen (renders/mutations.out).</li>
+</ul>
+<p><strong>Write</strong> <code>CommandPool</code>, in the new <code>Command.cpp</code>. <a href="59-multi-queue-submission.html">Lesson 59</a> <span class="no-term">moves</span> its create info into a function
+of its own.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Three functions, one difference in level and count. What could all three call?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>AllocatePrimary()</code> returns one handle, not a vector. Where does it get it from?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Command.cpp</code></p><pre><code>FRG_LOG_CATEGORY_FILE(Command)
+
+void CommandPool::PoolDeleter::operator()(VkCommandPool handle) const noexcept
+{
+    if (handle &amp;&amp; owner)
+        vkDestroyCommandPool(owner, handle, nullptr);
+}
+
+Result&lt;CommandPool&gt; CommandPool::Create(const Device&amp; device, const CommandPoolDesc&amp; desc)
+{
+    VkCommandPoolCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    info.pNext = LinkExtensionStructs(desc.extensionStructs);
+    info.flags = desc.flags;
+    info.queueFamilyIndex = desc.queueFamily;
+    VkCommandPool handle = VK_NULL_HANDLE;
+    if (const VkResult result = vkCreateCommandPool(device.Handle(), &amp;info, nullptr, &amp;handle); result &lt; 0)
+    {
+        Error error(ErrorCode::VulkanCallFailed, "vkCreateCommandPool", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    CommandPool pool;
+    pool.pool_ = UniqueHandle&lt;VkCommandPool, PoolDeleter&gt;(handle, PoolDeleter{device.Handle()});
+    pool.device_ = &amp;device;
+    device.SetObjectName(VK_OBJECT_TYPE_COMMAND_POOL, reinterpret_cast&lt;uint64_t&gt;(handle), desc.debugName);
+    return pool;
+}
+
+VkCommandPool CommandPool::Handle() const noexcept
+{
+    return pool_.Get();
+}
+
+namespace
+{
+// count command buffers of one level from one pool: the three Allocate functions differ only in these two numbers
+Result&lt;std::vector&lt;VkCommandBuffer&gt;&gt; AllocateBuffers(VkDevice device, VkCommandPool pool, VkCommandBufferLevel level,
+                                                     uint32_t count)
+{
+    VkCommandBufferAllocateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    info.commandPool = pool;
+    info.level = level;
+    info.commandBufferCount = count;
+    std::vector&lt;VkCommandBuffer&gt; buffers(count);
+    FRG_CHECK(vkAllocateCommandBuffers(device, &amp;info, buffers.data()));
+    return buffers;
+}
+} // namespace
+
+Result&lt;VkCommandBuffer&gt; CommandPool::AllocatePrimary()
+{
+    Result&lt;std::vector&lt;VkCommandBuffer&gt;&gt; one =
+        AllocateBuffers(device_-&gt;Handle(), pool_.Get(), VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1u);
+    if (!one)
+        return one.GetError();
+    return one-&gt;front();
+}
+
+Result&lt;std::vector&lt;VkCommandBuffer&gt;&gt; CommandPool::AllocatePrimary(uint32_t count)
+{
+    return AllocateBuffers(device_-&gt;Handle(), pool_.Get(), VK_COMMAND_BUFFER_LEVEL_PRIMARY, count);
+}
+
+Result&lt;std::vector&lt;VkCommandBuffer&gt;&gt; CommandPool::AllocateSecondary(uint32_t count)
+{
+    return AllocateBuffers(device_-&gt;Handle(), pool_.Get(), VK_COMMAND_BUFFER_LEVEL_SECONDARY, count);
+}
+
+Result&lt;void&gt; CommandPool::Reset(VkCommandPoolResetFlags flags)
+{
+    FRG_CHECK(vkResetCommandPool(device_-&gt;Handle(), pool_.Get(), flags));
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A command pool reports its handle</span></code></pre><p>One more: the pool reports its handle. The other pool tests record real work, which needs a buffer and a submission. A good place to stop.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · A buffer: made, destroyed, moved</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-14" data-title="Step 14 · A buffer: made, destroyed, moved">
+<h3><span class="num">Step 14</span>A buffer: made, destroyed, moved</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;Buffer&gt; Create(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, const BufferDesc&amp; desc);   ~Buffer();   Buffer(Buffer&amp;&amp; other) noexcept;   Buffer&amp; operator=(Buffer&amp;&amp; other) noexcept;   Core::Result&lt;Buffer&gt; BufferBuilder::Build(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator) const;</code></div>
+<p>Step 3's four calls, inside <code>Buffer::Create</code>, and the object that owns the result. <code>allocator.Stats()</code> (Lesson 11,
+Step 13) counts the live allocations and the bytes in use.</p>
+<pre><code>BufferDesc vertices;
+vertices.size = 1000u;
+vertices.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+vertices.memory = MemoryUsage::HostVisible;
+vertices.debugName = &quot;vertices&quot;;
+Result&lt;Buffer&gt; made = Buffer::Create(device, allocator, vertices);
+    // a VkBuffer, with 1000 bytes of the allocator's memory bound to it   live allocations 1
+    // the log, at Debug: Buffer 'vertices': 1000 bytes, host visible, mapped
+{
+    Buffer first = std::move(made).Value();      // first owns the buffer and its range
+    Buffer second = std::move(first);            // second owns them. first: no handle, no allocator
+}                                  // second gives both back; first gives nothing   live allocations 0, bytes used 0
+</code></pre>
+<p>From here on, <code>MakeBuffer(size, usage, memory)</code> is <code>BufferBuilder</code> with that size, usage and memory, then <code>Build</code> and
+<code>Value()</code>, as the tests' helper of the same name; the usage is <code>TRANSFER_SRC</code> and the memory host visible unless given.</p>
+<pre><code>Buffer target = MakeBuffer(512u);        // live allocations 1
+Buffer source = MakeBuffer(256u);        // live allocations 2
+target = std::move(source);              // target's old buffer and its 512 bytes given back now   live 1
+                                         // target: source's buffer, Size() 256.  source: nothing
+Buffer&amp; alias = target;                  // a second name for target
+target = std::move(alias);               // nothing changes: Size() 256, live allocations 1
+</code></pre>
+<p><strong>The contract.</strong> <code>Create</code> makes the buffer, binds memory from the allocator at the allocation's offset, names it and
+logs one Debug line; the destructor gives both back in Step 3's order. A move empties the source; assignment frees the
+target's own first, and changes nothing when a buffer is assigned to itself.</p>
+<p>The Debug line is what was asked for, then whether it came back mapped, since the two can differ (Step 1): <code>mapped</code>
+or <code>not mapped</code>, the memory in words (<code>device local</code>, <code>host visible</code>, <code>host cached</code>).</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version's move constructor copies the members and leaves the source as it was. In the first trace, what does the allocator report once both are gone?</p><details><summary>The answer</summary><p>A number of bytes in use close to 2^64. The range is given back more often than it was taken, so the count goes below zero and wraps round. The validation layer reports nothing: to Vulkan the block is still one allocation.</p></details></li><li><p>A version's move assignment does not give back what the target held. After <code>target = std::move(source)</code>, how many live allocations?</p><details><summary>The answer</summary><p>2: the 512-byte range leaks. The old <code>VkBuffer</code> is still destroyed, by <code>UniqueHandle</code>'s move assignment (Lesson 01, Step 10), but its memory is not.</p></details></li><li><p>A version with no same-object check, on the last line. What does <code>target</code> hold afterwards?</p><details><summary>The answer</summary><p>Nothing: it gave back its own buffer and range, then, as the source, emptied itself. <code>Size()</code> 0, 0 live allocations.</p></details></li><li><p>Binding at offset 0 instead of the allocation's offset. What goes wrong when two buffers share a block?</p><details><summary>The answer</summary><p>The buffer is bound to the wrong bytes: the block's first ones, which another buffer may own. Six of the 27 tests fail (renders/mutations.out).</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The <code>Buffer</code> owns the handle as soon as <code>vkCreateBuffer</code> returns it, so every early <code>return</code> cleans up.</li>
+<li>It keeps the device's handle, the usage and the size asked for. The requirement's size may be larger; here they are
+  equal, so keeping it instead goes unseen (renders/mutations.out): checked only by reading it.</li>
+<li>A failed <code>vkCreateBuffer</code> or <code>vkBindBufferMemory</code> is logged and returned as <code>VulkanCallFailed</code> by hand, since
+  <code>FRG_CHECK</code> would return before <code>Create</code> could log.</li>
+<li>A failed <code>Allocate</code> has logged itself (Lesson 11, Step 14): add a frame with <code>Context</code>
+  (<a href="10-error-handling.html#step-15">Lesson 10, Step 15</a>), and log nothing (renders/logonce.out: one Error record each).</li>
+<li>The create info is <code>MakeBufferCreateInfo</code>'s; <code>Build</code> is <code>Create</code>. <code>Buffer.cpp</code> gets <code>FRG_LOG_CATEGORY_FILE(Buffer)</code>
+  and a deleter, as <code>Sync.cpp</code>.</li>
+<li>No test sees the destructor's order, the Debug line or the failures: checked only by reading them.</li>
+</ul>
+<p><strong>Write</strong> <code>Buffer::Create</code>, the destructor, the two moves and <code>BufferBuilder::Build</code>, in <code>Buffer.cpp</code>.</p>
+<details><summary>Need a reminder? Taking a value out of a Result, and the error</summary><p><code>Result&lt;T&gt;</code> (<a href="10-error-handling.html">Lesson 10</a>): <code>if (!r)</code> asks whether it failed; <code>r.GetError()</code> is the error; <code>*r</code> and <code>r-&gt;</code>
+reach the value; <code>std::move(r).Value()</code> moves it out. A function returning <code>Result&lt;T&gt;</code> may <code>return</code> an <code>Error</code> or a <code>T</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>After <code>vkCreateBuffer</code>, what should own the handle, so that no <code>return</code> below needs cleanup of its own?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What does <code>vkGetBufferMemoryRequirements</code> give that <code>Allocate</code> takes?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>A move takes six members. Which of the source's must be cleared, so that its destructor gives nothing back?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>FRG_LOG_CATEGORY_FILE(Buffer)
+
+namespace
+{
+const char* MemoryName(MemoryUsage memory)
+{
+    switch (memory)
+    {
+    case MemoryUsage::HostVisible: return "host visible";
+    case MemoryUsage::HostCached:  return "host cached";
+    default:                       return "device local";
+    }
+}
+} // namespace
+
+void Buffer::BufferDeleter::operator()(VkBuffer handle) const noexcept
+{
+    if (handle &amp;&amp; owner)
+        vkDestroyBuffer(owner, handle, nullptr);
+}
+
+Result&lt;Buffer&gt; Buffer::Create(const Device&amp; device, MemoryAllocator&amp; allocator, const BufferDesc&amp; desc)
+{
+    const auto fail = [](Error error) {
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    };
+    const VkBufferCreateInfo info = MakeBufferCreateInfo(desc);
+    VkBuffer handle = VK_NULL_HANDLE;
+    if (const VkResult result = vkCreateBuffer(device.Handle(), &amp;info, nullptr, &amp;handle); result &lt; 0)
+        return fail(Error(ErrorCode::VulkanCallFailed, "vkCreateBuffer", result));
+
+    Buffer buffer;                                              // owns the handle from here: every return below frees it
+    buffer.buffer_ = UniqueHandle&lt;VkBuffer, BufferDeleter&gt;(handle, BufferDeleter{device.Handle()});
+    buffer.size_ = desc.size;
+    buffer.device_ = device.Handle();
+    buffer.usage_ = desc.usage;
+
+    VkMemoryRequirements requirements{};
+    vkGetBufferMemoryRequirements(device.Handle(), handle, &amp;requirements);
+    Result&lt;Allocation&gt; allocation = allocator.Allocate(requirements.size, requirements.alignment,
+                                                       requirements.memoryTypeBits, desc.memory);
+    if (!allocation)                                            // logged by Allocate: a frame added, not logged again
+        return std::move(allocation).GetError().Context("allocating the buffer's memory");
+    buffer.allocator_ = &amp;allocator;                             // owns the range too: the destructor gives it back
+    buffer.allocation_ = *allocation;
+
+    if (const VkResult result = vkBindBufferMemory(device.Handle(), handle, allocation-&gt;memory, allocation-&gt;offset);
+        result &lt; 0)
+        return fail(Error(ErrorCode::VulkanCallFailed, "vkBindBufferMemory", result));
+
+    device.SetObjectName(VK_OBJECT_TYPE_BUFFER, reinterpret_cast&lt;uint64_t&gt;(handle), desc.debugName);
+    LogDebug() &lt;&lt; LogCategory() &lt;&lt; "Buffer '" &lt;&lt; desc.debugName &lt;&lt; "': " &lt;&lt; static_cast&lt;uint64_t&gt;(desc.size)
+               &lt;&lt; " bytes, " &lt;&lt; MemoryName(desc.memory)
+               &lt;&lt; (allocation-&gt;mapped ? ", mapped" : ", not mapped") &lt;&lt; End();   // asked for, then got: they can differ
+    return buffer;
+}
+
+Buffer::~Buffer()
+{
+    buffer_.Reset();                                            // the buffer first: memory must outlive what is bound to it
+    if (allocator_)
+        allocator_-&gt;Free(allocation_);
+}
+
+Buffer::Buffer(Buffer&amp;&amp; other) noexcept
+    : buffer_{std::move(other.buffer_)}, allocator_{other.allocator_}, allocation_{other.allocation_},
+      size_{other.size_}, device_{other.device_}, usage_{other.usage_}
+{
+    other.allocator_ = nullptr;                                 // the source returns nothing when it is destroyed
+    other.allocation_ = {};
+    other.size_ = 0u;
+    other.usage_ = 0u;
+}
+
+Buffer&amp; Buffer::operator=(Buffer&amp;&amp; other) noexcept
+{
+    if (this != &amp;other)
+    {
+        buffer_.Reset();                                        // what this buffer held goes first, as in the destructor
+        if (allocator_)
+            allocator_-&gt;Free(allocation_);
+        buffer_ = std::move(other.buffer_);
+        allocator_ = other.allocator_;
+        allocation_ = other.allocation_;
+        size_ = other.size_;
+        device_ = other.device_;
+        usage_ = other.usage_;
+        other.allocator_ = nullptr;
+        other.allocation_ = {};
+        other.size_ = 0u;
+        other.usage_ = 0u;
+    }
+    return *this;
+}
+
+Result&lt;Buffer&gt; BufferBuilder::Build(const Device&amp; device, MemoryAllocator&amp; allocator) const
+{
+    return Buffer::Create(device, allocator, desc_);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 27 passing.</strong> No new test passes at this step.</p><p>Every buffer test also asks the buffer for its handle or its size: Step 15.</p></div>
+<div class="step-next"><a href="#step-15">Next: Step 15 · A buffer: its accessors, and Write</a><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-15" data-title="Step 15 · A buffer: its accessors, and Write">
+<h3><span class="num">Step 15</span>A buffer: its accessors, and Write</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkBuffer Handle() const noexcept;   VkDeviceSize Size() const noexcept;   bool IsHostVisible() const noexcept;   VkBufferUsageFlags Usage() const noexcept;   void* MappedData() const noexcept;   Result&lt;void&gt; Write(std::span&lt;const std::byte&gt; data, VkDeviceSize offset = 0u);</code></div>
+<p>Five accessors read what <code>Create</code> kept. <code>Write</code> is Step 9's <code>Direct</code> route, done: it copies bytes into the buffer
+through its mapping, at an offset.</p>
+<pre><code>Buffer buffer = MakeBuffer(1000u);       // Size() 1000, Usage() TRANSFER_SRC, IsHostVisible() true
+std::vector&lt;std::byte&gt; bytes(8, std::byte{0x7F});            // 8 bytes, each 0x7F
+Result&lt;void&gt; a = buffer.Write(bytes, 992u);                  // success: bytes 992 to 999 are 0x7F
+Result&lt;void&gt; b = buffer.Write(bytes, 993u);                  // InvalidArgument: it would end at 1001
+Result&lt;void&gt; c = buffer.Write(bytes, UINT64_MAX - 4u);       // InvalidArgument: the offset is past the end
+</code></pre>
+<p>The one kind of buffer with no mapping on the course's machine is one moved from. <code>one</code> is a vector of a single byte:</p>
+<pre><code>Buffer local = MakeBuffer(64u, VK_BUFFER_USAGE_TRANSFER_DST_BIT, MemoryUsage::DeviceLocal);
+                                         // IsHostVisible() true: on this machine every memory is mapped
+Buffer taken = std::move(local);         // local: no mapping now. MappedData() null, IsHostVisible() false
+Result&lt;void&gt; nothing = local.Write({});  // success: nothing to write needs no mapping
+Result&lt;void&gt; some = local.Write(one);    // InvalidArgument: past the end of a buffer whose Size() is now 0
+</code></pre>
+<p><strong>The contract.</strong> <code>IsHostVisible</code> is whether the allocation is mapped. <code>Write</code> refuses a write past the end, then
+succeeds for 0 bytes, then refuses a buffer with no mapping, saying to stage it, then copies to the mapping plus the offset.</p>
+<p>The allocation's mapped pointer already points at this buffer's own range (<a href="11-memory-allocator.html#step-14">Lesson 11, Step 14</a>).
+No flush here: a <code>HostVisible</code> buffer's memory is host-visible and coherent (Lesson 11, Step 5), and on the course's
+machine every memory is. Mapped memory that is not coherent is <a href="16-mapped-memory-coherent-or-not.html">Lesson 16</a>.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version checks the end as a sum, <code>offset + data.size() &gt; Size()</code>. What happens on the first trace's last line?</p><details><summary>The answer</summary><p><code>UINT64_MAX - 4</code> plus 8 wraps round to 3, which is not past 1000, so the copy goes ahead, to the mapping plus <code>2^64 - 5</code>: 5 bytes before the buffer's start. On the course's machine, at this step, the test that writes there is reported <code>CRASHED</code> with <code>(exception 0xC0000374)</code>, a corrupted heap, and the other tests still run (renders/writesum.out).</p></details></li><li><p>A version asks for the mapping before it asks whether there is anything to write. What does <code>nothing</code> hold?</p><details><summary>The answer</summary><p>An <code>InvalidArgument</code> error. <code>ChooseUploadPath</code> promised <code>Direct</code> for 0 bytes whatever the memory, and <code>Write</code> must agree.</p></details></li><li><p>An <code>IsHostVisible</code> that always says true. After <code>Buffer taken = std::move(local);</code>, what does <code>local.IsHostVisible()</code> give?</p><details><summary>The answer</summary><p><code>true</code>, where it should be <code>false</code>. No test asks a moved-from buffer, and every other buffer here is mapped, so the tests pass (renders/mutations.out): checked only by reading your code.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>Usage</code> returns the usage kept at <code>Create</code>: Vulkan cannot be asked it, and Steps 17 and 18 need it.</li>
+<li>The tests check only that <code>Write</code> failed, so its error codes are checked only by reading them.</li>
+<li>No buffer here has something to write and no mapping, so that refusal is checked only by reading it
+  (renders/mutations.out).</li>
+</ul>
+<p><strong>Write</strong> the five accessors and <code>Write</code>, in <code>Buffer.cpp</code>.</p>
+<details><summary>Need a reminder? std::span and std::byte</summary><p><code>std::span&lt;const std::byte&gt;</code> is a pointer and a length together, so they cannot disagree: <code>data.data()</code>, <code>data.size()</code>
+(in bytes here), <code>data.empty()</code>. <code>std::byte</code> is a byte with no arithmetic: raw memory. A <code>std::vector&lt;std::byte&gt;</code>
+turns into one on its own. <code>std::memcpy(to, from, n)</code> copies <code>n</code> bytes.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>MappedData()</code> is a <code>void*</code>. What must it become before you can add a number of bytes to it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which three questions does <code>Write</code> ask before it copies, and in what order?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>VkBuffer Buffer::Handle() const noexcept
+{
+    return buffer_.Get();
+}
+
+VkDeviceSize Buffer::Size() const noexcept
+{
+    return size_;
+}
+
+bool Buffer::IsHostVisible() const noexcept
+{
+    return allocation_.mapped != nullptr;                       // what the memory is, not what was asked for
+}
+
+VkBufferUsageFlags Buffer::Usage() const noexcept
+{
+    return usage_;
+}
+
+void* Buffer::MappedData() const noexcept
+{
+    return allocation_.mapped;
+}
+
+Result&lt;void&gt; Buffer::Write(std::span&lt;const std::byte&gt; data, VkDeviceSize offset)
+{
+    if (offset &gt; size_ || data.size() &gt; size_ - offset)
+        return Error(ErrorCode::InvalidArgument, "the write runs past the buffer's end");
+    if (data.empty())
+        return {};                                              // nothing to write: fine whatever the memory (Step 9)
+    if (!allocation_.mapped)
+        return Error(ErrorCode::InvalidArgument, "this buffer is not host visible: write it with a staging copy");
+    std::memcpy(static_cast&lt;std::byte*&gt;(allocation_.mapped) + offset, data.data(), data.size());
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>18 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A buffer is made with its memory bound, and Write stays inside it</span>
+<span class="ok">  ok        A moved or assigned buffer keeps its memory, and returns it exactly once</span>
+<span class="ok">  ok        A named buffer is named in the validation layer's reports</span></code></pre><p>Three more: a buffer made with its memory and size, the moves, and a buffer's name in the validation layer's report. The naming test needs the validation layer: without it there is no message to read, and the test is reported as skipped.</p></div>
+<div class="step-next"><a href="#step-16">Next: Step 16 · Submitting, and ImmediateSubmit</a><button type="button" data-step="step-15">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-16" data-title="Step 16 · Submitting, and ImmediateSubmit">
+<h3><span class="num">Step 16</span>Submitting, and ImmediateSubmit</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;void&gt; Queue::Submit(const VkSubmitInfo2&amp; submit, VkFence fence = VK_NULL_HANDLE) const;   Core::Result&lt;void&gt; ImmediateSubmit(const Devices::Device&amp; device, CommandPool&amp; pool, const std::function&lt;void(VkCommandBuffer)&gt;&amp; record);</code></div>
+<p><code>Queue::Submit</code> hands one submission to the queue and names the fence to signal when it is done. <code>ImmediateSubmit</code> does
+Step 4's whole round trip.</p>
+<p>Two new commands. <code>vkCmdFillBuffer</code> writes one 4-byte word over a range of a buffer. <code>RecordHostReadBarrier</code> records
+a <em>barrier</em>, which makes what the GPU wrote visible to the CPU's reads. You write it in
+<a href="26-images-and-layouts.html#step-15">Lesson 26, Step 15</a> (barriers are that lesson's Step 2); here it stands for the barrier the tests
+record by hand. Here <code>submit</code> is a <code>VkSubmitInfo2</code> naming one command buffer, already recorded with a fill of the
+64-byte <code>target</code> with <code>0x5EED5EED</code>, then that barrier:</p>
+<pre><code>Fence fence = Fence::Create(device).Value();
+Result&lt;void&gt; sent = device.GraphicsQueue().Submit(submit, fence.Handle());   // success: the GPU has it
+Result&lt;void&gt; done = fence.Wait(5'000'000'000ull);            // success: the GPU has run it
+uint32_t word = static_cast&lt;const uint32_t*&gt;(target.MappedData())[15];   // 0x5EED5EED
+</code></pre>
+<p>The same with <code>ImmediateSubmit</code>, which takes a function to call with the command buffer:</p>
+<pre><code>Buffer target = MakeBuffer(64u, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+Result&lt;void&gt; ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer cb) {
+    vkCmdFillBuffer(cb, target.Handle(), 0u, VK_WHOLE_SIZE, 0xC0FFEE00u);    // written down; nothing runs
+    RecordHostReadBarrier(cb, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+});                                                 // success, and the GPU has run the fill
+uint32_t word = static_cast&lt;const uint32_t*&gt;(target.MappedData())[15];   // 0xC0FFEE00
+</code></pre>
+<p><strong>The contract.</strong> <code>Submit</code> is one <code>vkQueueSubmit2</code> with the fence given, under <code>FRG_CHECK</code>. <code>ImmediateSubmit</code> allocates,
+begins, calls <code>record</code>, ends, submits with a new fence, waits, and only then returns, freeing the command buffer on every way out.</p>
+<p>One failure is special: <code>ValidationFailed</code> from the submit means the layer objected but the driver took the work, and
+it is running. So wait first, then return that error. After any other failure nothing reached the queue: return at once.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version's <code>Submit</code> passes <code>VK_NULL_HANDLE</code> instead of the fence. What does the first trace's wait give?</p><details><summary>The answer</summary><p><code>Timeout</code>, after 5 seconds: nothing signals the fence. <code>ImmediateSubmit</code> waits with no limit (<code>UINT64_MAX</code> nanoseconds, some 584 years), so with this mistake it never returns, and the tests stop there.</p></details></li><li><p>Why must the command buffer go back to the pool on every way out, a failed begin, end or submit included?</p><details><summary>The answer</summary><p>Each failed attempt would leak one. No test makes those calls fail, and a pool gives back its buffers when it is destroyed, so leaving this out goes unseen here (renders/mutations.out): checked only by reading it. No test makes a submit fail with <code>ValidationFailed</code> either, so the wait after it is checked only by reading it too.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Begin with <code>VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT</code>: it is submitted once and thrown away. No test reads it.</li>
+<li>The submission goes to <code>device.GraphicsQueue()</code>, so the pool must be made for that family
+  (<code>VUID-vkQueueSubmit2-commandBuffer-03878</code>).</li>
+</ul>
+<p><strong>Write</strong> <code>Queue::Submit</code> in your <code>Device.cpp</code>, and <code>ImmediateSubmit</code> in <code>Command.cpp</code>.</p>
+<details><summary>Need a reminder? A lambda passed as a function</summary><p><code>[&amp;](VkCommandBuffer cb) { ... }</code> is a function written on the spot; <code>&amp;</code> lets it use the variables around it by
+reference. <code>std::function&lt;void(VkCommandBuffer)&gt;</code> holds any such function; <code>record(cb)</code> calls it.</p></details>
+<details><summary>Deeper: copies on a graphics queue, and vkQueueSubmit2</summary><p>A graphics queue can copy too: the specification (a note in Vulkan-Docs 1.4.357) allows every transfer command on a
+queue that supports graphics or compute. <code>vkQueueSubmit2</code> is core since Vulkan 1.3, with the <code>synchronization2</code>
+feature, which FRG's <code>DeviceBuilder</code> turns on by default.</p></details>
+<details><summary>Deeper: when ValidationFailed comes back from a submit</summary><p>It comes under a messenger that lets the call go on, as FRG's own does (its callback returns <code>VK_FALSE</code>). The tests'
+messenger returns <code>VK_TRUE</code>, and then the layer stops the call. Measured with layer 1.4.357, a submission with a fence
+already signalled, once under each kind of messenger (renders/names2.out, lines 32 and 40): "vkQueueSubmit2 returned 0
+(VK_SUCCESS)", then "vkQueueSubmit2 returned -1000011001 (VK_ERROR_VALIDATION_FAILED_EXT)".</p></details>
+<details><summary>Deeper: if the run stops at this step</summary><p>If <code>Submit</code> drops the fence, a test that calls <code>ImmediateSubmit</code> waits for ever. At this step each test runs on its own
+and the results are printed together at the end, so the screen stays at <code>building with cl...</code>: no failure, no hint.
+Stop it with Ctrl+C. The prompt asks <code>Terminate batch job (Y/N)?</code>, and on the course's machine both <code>Y</code> and <code>N</code> ended
+the run with nothing more printed (renders/ctrlc.out).</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Every <code>return</code> after the command buffer exists must free it. What C++ object frees something whenever its scope ends?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The submission is a <code>VkSubmitInfo2</code> holding a <code>VkCommandBufferSubmitInfo</code>. Which member of each points the way to the
+command buffer?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>After the submit, which result do you look at first, and when do you wait anyway?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Command.cpp</code></p><pre><code>Result&lt;void&gt; ImmediateSubmit(const Device&amp; device, CommandPool&amp; pool, const std::function&lt;void(VkCommandBuffer)&gt;&amp; record)
+{
+    Result&lt;VkCommandBuffer&gt; allocated = pool.AllocatePrimary();
+    if (!allocated)
+        return allocated.GetError();
+    const VkCommandBuffer commandBuffer = *allocated;
+    // Freed on every way out, failures included: a failed submit still leaves the command buffer ours.
+    struct FreeOnExit
+    {
+        VkDevice device;
+        VkCommandPool pool;
+        VkCommandBuffer commandBuffer;
+        ~FreeOnExit() { vkFreeCommandBuffers(device, pool, 1u, &amp;commandBuffer); }
+    } freeOnExit{device.Handle(), pool.Handle(), commandBuffer};
+
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    FRG_CHECK(vkBeginCommandBuffer(commandBuffer, &amp;begin));
+    record(commandBuffer);
+    FRG_CHECK(vkEndCommandBuffer(commandBuffer));
+
+    Result&lt;Fence&gt; fence = Fence::Create(device);
+    if (!fence)
+        return fence.GetError();
+    VkCommandBufferSubmitInfo commandInfo{};
+    commandInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+    commandInfo.commandBuffer = commandBuffer;
+    VkSubmitInfo2 submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+    submit.commandBufferInfoCount = 1u;
+    submit.pCommandBufferInfos = &amp;commandInfo;
+    const Result&lt;void&gt; submitted = device.GraphicsQueue().Submit(submit, fence-&gt;Handle());
+    // ValidationFailed: the driver took the work and the layer objected, so it is running. Wait for it anyway, or the
+    // command buffer and the fence are freed under it.
+    if (!submitted &amp;&amp; submitted.GetError().Code() != ErrorCode::ValidationFailed)
+        return submitted.GetError();
+    const Result&lt;void&gt; waited = fence-&gt;Wait();
+    if (!submitted)
+        return submitted.GetError();
+    return waited;
+}</code></pre><p class="code-file"><code>src/Devices/Device.cpp</code></p><pre><code>Result&lt;void&gt; Queue::Submit(const VkSubmitInfo2&amp; submit, VkFence fence) const
+{
+    FRG_CHECK(vkQueueSubmit2(handle_, 1u, &amp;submit, fence));
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>23 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A queue submits work and signals the fence it was given</span>
+<span class="ok">  ok        A command pool hands out primary and secondary command buffers</span>
+<span class="ok">  ok        ImmediateSubmit runs the commands, and returns only once they have run</span>
+<span class="ok">  ok        The GPU sees what Write wrote</span>
+<span class="ok">  ok        RecordFillBuffer and RecordUpdateBuffer write a buffer from the command buffer, in 4-byte steps</span></code></pre><p>Five more: a submission by hand, the pool's primary and secondary command buffers, <code>ImmediateSubmit</code> itself, the GPU reading what <code>Write</code> wrote, and the two buffer functions of <code>Recording.hpp</code>, given whole: <code>RecordFillBuffer</code> records <code>vkCmdFillBuffer</code>, and <code>RecordUpdateBuffer</code> records <code>vkCmdUpdateBuffer</code>, up to 65536 bytes carried inside the command buffer itself. Both take offsets and sizes in bytes, each a multiple of 4, and a size that is not 0 (a fill may also be <code>VK_WHOLE_SIZE</code>); a broken one is an assertion, and nothing is recorded.</p></div>
+<div class="step-next"><a href="#step-17">Next: Step 17 · Staging an upload</a><button type="button" data-step="step-16">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-17" data-title="Step 17 · Staging an upload">
+<h3><span class="num">Step 17</span>Staging an upload</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;Buffer&gt; StageUpload(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, VkCommandBuffer commandBuffer, Buffer&amp; destination, std::span&lt;const std::byte&gt; data);</code></div>
+<p>Step 9's <code>Staging</code> route, done, and Step 6's timeline. <code>std::as_bytes(std::span(values))</code> is the bytes of <code>values</code>.</p>
+<pre><code>Buffer destination = MakeBuffer(1024u, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                MemoryUsage::DeviceLocal);
+std::vector&lt;uint32_t&gt; values(256, 0xA5A5A5A5u);              // 256 words: 1024 bytes
+std::optional&lt;Buffer&gt; staging;                               // empty: somewhere to keep one
+Result&lt;void&gt; ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer cb) {
+    Result&lt;Buffer&gt; s = StageUpload(device, allocator, cb, destination, std::as_bytes(std::span(values)));
+            // s: a 1024-byte host-visible buffer named &quot;staging&quot;, holding values,
+            // and in cb, a copy from it into destination: recorded, not run
+    staging.emplace(std::move(s).Value());                   // kept: it outlives the callback
+});                                                // the copy has run: destination holds values
+staging.reset();                                   // now the staging buffer may go
+</code></pre>
+<p><strong>The contract.</strong> A destination without <code>TRANSFER_DST</code>, or smaller than the data, is <code>InvalidArgument</code>, with nothing made
+or recorded. Otherwise the data goes into a new host-visible <code>TRANSFER_SRC</code> buffer named <code>staging</code>, the copy is recorded,
+and the staging buffer is returned.</p>
+<p>Further cases, each refused before anything is made (the allocator's live count does not change):</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2000 bytes into the 1024-byte <code>destination</code></td>
+<td><code>InvalidArgument</code>: a copy past the end is invalid (<code>VUID-vkCmdCopyBuffer-size-00116</code>), and a GPU may then write whatever follows</td>
+</tr>
+<tr>
+<td>16 bytes into a buffer made with <code>STORAGE_BUFFER</code> usage only</td>
+<td><code>InvalidArgument</code>: no copy may write it (<code>VUID-vkCmdCopyBuffer-dstBuffer-00120</code>)</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version makes the staging buffer with <code>TRANSFER_DST</code> usage instead of <code>TRANSFER_SRC</code>. What happens at the copy?</p><details><summary>The answer</summary><p>Layer 1.4.357 reports <code>VUID-vkCmdCopyBuffer-srcBuffer-00118</code>: a copy may only read from a buffer made for it. The staging test fails (renders/mutations.out).</p></details></li><li><p>The callback does not keep <code>s</code>: it lets it go when the callback ends. What happens?</p><details><summary>The answer</summary><p>The staging buffer is destroyed while the command buffer is still being recorded, so the command buffer becomes invalid. Layer 1.4.357 reports it at <code>vkEndCommandBuffer</code>, naming <code>VkBuffer ...[staging] was destroyed</code> (<code>VUID-vkEndCommandBuffer-commandBuffer-00059</code>). In an app, FRG's messenger lets the call go on, and <code>ImmediateSubmit</code> returns <code>ValidationFailed</code>. In the tests the layer stops <code>vkEndCommandBuffer</code>, which returns <code>VK_ERROR_VALIDATION_FAILED_EXT</code>, and <code>ImmediateSubmit</code> returns <code>VulkanCallFailed</code>. Either way nothing was submitted (renders/messengers.out has the raw calls).</p></details></li><li><p>Why at least 1 byte, and why no copy for 0 bytes?</p><details><summary>The answer</summary><p>A buffer of 0 bytes is invalid (<code>VUID-VkBufferCreateInfo-size-00912</code>), and so is a copy region of 0 bytes (<code>VUID-VkBufferCopy-size-01988</code>). No test stages 0 bytes: checked only by reading it.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>StageUpload</code>, in <code>Buffer.cpp</code>.</p>
+<details><summary>Need a reminder? std::optional, emplace and reset</summary><p><code>std::optional&lt;Buffer&gt;</code> holds a <code>Buffer</code> or nothing. <code>emplace(...)</code> puts one in, made from what it is given;
+<code>reset()</code> destroys it and leaves the optional empty. A <code>Buffer</code> cannot be made empty on its own, so a test that needs
+somewhere to put one later uses this.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>vkCmdCopyBuffer</code> takes the two buffers and a list of <code>VkBufferCopy</code> regions. What are a region's three numbers here?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What can you ask the destination, before you make anything, to refuse both cases?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which earlier function already writes bytes into a host-visible buffer, and checks the bounds?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>Result&lt;Buffer&gt; StageUpload(const Device&amp; device, MemoryAllocator&amp; allocator, VkCommandBuffer commandBuffer,
+                           Buffer&amp; destination, std::span&lt;const std::byte&gt; data)
+{
+    // No copy may write a buffer made without TRANSFER_DST (VUID-vkCmdCopyBuffer-dstBuffer-00120): refuse it here.
+    if (!(destination.Usage() &amp; VK_BUFFER_USAGE_TRANSFER_DST_BIT))
+        return Error(ErrorCode::InvalidArgument,
+                     "the destination was made without VK_BUFFER_USAGE_TRANSFER_DST_BIT, so no copy can write it");
+    if (data.size() &gt; destination.Size())
+        return Error(ErrorCode::InvalidArgument, "the upload is larger than the destination buffer");
+    BufferDesc desc;
+    desc.size = std::max&lt;VkDeviceSize&gt;(data.size(), 1u);       // a buffer of 0 bytes is invalid, even for nothing
+    desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    desc.memory = MemoryUsage::HostVisible;
+    desc.debugName = "staging";
+    Result&lt;Buffer&gt; staging = Buffer::Create(device, allocator, desc);
+    if (!staging)
+        return staging.GetError();
+    if (Result&lt;void&gt; written = staging-&gt;Write(data); !written)
+        return written.GetError();
+    if (!data.empty())
+    {
+        const VkBufferCopy region{0u, 0u, data.size()};
+        vkCmdCopyBuffer(commandBuffer, staging-&gt;Handle(), destination.Handle(), 1u, &amp;region);
+    }
+    return staging;                                             // alive until the copy has run: the caller keeps it
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>24 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        StageUpload reaches a device-local buffer</span></code></pre><p>One more: bytes staged into a device-local buffer arrive, and an upload too large, or into a buffer without <code>TRANSFER_DST</code>, is refused.</p></div>
+<div class="step-next"><a href="#step-18">Next: Step 18 · A buffer's device address</a><button type="button" data-step="step-17">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-18" data-title="Step 18 · A buffer&#x27;s device address">
+<h3><span class="num">Step 18</span>A buffer's device address</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Result&lt;VkDeviceAddress&gt; DeviceAddress() const;</code></div>
+<p>A buffer's <em>device address</em> is the number a shader can use as a pointer to it (<a href="75-buffer-device-address.html">Lesson 75</a>). Three things
+must all be there: the device's <code>bufferDeviceAddress</code> feature, memory allocated with the address flag (Lesson 11,
+Step 6), and the buffer's own <code>SHADER_DEVICE_ADDRESS</code> usage. Here the device and the allocator were made with both.</p>
+<pre><code>Buffer addressed = MakeBuffer(256u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                              MemoryUsage::DeviceLocal);
+Result&lt;VkDeviceAddress&gt; a = addressed.DeviceAddress();     // a number, not 0
+Buffer plain = MakeBuffer(256u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, MemoryUsage::DeviceLocal);
+Result&lt;VkDeviceAddress&gt; b = plain.DeviceAddress();         // InvalidArgument, and Vulkan was not asked
+</code></pre>
+<p><strong>The contract.</strong> Without the usage, an <code>InvalidArgument</code> error, before Vulkan is asked anything. Otherwise
+<code>vkGetBufferDeviceAddress</code>, given a <code>VkBufferDeviceAddressInfo</code> naming the buffer; 0, the null address, is a
+<code>FeatureUnsupported</code> error.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version asks Vulkan whatever the usage. What does <code>b</code> hold on the course's machine?</p><details><summary>The answer</summary><p>Layer 1.4.357 reports <code>VUID-VkBufferDeviceAddressInfo-buffer-02601</code>: asking is invalid, and what a driver answers then is undefined. In an app, FRG's messenger lets the call go on, and lavapipe answers an address, a number other than 0. In the tests the layer stops the call, which answers 0, so <code>b</code> is <code>FeatureUnsupported</code>, and the test fails on the layer's report (renders/messengers.out).</p></details></li></ol></div>
+<p><strong>Write</strong> <code>Buffer::DeviceAddress</code>, in <code>Buffer.cpp</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which member, kept by <code>Create</code>, says whether the buffer may have an address?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>Result&lt;VkDeviceAddress&gt; Buffer::DeviceAddress() const
+{
+    // Asking for the address of a buffer made without the usage is invalid (VUID-VkBufferDeviceAddressInfo-buffer-02601),
+    // and Vulkan cannot be asked for a buffer's usage: the buffer remembers its own.
+    if (!(usage_ &amp; VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT))
+        return Error(ErrorCode::InvalidArgument,
+                     "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address");
+    VkBufferDeviceAddressInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+    info.buffer = buffer_.Get();
+    const VkDeviceAddress address = vkGetBufferDeviceAddress(device_, &amp;info);
+    if (address == 0u)
+        return Error(ErrorCode::FeatureUnsupported,
+                     "vkGetBufferDeviceAddress returned 0: is bufferDeviceAddress enabled on the device?");
+    return address;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>25 of 27 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A buffer made for device addresses has one; any other says why not</span></code></pre><p>25 of 27: every test but the two of <code>HostBuffer</code>, which wait for Step 19.</p></div>
+<div class="step-next"><a href="#step-19">Next: Step 19 · A host-visible buffer in one call</a><button type="button" data-step="step-18">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-19" data-title="Step 19 · A host-visible buffer in one call">
+<h3><span class="num">Step 19</span>A host-visible buffer in one call</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;Buffer&gt; HostBuffer(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, std::span&lt;const std::byte&gt; data, VkBufferUsageFlags usage, std::string debugName = {});</code></div>
+<p>Most small buffers an app makes, a few vertices or a few of a shader's constants, are written once from the CPU. <code>HostBuffer</code> makes
+one in a single call, with nothing submitted. The typed form beside it in <code>Buffer.hpp</code> is given: it takes any
+contiguous container (a vector, an array, a span) and passes its bytes on to this one.</p>
+<pre><code>std::vector&lt;float&gt; corners{-1.f, -1.f, 0.f, 1.f, -1.f, 0.f};    // 6 floats: 24 bytes
+Result&lt;Buffer&gt; made = HostBuffer(device, allocator, corners, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &quot;corners&quot;);
+    // a 24-byte host-visible buffer, made for VERTEX_BUFFER, named &quot;corners&quot;, holding the 24 bytes
+Result&lt;Buffer&gt; none = HostBuffer(device, allocator, std::span&lt;const std::byte&gt;{}, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    // InvalidArgument, &quot;HostBuffer of no data&quot;, and one Error line in the log, under Buffer
+</code></pre>
+<p><strong>The contract.</strong> No data is <code>InvalidArgument</code>, <code>"HostBuffer of no data"</code>, logged once at Error under <code>Buffer</code>. Otherwise
+<code>BufferBuilder</code> with exactly the data's size, the usage, <code>HostVisible</code> and the name, then <code>Write</code>; failures come back as they were.</p>
+<p>It is logged here because it is found here. It is a failure, not a bug like Step 10's <code>SetSize(0)</code>: the data may have
+come from a file a person chose.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>std::array&lt;uint16_t, 3&gt; indices{0u, 1u, 2u}</code>, passed whole, with <code>INDEX_BUFFER</code> usage. What is the buffer's <code>Size()</code>?</p><details><summary>The answer</summary><p>6: three 16-bit numbers, two bytes each.</p></details></li><li><p>Why host-visible memory, and not the memory a vertex buffer would like best?</p><details><summary>The answer</summary><p>The CPU writes it, so it must be memory the CPU can see on every GPU. On the course's machine every buffer is mapped, so device-local memory would go unseen here (renders/mutations.out): checked only by reading it.</p></details></li></ol></div>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The usage is the caller's: a buffer bound as a draw's vertices must have been made with
+  <code>VK_BUFFER_USAGE_VERTEX_BUFFER_BIT</code> (<code>VUID-vkCmdBindVertexBuffers-pBuffers-00627</code>).</li>
+<li>No test reads the name back, or makes <code>Build</code> fail: both are checked only by reading them (renders/mutations.out).</li>
+</ul>
+<p><strong>Write</strong> <code>HostBuffer</code>, in <code>Buffer.cpp</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which of Step 10's setters does this call need, and what ends the chain?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The log line is the one Step 12 wrote for a failed <code>vkCreateFence</code>. Which category does it name here?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>Result&lt;Buffer&gt; HostBuffer(const Device&amp; device, MemoryAllocator&amp; allocator, std::span&lt;const std::byte&gt; data,
+                          VkBufferUsageFlags usage, std::string debugName)
+{
+    if (data.empty())
+    {
+        Error error{ErrorCode::InvalidArgument, "HostBuffer of no data"};
+        LogError() &lt;&lt; LogCategoryName{"Buffer"} &lt;&lt; error &lt;&lt; End();   // a failure, found here: logged here
+        return error;
+    }
+    auto buffer = BufferBuilder()
+                      .SetSize(data.size())
+                      .AddUsage(usage)
+                      .SetMemory(MemoryUsage::HostVisible)
+                      .SetDebugName(std::move(debugName))
+                      .Build(device, allocator);
+    if (!buffer)
+        return buffer.GetError();                         // Build logged it
+    if (auto written = buffer-&gt;Write(data); !written)
+        return written.GetError();
+    return buffer;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>27 of 27 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 15 · Buffers and staging
+
+  27 of 27 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">HostBuffer holds the data it was given, in a buffer of exactly its size</span></li><li><span class="no-term">HostBuffer of no data is refused, and logged once</span></li></ul><p>All 27 pass.</p></div>
+<div class="step-next"><a href="#step-20">Next: Step 20 · Run the tests</a><button type="button" data-step="step-19">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-20" data-title="Step 20 · Run the tests">
+<h3><span class="num">Step 20</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson
+TestEngine.bat 15
+REM this lesson and every one before it
+TestEngine.bat 15 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Host-visible memory is written directly</td><td>Step 9</td><td><code>Direct</code> when the CPU can see the memory</td></tr>
+<tr><td>Device-local memory goes through staging</td><td>Step 9</td><td><code>Staging</code> when it cannot</td></tr>
+<tr><td>A write larger than the buffer is refused</td><td>Step 9</td><td>the count against the size</td></tr>
+<tr><td>A write that overflows because of its offset is refused</td><td>Step 9</td><td>the count against what is left after the offset, never their sum</td></tr>
+<tr><td>A write that exactly fills the buffer is allowed</td><td>Step 9</td><td><code>&gt;</code>, not <code>&gt;=</code></td></tr>
+<tr><td>Device-local memory without transfer usage cannot be filled</td><td>Step 9</td><td><code>Rejected</code> without <code>canTransfer</code></td></tr>
+<tr><td>A zero-length write is allowed and needs no work</td><td>Step 9</td><td>0 bytes is <code>Direct</code>, after the bounds</td></tr>
+<tr><td>An offset at the very end with nothing to write is allowed</td><td>Step 9</td><td>an offset equal to the size is not past it</td></tr>
+<tr><td>A buffer builder fills every field of the description</td><td>Step 10</td><td><code>|=</code> for usage and flags, and the two assertions</td></tr>
+<tr><td>The create-info is what the description says</td><td>Step 10</td><td>every field, <code>pNext</code> linked</td></tr>
+<tr><td>Two queue families share a buffer concurrently; one or none, exclusively</td><td>Step 10</td><td>two or more for <code>CONCURRENT</code></td></tr>
+<tr><td>A fence starts as asked, is waited on, and is reset</td><td>Step 12</td><td><code>SIGNALED</code> from <code>desc.signalled</code></td></tr>
+<tr><td>A wait that runs out is a timeout, not an error</td><td>Step 12</td><td><code>Timeout</code>, and nothing logged</td></tr>
+<tr><td>A queue submits work and signals the fence it was given</td><td>Step 16</td><td>the fence passed to <code>vkQueueSubmit2</code></td></tr>
+<tr><td>A command pool hands out primary and secondary command buffers</td><td>Step 16</td><td>the level, one per function</td></tr>
+<tr><td>ImmediateSubmit runs the commands, and returns only once they have run</td><td>Step 16</td><td>the wait before returning</td></tr>
+<tr><td>A buffer is made with its memory bound, and Write stays inside it</td><td>Step 15</td><td>the size asked for; the bounds in <code>Write</code>; 0 bytes allowed with no mapping</td></tr>
+<tr><td>The GPU sees what Write wrote</td><td>Step 16</td><td>the mapped pointer plus the offset</td></tr>
+<tr><td>StageUpload reaches a device-local buffer</td><td>Step 17</td><td>the staging buffer returned; the size and the usage checked</td></tr>
+<tr><td>A buffer made for device addresses has one; any other says why not</td><td>Step 18</td><td>the usage checked first</td></tr>
+<tr><td>A moved or assigned buffer keeps its memory, and returns it exactly once</td><td>Step 15</td><td>the source emptied; the old buffer freed; <code>this != &amp;other</code></td></tr>
+<tr><td>A named buffer is named in the validation layer&#x27;s reports</td><td>Step 15</td><td><code>SetObjectName</code> from <code>Create</code>; called directly, a null handle and an empty name do nothing</td></tr>
+<tr><td>FenceBuilder keeps the name and the structures it is given</td><td>Step 12</td><td>stored, and appended</td></tr>
+<tr><td>A command pool reports its handle</td><td>Step 13</td><td>the handle <code>Create</code> made</td></tr>
+<tr><td>HostBuffer holds the data it was given, in a buffer of exactly its size</td><td>Step 19</td><td>the data's own size, the usage, and <code>Write</code></td></tr>
+<tr><td>HostBuffer of no data is refused, and logged once</td><td>Step 19</td><td><code>InvalidArgument</code>, and one Error record under <code>Buffer</code></td></tr>
+<tr><td>RecordFillBuffer and RecordUpdateBuffer write a buffer from the command buffer, in 4-byte steps</td><td>Step 16</td><td>given: <code>ImmediateSubmit</code> runs what they record</td></tr>
+</table>
+<p><strong>Done when</strong> all 27 pass, and <code>TestEngine.bat 15 upto</code> passes too. Fifteen of them run on your GPU: without a Vulkan
+device they are reported as skipped, and without the validation layer the naming test is skipped too, so check the
+summary says 27 passing.</p>
+<div class="box"><span class="box-title">At work</span><p>Most "nothing renders" reports about uploads are one of Step 1's routes taken wrongly: a copy into a buffer without
+<code>TRANSFER_DST</code> (layer 1.4.357 reports <code>VUID-vkCmdCopyBuffer-dstBuffer-00120</code>, renders/names2.out line 12), a staging
+buffer freed before its copy ran, or a host-visible assumption on a GPU where device-local memory is not. Named objects
+let the reports say which buffer. A test of a copy reads the destination back with a pattern that changes every round,
+so that a copy that never ran cannot pass on the previous round's data, as <code>ImmediateSubmit</code>'s test does.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-20">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why the GPU tests make the device first, in place</summary><p><code>CommandPool</code> and <code>MemoryAllocator</code> keep a pointer to the <code>Device</code> they were made from. That is fine for as long as the
+<code>Device</code> object stays where it is, and wrong the moment it is moved: the pointer then names the moved-from shell. The
+tests' helper puts the device on the heap, in place, before making the allocator and the pool, for exactly that reason,
+and says so in its comment. A program does the same: make the device where it will live, then everything after it.</p></details>
+<details><summary>What this lesson does not write</summary><p><code>Sync.hpp</code> also declares semaphores and timeline semaphores, and <code>Command.hpp</code> declares <code>MakeCommandPoolCreateInfo</code>,
+<code>MakeCommandBufferAllocateInfo</code>, <code>MakeCommandBufferBeginInfo</code>, a <code>CommandBuffer</code> that tracks its own state, and a
+<code>CommandPoolBuilder</code>. They belong to Lessons 36 and 59, which need them; no test here does. <code>Buffer.hpp</code>'s
+<code>StagingRing</code>, one staging buffer shared by many uploads, is a workshop item, tested by TestEngine's bonus tests.</p></details>
+<details><summary>Whether resetting a pool whole is faster</summary><p><code>vkResetCommandPool</code> returns every buffer the pool gave out to its first state at once, and needs no
+<code>RESET_COMMAND_BUFFER</code> flag for it. Whether that is faster than resetting the buffers one by one depends on the driver:
+<a href="60-command-pools-per-thread.html">Lesson 60</a> measures it, and on the course's GPU it was not.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="16-mapped-memory-coherent-or-not.html">Lesson 16</a> is mapped memory that is not coherent, where a write needs a flush before the GPU sees it.</li>
+<li><a href="21-pipeline-builder.html">Lesson 21</a> binds buffers as a draw's vertices and indices, which needs the usage they were made with.</li>
+<li><a href="26-images-and-layouts.html">Lesson 26</a> gives images their memory and their uploads the same way, with a layout to change as well.</li>
+<li><a href="36-the-swapchain.html">Lesson 36</a> brings semaphores, so that one submission can wait for another on the GPU itself.</li>
+<li><a href="37-frame-pacing.html">Lesson 37</a> is about frames in flight: the CPU recording one frame while the GPU draws another, rather than waiting on each fence the way <code>ImmediateSubmit</code> does.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="14-shader-optimization.html"><span class="arrow">←</span> 14. Shader optimisation</a>
+<a href="16-mapped-memory-coherent-or-not.html" class="next">16. Engine: Mapped memory: coherent or not <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

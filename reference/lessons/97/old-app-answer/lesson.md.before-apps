@@ -1,0 +1,503 @@
+lesson: 97
+title: Bandwidth compared with a G-buffer
+emoji: 📦
+kind: Shader
+time: about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps and a run.
+
+# Warm-up
+
+One fixit from Lesson 96, about ten minutes. A colleague's CPU copy of the sampler's mip level gives levels too fine,
+more so the further back a pixel is, up to 3 levels. Before you open a hint, say which of a pixel's two rates of change the sampler takes
+its level from.
+
+@fixit 96a
+
+# Before you start
+
+@outcome
+Two ways of deferring a frame's shading, side by side, and what each one [[moves]]. A G-buffer's first pass writes what
+each [[surface]] is, 12 bytes a fragment; a visibility buffer's writes which triangle, 4. Measured first, on the course's
+GPU: four overlapping rectangles through both, back to front and front to back, the fragments each first pass shaded,
+the two pictures against each other, and the triangles a small block of pixels holds, for the rectangles and for a dense
+grid. Then you write all of it: both [[pipelines]] in one picture, their counts, and the six shaders of their four passes.
+
+**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps and
+a run.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two ways to defer {background}
+
+Both [[pipelines]] draw the scene twice. A G-buffer's first pass writes, for each fragment that passes the depth test, what
+the [[surface]] is: its colour in an RGBA8 target, 4 bytes, and its normal in an RGBA16F target, 8 bytes. Its second pass
+reads those 12 bytes at every pixel and lights it. A visibility buffer's first pass writes only which triangle, an
+R32UI [[id]], 4 bytes (Lesson 95); its second pass reads the [[id]], and from it whatever the [[surface]] needs. Counts, not times:
+the course's GPU runs on the CPU, and its times would say nothing of a GPU's; what it reports exactly is how many
+fragments each first pass shaded, and from those and the formats, the bytes.
+
+@figure bytes_
+
+## Step 2 · Measured: the rectangles, two orders {background}
+
+Four overlapping rectangles, grey at the back, then red, green, blue; a depth test, `LESS`; the G-buffer's [[pipeline]] in
+the left half of a 256 by 128 picture, the visibility buffer's in the right; each first pass inside a statistics query of
+fragment shader invocations (Lesson 81) (`renders/measure97.cpp`, run by `renders/make.sh`; everything it printed is in
+`renders/make.out`):
+
+@terminal renders/make.out 1-15
+
+Back to front, every fragment passed the depth test as it came, nearer than all before it: 28144 shaded for 13456
+pixels covered, through both [[pipelines]] alike. Front to back, the course's GPU shaded 13456, exactly the pixels covered:
+a fragment behind one already drawn was rejected before its shader ran. How early another GPU rejects one is its own.
+The two halves agreed everywhere, within 3 in a channel: the G-buffer rounds the colour to 8 bits before it lights it,
+the resolve does not.
+
+With the normal stored in RGBA8 UNORM, an unsigned format, every negative component became 0: grey's and blue's normals
+became (0, 0, 0), green's (0, 0.3, 0), every one shorter than 0.5, which `lighting.frag` takes for nothing drawn. Of the
+13456 pixels covered, 11632 were black. Red's became (0.5, 0, 0), just long enough, and was lit dimly.
+
+## Step 3 · Measured: the bytes {background}
+
+The app, run on the course's GPU (`renders/app.out`, `renders/app.txt`):
+
+@terminal renders/app.out 1-7
+
+Back to front, the G-buffer's first pass wrote 337728 bytes, three times the [[ids]]' 112576, and its second pass read
+196608, three times 65536: the same fragments, 12 bytes against 4. Front to back each first pass wrote less, as fewer
+fragments were shaded; the second passes read the same, a whole half each.
+
+These are the targets' bytes only. Both first passes also test and write one depth target, D32, alike for both
+[[pipelines]]; it is left out of both counts. Lesson 95's resolve read each pixel's triangle as well, three indices and three
+positions, from buffers that every pixel of the triangle shares; this one reads a table. How much of that a GPU's caches
+hold is the GPU's, and is not counted here.
+
+## Step 4 · Measured: triangles a block {background}
+
+The visibility buffer read back, the distinct triangles in each 8 by 8 block of its half: 1.4 for the rectangles, 33.9
+for a grid of 64 by 64 quads, 8192 triangles (the rectangles' in Step 2's first case; the grid's here):
+
+@terminal renders/make.out 16-19
+
+A block of the rectangles holds one triangle, or two at an edge, 4 at most; a block of the grid, 34 on average and 46 at
+most.
+Counted in this lesson are the targets' bytes. A resolve like Lesson 95's also reads, for each triangle in a block, its
+vertices: one or two triangles' for a block of the rectangles, 34 for a block of the grid, for 64 pixels. Large
+triangles favour the [[ids]]; the smaller they get, the more of the first pass's saving the second pass spends again.
+
+## Step 5 · What the app does, and its mistakes {background}
+
+`main.cpp` makes the albedo, normal and [[id]] targets with Lesson 94's `RequiredUsage`, draws `b2f.bin` through both [[pipelines]] into the two
+halves, and then runs both orders and the grid again for the counts, printing them. The six shaders are the four passes':
+`layers.vert` for both first passes, `gbuffer.frag` and `vis.frag`; `fullscreen.vert` for both second passes,
+`lighting.frag` and the resolve. All of it is yours. The finished app changed one way at a time, through `RunApps` with
+the reference engine (`renders/variants.py`, `renders/variants.out`):
+
+| The change | Where `RunApps` stops | What it shows |
+|---|---|---|
+| none | passes, 11 of 11 | |
+| the normal stored in RGBA8 UNORM | stage 5, 7 of 11 | the left half's grey, green and blue black; red at 69 23 15 |
+| the resolve counting the [[layers]] from the front, 3 less the [[layer]], as `f2b.bin` draws them | stage 5, 7 of 11 | the right half's four [[layers]], each another [[layer]]'s colour |
+| no barrier on depth between the first passes | passes, 11 of 11, three runs of three | nothing: the halves do not overlap |
+| no barrier on the frame before the resolve | passes, 11 of 11, three runs of three | nothing, for the same reason |
+| the lighting pass without its test for nothing drawn | stage 5, 10 of 11 | (2, 2) grey, rgb(38, 38, 38) |
+| the same, with the albedo cleared to 0 | passes, 11 of 11 | nothing: 0 lit is still 0 |
+| the resolve without its test for 0 | stage 5, 10 of 11 | (130, 2) the blue [[layer]]'s colour |
+| the resolve halving the [[id]] without taking the 1 off | stage 5, 10 of 11 | the right half's green [[layer]] blue |
+| the resolve's frame cleared, not loaded | passes, 11 of 11 | nothing: a clear acts within the render area only |
+| the queries never reset | stage 4 | `VUID-vkCmdBeginQuery-None-00807`, exit code 1 |
+| the device without `pipelineStatisticsQuery` | stage 4 | `VUID-VkQueryPoolCreateInfo-queryType-00791` |
+| `gbuffer.frag`'s two outputs the other way round | stage 5, 7 of 11 | the left half's four [[layers]] black or nearly so |
+| the G-buffer drawn into both halves, `vis.frag` and `shader.frag` in the folder, unused | stage 5, 10 of 11 | no edge mark: (210, 73) green |
+| the resolve without its edge marks | stage 5, 10 of 11 | the same |
+| the [[id]] read with `texture` | stage 3, 2 of 3 | `OpImageSampleImplicitLod appears 1 time(s)` |
+| the [[id]] read with `textureLod` | stage 3, 2 of 3 | `OpImageSampleExplicitLod appears 1 time(s)` |
+| the depth image's first barrier through the colour aspect | stage 4 | "validation errors:" with no name under it; `run.log`: `UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect` |
+
+With the albedo target cleared to 0, the lighting pass's test for nothing drawn could be left out unseen: 0 lit is 0.
+So the app clears it to white, a colour no [[layer]] has, and the check at (2, 2) sees the test (the two rows above).
+The white clear itself is not checked: an app that clears the albedo to 0 passes, and then the check at (2, 2) can no
+longer see the test. Three changes pass, and none is a mistake here: each barrier between the halves, since the halves
+never overlap, and the resolve's frame cleared, since a clear acts within its render area only.
+
+The lesson compares two deferrals, and a check must tell them apart, or an app could draw both halves one way. Every
+point the two halves share is the same colour from either [[pipeline]], within 3 in a channel (Step 2), so the colours cannot; what only
+the [[ids]] know can. The resolve marks in white a pixel whose right-hand neighbour shows another triangle, as Lesson
+95's rebuild does, and a [[layer]]'s diagonal is such an edge, invisible to the G-buffer, whose two triangles there are
+one albedo and one normal. Measured: the G-buffer drawn into both halves, with the visibility buffer's shaders in the
+folder and never used, passed every check but that one, (210, 73) (the row above). Stage 3 reads only `shader.frag`'s
+code; that the frame was drawn from the [[ids]] is what the mark shows.
+
+The counts are the lesson's other half, and no check reads them: `RunApps` checks a picture, and a statistics query's
+count is the GPU's own ("Various device architectures will count these values differently", the specification,
+"[[Pipeline]] Statistics Queries"), so a check of it could not pass a correct app on every GPU. An app that printed numbers
+it never counted would pass every stage: read your counts against Step 3's.
+
+# Part 2 · Where the code goes
+
+## Step 6 · Seven files of yours {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `apps/lesson97/main.cpp` (new) | the targets, the sets, the four pipelines; one frame of a scene, three times, and the counts | 7, 8 |
+| `apps/lesson97/layers.vert` (new) | both first passes: the rectangles as they are | 9 |
+| `apps/lesson97/gbuffer.frag` (new) | the G-buffer's first pass: albedo and normal | 9 |
+| `apps/lesson97/vis.frag` (new) | the visibility buffer's first pass: your Lesson 95 one | 9 |
+| `apps/lesson97/fullscreen.vert` (new) | both second passes: your Lesson 95 one | 10 |
+| `apps/lesson97/shader.frag` (new) | the visibility buffer's resolve | 10 |
+| `apps/lesson97/lighting.frag` (new) | the G-buffer's lighting pass | 11 |
+
+Given: `README.md` (the assignment), `expected.spec` (the checks), `b2f.bin`, `f2b.bin` and `apps/common/WritePng.hpp`.
+Run `RunApps.bat 97` (Linux: `./RunApps.sh 97`) before writing anything:
+
+@terminal sim/step-0.txt 1-5
+
+# Part 3 · Build it
+
+## Step 7 · The targets, the sets and the four pipelines {think}
+
+@job
+`main.cpp`, new, from your Lesson 95 app: everything both [[pipelines]] need before anything is recorded. A device with
+`geometryShader` and `pipelineStatisticsQuery`; the G-buffer's two targets, albedo and normal, and the visibility
+buffer's [[id]] target, each made with your Lesson 94 `RequiredUsage`; one depth image; the 256 by 128 frame and two
+read-back buffers; a set for each second pass; the four pipelines, two first passes and two second passes; and a pool
+of two statistics queries. Nothing is drawn yet: Step 8 draws, and until there are shaders `RunApps` stops before it
+runs the app, so for now the file only has to build. A failure on the way is logged, saying what failed, and ends the
+program with another code than 0. `main.cpp` includes the engine headers whose names it uses (`<Module/X.hpp>`, Lesson
+05, Step 7), `../common/WritePng.hpp`, and the standard headers it uses, since an app has no `Pch.hpp`.
+
+@idea
+Two [[pipelines]] that are to be compared must differ in one thing only: what the first pass writes, and so what the second
+pass reads. So everything else is shared or made alike: one depth image, one frame, the same vertex shader, the same
+depth test, the same sampler for every target, and a query of the same statistic around each first pass. The targets
+are where they differ, 12 bytes a pixel against 4 (Step 1's figure), and each is drawn into and then read, so each is
+made from the list of its uses (Lesson 94, Step 3). The [[ids]] are also copied out after the frame, for Step 4's count
+of triangles a block.
+
+@rules
+== From your Lesson 95 app
+the names: the log category `Lesson97`, the program `lesson97` with the title "Bandwidth compared with a G-buffer", the application name `lesson97`; the frame 256 by 128 | the log and `--help` then say which lesson's app this is; the checks read a 256 by 128 picture, the G-buffer's half x 0 to 127, the visibility buffer's 128 to 255.
+kept: the option `out` and the exit codes; the instance with the validation layer on; a device that need not present; the command pool for the graphics queue's family; `Take` and `Fail`; files read from the app's own folder | as Lesson 95, Step 7. The pool: `ImmediateSubmit` submits to the graphics queue (`VUID-vkQueueSubmit2-commandBuffer-03878`); this GPU has one queue family, so that is checked only by reading it.
+the device's `VkPhysicalDeviceFeatures2`: `geometryShader` and `pipelineStatisticsQuery` | both first passes read `gl_PrimitiveID`, which needs `geometryShader` (Lesson 95, Step 1). A statistics query pool may be made only on a device with `pipelineStatisticsQuery` (Lesson 81). Measured: without the feature, stage 4 stops on `VUID-VkQueryPoolCreateInfo-queryType-00791` (`renders/variants.out`, lines 271 to 280).
+== The targets
+the uses `ColourWrite` and `Sampled`, checked with `ValidateUses`; with `RequiredUsage` of them: the albedo, `VK_FORMAT_R8G8B8A8_UNORM`; the normal, `VK_FORMAT_R16G16B16A16_SFLOAT`; the [[ids]], `VK_FORMAT_R32_UINT`, with transfer-source usage as well; each 256 by 128; "Creating the albedo target", "Creating the normal target", "Creating the [[id]] target" | 4, 8 and 4 bytes a pixel: the G-buffer's 12 against the [[ids]]' 4. The normal's components run from -1 to 1, and an unsigned 8-bit format keeps none of the negative ones: measured, stored in RGBA8 UNORM, stage 5 passed 7 of 11, the left half's grey, green and blue black, its red at 69 23 15 (Step 5). The [[ids]] are copied out after the frame.
+one depth image, `VK_FORMAT_D32_SFLOAT`, 256 by 128, depth-attachment usage; the frame `R8G8B8A8_UNORM` with colour-attachment and transfer-source usages; two host-visible read-back buffers of 256 × 128 × 4 bytes, transfer destination | each first pass clears and tests depth in its own half, so the two never meet in it. One read-back is the frame's, one the [[ids]]'.
+one sampler for all three targets: nearest between texels and between levels | every second pass reads its targets with `texelFetch`, by integer address. A linear sampler with the `R32_UINT` [[ids]] is an error on this GPU (Lesson 95, Step 7).
+== The sets
+the lighting pass's set [[layout]]: binding 0 the albedo, binding 1 the normal, combined image samplers for the fragment stage; the resolve's: binding 0 the [[ids]]; one allocator with room for 2 sets of 2 combined image samplers; each written with its targets' views, the sampler, `SHADER_READ_ONLY_OPTIMAL` | the contract of `lighting.frag` and `shader.frag` (the README). The layout the targets are in after the hand-over (Lesson 95, Step 8).
+== The pipelines
+the two first passes: `layers.vert` with `gbuffer.frag`, two colour attachments, RGBA8 and then RGBA16F; and `layers.vert` with `vis.frag`, one, `R32_UINT`. Both with one vertex binding of 12 bytes and one attribute at location 0, `VK_FORMAT_R32G32B32_SFLOAT`; `CullMode::None`; the depth test `LESS`, depth writes on, the depth format D32; "Building the G-buffer's first pass", "Building the visibility buffer's first pass" | the same scene through the same test: Step 2's counts of fragments are only comparable so. The order of the attachments is `gbuffer.frag`'s output locations: the albedo at 0, the normal at 1. Measured: the outputs the other way round, the normal at 0 and the albedo at 1, stage 5 passed 7 of 11, the left half's four [[layers]] black or nearly so (`renders/variants.out`, lines 281 to 326).
+the two second passes: `fullscreen.vert` with `lighting.frag`, and with `shader.frag`; no vertex input; `CullMode::None`; the lighting set's and the resolve set's [[layout]]; one RGBA8 attachment; "Building the lighting pass", "Building the resolve" | the full-screen triangle is a back face to the builder's default, and a pipeline without its set's [[layout]] crashed the app (Lesson 95, Step 8, both measured).
+`QueryPool::CreateStatistics` of 2 queries, `VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT`; "Creating the queries" | query 0 for the G-buffer's first pass, query 1 for the visibility buffer's: fragment shader invocations are the fragments each first pass shaded (Lesson 81, Step 3).
+
+@checks `RunApps` stops at stage 3 after this step: there is no shader in the folder yet. The app first runs at Step 10.
+
+@hint
+`DeviceBuilder` with one `VkPhysicalDeviceFeatures2`, as in Lesson 95. `ImageBuilder`'s `AddUsage` ORs, so
+`RequiredUsage(uses) | VK_IMAGE_USAGE_TRANSFER_SRC_BIT` gives the [[ids]] their copy. `GraphicsPipelineBuilder`'s
+`SetDepthTest`, `SetDepthWrite` and `SetDepthFormat` (Lesson 21, Step 19); `AddColorAttachment` twice for two.
+`QueryPool::CreateStatistics` (Lesson 81, Step 8). A small lambda that builds a first pass from the fragment shader's
+name and its formats keeps the two alike.
+
+@pseudo
+from your Lesson 95 app: rename to Lesson97 / "lesson97",
+    Arguments("lesson97", "Bandwidth compared with a G-buffer")
+    W = 256, H = 128; keep the instance, the pool, Take and Fail
+features: VkPhysicalDeviceFeatures2, geometryShader and
+    pipelineStatisticsQuery = VK_TRUE; the device and allocator
+uses = {ColourWrite, Sampled}; for each of ValidateUses(uses): Fail
+target(format, extra, what) = ImageBuilder: W x H, format,
+    RequiredUsage(uses) | extra
+albedo = target(R8G8B8A8_UNORM, 0, "Creating the albedo target")
+normal = target(R16G16B16A16_SFLOAT, 0, "Creating the normal target")
+ids    = target(R32_UINT, TRANSFER_SRC, "Creating the id target")
+depth  = ImageBuilder: W x H, D32_SFLOAT, DEPTH_STENCIL_ATTACHMENT
+frame  = ImageBuilder: W x H, R8G8B8A8_UNORM,
+         COLOR_ATTACHMENT | TRANSFER_SRC
+sampler = SamplerBuilder: Nearest, mipmap Nearest
+readback, idReadback = host-visible, W * H * 4 bytes, TRANSFER_DST
+lightLayout: 0 and 1 COMBINED_IMAGE_SAMPLER, FRAGMENT
+resolveLayout: 0 COMBINED_IMAGE_SAMPLER, FRAGMENT
+sets: 2 a pool, 2 COMBINED_IMAGE_SAMPLER a set
+lightSet: albedo at 0, normal at 1; resolveSet: ids at 0
+    each WriteImage(view, sampler, SHADER_READ_ONLY_OPTIMAL)
+geometry(frag, formats): AddShader(layers.vert), AddShader(frag),
+    AddVertexBinding(0, 12), AddVertexAttribute(0, 0, R32G32B32, 0),
+    SetCullMode(None), SetDepthTest(true, LESS), SetDepthWrite(true),
+    SetDepthFormat(D32_SFLOAT), AddColorAttachment of each format
+gGeometry = geometry("gbuffer.frag", {R8G8B8A8, R16G16B16A16_SFLOAT})
+vGeometry = geometry("vis.frag", {R32_UINT})
+gLight = fullscreen.vert, lighting.frag, None, lightLayout, RGBA8
+vResolve = fullscreen.vert, shader.frag, None, resolveLayout, RGBA8
+queries = QueryPool::CreateStatistics(device, 2,
+          FRAGMENT_SHADER_INVOCATIONS); "Creating the queries"
+(Step 8 goes here)
+return 0
+
+@mine
+
+@seen Stages 1 and 2 pass: your engine and your app build. Stage 3 finds no shader in the folder yet; Step 9 writes the
+first three.
+
+## Step 8 · One frame of a scene, three times, and the counts {think}
+
+@job
+`main.cpp` again, after the queries: a function that runs one frame of a scene, a mesh, through both [[pipelines]], and
+returns the fragments each first pass shaded and the [[ids]] the visibility buffer wrote. It runs three scenes:
+`b2f.bin`, whose frame goes to `--out`; `f2b.bin`; and a grid of 64 by 64 quads made in the program. Then it prints
+the counts: each order's fragments, the bytes each first pass writes and each second pass reads, and the triangles an
+8 by 8 block holds, for the rectangles and the grid. Its result is the picture and exit code 0. The counts are printed
+for you to read: `RunApps` checks the picture only.
+
+@idea
+One command buffer, top to bottom, with both [[pipelines]] side by side in it (the figure): the two first passes, each in
+its own half and inside its own query; the hand-over; the two second passes, each in its own half; then the copies
+out. Each half is a render area, a viewport and a scissor of its own, so the two [[pipelines]] draw the same scene into one
+picture, where every checked point can be compared across. The bytes are worked out, not measured: 12 or 4 for each
+fragment a first pass shaded, and 12 or 4 for each pixel of its half that a second pass reads. Only the fragments are
+the GPU's count.
+
+@figure app
+
+@rules
+== The scenes
+`b2f.bin` and `f2b.bin` from the app's folder, read as Lesson 95's `floor.bin` (two `uint32_t` counts, the positions, the indices), "Could not read a mesh"; the grid: 65 by 65 vertices from -0.9 to 0.9 in x and y, at depth 0.5, and for each of the 64 by 64 quads two triangles, its corners a (x, y), b (x + 1, y), c (x, y + 1) and d (x + 1, y + 1) of the vertices, as a, c, b and b, c, d | the rectangles back to front and front to back (the README), and Step 4's grid of 8192 triangles. The grid's numbers are the scene's: Step 4's 33.9 triangles a block come from these quads.
+for each scene, a vertex buffer and an index buffer, host-visible, written through their mappings | the draws read them.
+== One frame: the first passes
+the depth image's barriers, here and between the passes, through `VK_IMAGE_ASPECT_DEPTH_BIT` | a depth-only format has no colour aspect (Lesson 26, Step 5: the whole image, through the right aspect). Measured: the first one through the colour aspect, stage 4 stops on "Your app ran with validation errors:" with nothing under it, since `RunApps` lists only VUID names, and this message has none: `run.log` holds `UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect`, once a scene (`renders/variants.out`, lines 413 to 422).
+in one `ImmediateSubmit`, "Rendering failed" on failure: the queries reset; the albedo, normal and [[id]] targets from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL`, the depth image to `DEPTH_ATTACHMENT_OPTIMAL` | a query must be reset before it begins. Measured: without the reset, the layer reports `VUID-vkCmdBeginQuery-None-00807`, the submission fails, "Rendering failed", and stage 4 shows exit code 1 (lines 249 to 270).
+each rendering: a render area, a viewport and a scissor of 128 by 128, from x 0 for the G-buffer's half and from x 128 for the visibility buffer's; its colour attachments loaded with `CLEAR` and stored, cleared to 0 but the albedo to white (1, 1, 1, 1); the depth loaded with `CLEAR` to 1.0, not stored | the clear happens in the render area only, so each half is its own. 0 is "nothing here" in the normal and the [[ids]]. White in the albedo, a colour no [[layer]] has: a lighting pass that lights where nothing was drawn shows it. Measured: with it, a lighting pass without its test drew (2, 2) grey, rgb(38, 38, 38), 10 of 11 (lines 164 to 182); with the albedo cleared to 0 instead, the same mistake passed all eleven (lines 183 to 192), since 0 lit is still 0. Depth is needed only inside each first pass.
+the G-buffer's first pass in the left half: its pipeline, the mesh's buffers, query 0 begun, the indexed draw of every index, query 0 ended; then a barrier on depth, the depth image from `DEPTH_ATTACHMENT_OPTIMAL` to itself; then the visibility buffer's first pass in the right half, the same with query 1 | each query counts its own pass's fragments, so it holds that pass's draw only. The barrier: the second pass clears and writes the depth image the first wrote. Measured: without it, all eleven checks passed, three runs of three, with synchronization validation on (Step 5), since the halves never overlap; it is kept so that the order does not rest on that.
+== One frame: the second passes
+the hand-over: the three targets from `COLOR_ATTACHMENT_OPTIMAL` to `SHADER_READ_ONLY_OPTIMAL`; the frame from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL`; the lighting pass in the left half, its set bound, a draw of 3 vertices | Lesson 95, Step 8: the first passes' writes done, and the targets in the layout the sets name.
+a barrier on the frame, from `COLOR_ATTACHMENT_OPTIMAL` to itself; then the resolve in the right half, the frame loaded with `LOAD` and stored, its set bound, a draw of 3 vertices | the lighting pass wrote the left half. Measured: without the barrier, three runs of three passed, for the same reason (Step 5). The left half is outside this rendering's render area, and a load operation acts on "the contents within the render area" only (the specification, `VkAttachmentLoadOp`), so no load operation can lose it: measured, the frame cleared for the resolve passed all eleven (lines 239 to 248). Inside its own half the resolve writes every pixel, so what is loaded there does not matter either; `LOAD` is the reference app's choice, and `CLEAR` would do as well.
+then the frame from `COLOR_ATTACHMENT_OPTIMAL`, and the [[ids]] from `SHADER_READ_ONLY_OPTIMAL`, to `TRANSFER_SRC_OPTIMAL`; both copied whole into their read-back buffers; a barrier from the copies' writes to the host's reads | the picture, and the [[ids]] for the count of triangles a block.
+== The counts
+after the submission, the queries read; either without a result is a failure, "A query had no result"; query 0's value is the G-buffer's fragments, query 1's the visibility buffer's; the frame of `b2f.bin` only to `--out` | each query holds one value, its one statistic.
+the triangles a block: over the visibility buffer's half, each 8 by 8 block's count of different [[ids]] that are not 0; the average over the blocks that hold any | Step 4: 1.4 for the rectangles, 33.9 for the grid, on the course's GPU. They are the scene's: set by the geometry and the pixel grid, not by how a GPU counts.
+printed on standard output, in this order: for back to front and then front to back, the two counts of fragments; the bytes the first passes write, 12 and 4 times them; the bytes the second passes read, 12 and 4 times 128 × 128; then the triangles a block for the rectangles and the grid | not checked: `RunApps` reads the picture, and cannot read a count. The counts of fragments are this GPU's: "These values are intended to measure relative statistics on one implementation. Various device architectures will count these values differently" (the specification, "Pipeline Statistics Queries"), so no check of them could pass a correct app on every GPU. Compare yours with Step 3's.
+
+@checks `RunApps` still stops at stage 3: there is no shader yet. The app first runs at Step 10.
+
+@hint
+The query pool's `Reset`, `Begin`, `End` and `Read` (Lesson 81, Step 10). A lambda for one rendering, given its views,
+its depth view or none, and its x, keeps the four alike; `VkRenderingInfo`'s `renderArea` is a `VkRect2D` whose offset
+is the x. `std::set` counts different values. Two traps: `clearValue` is per attachment, so the albedo's white is set
+on its own attachment only; and `TransitionImage` of the depth image takes `VK_IMAGE_ASPECT_DEPTH_BIT`, or stage 4 stops
+with an empty list of errors, the message being in `run.log`.
+
+@pseudo
+Read(path): Lesson 95's floor.bin reading; short: Fail("Could not
+    read a mesh")
+Grid(): positions (-0.9 + 1.8 x / 64, -0.9 + 1.8 y / 64, 0.5),
+    x and y from 0 to 64; for each quad, a = y * 65 + x, b = a + 1,
+    c = a + 65, d = c + 1: indices a, c, b, b, c, d
+rendering(cb, colours, depthView, x0): each colour CLEAR (to 0; the
+    albedo to {1, 1, 1, 1}), STORE; depth CLEAR to 1.0, DONT_CARE;
+    area, viewport and scissor x0 .. x0 + 128, 0 .. H; begin it
+run(mesh, write):
+    vertex and index buffers of the mesh, host-visible
+    ImmediateSubmit, recording:
+        queries.Reset; albedo, normal, ids -> COLOR_ATTACHMENT;
+            depth -> DEPTH_ATTACHMENT
+        rendering({albedo, normal}, depth, 0); gGeometry.Bind; buffers
+            queries.Begin(0); vkCmdDrawIndexed(all); queries.End(0)
+        end; TransitionImage(depth): DEPTH_ATTACHMENT -> the same
+        rendering({ids}, depth, 128): the same with vGeometry, query 1
+        end; albedo, normal, ids -> SHADER_READ_ONLY_OPTIMAL
+        frame: UNDEFINED -> COLOR_ATTACHMENT_OPTIMAL
+        rendering({frame}, none, 0); gLight, lightSet; vkCmdDraw(3)
+        end; TransitionImage(frame): COLOR_ATTACHMENT -> the same
+        rendering of the frame, LOAD, STORE, x 128 .. 256;
+            vResolve, resolveSet; vkCmdDraw(3); end
+        frame and ids -> TRANSFER_SRC_OPTIMAL; both copied out;
+            barrier TRANSFER_WRITE -> HOST_READ
+    on failure: Fail("Rendering failed")
+    values = queries.Read(); "Reading the queries"
+    either empty: Fail("A query had no result")
+    return the two counts and the ids; if write: WritePng to out
+perBlock(ids): for each 8 x 8 block of x 128 .. 255: its distinct
+    ids not 0; the mean over the blocks with any
+b2f = run(Read("b2f.bin"), true); f2b = run(f2b.bin); grid = run(Grid())
+print, for "back to front" and "front to back", as Step 3 shows
+print "distinct triangles an 8 x 8 block: rectangles <b2f>, grid <grid>"
+
+@mine
+
+@seen The same as after Step 7: stage 3 finds no shader yet. Step 9 writes the first three.
+
+## Step 9 · The first passes {quick}
+
+@job
+`layers.vert`, `gbuffer.frag` and `vis.frag`, new, beside `main.cpp`. `layers.vert` serves both first passes: each
+rectangle's corners are already where they land. `gbuffer.frag` writes what the [[surface]] is: its [[layer]]'s albedo and
+its normal, into the two targets. `vis.frag` is your Lesson 95 one, unchanged: which triangle, plus 1.
+
+@idea
+The scene is four rectangles, two triangles each, and the G-buffer's first pass must say which [[layer]] a fragment
+belongs to without being told: in `b2f.bin` the triangles come in the order of the [[layers]], back to front, two to a
+[[layer]], so the triangle's number halved is the [[layer]]. The two first passes then differ only in what they write,
+two colours of 4 and 8 bytes against one integer of 4.
+
+@rules
+== `layers.vert`
+`#version 450`; the file `layers.vert`, beside `main.cpp`; in, a `vec3` at location 0 | the app loads it by that name for both first passes, and its pipelines' one attribute is three floats (Step 7).
+`gl_Position`: the input's x, y and z, and w 1 | the rectangles' corners are given in clip space, their z the depth the test compares.
+== `gbuffer.frag`
+`#version 450`; the file `gbuffer.frag`; out, a `vec4` at location 0, the albedo, and a `vec4` at location 1, the normal | the G-buffer pipeline's two attachments, in that order (Step 7). The same in the other order: measured, 7 of 11 (Step 7).
+the [[layer]]: `gl_PrimitiveID` as a `uint`, halved, rounded down | two triangles a [[layer]], in `b2f.bin`'s order. In `f2b.bin` the order is the other way, and its picture is never written: it is drawn for its counts only.
+the albedos by [[layer]]: 0 grey (0.8, 0.8, 0.8), 1 red (0.9, 0.3, 0.2), 2 green (0.2, 0.7, 0.3), 3 blue (0.2, 0.4, 0.9); the normals: (0, 0, -1), (0.5, 0, -0.866), (-0.5, 0.3, -0.812), (0, -0.6, -0.8); the albedo written with alpha 1, the normal of length 1 with w 1 | the README's tables, from which the checks' colours were worked out. A normal of length 1 is what the lighting's dot product needs; these four are already within a thousandth of it.
+== `vis.frag`
+your Lesson 95 `vis.frag`, unchanged | the resolve takes the 1 off (Step 10).
+
+@checks Stage 3 checks the fragment shaders' methods, and with no `shader.frag` yet it checks the first in the folder by name, `gbuffer.frag`: the spec's method checks are the resolve's, and `gbuffer.frag` reads nothing with `texelFetch`, so the first fails; the two that forbid a sampled read hold (What you see now).
+
+@hint
+A constant array in GLSL: `const vec3 name[4] = vec3[4](...)`, indexed by a `uint`. `normalize` makes a vector's
+length 1.
+
+@pseudo
+layers.vert:
+    #version 450; in: location 0, vec3 inPos
+    main: gl_Position = vec4(inPos.xy, inPos.z, 1.0)
+
+gbuffer.frag:
+    #version 450
+    out: location 0, vec4 outAlbedo; location 1, vec4 outNormal
+    kAlbedo = the four albedos; kNormal = the four normals
+    main:
+        layer = uint(gl_PrimitiveID) / 2u
+        outAlbedo = (kAlbedo[layer], 1.0)
+        outNormal = (normalize(kNormal[layer]), 1.0)
+
+vis.frag: your Lesson 95 vis.frag
+
+@mine
+
+@seen Stage 3 checks `gbuffer.frag`, the first fragment shader in the folder by name, against the resolve's checks: it
+reads nothing with `texelFetch`, so that one fails (the two that forbid a sampled read hold), and the app does not run
+yet. Step 10 writes `shader.frag`, which stage 3
+then checks.
+
+## Step 10 · The resolve {think}
+
+@job
+`fullscreen.vert` and `shader.frag`, new, beside `main.cpp`. `fullscreen.vert` is your Lesson 95 one, unchanged. The
+resolve is the visibility buffer's second pass: from the pixel's [[id]] alone, the [[layer]] its triangle belongs to,
+lit exactly as the G-buffer's lighting pass will light it (Step 11), so that the two halves agree. Last, it draws what
+only the [[ids]] know, as Lesson 95's rebuild does: white where the pixel to the right holds another triangle. That is
+the one thing in the frame the G-buffer cannot draw, and the check that a visibility buffer drew the right half. Its one
+input is the README's contract: the [[ids]] at binding 0.
+
+@idea
+Lesson 95's rebuild fetched the triangle's vertices because the colour changed across the floor. Here every [[layer]]
+is one flat colour and one normal, so the [[id]] alone is enough: which triangle gives which [[layer]], and the
+[[layer]]'s albedo and normal give its light. That is the visibility buffer at its cheapest, 4 bytes read a pixel, and
+what Step 3 compares with the G-buffer's 12. And the [[ids]] hold what no G-buffer keeps: a [[layer]]'s two triangles
+are one colour and one normal, so their shared diagonal is invisible in the albedo and the normal, but not in the
+[[ids]]. The white marks differ from the left half; every other checked point agrees.
+
+@rules
+`#version 450`; the file `shader.frag`; the contract, the [[ids]] at set 0, binding 0, a `usampler2D`; out, a `vec4` at location 0 | stage 3 checks `shader.frag`, and the app loads it by that name.
+the [[id]] with `texelFetch` at the pixel's integer coordinates, level 0; 0: opaque black, and stop | stage 3 looks for `OpImageFetch`, and forbids `OpImageSampleImplicitLod` and `OpImageSampleExplicitLod`: the edge mark's own `texelFetch` would satisfy the first alone. Measured: the [[id]] read with `texture`, and with `textureLod`, each stops stage 3, 2 of 3 (lines 377 to 396 and 397 to 412). The check at (130, 2) expects black where nothing was drawn. Measured: without the test, the [[id]] less 1 wraps round to 4294967295, and its [[layer]] is far past the tables' four entries, where nothing says what is read; here (130, 2) came out the blue [[layer]]'s colour, 10 of 11 (`renders/variants.out`, lines 203 to 220).
+the [[layer]]: the [[id]] less 1, halved, rounded down | the first pass added 1; two triangles a [[layer]]. Measured: the [[layers]] counted from the front, 3 less the [[layer]], as `f2b.bin` draws them, stage 5, 7 of 11, the right half's four [[layers]] each another's colour (Step 5). Halved without the 1 taken off, half of each [[layer]]'s triangles took the next [[layer]]'s colour: measured, the green check failed, 10 of 11 (lines 221 to 238).
+the colour: the [[layer]]'s albedo times (0.15 plus the larger of 0 and the dot product of its normal, normalised, with the light (0.3, -0.5, -0.812)); alpha 1 | the light the G-buffer's lighting pass gives (Step 11), with the same tables as `gbuffer.frag`. The checks expect rgb(196, 196, 196) at (138, 10), (230, 77, 51) at (178, 30), (26, 91, 39) at (228, 60) and (56, 112, 252) at (168, 76): the left half's colours, one level apart at most, since the G-buffer rounds the albedo to 8 bits before it is lit.
+== The edges
+last, the [[id]] one texel to the right, read only when that texel is inside the target, its x below the target's width; when it is neither 0 nor this pixel's own [[id]], the colour is white, (1, 1, 1, 1) | the check "The visibility buffer knows its triangles" reads (210, 73), whose right neighbour is across the green [[layer]]'s diagonal, both centres 0.35 px or more from it (`renders/edges.out`: worked out from `b2f.bin`, 385 white pixels, and 198 pairs with a centre exactly on an edge, which the rasterizer's tie rule decides; the app drew 417, those 385 and 32 on the grey [[layer]]'s diagonal). Measured: without the marks, (210, 73) green, 10 of 11 (lines 352 to 376); the G-buffer drawn into both halves, `vis.frag` and `shader.frag` in the folder and unused, the same, 10 of 11 (lines 327 to 351): it passes every other check. Inside the target: "The value returned by a read of an invalid texel is undefined" (the specification, "Texel Replacement").
+
+@checks Stage 3's three checks pass once this file is there. Then stage 4 stops: the app's pipelines need `lighting.frag` too (What you see now).
+
+@hint
+`max`, `dot` and `normalize` are GLSL's. The tables are `gbuffer.frag`'s; the light is a constant `vec3`. The edge mark
+as in your Lesson 95 rebuild: `texelFetch` of the [[ids]] at `ivec2(gl_FragCoord.xy)` plus one in x, once the x is below
+`textureSize(visBuffer, 0).x`.
+
+@pseudo
+fullscreen.vert: your Lesson 95 fullscreen.vert
+
+shader.frag:
+    #version 450; the contract (binding 0, usampler2D visBuffer)
+    out: location 0, vec4 o
+    kAlbedo, kNormal: gbuffer.frag's; kLight = (0.3, -0.5, -0.812)
+    Shade(layer) = kAlbedo[layer] * (0.15 + max(0.0,
+                   dot(normalize(kNormal[layer]), kLight)))
+    main:
+        id = texelFetch(visBuffer, ivec2(gl_FragCoord.xy), 0).r
+        if id is 0: o = (0, 0, 0, 1); return
+        o = (Shade((id - 1u) / 2u), 1.0)
+        right = ivec2(gl_FragCoord.xy) + (1, 0)
+        if right.x < textureSize(visBuffer, 0).x:
+            next = texelFetch(visBuffer, right, 0).r
+            if next is not 0 and next is not id: o = (1, 1, 1, 1)
+
+@mine
+
+@seen Stage 3 passes: the resolve reads its [[id]] with `texelFetch`. The app now runs, and stops where it builds the lighting
+pass: "FileNotFound: apps/lesson97/lighting.frag", then "Building the lighting pass failed", and exit code 1. Step 11
+writes it.
+
+## Step 11 · The G-buffer's lighting {quick}
+
+@job
+`lighting.frag`, new, beside `main.cpp`: the G-buffer's second pass. At every pixel of its half it reads what the first
+pass wrote, the albedo and the normal, and lights it with the same light as the resolve; where the first pass wrote
+nothing, it draws black. Its two inputs are the README's contract: the albedo at binding 0, the normal at binding 1.
+
+@idea
+The G-buffer's second pass knows nothing of triangles: everything it has is the 12 bytes at its pixel, and it reads
+them all, drawn or not, which is what Step 3 counts. "Nothing drawn" must then be read from those bytes too: the normal
+target was cleared to 0, and every normal written has length 1, so a short normal means nothing is there.
+
+@rules
+`#version 450`; the file `lighting.frag`; the contract, the albedo at set 0, binding 0, and the normal at binding 1, each a `sampler2D`; out, a `vec4` at location 0 | the app loads it by that name with the lighting set (Step 7).
+both targets read with `texelFetch` at the pixel's integer coordinates, level 0, at every pixel, before the test | the lesson counts what a G-buffer's second pass reads: 12 bytes a pixel, drawn or not (Step 3).
+a normal whose length squared is below 0.25, shorter than 0.5: opaque black | cleared to 0, nothing was drawn. The check at (2, 2) expects black. Measured: without the test, (2, 2) came out grey, rgb(38, 38, 38): the white the albedo was cleared to, lit by 0.15 (Step 8; `renders/variants.out`, lines 164 to 182).
+otherwise the albedo times (0.15 plus the larger of 0 and the dot product of the normal with the light (0.3, -0.5, -0.812)); alpha 1 | the resolve's light (Step 10). The checks expect rgb(196, 196, 196) at (10, 10), (231, 76, 51) at (50, 30), (26, 91, 39) at (100, 60) and (56, 112, 253) at (40, 76).
+
+@checks All eleven picture checks start passing at once: each reads a pixel of the frame, which needs all six shaders.
+
+@hint
+`texelFetch` works on a `sampler2D` as on a `usampler2D`, and returns a `vec4`. `dot(n, n)` is the length squared.
+
+@pseudo
+lighting.frag:
+    #version 450; the contract (binding 0 albedoTarget, binding 1
+        normalTarget, both sampler2D); out: location 0, vec4 o
+    kLight = (0.3, -0.5, -0.812)
+    main:
+        n = texelFetch(normalTarget, ivec2(gl_FragCoord.xy), 0).xyz
+        albedo = texelFetch(albedoTarget, ivec2(gl_FragCoord.xy), 0).rgb
+        if dot(n, n) < 0.25: o = (0, 0, 0, 1); return
+        o = (albedo * (0.15 + max(0.0, dot(n, kLight))), 1.0)
+
+@mine
+
+@seen
+
+# Run it
+
+## Step 12 · Run it {quick}
+
+```
+RunApps.bat 97           # Linux: ./RunApps.sh 97
+```
+
+**Done when** all five stages pass, and your app prints its counts. `RunApps` checks the picture, not the counts:
+compare yours with Step 3's. `RunApps` was run here on Linux, with the course's GPU: the reference app passed all five
+stages, 11 of 11 (11 November). `RunApps.bat` was run on Windows, with an AMD Radeon RX 9070 XT, on 10 November, and passed;
+that run predates the engine's headers [[moving]] into module folders, the albedo's white clear, and the [[move]] of the five
+shaders out of the folder (the learner now writes them), and the edge marks with their checks, so it has not been
+repeated on Windows.
+
+@box At work
+Which deferred [[pipeline]] [[moves]] fewer bytes depends on the scene: large triangles favour the [[ids]], small ones narrow the
+gap or close it, and front-to-back order or a depth pre-pass shrinks the first pass of both. Measured with the GPU's
+own counters, on the scenes the product draws, the choice is a number, not a fashion.
+@end
+
+# Where this shows up next
+
+- [Lesson 98](lesson:98) is multi-pass orchestration.

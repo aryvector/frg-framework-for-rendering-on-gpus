@@ -1,0 +1,82 @@
+REVIEW1 of Lesson 07 "Interpolation and derivatives" (independent reviewer, 7 November 2026)
+
+SUMMARY: Every number on the page reproduced exactly when I reran renders/make.sh, and every regenerated image is pixel-identical to the
+one shipped. All cross-references check out; the warm-up 05a and this lesson's own fixit 07a verify, including 07a's claim about which
+file's qualifier decides. The real gap is the spec. It renders only 256 by 256 and checks only that an OpFwidth exists. So the two
+things this lesson teaches can both be wrong while all six checks pass: "round on a picture of any shape" (Step 10) and "an edge one
+pixel wide" (Step 11). Mistakes that pass include Step 9's shader with a dead fwidth, an 8-pixel band, and an off-centre band. No E
+findings. There is also a process gap: renders/ has no make.out, so the page's numbers have no stored run behind them in the bundle
+(they do reproduce).
+
+What I ran
+- Copied renders/ and shaders/ to /tmp/work-0/rev07/b; ran make.sh (writing images to scratch, not to the course). Output kept in
+  /tmp/work-0/rev07/make.out. All of it matches the page:
+  "floor rows 157 to 242 ; check-row heights far to near [3, 3, 5, 6, 8, 12, 18, 31]";
+  rows 160/180/200/220/240: grey 72/116/160/205/249, .w 0.282/0.455/0.627/0.804/0.976, 1/w 0.282/0.456/0.629/0.803/0.977;
+  "row 160: .z grey 183, predicted 183.1"; rate rows 157/242: grey 233 (0.0457) and 15 (0.0029);
+  fwidth band 1.05-1.44 mean 1.28 / 1.01-1.42 mean 1.27 / 1.00-1.42 mean 1.27; fixed 0.64/2.56/10.24;
+  wide-9 192x128, wide-10 128x128.
+  The 8 regenerated lessons/images/07-*.png files are identical to the shipped ones (PIL difference: none).
+- By hand: Step 1's table (243.2, 156.8); At work's 0.3 / (128 y^2) (dv/dw = -1/3, dw/dy = -0.9/y^2, a pixel = 1/128): 0.0029 at
+  row 242, as measured; "exactly 16" = (0.9/0.225)^2; the 4/pi average; the quad figure's eight differences and fwidths.
+- Removed in_normal from road.vert and ran it: "WARNING-Shader-OutputNotConsumed ... Vertex attribute at location 1 not consumed by
+  vertex shader" (the claim in Step 1 is true).
+- fwidth, fwidthFine and fwidthCoarse at 64, 256 and 1024: identical pictures on lavapipe (the closing box is true).
+- vk.xml: DerivativeControl is enabled by VK_VERSION_1_0 ("no feature to turn on" is true).
+- The two @mine alternatives, smoothstep(-w, w, d) and clamp(0.5 - d / w, 0, 1): 6 of 6 each (true).
+- shader-specs/lesson07.spec and shadertool's Symmetric and MeanRange code compared with the @tests wording: they match (red channel,
+  tolerance 4; mean 0.15-0.26, which is a radius 12.6 % small to 15.1 % large).
+- Learner mistakes, run against the spec (results in finding 1).
+- Rendered the 5 figures and all 11 page images.
+- Fixits: 05a verified (see the Lesson 05 review; "signal 11" reproduced). 07a: verify_fixits.sh gives "ok"; broken/fixed outputs are
+  identical to the bundle's. Removing noperspective from floor.frag alone gives "3 of 3 passing"; from floor.vert alone, "0 of 3"
+  (the answer's claim is true).
+- Looked up: Lesson 02 Steps 5 and 8, Lesson 03 Steps 4 and 5 and its promise about w, Lesson 04 Steps 1, 3 and 4, Lessons 08, 12,
+  22, 29, 33 and 43, and maths day M6 (it does give the 1/w formula).
+
+Findings
+
+1. G  shader-specs/lesson07.spec; Steps 10 and 11 (lesson.md 245, 293, 332). With the spec as shipped, these all pass 6 of 6:
+   - m1: Step 11's answer with Step 9's coordinate (`gl_FragCoord.xy / pc.u_resolution - 0.5`), an oval on any picture that is not
+     square;
+   - m2: `1.0 - smoothstep(-0.005, 0.005, d) + 0.0 * w`, the fixed band with a dead fwidth;
+   - m3: `smoothstep(-4.0 * w, 4.0 * w, d)`, an 8-pixel band;
+   - m4: `smoothstep(0.0, w, d)`, a band off-centre by half a pixel.
+   The @outcome promises "edge about one pixel wide at any picture size" and the task says "round on a picture of any shape". The check
+   "The edge width comes from a hardware derivative" proves only that OpFwidth appears, and Step 10's @seen admits nothing it does is
+   checked. Fix, if shadertool allows: a second render at a non-square size (e.g. a second spec, or `render size 384 256` with a
+   pixel just outside the radius sideways, such as (192+70, 128) black), and two pixels straddling the edge on a horizontal line
+   (e.g. at 256: (128+64-2, 128) near white and (128+64+1, 128) near black), so that bands much wider than one pixel fail. If the tool
+   cannot do it, say on the page plainly that the checks do not measure roundness or edge width.
+
+2. G  renders/ has no make.out (nor does 08's). Every number in Steps 1 to 4 and 7 comes from measure.py's output, but the bundle keeps
+   no copy of a run, so a reviewer cannot check a quoted number against a recorded one without rerunning (I did, and all match).
+   Fix: have make.sh tee its output to renders/make.out, and cite it the way engine lessons cite sim/.
+
+3. S  lesson.md lines 39 and 80. The page's road.vert and checks.frag blocks start with "// road.vert" and "// checks.frag", which are
+   not in renders/road.vert or renders/checks.frag. Everything else is identical. Put the line in the files (or label the blocks
+   another way), so that the block is the file (maintainer rule 2).
+
+4. S  lesson.md line 311 (Step 11 why). "one pixel in all" against Step 7's measured 1.00 to 1.44 pixels and the Going deeper's 1.41 at
+   45 degrees. A careful reader sees two different answers. Fix: "about one pixel in all (one where the edge runs across or down, up to
+   1.41 at 45 degrees, Step 7)".
+
+5. S  lesson.md line 159. "the coarse rule, P0's two differences for all four". I could not check this against the specification's
+   wording here (the installed registry has validusage.json, not the spec text), and lavapipe gives the same picture for fine and
+   coarse, so this machine cannot show it. If it is quoted from the spec, quote it. If not, say "one pair of differences for the
+   whole quad (which pair is the device's choice; the figure shows P0's)".
+
+6. S  lesson.md lines 368-374 (Going deeper). VK_KHR_shader_quad_control is not in this machine's registry (vk.xml 1.3.275 has no such
+   extension), and nothing on the page was run with it. glslang 15.1 does compile `#extension GL_EXT_shader_quad_control : require` /
+   `layout(quad_derivatives) in;` (I checked). maintainer rule 7: add "(newer than the Vulkan 1.3.275 installed here; not run in this
+   course)".
+
+7. S  diagrams.py line 106 (figure "band"). The y-axis label reads "inside, the coverage", which reads oddly. The x-axis has no label,
+   though the step text says the graph is "against d, measured in pixels". Fix: y label "coverage"; x label "d, in pixels: inside
+   <- -> outside".
+
+8. S  Steps 9-11 "What you see now". The terminal blocks drop each FAILED check's "Why this matters" and "Hint" lines, which are in
+   sim/step-9.txt and step-10.txt. They are shortened, not pasted whole. Either paste them whole or mark the cut ("...").
+
+Not findings (checked and right): the noperspective explanation and picture; gl_FragCoord.z/.w; helpers (the claim the software GPU
+cannot show is said plainly); the Step 6 derivative rule and textureLod/textureGrad; the closing "What was measured, and on what" box.

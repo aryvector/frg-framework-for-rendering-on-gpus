@@ -1,0 +1,69 @@
+REVIEW1 of Lesson 122 "Intersection shaders" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the variants (the five runs of "never written" included), the reference app, the README,
+the spec, the figures and both fixits agree with the page. Two of its three quotations "from the specification" are
+not in the 1.3.275 specification sources: the sentence on hit attributes at the time of the report, and "legal but
+may result in unpredictable closest hit results". Step 7's reason for writing the normal before the report rests on
+the first of them, unmeasured. The third quotation is right, as is the VUID. Smaller points follow. 3 E, 0 G, 5 S.
+
+What I ran
+- Read lesson.md, the built page (text, and the figures boxes, roots, small and route), apps/lesson122 (README.md,
+  expected.spec and the four shaders), reference_apps/lesson122/main.cpp against answer/main.cpp (identical apart from
+  the markers), and a diff against reference_apps/lesson121/main.cpp. Also renders/make.sh, make.out, words.out,
+  variants.py, variants.out, and sim/.
+- Every number against make.out (21 lines) and variants.out: 672, 122, 550, 491, 414 and 0, (18, 16) rgb(95, 21, 21),
+  and (18, 16) rgb(57, 13, 13) in all five runs of "never written" (variants.out lines 59, 99, 139, 179, 219).
+- validusage.json: VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-04736. The quoted words "must have been created with
+  VK_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP_KHR" are exact.
+- The 1.3.275 spec sources (/tmp/work-0/vkdocs-1.3.275, every .adoc, whitespace collapsed before searching) for
+  the three quotations. Found: shaders.adoc:2160 "An intersection shader for a primitive is executed whenever its
+  axis-aligned bounding box is hit by a ray." Not found: "The generated intersection candidate includes", "HitAttributeKHR storage class at the
+  time", "legal but", "unpredictable". The only files that contain them are lesson.md, the built page and
+  site-search.js. A web search for the second found nothing either.
+- What the sources do say: shaders.adoc:2172-2174 ("An intersection shader communicates with any-hit and closest
+  shaders by generating attribute values that they can read."), interfaces.adoc:611-613 (the hit attribute
+  structure must be the same in the intersection and the closest hit), raytraversal.adoc:537-545 and 562-571.
+- Rendered boxes, roots, small and route with playwright. Nothing is drawn over text. Ray B passes the sphere: the
+  line x + y = 290 is 84.9 from the centre, radius 70.
+- verify_fixits.sh 121a (the warm-up) and then 122a (the lesson's own): both ok, broken.txt byte-identical before and
+  after.
+
+Findings
+
+1. E  lesson.md:41-43 (Step 1): "the specification: "The generated intersection candidate includes the values stored in
+   variables with the HitAttributeKHR storage class at the time OpReportIntersectionKHR is executed."" The sentence is
+   not in the Vulkan 1.3.275 specification sources (searched as above). It may come from the SPIR-V or GLSL ray tracing
+   extension texts, which are not on this machine, so it cannot be checked here. Fix: quote what is there,
+   shaders.adoc's "An intersection shader communicates with any-hit and closest shaders by generating attribute values
+   that they can read." Make the timing true by measuring it (finding 3).
+
+2. E  lesson.md:96-99 (Step 4): "the specification calls reporting outside the box "legal but may result in
+   unpredictable closest hit results"". Not in the 1.3.275 sources. Fix: say what was measured. With boxes at 60 per
+   cent, the shader reported the sphere's surface in front of the box, and those hits were drawn as reported: (18, 16)
+   kept rgb(206, 46, 46), the colour of the frame as given (make.out lines 3 and 15). Drop the quotation.
+
+3. E  lesson.md:148 (Step 7 why): "the normal before reportIntersectionEXT | the candidate carries the hit attribute as
+   it is when the report is made". This rests on the quotation of finding 1, and nothing on the page measures it.
+   "Never written" shows only that an unwritten attribute is garbage. Fix: measure a fourth shader variant, the normal
+   written after reportIntersectionEXT, in measure122.cpp. Say what this GPU did, and say plainly that the rule's own
+   text is in the SPIR-V extension, not checked here.
+
+4. S  lesson.md:147 (Step 7 why): "the nearer root, `-b - sqrt(disc)`". The root is (-b - sqrt(disc)) / a, as the
+   figure and the shader have it. Fix: write it whole.
+
+5. S  lesson.md:33 (Step 1): "the hardware itself worked out where a ray meets each one", and "The hardware knows only
+   the box". The course's GPU is lavapipe, a CPU implementation. Fix: "Vulkan itself" or "the implementation".
+
+6. S  fixits/122a/page.md hint 2: "which is Step 4's mistake". Step 4 measured boxes at 60 per cent of the radius; the
+   colleague's are at 50. Fix: "the mistake Step 4 measured, smaller still".
+
+7. S  lesson.md:63 (Step 2) and 161-165 (Step 8): Step 8 item 1 takes out "the arrow, bottom and TurnAndMove" and keeps
+   build without naming it. Item 3 then says "`build` the bottom level". Fix: item 1 "keep `build`; take out the
+   arrow, `bottom` and `TurnAndMove`".
+
+8. S  apps/lesson122/README.md, "Reading a failure": the row "stage 5, 3 of 4: (35, 36) the sky's colour | the boxes
+   smaller than the spheres". The variant measured is 60 per cent of the radius. The page says so; the README does not.
+   Fix: "the boxes at 60 per cent of the radius (smaller than the spheres)".
+
+Test-process safety: not applicable. RunApps runs the app in a process of its own, and the measure program runs each
+case, and the twenty "never written" frames, in a process of its own.

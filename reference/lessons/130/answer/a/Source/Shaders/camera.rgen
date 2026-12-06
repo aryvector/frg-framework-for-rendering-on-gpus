@@ -1,0 +1,35 @@
+//@@ step 10
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+// Mirrors: one ray a pixel, from the camera. What it meets decides which shader runs: the sky's miss record, or the
+// hit record its instance's binding table offset chooses. Whatever runs leaves the colour in the payload.
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D picture;
+
+struct Ray
+{
+    vec3 colour;   // what the ray saw: written by the shader that ran for it
+    uint depth;    // how many mirror rays came before this one: 0 for the camera's
+};
+layout(location = 0) rayPayloadEXT Ray ray;
+
+const vec3  kEye    = vec3(0.0, 1.35, 5.4);
+const vec3  kLookAt = vec3(0.0, 0.55, 0.0);
+const float kTan    = 0.42;   // the tangent of half the vertical angle of view
+
+void main()
+{
+    const ivec2 pixel   = ivec2(gl_LaunchIDEXT.xy);
+    const vec2  size    = vec2(gl_LaunchSizeEXT.xy);
+    const vec2  screen  = (vec2(pixel) + 0.5) / size * 2.0 - 1.0;
+    const vec3  forward = normalize(kLookAt - kEye);
+    const vec3  right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up      = cross(right, forward);
+    const vec3  dir     = normalize(forward + screen.x * kTan * size.x / size.y * right - screen.y * kTan * up);
+
+    ray.depth = 0u;
+    traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 0, 0, 0, kEye, 0.001, dir, 100.0, 0);
+    imageStore(picture, pixel, vec4(ray.colour, 1.0));
+}
+//@@ end

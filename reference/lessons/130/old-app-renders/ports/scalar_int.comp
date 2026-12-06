@@ -1,0 +1,51 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// A polished floor reflecting an upright arrow and the sky. The camera ray finds the surface; on
+// the floor, a reflection ray asks what the floor sees in the mirror direction, and Fresnel says
+// how much of it shows.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+struct Hit { bool found; vec3 p; uint object; uint geom; };
+Hit Trace(vec3 o, float tmin, vec3 d) {
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, o, tmin, d, 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  Hit h; h.found = rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+  h.p = o; h.object = 0u; h.geom = 0u;
+  if (!h.found) return h;                          // no committed hit: reading its values is undefined behaviour
+  h.p = o + d * rayQueryGetIntersectionTEXT(q, true);
+  h.object = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true);
+  h.geom = rayQueryGetIntersectionGeometryIndexEXT(q, true);
+  return h;
+}
+vec3 Sky(vec3 d) { return mix(vec3(0.85, 0.75, 0.6), vec3(0.2, 0.35, 0.7), clamp(d.z * 0.5 + 0.5, 0.0, 1.0)); }   // z is up
+vec3 Arrow(uint geom) { return geom == 0u ? vec3(0.9, 0.2, 0.2) : vec3(0.9, 0.8, 0.2); }
+float Off1(float p, float n) {
+  if (abs(p) < 1.0 / 32.0) return p + n / 65536.0;
+  int of = int(256.0 * n);
+  int b = floatBitsToInt(p);
+  return intBitsToFloat(p < 0.0 ? b - of : b + of);
+}
+vec3 OffsetRayOrigin(vec3 p, vec3 n) { return vec3(Off1(p.x, n.x), Off1(p.y, n.y), Off1(p.z, n.z)); }
+void main() {
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy); ivec2 size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  vec2 p = (vec2(px) + 0.5) / vec2(size) * 2.0 - 1.0;
+  vec3 eye = vec3(0.0, -2.4, 0.6), forward = normalize(vec3(0.0, 0.0, -0.4) - eye);
+  vec3 right = normalize(cross(forward, vec3(0.0, 0.0, 1.0))), up = cross(right, forward);
+  vec3 dir = normalize(forward + (p.x * right - p.y * up) * 0.57735027);
+  Hit h = Trace(eye, 0.001, dir);
+  vec3 colour;
+  if (!h.found) colour = Sky(dir);
+  else if (h.object == 1u) colour = Arrow(h.geom);
+  else {
+    vec3 n = vec3(0.0, 0.0, 1.0);
+    vec3 r = reflect(dir, n);                                               // the incoming direction, mirrored
+    Hit rh = Trace(OffsetRayOrigin(h.p, n), 0.0, r);                        // Lesson 129's offset origin, tmin 0
+    vec3 seen = !rh.found ? Sky(r) : rh.object == 1u ? Arrow(rh.geom) : vec3(0.1);   // the floor seeing itself: dark
+    float F = 0.3 + 0.7 * pow(1.0 - max(dot(-dir, n), 0.0), 5.0);          // Schlick, F0 = 0.3 (Lesson 38)
+    colour = mix(vec3(0.1), seen, F);                                       // a dark, polished floor
+  }
+  imageStore(frame, px, vec4(colour, 1.0));
+}

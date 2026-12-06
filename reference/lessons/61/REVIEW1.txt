@@ -1,0 +1,135 @@
+REVIEW1 of Lesson 61 "Secondary command buffers and inherited queries" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the VUIDs and their quoted words, the counts and the answer agree with make.out, words.out,
+validusage.json and the tests. Found: the samples rule cites 06035 for depth and stencil attachments, whose VUIDs are
+06036 and 06037; a rendering-flags rule (06026) the "every way" check does not have; seven of the 22 caught mutations
+crash the shared test process (and two tests are built so that a plausible mistake must crash it), which the page
+calls "caught"; a REQUIRE inside std::thread; a @seen that contradicts its own count; no diagram for the two {think}
+steps; and smaller wording points.
+
+What I ran
+- Read lesson.md, the built page (as text, and its three figures in chromium), diagrams.py, renders/make.out (51
+  lines), make.sh, words.out, mutations.py, mutations.out (23 mutations counted: 22 caught, 1 missed), sim/summary.json
+  and step texts, answer/src/Secondary.cpp, frg/include/frg/Secondary.hpp, frg/tests/Test61Secondary.cpp, TestMain.cpp
+  and TestEngine.sh (one process once nothing is stubbed).
+- validusage.json for every VUID on the page and in the answer, and for 06026, 06036, 06037, 00100 and
+  commandBufferCount-arraylength; Vulkan-Docs 1.3.275 (cmdbuffers.adoc) for the two sentences quoted in Step 4.
+- Cross-references: Lesson 15 (AllocateSecondary, Step 13), Lesson 21 (dynamic rendering), Lesson 59
+  (CommandBuffer::Begin), Lesson 60 (pools), Lesson 62 (the promise: "Lesson 58's picture again ... done the way real
+  code does them").
+- The REQUIRE-in-a-thread behaviour with the course's doctest.h (scratch /tmp/work-0/rev60/thr/t.cpp: SIGABRT, the
+  next test skipped, exit 134).
+- Fixit 60a (the warm-up) and 61a (its own): page.md, broken.txt, fixed/, the course's files; verify_fixits.sh (line
+  appended below).
+
+Findings
+
+1. E  Wrong VUID for depth and stencil samples. lesson.md Step 9 write 5 (line 179) "The samples, when the primary has
+   any attachment at all and they differ (pNext-06035)"; Secondary.hpp ValidateSecondaryInRendering "the samples, when
+   the primary has any attachment (pNext-06035)"; answer Secondary.cpp lines 85-91 (anyAttachment includes depth and
+   stencil, message always "(VUID-vkCmdExecuteCommands-pNext-06035)"). validusage.json: 06035 is about "an element of
+   the VkRenderingInfo::pColorAttachments" with an image view; a depth attachment's sample count is 06036
+   ("VkRenderingInfo::pDepthAttachment->imageView ... rasterizationSamples must be equal to the sample count used to
+   create that image view"), stencil's 06037. A depth-only rendering with a samples mismatch gets a message naming a
+   VUID that does not apply. No test covers it (test "Depth, stencil, samples..." uses a primary with a colour
+   attachment). Fix: name 06035 when a colour format is not UNDEFINED, else 06036 for depth, 06037 for stencil (or list
+   the ones that apply); the header, Step 9 and the @why "the rule speaks of the attachments' sample count" with it; a
+   test with a depth-only primary.
+
+2. G  Secondary.hpp: "Every way a secondary ... disagrees with the rendering it is to run in". VUID-vkCmdExecuteCommands-
+   flags-06026: the inheritance info's flags "must be equal to the VkRenderingInfo::flags parameter to
+   vkCmdBeginRendering, excluding VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT". MakeInheritanceRendering always
+   leaves flags 0, and the check only looks at the CONTENTS bit, so a primary rendering begun with SUSPENDING or
+   RESUMING passes the check and draws 06026. Fix: either say in the header and Step 2/9 that renderings with other
+   flags are out of scope (and that 06026 is not checked), or add the flags to InheritedRendering and compare them.
+
+3. E  Test-process safety, by test design: Test61Secondary.cpp lines 197-204, "Executing no secondaries is refused".
+   ExecuteSecondaries is called with a made-up primary handle, Fake<VkCommandBuffer>(0x61). A learner who forgets the
+   empty check calls vkCmdExecuteCommands on that handle: the loader dereferences it and the process dies.
+   mutations.out "execute: empty allowed": "9 of 18 passing" with one FAILED line, so eight tests never ran. Fix: use a
+   real primary (a kit's AllocatePrimary, begun) so the mistake is a validation error (commandBufferCount-arraylength)
+   the test can see, or run the call only after `REQUIRE_FALSE` has been decided some other way.
+
+4. E  Test-process safety, by test design: Test61Secondary.cpp lines 149-152, the depthOnly case of "Depth, stencil,
+   samples and viewMask ...": the primary has one colour format and the secondary none. A learner who pairs the formats
+   without the count check (the mistake the test before it names), looping over the primary's attachments as the
+   answer does, reads `secondary.colorFormats[0]` of an empty vector. mutations.out "check: count not checked" (the
+   reference's check replaced by `if (false)`, its loop unchanged): "5 of 18 passing", FAILED lines for the count test
+   and for this one, and the rest never ran. Fix: in that case give the secondary the same one colour format as the
+   primary plus the depth format, and expect no message (the depth the primary lacks is still not compared), so the
+   count test (lines 102-111) is the only one that probes a count difference,
+   and there the secondary has the longer list, so a loop over the primary's attachments stays inside both.
+
+5. E  Test-process safety: five more of the 22 "caught" mutations end the run rather than fail a test
+   (mutations.out): "rendering: formats pointer lost", "rendering: samples lost", "info: rendering not chained",
+   "begin: rendering not passed" (no "passing" line at all: the process died before its summary) and "begin: no
+   RENDER_PASS_CONTINUE" ("10 of 18", one FAILED line). Each is a structure the layer or lavapipe then reads wrongly
+   inside the shared process (a null format array with count 1, rasterizationSamples 0, a secondary begun with no
+   rendering info drawing a clear). These are exactly the mistakes Steps 7 and 8 invite. Fix: check the begin-info the
+   learner's BeginSecondary builds before anything is recorded or executed (a test that calls BeginSecondary on a
+   secondary and then inspects it is not possible through Vulkan, so: test MakeInheritanceRendering/MakeInheritanceInfo
+   output for these exact fields first, and in the GPU tests REQUIRE the structure checks of the first two tests to have
+   passed, e.g. by calling the two Make functions and REQUIRE-ing the fields before recording). At the least, state on
+   the page which mistakes crash the run, and that the crash is not memory written out of bounds, which is what
+   TestEngine.sh then prints.
+
+6. E  lesson.md lines 254-256: "Of 23 small changes ..., 22 were caught by these tests". Seven of the 22 (findings 3 to
+   5) were caught by crashing the run; mutations.py counts a run that printed no "passing" line ("?") as caught. Say
+   "15 failed a test, 7 crashed the run, 1 missed", or fix the tests and rerun.
+
+7. E  Test-process safety: Test61Secondary.cpp lines 310-311: ClearingSecondary (lines 259-274) uses REQUIRE and
+   REQUIRE_MESSAGE, and the test calls it from two std::threads. A failing REQUIRE in a std::thread terminates the
+   process (measured, see What I ran): a BeginSecondary that returns an error on one thread ends the whole run with
+   SIGABRT. Fix: return the Result (or an error string) from the thread and REQUIRE it on the main thread after join().
+
+8. E  lesson.md line 163 (Step 8 @seen), shown under "2 of 14 passing. No new test passes at this step.": "None of the
+   tests passes yet at this step". Two tests pass (Step 7's). Fix: "None of the tests of BeginSecondary passes yet: the
+   four that begin a secondary also run it ...".
+
+9. G  Steps 9 and 10 are {think} steps with no figure (diagrams.py has route, nesting, inherited). Step 9 is an ordered
+   decision list with one early stop (count differs, no pairing) and two guards (UNDEFINED, any attachment); Step 10 has
+   a stop after 00101 and a bit test. the maintainer rules asks for a diagram where there is logic to picture. Fix: a flow for each,
+   or one table-like figure of the checks in order with their guards and VUIDs.
+
+10. S  lesson.md lines 65-66: "A mismatch is checked only where the primary has something to compare: an attachment with
+   no image view, a depth format the rendering does not have." After the colon come the cases that are NOT checked; a
+   reader takes them as the cases that are. Fix: "...something to compare; not for an attachment with no image view,
+   nor for a depth format the rendering does not have."
+
+11. S  lesson.md line 59: "Each way the two can disagree, one at a time" - stencil (06030) was not measured (make.out
+   lines 5-22 have flags, count, format, depth, samples, view mask). Say "each way but stencil", or add the case.
+
+12. S  lesson.md line 82-83: '"the secondary command buffer inherits no state from the primary command buffer", except
+   what its begin-info defines' - the specification's own exception, in the next sentence, is different: "if the primary
+   command buffer is inside a render pass instance, then the render pass and subpass state is not disturbed by executing
+   secondary command buffers". The begin-info gloss is right in substance but reads as part of the quote. Fix: put the
+   gloss in a sentence of its own, or quote the real exception. Same for figure "inherited"'s caption.
+
+13. S  Figure "nesting": the two dashed arrows from the secondaries pass through the "vkCmdEndRendering, then the copy
+   out" box on their way to vkCmdExecuteCommands, so they read as entering EndRendering. Route them around the box, or
+   place the secondaries beside the Execute row.
+
+14. S  Test-process note (rule 6), by design: "ValidateSecondaryInRendering agrees with the validation layer" executes
+   three secondaries whose inheritance does not match the rendering (two colour formats, BGRA, 4 samples) inside the
+   shared process. make.out lines 5-22 and mutations.out "unchanged 18 of 18" show lavapipe and layer 1.3.275 survive
+   it; another driver need not. One comment in the test saying these are deliberate invalid executions, measured
+   harmless here, and why the agreement cannot be checked otherwise.
+
+15. S  Step 10 @why "stop after 00101": the measured run (make.out 46-49) had the layer report 00101 and 00102 for one
+   case. The page explains it; fine. But Secondary.hpp's ValidateInheritedQueries says "any query active without the
+   feature (commandBuffer-00101), then stop" with no word that the layer reports more; one clause there would keep the
+   header and the page saying the same.
+
+16. Fixits. 60a (the warm-up): broken.txt matches page.md (VUID 00040 at frame 1's BeginFrame; words 0 101 0 0); fixed/
+   Frame.hpp calls ResetFramePools for the frame's slot; hint 1 (Lesson 60, Step 2) is the right step. 61a (its own):
+   broken.txt matches page.md (ValidateSecondaryInRendering and the layer both name imageView-06028 for B8G8R8A8 told,
+   R8G8B8A8 had; pixel rgba(0, 255, 0, 255)); fixed/Pass.hpp uses targetFormat; hint 1 (Lesson 61, Step 2) is right.
+   verify_fixits.sh: see the line appended below.
+
+Checked and right: make.out lines 1, 2-4, 5-22, 23-31, 32-37, 38-39, 40-45, 46-51 as cited and described; every VUID
+and quoted phrase (06024, 06027, 06028, 06029, 06031, 06035 for colour, 00096, 00093, 00088, 08606, 00101, 00102, 00103,
+00104, 00056) against words.out/validusage.json; Step 4's two quoted sentences against cmdbuffers.adoc; "All 14 tests
+wait, for six functions", 10 without a GPU and 4 with, the agreement test skipped without the layer; sim counts 2, 2,
+7, 9, 14; every @tests row; the answer against Secondary.hpp and Steps 7 to 11; the missed mutation's explanation (an
+occlusion query has one control flag, PRECISE).
+   verify_fixits.sh, run here 8 November: 60a ok, 61a ok (61a's first attempt died with "g++: fatal error: Killed signal" under the machine's load and overwrote broken.txt/fixed.txt; rerun alone: ok, both regenerated, broken.txt identical to the earlier one apart from timestamps and handles).

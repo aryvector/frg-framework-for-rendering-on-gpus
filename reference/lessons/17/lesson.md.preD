@@ -1,0 +1,915 @@
+lesson: 17
+title: SPIR-V reflection
+emoji: 🔬
+kind: Engine
+time: about three hours, in two sittings: the warm-up and Steps 1 to 10 (the format, then cutting it into instructions and reading strings), then Steps 11 to 16 (facts, sizes, descriptors, the reflection itself, the stage check). Step 10 is a good place to stop.
+
+# Warm-up
+
+One fixit from Lesson 15, about fifteen minutes. A colleague's bounds check accepts a write it should refuse: before you
+run it, work out by hand what their check computes for an offset near the largest 64-bit number.
+
+@fixit 15a
+
+# Before you start
+
+@outcome
+A reader for SPIR-V, the compiled form of every shader: it cuts a module into its instructions, collects what they say,
+and answers the questions a pipeline needs answered. Which stage is this? What does it read from the stage before it,
+and what does it write for the next? Which buffers and images does it expect, at which set and binding, and how large
+is its push block? And a check that two stages agree, so a mismatch is a message naming a location, with the
+validation layer off as well as on, instead of wrong colours on the screen. No GPU is needed: the tests run on SPIR-V words, or on facts and results written by hand.
+
+**Time:** about three hours, in two sittings: the warm-up and Steps 1 to 10 (the format, then cutting it into
+instructions and reading strings), then Steps 11 to 16 (facts, sizes, descriptors, the reflection itself, the stage
+check). Step 10 is a good place to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two descriptions of the same bytes {background}
+
+A push block (Lesson 04) is described twice: once as a struct in C++, which fills it, and once as a block in GLSL, which
+reads it. Nothing connects the two. The shader reads bytes at the offsets it was compiled with, whatever the C++ struct
+now says:
+
+@figure drift
+
+The same is true of everything a shader expects from outside: the inputs the stage before it writes, the buffers and
+images it reads, and where each one is. Written twice, they drift apart the first time one side changes and the other
+does not. For the C++ struct against the GLSL block, as in the figure, nothing reports it. For the rest, the validation
+layer (Lesson 05) does, when it is on: it reads both shaders and the pipeline layout as the pipeline is created, and
+names the mismatch by its VUID (Step 7 shows what it says). Whether the pipeline is then created depends on the
+program's messenger (Step 7 measures both), and the layer is off in a release build. The compiled shader carries an exact description of all of it. Reading that
+description back out of the compiled code is called {{reflection|reflection|reflection,reflects,reflected|Reading what a compiled shader expects from outside (its stage, inputs, outputs, resources, push block and workgroup size) back out of its SPIR-V, so the shader is the one place it is written down.}}. With it, the shader is the one place
+these facts are written, and the framework asks it, rather than keeping a second copy that can be wrong; and it gets the
+answer with the layer off, and before any pipeline exists.
+
+## Step 2 · SPIR-V is a list of words {background}
+
+{{SPIR-V|spir-v|SPIR-V|The binary form a shader is compiled to for Vulkan: a header of five 32-bit words, then a list of instructions, each starting with its word count and its opcode.}} (Lesson 02, Step 6) is not text. It is a list of 32-bit words: a header of five, then instructions,
+one after another, until the end. Each instruction says in its first word how many words it has, so a reader can step
+from one to the next without knowing what most of them mean:
+
+@figure stream
+
+The header's five words are the magic number `0x07230203`, which marks the file as SPIR-V; the SPIR-V version; a number
+for the tool that made it; the bound, a number every id in the module is below; and a word that is 0. Here are the first
+words of the compute shader the tests use (`Test17Modules.hpp`), and what `spirv-dis --raw-id`, the SPIR-V
+disassembler that comes with the Vulkan SDK, makes of the header (`--raw-id` prints ids as numbers, `%19`, instead of
+the names it would otherwise make up from the module's OpNames):
+
+@terminal renders/make.out 1-14
+
+@terminal renders/make.out 18-22
+
+Version `0x00010600` is 1.6. The generator word holds the tool's registered number in its high 16 bits (8: Khronos's
+Glslang Reference Front End, in the SPIR-V registry) and the tool's own version in its low 16 (11). The bound is
+`0x2a`, 42: the largest id in this module is `%41`.
+
+## Step 3 · An instruction, word by word {background}
+
+The first word of an instruction holds two numbers: its {{opcode|opcode|opcode,opcodes|The number in the low 16 bits of a SPIR-V instruction's first word that says which instruction it is: 5 OpName, 15 OpEntryPoint, 71 OpDecorate, 59 OpVariable.}}, which says what it is, in the low 16 bits, and
+its word count, in the high 16 bits. The count includes that first word:
+
+@figure word
+
+That is the whole of walking a module: read the first word, take the count, step forward by it. Two things a reader
+must not trust, because the file may come from anywhere, damaged or made by hand:
+
+- **A count of 0.** Stepping forward by 0 never [[moves]] on, and the loop runs for ever on a file someone handed you. A
+  hang is far harder to find than an error message.
+- **A count larger than what is left.** A truncated file can end in an instruction that claims more words than remain;
+  reading them reads past the end of the buffer.
+
+So `SplitSpirv`, the first function of this lesson, checks the header, then cuts the words into instructions and
+refuses both. Everything after it works on instructions that are known to fit.
+
+## Step 4 · Strings {background}
+
+Names, the entry point's name and extension names are literal strings inside instructions. SPIR-V packs them four bytes
+to a word, the first character in the lowest 8 bits, and ends each with a 0 byte:
+
+@figure string
+
+A string's length decides where the next operand starts: the word after the one that holds the 0 byte. So
+`ReadSpirvString` returns the string and [[moves]] an index past it, and a string that never ends (a damaged file again)
+stops at the end of the instruction instead of reading beyond it.
+
+## Step 5 · Everything is an id, and decorations come first {background}
+
+Most instructions make something and give it a number, its {{result id|result-id|result id,result ids,id,ids|The number a SPIR-V instruction gives what it makes (a type, a constant, a variable), written %N by the disassembler; every other instruction refers to it by that number.}}, written `%19` by the
+disassembler. Other instructions refer to it by that number. One storage buffer of the compute shader is described by
+several instructions joined by ids, and the facts a pipeline needs are spread across them:
+
+@figure ids
+
+Some facts about an id are not part of what it is: its binding, its set, its location, whether it is a built-in. They
+arrive as separate instructions, {{decorations|decoration|decoration,decorations,decorated|A SPIR-V instruction (OpDecorate, OpMemberDecorate) that attaches a fact to an id or to a member of a struct: its Location, Binding, DescriptorSet, Offset, BuiltIn.}}. SPIR-V fixes the order of a module's sections, and the
+decorations come before the types and variables they are about. Here they are, in the compute shader as `spirv-dis`
+shows it, with the first of the types after them:
+
+@terminal renders/make.out 41-58
+
+So a decoration cannot be acted on when it is met: the id it is about has not been declared yet. And LocalSizeId (Step
+11) points forward to constants. The reader therefore reads the whole module once, putting each instruction's facts in
+a table by id, and only then answers questions, each a lookup. That first pass is `GatherSpirvFacts`:
+
+@figure facts
+
+## Step 6 · Sizes, and the push block {background}
+
+A push-constant range in a pipeline layout must cover the push block's bytes, so the reader works out the block's size
+from its type. Types are built from smaller types: an int or a float has a width in bits; a vector is a component type
+and a count; a matrix, a column type and a count; an array, an element type and a length; a struct, its members. The
+compiler decorates each member of a block with its Offset, and the size is where the furthest member ends:
+
+@figure block
+
+Two decorations change the arithmetic. An array's ArrayStride is the distance between its elements, which in a block is
+often more than an element's size: three `vec3` 16 bytes apart are 48 bytes, not 36. A matrix member's MatrixStride is
+the distance between its columns in the same way. `SpirvSizeOf` does all of this, recursively, from the types table.
+Matrices are taken as column-major, GLSL's default; a member decorated RowMajor is not handled, and its header says so.
+
+## Step 7 · Resources, inputs and outputs: the storage class {background}
+
+Every variable has a {{storage class|storage-class|storage class,storage classes|Where a SPIR-V variable lives and who can see it: Input and Output (the stage interface), Uniform and StorageBuffer (buffers), UniformConstant (images and samplers), PushConstant, Function (locals).}}, and the storage class says which part of the interface it is:
+
+| Storage class | Number | What it is |
+|---|---|---|
+| UniformConstant | 0 | images, samplers, textures with their samplers, acceleration structures |
+| Input | 1 | what the stage before wrote, at a location; and built-ins the GPU fills in |
+| Uniform | 2 | uniform buffers; storage buffers in older modules, decorated BufferBlock |
+| Output | 3 | what this stage writes for the next, at a location; and built-ins such as `gl_Position` |
+| Function | 7 | a function's local variables: not part of the interface at all |
+| PushConstant | 9 | the push block |
+| StorageBuffer | 12 | storage buffers |
+
+A resource the pipeline must provide is a {{descriptor|descriptor|descriptor,descriptors|A small record that tells a shader where one resource is (a buffer, an image, a sampler), found by the shader at a set number and a binding number.}}: a record that tells the shader where one buffer or image is,
+found by its set and binding numbers. Its type, the `VkDescriptorType` a [[layout]] must declare, comes from the storage
+class and, for UniformConstant, from the variable's type: `SpirvDescriptorType` decides it.
+
+Inputs and outputs are matched between stages by location (Lesson 03, Step 3), and their width is the vector's
+component count. Built-ins such as `gl_Position` have no Location decoration, and are not part of that matching. Every
+input needs an output at its location, of the same width, in the stage before: `ValidateStageInterface` checks that,
+for stages such as vertex to fragment. (When the device enables the `maintenance4` feature, core in Vulkan 1.3 but
+still a feature to enable, an output wider than its input is allowed too; this check asks for equal widths, the
+stricter rule.) An output nothing reads is legal, and is not reported:
+
+@figure interface
+
+The validation layer checks the same rules when it is on. Here is what it says on this machine (`renders/iface/` in the
+maintainer's measurements; its first two lines say which layer and which GPU) for the same kinds of case as the figure
+(its locations differ), one pipeline each. This program's messenger returns `VK_FALSE`, which lets the call go on to
+the driver ([Lesson 10](lesson:10#step-5)), so every pipeline here is still created: the layer reports, and does not refuse.
+Location 0 Component 3 is the fourth component of location 0, the one a `vec3` does not write:
+
+@terminal renders/make.out 103-129
+
+and with `maintenance4` enabled, the last case is silent:
+
+@terminal renders/make.out 145-148
+
+A [[layout]] that disagrees with a shader's resources is reported the same way, by its own VUID:
+
+@terminal renders/make.out 130-144
+
+The same program again, its messenger now returning `VK_TRUE`, as the tests' messenger does: for every case the layer
+reports, layer 1.4.357 now stops the call itself, and no pipeline is made (this run prints only each message's VUID):
+
+@terminal renders/make.out 153-172
+
+# Part 2 · Where the code goes
+
+## Step 8 · One file {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Shaders/SpirvReflection.cpp` (new) | the whole reader, in the order the steps write it | 9 to 15 |
+
+`SpirvReflection.hpp` declares all of it, and the small types it uses: `SpirvInstruction`, `SpirvType`,
+`SpirvVariable` and `SpirvFacts`. They are in the [[Shaders]] module, so the file's definitions go inside
+`namespace FRG::Shaders { ... }`, with a `using namespace FRG::Core;` line above it, for `Result`, `Error` and
+`ErrorCode` ([Lesson 10](lesson:10)), which are Core's; `frg/src/README.md` shows the pattern. Run `TestEngine.bat 17` (Linux: `./TestEngine.sh 17`)
+before writing anything. All 37
+wait, each for the first function it needs (the first test is shown here), and the functions to write come after the
+results:
+
+@terminal sim/step-0.txt 3-6
+
+@terminal sim/step-0.txt 80-94
+
+That output is from Linux. On Windows you run `TestEngine.bat 17`, and MSVC prints the parameter types in its own
+words: `size_t`, `unsigned long` above, is not `unsigned long` there. MSVC's output was not checked here.
+
+None of the 37 needs a GPU. The tests build modules by hand, or read three real ones compiled with `glslangValidator`
+from the GLSL shown in `Test17Modules.hpp`; the size, descriptor and stage tests write their facts and results by hand.
+
+# Part 3 · Build it
+
+## Step 9 · Cutting a module into instructions {think} `Result<std::vector<SpirvInstruction>> SplitSpirv(std::span<const uint32_t> module);`
+
+@job
+`SplitSpirv` checks a module's header and cuts the words after it into instructions: for each, its opcode and its
+words, the first word included, in the order of the module. A module that is not SPIR-V, or is damaged, is refused as
+`ErrorCode::InvalidSpirv`: one too short for the header, one whose first word is not the magic number, one with an
+instruction of 0 words, and one whose last instruction runs past the end. It goes in
+`frg/src/Shaders/SpirvReflection.cpp`, which is new.
+
+@idea
+1. **Is there a header at all?** The header is five words (Step 2). A module with fewer cannot be SPIR-V, and an empty
+   one has no word 0 to read: reading it is undefined behaviour. So the size is checked before any word is read. A
+   refusal is an `Error` ([Lesson 10](lesson:10)), made from an error code and a message; returned from a function
+   whose result is a `Result`, it becomes that result's error.
+2. **Is it SPIR-V?** Word 0 must be the magic number `0x07230203`. It is the only thing that tells SPIR-V from any other
+   file: without the check, a text file would be cut into "instructions" and read as nonsense, with confidence.
+3. **Walk the instructions, from word 5.** This is Step 3's walk: read the first word of an instruction, take its count
+   (the high 16 bits) and its opcode (the low 16 bits), step forward by the count. All the walk needs to remember is a
+   position, the index of the word it is at.
+4. **Refuse the two counts that cannot be followed, before following them.** A count of 0 never [[moves]] on: the walk
+   would loop for ever on a file someone handed you. A count larger than the words that are left would read past the
+   end of the module. Both are refused, and each message ends with the word's index, so whoever opens the file in a hex
+   viewer knows where to look. "Larger than what is left" is the count compared with the size less the position, not
+   the position plus the count compared with the size: it is [Lesson 15](lesson:15#step-2)'s habit (compare with what
+   is left, so no sum can wrap), kept here even though, with the position always below the size, nothing could wrap.
+5. **Keep a [[view]], not a copy.** An instruction is its opcode and a `std::span` over its words, made with the module's
+   `subspan` (a [[view]] of part of it): nothing is copied, so the module must outlive the instructions. Every
+   instruction kept is now known to lie inside the module, and that is all the later steps may assume.
+
+@figure split
+
+@plan
+1. In `SpirvReflection.cpp`, `SplitSpirv`: if the module has fewer than five words, return an `Error` of
+   `ErrorCode::InvalidSpirv` with the message `"fewer than five words: too short for a SPIR-V header"`.
+2. If word 0 is not `0x07230203`, return `ErrorCode::InvalidSpirv` with
+   `"the first word is not the SPIR-V magic number 0x07230203"`.
+3. Make an empty list of `SpirvInstruction`s, and a position at word 5.
+4. While the position is inside the module: from the word at the position, take its high 16 bits as the word count and
+   its low 16 bits as the opcode, each as a `uint16_t`.
+5. If the count is 0, return `ErrorCode::InvalidSpirv` with `"an instruction with a word count of 0, at word "`
+   followed by the position, made text with `std::to_string()`.
+6. If the count is larger than the number of words left (the module's size less the position), return
+   `ErrorCode::InvalidSpirv` with `"an instruction runs past the end of the module, at word "` followed by the
+   position.
+7. Append a `SpirvInstruction` of the opcode and the module's `subspan()` from the position, as many words as the
+   count. Move the position on by the count.
+8. When the loop ends, return the list.
+
+@rules
+fewer than five words: `ErrorCode::InvalidSpirv`, before any word is read | an empty module has no word 0, and the header is five words (Step 2). "A module too short to hold a header is rejected" passes an empty module and a two-word one whose first word is the magic number, and expects both refused; a check of fewer than two words lets the two-word one through, and is caught.
+word 0 not `0x07230203`: `ErrorCode::InvalidSpirv` | the magic number is the header's rule (Step 2). "A module not starting with the SPIR-V magic number is rejected" changes word 0 and expects that code, the code itself.
+the instructions start at word 5, and a header with nothing after it is a module of no instructions | Step 2: the header is words 0 to 4. "A header with no instructions is a module of no instructions" expects success and an empty list; a walk that starts at word 4 reads the header's last word, 0, as a count of 0, and is caught.
+the count is the first word's high 16 bits, the opcode its low 16, and the count includes the first word | Step 3, and the header's "What must hold". "A well-formed stream is cut into its instructions" cuts instructions of 1, 3 and 2 words and checks each opcode and count; "A real module is cut into instructions that cover every word after the header" checks the counts add up to the size less the five header words, and that the first is OpCapability (17). A count taken as operands only steps one word too far each time, and is caught.
+a count of 0: `ErrorCode::InvalidSpirv` | stepping forward by 0 never ends. "An instruction claiming zero length is rejected rather than followed" expects a refusal; a walk that takes a count of 0 as the end of the module and returns what it has is caught too.
+a count larger than the words left: `ErrorCode::InvalidSpirv` | the words it claims are not there. In "An instruction running past the end of the module is rejected" the only instruction claims 50 words; without the check it is caught.
+each instruction's words are a [[view]] into the module: from its first word, as many as its count | the header's `SpirvInstruction`: its first word holds the count and the opcode, and its size is the count. "A well-formed stream is cut into its instructions" checks that the second instruction's words start at word 6 of the module itself, and that its word 1 is 7; a [[view]] that leaves out the first word is caught.
+
+@checks
+
+@hint
+`std::span` gives you `size()`, `operator[]` and `subspan(offset, count)`. Hold the position in a `size_t at`. A
+`SpirvInstruction` is built from the opcode and the span, in that order, and its `opcode` is a `uint16_t`: the
+`module[at] & 0xFFFF` you compute is a `uint32_t`, and narrowing it inside braces is ill-formed C++. g++ 13 only warns
+(`-Wnarrowing`, checked); MSVC refuses it (not checked here). So `static_cast<uint16_t>` the opcode (and the count
+too, for tidiness). `std::to_string(at)` puts the word number in the message. The messages are for a person: no test
+reads them.
+
+@pseudo
+if module.size() < 5:
+    return Error(InvalidSpirv, "fewer than five words: ...")
+if module[0] != 0x07230203:
+    return Error(InvalidSpirv, "the first word is not the SPIR-V ...")
+instructions = empty;  at = 5
+while at < module.size():
+    wordCount = module[at] >> 16;  opcode = module[at] & 0xFFFF
+    if wordCount == 0:
+        return Error(InvalidSpirv,
+            "an instruction with a word count of 0, at word " + at)
+    if wordCount > module.size() - at:
+        return Error(InvalidSpirv,
+            "an instruction runs past the end of the module, at word " + at)
+    append { opcode, module.subspan(at, wordCount) }
+    at = at + wordCount
+return instructions
+
+@mine
+
+@seen Seven: everything about the header, the counts and a real module cut whole.
+
+## Step 10 · Reading a string {quick} `std::string ReadSpirvString(std::span<const uint32_t> words, size_t& at);`
+
+@job
+`ReadSpirvString(words, at)` reads the literal string that starts at word `at`: bytes packed four to a word, the first
+in the lowest 8 bits, ended by a 0 byte (Step 4). It returns the string, and leaves `at` at the first word after it,
+where the next operand starts. A string with no 0 byte stops at the end of `words`.
+
+@idea
+1. **One word at a time, [[moving]] the caller's own index.** `at` is taken by reference, and the loop over the words [[moves]]
+   that very index. So when the function returns, the caller knows where the string ended: an entry point's interface
+   ids, for one, start right after its name.
+2. **Inside each word, four bytes, the lowest first.** Step 4's packing: byte b of a word is the word shifted right by
+   8 times b, keeping the low 8 bits, for b from 0 to 3.
+3. **The 0 byte ends the string, and its word is the string's last.** Whichever of the four bytes the 0 is in, the next
+   operand starts in the next word: [[move]] the index past this word, then return what was read.
+4. **Running out of words is the only other way out.** A damaged string with no 0 byte must stop at the end of the
+   words it was given, which is the end of its instruction, and not read beyond. The index is then the number of words.
+
+@plan
+1. `ReadSpirvString`: start an empty `std::string`.
+2. Loop while the index is below the number of words, [[moving]] the index on by one at the end of each word.
+3. Inside, for each byte from 0 to 3: take that byte of the word at the index (byte 0 is the lowest 8 bits), as a
+   `char`.
+4. If it is 0, [[move]] the index on by one (past this word) and return the string. Otherwise append it.
+5. If the loop runs out of words, return what was read.
+
+@rules
+the lowest byte first: byte b of a word is the word shifted right by 8 times b, low 8 bits | Step 4: SPIR-V packs strings that way. "A string is read four bytes to a word, the lowest byte first" reads `"main"` from the word `0x6e69616d`; reading the highest byte first gives `"niam"`, and is caught.
+on the 0 byte, `at` [[moves]] past its word, whichever byte the 0 is in | the next operand starts in the next word. The tests read `"ab"` from word 1 and expect `at` 2; `"abcde"` from word 0, `at` 2; and `"main"` followed by a whole word of zeros, `at` 2. [[Moving]] on only when the 0 is not the word's first byte (the bug [Lesson 19](lesson:19)'s warm-up asks you to find) is caught.
+no 0 byte: stop at the end of `words`, with `at` equal to its size, and return what was read | the header says so: a damaged string must not be read past its instruction. "A string with no 0 byte stops at the end of the words" gives four letters and no 0, and expects them and `at` 1; a loop that stops one word early returns nothing, and is caught.
+
+@checks
+
+@hint
+A `for` loop that [[moves]] `at` itself, with no variable of its own, leaves `at` at `words.size()` when it runs out. Cast
+each byte to `char` before you append it: `(words[at] >> (8 * byte)) & 0xFFu` is a `uint32_t`.
+
+@pseudo
+text = empty string
+while at < words.size():
+    for byte = 0, 1, 2, 3:
+        c = (words[at] >> (8 * byte)) & 0xFF
+        if c == 0:
+            at = at + 1                  (the word after the string)
+            return text
+        append c to text
+    at = at + 1
+return text                              (no 0 byte: at == words.size())
+
+@mine
+
+@seen Ten: the three string tests.
+
+## Step 11 · One pass, every fact by id {think} `SpirvFacts GatherSpirvFacts(std::span<const SpirvInstruction> instructions);`
+
+@job
+`GatherSpirvFacts` reads every instruction once and keeps what it says in a `SpirvFacts` (Step 5): the stage and the
+entry point's name, the compute local size, and, by result id, the names, the decorations, the member decorations
+Offset and MatrixStride, the constants, the variables and the types. An instruction too short for the words it should
+have is skipped. Nothing fails: what the module does not say is left at its default.
+
+@idea
+1. **Collect first, ask later.** Step 5's reason: a decoration arrives before the id it is about is declared, and
+   LocalSizeId points forward to constants. So this pass only collects, into tables by result id, and every question
+   later (Steps 12 to 14) is a lookup. Nothing here can fail: what a module does not say stays at the default a
+   `SpirvFacts` starts with.
+2. **One switch on the opcode.** Each case reads its operands at fixed word numbers. Word 0 is the count and opcode, so
+   the operands start at word 1, as the rules number them. Each case writes one table of the facts.
+3. **Each case checks the length before it reads.** `SplitSpirv` (Step 9) guarantees that an instruction lies inside
+   the module, not that it has the operands its opcode needs: a case that reads word 3 of a two-word instruction would
+   read the next instruction's first word, or past the module's end. A short instruction is skipped.
+4. **Strings, with Step 10.** OpName and OpEntryPoint hold strings. `ReadSpirvString` (Step 10) reads one from the word
+   you give it and returns it; it [[moves]] the index you pass, so the index must be a variable of yours.
+5. **The stage, in a small function of its own.** Fourteen execution models map to FRG's `ShaderStage`s. Written as
+   fourteen cases in the middle of the opcode switch, they would hide its shape; a small function in an unnamed
+   namespace (so it is private to this file) sets the stage, and leaves it as it was for a model it does not know.
+6. **LocalSizeId: kept now, looked up after the loop.** Its three operands are the ids of constants that come later in
+   the module. Keep the three ids, and a flag saying there was one, in variables of the function; once the loop has
+   seen every constant, each size is its constant, or 1 when the constant is missing. A size of 0 would be a workgroup
+   that runs nothing; 1 is the size an axis has when nothing says otherwise.
+
+The figure has every case, with the words each must have, and what happens after the loop:
+
+@figure factsall
+
+@plan
+1. Above `GatherSpirvFacts`, in an unnamed namespace: `SetStage`, taking the facts and an execution model, a switch
+   that sets the facts' stage for each model in the rules, and does nothing for any other.
+2. `GatherSpirvFacts`: make a `SpirvFacts`, three LocalSizeId ids of 0, and a flag that is false.
+3. For each instruction, take its words, and switch on its opcode. Every case below first checks the instruction has
+   at least the words it names, and does nothing if not.
+4. OpName (5), 3 words: read the string from word 2 with `ReadSpirvString`; keep it in the names, under the id in
+   word 1.
+5. OpEntryPoint (15), 4 words: `SetStage` with word 1; the entry point's name is the string from word 3.
+6. OpExecutionMode (16), 6 words, when word 2 is 17 (LocalSize): the local size is words 3, 4 and 5.
+7. OpExecutionModeId (331), 6 words, when word 2 is 38 (LocalSizeId): keep words 3, 4 and 5 as the three ids, and set
+   the flag.
+8. OpDecorate (71), 3 words: in the decorations, under the id in word 1 and the decoration in word 2, keep word 3 when
+   the instruction has 4 words, else `1u`.
+9. OpMemberDecorate (72), 5 words: when word 3 is 35 (Offset), keep word 4 in the member offsets, under the struct in
+   word 1 and the member in word 2; when it is 7 (MatrixStride), the same in the member matrix strides.
+10. OpConstant (43) and OpSpecConstant (50), 4 words: in the constants, under the id in word 2, keep word 3.
+11. OpVariable (59), 4 words: append a `SpirvVariable` of words 1, 2 and 3 to the variables.
+12. Any other opcode from 19 to 32, or 5341, 2 words: in the types, under the id in word 1, keep a `SpirvType` of the
+    opcode and every word after word 1.
+13. After the loop, when the flag is set: each of the three sizes is the constant whose id was kept for it, or `1u`
+    when the constants have none. Return the facts.
+
+@rules
+== the cases (the header's "What must hold" lists them)
+OpName (5), at least 3 words: the string from word 2 is the name of the id in word 1 | Step 4's strings. "Names, decorations and variables are kept by result id" looks for the name `dst` among the compute shader's names, and uses its id to read its decorations. Reading the name from word 3 is caught.
+OpEntryPoint (15), at least 4 words: word 1 is the execution model, which gives the stage, and the string from word 3 is the entry point's name | word 2 is the entry point's function id, not needed here. "The stage, the entry point and the local size come from their instructions" expects the compute shader's stage `ShaderStage::Compute` and name `main`, and `ShaderStage::Fragment` and `ShaderStage::Vertex` for the other two real modules. Reading the name from word 2 is caught.
+the execution models: 0 `ShaderStage::Vertex`, 1 `ShaderStage::TessControl`, 2 `ShaderStage::TessEval`, 3 `ShaderStage::Geometry`, 4 `ShaderStage::Fragment`, 5 `ShaderStage::Compute`, 5313 `ShaderStage::RayGeneration`, 5314 `ShaderStage::Intersection`, 5315 `ShaderStage::AnyHit`, 5316 `ShaderStage::ClosestHit`, 5317 `ShaderStage::Miss`, 5318 `ShaderStage::Callable`, 5364 `ShaderStage::Task`, 5365 `ShaderStage::Mesh`; any other leaves the stage as it was | those are the stages FRG has (5 is GLCompute; 5364 and 5365 are TaskEXT and MeshEXT). The tests use only 0, 4 and 5: the others, and "any other leaves it", are checked only by reading them (RayGeneration and Miss swapped, and an unknown model taken as Vertex, each pass every test: measured).
+OpExecutionMode (16), at least 6 words, mode 17 (LocalSize) in word 2: words 3 to 5 are the local size | the workgroup size, as literals. The test expects the compute module's to be 4, 1, 1.
+OpExecutionModeId (331), at least 6 words, mode 38 (LocalSizeId) in word 2: words 3 to 5 are the ids of three constants, looked up after the loop | its operands are ids, and the constants come later in the module. "LocalSizeId takes its sizes from constants" declares the mode first and the three constants after it, and expects 16, 8 and 4; looking them up when the mode is met finds none yet, and is caught.
+after the loop, a size whose constant is missing is 1 | 0 would be a workgroup that runs nothing. The same test leaves out the third constant and expects 16, 8 and 1; reading it as 0 is caught.
+OpDecorate (71), at least 3 words: under the id in word 1 and the decoration in word 2, its literal in word 3, or 1 when the instruction has only 3 words | Block and BufferBlock have no literal, and must still be found: Step 13 asks whether a type has BufferBlock. The test reads `dst`'s Binding (33) as 1 and its DescriptorSet (34) as 0. The 1 itself is checked only by reading it: keeping 0 instead passes every test (measured), because later steps only ask whether the entry is there.
+OpMemberDecorate (72), at least 5 words: an Offset (35) in the member offsets and a MatrixStride (7) in the member matrix strides, by struct and then member; other decorations are not kept | Step 6's two [[layout]] facts, for Step 12. The fragment module's push block is 20 bytes only with its Offsets read ("A push block's size runs to the end of its last member"). No test reads a MatrixStride from a module (Step 12's tests write it by hand): leaving it out passes every test (measured), so that half is checked only by reading it.
+OpConstant (43) and OpSpecConstant (50), at least 4 words: under the id in word 2, the value in word 3 | word 1 is the constant's type. A specialisation constant's value here is its default, used when the pipeline does not specialise it. The LocalSizeId test's constants are OpSpecConstants: leaving 50 out is caught.
+OpVariable (59), at least 4 words: words 1 to 3, its pointer type, its id and its storage class (Step 7), appended to the variables in the module's order | the variables are a list, not a table: Step 14 walks them. The test counts the compute shader's variables in StorageBuffer (12), two, and in PushConstant (9), one.
+a type, opcode 19 to 32 or 5341, at least 2 words: under its result id, word 1, its opcode and every word after the id | OpTypeVoid (19) to OpTypePointer (32): every type the course's resources, interface variables and blocks are made of; OpTypeFunction (33) is a function's signature, never a variable's type. 5341 is OpTypeAccelerationStructureKHR, which [Lesson 125](lesson:125)'s ray queries read. "Types are kept by result id, the acceleration structure among them" keeps a float, a vector and an acceleration structure, and checks the float's opcode (22) and operands (`{32}`), the vector's operands (`{1, 4}`), and the acceleration structure's opcode (5341) and empty operands; leaving 5341 out is caught.
+== every case
+each case checks the instruction's length before it reads, and skips it when it is short | `SplitSpirv` guarantees an instruction fits in the module, not that it has the operands its opcode needs. "An instruction too short for its operands is skipped, not read past" gives every case one word too few (an OpName of one word, an OpEntryPoint of three, a LocalSize and a LocalSizeId of five, an OpDecorate of two, an OpMemberDecorate of four, an OpConstant of three, an OpVariable of two, a type of one) and expects every one skipped: the stage still `ShaderStage::Vertex`, the entry point's name empty, the local size 0, 0, 0, and the names, decorations, member offsets, constants, variables and types all empty (the member matrix strides are not checked). Nine length checks loosened, one at a time by one to three words, are each caught by it. The tenth, MatrixStride's half of OpMemberDecorate, is checked only by reading it: the test's short OpMemberDecorate is an Offset, so no test reaches it.
+
+@checks
+
+@hint
+`instruction.words` is a span whose `w[0]` is the count and opcode, so the operands start at `w[1]`, as the rules
+number them. `ReadSpirvString(w, at)` from Step 10 reads the names, with a `size_t at` starting at 2 or 3: it takes
+`at` by reference, so it must be a variable, not the number. A type's operands are
+`std::vector<uint32_t>(w.begin() + 2, w.end())`. Keep the three LocalSizeId ids in a `std::array<uint32_t, 3>`, and a
+`bool` that says there was one, in locals of the function.
+
+@pseudo
+SetStage(facts, model):                        (unnamed namespace)
+    0 Vertex, 1 TessControl, 2 TessEval, 3 Geometry, 4 Fragment,
+    5 Compute, 5313 RayGeneration, 5314 Intersection, 5315 AnyHit,
+    5316 ClosestHit, 5317 Miss, 5318 Callable, 5364 Task, 5365 Mesh
+    anything else: leave facts.stage as it is
+
+GatherSpirvFacts(instructions):
+    facts = SpirvFacts;  ids = {0, 0, 0};  fromIds = false
+    for each instruction, w = its words, by opcode:
+        5,  >= 3 words: names[w[1]] = ReadSpirvString(w, from 2)
+        15, >= 4: SetStage(facts, w[1]), and
+                  entryPointName = ReadSpirvString(w, from 3)
+        16, >= 6, w[2] == 17: localSize = {w[3], w[4], w[5]}
+        331, >= 6, w[2] == 38: ids = {w[3], w[4], w[5]}; fromIds = true
+        71, >= 3: decorations[w[1]][w[2]] = w[3] if 4+ words, else 1
+        72, >= 5: w[3] == 35: memberOffsets[w[1]][w[2]] = w[4]
+                  w[3] == 7:  memberMatrixStrides[w[1]][w[2]] = w[4]
+        43 or 50, >= 4: constants[w[2]] = w[3]
+        59, >= 4: append SpirvVariable{w[1], w[2], w[3]}
+        otherwise, opcode 19 to 32 or 5341, >= 2 words:
+            types[w[1]] = { opcode, the words from w[2] on }
+    if fromIds:
+        for k = 0, 1, 2:
+            localSize[k] = constants[ids[k]], or 1 if there is none
+    return facts
+
+@mine
+
+@seen Fifteen: the stage of all three modules and the compute shader's entry point and local size, the names, decorations and variables, LocalSizeId, the short instructions skipped, and the types kept.
+
+## Step 12 · The size of a type {think} `uint32_t SpirvSizeOf(const SpirvFacts& facts, uint32_t typeId, uint32_t matrixStride = 0u, uint32_t depth = 0u);`
+
+@job
+`SpirvSizeOf(facts, typeId)` is the size in bytes of a type as it is laid out in a block: what a push-constant range
+must cover (Step 6). An int or a float is its width; a vector, a matrix, an array and a struct are sized from their
+parts. A matrix member's MatrixStride comes in as `matrixStride`, from the struct that holds it. Anything it cannot
+size is 0, and so is a type that contains itself: `depth` counts how deep the call is, and stops it. This step also
+needs three small lookups, which Steps 13 and 14 use as well.
+
+@idea
+1. **Three small lookups, written once.** Every question of the facts' tables is a lookup by id that may find nothing.
+   Written once, in an unnamed namespace, the "nothing" case is handled once: `HasDecoration` says whether an id has a
+   decoration, `Decoration` gives a decoration's literal (or a value you pass for "none"), and `MemberValue` gives a
+   member's Offset or MatrixStride from either member table (0 for none). "Has it" and "its value" are two questions
+   because a value of 0 is still a value: a Location of 0 is still a Location (Step 14 needs exactly that).
+2. **A depth limit, checked first.** A damaged or hand-made module can make a type its own part: a vector of itself.
+   Asking a vector for its component's size would then ask the same vector again, for ever, until the stack runs out
+   and the program crashes, on a file someone else supplied. So every size asked from inside a type is asked one level
+   deeper, and past 32 the answer is 0. Real types are a few levels deep.
+3. **Find the type.** Step 11 kept every type by its result id, with its opcode and its operands (the words after the
+   id). An id that is not there sizes 0.
+4. **One case per opcode, each asking its parts.** A type is built from types (Step 6), so its size is asked of its
+   parts: recursion. An int or a float is its width in bits over 8; a vector, its component's size times its count; a
+   matrix, its column's size times its column count. Two decorations replace a computed size when they are there: the
+   MatrixStride its struct passed down, for a matrix's columns, and the array type's ArrayStride, for an array's
+   elements. An array's length is not a number but the id of a constant: Step 11's constants hold its value.
+5. **A struct is the one case that is not a product.** Its size is where its furthest member ends: the largest, over
+   the members, of the member's Offset plus its size, whatever order the members are declared in. Each member is sized
+   with its own MatrixStride, so a matrix member gets the stride the compiler gave it.
+6. **Anything else is 0.** An image, a sampler, a pointer, a type too short for the operands its case reads: none has
+   a size this function can give.
+
+The figure sizes one struct:
+
+@figure sizes
+
+@plan
+1. Above `SpirvSizeOf`, in an unnamed namespace, three lookups. `HasDecoration`, given the facts, an id and a
+   decoration: whether the decorations hold that decoration under that id. `Decoration`, given the same and a value for
+   "none" (`0u` unless you pass one): the decoration's literal, or that value. `MemberValue`, given one of the two member
+   tables, a struct id and a member index: the value there, or `0u`.
+2. `SpirvSizeOf`: if the depth is above `32u`, return `0u`.
+3. Find the type by its id in the types; if it is not there, return `0u`.
+4. Switch on its opcode. Every case first checks that the type has the operands the case reads, and returns `0u` if not.
+   Every size asked inside a case is asked with the depth plus one.
+5. OpTypeInt (21) and OpTypeFloat (22): operand 0 divided by 8.
+6. OpTypeVector (23): the size of operand 0, asked with no stride, times operand 1.
+7. OpTypeMatrix (24): the stride given, when it is not 0, else the size of operand 0; times operand 1.
+8. OpTypeArray (28): the length is the constant whose id is operand 1, or `0u` when there is none. The stride is the
+   array type's ArrayStride (6) from `Decoration`, given the element's size (operand 0) as the value for "none".
+   Return the stride times the length.
+9. OpTypeStruct (30): for each member index, its Offset and its MatrixStride from `MemberValue`; its end is the Offset
+   plus the size of the member's type (that operand), asked with its MatrixStride. Return the largest end (`0u` for a
+   struct with no members).
+10. Any other opcode: `0u`.
+
+@rules
+depth above 32: 0; every size asked from inside is asked with the depth plus one | the header's details. "A type that contains itself is refused, not followed for ever" declares a vector, a struct, an array and a matrix of themselves, and expects 0 from each, not a crash. No limit at all, and each of the four cases asked at depth 0 instead of the depth plus one, crash on it (measured: CRASHED).
+the limit stops no real type | "A type several levels deep is sized all the way down" sizes a push block as glslang lays it out, `{ float x; C c; }` with `C` a struct holding a struct holding a struct holding a `vec4`, whose deepest float is five levels below the block, and expects 32; a limit of 2 gives 16, and is caught.
+a type not in the facts: 0 | the header: anything it cannot size is 0. The test asks for an id that does not exist, and expects 0.
+OpTypeInt (21) and OpTypeFloat (22): the width in bits, operand 0, divided by 8 | they give their width in bits: 32 for an int or a float, 64 for a `uint64_t`, which the test checks is 8 bytes; taking every scalar as 4 bytes is caught.
+OpTypeVector (23): the component's size times the count, operand 1 | the test expects a `vec4` of floats to be 16 bytes; a count taken as 4 for every vector is caught.
+OpTypeMatrix (24): `matrixStride` times the column count when `matrixStride` is not 0, else the column's size times the count | MatrixStride is a decoration on the struct's member, not on the matrix type, so the struct passes it down. "Scalars, vectors and matrices have their sizes" asks for a `mat3` with `matrixStride` 16 and expects 48, with none and expects 36, and a `mat4` with none, 64; ignoring the stride is caught.
+OpTypeArray (28): the stride times the length; the length is the constant whose id is operand 1, and 0 when that constant is missing | OpTypeArray's length operand is the id of a constant. A missing length must not look like a real size, so it sizes nothing. No test sizes such an array: taking it as 1 passes every test (measured), so the 0 is checked only by reading it.
+an array's stride is its ArrayStride decoration (6) when it has one, else the element's size | three `vec3` 16 bytes apart are 48 bytes; without the decoration, 36. "An array's size uses its ArrayStride" asks for both; ignoring the decoration is caught.
+OpTypeStruct (30): the largest, over the members, of the member's Offset plus its size, each member asked with its own MatrixStride | members need not be declared in offset order. "A struct's size is the furthest end of any member" declares a float at 32 before a `vec4` at 0 and expects 36 (the last member's end would give 16, and is caught), expects `{ vec4 a; float b; }`, with b at 16, to be 20, and a member matrix of three `vec4` columns with a MatrixStride of 32 to be 96 (a stride not passed down gives 48, and is caught).
+too few operands for a case, and every other opcode: 0 | the header: "Anything else: 0". No test has a short type: that part is checked only by reading it. The header also lists what is sized wrong: a pointer into a buffer ([Lesson 75](lesson:75)) is 8 bytes in a block and 0 here, and a row-major matrix is taken as column-major.
+
+@checks
+
+@hint
+`facts.types.find(typeId)` gives the type or `end()`; its `operands` are the words after the result id, so a vector's
+component type is `o[0]` and its count `o[1]`. Each helper is two `find`s on nested `std::map`s; `MemberValue`'s table
+parameter is a `const std::map<uint32_t, std::map<uint32_t, uint32_t>>&`, so one helper serves both member tables.
+`std::max` keeps the furthest end as you loop over a struct's members by index. The default arguments (`0u`, `0u`) are
+written in the header only; the definition names the parameters without them.
+
+@pseudo
+HasDecoration(facts, id, d):  decorations[id] exists and holds d
+Decoration(facts, id, d, otherwise = 0): decorations[id][d], or otherwise
+MemberValue(table, structId, m): table[structId][m], or 0
+
+SpirvSizeOf(facts, typeId, matrixStride, depth):
+    if depth > 32: return 0
+    type = facts.types[typeId];  if missing: return 0
+    o = type.operands;  every case: too few operands -> 0
+    21, 22 (int, float):  o[0] / 8
+    23 (vector):          SpirvSizeOf(o[0], 0, depth + 1) * o[1]
+    24 (matrix):          (matrixStride if not 0,
+                           else SpirvSizeOf(o[0], 0, depth + 1)) * o[1]
+    28 (array):
+        length = constants[o[1]], or 0
+        stride = Decoration(facts, typeId, 6,
+                            SpirvSizeOf(o[0], 0, depth + 1))
+        stride * length
+    30 (struct):
+        end = 0
+        for each member m:
+            offset = MemberValue(memberOffsets, typeId, m)
+            stride = MemberValue(memberMatrixStrides, typeId, m)
+            end = max(end, offset + SpirvSizeOf(o[m], stride, depth + 1))
+        end
+    anything else: 0
+
+@mine
+
+@seen Twenty: the five size tests.
+
+## Step 13 · The kind of descriptor {think} `VkDescriptorType SpirvDescriptorType(const SpirvFacts& facts, uint32_t storageClass, uint32_t typeId);`
+
+@job
+`SpirvDescriptorType(facts, storageClass, typeId)` says which `VkDescriptorType` a resource needs (Step 7): from the
+variable's storage class, and for UniformConstant from the type it holds (an array already unwrapped, by Step 14). For
+anything that is not a descriptor it returns `VK_DESCRIPTOR_TYPE_MAX_ENUM`.
+
+@idea
+1. **The storage class first: it settles the most for the least.** StorageBuffer (12) is the whole answer: a storage
+   buffer.
+2. **Uniform (2) needs one lookup.** Older SPIR-V wrote a storage buffer as a Uniform variable whose type is decorated
+   BufferBlock. The StorageBuffer class came with the extension SPV_KHR_storage_buffer_storage_class, became core in
+   SPIR-V 1.3, and BufferBlock is not allowed after 1.3; modules of both kinds exist (`glslangValidator --target-env
+   vulkan1.0` still writes BufferBlock), so both are read. `HasDecoration` (Step 12) answers whether the type has
+   BufferBlock (3): a storage buffer if it has, a uniform buffer if not.
+3. **Any other class but UniformConstant (0) is not a descriptor.** Input, Output, PushConstant and the rest get
+   `VK_DESCRIPTOR_TYPE_MAX_ENUM`: no descriptor can have that value, so a caller can test for it.
+4. **UniformConstant: the type decides.** Find it in the facts' types (Step 11). Three types are the answer themselves:
+   a sampled image (an image with its sampler) is a combined image sampler, a sampler a sampler, an acceleration
+   structure (5341) an acceleration structure.
+5. **An image, by two of its operands.** OpTypeImage's operands after its id are the sampled type, Dim, Depth,
+   Arrayed, MS, Sampled and the format, so Dim is operand 1 and Sampled operand 5. Sampled 1 means the image is used
+   with a sampler (a texture, or a texel buffer read with `texelFetch`); 2 means without one: every GLSL `image2D`,
+   read and written with `imageLoad` and `imageStore`, and a subpass input. Dim SubpassData (6) is an input attachment;
+   Dim Buffer (5) a texel buffer; any other Dim an image; the last two storage or not by Sampled.
+
+@figure kinds
+
+@plan
+1. `SpirvDescriptorType`: for storage class 12, return `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER`.
+2. For storage class 2: `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER` if `HasDecoration` finds BufferBlock (3) on the type,
+   else `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER`.
+3. For any other storage class but 0: `VK_DESCRIPTOR_TYPE_MAX_ENUM`.
+4. Find the type by its id in the types; if it is not there, `VK_DESCRIPTOR_TYPE_MAX_ENUM`.
+5. Switch on its opcode. 27 (OpTypeSampledImage): `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER`. 26 (OpTypeSampler):
+   `VK_DESCRIPTOR_TYPE_SAMPLER`. 5341: `VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR`.
+6. 25 (OpTypeImage): with fewer than 6 operands, `VK_DESCRIPTOR_TYPE_MAX_ENUM`. Otherwise Dim is operand 1, and the
+   image is a storage one when operand 5 (Sampled) is 2.
+7. Dim 6: `VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT`. Dim 5: `VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER` for storage, else
+   `VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER`. Any other Dim: `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE` for storage, else
+   `VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE`.
+8. Any other opcode: `VK_DESCRIPTOR_TYPE_MAX_ENUM`.
+
+@rules
+StorageBuffer (12): `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER` | the header's details. "Buffers get their descriptor type from their storage class" checks it; a uniform buffer for it is caught.
+Uniform (2): a storage buffer when the type is decorated BufferBlock (3), else a uniform buffer | the header. The same test decorates one struct and not another, and expects a storage buffer and a uniform buffer from them in Uniform; ignoring BufferBlock is caught.
+any other storage class but UniformConstant (0): `VK_DESCRIPTOR_TYPE_MAX_ENUM` | the header: that is the answer for anything that is not a descriptor. The test asks with storage classes 1 (Input) and 9 (PushConstant) and expects it; answering a uniform buffer for them is caught. Leaving the check out and reading their type passes every test (measured), because the test's type is a struct, which is not a descriptor type anyway: that the check comes before the type is checked only by reading it.
+UniformConstant, a type not in the facts: `VK_DESCRIPTOR_TYPE_MAX_ENUM` | "Images, samplers and the rest get theirs from their type" asks for an id that does not exist, and expects it.
+OpTypeSampledImage (27): `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER`; OpTypeSampler (26): `VK_DESCRIPTOR_TYPE_SAMPLER`; 5341: `VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR` | the header; the type is the answer for these three, and the test checks each. A sampled image taken as an image without its sampler is caught.
+OpTypeImage (25): Dim is operand 1 and Sampled operand 5, and with fewer than 6 operands the answer is `VK_DESCRIPTOR_TYPE_MAX_ENUM` | the SPIR-V specification's order of OpTypeImage's operands. The test's images say sampled or storage only in operand 5: reading Sampled from operand 6, the format, is caught. No test has an image with fewer operands: that check is checked only by reading it.
+Sampled 2 means storage, 1 sampled | the header. The fragment shader's `rgba8` image is storage, and Step 14's test expects it as a storage image. Sampled 0 ("known only at run time") is not allowed in Vulkan (`VUID-StandaloneSpirv-OpTypeImage-04657`: 1 or 2), and no test has one: code that takes anything but 1 as storage passes every test (measured).
+Dim SubpassData (6): `VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT`; Dim Buffer (5): `VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER` when storage, else `VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER`; any other Dim: `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE` when storage, else `VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE` | the header. The test checks each Dim and Sampled case the function tells apart; SubpassData or Buffer not told apart is caught.
+any other type, a float for one: `VK_DESCRIPTOR_TYPE_MAX_ENUM` | not a descriptor: the test passes a float type in UniformConstant and expects it.
+
+@checks
+
+@hint
+The `HasDecoration` helper from Step 12 answers the BufferBlock question. The descriptor types are the
+`VK_DESCRIPTOR_TYPE_...` enumerators; a `switch` on the type's opcode with a `default` of `MAX_ENUM` covers the rest.
+Inside a `case` that declares variables (the image's Dim and Sampled), put the case's body in braces.
+
+@pseudo
+if storageClass == 12: return STORAGE_BUFFER
+if storageClass == 2:
+    return STORAGE_BUFFER if HasDecoration(facts, typeId, 3),
+           else UNIFORM_BUFFER
+if storageClass != 0: return MAX_ENUM
+type = facts.types[typeId];  if missing: return MAX_ENUM
+by its opcode:
+    27: COMBINED_IMAGE_SAMPLER     26: SAMPLER
+    5341: ACCELERATION_STRUCTURE_KHR
+    25: if fewer than 6 operands: MAX_ENUM
+        dim = o[1];  storage = (o[5] == 2)
+        dim 6: INPUT_ATTACHMENT
+        dim 5: STORAGE_TEXEL_BUFFER if storage, else UNIFORM_TEXEL_BUFFER
+        else:  STORAGE_IMAGE if storage, else SAMPLED_IMAGE
+    anything else: MAX_ENUM
+
+@mine
+
+@seen Twenty-two: the two descriptor-type tests.
+
+## Step 14 · The reflection {think} `Result<ReflectionResult> ReflectSpirv(std::span<const uint32_t> spirv);`
+
+@job
+`ReflectSpirv` is the function the rest of FRG calls: the whole reader in one, from a module's words to a
+`ReflectionResult`. That holds the stage, the entry point and the local size; the push block's size; the inputs and
+outputs, each with its location, width and name; and the resources, each with its set, binding, count, descriptor type
+and name, sorted. A module that Step 9 refuses is refused, with Step 9's error.
+
+@idea
+1. **Cut, then gather.** `SplitSpirv` (Step 9) gives the instructions, or `InvalidSpirv`. `FRG_TRY` ([Lesson 10](lesson:10#step-6))
+   declares the instructions when `SplitSpirv` succeeds (an empty list included), and otherwise returns the error from this function at once: a
+   damaged module reaches the caller as its error, not as an empty interface that looks like a shader with no inputs.
+   `GatherSpirvFacts` (Step 11) then gives every fact by id.
+2. **Copy what the facts already say.** The stage, the entry point's name and the three local sizes are there as they
+   are.
+3. **Each variable: unwrap its pointer.** In SPIR-V a variable's type is always a pointer to what it holds (Step 5's
+   figure): an OpTypePointer (32), whose operands are a storage class and the type it points to. The facts about the
+   resource are on that pointed-to type.
+4. **Its storage class says which part of the interface it is (Step 7).** PushConstant: the push block, whose size
+   `SpirvSizeOf` (Step 12) gives. Input or Output: part of the stage interface only with a Location and without
+   BuiltIn, which `HasDecoration` and `Decoration` (Step 12) answer; its width is its vector's component count, 1 for
+   a scalar. UniformConstant, Uniform or StorageBuffer with a Binding: a resource. Anything else (Function, Private):
+   not part of the interface.
+5. **A resource: its set, its binding, and arrays unwrapped.** Its set is its DescriptorSet, 0 without one. An array of
+   resources is one binding with a count: an OpTypeArray's length (a constant), or 0 for a runtime array, which has no
+   length (unbounded). `SpirvDescriptorType` (Step 13) is asked about what is inside: an array of textures is a
+   combined image sampler binding with a count.
+6. **Sort at the end.** The module's order is the compiler's choice, and two compilers, or two versions of one, may
+   differ. Sorted, results come out in the same order whatever the compiler did, and the tests can index them.
+   (Two entries with equal keys, the same set and binding or the same location, can come out in either order:
+   `std::sort` does not keep ties as they were; `std::stable_sort` would.)
+
+The figure is the walk over the variables:
+
+@figure reflect
+
+@plan
+1. `ReflectSpirv`: cut the module with `SplitSpirv` under `FRG_TRY`, which declares the instructions; gather their
+   facts with `GatherSpirvFacts`.
+2. Make a `ReflectionResult`. Copy the stage, the entry point's name and the three local sizes from the facts.
+3. For each variable of the facts, find its pointer type in the types. When that is an OpTypePointer (32) with at least
+   2 operands, the variable's type is operand 1; otherwise it is `0u`.
+4. PushConstant (9): the push size becomes the larger of itself and `SpirvSizeOf` of that type. Go on to the next
+   variable.
+5. Input (1) or Output (3): skip it if it has BuiltIn (11), or has no Location (30). Otherwise its width is operand 1
+   of its type when that is an OpTypeVector (23) with 2 operands, else 1. Append a `ReflectedIoVariable` of its
+   Location, that width and its name (empty when it has none) to the inputs or the outputs. Next variable.
+6. Any storage class but 0, 2 and 12: skip it. No Binding (33): skip it.
+7. Make a `ReflectedBinding`: its set is the DescriptorSet (34), 0 without one; its binding, the Binding; its name, as
+   above.
+8. When its type is an OpTypeArray (28) with 2 operands: the count is the constant whose id is operand 1, or `1u` when
+   there is none, and the type inside is operand 0. When it is an OpTypeRuntimeArray (29) with an operand: the count is
+   `0u`, and the type inside is operand 0. Otherwise the count stays 1 and the type inside is the type.
+9. Its descriptor type is `SpirvDescriptorType` of the variable's storage class and the type inside. Append it to the
+   bindings.
+10. After the loop, sort the bindings by set and then binding, and the inputs and the outputs by location. Return the
+    result.
+
+@rules
+a module `SplitSpirv` refuses: its error, returned | the header's "What must hold". "A module SplitSpirv refuses is refused by ReflectSpirv, with its reason" checks the code of a module with a zero-count instruction is `ErrorCode::InvalidSpirv`, and that a header with nothing after it still succeeds; reflecting a refused module as an empty one is caught.
+the stage, the entry point's name and the three local sizes, copied from the facts | "ReflectSpirv passes on the stage and the entry point" expects each real module's stage, and the compute module's entry point `main`, and "A compute shader's storage buffers, push block and local size are read" the local size 4, 1, 1; a stage not copied is caught.
+a variable's type: operand 1 of its OpTypePointer (32); anything else gives 0 | the SPIR-V specification: an OpVariable's result type is an OpTypePointer, whose operands are its storage class and the type it points to. Taking operand 0 (the storage class) as the type is caught: seven of the tests fail. The "anything else" case has no test: checked only by reading it.
+PushConstant (9): the push size is the largest `SpirvSizeOf` of a push block | the header. The tests expect the fragment module's `{ vec4 a; float b; }` to be 20 bytes, and the compute module's `{ uint add; }` 4. A stage has one push block, so the last one's size passes every test too (measured): the "largest" is checked only by reading it.
+Input (1) and Output (3): skipped when the variable has the BuiltIn decoration (11) or has no Location (30) | the header. "Built-ins such as gl_Position are not reported as outputs" expects the vertex module's one output, `uv`, and not two. There `gl_Position` is a member of a block, `gl_PerVertex`, whose members are decorated BuiltIn and whose variable has no Location: "no Location" is the check that skips it, and the BuiltIn check alone is caught. For a built-in that is a variable of its own (`gl_VertexIndex`), either check would do, since Vulkan forbids a Location on a built-in (`VUID-StandaloneSpirv-Location-04915`): without the BuiltIn check every test passes (measured), so it is checked only by reading it; it says what is meant.
+a Location of 0 is a Location | `uv` is at location 0: "Inputs and outputs keep their locations and component counts" expects it. Taking a Location of 0 as no Location is caught; that is why `HasDecoration` and `Decoration` are two questions.
+an input's or output's width: operand 1 of its OpTypeVector (23), and 1 for anything else | the header. The fragment module reads `float fade` at location 2, and the test expects 1; a scalar counted as 4 is caught. A wrong count here would make Step 15 compare wrong widths for every scalar.
+a resource: a variable in UniformConstant (0), Uniform (2) or StorageBuffer (12) with a Binding (33) | the header. The tests expect two bindings from the compute module and four from the fragment module; Uniform left out loses the uniform buffer, and is caught.
+the set is the DescriptorSet (34), 0 without one | the header. Vulkan asks every resource for both decorations (`VUID-StandaloneSpirv-UniformConstant-06677`; its 1.4.357 wording also allows two built-ins of the new descriptor heaps, which no lesson of this course uses), and glslang writes DescriptorSet 0 itself for GLSL with no `set =` (measured: the last lines of the maintainer's `make.out`), so only a hand-made or damaged module lacks it. "A resource with no set, or an array with no length, still gets a set and a count" has a sampler with no DescriptorSet and expects set 0; any other set is caught.
+the name comes from the names, empty without one | the header's `ReflectedBinding` and `ReflectedIoVariable`: a stripped module has no OpName, and every name is then empty. No test reads a name: leaving them all empty passes every test (measured), so this is checked only by reading it.
+an OpTypeArray: the count is its length constant, 1 when that constant is missing, and the type inside is its element | `sampler2D textures[3]` is one binding with a count of 3, which a [[layout]] must declare; "Each resource gets its descriptor type, set and array count" expects 3. A length whose constant is missing (a damaged module) counts as 1, one resource, so the binding is still declared; the hand-made module of the "no set" test has one, and expects 1 (0 is caught). In `SpirvSizeOf` the same case is 0 bytes, because there a wrong size must not look like a real one.
+an OpTypeRuntimeArray (29): the count is 0, and the type inside is its element | the header: 0 stands for unbounded ([Lessons 41](lesson:41) and [42](lesson:42), bindless). "A runtime array of resources is one binding with a count of 0" expects 0 and a combined image sampler for `sampler2D all[]`; a count of 1, and the array not unwrapped, are each caught.
+the descriptor type is `SpirvDescriptorType` of the storage class and the type inside | the header: "of what is inside". The tests expect the fragment module's first three bindings to be a combined image sampler, a uniform buffer and a storage image, and the compute module's two to be storage buffers; asking about the array instead of its element is caught.
+the bindings sorted by set, then binding; the inputs and the outputs by location | the header. glslang declared these modules' variables in the order `main`'s source first names them, not the order the GLSL declares them: the fragment module names `tint` (location 1) before `uv` (location 0), and the compute module, in `dst.v[i] = src.v[i] + p.add`, `dst` (binding 1) before `src` (binding 0), although its GLSL declares `src` first; so the tests see both sorts. Leaving either sort out is caught.
+
+@checks
+
+@hint
+`FRG_TRY(const std::vector<SpirvInstruction> instructions, SplitSpirv(spirv));` declares the instructions or returns
+the error. The instructions are [[views]] into `spirv`, which lives until the function returns. Two small lambdas, one
+that finds a type by id (a pointer to it, or null) and one that finds a name (or an empty string), keep the loop
+readable. Step 12's `HasDecoration` and `Decoration` answer every decoration question. `std::tie` of the set and the
+binding, on each side of a `<`, compares by set, then binding.
+
+@pseudo
+FRG_TRY(instructions, SplitSpirv(spirv))
+facts = GatherSpirvFacts(instructions)
+result: stage, entryPointName, localSizeX, Y, Z from facts
+for each variable in facts.variables:
+    pointer = types[variable.pointerType]
+    type = pointer.operands[1] if pointer is an OpTypePointer, else 0
+    PushConstant (9):
+        pushConstantSize = max(it, SpirvSizeOf(facts, type)); next
+    Input (1) or Output (3):
+        if it has BuiltIn (11) or has no Location (30): next
+        count = operands[1] if type is an OpTypeVector, else 1
+        append {Location, count, name} to inputs or outputs; next
+    if the storage class is not 0, 2 or 12: next
+    if it has no Binding (33): next
+    binding = { set = DescriptorSet (34) or 0, binding = Binding,
+                name = names[id] or "" }
+    inside = type
+    type is OpTypeArray (28):  count = constants[its length] or 1
+                               inside = its element type
+    type is OpTypeRuntimeArray (29): count = 0;  inside = its element
+    binding.type = SpirvDescriptorType(facts, storageClass, inside)
+    append binding
+sort bindings by (set, binding); inputs, outputs by location
+return result
+
+@mine
+
+@seen Thirty-one: the nine ReflectSpirv tests, on the three real modules, on a refused one and on a hand-made one.
+
+## Step 15 · Checking two stages agree {quick} `std::vector<std::string> ValidateStageInterface(const ReflectionResult& producer, const ReflectionResult& consumer);`
+
+@job
+`ValidateStageInterface(producer, consumer)` checks that what one stage writes is what the next reads (Step 7): every
+input of the consumer needs an output of the producer at its location, of the same width. It returns one message per
+problem, each naming the location, and an empty list when the two agree.
+
+@idea
+1. **Walk the consumer's inputs, not the outputs.** Every input needs a producer; an output nobody reads is legal, if
+   wasteful, and reporting it would break working shaders. So the loop is over the inputs, and the producer's outputs
+   are only searched.
+2. **Find the output at the input's location.** `std::find_if` over the producer's outputs, with a small function that
+   compares locations, gives that output, or the end of the outputs when there is none.
+3. **Two problems, one message each, the location first.** No output: the input reads a value nobody wrote. An output
+   of another width: a `vec3` written and a `vec4` read compile on both sides; only the validation layer, when it is on,
+   says so (`VUID-RuntimeSpirv-OpEntryPoint-08743`, Step 7), and the pipeline is still created unless the messenger
+   asks the layer to stop the call (Step 7 measures both). Without the layer, the fourth component is undefined. Each message starts with the location, because it ends up in front of a person, and
+   "location 7" sends them to one line of each shader.
+4. **Equal widths, not "at least as wide".** An output wider than its input is allowed only when the device enables
+   `maintenance4` (Step 7). This check does not know which device it is for, so it asks for the rule that holds on
+   every one.
+5. **Strings, not an error.** A mismatch is not a failure of this function: the caller decides whether to refuse the
+   pipeline or log a warning, and may want every problem at once, not the first.
+
+Step 7's figure is the four cases, and the two that are reported.
+
+@plan
+1. `ValidateStageInterface`: start an empty list of strings.
+2. For each input of the consumer, in order: find the producer's output whose location is the input's.
+3. If there is none, append `"location "`, then the input's location as text, then
+   `": an input with no output writing it"`.
+4. If there is one and its width (component count) is not the input's, append `"location "`, the location,
+   `": the output is "`, the output's width, `" wide, the input "`, the input's width.
+5. Return the list.
+
+@rules
+the loop is over the consumer's inputs, and an output nobody reads is not reported | an output nobody reads is legal, if wasteful (the validation layer says nothing of one: the first case in Step 7), and reporting it would refuse working shaders. "An output nothing consumes is not an error" has a spare output and expects no problems; reporting outputs nobody reads is caught.
+no output at the input's location: a message | "An input with no matching output is reported" expects the list not to be empty; not reporting it is caught.
+an output of another width: a message; equal widths, not "at least as wide" | the header asks for equal widths, the rule without `maintenance4`. "A component count mismatch is reported" writes a `vec3` and reads a `vec4`; "Every input is checked, and each problem names its location" writes a `vec4` and reads a `vec2` at location 3, and expects that reported: accepting a wider output is caught.
+every input, one message each, in the order of the inputs | a shader has several inputs, and the mistake can be in any of them. That test has four inputs, one fine and three wrong in three ways, and expects exactly three problems, in the order of the inputs; checking only the first input is caught.
+each message names its location, as `location N` | the header: "naming the location". "A problem report names the location it is about" looks for `location 7` in the first message; "Every input is checked" looks for `location 1`, `location 2` and `location 3` in the first, second and third, the width messages included. Either message without its location is caught. The rest of the text is not checked.
+
+@checks
+
+@hint
+`std::find_if` over `producer.outputs`, with a lambda comparing locations, finds the output or returns `end()`.
+`std::to_string` turns each number into text for the message.
+
+@pseudo
+problems = empty
+for each input in consumer.inputs:
+    output = the producer's output with input's location (find_if)
+    if none:
+        append "location N: an input with no output writing it"
+    else if output.componentCount != input.componentCount:
+        append "location N: the output is A wide, the input B"
+return problems
+
+@mine
+
+@seen All 37 pass.
+
+# Run the tests
+
+## Step 16 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 17)
+TestEngine.bat 17
+REM this lesson and every one before it
+TestEngine.bat 17 upto
+```
+
+@tests
+A module not starting with the SPIR-V magic number is rejected | word 0 checked first
+A module too short to hold a header is rejected | the size before any word
+A header with no instructions is a module of no instructions | the loop simply does not run
+An instruction claiming zero length is rejected rather than followed | a count of 0 refused
+An instruction running past the end of the module is rejected | the count against what is left
+A well-formed stream is cut into its instructions | the count includes the first word; [[views]] into the module
+A real module is cut into instructions that cover every word after the header | every count added up
+A string is read four bytes to a word, the lowest byte first | `>> (8 * byte)`, from byte 0
+A string ends at its 0 byte, inside a word or in a word of its own | `++at` on the 0
+A string with no 0 byte stops at the end of the words | `at < words.size()`
+The stage, the entry point and the local size come from their instructions | OpEntryPoint and LocalSize
+Names, decorations and variables are kept by result id | the tables, by id
+LocalSizeId takes its sizes from constants | read after the loop
+An instruction too short for its operands is skipped, not read past | `w.size()` in every case
+Types are kept by result id, the acceleration structure among them | 19 to 32, and 5341
+Scalars, vectors and matrices have their sizes | width / 8, count, stride
+A type that contains itself is refused, not followed for ever | `depth + 1`, and 0 past 32
+A type several levels deep is sized all the way down | a limit of 32, far above real types
+An array's size uses its ArrayStride | the length constant, the stride
+A struct's size is the furthest end of any member | the largest Offset plus size
+Buffers get their descriptor type from their storage class | 12, 2, BufferBlock
+Images, samplers and the rest get theirs from their type | Dim and Sampled
+A module SplitSpirv refuses is refused by ReflectSpirv, with its reason | `FRG_TRY`
+A compute shader's storage buffers, push block and local size are read | StorageBuffer, the push size, LocalSize
+Each resource gets its descriptor type, set and array count | DescriptorSet, the array's length
+A runtime array of resources is one binding with a count of 0 | OpTypeRuntimeArray unwrapped
+A resource with no set, or an array with no length, still gets a set and a count | set 0, count 1
+A push block's size runs to the end of its last member | `SpirvSizeOf` on the push block
+Inputs and outputs keep their locations and component counts | the vector's count, 1 for a scalar; sorted
+Built-ins such as gl_Position are not reported as outputs | BuiltIn or no Location: skipped
+ReflectSpirv passes on the stage and the entry point | copied from the facts
+Matching outputs and inputs agree | found, same width
+An input with no matching output is reported | no producer
+A component count mismatch is reported | widths compared
+A problem report names the location it is about | the location in the text
+Every input is checked, and each problem names its location | every input; `!=`; both messages
+An output nothing consumes is not an error | only inputs looked at
+
+**Done when** all 37 pass, and `TestEngine.bat 17 upto` passes too. None of them needs a GPU.
+
+@box At work
+A reflection is only as trustworthy as the module it reads. Engines reflect the SPIR-V they actually load, never a
+cached description written beside it, for the same reason this lesson exists: two descriptions drift. When a pipeline
+fails to create with a [[layout]] error, or a shader reads zeros, the first question is what reflection says the shader
+expects, and the second is what the C++ side provided; a mismatch between the two is usually the whole bug. Production
+reflectors such as SPIRV-Reflect and SPIRV-Cross handle much more of the format than this one. This one [[handles]] what
+the course's shaders use, and its header lists where it stops: row-major matrices, pointers into buffers,
+per-vertex arrays of geometry, tessellation and mesh stages, interface blocks, packed components, arrays of arrays,
+and more than one entry point in a module (the last one's stage and name are kept, and every resource of the module
+is reflected, whichever entry point uses it).
+@end
+
+# Going deeper
+
+@details Why a hand-written reader and not a library
+SPIRV-Reflect and SPIRV-Cross are the usual libraries, and an engine would use one. Writing the reader once is how the
+format stops being opaque: after this lesson, `spirv-dis` output is something you can read, and Lesson 20, which reads
+what the driver made of a shader, starts from there. The reader is also a parser of input you did not write, and every
+rule it follows (check the header, distrust the counts, never read past an end) applies to any binary format.
+@end
+
+@details What this lesson does not write
+`SpirvReflection.hpp` also declares `ReflectSpecConstants`, which lists a module's specialisation constants by their
+SpecId. It is a workshop item, tested by TestEngine's bonus tests; no lesson's tests need it.
+@end
+
+# Where this shows up next
+
+- [Lesson 21](lesson:21) builds graphics pipelines, and takes their push-constant range and their vertex inputs'
+  locations and widths from `ReflectSpirv` (from the widths it picks float formats).
+- [Lesson 30](lesson:30) builds descriptor set layouts from the bindings reflection finds.
+- [Lesson 55](lesson:55) builds compute pipelines, whose push-constant range comes from reflection too.

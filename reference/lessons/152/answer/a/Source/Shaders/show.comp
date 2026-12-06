@@ -1,0 +1,46 @@
+//@@ step 10
+#version 460
+
+// The four panels the trace did not write: the average over time, the two filtered pictures, and how many frames each
+// pixel's history holds.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 3, rgba16f) uniform readonly image2D history;
+layout(set = 0, binding = 5, r16ui) uniform readonly uimage2D historyLength;
+//@@ step 12
+layout(set = 0, binding = 14, rgba16f) uniform readonly image2D plainPong;   // five passes end in pong
+//@@ step 13
+layout(set = 0, binding = 16, rgba16f) uniform readonly image2D pong;
+//@@ step 10
+
+// The history panel's ramp: none, a few frames, ten or more.
+const vec3 kNoHistory   = vec3(0.05, 0.10, 0.40);
+const vec3 kHalfHistory = vec3(0.70, 0.15, 0.55);
+const vec3 kFullHistory = vec3(1.00, 0.85, 0.35);
+const float kFullFrames = 10.0;
+
+void Put(ivec2 at, vec3 c) { imageStore(picture, at, vec4(clamp(c, 0.0, 1.0), 1.0)); }
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const int   size  = imageSize(history).x;
+    if (pixel.x >= size || pixel.y >= size)
+        return;
+    Put(pixel + ivec2(size, 0), imageLoad(history, pixel).rgb);
+//@@ step 10 until 12
+    // For now the two filtered panels show the average too.
+    Put(pixel + ivec2(2 * size, 0), imageLoad(history, pixel).rgb);
+    Put(pixel + ivec2(3 * size, 0), imageLoad(history, pixel).rgb);
+//@@ step 12
+    Put(pixel + ivec2(2 * size, 0), imageLoad(plainPong, pixel).rgb);
+//@@ step 12 until 13
+    Put(pixel + ivec2(3 * size, 0), imageLoad(history, pixel).rgb);   // for now
+//@@ step 13
+    Put(pixel + ivec2(3 * size, 0), imageLoad(pong, pixel).rgb);
+//@@ step 10
+    const float full = min(float(imageLoad(historyLength, pixel).x) / kFullFrames, 1.0);
+    Put(pixel + ivec2(4 * size, 0), full < 0.5 ? mix(kNoHistory, kHalfHistory, 2.0 * full)
+                                               : mix(kHalfHistory, kFullHistory, 2.0 * full - 1.0));
+}

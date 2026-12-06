@@ -1,0 +1,66 @@
+FIXES1 of Lesson 65 "The render graph, part one", answering REVIEW1 (8 November 2026)
+
+All 15 findings fixed (15 is the course-wide renders/ question: worded on this page as on 58, 62-64; shipping renders/
+or not is still the owner's decision); none rejected. No engine code changed (refimpl.cpp and the answer untouched).
+
+Files changed
+- course: frg/include/frg/RenderGraph.hpp (TopologicalOrder note; Lifetime / ResourceLifetimes doc blocks),
+  frg/tests/Test65Graph.cpp (new checks in tests 8, 14 and 15; test 16's messages), HEADERS.md / Frg.hpp
+  (make_headers_md.py), lessons/65-the-render-graph-part-one.html (rebuilt).
+- bundle: lessons/65/lesson.md, diagrams.py, renders/mutations.py, mutations.out, sim/ (rerun).
+
+1. E "never reordering a pass before one it was declared after": header now "at a cost: of two passes that share a
+   resource, one of them writing it, the one declared first always runs first. Passes that share nothing can still be
+   reordered." Step 2 says the same and names Step 3's measured reorderings (gbuffer before shadow, debug before ao:
+   make.out line 27).
+2. E ResourceLifetimes doc: Lifetime has its own brief ("The first and last position, in an order, at which a pass
+   touches a resource"); the block is moved above ResourceLifetimes: "first and last position in @p order ...:
+   positions in the order, not pass indices", and its @return (see 14).
+3. G tie in AssignMemorySlots: test 15 ("Resources that never live at once share a memory slot") checks
+   {0,1},{0,1},{2,3} -> slots 0, 1, 0 with a message; its hint says "and by id for a tie". Mutation "slots: ties by
+   descending id" added to mutations.py: CAUGHT (fails test 15).
+4. E std::sort reason: measured with a copy of mutations.py (scratchpad f65/mut_equiv.py): std::sort for stable_sort is
+   still MISSED with the tie, so the tie is not the reason; libstdc++'s insertion sort for few elements is. The page
+   now says so ("even with the test's tie, because libstdc++ sorts so few by insertion, which keeps ties in order.
+   MSVC's std::sort was not tried here"). The reviewer's proposed reason ("no test has a tie") is the part rejected,
+   with this measurement.
+5. G "out first, then in": test 14 checks {"opaque", Write 0}, {"blend", Read 0 + Write 0}, outputs {0} -> both needed.
+   Mutation "needed: in first, then out": CAUGHT (fails test 14).
+6. G why sort at all: Step 3 now says the declared order is always valid here and a TopologicalOrder returning it
+   passes every test (measured: MISSED, listed under the tests table); Kahn's shows which passes no edge joins and is
+   the general way; later uses checked by grep: only fixit 65a (Lesson 66's warm-up) and the part-3 catalogue call
+   it, no later lesson's engine code. New Step 9 @why row "why sort at all"; the header note adds "So the declared
+   order is always one valid answer. The sort finds the others".
+7. G nullopt never checked: test 8 checks ResourceLifetimes(Simple(), {1}): size exactly 3, [1] = {0, 0}, [0] and [2]
+   nullopt (messages). Mutation "lifetimes: every id gets one" (fills empty entries with {0, 0}): CAUGHT (fails test
+   8). Step 11 @why row says the {1} test checks it and why Step 12 needs it.
+8. G kept output: Step 5 now ends "A resource the frame keeps lives past the last pass ... Here final is written by the
+   last pass ... A kept resource written earlier would give its memory to a later one by these rules: Lesson 98, Step 3
+   measures exactly that, and plans it." Checked: Lesson 98 Step 3 "Measured: an output dead at its last write";
+   Test98 "An output lives to the end of the frame".
+9. S stable_sort why: "a tie keeps the ids' order, the header's rule: a result the tests, and the next lesson, can
+   predict. The slot test with two resources first used at position 0 checks it."
+10. S test 16 messages: "position 2", "position 3", "position 5".
+11. S figure kahn: the check reads "ready is empty?" / "asked each time round"; the yes branch "return the order: every
+   pass is in it (no loop: Step 2)". Rendered and looked at; the loop path still meets the check.
+12. S figure frame: a legend line "dashed and grey: debug, a pass the frame does not need, which Step 4 finds" (figure
+   322 high). Rendered and looked at.
+13. S Step 6 now names the cases by the output's own headings ("A's life, then B's", "alive at once", "one pass", "the
+   synchronization check"), checked against make.out lines 4, 9, 13, 18.
+14. S empty input: header @return now "One entry per resource id, up to the largest id any pass in @p passes uses:
+   nullopt for an id no pass in @p order touches. When no pass uses any resource, a single entry, nullopt." (what the
+   answer and refimpl both do: largest stays 0, one entry, never set).
+15. S renders/: Steps 2, 6 and the mutation sentence say the maintainer's measurement, not in the learner's copy.
+Also: the @tests notes of tests 8, 14, 15 name the new cases.
+
+What I ran
+- python3 mutations.py /home/you/gpud-course > mutations.out: unchanged 20 of 20 (16 of L65 plus TestCraft's), 24 of
+  24 mutations CAUGHT (21 old, all still caught; 3 new). The four equivalents, with scratchpad f65/mut_equiv.py:
+  all MISSED (std::sort, declared order, > for >=, last resource only); listed in the docstring and on the page.
+- simulate.py every + run 65: step 0 2, step 8 6, step 9 10, step 10 13, step 11 14, step 12 16 of 16 (as before);
+  upto: 672 of 672 passing, exit 0.
+- verify_fixits.sh 65a: ok; broken.txt unchanged (diffed).
+- python3 tools/sync_test_titles.py (79 lessons; titles unchanged), python3 tools/make_headers_md.py (84 headers).
+- bash build.sh 65: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures: all found, 0 flagged,
+  headers and test titles up to date. Term links read: "id" in the new @tests note linked to the SPIR-V result-id term,
+  wrapped [[id]]; the rest in their sense. Figures (no overlaps), Steps 3 and 13 looked at in chromium.

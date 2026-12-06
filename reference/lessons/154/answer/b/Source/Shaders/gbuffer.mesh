@@ -1,0 +1,67 @@
+//@@ step 16
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// The mesh shader: one workgroup draws one patch, its corner and two edges cut into quads, each quad two triangles,
+// in App A's order. Its vertices carry what App A's G-buffer fragment shader reads: the point, the normal, the surface.
+layout(local_size_x = 32) in;
+layout(triangles, max_vertices = 25, max_primitives = 32) out;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint faults;      // 1: the three planted faults
+    vec4 planes[6];   // left, right, top, bottom, near, far: inside where dot(xyz, p) + w >= 0
+} scene;
+
+struct Patch
+{
+    vec4 corner;
+    vec4 across;
+    vec4 down;
+    vec4 normal;
+    vec4 bound;
+};
+layout(set = 0, binding = 10, std430) readonly buffer Patches { Patch patches[]; };
+
+struct Payload
+{
+    uint ids[64];
+};
+taskPayloadSharedEXT Payload payload;
+
+layout(location = 0) out vec3 vPosition[];
+layout(location = 1) out vec3 vNormal[];
+layout(location = 2) flat out uint vSurface[];
+
+void main()
+{
+    const Patch p = patches[payload.ids[gl_WorkGroupID.x]];   // this workgroup's number is a slot of the payload
+    const uint across = uint(p.across.w), down = uint(p.down.w);
+    const uint vertices = (across + 1u) * (down + 1u), quads = across * down;
+    SetMeshOutputsEXT(vertices, 2u * quads);
+
+    for (uint v = gl_LocalInvocationIndex; v < vertices; v += 32u)
+    {
+        const uint i = v % (across + 1u), j = v / (across + 1u);
+        const vec3 point = p.corner.xyz + p.across.xyz * (float(i) / float(across)) +
+                           p.down.xyz * (float(j) / float(down));
+        gl_MeshVerticesEXT[v].gl_Position = scene.viewProjection * vec4(point, 1.0);
+        vPosition[v] = point;
+        vNormal[v]   = p.normal.xyz;
+        vSurface[v]  = uint(p.normal.w + 0.5);
+    }
+    for (uint q = gl_LocalInvocationIndex; q < quads; q += 32u)
+    {
+        const uint i = q % across, j = q / across;
+        const uint a = j * (across + 1u) + i, b = a + 1u, c = b + across + 1u, d = a + across + 1u;
+        gl_PrimitiveTriangleIndicesEXT[2u * q]      = uvec3(a, b, c);
+        gl_PrimitiveTriangleIndicesEXT[2u * q + 1u] = uvec3(a, c, d);
+    }
+}
+//@@ end

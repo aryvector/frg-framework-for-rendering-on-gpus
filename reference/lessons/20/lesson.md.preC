@@ -1,0 +1,322 @@
+lesson: 20
+title: Reading shader assembly
+emoji: 🔍
+kind: Shader
+time: about an hour and a quarter: ten minutes of warm-up, forty-five of reading real listings, then two edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 18, about ten minutes. A colleague's split-screen crosshair is right in one viewport and half
+missing in the other: before you open a hint, work out by hand where their shader thinks the right viewport starts.
+
+@fixit 18a
+
+# Before you start
+
+@outcome
+How to read what a shader became: its SPIR-V, as `spirv-dis` prints it, and the machine code a driver made of that,
+here the course's software GPU's. One question followed all the way down: what happens to an `if`. In SPIR-V it is a
+branch between blocks; on the course's GPU it is not a jump at all, and a branch-free rewrite turns out to be the
+longer of the two. Then the same picture written both ways, and the eight checks in `shader-specs/lesson20.spec`
+passing.
+
+**Time:** about an hour and a quarter: ten minutes of warm-up, forty-five of reading real listings, then two edits,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two translations {background}
+
+A shader is translated twice (Lesson 02, Step 6): `glslang` turns GLSL into SPIR-V, the same for every GPU, and the
+driver turns SPIR-V into its GPU's own instructions when a pipeline is created. Each translation can be read:
+
+@figure chain
+
+Lesson 14's rule was to measure before changing a shader. Reading the listing is how you find out what to measure:
+whether a branch is still a branch, how many instructions an expression became, whether a value you thought was
+computed once is computed per pixel. Lesson 17 read SPIR-V as numbers, and Lesson 12, Step 5 counted which
+instructions an `if`, a ternary and `mix` became. This lesson reads them line by line, then one level further down.
+
+The shaders measured here: `branch.frag` is Step 8's shader, with an `if`; `nobranch.frag` is Step 9's, with `mix` and
+`step`; `ternary.frag` makes the same choice with `uv.x < 0.5 ? left : right`.
+
+## Step 2 · Reading SPIR-V as a program {background}
+
+`spirv-dis --raw-id` prints one instruction per line. Most lines are `%id = Op... operands`: an instruction that makes
+a value, numbered by its result id (Lesson 17, Step 5). Here is the function of Step 8's shader, the picture drawn
+with an `if`, compiled with `glslangValidator -V --target-env vulkan1.3`:
+
+@terminal renders/make.out 7-43
+
+Four habits make it readable:
+
+- **Each id is made once.** `%24 = OpFDiv %7 %14 %23` is `gl_FragCoord.xy / pc.u_resolution`: `%14` is the
+  coordinate's x and y (`OpVectorShuffle` of the loaded `gl_FragCoord`), `%23` the resolution loaded from the push
+  block (`OpAccessChain` to its member, then `OpLoad`). To find where a value comes from, follow its operands back.
+- **Variables are memory.** `%9` and `%37` are `OpVariable ... Function`: the GLSL locals `uv` and `colour`. Writing one
+  is `OpStore`, reading it `OpLoad`. A driver's compiler removes most of these; SPIR-V keeps them as written.
+- **Library calls are `OpExtInst`.** `mix`, `step`, `pow`, `normalize` are not SPIR-V instructions: they are calls into
+  the `GLSL.std.450` set, imported at the top of the module (`OpExtInstImport`). Step 9's shader has the import and two
+  calls:
+
+@terminal renders/make.out 45-47
+
+- **An `if` is blocks.** Each `OpLabel` starts a block. `OpSelectionMerge %34` names the block where both sides will
+  meet again, then `OpBranchConditional %32 %33 %46` jumps to `%33` if the comparison `%32` is true, `%46` if not:
+
+@figure ifblocks
+
+## Step 3 · Reading the driver's machine code {background}
+
+A hardware GPU's driver has its own tool for this, and none was used here. The course's GPU, lavapipe, is a driver
+that runs on the CPU (Lesson 12), so its machine code is x86, and it prints it when the environment variable
+`GALLIVM_DEBUG` is `asm` and Mesa's shader cache is off, as Lesson 13, Step 5 did. This works only where lavapipe is
+the device: on Linux, with `mesa-vulkan-drivers` installed as the setup guide says. `shadertool` prefers a hardware GPU
+when there is one, so the command below also sets `VK_LOADER_DRIVERS_SELECT='*lvp*'`, which tells the Vulkan loader
+to load only lavapipe's driver. The machine here has no GPU, so that this picks lavapipe beside a GPU was not tested.
+A hardware driver ignores `GALLIVM_DEBUG`, and there is no Windows form of this command. The listing is hundreds of
+lines, so send it to a file:
+
+```
+VK_LOADER_DRIVERS_SELECT='*lvp*' MESA_SHADER_CACHE_DISABLE=true GALLIVM_DEBUG=asm ./shadertool.sh --file yours.frag --headless --size 64 64 > asm.txt 2>&1
+```
+
+(`--headless` also writes the picture, to `out.png`.) The driver wraps the shader in code of its own; the part that is
+the fragment shader for blocks of pixels a triangle covers whole starts at the label `fs_variant_whole:` (Lesson 13's
+Going deeper), so search `asm.txt` for that. Its instructions work on 8 pixels at once: llvmpipe builds for 256-bit
+vectors by default, so a `ymm` register holds 8 floats, one per lane, and that is why the subgroup is 8 lanes wide here
+(Lesson 12, Step 1). `vmulps` multiplies 8 pairs of floats, `vaddps` adds them, `vsubps` subtracts.
+
+The listing is in AT&T syntax: the destination is the **last** operand. `vsubps %ymm9, %ymm0, %ymm8` means
+`ymm8 = ymm0 - ymm9`. Constants are loaded into registers before the shader's own part, so which register holds which
+constant follows from how each is used.
+
+## Step 4 · What became of the if {background}
+
+Where Step 8's `if` was, the machine code has no jump. The shader's own part, after `uv` is made and before the colour
+is stored, is seven instructions:
+
+@terminal renders/make.out 60-66
+
+Read in order, with `ymm8` holding `uv.x`, `ymm9` holding `uv.y`, and `ymm0` holding 1.0:
+
+| Instruction | What it does | In the shader |
+|---|---|---|
+| `vcmpltps %ymm3, %ymm8, %k1` | compares 8 values of `uv.x` with 0.5, one bit per lane into the mask register `k1` | `uv.x < 0.5` |
+| `vsubps %ymm9, %ymm0, %ymm8` | `ymm8 = 1.0 - uv.y`, in all 8 lanes | `1.0 - uv.y` |
+| `vmulps %ymm4, %ymm8, %ymm10` | red: 0.1 times that | the right side's red |
+| `vmulps %ymm5, %ymm8, %ymm11` | green: 0.4 times that | the right side's green; its blue is `ymm8` itself, 1.0 times |
+| `vmovaps %ymm9, %ymm10 {%k1}` | red becomes `uv.y`, only in the lanes whose bit is 1 | the left side's red, 1.0 times `uv.y` |
+| `vmulps %ymm6, %ymm9, %ymm11 {%k1}` | green: 0.3 times `uv.y`, only in those lanes | the left side's green |
+| `vmulps %ymm4, %ymm9, %ymm8 {%k1}` | blue: 0.1 times `uv.y`, only in those lanes | the left side's blue |
+
+So the `else` side is worked out for all 8 lanes, and the `if` side's three results are written over it only in the
+lanes whose bit is 1. An instruction ending in `{%k1}` runs for all 8 lanes but keeps its result only where the mask
+says:
+
+@figure lanes
+
+This is called predication: nothing is skipped and nothing jumps. It also means the seven instructions cost the same
+whether a subgroup's lanes agree or not. In this lesson's picture they always agree, measured with a vote
+(`subgroupAll`, Lesson 19's table) at the checks' size:
+
+@terminal renders/make.out 130-130
+
+So every group pays for both sides, though none of them needs both. The mask registers, and masking a `ymm` register with them, are
+AVX-512's (its F and VL parts), and this CPU has both:
+
+@terminal renders/make.out 86-87
+
+On a CPU without them, lavapipe chooses another way. Told the CPU has AVX but not AVX-512 (the environment variable
+`GALLIUM_OVERRIDE_CPU_CAPS=avx`), it compiles Step 8's shader to nine instructions and still no jump:
+
+@terminal renders/make.out 89-99
+
+There `vcmpltps` writes its answer into an ordinary register, all ones in a lane where `uv.x < 0.5` and all zeros in
+the rest, and each `vblendvps` takes, lane by lane, one of two values by that register: the left side's where it is
+all ones, the right side's where it is zeros. Both sides are worked out in full, and three blends choose.
+
+Masks are lavapipe's choice for a short `if`; for a long one it jumps. Lesson 12's `coherent.frag`, whose two sides are
+each a loop of 200 steps, has this in its machine code: `kortestb` tests a mask register, and `je` jumps when no bit
+is set.
+
+@terminal renders/make.out 101-102
+
+The first pair follows the compare for the `if` side, `gl_FragCoord.x < 512.0`. When no lane of the group takes that side, it
+jumps forward, past the side's loop, to the second compare. The second pair follows `vcmpnltps`, "not less than": the
+lanes taking the `else` side. When none does, it jumps to the stores. The jump is backward because the compiler placed
+the stores earlier in the code: it lands on the four stores of this group of eight pixels' colours, after which the
+driver's own loop (Step 5) counts on to the next eight. It is not a loop of the shader's. So a group whose lanes all
+want one side skips the other.
+
+That jump is how the coherent `if` of Lesson 12, Step 3 came to take about half the checkerboard's time. A hardware GPU's
+compiler makes the same kind of choice, its own way.
+
+## Step 5 · Counting both ways {background}
+
+The same picture three ways: with the `if` (Step 8), with `mix` and `step` (Step 9), and with a ternary,
+`uv.x < 0.5 ? left : right`. First the SPIR-V:
+
+@terminal renders/make.out 1-3
+
+Only the `if` has a branch; the ternary is one `OpSelect`, and `mix` and `step` are two `OpExtInst` calls. Then the
+machine code, counted: first the whole `fs_variant_whole` function, then the shader's own part alone:
+
+@terminal renders/make.out 53-58
+
+The whole function is mostly the driver's: setting up, a loop over the block's pixels eight at a time, and turning the
+colours into bytes and storing them (the `vmulps` count includes eight multiplies by 255 for that). The shader's own
+part is 7 instructions for the `if` and for the ternary, the same seven in another order, and 17 for `mix`:
+
+@terminal renders/make.out 85-85
+
+The listing for `mix`:
+
+@terminal renders/make.out 68-84
+
+| Instructions | What they do |
+|---|---|
+| the first five | the left side's green and blue (its red is `uv.y` itself), `1.0 - uv.y`, and the right side's red and green (its blue is `1.0 - uv.y` itself) |
+| `vcmpltps`, `vmovaps ... {%k1} {z}`, `vsubps` | `step`: the compare, then 1.0 in the lanes where `uv.x < 0.5` and 0 in the rest (`{z}` zeroes the lanes whose bit is 0), which is `1 - t`; then `t = 1.0 - (1 - t)` |
+| the last nine | `mix`, per channel: `left * (1 - t) + right * t`, two multiplies and an add, for red, green and blue |
+
+`mix(a, b, t)` is `a * (1 - t) + b * t` (Lesson 12, Step 7), and that is how it was worked out. Both compare once. The
+`if` then works out the `else` side (three instructions) and writes the other side over it with three masked ones:
+1 + 3 + 3 = 7. `mix` works out what both sides need (five), makes `t` and `1 - t` (two), and blends (nine):
+5 + 1 + 2 + 9 = 17. "Branch-free is faster" is a rule about divergence where a branch jumps; here the `if` did not jump, so removing
+it only added arithmetic. The listing is how you would know.
+
+## Step 6 · What a listing can and cannot tell you {background}
+
+A count of instructions is not a time. Lesson 14 measured times, and on a hardware GPU what costs most is often a
+memory read or a long wait, which a count does not show. What a listing settles is what happened: whether the branch
+became a jump, how an expression was built, whether a value was computed once or for every pixel. The two code checks
+in this lesson are about the SPIR-V, because it is the same on every machine; the machine code is this machine's, and
+the numbers above were read from it, once.
+
+# Part 2 · Where the code goes
+
+## Step 7 · The task {background}
+
+**Draw two colours, split down the middle of the picture: first with an `if`, then the same picture with no branch.**
+On the left, where `uv.x < 0.5`, the colour is `vec3(1.0, 0.3, 0.1) * uv.y`; on the right, `vec3(0.1, 0.4, 1.0) *
+(1.0 - uv.y)`, with `uv = gl_FragCoord.xy / pc.u_resolution`.
+
+The checks draw 320 by 200 and read six pixels, two in each half and one each side of the split, and the SPIR-V: no
+`OpBranchConditional`, no `OpSelectionMerge`.
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson20.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.) To read your own SPIR-V as
+in Step 2: `glslangValidator -V --target-env vulkan1.3 yours.frag -o yours.spv`, then `spirv-dis --raw-id yours.spv`.
+Both tools come with the Vulkan SDK. On Linux with the distribution's packages, `spirv-dis` is in `spirv-tools`, which
+the setup guide installs; if you set up before it was added, `sudo apt install spirv-tools` (Fedora: `sudo dnf
+install spirv-tools`).
+
+# Part 3 · Build it
+
+## Step 8 · The picture, with an if {quick}
+
+@write
+1. `#version 450` on the first line, `layout(location = 0) out vec4 out_color;` and Lesson 04's push-constant block,
+   all of it, in order.
+2. In `main`: `vec2 uv = gl_FragCoord.xy / pc.u_resolution;` and `vec3 colour;`.
+3. `if (uv.x < 0.5) colour = vec3(1.0, 0.3, 0.1) * uv.y; else colour = vec3(0.1, 0.4, 1.0) * (1.0 - uv.y);`.
+4. `out_color = vec4(colour, 1.0);`.
+5. Compile it and read its SPIR-V (Step 7's two commands): find the `OpSelectionMerge` and the `OpBranchConditional`.
+
+@why
+the `if` first | it is the shader Step 2 read, and the way most people would write it: the next step is checked against its picture.
+`uv.y` on the left, `1.0 - uv.y` on the right | the two halves grow brighter in opposite directions, so a mistake that swaps the two factors, or the two colours, shows in the checks.
+`vec3 colour;` declared before the `if` | both sides assign it; in SPIR-V it is the `OpVariable` `%37`, stored on each side and loaded at the merge.
+reading the SPIR-V yourself | Step 2's listing came from this shader; yours should match it apart from the ids, which depend on the order the compiler numbered things in.
+
+@seen Six of eight: all the pixels. The two checks on the SPIR-V fail: the `if` is a branch and a merge.
+
+@mine
+
+## Step 9 · The same picture, with no branch {think}
+
+@write
+1. In place of `colour` and the `if`: `vec3 left = vec3(1.0, 0.3, 0.1) * uv.y;` and `vec3 right = vec3(0.1, 0.4, 1.0) *
+   (1.0 - uv.y);`.
+2. `out_color = vec4(mix(left, right, step(0.5, uv.x)), 1.0);`.
+3. Read the SPIR-V again: no merge, no branch, and two `OpExtInst` lines, `Step` and `FMix`.
+
+@why
+both colours computed | with no branch, nothing is skipped: every pixel works out both, and the choice is arithmetic.
+`step(0.5, uv.x)` | 0 where `uv.x < 0.5`, 1 from 0.5 on: exactly the `if`'s condition, as a number. With its two arguments swapped, every check on a pixel fails (Step 10); the checks at pixels 159 and 160 pin the split to exactly the middle.
+`mix(left, right, t)` | `left` when `t` is 0, `right` when `t` is 1: `left * (1 - t) + right * t` (Lesson 12, Step 7).
+`left` and `right` as variables | a ternary between them, `uv.x < 0.5 ? left : right`, compiles to one `OpSelect` and passes every check (Step 5). A ternary over the two expressions themselves compiles to a branch, and fails the code checks (Step 10). This step uses `mix` so that you read `OpExtInst` in your own listing.
+not faster here | Step 5: on the course's GPU the shader's own part is 17 instructions, against the `if`'s 7. The point of the step is reading what each became, not a rule that branches are bad.
+
+@seen All eight pass: the same pixels, and no branch or merge in the SPIR-V.
+
+@mine
+
+# Run the checks
+
+## Step 10 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson20.spec --verbose
+```
+
+@tests
+The left half is warm, and dark near the top | pixel (80, 50) is rgb(64, 19, 6) within 3
+And brighter lower down | pixel (80, 150) is rgb(192, 58, 19) within 3
+The right half is cool, and bright near the top | pixel (240, 50) is rgb(19, 76, 191) within 3
+And darker lower down | pixel (240, 150) is rgb(6, 25, 63) within 3
+The last pixel on the left is still warm | pixel (159, 100) is rgb(128, 38, 13) within 3
+The first pixel on the right is already cool | pixel (160, 100) is rgb(13, 51, 127) within 3
+No branch in the SPIR-V | no `OpBranchConditional`
+No merge either | no `OpSelectionMerge`
+
+Seven ways to write the shader against these checks, on the course's GPU: Step 9's (`nobranch.frag`), the ternary
+between two variables (`ternary.frag`), the ternary over the two expressions (`inline_ternary.frag`), a `switch` (`switch.frag`),
+`step` with its arguments swapped (`swapped.frag`), `smoothstep(0.49, 0.51, uv.x)` for a soft split (`soft.frag`),
+and Step 9's with the size written in, `gl_FragCoord.xy / vec2(320.0, 200.0)` (`fixed_size.frag`):
+
+@terminal renders/make.out 104-128
+
+A `switch` becomes `OpSelectionMerge` and `OpSwitch`, so it passes the first code check and the second catches it.
+The soft split is right everywhere except near the middle, and the two pixels beside the split are the checks that
+see it: there a soft edge blends the two colours where the task asks for one or the other.
+The last one passes: the checks draw at one size only, so a size written into the shader goes unseen. It is still
+wrong at any other size; use `pc.u_resolution`.
+
+**Done when** all eight pass, and you have found, in your own SPIR-V, the branch of Step 8 and the two `OpExtInst`
+lines of Step 9.
+
+@box At work
+Reading the listing is how a performance question turns into a fact. "Is this branch divergent?" becomes "did it
+become a jump?", and "is the compiler hoisting this?" becomes "where is the instruction?". Driver teams read these
+listings for a living, and a bug report that quotes the SPIR-V and the machine code, with the line where they part
+ways, is the kind that gets fixed. The habits are the same at every level: follow a value back through its operands,
+count what you expected against what is there, and believe the listing over the source.
+@end
+
+# Going deeper
+
+@details Why the ids in your listing differ from these
+glslang numbers ids in the order it creates them, so the same shader always gets the same ids from the same compiler,
+but a different version, or a different order of declarations, renumbers them. `spirv-dis` without `--raw-id` names
+ids after the module's OpNames (`%uv`, `%colour`), and gives types and constants made-up names of its own, which is
+easier to read and harder to compare with Lesson 17's numbers:
+
+@terminal renders/make.out 49-51
+
+Neither changes what the shader does.
+@end
+
+# Where this shows up next
+
+- [Lesson 21](lesson:21) builds the engine's graphics pipelines, where SPIR-V becomes machine code for real.
+- [Lesson 62](lesson:62) and the lessons after it come back to subgroups, where one subgroup operation does the work
+  of Lesson 58's loop of barriers.

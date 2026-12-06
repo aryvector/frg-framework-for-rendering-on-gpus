@@ -1,0 +1,56 @@
+B_NOTES, Lesson 41 "Bindless descriptor indexing" (step format conversion, 11 November 2026)
+
+Steps converted: 8, 9, 10, 11 (all four build steps). Built with lesson.py: OK. check_api_names.py: 0 flagged.
+
+Other changes:
+- Part 2, Step 7: "The file starts with `#include <Descriptors/BindlessIndex.hpp>` and `namespace FRG::Descriptors`." became
+  "The file's functions go inside `namespace FRG::Descriptors`." (no include talk; the sentence was also stale: the answer starts
+  with Pch.hpp).
+- Figures (diagrams.py): acquire_flow, release_flow, endframe_flow rewritten in words (they held the code lines,
+  e.g. `if (frame_ >= frame_ + framesInFlight_) free_.push_back(index);`). Widths changed to fit (main 490, side 160;
+  endframe 560/150). Rendered and looked at. Original kept at
+  /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/b/diagrams41.orig.py.
+
+Facts moved: every old @why reason is in a rule (round brackets vs braces, g++ warns / clang refuses / MSVC not run;
+the other members; Pending from the vector; InUse from a counter; free list first; back/pop_back; nullopt when full;
+held_; the check first and its order; releasedOnFrame; `frame_ >= frame_ + framesInFlight_`; bool/[[nodiscard]];
+++frame_ first; >= not >; the swapped vector; 64-bit frame_ and 828 days).
+Facts added, each read from Test41Bindless.cpp: the tests' numbers quoted in the rules (capacity 4 gives 4; 0 then 1;
+a table of 2 gives two then none; slot 0 back in a table of 100 with 1 in flight; counts 1 and 1 after one release of
+two; Pending 1 then 0 over two EndFrames; slots 3 and 4 refused, InUse 2). "an optional equals a value only when it
+holds it" and "uint64 + uint32 is 64-bit" are C++ rules.
+
+Mistakes no test catches (the page says "checked only by reading it"):
+1. Release asking held_[index] before index >= capacity_: the read one past the end is undefined behaviour; with a
+   replica of Test41's eight test bodies (g++ -std=c++20, answer with that one change) all checks passed.
+2. An EndFrame that erases while walking and skips the entry after an erased one: no test has two slots pending at
+   once; the same replica passed with that mutation. A test case: release two slots in one frame, two EndFrames,
+   expect Pending() == 0.
+   (Measured with the replica, not with TestEngine, which this task may not run.)
+Also measured with the replica: braces in Step 8 (`held_{capacity, false}`, a vector of 2 on g++) made the two refused
+releases (3 and 4) return true, so "A slot that is not in use cannot be released" failed there; that is undefined
+behaviour caught by luck, so the page's rule says only what the old text said (g++ warns, clang refuses).
+
+Not changed: nothing found wrong. Names to allow-list: none.
+Independent review (maintainer rule 6): still needed; not done by this agent.
+
+== REVIEW_B answered (11 November 2026)
+1 G not fixed here, by instruction: the Step 7 terminal's "src/BindlessIndex.cpp" comes from sim/ (dated 4 November,
+  before the module layout); the maintainer is regenerating sim/, which fixes it.
+2 G fixed: the rule now cites "A slot that is not in use cannot be released" (InUse() 2, 3 if Release did not count
+  down) and says the counts test passes in Step 11. Measured with a replica of Test41's bodies (g++, answer without
+  `--inUse_`): fails in that test and in the counts test (/tmp/work-0/b11/m41).
+3 G fixed: the rule names the tests that catch counting after the comparison. Measured with the replica (++frame_ moved
+  after the walk): "A released slot becomes reusable after enough frames", "Reclaimed slots are preferred over unused
+  space" and the counts test fail, so the page says "three tests fail, among them" the first two.
+4 G fixed: the rule is "a slot taken from free_ comes off it", with the test that catches it; "from the back" and
+  "the cheap end" moved to the hint; the page says no test has two on the list at once.
+5 S fixed: acquire_flow redrawn by hand (svgkit's Svg) as two real checks, each "yes" to its own box, both joining the
+  green "the slot is out" box; "no" from the second check to "the table is full". Rendered and looked at.
+6 S fixed: "the answer is a bool, and the header's [[nodiscard]] makes the compiler warn a caller who ignores it".
+7 S fixed: "(Step 7)" removed from The idea ("The header already gives every member its starting value").
+8 S reported (already in the notes above): two test cases for the maintainer, (a) release two slots in one frame, two
+  EndFrames, expect Pending() == 0; (b) Release asking held_ before the range is undefined behaviour no test can catch
+  reliably: only by reading.
+9 S fixed: the hint now says "A slot never handed out is nextUnused_ itself: take it, then add 1 to nextUnused_",
+  the same form as the pseudocode.

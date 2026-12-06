@@ -1,0 +1,177 @@
+REVIEW_D of Lesson 126 "Ray queries from a compute shader" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is careful. ao.comp is now the learner's shader.comp, written in Steps 8 and 9. The answer without its
+markers is reference_apps/lesson126, the stand-in line aside. The course's apps/lesson126 holds only README.md and
+expected.spec. The new order (arrow first) catches the instance's own index, 2 of 7. Lesson 131, which copies this
+app, still passes 5 of 5 with it (measured). The rules I checked are true of the answer, the spec, RunApps.sh and the
+measurements. A learner could write both files from the jobs, ideas, figures and rules, and pass all five stages.
+
+Portability, which I was asked to look at hard, holds for a correct app:
+- The new region check, "Floor beyond the radius is one even grey", does not depend on the hash. Its 256 pixels are
+  0.3202 or more from the arrow (computed from the geometry). They came out exactly 153 (spread 0.0000) for 151
+  rotation streams, for 6 other hash families, and for 4, 16, 64 and 1,024 rays.
+- The widened check at (45, 54), 92 tol 30, holds for every rotation, not only the 56 measured. I swept the pixel's
+  rotation over the whole unit square, 81,920 rotations, with sixteen rays. It came out 76, 86, 96, 105 or 115, all
+  inside 62..122.
+
+Where the lesson goes wrong is the five mistakes that pass:
+- Finding 1 (E): the page's reason why no check sees uniform directions is contradicted by its own rotations.out, and
+  uniform directions do not always pass.
+- Finding 2 (G): the rotation, a technique the lesson teaches (rule T), can be checked robustly. I measured a region
+  check for it.
+- Finding 3 (G): cosine weighting can be checked too, with a thinner margin. It needs sixteen rays as a rule.
+- Finding 4 (E): "four rays passed too" holds only for the reference's hash; about 3 per cent of rotations put (45, 54)
+  outside its check.
+Verdict: findings 1 and 4 must be settled. Findings 2 and 3 are measured proposals and need the maintainer's yes
+(spec, README, page counts; Lesson 131 inherits the scene but not this spec).
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/126 /home/you/gpud-course --out /tmp/work-0/rvD/126.html
+    wrote /tmp/work-0/rvD/126.html
+  Same as the course's lessons/126-ray-queries-from-a-compute-shader.html but for the navigation (7 lines). 0 '"frg/',
+  0 'frg/include/frg'. grep of lesson.md: no @write, @why, include list, "copy it", ao.comp. Step 8's "What RunApps
+  checks" lists 9 checks, the region check among them (lesson.py now lists regions). D_NOTES' maintainer item saying
+  otherwise is stale; the writer is removing it.
+- check_api_names.py: "mentions flagged: 0". check_prose.py: 0 faults. term_links.py: every link in its sense
+  (pipeline, set layout, logged, barrier, extensions, command pool, queue, family, descriptor, VUID, SPIR-V, and
+  "layout" as image layout in Step 7's last rule, which is that sense).
+- Playwright, 9 held parts pressed, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}. Figures at
+  390 and 1280 px (/tmp/work-0/rv126127130/shots/126-*-figNN.png). The new directions() figure is right: one point per
+  column after the rotation (0.31 of a turn of x moves every point by 4.96 columns), r = sqrt(u.x), z = sqrt(1 - u.x).
+  At 390 px it scrolls inside its card (item H).
+- The reference apps of 126, 127, 130 and 131 on my scratch course (/tmp/work-0/rv126127130/course, the course with
+  the reference engine, made by the writer's mkcourse.py), with the course's READMEs and specs:
+    126: 7 of 7 passing. All five stages passed for lesson 126.
+    131: 5 of 5 passing. All five stages passed for lesson 131.   (reference_apps/lesson131 as of 21:30, arrow first)
+- The region's distance: for every pixel centre of (72, 72) to (88, 88), the camera ray's floor point against the
+  arrow's three triangles (scaled by 2, moved to (0.3, 0.35, -0.5)): "min distance region->arrow 0.3202".
+- My harness: /tmp/work-0/rv126127130/m126.cpp, the shipped measure126.cpp plus three modes. "sweep" traces pixel
+  (45, 54)'s point at every output pixel with the rotation set to (px + offset) / 128. "streams" runs N LCG rotation
+  streams, cosine and uniform. "files" traces shader files. Shaders in hv/, hv4/, v126/; analysis an126*.py.
+    sweep (45, 54), 16 rays, cosine: 76:727 86:5953 96:7668 105:1929 115:107 (of 16,384), and four more grids offset
+      by a quarter pixel: 76 to 115 in every one. Range 62..122: all pass.
+    sweep (45, 54), 16 rays, uniform: 96:2063 105:8285 115:5049 124:987   -> 124 fails, 6.0 per cent of rotations
+    sweep (45, 54), 4 rays, cosine:   38:138 76:9546 115:6386 153:314     -> 38 and 153 fail, 2.8 per cent
+  Six other rotations by integer hashes, written as a learner might (PCG, Wang, xorshift, lowbias32 of a pixel index,
+  a linear mix with no shifts) and one by fract of an R2 sequence: with 16 rays, cosine, all 7 of 7 by the checks'
+  arithmetic; region spread 0.0000 in every one.
+- Through RunApps, on the scratch course, with the spec as it is:
+    == uniform, PCG hash
+      FAILED   Near the arrow, the floor is darker
+               pixel (45, 54) is rgb(124, 124, 124), expected rgb(92, 92, 92)
+      6 of 7 passing.
+    == correct, PCG hash          7 of 7 passing. All five stages passed for lesson 126.
+    == no destroy of the acceleration structures (the last loop of main.cpp left out)
+      [4/5] running your app
+        Your app ran with validation errors:
+          VUID-vkDestroyDevice-device-05137
+- Through RunApps, with the spec plus my two proposed checks (spec126.new; findings 2 and 3):
+      region 35 56 41 62 spread 0.010 1.0     (the rotation)
+      region 28 40 86 62 mean 0.490 0.4992     (cosine-weighted)
+    == reference                 9 of 9 passing. All five stages passed.
+    == no rotation, 16 rays      FAILED  region (35, 56) to (41, 62): spread 0.0000 ...   8 of 9 passing.
+    == uniform, reference hash   FAILED  region (28, 40) to (86, 62): mean brightness 0.5017 ...   8 of 9 passing.
+    == 4 rays, reference hash    9 of 9 passing.
+    == 64 rays                   9 of 9 passing.
+    == PCG hash, cosine          9 of 9 passing.
+  Their out.png, measured: grain spread ref 0.0307, no rotation 0.0000, uniform 0.0227, 4 rays 0.0555, 64 rays
+  0.0240, PCG 0.0291. Cosine mean ref 0.4974, no rotation 0.4978, uniform 0.5017, 4 rays 0.4962, 64 rays 0.4970,
+  PCG 0.4970.
+- The measurements re-read: make.out (28 lines), rotations.out lines 58-63, variants.out (318 lines). Every line range a
+  rule cites (11-63, 64-73, 74-95, 96-105, 106-115, 116-146, 147-177, 178-239, 240-249, 250-271, 272-281, 282-291,
+  292-306, 307-318) holds what the rule says.
+- The specification: raytraversal.adoc "Ray Closest Hit Determination" (line 643), the sentences at 645 and 661: as
+  quoted. VUID-vkComputePipelineCreateInfo-layout-07988 and VUID-vkQueueSubmit2-commandBuffer-03878 are in
+  validusage.json with the quoted words.
+- Cross-references: Lesson 125 Step 1 (true selects the committed intersection); Lesson 56 Step 8 (one queue family, 0);
+  Lesson 55 Step 5 (128 invocations a group at least); Lesson 120 Step 3 (the corner, half a pixel); Lesson 05 Step 7
+  (includes); fixit 126a's new hint 1 points at Step 9's rule for the direction, which gives the square root of
+  1 - u.x and why. All true.
+
+Findings
+
+1. [E] Uniform directions: the page gives the wrong reason why no check sees them, and they do not always pass.
+   Where: Step 5's paragraph ("made the floor beside the arrow a little lighter, by less than 0.005 in brightness over
+   56 rotations each way, which no check could hold for every rotation"), Step 9's direction rule ("near the arrow it
+   came out a little lighter, by less than any check could hold"), the table row "passes, 7 of 7", and the README's
+   "What the checks cannot see".
+   Evidence: rotations.out line 62: cosine 0.4341 to 0.4393, uniform 0.4437 to 0.4491. The ranges do not overlap.
+   Uniform was lighter by 0.0044 to 0.0150, about 0.010 between the middles, not "less than 0.005". A check between
+   0.4393 and 0.4437 would have held for all 56 rotations each way, so "no check could hold" is false of the
+   measurement it cites (rule M). Also, with another hash the existing check catches it: uniform puts (45, 54) at 124
+   in 6.0 per cent of rotations (sweep), and with a PCG hash RunApps said "FAILED Near the arrow, the floor is darker,
+   pixel (45, 54) is rgb(124, 124, 124)", 6 of 7. "Passes, 7 of 7" is the reference hash's result.
+   Fix: if finding 3 is taken, the row and the paragraph change with it. If not: "uniform made the floor beside the
+   arrow lighter, by 0.004 to 0.015 (rotations.out). A check could separate the two only by about a third of one grey
+   level over a large region, too thin to promise on every hash and GPU, so it is checked only by reading. With
+   another hash it can fail at (45, 54)." Same in the README.
+
+2. [G] Rule T: the rotation has no check, and one can be made, robustly. Where: Step 9's rotation rule ("no check can
+   see it"), Step 5, the README, expected.spec.
+   Measured (above): region 35 56 41 62, 6 by 6 pixels of floor below the shaft, in the shadow's edge. Without the
+   rotation, at sixteen rays, every pixel there counts the same rays: spread 0.0000, the check fails (8 of 9). Every
+   correct shader I ran had 0.0204 or more there: 151 LCG streams and 6 other hash families at 16 rays; the 6
+   families at 4, 64 and 1,024 rays (0.0208 to 0.0667); the reference 0.0307. It cannot fail a shader with many rays,
+   because the 1,024-ray picture itself has spread 0.0213 there (0.0208 to 0.0212 with the 6 families): the region
+   straddles a real gradient. Against rounding on another GPU: one ray changing at one pixel of the mistake's flat
+   patch gives 0.0061, two 0.0085, both under 0.010.
+   Why the writer's objection does not hold: D_NOTES says such a check "would judge the pattern, not the mistake".
+   But the rules fix the pattern (x = (i + 0.5) / 16, y the van der Corput number), so the mistake, under the rules,
+   always draws exactly this patch. It is not caught at 4 or 64 rays without rotation (measured there: spread 0.0702
+   and 0.0187); a check need not catch every combination of two departures from the rules.
+   Fix (maintainer's yes): add the check, with a title ("Each pixel turns its directions by its own rotation") and a
+   why (the measured 0.0000 against 0.0204 at least). Re-run variants.py (the "same directions" row becomes a stage-5
+   failure) and appsim. Update the README, Step 9's rule, Step 5 and the counts. Lesson 131 copies the app, not this
+   spec: nothing reaches it.
+
+3. [G] Rule T: cosine weighting can be checked as well, with a thinner margin, if sixteen rays become a rule. Where:
+   as finding 1.
+   Measured: region 28 40 86 62 (1,276 pixels, the floor around the arrow), mean brightness. Cosine at 16 rays:
+   0.4961 to 0.4979 over 151 streams (standard deviation 0.0004) and 0.4963 to 0.4974 over the 6 families; 64 rays
+   0.4969 to 0.4971; 1,024 rays 0.4970. Uniform at 16 rays: 0.5005 to 0.5023 and 0.5011 to 0.5018. A check "mean 0.490
+   0.4992" fails uniform (RunApps above: 0.5017, 8 of 9) and passes every cosine shader of 16 rays or more measured.
+   The margin is 0.0013 on each side, about 3 standard deviations of a 16-ray stream. That is thin, so I give it
+   as a choice, not a must. It needs the count as a rule: at 4 rays, cosine ran from 0.4951 to 0.5021 (the R2
+   rotation, 0.5021, would fail).
+   Fix (maintainer's choice): either add the check and the rule "sixteen rays or more | ..." (which also settles
+   finding 4), or keep it unchecked with finding 1's true reason.
+
+4. [E] "Four rays passed too" is the reference hash's result. Where: Step 9's first rule ("The count is a choice, not a
+   rule a check reads: four rays passed too"), Step 5 ("four rays change the estimate's grain, not what is right ...
+   the pixel near the arrow, whose tolerance takes in every rotation measured"), the README's first "cannot see"
+   item.
+   Evidence: the 4-ray sweep. (45, 54) is 38 or 153 for 2.8 per cent of rotations, outside 62..122, so a learner who
+   picks four rays fails stage 5 about once in 36 hashes. The (45, 54) check does read the count. The 56 rotations
+   measured were all at sixteen rays.
+   Fix: make the count a rule, "sixteen rays (more are fine)", with this reason. Or say "with fewer rays the pixel
+   near the arrow can leave its tolerance, measured: 2.8 per cent of rotations at four rays".
+
+5. [S] The widened check deserves its full measurement. Where: Step 2, Step 9's colour rule, the check's why ("76 to
+   105 over 56 rotations"). Over all rotations, sixteen rays give 76 to 115 (115 for 0.7 per cent), all inside. Saying
+   "76 to 115 over every rotation" (from the sweep) makes the check's portability a measured fact, not a sample.
+
+6. [S] Step 7's last rule gives as reason only "nothing else destroys them". Measured: leave the destroy out and stage
+   4 stops on VUID-vkDestroyDevice-device-05137 ("All child objects created on device must have been destroyed prior
+   to destroying device"). Add that to the reason. Lessons 127 and 130 inherit the rule ("as Lesson 126's").
+
+7. [S] Step 2: "the rest of what the checks read did not move". Over the 56 rotations the mean moved 0.5631 to
+   0.5634 (rotations.out). That is inside its check, but it did move. Write "stayed inside its check".
+
+8. [S] D_NOTES, scene change paragraph: "(131's shaders do not read the custom index)". Lesson 131's trace.comp, line
+   21, reads it: g.id[k] = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) * 2u + .... The conclusion is still
+   right, because it reads the custom index and not the place, and 131 passes 5 of 5 with the arrow first (my run).
+   Fix the reason in the notes.
+
+Checked and true (no finding): the contract block (labelled, the same in the README); 128 by 128, 8 by 8, 16 by 16
+groups; the camera (k, -p.y, tmin 0.001, tmax 100, opaque only); the colours and every checked pixel (0.39, 0.47 and
+0.67 give 99, 120 and 171; 0.6 gives 153; 0.9 gives 229.5, so 229 or 230, inside tol 3); the radius, tmin, flags and
+the colour rule; the hit point; the stand-in of Step 8 and its sim (6 of 7, (45, 54) 153); every @seen and @checks
+note against step-7.txt and step-8.txt; the hints say what to think about, not lines (item S). Nothing of the old page
+the learner needs was dropped (diff with lesson.md.preD). The Windows sentence says that run predates the changes. The
+shipped variants.py, make.sh and measure126.cpp say in their first lines that they need the maintainer's files (item
+K); the shipped variants.py differs from the bundle's only in the reference path (MAINTAINERS/...).
+Portability (point 6): no check depends on timing, subgroups, filtering or queue families (the pool's family is said
+to be checked only by reading). The (45, 54), mean and region checks hold for any rotation at sixteen rays. The
+camera's first-hit mistake and the self-hit at tmin 0 are this GPU's traversal and rounding, and the page names them
+as measured here.

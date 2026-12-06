@@ -1,0 +1,189 @@
+//@@ step 14
+#version 450
+
+// The picture, 512 x 512: the map across the top, twice its size; under it two strips, the rows' prefix sum and the
+// sun row's; under them the ball twice, cosine-weighted on the left, drawn from the map's light on the right.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1, std430) readonly buffer Map { vec4 texel[]; } map;
+//@@ step 15
+layout(set = 0, binding = 2, std430) readonly buffer Rows { float cdf[]; } rows;
+layout(set = 0, binding = 3, std430) readonly buffer Marginal
+{
+    float rowTotal[128];
+    float cdf[128];
+    float total;
+} marginal;
+//@@ step 16
+
+layout(push_constant) uniform Push
+{
+    uint samples;   // directions a pixel of each ball
+    uint seed;      // mixed into every pixel's random numbers
+} push;
+//@@ step 14
+
+//@@ step 16
+const float kPi = 3.14159265358979;
+//@@ step 14
+const uint  kWidth = 256u, kHeight = 128u;
+//@@ step 15
+const uint  kSunRow = 55u;           // the row the sun's centre is in: theta 78.1 degrees, 128 rows to 180
+//@@ step 14
+
+const int   kMapRows = 256, kStrip = 16;   // the map 512 x 256, then two strips of 16
+//@@ step 15
+const int   kBallsTop = kMapRows + 2 * kStrip;
+//@@ step 16
+const vec3  kEye = vec3(0.0, 0.0, 4.0);
+const float kTanHalf = 0.32;               // the tangent of half the vertical angle of view
+const vec3  kAlbedo = vec3(0.8);
+
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+float Random(inout uint state)
+{
+    state = Hash(state);
+    return float(state >> 8) * (1.0 / 16777216.0);
+}
+
+// The map looked up by a direction: its texel's light.
+uint TexelOf(vec3 d)
+{
+    const float theta = acos(clamp(d.y, -1.0, 1.0));
+    float phi = atan(d.z, d.x);
+    if (phi < 0.0)
+        phi += 2.0 * kPi;
+    const uint column = min(uint(phi / (2.0 * kPi) * float(kWidth)), kWidth - 1u);
+    const uint row    = min(uint(theta / kPi * float(kHeight)), kHeight - 1u);
+    return row * kWidth + column;
+}
+vec3 Lookup(vec3 d) { return map.texel[TexelOf(d)].rgb; }
+
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+
+//@@ step 17
+// The first row whose running sum is above u, and in that row the first column: binary searches.
+uint FindRow(float u)
+{
+    uint low = 0u, high = kHeight - 1u;
+    while (low < high)
+    {
+        const uint middle = (low + high) / 2u;
+        if (marginal.cdf[middle] > u) high = middle; else low = middle + 1u;
+    }
+    return low;
+}
+uint FindColumn(uint row, float u)
+{
+    uint low = 0u, high = kWidth - 1u;
+    while (low < high)
+    {
+        const uint middle = (low + high) / 2u;
+        if (rows.cdf[row * kWidth + middle] > u) high = middle; else low = middle + 1u;
+    }
+    return low;
+}
+//@@ step 14
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    if (pixel.y < kMapRows)   // the map, each texel 2 x 2 pixels
+    {
+        const uint texel = uint(pixel.y / 2) * kWidth + uint(pixel.x / 2);
+        imageStore(picture, pixel, vec4(min(map.texel[texel].rgb, vec3(1.0)), 1.0));
+        return;
+    }
+//@@ step 14 until 15
+    // For now everything under the map is black: Step 15 draws the strips, Step 16 the balls.
+    imageStore(picture, pixel, vec4(0.0, 0.0, 0.0, 1.0));
+//@@ step 15
+    if (pixel.y < kMapRows + kStrip)   // the rows' prefix sum, each row 4 pixels wide
+    {
+        imageStore(picture, pixel, vec4(marginal.cdf[pixel.x / 4] * vec3(0.6, 0.9, 1.0), 1.0));
+        return;
+    }
+    if (pixel.y < kBallsTop)   // the sun row's prefix sum, each column 2 pixels wide
+    {
+        imageStore(picture, pixel, vec4(rows.cdf[kSunRow * kWidth + uint(pixel.x / 2)] * vec3(1.0, 0.75, 0.4), 1.0));
+        return;
+    }
+//@@ step 15 until 16
+    // For now the balls' place is black: Step 16 draws them.
+    imageStore(picture, pixel, vec4(0.0, 0.0, 0.0, 1.0));
+//@@ step 16
+
+    // The balls: two panels of 256 x 224, the camera's ray through the centre of the pixel.
+    const int  panelWidth = size.x / 2, panelHeight = size.y - kBallsTop;
+    const bool fromMap    = pixel.x >= panelWidth;
+    const vec2 local      = vec2(pixel.x % panelWidth, pixel.y - kBallsTop) + 0.5;
+    const vec2 screen     = (local / vec2(panelWidth, panelHeight) * 2.0 - 1.0) * vec2(float(panelWidth) / panelHeight, 1.0);
+    const vec3 ray        = normalize(vec3(screen.x * kTanHalf, -screen.y * kTanHalf, -1.0));
+    const float b = dot(kEye, ray), c = dot(kEye, kEye) - 1.0;
+    if (b * b - c < 0.0)
+    {
+        imageStore(picture, pixel, vec4(min(Lookup(ray), vec3(1.0)), 1.0));
+        return;
+    }
+    const vec3 n = normalize(kEye + (-b - sqrt(b * b - c)) * ray);
+
+    uint state = Hash(uint(pixel.y) * uint(size.x) + uint(pixel.x)) ^ push.seed;
+    vec3 sum = vec3(0.0);
+    for (uint s = 0u; s < push.samples; ++s)
+    {
+        vec3  l;
+        float pdf;
+//@@ step 16 until 17
+        // For now both balls cosine-weighted: Step 17 gives the right one the map's directions.
+        {
+//@@ step 17
+        if (!fromMap)
+        {
+//@@ step 16
+            // Cosine-weighted about the normal.
+            const float r = Random(state), phi = 2.0 * kPi * Random(state), radius = sqrt(r);
+            l   = AboutNormal(vec3(cos(phi) * radius, sin(phi) * radius, sqrt(1.0 - r)), n);
+            pdf = max(dot(n, l), 0.0) / kPi;
+        }
+//@@ step 17
+        else
+        {
+            // From the map's light: a row by the marginal sum, a column by that row's, a point inside the texel.
+            const uint  row    = FindRow(Random(state));
+            const uint  column = FindColumn(row, Random(state));
+            const float theta  = kPi * (float(row) + Random(state)) / float(kHeight);
+            const float phi    = 2.0 * kPi * (float(column) + Random(state)) / float(kWidth);
+            l = vec3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+            // The chance of the texel, spread over its area of the map, then over its solid angle.
+            pdf = map.texel[row * kWidth + column].a / marginal.total * float(kWidth * kHeight)
+                / (2.0 * kPi * kPi * sin(theta));
+        }
+//@@ step 16
+        const float cosTheta = dot(n, l);
+        if (cosTheta <= 0.0 || !(pdf > 0.0))
+            continue;   // below the surface: this sample adds nothing, and still counts
+        sum += kAlbedo / kPi * Lookup(l) * cosTheta / pdf;
+    }
+    const vec3 estimate = sum / float(push.samples);
+    imageStore(picture, pixel, vec4(min(estimate, vec3(1.0)), 1.0));
+//@@ step 14
+}

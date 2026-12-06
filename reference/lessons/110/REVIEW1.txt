@@ -1,0 +1,105 @@
+REVIEW1 of Lesson 110 "Measuring what the CPU stopped doing" (independent reviewer, 8 November 2026)
+
+SUMMARY: make.out supports every count on the page (12, 70, 29, 6406, 128 and 12800 bytes, 0 pixels), the answer is
+refimpl's section, the step counts (0, 1, 7, 12 of 12) and the mutation count (17 lines, all CAUGHT; "16 of 16" is the
+12 tests plus TestCraft's 4) are right, and fixits 109a / 110a verify. But the GPU-driven frame is called "Lesson 93's"
+with "one indirect draw for each material", which Lesson 93 never recorded (it has no materials and one
+vkCmdDrawIndirectCount); the GPU-driven "12 at any count" is cited as measured in Step 4 though only the CPU-driven
+side was run at 100 times; four plausible mistakes in RecordCpuDriven pass all 12 tests; one test indexes an unchecked
+vector, and a SortForState that returns nothing crashes the whole run (measured).
+Counts: 3 E (1, 2, 4), 6 G (3, 5, 6, 11, 12, 13), 6 S (7-10, 14, 15).
+
+What I ran
+- Read measure110.cpp's recording (lines 436-534, 660-735) and main: the GPU-driven frame binds the culling pipeline
+  and set, dispatches once, then per material vkCmdBindPipeline, its set and vkCmdDrawIndirect(drawCount 1); case 4
+  (100 copies) records the CPU-driven frame only; Gpu() is built without synchronization validation (sync = false).
+- Lesson 93 lesson.md:55-60: "one `vkCmdDrawIndirectCount` draws them", meshes, no materials.
+- renders/mutations.py copied, with 6 more mutations, one at a time at -O0 (/tmp/work-0/rev110/m.py, extra.out):
+  Draw arg 0, the CPU-driven BindPipeline arg the mesh, the set bind arg the object, the draw before the push: all
+  MISSED, 16 of 16 passing. SortForState returning {}: "CRASHED Material comes before mesh in the sort, SIGSEGV",
+  "3 of 16 passing. 10 not run: the run stopped at the crash", exit -11.
+- Playwright: page text and the 4 figures (route, streams, growth, streams).
+- verify_fixits.sh 109a (warm-up) and 110a (own): ok; broken.txt and fixed.txt regenerated identical.
+- tools/check_api_names.py, check_prose.py: 0 flagged, 0 faults.
+
+Findings
+
+1. E  lesson.md:35-36 (Step 1), :18-19 (outcome "Lesson 93's frame recorded both ways"), :47 (Step 2), the streams
+   figure.
+   What: "A frame driven by the GPU, Lesson 93's, records a compute pass that culls and writes the draws, then one
+   indirect draw for each material." Lesson 93's frame has no materials and records one vkCmdDrawIndirectCount for
+   all meshes (93 lesson.md:59). The measurement changed it: a material per mesh, a pipeline and a set each, and one
+   vkCmdDrawIndirect per material (measure110.cpp:700-707).
+   Fix: "Lesson 93's scene and culling pass, with one change: each mesh its own material, so the GPU-driven frame binds
+   each material and makes one vkCmdDrawIndirect for it, where Lesson 93 made one vkCmdDrawIndirectCount".
+
+2. E  lesson.md:74-75 (Step 4), :149 (Step 9 @why "no object count | Step 4: the same 12 commands at any count"),
+   diagrams.py growth() ("GPU-driven: 12 at any count", drawn to 3200).
+   What: make.out case 4 is the CPU-driven recording only; the GPU-driven frame was never recorded at 6400 objects,
+   so "the same 12 commands whatever the count" is not measured, though cited as Step 4's measurement.
+   Fix: measure it: record the GPU-driven frame over the 6400 objects (the culling pass's one workgroup looping over
+   the copies, or more groups), count its commands, add the line to make.out; or say the 12 is by construction and
+   not measured.
+
+3. G  Test110CommandTally.cpp: four plausible mistakes pass all 12 tests (extra.out): a Draw of 0 instances; the
+   pipeline bound by the object's mesh instead of its material; the set bound by the object's number; the draw
+   recorded before the push. The header promises "a BindPipeline and a BindDescriptors of that material; a
+   PushConstants of pushBytes; a Draw of 1 instance", in that order. No test looks at a CPU-driven command's arg or
+   at the order within one object.
+   Fix: a test that records three objects (materials 0, 0, 1) and checks the whole list, op and arg: BindPipeline 0,
+   BindDescriptors 0, PushConstants n, Draw 1, PushConstants n, Draw 1, BindPipeline 1, ...; add the four as
+   mutations.
+
+4. E  CommandTally.hpp:7-8: "the barriers and the rendering's begin and end are the same either way, and not counted
+   (Lesson 110, Step 2)". The page says it in Step 1 (lesson.md:42-43). Fix: Step 1.
+
+5. G  Test110CommandTally.cpp:94-98 ("Material comes before mesh in the sort"): s[0] is read with no REQUIRE on the
+   size. A SortForState that returns an empty vector (a stub, a forgotten return value moved from) dereferences a
+   null pointer: measured, SIGSEGV, "10 not run: the run stopped at the crash". In `110 upto` everything after it is
+   lost. Fix: REQUIRE(s.size() == 4u) before the reads; rerun the mutation and add it to mutations.py.
+
+6. G  lesson.md:70 (make.out line 16 "the layer: nothing" under Step 4).
+   What: the line covers all four runs (measure110.cpp: Said(mark) after all cases), but it is shown under the
+   hundred-times case and never explained; and the layer ran without synchronization validation.
+   Fix: say "the validation layer reported nothing over all four runs (its core checks; synchronization validation
+   was not on)"; better, make the program print "the layer, over all four runs: nothing".
+
+7. S  lesson.md:132 (Step 8 @why "a bind only on a change | Step 3: unsorted, 29 binds of each kind; sorted, 3").
+   The reason compares unsorted with sorted, which is the sort's reason; the decision is "only on a change" against
+   "for every object": 32 of each kind. Fix: "for every object, 32 binds of each kind; only on a change, 29 unsorted
+   and 3 sorted (Step 3)".
+
+8. S  lesson.md:134 (Step 8 @why "material before mesh | a pipeline change costs more than a change of mesh") and
+   Test110:90-91: a cost not measured here (Step 4 says no time is). Fix: give the model's reason (a change of
+   material records two binds, a change of mesh none), and say the cost difference is the general rule, not measured.
+
+9. S  lesson.md:133 (Step 8 @why stable sort) and Test110:70 ("An unstable sort reorders them from frame to frame").
+   std::sort of the same input gives the same output; equal objects change places when the visible set changes and
+   an unstable sort does not keep their relative order. Fix: "an unstable sort may put equal objects in another order
+   when the visible set changes from one frame to the next".
+
+10. S lesson.md:66 (Step 3): "Sorting is what makes skipping a bind worth anything." Unsorted, skipping saved 3 binds
+    of 32 (29): worth a little. Fix: "worth much".
+
+11. G diagrams.py growth() (Step 4 figure): the label "32 visible: 70 commands" is drawn across the blue line (render
+    /tmp/work-0/rev110/fig-02.png), and the line starts at (0, 6) though 0 visible objects record 0 commands.
+    Fix: move the label clear of the line; start the line at the first measured point or note "6 + 2n from 3
+    materials on".
+
+12. G Step 8 is "think it through" with a decision (`!anyBound || o.material != bound`) but its only figure is the
+    streams figure, which shows the result. the maintainer rules asks for a diagram where there is logic. Fix: a small flowchart:
+    for each object, the condition as code with plain words, the two binds, then push and draw.
+
+13. G lesson.md:49-50, :181-182: `renders/measure110.cpp`, `renders/make.sh`, `renders/make.out`,
+    `renders/mutations.py`, `renders/mutations.out` are the maintainer's, not in the learner's course. Corrected
+    lessons (58-64, 77-80) say "the maintainer's ..., not in your copy". Fix: the same.
+
+14. S lesson.md:165-177 (@tests): the "What it proves" column holds one or two words ("a draw each", "skipped",
+    "unsorted"). Fix: one short clause each, saying what the test shows.
+
+15. S fixit 110a page.md @answer: "On the GPU the colleague's frame would not be wrong by a count" is ambiguous. Fix:
+    "On the GPU the colleague's frame is worse than miscounted: a draw with no pipeline bound is invalid."
+
+Not a problem (checked): make.out lines quoted by each @terminal range (1-8, 9-12, 13-16); 70 = 6 + 64; 122 = 58 + 64;
+6406 = 6 + 6400; the streams figure's 10 / 11 / 11 (Lesson 93's counts); the tests' "Lesson's scene" visibility test
+equals measure110's; the warm-up's text matches 109a; Lesson 111's title in "Where this shows up next".

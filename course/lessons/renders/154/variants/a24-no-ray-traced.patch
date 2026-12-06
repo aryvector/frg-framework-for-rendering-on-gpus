@@ -1,0 +1,48 @@
+Mistake: the bounce taken as the sky's light: no ray query in bounce.comp
+Topic: Lesson 154
+--- a/Source/Shaders/bounce.comp
++++ b/Source/Shaders/bounce.comp
+@@ -65,34 +65,7 @@
+     return normalize(t * cos(phi) * s + b * sin(phi) * s + n * sqrt(1.0 - r));
+ }
+ 
+-bool SeesSun(vec3 p, vec3 n)
+-{
+-    rayQueryEXT q;
+-    rayQueryInitializeEXT(q, courtyard, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF,
+-                          OffsetRayOrigin(p, n), 0.0, scene.toSun.xyz, 100.0);
+-    while (rayQueryProceedEXT(q)) {}
+-    return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+-}
+ 
+-// The light that comes back along one ray from p: the sky's, or the sunlit surface's it meets.
+-vec3 Incoming(vec3 p, vec3 n, vec3 d)
+-{
+-    const vec3 o = OffsetRayOrigin(p, n);
+-    rayQueryEXT q;
+-    rayQueryInitializeEXT(q, courtyard, gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, d, 100.0);
+-    while (rayQueryProceedEXT(q)) {}
+-    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+-        return kSky;
+-    const vec4 record = triangle[rayQueryGetIntersectionPrimitiveIndexEXT(q, true)];
+-    const vec3 hit    = o + d * rayQueryGetIntersectionTEXT(q, true);
+-    vec3       nHit   = record.xyz;
+-    if (dot(nHit, d) > 0.0)
+-        nHit = -nHit;   // the back of a wall: the side the ray came from
+-    const float sun = max(dot(nHit, scene.toSun.xyz), 0.0);
+-    if (sun <= 0.0 || !SeesSun(hit, nHit))
+-        return vec3(0.0);
+-    return kAlbedo[int(record.w + 0.5)] * kSun * sun;
+-}
+ 
+ void main()
+ {
+@@ -106,7 +79,7 @@
+         const vec3 n   = imageLoad(normal, pixel).xyz;
+         uint       rng = PixelRng(uint(pixel.x), uint(pixel.y), scene.view, scene.frame);
+         for (uint s = 0u; s < scene.samples; ++s)
+-            sum += Incoming(p.xyz, n, CosineAround(n, rng));
++            sum += kSky;
+         sum /= float(scene.samples);
+     }
+     imageStore(bounce, pixel, vec4(sum, 1.0));

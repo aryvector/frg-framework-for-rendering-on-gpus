@@ -1,0 +1,126 @@
+REVIEW_D of Lesson 130 "Traced reflections" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move of reflect.comp into the answer is complete and clean. The answer without its markers equals
+reference_apps/lesson130, the stand-in line aside. The course's apps/lesson130 holds only README.md and expected.spec.
+The new order (arrow first) does what it is for: the instance's own index fails, 1 of 7. The rules are true of the
+answer, expected.spec, RunApps.sh and make.out / variants.out. The writer's OpBitcast finding is right; I reproduced
+it (3 OpBitcast without the port, 5 with it).
+
+The question I was asked to look at is the new "requires OpIAdd". It does find every mistake the writer measured, but
+it fails a correct app (finding 1). Measured: two ports written with subtraction only, each drawing the reference's
+frame pixel for pixel, stop at stage 3 on "The reflection ray starts at the offset origin". And the page's own rule
+describes the port as "added for a positive coordinate and subtracted for a negative one". This is an E under item 6
+(a check that fails a correct app). The page and README must say so, or the check must change.
+
+The other findings are one E shared with Lesson 127 (the README's indices) and small wording points.
+Verdict: findings 1 and 2 must be settled; finding 1 needs the maintainer, since the better check needs a
+shadertool table entry.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/130 /home/you/gpud-course --out /tmp/work-0/rvD/130.html
+    wrote /tmp/work-0/rvD/130.html
+  Same as the course's lessons/130-traced-reflections.html but for the navigation (7 lines). 0 '"frg/', 0
+  'frg/include/frg'. grep of lesson.md: no @write, @why, include list, "copy it", reflect.comp.
+- check_api_names.py: "mentions flagged: 0". check_prose.py: 0 faults. term_links.py: every link in its sense
+  (SPIR-V, pipeline, set layout, command pool, queue, family, barrier). "reflection", "moves", "views", "layout" are
+  escaped where they would have linked wrongly.
+- Playwright, 9 held parts pressed, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}. Figures at
+  390 and 1280 px (/tmp/work-0/rv126127130/shots/130-*-figNN.png). The new trace() flowchart is in words; at 390 px it
+  scrolls inside its card (item H).
+- The reference app on my scratch course (/tmp/work-0/rv126127130/course: the course with the reference engine),
+  the course's README and spec:
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 130
+      7 of 7 passing.
+      All five stages passed for lesson 130.
+- The offset check (my files in /tmp/work-0/rv126127130/v130/). glslangValidator -V --target-env vulkan1.3 -S comp
+  (the command shadertool runs), then spirv-dis, counting opcodes:
+    ref.comp                 IAdd=1 ISub=0 Bitcast=5   (the reference)
+    noport_call.comp         IAdd=0        Bitcast=3   (the port in the file, the ray from h.p, tmin 0.001)
+    noport_file.comp         IAdd=0        Bitcast=3   (no port in the file)
+    sub_only.comp            IAdd=0 ISub=1 Bitcast=5   floatBitsToInt(p) - ivec3(p.x < 0.0 ? of.x : -of.x, ...)
+    ternary_scalar_sub.comp  IAdd=0 ISub=6 Bitcast=5   per coordinate: p < 0 ? b - of : b - (-of)
+    uint_add.comp            IAdd=3 ISub=3             floatBitsToUint, p < 0 ? b - o : b + o
+    sign_mul.comp            IAdd=1                    floatBitsToInt(p) + ivec3(sign(p)) * of
+  Through RunApps, on the scratch course:
+    == sub_only, the spec as it is
+      FAILED   The reflection ray starts at the offset origin ... OpIAdd does not appear in the compiled shader
+      2 of 3 passing.  The shader does not yet meet the assignment.
+    == sub_only, the spec without "requires OpIAdd"
+      7 of 7 passing.  All five stages passed for lesson 130.   out.png identical to the reference's (cmp)
+    == ternary_scalar_sub, the spec as it is
+      2 of 3 passing (the same FAILED line)
+    == ternary_scalar_sub, the spec without "requires OpIAdd"
+      7 of 7 passing.  All five stages passed.  out.png identical to the reference's (cmp; pixels unlike 0)
+  OpConvertFToS (the truncation ivec3(256.0 * n)): 1 in ref, sub_only and ternary_scalar_sub, 2 in sign_mul, 0 in
+  noport_call and noport_file. shadertool's opcode table (ShaderCheck.cpp, lines 40 to 70) has OpIAdd but neither
+  OpISub nor OpConvertFToS.
+- The engine's own OffsetRayOrigin (engine_reference/refimpl.cpp 3327-3338) adds a signed step:
+  bit_cast<int32_t>(p[k]) + (p[k] < 0.0f ? -of : of). A port that follows it has the add.
+- make.out (59 lines) and variants.out (441 lines), re-read against every number and line range on the page and in the
+  README: true. mix(0.1, 0.9, 0.31) = 0.348 -> 89 and 0.131 -> 33 at (54, 87); 0.34 -> 87 for the constant 0.3. The
+  arrow's object y -0.18..0.18 to world z -0.5..0.22 with the translation -0.14: true.
+- sim: step 0 stage 2, step 7 stage 3 ("No .comp"), step 8 stage 3 1 of 3 (GLSL.Reflect and OpIAdd missing), step 9
+  7 of 7. The @checks and @seen notes match step-8.txt.
+
+Findings
+
+1. [E] "requires OpIAdd" fails a correct offset origin written with subtraction only. Where: expected.spec (the check
+   "The reflection ray starts at the offset origin"), Step 9's rules (the origin and the port), Step 5's paragraph
+   "What stage 3 finds is the offset's integer add, which the compiled shader has only when the shader calls the
+   port", the README.
+   Evidence: above. Two correct ports (each the reference's frame, byte for byte) have no OpIAdd and stop at stage 3,
+   with a hint ("a number of steps added") that does not tell the learner why. The page's own rule invites the form:
+   "steps of its bits, added for a positive coordinate and subtracted for a negative one". The most natural
+   subtraction form, p < 0 ? b - of : b + of, keeps an OpIAdd and passes. But "the only OpIAdd ... only when the port
+   is called" is a fact of the reference's shape (rule M), not of every correct shader. The other way also holds: any
+   other integer add in a learner's shader satisfies the check with no port at all. The writer says this in D_NOTES,
+   but not on the page.
+   Fix, in order of preference:
+   (a) Maintainer: add OpConvertFToS (opcode 110) to shadertool's table and require it as well, or instead. The
+       truncation of 256 times the normal is in every port measured and in no shader without one. It does not depend
+       on add or subtract. A learner who writes uint(256.0 * n) gets OpConvertFToU, so the rule must then say "a
+       signed integer, as Lesson 129's int32_t".
+   (b) In any case, make the form a rule, with its reason: "the steps are added as a signed integer, a negative
+       number of steps for a negative coordinate, as Lesson 129's OffsetRayOrigin does: stage 3 looks for that
+       integer add (OpIAdd). A port written with subtraction only is just as right, but stage 3 cannot tell it from
+       no port (measured)". Change "added for a positive coordinate and subtracted for a negative one" to "a positive
+       number of steps added for a positive coordinate, a negative number for a negative one". Say the same in the
+       README and in the check's hint. Replace "only when the shader calls the port" with "in this shader's shape,
+       only the port adds integers".
+
+2. [E] The README's shaft indices. Where: apps/lesson130/README.md, "Yours" item 1: "head (indices 0 to 2) and then
+   shaft (indices 3 to 8)". The arrow has seven vertices, 0 to 6, so "indices 3 to 8" names vertices that do not
+   exist. The page's rule says "the head (indices 0, 1, 2) and then the shaft (3, 4, 5 and 5, 4, 6)" (Step 7). Item
+   J asks for the same words. Lesson 127's README has the same phrase (its REVIEW_D, finding 1).
+   Fix: as the page.
+
+3. [S] Step 8's stand-in cannot be seen. Stage 3 stops at Step 8 (1 of 3), so a learner who has the camera wrong
+   first finds out at Step 9, with the reflection, the offset and Fresnel written on top of it: two steps to debug
+   at once. The @seen note says so honestly. A cheap help: a sentence in Step 8's @checks note saying what to check
+   by eye once Step 9 runs (the arrow at (56, 52) and the sky at (64, 4) belong to Step 8). Or keep the method checks
+   for Step 9 out of stage 3's way, but that is a RunApps design question, not this lesson's.
+
+4. [S] Step 5, "Two mistakes pass" sits next to four more things that pass and that the page names elsewhere: the
+   floor-sees-floor colour (Step 9, "checked only by reading it"), the clamp, the max, and the offset origin itself,
+   which only stage 3 sees. The README lists three items under "What the checks cannot see". Say the same set in
+   both, for example "Two mistakes pass, and three parts of the shader change nothing here: ...".
+
+5. [S] The undefined read. Step 4 and the rule in Step 8 say what happened here (signal 11 in 5 runs of 5) and that
+   elsewhere it "may be garbage, or nothing", which is right (item O). The README's row "stage 4: the app exited with
+   code 139 (5 runs of 5) | a hit's values read when there is none" has no "on the course's GPU". Add it: on Windows
+   the same mistake may pass all five stages.
+
+6. [S] The SPV_KHR_ray_query quote, "behavior is undefined if there is no current committed intersection", is kept
+   from the old page. I could not check it here (the extension's text is not on this machine; the Vulkan 1.3.275
+   sources have only the related appendix wording, spirvenv.adoc line 1568). Not a finding against the conversion.
+
+Checked and true (no finding): the contract block (labelled); the camera's eye, target, axes and k; the sky by z; the
+colours and every checked pixel; F0 0.3 and the 0.31 at (54, 87); the stage-3 checks and their order; the arrow's
+transform columns and the translation, and the hint's column-major note (Lesson 114's AsInstanceDesc). Lesson 129
+Step 8 is OffsetRayOrigin, and its constants (256, 1/32, 1/65536) are refimpl.cpp's kOffsetIntScale, kOffsetOrigin
+and kOffsetFloatScale. Nothing of the old page the learner needs was dropped (diff with lesson.md.preD). The Windows
+sentence says that the run predates the changes. No later lesson starts from this app (grep of lessons and READMEs).
+Portability (point 6): no timing, subgroup or queue-family dependence. The pixel checks have 3 to 4 levels of
+tolerance over deterministic values (pow and mix only). The first-hit mistake and the undefined read are named as this
+GPU's behaviour. Finding 1 is the one check that fails a correct app, on any GPU.

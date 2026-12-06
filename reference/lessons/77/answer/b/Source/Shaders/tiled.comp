@@ -1,0 +1,51 @@
+//@@ step 16
+#version 450
+// The blur, read through a tile: each group first copies its 64 texels of the line, and 8 more on each side (the
+// halo), from the plaid into shared memory, each texel once; then each invocation averages its 17 from the tile.
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) uniform sampler2D plaid;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D result;   // one layer of the results
+layout(std430, set = 0, binding = 2) buffer Reads
+{
+    uint reads[4];
+};
+layout(push_constant) uniform Pass
+{
+    ivec2 dir;     // (1, 0) along the rows, (0, 1) along the columns
+    uint  count;   // 1: add this invocation's reads to its way's counter
+    uint  way;
+} pass;
+
+const int kLine   = 64;
+const int kRadius = 8;
+const int kTile   = kLine + 2 * kRadius;   // 80 entries: the halo first, the group's 64, the halo after
+shared vec4 tile[kTile];
+
+void main()
+{
+    const ivec2 size  = textureSize(plaid, 0);
+    const ivec2 first = pass.dir.x == 1 ? ivec2(gl_WorkGroupID.x * kLine, gl_WorkGroupID.y)
+                                        : ivec2(gl_WorkGroupID.x, gl_WorkGroupID.y * kLine);
+    // Entry i is the texel i - 8 along the line from the group's first: 80 entries, 64 invocations.
+    uint n = 0u;
+    for (int i = int(gl_LocalInvocationID.x); i < kTile; i += kLine)
+    {
+        tile[i] = texelFetch(plaid, clamp(first + (i - kRadius) * pass.dir, ivec2(0), size - 1), 0);
+        ++n;
+    }
+    barrier();                                   // every entry written before any is read
+
+    const ivec2 p = first + int(gl_LocalInvocationID.x) * pass.dir;
+    if (p.x < size.x && p.y < size.y)
+    {
+        vec4 sum = vec4(0.0);
+        const int here = int(gl_LocalInvocationID.x) + kRadius;   // this texel's entry
+        for (int k = -kRadius; k <= kRadius; ++k)
+            sum += tile[here + k];
+        imageStore(result, p, sum / float(2 * kRadius + 1));
+    }
+    if (pass.count != 0u)
+        atomicAdd(reads[pass.way], n);
+}
+//@@ end

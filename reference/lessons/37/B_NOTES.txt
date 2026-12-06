@@ -1,0 +1,45 @@
+B_NOTES, Lesson 37 "Frame pacing and resource rings" (step format conversion, 11 November 2026)
+
+Steps converted: 8, 9, 10 (all three build steps). @write and @why removed; each step is now @job, @idea, @figure,
+@rules, @checks, @hint, @pseudo, @mine, @seen. Background steps 1 to 7 unchanged. Built with lesson.py: OK.
+check_api_names.py: 0 mentions flagged.
+
+Figures (diagrams.py): slot_for, wait_for and waits rewritten in words (the old boxes held the code lines:
+`frame % slots_`, `hasPrevious = true; return frame - slots_`, `totalWaitNs_ += ...`). Same shapes, same names, same
+note under slot_for; rendered and looked at (playwright screenshots). The original is kept at
+/tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/b/diagrams37.orig.py.
+
+Facts moved: every old @why reason is in a rule's reason (the modulo and the tests' frames; slots_ never a 2; the cast
+after the modulo; the one place; one ring back; the first frames; hasPrevious not a sentinel; the subtraction only
+when there is one; no special case for one slot; mean and worst; 0 with no samples; 64-bit nanoseconds; the caller
+times it, steady_clock).
+Facts added, each checked:
+- 5,000,000,002 mod 3 = 1, and cut to 32 bits it is 705,032,706, mod 3 = 0 (python; also in REVIEW1).
+- "hasPrevious is written on every call": read from Test37FrameRing.cpp (the two-slot test reuses `has` after frame 4;
+  the one-slot test sets it false before frame 1 and expects true).
+- (1000 + 3000 + 200000) / 3 = 68000.
+- Rule "the frame stays 64 bits": the long-run test's FrameToWaitFor(5,000,000,002) == huge - 3.
+
+Mistakes no test catches (the page now says "checked only by reading it"; the maintainer may add a test case):
+1. FrameToWaitFor returning a filler other than 0 when hasPrevious is false.
+2. FrameToWaitFor subtracting every time (`return frame - slots_;`), wrapping for the first frames.
+   Both measured with a replica of Test37's seven test bodies compiled with g++ -std=c++20 against the answer header
+   with each mutation: 0 failing checks for each (not the real TestEngine binary, which this task may not run).
+   A test case that would catch both: with two slots, CHECK(ring.FrameToWaitFor(1u, has) == 0u).
+
+Not changed, possibly worth a look: nothing found wrong.
+Names to allow-list: none.
+Independent review (maintainer rule 6): not done here; this agent wrote the conversion, so a separate reviewer is
+still needed.
+
+== REVIEW_B answered (11 November 2026)
+1 G fixed: Step 8's cast rule now says the long-run test passes only from Step 9 and to look at the cast first if it
+  alone fails there; Step 9's "the frame stays 64 bits" says the same test checks SlotFor's cast.
+2 G reported, not a page fault: test case for the maintainer, in Test37 "A frame waits for the one that shared its
+  slot": CHECK(ring.FrameToWaitFor(1u, has) == 0u) with two slots; it catches both "checked only by reading it" cases
+  (the reviewer re-measured both with a replica: 0 failing checks each).
+3 S fixed: the first rule's reason now says why (slots taken in turn, so the last user is a full ring back, Step 1,
+  which Step 9 relies on), then the test's numbers.
+4 S fixed: "it is an output: a value left from an earlier call must never survive, so both true and false are written."
+5 S fixed: prose says "one slot count earlier" / "the frames below the slot count"; code-like text keeps `slots_`.
+6 S fixed: the two Step 10 rules merged; the RecordWait rule carries the mean's and the worst's reasons.

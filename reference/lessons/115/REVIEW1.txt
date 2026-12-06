@@ -1,0 +1,77 @@
+REVIEW1 of Lesson 115 "BLAS and TLAS" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements, counts and variant table check out against make.out and variants.out, and the answer matches
+the reference app. Three quotations are not the specification's exact words, expected.spec cites the wrong steps of this
+lesson (and RunApps shows that text to the learner), and a few sentences say slightly more or less than is true.
+
+What I ran
+- Read lesson.md, the built page, answer/main.cpp + shader.comp (diffed against reference_apps/lesson115: identical
+  but for the //@@ markers), README.md, expected.spec, renders/make.out, variants.out, sim/*.
+- Recounted: 17,944 = 320 + 17,624; 31,232 / 17,944 = 1.74; 329,640 = 312,016 + 17,624; 31,199,992 / 329,640 = 94.65;
+  the grey 675 = 27 x 25 pixel centres inside the glass; the green arrow's 16 tail pixels (4 x 4 centres below y = 0.05)
+  from the README's geometry; the per-id colours of Step 2 from the README's table.
+- validusage.json for VUID-vkCmdBuildAccelerationStructuresKHR-accelerationStructure-08923; the 1.3.275 spec sources
+  (chapters/accelstructures.adoc lines 1133-1139, raytraversal.adoc 396-399, accelstructures.adoc 323-336) for every
+  quotation; vk.xml for VkAccelerationStructureInstanceKHR.
+- Lesson 112, 114 lesson.md for every cross-reference (114 Steps 2, 4, 5; 112's app and its includes in
+  reference_apps/lesson112/main.cpp).
+- Rendered diagrams.py (route, table, masks, sizes) with playwright and looked at each.
+- Compiled and ran fixit 114a (warm-up) broken and with fixed/RowMajor.hpp, and fixit 115a (this lesson's own) broken and
+  fixed, with g++ -std=c++20 -Wall -Wextra: broken FAIL as broken.txt shows, fixed PASS; fixed/ differs from the
+  broken file by exactly the page's @answer line.
+
+Findings
+
+1. E  lesson.md line 38-39 (Step 1). The quotation "a 24-bit application-specified index value accessible to ray
+   shaders" is not the specification's. 1.3.275, accelstructures.adoc line 1135: "instanceCustomIndex is a 24-bit
+   user-specified index value accessible to ray shaders in the InstanceCustomIndexKHR built-in". Fix: quote it exactly.
+
+2. E  lesson.md line 160 (Step 7 @why). "The accelerationStructure feature must be enabled" is put in quotes as the
+   text of VUID-vkCmdBuildAccelerationStructuresKHR-accelerationStructure-08923; validusage.json says "The
+   VkPhysicalDeviceAccelerationStructureFeaturesKHR::accelerationStructure feature must be enabled". Fix: the exact words.
+
+3. E  apps/lesson115/expected.spec line 17 and line 27. "(measured, Lesson 115, Step 3)" for the instance-id result and
+   "(measured, Lesson 115, Step 4)" for the cull-mask result. On the page the instance id is Step 2 and the masks are
+   Step 3 (Step 4 is the sizes). The learner sees these sentences in RunApps' failure output (variants.out lines 49, 86,
+   122, 143). Fix: Step 2 and Step 3; rerun variants.py so variants.out shows the corrected text.
+
+4. E  lesson.md line 18-19 (@outcome): "a ray query that reads what the top level adds to each instance, its custom
+   index and its mask". The shader never reads the mask: the traversal compares it with the ray's cull mask
+   (answer/shader.comp line 271, 275). Fix: "reads its custom index, and skips instances by their mask".
+
+5. E  lesson.md line 163 (@why std::unique_ptr): "a reference taken earlier would point at a moved-from one". When a
+   std::vector reallocates, the old elements are moved from and then destroyed and their storage freed: the reference
+   dangles, it does not point at a live moved-from object. Fix: "would point into storage the vector has freed".
+
+6. G  lesson.md line 128-130 (Step 7 What you write, item 1). It says to take out frame.bin, the reversed check and
+   <algorithm>; Lesson 112's app also includes <fstream> and <iterator> for frame.bin (reference_apps/lesson112/main.cpp
+   lines 24-25), which the answer drops. A learner comparing with "Compare with mine" sees two unexplained differences.
+   Fix: name them too.
+
+7. S  lesson.md line 165 (@why the barrier): "the top level reads the bottom levels as it builds" is said without a
+   source. The 1.3.275 spec's note (accelstructures.adoc lines 328-336) supports it: "an application cannot build a
+   top-level acceleration structure in the same vkCmdBuildAccelerationStructuresKHR call as the associated bottom-level
+   ... acceleration structures are being built". Fix: cite it.
+
+8. S  lesson.md line 190 (Step 8 @why -xy.y): "the top row of the frame is y = 1". Its pixel centres are at
+   y = 0.984 (xy.y = (0 + 0.5) / 64 * 2 - 1 = -0.984); y = 1 is the top edge. Fix: "the top edge of the frame is
+   y = 1".
+
+9. S  expected.spec line 25-27, as shown in variants.out lines 136-146: in the variant "each custom index the TLAS
+   position", pixel (46, 23) is grey because the green arrow's custom index became 3 (grey), but the check's why says it
+   is grey because the ray hit the glass. The page's table (line 106) and the README's table say the right thing; the
+   check's text can mislead in that one case. Fix: add to the why: "(or the arrow's custom index is 3, the grey
+   material)".
+
+10. S  lesson.md line 213 (At work box): "Meshes that never move are often merged ... since a ray then has fewer
+    instances to sort through" is practice, not measured here. Fix: say it was not measured on the course's GPU.
+
+11. S  diagrams.py masks(): the caption at y = 222 sits 16 px under the last pair of bit rows (boxes end at y = 206),
+    touching them in the render. Fix: the SVG 246 high and the caption at 238.
+
+Contract and tests: a Shader lesson; the five pixel checks and two SPIR-V checks catch each variant in the table.
+A learner could leave out the barrier between builds and pass every stage on this GPU (each build waits on a fence in
+ImmediateSubmit); the page explains the barrier (finding 7), and no check here can see it. Not a finding against the
+page, noted for the owner.
+
+Warm-up fixit 114a and own fixit 115a: page.md, broken.txt and fixed/ agree; hints point at Lesson 114 Step 3 and
+Lesson 115 Step 1, which teach exactly that. Nothing to fix.

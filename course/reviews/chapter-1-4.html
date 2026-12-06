@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 1 · Chapter 4 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">Questions answered with a number</a>
+<a href="#sec2">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 1 · Chapter 4 review</span></div>
+<div class="eyebrow">Part 1 · Chapter 4 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 4 review — Weird corners</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The five fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">Questions answered with a number</a>: The questions answered with a number from its shader lessons. Type your answer and press Check before you hold for a hint.</li><li><a href="#sec2">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/17-spirv-reflection.html#fixit-15a">17. Engine: SPIR-V reflection</a>.</p>
+<div id="fixit-15a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 15a: The bounds check that adds</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's helper, <code>WriteVertices</code> in <code>VertexWrite.hpp</code>, writes vertex data straight into a host-visible buffer.
+Their comment says it is bounds-checked, so a write that does not fit is refused and can never land in another
+buffer's memory. <code>main.cpp</code> asks their <code>FitsIn</code> about four writes into a 256-byte buffer and says what it expected for
+each; then it makes, for real, only the writes that should fit, and reads the buffer back. It builds on your Lesson 15,
+so FixIt runs it only once <code>TestEngine.bat 15</code> has passed. Fix <code>VertexWrite.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 15a - The bounds check that adds
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+20:12:01.258  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+20:12:01.260  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+20:12:01.291  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+20:12:01.291  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+256 bytes at offset 0, the whole buffer                      FitsIn says true  expected true
+64 bytes at offset 200, 8 past the end                       FitsIn says false expected false
+8 bytes at offset 18446744073709551612, far past the end     FitsIn says true  expected false
+0 bytes at offset 256, nothing at the very end               FitsIn says true  expected true
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The four log lines at the top end in the file and line that wrote them; this run used the course's own reference
+engine, <code>Reference.cpp</code>, so on your machine they name your own files and lines instead. The wrong answer is the third
+line of results: a write of 8 bytes at offset 2^64 - 4, far past the end, is accepted. Had <code>main.cpp</code> made that write,
+the address <code>MappedData() + offset</code> would itself have wrapped round (in C++ that is undefined behaviour; compiled with
+MSVC 19.51 here, as FixIt compiles it, it comes out 4 bytes before the buffer's start): <code>memcpy</code> would have written
+the 4 bytes just before the buffer, very likely the end of whatever the allocator put there, and the buffer's first 4.
+That is exactly what the colleague's comment says cannot happen.</p><p>Run it from the course folder: <code>FixIt.bat 15a</code>. The code is in <code>fixit/15a-the-bounds-check-that-adds</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 15, Step 2 lists the edges a bounds check must get right, and says why its check is two comparisons rather than
+one. Work out <code>offset + count</code> for the third case by hand, in 64-bit unsigned arithmetic.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>18446744073709551612 is 2^64 - 4. Adding 8 gives 2^64 + 4, which does not fit in 64 bits: unsigned arithmetic wraps
+round, and the sum is 4. 4 is less than 256, so <code>FitsIn</code> says yes. The check has to be written so that no sum is
+formed that could pass the largest value: compare the offset with the size, then the count with what is left.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline bool FitsIn(VkDeviceSize bufferSize, VkDeviceSize offset, VkDeviceSize count)
+{
+    return offset &lt;= bufferSize &amp;&amp; count &lt;= bufferSize - offset;     // never their sum, which can wrap round
+}
+</code></pre>
+<p><code>offset &lt;= bufferSize</code> comes first, so <code>bufferSize - offset</code> is never negative (in unsigned numbers, it would wrap round
+to a huge value and accept everything). Then the count is compared with what is left after the offset. Both edge cases
+in <code>main.cpp</code> stay right: 256 bytes at 0 exactly fills the buffer, and 0 bytes at 256 is allowed, as Lesson 15's own
+check allows them. A check that is right for every input is the only kind worth having here: the third case is
+nothing a game would ask on purpose, but an offset read from a corrupt file, or computed from a negative number stored
+in an unsigned variable, can be anything.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/18-viewport-arrays.html#fixit-16a">18. Viewport arrays</a>.</p>
+<div id="fixit-16a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 16a: Every test is in whole atoms</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's version of Lesson 16's <code>MakeMappedRange</code>, <code>QuickRange</code> in <code>theirs/QuickRange.hpp</code>, takes the same
+arguments, and all five of their tests pass. On a GPU with memory that is not coherent, some of the bytes their flushes
+are meant to cover still never reach the GPU.</p>
+<p>It builds on your Lesson 16, so FixIt runs it only once <code>TestEngine 16</code> has passed. Do not fix their function. Write
+<strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>QuickRange</code> and pass on your
+<code>FRG::GpuMemory::MakeMappedRange</code>. FixIt builds the tests twice, once against each, and passes when yours tells them apart. As
+shipped, <code>MyTest.cpp</code> checks nothing, so it passes on both:</p><pre><code>Fixit 16a - Every test is in whole atoms
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass a range in whole atoms is left as it is
+  pass a short range at the start of an atom grows to the whole atom
+  pass the range stops at the end of the memory
+  pass VK_WHOLE_SIZE stays VK_WHOLE_SIZE
+  pass atoms of one byte change nothing
+on yours:
+  pass my test
+  pass a range in whole atoms is left as it is
+  pass a short range at the start of an atom grows to the whole atom
+  pass the range stops at the end of the memory
+  pass VK_WHOLE_SIZE stays VK_WHOLE_SIZE
+  pass atoms of one byte change nothing
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your function is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 16a</code>. The code is in <code>fixit/16a-every-test-is-in-whole-atoms</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 16, Step 2 says what is rounded: the offset down, and the end up. Read <code>QuickRange</code> and say which number it
+rounds up instead. Then look at their tests: in which of them does the range start on an atom?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>They round the size up, from an offset that may have moved down. When the offset is already on an atom, that gives
+the same answer as rounding the end up, and every one of their tests starts on an atom (128, 0, 4032, 256, or atoms
+of 1). Off an atom, the offset moves down by up to an atom less one byte, and the size, rounded up on its own, does not
+always grow to cover that: the range can end before the last byte asked for, by up to an atom less one byte. Ask for a range that starts inside an atom and whose last
+byte is in an atom its rounded-up size does not reach, such as offset 100, size 50: bytes 100 to 149.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;every byte asked for is inside the range, even when the range crosses an atom&quot;)
+{
+    // Offset 100, size 50: bytes 100 to 149, in atoms 64 to 127 and 128 to 191.
+    const VkMappedMemoryRange r = MakeRange(Memory(), 4096u, 100u, 50u, 64u);
+    CHECK(r.offset &lt;= 100u);                 // starts at or before the first byte asked for
+    CHECK(r.offset + r.size &gt;= 150u);        // ends at or after the last
+}
+</code></pre>
+<p>Their range is offset 64, size 64: bytes 64 to 127, so bytes 128 to 149 are never flushed. Yours is offset 64, size
+128. The test checks the one property every correct answer has, every byte asked for is inside the range, rather than
+the exact numbers, so it does not depend on how the right answer is computed. Their tests could not see the bug
+because every range in them starts on an atom, where rounding the size and rounding the end give the same answer.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/19-subgroups.html#fixit-17a">19. Subgroup operations</a>.</p>
+<div id="fixit-17a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 17a: Four letters, and one id too many</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's reader for OpEntryPoint, <code>ReadEntryPoint</code> in <code>EntryPoint.hpp</code>, returns a shader's entry-point name and
+the ids of its interface variables. They say it is tested on every shader they have. <code>main.cpp</code> reads two
+OpEntryPoint instructions: the compute shader's from Lesson 17, word for word, and a fragment shader's whose entry
+point is called "lit". It needs nothing from your engine. Fix <code>EntryPoint.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 17a - Four letters, and one id too many
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+compute: name "main", interface ids %0 %11 %19 %26 %33
+  expected "main" and %11 %19 %26 %33
+fragment: name "lit", interface ids %9 %12
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>One shader is read right and the other gets an id that is not in it: <code>%0</code>, which is never a valid id in SPIR-V.</p><p>Run it from the course folder: <code>FixIt.bat 17a</code>. The code is in <code>fixit/17a-four-letters-and-one-id-too-many</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 17, Step 4 says where the next operand starts after a string. Lay out the compute shader's words for "main" by
+hand, byte by byte, and follow <code>ReadString</code> through them: which word is <code>at</code> pointing at when it returns?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>"main" is four letters, so it fills its first word exactly, and its 0 byte is the first byte of a word of its own.
+<code>ReadString</code> finds that 0 at <code>byte == 0</code> and, because of <code>if (byte &gt; 0)</code>, does not move <code>at</code> past the word. The loop
+that reads the ids then starts at the word of zeros and reads it as an id. "lit" passes because its 0 is the fourth
+byte of a word that also holds letters. Every name whose length is a multiple of four breaks it, and "main", the name
+almost every shader has, is one.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Move past the word that holds the 0 byte, whichever byte of it the 0 is:</p>
+<pre><code>            if (c == '\0')
+            {
+                ++at;                    // the word holding the 0 is the name's last, whichever byte the 0 is in
+                return text;
+            }
+</code></pre>
+<p>That is Lesson 17's rule, <code>++at</code> on the 0 byte. The colleague's condition covers a 0 that shares a word with letters,
+and nothing else; any shader named "main" shows the other case at once.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/20-reading-shader-assembly.html#fixit-18a">20. Reading shader assembly</a>.</p>
+<div id="fixit-18a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 18a: The right crosshair has lost its line</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's split-screen shader draws a white crosshair at the centre of each of two viewports, side by side, as in
+Lesson 18. They placed it with <code>gl_FragCoord</code>, minus each viewport's corner, which Lesson 18, Step 4 says works if the
+shader knows where the viewports are. The left crosshair is right. The right one has its crossing line and no upright
+line. The fixit's spec checks both lines of both crosshairs, and that the rest of each viewport keeps its colour. Fix
+<code>crosshair.frag</code>, still with <code>gl_FragCoord</code>.</p><pre><code>Fixit 18a - The right crosshair has lost its line
+
+[1/2] checking crosshair.frag with shadertool
+
+
+Lesson 18 · The right crosshair has lost its line
+
+<span class="failed">  FAILED   The right crosshair has its upright line too</span>
+           pixel (240, 40) is rgb(0, 128, 255), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             The right viewport's centre is at x = 240 in the framebuffer, 80
+             in the viewport's own pixels.
+
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\18a-the-right-crosshair-has-lost-its-line\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: pixel (240, 40), on the right crosshair's upright line, is blue, the viewport's colour. The check of
+its crossing line, at (300, 100), passes: that line is there.</p><p>Run it from the course folder: <code>FixIt.bat 18a</code>. The code is in <code>fixit/18a-the-right-crosshair-has-lost-its-line</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Work out <code>local.x</code> by hand for a pixel on the right viewport's upright line: the pixel at x = 240, at 320 by 200,
+whose <code>gl_FragCoord.x</code> is 240.5, its centre. Then
+work out where <code>corner</code> says the right viewport starts, and compare it with where it does start (Lesson 18, Step 2's
+figure).</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The right viewport starts at x = 160, half the framebuffer's width. <code>corner</code> puts it at <code>1 * pc.u_resolution.x</code>, 320,
+so <code>local.x</code> is 240.5 - 320 = -79.5 there, and never comes near the centre, 80: no upright line. The crossing line only
+tests <code>local.y</code>, which is right in both viewports, so it is drawn. A viewport here is half the framebuffer wide.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    vec2 corner = vec2(float(gl_ViewportIndex) * pc.u_resolution.x * 0.5, 0.0);   // where this viewport starts
+</code></pre>
+<p>Viewport <code>i</code> starts at <code>i</code> times a viewport's width, and with two side by side that width is half the framebuffer's.
+<code>centre</code> was already right, a quarter of the framebuffer's width, the middle of a viewport. Measured with <code>v_uv</code>
+instead (Lesson 18, Step 4), the shader would not need to know where any viewport starts.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/21-pipeline-builder.html#fixit-17b">21. Engine: Shaders and the pipeline builder</a>.</p>
+<div id="fixit-17b"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 17b: Their stage check looks the wrong way</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's version of Lesson 17's <code>ValidateStageInterface</code>, <code>QuickInterface</code> in <code>theirs/QuickInterface.hpp</code>, takes
+the same two reflections, and all three of their tests pass. In use, a fragment shader that reads an input no vertex
+shader writes gets through it with no message, while a vertex shader with a spare output it does not need is
+reported as a problem.</p>
+<p>It builds on your Lesson 17, so FixIt runs it only once <code>TestEngine 17</code> has passed. Do not fix their function. Write
+<strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>QuickInterface</code> and pass on your
+<code>FRG::Shaders::ValidateStageInterface</code>. FixIt builds the tests twice, once against each, and passes when yours tells them apart.
+As shipped, <code>MyTest.cpp</code> checks nothing useful, so it passes on both:</p><pre><code>Fixit 17b - Their stage check looks the wrong way
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass matching outputs and inputs agree
+  pass a width mismatch is reported
+  pass the report names the location
+on yours:
+  pass my test
+  pass matching outputs and inputs agree
+  pass a width mismatch is reported
+  pass the report names the location
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your function is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 17b</code>. The code is in <code>fixit/17b-their-stage-check-looks-the-wrong-way</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 17, Step 15 says which stage's variables drive the loop, and why. Read the loop in <code>QuickInterface</code>: whose list
+does it walk? Then look at their tests: in which of them does one side have a location the other does not?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>They walk the producer's outputs and look each one up among the consumer's inputs. So an input with no output at its
+location is never looked at, and an output with no input is reported, which is legal. In every one of their tests both
+sides have the same locations, where the two directions give the same answer. Give the vertex stage a spare output
+and the fragment stage an input nothing writes.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;an input nothing writes is reported, and an output nothing reads is not&quot;)
+{
+    ReflectionResult vertex, fragment;
+    vertex.outputs = {ReflectedIoVariable{0u, 4u, &quot;colour&quot;}, ReflectedIoVariable{3u, 4u, &quot;spare&quot;}};
+    fragment.inputs = {ReflectedIoVariable{0u, 4u, &quot;colour&quot;}, ReflectedIoVariable{1u, 2u, &quot;uv&quot;}};
+    const auto problems = CheckStages(vertex, fragment);
+    CHECK(problems.size() == 1u);                                              // uv, and only uv
+    CHECK(!problems.empty() &amp;&amp; problems[0].find(&quot;location 1&quot;) != std::string::npos);
+}
+</code></pre>
+<p>On their code it gets one problem, but the wrong one: location 3, the spare output. On yours it gets exactly one, for
+location 1. Checking both that there is one problem and which location it names is what makes the test fail on theirs:
+a test that only asked for "not empty" would pass on both.</p></div></details>
+</div>
+
+<h2 id="sec1">Questions answered with a number</h2>
+<p>Every question of each of these lessons is here, in the order the lesson asks them, so a question or hint that refers to another ("the last question", "the first question", "the same pixel") means the same one here, in its lesson's group. A step a question names is a step of its lesson, linked in the group's heading.</p>
+<h3>From <a href="../lessons/18-viewport-arrays.html">18. Viewport arrays</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="240" data-tol="0.05"><div class="practice-q"><p><strong>The two rulers.</strong> The right viewport's centre is where its <code>v_uv</code> is (0.5, 0.5). What is <code>gl_FragCoord.x</code> there?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Step 7's second line: the right viewport's corner, plus <code>v_uv.x</code> times a viewport's width.</p></div><div class="frg-full"><p><code>corner.x + v_uv.x × size.x = 160 + 0.5 × 160 = 240</code>. In the left viewport the same <code>v_uv</code> gives 80. One <code>v_uv</code>, two
+places in the framebuffer: that is why the checks look for white at both (80, 100) and (240, 100). Answering 80 is
+forgetting the corner, and 160 is the corner alone.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.5656" data-tol="0.002"><div class="practice-q"><p><strong>From a pixel to <code>v_uv</code>.</strong> Pixel (250, 100) is in the right viewport. Its centre is at <code>gl_FragCoord.x</code> = 250.5. What
+is its <code>v_uv.x</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Run the second line backwards: take away the corner, then divide by a viewport's width.</p></div><div class="frg-full"><p><code>(250.5 − 160) / 160 = 0.5656</code>. Dividing by the framebuffer's width instead, <code>250.5 / 320 = 0.783</code>, measures the
+whole picture, not the viewport; leaving out the corner, <code>250.5 / 160 = 1.566</code>, is past the viewport's edge. The
+picture measured it: 144 of 255 there, 0.565.</p></div></details></div>
+<div class="practice frg-question" data-answer="45.5" data-tol="0.05"><div class="practice-q"><p><strong>How far below the centre.</strong> Pixel (80, 145) has its centre at (80.5, 145.5) in the left viewport's own pixels. How
+far is that from the viewport's centre, (80, 100), in pixels?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The difference is (0.5, 45.5). Its length is the square root of the sum of its squares.</p></div><div class="frg-full"><p><code>√(0.5² + 45.5²) = 45.503</code>, so 45.5: outside a radius of 40, so the viewport's colour. That is the check "The disc is
+round, not squashed". Leaving out the pixel's half, 45, is close but not where the GPU samples.</p></div></details></div>
+<div class="practice frg-question" data-answer="50" data-tol="0.5"><div class="practice-q"><p><strong>The ellipse.</strong> A radius of 0.25 measured in <code>v_uv</code> units: how many pixels does it reach straight down from the
+centre?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Down, one <code>v_uv</code> unit is the viewport's whole height.</p></div><div class="frg-full"><p><code>0.25 × 200 = 50</code> pixels down, but <code>0.25 × 160 = 40</code> across. So (80, 145), 45.5 pixels down, is inside that shape:
+white where the check wants orange. Answering 40 is assuming the viewport is square.</p></div></details></div>
+<div class="practice frg-question" data-answer="43.13" data-tol="0.05"><div class="practice-q"><p><strong>The diagonal.</strong> Pixel (110, 130) has its centre 30.5 pixels across and 30.5 down from the centre. How far is it from
+the centre?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same as two questions ago, with the two differences equal.</p></div><div class="frg-full"><p><code>√(30.5² + 30.5²) = 30.5 × √2 = 43.13</code>: outside the disc, so the viewport's colour. Comparing across and down
+separately, the larger is 30.5, under 40, so a square would make it white: the check "The disc is a disc, not a
+square". Adding the two, 61, measures something else again.</p></div></details></div>
+<div class="practice frg-question" data-answer="80.5" data-tol="0.05"><div class="practice-q"><p><strong>The disc measured in the framebuffer's pixels.</strong> A shader that measures from the framebuffer's centre, (160, 100),
+with <code>gl_FragCoord</code>, and draws white within 40: how far from that centre is pixel (240, 100)'s centre, (240.5, 100.5)?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The difference is (80.5, 0.5).</p></div><div class="frg-full"><p><code>√(80.5² + 0.5²) = 80.50</code>, twice the radius: no white at the right viewport's centre, the check "The right viewport has
+its disc at its own centre too" fails, and the disc sits on the split instead, white at (150, 100). Step 4 ran that
+shader, <code>naive.frag</code>: six checks fail.</p></div></details></div>
+<h3>From <a href="../lessons/19-subgroups.html">19. Subgroup operations</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="3" data-tol="0.1"><div class="practice-q"><p><strong>Which lane.</strong> Step 3's figure shows one subgroup's lanes, 4 pixels across and 2 down, starting at a column that is a
+multiple of 4. Pixel (165, 101): what is its <code>gl_SubgroupInvocationID</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Its block starts at column 164, so it is the block's second column, on the block's second row. Then read the figure.</p></div><div class="frg-full"><p>Column 165 is 1 past 164, and row 101 is the lower row: the first quad's lower right, lane 3. Measured: row 101 reads
+2, 3, 6, 7 from column 160 (Step 3, and the same from column 164). Answering 5 is numbering the lanes row by row, 0 to
+3 along the top and 4 to 7 below; this driver numbers them by quad.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.6266" data-tol="0.0005"><div class="practice-q"><p><strong>One pixel's value.</strong> What is <code>x</code> for the pixels of column 200?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>gl_FragCoord.x</code> is a pixel's centre, half a pixel in from its left edge (Lesson 02).</p></div><div class="frg-full"><p><code>200.5 / 320 = 0.6266</code>. Answering 0.625 is the pixel's left edge, <code>200 / 320</code>; the GPU runs the shader at the centre.
+Step 1's figure did the same for columns 80 to 83: 80.5 / 320 = 0.2516.</p></div></details></div>
+<div class="practice frg-question" data-answer="5.05" data-tol="0.005"><div class="practice-q"><p><strong>The sum.</strong> Pixel (200, 100) is in the subgroup of columns 200 to 203 and rows 100 and 101, all 8 lanes active
+(measured). What does <code>subgroupAdd(x)</code> give every one of them?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Four columns, each twice (two rows): add the four values of <code>x</code> and double it.</p></div><div class="frg-full"><p><code>2 × (200.5 + 201.5 + 202.5 + 203.5) / 320 = 2 × 808 / 320 = 5.05</code>. Every lane of the subgroup gets 5.05, the same
+number. Adding the left edges instead, <code>2 × 806 / 320 = 5.0375</code>, is half a pixel short in every lane; one row only,
+2.525, forgets the lanes of the second row.</p></div></details></div>
+<div class="practice frg-question" data-answer="161" data-tol="0.5"><div class="practice-q"><p><strong>What the picture stores.</strong> Divided by the 8 lanes, what red does pixel (200, 100) store, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The mean, times 255, rounded to the nearest whole number.</p></div><div class="frg-full"><p><code>5.05 / 8 = 0.63125</code>, and <code>0.63125 × 255 = 161.0</code>, stored as 161. The plain ramp stores 160 there (<code>0.6266 × 255 =
+159.8</code>). Measured: the answer gives rgb(161, 80, 94), the ramp rgb(160, 80, 95). The mean <span class="no-term">moved</span> the pixel by one
+level, which is why the picture looks unchanged; the checks at (80, 100) and (240, 100) allow 16 either way.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.875" data-tol="0.005"><div class="practice-q"><p><strong>The width, at an edge.</strong> A subgroup cut by a triangle's edge has 7 active lanes, their values all close to 0.6.
+Dividing its sum by the subgroup's width, 8, gives what fraction of the right mean?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The sum holds 7 values. One division is by 7, the other by 8.</p></div><div class="frg-full"><p><code>(sum / 8) / (sum / 7) = 7 / 8 = 0.875</code>: an eighth too dark, at every pixel of that subgroup and only there. Two
+pixels in full subgroups and the brightness of the whole picture cannot see it; that is why one check reads a pixel
+whose subgroup has a single active lane, where dividing by 8 gives an eighth. Answering 1.143 is the ratio upside
+down.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.625" data-tol="0.01"><div class="practice-q"><p><strong>The sum left undivided.</strong> In a full subgroup the sum is about 8 times <code>x</code>. Stored, each channel is clamped to
+0 to 1. What is the picture's mean brightness, the mean of red, green and blue over the picture, from 0 to 1?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Red is <code>8x</code>, clamped: 1 from <code>x</code> = 1/8 on. Green is <code>4x</code>, 1 from <code>x</code> = 1/4 on. Blue is <code>1 − 8x</code>, 0 from <code>x</code> = 1/8 on.
+Average each over <code>x</code> from 0 to 1, then average the three.</p></div><div class="frg-full"><p>Red averages <code>1 − 1/16 = 0.9375</code> (it climbs for the first eighth, half way on average, then stays at 1), green
+<code>1 − 1/8 = 0.875</code>, blue <code>1/16 = 0.0625</code>. Their mean is <code>1.875 / 3 = 0.625</code>. Measured: 0.624, and the check wants 0.40
+to 0.43, so "Overall brightness is unchanged by the averaging" fails. Leaving out the clamp gives 1.0, because red's
+<code>8x</code> and blue's <code>− 8x</code> then cancel; answering 0.417 is assuming the picture did not change.</p></div></details></div>
+<h3>From <a href="../lessons/20-reading-shader-assembly.html">20. Reading shader assembly</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="128" data-tol="0.5"><div class="practice-q"><p><strong>The last pixel on the left.</strong> Pixel (159, 100) has its centre at (159.5, 100.5), so <code>uv</code> is (0.4984, 0.5025). What
+red does it store, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Which half is it in? <code>uv.x</code> is just under 0.5. That half's red is 1.0 times <code>uv.y</code>.</p></div><div class="frg-full"><p><code>1.0 × 0.5025 × 255 = 128.1</code>, stored as 128: the check "The last pixel on the left is still warm", rgb(128, 38, 13).
+The right half's red there would be <code>0.1 × (1 − 0.5025) × 255 = 12.7</code>, stored as 13: what a split one pixel early
+gives. A soft split, <code>smoothstep(0.49, 0.51, uv.x)</code>, blends the two here (its <code>t</code> is 0.38), and the measured red is 84.</p></div></details></div>
+<div class="practice frg-question" data-answer="63" data-tol="0.5"><div class="practice-q"><p><strong>The right half, low down.</strong> Pixel (240, 150): <code>uv.y</code> is 150.5 / 200. What blue does it store?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The right half's blue is 1.0 times <code>1 − uv.y</code>.</p></div><div class="frg-full"><p><code>1 − 0.7525 = 0.2475</code>, and <code>0.2475 × 255 = 63.1</code>, stored as 63: the check "And darker lower down", rgb(6, 25, 63).
+With the two factors swapped, <code>uv.y</code> on the right, it is <code>0.7525 × 255 = 191.9</code>, stored as 192: the right half
+brightest at the bottom.</p></div></details></div>
+<div class="practice frg-question" data-answer="1" data-tol="0.1"><div class="practice-q"><p><strong><code>step</code> with its arguments swapped.</strong> Step 1 gave <code>step(edge, x)</code>. At pixel (80, 50),
+<code>uv.x</code> is 0.2516. What is <code>step(uv.x, 0.5)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Here the edge is <code>uv.x</code>, 0.2516, and the value tested is 0.5. Is 0.5 less than 0.2516?</p></div><div class="frg-full"><p>It is not, so 1, and <code>mix</code> takes the right half's colour on the left. Measured, that shader stores rgb(19, 76, 191) at
+(80, 50), where the check wants rgb(64, 19, 6); all six pixel checks fail, 2 of 8 pass. <code>step(0.5, uv.x)</code> is 0 there,
+as the left half needs.</p></div></details></div>
+<div class="practice frg-question" data-answer="46" data-tol="0.1"><div class="practice-q"><p><strong>Reading the branch.</strong> Step 2's listing has <code>OpBranchConditional %32 %33 %46</code>. When the comparison <code>%32</code> is false,
+the block of which id runs next?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The operands are the condition, then the block for true, then the block for false.</p></div><div class="frg-full"><p><code>%46</code>: the block that starts <code>%46 = OpLabel</code>, which works out <code>1.0 − uv.y</code> and the right colour, the <code>else</code> side.
+<code>%33</code> is the <code>if</code> side, and <code>%34</code>, which <code>OpSelectionMerge</code> names, is where both sides meet again. Answering 34 is the
+merge, not the <code>else</code>.</p></div></details></div>
+<div class="practice frg-question" data-answer="1" data-tol="0.01"><div class="practice-q"><p><strong>A constant, from how it is used.</strong> In the <code>else</code> block, <code>%51 = OpFSub %6 %38 %50</code>, and <code>%50</code> is <code>uv.y</code>, loaded. What
+number is <code>%38</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The <code>else</code> side works out <code>1.0 − uv.y</code>. And <code>%38</code> is used once more in the function: as the fourth part of the
+<code>OpCompositeConstruct</code> that makes the output.</p></div><div class="frg-full"><p>1.0: <code>%51 = %38 − %50</code> is <code>1.0 − uv.y</code>, and the same <code>%38</code> is the alpha in <code>vec4(colour, 1.0)</code>. The module makes each
+constant once and uses it by its id wherever it is needed; the full listing has <code>%38 = OpConstant %6 1</code>, and <code>%38</code> is
+also the 1.0 inside both colours' constants (<code>lessons/renders/20/claims.out</code>, section 1). Following a value back by
+its id is Step 2's first habit.</p></div></details></div>
+<div class="practice frg-question" data-answer="100" data-tol="0.5"><div class="practice-q"><p><strong>Lanes that disagree.</strong> At the checks' 320 by 200, the split lies between pixels 159 and 160, and no subgroup has
+lanes on both sides (Step 4's votes counted 0 pixels). Drawn at 322 by 200, the last pixel on the left is 160. On the
+course's GPU most subgroups are 4 pixels across, from a column that is a multiple of 4, and 2 down (Lesson 19, Step
+3). How many subgroups now have lanes on both sides?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Which block of 4 columns holds pixel 160, and what is on each side of it? Then count how many blocks fit down 200 rows.</p></div><div class="frg-full"><p>Columns 160 to 163 make one block: 160 on the left, 161 to 163 on the right. One block across, and <code>200 / 2 = 100</code>
+down: 100 subgroups, 800 pixels. Measured with Step 4's votes at 322 by 200: 800 pixels, all in columns 160 to 163; at
+321, 0 again, because the split falls between 159 and 160. On the course's GPU those 100 cost nothing extra: the
+<code>if</code>'s seven instructions run under a mask either way (Step 4). On a GPU where the <code>if</code> became a jump, they are the
+subgroups that would run both sides.</p></div></details></div>
+
+<h2 id="sec2">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/07-interpolation-and-derivatives.html#fixit-05a">07. Interpolation and derivatives</a>.</p>
+<div id="fixit-05a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 05a: Their tests pass, and the laptop will not start</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The tools team's editor plans its instance extensions with their own <code>PlanExtensions</code>, the same job as yours from
+Lesson 05: required names, optional names, and what the machine has. <code>VK_EXT_swapchain_colorspace</code> is optional: with
+it, the editor can show HDR colours; without it, it should start anyway in ordinary colours. Their three tests pass.
+But on a laptop whose driver lacks that extension, the editor refuses to start: "missing required extension
+VK_EXT_swapchain_colorspace".</p>
+<p>It builds on your Lesson 05, so FixIt runs it only once <code>TestEngine 5</code> has passed. Do not fix their planner. Write
+<strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>PlanExtensions</code> and pass on your
+<code>FRG::Devices::PlanExtensions</code>. FixIt builds the tests twice, once against each. As shipped, <code>MyTest.cpp</code> checks nothing, so
+it passes on both:</p><pre><code>Fixit 05a - Their tests pass, and the laptop will not start
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass everything available: required first, then optional
+  pass a required extension missing stops the start
+  pass a name in both lists is enabled once
+on yours:
+  pass my test
+  pass everything available: required first, then optional
+  pass a required extension missing stops the start
+  pass a name in both lists is enabled once
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your planner is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 05a</code>. The code is in <code>fixit/05a-the-laptop-will-not-start</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Their tests try a machine with everything, and a machine missing a required name. Which kind of machine is the
+laptop? Build that case: the laptop's <code>available</code> list, the editor's two lists, and what a right plan says about it.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Read their <code>PlanExtensions</code>: it calls <code>PlanList</code> once per list. Which vector does the second call write a missing
+name into? Then check, on the plan for the laptop, <code>Ok()</code> and where the missing name went.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;a missing optional extension does not stop the start&quot;)
+{
+    // The laptop: both surface extensions, no colour-space extension.
+    const std::vector&lt;std::string&gt; laptop = {&quot;VK_KHR_surface&quot;, &quot;VK_KHR_win32_surface&quot;};
+    const ExtensionPlan plan = PlanExtensions(laptop,
+                                              {&quot;VK_KHR_surface&quot;, &quot;VK_KHR_win32_surface&quot;},
+                                              {&quot;VK_EXT_swapchain_colorspace&quot;});
+    CHECK(plan.Ok());                       // it starts
+    CHECK(plan.missingRequired.empty());
+    // and it says what it went without
+    CHECK(plan.missingOptional == std::vector&lt;std::string&gt;{&quot;VK_EXT_swapchain_colorspace&quot;});
+}
+</code></pre>
+<p>Their second call is <code>PlanList(available, optional, plan.enable, plan.missingRequired)</code>: a copy of the first line
+with only the list changed, so a missing optional name lands in <code>missingRequired</code> and <code>Ok()</code> says no. All three
+<code>CHECK</code>s fail on their code and pass on yours, which keeps the two lists apart (Lesson 05, Step 10).</p>
+<p>Why compare the whole vector rather than check <code>missingOptional[0]</code>: <code>CHECK</code> records a failure and carries on, so on
+their code, where <code>missingOptional</code> is empty, reading element 0 is undefined behaviour, and here (MSVC 19.51 on
+Windows) it crashed the test run instead of failing it: FixIt says <code>The program did not fail: it crashed (exit code
+-1073741819, an exception such as an access violation).</code> A test must fail cleanly on the code it catches.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/21-pipeline-builder.html"><span class="arrow">←</span> 21. Engine: Shaders and the pipeline builder</a>
+<a href="../math-weekends/M4-signals-and-sampling.html" class="next">M4. Signals, sampling, and why textures need mipmaps <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

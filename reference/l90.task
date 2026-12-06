@@ -1,0 +1,28 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+// One task workgroup tests sixteen meshlets and launches a mesh workgroup for
+// each survivor, telling it WHICH meshlet through the payload.
+layout(local_size_x = 16) in;
+struct Payload { uint meshlets[16]; };
+taskPayloadSharedEXT Payload payload;
+shared uint survivors;
+
+const float kRadius    = 0.2;
+const vec2  kRegionMin = vec2(-0.5);
+const vec2  kRegionMax = vec2( 0.5);
+vec2 MeshletCentre(uint i) { return vec2(-0.75 + 0.5 * float(i % 4u), -0.75 + 0.5 * float(i / 4u)); }
+
+void main() {
+  uint i = gl_LocalInvocationIndex;
+  if (i == 0u) survivors = 0u;
+  barrier();
+  vec2 c = MeshletCentre(i);
+  if (distance(c, clamp(c, kRegionMin, kRegionMax)) <= kRadius) {
+    uint slot = atomicAdd(survivors, 1u);
+    payload.meshlets[slot] = i;          // slot is where; i is which
+  }
+  barrier();
+  // Every invocation must pass the same count, so it is read from shared
+  // memory after the barrier, never from a value only one invocation holds.
+  EmitMeshTasksEXT(survivors, 1u, 1u);
+}

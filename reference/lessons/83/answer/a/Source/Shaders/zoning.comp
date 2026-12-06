@@ -1,0 +1,63 @@
+//@@ step 11
+#version 450
+// The zoning: one invocation a plot. It decides what the plot holds, and adds a house to its kind's command: the
+// command's instanceCount is the count, its firstInstance where the kind's list of plots starts.
+layout(local_size_x = 64) in;
+
+struct Command   // VkDrawIndexedIndirectCommand, 20 bytes
+{
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint firstInstance;
+};
+
+layout(std430, set = 0, binding = 0) buffer Commands
+{
+    Command commands[3];
+};
+
+layout(std430, set = 0, binding = 1) writeonly buffer Plots
+{
+    uint plots[];
+};
+
+layout(push_constant) uniform Zoning
+{
+    uint seed;
+} zoning;
+
+const uint kPlots = 144u;
+const uint kCottage = 0u, kBarn = 1u, kTower = 2u, kNothing = 3u;
+
+uint Hash(uint x)
+{
+    uint state = x * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+uint KindOf(uint plot, uint seed)
+{
+    // How far from the middle, in plots: 0.5 for the four in the middle, 5.5 on the edge.
+    float ring = max(abs(float(plot % 12u) - 5.5), abs(float(plot / 12u) - 5.5));
+    float h = float(Hash(seed * 4096u + plot) >> 8u) / 16777216.0;                   // 0 to 1
+    if (ring < 1.0) return kNothing;                                                 // the square
+    if (ring < 2.5) return h < 0.8 ? kTower : kNothing;                             // the old town
+    if (ring < 4.5) return h < 0.6 ? kCottage : (h < 0.8 ? kBarn : kNothing);       // the village
+    return h < 0.3 ? kBarn : (h < 0.45 ? kCottage : kNothing);                      // the farms
+}
+
+void main()
+{
+    uint plot = gl_GlobalInvocationID.x;
+    if (plot >= kPlots)
+        return;
+    uint kind = KindOf(plot, zoning.seed);
+    if (kind == kNothing)
+        return;
+    uint slot = atomicAdd(commands[kind].instanceCount, 1u);
+    plots[commands[kind].firstInstance + slot] = plot;
+}
+//@@ end

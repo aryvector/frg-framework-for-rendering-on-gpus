@@ -1,0 +1,120 @@
+REVIEW_C of Lesson 29 "Mipmaps and LOD selection" (independent reviewer, 11 November 2026)
+
+SUMMARY: Shape in place; runs reproduce (15 of 15; variants.out and questions.out identical); worked arithmetic right.
+Open: fixit 29a's hint now points at the questions step, where the material sits only inside held worked answers
+(Step 10 has it plainly); the page says λ reaches 4.9 near the horizon, measured 7.67, and one worked answer
+contradicts itself on it; the passing "change down alone" is caught by a second spec with a 256 by 4 texture,
+measured; the rule "no if" is unchecked and an if around the derivatives passes 15 of 15, where one forbids line
+catches it; Questions 4 and 6 are answered above them; renders/ ships the answer.
+
+WHAT I RAN (FRG_NO_RECORD=1, nice -n 10; scratch /tmp/work-0/rvC/w29/ and /tmp/work-0/rvC/w/)
+- Build: lesson.py ... --out /tmp/work-0/rvC/29.html -> "wrote"; identical to the course's 29-mipmaps-and-lod-selection.html.
+- Answer: --file shaders/step-12.frag --check shader-specs/lesson29.spec --verbose -> "15 of 15 passing."
+- turn/variants.py -> /tmp/work-0/rvC/29-variants.out: identical to turn/variants.out (cmp). questions.py: identical.
+- The GPU's λ (textureQueryLod(...).y, encoded in two channels; /tmp/work-0/rvC/w/ql.frag), column 128 and the row's
+  maximum: row 115 2.64/2.64; 118 7.17/7.67; 120 5.94/6.44; 122 5.08/5.58; 124 4.42/4.92; 126 3.88/4.38; whole floor
+  maximum 7.67. At the check pixels: (128, 240) -2.95, (248, 158) 0.55, (232, 144) 1.57, (52, 134) 2.60, (36, 156) 0.53,
+  (16, 146) 1.43, (8, 146) 1.47, (128, 126) 3.88.
+- An if around the whole sample (/tmp/work-0/rvC/w/if29.frag): lesson29.spec "15 of 15 passing". SPIR-V: answer
+  1 OpSelect, no OpBranchConditional; the if version 1 OpBranchConditional. lesson29.spec plus `forbids
+  OpBranchConditional` (/tmp/work-0/rvC/w29/l29b.spec): answer "16 of 16 passing", if version "15 of 16", the new
+  check failing.
+- Proposed /tmp/work-0/rvC/w29/lesson29-wide.spec with checks-256x4.png: answer 1 of 1, change down alone 0 of 1.
+- check_api_names 0 flagged; check_prose 0 faults; Playwright 390/1280 with every details opened: no sideways scroll;
+  lambda_flow and spec_lambda figures looked at rendered (words and maths only).
+- 29-lambda.png against the answer's check image: bbox None.
+
+FINDINGS
+
+1. E · fixits/29a/page.md, hint 1 (and Lesson 30's built page, which quotes it) · "Lesson 29, Step 11: of the two
+   derivatives, which one decides the level, and what happens to the texels between two neighbouring pixels if the
+   level is chosen for the other one?" The old Step 11 ("λ by hand") had the @why row "the larger of the two: ... a
+   pixel must not read texels smaller than its largest step, or it skips some". Step 11 is now "Work it with numbers";
+   the material is there only inside two held worked answers (Question 1: "With the smaller change ... each pixel
+   reads one texel and skips three"; Question 4: "chosen for the change across, the slower one, ... reads one and
+   skips the rest"). The plain statement moved to Step 10's third bullet, "The larger of the two. The level must suit
+   the direction the coordinate moves fastest, or a pixel steps over texels it never reads." So the hint lands near
+   the material, behind press-and-hold, and the writer's "The hint still lands on the right material" is half true.
+   Fix (maintainer, the fixit is not the lesson's file): "Lesson 29, Step 10 (the larger of the two), and Step 11's
+   first and fourth questions: ..."; rebuild Lesson 30.
+
+2. E · Step 10's symbol table and Step 11, Question 3's worked answer · The table: λ "about −3 at the bottom to 4.9
+   near the horizon (Step 3)". Question 3: "at the horizon, where λ is about 4.9, it becomes −1.1 and the sampler
+   reads level 0", and the same worked answer then says "its picture is level 0's but for four rows just under the
+   horizon, where λ is more than 6". Measured: λ is 7.17 at (128, 118) and 7.67 at that row's edge, 5.94 at row 120;
+   4.9 is row 124's maximum, the top of Step 3's measurement, which covers rows 124 to 255 only (make.out 10: "rows 124
+   to 255"). The answer's list says the same as my measurement ("rows 118 to 121 ... where λ is more than 6").
+   Fix: table "about −3 at the bottom, rising to above 7 in rows 118 and 119 (2.6 in the three rows under the
+   horizon, Step 4)"; Question 3 "near the horizon, where λ reaches 5 to 7, it becomes −1 to +1: level 0 nearly
+   everywhere, but for the four rows where λ is above 6".
+
+3. G · Step 12, Step 13, the spec · "The change down alone" passes all fifteen; the notes leave it because catching it
+   "is a new render and spec". The brief rules out leaving it for that. It needs no task change: FloorUv is fixed, but
+   the position in texels is uv × textureSize, so a texture much wider than tall makes the change across the larger.
+   Worked: with w by h, the change across is 0.25·w·depth/128 texels and the change down 0.25·h·depth²/128; the change
+   across is larger and above one texel (λ > 0) for 512/w < depth < w/h. For 64 by 8 that range is empty (measured:
+   change-down-alone differs from the answer by more than 3 at 0 pixels); for 256 by 4 it is depth 2 to 64
+   (measured: 2445 pixels differ by more than 3). Proposed shader-specs/lesson29-wide.spec, with checks-256x4.png
+   (256 by 4, checks.png's two greys in 4-texel squares, texel (i, j) = (230, 230, 230) if (i div 4 + j div 4) is
+   even, else (30, 30, 30); /tmp/work-0/rvC/w29/):
+
+     lesson T29 Mipmaps and LOD selection, a texture 256 by 4
+     render size 256 256 time 0.0 geometry quad texture checks-256x4.png filter linear
+
+     pixel 128 160 rgb 215 215 215 tol 3
+     title On a texture 256 by 4, the change across decides
+     why Level 0 here is 256 texels across and 4 down, so the position moves further across than down from pixel to
+         pixel. A lambda from the change down alone is too low and reads the sharp squares, 230.
+     hint rho is the larger of length(dx) and length(dy): both changes, every pixel.
+
+   Measured at (128, 160): texture() 215, answer 215, change down alone 230. Spec run: answer 1 of 1, change down
+   alone 0 of 1, change across alone 1 of 1 (lesson29.spec already catches that one). Avoid rows 115 to 117 for any
+   such check: there the change down is 0 and log2(0) is undefined. (The answer against texture() on this texture
+   differs by up to 12 elsewhere, 5594 pixels; at the chosen pixel by 0.)
+   Fix: add it; "Done when" then loses its "checked by you" part, the answer's last paragraph becomes a measured
+   failure, and Step 7's last paragraph can point at the new check.
+
+4. G · Step 12's rules, "no if" · Not checked, and not said to be unchecked. An if around the derivatives and the
+   sample (the mistake Step 8 is about) passes 15 of 15 on this GPU. The answer compiles to OpSelect and no
+   OpBranchConditional, so one method check catches it (measured: answer 16 of 16, the if version 15 of 16):
+
+     forbids OpBranchConditional
+     title No if: the sample and its derivatives run for every pixel
+     why dFdx and dFdy, and a sample whose level comes from them, must run where every pixel of the quad takes the
+         same path (Lesson 29, Step 8). An if around them compiles to a conditional branch.
+     hint Work the coordinate, lambda and the sample out for every pixel, and choose the sky at the end with ?:
+          between two values already computed.
+
+   (OpBranchConditional is in shadertool's opcode table.) Fix: add it to lesson29.spec, re-run the sim and variants,
+   16 everywhere the page says fifteen; or, if the spec stays, say in "Done when" that "no if" is checked by you, and
+   that on this GPU an if passes.
+
+5. E · Step 11, Questions 4 and 6 · Answered on the page above them. Question 4 (λ at (128, 140), 1.62 ± 0.03): Step
+   4's terminal (make.out 23-25) prints "at column 128, row ... 140 ... level 1.63", inside the tolerance; the worked
+   answer itself cites "Step 4's row 140". Question 6 (first floor row, 115): Step 4 says "In those three rows, 115 to
+   117, FloorUv holds the distance at 50", and Step 7's terminal prints "every pixel where isFloor is true: rows 115
+   to 255".
+   Fix: Question 4 at a pixel the table does not print, off the middle column (e.g. (64, 140), where the change down
+   is diagonal, which also exercises the length); Question 6 asked as `below` at row 115 (0.0023) or row 114
+   (−0.0055), which the page does not print.
+
+6. E · renders/ (shipped as lessons/renders/29/) · measure29.py lines 74-75 hold the answer's λ and textureLod lines;
+   lod.frag holds the λ formula. No renders/.noship.
+   Fix: renders/.noship with measure29.py, lod.frag and make.sh; ship_lessons.py 29.
+
+7. S · Step 3's terminal (make.out 10, a background step) prints "log2(max(length(dx), length(dy)))", the answer's
+   ρ and λ lines as one GLSL expression. It is real output, and Step 10's maths says the same in words; but under
+   "no answer code in background steps" the header could say "the specification's λ with the length of each change"
+   (change the print in measure29.py and re-run make.sh).
+
+8. S · Step 12's edge cases, "on the left, (36, 156), (16, 146) and (8, 146), a dark square and a light one" · three
+   pixels, two dark (54, 57) and one light (202): "two dark squares and a light one" or "(16, 146) and (8, 146), a
+   dark square and the light one beside it".
+
+Checked and found right (no finding): Questions 1, 2, 3, 5, 6 arithmetic (log2 4, √8 and 1.5, 1.0, 1.936; 64 and 6;
+0.37/0.63, 0.87; row + 0.5 > 115.2, 0.0023, −0.0055) and Question 4's (80.949, 77.871, (−0.012, −3.078), 0.632,
+1.622, −0.661, −4.378, 3.078; the backward difference 1.736 outside the tolerance), with every listed wrong answer
+outside its tolerance; every count and colour of the answer's mistake list against variants.out (30, 45, 40 and 59,
+71, 657 pixels in rows 118 to 121, 3,909 by at most 4, 14/15 and 13/15 lines); the check pixels' λ against the
+practice's "between 0 and 2" and "about 2.6"; FloorUv given and named as not the answer; the @tests rows; the
+cross-references (Lesson 27, Step 9; Lesson 28, Steps 7, 8, 9; Lesson 07, Step 4); the lambda_flow figure is words only.

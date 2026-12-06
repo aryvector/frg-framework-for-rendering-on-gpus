@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 1 catalogue — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">UniqueHandle</a>
+<a href="#sec1">Log</a>
+<a href="#sec2">FRG_ASSERT</a>
+<a href="#sec3">InstanceBuilder</a>
+<a href="#sec4">DeviceBuilder</a>
+<a href="#sec5">Extension structures</a>
+<a href="#sec6">Result and error chains</a>
+<a href="#sec7">FRG_CHECK</a>
+<a href="#sec8">Core::Call</a>
+<a href="#sec9">Arguments</a>
+<a href="#sec10">AllocatorBuilder</a>
+<a href="#sec11">BufferBuilder</a>
+<a href="#sec12">Uploads</a>
+<a href="#sec13">SPIR-V reflection</a>
+<a href="#sec14">Shader loading</a>
+<a href="#sec15">GraphicsPipelineBuilder</a>
+<a href="#sec16">ComputePipelineBuilder</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 1 · Catalogue</span></div>
+<div class="eyebrow">Part 1 · Vertex to pixel · Catalogue</div>
+<h1><span class="emoji">🧰</span>What your engine can do after Part 1</h1>
+<div class="box teal"><span class="box-title">Nothing to write here</span>
+<p>Every component Part 1 added to the engine, with what it is for and an example of using it — a page to come back to when you
+need one. The examples are real code: each one is compiled against the engine's headers whenever the course is checked, so none of
+them can show a call that does not exist.</p></div>
+
+<h2 id="sec0">UniqueHandle</h2>
+<p class="catalogue-where"><a href="../lessons/01-unique-handle.html">Lesson 01</a> · <code>Core/UniqueHandle.hpp</code></p>
+<p>Owns one Vulkan handle and destroys it exactly once, when it goes out of scope. It moves and never copies, so ownership is always in one place — every engine object is built from it, which is why nothing leaks and nothing is destroyed twice.</p>
+<pre><code>struct FenceDeleter
+{
+    VkDevice device;
+    void operator()(VkFence fence) const noexcept
+    {
+        vkDestroyFence(device, fence, nullptr);
+    }
+};
+
+UniqueHandle&lt;VkFence, FenceDeleter&gt; fence(created, FenceDeleter{device});
+// ownership moves; fence is now empty
+UniqueHandle&lt;VkFence, FenceDeleter&gt; owner = std::move(fence);
+const VkFence handle = owner.Get();
+vkResetFences(device, 1u, &amp;handle);</code></pre>
+
+<h2 id="sec1">Log</h2>
+<p class="catalogue-where"><a href="../lessons/05-instance.html">Lesson 05</a> · <code>Core/Log.hpp</code></p>
+<p>One way to report anything, from anywhere. A class names its category once; every message records its file and line without being told; levels hide what does not matter today, per category; sinks send the lines to the console, a file, or a window. The validation layer&#x27;s messages arrive here too.</p>
+<pre><code>LogInfo() &lt;&lt; LogCategory() &lt;&lt; &quot;Frame &quot; &lt;&lt; frame
+          &lt;&lt; &quot; took &quot; &lt;&lt; milliseconds &lt;&lt; &quot; ms&quot; &lt;&lt; End();
+LogWarning() &lt;&lt; LogCategory(&quot;Memory&quot;) &lt;&lt; &quot;Heap 0 is 91% full&quot; &lt;&lt; End();
+
+Log::SetLevel(LogLevel::Warning);           // hide Debug and Info...
+Log::SetLevel(&quot;Memory&quot;, LogLevel::Debug);   // ...but not for the allocator
+Log::AddSink(std::make_shared&lt;FileSink&gt;(&quot;run.log&quot;));</code></pre>
+
+<h2 id="sec2">FRG_ASSERT</h2>
+<p class="catalogue-where"><a href="../lessons/05-instance.html">Lesson 05</a> · <code>src/Core/Macros.hpp</code></p>
+<p>Inside the engine (an app never sees the engine&#x27;s macros). For bugs, not failures: a condition that must never be false. It logs the condition as Critical at its own line and stops there, before the damage travels; a test installs a handler that returns instead, so it can check it fired.</p>
+<pre><code>FRG_ASSERT(index &lt; count, &quot;bindless index past the end&quot;);
+// CRITICAL  Assert  Assertion failed: index &lt; count — bindless index past the end</code></pre>
+
+<h2 id="sec3">InstanceBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/05-instance.html">Lesson 05</a> · <code>Devices/Instance.hpp</code></p>
+<p>The Vulkan instance, described setting by setting: the application, the version it needs, the extensions and layers it requires or would like, validation on or off, and structures of your own chained in. Creation logs the version it negotiated and what it enabled.</p>
+<pre><code>auto instance = InstanceBuilder()
+    .SetApplicationName(&quot;Shadows&quot;).SetApplicationVersion(1, 0, 0)
+    .AddRequiredExtension(VK_KHR_SURFACE_EXTENSION_NAME)
+    .SetValidation(true)
+    .Build();
+if (!instance) return instance.GetError();        // already logged</code></pre>
+
+<h2 id="sec4">DeviceBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/06-device-and-features.html">Lesson 06</a> · <code>Devices/Device.hpp</code></p>
+<p>Chooses a GPU and creates the device. A required extension is both a condition for choosing a GPU and an extension to enable, so the two cannot disagree; if no GPU qualifies, the error names every GPU and what it lacked. Name a GPU or a queue family yourself and it is used as given.</p>
+<pre><code>auto device = DeviceBuilder()
+    .SetSurface(surface)
+    .AddRequiredExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)
+    .SetBufferDeviceAddress(true)
+    .Build(instance);
+if (!device) return device.GetError();</code></pre>
+
+<h2 id="sec5">Extension structures</h2>
+<p class="catalogue-where"><a href="../lessons/06-device-and-features.html">Lesson 06</a> · <code>Devices/FeatureChain.hpp</code></p>
+<p>Vulkan extends a create-info by chaining structures through pNext. Every builder takes structures of yours with AddExtensionStruct — a feature the engine has no setter for, say — refusing the same type twice, and links them into the chain it builds.</p>
+<pre><code>VkPhysicalDeviceRayQueryFeaturesKHR rayQuery{};
+rayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+rayQuery.rayQuery = VK_TRUE;
+
+auto device = DeviceBuilder()
+    .AddRequiredExtension(VK_KHR_RAY_QUERY_EXTENSION_NAME)
+    .AddExtensionStruct(&amp;rayQuery)          // chained into the create-info for you
+    .Build(instance);</code></pre>
+
+<h2 id="sec6">Result and error chains</h2>
+<p class="catalogue-where"><a href="../lessons/10-error-handling.html">Lesson 10</a> · <code>Core/Result.hpp</code></p>
+<p>A value or an error, never both. An error records where it was made; each caller it passes through can say what it was attempting, so the log shows the whole story outermost first. A failed step is handed back with one `if`; Context adds what the caller was doing, with its line.</p>
+<pre><code>auto code = LoadShaderCode(&quot;shaders/lit.frag&quot;);
+if (!code) return code.GetError().Context(&quot;loading the lit shader&quot;);
+return code;
+
+auto shader = LoadLitShader();
+if (!shader) return shader.GetError().Context(&quot;building the lit material&quot;);
+// The log, outermost first (the shape only; each line also names its file and line,
+// as in Lesson 10&#x27;s run, Step 4):
+// building the lit material
+// &lt;- loading the lit shader
+// &lt;- ShaderCompileFailed: ...</code></pre>
+
+<h2 id="sec7">FRG_CHECK</h2>
+<p class="catalogue-where"><a href="../lessons/10-error-handling.html">Lesson 10</a> · <code>src/Core/Macros.hpp</code></p>
+<p>Inside the engine (an app never sees the engine&#x27;s macros: it uses Core::Call, below), FRG_CHECK turns a failed Vulkan call into an error naming the call and its result — and fails a call the validation layer objected to, even when Vulkan returned success.</p>
+<pre><code>VkFenceCreateInfo info{};
+info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+VkFence fence = VK_NULL_HANDLE;
+FRG_CHECK(vkCreateFence(device, &amp;info, nullptr, &amp;fence));
+return fence;</code></pre>
+
+<h2 id="sec8">Core::Call</h2>
+<p class="catalogue-where"><a href="../lessons/10-error-handling.html">Lesson 10</a> · <code>Core/Result.hpp</code></p>
+<p>What an app writes where the engine writes FRG_CHECK: the Vulkan call as a lambda, with its name. A negative result, or an error the validation layer reported during the call, comes back as an error; a positive result is not a failure.</p>
+<pre><code>VkFenceCreateInfo info{};
+info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+VkFence fence = VK_NULL_HANDLE;
+Result&lt;void&gt; made = Call(&quot;vkCreateFence&quot;,
+                         [&amp;] { return vkCreateFence(device, &amp;info, nullptr, &amp;fence); });
+if (!made) return made.GetError();
+return fence;</code></pre>
+
+<h2 id="sec9">Arguments</h2>
+<p class="catalogue-where"><a href="../lessons/10-error-handling.html">Lesson 10</a> · <code>Core/Arguments.hpp</code></p>
+<p>Every app&#x27;s command line, declared once: typed options, flags, choices, lists and positionals, with defaults, ranges and environment variables. Parsing is strict, mistakes are named with a suggestion, --help is generated, and the log records a line that reproduces the run.</p>
+<pre><code>const auto args = Arguments(&quot;shadows&quot;, &quot;Traced shadows&quot;)
+    .AddOption(&quot;out&quot;, &quot;Where to write the image&quot;, std::filesystem::path(&quot;frame.png&quot;))
+        .SetShortName(&#x27;o&#x27;)
+    .AddOption(&quot;frames&quot;, &quot;How many frames to render&quot;, 1).SetRange(1, 1000)
+    .AddChoice(&quot;mistake&quot;, &quot;Draw with a planted mistake&quot;,
+               {&quot;none&quot;, &quot;stage&quot;, &quot;access&quot;}, &quot;none&quot;)
+    .ParseOrExit(argc, argv);
+
+const int frames = args.Get&lt;int&gt;(&quot;frames&quot;);</code></pre>
+
+<h2 id="sec10">AllocatorBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/11-memory-allocator.html">Lesson 11</a> · <code>GpuMemory/MemoryAllocator.hpp</code></p>
+<p>Suballocates device memory from blocks it owns, merging freed ranges so memory stays usable. Set the block size, and whether memory can back buffers with device addresses — which ray tracing needs from Lesson 114.</p>
+<pre><code>auto allocator = AllocatorBuilder()
+    .SetBlockSize(64u &lt;&lt; 20)
+    .SetDeviceAddresses(true)
+    .Build(device);</code></pre>
+
+<h2 id="sec11">BufferBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/15-buffers-and-staging.html">Lesson 15</a> · <code>Resources/Buffer.hpp</code></p>
+<p>A buffer described completely — size, usage, memory, a name for the debugger, flags, sharing between queue families, structures of yours — and created with its memory bound.</p>
+<pre><code>auto vertices = BufferBuilder()
+    .SetSize(bytes)
+    .AddUsage(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)
+    .AddUsage(VK_BUFFER_USAGE_TRANSFER_DST_BIT)
+    .SetMemory(MemoryUsage::DeviceLocal)
+    .SetDebugName(&quot;vertices&quot;)
+    .Build(device, allocator);</code></pre>
+
+<h2 id="sec12">Uploads</h2>
+<p class="catalogue-where"><a href="../lessons/15-buffers-and-staging.html">Lesson 15</a> · <code>Resources/Buffer.hpp</code></p>
+<p>How data reaches a buffer: straight through a mapping when the memory is visible, through a staging copy when it is not — decided from named facts — and a staging ring that reuses its memory once the GPU is done with a frame.</p>
+<pre><code>const UploadPath path = ChooseUploadPath({.hostVisible = false, .bufferSize = 1u &lt;&lt; 20,
+                                          .byteCount = bytes, .offset = 0u,
+                                          .canTransfer = true});
+if (path == UploadPath::Staging) {
+    // room in this frame&#x27;s slice of the ring, or nothing if it is full
+    const auto offset = ring.Allocate(bytes, 256u);
+    // ... copy into the ring at *offset, then vkCmdCopyBuffer to the destination
+    (void)offset;
+}
+ring.EndFrame();</code></pre>
+
+<h2 id="sec13">SPIR-V reflection</h2>
+<p class="catalogue-where"><a href="../lessons/17-spirv-reflection.html">Lesson 17</a> · <code>Shaders/SpirvReflection.hpp</code></p>
+<p>Reads a compiled shader&#x27;s interface — its inputs and outputs, its descriptor bindings, its push-constant size — so layouts are built from the shader rather than typed again by hand, and a mismatch between stages is caught.</p>
+<pre><code>auto code = LoadShaderCode(&quot;shaders/lit.frag&quot;);
+if (!code) return code.GetError();
+auto reflected = ReflectSpirv(code-&gt;spirv);
+if (!reflected) return reflected.GetError();
+for (const ReflectedBinding&amp; b : reflected-&gt;bindings)
+    LogInfo() &lt;&lt; LogCategoryName{&quot;Reflection&quot;} &lt;&lt; &quot;set &quot; &lt;&lt; b.set
+              &lt;&lt; &quot;, binding &quot; &lt;&lt; b.binding &lt;&lt; &quot;: &quot; &lt;&lt; b.name &lt;&lt; End();</code></pre>
+
+<h2 id="sec14">Shader loading</h2>
+<p class="catalogue-where"><a href="../lessons/21-pipeline-builder.html">Lesson 21</a> · <code>Shaders/ShaderModule.hpp</code></p>
+<p>A shader from its path: a .spv loaded and checked, GLSL compiled on the spot with shaderc — the stage from the extension, defines for variants, #include beside the file. Errors name the file and line in full.</p>
+<pre><code>const ShaderDefine shadows[] = {{&quot;SHADOWS&quot;, &quot;1&quot;}};
+auto code = LoadShaderCode(&quot;shaders/lit.frag&quot;, shadows);
+if (!code) return code.GetError();
+// Fragment shader compiled: C:/dev/demo/shaders/lit.frag (2,016 bytes, 3.9 ms)</code></pre>
+
+<h2 id="sec15">GraphicsPipelineBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/21-pipeline-builder.html">Lesson 21</a> · <code>Pipelines/GraphicsPipelineBuilder.hpp</code></p>
+<p>Every setting of a graphics pipeline, named for what it does. Shaders by path are compiled when it is built; Vulkan&#x27;s own state structures, your own layout, flags and chained structures are accepted when the setters run out; problems are listed before anything is created.</p>
+<pre><code>auto pipeline = GraphicsPipelineBuilder()
+    .AddShader(&quot;shaders/lit.vert&quot;)
+    .AddShader(&quot;shaders/lit.frag&quot;)
+    .AddVertexBinding(0u, sizeof(Vertex))
+    .AddVertexAttribute(0u, 0u, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position))
+    .AddColorAttachment(swapchainFormat)
+    .SetDepthFormat(VK_FORMAT_D32_SFLOAT)
+    .SetDepthTest(true, VK_COMPARE_OP_LESS)
+    .SetCullMode(CullMode::Back)
+    .AddDescriptorSetLayout(sceneLayout)
+    .Build(device);
+// Pipeline built: 2 stages, 1 colour attachment, depth test LESS (7.6 ms)</code></pre>
+
+<h2 id="sec16">ComputePipelineBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/21-pipeline-builder.html">Lesson 21</a> · <code>Pipelines/GraphicsPipelineBuilder.hpp</code></p>
+<p>The compute equivalent: one shader — a path, code or a module — its layout pieces, flags and structures of yours. It builds the same Pipeline type, bound the same way.</p>
+<pre><code>auto cull = ComputePipelineBuilder()
+    .SetShader(&quot;shaders/cull.comp&quot;)
+    .AddDescriptorSetLayout(sceneLayout)
+    .AddPushConstantRange(VK_SHADER_STAGE_COMPUTE_BIT, 0u, sizeof(CullParameters))
+    .Build(device);</code></pre>
+
+<div class="bottom-nav">
+<a href="../reviews/chapter-1-5.html"><span class="arrow">←</span> Part 1 · Chapter 5 review</a>
+<a href="../lessons/26-images-and-layouts.html" class="next">26. Engine: Images, samplers and layouts <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

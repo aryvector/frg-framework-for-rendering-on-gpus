@@ -1,0 +1,65 @@
+B_NOTES, Lesson 42 "The bindless table" (step format conversion, 11 November 2026)
+
+Steps converted: 8, 9, 10, 11 (all four build steps). Built with lesson.py: OK. check_api_names.py: 0 flagged.
+
+Other changes:
+- Part 2, Step 7: the include list ("`BindlessTable.cpp` starts with `#include <Descriptors/BindlessTable.hpp>`,
+  `<Devices/Device.hpp>`, `<Core/Log.hpp>`, `<algorithm>`, `<string>` and `<utility>`, and `namespace FRG::Core`") became
+  "`BindlessTable.cpp`'s functions go inside `namespace FRG::Descriptors`."
+- Figures: flags_flow (GroupWrites) and create_flow rewritten in words (they held `WriteRun run{...}`,
+  `if (index == run.firstIndex + run.count - 1u) continue;`, `!device.EnabledFeatures().descriptorIndexing`, ...).
+  Rendered and looked at. Original at
+  /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/b/diagrams42.orig.py.
+
+Facts moved: every old @why reason kept in a rule (flags as one value; by value; sorting; firstIndex + count - 1 and
+3, 3, 4; the last run; the flag on the builder; a copy of Lesson 30's; `variable` beside `info`; nothing for 0; the
+feature first and Lesson 30 Step 8; errors as they are; VK_SHADER_STAGE_ALL; one set per pool; variable count =
+capacity; slots_ replaced; slot first; pending in the error; Remove writes nothing and Lesson 37's rule; slots_
+decides).
+Facts added, each checked:
+- VUID-VkWriteDescriptorSet-descriptorCount-arraylength "descriptorCount must be greater than 0" (validusage.json).
+- VUID-VkDescriptorSetVariableDescriptorCountAllocateInfo-descriptorSetCount-03045 (validusage.json).
+- The specification sentence "If descriptorSetCount is zero or this structure is not included in the pNext chain,
+  then the variable lengths are considered to be zero" (chapters/descriptorsets.adoc, 1.3.275).
+- VUID-VkDescriptorSetLayoutCreateInfo-flags-03000 (layout flag with an update-after-bind binding) and
+  VUID-VkDescriptorSetAllocateInfo-pSetLayouts-03044 (pool flag), validusage.json.
+- The test's compute shader reads set 0, binding 0 (RawCompute.hpp's bindless.comp comment).
+- The tests' numbers quoted in rules (runs for 7,2,8,1; 4,5,6; 0,1,5,6; 42; table of 3 with 2 in flight; Used 2,
+  Pending 1).
+
+Said plainly on the page, no test can catch (report for the maintainer):
+1. Create without descriptor indexing, and with capacity 0: no test makes either (old text said so too).
+2. The "Bindless" log category of the refusals and of a full Add: no test reads the log.
+3. The pool's UPDATE_AFTER_BIND flag left out: only the validation layer checks it (Step 2), so without the layer no
+   test sees it. Not measured here (a GPU test; TestEngine not run).
+4. The image layout in Add's VkDescriptorImageInfo: whether the layer reports another layout was not measured; the
+   page says so.
+5. Add's "full" message text: the test only checks the refusal.
+
+Not changed: Part 1 claims were not re-verified (not in the task). Names to allow-list: none.
+Independent review (maintainer rule 6): still needed.
+
+== REVIEW_B answered (11 November 2026)
+1 E fixed: Step 10's pseudocode now says "return fail(...)" for both refusals.
+2 G fixed: "checks only that Add fails, not its code or message: OutOfMemory and the text are checked only by reading
+  them" (the test calls !table->Add three times).
+3 G fixed: "expects two runs, the first of 2, then 5 for 2".
+4 G fixed: "No test passes 0: checked only by reading it." Reported: a test case would be Allocate(layout, 0) on a
+  layout with no variable binding.
+5 G fixed, and measured: renders/pool_flag.cpp, pool_flag.sh, pool_flag.out (plain Vulkan, llvmpipe, layer 1.3.275):
+  with the pool flag no error; without it vkAllocateDescriptorSets returns 0 (VK_SUCCESS) and the layer reports
+  VUID-VkDescriptorSetAllocateInfo-pSetLayouts-03044. The page now says so, and says that the test failing on it with
+  the layer is worked out (the GPU tests fail on any validation error: FRG_CHECK_NO_VALIDATION_ERRORS, and the engine
+  counts every validation message of level Error, refimpl.cpp 3581-3584), not run. The three files were also copied to
+  /home/you/gpud-course/lessons/renders/42/ so that the page's link builds (lesson.py fails a cited render that is
+  not shipped once the lesson's renders are); ship_renders.py would copy them unchanged (no /tmp paths in them). I did
+  not run ship_renders.py, which rewrites every lesson's renders.
+6 G fixed: the Used/Pending rule also cites Used() 3 after three Adds.
+7 S fixed: the rule is now "the structure lives in Allocate's own scope until vkAllocateDescriptorSets returns"; the
+  naming note ("my Lesson 30 body already uses count") is in the hint.
+8 S fixed: quoted from fundamentals.adoc (1.3.275) lines 326-329: "must not be updated with vkUpdateDescriptorSets
+  after the descriptor set layout has been destroyed" (no VUID).
+9 S fixed: Step 11's job no longer lists the sequence.
+10 S fixed: Step 10's FeatureUnsupported text is written as two quoted parts joined with +, so the exact text reads
+  off the page (it also had to be, to stay under 76 characters); Step 11's message was already a + chain.
+11 S fixed: create_flow says "capacity combined image samplers per set".

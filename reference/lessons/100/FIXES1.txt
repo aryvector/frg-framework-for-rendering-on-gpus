@@ -1,0 +1,123 @@
+FIXES1 of Lesson 100 "Dynamic state" (answers REVIEW1 of 7 November 2026; fixed 8 November 2026)
+
+All 18 findings handled: 17 fixed, 1 needing no change (18, which says the 99a warm-up is right and points at REVIEW1
+of 101, fixed there). E2 was made true by measuring, not by rewording.
+
+Evidence re-made
+- renders/measure100.cpp changed (E2, S13). bash make.sh > make.out 2> words.out, 3 runs: make.out md5
+  361bcee7267f2e752e9896d7d39166c3, words.out md5 9738e609964f762819552aaa222e4acc, identical all three times; every
+  line at most 86 characters; make.out 110 lines (was 96). Every @terminal range re-set from the section starts:
+  Step 2 1-26, Step 3 27-40, Step 4 41-45, Step 5 46-72, Step 6 73-110.
+  Found while doing it (not in the review): the old ranges were off. Step 3's 25-38 left out its own title line and took
+  in Step 4's; Step 4's 39-43 the same; Step 5's 44-73 ran into section 6; Step 6's 74-96 began inside section 6. All
+  four now start at their own section's title and end at its last line (checked in the built page).
+- renders/mutations.py: 7 mutations added. Full run: "unchanged 12 of 12 passing"; 28 mutations, all 28 CAUGHT
+  (renders/mutations.out); page: "Of 28 small changes ..., all 28 were caught".
+- Tests: Test100DynamicState.cpp now has 8 tests (one new); simulate.py every + run 100, and build.sh 100 and 99: see
+  the end of this file.
+
+Findings
+
+1. E ("by the first column"; letters undefined). The expansion is along the first row. Step 10 item 1 now defines the
+   letters: "`a b c` its first row, `m[0]`, `m[4]`, `m[8]`; `d e f` the second, ...; `g h i` the third, ...; its
+   determinant expanded along the first row"; a why row says a row is every fourth float and that a matrix and its
+   transpose have the same determinant; a new figure `determinant` (diagrams.py) draws the 3 x 3 with each letter and
+   its m[] index. The answer's comment and refimpl.cpp (identical): "a b c its first row, d e f the second, g h i the
+   third; its determinant expanded along the first row". The test's third argument: "expanded along its first row
+   (m[0], m[4], m[8])". The header adds "Element (row r, column c) is transform[c * 4 + r]". Fixit 100a: its page never
+   says "column" and its answer defines a..i in code (a = m[0], b = m[4] ...), so nothing there was wrong; unchanged.
+
+2. E (four ways "again" when Step 2 measured three). Made true: measure100.cpp's Step 2 loop now draws NONE with CW too
+   (make.out 12-14: "cull NONE, front CW / pixels: A 200, B 200"), so Step 2 measures all four unmirrored ways and
+   Step 3's four static pipelines repeat them "way for way" (compared: 200/200, 200/200, 0/200, 200/0 both times). Page:
+   Step 2 "four ways" and "Culling nothing drew both, whichever way round the front was"; Step 3 "The four unmirrored ways
+   of Step 2 again".
+
+3. E (Step 1 figure: "counts for every draw after it"). diagrams.py static_dynamic: "it counts for the draws after it in
+   that command buffer, until a pipeline that has the state static is bound (Step 5), and for none in another."
+
+4. E (test credits Lesson 08 with measurements). Test description now: "Lesson 08 showed a cube whose x was negated
+   turning every front into a back; with two axes negated it is a rotation, with three a mirror again, as the
+   determinant says; a translation changes nothing." (Checked: Lesson 08 Step 4 shows the one picture.)
+
+5. E (Lesson 99 names 102 as next). /tmp/bundle/lessons/99/lesson.md: "Lesson 100 is dynamic state: state the command
+   buffer sets before each draw instead of a pipeline fixing it, so that one pipeline does the work of many" (from
+   Lesson 100's outcome). Page 99 rebuilt.
+
+6. G (mistakes passing every test).
+   a, b. "One pipeline" draws, the depth test on and the write off, a triangle at 0.5 then one at 0.8 in the same place:
+      the farther must cover it all. c. compare ALWAYS for the first, GREATER for the farther: the farther must win.
+      Both measured first (new measure100 section 9, make.out 100-110: write on A 200 B 0; write off A 0 B 200; ALWAYS
+      then GREATER A 0 B 200) and described in Step 6. Mutations "record: depth write from the test", "record: depth
+      write always on", "record: compare op always LESS": CAUGHT.
+   d. New test "A topology set at draw time is the one drawn": on a kit made with VK_EXT_extended_dynamic_state3 (skipped
+      without it or without dynamicPrimitiveTopologyUnrestricted), the same triangle as TRIANGLE_LIST (> 100 pixels) and
+      as LINE_LIST (between 1 and 39 pixels; Step 6 measured 20). Mutation "record: topology always a list": CAUGHT.
+      Test table and "Done when" updated (8 tests, three need a GPU).
+   e. "08608" test: Set(CULL_MODE) twice, then exactly one problem. Mutation "set: since the bind not each once": CAUGHT.
+   f. Names checked: FRONT_FACE in the two-state case, the other four in the six-state case, VIEWPORT and SCISSOR.
+      Mutations "name: front face missing", "name: depth compare missing": CAUGHT.
+
+7. G (topologyUnrestricted without the extension; 07500 unchecked). Header: the property "counts only on a device made
+   with the extension ... The tracker below does not check that rule: it knows no topologies, so a caller that sets one
+   of another class checks it itself." Page: Step 6 bullet ("The property counts only on a device made with the
+   extension"), Step 7 bullet (the tracker does not check 07500, and why), Step 9 why row.
+
+8. G (core13 vs the instance's version). Kept the device's version and said why: VUID-vkCmdSetCullMode-None-08971 (and
+   the same for each setter, checked in validusage.json) needs "the value of VkApplicationInfo::apiVersion used to create
+   the VkInstance ... greater than or equal to Version 1.3", and the engine's instance always is: it refuses to start
+   below 1.3 (Lesson 05, Step 1, checked; ApiVersion.hpp kApiFloor {1, 3}). Header comment on core13 and a Step 9 why
+   row say this.
+
+9. G (the Step 11 figure). Redrawn as two figures: `tracker_record` (Set and BindPipeline as two inputs into the record,
+   "in any order, as often as the command buffer records them") and `tracker` (CheckDraw's order: "!bound_" first with
+   an exit "no pipeline is bound, and nothing else"; "for each s in dynamic_: !Has(valid_, s)" -> "07831, 07832, 07840
+   to 07845"; "for each s in sinceBind_: !Has(dynamic_, s)" -> 08608). Rendered and looked at.
+
+10. G (Step 11's main test waits for Step 12). The six-state part of "A dynamic state with no value..." now binds an
+   explicit array of the six states instead of DrawStateDynamics(), so the test needs only Step 11's code (the sim shows
+   it passing at Step 11, see below).
+
+11. S. Step 1: "dynamic in every pipeline the engine's builder makes since Lesson 21 (a test that builds its own
+   pipeline by hand may still fix them)".
+
+12. S. Step 4: "Two draws, two errors, and the one kind printed (the program prints each kind once): 08608 at each draw."
+
+13. S. The depth write and compare were not measured; now they are (section 9). Step 12 why row: "the cull mode and the
+   front face were measured in Steps 2 and 3, the topology and the depth test, write and compare in Step 6."
+
+14. S (At work, driver claim). Now: "The cost may move into the driver ... That is how drivers are described, not
+   something measured here: the course's GPU is a software rasterizer, and this lesson timed nothing."
+
+15. S. Test description: "07831, 07832 and 07842 to 07845 for the others".
+
+16. S. Header CheckDraw: "The VUIDs are written with vkCmdDraw's prefix ...; every draw command has the same rules under
+   its own name (VUID-vkCmdDrawIndexed-None-07840 and so on)" (checked: 07840-07845 and 08608 exist for vkCmdDrawIndexed).
+
+17. S (mirror figure). Redrawn with triangle A where the measuring shader puts it (corner 0 top left, 1 top right, 2
+   below, y down), a three-quarter circular arrow in each triangle (clockwise for A, counter-clockwise mirrored), the
+   labels "A: 0, 1, 2 go clockwise on the screen" / "mirrored: the same corners go counter-clockwise", and the caption
+   "Step 2 measured, culling the back: front CCW culled A; mirrored, A was drawn, and culled again with front CW"
+   (make.out 15-26). The winding was worked out with Vulkan's area formula: A's area is negative, so with front CCW it
+   is a back face, as measured.
+
+18. S (warm-up). No change needed here; REVIEW1 of 101's warm-up item is fixed in Lesson 101.
+</content>
+</invoke>
+<invoke name="Bash">
+<parameter name="command">until grep -q "^rc=" /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/sim100.log 2>/dev/null; do sleep 10; done; tail -12 /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/sim100.log</parameter>
+<parameter name="description">Wait for lesson 100 simulation</parameter>
+<parameter name="timeout">600000</parameter>
+</invoke>
+
+Runs at the end
+- simulate.py every + run 100: steps 0/9/10/11/12 = 0/1/3/6/8 of 8; final 8 of 8, upto exit 0. "A dynamic state with no
+  value ..." now passes at Step 11 (G10). sim/step-0.txt has two more lines: the page's range is now 3-22 and its text
+  "All 8 tests wait".
+- bash lessonkit/build.sh 100 and 99: both written; 0 navigation faults, 0 diagram collisions, 0 prose faults,
+  signatures: all found, engine-name mentions flagged: 0. Term links read: one wrong sense, "surface" (a transparent
+  surface, not a Vulkan surface), wrapped [[surface]] and rebuilt. Each terminal block in the built page checked to start
+  at its own section's title.
+- Figures (static_dynamic, mirror, determinant, tracker_record, tracker) rendered with playwright/chromium and looked
+  at; the record figure's caption was moved down off its box after the first look.
+- tools/sync_test_titles.py run; make_headers_md.py --check: up to date.

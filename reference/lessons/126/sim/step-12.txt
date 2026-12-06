@@ -1,0 +1,95 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/ao.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 126a · Ray queries from compute: pebbles in an even sky
+
+  FAILED   The floor under the floating stone is dark
+           region (282, 96) to (292, 106): mean brightness 0.8650, expected
+           between 0.4000 and 0.5200
+
+           Why this matters
+             This floor lies in the gap under the stone held 0.1 above the
+             floor: most of the sky straight above it is the stone.
+             Cosine-weighted rays favour the directions near the normal, so
+             most are blocked and the mean is about 0.45. Spread evenly over
+             the hemisphere instead, more rays leave sideways through the gap
+             and it comes out at 0.62; with no occlusion rays at all it is open
+             floor's 0.90 (measured, Lesson 126, Step 6).
+
+           Hint
+             A direction from (u.x, u.y): r = sqrt(u.x), the angle 2 pi u.y,
+             the height sqrt(1 - u.x): more rays near the normal.
+
+  FAILED   A stone's face is lit by its own normal
+           region (114, 126) to (124, 136): mean brightness 0.1467, expected
+           between 0.8800 and 0.9200
+
+           Why this matters
+             This is the big stone's face, turned towards the camera: its
+             normal points out of the stone and the sky in front of it is open,
+             so it is clay's lightest colour. With the floor's normal, up, for
+             the stones too, half of each ray's hemisphere is inside the stone,
+             and the face comes out at 0.70 (measured, Lesson 126, Step 6).
+
+           Hint
+             A stone's normal points from its centre, the fourth column of the
+             object-to-world matrix, to the hit point.
+
+  FAILED   The camera sees the closest surface
+           region (277, 82) to (285, 86): mean brightness 0.1373, expected
+           between 0.6000 and 0.9200
+
+           Why this matters
+             These pixels are the underside of the floating stone. A camera ray
+             ended at its first hit took the floor behind the stone here, which
+             the GPU happened to reach first, and the region came out at 0.35
+             (measured, Lesson 126, Step 6): a camera must see the closest hit,
+             so its query goes on to the end.
+
+           Hint
+             The camera's query: gl_RayFlagsOpaqueEXT only, with no
+             gl_RayFlagsTerminateOnFirstHitEXT.
+
+  FAILED   Each pixel turns its directions by its own rotation
+           region (152, 216) to (172, 228): spread 0.0000, expected between
+           0.0080 and 1.0000
+
+           Why this matters
+             On the floor near the stones the count changes from pixel to
+             pixel: grain. With the same sixteen directions at every pixel and
+             every frame, neighbouring pixels count the same rays blocked, and
+             this region is one even grey, spread 0.0000 (measured, Lesson 126,
+             Step 6).
+
+           Hint
+             A rotation of two numbers from 0 to 1, from an integer hash of the
+             pixel's x and y and the frame, added to every ray's point of the
+             square, wrapped by fract.
+
+  FAILED   The bar reaches the mean openness: filled before it
+           pixel (369, 245) is rgb(26, 26, 31), expected rgb(245, 158, 41)
+           within 3
+
+           Why this matters
+             The bar is filled up to the mean openness of the whole picture
+             times its width: here through x = 374 of 400, a mean of about
+             0.94. A reduction that loses part of its sum (no barrier in the
+             tree, invocations past the edge leaving early, too few steps,
+             groups rounded down) or divides by the invocations instead of the
+             pixels draws it shorter (measured, Lesson 126, Step 6).
+
+           Hint
+             average.comp: every invocation of the group reaches every
+             barrier(); the strides from 128 down to 1; the groups rounded up;
+             the mean over width x height x 16 x layers.
+
+
+  4 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

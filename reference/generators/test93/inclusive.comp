@@ -1,0 +1,39 @@
+#version 450
+// Lesson 93's generator with an inclusive prefix sum: one workgroup of 64, one invocation an object, object i of mesh
+// i % 3; kept when its bounds, a circle of radius 0.15, touch the region -0.5 to 0.5 (Lesson 85).
+layout(local_size_x = 64) in;
+struct DrawCommand { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
+layout(set = 0, binding = 0) writeonly buffer Commands  { DrawCommand cmds[]; };
+layout(set = 0, binding = 1) writeonly buffer Count     { uint drawCount; };
+layout(set = 0, binding = 2) writeonly buffer Instances { uint instances[]; };
+const uint kFirstVertex[3] = uint[3](0u, 3u, 9u);
+const uint kVertexCount[3] = uint[3](3u, 6u, 6u);
+shared uint counts[3];
+shared uint cursor[3];
+vec2 ObjectCentre(uint i) { return vec2(-0.875 + 0.25 * float(i % 8u), -0.875 + 0.25 * float(i / 8u)); }
+void main()
+{
+    const uint i = gl_LocalInvocationIndex, mesh = i % 3u;
+    if (i < 3u) counts[i] = 0u;
+    barrier();
+    const vec2 c = ObjectCentre(i);
+    const bool visible = distance(c, clamp(c, vec2(-0.5), vec2(0.5))) <= 0.15;
+    if (visible) atomicAdd(counts[mesh], 1u);
+    barrier();
+    if (i == 0u)
+    {
+        uint run = 0u;
+        for (uint m = 0u; m < 3u; ++m)
+        {
+            cmds[m].vertexCount = kVertexCount[m];
+            cmds[m].instanceCount = counts[m];
+            cmds[m].firstVertex = kFirstVertex[m];
+            run += counts[m];              // the mistake: the counts up to and with this mesh's
+            cmds[m].firstInstance = run;
+            cursor[m] = run;
+        }
+        drawCount = 3u;
+    }
+    barrier();
+    if (visible) instances[atomicAdd(cursor[mesh], 1u)] = i;
+}

@@ -1,0 +1,29 @@
+Mistake: the staging buffer made before the tiles are painted
+Topic: Lesson 15
+--- a/Source/Explorer.cpp
++++ b/Source/Explorer.cpp
+@@ -302,6 +302,11 @@
+     const size_t   texelsPerTile = static_cast<size_t>(side) * side;
+     std::vector<uint32_t>          texels(texelsPerTile * loaded.size());
+     std::vector<VkBufferImageCopy> copies;
++    if (auto made = Resources::HostBuffer(Device(), Allocator(), std::span<const uint32_t>(texels),
++                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT, "staging")
++                        .MoveInto(staging_);
++        !made)
++        return made;
+     for (size_t i = 0; i < loaded.size(); ++i)
+     {
+         const uint32_t tx = loaded[i] % tilesAcross_, ty = loaded[i] / tilesAcross_;
+@@ -313,12 +318,6 @@
+         copy.imageExtent      = {side, side, 1u};
+         copies.push_back(copy);
+     }
+-    // The staging buffer is a member: the copy reads it when the frame runs, after this function has returned.
+-    if (auto made = Resources::HostBuffer(Device(), Allocator(), std::span<const uint32_t>(texels),
+-                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT, "staging")
+-                        .MoveInto(staging_);
+-        !made)
+-        return made;
+     Resources::TransitionImage(cb, map_, VK_IMAGE_ASPECT_COLOR_BIT, mapLayout_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+     vkCmdCopyBufferToImage(cb, staging_->Handle(), map_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                            static_cast<uint32_t>(copies.size()), copies.data());

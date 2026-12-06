@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probability and Monte Carlo sampling — GPU Depth</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Random variables — starting concrete</a>
+<a href="#sec1">Continuous random variables — probability densities</a>
+<a href="#sec2">Expectation of a function</a>
+<a href="#sec3">Monte Carlo — estimate integrals by averaging samples</a>
+<a href="#sec4">Why importance sampling matters</a>
+<a href="#sec5">Variance and the square-root convergence</a>
+<a href="#sec6">Part two · Expectation and variance as algebra</a>
+<a href="#sec7">Part three · Estimators, bias and consistency</a>
+<a href="#sec8" class="sub">Importance sampling, and why the weight is what it is</a>
+<a href="#sec9">Part four · Distributions worth knowing</a>
+<a href="#sec10" class="sub">Inversion sampling</a>
+<a href="#sec11">Practice — probability + sampling</a>
+<a href="#sec12">What to do on this maths day</a>
+<a href="#sec13">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav">
+    <a href="../START-HERE.html">← Map</a>
+    <span>M3 · Part 1 · Chapter 3 · Maths day</span>
+  </div>
+  <div class="eyebrow">Part 1 · Chapter 3 · Maths day</div>
+  <h1><span class="emoji">🎲</span>Probability and Monte Carlo sampling</h1>
+<div class="box teal"><span class="box-title">How to use the day</span><p>Four parts, each roughly an hour with a break between. Read a part, then do its problems before moving on; the later parts assume the earlier ones. Everything here is pencil work. Photograph your solutions into <code>NOTEBOOK/</code> when you finish.</p></div>
+  <div class="scenario"><span class="scenario-label">Picture this</span>
+<p>You keep hearing "Monte Carlo path tracing" and "importance sampling" and "variance reduction." These all live in probability theory. Path tracing renders realistic images by <em>randomly sampling</em> possible light paths — but you need to sample intelligently, or your image is mostly noise.</p>
+<p>Also: your Blinn-Phong lighting from L06 has one hardcoded light. Real scenes have area lights, environment lighting, indirect illumination. To render those, you sum contributions from many possible directions — and probability tells you how to do the sum efficiently.</p>
+<p>Today: probability, distributions, expectation, variance. Then how these become Monte Carlo.</p>
+</div>
+
+<h2 id="sec0">Random variables — starting concrete</h2>
+
+<p>Imagine a fair 6-sided die. When you roll it, you get one of {1, 2, 3, 4, 5, 6}, each equally likely. The <strong>random variable</strong> is "the number you rolled." Let's call it X.</p>
+
+<p>Two important things you can ask about X:</p>
+
+<ol>
+  <li><strong>Its probability distribution</strong> — what value it takes with what likelihood. Here: each of 1-6 with probability 1/6.</li>
+  <li><strong>Its expectation</strong> (also called mean, or E[X]) — the average value you'd get if you rolled many times. Here: (1+2+3+4+5+6)/6 = 3.5.</li>
+</ol>
+
+<p>Now imagine a modified die: 1 through 5 each have probability 1/10, and 6 has probability 5/10 (it's weighted). Same values, different distribution. New expectation: (1+2+3+4+5)/10 + 6·5/10 = 15/10 + 30/10 = 4.5.</p>
+
+<h2 id="sec1">Continuous random variables — probability densities</h2>
+
+<p>Discrete random variables (die rolls) have a probability for each outcome. Continuous random variables (angles, times, positions) have a <strong>probability density function</strong> (PDF).</p>
+
+<p>The PDF <code>p(x)</code> doesn't give the probability of exactly x — the probability of hitting any exact continuous value is zero. Instead, the probability of x being in a range [a, b] is:</p>
+<pre><code>P(a ≤ X ≤ b) = integral from a to b of p(x) dx</code></pre>
+
+<p>A uniform distribution on [0, 1] has p(x) = 1 for x in [0,1], zero elsewhere. A Gaussian ("bell curve") has p(x) = (1/√(2π)) · exp(-x²/2).</p>
+
+<h2 id="sec2">Expectation of a function</h2>
+
+<p>Here's the key concept. Given a random variable X with distribution p(x), and a function f(x), the expectation of f(X) is:</p>
+<pre><code>E[f(X)] = integral of f(x) * p(x) dx</code></pre>
+
+<p>Read: "average value of f(X), weighted by how often each X occurs."</p>
+
+<p>This is <strong>everything</strong> in Monte Carlo. The rendering equation says the color at a surface point is an integral over incoming light directions:</p>
+<pre><code>color = integral over hemisphere of L(direction) * BRDF(direction) * cos(θ) dω</code></pre>
+
+<p>Which is exactly the shape of E[f(X)] if we treat direction as a random variable with some distribution and f(direction) as L * BRDF * cos.</p>
+
+<h2 id="sec3">Monte Carlo — estimate integrals by averaging samples</h2>
+
+<p>If you can generate random samples X₁, X₂, ..., Xₙ from a distribution p, then:</p>
+<pre><code>E[f(X)] ≈ (1/n) * sum of f(Xᵢ)</code></pre>
+
+<p>Take n samples, average f evaluated at each — that estimates the true expectation. As n grows, the estimate converges to the truth. This is the <strong>law of large numbers</strong>.</p>
+
+<p>Now the twist: what if the p we sample from isn't uniform? What if we generate samples from some other distribution q(x)? The unbiased estimator becomes:</p>
+<pre><code>E[f(X)] ≈ (1/n) * sum of [f(Xᵢ) * p(Xᵢ) / q(Xᵢ)]</code></pre>
+
+<p>You weight each sample by <strong>p / q</strong>. This is <strong>importance sampling</strong>. And the trick is: <em>choose q so it's proportional to |f|</em>. Then f * p / q is nearly constant, so the estimate has low variance — you converge with fewer samples.</p>
+
+<h2 id="sec4">Why importance sampling matters</h2>
+
+<p>Say you're rendering a scene with a small bright light in a big dark room. Say the light covers 1% of the directions above the surface. Naive Monte Carlo — uniform sampling of directions — then misses it with 99 samples in every 100, and each estimate is mostly zeros with the occasional huge value. The relative error of n such samples is √((1 − p)/(n·p)) with p = 0.01, so an error of 10% takes n = 9,900 samples per pixel.</p>
+
+<p>Importance sampling: sample directions <em>in proportion to how much light comes from each</em>. Now the samples go where the light is. In the ideal case — samples distributed exactly in proportion to the whole integrand — every sample returns the same value, and a single sample gives the exact answer. Real renderers can only approximate that distribution, so they get much of the benefit rather than all of it: the measurement further down this page shows a reasonable choice of distribution cutting the error 2.5 times at every sample count, worth 6.4 times as many samples.</p>
+
+<p>This is why path tracing renderers spend so much effort on importance sampling. It's often the difference between "renders in 10 seconds" and "renders in 10 minutes."</p>
+
+<h2 id="sec5">Variance and the square-root convergence</h2>
+
+<p>How fast does Monte Carlo converge? The estimator's variance is:</p>
+<pre><code>Var(estimator) = Var(f) / n</code></pre>
+
+<p>Standard deviation is √Var, so the error shrinks like 1/√n. To halve error, you need 4× samples. To reduce error 10×, need 100× samples.</p>
+<svg viewBox="0 0 640 262" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="16" font-size="12" fill="#4A5568">error estimating the integral of 3x² over [0, 1] — true value 1 —</text>
+  <text x="18" y="31" font-size="12" fill="#4A5568">measured over 2,000 runs at each number of samples</text>
+  <line x1="80" y1="44" x2="80" y2="184" stroke="#CBD5E0"/><line x1="80" y1="184" x2="470" y2="184" stroke="#CBD5E0"/>
+  <text x="70" y="200" font-size="11" fill="#718096">4</text><text x="165" y="200" font-size="11" fill="#718096">16</text><text x="260" y="200" font-size="11" fill="#718096">64</text><text x="355" y="200" font-size="11" fill="#718096">256</text><text x="450" y="200" font-size="11" fill="#718096">1024</text>
+  <text x="42" y="54" font-size="10" fill="#718096">0.5</text><line x1="76" y1="49.9" x2="80" y2="49.9" stroke="#A0AEC0"/><text x="42" y="106" font-size="10" fill="#718096">0.1</text><line x1="76" y1="102.1" x2="80" y2="102.1" stroke="#A0AEC0"/><text x="42" y="181" font-size="10" fill="#718096">0.01</text><line x1="76" y1="176.8" x2="80" y2="176.8" stroke="#A0AEC0"/>
+  <text x="200" y="216" font-size="11" fill="#718096">samples N, each step four times as many</text>
+  <polyline points="80.0,53.0 175.0,76.1 270.0,99.0 365.0,120.6 460.0,144.7" fill="none" stroke="#C53030" stroke-width="2"/><circle cx="80.0" cy="53.0" r="3.5" fill="#C53030"/><circle cx="175.0" cy="76.1" r="3.5" fill="#C53030"/><circle cx="270.0" cy="99.0" r="3.5" fill="#C53030"/><circle cx="365.0" cy="120.6" r="3.5" fill="#C53030"/><circle cx="460.0" cy="144.7" r="3.5" fill="#C53030"/>
+  <polyline points="80.0,83.7 175.0,105.5 270.0,128.7 365.0,150.8 460.0,174.0" fill="none" stroke="#2F855A" stroke-width="2"/><circle cx="80.0" cy="83.7" r="3.5" fill="#2F855A"/><circle cx="175.0" cy="105.5" r="3.5" fill="#2F855A"/><circle cx="270.0" cy="128.7" r="3.5" fill="#2F855A"/><circle cx="365.0" cy="150.8" r="3.5" fill="#2F855A"/><circle cx="460.0" cy="174.0" r="3.5" fill="#2F855A"/>
+  <text x="470" y="149" font-size="11" fill="#C53030">uniform</text>
+  <text x="470" y="178" font-size="11" fill="#2F855A">importance, p(x) = 2x</text>
+  <text x="18" y="236" font-size="12" fill="#2D3748">Both lines halve at every step: four times the samples, half the error.</text>
+  <text x="18" y="252" font-size="12" fill="#2D3748">Importance sampling is 2.5 times lower all the way — worth 6.4 times as many samples.</text>
+</svg>
+
+
+<p>This is why noise-vs-samples has that annoying diminishing returns curve in path tracing. Reducing Var(f) via importance sampling is a bigger win than throwing more samples at it.</p>
+
+
+<h2 id="sec6">Part two · Expectation and variance as algebra</h2>
+<p>Two rules do most of the work, and knowing which needs independence is the thing people get wrong.</p>
+<pre><code>E[aX + bY] = a·E[X] + b·E[Y]        always
+Var[aX]    = a²·Var[X]              always
+Var[X + Y] = Var[X] + Var[Y]        only if X and Y are independent</code></pre>
+<p>Expectation is linear unconditionally. Variance is not: the general form carries a covariance term, 2·Cov(X, Y), which vanishes precisely when the variables are independent.</p>
+<p>Now the result that makes Monte Carlo work. Take n independent samples and average them:</p>
+<pre><code>Var[(X₁ + … + Xₙ)/n] = (1/n²)·n·Var[X] = Var[X]/n</code></pre>
+<p>Variance falls as 1/n, so the standard deviation falls as 1/√n. That single line is why noise in a path tracer halves for four times the samples, and why every practical effort goes into reducing Var[X] rather than raising n.</p>
+
+<h2 id="sec7">Part three · Estimators, bias and consistency</h2>
+<p>An <strong>estimator</strong> is a recipe for guessing a quantity from samples. Two properties matter.</p>
+<p>It is <strong>unbiased</strong> when its expected value equals the true answer: E[estimator] = truth. It is <strong>consistent</strong> when it converges to the truth as n grows.</p>
+<p>These are independent properties, which is worth dwelling on. A biased estimator can still converge, to the wrong place. An unbiased one can have such enormous variance that it is useless in practice.</p>
+<p>Graphics cares because the distinction is exactly the argument between path tracing and its approximations. Path tracing is unbiased: run it long enough and it converges to the right image. Screen-space ambient occlusion is biased: it converges to something that looks plausible and is not the answer. Both are legitimate; the honest thing is to know which you have.</p>
+
+<h3 id="sec8">Importance sampling, and why the weight is what it is</h3>
+<p>You want E[f(X)] where X is uniform, but sampling uniformly wastes effort where f is near zero. So sample from a different distribution q instead. To stay unbiased you must reweight:</p>
+<pre><code>E[f(X)] ≈ (1/n)·Σ f(Xᵢ)·p(Xᵢ)/q(Xᵢ)</code></pre>
+<p>The weight p/q corrects for having over-visited some regions. Sample somewhere twice as often as you should, and each of those samples counts half as much.</p>
+<p>The art is choosing q proportional to |f|. Then f·p/q is nearly constant, its variance is nearly zero, and the estimate converges almost immediately. Choose q badly — near zero where f is large — and the variance can be worse than uniform sampling, or infinite. That failure mode is real and produces the bright single-pixel fireflies in a noisy render.</p>
+
+<h2 id="sec9">Part four · Distributions worth knowing</h2>
+<p><strong>Uniform.</strong> The default, and the thing every other distribution is built from by transforming uniform samples.</p>
+<p><strong>Gaussian.</strong> Appears whenever many small independent effects add up, which is the central limit theorem. Its role in graphics is mostly as a filter kernel, where it is the only function that is Gaussian in both space and frequency, which matters for the next maths day.</p>
+<p><strong>Cosine-weighted hemisphere.</strong> Not a famous distribution, but the one you will use most. The Lambertian BRDF carries a cos θ factor, so sampling proportional to cos θ makes the integrand nearly constant. It is importance sampling with a one-line implementation, and it is free variance reduction.</p>
+
+<h3 id="sec10">Inversion sampling</h3>
+<p>How do you draw from a distribution when all you have is a uniform random number? Invert the cumulative distribution function.</p>
+<p>If F is the CDF and u is uniform on [0,1], then F⁻¹(u) is distributed according to the density. Worked example: the density p(x) = 2x on [0,1] has CDF F(x) = x², so F⁻¹(u) = √u. Take a uniform number, square-root it, and you have a sample from a linearly increasing density.</p>
+<p>Every sampling routine in a renderer is this, with a harder integral.</p>
+<div class="practice"><span class="practice-label">Problems</span><div class="practice-q">1. Two fair dice are summed. Give the expected value two ways: by linearity, and by enumerating.</div><details><summary>Show answer</summary><p>Linearity: E[X+Y] = 3.5 + 3.5 = <strong>7</strong>. Enumerating all 36 outcomes and averaging gives 7 as well, with considerably more work. Linearity of expectation needs no independence, which is what makes it so useful.</p></details><div class="practice-q">2. X has variance 4. What is the variance of 3X? Of X + X?</div><details><summary>Show answer</summary><p>Var[3X] = 9·4 = <strong>36</strong>. And X + X <em>is</em> 2X, so its variance is 4·4 = 16, not 8. The addition rule needs independence and X is certainly not independent of itself — a trap worth meeting once.</p></details><div class="practice-q">3. Monte Carlo with 100 samples gives a standard deviation of 0.4. How many samples for 0.05?</div><details><summary>Show answer</summary><p>Error falls as 1/√n, so an eightfold reduction needs 64× the samples: <strong>6,400</strong>.</p></details><div class="practice-q">4. The density p(x) = 3x² on [0,1]. Find E[X].</div><details><summary>Show answer</summary><p>∫₀¹ x·3x² dx = ∫₀¹ 3x³ dx = 3/4. Higher than 1/2 because the density favours larger x.</p></details><div class="practice-q">5. Derive the inversion sampler for p(x) = 3x² on [0,1].</div><details><summary>Show answer</summary><p>CDF is F(x) = x³. Setting u = x³ gives x = u^(1/3). Take a uniform u, cube-root it.</p></details><div class="practice-q">6. Why is cosine-weighted hemisphere sampling better than uniform for a diffuse surface?</div><details><summary>Show answer</summary><p>The integrand carries a cos θ factor from Lambert's law. Sampling proportional to cos θ makes f·p/q nearly constant, so the variance drops sharply. It costs nothing: the sampling routine is barely longer than the uniform one.</p></details><div class="practice-q">7. An importance-sampling distribution q is near zero where f is large. What happens?</div><details><summary>Show answer</summary><p>The weight f·p/q becomes enormous for the rare samples that land there. Variance rises, possibly without bound, and the render shows isolated very bright pixels. Those fireflies are the visible symptom of a badly chosen q.</p></details><div class="practice-q">8. Distinguish bias from variance with a graphics example of each.</div><details><summary>Show answer</summary><p>Bias is being wrong on average: SSAO converges to something plausible that is not the true occlusion, no matter how many samples. Variance is being noisy: an unbiased path tracer at four samples per pixel is correct on average and visibly grainy. More samples fix variance and never fix bias.</p></details><div class="practice-q">9. Prove Var[X] = E[X²] − (E[X])².</div><details><summary>Show answer</summary><p>Var[X] = E[(X − μ)²] = E[X² − 2μX + μ²] = E[X²] − 2μE[X] + μ² = E[X²] − 2μ² + μ² = E[X²] − μ². The step that matters is using linearity of expectation on a sum of three terms.</p></details><div class="practice-q">10. You average 16 independent renders each with standard deviation σ. What is the result's standard deviation, and why is this the whole argument for temporal accumulation?</div><details><summary>Show answer</summary><p>σ/4. Accumulating frames is averaging independent estimates, so the noise falls as 1/√(frames). Sixteen frames quarters the noise for no extra cost per frame, which is why almost every modern renderer accumulates. The catch is that the samples must actually be independent and must correspond to the same scene, which is what breaks when anything moves.</p></details></div>
+<h2 id="sec11">Practice — probability + sampling</h2>
+
+<div class="practice"><span class="practice-label">Practice</span><div class="practice-q">Q1. You roll two fair 6-sided dice and sum them. What's the expected value? What's the probability of rolling a 7?</div><details><summary>Show answer</summary><p>Expected value: E[X + Y] = E[X] + E[Y] = 3.5 + 3.5 = 7. (Linearity of expectation.) Probability of rolling exactly 7: there are 6 ways (1+6, 2+5, 3+4, 4+3, 5+2, 6+1) out of 36 total. 6/36 = 1/6.</p></details><div class="practice-q">Q2. A continuous random variable X has PDF p(x) = 2x for x in [0, 1], zero elsewhere. What's E[X]?</div><details><summary>Show answer</summary><p>E[X] = integral from 0 to 1 of x * 2x dx = integral of 2x² dx = (2/3)x³ from 0 to 1 = 2/3. Notice the expectation is higher than 1/2 (which would be uniform on [0,1]) — because p weights larger x more, larger X values are more likely.</p></details><div class="practice-q">Q3. You estimate an integral with 100 Monte Carlo samples and get a standard deviation of 0.4. You want standard deviation of 0.04. How many samples do you need?</div><details><summary>Show answer</summary><p>Standard deviation shrinks like 1/√n. To go from 0.4 to 0.04 is a 10× reduction, requiring 100× samples. You need 10,000 samples.</p></details><div class="practice-q">Q4. You're sampling light directions for lighting. Instead of uniform sampling, you weight samples by <code>cos(θ)</code> (cosine-weighted hemisphere sampling). What is this improving?</div><details><summary>Show answer</summary><p>The Lambertian BRDF has a cos(θ) term. Cosine-weighted sampling concentrates samples in directions with high cos(θ), matching where the function is large. This reduces variance. It's a specific case of importance sampling for diffuse surfaces. Nearly free — very small change to the sampler for a big variance win.</p></details><div class="practice-q">Q5. Two random variables X and Y are independent. Var(X + Y) = ?</div><details><summary>Show answer</summary><p>Var(X + Y) = Var(X) + Var(Y). Variances add for independent random variables. (Standard deviations don't add — they combine as √(Var(X) + Var(Y)).) This is why averaging N independent samples has variance 1/N of a single sample: Var((X₁ + ... + Xₙ)/n) = (1/n²) · n · Var(X) = Var(X)/n.</p></details><div class="practice-q">Q6. Explain in one sentence why Monte Carlo integration is used in graphics despite converging slowly (1/√n).</div><details><summary>Show answer</summary><p>Because it works in <em>any</em> dimension without the exponential blow-up that plagues regular grid-based integration methods — a 4D integral needs the same 1/√n convergence, not exponentially more samples than a 2D integral. Real light transport is very high-dimensional (light path lengths, multiple bounces, participating media), and Monte Carlo is the only integration method that scales.</p></details><div class="practice-q">Q7. A test scenario: "Verify GPU random number generation is uniform to within precision X." What are you actually verifying?</div><details><summary>Show answer</summary><p>You're checking that a pseudo-random sequence produced by the shader (using e.g. a hash of pixel position + time) has uniform distribution — bins histograms across many samples should be roughly equal. This matters because Monte Carlo estimators <em>assume</em> uniform samples. If the PRNG has biases, your image has systematic artifacts. Common test: generate many samples, bucket them, check bucket-count variance against theory.</p></details></div>
+
+<h2 id="sec12">What to do on this maths day</h2>
+
+<div class="box teal">
+<ol>
+  <li>Read the lesson slowly. This is dense; take breaks.</li>
+  <li>Work the 7 practice problems on paper.</li>
+  <li>Simulate it: average ten uniform random numbers, do that a thousand times, and histogram the results by hand into ten buckets. A bell shape emerging from a flat distribution is the central limit theorem, and drawing it yourself is worth more than watching it.</li>
+  <li>Bonus: implement a simple 2D Monte Carlo estimator in a language of your choice — pick a function on [0,1]², sample randomly, average. Compare to exact integral. Watch the 1/√n convergence.</li>
+  <li>Photograph and commit.</li>
+</ol>
+</div>
+
+
+<h2 id="sec13">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><p style="font-size:14px;color:var(--muted);margin:0 0 10px">These take longer than the ones above. Several want code — write it, run it, and put the answer and the program in <code>NOTEBOOK/</code>. Working out <em>how to ask</em> the question is most of the exercise.</p><div class="practice-q">H1. <strong>Code.</strong> Estimate π by Monte Carlo: sample points in the unit square, count those inside the quarter circle. Plot error against sample count on log-log axes and measure the slope. Does it match the theory?</div><details><summary>Show approach</summary><p>The slope should be about −0.5, since error falls as 1/√n. Plotting log(error) against log(n) and fitting a line is the cleanest way to see it. Run it several times at each n and average, or the noise in the error estimate obscures the trend.</p><p>The thing worth noticing: you need 100× the samples for 10× the accuracy, and the log-log plot makes that a straight line rather than a vague feeling about diminishing returns.</p></details><div class="practice-q">H2. <strong>Code.</strong> Implement both uniform and cosine-weighted hemisphere sampling. Use each to estimate the irradiance on a surface under uniform radiance L = 1, whose true value you derived in M5 as π. Compare the variance of the two estimators at 100 samples over 1000 trials.</div><details><summary>Show approach</summary><p>Uniform: θ = acos(u₁), weight by cos θ. Cosine-weighted: θ = acos(√u₁), no cosine weight needed since it is in the density. Both converge to π; the cosine-weighted one should show markedly lower variance.</p><p>Measure it rather than assuming — the size of the improvement is the interesting number, and it tells you how much effort importance sampling is worth for a given integrand.</p></details><div class="practice-q">H3. <strong>Code.</strong> Construct a deliberately bad importance-sampling distribution — one that is near zero where the integrand is large — and show the estimator's variance growing without bound as you increase samples. Explain what this looks like in a rendered image.</div><details><summary>Show approach</summary><p>Take f(x) = 1 on [0,1] and q(x) ∝ x. Near x = 0 the weight f·p/q explodes. Sampling more does not help because the rare samples that land there dominate.</p><p>In an image these are fireflies: isolated very bright pixels that do not average away. This is why production renderers clamp sample weights, and why clamping introduces bias — a trade every path tracer makes explicitly.</p></details><div class="practice-q">H4. A renderer averages N frames of an unbiased estimator. Derive the relationship between N and the visible noise, then explain why temporal accumulation breaks when the camera moves — in terms of the independence assumption rather than in terms of reprojection.</div><details><summary>Show approach</summary><p>Noise falls as 1/√N because the frames are independent estimates of the same quantity. Both halves of that matter. When the camera moves, accumulated samples no longer estimate the <em>same</em> quantity: the pixel now sees a different part of the scene. Reprojection is an attempt to restore the 'same quantity' half, and it fails at disocclusions where no correspondence exists.</p><p>Framing it this way tells you what the failure modes must be before you have seen any of them.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> Random variables, distributions, expectation, PDFs, Monte Carlo integration, importance sampling, variance.<br><strong>Callback:</strong> This is the math prerequisite for advanced graphics: path tracing, sampling in general, denoising, adaptive rendering. When you eventually build a path tracer, you'll come back to this lesson.</div>
+  <div class="bottom-nav">
+<a href="../reviews/chapter-1-3.html"><span class="arrow">←</span> Part 1 · Chapter 3 review</a>
+<a href="../lessons/17-spirv-reflection.html" class="next">17. Engine: SPIR-V reflection <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

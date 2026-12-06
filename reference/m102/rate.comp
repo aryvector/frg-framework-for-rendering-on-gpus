@@ -1,0 +1,24 @@
+#version 450
+// One invocation per 8 x 8 tile of the previous frame: how coarsely may it be
+// shaded? A coarse fragment of size s is shaded once, at its centre, so a pixel
+// is up to (s - 1) / 2 pixels from where its colour was computed. Its error is
+// at most that distance times the largest step between neighbouring pixels.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, r8ui) uniform writeonly uimage2D rateImage;
+layout(set = 0, binding = 1) uniform sampler2D previousFrame;
+const float kMaxError = 2.0 / 255.0;        // two levels of eight-bit colour
+float Luma(ivec2 p) { return dot(texelFetch(previousFrame, p, 0).rgb, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+  ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+  ivec2 base = tile * 8;
+  float step = 0.0;
+  for (int y = 0; y < 8; ++y)
+    for (int x = 0; x < 8; ++x) {
+      float l = Luma(base + ivec2(x, y));
+      if (x < 7) step = max(step, abs(Luma(base + ivec2(x + 1, y)) - l));
+      if (y < 7) step = max(step, abs(Luma(base + ivec2(x, y + 1)) - l));
+    }
+  // Vulkan's encoding: (log2(width) << 2) | log2(height). 4x4 = 10, 2x2 = 5, 1x1 = 0.
+  uint rate = step <= kMaxError / 1.5 ? 10u : (step <= kMaxError / 0.5 ? 5u : 0u);
+  imageStore(rateImage, tile, uvec4(rate));
+}

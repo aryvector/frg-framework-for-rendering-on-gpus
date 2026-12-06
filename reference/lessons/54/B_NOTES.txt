@@ -1,0 +1,54 @@
+Lesson 54 (Testing: sweeps and edge cases): third-edition conversion, 11 November.
+
+Steps converted: 8, 9, 10 and 11. Each is @job, @idea, [@terminal/@figure], @rules, @checks, @hint, @pseudo, @mine,
+@seen, in that order (lesson.py now checks the parts under "Part 3 · Write the tests"; rebuilt with it, and it passes). Step 9's D16
+paragraph, its @terminal renders/make.out 16-21 and @figure levels now sit after @idea; Step 11's @figure sample_flow
+and its llvmpipe paragraph with @terminal renders/make.out 3-15 after @idea. Nothing outside Part 3 changed (diffed).
+
+Built: lesson.py ... --out /tmp/work-0/b25/54.html (wrote it). Names: 0 flagged. Diagrams: 0 faults; sample_flow
+rendered and looked at (/tmp/work-0/b25/sample.png). Term links in Steps 8-11 all in their sense (alignment,
+VUID, view, mip level, validation layer, host-visible, flush, invalidate, coherent memory, layout, barrier); every
+"layer" meaning an array layer stays wrapped [[layer]]. grep: no @write, @why, frg/include/frg, include lists.
+
+Facts moved, all kept: every format; CopyRegionProblems reused; 07978 by hand, and the levels test catching bug 02 too
+(the old "run here" note, kept word for word); the combined formats refused, tested on their own; count and the first
+by name; the start worked out; LevelBytes x layers; ImageBytes plus the padding; MipExtent never 0; the thin sizes; the
+aspect and first layer (no planted bug breaks them); the eleven formats and why; CheckImageSupport first (R8G8B8_UNORM
+refused on llvmpipe); the plan checked before the copy (bugs 03 and 05); Flush and Invalidate; at least 4; compare each
+level, not the whole buffer; 13 x 7, the whole chain, 2 layers.
+
+Facts added, with evidence:
+- 212 formats x 8 sizes x 2 layer counts x 2 level counts = 6784 images (renders/make.out line 1).
+- The usages TRANSFER_SRC | TRANSFER_DST: VUID-vkCmdCopyBufferToImage-dstImage-00177 and
+  VUID-vkCmdCopyImageToBuffer-srcImage-00186 (validusage.json); the aspect: ImageDesc::aspect is "of the view created
+  with the image" (Resources/Image.hpp).
+- Copy layouts: VUID-vkCmdCopyBufferToImage-dstImageLayout-01396, VUID-vkCmdCopyImageToBuffer-srcImageLayout-01397
+  (validusage.json).
+- bufferRowLength/bufferImageHeight 0: "considered to be tightly packed according to the imageExtent"
+  (vkdocs-1.3.275 chapters/copies.adoc:745-746).
+- The overflow-free "ends inside totalBytes" check tied to Lesson 15, Step 2's two comparisons (read there).
+- Depth/stencil block sizes divide 4: D16 2, S8 1, the others 4 (subject/PlanUpload.cpp's comment; the combined
+  formats are out of the sweep).
+- @checks notes: Step 9's test also fails on bugs 01 and 02, Step 11's on 02, 03, 04, 05 (the @tests table, Step 12),
+  and the judge names the first failing test in run order (Judge.cpp, RunTests keeps the order of the log).
+
+Figure changed: sample_flow's two checks gave code (`!CheckImageSupport(physical, d)`, `!wrong.empty()`); they now
+read "does the device refuse to make it?" and "is the plan wrong?", with the plain-words lines kept.
+
+Not run: TestEngine, JudgeTests, the simulator. No independent review yet (maintainer rule 6).
+
+FIX ROUND, REVIEW_B (11 November)
+- E1 fixed (Step 8): the aspect's reason was false (no view is made: Image::Create makes one only for a view usage,
+  refimpl ImageUsageAllowsView; VUID-VkImageViewCreateInfo-image-04441 looked up). Now: the aspect makes the description
+  the image's own, MakeBufferImageCopy reads ImageDesc::aspect (ImageView.hpp), no test reads it, "checked only by
+  reading it". My earlier B_NOTES line about the view was wrong.
+- G1 fixed (Step 10): every non-square size shows bug 04 at its last levels (3 x 5 level 2 is 0 x 1, 13 x 7 level 3 is
+  1 x 0, 64 x 1, 1 x 64, 256 x 4), worked from planted/04.cpp's w >> level; Step 10 now agrees with Step 12's table
+  (the 13 x 7 GPU test fails on bug 04).
+- G2 fixed (Step 11): the ordered command list is gone from @rules; it is four requirements now (the same regions both
+  ways; each copy's layout, 01396/01397, GENERAL and SHARED_PRESENT_KHR allowed too, UNDEFINED first; a transition between
+  the copies, whose masks are Lesson 26 Step 13's table, checked in refimpl ComputeBarrierMasks; the host read barrier,
+  the wait and the invalidate before the CPU reads). The order stays in the pseudocode and the figure.
+- S4 fixed with G2 (GENERAL and SHARED_PRESENT_KHR named). S5 fixed: 07975 does not apply to depth or stencil formats.
+- S6 fixed: no GPU needed, and leaving the macro out changes nothing under the judge. S7 fixed: the job's wording.
+FOR THE MAINTAINER: nothing.

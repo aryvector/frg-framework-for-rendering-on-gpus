@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 2 · Chapter 1 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">Questions answered with a number</a>
+<a href="#sec2">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 2 · Chapter 1 review</span></div>
+<div class="eyebrow">Part 2 · Chapter 1 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 1 review — Sampling</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The five fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">Questions answered with a number</a>: The questions answered with a number from its shader lessons. Type your answer and press Check before you hold for a hint.</li><li><a href="#sec2">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/26-images-and-layouts.html#fixit-25a">26. Engine: Images, samplers and layouts</a>.</p>
+<div id="fixit-25a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 25a: A click on the seam picks two triangles</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>TrianglesUnder</code>, in <code>Picking.hpp</code>, is the level editor's mouse picking: it finds the triangles under the
+cursor, "the ones the GPU drew there", so that a click selects what the user sees. Users report that a click on the
+line between two triangles selects both, and that a click exactly on the right edge of a mesh selects a triangle the
+screen does not show there. <code>main.cpp</code> gives the picking Lesson 25's square of two triangles and four clicks at pixel
+centres, each with the triangle the course's GPU drew there (Lesson 25, Step 4). It builds on your Lesson 25, so FixIt
+runs it only once <code>TestEngine.bat 25</code> has passed. Fix <code>Picking.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 25a - A click on the seam picks two triangles
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+pixel (4, 4), inside the upper             picks the upper triangle
+                                           drawn: the upper triangle
+pixel (6, 6), on the long edge             picks the upper triangle and the lower triangle
+                                           drawn: the lower triangle   &lt;- wrong
+pixel (2, 5), on the upper's left edge     picks the upper triangle
+                                           drawn: the upper triangle
+pixel (10, 6), on the lower's right edge   picks the lower triangle
+                                           drawn: nothing   &lt;- wrong
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The clicks inside the upper triangle and on its left edge are right. The click on the long edge, which both triangles
+share, picks both, where the GPU drew only the lower one. The click on the lower triangle's right edge picks it, where
+the GPU drew nothing at all.</p><p>Run it from the course folder: <code>FixIt.bat 25a</code>. The code is in <code>fixit/25a-a-click-on-the-seam-picks-two-triangles</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 25, Step 4: a centre exactly on an edge. How many of two triangles sharing an edge may cover it, and what does
+"inside or on every edge" give for one?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>"0 or more on every edge" counts a centre on an edge as covered by every triangle that has the edge: both, on a shared
+one, and the triangle alone on its own right edge, which the course's GPU leaves unlit. The rule the GPU uses for those
+centres is the top-left rule, and your Lesson 25 already has it, with the vertices snapped as the GPU snaps them.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline std::vector&lt;size_t&gt; TrianglesUnder(std::span&lt;const Triangle&gt; mesh, float x, float y)
+{
+    std::vector&lt;size_t&gt; hits;
+    for (size_t i = 0; i &lt; mesh.size(); ++i)
+        if (FRG::Rasterizer::TopLeftCovers(mesh[i], x, y))
+            hits.push_back(i);
+    return hits;
+}
+</code></pre>
+<p><code>TopLeftCovers</code> (Lesson 25, Step 15) gives a centre on a shared edge to exactly one of the two triangles, and leaves a
+centre on a right or bottom edge to the triangle beyond it, as the course's GPU does: every click now picks what was
+drawn there. It also snaps the positions to the subpixel grid, as the GPU does, so a vertex a hair off a centre behaves
+the same in both. A picker meant to match another GPU must use that GPU's rule for a centre on an edge; Vulkan asks
+only that exactly one of the two triangles covers it.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/27-texture-coordinates.html#fixit-26a">27. Texture coordinates and addressing</a>.</p>
+<div id="fixit-26a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 26a: Every thumbnail is right, and the validation layer still complains</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's thumbnail bake, in <code>ThumbnailBake.hpp</code>, uploads a texture's pixels into an image and copies them back out
+for the asset browser. "The thumbnails come out right on every machine, so the barriers must be right." Their
+<code>ChangeLayout</code> gives every barrier the layouts and nothing else in its source half. <code>main.cpp</code> bakes one 64 by 64
+texture on your Lesson 26 engine with synchronization validation on, and passes only when every pixel comes back and
+the layer reports nothing. It prints your engine's log without the time and the file and line of each record, so your
+run reads like the one below. It builds on your Lesson 26, so FixIt runs it only once <code>TestEngine.bat 26</code> has passed.
+Fix <code>ThumbnailBake.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 26a - Every thumbnail is right, and the validation layer still complains
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on
+INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0
+INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0
+INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off
+ERROR    Validation        vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage 0x60000000006[texture], which was previously written by vkCmdCopyBufferToImage. 
+No sufficient synchronization is present to ensure that a layout transition does not conflict with a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_COPY_BIT.
+Hint: Ensure that srcStageMask includes VK_PIPELINE_STAGE_2_COPY_BIT and srcAccessMask includes VK_ACCESS_2_TRANSFER_WRITE_BIT. The source side of the barrier protects layout transition writes from previous accesses, and the destination side cannot introduce this specific hazard.
+pImageMemoryBarriers[0]: {
+  srcStageMask = VkPipelineStageFlags2(0),
+  srcAccessMask = VkAccessFlags2(0),
+  dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+  dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
+}
+
+
+thumbnail: 4096 of 4096 pixels as uploaded
+validation errors during the bake: 1
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every one of the 4096 pixels comes back as uploaded, and the validation layer reports one error during the bake: a
+write after write at the second barrier, between the copy into the image and the layout change.</p><p>Run it from the course folder: <code>FixIt.bat 26a</code>. The code is in <code>fixit/26a-every-thumbnail-is-right-and-the-layer-objects</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 26, Step 2: three barriers between a copy in and a copy out, all of which gave back every texel. Which of them
+did synchronization validation call a hazard, and what did their source halves say?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A layout change is itself a write to the image. With NONE as its source stage and access, the barrier does not wait
+for the copy before it, and does not make the copy's writes available, so nothing orders the layout change's write
+after the copy's: write after write. The first barrier, out of <code>UNDEFINED</code>, is fine with NONE, because nothing came
+before it. The source half has to say what the old layout was last used for, which is Lesson 26's table, and your
+<code>TransitionImage</code> already records it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline void ChangeLayout(VkCommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to)
+{
+    FRG::Resources::TransitionImage(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, from, to);
+}
+</code></pre>
+<p>with <code>#include &lt;Resources/Image.hpp&gt;</code> at the top. <code>TransitionImage</code> (Lesson 26, Step 14) takes both halves from
+<code>ComputeBarrierMasks</code> (Step 13): out of <code>TRANSFER_DST_OPTIMAL</code>, the source half is the TRANSFER stage and its
+TRANSFER_WRITE, so the copy finishes and its writes are made available before the layout changes; into
+<code>TRANSFER_SRC_OPTIMAL</code>, the destination half is the TRANSFER stage and TRANSFER_READ, so the copy out waits. The
+colleague's destination half, ALL_COMMANDS with MEMORY_READ and MEMORY_WRITE, was wide enough: a barrier that holds
+back too much is slow, not wrong. Theirs waited for too little before it. The thumbnails were right because the course's
+GPU happened to finish the copy first; a GPU that overlaps the two may give half a texture, on one machine and not
+another.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/28-samplers-and-filtering.html#fixit-27a">28. Samplers and filtering</a>.</p>
+<div id="fixit-27a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 27a: The blue icon has an orange edge</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's icon shader, <code>icon.frag</code>, draws one icon of the UI's atlas over the whole picture. The atlas,
+<code>atlas.png</code>, is 8 by 4 texels: a blue icon of 4 by 4 on the left, its four columns four blues from dark to light, and
+an orange one on the right. The shader draws the blue one, with linear filtering "so the icon scales smoothly to any
+size", through a sampler that repeats (<code>shadertool</code>'s default). Users report a greyish line down both sides of every
+blue icon. The checks draw it 64 by 64. Fix <code>icon.frag</code>; keep <code>texture()</code> and the linear filtering.</p><pre><code>Fixit 27a - The blue icon has an orange edge
+
+[1/2] checking icon.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 27 · The blue icon has an orange edge
+
+<span class="failed">  FAILED   Its right edge is the lightest blue</span>
+           pixel (63, 32) is rgb(160, 151, 147), expected rgb(90, 160, 250)
+           within 2
+
+           Why this matters
+             The last column of pixels is inside the icon's last column of
+             texels, rgb(90, 160, 250). Orange there is the neighbouring icon's
+             colour; a blend of the last two blues means the coordinate was
+             kept too far in.
+
+<span class="failed">  FAILED   Its left edge is the darkest blue</span>
+           pixel (0, 32) is rgb(128, 103, 115), expected rgb(30, 70, 190)
+           within 2
+
+           Why this matters
+             The first column of pixels is inside the icon's first column of
+             texels, rgb(30, 70, 190).
+
+<span class="failed">  FAILED   The corner is the icon's too</span>
+           pixel (63, 63) is rgb(160, 151, 147), expected rgb(90, 160, 250)
+           within 2
+
+           Why this matters
+             The bottom-right corner is the last column's blue as well.
+
+
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\27a-the-blue-icon-has-an-orange-edge\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>The middle of the icon is right. Both side edges are greyish, nearly half their own blue and half orange: rgb(160, 151,
+147) on the right, rgb(128, 103, 115) on the left.</p><p>Run it from the course folder: <code>FixIt.bat 27a</code>. The code is in <code>fixit/27a-the-blue-icon-has-an-orange-edge</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 27, Steps 2 and 8: a linear sample reads the two texel centres either side of its coordinate. At the icon's right
+edge, s = 4/8, which two columns are they, and whose are they? At its left edge, s = 0, what does the sampler's
+address mode make of column -1?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>At the right edge the two columns are 3, the blue icon's last, and 4, the orange icon's first: the neighbour bleeds
+in, and no address mode can stop it, because that edge is inside the texture. At the left edge, column -1 is wrapped
+by the sampler's <code>REPEAT</code> to column 7, the orange icon's last. A coordinate kept between the centres of the icon's
+first and last texels, half a texel in from each edge, reads only the icon's own texels.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>void main()
+{
+    vec2 uv = kIcon.xy + v_uv * kIcon.zw;      // v_uv runs 0 to 1 across the picture
+    // Linear filtering reads the two texel centres either side of uv: kept half a texel inside the icon, both are the
+    // icon's own (Lesson 27, Step 8).
+    vec2 halfTexel = 0.5 / vec2(textureSize(u_atlas, 0));
+    uv = clamp(uv, kIcon.xy + halfTexel, kIcon.xy + kIcon.zw - halfTexel);
+    out_color = texture(u_atlas, uv);
+}
+</code></pre>
+<p>Half a texel is <code>0.5 / size</code> of the whole atlas, 1/16 across here, because the coordinate is a fraction of the whole
+atlas, not of the icon. Clamped, the right edge samples at the centre of column 3 and the left at the centre of column
+0: linear filtering there reads that one texel alone. (Half a texel counted in the icon's own size, 0.5 / 4 = 1/8,
+would keep the coordinate too far in: the edge would blend the last two blues, and the checks of the edges find it.) The outermost half texel of
+the icon is drawn as its edge texel,
+stretched a little, which is the price; atlases built for scaling also leave a border of repeated edge texels around
+each icon, so the inset costs nothing visible, and mipmaps need that border wider still (Lesson 27, Step 8).</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/29-mipmaps-and-lod-selection.html#fixit-28a">29. Mipmaps and LOD selection</a>.</p>
+<div id="fixit-28a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 28a: The half-size copy keeps one texel in four</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's half-size copy, <code>half.frag</code>, is the first step of a bloom chain: each pixel of the copy should be the
+average of the 2 by 2 texels of the original under it, made with one linear sample. "Texel centres are at + 0.5, so I
+add half a texel to land on one." The checks copy <code>texels.png</code> (Lesson 27's texture, 8 by 8) to 4 by 4 and read four of
+the pixels. Fix <code>half.frag</code>; keep the one <code>texture()</code> call.</p><pre><code>Fixit 28a - The half-size copy keeps one texel in four
+
+[1/2] checking half.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 28 · The half-size copy keeps one texel in four
+
+<span class="failed">  FAILED   The first pixel is the average of texels (0, 0) to (1, 1)</span>
+           pixel (0, 0) is rgb(48, 48, 96), expected rgb(32, 32, 96) within 1
+
+           Why this matters
+             Columns 0 and 1 have red 16 and 48, rows 0 and 1 green 16 and 48:
+             the average is rgb(32, 32, 96).
+
+<span class="failed">  FAILED   The last pixel of the first row averages columns 6 and 7</span>
+           pixel (3, 0) is rgb(240, 48, 96), expected rgb(224, 32, 96) within
+           1
+
+           Why this matters
+             Red 208 and 240 average to 224.
+
+<span class="failed">  FAILED   Inside, columns 2 and 3, rows 4 and 5</span>
+           pixel (1, 2) is rgb(112, 176, 96), expected rgb(96, 160, 96)
+           within 1
+
+           Why this matters
+             Red (80 + 112) / 2 = 96, green (144 + 176) / 2 = 160.
+
+<span class="failed">  FAILED   The last pixel averages the last four texels</span>
+           pixel (3, 3) is rgb(240, 240, 96), expected rgb(224, 224, 96)
+           within 1
+
+           Why this matters
+             Columns and rows 6 and 7: rgb(224, 224, 96).
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\28a-the-half-size-copy-keeps-one-texel-in-four\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Every pixel is exactly one texel of the original, the lower-right one of its 2 by 2: pixel (0, 0) is texel (1, 1),
+rgb(48, 48, 96), where the average is rgb(32, 32, 96).</p><p>Run it from the course folder: <code>FixIt.bat 28a</code>. The code is in <code>fixit/28a-the-half-size-copy-keeps-one-texel-in-four</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 28, Steps 2 and 3: a linear sample reads the four texel centres around it. Where is the centre of pixel (0, 0)
+of the copy, in texels of the original, and which four centres are around it there?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The copy's pixel (0, 0) covers the original's texels 0 and 1 on each axis, and its centre, <code>v_uv</code> = (1/8, 1/8), is
+exactly the corner where those four texels meet: in texels, the position 1, and from centres, 1 - 0.5 = 0.5, so a
+quarter of each. Adding half a texel moves the sample to texel (1, 1)'s own centre, where linear filtering reads that
+texel alone.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>void main()
+{
+    // This pixel's centre is the corner where four of the original's texels meet: one linear sample there is their
+    // average, a quarter each (Lesson 28, Steps 2 and 3).
+    out_color = texture(u_tex, v_uv);
+}
+</code></pre>
+<p>The half texel belongs inside the filter, not in the coordinate: the sampler already measures from texel centres
+(Lesson 28, Step 2). A coordinate given to it is a position in the picture, and at half size each pixel's centre lands
+on a corner of four texels, so one sample averages them. That is how a mip level is made from the one before it
+(Lesson 29), and how a bloom chain halves a picture.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/30-descriptors.html#fixit-29a">30. Engine: Descriptors in practice</a>.</p>
+<div id="fixit-29a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 29a: The far floor sparkles</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's terrain shader, <code>terrain.frag</code>, chooses its own mip level: it works the level out from the derivatives
+of the terrain's coordinate and samples with <code>textureLod</code>. "The derivatives say how fast the texture moves; the
+gentler of the two is the one that matters, or the ground goes blurry." Players report that the ground sparkles in the
+distance. The checks draw Lesson 29's floor with <code>checks.png</code> and expect, at eight pixels, what the GPU draws when it
+chooses the level itself. Fix <code>terrain.frag</code>; keep <code>textureLod</code>.</p><pre><code>Fixit 29a - The far floor sparkles
+
+[1/2] checking terrain.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 29 · The far floor sparkles
+
+<span class="failed">  FAILED   At the right, a little way off</span>
+           pixel (248, 158) is rgb(230, 230, 230), expected rgb(196, 196,
+           196) within 3
+
+           Why this matters
+             Here lambda is between 0 and 1: a blend of levels 0 and 1. Level 0
+             alone, or a level half a step off, is more than 12 brightness
+             steps away.
+
+<span class="failed">  FAILED   Further off, between levels 1 and 2</span>
+           pixel (232, 144) is rgb(30, 30, 30), expected rgb(58, 58, 58)
+           within 3
+
+           Why this matters
+             A dark square read at the right blend of two levels.
+
+<span class="failed">  FAILED   Near the horizon, on the left</span>
+           pixel (52, 134) is rgb(230, 230, 230), expected rgb(158, 158, 158)
+           within 3
+
+           Why this matters
+             Lambda about 2.6 here, between levels 2 and 3: level 3 and beyond
+             are an even grey, and how much of that grey is in the blend shows
+             here.
+
+<span class="failed">  FAILED   On the left, a little way off</span>
+           pixel (36, 156) is rgb(30, 30, 30), expected rgb(53, 53, 53)
+           within 3
+
+           Why this matters
+             The same distance as the right-hand checks, on the other side. At
+             the sides the change down also moves sideways (the coordinate
+             across is the distance times how far out the pixel is), so the
+             change down is diagonal: its length is about 0.3 of a level more
+             than its larger component.
+
+<span class="failed">  FAILED   Further off, at the left edge</span>
+           pixel (16, 146) is rgb(30, 30, 30), expected rgb(56, 56, 56)
+           within 3
+
+           Why this matters
+             Another blend of levels 1 and 2.
+
+<span class="failed">  FAILED   The light square beside it</span>
+           pixel (8, 146) is rgb(230, 230, 230), expected rgb(203, 203, 203)
+           within 3
+
+           Why this matters
+             A light square at the same distance: the blend is right for both
+             colours.
+
+<span class="failed">  FAILED   At the horizon, the average</span>
+           pixel (128, 126) is rgb(45, 45, 45), expected rgb(130, 130, 130)
+           within 3
+
+           Why this matters
+             Far away, the levels read are 3 and above, in which every texel is
+             the average of light and dark squares: 130.
+
+
+  3 of 10 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\29a-the-far-floor-sparkles\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Close up, where every choice gives level 0, the colours are right. Further off, every pixel is too light or too dark:
+a level too sharp, read where a blurrier one belongs, so each pixel takes one square of a checkerboard it covers many
+of.</p><p>Run it from the course folder: <code>FixIt.bat 29a</code>. The code is in <code>fixit/29a-the-far-floor-sparkles</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 29, Step 10 (the larger of the two), and Step 11's first and fourth questions: of the two derivatives, which one
+decides the level, and what happens to the texels between two neighbouring pixels if the level is chosen for the
+other one?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>On a floor going away from the camera, the coordinate changes much faster down the picture than across it. The
+colleague's <code>min</code> picks the change across, the slower one, so the level is chosen for a pixel that covers few texels,
+when down the picture it covers many: the pixel reads a level whose texels are smaller than its step, skips the ones
+between, and lands on light or dark by chance. That is Lesson 28, Step 8's noise, back near the horizon.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    float rho = max(length(dFdx(texels)), length(dFdy(texels)));   // the faster of the two: no texel skipped
+</code></pre>
+<p>The larger of the two is the specification's ρ_max (Lesson 29, Step 2): the level must suit the direction the
+coordinate moves fastest, or a pixel steps over texels it never reads. That makes the ground blurrier across than it
+needs to be, which is what the colleague saw and wanted to avoid; the cure for that is anisotropic filtering (Lesson 28,
+Step 9), which takes extra samples along the fast direction from a sharper level, not a smaller ρ.</p></div></details>
+</div>
+
+<h2 id="sec1">Questions answered with a number</h2>
+<p>Every question of each of these lessons is here, in the order the lesson asks them, so a question or hint that refers to another ("the last question", "the first question", "the same pixel") means the same one here, in its lesson's group. A step a question names is a step of its lesson, linked in the group's heading.</p>
+<h3>From <a href="../lessons/27-texture-coordinates.html">27. Texture coordinates and addressing</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="5" data-tol="0.1"><div class="practice-q"><p><strong>A column three copies on.</strong> At time 3, on the texture 6 wide, which texel column does pixel (233, 229) read, across,
+where the rule is repeat?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First uv: (233.5 / 240) × 3 − 1 − 3. Then times the width, then the floor, then Step 7's rule for a negative number.</p></div><div class="frg-full"><p>uv = 2.91875 − 4 = −1.08125; × 6 = −6.4875; floor = −7. Repeat: |−7| = 7, the remainder of 7 divided by 6 is 1, and
+counted back, 6 − 1 = 5: column 5, red 16 + 32 × 5 = 176, the second checks' pixel "On a texture 6 by 4, columns wrap
+by the width and rows by the height". With <code>int()</code> in place of <code>floor</code>, −6.4875 becomes −6 and the column is 0.
+Without counting back, 1. With a hard-coded 8, uv × 8 = −8.65, floor −9, and −9 mod 8 is column 7, outside a texture
+6 wide. With the two sizes swapped, the column wraps by 4: 1 (and the row, −5, by 6: row 4, outside a texture 4 high,
+so the pixel is black). A wrap that adds n once gives −1, outside the image.</p></div></details></div>
+<div class="practice frg-question" data-answer="0" data-tol="0.1"><div class="practice-q"><p><strong>Four copies to the left.</strong> At time 3, on the same texture, which column does pixel (6, 229) read?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same <span class="no-term">moves</span>: (6.5 / 240) × 3 − 1 − 3, times 6, floor, then i mod 6. Watch the remainder.</p></div><div class="frg-full"><p>uv = −3.91875; × 6 = −23.5125; floor = −24. The remainder of 24 divided by 6 is 0, and a remainder of 0 stays 0:
+column 0, the second checks' pixel "Four copies to the left, column −24 is column 0". Three wrong answers meet here.
+A wrap that adds n once gives −24 + 6 = −18, outside the image. A rule that counts back from n without first asking
+whether the remainder is 0 gives 6 − 0 = 6, one past the last column. And <code>int()</code> gives −23, whose remainder is 5,
+counted back to column 1. (A hard-coded 8 and a picture without the scroll also give column 0 here, but not the
+right row, so this pixel still catches both: a hard-coded 8 reads row 6, outside the image, and without the scroll the
+row is 0.)</p></div></details></div>
+<div class="practice frg-question" data-answer="1" data-tol="0.1"><div class="practice-q"><p><strong>The middle of the picture, three copies on.</strong> At time 3, on the texture 4 high, which texel row does pixel
+(125, 125) read, down, where the rule is mirrored repeat?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>(125.5 / 240) × 3 − 1 − 3, times the height, then the floor: the row before wrapping. Then Step 10's three parts:
+mod 2n, less n; mirror; n − 1 less that.</p></div><div class="frg-full"><p>uv = −2.43125; × 4 = −9.725; floor = −10. −10 mod 8 = 6, less 4 is a = 2; mirror(2) = 2; (4 − 1) − 2 = 1. Row 1,
+green 48: the second checks' pixel "Three copies on, the middle of the picture is upside down", rgb(112, 48, 96). At
+time 0 the same pixel reads row 2: three copies is an odd number, so the copy here is upside down, 3 − 2 = 1. Row 2 is
+also what repeat gives (−10 mod 4), what the mirror without its turn round gives, and what a shader without the
+scroll gives; <code>int()</code> gives −9 and row 0; a mirror written for one copy each side gives 9, outside the image.</p></div></details></div>
+<div class="practice frg-question" data-answer="16" data-tol="1"><div class="practice-q"><p><strong>The top of the picture, three copies on.</strong> What green, from 0 to 255, does pixel (233, 9) store at time 3?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>(9.5 / 240) × 3 − 1 − 3, times 4, floor: the row. Its mirrored repeat, then the colour rule: green is 16 + 32 × row.</p></div><div class="frg-full"><p>uv = −3.88125; × 4 = −15.525; floor = −16. −16 mod 8 = 0, less 4 is a = −4; mirror(−4) = −(1 − 4) = 3;
+3 − 3 = 0. Row 0, green 16: the second checks' pixel "Four copies up, row −16 is row 0", rgb(176, 16, 96). A mirror
+written for one copy each side gives −(1 − 16) = 15, outside the image: black, green 0. <code>int()</code> gives −15 and row 1,
+green 48. The mirror not turned round gives row 3, green 112, and so do the two sizes swapped.</p></div></details></div>
+<div class="practice frg-question" data-answer="7" data-tol="0.1"><div class="practice-q"><p><strong>Further still.</strong> What is i mod 8 for i = −17, the way the wrap must work it?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>−17 = 8 × (−3) + 7. Or: the remainder of 17 divided by 8, then counted back from 8.</p></div><div class="frg-full"><p>The remainder of 17 divided by 8 is 1, and 8 − 1 = 7. A wrap written as "i + n for a negative i" gives −9 there,
+outside the image; a remainder that keeps the sign, as C's does, gives −1; the remainder of |i| alone gives 1. Step
+13 shows the wrap "i + n" measured: it passes all of the first checks, where no texel number is below −8, and fails
+all of the second.</p></div></details></div>
+<div class="practice frg-question" data-answer="7" data-tol="0.1"><div class="practice-q"><p><strong>And the mirror, further out.</strong> What is the mirrored repeat of i = 24, with n = 8?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>24 mod 16, less 8; mirror; 7 less that.</p></div><div class="frg-full"><p>24 mod 16 = 8, less 8 is 0; mirror(0) = 0; 7 − 0 = 7: row 24 is the last row, as row 8 is, two copies on. A mirror
+written for one copy each side only ("−(1 + i) below 0, 2n − 1 − i from n up") gives 2 × 8 − 1 − 24 = −9, outside
+the image (Step 13). Repeat would give 0. (Clamping happens to give 7 here too; at 25 it gives 7 again, where the
+mirror gives 6.)</p></div></details></div>
+<h3>From <a href="../lessons/28-samplers-and-filtering.html">28. Samplers and filtering</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="0.6406" data-tol="0.005"><div class="practice-q"><p><strong>The weight across, inside the image.</strong> At pixel (100, 100) on <code>texels.png</code>, what is α, the weight of the second
+column?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = s × 8 − 0.5, with s = 100.5 / 256. Then α is p less its floor.</p></div><div class="frg-full"><p>s × 8 = 100.5 / 32 = 3.140625; less 0.5, p = 2.640625. The columns are i0 = 2 and i1 = 3, and α = 0.640625: column 3
+gets 0.64 of the blend, column 2 the rest. Red is 80 × (1 − 0.640625) + 112 × 0.640625 = 100.5, which the course's
+GPU's filter makes 101 (Step 5: it rounds a half up), the check "Inside the image, both channels are blended",
+rgb(101, 101, 96), within 1: stored from your shader, 100.5 may come out 100 or 101.
+Without the half, α = 0.140625, between columns 3 and 4 instead, and red 116.5. Taken the wrong way round,
+1 − α = 0.359, and red 91.5.</p></div></details></div>
+<div class="practice frg-question" data-answer="75.375" data-tol="0.6"><div class="practice-q"><p><strong>A texture 6 by 4.</strong> The second set of checks draws the same task with <code>texels-6x4.png</code>: 6 texels wide and 4 high,
+the same colour rule. What exact red does pixel (100, 100) get there?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Across, the size is the width: p = (100.5 / 256) × 6 − 0.5. Red climbs 32 levels a column, from 16 at the centre of
+column 0.</p></div><div class="frg-full"><p>p = 2.35546875 − 0.5 = 1.85546875: columns 1 and 2, α = 0.855. Red is 48 × 0.145 + 80 × 0.855 = 16 + 32 × 1.85546875
+= 75.375, stored as 75: the second set's check, rgb(75, 50, 96), green from the height, (100.5 / 256) × 4 − 0.5 =
+1.0703, 16 + 32 × 1.0703 = 50.25. With the two sizes swapped, red is the 50.25 and green the 75.375: rgb(50, 75, 96),
+measured. With a hard-coded 8, p is Question 1's 2.64 and red 100.5. Without the half, 91.375. On <code>texels.png</code>, 8 by
+8, neither the swap nor the hard-coded 8 can show: both sizes are 8.</p></div></details></div>
+<div class="practice frg-question" data-answer="232.5" data-tol="0.6"><div class="practice-q"><p><strong>The weight from the wrong axis.</strong> On <code>texels.png</code>, at pixel (40, 210), α is 0.765625 and β is 0.078125. A shader
+that mixes down with α, not β: what exact green does it give there?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Green comes from the rows. Find j0 from q = 210.5 / 32 − 0.5; the two rows' greens are 16 + 32 × j0 and 32 more.
+Then blend them with the wrong weight.</p></div><div class="frg-full"><p>q = 6.578125 − 0.5 = 6.078125, so j0 = 6 and j1 = 7, greens 208 and 240. With β, 208 + 32 × 0.078125 = 210.5,
+stored as 211: the check "Near the left, far down", rgb(41, 211, 96). With α, 208 + 32 × 0.765625 = 232.5, stored as
+233 (measured): 22 levels out, and the check fails. Red does not notice: both rows have the same red, so a mix down
+cannot change it. That is why this pixel and (210, 40), its mirror, are chosen where the two weights differ.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.6719" data-tol="0.005"><div class="practice-q"><p><strong>The left edge.</strong> At pixel (5, 100) on <code>texels.png</code>, what is α, the weight of the second column, before any clamp?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = 5.5 / 32 − 0.5 is negative. Its floor is −1, and α is how far p is past that floor.</p></div><div class="frg-full"><p>p = 0.171875 − 0.5 = −0.328125: i0 = floor(p) = −1 and i1 = 0, and α = −0.328125 − (−1) = 0.671875. Clamped, −1 is
+column 0, so both texels are column 0 and red is 16, whatever the weight: the check "The first half texel holds the
+edge colour". The usual slip is 0.328, p's distance from 0, which is the weight the wrong way round. Measured without
+the clamp on i0, column −1 is outside the image (out of bounds), read as zeros on the course's GPU: red
+0 × 0.33 + 16 × 0.67 = 10.75, stored 11. With <code>int()</code> in place of <code>floor</code>, i0 is 0 and the weight is p itself, −0.33:
+16 − 0.33 × 32 = 5.5, stored 5 (measured; on this GPU an exact half goes to the even level, here 6, Step 5's box,
+so in floating point the value fell a hair below the half). With repeat in place of clamp, column 7 is blended in:
+240 × 0.33 + 16 × 0.67 = 89.5, stored 90 (measured).</p></div></details></div>
+<div class="practice frg-question" data-answer="8" data-tol="0.1"><div class="practice-q"><p><strong>The right edge.</strong> At pixel (250, 100), which column is i1, before the clamp?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = 250.5 / 32 − 0.5. i0 is its floor, i1 the next.</p></div><div class="frg-full"><p>p = 7.828125 − 0.5 = 7.328125: i0 = 7, i1 = 8, one past the last column. Clamped into 0 to 7 it is 7, so red stays
+240, the check "So does the last". Measured with i1 not clamped, or clamped to 8 (the size, not the size less one):
+column 8 is outside the image, zeros here, and red is 240 × (1 − 0.328125) = 161.25, stored 161.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.5156" data-tol="0.005"><div class="practice-q"><p><strong>The half texel, missed.</strong> At pixel (48, 100), what is the weight α of a shader that leaves out the <code>− 0.5</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Without the half, the position is u = s × 8 itself, with s = 48.5 / 256. α is u less its floor.</p></div><div class="frg-full"><p>u = 48.5 / 32 = 1.515625, so the "weight" is 0.515625, halfway between columns 1 and 2, and red is
+16 + 32 × 1.515625 = 64.5, measured 64 (Step 6's row). With the half, p = 1.015625: α = 0.015625, almost all
+column 1, red 48.5, which the course's GPU's filter makes 49. 16 levels too high: the colour of the pixel 16 to the
+right, half a texel on.</p></div></details></div>
+<h3>From <a href="../lessons/29-mipmaps-and-lod-selection.html">29. Mipmaps and LOD selection</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="2" data-tol="0.05"><div class="practice-q"><p><strong>Four texels a pixel.</strong> The position <span class="no-term">moves</span> 4 texels of level 0 to the next pixel down, and 1 to the next across.
+What is λ?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The larger of the two, then the log in base 2: how many times do you double 1 to reach it?</p></div><div class="frg-full"><p>ρ = max(1, 4) = 4, and λ = log2 4 = 2: level 2, whose texels are 4 of level 0's wide, one a pixel. With ρ itself as
+the level (no <code>log2</code>), the sampler reads level 4: much too blurry. With the smaller change, λ = log2 1 = 0, level 0:
+each pixel reads one texel and skips three.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.5" data-tol="0.02"><div class="practice-q"><p><strong>A diagonal change.</strong> The change across is (1, 0) texels and the change down is (2, 2). What is λ, with the length
+of each?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The length of (2, 2) is √(2² + 2²). Then the larger of the two lengths, then log2.</p></div><div class="frg-full"><p>length(across) = 1, length(down) = √8 = 2.828; ρ = 2.828 and λ = log2 2.828 = 1.5. The larger component of each,
+max(2, 2) = 2, gives λ = 1.0: half a level lower, the most the two can differ (Step 3). The two lengths added, 3.828,
+give 1.94. On the floor, the larger component fails six of the checks, and the sum six too (measured, in the answer
+below).</p></div></details></div>
+<div class="practice frg-question" data-answer="6" data-tol="0.05"><div class="practice-q"><p><strong>uv in place of texels.</strong> On <code>checks.png</code>, 64 texels a side, how many levels lower is a λ worked out from <code>uv</code>'s
+derivatives than from the position in texels?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Every change of <code>uv</code> is 64 times smaller than the same change in texels. What does log2 do to a factor of 64?</p></div><div class="frg-full"><p>log2(ρ / 64) = log2 ρ − log2 64 = λ − 6. Six levels lower: near the horizon, where the GPU's λ is 3.9 to 7.7 (rows 126
+to 118, measured), it becomes −2.1 to 1.7, and the sampler reads level 0 nearly everywhere. Only at the pixels of rows
+118 to 121 where λ is above 6 is six less still above 0. Measured on the floor, it fails the same seven checks as level
+0 everywhere, and its picture is level 0's but for 657 pixels in those four rows.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.78" data-tol="0.03"><div class="practice-q"><p><strong>A pixel of the floor, off the middle.</strong> At pixel (64, 140), work λ out from <code>FloorUv</code> as the GPU does in a 2 by 2
+quad: the position at this pixel, at the next pixel down (row 141) and at the next across (column 65).</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The position in texels is 64 × 0.25 × (p.x × depth, depth) = 16 × (p.x × depth, depth), with depth = 1 / (p.y + 0.1),
+p.x = (column + 0.5) / 256 × 2 − 1 and p.y = (row + 0.5) / 256 × 2 − 1. Work it at the three pixels, take the two
+changes, and their lengths.</p></div><div class="frg-full"><p>At (64, 140): p.x = −0.49609, p.y = 0.09766, depth = 1 / 0.19766 = 5.0593, so the position is (−40.158, 80.949). One
+row down, depth = 1 / 0.20547 = 4.8669, position (−38.631, 77.871). One column across, p.x = −0.48828, position
+(−39.526, 80.949). The change down is (1.527, −3.078), length 3.436; the change across is (0.632, 0), length 0.632.
+ρ = 3.436 and λ = log2 3.436 = 1.78: levels 1 and 2, blended. The GPU's own, measured at this pixel, is 1.78. The
+change down is diagonal here, so the larger component, 3.078, gives 1.62, a sixth of a level too low. This is also the
+question behind the fixit you will meet in Lesson 30: chosen for the change across, the slower one, λ = log2 0.632 =
+−0.66, level 0, and a pixel that steps more than 3 texels down reads one and skips the rest; that is the noise. From
+<code>uv</code>'s derivatives: −4.22. Without <code>log2</code>: 3.44. The two lengths added: 2.02.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.63" data-tol="0.01"><div class="practice-q"><p><strong>Between two levels.</strong> With λ = 1.63, the sampler (linear between levels) blends two levels. What share of the blend
+comes from the higher-numbered, blurrier one, level 2?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>λ is 1 plus a fraction. Step 5's figure: the fraction is the share of the higher level.</p></div><div class="frg-full"><p>λ = 1.63 lies between levels 1 and 2, and the blend is 0.37 of level 1 and 0.63 of level 2, the fraction of λ. With
+mipmap mode nearest, the sampler would read level 2 alone, since 1.63 is nearer 2 (Step 5's seam). A λ 0.5 too low,
+1.13, would blend 0.87 of level 1; the brightness of a square at the checks' pixels shows the difference.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.0023" data-tol="0.0004"><div class="practice-q"><p><strong>Where the sky stops.</strong> <code>FloorUv</code>'s <code>below</code> is p.y + 0.1, with p.y = (row + 0.5) / 256 × 2 − 1. What is <code>below</code> at
+row 115?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The pixel's centre is half a row in: row 115's centre is at 115.5.</p></div><div class="frg-full"><p>p.y = 115.5 / 128 − 1 = −0.09766, and below = 0.00234: just above 0, so row 115 is the first row of floor. Row 114
+gives −0.00547, the last row of sky: the check "Just above the horizon, the sky", rgb(89, 140, 217), reads it. The
+usual slip is the row's top edge in place of its centre, 115 / 128 − 1 + 0.1 = −0.0016, which would make row 115 sky.
+With the horizon in the middle (no 0.1) every row down to 127 is sky, and pixel (128, 126), the check "At the
+horizon, the average", is blue instead of grey; with no sky at all, row 114 is floor, grey 130.</p></div></details></div>
+
+<h2 id="sec2">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/03-glsl-fluency.html#fixit-01a">03. GLSL fluency</a>.</p>
+<div id="fixit-01a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 01a: Every time the list grows, the textures upload again</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The level loader puts six textures in a <code>std::vector</code>. Each one should upload its pixels to the GPU once, and the
+loader counts uploads to make sure. <code>main.cpp</code> copies one texture on purpose, for the level-select preview, so it
+expects seven uploads. With MSVC 19.51 it counts seventeen. Nothing else in <code>main.cpp</code> copies a texture, and the move constructor in
+<code>Texture.hpp</code> is written so that a move uploads nothing. Find where the extra uploads come from and fix <code>Texture.hpp</code>
+(not <code>main.cpp</code>: the loader cannot know how many textures a level has, so it cannot <code>reserve</code>).</p><pre><code>Fixit 01a - Every time the list grows, the textures upload again
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+textures loaded: 6, and one copy for the preview
+uploads:         17 (expected 7)
+FAIL: each texture should upload once, and the preview's copy once; 10 more happened
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>With MSVC 19.51 (Visual Studio 2026), a <code>std::vector</code> that runs out of room grows by half its size, rounded down, and by at least one element (measured: lessons/renders/01/compilers.out).</p><p>Run it from the course folder: <code>FixIt.bat 01a</code>. The code is in <code>fixit/01a-every-growth-uploads</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Count where the vector runs out of room as the six textures go in, and what it does with the textures it already
+holds each time. Lesson 01, Step 9's Deeper box, "what the vector does with the promise", describes the decision it
+makes.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>When <code>std::vector</code> grows it moves its elements only if their move constructor cannot throw, or if they cannot be
+copied. <code>Texture</code> can be copied, and its move constructor does not say it cannot throw, so every growth copies every
+texture, and each copy uploads.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Mark both moves <code>noexcept</code>:</p>
+<pre><code>Texture(Texture&amp;&amp; other) noexcept
+    : name_{std::move(other.name_)}, pixels_{std::move(other.pixels_)}, gpu_{other.gpu_}
+{
+    other.gpu_ = 0;
+}
+
+Texture&amp; operator=(Texture&amp;&amp; other) noexcept
+</code></pre>
+<p>The promise is true: moving a <code>std::string</code> and a <code>std::vector</code> cannot throw, and copying a number cannot either. With
+it, the vector moves the textures when it grows, and the count is seven: one per texture, and one for the preview's
+copy. The move assignment is not used when the vector grows, but it makes the same promise for the same reason, and
+<code>std::swap</code> is <code>noexcept</code> only when both moves are. Deleting the copy constructor is not the fix: the class copies on
+purpose, and <code>main.cpp</code>'s preview copy would no longer compile.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/30-descriptors.html"><span class="arrow">←</span> 30. Engine: Descriptors in practice</a>
+<a href="../math-weekends/M5-solid-angles.html" class="next">M5. Solid angles and hemisphere integrals <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,61 @@
+FIXES1 for REVIEW1 of Lesson 129 "Traced shadow integration" (8 November 2026)
+
+1. Fixed. Test129ShadowRays.cpp, test "The largest magnitude keeps the lift under the contact distance": "under 4,096
+   they do not all: 4,095.99 lifts 0.115, the float just under 4,096 lifts 511/4,096, about 0.1248" (cpu.out line 18;
+   the test's own CHECK of 511/4096). tools/sync_test_titles --check: up to date (titles unchanged).
+
+2. Fixed. lesson.md At work: "When a scene has many more lights than rays, the choice is made per pixel or per tile. A
+   choice that changes from frame to frame while nothing moves makes the shadows flicker; one made, as here, from the
+   lights and the point alone, ties broken by index, gives the same lights every frame." (No practice claimed without a
+   source; "moves" wrapped [[moves]]: the term link meant C++ moves.)
+
+3. Fixed. Test "The direction and the distance are taken from the offset origin" gains: a light 6 across and 10 up at
+   65,536 (from the origin 6 across and 8 up: direction (0.6, 0, 0.8), tmax 10 x (1 - 1e-4)), and a light at the offset
+   origin itself (direction n, tmax 0). Mutations added and CAUGHT by it: 'ray: direction from p, distance from the
+   origin', 'ray: no normal at distance 0'.
+
+4. Fixed. Test "Far away, the offset is float steps" checks kOffsetOrigin and -kOffsetOrigin step 256; test "The
+   offset's lift grows with the coordinate" checks OffsetLift(kOffsetOrigin) == 256 x 2^-28. Mutations 'offset: at
+   kOffsetOrigin still fixed' and 'lift: at kOffsetOrigin still fixed' CAUGHT.
+
+5. Fixed. Test "A light behind the surface gets its origin on the light's side": a light in the surface's plane is not
+   flipped. Mutation 'ray: flipped for a light in the plane' CAUGHT.
+
+6. Fixed. CHECK(LargestMagnitudeFor(NaN) == 0) and the description says so; mutation 'largest: a NaN gap not refused'
+   (gap <= kOffsetFloatScale) CAUGHT.
+
+7. Fixed. The GPU test makes its 64 rays first, before any GPU object, and checks each: finite origin and direction,
+   0 <= tmin <= tmax (VUID-RuntimeSpirv-OpRayQueryInitializeKHR-06348 to 06351); a bad ray is a FAIL_CHECK naming it and
+   a REQUIRE, so nothing is traced; the hint says so. With the reference the test passes (simulate: 17 of 17).
+
+8. Fixed by measuring. measure129.cpp prints, where a case both lost and gained shadow pixels, their columns, and saves
+   case 4's frame (make.sh: 129-near-offset.png). make.out (29 lines, three runs md5-identical) line 13: "columns: shadow
+   lost in 82 to 118, gained in 78 to 81 (the light is to the left)". The heights per column measured from the two
+   pictures: 22/21/21/21/20/16/12 at the origin against 18/17/17/17/16/13/9 (columns 82 to 118), so the shadow is also
+   thinner. lesson.md Step 4: "the shadow moved towards the light, on the left: 73 pixels gained at its left end, in
+   columns 78 to 81, and 132 lost from its edges further right, in columns 82 to 118", and the two frames shown side by
+   side. @terminal ranges moved: make.out 1-26 (Step 4), 27-29 (Step 5).
+
+9. Fixed. lesson.md Step 8 why for kOffsetFloatScale: the chapter's own reason, quoted ("The floating-point exponent of
+   the ray direction components will differ greatly from the exponents of the components of the intersection point;
+   therefore, offsetting using the fixed integer ε is not a viable option"), checked against the chapter PDF
+   (link.springer.com/content/pdf/10.1007/978-1-4842-4427-2_6.pdf).
+
+10. Fixed. diagrams.py lift(): the scale starts at 2^-7, so 0.016 and the curve's first step sit above the axis.
+
+11. Fixed. diagrams.py ray(): the right panel draws "-n, used", pointing down; the "p" labels moved clear of the rays.
+
+12. Fixed. diagrams.py selfhit(): "rounded, a point lands up to 0.001 behind, and is met again beyond a tmin of 0.001".
+
+13. Fixed. ShadowRays.hpp, LargestMagnitudeFor: "at most 2^100, where the doubling stops (from 1e30 on the next powers
+   run into the largest floats). Zero if kOffsetFloatScale is not under the gap, a NaN gap among them." lesson.md Step 6
+   says the same. tools/make_headers_md.py rerun (84 headers).
+
+14. Fixed. lesson.md Step 10 why: "So a light at the point is taken first whatever its intensity, even 0: a choice, which
+   keeps the order free of NaN"; the header: "counts as the largest, whatever its intensity".
+
+Checked: renders/mutations.py, all: mutations.out 30 lines, 29 CAUGHT, unchanged 21 of 21 (two new names first had a '/'
+the runner cannot use as a folder; renamed). simulate.py every + run 129: step 8 5 of 17, step 9 8 of 17, step 10 17 of
+17, upto exit 0 (1145 of 1145). cpu.out unchanged (the answer is unchanged). bash lessonkit/build.sh 129: 0 navigation,
+diagram and prose faults, 0 names flagged, signatures all found, no term link in the wrong sense. Figures and Step 4 of the
+page rendered and looked at.

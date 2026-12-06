@@ -1,0 +1,142 @@
+REVIEW_D of Lesson 76 "Residency and streaming" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split into Steps 7 and 8 and the new shape are well done. A learner who has done Lessons 73 and 75 can write
+main.cpp and shader.comp from the jobs, ideas, figures and rules, and pass all five stages. Every rule I checked is true
+of the answer, expected.spec, RunApps.sh, the headers, the registry and the measurements. Every VUID the page names
+exists and says what the page says. The answer without its markers equals reference_apps/lesson76.
+
+The main finding is the one the task asked about (finding 1). Both mistakes that pass today can be caught by changing
+one number in the app: firstResident pushed as 2.25 in place of 2. Nothing in expected.spec changes. I measured it with
+every variant that touches the clamp, the sampler or the feedback. The writer's hole option, by contrast, changes every
+row-0 check. It also cannot be built on the learner's GPU, the RX 9070 XT, which puts levels 2 to 8 in one mip tail
+that is bound whole. The page already prints the number 5 that fixit 76a asks for (finding 2), so the writer's reason
+for holding the hole back does not hold either.
+
+There is one false reason (finding 3), and the "run on Windows" sentence is stale (finding 4). Three expected.spec hints
+print answer lines (finding 5). The rest are small.
+Verdict: findings 1 to 5 should be settled before the lesson counts as done. Finding 1 needs the maintainer's yes,
+because it changes the answer, the reference app and the README.
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/76 /home/you/gpud-course --out /tmp/work-0/rvD/76.html
+    wrote /tmp/work-0/rvD/76.html
+  It matches the course's lessons/76-residency-and-streaming.html except for the navigation (4 differing lines).
+- check_api_names.py: "engine names indexed: 2030 public, 3 private only; mentions flagged: 1". The one flag is
+  lessons/34-parallax-mapping.html ("bare Shade"), not this lesson.
+- term_links.py on the course page: every linked word is in its right sense (layout -> image layout twice, view ->
+  image view, filtering -> texture filter, barrier, fence, staging buffer).
+- Playwright, all 9 held parts pressed and held, 390 px (/tmp/work-0/rvD/r767783/probe.js):
+    {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  The figures at 390 px: /tmp/work-0/rvD/r767783/shots/76-390-fig0.png to fig6.png (they scroll in their own box).
+- Answer = reference: appsim.at_step(appsim.split(answer/X), 99) equals reference_apps/lesson76/X for main.cpp and
+  shader.comp ("equal", both). sim/chunks.json and the built page: 0 '"frg/', 0 'frg/include/frg'. sim/step-7, -8
+  and -9.txt match the @seen and @checks notes (stage 3 "No .comp ... shader" at 7 and 8; "8 of 8 passing" at 9).
+- The registry: all VUIDs on the page are in validusage.json with the quoted text (flags-00969, imageType-00971,
+  flags-00987, tiling-04121, memory-01105, image-01000, layout-07987, layout-07988, offset-01795, maintenance4-08602,
+  imageLayout-00344, image-02901, None-08114, pCode-08740, commandBuffer-03878).
+- The spec's nearest-level rule (textures.adoc, lines 2090-2100): nearest(d') = ceil(d' + 0.5) - 1 (preferred) or
+  floor(d' + 0.5) (alternative). The two differ only at .5, which explains Step 4. At 2.25 both give level 2.
+- My scratch course, /tmp/work-0/rvD/r767783/course, was set up as run_reference_apps.sh sets it up (the reference
+  engine). The writer's variants.py ran there with one base change, firstResident = 2.25f
+  (/tmp/work-0/rvD/r767783/v76/variants_base.py; output in v76/base225.out). The lines it printed:
+    the reference app, unchanged: 8 of 8 passing
+      row 0: 2 2 2 2 2 2 3 4 4 4 5 6 6 6 7 8      row 1: R R R . . . . . . . . . . . . .
+      (both rows the same as variants.out lines 11-12, the answer at 2)
+    no clamp: FAILED Level 0 wanted, Level 1 wanted (6 of 8)
+    the residency asked at the level drawn: FAILED Level 0 is asked for, Level 1 is asked for (6 of 8)
+    the sampler blending two levels: FAILED Level 0 wanted, level 2 drawn: pixel (0, 0) is rgb(76, 200, 78),
+      expected rgb(70, 200, 80) within 0; the same at (2, 0) (6 of 8)
+    the first bound level pushed as 0: FAILED (0, 0) and (2, 0) (6 of 8)
+    the feedback one level off: FAILED The first level bound is not asked for (7 of 8); row 1: R R R R R . . .
+    the feedback from the push constant, the code asked and not used: FAILED The first level bound is not asked for
+      (7 of 8); row 1: R R R R R . . . . . . . . . . .
+    the view from level 2: 6 checks FAILED (2 of 8)
+    groups of 8: FAILED Level 4 wanted, level 4 drawn (7 of 8)
+
+Findings
+
+1. E (technique without a check), Step 5, Step 8's rules, Step 9's rules, README. Both mistakes that pass can be
+   caught by pushing firstResident as 2.25, with expected.spec unchanged. This is measured (above).
+   What: the lesson teaches two things no check sees today. The residency comes from the code, not from arithmetic on
+   the push constant. The level is read as one level, the nearest, not blended. Item T: a technique the lesson
+   teaches must have a check that fails without it.
+   Evidence: with 2 pushed, the arithmetic wanted >= firstResident and the code agree at every column a check reads.
+   The blend equals the nearest level at every whole level. With 2.25 pushed, the correct app draws exactly what it
+   draws today, every pixel of both rows. The nearest level at 2.25 is level 2 under both of the specification's
+   roundings, so this holds on any GPU. Column 4 wants level 2, which has memory, so the code says resident, while
+   2 >= 2.25 is false: (4, 1) catches the arithmetic. A blend at 2.25 mixes a quarter of level 3 into columns 0 to 4:
+   rgb(76, 200, 78) at (0, 0) and (2, 0), which catches the blend. The off-by-one, the no-clamp, the pushed-as-0 and
+   the asked-at-drawn mistakes still fail as before.
+   Why this and not the hole (renders/hole.out):
+   (a) The hole changes every row-0 check (the clamp becomes 5). 2.25 changes none.
+   (b) The hole cannot be built on the learner's GPU. The README and Step 7 say the RX 9070 XT puts levels 2 to 8 in
+       its mip tail, which is bound whole, so level 4 cannot be left out there. 2.25 needs no change to the binding.
+   (c) 2.25 does not touch fixit 76a: the number it asks for is 5, for a hole.
+   Fix (for the maintainer's yes):
+   - In answer/main.cpp and reference_apps/lesson76/main.cpp, the push constant becomes 2.25f.
+   - Step 3's and Step 8's definition of firstResident changes: from "the sharpest level from which every level to
+     the last is bound" to "a clamp at or above that level". The reason in words: a streamer may keep the clamp a
+     little above a level that has just arrived and lower it over a few frames. 2.25 is such a frame, and it lets
+     the checks see two mistakes.
+   - Step 8's push-constant rule changes, and so do Step 9's two rules that say "checked only by reading it" (the
+     blend and the feedback from the push constant).
+   - Step 5's table: both rows become "stage 5, 6 of 8" and "stage 5, 7 of 8". Its last two paragraphs and the
+     README's "What the checks cannot see" (its second and third points) change with them.
+   - variants.out is re-run whole, since the table's line numbers move.
+   No later lesson copies this app (the writer's grep, repeated: Lesson 83's README cites only the read-back). Fixit
+   76a's main.cpp says "The shader draws at max(wanted, firstResident)", which stays true.
+
+2. G (spoiler), Step 5, last paragraph. "With a hole, level 4 unbound and the push constant 5, the sharpest level with
+   every level after it bound (Step 3) ... Fixit 76a is that texture." This prints the answer of fixit 76a: its
+   colleague's FirstResident must return 5 for "levels 2 to 8 bound, then level 4 evicted". That fixit is Lesson
+   77's warm-up, which the learner meets right after this page. The writer kept the hole out of the scene to avoid
+   giving that number away, but the page gives it anyway.
+   Fix: keep the measurement and leave out the number, for example "with level 4 unbound and the clamp above it
+   (fixit 76a works out where)".
+
+3. E (a reason that is not true), Step 5, last paragraph, and README "What the checks cannot see". The page says
+   "here every level from the first bound one to the last has memory, so arithmetic on the push constant gives the
+   same row as the code". The README says the same ("is the same as one read from the residency code").
+   Evidence: the writer's own variants.out, lines 136-137. The arithmetic's row 1 is "R R R R . . ."; the answer's is
+   "R R R . . .". They differ at column 3, level 1.5: the code reads the nearest level, which this GPU took as level
+   2, and 1.5 >= 2 is false. No check reads column 3.
+   Fix: "the same at every column a check reads (they differ at 1.5, which no check reads)". With finding 1 this
+   paragraph is rewritten anyway.
+
+4. E (maintainer rule 7, item R), Step 10. "the reference app passed all five stages on both (Linux 11 November,
+   Windows 10 November)". The writer's notes say the Windows run "is of the same app files (unchanged since)". That
+   is not so: reference_apps/lesson76/main.cpp was changed on 11 November 11:47 (the module-layout include lines; the
+   old sim had a '"frg/' include).
+   Fix: say that the Windows run predates the 11 November change of include lines (and the change of finding 1, if
+   it is made), as Lesson 120's page does.
+
+5. S (item S), expected.spec hints.
+   - "textureLod at max(wanted, firstResident): never below the first level bound." This is the answer's line in
+     words. The writer took the same words out of Step 3 for that reason.
+   - "sparseTexelsResidentARB(code)." This is a call written out.
+   Both are shown by RunApps when a check fails (base225.out shows the first one).
+   Proposed: "Which level is drawn: the one wanted, or the clamp? Never below the level the streamer pushed." and
+   "The code says nothing until it is read with the extension's second function." The hint "sparseTextureLodARB at
+   the level wanted, not the clamped one." names a function and a level, which is fine.
+
+6. S, Figure picture (Step 5), "1.5 is taken as level 2, which has memory". That is this GPU's rounding of .5, and
+   the specification allows both roundings (textures.adoc, in "What I ran"; Step 4 says so). Fix: "on the course's GPU 1.5 is taken as
+   level 2, which has memory; no check reads it".
+
+7. S, Step 8's rules, the picture: "with storage, transfer source and transfer destination usages (Lesson 75's;
+   nothing here clears it, so the destination is not needed)". A rule that requires something and then says it is
+   not needed reads as a contradiction. Fix: "storage and transfer source; Lesson 75's transfer destination may stay,
+   since nothing here clears the picture".
+
+8. G (item 4, kept), nothing lost. Every number, VUID, quotation and lesson reference of lesson.md.preD is still on
+   the page. My scripted diff found only "Lesson 71" (the old pointers "as Lesson 71's", now "Lesson 75's app") and
+   "load it" (now in Step 9's job).
+
+Checked and right (no finding): Steps 1 to 4 against make.out lines 1-64 (lod 1.5 rgba(35, 100, 40, 128), 2.0 and 3.0
+not resident, the clamp, the nearest level); Step 5's table against variants.out (every row, including lines
+138-318 for the ten added variants); nearest.txt and linear.txt; Step 7's tail rule against Sparse.hpp; "Each must
+live until Create returns" (Device.hpp); SamplerDesc's defaults; Lesson 73's step numbers (1, 2, 3, 4, 6, 7, 9-13);
+Lessons 15, 16, 26, 31, 56 (Step 8), 74 (Step 5) and 05 (Step 7). The pseudocode keeps every exact string of the
+answer, in its order. No dictated line outside the held parts; the contract (the picture, the texture and the push
+block) is labelled as the contract.

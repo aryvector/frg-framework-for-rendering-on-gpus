@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>118. Engine: AS memory management — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 118: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 118 · AS memory management</p>
+<p class="rail-sub">Part 5 · Chapter 1 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">One buffer for many structures</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: three structures, one buffer, one command</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: packed end to end</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: one scratch region for the three</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the framework decides</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">How the framework is checked here</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Two files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The plan</span><span class="count">5/18</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Its check</span><span class="count">16/18</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Building in one call</span><span class="count">18/18</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 118 · Part 5 · Chapter 1 · Session 5</span></div>
+<div class="eyebrow">Part 5 · Chapter 1 · Engine</div>
+<h1><span class="emoji">🗄️</span>Engine: AS memory management</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 117, about ten minutes. A colleague's frame decision refits a sunflower head that grew. Before
+you open a hint, say what a refit keeps from the last build.</p>
+<div id="fixit-117a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 117a: The grown head is refitted</strong><span class="fixit-who">a colleague's frame decision</span></div>
+<p>A colleague's <code>Mode.hpp</code> decides, for each frame of Lesson 117's sunflower, whether the head's bottom level is rebuilt
+(mode <code>BUILD</code>) or refitted (mode <code>UPDATE</code>). Their first frame builds, and every frame after it refits, the frames
+whose head grew too. <code>main.cpp</code> asks the colleague's function about App A's sixteen frames, 80 seeds and 80 more every
+second frame up to 640, and keeps what the bottom level holds: a build holds the frame's seeds, and a refit keeps the
+triangles of the last build. It passes when every frame's structure holds that frame's seeds, and every frame that
+could refit does. It needs no engine. Fix <code>Mode.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 117a · The grown head is refitted
+
+[1/3] building
+[2/3] running
+
+frame  seeds  mode    the structure holds
+    0     80  BUILD   80 seeds
+    1     80  UPDATE  80 seeds
+    2    160  UPDATE  80 seeds
+    3    160  UPDATE  80 seeds
+    4    240  UPDATE  80 seeds
+    5    240  UPDATE  80 seeds
+    6    320  UPDATE  80 seeds
+    7    320  UPDATE  80 seeds
+    8    400  UPDATE  80 seeds
+    9    400  UPDATE  80 seeds
+   10    480  UPDATE  80 seeds
+   11    480  UPDATE  80 seeds
+   12    560  UPDATE  80 seeds
+   13    560  UPDATE  80 seeds
+   14    640  UPDATE  80 seeds
+   15    640  UPDATE  80 seeds
+frames whose structure lacks seeds the frame has: 14
+frames rebuilt with the same seeds as the last build: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>From frame 2 on, the structure still holds the first frame's 80 seeds: each growth was refitted, and a refit cannot add
+a triangle.</p><p>Run it from the course folder: <code>FixIt.bat 117a</code> on Windows, <code>./FixIt.sh 117a</code> on Linux. The code is in <code>fixit/117a-the-grown-head-is-refitted</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 117, Step 12: what can a refit not do, and what does <code>builtSeeds_</code> remember?</p></details><details><summary>Hint 2: what it means</summary><p>An update keeps the triangles the structure was last built with: its primitive count "must have the same value which
+was specified when srcAccelerationStructure was last built" (<code>VUID-vkCmdBuildAccelerationStructuresKHR-primitiveCount-03769</code>).
+So a frame whose seeds differ from the last build's must rebuild. Rebuilding every frame is not the answer either: a
+frame with the same seeds refits, which is the lesson's point.</p></details><details><summary>Answer</summary><pre><code>    const bool grew = seeds != builtSeeds;
+    if (grew) builtSeeds = seeds;
+    return grew ? Mode::Build : Mode::Update;
+</code></pre>
+<p>The decision is a comparison with the seeds of the last build, not a question of whether anything was built yet. The
+first frame needs no case of its own: <code>builtSeeds</code> starts at 0, so it differs, and frame 0 builds.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 118 · AS memory management
+
+  18 of 18 passing.</code></pre></div>
+<p>A plan for the memory of many acceleration structures: all of them in one storage buffer, each at an offset the
+specification allows, and the scratch of their builds in one buffer, shared or not by how the builds are recorded; and
+a check of any plan against those rules. Measured first, on the course's GPU: three bottom levels in one buffer, placed
+as planned and packed end to end, built in one command; then one scratch region for all three, built in one command
+and one at a time. Then <code>AsMemory.cpp</code>: the plan and its check; and <code>AsBuild.cpp</code>: one structure built in one call,
+bottom level or top, kept in the framework for the apps that follow.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
+<div class="fig"><!-- diagram:l118-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="160" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="90.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="90.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the memory, measured</text>
+  <line x1="171" y1="47" x2="179" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-route)"/>
+  <rect x="180" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="225.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="225.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">two files</text>
+  <line x1="271" y1="47" x2="279" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-route)"/>
+  <rect x="280" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="330.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="330.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the plan</text>
+  <line x1="381" y1="47" x2="389" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-route)"/>
+  <rect x="390" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="440.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="440.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">its check</text>
+  <line x1="491" y1="47" x2="499" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-route)"/>
+  <rect x="500" y="22" width="140" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="570.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="570.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">building in one call</text>
+  <line x1="641" y1="47" x2="649" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-route)"/>
+  <rect x="650" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="695.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="695.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · One buffer for many structures">
+<h3><span class="num">Step 1</span>One buffer for many structures</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lessons 115 to 117 gave each structure a buffer of its own, and a scratch buffer of its own for its builds. A scene has
+hundreds of bottom levels. Lesson 11's allocator already places many buffers in a few large blocks of memory, so a
+buffer each is not an allocation each; it is still a <code>VkBuffer</code> each, placed at its own memory alignment, with an address
+of its own to keep. One buffer can hold every structure, and one buffer every build's scratch. Two rules decide where
+things can go in them, one for the structures and one for the scratch:</p>
+<ul>
+<li>A structure lives in its buffer at the offset given when it is created, and "offset must be a multiple of 256 bytes"
+  (<code>VUID-VkAccelerationStructureCreateInfoKHR-offset-03734</code>).</li>
+<li>Builds recorded in one <code>vkCmdBuildAccelerationStructuresKHR</code> run together: "The range of memory backing the
+  scratchData member of any element of pInfos that is accessed by this command must not overlap the memory backing the
+  scratchData member of any other element of pInfos, which is accessed by this command"
+  (<code>VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704</code>). Builds recorded one at a time can share one region,
+  with a barrier after each: the next build reads and writes the bytes the last one wrote, and the specification asks
+  that scratch accesses be synchronized with the build stage and "an access type of
+  (VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR)". So the barrier
+  goes from the build stage's acceleration-structure writes to the build stage's reads and writes.</li>
+</ul>
+<p>Each scratch region also starts at a multiple of <code>minAccelerationStructureScratchOffsetAlignment</code>, as Lesson 114
+measured.</p>
+<div class="fig"><!-- diagram:l118-storage -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-storage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one storage buffer, three structures: each at a multiple of 256, or packed end to end</text>
+  <text x="20" y="65" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">planned: 0, 512, 768</text>
+  <line x1="200.0" y1="44.0" x2="200.0" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="202.0" y="42" text-anchor="start" font-size="9" fill="#718096">0</text>
+  <line x1="340.8" y1="44.0" x2="340.8" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="342.8" y="42" text-anchor="start" font-size="9" fill="#718096">256</text>
+  <line x1="481.6" y1="44.0" x2="481.6" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="483.6" y="42" text-anchor="start" font-size="9" fill="#718096">512</text>
+  <line x1="622.4" y1="44.0" x2="622.4" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="624.4000000000001" y="42" text-anchor="start" font-size="9" fill="#718096">768</text>
+  <rect x="200.0" y="50" width="176.0" height="22" fill="#E63333" opacity="0.8"/>
+  <text x="203.0" y="65" text-anchor="start" font-size="9" fill="#FFFFFF">arrow 320</text>
+  <rect x="481.6" y="50" width="114.4" height="22" fill="#33CC33" opacity="0.8"/>
+  <text x="484.6" y="65" text-anchor="start" font-size="9" fill="#FFFFFF">square 208</text>
+  <rect x="622.4" y="50" width="83.6" height="22" fill="#3366E6" opacity="0.8"/>
+  <text x="625.4000000000001" y="65" text-anchor="start" font-size="9" fill="#FFFFFF">triangle 152</text>
+  <text x="20" y="129" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">end to end: 0, 320, 528</text>
+  <line x1="200.0" y1="108.0" x2="200.0" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="202.0" y="106" text-anchor="start" font-size="9" fill="#718096">0</text>
+  <line x1="340.8" y1="108.0" x2="340.8" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="342.8" y="106" text-anchor="start" font-size="9" fill="#718096">256</text>
+  <line x1="481.6" y1="108.0" x2="481.6" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="483.6" y="106" text-anchor="start" font-size="9" fill="#718096">512</text>
+  <line x1="622.4" y1="108.0" x2="622.4" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="624.4000000000001" y="106" text-anchor="start" font-size="9" fill="#718096">768</text>
+  <rect x="200.0" y="114" width="176.0" height="22" fill="#E63333" opacity="0.8"/>
+  <text x="203.0" y="129" text-anchor="start" font-size="9" fill="#FFFFFF">arrow 320</text>
+  <rect x="376.0" y="114" width="114.4" height="22" fill="#33CC33" opacity="0.8"/>
+  <text x="379.0" y="129" text-anchor="start" font-size="9" fill="#FFFFFF">square 208</text>
+  <rect x="490.4" y="114" width="83.6" height="22" fill="#3366E6" opacity="0.8"/>
+  <text x="493.40000000000003" y="129" text-anchor="start" font-size="9" fill="#FFFFFF">triangle 152</text>
+  <text x="20" y="184" text-anchor="start" font-size="11" fill="#2D3748">Dashed: multiples of 256. End to end, the square and the triangle start between them, which the layer reported</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#2D3748">for both; the picture was the same.</text>
+</svg></div>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: three structures, one buffer, one command</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: three structures, one buffer, one command">
+<h3><span class="num">Step 2</span>Measured: three structures, one buffer, one command</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>An arrow, a square and a triangle; each bottom level's size asked for, the three placed in one storage buffer at
+multiples of 256, their scratch regions one after another at the device's alignment, all three built in one command;
+then a top level of one <span class="no-term">instance</span> of each, and one ray per pixel. The program is <a href="renders/118/measure118.cpp"><code>renders/measure118.cpp</code></a>, run by
+<a href="renders/118/make.sh"><code>renders/make.sh</code></a>, and everything it printed is in <a href="renders/118/make.out"><code>renders/make.out</code></a>. It was measured with the validation layer
+1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), the course's GPU. The program's own messenger returns
+<code>VK_FALSE</code>: the layer reports, and the call goes on to the GPU.</p>
+<pre><code>the device: minAccelerationStructureScratchOffsetAlignment 8
+an arrow, a square, a triangle: three bottom levels in one buffer, one build command
+1. structures at multiples of 256, a scratch region each
+    sizes 320, 208, 152 at 0, 512, 768: storage 920 bytes
+    scratch 41368, 41256, 41184 at 0, 41368, 82624: scratch 123808 bytes
+    the one build command: to be recorded and submitted
+    the one build command: finished
+    pixels: arrow 126, square 156, triangle 120, nothing 3694
+    the layer: nothing</code></pre>
+<figure class="render"><img src="images/118-right.png" width="256" height="256" alt="The three structures from one buffer, traced, four times as large."><figcaption>The three structures from one buffer, traced, four times as large.</figcaption></figure>
+<p>320, 208 and 152 bytes at 0, 512 and 768: 920 bytes of storage for 680 bytes of structures. The scratch is far larger,
+123,808 bytes for the three builds, and is needed only while they run.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: packed end to end</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: packed end to end">
+<h3><span class="num">Step 3</span>Measured: packed end to end</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>2. structures packed end to end
+    sizes 320, 208, 152 at 0, 320, 528: storage 680 bytes
+    scratch 41368, 41256, 41184 at 0, 41368, 82624: scratch 123808 bytes
+    the layer: VUID-VkAccelerationStructureCreateInfoKHR-offset-03734
+    the one build command: to be recorded and submitted
+    the one build command: finished
+    pixels: arrow 126, square 156, triangle 120, nothing 3694
+    the frame against case 1's: the same, pixel for pixel
+    the layer's errors in all: 2</code></pre>
+<p>The square at 320 and the triangle at 528: the layer reported each, "offset must be a multiple of 256 bytes", and the
+picture was the same, pixel for pixel. The right picture is this GPU's; the rule is the specification's.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: one scratch region for the three</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: one scratch region for the three">
+<h3><span class="num">Step 4</span>Measured: one scratch region for the three</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>3. one scratch region at 0 for all three
+    sizes 320, 208, 152 at 0, 512, 768: storage 920 bytes
+    scratch 41368, 41256, 41184 at 0, 0, 0: scratch 41368 bytes
+    the one build command: to be recorded and submitted
+    the layer: VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704
+    the process was killed by signal 11
+4. one scratch region at 0, the three built one at a time
+    sizes 320, 208, 152 at 0, 512, 768: storage 920 bytes
+    scratch 41368, 41256, 41184 at 0, 0, 0: scratch 41368 bytes
+    three build commands, a barrier after each: to be recorded and submitted
+    three build commands: finished
+    pixels: arrow 126, square 156, triangle 120, nothing 3694
+    the frame against case 1's: the same, pixel for pixel
+    the layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l118-scratch -->
+<svg viewBox="0 0 760 268" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-scratch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">scratch for three builds: a region each, or one region shared</text>
+  <text x="20" y="54" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one command,</text>
+  <text x="20" y="69" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">a region each</text>
+  <rect x="170.0" y="44" width="133.7" height="20" fill="#E63333" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="174.0" y="78" text-anchor="start" font-size="9" fill="#718096">arrow at 0</text>
+  <rect x="303.7" y="44" width="133.3" height="20" fill="#33CC33" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="307.6521064874645" y="78" text-anchor="start" font-size="9" fill="#718096">square at 41,368</text>
+  <rect x="436.9" y="44" width="133.1" height="20" fill="#3366E6" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="440.9423623675368" y="78" text-anchor="start" font-size="9" fill="#718096">triangle at 82,624</text>
+  <text x="578.0" y="59" text-anchor="start" font-size="10" font-weight="600" fill="#2D3748">123,808 bytes: right</text>
+  <text x="20" y="118" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one command,</text>
+  <text x="20" y="133" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one region shared</text>
+  <rect x="170.0" y="108" width="133.7" height="20" fill="#E63333" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="115" width="133.3" height="20" fill="#33CC33" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="122" width="133.1" height="20" fill="#3366E6" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="311.6521064874645" y="120" text-anchor="start" font-size="9" fill="#718096">arrow, square, triangle, all at 0</text>
+  <text x="311.6521064874645" y="134" text-anchor="start" font-size="10" font-weight="600" fill="#2D3748">41,368 bytes: killed by signal 11</text>
+  <text x="20" y="182" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one at a time,</text>
+  <text x="20" y="197" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one region shared</text>
+  <rect x="170.0" y="172" width="133.7" height="20" fill="#E63333" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="179" width="133.3" height="20" fill="#33CC33" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="186" width="133.1" height="20" fill="#3366E6" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="311.6521064874645" y="184" text-anchor="start" font-size="9" fill="#718096">arrow, square, triangle, all at 0</text>
+  <text x="311.6521064874645" y="198" text-anchor="start" font-size="10" font-weight="600" fill="#2D3748">41,368 bytes: right, the same picture</text>
+  <text x="20" y="238" text-anchor="start" font-size="11" fill="#2D3748">In one command the three builds run together and share the same bytes, and the process was killed. One at a time,</text>
+  <text x="20" y="254" text-anchor="start" font-size="11" fill="#2D3748">with a barrier after each, they take turns, and one region the size of the largest build was enough.</text>
+</svg></div>
+<p>One region of 41,368 bytes, the largest build's, at 0 for all three builds in one command: the validation layer 1.4.357
+reported Step 1's second rule for the build command, "The range of memory backing the scratchData member of any
+element of pInfos that is accessed by this command must not overlap the memory backing the scratchData member of any
+other element of pInfos, which is accessed by this command" (<a href="renders/118/words.out"><code>renders/words.out</code></a>), and the process was killed by signal
+11 before the command finished. The report stopped nothing: this program's messenger returns <code>VK_FALSE</code>, so the work
+went on to the GPU.</p>
+<p>The same region, the same three builds, recorded one at a time, three commands with Step 1's barrier after each: the
+same picture as Step 2's, pixel for pixel, and the layer reported no error. The program's messenger listens for errors
+only, so "the layer: nothing" in its output means no error.</p>
+<p>The layer ran its core checks here; its synchronization checks were off, so it would not have reported a missing
+barrier either: the barrier is there because the specification asks for it, not because the layer did.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
+<h3><span class="num">Step 5</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The plan</strong>: structures one after another, each at the next multiple of 256; <code>storageBytes</code> where the last ends.
+  Batched builds: a scratch region each, at the next multiple of the alignment, <code>scratchBytes</code> where the last ends. One
+  at a time: every region at 0, <code>scratchBytes</code> the largest. An alignment of 0 taken as 1.</li>
+<li><strong>Its check</strong>: offset lists that do not match the builds, said alone; then each build's offset and end, structure and
+  scratch, however the builds are recorded; then each pair that shares bytes, scratch only when batched. Every sentence
+  names its numbers.</li>
+<li><strong>What the offsets are counted from</strong>: the start of each buffer. A scratch offset that is a multiple of the alignment
+  gives an aligned address only if the buffer's own address is: the scratch buffer is <code>scratchBytes</code> plus the
+  alignment, its address rounded up with your <code>AlignUp</code>, as Lessons 115 to 117's apps did with their scratch.</li>
+<li><strong>Builds, not updates</strong>: the plan uses each build's <code>buildScratch</code>. <code>AsSizes</code> also carries <code>updateScratch</code>, the scratch
+  an update needs (Lesson 116), which this plan does not place.</li>
+<li><strong>One structure in one call</strong>: what Lesson 115's App A did by hand for each build (its Step 11), kept in the framework:
+  ask the sizes, make the structure in a buffer of its own, make scratch at an aligned address, record the build in one
+  submission (between two barriers here; Lesson 115's had one, after it), wait, and ask the structure's address. Each build is its own submission, waited for,
+  so a structure is finished when the call returns. The choices that are the topic stay the caller's: the geometry
+  (<code>DescribeTriangles</code>, Lesson 114), the <span class="no-term">instances</span> (<code>MakeInstance</code>), and, through <code>Build</code>, the build flags. Refused, and logged once: a
+  device without the extension's build functions, and nothing to build.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · How the framework is checked here</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · How the framework is checked here">
+<h3><span class="num">Step 6</span>How the framework is checked here</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The tests run the plan through its rules on the CPU, and once on the GPU: Step 2's three meshes placed by your plan,
+built in one command, traced, with the layer on. Once every function is written, the tests run in one process, so nothing that ended Step 4's process
+is allowed to happen there: before it builds, the GPU test asks your <code>ValidateAsPlan</code>, then checks the plan with its own
+code, and builds nothing whose scratch regions or structures share bytes. And the test of an alignment of 0 runs your two
+functions in a child process on Linux, so that a division by zero fails that one test instead of ending the run (on
+Windows the test framework reports the crash itself; that was not run here).</p>
+<p>Step 10's functions are checked on the GPU too: two bottom levels built with your <code>BuildBottomLevel</code>, a square and a
+triangle, a top level of three <span class="no-term">instances</span> of them built with your <code>BuildTopLevel</code>, then one ray per pixel, with the
+validation layer and its synchronization checks on. And on a device made without the extension, two calls that must be
+refused, each logged once.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Two files</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · Two files">
+<h3><span class="num">Step 7</span>Two files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/RayTracing/AsMemory.cpp</code> (new)</td>
+<td>the plan; its check</td>
+<td>8, 9</td>
+</tr>
+<tr>
+<td><code>frg/src/RayTracing/AsBuild.cpp</code> (new)</td>
+<td><code>AccelerationStructure</code>'s destructor and moves; <code>Build</code>, <code>BuildBottomLevel</code>, <code>BuildTopLevel</code></td>
+<td>10</td>
+</tr>
+</tbody>
+</table>
+<p><code>AsMemory.hpp</code> is given, with <code>kAsOffsetAlignment</code>, <code>AsSizes</code>, <code>AsMemoryPlan</code>, <code>BuildRecording</code> and the sentences
+<code>ValidateAsPlan</code> gives; <code>AsBuild.hpp</code> is given, with the class <code>AccelerationStructure</code> and its accessors. Both files put
+their definitions inside the RayTracing module's namespace, <code>namespace FRG::RayTracing</code>, after their <code>#include</code> lines
+(<code>frg/src/README.md</code> shows the shape). <code>AsMemory.cpp</code> uses nothing from another module. <code>AsBuild.cpp</code> uses six (Core,
+Devices, GpuMemory, Resources, Commands and Sync), and names each with a <code>using namespace</code> line above its namespace,
+so that <code>Result</code>, <code>Device</code>, <code>BufferBuilder</code> and the rest need no module in front of them. Run <code>TestEngine.bat 118</code> (Linux: <code>./TestEngine.sh 118</code>) before writing anything. All 18 tests
+wait:</p>
+<pre><code>Lesson 118 · AS memory management
+
+<span class="waiting">  waiting   Structures start at multiples of 256</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   The storage buffer ends where the last structure does</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Batched builds get scratch regions of their own</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Scratch regions follow the device's alignment</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Builds one at a time share one scratch region</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   An alignment of 0 is taken as 1</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   A correct plan validates clean, batched or not</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   A shared-scratch plan used for a batched build is reported</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   A structure at an offset that is not a multiple of 256 is reported</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Overlapping structures and a buffer too small are reported</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Scratch too small, or misaligned, is reported</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Ranges that only meet share no byte</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   Every problem is said, each build's first, then the pairs</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   A plan that does not cover every build is reported, and nothing else</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   No builds, no memory</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   On the GPU: three structures in one buffer, built in one command, as the plan places them</span>
+            for PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording), in src/RayTracing/AsMemory.cpp
+<span class="waiting">  waiting   BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its instances are</span>
+            for BuildBottomLevel(Device const&amp;, MemoryAllocator&amp;, CommandPool&amp;, DeviceFunctions const&amp;, std::span&lt;BlasGeometry const&gt;, std::string), in src/RayTracing/AsBuild.cpp
+<span class="waiting">  waiting   A build without the extension, or without instances, is refused, and says why</span>
+            for BuildTopLevel(Device const&amp;, MemoryAllocator&amp;, CommandPool&amp;, DeviceFunctions const&amp;, std::span&lt;VkAccelerationStructureInstanceKHR const&gt;, std::string), in src/RayTracing/AsBuild.cpp
+
+  0 of 18 passing.  18 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 118 needs 6 functions.
+
+  src/RayTracing/AsBuild.cpp
+    AccelerationStructure::AccelerationStructure(AccelerationStructure&amp;&amp;)
+    AccelerationStructure::~AccelerationStructure()
+    BuildBottomLevel(Device const&amp;, MemoryAllocator&amp;, CommandPool&amp;, DeviceFunctions const&amp;, std::span&lt;BlasGeometry const&gt;, std::string)
+    BuildTopLevel(Device const&amp;, MemoryAllocator&amp;, CommandPool&amp;, DeviceFunctions const&amp;, std::span&lt;VkAccelerationStructureInstanceKHR const&gt;, std::string)
+
+  src/RayTracing/AsMemory.cpp
+    PlanAsMemory(std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording)
+    ValidateAsPlan(AsMemoryPlan const&amp;, std::vector&lt;AsSizes&gt; const&amp;, unsigned long, BuildRecording)
+
+Write these, then run  ./TestEngine.sh 118  again.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The plan</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The plan">
+<h3><span class="num">Step 8</span>The plan</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>AsMemoryPlan PlanAsMemory(const std::vector&lt;AsSizes&gt;&amp; builds, VkDeviceSize scratchAlignment, BuildRecording recording);</code></div>
+<p class="part-of-step">The job</p><p><code>PlanAsMemory</code> places a list of builds, each given as the sizes <code>vkGetAccelerationStructureBuildSizesKHR</code> reported for
+it (<code>AsSizes</code>), in two shared buffers: every structure in one storage buffer, and every build's scratch in one scratch
+buffer. It returns an <code>AsMemoryPlan</code>: an offset for each structure and one for each scratch region, in the builds'
+order, and the bytes each buffer must have. How the builds will be recorded, <code>BuildRecording::Batched</code> or
+<code>BuildRecording::OneAtATime</code>, decides the scratch. It goes in the new <code>AsMemory.cpp</code>; it calls no Vulkan and cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One walk, two places reached.</strong> Go through the builds once, in their order, remembering how far each buffer has
+   been filled. Each build's two offsets are added in that order, because a build finds its own by its position: the
+   GPU test reads three of each for its three meshes.</li>
+<li><strong>The storage side: the next multiple of 256.</strong> Round the place reached up to a multiple of 256
+   (<code>kAsOffsetAlignment</code>, Step 1's first rule), put the structure there, and move past it. <code>storageBytes</code> is where the
+   last structure ends: nothing after it is ever used. This side is the same however the builds are recorded. The
+   figure is this side, for Step 2's three structures.</li>
+<li><strong>The scratch side splits on the recording.</strong> Batched builds run together and may not share scratch (Step 1's
+   second rule; in Step 4 one shared region killed the process), so each gets a region of its own, placed as the
+   structures are, at the device's alignment. Every region is rounded, not only the first: each region's start is a
+   build's scratch address, and Lesson 114, Step 5 measured one off the alignment. Builds one at a time take turns,
+   a barrier between, so they share one region at 0, as large as the largest of them.</li>
+<li><strong>Builds, not updates.</strong> A build's scratch is its <code>buildScratch</code>. <code>AsSizes</code> also carries <code>updateScratch</code>, an
+   update's (Lesson 116), which this plan does not place (Step 5).</li>
+<li><strong>One small helper rounds up, and is safe for 0.</strong> It rounds by division, which gives the right multiple for any
+   alignment (the limit is a power of two, for which a mask would also do; the plan is made once, not each frame, so
+   speed does not matter here). An alignment of 0, a limit the caller forgot to read, is taken as 1, so nothing ever
+   divides by zero.</li>
+<li><strong>The caller's part.</strong> The offsets count from each buffer's start, so they land on the alignment only if the
+   buffer's own address does. The caller makes the scratch buffer <code>scratchBytes</code> plus the alignment and rounds its
+   address up with <code>AlignUp</code> (<a href="114-acceleration-structure-basics.html#step-10">Lesson 114</a>, Step 10), as Lessons 115 to 117's apps did with their scratch
+   and as the GPU test does.</li>
+</ol>
+<div class="fig"><!-- diagram:l118-storage -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-storage-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one storage buffer, three structures: each at a multiple of 256, or packed end to end</text>
+  <text x="20" y="65" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">planned: 0, 512, 768</text>
+  <line x1="200.0" y1="44.0" x2="200.0" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="202.0" y="42" text-anchor="start" font-size="9" fill="#718096">0</text>
+  <line x1="340.8" y1="44.0" x2="340.8" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="342.8" y="42" text-anchor="start" font-size="9" fill="#718096">256</text>
+  <line x1="481.6" y1="44.0" x2="481.6" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="483.6" y="42" text-anchor="start" font-size="9" fill="#718096">512</text>
+  <line x1="622.4" y1="44.0" x2="622.4" y2="78.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="624.4000000000001" y="42" text-anchor="start" font-size="9" fill="#718096">768</text>
+  <rect x="200.0" y="50" width="176.0" height="22" fill="#E63333" opacity="0.8"/>
+  <text x="203.0" y="65" text-anchor="start" font-size="9" fill="#FFFFFF">arrow 320</text>
+  <rect x="481.6" y="50" width="114.4" height="22" fill="#33CC33" opacity="0.8"/>
+  <text x="484.6" y="65" text-anchor="start" font-size="9" fill="#FFFFFF">square 208</text>
+  <rect x="622.4" y="50" width="83.6" height="22" fill="#3366E6" opacity="0.8"/>
+  <text x="625.4000000000001" y="65" text-anchor="start" font-size="9" fill="#FFFFFF">triangle 152</text>
+  <text x="20" y="129" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">end to end: 0, 320, 528</text>
+  <line x1="200.0" y1="108.0" x2="200.0" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="202.0" y="106" text-anchor="start" font-size="9" fill="#718096">0</text>
+  <line x1="340.8" y1="108.0" x2="340.8" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="342.8" y="106" text-anchor="start" font-size="9" fill="#718096">256</text>
+  <line x1="481.6" y1="108.0" x2="481.6" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="483.6" y="106" text-anchor="start" font-size="9" fill="#718096">512</text>
+  <line x1="622.4" y1="108.0" x2="622.4" y2="142.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="624.4000000000001" y="106" text-anchor="start" font-size="9" fill="#718096">768</text>
+  <rect x="200.0" y="114" width="176.0" height="22" fill="#E63333" opacity="0.8"/>
+  <text x="203.0" y="129" text-anchor="start" font-size="9" fill="#FFFFFF">arrow 320</text>
+  <rect x="376.0" y="114" width="114.4" height="22" fill="#33CC33" opacity="0.8"/>
+  <text x="379.0" y="129" text-anchor="start" font-size="9" fill="#FFFFFF">square 208</text>
+  <rect x="490.4" y="114" width="83.6" height="22" fill="#3366E6" opacity="0.8"/>
+  <text x="493.40000000000003" y="129" text-anchor="start" font-size="9" fill="#FFFFFF">triangle 152</text>
+  <text x="20" y="184" text-anchor="start" font-size="11" fill="#2D3748">Dashed: multiples of 256. End to end, the square and the triangle start between them, which the layer reported</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#2D3748">for both; the picture was the same.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>AsMemory.cpp</code>, inside an unnamed namespace, write the helper: given a value and an alignment, return the value
+   as it is when the alignment is <code>0u</code>; otherwise the value plus the alignment less one, divided by the alignment,
+   times the alignment.</li>
+<li><code>PlanAsMemory</code>: start an empty plan, and two places reached, one for storage and one for scratch, both <code>0u</code>.</li>
+<li>For each build, in order: round the storage place up to <code>kAsOffsetAlignment</code>; add it to the plan's structure
+   offsets; move the storage place on by the build's structure size; set the plan's storage bytes to it.</li>
+<li>Then, when the recording is <code>BuildRecording::Batched</code>: round the scratch place up to the scratch alignment; add it to
+   the plan's scratch offsets; move it on by the build's build-scratch size; set the plan's scratch bytes to it.</li>
+<li>Otherwise add <code>0u</code> to the scratch offsets, and set the plan's scratch bytes to the larger of what it holds and the
+   build's build-scratch size, with <code>std::max</code>.</li>
+<li>After the last build, return the plan.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each structure starts at the next multiple of 256 (<code>kAsOffsetAlignment</code>) at or after the end of the one before; the first at 0</strong></td><td style="padding:4px 8px">a structure's "offset must be a multiple of 256 bytes" (<code>VUID-VkAccelerationStructureCreateInfoKHR-offset-03734</code>); the header's "What must hold". Step 3: end to end, two structures off the rule, and only the layer said so. The test's three sizes, 320, 1000 and 130, must land at 0, 512 and 1536. Structures end to end are caught (<a href="renders/118/mutations.out"><code>renders/mutations.out</code></a>, "plan: structures end to end"), and so are structures at multiples of 128 ("plan: structures at 128").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>storageBytes</code> is where the last structure ends, not rounded up</strong></td><td style="padding:4px 8px">the header: "storageBytes is where the last one ends". 1,536 + 130 = 1,666, which the test expects for both recordings. Rounding it up to 256 is caught ("plan: storage the sum, rounded").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>batched: each scratch region starts at the next multiple of <code>scratchAlignment</code> at or after the end of the one before, the first at 0; <code>scratchBytes</code> is where the last one ends</strong></td><td style="padding:4px 8px">the header: no two batched regions may overlap (<code>VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704</code>). Step 4: one region for three builds in one command, and the process was killed. The test expects 0, 1,000 and 4,000, and 4,500 in all, at an alignment of 8. Batched builds sharing a region are caught ("plan: batched shares scratch"), and so are batched offsets never added ("plan: batched scratch offsets not pushed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every region is aligned, not only the first</strong></td><td style="padding:4px 8px">the header: each region "at the next multiple of" the alignment. At an alignment of 128 the test expects the second and third regions at 1,024 and 4,096, and 4,596 in all. Regions not rounded at all are caught ("plan: scratch not aligned"), and so is only the first rounded ("plan: scratch aligned once").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one at a time: every scratch offset is 0, and <code>scratchBytes</code> is the largest <code>buildScratch</code></strong></td><td style="padding:4px 8px">the header: "all share one region at offset 0, and scratchBytes is the largest build's scratch". The test expects three zeros and 3,000. The sizes added up instead are caught ("plan: shared scratch the sum").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the scratch is each build's <code>buildScratch</code>, never its <code>updateScratch</code></strong></td><td style="padding:4px 8px"><code>AsSizes</code> holds what the sizes query reported for a build, both kinds; this plan is for builds (Step 5). The test's sizes carry update sizes too, which must not be counted; counting them is caught ("plan: scratch counts updates").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an alignment of 0 is taken as 1</strong></td><td style="padding:4px 8px">the header: "An alignment of 0 is taken as 1". The test plans its three builds at 0 and expects the second region at 1,000 and 4,500 in all, and plans two builds of 1,001 and 500 bytes of scratch and expects the second at 1,001; both plans must also validate clean (Step 9). It runs in a child process on Linux, so that a division by zero fails that test alone (Step 6): a helper that divides by 0 is caught ("plan: zero alignment divides").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one structure offset and one scratch offset for every build, in the builds' order; no builds, an empty plan of 0 bytes</strong></td><td style="padding:4px 8px">the header: "No builds: an empty plan, 0 bytes". The GPU test needs three offsets of each kind for its three meshes, and the test of no builds expects nothing at all. Offsets left out are caught ("plan: batched scratch offsets not pushed").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Structures start at multiples of 256</span></li><li><span class="no-term">The storage buffer ends where the last structure does</span></li><li><span class="no-term">Batched builds get scratch regions of their own</span></li><li><span class="no-term">Scratch regions follow the device&#x27;s alignment</span></li><li><span class="no-term">Builds one at a time share one scratch region</span></li></ul><p>Four tests that check the plan also call Step 9's <code>ValidateAsPlan</code>: the alignment of 0, the empty scene, the ranges that only meet, and the first GPU test. They pass with it.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>kAsOffsetAlignment</code> is in the header. One small function in an unnamed namespace, "round up to a multiple, and leave
+the value as it is for an alignment of 0", serves every offset. <code>std::max</code> keeps the largest scratch size. The plan's
+offset lists are <code>std::vector&lt;VkDeviceSize&gt;</code>: <code>push_back</code> in the builds' order.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>RoundUp(value, alignment):                  (unnamed namespace)
+    if alignment is 0: return value         (0 taken as 1)
+    return (value + alignment - 1) / alignment * alignment
+
+PlanAsMemory(builds, scratchAlignment, recording):
+    plan = empty;  storage = 0;  scratch = 0
+    for each build b, in order:
+        storage = RoundUp(storage, 256)
+        add storage to plan.structureOffsets
+        storage += b.structure;  plan.storageBytes = storage
+        if recording is Batched:
+            scratch = RoundUp(scratch, scratchAlignment)
+            add scratch to plan.scratchOffsets
+            scratch += b.buildScratch;  plan.scratchBytes = scratch
+        else:
+            add 0 to plan.scratchOffsets
+            plan.scratchBytes = max(plan.scratchBytes, b.buildScratch)
+    return plan</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/AsMemory.cpp</code></p><pre><code>namespace
+{
+// value rounded up to a multiple of alignment; an alignment of 0 taken as 1.
+VkDeviceSize RoundUp(VkDeviceSize value, VkDeviceSize alignment)
+{
+    if (alignment == 0u) return value;
+    return (value + alignment - 1u) / alignment * alignment;
+}
+} // namespace
+
+AsMemoryPlan PlanAsMemory(const std::vector&lt;AsSizes&gt;&amp; builds, VkDeviceSize scratchAlignment, BuildRecording recording)
+{
+    AsMemoryPlan plan;
+    VkDeviceSize storage = 0u, scratch = 0u;
+    for (const AsSizes&amp; b : builds)
+    {
+        storage = RoundUp(storage, kAsOffsetAlignment);               // 256, whatever the last structure's size
+        plan.structureOffsets.push_back(storage);
+        storage += b.structure;
+        plan.storageBytes = storage;
+        if (recording == BuildRecording::Batched)                      // a region each, one after another
+        {
+            scratch = RoundUp(scratch, scratchAlignment);
+            plan.scratchOffsets.push_back(scratch);
+            scratch += b.buildScratch;
+            plan.scratchBytes = scratch;
+        }
+        else                                                           // one region, the largest, for every build
+        {
+            plan.scratchOffsets.push_back(0u);
+            plan.scratchBytes = std::max(plan.scratchBytes, b.buildScratch);
+        }
+    }
+    return plan;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Structures start at multiples of 256</span>
+<span class="ok">  ok        The storage buffer ends where the last structure does</span>
+<span class="ok">  ok        Batched builds get scratch regions of their own</span>
+<span class="ok">  ok        Scratch regions follow the device's alignment</span>
+<span class="ok">  ok        Builds one at a time share one scratch region</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Its check</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Its check">
+<h3><span class="num">Step 9</span>Its check</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateAsPlan(const AsMemoryPlan&amp; plan, const std::vector&lt;AsSizes&gt;&amp; builds, VkDeviceSize scratchAlignment, BuildRecording recording);</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateAsPlan</code> says every way a plan breaks the rules for the builds it is meant for, one sentence each, with the
+numbers in it; an empty list means the plan can be used. It is given the plan, the builds, the alignment and the
+recording, so it can judge any plan: <code>PlanAsMemory</code>'s, one edited by hand, or one meant for another recording. Same
+file; no Vulkan call.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>First: does the plan cover the builds at all?</strong> If either offset list has a different count from the builds,
+   reading an offset for each build would run past the shorter list, and offsets beyond the builds mean nothing to
+   check. So that is said alone, in one sentence with the three counts, and nothing else is asked.</li>
+<li><strong>The alignment, made safe.</strong> 0 is taken as 1 here too, as in Step 8: a remainder by 0 is a division by 0.</li>
+<li><strong>Each build on its own: four questions.</strong> Is its structure at a multiple of 256? Does its structure end inside the
+   storage buffer? Is its scratch region at a multiple of the alignment? Does its scratch region end inside the scratch
+   buffer? An end equal to the buffer's size is inside: every right plan ends exactly there. All four are asked however
+   the builds are recorded: one at a time, the shared region must still hold the largest build and start on the
+   alignment. The first figure has the order.</li>
+<li><strong>Then each pair of builds, for bytes they share.</strong> Two ranges share bytes when the later start is before the earlier
+   end: take the larger of the two starts and the smaller of the two ends, and they share bytes when the first is below
+   the second. Ranges that only meet, one ending where the next begins, share nothing. Structures may never share;
+   scratch regions may share only when the builds take turns (the second figure, Step 4). The sentence gives the shared
+   bytes, so the reader knows where to look.</li>
+<li><strong>Everything is said, in a fixed order.</strong> No question stops the check, except the counts. Every build's own sentences
+   come first, build by build; then the pairs, 0 and 1, 0 and 2, 1 and 2, and so on, so a plan with several faults
+   says all of them, and they are fixed at once.</li>
+</ol>
+<div class="fig"><!-- diagram:l118-check -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">ValidateAsPlan: the counts first, then each build on its own, then each pair of builds</text>
+  <rect x="20" y="40" width="190" height="70" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="115.0" y="64.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">an offset for each build?</text>
+  <text x="115.0" y="79.0" text-anchor="middle" font-size="11" fill="#652B19">if not: said alone,</text>
+  <text x="115.0" y="94.0" text-anchor="middle" font-size="11" fill="#652B19">and nothing else</text>
+  <line x1="212" y1="75" x2="238" y2="75" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-check)"/>
+  <rect x="240" y="40" width="240" height="150" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="360.0" y="74.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">each build, in order</text>
+  <text x="360.0" y="89.0" text-anchor="middle" font-size="11" fill="#1A365D">its structure: on a multiple of 256?</text>
+  <text x="360.0" y="104.0" text-anchor="middle" font-size="11" fill="#1A365D">its structure: ends inside storage?</text>
+  <text x="360.0" y="119.0" text-anchor="middle" font-size="11" fill="#1A365D">its scratch: on the alignment?</text>
+  <text x="360.0" y="134.0" text-anchor="middle" font-size="11" fill="#1A365D">its scratch: ends inside scratch?</text>
+  <text x="360.0" y="149.0" text-anchor="middle" font-size="11" fill="#1A365D"></text>
+  <text x="360.0" y="164.0" text-anchor="middle" font-size="11" fill="#1A365D">however the builds are recorded</text>
+  <line x1="482" y1="115" x2="508" y2="115" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-check)"/>
+  <rect x="510" y="60" width="230" height="110" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="625.0" y="96.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">each pair, i before j</text>
+  <text x="625.0" y="111.5" text-anchor="middle" font-size="11" fill="#1C4532">two structures share a byte?</text>
+  <text x="625.0" y="126.5" text-anchor="middle" font-size="11" fill="#1C4532">two scratch regions share a byte?</text>
+  <text x="625.0" y="141.5" text-anchor="middle" font-size="11" fill="#1C4532">(asked only when batched)</text>
+  <text x="20" y="216" text-anchor="start" font-size="11" fill="#2D3748">Two ranges share a byte when the later start is before the earlier end: ranges that only meet are fine.</text>
+  <text x="20" y="236" text-anchor="start" font-size="11" fill="#2D3748">Every sentence names its builds and its bytes; nothing stops the check early but the counts.</text>
+</svg></div>
+<div class="fig"><!-- diagram:l118-scratch -->
+<svg viewBox="0 0 760 268" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-scratch-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">scratch for three builds: a region each, or one region shared</text>
+  <text x="20" y="54" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one command,</text>
+  <text x="20" y="69" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">a region each</text>
+  <rect x="170.0" y="44" width="133.7" height="20" fill="#E63333" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="174.0" y="78" text-anchor="start" font-size="9" fill="#718096">arrow at 0</text>
+  <rect x="303.7" y="44" width="133.3" height="20" fill="#33CC33" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="307.6521064874645" y="78" text-anchor="start" font-size="9" fill="#718096">square at 41,368</text>
+  <rect x="436.9" y="44" width="133.1" height="20" fill="#3366E6" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="440.9423623675368" y="78" text-anchor="start" font-size="9" fill="#718096">triangle at 82,624</text>
+  <text x="578.0" y="59" text-anchor="start" font-size="10" font-weight="600" fill="#2D3748">123,808 bytes: right</text>
+  <text x="20" y="118" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one command,</text>
+  <text x="20" y="133" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one region shared</text>
+  <rect x="170.0" y="108" width="133.7" height="20" fill="#E63333" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="115" width="133.3" height="20" fill="#33CC33" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="122" width="133.1" height="20" fill="#3366E6" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="311.6521064874645" y="120" text-anchor="start" font-size="9" fill="#718096">arrow, square, triangle, all at 0</text>
+  <text x="311.6521064874645" y="134" text-anchor="start" font-size="10" font-weight="600" fill="#2D3748">41,368 bytes: killed by signal 11</text>
+  <text x="20" y="182" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one at a time,</text>
+  <text x="20" y="197" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">one region shared</text>
+  <rect x="170.0" y="172" width="133.7" height="20" fill="#E63333" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="179" width="133.3" height="20" fill="#33CC33" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <rect x="170.0" y="186" width="133.1" height="20" fill="#3366E6" opacity="0.6" stroke="#2D3748" stroke-width="0.5"/>
+  <text x="311.6521064874645" y="184" text-anchor="start" font-size="9" fill="#718096">arrow, square, triangle, all at 0</text>
+  <text x="311.6521064874645" y="198" text-anchor="start" font-size="10" font-weight="600" fill="#2D3748">41,368 bytes: right, the same picture</text>
+  <text x="20" y="238" text-anchor="start" font-size="11" fill="#2D3748">In one command the three builds run together and share the same bytes, and the process was killed. One at a time,</text>
+  <text x="20" y="254" text-anchor="start" font-size="11" fill="#2D3748">with a barrier after each, they take turns, and one region the size of the largest build was enough.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>ValidateAsPlan</code>: when the plan's structure offsets or its scratch offsets are not exactly one for each build,
+   return a list holding only the counts sentence, with the two list sizes and the number of builds in it (the rules
+   below word it, and every other sentence).</li>
+<li>Take the alignment as given, or <code>1u</code> when it is <code>0u</code>. Start an empty list of sentences.</li>
+<li>For each build, in order, work out where its structure starts and ends (its offset, and that plus the build's
+   structure size) and where its scratch region starts and ends (its scratch offset, and that plus its build-scratch
+   size). Then add, in this order, a sentence when: the structure start is not a multiple of <code>kAsOffsetAlignment</code>; the
+   structure end is past the plan's storage bytes; the scratch start is not a multiple of the alignment; the scratch
+   end is past the plan's scratch bytes.</li>
+<li>After that loop, a second one over each pair of builds, the first before the second: take the larger of their two
+   structure starts and the smaller of their two structure ends; when the first is below the second, add the
+   structures' sentence with those two numbers.</li>
+<li>In the same pair, only when the recording is <code>BuildRecording::Batched</code>, ask the same of their two scratch regions,
+   and add the scratch regions' sentence.</li>
+<li>Return the list, with <code>std::to_string</code> having written every number in it.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>first, when either offset list's size is not the number of builds: only "the plan has 2 structure offsets and 3 scratch offsets for 3 builds", with the three counts</strong></td><td style="padding:4px 8px">the header: that sentence, "and nothing else". The test drops a structure offset, then adds a scratch offset to a plan that also has a structure at 320, and expects the one sentence each time, nothing about the 320. No count check is caught (<a href="renders/118/mutations.out"><code>renders/mutations.out</code></a>, "validate: no count check"), and so is a check that goes on when there are more offsets than builds ("validate: count check goes on").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the alignment of 0 is taken as 1 here too</strong></td><td style="padding:4px 8px">the header: "An alignment of 0 is taken as 1". The test validates the plan made with alignment 0, with alignment 0, and expects it clean; taking 0 as 2 is caught ("validate: alignment 0 not 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then, for each build in order: an offset that is not a multiple of 256, "structure 1 is at 320, not a multiple of 256"</strong></td><td style="padding:4px 8px"><code>VUID-VkAccelerationStructureCreateInfoKHR-offset-03734</code>: the test <span class="no-term">moves</span> the second structure to 320, where it overlaps nothing, and expects exactly this. The check left out is caught ("validate: 256 unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>its structure's end, offset plus <code>structure</code>, past <code>storageBytes</code>: "structure 2, bytes 1536 to 1666, runs past the storage buffer's 1600"</strong></td><td style="padding:4px 8px">a structure past the end of its buffer. An end equal to <code>storageBytes</code> is inside: every right plan ends exactly there, and <code>&gt;=</code> here fails the clean plans ("validate: end &gt;=").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>its scratch offset not a multiple of the alignment: "scratch 1 is at 1000, not a multiple of 128", the alignment as taken (1 for 0)</strong></td><td style="padding:4px 8px">Lesson 114, Step 5: the layer reported a scratch address off the alignment (<code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710</code>). The test validates a plan made at 8 against 128, and a shared region <span class="no-term">moved</span> to 4. The check left out is caught ("validate: scratch alignment unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>its scratch end, offset plus <code>buildScratch</code>, past <code>scratchBytes</code>: "scratch 2, bytes 4000 to 4500, runs past the scratch buffer's 4400"</strong></td><td style="padding:4px 8px">a region shorter than its build's scratch lets the build write past it. The check left out is caught ("validate: scratch end unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>these four are asked of every build however the builds are recorded</strong></td><td style="padding:4px 8px">one at a time, the shared region must still hold the largest build and start on the alignment: the test gives a one-at-a-time plan 2,000 bytes of scratch and expects "scratch 1, bytes 0 to 3000, runs past the scratch buffer's 2000". Asking the scratch questions only of batched plans is caught ("validate: scratch alignment unchecked one at a time", "validate: scratch end unchecked one at a time").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then each pair i before j (0 and 1, 0 and 2, 1 and 2, ...): with <code>from</code> the larger of the two starts and <code>to</code> the smaller of the two ends, <code>from &lt; to</code> is "structures 0 and 1 both use bytes 256 to 320"</strong></td><td style="padding:4px 8px">two structures in the same bytes overwrite each other's trees; the bytes say where to look. The test <span class="no-term">moves</span> structure 1 to 256 and expects exactly those bytes. The question left out is caught ("validate: no structure overlap"), and so is the smaller start taken for <code>from</code> ("validate: overlap bytes wrong").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>in the same pair, when the recording is <code>Batched</code>, the same question of the two scratch regions: "scratch regions 0 and 1 both use bytes 0 to 1000 in one build command"</strong></td><td style="padding:4px 8px"><code>VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704</code>, and Step 4's killed process. One at a time, every region at 0 is the plan, and right (Step 4, measured): the test expects the one-at-a-time plan clean as it is, and three sentences when it is used for a batched build. Never asking is caught ("validate: scratch overlap never"), and so is asking for one-at-a-time plans too ("validate: scratch overlap always").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>ranges that only meet share no byte</strong></td><td style="padding:4px 8px">the header: "Two ranges that only meet share no byte". The test plans two builds whose structures meet at 256 and whose scratch regions meet at 64, and expects nothing; <code>from &lt;= to</code> is caught ("validate: structure overlap &lt;=").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every rule is asked; the pairs come after every build's own sentences</strong></td><td style="padding:4px 8px">the header's order. The test <span class="no-term">moves</span> structure 1 to 300, shortens the storage to 1,600 and validates a one-at-a-time plan as batched, and expects six sentences in this order: structure 1's offset, structure 2's end, then the structures' pair, then the three scratch pairs. Asking only the pairs of build 0 leaves "scratch regions 1 and 2 ..." out, and fails this test and the shared-scratch one ("validate: only build 0's pairs checked"). Asking the pairs inside the first loop would put them between the builds' sentences, where this test does not expect them (checked by reading the test, not measured). The order of the builds and of the pairs is pinned by tests that compare whole lists: scratch 1 before scratch 2 ("Scratch too small, or misaligned, is reported"), and the pairs 0 and 1, 0 and 2, 1 and 2 ("A shared-scratch plan used for a batched build is reported"). The order of the four questions inside one build is the header's, and no test has two faults in one build, so that much is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>11 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An alignment of 0 is taken as 1</span></li><li><span class="no-term">A correct plan validates clean, batched or not</span></li><li><span class="no-term">A shared-scratch plan used for a batched build is reported</span></li><li><span class="no-term">A structure at an offset that is not a multiple of 256 is reported</span></li><li><span class="no-term">Overlapping structures and a buffer too small are reported</span></li><li><span class="no-term">Scratch too small, or misaligned, is reported</span></li><li><span class="no-term">Ranges that only meet share no byte</span></li><li><span class="no-term">Every problem is said, each build&#x27;s first, then the pairs</span></li><li><span class="no-term">A plan that does not cover every build is reported, and nothing else</span></li><li><span class="no-term">No builds, no memory</span></li><li><span class="no-term">On the GPU: three structures in one buffer, built in one command, as the plan places them</span></li></ul><p>The GPU test runs on the course's GPU, and is expected to pass here; on a GPU without ray queries it is skipped, and says why. Before it builds, it asks your <code>ValidateAsPlan</code>, then checks the plan with its own code (Step 6).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::max</code> and <code>std::min</code> give the later start and the earlier end. The lists' <code>size()</code> is a <code>size_t</code>, and
+<code>std::to_string</code> writes every number in the sentences. A small lambda that makes "bytes A to B" serves four of them. A
+second loop, after the first, over <code>j</code> from <code>i + 1</code>, visits each pair once.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ValidateAsPlan(plan, builds, scratchAlignment, recording):
+    n = the number of builds
+    if plan.structureOffsets or plan.scratchOffsets has not n:
+        return only &quot;the plan has S structure offsets and
+                     C scratch offsets for N builds&quot;
+    align = 1 if scratchAlignment is 0, else scratchAlignment
+    problems = an empty list
+    for each build i, in order:
+        at  = structureOffsets[i];  end  = at + structure
+        sat = scratchOffsets[i];    send = sat + buildScratch
+        at % 256 != 0 -&gt;
+            &quot;structure I is at AT, not a multiple of 256&quot;
+        end &gt; storageBytes -&gt;
+            &quot;structure I, bytes AT to END, runs past the storage
+             buffer&#x27;s STORAGEBYTES&quot;
+        sat % align != 0 -&gt;
+            &quot;scratch I is at SAT, not a multiple of ALIGN&quot;
+        send &gt; scratchBytes -&gt;
+            &quot;scratch I, bytes SAT to SEND, runs past the scratch
+             buffer&#x27;s SCRATCHBYTES&quot;
+        (each sentence is one string; the capitals are the numbers,
+         through std::to_string)
+    for each pair i &lt; j, in order:
+        from = max(the two structure starts)
+        to   = min(the two structure ends)
+        from &lt; to -&gt; &quot;structures I and J both use bytes FROM to TO&quot;
+        if Batched: the same for the two scratch regions -&gt;
+            &quot;scratch regions I and J both use bytes FROM to TO
+             in one build command&quot;
+    return problems</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/AsMemory.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateAsPlan(const AsMemoryPlan&amp; plan, const std::vector&lt;AsSizes&gt;&amp; builds, VkDeviceSize scratchAlignment,
+                                        BuildRecording recording)
+{
+    std::vector&lt;std::string&gt; problems;
+    const size_t n = builds.size();
+    if (plan.structureOffsets.size() != n || plan.scratchOffsets.size() != n)
+    {
+        problems.push_back("the plan has " + std::to_string(plan.structureOffsets.size()) + " structure offsets and " +
+                           std::to_string(plan.scratchOffsets.size()) + " scratch offsets for " + std::to_string(n) + " builds");
+        return problems;                                               // nothing else can be checked
+    }
+    const VkDeviceSize align = scratchAlignment == 0u ? 1u : scratchAlignment;
+    auto bytes = [](VkDeviceSize from, VkDeviceSize to) { return "bytes " + std::to_string(from) + " to " + std::to_string(to); };
+    for (size_t i = 0; i &lt; n; ++i)
+    {
+        const std::string s = std::to_string(i);
+        const VkDeviceSize at = plan.structureOffsets[i], end = at + builds[i].structure;
+        const VkDeviceSize sat = plan.scratchOffsets[i], send = sat + builds[i].buildScratch;
+        if (at % kAsOffsetAlignment != 0u) problems.push_back("structure " + s + " is at " + std::to_string(at) + ", not a multiple of 256");
+        if (end &gt; plan.storageBytes)
+            problems.push_back("structure " + s + ", " + bytes(at, end) + ", runs past the storage buffer's " + std::to_string(plan.storageBytes));
+        if (sat % align != 0u)
+            problems.push_back("scratch " + s + " is at " + std::to_string(sat) + ", not a multiple of " + std::to_string(align));
+        if (send &gt; plan.scratchBytes)
+            problems.push_back("scratch " + s + ", " + bytes(sat, send) + ", runs past the scratch buffer's " + std::to_string(plan.scratchBytes));
+    }
+    for (size_t i = 0; i &lt; n; ++i)
+        for (size_t j = i + 1; j &lt; n; ++j)
+        {
+            const std::string pair = std::to_string(i) + " and " + std::to_string(j);
+            const VkDeviceSize from = std::max(plan.structureOffsets[i], plan.structureOffsets[j]);
+            const VkDeviceSize to = std::min(plan.structureOffsets[i] + builds[i].structure, plan.structureOffsets[j] + builds[j].structure);
+            if (from &lt; to) problems.push_back("structures " + pair + " both use " + bytes(from, to));
+            if (recording != BuildRecording::Batched) continue;       // one at a time, sharing is the plan
+            const VkDeviceSize sfrom = std::max(plan.scratchOffsets[i], plan.scratchOffsets[j]);
+            const VkDeviceSize sto = std::min(plan.scratchOffsets[i] + builds[i].buildScratch, plan.scratchOffsets[j] + builds[j].buildScratch);
+            if (sfrom &lt; sto) problems.push_back("scratch regions " + pair + " both use " + bytes(sfrom, sto) + " in one build command");
+        }
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An alignment of 0 is taken as 1</span>
+<span class="ok">  ok        A correct plan validates clean, batched or not</span>
+<span class="ok">  ok        A shared-scratch plan used for a batched build is reported</span>
+<span class="ok">  ok        A structure at an offset that is not a multiple of 256 is reported</span>
+<span class="ok">  ok        Overlapping structures and a buffer too small are reported</span>
+<span class="ok">  ok        Scratch too small, or misaligned, is reported</span>
+<span class="ok">  ok        Ranges that only meet share no byte</span>
+<span class="ok">  ok        Every problem is said, each build's first, then the pairs</span>
+<span class="ok">  ok        A plan that does not cover every build is reported, and nothing else</span>
+<span class="ok">  ok        No builds, no memory</span>
+<span class="ok">  ok        On the GPU: three structures in one buffer, built in one command, as the plan places them</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Building in one call</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Building in one call">
+<h3><span class="num">Step 10</span>Building in one call</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>~AccelerationStructure();   AccelerationStructure(AccelerationStructure&amp;&amp; other) noexcept;   AccelerationStructure&amp; operator=(AccelerationStructure&amp;&amp; other) noexcept;   Core::Result&lt;AccelerationStructure&gt; Build(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, Commands::CommandPool&amp; pool, const Devices::DeviceFunctions&amp; functions, VkAccelerationStructureTypeKHR type, std::span&lt;const VkAccelerationStructureGeometryKHR&gt; geometries, std::span&lt;const VkAccelerationStructureBuildRangeInfoKHR&gt; ranges, VkBuildAccelerationStructureFlagsKHR flags, const std::string&amp; debugName);   Core::Result&lt;AccelerationStructure&gt; BuildBottomLevel(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, Commands::CommandPool&amp; pool, const Devices::DeviceFunctions&amp; functions, std::span&lt;const BlasGeometry&gt; geometries, std::string debugName = {});   Core::Result&lt;AccelerationStructure&gt; BuildTopLevel(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, Commands::CommandPool&amp; pool, const Devices::DeviceFunctions&amp; functions, std::span&lt;const VkAccelerationStructureInstanceKHR&gt; instances, std::string debugName = {});</code></div>
+<p class="part-of-step">The job</p><p><code>AsBuild.hpp</code> (given) declares <code>AccelerationStructure</code>: one acceleration structure and the buffer it lives in, owned
+together, with its handle, its device address, its type and its size. Write its destructor and its two moves. Then
+<code>Build</code>, which builds one structure of a given type from geometries and their ranges, one range each, and waits until
+the GPU has built it; and two short functions on top of it: <code>BuildBottomLevel</code>, a bottom level from
+<code>DescribeTriangles</code>' results, and <code>BuildTopLevel</code>, a top level from <code>MakeInstance</code>'s records. Each returns the
+structure, or an error: <code>NotSupported</code> when the device lacks the extension's build functions, <code>InvalidArgument</code> when
+there is nothing to build, each logged once; a buffer or the submission that fails comes back with its own error. They
+go in the new <code>AsBuild.cpp</code>. The allocator must give device addresses (Lesson 11's <code>SetDeviceAddresses</code>).</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A structure and its buffer, owned together.</strong> A structure lives inside a buffer's memory (Step 1), so it must go
+   before its buffer does. The class holds both: its destructor destroys the structure, through the destroy function
+   it kept from the device's functions, and the buffer, a member, frees itself afterwards, as members do once the
+   destructor's body has run. The two moves take the handle and the address and leave null and 0 behind, so exactly
+   one object ever destroys a structure: <a href="15-buffers-and-staging.html#step-14">Lesson 15</a>'s <code>Buffer</code> moves the same way (Step 14).
+   <code>Build</code> is the class's friend, the one function that fills it.</li>
+<li><strong>Can this device build at all?</strong> The build functions belong to an extension: on a device made without
+   <code>VK_KHR_acceleration_structure</code>, the <code>DeviceFunctions</code> the caller passes holds null for them, and calling one would
+   crash. <code>Require</code> (<a href="10-error-handling.html#step-38">Lesson 10</a>, Step 38) gives success when a function was loaded, or a <code>NotSupported</code>
+   error, and logs nothing: the caller decides. <code>Build</code> decides it is a failure, and asks this before anything else,
+   since without the extension nothing else matters: a test refuses an empty bottom level on such a device, and expects
+   <code>NotSupported</code>.</li>
+<li><strong>Is there anything to build?</strong> No geometry, or not one range for each geometry: <code>InvalidArgument</code>. Each refusal is
+   logged once, in the category <code>AccelerationStructure</code>: one small helper makes the <code>Error</code> from a code and a sentence,
+   writes it with <code>LogError()</code> and a <code>LogCategoryName</code> (<a href="05-instance.html#step-14">Lesson 05</a>, Step 14; an error into the log,
+   <a href="10-error-handling.html#step-16">Lesson 10</a>, Step 16), and returns it.</li>
+<li><strong>Ask the sizes.</strong> <code>vkGetAccelerationStructureBuildSizesKHR</code>, given the build's description (its type, its flags,
+   the mode "build", the geometries) and each range's primitive count, gives the structure's size and the build's
+   scratch size, as <a href="115-blas-and-tlas.html#step-11">Lesson 115</a>'s App A asked them by hand (Step 11).</li>
+<li><strong>The structure, in a buffer of its own.</strong> <code>BufferBuilder</code> (<a href="15-buffers-and-staging.html#step-10">Lesson 15</a>, Step 10; its <code>Build</code>, Step 14,
+   gives a <code>Buffer</code> or an error) makes a device-local buffer of exactly the structure's size. Its usage says what it
+   is for: acceleration-structure storage, because a structure may only be placed in such a buffer, and a shader
+   device address, because asking the structure's address needs it. <code>vkCreateAccelerationStructureKHR</code> places the
+   structure at offset 0. A name, when one is given, goes on it with <code>SetObjectName</code> (<a href="15-buffers-and-staging.html#step-11">Lesson 15</a>, Step 11).</li>
+<li><strong>Scratch, at an aligned address.</strong> A second buffer, for storage and with a device address, of the build's scratch
+   size plus the device's <code>minAccelerationStructureScratchOffsetAlignment</code> (read with <code>vkGetPhysicalDeviceProperties2</code>,
+   0 taken as 1). Its address comes from <code>DeviceAddress</code> (<a href="15-buffers-and-staging.html#step-18">Lesson 15</a>, Step 18: the address, or an error),
+   rounded up with your <code>AlignUp</code> (<a href="114-acceleration-structure-basics.html#step-10">Lesson 114</a>, Step 10): the extra bytes are the room that rounding up
+   may take. The scratch is needed only while the build runs, so it is a local of <code>Build</code>, freed when it returns,
+   after the wait.</li>
+<li><strong>One submission, waited for: barrier, build, barrier.</strong> <code>ImmediateSubmit</code>
+   (<a href="15-buffers-and-staging.html#step-16">Lesson 15</a>, Step 16) records with the function it is given, submits, and waits for the GPU,
+   or returns an error. Inside, the build sits between two barriers made by <code>RecordMemoryBarrier</code>
+   (<a href="26-images-and-layouts.html#step-25">Lesson 26</a>, Step 25).
+   The build itself is one description, and a pointer to its ranges.
+   The barrier after it goes from this build's writes to the structure reads of every later command: a top level built
+   from this structure, a shader that traces. Waiting on a fence does not make the GPU's writes visible to later GPU
+   work (Lesson 115, Step 11: a fence signal's "second access scope is empty"), so this barrier is needed, waited for
+   or not.
+   The barrier before it goes from earlier builds' structure writes to this build's reads, both at the build stage. A
+   top level reads its bottom levels while it builds. Bottom levels made by <code>Build</code> are already covered, by the
+   barrier each of their own builds ended with; the barrier before is for a bottom level that other code built and
+   put no barrier after, such as an app's own build command.
+   It names reads only, where Step 1's barrier between builds that share a scratch region names reads and writes:
+   every <code>Build</code> has a scratch buffer of its own, so no build here touches another's scratch.</li>
+<li><strong>The address last.</strong> <code>vkGetAccelerationStructureDeviceAddressKHR</code> gives the address an <span class="no-term">instance</span> record points
+   at: the <code>blas</code> of <code>MakeInstance</code> (<a href="114-acceleration-structure-basics.html#step-9">Lesson 114</a>, Step 9).</li>
+<li><strong>The bottom level: the geometries as they come.</strong> <code>BuildBottomLevel</code> copies each <code>BlasGeometry</code>
+   (<code>DescribeTriangles</code>' result, <a href="114-acceleration-structure-basics.html#step-8">Lesson 114</a>, Step 8) into a list of geometries and a list of ranges, and
+   builds a bottom level of them, for fast tracing: a structure is traced many times for each time it is built.</li>
+<li><strong>The top level: the records in a buffer first.</strong> A top level reads its <span class="no-term">instance</span> records from device memory.
+    No records: <code>InvalidArgument</code>, logged, before anything else. Otherwise a host-visible buffer, made for build input
+    and with a device address, 15 bytes larger than the records, which go at its first address that is a multiple of
+    16, written by <code>Write</code> (<a href="15-buffers-and-staging.html#step-15">Lesson 15</a>, Step 15) at that offset: <span class="no-term">instance</span> data must start on a multiple
+    of 16, and a buffer's address need not be one (on your AMD RX 9070 XT, the records' buffers of three apps of
+    Lessons 115 and 116 were not, and those apps stopped; they now do the same as this). One geometry of type "<span class="no-term">instances</span>" points
+    there, its range counts the records, and the build is a top level, for fast tracing.</li>
+</ol>
+<div class="fig"><!-- diagram:l118-build -->
+<svg viewBox="0 0 760 642" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l118-build" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="400" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="220.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Build: one structure of a type, from geometries and ranges</text>
+  <line x1="220.0" y1="46" x2="220.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <rect x="20" y="80" width="400" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="220.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the build functions missing?</text>
+  <text x="220.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">Require (Lesson 10) says so</text>
+  <line x1="220.0" y1="128" x2="220.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <text x="228.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="88.0" width="250" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="108.3" text-anchor="middle" font-size="12" fill="#742A2A">NotSupported, logged once</text>
+  <line x1="420" y1="104.0" x2="498" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <text x="456.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="162" width="400" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="220.0" y="182.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">nothing to build?</text>
+  <text x="220.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">no geometry, or not one range each</text>
+  <line x1="220.0" y1="210" x2="220.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <text x="228.0" y="231.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="170.0" width="250" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="190.3" text-anchor="middle" font-size="12" fill="#742A2A">InvalidArgument, logged once</text>
+  <line x1="420" y1="186.0" x2="498" y2="186.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <text x="456.0" y="180.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="244" width="400" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="220.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">the sizes</text>
+  <text x="220.0" y="280.3" text-anchor="middle" font-size="12" fill="#1A365D">the structure&#x27;s bytes, the build&#x27;s scratch bytes</text>
+  <line x1="220.0" y1="292" x2="220.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <rect x="20" y="326" width="400" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="220.0" y="346.3" text-anchor="middle" font-size="12" fill="#1A365D">the structure</text>
+  <text x="220.0" y="362.3" text-anchor="middle" font-size="12" fill="#1A365D">a buffer of exactly its size, the structure at 0</text>
+  <line x1="220.0" y1="374" x2="220.0" y2="406" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <rect x="20" y="408" width="400" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="220.0" y="428.3" text-anchor="middle" font-size="12" fill="#1A365D">the scratch</text>
+  <text x="220.0" y="444.3" text-anchor="middle" font-size="12" fill="#1A365D">its size plus the alignment; its address rounded up</text>
+  <line x1="220.0" y1="456" x2="220.0" y2="488" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <rect x="20" y="490" width="400" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="220.0" y="510.3" text-anchor="middle" font-size="12" fill="#1A365D">one submission, waited for</text>
+  <text x="220.0" y="526.3" text-anchor="middle" font-size="12" fill="#1A365D">barrier, build, barrier</text>
+  <line x1="220.0" y1="538" x2="220.0" y2="570" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l118-build)"/>
+  <rect x="20" y="572" width="400" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="220.0" y="592.3" text-anchor="middle" font-size="12" fill="#1C4532">the address asked; the structure returned</text>
+  <text x="380.0" y="630" text-anchor="middle" font-size="12" fill="#2D3748">A buffer or the submission that fails: its error, as it is. The structure refused: VulkanCallFailed, logged.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>AsBuild.cpp</code>, inside the RayTracing module's namespace, an unnamed namespace with two <span class="no-term">helpers</span>. The first takes an
+   error code and a sentence, makes an <code>Error</code> of them, logs it with <code>LogError()</code> in the category
+   <code>"AccelerationStructure"</code>, and returns it. The second chains the acceleration structure properties into
+   <code>vkGetPhysicalDeviceProperties2</code> for a physical device, and returns its minimum scratch offset alignment.</li>
+<li>The destructor: when the handle is not null and a destroy function was kept, call it with the device and the
+   handle.</li>
+<li>The move constructor: copy the device, the destroy function, the type and the size; take the handle and the address
+   with <code>std::exchange</code>, leaving <code>VK_NULL_HANDLE</code> and <code>0u</code> behind; move the buffer. The move assignment, unless the
+   object is assigned to itself: first destroy its own structure as the destructor does, then the same.</li>
+<li><code>Build</code>: when <code>Require()</code> on the functions fails for <code>"vkCmdBuildAccelerationStructuresKHR"</code>, return the first
+   helper's <code>NotSupported</code>. When there are no geometries, or not as many ranges as geometries, its <code>InvalidArgument</code>.</li>
+<li>Describe the build in a <code>VkAccelerationStructureBuildGeometryInfoKHR</code>: its structure type, the type, the flags, the
+   mode <code>VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR</code>, the geometries and their count. Gather the ranges' primitive
+   counts into a list, and ask <code>vkGetAccelerationStructureBuildSizesKHR</code>, through the functions, for
+   <code>VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR</code>.</li>
+<li>Make the storage buffer with <code>BufferBuilder</code>: the structure's size, the usages
+   <code>VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR</code> and <code>VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT</code>,
+   <code>MemoryUsage::DeviceLocal</code>, the debug name. If it fails, return its error; otherwise keep it in a new
+   <code>AccelerationStructure</code>.</li>
+<li>Create the structure on that buffer with <code>vkCreateAccelerationStructureKHR</code>: the buffer, the structure's size, the
+   type. If that fails, return a <code>VulkanCallFailed</code> error naming the call, with its result, logged. Then keep the
+   device, the destroy function, the type and the size, and name the structure with <code>SetObjectName()</code> when a name was
+   given.</li>
+<li>Make the scratch buffer: the scratch size plus the alignment (the second helper's, at least <code>1u</code>), the usages
+   <code>VK_BUFFER_USAGE_STORAGE_BUFFER_BIT</code> and <code>VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT</code>, device-local; ask its
+   <code>DeviceAddress()</code>. Either failing, return its error. Give the description the structure as its destination and, as
+   its scratch address, <code>AlignUp()</code> of the buffer's address to the alignment.</li>
+<li>Call <code>ImmediateSubmit()</code> with a function that records: a memory barrier from
+   <code>VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR</code> with <code>VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR</code>
+   to the same stage with <code>VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR</code>; <code>vkCmdBuildAccelerationStructuresKHR</code>
+   with the one description and a pointer to the first range; a memory barrier from the build stage's structure writes
+   to <code>VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT</code> with structure reads. If the submission fails, return its error.</li>
+<li>Ask <code>vkGetAccelerationStructureDeviceAddressKHR</code> for the structure's address, keep it, and return the structure.</li>
+<li><code>BuildBottomLevel</code>: copy each geometry's geometry and range into two lists, and return what <code>Build()</code> gives for
+    them with <code>VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR</code>, <code>VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR</code>
+    and the name.</li>
+<li><code>BuildTopLevel</code>: with no records, return the first helper's <code>InvalidArgument</code>. Make a host-visible buffer of the
+    records' bytes plus <code>15u</code>, the usages <code>VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR</code> and
+    <code>VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT</code>; ask its address; round that up to a multiple of <code>16u</code> with <code>AlignUp()</code>;
+    <code>Write()</code> the records at the distance between the two addresses. Anything failing, return its error.</li>
+<li>Describe one geometry: its structure type, the geometry type <code>VK_GEOMETRY_TYPE_INSTANCES_KHR</code>, its <span class="no-term">instances</span> data's
+    structure type, and the rounded address as the data; and one range whose primitive count is the number of
+    records. Return what <code>Build()</code> gives for them with <code>VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR</code>, for fast
+    tracing, and the name.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>The class</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the destructor destroys the structure, when there is one</strong></td><td style="padding:4px 8px">a structure never destroyed is still alive when its device is destroyed: "All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device" (<code>VUID-vkDestroyDevice-device-05137</code>, in the 1.4.357 registry). The GPU test fails on any validation error. The structure never destroyed (<a href="renders/118/mutations.out"><code>renders/mutations.out</code></a>, "10 class: the structure never destroyed"; the whole output of each changed run is kept in <a href="renders/118/mutkeep/"><code>renders/mutkeep/</code></a>, in a file named after the change, here <code>10_class_the_structure_never_destroyed.txt</code>, and every layer report quoted in these rules is from the file of the change named beside it): at the device's end the layer 1.4.357 reported "has 3 leaked objects that have not been destroyed", the test's three structures, and the test failed.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the moves leave <code>VK_NULL_HANDLE</code> and 0 behind</strong></td><td style="padding:4px 8px">otherwise two objects destroy one structure. <code>Build</code> returns its object by moving it, so the first destruction would come before the caller ever used it; the GPU test also moves the top level once and traces with the moved one. A move constructor that leaves the handle behind: "10 class: a move leaves the handle behind". No test assigns one structure to another, so the move assignment is checked only by reading it ("10 class: a move assignment leaves the handle behind (passes)").</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>The refusals</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the extension's build functions are asked first: missing, <code>NotSupported</code>, logged once</strong></td><td style="padding:4px 8px">the header's "What must hold". The second test calls <code>BuildBottomLevel</code> with no geometries on a device without the extension, and expects <code>NotSupported</code>: "10 build: the functions never asked".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no geometry, or not one range for each geometry: <code>InvalidArgument</code>, logged once</strong></td><td style="padding:4px 8px">the header. No test builds with the functions present and nothing to build, so this is checked only by reading it ("10 build: no geometries accepted (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each refusal is logged once, in the category <code>AccelerationStructure</code></strong></td><td style="padding:4px 8px">the header: "logged once (category AccelerationStructure)". The second test makes two refusals and expects exactly two log records: a refusal not logged is caught ("10 build: a refusal not logged"). The category itself is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>BuildTopLevel</code> with no records: <code>InvalidArgument</code>, logged once, before <code>Build</code> asks anything</strong></td><td style="padding:4px 8px">the header: "No <span class="no-term">instances</span> is InvalidArgument, logged". The second test calls it on a device without the extension and expects <code>InvalidArgument</code>, which only this order gives: "10 top: no <span class="no-term">instances</span> not refused".</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>The build</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the sizes are asked with each range's primitive count</strong></td><td style="padding:4px 8px">the header. A structure made for fewer primitives than are built is too small for its build ("10 build: sizes for one primitive"): the layer 1.4.357 reported that <code>dstAccelerationStructure</code> "was created with size (152), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (208)", and that the scratch range "has no buffer(s) associated that are valid": the scratch buffer was sized by the same one-primitive query, so it is too small too ("The scratch size (41256) does not fit in any buffer"; <code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-12258</code>, in the 1.4.357 registry; 1.3.275's has no such rule). Both reports are on <code>vkCmdBuildAccelerationStructuresKHR</code>, and the tests' messenger returns <code>VK_TRUE</code>, so the layer skipped that call: no build ran, and the ray query hit nothing.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the structure's buffer is exactly the structure's size, with acceleration-structure storage and shader device address usage; the structure at offset 0</strong></td><td style="padding:4px 8px">the header. "buffer must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR usage flag set" (<code>VUID-VkAccelerationStructureCreateInfoKHR-buffer-03614</code>, in the 1.4.357 registry); asking its address needs the device-address usage (<code>VUID-vkGetAccelerationStructureDeviceAddressKHR-pInfo-09542</code>, in the 1.4.357 registry; 1.3.275's has no such rule). The storage usage left out ("10 build: storage without structure usage"): the layer 1.4.357 reported <code>vkCreateAccelerationStructureKHR</code>, and the tests' messenger returns <code>VK_TRUE</code>, so the layer stopped the call: it returned <code>VK_ERROR_VALIDATION_FAILED</code>, no structure was made, and <code>BuildBottomLevel</code> failed with "vkCreateAccelerationStructureKHR". That run's log also holds the error <code>Build</code> made, "VulkanCallFailed: vkCreateAccelerationStructureKHR -&gt; VK_ERROR_VALIDATION_FAILED", in the category AccelerationStructure; no test expects this failure or its log line, so the error's code and its logging are checked only by reading it. The device-address usage left out ("10 build: storage without device-address usage"): the layer 1.4.357 reported <code>vkGetAccelerationStructureDeviceAddressKHR</code> and, with the tests' messenger, skipped it, so the address came back 0, and the GPU test's check that it is not 0 failed. The buffer being exactly the structure's size, and the structure at offset 0, have no change of their own: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the scratch buffer has storage-buffer and shader device address usage, and is the scratch size plus the alignment</strong></td><td style="padding:4px 8px">the header. The scratch address must come from a buffer made with <code>VK_BUFFER_USAGE_STORAGE_BUFFER_BIT</code> (<code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-12261</code> in 1.4.357; <code>pInfos-03674</code> in 1.3.275). The storage usage left out ("10 build: scratch without storage usage"): the layer 1.4.357 reported that <code>pInfos[0].scratchData.deviceAddress</code> "has no buffer(s) associated that are valid", once for each of the test's three builds, on <code>vkCmdBuildAccelerationStructuresKHR</code>; the tests' messenger returns <code>VK_TRUE</code>, so the layer skipped each build, and the ray query hit nothing. The buffer made of the scratch size alone ("10 build: scratch buffer without the extra alignment (passes)"): every test passes, and the layer 1.4.357 reported nothing. On the course's GPU the alignment is 8 and the buffers' addresses were already multiples of it (the next rule's change, the address not rounded, drew no report either), so rounding up took none of the extra room; on a GPU where it does, the scratch would run past a buffer made without it. Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the scratch address is the buffer's address rounded up to the alignment with <code>AlignUp</code></strong></td><td style="padding:4px 8px">the header; "its scratchData.deviceAddress member must be a multiple of" the alignment (<code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710</code>), and Lesson 114, Step 5 measured the layer reporting it. The address not rounded ("10 build: scratch address not aligned"): every test passes, and the layer 1.4.357 reported nothing. No test here can see it on the course's GPU, whose alignment is 8; the specification allows one as large as 256 (Lesson 114, Step 5). Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one <code>ImmediateSubmit</code>: a barrier from build-stage structure writes to build-stage structure reads, the build, then a barrier from build-stage structure writes to structure reads at every stage</strong></td><td style="padding:4px 8px">the header. The barrier after the build makes its writes visible to whatever reads the structure next, a top level built from it or a shader that traces; a fence does not (Station 7). The barrier before it does the same for a bottom level that other code built with no barrier after; for bottom levels <code>Build</code> made, their own second barrier has already done it. Both barriers left out ("10 build: no barriers"): every test passes, and the layer 1.4.357, its synchronization checks on in the GPU test, reported nothing, as Lesson 115 measured for its app's barrier (Step 11). No test can see it: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the structure's address is asked with <code>vkGetAccelerationStructureDeviceAddressKHR</code> and kept</strong></td><td style="padding:4px 8px">the header calls <code>Address()</code> "What an instance's blas and a shader's acceleration-structure descriptor point at". The GPU test requires an address that is not 0 and puts each bottom level's in its <span class="no-term">instances</span>: "10 build: the address never asked".</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>The two levels</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>BuildBottomLevel</code> builds a bottom level, for fast tracing, from each geometry's geometry and range</strong></td><td style="padding:4px 8px">the header: "built for fast tracing (PREFER_FAST_TRACE)". Built as a top level ("10 bottom: built as a top level"): the layer 1.4.357 reported at the sizes query "If type is VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, the geometryType member of elements of either pGeometries or ppGeometries must be VK_GEOMETRY_TYPE_INSTANCES_KHR" (<code>VUID-VkAccelerationStructureBuildGeometryInfoKHR-type-03789</code>); the tests' messenger returns <code>VK_TRUE</code>, so the layer skipped the sizes query and the sizes stayed 0; the structure's buffer was then asked for 0 bytes, the framework's assertion "a buffer of 0 bytes" ended the run, and the test crashed: "the run stopped at the crash". (That run had 22 tests, this lesson's 18 and four of the test framework's own, and printed "16 of 22 passing.   5 not run"; <code>TestEngine.bat 118</code> runs 18.) Fast build in place of fast trace builds a right structure that is slower to trace, and no test measures speed: checked only by reading it ("10 bottom: built for a fast build (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the records go in a host-visible buffer with build-input and shader device address usage</strong></td><td style="padding:4px 8px">the header; every buffer a build reads by address "must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set" (<code>VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673</code>, in the 1.4.357 registry's wording). Left out ("10 top: <span class="no-term">instances</span> without build-input usage"): the layer 1.4.357 reported that <code>pInfos[0].pGeometries[0].geometry.instances.data.deviceAddress</code> "has no buffer(s) associated that are valid", on <code>vkCmdBuildAccelerationStructuresKHR</code>; the tests' messenger returns <code>VK_TRUE</code>, so the layer skipped that call: the top level was never built, and the ray query hit nothing.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the records start at a multiple of 16, in a buffer made 15 bytes larger</strong></td><td style="padding:4px 8px">the header; the <span class="no-term">instance</span> data's address "must be aligned to 16 bytes" (<code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03715</code>). Written at the buffer's own address instead ("10 top: <span class="no-term">instances</span> not at a multiple of 16"): every test passes, and the layer 1.4.357 reported nothing. No test here can see it on the course's GPU; another GPU's buffer addresses need not be multiples of 16, and on your AMD RX 9070 XT three apps' records' buffers were not. Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one geometry of type <code>VK_GEOMETRY_TYPE_INSTANCES_KHR</code> at that address, its range's primitive count the number of records, built as a top level for fast tracing</strong></td><td style="padding:4px 8px">the header: "the one geometry is of type <span class="no-term">INSTANCES</span>, its range's primitiveCount the number of <span class="no-term">instances</span>". The GPU test traces three <span class="no-term">instances</span> and checks a pixel on each: counting one, "10 top: one <span class="no-term">instance</span> counted".</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its <span class="no-term">instances</span> are</span></li><li><span class="no-term">A build without the extension, or without <span class="no-term">instances</span>, is refused, and says why</span></li></ul><p>Both tests need a GPU; the first also needs ray queries, and on a GPU without them it is skipped, and says why. It runs on the course's GPU, and is expected to pass here, with the validation layer and its synchronization checks on.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The handle and the address move with <code>std::exchange(other.structure_, VK_NULL_HANDLE)</code>, and the buffer, a
+<code>std::optional&lt;Resources::Buffer&gt;</code>, with <code>std::move</code>. A builder's calls chain: <code>BufferBuilder().SetSize(...)</code>, then
+<code>.AddUsage(...)</code>, <code>.SetMemory(...)</code>, <code>.Build(device, allocator)</code>. The properties come back through a
+<code>VkPhysicalDeviceProperties2</code> whose <code>pNext</code> points at a <code>VkPhysicalDeviceAccelerationStructurePropertiesKHR</code>.
+<code>vkCmdBuildAccelerationStructuresKHR</code> takes an array of pointers to range arrays, one for each description: for one
+description, the address of a pointer to the first range. <code>std::as_bytes</code> turns the span of records into the bytes
+<code>Write</code> takes; <code>size_bytes()</code> is how many there are.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Refuse(code, sentence):           (unnamed namespace)
+    error = Error{code, sentence}
+    log it: LogError, category &quot;AccelerationStructure&quot;
+    return error
+
+~AccelerationStructure:  if structure and destroy: destroy it
+move:   copy device, destroy, type, size; move buffer;
+        structure, address = exchange with null, 0
+        (assignment: not to itself; destroy own first)
+
+Build(device, allocator, pool, functions, type, geometries,
+      ranges, flags, name):
+    functions lack vkCmdBuildAccelerationStructuresKHR -&gt;
+        Refuse(NotSupported, ...)
+    no geometries, or counts differ -&gt; Refuse(InvalidArgument, ...)
+    info = {type, flags, mode BUILD, geometries}
+    sizes = BuildSizes(DEVICE, info, each range&#x27;s primitiveCount)
+    storage = buffer(structure size, AS_STORAGE | DEVICE_ADDRESS,
+                     device-local, name)          failed -&gt; its error
+    structure = Create(storage, size, type)       failed -&gt; logged
+    keep device, destroy, type, size; name it if named
+    align = max(scratch alignment, 1)
+    scratch = buffer(scratch size + align,
+                     STORAGE_BUFFER | DEVICE_ADDRESS)  failed -&gt; error
+    info.dst = structure
+    info.scratch = AlignUp(scratch&#x27;s address, align)
+    ImmediateSubmit:
+        barrier BUILD/AS_WRITE -&gt; BUILD/AS_READ
+        build(info, &amp;ranges)
+        barrier BUILD/AS_WRITE -&gt; ALL_COMMANDS/AS_READ
+    failed -&gt; its error
+    address = the structure&#x27;s device address
+    return it
+
+BuildBottomLevel(..., geometries, name):
+    the geometries&#x27; geometry and range, in two lists
+    return Build(..., BOTTOM_LEVEL, lists, PREFER_FAST_TRACE, name)
+
+BuildTopLevel(..., instances, name):
+    none -&gt; Refuse(InvalidArgument, ...)
+    input = host buffer(bytes + 15, BUILD_INPUT_READ_ONLY |
+                        DEVICE_ADDRESS)
+    at = AlignUp(input&#x27;s address, 16)
+    write the records at at - input&#x27;s address
+    geometry: INSTANCES, data at;  range: count = instances
+    return Build(..., TOP_LEVEL, geometry, range,
+                 PREFER_FAST_TRACE, name)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/AsBuild.cpp</code></p><pre><code>namespace
+{
+Error Refuse(ErrorCode code, std::string detail)
+{
+    Error error{code, std::move(detail)};
+    LogError() &lt;&lt; LogCategoryName{"AccelerationStructure"} &lt;&lt; error &lt;&lt; End();
+    return error;
+}
+
+VkDeviceSize ScratchAlignment(VkPhysicalDevice gpu)
+{
+    VkPhysicalDeviceAccelerationStructurePropertiesKHR as{};
+    as.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+    VkPhysicalDeviceProperties2 properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties.pNext = &amp;as;
+    vkGetPhysicalDeviceProperties2(gpu, &amp;properties);
+    return as.minAccelerationStructureScratchOffsetAlignment;
+}
+} // namespace
+
+AccelerationStructure::~AccelerationStructure()
+{
+    if (structure_ != VK_NULL_HANDLE &amp;&amp; destroy_ != nullptr)
+        destroy_(device_, structure_, nullptr);           // the structure first; its buffer after, as members go
+}
+
+AccelerationStructure::AccelerationStructure(AccelerationStructure&amp;&amp; other) noexcept
+    : device_{other.device_}, destroy_{other.destroy_}, structure_{std::exchange(other.structure_, VK_NULL_HANDLE)},
+      buffer_{std::move(other.buffer_)}, address_{std::exchange(other.address_, 0u)}, type_{other.type_}, size_{other.size_}
+{
+}
+
+AccelerationStructure&amp; AccelerationStructure::operator=(AccelerationStructure&amp;&amp; other) noexcept
+{
+    if (this != &amp;other)
+    {
+        if (structure_ != VK_NULL_HANDLE &amp;&amp; destroy_ != nullptr)
+            destroy_(device_, structure_, nullptr);
+        device_ = other.device_;
+        destroy_ = other.destroy_;
+        structure_ = std::exchange(other.structure_, VK_NULL_HANDLE);
+        buffer_ = std::move(other.buffer_);
+        address_ = std::exchange(other.address_, 0u);
+        type_ = other.type_;
+        size_ = other.size_;
+    }
+    return *this;
+}
+
+Result&lt;AccelerationStructure&gt; Build(const Device&amp; device, MemoryAllocator&amp; allocator, CommandPool&amp; pool,
+                                    const DeviceFunctions&amp; functions, VkAccelerationStructureTypeKHR type,
+                                    std::span&lt;const VkAccelerationStructureGeometryKHR&gt; geometries,
+                                    std::span&lt;const VkAccelerationStructureBuildRangeInfoKHR&gt; ranges,
+                                    VkBuildAccelerationStructureFlagsKHR flags, const std::string&amp; debugName)
+{
+    if (!functions.Require("vkCmdBuildAccelerationStructuresKHR"))
+        return Refuse(ErrorCode::NotSupported, "building an acceleration structure needs VK_KHR_acceleration_structure enabled on the device");
+    if (geometries.empty() || geometries.size() != ranges.size())
+        return Refuse(ErrorCode::InvalidArgument, "an acceleration structure needs at least one geometry, and one range for each");
+    // The sizes.
+    VkAccelerationStructureBuildGeometryInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
+    info.type = type;
+    info.flags = flags;
+    info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    info.geometryCount = static_cast&lt;uint32_t&gt;(geometries.size());
+    info.pGeometries = geometries.data();
+    std::vector&lt;uint32_t&gt; counts;
+    for (const auto&amp; r : ranges) counts.push_back(r.primitiveCount);
+    VkAccelerationStructureBuildSizesInfoKHR sizes{};
+    sizes.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR;
+    functions.vkGetAccelerationStructureBuildSizesKHR(device.Handle(), VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &amp;info, counts.data(), &amp;sizes);
+    // The structure, in a buffer of its own.
+    AccelerationStructure out;
+    auto storage = BufferBuilder().SetSize(sizes.accelerationStructureSize)
+                       .AddUsage(VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
+                       .SetMemory(MemoryUsage::DeviceLocal).SetDebugName(debugName).Build(device, allocator);
+    if (!storage) return storage.GetError();
+    out.buffer_.emplace(std::move(storage).Value());
+    VkAccelerationStructureCreateInfoKHR create{};
+    create.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR;
+    create.buffer = out.buffer_-&gt;Handle();
+    create.size = sizes.accelerationStructureSize;
+    create.type = type;
+    if (const VkResult r = functions.vkCreateAccelerationStructureKHR(device.Handle(), &amp;create, nullptr, &amp;out.structure_); r != VK_SUCCESS)
+    {
+        Error error{ErrorCode::VulkanCallFailed, "vkCreateAccelerationStructureKHR", r};
+        LogError() &lt;&lt; LogCategoryName{"AccelerationStructure"} &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    out.device_ = device.Handle();
+    out.destroy_ = functions.vkDestroyAccelerationStructureKHR;
+    out.type_ = type;
+    out.size_ = sizes.accelerationStructureSize;
+    if (!debugName.empty())
+        device.SetObjectName(VK_OBJECT_TYPE_ACCELERATION_STRUCTURE_KHR, reinterpret_cast&lt;uint64_t&gt;(out.structure_), debugName);
+    // Scratch, its address aligned up.
+    const VkDeviceSize alignment = std::max&lt;VkDeviceSize&gt;(ScratchAlignment(device.PhysicalHandle()), 1u);
+    auto scratch = BufferBuilder().SetSize(sizes.buildScratchSize + alignment)
+                       .AddUsage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
+                       .SetMemory(MemoryUsage::DeviceLocal).Build(device, allocator);
+    if (!scratch) return scratch.GetError();
+    auto scratchAddress = scratch-&gt;DeviceAddress();
+    if (!scratchAddress) return scratchAddress.GetError();
+    info.dstAccelerationStructure = out.structure_;
+    info.scratchData.deviceAddress = AlignUp(*scratchAddress, alignment);
+    // The build, between two barriers, and the wait.
+    auto ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer cb) {
+        RecordMemoryBarrier(cb, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+                            VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR);
+        const VkAccelerationStructureBuildRangeInfoKHR* first = ranges.data();
+        functions.vkCmdBuildAccelerationStructuresKHR(cb, 1u, &amp;info, &amp;first);
+        RecordMemoryBarrier(cb, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+                            VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR);
+    });
+    if (!ran) return ran.GetError();
+    VkAccelerationStructureDeviceAddressInfoKHR where{};
+    where.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+    where.accelerationStructure = out.structure_;
+    out.address_ = functions.vkGetAccelerationStructureDeviceAddressKHR(device.Handle(), &amp;where);
+    return out;
+}
+
+Result&lt;AccelerationStructure&gt; BuildBottomLevel(const Device&amp; device, MemoryAllocator&amp; allocator, CommandPool&amp; pool,
+                                               const DeviceFunctions&amp; functions, std::span&lt;const BlasGeometry&gt; geometries,
+                                               std::string debugName)
+{
+    std::vector&lt;VkAccelerationStructureGeometryKHR&gt; parts;
+    std::vector&lt;VkAccelerationStructureBuildRangeInfoKHR&gt; ranges;
+    for (const BlasGeometry&amp; g : geometries)
+    {
+        parts.push_back(g.geometry);
+        ranges.push_back(g.range);
+    }
+    return Build(device, allocator, pool, functions, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, parts, ranges,
+                 VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR, debugName);
+}
+
+Result&lt;AccelerationStructure&gt; BuildTopLevel(const Device&amp; device, MemoryAllocator&amp; allocator, CommandPool&amp; pool,
+                                            const DeviceFunctions&amp; functions,
+                                            std::span&lt;const VkAccelerationStructureInstanceKHR&gt; instances, std::string debugName)
+{
+    if (instances.empty())
+        return Refuse(ErrorCode::InvalidArgument, "a top level needs at least one instance");
+    const VkDeviceSize bytes = instances.size_bytes();
+    auto input = BufferBuilder().SetSize(bytes + 15u)
+                     .AddUsage(VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
+                     .SetMemory(MemoryUsage::HostVisible).Build(device, allocator);
+    if (!input) return input.GetError();
+    auto address = input-&gt;DeviceAddress();
+    if (!address) return address.GetError();
+    const VkDeviceAddress aligned = AlignUp(*address, 16u);                       // instances start on a multiple of 16
+    if (auto written = input-&gt;Write(std::as_bytes(instances), aligned - *address); !written) return written.GetError();
+    VkAccelerationStructureGeometryKHR geometry{};
+    geometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+    geometry.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
+    geometry.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
+    geometry.geometry.instances.data.deviceAddress = aligned;
+    VkAccelerationStructureBuildRangeInfoKHR range{};
+    range.primitiveCount = static_cast&lt;uint32_t&gt;(instances.size());
+    return Build(device, allocator, pool, functions, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+                 std::span&lt;const VkAccelerationStructureGeometryKHR&gt;(&amp;geometry, 1u),
+                 std::span&lt;const VkAccelerationStructureBuildRangeInfoKHR&gt;(&amp;range, 1u),
+                 VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR, debugName);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>18 of 18 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 118 · AS memory management
+
+  18 of 18 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its <span class="no-term">instances</span> are</span></li><li><span class="no-term">A build without the extension, or without <span class="no-term">instances</span>, is refused, and says why</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 118)
+TestEngine.bat 118
+REM this lesson and every one before it
+TestEngine.bat 118 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Structures start at multiples of 256</td><td>Step 8</td><td>256</td></tr>
+<tr><td>The storage buffer ends where the last structure does</td><td>Step 8</td><td>the storage</td></tr>
+<tr><td>Batched builds get scratch regions of their own</td><td>Step 8</td><td>batched</td></tr>
+<tr><td>Scratch regions follow the device&#x27;s alignment</td><td>Step 8</td><td>the alignment</td></tr>
+<tr><td>Builds one at a time share one scratch region</td><td>Step 8</td><td>one at a time</td></tr>
+<tr><td>An alignment of 0 is taken as 1</td><td>Step 9</td><td>0 as 1</td></tr>
+<tr><td>A correct plan validates clean, batched or not</td><td>Step 9</td><td>clean</td></tr>
+<tr><td>A shared-scratch plan used for a batched build is reported</td><td>Step 9</td><td>shared scratch</td></tr>
+<tr><td>A structure at an offset that is not a multiple of 256 is reported</td><td>Step 9</td><td>the offset</td></tr>
+<tr><td>Overlapping structures and a buffer too small are reported</td><td>Step 9</td><td>overlap</td></tr>
+<tr><td>Scratch too small, or misaligned, is reported</td><td>Step 9</td><td>scratch</td></tr>
+<tr><td>Ranges that only meet share no byte</td><td>Step 9</td><td>meeting</td></tr>
+<tr><td>Every problem is said, each build&#x27;s first, then the pairs</td><td>Step 9</td><td>every problem</td></tr>
+<tr><td>A plan that does not cover every build is reported, and nothing else</td><td>Step 9</td><td>the counts</td></tr>
+<tr><td>No builds, no memory</td><td>Step 9</td><td>empty</td></tr>
+<tr><td>On the GPU: three structures in one buffer, built in one command, as the plan places them</td><td>Step 9</td><td>on the GPU</td></tr>
+<tr><td>BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its <span class="no-term">instances</span> are</td><td>Step 10</td><td>built in one call</td></tr>
+<tr><td>A build without the extension, or without <span class="no-term">instances</span>, is refused, and says why</td><td>Step 10</td><td>refused</td></tr>
+</table>
+<p><strong>Done when</strong> all 18 pass, and <code>TestEngine.bat 118 upto</code> passes too. Two need a GPU with ray queries, and a third a
+GPU; elsewhere they are skipped, and say why.</p>
+<p>Of 45 small changes to the reference implementation's code for this lesson, 38 were caught by these tests, one of them
+by a crash that ended the run. Seven were not: the four marked "(passes)", as expected, and three that break a rule no
+test can see on the course's GPU (the scratch address not rounded, no barriers, the <span class="no-term">instance</span> records not at a
+multiple of 16). Step 10's rules say each of the seven is checked only by reading it (<a href="renders/118/mutations.py"><code>renders/mutations.py</code></a>,
+<a href="renders/118/mutations.out"><code>renders/mutations.out</code></a>; each run's whole output is in <a href="renders/118/mutkeep/"><code>renders/mutkeep/</code></a>; all 45 were run together on 23 November).
+Those runs link this lesson's 18 tests with four of the test framework's own, so their counts are out of 22, and they
+ran with the validation layer 1.4.357 on lavapipe and the tests' messenger, which returns <code>VK_TRUE</code>: the layer skips
+each call it reports.</p>
+<div class="box"><span class="box-title">At work</span><p>A renderer suballocates its acceleration structures from a few large buffers, often one for the static scene and one
+that is rebuilt each frame, and batches the builds of a frame into one command with a scratch region each; the scratch
+buffer is sized for the largest batch and kept, since it is needed again every frame. Compacted structures, Lesson 116's,
+are copied into one buffer kept for compacted structures, packed by the same 256-byte rule. That is common practice,
+not measured here.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="119-the-ray-tracing-pipeline-builder.html">Lesson 119</a> is the ray tracing pipeline builder. Its warm-up is this lesson's fixit: a placement that
+  puts two structures in the same bytes.</li>
+<li><a href="120-ray-generation-and-miss-shaders.html#step-9">Lesson 120</a> is the first to call <code>BuildBottomLevel</code> and <code>BuildTopLevel</code>: its app builds its
+  scene with them (Step 9).</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="117-when-build-cost-dominates.html"><span class="arrow">←</span> 117. When build cost dominates</a>
+<a href="../reviews/chapter-5-1.html" class="next">Part 5 · Chapter 1 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,136 @@
+FIXES1 for Lesson 17 "SPIR-V reflection", answering REVIEW1 (8 November 2026). 22 findings: 22 fixed, 0 rejected.
+The suite grows from 32 to 37 tests; every count on the page follows the new simulation (7, 10, 15, 20, 22, 31, 37).
+
+Files changed
+- course: frg/tests/Test17Reflection.cpp (5 new tests, 6 extended), frg/tests/Test17Modules.hpp (fragment GLSL changed,
+  words regenerated with /tmp/bundle/generators/gen_test17_modules.py; --check afterwards: identical),
+  frg/include/frg/SpirvReflection.hpp (comments; HEADERS.md regenerated), sync_test_titles.py run.
+- bundle: lessons/17/lesson.md, diagrams.py, renders/make.sh (+ renders/iface/), renders/make.out, renders/words.out,
+  renders/mutations.py (new) and mutations.out (new), sim/ (rerun); engine_reference/refimpl.cpp: one message (below).
+
+1. E  "nothing reports it" for stage interfaces and layouts.
+   Measured: new renders/iface/iface.cpp (+ six shaders), run by make.sh on lavapipe with layer 1.3.275: vec3 written,
+   vec4 read -> VUID-RuntimeSpirv-OpEntryPoint-08743; an input with no output -> 08743; an unread output -> no message;
+   vec4 written, vec3 read -> VUID-RuntimeSpirv-maintenance4-06817 without maintenance4, nothing with it; a uniform
+   buffer against a storage-buffer layout -> VUID-VkGraphicsPipelineCreateInfo-layout-07990; every pipeline VK_SUCCESS
+   (make.out 102-137). Step 1: "nothing reports it" kept only for the C++ struct against the GLSL block; for the rest
+   the layer (Lesson 05) reports it when on, the pipeline is still created, the layer is off in a release build, and
+   reflection answers with the layer off and before any pipeline exists. Step 7 shows the three terminal blocks.
+   Step 15 why: "compile on both sides, and the pipeline is created. Only the validation layer, when it is on, says
+   so (VUID 08743, Step 7); without it the fourth component is undefined." Outcome box: "with the validation layer off
+   as well as on". Test texts (no-output and width tests) say the same; header ValidateStageInterface @details too.
+
+2. E  Step 14 "either check alone would do".
+   Rewritten: "no Location" is the only check that skips gl_PerVertex, and the BuiltIn check alone fails that test
+   (mutation "reflect: the BuiltIn check only": CAUGHT, 36 of 37); for a built-in variable of its own (gl_VertexIndex)
+   either would, by VUID-StandaloneSpirv-Location-04915; no test needs the BuiltIn check (mutation "the Location check
+   only": passes, 37 of 37 -- see mutations.out).
+
+3. E  Step 12 @write printed the recursive calls without depth.
+   Every call now as the code has it: SpirvSizeOf(facts, o[0], 0, depth + 1), ..., offset + SpirvSizeOf(facts, o[m],
+   stride, depth + 1). With finding 6's tests, each call written without depth + 1 now crashes a test (mutations
+   "the array element / matrix column / struct member asked at depth 0": CAUGHT, CRASHED, 16 of 37).
+
+4. G  runtime array of resources untested.
+   kFragment gains `layout(set = 2, binding = 0) uniform sampler2D all[];` indexed by `int(pc.b)` (a constant index
+   made glslang size it as all[1], measured; with a dynamic one it is OpTypeRuntimeArray and RuntimeDescriptorArray).
+   New test "A runtime array of resources is one binding with a count of 0": set 2, binding 0, COMBINED_IMAGE_SAMPLER,
+   count 0. Mutations "runtime array counted as 1" and "not unwrapped": CAUGHT.
+
+5. G  short instructions: only three cases tested.
+   The short-instruction test now gives every case one word too few (OpName 1, OpEntryPoint 3, LocalSize 5,
+   LocalSizeId 5, OpDecorate 2, OpMemberDecorate 4, OpConstant 3, OpVariable 2, a type 1) and checks every table and
+   stage/name/localSize unchanged. Mutations for OpEntryPoint, OpExecutionMode, OpExecutionModeId, OpMemberDecorate and
+   OpConstant length checks: all CAUGHT. Also run under ./TestEngine.sh 17 sanitize (ASan+UBSan) on the reference:
+   37 of 37. Step 11 why updated.
+
+6. G  depth limits not exercised.
+   "A type that contains itself" adds an array of itself and a matrix whose column is itself (0 each). New test
+   "A type several levels deep is sized all the way down": glslang's layout of struct A { vec4 colour; }; B { A a; };
+   C { B b; }; push block { float x; C c; } (offsets checked with glslangValidator: c at 16) as facts, expect 32; also
+   checked by reflecting the real compiled module in scratch: pushConstantSize 32. Mutation "a depth limit of 2":
+   CAUGHT. (A nested array of structs, the reviewer's example, is not used: glslang's ArrayStride hides the depth.)
+
+7. G  Step 15 gaps.
+   New test "Every input is checked, and each problem names its location": outputs {0:4, 1:3, 3:4}, inputs {0:4, 1:4,
+   2:4, 3:2}: exactly three problems, naming locations 1, 2, 3 in order. Mutations "only the first input",
+   "a wider output accepted", "the width message without its location": all CAUGHT. Step 15 why rows added.
+
+8. G  default set 0 untested.
+   glslang writes DescriptorSet 0 itself for GLSL without set = (measured: make.out 138-141, iface/noset.frag), and
+   VUID-StandaloneSpirv-UniformConstant-06677 requires the decoration, so a real module cannot test this. New test
+   "A resource with no set, or an array with no length, still gets a set and a count" on hand-made words: a sampler
+   with Binding and no DescriptorSet -> set 0. Mutation "set 7": CAUGHT. Step 14 why says all of this.
+
+9. G  inputs/outputs sort untested.
+   kFragment declares tint (1) before uv (0) and uses it first; glslang emits the OpVariables in that order
+   (spirv-dis: %11 tint before %27 uv). Mutation "inputs and outputs not sorted": CAUGHT. Step 14 why says so.
+
+10. G "1 if missing" defaults untested.
+   LocalSizeId test adds a module without the third constant -> {16, 8, 1}; the hand-made test of finding 8 has an
+   OpTypeArray whose length constant is missing -> count 1. Both mutations CAUGHT. Step 11 and Step 14 why rows.
+
+11. G 5341 not seen.
+   New test "Types are kept by result id, the acceleration structure among them" (float, vector, 5341 by opcode and
+   operands). Mutation CAUGHT.
+
+12. G output is Linux's.
+   Step 8, after its terminal blocks: from Linux; TestEngine.bat on Windows; MSVC's wording differs (size_t is not
+   unsigned long there) and was not checked here.
+
+13. G Step 11 had no figure of its own.
+   New figure factsall (diagrams.py) shown at the top of Step 11: every case with the words it must have, what it
+   writes (OpExecutionModeId, OpSpecConstant, MatrixStride, 5341 included), and the after-the-loop LocalSizeId box.
+   Rendered and looked at.
+
+14. G scalar component count untested.
+   kFragment adds `layout(location = 2) in float fade;`; the input test expects three inputs, fade with 1 component.
+   Mutation "a scalar counted as 4": CAUGHT. Step 14 why row.
+
+15. S "(Lesson 41, bindless ...)" -> "(Lessons 41 and 42, bindless)" (Step 14 why and the new test's text).
+
+16. S "locations and formats" -> "locations and widths from ReflectSpirv (from the widths it picks float formats)".
+
+17. S maintenance4: Step 7 "When the device enables the maintenance4 feature, core in Vulkan 1.3 but still a feature to
+   enable"; measured both ways (finding 1); header says the same.
+
+18. S "kept as 1": "kept, as 1 ... its value could be anything (0 passes every test too, measured) ... 1 reads as
+   present" (mutation "decoration with no literal kept as 0": passes).
+
+19. S kinds(): the last box drawn grey ('end' with col 'grey'). Rendered.
+
+20. S stream(): every word of an instruction its own cell, the first coloured, the rest grey; caption says so.
+
+21. S drift(): names and byte ranges in two left-aligned columns; "(new)" in red. Rendered: the ranges line up.
+
+22. S several entry points not listed as a limit.
+   Header "Not handled" and the At work box: the last entry point's stage and name are kept, and every resource and
+   interface variable of the module is reflected. Measured in scratch with a hand-assembled module (spirv-as, a vertex
+   and a fragment entry point, spirv-val valid): stage Fragment, name "fmain", outputs at locations 0 and 3 (both
+   entry points').
+
+Extra (not in the review)
+- Test17Reflection.cpp called opcode 1 "OpNop"; it is OpUndef (spirv.core.grammar.json: OpNop 0, OpUndef 1). The
+  zero-count tests now use OpNop 0; the well-formed stream uses OpNop (0), OpName (5) and OpCapability (17, 2 words)
+  so every opcode check differs from the default 0 except the deliberate one.
+- refimpl.cpp ValidateStageInterface said "no producing output"; it now says "an input with no output writing it",
+  as the answer and the page do (no test or fixit reads that text; verify_fixits 17b: ok).
+- make.out lines are all at most 86 characters.
+
+Mutations (renders/mutations.py, new; 36 mutations of refimpl.cpp, each a full ./TestEngine.sh 17): see
+renders/mutations.out: 30 CAUGHT, 6 pass. (Run in two parts on a loaded machine: one mutation hit the script's
+150-second limit, so the limit is now 600 s and it and the last six were run again with ONLY=...; the file holds one
+line per mutation, in the script's order.) Every mistake the page calls wrong is CAUGHT; the six marked (passes) are
+the harmless ones the review listed (message without word number, literal kept as 0, unknown model as Vertex, Sampled 0 as storage,
+the push size from the last block, the Location check only), and the page says why for each one it mentions.
+
+Checks run
+- TestEngine.sh 17 against the reference (bundle overlays + refimpl.cpp): 37 of 37; with "sanitize": 37 of 37.
+- simulate.py every, then run 17: 0, 7, 10, 15, 20, 22, 31, 37 of 37; final 37 of 37; upto exit 0. @terminal
+  sim/step-0.txt 70-84 -> 80-94.
+- make.sh three times: md5 identical, words.out empty, no line over 86; old ranges 1-14, 18-22, 41-58 unchanged;
+  new 103-125, 126-133, 134-137.
+- verify_fixits.sh 15a, 17a, 17b: ok.
+- bash lessonkit/build.sh 17: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 names flagged,
+  signatures all found; term links read: "layout" (pipeline/descriptor layouts) and "view"/"views" (span views) were
+  linked to image-layout/image-view and are now wrapped [[ ]]. Screenshots of Steps 1, 2, 7, 11, 15 and the figures.

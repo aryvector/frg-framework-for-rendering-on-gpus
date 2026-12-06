@@ -1,0 +1,41 @@
+Mistake: the near plane tested too, as if nothing nearer could be drawn
+Topic: Lesson 24
+--- a/Source/Belt.cpp
++++ b/Source/Belt.cpp
+@@ -139,6 +139,7 @@
+     const glm::mat4 rows = glm::transpose(viewProjection_);
+     frustum_.planes = {Plane(rows[3] + rows[0]), Plane(rows[3] - rows[0]), Plane(rows[3] + rows[1]),
+                        Plane(rows[3] - rows[1]), Plane(rows[3] - rows[2])};
++    frustum_.near = Plane(rows[2]);
+     return Ok();
+ }
+ 
+--- a/Source/Belt.hpp
++++ b/Source/Belt.hpp
+@@ -45,6 +45,7 @@
+     struct Frustum final
+     {
+         std::array<glm::vec4, 5> planes;   ///< left, right, top, bottom, far: xyz a normal pointing in, w a distance
++        glm::vec4 near;
+     };
+ 
+ private:
+--- a/Source/Shaders/cull.comp
++++ b/Source/Shaders/cull.comp
+@@ -51,6 +51,7 @@
+ layout(push_constant) uniform Frustum
+ {
+     vec4 planes[5];   // left, right, top, bottom, far: xyz the normal, pointing in; w the distance
++    vec4 near;
+ } frustum;
+ 
+ const uint kRocks = 512u;
+@@ -65,6 +66,8 @@
+     for (int p = 0; p < 5; ++p)
+         if (dot(frustum.planes[p].xyz, r.centre) + frustum.planes[p].w < -r.radius)
+             return;
++    if (dot(frustum.near.xyz, r.centre) + frustum.near.w < -r.radius)
++        return;
+     uint slot = atomicAdd(drawCount, 1u);
+     Shape s = shapes[r.shape];
+     commands[slot] = Command(s.indexCount, 1u, s.firstIndex, s.vertexOffset, rock);

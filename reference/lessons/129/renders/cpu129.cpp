@@ -1,0 +1,105 @@
+// Lesson 129's measurements on the CPU, in plain float: how far apart floats are at a few magnitudes; how often a
+// shadow ray re-hits the triangle it starts on, from the computed point with tmin 0.001 and from the engine's
+// OffsetRayOrigin with tmin 0; how far the offset lifts a coordinate, and so how far a scene may reach; the lift on
+// both sides of 1/32; and LargestMagnitudeFor's doubling with and without its stop at 1e30.
+// g++ -std=c++20 -O2 -I COURSE/frg/include -I COURSE/frg/src/RayTracing cpu129.cpp
+//     COURSE/frg/src/RayTracing/ShadowRays.cpp -o cpu129 && ./cpu129 > cpu.out
+// (the second -I is for the "Pch.hpp" of ShadowRays.cpp, the module's standard library). ShadowRays.cpp is the file of
+// Steps 8 to 10: cpu.out was printed with the course's answer to them, and yours should print the same.
+#include <RayTracing/ShadowRays.hpp>
+
+#include <bit>
+#include <cfenv>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <random>
+
+using namespace FRG::RayTracing;
+
+namespace
+{
+float Dot(Vec3 a, Vec3 b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 Sub(Vec3 a, Vec3 b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+Vec3 Cross(Vec3 a, Vec3 b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
+Vec3 Norm(Vec3 a) { const float l = std::sqrt(Dot(a, a)); return {a[0] / l, a[1] / l, a[2] / l}; }
+
+// A ray against a triangle in float, Moller and Trumbore's test: the distance along the ray, or -1 for a miss.
+float Hit(Vec3 o, Vec3 d, Vec3 a, Vec3 b, Vec3 c)
+{
+    const Vec3 e1 = Sub(b, a), e2 = Sub(c, a), p = Cross(d, e2);
+    const float det = Dot(e1, p);
+    if (std::fabs(det) < 1e-20f) return -1.0f;
+    const float inv = 1.0f / det;
+    const Vec3 t = Sub(o, a);
+    const float u = Dot(t, p) * inv;
+    if (u < 0.0f || u > 1.0f) return -1.0f;
+    const Vec3 q = Cross(t, e1);
+    const float v = Dot(d, q) * inv;
+    if (v < 0.0f || u + v > 1.0f) return -1.0f;
+    return Dot(e2, q) * inv;
+}
+
+// LargestMagnitudeFor's loop as Step 9 writes it, but without the stop at 1e30.
+float LargestWithoutStop(float gap)
+{
+    if (!(kOffsetFloatScale < gap)) return 0.0f;
+    float p = kOffsetOrigin;
+    while (OffsetLift(std::nextafter(2.0f * p, 0.0f)) < gap) p *= 2.0f;
+    return p;
+}
+} // namespace
+
+int main()
+{
+    std::printf("1. the spacing of floats, and 256 of them\n");
+    for (float m : {1.0f, 1024.0f, 16384.0f, 65536.0f})
+    {
+        const float step = std::nextafter(m, 2.0f * m) - m;
+        std::printf("    at %6.0f: one step %.9g, 256 steps %.9g\n", m, step, 256.0f * step);
+    }
+    std::printf("2. 20,000 shadow rays at each magnitude, leaving a random triangle about 1 across\n");
+    std::printf("   that lies near it; how many hit their own triangle again\n");
+    for (float mag : {1.0f, 1024.0f, 16384.0f, 65536.0f})
+    {
+        std::mt19937 rng(7u);
+        std::uniform_real_distribution<float> U(0.0f, 1.0f);
+        int rays = 0, naive = 0, offset = 0;
+        while (rays < 20000)
+        {
+            const Vec3 a{mag * (0.5f + U(rng)), mag * (0.5f + U(rng)), mag * (0.5f + U(rng))};
+            const Vec3 b{a[0] + 1.0f, a[1] + 0.3f * U(rng), a[2] + 0.3f * U(rng)};
+            const Vec3 c{a[0] + 0.3f * U(rng), a[1] + 1.0f, a[2] + 0.3f * U(rng)};
+            const Vec3 e1 = Sub(b, a), e2 = Sub(c, a), n = Norm(Cross(e1, e2));
+            float s = U(rng), t = U(rng);
+            if (s + t > 1.0f) { s = 1.0f - s; t = 1.0f - t; }
+            const Vec3 p{a[0] + s * e1[0] + t * e2[0], a[1] + s * e1[1] + t * e2[1], a[2] + s * e1[2] + t * e2[2]};
+            Vec3 d = Norm({U(rng) - 0.5f, U(rng) - 0.5f, U(rng) - 0.5f});
+            if (Dot(d, n) < 0.0f) d = {-d[0], -d[1], -d[2]};
+            if (Dot(d, n) < 0.05f) continue;                      // grazing rays left out
+            ++rays;
+            naive += Hit(p, d, a, b, c) > 0.001f;                 // from the point, tmin 0.001
+            offset += Hit(OffsetRayOrigin(p, n), d, a, b, c) > 0.0f;   // from the offset origin, tmin 0
+        }
+        std::printf("    at %6.0f: tmin 0.001 %5d (%5.2f%%); the offset %d\n", mag, naive, 100.0 * naive / rays, offset);
+    }
+    std::printf("3. OffsetLift: how far the offset moves a coordinate, normal component 1\n");
+    for (float m : {0.01f, 1.0f, 1023.4f, 1024.0f, 2048.0f, 4095.99f, 4096.0f, 16383.4f, 16384.0f, 65535.4f, 65536.0f})
+        std::printf("    at %8.2f: %.9g\n", m, OffsetLift(m));
+    std::printf("4. LargestMagnitudeFor: below it, every coordinate lifts less than the gap\n");
+    for (float gap : {0.1f, 0.5f, 2.0f})
+        std::printf("    gap %.1f: %.0f\n", gap, LargestMagnitudeFor(gap));
+    std::printf("5. the lift on both sides of 1/32 (this program's float arithmetic rounds %s)\n",
+                std::fegetround() == FE_TONEAREST ? "to the nearest" : "another way");
+    std::printf("    just under 1/32: %.9g\n", OffsetLift(std::nextafter(kOffsetOrigin, 0.0f)));
+    std::printf("    at 1/32:         %.9g\n", OffsetLift(kOffsetOrigin));
+    for (float m : {0.0625f, 0.125f, 0.25f, 0.5f, 1.0f})
+        std::printf("    just under %-6g %.9g\n", m, OffsetLift(std::nextafter(m, 0.0f)));
+    std::printf("6. LargestMagnitudeFor, and the same loop without its stop at 1e30, as powers of two\n");
+    for (float gap : {1e20f, 1e30f, 3e38f, std::numeric_limits<float>::infinity()})
+        std::printf("    gap %g: 2^%d; without the stop 2^%d\n", gap, std::ilogb(LargestMagnitudeFor(gap)),
+                    std::ilogb(LargestWithoutStop(gap)));
+    std::printf("    the lift at the largest float, just under twice 2^127: %g\n",
+                OffsetLift(std::numeric_limits<float>::max()));
+    return 0;
+}

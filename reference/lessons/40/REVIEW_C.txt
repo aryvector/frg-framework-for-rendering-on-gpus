@@ -1,0 +1,107 @@
+REVIEW_C of Lesson 40 "Image-based lighting" (independent reviewer, 11 November 2026)
+SUMMARY: builds, the answer passes 4 of 4, variants.out and questions.out reproduce byte for byte, the questions take
+the right answers and refuse the slips, and the "R diff" correction is right. But all three accepted gaps can be
+closed, measured: textureLod by a method check, N not normalised by a sphere-low spec, the + 0.5 by a spot cube map.
+Four errors:
+- the new spec why "gathered round R, 11 too bright" (it is 11 too dark);
+- "N for the mirror is 49 too bright" (the mistake measures 27);
+- Lesson 120 does not use a cube map;
+- Q5 is answered in Step 5.
+Also one stale figure label.
+
+What I ran
+- lesson.py build -> /tmp/work-0/rvC/40.html (differs from the course page only in the navigation links).
+- FRG_NO_RECORD=1 ./shadertool.sh --file /tmp/bundle/lessons/40/shaders/step-11.frag --check shader-specs/lesson40.spec --verbose
+    ok The diffuse gathers the whole hemisphere / ok The top mirrors what R points at / ok The diffuse looks round
+    N, the mirror along R / ok The mirror uses reflect / 4 of 4 passing.
+- turn/variants.py re-run -> /tmp/work-0/rvC/40-variants.out: identical to turn/variants.out.
+- turn/questions.py re-run (scratch copy) -> /tmp/work-0/rvC/40-q.out: identical.
+- check_api_names.py 0 flagged. Playwright: 390 px scrollWidth 390, 1280 px 1280; seven figures looked at (the
+  mirror figure zoomed: the eye's ray arrives at the surface, R leaves).
+  Questions typed: Q1 0.96 Right; -0.96, 0.6, 0.28 Not yet. Q2 0.607 Right; 0.04, 0.59, 0.631 Not yet. Q3 30 Right;
+  14.5, 41.4, 22.5 Not yet. Q4 0.8 Right; 1, 0.6, 0 Not yet. Q5 127.5, 127, 128 Right; 204.9, 50.1, 255 Not yet.
+- renders/measure40.py read: 'R for the diffuse' is "vec3 arriving = texture(u_env, R).rgb;", the one face along R.
+- Trial specs in /tmp/work-0/rvC/w: t40a.spec (requires OpImageSampleExplicitLod), t40low.spec (sphere-low, the
+  lesson's six faces), t40spot.spec (a spot cube map, faces in /tmp/work-0/rvC/w/spot/). Run on the answer, the
+  answer shifted ±1/4 px four ways (interpolateAtOffset), all 20 variants and the three correct alternatives
+  (c40.py, n40.py, r40.py):
+    answer                          spot [ok ok]  low [ok]  explicit-lod [ok]
+    answer shifted (x4)             spot [ok ok]  low [ok]  explicit-lod [ok]
+    correct: frame from +Z, from +X, slices from 0: spot [ok ok]  low [ok]  explicit-lod [ok]
+    no + 0.5 on the rings           spot [FAILED FAILED]  low [ok]  explicit-lod [ok]
+    N not normalised                spot [ok ok]  low [FAILED]  explicit-lod [ok]
+    texture in place of textureLod  spot [ok ok]  low [ok]  explicit-lod [FAILED]
+    textureLod for the mirror too (correct): explicit-lod passes.
+
+Findings
+
+1. G -> closable (accepted gap: texture in place of textureLod; the task states the rule "each read with
+   textureLod at level 0", and the brief says every stated rule has a check that fails without it). ShaderCheck.cpp
+   knows OpImageSampleExplicitLod (88). `requires OpImageSampleExplicitLod` passes the answer and a shader that
+   uses textureLod for the mirror as well, and fails the variant, which draws only ImplicitLod samples. A cube map
+   with mips cannot be made: load_cubemap (shadertool.cpp) sets mipLevels = 1 and the spec grammar has no option
+   for it. Fix: add the method check (title, why, hint), and change "Done when ... the checks cannot see those
+   three" and the answer's "Three pass all four".
+
+2. G -> closable (accepted gap: N not normalised). On the fine sphere I agree: most off 5. A second spec on
+   sphere-low with the same six faces, as Lesson 09 does for this very mistake: pixel 81 159 rgb 61 45 43 tol 8.
+   N not normalised draws (95, 92, 109) there, 66 off, and at least 46 under every ±1/4 px shift. The answer, its
+   four shifts and the three correct frames all lie within 2 of (61, 45, 43). 14 pixels meet the same test; (172,
+   95), answer (201, 126, 95) against (165, 110, 102), is another. Fix: add `lesson T40` spec on sphere-low.
+
+3. G -> closable (accepted gap: no + 0.5 on the rings). The writer's reason holds for the lesson's faces: the
+   mistake moves at most 6, correct frames up to 7. A scene change separates them. Make every face black and paint
+   +Z with a white disc 7 degrees round its centre (256 x 256 faces, texels whose direction is under 7 degrees from +Z set to 255; the six faces are in
+   /tmp/work-0/rvC/w/spot/). Where N is
+   within a few degrees of +Z (around pixel (127, 150), sphere, time 0), the mistake's ring 0 (16 of the 256
+   samples, all at u = 0) lands on the disc. The answer's ring 0 is at u = 1/32, 10.2 degrees out, and misses it,
+   whatever the frame or the slices' start. Measured: answer (0, 0, 0) at (126, 150), and so are its shifts and
+   the three correct alternatives (most off anywhere 4). The mistake draws (15, 9, 7), with 173 sturdy pixels 12 or
+   more off. Trial checks `pixel 126 150 rgb 0 0 0 tol 8` and `region 121 144 133 156 mean 0.0 0.0118` (box mean
+   shift +7.75 levels) both fail the mistake. "r = u" also fails them, as it should. Fix: add the faces to
+   shader-specs (e.g. spot_*.png) and a `lesson T40` spec, with a picture and a sentence on the page saying why the
+   scene is black. The red is only 15 levels, because the albedo's 0.5 and kEnvironment 2 cap it: the pixel check
+   fails the mistake by 7 beyond the tolerance, and the region check is the sturdier of the two.
+
+4. E (spec lesson40.spec check 3 why, new) "gathered round R instead of N, 11 too bright". variants.out: gathered
+   round R draws (167, 89, 58) at (176, 146) against (161, 93, 69). The channel furthest off is blue, 11 too DARK
+   (red is 6 brighter). The notes repeat it ("11 too bright at (176, 146)"). Fix: "11 off (its blue 11 too dark)".
+
+5. E (Step 7 "At (128, 70), the top, ... so N for the mirror is 49 too bright"; Step 11's second bullet "N for the
+   mirror is 49 too bright"; spec check 2 why "With N for the reflection too, 49 too bright") 49 is make.out's
+   "N both": the face along N for the diffuse and N for the mirror. The learner's mistake, N for the mirror with the
+   gathering kept, is variants.out's "N for the mirror too", the top (156, 126, 135) against (139, 105, 108): 27 too
+   bright (blue). The answer's own bullet gives that colour. Step 7's sentence is from the old page; Step 11's
+   bullet is new. Fix: 27 in Step 11 and in the spec's why (or "the face along N with N for the mirror, 49"), and
+   "N for both" in Step 7.
+
+6. E (Where this shows up next) "Lesson 120 looks up the same cube map along a ray's direction when the ray hits
+   nothing." Lesson 120's miss shader "colours the sky by the ray's direction" (its line 18; sky.rmiss: "warm
+   looking down, blue looking up"). No samplerCube, cube map or env_ face is in Lesson 120. The line is on the old
+   page too. Fix: name a lesson that does sample a cube map, or say "colours what a ray misses by its direction, as
+   this lesson's mirror reads the surroundings".
+
+7. E (Step 10, Q5) Answered above: Step 5 says "127 or 128 against 127.5", and its terminal (make.out 51-52)
+   prints "(127.5 is all that arrives)". Fix: ask what Step 5 did not print, such as the no-1-F value at F = 0.607
+   (204.9) as the question, with 127.5 as a slip, or a white furnace at kEnvironment 0.8 (204).
+
+8. S (figure hemisphere(), diagrams.py line 69) "every direction, each weighted by its cosine (Step 9)". The figure
+   is in Step 3, and the cosine weighting is Steps 3 and 4. The notes say the hemisphere labels "no longer cite
+   Steps 9 and 11 of the old shape", but this one still says Step 9 (now "The model, whole"). Fix: "(this step)"
+   or "(Step 4 gathers it)".
+
+The "R diff" correction (asked): right. measure40.py's 'R for the diffuse' is texture(u_env, R), the one face along
+R; make.out's 83 at (176, 146) is that model's, and variants.out's "the face along R" matches it, (244, 116, 64),
+83 too bright. Step 7, the spec why and the answer now say "the one face R points at", correctly; only the added
+clause about gathering round R has the wrong direction (finding 4).
+
+Checked and right (no finding): every other count and rgb in the answer's list (face along N 1/4 (255, 131, 74); face
+along R 1/4 (244, 116, 64); gathered round R 2/4; evenly 2/4 (183, 114, 86); r = u 3/4 (207, 121, 84); 1 - u 3/4
+(188, 116, 86); half round 2/4; / kRings 1/4 white; / π 1/4 (99, 66, 46); no 1 - F 1/4 (158, 116, 119); F0 1/4
+(163, 92, 69); cos for 1 - cos 2/4; reflect(V, N) 2/4, top passes; reflect(N, -V) 3/4 (156, 126, 135); V reversed
+1/4; mirror x albedo 1/4 (171, 90, 65); + 0.5, N, texture 4/4). The practice text's 57, 52, 15, 35, 19, 83 against
+make.out and variants.out. Q1-Q5 arithmetic (Q3: four of the 16 rings lie within 30 degrees; Q5's 50.1 and 204.9).
+"Less than a fifth of a degree" for N short by 0.0012: R tilts at most 0.0024 rad = 0.14 degree. Step 4's 74.6 /
+25.4 / 27.4 / 3.2, Step 6's 50.49 / 3.58 ms (14 times), Lesson 27's Going deeper on cube maps and address modes,
+Lesson 29 (mipmaps), Lesson 46 (gamma), Lesson 09's Going deeper. Kept: the old Steps 9-11's @why facts are in
+Step 9's bullets. Nothing dictated outside held parts (Step 9's T and B are in words).

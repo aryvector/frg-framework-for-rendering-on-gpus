@@ -1,0 +1,67 @@
+FIXES1 of Lesson 124 "Hit records for a scene" (for REVIEW1; 8 findings: 8 fixed, 0 rejected)
+
+1. E (kMaxRayTypes 16 is wrong; a stride of 16 is read as 0): FIXED, and measured first.
+   - renders/measure124.cpp: a new case "6. sbtRecordStride 16" after "5. sbtRecordStride 18". The two cases after it
+     are now 7 and 8. make.out lines 27-31: "red 276, blue 0, green 0, yellow 0 ... head and shaft of each arrow: red
+     red, red red, red red ... layer: nothing". make.sh run 3 times: make.out md5 92e4284c... the same each time;
+     words.out empty each time; no line over 86 characters.
+   - HitRecordPlan.hpp: kMaxRayTypes = 15u. Its comment now says that every trace passes sbtRecordStride = rayTypes,
+     so 16 ray types would be read as a stride of 0, every geometry running geometry 0's records. The ValidateHitPlan
+     sentence documented is "16 ray types: only 4 bits of sbtRecordOffset and sbtRecordStride are used, so the stride
+     16 would be read as 0".
+   - answer/src/HitRecordPlan.cpp and refimpl.cpp (the same change): the sentence is "N ray types: only 4 bits ... so
+     the stride N would be read as N & 15". Answer and refimpl section diffed: identical in code.
+   - Test124HitRecords.cpp: "No ray types, or more than fifteen, is reported". 15 validates clean. 16 gives "... so
+     the stride 16 would be read as 0". 17 gives "... so the stride 17 would be read as 1". The explanation cites the
+     new measurement. "The hardware wraps what the plan must not: ray type 16 is ray type 0, and a stride of 16 is 0"
+     gains CHECK(HardwareHitRecordIndex(0u, 1u, 16u, 0u) == HardwareHitRecordIndex(0u, 0u, 16u, 0u)).
+   - mutations.py: 'validate: sixteen refused' renamed 'validate: fifteen refused' (same change, >=): CAUGHT 19 of 20.
+   - lesson.md: Step 1 says the limit binds the stride as well, since every trace passes the ray types as its stride.
+     Step 4 cites make.out 17-31 and says what stride 16 did and why fifteen ray types are the most. Step 5 cites
+     32-41. Step 6 says "more than 15". The Step 9 why row is "at most 15 ray types", with the measurement. The @tests
+     titles are updated.
+   - tools/sync_test_titles.py and tools/make_headers_md.py run.
+
+2. E (the GPU test's hints named results that do not happen): FIXED, with the values measured in REVIEW1. "13 where 12
+   belongs, or 40 where 34: RecordFor's stride is not the plan's rayTypes, so groups were written where the trace,
+   which passes a stride of 2, does not read them. 20, 40 or 60: RecordFor leaves the ray type out, so ray type 1's
+   records were never written. ... A 0 for a ray: it read a record no hit group was written to. 99 at a triangle:
+   both rays missed."
+
+3. E (the warm-up question was the wrong way round): FIXED: "say what must be a multiple of the base alignment, and
+   what the stride is the distance between".
+
+4. E (Step 5 named one overlap of two): FIXED: "... overlaps the first arrow's, 0 to 3, and the third arrow's, 4 to 7,
+   overlaps it: the plan's check says both". Checked by running the answer's ValidateHitPlan on that plan: "instances 0
+   and 1 ..." and "instances 1 and 2: their records overlap" (/tmp/work-0/rev124/vp).
+
+5. G (64-bit ends untested): FIXED. "A block that runs past the table is reported" gains a plan of 0x80000000
+   geometries and two ray types at offset 0 with 4 records, expecting "instance 0: records 0 to 4294967295 run past
+   the table's 4 records". The explanation says why. New mutation 'validate: end in 32 bits': CAUGHT 19 of 20
+   ["FAILED   A block that runs past the table is reported"]. Before this change the same mutation passed 20 of 20.
+
+6. G (the GPU test traced after failed checks, with unchecked regions): FIXED. ValidateHitPlan's and ValidateSbt's
+   problems are FAIL_CHECKed, then REQUIREd empty. Each StridedRegion is REQUIREd to be the plan's at the table's
+   address, and the empty callable region all zero, before the trace. The acceleration structures are destroyed by a
+   guard however the test ends. The hint says the test stops there.
+
+7. S (sharers at different offsets never reported): FIXED as a new rule, not just documented. ValidateHitPlan keeps
+   each key's offset from its first instance and says "instance 1 shares key 7 at offset 4, not the key's 0". The
+   change is in the answer and refimpl (identical) and in the header's list of sentences. The test is renamed
+   "Sharing a block needs the same number of geometries, and the same offset", with that case and an explanation of
+   why (HitGroupsFor writes the key's block once). Step 6, Step 9 item 4 and a new why row ("a sharer at the key's
+   offset") are in lesson.md. New mutation 'validate: sharer offset unchecked': CAUGHT 19 of 20.
+
+8. S (the source of the 4-bit rule): FIXED. Step 1 says that the SPIR-V instruction the shader is compiled to says the
+   same of both, and that both texts were read online and neither is installed here. The GLSL file was downloaded and
+   its lines 941-945 read. SPV_KHR_ray_tracing's OpTraceRayKHR was read through a fetch: "Only the 4
+   least-significant bits of SBT Offset and SBT Stride are used by this instruction - other bits are ignored".
+
+What I ran, after all the changes
+- mutations.py (all 31): unchanged 20 of 20; 31 CAUGHT, 0 MISSED; renders/mutations.out rewritten (32 lines).
+  lesson.md: "Of 31 small changes ..., all 31 were caught".
+- make.sh three times: identical.
+- simulate.py every, then run 124: step 0: 1 of 16, step 8: 4, step 9: 14, step 10: 16 of 16; final 16 of 16; upto
+  exit 0. sim/step-0.txt lines 3-37, the page's range, still end at "1 of 16 passing".
+- build.sh 124: 0 navigation faults, 0 diagram faults, 0 prose faults, mentions flagged 0, headers and test titles up
+  to date, signatures: all found. The one term link (SPIR-V) is in its sense. Page text read.

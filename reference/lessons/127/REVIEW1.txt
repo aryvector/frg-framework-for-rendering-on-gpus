@@ -1,0 +1,84 @@
+REVIEW1 of Lesson 127 "When inline beats a pipeline" (independent reviewer, 8 November 2026)
+
+SUMMARY: The measurements hold: every number on the page matches make.out, timing.out and variants.out, the Step 8
+"What you write" matches the reference app line for line (diff of reference_apps 126 and 127), the warm-up fixit 126a
+and the lesson's own fixit 127a do what their pages say. Found: two false sentences (the given shader's own comment, and
+a reason for a pipeline that the lesson's own scene contradicts), a mislabelled step in the spec, a timing comparison
+with an order bias, a hint that points at a sentence the lesson does not have, unsourced guidance, and figure gaps.
+
+What I ran
+- Read lesson.md, the built page, apps/lesson127/{README.md, expected.spec, inline.comp}, answer/, reference_apps/lesson127,
+  renders/{measure127.cpp, make.sh, make.out, timing.out, variants.py, variants.out, shaders/*}, sim/*, diagrams.py.
+- diff reference_apps/lesson126/main.cpp reference_apps/lesson127/main.cpp: only the names, 64 x 64, the backdrop at
+  z -0.5 and the three instances change, as Step 8 says. answer/ == reference_apps/lesson127 (but for the //@@ markers);
+  answer/shader.comp == apps/lesson127/inline.comp.
+- Checked every number: timing.out ranges (made inline 6.347-8.589, pipeline 8.832-12.642; frame inline 1.200-1.796,
+  pipeline 1.437-2.214; run 1 inline 1.796 > 1.706), make.out 288 bytes, 1763/1027 words, 0 and 3270 of 4096,
+  variants 6/6, 2/6, 4/6, 6/6, 6/6; the 60-degree view (k = 0.57735 = tan 30); "a third of the frame" (0.75 / 2.31).
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 126a, then 127a: both "ok", broken.txt/fixed.txt unchanged.
+- tools/check_api_names.py (0 flagged), tools/check_prose.py (0 faults), lessonkit/check_sigs.py (all found),
+  tools/term_links.py on the page (all four links in their sense).
+- Rendered the page's five figures with playwright (shots in /tmp/work-0/rev127/shots/127-fig*.png) and looked.
+- Fetched the Microsoft DirectX blog post "DirectX Raytracing (DXR) Tier 1.1" (devblogs.microsoft.com/directx/dxr-1-1/)
+  for the inline-versus-pipeline guidance.
+
+Findings
+
+1. E  apps/lesson127/inline.comp lines 3-4 (and answer/shader.comp, reference_apps/lesson127/shader.comp, which copy it):
+   "// Lesson 124's scene, traced inline: ... and the binding table becomes the switch at the bottom."
+   Evidence: Lesson 124's lesson.md has no backdrop (grep -c backdrop: 0) and no app; its scene is three arrows sharing
+   one block. The scene is this lesson's own. There is no switch in the shader: the binding table's choice is the
+   if/else on inst and geom in the middle of main().
+   Fix: "This lesson's scene, traced inline: the ray generation, hit and miss shaders of a pipeline become one compute
+   shader, and the binding table's choice becomes the branch on the custom index and the geometry index." Same text in
+   the answer and reference copies; rerun make.sh (the SPIR-V word count must stay 1027) and RunApps.
+
+2. E  lesson.md lines 101-104 (Step 3): "A pipeline earns its pieces when ... or when a hit shader must trace again".
+   Evidence: the lesson's own backdrop hit shader traces again (hit_backdrop.rchit's traceRayEXT), and inline did the
+   same as InShadow with 0 of 4,096 pixels unlike (make.out line 5). Microsoft's DXR 1.1 post says the opposite of the
+   sentence: a renderer may "switch to the inline form for simple recursive rays". The 'when' figure lists "recursion:
+   a hit shader traces" for the pipeline, which is only about deep, shader-chosen recursion.
+   Fix: drop "or when a hit shader must trace again"; say that a second ray from a hit is easy inline (the backdrop's
+   shadow ray is one), and that what a pipeline gives is a hit shader chosen per hit from many.
+
+3. S  lesson.md lines 101-104: "Inline wins when the work is already in a compute or fragment shader, the rays are few
+   and short ... and what is done with a hit fits in a few branches." Nothing on the page measured where inline wins (the
+   page itself says the timings say nothing of a GPU's).
+   Fix: give it as the guidance it is, with its source: Microsoft's DXR 1.1 post, quoted ("very minimal shading
+   complexity and/or very few shaders might run better with inline raytracing"; "scenarios with many complex shaders
+   will run better with dynamic-shader-based raytracing"; "need to test real content to find the right balance"),
+   and say it was not measured here.
+
+4. G  renders/measure127.cpp lines 907-911: in every one of the five timed runs the pipeline is made first and the
+   inline second, on the same device, in the same process. "the inline way was made faster every time" (lesson.md
+   line 92) may be partly the order (a driver's caches warmed by the first creation).
+   Fix: alternate the order (odd runs pipeline first, even runs inline first), print which went first, rerun, and
+   re-quote timing.out; say on the page that the order was alternated.
+
+5. S  lesson.md lines 86-88 (Step 3): "the time to make each way's pipeline, the pipeline's table included". The timed
+   span (measure127.cpp lines 766-807, 830-836) also includes creating the shader modules; the SPIR-V compile is outside.
+   Fix: "the time to make each way's shader modules and pipeline, the pipeline's table included (the GLSL compiled
+   before the clock starts)".
+
+6. S  lesson.md line 55 (Step 2) "the 288-byte table": its size comes from this device's handle size and alignments
+   (measure127.cpp lines 793-796); another GPU gives another size. Fix: say "288 bytes here", with the device's
+   shaderGroupHandleSize, shaderGroupHandleAlignment and shaderGroupBaseAlignment measured and named.
+
+7. E  apps/lesson127/expected.spec line 7: "Measured (Lesson 127, Step 2): ... the backdrop's branch taken for the wrong
+   custom index changed 3,270." The 3,270 is Step 4 (lesson.md lines 107-116). Fix: "(Lesson 127, Steps 2 and 4)".
+
+8. G  fixit 127a (fixits/127a/page.md @hint1): "Lesson 127, Step 1: a geometry index says which part of an instance's
+   bottom level was hit. Which instance's?" Step 1 (lesson.md lines 39-41) says only "the geometry index for the
+   part"; nowhere does the lesson say that geometry indices are counted within each bottom level, so the backdrop's
+   only geometry is index 0 like the head. Lesson 128's warm-up asks exactly that question.
+   Fix: add to Step 1: geometry indices count the geometries of one bottom level (the arrow's head 0 and shaft 1; the
+   backdrop's only geometry 0 as well), so the branch asks the custom index first.
+
+9. G  lesson.md line 141 (Step 8, the app): the step shows @figure when (what each way gives), which says nothing of the
+   app. The step's logic, three instances, where each sits, its custom index and the branch each takes, and the backdrop
+   behind them at z -0.5, has no picture. Fix: a new figure 'scene' (top view: the two arrows at (-0.35, 0.25) and
+   (0.3, -0.2), custom 0 and 1, head geometry 0 and shaft 1; the backdrop custom 2; the light at (0.8, 0.6, 2.0)).
+
+10. S diagrams.py line 48 ('when' figure): "the hit shader chosen by the hardware". On the course's device there is no
+   hardware doing it; the implementation chooses, from the table's records. Fix: "the hit shader chosen from the table,
+   by the implementation".

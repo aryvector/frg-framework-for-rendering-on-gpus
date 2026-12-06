@@ -1,0 +1,48 @@
+#version 450
+
+// Pebbles: the picture. Each pixel the mean of its layers, as clay in an even light; along the bottom, a bar as long
+// as the mean openness of the whole picture.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 2, r32ui) uniform readonly uimage2DArray occlusion;
+layout(set = 0, binding = 3, std430) readonly buffer Total
+{
+    uint open;
+} total;
+layout(set = 0, binding = 4, rgba8) uniform writeonly image2D picture;
+
+layout(push_constant) uniform Push
+{
+    uint frame;
+    uint layers;
+} push;
+
+const uint  kSamples = 16u;
+const vec3  kShade   = vec3(0.16, 0.13, 0.12);   // clay where no ray gets out
+const vec3  kClay    = vec3(0.95, 0.91, 0.85);   // clay where every ray does
+const vec3  kBar     = vec3(0.96, 0.62, 0.16);
+const vec3  kTrack   = vec3(0.10, 0.10, 0.12);
+const int   kBarRows = 10;
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    vec3 colour;
+    if (pixel.y >= size.y - kBarRows)
+    {
+        const float mean = float(total.open) / (float(size.x) * float(size.y) * float(kSamples * push.layers));
+        colour = (float(pixel.x) + 0.5) < mean * float(size.x) ? kBar : kTrack;
+    }
+    else
+    {
+        uint open = 0u;
+        for (uint k = 0u; k < push.layers; ++k)
+            open += imageLoad(occlusion, ivec3(pixel, int(k))).r;
+        colour = mix(kShade, kClay, float(open) / float(kSamples * push.layers));
+    }
+    imageStore(picture, pixel, vec4(colour, 1.0));
+}

@@ -1,0 +1,106 @@
+//@@ step 9
+#version 460
+#extension GL_EXT_ray_query : require
+
+// Sunflower: one ray for each pixel from the eye through the head's seeds, coloured by their age and shaded as low
+// domes; petals around the head where no seed is struck; and over the bottom of the picture the chart of the times the
+// app measured, one bar a frame.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 2) readonly buffer Chart
+{
+    vec4 bars[16];   // x: 0 no bar, 1 a rebuild, 2 a refit, 3 not a time; y: the height, a share of the tallest
+} chart;
+
+layout(push_constant) uniform Head
+{
+    uint  seeds;    // the seeds of this frame
+    float radius;   // the head's radius: the outermost seed's rim
+} head;
+
+// The camera: a pinhole at kEye looking straight down -z at the head, which faces it.
+const vec3  kEye     = vec3(0.0, -0.42, 3.5);
+const float kTanHalf = 0.56;   // the tangent of half the angle of view, top to bottom
+
+const uint kSides = 32u;   // triangles a seed
+
+const vec3  kOld        = vec3(0.26, 0.13, 0.04);   // the oldest seed, at the middle
+const vec3  kNew        = vec3(0.98, 0.72, 0.16);   // the newest, at the rim
+const vec3  kPetal      = vec3(1.00, 0.80, 0.08);
+const float kPetalLong  = 0.42;                     // how far a petal reaches past the head
+const float kPetals     = 21.0;
+const vec3  kSkyHigh    = vec3(0.26, 0.48, 0.78);
+const vec3  kSkyLow     = vec3(0.10, 0.32, 0.16);
+
+const int  kChartRows = 100;                         // the chart: the bottom rows of the picture
+const vec3 kPanel     = vec3(0.07, 0.08, 0.10);
+const vec3 kRebuild   = vec3(0.95, 0.45, 0.12);
+const vec3 kRefit     = vec3(0.20, 0.70, 0.85);
+const vec3 kNotATime  = vec3(0.85, 0.10, 0.10);
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    // The chart: 16 slots across, a bar in the middle three fifths of each, standing on a line 12 rows from the bottom.
+    if (pixel.y >= size.y - kChartRows)
+    {
+        vec3        colour = kPanel;
+        const float slot   = float(size.x - 32) / 16.0;
+        const float along  = float(pixel.x - 16) / slot;
+        const int   k      = int(floor(along));
+        const float inSlot = fract(along);
+        if (pixel.x >= 16 && k < 16 && inSlot >= 0.2 && inSlot < 0.8)
+        {
+            const vec4  bar    = chart.bars[k];
+            const uint  kind   = uint(bar.x);
+            const int   base   = size.y - 12;
+            const float height = max(3.0, bar.y * float(kChartRows - 24));
+            if (kind != 0u && pixel.y <= base && float(base - pixel.y) < height)
+                colour = kind == 1u ? kRebuild : (kind == 2u ? kRefit : kNotATime);
+        }
+        imageStore(picture, pixel, vec4(colour, 1.0));
+        return;
+    }
+
+    // The ray through the pixel's centre.
+    const vec2  screen    = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;   // y down, as the picture's rows go
+    const float aspect    = float(size.x) / float(size.y);
+    const vec3  direction = normalize(vec3(screen.x * aspect * kTanHalf, -screen.y * kTanHalf, -1.0));
+
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query, scene, gl_RayFlagsOpaqueEXT, 0xFF, kEye, 0.0, direction, 100.0);
+    while (rayQueryProceedEXT(query)) {}
+
+    vec3 colour;
+    if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionTriangleEXT)
+    {
+        // Which seed: kSides triangles each, in the order of the seeds. Its age: 0 the first, 1 the newest.
+        const uint  seed  = uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, true)) / kSides;
+        const float age   = head.seeds > 1u ? float(seed) / float(head.seeds - 1u) : 1.0;
+        // The triangle's first corner is the seed's centre: its weight is 1 there and 0 on the rim.
+        const vec2  bary  = rayQueryGetIntersectionBarycentricsEXT(query, true);
+        const float dome  = 1.0 - bary.x - bary.y;
+        colour = mix(kOld, kNew, age) * (0.45 + 0.55 * dome);
+    }
+    else
+    {
+        // No seed: where the ray meets the head's plane, z = 0, a petal, the head behind the seeds, or the sky.
+        const vec3  plane   = kEye + (kEye.z / -direction.z) * direction;
+        const float r      = length(plane.xy);
+        const float reach  = (r - head.radius) / kPetalLong;
+        const float around = fract(atan(plane.y, plane.x) / 6.2831853 * kPetals) - 0.5;
+        if (r <= head.radius)
+            colour = kOld * 0.5;
+        else if (reach < 1.0 && abs(around) < 0.45 * sin(3.1415927 * clamp(0.15 + 0.85 * reach, 0.0, 1.0)))
+            colour = kPetal * (1.0 - 0.35 * reach);
+        else
+            colour = mix(kSkyLow, kSkyHigh, clamp(0.5 - 0.6 * screen.y, 0.0, 1.0));
+    }
+    imageStore(picture, pixel, vec4(colour, 1.0));
+}

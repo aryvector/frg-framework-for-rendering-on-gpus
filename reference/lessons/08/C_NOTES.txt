@@ -1,0 +1,82 @@
+C_NOTES for Lesson 08 "Built-ins you use daily" (Job C, guided shape), 11 November 2026.
+
+WHAT CHANGED
+- lesson.md: new "# Your turn" / "## Step 10 · A chequered ball, with no lines given {think}" after Run the checks,
+  before Going deeper: @practice (mesh numbering, rules, edge cases, @image 08-ball.png, commands, Done when), @hint,
+  @answer (turn/ball.frag verbatim, reasoning, measured mistakes). Steps 1 to 9 untouched. Originals lesson.md.preC,
+  diagrams.py.preC (diagrams.py unchanged).
+- NEW shader-specs/lesson08-ball.spec (10 checks: 6 pixel, symmetric x, mean, requires BuiltIn.PrimitiveId, forbids
+  OpBranchConditional), "lesson T08". Renders sphere-low 256 by 256 at time 1.9635, shadertool's own vertex shader.
+- NEW lessons/images/08-ball.png (shadertool --file turn/ball.frag --geometry sphere-low --time 1.9635 --headless --size
+  256 256 --out; byte-identical to the variants' solution render).
+- NEW turn/ball.frag, turn/variants.py, turn/variants.out, turn/variants/. Not under renders/: no .noship needed.
+- The word "tile" is used for the sphere's four-cornered patches, because "quad" is a course term (Lesson 07: 2 by 2
+  pixels) and would link in the wrong sense. term_links on step-10: no links.
+- lesson08.spec NOT changed; sim not re-run; page counts unchanged.
+- Built: wrote. check_api_names 0 flagged, check_prose 0, check_diagrams 0. Playwright 390 and 1280: no sideways page
+  scroll; both holds opened.
+
+FACTS AND NUMBERS, AND WHERE THEY COME FROM
+- Mesh order: shadertool/src/shadertool.cpp make_sphere(ctx, 6, 12): rings r = 0..5 from phi = 0 (+y), sectors s =
+  0..11 from theta = 0 (+x, z = sin theta, so towards +z), 13 vertices a ring (s = 0 and 12 at the seam), indices
+  {a, b, a+1, a+1, b, b+1} per tile. Ring 0's first triangle (a, b, a+1) has a and a+1 both at the pole: no area.
+  Checked on the GPU: a shader writing gl_PrimitiveID as red shows triangles 1,3,5,7,9,21,23 of ring 0, all odd, and
+  24 to 31, 46 to 55, 70 to 79, 94 to 101: rings 0 to 4; sectors 11 to 3, plus 4 and 10 next to the pole.
+- Camera: main.cpp fill_push: eye (3.5 sin 0.4t, 1.2, 3.5 cos 0.4t); t = 1.9635 gives 45 degrees, the middle of sector
+  1 (30 to 60 degrees). Lesson 08 Step 3 calls this "an eighth of a turn".
+- Check pixels: each has every pixel within 3 in the same triangle (same rule as the page's Going deeper): (133,89) tri
+  26, (124,100) tri 27, (110,89) tri 28, (134,125) tri 50, (121,139) tri 51, (127,73) tri 3.
+- Colours: white 255,255,255; red 0.9,0.2,0.2 stored as 230,51,51 (measured).
+- Mirror: the solution has 0 pixels differing from their mirror (python and the check).
+- Mean: 11490 sphere pixels = 0.1753 of the picture; 5740 white, 5750 red; mean 0.1257; range 0.115 to 0.136.
+- Float mistake pixels: (124,100) rgb(242,153,153), (121,139) rgb(217,0,0) (rendered from the variant).
+- The ?: between vec4(red, 1.0) and vec4(white, 1.0) compiles to OpBranchConditional (measured: fails branch-free).
+  Lesson 12 Step 5's table has a ?: of two plain values compiling to OpSelect; the page cites it for when it does not.
+
+MISTAKES MEASURED (turn/variants.out, FRG_NO_RECORD=1)
+  solution 10/10; no / 2 6/10; gl_PrimitiveID % 2 6/10; sector alone 7/10; ring alone 5/10; 13 to a ring 7/10;
+  / 6 and % 6 6/10; ring from the triangle (/ 12) 6/10; sector from the triangle (% 12) 7/10; floats with halves 5/10;
+  an if 9/10 (branch-free only); a ?: between two colours 9/10 (branch-free only); colours swapped 4/10.
+  No mistake passes. Hints were rewritten after the coordinator's rules: no solution lines, each conditional on what
+  the pixel shows, and each check's hint covers every measured mistake that fails it (checked against variants.out).
+
+NOT VERIFIED HERE
+- Only lavapipe. gl_PrimitiveID needs geometryShader (Step 3 says so); a device without it cannot run this.
+- Windows commands not run.
+
+FOR THE MAINTAINER
+- progress/results/shader-08.json was written by my early runs (before "lesson T08"); I deleted it (it held only
+  ball.frag runs). Later runs used FRG_NO_RECORD=1.
+
+======================================================================================================================
+FIX ROUND for REVIEW_C (11 November). This supersedes the counts and the mirror check above: the spec now has 11.
+All shadertool runs with MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1; turn/variants.out re-made; no record written.
+
+1 E (zero-tolerance mirror check fragile) FIXED as approved: "symmetric x" replaced by
+  region 0 0 128 256 mean 0.120 0.131 and region 128 0 256 256 mean 0.120 0.131, each with title, why, hint.
+  Measured (variants.out): solution 11 of 11; every mistake fails at least two checks; the left half fails no / 2
+  and % 2 (too much red) and floats; the right half fails / 6 and % 6, the ring from the triangle (too much white) and
+  floats. variants.py now also runs the solution through shadertool's own mesh vertex shader (--dump-defaults) with
+  the picture moved 1/512, 1/256, 1/64 and 1/2 of a pixel right: 11 of 11 each (the old mirror check failed at
+  1/256 in the reviewer's run). Page: bullet "the two halves" (why two means, not a pixel mirror), Done when "all 11 ...
+  how bright each half of the picture is and the whole", spec header comment.
+2 E (?: sentence) FIXED: page bullet says it is glslang's choice (glslangValidator --version: 15.1.0), a branch when
+  a side is built in place (odd > 0.5 ? vec4(red, 1.0) : vec4(white, 1.0), 10 of 11), OpSelect between two plain
+  variables (vec4(odd > 0.5 ? red : white, 1.0), 11 of 11, new variant), another version may differ; Lesson 12,
+  Step 5 for the plain case. Spec hint likewise.
+3 E (caption) FIXED: "rings 0 to 4 show, with sectors 11 to 3 in rings 1 to 3, 0 to 2 in ring 4, and 10 to 4 round
+  the pole" (my own triangle list: ring 4 = triangles 96..101 = sectors 0..2; ring 0 = 1,3,5,7,9,21,23 = sectors
+  0..4, 10, 11). Spec header comment likewise.
+4 G (mirror hint coverage) moot: the check is gone; the two new hints cover every mistake that fails them (checked
+  against variants.out).
+5 S FIXED: "and a second red one, below the white one, in ring 2".
+6 S FIXED: "Vulkan counts every triangle a draw lists, in the order the index buffer lists them, whether or not it
+  covers a pixel, the same on every GPU" (chapters/interfaces.adoc PrimitiveId: index 0 first, "incremented after
+  every individual point, line, or triangle primitive is processed"; chapters/drawing.adoc Primitive Order: indexed
+  draws "from lower index buffer addresses to higher").
+7 S FIXED: the opening names Lesson 04's mix (Step 5 there, its built-in table) and says "on this page or in Lesson 04";
+  "No lines are given".
+8 S SKIPPED: the Going deeper box on check pixels needs no change now that the mirror check is gone; its claim (each
+  check pixel has every pixel within three of it the same colour) holds for both specs' pixel checks.
+Rebuilt; check_api_names 0 flagged; check_prose 0; check_diagrams 0; term_links step-10: no links; Playwright 390/1280
+no sideways scroll, holds opened; 08-ball.png unchanged (cmp with a fresh render).

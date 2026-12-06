@@ -1,0 +1,138 @@
+FIXES1 for Lesson 05 "The log and the instance" (answers REVIEW1.txt, 7 November 2026)
+
+New evidence kept in the bundle: renders/mutations.py (23 one-at-a-time changes to the reference engine's Lesson 05
+code, including every mutation the review found surviving, run with ./TestEngine.sh 5 in a copy of the course) and
+renders/mutations.out: "unchanged 38 of 38 passing", and all 23 CAUGHT. Lesson 05 had no renders/ folder before.
+
+1. E  Step 7's list of functions not on the checklist named "the sinks' Write", but MemorySink::Write is on it.
+   FIXED: the sentence now names ConsoleSink::Write and FileSink::Write, and adds that MemorySink::Write is on the
+   list, near the end, because the tests make a MemorySink and the linker then reports its vtable missing, which the
+   checklist names under Write. Checked against the new sim/step-0.txt line 144:
+   "MemorySink::Write  (the linker reports it missing as the vtable for MemorySink)".
+
+2. E  "Lesson 06 reads each GPU's version ... and logs why each GPU was accepted or refused." FIXED, both places:
+   - Step 1 table: "its properties, per device (Lesson 10 reads it; Lesson 06 compares it with the lowest version the
+     engine accepts)".
+   - Where this shows up next: Lesson 06 compares each GPU's version, as an ApiVersion, with the lowest the engine
+     accepts, and keeps a reason for every GPU it refuses; Lesson 10 reads each GPU's version from Vulkan, and logs the
+     GPU it chose, or, when none will do, every GPU's reason.
+   Looked up: 06/lesson.md Step 10 (minimumApiVersion, rejectReason), Lesson 10 Step 27 (DescribePhysicalDevice,
+   ApiVersion::FromPacked(apiVersion)) and Step 32 ("Nothing: log and return Error(... reasons)", the "Selected"
+   Info line).
+
+3. E/G  Log.hpp said LogCategoryName is "Made by LogCategory(), never by hand", while Log.cpp, where no category macro
+   is in scope, must write LogCategoryName{"Validation"} and {"Assert"}. FIXED by making the header true rather than
+   adding a macro: LogCategoryName{...} by hand is how the reference engine logs in 59 places (grep -c "LogCategoryName{" refimpl.cpp) and how
+   Lessons 30 and 32 tell the learner to write it. frg/include/frg/Log.hpp now reads: "Usually made by LogCategory(),
+   which FRG_LOG_CATEGORY and FRG_LOG_CATEGORY_FILE declare; code with neither macro in scope writes
+   LogCategoryName{"Name"} itself." The page now teaches it: Step 5 says code with neither macro, such as Log.cpp,
+   makes the name itself; Step 17 gives the whole line `LogMessage(level, where) << LogCategoryName{"Validation"} <<
+   message << End();` with two new why-rows (why the name is made directly; why LogMessage(level, where) and not
+   LogInfo()); Step 18 says `LogMessage line(LogLevel::Critical, where);` and `LogCategoryName{"Assert"}`.
+   Checked: no other copy of the old comment exists (grep "never by hand" in the course and bundle: none);
+   build.sh reports "headers: 84 headers, HEADERS.md and Frg.hpp up to date".
+
+4. E  Three "What it proves" entries claimed more than the tests checked. FIXED by strengthening the tests
+   (findings 5, 9, 10, 11, 12) and rewording the rows to what is now checked:
+   - version row: unchanged wording, now true (patch and variant both tested through <=> as well as ==);
+   - file sink: "read while the sink is still open (the flush), then a second sink on the file adds to it
+     (std::ios::app)";
+   - threads: "the mutex in Dispatch: no sink is ever written by two threads at once";
+   - also: the planning row ("enabled once, and reported missing once"), the padding row ("two spaces even at
+     exactly the column's width"), the sinks row ("and with no sink the formatted line on standard error"), the
+     validation row ("Error and Critical counted, warnings not") and the assertion row ("with the handler called
+     after the lock is released").
+
+5. G  <=> on the packed word passed. FIXED in Test05Instance.cpp "A version compares by major and minor only":
+   CHECK_FALSE(1.3.275 > 1.3.0), CHECK(std::is_eq(1.3.275 <=> 1.3.0)), CHECK_FALSE(ApiVersion(1,3,0,1) > 1.4).
+   mutations.out: "version: <=> on the packed word CAUGHT", also "<=> on major only" and "== on the packed word".
+
+6. G  WithoutPatch dropping the variant passed. FIXED: CHECK(ApiVersion(1,3,7,1).WithoutPatch().Packed() ==
+   ApiVersion(1,3,0,1).Packed()); the hint no longer suggests rebuilding from the fields ("Keep every bit of the packed
+   word except the low 12, the patch: the variant stays too"). mutations.out: "WithoutPatch: drops the variant CAUGHT"
+   and "patch kept CAUGHT".
+
+7. G  Planning duplicates (M3, M4). FIXED in "A name is never enabled twice": PlanExtensions({}, {"X","X"}, {"X"})
+   must give missingRequired == {"X"} and an empty missingOptional; the why now says so. mutations.out: "plan: missing
+   required twice CAUGHT", "plan: optional ignores required CAUGHT" (and "stops at the first missing CAUGHT").
+
+8. G  Padded with > passed. FIXED: a category of exactly 18 characters ("PipelineCacheStore") and a message of
+   exactly 60 must each be followed by two spaces. mutations.out: "pad: > not >= CAUGHT".
+
+9. G  Console and fallback untested. FIXED: the test "Every sink receives every message; clearing leaves the console"
+   now captures standard error (dup/dup2 on Linux, _dup/_dup2 on Windows, around one message with no sink) and checks
+   the formatted line "  INFO     General           to the console alone" and exactly one newline. mutations.out:
+   "dispatch: no console fallback CAUGHT", "console: to stdout CAUGHT". (The old "SetLevel(Off), silent" is gone; the
+   capture keeps the run quiet instead.)
+
+10. G FileSink append and flush untested. FIXED: the file is read while the sink still holds it open, then a second
+    FileSink on the same path writes again, and the file must hold both lines (two newlines). mutations.out:
+    "file: truncates CAUGHT", "file: no flush CAUGHT".
+
+11. G Critical not counted passed. FIXED: LogValidationMessage(LogLevel::Critical, ...) in the validation test must
+    raise the count and become the last error; records expected 5. mutations.out: "validation: only Error counted
+    CAUGHT" (and "warnings counted CAUGHT").
+
+12. G Handler called under the lock passed. FIXED: the assertion test now runs, on a detached thread, a handler that
+    installs another handler, then asserts twice; the main thread waits at most 10 seconds for the result and expects
+    11 (1 + 10). Done so that a deadlock fails the test instead of hanging the run: TestMain has no timeout of its own.
+    mutations.out: "assert: handler called under the lock CAUGHT". I also reran that mutation on the answer's Log.cpp
+    and read the failure: "result.wait_for(std::chrono::seconds(10)) == std::future_status::ready  got: 1 == 0", so
+    Step 18's new wording "on this machine the test that checks it waits its 10 seconds and fails" is what happens.
+
+13. G AddExtensionStruct's message words were a hidden requirement. FIXED on the page: Step 20 gives the null
+    message in full ("AddExtensionStruct was given a null structure") and the repeated-type message's three pieces,
+    and says which words the test looks for ("null", "VK_STRUCTURE_TYPE").
+    The S part (print "sType 1000247000" instead) is NOT applied: "a structure of type VK_STRUCTURE_TYPE <number>" is
+    the form Lesson 06's AppendExtensionStruct and Lesson 10's Device::Create use for the same thing (06 answer
+    FeatureChain.cpp:86, 10 answer Device.cpp:221), so changing it here alone would make the course inconsistent. The
+    page now explains why it is a number (VkNames.hpp has no names for structure types) and shows an example,
+    "VK_STRUCTURE_TYPE 1000247000" (= VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT, vulkan_core.h:729).
+
+14. G Windows-only code not verified, and the IsDebuggerPresent lines missing from Step 18's "Compare with mine".
+    FIXED: in answer/src/Log.cpp the #ifdef _WIN32 block at the top is now inside "//@@ step 18" markers, so it is in
+    Step 18's code; it also gained `#include <intrin.h>` for __debugbreak (Microsoft's documentation names that header:
+    learn.microsoft.com/en-us/cpp/intrinsics/debugbreak, Requirements; refimpl.cpp already had it). Step 18's
+    What you write has the block as item 1, a why-row for <intrin.h>, and the @mine note says where the lines go.
+    The Windows branches were compiled for Windows here with MinGW-w64 g++ 13 (-Wall -Wextra, no warnings: Log.cpp,
+    Instance.cpp, Extensions.cpp, and both test files), and the page says plainly that they were compiled with
+    MinGW-w64 but not with MSVC, and never run.
+
+15. G Step 16 never said to include VkNames.hpp in Log.cpp. FIXED: item 3 of Step 16's What you write.
+
+16. S "every log test writes a message". FIXED: "every log test still waiting writes a message" (sim: step 11
+    16 of 38, step 12 16 of 38).
+
+17. S "the category may arrive with the first <<". FIXED: "the category can be streamed anywhere in the message, so
+    only at End is it certain which category, and so which level, applies".
+
+18. S float text claim. FIXED: "is often shorter ...: 0.1f gives "0.1", but the same value as a double gives
+    "0.10000000149011612". (For 0.5f the two agree.)" Checked with std::to_chars: 0.1f -> 0.1, double(0.1f) ->
+    0.10000000149011612, 0.5f and double(0.5f) -> 0.5.
+
+19. S LogMessage returned only through guaranteed elision. FIXED: new why-row in Step 14. Checked with g++ 13:
+    `LogMessage m(level, where); return m;` gives "use of deleted function 'FRG::Core::LogMessage::LogMessage(const
+    FRG::Core::LogMessage&)'"; `return LogMessage(level, where);` compiles.
+
+20. S FRG_LOG_CATEGORY ends with private:. FIXED: a paragraph in Step 5. Checked with g++ 13: a member declared after
+    the macro gives "'void Loader::Unload() const' is private within this context"; the page quotes g++'s words and
+    says MSVC's were not run.
+
+21. S Figure "columns" said "a text that fills it". FIXED: "a text as wide as its column, or wider, is followed by two
+    spaces". Rendered light and dark and looked at: fits, 0 collisions.
+
+22. S Deadlock wording. FIXED: "would lock the same std::mutex twice on one thread: undefined behaviour, and in
+    practice a hang (on this machine the test that checks it waits its 10 seconds and fails)".
+
+Also found while building: "flush" in the new file-sink row was linked to the memory-flush term; wrapped [[flush]].
+
+Checks run at the end:
+- The answer (with Lesson 01's) in a copy of frg: ./TestEngine.sh 5: 38 of 38; with Lesson 06's: ./TestEngine.sh 6
+  upto: 84 of 84.
+- python3 renders/mutations.py COURSE: unchanged 38 of 38 (the reference engine), 23 of 23 CAUGHT.
+- simulate.py every, then run 05: steps 0, 8-20 give 2, 4, 5, 12, 16, 16, 16, 16, 28, 29, 31, 32, 35, 38; final 38 of
+  38; upto exit 0 (the same counts the page states). @terminal ranges 3-13 and 80-96 re-read: unchanged content.
+- bash lessonkit/build.sh 05: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 flagged names,
+  "signatures: all found", test titles up to date (no title changed); term links read through.
+- Fixit 05a (Lesson 07's warm-up): see the verify line below.
+- bash verify_fixits.sh COURSE 05a: "ok 05a broken: not passing; fixed: PASS".

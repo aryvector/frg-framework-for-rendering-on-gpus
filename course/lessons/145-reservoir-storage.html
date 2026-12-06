@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>145. Engine: Reservoir storage — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 145: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 145 · Reservoir storage</p>
+<p class="rail-sub">Part 6 · Chapter 3 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">One of many, in four numbers</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Resampled importance sampling</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured on the CPU: by the number of candidates</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Combining two reservoirs</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured on the GPU: four bands, four mistakes</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Offer one</span><span class="count">3/10</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The contribution weight</span><span class="count">6/10</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Combine</span><span class="count">9/10</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">The GPU's form</span><span class="count">10/10</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 145 · Part 6 · Chapter 3 · Session 1</span></div>
+<div class="eyebrow">Part 6 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🪣</span>Engine: Reservoir storage</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 144, about ten minutes. A colleague's Sobol points all lie on the left edge of the square, while
+their y are right. Before you open a hint, say what <code>ReverseBits(1)</code> must be.</p>
+<div id="fixit-144a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 144a: Every point hugs the left edge</strong><span class="fixit-who">a colleague's Sobol points</span></div>
+<p>A colleague's <code>Sobol.hpp</code> has Lesson 144's first two Sobol dimensions, for a tool that bakes sample patterns on the CPU.
+<code>main.cpp</code> prints the first 8 points, checks that the first 16 fill the 4 x 4 grid, one point a cell, and estimates the
+quarter disc's area from the first 256. It needs no engine. Fix <code>Sobol.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 144a · Every point hugs the left edge
+
+[1/3] building
+[2/3] running
+
+the first 8 points:
+  (0.0000, 0.0000) (0.0000, 0.5000) (0.0000, 0.7500) (0.0000, 0.2500)
+  (0.0000, 0.6250) (0.0000, 0.1250) (0.0000, 0.3750) (0.0000, 0.8750)
+the first 16 points leave 12 of the 16 cells of the 4 x 4 grid empty
+the quarter disc from 256 points: 1.0000, pi / 4 is 0.7854
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every x is 0.0000, while the y are Lesson 144's 0, 1/2, 3/4, 1/4 and on; the 16 points leave 12 of the 16 cells empty,
+and the quarter disc comes out 1.</p><p>Run it from the course folder: <code>FixIt.bat 144a</code> on Windows, <code>./FixIt.sh 144a</code> on Linux. The code is in <code>fixit/144a-every-point-hugs-the-left-edge</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 144, Step 2: dimension 0 is the index with its bits reversed, so index 1 becomes one half, 0x80000000. What does
+the colleague's <code>ReverseBits(1)</code> give?</p></details><details><summary>Hint 2: what it means</summary><p>Swapping single bits, pairs, nibbles and bytes reverses each 16-bit half on its own: 1 becomes 0x00008000, bit 15, not
+bit 31. As a fraction that is 2^-17, 0.0000076, and every x from the first 65,536 indices is below 2^-16. The comment
+says the two halves are swapped last; the code never does it.</p></details><details><summary>Answer</summary><pre><code>    x = ((x &gt;&gt; 8u) &amp; 0x00FF00FFu) | ((x &amp; 0x00FF00FFu) &lt;&lt; 8u);
+    return (x &gt;&gt; 16u) | (x &lt;&lt; 16u);                              // the two halves
+</code></pre>
+<p>The first x are now 0, 0.5, 0.25 and 0.75, the 16 points fill the grid, and the quarter disc comes out 0.7930 against
+0.7854, within 1%.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 145 · Reservoir storage
+
+  10 of 10 passing.</code></pre></div>
+<p>The structure ReSTIR is built on: a <strong>reservoir</strong>, which watches a stream of candidates and keeps one, each in
+proportion to its weight, in four numbers of memory; <strong>resampled importance sampling</strong> (RIS), which uses it to pick one
+sample of many cheap ones and shade only that; and <strong>combining</strong> two reservoirs as if one had seen all their
+candidates, which is how pixels and frames will share them. Measured first: RIS on the CPU, from 1 candidate (a plain
+sample) to 32, and the framework's reservoir, written again in GLSL for this measurement, on the course's GPU, lavapipe
+(llvmpipe, a software GPU; Vulkan 1.4.318), every pixel predicted on the CPU to within one step of 8-bit
+colour, with four mistakes. Then
+<code>Reservoir.cpp</code>, in four steps.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l145-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">reservoirs, measured</text>
+  <line x1="161" y1="47" x2="169" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-route)"/>
+  <rect x="170" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="205.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="205.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="241" y1="47" x2="249" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-route)"/>
+  <rect x="250" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="300.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">offer one</text>
+  <line x1="351" y1="47" x2="359" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-route)"/>
+  <rect x="360" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="410.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="410.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the weight W</text>
+  <line x1="461" y1="47" x2="469" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-route)"/>
+  <rect x="470" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="520.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="520.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">combine</text>
+  <line x1="571" y1="47" x2="579" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-route)"/>
+  <rect x="580" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="630.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="630.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the GPU form</text>
+  <line x1="681" y1="47" x2="689" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-route)"/>
+  <rect x="690" y="22" width="60" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="720.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
+  <text x="720.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · One of many, in four numbers">
+<h3><span class="num">Step 1</span>One of many, in four numbers</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A light picked in proportion to its power, a direction picked in proportion to how much it might bring: choosing one of
+many by weight usually means storing them all, adding up the weights, and searching. A <strong>reservoir</strong> does it in one pass
+and constant memory. Each candidate is <strong>offered</strong>: its weight is added to the running sum, and the newcomer replaces the
+kept one with its weight over the sum so far.</p>
+<div class="fig"><!-- diagram:l145-stream -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-stream" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="37.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 0, weight 1</text>
+  <rect x="200" y="14" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="37.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 1</text>
+  <rect x="290" y="14" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="37.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 1 / 1</text>
+  <text x="404" y="38" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 1 x 1/3 x 3/6 x 6/10 = 1/10</text>
+  <rect x="10" y="60" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="83.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 1, weight 2</text>
+  <rect x="200" y="60" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="83.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 3</text>
+  <rect x="290" y="60" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="83.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 2 / 3</text>
+  <text x="404" y="84" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 2/3 x 3/6 x 6/10 = 2/10</text>
+  <rect x="10" y="106" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="129.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 2, weight 3</text>
+  <rect x="200" y="106" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="129.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 6</text>
+  <rect x="290" y="106" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="129.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 3 / 6</text>
+  <text x="404" y="130" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 3/6 x 6/10 = 3/10</text>
+  <rect x="10" y="152" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="175.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 3, weight 4</text>
+  <rect x="200" y="152" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="175.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 10</text>
+  <rect x="290" y="152" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="175.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 4 / 10</text>
+  <text x="404" y="176" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 4/10</text>
+  <text x="10" y="214" text-anchor="start" font-size="12" fill="#2D3748">Each offer adds the weight to the sum first, then keeps the newcomer with its weight over the sum: a</text>
+  <text x="10" y="234" text-anchor="start" font-size="12" fill="#2D3748">candidate kept early must also survive every later offer. Four numbers of memory, however many offers.</text>
+</svg></div>
+<p>Why that comes out fair: a candidate offered when the sum reaches <code>S_k</code> is kept then with <code>w / S_k</code>, and survives each
+later offer when the newcomer is not kept, with the old sum over the new, <code>S_k / S_(k+1)</code>, and so on. The product
+telescopes to <code>w / S</code>, its weight over the final sum, whenever it was offered.</p>
+<p>The reservoir holds four numbers: the kept candidate, its target value (Step 2), the sum of the weights and the count
+of candidates seen. A fifth, the contribution weight <code>W</code> (Step 2), is worked out from them at the end (Step 9).</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Resampled importance sampling</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Resampled importance sampling">
+<h3><span class="num">Step 2</span>Resampled importance sampling</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 137 drew directions from a pdf that followed the integrand. When no such pdf can be drawn from, but a cheap
+<strong>target</strong> <code>p_hat</code> that follows it roughly can be evaluated, RIS does the next best thing: draw <code>M</code> candidates from an
+easy pdf <code>p</code>, offer each with weight <code>p_hat / p</code>, keep one, <code>y</code>, and weigh it with the <strong>contribution weight</strong></p>
+<pre><code>W = (the sum of the weights) / (M x p_hat(y))
+</code></pre>
+<p>so that <code>f(y) x W</code> averages the integral of <code>f</code>, whatever <code>M</code> is, as long as <code>p_hat</code> is above 0 wherever <code>f</code> is: a
+candidate whose target is 0 can never be kept.</p>
+<div class="fig"><!-- diagram:l145-ris -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-ris" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="220" height="70" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="120.0" y="44.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">M candidates</text>
+  <text x="120.0" y="59.0" text-anchor="middle" font-size="11" fill="#2D3748">x from p, uniform here</text>
+  <text x="120.0" y="74.0" text-anchor="middle" font-size="11" fill="#2D3748">cheap: no shadow ray</text>
+  <line x1="230" y1="55" x2="256" y2="55" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-ris)"/>
+  <rect x="258" y="20" width="230" height="70" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="373.0" y="44.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">each offered with w = p_hat / p</text>
+  <text x="373.0" y="59.0" text-anchor="middle" font-size="11" fill="#652B19">p_hat = x: a cheap guess at f</text>
+  <text x="373.0" y="74.0" text-anchor="middle" font-size="11" fill="#652B19">one kept, y</text>
+  <line x1="488" y1="55" x2="514" y2="55" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-ris)"/>
+  <rect x="516" y="20" width="234" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="633.0" y="44.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">W = (sum of w) / (M p_hat(y))</text>
+  <text x="633.0" y="59.0" text-anchor="middle" font-size="11" fill="#1C4532">f(y) x W: the estimate</text>
+  <text x="633.0" y="74.0" text-anchor="middle" font-size="11" fill="#1C4532">f evaluated once</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">The kept y follows p_hat more closely the more candidates there are, and W divides by what that choice</text>
+  <text x="10" y="150" text-anchor="start" font-size="12" fill="#2D3748">favoured, so f(y) x W averages the integral of f whatever M is. Here f = x^2 and p_hat = x: one plain</text>
+  <text x="10" y="170" text-anchor="start" font-size="12" fill="#2D3748">sample spreads by 0.298, 8 candidates by 0.153, 32 by 0.127, and no number of candidates below 0.118,</text>
+  <text x="10" y="190" text-anchor="start" font-size="12" fill="#2D3748">the spread of f over p_hat made a pdf, 2x: y / 2, for y drawn so. A p_hat closer to f would leave less.</text>
+</svg></div>
+<p>The point is what each part costs. In a renderer <code>p_hat</code> is the light's contribution without its shadow ray; <code>f</code> is it
+with one. Every candidate costs a little; only the kept one is shaded, one shadow ray however many candidates.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured on the CPU: by the number of candidates</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured on the CPU: by the number of candidates">
+<h3><span class="num">Step 3</span>Measured on the CPU: by the number of candidates</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The integral of <code>x^2</code> over [0, 1], 1/3, with candidates uniform on [0, 1) and target <code>x</code>; 1,000,000 estimates each, with
+the framework's reservoir (<a href="renders/145/measure145.cpp"><code>renders/measure145.cpp</code></a>, run by <a href="renders/145/make.sh"><code>renders/make.sh</code></a>; everything it printed is in
+<a href="renders/145/make.out"><code>renders/make.out</code></a>):</p>
+<pre><code>on the CPU, 1,000,000 estimates of the integral of x^2 over [0, 1], exact 1/3:
+  one plain sample:        mean 0.3331, spread 0.2981
+  RIS of  2 candidates:    mean 0.3336, spread 0.2268
+  RIS of  4 candidates:    mean 0.3334, spread 0.1807
+  RIS of  8 candidates:    mean 0.3335, spread 0.1527
+  RIS of 16 candidates:    mean 0.3332, spread 0.1363
+  RIS of 32 candidates:    mean 0.3335, spread 0.1273
+  4 and 4, combined:       mean 0.3331, spread 0.1525</code></pre>
+<p>Every count averaged 1/3. One plain sample spread by 0.2981, the exact <code>sqrt(1/5 - 1/9)</code>; 8 candidates by 0.1527, about
+half of that, and 32 by 0.1273. The spread approaches 0.118 as the candidates grow: with endless candidates <code>y</code> follows <code>p_hat = x</code> exactly,
+the estimate is <code>y / 2</code>, and that is how much <code>y / 2</code> spreads. A target closer to <code>f</code> would go lower.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Combining two reservoirs</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Combining two reservoirs">
+<h3><span class="num">Step 4</span>Combining two reservoirs</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A reservoir that has finished can itself be offered to another, as one candidate standing for all of its own. Its
+weight is <code>p_hat(y) x W x M</code>: for the same pixel, <code>p_hat(y) x W x M</code> is the sum of the weights it saw (up to rounding),
+so the combined sum is the sum of all the candidates. The count goes up by its <code>M</code>, not by 1. For another pixel the
+combine is close, not exact: Lesson 148 measures where it is biased.</p>
+<div class="fig"><!-- diagram:l145-combine -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-combine" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="220" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">reservoir a</text>
+  <text x="120.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">kept y_a, W_a, M_a = 4</text>
+  <rect x="10" y="96" width="220" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="120.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">reservoir b</text>
+  <text x="120.0" y="136.3" text-anchor="middle" font-size="12" fill="#1A365D">kept y_b, W_b, M_b = 4</text>
+  <line x1="230" y1="48" x2="290" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-combine)"/>
+  <line x1="230" y1="124" x2="290" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-combine)"/>
+  <rect x="292" y="50" width="260" height="70" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="422.0" y="74.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">offered as one candidate each</text>
+  <text x="422.0" y="89.0" text-anchor="middle" font-size="11" fill="#652B19">w = p_hat_here(y) x W x M</text>
+  <text x="422.0" y="104.0" text-anchor="middle" font-size="11" fill="#652B19">target p_hat_here(y)</text>
+  <line x1="552" y1="85" x2="578" y2="85" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-combine)"/>
+  <rect x="580" y="50" width="170" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="665.0" y="74.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the combined</text>
+  <text x="665.0" y="89.0" text-anchor="middle" font-size="11" fill="#1C4532">count M_a + M_b = 8</text>
+  <text x="665.0" y="104.0" text-anchor="middle" font-size="11" fill="#1C4532">then finalised</text>
+  <text x="10" y="180" text-anchor="start" font-size="12" fill="#2D3748">For its own pixel, p_hat x W x M is the sum of the weights the reservoir saw, so the combined sum is the sum</text>
+  <text x="10" y="200" text-anchor="start" font-size="12" fill="#2D3748">of all 8, and its count 8, not 2: each stood for 4. p_hat is this pixel&#x27;s, for its own reservoir and a</text>
+  <text x="10" y="220" text-anchor="start" font-size="12" fill="#2D3748">neighbour&#x27;s alike. Measured: 4 and 4 combined spread by 0.1525, one reservoir of 8 by 0.1527.</text>
+</svg></div>
+<p><code>p_hat</code> is always the receiving pixel's: a neighbour's sample is worth what it is worth here, not where it came from.
+Measured, two reservoirs of 4 combined spread by 0.1525 where one of 8 spread by 0.1527: the same estimate. This is
+what lets a pixel use its neighbours' candidates and last frame's, from Lesson 148 on.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured on the GPU: four bands, four mistakes</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured on the GPU: four bands, four mistakes">
+<h3><span class="num">Step 5</span>Measured on the GPU: four bands, four mistakes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><a href="renders/145/shaders/reservoir.comp"><code>renders/shaders/reservoir.comp</code></a>: the framework's reservoir, written again in GLSL for this measurement, run on lavapipe
+(llvmpipe, a software GPU; Vulkan 1.4.318) with validation layer 1.4.357; each pixel of a 256 by 128 image in four bands of 64
+columns, drawing its numbers with Lesson 139's <code>PixelRng</code> in the same order as the C++, so the framework predicts every
+pixel to within one step: A, one of four candidates of weights 1, 2, 3, 4, shown as <code>(kept + 0.5) / 4</code>; B, RIS with 8 candidates; C, one
+plain sample; D, two reservoirs of 4 combined.</p>
+<pre><code>on the GPU:
+reservoir.comp, 256 x 128, bands of 64 columns; exact: A 0.625, B to D 1/3
+A: one of 4 kept, weights 1:2:3:4, shown (kept + 0.5) / 4
+B: RIS of x^2, 8 candidates, target x; C: one plain sample; D: two reservoirs of 4
+1. as given
+    A, 1:2:3:4:   mean 0.6266, spread 0.2476
+    B, RIS of 8:  mean 0.3316, spread 0.1524
+    C, plain:     mean 0.3324, spread 0.2963
+    D, 4 + 4:     mean 0.3362, spread 0.1505
+    band A kept each 9.6%, 20.2%, 30.2%, 40.1%
+    pixels not as the CPU predicts: 1 of 32768; by more than one step: 0
+      (137, 124): the GPU 254, the CPU 255, from 0.998039 x 255 = 254.500008
+    layer: nothing</code></pre>
+<figure class="render"><img src="images/145-given.png" width="512" height="256" alt="Bands A to D, left to right: one of four kept; RIS of 8; one plain sample; 4 and 4 combined."><figcaption>Bands A to D, left to right: one of four kept; RIS of 8; one plain sample; 4 and 4 combined.</figcaption></figure>
+<p>Band A kept each candidate 9.6%, 20.2%, 30.2% and 40.1% of the time, its weight's share; bands B and D spread by 0.1524
+and 0.1505 against band C's 0.2963. One pixel of 32,768 came out a step from the CPU's prediction: (137, 124), in band
+C, whose value times 255 is 254.500008 on the CPU, worked out in double, 0.000008 past the edge between 254 and 255.
+The store to the 8-bit image multiplies by 255 in float, where the CPU's value gives exactly 254.5, a tie: Vulkan lets
+that conversion return either neighbour (Vulkan-Docs 1.4.357, "Conversion From Floating-Point to Normalized
+Fixed-Point"). The product <code>x</code> times <code>x</code> may also round either way (Step 6). Both are allowed; the shader's float was not read
+back, so which one gave 254 was not measured. None came out further.</p>
+<pre><code>2. the weight added after the keep test
+    A, 1:2:3:4:   mean 0.7911, spread 0.1182
+    B, RIS of 8:  mean 0.3483, spread 0.1479
+    C, plain:     mean 0.3324, spread 0.2963
+    D, 4 + 4:     mean 0.3591, spread 0.1448
+    band A kept each 0.0%, 0.0%, 33.2%, 66.8%
+    pixels not as the CPU predicts: 10313 of 32768; by more than one step: 10177
+    layer: nothing
+3. W without M
+    A, 1:2:3:4:   mean 0.6266, spread 0.2476
+    B, RIS of 8:  mean 0.9651, spread 0.1311
+    C, plain:     mean 0.3324, spread 0.2963
+    D, 4 + 4:     mean 0.9980, spread 0.0310
+    band A kept each 9.6%, 20.2%, 30.2%, 40.1%
+    pixels not as the CPU predicts: 16385 of 32768; by more than one step: 16384
+    layer: nothing
+4. a combine without the other's M in its weight
+    A, 1:2:3:4:   mean 0.6266, spread 0.2476
+    B, RIS of 8:  mean 0.3316, spread 0.1524
+    C, plain:     mean 0.3324, spread 0.2963
+    D, 4 + 4:     mean 0.0840, spread 0.0376
+    band A kept each 9.6%, 20.2%, 30.2%, 40.1%
+    pixels not as the CPU predicts: 8193 of 32768; by more than one step: 8190
+    layer: nothing
+5. the combined count not summed
+    A, 1:2:3:4:   mean 0.6266, spread 0.2476
+    B, RIS of 8:  mean 0.3316, spread 0.1524
+    C, plain:     mean 0.3324, spread 0.2963
+    D, 4 + 4:     mean 0.8892, spread 0.2154
+    band A kept each 9.6%, 20.2%, 30.2%, 40.1%
+    pixels not as the CPU predicts: 8193 of 32768; by more than one step: 8192
+    layer: nothing</code></pre>
+<table>
+<thead>
+<tr>
+<th>The change</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the weight added after the keep test</td>
+<td>band A kept 0%, 0%, 33.2%, 66.8%; mean 0.7911</td>
+</tr>
+<tr>
+<td>W without M</td>
+<td>band B 0.9651, eight times too bright; band D 0.9980, thirty-two times; both clipped</td>
+</tr>
+<tr>
+<td>a combine without the other's M in its weight</td>
+<td>band D 0.0840: a quarter of 1/3</td>
+</tr>
+<tr>
+<td>the combined count not summed</td>
+<td>band D 0.8892: four times too bright, clipped</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The weight after the test</strong>: the newcomer meets a sum without itself. Candidates 0 to 3 have weights 1 to 4.
+  Candidate 0 meets a sum of 0 and is always kept; candidate 1 meets 1 and is kept whenever <code>u x 1 &lt; 2</code>: always; so is candidate 2, <code>u x 3 &lt; 3</code>. Only the last is a real choice.</li>
+<li><strong>W without M</strong>: <code>W</code> is the sum over <code>M p_hat</code>, and without the <code>M</code> the estimate is <code>M</code> times too large: band B, 8
+  times. In band D each reservoir of 4 is four times too heavy when combined, and the combined one is finalised without
+  its 8: 32 times.</li>
+<li><strong>The other's M left out</strong>: each reservoir offered weighs a quarter of the weights it saw, so the combined sum is a
+  quarter of what it should be, and <code>W</code> with it.</li>
+<li><strong>The count not summed</strong>: two combines count 2, not 8, and <code>W</code> is four times too large.</li>
+</ul>
+<p>Validation layer 1.4.357 reported no error in any of the five runs, to <code>measure145.cpp</code>'s own messenger, which asks for
+errors only, with the layer's default checks, and returns <code>VK_FALSE</code> (the layer reports and the call goes on);
+synchronization validation was not turned on.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>Offering</strong>: the weight added to the sum and the count up by one; then kept, sample and target, when <code>u x sum &lt;
+  weight</code>. A multiplication, not <code>u &lt; weight / sum</code>. Vulkan lets a GPU's division be 2.5 units in the last place off
+  (2.5 steps between neighbouring floats from the exact quotient), and requires a multiplication to be correctly
+  rounded (the exact product, rounded to a neighbouring float). Which neighbour is the implementation's choice unless
+  the shader declares <code>RoundingModeRTE</code> (round to nearest, ties to even, as the CPU does), and neither the test's shader
+  nor <code>reservoir.comp</code> declares it. So the GPU's product is the CPU's or one step from it, its quotient up to 2.5 steps
+  from the exact one: the multiplication is the one that can agree. Measured here on lavapipe only, where every choice
+  agreed.</li>
+<li><strong>W</strong>: the sum over <code>count x targetPdf</code>; 0 when nothing was kept, count 0 or target 0.</li>
+<li><strong>Combining</strong>: offer the other's sample with weight <code>targetPdfHere x W x count</code> and target <code>targetPdfHere</code>; then the
+  count is the two counts added.</li>
+<li><strong>On the GPU</strong>: 16 bytes a pixel, the sample, the sum, the count and <code>W</code>; the target is recomputed when needed. Two
+  buffers a frame, this frame's and last frame's, sizes in 64 bits.</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/PathTracing/Reservoir.cpp</code> (new)</td>
+<td>offering; the contribution weight; combining; the GPU's form and the plan</td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p><code>Reservoir.hpp</code> is given, with <code>Reservoir</code>, <code>GpuReservoir</code> and <code>ReservoirPlan</code>. Run <code>TestEngine.bat 145</code> (Linux:
+<code>./TestEngine.sh 145</code>) before writing anything. No test passes; 10 wait:</p>
+<pre><code>Lesson 145 · Reservoir storage
+
+<span class="waiting">  waiting   The first candidate is always kept, a weightless one never</span>
+            for UpdateReservoir(Reservoir&amp;, unsigned int, float, float, float), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   The keep test is a multiplication, as the GPU's must be</span>
+            for UpdateReservoir(Reservoir&amp;, unsigned int, float, float, float), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   Each candidate is kept in proportion to its weight</span>
+            for UpdateReservoir(Reservoir&amp;, unsigned int, float, float, float), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   The contribution weight, and nothing kept</span>
+            for FinalizeReservoir(Reservoir&amp;), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   Resampled importance sampling is unbiased, and cheap where it counts</span>
+            for UpdateReservoir(Reservoir&amp;, unsigned int, float, float, float), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   Two reservoirs combined behave like one that saw everything</span>
+            for UpdateReservoir(Reservoir&amp;, unsigned int, float, float, float), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   Another pixel's reservoir is weighed by this pixel's target</span>
+            for FinalizeReservoir(Reservoir&amp;), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   A reservoir that kept nothing adds only its count</span>
+            for FinalizeReservoir(Reservoir&amp;), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   Sixteen bytes on the GPU, two buffers a frame</span>
+            for ToGpu(Reservoir const&amp;), in src/PathTracing/Reservoir.cpp
+<span class="waiting">  waiting   The GPU keeps exactly the candidates your reservoir keeps</span>
+            for UpdateReservoir(Reservoir&amp;, unsigned int, float, float, float), in src/PathTracing/Reservoir.cpp
+
+  0 of 10 passing.  10 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Offer one</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Offer one">
+<h3><span class="num">Step 8</span>Offer one</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool UpdateReservoir(Reservoir&amp; reservoir, uint32_t candidate, float weight, float targetPdf, float u) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Offer one candidate to a reservoir. <code>UpdateReservoir</code> takes the reservoir, the candidate (an index), its resampling
+weight, its target value <code>p_hat</code>, and <code>u</code>, a uniform random number in [0, 1). It records the candidate in the count and in
+the running sum, keeps it or not, and returns which. It goes in a new file,
+<code>frg/src/PathTracing/Reservoir.cpp</code>, inside <code>namespace FRG::PathTracing</code>; nothing in it can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Count it, and add its weight to the sum.</strong> Every candidate offered has been seen, kept or not: the count goes up by
+   one, and the weight goes into the running sum. The sum must hold the newcomer's weight before the keep test, because
+   the newcomer's chance is its weight over everything offered so far, itself included (Step 1). Measured against a sum
+   without itself, the first two candidates of Step 5's band A were always replaced, and kept 0% of the time.</li>
+<li><strong>The keep test, as a multiplication.</strong> The question is "is <code>u</code> below the weight over the sum?". Asked as a division,
+   two GPUs may answer it differently: Vulkan lets a GPU's division be up to 2.5 units in the last place off, but
+   requires its multiplication to be correctly rounded: the exact product, rounded to a neighbouring float. So ask the
+   same question multiplied out, "is <code>u</code> times the sum below the weight?": a GPU's product is the CPU's, or one step
+   from it where the shader leaves the rounding direction to the GPU (Step 6). On lavapipe every choice agreed. The comparison is strict: a weight of 0
+   can never pass it, not even with <code>u</code> 0.</li>
+<li><strong>Keep the sample and its target together.</strong> When the newcomer passes, it becomes the kept sample, and its target
+   value comes with it: <code>FinalizeReservoir</code> (Step 9) divides by the kept candidate's target, not by the last one offered.</li>
+<li><strong>Say which.</strong> Return whether it was kept. <code>CombineReservoirs</code> (Step 10) offers a whole reservoir through this same
+   function and passes its answer on.</li>
+</ol>
+<p>The figure is four offers, and the chance each candidate has of being the one kept at the end.</p>
+<div class="fig"><!-- diagram:l145-stream -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-stream-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="37.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 0, weight 1</text>
+  <rect x="200" y="14" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="37.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 1</text>
+  <rect x="290" y="14" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="37.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 1 / 1</text>
+  <text x="404" y="38" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 1 x 1/3 x 3/6 x 6/10 = 1/10</text>
+  <rect x="10" y="60" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="83.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 1, weight 2</text>
+  <rect x="200" y="60" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="83.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 3</text>
+  <rect x="290" y="60" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="83.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 2 / 3</text>
+  <text x="404" y="84" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 2/3 x 3/6 x 6/10 = 2/10</text>
+  <rect x="10" y="106" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="129.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 2, weight 3</text>
+  <rect x="200" y="106" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="129.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 6</text>
+  <rect x="290" y="106" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="129.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 3 / 6</text>
+  <text x="404" y="130" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 3/6 x 6/10 = 3/10</text>
+  <rect x="10" y="152" width="180" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="175.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">candidate 3, weight 4</text>
+  <rect x="200" y="152" width="80" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="175.0" text-anchor="middle" font-size="11" fill="#2D3748">sum 10</text>
+  <rect x="290" y="152" width="100" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="340.0" y="175.0" text-anchor="middle" font-size="11" fill="#652B19">kept: 4 / 10</text>
+  <text x="404" y="176" text-anchor="start" font-size="11" fill="#2D3748">kept to the end: 4/10</text>
+  <text x="10" y="214" text-anchor="start" font-size="12" fill="#2D3748">Each offer adds the weight to the sum first, then keeps the newcomer with its weight over the sum: a</text>
+  <text x="10" y="234" text-anchor="start" font-size="12" fill="#2D3748">candidate kept early must also survive every later offer. Four numbers of memory, however many offers.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Make the new file <code>Reservoir.cpp</code> in the sources' PathTracing folder, its definitions inside the module's namespace
+   (Step 7).</li>
+<li><code>UpdateReservoir</code>: add the weight to the reservoir's sum of weights, and add one to its count.</li>
+<li>Then the keep test, with the new sum: <code>u</code> times the sum, strictly less than the weight.</li>
+<li>If it passes, put the candidate in the reservoir's sample and the target value given in its target, and return
+   <code>true</code>.</li>
+<li>Otherwise return <code>false</code>, and leave the sample and the target as they were.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the weight is added to <code>weightSum</code> before the keep test (the count may go up anywhere: the keep test does not read it)</strong></td><td style="padding:4px 8px">the newcomer's chance is its weight over everything offered, itself included (Step 1). Tested before the sum, Step 5's band A kept candidates 0 and 1 never (0%, 0%, 33.2%, 66.8%). The test "Each candidate is kept in proportion to its weight" offers weights 1, 2, 3 and 4 in 100,000 streams and expects each kept close to 10%, 20%, 30% and 40% of the time (doctest's <code>Approx(...).epsilon(0.03)</code>, which allows about 0.03 to 0.04 either way). The mutation "update: the sum after the test" fails it and three more tests (<a href="renders/145/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>count</code> goes up by 1 whether or not the candidate is kept</strong></td><td style="padding:4px 8px">M counts the candidates seen, not the ones kept: <code>FinalizeReservoir</code> divides by it (Step 9), and the header's "What must hold" says so ("whatever happens"). The first test offers a weightless candidate that is not kept and expects <code>count</code> 2 after it; the count left out fails it and three more tests ("update: the count not kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>keep when <code>u * weightSum &lt; weight</code>, a multiplication</strong></td><td style="padding:4px 8px">Vulkan lets a GPU's division be 2.5 units in the last place off, and requires a multiplication to be correctly rounded (the table "Precision of Core SPIR-V Instructions" in the Vulkan-Docs source of 1.4.357: <code>OpFDiv</code> 2.5 ULP, <code>OpFMul</code> "Correctly rounded"). So the GPU's product is the CPU's, or one step from it (Step 6): the multiplication is the one that can choose alike. The test "The keep test is a multiplication, as the GPU's must be" offers a case where the two differ on the CPU: 0.28125 already summed, a weight of 1 and <code>u</code> = 13094412 / 2^24; the product, 0.99999994, is below 1 and the candidate must be kept, while 1 / 1.28125 rounds to <code>u</code> itself and <code>u &lt; u</code> is false. It then expects <code>sample</code> 9 and <code>weightSum</code> 1.28125. A division fails it, and only it ("update: a division"): the GPU test still passes, because its given shader multiplies and in its 4,096 streams the CPU's division happened to choose as the multiplication does. Only lavapipe was run here.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>&lt;</code>, not <code>&lt;=</code></strong></td><td style="padding:4px 8px">a weight of 0 must never be kept, not even with <code>u</code> 0, where <code>0 &lt;= 0</code> would keep it (the header: "A weight of 0 is never kept"). The first test offers weight 0 with <code>u</code> 0 and expects <code>false</code> and the old sample; with <code>&lt;=</code> it fails, and so does "A reservoir that kept nothing adds only its count" ("update: &lt;= in the test").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>when kept, both <code>sample</code> and <code>targetPdf</code> take the newcomer's values; when not, neither changes</strong></td><td style="padding:4px 8px"><code>FinalizeReservoir</code> divides by the kept candidate's target, not the last one offered. With the target left out, four tests fail, the GPU test among them ("update: the target not kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>returns <code>true</code> when the candidate was kept, <code>false</code> when not</strong></td><td style="padding:4px 8px">the first test checks both answers: the first candidate (weight 2, <code>u</code> 0.999) is kept, with <code>sample</code> 7, <code>count</code> 1 and <code>weightSum</code> 2; the weightless one is not. A function that always answers <code>true</code> fails it, and "A reservoir that kept nothing adds only its count" too ("update: always reports kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">a definition whose exception specification differs from its declaration's does not compile: without it, the code does not build ("update: noexcept left off (does not build)"; measured with GCC: the C++ standard requires every declaration to have a compatible exception specification; MSVC was not run here). Two additions, a multiplication and a comparison cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The first candidate is always kept, a weightless one never</span></li><li><span class="no-term">The keep test is a multiplication, as the GPU&#x27;s must be</span></li><li><span class="no-term">Each candidate is kept in proportion to its weight</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Only the four fields of <code>Reservoir</code> in <code>PathTracing/Reservoir.hpp</code> are involved: <code>sample</code>, <code>targetPdf</code>, <code>weightSum</code> and
+<code>count</code>. The function is two updates, one <code>if</code>, and two returns. The trap is the order of the sum and the test: add the
+weight to the sum first, then test against the new sum. With a fresh reservoir the sum is 0, so the first candidate with a weight above 0 meets
+<code>u x weight &lt; weight</code>, true for any <code>u</code> below 1: it is always kept, as the header says.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>UpdateReservoir(reservoir, candidate, weight, targetPdf, u):
+    weightSum += weight
+    count += 1
+    if u * weightSum &lt; weight:
+        sample = candidate
+        targetPdf = the targetPdf given
+        return true
+    return false</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Reservoir.cpp</code></p><pre><code>bool UpdateReservoir(Reservoir&amp; reservoir, uint32_t candidate, float weight, float targetPdf, float u) noexcept
+{
+    reservoir.weightSum += weight;                                 // the total first: the candidate's share is of it
+    reservoir.count += 1u;
+    if (u * reservoir.weightSum &lt; weight)                          // u &lt; weight / weightSum, as a multiplication
+    {
+        reservoir.sample = candidate;
+        reservoir.targetPdf = targetPdf;
+        return true;
+    }
+    return false;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The first candidate is always kept, a weightless one never</span>
+<span class="ok">  ok        The keep test is a multiplication, as the GPU's must be</span>
+<span class="ok">  ok        Each candidate is kept in proportion to its weight</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The contribution weight</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The contribution weight">
+<h3><span class="num">Step 9</span>The contribution weight</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>void FinalizeReservoir(Reservoir&amp; reservoir) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Once every candidate has been offered, <code>FinalizeReservoir</code> sets the reservoir's <code>contributionWeight</code>, the <code>W</code> of Step 2,
+from the sum of the weights, the count and the kept candidate's target. <code>f(y) x W</code> is then the estimate. When nothing
+was kept there is nothing to divide by, and <code>W</code> is 0. It returns nothing and cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The formula of Step 2.</strong> <code>W</code> is the sum of the weights over the count times the kept target:
+   <code>(the sum of the weights) / (M x p_hat(y))</code>. Every number in it is already in the reservoir: <code>UpdateReservoir</code>
+   (Step 8) kept the sum, the count, and the target that came with the kept sample.</li>
+<li><strong>Nothing kept, nothing to divide by.</strong> A count of 0, or a kept target of 0, would make the division infinite or not
+   a number (0 / 0 is not a number). Such a reservoir gives no estimate, so its <code>W</code> is 0, and <code>f(y) x 0</code> adds nothing. A
+   count of 0 with a target above 0 never comes out of <code>UpdateReservoir</code>, but a reservoir filled by hand, or read back
+   from a buffer, can be one: both halves of the check are needed.</li>
+<li><strong>Only <code>W</code> changes.</strong> The sample, the sum and the count are what <code>W</code> is made from, and they stay as they are:
+   <code>CombineReservoirs</code> (Step 10) and the GPU's form (Step 11) still read them.</li>
+<li><strong>Once, at the end.</strong> <code>W</code> means something only when every candidate has been offered, so the caller finalises once,
+   after the last candidate or reservoir. That is why Step 10 does not finalise.</li>
+</ol>
+<p>The figure is the whole path from candidates to estimate.</p>
+<div class="fig"><!-- diagram:l145-ris -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-ris-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="220" height="70" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="120.0" y="44.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">M candidates</text>
+  <text x="120.0" y="59.0" text-anchor="middle" font-size="11" fill="#2D3748">x from p, uniform here</text>
+  <text x="120.0" y="74.0" text-anchor="middle" font-size="11" fill="#2D3748">cheap: no shadow ray</text>
+  <line x1="230" y1="55" x2="256" y2="55" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-ris-2)"/>
+  <rect x="258" y="20" width="230" height="70" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="373.0" y="44.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">each offered with w = p_hat / p</text>
+  <text x="373.0" y="59.0" text-anchor="middle" font-size="11" fill="#652B19">p_hat = x: a cheap guess at f</text>
+  <text x="373.0" y="74.0" text-anchor="middle" font-size="11" fill="#652B19">one kept, y</text>
+  <line x1="488" y1="55" x2="514" y2="55" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-ris-2)"/>
+  <rect x="516" y="20" width="234" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="633.0" y="44.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">W = (sum of w) / (M p_hat(y))</text>
+  <text x="633.0" y="59.0" text-anchor="middle" font-size="11" fill="#1C4532">f(y) x W: the estimate</text>
+  <text x="633.0" y="74.0" text-anchor="middle" font-size="11" fill="#1C4532">f evaluated once</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">The kept y follows p_hat more closely the more candidates there are, and W divides by what that choice</text>
+  <text x="10" y="150" text-anchor="start" font-size="12" fill="#2D3748">favoured, so f(y) x W averages the integral of f whatever M is. Here f = x^2 and p_hat = x: one plain</text>
+  <text x="10" y="170" text-anchor="start" font-size="12" fill="#2D3748">sample spreads by 0.298, 8 candidates by 0.153, 32 by 0.127, and no number of candidates below 0.118,</text>
+  <text x="10" y="190" text-anchor="start" font-size="12" fill="#2D3748">the spread of f over p_hat made a pdf, 2x: y / 2, for y drawn so. A p_hat closer to f would leave less.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>FinalizeReservoir</code>: if the reservoir's count is <code>0u</code>, or its target is not above <code>0.0f</code>, set its contribution
+   weight to <code>0.0f</code>.</li>
+<li>Otherwise set the contribution weight to the sum of the weights divided by the product of the count (made a <code>float</code>)
+   and the target.</li>
+<li>Change nothing else in the reservoir.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>contributionWeight</code> is <code>weightSum / (float(count) * targetPdf)</code></strong></td><td style="padding:4px 8px">Step 2's <code>W</code>. The test "The contribution weight, and nothing kept" finalises a reservoir with sum 4, count 8 and target 0.5, and expects 1. Without the count, Step 5's band B came out eight times too bright, and five tests fail ("finalize: W without M"); the formula turned upside down, <code>M x p_hat / sum</code>, fails three, the GPU test among them ("finalize: M times the target over the sum"). The test "Resampled importance sampling is unbiased, and cheap where it counts" checks the whole estimate: 8 uniform candidates with target <code>x</code>, weight <code>x</code>, 200,000 times, for the integral of <code>x^2</code> over [0, 1], a mean of 1/3 (doctest's <code>epsilon(0.01)</code>, about 0.013 either way), a spread of about 0.152 (<code>epsilon(0.05)</code>, about 0.058 either way), and one plain sample spreading more than 1.8 times as much.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>contributionWeight</code> is 0 when <code>count</code> is 0 or <code>targetPdf</code> is not above 0</strong></td><td style="padding:4px 8px">nothing was kept, so there is no target to divide by: no estimate, not infinity or NaN (the header says so). The same test finalises an empty reservoir and one with count 3 and target 0, and expects exactly 0 from both; without the check both come out NaN (0 / 0: "finalize: no guard"). It also finalises one with a target of 0.5 and count 0, which <code>UpdateReservoir</code> never makes, but code that fills a <code>Reservoir</code> by hand could, and expects 0: with the target half of the check alone it comes out NaN, 0 / (0 x 0.5) ("finalize: no count guard").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>nothing but <code>contributionWeight</code> changes</strong></td><td style="padding:4px 8px">the GPU test compares your sample, sum and count after finalising with the GPU's, to the bit. A finalise that also clears the sum fails it ("finalize: the sum cleared as well").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with Step 8, your reservoir chooses and weighs as the GPU's does</strong></td><td style="padding:4px 8px">the test "The GPU keeps exactly the candidates your reservoir keeps" runs a given compute shader with the reservoir in GLSL: 4,096 streams of 8 candidates, <code>x</code> uniform on [0, 1) with weight and target <code>x</code>. Every stream must keep the candidate yours keeps, with the same sum to the bit and the same count, and a <code>W</code> within a millionth of your <code>W</code>'s size: a GPU's division may be 2.5 units in the last place off. The multiplication in Step 8's keep test is why the choices can agree (Step 6); on lavapipe, the only GPU run here, they did. The sum to the bit rests on the GPU rounding each add as the CPU does: an add is correctly rounded, but without <code>RoundingModeRTE</code>, which the test's shader does not declare, the direction is the implementation's (Vulkan-Docs 1.4.357, the SPIR-V environment's precision table), so on another GPU a sum one step off would fail this test.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">as in Step 8: a definition without it does not compile. One comparison and one guarded division cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The contribution weight, and nothing kept</span></li><li><span class="no-term">Resampled importance sampling is unbiased, and cheap where it counts</span></li><li><span class="no-term">The GPU keeps exactly the candidates your reservoir keeps</span></li></ul><p>The GPU test starts passing here, though this step writes no GPU code: its shader is given, and it needs only your Steps 8 and 9.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>One assignment: a condition with <code>?:</code>, or an <code>if</code> and an <code>else</code>. <code>count</code> is a <code>uint32_t</code>; <code>float(count)</code> makes its
+conversion to a float visible where it happens. "Not above 0" is <code>&lt;= 0.0f</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>FinalizeReservoir(reservoir):
+    if count == 0 or targetPdf &lt;= 0:
+        contributionWeight = 0
+    else:
+        contributionWeight = weightSum / (float(count) * targetPdf)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Reservoir.cpp</code></p><pre><code>void FinalizeReservoir(Reservoir&amp; reservoir) noexcept
+{
+    reservoir.contributionWeight = (reservoir.count == 0u || reservoir.targetPdf &lt;= 0.0f)
+                                       ? 0.0f                      // nothing kept: no estimate, not infinity
+                                       : reservoir.weightSum / (float(reservoir.count) * reservoir.targetPdf);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The contribution weight, and nothing kept</span>
+<span class="ok">  ok        Resampled importance sampling is unbiased, and cheap where it counts</span>
+<span class="ok">  ok        The GPU keeps exactly the candidates your reservoir keeps</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Combine</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Combine">
+<h3><span class="num">Step 10</span>Combine</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool CombineReservoirs(Reservoir&amp; into, const Reservoir&amp; other, float targetPdfHere, float u) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Merge a finalised reservoir, <code>other</code>, into <code>into</code>, as if <code>into</code> had seen all of <code>other</code>'s candidates itself.
+<code>targetPdfHere</code> is <code>p_hat</code> of <code>other</code>'s kept sample, evaluated for <code>into</code>'s pixel; <code>u</code> is a uniform random number in
+[0, 1). The result is <code>into</code> with <code>other</code>'s sample perhaps kept, and its count grown by all of <code>other</code>'s candidates. It
+returns whether <code>other</code>'s sample was kept, and does not finalise.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Remember the count.</strong> The offer below will change <code>into</code>'s count, so its count from before is noted first.</li>
+<li><strong>The other reservoir, as one candidate.</strong> A finished reservoir can be offered to another as one candidate that
+   stands for all of its own (Step 4). Its weight is <code>p_hat x W x M</code>: for its own pixel that is the sum of the weights it
+   saw (up to rounding), so the combined sum is the sum of all the candidates. The <code>p_hat</code> is this pixel's, <code>targetPdfHere</code>,
+   in the weight and as the target kept with the sample: a neighbour's own <code>p_hat</code> says how much it wanted the sample,
+   not how much this pixel does.</li>
+<li><strong>Offer it as Step 8 offers.</strong> <code>UpdateReservoir</code> (Step 8) adds the weight to the sum, counts one, keeps the sample
+   or not with the caller's <code>u</code>, and says whether it kept it. The same keep test means the CPU and the GPU can choose alike (Step 6), though a GPU may also
+   multiply the weight's three factors in another order (the shader does not mark them precise), so its weight may
+   differ in the last place.
+   A reservoir that kept nothing has a <code>W</code> of 0, so its weight is 0, and Step 8's strict test never keeps it.</li>
+<li><strong>Put the count right.</strong> <code>UpdateReservoir</code> counted one candidate; <code>other</code> stood for its whole count. So <code>into</code>'s count
+   becomes the count noted in item 1 plus <code>other</code>'s count.</li>
+<li><strong>Return, unfinished.</strong> Return what <code>UpdateReservoir</code> said. Do not finalise: more reservoirs may follow, and the
+   caller finalises once, after the last (Step 9).</li>
+</ol>
+<p>The figure is two reservoirs of 4 becoming one of 8.</p>
+<div class="fig"><!-- diagram:l145-combine -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l145-combine-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="220" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">reservoir a</text>
+  <text x="120.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">kept y_a, W_a, M_a = 4</text>
+  <rect x="10" y="96" width="220" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="120.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">reservoir b</text>
+  <text x="120.0" y="136.3" text-anchor="middle" font-size="12" fill="#1A365D">kept y_b, W_b, M_b = 4</text>
+  <line x1="230" y1="48" x2="290" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-combine-2)"/>
+  <line x1="230" y1="124" x2="290" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-combine-2)"/>
+  <rect x="292" y="50" width="260" height="70" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="422.0" y="74.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">offered as one candidate each</text>
+  <text x="422.0" y="89.0" text-anchor="middle" font-size="11" fill="#652B19">w = p_hat_here(y) x W x M</text>
+  <text x="422.0" y="104.0" text-anchor="middle" font-size="11" fill="#652B19">target p_hat_here(y)</text>
+  <line x1="552" y1="85" x2="578" y2="85" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l145-combine-2)"/>
+  <rect x="580" y="50" width="170" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="665.0" y="74.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the combined</text>
+  <text x="665.0" y="89.0" text-anchor="middle" font-size="11" fill="#1C4532">count M_a + M_b = 8</text>
+  <text x="665.0" y="104.0" text-anchor="middle" font-size="11" fill="#1C4532">then finalised</text>
+  <text x="10" y="180" text-anchor="start" font-size="12" fill="#2D3748">For its own pixel, p_hat x W x M is the sum of the weights the reservoir saw, so the combined sum is the sum</text>
+  <text x="10" y="200" text-anchor="start" font-size="12" fill="#2D3748">of all 8, and its count 8, not 2: each stood for 4. p_hat is this pixel&#x27;s, for its own reservoir and a</text>
+  <text x="10" y="220" text-anchor="start" font-size="12" fill="#2D3748">neighbour&#x27;s alike. Measured: 4 and 4 combined spread by 0.1525, one reservoir of 8 by 0.1527.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>CombineReservoirs</code>: note the count of <code>into</code> before anything changes it.</li>
+<li>Work out the offer's weight: <code>targetPdfHere</code> times the other reservoir's contribution weight times its count (made a
+   <code>float</code>).</li>
+<li>Call <code>UpdateReservoir</code> on <code>into</code> with the other reservoir's sample, that weight, <code>targetPdfHere</code> as the target, and
+   the caller's <code>u</code>; keep what it returns.</li>
+<li>Set the count of <code>into</code> to the count noted in item 1 plus the other reservoir's count.</li>
+<li>Return what <code>UpdateReservoir</code> returned. Do not call <code>FinalizeReservoir()</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the offer's weight is <code>targetPdfHere * other.contributionWeight * float(other.count)</code></strong></td><td style="padding:4px 8px">for its own pixel <code>p_hat x W x M</code> is the sum of the weights <code>other</code> saw (Step 4), so the combined sum is the sum of all the candidates; the header's "What must hold" gives this weight. Without the count, Step 5's band D came out 0.0840, a quarter of 1/3, and two tests fail ("combine: without the other M"). The test "Another pixel's reservoir is weighed by this pixel's target" finalises a reservoir with target 2, sum 6 and count 3 (its <code>W</code> is 1), offers it where <code>p_hat</code> is 0.5 with <code>u</code> 0, and expects <code>true</code> and a <code>weightSum</code> of exactly 1.5.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the target passed on is <code>targetPdfHere</code>, for the weight and the kept target alike; never <code>other.targetPdf</code></strong></td><td style="padding:4px 8px">a neighbour's <code>p_hat</code> says how much it wanted the sample, not how much this pixel does. The same test expects the kept target to be 0.5. With <code>other.targetPdf</code> in the weight only that test fails ("combine: the other target"), and with it as the kept target, the same ("combine: the other target kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the offer is <code>UpdateReservoir</code>'s, with the caller's <code>u</code></strong></td><td style="padding:4px 8px">the header: "offered to <code>into</code> as <code>UpdateReservoir</code> takes a candidate". The same keep test, so the CPU and the GPU can choose alike (Step 6), and a kept sample brings its target with it. The test "A reservoir that kept nothing adds only its count" combines a good reservoir (sample 5, count 3), then one with count 4 and nothing kept, with <code>u</code> 0: it expects <code>false</code>, the sample still 5. A fixed <code>u</code> of 0.5 in place of the caller's fails "Two reservoirs combined behave like one that saw everything" ("combine: not the caller's u (0.5)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>afterwards <code>into.count</code> is its count from before the offer plus <code>other.count</code></strong></td><td style="padding:4px 8px"><code>UpdateReservoir</code> counted one; <code>other</code> stood for its whole count. Not summed, Step 5's band D came out 0.8892, four times too bright, and three tests fail ("combine: the count not summed"). The test "Two reservoirs combined behave like one that saw everything" combines two RIS reservoirs of 4 into an empty one 200,000 times and checks the count is 8 every time, the average 1/3 and the spread about 0.152 (one reservoir of 8 spreads so); "A reservoir that kept nothing adds only its count" expects 3 + 4 = 7.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>returns what <code>UpdateReservoir</code> returned</strong></td><td style="padding:4px 8px">the caller may want to know whose sample it now holds; "Another pixel's reservoir is weighed by this pixel's target" expects <code>true</code> and "A reservoir that kept nothing adds only its count" expects <code>false</code>; a combine that always answers <code>true</code> fails the second ("combine: always reports kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no <code>FinalizeReservoir</code> here</strong></td><td style="padding:4px 8px">the header: "Nothing is finalised here: finalise afterwards, once everything has been merged". More reservoirs may follow, and the caller finalises once, after the last. Checked only by reading it: a finalise here sets a <code>W</code> the caller's own finalise later replaces, so no test can see it ("combine: finalises into (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">as in Step 8: a definition without it does not compile. Arithmetic and Step 8's function, which is <code>noexcept</code> itself, cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Two reservoirs combined behave like one that saw everything</span></li><li><span class="no-term">Another pixel&#x27;s reservoir is weighed by this pixel&#x27;s target</span></li><li><span class="no-term">A reservoir that kept nothing adds only its count</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Remember <code>into.count</code> before you call <code>UpdateReservoir</code>, because the call changes it. <code>other</code> is a <code>const Reservoir&amp;</code>:
+you read its <code>sample</code>, <code>contributionWeight</code> and <code>count</code>, and never its <code>targetPdf</code>. The weight's <code>count</code> is a
+<code>uint32_t</code>, so make it a <code>float</code> before multiplying.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>CombineReservoirs(into, other, targetPdfHere, u):
+    before = into.count
+    weight = targetPdfHere * other.contributionWeight
+             * float(other.count)
+    kept = UpdateReservoir(into, other.sample, weight,
+                           targetPdfHere, u)
+    into.count = before + other.count      (the call counted 1)
+    return kept</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Reservoir.cpp</code></p><pre><code>bool CombineReservoirs(Reservoir&amp; into, const Reservoir&amp; other, float targetPdfHere, float u) noexcept
+{
+    const uint32_t before = into.count;
+    const bool kept = UpdateReservoir(into, other.sample, targetPdfHere * other.contributionWeight * float(other.count),
+                                      targetPdfHere, u);
+    into.count = before + other.count;                             // other stood for its count, not for one
+    return kept;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>9 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Two reservoirs combined behave like one that saw everything</span>
+<span class="ok">  ok        Another pixel's reservoir is weighed by this pixel's target</span>
+<span class="ok">  ok        A reservoir that kept nothing adds only its count</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The GPU's form</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The GPU&#x27;s form">
+<h3><span class="num">Step 11</span>The GPU's form</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>GpuReservoir ToGpu(const Reservoir&amp; reservoir) noexcept;   ReservoirPlan PlanReservoirBuffers(VkExtent2D extent) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Two small functions for the GPU's side (Step 6). <code>ToGpu</code> gives the 16 bytes a pixel the GPU stores: a <code>GpuReservoir</code>
+with the reservoir's sample, sum, count and <code>W</code>; the target is left behind. <code>PlanReservoirBuffers</code> says what a frame's
+reservoir buffers cost for an image of <code>extent</code>: the bytes of one buffer, how many buffers, and the bytes of all of
+them. Neither can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Four numbers, in the header's order.</strong> <code>ToGpu</code> copies the sample, the sum, the count and <code>W</code> into a <code>GpuReservoir</code>,
+   whose <span class="no-term">layout</span> the header fixes to match the GLSL struct of four 32-bit members that later shaders declare (Lesson
+   148's apps write it as <code>struct StoredReservoir { uint light; float weightSum; uint count; float W; }</code>), at offsets
+   0, 4, 8 and 12: 16 bytes, one <code>uvec4</code>'s worth. The target stays behind: four numbers, not five, and the GPU
+   recomputes it from the sample when it needs it.</li>
+<li><strong>One buffer: a reservoir per pixel.</strong> Its size is width x height x 16 bytes. The trap is the type the product is
+   worked out in: a width and a height are 32-bit numbers, and their product times 16 can pass the largest 32-bit
+   number (a 65,536 by 65,536 image needs 2^36 bytes). The multiplication must already be 64-bit when it starts, not converted after
+   it has wrapped round (Step 6: sizes in 64 bits).</li>
+<li><strong>Two buffers a frame.</strong> This frame's and last frame's: temporal reuse (Lesson 148: last frame's reservoirs, used again) reads one while writing the other. A default
+   <code>ReservoirPlan</code> already says 2; the total is one buffer's bytes times that.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li><code>ToGpu</code>: return a <code>GpuReservoir</code> holding the reservoir's sample, sum of weights, count and contribution weight, in
+   the order the header declares its fields.</li>
+<li><code>PlanReservoirBuffers</code>: start from a default <code>ReservoirPlan</code>; its buffer count is already <code>2u</code>.</li>
+<li>Set its bytes per buffer to the extent's width, made a <code>uint64_t</code> before anything is multiplied, times the height,
+   times the size of a <code>GpuReservoir</code>.</li>
+<li>Set its total to the bytes per buffer times its buffer count, and return it.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ToGpu</code> puts <code>sample</code>, <code>weightSum</code>, <code>count</code> and <code>contributionWeight</code> into the <code>GpuReservoir</code> fields of the same names</strong></td><td style="padding:4px 8px">braces fill <code>GpuReservoir</code>'s fields in the order it declares them, the order the GLSL struct declares its four members. The test "Sixteen bytes on the GPU, two buffers a frame" converts a reservoir with sample 9, sum 3, count 12 and <code>W</code> 1.5, and checks each of the four; it also checks the header's offsets, 4 for the sum and 12 for <code>W</code>. The sum and <code>W</code> swapped fail it ("gpu: W and the sum swapped").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>bytesPerBuffer</code> is width x height x <code>sizeof(GpuReservoir)</code>, worked out in 64 bits</strong></td><td style="padding:4px 8px">the header: "sizes in 64 bits". 1920 by 1080 is 33,177,600 bytes, which the test checks; 65,536 by 65,536 is 68,719,476,736 bytes, past 32 bits, and the test checks that too. Done in 32 bits it fails ("plan: 32 bits").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>buffers</code> stays 2, the header's default, and <code>totalBytes</code> is <code>bytesPerBuffer</code> x <code>buffers</code></strong></td><td style="padding:4px 8px">temporal reuse reads last frame's buffer while writing this frame's: 33,177,600 bytes each at 1080p. The test expects 2 buffers and 66,355,200 bytes in all; a total of one buffer fails it ("plan: one buffer").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both <code>noexcept</code>, as the header declares them</strong></td><td style="padding:4px 8px">as in Step 8: a definition without it does not compile. A copy and three multiplications cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Sixteen bytes on the GPU, two buffers a frame</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>ToGpu</code> can be one <code>return</code> with the four values in braces, in the header's order. In <code>PlanReservoirBuffers</code>, start from a
+default <code>ReservoirPlan</code> (its <code>buffers</code> is already 2), and make the first operand 64-bit, <code>uint64_t(extent.width)</code>, so the
+whole product is: <code>uint64_t(width * height)</code> converts a product that has already wrapped. <code>sizeof(GpuReservoir)</code> is 16;
+the header's <code>static_assert</code> says so.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ToGpu(reservoir):
+    return { sample, weightSum, count, contributionWeight }
+           (the order GpuReservoir declares them)
+
+PlanReservoirBuffers(extent):
+    plan = a default ReservoirPlan             (buffers = 2)
+    plan.bytesPerBuffer = uint64_t(width) * height
+                          * sizeof(GpuReservoir)
+    plan.totalBytes = plan.bytesPerBuffer * plan.buffers
+    return plan</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Reservoir.cpp</code></p><pre><code>GpuReservoir ToGpu(const Reservoir&amp; reservoir) noexcept
+{
+    return {reservoir.sample, reservoir.weightSum, reservoir.count, reservoir.contributionWeight};
+}
+
+ReservoirPlan PlanReservoirBuffers(VkExtent2D extent) noexcept
+{
+    ReservoirPlan plan;
+    plan.bytesPerBuffer = uint64_t(extent.width) * extent.height * sizeof(GpuReservoir);   // in 64 bits
+    plan.totalBytes = plan.bytesPerBuffer * plan.buffers;
+    return plan;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 10 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 145 · Reservoir storage
+
+  10 of 10 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Sixteen bytes on the GPU, two buffers a frame</span></li></ul></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 145)
+TestEngine.bat 145
+REM this lesson and every one before it
+TestEngine.bat 145 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The first candidate is always kept, a weightless one never</td><td>Step 8</td><td>the first</td></tr>
+<tr><td>The keep test is a multiplication, as the GPU&#x27;s must be</td><td>Step 8</td><td>a multiplication</td></tr>
+<tr><td>Each candidate is kept in proportion to its weight</td><td>Step 8</td><td>in proportion</td></tr>
+<tr><td>The contribution weight, and nothing kept</td><td>Step 9</td><td>W</td></tr>
+<tr><td>Resampled importance sampling is unbiased, and cheap where it counts</td><td>Step 9</td><td>RIS</td></tr>
+<tr><td>Two reservoirs combined behave like one that saw everything</td><td>Step 10</td><td>combined</td></tr>
+<tr><td>Another pixel&#x27;s reservoir is weighed by this pixel&#x27;s target</td><td>Step 10</td><td>this pixel's target</td></tr>
+<tr><td>A reservoir that kept nothing adds only its count</td><td>Step 10</td><td>kept nothing</td></tr>
+<tr><td>Sixteen bytes on the GPU, two buffers a frame</td><td>Step 11</td><td>16 bytes</td></tr>
+<tr><td>The GPU keeps exactly the candidates your reservoir keeps</td><td>Step 9</td><td>on the GPU</td></tr>
+</table>
+<p><strong>Done when</strong> all 10 pass, and <code>TestEngine.bat 145 upto</code> passes too. The last test runs a compute shader on the GPU.</p>
+<p>Of 22 small changes to the reference implementation's code for this lesson (<a href="renders/145/mutations.py"><code>renders/mutations.py</code></a>,
+<a href="renders/145/mutations.out"><code>renders/mutations.out</code></a>), 20 were caught by these tests and 1 was refused by the compiler. The last changes nothing a test
+can see: it breaks Step 10's rule that nothing is finalised there, which is checked only by reading it.</p>
+<div class="box"><span class="box-title">At work</span><p>ReSTIR, in the 2020 paper and in the renderers built on it since, keeps a reservoir like this one for every pixel: candidates
+from the lights, resampled with a target that leaves out the shadow ray, combined across neighbours and frames, and
+one shadow ray for the sample that survives. Lesson 146 builds the first part of it.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="146-restir-for-direct-light.html">Lesson 146</a> is ReSTIR for direct light.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M22-variance-reduction-proved.html"><span class="arrow">←</span> M22. Variance reduction proved</a>
+<a href="146-restir-for-direct-light.html" class="next">146. ReSTIR for direct light <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

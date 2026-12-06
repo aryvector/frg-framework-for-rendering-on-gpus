@@ -1,0 +1,87 @@
+FIXES1 for Lesson 27 "Texture coordinates and addressing", answering REVIEW1 (7 November 2026). Fixed 8 November.
+
+1. E  Lesson 29 promised atlases. FIXED.
+   - lesson.md, "Where this shows up next": "Lesson 29 is mipmaps: the image shrinks level by level, which is why Step 8's
+     border must be wider when an atlas has them." (Lesson 29 Step 1 is the chain, each level half the size.)
+   - fixits/27a/page.md (answer, shown on Lesson 28's page): "and mipmaps need that border wider still (Lesson 27,
+     Step 8)"; Lesson 29 is no longer named for it.
+   Checked: grep of both files; Lesson 28's page rebuilt (bash build.sh 28: clean).
+
+2. G  Three quotations were Vulkan 1.4.367's, not the installed 1.3.275's. FIXED by quoting 1.3.275 and naming 1.4 where
+   its words are kept.
+   - Step 6: now 1.3.275 textures.adoc ("The value returned by a read of an invalid texel is undefined"; with
+     robustImageAccess "zero must be returned for the R, G, and B components, if present. Either zero or one must be
+     returned for the A component, if present"; with robustImageAccess2 "zero values must be returned"), each found
+     word for word in /tmp/work-0/rev26/vdgit (tag v1.3.275) chapters/textures.adoc 877-895. The 1.4 sentence
+     ("Applications must not execute operations ...") is kept, introduced as "The current specification (Vulkan 1.4)",
+     checked in 1.4.367 shaders.adoc 2052-2054. The page now says the GPU has both features and shadertool enables
+     neither (vulkaninfo: robustImageAccess and robustImageAccess2 true; shadertool/src/main.cpp sets neither), so
+     the measured zeros are this GPU's own choice.
+   - Step 7: now 1.3.275 spirvenv.adoc 2468-2469 ("For the OpSRem and OpSMod instructions, if either operand is negative
+     the result is undefined"), and "the current specification (Vulkan 1.4) calls that result poison" (1.4.367
+     spirvenv.adoc 4209-4215, maintenance8 condition kept).
+   - Everything that repeated the 1.4 words was brought in line: Step 10 Why "the clamp first" (an invalid texel, value
+     undefined, and 1.4 forbids the read), Step 11 Why (undefined in GLSL and Vulkan 1.3, poison in 1.4), Done when
+     ("a result Vulkan leaves undefined (poison, in Vulkan 1.4)"), the comment in shaders/step-11.frag and step-12.frag
+     (shown under Compare with mine: "GLSL leaves that undefined, and so does Vulkan 1.3 (Vulkan 1.4 calls the result
+     poison)"), and renders/measure27.py's heading for the out-of-image fetch ("Vulkan 1.3: an invalid texel, value
+     undefined").
+   Checked: make.sh run 3 times (below); shadersim rerun; page built.
+
+3. G  The checks cannot tell a wrap that works one copy either side from a real one. FIXED by measuring it and saying so in
+   "Done when" (the task's range is kept; widening it to five copies would change every check, picture and figure).
+   - renders/measure27.py: a new last section runs the two wraps of the review, each as the only change to
+     shaders/step-12.frag, against shader-specs/lesson27.spec (13 of 13 and 13 of 13), and evaluates on the GPU the
+     lesson's Repeat and MirroredRepeat and the two wraps at i = -17 and 24 (7 0 / -9 0 / 0 7 / 16 -9).
+   - lesson.md, Done when: three things the checks cannot see, the second being "Repeat and MirroredRepeat are right for
+     every i"; shows make.out 43-52, says where A and B go wrong (A below -n; B below -n and from 2n up, both worked by
+     hand), and gives the by-hand check: Repeat 7 and 0, MirroredRepeat 0 and 7 at i = -17 and 24.
+   Checked: make.sh 3 runs, md5 identical (216985d6a2cb00ff42e0b9e96975ccc1); every line of make.out at most 86 characters
+   (the old headings of up to 143 were shortened; lines 1-42 kept their numbers, so no earlier @terminal range moved).
+
+4. E  27a's "(Half of the icon's own size, 1/8, ...)". FIXED: "(Half a texel counted in the icon's own size, 0.5 / 4 = 1/8,
+   would keep the coordinate too far in: ...)" in fixits/27a/page.md. verify_fixits.sh 27a: ok; broken.txt and fixed.txt
+   unchanged (md5 before and after).
+
+5. S  abs(INT_MIN). FIXED. Step 11 Why: "For every texel number a shader can compute here, abs(i) and n are 0 or more ...
+   (the one exception is i = -2147483648, the lowest int, whose abs has no int to be, since the highest is 2147483647;
+   no texel number comes near it)". The code comment in Step 7's block and in both shaders now reads "both 0 or more for
+   any texel number: defined". (On this GPU abs(-2147483648) gives -2147483648, measured in scratch; the page states only
+   the arithmetic, not the measurement.)
+
+6. S  "The sampler is not used to sample" claimed more than it checks. FIXED both ways that need no change to shadertool:
+   - shader-specs/lesson27.spec titles: "Not sampled with texture()" (forbids OpImageSampleImplicitLod) and "Nor with
+     textureLod()" (forbids OpImageSampleExplicitLod); the @tests table rows likewise.
+   - Done when, third point: textureProj() and textureGather() also read through the sampler and are not looked for.
+     Checked with glslang: textureProj -> OpImageSampleProjImplicitLod, textureGather -> OpImageGather, neither in
+     shadertool's opcode table, so forbidding them would need a shadertool change (left to the owner if wanted).
+   Count stays 13; shadersim: 8, 10, 13 of 13 as before.
+
+7. S  "%" on uint. FIXED. Step 7: "the two SPIR-V instructions a % on signed integers can become (a % on uint becomes
+   OpUMod, whose operands cannot be negative)". Checked: glslang -V of a uint % gives OpUMod. (Not "always defined": SPIR-V
+   leaves a divisor of 0 undefined for OpUMod too.)
+
+8. S  "What you see now" did not show the screen's order. FIXED in the page builder, for every shader lesson:
+   - lessonkit/lesson.py, the shader branch of @seen: the terminal now shows shadertool's own output in its own order
+     (the "Lesson NN · Title" line, the checks with their findings, the count last), without the Why and Hint paragraphs
+     (it reuses app_lines()).
+   - LABELS_SHADER: "the count, and what shadertool prints, in its order (there the count comes last)"; the sentence that
+     the first line naming the picture and the Why/Hint blocks are left out stays, and is now the whole difference.
+   Checked: built Lesson 28 with the old and the new builder into scratch and diffed: only the "What you see now"
+   terminals changed (title line, blank lines between failed checks, count at the end), and an Engine lesson (22) is
+   byte-identical. Compared with a real run (shadertool --check lesson27.spec --verbose): same lines apart from the first
+   "[shadertool] wrote ..." line and the Why/Hint paragraphs.
+
+9. S  Seam figure caption. FIXED. diagrams.py seam(): "Measured: 128 with repeat, 16 with clamp. With repeat, a coordinate
+   that reaches s = 0 (a blur that reads one pixel to the left, a distortion) blends in the opposite edge: colour that
+   does not belong there." Rendered with playwright and looked at; build: 0 diagram collisions.
+
+Also: progress/results/shader-27.json, -28.json, -29.json and .frg_check.png (left in the course by the review run)
+removed. Every shadertool run of this fix used FRG_NO_RECORD=1 and a scratch working directory.
+
+Runs, all from the folders named in the instructions:
+- bash renders/make.sh /home/you/gpud-course, 3 times: identical (md5 216985d6...); no stderr.
+- python3 lessonkit/shadersim.py /home/you/gpud-course 27 /tmp/bundle/lessons/27: step 10 8/13, 11 10/13, 12 13/13.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 27a: ok (broken: not passing; fixed: PASS).
+- bash lessonkit/build.sh 27: no bare names, signatures: all found, 0 navigation faults, 0 diagram collisions, 0 prose
+  faults; term links read: each in the term's sense.

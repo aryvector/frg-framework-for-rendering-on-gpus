@@ -1,0 +1,122 @@
+"""Lesson 33's figures."""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import Svg, flow  # noqa: E402
+
+INK, SOFT, RED = '#2D3748', '#718096', '#C53030'
+
+
+def route():
+    s = Svg(760, 92, 'l33-route')
+    s.box(10, 22, 230, 50, ['Steps 1 to 8', 'normals, frames, measured'], 'purple', 11, bold_first=True)
+    s.arrow(241, 47, 253, 47)
+    s.box(254, 22, 110, 50, ['Step 9', 'the task'], 'grey', 11, bold_first=True)
+    s.arrow(365, 47, 377, 47)
+    s.box(378, 22, 110, 50, ['Step 10', 'the map read'], 'blue', 11, bold_first=True)
+    s.arrow(489, 47, 501, 47)
+    s.box(502, 22, 110, 50, ['Step 11', 'T and B'], 'blue', 11, bold_first=True)
+    s.arrow(613, 47, 625, 47)
+    s.box(626, 22, 124, 50, ['Steps 12, 13', 'the sign, checks'], 'green', 11, bold_first=True)
+    return s.html()
+
+
+def decode():
+    """What one texel of the map holds, and how it becomes a direction."""
+    s = Svg(760, 210, 'l33-decode')
+    s.text(20, 22, 'one texel of normalmap.png, at the right of the bump: rgb to a direction', 13, INK, bold=True)
+    s.box(20, 44, 190, 60, ['stored', 'rgb (203, 130, 230)', '0 to 255 each'], 'grey', 12, bold_first=True)
+    s.box(285, 44, 190, 60, ['read by texture()', '(0.796, 0.510, 0.902)', '0 to 1 each'], 'blue', 12, bold_first=True)
+    s.box(550, 44, 190, 60, ['times 2, minus 1', '(0.592, 0.020, 0.804)', '-1 to 1 each'], 'green', 12, bold_first=True)
+    s.arrow(211, 74, 283, 74)
+    s.arrow(476, 74, 548, 74)
+    s.text(20, 140, 'x leans along u (here +0.59: toward growing u), y along v, z straight out of the surface.', 12, INK)
+    s.text(20, 160, 'A flat texel, (128, 128, 255), decodes to about (0, 0, 1): straight out, whatever way the surface faces.', 12, INK)
+    s.text(20, 188, 'The directions are relative to the surface. On their own they are not yet directions in the world.', 12, SOFT)
+    return s.html()
+
+
+def frame():
+    """The three vectors of the frame on this plane, and the rotation they make."""
+    s = Svg(760, 260, 'l33-frame')
+    s.text(20, 22, 'the frame on the plane, and what mat3(T, B, N) does to the map\'s normal', 13, INK, bold=True)
+    s.box(20, 44, 220, 54, ['T: where u grows', 'on this plane +x'], 'red', 12, bold_first=True)
+    s.box(20, 108, 220, 54, ['B: where v grows', 'on this plane +z'], 'green', 12, bold_first=True)
+    s.box(20, 172, 220, 54, ['N: out of the surface', 'on this plane +y'], 'blue', 12, bold_first=True)
+    s.box(320, 96, 180, 80, ['mat3(T, B, N) * tn', 'T times tn.x, plus', 'B times tn.y, plus', 'N times tn.z'], 'amber', 12,
+          bold_first=True)
+    s.arrow(241, 71, 318, 120)
+    s.arrow(241, 135, 318, 136)
+    s.arrow(241, 199, 318, 152)
+    s.box(580, 106, 160, 60, ['n, in the world', 'normalized, then lit'], 'grey', 12, bold_first=True)
+    s.arrow(501, 136, 578, 136)
+    s.text(20, 250, 'The columns of the matrix are the three vectors: each component of tn says how much of each to take.', 12, INK)
+    return s.html()
+
+
+def solve():
+    """The two equations the derivatives give, and what they are solved for."""
+    s = Svg(760, 250, 'l33-solve')
+    s.text(20, 22, 'from one pixel to the next, the position and the uv both change: two equations, two unknowns', 13, INK, bold=True)
+    s.box(20, 44, 340, 56, ['across: dpdx = dP/du * duvdx.x', '          + dP/dv * duvdx.y'], 'grey', 12)
+    s.box(20, 112, 340, 56, ['down:   dpdy = dP/du * duvdy.x', '          + dP/dv * duvdy.y'], 'grey', 12)
+    s.box(400, 44, 340, 124, ['solved', 'det = duvdx.x * duvdy.y - duvdx.y * duvdy.x',
+                              'dP/du = (dpdx * duvdy.y - dpdy * duvdx.y) / det', 'dP/dv = (dpdy * duvdx.x - dpdx * duvdy.x) / det'],
+          'green', 12, bold_first=True)
+    s.arrow(361, 106, 398, 106)
+    s.text(20, 200, 'dP/du is the direction in which u grows: T before it is made unit length and square to N.', 12, INK)
+    s.text(20, 220, 'The sign of det says which way uv turns on the screen: it is what keeps dP/du pointing where u grows', 12, INK)
+    s.text(20, 238, 'when uv turns the other way (Step 7).', 12, INK)
+    return s.html()
+
+
+def hand():
+    """cross(N, T) against dP/dv: the two directions B could take."""
+    s = Svg(760, 220, 'l33-hand')
+    s.text(20, 22, 'across T there are two directions; dP/dv says which one is B', 13, INK, bold=True)
+    s.box(20, 44, 220, 52, ['N = +y, T = +x'], 'grey', 12)
+    s.box(300, 44, 200, 52, ['cross(N, T) = -z'], 'amber', 12)
+    s.box(560, 44, 180, 52, ['dP/dv = +z'], 'green', 12)
+    s.arrow(241, 70, 298, 70)
+    s.line(501, 70, 558, 70, dashed=True)
+    s.text(508, 62, 'opposite', 11, RED)
+    s.text(20, 130, 'dot(cross(N, T), dP/dv) is negative here, so the handedness is -1 and B = -cross(N, T) = +z.', 12, INK)
+    s.text(20, 150, 'With B = cross(N, T) alone, B is -z: the map\'s +y, which means "toward growing v", turns the', 12, INK)
+    s.text(20, 170, 'normal toward the far edge instead of the near one, and the bump\'s near and far sides swap.', 12, INK)
+    s.text(20, 198, 'Which sign a mesh needs depends on how its uv run, so it is worked out, never assumed.', 12, SOFT)
+    return s.html()
+
+
+def chain():
+    """The frame and the rotation, as Step 11 writes them."""
+    return flow('l33-chain', [
+        ('start', ['N, and the map\'s normal tn', 'Step 10: N = normalize(v_normal), tn = rgb * 2 - 1']),
+        ('do', ['`dFdx(v_world), dFdy(v_world), dFdx(v_uv), dFdy(v_uv)`', 'how the point and the coordinate move, across and down']),
+        ('do', ['`dpdu = (dpdx * duvdy.y - dpdy * duvdx.y) / det`', 'det first: the two equations solved for dP/du, sign kept']),
+        ('do', ['`T = normalize(dpdu - N * dot(N, dpdu))`', 'the part of dP/du in the surface, of length 1']),
+        ('do', ['`B = cross(N, T)`', 'across T in the surface: the sign is Step 12\'s'], 'amber'),
+        ('end', ['`n = normalize(mat3(T, B, N) * tn); Light(n)`', 'tn.x of T, tn.y of B, tn.z of N']),
+    ], main_w=560, side_w=150, size=12)
+
+
+def sign():
+    """B's sign, as Step 12 works it out."""
+    return flow('l33-sign', [
+        ('start', ['cross(N, T), and dP/dv', 'dP/dv solved from the same two equations as dP/du']),
+        ('if', ['`dot(cross(N, T), dpdv) < 0.0`', 'does cross(N, T) point away from where v grows?'],
+         ['handedness = -1', 'here: cross(N, T) is -z,', 'and v grows to +z'], 'amber', 'join'),
+        ('end', ['`B = cross(N, T) * handedness`', 'B points the way v grows: (0, 0, 1) on this plane']),
+    ], main_w=400, side_w=290, size=12, note='Otherwise handedness is +1, and B is cross(N, T) as it is.')
+
+
+def mirror():
+    """The frame on the plane, on its mirror image with the division by det, and without it."""
+    s = Svg(760, 230, 'l33-mirror')
+    s.text(20, 22, 'the frame from derivatives on the plane, on its mirror image (u\' = 1 - u), and there without det', 13, INK, bold=True)
+    s.box(20, 44, 230, 92, ['the plane, as drawn', 'det > 0', 'T = +x, where u grows', 'B = +z, where v grows'], 'blue', 12, bold_first=True)
+    s.box(265, 44, 230, 92, ['mirrored, divided by det', 'det < 0', 'T = -x, where u\' grows', 'B = +z, where v grows'], 'green', 12, bold_first=True)
+    s.box(510, 44, 230, 92, ['mirrored, not divided', 'the sign of det lost', 'T = +x: wrong', 'B = -z: wrong as well'], 'red', 12, bold_first=True)
+    s.text(20, 168, 'With the division, T follows u\' and the map\'s x keeps its meaning: the bump is lit as before.', 12, INK)
+    s.text(20, 188, 'Without it, dP/du and dP/dv both take det\'s negative sign: dP/du stays +x, where u\' shrinks, and dP/dv', 12, INK)
+    s.text(20, 208, 'becomes -z; the handedness, worked out from dP/dv, turns B round too. Left and right swap, and far and near.', 12, INK)
+    return s.html()

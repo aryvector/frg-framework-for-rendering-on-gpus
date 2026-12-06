@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03. GLSL fluency — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 03: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 03 · GLSL fluency</p>
+<p class="rail-sub">Part 1 · Chapter 1 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">The vertex shader</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Clip space</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">The wire between the stages</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">What the rasteriser does</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Choosing how a value is blended</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What arrives in this lesson's shader</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">Read the input</span><span class="count">4/5</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Do not trust the range</span><span class="count">5/5</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-your-turn" style="color:inherit;text-decoration:none">Your turn</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">A triangle of your own, both stages, with no lines given</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 03 · Part 1 · Chapter 1 · Session 3</span></div>
+<div class="eyebrow">Part 1 · Chapter 1 · Shader</div>
+<h1><span class="emoji">🧵</span>Shader: GLSL fluency</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>Two fixits from Lesson 01, each about ten minutes. Both are other people's code. Work out the cause before you open
+a hint: that reasoning is the skill. The second one needs Lesson 01 passing: if you are not sure it still does, run
+<code>TestEngine.bat 1</code> from the <code>frg</code> folder first.</p>
+<div id="fixit-01a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 01a: Every time the list grows, the textures upload again</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The level loader puts six textures in a <code>std::vector</code>. Each one should upload its pixels to the GPU once, and the
+loader counts uploads to make sure. <code>main.cpp</code> copies one texture on purpose, for the level-select preview, so it
+expects seven uploads. With MSVC 19.51 it counts seventeen. Nothing else in <code>main.cpp</code> copies a texture, and the move constructor in
+<code>Texture.hpp</code> is written so that a move uploads nothing. Find where the extra uploads come from and fix <code>Texture.hpp</code>
+(not <code>main.cpp</code>: the loader cannot know how many textures a level has, so it cannot <code>reserve</code>).</p><pre><code>Fixit 01a - Every time the list grows, the textures upload again
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+textures loaded: 6, and one copy for the preview
+uploads:         17 (expected 7)
+FAIL: each texture should upload once, and the preview's copy once; 10 more happened
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>With MSVC 19.51 (Visual Studio 2026), a <code>std::vector</code> that runs out of room grows by half its size, rounded down, and by at least one element (measured: lessons/renders/01/compilers.out).</p><p>Run it from the course folder: <code>FixIt.bat 01a</code>. The code is in <code>fixit/01a-every-growth-uploads</code>.</p><details><summary>Hint 1: where to look</summary><p>Count where the vector runs out of room as the six textures go in, and what it does with the textures it already
+holds each time. Lesson 01, Step 9's Deeper box, "what the vector does with the promise", describes the decision it
+makes.</p></details><details><summary>Hint 2: what it means</summary><p>When <code>std::vector</code> grows it moves its elements only if their move constructor cannot throw, or if they cannot be
+copied. <code>Texture</code> can be copied, and its move constructor does not say it cannot throw, so every growth copies every
+texture, and each copy uploads.</p></details><details><summary>Answer</summary><p>Mark both moves <code>noexcept</code>:</p>
+<pre><code>Texture(Texture&amp;&amp; other) noexcept
+    : name_{std::move(other.name_)}, pixels_{std::move(other.pixels_)}, gpu_{other.gpu_}
+{
+    other.gpu_ = 0;
+}
+
+Texture&amp; operator=(Texture&amp;&amp; other) noexcept
+</code></pre>
+<p>The promise is true: moving a <code>std::string</code> and a <code>std::vector</code> cannot throw, and copying a number cannot either. With
+it, the vector moves the textures when it grows, and the count is seven: one per texture, and one for the preview's
+copy. The move assignment is not used when the vector grows, but it makes the same promise for the same reason, and
+<code>std::swap</code> is <code>noexcept</code> only when both moves are. Deleting the copy constructor is not the fix: the class copies on
+purpose, and <code>main.cpp</code>'s preview copy would no longer compile.</p></details>
+</div>
+
+<div id="fixit-01b"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 01b: All their tests pass, and a texture still vanishes</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The tools team's <code>ScopedHandle</code> owns an integer handle, like your <code>UniqueHandle</code>. Their four tests pass. But in the
+editor, the "move texture to slot" command runs <code>slots[to] = std::move(slots[from])</code>, and when you drop a texture back
+on the slot it came from, the slot goes empty and the texture is destroyed.</p>
+<p>It builds on your Lesson 01, so FixIt runs it only once <code>TestEngine 1</code> has passed. Do not fix their class. Write <strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>ScopedHandle</code>
+and pass on your <code>FRG::Core::UniqueHandle</code>. FixIt builds the tests twice, once against each, and passes when yours tells
+them apart. As shipped, <code>MyTest.cpp</code> checks nothing, so it passes on both:</p><pre><code>Fixit 01b - All their tests pass, and a texture still vanishes
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass an owned handle is destroyed once
+  pass moving leaves the source empty
+  pass move assignment destroys what the target held
+  pass reset to the same handle destroys nothing
+on yours:
+  pass my test
+  pass an owned handle is destroyed once
+  pass moving leaves the source empty
+  pass move assignment destroys what the target held
+  pass reset to the same handle destroys nothing
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your class is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 01b</code>. The code is in <code>fixit/01b-their-tests-pass</code>.</p><details><summary>Hint 1: where to look</summary><p>Their four tests never do one thing the editor does when you drop a texture back where it came from. What are <code>to</code>
+and <code>from</code> then, and so what are <code>slots[to]</code> and <code>slots[from]</code>?</p></details><details><summary>Hint 2: what it means</summary><p>When <code>to == from</code>, the line is a move assignment from an object to itself. Read their <code>operator=</code> with <code>this</code> and
+<code>&amp;other</code> being the same object: what does <code>Reset()</code> do to <code>other.handle_</code> before it is read?</p></details><details><summary>Answer</summary><pre><code>TEST(&quot;assigning a handle to itself keeps it&quot;)
+{
+    int destroyed = 0;
+    {
+        Handle h(7, CountingDeleter{&amp;destroyed});
+        Handle&amp; same = h;            // two names for one object, as slots[to] and slots[from] are when to == from
+        h = std::move(same);
+        CHECK(h.Get() == 7);         // still owns its handle
+        CHECK(destroyed == 0);       // and did not destroy it
+    }
+    CHECK(destroyed == 1);           // destroyed once, at the end
+}
+</code></pre>
+<p>On their class, <code>Reset()</code> destroys handle 7 and sets <code>handle_</code> to 0; since <code>other</code> is the same object, <code>other.handle_</code>
+is now 0 too, so the wrapper "takes" 0 and ends empty, with its texture destroyed. Both <code>CHECK</code>s inside fail. On yours,
+the same-object check (<code>if (this != &amp;other)</code>, Lesson 01, Step 10) skips everything, and all three pass.</p>
+<p>Why the reference <code>same</code>: real code reaches this line through two names that only sometimes mean one object, as
+<code>slots[to]</code> and <code>slots[from]</code> do. Written as <code>h = std::move(h)</code>, MSVC 19.51 compiles it without a word, even at <code>/W4</code>.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/03-step-8.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 03 · GLSL fluency
+<span class="ok">  ok       The centre of the plane is olive: half red, half green</span>
+<span class="ok">  ok       Red increases across the surface</span>
+<span class="ok">  ok       Near the plane's corner, the colour comes from the plane, not the screen</span>
+<span class="ok">  ok       The shader calls a GLSL built-in</span>
+<span class="ok">  ok       No texture is sampled</span>
+  5 of 5 passing.</code></pre></div>
+<p>A fragment shader that colours a flat square by where each pixel sits on the square, not on the screen: red grows
+along one side of it and green along the other. It passes the five checks in <code>shader-specs/lesson03.spec</code>.</p>
+<p><strong>Time:</strong> about two and a half hours: twenty minutes of warm-up, an hour of reading with pictures, two short shader
+edits, and then a triangle of your own, both stages, with no lines given (Step 10).</p>
+<div class="fig"><!-- diagram:l03-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l03-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="6" y="22" width="139" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="75.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="75.5" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">two stages, a wire</text>
+  <line x1="146" y1="47" x2="156" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-route)"/>
+  <rect x="157" y="22" width="139" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="226.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Step 6</text>
+  <text x="226.5" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">what arrives here</text>
+  <line x1="297" y1="47" x2="307" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-route)"/>
+  <rect x="308" y="22" width="139" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="377.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 7 and 8</text>
+  <text x="377.5" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">read it, clamp it</text>
+  <line x1="448" y1="47" x2="458" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-route)"/>
+  <rect x="459" y="22" width="139" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="528.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="528.5" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">5 of 5 checks</text>
+  <line x1="599" y1="47" x2="609" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-route)"/>
+  <rect x="610" y="22" width="139" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="679.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">Step 10</text>
+  <text x="679.5" y="59.3" text-anchor="middle" font-size="12" fill="#652B19">your own triangle</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a line or two of shader, and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>Every build step ends with <strong>What you see now</strong>: the picture your shader draws at that point, the count, and what <code>shadertool</code> prints, in its order (there the count comes last), both from a real run. Your screen shows a little more: a first line naming the picture it wrote, and under each failing check a <em>Why this matters</em> and a <em>Hint</em>, which the page leaves out. My shader is folded away under <strong>Compare with mine</strong>. Write yours first; open mine to compare.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · The vertex shader">
+<h3><span class="num">Step 1</span>The vertex shader</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 02's fragment shader ran once for each pixel whose centre is inside a triangle, and chose that pixel's colour.
+Something has to say where the triangle is in the first place.</p>
+<p>A triangle is given by its three corners. Lesson 02, Step 1 named a corner a <em>vertex</em> (two or more are <em>vertices</em>). The
+<dfn id="term-vertex-shader" data-forms="vertex shaders" data-def="The shader that runs once for each vertex and writes its position, in clip space, to gl_Position.">vertex shader</dfn>
+is the shader that runs once for each vertex, and its one required job is to write where that vertex is.</p>
+<p>The smallest one that draws a triangle keeps its three positions in the shader itself:</p>
+<pre><code>#version 450
+
+vec2 positions[3] = vec2[](
+    vec2( 0.0, -0.5),   // top
+    vec2( 0.5,  0.5),   // bottom right
+    vec2(-0.5,  0.5)    // bottom left
+);
+
+void main()
+{
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+}
+</code></pre>
+<p>Lesson 02's <code>gl_FragCoord</code> was a built-in, a variable the GPU fills in. A vertex shader uses two built-ins: one the
+GPU fills in, and one the shader fills in for the GPU to read:</p>
+<table>
+<thead>
+<tr>
+<th>Built-in</th>
+<th>Who fills it in</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gl_VertexIndex</code></td>
+<td>the GPU, before the run</td>
+<td>which vertex this run is for: 0, 1 or 2 for one triangle</td>
+</tr>
+<tr>
+<td><code>gl_Position</code></td>
+<td>the shader</td>
+<td>where the vertex is: a <code>vec4</code>, four numbers in clip space (Step 2)</td>
+</tr>
+</tbody>
+</table>
+<p>So the run for vertex 1 reads <code>gl_VertexIndex</code> as 1 and writes <code>gl_Position = (0.5, 0.5, 0.0, 1.0)</code>.</p>
+<p>The GPU divides the first three numbers by the fourth, <code>w</code>. With <code>w = 1.0</code> that changes nothing, which is all this
+lesson needs; Lesson 07, Step 1 shows what <code>w</code> is for.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Clip space</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Clip space">
+<h3><span class="num">Step 2</span>Clip space</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The position a vertex shader writes is in <dfn id="term-clip-space" data-forms="clip-space|clip coordinates" data-def="The coordinates a vertex shader writes to gl_Position; after dividing by w, x and y from -1 to +1 and z from 0 to 1 are on screen in Vulkan.">clip space</dfn>.
+After the division by <code>w</code>, Vulkan shows what lands inside this box:</p>
+<table>
+<thead>
+<tr>
+<th>Axis</th>
+<th>Inside the box</th>
+<th>Where on the picture</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>x</td>
+<td>from -1 to +1</td>
+<td>-1 is the left edge, +1 the right</td>
+</tr>
+<tr>
+<td>y</td>
+<td>from -1 to +1</td>
+<td>-1 is the <strong>top</strong>, +1 the bottom</td>
+</tr>
+<tr>
+<td>z</td>
+<td>from 0 to +1</td>
+<td>not a place on the picture: the point's <em>depth</em>, usually from 0 at the nearest the picture shows to 1 at the farthest, which the GPU can use to keep the nearer of two triangles (<a href="43-depth-precision.html">Lesson 43</a> turns it round, and shows it is not the distance itself)</td>
+</tr>
+</tbody>
+</table>
+<p>Whatever reaches outside the box is cut off at its edge: <em>clipped</em>, hence the name. Step 1's triangle, in the box:</p>
+<div class="fig"><!-- diagram:l03-clip -->
+<svg viewBox="0 0 500 300" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;max-width:500px;">
+  <style>
+    .grid { stroke: #E2E8F0; stroke-width: 1; }
+    .axis { stroke: #64748B; stroke-width: 2; }
+    .tri { fill: #FEF3E2; stroke: #E8A33D; stroke-width: 2; }
+    .vertex { fill: #E8A33D; }
+    .lbl { font-family: system-ui, sans-serif; font-size: 12px; fill: #0E1628; }
+    .lbl-c { font-family: system-ui, sans-serif; font-size: 12px; fill: #0E1628; text-anchor: middle; }
+  </style>
+  <!-- NDC space from -1 to 1, mapped to viewbox 50..450 (x) and 30..270 (y, flipped).
+       Drawn in this order so nothing hides what matters: the triangle first, then the axes over it (the origin is
+       inside the triangle), then the corners and every label on top. -->
+  <!-- Triangle: top (0, -0.5) -> x=250, y=90; br (0.5, 0.5) -> x=350, y=210; bl (-0.5, 0.5) -> x=150, y=210 -->
+  <polygon points="250,90 350,210 150,210" class="tri"/>
+
+  <line x1="50" y1="150" x2="450" y2="150" class="axis"/>
+  <line x1="250" y1="30" x2="250" y2="270" class="axis"/>
+
+  <circle cx="250" cy="90" r="5" class="vertex"/>
+  <circle cx="350" cy="210" r="5" class="vertex"/>
+  <circle cx="150" cy="210" r="5" class="vertex"/>
+  <circle cx="250" cy="150" r="3" fill="#64748B"/>
+
+  <!-- Axis labels: x=-1 ends before the line starts; x=+1 starts after it ends -->
+  <text x="45" y="155" class="lbl" text-anchor="end">x=-1</text>
+  <text x="455" y="155" class="lbl">x=+1</text>
+  <text x="255" y="25" class="lbl">y=-1</text>
+  <text x="255" y="285" class="lbl">y=+1</text>
+  <text x="256" y="144" class="lbl">0</text>
+
+  <!-- Corner labels, beside their corners and clear of the axes -->
+  <text x="260" y="86" class="lbl">(0.0, -0.5)</text>
+  <text x="360" y="230" class="lbl">(0.5, 0.5)</text>
+  <text x="90" y="230" class="lbl">(-0.5, 0.5)</text>
+</svg></div>
+<p>OpenGL, an older interface many tutorials use, puts y = -1 at the <strong>bottom</strong>: a vertex shader written for it draws
+upside down in Vulkan.</p>
+<details><summary>Deeper: depth, and where the box becomes pixels</summary><p>OpenGL's z runs from -1 to +1, not 0 to 1, so a shader <span class="no-term">moved</span> between the two APIs can get its depth wrong as well.
+<a href="24-clipping-depth-clamp-and-the-viewport.html">Lesson 24</a> turns the box into pixels, and Lesson 43 shows what the 0 to 1 depth range does to precision.</p></details>
+<div class="step-next"><a href="#step-3">Next: Step 3 · The wire between the stages</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · The wire between the stages">
+<h3><span class="num">Step 3</span>The wire between the stages</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The GPU draws in <em>stages</em>: the vertex shader is one, the fragment shader a later one. To give each pixel something
+from its triangle's corners, the two are joined. In Lesson 02, <code>out</code> marked the colour handed to the picture; here the
+vertex shader has an <code>out</code> too, and the fragment shader reads it with an <code>in</code>:</p>
+<pre><code>// triangle.vert
+#version 450
+
+vec2 positions[3] = vec2[](vec2(0.0, -0.5), vec2(0.5, 0.5), vec2(-0.5, 0.5));
+vec3 colors[3] = vec3[](vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
+
+layout(location = 0) out vec3 v_color;   // one colour for each corner
+
+void main()
+{
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+    v_color = colors[gl_VertexIndex];
+}
+</code></pre>
+<pre><code>// triangle.frag
+#version 450
+
+layout(location = 0) in vec3 v_color;    // a blend of the corners' colours, for this pixel
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(v_color, 1.0);
+}
+</code></pre>
+<p>The <dfn id="term-location" data-forms="locations" data-def="The number in layout(location = N) that connects one stage&#x27;s output to the next stage&#x27;s input; they are matched by number, never by name.">location</dfn>
+is the wire: an <code>out</code> at location 0 feeds the next stage's <code>in</code> at location 0. Names play no part: with <code>v_color</code>
+renamed in <code>triangle.frag</code> alone, the picture is the same, byte for byte (measured). Run the two together:</p>
+<pre><code>shadertool.bat --file triangle.frag --vert triangle.vert --headless --out smooth.png --size 256 256
+</code></pre>
+<figure class="render"><img src="images/03-smooth.png" width="256" height="256" alt="The two shaders above, rendered by shadertool: red at the top corner, green bottom right, blue bottom left, and every pixel between a blend."><figcaption>The two shaders above, rendered by shadertool: red at the top corner, green bottom right, blue bottom left, and every pixel between a blend.</figcaption></figure>
+<div class="step-next"><a href="#step-4">Next: Step 4 · What the rasteriser does</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · What the rasteriser does">
+<h3><span class="num">Step 4</span>What the rasteriser does</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Between the two shaders sits a stage you cannot program, the <dfn id="term-rasteriser" data-forms="rasterizer|rasterisation|rasterization" data-def="The fixed stage between vertex and fragment shaders that finds the pixels a triangle covers and blends the vertex outputs for each of them.">rasteriser</dfn>.
+For each triangle it:</p>
+<ol>
+<li>takes the three positions the vertex shader wrote;</li>
+<li>finds the pixels whose centres the triangle covers (Lesson 02, Step 1);</li>
+<li>for each of those pixels, works out three weights, b0, b1 and b2, that add up to 1 and say how close the pixel is
+   to each corner (they are called barycentric coordinates);</li>
+<li>blends every output of the vertex shader with those weights, and hands the result to the fragment shader.</li>
+</ol>
+<div class="fig"><!-- diagram:l03-wire -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l03-wire" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="20" width="200" height="46" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="120.0" y="39.2" text-anchor="middle" font-size="13" fill="#742A2A">vertex 0</text>
+  <text x="120.0" y="56.2" text-anchor="middle" font-size="13" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#742A2A">v_color = red</text>
+  <rect x="20" y="80" width="200" height="46" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="120.0" y="99.2" text-anchor="middle" font-size="13" fill="#1C4532">vertex 1</text>
+  <text x="120.0" y="116.2" text-anchor="middle" font-size="13" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#1C4532">v_color = green</text>
+  <rect x="20" y="140" width="200" height="46" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="159.2" text-anchor="middle" font-size="13" fill="#1A365D">vertex 2</text>
+  <text x="120.0" y="176.2" text-anchor="middle" font-size="13" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#1A365D">v_color = blue</text>
+  <rect x="280" y="70" width="200" height="66" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380.0" y="90.7" text-anchor="middle" font-size="13" font-weight="600" fill="#652B19">the rasteriser</text>
+  <text x="380.0" y="107.7" text-anchor="middle" font-size="13" fill="#652B19">weights b0, b1, b2</text>
+  <text x="380.0" y="124.7" text-anchor="middle" font-size="13" fill="#652B19">for each pixel</text>
+  <line x1="222" y1="43" x2="278" y2="88" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-wire)"/>
+  <line x1="222" y1="103" x2="278" y2="103" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-wire)"/>
+  <line x1="222" y1="163" x2="278" y2="118" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-wire)"/>
+  <rect x="540" y="70" width="200" height="66" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="640.0" y="90.7" text-anchor="middle" font-size="13" font-weight="600" fill="#44337A">the fragment shader</text>
+  <text x="640.0" y="107.7" text-anchor="middle" font-size="13" fill="#44337A">v_color = b0 red +</text>
+  <text x="640.0" y="124.7" text-anchor="middle" font-size="13" fill="#44337A">b1 green + b2 blue</text>
+  <line x1="482" y1="103" x2="538" y2="103" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l03-wire)"/>
+</svg></div>
+<p>So a pixel at the red corner gets nearly all red; one halfway along the edge between red and green gets half of each;
+one in the middle gets about a third of each.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Choosing how a value is blended</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Choosing how a value is blended">
+<h3><span class="num">Step 5</span>Choosing how a value is blended</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Not every value should be blended. A <em>qualifier</em> is a word written before a declaration that changes how it
+behaves; one before <code>out</code> and <code>in</code> chooses how the value is blended:</p>
+<table>
+<thead>
+<tr>
+<th>Qualifier</th>
+<th>What the fragment shader gets</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>smooth</code> (the default)</td>
+<td>Step 4's blend, corrected for perspective (Going deeper)</td>
+</tr>
+<tr>
+<td><code>noperspective</code></td>
+<td>the blend without that correction; rarely wanted</td>
+</tr>
+<tr>
+<td><code>flat</code></td>
+<td>no blend: every pixel of the triangle gets one vertex's value, the <em>provoking vertex</em>'s (the first vertex, unless changed: Lesson 22)</td>
+</tr>
+</tbody>
+</table>
+<p>In Vulkan the fragment shader's input decides: a <code>flat in</code> fragment shader run with the smooth <code>triangle.vert</code> draws
+exactly the flat picture below. Write it on both sides anyway, so the two files agree:</p>
+<pre><code>layout(location = 0) flat out vec3 v_color;   // triangle.vert
+layout(location = 0) flat in vec3 v_color;    // triangle.frag
+</code></pre>
+<figure class="render"><div class="row"><img src="images/03-smooth.png" width="256" height="256" alt="The same triangle, smooth and flat. Flat gives every pixel the first vertex&#x27;s red."><img src="images/03-flat.png" width="256" height="256" alt="The same triangle, smooth and flat. Flat gives every pixel the first vertex&#x27;s red."></div><figcaption>The same triangle, smooth and flat. Flat gives every pixel the first vertex's red.</figcaption></figure>
+<p>Use <code>flat</code> for values that mean nothing in between, such as a material number (5 for wood, 7 for stone): halfway
+between is not material 6. An integer input of a fragment shader must be <code>flat</code>; GLSL refuses one without it.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What arrives in this lesson's shader</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · What arrives in this lesson&#x27;s shader">
+<h3><span class="num">Step 6</span>What arrives in this lesson's shader</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>This lesson's spec file (Lesson 02, Step 7) draws <code>shadertool</code>'s plane, a flat square seen from above at an angle, with <code>shadertool</code>'s own
+vertex shader. Among its outputs is this one:</p>
+<pre><code>layout(location = 0) out vec2 v_uv;      // (0, 0) at one corner of the plane, (1, 1) at the opposite one
+</code></pre>
+<p><code>v_uv</code> is the point's <span class="no-term">surface</span> coordinate: where it is on the square itself, wherever the square appears on the
+screen (shader code calls it <code>uv</code>). So your fragment shader declares a <code>vec2</code> input at location 0.</p>
+<p>What if it declares something else? Each shader is valid alone, so that is no compile error. The mismatch exists only
+once Vulkan joins the shaders of a draw, with its other settings, into one object: the pipeline, which Lesson 02,
+Step 6 named (Lesson 21 builds one; <code>vkCreateGraphicsPipelines</code>, below, makes one). Run Step 3's <code>triangle.frag</code>, which reads a <code>vec3</code>, on this plane:</p>
+<pre><code>shadertool.bat --file triangle.frag --geometry plane --headless --out nowire.png --size 256 256
+</code></pre>
+<pre><code>[vulkan:error] vkCreateGraphicsPipelines(): pCreateInfos[0] (SPIR-V Interface)
+[VK_SHADER_STAGE_FRAGMENT_BIT] has a declared Input at Location 0 Component 2  but
+the previous stage ([VK_SHADER_STAGE_VERTEX_BIT]) has no Output declared there.
+The input variable is:
+  pointer to Input -&gt; vec3 of float32
+The Vulkan spec states: Any user-defined variables shared between the OpEntryPoint of
+two shader stages, and declared with Input as its Storage Class for the subsequent
+shader stage, must have all Location slots and Component words declared in the
+preceding shader stage's OpEntryPoint with Output as the Storage Class
+(https://docs.vulkan.org/spec/latest/appendices/spirvenv.html#VUID-RuntimeSpirv-OpEntr
+yPoint-08743)
+[shadertool] 1 validation error(s) were reported
+  exit code 0</code></pre>
+<p>(The last line is printed by the script that made this page's pictures: <code>shadertool</code> still exits with 0.)</p>
+<figure class="render"><img src="images/03-nowire.png" width="256" height="256" alt="What it drew anyway: the plane, with the two numbers that were written read as red and green, and whatever the third happened to be (here 0) as blue."><figcaption>What it drew anyway: the plane, with the two numbers that were written read as red and green, and whatever the third happened to be (here 0) as blue.</figcaption></figure>
+<p>The message comes from the <em>validation layer</em> (Lesson 10 sets it up; here version 1.4.357, on the course's software
+GPU), a checking layer Vulkan can load between a program and the driver, the graphics card maker's software (Lesson
+01, Step 2). It checks each call against the rules of Vulkan's specification, the document that defines Vulkan. It names the location and the component (2, the third
+number) that nobody wrote, and the input that reads it, a <code>vec3</code>. Then it quotes the broken rule ("The Vulkan spec states:": here "spec" means the specification, not a file in
+<code>shader-specs</code>) and links to it. The
+end of the link, cut in two by the wrapping, is the rule's name, <code>VUID-RuntimeSpirv-OpEntryPoint-08743</code>: a
+<dfn id="term-vuid" data-forms="VUID|VUIDs" data-def="A valid usage ID: the name the Vulkan specification gives one rule, of a command, a structure or a shader&#x27;s interface, such as VUID-RuntimeSpirv-OpEntryPoint-08743. The validation layer names the rule it saw broken by it.">VUID</dfn>,
+a valid usage <span class="no-term">ID</span>. <code>shadertool</code> only prints the report and carries on, so there is a picture. Without the layer,
+nothing says anything: with <code>--no-validation</code> added, no message, exit code 0, the same picture (measured).</p>
+<p><strong>Colour the plane by its <span class="no-term">surface</span> coordinate: red from <code>v_uv.x</code>, green from <code>v_uv.y</code>, blue 0. Do not rebuild the
+coordinate from <code>gl_FragCoord</code>, which is where the pixel is on the screen, or read the colour from a texture (a
+picture a shader reads colours from; Lesson 26): use what the vertex stage sends.</strong></p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson03.spec --verbose
+</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Read the input</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · Read the input">
+<h3><span class="num">Step 7</span>Read the input</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<p class="part-of-step">What you write</p><ol>
+<li>Declare the input: <code>layout(location = 0) in vec2 v_uv;</code>, matching the vertex stage's output.</li>
+<li>Declare the output as in Lesson 02: <code>layout(location = 0) out vec4 out_color;</code>.</li>
+<li>Write <code>out_color = vec4(v_uv, 0.0, 1.0);</code>: the two components become red and green.</li>
+</ol>
+<p class="part-of-step">Why it is written that way</p><table class="why"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>vec2</code> at location 0</strong></td><td style="padding:4px 8px">it must match what the vertex stage writes there, in location and in size (Step 6).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>vec4(v_uv, 0.0, 1.0)</code></strong></td><td style="padding:4px 8px">a <code>vec4</code> can be built from a <code>vec2</code> and two numbers; the components go in order: red, green, blue, alpha.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>not <code>gl_FragCoord</code></strong></td><td style="padding:4px 8px">Step 9's second and third checks catch it (measured with Step 8's clamp kept: 3 of 5 pass).</td></tr></table>
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/03-step-7.png" width="256" height="256" alt="What the shader draws after step 7"></figure><p><strong>4 of 5 passing.</strong></p><pre><code>Lesson 03 · GLSL fluency
+
+<span class="ok">  ok       The centre of the plane is olive: half red, half green</span>
+<span class="ok">  ok       Red increases across the surface</span>
+<span class="ok">  ok       Near the plane's corner, the colour comes from the plane, not the screen</span>
+<span class="failed">  FAILED   The shader calls a GLSL built-in</span>
+           OpExtInst does not appear in the compiled shader
+
+<span class="ok">  ok       No texture is sampled</span>
+
+  4 of 5 passing.</code></pre><p>The plane goes from black at one corner to yellow at the opposite one, with red at one of the other two corners and green at the other. One check fails: it wants a call to one of GLSL's built-in functions, which the next step introduces.</p></div>
+<details><summary>Compare with mine</summary><p class="code-file"><code>yours.frag</code></p><pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(v_uv, 0.0, 1.0);
+}</code></pre></details>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Do not trust the range</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Do not trust the range">
+<h3><span class="num">Step 8</span>Do not trust the range</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Every corner's <code>v_uv</code> is between 0 and 1, and on this plane every pixel's is too: a shader painting red where <code>v_uv</code>
+is outside 0 to 1 and green elsewhere gives 5,268 green pixels and no red ones. It is not promised, though: in some
+settings the blend is worked out just past the triangle's edge, and lands outside (Deeper, below).</p>
+<p>A colour is clamped when it is stored (Lesson 02, Step 9: 255.0 stored as 1.0), so it would not show here. An index
+into an array is not clamped, and one past the end is a bug. So clamp what must stay in range.</p>
+<p>GLSL has built-in <em>functions</em> too, ready to call: <code>clamp(x, low, high)</code> gives <code>x</code> kept between <code>low</code> and <code>high</code>, and
+<code>min</code> and <code>max</code> are two more. <a href="04-color-from-math.html#step-5">Lesson 04, Step 5</a> lists the ones worth knowing.</p>
+<details><summary>Deeper: when the blend lands outside the corners&#x27; range</summary><p>With multisampling (<a href="45-multisampling-and-resolve.html">Lesson 45</a>), coverage is tested at several points of each pixel. A pixel whose centre
+is outside the triangle, but with one of those points inside, is still shaded, and the specification lets the GPU
+work the blend out anywhere in the pixel: at its centre, say, which is past the edge. There one weight is below 0, so
+the value is beyond the corners' range. Declaring the input <code>centroid in</code> makes the GPU pick a point inside both the
+pixel and the triangle; the price is that derivatives of it (<a href="07-interpolation-and-derivatives.html">Lesson 07</a>) are less exact. No later lesson in
+this course uses it.</p></details>
+<p class="part-of-step">What you write</p><ol>
+<li>Clamp the coordinate with the built-in: <code>vec2 uv = clamp(v_uv, 0.0, 1.0);</code>.</li>
+<li>Write <code>uv</code>, not <code>v_uv</code>: <code>out_color = vec4(uv, 0.0, 1.0);</code>.</li>
+</ol>
+<p class="part-of-step">Why it is written that way</p><table class="why"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>clamp</code></strong></td><td style="padding:4px 8px">it says in one word what you mean. <code>min(max(v_uv, 0.0), 1.0)</code> means the same and passes too (<code>min</code> and <code>max</code> are built-in functions too); <code>clamp</code> is just clearer.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>clamp(v_uv, 0.0, 1.0)</code> with floats</strong></td><td style="padding:4px 8px">clamp has a form that takes a <code>vec2</code> and two <code>float</code>s, clamping each component to the same range.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a new variable</strong></td><td style="padding:4px 8px">the input stays as it arrived, so you can compare the two while debugging.</td></tr></table>
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/03-step-8.png" width="256" height="256" alt="What the shader draws after step 8"></figure><p><strong>5 of 5 passing.</strong></p><pre><code>Lesson 03 · GLSL fluency
+
+<span class="ok">  ok       The centre of the plane is olive: half red, half green</span>
+<span class="ok">  ok       Red increases across the surface</span>
+<span class="ok">  ok       Near the plane's corner, the colour comes from the plane, not the screen</span>
+<span class="ok">  ok       The shader calls a GLSL built-in</span>
+<span class="ok">  ok       No texture is sampled</span>
+
+  5 of 5 passing.</code></pre><p>All five pass. The picture is the same as after Step 7. The clamp is for the <span class="no-term">surfaces</span> where a value does land outside.</p></div>
+<details><summary>Compare with mine</summary><p class="code-file"><code>yours.frag</code></p><pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    vec2 uv = clamp(v_uv, 0.0, 1.0);
+    out_color = vec4(uv, 0.0, 1.0);
+}</code></pre></details>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Run the checks</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Run the checks">
+<h3><span class="num">Step 9</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson03.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The centre of the plane is olive: half red, half green</td><td>Step 7</td><td>pixel (128, 128), near the middle of the plane, is rgb(128, 128, 0) within 20: the coordinate there is about (0.5, 0.5)</td></tr>
+<tr><td>Red increases across the <span class="no-term">surface</span></td><td>Step 7</td><td>along row 128, from x = 70 to 185 (the plane spans 68 to 187 there), red never falls by more than one level and climbs by at least 128 in all (mine: 6 to 249), so a red that never changes fails</td></tr>
+<tr><td>Near the plane&#x27;s corner, the colour comes from the plane, not the screen</td><td>Step 7</td><td>pixel (60, 150), near the corner where the coordinate is (0, 1), is rgb(17, 241, 0) within 30. Rebuilt from <code>gl_FragCoord</code>, it is (60, 150, 0) (measured)</td></tr>
+<tr><td>The shader calls a GLSL built-in</td><td>Step 8</td><td>the compiled SPIR-V (Lesson 02, Step 6) has an <code>OpExtInst</code>, the instruction a built-in function such as <code>clamp</code> becomes</td></tr>
+<tr><td>No texture is sampled</td><td>Step 7</td><td>the compiled SPIR-V has no <code>OpImageSampleImplicitLod</code>, the instruction that reads a texture (Step 6): the colour comes from the wire</td></tr>
+</table>
+<p><strong>Done when</strong> all five pass.</p>
+<div class="box"><span class="box-title">At work</span><p>A test of blending needs a value it can predict: Step 9's third check reads a pixel whose blended coordinate is
+known, so a driver that blends wrongly, or confuses two outputs, fails it. And Step 6's mismatch drew something
+plausible with no error: test suites run with the validation layer on for that reason.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · A triangle of your own, both stages, with no lines given</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-your-turn">Your turn</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · A triangle of your own, both stages, with no lines given">
+<h3><span class="num">Step 10</span>A triangle of your own, both stages, with no lines given</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Everything this needs is in Steps 1 to 5.</p>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw one triangle, with a vertex shader and a fragment shader of your own.</strong> Each corner is given as a point in the
+256 by 256 picture, in pixels from its top-left corner (x to the right, y down, so (256, 256) is the bottom-right
+corner of the picture), with the colour it carries:</p>
+<table>
+<thead>
+<tr>
+<th>Vertex</th>
+<th>Its corner, in pixels</th>
+<th>Its colour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>(128, 32), near the top</td>
+<td>red, (1, 0, 0)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>(224, 224), at the bottom right</td>
+<td>green, (0, 1, 0)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>(32, 160), on the left</td>
+<td>blue, (0, 0, 1)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The vertex shader writes each corner's position in clip space. Work out each one from Step 2's table before you
+  write anything: the picture's edges are where clip space ends.</li>
+<li>Each corner's colour travels to the fragment shader on the wire, and is blended on the way (Step 4), so the
+  triangle's centre is about a third of each.</li>
+<li>The fragment shader writes the colour it receives. It does not use <code>gl_FragCoord</code>: the colour comes from the wire.</li>
+</ul><figure class="render"><img src="images/03-corners.png" width="256" height="256" alt="What the checks expect, as the answer draws it on the course&#x27;s GPU: red at the top corner, green at the bottom right, blue on the left, a blend between, and black around it."><figcaption>What the checks expect, as the answer draws it on the course's GPU: red at the top corner, green at the bottom right, blue on the left, a blend between, and black around it.</figcaption></figure><p>Write the two files, <code>corners.vert</code> and <code>corners.frag</code>, and run them together:</p>
+<pre><code>shadertool.bat --file corners.frag --vert corners.vert --check shader-specs/lesson03-corners.spec --verbose
+</code></pre>
+<p><strong>Done when</strong> all 9 checks pass. They read a pixel near each corner, the centre, the middle of the right edge, two
+pixels outside that must stay black, how much of the picture is lit, and the compiled fragment shader, for
+<code>gl_FragCoord</code>. If the validation layer reports an error, a tenth check, "The shader runs without validation errors",
+appears and fails (Step 6 shows the usual cause). Each failing check says what is usually behind it.</p>
+<p>Give both files on every run. Without <code>--vert</code>, <code>shadertool</code> uses its own vertex shader, a <code>vec2</code> at location 0 over
+the whole picture: measured, 1 of 10 checks passes, and the validation layer reports Location 0 Component 2 written by
+nobody.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Two separate pieces of thinking. <strong>Where:</strong> clip space runs from -1 at the picture's left edge to +1 at its right, 2
+units over 256 pixels, and the same from -1 at the top to +1 at the bottom. So how many pixels make one unit, and where
+does pixel 0 land? Try it on the first corner: (128, 32) is the middle of the picture across, and an eighth of the way
+down. <strong>What colour:</strong> Step 3's pair already sends a colour for each corner and blends it; what changes here is only
+where the corners are.</p></div><div class="frg-full"><p>One unit of clip space is 128 pixels (2 units over 256), and pixel 0 is at -1, so a point at <code>p</code> pixels is at
+<code>p / 128 - 1</code> on each axis: (128, 32) becomes (0, -0.75). No flip is needed: in Vulkan, y runs down the picture, as
+the pixels' y does (Step 2). The colours are listed in the same order as the positions and both are read with
+<code>gl_VertexIndex</code>, so each corner carries its own. The vertex shader:</p>
+<pre><code>#version 450
+
+// The three corners, in clip space: a pixel p of the 256 by 256 picture is at p / 128 - 1 on each axis,
+// so the picture's left and top edges are -1 and its right and bottom edges +1 (Step 2: y is -1 at the top).
+vec2 positions[3] = vec2[](
+    vec2( 0.0,  -0.75),   // pixel (128, 32), near the top
+    vec2( 0.75,  0.75),   // pixel (224, 224), bottom right
+    vec2(-0.75,  0.25)    // pixel (32, 160), on the left
+);
+vec3 colors[3] = vec3[](vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
+
+layout(location = 0) out vec3 v_color;   // one colour for each corner, blended on the way
+
+void main()
+{
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);   // w = 1: the division by w changes nothing
+    v_color = colors[gl_VertexIndex];
+}
+</code></pre>
+<p>and the fragment shader, which only writes what arrives:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec3 v_color;    // the same location as the vertex shader's output: the wire
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(v_color, 1.0);      // the blend the rasteriser made for this pixel
+}
+</code></pre>
+<p>The rasteriser does the rest: for each pixel inside, three weights that add up to 1 (Step 4). So red, green and blue
+add up to about 255 at every pixel of the triangle (254 to 256, measured): every pixel is a third of white, and only
+the mix changes. That is what the brightness check counts on: the triangle's area is 0.234 of the picture, and a third
+of that is 0.078.</p>
+<p>Measured with the checks and validation layer 1.4.357, on the course's software GPU (the run's output is in your copy,
+<code>lessons/renders/03/turn.out</code>), each mistake made in this answer alone:</p>
+<ul>
+<li><strong>upside down, y as OpenGL has it</strong> (each y with its sign turned round): 4 of 9 pass. The triangle is mirrored top
+  to bottom: the three pixels near the corners are black, and pixel (200, 64), outside the triangle asked for, is
+  lit, rgb(39, 204, 12).</li>
+<li><strong>pixels divided by 128, without the <code>- 1</code></strong>: 3 of 9. The triangle <span class="no-term">moves</span> down and to the right, almost off the
+  picture: 3,456 pixels of it are left at the bottom right, and none of the checked pixels is among them.</li>
+<li><strong>pixels divided by 256</strong>, as if 0 to 1 were clip space: 3 of 9. A triangle half as wide and half as tall, in the
+  bottom-right quarter.</li>
+<li><strong><code>flat</code></strong>, on both sides or on the fragment shader's input alone: 4 of 9. Every pixel is the first vertex's red,
+  rgb(255, 0, 0).</li>
+<li><strong><code>flat</code> on the vertex shader's output alone</strong>: passes all 9, with the same picture as the answer and no validation
+  message. The fragment shader's input decides (Step 5). Take it out anyway: the vertex file would claim something
+  the picture does not do.</li>
+<li><strong>the wire at two locations</strong>, the output at 1 and the input at 0: 3 of 10. The triangle is drawn with a value
+  nobody wrote: black here, on the course's GPU (another GPU may show anything), and the tenth check fails: the
+  validation layer names <code>VUID-RuntimeSpirv-OpEntryPoint-08743</code>, Step 6's rule.</li>
+<li><strong>the colours in the other order</strong>, blue first: 6 of 9. The top corner is blue and the left one red; green stays in
+  the middle of the list, so its check passes.</li>
+<li><strong><code>w</code> of 0</strong>, <code>vec4(position, 0.0, 0.0)</code>: 3 of 9. Nothing is drawn: not one pixel is lit.</li>
+<li><strong>the colour worked out from <code>gl_FragCoord</code></strong>, the weights rebuilt from where the pixel is: 8 of 9. The picture is
+  the answer's to within one level (187 pixels differ, by 1), so only the check on the compiled shader sees it.</li>
+<li><strong>not a mistake</strong>: the corners written in pixels and turned into clip space in the vertex shader, as <code>p / 128 - 1</code>,
+  passes all 9 with exactly the answer's picture.</li>
+</ul></div></details></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why integers must be flat</summary><p>A blend of two integers is usually not an integer, and GPUs blend in floating point. Rather than pick a rounding for
+you, GLSL refuses: a fragment input that is an integer, or contains one, must be declared <code>flat</code>.</p></details>
+<details><summary>Why perspective changes the weights</summary><p>On a <span class="no-term">surface</span> seen at an angle, equal steps across the screen are not equal steps across the <span class="no-term">surface</span>: the far
+half of a road takes fewer pixels than the near half. Blending by screen position alone would bunch a texture up at
+the near end. <code>smooth</code> corrects for that using each vertex's <code>w</code>. With <code>w = 1.0</code> at every corner, as in this lesson,
+there is nothing to correct, and the weights are exactly Step 4's. Lesson 07 shows the difference in pixels, and maths
+day M6 derives the correction.</p></details>
+<details><summary>The same operation with a branch, a select and arithmetic</summary><p><code>if (u &gt;= 0.5) c = 1.0; else c = 0.0;</code>, <code>c = (u &gt;= 0.5) ? 1.0 : 0.0;</code> and <code>c = step(0.5, u);</code> give the same answer,
+0.5 included (measured: <code>step</code> is 1 at its edge, so <code>&gt;</code> in place of <code>&gt;=</code> would differ there). In
+the compiled SPIR-V the <code>if</code> is a branch (<code>OpBranchConditional</code>); the <code>?:</code> is a select (<code>OpSelect</code>), which computes
+both sides and picks one with no branch at all; <code>step</code> is a built-in (<code>OpExtInst</code>). That is glslang 16.4's SPIR-V,
+measured here; another compiler may choose otherwise. The driver's compiler may still turn any of them into
+another, so the SPIR-V shows what you asked for, not what runs. Lesson 12 is where the difference matters.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="04-color-from-math.html">Lesson 04</a> draws pictures from the pixel's position alone, <code>gl_FragCoord</code>: the right input there, because the picture it draws is the screen itself.</li>
+<li><a href="07-interpolation-and-derivatives.html">Lesson 07</a> looks closely at the blend: how fast it changes from pixel to pixel, and why that matters.</li>
+<li><a href="17-spirv-reflection.html">Lesson 17</a> reads the locations out of compiled shaders and reports a pair that does not match, with or without the validation layer.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="02-what-is-a-shader.html"><span class="arrow">←</span> 02. What a shader actually is</a>
+<a href="04-color-from-math.html" class="next">04. Colour from maths <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

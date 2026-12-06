@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>45. Engine: Multisampling and resolve — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 45: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 45 · Multisampling and resolve</p>
+<p class="rail-sub">Part 2 · Chapter 4 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">An edge at one sample and at four</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">One run, several samples</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Running once a sample</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">What the device can draw with</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The resolve</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The samples need not be stored</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Alpha to coverage</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Two features, and three files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Two rows and two setters</span><span class="count">4/19</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Sample shading and alpha to one in MissingDeviceFeatures</span><span class="count">6/19</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">The limits</span><span class="count">7/19</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">The highest count, the common counts, integer formats</span><span class="count">10/19</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind think"></span><span class="n">13</span><span class="t">One format's counts, and the choice</span><span class="count">12/19</span></a></li>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind think"></span><span class="n">14</span><span class="t">The resolve rules</span><span class="count">13/19</span></a></li>
+<li data-step="step-15"><button type="button" class="tick" aria-label="Mark step 15 done"></button><a href="#step-15"><span class="kind quick"></span><span class="n">15</span><span class="t">The attachments</span><span class="count">19/19</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-16"><button type="button" class="tick" aria-label="Mark step 16 done"></button><a href="#step-16"><span class="kind quick"></span><span class="n">16</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 45 · Part 2 · Chapter 4 · Session 4</span></div>
+<div class="eyebrow">Part 2 · Chapter 4 · Engine</div>
+<h1><span class="emoji">🔬</span>Engine: Multisampling and resolve</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 44, about ten minutes. A colleague's menu comes out a dull grey-blue over the sky: before you
+open a hint, say whether what is in the menu's <span class="no-term">layer</span> is straight colour or premultiplied.</p>
+<div id="fixit-44a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 44a: The panel is darker than designed</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>ui.frag</code> puts a menu over a sky, the way a renderer puts a user interface over a game: the menu, a white
+panel at alpha 0.6 with an opaque orange button on it, is drawn with over into a transparent layer of its own, and the
+layer then goes over the sky with "the usual alpha blend, the UI's colour by its alpha": <code>mix(scene, ui.rgb, ui.a)</code>.
+The white panel should be a light wash over the sky; it comes out a dull grey-blue. The checks draw the picture 256 by 256 and expect, at
+three pixels, the colours of the menu put over the sky correctly. Fix <code>ui.frag</code>.</p><pre><code>Fixit 44a · The panel is darker than designed
+
+[1/2] checking ui.frag with shadertool
+
+
+Lesson 44 · The panel is darker than designed
+
+<span class="failed">  FAILED   The panel lightens the sky behind it</span>
+           pixel (50, 80) is rgb(112, 133, 173), expected rgb(173, 194, 235)
+           within 8
+
+           Why this matters
+             A white panel at alpha 0.6 over the sky: 0.6 of white and 0.4 of
+             the sky, 173 194 235. Put over with the layer's colour multiplied
+             by its alpha a second time, it is 112 133 173: a dull grey-blue,
+             darker than designed.
+
+           Hint
+             Lesson 44, Step 4: what is in a layer drawn with over, straight
+             colour or premultiplied?
+
+
+  2 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/44a-the-panel-is-darker-than-designed/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: on the panel the pixel is 112 133 173 where 173 194 235 is expected, 0.6 of white and 0.4 of the sky
+51 102 204. The button and the sky outside the menu pass.</p><p>Run it from the course folder: <code>FixIt.bat 44a</code> on Windows, <code>./FixIt.sh 44a</code> on Linux. The code is in <code>fixit/44a-the-panel-is-darker-than-designed</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 44, Steps 4 and 5: what does a layer drawn with over hold, and which blend mode puts it over the scene?</p></details><details><summary>Hint 2: what it means</summary><p><code>mix(scene, ui.rgb, ui.a)</code> is <code>ui.rgb × ui.a + scene × (1 - ui.a)</code>, Lesson 21's <code>AlphaBlend</code>. It expects straight
+colour, but the layer holds premultiplied colour: on the panel <code>ui.rgb</code> is already 0.6, white times its alpha, and
+<code>mix</code> multiplies it by 0.6 again, 0.36 of white where 0.6 belongs. The button passes because its alpha is 1, and
+multiplying by 1 twice changes nothing.</p></details><details><summary>Answer</summary><pre><code>    vec4 scene = kSky;
+    out_color = vec4(Over(ui, scene).rgb, 1.0);
+</code></pre>
+<p>The layer goes over the scene as it is, with the same premultiplied over that drew it: Lesson 21's
+<code>PremultipliedAlpha</code> in a renderer. Lesson 44, Step 4 measured the same mistake: 32 48 96 where 32 64 128 belongs.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 45 · Multisampling and resolve
+
+  19 of 19 passing.</code></pre></div>
+<p>Drawing with several samples a pixel and resolving them into one. Measured on the course's GPU: an edge at one sample
+and at four; which run of the fragment shader writes which sample, and when it runs once a sample; what the device can
+draw with, from its limits and from each format's own counts; the resolve, for colour, integer colour and depth, and
+what the validation layer says when its rules are broken; the memory the samples take; alpha to coverage. Your FRG
+gains two Vulkan 1.0 features, two more rules in <code>MissingDeviceFeatures</code>, and the nine functions of <code>Multisample.hpp</code>.
+Eleven of the 19 tests need a GPU, and six of those draw.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, an hour of reading with measurements, then seven steps,
+each checked.</p>
+<div class="fig"><!-- diagram:l45-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">measured; the files</text>
+  <line x1="181" y1="47" x2="193" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-route)"/>
+  <rect x="194" y="22" width="130" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="259.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9, 10</text>
+  <text x="259.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">two features</text>
+  <line x1="325" y1="47" x2="337" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-route)"/>
+  <rect x="338" y="22" width="140" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="408.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 11 to 13</text>
+  <text x="408.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">what it can draw</text>
+  <line x1="479" y1="47" x2="491" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-route)"/>
+  <rect x="492" y="22" width="140" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="562.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 14, 15</text>
+  <text x="562.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the resolve</text>
+  <line x1="633" y1="47" x2="645" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-route)"/>
+  <rect x="646" y="22" width="104" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="698.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 16</text>
+  <text x="698.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · An edge at one sample and at four">
+<h3><span class="num">Step 1</span>An edge at one sample and at four</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>With one sample a pixel, the sample is at the pixel's centre, and a triangle either covers it or not: a pixel on an edge
+is all the triangle's colour or none of it, and a slanting edge becomes a staircase. Lesson 25, Step 5 put several
+samples in a pixel, at the places in the specification's table, and drew into such an image by hand in its tests:
+<dfn id="term-multisampling" data-forms="multisampled|MSAA" data-def="Testing coverage at several samples in each pixel and keeping a colour for each, then resolving them into one pixel: edges get the shades in between, at the cost of memory for every sample.">multisampling</dfn>.
+This lesson builds that into FRG.</p>
+<p>A white triangle on black, corners (1, 1), (15, 5) and (5, 15) in pixels, drawn into the 16 by 16 canvas of the tests,
+first with one sample a pixel:</p>
+<pre><code>== the triangle, white on black, 1 sample a pixel: 4 where the pixel's centre is covered
+  . . . . . . . . . . . . . . . . 
+  . 4 4 . . . . . . . . . . . . . 
+  . 4 4 4 4 4 . . . . . . . . . . 
+  . . 4 4 4 4 4 4 4 4 . . . . . . 
+  . . 4 4 4 4 4 4 4 4 4 4 4 . . . 
+  . . 4 4 4 4 4 4 4 4 4 4 4 4 . . 
+  . . . 4 4 4 4 4 4 4 4 4 4 . . . 
+  . . . 4 4 4 4 4 4 4 4 4 . . . . 
+  . . . 4 4 4 4 4 4 4 4 . . . . . 
+  . . . 4 4 4 4 4 4 4 . . . . . . 
+  . . . . 4 4 4 4 4 . . . . . . . 
+  . . . . 4 4 4 4 . . . . . . . . 
+  . . . . 4 4 4 . . . . . . . . . 
+  . . . . . 4 . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  1 sample, pixels by value: 0: 171 255: 85</code></pre>
+<p>and then into an image of 4 samples a pixel, resolved into the canvas by averaging: each pixel shown as how many of its
+4 samples are white.</p>
+<pre><code>== the same at 4 samples, resolved: each pixel as how many of its samples are white
+  . . . . . . . . . . . . . . . . 
+  . 3 2 2 . . . . . . . . . . . . 
+  . 3 4 4 4 2 2 . . . . . . . . . 
+  . 1 4 4 4 4 4 4 4 2 2 . . . . . 
+  . . 4 4 4 4 4 4 4 4 4 4 2 2 . . 
+  . . 3 4 4 4 4 4 4 4 4 4 4 4 2 . 
+  . . 1 4 4 4 4 4 4 4 4 4 4 2 . . 
+  . . 1 4 4 4 4 4 4 4 4 4 2 . . . 
+  . . . 3 4 4 4 4 4 4 4 2 . . . . 
+  . . . 3 4 4 4 4 4 4 2 . . . . . 
+  . . . 1 4 4 4 4 4 2 . . . . . . 
+  . . . . 4 4 4 4 2 . . . . . . . 
+  . . . . 3 4 4 2 . . . . . . . . 
+  . . . . 1 4 2 . . . . . . . . . 
+  . . . . 1 2 . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  4 samples, pixels by value: 0: 151 64: 6 128: 18 191: 6 255: 75</code></pre>
+<p>At one sample, 85 pixels are white and the rest black. At four, 75 are white, and 30 along the edges are a quarter, a
+half or three quarters white (6, 18 and 6 of them): the staircase has steps in between.</p>
+<div class="fig"><!-- diagram:l45-pixel -->
+<svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-pixel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one pixel the triangle&#x27;s edge crosses, at 4 samples: the triangle covers samples 0 and 2</text>
+  <rect x="30" y="50" width="150" height="150" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <polygon points="30,50 180,50 30,200" fill="#BEE3F8" fill-opacity="0.6"/>
+  <line x1="180" y1="50" x2="30" y2="200" stroke="#2B6CB0" stroke-width="2"/>
+  <circle cx="86.25" cy="68.75" r="6" fill="#2D3748" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="95.25" y="72.75" text-anchor="start" font-size="11" fill="#2D3748">0</text>
+  <circle cx="161.25" cy="106.25" r="6" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="170.25" y="110.25" text-anchor="start" font-size="11" fill="#2D3748">1</text>
+  <circle cx="48.75" cy="143.75" r="6" fill="#2D3748" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="57.75" y="147.75" text-anchor="start" font-size="11" fill="#2D3748">2</text>
+  <circle cx="123.75" cy="181.25" r="6" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="132.75" y="185.25" text-anchor="start" font-size="11" fill="#2D3748">3</text>
+  <text x="30" y="226" text-anchor="start" font-size="11" fill="#718096">filled: covered (x + y &lt; 1)</text>
+  <rect x="230" y="50" width="230" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="345.0" y="71.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">the fragment shader runs once</text>
+  <text x="345.0" y="86.0" text-anchor="middle" font-size="11" fill="#1A365D">its colour, white, is written to</text>
+  <text x="345.0" y="101.0" text-anchor="middle" font-size="11" fill="#1A365D">samples 0 and 2 only</text>
+  <rect x="230" y="136" width="230" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="345.0" y="164.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">samples 1 and 3 keep</text>
+  <text x="345.0" y="179.5" text-anchor="middle" font-size="11" fill="#2D3748">the clear colour, black</text>
+  <rect x="510" y="92" width="230" height="64" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="625.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the resolve: their average</text>
+  <text x="625.0" y="135.5" text-anchor="middle" font-size="11" fill="#1C4532">(255 + 0 + 255 + 0) / 4 = 127.5: 128</text>
+  <line x1="461" y1="82" x2="508" y2="112" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-pixel)"/>
+  <line x1="461" y1="168" x2="508" y2="138" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-pixel)"/>
+  <text x="20" y="254" text-anchor="start" font-size="12" fill="#2D3748">With one sample, at the centre (0.5, 0.5), exactly on this right edge, the top-left rule leaves it uncovered: black.</text>
+  <text x="20" y="272" text-anchor="start" font-size="12" fill="#2D3748">Pixel (14, 5) of Step 1 is this pixel: . at one sample, 2 at four. Four samples give 0, 64, 128, 191 or 255.</text>
+</svg></div>
+<div class="step-next"><a href="#step-2">Next: Step 2 · One run, several samples</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · One run, several samples">
+<h3><span class="num">Step 2</span>One run, several samples</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Multisampling tests coverage at every sample, but runs the fragment shader once a pixel: the run's colour is written
+to the samples the triangle covers, and the others keep what they had. The run can see which samples those are, in
+<code>gl_SampleMaskIn</code>, one bit a sample. Along the same edge, the number of bits in it, without sample shading:</p>
+<pre><code>== bits in gl_SampleMaskIn on the edge, without sample shading (4 x pixel / white's pixel)
+  . . . . . . . . . . . . . . . . 
+  . 3 2 2 . . . . . . . . . . . . 
+  . 3 4 4 4 2 2 . . . . . . . . . 
+  . 1 4 4 4 4 4 4 4 2 2 . . . . . 
+  . . 4 4 4 4 4 4 4 4 4 4 2 2 . . 
+  . . 3 4 4 4 4 4 4 4 4 4 4 4 2 . 
+  . . 1 4 4 4 4 4 4 4 4 4 4 2 . . 
+  . . 1 4 4 4 4 4 4 4 4 4 2 . . . 
+  . . . 3 4 4 4 4 4 4 4 2 . . . . 
+  . . . 3 4 4 4 4 4 4 2 . . . . . 
+  . . . 1 4 4 4 4 4 2 . . . . . . 
+  . . . . 4 4 4 4 2 . . . . . . . 
+  . . . . 3 4 4 2 . . . . . . . . 
+  . . . . 1 4 2 . . . . . . . . . 
+  . . . . 1 2 . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  pixels partly covered: 30; with as many bits as samples covered: 30</code></pre>
+<p>At all 30 pixels the edge crosses, the bits in <code>gl_SampleMaskIn</code> are exactly the samples covered. Over the whole
+canvas, every pixel covered, the run sees 4 bits of 4 and writes 1.0, 255:</p>
+<pre><code>== which run writes which sample: 4 samples, all covered, pixel (8, 8) after the resolve
+  bitCount(gl_SampleMaskIn[0]) / 4                        255   (validation: nothing)</code></pre>
+<p>A shader can also write fewer samples than are covered: <code>gl_SampleMask</code> is ANDed with the coverage. White written with
+<code>gl_SampleMask[0] = 1</code>, sample 0 only, resolves to a quarter:</p>
+<pre><code>  white, gl_SampleMask[0] = 1                               64   (validation: nothing)</code></pre>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Running once a sample</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Running once a sample">
+<h3><span class="num">Step 3</span>Running once a sample</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>One run a pixel is what makes multisampling cheap, and what leaves the inside of a triangle as it was: a colour that
+changes inside a pixel, a fine stripe, is worked out at one place. The other way is
+<dfn id="term-sample-shading" data-forms="sample-rate shading" data-def="Running the fragment shader for the samples of a pixel rather than once a pixel; with minSampleShading 1.0, once for each covered sample, each run at its own sample&#x27;s place, so colour inside a triangle is worked out at every sample.">sample shading</dfn>:
+the shader runs once a sample instead, <code>GraphicsPipelineBuilder::SetSampleShading(true, 1.0f)</code> (Lesson 21 wrote the
+setter). Its second argument, <code>minSampleShading</code>, is the smallest share of the samples that get runs of their own: 1.0
+is one run a sample, and 0.5 at 4 samples is at least 2. Only 1.0 was measured here. Four more lines of the measurement
+over the whole canvas:</p>
+<pre><code>  the same, with SetSampleShading(true, 1.0)                64   (validation: nothing)
+  gl_SampleID / 3, without SetSampleShading                128   (validation: nothing)
+  white if fract(gl_FragCoord.x) &gt; 0.5                       0   (validation: nothing)
+  the same, with SetSampleShading(true, 1.0)               128   (validation: nothing)</code></pre>
+<div class="fig"><!-- diagram:l45-shading -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-shading" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the same pixel, samples 0 and 2 covered: who runs, and what gl_SampleMaskIn holds</text>
+  <text x="20" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">without sample shading</text>
+  <rect x="20" y="64" width="110" height="110" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <polygon points="20,64 130,64 20,174" fill="#BEE3F8" fill-opacity="0.6"/>
+  <line x1="130" y1="64" x2="20" y2="174" stroke="#2B6CB0" stroke-width="2"/>
+  <circle cx="61.25" cy="77.75" r="6" fill="#2D3748" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="70.25" y="81.75" text-anchor="start" font-size="11" fill="#2D3748">0</text>
+  <circle cx="116.25" cy="105.25" r="6" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="125.25" y="109.25" text-anchor="start" font-size="11" fill="#2D3748">1</text>
+  <circle cx="33.75" cy="132.75" r="6" fill="#2D3748" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="42.75" y="136.75" text-anchor="start" font-size="11" fill="#2D3748">2</text>
+  <circle cx="88.75" cy="160.25" r="6" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="97.75" y="164.25" text-anchor="start" font-size="11" fill="#2D3748">3</text>
+  <rect x="150" y="70" width="200" height="98" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="250.0" y="100.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">one run for the pixel</text>
+  <text x="250.0" y="115.5" text-anchor="middle" font-size="11" fill="#1A365D">gl_SampleMaskIn: bits 0 and 2</text>
+  <text x="250.0" y="130.5" text-anchor="middle" font-size="11" fill="#1A365D">at the pixel&#x27;s centre</text>
+  <text x="250.0" y="145.5" text-anchor="middle" font-size="11" fill="#1A365D">its colour to both samples</text>
+  <text x="400" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">with sample shading, or gl_SampleID read</text>
+  <rect x="400" y="64" width="110" height="110" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <polygon points="400,64 510,64 400,174" fill="#BEE3F8" fill-opacity="0.6"/>
+  <line x1="510" y1="64" x2="400" y2="174" stroke="#2B6CB0" stroke-width="2"/>
+  <circle cx="441.25" cy="77.75" r="6" fill="#2D3748" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="450.25" y="81.75" text-anchor="start" font-size="11" fill="#2D3748">0</text>
+  <circle cx="496.25" cy="105.25" r="6" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="505.25" y="109.25" text-anchor="start" font-size="11" fill="#2D3748">1</text>
+  <circle cx="413.75" cy="132.75" r="6" fill="#2D3748" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="422.75" y="136.75" text-anchor="start" font-size="11" fill="#2D3748">2</text>
+  <circle cx="468.75" cy="160.25" r="6" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="477.75" y="164.25" text-anchor="start" font-size="11" fill="#2D3748">3</text>
+  <rect x="530" y="70" width="210" height="98" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="635.0" y="100.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">one run for each sample</text>
+  <text x="635.0" y="115.5" text-anchor="middle" font-size="11" fill="#1C4532">run 1: sample 0, mask bit 0</text>
+  <text x="635.0" y="130.5" text-anchor="middle" font-size="11" fill="#1C4532">run 2: sample 2, mask bit 2</text>
+  <text x="635.0" y="145.5" text-anchor="middle" font-size="11" fill="#1C4532">each at its own sample&#x27;s place</text>
+  <text x="20" y="206" text-anchor="start" font-size="12" fill="#2D3748">Each covered sample gets a run of its own: measured inside the triangle, one bit of gl_SampleMaskIn a run. Colour</text>
+  <text x="20" y="224" text-anchor="start" font-size="12" fill="#2D3748">that changes inside a pixel (a fine pattern, a sharp highlight) is then worked out at each sample, not once.</text>
+</svg></div>
+<p>The first line: <code>gl_SampleMaskIn</code> with sample shading holds one bit in each run, and the pixel becomes a quarter.</p>
+<p>The second line is Lesson 08's warning, measured: a shader that reads <code>gl_SampleID</code> runs once a sample even though the
+pipeline did not ask for sample shading. Each run writes its sample's number over 3, and the four average to a half,
+127.5, stored as 128.</p>
+<p>The last two lines: white where <code>fract(gl_FragCoord.x) &gt; 0.5</code>. Run once at the pixel's centre, where the fraction is
+exactly 0.5, it is black. Run once a sample, <code>gl_FragCoord</code> is at each sample's place here, and the two samples right
+of the middle, at x 0.875 and 0.625, make the pixel half white.</p>
+<p><code>gl_SamplePosition</code> is like <code>gl_SampleID</code>: a shader that reads it runs once a sample too, and it gives the sample's
+place in the pixel. Sample k's position, written to sample k alone through <code>gl_SampleMask</code>:</p>
+<pre><code>  gl_SamplePosition of sample k, written to it alone (gl_SampleMask[0] = 1 &lt;&lt; k):
+    r and g at (8, 8), times 4 / 255
+    k = 0: (0.376, 0.125); Lesson 25's StandardSampleLocations: (0.375, 0.125)
+    k = 1: (0.878, 0.376); Lesson 25's StandardSampleLocations: (0.875, 0.375)
+    k = 2: (0.125, 0.627); Lesson 25's StandardSampleLocations: (0.125, 0.625)
+    k = 3: (0.627, 0.878); Lesson 25's StandardSampleLocations: (0.625, 0.875)
+    (validation: nothing)</code></pre>
+<p>They are Lesson 25's table: the differences, at most 0.003, are rounding, since a quarter of each position is stored
+in 8 bits and multiplied by 4 again. Both built-ins, and <code>SetSampleShading</code>, need the device feature
+<code>sampleRateShading</code> (an input declared with the <code>sample</code> qualifier does too, by the SPIR-V rules; not measured).
+Without it, the validation layer (1.4.357) reports the shader that reads <code>gl_SampleID</code> when it is made
+(<code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>). The measurement draws with the tests' canvas, whose messenger stops, in
+the layer, every call the layer reports as an error: so the shader module is not made, and <code>Build</code> fails at
+<code>vkCreateShaderModule</code>. <code>SetSampleShading</code> on the same device is refused by <code>Build</code> itself, before any Vulkan call,
+through this lesson's rule in <code>MissingDeviceFeatures</code>:</p>
+<pre><code>== gl_SampleID in a pipeline on a device without sampleRateShading: Build fails: vkCreateShaderModule
+    (validation: VUID-VkShaderModuleCreateInfo-pCode-08740)
+  SetSampleShading(true) there: Build fails: the device lacks what the pipeline needs:
+  sample shading needs the sampleRateShading feature: DeviceBuilder::SetSampleRateShading(true)</code></pre>
+<p>The cost of running four times, in time, was not measured here: on the course's GPU, a CPU, it says nothing about a
+GPU's.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · What the device can draw with</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · What the device can draw with">
+<h3><span class="num">Step 4</span>What the device can draw with</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Two sources say how many samples a device can draw with. Its limits, <code>framebufferColorSampleCounts</code> and the rest, and
+Vulkan 1.2's integer and resolve properties, on the course's GPU:</p>
+<pre><code>== the course's GPU: llvmpipe (LLVM 20.1.2, 256 bits), ReadMultisampleLimits
+  framebuffer sample counts: colour 1 4, integer colour 1, depth 1 4, stencil 1 4
+  resolve modes: depth SAMPLE_ZERO, stencil SAMPLE_ZERO
+  independentResolveNone false, independentResolve false
+  Lesson 10's MaxUsableSampleCount: 4; sampleRateShading offered, alphaToOne offered</code></pre>
+<p>Each limit holds for every format of a kind: every float or normalized colour format, every integer colour format,
+every format with depth, every format with stencil, among the formats that can be such an attachment at all. One
+format's own counts come from <code>vkGetPhysicalDeviceImageFormatProperties</code>, for one usage:</p>
+<pre><code>== ImageSampleCounts, an optimal 2D image
+  VK_FORMAT_R8G8B8A8_UNORM       colour attachment              1 4
+  VK_FORMAT_R16G16B16A16_SFLOAT  colour attachment              1 4
+  VK_FORMAT_R32G32B32A32_SFLOAT  colour attachment              1 4
+  VK_FORMAT_R32_UINT             colour attachment              1 4
+  VK_FORMAT_D32_SFLOAT           depth-stencil attachment       1 4
+  VK_FORMAT_D24_UNORM_S8_UINT    depth-stencil attachment       1 4
+  VK_FORMAT_R8G8B8A8_UNORM       colour attachment, transient   1 4
+  VK_FORMAT_R8G8B8A8_UNORM       depth-stencil attachment       NotSupported
+    the device cannot make an optimal 2D image of VK_FORMAT_R8G8B8A8_UNORM with that usage
+  ChooseSampleCount: R8G8B8A8_UNORM with D32_SFLOAT, up to 64: 4; R32_UINT, up to 4: 4</code></pre>
+<p><code>R32_UINT</code> can have 4 samples here, though the integer limit is 1. The specification's chapter on additional
+capabilities says it (checked in the 1.4.357 specification): for a format that can be such an
+attachment at all, the counts for a colour attachment are "a superset of" <code>framebufferColorSampleCounts</code> (of
+<code>framebufferIntegerColorSampleCounts</code> for an integer format), those for a depth attachment a superset of
+<code>framebufferDepthSampleCounts</code>, and of <code>framebufferStencilSampleCounts</code> for a format with stencil; with several usage
+bits, "the intersection of the per-usage values". So the limit is what every format of the kind can have, and the
+query is the truth for one. Lesson 10, Step 33's <code>MaxUsableSampleCount</code> takes the colour and depth limits only: right
+for a float or normalized colour format with a depth format, which is what those limits promise; it says nothing for an
+integer colour format, whose limit is <code>framebufferIntegerColorSampleCounts</code> (1 here, where it gives 4), or for stencil.
+<code>ChooseSampleCount</code> asks each attachment's format instead: the last line, 4 for colour and depth and 4 for <code>R32_UINT</code>.</p>
+<div class="fig"><!-- diagram:l45-support -->
+<svg viewBox="0 0 760 268" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-support" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">two answers to &quot;how many samples?&quot;, and how ChooseSampleCount uses one of them</text>
+  <rect x="20" y="44" width="350" height="84" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="195.0" y="67.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">the limits, for every format of a kind</text>
+  <text x="195.0" y="82.5" text-anchor="middle" font-size="11" fill="#2D3748">framebufferColorSampleCounts: 1 4</text>
+  <text x="195.0" y="97.5" text-anchor="middle" font-size="11" fill="#2D3748">framebufferIntegerColorSampleCounts: 1</text>
+  <text x="195.0" y="112.5" text-anchor="middle" font-size="11" fill="#2D3748">framebufferDepthSampleCounts: 1 4</text>
+  <rect x="390" y="44" width="350" height="84" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="565.0" y="67.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">one format, one usage</text>
+  <text x="565.0" y="82.5" text-anchor="middle" font-size="11" fill="#1A365D">R8G8B8A8_UNORM, colour attachment: 1 4</text>
+  <text x="565.0" y="97.5" text-anchor="middle" font-size="11" fill="#1A365D">R32_UINT, colour attachment: 1 4</text>
+  <text x="565.0" y="112.5" text-anchor="middle" font-size="11" fill="#1A365D">D32_SFLOAT, depth attachment: 1 4</text>
+  <text x="20" y="148" text-anchor="start" font-size="12" fill="#2D3748">The specification makes each format&#x27;s counts a superset of its kind&#x27;s limit: R32_UINT may have 4 here though the</text>
+  <text x="20" y="166" text-anchor="start" font-size="12" fill="#2D3748">integer limit is 1. The limit is what every integer format can have; the query is the truth for this one.</text>
+  <rect x="20" y="186" width="220" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="130.0" y="210.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">each attachment&#x27;s counts</text>
+  <text x="130.0" y="225.5" text-anchor="middle" font-size="11" fill="#1A365D">ImageSampleCounts</text>
+  <rect x="270" y="186" width="200" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="370.0" y="210.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">ANDed together</text>
+  <text x="370.0" y="225.5" text-anchor="middle" font-size="11" fill="#2D3748">what all of them can have</text>
+  <rect x="500" y="186" width="240" height="56" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="620.0" y="210.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">HighestSampleCount</text>
+  <text x="620.0" y="225.5" text-anchor="middle" font-size="11" fill="#1C4532">the largest, at most the wanted</text>
+  <line x1="241" y1="214" x2="268" y2="214" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-support)"/>
+  <line x1="471" y1="214" x2="498" y2="214" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-support)"/>
+</svg></div>
+<p>A colour format asked for as a depth attachment is no image at all: the query fails with <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code>,
+which <code>ImageSampleCounts</code> turns into <code>NotSupported</code> (the two lines before the last).</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The resolve</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The resolve">
+<h3><span class="num">Step 5</span>The resolve</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The samples become one pixel when the rendering ends: each attachment of several samples names an image of one sample
+to resolve into, and a mode.</p>
+<div class="fig"><!-- diagram:l45-resolve -->
+<svg viewBox="0 0 760 252" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-resolve" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">what an attachment of several samples is resolved with</text>
+  <rect x="20" y="40" width="220" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="130.0" y="63.0" text-anchor="middle" font-size="11" fill="#1A365D">a float or normalized colour</text>
+  <rect x="250" y="40" width="230" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="365.0" y="63.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">AVERAGE</text>
+  <text x="492" y="63" text-anchor="start" font-size="11" fill="#2D3748">the mean of the samples: soft edges</text>
+  <rect x="20" y="86" width="220" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="130.0" y="109.0" text-anchor="middle" font-size="11" fill="#652B19">an integer colour (_UINT, _SINT)</text>
+  <rect x="250" y="86" width="230" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="365.0" y="109.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">SAMPLE_ZERO</text>
+  <text x="492" y="109" text-anchor="start" font-size="11" fill="#2D3748">sample 0: a mean of ids is no id</text>
+  <rect x="20" y="132" width="220" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="130.0" y="155.0" text-anchor="middle" font-size="11" fill="#2D3748">depth</text>
+  <rect x="250" y="132" width="230" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="365.0" y="155.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">in supportedDepthResolveModes</text>
+  <text x="492" y="155" text-anchor="start" font-size="11" fill="#2D3748">SAMPLE_ZERO everywhere; here, only it</text>
+  <rect x="20" y="178" width="220" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="130.0" y="201.0" text-anchor="middle" font-size="11" fill="#2D3748">stencil</text>
+  <rect x="250" y="178" width="230" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="365.0" y="201.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">in supportedStencilResolveModes</text>
+  <text x="492" y="201" text-anchor="start" font-size="11" fill="#2D3748">likewise</text>
+  <text x="20" y="242" text-anchor="start" font-size="12" fill="#2D3748">And always: the attachment has several samples, the image it goes into has one, and the two share a format.</text>
+</svg></div>
+<p>An integer image holds <span class="no-term">ids</span> or counts, whose average means nothing: it is resolved with <code>SAMPLE_ZERO</code>, sample 0's value.
+<code>R32_UINT</code> at 4 samples, sample s writing 10 (s + 1):</p>
+<pre><code>== R32_UINT at 4 samples, sample s writing 10 (s + 1), resolved with SAMPLE_ZERO
+  pixel (8, 8) = 10
+    (validation: nothing)
+  the same with AVERAGE, recorded only
+    (validation: VUID-VkRenderingAttachmentInfo-imageView-06130
+      VUID-vkCmdDraw-renderpass
+      VUID-vkCmdEndRendering-renderpass)</code></pre>
+<p>The layer (1.4.357) names the rule broken, 06130. The two lines after it come from the tests' canvas, which this
+measurement draws with: its messenger stops, in the layer, every call the layer reports as an error. So
+<code>vkCmdBeginRendering</code> never ran, and the draw and the end of the rendering after it were outside any rendering, and
+were reported for that.</p>
+<p>Depth is resolved with one of the device's <code>supportedDepthResolveModes</code>, and every device has <code>SAMPLE_ZERO</code>; the course's
+GPU has nothing else (Step 4, line 3). The triangle at depth 0.25 over a depth cleared to 1, white written to sample 0
+only in the same draw:</p>
+<pre><code>== colour and D32_SFLOAT depth at 4 samples: the triangle at depth 0.25, the depth cleared
+   to 1; white to sample 0 only; depth resolved with SAMPLE_ZERO: a = 0.25, . = 1
+  . . . . . . . . . . . . . . . . 
+  . a . . . . . . . . . . . . . . 
+  . a a a a . . . . . . . . . . . 
+  . . a a a a a a a . . . . . . . 
+  . . a a a a a a a a a a . . . . 
+  . . a a a a a a a a a a a a a . 
+  . . . a a a a a a a a a a a . . 
+  . . . a a a a a a a a a a . . . 
+  . . . a a a a a a a a a . . . . 
+  . . . a a a a a a a a . . . . . 
+  . . . . a a a a a a . . . . . . 
+  . . . . a a a a a . . . . . . . 
+  . . . . a a a a . . . . . . . . 
+  . . . . . a a . . . . . . . . . 
+  . . . . . a . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  depth 0.25 at 91 pixels; there exactly where white reached sample 0: 256 of 256 pixels
+    (validation: nothing)</code></pre>
+<p>Depth 0.25 is at 91 pixels, exactly those where white reached sample 0: all 256 pixels agree. Each rule broken,
+recorded and not submitted; first what this lesson's <code>ResolveProblems</code> says, then the validation layer:</p>
+<pre><code>== resolve rules broken, recorded only, not submitted: ResolveProblems, then the layer
+  D32_SFLOAT resolved with AVERAGE
+    ResolveProblems: the device cannot resolve depth with AVERAGE: it is not in
+      supportedDepthResolveModes
+      (VUID-VkRenderingInfo-pDepthAttachment-06102)
+    the layer: VUID-VkRenderingInfo-pDepthAttachment-06102
+      VUID-vkCmdEndRendering-renderpass
+  R8G8B8A8_UNORM resolved with SAMPLE_ZERO
+    ResolveProblems: a colour format that is not integer is resolved with AVERAGE, not
+      SAMPLE_ZERO
+      (VUID-VkRenderingAttachmentInfo-imageView-06129)
+    the layer: VUID-VkRenderingAttachmentInfo-imageView-06129
+      VUID-vkCmdEndRendering-renderpass
+  R8G8B8A8_UNORM into an image of 4 samples
+    ResolveProblems: the image resolved into has 4 samples; it must have 1
+      (VUID-VkRenderingAttachmentInfo-imageView-06864)
+    the layer: VUID-VkRenderingAttachmentInfo-imageView-06864
+      VUID-vkCmdEndRendering-renderpass
+  R8G8B8A8_UNORM into R8G8B8A8_SRGB
+    ResolveProblems: the attachment is VK_FORMAT_R8G8B8A8_UNORM and the image resolved
+      into is VK_FORMAT_R8G8B8A8_SRGB; they must be the same
+      (VUID-VkRenderingAttachmentInfo-imageView-06865)
+    the layer: VUID-VkRenderingAttachmentInfo-imageView-06865
+      VUID-vkCmdEndRendering-renderpass
+  R8G8B8A8_UNORM of 1 sample, resolved
+    ResolveProblems: the attachment has 1 sample, so there is nothing to resolve
+      (VUID-VkRenderingAttachmentInfo-imageView-06861)
+    the layer: VUID-VkRenderingAttachmentInfo-imageView-06861
+      VUID-vkCmdEndRendering-renderpass
+  D24_UNORM_S8_UINT, depth and stencil, resolved with MAX
+    ResolveProblems: the device cannot resolve depth with MAX: it is not in
+      supportedDepthResolveModes
+      (VUID-VkRenderingInfo-pDepthAttachment-06102)
+    ResolveProblems: the device cannot resolve stencil with MAX: it is not in
+      supportedStencilResolveModes
+      (VUID-VkRenderingInfo-pStencilAttachment-06103)
+    the layer: VUID-VkRenderingInfo-pDepthAttachment-06102
+      VUID-VkRenderingInfo-pStencilAttachment-06103
+      VUID-vkCmdEndRendering-renderpass</code></pre>
+<p>The layer (1.4.357) reports each, all seven rules, with the same VUIDs. The <code>VUID-vkCmdEndRendering-renderpass</code> under
+each is the canvas's messenger again: the stopped <code>vkCmdBeginRendering</code> left the end with no rendering to end (these
+record no draw). These rules are <code>VkRenderingAttachmentInfo</code>'s and
+<code>VkRenderingInfo</code>'s in the specification, and <code>ResolveProblems</code> writes them out so a renderer can check before it
+records, on a machine without the layer too. One more rule involves two attachments at once: a depth attachment and a
+stencil attachment may be resolved with different modes only where <code>independentResolveNone</code> or <code>independentResolve</code>
+says so (VUID-VkRenderingInfo-pDepthAttachment-06104 and -06105). <code>ResolveProblems</code> looks at one attachment, so it does
+not check that rule; <code>ReadMultisampleLimits</code> reads the two bools for a renderer that does.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The samples need not be stored</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · The samples need not be stored">
+<h3><span class="num">Step 6</span>The samples need not be stored</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A multisampled image takes as many times the memory as it has samples, here exactly 4 times (a GPU that compresses its
+samples may report other sizes; not measured):</p>
+<pre><code>== memory for 1920 by 1080 (vkGetImageMemoryRequirements size, bytes)
+  R8G8B8A8_UNORM   1 sample    8294400   4 samples   33177600
+  D32_SFLOAT       1 sample    8294400   4 samples   33177600
+  memory types: 1, of them LAZILY_ALLOCATED: 0</code></pre>
+<p>Once resolved, the samples are not read again, so the attachment's <code>storeOp</code> is <code>DONT_CARE</code>: the GPU need not write them
+out at all, and after the rendering their contents are undefined. A target that a later rendering draws over again
+keeps its samples with <code>STORE</code>, and that rendering starts from them with <code>LOAD</code> (Lesson 26), resolving only at the end. A GPU that draws in tiles in its own small memory can then keep the samples there, resolve them there, and
+write only the resolved pixels; an image made with <code>VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT</code>, in memory that is
+<code>VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT</code>, may then never get memory of its own. A transient image has the same sample
+counts as any other here (Step 4, the line <code>colour attachment, transient</code>: 1 4). The course's GPU has one memory type and none of it lazily allocated (the
+last line above), so none of this can be seen here, and it was not measured.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Alpha to coverage</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Alpha to coverage">
+<h3><span class="num">Step 7</span>Alpha to coverage</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 44, Step 6's cut-outs are in or out a pixel, so their edges are hard. With multisampling, alpha can choose how
+many samples are covered instead:
+<dfn id="term-alpha-to-coverage" data-forms="alpha-to-coverage" data-def="With multisampling, the fragment&#x27;s alpha decides how many of the pixel&#x27;s samples it covers, so a cut-out&#x27;s edge gets shades in between without sorting.">alpha to coverage</dfn>,
+<code>SetAlphaToCoverage(true)</code> (Lesson 21). White of alpha a over
+black, at 4 samples:</p>
+<pre><code>== alpha to coverage: white of alpha a over black, 4 samples, all covered:
+   pixel (8, 8), and every value seen with how many pixels have it
+  alpha 0     (8, 8) =   0; seen: 0 (256)
+  alpha 0.125 (8, 8) =  64; seen: 0 (128) 64 (128)
+  alpha 0.25  (8, 8) =  64; seen: 64 (256)
+  alpha 0.375 (8, 8) = 128; seen: 64 (128) 128 (128)
+  alpha 0.5   (8, 8) = 128; seen: 128 (256)
+  alpha 0.625 (8, 8) = 191; seen: 128 (128) 191 (128)
+  alpha 0.75  (8, 8) = 191; seen: 191 (256)
+  alpha 0.875 (8, 8) = 255; seen: 191 (128) 255 (128)
+  alpha 1     (8, 8) = 255; seen: 255 (256)
+    (validation: nothing)</code></pre>
+<p>Alpha 0.25 covers one sample of four, 0.5 two, 0.75 three. Between them, the course's GPU covers one count in half the
+pixels and the next in the other half, so that the picture averages out. The specification (1.4.357) says "No specific
+algorithm is specified for converting the alpha value to a temporary coverage mask", so another GPU's pattern will
+differ. With alpha to one
+as well, <code>SetAlphaToOne(true)</code>, the alpha written is replaced by 1 once it has chosen the samples; it needs the device
+feature <code>alphaToOne</code>. Alpha to one was not measured beyond the feature being offered (Step 4, line 5).</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Two features, and three files</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Two features, and three files">
+<h3><span class="num">Step 8</span>Two features, and three files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Devices/Device.cpp</code> (yours, from Lesson 42)</td>
+<td>two setters, and two rows in Lesson 23's table</td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>frg/src/Pipelines/GraphicsPipelineBuilder.cpp</code> (yours, from Lesson 30)</td>
+<td>two more rules in <code>MissingDeviceFeatures</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>frg/src/Rasterizer/Multisample.cpp</code> (new)</td>
+<td>the nine functions of <code>Multisample.hpp</code></td>
+<td>11 to 15</td>
+</tr>
+</tbody>
+</table>
+<p><code>Multisample.hpp</code> is new and given, with <code>MultisampleLimits</code> and <code>ResolveDesc</code>. <code>Multisample.cpp</code>'s functions go inside
+<code>namespace FRG::Rasterizer</code>, with a <code>using namespace</code> line above it for each other module the file names: <code>FRG::Core</code>
+(<code>Result</code>, <code>Error</code>, <code>NameOf</code>) and <code>FRG::Resources</code> (<code>AspectFromFormat</code>). Run <code>TestEngine.bat 45</code> (Linux:
+<code>./TestEngine.sh 45</code>) before writing anything. Sixteen tests wait for the eleven new functions:</p>
+<pre><code>  1 of 19 passing.  16 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 45 needs 11 functions.
+
+  src/Devices/Device.cpp
+    DeviceBuilder::SetAlphaToOne(bool)
+    DeviceBuilder::SetSampleRateShading(bool)
+
+  src/Rasterizer/Multisample.cpp
+    ChooseSampleCount(VkPhysicalDevice_T*, std::span&lt;VkFormat const&gt;, VkSampleCountFlagBits)
+    CommonSampleCounts(std::span&lt;unsigned int const&gt;)
+    HighestSampleCount(unsigned int, VkSampleCountFlagBits)
+    ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int)
+    IsIntegerColorFormat(VkFormat)
+    MakeResolvingColorAttachment(VkImageView_T*, VkImageView_T*, VkClearColorValue, VkResolveModeFlagBits)
+    MakeResolvingDepthAttachment(VkImageView_T*, VkImageView_T*, float, VkResolveModeFlagBits)
+    ReadMultisampleLimits(VkPhysicalDevice_T*)
+    ResolveProblems(ResolveDesc const&amp;, MultisampleLimits const&amp;)</code></pre>
+<p>Two fail rather than wait: <code>MissingDeviceFeatures</code> (Lesson 23's, as Lesson 25 left it) is yours already and knows
+neither rule, and Lesson 23's <code>Build</code> asks it:</p>
+<pre><code><span class="failed">  FAILED   MissingDeviceFeatures names sampleRateShading for sample shading and alphaToOne for alpha to one</span>
+           Has(shading, "sampleRateShading")
+             got: false
+           Has(shading, "SetSampleRateShading(true)")
+             got: false
+           Has(one, "alphaToOne")
+             got: false
+           Has(one, "SetAlphaToOne(true)")
+             got: false
+           MissingDeviceFeatures(GraphicsPipelineBuilder().SetSampleShading(true, 1.0f).SetAlphaToOne(true).Desc(), none).size() == 2u
+             got: 0 == 2</code></pre>
+<pre><code><span class="failed">  FAILED   Build refuses sample shading on a device without sampleRateShading</span>
+           named
+             got: false
+             the error is VulkanCallFailed: vkCreateGraphicsPipelines</code></pre>
+<p>Why <code>VulkanCallFailed</code> and not <code>FeatureUnsupported</code>: without the rule, <code>Build</code> sees nothing missing and reaches
+<code>vkCreateGraphicsPipelines</code>. The layer (1.4.357) reports
+<code>VUID-VkPipelineMultisampleStateCreateInfo-sampleShadingEnable-00784</code> there, the tests' messenger stops the call, and
+the call's failure is what <code>Build</code> returns. Step 10's rule refuses the pipeline before that call.</p>
+<p>One passes before you write anything. It tests two functions given whole in <code>Commands/Recording.hpp</code>:
+<code>RecordClearColorImage</code> records <code>vkCmdClearColorImage</code>, and <code>RecordResolve</code> records <code>vkCmdResolveImage</code>, the resolve as a
+command of its own, outside a rendering. Each asserts the layouts its command needs, and records nothing when one is
+wrong. The test needs nothing from this lesson: a pipeline from Lesson 21 draws into a 4-sample image that the clear
+filled first, and the resolve combines each pixel's samples into one, as Step 15's attachments do inside a rendering.
+How it combines them Vulkan leaves to the GPU for a format like this one (most average); for an integer format it takes
+one sample's value.</p>
+<p>Eight of the tests need no GPU; eleven need one, and six of those draw.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Two rows and two setters</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Two rows and two setters">
+<h3><span class="num">Step 9</span>Two rows and two setters</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>DeviceBuilder&amp; SetSampleRateShading(bool enabled);   DeviceBuilder&amp; SetAlphaToOne(bool enabled);</code></div>
+<p class="part-of-step">The job</p><p>Let a program ask its device for two more Vulkan 1.0 features: <code>sampleRateShading</code>, which sample shading and a shader
+that reads <code>gl_SampleID</code> need (Step 3), and <code>alphaToOne</code> (Step 7). Each setter records the wish and returns the
+builder. Then the device must really get them: checked against the GPU, turned on, and reported back through
+<code>EnabledFeatures</code>. Both go in your <code>Device.cpp</code>, inside <code>namespace FRG::Devices</code>. Neither can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The setters only record.</strong> The builder keeps a description of the device it will make. Its features, a
+   <code>DeviceFeatures</code>, have a <code>sampleRateShading</code> and an <code>alphaToOne</code> flag that start off, as every Vulkan 1.0 feature does: a device
+   asks only for what it uses. Each setter writes the caller's flag there and gives back the builder itself, so that
+   calls chain, exactly as the setters of Lessons 23 to 26 do (<a href="25-rasterisation-rules-sample-locations-and-depth-bias.html#step-11">Lesson 25, Step 11</a> is one).</li>
+<li><strong>A row each is what reaches the device.</strong> <a href="23-lines-points-and-polygon-mode.html#step-10">Lesson 23, Step 10</a> made <code>kFeatures10</code>, one row a
+   Vulkan 1.0 feature: where it lives in <code>DeviceFeatures</code>, where in Vulkan's <code>VkPhysicalDeviceFeatures</code>, and its name.
+   Four <span class="no-term">helpers</span> there walk the rows: <code>Lacking10</code> gives the names of what was asked for and the GPU lacks,
+   <code>Wanted10</code> gives Vulkan's structure with exactly what was asked for switched on, <code>AnyWanted10</code> says whether anything
+   was asked for, and <code>Report10</code> fills what <code>EnabledFeatures</code> gives back. So a new feature is one row, and not a line
+   more in <code>Create</code>.</li>
+<li><strong>Without its row, a flag goes nowhere.</strong> Nothing would read what the setter recorded: the device would be made
+   without the feature, <code>EnabledFeatures</code> would say it is off, and the shader that reads <code>gl_SampleID</code> would be
+   reported by the validation layer when it is made (Step 3).</li>
+<li><strong>The name is for the refusal.</strong> A GPU that lacks a feature asked for is refused by <code>Device::Create</code>, and the
+   refusal names the feature by its row's name, so that the reader knows which.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Device.cpp</code>, <code>DeviceBuilder::SetSampleRateShading</code>: copy the flag it is given into the <code>sampleRateShading</code> field
+   of the description's features; return the builder.</li>
+<li><code>DeviceBuilder::SetAlphaToOne</code>: the same, into the <code>alphaToOne</code> field.</li>
+<li>In the same file, at the end of <code>kFeatures10</code>, add two rows, written as the rows already there are: the
+   <code>sampleRateShading</code> member of <code>DeviceFeatures</code>, the <code>sampleRateShading</code> member of <code>VkPhysicalDeviceFeatures</code>, and the
+   name <code>"sampleRateShading"</code>; then the same three for <code>alphaToOne</code>.</li>
+<li>Nothing else changes: <code>Lacking10</code>, <code>Wanted10</code>, <code>AnyWanted10</code> and <code>Report10</code> pick the new rows up as they are.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each setter stores the flag it is given in its own field of the description's features, and returns the builder</strong></td><td style="padding:4px 8px">the header: each is "off by default", on when asked. The builder test checks that a new builder has both off, and both on after calling both; a setter that stores nothing fails it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one row each in <code>kFeatures10</code>, pairing the <code>DeviceFeatures</code> member with the <code>VkPhysicalDeviceFeatures</code> member of the same name</strong></td><td style="padding:4px 8px">the header of <code>Device::Create</code>: Vulkan 1.0's features "are checked against what the device reports and enabled through a VkPhysicalDeviceFeatures2 in the chain". The <code>sampleRateShading</code> test reads <code>EnabledFeatures().sampleRateShading</code> after <code>SetSampleRateShading(true)</code> alone, then makes and draws with the shader that reads <code>gl_SampleID</code>, and fails on any validation error; the <code>alphaToOne</code> test reads <code>alphaToOne</code> on and <code>sampleRateShading</code> off after <code>SetAlphaToOne(true)</code> alone.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each row's name is the feature's own: "sampleRateShading", "alphaToOne"</strong></td><td style="padding:4px 8px">the header of <code>Device::Create</code>: a feature the device lacks is <code>FeatureUnsupported</code>, and the refusal names it by this name. The course's GPU offers both (Step 4's measurement, line 5), so no test sees the name: checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The device builder records sampleRateShading and alphaToOne</span></li><li><span class="no-term">sampleRateShading reaches the device, and gl_SampleID runs the shader once a sample</span></li><li><span class="no-term">alphaToOne reaches the device when it is offered</span></li></ul><p>The two device tests skip, saying why, on a GPU that does not offer the feature; the course's GPU offers both.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The builder's other setters, Lessons 23 to 26's, are the pattern. A row is three things: a pointer to the member of
+<code>DeviceFeatures</code>, a pointer to the member of <code>VkPhysicalDeviceFeatures</code> (both written <code>&amp;Struct::field</code>), and the name as
+text.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>SetSampleRateShading(enabled):
+    desc_.features.sampleRateShading = enabled;  return *this
+SetAlphaToOne(enabled):
+    desc_.features.alphaToOne = enabled;  return *this
+
+kFeatures10, two more rows:
+    sampleRateShading: DeviceFeatures&#x27;s, VkPhysicalDeviceFeatures&#x27;s,
+                       &quot;sampleRateShading&quot;
+    alphaToOne:        the same three, &quot;alphaToOne&quot;</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Devices/Device.cpp</code></p><pre><code>DeviceBuilder&amp; DeviceBuilder::SetSampleRateShading(bool enabled)
+{
+    desc_.features.sampleRateShading = enabled;
+    return *this;
+}
+
+DeviceBuilder&amp; DeviceBuilder::SetAlphaToOne(bool enabled)
+{
+    desc_.features.alphaToOne = enabled;
+    return *this;
+}
+constexpr Feature10 kFeatures10[] = {
+    {&amp;DeviceFeatures::fillModeNonSolid, &amp;VkPhysicalDeviceFeatures::fillModeNonSolid, "fillModeNonSolid"},
+    {&amp;DeviceFeatures::wideLines, &amp;VkPhysicalDeviceFeatures::wideLines, "wideLines"},
+    {&amp;DeviceFeatures::largePoints, &amp;VkPhysicalDeviceFeatures::largePoints, "largePoints"},
+    {&amp;DeviceFeatures::depthClamp, &amp;VkPhysicalDeviceFeatures::depthClamp, "depthClamp"},                       // Lesson 24
+    {&amp;DeviceFeatures::shaderClipDistance, &amp;VkPhysicalDeviceFeatures::shaderClipDistance, "shaderClipDistance"},
+    {&amp;DeviceFeatures::shaderCullDistance, &amp;VkPhysicalDeviceFeatures::shaderCullDistance, "shaderCullDistance"},
+    {&amp;DeviceFeatures::depthBiasClamp, &amp;VkPhysicalDeviceFeatures::depthBiasClamp, "depthBiasClamp"},                 // Lesson 25
+    {&amp;DeviceFeatures::samplerAnisotropy, &amp;VkPhysicalDeviceFeatures::samplerAnisotropy, "samplerAnisotropy"},    // Lesson 26
+    {&amp;DeviceFeatures::imageCubeArray, &amp;VkPhysicalDeviceFeatures::imageCubeArray, "imageCubeArray"},
+    {&amp;DeviceFeatures::sampleRateShading, &amp;VkPhysicalDeviceFeatures::sampleRateShading, "sampleRateShading"},    // Lesson 45
+    {&amp;DeviceFeatures::alphaToOne, &amp;VkPhysicalDeviceFeatures::alphaToOne, "alphaToOne"},
+};</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The device builder records sampleRateShading and alphaToOne</span>
+<span class="ok">  ok        sampleRateShading reaches the device, and gl_SampleID runs the shader once a sample</span>
+<span class="ok">  ok        alphaToOne reaches the device when it is offered</span></code></pre><p>Four: the test of the given <code>Recording.hpp</code>, passing from the start; the setters' test; and the two that make a device with the features; <code>gl_SampleID</code> now runs once a sample with no validation error. The two that failed before still fail: they are Step 10's.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Sample shading and alpha to one in MissingDeviceFeatures</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Sample shading and alpha to one in MissingDeviceFeatures">
+<h3><span class="num">Step 10</span>Sample shading and alpha to one in MissingDeviceFeatures</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;std::string&gt; MissingDeviceFeatures(const GraphicsPipelineDesc&amp; desc, const Devices::DeviceFeatures&amp; enabled);</code></div>
+<p class="part-of-step">The job</p><p>Your <code>MissingDeviceFeatures</code> (Lesson 23, in <code>GraphicsPipelineBuilder.cpp</code>) lists what a pipeline needs that the device
+was not made with. Teach it two more needs: a pipeline with sample shading needs <code>sampleRateShading</code>, and one with
+alpha to one needs <code>alphaToOne</code>. Each missing feature is one message that names the feature and the setter that turns
+it on. It cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The specification's two rules.</strong> <code>VUID-VkPipelineMultisampleStateCreateInfo-sampleShadingEnable-00784</code>: "If the
+   sampleRateShading feature is not enabled, sampleShadingEnable must be VK_FALSE"; and
+   <code>VUID-VkPipelineMultisampleStateCreateInfo-alphaToOneEnable-00785</code>, the same for alpha to one and <code>alphaToOne</code>. Each
+   is one field of the description's multisample state and one feature of the device: one question each.</li>
+<li><strong>Each on its own, so both are heard.</strong> Two more <code>if</code>s go after the rules of Lessons 23 to 25, each independent of
+   the other: a pipeline that breaks both gets both messages, and fixing one does not hide the other.</li>
+<li><strong>Say which feature, and which setter.</strong> Each message names the feature and the setter that turns it on,
+   <code>DeviceBuilder::SetSampleRateShading(true)</code> or <code>DeviceBuilder::SetAlphaToOne(true)</code>: the reader sees what asked for
+   the feature and how to get it.</li>
+<li><strong><code>Build</code> needs nothing new.</strong> Since <a href="23-lines-points-and-polygon-mode.html#step-11">Lesson 23, Step 11</a>, <code>Build</code> turns a list from this function
+   that is not empty into one <code>FeatureUnsupported</code> error with every message in it, before any Vulkan call: the same
+   refusal on every GPU, with the setter named, where the validation layer would only say so on a machine that has it.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>GraphicsPipelineBuilder.cpp</code>, in <code>MissingDeviceFeatures</code>, after the rules already there and before the
+   <code>return</code>: if the description's multisample state has sample shading on and the enabled features lack
+   <code>sampleRateShading</code>, add the message
+   <code>"sample shading needs the sampleRateShading feature: DeviceBuilder::SetSampleRateShading(true)"</code>.</li>
+<li>Then, as a rule of its own: if the multisample state has alpha to one on and the enabled features lack
+   <code>alphaToOne</code>, add <code>"alpha to one needs the alphaToOne feature: DeviceBuilder::SetAlphaToOne(true)"</code>.</li>
+<li>Leave <code>Build</code> as it is.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>sample shading on without <code>sampleRateShading</code>: one message, naming <code>sampleRateShading</code> and <code>DeviceBuilder::SetSampleRateShading(true)</code></strong></td><td style="padding:4px 8px"><code>VUID-VkPipelineMultisampleStateCreateInfo-sampleShadingEnable-00784</code>, and the header of <code>MissingDeviceFeatures</code>: one message each, naming the setting and the setter. The test looks for both names in the messages.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>alpha to one on without <code>alphaToOne</code>: one message, naming <code>alphaToOne</code> and <code>DeviceBuilder::SetAlphaToOne(true)</code></strong></td><td style="padding:4px 8px"><code>VUID-VkPipelineMultisampleStateCreateInfo-alphaToOneEnable-00785</code>. The test looks for both names.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the two rules, each checked on its own</strong></td><td style="padding:4px 8px">each is its own VUID, and a pipeline can break both: the test asks for two messages then. With both features on, or with neither use, it expects none.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Build</code>, on a device without the feature, refuses the pipeline as <code>FeatureUnsupported</code>, with <code>SetSampleRateShading</code> in its text, and creates nothing</strong></td><td style="padding:4px 8px">the header of <code>Build</code>: "a pipeline that needs what the device's enabled features lack (MissingDeviceFeatures, Lesson 23) is FeatureUnsupported, every message in one error". Your <code>Build</code> calls the function already, so it needs no change. The test builds a sample-shading pipeline on a device without the feature, expects that refusal, and fails on any validation error.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">MissingDeviceFeatures names sampleRateShading for sample shading and alphaToOne for alpha to one</span></li><li><span class="no-term">Build refuses sample shading on a device without sampleRateShading</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Lesson 24's and 25's rules in the same function are the pattern: an <code>if</code> on the description's field and the enabled
+feature, then <code>push_back</code> of the message, before the function's <code>return</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>before MissingDeviceFeatures&#x27; return:
+    if desc.multisample.sampleShadingEnable
+       and not enabled.sampleRateShading:
+        add &quot;sample shading needs the sampleRateShading feature:
+             DeviceBuilder::SetSampleRateShading(true)&quot;
+    if desc.multisample.alphaToOneEnable and not enabled.alphaToOne:
+        add &quot;alpha to one needs the alphaToOne feature:
+             DeviceBuilder::SetAlphaToOne(true)&quot;</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/GraphicsPipelineBuilder.cpp</code></p><pre><code>std::vector&lt;std::string&gt; MissingDeviceFeatures(const GraphicsPipelineDesc&amp; desc, const DeviceFeatures&amp; enabled)
+{
+    std::vector&lt;std::string&gt; missing;
+    const VkPolygonMode mode = desc.rasterization.polygonMode;
+    if ((mode == VK_POLYGON_MODE_LINE || mode == VK_POLYGON_MODE_POINT) &amp;&amp; !enabled.fillModeNonSolid)
+        missing.push_back(std::string("polygon mode ") + (mode == VK_POLYGON_MODE_LINE ? "LINE" : "POINT") +
+                          " needs the fillModeNonSolid feature: DeviceBuilder::SetFillModeNonSolid(true)");
+    // A width given as dynamic state is set at draw time, with vkCmdSetLineWidth: the pipeline's own is not used.
+    const bool dynamicWidth = std::find(desc.dynamicStates.begin(), desc.dynamicStates.end(), VK_DYNAMIC_STATE_LINE_WIDTH) !=
+                              desc.dynamicStates.end();
+    if (desc.rasterization.lineWidth != 1.0f &amp;&amp; !dynamicWidth &amp;&amp; !enabled.wideLines)
+    {
+        char width[32];
+        std::snprintf(width, sizeof width, "%g", static_cast&lt;double&gt;(desc.rasterization.lineWidth));
+        missing.push_back(std::string("a line width of ") + width + " needs the wideLines feature: DeviceBuilder::SetWideLines(true)");
+    }
+    if (desc.rasterization.depthClampEnable &amp;&amp; !enabled.depthClamp)          // Lesson 24
+        missing.push_back("depth clamp needs the depthClamp feature: DeviceBuilder::SetDepthClamp(true)");
+    // Lesson 25: a clamp given as dynamic state is set at draw time, with vkCmdSetDepthBias. NaN is not 0 either.
+    const bool dynamicBias = std::find(desc.dynamicStates.begin(), desc.dynamicStates.end(), VK_DYNAMIC_STATE_DEPTH_BIAS) !=
+                             desc.dynamicStates.end();
+    if (desc.rasterization.depthBiasEnable &amp;&amp; desc.rasterization.depthBiasClamp != 0.0f &amp;&amp; !dynamicBias &amp;&amp; !enabled.depthBiasClamp)
+    {
+        char clamp[32];
+        std::snprintf(clamp, sizeof clamp, "%g", static_cast&lt;double&gt;(desc.rasterization.depthBiasClamp));
+        missing.push_back(std::string("a depth bias clamp of ") + clamp + " needs the depthBiasClamp feature: DeviceBuilder::SetDepthBiasClamp(true)");
+    }
+    // Lesson 45: sample shading, and alpha to one, each need their feature.
+    if (desc.multisample.sampleShadingEnable &amp;&amp; !enabled.sampleRateShading)
+        missing.push_back("sample shading needs the sampleRateShading feature: DeviceBuilder::SetSampleRateShading(true)");
+    if (desc.multisample.alphaToOneEnable &amp;&amp; !enabled.alphaToOne)
+        missing.push_back("alpha to one needs the alphaToOne feature: DeviceBuilder::SetAlphaToOne(true)");
+    return missing;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        MissingDeviceFeatures names sampleRateShading for sample shading and alphaToOne for alpha to one</span>
+<span class="ok">  ok        Build refuses sample shading on a device without sampleRateShading</span></code></pre><p>Six: the two rules, and <code>Build</code> refusing sample shading, without <code>Build</code> being touched.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The limits</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The limits">
+<h3><span class="num">Step 11</span>The limits</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>MultisampleLimits ReadMultisampleLimits(VkPhysicalDevice physical) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Read, once, what a device can do with several samples a pixel (Step 4), into a <code>MultisampleLimits</code>: the sample counts
+for colour, integer colour, depth and stencil attachments, the depth and stencil resolve modes, and the two bools that
+say whether depth and stencil may be resolved differently. It cannot fail. It goes in <code>Multisample.cpp</code>, a new file;
+the rest of this lesson's functions follow it there.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Two places, one query.</strong> Vulkan 1.0's <code>VkPhysicalDeviceLimits</code> has the colour, depth and stencil counts. The
+   integer count, the two resolve modes and the two bools are Vulkan 1.2's, in <code>VkPhysicalDeviceVulkan12Properties</code>,
+   and arrive only when that structure is chained onto a <code>VkPhysicalDeviceProperties2</code> given to
+   <code>vkGetPhysicalDeviceProperties2</code>. One call fills both: the 1.0 limits inside the second, the rest in the first.</li>
+<li><strong>Each field from its own property.</strong> Each field of <code>MultisampleLimits</code> is copied from the property its comment in
+   the header names. On the course's GPU several of them hold the same value (colour, depth and stencil all 1 and 4;
+   both resolve modes <code>SAMPLE_ZERO</code>; both bools false), so a field read from the wrong one of those passes the test
+   here: read each against the header.</li>
+<li><strong>A <code>bool</code> from a <code>VkBool32</code>.</strong> A <code>VkBool32</code> is a 32-bit number; comparing it with <code>VK_TRUE</code> makes the <code>bool</code>, on
+   purpose.</li>
+<li><strong>Read once, into a struct.</strong> <code>ResolveProblems</code> (Step 14) takes the limits as an argument rather than asking the
+   device, so its rules can be tested with limits the test makes up, as other devices have them.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new <code>Multisample.cpp</code>, in the module's namespace (Step 8), <code>ReadMultisampleLimits</code>: make a zeroed
+   <code>VkPhysicalDeviceVulkan12Properties</code> and a zeroed <code>VkPhysicalDeviceProperties2</code>, each with its <code>sType</code>, and chain the
+   first to the second's <code>pNext</code>.</li>
+<li>Call <code>vkGetPhysicalDeviceProperties2</code> with the device and the second.</li>
+<li>Fill a <code>MultisampleLimits</code>: colour, depth and stencil from the 1.0 limits inside the result,
+   <code>framebufferColorSampleCounts</code>, <code>framebufferDepthSampleCounts</code> and <code>framebufferStencilSampleCounts</code>; the integer count
+   and the two resolve modes from the 1.2 structure, <code>framebufferIntegerColorSampleCounts</code>,
+   <code>supportedDepthResolveModes</code> and <code>supportedStencilResolveModes</code>; each of the two bools from the 1.2 field of its own
+   name, compared with <code>VK_TRUE</code>.</li>
+<li>Return it.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the 1.2 structure is chained onto the <code>VkPhysicalDeviceProperties2</code>, and both have their <code>sType</code></strong></td><td style="padding:4px 8px">the header: "vkGetPhysicalDeviceProperties2 with VkPhysicalDeviceVulkan12Properties chained": the integer counts and the resolve modes are not in 1.0's limits. The test expects at least 1 sample for integer colour and <code>SAMPLE_ZERO</code> in both resolve modes, as every device has; unchained, they stay 0.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>color</code>, <code>depth</code>, <code>stencil</code> are <code>framebufferColorSampleCounts</code>, <code>framebufferDepthSampleCounts</code>, <code>framebufferStencilSampleCounts</code></strong></td><td style="padding:4px 8px">the header's comments. The test compares each with the device's own property. On the course's GPU the three are equal (1 and 4), so a field read from another of the three passes here, and only another GPU would show it: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>integerColor</code>, <code>depthResolveModes</code>, <code>stencilResolveModes</code> are the 1.2 structure's <code>framebufferIntegerColorSampleCounts</code>, <code>supportedDepthResolveModes</code>, <code>supportedStencilResolveModes</code></strong></td><td style="padding:4px 8px">compared the same way; the integer count read from the colour count (1 and 4 here, where the integer count is 1) fails it. On the course's GPU both resolve modes are <code>SAMPLE_ZERO</code>, so the two swapped pass here: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>independentResolveNone</code> and <code>independentResolve</code> are the 1.2 fields of those names</strong></td><td style="padding:4px 8px">compared the same way. Both are false on the course's GPU, so the two swapped pass here as well: checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">ReadMultisampleLimits reads the counts every device must offer</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>VkPhysicalDeviceVulkan12Properties</code> and <code>VkPhysicalDeviceProperties2</code>, value-initialised, with the first as the
+second's <code>pNext</code>; then <code>vkGetPhysicalDeviceProperties2</code>. The 1.0 limits are inside the result, at
+<code>properties.properties.limits</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>v12 = zeroed VkPhysicalDeviceVulkan12Properties, sType set
+properties = zeroed VkPhysicalDeviceProperties2, sType set,
+             pNext = &amp;v12
+vkGetPhysicalDeviceProperties2(physical, &amp;properties)
+limits = properties.properties.limits
+out.color        = limits.framebufferColorSampleCounts
+out.integerColor = v12.framebufferIntegerColorSampleCounts
+out.depth        = limits.framebufferDepthSampleCounts
+out.stencil      = limits.framebufferStencilSampleCounts
+out.depthResolveModes   = v12.supportedDepthResolveModes
+out.stencilResolveModes = v12.supportedStencilResolveModes
+out.independentResolveNone = v12.independentResolveNone == VK_TRUE
+out.independentResolve     = v12.independentResolve == VK_TRUE
+return out</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Multisample.cpp</code></p><pre><code>MultisampleLimits ReadMultisampleLimits(VkPhysicalDevice physical) noexcept
+{
+    // The integer counts and the resolve modes are Vulkan 1.2's: a structure chained onto the properties query.
+    VkPhysicalDeviceVulkan12Properties v12{};
+    v12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES;
+    VkPhysicalDeviceProperties2 properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties.pNext = &amp;v12;
+    vkGetPhysicalDeviceProperties2(physical, &amp;properties);
+
+    const VkPhysicalDeviceLimits&amp; limits = properties.properties.limits;
+    MultisampleLimits out;
+    out.color = limits.framebufferColorSampleCounts;
+    out.integerColor = v12.framebufferIntegerColorSampleCounts;
+    out.depth = limits.framebufferDepthSampleCounts;
+    out.stencil = limits.framebufferStencilSampleCounts;
+    out.depthResolveModes = v12.supportedDepthResolveModes;
+    out.stencilResolveModes = v12.supportedStencilResolveModes;
+    out.independentResolveNone = v12.independentResolveNone == VK_TRUE;
+    out.independentResolve = v12.independentResolve == VK_TRUE;
+    return out;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        ReadMultisampleLimits reads the counts every device must offer</span></code></pre><p>Seven: the limits match the device's properties and hold the counts every device must offer. On the course's GPU colour, depth and stencil all allow 1 and 4, both resolve modes are <code>SAMPLE_ZERO</code> and both bools are false, so a field read from the wrong property passes here, and only another GPU would show it: compare each with the rules above.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · The highest count, the common counts, integer formats</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · The highest count, the common counts, integer formats">
+<h3><span class="num">Step 12</span>The highest count, the common counts, integer formats</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkSampleCountFlagBits HighestSampleCount(VkSampleCountFlags allowed, VkSampleCountFlagBits atMost) noexcept;   VkSampleCountFlags CommonSampleCounts(std::span&lt;const VkSampleCountFlags&gt; counts) noexcept;   bool IsIntegerColorFormat(VkFormat format) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Three small answers that Steps 13 and 14 build on. <code>HighestSampleCount</code>: the largest sample count in <code>allowed</code> that is
+not above <code>atMost</code>, or 1 when there is none. <code>CommonSampleCounts</code>: the counts that every one of a list of attachments
+allows, and every count for an empty list. <code>IsIntegerColorFormat</code>: whether a format is an integer colour format, the
+kind that is resolved with <code>SAMPLE_ZERO</code> (Step 5). None can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A count is a bit.</strong> Each sample count is one bit of a <code>VkSampleCountFlags</code>, and a larger count a higher bit: 1 is
+   the lowest bit, 4 the third, 64 the seventh. So the largest allowed count not above <code>atMost</code> is the first allowed
+   bit met going down from 64, passing over those above <code>atMost</code>.</li>
+<li><strong>1 when nothing else fits.</strong> One sample is drawing without multisampling, which always works: it is the answer when
+   no higher bit fits, even when <code>allowed</code> holds nothing at all.</li>
+<li><strong>What every attachment allows is an AND.</strong> Attachments drawn together share one sample count, so a count is usable
+   only if every one of them allows it: the AND of their counts. Start from every bit set: then an empty list allows
+   everything, and the first AND keeps exactly what the first attachment has.</li>
+<li><strong>The integer question, by name.</strong> <code>NameOf</code> (Core's <code>VkNames.hpp</code>, given) gives every
+   format's name, and its numeric type is the name's last word, or the word before <code>_PACKnn</code>: <code>R32_UINT</code>,
+   <code>A2B10G10R10_UINT_PACK32</code>. Integer means <code>_UINT</code> or <code>_SINT</code>. A compressed <code>_BLOCK</code> format ends in neither.</li>
+<li><strong>The trap: stencil.</strong> <code>S8_UINT</code> and <code>D24_UNORM_S8_UINT</code> end in <code>_UINT</code> too, and they are not colour formats. So a
+   format with depth or stencil is answered first, with false. <code>AspectFromFormat</code>
+   (<a href="26-images-and-layouts.html#step-12">Lesson 26, Step 12</a>) gives a format's aspects.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Multisample.cpp</code>, <code>HighestSampleCount</code>: go through the bits from <code>VK_SAMPLE_COUNT_64_BIT</code> down to the 2-sample
+   bit, halving each time, and return the first that is not above the most wanted and is among the allowed counts.
+   After the loop, return <code>VK_SAMPLE_COUNT_1_BIT</code>.</li>
+<li><code>CommonSampleCounts</code>: start with every bit set; AND each of the counts into it; return it.</li>
+<li><code>IsIntegerColorFormat</code>: if the format's aspects include depth or stencil, return false.</li>
+<li>Take the format's name with <code>NameOf</code>; if it holds <code>"_PACK"</code>, cut it at the last one.</li>
+<li>Return whether what is left ends in <code>"_UINT"</code> or <code>"_SINT"</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>HighestSampleCount</code> looks from 64 down, and takes the first bit that is allowed and not above <code>atMost</code></strong></td><td style="padding:4px 8px">the header: "The highest sample count in allowed that is not above atMost". The test asks with 1 and 4 allowed for at most 64, 8, 4, 2 and 1 (4, 4, 4, 1, 1), with every count allowed for at most 8 and 64 (8 and 64), and with 1 and 16 for at most 8 (1).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>1 when nothing else fits</strong></td><td style="padding:4px 8px">the header: "VK_SAMPLE_COUNT_1_BIT when there is none, since one sample is drawing without multisampling". The test asks with 0 allowed and expects 1.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>CommonSampleCounts</code> is the AND of all the counts, starting from every bit</strong></td><td style="padding:4px 8px">the header: "their AND; every count when counts is empty"; attachments drawn together share one sample count (<code>VUID-VkRenderingInfo-multisampledRenderToSingleSampled-06857</code>). The test gives made-up counts, as other GPUs have them (on the course's GPU every attachment format measured in Step 4 allows 1 and 4, so those formats could not tell a union or the last attachment alone from the AND), and expects every bit, <code>~VkSampleCountFlags{0u}</code>, for an empty list, and 0 for 2 and 4 alone.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format with depth or stencil is not an integer colour format, whatever its name</strong></td><td style="padding:4px 8px">the header: "it has no depth or stencil (S8_UINT and D24_UNORM_S8_UINT end in _UINT too)". The test checks every Vulkan 1.0 format.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise integer when the name, cut before <code>_PACK</code> if it has one, ends in <code>_UINT</code> or <code>_SINT</code></strong></td><td style="padding:4px 8px">the header: its name "ends in _UINT or _SINT, or in _UINT_PACKnn or _SINT_PACKnn". The test checks every Vulkan 1.0 format, 1 to 184, against a list taken from the registry, and <code>VK_FORMAT_UNDEFINED</code> (false).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">HighestSampleCount takes the largest allowed count not above the most wanted</span></li><li><span class="no-term">CommonSampleCounts keeps the counts every attachment allows</span></li><li><span class="no-term">IsIntegerColorFormat is true for exactly the integer colour formats</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Count in a <code>uint32_t</code> from <code>VK_SAMPLE_COUNT_64_BIT</code> down, halving with <code>&gt;&gt;= 1</code>, and turn the answer back with
+<code>static_cast&lt;VkSampleCountFlagBits&gt;</code>: a <code>VkSampleCountFlagBits</code> is an enum, and <code>bit &gt;&gt;= 1</code> on an enum does not
+compile.
+<code>AspectFromFormat</code> (Lesson 26) gives a format's aspects. <code>std::string_view</code> has <code>rfind</code>, <code>substr</code> and <code>ends_with</code> (C++20).</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>HighestSampleCount(allowed, atMost):
+    for bit = 64, 32, ... down to 2 (halving each time):
+        if bit &lt;= atMost and bit is in allowed: return bit
+    return 1
+
+CommonSampleCounts(counts):
+    common = every bit set
+    for each c in counts: common = common AND c
+    return common
+
+IsIntegerColorFormat(format):
+    if AspectFromFormat(format) has DEPTH or STENCIL: return false
+    name = NameOf(format)
+    if name contains &quot;_PACK&quot;: cut name at its last &quot;_PACK&quot;
+    return name ends with &quot;_UINT&quot; or with &quot;_SINT&quot;</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Multisample.cpp</code></p><pre><code>VkSampleCountFlagBits HighestSampleCount(VkSampleCountFlags allowed, VkSampleCountFlagBits atMost) noexcept
+{
+    // Each count is one bit, and a larger count a higher bit: from 64 down, the first allowed bit not above atMost.
+    for (uint32_t bit = VK_SAMPLE_COUNT_64_BIT; bit &gt; VK_SAMPLE_COUNT_1_BIT; bit &gt;&gt;= 1u)
+        if (bit &lt;= static_cast&lt;uint32_t&gt;(atMost) &amp;&amp; (allowed &amp; bit) != 0u)
+            return static_cast&lt;VkSampleCountFlagBits&gt;(bit);
+    return VK_SAMPLE_COUNT_1_BIT;           // one sample: drawing without multisampling, which always works
+}
+
+VkSampleCountFlags CommonSampleCounts(std::span&lt;const VkSampleCountFlags&gt; counts) noexcept
+{
+    VkSampleCountFlags common = ~VkSampleCountFlags{0u};         // every count, until one of them rules some out
+    for (const VkSampleCountFlags c : counts)
+        common &amp;= c;
+    return common;
+}
+
+bool IsIntegerColorFormat(VkFormat format) noexcept
+{
+    // S8_UINT and the depth-stencil formats end in _UINT too, and are not colour formats.
+    if ((AspectFromFormat(format) &amp; (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) != 0u)
+        return false;
+    std::string_view name = NameOf(format);
+    const size_t pack = name.rfind("_PACK");                     // A2B10G10R10_UINT_PACK32: the type is before _PACK
+    if (pack != std::string_view::npos)
+        name = name.substr(0, pack);
+    return name.ends_with("_UINT") || name.ends_with("_SINT");
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        HighestSampleCount takes the largest allowed count not above the most wanted</span>
+<span class="ok">  ok        CommonSampleCounts keeps the counts every attachment allows</span>
+<span class="ok">  ok        IsIntegerColorFormat is true for exactly the integer colour formats</span></code></pre><p>Ten: <code>HighestSampleCount</code>, <code>CommonSampleCounts</code>, and <code>IsIntegerColorFormat</code> for every one of the 184 formats.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · One format's counts, and the choice</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · One format&#x27;s counts, and the choice">
+<h3><span class="num">Step 13</span>One format's counts, and the choice</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;VkSampleCountFlags&gt; ImageSampleCounts(VkPhysicalDevice physical, VkFormat format, VkImageUsageFlags usage);   Core::Result&lt;VkSampleCountFlagBits&gt; ChooseSampleCount(VkPhysicalDevice physical, std::span&lt;const VkFormat&gt; attachments, VkSampleCountFlagBits wanted);</code></div>
+<p class="part-of-step">The job</p><p><code>ImageSampleCounts</code> asks the device what sample counts one format can have, as an optimal 2D image with the given
+usage (Step 4); a device that cannot make such an image at all is <code>NotSupported</code>, naming the format.
+<code>ChooseSampleCount</code> takes the formats of attachments drawn together and returns the highest count, at most <code>wanted</code>,
+that all of them can have. No attachments is <code>InvalidArgument</code>; an attachment the device refuses passes its error on.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The query is the truth for one format.</strong> <code>vkGetPhysicalDeviceImageFormatProperties</code> says what an image of one
+   format, type, tiling and usage can be on this device, its sample counts among the rest; Step 4 showed they are a
+   superset of the limit for the format's kind, never less. A multisampled image is a render target, which Vulkan
+   allows only as a 2D image with optimal tiling, one mip level and not cube-compatible
+   (<code>VUID-VkImageCreateInfo-samples-02257</code>): so that is what is asked, with no flags.</li>
+<li><strong>"No such image" is an answer.</strong> The query returns <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code> when the device cannot make
+   such an image at all: a fact about this device, not a failed call. It becomes <code>NotSupported</code>, naming the format by
+   <code>NameOf</code> (Lesson 05's <code>VkNames.hpp</code>, given: a format's name as text, such as <code>"VK_FORMAT_R8G8B8A8_UNORM"</code>). Any other negative result is a call that failed, <code>VulkanCallFailed</code>, naming the call: the house rule. No test can
+   make the query fail that way, so that case is checked only by reading it.</li>
+<li><strong>Returned, not logged.</strong> <code>NotSupported</code> is an ordinary answer about this device, which a caller may handle by
+   choosing another format; so, unlike most of FRG's functions, both functions here return their errors without
+   logging them. No test reads the log.</li>
+<li><strong>Each attachment asked as what it will be.</strong> A format with depth or stencil will be a depth-stencil attachment,
+   any other a colour attachment, and the usage given to the query says so: <code>S8_UINT</code>, with stencil and no depth,
+   asked as a colour attachment would be refused. <code>AspectFromFormat</code> (<a href="26-images-and-layouts.html#step-12">Lesson 26, Step 12</a>) gives
+   a format's aspects, colour, depth or stencil, and so says whether it has depth or stencil.</li>
+<li><strong>Then Step 12's two.</strong> The first refused attachment ends the choice with its error, as it is: no count serves a set
+   the device cannot draw. Otherwise <code>CommonSampleCounts</code> of all the counts, then <code>HighestSampleCount</code> of that, at most
+   the count wanted. No attachments at all is refused first: a rendering with none uses
+   <code>framebufferNoAttachmentsSampleCounts</code>, which this function does not read, so an error says so rather than an
+   answer for a case it does not handle. The figure is the order.</li>
+</ol>
+<div class="fig"><!-- diagram:l45-choose -->
+<svg viewBox="0 0 760 464" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-choose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="440" height="33" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="35.2" text-anchor="middle" font-size="13" font-weight="600" fill="#2D3748">ChooseSampleCount(physical, attachments, wanted)</text>
+  <line x1="240.0" y1="47" x2="240.0" y2="79" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <rect x="20" y="81" width="440" height="33" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="102.2" text-anchor="middle" font-size="13" font-weight="600" fill="#652B19">no attachments at all?</text>
+  <line x1="240.0" y1="114" x2="240.0" y2="146" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <text x="248.0" y="135.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="81.0" width="250" height="33" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="102.2" text-anchor="middle" font-size="13" fill="#742A2A">InvalidArgument</text>
+  <line x1="460" y1="97.5" x2="498" y2="97.5" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <text x="476.0" y="91.5" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="148" width="440" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="169.2" text-anchor="middle" font-size="13" fill="#1A365D">for each format: has it depth or stencil?</text>
+  <text x="240.0" y="186.2" text-anchor="middle" font-size="13" fill="#1A365D">then depth-stencil usage, otherwise colour usage</text>
+  <line x1="240.0" y1="198" x2="240.0" y2="230" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <rect x="20" y="232" width="440" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="253.2" text-anchor="middle" font-size="13" font-weight="600" fill="#652B19">the format&#x27;s counts with that usage: refused?</text>
+  <text x="240.0" y="270.2" text-anchor="middle" font-size="13" fill="#652B19">ImageSampleCounts failed</text>
+  <line x1="240.0" y1="282" x2="240.0" y2="314" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <text x="248.0" y="303.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="240.5" width="250" height="33" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="261.7" text-anchor="middle" font-size="13" fill="#742A2A">return its error</text>
+  <line x1="460" y1="257.0" x2="498" y2="257.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <text x="476.0" y="251.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="316" width="440" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="337.2" text-anchor="middle" font-size="13" fill="#1A365D">keep its counts; then back to the top for the next format,</text>
+  <text x="240.0" y="354.2" text-anchor="middle" font-size="13" fill="#1A365D">and after the last one:</text>
+  <line x1="240.0" y1="366" x2="240.0" y2="398" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-choose)"/>
+  <rect x="20" y="400" width="440" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="240.0" y="421.2" text-anchor="middle" font-size="13" fill="#1C4532">the counts every attachment allows,</text>
+  <text x="240.0" y="438.2" text-anchor="middle" font-size="13" fill="#1C4532">and the highest of them not above the one wanted</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Multisample.cpp</code>, <code>ImageSampleCounts</code>: call <code>vkGetPhysicalDeviceImageFormatProperties</code> with the device, the
+   format, <code>VK_IMAGE_TYPE_2D</code>, <code>VK_IMAGE_TILING_OPTIMAL</code>, the usage, no flags, and a zeroed <code>VkImageFormatProperties</code>
+   to fill.</li>
+<li>If it returned <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code>, return a <code>NotSupported</code> error whose message names the format, by
+   <code>NameOf</code>. If it returned anything else below zero, return a <code>VulkanCallFailed</code> error naming the call, with the
+   result. Otherwise return the properties' sample counts. Log nothing.</li>
+<li><code>ChooseSampleCount</code>: if there are no attachments, return an <code>InvalidArgument</code> error.</li>
+<li>For each attachment's format, ask <code>ImageSampleCounts</code>, with depth-stencil attachment usage if the format's aspects
+   include depth or stencil, and colour attachment usage otherwise. If that fails, return its error as it is;
+   otherwise keep the counts in a list.</li>
+<li>Return <code>HighestSampleCount</code> of <code>CommonSampleCounts</code> of the list, at most the count wanted.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the query is for a 2D image, optimal tiling, no flags, and the answer is its <code>sampleCounts</code></strong></td><td style="padding:4px 8px">the header: an optimal 2D image's counts, "as vkGetPhysicalDeviceImageFormatProperties reports them (no flags)"; Vulkan allows several samples only on such an image (<code>VUID-VkImageCreateInfo-samples-02257</code>). The test checks that <code>R8G8B8A8_UNORM</code>, <code>R32_UINT</code> and the depth format <code>FindSupportedDepthFormat</code> gives (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>; <code>D32_SFLOAT</code> on the course's GPU) each hold at least their kind's limit (Step 4). It does not ask for <code>D32_SFLOAT</code> by name: the specification (1.4.357, its formats chapter) requires only that at least one of <code>X8_D24_UNORM_PACK32</code> and <code>D32_SFLOAT</code> can be a depth attachment, and at least one of <code>D24_UNORM_S8_UINT</code> and <code>D32_SFLOAT_S8_UINT</code>. Those last two are both among <code>FindSupportedDepthFormat</code>'s three candidates, so it finds a format on every GPU.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>VK_ERROR_FORMAT_NOT_SUPPORTED</code> is <code>NotSupported</code>, naming the format</strong></td><td style="padding:4px 8px">the header: "NotSupported when the device cannot make such an image at all (VK_ERROR_FORMAT_NOT_SUPPORTED), naming the format". The test asks for <code>R8G8B8A8_UNORM</code> as a depth attachment and expects <code>NotSupported</code> with <code>VK_FORMAT_R8G8B8A8_UNORM</code> in the text.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no attachments is <code>InvalidArgument</code></strong></td><td style="padding:4px 8px">the header: "InvalidArgument with no attachments". The test expects that code.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format with depth or stencil is asked with depth-stencil attachment usage, any other with colour attachment usage</strong></td><td style="padding:4px 8px">the header names the two usages. The test asks for <code>S8_UINT</code> where the GPU has it, and compares the choice for <code>R8G8B8A8_UNORM</code> with the depth format <code>FindSupportedDepthFormat</code> gives against those two formats' counts asked with these usages.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first attachment refused ends it, with its error as it is</strong></td><td style="padding:4px 8px">the header: "or the error of the first attachment that ImageSampleCounts refuses". The test pairs <code>R8G8B8A8_UNORM</code> with the compressed <code>BC1_RGB_UNORM_BLOCK</code> and expects <code>NotSupported</code>. It has one refused format, so "the first" is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the answer is the highest of the common counts not above <code>wanted</code></strong></td><td style="padding:4px 8px">the header: CommonSampleCounts of them all, then HighestSampleCount. The test compares, for wanted 1, 2, 4, 8 and 64, with <code>HighestSampleCount</code> of the AND of the two formats' counts, and expects 4 for wanted 4.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">ImageSampleCounts reports a format&#x27;s counts, at least its kind&#x27;s limit</span></li><li><span class="no-term">ChooseSampleCount takes the highest count every attachment can have, at most the one wanted</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>vkGetPhysicalDeviceImageFormatProperties</code> takes the device, the format, <code>VK_IMAGE_TYPE_2D</code>, <code>VK_IMAGE_TILING_OPTIMAL</code>,
+the usage, the flags and a <code>VkImageFormatProperties</code> to fill. <code>NameOf</code> (Lesson 05) gives the format's name for the
+message, and <code>AspectFromFormat</code> (Lesson 26) its aspects. Collect the counts in a <code>std::vector&lt;VkSampleCountFlags&gt;</code>; a
+<code>std::span</code> is made from it without a copy.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ImageSampleCounts(physical, format, usage):
+    result = vkGetPhysicalDeviceImageFormatProperties(physical, format,
+                 2D, OPTIMAL, usage, no flags, &amp;properties)
+    if result is VK_ERROR_FORMAT_NOT_SUPPORTED:
+        return Error(NotSupported, &quot;the device cannot make an optimal
+               2D image of &quot; + NameOf(format) + &quot; with that usage&quot;)
+    if result &lt; 0:
+        return Error(VulkanCallFailed,
+                     &quot;vkGetPhysicalDeviceImageFormatProperties&quot;, result)
+    return properties.sampleCounts
+
+ChooseSampleCount(physical, attachments, wanted):
+    if attachments is empty:
+        return Error(InvalidArgument,
+                     &quot;no attachments to choose a sample count for&quot;)
+    each = empty list of counts
+    for each format in attachments:
+        usage = DEPTH_STENCIL_ATTACHMENT if the format has depth or
+                stencil, else COLOR_ATTACHMENT
+        counts = ImageSampleCounts(physical, format, usage)
+        on failure: return its error
+        add counts to each
+    return HighestSampleCount(CommonSampleCounts(each), wanted)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Multisample.cpp</code></p><pre><code>Result&lt;VkSampleCountFlags&gt; ImageSampleCounts(VkPhysicalDevice physical, VkFormat format, VkImageUsageFlags usage)
+{
+    VkImageFormatProperties properties{};
+    const VkResult result = vkGetPhysicalDeviceImageFormatProperties(physical, format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+                                                                     usage, 0u, &amp;properties);
+    if (result == VK_ERROR_FORMAT_NOT_SUPPORTED)
+        return Error(ErrorCode::NotSupported,
+                     "the device cannot make an optimal 2D image of " + std::string(NameOf(format)) + " with that usage");
+    if (result &lt; 0)
+        return Error(ErrorCode::VulkanCallFailed, "vkGetPhysicalDeviceImageFormatProperties", result);
+    return VkSampleCountFlags{properties.sampleCounts};
+}
+
+Result&lt;VkSampleCountFlagBits&gt; ChooseSampleCount(VkPhysicalDevice physical, std::span&lt;const VkFormat&gt; attachments,
+                                                VkSampleCountFlagBits wanted)
+{
+    if (attachments.empty())
+        return Error(ErrorCode::InvalidArgument, "no attachments to choose a sample count for");
+    std::vector&lt;VkSampleCountFlags&gt; each;                         // one entry an attachment
+    for (const VkFormat format : attachments)
+    {
+        const bool depthOrStencil = (AspectFromFormat(format) &amp; (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) != 0u;
+        const VkImageUsageFlags usage = depthOrStencil ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        Result&lt;VkSampleCountFlags&gt; counts = ImageSampleCounts(physical, format, usage);
+        if (!counts)
+            return counts.GetError();
+        each.push_back(*counts);
+    }
+    return HighestSampleCount(CommonSampleCounts(each), wanted);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        ImageSampleCounts reports a format's counts, at least its kind's limit</span>
+<span class="ok">  ok        ChooseSampleCount takes the highest count every attachment can have, at most the one wanted</span></code></pre><p>Twelve: <code>ImageSampleCounts</code>, the superset of Step 4, and <code>ChooseSampleCount</code>.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · The resolve rules</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-14" data-title="Step 14 · The resolve rules">
+<h3><span class="num">Step 14</span>The resolve rules</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ResolveProblems(const ResolveDesc&amp; desc, const MultisampleLimits&amp; limits);</code></div>
+<p class="part-of-step">The job</p><p>Say what is wrong with resolving one attachment as <code>desc</code> describes (its format and samples, the image resolved into,
+and the mode), on a device with <code>limits</code>: one message for each rule of Step 5 broken, each ending with its VUID. A
+valid resolve has no messages, and so does any resolve with mode <code>NONE</code>. It reports; it never refuses.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>NONE: nothing to check.</strong> With mode <code>NONE</code> nothing is resolved, so no rule applies and the list is empty. The
+   colour rules name it among the modes allowed ("resolveMode must be VK_RESOLVE_MODE_NONE or ..."), and 06861, 06864
+   and 06865 apply only when the mode is not <code>NONE</code>. (In 1.4.357 the extension <code>VK_EXT_custom_resolve</code> adds a mode of
+   its own, which the colour rules allow and 06865 exempts too; this course does not use it, and <code>ResolveProblems</code>
+   would report it.)</li>
+<li><strong>NONE passes the depth rule too.</strong> The depth rule's text, the same in the 1.3.275 and the 1.4.357 registries,
+   "must be one of the bits set in [...] supportedDepthResolveModes" (the bracket stands for the structure's name),
+   reads as if <code>NONE</code>, which is no bit, were not allowed. But every other FRG test that draws with a depth image (in
+   <code>frg/tests</code>: Lessons 21, 26, 36, 81 and 100, and the tests' canvas; checked by reading them) leaves its
+   <code>resolveMode</code> at <code>NONE</code>, by value-initialisation, and fails on any validation error, and they all pass under the
+   layer (1.4.357). So the layer accepts <code>NONE</code> for a depth attachment, and <code>ResolveProblems</code> returns nothing for it.</li>
+<li><strong>Seven rules, each on its own.</strong> Every broken rule is heard, not only the first. Three are about the two images
+   (the samples on each side, the formats); one is for colour and depends on whether the format is integer (Step 12);
+   depth and stencil are each checked against the device's own modes, which <code>limits</code> holds. Which rules apply comes
+   from the format's aspects: <code>AspectFromFormat</code> (<a href="26-images-and-layouts.html#step-12">Lesson 26, Step 12</a>) says which of colour,
+   depth and stencil it has.</li>
+<li><strong>Depth and stencil apart.</strong> A depth-stencil format, whose aspects are both, is checked against both:
+   <code>D24_UNORM_S8_UINT</code> resolved with <code>MIN</code>, on a device whose depth has <code>MIN</code> and whose stencil has only <code>SAMPLE_ZERO</code>,
+   breaks the stencil rule only.</li>
+<li><strong>Messages a person reads, and looks up.</strong> Each says what is wrong in words, naming the mode, and the formats by
+   <code>NameOf</code> (Lesson 05's <code>VkNames.hpp</code>, given: a format's name as text), and ends with its full VUID in brackets: the VUID the validation layer reports for the same mistake (Step 5), to look
+   up in the specification. The mode's name (<code>NONE</code>, <code>SAMPLE_ZERO</code>, <code>AVERAGE</code>, <code>MIN</code>, <code>MAX</code>, or "an unknown mode")
+   comes from a small function of your own; no test reads it, so it is checked only by reading it. The figure is the
+   order the test expects.</li>
+</ol>
+<div class="fig"><!-- diagram:l45-problems -->
+<svg viewBox="0 0 760 481" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l45-problems" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="450" height="33" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="245.0" y="35.2" text-anchor="middle" font-size="13" font-weight="600" fill="#2D3748">ResolveProblems(desc, limits)</text>
+  <line x1="245.0" y1="47" x2="245.0" y2="79" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-problems)"/>
+  <rect x="20" y="81" width="450" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="245.0" y="102.2" text-anchor="middle" font-size="13" font-weight="600" fill="#652B19">is the mode NONE?</text>
+  <text x="245.0" y="119.2" text-anchor="middle" font-size="13" fill="#652B19">nothing is resolved</text>
+  <line x1="245.0" y1="131" x2="245.0" y2="163" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-problems)"/>
+  <text x="253.0" y="152.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="550" y="89.5" width="200" height="33" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="650.0" y="110.7" text-anchor="middle" font-size="13" fill="#1C4532">no problems</text>
+  <line x1="470" y1="106.0" x2="548" y2="106.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-problems)"/>
+  <text x="506.0" y="100.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="165" width="450" height="67" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="245.0" y="186.2" text-anchor="middle" font-size="13" fill="#1A365D">1 sample? (06861)</text>
+  <text x="245.0" y="203.2" text-anchor="middle" font-size="13" fill="#1A365D">resolve target not 1 sample? (06864)</text>
+  <text x="245.0" y="220.2" text-anchor="middle" font-size="13" fill="#1A365D">formats differ? (06865)</text>
+  <line x1="245.0" y1="232" x2="245.0" y2="264" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-problems)"/>
+  <rect x="20" y="266" width="450" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="245.0" y="287.2" text-anchor="middle" font-size="13" fill="#1A365D">colour: integer and not SAMPLE_ZERO (06130),</text>
+  <text x="245.0" y="304.2" text-anchor="middle" font-size="13" fill="#1A365D">or not integer and not AVERAGE (06129)</text>
+  <line x1="245.0" y1="316" x2="245.0" y2="348" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-problems)"/>
+  <rect x="20" y="350" width="450" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="245.0" y="371.2" text-anchor="middle" font-size="13" fill="#1A365D">a format with depth: mode not in depthResolveModes (06102)</text>
+  <text x="245.0" y="388.2" text-anchor="middle" font-size="13" fill="#1A365D">with stencil: mode not in stencilResolveModes (06103)</text>
+  <line x1="245.0" y1="400" x2="245.0" y2="432" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-problems)"/>
+  <rect x="20" y="434" width="450" height="33" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="245.0" y="455.2" text-anchor="middle" font-size="13" fill="#1C4532">every broken rule, in this order</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Multisample.cpp</code>, in an unnamed namespace, a small function that names a resolve mode: <code>"NONE"</code>,
+   <code>"SAMPLE_ZERO"</code>, <code>"AVERAGE"</code>, <code>"MIN"</code>, <code>"MAX"</code>, or <code>"an unknown mode"</code> for any other.</li>
+<li><code>ResolveProblems</code>: start an empty list. If the mode is <code>VK_RESOLVE_MODE_NONE</code>, return it.</li>
+<li>If the attachment has 1 sample, add the 06861 message.</li>
+<li>If the image resolved into has more than 1, add the 06864 message, with its sample count as a number.</li>
+<li>If the two formats differ, add the 06865 message, naming both by <code>NameOf</code>.</li>
+<li>If the format has a colour aspect: an integer format whose mode is not <code>VK_RESOLVE_MODE_SAMPLE_ZERO_BIT</code> gets the
+   06130 message; any other whose mode is not <code>VK_RESOLVE_MODE_AVERAGE_BIT</code> gets the 06129 message; each naming the
+   mode.</li>
+<li>If the format has depth and the mode is not among the limits' depth resolve modes, add the 06102 message; if it has
+   stencil and the mode is not among the stencil resolve modes, the 06103 message; each naming the mode.</li>
+<li>Each message ends with its full VUID in brackets, as the header writes them. Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>mode <code>NONE</code>: no messages at all</strong></td><td style="padding:4px 8px">the header: "always empty for mode NONE". The test gives <code>NONE</code> with three other rules broken, and expects no messages.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>1 sample: "the attachment has 1 sample, so there is nothing to resolve", 06861</strong></td><td style="padding:4px 8px"><code>VUID-VkRenderingAttachmentInfo-imageView-06861</code>. The test expects it for an attachment of 1 sample.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a resolve target of more than 1 sample: "the image resolved into has N samples; it must have 1", 06864</strong></td><td style="padding:4px 8px"><code>VUID-VkRenderingAttachmentInfo-imageView-06864</code>; the test looks for "has 4 samples", so N is the count as a number.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>different formats: both named, "the attachment is X and the image resolved into is Y; they must be the same", 06865</strong></td><td style="padding:4px 8px"><code>VUID-VkRenderingAttachmentInfo-imageView-06865</code>; the test looks for <code>VK_FORMAT_R8G8B8A8_SRGB</code> among the messages, so the names are <code>NameOf</code>'s.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a colour format: if integer and the mode is not <code>SAMPLE_ZERO</code>, 06130; if not integer and the mode is not <code>AVERAGE</code>, 06129; each naming the mode used</strong></td><td style="padding:4px 8px"><code>VUID-VkRenderingAttachmentInfo-imageView-06130</code> and <code>-06129</code>: an integer is never averaged (Going deeper). The test expects <code>R32_UINT</code> with <code>SAMPLE_ZERO</code> to have no problems and with <code>AVERAGE</code> 06130, and <code>R8G8B8A8_UNORM</code> with <code>SAMPLE_ZERO</code> 06129.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format with depth whose mode is not in <code>limits.depthResolveModes</code>: 06102; one with stencil whose mode is not in <code>limits.stencilResolveModes</code>: 06103; each naming the mode</strong></td><td style="padding:4px 8px"><code>VUID-VkRenderingInfo-pDepthAttachment-06102</code> and <code>VUID-VkRenderingInfo-pStencilAttachment-06103</code>; a depth-stencil format is checked against both. The test resolves <code>D24_UNORM_S8_UINT</code> with <code>MIN</code> on a device whose depth has <code>MIN</code> and whose stencil has only <code>SAMPLE_ZERO</code> (the stencil rule only), and with <code>MAX</code>, which neither has (both, depth's first).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every rule broken, in this order: 06861, 06864, 06865, the colour rule, depth, stencil</strong></td><td style="padding:4px 8px">the header: "The rules, in this order". A resolve can break several at once: the test breaks four together and expects four messages, in this order.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each message ends with its full VUID in brackets</strong></td><td style="padding:4px 8px">the header: "each ending with its VUID". Step 5: the layer reports the same VUID for each of the seven, so a message can be matched to the layer's and looked up. The test finds each rule by the end of its VUID ("imageView-06861"); the brackets and the full name are checked only by reading them.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">ResolveProblems finds each broken resolve rule, with its VUID</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>AspectFromFormat</code> (Lesson 26) says which of colour, depth and stencil a format has; <code>IsIntegerColorFormat</code> is Step 12's.
+A small function in an unnamed namespace, a <code>switch</code> on the mode, gives its name. <code>std::to_string</code> turns the sample
+count into text; <code>NameOf</code> (Lesson 05) gives a format's.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ModeName(mode):  (unnamed namespace)
+    NONE, SAMPLE_ZERO, AVERAGE, MIN, MAX by name;
+    anything else &quot;an unknown mode&quot;
+
+ResolveProblems(desc, limits):
+    if desc.mode is NONE: return no problems
+    m = ModeName(desc.mode)
+    if desc.samples is 1: add &quot;the attachment has 1 sample, so there
+        is nothing to resolve (VUID-...-06861)&quot;
+    if desc.resolveSamples is not 1: add &quot;the image resolved into has &quot;
+        + its count + &quot; samples; it must have 1 (VUID-...-06864)&quot;
+    if desc.format != desc.resolveFormat: add &quot;the attachment is &quot;
+        + NameOf(format) + &quot; and the image resolved into is &quot;
+        + NameOf(resolveFormat) + &quot;; they must be the same
+        (VUID-...-06865)&quot;
+    aspect = AspectFromFormat(desc.format)
+    if aspect has COLOR:
+        if integer, and the mode is not SAMPLE_ZERO: add &quot;an integer
+            colour format is resolved with SAMPLE_ZERO, not &quot; + m
+            + &quot; (VUID-...-06130)&quot;
+        if not integer, and the mode is not AVERAGE: add &quot;a colour
+            format that is not integer is resolved with AVERAGE, not &quot;
+            + m + &quot; (VUID-...-06129)&quot;
+    if aspect has DEPTH and the mode is not in depthResolveModes:
+        add &quot;the device cannot resolve depth with &quot; + m + &quot;: it is
+            not in supportedDepthResolveModes
+            (VUID-VkRenderingInfo-pDepthAttachment-06102)&quot;
+    if aspect has STENCIL and not in stencilResolveModes: the same
+        for stencil (VUID-VkRenderingInfo-pStencilAttachment-06103)
+    return the problems
+
+(VUID-... is VUID-VkRenderingAttachmentInfo-imageView-, written out
+in full in each message.)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Multisample.cpp</code></p><pre><code>namespace
+{
+std::string ModeName(VkResolveModeFlagBits mode)
+{
+    switch (mode)
+    {
+    case VK_RESOLVE_MODE_NONE: return "NONE";
+    case VK_RESOLVE_MODE_SAMPLE_ZERO_BIT: return "SAMPLE_ZERO";
+    case VK_RESOLVE_MODE_AVERAGE_BIT: return "AVERAGE";
+    case VK_RESOLVE_MODE_MIN_BIT: return "MIN";
+    case VK_RESOLVE_MODE_MAX_BIT: return "MAX";
+    default: return "an unknown mode";
+    }
+}
+} // namespace
+
+std::vector&lt;std::string&gt; ResolveProblems(const ResolveDesc&amp; desc, const MultisampleLimits&amp; limits)
+{
+    std::vector&lt;std::string&gt; problems;
+    if (desc.mode == VK_RESOLVE_MODE_NONE)
+        return problems;                                         // nothing is resolved, so no rule applies
+    const std::string mode = ModeName(desc.mode);
+    if (desc.samples == VK_SAMPLE_COUNT_1_BIT)
+        problems.push_back("the attachment has 1 sample, so there is nothing to resolve (VUID-VkRenderingAttachmentInfo-imageView-06861)");
+    if (desc.resolveSamples != VK_SAMPLE_COUNT_1_BIT)
+        problems.push_back("the image resolved into has " + std::to_string(static_cast&lt;uint32_t&gt;(desc.resolveSamples)) +
+                           " samples; it must have 1 (VUID-VkRenderingAttachmentInfo-imageView-06864)");
+    if (desc.format != desc.resolveFormat)
+        problems.push_back("the attachment is " + std::string(NameOf(desc.format)) + " and the image resolved into is " +
+                           std::string(NameOf(desc.resolveFormat)) + "; they must be the same (VUID-VkRenderingAttachmentInfo-imageView-06865)");
+    const VkImageAspectFlags aspect = AspectFromFormat(desc.format);
+    if ((aspect &amp; VK_IMAGE_ASPECT_COLOR_BIT) != 0u)
+    {
+        if (IsIntegerColorFormat(desc.format))
+        {
+            if (desc.mode != VK_RESOLVE_MODE_SAMPLE_ZERO_BIT)
+                problems.push_back("an integer colour format is resolved with SAMPLE_ZERO, not " + mode +
+                                   " (VUID-VkRenderingAttachmentInfo-imageView-06130)");
+        }
+        else if (desc.mode != VK_RESOLVE_MODE_AVERAGE_BIT)
+            problems.push_back("a colour format that is not integer is resolved with AVERAGE, not " + mode +
+                               " (VUID-VkRenderingAttachmentInfo-imageView-06129)");
+    }
+    if ((aspect &amp; VK_IMAGE_ASPECT_DEPTH_BIT) != 0u &amp;&amp; (limits.depthResolveModes &amp; desc.mode) == 0u)
+        problems.push_back("the device cannot resolve depth with " + mode +
+                           ": it is not in supportedDepthResolveModes (VUID-VkRenderingInfo-pDepthAttachment-06102)");
+    if ((aspect &amp; VK_IMAGE_ASPECT_STENCIL_BIT) != 0u &amp;&amp; (limits.stencilResolveModes &amp; desc.mode) == 0u)
+        problems.push_back("the device cannot resolve stencil with " + mode +
+                           ": it is not in supportedStencilResolveModes (VUID-VkRenderingInfo-pStencilAttachment-06103)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        ResolveProblems finds each broken resolve rule, with its VUID</span></code></pre><p>Thirteen: <code>ResolveProblems</code>, with four rules broken at once among its cases.</p></div>
+<div class="step-next"><a href="#step-15">Next: Step 15 · The attachments</a><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-15" data-title="Step 15 · The attachments">
+<h3><span class="num">Step 15</span>The attachments</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkRenderingAttachmentInfo MakeResolvingColorAttachment(VkImageView multisampled, VkImageView resolved, VkClearColorValue clear, VkResolveModeFlagBits mode = VK_RESOLVE_MODE_AVERAGE_BIT) noexcept;   VkRenderingAttachmentInfo MakeResolvingDepthAttachment(VkImageView multisampled, VkImageView resolved, float clearDepth, VkResolveModeFlagBits mode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Two attachments for <code>vkCmdBeginRendering</code> that do the whole of Step 5: draw into the multisampled view, cleared first,
+and resolve it into the single-sampled view with the mode given when the rendering ends, without storing the samples.
+One for colour, one for depth. Neither can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One structure holds the whole resolve.</strong> A <code>VkRenderingAttachmentInfo</code> has a place for everything Step 5 needs:
+   the view drawn into, the view resolved into, the mode, their layouts, and what happens to the samples at the start
+   and at the end of the rendering.</li>
+<li><strong>Drawn into, then resolved into.</strong> The draws write every sample of the multisampled view, the attachment's
+   <code>imageView</code>; the single-sampled view, its <code>resolveImageView</code>, is written once, when the rendering ends, with the mode
+   given. Both are in the attachment layout of their kind while that happens.</li>
+<li><strong>Cleared at the start, not stored at the end.</strong> The samples start from the clear value, as in Step 1's pictures,
+   where the samples the triangle missed stay black. After the resolve nothing reads them, so they are not stored
+   (Step 6): a GPU that draws in tiles need not write them out, and their contents are then undefined. A target that a
+   later rendering draws over again needs <code>STORE</code> here and <code>LOAD</code> there, which is not what these two are for.</li>
+<li><strong>Colour and depth differ in two places.</strong> The layouts (colour attachment, or depth attachment), and which half of
+   the clear value's union is filled (<code>color</code>, or <code>depthStencil</code> with a stencil of 0). The modes' defaults are the
+   header's: <code>AVERAGE</code> for colour, the mode of every float or normalized format, and <code>SAMPLE_ZERO</code> for depth, the mode
+   every device has (Step 5).</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Multisample.cpp</code>, <code>MakeResolvingColorAttachment</code>: a zeroed <code>VkRenderingAttachmentInfo</code> with its <code>sType</code>.</li>
+<li>Set the multisampled view as its view and the resolved view as its resolve view, both layouts
+   <code>VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL</code>, and the mode given as its resolve mode.</li>
+<li>Set its load op to <code>VK_ATTACHMENT_LOAD_OP_CLEAR</code>, its store op to <code>VK_ATTACHMENT_STORE_OP_DONT_CARE</code>, and the clear
+   colour in the colour half of its clear value. Return it.</li>
+<li><code>MakeResolvingDepthAttachment</code>: the same, with both layouts <code>VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL</code>, and the
+   clear depth, with a stencil of <code>0u</code>, in the depth-stencil half of the clear value.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>imageView</code> is the multisampled view, <code>resolveImageView</code> the resolved one</strong></td><td style="padding:4px 8px">the header: draws "into multisampled" and resolves "into resolved". The test passes two made-up handles and checks each lands in its field; the drawing tests then draw through both.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both layouts <code>COLOR_ATTACHMENT_OPTIMAL</code> for colour, <code>DEPTH_ATTACHMENT_OPTIMAL</code> for depth</strong></td><td style="padding:4px 8px">the header: "Both views in COLOR_ATTACHMENT_OPTIMAL", and for depth "both views in DEPTH_ATTACHMENT_OPTIMAL": the layout each image is in while it is drawn and resolved. The tests move their images there before the rendering, and check both fields.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>resolveMode</code> is the mode given</strong></td><td style="padding:4px 8px">the header's defaults are <code>AVERAGE</code> for colour and <code>SAMPLE_ZERO</code> for depth. The test checks each default and one mode given (<code>SAMPLE_ZERO</code> for colour, <code>MIN</code> for depth).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>loadOp</code> <code>CLEAR</code>, with the clear given: the colour in <code>clearValue.color</code>, the depth in <code>clearValue.depthStencil</code>, stencil 0</strong></td><td style="padding:4px 8px">the header: "cleared to clear first", "cleared to clearDepth". The test checks the load op, the colour's red and alpha, and the depth; the stencil of 0 is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>storeOp</code> <code>DONT_CARE</code></strong></td><td style="padding:4px 8px">the header: "Its samples are not stored (storeOp DONT_CARE): after the resolve nothing reads them". The test checks it for both.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>sType</code> set, <code>pNext</code> null, every other field zero</strong></td><td style="padding:4px 8px">the structure's <code>sType</code> must be <code>VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO</code> (<code>VUID-VkRenderingAttachmentInfo-sType-sType</code>). The test checks <code>sType</code> for both and, for colour, that <code>pNext</code> is null; the other fields being zero is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">MakeResolvingColorAttachment draws into the multisampled view and resolves into the other</span></li><li><span class="no-term">MakeResolvingDepthAttachment does the same for depth</span></li><li><span class="no-term">A triangle drawn at 4 samples and resolved has edges of a quarter, a half and three quarters</span></li><li><span class="no-term">An integer image is resolved with SAMPLE_ZERO: sample 0&#x27;s value, not an average</span></li><li><span class="no-term">Depth resolved with SAMPLE_ZERO holds sample 0&#x27;s depth</span></li><li><span class="no-term">MakeMultisampledAttachment makes colour and depth images a rendering draws into and resolves</span></li></ul><p>One more test starts passing here, and you write nothing for it: <code>MakeMultisampledAttachment</code>, given in <code>Rasterizer/Multisample.hpp</code>, makes the multisampled image itself. It is an <code>ImageBuilder</code> call: the format, the size, the sample count, and the usage, colour or depth attachment by the format's aspect, plus <code>TRANSIENT_ATTACHMENT</code>, since the samples live only inside the rendering. It records nothing. The test first reads that usage from <code>MultisampledAttachmentBuilder</code>, the builder it builds. Then it draws the depth test's triangle into its images through your two attachments, and expects the same colour and depth as with ordinary images. You still choose the count (<code>ChooseSampleCount</code>) and keep the resolve rules (<code>ResolveProblems</code>).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Value-initialise the <code>VkRenderingAttachmentInfo</code> (<code>{}</code>) so that every field you do not set is zero, then set its
+<code>sType</code> to <code>VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO</code>. <code>clearValue</code> is a union: write <code>.color</code> for colour and
+<code>.depthStencil</code> for depth.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>MakeResolvingColorAttachment(multisampled, resolved, clear, mode):
+    a = zeroed VkRenderingAttachmentInfo, sType set
+    a.imageView = multisampled; a.imageLayout = COLOR_ATTACHMENT_OPTIMAL
+    a.resolveMode = mode
+    a.resolveImageView = resolved
+    a.resolveImageLayout = COLOR_ATTACHMENT_OPTIMAL
+    a.loadOp = CLEAR;  a.storeOp = DONT_CARE
+    a.clearValue.color = clear
+    return a
+
+MakeResolvingDepthAttachment(multisampled, resolved, clearDepth, mode):
+    the same, with both layouts DEPTH_ATTACHMENT_OPTIMAL
+    and a.clearValue.depthStencil = { clearDepth, 0 }</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Multisample.cpp</code></p><pre><code>VkRenderingAttachmentInfo MakeResolvingColorAttachment(VkImageView multisampled, VkImageView resolved, VkClearColorValue clear,
+                                                       VkResolveModeFlagBits mode) noexcept
+{
+    VkRenderingAttachmentInfo attachment{};
+    attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    attachment.imageView = multisampled;                         // drawn into: every sample
+    attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachment.resolveMode = mode;
+    attachment.resolveImageView = resolved;                      // written once, when the rendering ends
+    attachment.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;       // after the resolve, nothing reads the samples
+    attachment.clearValue.color = clear;
+    return attachment;
+}
+
+VkRenderingAttachmentInfo MakeResolvingDepthAttachment(VkImageView multisampled, VkImageView resolved, float clearDepth,
+                                                       VkResolveModeFlagBits mode) noexcept
+{
+    VkRenderingAttachmentInfo attachment{};
+    attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    attachment.imageView = multisampled;
+    attachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    attachment.resolveMode = mode;
+    attachment.resolveImageView = resolved;
+    attachment.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.clearValue.depthStencil = {clearDepth, 0u};
+    return attachment;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>19 of 19 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 45 · Multisampling and resolve
+
+  19 of 19 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">MakeResolvingColorAttachment draws into the multisampled view and resolves into the other</span></li><li><span class="no-term">MakeResolvingDepthAttachment does the same for depth</span></li><li><span class="no-term">A triangle drawn at 4 samples and resolved has edges of a quarter, a half and three quarters</span></li><li><span class="no-term">An integer image is resolved with SAMPLE_ZERO: sample 0&#x27;s value, not an average</span></li><li><span class="no-term">Depth resolved with SAMPLE_ZERO holds sample 0&#x27;s depth</span></li><li><span class="no-term">MakeMultisampledAttachment makes colour and depth images a rendering draws into and resolves</span></li></ul><p>All nineteen: the two attachments' fields, the three tests that draw through them, and the test of <code>MakeMultisampledAttachment</code>.</p></div>
+<div class="step-next"><a href="#step-16">Next: Step 16 · Run the tests</a><button type="button" data-step="step-15">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-16" data-title="Step 16 · Run the tests">
+<h3><span class="num">Step 16</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 45)
+TestEngine.bat 45
+REM this lesson and every one before it
+TestEngine.bat 45 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The device builder records sampleRateShading and alphaToOne</td><td>Step 9</td><td>the two setters</td></tr>
+<tr><td>sampleRateShading reaches the device, and gl_SampleID runs the shader once a sample</td><td>Step 9</td><td>the row in the table</td></tr>
+<tr><td>alphaToOne reaches the device when it is offered</td><td>Step 9</td><td>the other row</td></tr>
+<tr><td>MissingDeviceFeatures names sampleRateShading for sample shading and alphaToOne for alpha to one</td><td>Step 10</td><td>the two rules</td></tr>
+<tr><td>Build refuses sample shading on a device without sampleRateShading</td><td>Step 10</td><td>the rule, through Lesson 23's <code>Build</code></td></tr>
+<tr><td>ReadMultisampleLimits reads the counts every device must offer</td><td>Step 11</td><td>the 1.2 structure chained</td></tr>
+<tr><td>HighestSampleCount takes the largest allowed count not above the most wanted</td><td>Step 12</td><td>from the top bit down, 1 last</td></tr>
+<tr><td>CommonSampleCounts keeps the counts every attachment allows</td><td>Step 12</td><td>the AND, from every bit</td></tr>
+<tr><td>IsIntegerColorFormat is true for exactly the integer colour formats</td><td>Step 12</td><td>the name's last word, depth and stencil first</td></tr>
+<tr><td>ImageSampleCounts reports a format&#x27;s counts, at least its kind&#x27;s limit</td><td>Step 13</td><td>the query, and <code>NotSupported</code></td></tr>
+<tr><td>ChooseSampleCount takes the highest count every attachment can have, at most the one wanted</td><td>Step 13</td><td>the usage, and the parts put together</td></tr>
+<tr><td>ResolveProblems finds each broken resolve rule, with its VUID</td><td>Step 14</td><td>every rule, in order</td></tr>
+<tr><td>MakeResolvingColorAttachment draws into the multisampled view and resolves into the other</td><td>Step 15</td><td>the fields</td></tr>
+<tr><td>MakeResolvingDepthAttachment does the same for depth</td><td>Step 15</td><td>the fields</td></tr>
+<tr><td>A triangle drawn at 4 samples and resolved has edges of a quarter, a half and three quarters</td><td>Step 15</td><td><code>AVERAGE</code>, drawn</td></tr>
+<tr><td>An integer image is resolved with SAMPLE_ZERO: sample 0&#x27;s value, not an average</td><td>Step 15</td><td><code>SAMPLE_ZERO</code>, drawn</td></tr>
+<tr><td>Depth resolved with SAMPLE_ZERO holds sample 0&#x27;s depth</td><td>Step 15</td><td>the depth attachment, drawn</td></tr>
+<tr><td>MakeMultisampledAttachment makes colour and depth images a rendering draws into and resolves</td><td>Step 15</td><td>given: your two attachments draw through its images</td></tr>
+<tr><td>RecordClearColorImage and RecordResolve: a cleared 4-sample image, drawn on, resolves outside a rendering</td><td>before you start</td><td>given: passes from the start</td></tr>
+</table>
+<p><strong>Done when</strong> all 19 pass, and <code>TestEngine.bat 45 upto</code> passes too. Eleven need a GPU; on a machine without one they
+are skipped, and say so. Two skip on a GPU without <code>sampleRateShading</code> or <code>alphaToOne</code>, and three on a GPU that cannot
+make an <code>R32_UINT</code> or a <code>D32_SFLOAT</code> attachment of 4 samples, each with its reason. The tests of
+<code>ImageSampleCounts</code> and <code>ChooseSampleCount</code> do not skip on any GPU: the depth format they ask about is the one
+<code>FindSupportedDepthFormat</code> gives (Step 13's rules), and every GPU has one.</p>
+<div class="box"><span class="box-title">At work</span><p>A multisampling test is two questions kept apart: what the specification requires of every GPU (4 samples for colour
+and depth, <code>SAMPLE_ZERO</code> for depth, the resolve rules), which a test can demand, and what this GPU chose (its sample
+places when <code>standardSampleLocations</code> is false, how alpha becomes coverage, whether an integer format has 4 samples),
+which a test must ask the device about first and skip, saying why, when it is not there. The four GPU tests here draw
+with only what every GPU must have, or ask first. And a resolve is where a renderer's frame stops being several samples:
+a test that reads a multisampled image directly reads samples, not pixels.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-16">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why an integer image is not averaged</summary><p>An integer colour attachment holds things like object <span class="no-term">ids</span>, for picking what is under the mouse, or counts. Two samples
+of a pixel on an edge between object 3 and object 7 average to 5, an object that is not there at all. <code>SAMPLE_ZERO</code>
+keeps one real id, sample 0's, and the specification allows nothing else for an integer format (VUID 06130). <code>MIN</code> and
+<code>MAX</code> exist for depth and stencil, where the nearest or the farthest sample is a real value too.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="46-gamma-and-colour.html">Lesson 46</a> is about gamma and colour spaces.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="44-transparency-and-sort-order.html"><span class="arrow">←</span> 44. Transparency and sort order</a>
+<a href="46-gamma-and-colour.html" class="next">46. Gamma and colour spaces <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

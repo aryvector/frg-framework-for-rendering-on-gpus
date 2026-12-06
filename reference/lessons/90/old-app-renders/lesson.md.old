@@ -1,0 +1,395 @@
+lesson: 90
+title: Mesh and task shaders
+emoji: 🔺
+kind: Shader
+time: about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then three steps and a run.
+
+# Warm-up
+
+One fixit from Lesson 89, about ten minutes. A colleague's launch for 2500 meshlets leaves 332 of them undrawn.
+Before you open a hint, say how wide each row of the launch `SplitGroupCount` makes is, and where that width comes from
+in the shader.
+
+@fixit 89a
+
+# Before you start
+
+@outcome
+Culling before a single vertex is made. A task workgroup tests a group of meshlets, keeps those worth drawing, writes
+their numbers into its payload, and launches one mesh workgroup for each. Measured first, on the course's GPU: sixteen
+meshlets culled by one task workgroup; a mesh shader that takes its slot for its meshlet; a launch of every meshlet,
+not of the survivors; each [[barrier]] left out, and the count set to 0 by every invocation, five runs each. Then you
+write all of it: `main.cpp`, the task shader, the mesh shader and the fragment shader.
+
+**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then three steps and
+a run.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A task shader decides {background}
+
+Lesson 89's mesh pipeline had a mesh workgroup for every meshlet, launched by `vkCmdDrawMeshTasksEXT`. With a task
+stage, the call launches task workgroups instead, and each task workgroup launches mesh workgroups itself:
+`EmitMeshTasksEXT(x, y, z)`, called once, by every invocation, with the same count. Before it, the task shader writes a
+payload, a `taskPayloadSharedEXT` variable that every mesh workgroup it launches can read. So a task workgroup can test
+its meshlets, as Lesson 85's compute shader tested objects, put the survivors' numbers in the payload, and launch one
+mesh workgroup for each: mesh workgroup k draws the meshlet in slot k.
+
+@figure task
+
+The survivors are counted in shared memory, a slot each from `atomicAdd`, as Lesson 85 counted on the GPU. The count is
+read by every invocation at the launch, so the workgroup's invocations must all have counted first: a [[barrier]],
+GLSL's `barrier()`, as [Lesson 57](lesson:57) used it for shared memory.
+
+## Step 2 · Measured: sixteen meshlets, one task workgroup {background}
+
+Sixteen meshlets, each a [[quad]] inset in its cell of a 4 by 4 grid, its red channel its number plus 1. One task
+workgroup of 16 invocations tests each meshlet's bounds, a circle of radius 0.2, against the region from -0.5 to 0.5
+(`renders/measure90.cpp`, run by `renders/make.sh`; everything it printed is in `renders/make.out`):
+
+@terminal renders/make.out 1-12
+
+@figure grid
+
+The four in the centre were kept and drawn, one mesh workgroup each. A mesh shader that took its workgroup's number,
+the slot, as its meshlet drew meshlets 0 to 3: four mesh workgroups ran, as the culling said, and drew the wrong four. A
+task shader that launched 16 mesh workgroups, not one a survivor, drew meshlet 0 as well: slots 4 to 15 of the payload
+were never written, and those workgroups drew meshlet 0. The layer said nothing of either.
+
+## Step 3 · Measured: the barriers {background}
+
+Each [[barrier]] left out, five runs each; then the count set to 0 by every invocation instead of one, without the
+[[barrier]] after it and with it:
+
+@terminal renders/make.out 13-40
+
+The course's GPU's subgroups are 8 invocations (case 1). Without the [[barrier]] before the launch, the count was read as 2
+in every run: meshlets 5 and 6 are tested by the first 8 invocations, 9 and 10 by the second 8, which had not counted
+yet when the count was read. Without the [[barrier]] after the count was set to 0, every run was right. With every
+invocation setting it to 0 and no [[barrier]] after it, 9 and 10 were drawn and 5 and 6 lost, every run: the second 8
+set the count back to 0 after the first 8 had counted 5 and 6. With every invocation setting it and the [[barrier]] kept,
+every run was right: the [[barrier]] after the 0 is what keeps a late 0 from wiping a count. The layer said nothing of
+any of them.
+
+Each missing [[barrier]] leaves a race: two invocations touch the count with nothing to order them, and Vulkan leaves
+the result undefined. What a GPU does then depends on how it runs a workgroup's invocations. This one runs the 8 that
+hold invocation 0 first, which is why one invocation setting the 0 with no [[barrier]] after it came out right in every
+run; Step 4 [[moves]] the 0 to invocation 15 and the app crashes. A run that comes out right says nothing of the next GPU:
+both [[barriers]] stay.
+
+## Step 4 · Measured: the app's mistakes {background}
+
+The app: the same sixteen meshlets in a 128 by 128 picture, each coloured by its place in the grid in red and green,
+and in blue by the size of the launch, the number of mesh workgroups the task shader launched over 16: four survivors
+make it 64. `RunApps` checks the four survivors, three meshlets that must not be drawn, and a gap. The finished app
+changed one way at a time, through `RunApps` with the reference engine (`renders/variants.py`, `renders/variants.out`):
+
+| The change | Where `RunApps` stops | What it shows |
+|---|---|---|
+| none | passes, 8 of 8 | |
+| the mesh shader takes its slot as its meshlet | stage 5, 2 of 8 | the four survivors missing; meshlets 0 and 3 drawn |
+| the task shader launches 16, not the count | stage 5, 3 of 8 | meshlet 0 drawn; the survivors in the blue of a launch of 16 |
+| no [[barrier]] before the launch | stage 5, 4 of 8, in each of five runs | meshlets 9 and 10 missing; 5 and 6 in the blue of a launch of 2 |
+| no [[barrier]] after the count is set to 0 | passes, in each of five runs | |
+| no [[barrier]] at all | stage 3 | `OpControlBarrier does not appear in the compiled shader` |
+| `maintenance4` never enabled | stage 4 | `VUID-RuntimeSpirv-LocalSizeId-06434` |
+| `taskShader` not enabled | stage 4 | `VUID-VkPipelineShaderStageCreateInfo-stage-02092` |
+| the count set to 0 by invocation 15, the [[barrier]] after it kept | passes, 8 of 8 | |
+| the count set to 0 by invocation 15, no [[barrier]] after it | stage 4, in each of five runs | a crash, exit code 139 |
+| the mesh shader's cells with x and y swapped | stage 5, 6 of 8 | meshlets 6 and 9 in each other's place |
+| nothing culled: every meshlet kept | stage 5, 1 of 8 | meshlets 0, 3 and 12 drawn; the survivors in the blue of 16 |
+| culling in the mesh shader: every meshlet launched, an empty mesh for each one culled | stage 5, 4 of 8 | the right meshlets, in the blue of a launch of 16 |
+| the blue 1, not the launch's size | stage 5, 4 of 8 | the four survivors' blue |
+| none, with subgroups of 4 | passes, 8 of 8 | |
+| no [[barrier]] before the launch, subgroups of 4 | stage 5, 4 of 8, in each of five runs | all four survivors missing |
+| no [[barrier]] after the count is set to 0, subgroups of 4 | passes, in each of five runs | |
+| the count set to 0 by invocation 15, no [[barrier]] after it, subgroups of 4 | stage 4, in each of five runs | a crash, exit code 139 |
+
+Which checks fail says which mistake it is. The blue is there for one: culling in the mesh shader instead of the task
+shader, which draws the same meshlets, but only after every mesh workgroup was launched; the size of the launch shows
+it. The rows with subgroups of 4 are the course's GPU with narrower vectors (`LP_NATIVE_VECTOR_WIDTH=128`), which
+makes its subgroups 4 invocations wide instead of 8 (`renders/subgroups.out`; and a probe, a task shader that launches
+`gl_SubgroupSize` mesh workgroups, drew meshlets 0 to 7 with the default vectors and 0 to 3 with these,
+lines 693 to 764 and
+lines 765 to 833 of
+`renders/variants.out`). Every run here had Mesa's shader cache off, which otherwise hands back a shader compiled for
+the other width. The app passed there too. Without the [[barrier]] before the launch, nothing was drawn at all there:
+the first 4 invocations keep no meshlet, and the count was read before the others had counted.
+
+One mistake passes on both widths: no [[barrier]] after the count is set to 0. Why it passes is measured: this GPU runs
+the subgroup that holds invocation 0 first, so the 0 is written before anyone counts. With the 0 written by invocation
+15 instead, in the last subgroup, the same missing [[barrier]] crashed the app in every run, with subgroups of 8 and of
+4, and with the [[barrier]] kept it passed. Why it crashes was not measured; likely, the invocations before 15 counted
+from whatever the shared memory held, and `atomicAdd` then gave slots far past the payload's 16. No scene can change
+which subgroup this GPU runs first, so no check here can see the [[barrier]] left out; another GPU may run the
+invocations in another order. `RunApps` can check that a [[barrier]] is there, not that both are.
+
+And the culling can be done elsewhere: every number of this scene is a formula the CPU can work out, so an app that
+culls on the CPU and hands the task shader the four survivors would draw the same picture, launch of 4 and all. That
+was not measured. `RunApps` checks that the task shader launches and has its barriers (stage 3), and that four were
+launched; reading the code is what says where the test was made.
+
+## Step 5 · What the app does {background}
+
+`main.cpp` checks the stages with Lesson 89's `ValidateMeshStages`, asks `NeedsMaintenance4` of both shaders' SPIR-V,
+makes the device with the extension, both features and `maintenance4` when needed, and launches one task workgroup,
+from `SplitGroupCount` with the task limits. The three shaders are yours: the task shader that culls and launches, the
+mesh shader that draws one meshlet's [[quad]] and passes on the launch's size, and the fragment shader that colours it.
+
+# Part 2 · Where the code goes
+
+## Step 6 · Four files of yours {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `apps/lesson90/main.cpp` (new) | Lesson 83's app: the stages, the device, the pipeline, one task workgroup | 7 |
+| `apps/lesson90/shader.task` (new) | the count, the test, the payload, the launch | 8 |
+| `apps/lesson90/shader.mesh` (new) | the meshlet a workgroup draws, as a [[quad]] in its cell | 9 |
+| `apps/lesson90/shader.frag` (new) | each meshlet's colour from its place in the grid | 9 |
+
+Given: `README.md` (the assignment), `expected.spec` (the checks) and `apps/common/WritePng.hpp`. The README also gives
+the shaders' declarations: the task shader's, the contract its payload makes with the mesh shader, and the mesh and
+fragment shaders', which pass the meshlet's number and the launch's size between them. Run `RunApps.bat 90` (Linux:
+`./RunApps.sh 90`) before writing anything:
+
+@terminal sim/step-0.txt 1-5
+
+# Part 3 · Build it
+
+## Step 7 · The app {think}
+
+@job
+`main.cpp`, new, from your Lesson 83 app: the same program with a mesh pipeline in place of the vertex pipeline and its
+indirect draw. It checks the pipeline's stages, loads the task and mesh shaders, makes a device that can run them,
+builds the pipeline of three shaders, and launches one task workgroup into a 128 by 128 image, then writes the picture
+to `--out`. A GPU without task and mesh shaders, a launch that does not fit, or anything else that fails is logged, and
+the program ends with a code other than 0. `main.cpp` includes the engine headers whose names it uses
+(`<Module/X.hpp>`, Lesson 05, Step 7), `../common/WritePng.hpp`, and the standard headers it uses, since an app has no
+`Pch.hpp`.
+
+@idea
+Lesson 89 wrote the engine's answers to every question a mesh pipeline asks before it is made: which stages may go
+together, what the device offers, whether a shader's SPIR-V needs `maintenance4`, and how a launch is split. The app
+asks them in the order that keeps a mistake cheap: the stages before anything is made, since a bad combination
+crashed the course's GPU inside pipeline creation (Lesson 89, Step 3); the shaders before the device, since what their
+SPIR-V needs decides a feature the device must have; then the device; then one launch. There is no buffer, no set and no
+vertex input: the task shader makes all the data it needs.
+
+@rules
+== From Lesson 83
+Lesson 83's app, renamed: the log category `Lesson90`, the program `lesson90`, the title "Mesh and task shaders"; without its four commands, their buffer and everything that writes or checks them, its two indirect features and its draw | the checks read this lesson's picture; nothing of Lesson 83's draws is in it.
+what stays from Lesson 83's app: the option `--out`, exit code 0 when the file is written and another code after a logged failure, the validation layer on, a device that need not present, the probe device made from a copy of the builder, the shaders from the app's own folder, the 128 by 128 image and its read-back | as Lesson 56 measured them (Step 8): `RunApps` runs the app as `app --out <file>` from the course's folder, and stage 4 fails on any exit code but 0 and on any "Validation Error" or "SYNC-HAZARD" in the log. The checks read a 128 by 128 picture.
+the command pool for the graphics queue's family | `ImmediateSubmit` submits to the graphics queue (`VUID-vkQueueSubmit2-commandBuffer-03878`); this GPU has one queue family, so a pool left at family 0 passes here: checked only by reading it.
+== The stages and the shaders
+a `MeshPipelineStages` of task, mesh and fragment, checked with `ValidateMeshStages` before anything is made; any problem logged, and an exit code other than 0 | Lesson 89, Step 3: the layer reported a wrong combination only when the pipeline was made, and a task shader without a mesh shader then crashed the course's GPU inside `vkCreateGraphicsPipelines`.
+`shader.task` and `shader.mesh` loaded from the app's folder as task and mesh shaders, before the device | the device needs `maintenance4` when either's SPIR-V declares its size with `LocalSizeId`, which shaderc's compile for Vulkan 1.3 does (Lesson 89, Step 4), and that is known only once they are compiled.
+`maintenance4` on when `NeedsMaintenance4` says the task's or the mesh's SPIR-V needs it | "If Execution Mode LocalSizeId is used, maintenance4 must be enabled" (`VUID-RuntimeSpirv-LocalSizeId-06434`). Measured: never enabled, stage 4 stops on that VUID (`renders/variants.out`, lines 460 to 469).
+== The device
+the probe asked for `QueryMeshSupport`; without the extension, `meshShader` or `taskShader`, a logged line and an exit code other than 0 | a GPU without task shaders cannot run this pipeline at all; the course's GPU has both features (Lesson 89, Step 2).
+`VK_EXT_mesh_shader` required (`AddRequiredExtension`); `meshShader` and `taskShader` in a `VkPhysicalDeviceMeshShaderFeaturesEXT`; `maintenance4` in a `VkPhysicalDeviceVulkan13Features`; both given to `AddExtensionStruct`, each alive until the device is built | the stages need the extension and its features: "If the taskShaders feature is not enabled, stage must not be VK_SHADER_STAGE_TASK_BIT_EXT" (`VUID-VkPipelineShaderStageCreateInfo-stage-02092`). Measured: without `taskShader`, stage 4 stops on that VUID (lines 470 to 479). `maintenance4` goes in a Vulkan 1.3 structure of yours, not in `VkPhysicalDeviceMaintenance4Features`: with the engine's own 1.3 structure in the chain, Vulkan forbids the second (`DeviceDesc::extensionStructs`, `VUID-VkDeviceCreateInfo-pNext-06532`). The builder keeps only the pointers: "Each must live until Create returns".
+`vkCmdDrawMeshTasksEXT` by `vkGetDeviceProcAddr`; not found, a logged line and an exit code other than 0 | it belongs to the extension, so the loader does not export it (Lesson 89, Step 1).
+the launch: `SplitGroupCount` of one group with the device's limits, for a task shader; a launch of 0 on x, a logged line and an exit code other than 0 | the call launches task workgroups, so the task limits apply (Lesson 89, Step 9); one task workgroup tests all sixteen meshlets.
+== The pipeline and the draw
+the pipeline: the loaded task and mesh code and `shader.frag` from the app's folder; no face culling (`CullMode::None`); one colour attachment of `VK_FORMAT_R8G8B8A8_UNORM` | no vertex input and no input assembly: Vulkan ignores them in a mesh pipeline (Lesson 89, Step 3). With no faces culled, the [[quad]]s' winding does not matter. The format is the image's.
+the rendering as Lesson 83's, without its fills and their barrier, which went with its commands: the image from `UNDEFINED` to the colour attachment [[layout]], cleared to opaque black, the viewport and scissor 128 by 128; then the launch, `vkCmdDrawMeshTasksEXT` with the three counts `SplitGroupCount` gave; then the copy, the host-read barrier, `Invalidate` and the picture to `--out` | black where no meshlet is drawn: the checks of the culled meshlets and of the gap expect rgb(0, 0, 0).
+
+@checks `RunApps` stops at stage 3 after this step: there is no shader in the folder yet.
+
+@hint
+`QueryMeshSupport`, `ValidateMeshStages`, `NeedsMaintenance4` and `SplitGroupCount` (Lesson 89, Steps 7 to 10) are in
+`<MeshShading/MeshPipeline.hpp>`; `LoadShaderCode` takes a `ShaderStage` (Lesson 21, Step 10). `GraphicsPipelineBuilder`'s
+`AddShader` takes loaded code as well as a path (Lesson 21). The trap: `vkGetDeviceProcAddr` returns a
+`PFN_vkVoidFunction`, which must be cast to `PFN_vkCmdDrawMeshTasksEXT` before it can be called.
+
+@pseudo
+from your Lesson 83 app: rename to Lesson90 / "lesson90",
+    Arguments("lesson90", "Mesh and task shaders")
+    take out the commands, their buffer and what writes or checks them,
+    the two indirect features and the draw's two branches
+
+stages: task, mesh and fragment all true
+for each problem of ValidateMeshStages(stages): Fail(problem)
+task = LoadShaderCode(folder / "shader.task", Task)
+mesh = LoadShaderCode(folder / "shader.mesh", Mesh)
+maintenance4 = NeedsMaintenance4(task.spirv) or ...(mesh.spirv)
+
+probe (from a copy of the builder): support = QueryMeshSupport(...)
+if not support.extension, meshShader or taskShader:
+    Fail("This GPU has no task and mesh shaders: VK_EXT_mesh_shader
+          with its meshShader and taskShader features")
+features (static VkPhysicalDeviceMeshShaderFeaturesEXT):
+    meshShader, taskShader
+v13 (static VkPhysicalDeviceVulkan13Features): maintenance4 as found
+builder.AddRequiredExtension(VK_EXT_MESH_SHADER_EXTENSION_NAME),
+        AddExtensionStruct(features), AddExtensionStruct(v13); Build
+
+drawMeshTasks = vkGetDeviceProcAddr(device, "vkCmdDrawMeshTasksEXT"),
+    cast; null: Fail("vkCmdDrawMeshTasksEXT was not found")
+groups = SplitGroupCount(1, support.limits, true)
+if groups.x is 0: Fail("One task workgroup does not fit this GPU's
+                        launch limits")
+image and readback as Lesson 83's
+pipeline = GraphicsPipelineBuilder: AddShader(task), AddShader(mesh),
+           AddShader(folder / "shader.frag"), SetCullMode(None),
+           AddColorAttachment(R8G8B8A8_UNORM); Build(device)
+
+ImmediateSubmit, recording: Lesson 83's rendering, without its fills,
+    cleared to (0, 0, 0, 1), with drawMeshTasks(cb, groups.x, groups.y,
+    groups.z) in place of the indirect draw; the copy and the
+    host-read barrier
+on failure: Fail("Drawing failed")
+Invalidate, WritePng to --out, as Lesson 83's
+log at Info: "one task workgroup; maintenance4 " then "on" or "off"
+return 0
+
+@mine
+
+@seen Stages 1 and 2 pass: your engine and your app build. Stage 3 finds no shader in the folder yet; Step 8 writes the
+first, `shader.task`.
+
+## Step 8 · The task shader {think}
+
+@job
+`shader.task`, new, beside `main.cpp`: one task workgroup of 16 invocations, one for each meshlet of a 4 by 4 grid.
+Each tests its meshlet's bounds against the region; each meshlet kept takes a slot of the payload and writes its number
+there; then the workgroup launches one mesh workgroup for each meshlet kept. Its declarations are the README's
+contract: the extension, the group size, the payload and `MeshletCentre`.
+
+@idea
+This is Lesson 85's culling [[moved]] into the pipeline: the test is the same, and so is the slot from `atomicAdd`. What
+changes is where the answer goes. There, commands went into a buffer for a later draw; here, the numbers go into the
+payload, which every mesh workgroup this one launches can read, and the count goes straight into
+`EmitMeshTasksEXT` (Step 1). The count lives in shared memory, so the workgroup's invocations must agree on it twice:
+it is 0 before anyone adds, and it is final before anyone reads it for the launch. Each is a [[barrier]] (Step 3). The
+figure is the task shader's order.
+
+@figure task
+
+@rules
+`#version 460`, and the extension `GL_EXT_mesh_shader`, required | the README's contract: the extension is what gives GLSL its task and mesh stages. 460 is the reference app's choice, not the compiler's rule: glslang compiled the task and the mesh shader at 450 as well, to SPIR-V of the same size (`renders/glsl450.out`).
+the file `shader.task`, beside `main.cpp` | stage 3 checks the methods of `shader.task` (the spec says `methods task`, and there is no `shader.comp`), and the app loads it by that name (Step 7).
+the README's declarations: a group of 16 on x; the structure `struct Payload`, an array of 16 meshlet numbers, declared `taskPayloadSharedEXT`; `MeshletCentre` | `taskPayloadSharedEXT` is the payload's storage: "The task shader can also pass user-defined data to all mesh shader invocations that it creates", by writing to a payload variable "that is passed to the OpEmitMeshTasksEXT instruction" (the specification, "Task Shader Output"). The mesh shader declares the same structure the same way (Step 9). `MeshletCentre` must agree with the mesh shader's grid.
+the count of meshlets kept, a `shared uint`; set to 0 by invocation 0 alone, then a `barrier()` | shared memory starts undefined, so the count must be set before anyone adds. Set by every invocation and no [[barrier]] after it, meshlets 5 and 6 were lost in every run: the second 8 set it back to 0 after the first 8 had counted (Step 3). Set by one, with no [[barrier]] after it, all five runs passed, here and with subgroups of 4 (Step 4): it is a race all the same, which Vulkan does not order. It passes only because this GPU runs the 8 invocations that hold invocation 0 first; measured: with the 0 set by invocation 15 and no [[barrier]] after it, the app crashed, exit code 139, in each of five runs, with subgroups of 8 and of 4 (`renders/variants.out`, lines 490 to 579 and lines 1236 to 1325; set by invocation 15 with the [[barrier]] after it, it passed, lines 480 to 489). Why it crashes was not measured (Step 4). Another GPU may run the invocations in another order: keep the [[barrier]].
+invocation i tests meshlet i: kept when the distance from `MeshletCentre(i)` to the region's nearest point, the centre clamped into -0.5 to 0.5 on both axes, is at most 0.2 | Lesson 85, Step 2: the circle, not the centre. The checks expect meshlets 5, 6, 9 and 10, and no others: with every meshlet kept, meshlets 0, 3 and 12 were drawn, and the survivors in the blue of a launch of 16, 1 of 8 (`renders/variants.out`, lines 612 to 692).
+each meshlet kept writes its number into the payload at the slot `atomicAdd` on the count, adding 1, returns | a slot of its own for each, and the count left at the number kept (Lesson 85, Step 3).
+a `barrier()` after the test, then `EmitMeshTasksEXT` of the count, 1 and 1, by every invocation, once, at the end | every invocation reads the count at the launch, so all must have counted first. Without this [[barrier]], the count was read as 2 in every run: meshlets 9 and 10 were lost, and 5 and 6 drawn in the blue of a launch of 2, 4 of 8 (`renders/variants.out`, lines 142 to 391); with subgroups of 4, all four were lost, 4 of 8, in each of five runs (lines 844 to 1083). Stage 3's checks look for `OpEmitMeshTasksEXT` and `OpControlBarrier`: they see a [[barrier]] left out altogether, not which one.
+the launch is the count, not 16 | Step 2: the slots past the count were never written, and those mesh workgroups drew meshlet 0; the survivors came out in the blue of a launch of 16: 3 of 8.
+
+@checks Stage 3 checks this file's two methods. Then stage 4 stops: the app loads `shader.mesh` next, which Step 9 writes (What you see now).
+
+@hint
+`gl_LocalInvocationIndex` is the meshlet's number. `clamp` and `distance` work on `vec2`s, as in Lesson 85's shader.
+`atomicAdd` on a `shared uint` returns the value before the add. `EmitMeshTasksEXT` takes three `uint`s. The trap: the
+launch must not sit inside the `if` that keeps a meshlet; every invocation calls it.
+
+@pseudo
+#version 460, extension GL_EXT_mesh_shader : require
+the README's declarations: local size x 16, Payload in
+    taskPayloadSharedEXT, MeshletCentre
+shared uint survivors
+
+main:
+    i = local invocation index
+    if i is 0: survivors = 0
+    barrier()                         (the count is 0 before anyone adds)
+    c = MeshletCentre(i)
+    nearest = clamp(c, vec2(-0.5), vec2(0.5))
+    if distance(c, nearest) <= 0.2:
+        payload.meshlets[atomicAdd(survivors, 1)] = i
+    barrier()                         (every survivor counted and written)
+    EmitMeshTasksEXT(survivors, 1, 1)           (every invocation)
+
+@mine
+
+@seen Stage 3 passes: the task shader launches mesh workgroups and has its [[barrier]]s. Stage 4 stops because the app
+loads `shader.mesh` next, which Step 9 writes.
+
+## Step 9 · The mesh and fragment shaders {think}
+
+@job
+`shader.mesh` and `shader.frag`, new. A mesh workgroup, one invocation, reads which meshlet it draws from the payload,
+at the slot that is its own workgroup number, and writes that meshlet as a small mesh: a [[quad]] of four vertices and
+two triangles, inset in its cell of the 4 by 4 grid, with the meshlet's number and the size of the launch on every
+vertex. The fragment shader colours each meshlet by its place in the grid, and its blue by the size of the launch. The mesh shader's output declarations are syntax this course has not
+written before, so they are the contract and are given here: the rules say what each one means.
+
+@idea
+A mesh workgroup knows nothing but its place in the launch and the payload of the task workgroup that launched it (the
+specification: "The only inputs available to the mesh shader are variables identifying the specific workgroup and
+invocation and, if applicable, the payload variable", "Mesh Shader Input"). Its number is a slot, not a meshlet: slot k holds the k-th
+meshlet kept (Step 2). Then it writes a mesh the way Lesson 89, Step 1 described: how many vertices and triangles first,
+then each vertex's position, then each triangle's three vertex numbers. The meshlet's number travels to the fragment
+shader as a per-vertex output, the same on all four, and so does the launch's size, `gl_NumWorkGroups.x`: the number
+of mesh workgroups the task shader launched, which here is the count of meshlets kept. Seen in blue, it is what says
+that the task shader did the culling, not something later.
+
+@figure grid
+
+@rules
+`shader.mesh`: `#version 460`, with `GL_EXT_mesh_shader` required; `shader.frag`: `#version 460` | as Step 8. The files are named so, beside `main.cpp`: the app loads them by those names (Step 7). Stage 3 does not check them: it checks `shader.task`.
+the mesh shader's contract, given: `layout(local_size_x = 1) in;` one invocation a workgroup; `layout(triangles, max_vertices = 4, max_primitives = 2) out;` its output is triangles, at most 4 vertices and 2 of them; the structure `struct Payload` declared `taskPayloadSharedEXT`, as in Step 8; `layout(location = 0) flat out uint vMeshlet[];` an output for each vertex, an array with one entry a vertex, `flat` because a number is not blended between vertices; and `layout(location = 1) flat out uint vLaunch[];` the same for the launch's size | the payload must be the same structure the task shader wrote; the output locations are the fragment shader's inputs. `max_vertices` and `max_primitives` are what the shader may write at most: this [[quad]] needs 4 and 2.
+the meshlet: the payload's entry at the workgroup's own number, `gl_WorkGroupID.x` | taken as the meshlet itself, the workgroup's number drew meshlets 0 to 3: 2 of 8 (Step 4).
+`SetMeshOutputsEXT` of 4 vertices and 2 triangles, before any output is written | it says how many vertices and triangles this workgroup writes (Lesson 89, Step 1).
+the [[quad]]: cell x the meshlet number mod 4, cell y the number divided by 4; its corner nearest -1 is -1 plus the cell times 0.5 plus 0.08, its far corner that plus 0.5 less 0.16; the four vertices in order: near x and near y, far x and near y, far x and far y, near x and far y; z 0 and w 1 | each cell is 0.5 of the screen's width of 2; 0.08 on every side is the margin that leaves the gap the check at (32, 48) expects black. The grid is the task shader's: `MeshletCentre(i)` is cell i's centre. Measured: with the cell's x and y swapped, meshlets 6 and 9 were drawn in each other's place, in their own colours, 6 of 8 (`renders/variants.out`, lines 580 to 611).
+the triangles: vertices 0, 1, 2 and 0, 2, 3 | the two halves of the [[quad]].
+`vMeshlet` of each of the four vertices: the meshlet's number; `vLaunch` of each: `gl_NumWorkGroups.x` | the fragment shader colours by both. In a mesh shader, `gl_NumWorkGroups` is the launch the task shader asked for with `EmitMeshTasksEXT`: 4 here.
+`shader.frag`: its inputs `layout(location = 0) flat in uint vMeshlet;` and `layout(location = 1) flat in uint vLaunch;`, its output a `vec4` at location 0: red the number mod 4 over 3, green the number divided by 4, over 3, blue the launch's size over 16, alpha 1 | the checks expect rgb(85, 85, 64) for meshlet 5, (170, 85, 64) for 6, (85, 170, 64) for 9 and (170, 170, 64) for 10: a launch of 4 is 4/16 of 255, 64. Launched 16, with the culling done in the mesh shader instead, the same meshlets came out in blue 255, 4 of 8 (lines 1134 to 1184); with the blue 1, 4 of 8 as well (lines 1185 to 1235). Each input's location, type and `flat` match the mesh shader's output.
+
+@checks All eight picture checks start passing at once: each needs the mesh shader to draw.
+
+@hint
+`gl_MeshVerticesEXT[v].gl_Position` takes each vertex's position and `gl_PrimitiveTriangleIndicesEXT[t]` each triangle's
+three vertex numbers, a `uvec3`. A `vec2` holds both corners' x and y at once. In the fragment shader, convert to
+`float` before dividing by 3.0 or 16.0. `gl_NumWorkGroups` is a `uvec3`; the launch is its x.
+
+@pseudo
+shader.mesh:
+    #version 460, extension GL_EXT_mesh_shader : require
+    the contract: local size x 1; out triangles, max_vertices 4,
+        max_primitives 2; Payload in taskPayloadSharedEXT;
+        location 0: flat out uint vMeshlet[];
+        location 1: flat out uint vLaunch[]
+    main:
+        id = payload.meshlets[gl_WorkGroupID.x]
+        SetMeshOutputsEXT(4, 2)
+        lo = vec2(-1.0) + vec2(id % 4, id / 4) * 0.5 + 0.08
+        hi = lo + 0.5 - 0.16
+        vertices 0 to 3: (lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y),
+                         (lo.x, hi.y), each with z 0.0 and w 1.0
+        vMeshlet of each of the 4 vertices = id
+        vLaunch of each = gl_NumWorkGroups.x
+        triangles: (0, 1, 2) and (0, 2, 3)
+
+shader.frag:
+    #version 460
+    location 0: flat in uint vMeshlet; location 1: flat in uint vLaunch
+    location 0: out vec4 o
+    main: o = (float(vMeshlet % 4) / 3.0, float(vMeshlet / 4) / 3.0,
+               float(vLaunch) / 16.0, 1.0)
+
+@mine
+
+@seen
+
+# Run it
+
+## Step 10 · Run it {quick}
+
+```
+RunApps.bat 90           # Linux: ./RunApps.sh 90
+```
+
+**Done when** all five stages pass. `RunApps` was run here on Linux, with the course's GPU: the reference app passed all five stages, 8 of 8 (11 November), and again with llvmpipe's subgroups of 4 instead of 8 (Step 4). `RunApps.bat` was run on Windows, with an AMD Radeon RX 9070 XT, on 10 November, and passed; that run predates the move of the engine's headers into module folders (11 November) and the move of `shader.mesh` and `shader.frag` out of the folder, so it has not been repeated on Windows.
+
+@box At work
+Renderers that cull meshlets in a task shader give each task workgroup a group of them, one an invocation, and test each against the frustum and, with Lesson 86's pyramid, against what is in front. The survivors'
+numbers go in the payload, and one call draws the scene: the CPU never sees which meshlets were drawn.
+@end
+
+# Where this shows up next
+
+- [Lesson 91](lesson:91) is meshlet generation and culling.

@@ -1,0 +1,153 @@
+REVIEW_C of Lesson 46 "Gamma and colour spaces" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, the answer passes 8 of 8, variants.out reproduces byte for byte, all five questions recomputed and
+typed into the page (as stated), all eight checks portable (the stripe pixels included). The maintainer's gap is
+closed, measured, by one constant: kGreen = vec3(0.0, 1.0, 0.2) with check 7 expecting 187 188 35 (no Decode then
+gives 187 188 89 and fails; every other mistake keeps its count); its reach is listed in finding 1. Two errors: "the
+same as dividing, to the last bit of a float" is false (measured), and "The input ... are Lesson 04's" is wrong. One
+gap: the rule "with no if" has no check (an Encode with if passes 8 of 8). Fixit 46a's "Step 11" still lands, more
+weakly than "Step 9" would.
+
+WHAT I RAN (MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1 throughout, nice -n 10)
+- ./shadertool.sh --file /tmp/bundle/lessons/46/shaders/step-11.frag --check shader-specs/lesson46.spec --verbose
+    ok At light 0.001, the curve's straight line stores 3 / ok Near black, the curve and not the 2.2 shortcut /
+    ok Half the light is stored as 188 / ok The stripes: an even column is black / ok The stripes: the odd column
+    next to it is white / ok A solid half of the light matches the stripes beside it / ok Red and green mixed as light /
+    ok The curve uses pow        8 of 8 passing.
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/46-variants.out (in turn/): identical to
+    turn/variants.out; each of the 14 mistakes has the count and colours the page states.
+- python3 lesson.py ... --out /tmp/work-0/rvC/46.html: built; same text as the course page except the bottom nav.
+- check_api_names.py: 0 flagged. Playwright 390 and 1280 px, held parts unhidden: no sideways scroll. Figures route and
+    bands looked at at 1280 and 390 (words only; the figure scrolls inside its own box at 390).
+- Questions typed into the built page: Q1 123.6 R, 124 R, 123.55 R, 123 x, 122.7 x, 130.4 x, 51 x; Q2 0.2633 R, 0.263 R,
+    0.2684 x, 0.55 x; Q3 2 R, 21 x, 1 x, 3 x; Q4 137 R, 136.96 R, 63.75 x, 224.6 x; Q5 222.7 R, 223 R, 187.5 x, 255 x.
+- Own python3: Q1 123.555 (each step of the worked answer: e^-0.67059 = 0.5114, 0.5395, 0.4845); Q2 0.26327 (0.57346,
+    -1.33457); Q3 columns 0 and 1 (1.603), the decoding edge gives 21; Q4 136.960; Q5 222.658 (0.87980, 0.92819,
+    0.87319).
+- float32 test of finding 2 (numpy), SPIR-V of the answer (4 OpBranchConditional, from the ?: chains), an Encode with
+    if (/tmp/work-0/rvC/scr/if46.frag): 8 of 8 passing.
+- The gap closure on a scratch copy (/tmp/work-0/rvC/g46/{A,B,D}: shaders/step-11.frag with kGreen changed,
+    specs/lesson46.spec with check 7's colour changed, turn/variants.py pointed at them; nothing written into the course
+    or the lesson folder): all 14 variants run through shadertool for each of three candidates, outputs in
+    /tmp/work-0/rvC/g46/{A,B,D}/variants.out; Step 7's tables recomputed from the PNGs.
+- /tmp/bundle/l46_ok.frag (spec_checks.txt, check 46): 8 of 8 on the current spec; 7 of 8 on candidate A's (it keeps
+    kGreen (0, 1, 0)), so it changes with the closure.
+
+FINDINGS
+
+1. G (the maintainer's gap, closed here) No Decode passes all eight checks and changes no pixel, because kRed and kGreen
+   are made of 0 and 1. A second spec cannot help: the colours are constants in the shader, so no render option or
+   scene of a spec changes them; one constant must hold a number between 0 and 1.
+   THE CHANGE (candidate A, the smallest measured):
+     const vec3 kGreen = vec3(0.0, 1.0, 0.2);      (was vec3(0.0, 1.0, 0.0); in the practice's declarations and
+                                                     shaders/step-11.frag)
+     spec, check 7:  pixel 256 160 rgb 187 188 35 tol 3        (was rgb 187 188 0)
+   Red and green are unchanged in every pixel of the picture; only the blue of bands 2 and 3 changes, so the bands still
+   go "red to green through a bright yellow" (187 188 35 in the middle) and "through a dark olive" (127 128 26). The
+   check count stays eight. The pixel's blue, worked out exactly: decode(0.2) = 0.033105, the mix at x = 256.5 / 512
+   is 0.016585 of the light, encoded 34.73 of 255, stored 35 on the course's GPU; no Decode gives 89.13, stored 89,
+   54 levels away. Portable: 34.73 is 0.23 from a rounding edge and pow's error there is far below one level; tol 3.
+   Proposed why and hint for check 7:
+     why Decoded, mixed, encoded again: half and half is 187 188 35 on the course's GPU (187.4 187.7 34.7 worked out
+     exactly). Mixed as stored numbers it is 127 128 26, the dark band below; mixed as light and not encoded again,
+     127 128 4; mixed without decoding first, 187 188 89: kGreen's blue, the number 0.2, is light 0.033, and taken as
+     light it counts six times its share.
+     hint 127 128 here: is the mix made of light, and is the light encoded again before it is written? Blue near 89:
+     were the two colours decoded into light before they were mixed?
+   Every variant on candidate A (shadertool, lesson46.spec with the new check 7), with (256, 160):
+     the answer 8/8 187 188 35 | not encoded 2/8 127 128 26 | the 2.2 shortcut 6/8 186 186 37 | no straight line 7/8
+     187 188 35 (fails only (0, 32), as before) | line and power swapped 4/8 255 255 55 | exponent 2.4 in Encode 4/8
+     37 37 0 | encoded twice 3/8 223 223 103 | band 2 mixed as numbers 7/8 127 128 26 | NO DECODE 7/8 187 188 89, fails
+     only "Red and green mixed as light" | mixed as light, not encoded 7/8 127 128 4 | middle third 0.5 7/8 | stripes
+     without floor 7/8 | two wide 7/8 | solid grey 6/8 | bands upside down 1/8.
+     Every count is the current one except no Decode, 8/8 -> 7/8. Also measured: (128, 160) 224 137 23, (384, 160)
+     137 225 44, (256, 224) 127 128 26; no Decode 224 137 63 and 137 225 108.
+   Alternatives measured, both also close it with every other count unchanged: B kGreen (0, 0.55, 0), check 7 187 102 0,
+   no Decode 187 143 0 (it ties to Question 2's 0.55, but the green channel of bands 2 and 3 changes, the middle turns
+   orange and the captions change); D kGreen (0, 1, 0.55), check 7 187 188 102, no Decode 187 188 143 (ties to
+   Question 2 too, but kGreen becomes a spring green and the middle a pale yellow). A changes least.
+   WHAT A REACHES (all measured where a number is given):
+   - Step 7, make.out 19-28: the row (256, 160) becomes right 187 188 35 | not encoded 127 128 26 | pow 1 / 2.2 186 186
+     37 | no line 187 188 35 | mixed numbers 127 128 26 (other rows unchanged).
+   - Step 7, make.out 29-37 (pixels that differ, of 131,072): not encoded 76,288 by 74, bands 0 (510), 1 (170), 2 (512),
+     unchanged | pow 1 / 2.2 69,376 by 8, 0 (407), 1 (170), 2 (507) (was 67,776, 2 (482)) | no line 22,336 by 3,
+     0 (1), 2 (348) (was 9,024 by 2, 2 (140)) | mixed numbers 32,768 by 74, unchanged | no Decode 32,768 by 72,
+     2 (512) (was 0) | stripes rows unchanged.
+   - Step 7, make.out 38-46: no Decode 7 of 8.
+   - Step 7's prose: "changes 9,024 pixels by at most 2 of 255, in the first column of the top band and in 140 columns of
+     the third" -> 22,336 pixels by at most 3, 348 columns; "'No Decode' changes no pixel at all, and Step 9 says why"
+     -> no Decode changes 32,768 pixels, all of band 2, and fails the check on band 2's middle.
+   - Going deeper, "9,024 pixels by at most 2 of 255" -> 22,336 by at most 3.
+   - measure46.py's constants (it draws the same picture) and make.out regenerated; 46-right.png and the sim's
+     46-step-11.png regenerated (shadersim.py); Step 7's image caption can stay.
+   - Step 9: the table's kRed, kGreen row "(1, 0, 0) and (0, 1, 0)" -> "(1, 0, 0) and (0, 1, 0.2)"; the "Decode first"
+     bullet ("Here it changes nothing ... no check here can tell") -> what decoding does to kGreen's blue 0.2.
+   - Question 2's worked answer ("though it changes nothing for red and green") -> e.g. "kGreen's blue, 0.2, is light
+     0.033: mixed as a number it would count six times its share".
+   - Question 4 (asks green at x = 0.25, 137, and says it is 137 without decode too): no longer the point. Proposed: ask
+     band 2's BLUE at x = 0.25: answer 22.47, @question 22.5 0.6 (accepts the stored 22 or 23; measured (128, 160) blue
+     23). Wrong answers it refuses: 63.19 (no Decode), 12.75 (mixed as numbers), 2.11 (mixed as light, not encoded),
+     34.73 (the middle's blue). Step 7 prints only (256, 160), so the question is not answered above itself.
+   - The answer's mistakes list: no Decode -> "7 of 8: band 2's middle is rgb(187, 188, 89) where 187 188 35 is right".
+     The mixed-as-numbers bullet's "rgb(127, 128, 0)" -> rgb(127, 128, 26) and "mixed as light, not encoded" ->
+     rgb(127, 128, 4).
+   - Step 12 @tests: "Red and green mixed as light | pixel (256, 160): 187 188 35".
+   - The spec's header comment (its last sentence) and check 7's why/hint (above).
+   - /tmp/bundle/l46_ok.frag's kGreen (spec_checks.txt check 46 fails otherwise: measured 7 of 8).
+   - NOT reached: fixit 46a (its own colours, sunset and sky, and its own spec); Lesson 47's warm-up text; Lesson 49
+     (cites Step 5 only); no other lesson or fixit names 46's band colours (grep for "187 188", "188 188 0", kGreen).
+     Step 4's "red and green half and half is 128 128 0 ... 188 188 0" is Part 1's numpy measurement of pure red and
+     green (make.out 13) and stays true.
+
+2. E lesson.md, answer reasons: "`* (1.0 / 12.92)`, `* (1.0 / 1.055)`: the same as dividing, to the last bit of a
+   float". False. Measured in numpy float32 (correctly rounded multiply and divide): e * (1/12.92) differs from e / 12.92
+   in the last bit for 48,482 of 2,000,001 values from 0 to 1, and for 20 of the 256 stored values n/255; for 1.055,
+   308,566 of 2,000,001 and 36 of 256. (The sentence was already in lesson.md.preC.) Proposed: "within one unit in the
+   last place of dividing, and written as multiplications by constants worked out once; a division on the GPU is
+   itself allowed 2.5 units in the last place".
+
+3. E lesson.md, Step 11 practice: "The input and the push-constant block are Lesson 04's". Lesson 04 has no v_uv input;
+   it is Lesson 03, Step 7's. Fix: "The input is the quad's v_uv (Lesson 03) and the push-constant block is Lesson
+   04's". (Same in 43 and 44.)
+
+4. G lesson.md, Step 11 practice: "each as a function of a vec3 with its two parts chosen by the edge, for each channel
+   on its own and with no `if`". No check fails without it: an Encode written with an if per channel
+   (/tmp/work-0/rvC/scr/if46.frag) passes 8 of 8. A `forbids OpBranchConditional` check cannot be added, since the
+   answer's own ?: chains in main compile to 4 OpBranchConditional. The rule is new (lesson.md.preC has no "no if").
+   Proposed: drop "and with no if" from the task (the curve as mix and step stays in the hint and answer as the way to
+   do it), or keep it and say on the page that no check sees it.
+
+5. S Fixit 46a (/tmp/bundle/fixits/46a/page.md hint 1, "Lesson 46, Steps 1 and 11: the colours were decoded into
+   light"; its answer, "Lesson 46, Step 11 is the same three steps"; fixit.spec's hint "Lesson 46, Step 11: what is done
+   to the mix before it goes into out_color?"). It still lands: Step 11 is now "Your shader", whose task says "band 2
+   decoded, mixed as light and encoded again" and whose bullet says "decoded, mixed as light, encoded again". But the
+   reasons (Decode first, Encode last, the _UNORM image) are now in Step 9's bullets, and Step 11's answer is behind a
+   press-and-hold. Proposed: "Steps 1 and 9" in hint 1 and the spec's hint, "Steps 9 and 11 are the same three steps"
+   in the answer. Unaffected by finding 1's change.
+
+6. S lesson.md, Question 2: "Fixit 46a's designer picked a green of 0.55" names a fixit the learner meets only in
+   Lesson 47's warm-up. Step 9 says "the fade of fixit 46a, Lesson 47's warm-up", but a learner who skipped it reads
+   Q2 cold. Proposed: "The designer of the fade in fixit 46a, Lesson 47's warm-up, picked ...".
+
+PORTABILITY (every check of lesson46.spec)
+- (0, 32) rgb 3 tol 1: the line gives 3.22 of 255; Vulkan's float-to-unorm conversion may return either neighbour (3 or
+  4), both inside 2..4; the power alone gives 0.95 (0 or 1), outside. v_uv's interpolation error is far below a level.
+- (2, 32) 15 tol 3, (256, 32) and (256, 96) 188 tol 3 (187.7), (256, 160) 187 188 0 tol 3 (187.36, 187.69): pow's
+  inherited error (exp2 / log2 of spirvenv.adoc) is a few parts in a million here; safe.
+- (84, 96) black and (85, 96) white: not an edge in any sense that depends on the GPU. shadertool renders one sample per
+  pixel (g_samples VK_SAMPLE_COUNT_1_BIT), reads back with vkCmdCopyImageToBuffer (no blit, no filtering), and
+  gl_FragCoord.x is the pixel centre, 84.5 and 85.5, on every Vulkan GPU without sample shading; floor is correctly
+  rounded. mod(84.0, 2.0) is OpFMod, inherited from x - y floor(x / y); x / 2.0 is 42 exactly on any real compiler
+  (a multiplication by 0.5), and v_uv.y * 4 at row 96 is 1.51, far from a band edge, x * 3 at column 84 is 0.495.
+  Portable. Only a browser's scaling could blur them, and the checks read the PNG's bytes, not a page.
+- pow in the SPIR-V: structural.
+
+CHECKED AND FOUND RIGHT (no finding)
+- Sufficient: Step 9 and the task give both curves with their edges, the bands (64 rows each), the thirds (columns
+  0-170, 171-340, 341-511), the stripes' parity (0 even, 1 odd), the colours, and name pow; an answer written from them
+  passes.
+- Not dictated: no answer lines outside @hint/@answer.
+- Kept: every old Part 3 why is on the page (the notes' list checked against the preC table).
+- Counts agree: eight checks in the outcome, Step 7, Done when, Step 12 and the route figure; make.out 19-46 match the
+  variants; the Q3/Q5 measured pixels (10 at (1, 32) for both; 223 at (256, 32) for encoded twice) match variants.out.
+- Questions: none answered above itself; tolerances refuse the usual wrong answers listed in the notes.

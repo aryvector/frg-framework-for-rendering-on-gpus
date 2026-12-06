@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12. SIMT execution — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 12: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 12 · SIMT execution</p>
+<p class="rail-sub">Part 1 · Chapter 3 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Many pixels, one instruction</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">A branch the lanes disagree on</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">What it costs, measured</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">When a branch is the right choice, and when arithmetic is</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the compiled shader shows</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The blend, whole</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Your shader</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 12 · Part 1 · Chapter 3 · Session 2</span></div>
+<div class="eyebrow">Part 1 · Chapter 3 · Shader</div>
+<h1><span class="emoji">🎼</span>Shader: SIMT execution</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 10, about ten minutes. It is a colleague's C++ macro: write out by hand what it expands to before
+you open a hint.</p>
+<div id="fixit-10a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 10a: With staging off, nothing is uploaded</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The tools team checks every call with their own macro, <code>CHECK</code> in <code>Check.hpp</code>: a negative status returns from the
+function at once. <code>Upload</code> uses it on both sides of an <code>if</code>, and once more after it, to mark the data resident. With
+staging on, the program uploads twice, through the staging buffer and then by writing mapped memory as well; with
+staging off, it uploads nothing at all. (The three upload functions only record their names in a string, so nothing
+here depends on what staging is; Lesson 15 teaches it.) A third run makes the staging copy fail, and that one is
+right: <code>Upload</code> returns -1 and stops. <code>main.cpp</code> runs all three and says what it expected. Find out why the first two
+go wrong, and fix <code>Check.hpp</code>, not <code>main.cpp</code>: the macro is used all over their code, and every use of it has the
+same problem. Keep the third run passing: a macro that no longer returns on a failure is not a fix.</p><pre><code>Fixit 10a - With staging off, nothing is uploaded
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+staging on               returned  0, ran: staging mapped resident  expected  0, staging resident 
+staging off              returned  0, ran: resident                 expected  0, mapped resident 
+staging on, copy fails   returned -1, ran: staging                  expected -1, staging 
+FAIL: each upload must run the one way it was asked for, and stop at a failure
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 10a</code>. The code is in <code>fixit/10a-staging-off-uploads-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>A macro is pasted in as text before the compiler reads anything. Write <code>Upload</code> out by hand with both <code>CHECK</code>s
+replaced by what they expand to, then read the <code>if</code>s and the <code>else</code> again. Lesson 10, Step 6 says what the engine's
+macros are wrapped in, and why.</p></details><details><summary>Hint 2: what it means</summary><p>Expanded, <code>Upload</code> reads <code>if (useStaging) if (const int status_ = (CopyThroughStaging()); status_ &lt; 0) return status_;
+else if (...WriteMapped()...) ...</code>. An <code>else</code> belongs to the nearest <code>if</code> without one, so it is the macro's own <code>if</code>
+that gets the <code>else</code>: when staging succeeds, <code>WriteMapped</code> runs too, and when <code>useStaging</code> is false, the outer <code>if</code>
+has no <code>else</code> left and neither upload runs. <code>FixIt.bat</code> compiles with MSVC 19.51 at <code>/W3</code>, which gives no warning
+about it: the build's log, <code>build\fixit.log</code> in the fixit's folder, names only the files it compiled.</p></details><details><summary>Answer</summary><p>Make the macro one statement, as <code>FRG_CHECK</code> is:</p>
+<pre><code>#define CHECK(call)                                  \
+    do {                                             \
+        if (const int status_ = (call); status_ &lt; 0) \
+            return status_;                          \
+    } while (false)
+</code></pre>
+<p><code>do { ... } while (false)</code> runs its body exactly once, and it is a single statement that needs the <code>;</code> written after
+<code>CHECK(...)</code>, so the caller's <code>else</code> can only belong to the caller's <code>if</code>. Braces alone, <code>{ if (...) return ...; }</code>,
+are not enough: the <code>;</code> after <code>CHECK(...)</code> would then end the outer <code>if</code>, and the <code>else</code> after it would not compile.
+Changing <code>main.cpp</code> to add braces round each <code>CHECK</code> would fix this one function and leave every other use as it was.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/12-step-9.png" width="320" height="200" alt="The finished picture"></figure><pre><code>Lesson 12 · SIMT execution
+<span class="ok">  ok       The left region is red</span>
+<span class="ok">  ok       The right region is blue</span>
+<span class="ok">  ok       The middle of the band is half red, half blue</span>
+<span class="ok">  ok       A quarter of the way into the band, the blend has begun</span>
+<span class="ok">  ok       Three quarters of the way, it is mostly blue</span>
+<span class="ok">  ok       The red channel only ever falls, left to right</span>
+<span class="ok">  ok       No conditional branch survives compilation</span>
+<span class="ok">  ok       No switch either</span>
+  8 of 8 passing.</code></pre></div>
+<p>What a branch really costs when the pixels of one group disagree, measured on this course's software GPU; what an <code>if</code>,
+a <code>switch</code>, a ternary and <code>mix</code> each compile to; and a shader that chooses between two colours with no branch at all,
+worked out with numbers first and then written by you. The eight checks in <code>shader-specs/lesson12.spec</code> passing.</p>
+<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, forty-five of reading with measurements, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l12-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l12-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">lanes, branches, cost</text>
+  <line x1="181" y1="47" x2="197" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-route)"/>
+  <rect x="198" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="273.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Step 6</text>
+  <text x="273.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the task</text>
+  <line x1="349" y1="47" x2="365" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-route)"/>
+  <rect x="366" y="22" width="190" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="461.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 7 to 9</text>
+  <text x="461.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="557" y1="47" x2="573" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-route)"/>
+  <rect x="574" y="22" width="176" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="662.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="662.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">8 of 8 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Many pixels, one instruction">
+<h3><span class="num">Step 1</span>Many pixels, one instruction</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 02, Step 5 gave the shape. A GPU decodes each instruction once and runs it on a row of arithmetic units at the
+same time, each unit working on its own pixel. Each unit, with its own registers (the small storage slots that hold
+the values it is working on), is a lane.</p>
+<p>The lanes that share one instruction form a subgroup. That is Vulkan's word: Nvidia calls it a warp, AMD a wavefront.</p>
+<p>One instruction run by many lanes, each on its own pixel, has a name: SIMT, single instruction, multiple threads. A
+thread here is one run of the shader, for one pixel.</p>
+<div class="fig"><!-- diagram:l12-lanes -->
+<svg viewBox="0 0 760 168" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l12-lanes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="20" width="210" height="56" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="125.0" y="44.2" text-anchor="middle" font-size="13" font-weight="600" fill="#44337A">one instruction:</text>
+  <text x="125.0" y="61.2" text-anchor="middle" font-size="13" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" fill="#44337A">x = x * k + 1.0</text>
+  <line x1="231" y1="48" x2="268" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="270" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="296.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 0</text>
+  <rect x="270" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="296.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x0</text>
+  <line x1="296" y1="71" x2="296" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="330" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="356.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 1</text>
+  <rect x="330" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="356.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x1</text>
+  <line x1="356" y1="71" x2="356" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="390" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="416.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 2</text>
+  <rect x="390" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="416.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x2</text>
+  <line x1="416" y1="71" x2="416" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="450" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="476.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 3</text>
+  <rect x="450" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="476.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x3</text>
+  <line x1="476" y1="71" x2="476" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="510" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="536.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 4</text>
+  <rect x="510" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="536.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x4</text>
+  <line x1="536" y1="71" x2="536" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="570" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="596.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 5</text>
+  <rect x="570" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="596.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x5</text>
+  <line x1="596" y1="71" x2="596" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="630" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="656.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 6</text>
+  <rect x="630" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="656.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x6</text>
+  <line x1="656" y1="71" x2="656" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <rect x="690" y="26" width="52" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="716.0" y="52.0" text-anchor="middle" font-size="11" fill="#1A365D">lane 7</text>
+  <rect x="690" y="84" width="52" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="716.0" y="110.3" text-anchor="middle" font-size="12" fill="#1C4532">x7</text>
+  <line x1="716" y1="71" x2="716" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l12-lanes)"/>
+  <text x="20" y="152" text-anchor="start" font-size="12" fill="#2D3748">Each lane has its own registers, so its own x; the instruction is fetched once for all eight.</text>
+</svg></div>
+<p>How many lanes a subgroup has belongs to the hardware. Lesson 02's table gives 32 for Nvidia and 32 or 64 for AMD, as
+a guide: none of that hardware was measured here. The course's software GPU, lavapipe (Lesson 02, Step 5 named it), reports 8. lavapipe is a Vulkan
+driver that runs on the CPU, the computer's main processor, with no graphics card at all.</p>
+<p>Among the lines <code>shadertool --info</code> prints are these two:</p>
+<pre><code>device              : llvmpipe (LLVM 21.1.7, 256 bits)
+subgroup size       : 8
+</code></pre>
+<p>llvmpipe is the part of lavapipe that does the work: it compiles each shader, with LLVM (a toolkit for building
+compilers), into the CPU's own instructions. It compiles for 256-bit vector registers. A vector register is a CPU
+register that holds several numbers side by side and works on all of them with one instruction: 256 bits hold eight
+32-bit numbers. So lavapipe really does run eight pixels with each instruction. On your machine, <code>--info</code> may print
+another width, subgroup size or LLVM version: only the course's machine was measured.</p>
+<details><summary>Deeper: 256 bits is llvmpipe&#x27;s choice, not the CPU&#x27;s limit</summary><p>The CPU of the machine this course was measured on, an AMD Ryzen 5 9600X, has 512-bit vector instructions (AVX-512:
+Windows reports them). With the environment variable <code>LP_NATIVE_VECTOR_WIDTH=512</code> set, the same command reports
+<code>512 bits</code> and a subgroup size of 16; with 128, it reports <code>128 bits</code> and 4. The course always runs without that
+variable.</p></details>
+<p>Which pixels share a subgroup is the hardware's choice too. A fragment shader's pixels run in quads (Lesson 07, Step 4:
+2 by 2 squares of neighbouring pixels), and the four pixels of a quad are lanes of one subgroup. Which quads go together
+is the driver's choice and rarely documented; Lesson 19, Step 3 measures it on the course's GPU. What matters here is
+that neighbours on the screen usually share a subgroup.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · A branch the lanes disagree on</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · A branch the lanes disagree on">
+<h3><span class="num">Step 2</span>A branch the lanes disagree on</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>An <code>if</code> asks each lane a question. When every lane of a subgroup gives the same answer, the group can run that side
+and skip the other, as a CPU would. Whether it does is the compiler's choice. On the course's GPU, lavapipe jumps over
+a side as long as Step 3's, which measures what that saves; for a short <code>if</code> it computes both sides for every lane and
+keeps one per lane, with no jump at all. Both were measured by counting the jumps in the CPU instructions lavapipe
+compiles each shader to (<code>lessons/renders/12/asm.out</code>): Step 5's short <code>if</code> has no more than a shader with no choice
+at all, and Step 3's long <code>if</code> has three more than the same two loops with no <code>if</code>. Lesson 20, Step 4 reads such
+instructions one by one. When the lanes disagree, nothing can be skipped: the group runs one side with the lanes that
+said no switched off, then the other side with the rest switched off, then joins again:</p>
+<div class="fig"><!-- diagram:l12-masks -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l12-masks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">lanes 0 to 3 take one side of an if, lanes 4 to 7 the other: a subgroup of 8 lanes</text>
+  <text x="20" y="58" text-anchor="start" font-size="12" fill="#2D3748">the condition</text>
+  <rect x="250" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="274.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">T</text>
+  <rect x="306" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="330.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">T</text>
+  <rect x="362" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="386.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">T</text>
+  <rect x="418" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="442.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">T</text>
+  <rect x="474" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="498.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">F</text>
+  <rect x="530" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="554.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">F</text>
+  <rect x="586" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="610.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">F</text>
+  <rect x="642" y="38" width="48" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="666.0" y="57.0" text-anchor="middle" font-size="11" fill="#1A365D">F</text>
+  <text x="20" y="102" text-anchor="start" font-size="12" fill="#2D3748">one side: lanes 0 to 3 on</text>
+  <rect x="250" y="82" width="48" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="274.0" y="101.0" text-anchor="middle" font-size="11" fill="#1C4532">run</text>
+  <rect x="306" y="82" width="48" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="330.0" y="101.0" text-anchor="middle" font-size="11" fill="#1C4532">run</text>
+  <rect x="362" y="82" width="48" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="386.0" y="101.0" text-anchor="middle" font-size="11" fill="#1C4532">run</text>
+  <rect x="418" y="82" width="48" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="442.0" y="101.0" text-anchor="middle" font-size="11" fill="#1C4532">run</text>
+  <rect x="474" y="82" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="498.0" y="101.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="530" y="82" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="554.0" y="101.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="586" y="82" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="610.0" y="101.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="642" y="82" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="666.0" y="101.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">then the other: 4 to 7 on</text>
+  <rect x="250" y="126" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="274.0" y="145.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="306" y="126" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="330.0" y="145.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="362" y="126" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="386.0" y="145.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="418" y="126" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="442.0" y="145.0" text-anchor="middle" font-size="11" fill="#2D3748">idle</text>
+  <rect x="474" y="126" width="48" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="498.0" y="145.0" text-anchor="middle" font-size="11" fill="#652B19">run</text>
+  <rect x="530" y="126" width="48" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="554.0" y="145.0" text-anchor="middle" font-size="11" fill="#652B19">run</text>
+  <rect x="586" y="126" width="48" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="145.0" text-anchor="middle" font-size="11" fill="#652B19">run</text>
+  <rect x="642" y="126" width="48" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="666.0" y="145.0" text-anchor="middle" font-size="11" fill="#652B19">run</text>
+  <text x="20" y="190" text-anchor="start" font-size="12" fill="#2D3748">joined again: all on</text>
+  <rect x="250" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="274.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="306" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="330.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="362" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="386.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="418" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="442.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="474" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="498.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="530" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="554.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="586" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="610.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <rect x="642" y="170" width="48" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="666.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">on</text>
+  <text x="20" y="228" text-anchor="start" font-size="12" fill="#742A2A">Time for the subgroup: one side, then the other. Every lane waits through both, switched off or not.</text>
+</svg></div>
+<p>So a subgroup that disagrees pays for both sides, every lane of it, whatever share of the lanes took each one. This is
+divergence, which Lesson 02, Step 5 named. Where the group agrees and the compiler skips, the branch itself costs almost
+nothing; disagreement is the cost.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · What it costs, measured</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · What it costs, measured">
+<h3><span class="num">Step 3</span>What it costs, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Four fragment shaders, each drawn on 1024 by 1024 pixels for 10 frames by <code>shadertool</code> on the course's machine, timed
+from start to finish (startup included). Each side of the <code>if</code> is the same amount of work: a loop of 200 steps of
+<code>fract(sin(...))</code> (<code>fract</code> keeps the part after the point, Lesson 07, Step 13), something the compiler cannot skip.
+One shader chooses with <code>mix</code>, Lesson 04, Step 5's built-in, which Step 7 writes out.</p>
+<p>The time given is CPU time: how long the CPU worked on the run, added up over all the processors it runs on at once,
+at most the course's machine's 12 logical processors (its 6 cores each run two streams of instructions at once, and
+Windows counts each). So CPU time can be up to 12 times the time on the clock.</p>
+<table>
+<thead>
+<tr>
+<th>Shader</th>
+<th>What decides the side</th>
+<th>CPU time, three runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>none.frag</code></td>
+<td>no work at all: the startup alone</td>
+<td>0.12 to 0.16 s</td>
+</tr>
+<tr>
+<td><code>coherent.frag</code></td>
+<td><code>gl_FragCoord.x &lt; 512.0</code>: the left half one way, the right half the other</td>
+<td>4.42 to 4.47 s</td>
+</tr>
+<tr>
+<td><code>checker.frag</code></td>
+<td>a checkerboard, <code>((int(gl_FragCoord.x) + int(gl_FragCoord.y)) &amp; 1) == 0</code></td>
+<td>8.30 to 8.75 s</td>
+</tr>
+<tr>
+<td><code>both.frag</code></td>
+<td>no <code>if</code>: both sides computed for every pixel, one chosen with <code>mix</code></td>
+<td>8.27 to 8.56 s</td>
+</tr>
+</tbody>
+</table>
+<p>The two branching shaders do exactly the same work per pixel in the source. The checkerboard takes nearly twice the
+CPU time, because neighbouring pixels disagree, so every subgroup runs both sides; with the left and right halves, the
+subgroups agree and each runs one. And computing both sides with no branch costs what the checkerboard costs, the two
+ranges overlapping: that is precisely the work divergence made lavapipe do.</p>
+<div class="fig"><!-- diagram:l12-groups -->
+<svg viewBox="0 0 760 276" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l12-groups" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">16 by 8 pixels; green takes one side of the if, amber the other; each thick outline is one subgroup</text>
+  <text x="20" y="44" text-anchor="start" font-size="12" fill="#2D3748">an edge, x &lt; 6: neighbours mostly agree</text>
+  <rect x="20.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="20.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="41.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="62.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="83.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="104.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="125.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="146.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="167.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="188.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="209.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="251.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="272.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="293.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="314.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="335.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="18" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="61.0" y1="54.0" x2="61.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="102" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="145.0" y1="54.0" x2="145.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="186" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="229.0" y1="54.0" x2="229.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="270" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="313.0" y1="54.0" x2="313.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="18" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="61.0" y1="96.0" x2="61.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="102" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="145.0" y1="96.0" x2="145.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="186" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="229.0" y1="96.0" x2="229.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="270" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="313.0" y1="96.0" x2="313.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="18" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="61.0" y1="138.0" x2="61.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="102" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="145.0" y1="138.0" x2="145.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="186" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="229.0" y1="138.0" x2="229.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="270" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="313.0" y1="138.0" x2="313.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="18" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="61.0" y1="180.0" x2="61.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="102" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="145.0" y1="180.0" x2="145.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="186" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="229.0" y1="180.0" x2="229.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="270" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="313.0" y1="180.0" x2="313.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="400" y="44" text-anchor="start" font-size="12" fill="#2D3748">a checkerboard: every neighbour differs</text>
+  <rect x="400.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="421.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="442.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="463.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="484.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="505.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="526.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="547.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="568.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="589.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="610.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="631.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="652.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="673.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="694.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="715.0" y="54.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="400.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="421.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="442.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="463.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="484.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="505.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="526.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="547.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="568.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="589.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="610.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="631.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="652.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="673.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="694.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="715.0" y="75.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="400.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="421.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="442.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="463.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="484.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="505.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="526.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="547.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="568.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="589.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="610.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="631.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="652.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="673.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="694.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="715.0" y="96.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="400.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="421.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="442.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="463.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="484.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="505.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="526.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="547.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="568.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="589.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="610.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="631.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="652.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="673.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="694.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="715.0" y="117.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="400.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="421.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="442.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="463.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="484.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="505.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="526.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="547.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="568.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="589.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="610.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="631.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="652.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="673.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="694.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="715.0" y="138.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="400.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="421.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="442.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="463.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="484.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="505.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="526.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="547.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="568.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="589.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="610.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="631.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="652.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="673.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="694.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="715.0" y="159.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="400.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="421.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="442.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="463.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="484.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="505.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="526.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="547.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="568.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="589.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="610.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="631.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="652.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="673.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="694.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="715.0" y="180.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="400.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="421.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="442.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="463.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="484.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="505.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="526.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="547.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="568.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="589.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="610.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="631.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="652.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="673.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="694.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="715.0" y="201.0" width="19.0" height="19.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="398" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="441.0" y1="54.0" x2="441.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="482" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="525.0" y1="54.0" x2="525.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="566" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="609.0" y1="54.0" x2="609.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="650" y="52" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="693.0" y1="54.0" x2="693.0" y2="94.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="398" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="441.0" y1="96.0" x2="441.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="482" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="525.0" y1="96.0" x2="525.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="566" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="609.0" y1="96.0" x2="609.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="650" y="94" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="693.0" y1="96.0" x2="693.0" y2="136.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="398" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="441.0" y1="138.0" x2="441.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="482" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="525.0" y1="138.0" x2="525.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="566" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="609.0" y1="138.0" x2="609.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="650" y="136" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="693.0" y1="138.0" x2="693.0" y2="178.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="398" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="441.0" y1="180.0" x2="441.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="482" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="525.0" y1="180.0" x2="525.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="566" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="609.0" y1="180.0" x2="609.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="650" y="178" width="86" height="44" rx="2" fill="none" stroke="#1A202C" stroke-width="2.5"/>
+  <line x1="693.0" y1="180.0" x2="693.0" y2="220.0" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="20" y="248" text-anchor="start" font-size="12" fill="#4A5568">A subgroup here is two quads side by side (dashed: where they meet); which quads share one is the driver&#x27;s choice.</text>
+  <text x="20" y="268" text-anchor="start" font-size="12" fill="#2D3748">Left: only the column of subgroups the edge crosses runs both sides. Right: every subgroup does.</text>
+</svg></div>
+<p>These times are from <code>lessons/renders/12/make.out</code>, recorded once on the course's machine (Windows 11, lavapipe, 12
+logical processors), and were measured on no hardware GPU. Your machine will give other times: compare the ratios.
+Going deeper says why the comparison is expected to hold on a hardware GPU, which was not measured here.</p>
+<details><summary>Deeper: the time on the clock</summary><p>The same runs, timed by the clock (wall time): <code>none.frag</code> 0.33 to 0.38 s, <code>coherent.frag</code> 0.74 to 0.83 s,
+<code>checker.frag</code> 1.18 to 1.23 s, <code>both.frag</code> 1.19 to 1.21 s. Every wall time includes the startup, which <code>none.frag</code>'s
+0.33 to 0.38 s measures alone, while its CPU time is only 0.12 to 0.16 s: the startup is a large share of the clock and
+a small share of the CPU's work. So on the clock the checkerboard is less than twice as slow as <code>coherent.frag</code>, 1.18 to
+1.23 s against 0.74 to 0.83 s, though its CPU time is nearly twice. That is why the table gives CPU time.</p></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · When a branch is the right choice, and when arithmetic is</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · When a branch is the right choice, and when arithmetic is">
+<h3><span class="num">Step 4</span>When a branch is the right choice, and when arithmetic is</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Step 3's rule is about the data, not the <code>if</code>:</p>
+<ul>
+<li><strong>The group agrees</strong> (a condition on a value the program hands the whole draw, the same for every pixel of it; or one
+  that changes only across large regions of the screen): the branch can skip the side not taken, as lavapipe does for
+  sides as long as Step 3's. A branch around expensive work is a win here: <code>both.frag</code> shows what removing it would
+  cost on lavapipe.</li>
+<li><strong>The group disagrees</strong> (a checkerboard, or anything else that changes from one pixel to the next): both sides run
+  anyway, so writing the choice as arithmetic loses nothing and keeps the shader free of branches.</li>
+<li><strong>Both sides are cheap</strong> (two colours, two numbers): choose with arithmetic. There is nothing to skip, and the choice
+  then compiles to a few instructions with no branch at all.</li>
+</ul>
+<p>Lesson 07 adds one more reason to prefer arithmetic. A derivative (<code>dFdx</code>, <code>dFdy</code>, <code>fwidth</code>: how much a value changes
+from one pixel to its neighbour, Lesson 07, Step 4) needs the neighbour to be at the same point in the shader. Lesson
+07, Step 6's rule: it must not sit inside an <code>if</code> that the pixels of the triangle do not all take together. A
+<code>texture()</code> lookup (reading an image, a texture; Lesson 27 starts them) takes derivatives behind the scenes, so inside
+such an <code>if</code> it gives an undefined result.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the compiled shader shows</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the compiled shader shows">
+<h3><span class="num">Step 5</span>What the compiled shader shows</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>You cannot see a subgroup split while it runs, but you can see whether the shader branches at all. <code>shadertool</code>
+compiles your GLSL into SPIR-V, the list of instructions every Vulkan driver reads (Lesson 02, Step 6; Lesson 17 reads
+it word by word). A disassembler, <code>spirv-dis</code>, prints SPIR-V as text, one instruction to a line.</p>
+<p>Four ways of choosing between <code>red</code> and <code>blue</code> on <code>x &lt; 0.5</code> were compiled as <code>shadertool</code> compiles them
+(<code>glslangValidator -V --target-env vulkan1.3</code>, which runs glslang, the GLSL compiler of Lesson 02; on the course's
+machine that is glslang 16.4.0, from the Vulkan SDK 1.4.357, and another version may choose differently). The <code>if</code>'s
+disassembly, around the choice:</p>
+<pre><code>%30 = OpFOrdLessThan %bool %27 %float_0_5
+      OpSelectionMerge %32 None
+      OpBranchConditional %30 %31 %35
+</code></pre>
+<p>A <code>%</code> number names a value or a block of instructions, so that other lines can refer to it (Lesson 17, Step 5 calls it
+a result id). <code>%27</code> is <code>x</code>, loaded a line earlier. spirv-dis writes some ids as names: <code>%bool</code> is the type "true or
+false", and <code>%float_0_5</code> is the constant 0.5. Line by line:</p>
+<ul>
+<li><code>OpFOrdLessThan</code> compares two floats, <code>x</code> and 0.5, and gives <code>%30</code>: true or false for each lane.</li>
+<li><code>OpSelectionMerge %32</code> marks where the two sides join again: block <code>%32</code>.</li>
+<li><code>OpBranchConditional %30 %31 %35</code> jumps to block <code>%31</code> where <code>%30</code> is true, and to <code>%35</code> where it is false.</li>
+</ul>
+<p>Two more instructions turn up in the other three ways. <code>OpSwitch</code> is the jump a <code>switch</code> makes, to one of several
+blocks chosen by an integer; it too comes after an <code>OpSelectionMerge</code>. <code>OpSelect</code> picks one of two values that both
+exist already, per lane, with no jump. Counted in each disassembly:</p>
+<table>
+<thead>
+<tr>
+<th>Written as</th>
+<th><code>OpBranchConditional</code></th>
+<th><code>OpSelectionMerge</code></th>
+<th><code>OpSelect</code></th>
+<th><code>OpSwitch</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>if (x &lt; 0.5) c = red; else c = blue;</code></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>c = x &lt; 0.5 ? red : blue;</code></td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>switch (int(x * 2.0)) { case 0: c = red; ... }</code></td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>c = mix(red, blue, step(0.5, x));</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<details><summary>Need a reminder? The ternary</summary><p><code>condition ? a : b</code> is an expression, as in C++: it gives <code>a</code> when the condition is true and <code>b</code> when it is false.
+<code>float m = x &lt; 0.5 ? 1.0 : 2.0;</code> sets <code>m</code> to 1.0 when <code>x</code> is 0.3, and to 2.0 when <code>x</code> is 0.7.</p></details>
+<p>The ternary, with two plain values, became <code>OpSelect</code>. The last row uses <code>step</code>, another of Lesson 04, Step 5's
+built-in functions: <code>step(edge, x)</code> is 0 below the edge and 1 from it on. <code>mix</code> with <code>step</code> is arithmetic only: both are calls
+into the set of maths functions every driver has, <code>OpExtInst</code> (Lesson 04, Step 5).</p>
+<p>This lesson's checks read the compiled shader for exactly these instructions. <code>forbids OpBranchConditional</code> fails an
+<code>if</code>, and a loop too, whose condition is one (measured: <code>both.frag</code>, which has a loop and no <code>if</code>, compiles to one
+<code>OpBranchConditional</code>). <code>forbids OpSelectionMerge</code> fails a <code>switch</code> as well.</p>
+<details><summary>Deeper: when a ternary becomes a branch</summary><p>A ternary becomes <code>OpSelect</code> only when both its sides are variables or constants, as here. With any computation on a
+side, even <code>x &lt; 0.5 ? red : blue * 0.5</code>, glslang 16.4.0 compiles it to an <code>OpSelectionMerge</code> and an
+<code>OpBranchConditional</code>, as it does an <code>if</code> (measured: <code>lessons/renders/12/checks.out</code>).</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The task</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · The task">
+<h3><span class="num">Step 6</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Colour the picture red, rgb(255, 60, 60), on the left and blue, rgb(60, 60, 255), on the right, blending from one to
+the other with <code>smoothstep</code> between 0.35 and 0.65 of the width. No <code>if</code> and no <code>switch</code>.</strong> The checks draw a picture
+320 pixels wide and 200 high. It is neither square nor 256 wide on purpose: Step 8 works out what a shader that divides
+by the wrong number then draws.</p>
+<p>The shader needs the picture's width. It arrives as <code>u_resolution</code> in Lesson 04, Step 1's push-constant block: a small
+block of numbers <code>shadertool</code> hands each draw. The shader finds each member by the byte it starts at, not by its name,
+so every member up to <code>u_resolution</code> is declared, in order; <code>u_resolution</code> starts at byte 96. (Lesson 04 keeps the
+whole block, so every shader starts from the same one.) Run your shader with:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson12.spec --verbose
+</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The blend, whole</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the blend whole, asks you to work it with numbers, then asks for the
+shader. A hint and the answer wait behind each question and the task.</p>
+
+<div class="bite" id="step-7" data-title="Step 7 · The blend, whole">
+<h3><span class="num">Step 7</span>The blend, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The colour of one pixel is:</p>
+<pre><code>x      = gl_FragCoord.x / width
+s      = clamp((x - 0.35) / (0.65 - 0.35), 0, 1)
+t      = s × s × (3 - 2 × s)
+colour = red × (1 - t)  +  blue × t
+</code></pre>
+<p>The middle two lines are what the built-in <code>smoothstep</code> computes, given the band's two edges, 0.35 and 0.65, and the
+position. The last is what <code>mix</code> (Step 3) computes, given two colours and the blend factor: <code>mix(a, b, t)</code> is
+<code>a * (1 - t) + b * t</code>. Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gl_FragCoord.x</code></td>
+<td>the x of the pixel's centre, in pixels: the centre, not the left edge (Lesson 04, Step 6)</td>
+<td>0.5 for the first pixel, 160.5 for pixel 160</td>
+</tr>
+<tr>
+<td><code>width</code></td>
+<td>the picture's width in pixels: <code>pc.u_resolution.x</code></td>
+<td>320, for the checks</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>how far across the picture the pixel is: 0 at the left edge, 1 at the right</td>
+<td>0.0016 to 0.9984</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>where <code>x</code> sits in the band: 0 at 0.35, 1 at 0.65, and held at 0 or 1 outside it</td>
+<td>0.2448 at pixel 135; 0 left of the band, 1 right of it</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td>the blend factor: <code>s</code> bent into an S-curve</td>
+<td>0 left of the band, 1 right of it</td>
+</tr>
+<tr>
+<td><code>red</code>, <code>blue</code></td>
+<td>rgb(255, 60, 60) and rgb(60, 60, 255), written as 0 to 1</td>
+<td>(1, 60/255, 60/255) and (60/255, 60/255, 1)</td>
+</tr>
+</tbody>
+</table>
+<div class="fig"><!-- diagram:l12-curves -->
+<svg viewBox="0 0 760 268" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l12-curves" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the blend factor t across the 320-pixel width: a hard edge, then the band</text>
+  <line x1="70.0" y1="200.0" x2="710.0" y2="200.0" stroke="#4A5568" stroke-width="1.5"/>
+  <line x1="70.0" y1="200.0" x2="70.0" y2="44.0" stroke="#4A5568" stroke-width="1.5"/>
+  <text x="62" y="204" text-anchor="end" font-size="11" fill="#2D3748">0</text>
+  <text x="62" y="129.0" text-anchor="end" font-size="11" fill="#2D3748">0.5</text>
+  <line x1="70.0" y1="125.0" x2="710.0" y2="125.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="62" y="54" text-anchor="end" font-size="11" fill="#2D3748">1</text>
+  <line x1="70.0" y1="50.0" x2="710.0" y2="50.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="87.5" text-anchor="start" font-size="12" fill="#2D3748">t</text>
+  <line x1="70.0" y1="200.0" x2="70.0" y2="204.0" stroke="#4A5568" stroke-width="1.5"/>
+  <text x="70.0" y="217" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <line x1="294.0" y1="200.0" x2="294.0" y2="204.0" stroke="#4A5568" stroke-width="1.5"/>
+  <text x="294.0" y="217" text-anchor="middle" font-size="11" fill="#2D3748">0.35</text>
+  <line x1="390.0" y1="200.0" x2="390.0" y2="204.0" stroke="#4A5568" stroke-width="1.5"/>
+  <text x="390.0" y="217" text-anchor="middle" font-size="11" fill="#2D3748">0.5</text>
+  <line x1="486.0" y1="200.0" x2="486.0" y2="204.0" stroke="#4A5568" stroke-width="1.5"/>
+  <text x="486.0" y="217" text-anchor="middle" font-size="11" fill="#2D3748">0.65</text>
+  <line x1="710.0" y1="200.0" x2="710.0" y2="204.0" stroke="#4A5568" stroke-width="1.5"/>
+  <text x="710.0" y="217" text-anchor="middle" font-size="11" fill="#2D3748">1</text>
+  <text x="390.0" y="233" text-anchor="middle" font-size="12" fill="#2D3748">x, the position across the width (pixel + 0.5) / 320</text>
+  <polyline points="70.0,200.0 74.0,200.0 78.0,200.0 82.0,200.0 86.0,200.0 90.0,200.0 94.0,200.0 98.0,200.0 102.0,200.0 106.0,200.0 110.0,200.0 114.0,200.0 118.0,200.0 122.0,200.0 126.0,200.0 130.0,200.0 134.0,200.0 138.0,200.0 142.0,200.0 146.0,200.0 150.0,200.0 154.0,200.0 158.0,200.0 162.0,200.0 166.0,200.0 170.0,200.0 174.0,200.0 178.0,200.0 182.0,200.0 186.0,200.0 190.0,200.0 194.0,200.0 198.0,200.0 202.0,200.0 206.0,200.0 210.0,200.0 214.0,200.0 218.0,200.0 222.0,200.0 226.0,200.0 230.0,200.0 234.0,200.0 238.0,200.0 242.0,200.0 246.0,200.0 250.0,200.0 254.0,200.0 258.0,200.0 262.0,200.0 266.0,200.0 270.0,200.0 274.0,200.0 278.0,200.0 282.0,200.0 286.0,200.0 290.0,200.0 294.0,200.0 298.0,199.7 302.0,199.0 306.0,198.0 310.0,196.7 314.0,195.0 318.0,193.0 322.0,190.8 326.0,188.2 330.0,185.4 334.0,182.4 338.0,179.1 342.0,175.7 346.0,172.0 350.0,168.2 354.0,164.2 358.0,160.1 362.0,155.8 366.0,151.4 370.0,147.0 374.0,142.4 378.0,137.8 382.0,133.2 386.0,128.5 390.0,123.8 394.0,119.1 398.0,114.5 402.0,109.9 406.0,105.3 410.0,100.8 414.0,96.4 418.0,92.0 422.0,87.9 426.0,83.8 430.0,79.9 434.0,76.1 438.0,72.6 442.0,69.2 446.0,66.1 450.0,63.1 454.0,60.5 458.0,58.1 462.0,55.9 466.0,54.1 470.0,52.6 474.0,51.4 478.0,50.6 482.0,50.1 486.0,50.0 490.0,50.0 494.0,50.0 498.0,50.0 502.0,50.0 506.0,50.0 510.0,50.0 514.0,50.0 518.0,50.0 522.0,50.0 526.0,50.0 530.0,50.0 534.0,50.0 538.0,50.0 542.0,50.0 546.0,50.0 550.0,50.0 554.0,50.0 558.0,50.0 562.0,50.0 566.0,50.0 570.0,50.0 574.0,50.0 578.0,50.0 582.0,50.0 586.0,50.0 590.0,50.0 594.0,50.0 598.0,50.0 602.0,50.0 606.0,50.0 610.0,50.0 614.0,50.0 618.0,50.0 622.0,50.0 626.0,50.0 630.0,50.0 634.0,50.0 638.0,50.0 642.0,50.0 646.0,50.0 650.0,50.0 654.0,50.0 658.0,50.0 662.0,50.0 666.0,50.0 670.0,50.0 674.0,50.0 678.0,50.0 682.0,50.0 686.0,50.0 690.0,50.0 694.0,50.0 698.0,50.0 702.0,50.0 706.0,50.0 710.0,50.0" fill="none" stroke="#2B6CB0" stroke-width="2.5"/>
+  <polyline points="70.0,200.0 390.0,200.0 390.0,50.0 710.0,50.0" fill="none" stroke="#C05621" stroke-width="2" stroke-dasharray="6 4"/>
+  <circle cx="170.0" cy="200.0" r="4.5" fill="#1A365D"/>
+  <circle cx="340.0" cy="177.4" r="4.5" fill="#1A365D"/>
+  <circle cx="390.0" cy="123.8" r="4.5" fill="#1A365D"/>
+  <circle cx="440.0" cy="70.9" r="4.5" fill="#1A365D"/>
+  <circle cx="610.0" cy="50.0" r="4.5" fill="#1A365D"/>
+  <text x="332.0" y="181.4352603488498" text-anchor="end" font-size="11" fill="#1A365D">135: 0.15</text>
+  <text x="398.0" y="137.82816738552515" text-anchor="start" font-size="11" fill="#1A365D">160: 0.51</text>
+  <text x="448.0" y="84.85685729980466" text-anchor="start" font-size="11" fill="#1A365D">185: 0.86</text>
+  <text x="170.0" y="190" text-anchor="middle" font-size="11" fill="#1A365D">50</text>
+  <text x="610.0" y="40" text-anchor="middle" font-size="11" fill="#1A365D">270</text>
+  <text x="20" y="252" text-anchor="start" font-size="12" fill="#2D3748">Orange dashes: a hard edge at 0.5. Blue: the S-curve from 0.35 to 0.65. Dots: the pixels the checks read.</text>
+</svg></div>
+<p>Each part, and what it does to the picture:</p>
+<ul>
+<li><strong><code>/ width</code></strong> turns pixels into a fraction of the picture, so the band sits at the same place at any size.</li>
+<li><strong><code>clamp((x - 0.35) / 0.3, 0, 1)</code></strong> (<code>clamp</code>, Lesson 03, Step 8) holds <code>s</code> at its ends outside the band: left of 0.35 it is 0, so the colour is
+  red, unblended; right of 0.65 it is 1, blue.</li>
+<li><strong><code>s × s × (3 - 2 × s)</code></strong> is the S-curve, Lesson 04, Step 3's soft edge: it leaves 0 and arrives at 1 slowly, so
+  the band has no visible start or end, and it is exactly 0.5 at the band's middle, <code>s</code> = 0.5. <code>smoothstep</code> is
+  undefined when its first edge is not below its second (Lesson 04, Step 3), so the edges go in order: 0.35, then
+  0.65.</li>
+<li><strong><code>red × (1 - t) + blue × t</code></strong> is red where <code>t</code> is 0, blue where it is 1, and between them in proportion, channel by
+  channel. Green is 60 in both colours, so it is 60 everywhere.</li>
+<li><strong><code>/ 255</code></strong> in the colours: a channel is 0 to 1 in the shader and 0 to 255 in the picture. <code>60.0 / 255.0</code> says
+  which stored level is meant.</li>
+<li><strong>The hard edge</strong> this replaces is <code>step(0.5, x)</code> (Step 5). Its edge comes first
+  and the value second, the same order as <code>smoothstep</code>'s. Put in place of <code>t</code>, it picks red or blue per pixel, with no
+  halfway: the orange dashes in the figure.</li>
+</ul>
+<p>Nothing in the formula jumps: <code>clamp</code>, the polynomial and <code>mix</code> are arithmetic, so the compiled shader has no branch
+(Step 5).</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Work it with numbers</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Work it with numbers">
+<h3><span class="num">Step 8</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="0.5016" data-tol="0.0005"><div class="practice-q"><p><strong>Where pixel 160 is.</strong> The checks draw 320 pixels wide. What is <code>x</code> for pixel 160, the pixel the check on the middle
+of the band reads? Give four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>gl_FragCoord.x</code> is the pixel's centre, not its left edge. Pixel 160 runs from 160 to 161.</p></div><div class="frg-full"><p>Its centre is 160.5, so <code>x = 160.5 / 320 = 0.5016</code>: half a pixel, 1/640 of the width, right of the middle. <code>160 / 320 = 0.5</code>
+would be the pixel's left edge, which is not what <code>gl_FragCoord</code> gives.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.150" data-tol="0.003"><div class="practice-q"><p><strong>A quarter of the way in.</strong> Pixel 135, the pixel of the check "A quarter of the way into the band, the blend has
+begun", has <code>x = 135.5 / 320 = 0.4234</code>. What is <code>t</code> there? Give three decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First <code>s = (x - 0.35) / 0.3</code>, how far into the band the pixel is. Then the S-curve, <code>s × s × (3 - 2 × s)</code>.</p></div><div class="frg-full"><p><code>s = 0.07344 / 0.3 = 0.2448</code>, and <code>t = 0.2448 × 0.2448 × (3 - 0.4896) = 0.0599 × 2.5104 = 0.150</code>. A quarter of the
+way through the band, the blend is only 15 per cent done: the S-curve starts slowly. A straight ramp would leave <code>t</code>
+at <code>s</code>, 0.245, and the check fails on it: measured, a straight ramp gives rgb(207, 60, 108) at this pixel, where the
+check expects rgb(225, 60, 90) within 12.</p></div></details></div>
+<div class="practice frg-question" data-answer="156" data-tol="0.5"><div class="practice-q"><p><strong>The red the middle stores.</strong> At pixel 160, <code>t</code> is 0.508. What red does the picture store there, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>mix</code> works channel by channel: the red channel of <code>red</code> is 255 levels, of <code>blue</code> 60. Blend them with <code>t</code>.</p></div><div class="frg-full"><p><code>255 × (1 - 0.508) + 60 × 0.508 = 255 - 195 × 0.508 = 155.9</code>, stored as 156. Blue works the same way the other way
+round, <code>60 + 195 × 0.508 = 159.1</code>, stored as 159, and green is 60 at both ends. That is the check "The middle of the
+band is half red, half blue": rgb(156, 60, 159) within 12. Had <code>x</code> been exactly 0.5, <code>t</code> would be 0.5 and red 157.5:
+the pixel's centre is in the value the check expects.</p></div></details></div>
+<div class="practice frg-question" data-answer="60" data-tol="0.5"><div class="practice-q"><p><strong>A hard edge at the middle.</strong> Written with <code>step(0.5, x)</code> in place of the <code>smoothstep</code>, or as the ternary
+<code>x &lt; 0.5 ? red : blue</code>, what red does pixel 160 store?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>step(0.5, x)</code> is 1 when <code>x</code> is 0.5 or more. The first question says which side of 0.5 pixel 160 is on.</p></div><div class="frg-full"><p><code>x = 0.5016</code> is not below 0.5, so <code>step</code> gives 1 and <code>mix</code> gives blue: red 60. The check on the middle expects 156
+within 12, so it fails, and so do the two beside it: measured, pixel 135 comes out pure red, rgb(255, 60, 60), and
+pixel 185 pure blue. The two branch checks pass, because <code>step</code> and that ternary compile with no branch. Branch-free
+is not the same as smooth.</p></div></details></div>
+<div class="practice frg-question" data-answer="63" data-tol="1"><div class="practice-q"><p><strong>Divided by 256.</strong> A shader that divides <code>gl_FragCoord.x</code> by 256 instead of the width. What red does pixel 160 store?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same three lines with <code>x = 160.5 / 256</code>: then <code>s</code>, then <code>t</code>, then <code>255 - 195 × t</code>.</p></div><div class="frg-full"><p><code>x = 0.6270</code>, <code>s = 0.9232</code>, <code>t = 0.9232 × 0.9232 × (3 - 1.8464) = 0.8523 × 1.1536 = 0.983</code>, and red is
+<code>255 - 195 × 0.983 = 63.3</code>, stored as 63. Measured, that shader gives rgb(63, 60, 252) here: nearly blue, where the
+check wants halfway. The band has <span class="no-term">moved</span> left, to between 0.35 × 256 = 89.6 and 0.65 × 256 = 166.4 pixels from the
+left edge. Divided by the height, 200, <code>x</code> is 0.8025, past the band: pure blue. This is why the picture is 320 wide.</p></div></details></div>
+<div class="practice frg-question" data-answer="0" data-tol="0.5"><div class="practice-q"><p><strong>Where an edge splits groups.</strong> Step 3's groups figure is 16 by 8 pixels, each subgroup two quads side by side, 4 by
+2 pixels, 16 subgroups in all. Move its edge to <code>x &lt; 8</code>: pixels 0 to 7 of each row take one side of the <code>if</code>, 8 to 15
+the other. How many of the 16 subgroups run both sides?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The columns of subgroups hold pixels 0 to 3, 4 to 7, 8 to 11 and 12 to 15. Does any one of them hold pixels from both
+sides of 8?</p></div><div class="frg-full"><p>None. Every subgroup lies wholly left or wholly right of the edge, so each runs one side. With the figure's own edge,
+<code>x &lt; 6</code>, the column of pixels 4 to 7 holds both sides, and its 4 subgroups run both; the checkerboard splits all 16.
+Which pixels share a subgroup is the driver's choice (Step 1), so a shader cannot count on its edges falling well. For
+two colours there is nothing worth skipping anyway, Step 4's third case: arithmetic, which the checks "No conditional
+branch survives compilation" and "No switch either" hold you to.</p></div></details></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Your shader</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Your shader">
+<h3><span class="num">Step 9</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Colour the picture with Step 7's blend.</strong> Red, rgb(255, 60, 60), on the left; blue, rgb(60, 60, 255), on the right;
+between 0.35 and 0.65 of the width, a band where one turns into the other along <code>smoothstep</code>'s S-curve. No <code>if</code> and no
+<code>switch</code>. Take the width from the block, not as 320: the checks draw at 320 wide, so they cannot see a width written
+in, but it puts the band in the wrong place at any other size. The output and the push-constant block are Lesson 04's;
+start a file with them:</p>
+<pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;   // the picture's size in pixels
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+</code></pre>
+<p>Then write <code>main</code> yourself, and run it with Step 6's command. The checks test the places where this blend goes wrong,
+on row 100; a pixel passes when each of its channels, stored as 0 to 255, is within 12 levels of the expected one:</p>
+<ul>
+<li><strong>left and right of the band</strong>, pixels 50 and 270: the two colours, unblended, which says the blend runs the right
+  way round;</li>
+<li><strong>the middle of the band</strong>, pixel 160: halfway, where a hard edge, from <code>step</code>, a ternary or an <code>if</code>, puts one
+  colour or the other;</li>
+<li><strong>a quarter and three quarters of the way in</strong>, pixels 135 and 185: these pin the band's two edges and the curve's
+  shape, and catch a position divided by 256 or by the height;</li>
+<li><strong>the whole row</strong>, from pixel 25 to 295: red never rises (by more than 1 level), so the blend never turns back;</li>
+<li><strong>the compiled shader</strong>: no <code>OpBranchConditional</code> and no <code>OpSelectionMerge</code> (Step 5).</li>
+</ul>
+<p><strong>Done when</strong> all eight pass. A check that fails prints, under its FAILED line, what it found, why the check matters
+and a hint.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Three numbers, each made from the one before. The position across, 0 to 1, from the pixel's centre and the picture's
+width as the block gives it. The blend factor, from the position, with the built-in that draws Step 7's S-curve, its
+two edges in order. The colour, from the two colours and the blend factor, with the built-in that gives its first
+argument at 0 and its second at 1. Write each colour's 60 as a fraction of 255. Nothing here needs a comparison: both
+built-in functions do arithmetic only.</p></div><div class="frg-full"><pre><code>void main()
+{
+    float x = gl_FragCoord.x / pc.u_resolution.x;           // 0 at the left edge, 1 at the right, at any size
+    vec3 red  = vec3(1.0, 60.0 / 255.0, 60.0 / 255.0);      // rgb(255, 60, 60), written as 0 to 1
+    vec3 blue = vec3(60.0 / 255.0, 60.0 / 255.0, 1.0);      // rgb(60, 60, 255)
+    float t = smoothstep(0.35, 0.65, x);                    // 0, then an S-curve, then 1: edges in order
+    out_color = vec4(mix(red, blue, t), 1.0);               // red at t = 0, blue at t = 1, no jump
+}
+</code></pre>
+<p>Each line, and why it is written that way:</p>
+<ul>
+<li><strong><code>60.0 / 255.0</code></strong>: the colour as 0 to 1, so that the stored level is 60.</li>
+<li><strong><code>smoothstep(0.35, 0.65, x)</code></strong>: the edges in order. <code>1.0 - smoothstep(0.65, 0.35, x)</code> passes all eight too, and
+  on the course's GPU draws exactly the same picture (measured: no pixel differs), because lavapipe happens to return
+  the mirrored curve for swapped edges. The result is undefined, and another driver need not do the same, so write
+  the edges in order.</li>
+<li><strong><code>mix(red, blue, t)</code></strong>: red first, because <code>mix</code> gives its first argument at <code>t</code> = 0, and <code>t</code> is 0 on the left.</li>
+</ul>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's
+<code>turn/variants.py</code> and <code>turn/variants.out</code>, not in your copy):</p>
+<ul>
+<li><strong><code>step(0.5, x)</code>, a hard edge</strong>: 5 of 8. Pixel 135 is pure red and 160 pure blue; the three checks in the band
+  fail, and the two branch checks pass. A ternary, <code>x &lt; 0.5 ? red : blue</code>, fails the same three.</li>
+<li><strong><code>step(x, 0.5)</code>, its arguments swapped</strong>: 2 of 8. Blue on the left and red on the right, and red rises along the
+  row.</li>
+<li><strong>an <code>if</code>, a hard edge</strong>: 3 of 8. The three checks in the band, and both branch checks.</li>
+<li><strong>a <code>switch</code>, a hard edge</strong>: 4 of 8. The three checks in the band, and "No switch either". "No conditional branch
+  survives compilation" passes: a <code>switch</code> jumps with <code>OpSwitch</code>, which is why there are two checks.</li>
+<li><strong>an <code>if</code> that skips the curve on the left</strong>, <code>t</code> set to 0 and <code>smoothstep</code> taken only when <code>x &gt; 0.35</code>: the same
+  picture as the answer, no pixel differs, and 6 of 8: only the two branch checks see it.</li>
+<li><strong>divided by 256</strong>: 5 of 8. The three checks in the band; pixel 160 is rgb(63, 60, 252).</li>
+<li><strong>divided by the height</strong>: 5 of 8. The same three; pixel 135 is already pure blue.</li>
+<li><strong><code>320.0</code> written in for the width</strong>: 8 of 8, with no pixel different at 320 by 200. No check can see it: a spec
+  draws at one size.</li>
+<li><strong>the push-constant block cut down to <code>u_resolution</code> alone</strong>: 4 of 8. It is then read from the block's first bytes,
+  where <code>shadertool</code> puts <code>u_mvp</code>, whose first value is 1 when it draws a picture with no 3D model: <code>x</code> is the pixel
+  number plus 0.5, and every column but the first comes out blue (measured; column 0 is rgb(157, 60, 158)).</li>
+<li><strong>60 not divided by 255</strong>, <code>vec3(1.0, 60.0, 60.0)</code>: 3 of 8. Every channel of both colours is 1 or more, which the
+  picture stores as 255: every pixel is white.</li>
+<li><strong><code>mix(blue, red, t)</code></strong>: 3 of 8. Blue on the left, red on the right; and <code>smoothstep(0.65, 0.35, x)</code>, the edges
+  swapped with no <code>1.0 -</code>, draws the same wrong-way-round picture (measured: no pixel differs between the two).</li>
+<li><strong>a straight ramp</strong>, <code>clamp((x - 0.35) / 0.3, 0.0, 1.0)</code>: 6 of 8. Right at the middle; 18 levels off the check's
+  value at pixel 135 and 19 at pixel 185, so both fail with a tolerance of 12.</li>
+<li><strong>a narrower band, 0.4 to 0.6</strong>: 6 of 8. Pixel 135 is rgb(248, 60, 67): the blend has hardly begun.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the checks</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the checks">
+<h3><span class="num">Step 10</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson12.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The left region is red</td><td>Step 9</td><td>pixel (50, 100) is rgb(255, 60, 60) within 12</td></tr>
+<tr><td>The right region is blue</td><td>Step 9</td><td>pixel (270, 100) is rgb(60, 60, 255) within 12</td></tr>
+<tr><td>The middle of the band is half red, half blue</td><td>Step 9</td><td>pixel (160, 100) is rgb(156, 60, 159) within 12</td></tr>
+<tr><td>A quarter of the way into the band, the blend has begun</td><td>Step 9</td><td>pixel (135, 100) is rgb(225, 60, 90) within 12</td></tr>
+<tr><td>Three quarters of the way, it is mostly blue</td><td>Step 9</td><td>pixel (185, 100) is rgb(87, 60, 228) within 12</td></tr>
+<tr><td>The red channel only ever falls, left to right</td><td>Step 9</td><td>along row 100, from x = 25 to 295, red never rises by more than 1</td></tr>
+<tr><td>No conditional branch survives compilation</td><td>Step 9</td><td>the compiled SPIR-V has no <code>OpBranchConditional</code></td></tr>
+<tr><td>No switch either</td><td>Step 9</td><td>the compiled SPIR-V has no <code>OpSelectionMerge</code></td></tr>
+</table>
+<p><strong>Done when</strong> all eight pass.</p>
+<div class="box"><span class="box-title">At work</span><p>A driver must run both sides of a divergent branch correctly, with the right lanes switched off on each side, and
+nested <code>if</code>s multiply the cases. A useful test draws a pattern where the answer per pixel is known in advance, such as a
+checkerboard that sends neighbouring pixels different ways through two or three nested <code>if</code>s, each side writing a
+different colour, then compares every pixel. Timing the same shader with a coherent pattern and a checkerboard, as Step
+3 did, is a quick way to see whether a GPU really splits its subgroups, and by how much.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why the comparison is expected to hold on a hardware GPU</summary><p>This is reasoning, not a measurement: no hardware GPU was measured here. lavapipe runs a fragment shader on the CPU,
+eight pixels at a time in 256-bit vector registers, and runs both sides of a split branch with lanes switched off: the
+same structure as a GPU's subgroup, at a smaller scale. Its absolute times mean nothing for a GPU. The comparison is
+the point, and its cause does not depend on the subgroup's size: a checkerboard splits every subgroup, of 8 lanes or of
+64, while an edge splits only the subgroups it crosses. Whether a hardware GPU's compiler jumps over a side that no
+lane of the group takes is its own choice, as it is lavapipe's (Step 2). The pictures on this page were drawn on
+lavapipe too; the instruction counts of Step 5 come from glslang 16.4.0, before any driver sees the shader.</p></details>
+<details><summary>A loop that stops at different times for different lanes</summary><p>What follows is general knowledge, not measured here. Loops diverge too: a loop that runs 4 times on seven lanes and 100 times on the eighth costs the subgroup 100
+iterations, the other seven lanes waiting through 96 of them. Ray marching, which draws a shape by stepping along each
+pixel's line of sight until it reaches a surface, takes a different number of steps for each pixel: few in open space,
+many near an edge. A subgroup runs until its last lane finishes, so its cost is its slowest pixel's, not their average.
+That is why ray-marched pictures are slowest along silhouettes, where neighbouring pixels need very different step
+counts. Lesson 19's subgroup operations can measure it: <code>subgroupMax</code> of the step count, beside its average.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="13-occupancy-and-registers.html">Lesson 13</a> is the other half of how a GPU keeps its lanes busy: while one subgroup waits for memory, it
+  runs another, and how many fit at once is occupancy.</li>
+<li><a href="19-subgroups.html">Lesson 19</a> works with the subgroup directly: which pixels share one, and sums and counts across its lanes.</li>
+<li><a href="20-reading-shader-assembly.html">Lesson 20</a> reads the compiled shader in detail, as Step 5 began to.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="11-memory-allocator.html"><span class="arrow">←</span> 11. Engine: The memory allocator</a>
+<a href="13-occupancy-and-registers.html" class="next">13. Occupancy and registers <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

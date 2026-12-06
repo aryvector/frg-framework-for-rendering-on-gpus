@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M11. Numerical stability in accumulation — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · Why a long sum drifts</a>
+<a href="#sec1" class="sub">Why summing sorted data is worse, not better</a>
+<a href="#sec2">Part two · Pairwise summation</a>
+<a href="#sec3">Part three · Kahan summation</a>
+<a href="#sec4">Part four · What this means on a GPU</a>
+<a href="#sec5">Problems</a>
+<a href="#sec6">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M11 · Part 3 · Chapter 3 · Maths day</span></div>
+<div class="eyebrow">Part 3 · Chapter 3 · Maths day</div>
+<h1><span class="emoji">&#127922;</span>Numerical stability in accumulation</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts. This one is short on theory and long on consequences: every accumulation you write for the rest of the course is one of these three.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>M8 said floating-point addition is not associative. Lesson 58 showed a tree sum and a loop sum disagreeing. Lesson 77 said half precision doubles your intensity for free.</p>
+<p>All three were pointing here. Accumulation is where those facts stop being trivia and start costing you an image.</p></div>
+
+<h2 id="sec0">Part one · Why a long sum drifts</h2>
+<p>A float holds about seven decimal digits. When you add a small number to a large one, the small number is shifted right to align the exponents, and the bits that fall off the end are gone.</p>
+<pre><code>100.0f + 0.0001f      // the result is 100.0001, fine
+1000000.0f + 0.0001f  // the result is 1000000.0 — the addend vanished</code></pre>
+<p>So a running total that grows while the addends stay small eventually stops growing. Not slowly: it stops <em>completely</em>, once the total exceeds the addend by about 2²⁴.</p>
+<svg viewBox="0 0 640 209.9" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="20" font-size="12" fill="#4A5568">adding 0.0001 to a running total, one million times</text>
+  <text x="18" y="48" font-size="12" fill="#C53030">naive sum</text>
+  <rect x="110" y="36" width="300" height="16" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
+  <text x="420" y="49" font-size="11" fill="#C53030">99.33 — off by 0.67%, and growing</text>
+  <text x="18" y="82" font-size="12" fill="#B7791F">pairwise</text>
+  <rect x="110" y="70" width="300" height="16" fill="#FEEBC8" stroke="#B7791F" stroke-width="1"/>
+  <text x="420" y="83" font-size="11" fill="#B7791F">100.0000 — error grows as log n</text>
+  <text x="18" y="116" font-size="12" fill="#2F855A">Kahan</text>
+  <rect x="110" y="104" width="300" height="16" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
+  <text x="420" y="117.0" font-size="11" fill="#2F855A">100.00000 — error does not grow</text><text x="420" y="131.9" font-size="11" fill="#2F855A">at all</text>
+  <text x="18" y="166.9" font-size="13" fill="#2D3748">The inputs are identical. The arithmetic is identical. Only the ORDER and the</text>
+  <text x="18" y="186.9" font-size="13" fill="#2D3748">bookkeeping differ — and that is enough to lose four digits or none.</text>
+</svg>
+<p>The error in a naive sum of n values grows as <strong>O(n)</strong> in the worst case. Every addition can lose half an ulp, and the losses accumulate in the same direction when the data does.</p>
+<h3 id="sec1">Why summing sorted data is worse, not better</h3>
+<p>A tempting fix is to sort ascending so small values are added first. It helps when the values have mixed magnitudes and it makes the worst case worse: the total grows monotonically, so every later addend faces the largest possible total.</p>
+<p>Sorting <em>descending</em> is worse still. The useful lesson is that reordering changes the answer without reliably improving it, and that a method which does not depend on order is what you actually want.</p>
+
+<h2 id="sec2">Part two · Pairwise summation</h2>
+<p>Split the array in half, sum each half, add the two. Recursively.</p>
+<p>Each value now passes through only log₂(n) additions instead of n, so the error grows as <strong>O(log n)</strong> — for a million values, twenty additions of error rather than a million.</p>
+<p>It costs nothing. The same number of additions happen; only the tree shape differs, and it is more cache-friendly than the naive loop because the recursion works on contiguous blocks.</p>
+<p><strong>Lesson 58's tree reduction is pairwise summation.</strong> Every GPU reduction you write is already doing this, which is why the GPU answer is usually <em>more</em> accurate than the CPU loop it is compared against — and why the difference is not a bug.</p>
+
+<h2 id="sec3">Part three · Kahan summation</h2>
+<p>Pairwise reduces the error. Kahan removes it, by keeping the bits that fell off.</p>
+<pre><code>float sum = 0.0f, c = 0.0f;   // c carries the lost low bits
+for (float x : values) {
+    float y = x - c;          // recover what was lost last time
+    float t = sum + y;        // this addition loses the low bits of y
+    c = (t - sum) - y;        // c is exactly what was lost
+    sum = t;
+}</code></pre>
+<p>The compensation term <code>c</code> holds the rounding error from the previous addition, and it is added back into the next one. The error becomes <strong>O(1)</strong> — independent of n entirely.</p>
+<div class="box"><span class="box-title">Fast-math deletes this</span>
+<p><code>(t - sum) - y</code> is algebraically zero. A compiler permitted to reassociate floating-point will simplify it away, and Kahan summation becomes naive summation that runs slightly slower.</p>
+<p>This is the concrete cost of <code>-ffast-math</code> that people mean when they say it is dangerous. Not that results differ slightly, but that <em>a correctness technique becomes a no-op</em> and nothing warns you.</p>
+<p>The same applies in GLSL under aggressive optimisation, which is one reason GPU accumulation buffers are float32 or float64 rather than compensated.</p></div>
+
+<h2 id="sec4">Part four · What this means on a GPU</h2>
+<p><strong>Accumulating across frames is the dangerous case.</strong> A path tracer averaging ten thousand samples into one buffer is a sum of ten thousand values, and at float16 it stops converging long before that.</p>
+<p>The standard answer is not Kahan — it is to <em>not</em> accumulate a raw sum. Store the running <em>mean</em> and update it:</p>
+<pre><code>mean += (sample - mean) / float(n);</code></pre>
+<p>The quantity stored stays the same magnitude as the samples, so no alignment shift occurs. It costs a divide and is what every progressive renderer does.</p>
+<p><strong>And the order is not reproducible.</strong> A GPU reduction's bracketing depends on the wave width, so the same scene on two cards gives slightly different sums. That is not a bug, and any test comparing images bit-for-bit across hardware will fail for this reason alone.</p>
+
+<h2 id="sec5">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. Why does 1000000.0f + 0.0001f leave the total unchanged?</div><details><summary>Show answer</summary><p>Aligning the exponents shifts the small addend right by about 33 bits, past the end of the 24-bit mantissa. The bits that fall off are gone, so the addition is a no-op — and a running total that has grown large stops growing at all.</p></details><div class="practice-q">2. How does the error of a naive sum grow with n?</div><details><summary>Show answer</summary><p>O(n) in the worst case. Each addition can lose half an ulp and the losses accumulate in the same direction when the data does.</p></details><div class="practice-q">3. Does sorting ascending before summing help?</div><details><summary>Show answer</summary><p>Sometimes, for mixed magnitudes — and it makes the worst case worse, because the total grows monotonically so every later addend faces the largest possible total. The real lesson is that reordering changes the answer without reliably improving it.</p></details><div class="practice-q">4. What does pairwise summation cost, and what does it buy?</div><details><summary>Show answer</summary><p>Nothing, and O(log n) error instead of O(n). The same additions happen; only the tree shape differs, and it is more cache-friendly than the loop.</p></details><div class="practice-q">5. Why is a GPU reduction often more accurate than the CPU loop it is compared against?</div><details><summary>Show answer</summary><p>Because Lesson 58's tree reduction <em>is</em> pairwise summation. The GPU was doing the numerically better thing all along, so a disagreement in the last digits is not a GPU bug.</p></details><div class="practice-q">6. What does Kahan's compensation term actually hold?</div><details><summary>Show answer</summary><p>Exactly the rounding error from the previous addition — the low bits that fell off when y was added to sum. Adding it back into the next addend makes the total error O(1), independent of n.</p></details><div class="practice-q">7. Why does fast-math destroy Kahan summation?</div><details><summary>Show answer</summary><p>(t - sum) - y is algebraically zero, so a compiler permitted to reassociate simplifies it away. Kahan becomes naive summation that runs slightly slower, and nothing warns you. That is the concrete danger of -ffast-math, not that results differ slightly.</p></details><div class="practice-q">8. A path tracer averages ten thousand samples. Why not just sum and divide?</div><details><summary>Show answer</summary><p>The running total grows to ten thousand times a sample's magnitude, so later samples are shifted out entirely. Store the running mean instead — mean += (sample - mean) / n — which keeps the stored quantity the same size as the samples.</p></details><div class="practice-q">9. Two GPUs give slightly different sums for the same scene. Bug?</div><details><summary>Show answer</summary><p>No. A reduction's bracketing depends on the wave width, so 32-wide and 64-wide hardware bracket differently and floating-point addition is not associative. Any test comparing images bit-for-bit across hardware fails for this reason alone.</p></details><div class="practice-q">10. You have 10 million values, all roughly equal. Which method?</div><details><summary>Show answer</summary><p>Pairwise, which is free and gives O(log n). Kahan buys O(1) for a few extra operations per element, and for uniform magnitudes the difference between log(10⁷) ≈ 23 and 1 is rarely worth it. The case for Kahan is mixed magnitudes or a long-lived accumulator.</p></details></div>
+<h2 id="sec6">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Sum 0.0001 one million times in float32 using naive, pairwise and Kahan. Report all three against the exact answer of 100.</div><details><summary>Show answer</summary><p>Expect naive to be visibly wrong, pairwise close, Kahan exact to the last bit. Then repeat in float64 and watch all three agree — which is the honest reason most code gets away with naive summation, and the reason float32 accumulation on a GPU is a different situation.</p></details><div class="practice-q">H2. <strong>Code.</strong> Implement the running-mean update and compare it against sum-then-divide over ten thousand samples in float16.</div><details><summary>Show answer</summary><p>Sum-then-divide will stop converging early; the running mean will not. Find the sample count at which they diverge visibly — that number is the useful one, because it tells you how many samples a float16 accumulation buffer can actually hold.</p></details><div class="practice-q">H3. <strong>Code.</strong> Compile your Kahan implementation with and without -ffast-math and diff the assembly.</div><details><summary>Show answer</summary><p>The compensation term disappears. Seeing it vanish from the generated code is more convincing than being told, and it is worth doing once so that -ffast-math is a decision rather than a default in every project you touch afterwards.</p></details><div class="practice-q">H4. <strong>Judgement.</strong> A colleague proposes comparing rendered images bit-for-bit in CI across three GPU vendors. Argue against, then say what you would do instead.</div><details><summary>Show answer</summary><p>It cannot work. Reduction bracketing differs with wave width, transcendental functions have different last-bit accuracy per vendor, and both are permitted. The test would fail permanently and be disabled within a week, taking any real coverage with it.</p><p>What works is a perceptual or statistical comparison with a threshold — mean absolute error, or a structural similarity measure — plus exact comparison against a <em>same-hardware</em> golden image to catch regressions on one machine. Two tests answering two different questions, rather than one that answers neither.</p></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> why long sums drift, error growth as O(n) and O(log n) and O(1), pairwise summation, Kahan and its compensation term, fast-math deleting it, running means, why bracketing differs across hardware.<br><strong>Callback:</strong> M8 said addition is not associative; this is what that costs. Lesson 58's tree is pairwise summation. Lesson 77's half precision has its limit here.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-3-3.html"><span class="arrow">←</span> Part 3 · Chapter 3 review</a>
+<a href="../lessons/74-the-streaming-allocator.html" class="next">74. Engine: The streaming allocator <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

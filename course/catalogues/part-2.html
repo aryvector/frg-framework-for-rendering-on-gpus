@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 2 catalogue — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">ImageBuilder</a>
+<a href="#sec1">SamplerBuilder</a>
+<a href="#sec2">Layout transitions</a>
+<a href="#sec3">Depth target</a>
+<a href="#sec4">DescriptorSetLayoutBuilder</a>
+<a href="#sec5">DescriptorAllocatorBuilder</a>
+<a href="#sec6">DescriptorWriter</a>
+<a href="#sec7">SwapchainBuilder</a>
+<a href="#sec8">FrameRing</a>
+<a href="#sec9">Captures of any image</a>
+<a href="#sec10">BindlessIndexAllocator</a>
+<a href="#sec11">BindlessTable</a>
+<a href="#sec12">PipelineCache</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 2 · Catalogue</span></div>
+<div class="eyebrow">Part 2 · Materials and the frame · Catalogue</div>
+<h1><span class="emoji">🧰</span>What your engine can do after Part 2</h1>
+<div class="box teal"><span class="box-title">Nothing to write here</span>
+<p>Every component Part 2 added to the engine, with what it is for and an example of using it — a page to come back to when you
+need one. The examples are real code: each one is compiled against the engine's headers whenever the course is checked, so none of
+them can show a call that does not exist.</p></div>
+
+<h2 id="sec0">ImageBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/26-images-and-layouts.html">Lesson 26</a> · <code>Resources/Image.hpp</code></p>
+<p>An image and its view, described completely — 1D, 2D or 3D, mips and layers, cube maps, tiling, memory, sharing. The view&#x27;s type follows from the image unless you name one, and setting a depth format gives a depth view.</p>
+<pre><code>auto shadowMap = ImageBuilder()
+    .SetExtent(2048u, 2048u)
+    .SetFormat(VK_FORMAT_D32_SFLOAT)          // the view&#x27;s aspect follows: depth
+    .AddUsage(VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
+    .AddUsage(VK_IMAGE_USAGE_SAMPLED_BIT)
+    .SetDebugName(&quot;shadow map&quot;)
+    .Build(device, allocator);
+
+auto sky = ImageBuilder()
+    .SetExtent(512u, 512u).SetFormat(VK_FORMAT_R16G16B16A16_SFLOAT)
+    .SetArrayLayers(6u)
+    .AddFlags(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)   // six layers: viewed as a cube
+    .SetFullMipChain()
+    .AddUsage(VK_IMAGE_USAGE_SAMPLED_BIT)
+    .Build(device, allocator);</code></pre>
+
+<h2 id="sec1">SamplerBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/26-images-and-layouts.html">Lesson 26</a> · <code>Resources/Sampler.hpp</code></p>
+<p>How a texture is read: filters, mipmapping, addressing, anisotropy — on when its value is above 1 — comparison for shadow maps, and a border colour. Unnormalised coordinates are checked against each of Vulkan&#x27;s six rules.</p>
+<pre><code>auto shadowSampler = SamplerBuilder()
+    .SetFilter(Filter::Linear)
+    .SetAddressMode(AddressMode::ClampToBorder)
+    .SetBorderColor(VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE)
+    .SetCompare(true, VK_COMPARE_OP_LESS)        // hardware shadow filtering
+    .Build(device);
+
+auto texture = SamplerBuilder().SetAnisotropy(8.0f).Build(device);</code></pre>
+
+<h2 id="sec2">Layout transitions</h2>
+<p class="catalogue-where"><a href="../lessons/26-images-and-layouts.html">Lesson 26</a> · <code>Resources/Image.hpp</code></p>
+<p>What a barrier between two image layouts must wait for and make visible, worked out from the layouts — and the mip count and aspect an image needs, from its size and format.</p>
+<pre><code>const BarrierMasks m = ComputeBarrierMasks(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                           VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+if (m.valid) {
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask = m.srcAccess;
+    barrier.dstAccessMask = m.dstAccess;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.image = image;
+    barrier.subresourceRange = {AspectFromFormat(VK_FORMAT_R8G8B8A8_SRGB), 0u,
+                                MipLevelCount({1024u, 1024u}), 0u, 1u};
+    vkCmdPipelineBarrier(cmd, m.srcStage, m.dstStage, 0u, 0u, nullptr, 0u, nullptr,
+                         1u, &amp;barrier);
+}</code></pre>
+
+<h2 id="sec3">Depth target</h2>
+<p class="catalogue-where"><a href="../lessons/26-images-and-layouts.html">Lesson 26</a> · <code>Resources/DepthTarget.hpp</code></p>
+<p>A depth image to draw into, in one call: the device&#x27;s depth format, a view of the depth aspect only (so it can be sampled too, as a shadow map), already moved into its depth-attachment layout. Given, not written.</p>
+<pre><code>// Sampled, as a shadow map; and copied out, to capture it as a PNG.
+const VkImageUsageFlags extra =
+    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+auto depth = MakeDepthTarget(device, allocator, pool, {1024u, 1024u},
+                             VK_SAMPLE_COUNT_1_BIT, extra);
+if (!depth) return depth.GetError();
+VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+attachment.imageView = depth-&gt;image.View();     // the depth aspect
+attachment.imageLayout = depth-&gt;layout;         // where MakeDepthTarget left it</code></pre>
+
+<h2 id="sec4">DescriptorSetLayoutBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/30-descriptors.html">Lesson 30</a> · <code>Descriptors/DescriptorSetLayout.hpp</code></p>
+<p>A descriptor set layout, binding by binding — with the flags a bindless array needs and samplers baked in — and checked before Vulkan sees it: a binding used twice, a variable count not last, update-after-bind without its flag.</p>
+<pre><code>auto materials = DescriptorSetLayoutBuilder()
+    .AddBinding(0u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT)
+    .AddBinding(1u, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT,
+                4096u)                            // an array of 4096 textures
+    .SetBindingFlags(VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+                     VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT)
+    .AddFlags(VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT)
+    .Build(device);</code></pre>
+
+<h2 id="sec5">DescriptorAllocatorBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/30-descriptors.html">Lesson 30</a> · <code>Descriptors/DescriptorSetLayout.hpp</code></p>
+<p>Descriptor pools sized as the program needs — sets per pool, descriptors of each type per set — and a new pool whenever the current one is full, so allocating a set never fails for want of room.</p>
+<pre><code>auto pools = DescriptorAllocatorBuilder()
+    .SetSetsPerPool(64u)
+    .SetDescriptorsPerSet(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1u)
+    .SetDescriptorsPerSet(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4u)
+    .Build(device);
+if (!pools) return pools.GetError();
+auto set = pools-&gt;Allocate(layout);</code></pre>
+
+<h2 id="sec6">DescriptorWriter</h2>
+<p class="catalogue-where"><a href="../lessons/31-descriptor-writes.html">Lesson 31</a> · <code>Descriptors/DescriptorSetLayout.hpp</code></p>
+<p>Fills a set: buffers, images, texel buffers and acceleration structures, into any slot of an array — a whole run of textures is one write — applied in one call, and checkable against the layout before it is.</p>
+<pre><code>DescriptorWriter writer;
+writer.WriteBuffer(0u, cameraBuffer, 0u, sizeof(Camera))
+      .WriteImage(1u, albedo, sampler, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                  17u)                              // slot 17 of the array
+      .Update(device, set);</code></pre>
+
+<h2 id="sec7">SwapchainBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/36-the-swapchain.html">Lesson 36</a> · <code>Presentation/Swapchain.hpp</code></p>
+<p>The swapchain, planned against what the surface offers: present modes in your order with FIFO last, a colour space for HDR, usage beyond drawing. What the surface cannot do is named, and a minimised window is its own error to wait out.</p>
+<pre><code>auto swapchain = SwapchainBuilder()
+    .SetFormat(VK_FORMAT_B8G8R8A8_SRGB)
+    .AddPresentMode(VK_PRESENT_MODE_MAILBOX_KHR)   // FIFO after it, always
+    .SetImageCount(3u)
+    .AddUsage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT)     // for screenshots
+    .Build(device, allocator, surface);
+if (!swapchain &amp;&amp; swapchain.GetError().Code() == ErrorCode::WindowMinimized) {
+    // nothing to draw into: wait until the window has a size, then build again
+}</code></pre>
+
+<h2 id="sec8">FrameRing</h2>
+<p class="catalogue-where"><a href="../lessons/37-frame-pacing.html">Lesson 37</a> · <code>Presentation/FrameRing.hpp</code></p>
+<p>Frames in flight: which slot of per-frame resources a frame uses, and which earlier frame must have finished before its slot can be reused — so the CPU records ahead without overwriting what the GPU is still reading.</p>
+<pre><code>FrameRing ring(2u);                                // two frames in flight
+const uint32_t slot = ring.SlotFor(frame);   // this frame&#x27;s command buffer, fence...
+bool mustWait = false;
+const uint64_t previous = ring.FrameToWaitFor(frame, mustWait);
+// if mustWait: wait for frame `previous` to finish before reusing `slot`</code></pre>
+
+<h2 id="sec9">Captures of any image</h2>
+<p class="catalogue-where"><a href="../lessons/37-frame-pacing.html">Lesson 37</a> · <code>Framework/App.hpp</code></p>
+<p>Any image of a frame written as a PNG beside the frame&#x27;s own capture: a shadow map, a resolved multisampled image, a compute shader&#x27;s output. Floats are clamped, depth becomes grey. The framework writes them; asking is given.</p>
+<pre><code>// In ExecuteIteration, any frame: only the captured frame keeps them.
+// Each made with TRANSFER_SRC usage, one sample: anything else is refused.
+frame.Capture(shadowMap, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &quot;shadow-map&quot;);
+frame.Capture(lit, VK_IMAGE_LAYOUT_GENERAL, &quot;lit&quot;);   // &lt;output folder&gt;/lit.png</code></pre>
+
+<h2 id="sec10">BindlessIndexAllocator</h2>
+<p class="catalogue-where"><a href="../lessons/41-bindless-indexing.html">Lesson 41</a> · <code>Descriptors/BindlessIndex.hpp</code></p>
+<p>Slots in a bindless array: a free index when a texture arrives, and a released one kept back until the frames in flight that might still read it have finished — so no shader reads a slot being reused.</p>
+<pre><code>BindlessIndexAllocator slots(4096u, 2u);           // capacity, frames in flight
+const auto index = slots.Acquire();                // nothing if the array is full
+if (index) {
+    // ... write the texture into slot *index; later, when it is unloaded:
+    if (!slots.Release(*index)) {   // false: it was not in use, the caller&#x27;s bug
+    }                               // given out again two EndFrames from now
+}
+slots.EndFrame();</code></pre>
+
+<h2 id="sec11">BindlessTable</h2>
+<p class="catalogue-where"><a href="../lessons/42-the-bindless-table.html">Lesson 42</a> · <code>Descriptors/BindlessTable.hpp</code></p>
+<p>One descriptor set holding every texture the frame might sample, addressed by index from the shader: add a texture, get its index, pass the index in a push constant or a material.</p>
+<pre><code>auto table = BindlessTable::Create(device, 4096u, 2u);   // 2 frames in flight
+if (!table) return table.GetError();
+auto index = table-&gt;Add(view, sampler);
+// in GLSL: texture(textures[nonuniformEXT(index)], uv)</code></pre>
+
+<h2 id="sec12">PipelineCache</h2>
+<p class="catalogue-where"><a href="../lessons/47-pipeline-caching.html">Lesson 47</a> · <code>Pipelines/Pipeline.hpp</code></p>
+<p>Pipelines compiled once are loaded from a file on the next run. A cache saved by another driver, or missing, is a warning and an empty cache — it only costs time — and the file is judged before a byte of it is trusted.</p>
+<pre><code>auto cache = PipelineCache::FromFile(device, &quot;pipelines.cache&quot;);
+if (!cache) return cache.GetError();
+auto pipeline = GraphicsPipelineBuilder()
+    .AddShader(&quot;shaders/lit.vert&quot;).AddShader(&quot;shaders/lit.frag&quot;)
+    .AddColorAttachment(VK_FORMAT_B8G8R8A8_SRGB)
+    .SetCache(*cache)
+    .Build(device);
+if (!pipeline) return pipeline.GetError();
+return cache-&gt;SaveToFile(&quot;pipelines.cache&quot;);   // at shutdown</code></pre>
+
+<div class="bottom-nav">
+<a href="../practice/frame-debugger.html"><span class="arrow">←</span> Practice: find it in the frame debugger</a>
+<a href="../lessons/55-compute-pipelines.html" class="next">55. Engine: Compute pipelines <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,48 @@
+REVIEW1 of Lesson 102 "Variable rate shading" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce and every count holds (9472 = 256 + 1024 + 8192; 10756 = 1156 + 1408 + 8192; 4352;
+the decoding of 20 as 2 by 1), the spec quotes are exact; but the error bound of Step 2 holds only for colour that
+changes one way, "a picture no better" is false by the page's own numbers, expected.spec points at the wrong step, the
+"not offered" log has no saved run, and one plausible mistake gives the same rates on this frame.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course into /tmp/work-0/rev102/make.out: identical to renders/make.out.
+- Spec 1.3.275: primsrast.adoc:1305-1315 (the decoding, "must not specify a width or height greater than 4"),
+  1325-1330 and the clamp after 1440, shaders.adoc:2307-2308 ("at the center of the fragment area"), limits.adoc
+  3283-3299 (power of two), primsrast.adoc:666-670 (pixel index x % fw: areas laid from the origin).
+- vulkaninfo: llvmpipe, shaderStorageImageExtendedFormats = true, no VK_KHR_fragment_shading_rate extension listed.
+- Vulkan 1.4 requirement: not in the installed 1.3.275 docs; a mirror of the latest spec's Feature Requirements
+  (gpx1000.github.io/Vulkan-Site/spec/latest/chapters/features.html) lists shaderStorageImageExtendedFormats under "If
+  Vulkan 1.4 is supported, the following features must be supported".
+- Python over previous_frame.png (/tmp/work-0/rev102): the frame matches fixit 102a's main.cpp's description pixel for
+  pixel; a rule whose loops stop at 7 (no pair of the last row or column) gives the same code as the lesson's on all 256
+  tiles.
+- Compiled and ran fixits 101a and 102a, broken and fixed: identical to broken.txt / fixed.txt.
+- Screenshots of the five figures of the built page.
+
+1. E lesson.md:54-57 (Step 2), the figures areas (diagrams.py:50) and budget (82), and the answer's comment
+   (shader.comp:30): "A fragment area of size s puts a pixel up to (s - 1) / 2 pixels from where its colour was computed
+   ... a pixel is wrong by at most that distance times the step." The distance is (s - 1) / 2 in each direction; a colour
+   that changes both across and down puts a corner pixel up to (s - 1) / 2 x (step across + step down) off, twice the
+   bound. The budget is right for this frame only because each quadrant changes one way. Fix: say "in each direction",
+   that the two directions add, and that this frame changes one way per quadrant; better, measure a diagonal gradient.
+2. E lesson.md:98 (Step 4) and 191 (Step 8 @why) "for a picture no better": make.out:8 against 35, 3456 against 3024
+   pixels unlike the frame; past the edge, 432 fewer pixels are off by one level; the most is 1 in both and none over the
+   budget. Fix: "no pixel over the budget in either, the most 1 level in both".
+3. E apps/lesson102/expected.spec (gradient and horizontal-stripes "why"): "Emulated (Lesson 102, Step 3)" for the
+   gradient at 4 x 4, up to 3 levels off, and for the 2048 stripes' pixels: both are Step 4's (lesson.md:87-102, make.out
+   11-46); only "at 2 x 2, at most 1" is Step 3's. Fix the step numbers; rerun variants.py.
+4. G lesson.md:49-50 "the app of this lesson asks, and logs 'not offered'": no saved run shows the line (renders has no
+   app.out; Lesson 97 keeps one). Fix: save the reference app's output from a real run and cite it.
+5. G a rule that compares only the pairs of the first seven rows and columns (loops to 7) gives the same 256 codes on
+   this frame (above), so RunApps passes it 5 of 5 and nothing tells the learner. Fix: add it to variants.py and say on
+   the page that RunApps cannot see it, and why the bounds are x + 1 < kTile.
+6. S lesson.md:165 (Step 7 @why) "Vulkan 1.4 requires the feature": cannot be checked against the installed 1.3.275
+   docs; true by the latest specification's Feature Requirements. Say where it was checked.
+7. S lesson.md:209-210 (Step 9) "the rate image is attached to the pass at the device's own texel size": this rate image
+   is one texel per 8 x 8 tile, so it needs shadingRateAttachmentTexelSize 8 by 8, within the device's minimum and
+   maximum (Step 1); a device whose range leaves out 8 needs other tiles. Reword.
+8. S diagrams.py:104-110 (figure grids): the tile positions are drawn from a model (the edge tiles) and only their counts
+   are checked against make.out. Fix: print the rate grids in the measurement and draw from them, or say the positions
+   are inferred.
+9. S lesson.md:33 "shaded once for each 2 by 2 or 4 by 4 block": rates may be 1 by 2, 2 by 1, 2 by 4, 4 by 2 too (Step 1
+   itself decodes 20 as 2 by 1). Fix: "for blocks of up to 4 by 4 pixels, 2 by 2 or 4 by 4 here".

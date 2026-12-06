@@ -1,0 +1,59 @@
+REVIEW1 of Lesson 142 "Russian roulette" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce byte for byte; the reference app passes, and its run.log gives exactly the numbers
+the page states (5.02 and 7.99 rays a path, 10,880,774 rays), but that evidence is not recorded anywhere in the bundle.
+Every derived number checks (0.336, 0.4999997, 5, 4.47, 0.447, 0.112, 0.295, 0.0512, 0.057, 0.278, 0.125, 0.0629, 0.0258,
+0.0047, 34,078,720, 65,536, 0.8^64). The `4096u` why row is wrong about what dividing by 0.2 does; one why row mixes walls
+and bounces; the mask 0x01 row hides that Lesson 135's default 0xFF works too; the unused push constant is not explained.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course in a scratch copy: make.out, words.out, 142-given.png, 142-many.png
+  identical to the bundle's.
+- bash /tmp/bundle/run_reference_apps.sh /home/you/gpud-course 142: all five stages; run.log:
+    rays at most: 34078720
+    band A: 655360 rays, 131072 paths, 5 rays a path
+    band B: 8519680 rays, 131072 paths, 65 rays a path
+    band C: 658595 rays, 131072 paths, 5.024681091308594 rays a path
+    band D: 1047139 rays, 131072 paths, 7.989036560058594 rays a path
+  sum 10,880,774.
+- Arithmetic: 0.1 (1 + .8 + .64 + .512 + .4096) = 0.33616; 0.5 (1 - 0.8^65) = 0.49999974; sqrt(0.8)/0.2 = 4.472;
+  0.1 (1 + .8 + .64 + .512) = 0.2952; band D not divided: 0.2952 + 0.0512 x 0.64/0.36 = 0.3862 (measured 0.3859); wrong way
+  round: 0.2952 + 0.0512 x 0.25 = 0.308 (0.3082); 8 sure: 0.1 x 0.8^8 x 4.47 / 4 = 0.0188 (0.0190); 5.02 x 0.1119^2 =
+  0.0629, 7.99 x 0.0568^2 = 0.0258, 13.00 x 0.0190^2 = 0.0047, 6.00 x 0.0899^2 = 0.0485.
+- Fixit 141a (warm-up) and 142a (own): verify_fixits.sh: both ok; 142a hint 2: 0.125/0.95, 0.9^3 = 0.729: true.
+- Rendered route, walls, roulette, sure, box with playwright and looked at them; box order matches roulette.comp's
+  kFaceNormal and the answer's vertices.
+- Checked: AsInstanceDesc's mask defaults to 0xFF (AccelerationInputs.hpp 105); Lesson 134 has the furnace (Step 3);
+  Lesson 143 is refraction, total internal reflection and caustics; validusage.json has VUID-vkCmdDispatch-None-08114
+  (descriptors statically used must be valid); variants.out matches the Step 5 table.
+
+Findings
+
+1. G  lesson.md 191 ("the frame traced 10,880,774") and 206 ("run.log shows about 5.02 rays a path for band C and 7.99 for
+   band D"): true (run.log above), but no recorded output in renders/ or sim/ holds them. Fix: record the reference app's
+   run.log lines in renders/ (e.g. renders/runlog.out from run_reference_apps.sh) and cite it.
+
+2. E  lesson.md 158 (why `4096u`: "a guard against a path that never ends, as one divided by 0.2 would not").
+   Dividing by 0.2 changes only the throughput: such paths end exactly as often (make.out 25: 5.02 rays a path). A path that
+   never ends needs a survival test that always passes (e.g. comparing with a chance of 1). The sentence also reads as if a
+   0.2 path would not end. Fix: "a guard: if a mistake made every path survive, it would never end and the GPU would hang;
+   with roulette working, a path passes 64 walls only with chance 0.8^64, about 6 in 10 million".
+
+3. S  lesson.md 157 (why "band C from the first wall, band D after 4 sure ones; Step 4: after 1, band D spread 0.0899"):
+   "4 sure ones" counts walls, "after 1" counts bounces (the variant is "1 sure bounce", 6 rays). Fix: "band D after 3 sure
+   bounces, 4 walls; Step 4: after 1 sure bounce, band D spread 0.0899".
+
+4. G  lesson.md 174, 186 (mask 0x01): the instance mask is ANDed with the ray's cull mask; Lesson 135's default 0xFF has the
+   bit 0x01 too and also works. The why row gives no reason to set 0x01 rather than keep the default. Fix: say that the
+   test is (instance mask & 0x01) != 0, that 0xFF passes too, and why the page sets 0x01 (to show which bit the rays use).
+
+5. G  lesson.md 179 ("the push constants 1 and 16"): roulette.comp never reads maxBounces (the README says "maxBounces 1,
+   unused here"); the plan says 64. A learner may push 64 thinking it matters. Fix: say maxBounces is unused by this shader,
+   the bands carry their own limits.
+
+6. S  lesson.md 153 (why "RunApps checks the methods of the stage in shader.comp: a ray query"): unclear. Fix: "RunApps'
+   stage 3 reads shader.comp's SPIR-V and requires a ray query".
+
+7. S  lesson.md 124-126: the change names differ from variants.out's ("the box's instance with mask 0x02" / "the box with
+   mask 0x02"; "the counters not written into the set" / "the counters not bound"; "the box's floor and ceiling swapped" /
+   "the floor and the ceiling swapped in the box"). Fix: rename in variants.py so the cited file and the page agree
+   ("written into the set" is the accurate one: the variant removes WriteBuffer).

@@ -1,0 +1,38 @@
+#version 450
+// The exposure: the scene's light scaled so that its mean (the meter's) lands at mid-grey, then squeezed into 0 to 1 and
+// encoded with the sRGB curve. In the corner, the meter's view: one square a tile, each tile's own mean, exposed alike.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D hdr;
+layout(std430, set = 0, binding = 1) readonly buffer Tiles { float sum[]; } tiles;
+layout(std430, set = 0, binding = 2) readonly buffer Mean { float logMean; } mean;
+layout(set = 0, binding = 3, rgba8) uniform writeonly image2D picture;
+
+const float kKey = 0.18;          // where the mean lands: mid-grey
+const ivec2 kInset = ivec2(400, 400);
+const int   kSquare = 6;          // the inset: 16 x 16 squares of 6 pixels, 96 x 96, framed
+
+vec3 Encode(vec3 l)
+{
+    return mix(1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, l * 12.92, lessThanEqual(l, vec3(0.0031308)));
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const float exposure = kKey / exp(mean.logMean);
+
+    vec3 light = imageLoad(hdr, p).rgb;
+    const ivec2 inInset = p - kInset;
+    if (all(greaterThanEqual(inInset, ivec2(-2))) && all(lessThan(inInset, ivec2(16 * kSquare + 2))))
+    {
+        light = vec3(0.0);   // the frame
+        if (all(greaterThanEqual(inInset, ivec2(0))) && all(lessThan(inInset, ivec2(16 * kSquare))))
+        {
+            const ivec2 tile = inInset / kSquare;
+            light = vec3(exp(tiles.sum[tile.y * 16 + tile.x] / 1024.0));   // the tile's mean luminance, as grey
+        }
+    }
+    const vec3 shown = 1.0 - exp(-exposure * light);
+    imageStore(picture, p, vec4(Encode(shown), 1.0));
+}

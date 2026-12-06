@@ -1,0 +1,20 @@
+Mistake: the move to SHADER_READ_ONLY_OPTIMAL recorded before the sky pass, not after it
+Topic: Lesson 26
+--- a/Source/Starfield.cpp
++++ b/Source/Starfield.cpp
+@@ -150,13 +150,13 @@
+     // Pass 1: the sky, written as a storage image, in GENERAL.
+     const VkImage sky = sky_->Handle();
+     Resources::TransitionImage(cb, sky, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
++    Resources::TransitionImage(cb, sky, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL,
++                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+     skyPipeline_->Bind(cb);
+     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, skyPipeline_->Layout(), 0, 1, &skySet_, 0, nullptr);
+     vkCmdPushConstants(cb, skyPipeline_->Layout(), VK_SHADER_STAGE_COMPUTE_BIT, 0u, sizeof(Settings), &settings);
+     vkCmdDispatch(cb, skyGroups_.x, skyGroups_.y, skyGroups_.z);
+     // Between the passes: the sky's writes done and visible before the glow pass samples it, in the layout it samples in.
+-    Resources::TransitionImage(cb, sky, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL,
+-                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+ 
+     // Pass 2: the glow, sampling the sky through each group's tile, writing the picture in GENERAL.
+     const VkImage picture = picture_->Handle();

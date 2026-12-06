@@ -1,0 +1,94 @@
+REVIEW_C of Lesson 20 "Reading shader assembly" (independent reviewer, 2026-11-11)
+
+SUMMARY: Builds; the answer passes 8 of 8 and branch.frag 6 of 8 as the page says; variants.out re-runs byte-identical;
+every question's answer, tolerance and worked arithmetic is right; the new Step 5 paragraph (a ?: over two expressions
+is a branch, between two values an OpSelect) is true and measured; the spec's changed why line is right. The one
+passing mistake, the size written in, can be caught with a second spec (measured); most of the answer's lines are
+given in GLSL in Steps 7 and 8. 0 E, 3 G, 2 S.
+
+WHAT I RAN (lavapipe; FRG_NO_RECORD=1, nice -n 10, from a scratch folder)
+- ./shadertool.sh --file /tmp/bundle/lessons/20/shaders/step-10.frag --check shader-specs/lesson20.spec --verbose:
+  eight "ok" lines, "8 of 8 passing."
+- ./shadertool.sh --file /tmp/bundle/lessons/20/renders/branch.frag --check shader-specs/lesson20.spec:
+  "FAILED No branch in the SPIR-V / FAILED No merge either / 6 of 8 passing."
+- python3 turn/variants.py /home/you/gpud-course > /tmp/work-0/rvC/20-variants.out: IDENTICAL to turn/variants.out
+  ("the size written in  8 of 8 passing.", "a switch 7 of 8 ... ['No merge either']", "branch.frag, every line that
+  names %38: %38 = OpConstant %6 1 ...").
+- Both page answer blocks against renders/branch.frag and shaders/step-10.frag: IDENTICAL.
+- diff lesson20.spec.preC lesson20.spec: only "The task of Step 9" -> "The task of Step 10" in one why; Step 10 is the
+  task with no branch. Right.
+- lesson.py build to /tmp/work-0/rvC/20.html: built; same as lessons/20-reading-shader-assembly.html but the bottom
+  navigation. Course page at 390 px, every <details> open: scrollWidth 390, no sideways scroll; 1280 px fine. Figures
+  looked at (route, the two listings' figures, checks): words only; the checks figure's six pixels and colours match the
+  spec.
+- tools/check_api_names.py: "mentions flagged: 0".
+- Spec colours recomputed from the formula at pixel centres: (80,50) [64,19,6], (80,150) [192,58,19], (240,50)
+  [19,76,191], (240,150) [6,25,63], (159,100) [128,38,13], (160,100) [13,51,127]: all match.
+- Questions recomputed: 0.5025 x 255 = 128.14; right-half red 12.69; smoothstep(0.49,0.51,0.4984) t = 0.384, blended red
+  83.8 (measured 84); (1 − 0.7525) x 255 = 63.11, swapped 191.9; step(0.2516, 0.5) = 1; make.out 21
+  "OpBranchConditional %32 %33 %46"; %38 = OpConstant %6 1; 160.5/322 = 0.4984, 161.5/322 = 0.5016, 160.5/321 = 0.5000
+  (not < 0.5, so 160 is right at 321): variants.out 800 pixels, columns [160..163] at 322, 0 at 320 and 321.
+- The learner's first shader written as branch.frag's main under the page's given declarations, compiled with
+  glslangValidator -V --target-env vulkan1.3 and spirv-dis --raw-id: its function is identical to make.out 7-43,
+  ids included ("SAME-IDS").
+- A second spec, scratch /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/l20/size.spec
+  (render size 400 200; pixel 199 100 rgb 128 38 13 tol 3; pixel 200 100 rgb 13 51 127 tol 3), every variant:
+    answer 2 of 2 | branch.frag 2 of 2 | the if version 2 of 2 | ternaries 2 of 2 | switch 2 of 2 | factors swapped 2/2
+    the_size_written_in: 1 of 2 ("pixel (199, 100) is rgb(13, 51, 127), expected rgb(128, 38, 13)")
+    soft split 0/2 | step swapped 0/2 | mix swapped 0/2 | mixed by uv.x 0/2 | split along uv.y 1/2
+
+FINDINGS
+
+1. G  "The size written in" passes, and the course's own second-spec practice catches it.
+   Where: Step 8 bullet "The checks draw one size only, 320 by 200, so a size written in goes unseen"; answer bullet "all
+   eight pass, because the checks draw one size only"; notes "one render line per spec, no check possible".
+   Evidence: README.md "a lesson whose mistakes show only on another mesh has a second spec for it" (Lesson 33 does).
+   At 400 by 200, `gl_FragCoord.xy / vec2(320.0, 200.0)` puts the split at pixel 160, so pixel 199 (uv.x 0.499 with the
+   real size, 0.623 with the written one) comes out cool. Measured above: answer 2 of 2, size written in 1 of 2.
+   Proposed shader-specs/lesson20-size.spec:
+     lesson L20 Reading shader assembly, at another size
+     render size 400 200 time 0.0 geometry quad
+     pixel 199 100 rgb 128 38 13 tol 3
+     title At 400 by 200, the last pixel on the left is still warm
+     why Pixel 199's centre is at uv.x = 199.5 / 400 = 0.499. A size written in as 320 by 200 puts it at 0.623, on
+         the right, so it comes out cool.
+     hint uv is gl_FragCoord.xy over pc.u_resolution, the size the picture is drawn at.
+     pixel 200 100 rgb 13 51 127 tol 3
+     title And the first on the right is already cool
+     why Pixel 200's centre is at uv.x = 200.5 / 400 = 0.501.
+     hint uv is gl_FragCoord.xy over pc.u_resolution.
+   (Run in scratch as `lesson T20` so nothing was recorded; the maintainer decides the id.) Counts on the page ("all
+   eight", @tests, route figure) then change. If not adopted, the notes and page should say "this spec draws one size",
+   not that no check is possible.
+
+2. G  Most of the answer's lines are on the page in GLSL, outside the held parts.
+   Where: Step 7 (kept from the old page): "the colour is `vec3(1.0, 0.3, 0.1) * uv.y`; on the right, `vec3(0.1, 0.4,
+   1.0) * (1.0 - uv.y)`, with `uv = gl_FragCoord.xy / pc.u_resolution`" — the answer's lines 1 to 3 nearly verbatim.
+   Step 8's model "t = step(0.5, uv.x)" and "colour = mix(left, right, t)" is the answer's last line, and its table row
+   gives `uv.x < 0.5 ? left : right`, an answer that passes all eight. Part 3 opens "From here this lesson gives no
+   lines". Pilot 09 states its task in numbers and words ("material colour (0.8, 0.3, 0.3) ...") and its model in maths.
+   Fix: Step 7 in words and numbers, as @practice already words it ("(1.0, 0.3, 0.1) times uv.y"); in Step 8 keep the
+   maths with "t = 0 left of the middle, 1 from it on" and "colour = left × (1 − t) + right × t", and name step and mix
+   in the bullets as the functions that do it (the hint already says "the edge comes first"), without the whole call.
+
+3. G  The notes' claim "one render line per spec, no check possible" is contradicted by finding 1 (notes are checked).
+
+4. S  Step 8's last sentence, "Written the same way, your first shader's SPIR-V should match Step 2's listing apart
+   from the ids, which depend on the order the compiler numbered things in": written the same way, the ids are the same
+   too (measured: identical function, ids included). Say "Written the same way, your first shader's SPIR-V matches Step
+   2's listing, ids and all; written another way, the ids differ, because they number things in the order the compiler
+   met them (Going deeper)."
+
+5. S  Step 8's table, "?: over the two expressions themselves" and "switch" rows, "On the course's GPU: not read here":
+   true, but the reader has just been told every row's machine code is read in Steps 4 and 5 ("the machine code is the
+   course's GPU's, read in Steps 4 and 5"). "not read (only their SPIR-V was)" removes the doubt.
+
+Checked and right: all six questions and their tolerances (Q1 128 vs 13, 84; Q2 63 vs 192; Q3 1 vs 0; Q4 46 vs 33, 34;
+Q5 1 vs 0.5, 0; Q6 100 vs 0, 50, 200, 800); every number in the answer's eleven bullets against variants.out; Step 5's
+new text against make.out 1-5 (inline_ternary: OpSelectionMerge 1, OpBranchConditional 1; switch: OpSelectionMerge 1,
+OpSwitch 1; ternary: OpSelect 1) and the GLSL rule (only one of a ?:'s second and third expressions is evaluated);
+the 7 = 1 + 3 + 3 and 17 = 5 + 1 + 2 + 9 counts against make.out 60-84; Lesson 12, Step 7 (mix's formula), Lesson 19,
+Step 3 (4 by 2 blocks), Lesson 14 (times), and Lesson 19's pointer here ("Lesson 20, Step 5 shows when a ?: is not a
+branch": it does). The warm-up shows fixit 18a, whose page's two "Lesson 18, Step 4" references are right (see Lesson
+18's review). Old Part 3's @why facts are all kept (colour as an OpVariable stored on each side, step's order, mix's
+formula, OpSelect between variables, 17 against 7, the size written in).

@@ -1,0 +1,39 @@
+#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+// A machine with 500 GB/s and 20 TFLOP/s. The ridge point is where the two
+// limits cross: below it a kernel is memory-bound, above it compute-bound.
+const float kBandwidthGBs  = 500.0;
+const float kComputeGFLOPs = 20000.0;
+
+// Arithmetic intensity: FLOPs performed per byte moved.
+float Intensity(float flops, float bytes) { return flops / bytes; }
+
+// Achievable throughput at a given intensity, in GFLOP/s.
+float Roofline(float intensity) {
+  return min(kComputeGFLOPs, kBandwidthGBs * intensity);
+}
+
+void main(){
+  if (gl_LocalInvocationID.x != 0u) { return; }
+  uint g = gl_WorkGroupID.x;
+
+  // RED — the ridge point, normalised by 100. 20000/500 = 40 -> 0.4 -> 102.
+  float ridge = kComputeGFLOPs / kBandwidthGBs;
+  float r = ridge / 100.0;
+
+  // GREEN — a copy: 1 add per 8 bytes moved. Intensity 0.125, far below the
+  // ridge, so it is memory-bound and achieves 500 * 0.125 = 62.5 GFLOP/s.
+  // As a fraction of peak compute that is 0.003125 -> 1.
+  float copyAchieved = Roofline(Intensity(1.0, 8.0));
+  float g2 = copyAchieved / kComputeGFLOPs;
+
+  // BLUE — a dense kernel: 200 FLOPs per 8 bytes. Intensity 25, still below
+  // the ridge of 40, so STILL memory-bound. This is the result people find
+  // surprising, and it is why the ridge point is worth computing.
+  float denseAchieved = Roofline(Intensity(200.0, 8.0));
+  float b = denseAchieved / kComputeGFLOPs;
+
+  imageStore(outImage, ivec2(int(g), 0), vec4(r, g2, b, 1.0));
+}

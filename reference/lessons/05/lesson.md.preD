@@ -1,0 +1,1330 @@
+lesson: 5
+title: The log and the instance
+emoji: 🧩
+kind: Engine
+time: about four hours, in two or three sittings. Good places to stop: after Step 10 (versions and plans done), and after Step 15 (the log first works).
+
+# Before you start
+
+@outcome
+Everything an instance needs before it is created: version numbers that compare correctly, a plan of which extensions
+and layers to turn on, the framework's log, and a builder that describes the instance. Lesson 10 adds the call that
+creates it, once errors have somewhere to go.
+
+**Time:** about four hours, in two or three sittings. Good places to stop: after Step 10 (versions and plans done),
+and after Step 15 (the log first works).
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · What apiVersion promises {background}
+
+The first thing a Vulkan program creates is an {{instance|instance|instances|The object that connects a program to the Vulkan loader; everything else is created through it, and it is destroyed last.}}:
+the program's connection to the Vulkan loader, the library that finds the drivers on the machine. Creating it means
+filling in a `VkApplicationInfo`, and one of its fields is a version:
+
+```
+VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+app.apiVersion = VK_API_VERSION_1_3;     // the highest Vulkan this program is written to use
+```
+
+Three different versions meet at this point, and keeping them apart is most of what this step is about:
+
+| Version | Who says it | Where you read it |
+|---|---|---|
+| the loader's | the Vulkan library installed on this machine | `vkEnumerateInstanceVersion`; a 1.0 loader does not have that function at all, and its absence is the answer |
+| `apiVersion` | your program: the highest version it is written to use | the field above |
+| each GPU's | each GPU's driver | its properties, per device (Lesson 10 reads it; Lesson 06 compares it with the lowest version FRG accepts) |
+
+What `apiVersion` does, as the specification (Vulkan-Docs 1.4.357, at `VkApplicationInfo`) says it, paraphrased:
+
+- It must be the highest version of Vulkan the program is designed to use. It is a ceiling you set yourself, not a
+  request.
+- **Vulkan 1.0** implementations were required to refuse any `apiVersion` above 1.0, with
+  `VK_ERROR_INCOMPATIBLE_DRIVER`. Implementations of **1.1 and later must not return that error for any value of
+  `apiVersion`**. (It must still be a real version: `VUID-VkApplicationInfo-apiVersion-04010` says that if
+  `apiVersion` is not 0, it is at least `VK_API_VERSION_1_0`.) So the only machine where asking for too much fails is
+  one whose Vulkan is 1.0.
+- With a GPU, you may use at most the lower of `apiVersion` and that GPU's own version. The specification adds, in a
+  note, that the validation layer checks your calls against exactly that lower version and reports a use of anything
+  newer as an error (the course did not measure this).
+- The patch number in `apiVersion` is ignored when the instance is created.
+
+So FRG asks the loader what it supports, asks for the lower of that and the version it would like (1.4), and
+refuses to start below a floor (1.3), with a message that says why. Lesson 10 writes that negotiation. This lesson
+writes what it needs: version numbers that compare the way Vulkan means them.
+
+## Step 2 · The version word {background}
+
+Vulkan hands every version around as one 32-bit number, four fields packed into it:
+
+@figure word
+
+`VK_MAKE_API_VERSION(variant, major, minor, patch)` packs them, and `ApiVersion` in `frg/include/Devices/ApiVersion.hpp`
+already reads them back out (`Major()`, `Minor()`, `Patch()`, `Variant()`). Two rules decide how to compare:
+
+1. **Only major and minor matter.** 1.3.275 and 1.3.0 are the same Vulkan: the patch number counts revisions of the
+   specification and its headers, not new abilities.
+2. **A non-zero variant is not Vulkan at all.** It marks a different API that shares the encoding (Vulkan SC, for
+   safety-critical systems, uses variant 1). Comparing it with a Vulkan version means nothing, so it is checked first,
+   with `IsVulkan()`, and refused.
+
+## Step 3 · Extensions and layers, planned before creating {background}
+
+Most of Vulkan's newer abilities are {{extensions|extension|extensions|An optional piece of Vulkan, named by a string such as VK_KHR_surface, that a program must ask for by name before using it.}}:
+named pieces a program must ask for by name, such as `VK_KHR_surface` to draw into a window, or `VK_EXT_debug_utils`
+for messages from the validation layer. A {{layer|layer|layers|Code the loader inserts between a program and the driver, such as the validation layer, which checks every call.}}
+is code the loader puts between your program and the driver; the one that matters is the validation layer,
+`VK_LAYER_KHRONOS_validation`, which checks every call you make.
+
+Ask for a name this machine does not have and `vkCreateInstance` fails, with `VK_ERROR_EXTENSION_NOT_PRESENT` or
+`VK_ERROR_LAYER_NOT_PRESENT`, a code that does not say which name. So FRG plans first: it compares what it wants with
+what the loader lists, and only then creates. A plan has four rules, and each is one of the tests:
+
+| Rule | Why |
+|---|---|
+| a **required** name that is missing fails the plan; an **optional** one never does | a window needs `VK_KHR_surface`; a program without the SDK installed has no validation layer and should still run |
+| every missing required name is reported, not just the first | the person reading the error fixes everything at once |
+| a name is enabled once, even if asked for twice | nothing is gained by listing it twice, and what a loader does with a duplicate is not something to depend on |
+| names match exactly, and the enabled list keeps the order they were asked for | the names are case-sensitive, and the same request should always produce the same list, so two runs' logs compare |
+
+## Step 4 · One log for everything {background}
+
+From here on the framework has things to report: the GPU it chose, a fallback it took, a call that failed, a message from
+the validation layer. They all go through one {{log|log|logs,logging,logged|The framework's single way of reporting: a message is built with LogInfo() << ... << End() and handed to every sink.}},
+which works like this:
+
+@figure logflow
+
+A message is written as a stream, and `End()` finishes it:
+
+```
+LogWarning() << LogCategory("Memory") << "Heap " << 0 << " is " << 91 << "% full" << End();
+```
+
+Each message becomes one record: its level, its category, its text, and where in the code it was written. Where it was
+written costs you nothing to type: `LogWarning()` takes a `std::source_location` as a default argument, and C++ fills
+that in with the file, line and function of the call. The record goes to every {{sink|sink|sinks|Where log records go: the console, a file, or a list in memory for tests.}}
+(the console, a file, or a list in memory that tests read), but only if its level is at or above the level set for its
+category. The console and file sinks show each record as one line of the same shape:
+
+@figure columns
+
+## Step 5 · Categories {background}
+
+A category says which part of the framework a message is about, so you can turn one part's messages up without drowning
+in everyone else's. Naming it on every line would be repetitive and easy to get wrong, so a class names it once. Here
+is how `InstanceBuilder` does it, in `Devices/Instance.hpp`:
+
+```
+class InstanceBuilder final
+{
+public:
+    /// The class's log category: every member function's LogCategory() says "Instance".
+    [[nodiscard]] static constexpr Core::LogCategoryName LogCategory() noexcept { return {"Instance"}; }
+    /// Another category, named on the spot.
+    [[nodiscard]] static constexpr Core::LogCategoryName LogCategory(std::string_view other) noexcept { return {other}; }
+```
+
+Two static functions in the class. `LogCategory()` returns the class's category. `LogCategory(std::string_view)`
+returns the one you name on the spot, as in Step 4's `LogCategory("Memory")`. Inside a member function,
+`LogInfo() << LogCategory() << ... << End()` then logs under Instance. Every class in a public header writes the pair
+out like this.
+
+**A `.cpp` file, and the macros.** A `.cpp` file that logs outside any class names its category with a macro,
+`FRG_LOG_CATEGORY_FILE(Name)`, at the top of the file. It declares the same two functions in an unnamed namespace (a
+`namespace { ... }` with no name: what is inside is this file's own, so nothing outside can call it, and its names
+cannot clash with another file's). Its sister, `FRG_LOG_CATEGORY(Name)`, declares them in a class. That is for a
+class declared inside a `.cpp`: no engine class is, today, but this lesson's tests declare one, `Widget`.
+
+(So `LogCategory` exists only where a category is declared, written out or by a macro: there is no
+`FRG::Core::LogCategory` of its own. Code with none, such as the log's own `Log.cpp`, makes the name itself:
+`LogCategoryName{"Validation"}`.) Inside a member function both a class's and a file's are visible. Ordinary C++ name
+lookup finds the class's first, because a name is looked up in the class before the namespace around it. A message
+that streams no category at all is filed under General.
+
+**Where the macros live.** The category macros and the engine's other macros (`FRG_ASSERT` below, Lesson 10's three,
+and `FRG_ENABLE_FLAGS`, which nothing uses today) are in `src/Core/Macros.hpp`, not in `include/`. Every module's
+`Pch.hpp` includes it, so your `.cpp` files have them. An app is built with `include/` only, so it never sees one:
+the course's rule is no macros for users. That is why a public header writes its pair out: an app reads that header.
+An app has a `LogCategory()` too, without writing anything: `App`'s own, which returns the app's name
+([Lesson 37](lesson:37)).
+
+Put `FRG_LOG_CATEGORY` first in the class, before `public:`. The macro opens with `public:`, for its two functions,
+and ends with `private:`, so whatever is declared after it, up to the next `public:`, is private. A member function
+placed there by mistake is refused where it is called: g++ 13.3 says "is private within this context"
+(`renders/compilers.out`; MSVC words it differently; it was not run here).
+
+## Step 6 · Validation messages and bugs {background}
+
+Two more kinds of report need a place.
+
+**Validation messages.** Lesson 10 connects the validation layer's messenger to the log. Each message the messenger
+receives is logged under category Validation (nearly all are the validation layer's, but a driver can send its own
+through the same messenger: [Lesson 79](lesson:79), Step 4, shows lavapipe doing it), and an error is also counted, on
+the thread that made the call. A count per thread lets the call
+that caused an error fail, because the message arrives on the same thread, during the call. Lesson 10 reads the count.
+
+**Bugs.** A failure is something that can happen: a file missing, a GPU without ray tracing. It is returned to the
+caller, who decides (Lesson 10). A bug is something that must never happen, and is the program's own mistake:
+
+@figure bugs
+
+`FRG_ASSERT(condition, message)` reports a bug at its line, as a Critical message, and stops the program there,
+before the damage travels. A test can install a handler instead, which records the assertion and returns, so the test
+can check that the bug was caught.
+
+# Part 2 · Where the code goes
+
+## Step 7 · Four files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/include/Devices/ApiVersion.hpp` | the four `constexpr` functions, below `// YOUR IMPLEMENTATION GOES HERE.`, as in Lesson 01: a `constexpr` function's body must be visible wherever it is called | 8, 9 |
+| `frg/src/Devices/Extensions.cpp` (new) | `PlanExtensions`, `PlanLayers` | 10 |
+| `frg/src/Core/Log.cpp` (new) | the log: everything declared in `Log.hpp` | 11 to 18 |
+| `frg/src/Devices/Instance.cpp` (new) | `LogLevelFor` and the builder's setters | 17, 19, 20 |
+
+Each file goes in its module's folder, named after its header: `frg/src/Core/` for `Core/Log.hpp`, `frg/src/Devices/`
+for `Devices/Extensions.hpp` and `Devices/Instance.hpp`. Each of those folders already holds a `Pch.hpp`: the standard
+library headers that module's code uses, and the engine's macros (Step 5), so no `.cpp` needs a list of its own (if your code needs one it lacks, add it
+there). `TestEngine` compiles every `.cpp` it finds in `frg/src` and its module folders, so making the file is all it
+takes. Every `.cpp` has four parts, in this order (`frg/src/README.md` shows the same):
+
+1. **`#include "Pch.hpp"`**, its own module's.
+2. **Its own header, then the other engine headers whose names it uses.** Which others? The ones that declare what the
+   file calls: when the compiler says it does not know a name, the header that declares it is missing.
+3. **A `using namespace FRG::Other;` line for each other module whose names it uses**, where `Other` is that module's
+   name. Each module is a namespace, named as its folder, so a name from another module needs either its namespace in
+   front of it or this line. Of this lesson's three `.cpp` files, only `Instance.cpp` needs one, `using namespace FRG::Core;`:
+   it uses `LogLevel` and `AssertionFailed` (`Core/Log.hpp`) and `MayRepeatInChain` (`Core/VkNames.hpp`). `Log.cpp` is
+   in Core itself, and `Extensions.cpp` uses only Devices' own names. These lines go in a `.cpp` only, never in a
+   header: there they would reach every file that includes it.
+4. **The definitions, inside the file's own module namespace**: `namespace FRG::Core { ... }` in `Log.cpp`,
+   `namespace FRG::Devices { ... }` in `Extensions.cpp` and `Instance.cpp`. That is the namespace the header declared
+   the names in, so each definition lands on its declaration.
+
+Run `TestEngine.bat 5` (Linux: `./TestEngine.sh 5`) before writing anything. Two tests already pass, because they only
+use what the headers give you; every other test says the first function it is waiting for:
+
+@terminal sim/step-0.txt 3-13
+
+and, after all of them, the count and the checklist, grouped by file. It begins:
+
+@terminal sim/step-0.txt 80-96
+
+The checklist names what the tests call. A few functions are called only by the framework's own code (the `LogMessage`
+constructor, `Enabled`, `Log::Dispatch`, `ConsoleSink::Write` and `FileSink::Write`), so they are not on it; the steps
+below include them. `MemorySink::Write` is on it, right after `MemorySink::Records`, because the tests make a `MemorySink`: the linker then
+reports the class's table of virtual functions (its vtable) missing, and the checklist names the function whose
+definition brings that table with it, `Write`. Further down, in `Log.cpp`'s part, it reads:
+
+@terminal sim/step-0.txt 120-122
+
+# Part 3 · Build it
+
+## Step 8 · FromPacked and WithoutPatch {quick} `[[nodiscard]] static constexpr ApiVersion FromPacked(uint32_t packed) noexcept;   [[nodiscard("returns a modified copy; the original is unchanged")]] constexpr ApiVersion WithoutPatch() const noexcept;`
+
+@job
+Vulkan gives you versions as packed words: the loader's, each GPU's. `FromPacked` wraps one such word in an
+`ApiVersion`, exactly as Vulkan gave it. `WithoutPatch` returns a copy of a version with its patch field cleared and
+every other field as it was, for comparing and reporting. Both go in `frg/include/Devices/ApiVersion.hpp`, below
+`// YOUR IMPLEMENTATION GOES HERE.` (Step 7). Neither can fail.
+
+@idea
+1. **An `ApiVersion` is its packed word, and nothing else.** The private `packed_` (Step 2's figure) holds all four
+   fields, so both functions work on that one word.
+2. **`FromPacked` stores the word unchanged.** It is a member of the class, so it can set the private field of an
+   `ApiVersion` it makes: start from a default one (the default constructor makes 0.0.0), set its word, return it. It
+   is a named static function, not a constructor, because `ApiVersion{x}` with one number would read as "major = x".
+3. **`WithoutPatch` keeps every bit except the patch's.** The patch is the lowest 12 bits. `0xFFF` is twelve 1-bits,
+   so `~0xFFFu` is "every bit except those", and `&` with it keeps only the bits that are 1 in the mask. The trap is
+   clearing too much: the variant lives in the top 3 bits, and it must survive. The mask is an `unsigned` literal, so
+   that `~` flips it as a 32-bit unsigned number.
+4. **`WithoutPatch` wraps the result with `FromPacked`.** It returns a copy and changes nothing: it is `const`, and the
+   `[[nodiscard]]` on its declaration says so if you forget to use the result.
+5. **Both are defined in the header, as Lesson 01's template was** (Step 7: a `constexpr` function's body must be
+   visible wherever it is called). Outside the class each keeps `constexpr` and `noexcept`, and drops `static`.
+
+@plan
+1. In `ApiVersion.hpp`, below the marker line, define `FromPacked` as a member of `ApiVersion` (named with the class's
+   name and two colons), keeping `constexpr` and `noexcept` and leaving out `static`.
+2. In it, make a default `ApiVersion`, set its `packed_` to the word given, and return it.
+3. Define `WithoutPatch` the same way, keeping `constexpr`, `const` and `noexcept`.
+4. In it, return `FromPacked` of this version's word with its low 12 bits cleared: the word ANDed with a mask that has
+   every bit set except those twelve.
+
+@rules
+`FromPacked` keeps every bit of the word | the header: "Wraps a packed word exactly as Vulkan reported it." The test "A version can be taken apart and put back together" packs 1.3.275, wraps the word, and reads major, minor, patch and `IsVulkan()` back.
+`WithoutPatch` clears the low 12 bits, and only those | the test "Clearing the patch field leaves everything else alone" clears 1.3.7 of variant 1 and expects exactly the packed word of 1.3.0 of variant 1: the variant stays.
+outside the class, each definition keeps `constexpr` and `noexcept`, and drops `static` | C++ requires every declaration of a function to agree on `constexpr` and on `noexcept`, and `static` belongs only to the declaration in the class. The compiler refuses each mistake. `static` written again: GCC says `cannot declare member function ... to have static linkage`, Clang `'static' can only be specified inside the class definition`. `constexpr` left out: GCC `differs in 'constexpr' from previous declaration`, Clang `non-constexpr declaration of 'WithoutPatch' follows constexpr declaration`. `noexcept` left out: GCC `has a different exception specifier`, Clang `is missing exception specification 'noexcept'` (GCC 13.3 and Clang 18.1 here, `renders/compilers.out`; MSVC was not checked).
+
+@checks
+
+@hint
+`packed_` is the class's one field, and the header's own constructor shows where each field sits in it. `FromPacked`
+needs a local `ApiVersion` to set; `WithoutPatch` can then be written with `FromPacked`. The mask is an `unsigned`
+literal, `0xFFFu`, so that `~` flips it as a 32-bit unsigned number.
+
+@pseudo
+FromPacked(packed):
+    version = a default ApiVersion                (0.0.0)
+    version.packed_ = packed
+    return version
+
+WithoutPatch():
+    return FromPacked(packed_ AND NOT 0xFFF)      (all but the patch)
+
+@mine
+
+@seen
+
+## Step 9 · Comparing versions {think} `[[nodiscard]] constexpr std::weak_ordering operator<=>(const ApiVersion& other) const noexcept;   constexpr bool operator==(const ApiVersion& other) const noexcept;`
+
+@job
+`operator<=>` orders two versions the way Vulkan means them: by major, then by minor, with patch and variant taking no
+part, and returns a `std::weak_ordering`. `operator==` says whether two versions are the same Vulkan, by the same two
+fields. With `operator<=>` written, C++20 writes `<`, `<=`, `>` and `>=` from it; `operator==` is written separately,
+because the language does not derive `==` from a `<=>` you wrote yourself. Both go in `ApiVersion.hpp`, after Step 8's.
+
+@idea
+1. **Major decides first.** Compare the majors; when they differ, that is the answer: 2.0 is newer than 1.9, whatever
+   the minors say.
+2. **Minor only on a tie.** When the majors are equal, compare the minors: the way a dictionary orders words by their
+   first letter, then by their second. Patch and variant take no part (Step 2's first rule).
+3. **Not the packed word.** It already holds major above minor, which makes it tempting, but patch and variant are in
+   that word too: 1.3.275 would be "newer" than 1.3.0, and a variant-1 version newer than every Vulkan.
+4. **The answer is a `std::weak_ordering`.** Any two versions can be ordered, but two that compare equivalent need not
+   be identical: 1.3.0 and 1.3.275 are equivalent, yet `Patch()` tells them apart. That is what "weak" means
+   (`std::strong_ordering` would promise that equal values can stand in for each other everywhere, which they cannot
+   here). Two `uint32_t`s compared with `<=>` give a `std::strong_ordering`, which converts to `std::weak_ordering` by
+   itself, so it can be returned as it is. An ordering compares with the literal `0`: "the majors differ" is
+   `byMajor != 0`.
+5. **`==` is written by hand, and agrees with `<=>`.** C++20 writes `<`, `<=`, `>` and `>=` from your `<=>`, but not
+   `==` (Going deeper says why). It looks at the same two fields, so `a == b` exactly when `a <=> b` is equivalent.
+
+@figure compare
+
+@plan
+1. Below Step 8's definitions, define the three-way comparison operator of `ApiVersion`, keeping `constexpr`, `const`
+   and `noexcept`; it returns a `std::weak_ordering`.
+2. In it, compare this version's `Major()` with the other's. If they differ, return that result.
+3. Otherwise return the comparison of the two `Minor()` values.
+4. Define the equality operator the same way: true when the majors are equal and the minors are equal.
+
+@rules
+major decides first; minor only when the majors are equal | the header's "What must hold": "Major decides, then Minor when the majors are equal." The test "A version compares by major and minor only" checks 1.3 < 1.4 and 2.0 > 1.9.
+patch and variant take no part, in either operator | the header: "Patch and variant take no part, which a comparison of `packed_` would let them do." The same test checks that 1.3.275 is not greater than 1.3.0, that the two are equivalent through `<=>` and equal through `==`, and that 1.3.0 of variant 1 is not greater than 1.4.
+
+@checks
+
+@hint
+`Major()` and `Minor()` are given. An ordering compares with the literal `0` to say less, equivalent or greater, so
+"the majors differ" is `byMajor != 0`. C++17's `if` with an initialiser keeps the name inside the `if`:
+`if (const std::weak_ordering byMajor = ...; byMajor != 0)`.
+
+@pseudo
+operator<=>(other):
+    byMajor = Major() <=> other.Major()
+    if byMajor != 0 (the majors differ): return byMajor
+    return Minor() <=> other.Minor()
+
+operator==(other):
+    return Major() == other.Major() and Minor() == other.Minor()
+
+@mine
+
+@seen
+
+## Step 10 · Planning extensions and layers {think} `[[nodiscard]] ExtensionPlan PlanExtensions(const std::vector<std::string>& available, const std::vector<std::string>& required, const std::vector<std::string>& optional);   [[nodiscard]] ExtensionPlan PlanLayers(const std::vector<std::string>& available, const std::vector<std::string>& required, const std::vector<std::string>& optional);`
+
+@job
+`PlanExtensions` takes three lists of names: what the loader offers (`available`), what the program cannot run
+without (`required`), and what it would like (`optional`). It returns an `ExtensionPlan`: the names to `enable`, the
+required ones missing (`missingRequired`) and the optional ones missing (`missingOptional`); `Ok()`, given, is true
+when no required name is missing. `PlanLayers` does the same for layers. Both go in the new
+`frg/src/Devices/Extensions.cpp`; nothing here calls Vulkan, and nothing fails: a missing name is an answer, written
+into the plan.
+
+@idea
+1. **One private function plans both.** Extensions and layers follow Step 3's four rules alike, and two copies of the
+   loop would drift apart. So one function in an unnamed namespace does the work (it is this file's own: nothing
+   outside can call it, and its name cannot clash with another file's), and `PlanExtensions` and `PlanLayers` each
+   return what it returns.
+2. **A small helper: does this list hold this name?** `std::find` over a vector, compared with the end. Vectors, not a
+   set: a set would lose the order the names were asked for, and the lists are a few dozen names, so searching them
+   costs nothing.
+3. **The required names first, one at a time.** Each asks two questions, in this order. Has it been planned already
+   (it is in `enable` or `missingRequired`)? Then skip it. Does this machine have it (the loader's list holds it)?
+   Then append it to `enable`, or else to `missingRequired`. Required goes first so that a name asked for both ways is
+   planned as required: if it is missing, that must fail the plan.
+4. **Then the optional names, the same way.** "Planned already" now looks in all three lists, and a missing one goes
+   to `missingOptional`, which never fails the plan: `Ok()` (given) looks only at `missingRequired`.
+5. **No early return.** Every name is planned, so every missing required name is reported, and the person reading the
+   error fixes everything at once. A missing name is an answer, written into the plan, not a failure.
+
+The figure is one name's way through.
+
+@figure plan
+
+@plan
+1. Make `Extensions.cpp` in the Devices module's source folder (Step 7). Inside the module's namespace, in an unnamed namespace, write
+   a helper that says whether a list of names holds a name, with `std::find`.
+2. In the same unnamed namespace, write the planning function. It takes the three lists and starts from an empty
+   `ExtensionPlan`.
+3. For each required name: skip it if the plan's `enable` or `missingRequired` already holds it; otherwise append it
+   to `enable` if the available list holds it, and to `missingRequired` if not.
+4. Then, for each optional name: skip it if any of the plan's three lists already holds it; otherwise append it to
+   `enable` if it is available, and to `missingOptional` if not.
+5. Return the plan. Define `PlanExtensions` and `PlanLayers` to return what the planning function gives for their
+   three lists.
+
+@rules
+a name in both lists is planned as required, and once | the header: "A name in both required and optional is treated as required and appears once." The test "A name is never enabled twice" asks for a name twice as required and once as optional. When the machine has it, the test expects one entry in `enable` and nothing in `missingOptional`; when it does not, exactly `{"X"}` in `missingRequired` and nothing in `missingOptional`.
+a name already planned is skipped: a required name if it is in `enable` or `missingRequired`, an optional name if it is in any of the three | the same test: the same name is enabled once, and reported missing once.
+every missing required name is recorded | the test "Every missing required extension is reported, not just the first" plans three missing names and expects `missingRequired` to hold three and `Ok()` to be false.
+a missing optional name goes to `missingOptional`, and never fails the plan | a program on a machine without the SDK has no validation layer, and should still run. The test "A missing optional extension never fails the plan" asks for one optional name the machine lacks, and expects `Ok()`, an empty `enable` and one name in `missingOptional`.
+only names asked for are enabled | the loader's list is what may be enabled, not what must be. The test "Required extensions that exist are enabled" offers `VK_KHR_surface` and `VK_KHR_xcb_surface`, asks for the first, and expects `Ok()` and exactly one name enabled, `VK_KHR_surface`.
+names match exactly | the header: "Comparison is exact and case sensitive, because Vulkan extension names are." The test "Extension names are matched exactly" asks for `vk_khr_surface` where `VK_KHR_surface` is offered, and expects `Ok()` to be false.
+`enable` keeps the order asked: the required names in their order, then the optional ones in theirs | the header: "Required first in request order, then optional ones that were found." The same request always gives the same list, so two runs' logs compare. The test "The enabled list has a stable, predictable order" offers C, B, A, D, asks for B, A as required and D, C as optional, and expects B, A, D, C.
+layers are planned by the same rules | the header: "Same rules, applied to layer names." The test "Layer planning follows the same rules as extensions" asks for `VK_LAYER_KHRONOS_validation` as optional where it is offered, and expects `Ok()` and one name enabled.
+
+@checks
+
+@hint
+`std::find(names.begin(), names.end(), name) != names.end()` asks whether a vector holds a name; a small
+`Contains(names, name)` helper keeps the conditions short. An `ExtensionPlan` starts with its three vectors empty.
+Decide what "planned already" means for each loop before you write it: each loop looks in the lists that the names
+before it can have gone to, the required loop in two and the optional loop in all three.
+
+@pseudo
+Contains(names, name):                     (unnamed namespace)
+    std::find over names, != end
+
+Plan(available, required, optional):       (unnamed namespace)
+    plan = an empty ExtensionPlan
+    for each name in required:
+        if plan.enable or plan.missingRequired has it: skip it
+        if available has it: append it to plan.enable
+        else:                append it to plan.missingRequired
+    for each name in optional:
+        if plan.enable, plan.missingRequired or
+           plan.missingOptional has it: skip it
+        if available has it: append it to plan.enable
+        else:                append it to plan.missingOptional
+    return plan
+
+PlanExtensions(available, required, optional):
+    return Plan(available, required, optional)
+PlanLayers(available, required, optional):
+    return Plan(available, required, optional)
+
+@mine
+
+@seen
+
+## Step 11 · Level names and the line {think} `std::string_view NameOf(LogLevel level) noexcept;   std::string FormatLogRecord(const LogRecord& record);`
+
+@job
+`NameOf(LogLevel)` returns each level's word: `"DEBUG"`, `"INFO"`, `"WARNING"`, `"ERROR"`, `"CRITICAL"`, `"OFF"`.
+`FormatLogRecord` turns one `LogRecord` into the line every sink shows (Step 4's columns): the time, the level, the
+category and the message's first line, then the file's name and the line number; each further line of the message
+follows on a line of its own. Both go in the new `frg/src/Core/Log.cpp`. Neither touches the log's settings, so the
+tests call them directly, with records they made.
+
+@idea
+1. **One function makes the line, for every sink.** Written once, and callable by the tests with records they made, so
+   every line lines up whoever logged. Step 4's columns figure has the widths.
+2. **The time first, `HH:MM:SS.mmm`, on a 24-hour clock.** The record holds milliseconds since midnight; hours,
+   minutes, seconds and milliseconds come out of that one number by division and `%`. `std::snprintf` writes them into
+   a buffer of 16 characters, given `sizeof` the buffer so it can never write past it (the 12 characters and the
+   terminating zero fit).
+3. **Then the columns: a small helper pads a text with spaces to a width.** The level to 9, the category to 18, the
+   message's first line to 60. The one decision is a text that does not fit: keep it whole, because a cut word can
+   change what a message means, and still add two spaces, so the columns stay apart. A text exactly as wide as its
+   column counts as too wide.
+4. **Then where it was written: the file's name, a colon, the line number.** The compiler gives the full path, which is
+   long and differs between machines, so only the name is kept: `std::filesystem::path`'s `filename()`.
+5. **Then each further line of the message, under the message's column.** A newline and 41 spaces: 12 for the time,
+   2 spaces, 9 for the level and 18 for the category. The location stays on the first line. No newline at the very
+   end: each sink adds its own (Step 13).
+6. **`NameOf(LogLevel)` is a `switch` with a `case` for each of the six values and no `default:`**, and a `return`
+   after it for a value outside the enum. With no `default:`, a compiler can warn when a new level is added and not
+   named: Clang does by default, GCC only with `-Wall`, which `TestEngine` does not pass (Clang 18.1 and GCC 13.3,
+   `renders/compilers.out`). It is declared `noexcept`, and
+   the definition says so too.
+
+@plan
+1. Make `Log.cpp` in the Core module's source folder (Step 7). In an unnamed namespace, write a helper that pads a text with spaces to
+   a width, or, when the text is that wide or wider, returns it whole followed by two spaces.
+2. Write `NameOf` for a `LogLevel`, with `noexcept` as declared: a switch with one case for each of the six values,
+   returning `"DEBUG"`, `"INFO"`, `"WARNING"`, `"ERROR"`, `"CRITICAL"` and `"OFF"`, and no default; after the switch,
+   return `"OFF"`.
+3. In `FormatLogRecord`, write the record's time of day with `std::snprintf` into a buffer of 16 characters: hours,
+   minutes and seconds with two digits each, then a dot and the milliseconds with three.
+4. Find where the message's first line ends: at its first newline, or at its end if it has none.
+5. Build the line: the time, two spaces, the level's name padded to 9, the category padded to 18, the first line padded
+   to 60, the file's name without its folders, a colon, and the line number.
+6. For each further line of the message, add a newline, 41 spaces and that line. Return the result, with no newline
+   after it.
+
+@rules
+the line starts with the time as `HH:MM:SS.mmm`, on a 24-hour clock | the test "Every line has the same shape" makes a record at 12:04:31.207 and expects exactly that.
+then two spaces, then the level padded to 9, the category to 18 and the message's first line to 60 | the same test compares one whole line, character for character, and reads the nine characters from position 14 of a Critical record's line as `CRITICAL` and one space.
+a text as wide as its column or wider is kept whole, followed by two spaces | the test "A long category and a long message keep their words, and still separate" uses a category of exactly 18 characters and a message of exactly 60, as well as longer ones.
+then the file's name without its folders, a colon, and the line number, and nothing after it | the test's record holds `/home/you/frg/src/Devices/Device.cpp` and line 142, and expects the line to end `Device.cpp:142`.
+each further line of the message: a newline, 41 spaces, that line | the test "A message of several lines keeps its later lines under the first" checks the later lines and that the location stays on the first.
+no newline at the end | each sink adds its own; the test compares the line without one.
+`NameOf` gives the words the columns show | the test "Level names read as the columns show them" reads `DEBUG`, `WARNING` and `CRITICAL`.
+
+@checks
+
+@hint
+`std::snprintf(time, sizeof time, "%02u:%02u:%02u.%03u", ...)` writes the time; hours, minutes, seconds and
+milliseconds come out of `millisecondsOfDay` by division and `%`. `std::filesystem::path(record.file).filename()`
+gives the file's name. `std::string_view`'s `find('\n')` finds where a line ends, and `substr` takes the pieces. A
+`Padded(text, width)` helper in an unnamed namespace does all three columns.
+
+@pseudo
+Padded(text, width):                            (unnamed namespace)
+    if text is width long or longer: return text + 2 spaces
+    otherwise: return text + spaces up to width
+
+NameOf(level): a switch, one case per value (six), no default;
+               after it, return "OFF"
+
+FormatLogRecord(record):
+    ms = record.millisecondsOfDay
+    time = "%02u:%02u:%02u.%03u" of ms / 3600000,
+           ms / 60000 % 60, ms / 1000 % 60, ms % 1000
+    first = the message up to its first '\n' (all of it if none)
+    out = time + 2 spaces + Padded(NameOf(level), 9)
+          + Padded(category, 18) + Padded(first, 60)
+          + the file's name only + ":" + the line number
+    for each later line of the message:
+        out += "\n" + 41 spaces + that line
+    return out
+
+@mine
+
+@seen
+
+## Step 12 · The log's shared state {think} `namespace Log { void SetLevel(LogLevel); void SetLevel(std::string_view, LogLevel); LogLevel LevelFor(std::string_view); void AddSink(...); void ClearSinks(); void Dispatch(const LogRecord&); void Reset(); }`
+
+@job
+The levels and the list of sinks belong to the whole program, and any thread may log at any moment. Write the one
+place they live, and the `Log::` functions that use it: `SetLevel` (the default level, or one category's), `LevelFor`
+(the level in force for a category), `AddSink`, `ClearSinks`, `Dispatch` (hand a finished record to every sink), and
+`Reset` (everything back to the start, for tests). All in `Log.cpp`. None returns an error.
+
+@idea
+1. **One place for the settings and the sinks.** A struct in an unnamed namespace: a `std::mutex`, the default level
+   (Info: Debug is hidden until asked for), the per-category levels, and the list of sinks.
+2. **Made on first use.** A `static` object inside a function: C++ makes it the first time the function runs, and
+   guarantees that only one thread makes it, whichever logs first. A global made at start-up could be used, by another
+   file's start-up code, before it existed.
+3. **Every function locks, does its one thing, and unlocks.** Any thread may log, set a level or add a sink at any
+   moment. A `std::lock_guard` at the top of each function releases the lock however the function leaves.
+4. **`Dispatch` writes to the sinks with the lock held.** That is the point of it: one thread's line never lands in the
+   middle of another's, and no sink is written by two threads at once, so a console or file sink needs no lock of its
+   own. Logging is not where the time goes. With no sink added, it writes to a console sink (Step 13's), so a program
+   that never set the log up still sees its messages.
+5. **`LevelFor`: the category's own level, or the default.** A category's level wins for it. The per-category levels
+   are a `std::map<std::string, LogLevel, std::less<>>`: `std::less<>` lets `find` take the `std::string_view` it is
+   given, without making a `std::string` first.
+6. **`Reset`, for tests.** Info, no category levels, no sinks: every test that logs starts from it and ends with it,
+   so one test's settings never leak into the next.
+7. **Defined by their qualified names**, `Log::SetLevel` and so on, outside any `namespace Log`: a typo in a name is
+   then an error, not a new function nobody calls.
+
+@plan
+1. In `Log.cpp`'s unnamed namespace, define a struct holding a `std::mutex`, the default level starting at Info, a map
+   from category name to level ordered with `std::less<>`, and a vector of shared pointers to sinks; and a function
+   that returns the one `static` instance of it, made inside the function.
+2. Define each `Log::` function by its qualified name, each taking the lock first (`SetLevel` with only a level is
+   declared `noexcept`, and its definition says so too). `SetLevel` with a level sets the
+   default; `SetLevel` with a category and a level sets that category's; `LevelFor` returns the category's level if it
+   has one, and the default if not; `AddSink` appends the sink; `ClearSinks` empties the list.
+3. `Dispatch`: with the lock held, if there is no sink, write the record with a `static` `ConsoleSink`; otherwise give
+   it to each sink in turn.
+4. `Reset`: the default back to Info, no category levels, and no sinks.
+
+@rules
+`Dispatch` writes to the sinks with the mutex held | a line from one thread never lands in the middle of another's. The test "Messages from many threads arrive whole" runs eight threads of 250 messages each through a sink that notices two threads inside it, and expects 2000 writes and no overlap. That every other `Log::` function holds the mutex too is checked only by reading it: no test makes them race.
+`AddSink` appends, every sink added receives every record, and `ClearSinks` removes them all | a file and a window can both log at once. The test "Every sink receives every message; clearing leaves the console" adds two memory sinks and expects one record in each; after `ClearSinks`, the next message reaches standard error and neither memory sink.
+with no sink added, `Dispatch` writes to a console sink | a program that never set the log up still sees its messages; the same test clears the sinks and reads standard error.
+`LevelFor(category)` is that category's own level if it has one, the default otherwise | the test "Messages below the level in force are dropped" sets the default to Warning and Memory to Debug, and reads both back.
+`Reset` puts back Info, no category levels and no sinks | every log test starts from `Reset` and ends with it. A `Reset` that left Debug in place fails "Messages below the level in force are dropped"; one that kept the sinks fails "A file sink writes the formatted lines". That the default is Info before any `Reset` is checked only by reading it: every test resets first.
+
+@checks Step 15 is the last thing those tests wait for, not the only one: they need Steps 13 and 14 as well, as
+What you see now says.
+
+@hint
+`std::lock_guard lock(State().mutex);` at the top of each function. Setting a category's level can use the map's
+`operator[]` with a `std::string` made from the [[view]]; reading it uses `find`, then the default if it is not there. The
+console sink can be a `static ConsoleSink` inside `Dispatch`. `SetLevel(LogLevel)` is declared `noexcept`, so its
+definition says so too.
+
+@pseudo
+LogState:                                       (unnamed namespace)
+    a std::mutex
+    level = Info
+    perCategory: a map from string to LogLevel, with std::less<>
+    sinks: a vector of shared_ptr<LogSink>
+State(): return a static LogState made inside it
+
+each Log:: function locks State().mutex, then:
+    SetLevel(level):           the default level = level
+    SetLevel(category, level): perCategory[category] = level
+    LevelFor(category):        perCategory's entry, else the default
+    AddSink(sink):             append it
+    ClearSinks():              empty the list
+    Dispatch(record):
+        no sinks: a static ConsoleSink writes it
+        else:     each sink writes it, in turn
+    Reset():                   Info, no category levels, no sinks
+
+@mine
+
+@seen Nothing new passes yet: every log test still waiting writes a message, which needs Steps 13 to 15 as well.
+
+## Step 13 · Sinks {quick} `ConsoleSink::Write, FileSink(path), ~FileSink(), FileSink::IsOpen, FileSink::Write, MemorySink::Write, Records, Clear`
+
+@job
+A sink is a class with one virtual function, `Write(const LogRecord&)`, which `Dispatch` calls; three are declared in
+`Log.hpp`, and you write them in `Log.cpp`. `ConsoleSink` writes each record's formatted line to standard error. `FileSink`
+opens a file once, when it is made, adds each formatted line to it, and says with `IsOpen` whether the file opened.
+`MemorySink` keeps every record, for a test to read with `Records` and empty with `Clear`. A file that cannot be
+opened is not an error: that sink writes nothing, and `IsOpen` says so.
+
+@idea
+1. **A sink is one virtual function, `Write(const LogRecord&)`**, which `Dispatch` (Step 12) calls. Three are declared
+   in `Log.hpp`; each is a few lines, and the decisions are about losing nothing.
+2. **The console writes to standard error.** As first opened, standard error is not fully buffered (the C standard says
+   so; with glibc on this machine it is not buffered at all:
+   `renders/compilers.out`), so a finished line is out even if the program crashes right after, and
+   it stays apart from a program's real output. One `std::fputs` of the formatted line (Step 11) and a newline.
+3. **The file sink opens its file once, for appending, and [[flushes]] every line.** Appending, so each run adds to the
+   file instead of wiping it. [[Flushing]], because the last lines before a crash are the ones you need, and an unflushed
+   buffer dies with the program. A file that cannot be opened is not an error: the sink writes nothing, and `IsOpen`
+   says so.
+4. **Its stream lives behind a pointer.** `FileSink` holds a `std::unique_ptr` to a `State` struct it only declares;
+   `Log.cpp` defines it, holding the `std::ofstream`. So `Log.hpp` need not include `<fstream>`, and every file that
+   includes the log stays as quick to compile. For the same reason `~FileSink` is defined in `Log.cpp`, as the
+   default: `std::unique_ptr<State>` must see the whole `State` to destroy it, and only this file does.
+5. **The memory sink keeps every record, under its own lock**, for a test to read with `Records` (a copy, so a test can
+   read while other threads still log) and empty with `Clear`.
+
+@plan
+1. `ConsoleSink::Write`: write the formatted line and one newline to standard error with `std::fputs`.
+2. In `Log.cpp`, define `FileSink::State` as a struct holding a `std::ofstream`. The `FileSink` constructor makes one
+   with `std::make_unique` and opens its stream at the path given, for appending (`std::ios::app`). Define the
+   destructor here, as the default.
+3. `IsOpen`, with `const` and `noexcept` as declared: true when the state exists and its stream is open. `Write`:
+   only when open, write the formatted line, a newline, and then [[flush]].
+4. `MemorySink`: `Write` appends the record, `Records` (declared `const`) returns a copy of the list, and `Clear`
+   empties it, each holding the sink's own `mutex_`.
+
+@rules
+`ConsoleSink` writes the formatted line and one newline to `stderr` | the test "Every sink receives every message; clearing leaves the console" captures standard error and expects the line and exactly one newline.
+`FileSink` opens its file for appending (`std::ios::app`) | the test "A file sink writes the formatted lines" makes a second sink on the same file and expects both lines, two newlines in all.
+`FileSink::Write` writes the formatted line, `'\n'`, and then [[flushes]] | the same test reads the file while the sink still holds it open, and expects the level `"ERROR"` and the category `"Files"` in their columns, the text `"written"`, and a final newline.
+a `FileSink` whose file did not open writes nothing, and `IsOpen` is false | the same test makes one in a folder that does not exist.
+`Clear` empties that sink's list, and only that sink's | tests empty a sink between checks; the test "Every sink receives every message; clearing leaves the console" clears one of two sinks and expects it empty and the other still holding its record.
+`MemorySink`'s `Write`, `Records` and `Clear` each hold its own `mutex_` | a test can read the list while other threads are still logging. Checked only by reading it: `Dispatch` already holds the log's lock while it writes, and no test reads a `MemorySink` while threads write to it.
+
+@checks They need Step 14 as well: a message has to be written before a sink can receive it.
+
+@hint
+`std::fputs(text.c_str(), stderr)` writes a string. The constructor makes the `State` with `std::make_unique<State>()`
+and opens `state_->out` with `std::ios::app`; the answer's `IsOpen` also checks
+that `state_` is set before using it, which costs nothing. `std::flush` [[flushes]] a
+stream. A `Records` that returns the vector by value makes the copy. Repeat each declaration's qualifiers: `IsOpen`
+is `const noexcept`, `Records` is `const`.
+
+@pseudo
+ConsoleSink::Write(record):
+    fputs(FormatLogRecord(record) + "\n", stderr)
+
+FileSink::State:  holds an ofstream, out
+FileSink(path):   state_ = make_unique<State>()
+                  open state_->out at path, for appending
+~FileSink():      = default, here, where State is whole
+IsOpen():         state_ is set and out is open
+Write(record):    if IsOpen(): out << the formatted line << '\n'
+                               << flush
+
+MemorySink, each under mutex_:
+    Write(record): append record
+    Records():     return a copy of the list
+    Clear():       empty the list
+
+@mine
+
+@seen Nothing new yet: a message still has to be written (Step 14) and to carry text (Step 15).
+
+## Step 14 · A message: begin, decide, end {think} `LogMessage(LogLevel level, std::source_location where);   ~LogMessage();   bool Enabled() const;   LogMessage& operator<<(LogCategoryName category);   LogMessage& operator<<(LogEnd);   LogDebug() ... LogCritical()`
+
+@job
+`LogInfo()` makes a `LogMessage`, each `<<` adds to it, and `<< End()` writes it: one object, living for one
+statement. The constructor fills in the record's level, the file, line and function from the `std::source_location`
+it is given, and the time; `operator<<(LogCategoryName)` sets the category. `operator<<(LogEnd)` decides whether the
+message is written, and hands it to `Log::Dispatch`; the destructor does the same for a message whose `End()` was
+forgotten. `Enabled()` says whether the message's level is at or above its category's. `LogDebug()` to
+`LogCritical()` each make one at their own level; all of it goes in `Log.cpp`.
+
+@idea
+1. **The constructor fills in the record.** The level; the file, line and function from the `std::source_location`
+   it is given; and the time. `std::source_location::current()`, the default argument of `LogInfo()` and its
+   siblings, is filled in at the call, so the record names the line where `LogInfo()` was written, not this function's.
+2. **The time is local time since midnight, in milliseconds.** `std::chrono::system_clock::now()` and `to_time_t` give
+   now; `localtime_r` (Linux) or `localtime_s` (Windows) turns it into hours, minutes and seconds, and the milliseconds
+   since the epoch `% 1000` add the rest. Plain `localtime` returns a pointer to a buffer that the C library may share
+   between threads; these two write into yours. (No test reads a live message's time: checked only by reading it.)
+3. **Streaming a category sets the record's category.** It may come anywhere in the message.
+4. **Nothing is decided until `End`.** Only then is it certain which category, and so which level, applies. A message
+   that streamed no category is filed under General. `Enabled()` asks `Log::LevelFor` (Step 12) for the level in force
+   for that category, and the message is written when its own level is at or above it; `Off`, as the message's level
+   or the category's, means never. Written means handed to `Log::Dispatch` (Step 12).
+5. **`End` takes effect once.** A flag remembers that the message was written, so `End()` streamed twice writes once.
+6. **The destructor streams `End()` itself**, so a message whose `End()` was forgotten is written when the statement
+   ends, instead of vanishing. It does it inside a `try` that catches everything: a destructor is `noexcept`
+   by default ([Lesson 01](lesson:1), Step 5), so an exception leaving it would end the program; writing to a sink could
+   throw, and losing one line is better than ending the program.
+7. **`LogDebug()` to `LogCritical()` each return a temporary**, made with their own level. `LogMessage` cannot be copied
+   or moved (its copy constructor is deleted, so it has no move constructor either). A temporary returned directly is
+   built in the caller's place (C++17 guarantees it), so nothing is copied; a named local returned would not compile.
+
+The figure is the life of one message.
+
+@figure message
+
+@plan
+**First half: the record.** Nothing is decided yet; the message only collects.
+
+1. In `Log.cpp`'s unnamed namespace, write a helper that gives the local time of day in milliseconds: now from
+   `std::chrono::system_clock`, turned into local hours, minutes and seconds with `localtime_s` on Windows and
+   `localtime_r` elsewhere (chosen by whether `_WIN32` is defined), plus the milliseconds of the current second.
+2. The `LogMessage` constructor: set the record's level; its file, line and function from the source location given;
+   and its time from the helper.
+3. Streaming a `LogCategoryName`: set the record's category to its name, remember that a category was set, and return
+   the message.
+
+**Second half: deciding and ending.**
+
+4. `Enabled()`, declared `const`: ask `Log::LevelFor` for the level in force for the message's category, or for `"General"` if none was
+   set. Return true only when neither level is Off and the message's level is at or above that one.
+5. Streaming `End()`: if the message was written already, return it. Otherwise mark it written, file it under
+   `"General"` if no category was set, and, if `Enabled()`, hand the record to `Log::Dispatch`. Return the message.
+6. The destructor: stream `End()`, inside a `try` that catches every exception and does nothing with it.
+7. `LogDebug()` to `LogCritical()`: each returns a `LogMessage` made with its own level and the location given.
+
+@rules
+== The record
+the record's file, line and function come from the location given | the test "Where a message was written is captured without being typed" compares the line with its own `__LINE__`, looks for `Test05Log.cpp` in the file, and expects a function name that is not empty.
+streaming a `LogCategoryName` sets the record's category to its name | the tests stream `LogCategory("Memory")`, a class's `LogCategory()`, a class's `LogCategory("Assets")` and a file's `LogCategory()`, and expect `"Memory"`, `"Widget"`, `"Assets"` and `"LogTests"`.
+== Deciding and ending
+a message that streamed no category is filed under `"General"` | the test "Outside a class, the file's category applies; with none named, General" logs one with none and expects `"General"`.
+a message is written only when its level is at or above `Log::LevelFor(its category)` | the test "Messages below the level in force are dropped" hides Debug by default, hides Info once the default is Warning, shows Debug for a category set to Debug, and still shows an Error. The two `Off` cases are checked only by reading them: no test logs at `Off` or sets it.
+`End()` writes at most once, and the destructor writes a message whose `End()` was forgotten | the test "End writes once; a forgotten End still writes" streams `End() << End()` and expects that message once, and forgets one `End()` and expects that message too.
+`LogDebug()` to `LogCritical()` each make a message of their own level | the test "A message reaches the sinks with its level, category and text" checks that Warning, Critical and Error each arrive as themselves.
+
+@checks
+
+@hint
+`std::chrono::system_clock::now()` and `to_time_t` give the time; a `std::tm`'s `tm_hour`, `tm_min` and `tm_sec`, and
+the milliseconds since the epoch `% 1000`, make the number. `#ifdef _WIN32` chooses between `localtime_s(&tm, &t)` and
+`localtime_r(&t, &tm)`: the two take their arguments in opposite orders. The members to use are `record_`,
+`categorySet_` and `written_`.
+
+@pseudo
+MillisecondsOfDayNow():                         (unnamed namespace)
+    now = system_clock::now();  t = to_time_t(now)
+    local = t as local time: localtime_s on Windows,
+            localtime_r elsewhere
+    ms = the milliseconds since the epoch, % 1000
+    return ((hour * 60 + minute) * 60 + second) * 1000 + ms
+
+LogMessage(level, where):
+    record_: level, where.file_name(), where.line(),
+             where.function_name(), MillisecondsOfDayNow()
+
+~LogMessage(): try: stream End(); on any exception: nothing
+
+Enabled():
+    needed = Log::LevelFor(the category, or "General" if none set)
+    return level is not Off and needed is not Off
+           and level >= needed
+
+operator<<(category):
+    record_.category = category.name; categorySet_ = true
+    return *this
+
+operator<<(LogEnd):
+    if written_: return *this
+    written_ = true
+    if no category was set: the category is "General"
+    if Enabled(): Log::Dispatch(record_)
+    return *this
+
+LogDebug(where) ... LogCritical(where):
+    return LogMessage(that level, where)
+
+@mine
+
+@seen Still nothing new: the tests' messages carry text, which is the next step.
+
+## Step 15 · Streaming text and numbers {quick} `operator<<(std::string_view), (const char*), (char), (bool), (long long), (unsigned long long), (double), (float), (const std::filesystem::path&)`
+
+@job
+Nine `operator<<` overloads, each appending a value's text to the message and returning the message, so that the next
+`<<` continues it: `std::string_view`, `const char*`, `char`, `bool`, `long long`, `unsigned long long`, `double`,
+`float` and `const std::filesystem::path&`. The header already writes `std::string`, `int`, `long`, `unsigned` and
+`unsigned long` in terms of these, so these nine cover every type the framework streams. All in `Log.cpp`; with them, the
+messages the tests write have their text, and a message goes from `LogInfo()` to every sink.
+
+@idea
+1. **One overload does the real appending: the `std::string_view` one.** It appends the text to the message.
+2. **`const char*` and `bool` turn their value into text and pass it on.** A null `const char*` becomes `(null)`:
+   turning a null `const char*` into a string is undefined behaviour, and a log must never be the thing that crashes.
+   `bool` becomes `true` or `false`. `char` appends its one character.
+3. **Numbers with `std::to_chars`, and no precision.** Without a precision it gives the shortest text that reads back
+   as exactly the same number: `0.1` as "0.1", `3.0` as "3". It also ignores the locale, so a German machine does not
+   write "0,1". It writes into a small buffer of yours and returns where it stopped (its result's `.ptr`): 32
+   characters hold any 64-bit integer, and 64 are plenty for a `double`.
+4. **A `float` has an overload of its own, and is converted as a `float`.** Its shortest text is often shorter than the
+   same value's as a `double`: `0.1f` gives "0.1", but the same value as a `double` gives "0.10000000149011612". (For
+   `0.5f` the two agree; GCC 13.3's library, `renders/compilers.out`.)
+5. **A path streams as `generic_string()`**: forward slashes on every system, so paths in logs read the same on Windows
+   and Linux.
+6. **Each returns the message**, so the next `<<` continues it. The header already writes `std::string`, `int`,
+   `long`, `unsigned` and `unsigned long` in terms of these nine.
+
+@plan
+1. The `std::string_view` overload appends the text to the record's message, and returns the message.
+2. The overload for a C string, a pointer to `char`, streams the text, or `"(null)"` when the pointer is null. The `bool` overload streams
+   `"true"` or `"false"`. The `char` overload appends the character.
+3. The four number overloads (the 64-bit signed and unsigned integers, `double` and `float`) each convert the value
+   with `std::to_chars` into a small character buffer, with no precision given, and append the characters from the
+   buffer's start to where the conversion stopped.
+4. The path overload streams the path's `generic_string()`.
+5. Each returns the message.
+
+@rules
+a null `const char*` streams `(null)` | the test "Any string type streams" streams one, and expects `literal view string char* (null)` from its line.
+`bool` streams `true` or `false`; `char` appends one character | the test "Numbers and booleans stream as they read" streams both, with `' '` between the values.
+numbers are written with `std::to_chars`, with no precision | the same test expects `-42 18446744073709551615 7 0.1 0.1 3 true false`.
+a `float` is converted as a `float`, in an overload of its own | the same test streams `0.1f`, and expects "0.1".
+a path streams as `generic_string()` | the test "A path streams in full, with forward slashes" expects `apps/demo/shaders/lit.frag`. On Linux a path's `string()` gives the same text, so here that half is checked only by reading it: the difference shows only on Windows, which was not run.
+
+@checks
+
+@hint
+`std::to_chars(first, last, value)` returns a result whose `.ptr` points one past the last character it wrote; append
+from the buffer's start to there. 32 characters hold any 64-bit integer, and 64 are plenty for a `double`.
+`record_.message` is the text so far.
+
+@pseudo
+operator<<(string_view text): append text to record_.message
+operator<<(const char* text): stream text, or "(null)" if it is null
+operator<<(char c):           append c
+operator<<(bool value):       stream "true" or "false"
+long long, unsigned long long, double, float (value):
+    buffer = a small char array
+    end = std::to_chars(buffer's start, buffer's end, value).ptr
+    append the characters from buffer's start up to end
+operator<<(path):             stream path.generic_string()
+each returns *this
+
+@mine
+
+@seen A message now goes from `LogInfo()` to every sink: twelve tests pass at once.
+
+## Step 16 · Streaming Vulkan values {quick} `operator<<(VkResult), (VkFormat), (VkPresentModeKHR), (VkExtent2D)`
+
+@job
+Four more overloads, in `Log.cpp`, so a message can stream Vulkan's values as words: `VkResult`, `VkFormat` and
+`VkPresentModeKHR` by name, and `VkExtent2D` as `width x height`. `VK_ERROR_DEVICE_LOST` is much easier to read in a
+log than `-4`. `frg/include/Core/VkNames.hpp` (given) has a `NameOf` for each of the three enums that returns the name,
+or an empty string for a value it does not know.
+
+@idea
+1. **Ask the table first.** `frg/include/Core/VkNames.hpp` (given) has a `NameOf` for each of the three enums: it
+   returns the value's name, or an empty string for a value it does not know. `VK_ERROR_DEVICE_LOST` is much easier to
+   read in a log than `-4`.
+2. **No name: the type's name and the number**, as `VkFormat(123456)`, so the line still says what it was. A newer
+   driver can return a value this table has never heard of.
+3. **The trap is streaming that number.** The value is still the enum, and `<<` with the enum picks this very function
+   again (an exact match beats converting the enum to a number), which would call itself until the stack ran out. A
+   `static_cast<long long>` picks Step 15's integer overload.
+4. **An extent streams width, `" x "`, height**, with Step 15's number overload doing the numbers.
+
+@plan
+1. For each of `VkResult`, `VkFormat` and `VkPresentModeKHR`: ask `NameOf` for the value's name, and if it is not
+   empty, stream it.
+2. Otherwise stream the type's own name and an opening bracket (`"VkFormat("` for a format), then the value cast to a
+   64-bit signed integer, then a closing bracket.
+3. For a `VkExtent2D`, stream its width, `" x "` and its height.
+4. Each returns the message.
+
+@rules
+a value with a name streams the name | the test "Vulkan values stream by name" streams `VK_ERROR_DEVICE_LOST`, `VK_FORMAT_B8G8R8A8_SRGB` and `VK_PRESENT_MODE_FIFO_KHR` and expects their names.
+a value without a name streams the type's name, `(`, the number, `)` | the same test expects `VkFormat(123456)`.
+an extent streams `width`, `" x "`, `height` | the same test expects `1920 x 1080`.
+
+@checks
+
+@hint
+`NameOf(value)` returns a `std::string_view`, and `.empty()` asks whether it found a name. Each enum's overload can be
+one `return` with `?:`, both sides streaming into `*this`.
+
+@pseudo
+operator<<(VkResult value), and the same for VkFormat and
+VkPresentModeKHR:
+    name = NameOf(value)
+    if name is empty:
+        stream "VkResult(" (the type's own name), then
+        static_cast<long long>(value), then ')'
+    else: stream name
+operator<<(VkExtent2D extent):
+    stream extent.width, " x ", extent.height
+each returns *this
+
+@mine
+
+@seen
+
+## Step 17 · Validation messages {quick} `void LogValidationMessage(LogLevel level, std::string_view message, std::source_location where = std::source_location::current());   uint64_t ValidationErrorsOnThisThread() noexcept;   std::string LastValidationErrorOnThisThread();   LogLevel LogLevelFor(MessageSeverity severity) noexcept;`
+
+@job
+`LogValidationMessage` is what Lesson 10's messenger calls for each message it receives, nearly always the validation
+layer's (Step 6): it logs the
+message at the level and place it is given, in the category Validation, and, when the message is an error, counts it
+on the calling thread and keeps its text. `ValidationErrorsOnThisThread` and `LastValidationErrorOnThisThread` read the
+count and the text back. Those three go in `Log.cpp`. `LogLevelFor(MessageSeverity)` turns the messenger's severity
+into a log level; it goes in the new `frg/src/Devices/Instance.cpp`.
+
+@idea
+1. **The messenger's messages are logged like any other, in a category of their own, Validation**, so they are told
+   apart from the framework's own (nearly all are the validation layer's; a driver's own land there too, Step 6). `LogCategory` exists only where a category is declared (Step 5), and `Log.cpp` declares none, so
+   the log's own file makes the name itself: `LogCategoryName{"Validation"}`.
+2. **At the level and the place it is given.** The level comes from the caller, so none of `LogInfo()` and its siblings
+   fits; `LogMessage(level, where)` (Step 14) takes any level.
+3. **An error is counted, and its text kept.** Error and Critical are counted; Warning and below are not, because
+   warnings are advice and Lesson 10 fails a call only for an error it caused. Off is not counted either (no test logs
+   at Off: checked only by reading it).
+4. **One count per thread.** The validation layer reports an error on the thread whose call caused it, during that call
+   (Step 6), so a count kept per thread can tell that call it caused one. `thread_local` in front of a variable gives
+   each thread its own copy of it.
+5. **`LogLevelFor` turns the messenger's severity into a log level**, so a layer error is logged as an error, and
+   counted. It is in `Instance.cpp`: `MessageSeverity` is the instance's type (`Instance.hpp`), and the log knows
+   nothing of Vulkan's messenger. Like `NameOf(LogLevel)` (Step 11), it is a `switch` with a `return` after it.
+
+@plan
+1. In `Log.cpp`'s unnamed namespace, declare a `thread_local` count, a 64-bit unsigned integer starting at 0, and a
+   `thread_local` string for the last error's text.
+2. `LogValidationMessage`: make a `LogMessage` with the level and location given, and stream a `LogCategoryName`
+   named `"Validation"`, the message, and `End()`.
+3. Then, if the level is Error or above and is not Off, add one to the count and keep the message's text.
+4. `ValidationErrorsOnThisThread`, declared `noexcept`, returns the count; `LastValidationErrorOnThisThread` returns
+   the text.
+5. Make `Instance.cpp` in the Devices module's source folder (Step 7). `LogLevelFor`, declared `noexcept`: a switch taking Verbose to Debug, Info to Info,
+   Warning to Warning and Error to Error, with Error returned after it.
+
+@rules
+the message is logged at the level and place given, in the category `Validation` | the messenger's messages are told apart from the framework's by their category; the test "Validation messages are logged, and errors counted on their thread" reads the category and the level of an error.
+Error and Critical are counted, and their text kept; Warning and below are not | the same test logs a warning, an error, a later warning and a critical message, and expects a count of 2, the error's text kept across the later warning, and then the critical message's.
+the count and the text are `thread_local` | each thread has its own count, so the count belongs to the call that caused the error. The same test's second thread sees its own count go up by one, and the first thread's stays where it was.
+`LogLevelFor` maps Verbose to Debug, Info to Info, Warning to Warning and Error to Error | the test "Validation messages are logged at the matching level" checks all four.
+
+@checks
+
+@hint
+`thread_local` in front of a variable's type gives each thread its own; put the two in an unnamed namespace in
+`Log.cpp`. `LogLevelFor` is a `switch`, with a `return` after it for a value outside the enum, as `NameOf(LogLevel)`
+has (Step 11).
+
+@pseudo
+thread_local count = 0, lastError = ""          (unnamed namespace)
+
+LogValidationMessage(level, message, where):
+    LogMessage(level, where) << LogCategoryName{"Validation"}
+                             << message << End()
+    if level >= Error and level is not Off:
+        count += 1;  lastError = message
+
+ValidationErrorsOnThisThread():    return count
+LastValidationErrorOnThisThread(): return lastError
+
+LogLevelFor(severity):                          (in Instance.cpp)
+    a switch: Verbose -> Debug, Info -> Info,
+              Warning -> Warning, Error -> Error
+    after it: Error
+
+@mine
+
+@seen
+
+## Step 18 · Assertions {think} `void SetAssertHandler(std::function<void(const AssertionInfo&)> handler);   void AssertionFailed(std::string_view condition, std::string_view message, std::source_location where = std::source_location::current());`
+
+@job
+`FRG_ASSERT(condition, message)`, given in `src/Core/Macros.hpp` (Step 5), calls `AssertionFailed` when the condition
+is false.
+`AssertionFailed` reports a bug at the line where it happened (Step 6): it leaves a Critical line in the log, and
+then either gives a test's handler its turn or stops the program, in the debugger when there is one.
+`SetAssertHandler` installs a handler, or with `nullptr` puts the default back. Both go in `Log.cpp`; with no handler,
+`AssertionFailed` never returns.
+
+@idea
+1. **The report comes first.** A Critical line at `where`, in the category Assert (made as
+   `LogCategoryName{"Assert"}`, as in Step 17): `"Assertion failed: "` and the condition, then `" — "` and the message
+   if there is one. Whatever follows may never return, so the line saying what went wrong is out before it.
+2. **Then the handler, if one is installed: the one way back.** It is given the condition, the message and the place,
+   and then `AssertionFailed` returns. A handler that returns is how a test checks that a bug was caught.
+3. **The trap is the handler's lock.** The handler is shared, so it is read under a mutex. But a handler may assert
+   again, or install another handler, and both take that same mutex: calling it while holding the lock would lock one
+   `std::mutex` twice on one thread, which is undefined behaviour and in practice a hang. So copy it under the lock,
+   let the lock go, and only then call the copy. (A handler that only logs would not hang even under this lock:
+   logging takes the log's own mutex, not this one.)
+4. **No handler: stop in the debugger, if one is attached**: `__debugbreak()` on Windows, `std::raise(SIGTRAP)`
+   elsewhere. It stops inside `AssertionFailed` (or inside `raise`); one or two frames up the call stack is the line
+   that failed, with everything still in place to look at. A debugger is attached when
+   `IsDebuggerPresent()` is not 0 on Windows, or, on Linux, when the `TracerPid:` line of `/proc/self/status` is not 0
+   (that line holds the process tracing this one, and 0 when there is none).
+5. **Then `std::abort()`.** A bug means the program's state is already wrong; carrying on would spread the damage to
+   places that look unrelated.
+6. **Two Windows-only lines at the top of `Log.cpp`.** `<intrin.h>`, which Microsoft's documentation names as the header
+   for `__debugbreak`, and a declaration of `IsDebuggerPresent` written by hand: a C function (`extern "C"`), imported
+   from a system DLL (`__declspec(dllimport)`), with Windows' `__stdcall` calling convention, taking nothing and
+   returning `int` (what Windows calls `BOOL`). It is declared by hand instead of including `<windows.h>`, whose
+   macros (`min`, `max`, `ERROR`) break ordinary code. Neither exists elsewhere, so they are not in `Pch.hpp`: they go
+   inside `#ifdef _WIN32`, after the includes and before `namespace FRG::Core`.
+
+The figure shows the order.
+
+@figure assertion
+
+@plan
+1. At the top of `Log.cpp`, after the includes and before the namespace, and only when `_WIN32` is defined: include
+   `intrin.h`, and declare `IsDebuggerPresent` yourself: a C function imported from a system DLL, with the `__stdcall`
+   calling convention, taking nothing and returning `int`.
+2. In the unnamed namespace: the handler, a `std::function` taking an `AssertionInfo`, and a `std::mutex` for it; and
+   a helper that says whether a debugger is attached, by each system's test from the idea.
+3. `SetAssertHandler`: under the mutex, store the handler given (an empty one puts the default back).
+4. `AssertionFailed`: make a Critical `LogMessage` at the place given, and stream the category `"Assert"`,
+   `"Assertion failed: "` and the condition; when the message is not empty, `" — "` and the message; then `End()`.
+5. Copy the handler under the mutex, and let the mutex go. If the copy is set, call it with the condition, the message
+   as a `std::string` and the place, and return.
+6. Otherwise, if a debugger is attached, stop in it; then call `std::abort()`.
+
+@rules
+first, a Critical line at the place given, in the category `Assert`, holding `"Assertion failed: "` and the condition | whatever happens next, the line saying what went wrong is already out. The test "A failed assertion is logged as critical, with its condition, and reaches the handler" expects exactly one record: Critical, category Assert, holding the condition. The `" — "` and the message after it are checked only by reading them: the test does not look for the message in the line.
+the handler is called with the condition, the message and the place, and then `AssertionFailed` returns | the same test expects the condition `index < count`, the message `bindless index past the end`, and the line of its own `__LINE__`, and that a `FRG_ASSERT` whose condition holds calls nothing.
+the handler is copied under the mutex, and called after the mutex is released | a handler may assert again, or install another handler; the same test runs one that replaces itself, on a thread of its own, and waits 10 seconds for it: under the lock it would never finish.
+with no handler: stop in a debugger if one is attached, then `std::abort()` | no test can stop or abort, so this is checked only by reading it.
+
+The Windows branches of this step and of Step 14 (`localtime_s`, `IsDebuggerPresent`, `__debugbreak`) were compiled
+here for Windows with MinGW-w64's g++ 13, with `-Wall -Wextra` and without warnings (`renders/compilers.out`), but not with MSVC, and never run: this course's machine
+is Linux.
+
+
+@checks
+
+@hint
+The handler is a `std::function<void(const AssertionInfo&)>`, and an empty one converts to `false`; keep it and its
+`std::mutex` in an unnamed namespace. `AssertionInfo` holds the condition, the message as a `std::string`, and the
+place: a `std::string_view` does not turn into a `std::string` by itself, so write `std::string(message)`. A `LogMessage` made as a named variable, `LogMessage line(LogLevel::Critical, where);`, lets you stream the
+message part only when there is one. `std::raise` and `SIGTRAP` come from `<csignal>`, which `frg/src/Core/Pch.hpp`
+already has; on Linux, read `/proc/self/status` line by line with `std::ifstream` and `std::getline`. The Windows
+declaration, whole: `extern "C" __declspec(dllimport) int __stdcall IsDebuggerPresent();`.
+
+@pseudo
+at the top of Log.cpp, before namespace FRG::Core, if _WIN32:
+    #include <intrin.h>
+    declare IsDebuggerPresent: extern "C", dllimport, __stdcall
+
+the handler, and a mutex for it                 (unnamed namespace)
+DebuggerAttached():
+    Windows: IsDebuggerPresent() != 0
+    Linux:   the "TracerPid:" line of /proc/self/status is not 0
+
+SetAssertHandler(handler): under the mutex, store it
+
+AssertionFailed(condition, message, where):
+    line = LogMessage(Critical, where)
+    line << LogCategoryName{"Assert"} << "Assertion failed: "
+         << condition
+    if message is not empty: line << " — " << message
+    line << End()
+    copy = the handler, copied under the mutex; then release it
+    if copy is set: copy({condition, std::string(message), where}); return
+    if DebuggerAttached():
+        __debugbreak() on Windows, std::raise(SIGTRAP) elsewhere
+    std::abort()
+
+@mine The lines from `#ifdef _WIN32` to `#endif` go at the top of `Log.cpp`, after the includes and before
+`namespace FRG::Core`; the rest goes inside the namespace. `std::raise` and `SIGTRAP` come from `<csignal>`, which the
+Core module's `Pch.hpp` includes.
+
+@seen
+
+## Step 19 · The instance builder's setters {quick} `InstanceBuilder& SetApplicationName(std::string name); ...`
+
+@job
+`InstanceBuilder` is a readable way to fill in an `InstanceDesc`, the plain struct that describes an instance. Write
+its fourteen setters in `Instance.cpp`: each `Set...` stores its value in its field of the builder's `desc_`, each
+`Add...Extension` and `Add...Layer` appends a name to its own list, and `AddFlags` adds bits to the flags. Every one
+returns the builder, so calls chain:
+
+```
+InstanceBuilder builder;
+builder.SetApplicationName("frginfo").AddRequiredExtension("VK_KHR_surface").SetValidation(true);
+```
+
+@idea
+1. **A builder only collects.** It calls nothing and creates nothing; Lesson 10's `Build` makes the instance from what
+   it collected. So each setter is one store and one `return *this`, and returning the builder is what lets calls
+   chain on one line.
+2. **Each value lands in its own field of `desc_`**, the builder's `InstanceDesc` (`Devices/Instance.hpp` names the
+   fields: `applicationName`, `applicationVersion`, `requiredExtensions`, `enableValidation` and so on), and changes
+   nothing else.
+3. **A version goes in packed**, as `VK_MAKE_API_VERSION(0, major, minor, patch)`: `VkApplicationInfo` takes its
+   versions packed, as Vulkan packs every version (Step 2), with variant 0.
+4. **Names and the callback are taken by value and moved in.** A caller passing a temporary has it moved in, with no
+   copy; a caller passing a named string gets one copy, which is unavoidable.
+5. **Each list keeps its order, and required stays apart from optional.** The order names were added is the order they
+   are planned (Step 10) and reported in; only a missing required one fails creation.
+6. **Flags are added to what is there, not put in its place**: two parts of a program can each add the flag they
+   need, and a flag added to Vulkan after FRG was written still gets through.
+
+@plan
+1. In `Instance.cpp`, define each setter of `InstanceBuilder` to store its value in its own field of the builder's
+   description, and return the builder: the application's and the engine's names (moved in), the desired and the
+   minimum API versions, the validation switch, the message severities, and the callback (moved in).
+2. `SetApplicationVersion` and `SetEngineVersion` store the version packed with `VK_MAKE_API_VERSION`, with variant 0.
+3. Each of the four functions that add an extension or a layer appends the name, moved, to its own list.
+4. `AddFlags` combines the flags given with those already there, with a bitwise or.
+
+@rules
+each setter stores its value in its own field of `desc_`, and changes nothing else: `SetApplicationName` in `applicationName`, `SetEngineName` in `engineName`, `SetDesiredApiVersion` in `desiredApiVersion`, `SetMinimumApiVersion` in `minimumApiVersion`, `SetValidation` in `enableValidation`, `SetMessageSeverities` in `messageSeverities`, `SetDebugCallback` in `debugCallback` | the test "Every instance setter lands in its field" sets each of these, and the two versions below, in one chain, and reads each field back: the callback by whether it is set.
+`SetApplicationVersion` and `SetEngineVersion` store `VK_MAKE_API_VERSION(0, major, minor, patch)` | the same test compares with exactly that.
+each `Add...Extension` and `Add...Layer` appends to its own list, in the order called | the test "Extensions and layers keep their order, required apart from optional" adds a required, an optional and another required extension, and expects the two required ones in order and the optional one apart.
+`AddFlags` ORs into `desc_.flags` | the test "Instance flags accumulate" adds `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR` and `0x80000000u`, and expects both.
+
+@checks
+
+@hint
+The fields are named in `InstanceDesc`, in `Devices/Instance.hpp`: `applicationName`, `applicationVersion`,
+`requiredExtensions`, `enableValidation` and so on. `VK_MAKE_API_VERSION` is Vulkan's own macro (Step 2). Each setter's
+body is two statements.
+
+@pseudo
+each setter stores, then returns *this:
+    SetApplicationName(name):   desc_.applicationName = move(name)
+    SetApplicationVersion(major, minor, patch):
+        desc_.applicationVersion =
+            VK_MAKE_API_VERSION(0, major, minor, patch)
+    SetEngineName(name):        desc_.engineName = move(name)
+    SetEngineVersion(major, minor, patch):
+        the same, into desc_.engineVersion
+    SetDesiredApiVersion(v):    desc_.desiredApiVersion = v
+    SetMinimumApiVersion(v):    desc_.minimumApiVersion = v
+    AddRequiredExtension, AddOptionalExtension, AddRequiredLayer,
+    AddOptionalLayer (name):    append move(name) to its own list
+    SetValidation(enabled):     desc_.enableValidation = enabled
+    SetMessageSeverities(s):    desc_.messageSeverities = s
+    SetDebugCallback(callback): desc_.debugCallback = move(callback)
+    AddFlags(flags):            desc_.flags |= flags
+
+@mine
+
+@seen
+
+## Step 20 · Chaining your own structures {think} `InstanceBuilder& AddExtensionStruct(void* structure);`
+
+@job
+`AddExtensionStruct` keeps a pointer to a structure of yours in `desc_.extensionStructs`, after any added before;
+Lesson 10 links them into `VkInstanceCreateInfo`'s `pNext` in that order. It refuses three things, each a bug reported
+with `AssertionFailed` (Step 18), with nothing added: a null pointer, the same structure twice, and a second
+structure of a type Vulkan allows only once in a chain. It returns the builder whatever happened. In `Instance.cpp`.
+
+@idea
+1. **Why the builder keeps your structures.** Vulkan extends a create-info by chaining more structures onto its `pNext`
+   pointer, and the builder cannot have a setter for every structure every extension defines, so it keeps the ones you
+   give it, in order; Lesson 10 links them in that order.
+2. **A null pointer first.** Nothing can be read through a null pointer, so that check comes before anything reads the
+   structure.
+3. **Then its type.** Every structure that can be chained into another begins with `sType` and `pNext`, so any of them
+   can be read as a `VkBaseInStructure` to learn its type.
+4. **Then compare it with each structure already kept.** The same pointer again is refused, even for a type that may
+   repeat: its `pNext` would end up pointing at itself. A second structure of the same type is refused unless the type
+   may repeat. Most structure types may appear only once in a chain; a few may repeat: two
+   `VkDebugUtilsMessengerCreateInfoEXT` give `vkCreateInstance` two messengers. The Vulkan registry marks those, and
+   `MayRepeatInChain(type)` in `Core/VkNames.hpp` (given, generated from the registry) says whether a type is one of
+   them.
+5. **Each refusal is a bug, reported with `AssertionFailed` (Step 18), and nothing is added.** A null pointer, the same
+   structure twice, or a second structure of a type Vulkan allows only once, is the program's own mistake: it is
+   reported where it was made. When a test's handler returns, the builder must still describe a valid instance, so it
+   is returned as it was.
+6. **Anything else is appended**, after those added before.
+
+The figure shows the checks.
+
+@figure chain
+
+@plan
+1. In `Instance.cpp`, `AddExtensionStruct`: if the structure is null, call `AssertionFailed` with
+   `"structure != nullptr"` and `"AddExtensionStruct was given a null structure"`, and return the builder.
+2. Read the structure's type through a `VkBaseInStructure`.
+3. For each structure already kept: if it is the same pointer, call `AssertionFailed` with `"unique sType"` and
+   `"the same structure was added twice"`, and return the builder.
+4. If it has the same type, and `MayRepeatInChain` says that type may not repeat, call `AssertionFailed` with
+   `"unique sType"` and a message naming the type by its number (the rules give its words), and return the builder.
+5. Otherwise append the structure to the description's list of structures, and return the builder.
+
+@rules
+a null structure: `AssertionFailed("structure != nullptr", "AddExtensionStruct was given a null structure")`, before anything reads it | reading `sType` through a null pointer would crash. The test "A structure type twice, or no structure, is a bug" looks for the word "null" in the message of the second assertion it records.
+the same pointer again: `AssertionFailed("unique sType", "the same structure was added twice")`, even for a type that may repeat | its `pNext` would end up pointing at itself. The test "A type Vulkan allows more than once can be chained more than once" adds two `VkDebugUtilsMessengerCreateInfoEXT`, then the first of them again, and expects exactly one assertion.
+a second structure of the same `sType`, when `!MayRepeatInChain(type)`: `AssertionFailed("unique sType", ...)` with a message that names the type | `VkNames.hpp` has no names for structure types, so the message gives the number: `"a structure of type VK_STRUCTURE_TYPE "`, then `std::to_string(int(type))`, then `" is already in the chain, and Vulkan allows that type only once"`, which reads, for example, "a structure of type VK_STRUCTURE_TYPE 1000247000 is already in the chain, ...". The test "A structure type twice, or no structure, is a bug" looks for "VK_STRUCTURE_TYPE" in the message of the first assertion it records; Lessons 06 and 10 write a type the same way.
+two different structures of a type that may repeat are both kept, in order: `MayRepeatInChain` decides | the registry is the authority on which types may repeat, and the generated table follows it: `VUID-VkInstanceCreateInfo-sType-unique` requires each `sType` in the chain to be unique, "with the exception of structures of type `VkDebugUtilsMessengerCreateInfoEXT`, `VkExportMetalObjectCreateInfoEXT`, or `VkLayerSettingsCreateInfoEXT`". The table covers every kind of chain, so it lists more than these three: the registry of Vulkan-Docs 1.4.357 (`vk.xml`) marks 16 types `allowduplicate`, and the others cannot be in an instance's chain at all (`VUID-VkInstanceCreateInfo-pNext-pNext` lists the seven structure types that can; both VUIDs read so in 1.4.357 and in 1.3.275). The test "A type Vulkan allows more than once can be chained more than once" adds two `VkDebugUtilsMessengerCreateInfoEXT` and expects both.
+after an assertion, nothing is added, and the builder is returned | the test "A structure type twice, or no structure, is a bug" adds two structures of one type that may not repeat, then a null, and expects one structure kept and two assertions.
+any other structure is appended after those added before | the test "Your own structures chain in the order you add them" adds two of different types and expects them in the order added.
+
+@checks
+
+@hint
+`static_cast<const VkBaseInStructure*>(structure)->sType` reads the type, and the same cast reads each kept
+structure's. `MayRepeatInChain` is in `Core/VkNames.hpp`. Each refusal is the `AssertionFailed` call, then
+`return *this;`.
+
+@pseudo
+AddExtensionStruct(structure):
+    if structure is null:
+        AssertionFailed("structure != nullptr",
+                        "AddExtensionStruct was given a null structure")
+        return *this
+    type = the sType of structure, read as a VkBaseInStructure
+    for each kept structure in desc_.extensionStructs:
+        if kept is structure, the same pointer:
+            AssertionFailed("unique sType",
+                            "the same structure was added twice")
+            return *this
+        if kept's sType == type and not MayRepeatInChain(type):
+            message = "a structure of type VK_STRUCTURE_TYPE "
+                      + std::to_string(int(type))
+                      + " is already in the chain, and Vulkan"
+                      + " allows that type only once"
+            AssertionFailed("unique sType", message)
+            return *this
+    append structure to desc_.extensionStructs
+    return *this
+
+@mine
+
+@seen All 38 pass.
+
+# Run the tests
+
+## Step 21 · Run the tests {quick}
+
+From the `frg` folder, the first line runs this lesson's tests, and the second runs this lesson's and every one
+before it. These are the Windows commands; on Linux they are `./TestEngine.sh 5` and `./TestEngine.sh 5 upto`.
+
+```
+cd frg
+TestEngine.bat 5
+TestEngine.bat 5 upto
+```
+
+@tests
+A version compares by major and minor only | patch and variant take no part
+A version can be taken apart and put back together | `FromPacked` and the readers agree
+Clearing the patch field leaves everything else alone | only the low 12 bits change
+A non-zero variant is not a newer Vulkan | `IsVulkan` (given) refuses it
+Required extensions that exist are enabled | the ordinary path
+Every missing required extension is reported, not just the first | no early return
+A missing optional extension never fails the plan | `Ok()` looks at required only
+A name is never enabled twice | the skip at the top of each loop: enabled once, and reported missing once
+Extension names are matched exactly | plain string equality
+The enabled list has a stable, predictable order | required first, each list in the order asked
+Layer planning follows the same rules as extensions | one `Plan` for both
+Validation messages are logged at the matching level | `LogLevelFor`
+An instance builder starts from InstanceDesc's defaults | the builder holds a default `InstanceDesc` (given)
+Every instance setter lands in its field | one assignment per setter
+Extensions and layers keep their order, required apart from optional | four lists, appended in order
+Instance flags accumulate | `|=`
+Your own structures chain in the order you add them | appended in order
+A structure type twice, or no structure, is a bug | the assertions, and nothing added
+A type Vulkan allows more than once can be chained more than once | `MayRepeatInChain`
+A message reaches the sinks with its level, category and text | one record, whole
+Where a message was written is captured without being typed | `std::source_location`
+A class names its category once, in its declaration | `FRG_LOG_CATEGORY` and name lookup
+Outside a class, the file's category applies; with none named, General | `FRG_LOG_CATEGORY_FILE`, and General
+Any string type streams | one `string_view` overload, and `"(null)"`
+Numbers and booleans stream as they read | `std::to_chars`
+A path streams in full, with forward slashes | `generic_string()`
+Vulkan values stream by name | `NameOf`, or the number
+End writes once; a forgotten End still writes | `written_`, and the destructor
+Messages below the level in force are dropped | `Enabled()`
+Every line has the same shape | `FormatLogRecord`'s columns
+A long category and a long message keep their words, and still separate | pad, never cut; two spaces even at exactly the column's width
+A message of several lines keeps its later lines under the first | 41 spaces
+Every sink receives every message; clearing leaves the console | `Dispatch`, and with no sink the formatted line on standard error
+A file sink writes the formatted lines | read while the sink is still open (the [[flush]]), then a second sink on the file adds to it (`std::ios::app`)
+Messages from many threads arrive whole | the mutex in `Dispatch`: no sink is ever written by two threads at once
+Validation messages are logged, and errors counted on their thread | `thread_local`; Error and Critical counted, warnings not
+Level names read as the columns show them | `NameOf(LogLevel)`
+A failed assertion is logged as critical, with its condition, and reaches the handler | `AssertionFailed`, with the handler called after the lock is released
+
+What the rules claim is checked too: 74 wrong versions of the reference engine's Lesson 05 code, which passes the same 38 tests as my answer, each with
+one mistake, were run. 66 of them (a
+column made narrower, a lock left out, a list sorted, a flag replaced instead of added to) fail at least one of
+these tests. 3 never reach the tests: the compiler refuses them (`static` written again on `FromPacked`, `constexpr` or
+`noexcept` left off `WithoutPatch`). 5 pass all 38, and the steps say so where they belong, as "checked only by reading
+it": the default level before any `Reset` and `MemorySink`'s own lock (Steps 12 and 13), a message at `Off` (Step 14), a
+path written with `string()` instead of `generic_string()`, which reads the same on Linux (Step 15), and the message part
+of an assertion's line (Step 18).
+
+**Done when** all 38 pass, and `TestEngine.bat 5 upto` passes too: Lesson 01's tests still pass with Lesson 05's code
+beside them.
+
+@box At work
+Every test application you write for a driver starts with the instance, and the first support question is often "it
+does not work on my machine". Logging, at Info, what the loader offered, what was asked for and what was enabled, in
+one line each, answers most of those questions from the log alone. The version rules from Step 1 matter there: a
+line saying, in effect, "asked for 1.4, the loader offers 1.3, using 1.3" is the framework working correctly, not failing.
+@end
+
+# Going deeper
+
+@details Why operator== is written, and not derived from operator<=>
+C++20 derives `==` from `<=>` only when `<=>` is defaulted (`= default`), because a defaulted one compares every member
+in order and the compiler then knows `==` can do the same. A hand-written `<=>` could mean anything, so the language
+makes you write `==` too. Here the two must agree, and they do: both look at major and minor only.
+@end
+
+@details Why the log decides at End, and what that costs
+Because the level is checked at `End()`, a message below the level is still built: its text is appended, its numbers
+formatted, and then it is dropped. For the handful of messages an engine writes per frame, that is nothing. A message
+in a loop that runs a million times a frame would be different, and the answer is to ask the level before building
+the message at all: `if (Log::LevelFor("Memory") <= LogLevel::Debug) { LogDebug() << ... << End(); }`. (Not
+`if (LogDebug().Enabled())`: that makes a message just to ask, which then writes an empty line when it is destroyed,
+and asks about the General category, not yours.)
+@end
+
+@details Why std::source_location and not __FILE__ and __LINE__
+`__FILE__` and `__LINE__` are macros: they say where they are written, so a function that wants its caller's place has
+to be a macro too. `std::source_location::current()`, used as a default argument, is evaluated at the call, so an
+ordinary function gets its caller's file, line and function name. That is what lets `LogInfo()` be a function.
+@end
+
+# Where this shows up next
+
+- [Lesson 06](lesson:6) compares each GPU's version, as an `ApiVersion`, with the lowest FRG accepts, and keeps a
+  reason for every GPU it refuses. [Lesson 10](lesson:10) reads each GPU's version from Vulkan, and logs the GPU it
+  chose, or, when none will do, every GPU's reason.
+- [Lesson 10](lesson:10) creates the instance from the builder, negotiates the version from Step 1, connects the
+  validation messenger to Step 17, and turns failures into errors that say what went wrong.

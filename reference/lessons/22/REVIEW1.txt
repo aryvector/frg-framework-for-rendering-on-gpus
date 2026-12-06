@@ -1,0 +1,89 @@
+REVIEW1 of Lesson 22 "Primitive assembly and topology" (independent reviewer, 7 November 2026)
+
+SUMMARY: The tables of vertices, counts and provoking vertices, the six strip-with-adjacency cases, the four GPU
+pictures and every count of passing tests are right, and the tests cover the seven functions well. One statement
+contradicts the specification's own model (primitive assembly placed after the vertex shader, on the page and in the
+glossary), one overstates what a GPU does with a list's leftover vertex, and one stated rule of SplitAtRestart has no
+test (a mutation that breaks it passes all 20); the rest are suggestions.
+
+What I ran
+- Read lesson.md, the built page lessons/22-primitive-assembly-and-topology.html (text extracted: no leftover markup;
+  every code block's lines are in answer/src), answer/src/PrimitiveAssembly.cpp and GraphicsPipelineBuilder.cpp,
+  PrimitiveAssembly.hpp, Test22Topology.cpp (all 20 tests), renders/make.out against measure22.cpp.
+- Checked every row of Step 2's and Step 5's tables and Step 10's six cases by hand against the specification's
+  equations, and against the tests' expected vectors (strips of 6, 10 and 12 vertices); the provoking-vertex rules of
+  Step 11 (first and last) likewise.
+- Checked each make.out picture against the vertex positions and colours in measure22.cpp and Test22Topology.cpp:
+  the strip (triangle 0 red = vertex 0, triangle 1 green = vertex 1), the list in plain order (second triangle culled),
+  the fan (top green = v1, right blue = v2, bottom white = v3, left empty), restart (left strip red/green, right strip
+  yellow = v4 and red = v5 by i % 5, gap empty), and the triangle list with restart (VUID ...-06252).
+- sim/summary.json diffed step by step: 4, 7, 8, 13, 19, 20 match every @seen; step-0.txt: 19 waiting, 1 failed, 7
+  functions; the cited ranges (step-0 3-8, 37-39, 56-70; step-9 12-16; step-12 5-17) show what the text says.
+- @tests table: 20 rows, identical to the test names in order; 3 GPU tests, all three draw.
+- VUIDs topology-00429, -00430, -06252, -06253 in validusage.json: exist and match. vk.xml and
+  /usr/include/vulkan/vulkan_core.h (VK_HEADER_VERSION 275): only VK_INDEX_TYPE_UINT8_EXT exists (Step 12 @why right).
+  vulkaninfo: VK_EXT_provoking_vertex present on llvmpipe (Step 4 right). Spec prose, from a newer Vulkan-Docs source
+  on this machine (/tmp/work-0/l27/vkdocs, commit b94f8bd2 of 30 October 2026): the patch-list quote of Step 5 is word
+  for word drawing.adoc 771-772.
+- Cross-references: Lesson 08 (front faces; its table promises gl_PointSize/gl_PointCoord to Lesson 23), Lesson 21
+  Steps 4, 8, 16 (SetTopology), 21; Lessons 23 and 24 titles. All true.
+- Rendered the page (playwright/chromium), screenshotted the 6 figures, overlap check (only the vertex dots' glyph
+  boxes touching their numbers, which is not visible), and checked each figure against the tables (topologies, winding
+  arrows, adjacency, restart positions and runs, strip with adjacency: triangle 1 = {2, 5, 6, 8, 4, 0}).
+- 3 mutations of refimpl.cpp with ./TestEngine.sh 22 (/tmp/work-0/rev22/m22.py, output mut22.out): see finding 4.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course for 21a and 22a: see finding 7.
+
+Findings
+
+1. E  lesson.md lines 32-34 (Step 1) and the glossary entry on line 33: "The vertex shader runs for each vertex
+   ... After it, the GPU's primitive assembly cuts the stream of vertices into primitives", and "The fixed step after the vertex
+   shader that cuts the stream of vertices into primitives". The specification describes the opposite order. Its
+   Pipelines chapter: "The first stage of the graphics pipeline (Input Assembler) assembles vertices to form geometric
+   primitives such as points, lines, and triangles, based on a requested primitive topology. In the next stage (Vertex
+   Shader) vertices can be transformed" (pipelines.adoc 32-37); its Drawing chapter: "Once primitives are assembled,
+   they proceed to the vertex shading stage of the pipeline" (drawing.adoc 922-923). Hardware commonly shades first and
+   assembles after, and the result is the same either way, but the page states the order as fact. Fix: "Before or
+   after the vertex shader (the specification describes assembly first; GPUs often shade first and assemble after,
+   with the same result), primitive assembly cuts ..."; the glossary: "The fixed step that cuts the stream of vertices
+   into primitives ...".
+   Same paragraph, S: "runs for each vertex (at least once: a vertex an index buffer repeats may be shaded once and
+   reused)" reads as if the example illustrated "at least once", when it illustrates being shaded fewer times than it
+   is referenced. The specification: "A vertex shader must be executed at least once for each vertex specified by a
+   drawing command" (shaders.adoc 2724) and the reuse note after it. Fix: "runs at least once for each vertex (a vertex
+   an index buffer repeats may be shaded once, and the result reused)".
+
+2. E  lesson.md line 46 (Step 2): "a triangle list of 7 vertices is 2 triangles, and the seventh vertex is read
+   and makes nothing". Whether the leftover vertex is read or shaded is not promised: "It is implementation-dependent whether
+   vertex shading occurs on vertices that are discarded as part of incomplete primitives" (drawing.adoc 927-930). The
+   same words are in Test22Topology.cpp, "A list rounds down to whole primitives" (its "Why this matters"). Fix: "and
+   the seventh vertex makes nothing (a GPU may or may not shade it)", in both places.
+
+3. S  lesson.md lines 97-98 (Step 4): "the course's GPU supports it [VK_EXT_provoking_vertex]". True (vulkaninfo lists
+   VK_EXT_provoking_vertex revision 1), but nothing on the page or in make.out shows it, against the rule that every
+   claim about the GPU comes with its run. Fix: print the extension's presence in measure22.cpp and cite the line.
+
+4. G  answer and Test22Topology.cpp: mutations (mut22.out):
+   unchanged: 20 of 20. (a) SplitAtRestart without "restart != 0" (index 0 then cuts a stream of a type with no
+   restart value): MISSED, 20 of 20. (b) ProvokingVertexOf for a point with ProvokingVertex::Last returning i + 1:
+   MISSED, 20 of 20. (c) PrimitiveCount of a patch list with 0 control points returning n: CAUGHT ("Too few vertices
+   make no primitives ...").
+   Fixes: for the restart value 0, a test that SplitAtRestart({0, 1, 0, 2}, VK_INDEX_TYPE_NONE_KHR) is one run of
+   four (Step 12 @why line 284 states the rule: "a type with no restart value must not treat index 0, a real vertex, as
+   one"); for points, CHECK(ProvokingVertexOf(kPoints, 5u, 4u, ProvokingVertex::Last) == 4u).
+
+5. S  lesson.md line 74-78 (Step 3): two empty lines before "@terminal renders/make.out 1-34" (lines 76-78). They
+   render as nothing; remove them so the source stays tidy.
+
+6. S  diagrams.py winding(): the left panel's verdict "edge 1-2 walked as triangle 0 walks it: culled" is true only
+   with back faces culled and triangle 0 a front face, as in make.out's measurement. Fix: "... so it is a back face:
+   culled when back faces are" (one more clause, so the learner does not read "culled" as unconditional).
+
+7. Fixits. Warm-up 21a: as reported in Lesson 21's REVIEW1 (finding 12): page, broken.txt and fixed.txt agree, the
+   answer is right; its one gap is not telling the learner that Step 6 of Lesson 21 would also compare descriptions on
+   a hash match. The warm-up blurb (lines 9-10) matches the page.
+   Own fixit 22a: broken.txt shows what @output says (one strip of 15 indices, six triangles reading vertex 65,535 of
+   13: triangles 2, 3, 4, 7, 8 and 9, each touching a row's last vertex or the next row's first, as the page says);
+   the fixed kRestart = FRG::Rasterizer::RestartIndex(kIndexType) gives three strips of 4, 4 and 5 indices, 2, 2 and 3 triangles;
+   the answer's note on static constexpr versus static inline const is right (RestartIndex is not constexpr). Hint 1's
+   "Lesson 22, Step 6" is the step that says the value depends on the index type. verify_fixits.sh, 21a and 22a: ok for
+   both (broken: not passing; fixed: PASS); broken.txt and fixed.txt regenerated byte for byte the same.

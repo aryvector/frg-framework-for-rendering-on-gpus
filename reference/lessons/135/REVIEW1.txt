@@ -1,0 +1,84 @@
+REVIEW1 of Lesson 135 "The rendering equation term by term" (independent reviewer, 7 November 2026)
+SUMMARY: the numbers are right and reproduce (make.out identical on a rerun; every mean, spread, ratio and the ray count
+recomputed by hand); the fixits pass verify_fixits. Faults: a spec quotation cut mid-sentence without a mark, RunApps
+hints that misdiagnose three of the lesson's own mistakes, Step 8's "What you write" missing the include and the reason
+for a push constant the shader never reads, and several numbers shown on the page that nothing explains.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course on a copy of renders/ (scratch /tmp/work-0/rev135/L): make.out
+  identical to the bundle's (diff empty); words.out empty.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 134a and 135a: both "ok"; broken.txt unchanged.
+- validusage.json: VUID-vkCmdDispatch-maintenance4-08602 text read in full (line 76552).
+- Hand/python checks: uniform sample 1.5c^2, mean 0.5, sd sqrt(0.45-0.25)=0.4472; cosine sample 0.75c with c^2
+  uniform, sd sqrt(0.28125-0.25)=0.1768; /16 = 0.0280, 0.0110; /4 = 0.1118, 0.0442; /32 = 0.0140, 0.0055; variance ratio
+  (0.447/0.177)^2 = 6.4 (measured 6.1); 256*128*256*2 = 16,777,216; 0.4256/0.5 = 15% lost; 191/255 = 0.7490.
+- Diff of the reference app against lesson126's reference app; answer files against reference_apps/lesson135 and the
+  given terms.comp (identical but for the step markers).
+- Figures rendered with playwright (route, terms, directions) and looked at.
+- Read lessons 126, 129, 134, 136 lesson.md for the cross-references.
+
+Findings
+
+1. E  lesson.md 127-129 (Step 5). The quoted specification sentence stops at "...for the same pipeline bind point" and
+   is closed with a quotation mark as if it were the whole sentence; in validusage.json it goes on ", with a
+   VkPipelineLayout that is compatible for push constants, with the VkPipelineLayout used to create the current
+   VkPipeline or ...". Fix: end the quotation with an ellipsis inside the quotes ("...for the same pipeline bind point,
+   ...") and say in the prose that the rest is about layout compatibility.
+
+2. G  lesson.md 125-129 (Step 5). The VUID applies only because maintenance4 is not enabled on the course's device; the
+   page does not say so, nor what happens where it is enabled (the push constants are then undefined and the layer
+   says nothing). A learner on a device with maintenance4 enabled could get no error. Fix: one sentence that the
+   engine's DeviceBuilder does not enable maintenance4 (check: the layer reported it), and that with it enabled the
+   values read are undefined instead of an error (quote the spec sentence that says so, or say plainly it was not
+   measured here).
+
+3. G  apps/lesson135/expected.spec, the hint of "Uniform directions are noisy" ("Too little spread, about 0.011: ...
+   cosine-weighted directions too") is printed for three variants it does not describe (renders/variants.out): the
+   albedo alone (spread 0.0134), the pdf 1/pi (0.0139) and 16 samples (0.1107, too MUCH spread). Likewise the hint of
+   "Cosine-weighted directions are less noisy" ("Too much spread: the directions are not cosine-weighted") is printed for
+   16 samples, where the directions are right. A learner reading RunApps is sent to the wrong line. Fix: hints that name
+   each measured case: too little spread with the mean wrong too, fix the mean first; too much spread in both halves,
+   fewer than 256 samples pushed; then rerun variants.py and paste the new variants.out.
+
+4. G  lesson.md 169-178 (Step 8, What you write). Nothing says to add `#include <PathTracing/PathTracer.hpp>`, which Lesson 126's
+   app does not have and PlanPathTracer needs (diff of the reference apps: the only added include). A learner following
+   the list gets a compile error. Fix: add it to item 1 (or 5).
+
+5. G  lesson.md 178 and 181-185 (Step 8). `maxBounces` 1 is pushed, but terms.comp never reads pc.maxBounces (one bounce
+   is built into the shader); the page gives no reason for pushing it. Fix: a why row: the block holds both so that the
+   push-constant layout matches the path tracer's of Lesson 134 and the next lessons; this shader does one bounce
+   whatever it says (checked: grep of terms.comp).
+
+6. G  lesson.md 171 (Step 8). "Take out the arrow and the floor" and then item 2 "The floor: ..." reads as a
+   contradiction. Fix: "Take out Lesson 126's arrow and its floor (a square 2.6 wide at z -0.6); this lesson's floor is
+   a different one, item 2."
+
+7. G  lesson.md 79 (Step 3) and 87 (Step 4): every case of make.out prints "(64, 64) 122; (192, 64) 129" and the page
+   never says what these are (the red byte, 0 to 255, of one pixel of each half; 0.5 is 127.5). Fix: one sentence.
+
+8. G  lesson.md 104-106 (Step 4). "0.75 exactly" sits next to the measured 0.7490 without the reason (8 bits: 0.75 x 255
+   = 191.25 is stored as 191, and 191/255 = 0.7490), and the remaining cos(theta) in "(0.75 / pi) x cos(theta) /
+   (cos(theta) / pi)" is the sky's L_i, not the cosine term that was removed; a reader can take it for the removed term.
+   Fix: say both.
+
+9. G  lesson.md 64-65 (Step 2). "a point uniform in a disc, sqrt(r) from its centre": r is not defined on the page (it is
+   the uniform random number of CosineDirection). Fix: "r a uniform random number in [0, 1), the point sqrt(r) from the
+   centre (so that the disc's area, not its radius, is uniform)".
+
+10. S lesson.md 62 (Step 2). "cos(theta) uniform in [0, 1), so every bit of the hemisphere is as likely as every other"
+   is a jump (Archimedes: a band of the hemisphere between two heights has area 2 pi times its height). Fix: give that
+   reason in one clause.
+
+11. S lesson.md 104 (Step 4). "A pdf of 1 / pi claims half the hemisphere's 2 pi" is hard to parse. Fix: "A pdf of
+   1 / pi says the hemisphere is pi of solid angle, half its real 2 pi, so every sample counts half".
+
+12. S lesson.md 24 (outcome) and Step 2: the shader's other trap, a seed of 0 (its own comment: pixel (0, 0) drew 0 every
+   time), is not a measured case here and is first measured in Lesson 136; nothing to change on this page, noted so the
+   next lesson's claim is checked there (it is: 136 Step 4).
+
+Checked and right (no finding): Step 1 to 4 arithmetic; @terminal ranges 1-17, 18-42 and sim/step-0.txt 1-5; the
+Step 4 and Step 5 tables against make.out and variants.out (each row, each count "n of 4"); VUID name; 16,777,216 and
+"2 for each of 256 samples"; Lesson 126 (app, set bindings 0 and 1), 129 (OffsetRayOrigin), 134 (cosine-weighted bounce
+loop, its "Lesson 135 works out why"), 136 (Monte Carlo estimation); fixit 134a's warm-up sentence and hints (0.8^5 =
+0.33; broken 0.2471 = 0.6723 x 1.4705 / 4); fixit 135a against this page's Step 4 table (its hint 1); figures legible,
+nothing drawn over text.

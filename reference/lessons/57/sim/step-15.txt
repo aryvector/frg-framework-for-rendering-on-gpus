@@ -1,0 +1,94 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 57a · Workgroups and shared memory: a starfield, with a glow
+
+  FAILED   The sky is filtered, from each pixel's centre
+           pixel (55, 201) is rgb(0, 0, 0), expected rgb(192, 189, 210)
+           within 3
+
+           Why this matters
+             Pixel (55, 201) is on the edge of the white star at texel (14,
+             50). Its centre, (55.5, 201.5), is 13.875 texels across and 50.375
+             down; less half a texel, 13.375 and 49.875, so linear filtering
+             gives the star 0.375 of its weight across and 0.875 down. Nearest
+             filtering gives this pixel texel (13, 50), black, and the glow
+             alone: measured, 108 for 192. The pixel's corner, (55, 201), in
+             place of its centre, moves the weights an eighth of a texel:
+             measured, 157.
+
+           Hint
+             A sampler with linear filtering; the coordinate is (pixel + 0.5) /
+             the picture's size.
+
+  FAILED   A star glows six pixels around it
+           pixel (50, 201) is rgb(0, 0, 0), expected rgb(39, 36, 57) within 3
+
+           Why this matters
+             Pixel (50, 201) is 4 pixels left of where the white star at texel
+             (14, 50) starts to show, so the sharp sky there is black: what
+             lights it is the blur, the average of the 13 x 13 pixels around
+             it, of which the star's edge is a few, times the glow. With --glow
+             0 it is the night alone, 12, 8, 29. The star and every pixel it
+             reaches here are in the same group's tile.
+
+           Hint
+             The blur is the average of the tile's entries from 6 before to 6
+             after this pixel, across and down: 169 entries, divided by 169,
+             then times the glow, added to the night and the sharp sky.
+
+  FAILED   The glow crosses into the next group
+           pixel (66, 281) is rgb(0, 0, 0), expected rgb(99, 81, 84) within 3
+
+           Why this matters
+             Pixel (66, 281) is in the group of columns 64 to 79; the pale
+             yellow star at texel (15, 70) lights pixels 58 to 65, most of them
+             in the group before. Only the tile's halo, the 6 columns before
+             the group, holds them for this group: measured without it, this
+             pixel is 27, 20, 40.
+
+           Hint
+             The tile starts 6 pixels before the group's first pixel, across
+             and down, and is 28 x 28: the group's 16 and 6 more on each side.
+
+  FAILED   The glow reaches round a group's corner
+           pixel (82, 338) is rgb(0, 0, 0), expected rgb(62, 69, 110) within
+           3
+
+           Why this matters
+             Pixel (82, 338) is just past the corner of the group of rows 320
+             to 335 and columns 64 to 79; the blue-white star at texel (19, 83)
+             is in that corner. Most of what reaches this pixel comes through
+             the tile's corner, the 6 x 6 entries diagonally before the group:
+             measured with a halo of four strips and no corners, 29, 26, 56.
+
+           Hint
+             Fill all 784 entries of the 28 x 28 tile: one loop over them, the
+             group's 256 invocations taking every 256th entry, fills the
+             corners with the rest.
+
+  FAILED   Past the sky's edge is its edge, not the far side
+           pixel (0, 305) is rgb(0, 0, 0), expected rgb(16, 10, 34) within 3
+
+           Why this matters
+             The white star at texel (127, 76) is on the sky's right edge. At
+             pixel (0, 305) the sampler reaches half a texel past the left
+             edge, and the halo of the first groups reaches 6 pixels past it.
+             With the address mode clamp to edge, past the edge is the edge
+             column, dark here: the night alone. With repeat, the sampler's
+             default, past the left edge is the right edge, and the star shines
+             on both sides: measured, 197.
+
+           Hint
+             The sampler's address mode: clamp to edge, on U and V.
+
+
+  0 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

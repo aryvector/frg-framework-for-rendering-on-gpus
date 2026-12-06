@@ -1,0 +1,437 @@
+lesson: 3
+title: GLSL fluency
+emoji: 🧵
+kind: Shader
+time: about two and a half hours: twenty minutes of warm-up, an hour of reading with pictures, two short shader edits, and a triangle of your own.
+
+# Warm-up
+
+Two fixits from Lesson 01, each about ten minutes. Both are other people's code. Work out the cause before you open
+a hint: that reasoning is the skill. The second one needs Lesson 01 passing: if you are not sure it still does, run
+`TestEngine.bat 1` (Linux: `./TestEngine.sh 1`) from the `frg` folder first.
+
+@fixit 01a
+
+@fixit 01b
+
+# Before you start
+
+@outcome
+A fragment shader that colours a plane by where each pixel sits on it, red from one [[surface]] coordinate and green from
+the other, and passes the five checks in `shader-specs/lesson03.spec`.
+
+**Time:** about two and a half hours: twenty minutes of warm-up, an hour of reading with pictures, two short shader
+edits, and then a triangle of your own, both stages, with no lines given (Step 10).
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · The vertex shader {background}
+
+Lesson 02's fragment shader decided each pixel's colour. Something has to say where the triangles are in the first
+place, and that is the {{vertex shader|vertex-shader|vertex shaders|The shader that runs once for each vertex and writes its position, in clip space, to gl_Position.}}:
+it runs for each vertex the draw uses (three, for one triangle drawn on its own), and its one required job is to write
+where that vertex is.
+
+Here is the smallest one that draws a triangle. The three positions are written into the shader itself, so it needs
+no vertex buffer yet:
+
+```
+#version 450
+
+vec2 positions[3] = vec2[](
+    vec2( 0.0, -0.5),   // top
+    vec2( 0.5,  0.5),   // bottom right
+    vec2(-0.5,  0.5)    // bottom left
+);
+
+void main()
+{
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+}
+```
+
+Two new built-ins:
+
+| Built-in | Direction | What it is |
+|---|---|---|
+| `gl_VertexIndex` | input | which vertex this run is for: 0, 1 or 2 for one triangle |
+| `gl_Position` | output | where the vertex is, as a `vec4` in clip space (Step 2) |
+
+Why four numbers for a position on a flat screen? The fourth, `w`, is what makes perspective possible: the GPU divides
+`x`, `y` and `z` by it. With `w = 1.0` the division changes nothing, and that is all you need until Lesson 07 shows what
+`w` does.
+
+## Step 2 · Clip space {background}
+
+The position a vertex shader writes is in {{clip space|clip-space|clip-space,clip coordinates|The coordinates a vertex shader writes to gl_Position; after dividing by w, x and y from -1 to +1 and z from 0 to 1 are on screen in Vulkan.}}.
+After the division by `w`, Vulkan shows what lands inside this box:
+
+| Axis | On screen | Where |
+|---|---|---|
+| x | from -1 to +1 | -1 is the left edge, +1 the right |
+| y | from -1 to +1 | -1 is the **top**, +1 the bottom |
+| z | from 0 to +1 | the depth: 0 is nearest under the usual convention (Lesson 43 turns it round) |
+
+Anything outside is clipped away. Two of those rows differ from OpenGL, which puts y = -1 at the bottom and uses -1 to +1
+for z, so a shader [[moved]] between the two APIs can come out upside down or with its depth wrong. Lesson 24 shows how
+the clip box becomes pixels, and Lesson 43 what the 0 to 1 depth range does to precision.
+
+Here is the triangle from Step 1, where its three positions put it:
+
+@figure clip
+
+## Step 3 · The wire between the stages {background}
+
+A triangle has three vertices and covers thousands of pixels. To give every pixel something from its triangle's
+corners, the vertex shader writes an output, and the fragment shader reads an input with the same location:
+
+```
+// triangle.vert
+#version 450
+
+vec2 positions[3] = vec2[](vec2(0.0, -0.5), vec2(0.5, 0.5), vec2(-0.5, 0.5));
+vec3 colors[3] = vec3[](vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
+
+layout(location = 0) out vec3 v_color;   // one colour for each corner
+
+void main()
+{
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+    v_color = colors[gl_VertexIndex];
+}
+```
+
+```
+// triangle.frag
+#version 450
+
+layout(location = 0) in vec3 v_color;    // a blend of the corners' colours, for this pixel
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(v_color, 1.0);
+}
+```
+
+The {{location|location|locations|The number in layout(location = N) that connects one stage's output to the next stage's input; they are matched by number, never by name.}}
+is the wire: `location = 0` out in one stage connects to `location = 0` in, in the next. They are matched by number,
+never by name, so `v_color` could be called anything on either side. Run the two together:
+
+```
+shadertool.bat --file triangle.frag --vert triangle.vert --headless --out smooth.png --size 256 256
+```
+
+@image 03-smooth.png The two shaders above, rendered by shadertool: red at the top corner, green bottom right, blue bottom left, and every pixel between a blend.
+
+## Step 4 · What the rasteriser does {background}
+
+Between the two shaders sits a fixed stage you cannot program, the {{rasteriser|rasteriser|rasterizer,rasterisation,rasterization|The fixed stage between vertex and fragment shaders that finds the pixels a triangle covers and blends the vertex outputs for each of them.}}.
+For each triangle it:
+
+1. takes the three positions the vertex shader wrote;
+2. finds the pixels whose centres the triangle covers (Lesson 02, Step 1);
+3. for each of those pixels, works out three weights, w0, w1 and w2, that add up to 1 and say how close the pixel is
+   to each corner (they are called barycentric coordinates);
+4. blends every output of the vertex shader with those weights, and hands the result to the fragment shader.
+
+@figure wire
+
+So a pixel at the red corner gets nearly all red; one halfway along the edge between red and green gets half of each;
+one in the middle gets about a third of each. (With `w = 1.0` at every corner, as here, the weights are exactly the
+barycentric ones. Perspective changes them, and Lesson 07 and maths day M6 explain how.)
+
+## Step 5 · Choosing how a value is blended {background}
+
+Blending is the default, but not every value should be blended. A qualifier on the output and the input chooses:
+
+| Qualifier | What the fragment shader gets |
+|---|---|
+| `smooth` (the default) | the blend, corrected for perspective so it stays right on a [[surface]] seen at an angle |
+| `noperspective` | the blend in screen space, without that correction; rarely wanted |
+| `flat` | no blend: every pixel of the triangle gets one vertex's value, the provoking vertex's (the first vertex, unless changed: Lesson 22) |
+
+In Vulkan, the fragment shader's input is what decides: rendering a `flat in` fragment shader with the smooth
+`triangle.vert` gives exactly the flat picture below, with no validation message (validation layer 1.4.357, a checking layer Vulkan can load between a program and the
+driver, Lesson 10; on the course's software GPU). Write it on both sides anyway, so the two files say the same thing to whoever reads them:
+
+```
+layout(location = 0) flat out vec3 v_color;   // triangle.vert
+layout(location = 0) flat in vec3 v_color;    // triangle.frag
+```
+
+@image 03-smooth.png,03-flat.png The same triangle, smooth and flat. Flat gives every pixel the first vertex's red.
+
+Use `flat` for values that mean nothing in between, such as a material number: halfway between material 5 and
+material 7 is not material 6. An integer input of a fragment shader must be `flat`: GLSL does not let you declare one
+without it.
+
+# Part 2 · Where the code goes
+
+## Step 6 · What arrives in this lesson's shader {background}
+
+This lesson's spec draws a flat plane, seen at an angle, with `shadertool`'s own vertex shader. That vertex shader
+writes, among other outputs, the point's [[surface]] coordinate at location 0:
+
+```
+layout(location = 0) out vec2 v_uv;      // (0, 0) at one corner of the plane, (1, 1) at the opposite one
+```
+
+So your fragment shader declares a `vec2` input at location 0. A mismatch is not a compile error: each shader is
+valid on its own, and the mistake only exists once they are joined into a pipeline. Running Step 3's `triangle.frag`,
+which reads a `vec3`, against this lesson's plane and `shadertool`'s own vertex shader shows both what happens and who
+notices:
+
+```
+shadertool.bat --file triangle.frag --geometry plane --headless --out nowire.png --size 256 256
+```
+
+@terminal renders/make.out 15-27
+
+(The last line is the exit code, printed by the script that made this page's pictures: `shadertool` still exits with
+0, so nothing but the message tells you.)
+
+@image 03-nowire.png What it drew anyway: the plane, with the two numbers that were written read as red and green, and whatever the third happened to be (here 0) as blue.
+
+That is validation layer 1.4.357, on the course's software GPU. It names the location and the component (component 2,
+the third number) that nobody wrote, and shows the input that reads it, a `vec3`. Then it quotes the rule it saw
+broken, word for word from the specification, and ends with a link to that sentence. The end of the link, which the
+wrapping above cuts in two, is the rule's name, `VUID-RuntimeSpirv-OpEntryPoint-08743`: a
+{{VUID|vuid|VUID,VUIDs|A valid usage ID: the name the Vulkan specification gives one rule, of a command, a structure or a shader's interface, such as VUID-RuntimeSpirv-OpEntryPoint-08743. The validation layer names the rule it saw broken by it.}},
+a valid usage [[ID]]. `shadertool` only prints what the layer reports and lets the call go on, which is why there is a
+picture at all. Without the validation layer, nothing would say anything. [Lesson 17](lesson:17) has you write that
+check yourself, `ValidateStageInterface`: it returns one message for each such mismatch, naming the location, whether
+the validation layer is on or off. The task, then:
+
+**Colour the plane by its [[surface]] coordinate: red from `v_uv.x`, green from `v_uv.y`, blue 0. Do not rebuild the
+coordinate from `gl_FragCoord`: read what the vertex stage sends.** One check reads a pixel near a corner of the plane,
+where the two differ, so it can tell.
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson03.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, here and below.)
+
+# Part 3 · Build it
+
+## Step 7 · Read the input {quick}
+
+@write
+1. Declare the input: `layout(location = 0) in vec2 v_uv;`, matching the vertex stage's output.
+2. Declare the output as in Lesson 02: `layout(location = 0) out vec4 out_color;`.
+3. Write `out_color = vec4(v_uv, 0.0, 1.0);`: the two components become red and green.
+
+@why
+`vec2` at location 0 | it must match what the vertex stage writes there, in location and in size (Step 6).
+`vec4(v_uv, 0.0, 1.0)` | a `vec4` can be built from a `vec2` and two numbers; the components go in order: red, green, blue, alpha.
+not `gl_FragCoord` | it gives a gradient across the screen, not across the plane: a different picture, which the corner check catches.
+
+@seen The plane goes from black at one corner to yellow at the opposite one, with red at one of the other two corners and green at the other. One check fails: it wants a built-in function, and the next step is where one belongs.
+
+@mine
+
+## Step 8 · Do not trust the range {think}
+
+Every corner's `v_uv` is between 0 and 1, so you might expect every pixel's to be. Usually it is, but the blend can
+land a little outside:
+
+- rounding: the weights are computed in floating point, so a pixel on an edge can get 1.0000001;
+- multisampling (Lesson 45): a pixel's centre can be outside the triangle while one of its samples is inside. The
+  pixel is still shaded, with the blend worked out at its centre, which is past the edge, so the value is extrapolated
+  beyond the corners' range. (Declaring the input `centroid in` [[moves]] that point to one inside both the pixel and
+  the triangle, so the value stays in range; the price is that derivatives of it are less exact. No later lesson in
+  this course uses it.)
+
+A value used as a colour is clamped when it is stored, so it would not show here. A value used to index an array or
+read a table is not, and one past the end is a bug. So the habit is to clamp what must stay in range.
+
+@write
+1. Clamp the coordinate with the built-in: `vec2 uv = clamp(v_uv, 0.0, 1.0);`.
+2. Write `uv`, not `v_uv`: `out_color = vec4(uv, 0.0, 1.0);`.
+
+@why
+`clamp` | it says in one word what you mean, and the driver's compiler knows it: many GPUs clamp to 0 to 1 as part of the instruction before it, at no cost. `min(max(v_uv, 0.0), 1.0)` means the same and passes too (`min` and `max` are built-ins); `clamp` is just clearer.
+`clamp(v_uv, 0.0, 1.0)` with floats | clamp has a form that takes a `vec2` and two `float`s, clamping each component to the same range.
+a new variable | the input stays as it arrived, so you can compare the two while debugging.
+
+@seen All five pass. The picture is the same as after Step 7, because nothing here was out of range: a shader that paints red wherever `v_uv` is outside 0 to 1 and green elsewhere, run on this plane, gives 5,268 green pixels and no red ones. The clamp is for the [[surfaces]] where something is.
+
+@mine
+
+# Run the checks
+
+## Step 9 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson03.spec --verbose
+```
+
+@tests
+The centre of the plane is olive: half red, half green | pixel (128, 128), the centre of the picture, which falls near the middle of the plane, is rgb(128, 128, 0) within 20: the coordinate there is about (0.5, 0.5)
+Red increases across the [[surface]] | along row 128, from x = 70 to x = 185 (the plane covers 68 to 187 there), red never falls by more than one level, as a blended value must, and climbs by at least 128 levels in all (mine climbs from 6 to 249), so a red that never changes fails
+Near the plane's corner, the colour comes from the plane, not the screen | pixel (60, 150), near the corner where the coordinate is (0, 1), is rgb(17, 241, 0) within 30: green high, red low. Rebuilt from `gl_FragCoord`, it would be about (60, 150, 0)
+The shader calls a GLSL built-in | the compiled SPIR-V has an `OpExtInst`, the instruction a built-in such as `clamp` becomes
+No texture is sampled | the compiled SPIR-V has no `OpImageSampleImplicitLod`: the colour comes from the wire, not from an image
+
+**Done when** all five pass.
+
+@box At work
+Interpolation is where a test needs a value it can predict: this spec's corner check reads a pixel whose blended
+coordinate is known, and a driver that blends wrongly, or confuses two outputs, fails it. Step 6 is the other lesson
+for test work: a vertex and fragment shader that disagree about what is at a location are each valid alone, run,
+return no error code, and draw something plausible. Only the validation layer reported it, which is why test suites
+run with it on.
+@end
+
+# Your turn
+
+## Step 10 · A triangle of your own, both stages, with no lines given {think}
+
+Everything this needs is in Steps 1 to 5: a vertex shader, clip space, the wire and the blend. Nothing new, but this
+time you write both stages, and the triangle is one you place yourself. No lines are given: the checks tell you what is
+wrong, a hint is there if you are stuck, and the answer after it.
+
+@practice
+**Draw one triangle, with a vertex shader and a fragment shader of your own.** Each corner is given as a point in the
+256 by 256 picture, in pixels from its top-left corner (x to the right, y down, so (256, 256) is the bottom-right
+corner of the picture), with the colour it carries:
+
+| Vertex | Its corner, in pixels | Its colour |
+|---|---|---|
+| 0 | (128, 32), near the top | red, (1, 0, 0) |
+| 1 | (224, 224), at the bottom right | green, (0, 1, 0) |
+| 2 | (32, 160), on the left | blue, (0, 0, 1) |
+
+- The vertex shader writes each corner's position in clip space. Work out each one from Step 2's table before you
+  write anything: the picture's edges are where clip space ends.
+- Each corner's colour travels to the fragment shader on the wire, and is blended on the way (Step 4), so the
+  triangle's centre is about a third of each.
+- The fragment shader writes the colour it receives. It does not use `gl_FragCoord`: the colour comes from the wire.
+
+@image 03-corners.png What the checks expect, as the answer draws it on the course's GPU: red at the top corner, green at the bottom right, blue on the left, a blend between, and black around it.
+
+Write the two files, `corners.vert` and `corners.frag`, and run them together:
+
+```
+shadertool.bat --file corners.frag --vert corners.vert --check shader-specs/lesson03-corners.spec --verbose
+```
+
+**Done when** all 9 checks pass. They look at a pixel near each corner, at the triangle's centre and halfway along
+its right edge, at two pixels outside it that must stay black, at how much of the picture is lit, and inside the
+compiled fragment shader for no `gl_FragCoord`. If the validation layer reports an error during the render, a tenth
+check appears, "The shader runs without validation errors", and fails: Step 6 shows the usual cause. Each check that
+fails says what is usually behind it.
+
+Give both files on every run. Without `--vert`, `shadertool` uses its own vertex shader, which sends a `vec2` at
+location 0 and covers the whole picture: measured, 1 of 10 checks passes, and the validation layer reports Location 0
+Component 2, the third number, as written by nobody (`VUID-RuntimeSpirv-OpEntryPoint-08743`).
+@hint
+Two separate pieces of thinking. **Where:** clip space runs from -1 at the picture's left edge to +1 at its right, 2
+units over 256 pixels, and the same from -1 at the top to +1 at the bottom. So how many pixels make one unit, and where
+does pixel 0 land? Try it on the first corner: (128, 32) is the middle of the picture across, and an eighth of the way
+down. **What colour:** Step 3's pair already sends a colour for each corner and blends it; what changes here is only
+where the corners are.
+@answer
+One unit of clip space is 128 pixels (2 units over 256), and pixel 0 is at -1, so a point at `p` pixels is at
+`p / 128 - 1` on each axis: (128, 32) becomes (0, -0.75). No flip is needed: in Vulkan, y runs down the picture, as
+the pixels' y does (Step 2). The colours are listed in the same order as the positions and both are read with
+`gl_VertexIndex`, so each corner carries its own. The vertex shader:
+
+```
+#version 450
+
+// The three corners, in clip space: a pixel p of the 256 by 256 picture is at p / 128 - 1 on each axis,
+// so the picture's left and top edges are -1 and its right and bottom edges +1 (Step 2: y is -1 at the top).
+vec2 positions[3] = vec2[](
+    vec2( 0.0,  -0.75),   // pixel (128, 32), near the top
+    vec2( 0.75,  0.75),   // pixel (224, 224), bottom right
+    vec2(-0.75,  0.25)    // pixel (32, 160), on the left
+);
+vec3 colors[3] = vec3[](vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
+
+layout(location = 0) out vec3 v_color;   // one colour for each corner, blended on the way
+
+void main()
+{
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);   // w = 1: the division by w changes nothing
+    v_color = colors[gl_VertexIndex];
+}
+```
+
+and the fragment shader, which only writes what arrives:
+
+```
+#version 450
+
+layout(location = 0) in vec3 v_color;    // the same location as the vertex shader's output: the wire
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(v_color, 1.0);      // the blend the rasteriser made for this pixel
+}
+```
+
+The rasteriser does the rest: for each pixel inside, three weights that add up to 1 (Step 4). So red, green and blue
+add up to about 255 at every pixel of the triangle (254 to 256, measured): every pixel is a third of white, and only
+the mix changes. That is what the brightness check counts on: the triangle covers 0.234 of the picture, and a third
+of that is 0.078.
+
+Measured with the checks and validation layer 1.4.357, on the course's software GPU (the maintainer's
+`turn/variants.py` and `turn/variants.out`, not in your copy), each mistake made in this answer alone:
+
+- **upside down, y as OpenGL has it** (each y with its sign turned round): 4 of 9 pass. The triangle is mirrored top
+  to bottom: the three pixels near the corners are black, and pixel (200, 64), outside the triangle asked for, is
+  lit,
+  rgb(39, 204, 12).
+- **pixels divided by 128, without the `- 1`**: 3 of 9. The triangle [[moves]] down and to the right, almost off the
+  picture: 3,456 pixels of it are left at the bottom right, and none of the checked pixels is among them.
+- **pixels divided by 256**, as if 0 to 1 were clip space: 3 of 9. A triangle half as wide and half as tall, in the bottom-right
+  quarter.
+- **`flat`**, on both sides or on the fragment shader's input alone: 4 of 9. Every pixel is the first vertex's red,
+  rgb(255, 0, 0).
+- **`flat` on the vertex shader's output alone**: passes all 9, with the same picture as the answer and no validation
+  message (measured). In Vulkan the fragment shader's input decides (Step 5). Take it out anyway: the vertex file would
+  claim something the picture does not do, and Step 5 asks that the two sides say the same.
+- **the wire at two locations**, the output at 1 and the input at 0: 3 of 10. The triangle is drawn with a value nobody
+  wrote: black here, on the course's GPU (another GPU may show anything), and the tenth check fails: the validation layer names `VUID-RuntimeSpirv-OpEntryPoint-08743`, Step 6's rule.
+- **the colours in the other order**, blue first: 6 of 9. The top corner is blue and the left one red; green stays in
+  the middle of the list, so its check passes.
+- **`w` of 0**, `vec4(position, 0.0, 0.0)`: 3 of 9. Nothing is drawn: not one pixel is lit.
+- **the colour worked out from `gl_FragCoord`**, the weights rebuilt from where the pixel is: 8 of 9. The picture is
+  the answer's to within one level (187 pixels differ, by 1), so only the check on the compiled shader sees it.
+- **not a mistake**: the corners written in pixels and turned into clip space in the vertex shader, as `p / 128 - 1`,
+  passes all 9 with exactly the answer's picture.
+@end
+
+# Going deeper
+
+@details Why integers must be flat
+A blend of two integers is usually not an integer, and GPUs blend in floating point. Rather than pick a rounding for
+you, GLSL refuses: a fragment input that is an integer, or contains one, must be declared `flat`.
+@end
+
+@details Why perspective changes the weights
+On a [[surface]] seen at an angle, equal steps across the screen are not equal steps across the [[surface]]: the far half of a
+road takes fewer pixels than the near half. Blending by screen position alone would bunch a texture up at the near end.
+`smooth` corrects for that using each vertex's `w`. Lesson 07 shows the difference in pixels, and maths day M6 derives
+the correction.
+@end
+
+@details The same operation with a branch, a select and arithmetic
+`if (u > 0.5) c = 1.0; else c = 0.0;`, `c = (u > 0.5) ? 1.0 : 0.0;` and `c = step(0.5, u);` give the same answer. In
+the compiled SPIR-V the `if` is a branch (`OpBranchConditional`); the `?:` is usually a select, which computes both
+sides and picks one with no branch at all; `step` is a built-in. The driver's compiler may still turn any of them into
+another, so the SPIR-V shows what you asked for, not what runs. Lesson 12 is where the difference matters.
+@end
+
+# Where this shows up next
+
+- [Lesson 04](lesson:4) draws pictures from the pixel's position alone, `gl_FragCoord`: the right input there, because the picture it draws is the screen itself.
+- [Lesson 07](lesson:7) looks closely at the blend: how fast it changes from pixel to pixel, and why that matters.
+- [Lesson 17](lesson:17) reads the locations out of compiled shaders, and reports a pair that does not match.

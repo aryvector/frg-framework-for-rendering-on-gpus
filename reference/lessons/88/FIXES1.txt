@@ -1,0 +1,55 @@
+FIXES1 of Lesson 88 "The GPU scene representation" (after REVIEW1)
+
+Measurements redone: renders/measure88.cpp: case 1 titled "scalars, a float, a uint and an int"; new cases 11 (a float
+then a vec2) and 12 (a float then a vec4), each under std430 and std140; header comment says so. bash make.sh 3 times:
+make.out md5 64a12490021fc5600976dc1f8b46895b all three, words.out empty all three, no line over 86 characters.
+Lines 1-53 keep their numbers (only line 2's title changed); 54-64 are new. diagrams.py reads lines 6, 9, 12, 21, 47-52:
+unchanged.
+
+1. E (header: "they agree" for vec2, vec4, mat4) FIXED. GpuScene.hpp @details now: the sizes agree (4, 8, 12, 16, 64,
+   as a C++ float array of as many); the alignments do not (GLSL vec2 8, vec3/vec4/mat4 16, a C++ float array 4).
+   Measured: make.out 6 (vec3 at 16), 15 (mat4 at 16), 56 and 58 (vec2 at 8), 61 and 63 (vec4 at 16). Ran
+   tools/make_headers_md.py; no other copy of the old sentence in the course (grep).
+2. E ("element 0 is read right" when it is not) FIXED. CompareLayout says "element 0 is read right, " only when nothing
+   was reported before the size line; otherwise "C++ steps by 28 bytes, the shader by 32: element 1 from 4 bytes off,
+   and each later one 4 bytes further". Changed identically in answer/src/GpuScene.cpp and refimpl.cpp (the answer,
+   markers removed, diffed against refimpl's GpuScene section: identical). Header @par says so. Test "An offset
+   mismatch names the member and both offsets" now checks the exact size line and that "element 0 is read right" is
+   absent. lesson.md Step 9: "What you write" item 3 and a why row. Mutation "compare: element 0 always right" added:
+   CAUGHT. The existing mutation "compare: off as size" had its search string updated to the new line. Fixit 88a
+   re-verified (verify_fixits.sh 88a: ok); its broken.txt line 8 now reads "... the shader by 32: element 1 from 4 bytes
+   off, ..."; its page's @output stays true. Lesson 89's page shows that output as its warm-up, so I rebuilt it
+   (build.sh 89): the diff is that one line, plus the generic "labels" paragraph, which lessonkit had changed since
+   page 89 was last built. Lesson 89's sources were not touched.
+3. E ("One struct differed") FIXED. Step 3: "Two structs differed, both of three scalars (cases 1 and 6)".
+4. E (figure: "record 3 never read") FIXED. diagrams.py: "element 2: from 192, 8 bytes on, its last 12 bytes record
+   3's first;" and "and length() 368 / 96 = 3: element 3 never read" (figure 18 px taller). Rendered and looked at
+   (/tmp/work-0/rev88/g-2.png): no overlap.
+5. E (At work: static_assert on offsets) FIXED. "Each such struct is worth checking against what the shader declares,
+   as ObjectRecord is here: its size by a static_assert, its offsets by a test through CompareLayout."
+6. G (members[1] without REQUIRE) FIXED. "A mat4 is 64 bytes aligned to 16" now REQUIREs 2 members first. New mutation
+   "layout: members not kept": CAUGHT, 7 of 20 passing, no crash.
+7. G (empty struct; zero guard) FIXED. New last test "An empty struct is 0 bytes, aligned to 4 or 16, and a buffer
+   holds none of it": LayoutStruct({}) under both rules (size 0, alignment 4 and 16), RecordsInBuffer of it and of
+   StructLayout{} 0; its why says a division by 0 ends the run with a crash, and as its own test a crash names it.
+   The records test no longer holds the zero check; its hint now "bufferBytes / ArrayStride(layout), in whole
+   numbers". Mutations "layout: std430 starts at 1" (was MISSED): CAUGHT; "records: no zero guard": CAUGHT by the new
+   test. Step 8 why row "size 0, none" says so.
+8. G (vec4 untested, vec2 GPU-only) FIXED. New test "A vec2 is aligned to 8 and a vec4 to 16: after a float, at 8 and at
+   16", from make.out 54-64, std430 and std140. Mutations "layout: vec4 aligned to 4" and "layout: vec4 12 bytes" (were
+   MISSED): CAUGHT; "layout: vec2 aligned to 4" now caught without a GPU too.
+9. G (no reason for vec2/vec4/mat4) FIXED. Step 3 shows make.out 54-64 with a paragraph; Step 7 why rows "vec2 8 and 8,
+   vec4 16 and 16" (Step 3) and "mat4 64 and 16" (Step 2: at 16, element 1 at 80).
+10. S FIXED. Step 4: "so the shader's fourth element was never read".
+11. S FIXED. make.out line 2 "1. scalars, a float, a uint and an int:".
+12. S FIXED. The std140 test's why: "Lesson 88 measured two structs of three scalars under both ... Every struct it
+   measured with a vec2, vec3, vec4 or mat4 in it was the same under both."
+Also: tests now 16 (Step 6 "All 16 tests wait", @terminal sim/step-0.txt 3-38, the @tests table two rows more, "Done
+when all 16 pass"); tools/sync_test_titles.py run.
+
+Checks run: renders/mutations.py, full: "unchanged 20 of 20 passing" (16 of this lesson, 4 of TestCraft) and all 23
+mutations CAUGHT (mutations.out, 23 lines counted); the page says "Of 23 ... all 23". simulate.py every, cache cleared,
+simulate.py run 88: step 0: 0 of 16, step 7: 9, step 8: 12, step 9: 16 of 16; final 16 of 16; upto exit 0 (TestEngine
+88 upto passes with the reference engine, in one process). build.sh 88: 0 navigation faults, 0 diagram texts outside
+or colliding, 0 prose faults, mentions flagged 0, headers and test titles up to date, "signatures: all found"; term
+links read (all "alignment", "validation layer" in their sense). verify_fixits.sh 87a, 88a: ok.

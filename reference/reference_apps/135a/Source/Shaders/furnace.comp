@@ -1,0 +1,168 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+layout(push_constant) uniform Push
+{
+    vec4 furnace;      // FurnaceRadiance, worked out on the CPU: rgb, and 1
+    uint maxBounces;   // bounces after the camera's ray
+    uint samples;      // paths a pixel
+} push;
+
+const float kPi = 3.14159265358979;
+
+// The camera: each half is its own square view of the ball, from kEye towards kLookAt.
+const vec3  kEye     = vec3(0.0, 0.3, 3.2);
+const vec3  kLookAt  = vec3(0.0, 0.0, 0.0);
+const float kTanHalf = 0.5;    // the tangent of half the angle of view
+
+const uint  kRoom = 0u;        // the custom indices; the ball's is 1
+const uint  kFurnaceMask = 0x03u, kSkyMask = 0x02u;   // the furnace sees the room and the ball, the sky half the ball
+const vec3  kEmission = vec3(0.11, 0.13, 0.15);       // what every surface of the furnace gives off
+const float kGrey = 0.5;       // the grey band's albedo; every other surface's is 1
+const float kF0 = 0.04;        // the coat's reflectance straight on
+const float kLift = 0.001;     // a bounce ray starts this far off its surface, along the normal
+const int   kSwatchRows = 12;  // the strip under the furnace, painted with push.furnace
+
+// The "lowbias32" integer hash, and a number from 0 to just under 1 from the next hash of the state.
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+float Random(inout uint state)
+{
+    state = Hash(state);
+    return float(state >> 8) * (1.0 / 16777216.0);
+}
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+// Cosine-weighted: a point of the unit disc, sqrt(r) from its centre, lifted onto the hemisphere. pdf = cos / pi.
+vec3 CosineDirection(vec3 n, inout uint state)
+{
+    const float r = Random(state), phi = 2.0 * kPi * Random(state), s = sqrt(r);
+    return AboutNormal(vec3(cos(phi) * s, sin(phi) * s, sqrt(1.0 - r)), n);
+}
+// Uniform: the height, the cosine, uniform from 0 to 1. pdf = 1 / (2 pi).
+vec3 UniformDirection(vec3 n, inout uint state)
+{
+    const float c = Random(state), phi = 2.0 * kPi * Random(state), s = sqrt(max(0.0, 1.0 - c * c));
+    return AboutNormal(vec3(cos(phi) * s, sin(phi) * s, c), n);
+}
+
+// What reaches the sky half from a direction that meets nothing: blue above, warm at the horizon, dark below.
+vec3 Sky(vec3 w)
+{
+    const vec3 zenith = vec3(0.30, 0.52, 0.95), horizon = vec3(1.00, 0.80, 0.58), ground = vec3(0.16, 0.13, 0.11);
+    return w.y >= 0.0 ? mix(horizon, zenith, sqrt(w.y)) : mix(horizon, ground, min(1.0, -w.y * 4.0));
+}
+
+// Schlick's Fresnel term (Lesson 38): the share a coat reflects at the cosine c between the normal and the viewer.
+float Schlick(float c) { return kF0 + (1.0 - kF0) * pow(1.0 - c, 5.0); }
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+    const int  halfWidth = size.x / 2;
+    const bool furnace   = pixel.x < halfWidth;
+
+    // The strip under the furnace: the CPU's answer, for the eye to compare with the GPU's.
+    if (furnace && pixel.y >= size.y - kSwatchRows)
+    {
+        imageStore(picture, pixel, vec4(push.furnace.rgb, 1.0));
+        return;
+    }
+
+    // The camera's ray through the centre of the pixel, in its half.
+    const vec3  forward = normalize(kLookAt - kEye);
+    const vec3  right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up      = cross(right, forward);
+    const vec2  screen  = (vec2(pixel.x % halfWidth, pixel.y) + 0.5) / vec2(halfWidth, size.y) * 2.0 - 1.0;
+    const float aspect  = float(halfWidth) / float(size.y);
+    const vec3  primary = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+    const uint  mask    = furnace ? kFurnaceMask : kSkyMask;
+
+    uint state = Hash(uint(pixel.x) * 9781u ^ uint(pixel.y) * 6271u ^ 0x9E3779B9u);
+    vec3 sum = vec3(0.0);
+    for (uint s = 0u; s < push.samples; ++s)
+    {
+        // Lesson 134's loop: add what each surface gives off, times what has survived so far; then bounce.
+        vec3 origin = kEye, direction = primary;
+        vec3 throughput = vec3(1.0), radiance = vec3(0.0);
+        for (uint bounce = 0u; bounce <= push.maxBounces; ++bounce)
+        {
+            rayQueryEXT ray;
+            rayQueryInitializeEXT(ray, scene, gl_RayFlagsOpaqueEXT, mask, origin, 0.0, direction, 1000.0);
+            while (rayQueryProceedEXT(ray)) {}
+            if (rayQueryGetIntersectionTypeEXT(ray, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+            {
+                if (!furnace)
+                    radiance += throughput * Sky(direction);
+                break;   // the furnace is closed: nothing gets out
+            }
+            const vec3 p    = origin + rayQueryGetIntersectionTEXT(ray, true) * direction;
+            const bool room = rayQueryGetIntersectionInstanceCustomIndexEXT(ray, true) == int(kRoom);
+            const vec3 n    = room ? -normalize(p) : normalize(p);   // the room's faces inwards, the ball's outwards
+            if (furnace)
+                radiance += throughput * kEmission;
+            if (bounce == push.maxBounces)
+                break;
+
+            // One sample of the rendering equation's integral: a direction w, chosen with probability density pdf,
+            // weighted by f x cos(theta) / pdf.
+            vec3  w;
+            float f, pdf;
+            if (room || n.y > 0.5)                    // white, cosine-weighted
+            {
+                w = CosineDirection(n, state); f = 1.0 / kPi; pdf = dot(w, n) / kPi;
+            }
+            else if (n.y > 0.0)                       // white under a clear coat (Lesson 38)
+            {
+                const float F = Schlick(max(dot(n, -direction), 0.0));
+                if (Random(state) < F)
+                {
+                    // The mirror: chosen with probability F, reflecting F. A single direction has no density: its
+                    // weight is the share reflected over the probability of choosing it.
+                    origin = p + kLift * n;
+                    direction = reflect(direction, n);
+                    throughput *= F / F;
+                    continue;
+                }
+                // What the coat lets through reaches the white beneath: (1 - F) of it, chosen with probability 1 - F.
+                w = CosineDirection(n, state); f = (1.0 - F) / kPi; pdf = (1.0 - F) * dot(w, n) / kPi;
+            }
+            else if (n.y > -0.5)                      // grey, cosine-weighted
+            {
+                w = CosineDirection(n, state); f = kGrey / kPi; pdf = dot(w, n) / kPi;
+            }
+            else                                      // white, uniform over the hemisphere
+            {
+                w = UniformDirection(n, state); f = 1.0 / kPi; pdf = 1.0 / (2.0 * kPi);
+            }
+            const float cosTheta = dot(w, n);
+            throughput *= f * cosTheta / pdf;
+            origin = p + kLift * n;
+            direction = w;
+        }
+        sum += radiance;
+    }
+    imageStore(picture, pixel, vec4(sum / float(push.samples), 1.0));
+}

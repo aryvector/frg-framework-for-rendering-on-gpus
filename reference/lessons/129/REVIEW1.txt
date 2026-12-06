@@ -1,0 +1,93 @@
+REVIEW1 of Lesson 129 "Traced shadow integration" (independent reviewer, 8 November 2026)
+
+SUMMARY: The numbers on the page match cpu.out (rebuilt and rerun here: identical) and make.out; the Wächter and Binder
+quotes and constants match the chapter; "What you write" matches the answer; the tests and the step-0 listing agree.
+Found: a test text that contradicts the page's own number, a garbled At-work sentence, five header promises that no test
+checks (five surviving mutations), a GPU test that hands unchecked rays to the device in the shared process, a claim
+about where pixels changed that nothing measured, a reason that is not the chapter's, and figure faults.
+
+What I ran
+- Read lesson.md, the page, ShadowRays.hpp, Test129ShadowRays.cpp, generators/test129/*.comp, answer/src/ShadowRays.cpp,
+  renders/{cpu129.cpp, cpu.out, measure129.cpp, make.out, shaders/shadows.comp, mutations.py, mutations.out}, sim/*,
+  diagrams.py.
+- g++ -O2 cpu129.cpp with the answer: output identical to cpu.out.
+- Checked: spacing 0.000122 / 0.002 / 0.0078; 43 of 20,000, 20.79%, 41.05%; lifts 0.015625, 0.25, 1.3984375; 511/4096;
+  the light's angle atan(0.7 / 4.011) = 9.9 degrees; Lessons 125's and 126's tmin 0.001 (backdrop.frag line 17, ao.comp
+  AO_TMIN); make.out case 5 (lit 10391, shadow 727, unlike 2, gained 1: one other pixel left the floor's two colours).
+- Wächter and Binder, Ray Tracing Gems chapter 6 (link.springer.com/content/pdf/10.1007/978-1-4842-4427-2_6.pdf):
+  "The provided constants were chosen according to Figure 6-7 and include a small margin of safety"; origin() 1/32,
+  float_scale() 1/65536, int_scale() 256; the near-zero paragraph (finding 9).
+- Five extra mutations, one at a time, -O0, with the lesson's runner (/tmp/work-0/rev129/mut.py, mut.out): 'direction
+  from p only', 'lift boundary <=', 'offset boundary <=', 'flip in the plane', 'no guard at distance 0': all MISSED,
+  21 of 21 passing.
+- validusage.json: VUID-RuntimeSpirv-OpRayQueryInitializeKHR-06348 to 06351.
+- verify_fixits.sh 128a and 129a: ok, outputs unchanged. check_api_names, check_prose, check_sigs: clean. Figures
+  rendered and looked at (/tmp/work-0/rev127/shots/129-fig*.png).
+
+Findings
+
+1. E  Test129ShadowRays.cpp line 178 (test "The largest magnitude keeps the lift under the contact distance"):
+   "just under 4,096 one lifts 0.125". The float just under 4,096 lifts 511/4,096 = 0.12476 (the same file, line 171),
+   and the page (lesson.md line 115) says 0.115 at 4,095.99. Fix: "the float just under 4,096 lifts 511/4,096, about
+   0.1248"; then sync_test_titles (descriptions are shown on failure only, but they must be true).
+
+2. E  lesson.md lines 264-265 (At work): "Lights are chosen per pixel or per tile, many more than any budget of rays,
+   and the choice is kept the same from frame to frame, so shadows do not flicker between lights." "many more" attaches
+   to nothing; and "the choice is kept the same from frame to frame" is stated as practice with no source.
+   Fix: "When a scene has many more lights than rays, the choice is made per pixel or per tile. A choice that changes
+   from frame to frame while nothing moves makes shadows flicker; one made, as here, from the lights and the point
+   alone, with ties broken by index, gives the same lights every frame."
+
+3. G  ShadowRays.hpp lines 73-76 promise the direction "from that origin to the light, normalised, or the normal if the
+   light is at the origin". Two mistakes pass all 17 tests: the direction taken from p (the distance from the origin),
+   and no guard at distance 0 (a NaN direction). The tests' lights are straight above p, where both directions agree.
+   Fix: a test at 65,536 with the light off to the side (from p and from the origin the directions differ), and one with
+   the light at the offset origin itself (direction n, tmax 0); add both mutations.
+
+4. G  ShadowRays.hpp lines 41-42 and 48: the fixed offset "where its magnitude is under kOffsetOrigin". Taking it at
+   exactly 1/32 too (<= for <) passes all tests, in OffsetRayOrigin and in OffsetLift. Fix: checks at exactly 1/32
+   (OffsetRayOrigin moves it 256 steps; OffsetLift(1/32) is 2^-20); add both mutations.
+
+5. S  ShadowRays.hpp line 74: "the normal flipped when the light is behind it". Flipping also for a light exactly in the
+   surface's plane (<= 0) passes every test. Fix: a check with the light in the plane (not behind: not flipped); add the
+   mutation.
+
+6. G  lesson.md line 193 (Step 9, why): "a gap too small for even the fixed offset, a NaN among them, gets 0". No test
+   passes a NaN (Test129 lines 182-191); written as "if (gap <= kOffsetFloatScale) return 0", a NaN gap gives 1/32.
+   Fix: CHECK(LargestMagnitudeFor(NaN) == 0); add the mutation.
+
+7. G  Test129ShadowRays.cpp lines 362-369: the learner's rays go to the GPU unchecked. A NaN or infinite origin or
+   direction, a negative tmax, or tmin over tmax breaks VUID-RuntimeSpirv-OpRayQueryInitializeKHR-06348 to 06351:
+   undefined behaviour inside the shared test process, which may bring down later tests instead of failing this one.
+   Fix: CHECK every ray finite, 0 <= tmin <= tmax, before the dispatch, and REQUIRE that all passed.
+
+8. G  lesson.md lines 99-100 (Step 4): "the shadow moved, 132 pixels lost at one edge and 73 gained at the other".
+   make.out line 12 gives only the counts; where the changed pixels lie was not measured or shown.
+   Fix: measure it (the lost and gained pixels' columns, against the light's side) and show the frame; keep the claim
+   only as far as the measurement bears it.
+
+9. S  lesson.md line 169 (Step 8, why): "kOffsetFloatScale under 1/32 | near zero the floats are packed so close that
+   256 steps would leave the point where the rounding put it." The chapter's reason is that near zero the point's error
+   comes from the larger numbers it was computed from: "The floating-point exponent of the ray direction components will
+   differ greatly from the exponents of the components of the intersection point; therefore, offsetting using the fixed
+   integer ε is not a viable option". Fix: give that reason, quoted.
+
+10. S diagrams.py lift(), lines 87-104: the y label "0.016" sits on the x axis, and the curve's first segment (512 to
+   1,024, lift 1/64 = the bottom of the scale) is drawn on the axis line itself, so the curve seems to start at 1,024.
+   Fix: start the scale one power lower.
+
+11. S diagrams.py ray(), lines 117-130: the panel titled "light behind: n flipped" draws n pointing up only (line 121,
+   "n as given"), and the label "p" (line 126) is crossed by the dashed ray. Fix: draw the flipped normal, -n, down, in
+   that panel; move the label clear of the ray.
+
+12. S diagrams.py selfhit(), line 64: "At 16,384 the floats are 0.002 apart: a point that far behind ...". Rounding to
+   the nearest float moves a point at most half a step, 0.001. Fix: "a point up to half of that behind".
+
+13. S ShadowRays.hpp lines 55-60 and lesson.md lines 129-130 (Step 6): LargestMagnitudeFor stops doubling at 1e30 (the
+   answer's line 44, Step 9's write); the header and Step 6 do not say so. Fix: add "(at most 2^100)" and why: the next
+   doublings reach the largest floats, where the lift is no longer a number.
+
+14. S Test129 lines 269-276 and ShadowRays.hpp line 90: a light at the point scores infinity whatever its intensity, so a
+   light of intensity 0 there takes a ray first. The page (Step 10, why) explains the NaN, not this consequence.
+   Fix: say it on the page: a light at the point is taken first, even one of intensity 0, a choice that keeps the order
+   free of NaN.

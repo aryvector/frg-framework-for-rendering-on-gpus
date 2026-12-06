@@ -1,0 +1,389 @@
+lesson: 7
+title: Interpolation and derivatives
+emoji: 🔀
+kind: Shader
+time: about an hour and a half: ten minutes of warm-up, fifty of reading with pictures, then three short edits.
+
+# Warm-up
+
+One fixit from Lesson 05, about ten minutes. It is someone else's code, and the task is a test, not a fix: work out
+what their tests never try before you open a hint.
+
+@fixit 05a
+
+# Before you start
+
+@outcome
+A white disc on black whose edge is about one pixel wide at any picture size, because the shader measures how wide a
+pixel is with `fwidth`; no `if`, and the nine checks in `shader-specs/lesson07.spec` passing.
+
+**Time:** about an hour and a half: ten minutes of warm-up, fifty of reading with pictures, then three short edits.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · What w does {background}
+
+Lesson 03 wrote `gl_Position` with `w = 1.0` and promised to say what `w` is for. After the vertex shader, the GPU
+divides `x`, `y` and `z` by `w`, and only then decides where on the screen the point is. That one division is all
+perspective is: give a far point a larger `w`, and it lands closer to the middle of the screen and smaller, as far
+things look.
+
+This vertex shader draws `shadertool`'s plane (a flat square, with its position at location 0, its normal at 1 and its
+[[surface]] coordinate at 2) as a floor running away from you, by setting `w` to each point's distance:
+
+```
+// road.vert
+#version 450
+
+layout(location = 0) in vec3 in_pos;     // the plane: x and z from -1 to 1
+layout(location = 1) in vec3 in_normal;  // unused (see below)
+layout(location = 2) in vec2 in_uv;
+
+layout(location = 0) out vec2 v_uv;
+
+void main()
+{
+    // z = 1 is 1 unit away from you, z = -1 is 4 units away
+    float distance = 2.5 - 1.5 * in_pos.z;
+    // where the point would be on the screen if it were 1 unit away
+    vec2 onScreen = vec2(0.9 * in_pos.x, 0.9);
+    // w = distance: the GPU divides by it
+    gl_Position = vec4(onScreen, 0.0, distance);
+    v_uv = in_uv;
+}
+```
+
+(`in_normal` is declared only because the plane supplies it: leave it out and the validation layer warns that vertex
+attribute 1 is not consumed.) Every corner starts at the same height, 0.9; the division is what lifts the far ones:
+
+| Corner | `gl_Position` | After dividing by `w` | Pixels from the top, of 256 |
+|---|---|---|---|
+| near left | (-0.9, 0.9, 0, 1) | (-0.9, 0.9) | 243.2 |
+| near right | (0.9, 0.9, 0, 1) | (0.9, 0.9) | 243.2 |
+| far left | (-0.9, 0.9, 0, 4) | (-0.225, 0.225) | 156.8 |
+| far right | (0.9, 0.9, 0, 4) | (0.225, 0.225) | 156.8 |
+
+y from -1 to +1 spans the picture's 256 pixels from top to bottom, so 0.9 is 243.2 pixels down and 0.225 is 156.8;
+the floor covers rows 157 to 242. The far edge is a quarter as wide as the near one, and nearer the middle of the
+picture: a floor seen from above it.
+
+## Step 2 · Blending on a surface seen at an angle {background}
+
+Lesson 03, Step 4: the rasteriser blends each vertex output for every pixel. On this floor, how it blends matters. A fragment shader that draws eight
+by eight squares from `v_uv`, run with two of the three qualifiers of Lesson 03, Step 5:
+
+```
+// checks.frag
+#version 450
+
+layout(location = 0) in vec2 v_uv;      // smooth, the default
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    vec2 cell = floor(v_uv * 8.0);              // 8 by 8 squares across the plane
+    float light = mod(cell.x + cell.y, 2.0);    // 0 or 1, alternating
+    vec3 dark = vec3(0.15, 0.2, 0.5);
+    vec3 bright = vec3(1.0, 0.85, 0.3);
+    out_color = vec4(mix(dark, bright, light), 1.0);
+}
+```
+
+The right-hand picture adds `noperspective` to `v_uv` in both files: `noperspective out vec2 v_uv;` in road.vert and
+`noperspective in vec2 v_uv;` here. Each was drawn with:
+
+```
+shadertool.bat --file checks.frag --vert road.vert --geometry plane --headless --out road.png --size 256 256
+```
+
+@image 07-road.png,07-road-np.png The bottom half of each picture. Left, smooth: the rows of squares shrink with distance, as a floor's do. Right, noperspective: the same squares, blended evenly across the screen, bend where the plane's two triangles meet.
+
+`smooth` gives the left picture. Down the middle, the eight rows of squares are 31, 18, 12, 8, 6, 5, 3 and 3 pixels
+tall, near to far: equal squares on the floor, ever smaller on the screen. To get that, the rasteriser does not blend
+`v_uv` itself by screen position. It blends `v_uv / w` and `1 / w`, which do change evenly across the screen, and divides
+one by the other at each pixel. [Maths day M6](maths:6) gives the formula, and Going deeper says why `1 / w` changes evenly.
+
+`noperspective` gives the right picture: `v_uv` blended evenly across the screen, ignoring `w`. Each of the plane's two
+triangles gets its own even blend. On the diagonal where they meet they agree, sharing those two corners, but each
+changes at its own rate on either side of it, and the squares bend there.
+`noperspective` is for values that really are measured on the screen (a distance in pixels to a line being drawn, say);
+on anything that is part of a [[surface]] in 3D, it is a bug.
+
+## Step 3 · gl_FragCoord's other two numbers {background}
+
+Lesson 04 used `gl_FragCoord.xy`, the pixel's position. Its other two numbers come from the same division:
+
+| Component | What it is |
+|---|---|
+| `gl_FragCoord.z` | the depth, `z / w` with the usual depth range of 0 to 1: the number the depth test compares (Lesson 43) |
+| `gl_FragCoord.w` | `1 / w`, blended for this pixel |
+
+Drawing the floor with `out_color = vec4(vec3(gl_FragCoord.w), 1.0);` and reading the grey back from the PNG:
+
+| Pixel row | Grey (0 to 255) | `gl_FragCoord.w` | `1 / w` from road.vert's numbers |
+|---|---|---|---|
+| 160, near the far edge | 72 | 0.282 | 0.282 |
+| 180 | 116 | 0.455 | 0.456 |
+| 200 | 160 | 0.627 | 0.629 |
+| 220 | 205 | 0.804 | 0.803 |
+| 240, near the near edge | 249 | 0.976 | 0.977 |
+
+@image 07-fragw.png gl_FragCoord.w on the floor: dark far away, where w is large, light near you.
+
+The grey rises by the same amount, 44 or 45, every 20 rows (the last digit differs only by the PNG's rounding): `1 / w` changes evenly down the screen, which is why the
+rasteriser can blend it like any other value. (The last column works `w` out from the pixel's row: row 160 is at
+y = 0.254, and road.vert puts y at 0.9 / w, so w = 3.54.) The same run with road.vert writing `distance - 1.0` as its z
+gave `gl_FragCoord.z` of 183 out of 255 at row 160, where `z / w = 1 - 1 / w` predicts 183.1.
+
+## Step 4 · Four pixels at a time {background}
+
+A fragment shader seems to know about one pixel only. It knows a little more. The GPU runs fragment shaders for pixels
+in blocks of two by two, called {{quads|quad|quad|A block of two by two neighbouring pixels whose fragment shaders run together, so each can read its neighbours' values.}},
+as four lanes of one subgroup, running the same instruction at the same moment (Lesson 02, Step 5). So a pixel can ask: what is
+this value in my neighbour, and how different is it from mine? That difference is a
+{{derivative|derivative|derivatives,dFdx,dFdy|How much a value changes from one pixel to its neighbour: dFdx across, dFdy down, each computed by subtracting values within a quad.}}:
+
+@figure quad
+
+| Built-in | What it gives |
+|---|---|
+| `dFdx(v)` | how much `v` changes from one pixel to the next, left to right |
+| `dFdy(v)` | how much `v` changes from one pixel to the next, top to bottom |
+| `fwidth(v)` | `abs(dFdx(v)) + abs(dFdy(v))`: how much `v` changes across one pixel, either way |
+
+The figure shows the fine rule first: each pixel subtracts within its own row or column of the quad. A device may
+instead use the coarse rule, which takes fewer differences and shares them across the quad; in the words of the GLSL
+reference page, a coarse derivative "will possibly, but not necessarily, include the value for the current fragment",
+so which pixels it subtracts is the device's choice (the figure's last lines show one choice, P0's). Plain `dFdx` and `dFdy` may be either, and GLSL 4.50 has `dFdxFine`,
+`dFdxCoarse` and the others when you must choose. Every Vulkan device supports all of them, with no feature to turn on.
+(The software GPU this page was made on draws fine and coarse alike, so the page cannot show the difference.)
+
+Here is `dFdy` of `v_uv.y` on the floor, scaled up 20 times so it shows:
+
+```
+// how much v_uv.y changes from one pixel to the one below
+float down = abs(dFdy(v_uv.y));
+out_color = vec4(vec3(down * 20.0), 1.0);
+```
+
+@image 07-rate.png How much v_uv.y changes per pixel down the screen: dark near you, bright far away.
+
+Near you, one pixel down the screen changes `v_uv.y` by about 0.003 (grey 15). Near the far edge it changes it by about
+0.046 (grey 233): about sixteen times as far across the floor for the same one pixel. (Exactly 16 between the two
+edges: the far edge's `w` is four times the near edge's, and the change per pixel goes with `w` squared.) That is the floor's squares shrinking,
+measured from inside the shader. It is also the number a texture lookup needs to choose how blurred a copy of the
+texture to read (Lesson 29).
+
+## Step 5 · Helper pixels {background}
+
+A triangle's edge crosses quads. When a shader takes derivatives, a quad with only some of its pixels inside the
+triangle is still run as four, because the pixels inside need their neighbours' values. The ones outside are
+{{helper invocations|helper-invocation|helper invocations,helpers|A fragment shader run for a pixel outside the triangle, only so its quad's other pixels have neighbours to compute derivatives with; it writes nothing.}}:
+
+@figure helpers
+
+A helper runs the shader like any other pixel, but nothing it does lasts: the Vulkan specification says its stores and
+atomics to memory have no effect, and its colour is not written to the picture. Lesson 08 shows the built-in that tells
+a shader it is one, `gl_HelperInvocation`. Two things follow:
+
+- small triangles are expensive: GPUs commonly run fragments in whole quads, so a triangle covering one pixel can take
+  four lanes for one pixel (a claim about hardware that the software GPU here cannot show);
+- a value in a helper is a real value: blended from the triangle's corners at a point outside the triangle. That is
+  what makes a derivative at the triangle's edge come out right.
+
+## Step 6 · Derivatives and branches {background}
+
+A derivative needs the neighbour to have computed the same value at the same point in the shader. An `if` breaks that
+when it sends the pixels of one quad different ways:
+
+@figure branch
+
+The Vulkan specification makes it a rule: an explicit derivative (`dFdx`, `dFdy`, `fwidth` and their forms) must run in
+control flow that every invocation of the triangle takes together. Not only every pixel of the quad: in a fragment
+shader the group the rule names is every pixel of the triangle. A texture lookup with `texture()`, which takes
+derivatives of its coordinate to choose a level of detail (Lesson 29), may sit inside such an `if`, but its result there is
+undefined: both the level of detail and the shape of the area it filters come from those derivatives.
+
+The habit that follows: compute derivatives first, before any `if`, and use them inside. For textures, `textureLod`
+(you give the level) and `textureGrad` (you give the derivatives) take none.
+
+## Step 7 · One pixel, measured {background}
+
+Lesson 04, Step 3 made a soft edge with `smoothstep` over a fixed band, and said it was right for one picture size only.
+Here is why, and the fix.
+
+Describe the disc by a {{signed distance|signed-distance|signed distances,signed distance field,SDF|A number per point saying how far it is from a shape's edge: negative inside, zero on the edge, positive outside.}}:
+`d = length(p) - 0.25`, negative inside, 0 on the edge, positive outside. A band of fixed width, `smoothstep(-0.005,
+0.005, d)`, is a hundredth of the picture's height wide. `fwidth(d)` instead says how much `d` changes across one
+pixel, so a band from `-0.5 * fwidth(d)` to `0.5 * fwidth(d)` is about one pixel wide at any size. The same piece of
+the disc's edge, 24 by 24 pixels, magnified seven times:
+
+@image 07-fixed-sizes.png The fixed band at 64, 256 and 1024 pixels square: a staircase (the band is narrower than a pixel), soft, then blurred over about ten pixels.
+
+@image 07-fwidth-sizes.png The band from fwidth at the same three sizes: about one pixel wide each time.
+
+How wide is each band, in pixels? The fixed one is 0.01 of the height. The `fwidth` one is `fwidth(d)` times the
+height, and a shader can write that out: measured along the edge, pixel by pixel,
+
+| Picture | Fixed band | Band from `fwidth`, along the edge |
+|---|---|---|
+| 64 by 64 | 0.64 pixels | 1.05 to 1.44 pixels, 1.28 on average |
+| 256 by 256 | 2.56 pixels | 1.01 to 1.42 pixels, 1.27 on average |
+| 1024 by 1024 | 10.24 pixels | 1.00 to 1.42 pixels, 1.27 on average |
+
+The fixed band is a fixed share of the picture, so its width in pixels grows with the picture. The `fwidth` band stays
+the same at every size: one pixel where the edge runs straight across or down, up to 1.41 where it runs at 45 degrees,
+because `fwidth` adds the two directions (Going deeper says why). The 1.44 on the smallest picture is the edge
+curving noticeably within one quad, where a difference of two neighbours is no longer exactly the slope.
+
+# Part 2 · Where the code goes
+
+## Step 8 · The task {background}
+
+**A white disc on black: centred, with a radius of a quarter of the picture's height, round on a picture of any shape,
+and an edge one pixel wide measured with `fwidth`. No `if`.** The checks render it 384 by 256: wider than it is
+tall, so a disc that is round only on a square picture shows up as an oval, and they read pixels on the edge itself,
+so they see how wide the edge is.
+
+Your shader declares the output and Lesson 04's push-constant block, exactly as there; it reads no input, so the same
+file runs with `shadertool`'s own vertex shader in its default drawing mode. Run:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson07.spec --verbose     (Linux: ./shadertool.sh)
+```
+
+# Part 3 · Build it
+
+## Step 9 · A signed distance and a hard edge {quick}
+
+@write
+1. `#version 450` on the first line, as in every shader since Lesson 02, Step 8. Then declare `layout(location = 0) out vec4 out_color;` and the push-constant block from Lesson 04, Step 1.
+2. In `main`, a position with the centre at (0, 0): `vec2 p = gl_FragCoord.xy / pc.u_resolution - 0.5;`.
+3. The signed distance: `float d = length(p) - 0.25;`.
+4. A hard edge, with a built-in rather than an `if`: `float inside = 1.0 - step(0.0, d);`.
+5. Write it as grey: `out_color = vec4(vec3(inside), 1.0);`.
+
+@why
+`- 0.5` | the coordinate runs 0 to 1, so subtracting 0.5 puts (0, 0) in the middle of the picture, where the disc is centred.
+`length(p) - 0.25` | `length(p)` is the distance from the centre; subtracting the radius makes it 0 exactly on the edge, negative inside and positive outside. Everything else is decided from that one number.
+`1.0 - step(0.0, d)` | `step(0.0, d)` is 0 inside (d below 0) and 1 outside; one minus it is 1 inside. It answers inside or outside with no branch.
+`vec3(inside)` | the same number in red, green and blue: white inside, black outside.
+
+@seen Four of nine pass. The checks' picture is 384 by 256, and on it this coordinate draws an oval (Step 10 shows it): the round check, the area check and both checks on the edge fail. Nothing measures the edge yet, so the `OpFwidth` check fails too.
+
+@mine
+
+## Step 10 · Round on a picture of any shape {think}
+
+At 256 by 256 the disc is round. On a wider picture it is not: `p` runs from -0.5 to 0.5 across the width and from
+-0.5 to 0.5 down the height, so one unit of `p` is more pixels across than down. Run Step 9's shader with `--headless --out wide.png --size
+384 256`:
+
+@image 07-oval.png,07-round.png Step 9's shader on a picture 384 by 256: an oval 192 pixels wide and 128 tall. Then this step's: a disc 128 by 128.
+
+@write
+1. Measure both axes in the same unit, the picture's height, from the centre in pixels:
+   `vec2 p = (gl_FragCoord.xy - 0.5 * pc.u_resolution) / pc.u_resolution.y;`.
+
+@why
+`gl_FragCoord.xy - 0.5 * pc.u_resolution` | the position in pixels from the middle of the picture: subtracting half the size does in pixels what Step 9's `- 0.5` did in 0 to 1.
+divided by `.y` on both axes | one unit is the picture's height, across and down alike, so a distance of 0.25 is the same number of pixels in every direction: round. The radius stays a quarter of the height.
+the height, not the width | the disc is sized by the height, so a wider picture adds room at the sides instead of growing the disc, which on a picture more than twice as wide as tall would be cut off at the top and bottom.
+
+@seen Seven of nine: the disc is round now, so the round check, the area check and the one-pixel check on pixel (256, 128) pass. The edge is still hard, all white or all black, so the check on a pixel that lies across the edge fails, and nothing calls `fwidth` yet.
+
+@mine
+
+## Step 11 · An edge one pixel wide {think}
+
+The edge as a graph: the coverage against `d`, measured in pixels. Far inside it is 1, far outside 0, and the change
+happens across one pixel, centred on the edge.
+
+@figure band
+
+@write
+1. Measure one pixel in units of `d`: `float w = fwidth(d);`, on its own line, before anything uses it.
+2. Replace the hard edge with a band one pixel wide, centred on the edge:
+   `float inside = 1.0 - smoothstep(-0.5 * w, 0.5 * w, d);`.
+
+@why
+`fwidth(d)` | how much `d` changes across one pixel (Step 7): the band's width, measured at this size, so it is right at every size.
+from `-0.5 * w` to `0.5 * w` | half a pixel each side of the edge, `d = 0`: about one pixel in all (exactly one where the edge runs straight across or down, up to 1.41 where it runs at 45 degrees, Step 7), centred where the disc's edge really is, so the disc keeps its size.
+`smoothstep`, not an `if` | it gives a value that changes smoothly from 1 to 0 across the band, which is what a soft edge is, and needs no branch. A branch around the edge would also put `fwidth` in control flow that the pixels of one quad do not take together (Step 6).
+`1.0 -` | `smoothstep` rises from 0 to 1 as `d` goes from inside to outside; the disc is the other way round.
+
+@seen All nine pass.
+
+@mine `clamp(0.5 - d / w, 0.0, 1.0)` is the straight-line version of one pixel wide, and passes every check too. `smoothstep(-w, w, d)` draws a softer edge, about two pixels wide, and the check "The edge is one pixel wide" refuses it: pixel (256, 128) comes out 41, not 0 within 24.
+
+# Run the checks
+
+## Step 12 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson07.spec --verbose     (Linux: ./shadertool.sh)
+```
+
+@tests
+The inside of the disc is solid white | pixel (192, 128), the centre, is rgb(255, 255, 255) within 6: deep inside, the coverage is exactly 1
+Outside the disc is black | pixel (6, 6), a corner, is rgb(0, 0, 0) within 6: outside, the coverage is exactly 0
+The disc is round on a picture wider than it is tall | pixel (262, 128), 70 pixels right of the centre, is black within 6: inside an oval stretched across the 384-pixel width, outside a round disc of radius 64 pixels
+The edge is one pixel wide | pixel (256, 128), its centre half a pixel outside the edge, is black within 24: a band one pixel wide, centred on the edge, has ended there; a wider band, a fixed one or one [[moved]] outward has not
+The edge is blended, not a staircase | pixel (255, 136), its centre 0.07 pixels outside the edge, is grey 105 within 24: a hard edge makes it black
+The disc is symmetric about the vertical axis | every pixel's red is within 4 of its mirror image's, across the vertical line through the middle
+The disc covers the area its radius implies | the mean brightness is between 0.10 and 0.174: a disc of radius 0.25 of the height covers pi / 16 x 256 / 384, about 0.131, of this picture
+The edge width comes from a hardware derivative | the compiled SPIR-V has an `OpFwidth`
+The shader is branch-free | the compiled SPIR-V has no `OpBranchConditional`
+
+**Done when** all nine pass.
+
+@box At work
+Testing a driver's derivatives is this lesson's method: draw something whose derivative you know exactly (Step 4's
+floor, where `dFdy(v_uv.y)` must be 0.3 / (128 y²), with y the height on the screen after the divide by `w`, -1 at the top to +1 at the bottom), read the picture back, and compare within a
+tolerance. Look where drivers differ: at triangle edges, where helpers supply the neighbour; between the two halves of
+a quad; and with the fine and coarse forms. The Khronos conformance suite has a whole group of such tests, named
+`dEQP-VK.glsl.derivate.*` (`dEQP-VK.glsl.derivate.dfdx.texture.basic.float_highp` is one).
+@end
+
+@box What was measured, and on what
+Every picture and number on this page comes from `shadertool` on Mesa's software GPU, lavapipe. On it, `fwidth`,
+`fwidthFine` and `fwidthCoarse` draw the same disc, pixel for pixel; a GPU whose plain `fwidth` is coarse may draw edges
+that differ slightly. Nothing here was measured on a hardware GPU.
+@end
+
+# Going deeper
+
+@details Why the fwidth band is a little more than one pixel
+`fwidth(d)` is `abs(dFdx(d)) + abs(dFdy(d))`. Where the edge runs straight up or across, one of the two is 0 and the sum
+is exactly how much `d` changes across one pixel. Where the edge runs at 45 degrees, `d` changes by 0.71 of a pixel
+each way, and the sum is 1.41: the band is wider there. Averaged around a circle, `abs(cos) + abs(sin)` is 4 / π, about
+1.27, the average in Step 7's table. `length(vec2(dFdx(d), dFdy(d)))` gives exactly one pixel in every direction; it
+costs a square root that `fwidth` does not.
+@end
+
+@details Why 1 / w changes evenly across the screen
+After the division, a point's screen position is `x / w`; a straight line on the floor stays a straight line on the
+screen, and along it `1 / w` is a straight-line function of screen position, while `w` itself is not. So the rasteriser
+blends `1 / w` and `value / w` evenly, like any screen-space quantity, and divides at each pixel to get `value`.
+[Maths day M6](maths:6) writes the same formula for two vertices.
+@end
+
+@details Quads, triangles and VK_KHR_shader_quad_control
+The rule in Step 6 names every pixel of the triangle because a device may compute derivatives over more than one quad.
+The device extension `VK_KHR_shader_quad_control` (newer than the Vulkan 1.3.275 installed here, and not run in this
+course), which a device may or may not offer, lets a shader ask for quad
+derivatives (in GLSL, `#extension GL_EXT_shader_quad_control : require` and `layout(quad_derivatives) in;`), after
+which only the quad has to agree: an `if` that never splits a quad becomes safe. Without it, the safe habit is the one
+in Step 6.
+@end
+
+# Where this shows up next
+
+- [Lesson 08](lesson:8) is the other built-ins: which vertex, which instance, which triangle, and `gl_HelperInvocation`.
+- [Lesson 12](lesson:12) is the group of lanes that a quad is part of, and what an `if` costs when lanes disagree.
+- [Lesson 29](lesson:29) chooses a texture's level of detail from exactly the derivatives of Step 4.
+- [Lesson 33](lesson:33) builds a [[surface]]'s tangent directions from the derivatives of its position and coordinate.

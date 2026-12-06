@@ -1,0 +1,68 @@
+FIXES1 of Lesson 80 "Timestamp queries" (answers REVIEW1.txt, 8 November 2026)
+
+All 17 findings fixed; none rejected. Files changed: lesson.md, diagrams.py (regions, wrap), renders/mutations.py (two
+search strings made unique, two mutations added, CAUGHT/CRASHED/MISSED), renders/mutations.out (rerun, 28 lines), sim/
+(re-simulated), answer/src/Timestamps.cpp and the same code in engine_reference/refimpl.cpp (Begin/End: return after
+the assert), refimpl.cpp's "// ---- Lesson 80" header, the course's frg/tests/Test80Timestamps.cpp (one new test: 14
+now; sync_test_titles.py run), frg/include/frg/Timestamps.hpp (make_headers_md.py run), and Lesson 81's lesson.md:236,
+which quoted Lesson 80, Step 10's old words "need never end" (now "the specification promises no end to a wait for a
+query that is never begun (Lesson 80, Step 10)"). make.sh was not rerun: make.out is unchanged, so no @terminal range
+moved (the plan's note: its numbers are on the page).
+
+1. E  Step 1 quotes vkCmdWriteTimestamp2's own words: "... specified by stage" and "... logically later than stage"
+   (read on docs.vulkan.org's vkCmdWriteTimestamp2 page today); Timestamps.hpp's quotation completed the same way.
+2. E  Step 3: on this GPU, the low 32 bits; the specification (vkGetQueryPoolResults page, read today) lets a value too
+   big for its type "either wrap or saturate", so a 32-bit read is a time only where it wraps. Wrap figure title: "the
+   low 32 bits, as this GPU gave them: ...". Rendered and looked at.
+3. E  Step 5: "A wait for a query nobody writes has no promised end (not seen as a hang here: on the course's GPU a read
+   asked to wait for such a query returned all the same)"; Step 10 @why "no WAIT" likewise; the outcome's "a read that
+   never waits for ever" -> "never asks to wait"; Timestamps.hpp's Read comment no longer says "never waits" (the
+   course's GPU waited for submitted work, Step 3). Evidence for "returned": mutation "read: waits" passes every test.
+   The DEVICE_LOST recollection was not checked and is not on the page.
+4. E  Crashes. (b) MakeTimer REQUIREs Regions() == regions before anything is recorded. (a) The GPU tests record
+   through RunChecked: the same recording into a command buffer that is never submitted, under ExpectAssertions and a
+   ValidationWatch; any assertion or layer error (a pool too small draws 09437 at the reset and 04903 at the write)
+   fails the test with the layer's words before anything runs; only then test::Run. Recorded-and-never-submitted
+   core-check errors only, as the instructions allow. Reruns: "create: one query a region" CAUGHT 14 of 18 (was "5 of
+   17 ... 11 not run", SIGSEGV), "create: regions not kept" CAUGHT 13 of 18 (was SIGABRT); both runs complete. The
+   page's mutation sentence says none crashed now and names the two that did; "Done when" says why.
+5. E  Step 7 item 2: "(1ull << validBits) - 1, a 64-bit 1"; a new @why row says an int 1 shifted by 32 or more is
+   undefined, with 1 << 36 as the example.
+6. G  Step 4 "The stage" now weighs the trade: TOP_OF_PIPE holds nothing up but may start a region early on an
+   overlapping GPU; ALL_COMMANDS would be exact at the price of the overlap; the engine takes the first; the course's GPU
+   cannot show the difference (0.07 ms). Step 9 has separate @why rows for the begin and the end.
+7. G  Step 1 quotes VkPipelineStageFlagBits2: TOP_OF_PIPE "equivalent to VK_PIPELINE_STAGE_2_NONE in the first scope",
+   BOTTOM_OF_PIPE "is equivalent to VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT with VkAccessFlags2 set to 0 when specified
+   in the first synchronization scope" (read in the vulkan package's copy of the text on Hackage, prefixes as in the
+   specification), and Step 9's @why "BOTTOM_OF_PIPE for the end" ties it to the ALL_COMMANDS measured in Step 4.
+8. G  New test "A region past the last is a bug, and nothing is recorded for it" (Begin/End at Regions() into a command
+   buffer never submitted; two assertions; layer silent). To keep the layer silent the engine now returns after the
+   assert (as Lesson 81's QueryPool does): answer and refimpl changed identically; header and Step 9 item 4 say so.
+   Mutations added: "begin: no check" and "end: recorded past the last": both CAUGHT.
+9. G  Step 4 "No reset": a new pool's queries, never reset, drew 03864 at the first write; reset before the first write
+   and every later one; fixit 80a shows the second. Regions figure and test 8's "why" say the same.
+10. G mutations.py's two search strings that also matched Lesson 81's code ("read: waits", "read: not ready an error")
+    now carry unique context; every string occurs once (checked). refimpl.cpp has "// ---- Lesson 80: timestamp queries
+    (Timestamps.hpp)" before the section.
+11. S "980 ms with the validation layer and 944 ms without it" (make.out 18, 24).
+12. S Mutation sentence: "here a TOP_OF_PIPE stamp after work was written only once the work was done, 0.07 ms from
+    ALL_COMMANDS".
+13. S Step 11 @why row "alpha": how far each sample moves the average; 0.1 a tenth of the way, 1 no smoothing; the tests
+    use 0.1 and 1. ("moves" wrapped [[moves]]: it was linked to C++'s move.)
+14. S Step 1: "Lesson 77's benchmark used two of them, with vkCmdWriteTimestamp, Vulkan 1.0's form, and did not explain
+    them; this lesson is all of it." (Lesson 77's app now masks to the valid bits and points here.)
+15. S Fixit 80a's page.md already says what Reference.cpp:NNNN is (the line ends in the file and line that wrote it;
+    the reference engine here, your own file on your machine). broken.txt refreshed by verify_fixits.
+16. S Step 1: vkCmdWriteTimestamp2 needs synchronization2 (VUID-vkCmdWriteTimestamp2-synchronization2-03858, in
+    validusage.json 1.3.275), which DeviceBuilder turns on unless SetSynchronization2 turns it off (Device.hpp).
+17. S "On the course's GPU these commands ran one after another".
+
+Checks run:
+- ONLY='-' mutations.py first (after finding 10's fix): unchanged 17 of 17. Then all 28, JOBS=1: 22 CAUGHT, 0 CRASHED,
+  6 MISSED (the six the page names).
+- simulate.py every, then run 80: steps 0/7/8/9/10/11: 0, 3, 4, 6, 9, 14 of 14; final 14 of 14; upto exit 0.
+- verify_fixits.sh 80a: ok.
+- build.sh 80: no bare names (a test helper's name taken out of the prose), signatures all found, 0 navigation faults,
+  0 diagram collisions, 0 prose faults; term links read.
+- Lesson 81's page shows 80a's broken.txt and quotes Step 10: build.sh 81 rerun after both (see the end of Lesson 77's
+  FIXES1 for the result).

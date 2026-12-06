@@ -1,0 +1,125 @@
+FIXES1 of Lesson 101 "Shader objects and pipeline libraries" (answers REVIEW1 of 7 November 2026; fixed 8 November 2026)
+
+All 17 findings handled: 17 fixed. For E3 the review's "better" fix was taken (the engine now sets the two states its
+own builder can add), not only the rewording. Of G5's seven mistakes, three are now caught by tests; four cannot be
+seen here and the page names each with its reason.
+
+Evidence re-made
+- renders/measure101.cpp changed (E3, G5c, S13, S14): a device can be made with depthClamp, alphaToOne, or
+  tessellationShader + geometryShader (struct Extra); a new section 6 draws with every state of section 3 set on each;
+  only A's pixels are printed (B is never drawn); a link error's key names the library it is about. bash make.sh >
+  make.out 2> words.out, 3 runs: make.out md5 96e0b91e920bd0cc7725d6ab80de54a3, words.out md5
+  913478d39d3196545ffe0a3e2a5a4c92, identical all three times; every line at most 86 characters; 102 lines (was 81).
+  @terminal ranges: Step 2 1-14, Step 3 15-65 and 85-102 (new), Step 4 66-84. renders/words.1-3 (three old copies of
+  words.out, cited nowhere: grep of the bundle tools and lessons) removed so they are not shipped.
+- Engine: answer/src/ShaderObjects.cpp and refimpl.cpp changed identically (Load fetches vkCmdSetDepthClampEnableEXT and
+  vkCmdSetAlphaToOneEnableEXT, both in VK_EXT_shader_object's <require> in vk.xml, and keeps
+  Device::EnabledFeatures().depthClamp/alphaToOne; RecordState sets each off when the device has the feature).
+  ShaderObjects.hpp: four private members and the documentation below.
+- Tests (Test101ShaderObjects.cpp): 6 tests (one new); the shader-object test rewritten (G5, G6).
+- renders/mutations.py: 11 added, "load: no check" updated for the two new commands. Full run: "unchanged 10 of 10
+  passing"; 30 mutations, 23 CAUGHT, 7 MISSED (renders/mutations.out); the page names all seven with reasons.
+- simulate.py and build.sh 101: see the end of this file.
+
+Findings
+
+1. E (front face and vertex input explained as unneeded). Checked in validusage.json 1.3.275: 08628 needs
+   vkCmdSetFrontFace whenever the rasterizer is on; 04914 needs vkCmdSetVertexInputEXT whenever a vertex shader object
+   is bound; 08631/08634/08632 are conditional as the page said. Step 3 now has three groups: sixteen asked for; three
+   not asked for because another value or a feature made them unused (each with its VUID and condition); two "the
+   specification asks for anyway, and the layer did not report" (08628, 04914, "As in Lesson 84, the layer's silence is
+   no proof"). The states figure has the same three rows (the two in red). Step 10's why rows: "the unused three too"
+   and "the front face and the vertex input". Step 5 bullet reworded the same way.
+
+2. E (wrong step numbers in the header). ShaderObjects.hpp: "Step 3 lists the VUIDs", "Lesson 101, Step 4: 3 x 3 x 1 is
+   8 parts and 9 links", "(Lesson 101, Step 4)" for VK_SUCCESS.
+
+3. E ("every state" fails with the engine's own SetDepthClamp). Measured: section 6 (make.out 85-94): made with
+   depthClamp, the draw gave 08650; with vkCmdSetDepthClampEnableEXT(VK_FALSE) too, nothing; made with alphaToOne,
+   08655; with vkCmdSetAlphaToOneEnableEXT(VK_FALSE), nothing. Engine fixed (above). New test "Shader objects draw on a
+   device made with depth clamp, alpha to one, tessellation and geometry shaders" (kit made with
+   DeviceBuilder::SetDepthClamp(true).SetAlphaToOne(true) and a VkPhysicalDeviceFeatures2 with tessellationShader and
+   geometryShader; skipped on a GPU without them): no validation error and the pipeline's pixel count. Mutations
+   "state: depth clamp never set", "state: alpha to one never set", "load: features not kept": CAUGHT. The rest of the
+   list the review gives (logicOp 08656, depthClipEnable 08663, depthClipControl 08673, provoking-vertex 08665,
+   line-rasterization 08666..., conservative 08661, sample-locations 08664, discard-rectangles 08648; each checked in
+   validusage.json) is named in the RecordState comment and in Step 3's closing paragraph as states the engine does not
+   set (the engine's builder cannot turn those on). Step 10 is now titled "Every state a draw needs on the engine's
+   devices"; Step 9 item 1 says thirteen commands and the two features; the "no extension" test says thirteen.
+
+4. E (warm-up). "A colleague's mirror test gets three of seven statues wrong: two mirrors it misses, and one rotation
+   it takes for a mirror." Checked against fixit 100a's broken.txt (mirrored in z, x and y swapped: missed; turned 180
+   degrees about y: taken for a mirror).
+
+5. G (mistakes passing every test). Test changes: the target is 64 x 32; the pair is made with a descriptor set layout
+   and the push range, the same as the pipeline layout's; a second kit with tessellationShader and geometryShader.
+   a. never linked: MISSED; on the page: "the pair never linked, which draws the same pixels as linked (Step 2), and no
+      query tells a linked shader from an unlinked one".
+   b. set layouts ignored: MISSED even with a set layout given (push constants need only identical ranges, and the
+      shaders read no descriptor); on the page with that reason. The set layout stays in the test: it shows the path
+      with layouts passing the layer.
+   c. two stages, not five: CAUGHT by the new test (08685-08687 on a device with those features; measured in section 6,
+      make.out 95-102, which also shows 08607).
+   d. no vertex input: MISSED; the layer does not report it (make.out 64-65), said on the page in Step 3 and in the
+      mutation sentence.
+   e. no depth bounds test: MISSED; the course's GPU has no depthBounds feature (vulkaninfo: depthBounds = false); named.
+   f. no stencil op: MISSED; needs the stencil test on, which RecordState never turns on; named.
+   g. width and height swapped: CAUGHT (both shader-object tests) now that the target is not square.
+
+6. G (the test never compared with a pipeline). The test now draws triangle A with a pipeline of the same shaders
+   (viewport and scissor fixed to the target) and CHECKs linked == pipeline and unlinked == pipeline; the title is now
+   true. Same comparison in the new test.
+
+7. G (Step 9 had no picture). New figure create_pair: the two VkShaderCreateInfoEXT side by side (stage, nextStage,
+   code, layouts/ranges), the flag, one vkCreateShadersEXT with the failure clean-up, and Bind's five stages, three
+   VK_NULL_HANDLE. Rendered and looked at (moved the flag line below the arrows after the first look).
+
+8. G (08909 and 06611 not named). Step 4's "A part missing" quotes 08909 ("the pipeline must define fragment output
+   interface state and fragment shader state or include those states in linked pipeline libraries", rasterizer on);
+   Step 5 quotes 06611 ("must not include any state subset already defined ... by any other pipeline library") and says
+   a part held twice was not measured; Step 8's "no VUID on it" row names both; the header too. The engine still writes
+   no VUID into those two messages (the layer gave none).
+
+9. G (one vertex input assumed). Step 8 why row and LibraryPlan's comment and PlanLibraries' brief: one vertex input
+   serves all "as long as every vertex shader reads the same vertex layout; shaders with different inputs need a vertex
+   input part each, which this count leaves out".
+
+10. S. "Sixteen states were asked for, each with its VUID, by seventeen of the commands left out one at a time (the
+   viewport and the scissor are two commands, counted here as one state)".
+
+11. S (a feature is not "another state"). Covered by 1: "because another value or a feature made them unused".
+
+12. S. Step 1: "set by commands like Lesson 100's, every one of them: Lesson 100's six, and more from
+   VK_EXT_extended_dynamic_state3 and the shader object extension itself".
+
+13. S ("B 0"). measure101 now prints only A ("pixels: A 200"); Step 2 adds "(only triangle A is drawn here)".
+
+14. S (four errors). Measured: a scratch build printing the full 06609 messages showed one per library, pLibraries[0]
+   to [3]; measure101 now keys a link error by the library it names, so make.out 71-74 shows the four, and Step 4 says
+   "four times, once for each part: its messages name pLibraries[0] to pLibraries[3]".
+
+15. S. The mutation sentence now cites Step 4 for fast linking.
+
+16. S (library figure). Redrawn as a 3 x 3 grid of links "vertex i + fragment j", the fragment shaders across the top,
+   the vertex shaders down the side, the one vertex input and one output "both in every link"; caption counts 8 parts
+   and 9 links. Docstring cites make.out 78-81.
+
+17. S. Step 9 why "both in one call": "and one call for the unlinked pair too: one result to check, one clean-up".
+</content>
+</invoke>
+<invoke name="Bash">
+<parameter name="command">until grep -q "^rc=" /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/sim101.log 2>/dev/null; do sleep 10; done; tail -10 /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/sim101.log</parameter>
+<parameter name="description">Wait for lesson 101 simulation</parameter>
+<parameter name="timeout">600000</parameter>
+</invoke>
+
+Runs at the end
+- simulate.py every + run 101: steps 0/7/8/9/10 = 0/1/3/4/6 of 6; final 6 of 6 (no test skipped: the new test ran on
+  lavapipe, which has all four features), upto exit 0. sim/step-0.txt now has two more lines: the page's range is 3-18
+  and its text "All 6 tests wait".
+- bash lessonkit/build.sh 101: written; 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures: all
+  found, engine-name mentions flagged: 0. Term links read: one wrong sense, "layout" in "vertex layout" (linked to image
+  layouts), wrapped [[layout]] and rebuilt. Each terminal block in the built page starts at its own section; Step 3 of
+  the built page looked at.
+- Figures (states, create_pair, library) rendered with playwright/chromium and looked at.
+- The answer files of 87, 100 and 101 compared with their refimpl.cpp sections (step markers removed): identical.

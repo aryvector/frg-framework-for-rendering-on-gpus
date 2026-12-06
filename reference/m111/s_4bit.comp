@@ -1,0 +1,33 @@
+#version 450
+// Sort the visible objects by (material, mesh), stably, into draw order. Each
+// object's slot is its rank: visible objects with a smaller key, plus visible
+// objects with the same key and a smaller index. No atomics, so the same input
+// always gives the same order.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D order;   // 32 x 2: row 0 key colour, row 1 object id
+layout(std430, set = 0, binding = 1) readonly buffer Objects { uint count; uint pad0, pad1, pad2; uvec4 obj[]; };  // visible, material, mesh
+uint Key(uint i) { return (obj[i].y << 4u) | obj[i].z; }       // 4 bits of mesh       // material in the high bits; 8 bits of mesh
+vec3 KeyColour(uint i) {
+  vec3 base = obj[i].y == 0u ? vec3(1.0, 0.3, 0.3) : (obj[i].y == 1u ? vec3(0.3, 1.0, 0.3) : vec3(0.3, 0.3, 1.0));
+  uint m = (obj[i].z & 1u) + ((obj[i].z >> 4u) & 1u) * 2u;       // meshes 0, 1, 16, 17 -> 0..3
+  return base * (0.4 + 0.2 * float(m));
+}
+void main() {
+  uint x = gl_GlobalInvocationID.x;
+  if (gl_GlobalInvocationID.y != 0u || x >= count) return;
+  uint visible = 0u;
+  for (uint j = 0u; j < count; ++j) visible += obj[j].x;
+  if (x >= visible) {                                            // slots past the visible objects stay empty
+    imageStore(order, ivec2(x, 0), vec4(0.0, 0.0, 0.0, 1.0));
+    imageStore(order, ivec2(x, 1), vec4(0.0, 0.0, 0.0, 1.0));
+  }
+  if (obj[x].x == 0u) return;                                    // culled: no slot
+  uint rank = 0u, k = Key(x);
+  for (uint j = 0u; j < count; ++j) {
+    if (obj[j].x == 0u) continue;
+    uint kj = Key(j);
+    if (kj < k || (kj == k && j < x)) ++rank;                    // equal keys keep their order: stable
+  }
+  imageStore(order, ivec2(rank, 0), vec4(KeyColour(x), 1.0));
+  imageStore(order, ivec2(rank, 1), vec4(vec3(float(x * 8u) / 255.0), 1.0));
+}

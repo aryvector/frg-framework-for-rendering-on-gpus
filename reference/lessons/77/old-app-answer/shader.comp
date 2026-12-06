@@ -1,0 +1,25 @@
+//@@ step 9
+#version 450
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+// Lesson 77: one float in and one out for each element, 8 bytes, and `fmas` fused multiply-adds between them, on four
+// independent chains: the arithmetic for each byte moved is set by the push constant.
+layout(local_size_x = 256) in;
+layout(buffer_reference, std430) readonly buffer In { float v[]; };
+layout(buffer_reference, std430) writeonly buffer Out { float v[]; };
+layout(push_constant) uniform Push
+{
+    uint64_t in_;
+    uint64_t out_;
+    uint fmas;        // a multiple of 4
+} push;
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    vec4 a = vec4(In(push.in_).v[i]);
+    for (uint k = 0u; k < push.fmas / 4u; ++k)
+        a = fma(a, vec4(0.999, 0.998, 0.997, 0.996), vec4(0.001));   // 4 FMAs, 8 FLOPs
+    Out(push.out_).v[i] = a.x + a.y + a.z + a.w;
+}
+//@@ end

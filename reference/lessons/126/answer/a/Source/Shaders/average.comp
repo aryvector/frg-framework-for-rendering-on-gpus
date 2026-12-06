@@ -1,0 +1,45 @@
+//@@ step 14
+#version 450
+
+// Pebbles: the reduction. One invocation a pixel, in groups of 16 x 16: each brings its pixel's open rays over the
+// layers that hold an answer; a tree in shared memory adds the group's 256; one invocation adds the group's sum to the
+// total.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 2, r32ui) uniform readonly uimage2DArray occlusion;   // every layer
+layout(set = 0, binding = 3, std430) buffer Total
+{
+    uint open;   // open rays, over every pixel and every layer that holds an answer
+} total;
+
+layout(push_constant) uniform Push
+{
+    uint frame;
+    uint layers;
+} push;
+
+shared uint part[256];
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(occlusion).xy;
+    const uint  lane  = gl_LocalInvocationIndex;
+
+    // An invocation past the edge has no pixel: it brings 0, and still reaches every barrier.
+    uint value = 0u;
+    if (pixel.x < size.x && pixel.y < size.y)
+        for (uint k = 0u; k < push.layers; ++k)
+            value += imageLoad(occlusion, ivec3(pixel, int(k))).r;
+    part[lane] = value;
+    barrier();
+    for (uint stride = 128u; stride > 0u; stride >>= 1u)
+    {
+        if (lane < stride)
+            part[lane] += part[lane + stride];
+        barrier();
+    }
+    if (lane == 0u)
+        atomicAdd(total.open, part[0]);
+}
+//@@ end

@@ -1,0 +1,139 @@
+D_NOTES, Lesson 105 "Coverage and sample masks" (job D, 11 November 2026)
+
+Steps converted: 7 (the app) and 8 (now "the two shaders": layers.vert and shader.frag), each @job, @idea, @figure,
+@rules (Step 7 in five "== " groups, Step 8 in two), @checks, @hint, @pseudo, @mine, @seen. Step numbers, titles and
+kinds unchanged, so fixit 105a's hint "Lesson 105, Step 8" (Lesson 106's warm-up) still points at the shader step.
+The @seen note of Step 7 kept exactly. Background steps 1 to 6 updated (below).
+
+Backups: /tmp/work-0/d105/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD, sim.preD,
+answer.preD, reference_app.preD, renders.preD, layers.bin.preD (md5 dffcafc7..., the original), given/layers.vert).
+
+Shader moved: layers.vert, given in apps/lesson105 until now, is in answer/ under //@@ step 8 (the same code, a comment
+line added), in /tmp/bundle/reference_apps/lesson105/ (with main.cpp and shader.frag; each equals the answer without its
+markers, checked with appsim.split/at_step), and deleted from the course's apps/lesson105 (now README.md, expected.spec,
+layers.bin). The original is kept in /tmp/work-0/d105/given/layers.vert. It stays given nowhere: it is part of the app.
+It does the same as Lesson 97's layers.vert, which the learner writes in Lesson 97, Step 9 (vec4(inPos, 1.0) against
+vec4(inPos.xy, inPos.z, 1.0)); Step 8's rule says so.
+
+Changed in the app and its data (item D: a mistake that passed, made visible):
+- The depth test left out passed: layers.bin drew the plane first, so the foliage simply covered what it kept
+  (old variants.out, "no depth test, the plane first", 6 of 6). Now layers.bin draws the foliage first: its index buffer
+  rotated, (4, 5, 6, 0, 1, 2, 1, 3, 2) for (0, 1, 2, 1, 3, 2, 4, 5, 6); header and positions byte-identical. The
+  shader's test for the plane is then gl_PrimitiveID > 0 (triangles 1 and 2), in place of < 2. Measured
+  (renders/variants.out): the reference passes 6 of 6 (lines 1-10); no depth test, 2 of 6 (217-265); the depth test on
+  and writes off, 2 of 6 (266-314); the plane drawn first passes with the test (315-324) and without it (325-334),
+  which is the reason for the order. In answer/, the reference app, the README, Step 2, Step 5, Steps 7 and 8.
+- The clear: Lesson 97's albedo is now cleared to white (97's D_NOTES). Measured what that means for 105: the colour
+  cleared to white, the app passes 6 of 6 (335-344), because the plane covers every pixel; with the plane's path writing
+  no mask, a white clear shows white, (21, 11) and (58, 50) rgb(255, 255, 255), 1 of 6 (345-403), where black is what
+  the checks' whys name. So Step 7 has a rule: cleared to black, (0, 0, 0, 1), not Lesson 97's white; the README too;
+  expected.spec's why of (21, 11) now says "Black here, the colour the frame is cleared to".
+
+expected.spec (backup expected.spec.preD): no check added or removed (6 picture checks, 3 method checks, as before).
+The header says the foliage is drawn first. Item S: the hint "The mask with the lowest n bits set is (1 << n) - 1."
+(an answer line) is now "A mask has one bit for each sample: n samples kept is a number with n bits set, not the number
+n."; the hint naming gl_SampleMaskIn[0] is now "Every path through the shader writes gl_SampleMask, the plane's too: for
+it, every sample it covers."
+
+Measurements:
+- renders/measure105.cpp: the plane test follows the new order (PLANE_FIRST define for the old order); two cases added,
+  8 "the plane drawn first" and 9 the same at one sample. make.sh re-run: lines 1-36 equal the old make.out but for the
+  invocation counts, which changed with the order (5822 -> 5268 for the lesson's frame, 5692 -> 4724 at one sample;
+  the count as mask stays 5822); cases 8 and 9 give back the old 5822 and 5692. words.out identical; the five pictures
+  byte-identical (cmp). Step 4 now says why the counts fell (the plane's fragments behind the opaque middle failed the
+  depth test before the shader ran: the same frame, 554 fewer) and keeps "once a pixel" on the plane-first counts
+  (once a sample would be at least 16384). make.sh needs only the course (layers.bin).
+- renders/variants.py: reads every app file from the reference app, says in its first lines that it needs the
+  maintainer's files (item K). Re-run whole (variants.out, 510 lines), with the final answer and spec. The first nine
+  runs give the old results (counts and pixels as before). Added: n truncated (5 of 6, (27, 14) blue), the plane's mask
+  0xF (passes, not a mistake), the depth runs above, the white clear runs above, the device without geometryShader
+  (stage 4, VUID-VkShaderModuleCreateInfo-pCode-08740), the pipeline at one sample (stage 4, -07285 and -07286), the
+  depth image at one sample (stage 4, VUID-VkRenderingInfo-multisampledRenderToSingleSampled-06857 and -07286), the
+  sample count not asked for first (passes: checked only by reading it), the builder's default cull mode (0 of 6, every
+  checked pixel black: all three triangles culled; Step 7's CullMode::None rule).
+- VUIDs checked in validusage.json: those above, VkImageCreateInfo-samples-02258, vkQueueSubmit2-commandBuffer-03878.
+- Shipped: ship_lessons.py 105 (make.out, measure105.cpp, variants.out, variants.py).
+
+appsim: re-run (its chunks.json had a "frg/" include; and layers.vert is now step 8's): step 0 stage 2; step 7
+stage 3 (no fragment shader in the folder); step 8 all five stages, 6 of 6. step-7.txt matches the kept @seen note.
+grep '"frg/' in chunks.json and in the built page: 0. The step-8 picture is the same step number, so no stale image.
+run_reference_apps.sh /home/you/gpud-course 102 103 105 107, on the course as it now is (layers.vert gone from
+apps/lesson105): 4 of 4 reference apps passing.
+
+Facts moved: every old @why row is a rule's reason (asked first with samples-02258; one sample count everywhere, now
+measured; resolved not stored; the depth test, now measured in the new order; geometryShader, now measured; (1 << n) - 1;
+a mask on every path; the colour kept; no discard; the AND). The old @write items are the @pseudo, every exact string
+kept ("lesson105", "Coverage and sample masks", "Could not read layers.bin", "Asking for four samples", "This device
+cannot draw both attachments with four samples", "Creating the colour image" and the other two, "Building the pipeline",
+"Rendering failed", "Reading the image back failed", "Could not write the image"). The include item is gone. The README's
+GLSL block of kBack, kLeaf and Alpha() (lines of the answer) is now rules in words with every constant, in the page and
+the README alike (item J). Step 1's "(1 << n) - 1" is in words (item B). Figures: route (Step 8 "the two shaders"),
+frame ("foliage, then plane", the depth sentence for the new order); masks unchanged.
+
+Item T: the technique, the sample mask, is checked: the count as the mask fails 3 checks, no mask on the plane's path 5,
+the darkened colour 4, discard stage 3.
+
+Checks: build.sh 105: built; 0 navigation, diagram and prose faults; 0 flagged names; signatures all found.
+Term links read: two wrong senses fixed ("layers" of layers.bin and of the group label linked to an array layer: wrapped
+as [[layers]], the labels now "The vertex shader, `layers.vert`"); the rest in their sense (rasterizer, validation
+layer, pipeline, albedo, log, shader, command pool, queue family, VUID, host-visible, image layout, image view,
+viewport, scissor, barrier). grep: no @write, @why, "frg/, include list, "copy it", no "given" for a shader.
+Screenshots with all 6 held parts opened, 390 and 1280 px: overflow 0, no wide elements, no broken images, no script
+errors (/tmp/work-0/d102103105/shots/105-*).
+
+Lessons this reaches (item L): Lesson 106's warm-up shows fixit 105a, whose hint cites Step 8 (unchanged number) and
+whose numbers (alpha 0.241, x 4 = 0.96) are the shader's, unchanged. No later lesson copies Lesson 105's app or
+layers.bin (grep of every lesson.md and README for "lesson105" and "Lesson 105").
+
+Depends on Lesson 97's app (the coordinator's note: 97 is changing in its fix round; /tmp/work-0/d97_change.txt
+did not exist in the first round; read in the fix round, below). The sentences and checks of 105 that depend on 97's app:
+- Step 5, first sentence: "Lesson 97's first pass, for one colour attachment, at four samples."
+- Step 6's table: "Lesson 97's first pass at four samples, resolved".
+- Step 7's job ("from your Lesson 97 app"), idea ("Lesson 97's first pass is already a rendering with a depth test"),
+  the "From your Lesson 97 app" group: the names, the "kept" list ("as Lesson 97, Step 7"), the "taken out" list (the
+  G-buffer's targets, the visibility buffer's, the sets, the second passes, the queries, the grid and the counts
+  printed), the device rule ("not pipelineStatisticsQuery"); the black-clear rule ("Not Lesson 97's white"); the hint
+  ("as Lesson 97's" depth attachment, "Lesson 97's clear to white"); the pseudocode's first block.
+- Step 8's layers.vert rule: "the same shader as your Lesson 97 layers.vert".
+- README: "Lesson 97's first pass", "Everything Lesson 97's README lists for the app still holds", "Not Lesson 97's
+  white".
+- No check of 105 reads anything of 97's: its checks are its own picture's. A 97 change that adds things to the app
+  (another check's scene, other pixels) only lengthens the "taken out" list.
+
+Could not verify here: Windows/MSVC; another GPU (the invocation counts and the early depth test are this GPU's, as the
+page says; a device without four samples for both formats).
+The independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (11 November, answers REVIEW_D.txt and the coordinator's decisions)
+Backups: /tmp/work-0/d105/lesson.md.preR, README.md.preR.
+1 [G] The depth aspect (decision 3): Step 7's "The frame" group has the rule "the depth image's transition through its
+  depth aspect, VK_IMAGE_ASPECT_DEPTH_BIT", its reason (a depth-only format has no colour aspect, Lesson 26, Step 5) and
+  what the learner sees through the colour aspect: stage 4's "Your app ran with validation errors:" with no name under
+  it, the app's log holding UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect. Measured: variants.out lines
+  511-519 (RunApps' words), and renders/aspect.txt (a run of my own through RunApps, with the count of the layer's
+  messages in build/run.log: 1 UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect). The pseudocode says "depth, its
+  depth aspect"; Step 5's table and the README have it too.
+2 [S] Done: make.out's case 1 is titled "the plane keeps every sample it covers, the foliage n of the four" (no answer
+  line on the page outside the held parts). make.sh re-run: only line 2 changed; words.out and the five pictures
+  identical (cmp).
+3 [S] Done: VUID-vkCmdDrawIndexed-multisampledRenderToSingleSampled-07286 named in full in Step 5's table, Step 7's rule
+  and the README.
+4 [S] Done: "(Lesson 21, Step 12)" for the builder's defaults.
+5 [S] Done: the README's "What the checks depend on" has CullMode::None and the depth aspect; "Reading a failure" has
+  "every checked pixel black" and "validation errors, no name listed".
+6 [S] Done: the run "the resolve not checked with ResolveProblems" is in variants.py, 6 of 6 (variants.out 520-529);
+  the rule, Step 5's table (now seven changes that pass, three of them mistakes that pass only here) cite it.
+7 [S] Done: the route's label is "the sample mask", the step's title.
+8 [S] Done: "(Lesson 95, Step 7, as Lesson 97 keeps it)".
+variants.py re-run whole (529 lines): its first 510 lines equal the previous run but for times of day; every line range
+on the page checked against it and filled again.
+Lesson 97 (d97_change.txt, read this round): item 1, the white clear is the albedo's only and lives in the rendering 97
+uses for its targets: 105's rule ("Not Lesson 97's white, which was its albedo's"), hint and README say so, and the
+white clear was measured on 105's app (passes; a lost plane then shows white). Item 2: "the same shader as your Lesson
+97 layers.vert" is true (97's writes vec4(inPos.xy, inPos.z, 1.0), the same position). Items 3 and 4 (the id edges and
+97's new check) are in parts 105 takes out: nothing carried. Item 5 is finding 1, done. No sentence of 105 needed more.
+Runs of this round: appsim re-run: step 0 stage 2; step 7 stage 3; step 8 all five stages, 6 of 6 ('"frg/' 0).
+run_reference_apps.sh /home/you/gpud-course 102 103 105: 3 of 3. build.sh 105: 0 faults, 0 flagged names; term
+links read, all in their sense; screenshots with all 6 held parts opened, 390 and 1280 px: overflow 0, no errors
+(/tmp/work-0/d102103105/shots/R105-*). Shipped with ship_lessons.py 105 (aspect.txt, make.out, measure105.cpp,
+variants.out, variants.py).

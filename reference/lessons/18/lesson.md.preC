@@ -1,0 +1,266 @@
+lesson: 18
+title: Viewport arrays
+emoji: 🪟
+kind: Shader
+time: about an hour and a quarter: fifteen minutes of warm-up, thirty of reading, then two edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 16, about fifteen minutes. A colleague's version of `MakeMappedRange` passes all of their tests:
+before you write your test, read which number they round up, and why none of their tests shows it.
+
+@fixit 16a
+
+# Before you start
+
+@outcome
+One draw that fills two parts of the picture at once, each with its own rectangle. `shadertool`'s vertex shader sends
+each instance to its own viewport; your fragment shader learns which viewport it is in, and draws the same picture in
+each. Why `gl_FragCoord` alone is the wrong ruler inside a viewport, and what to measure with instead. And `gl_Layer`,
+the same idea for the layers of an image, described here. The fourteen checks in `shader-specs/lesson18.spec` passing.
+
+**Time:** about an hour and a quarter: fifteen minutes of warm-up, thirty of reading, then two edits, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Several rectangles, one draw {background}
+
+A {{viewport|viewport|viewport,viewports|The rectangle of the picture a primitive is drawn into: the GPU maps the -1 to 1 square of clip space onto it.}} is the rectangle of the picture that clip space, the -1 to 1 square of Lesson 03, is mapped onto. So far there
+has been one, the whole picture. A split-screen game, an editor's four [[views]] of one scene, and a shadow map drawn in
+several pieces all want several, and drawing the scene once per rectangle repeats every draw call.
+
+Vulkan lets a pipeline have several viewports at once:
+
+- `viewportCount` in its viewport state, and `scissorCount` equal to it: each viewport has a
+  {{scissor|scissor|scissor,scissors,scissor rectangle|A rectangle of the picture outside which nothing is drawn; with several viewports, each has its own.}} rectangle of its own, and nothing is drawn outside it;
+- the rectangles themselves, in the pipeline, or, when they are dynamic state as in `shadertool`, set while recording
+  with one `vkCmdSetViewport` and one `vkCmdSetScissor` that set them all;
+- the `multiViewport` feature, for more than one.
+
+On the course's machine, measured:
+
+@terminal renders/make.out 1-3
+
+Sixteen viewports, and the features this lesson needs, all present. A hardware GPU's numbers may differ, and none were
+measured here; `shadertool.bat --info` prints `max viewports` for yours.
+
+## Step 2 · Who chooses the viewport {background}
+
+Every primitive goes to one viewport, viewport 0 unless a shader says otherwise. The stage that says so is the last
+one before rasterization: the vertex shader in this course's pipelines, or the tessellation evaluation, geometry or
+mesh shader when the pipeline has one. It writes the built-in `gl_ViewportIndex`:
+
+@figure stages
+
+`shadertool`'s vertex shader for this lesson, in full (from its source, `default_quad_vert_viewports`):
+
+```
+#version 450
+#extension GL_ARB_shader_viewport_layer_array : require
+// Fullscreen triangle, one instance per viewport.
+layout(location = 0) out vec2 v_uv;
+
+void main() {
+    v_uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+    gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
+    gl_ViewportIndex = gl_InstanceIndex;
+}
+```
+
+Its three vertices have `v_uv` (0, 0), (2, 0) and (0, 2): one triangle twice the size of the viewport, whose corner is
+at the viewport's top left, so the part inside the viewport runs from 0 to 1 in `v_uv`. `gl_InstanceIndex` (Lesson
+08, Step 2) counts from the draw's `firstInstance`, which `shadertool` sets to 0, so one draw of two [[instances]] puts the
+same triangle into viewport 0 and viewport 1:
+
+@figure split
+
+## Step 3 · What each use needs {background}
+
+A fragment shader can read `gl_ViewportIndex`, the value written for its primitive. That is how it tells the viewports
+apart: the same code runs in both, and only this number differs. Each use of the two built-ins makes the compiled
+shader declare a SPIR-V capability, and each capability needs a feature. Measured, compiled for Vulkan 1.3 as
+`shadertool` compiles, with `glslangValidator` and `spirv-dis` (Lesson 17), one line of output per shader (every
+module also declares the capability of its stage: Shader, Geometry or Tessellation):
+
+@terminal renders/make.out 4-14
+
+The last shader writes `gl_ViewportIndex` from a vertex shader without the `#extension` line, and does not compile:
+glslang names the [[extensions]] that would allow it (its lines, wrapped here at 80 columns). The first of them is the
+one this course uses.
+
+| Use | Capabilities declared | Feature it needs | In GLSL |
+|---|---|---|---|
+| fragment shader reads `gl_ViewportIndex` | MultiViewport (glslang's choice) | `multiViewport` | nothing extra |
+| fragment shader reads `gl_Layer` | Geometry (glslang's choice) | `geometryShader` | nothing extra |
+| vertex or tessellation evaluation shader writes `gl_ViewportIndex` | ShaderViewportIndex | Vulkan 1.2's `shaderOutputViewportIndex` | `#extension GL_ARB_shader_viewport_layer_array : require` |
+| vertex or tessellation evaluation shader writes `gl_Layer` | ShaderLayer | Vulkan 1.2's `shaderOutputLayer` | the same extension |
+| geometry shader writes `gl_ViewportIndex` | Geometry, MultiViewport | `geometryShader` and `multiViewport` | nothing extra |
+
+"glslang's choice": SPIR-V allows each of the two built-ins under several capabilities (ViewportIndex under
+MultiViewport, ShaderViewportIndex, ShaderViewportIndexLayerEXT and two mesh-shading ones; Layer under Geometry,
+ShaderLayer, ShaderViewportIndexLayerEXT and the same two), and the compiler picks one. Another compiler may declare
+another, which needs its own feature.
+
+Which feature each capability needs is listed in the Vulkan registry (`vk.xml`, its `spirvcapability` entries). The
+course's machine has all four features. For this lesson, `shadertool` turns on `multiViewport` (it does whenever the
+GPU has it), and the two output features when the spec asks for two viewports; its vertex shader above has the
+extension line. Your fragment shader needs nothing extra in GLSL, and the feature its read needs is already on.
+
+## Step 4 · Where am I: two rulers {background}
+
+Inside a viewport, a fragment has two different answers to "where am I?":
+
+@figure coords
+
+`gl_FragCoord` (Lesson 02) counts pixels of the whole framebuffer. In the right viewport it runs from 160 to 320, not
+from 0. It is not wrong, but a picture placed by it alone ignores the viewports: a disc at the framebuffer's centre
+lands on the split. To use it, the fragment shader must subtract the viewport's own corner, which means knowing how
+`shadertool` laid the viewports out. `v_uv`, the value the vertex shader writes and the GPU interpolates (Lesson 07),
+runs from 0 to 1 across whichever viewport the fragment is in (Step 2). For the same picture in each viewport, measure
+with `v_uv`.
+
+One more trap: a viewport is not square here, 160 pixels wide and 200 tall. A distance in `v_uv` units is a different
+number of pixels across and down, so a circle drawn in them is an ellipse. Three wrong discs against the lesson's
+checks: `naive.frag` decides with `length(gl_FragCoord.xy - 0.5 * pc.u_resolution) < 40.0`, `ellipse.frag` with
+`length(v_uv - 0.5) < 0.25`, and `square.frag` measures in pixels, right, but takes `max(d.x, d.y) < 40.0`, a square:
+
+@terminal renders/make.out 15-29
+
+## Step 5 · Layers: the same idea, a whole picture each {background}
+
+An image can hold several pictures of the same size, its {{array layers|array-layer|array layer,array layers|One of several same-sized pictures held in one image: the six faces of a cube map, or one shadow map per range of distance.}}. Writing `gl_Layer` sends a primitive to one
+of them, exactly as `gl_ViewportIndex` sends it to one rectangle:
+
+@figure layers
+
+The six faces of a cube map, or a shadow map per range of distance, can then be filled by one draw of several
+[[instances]]. It needs an attachment with several [[layers]]. Lesson 26 makes images with several array layers;
+`shadertool` renders into one layer only, so this lesson checks viewports and describes [[layers]]. The rules are the
+same: written by the last stage before rasterization, read in a fragment shader, and each use needs its feature
+(Step 3).
+
+# Part 2 · Where the code goes
+
+## Step 6 · The task {background}
+
+**Colour each viewport by its index, then draw a white disc of radius 40 pixels at the centre of each viewport.** The
+left viewport is orange, `vec3(1.0, 0.5, 0.0)`; the right one blue, `vec3(0.0, 0.5, 1.0)`.
+
+The checks draw 320 by 200 with two viewports side by side, and read fourteen things: each viewport's colour, the
+split sharp on both sides, the disc at each viewport's centre and not on the split, its edge at 40 pixels across and
+down, its shape round (not an ellipse, not a square), that the fragment shader reads `gl_ViewportIndex`, and that
+nothing is sampled from a texture.
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson18.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.) The spec's `render` line
+ends with `viewports 2`, so the command needs no option for them.
+
+# Part 3 · Build it
+
+## Step 7 · A colour per viewport {quick}
+
+@write
+1. `#version 450` on the first line; `layout(location = 0) in vec2 v_uv;` and `layout(location = 0) out vec4
+   out_color;`.
+2. In `main`: `vec3 colour = (gl_ViewportIndex == 0) ? vec3(1.0, 0.5, 0.0) : vec3(0.0, 0.5, 1.0);`.
+3. `out_color = vec4(colour, 1.0);`.
+
+@why
+`gl_ViewportIndex` read, not written | the fragment shader only reads it (Step 3); `shadertool`'s vertex shader wrote it, from `gl_InstanceIndex`.
+`gl_ViewportIndex`, not where the pixel is | `gl_FragCoord.x < 0.5 * pc.u_resolution.x` draws the same two colours here, and the wrong ones in any other [[layout]] of viewports. Pixels cannot tell the two apart, so one check reads the compiled shader instead: it passes only if the module declares the built-in, which glslang does only for a shader that uses it. Measured below: the `gl_FragCoord.x` version fails that check alone.
+`== 0`, else the other | there are two viewports, 0 and 1; a third would take the second colour, which the checks do not test.
+`v_uv` declared now | Step 8 needs it, and declaring an input the vertex shader writes costs nothing; Lesson 03, Step 3 matches it by location 0.
+no `#extension` | reading `gl_ViewportIndex` in a fragment shader is core GLSL 4.50 (Step 3's table); the extension is for writing it from a vertex or tessellation evaluation shader.
+
+@p
+`fragcoord.frag` chooses its colour by `gl_FragCoord.x` and draws Step 8's disc; against the checks:
+
+@terminal renders/make.out 30-32
+
+@seen The colours, the split, the read of `gl_ViewportIndex`, the texture check, and the four checks that want the viewport's colour where no disc belongs. The four that want white wait for Step 8.
+
+@mine
+
+## Step 8 · A disc in each viewport, measured in its own pixels {think}
+
+@figure disc
+
+@write
+1. Lesson 04's push-constant block, all of it, in order, after the declarations.
+2. After `colour`: `vec2 viewport = vec2(pc.u_resolution.x * 0.5, pc.u_resolution.y);`, one viewport's size in pixels.
+3. `vec2 pixel = v_uv * viewport;`, this fragment's position in its viewport's pixels.
+4. `if (length(pixel - 0.5 * viewport) < 40.0) colour = vec3(1.0);`.
+5. `out_color` as before.
+
+@why
+`v_uv`, not `gl_FragCoord` | Step 4: `gl_FragCoord` counts the whole framebuffer's pixels, so a disc placed with it lands on the split. Six checks catch that: both viewports' centres, white at (150, 100), and the three edge checks. (`gl_FragCoord` minus the viewport's corner would work too, but the shader would then have to know where `shadertool` put each viewport.)
+`pc.u_resolution.x * 0.5` | `shadertool` splits the framebuffer into two viewports of equal width, side by side: each is half as wide, and just as tall. The checks render 320 by 200, so 160 by 200. They render that one size only (a spec has one `render` line), so a shader with `vec2(160.0, 200.0)` written in passes all fourteen too (measured below). Reading the size is still right: the framebuffer is the window's size, and changes with it; no check here can see that.
+times the viewport's size | pixels across and pixels down are the same unit, so `length` gives a true distance and the disc is round. The check at (80, 145), 45.5 pixels below the centre, catches the ellipse a radius of 0.25 in `v_uv` units draws.
+`0.5 * viewport` | the centre of the viewport, in its own pixels: (80, 100), whichever viewport.
+`length`, not each axis | a disc is everything closer than 40 to the centre. Comparing x and y separately (`max(d.x, d.y) < 40.0`) draws a square; the check at (110, 130), 43.1 pixels away on the diagonal, catches it.
+`< 40.0` | a radius in pixels. The checks pin it: pixel 119 (39.5 to the right of the centre) and (80, 139) (39.5 below) are inside, pixel 120 (40.5 to the right) is outside.
+
+@p
+`fixedsize.frag` is this step's shader with the size written in; against the checks:
+
+@terminal renders/make.out 33-34
+
+@seen All fourteen pass.
+
+@mine
+
+# Run the checks
+
+## Step 9 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson18.spec --verbose
+```
+
+@tests
+The left viewport is drawn | pixel (80, 40) is orange
+The right viewport is drawn, and differently | pixel (240, 40) is blue
+The boundary is sharp on the left side | pixel (152, 180) is still orange
+And sharp on the right side | pixel (168, 180) is already blue
+The left viewport has its disc at its own centre | pixel (80, 100) is white
+The right viewport has its disc at its own centre too | pixel (240, 100) is white
+Nothing is drawn where the two viewports meet | pixel (150, 100) is orange
+The disc reaches 40 pixels from the centre | pixel (119, 100) is white
+And 40 pixels down, too | pixel (80, 139) is white
+And no further | pixel (120, 100) is orange
+The disc is round, not squashed | pixel (80, 145) is orange
+The disc is a disc, not a square | pixel (110, 130) is orange
+The fragment shader reads gl_ViewportIndex | the built-in ViewportIndex declared in the SPIR-V
+The colours are computed, not sampled | no texture sampling in the SPIR-V
+
+**Done when** all fourteen pass.
+
+@box At work
+Without viewport arrays, a split-screen game or a four-[[view]] editor sets one viewport and draws everything again for
+each; the viewport index [[moves]] the choice into the shader, so the scene is walked once. The same mechanism with
+`gl_Layer` fills the faces of a cube map or the cascades of a shadow map in one pass. The bug this lesson tests is the
+common one: code written for one full-screen viewport uses `gl_FragCoord` for positions, and works until the day it
+runs in a viewport that is not the whole framebuffer.
+@end
+
+# Going deeper
+
+@details Instancing is one way to choose; there are others
+Here the instance number picks the viewport. A shader can pick by anything it knows: a value in a vertex attribute, a
+per-object index read from a buffer, or the result of a test, such as which shadow cascade a triangle falls in. Every
+primitive still goes to exactly one viewport. To draw one primitive into several viewports at once, it must be drawn
+several times, by instancing as here, or copied by a geometry shader that emits one for each viewport. (That is core
+Vulkan; an Nvidia extension, `VK_NV_viewport_array2`, adds `gl_ViewportMask` to send one primitive to several.)
+@end
+
+# Where this shows up next
+
+- [Lesson 19](lesson:19) goes back to subgroups: the lanes of Lesson 12, and the operations they share.
+- [Lesson 26](lesson:26) makes images, including images with several array layers.

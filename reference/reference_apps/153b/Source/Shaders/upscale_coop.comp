@@ -1,0 +1,80 @@
+#version 460
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_KHR_shader_subgroup_basic : require
+// The real path: upscale.comp with its two products done by cooperative matrices. The row's 64 pixels are four tiles
+// of 16; the group's subgroups share the four out. Each product loads its tile from shared memory and stores it back
+// there, as floats; the ReLU turns layer 1's floats into halves for layer 2.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Low { float low[]; };
+layout(set = 0, binding = 1, std430) readonly buffer Truth { float truth[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Layer1 { float16_t w1[]; };
+layout(set = 0, binding = 3, std430) readonly buffer Layer2 { float16_t w2[]; };
+layout(set = 0, binding = 4, std430) writeonly buffer Upscaled { float up[]; };
+layout(set = 0, binding = 5, std430) writeonly buffer Errors { vec2 rowError[]; };
+
+shared float16_t inputs[64 * 16];
+shared float16_t hidden[64 * 16];
+shared float     outputs[64 * 16];   // layer 1's sums first, then layer 2's
+shared vec2      tree[64];
+
+void Product(bool second)
+{
+    for (uint t = gl_SubgroupID; t < 4u; t += gl_NumSubgroups)
+    {
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> w;
+        coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> sums =
+            coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
+        if (second)
+        {
+            coopMatLoad(a, hidden, t * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+            coopMatLoad(w, w2, 0u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+        }
+        else
+        {
+            coopMatLoad(a, inputs, t * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+            coopMatLoad(w, w1, 0u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+        }
+        sums = coopMatMulAdd(a, w, sums);
+        coopMatStore(sums, outputs, t * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+    }
+}
+
+void main()
+{
+    const uint i = gl_LocalInvocationID.x, row = gl_WorkGroupID.x;
+    for (uint k = 0u; k < 16u; ++k)
+    {
+        const int x = clamp(int(i + k % 4u) - 1, 0, 63), y = clamp(int(row + k / 4u) - 1, 0, 63);
+        inputs[i * 16u + k] = float16_t(low[y * 64 + x]);
+    }
+    barrier();
+    Product(false);                                   // layer 1, into outputs
+    barrier();
+    for (uint e = i; e < 1024u; e += 64u)             // the ReLU, as halves
+        hidden[e] = float16_t(max(outputs[e], 0.0));
+    barrier();
+    Product(true);                                    // layer 2, into outputs
+    barrier();
+    vec2 error = vec2(0.0);
+    for (uint s = 0u; s < 16u; ++s)
+    {
+        const float v = outputs[i * 16u + s];
+        up[(row * 64u + i) * 16u + s] = v;
+        const float t = truth[(row * 4u + s / 4u) * 256u + i * 4u + s % 4u];
+        error += vec2((v - t) * (v - t), (low[row * 64u + i] - t) * (low[row * 64u + i] - t));
+    }
+    tree[i] = error;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride /= 2u)
+    {
+        if (i < stride)
+            tree[i] += tree[i + stride];
+        barrier();
+    }
+    if (i == 0u)
+        rowError[row] = tree[0];
+}

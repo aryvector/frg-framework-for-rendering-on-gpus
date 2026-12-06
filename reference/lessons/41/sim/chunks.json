@@ -1,0 +1,14 @@
+{
+ "8": {
+  "src/Descriptors/BindlessIndex.cpp": "BindlessIndexAllocator::BindlessIndexAllocator(uint32_t capacity, uint32_t framesInFlight)\n    : capacity_{capacity}, framesInFlight_{framesInFlight}, held_(capacity, false)   // no slot handed out yet\n{\n}\n\nuint32_t BindlessIndexAllocator::Capacity() const noexcept\n{\n    return capacity_;\n}\n\nuint32_t BindlessIndexAllocator::InUse() const noexcept\n{\n    return inUse_;\n}\n\nuint32_t BindlessIndexAllocator::Pending() const noexcept\n{\n    return static_cast<uint32_t>(pending_.size());\n}\n"
+ },
+ "9": {
+  "src/Descriptors/BindlessIndex.cpp": "std::optional<uint32_t> BindlessIndexAllocator::Acquire()\n{\n    uint32_t index = 0u;\n    if (!free_.empty())                         // a reclaimed slot first: the table stays as small as it can\n    {\n        index = free_.back();\n        free_.pop_back();\n    }\n    else if (nextUnused_ < capacity_)           // then one never handed out\n    {\n        index = nextUnused_++;\n    }\n    else\n    {\n        return std::nullopt;                    // full: an ordinary answer the caller must handle\n    }\n    held_[index] = true;\n    ++inUse_;\n    return index;\n}\n"
+ },
+ "10": {
+  "src/Descriptors/BindlessIndex.cpp": "bool BindlessIndexAllocator::Release(uint32_t index)\n{\n    if (index >= capacity_ || !held_[index])    // outside the table, never handed out, or released already\n        return false;\n    held_[index] = false;\n    --inUse_;\n    if (frame_ >= frame_ + framesInFlight_)     // EndFrame's rule, released on frame_: true only with 0 in flight\n        free_.push_back(index);\n    else\n        pending_.push_back(PendingSlot{index, frame_});\n    return true;\n}\n"
+ },
+ "11": {
+  "src/Descriptors/BindlessIndex.cpp": "void BindlessIndexAllocator::EndFrame()\n{\n    ++frame_;                                   // the next frame starts\n    std::vector<PendingSlot> still;\n    for (const PendingSlot& slot : pending_)\n    {\n        if (frame_ >= slot.releasedOnFrame + framesInFlight_)   // every frame that could hold it has finished\n            free_.push_back(slot.index);\n        else\n            still.push_back(slot);\n    }\n    pending_.swap(still);\n}\n"
+ }
+}

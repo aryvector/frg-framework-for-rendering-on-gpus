@@ -1,0 +1,138 @@
+REVIEW_C of Lesson 14 "Shader optimisation" (independent reviewer, 11 November 2026)
+
+SUMMARY: The Work-it-out shape is in place and the shader is sound: the answer and the colleague's shader each pass
+9 of 9, variants.out reproduces byte for byte, every measured colour, pass count and time on the page matches a run or
+make.out, and all six questions accept their answer and reject the listed wrong answers. One error (a stale step
+number in Going deeper). One gap the brief's current rule asks to close: `ivec2(grid)` without floor passes, and the
+grammar can see it (`requires GLSL.Floor`, measured). The spec's hints print the answer's lines. Both questions the
+writer asked are answered at the end: (a) giving the colleague's shader whole is right, but its step needs its own
+{quick} step and a plainer label; (b) yes, near4.frag and accumulate.frag undercut the held answer, and so do the
+shipped checks.sh files and the spec hints.
+
+WHAT I RAN
+- Build: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/14 /home/you/gpud-course --out /tmp/work-0/rvC/14.html
+    wrote /tmp/work-0/rvC/14.html
+- Answer: FRG_NO_RECORD=1 ./shadertool.sh --file /tmp/bundle/lessons/14/shaders/step-9.frag --check shader-specs/lesson14.spec --verbose
+    ok       Light 0, top left, is where it was
+    ok       Light 63, bottom right, is there too
+    ok       A light in the middle keeps its own colour
+    ok       Between two lights, both still add
+    ok       Between two lights in a column, both add too
+    ok       No light beyond the left edge
+    ok       No light beyond the top edge
+    ok       No light beyond the right edge
+    ok       No light beyond the bottom edge
+    9 of 9 passing.
+- The colleague's file as shipped, from the course folder:
+    ./shadertool.sh --file lessons/renders/14/slow.frag --check shader-specs/lesson14.spec  ->  9 of 9 passing.
+- Variants: (cd turn && python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/r1214/14-variants.out)
+    diff with turn/variants.out: identical (rc 0, stderr empty). The colleague, the answer, 11 variants.
+- The page's declaration block followed by its answer block is identical to shaders/step-9.frag; Step 7's code block
+  is identical to lessons/renders/14/slow.frag; renders/14/near4.frag is byte-identical to shaders/step-9.frag (cmp).
+- sim/final.txt "9 of 9 passing."; summary.json final 9 of 9; lessons/images/14-step-9.png equals a fresh render.
+- Questions, computed with python3:
+    Q1 8 x 3 + 4 = 28 (tol 0.5); 35, 27 rejected.   Q2 42.5/320 x 8 - 0.5 = 0.5625 (tol 0.005); 1.0625, 0.55 rejected.
+    Q3 floor(-0.4375) = -1 (tol 0.5); 0 rejected.   Q4 4 (tol 0.5); 1, 2 rejected.
+    Q5 60 x e^-12.5 x 255 = 0.05703 (tol 0.003); 0.00095, 0.0095, 25 rejected.
+    Q6 191/39 = 4.897 (tol 0.1); 1.26, 3.9, 4.75 rejected; 5.0 accepted (a rounding of 4.9, fine).
+  Typed every answer into the course page (playwright): "Right." for all six.
+- Pixels and counts on the page against variants.out: index swapped (5, 218, 154) at (179, 87); no - 0.5 (23, 5, 7) at
+  (42, 12) and the column check failing; clamped (91, 23, 23) at (19, 1), 2 of 9, (255, 132, 132) at (19, 12); k < 3,
+  last column skipped, centre of the corner cell, colour from k ((254, 55, 77) at 0, 28 and 63): all as the page says.
+  Answer vs colleague: 10 of 64000 pixels differ by up to 1 (variants.out and make.out).
+- Times against renders/make.out: 181.49 (Step 1), 190.97 198.84 189.16, near4 10.95 and 10.82 13.80 12.00, dots 41.49
+  39.24 37.24, skip_all 68.17 68.77 66.32; middles 191 and 39; ratios 189.16/13.80 = 13.7 to 198.84/10.82 = 18.4, the
+  page's "between 14 and 18". Not re-timed (shared machine), as the notes say.
+- Step 7's table for pixel (42, 12): uv (0.1328, 0.0625), g (0.5625, 0), corner (0, 0), lights 0, 1, 8, 9: python.
+- Playwright at 390 and 1280 wide, 14 hold buttons pressed: no sideways scroll. Every figure looked at.
+- check_api_names 0 flagged; check_prose 0 faults; check_diagrams 0, 0.
+- A scratch copy of the spec with one more check (in /tmp/work-0/rvC/r1214/spec/l14floor.spec, the course's spec
+  untouched): "requires GLSL.Floor".
+    answer 10 of 10 | int_in_place_of_floor 9 of 10, FAILED only "The corner is rounded down" |
+    round_in_place_of_floor 7 of 10 | colleague 9 of 10, FAILED "The corner is rounded down" (its SPIR-V has no Floor).
+
+FINDINGS
+
+1. E  Going deeper, "How the times were made" (lesson.md line 516).
+   What: "the one run of the colleague's shader and of the faster one shown in Steps 1 and 8". The faster one's run
+   (make.out lines 5 to 7) is now in Step 9's answer; Step 8 is the questions.
+   Fix: "Steps 1 and 9" (and again if finding 3's split renumbers the steps).
+
+2. G  The mistake "ivec2(grid) in place of floor" passes all nine; the page and the notes say no check can see it.
+   What: the brief now says a usual mistake that passes is a gap to close unless the grammar cannot see it. The
+   grammar can: "requires GLSL.Floor" fails it and passes the answer (measured above). It also fails the colleague's
+   shader, which has no corner to round, so adding it changes what the page says of the colleague: "Run the checks on
+   it too: all nine pass" (Step 7), "The colleague's shader passes all nine too" (Step 10), and every count
+   ("nine checks": Before you start, the route figure, the practice, Done when, @tests).
+   Fix, either: (a) add the check (title "The corner is rounded down, with floor"; why: truncation rounds -0.4 to 0;
+   here it changes no pixel, so only the compiled shader shows it; hint in words), re-run the sim, and say "the
+   colleague's shader passes the nine picture checks; the tenth is about your corner, which it does not have"; or
+   (b) keep the spec and say on the page, in the answer's floor line, that a method check could catch it and why the
+   lesson does not (the colleague's shader must pass the same spec, since it is the picture to match). I prefer (a):
+   it is what the rule asks, and the colleague sentence is easy to make true.
+
+3. S  Step 7's shape (relates to question (a) below).
+   What: Step 7 is tagged {background} but asks the learner to act (save a file, run --bench, write the median down,
+   run the checks), and it holds two models in one step: the colleague's whole file with its bullets, then the
+   four-light maths with a table, a figure and six bullets. It is the longest step of the page, and the brief's new
+   rule "no answer code in background steps" is broken literally: six of the colleague's lines are the answer's lines
+   (uv, sum, d, colour, sum +=, out_color).
+   Also: "It is in your copy as renders/slow.frag" and then "Save it as slow.frag" pull two ways: the second reads as
+   "type or copy it", the first says it is already there.
+   Fix: split it. "Step 7 · Measure the colleague's shader {quick}": one line saying plainly "You do not write this one:
+   it is the colleague's file, the "before" you measure, as a fixit gives you a colleague's code", the link, the file,
+   the command with the shipped path, `--file lessons/renders/14/slow.frag` (measured: runs from the course folder,
+   9 of 9), the median, its bullets. "Step 8 · The four lights, whole {background}": the maths, table, edge figure,
+   bullets. Then the questions are Step 9, Your shader Step 10, Run the checks Step 11: rename shaders/step-9.frag to
+   step-10.frag, re-run shadersim.py, update the route figure, checks.sh's comment, Step 10's "as Step 7 does", Going
+   deeper's step numbers, and the references inside the page.
+
+4. G  shader-specs/lesson14.spec hints, printed under every FAILED line.
+   What: they are the answer's lines: "if (c.x < 0 || c.y < 0 || c.x > 7 || c.y > 7) continue;", "int i = c.y * 8 +
+   c.x", "vec2 grid = uv * 8.0 - 0.5 ... floor(grid) is the centre with the smaller x and y", "All four corners: k
+   from 0 to 3, ivec2(k % 2, k / 2)". A learner's first failing run prints the loop the task asks them to work out.
+   Fix (maintainer's decision; pilot 09's spec is the same kind): thinking hints, as lesson04-ring.spec's. Text only.
+
+5. S  Step 8, Q6 worked answer (line 345): "or to leave out the part that stays" names a wrong turn without its number,
+   and read one way (191 / (191 - 152)) it is the right answer. Say which calculation is meant, or drop the clause.
+
+6. S  sim/step-7.txt and sim/step-8.txt are still in sim/, identical to sim.preC/. Nothing reads them; delete them.
+
+Checked and found right (no finding): every bullet of Step 7 (cell 0's middle 0.0625; e^-2.0 = 0.135 at 0.05; e^-12.5
+under 0.000004; a light outside the square is still a whole cell away in x or in y; clamping counts an edge light two
+or four times); Q3's and Q4's grid values ((2, 12): g.x -0.4375; (19, 1): g (-0.0125, -0.44)); the practice names
+every pixel and rule the checks need; the answer's mistake list against variants.out; both passing mistakes said as
+passing; every @why of the old Steps 7 and 8 is on the page (the old @seen's "all nine pass" and times are in Step 7);
+the edge and grid figures are in words.
+
+QUESTION (a): the colleague's shader given whole, not written by the learner.
+Right. It is the "before" that is measured, not what this lesson teaches: Step 6 already states every expression in
+it, and typing it from dictation is exactly what the learner asked to stop (11 November: learn by doing, not by
+typing dictated lines). Giving it as the colleague's file matches how a fixit hands over a colleague's code, and Step 1
+already promised "Step 7 has it in full". It is labelled well enough to be understood ("The colleague's shader, as
+they sent it", and Part 3's opening, "gives no lines of your own shader. It gives the colleague's shader, to
+measure"), but three things blur it: the {background} tag on a step full of actions, "Save it as slow.frag" beside
+"It is in your copy", and sharing a step with the model the learner must work from. Finding 3 fixes all three, and
+gives the brief's new "no answer code in background steps" a clean reading: the colleague's file is given material,
+like the declarations, in a {quick} step that says so.
+
+QUESTION (b): the answers shipped in lessons/renders/13/accumulate.frag and lessons/renders/14/near4.frag.
+Yes, they undercut the held answer. The press-and-hold is there so that looking is a decision; a file in a folder the
+page points at is not one. Lesson 14 links renders/14/slow.frag, so the folder the learner opens has near4.frag beside
+it, byte-identical to the answer, its name not explained on the page. Lesson 13's Step 5 names accumulate.frag in its
+table ("the same added as they are made"), which invites opening it; its main is the answer's, line for line (not
+byte for byte: one-line block, no comments). Two more leaks of the same kind, larger in practice:
+- the lesson specs' hints (findings 4 here, 4 in Lesson 13, 5 in Lesson 12) print the answer's lines on the learner's
+  first failing run, which nearly every learner will have;
+- the shipped renders/NN/checks.sh files hold answer lines as search strings (12: smoothstep(0.35, 0.65, x) and
+  mix(red, blue, t); 13: light += exp(-dot(d, d) * 120.0); 14: the whole skip, GUARD), and they read
+  ../shaders/step-9.frag, which is not in the learner's copy, so they cannot run there anyway.
+What should change:
+1. ship_renders.py leaves 13/accumulate.frag and 14/near4.frag (and the three checks.sh, which cannot run in the
+   learner's copy) out of the learner's copy. make.out and checks.out stay, so every number is still traceable to the
+   line that printed it; make.sh can read the answers from the maintainer bundle, as checks.sh already does. If the
+   maintainer wants them in the copy, ship them in a folder named for what it is (renders/NN/answer/) with a README
+   line "Step 9's answer: open it once you have tried".
+2. Each page says so where it names the file: Lesson 13 Step 5, "accumulate.frag (Step 9's answer, so it is not in
+   your copy)"; Lesson 14, nothing needed once near4.frag is gone, since the page does not name it.
+3. Rewrite the three lesson specs' hints as thinking hints (text only), the same decision for pilot 09's spec.

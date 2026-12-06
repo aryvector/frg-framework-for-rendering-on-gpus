@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>91. Engine: Meshlet generation and culling — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 91: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 91 · Meshlet generation and culling</p>
+<p class="rail-sub">Part 4 · Chapter 2 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Meshlets</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: which triangles face the camera</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: the normal cone</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: the size of a meshlet</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind think"></span><span class="n">7</span><span class="t">The cut</span><span class="count">7/18</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The check</span><span class="count">12/18</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The cone</span><span class="count">18/18</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 91 · Part 4 · Chapter 2 · Session 3</span></div>
+<div class="eyebrow">Part 4 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🧶</span>Engine: Meshlet generation and culling</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 90, about ten minutes. A colleague's task shader launches the right number of mesh workgroups, and
+they draw the wrong meshlets. Before you open a hint, say which slot of the payload mesh workgroup 2 reads.</p>
+<div id="fixit-90a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 90a: The wrong meshlets drawn</strong><span class="fixit-who">a colleague's model of their task shader</span></div>
+<p>A colleague models the last step of their task shader on the CPU in <code>Compaction.hpp</code>: the survivors written into the
+payload, and the count <code>EmitMeshTasksEXT</code> is given. Mesh workgroup k then draws <code>payload.meshlets[k]</code>. <code>main.cpp</code> culls
+sixteen meshlets three ways, compacts the survivors with <code>Compact</code>, and draws as the mesh workgroups would. It passes when
+every frame draws exactly its visible meshlets. It needs nothing of your engine. Fix <code>Compaction.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 90a · The wrong meshlets drawn
+
+[1/3] building
+[2/3] running
+
+frame 0: visible 5 6 9 10; launched 4; drawn 0 0 0 0  (wrong)
+frame 1: visible 0 1 4 5; launched 4; drawn 0 1 0 0  (wrong)
+frame 2: visible 3 12 15; launched 3; drawn 0 0 0  (wrong)
+FAIL: 3 of 3 frames drew the wrong meshlets
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every frame launches as many mesh workgroups as it has survivors, and draws the wrong meshlets: mostly meshlet 0.</p><p>Run it from the course folder: <code>FixIt.bat 90a</code> on Windows, <code>./FixIt.sh 90a</code> on Linux. The code is in <code>fixit/90a-the-wrong-meshlets-drawn</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 90, Steps 1 and 2: mesh workgroup k reads slot k. Which slots does <code>Compact</code> write, and which does a launch of 4 read?</p></details><details><summary>Hint 2: what it means</summary><p><code>Compact</code> writes each survivor at its own number, so the survivors of frame 0 sit in slots 5, 6, 9 and 10, and slots 0
+to 3, which the four mesh workgroups read, were never written: 0. The count is right; the slots are not packed.</p></details><details><summary>Answer</summary><pre><code>        p.meshlets[p.count++] = i;   // the next slot: atomicAdd on the count, on the GPU
+</code></pre>
+<p>In place of the two lines that wrote slot <code>i</code> and counted. Each survivor takes the next slot, as <code>atomicAdd</code> gives it
+on the GPU, so slots 0 to count - 1 hold the survivors and the mesh workgroups draw exactly them.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 91 · Meshlet generation and culling
+
+  18 of 18 passing.</code></pre></div>
+<p>A mesh cut into meshlets, and the meshlets that face entirely away left out before a vertex of theirs is made. Measured
+first, on the course's GPU: sixteen patches of eight triangles, each facing a chosen way, drawn by the rasterizer to say
+which pixels of each face the camera. Then worked out on the CPU, by <a href="renders/91/measure91.cpp"><code>renders/measure91.cpp</code></a>'s own copy of this
+lesson's cone and cut, and compared with those pixels: each patch's normal cone and what the cone test decides of it,
+what a common mistake in the cone decides, and the same mesh cut into meshlets of two sizes. Then <code>Meshlets.cpp</code>: the
+cut, its check, and the cone.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l91-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">meshlets, measured</text>
+  <line x1="181" y1="47" x2="189" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-route)"/>
+  <rect x="190" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="235.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="281" y1="47" x2="289" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-route)"/>
+  <rect x="290" y="22" width="110" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="345.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="345.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the cut</text>
+  <line x1="401" y1="47" x2="409" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-route)"/>
+  <rect x="410" y="22" width="110" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="465.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="465.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the check</text>
+  <line x1="521" y1="47" x2="529" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-route)"/>
+  <rect x="530" y="22" width="110" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="585.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="585.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the cone</text>
+  <line x1="641" y1="47" x2="649" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-route)"/>
+  <rect x="650" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="695.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 10</text>
+  <text x="695.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Meshlets">
+<h3><span class="num">Step 1</span>Meshlets</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A mesh shader workgroup draws a small mesh of its own (Lesson 89). To draw a model that way, the model is cut, once,
+ahead of time, into meshlets: runs of its triangles, each with its own short list of the vertices it uses, so that one
+workgroup can draw it from that list alone. A triangle keeps three local indices into its meshlet's list, one byte each.
+The cut walks the triangles in order and starts a new meshlet whenever the next triangle would take the current one past
+its limit of vertices or of triangles.</p>
+<div class="fig"><!-- diagram:l91-cut -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-cut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">four quads, eight triangles, cut into meshlets of at most 4 triangles</text>
+  <rect x="40" y="50" width="110" height="80" fill="#BEE3F8" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="150.0" y1="130.0" x2="40.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="150" y="50" width="110" height="80" fill="#BEE3F8" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="260.0" y1="130.0" x2="150.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="260" y="50" width="110" height="80" fill="#C6F6D5" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="370.0" y1="130.0" x2="260.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="370" y="50" width="110" height="80" fill="#C6F6D5" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="480.0" y1="130.0" x2="370.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <circle cx="40" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="40" y="134" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
+  <circle cx="40" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="40" y="54" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
+  <circle cx="150" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="150" y="134" text-anchor="middle" font-size="10" fill="#2D3748">2</text>
+  <circle cx="150" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="150" y="54" text-anchor="middle" font-size="10" fill="#2D3748">3</text>
+  <circle cx="260" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="260" y="134" text-anchor="middle" font-size="10" fill="#2D3748">4</text>
+  <circle cx="260" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="260" y="54" text-anchor="middle" font-size="10" fill="#2D3748">5</text>
+  <circle cx="370" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="370" y="134" text-anchor="middle" font-size="10" fill="#2D3748">6</text>
+  <circle cx="370" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="370" y="54" text-anchor="middle" font-size="10" fill="#2D3748">7</text>
+  <circle cx="480" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="480" y="134" text-anchor="middle" font-size="10" fill="#2D3748">8</text>
+  <circle cx="480" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="480" y="54" text-anchor="middle" font-size="10" fill="#2D3748">9</text>
+  <text x="150" y="154" text-anchor="middle" font-size="12" fill="#1A365D">meshlet 0: vertices 0 to 5, local 0 to 5</text>
+  <text x="370" y="154" text-anchor="middle" font-size="12" fill="#1C4532">meshlet 1: vertices 4 to 9, local 0 to 5</text>
+  <text x="20" y="182" text-anchor="start" font-size="11" fill="#2D3748">vertices 4 and 5 are in both: each meshlet is drawn alone, from its own list, so they are stored twice</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#2D3748">a triangle keeps its three local indices, one byte each: at most 256 vertices a meshlet</text>
+  <text x="20" y="218" text-anchor="start" font-size="11" fill="#2D3748">the map from mesh vertex to local index starts empty in each meshlet: kept from meshlet 0, vertex 4</text>
+  <text x="20" y="236" text-anchor="start" font-size="11" fill="#2D3748">would keep local index 4 in meshlet 1, whose own list then holds only 6, 7, 8 and 9: it has no slot 4</text>
+</svg></div>
+<p>Each meshlet is a few dozen triangles close together, so most of them face roughly one way. That makes a test possible
+that a whole model cannot have: does every triangle of this meshlet face away from the camera? If so, the task shader
+(Lesson 90) leaves it out, and none of its vertices is ever made.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: which triangles face the camera</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: which triangles face the camera">
+<h3><span class="num">Step 2</span>Measured: which triangles face the camera</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Sixteen patches of eight triangles, one in each cell of a 4 by 4 grid, looked at along (0, 0, 1). A faces the camera; B
+faces away; C is turned 50 degrees about the vertical axis, still toward the camera; D is turned 130, away; E has six
+triangles facing away and two facing the camera, turned 30 degrees each way. Each patch drawn twice by the rasterizer,
+culling back faces and then front faces, its red channel its number plus 1, so that the 0 of a pixel no patch covered is not
+counted as patch 0 (<a href="renders/91/measure91.cpp"><code>renders/measure91.cpp</code></a>, run by <a href="renders/91/make.sh"><code>renders/make.sh</code></a> with the validation layer on; what it printed is
+in <a href="renders/91/make.out"><code>renders/make.out</code></a>, and the layer's own words would be in <a href="renders/91/words.out"><code>renders/words.out</code></a>, which is empty):</p>
+<pre><code>the fixture: 149 vertices, 128 triangles, 16 patches of 8 (types ABABCDAEBADCACBA)
+the view (0, 0, 1), into the scene; a triangle faces the camera when dot(n, view) &lt; 0
+1. each patch drawn culling back faces, then front faces, front counter-clockwise:
+    patch: type, pixels facing the camera, pixels facing away
+     0: A 216   0   1: B   0 216   2: A 216   0   3: B   0 216 
+     4: C 144   0   5: D   0 144   6: A 216   0   7: E  37 108 
+     8: B   0 216   9: A 216   0  10: D   0 144  11: C 144   0 
+    12: A 216   0  13: C 144   0  14: B   0 216  15: A 216   0 
+    the layer: nothing
+    drawn by llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.318; validation layer 1.4.357</code></pre>
+<p>"the layer: nothing" means the validation layer reported no error while the patches were drawn, and the line under it
+says which layer and which GPU: layer 1.4.357, on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318). The program's
+own messenger listens for errors of the validation kind only, so a warning would not show here.</p>
+<div class="fig"><!-- diagram:l91-facing -->
+<svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-facing" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the sixteen patches: pixels facing the camera / facing away, as the rasterizer decided</text>
+  <rect x="23" y="35" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="49.0" y="57.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">0: A</text>
+  <text x="49.0" y="72.5" text-anchor="middle" font-size="11" fill="#1C4532">216/0</text>
+  <rect x="81" y="35" width="52" height="52" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="107.0" y="57.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">1: B</text>
+  <text x="107.0" y="72.5" text-anchor="middle" font-size="11" fill="#742A2A">0/216</text>
+  <rect x="139" y="35" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="165.0" y="57.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">2: A</text>
+  <text x="165.0" y="72.5" text-anchor="middle" font-size="11" fill="#1C4532">216/0</text>
+  <rect x="197" y="35" width="52" height="52" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="223.0" y="57.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">3: B</text>
+  <text x="223.0" y="72.5" text-anchor="middle" font-size="11" fill="#742A2A">0/216</text>
+  <rect x="23" y="93" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="49.0" y="115.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">4: C</text>
+  <text x="49.0" y="130.5" text-anchor="middle" font-size="11" fill="#1C4532">144/0</text>
+  <rect x="81" y="93" width="52" height="52" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="107.0" y="115.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">5: D</text>
+  <text x="107.0" y="130.5" text-anchor="middle" font-size="11" fill="#742A2A">0/144</text>
+  <rect x="139" y="93" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="165.0" y="115.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">6: A</text>
+  <text x="165.0" y="130.5" text-anchor="middle" font-size="11" fill="#1C4532">216/0</text>
+  <rect x="197" y="93" width="52" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="223.0" y="115.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">7: E</text>
+  <text x="223.0" y="130.5" text-anchor="middle" font-size="11" fill="#652B19">37/108</text>
+  <rect x="23" y="151" width="52" height="52" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="49.0" y="173.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">8: B</text>
+  <text x="49.0" y="188.5" text-anchor="middle" font-size="11" fill="#742A2A">0/216</text>
+  <rect x="81" y="151" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="107.0" y="173.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">9: A</text>
+  <text x="107.0" y="188.5" text-anchor="middle" font-size="11" fill="#1C4532">216/0</text>
+  <rect x="139" y="151" width="52" height="52" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="165.0" y="173.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">10: D</text>
+  <text x="165.0" y="188.5" text-anchor="middle" font-size="11" fill="#742A2A">0/144</text>
+  <rect x="197" y="151" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="223.0" y="173.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">11: C</text>
+  <text x="223.0" y="188.5" text-anchor="middle" font-size="11" fill="#1C4532">144/0</text>
+  <rect x="23" y="209" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="49.0" y="231.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">12: A</text>
+  <text x="49.0" y="246.5" text-anchor="middle" font-size="11" fill="#1C4532">216/0</text>
+  <rect x="81" y="209" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="107.0" y="231.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">13: C</text>
+  <text x="107.0" y="246.5" text-anchor="middle" font-size="11" fill="#1C4532">144/0</text>
+  <rect x="139" y="209" width="52" height="52" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="165.0" y="231.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">14: B</text>
+  <text x="165.0" y="246.5" text-anchor="middle" font-size="11" fill="#742A2A">0/216</text>
+  <rect x="197" y="209" width="52" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="223.0" y="231.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">15: A</text>
+  <text x="223.0" y="246.5" text-anchor="middle" font-size="11" fill="#1C4532">216/0</text>
+  <text x="270" y="52" text-anchor="start" font-size="12" fill="#2D3748">A: faces the camera; B: faces away</text>
+  <text x="270" y="74" text-anchor="start" font-size="12" fill="#2D3748">C: turned 50 degrees, still toward; D: turned 130, away</text>
+  <text x="270" y="96" text-anchor="start" font-size="12" fill="#2D3748">E: six triangles away, two toward, turned 30 degrees each way</text>
+  <text x="270" y="140" text-anchor="start" font-size="12" fill="#2D3748">green: every pixel faces the camera; red: none does</text>
+  <text x="270" y="162" text-anchor="start" font-size="12" fill="#2D3748">amber: some do; the cone test must keep it</text>
+</svg></div>
+<p>The GPU's own decision: every pixel of A and C faces the camera, none of B and D, and E has 37 pixels facing it beside
+108 facing away. A triangle faces the camera when its normal, <code>cross(p1 - p0, p2 - p0)</code> normalised, points against the
+<span class="no-term">view</span> direction: <code>dot(n, view)</code> below 0.</p>
+<p>Why culling back faces counts exactly those pixels: it leaves only the triangles the rasterizer takes as front faces,
+and which those are is the program's choice. It says a front face is one whose corners go counter-clockwise on the
+screen (the table's first line says so). With Vulkan's y pointing down the screen, that is a triangle whose normal
+points back at the camera. The run agrees: every normal of A points at the camera (Step 3's table, "8/8 toward"), and
+all 216 of its pixels are in the first column. Had the program said clockwise, the two columns would be swapped.</p>
+<p>Culling B and D whole would lose nothing; culling E would lose 37 pixels that
+can be seen.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the normal cone</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: the normal cone">
+<h3><span class="num">Step 3</span>Measured: the normal cone</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>For each patch, its triangles' normals; the cone around them: the axis their normalised sum, the half-angle set by the
+normal farthest from it, whose cosine is the smallest <code>dot(axis, n)</code>. The meshlet faces entirely away when
+<code>dot(axis, view)</code> is greater than the cutoff, the sine of the half-angle.</p>
+<p>Why the sine. A triangle faces away when its normal is within 90 degrees of the <span class="no-term">view</span> direction. Every normal is within
+the half-angle of the axis, so the normal that leans farthest from the <span class="no-term">view</span> is no farther from it than the axis is, plus
+the half-angle. All of them face away when that sum stays under 90 degrees: when the angle between the axis and the <span class="no-term">view</span>
+is under 90 degrees minus the half-angle. A dot of two unit vectors is the cosine of the angle between them, larger as
+the angle gets smaller, and cos(90 - a) is sin(a). So the test is <code>dot(axis, view)</code> greater than the sine of the
+half-angle. With a half-angle of 90 degrees or more, 90 minus it leaves no angle to be under: no <span class="no-term">view</span> can show that
+every triangle faces away.</p>
+<p>The test takes one direction for the whole mesh, as Step 2's camera looked along (0, 0, 1) everywhere; a perspective
+camera looks at each meshlet along a direction of its own, which this lesson does not test.</p>
+<p>The table below is not measured on the GPU. The program works it out on the CPU, from the same triangles, with its own
+copy of the cone that Step 9 asks of you; what is measured is that it agrees with Step 2's pixels. Its last column is
+the same test with the sine taken whatever the half-angle:</p>
+<pre><code>2. each patch: normals toward the camera; its cone; the test, then with sin(angle):
+     0 A: 8/8 toward; axis z -1.00, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+     1 B: 0/8 toward; axis z +1.00, min cos +1.00; cutoff 0.00 culled; sin 0.00 culled
+     2 A: 8/8 toward; axis z -1.00, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+     3 B: 0/8 toward; axis z +1.00, min cos +1.00; cutoff 0.00 culled; sin 0.00 culled
+     4 C: 8/8 toward; axis z -0.64, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+     5 D: 0/8 toward; axis z +0.64, min cos +1.00; cutoff 0.00 culled; sin 0.00 culled
+     6 A: 8/8 toward; axis z -1.00, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+     7 E: 2/8 toward; axis z +1.00, min cos -0.87; cutoff 1.00 kept  ; sin 0.50 culled
+     8 B: 0/8 toward; axis z +1.00, min cos +1.00; cutoff 0.00 culled; sin 0.00 culled
+     9 A: 8/8 toward; axis z -1.00, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+    10 D: 0/8 toward; axis z +0.64, min cos +1.00; cutoff 0.00 culled; sin 0.00 culled
+    11 C: 8/8 toward; axis z -0.64, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+    12 A: 8/8 toward; axis z -1.00, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+    13 C: 8/8 toward; axis z -0.64, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept
+    14 B: 0/8 toward; axis z +1.00, min cos +1.00; cutoff 0.00 culled; sin 0.00 culled
+    15 A: 8/8 toward; axis z -1.00, min cos +1.00; cutoff 0.00 kept  ; sin 0.00 kept</code></pre>
+<div class="fig"><!-- diagram:l91-cone -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-cone" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a meshlet&#x27;s normals, the cone around them, and the test against the direction (0, 0, 1)</text>
+  <line x1="170" y1="120" x2="170" y2="42" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-cone)"/>
+  <line x1="170" y1="120" x2="229.75146656328027" y2="69.86256644444993" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ah-l91-cone)"/>
+  <text x="235.75146656328027" y="73.86256644444993" text-anchor="start" font-size="11" fill="#2D3748">view (0, 0, 1), 50 degrees off</text>
+  <text x="136" y="50" text-anchor="start" font-size="11" fill="#2D3748">axis</text>
+  <text x="170" y="212" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">patch D: every normal the same</text>
+  <text x="170" y="232" text-anchor="middle" font-size="11" fill="#2D3748">half-angle 0, cutoff sin 0 = 0</text>
+  <text x="170" y="250" text-anchor="middle" font-size="11" fill="#2D3748">dot(axis, view) 0.64 &gt; 0: culled</text>
+  <line x1="530.0" y1="120.0" x2="495.0" y2="180.6" stroke="#C05621" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="530.0" y1="120.0" x2="565.0" y2="180.6" stroke="#C05621" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="530" y1="120" x2="530" y2="42" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-cone)"/>
+  <text x="536" y="50" text-anchor="start" font-size="11" fill="#2D3748">axis, and the view (0, 0, 1) along it</text>
+  <text x="530" y="212" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">patch E: six normals one way, two 150 degrees off</text>
+  <text x="530" y="232" text-anchor="middle" font-size="11" fill="#2D3748">half-angle 150: cutoff 1, kept</text>
+  <text x="530" y="250" text-anchor="middle" font-size="11" fill="#2D3748">sin 150 = 0.5 would cull it, and its 2</text>
+  <text x="530" y="268" text-anchor="middle" font-size="11" fill="#2D3748">triangles that face the camera with it</text>
+  <text x="20" y="292" text-anchor="start" font-size="11" fill="#2D3748">culled when dot(axis, view) &gt; cutoff: sin(half-angle) when it is under 90 degrees, else 1</text>
+</svg></div>
+<p>The test culled B and D, and nothing else: exactly the patches with no pixel facing the camera in Step 2. For E the
+smallest cosine was -0.87: the half-angle is 150 degrees, more than a hemisphere. Its cutoff is 1, the most a dot of two
+unit vectors can be. Only rounding can carry a dot past 1 (Step 9 has the one measured case). Taking the sine anyway
+gives sin 150 = 0.5, the axis's 1.00 passes it, and E is culled with its 37 visible pixels. Past 90 degrees the sine comes back down; the cutoff must stop at 1.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: the size of a meshlet</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: the size of a meshlet">
+<h3><span class="num">Step 4</span>Measured: the size of a meshlet</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The same mesh cut at 16 vertices and 8 triangles at most, then at 64 and 124. Worked out on the CPU too: the program's
+own copy of Step 7's cut, and its cone test on each meshlet:</p>
+<pre><code>3. cut into meshlets of at most 16 vertices and 8 triangles, then 64 and 124:
+    16 and 8: 16 meshlets; the cone test culls 6 of them, 48 triangles of 128
+        each meshlet is one patch: meshlet i holds triangles 8i to 8i + 7
+    64 and 124: 3 meshlets; the cone test culls 0 of them, 0 triangles of 128
+        meshlet 0: triangles 0 to 55, of patches 0 to 6 (ABABCDA); min cos -0.55, cutoff 1.00, kept
+        meshlet 1: triangles 56 to 106, of patches 7 to 13 (EBADCAC); min cos -0.36, cutoff 1.00, kept
+        meshlet 2: triangles 107 to 127, of patches 13 to 15 (CBA); min cos -0.64, cutoff 1.00, kept</code></pre>
+<p>At 16 and 8 each patch was a meshlet of its own, and the test culled 6 of 16, 48 of the 128 triangles. At 64 and 124 the
+cut made 3 meshlets, each holding patches that face different ways (the letters in brackets are its patches' types;
+patch 13 is split between two meshlets). Each one's smallest cosine is below 0, a cone past a hemisphere, so its cutoff
+is 1, and the test culled none. Larger meshlets are fewer
+workgroups; each one's cone is wider, and the test can leave out less.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
+<h3><span class="num">Step 5</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The cut</strong>: triangles in order, a new meshlet when the next would pass either limit, each meshlet's vertex map
+  starting empty; nothing at all for limits a byte cannot index, or too small for one triangle.</li>
+<li><strong>The check of a cut</strong>: every meshlet within its limits and its ranges within the build's arrays, every local index
+  within its own list, every vertex within the mesh, and the triangles given back exactly, each problem said with its
+  numbers, and with its meshlet when it belongs to one, and nothing read past an array.</li>
+<li><strong>The cone</strong>: the axis, the cutoff, 1 whenever the normals span a hemisphere or more, or cancel out; and the test,
+  strictly greater, so a meshlet edge-on is kept.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/MeshShading/Meshlets.cpp</code> (new)</td>
+<td>the cut; its check; the cone and its test</td>
+<td>7 to 9</td>
+</tr>
+</tbody>
+</table>
+<p>The file is new, in the MeshShading module's folder, and its functions go inside the module's namespace,
+<code>FRG::MeshShading</code> (frg/src/README.md: every <code>.cpp</code> puts its definitions in its module's namespace). It starts as
+every <code>.cpp</code> of the module does, with the module's <code>Pch.hpp</code>, which already brings in the standard library this lesson
+uses, then <code>MeshShading/Meshlets.hpp</code>, which declares the functions. They use nothing of another module, so no <code>using</code>
+line is needed.</p>
+<p><code>Meshlets.hpp</code> is given, with <code>Meshlet</code>, <code>MeshletBuild</code> and <code>NormalCone</code>. Run <code>TestEngine.bat 91</code>
+(Linux: <code>./TestEngine.sh 91</code>) before writing anything. All 18 tests wait:</p>
+<pre><code>Lesson 91 · Meshlet generation and culling
+
+<span class="waiting">  waiting   A mesh within both limits becomes one meshlet</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A vertex repeated in a triangle is counted once</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A shared vertex is stored once per meshlet</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   The triangle limit closes a meshlet</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   The vertex limit closes a meshlet with triangle room to spare</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A vertex on the boundary is copied into both meshlets</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   Every input triangle is reproduced once, in order</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A local index past its own meshlet's vertices is reported</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A meshlet over its limit is reported</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A meshlet whose ranges pass the build's arrays is reported, and not read</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A vertex past the mesh, and triangles not given back, are reported</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   The fixture's patches become sixteen meshlets, and only those facing away are culled</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   More than 256 vertices per meshlet cannot be expressed, and fewer than 3 cannot hold a triangle</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   Identical normals give a zero-width cone, culled only from behind</span>
+            for ComputeCone(std::vector&lt;Vec3&gt; const&amp;), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A cone wider than a hemisphere is never culled</span>
+            for ComputeCone(std::vector&lt;Vec3&gt; const&amp;), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   Normals that cancel out leave no axis, and are never culled</span>
+            for ComputeCone(std::vector&lt;Vec3&gt; const&amp;), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   A meshlet exactly edge-on is kept</span>
+            for ComputeCone(std::vector&lt;Vec3&gt; const&amp;), in src/MeshShading/Meshlets.cpp
+<span class="waiting">  waiting   On the GPU: the cone test on uploaded cones gives ConeCulled's answers</span>
+            for BuildMeshlets(std::vector&lt;unsigned int&gt; const&amp;, unsigned int, unsigned int), in src/MeshShading/Meshlets.cpp
+
+  0 of 18 passing.  18 waiting for functions not written yet.</code></pre>
+<p>The report writes <code>Vec3</code> for <code>std::array&lt;float, 3&gt;</code>, the type in Step 9's two signatures.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The cut</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · The cut">
+<h3><span class="num">Step 7</span>The cut</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>MeshletBuild BuildMeshlets(const std::vector&lt;uint32_t&gt;&amp; indices, uint32_t maxVertices, uint32_t maxTriangles);</code></div>
+<p class="part-of-step">The job</p><p><code>BuildMeshlets</code> cuts an indexed triangle list, three mesh vertices a triangle, into meshlets: runs of consecutive
+triangles, each within <code>maxVertices</code> distinct vertices and <code>maxTriangles</code> triangles. It returns one <code>MeshletBuild</code>: the
+<code>meshlets</code>, each with its two ranges; <code>vertices</code>, every meshlet's own list of mesh vertices, one list after another; and
+<code>triangles</code>, three one-byte local indices a triangle. Limits it cannot keep give an empty build. It goes in the new file
+<code>frg/src/MeshShading/Meshlets.cpp</code>, with Steps 8 and 9.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Limits it can keep, or nothing.</strong> A local index is one byte, so a meshlet can name at most 256 vertices; a
+   triangle can need three vertices, so a limit under 3 cannot hold one; a limit of 0 triangles holds nothing. For any
+   of these the build comes back empty at once, before anything is cut.</li>
+<li><strong>One walk, in order, one meshlet open.</strong> The triangles are taken three indices at a time, in the order given
+   (Step 1), and each goes into the meshlet that is open. The meshlets then keep the mesh's order: Step 8's check
+   expects exactly that, and <a href="92-when-mesh-shaders-lose.html">Lesson 92</a> measures what the order costs.</li>
+<li><strong>Does the next triangle fit?</strong> Count the triangle's vertices the open meshlet does not hold yet: a vertex is held
+   when the meshlet's map has it, or when an earlier corner of the same triangle named it (a degenerate triangle names
+   one vertex twice). It fits when those new vertices keep the meshlet within <code>maxVertices</code>, and one more triangle
+   within <code>maxTriangles</code>. The counting comes before any change, because a triangle goes into one meshlet whole.</li>
+<li><strong>If not, close it and open the next where the arrays end.</strong> The open meshlet goes into the list. The new one's
+   vertices start at the end of <code>vertices</code>, and its triangles at the end of <code>triangles</code>, counted in triangles: the
+   header says <code>triangleOffset</code> counts triangles, and <code>triangles</code> holds three bytes for each. And its map starts empty:
+   this is what makes the cut work. The map belongs to the open meshlet alone, so every local index points into its own
+   list, and the vertices on its edge are stored again. The trap is the map kept from the last meshlet, which the
+   figure shows.</li>
+<li><strong>Take the triangle, corner by corner.</strong> A vertex the map holds gives back its local index. A new vertex takes the
+   next local index, the meshlet's count of vertices so far, which then counts it; it goes into the map and onto
+   <code>vertices</code>. Each local index goes onto <code>triangles</code> as one byte (under the limit of 256 it is at most 255), and the
+   meshlet counts the triangle.</li>
+<li><strong>The last meshlet.</strong> No triangle comes after it to close it, so when the walk ends it goes into the list, if it
+   holds a triangle.</li>
+</ol>
+<div class="fig"><!-- diagram:l91-cut -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-cut-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">four quads, eight triangles, cut into meshlets of at most 4 triangles</text>
+  <rect x="40" y="50" width="110" height="80" fill="#BEE3F8" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="150.0" y1="130.0" x2="40.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="150" y="50" width="110" height="80" fill="#BEE3F8" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="260.0" y1="130.0" x2="150.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="260" y="50" width="110" height="80" fill="#C6F6D5" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="370.0" y1="130.0" x2="260.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="370" y="50" width="110" height="80" fill="#C6F6D5" stroke="#2D3748" stroke-width="1.2"/>
+  <line x1="480.0" y1="130.0" x2="370.0" y2="50.0" stroke="#2D3748" stroke-width="1.5"/>
+  <circle cx="40" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="40" y="134" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
+  <circle cx="40" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="40" y="54" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
+  <circle cx="150" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="150" y="134" text-anchor="middle" font-size="10" fill="#2D3748">2</text>
+  <circle cx="150" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="150" y="54" text-anchor="middle" font-size="10" fill="#2D3748">3</text>
+  <circle cx="260" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="260" y="134" text-anchor="middle" font-size="10" fill="#2D3748">4</text>
+  <circle cx="260" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="260" y="54" text-anchor="middle" font-size="10" fill="#2D3748">5</text>
+  <circle cx="370" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="370" y="134" text-anchor="middle" font-size="10" fill="#2D3748">6</text>
+  <circle cx="370" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="370" y="54" text-anchor="middle" font-size="10" fill="#2D3748">7</text>
+  <circle cx="480" cy="130" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="480" y="134" text-anchor="middle" font-size="10" fill="#2D3748">8</text>
+  <circle cx="480" cy="50" r="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="1.2"/>
+  <text x="480" y="54" text-anchor="middle" font-size="10" fill="#2D3748">9</text>
+  <text x="150" y="154" text-anchor="middle" font-size="12" fill="#1A365D">meshlet 0: vertices 0 to 5, local 0 to 5</text>
+  <text x="370" y="154" text-anchor="middle" font-size="12" fill="#1C4532">meshlet 1: vertices 4 to 9, local 0 to 5</text>
+  <text x="20" y="182" text-anchor="start" font-size="11" fill="#2D3748">vertices 4 and 5 are in both: each meshlet is drawn alone, from its own list, so they are stored twice</text>
+  <text x="20" y="200" text-anchor="start" font-size="11" fill="#2D3748">a triangle keeps its three local indices, one byte each: at most 256 vertices a meshlet</text>
+  <text x="20" y="218" text-anchor="start" font-size="11" fill="#2D3748">the map from mesh vertex to local index starts empty in each meshlet: kept from meshlet 0, vertex 4</text>
+  <text x="20" y="236" text-anchor="start" font-size="11" fill="#2D3748">would keep local index 4 in meshlet 1, whose own list then holds only 6, 7, 8 and 9: it has no slot 4</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new file <code>Meshlets.cpp</code>, in <code>BuildMeshlets</code>: if the vertex limit is below 3 or above 256, or the triangle
+   limit is 0, return an empty <code>MeshletBuild</code>.</li>
+<li>Make an empty map from mesh vertex to local index, and an open <code>Meshlet</code> of zeros.</li>
+<li>Walk the index list three indices at a time, while three remain. For each triangle, count its new vertices: those
+   the map does not hold and no earlier corner of the same triangle named.</li>
+<li>If the open meshlet's vertex count plus the new ones passes the vertex limit, or its triangle count plus one passes
+   the triangle limit: push the open meshlet onto the build's meshlets; open a new one whose vertex offset is the number
+   of the build's vertices and whose triangle offset is the number of bytes in the build's triangles divided by 3, both
+   counts 0; empty the map.</li>
+<li>For each of the triangle's three vertices: if the map holds it, take its local index; otherwise its local index is
+   the open meshlet's vertex count, which then goes up by one, and the vertex goes into the map and onto the build's
+   vertices. Push the local index onto the build's triangles, as one byte.</li>
+<li>Count the triangle in the open meshlet's triangle count.</li>
+<li>After the walk, push the open meshlet if it holds a triangle, and return the build.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an empty build when <code>maxVertices</code> is below 3 or above 256, or <code>maxTriangles</code> is 0</strong></td><td style="padding:4px 8px">the header's return: a local index is one byte, so a meshlet of more than 256 vertices could not name them; a triangle can need three vertices, and with room for two the cut would close an empty meshlet, then put three vertices in a meshlet allowed two. The test "More than 256 vertices per meshlet cannot be expressed, and fewer than 3 cannot hold a triangle" asks for 300, 0 and 2 vertices, and for 0 triangles, and expects no meshlet each time; at 3 vertices it expects the strip of two <span class="no-term">quads</span> as 4 meshlets. Allowing 300, and allowing 2, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the triangles are taken in the order given, three indices at a time; a last one or two indices that make no triangle are left out</strong></td><td style="padding:4px 8px">the header: "The triangles keep their order, and each meshlet holds a run of consecutive triangles". Step 8's check maps the meshlets back and expects the index list exactly, in order: the test "Every input triangle is reproduced once, in order". Walking the triangles last first is caught (renders/mutations.out). No test gives a list whose length is not a multiple of 3: the leftover indices are checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a triangle fits when the open meshlet's vertices plus its new ones stay within <code>maxVertices</code>, and its triangles plus one within <code>maxTriangles</code></strong></td><td style="padding:4px 8px">the header: the meshlet is closed "only when the next triangle does not fit". Either limit can be the one that closes a meshlet: the tests cut a strip of 20 triangles at 8 triangles (three meshlets expected, the first of 8 triangles and the last of 4) and a strip at 6 vertices with room for 124 triangles (at least two meshlets, none over 6 vertices). Ignoring the vertex limit, and closing one triangle late, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a vertex is new only when the map does not hold it and no earlier corner of the same triangle named it</strong></td><td style="padding:4px 8px">the header: "a repeated index counted once". A degenerate triangle names one vertex twice; counted twice, it would close a meshlet early: the test "A vertex repeated in a triangle is counted once" holds 3 vertices at a limit of 5 and adds (3, 3, 4), which adds two, not three, and expects one meshlet of 5. Counting the repeat twice is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a triangle that does not fit closes the open meshlet into <code>meshlets</code>; the new one starts with <code>vertexOffset</code> at <code>vertices.size()</code> and <code>triangleOffset</code> at <code>triangles.size() / 3</code></strong></td><td style="padding:4px 8px">the new meshlet's vertices and triangles are the ones that come next. The header: <code>triangleOffset</code> counts triangles, and <code>triangles</code> holds three bytes a triangle; counted in bytes, it points three times too far: at another meshlet's triangles, and for the later meshlets past the end of the array. Counting it in bytes is caught, by tests of Steps 8 and 9 (the note below; renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the map is emptied for each new meshlet</strong></td><td style="padding:4px 8px">the header's warning: "The map from mesh vertex to local index belongs to one meshlet". Each meshlet is drawn from its own list alone; a vertex the last one held is not in this one's. The test "A vertex on the boundary is copied into both meshlets" cuts four <span class="no-term">quads</span> at 4 triangles and expects more than their 10 vertices stored: the two on the boundary are in both meshlets. Keeping the map is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a vertex the map holds keeps its local index; a new one takes the next, the open meshlet's <code>vertexCount</code>, which then counts it, and goes into the map and onto <code>vertices</code></strong></td><td style="padding:4px 8px">the header: "In a meshlet each mesh vertex is held once, and a new vertex gets the next local index". A local index is the vertex's place in its meshlet's own list: Step 8 reads it back as the meshlet's vertex at that place. The test "A shared vertex is stored once per meshlet" expects one <span class="no-term">quad</span> as 4 local vertices, not 6. Never looking a vertex up, and numbering the local indices from 1, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each of the triangle's three local indices goes onto <code>triangles</code> as one byte, and the meshlet's <code>triangleCount</code> counts the triangle</strong></td><td style="padding:4px 8px">the header: "Three local indices per triangle, one byte each". Step 8's check reads them back to the mesh's triangles; storing each corner's number (0, 1, 2) in place of its local index is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the last meshlet goes into <code>meshlets</code> when it holds a triangle</strong></td><td style="padding:4px 8px">no triangle closes it; left out, a mesh within both limits gives no meshlet at all (the test "A mesh within both limits becomes one meshlet" expects one, of 4 triangles and 6 vertices). Leaving it out is caught (renders/mutations.out). An empty index list gives no meshlet: no test asks for one, so that is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A mesh within both limits becomes one meshlet</span></li><li><span class="no-term">A vertex repeated in a triangle is counted once</span></li><li><span class="no-term">A shared vertex is stored once per meshlet</span></li><li><span class="no-term">The triangle limit closes a meshlet</span></li><li><span class="no-term">The vertex limit closes a meshlet with triangle room to spare</span></li><li><span class="no-term">A vertex on the boundary is copied into both meshlets</span></li><li><span class="no-term">More than 256 vertices per meshlet cannot be expressed, and fewer than 3 cannot hold a triangle</span></li></ul><p>A <code>triangleOffset</code> counted in bytes passes every test of this step. Four tests of Steps 8 and 9 catch it, and three of them say why: their message asks whether <code>triangleOffset</code> is counted in triangles (<a href="renders/91/keep_offset_bytes.txt"><code>renders/keep_offset_bytes.txt</code></a> is that run's whole output).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>std::unordered_map&lt;uint32_t, uint32_t&gt;</code> is the map: <code>find</code> to look a vertex up, <code>emplace</code> to record one, <code>clear</code> for a
+new meshlet. Count a triangle's new vertices before changing anything. A new <code>Meshlet</code> can be made with its four fields
+in braces, in the header's order: <code>vertexOffset</code>, <code>vertexCount</code>, <code>triangleOffset</code>, <code>triangleCount</code>. The byte is
+<code>uint8_t(index)</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if maxVertices &lt; 3 or maxVertices &gt; 256 or maxTriangles == 0:
+    return an empty build
+local = an empty map, mesh vertex -&gt; local index
+current = a Meshlet of zeros
+for each whole triangle (indices t, t + 1, t + 2):
+    fresh = how many of its three vertices are not held
+            (held: in local, or named by an earlier corner of it)
+    if current.vertexCount + fresh &gt; maxVertices
+       or current.triangleCount + 1 &gt; maxTriangles:
+        push current onto build.meshlets
+        current = { vertexOffset = build.vertices.size(), 0,
+                    triangleOffset = build.triangles.size() / 3, 0 }
+        clear local
+    for each of its three vertices v:
+        if local holds v: index = local[v]
+        else:
+            index = current.vertexCount; current.vertexCount += 1
+            local[v] = index; push v onto build.vertices
+        push index, as one byte, onto build.triangles
+    current.triangleCount += 1
+if current.triangleCount &gt; 0: push current onto build.meshlets
+return build</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/Meshlets.cpp</code></p><pre><code>MeshletBuild BuildMeshlets(const std::vector&lt;uint32_t&gt;&amp; indices, uint32_t maxVertices, uint32_t maxTriangles)
+{
+    MeshletBuild build;
+    if (maxVertices &lt; 3u || maxVertices &gt; 256u || maxTriangles == 0u) return build;   // a triangle needs 3; an index is a byte
+    std::unordered_map&lt;uint32_t, uint32_t&gt; local;   // mesh vertex -&gt; its index in the current meshlet
+    Meshlet current{};
+    for (size_t t = 0; t + 2 &lt; indices.size(); t += 3)
+    {
+        uint32_t fresh = 0u;   // vertices of this triangle the meshlet does not hold yet, each counted once
+        for (int k = 0; k &lt; 3; ++k)
+        {
+            bool held = local.count(indices[t + k]) &gt; 0u;
+            for (int j = 0; j &lt; k; ++j) held = held || indices[t + j] == indices[t + k];
+            fresh += held ? 0u : 1u;
+        }
+        if (current.vertexCount + fresh &gt; maxVertices || current.triangleCount + 1u &gt; maxTriangles)
+        {
+            build.meshlets.push_back(current);   // close it: it cannot take this triangle
+            current = Meshlet{uint32_t(build.vertices.size()), 0u, uint32_t(build.triangles.size() / 3u), 0u};
+            local.clear();                       // the map belongs to one meshlet
+        }
+        for (int k = 0; k &lt; 3; ++k)
+        {
+            const auto found = local.find(indices[t + k]);
+            uint32_t index = 0u;
+            if (found != local.end())
+                index = found-&gt;second;
+            else
+            {
+                index = current.vertexCount++;
+                local.emplace(indices[t + k], index);
+                build.vertices.push_back(indices[t + k]);
+            }
+            build.triangles.push_back(uint8_t(index));
+        }
+        ++current.triangleCount;
+    }
+    if (current.triangleCount &gt; 0u) build.meshlets.push_back(current);
+    return build;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A mesh within both limits becomes one meshlet</span>
+<span class="ok">  ok        A vertex repeated in a triangle is counted once</span>
+<span class="ok">  ok        A shared vertex is stored once per meshlet</span>
+<span class="ok">  ok        The triangle limit closes a meshlet</span>
+<span class="ok">  ok        The vertex limit closes a meshlet with triangle room to spare</span>
+<span class="ok">  ok        A vertex on the boundary is copied into both meshlets</span>
+<span class="ok">  ok        More than 256 vertices per meshlet cannot be expressed, and fewer than 3 cannot hold a triangle</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The check</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · The check">
+<h3><span class="num">Step 8</span>The check</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateMeshlets(const MeshletBuild&amp; build, const std::vector&lt;uint32_t&gt;&amp; indices, uint32_t vertexCount, uint32_t maxVertices, uint32_t maxTriangles);</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateMeshlets</code> lists every way a build is wrong for the mesh it came from, one line of text a problem, and returns
+the list: empty means the build is right. It is given the build, the mesh's index list, the mesh's number of vertices
+(<code>vertexCount</code>), and the two limits the build was cut with. It must never read past one of the build's arrays, whatever
+the build holds: a broken build is what it is for.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Meshlet by meshlet, the cheap questions first.</strong> Each meshlet is named by its place in the list, from 0: a cut can
+   be thousands of meshlets, and the number is where to look. First: is it within the two limits it was cut with?</li>
+<li><strong>Are its ranges inside the build's arrays?</strong> Its vertex range against <code>vertices</code>, its triangle range against
+   <code>triangles</code>, counted in triangles as Step 7 stores them. The sums are taken in 64 bits, where two 32-bit numbers
+   cannot wrap round and look small. A meshlet with either range outside is reported and read no further: reading it
+   would read past a vector, which can stop the program, and broken builds are what this check is for.</li>
+<li><strong>Map its triangles back.</strong> Each local index goes through the meshlet's own vertex list to a mesh vertex. On the
+   way, a local index at or past the meshlet's vertex count is the mistake of a map kept from the last meshlet (Step
+   7): it is reported, and a value no vertex has stands in its place, so the list keeps its length. A mesh vertex the
+   mesh does not have is reported too. Every problem is collected, not only the first: a stale map gives many wrong
+   indices at once, and all of them help.</li>
+<li><strong>One comparison at the end.</strong> Everything mapped back, one meshlet after another, must be the mesh's index list
+   exactly. One comparison catches a triangle lost, added, <span class="no-term">moved</span> or changed, which no check of one meshlet can see:
+   the lengths first, then, if they agree, the first index that differs, and only that one.</li>
+</ol>
+<div class="fig"><!-- diagram:l91-check -->
+<svg viewBox="0 0 760 666" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="370" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="205.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">meshlet i of the build, i from 0</text>
+  <text x="205.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">every line starts &quot;meshlet i&quot;</text>
+  <line x1="205.0" y1="62" x2="205.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <rect x="20" y="96" width="370" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="205.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">over a limit?</text>
+  <text x="205.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">its vertexCount or triangleCount past the maximum</text>
+  <line x1="205.0" y1="144" x2="205.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="213.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="430" y="96.0" width="320" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="590.0" y="116.3" text-anchor="middle" font-size="12" fill="#742A2A">a line for each, and go on down:</text>
+  <text x="590.0" y="132.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;meshlet 0: 10 vertices, more than 4&quot;</text>
+  <line x1="390" y1="120.0" x2="428" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="406.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M590.0,144.0 L590.0,161.0 L360,161.0 L360,176" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <rect x="20" y="178" width="370" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="205.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a range past its array?</text>
+  <text x="205.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">offset + count, in 64 bits; triangles times 3</text>
+  <line x1="205.0" y1="226" x2="205.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="213.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="430" y="170.0" width="320" height="64" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="590.0" y="190.3" text-anchor="middle" font-size="12" fill="#742A2A">a line for each, none of it read, next meshlet:</text>
+  <text x="590.0" y="206.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;meshlet 1: 6 vertices from 10,</text>
+  <text x="590.0" y="222.3" text-anchor="middle" font-size="12" fill="#742A2A">past the build&#x27;s 12&quot;</text>
+  <line x1="390" y1="202.0" x2="428" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="406.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="260" width="370" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="205.0" y="280.3" text-anchor="middle" font-size="12" fill="#1A365D">each triangle t from 0, each of its 3 corners:</text>
+  <text x="205.0" y="296.3" text-anchor="middle" font-size="12" fill="#1A365D">read the local index from the triangles</text>
+  <line x1="205.0" y1="308" x2="205.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <rect x="20" y="342" width="370" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="205.0" y="362.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">local index &gt;= its vertexCount?</text>
+  <text x="205.0" y="378.3" text-anchor="middle" font-size="12" fill="#652B19">a slot this meshlet never filled</text>
+  <line x1="205.0" y1="390" x2="205.0" y2="422" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="213.0" y="411.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="430" y="326.0" width="320" height="80" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="590.0" y="346.3" text-anchor="middle" font-size="12" fill="#742A2A">a line, ~0u onto the list given back,</text>
+  <text x="590.0" y="362.3" text-anchor="middle" font-size="12" fill="#742A2A">then the next corner</text>
+  <text x="590.0" y="378.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;meshlet 1, triangle 0: local index 60,</text>
+  <text x="590.0" y="394.3" text-anchor="middle" font-size="12" fill="#742A2A">past its 6 vertices&quot;</text>
+  <line x1="390" y1="366.0" x2="428" y2="366.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="406.0" y="360.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="424" width="370" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="205.0" y="444.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">its vertex &gt;= the mesh&#x27;s vertexCount?</text>
+  <text x="205.0" y="460.3" text-anchor="middle" font-size="12" fill="#652B19">a vertex the mesh does not have</text>
+  <line x1="205.0" y1="472" x2="205.0" y2="504" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="213.0" y="493.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="430" y="424.0" width="320" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="590.0" y="444.3" text-anchor="middle" font-size="12" fill="#742A2A">a line, and go on down:</text>
+  <text x="590.0" y="460.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;meshlet 0: vertex 99, past the mesh&#x27;s 10&quot;</text>
+  <line x1="390" y1="448.0" x2="428" y2="448.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <text x="406.0" y="442.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M590.0,472.0 L590.0,530.0 L392,530.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <rect x="20" y="506" width="370" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="205.0" y="526.3" text-anchor="middle" font-size="12" fill="#1A365D">the vertex onto the list given back</text>
+  <text x="205.0" y="542.3" text-anchor="middle" font-size="12" fill="#1A365D">then the next corner, triangle, meshlet</text>
+  <line x1="205.0" y1="554" x2="205.0" y2="586" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-check)"/>
+  <rect x="20" y="588" width="370" height="64" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="205.0" y="608.3" text-anchor="middle" font-size="12" fill="#1C4532">after every meshlet, the list against the index list:</text>
+  <text x="205.0" y="624.3" text-anchor="middle" font-size="12" fill="#1C4532">lengths differ: one line, the two triangle counts</text>
+  <text x="205.0" y="640.3" text-anchor="middle" font-size="12" fill="#1C4532">else the first index that differs, and only that one</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ValidateMeshlets</code>, start an empty list of lines, and an empty list of mesh vertices: the triangles given back.</li>
+<li>For each meshlet, by its place in the build's meshlets from 0: if its vertex count passes the vertex limit, add the
+   line that says so; if its triangle count passes the triangle limit, add that line.</li>
+<li>Work out, in 64 bits, whether its vertex offset plus its vertex count passes the number of the build's vertices, and
+   whether its triangle offset plus its triangle count, times 3, passes the number of bytes in the build's triangles.
+   Add a line for each that does. If either does, go on to the next meshlet.</li>
+<li>For each of its triangles, from 0, and each of the three corners, read the local index from the build's triangles.
+   If it is not below the meshlet's vertex count, add the local index line, push <code>~0u</code> onto the triangles given back
+   (every bit set, 4294967295: a number no vertex can have), and go on to the next corner.</li>
+<li>Otherwise take the meshlet's vertex at that local index. If it is not below the mesh's vertex count (the parameter),
+   add the line that says so. Push it onto the triangles given back either way.</li>
+<li>After every meshlet: if the triangles given back and the index list differ in length, add the line with the two
+   numbers of triangles; otherwise find the first place where they differ, if there is one, and add the line for that
+   place only.</li>
+<li>Return the lines.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every problem is collected, not only the first</strong></td><td style="padding:4px 8px">a stale map gives many wrong indices at once; all of them help. The tests look for each expected text inside one of the lines returned, in any order, and the test "A meshlet whose ranges pass the build's arrays is reported, and not read" expects two lines from one broken build. Keeping only the first line is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every line names its meshlet by its place in <code>meshlets</code>, from 0, and a triangle by its number within its meshlet, from 0</strong></td><td style="padding:4px 8px">the header's messages ("meshlet 1, triangle 0: ..."). The test "A local index past its own meshlet's vertices is reported" breaks the first triangle of meshlet 1, the build's fifth; numbering the triangle within the whole build is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a meshlet over a limit: <code>meshlet N: V vertices, more than MAX</code>, and <code>meshlet N: T triangles, more than MAX</code>, V and T the meshlet's own <code>vertexCount</code> and <code>triangleCount</code></strong></td><td style="padding:4px 8px">the header's first check. The mesh shader declares <code>max_vertices</code> and <code>max_primitives</code>; <code>SetMeshOutputsEXT</code> must not ask for more (VUID-RuntimeSpirv-MeshEXT-07332 and VUID-RuntimeSpirv-MeshEXT-07333, in the Vulkan specification 1.4.357), and its output arrays are only that long (<a href="90-mesh-and-task-shaders.html">Lesson 90</a>, Step 12: glslang refused a write at index 25 of an array of 25). The test "A meshlet over its limit is reported" checks one meshlet of 10 vertices and 8 triangles against limits of 4 vertices, then 3 triangles: "meshlet 0: 10 vertices, more than 4", "meshlet 0: 8 triangles, more than 3". Leaving out either check is caught (renders/mutations.out). There the mesh also has 10 vertices and 8 triangles, so the test cannot tell the meshlet's count from the mesh's: that is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a vertex range past the array: <code>meshlet N: C vertices from O, past the build's S</code> when <code>vertexOffset + vertexCount</code> passes <code>vertices.size()</code></strong></td><td style="padding:4px 8px">the header's second check. The offsets come from the cut: a stale one points past the array. The test: "meshlet 1: 6 vertices from 10, past the build's 12"; comparing the offset alone, without the count, is caught (renders/mutations.out). Each sum is taken in 64 bits, where two 32-bit numbers cannot wrap round and look small; no test has offsets that large, so that part is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a triangle range past the array: <code>meshlet N: C triangles from O, past the build's S</code> when <code>(triangleOffset + triangleCount) * 3</code> passes <code>triangles.size()</code>, S counted in triangles, <code>triangles.size() / 3</code></strong></td><td style="padding:4px 8px">the header's second check. <code>triangleOffset</code> counts triangles, and <code>triangles</code> holds three bytes each: an offset in bytes where triangles are meant (Step 7) points past the array. The test: "meshlet 1: 4 triangles from 12, past the build's 8"; comparing triangles with bytes, without the 3, is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a meshlet with either range past its array is read no further</strong></td><td style="padding:4px 8px">the header: "A meshlet out of range is not read any further". Reading it would read past a vector, which can stop the program; reported and skipped, it is one more problem, and its triangles missing from the list given back are another. The test expects that second line too, "the meshlets hold 4 triangles, the mesh 8": a check that read the meshlet anyway would give back all 8 (the test gives the arrays spare room, so such a read stays in memory the vector owns, and the test fails instead of crashing; it is still a read past the size, which C++ does not define). Reading it anyway is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a local index at or past its meshlet's <code>vertexCount</code>: <code>meshlet N, triangle T: local index I, past its C vertices</code></strong></td><td style="padding:4px 8px">the header's third check: the mistake of a map kept from the last meshlet, an index pointing at a slot this meshlet never filled. The test sets meshlet 1's first index to 60 and expects "meshlet 1, triangle 0: local index 60, past its 6 vertices", C being that meshlet's own count. Leaving out the check is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>such an index still puts one entry into the list given back, a value no vertex has (<code>~0u</code>)</strong></td><td style="padding:4px 8px">the list keeps its length, so the last check names the index that differs; left out, 23 indices would read as "the meshlets hold 7 triangles", a lost triangle, which it is not. No test tells the two apart: checked only by reading it (renders/mutations.out has the change that leaves it out, marked "(passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a stored vertex at or past the parameter <code>vertexCount</code>, the mesh's, not the meshlet's field: <code>meshlet N: vertex V, past the mesh's C</code>; it still goes into the list given back</strong></td><td style="padding:4px 8px">the header's fourth check: a vertex the mesh does not have is geometry drawn wrong. The test sets the first stored vertex to 99 and expects "meshlet 0: vertex 99, past the mesh's 10". Leaving out the check is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the list given back of another length than <code>indices</code>: <code>the meshlets hold X triangles, the mesh Y</code>, X and Y the two lengths divided by 3</strong></td><td style="padding:4px 8px">the header's last check: a cut that loses a triangle passes every other check. The test sets a meshlet's <code>triangleCount</code> to 7 and expects "the meshlets hold 7 triangles, the mesh 8". Leaving out the comparison of lengths is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the same length but different: <code>the meshlets do not give the mesh's triangles back: index K is A, not B</code>, at the first difference only</strong></td><td style="padding:4px 8px">the header: "at the first difference". A cut that changes a triangle passes every other check; one triangle out of place can make many indices differ, and the first is where to look. The test swaps a triangle's first two local indices and looks for the text up to "index 0 is". Leaving out the comparison of indices is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a right build gives no line</strong></td><td style="padding:4px 8px">the header: "Every way a build is wrong"; a right build has none. The tests "Every input triangle is reproduced once, in order" and "A vertex past the mesh, and triangles not given back, are reported" cut 25 <span class="no-term">quads</span> at 16 vertices and 12 triangles, and four quads whole, and expect an empty list for both. Reporting the last index of a right build as different is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Every input triangle is reproduced once, in order</span></li><li><span class="no-term">A local index past its own meshlet&#x27;s vertices is reported</span></li><li><span class="no-term">A meshlet over its limit is reported</span></li><li><span class="no-term">A meshlet whose ranges pass the build&#x27;s arrays is reported, and not read</span></li><li><span class="no-term">A vertex past the mesh, and triangles not given back, are reported</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::to_string</code> turns a number into text; make <code>"meshlet " + std::to_string(i)</code> once per meshlet. Take the range sums
+as <code>uint64_t(...)</code>, and <code>continue</code> to the next meshlet when either passes its array. The list given back is a
+<code>std::vector&lt;uint32_t&gt;</code>: compare its size with <code>indices.size()</code> first, and look for the first index that differs only
+when the sizes are equal.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>(a message split over two lines is one line of text)
+(m.vertexCount is the meshlet&#x27;s field; vertexCount alone, the mesh&#x27;s)
+back = an empty list: the triangles, mapped back to mesh vertices
+for each meshlet i, m = build.meshlets[i]:
+    name = &quot;meshlet &quot; + i
+    if m.vertexCount &gt; maxVertices:
+        add name + &quot;: {m.vertexCount} vertices, more than {maxVertices}&quot;
+    if m.triangleCount &gt; maxTriangles:
+        add name + &quot;: {m.triangleCount} triangles,
+                   more than {maxTriangles}&quot;
+    vertsPast = m.vertexOffset + m.vertexCount
+                &gt; vertices.size()                         (64 bits)
+    trisPast  = (m.triangleOffset + m.triangleCount) * 3
+                &gt; triangles.size()                        (64 bits)
+    if vertsPast:
+        add name + &quot;: {m.vertexCount} vertices from {m.vertexOffset},
+                   past the build&#x27;s {vertices.size()}&quot;
+    if trisPast:
+        add name + &quot;: {m.triangleCount} triangles from
+                   {m.triangleOffset}, past the build&#x27;s
+                   {triangles.size() / 3}&quot;
+    if vertsPast or trisPast: next meshlet
+    for each triangle t of m (from 0), each corner k:
+        index = triangles[(m.triangleOffset + t) * 3 + k]
+        if index &gt;= m.vertexCount:
+            add name + &quot;, triangle {t}: local index {index},
+                       past its {m.vertexCount} vertices&quot;
+            push ~0u onto back; next corner
+        vertex = vertices[m.vertexOffset + index]
+        if vertex &gt;= vertexCount (the mesh&#x27;s):
+            add name + &quot;: vertex {vertex}, past the mesh&#x27;s {vertexCount}&quot;
+        push vertex onto back
+if back.size() != indices.size():
+    add &quot;the meshlets hold {back.size() / 3} triangles,
+         the mesh {indices.size() / 3}&quot;
+else, at the first k where back[k] != indices[k], and only there:
+    add &quot;the meshlets do not give the mesh&#x27;s triangles back:
+         index {k} is {back[k]}, not {indices[k]}&quot;
+return the lines</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/Meshlets.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateMeshlets(const MeshletBuild&amp; build, const std::vector&lt;uint32_t&gt;&amp; indices, uint32_t vertexCount,
+                                          uint32_t maxVertices, uint32_t maxTriangles)
+{
+    std::vector&lt;std::string&gt; problems;
+    std::vector&lt;uint32_t&gt; back;   // the triangles, mapped back to mesh vertices
+    for (size_t i = 0; i &lt; build.meshlets.size(); ++i)
+    {
+        const Meshlet&amp; m = build.meshlets[i];
+        const std::string name = "meshlet " + std::to_string(i);
+        if (m.vertexCount &gt; maxVertices)
+            problems.push_back(name + ": " + std::to_string(m.vertexCount) + " vertices, more than " + std::to_string(maxVertices));
+        if (m.triangleCount &gt; maxTriangles)
+            problems.push_back(name + ": " + std::to_string(m.triangleCount) + " triangles, more than " + std::to_string(maxTriangles));
+        const bool verticesPast = uint64_t(m.vertexOffset) + m.vertexCount &gt; build.vertices.size();
+        const bool trianglesPast = (uint64_t(m.triangleOffset) + m.triangleCount) * 3u &gt; build.triangles.size();
+        if (verticesPast)
+            problems.push_back(name + ": " + std::to_string(m.vertexCount) + " vertices from " + std::to_string(m.vertexOffset) +
+                               ", past the build's " + std::to_string(build.vertices.size()));
+        if (trianglesPast)
+            problems.push_back(name + ": " + std::to_string(m.triangleCount) + " triangles from " + std::to_string(m.triangleOffset) +
+                               ", past the build's " + std::to_string(build.triangles.size() / 3u));
+        if (verticesPast || trianglesPast) continue;   // nothing of it can be read
+        for (uint32_t t = 0; t &lt; m.triangleCount; ++t)
+            for (uint32_t k = 0; k &lt; 3u; ++k)
+            {
+                const uint32_t index = build.triangles[(size_t(m.triangleOffset) + t) * 3u + k];
+                if (index &gt;= m.vertexCount)
+                {
+                    problems.push_back(name + ", triangle " + std::to_string(t) + ": local index " + std::to_string(index) +
+                                       ", past its " + std::to_string(m.vertexCount) + " vertices");
+                    back.push_back(~0u);
+                    continue;
+                }
+                const uint32_t vertex = build.vertices[size_t(m.vertexOffset) + index];
+                if (vertex &gt;= vertexCount)
+                    problems.push_back(name + ": vertex " + std::to_string(vertex) + ", past the mesh's " + std::to_string(vertexCount));
+                back.push_back(vertex);
+            }
+    }
+    if (back.size() != indices.size())
+        problems.push_back("the meshlets hold " + std::to_string(back.size() / 3u) + " triangles, the mesh " +
+                           std::to_string(indices.size() / 3u));
+    else
+        for (size_t k = 0; k &lt; back.size(); ++k)
+            if (back[k] != indices[k])
+            {
+                problems.push_back("the meshlets do not give the mesh's triangles back: index " + std::to_string(k) + " is " +
+                                   std::to_string(back[k]) + ", not " + std::to_string(indices[k]));
+                break;
+            }
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Every input triangle is reproduced once, in order</span>
+<span class="ok">  ok        A local index past its own meshlet's vertices is reported</span>
+<span class="ok">  ok        A meshlet over its limit is reported</span>
+<span class="ok">  ok        A meshlet whose ranges pass the build's arrays is reported, and not read</span>
+<span class="ok">  ok        A vertex past the mesh, and triangles not given back, are reported</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The cone</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The cone">
+<h3><span class="num">Step 9</span>The cone</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>NormalCone ComputeCone(const std::vector&lt;std::array&lt;float, 3&gt;&gt;&amp; normals);   bool ConeCulled(const NormalCone&amp; cone, const std::array&lt;float, 3&gt;&amp; viewDir) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>ComputeCone</code> takes one meshlet's triangle normals, each of length 1, and returns its <code>NormalCone</code>: an axis, and the
+<code>cutoff</code> that <code>ConeCulled</code> compares with. <code>ConeCulled</code> says whether the meshlet faces entirely away along <code>viewDir</code>, a
+direction pointing from the camera into the scene. A cone that cannot be tested gets a cutoff of 1, the most a dot of two
+unit vectors can be: then only rounding can cull it (station 5).</p>
+<p class="part-of-step">The idea</p><p>Step 3 is this step, measured.</p>
+<ol>
+<li><strong>No direction, no test.</strong> Add the normals up. If there are none, there is nothing to test. If the sum is
+   shorter than 1e-6, the normals cancel out, and then their dots with any <span class="no-term">view</span> direction add up to next to nothing
+   too (the sum of the dots is the dot of the sum): unless every one is 0, edge-on, one is below 0, a triangle facing
+   the camera. Either way there is no axis to test against, and the meshlet is kept. The default <code>NormalCone</code> (axis
+   (0, 0, 1), cutoff 1) is the answer as it is.</li>
+<li><strong>The axis.</strong> The sum over its length: the normals' mean direction, Step 3's axis, which culled the fixture's B and
+   D and nothing else.</li>
+<li><strong>The half-angle, by its cosine.</strong> The normal farthest from the axis sets the cone's half-angle; its cosine is the
+   smallest <code>dot(axis, n)</code>. The smallest starts at 1, not higher: a dot of two vectors of length 1 can round just past 1
+   (a test gives the normal (0.130, 0.911, 0.391) twice, and its dot with the axis is 1.00000012), and a cosine past 1
+   has no sine: the root of 1 minus its square is not a number, and a cutoff that is not a number never culls.</li>
+<li><strong>The cutoff: the sine, but only under 90 degrees.</strong> The meshlet faces entirely away when <code>dot(axis, view)</code> is
+   greater than the sine of the half-angle, and that holds only while the half-angle is under 90 degrees, a cosine
+   above 0 (Step 3 has the reason: the axis must be within 90 degrees minus the half-angle of the <span class="no-term">view</span>). Past 90 the
+   sine comes back down (sin 150 is 0.5: Step 3's E culled with 37 pixels facing the camera); no <span class="no-term">view</span> can show that
+   such a cone faces entirely away, so its cutoff is 1.</li>
+<li><strong>Almost never, not never.</strong> A dot of two unit vectors can round past 1, so a cutoff of 1 can still be passed.
+   Measured with the answer's code (<a href="renders/91/cone_round.cpp"><code>renders/cone_round.cpp</code></a>, <a href="renders/91/cone_round.out"><code>renders/cone_round.out</code></a>): six normals (-0.235, -0.658,
+   0.716) and one (0.112, 0.699, -0.707) make a cone of cutoff 1; seen along its own axis, <code>dot(axis, axis)</code> is
+   1.00000012, and <code>ConeCulled</code> culls it, though the one triangle faces the camera. No test catches it: the tests look at a
+   cone of cutoff 1 only along (0, 0, 1) and (0, 0, -1), and every cone of cutoff 1 they look at has the axis exactly
+   (0, 0, 1), so the dot is exactly 1 or -1. The two test names that say "never culled" mean
+   the directions those tests try. Measured with g++ 13.3 on x86-64, at <code>-O0</code>; another compiler (MSVC was not tried
+   here) or other options may round these dots differently.</li>
+<li><strong>The test, strictly.</strong> <code>ConeCulled</code> compares <code>dot(axis, viewDir)</code> with the cutoff, strictly greater: a meshlet
+   exactly edge-on is kept. Whenever the test cannot tell, it keeps the meshlet: culling is the saving, keeping is the
+   requirement. A dot product and a comparison cannot fail, so it is <code>noexcept</code>, as the header declares it.</li>
+</ol>
+<div class="fig"><!-- diagram:l91-cone -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l91-cone-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a meshlet&#x27;s normals, the cone around them, and the test against the direction (0, 0, 1)</text>
+  <line x1="170" y1="120" x2="170" y2="42" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-cone-2)"/>
+  <line x1="170" y1="120" x2="229.75146656328027" y2="69.86256644444993" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ah-l91-cone-2)"/>
+  <text x="235.75146656328027" y="73.86256644444993" text-anchor="start" font-size="11" fill="#2D3748">view (0, 0, 1), 50 degrees off</text>
+  <text x="136" y="50" text-anchor="start" font-size="11" fill="#2D3748">axis</text>
+  <text x="170" y="212" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">patch D: every normal the same</text>
+  <text x="170" y="232" text-anchor="middle" font-size="11" fill="#2D3748">half-angle 0, cutoff sin 0 = 0</text>
+  <text x="170" y="250" text-anchor="middle" font-size="11" fill="#2D3748">dot(axis, view) 0.64 &gt; 0: culled</text>
+  <line x1="530.0" y1="120.0" x2="495.0" y2="180.6" stroke="#C05621" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="530.0" y1="120.0" x2="565.0" y2="180.6" stroke="#C05621" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="530" y1="120" x2="530" y2="42" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l91-cone-2)"/>
+  <text x="536" y="50" text-anchor="start" font-size="11" fill="#2D3748">axis, and the view (0, 0, 1) along it</text>
+  <text x="530" y="212" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">patch E: six normals one way, two 150 degrees off</text>
+  <text x="530" y="232" text-anchor="middle" font-size="11" fill="#2D3748">half-angle 150: cutoff 1, kept</text>
+  <text x="530" y="250" text-anchor="middle" font-size="11" fill="#2D3748">sin 150 = 0.5 would cull it, and its 2</text>
+  <text x="530" y="268" text-anchor="middle" font-size="11" fill="#2D3748">triangles that face the camera with it</text>
+  <text x="20" y="292" text-anchor="start" font-size="11" fill="#2D3748">culled when dot(axis, view) &gt; cutoff: sin(half-angle) when it is under 90 degrees, else 1</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ComputeCone</code>, start from a default <code>NormalCone</code>. Add the normals up, and take the length of the sum with
+   <code>std::sqrt()</code>.</li>
+<li>If there are no normals, or the length is below 1e-6, return the default cone as it is.</li>
+<li>Set the cone's axis to the sum divided by its length.</li>
+<li>Start the smallest dot at 1; for each normal, keep the smaller of it and the dot product of the axis with the normal.</li>
+<li>If the smallest dot is above 0, set the cutoff to the square root of 1 minus the smallest dot squared; otherwise set
+   it to 1. Return the cone.</li>
+<li>In <code>ConeCulled</code>, return whether the dot product of the cone's axis with the <span class="no-term">view</span> direction is strictly greater than
+   the cone's cutoff.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no normals, or a sum shorter than 1e-6: the default <code>NormalCone</code>, axis (0, 0, 1) and cutoff 1</strong></td><td style="padding:4px 8px">the header: "Normals that cancel out, leaving no axis, also get a cutoff of 1". The test "Normals that cancel out leave no axis, and are never culled" gives (0, 0, 1) and (0, 0, -1) and expects a cutoff of at least 1, and no cull; testing only for an empty list is caught (renders/mutations.out). No test gives an empty list: that case is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the axis is the sum of the normals over its length</strong></td><td style="padding:4px 8px">the header: "The axis is the normalised sum of the normals". An axis longer than 1 scales every dot taken with it, and a scaled dot can pass even a cutoff of 1. Leaving the sum unnormalised is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>smallest</code>, the cosine of the half-angle, is the smallest <code>dot(axis, n)</code> over every normal, starting at 1</strong></td><td style="padding:4px 8px">the header: the smallest dot, "taken as no more than 1". The test "Identical normals give a zero-width cone, culled only from behind" expects the cone of the normal (0.130, 0.911, 0.391), twice, to have a cutoff under 0.001 and to be culled seen from straight behind; the test "A cone wider than a hemisphere is never culled" puts the farthest normal first, before six others. Starting from the largest float, and keeping the last dot rather than the smallest, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>smallest</code> above 0: the cutoff is the half-angle's sine, <code>sqrt(1 - smallest * smallest)</code></strong></td><td style="padding:4px 8px">the header: "If that cosine is positive, the cutoff is the half-angle's sine". Step 3: the cone test culled exactly B and D, the patches with no pixel facing the camera. Identical normals make a cone of no width: cutoff sin 0, which the test expects within 0.00001 of 0, culled from behind and kept from the front. Using the cosine as the cutoff is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>smallest</code> at 0 or below: the cutoff is 1</strong></td><td style="padding:4px 8px">the header's warning: "Past 90 degrees the sine comes back down". Step 3: E, culled with 37 pixels facing the camera by a sine of 0.5. The test "A cone wider than a hemisphere is never culled" gives six normals one way and two 150 degrees from them, and expects a cutoff of at least 1, and no cull from either side. Taking the sine whatever the angle is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ConeCulled</code> is <code>dot(axis, viewDir)</code> strictly greater than the cutoff</strong></td><td style="padding:4px 8px">the header: "Strictly greater: a meshlet exactly edge-on is kept". The test "A meshlet exactly edge-on is kept" makes the cone of the one normal (1, 0, 0), cutoff 0, and looks along (0, 0, 1): the dot is 0, and 0 is not greater than 0. Greater or equal is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the same comparison as the GPU's</strong></td><td style="padding:4px 8px">the GPU test uploads your cones, the axis in xyz and the cutoff in w, and its shader decides with <code>dot(cone.xyz, vec3(0.0, 0.0, 1.0)) &gt; cone.w</code>; it expects your <code>ConeCulled</code>'s answers for the fixture's sixteen meshlets. The dot taken with its sign turned is caught, by that test and two others (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The fixture&#x27;s patches become sixteen meshlets, and only those facing away are culled</span></li><li><span class="no-term">Identical normals give a zero-width cone, culled only from behind</span></li><li><span class="no-term">A cone wider than a hemisphere is never culled</span></li><li><span class="no-term">Normals that cancel out leave no axis, and are never culled</span></li><li><span class="no-term">A meshlet exactly edge-on is kept</span></li><li><span class="no-term">On the GPU: the cone test on uploaded cones gives ConeCulled&#x27;s answers</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Three <code>float</code>s hold the sum; <code>std::sqrt</code> gives its length, and <code>std::min</code> keeps the smallest dot. Write the dot product
+out, <code>a[0] * b[0] + a[1] * b[1] + a[2] * b[2]</code>: <code>ConeCulled</code> needs it too. A default-made <code>NormalCone</code> already has axis
+(0, 0, 1) and cutoff 1, so the cases with no axis return it as it is.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ComputeCone(normals):
+    cone = a default NormalCone          (axis (0, 0, 1), cutoff 1)
+    sum = the normals added up; length = the length of sum
+    if normals is empty or length &lt; 1e-6: return cone
+    cone.axis = sum / length
+    smallest = 1
+    for each normal n: smallest = min(smallest, dot(cone.axis, n))
+    if smallest &gt; 0: cone.cutoff = sqrt(1 - smallest * smallest)
+    else:            cone.cutoff = 1
+    return cone
+
+ConeCulled(cone, viewDir):
+    return dot(cone.axis, viewDir) &gt; cone.cutoff        (strictly)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/Meshlets.cpp</code></p><pre><code>NormalCone ComputeCone(const std::vector&lt;std::array&lt;float, 3&gt;&gt;&amp; normals)
+{
+    NormalCone cone;   // axis (0, 0, 1), cutoff 1: kept in almost every view (see Meshlets.hpp)
+    float sum[3] = {0.0f, 0.0f, 0.0f};
+    for (const auto&amp; n : normals)
+        for (int k = 0; k &lt; 3; ++k) sum[k] += n[k];
+    const float length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+    if (normals.empty() || length &lt; 1e-6f) return cone;   // no axis: nothing to test against
+    cone.axis = {sum[0] / length, sum[1] / length, sum[2] / length};
+    float smallest = 1.0f;   // the cosine of the half-angle; from 1, never past it, so the root below is of 0 or more
+    for (const auto&amp; n : normals)
+        smallest = std::min(smallest, cone.axis[0] * n[0] + cone.axis[1] * n[1] + cone.axis[2] * n[2]);
+    // Past 90 degrees the sine comes back down; the cone holds a hemisphere or more: cutoff 1, the most a dot can be.
+    cone.cutoff = smallest &gt; 0.0f ? std::sqrt(1.0f - smallest * smallest) : 1.0f;
+    return cone;
+}
+
+bool ConeCulled(const NormalCone&amp; cone, const std::array&lt;float, 3&gt;&amp; viewDir) noexcept
+{
+    return cone.axis[0] * viewDir[0] + cone.axis[1] * viewDir[1] + cone.axis[2] * viewDir[2] &gt; cone.cutoff;   // edge-on kept
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>18 of 18 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 91 · Meshlet generation and culling
+
+  18 of 18 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">The fixture&#x27;s patches become sixteen meshlets, and only those facing away are culled</span></li><li><span class="no-term">Identical normals give a zero-width cone, culled only from behind</span></li><li><span class="no-term">A cone wider than a hemisphere is never culled</span></li><li><span class="no-term">Normals that cancel out leave no axis, and are never culled</span></li><li><span class="no-term">A meshlet exactly edge-on is kept</span></li><li><span class="no-term">On the GPU: the cone test on uploaded cones gives ConeCulled&#x27;s answers</span></li></ul></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the tests</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the tests">
+<h3><span class="num">Step 10</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 91)
+TestEngine.bat 91
+REM this lesson and every one before it
+TestEngine.bat 91 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A mesh within both limits becomes one meshlet</td><td>Step 7</td><td>one meshlet</td></tr>
+<tr><td>A vertex repeated in a triangle is counted once</td><td>Step 7</td><td>repeated</td></tr>
+<tr><td>A shared vertex is stored once per meshlet</td><td>Step 7</td><td>shared</td></tr>
+<tr><td>The triangle limit closes a meshlet</td><td>Step 7</td><td>triangle limit</td></tr>
+<tr><td>The vertex limit closes a meshlet with triangle room to spare</td><td>Step 7</td><td>vertex limit</td></tr>
+<tr><td>A vertex on the boundary is copied into both meshlets</td><td>Step 7</td><td>boundary</td></tr>
+<tr><td>Every input triangle is reproduced once, in order</td><td>Step 8</td><td>given back</td></tr>
+<tr><td>A local index past its own meshlet&#x27;s vertices is reported</td><td>Step 8</td><td>local index</td></tr>
+<tr><td>A meshlet over its limit is reported</td><td>Step 8</td><td>over the limit</td></tr>
+<tr><td>A meshlet whose ranges pass the build&#x27;s arrays is reported, and not read</td><td>Step 8</td><td>ranges</td></tr>
+<tr><td>A vertex past the mesh, and triangles not given back, are reported</td><td>Step 8</td><td>vertex, triangles</td></tr>
+<tr><td>The fixture&#x27;s patches become sixteen meshlets, and only those facing away are culled</td><td>Step 9</td><td>the fixture</td></tr>
+<tr><td>More than 256 vertices per meshlet cannot be expressed, and fewer than 3 cannot hold a triangle</td><td>Step 7</td><td>256, 3</td></tr>
+<tr><td>Identical normals give a zero-width cone, culled only from behind</td><td>Step 9</td><td>zero width</td></tr>
+<tr><td>A cone wider than a hemisphere is never culled</td><td>Step 9</td><td>hemisphere</td></tr>
+<tr><td>Normals that cancel out leave no axis, and are never culled</td><td>Step 9</td><td>no axis</td></tr>
+<tr><td>A meshlet exactly edge-on is kept</td><td>Step 9</td><td>edge-on</td></tr>
+<tr><td>On the GPU: the cone test on uploaded cones gives ConeCulled&#x27;s answers</td><td>Step 9</td><td>on the GPU</td></tr>
+</table>
+<p><strong>Done when</strong> all 18 pass, and <code>TestEngine.bat 91 upto</code> passes too. One needs a GPU; elsewhere it is skipped, and says
+so.</p>
+<p>The maintainer made 33 small changes to the reference implementation's code for this lesson, one at a time, and ran
+these tests on each (<a href="renders/91/mutations.py"><code>renders/mutations.py</code></a>; its output, <a href="renders/91/mutations.out"><code>renders/mutations.out</code></a>, 22 tests in each run: the 18 here and
+the 4 of TestCraft.cpp, linked into every run). Each of the 32 changes that breaks a rule the tests can see was caught
+by at least one test. The one marked "(passes)" was not, and is not meant to be: a bad local index left out of the
+triangles given back, which no test tells from a lost triangle (Step 8).</p>
+<div class="box"><span class="box-title">At work</span><p>Meshlet builders in use, such as the meshoptimizer library's, do more than walk the triangles in order: they choose each
+next triangle to keep a meshlet's vertices shared and its normals close, so the cones stay narrow. The cone test then
+usually runs in the task shader beside a frustum test and an occlusion test, each meshlet's bounds and cone uploaded
+beside its vertex and triangle ranges.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="92-when-mesh-shaders-lose.html">Lesson 92</a> is when mesh shaders lose.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="90-mesh-and-task-shaders.html"><span class="arrow">←</span> 90. Mesh and task shaders</a>
+<a href="92-when-mesh-shaders-lose.html" class="next">92. Engine: When mesh shaders lose <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

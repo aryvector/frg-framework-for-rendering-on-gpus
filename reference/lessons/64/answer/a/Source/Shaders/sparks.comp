@@ -1,0 +1,98 @@
+//@@ step 11
+#version 450
+#extension GL_KHR_shader_subgroup_ballot : require
+// The sparks' step: one invocation a spark of the list read, and one each for the frame's new sparks. Each moves its
+// spark and decides whether it lives; a wave-level compaction packs the living into the written list with no gaps:
+// a ballot gives each its place in its subgroup, and one atomic add a subgroup gives the subgroup its place in the list.
+layout(local_size_x = 64) in;
+
+struct Spark
+{
+    ivec2 position;   // sixteenths of a pixel
+    ivec2 velocity;   // sixteenths of a pixel a frame
+    uint  age;        // frames since it was made
+    uint  life;       // frames it lives; 0: a slot nothing wrote
+    uint  unused0;
+    uint  unused1;
+};
+
+layout(set = 0, binding = 0, std430) readonly buffer ReadList
+{
+    uint  count;
+    uint  unused[3];
+    Spark spark[];
+} read;
+
+layout(set = 0, binding = 1, std430) buffer WrittenList
+{
+    uint  count;
+    uint  unused[3];
+    Spark spark[];
+} written;
+
+layout(push_constant) uniform Step
+{
+    uint frame;
+    uint seed;
+} step;
+
+const uint  kCapacity = 4096u;                    // sparks a list holds
+const uint  kSpawn    = 32u;                      // new sparks a frame
+const int   kGravity  = 4;                        // sixteenths of a pixel a frame, each frame
+const ivec2 kFountain = ivec2(256, 448) * 16;     // where every spark starts
+const int   kFloor    = 480 * 16;                 // a spark that reaches it dies
+
+uint Hash(uint x)   // lowbias32, by Chris Wellons
+{
+    x ^= x >> 16u; x *= 0x7feb352du;
+    x ^= x >> 15u; x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+Spark Spawn(uint number)
+{
+    const uint h = Hash(number ^ (step.seed * 0x9e3779b9u));
+    Spark s;
+    s.position = kFountain;
+    s.velocity = ivec2(int(h % 81u) - 40, -144 - int((h >> 8u) % 56u));
+    s.age      = 0u;
+    s.life     = 64u + (h >> 16u) % 48u;
+    s.unused0  = 0u;
+    s.unused1  = 0u;
+    return s;
+}
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    Spark s;
+    bool keep = false;
+    if (i < min(read.count, kCapacity))
+    {
+        // An old spark: one frame older, pulled down, moved; it lives while it is young enough and above the floor.
+        s = read.spark[i];
+        s.age += 1u;
+        s.velocity.y += kGravity;
+        s.position += s.velocity;
+        keep = s.age < s.life && s.position.y < kFloor;
+    }
+    else if (i >= kCapacity && i < kCapacity + kSpawn)
+    {
+        // A new spark, numbered from the frame's index so that every run throws the same ones.
+        s = Spawn(step.frame * kSpawn + (i - kCapacity));
+        keep = true;
+    }
+
+    // The compaction. Every invocation takes the ballot, kept or not.
+    const uvec4 kept = subgroupBallot(keep);
+    const uint  slot = subgroupBallotExclusiveBitCount(kept);   // kept invocations before this one in the subgroup
+    const uint  total = subgroupBallotBitCount(kept);           // kept invocations in the subgroup
+    uint base = 0u;
+    if (subgroupElect())
+        base = atomicAdd(written.count, total);                 // one atomic a subgroup: its first place in the list
+    base = subgroupBroadcastFirst(base);                        // from the elected invocation to all of the subgroup
+    if (keep && base + slot < kCapacity)
+        written.spark[base + slot] = s;
+}
+//@@ end

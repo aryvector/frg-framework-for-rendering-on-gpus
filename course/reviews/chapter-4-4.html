@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 4 · Chapter 4 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 4 · Chapter 4 review</span></div>
+<div class="eyebrow">Part 4 · Chapter 4 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 4 review — Controlling rasterisation</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The eight fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/99-pipeline-variants-and-permutations.html#fixit-98a">99. Engine: Pipeline variants and permutations</a>.</p>
+<div id="fixit-98a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 98a: The blur reads nothing</strong><span class="fixit-who">a colleague's pass culler</span></div>
+<p>A colleague's <code>Culler.hpp</code> finds the passes a frame needs "as the engine's <code>LivePasses</code> does, in one loop over each
+pass's uses, not two". Their frame's blur, an in-place filter, reads an image that holds nothing. <code>main.cpp</code> describes
+a frame of three passes, light, blur and tonemap, the blur declaring a read and a write of the lit image, and asks the
+colleague's <code>Live</code> and your Lesson 98 <code>LivePasses</code> which passes run. It passes when they agree. It builds on your Lesson
+98, so FixIt runs it only once <code>TestEngine 98</code> has passed. Fix <code>Culler.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 98a · The blur reads nothing
+
+[1/3] building
+[2/3] running
+
+the colleague's passes: blur, tonemap
+LivePasses:             light, blur, tonemap
+FAIL: the frame would run without 'light'
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The colleague's passes: blur and tonemap. <code>LivePasses</code>: light, blur and tonemap. The light pass, which makes what the
+blur reads, is culled.</p><p>Run it from the course folder: <code>FixIt.bat 98a</code> on Windows, <code>./FixIt.sh 98a</code> on Linux. The code is in <code>fixit/98a-the-blur-reads-nothing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 98, Step 4: in which order does the walk take a live pass's writes out and put its reads in?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The blur declares its read first and its write second. In one loop the read goes in, then the write takes the lit image
+out again: going on back, nothing needs the lit image, and the light pass is culled. Every write out first, then every
+read in: the lit image is needed from before the blur, and the light pass runs.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        for (const FRG::FrameGraph::ResourceUse&amp; u : passes[i].uses)   // first what it overwrites
+            if (u.access == FRG::FrameGraph::Access::Write) needed.erase(u.resource);
+        for (const FRG::FrameGraph::ResourceUse&amp; u : passes[i].uses)   // then what it reads, needed from before it
+            if (u.access != FRG::FrameGraph::Access::Write) needed.insert(u.resource);
+</code></pre>
+<p>Two loops, writes first. The order of a pass's declared uses then no longer decides what runs.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/100-dynamic-state.html#fixit-99a">100. Engine: Dynamic state</a>.</p>
+<div id="fixit-99a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 99a: The contradiction gets a pipeline</strong><span class="fixit-who">a colleague's variant list</span></div>
+<p>A colleague's <code>Variants.hpp</code> lists the pipelines to build "as the engine's <code>VariantsToBuild</code> does, with each key made
+canonical first, so that the check sees the key that is built". A material that asks for a contradiction gets a
+pipeline. <code>main.cpp</code> describes three features, rain, wet, which only matters with rain, and dry, which excludes wet, and
+one material that asks for wet and dry; it asks the colleague's <code>Variants</code> and your Lesson 99 <code>VariantsToBuild</code> what to
+build. It passes when they agree. It builds on your Lesson 99, so FixIt runs it only once <code>TestEngine 99</code> has passed.
+Fix <code>Variants.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 99a · The contradiction gets a pipeline
+
+[1/3] building
+[2/3] running
+
+the material asks for: wet and dry
+  invalid: dry and wet cannot both be on
+the colleague builds:  dry
+VariantsToBuild:       nothing
+FAIL: an invalid material was built as another
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The material is invalid: dry and wet cannot both be on. The colleague builds a pipeline for dry; <code>VariantsToBuild</code> builds
+nothing.</p><p>Run it from the course folder: <code>FixIt.bat 99a</code> on Windows, <code>./FixIt.sh 99a</code> on Linux. The code is in <code>fixit/99a-the-contradiction-gets-a-pipeline</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 99, Step 7: which comes first in <code>VariantsToBuild</code>, the check of the key or its canonical form?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Wet only matters with rain, and rain is off, so the canonical form clears wet. What is left, dry alone, breaks no rule:
+the check passes a key the material never asked for, and the contradiction is built as dry. Check the key the material
+asks for; only a valid key is made canonical.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    for (const uint32_t key : used)
+        if (FRG::Shaders::IsValidKey(features, key)) build.push_back(FRG::Shaders::Canonical(features, key));
+</code></pre>
+<p>The check first, on the key asked for. An invalid material then gets no pipeline, and <code>ExplainInvalid</code> says why.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/101-shader-objects-and-pipeline-libraries.html#fixit-100a">101. Engine: Shader objects and pipeline libraries</a>.</p>
+<div id="fixit-100a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 100a: The statue turns inside out</strong><span class="fixit-who">a colleague's mirror test</span></div>
+<p>A colleague's <code>Mirror.hpp</code> decides whether an object's transform mirrors it, so that its front face can be turned
+round before it is drawn with back faces culled, as Lesson 100's <code>FrontFaceFor</code> does. <code>main.cpp</code> asks it about seven
+transforms of a statue and compares each answer with whether the transform really mirrors. It needs no engine. Fix
+<code>Mirror.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 100a · The statue turns inside out
+
+[1/3] building
+[2/3] running
+
+as modelled                  mirrors: no   colleague: no 
+mirrored in x                mirrors: yes  colleague: yes
+mirrored in z                mirrors: yes  colleague: no   &lt;- wrong: drawn inside out
+turned 180 degrees about y   mirrors: no   colleague: yes  &lt;- wrong: its fronts culled
+turned 90 degrees about z    mirrors: no   colleague: no 
+twice as large               mirrors: no   colleague: no 
+x and y swapped              mirrors: yes  colleague: no   &lt;- wrong: drawn inside out
+FAIL: 3 of 7 transforms judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Four answers are right. The statue mirrored in z and the one with x and y swapped are judged not mirrored, and the one
+turned 180 degrees about y is judged mirrored: each of the three would be drawn showing its inside.</p><p>Run it from the course folder: <code>FixIt.bat 100a</code> on Windows, <code>./FixIt.sh 100a</code> on Linux. The code is in <code>fixit/100a-the-statue-turns-inside-out</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 100, Step 10: what decides whether a transform mirrors, and how much of the matrix does it look at?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The colleague looks at one number, the sign of x's scale. A mirror in z leaves it positive; turning 180 degrees about
+y makes it negative, but negates z as well, and two negated axes are a rotation, not a mirror; swapping x and y negates
+nothing at all and still mirrors, across the line x = y. What mirrors is the sign of the determinant of the upper 3 x 3:
+negative for a reflection, positive for a rotation, whatever the scale.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline bool Mirrors(const std::array&lt;float, 16&gt;&amp; m)
+{
+    const float a = m[0], b = m[4], c = m[8];
+    const float d = m[1], e = m[5], f = m[9];
+    const float g = m[2], h = m[6], i = m[10];
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) &lt; 0.0f;
+}
+</code></pre>
+<p>All seven are right. Lesson 100's <code>Mirrors</code> is the same determinant, and its test checks the same kinds of transform.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/102-variable-rate-shading.html#fixit-101a">102. Variable rate shading</a>.</p>
+<div id="fixit-101a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 101a: A good link is refused</strong><span class="fixit-who">a colleague's link check</span></div>
+<p>A colleague's <code>LinkCheck.hpp</code> checks a pipeline link before it is made, as Lesson 101's <code>ValidateLibraryLink</code> does:
+the libraries must hold the four parts of a graphics pipeline between them, each exactly once. <code>main.cpp</code> asks it about
+four links, two right and two not. It needs no engine. Fix <code>LinkCheck.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 101a · A good link is refused
+
+[1/3] building
+[2/3] running
+
+four libraries, one part each         good: yes  colleague: good
+two libraries, two parts each         good: yes  colleague: no library holds the vertex input part, and 3 more  &lt;- wrong
+three libraries, no fragment output   good: no   colleague: no library holds the fragment output part
+the vertex shader part twice          good: no   colleague: no library holds the vertex input part, and 2 more
+FAIL: 1 of 4 links judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The link of two libraries with two parts each is refused: "no library holds the vertex input part, and 3 more". The
+other three verdicts are right, though the last is right for the wrong reasons: it too says that no library holds the
+vertex input part.</p><p>Run it from the course folder: <code>FixIt.bat 101a</code> on Windows, <code>./FixIt.sh 101a</code> on Linux. The code is in <code>fixit/101a-a-good-link-is-refused</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 101, Step 8: why does the check count <code>flags &amp; bit</code> and not <code>flags == bit</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A library is made with one or more parts: a vertex input and its shaders together are one library with two part flags
+set. The colleague counts a library as holding a part only when its flags are that part and nothing else, so a library
+of two parts holds neither. What matters is whether the part's bit is among the flags.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>            if ((flags &amp; four[k]) != 0u) ++holders;   // a library may hold more than one part
+</code></pre>
+<p>All four verdicts are right, and the last one now for its real reason: the pre-rasterization part twice (the part a
+vertex shader belongs to: <code>main.cpp</code> calls this link "the vertex shader part twice").</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/103-conservative-rasterisation.html#fixit-102a">103. Conservative rasterisation</a>.</p>
+<div id="fixit-102a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 102a: The stripes go flat</strong><span class="fixit-who">a colleague's rate check</span></div>
+<p>A colleague's <code>Rates.hpp</code> is a CPU copy of Lesson 102's rate decision, for checking rate images in a test: "one
+neighbour a pixel, the one to the right: half the reads". <code>main.cpp</code> makes Lesson 102's frame: the same pixels as
+<code>previous_frame.png</code>, without its speck, which none of these tiles holds. It asks the colleague's <code>TileRate</code> for one
+tile of each quadrant and for the flat tile at (7, 7), and compares each with the rate Lesson 102's checks expect. It passes when all five agree. It needs no engine. Fix
+<code>Rates.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 102a · The stripes go flat
+
+[1/3] building
+[2/3] running
+
+tile ( 3,  3), flat colour:               rate 10, expected 10
+tile (11,  3), the gradient:              rate  5, expected  5
+tile ( 3, 11), horizontal stripes:        rate 10, expected  0   &lt;- wrong
+tile (11, 11), vertical stripes:          rate  0, expected  0
+tile ( 7,  7), the flat tile at the edge: rate 10, expected 10
+FAIL: 1 of 5 tiles at the wrong rate
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The horizontal stripes' tile gets 10, 4 by 4, where full rate, 0, is expected. The other four tiles are right.</p><p>Run it from the course folder: <code>FixIt.bat 102a</code>. The code is in <code>fixit/102a-the-stripes-go-flat</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 102, Step 4: which mistake gave the horizontal stripes 4 by 4, and how many pixels did the emulation then put off?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The horizontal stripes change only from one row to the next. Each pixel equals the one to its right, so the step seen is
+0 and the tile looks flat. The vertical stripes are right only because they change across. Compare each pixel with the
+one below it as well, inside the tile.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>            if (x + 1 &lt; 8) step = std::max(step, std::fabs(f.At(px + 1, py) - f.At(px, py)));   // the neighbour to the right
+            if (y + 1 &lt; 8) step = std::max(step, std::fabs(f.At(px, py + 1) - f.At(px, py)));   // and the one below
+</code></pre>
+<p>Both neighbours, inside the tile: detail in either direction counts. Twice the reads of the colleague's, and still the
+same 64 pixels.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/104-conservative-rasterisation-enabled.html#fixit-103a">104. Engine: Conservative rasterisation, enabled</a>.</p>
+<div id="fixit-103a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 103a: The mirrored triangle covers nothing</strong><span class="fixit-who">a colleague's decal binning</span></div>
+<p>A colleague's <code>Coverage.hpp</code> is a CPU copy of Lesson 103's overlap test, for binning decals to tiles: "our meshes are
+wound one way, so the sign of the area is one multiplication we can drop". A decal on a mirrored mesh is binned to no
+tile at all. <code>main.cpp</code> counts the pixels of a 32 by 32 grid that the colleague's <code>Overlaps</code> covers for Lesson 103's
+ordinary triangle, and for the same triangle mirrored left to right. It passes when both cover 96, as Lesson 103
+measured for the original. It needs no engine. Fix <code>Coverage.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 103a · The mirrored triangle covers nothing
+
+[1/3] building
+[2/3] running
+
+the ordinary triangle covers 96 pixels
+mirrored left to right:      0 pixels
+FAIL: both should cover 96
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The ordinary triangle covers 96 pixels; mirrored, it covers none.</p><p>Run it from the course folder: <code>FixIt.bat 103a</code> on Windows, <code>./FixIt.sh 103a</code> on Linux. The code is in <code>fixit/103a-the-mirrored-triangle-covers-nothing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 103, Step 8: what does the sign of the triangle's area do, in the line that turns each edge's normal inward?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Mirroring a triangle reverses its winding, and the normal <code>(-(e1.y - e0.y), e1.x - e0.x)</code> then points out of the
+triangle instead of into it. Every square is then outside some edge, the edge whose outward side the test takes for its
+inside. The sign of the triangle's area says which way it is wound: multiply each normal by it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const float s = area &gt; 0.0f ? 1.0f : -1.0f;
+    ...
+        const Vec2 inward{s * -(e1.y - e0.y), s * (e1.x - e0.x)};
+</code></pre>
+<p>One multiplication an edge, and either winding works. A mesh mirrored by a negative scale is common: a left hand made
+from a right one.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/105-coverage-and-sample-masks.html#fixit-104a">105. Coverage and sample masks</a>.</p>
+<div id="fixit-104a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 104a: The corner pixel is left out</strong><span class="fixit-who">a colleague's touch test</span></div>
+<p>A colleague's <code>Touch.hpp</code> models overestimating rasterization on the CPU, to check a GPU's pixels against, as Lesson
+104's <code>OverestimateCovers</code> does: whether a triangle touches a pixel's square, by separating axes. <code>main.cpp</code> asks it
+about five pixels: four at the first corner of Lesson 103's needle, (2, 3), which is the corner of four pixels, and
+one far from the needle. It needs no engine.
+Fix <code>Touch.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 104a · The corner pixel is left out
+
+[1/3] building
+[2/3] running
+
+pixel (2, 3), the needle runs through it                 touched: yes  colleague: yes
+pixel (1, 2), the needle's corner is the pixel's corner  touched: yes  colleague: no   &lt;- wrong
+pixel (2, 2), the needle's corner is the pixel's corner  touched: yes  colleague: no   &lt;- wrong
+pixel (1, 3), the needle's corner is the pixel's corner  touched: yes  colleague: no   &lt;- wrong
+pixel (0, 0), far from the needle                        touched: no   colleague: no 
+FAIL: 3 of 5 pixels judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The pixel the needle runs through, and the one far from it, are right. The three pixels whose corner is the needle's
+corner are judged not touched.</p><p>Run it from the course folder: <code>FixIt.bat 104a</code>. The code is in <code>fixit/104a-the-corner-pixel-is-left-out</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 104, Step 8: why is the comparison <code>&lt;</code> and not <code>&lt;=</code>, and what did each give for the needle?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The specification counts a pixel "if any part of the primitive, including its edges, covers any part of the
+rectangular pixel area, including its sides". A triangle whose corner sits on a pixel's corner shares one point with
+it: projected on an axis, the square's largest value equals the triangle's smallest. For pixel (1, 2), on the x axis,
+the square runs from 1 to 2 and the needle from 2 to 29. The colleague calls that apart, with <code>&lt;=</code>; only a gap, <code>&lt;</code>,
+separates them. With <code>&lt;=</code> the model gives Lesson 103's area count, 38 for the needle, not
+the 43 of Lesson 104, Step 3.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    return tmax &lt; smin || smax &lt; tmin;   // a gap, not a touch
+</code></pre>
+<p>All five are right. Lesson 104's test checks one of the same pixels, (1, 2), and the counts, 43, 103 and 32.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/106-scene-update-and-dirty-tracking.html#fixit-105a">106. Engine: Scene update and dirty tracking</a>.</p>
+<div id="fixit-105a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 105a: The fade ends too soon</strong><span class="fixit-who">a colleague's frame prediction</span></div>
+<p>A colleague's <code>Coverage.hpp</code> is a CPU copy of Lesson 105's sample mask, for a test that predicts the resolved frame:
+"the samples to keep are alpha times the sample count; a cast to int is all the rounding it needs". Their prediction of
+the fade's outer band is the plane, where Lesson 105's frame shows a quarter of the foliage. <code>main.cpp</code> takes the five
+pixels of the foliage that Lesson 105's checks look at, works out each one's alpha as the lesson's shader does, and
+compares the colleague's <code>MaskFor</code> with the number of samples Lesson 105's frame shows green there. It passes when all
+five agree. It needs no engine. Fix <code>Coverage.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 105a · The fade ends too soon
+
+[1/3] building
+[2/3] running
+
+pixel (31, 31): alpha 1.000, mask 1111, 4 kept, the frame shows 4
+pixel (28, 18): alpha 0.757, mask 0111, 3 kept, the frame shows 3
+pixel (23, 18): alpha 0.506, mask 0011, 2 kept, the frame shows 2
+pixel (27, 14): alpha 0.241, mask 0000, 0 kept, the frame shows 1   &lt;- wrong
+pixel (21, 11): alpha 0.000, mask 0000, 0 kept, the frame shows 0
+FAIL: 1 of 5 pixels keep the wrong number of samples
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Four pixels agree; at (27, 14), alpha 0.241, the colleague keeps no sample where the frame shows one.</p><p>Run it from the course folder: <code>FixIt.bat 105a</code> on Windows, <code>./FixIt.sh 105a</code> on Linux. The code is in <code>fixit/105a-the-fade-ends-too-soon</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 105, Step 1: how does the shader turn alpha times four into a number of samples?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A cast to an integer drops the fraction: 0.241 x 4 is 0.96, which becomes 0. The shader rounds to the nearest, and
+0.96 is nearest 1. Every alpha just under a step loses a sample, so each band of the fade moves half a step inward.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    const uint32_t n = uint32_t(std::lround(alpha * float(samples)));   // the nearest whole number of samples
+</code></pre>
+<p>Rounding, as the shader's <code>round</code> does, with <code>&lt;cmath&gt;</code> included. Truncating instead is not wrong in itself, but then the
+shader must truncate too: a prediction is only as good as its agreement with what it predicts.</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/26-images-and-layouts.html#fixit-25a">26. Engine: Images, samplers and layouts</a>.</p>
+<div id="fixit-25a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 25a: A click on the seam picks two triangles</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>TrianglesUnder</code>, in <code>Picking.hpp</code>, is the level editor's mouse picking: it finds the triangles under the
+cursor, "the ones the GPU drew there", so that a click selects what the user sees. Users report that a click on the
+line between two triangles selects both, and that a click exactly on the right edge of a mesh selects a triangle the
+screen does not show there. <code>main.cpp</code> gives the picking Lesson 25's square of two triangles and four clicks at pixel
+centres, each with the triangle the course's GPU drew there (Lesson 25, Step 4). It builds on your Lesson 25, so FixIt
+runs it only once <code>TestEngine.bat 25</code> has passed. Fix <code>Picking.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 25a - A click on the seam picks two triangles
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+pixel (4, 4), inside the upper             picks the upper triangle
+                                           drawn: the upper triangle
+pixel (6, 6), on the long edge             picks the upper triangle and the lower triangle
+                                           drawn: the lower triangle   &lt;- wrong
+pixel (2, 5), on the upper's left edge     picks the upper triangle
+                                           drawn: the upper triangle
+pixel (10, 6), on the lower's right edge   picks the lower triangle
+                                           drawn: nothing   &lt;- wrong
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The clicks inside the upper triangle and on its left edge are right. The click on the long edge, which both triangles
+share, picks both, where the GPU drew only the lower one. The click on the lower triangle's right edge picks it, where
+the GPU drew nothing at all.</p><p>Run it from the course folder: <code>FixIt.bat 25a</code>. The code is in <code>fixit/25a-a-click-on-the-seam-picks-two-triangles</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 25, Step 4: a centre exactly on an edge. How many of two triangles sharing an edge may cover it, and what does
+"inside or on every edge" give for one?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>"0 or more on every edge" counts a centre on an edge as covered by every triangle that has the edge: both, on a shared
+one, and the triangle alone on its own right edge, which the course's GPU leaves unlit. The rule the GPU uses for those
+centres is the top-left rule, and your Lesson 25 already has it, with the vertices snapped as the GPU snaps them.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline std::vector&lt;size_t&gt; TrianglesUnder(std::span&lt;const Triangle&gt; mesh, float x, float y)
+{
+    std::vector&lt;size_t&gt; hits;
+    for (size_t i = 0; i &lt; mesh.size(); ++i)
+        if (FRG::Rasterizer::TopLeftCovers(mesh[i], x, y))
+            hits.push_back(i);
+    return hits;
+}
+</code></pre>
+<p><code>TopLeftCovers</code> (Lesson 25, Step 15) gives a centre on a shared edge to exactly one of the two triangles, and leaves a
+centre on a right or bottom edge to the triangle beyond it, as the course's GPU does: every click now picks what was
+drawn there. It also snaps the positions to the subpixel grid, as the GPU does, so a vertex a hair off a centre behaves
+the same in both. A picker meant to match another GPU must use that GPU's rule for a centre on an edge; Vulkan asks
+only that exactly one of the two triangles covers it.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/106-scene-update-and-dirty-tracking.html"><span class="arrow">←</span> 106. Engine: Scene update and dirty tracking</a>
+<a href="../math-weekends/M16-sampling-statistics-for-coverage.html" class="next">M16. Sampling statistics for coverage <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

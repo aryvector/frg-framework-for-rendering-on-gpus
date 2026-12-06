@@ -1,0 +1,84 @@
+REVIEW1 of Lesson 154 "Capstone integration" (independent reviewer, 7 November 2026)
+SUMMARY: every number on the page matches make.out / variants.out and the reference app's own run.log; fixits 153a
+(warm-up) and 154a (its own) verify. But the camera is not Lesson 147's, the page's "one bounce" / "8 bounces" count
+surfaces where Lessons 134 and 142 count bounces, the figure's "roulette ending most paths sooner" is unmeasured and
+unlikely in a scene with open sky, the app's checks are never shown nor judged, check 2's precision rests on shared
+random numbers the page does not mention, and Step 8's "What you write" is thin for the largest app of the Part.
+13 findings: 3 E, 5 G, 5 S.
+
+What I ran
+- Every number of Steps 3 to 5 against make.out 1-64 and variants.out (all match): 0.1238/0.0080 = 15.5;
+  0.0455/0.0080 = 5.7; 0.0939/0.0781 = 1.20; 0.1578/0.0781 = 2.02.
+- The reference app's run.log from an earlier RunApps (/tmp/tmp.CJ3SUA8KLb/course/apps/lesson154/build/run.log, its
+  main.cpp identical to reference_apps/lesson154): its three checks print the Step 3 numbers.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 153a and 154a: both ok; broken.txt unchanged.
+- Lessons looked up: 134 (PathTracer.hpp:72 "maxBounces is how many times the path may bounce after it ... 0 bounces is
+  what the camera sees directly"), 135, 138, 140, 142 ("A path stopped after 4 bounces has reached 5 walls"), 146, 147
+  (camera), 150, 151, 152 (alpha max(1/(n+1), 0.2); buffer DeviceLocal, 5 passes), 153 (Step 2 figure row-major).
+- Spec 1.3.275 synchronization.adoc "Host Write Ordering Guarantees".
+- Figures screenshotted from the built page (/tmp/work-0/rev154/fig*.png).
+
+Findings
+
+1. E lesson.md:17 and 37 "through Lesson 147's camera" / "The camera is Lesson 147's, from (0.3, 1.6, 2.2) towards
+   (0, 0.2, 0)"; the shader comment and diagrams.py path() say the same. Lesson 147's cameras look along the line from
+   (0, 1.6, 2.2) to the target (its Forward() is from the midpoint of the two eyes); this one looks from (0.3, 1.6, 2.2)
+   at the target: 6.6 degrees apart. Fix: "Lesson 147's second eye, (0.3, 1.6, 2.2), now aimed at (0, 0.2, 0)".
+
+2. E bounce counts. lesson.md:46 "with one bounce there are [exact values]", diagrams.py checks() "one bounce, 256
+   paths", lesson.md:49 "a fixed 8 bounces", make.out "up to 8 bounces". The shader's loop runs `bounce < maxBounces`
+   over surfaces: maxBounces 1 is direct light at the first surface and no bounce at all; 8 is 8 surfaces, 7 bounces.
+   Lesson 134 (PathTracer.hpp:72) and Lesson 142 count bounces after the first surface. A learner who has those lessons
+   will read "one bounce" as indirect light, for which there is no exact value. Fix: say "no bounce: direct light at
+   the first surface only (the shader's maxBounces counts the surfaces a path reaches)" and "up to 8 surfaces, 7
+   bounces" wherever the page counts.
+
+3. E diagrams.py path(): "the bounce repeats it up to 8 times, roulette ending most paths sooner". Unmeasured. The scene
+   has no ceiling: a cosine bounce from the floor escapes to the sky unless it hits the box, so most paths probably end
+   by escaping at their first bounce, before roulette (from the second bounce on) is ever played. Step 4 line 84 "here
+   little light is left after two bounces" has the same unexplained cause. Fix: count in measure154 how paths end
+   (escaped, roulette, the limit) and state it.
+
+4. G lesson.md:186 "Done when ... the app's three checks read as Step 3's". The page never shows the app's lines, nor
+   where they are: RunApps prints nothing of them on success; they are in apps/lesson154/build/run.log, in another
+   format than make.out ("check 1, direct light only, 256 paths a pixel against exact: rms error 0.0077; means 0.1753
+   and 0.1754 (-0.05%)"). Fix: show the lines from a real run and say where to find them.
+
+5. G lesson.md:84-86 "a tolerance of 0.03% catches it" and 108-109 "That is what check 2 is for, and why the app prints
+   its numbers". Nothing applies a tolerance: the app prints and exits 0. A learner whose check code is wrong (or whose
+   roulette is not divided) passes every stage. Fix: either the app judges its checks against stated tolerances and
+   says so, or the page says plainly the numbers are read by eye against Step 3.
+
+6. G lesson.md:48-49, 85-86: check 2's agreement "better than 0.01%" (rms 0.0003 a pixel) depends on the two
+   references sharing random numbers: both use pc.value + 100000, and mode 3 only skips roulette's draw, so each pair
+   of paths is identical up to the first roulette draw. Independent 2,048-path renders would differ by about
+   0.12 x sqrt(2 / 2048) = 0.004 a pixel (0.12 from check 1's 0.0077 at 256 paths x 16). The page does not say so; a
+   learner seeding them apart would not see 0.01%. Fix: explain the shared numbers (measure them apart if possible).
+
+7. G lesson.md:150-164 Step 8 "What you write" is thin for its size: item 7 ("against the exact direct light, worked
+   out on the CPU through the same camera") is ~25 lines in the answer (the camera, the box's slab test, the face
+   normal, the shadow test against the box, the 32 lights, the contribution) with no member, call or order given;
+   item 4 "records the barrier" does not say which; item 5 does not name the barriers or calls; item 8 gives no
+   printing of check 3. Fix: expand each item to the calls and order the answer uses.
+
+8. S lesson.md:168 why "a driver may stop a single submit that runs for seconds" - cannot be verified here (lavapipe has
+   no watchdog; Windows not run). Fix: say so plainly; give what was measured here (the run's length).
+
+9. S lesson.md:157-158 and diagrams.py submits(): "the host's writes made visible to the shader before". Spec 1.3.275,
+   Host Write Ordering Guarantees: "When batches of command buffers are submitted to a queue via a queue submission
+   command, it defines a memory dependency with prior host operations, and execution of command buffers submitted to
+   the queue." The HOST to COMPUTE barrier at the start of each submit is therefore redundant; the why gives no reason
+   for it. Fix: quote the sentence and say it is kept only to show the dependency, or drop it.
+
+10. S lesson.md:67-68 "Three guided passes still carry some lit floor into a shadow whose edge the variance cannot
+   quite tell from noise." An explanation not backed by a measurement. Fix: mark it as the likely reason, or measure
+   (e.g. one pass against three).
+
+11. S lesson.md:108 "0.1807 is well inside": 0.1807 is the float reference's mean (make.out 25); RunApps measures the
+   8-bit image's mean, not printed for a passing check. Fix: say "the reference's mean in floats, 0.1807".
+
+12. S lesson.md:39-40 "8 frames accumulated": the accumulation is Lesson 152's, a plain average for five frames, then
+   20% a frame; the panel is not the mean of 8. Fix: say so in a clause.
+
+13. S lesson.md:153 "PlanPathTracer({256, 256}, 1, 8, local)": only its groups are used, the 256 x 256 being for pass 3;
+   passes 0 to 2 return past 127. Not said. Fix: one why row.

@@ -1,0 +1,147 @@
+REVIEW_D of Lesson 140 "Next event estimation" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is careful. The shader moved out of the course's folder; Steps 7 to 9 follow the D shape. The new order
+of the instances (lamp first) makes the place-for-custom-index mistake visible, measured. Every rule I checked is true
+of the answer, the spec, RunApps.sh and the measurements, and every line range cited holds what is said. The reference
+app passes all five stages, 6 of 6.
+
+The serious gap is the one the task asked about. The lesson teaches the shadow ray, yet no check fails without it.
+Rule T asks for one. The writer declined an occluder "in thought only", because it would break the exact values the
+lesson compares against. I measured one that works (finding 1). It is a plate at y = 0.51, above the cameras' start
+(0.5), so no camera ray meets it. Its full shadow covers the floor's far corner, pixel (254, 126), which no check reads
+alone. There a correct app is exactly 0 in every stream and every rounding; without the shadow ray it is 8 to 11 over
+31 streams. It fails only that one mistake. The exact values at the two pixels the lesson's checks read are unchanged
+(74.93 and 10.30 of 255). Only the half's mean and spread move, 0.1363 to 0.1345 and 0.0644 to 0.0666. So the page's
+reason for not doing it is too strong (finding 2). The change needs the maintainer's yes: it changes main.cpp's scene,
+expected.spec (one new check, one range moved), the README and Steps 1 to 5, 7 and 9.
+
+Also: the requested rewording of the stage-3 title (finding 3), and one small point.
+Verdict: findings 1 to 3 should be settled before the lesson counts as done. Finding 1 needs the maintainer's
+decision.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/140 /home/you/gpud-course --out /tmp/work-0/rvD/140.html
+    wrote /tmp/work-0/rvD/140.html
+  It is the same as the course's page except for the bottom navigation. It has no '"frg/' and no 'frg/include/frg'.
+  check_api_names.py: "mentions flagged: 0". term_links.py: every link in its sense ([[instance]] is wrapped
+  throughout; albedo, BRDF, validation layer, push constants, queue, family, command pool, barrier, pipeline).
+- Playwright, every held part opened, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}. The seven
+  figures scroll inside their own box at 390 px (/tmp/work-0/rvD/w3/shots/140-*-figNN.png). The scene figure's 7.3%
+  and 0.9% agree with make.out (0.2938 / 4 under the centre; 0.0371 / 4 at the far corner).
+- Scratch course /tmp/work-0/rvD/w3/course (reference engine):
+    MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 140
+      6 of 6 passing.
+      All five stages passed for lesson 140.
+- Exact values with and without an occluder, by quadrature over the lamp (48 x 48 midpoints) at the 128 x 128 pixel
+  centres of a half (/tmp/work-0/rvD/w3/occ/sim.py, scan.py, one.py). Without one it reproduces make.out's exact
+  values:
+    no occluder: half mean 0.1363, (64,64) 0.2939 = 74.9, (2,2) 0.0404 = 10.3, spread 0.0644
+    plate y 0.51, x and z 0.34..0.62: half mean 0.1363 -> 0.1345 (-0.0018); spread 0.0644 -> 0.0666
+      (64,64) 74.93 -> 74.93; (2,2) 10.30 -> 10.30; (126,126) 0.0387 = 9.87 -> 0.00
+      black: 9 pixels, cols 125..127, rows 125..127; darkened by more than 1/255: 1198
+  Other placements (scan.py): the full shadow at (0.95, 0.95) moves the mean -0.0021 to -0.0024, and at (0.97, 0.97) or
+  (0.98, 0.98) -0.0017 to -0.0021. A plate under the far edge's middle moves it -0.0043.
+- The plate in a copy of the reference app: two more triangles in the floor's bottom level, so custom index 0
+  (/tmp/work-0/rvD/w3/v140/ref/main.cpp, marked REVIEW), and one more check in a copy of the spec (ref/expected.spec):
+    pixel 254 126 rgb 0 0 0 tol 4
+  RunApps:
+      7 of 7 passing.
+      All five stages passed for lesson 140.
+    values: (192,64) 74; (130,2) 11; NEE mean 0.1345; BRDF mean 0.1368; BRDF spread 0.1912; NEE spread 0.0671; (254,126) 0
+- Every variant of renders/variants.py, run against the plate scene through RunApps (v140/variants_plate.py,
+  variants_plate.out). Pass counts are of 7; the plate pixel is (254, 126):
+    reference 7; lamp counted twice 4; shadow ray to the lamp 5 (NEE mean 0.1227); cos' left out 5; area left out 3;
+    lamp left out of the top level 5; both custom index 0 5; BRDF sampling in both halves 4; place for custom index 0
+    (magenta everywhere); place, floor first 7; bounce left out 7; cosines unchecked 7; lamp point from one number 7;
+    one camera 5; #version 450 stage 3.
+    no shadow ray: 6 of 7, and the one failure is the plate pixel: (254, 126) is (9, 9, 9).
+    the floor point not offset: 6 of 7, failing the NEE mean, 0.1314 against 0.132 (see the range under finding 1).
+  The plate pixel failed only for "no shadow ray" and for the magenta frame; every other variant left it 0.
+- Streams with the plate (v140s/, streams_plate.out): 21 frames of PixelRng (0 to 20) and 10 seeds of Lesson 136's
+  generator, plus the reference rounded to the nearest, down and up; the right shader and the one without a shadow ray:
+    right:    31 streams: pixel (254, 126) red 0 to 0; 7 of 7 every time; NEE half mean 0.1343 to 0.1346
+       rounded down: pixel 0, NEE mean 0.1325, BRDF mean 0.1353, 7 of 7
+       rounded near: pixel 0, NEE mean 0.1345, BRDF mean 0.1368, 7 of 7
+       rounded up:   pixel 0, NEE mean 0.1364, BRDF mean 0.1369, 7 of 7
+    noshadow: 31 streams: pixel (254, 126) red 8 to 11, mean 9.87, sd 0.87; 6 of 7 every time
+       rounded down 9, near 9, up 10
+  rc 0 and 0 validation errors in every run.
+- The measurements, re-read: make.out 1-87, streams.out 208-212 and 228-235, every variants.out range the rules cite;
+  sim step-0/7/8/9.txt against every @checks and @seen note. The arithmetic, again: 0.3183 / d^4 gives 0.318 at the
+  centre and 0.2515 at the lamp's corner (d^2 = 1.125); 128 x 128 x 50 = 819,200 rays; the plan's 1,048,576.
+
+Findings
+
+1. [G] No check fails without the shadow ray, and a plate out of the cameras' view makes one (rule T; brief item 5c),
+   measured.
+   Where: Steps 2, 5, 7, 8 (@checks note), 9 (job and the shadow-ray rule); README "What the checks cannot see";
+   expected.spec.
+   What: Step 9 teaches the shadow ray, and today "no shadow ray" passes 6 of 6. Any occluder that can shadow the
+   visible floor lies over x and z from -1 to 1, between the floor and the lamp. Camera rays go straight down from
+   y = 0.5, so one placed above 0.5 is never seen, as Lesson 120's blocker was not. Above 0.5 its partial shadow on the
+   floor is about 0.5 or more across, so the half's mean always moves. A plate whose full shadow falls in the corner
+   opposite pixel (130, 2) moves it least (scan above).
+   The proposal, measured above:
+   - main.cpp: the floor's bottom level gets a plate of two more triangles at y = 0.51, x and z from 0.34 to 0.62
+     (vertices (0.34, 0.51, 0.34), (0.62, 0.51, 0.34), (0.62, 0.51, 0.62), (0.34, 0.51, 0.62), indices 4 5 6 and
+     4 6 7; 8 vertices, 4 triangles). It has custom index 0, so the shader's Trace takes it for the floor, and nothing
+     in the shader changes. No camera ray meets it, since they start at 0.5 and go down.
+   - expected.spec, a new check:
+       pixel 254 126 rgb 0 0 0 tol 3
+       title In the plate's full shadow, the floor is black
+       why From (0.98, 0, 0.98) every line to the lamp passes through the plate, which no camera ray sees: next event estimation must find it with its shadow ray, and count nothing.
+       hint About 10: the shadow ray is not traced, or its answer is not used; the lamp is counted wherever it is.
+     tol 3 is the measured gap: right 0 always, since every shadow ray is blocked and an estimate of 0 stores 0 on any
+     rounding; the mistake 8 to 11 (mean 9.87, sd 0.87; 7.9 sd above 3).
+   - expected.spec, the NEE half's mean: the plate brings it to 0.1345 (exact), measured 0.1343 to 0.1346 over 31
+     streams, 0.1325 rounded down and 0.1364 rounded up. The present range, 0.132 to 0.141, would leave a rounding-down
+     GPU 0.0005. Move it to 0.130 to 0.139: then 0.0025 and 0.0026 to spare. The mistakes it is for stay outside: to
+     the lamp 0.1227, cos' 0.1616, twice 0.2667, area 0.5311. The floor point not offset (0.1314) then passes as it
+     does today, and the page already says that one is checked only by reading.
+   - The why of that check ("0.1363") becomes 0.1345, and the spread check's why ("0.064 in the exact values alone")
+     becomes 0.067. The NEE spread measured 0.0671, inside 0.055 to 0.075; the BRDF half's checks are unchanged in
+     outcome (mean 0.1353 to 0.1369, spread 0.1912).
+   - The page: Step 1's "every pixel's exact value is known" holds for every pixel outside the plate's partial shadow,
+     the two checked pixels among them; inside it, the exact values need the visibility, as my quadrature computes
+     them. measure140.cpp sums over the lamp already, and adds the plate test in that loop. Steps 3 and 5's 0.1363,
+     the RMS errors and the spread follow from a re-run. Step 7 gains the plate's rule. Step 9's shadow-ray rule and
+     the README's "No shadow ray" item become a failure row: "stage 5, 6 of 7: (254, 126) about 10 | no shadow ray". The
+     @checks note of Step 8 ("No check can, in this scene") changes. Lesson 146 cites only that the shadow ray stops
+     short (still true). No later lesson starts from this app: Lesson 141 starts from Lesson 135's (grep of lesson.md
+     and apps/*/README.md for lesson140).
+   - A detail: shadow rays to the plate's middle cross its shared diagonal. The specification only says
+     implementations "should" not miss at a shared edge (raytraversal.adoc 247-248). The floor's own diagonal already
+     relies on that for the camera rays at x = z, among them pixel (192, 64), so this adds no new kind of risk. A single
+     triangle covering the plate's square, (0.34, 0.51, 0.34), (0.90, 0.51, 0.34), (0.34, 0.51, 0.90), would avoid it.
+     That one is not measured.
+
+2. [E] The reason given for leaving the shadow ray unchecked overstates the cost.
+   Where: Step 5, "No shadow ray": "A scene with something in the way would show it, but it would no longer have the
+   exact values Steps 1 to 3 compare with"; D_NOTES' "Tried (c) ... in thought only".
+   What: with the plate of finding 1, the exact values the pixel checks compare with are unchanged: 74.93 and 10.30 of
+   255, computed with the plate. What changes is the half's average and spread, by 1.3% and 3.4%, and the exact value
+   of the 1,198 pixels in the partial shadow. Brief item D asks for the change to be measured, not reasoned about.
+   Fix: if finding 1 is taken, the paragraph goes. If not, say what was measured: "an occluder above the cameras'
+   start would show it (measured: a plate at y = 0.51 blacks out (254, 126), and without a shadow ray that pixel is 8
+   to 11), at the cost of the half's exact mean and spread".
+
+3. [E] The stage-3 title claims more than its check can test (the writer's note; requested wording).
+   `requires OpRayQueryInitializeKHR`, "Shadow rays are traced", passes at Step 8 with no shadow ray (the camera ray's
+   and the bounces' queries meet it; sim step 8 lists it passing). Exact rewording:
+     title The shader traces with a ray query
+     why Next event estimation asks whether the chosen point on the lamp can see the floor: a ray query from the floor towards it. This check sees only that a ray query is started; the camera ray's and the bounces' meet it too.
+     hint No ray query at all: a camera ray finds the floor point, the bounces and the shadow rays start from it.
+   With finding 1, add to the why: "The check of pixel (254, 126) is the one that sees the shadow ray." The title is
+   quoted in Step 8's @checks note: change it there and re-run appsim. Lesson 132's spec and README carry a similar
+   title: not mine, for the maintainer.
+
+4. [S] Step 9's job: "the right half's four checks are the ones that fail without it". That is true of Step 8's state,
+   where the half is black. With BRDF sampling in that half instead, three fail and its mean passes (variants.out
+   244-286), since both ways are unbiased. Fix: "...fail without it; done by BRDF sampling instead, three fail and its
+   mean, unbiased either way, passes (Step 5)".
+
+Checked and true (no finding): the move (course apps/lesson140 holds README.md and expected.spec only; answer/ without
+markers equals reference_apps/lesson140); the order of the instances and its measurement (variants.out 317-405); the
+README's 9 failure rows; Step 3's stream figures (6.2 and 6.1 sd; more than 4.5 steps); Step 7's ray counts; the
+Windows sentence; no include list, no @write or @why, no "copy" of a shader.

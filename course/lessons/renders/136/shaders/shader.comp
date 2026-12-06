@@ -1,0 +1,56 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 136, Monte Carlo estimation. Lesson 135's floor and sky, albedo 0.5: every pixel's exact value is
+// (0.5 / pi) x integral of cos^2 over the hemisphere = 1/3. Estimated with uniform directions, one sample is
+// 2 x 0.5 x cos^2(theta) = cos^2(theta), with cos(theta) uniform in [0, 1): mean 1/3, standard deviation
+// sqrt(1/5 - 1/9) = 0.298. Four bands, left to right, average 4, 16, 64 and 256 samples: the same answer,
+// with the noise halving at each band: 0.298 / sqrt(N).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(push_constant) uniform PC { uint maxBounces; uint samples; } pc;   // samples: the first band's count
+
+const float kPi = 3.14159265358979;
+const float kAlbedo = 0.5;
+
+uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
+float Random(inout uint state) { state = Hash(state); return float(state >> 8) * (1.0 / 16777216.0); }
+
+vec3 OffsetRayOrigin(vec3 p, vec3 n) {
+  ivec3 of = ivec3(256.0 * n);
+  vec3 pi = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y, p.z < 0.0 ? -of.z : of.z));
+  return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : pi.x,
+              abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : pi.y,
+              abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : pi.z);
+}
+float Sky(vec3 w) { return max(w.y, 0.0); }
+vec3 UniformDirection(inout uint state) {
+  const float c = Random(state), s = sqrt(max(0.0, 1.0 - c * c)), phi = 2.0 * kPi * Random(state);
+  return vec3(cos(phi) * s, c, sin(phi) * s);
+}
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const uint band = uint(px.x) / uint(size.x / 4);                 // 0 to 3
+  const uint samples = pc.samples << (2u * band);                  // 4, 16, 64, 256: four times each band
+  const vec3 eye = vec3((float(px.x) + 0.5) / float(size.x) * 4.0 - 2.0, 2.0, (float(px.y) + 0.5) / float(size.y) * 2.0 - 1.0);
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, eye, 0.0, vec3(0, -1, 0), 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) { imageStore(frame, px, vec4(1, 0, 1, 1)); return; }
+  const vec3 hitPoint = OffsetRayOrigin(eye + vec3(0, -1, 0) * rayQueryGetIntersectionTEXT(q, true), vec3(0, 1, 0));
+  // Every pixel its own random numbers: its position is in the seed. Leave it out and every pixel is identical.
+  // Never 0: Hash(0) is 0, and a state of 0 stays 0 for ever: pixel (0, 0) drew 0 every time. The constant keeps it off.
+  uint state = Hash(uint(px.x) * 9781u ^ uint(px.y) * 6271u ^ 0x9E3779B9u);
+  float sum = 0.0;
+  for (uint s = 0u; s < samples; ++s) {
+    const vec3 w = UniformDirection(state);
+    rayQueryEXT b;
+    rayQueryInitializeEXT(b, scene, gl_RayFlagsOpaqueEXT, 0xFF, hitPoint, 0.0, w, 100.0);
+    while (rayQueryProceedEXT(b)) {}
+    const float incoming = rayQueryGetIntersectionTypeEXT(b, true) == gl_RayQueryCommittedIntersectionNoneEXT ? Sky(w) : 0.0;
+    sum += (kAlbedo / kPi) * incoming * w.y / (1.0 / (2.0 * kPi));   // f x L_i x cos / pdf
+  }
+  imageStore(frame, px, vec4(vec3(sum / float(samples)), 1.0));   // the estimate: the average of the samples
+}

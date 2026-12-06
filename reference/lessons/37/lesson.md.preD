@@ -1,0 +1,1864 @@
+lesson: 37
+title: Frame pacing and resource rings
+emoji: 🔄
+kind: Engine
+time: about six hours, in three sittings: the warm-up, the reading and the ring (Steps 1 to 10, about an hour and a half); the framework's state, instance, GPU, device and targets (Steps 11 to 16); its command line, log, frames, capture and whole run, and the tests (Steps 17 to 22). Each of those is a good place to stop.
+
+# Warm-up
+
+One fixit from Lesson 36, about ten minutes. A colleague's screenshot works and the picture is right, yet the
+validation layer objects once: before you open a hint, say in which layout `EndFrame` expects the swapchain image.
+
+@fixit 36a
+
+# Before you start
+
+@outcome
+Why a renderer keeps several of everything a frame uses, and which ring each thing belongs to. Measured on the
+course's GPU: one buffer of per-frame data shared by two frames in flight, read wrong by 15 frames of 16, with the
+validation layer silent; a render target shared, [[moved]] the wrong way, reported, and [[moved]] the right way, or kept one
+per slot, clean; how long the CPU waits for its slot with one, two and three frames in flight. And, in a model with
+three images returned in turn (worked out, not measured), the render-finished semaphore of Lesson 36 kept per slot,
+reused too early from the third frame on. Then the framework every app from Lesson 56 on runs on: FRG's Framework
+module, which turns an app's three functions (`Setup`, `ExecuteIteration`, `Cleanup`) into a whole program, with a
+command line, a log file, a GPU and a device, a target to draw into, the frames, a picture of the frame asked for, and
+a summary of the run. Your FRG gains the 7 functions of `FrameRing`, the class that maps a frame to its slot (Steps 8
+to 10; their 7 tests run without a GPU), and the Framework module (Steps 11 to 21; 20 tests, 14 of which run small
+apps on your GPU).
+
+**Time:** about six hours, in three sittings: the warm-up, the reading and the ring (Steps 1 to 10); the framework's
+first six steps (11 to 16); its last five, and the tests (17 to 22).
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two frames at once {background}
+
+Lesson 36's frame loop keeps two frame slots, and the reason is this picture:
+
+@figure overlap
+
+With one slot, frame k + 1 cannot be recorded until frame k is drawn: its command buffer and fence are the ones frame
+k is still using. The CPU and the GPU take turns, and each waits while the other works. With two slots, the CPU
+records frame k + 1 into the other slot while the GPU draws frame k, and waits only for the frame that last used
+the slot it is about to take: frame k − 1. That frame is one full ring back, and finding it is this lesson's code.
+
+The price is that everything a frame writes or the GPU reads for it must exist once per slot, or each frame must wait
+for the one before with a barrier (Step 3), or two frames in flight use it at once. The next steps measure what that means for data, for a render target, and for the waits.
+
+## Step 2 · Per-frame data: once per slot {background}
+
+The simplest thing a frame has of its own is data the CPU writes for it: a camera matrix, the time, here just the
+frame's number. A frame loop with two slots and no swapchain, as a test or an offscreen renderer runs one: each frame
+waits for its slot's fence, writes its number into a host-visible buffer, and records some GPU work (clears of a
+1024 x 1024 image) and then a copy of the number into a result of its own. Once into one shared buffer, once into a
+buffer per slot:
+
+@terminal renders/make.out 10-15
+
+@figure shared_data
+
+With one buffer, 15 frames of 16 read the number of the frame after them: by the time the GPU ran frame k's copy,
+the CPU had already written k + 1 over it. Waiting for slot 1's fence before frame 1 says nothing about frame 0, which
+is in slot 0. With a buffer per slot, frame k + 2 writes the buffer frame k read only after slot k mod 2's fence, which
+frame k signalled when it was done: every frame read its own number. The same two runs with synchronization validation on:
+
+@terminal renders/make.out 46-53
+
+The race happened again, in 15 frames of 16 (which frame reads which number is a matter of timing, so another run or
+another machine need not give the same ones), and the layer, version 1.4.357, reported nothing. Synchronization
+validation checks the GPU's accesses against each other; a write by the CPU through mapped memory is not one of them.
+Nothing will catch this mistake but the picture, and only when the timing is unlucky. So the rule is kept by
+construction: anything the CPU writes for a frame is one per slot, picked by the slot number.
+
+The validation layer the loader finds in the environment these runs had (`make.sh` sets that environment itself, and
+prints this last):
+
+@terminal renders/make.out 54-55
+
+## Step 3 · A render target, shared or one per slot {background}
+
+An image every frame draws into, before the swapchain image (a shadow map, an offscreen colour target), is used by
+the GPU, not the CPU, so the layer can see it. Eight frames with two slots, each clearing the target in one rendering
+after a barrier into `COLOR_ATTACHMENT_OPTIMAL`, three ways. A run stops at the first `EndFrame` that fails, as Lesson
+36's runs do (Lesson 36, Step 5):
+
+@terminal renders/make.out 16-25
+
+@figure target
+
+Shared and [[moved]] from `UNDEFINED` each frame, the second frame's layout change, the barrier's write to the image,
+was found writing after the first frame's rendering stored its colour (the attachment's storeOp, at
+`vkCmdEndRendering`), a write after a write (the layer, version 1.4.357, in its own words above, the image's handle left
+out): `TransitionImage`'s row for `UNDEFINED` names no stage to wait for (Lesson 26, Step 3), so nothing earlier
+reaches it. Shared and [[moved]] from the layout it is really in, `COLOR_ATTACHMENT_OPTIMAL`, the barrier's
+source half is the last drawing, so the second frame waits for the first: clean. One target per slot, [[moved]] from
+`UNDEFINED` each frame, is clean too: frame 2 reuses frame 0's target only after slot 0's fence, and the layer counts
+the fence wait as ordering them. This keeps Lesson 26's promise, Step 4: an image used again is [[moved]] from the layout
+it is really in, or kept in a ring the fences order. Lesson 36's depth image is the first of the three ways, shared and [[moved]] from
+`UNDEFINED`, made safe by setting the barrier's source half by hand to the depth writes of the frame before (Lesson
+36, Step 6): it is cleared every frame, and one depth image is enough.
+
+## Step 4 · How long the CPU waits {background}
+
+Fences make each slot safe; the question left is how many slots. The CPU the course runs on, and its GPU:
+
+@terminal renders/make.out 26-27
+
+The GPU here is a program on the same two threads as the CPU's own work, so the CPU and the GPU are never fully
+independent, and every time below varies from run to run. The second line above is the machine's load average as the
+timings began, 1.2 to 1.6 on its two hardware threads: not idle, not crowded. First the frame loop with no swapchain:
+each frame's CPU work is a busy loop of 8 ms and its GPU work 12 clears, so the CPU is the slower; three runs of 30
+frames each:
+
+@terminal renders/make.out 34-39
+
+The waits count every frame but the first in its slot, whose fence starts signalled. One slot: the CPU waited 3.1 to
+3.4 ms a frame for the frame before it to be drawn, and a frame took 11.1 to 11.7 ms: the CPU's work and the GPU's one
+after the other. Two slots: no wait (0.0 ms), and 8.2 to 8.3 ms a frame, about the CPU's 8 ms alone, because the GPU
+draws while the CPU works. Three slots: no wait either, and hardly faster, 8.1 to 8.2 ms: the CPU was already the only
+thing a frame waited for. Then the GPU slower: 2 ms of CPU work and 40 clears:
+
+@terminal renders/make.out 40-45
+
+Now the CPU waits long with any number of slots: 8.8 to 9.4 ms a frame with one, 8.2 to 8.5 ms with two, 6.5 to 7.5
+ms with three. A frame took 10.9 to 11.5 ms with one slot, 10.3 to 10.6 ms with two and 8.7 to 9.6 ms with three. In
+this run the second slot gained little and the third more: the times of a GPU that shares the CPU's two threads do not
+simply add up, and they vary from run to run (why, this lesson did not measure). Once the GPU is the slower, no number
+of slots makes a frame faster than the GPU's own work; what each slot more surely does is let the CPU run one more
+frame ahead, so what is on the screen is one frame older. That is why two is the usual choice, and why the time spent
+waiting is worth recording (Step 10): with two slots or more, a mean that is small beside the frame (0.0 ms, beside
+frames of 8.2 to 8.3 ms, above) says the CPU is the slower and more slots would not help; a large one (8.2 to 8.5 ms,
+beside 10.3 to 10.6) says the GPU is.
+
+Through the swapchain on the headless surface, the same 8 ms and 12 clears:
+
+@terminal renders/make.out 28-33
+
+Here `BeginFrame` waited a mean of 0.0 ms (the worst 0.0 ms too) with any number of slots, and `EndFrame` took a mean
+of 3.6 to 3.7 ms: the waiting went into `EndFrame`. A frame took 11.7 ms with one, two or three slots, about the CPU's
+8 ms and `EndFrame`'s 3.7 one after the other. The present seems to wait for the frame's drawing on this surface,
+so the frames hardly overlap. That is inferred from the times; no fence was read after `EndFrame`. So the swapchain's own frames cannot show what the loop above shows. On a real window the
+present need not wait like this; not measured here.
+
+The framework you write in Steps 11 to 21 runs its frames with one frame in flight by default, as the one-slot runs
+above do, the slower, on purpose; an app that wants the speed of more asks for them. Step 19 says why, and how.
+
+## Step 5 · Two counts, two rings {background}
+
+A frame slot and a swapchain image are two different rings, and they are rarely the same size: 2 slots are the
+program's choice, the image count the swapchain's (4 on the course's surface, Lesson 36):
+
+@figure rings
+
+Everything kept per slot in this lesson belongs to the slots: it is free again when the slot's fence is signalled. The
+render-finished semaphore of Lesson 36 belongs to the images, because it is free again only when its image comes back
+(Lesson 36, Step 4). Lesson 36 could not show what goes wrong when it is kept per slot: on the headless surface every
+acquire returned image 0. So here is that case worked out frame by frame, by a short program rather than the GPU: 2
+slots, and 3 images assumed to come back in turn, 0, 1, 2, 0, ...:
+
+@terminal renders/make.out 1-9
+
+From frame 2 on, every frame signals its slot's semaphore while the present that last waited on it is not known to
+have finished: frame 2 signals semaphore 0, last presented with image 0 at frame 0, and image 0 has not come back
+since. With a semaphore per image, frame 2 signals image 2's, which nothing has used yet, and frame 3 image 0's, after
+image 0 has come back at frame 3's own acquire. This is a model, not a measurement: a real presentation engine chooses
+its own order. The Vulkan guide says the validation layer reports this mistake "Since Vulkan SDK 1.4.313", an SDK
+version (Lesson 36, Step 4). On the course's headless surface every acquire returned image 0 (Lesson 36, Step 4), so
+the case above never came up there, and no report of it was seen here.
+
+## Step 6 · The first frames, and a counter that lasts {background}
+
+At the start no slot has been used. Frame 0 and frame 1, with two slots, have no earlier frame in their slot, and a
+fence that no submit will signal would be waited on for ever. Lesson 36's frame slots make their fences signalled (`FenceDesc::signalled`,
+Lesson 15, Step 12), so the first wait returns at once; `FrameRing` still says which frames are first in their slot, so that a loop
+whose fences start unsignalled can skip the wait.
+
+The frame number counts up for the program's whole life. At 60 frames a second, a 32-bit counter wraps to 0 after
+2^32 frames, 2^32 / 60 seconds, about 828 days; `FrameRing` takes it as 64 bits, and one test uses frame
+5,000,000,002, above 2^32, so that a later narrowing fails.
+
+# Part 2 · Where the code goes, and what it runs
+
+## Step 7 · Five files, and an app {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/include/Presentation/FrameRing.hpp` | the ring's 7 functions' definitions, below the class, at `YOUR IMPLEMENTATION GOES HERE` | 8 to 10 |
+| `frg/src/Framework/Steps.cpp` (new) | `RunSteps` | 11 |
+| `frg/src/Framework/Frame.cpp` (new) | the frame's two functions | 12 |
+| `frg/src/Framework/App.cpp` (new) | the app's state and what it lends, and `CreateDevice` with its six steps | 13 to 16 |
+| `frg/src/Framework/Run.cpp` (new) | a class of its own, `AppRunner`, for the command line, the output, the frames, the capture and a whole run; and `RunApp` | 17 to 21 |
+
+`FrameRing` is `constexpr`: its functions can run while the program is compiled, which the course's own checks use
+(`TestCraft.cpp` asks for `FrameRing{2u}.Slots()` in a `static_assert`). A `constexpr` function's body must be seen
+wherever it is called, so, like `UniqueHandle`'s (Lesson 01), the definitions go in the header: each written outside
+the class as `constexpr uint32_t FrameRing::SlotFor(uint64_t frame) const noexcept { ... }`. The constructor and
+`Slots()` are given.
+
+The Framework module's three headers are given, and declare everything Steps 11 to 21 write: `Framework/Steps.hpp`
+(`Step` and `RunSteps`), `Framework/App.hpp` (`App`, `Frame`, `TargetImage`, the standard options, and the `State` the
+framework keeps for an app) and `Framework/Run.hpp` (`RunApp`, and the one-line `Run` that an app's `main.cpp` calls).
+Each `.cpp` starts with `#include "Pch.hpp"` (given, in `frg/src/Framework/`), and puts its definitions inside
+`namespace FRG::Framework { ... }`, with a `using namespace` line above it for each other module it names
+(`frg/src/README.md`).
+
+**What the framework is for.** From Lesson 56 on, every app in the course is a class derived from your `App`, and runs
+on the framework you write here. An app says what it needs and what it does each frame; the framework does the rest:
+the command line, the log file, the GPU and the device, the window or the offscreen target, the frames, the captures
+and the run's summary. Its header puts the rule it keeps this way: "it takes the ceremony, never the topic". What an
+app draws, dispatches or measures, and every barrier's stages, stay in the app. Here is a whole app, in the three
+files every app's Source folder holds. It clears its target to one colour each frame. It was built against the
+course's reference framework, whose Framework code is this lesson's answer, and run on this machine; every output
+below is from those runs. `main.cpp`:
+
+@terminal renders/app/Source/main.cpp
+
+`Clear.hpp`, the class:
+
+@terminal renders/app/Source/Clear.hpp
+
+`Clear.cpp`: the constructor, `Setup` and `ExecuteIteration` (`Cleanup` is left out: `App`'s own returns success):
+
+@terminal renders/app/Source/Clear.cpp
+
+`main.cpp` is one line: `Run<Apps::Clear>` makes the app and runs it (Step 21). The constructor names the app (the
+log's category, and the names of its files) and declares its own options, `--colour`, `--fail_at` and `--wrong_layout`,
+beside the standard ones every app has (Step 17). `Setup` makes what every frame uses; here that is only the device,
+through `CreateDevice` (Steps 13 to 16), as a list of named steps (`RunSteps`, Step 11). `ExecuteIteration` records
+one frame into the frame's command buffer and submits it, once (Step 12).
+
+The app's own member functions log with `LogInfo() << LogCategory() << ...`. They write nothing to get the category.
+`LogCategory()` is `App`'s, given in `Framework/App.hpp`, and returns the app's name. `LogCategory("Other")` names
+another, as in any engine class. An app never sees the engine's category macros ([Lesson 05](lesson:5#step-5), Step 5),
+so this is how it gets one.
+
+One contract holds between every frame and the framework: the target starts each frame in `UNDEFINED`, its contents
+not kept, and the app must leave it in `Target().FinalLayout()`. That is `TRANSFER_SRC_OPTIMAL` offscreen, where the
+capture copies it from, and `PRESENT_SRC_KHR` with a window, where presenting needs it. Which layouts the app goes
+through in between, and the barriers' stages, are the app's.
+
+What one run does, in order, and which step writes each part:
+
+@figure run_order
+
+A run of three frames, offscreen, as the console shows it:
+
+@terminal renders/app.out 3-20
+
+Each line is one log record: the time, the level, the category, the message, and the file and line that logged it,
+here `refimpl.cpp`, the reference framework's one file; yours name your own files. In order: the parser's record of
+every option's value (Lesson 10's `Arguments`), the command line as it was typed, the instance, `CreateDevice`'s six
+steps with their times (the device's and the memory allocator's own lines among them), the line that says what the app runs on, `Setup`'s own two steps, the capture of the last
+frame, and the last line, "Finished". The same lines are in the log file. What the run left in its output folder, and
+the summary of the run:
+
+@terminal renders/app.out 22-38
+
+With `--window` the framework opens a window through GLFW, when the build has GLFW. This machine has no display, so a
+window cannot be opened here: Step 14 shows what `--window` does on it. The window path after the window, the
+swapchain, the acquire, the present, runs here on a surface with no screen instead (`--headless_surface`, Step 14),
+and that is how the tests check it.
+
+Run `TestEngine.bat 37` (Linux: `./TestEngine.sh 37`) before writing anything (output from Linux; MSVC prints the
+parameter types in its own words, not run here). Each test but two waits for a function not written yet; the two,
+`CaptureToRgba8`'s and the capture names', test code that is given (`Framework/Capture.hpp` and `Framework/App.hpp`),
+so they pass already. The list at the end names every function the lesson's tests need, by the file it goes in:
+
+@terminal sim/step-0.txt 58-101
+
+One line of that list is wrong: `Frame::Submit` goes in `Frame.cpp` (Step 12), not `src/Core/Result.cpp`. The list
+finds a member's file from the header that defines a class of its class's name, and Lesson 10's `Error`, in
+`Core/Result.hpp`, holds a struct named `Frame` too (its frames, `Context`), which it reads first. `Frame`'s other
+function, `SetViewportAndScissor`, is not listed: no test calls it.
+
+In the rules of Steps 8 to 21, "the mutation run" is the maintainer's run of deliberate mistakes: each mistake made
+alone, in a copy of the reference framework, and this lesson's tests run against it. Which tests caught each one is in
+`renders/mutations.out`. The whole test output of each run whose words a rule quotes is in `renders/keep/`, one file a
+mistake, named after it.
+
+# Part 3 · Build it: the ring
+
+## Step 8 · The slot {quick} `constexpr uint32_t SlotFor(uint64_t frame) const noexcept;`
+
+@job
+Given a frame number, which counts up for the program's whole life, return the slot that frame uses: a number from 0
+to `Slots()` − 1. `SlotFor` cannot fail, and every per-frame thing (a command buffer, a fence, a buffer of data) takes
+its index from it. Its definition goes in `FrameRing.hpp`, below the class, at `YOUR IMPLEMENTATION GOES HERE`
+(Step 7).
+
+@idea
+1. **Round and round.** The slots are taken in turn: with two, frames 0, 1, 2, 3 take slots 0, 1, 0, 1. That is the
+   remainder of the frame number divided by the slot count, the member `slots_` (the constructor's, never below 1, so
+   the division is always defined). Taken in turn, the last frame to use a slot before frame k is the one a full ring
+   back (Step 1), which Step 9 relies on.
+2. **64 bits in, 32 out.** The frame is 64 bits for the reason in Step 6, the slot 32. The remainder is below the slot
+   count, itself a `uint32_t`, so narrowing the remainder loses nothing. Narrowing the frame first would cut a frame
+   number above 2^32 before the division.
+3. **The one place frame becomes slot.** Step 2's command buffers, fences and data all ask `SlotFor` for their index,
+   so they cannot disagree (the header: "This is the only place the mapping lives"). Step 3's targets take the
+   swapchain's `frameIndex`, which Lesson 36's `EndFrame` counts the same way.
+
+@figure slot_for
+
+@plan
+1. In `FrameRing.hpp`, below the class, where the comment says YOUR IMPLEMENTATION GOES HERE: the definition of
+   `SlotFor`, written
+   outside the class, so it repeats `constexpr`, `const` and `noexcept`, and names the class.
+2. Return the remainder of the frame divided by `slots_`, narrowed to `uint32_t` after the division.
+
+@rules
+frame k takes slot k mod the slot count | the header's What must hold: the frame modulo `Slots()`. The test asks for frames 0 to 3 with two slots, and 0, 2, 3 and 7 with three (slots 0, 2, 0, 1).
+the count is `slots_`, never a number written down | the count is the caller's; the three-slot test fails where a 2 is written down in `SlotFor`, and the first-frames test where one is written in `IsFirstUseOfSlot` (Step 9).
+the cast to `uint32_t` comes after the modulo | the long-run test asks three slots for frame 5,000,000,002 and expects 5,000,000,002 mod 3, which is 1; cut to 32 bits first, the frame is 705,032,706, whose remainder is 0. That test passes only from Step 9, since it asks `FrameToWaitFor` too: if it alone fails there, look at this cast first.
+
+@checks
+
+@hint
+The `%` operator, on the frame and the member `slots_`, and a `static_cast<uint32_t>` around the whole remainder. The
+definition is written outside the class, so it repeats `constexpr` and `const noexcept` and names the class:
+`constexpr uint32_t FrameRing::SlotFor(uint64_t frame) const noexcept { ... }`.
+
+@pseudo
+SlotFor(frame):
+    return (frame mod slots_), then narrowed to 32 bits
+
+@mine
+
+@seen Four: the slots cycle, with two and with three; and the capture formats and names, given, which passed before you wrote anything.
+
+## Step 9 · What to wait for {think} `constexpr bool IsFirstUseOfSlot(uint64_t frame) const noexcept;   constexpr uint64_t FrameToWaitFor(uint64_t frame, bool& hasPrevious) const noexcept;`
+
+@job
+Before a frame reuses its slot, the CPU must know the GPU has finished with that slot. `FrameToWaitFor` names the frame
+whose fence says so, and sets `hasPrevious` to say whether there is such a frame at all. `IsFirstUseOfSlot` answers
+the question underneath: is this frame the first ever to take its slot, so that there is nothing to wait for (Step 6)?
+Neither can fail: "nothing to wait for" is an answer, given through `hasPrevious`.
+
+@idea
+1. **One full ring back.** Frame k takes the slot that the frame one slot count earlier took last (Step 1): that
+   frame's fence is the one that says the slot is free.
+2. **The first frames have none.** The frames below the slot count each open a slot (Step 6), so there is no frame
+   before them in it. `IsFirstUseOfSlot` is that one comparison, and `FrameToWaitFor` asks it, so that the two can
+   never disagree about which frames come first. One slot needs no special case: every frame but frame 0 then waits
+   for the one before it.
+3. **"None" is said by the `bool`.** 0 is a real frame, so no number returned can mean "none". `hasPrevious` says it,
+   written on every call, true or false, and the number returned with false is only a filler, 0.
+4. **Subtract only when there is a frame to subtract to.** An unsigned `frame - slots_` below zero wraps round to a
+   number near 2^64. The figure is that decision.
+
+@figure wait_for
+
+@plan
+1. `IsFirstUseOfSlot`: return whether the frame is below `slots_`.
+2. `FrameToWaitFor`: set `hasPrevious` to the opposite of what `IsFirstUseOfSlot` says of the frame. When it is true,
+   return the frame minus `slots_`; when it is false, return `0u`.
+
+@rules
+a frame is the first in its slot when it is below the slot count | the header's What must hold: true exactly for a frame below the slot count. The test asks for frames 0, 1 and 2 with two slots (first, first, not), frame 2 with three (first) and frame 1 with one (not): a 2 written in place of `slots_` fails it.
+with a frame before it: `hasPrevious` true, and the frame is the frame minus the slot count | the header's What must hold. Frame k takes the slot that the frame one slot count earlier last took (Step 1), so that is the frame whose fence must be signalled. The test expects frame 2 for frame 4 with two slots, and `hasPrevious` true.
+with none: `hasPrevious` false, and the number returned is 0 | the header: `hasPrevious` is "Set false when this frame is the first to use its slot, in which case the return value is 0, and names no frame". 0 is a real frame, so no frame number can mean "none": `hasPrevious` says it, and the 0 returned then is only a filler. Read as a frame, it would make frame 1 wait for frame 0, which shares no slot with it. The test asks for frame 1, with two slots, and expects 0 and `hasPrevious` false.
+`hasPrevious` is written on every call, true or false | it is an output: a value left from an earlier call must never survive, so both true and false are written. The two-slot test asks for frame 4 (true) and then frame 1 with the same `bool`, and expects false; the one-slot test sets it to false before asking for frame 1, and expects true.
+the subtraction only when there is a frame before | `frame - slots_` for a frame below `slots_` would wrap round to a number near 2^64. The header asks for 0 then, a filler that names no frame; the reason is the caller who forgets `hasPrevious`: with a filler of 0 they wait for a frame that exists, not for one about 2^64 frames away. The test's frame 1, with two slots, is such a frame: subtracted every time, it comes out 18,446,744,073,709,551,615, 2^64 − 1, where the test expects 0.
+no special case for one slot | the header: "one slot included: it needs no special case". With one slot, every frame waits for the one before it: the general rule gives frame 4 for frame 5, and frame 0 for frame 1, with `hasPrevious` true; the one-slot test checks both. Correct, and slow (Step 4).
+the frame stays 64 bits | the long-run test asks three slots what frame 5,000,000,002 waits for, and expects 5,000,000,002 − 3 (Step 6). The same test checks `SlotFor`'s cast (Step 8), so when it alone fails, look there too.
+
+@checks
+
+@hint
+Each is one comparison or one choice. `FrameToWaitFor` can ask `IsFirstUseOfSlot`, so that the two can never disagree
+about which frames come first. `hasPrevious` is a reference: assign to it, and the caller reads it afterwards. The
+conditional operator `? :` chooses between `frame - slots_` and 0, and evaluates only the one it chooses.
+
+@pseudo
+IsFirstUseOfSlot(frame):
+    return frame < slots_
+
+FrameToWaitFor(frame, hasPrevious):
+    hasPrevious = not IsFirstUseOfSlot(frame)
+    if hasPrevious: return frame - slots_
+    otherwise:      return 0        (a filler: nothing to wait for)
+
+@mine
+
+@seen Eight: the first frames, the frame to wait for, one slot, the long run, and the capture formats and names.
+
+## Step 10 · The waits, recorded {quick} `constexpr void RecordWait(uint64_t nanoseconds) noexcept;   constexpr uint64_t MeanWaitNs() const noexcept;   constexpr uint64_t WorstWaitNs() const noexcept;   constexpr uint32_t WaitSamples() const noexcept;`
+
+@job
+The caller times each wait for a slot's fence and hands the time, in nanoseconds, to `RecordWait`. The ring keeps three
+numbers from those times: how many there were, their total, and the longest. `MeanWaitNs`, `WorstWaitNs` and
+`WaitSamples` report the mean, the longest and the count; before any wait is recorded, each is 0.
+
+@idea
+1. **Keep the parts of the mean.** A mean is a total over a count, so keep those two, and divide only when asked. The
+   mean says which side is the slower (Step 4).
+2. **Keep the longest apart.** A single long stall, the hitch someone reports, disappears in a mean over hundreds of
+   frames: the longest wait is kept as its own number.
+3. **No samples, no division.** The mean asked for before anything was recorded has a count of 0, and dividing by 0 is
+   undefined: the answer then is 0.
+4. **The caller times it.** `FrameRing` holds no clock, so it stays a few plain integers that a `static_assert` can
+   use. Step 4's program timed each fence wait (through the swapchain, each `BeginFrame`) with
+   `std::chrono::steady_clock` and passed the nanoseconds in. The total is 64 bits: a run of hours adds up more
+   nanoseconds than 32 bits hold (about 4.3 seconds' worth).
+
+@figure waits
+
+@plan
+1. `RecordWait`: add the nanoseconds to `totalWaitNs_`, add one to `waitSamples_`, and when they are more than
+   `worstWaitNs_`, keep them there.
+2. `MeanWaitNs`: `0u` when `waitSamples_` is 0; otherwise `totalWaitNs_` divided by `waitSamples_`.
+3. `WorstWaitNs` and `WaitSamples`: return the member each names.
+
+@rules
+`RecordWait` adds the time to the total, counts one more, and keeps the larger of the old worst and this time | the header's What must hold: "Each wait adds to the total and to the count, and becomes the largest seen if it is larger". The test records 1, 3 and 200 microseconds (1000, 3000 and 200000 ns) and expects 3 samples, a mean of 68000 and a worst of 200000. The longest is also the last there, so keeping the last wait rather than the larger passes the test: "the larger" is checked only by reading it.
+the mean is the total divided by the count | (1000 + 3000 + 200000) / 3 = 68000, the number the test compares.
+with no samples, the mean is 0, not a division | the header: "or 0 when none". Dividing by a count of 0 is undefined; the test asks for the mean, the worst and the count before any wait, and expects 0 from each.
+`WorstWaitNs` and `WaitSamples` return what was kept | the test reads both back.
+
+@checks
+
+@hint
+The three members are declared already, each starting at 0: `totalWaitNs_`, `worstWaitNs_` and `waitSamples_`.
+`RecordWait` is the one function of the four that is not `const`: it changes them. A `constexpr` function may hold an
+`if` and a conditional operator like any other.
+
+@pseudo
+RecordWait(ns):
+    totalWaitNs_ += ns
+    waitSamples_ += 1
+    if ns > worstWaitNs_: worstWaitNs_ = ns
+
+MeanWaitNs:  0 if waitSamples_ is 0, else totalWaitNs_ / waitSamples_
+WorstWaitNs: worstWaitNs_
+WaitSamples: waitSamples_
+
+@mine
+
+@seen Nine: all 7 of the ring's, and the capture formats and names.
+
+# Part 4 · Build it: the framework
+
+## Step 11 · Steps that stop at the first failure {think} `Core::Result<void> RunSteps(std::string_view what, std::initializer_list<Step> steps);`
+
+@job
+An app's `Setup` is a list of things to make, each needing the ones before it: a device, then a pipeline on it, then
+the buffers it reads. `RunSteps` runs such a list of named steps in order (a `Step`, given in `Framework/Steps.hpp`, is
+a name and a function that returns a `Result<void>`). It returns success when every step succeeded, or the first
+failure, after which no step runs. On the way it writes what a person reads when a run goes wrong: how long each step
+took, and which step failed and why, once, even when steps are made of steps. It goes in `Steps.cpp` (Step 7).
+
+@idea
+1. **Two facts per thread, kept between calls.** A step may itself call `RunSteps`: `CreateDevice`'s six steps run
+   inside the app's "device" step (Step 16). A failure deep inside comes back up through every `RunSteps` above it,
+   and only the first to see it, the innermost, may log it. So `RunSteps` keeps two `thread_local` variables of its
+   own, declared inside it: how deep in `RunSteps` this thread is, and whether the failure on its way up has been
+   logged. A `thread_local` inside a function is made once per thread and keeps its value between calls, as a
+   `static` one would; `thread_local` rather than `static`, because two threads running steps of their own must not
+   share them. The outermost call, at depth 0, clears the flag: a new run of steps starts with nothing logged.
+2. **Each step in turn, timed.** k counts from 1 and n is the list's size: the numbers a person reads, "step 2 of 3".
+   `std::chrono::steady_clock` times the step: a clock that only goes forward, unlike the wall clock, which can be set
+   back while a step runs.
+3. **A success: one line at Info.** `"<what>: step k of n, <name>: T ms"`, T to one decimal place, under the category
+   `"Steps"` (a `LogCategoryName`, [Lesson 05](lesson:5#step-14), Step 14).
+4. **A failure: logged once, then returned with the step's name.** The error comes out of the step's `Result` with
+   `GetError()` on the moved result ([Lesson 10](lesson:10#step-13), Step 13). If nothing has logged it yet: the line
+   `"<what> failed at step k of n, <name>: "` followed by the error's `ToString()` ([Lesson 10](lesson:10#step-15), Step
+   15: its code, its detail, and where it was found), at Error; then the flag is set. `Context` (the same step) adds
+   the frame `"<what>: <name>"` to the error, so that the error carries its whole path: "Scene: textures", then "Setup:
+   scene". The depth goes back down on this way out too, or the next outermost call would not be at depth 0, and would
+   not clear the flag.
+5. **All done: success.** The depth goes back down, and `Ok()` ([Lesson 10](lesson:10#step-35), Step 35) is returned.
+   An empty list succeeds at once: nothing in it failed.
+
+What the flag is not for: a step that logged its own failure (`Failed` does, [Lesson 10](lesson:10#step-35), Step 35:
+it logs once, where the failure is found) is logged again by `RunSteps`, with the step's name and place. Step 7's app
+run with `--fail_at 2`, whose second `Setup` step returns `Failed`, shows both lines, the first from `Failed`, under its
+category `Failed`, the second from `RunSteps`:
+
+@terminal renders/app.out 121-124
+
+And a failure two `RunSteps` deep, with `--window` on this machine, which has no display: `CreateDevice`'s first step
+fails inside `Setup`'s first step. The innermost `RunSteps` logs it; `Setup`'s does not log it again (there is no "Setup
+failed" line), and the run ends:
+
+@terminal renders/app.out 180-186
+
+@figure steps
+
+@plan
+1. In `Steps.cpp`, in an unnamed namespace: a helper that formats a `double` to one decimal place, with
+   `std::snprintf` and `"%.1f"`.
+2. In `RunSteps`, first two `thread_local` variables: the depth (an `int`, `0`) and the logged flag (a `bool`,
+   `false`). If the depth is `0`, clear the flag. Add one to the depth. Note the list's size.
+3. For each step, counting k from 1: note `std::chrono::steady_clock`'s time, call the step's function, and take the
+   time it took in milliseconds. (A step whose function is empty: my code treats it as a failure,
+   `ErrorCode::InvalidArgument`, "the step has nothing to run".)
+4. If the step failed: take its error out of the result. If the flag is not set, log the failure line of the rules at
+   Error under `"Steps"`, and set the flag. Take one from the depth, and return the error with the context the rules
+   give.
+5. Otherwise log the success line of the rules at Info under `"Steps"`, and go on.
+6. After the last step: take one from the depth, and return `Ok()`.
+
+@rules
+the steps run in the list's order, and none after the first that fails | the header: "returns success, or the first failure, after which no step runs". A later step may use what an earlier one made, so it must not run on what was never made. The first test runs three steps whose second fails, and expects the first two to have run, and not the third.
+each step that succeeds logs, at Info, under the category `"Steps"`, exactly `"<what>: step k of n, <name>: T ms"`, k counting from 1 | the header's What must hold. The first test reads the line of the first of three steps, which must begin "Setup: step 1 of 3, device: " and end " ms". It finds the lines by their category: under any other, it finds none.
+T has one decimal place | the header: "T to one decimal place". The test reads only the line's start and its end, " ms", so two decimals pass it: checked only by reading it.
+the first failure is logged at Error, under `"Steps"`, as `"<what> failed at step k of n, <name>: "` followed by the error's `ToString()` | the header. The first test expects the line to begin "Setup failed at step 2 of 3, geometry: NotSupported: geometry cannot". It finds the line by its category, not its level, so the level is checked only by reading it.
+a failure is logged once, by the innermost `RunSteps`; the outermost call clears the flag, and every way out gives the depth back | the header: "a RunSteps that receives a failure from a nested RunSteps does not log it again". The second test nests one `RunSteps` in another and counts the lines that say "failed at": exactly 1. A flag never cleared, or a depth not given back after a failure, leaves the flag set by the first test's failure, and nobody logs the second test's: the mutation run shows the second test failing for each.
+the error is returned with the frame `"<what>: <name>"` added (`Error::Context`) | the header. The first test expects one frame, "Setup: geometry"; the second expects two, the inner first: "Scene: textures", then "Setup: scene".
+an empty list succeeds | the header: "An empty list succeeds." The first test runs an empty list and expects success.
+
+@checks
+
+@hint
+The two variables are the function's first lines: `thread_local int depth = 0;`. A `Step`
+holds `name` and `run`; `step.run()` calls its function. Milliseconds as a `double`:
+`std::chrono::duration<double, std::milli>(end - start).count()`. The error comes out with
+`std::move(result).GetError()`, and goes back with `return std::move(error).Context(...)`. `steps.size()` is n.
+
+@pseudo
+if depth == 0: logged = false           (a new run of steps)
+depth += 1
+n = steps.size(); k = 0
+for each step:
+    k += 1
+    start = now(); result = step.run(); ms = the time since start
+    if result failed:
+        error = the error, out of result
+        if not logged:
+            log Error, "Steps": what + " failed at step " + k + " of "
+                + n + ", " + step.name + ": " + error.ToString()
+            logged = true
+        depth -= 1
+        return error, with the context  what + ": " + step.name
+    log Info, "Steps": what + ": step " + k + " of " + n + ", "
+        + step.name + ": " + ms (one decimal) + " ms"
+depth -= 1
+return Ok()
+
+@mine
+
+@seen Eleven: the ring's seven, both of `RunSteps`'s, and the capture formats and names.
+
+## Step 12 · The frame {quick} `void SetViewportAndScissor(VkCommandBuffer commandBuffer) const;   Core::Result<void> Submit(VkCommandBuffer commandBuffer);`
+
+@job
+A `Frame` is what the framework hands the app's `ExecuteIteration` each frame (declared in `Framework/App.hpp`, its
+accessors given): the frame's number, a command buffer, reset and not begun, the target image to draw into, the
+frame's fence, and, with a window, two semaphores. The app records, then gives the buffer back through `Submit`. Two
+functions are yours, in `Frame.cpp`. `SetViewportAndScissor` records a viewport and a scissor that cover the whole
+target, for an app that draws. `Submit` submits the app's ended command buffer to the graphics queue, once: waiting for
+the image (with a window), signalling that it is ready to present (with a window), and signalling the frame's fence. A
+second `Submit` in the same frame is refused with `InvalidArgument`, and submits nothing; a submission the queue
+refuses comes back as the queue's error.
+
+@idea
+1. **The whole target, in two commands.** `vkCmdSetViewport` sets where clip space lands, and the depth range;
+   `vkCmdSetScissor` the rectangle outside which nothing is written. Both come from the target's `Extent()`: x and y
+   0, its width and height, depths 0 to 1. A pipeline from [Lesson 21](lesson:21)'s builder takes both at draw time
+   (they are its default dynamic state, Lesson 21, Step 1), so an app that draws records them each frame.
+2. **Once a frame, because of the fence.** The fence is signalled by this frame's one submission, and the framework
+   waits on it before this slot is used again (Step 19): the next frame, with one slot. A second submission with the same fence, while the first has not
+   finished, breaks a rule of the specification: the fence "must not be associated with any other queue command that
+   has not yet completed execution" (VUID-vkQueueSubmit2-fence-04895). So the frame counts its submits, and refuses a
+   second before it reaches the queue. No submit at all is the other mistake; a call that never comes cannot refuse
+   it, so the framework counts after `ExecuteIteration` returns (Step 19).
+3. **The image and the present, only with a window.** With a swapchain, the image the frame draws into is the
+   presentation engine's until the acquire's semaphore is signalled ([Lesson 36](lesson:36#step-1), Step 1), so the
+   submit waits on it, and at every stage: the framework cannot know which of the app's commands touches the image
+   first. Presenting waits on the ready-to-present semaphore, which this submit signals. Without a window both
+   semaphores are null, and the submission lists no wait and no signal.
+4. **One `vkQueueSubmit2`.** The command buffer in a `VkCommandBufferSubmitInfo`, each semaphore in a
+   `VkSemaphoreSubmitInfo`, all in one `VkSubmitInfo2`, as [Lesson 15](lesson:15#step-16) submits (Step 16), to the
+   frame's queue with the frame's fence. `FRG_CHECK` ([Lesson 10](lesson:10#step-6), Step 6) returns the queue's
+   error if it refuses. The submit is counted only when `FRG_CHECK` lets it through. One failure is special, as in
+   [Lesson 15](lesson:15#step-16)'s `ImmediateSubmit` (Step 16): `ValidationFailed` means the layer objected but the
+   call went through, so the submission is on the queue and will signal the fence. It is not counted, and the frame
+   fails: Step 19 then ends the run, and Step 21 waits for the device before anything is destroyed.
+
+@figure frame_submit
+
+@plan
+1. In `Frame.cpp`, `SetViewportAndScissor`: from the target's `Extent()`, a `VkViewport` at 0, 0, the target's width
+   and height (as floats), depths `0.f` to `1.f`, and a `VkRect2D` at 0, 0 of the same extent. Record one of each,
+   at index `0u`, with `vkCmdSetViewport` and `vkCmdSetScissor`.
+2. `Submit`: if this frame has submitted already, return an `Error` of `ErrorCode::InvalidArgument` with the detail
+   the rules give, and nothing else.
+3. A `VkCommandBufferSubmitInfo` holding the command buffer. A `VkSemaphoreSubmitInfo` for the wait, holding the
+   acquired semaphore at `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT`; another for the signal, holding the ready-to-present
+   semaphore at the same stage.
+4. A `VkSubmitInfo2`: one wait when the acquired semaphore is not null, none otherwise; the one command buffer; one
+   signal when the ready-to-present semaphore is not null, none otherwise.
+5. `vkQueueSubmit2` on the frame's queue, with that submission and the frame's fence, under `FRG_CHECK`. Count the
+   submit, and return `Ok()`.
+
+@rules
+the viewport and the scissor cover the whole target: from 0, 0, the target's width and height, depths 0 to 1 | the header: "covering the whole target". No test draws, so none calls it: checked only by reading it. (Step 7's app clears, which needs neither.)
+a second `Submit` in a frame returns `InvalidArgument`, with the detail "Frame::Submit called twice in frame N: a frame submits once", and submits nothing | the header: once per frame; VUID-vkQueueSubmit2-fence-04895. The test "A frame submits exactly once" submits twice in every frame, and expects the second refused and the run to end with exit code 0: a second submission would reach the queue while the fence is in use, and the layer's error would fail the run (Step 21). The detail's words are checked only by reading them.
+with a window, the submit waits on the acquired semaphore, at every stage | the header: "waiting on AcquiredSemaphore (with a window) at every stage". The window-path test runs 4 frames on a headless surface (Step 14). Without the wait, the frame's commands change the image's layout while the presentation engine may still be reading it, and the layer, version 1.4.357, reports it at the first frame's submission: "vkQueueSubmit2(): pSubmits[0] performs a layout transition on presentable VkImage ..., but VkSemaphore ... signaled by image acquire operation was not waited on" (the mutation run's own output). Its error fails the run. Left as it is, that semaphore would also still be signalled when the next acquire is given it, which the specification forbids ("must be unsignaled", VUID-vkAcquireNextImageKHR-semaphore-01286), but the run fails before that.
+with a window, the submit signals the ready-to-present semaphore | the header. Presenting waits on it (Step 19): left unsignalled, the present would wait for a signal that never comes, so a run of that mistake could hang rather than fail; none was run. Checked only by reading it.
+the submit signals the frame's fence | the header: "signalling ... the Fence". The framework waits on it with no time limit (Step 19): without it a run would hang, not fail, so none was run. Checked only by reading it.
+without a window, no wait and no signal are listed | both semaphores are null then (the header: "Without: null"), and a submission that lists a null semaphore is invalid. Listing one anyway, in the mutation run: the layer, version 1.4.357, reported it (VUID-VkSemaphoreSubmitInfo-semaphore-parameter), then the first test whose app runs a frame crashed (a segmentation fault), and the crash stopped the run, so the six tests after it did not run.
+a submission the queue refuses comes back as its error | the header: "A failed submit comes back as the queue's error". Nothing here makes the queue refuse: checked only by reading it.
+
+@checks
+
+@hint
+The frame's members are `target_`, `acquired_`, `readyToPresent_`, `fence_`, `queue_` and `submits_`. A
+`VkSemaphoreSubmitInfo` with a null semaphore is harmless as long as its count is 0: the count says how many of the
+list are read. `std::to_string(index_)` writes the frame's number into the detail.
+
+@pseudo
+SetViewportAndScissor(cb):
+    e = target.Extent()
+    viewport = (0, 0, e.width, e.height, depth 0 to 1)
+    scissor = (0, 0, e)
+    vkCmdSetViewport(cb, 0, 1, viewport); vkCmdSetScissor(cb, 0, 1, scissor)
+
+Submit(cb):
+    if submits > 0:
+        return InvalidArgument("Frame::Submit called twice in frame "
+                               + index + ": a frame submits once")
+    commands = (cb)
+    wait = (acquired, ALL_COMMANDS)
+    signal = (readyToPresent, ALL_COMMANDS)
+    submit = waits: 1 if acquired else 0, the commands,
+             signals: 1 if readyToPresent else 0
+    FRG_CHECK(vkQueueSubmit2(queue, 1, submit, fence))
+    submits += 1
+    return Ok()
+
+@mine
+
+@seen Eleven still: the tests that use this code run an app, and an app runs only once Step 21 is written.
+
+## Step 13 · The app's state, and what it lends {quick} `~State();   App(std::string name, std::string brief);   const Devices::Device& Device() const;   std::span<const TargetImage> TargetImages() const;   std::filesystem::path ShaderPath(std::string_view relative) const;   std::filesystem::path OutputFolder() const;   and the other accessors`
+
+@job
+`App` (in `Framework/App.hpp`, given) keeps everything `CreateDevice` makes in one private `State`, which it owns.
+This step writes what holds that together: the `State`'s destructor; `App`'s constructor; the
+accessors through which an app reaches what was made (`Instance()`, `Device()`, `Allocator()`, `SetupPool()`,
+`Functions()`, `Features()`, `TargetImages()`, and six about the target: its format, extent, width, height, a viewport
+and a scissor); and the two folders an app asks for: `ShaderPath` (a file in the app's Source folder) and
+`OutputFolder` (where the log, the summary and the captures go). Asking for something `CreateDevice` has not made is a
+bug, not a failure: an assertion. All of it goes in `App.cpp`, as Steps 14 to 16 do.
+
+@idea
+1. **The file's category, and a helper.** `FRG_LOG_CATEGORY_FILE(Framework)` names the file's log category
+   ([Lesson 05](lesson:5#step-5), Step 5), so `LogCategory()` in this file says `"Framework"`. A small helper logs an
+   `Error` under it and returns it: Steps 14 to 16 use it for every failure they find themselves.
+2. **One State, made in order, destroyed in reverse.** The `State`'s members are declared in the order `CreateDevice`
+   makes them (the header says so): the instance first, the capture buffer last. Each is destroyed through the one it
+   was made with, so the later must go first: a buffer before the device it lives on, the device before the
+   instance, the surface before the window. The destructor first waits for the device to finish its work (`WaitIdle`,
+   [Lesson 10](lesson:10#step-34), Step 34: nothing may be destroyed while the GPU still uses it), then resets every
+   member in the reverse of that order, and last, with a window, destroys it and stops GLFW. C++ would destroy the
+   members in that order anyway, after the destructor's body; written out, the order is where the reader sees it, and
+   the wait has to come before all of it.
+3. **The constructor.** It keeps the app's name (the log's category, the names of its files) and its brief (`--help`'s
+   first line), and makes an empty `State`. `App`'s destructor is given: the header defines it, the compiler's own,
+   so that a test build links before `App.cpp` is written, and lists what is missing (its comment says so).
+   Destroying an app destroys its `State`, so the destructor of the second station runs then.
+4. **A bug, not a failure.** `Device()` before `CreateDevice` has succeeded has nothing to return: the caller wanted a
+   reference, so no `Result` can say "none". It is the app's mistake, found by the program: an assertion,
+   `AssertionFailed` ([Lesson 05](lesson:5#step-18), Step 18), naming what was asked for ([Lesson 10](lesson:10#step-7),
+   Step 7: a bug is not a failure). A small template does it for every `std::optional` member: made, it returns it; not
+   made, it asserts.
+5. **The targets.** `TargetImages()` is every image a frame may draw into: the offscreen images, one per slot (one
+   unless the app asked for more frames in flight, Step 19), or the swapchain's.
+   Empty means not made yet: the same assertion. The format, extent, width and height are the first image's, since
+   all of them are alike; the viewport and the scissor cover it, as Step 12's frame does.
+6. **Two folders.** The app's folder is where its Source folder is: `Run` sets it (Step 21), from `FRG_APP_FOLDER`,
+   which RunApps gives each app it builds. `ShaderPath` is that folder, then Source, then the path given.
+   `OutputFolder` is `--output_folder` if it was given, else that folder, then Output.
+
+@figure state
+
+@plan
+1. At the top of `App.cpp`, inside the module's namespace: `FRG_LOG_CATEGORY_FILE` with the name Framework; in an unnamed
+   namespace, a helper that logs an `Error` at Error under `LogCategory()` and returns it.
+2. `State`'s destructor: if there is a device, `WaitIdle` (its result ignored: there is nothing left to do with a
+   failure here). Then reset the members in the reverse of their order in the header: the capture buffer, the
+   targets, the offscreen images, the ready-to-present semaphores, the acquired semaphores, the swapchain, the fences,
+   the frame's pool, the setup pool, the allocator, the device, the surface, the instance. Only with `FRG_HAS_GLFW`: if
+   there is a window, `glfwDestroyWindow` it, then `glfwTerminate`.
+3. `App`'s constructor keeps the name and the brief, and makes the `State` with `std::make_unique`. (Its destructor
+   is the header's.)
+4. In an unnamed namespace, a template that takes an optional member and the accessor's name: when it holds nothing,
+   `AssertionFailed` with the condition "CreateDevice succeeded" and a message naming the accessor; otherwise return
+   what it holds.
+5. `Instance()`, `Device()`, `Allocator()` and `SetupPool()`: that template on the instance, the device, the allocator
+   and the setup pool. `Functions()`: the template on the device first, then the functions. `Features()`: the
+   features, as they are.
+6. `TargetImages()`: the same assertion when there are no targets; else the targets. `TargetFormat()` and
+   `TargetExtent()`: the first target's. `TargetWidth()` and `TargetHeight()`: the extent's. `TargetViewport()`: at
+   0, 0, the width and height as floats, depths `0.f` to `1.f`. `TargetScissor()`: at 0, 0, the extent.
+7. `ShaderPath`: the app's folder, then `"Source"`, then the path given. `OutputFolder`: the standard options' output
+   folder when it is not empty, else the app's folder, then `"Output"`.
+
+@rules
+the `State` is destroyed in the reverse of the order it was made, after waiting for the device | the header: "The destructor waits for the device, then destroys them in the reverse order." Each thing is destroyed through the one it was made with: the device destroyed first leaves the buffers and images to be destroyed through a device that is gone. With that order, in the mutation run, the layer, version 1.4.357, reported the device destroyed with objects still alive (VUID-vkDestroyDevice-device-05137) and a buffer destroyed through a device that is gone (VUID-vkDestroyBuffer-device-parameter), and the first test whose app made a device crashed (an abort), which stopped the run. The wait: the run has waited for the device already (Step 21), so a destructor without it passes the tests: the wait is checked only by reading it.
+`OutputFolder()` is `--output_folder`, or else the app's folder, then Output | the standard options (Step 17). The test "After CreateDevice, the app's accessors give what it made" expects the app's folder followed by Output, and the test "A run writes its log ..." reads the log from there.
+`ShaderPath(relative)` is the app's folder, then Source, then `relative` | the header: "@p relative inside the app's Source folder". The accessors test asks for `Shaders/x.vert` and expects a path that ends `/Source/Shaders/x.vert`; the apps from Lesson 56 on load their shaders through it.
+the accessors give what `CreateDevice` made: the target's format and extent are the first target's, width and height the extent's, the viewport covers it from 0, 0 with depths 0 to 1, the scissor covers it from 0, 0 | the header (`TargetViewport`: "the whole target, depth 0 to 1"; `TargetScissor`: "the whole target"). The accessors test runs a 24 x 16 offscreen target, and from `Setup` reads them all: an instance, a device, a setup pool, an allocator that holds an allocation, one target, `R8G8B8A8_UNORM`, 24 x 16, a viewport of 0, 0, 24, 16 with depths 0 to 1, a scissor of 0, 0, 24 x 16.
+asking for what `CreateDevice` has not made is an assertion | the header: "Until it has succeeded, Device() and the targets do not exist: calling them is a bug". No test asks too early, since an assertion stops the program: checked only by reading it.
+
+@checks
+
+@hint
+`AssertionFailed(condition, message)` takes two `std::string_view`s (Lesson 05, Step 18). The template:
+`template <class T> const T& Need(const std::optional<T>& made, const char* what)`. `Allocator()` and `SetupPool()`
+lend an object the app may change, and `Need` gives a `const` one: `const_cast` it back, which is allowed, since the
+member itself is not `const`. Folders join with `/`: `appFolder_ / "Source" / std::filesystem::path(relative)`.
+
+@pseudo
+~State():
+    if device: device.WaitIdle()          (the result ignored)
+    reset, in this order: capture, targets, offscreen, readyToPresent,
+        acquired, swapchain, fences, framePool, pool, allocator, device,
+        surface, instance
+    with GLFW: if window: glfwDestroyWindow(window); glfwTerminate()
+
+App(name, brief): keep both; state = a new, empty State
+
+Need(made, what):
+    if not made: AssertionFailed("CreateDevice succeeded",
+                                 what + " before CreateDevice succeeded")
+    return what made holds
+Device(): Need(state.device, "Device()")      (and the others alike)
+TargetImages(): the same assertion if there are none; the targets
+TargetFormat(), TargetExtent(): the first target's
+ShaderPath(relative): appFolder / "Source" / relative
+OutputFolder(): options.outputFolder, or appFolder / "Output" if empty
+
+@mine
+
+@seen Thirteen: an app's log category is its name, and `SetFramesInFlight` refuses 0 and 5, now that `App` has its constructor. The tests that run an app need Step 21.
+
+## Step 14 · The instance and the surface {think} `Core::Result<void> MakeInstance(const App& app);   Core::Result<void> MakeSurface(const App& app);`
+
+@job
+The first two steps of `CreateDevice` (Step 16 puts the six together). `MakeInstance` makes the Vulkan instance with
+the app's name, the validation layer as `--validation` says, and the layer's synchronization checks as
+`--sync_validation` says. With `--headless_surface` it asks for the two extensions a surface with no screen needs. With
+`--window` it opens a window through GLFW, when the build has GLFW, and asks for the extensions GLFW names; without
+GLFW in the build, `--window` fails with `NotSupported`. `MakeSurface` makes the surface a swapchain needs, only with
+one of those two options: from `VK_EXT_headless_surface`, or from GLFW's window. A surface also means the GPU must be
+able to make a swapchain, so it adds `VK_KHR_swapchain` to what the app requires. Each failure is logged where it is
+found, and returned.
+
+@idea
+1. **The instance, through Lesson 05's builder.** `InstanceBuilder` ([Lesson 05](lesson:5#step-19), Step 19) takes the
+   app's name and turns the validation layer on or off; `Build` ([Lesson 10](lesson:10#step-25), Step 25) makes the
+   instance, or returns an error it has logged already.
+2. **Synchronization checks are asked for in a structure.** The validation layer checks synchronization only when
+   asked: its setting `validate_sync` ("Check for resource access conflicts caused by missing or incorrectly used
+   synchronization operations") is off by default in the manifest of the layer installed here, 1.4.357. A
+   `VkValidationFeaturesEXT` in the instance's chain, enabling
+   `VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, asks. A `VkLayerSettingsCreateInfoEXT` turns on one
+   more setting, `syncval_shader_accesses_heuristic`: "Take into account memory accesses performed by the shader based
+   on SPIR-V static analysis", in the manifest's words, which add that it "can produce false-positives". Both go in with
+   `AddExtensionStruct` ([Lesson 05](lesson:5#step-20), Step 20), so they must still exist when `Build` reads them; and
+   only when the layer is on, since nothing else reads them.
+3. **The extension is the layer's own, so it is optional.** `VK_EXT_validation_features` is offered by the
+   validation layer, not by the loader: `Build` offers each enabled layer's own extensions beside the loader's
+   ([Lesson 10](lesson:10#step-25), Step 25), so where the layer is installed the extension is enabled. Step 7's run
+   shows "2 extensions": the debug messenger's and this one. Where the layer is missing, so is this extension,
+   and an optional extension that is missing does not stop the run.
+4. **A surface with no screen.** `--headless_surface` runs everything the window path does on a surface that shows
+   nothing. The instance must have `VK_KHR_surface` (every surface's) and `VK_EXT_headless_surface` (this kind's),
+   both required: without them there can be no surface, and the run should stop at once. Its function,
+   `vkCreateHeadlessSurfaceEXT`, is an extension's, so it is looked up by name with `vkGetInstanceProcAddr`; the
+   specification has it give null for a command of an instance extension the instance was not made with, so the code
+   checks for null as well as for a failed call. The course's GPU, lavapipe, offers the extension; whether a given Windows driver
+   does was not checked here.
+5. **A window, through GLFW, only when the build has it.** `FRG_HAS_GLFW` is defined by the build: `RunApps.sh`
+   defines it when `pkg-config` finds GLFW; `RunApps.bat`, as shipped, does not define it (read, not run here), and
+   TestEngine never does. With it: `glfwInit`, then a window with no
+   graphics API of GLFW's own (Vulkan draws; GLFW only opens the window) that cannot be resized (so the targets can
+   live as long as the app), then every instance extension `glfwGetRequiredInstanceExtensions` names. Without it,
+   `--window` fails at once and says why. This machine has GLFW and no display: the app of Step 7, built as RunApps
+   builds, got as far as `glfwInit`, which failed (the first run below). No window has ever been opened here, so the
+   rest of this path was compiled and never run.
+6. **The surface.** With neither option: nothing to make, success. Otherwise the raw `VkSurfaceKHR` comes from
+   `vkCreateHeadlessSurfaceEXT` or `glfwCreateWindowSurface`, and `Surface::Adopt` ([Lesson 36](lesson:36#step-14),
+   Step 14) takes it over, so that it is destroyed with the `State`, before the instance.
+7. **A surface needs a swapchain.** `RequireExtension` ([Lesson 06](lesson:6#step-16), Step 16) on the app's features
+   adds `VK_KHR_swapchain`: Step 15 then chooses only a GPU that has it, and makes the device with it, or the
+   swapchain could not be made.
+
+Step 7's app on this machine, with `--window`: GLFW is in the build, and there is no display.
+
+@terminal renders/app.out 180-186
+
+And with `--headless_surface`: four instance extensions now (the two of the third station, and the two a surface
+needs), one device extension (the swapchain's), and a swapchain of 4 images, presented each frame:
+
+@terminal renders/app.out 160-178
+
+@figure three_ways
+
+@plan
+1. `MakeInstance`: an `InstanceBuilder` with the app's name, and validation as the standard options say.
+2. When validation and synchronization validation are both on: a `VkValidationFeaturesEXT` enabling
+   `VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, and a `VkLayerSettingsCreateInfoEXT` holding one
+   `VkLayerSettingEXT`: the layer `"VK_LAYER_KHRONOS_validation"`, the setting `"syncval_shader_accesses_heuristic"`,
+   one `VK_LAYER_SETTING_TYPE_BOOL32_EXT` value, `VK_TRUE`; all of them still alive when `Build` runs. Ask for
+   `"VK_EXT_validation_features"` as an optional extension, and add both structures.
+3. With --headless_surface: require `VK_KHR_SURFACE_EXTENSION_NAME` and `"VK_EXT_headless_surface"`.
+4. Otherwise, with --window, and only with `FRG_HAS_GLFW`: `glfwInit`, failing which return `ErrorCode::NotSupported`,
+   "GLFW could not start: is there a display?", logged. Set the hints `GLFW_CLIENT_API` to `GLFW_NO_API` and
+   `GLFW_RESIZABLE` to `GLFW_FALSE`. `glfwCreateWindow` of the options' width and height, titled with the app's name,
+   kept in the State; failing, `NotSupported`, "GLFW could not open a window", logged. Require every name
+   `glfwGetRequiredInstanceExtensions` gives. Without `FRG_HAS_GLFW`: return `NotSupported`, logged, with the detail
+   the rules give.
+5. `Build`; failing, return its error (it was logged). Keep the instance in the State; return `Ok()`.
+6. `MakeSurface`: with neither option, return `Ok()`. With --headless_surface: look up
+   `"vkCreateHeadlessSurfaceEXT"` with `vkGetInstanceProcAddr` on the instance's handle, and call it with a
+   `VkHeadlessSurfaceCreateInfoEXT`; if the function is null or the call fails, `NotSupported`,
+   "vkCreateHeadlessSurfaceEXT failed", logged. Otherwise (only with `FRG_HAS_GLFW`): `glfwCreateWindowSurface`;
+   failing, `NotSupported`, "glfwCreateWindowSurface failed", logged.
+7. `Surface::Adopt` the raw surface (failing: its error) and keep it in the State. `RequireExtension` of
+   `VK_KHR_SWAPCHAIN_EXTENSION_NAME` on the State's features. Return `Ok()`.
+
+@rules
+the validation layer is on as `--validation` says, on unless asked | the standard options (Step 17). The test "A validation error makes the run fail" leaves the target in the wrong layout and expects exit code 1: with the layer off, nothing reports the mistake, and the run ends with 0.
+synchronization checks are asked for only with the layer on and `--sync_validation`, on unless asked; `VK_EXT_validation_features` as an optional extension | the standard options. No test of this lesson makes a synchronization mistake, so a run without these checks passes the tests: checked only by reading it.
+with `--headless_surface`, the instance requires `VK_KHR_surface` and `VK_EXT_headless_surface` | a command of an extension the instance was not made with may not be called (and by the specification `vkGetInstanceProcAddr` gives null for it): there would be no surface. The window-path test runs with `--headless_surface`, and expects exit code 0.
+`--window` in a build without GLFW is `NotSupported`, logged, with the detail "this build has no window support: GLFW was not found when it was built (--headless_surface runs the window path without a display)" | the framework says why a window cannot be had, and what runs the same path without one. No test asks for a window: checked only by reading it.
+no surface without `--window` or `--headless_surface` | offscreen, the target is an image of the framework's own (Step 16), and the instance has no surface extension to make a surface with. Every offscreen test runs this way; nothing else is checked of it.
+with a surface, the app's features require `VK_KHR_swapchain` | the swapchain is a device extension: a device made without it has no `vkCreateSwapchainKHR`. Without it, in the mutation run, the loader said "vkCreateSwapchainKHR: Driver's function pointer was NULL, returning VK_SUCCESS. Was the VK_KHR_swapchain extension enabled?", and the window-path test crashed.
+
+@checks
+
+@hint
+Every line that names GLFW sits between `#if defined(FRG_HAS_GLFW)` and its `#else` or `#endif`: without GLFW there is
+no `glfw3.h` to include, and that code must not be compiled. `PFN_vkCreateHeadlessSurfaceEXT` is the type to
+`reinterpret_cast` the looked-up function to. Once the instance is in the State's `std::optional`,
+`instance->Handle()` is its handle. Mine makes the two structures and the setting `static`, so that they outlive
+`Build` without a thought.
+
+@pseudo
+MakeInstance(app):
+    builder: app's name; validation = options.validation
+    if validation and syncValidation:
+        optional extension "VK_EXT_validation_features"
+        add VkValidationFeaturesEXT { enable SYNCHRONIZATION_VALIDATION }
+        add VkLayerSettingsCreateInfoEXT { "VK_LAYER_KHRONOS_validation",
+            "syncval_shader_accesses_heuristic", BOOL32, VK_TRUE }
+            (both still alive when Build reads them)
+    if headlessSurface:
+        require VK_KHR_surface, VK_EXT_headless_surface
+    else if window:
+        with GLFW:
+            glfwInit(), or NotSupported("GLFW could not start: ..."), logged
+            hints: no client API; not resizable
+            window = glfwCreateWindow(width, height, name)
+                     or NotSupported("GLFW could not open a window"), logged
+            require every glfwGetRequiredInstanceExtensions name
+        without GLFW: return NotSupported("this build has no ..."), logged
+    instance = builder.Build(), or its error (logged already)
+
+MakeSurface(app):
+    if neither window nor headlessSurface: return Ok()
+    if headlessSurface:
+        create = vkGetInstanceProcAddr(instance,
+                                       "vkCreateHeadlessSurfaceEXT")
+        null, or create(...) fails: NotSupported(...), logged
+    else (GLFW): glfwCreateWindowSurface(instance, window, raw)
+                 fails: NotSupported(...), logged
+    surface = Surface::Adopt(instance, raw), or its error
+    features.RequireExtension(VK_KHR_swapchain)
+    return Ok()
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 15 · Choosing the GPU, and making the device {think} `Core::Result<void> ChooseGpu(const App& app);   Core::Result<void> MakeDevice(const App& app);`
+
+@job
+The next two steps of `CreateDevice`. `ChooseGpu` picks the GPU: with `--gpu`, the one the person named, by its index
+(as `--list_gpus` prints it) or by part of its name, case ignored; without it, the best of those that have everything
+the app requires. When none matches, or none has what is needed, it fails with `NoSuitableDevice`, logged, saying what
+there was. `MakeDevice` makes the device on that GPU with what the app asked for, loads the device's extension
+functions, and makes the memory allocator.
+
+@idea
+1. **Every GPU, described.** `EnumeratePhysicalDevices` ([Lesson 10](lesson:10#step-26), Step 26) lists them;
+   `DescribePhysicalDevice` ([Lesson 10](lesson:10#step-27), Step 27) describes each, given the surface when there is
+   one, so that whether a family can present to it is known.
+2. **`--gpu`: the person chose.** All digits: an index, the GPU's place in that list, which is what `--list_gpus`
+   prints. Anything else: the first GPU whose name contains it, both lowered first, so `--gpu NVIDIA`, `--gpu nvidia`
+   and `--gpu Nvidia` all find the same GPU. A GPU chosen this way is not judged here: if it lacks something the app
+   requires, `ApplyTo` refuses it in `MakeDevice`, and says what. When nothing matches, a typing mistake is the likely
+   cause, so the message lists every GPU with its index, which shows what to type.
+3. **No `--gpu`: the best that can run the app.** `Missing` ([Lesson 10](lesson:10#step-36), Step 36) names what a GPU
+   lacks of what the app requires; a GPU that lacks anything is set aside, and the reason kept for the message. Of the
+   rest, `SelectBestDevice` ([Lesson 06](lesson:6#step-11), Step 11) picks the best for the requirements: presenting to
+   the surface when there is one, compute when the app asked for it, the extensions it requires. When none is left, or
+   none suits: `NoSuitableDevice`, with every GPU and what it lacks, and `DescribeRejections` (the same step) for those
+   that lacked nothing and were still refused.
+4. **The device.** A `DeviceBuilder` ([Lesson 06](lesson:6#step-15), Step 15) that requires presenting when there is a
+   surface, and is given the surface (`SetSurface`, [Lesson 36](lesson:36#step-14), Step 14). `ApplyTo`
+   ([Lesson 10](lesson:10#step-37), Step 37) puts the GPU and the app's features into it, or refuses a GPU that lacks a
+   requirement; `Build` ([Lesson 10](lesson:10#step-32), Step 32) makes the device.
+5. **Its functions, loaded once.** `DeviceFunctions::Load` ([Lesson 10](lesson:10#step-38), Step 38) fetches every
+   extension function the device enabled; `Functions()` (Step 13) lends them to the app.
+6. **The allocator, with device addresses only when they are enabled.** A buffer whose address a shader reads needs
+   its memory allocated with `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT`, and that flag is invalid unless the
+   `bufferDeviceAddress` feature is enabled. So the allocator ([Lesson 11](lesson:11#step-12), Step 12) asks for it
+   exactly when the app's features enabled `bufferDeviceAddress`, through either structure that holds it (Vulkan 1.2's,
+   or its extension's): `IsEnabled` (Lesson 10, Step 37) says.
+
+The message of a `--gpu` that matches nothing, from Step 7's app on this machine:
+
+@terminal renders/app.out 194-203
+
+@figure choose_gpu
+
+@plan
+1. `ChooseGpu`: the instance's `EnumeratePhysicalDevices`, and `DescribePhysicalDevice` of each, with the surface's
+   handle when there is a surface, else `VK_NULL_HANDLE`.
+2. When --gpu was given: it is an index if every character is a digit (`std::isdigit`). Walk the GPUs in order, and
+   take the first whose place, written as text, equals it (an index), or whose name contains it, both lowered with
+   `std::tolower` (a name). Found: keep its handle, return `Ok()`. Not found: list the GPUs as "0: name, 1: name", and
+   return `ErrorCode::NoSuitableDevice` with the detail the rules give, logged.
+3. Otherwise: a `DeviceRequirements`, presenting required when there is a surface, compute when the features ask for
+   it (`NeedsCompute()`), and the features' `RequiredExtensions()`.
+4. For each GPU, ask the features what it is `Missing`. Nothing: keep its description. Something: add a line, the
+   GPU's name, ": lacks ", and what it lacks, to the reasons.
+5. `SelectBestDevice` of those kept, with the requirements. None: `NoSuitableDevice`, "no GPU has everything this app
+   needs:" followed by the reasons, and, when some GPU was kept, `DescribeRejections` of them; logged. Else keep the
+   chosen GPU's handle, and return `Ok()`.
+6. `MakeDevice`: a `DeviceBuilder`, `SetPresentRequired` when there is a surface, and the surface given with
+   `SetSurface`. `ApplyTo` the features to it for the chosen GPU; failing, return its error. `Build` it with the
+   instance; failing, return its error. Keep the device.
+7. `DeviceFunctions::Load` with the device's handle, kept. An `AllocatorBuilder` with `SetDeviceAddresses` true
+   exactly when `IsEnabled` says `bufferDeviceAddress` is on, in `VkPhysicalDeviceVulkan12Features` or in
+   `VkPhysicalDeviceBufferDeviceAddressFeatures`; `Build` it with the device (failing: its error), keep it, and return
+   `Ok()`.
+
+@rules
+a `--gpu` of digits only is an index into the list `EnumeratePhysicalDevices` gives, which `--list_gpus` prints | the standard options (Step 17). The `--gpu` test runs with `--gpu 0`, and expects exit code 0. On this machine "0" is also part of the GPU's name, "llvmpipe (LLVM 20.1.2, 256 bits)", so "0" read as a name finds the same GPU, and the test passes either way (the mutation run): checked only by reading it here.
+any other `--gpu` picks the first GPU whose name contains it, case ignored | the standard options. The test turns the first four letters of the GPU's name into capitals, and expects the run to succeed. On this machine that is "LLVM", which the name holds in capitals as well, so a comparison that keeps the case passes too (the mutation run): checked only by reading it here.
+a `--gpu` that matches none is `NoSuitableDevice`, logged, with the detail "no GPU matches --gpu X; the GPUs: 0: name, 1: name ..." | the standard options. The test runs with `--gpu no such gpu anywhere`, expects exit code 1, and looks in the log for "no GPU matches --gpu no such gpu anywhere; the GPUs: 0: " followed by the GPU's name.
+without `--gpu`, a GPU that lacks anything the app requires is never chosen | the header (`CreateDevice`): "the best that has everything @p features requires". The course's machine has one GPU, and the tests require nothing it lacks, so no test can tell: checked only by reading it.
+with a surface, the device must be able to present to it | `SetPresentRequired` (Lesson 06, Step 15): a family that cannot present to the surface would make a swapchain whose images can never be shown. The course's GPU has one family, which does everything, so no test can tell: checked only by reading it.
+the allocator asks for device addresses only when `bufferDeviceAddress` is enabled | VUID-VkMemoryAllocateInfo-flags-03331: with the flag, "the bufferDeviceAddress feature must be enabled". Asked for always, every allocation breaks that rule, and the layer's error (version 1.4.357) fails the run: six of the eight tests that run an app fail, every one whose app makes a device and should succeed (the options test's app makes none, and the validation-error test expects a failed run anyway).
+
+@checks
+
+@hint
+`std::all_of(asked.begin(), asked.end(), ...)` with `std::isdigit(static_cast<unsigned char>(c))` says whether every
+character is a digit; `std::tolower` the same way, character by character, lowers a copy. `std::to_string(i) == asked`
+compares a place with the text. `features.IsEnabled(&VkPhysicalDeviceVulkan12Features::bufferDeviceAddress)` asks
+about one member of one structure.
+
+@pseudo
+ChooseGpu(app):
+    gpus = instance.EnumeratePhysicalDevices()
+    described = DescribePhysicalDevice(each gpu, surface or null)
+    if --gpu given:
+        index = every character of asked is a digit
+        for i in 0 .. gpus.size() - 1, until one is chosen:
+            if index:  chosen if str(i) == asked
+            else:      chosen if lower(name i) contains lower(asked)
+        if chosen: return Ok()
+        return NoSuitableDevice("no GPU matches --gpu " + asked
+               + "; the GPUs: " + "0: name, 1: name ..."), logged
+    requirements: present if surface, compute if asked, the extensions
+    for each gpu:
+        missing = features.Missing(gpu)
+        none: keep its description;  else: why += name + ": lacks " + ...
+    best = SelectBestDevice(kept, requirements)
+    if none: return NoSuitableDevice("no GPU has everything this app"
+             + " needs:" + why + the rejections of the kept), logged
+    gpu = kept[best].handle
+
+MakeDevice(app):
+    builder: present required if surface; SetSurface(surface)
+    features.ApplyTo(builder, gpu), or its error
+    device = builder.Build(instance), or its error
+    functions = DeviceFunctions::Load(device.Handle())
+    addresses = bufferDeviceAddress enabled (1.2's or the extension's)
+    allocator = AllocatorBuilder, SetDeviceAddresses(addresses),
+                Build(device), or its error
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 16 · The frame's resources, the targets, and CreateDevice {think} `Core::Result<void> MakeFrameResources(const App& app);   Core::Result<void> MakeTargets(const App& app);   Core::Result<void> CreateDevice(Devices::DeviceFeatureSet features);`
+
+@job
+The last two steps of `CreateDevice`, and `CreateDevice` itself. `MakeFrameResources` makes the command pools, and a
+command buffer and a fence for each slot: as many slots as the app's `FramesInFlight()`, 1 unless it asked for more.
+`MakeTargets` makes what frames draw into: with a surface, a swapchain of `--width` x `--height` and a target for each
+of its images, with the semaphores the frames need; without one, an image of the framework's own for each slot; and
+either way the host-visible buffer a capture is copied into. `CreateDevice` keeps the
+app's features, refuses a second call, runs the six steps through your `RunSteps` (Step 11) under the name
+"CreateDevice", and says in one line what the app runs on.
+
+@idea
+1. **Two command pools.** One for the app's work outside the frames, `SetupPool()` (Step 13): `Setup` gives it to
+   `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16) to upload what it makes, and the capture uses it too
+   (Step 20). One for the frame's command buffer, which is reset on its own every frame: its pool must allow that,
+   `VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT`, which is `CommandPoolDesc`'s default
+   ([Lesson 15](lesson:15#step-13), Step 13). Both for the graphics queue's family.
+2. **A command buffer and a fence per slot.** The app chose how many frames may be in flight before it called
+   `CreateDevice`: `FramesInFlight()`, 1 unless it called `SetFramesInFlight` (the header's, given: it checks 1 to
+   `kMaxFramesInFlight`, refuses a call after `CreateDevice`, and stores). Each slot's command buffer comes from the second pool (`AllocatePrimary`); each
+   slot's fence (`Fence::Create`, [Lesson 15](lesson:15#step-12), Step 12) is made signalled. Step 19 never waits
+   for a slot's first frame, because it asks the ring (Step 9). A signalled fence makes such a wait return at once
+   anyway, as Lesson 36's frame slots do: either answer to Step 6's first frames works.
+3. **With a surface, the swapchain's images are the targets.** `SwapchainBuilder` ([Lesson 36](lesson:36#step-11),
+   Step 11, and `Build`, Step 15) of `--width` x `--height`, `VK_FORMAT_B8G8R8A8_UNORM`, no depth image (an app makes
+   its own), and the usages to be copied from and into: the capture copies out of the image (Step 20). `Images()`
+   ([Lesson 36](lesson:36#step-19), Step 19) lends them; each becomes a `TargetImage` with its index and the final
+   layout `PRESENT_SRC_KHR`. One acquired semaphore per slot: an acquire signals it, and that slot's submit waits on
+   it; the slot's fence then says the wait is over (Step 19). The ready-to-present
+   semaphores are one per image, not one per frame: a present's semaphore is free again only when its image comes
+   back ([Lesson 36](lesson:36#step-4), Step 4, and Step 5 of this lesson).
+4. **Without one, an image of the framework's own per slot.** `ImageBuilder` ([Lesson 26](lesson:26#step-16), Step
+   16, and `Build`, Step 19) of
+   `--width` x `--height`, `VK_FORMAT_R8G8B8A8_UNORM`, usable as everything the header promises an app: a colour
+   attachment, a storage image, a sampled image, a transfer source and a transfer destination. Its final layout is
+   `TRANSFER_SRC_OPTIMAL`: the capture reads it there without moving it. One per slot, because two frames in flight
+   drawing into one image race (Step 3). Each becomes a `TargetImage` whose index is its slot. Make all the images
+   first, then the `TargetImage`s: a `TargetImage` keeps the image's handles, and a vector still growing may move.
+5. **The capture buffer, made once.** A `BufferBuilder` ([Lesson 15](lesson:15#step-10), Step 10, and `Build`, Step
+   14) of width x height x 4 bytes (both formats are 4 bytes a texel), a transfer destination, in
+   `MemoryUsage::HostCached` memory ([Lesson 11](lesson:11#step-5), Step 5: memory for what the CPU
+   reads back).
+6. **CreateDevice: six steps, one name.** First the features move into the `State`: `ApplyTo` keeps in the set the
+   structures it fills, and they must outlive the device's `Build` (its header says so); `Features()` and `IsEnabled`
+   answer from it afterwards. A second call finds a device and refuses: an app has one device. Then
+   `RunSteps("CreateDevice", ...)` with instance, surface, gpu, device, frame resources and targets, each a lambda
+   calling the State's function with the app: the log names each with its time, and a failure with its step (Step
+   7's runs). On success, one Info line: `"<name> runs on <GPU>, target W x H, offscreen"` (or "window", or "headless
+   surface").
+7. **A target says what it was made for.** Each `TargetImage` also holds its usage, which `Usage()` gives. An app
+   that writes the target from a compute shader asks it first: the offscreen image is a storage image, a swapchain's
+   images are not. Say each kind's usage once, in a constant, and give the same constant to the builder and to the
+   `TargetImage`: then the two cannot disagree. A swapchain's images are also a colour attachment, which
+   `SwapchainBuilder` ORs in itself, so its `TargetImage` gets that bit as well.
+
+@figure create_device
+
+@plan
+1. `MakeFrameResources`: a `CommandPoolDesc` for the graphics queue's family (the device's `GraphicsQueue()`,
+   `FamilyIndex()`), named with the app's name and " setup"; `CommandPool::Create` the setup pool, and keep it. The
+   same description, named " frames", makes the frame's pool; keep it. Either failing, return its error.
+2. For each slot, 0 to the app's `framesInFlight_` − 1: `AllocatePrimary` a command buffer from the frame's pool, and
+   keep it; a `FenceDesc` with its signalled flag set, named " frame" (and " slot " with the slot, when there is more
+   than one); `Fence::Create` it, and keep it. Each failure returns its error.
+3. `MakeTargets`, with a surface: a `SwapchainBuilder` with `SetExtent` (the options' width and height), `SetFormat`
+   (`VK_FORMAT_B8G8R8A8_UNORM`), `SetDepth` (`false`), `AddUsage` (transfer source and transfer destination),
+   `SetDebugName` (the app's name), `Build` with the device, the allocator and the surface; keep it. For each of its `Images()`, a `TargetImage` of its handle, view, format,
+   extent, its index, `VK_IMAGE_LAYOUT_PRESENT_SRC_KHR`, and its usage: colour attachment, transfer source, transfer
+   destination. `Semaphore::Create` one acquired semaphore per slot, and one ready-to-present semaphore per target.
+4. Without a surface, for each slot: an `ImageBuilder` with `SetExtent`, `SetFormat` (`VK_FORMAT_R8G8B8A8_UNORM`),
+   `AddUsage` (colour attachment, storage, sampled, transfer source, transfer destination), named " target" (and the
+   slot, when there is more than one), `Build`; keep it. Then, in a second loop, one `TargetImage` of each image, its
+   index the slot, final layout `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`, and the same usage.
+5. The capture buffer: a `BufferBuilder` of the first target's width x height x `4u` bytes,
+   `VK_BUFFER_USAGE_TRANSFER_DST_BIT`, `MemoryUsage::HostCached`, named " capture"; keep it. Each failure in 3 to 5
+   returns its error. Return `Ok()`.
+6. `CreateDevice`: when the State has a device already, return `ErrorCode::InvalidArgument`, "CreateDevice called
+   twice: an app has one device", logged. Move the features into the State. `RunSteps` with `"CreateDevice"` and the
+   figure's six steps; failing, return what it returned.
+7. Log at Info, under the file's category, the line of the sixth station, and return `Ok()`.
+
+@rules
+the frame's command pool lets its buffers be reset one by one (`VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT`) | VUID-vkResetCommandBuffer-commandBuffer-00046: a buffer reset on its own "must have been allocated from a pool that was created with" that flag. Step 19 resets it every frame: without the flag, the layer (version 1.4.357) reports that VUID at the first reset, and the same six tests fail as for the device addresses (Step 15).
+one command buffer and one fence per slot, as many slots as `FramesInFlight()` | each frame in flight needs its own: a fence may not be reset while a submission that signals it still runs (VUID-vkResetFences-pFences-01123), and a command buffer may not be reset while it is pending. The test "With frames in flight, frame N uses slot N % slots" asks for three slots and expects `SlotCount()` 3 and the slots 0, 1, 2, 0, 1, 2, 0. Run with every frame on slot 0: that test and the two other frames-in-flight tests fail, 18 of 21 (`renders/frames-mutations.out`, "slotzero").
+each slot's fence is made signalled | Step 19 asks the ring and never waits for a slot's first frame; a signalled fence would also let such a wait return at once, as in Lesson 36. No test can tell the two apart: checked only by reading it.
+with a surface, one acquired semaphore per slot | an acquire signals the semaphore it is given, and a semaphore may not be given to an acquire while an earlier signal or wait on it is still pending (VUID-vkAcquireNextImageKHR-semaphore-01779). The window-path test also runs 7 frames on three slots on the headless surface, and expects the slots 0, 1, 2, 0, 1, 2, 0, frame 4's colour and no validation error. Run with every slot acquiring with slot 0's semaphore: the layer says "vkAcquireNextImageKHR(): Semaphore must not have any pending operations.", and that test fails, 20 of 21 (`renders/frames-mutations.out`, "oneacquire").
+without a surface, one target per slot, each its own image | two frames in flight drawing into one image race (Step 3). The same test expects three targets, of three different images. Run with one image behind all three targets: the layer (version 1.4.357) reported nothing, and lavapipe ran the frames one after the other, so the pictures were right; only the check of three different images fails, 20 of 21 (`renders/frames-mutations.out`, "onetarget").
+offscreen: one image of `--width` x `--height`, `R8G8B8A8_UNORM`, usable as a colour attachment, storage, sampled, transfer source and destination; final layout `TRANSFER_SRC_OPTIMAL` | the header (`CreateDevice`, `TargetImage::FinalLayout`). The capture copies out of it, and the final layout `TRANSFER_SRC_OPTIMAL` needs the usage too. Without the transfer-source usage, the layer (version 1.4.357) reports VUID-VkImageMemoryBarrier2-oldLayout-01212 at the app's own barrier into `TRANSFER_SRC_OPTIMAL`, then VUID-vkCmdCopyImageToBuffer-srcImage-00186 at the copy. The capture is still written; the run fails because the layer reported errors (Step 21). Every offscreen test whose run captures and should succeed fails, five of them. The final layout: the test "A validation error makes the run fail" leaves the target in `GENERAL`, and expects the layer to object; were `GENERAL` the final layout, it would not, and the test fails. The size: the capture test reads an 8 x 4 picture.
+with a surface: the swapchain's images, `B8G8R8A8_UNORM`, with transfer-source usage; final layout `PRESENT_SRC_KHR` | the header (`TargetImage::FinalLayout`). The window-path test captures frame 0 from a swapchain image: without the usage, the layer reports 01212 at the capture's two barriers, into `TRANSFER_SRC_OPTIMAL` and back out of it, and 00186 at the copy, and the test fails.
+each `TargetImage` holds the usage its image was made with | the header (`TargetImage::Usage`): an app asks it before writing the target as a storage image. The test "After CreateDevice, the app's accessors give what it made" reads the offscreen target's usage and expects exactly colour attachment, storage, sampled, transfer source and destination. Run with the storage bit left out of the `TargetImage` (not the image): that test fails, 17 of 18 (`renders/mutations.out`). The window-path test reads a swapchain target's usage: a colour attachment and a transfer source, not a storage image. Run with the offscreen usage given to the swapchain's targets: that test fails, 17 of 18.
+a ready-to-present semaphore per swapchain image, not per frame | Lesson 36, Step 4: the semaphore a present waits on is free again only when its image comes back. In Lesson 36's runs the headless surface gave image 0 at every acquire, and then one semaphore for all images cannot be told from one per image: checked only by reading it.
+the capture buffer holds width x height x 4 bytes | VUID-vkCmdCopyImageToBuffer-pRegions-00183: the buffer "must be large enough to contain all buffer locations that are accessed". Any smaller, and the layer (version 1.4.357) reports it at the copy: every test whose run captures and should succeed fails, six of them, the window-path test among them.
+`CreateDevice` runs its six steps with `RunSteps`, named "CreateDevice", in the order instance, surface, gpu, device, frame resources, targets | each needs the ones before it: the surface the instance, the choice of GPU the surface, the targets the allocator (the header's comment on `State`). Step 7's log shows the six lines; no test reads them, so the names are checked only by reading them.
+a second `CreateDevice` is `InvalidArgument`, logged | the header: "Call it once, from Setup". No test calls it twice: checked only by reading it.
+
+@checks
+
+@hint
+`targets.emplace_back(image, view, format, extent, index, finalLayout, usage)` makes a `TargetImage` in place. The slot
+count is the app's private `framesInFlight_` (`State` is nested in `App`, so it may read it). Each step is
+a name and a lambda: `{"instance", [&] { return s.MakeInstance(*this); }}`, with `s` the `*state_`. Move the
+features first, `s.features = std::move(features);`: a `DeviceFeatureSet` can be moved, not copied.
+
+@pseudo
+MakeFrameResources(app):
+    desc: the graphics family, named app.name + " setup"
+    pool = CommandPool::Create(device, desc), or its error
+    desc renamed app.name + " frames"            (RESET_COMMAND_BUFFER)
+    framePool = CommandPool::Create(device, desc), or its error
+    for slot = 0 .. app.framesInFlight - 1:
+        frameCommands += framePool.AllocatePrimary(), or its error
+        fences += Fence::Create(device, signalled, app.name + " frame"
+                  (+ " slot " + slot when more than one)), or its error
+
+MakeTargets(app):
+    if surface:
+        swapchain = SwapchainBuilder: width x height, B8G8R8A8_UNORM,
+                    no depth, + TRANSFER_SRC | TRANSFER_DST, app's name,
+                    Build(device, allocator, surface), or its error
+        for i, image of swapchain.Images():
+            targets += (image's handle, view, format, extent, i,
+                        PRESENT_SRC_KHR, COLOR_ATTACHMENT | the usage asked)
+        acquired += one Semaphore::Create per slot
+        readyToPresent += one Semaphore::Create per target
+    else:
+        for slot = 0 .. framesInFlight - 1:
+            offscreen += ImageBuilder: width x height, R8G8B8A8_UNORM,
+                         colour attachment | storage | sampled | transfer
+                         src | transfer dst, app.name + " target" (+ slot),
+                         Build(device, allocator), or its error
+        for slot = 0 .. framesInFlight - 1:     (the vector no longer moves)
+            targets += (offscreen[slot]'s handle, view, format, extent,
+                        slot, TRANSFER_SRC_OPTIMAL, the usage asked)
+    capture = BufferBuilder: w * h * 4 bytes, TRANSFER_DST, HostCached,
+              app.name + " capture", Build(...), or its error
+
+CreateDevice(features):
+    if state.device: return InvalidArgument("CreateDevice called twice:"
+                     + " an app has one device"), logged
+    state.features = move(features)
+    RunSteps("CreateDevice", instance, surface, gpu, device,
+             frame resources, targets), or what it returned
+    log Info: name + " runs on " + GPU + ", target " + w + " x " + h
+              + ", window" / ", headless surface" / ", offscreen"
+    return Ok()
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 17 · The command line {think} `App's friend, a class of your own in Run.cpp: static std::optional<int> AppRunner::ParseCommandLine(App& app, int argc, const char* const* argv)`
+
+@job
+From here on the code is `Run.cpp`'s. `App` names a friend, `AppRunner`: a class of `Run.cpp`'s own (the header says
+only that it is a friend), whose static functions read and write the app's private parts, one function for each part
+of a run. This step declares it, and writes `ParseCommandLine`: it parses the standard options every app has, and the
+app's own, with Lesson 10's `Arguments`, and writes their values into the app before `Setup`. It gives an exit code
+when the run must stop here: 2 for a command line it refuses, with the parser's message; 0 for `--help`, after
+printing every option; 0 for `--list_gpus`, after printing every GPU. Otherwise it gives none, and the run goes on. The
+standard options:
+
+| Option | What it does | Default |
+|---|---|---|
+| `--frames N` | `ExecuteIteration` runs N times; with `--window`, 0 runs until the window is closed | 1 |
+| `--output_folder DIR` | where the log, the run's summary and the captures go | the app's Output folder |
+| `--output_image FILE` | the capture, written exactly here | `<App>_frameNNNN.png` in the output folder |
+| `--capture_frame N` | which frame is captured | -1: the last |
+| `--width W`, `--height H` | the target's size | 512, 512 |
+| `--window` | a window, its surface and a swapchain, presented each frame | off: offscreen |
+| `--headless_surface` | the window path with no display: a swapchain on `VK_EXT_headless_surface` | off |
+| `--gpu NAME_OR_INDEX` | the GPU whose name contains NAME, case ignored, or of index N in `--list_gpus` | the best that suits (Step 15) |
+| `--list_gpus` | print each GPU's index, name, type, Vulkan version and driver version, then stop | |
+| `--validation true/false` | the validation layer | true |
+| `--sync_validation true/false` | its synchronization checks | true |
+| `--help` | every option, the standard ones and the app's, with its default | |
+
+A true/false option also takes yes/no, on/off and 1/0 (Lesson 10's parser).
+
+@idea
+1. **One class, the app's friend.** The header declares `friend class AppRunner;` and no more: the class is
+   `Run.cpp`'s, so the header shows nothing of how a run works. Its five static functions are this step's to declare;
+   Steps 17 to 21 write one each.
+2. **Declared once, the standard options first.** `Arguments` ([Lesson 10](lesson:10#step-17), Step 17) declares each
+   option with a help line and a default; the defaults are the standard options' starting values (`StandardOptions`
+   in the header: 1 frame, frame -1, 512 x 512, validation on), passed in, so `--help` prints them. Three have no
+   default: `--output_folder` and `--output_image`, paths, and `--gpu`, text. Unset is their default, and `Has` says
+   whether they were given. Then every option of the app's, in the order its constructor added them: each
+   `OptionBinding` (made by `AddOption` and `AddChoiceOption`, given in the header) declares its own.
+3. **Parsed strictly; refused, 2.** `Parse` ([Lesson 10](lesson:10#step-20), Step 20) checks every word against the
+   declarations, and logs why it refuses: an unknown option, a value of the wrong type, a choice not in the list. A
+   refused command line gives exit code 2 before any output is opened or any Vulkan object made: a typing mistake must
+   cost nothing.
+4. **`--help`, whatever else is there.** `Parse` stops at `--help` or `-h` and says so (`HelpRequested()`): print
+   `Help()` ([Lesson 10](lesson:10#step-22), Step 22), and give 0.
+5. **Read into place, before Setup.** Each standard value with `Get` ([Lesson 10](lesson:10#step-21), Step 21), with
+   `Has` before the three without a default; then each binding's `read`, which writes the app's variable (a choice
+   option looks the name up in the app's table). `Setup` then sees them all.
+6. **Two more refusals.** A width or height of 0 is no image; `--frames 0` means "until the window is closed", which
+   needs a window. Both are logged, and give 2.
+7. **`--list_gpus`, then stop.** An instance without the layer, which has nothing to check here, then one line per
+   GPU: its index, name, type (`NameOf`, in `Core/VkNames.hpp`), Vulkan version and driver version; and 0.
+
+The help, as Step 7's app prints it, its own three options after the standard ones:
+
+@terminal renders/app.out 62-97
+
+A choice not in the list, refused by the parser; and a width of 0, which the parser accepts (its record of the values
+comes first) and the framework then refuses:
+
+@terminal renders/app.out 99-106
+
+And `--list_gpus` on this machine:
+
+@terminal renders/app.out 188-192
+
+@figure command_line
+
+@plan
+1. In `Run.cpp`, inside the module's namespace: the class `AppRunner`, `final`, with five public static functions:
+   `ParseCommandLine` (this step), `OpenOutput` (Step 18), `RunFrames` (Step 19), `CaptureTarget` (Step 20) and `Run`
+   (Step 21), their parameters as the step titles show. Below it, in an unnamed namespace: the category name
+   `"Framework"`, a helper that logs an `Error` at Error under it and returns it, and one that writes a packed Vulkan
+   version as three numbers with dots between (`VK_API_VERSION_MAJOR` and its two siblings).
+2. `ParseCommandLine`: an `Arguments` with the app's `Name()` and `Brief()`. Declare, in this order: `"frames"`,
+   `"output_folder"` and `"output_image"` (paths, no default: the type `ArgumentType::Path` in place of a default),
+   `"capture_frame"`, `"width"`, `"height"`, the flags `"window"` and `"headless_surface"`, `"gpu"` (text, no
+   default: `ArgumentType::Text`), the flag `"list_gpus"`, `"validation"` and
+   `"sync_validation"` (`true`); each with a help line, and, where it has one, the standard options' value as its
+   default. Then each of the app's bindings' `declare`.
+3. `Parse` the command line; refused, return `2`.
+4. If `HelpRequested()`: print `Help()` with `std::printf`, and return `0`.
+5. Read every standard value into the standard options (`Get`, and `Has` before the three without a default), then
+   each binding's `read`.
+6. A width or a height of `0u`: log "--width and --height must be at least 1" at Error, return `2`. --frames of `0u`
+   without --window: log "--frames 0 runs until the window is closed: it needs --window", return `2`.
+7. With --list_gpus: build an instance with the app's name and validation off (failing: return `1`); for each GPU,
+   `vkGetPhysicalDeviceProperties`, and print a line "i: name, type, Vulkan x.y.z, driver N"; return `0`.
+8. Otherwise return no exit code, `std::nullopt`.
+
+@rules
+the standard options are spelt as the table spells them, with its defaults | the header's `StandardOptions`; RunApps runs every app from Lesson 56 on with `--output_folder` and `--output_image`. The tests run with `--frames`, `--width`, `--height`, `--capture_frame`, `--output_image`, `--headless_surface` and `--gpu`: one spelt otherwise is refused by the parser, and the run gives 2.
+the app's options are declared with the standard ones, and read into its variables before `Setup` | the header (`AddOption`): "written into @p variable before Setup". The options test declares six, a whole number, a float, a flag, text, a path and a choice (`colour`), and expects `Setup` to see the first five as given.
+a command line the parser refuses gives exit code 2, and no output is opened, and no Vulkan object made | `Run.hpp`: "2: the command line was refused (nothing was run)". The options test gives an unknown colour, a word where a number goes, and an unknown option: 2 each time, the app never run, and no Output folder made.
+`--help` prints the help, and gives 0 | the standard options. No test asks for it: checked only by reading it (Step 7's app shows it).
+a width or a height of 0, and `--frames 0` without `--window`, give 2, logged | the standard options. No test sends them: checked only by reading them (Step 7's app shows the first).
+`--list_gpus` prints one line per GPU, "i: name, type, Vulkan x.y.z, driver N", and gives 0 | the standard options. No test asks for it: checked only by reading it (Step 7's app shows it).
+
+@checks
+
+@hint
+`Arguments` declares in a chain: `args.AddOption(...).AddFlag(...)`. The standard options give the defaults:
+`AddOption("frames", help, o.frames)` declares a `uint32_t` option whose default is 1, and `AddOption("validation",
+help, true)` a true/false one, and `AddOption("gpu", help, ArgumentType::Text)` a text one with no default.
+`parsed->Get<std::filesystem::path>("output_folder")` reads a path; `parsed` is a
+`Result<ParsedArguments>`, so `->` reaches the value. A `std::optional<int>` function returns `2`, or `std::nullopt`
+for "go on".
+
+@pseudo
+ParseCommandLine(app, argc, argv):
+    args = Arguments(app.Name(), app.Brief())
+    declare frames, output_folder (path), output_image (path),
+            capture_frame, width, height  (defaults: the standard values)
+    declare flags window, headless_surface; gpu (text); flag list_gpus
+    declare validation, sync_validation   (default true)
+    for each binding of the app's: binding.declare(args)
+    parsed = args.Parse(argc, argv); refused: return 2
+    if parsed.HelpRequested(): print args.Help(); return 0
+    read every standard value (Has first for the three with no default)
+    for each binding: binding.read(parsed)
+    if width == 0 or height == 0: log Error; return 2
+    if frames == 0 and not window: log Error; return 2
+    if listGpus:
+        instance with validation off, or return 1
+        for i, gpu: print "i: name, type, Vulkan x.y.z, driver N"
+        return 0
+    return no exit code: go on
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 18 · The output folder, and the log file {quick} `static Result<std::shared_ptr<FileSink>> AppRunner::OpenOutput(App& app, const MemorySink& early)`
+
+@job
+Every run leaves its files in one folder, the app's `OutputFolder()` (Step 13): the log, the run's summary (Step 21)
+and the capture (Step 20). `OpenOutput` makes the folder, opens the log file in it, named after the app with `.log`,
+replacing the last run's, and writes into it first every line logged before the folder was known, kept by `early`
+(Step 21). It returns the file's sink, for the run to log into, or `FileNotFound`, logged, when the file cannot be
+written.
+
+@idea
+1. **The folder, and every folder above it.** `std::filesystem::create_directories` makes them all. Its error is not
+   returned: if the folder could not be made, the file cannot be opened, and that is reported next, with the path.
+2. **Each run replaces the last one's log.** A `FileSink` ([Lesson 05](lesson:5#step-13), Step 13) appends: "Appends
+   each record's formatted line to a file", its header says. So the old file is deleted first, and the log holds this
+   run alone: what a person comparing two runs, or a check reading it, needs.
+3. **The file may not open.** A folder that cannot be written, a name a folder already has: `IsOpen()` says. The
+   error is `FileNotFound`, with the path, logged under the category `"Framework"`: the console still shows it.
+4. **The early lines go first.** Until the output folder is known (it is an option), the run logs into memory as well
+   as to the console (Step 21). Those records (`Records()`, Lesson 05, Step 13) go into the file first, in order, so
+   the file holds the whole run, the parser's record of every option's value among them.
+
+Step 7's app run twice, the second time with one frame and the colour green: its log then holds the second run alone,
+one "Finished" line:
+
+@terminal renders/app.out 40-60
+
+@figure output
+
+@plan
+1. The folder is the app's `OutputFolder()`. Make it with `std::filesystem::create_directories`, giving it a
+   `std::error_code`, so that a failure does not throw.
+2. The path: the folder, then the app's `Name()` followed by ".log". Delete it with `std::filesystem::remove`, with an
+   error code too: a file that is not there is fine.
+3. Make a `FileSink` on the path with `std::make_shared`. If it is not `IsOpen()`: an `Error` of
+   `ErrorCode::FileNotFound`, "cannot write the log file " and the path (`generic_string()`), logged at Error under
+   `"Framework"`; return it.
+4. `Write` each of `early`'s `Records()` into the file sink, in order. Return the sink.
+
+@rules
+the log file is the output folder's file named after the app, with `.log`, replaced by each run | the standard options: each run overwrites the previous run's files. The test "A run writes its log ..." runs twice with different labels, and expects the second label in the log and the first not.
+the output folder is made with every folder above it | the default, the app's Output, may not exist yet, nor may the folder an `--output_folder` names. The tests run each app in a folder of its own, removed first, so that neither it nor its Output exists when the run starts, and read its Output: made alone, Output would need its parent to exist already, and the log could not be opened.
+a log file that cannot be opened is `FileNotFound`, logged, with its path, and the run ends with exit code 1 | `Run.hpp`: 1, something failed. Nothing in the tests makes a folder unwritable: checked only by reading it.
+the lines logged before the file was opened are written into it first | the file holds the whole run. The tests look for lines logged after the file was opened (the command line, "Finished"), so a file without the early lines passes them: checked only by reading it.
+
+@checks
+
+@hint
+`std::error_code ignored;` given as the last argument turns the filesystem calls' exceptions into a code you may
+ignore. `folder / (app.Name() + ".log")` makes the path. A `MemorySink`'s `Records()` is a `std::vector<LogRecord>`,
+and a sink's `Write(record)` writes one.
+
+@pseudo
+OpenOutput(app, early):
+    folder = app.OutputFolder()
+    create_directories(folder)                (its error ignored)
+    path = folder / (app.Name() + ".log")
+    remove(path)                              (a FileSink appends)
+    file = a new FileSink(path)
+    if not file.IsOpen():
+        error = FileNotFound("cannot write the log file " + path)
+        log it at Error, "Framework"; return error
+    for each record of early.Records(): file.Write(record)
+    return file
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 19 · The frames {think} `static Result<void> AppRunner::RunFrames(App& app, std::ostringstream& summary, uint64_t& framesRun)`
+
+@job
+`RunFrames` runs the app's `ExecuteIteration` `--frames` times (with `--window` and `--frames 0`, until the window is
+closed), with as many frames in flight as the app's `FramesInFlight()`: 1 unless it asked for more. Each frame: pick
+its slot, wait for the frame that last used that slot (if there was one), acquire an image when there is a swapchain,
+reset the slot's command buffer, give the app a `Frame` (Step 12) that names the slot, check that it submitted exactly
+once, capture the target if this is the captured frame (Step 20, after waiting for this frame), then each image the
+app asked for with `Frame::Capture`, and present when there is a swapchain. After the last frame, it waits for every
+frame still running. It counts the frames that finished in `framesRun`, adds each capture's path to the summary (and,
+with more than one slot, a line with the slots and the waits), and returns success, or the first failure: a frame
+that fails ends the run, and so does a capture that fails.
+
+@idea
+1. **Which frame is captured.** `--capture_frame` when it was given (0 or more); else the last frame, `--frames` − 1.
+   A captured frame past the last is likely a mistake, worth a warning: nothing will be captured.
+2. **One slot by default, more on request.** Step 16 made a command buffer and a fence per slot. With one slot, each
+   frame waits for the one before: an app can rewrite a single buffer of per-frame data every frame, and Step 2's race
+   cannot happen. That is why it is the default: every app written for one frame in flight stays right. The price is
+   what Step 4 measured: the CPU and the GPU take turns. An app that wants Step 4's speed asks for more slots
+   (`SetFramesInFlight`, before `CreateDevice`), and keeps its per-frame data once per slot, picked by the frame's
+   `Slot()`. The runner then uses this lesson's `FrameRing`: the slot is `SlotFor(frame)`, and the frame to wait for is
+   `FrameToWaitFor`'s, the frame that last used the slot. The second figure shows both over time.
+3. **Wait only to reuse a slot.** A slot's first frame has nothing to wait for: `FrameToWaitFor` says so (its
+   `hasPrevious` is false). Every later frame waits for its slot's last frame, and only then resets the slot's fence
+   and command buffer: the fence may not be reset while that frame still runs (VUID-vkResetFences-pFences-01123). The
+   wait is timed and given to the ring (`RecordWait`): those are the waits that hold the CPU back, and the summary
+   counts them. A frame already waited for (the captured one, idea 7) is not waited for again: the runner remembers
+   which slots have a frame running.
+4. **The image, with a swapchain.** `vkAcquireNextImageKHR`, given the swapchain's `Handle()`
+   ([Lesson 36](lesson:36#step-19), Step 19), returns the index of the image to draw into, and signals the slot's
+   acquired semaphore when the image may be written ([Lesson 36](lesson:36#step-1), Step 1). The index picks the target
+   and its ready-to-present semaphore: those belong to the image, not to the slot. `VK_SUBOPTIMAL_KHR` still gives an
+   image ([Lesson 36](lesson:36#step-16), Step 16): go on. Any other failure ends the run: the window cannot be
+   resized, so there is nothing to recreate. Without a swapchain, the target is the slot's own (Step 16).
+5. **The app's frame.** `vkResetCommandBuffer` empties the slot's command buffer, so the app receives it reset and
+   not begun, as the header promises. The `Frame` (Step 12) gets the frame's number, the command buffer, the target,
+   the two semaphores (null without a swapchain), the slot's fence, the graphics queue, the slot, the slot count, and
+   whether it is the captured frame. Then the app's `ExecuteIteration`.
+6. **Exactly one submit, or the run stops.** No submit leaves the slot's fence unsignalled, and the next wait for it
+   would never return. So, after `ExecuteIteration` returns success, the framework counts: anything but one is the
+   app's mistake, `InvalidArgument`, logged. A frame that failed, either way, ends the run here, and the fence is left
+   as it is. A submit that came back `ValidationFailed` is on the queue all the same (Step 12), and a fence may not be
+   reset while a submission that signals it still runs; Step 21's `WaitIdle` waits for it.
+7. **Capture, then present.** The captured frame is waited for first, so it is drawn when the capture copies it: the
+   capture is of that frame, whichever slot it used. The capture comes before the present: once presented, the image
+   is the presentation engine's until an acquire gives it back (Lesson 36, Step 1). The capture's file is named after
+   the app, `_frame`, and the frame's number in four digits, `.png`, in the output folder; or exactly `--output_image`.
+   The present waits on the ready-to-present semaphore the app's submit signalled (Step 12): it needs no fence.
+   **The app's own images come next.** An app may want more than the target as a picture: a shadow map, a
+   multisampled image after its resolve, a compute shader's output. It asks during its frame with `Frame::Capture`
+   (given), naming the image, the layout it leaves it in, and a file name. The `Frame` keeps those requests only when
+   it was made as the captured frame, so `IsCaptured()` must be true for exactly that one: an app may ask every frame.
+   After the target's capture, the frame has been waited for, so each request can be read: `CaptureImage` (given, in
+   `Framework/Capture.hpp`) copies it the way Step 20 copies the target, turns its format into a PNG's colours (a
+   depth image becomes grey), and writes `name.png` in the output folder. One "capture: " line each joins the summary.
+   Two requests are refused, each failing the run: one whose file would be the target's own capture, compared with
+   the case ignored, as Windows and macOS compare names (`CaptureFileFor`, given, gives the file or that error); and
+   an image a copy cannot read, with more than one sample or without `TRANSFER_SRC` usage (`CaptureImage` checks
+   the image's `Usage()` and `Samples()`, Lesson 26, before it records anything). Without the validation layer, such
+   a copy would run and write undefined texels, and the run would call it captured.
+8. **The end of the loop.** The last frames may still be running when the loop ends: one per slot at most. The runner
+   waits for each, so every frame has finished before Step 21 counts and cleans up. A frame counts in `framesRun` when
+   its fence has been waited for. With more than one slot, the summary gets "frames in flight: N, waits: W", and the
+   log the mean and the worst wait.
+
+@figure frames
+
+@figure in_flight
+
+@plan
+1. From the app's `State` and standard options: the captured frame is --capture_frame when it is 0 or more; else
+   --frames − 1, or 0 when --frames is 0. When a --capture_frame was given, --frames is not 0, and the captured
+   frame is at or past --frames, log a warning that nothing is captured.
+2. A `Presentation::FrameRing` of the app's `framesInFlight_` slots, and a `bool` per slot, "a frame is running",
+   all false. A small helper, "finish", given a slot and whether this is a reuse: when the slot has a frame running,
+   `Wait()` on its fence (failing: its error), timed; for a reuse, `RecordWait` with the time; the slot has no frame
+   running now; count the frame in `framesRun`.
+3. Loop over the frames from 0, while --frames is 0 or the frame is below it. Only with `FRG_HAS_GLFW`, and a
+   window: `glfwPollEvents`, and leave the loop, successfully, when `glfwWindowShouldClose`.
+4. The slot is the ring's `SlotFor` of the frame. When `FrameToWaitFor` says the frame has a previous one in its slot
+   (`hasPrevious`): finish the slot, as a reuse. Then `Reset()` the slot's fence; failing, return its error.
+5. With a swapchain: `vkAcquireNextImageKHR` with the device, the swapchain's `Handle()`, no time limit
+   (`UINT64_MAX`), the slot's acquired semaphore and no fence, into the image's index. Anything but `VK_SUCCESS` or
+   `VK_SUBOPTIMAL_KHR`: return `ErrorCode::VulkanCallFailed` with the call's name and its result, logged. Without a
+   swapchain, the index is the slot.
+6. `vkResetCommandBuffer` the slot's command buffer. Make the `Frame` of the frame's number, the command buffer, the
+   target at the index, the slot's acquired semaphore and the ready-to-present semaphore at the index (each
+   `VK_NULL_HANDLE` without a swapchain), the slot's fence's handle, the graphics queue's handle, the slot, the
+   ring's `Slots()`, and whether the frame is the captured one. Call the app's `ExecuteIteration` with it.
+7. When it succeeded but the frame's `SubmitCount()` is not `1u`: `InvalidArgument` with the detail the rules give,
+   logged, is the frame's result. When the result is a failure, return it, and do nothing more with the fence.
+   Otherwise the slot has a frame running.
+8. When this is the captured frame: finish the slot, not as a reuse. The file is --output_image when given, else the output
+   folder, then the app's name followed by the frame's number formatted with `std::snprintf` and
+   `"_frame%04llu.png"`. `CaptureTarget` (Step 20); failing, return its error. Add a line "capture: " and the path to
+   the summary. Then, for each request in the frame's `Captures()`, in order: the file is `CaptureFileFor` of the
+   output folder, the request and the target's file; failing, return its error. `CaptureImage` with the device, the
+   allocator, the setup pool, the request and the file; failing, return its error. Add a line "capture: " and that
+   file to the summary.
+9. With a swapchain: `vkQueuePresentKHR` on the graphics queue, waiting on the ready-to-present semaphore at the
+   index, for the swapchain and the index. Anything but `VK_SUCCESS` or `VK_SUBOPTIMAL_KHR`: `VulkanCallFailed`,
+   logged.
+10. After the loop: finish every slot, not as a reuse. With more than one slot, add "frames in flight: " the
+    slots ", waits: " the ring's `WaitSamples()` and a new line to the summary, and log the mean and worst wait.
+    Return `Ok()`.
+
+@rules
+frame f uses slot `SlotFor(f)`, its command buffer, its fence and, without a window, its target | the header (`Frame`): "frame N uses slot Slot() = N % SlotCount(), with that slot's command buffer, fence and, without a window, its own target". The test "With frames in flight, frame N uses slot N % slots" runs 7 frames with three slots and expects the slots 0, 1, 2, 0, 1, 2, 0 and the targets' indices the same. Run with every frame on slot 0: that test and the two other frames-in-flight tests fail, 18 of 21 (`renders/frames-mutations.out`, "slotzero").
+before it touches its slot, frame f waits for the frame that last used the slot, and only when there was one | the header: the framework "waits for the fence of frame N - SlotCount(), the last frame that used the slot; with one slot, the frame before". Reusing a slot without the wait resets a fence a frame still signals: "vkResetFences(): pFences[0] (VkFence ...[Probe frame]) is in use." Run with that wait left out: 14 of 21 (`renders/frames-mutations.out`, "nowait"). Waiting for the slot's last frame, N back, and not the frame before, is what makes more slots faster (Step 4). The same test expects "waits: 4" for 7 frames on three slots, the first three waiting for nothing. That the CPU really records a frame while the last still runs, rather than waiting right after each submit, no test sees: a runner that waits after every submit passes all 22 (`renders/frames-mutations.out`, "waitafter"). Checked only by reading it.
+the slot's fence is reset after the wait, before the submit | a fence not reset is still signalled when the next submission gives it again, which the specification forbids: "fence must be unsignaled" (VUID-vkQueueSubmit2-fence-04894). Each fence is made signalled (Step 16), so even a slot's first submission breaks it: the layer, version 1.4.357, says the fence was "submitted in SIGNALED state". Run with the reset left out: 12 of 21, every test whose app runs a frame and expects that run's result failing (`renders/frames-mutations.out`, "noreset").
+the captured frame is waited for before it is captured | the header (`Frame`): the framework "captures the target if this frame is the captured one (waiting for its fence first)". Without the wait, the capture would copy a frame the GPU may still be drawing. The tests pass without it, 21 of 21 (`renders/frames-mutations.out`, "nocapwait"): the capture's submission goes to the same queue after the frame's, and lavapipe ran it after. Checked only by reading it. The test "With frames in flight, the capture is still the frame asked for" checks the other half: with two slots it captures frame 3 of 5, on slot 1, and expects frame 3's red; slot 0's target then holds frame 2's blue. Run with the capture always reading slot 0's target: that test fails, 21 of 22 (`renders/frames-mutations.out`, "capzero").
+the present needs no wait for the fence | the present waits on the ready-to-present semaphore, which the frame's submit signals when its work is done (Lesson 36, Step 4). With one slot the frame is waited for at the start of the next frame, instead of before its present. The apps' results are unchanged: apps 56a, 90b, 143b and 115a passed every check, and their captures are identical to their kept references (`renders/frames-same-captures.out`); each captures a frame it has waited for, so this says nothing more about the pictures presented.
+after the last frame, every slot's frame still running is waited for | Step 21 counts, cleans up and destroys what the frames use; a frame still running would be destroyed under the GPU. The test's run of 7 frames on three slots expects "frames run: 7": frames 4 and 5 are counted only by this wait (frame 6, the captured one, by the capture's).
+with more than one slot, the summary says "frames in flight: N, waits: W" | `Run.hpp`. The same test expects "frames in flight: 3, waits: 4"; the run of one slot expects no such line, so a run of one slot reads as it always has.
+the command buffer is reset before the app gets it | the header (`Frame`): "ExecuteIteration records into CommandBuffer() (reset, not begun)". Its pool also lets a buffer be begun again without a reset (VUID-vkBeginCommandBuffer-commandBuffer-00050 asks for a reset buffer only from a pool without the flag), so an app works either way, and no test can tell: checked only by reading it.
+a frame that returned success must have submitted exactly once; else `InvalidArgument`, "ExecuteIteration must Submit exactly once; frame N submitted K times", logged | the header (`Frame::Submit`). The test "A frame submits exactly once" runs an app that never submits, and expects exit code 1, that message in the log, `ExecuteIteration` called once, and `Cleanup` called.
+a failed frame ends the run, with its error, and the fence is left as it is | `Run.hpp`: 1, something failed. The same test expects `ExecuteIteration` called once of the two frames asked for. Running on after a frame that submitted nothing would wait for ever on its fence, so that mistake was not run. The fence: VUID-vkResetFences-pFences-01123, a fence reset "must not be currently associated with any queue command that has not yet completed execution". With a reset of the fence after a frame that failed having counted no submit, the layer (version 1.4.357) added "vkResetFences(): pFences[0] (VkFence ...[Probe frame]) is in use." to the window-path test's run, after the acquire's wait left out (Step 12) and after the present's wait left out (above): the submit had reached the queue, and come back `ValidationFailed` (`renders/keep/with_reset/`). Without the reset, those runs report only their own mistake (`renders/keep/`). No test sees the reset on its own: checked only by reading it. A frame counts in `framesRun` once its fence is waited for, so a run that stops early counts only those: with more than one slot, frames still running are not counted. A failed present waits for its own frame first, so it counts, as before.
+the captured frame is `--capture_frame`, or else the last | the standard options. The files test runs three frames and expects the capture of frame 2; the capture test asks for frame 1 of 3, and checks its colour; the window-path test asks for frame 0.
+the capture's file is the app's name, `_frame`, the frame's number in four digits and `.png`, in the output folder; or exactly `--output_image` | the standard options. The files test expects `Probe_frame0002.png`; the capture test reads the `one.png` it named with `--output_image`.
+the capture comes before the present | once presented, the image belongs to the presentation engine until an acquire gives it back (Lesson 36, Step 1). Presented first, the window-path test fails (the mutation run).
+the present waits on the ready-to-present semaphore | the semaphore is how the present knows the frame is drawn (Lesson 36, Step 4). A semaphore signalled and never waited on is signalled again by the next frame's submission, which the specification forbids: it "must be unsignaled" (VUID-vkQueueSubmit2-semaphore-03868). The window-path test runs 4 frames, and fails on the layer's error.
+`VK_SUBOPTIMAL_KHR` from the acquire or the present is not a failure | Lesson 36, Steps 16 and 17: the image was acquired, or presented. In Lesson 36's runs on the headless surface, no acquire and no present returned it: checked only by reading it.
+the captured frame's `Frame` is made as the captured one; no other is | the header (`Frame::Capture`): "Only the captured frame's requests are kept (IsCaptured())". The test "Frame::Capture writes the app's own images..." runs 3 frames, captures frame 1, and expects `IsCaptured()` false, true, false and the requests kept 0, 2 and 0. Run with every frame made without it: the three capture tests that run an app fail, 24 of 27 (`renders/frames-mutations.out`, "nocaptured").
+after the target, each of the frame's `Captures()`, in order, is written with `CaptureImage` to the file `CaptureFileFor` gives; a failure of either ends the run with its error; one "capture: " line each | the header (`Frame::Capture`): "After that frame's fence the framework writes each image in the order asked ... and adds a line "capture: <file>" to the run summary for each". The same test reads `depth.png` (grey 128 for a depth of 0.5) and `hdr.png` (frame 1's colour), and expects the three "capture: " lines. Run with the requests not written: 24 of 27 ("norequests"); with `CaptureImage`'s error dropped, the format test (exit code 1 for an image of `R32_UINT`) and the refusal test fail: 25 of 27 ("noerror"); with the summary's line left out: 25 of 27 ("nosummary").
+a request whose file is the target's own capture, with the case ignored, is refused: `CaptureFileFor`'s error, before `CaptureImage` | the header (`Frame::Capture`): the run fails "for a name whose file is the target's own capture". Written anyway, the request replaced the target's picture and the summary listed the file twice (the review's run). The refusal test asks for `snap_FRAME0000` beside `Snap_frame0000.png`, with the validation layer on and off, and expects exit code 1, the refusal in the log, and no capture of it. Run with the file made from the name alone: 26 of 27 ("nofilecheck").
+
+@checks The checks behind the refusals are given, and you write none of them: `CaptureImage` refuses an image with more
+than one sample or without `TRANSFER_SRC` usage, `CaptureFileFor` compares the files with the case ignored, and
+`Frame::Capture` refuses a name `CaptureNameProblem` refuses (a folder, `< > " | ? *`, Windows's device names such as
+`CON` and `COM1`) and a second request of a name in any case. Each, taken out of the given code, fails a test
+(`renders/frames-mutations.out`: "nosamplecheck", "nousagecheck", "casesensitivefile", "casesensitivenames",
+"noreserved").
+
+@hint
+The ring: `Presentation::FrameRing ring(app.framesInFlight_);`, and `std::vector<bool> running(ring.Slots(), false);`.
+The helper can be a lambda, `auto finish = [&](uint32_t slot, bool reuse) -> Result<void> { ... };`, timing its wait
+with `std::chrono::steady_clock`. The frame: `Frame frame(f, s.frameCommands[slot], s.targets[index], acquired, ready,
+s.fences[slot].Handle(), s.device->GraphicsQueue().Handle(), slot, ring.Slots(), f == captured);`. The requests:
+`for (const CaptureRequest& r : frame.Captures())`; `CaptureFileFor` returns a `Result<std::filesystem::path>`, so
+`*file` is the path. A `VkPresentInfoKHR` holds the
+wait semaphores, the swapchains and the image indices, one of each here. `%04llu` wants
+`static_cast<unsigned long long>(f)`.
+
+@pseudo
+captured = captureFrame if >= 0, else frames - 1  (0 if frames is 0)
+if captureFrame >= 0 and frames > 0 and captured >= frames: warn
+ring = FrameRing(framesInFlight);  running = false for every slot
+finish(slot, reuse):
+    if not running[slot]: return Ok
+    fences[slot].Wait(), timed, or its error
+    if reuse: ring.RecordWait(time)
+    running[slot] = false;  framesRun += 1
+for f = 0, 1, ... while frames == 0 or f < frames:
+    with GLFW and a window: poll events; stop if it should close
+    slot = ring.SlotFor(f)
+    if ring.FrameToWaitFor(f) has a previous frame: finish(slot, true)
+    fences[slot].Reset(), or its error
+    index = slot
+    if swapchain:
+        index = acquire(swapchain, no limit, acquired[slot])
+        not SUCCESS and not SUBOPTIMAL: VulkanCallFailed, logged
+    reset frameCommands[slot]
+    frame = Frame(f, frameCommands[slot], targets[index],
+                  acquired[slot] or null, readyToPresent[index] or null,
+                  fences[slot], queue, slot, ring.Slots(), f == captured)
+    drawn = app.ExecuteIteration(frame)
+    if drawn and frame.SubmitCount() != 1:
+        drawn = InvalidArgument("ExecuteIteration must Submit exactly once;"
+                + " frame " + f + " submitted " + count + " times"), logged
+    if not drawn: return its error          (the fence left as it is)
+    running[slot] = true
+    if f == captured:
+        finish(slot, false)
+        png = outputImage, or OutputFolder / (name + "_frame%04llu.png")
+        CaptureTarget(state, targets[index], png), or its error
+        summary += "capture: " + png
+        for each request r of frame.Captures():
+            file = CaptureFileFor(OutputFolder, r, png), or its error
+            CaptureImage(device, allocator, pool, r, file), or its error
+            summary += "capture: " + file
+    if swapchain:
+        present(index), waiting on readyToPresent[index]
+        not SUCCESS and not SUBOPTIMAL: VulkanCallFailed, logged
+for every slot: finish(slot, false)
+if ring.Slots() > 1:
+    summary += "frames in flight: " + slots
+               + ", waits: " + ring.WaitSamples()
+    log the mean and the worst wait
+return Ok()
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 20 · The capture {quick} `static Result<void> AppRunner::CaptureTarget(App::State& s, const TargetImage& target, const std::filesystem::path& file)`
+
+@job
+After the captured frame's fence, the target holds the frame as it was drawn, in its final layout. `CaptureTarget`
+copies it into the capture buffer (Step 16) and writes it to `file` as a PNG, in red, green, blue, alpha order,
+whatever the target's own order. It returns success, the error of a step that failed, or `FileNotFound`, logged, when
+the PNG cannot be written.
+
+@idea
+1. **Lesson 26's read-back, into a buffer made once.** `ReadBack` ([Lesson 26](lesson:26#step-26), Step 26) does this
+   for any image: one `ImmediateSubmit` (Lesson 15, Step 16) that moves the image to `TRANSFER_SRC_OPTIMAL` unless it
+   is there already, copies it into a host-visible buffer, moves it back, and records the host-read barrier; then,
+   after the wait, `Invalidate` and a copy out. The capture does the same, into the capture buffer made with the
+   targets, through the setup pool (Step 16).
+2. **From the final layout, and back.** The target is in its `FinalLayout()`. Offscreen, that is
+   `TRANSFER_SRC_OPTIMAL` already: no move. A swapchain image is in `PRESENT_SRC_KHR`: moved to `TRANSFER_SRC_OPTIMAL`
+   (`TransitionImage`, [Lesson 26](lesson:26#step-14), Step 14) for the copy, then back, for the present that comes
+   next (Step 19).
+3. **The whole image, one region.** `vkCmdCopyImageToBuffer` with one `VkBufferImageCopy`: the colour aspect, mip 0,
+   layer 0, the target's extent, depth 1; a buffer offset of 0 and a row length of 0, which mean tightly packed rows.
+4. **The CPU reads it: a barrier, then `Invalidate`.** `RecordHostReadBarrier` ([Lesson 26](lesson:26#step-15), Step
+   15) makes the copy's writes visible to the host. `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) then reads
+   the buffer's memory again if it is cached and not coherent. The bytes come out of `MappedData()`
+   ([Lesson 15](lesson:15#step-15), Step 15).
+5. **Red first.** A swapchain image is `B8G8R8A8`: its bytes are blue, green, red, alpha. A PNG's are red, green,
+   blue, alpha, so each texel's first and third bytes are swapped. The offscreen target is `R8G8B8A8` already.
+6. **The file.** `Common::WritePng`, shipped with FRG in `Common/Png.hpp`, writes it and says whether it could; then
+   one Info line, "Captured frame to " and the file.
+
+@figure capture
+
+@plan
+1. The target's `FinalLayout()` and `Extent()`. It is to be moved when that layout is not
+   `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`.
+2. `ImmediateSubmit` with the device and the setup pool, recording: when moved, `TransitionImage` of the colour aspect
+   from the final layout to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; one `VkBufferImageCopy` of the colour aspect, mip
+   0, layer 0, width x height x 1, recorded with `vkCmdCopyImageToBuffer` from the image in
+   `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL` into the capture buffer; when moved, `TransitionImage` back; then
+   `RecordHostReadBarrier` for `VK_PIPELINE_STAGE_2_COPY_BIT` and `VK_ACCESS_2_TRANSFER_WRITE_BIT`. Failing, return
+   its error.
+3. `Invalidate` the capture buffer (failing: its error). Copy width x height x 4 bytes out of its `MappedData()` into
+   a `std::vector` of `uint8_t`.
+4. When the target's format is `VK_FORMAT_B8G8R8A8_UNORM` or `VK_FORMAT_B8G8R8A8_SRGB`: swap bytes 0 and 2 of every 4.
+5. `Common::WritePng` to the file, at the extent's width and height. When it returns false: `ErrorCode::FileNotFound`,
+   "the capture could not be written to " and the file, logged. Otherwise log at Info "Captured frame to " and the
+   file, and return `Ok()`.
+
+@rules
+the target is moved from its final layout to `TRANSFER_SRC_OPTIMAL` for the copy, and back, when it is not there already | a copy names the layout its source is in, and must name it truly (VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189); and the presentation engine reads the image in `PRESENT_SRC_KHR`. The window-path test captures a swapchain image: copied without the move, the layer (version 1.4.357) reports that the copy "expects VkImage ... to be in layout VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_PRESENT_SRC_KHR", and the run fails. (It files the check under a draw's rule, as Step 21's run shows.)
+the whole target, every row and every column | the capture test reads all 32 texels of an 8 x 4 capture, and expects each to be the frame's colour.
+a `B8G8R8A8` target's red and blue bytes are swapped; an `R8G8B8A8` one's are not | a PNG is red, green, blue, alpha. The window-path test clears a swapchain image to red, and expects the capture's first texel red, not blue; the capture test clears the offscreen target, and expects green.
+the host-read barrier after the copy, and `Invalidate` before the read | Lesson 26, Step 6 (what the CPU reads back), and Lesson 16: the copy's writes must be made visible to the host, and cached memory that is not coherent read again. This machine's memory is coherent ([Lesson 16](lesson:16#step-5), Step 5) and its GPU runs on the CPU, so the capture comes out right without either: checked only by reading it.
+a PNG that cannot be written is `FileNotFound`, logged | the framework's own. No test makes the file unwritable: checked only by reading it.
+
+@checks
+
+@hint
+`ImmediateSubmit(*s.device, *s.pool, [&](VkCommandBuffer cb) { ... });` records inside the lambda. `TransitionImage(cb,
+image, VK_IMAGE_ASPECT_COLOR_BIT, from, to)`. `region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0u, 0u, 1u};`.
+`std::memcpy` copies the bytes out; `std::swap(rgba[i], rgba[i + 2u])` swaps two.
+
+@pseudo
+CaptureTarget(state, target, file):
+    layout = target.FinalLayout(); e = target.Extent()
+    move = layout != TRANSFER_SRC_OPTIMAL
+    ImmediateSubmit(device, setup pool, recording:
+        if move: TransitionImage(colour, layout -> TRANSFER_SRC_OPTIMAL)
+        copy the whole image (colour, mip 0, layer 0, e x 1)
+            from TRANSFER_SRC_OPTIMAL into the capture buffer
+        if move: TransitionImage(colour, TRANSFER_SRC_OPTIMAL -> layout)
+        RecordHostReadBarrier(COPY, TRANSFER_WRITE))     or its error
+    capture.Invalidate(), or its error
+    rgba = e.width * e.height * 4 bytes, from capture.MappedData()
+    if the format is B8G8R8A8 (UNORM or SRGB):
+        swap bytes 0 and 2 of every texel
+    if not WritePng(file, rgba, e.width, e.height):
+        return FileNotFound("the capture could not be written to "
+               + file), logged
+    log Info: "Captured frame to " + file
+    return Ok()
+
+@mine
+
+@seen Thirteen still: the tests that use this code run an app, which needs Step 21.
+
+## Step 21 · A whole run {think} `static int AppRunner::Run(const std::function<std::unique_ptr<App>()>& make, int argc, const char* const* argv, const std::filesystem::path& appFolder)   int RunApp(const std::function<std::unique_ptr<App>()>& make, int argc, const char* const* argv, const std::filesystem::path& appFolder);`
+
+@job
+`RunApp`, declared in `Framework/Run.hpp`, is what `main.cpp`'s one line reaches through `Run<AppT>` (given in that
+header): it makes the app with `make`, runs it from start to end, and returns the program's exit code. It hands the
+work to `AppRunner::Run`, which puts Steps 13 to 20 together in Step 7's order: the log, the command line, the output,
+`Setup`, the frames, `Cleanup`, the app destroyed, and the run's summary, a file named after the app with `.run.txt`.
+The exit codes:
+
+| Exit code | When |
+|---|---|
+| 0 | every step succeeded and the validation layer reported no error; or `--help`, or `--list_gpus` |
+| 1 | something failed, or the validation layer reported an error. Once the log file is open, the log's last line says `Finished: FAILED`, and the summary says whether `Setup` failed and counts the validation errors. The error itself is in the log only if the code that made it logged it: the engine's `Create` functions, `RunSteps` and the layer do; `Core::Call` does not, and the framework does not log what an app returns |
+| 2 | the command line was refused: nothing was run |
+
+@idea
+1. **Logging from the first line.** Before anything else the log's sinks are set: the console (`ConsoleSink`), and a
+   `MemorySink` that keeps every line until the log file can be opened ([Lesson 05](lesson:5#step-12), Steps 12 and
+   13: `ClearSinks`, `AddSink`, the sinks). Then `make()` makes the app, whose constructor declares its options, and
+   the app's folder is set.
+2. **The command line, then the output.** `ParseCommandLine` (Step 17) first: an exit code from it ends the run with
+   that code, and nothing has been written. Then `OpenOutput` (Step 18); failing, 1. From here the sinks are the console
+   and the file: everything the memory kept is in the file already.
+3. **What the run will be compared by.** A third sink joins the console and the file: one of your own that counts every
+   record of category "Validation" at Error or above, from any thread. It is made new for each run, so it counts only
+   this run's errors. `ValidationErrorsOnThisThread` ([Lesson 05](lesson:5#step-17), Step 17) would not do: it counts
+   only the thread that asks, and the layer's GPU-assisted validation (checks the layer adds to the work the GPU itself
+   runs) reports from a thread of the layer's own ([Lesson 107](lesson:107#step-7), Step 7). The count is then added to
+   on that thread as well as the run's own, and read on the run's own, so the sink keeps its count under a mutex, as `MemorySink` keeps its
+   records (Lesson 05, Step 13). Then the command line is logged, and starts the summary ("app: ", "command line: ").
+4. **Setup, timed; then the frames.** `Setup` returning success without having called `CreateDevice` is a mistake:
+   there is nothing to run frames on (`InvalidArgument`, logged). When there is a device, the summary records the GPU,
+   its driver version, and the Vulkan versions: the instance's (`NegotiatedVersion()`,
+   [Lesson 10](lesson:10#step-26), Step 26) and the device's. Then "setup: ok" or "setup: FAILED" with its time, and
+   `RunFrames` (Step 19), only after a successful `Setup`.
+5. **Cleanup, always.** The device is waited for, then the app's `Cleanup` runs, after a failure too: an app releases
+   what it made the same way however the run ended. The run is ok only if both the frames and `Cleanup` were.
+6. **The app destroyed, then the count.** The app is destroyed before the validation errors are counted: destroying it
+   destroys the device and everything made with it, and a mistake there, an object left alive, say, is reported only
+   then. Any validation error since `Setup` began fails the run, with a line that says how many: a run the layer
+   objected to is not a passing run, even if every call returned success. An error reported during a call made
+   under `FRG_CHECK` already fails that call (`ValidationFailed`, Lesson 10, Step 6); the count also catches the
+   others: those reported during an app's own unchecked calls, or while something is destroyed, and those the
+   GPU-assisted validation reports from its own thread.
+7. **The summary, and the last line.** The summary file in the output folder, replaced each run (`std::ios::trunc`):
+   the app, the command line, the GPU, the driver version, the Vulkan versions, setup, the capture, frames run,
+   validation errors, the result and the exit code; and, with more than one slot, "frames in flight: N, waits: W"
+   (Step 19), before them. Then "Finished: ok, exit code 0" (or FAILED and 1) in the log, and
+   the sinks cleared.
+8. **`RunApp`** is one line: `AppRunner::Run` with what it was given. Why `make`, a function, rather than an app: so
+   that `Run` itself destroys the app, before counting, as the sixth station needs.
+
+Step 7's app with `--fail_at 2`: `Setup` fails, so no frame runs, and the summary says so:
+
+@terminal renders/app.out 127-137
+
+And with `--wrong_layout`: the app leaves its target in `GENERAL`, and the capture copies it as if it were in
+`TRANSFER_SRC_OPTIMAL`. The layer, version 1.4.357 (the one the loader finds where these runs ran: `app.sh` prints it
+last), objects while the capture's work is submitted. That submission is
+made under `FRG_CHECK`, which turns a validation error reported during a call into `ValidationFailed`
+([Lesson 10](lesson:10#step-6), Step 6), so the capture fails and writes no picture (there is no "Captured frame" line),
+and the count says 1 as well: exit code 1. The layer's first sentence is the error; the rule it quotes after "The
+Vulkan spec states" is about descriptors in a draw, not this copy, and is the one this layer files the check under:
+
+@terminal renders/app.out 139-158
+
+@figure run
+
+@plan
+1. `AppRunner::Run`: make a `ConsoleSink` and a `MemorySink` with `std::make_shared`; `Log::ClearSinks`, then
+   `Log::AddSink` each. Make the app with `make()`, and set its folder.
+2. `ParseCommandLine`: when it gave an exit code, clear the sinks and return it.
+3. `OpenOutput` with the memory sink: failing, clear the sinks and return `1`. Otherwise clear the sinks, and add the
+   console's, the file's, and a counting sink of your own, made with `std::make_shared` and kept: the count (8 below)
+   reads it.
+   Define its class above `AppRunner::Run`, derived from `LogSink`: a `uint64_t` count, and a `std::mutex` declared
+   `mutable`. Its `Write` returns at once for a record whose category is not "Validation", or whose level is below
+   `LogLevel::Error`, or is `Off`; otherwise it locks the mutex and adds one. A `Count()`, declared `const`, locks the
+   mutex and returns the count.
+4. The command line: `argv`'s words joined by spaces. Log at Info, under `"Framework"`, the app's name, ": " and the
+   command line. Keep the output folder and the name: the app will be gone when the summary is written. Start the
+   summary: "app: " and the name, "command line: " and the command line, one a line.
+5. Time `Setup()` with `std::chrono::steady_clock`. When it succeeded but the `State` has no device: the result is
+   `ErrorCode::InvalidArgument`, "Setup returned without calling CreateDevice", logged.
+6. When there is a device: add "gpu: " (the device's `Properties()`, its name), "driver version: ", and "vulkan:
+   instance " with the instance's negotiated major and minor, ", device " and the device's version. Then "setup: ok"
+   or "setup: FAILED", ", " and the time to one decimal place, " ms".
+7. When `Setup` succeeded: `RunFrames`, counting the frames run. Then, when there is a device, `WaitIdle`. Call
+   `Cleanup()`. The run is ok when the result and the clean-up both are.
+8. Destroy the app (`reset()` the pointer). The validation errors are the counting sink's `Count()`. More than
+   none: log at Error "The validation layer reported N error(s)", and the run is not ok.
+9. The exit code: `0` when ok, else `1`. Add "frames run: ", "validation errors: ", "result: " (ok or FAILED) and "exit
+   code: " to the summary, and write it to the output folder's file named after the app with `.run.txt`, with a
+   `std::ofstream` opened with `std::ios::trunc`. Log "Finished: ok, exit code 0" (or FAILED and 1), clear the sinks,
+   and return the code.
+10. `RunApp`: return `AppRunner::Run` with its four arguments.
+
+@rules
+no output is opened, and no Vulkan object made for the run, before the command line is accepted | `Run.hpp`: "2: the command line was refused (nothing was run)". The options test's refused runs must leave no Output folder: had the output been opened first, there would be one.
+a failed `Setup` skips the frames, never `Cleanup` | `Run.hpp`: Cleanup runs "after a failure too, with the device idle". The options test makes `Setup` fail, and expects exit code 1 and `Cleanup` called.
+the device is idle before `Cleanup` | the same sentence. The tests' `Cleanup` touches nothing on the GPU, and the `State`'s destructor waits for the device anyway: checked only by reading it.
+a `Setup` that returns success without calling `CreateDevice` fails the run, `InvalidArgument`, logged | there is no device to run frames on. No test does it: checked only by reading it.
+a validation error during the run, even when every call succeeded, fails it: exit code 1, and the summary counts it | `Run.hpp`: "0: Setup, every frame and Cleanup returned Ok, and the validation layer reported no error". The test "A validation error makes the run fail" leaves its target in the wrong layout, and expects exit code 1, and a summary whose "validation errors: " is not 0. Its error comes during the capture's submission, which `FRG_CHECK` already fails with `ValidationFailed`, so the run fails without the count too (the mutation run): the count's own part, for an error no checked call returns, is checked only by reading it.
+the validation errors are counted by a sink of the run's own, from every thread: records of category "Validation" at `LogLevel::Error` or above, not `Off` | `Log.hpp`: "GPU-assisted validation reports from a thread of the layer's own, so an app's run counts every thread (Lesson 107)". `ValidationErrorsOnThisThread` counts only the thread that asks: counted that way, a run of Lesson 107's App A in which GPU-assisted validation reported 8 errors ended with exit code 0 and "validation errors: 0" (measured: `renders/gpuav-thread-count.out`). The category and the levels are those Lesson 05's count uses (Step 17): warnings are advice, and a message at `Off` is never written (Step 14), but `Log::Dispatch` is public and could hand a sink such a record: the check keeps this count's levels the same as Lesson 05's. Every error in this lesson's tests is reported on the run's own thread, so a count of that thread only passes them all (the mutation run): checked only by reading it.
+the sink's count is changed and read only with its mutex locked | the count is added to on whichever thread reports, the layer's own among them, and read on the run's; and no rule the course can point to makes the layer's last write happen before the read: a read beside an unlocked write on another thread is a data race, which C++ leaves undefined. Under the one mutex, each waits for the other: the read is defined, and counts every write that held the lock before it. Without the lock, the tests pass (the mutation run): no error in this lesson's tests comes from a second thread. Checked only by reading it.
+the app is destroyed before the validation errors are counted | `Run.hpp`: "The app is destroyed before the run's summary is written, so a validation error its destruction causes is counted." No test's app causes one when it is destroyed: checked only by reading it.
+the exit code: 0 when everything succeeded, 1 otherwise; 2, 0 or 1 from the command line | `Run.hpp`'s exit codes. The tests expect each: 0 from the runs that succeed, 1 from a failed `Setup`, a frame with no submit, a validation error and an unknown `--gpu`, 2 from a refused command line.
+the summary, the output folder's file named after the app with `.run.txt`, is written each run, replacing the last, with the lines "app: ", "gpu: ", "frames run: ", "validation errors: " and "exit code: " among them | the standard options: each run overwrites the last one's files. The files test reads those five after the second of two runs. It does not look for the first run's lines, so a summary added to rather than replaced passes it: "replacing" is checked only by reading it.
+the log's last line is "Finished: ok, exit code 0" (or FAILED and 1) | the files test expects exactly one such line in the log.
+
+@checks
+
+@hint
+A `std::function<std::unique_ptr<App>()>` is called like a function: `make()`. `app->appFolder_` and `app->state_` are
+private, and `AppRunner` is the friend that may use them. `std::ofstream(path, std::ios::trunc) << text;` writes a
+file in one line. `app.reset()` destroys the app. `std::lock_guard lock(mutex_);` holds the mutex until the end of
+the block; a `const` function may lock it only because it is declared `mutable`, as in `MemorySink`.
+
+@pseudo
+ValidationErrorSink, a LogSink:
+    Write(record):
+        if record.category is not "Validation", or record.level is
+           below Error, or is Off: return
+        lock the mutex; count += 1
+    Count(): lock the mutex; return count
+
+Run(make, argc, argv, appFolder):
+    console = a ConsoleSink; early = a MemorySink
+    clear the log's sinks; add console and early
+    app = make(); app.appFolder = appFolder
+    if ParseCommandLine(app, argc, argv) gave code:
+        clear the sinks; return code
+    file = OpenOutput(app, early), or: clear the sinks; return 1
+    clear the sinks
+    validation = a ValidationErrorSink   (counts every thread's)
+    add console, file and validation
+    commandLine = argv joined by spaces
+    log Info: app.Name() + ": " + commandLine
+    output = app.OutputFolder(); name = app.Name()
+    summary: "app: " name; "command line: " commandLine
+    result = app.Setup(), timed
+    if result and no device: result = InvalidArgument("Setup returned
+                                without calling CreateDevice"), logged
+    if device: summary: "gpu: ", "driver version: ",
+               "vulkan: instance x.y, device x.y.z"
+    summary: "setup: ok" or "setup: FAILED", ms
+    framesRun = 0
+    if result: result = RunFrames(app, summary, framesRun)
+    if device: device.WaitIdle()
+    cleaned = app.Cleanup(); ok = result and cleaned
+    app.reset()                     (the device, and all made with it)
+    errors = validation.Count()
+    if errors > 0:
+        log Error: "The validation layer reported " + errors + " error(s)"
+        ok = false
+    code = 0 if ok else 1
+    summary: "frames run: ", "validation errors: ", "result: ",
+             "exit code: "; written to output / (name + ".run.txt")
+    log Info: "Finished: " + (ok or FAILED) + ", exit code " + code
+    clear the sinks; return code
+
+RunApp(make, argc, argv, appFolder):
+    return AppRunner::Run(make, argc, argv, appFolder)
+
+@mine
+
+@seen Twenty-seven: the fourteen tests that run an app.
+
+# Run the tests
+
+## Step 22 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 37)
+TestEngine.bat 37
+REM this lesson and every one before it
+TestEngine.bat 37 upto
+```
+
+@tests
+Slots cycle with the frame number | `SlotFor`
+Three slots cycle over three frames | `slots_`, never a 2
+The first frames in each slot wait for nothing | `IsFirstUseOfSlot`
+A frame waits for the one that shared its slot | `FrameToWaitFor`, `hasPrevious`
+A single slot means every frame waits for the one before it | no special case
+Slot arithmetic survives a long run | 64 bits, the cast after the modulo
+Wait statistics keep the mean, the worst and the count | `RecordWait`, `MeanWaitNs`
+RunSteps runs the steps in order, and stops at the first that fails | the order, both lines, the context
+A failure inside nested steps is logged once, and carries every step's name | the flag and the depth
+The app's options reach its variables before Setup; a bad value stops the run with exit code 2 | the app's options, exit code 2, `Cleanup` after a failed `Setup`
+A run writes its log, its summary and its capture into the output folder, replacing the last run's | the log replaced, the summary, the capture's name
+The capture is the frame asked for, as the frame drew it | `--capture_frame`, `--output_image`, every texel
+After CreateDevice, the app's accessors give what it made | the accessors, `ShaderPath`, `OutputFolder`
+The window path acquires, presents and captures on a headless surface | the headless surface, the swapchain, red before blue, and the same with three slots
+A frame submits exactly once | `Frame::Submit`, and the count after `ExecuteIteration`
+With frames in flight, frame N uses slot N % slots, and the run waits only to reuse a slot | `SetFramesInFlight`, a target per slot, the waits, the summary's line
+With frames in flight, the capture is still the frame asked for | the captured frame's own wait
+Data kept once per slot is not overwritten while its frame is in flight | the slots, read back by `Cleanup`
+SetFramesInFlight refuses 0 and more than kMaxFramesInFlight | `SetFramesInFlight` (given), `App`'s constructor
+A validation error makes the run fail, and the summary counts it | the counting sink, the final layout
+--gpu chooses by index or by part of the name; one that matches none lists the GPUs | `ChooseGpu`
+An app's log category is its name, with nothing to declare | `App::LogCategory()` (given), the constructor's name, and one named on the spot
+CaptureToRgba8 turns each format it reads into the PNG's RGBA, and refuses the rest | nothing of yours: `Framework/Capture.hpp` is given
+Frame::Capture writes the app's own images after the captured frame, beside the target | the `Frame`'s `f == captured`, the loop over `Captures()`, the summary's lines
+Frame::Capture refuses a bad name, and a format it cannot read fails the run | `CaptureImage`'s error returned (the name checks are given)
+Capture names are refused up front: folders, the characters and names Windows forbids, the target's own file | nothing of yours: `CaptureNameProblem` and `CaptureFileFor` are given
+Frame::Capture refuses an image a copy cannot read, and a name that is the target's file | `CaptureFileFor` called, and its error and `CaptureImage`'s returned
+
+**Done when** all 27 pass, and `TestEngine.bat 37 upto` passes too. Thirteen run without a GPU: the ring's seven,
+`RunSteps`'s two, the log category's, `SetFramesInFlight`'s refusals, `CaptureToRgba8`'s formats and the capture
+names. The other fourteen each make a small app in the test file and run it on your GPU, the way `main.cpp`
+does, into a folder of its own under the system's temporary folder, then read what the run left there.
+
+@box At work
+A GPU test application is a frame loop too, often with no window at all: set up, then run the same iteration again
+and again, then clean up. That is the shape of the framework you have written, `Setup`, `ExecuteIteration` and
+`Cleanup`, with the command line, the log, the summary and the picture of every run kept beside it, so that a run on
+one GPU can be compared with a run on another. Step 2's mistake is the one that makes such a test flaky rather than
+failing: one buffer of per-iteration data, written while the last iteration still reads it, gives wrong results only
+when the timing is unlucky, and the validation layer is silent. The framework avoids it by having one frame in flight
+unless asked; a test that needs the speed of two keeps everything an iteration writes or reads one per slot, the slot taken from
+one place, and reuses each slot only after its fence. And when a test runs slower than expected, Step 4's two numbers,
+the frame time and the fence wait, say whether the CPU or the GPU is the one to look at.
+@end
+
+# Going deeper
+
+@details What else rings
+Command pools and buffers, fences, per-frame data and render targets are the slots' things in this lesson. Descriptor
+sets written every frame ring too, and so does a query pool of GPU timestamps, whose results are read a frame or two
+later. The rule for each is the same question: what tells me it is free again, a slot's fence or something else?
+Lesson 36's render-finished semaphore is the case where the answer is something else.
+@end
+
+# Where this shows up next
+
+- [Lesson 38](lesson:38) goes back to shading: energy conservation and Fresnel.
+- [Lesson 56](lesson:56) is the first app lesson: two apps, each a class derived from your `App` and run by your
+  framework, as is every app after them.

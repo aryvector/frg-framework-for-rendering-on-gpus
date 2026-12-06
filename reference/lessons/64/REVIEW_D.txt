@@ -1,0 +1,108 @@
+REVIEW_D of Lesson 64 "Wave-level algorithms" (independent reviewer, 11 November 2026)
+
+SUMMARY
+A good conversion. From the jobs, ideas, the one-pass figure and the rules, a learner who has done Lesson 63 can write
+both files and pass all five stages: every number a check reads is a rule (the key formula, the place, the column,
+grey n + 1, where a key goes, three passes lowest bit first, the two barriers, the ballot's bit counts). Every rule I
+checked is true of the answer, expected.spec, RunApps.sh and the variants. Step 8's 14 rules are in four groups; the
+page is clean at 390 px; nothing is dictated outside the held parts; the old facts are kept.
+
+The question I was asked to look at hard, the subgroup count written in as 8:
+- The correct app passes on another subgroup size. Measured with llvmpipe set to subgroups of 4 (16 in a group):
+  9 of 9, all five stages. The sort counts over gl_NumSubgroups, so it cannot depend on the size, and it does not.
+- The mistake fails there: 3 of 9 at subgroups of 4. So "where it has another number, the 8 would be wrong" is
+  measurable on this machine, and the page can say so.
+- But on the learner's GPU it goes the other way. An AMD GPU runs a group of 64 as 2 subgroups of 32 or 1 of 64, fewer
+  than 8, so the loop reads counts that no invocation wrote. I measured what that does here, with 16 written in on
+  subgroups of 8 (8 counts never written): it passed, 9 of 9, because unwritten shared memory read 0. So on the
+  learner's GPU the mistake may pass or fail, depending on what its shared memory holds, and a wrong total can write a
+  key past the array's end. The page's "the 8 would be wrong" is too strong for that case (finding 1).
+Two other faults: a wrong-sense term link (finding 2) and the Windows sentence (finding 3).
+Verdict: findings 1 to 3 should be settled before the lesson counts as done. None changes the scene or the spec.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/64 /home/you/gpud-course --out /tmp/work-0/rvD/64.html
+    wrote /tmp/work-0/rvD/64.html
+  It equals the course's lessons/64-wave-level-algorithms.html except for the navigation links (diff, 7 lines).
+  '"frg/' and 'frg/include/frg' in the built page: 0. check_api_names.py: "mentions flagged: 0".
+  term_links.py: one wrong sense (finding 2).
+- Playwright, every held part pressed and held:
+    390 px:  {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures: /tmp/work-0/rvD/r636468/shots/64-390-fig00..03.png. The one-pass figure (fig03, 600 wide) is readable at
+  390 px and says each part in words, no code lines.
+- My scratch course /tmp/work-0/rvD/r636468/course (reference engine, as run_reference_apps.sh builds it),
+  FRG_NO_RECORD=1, nice -n 10, one RunApps at a time; lines in /tmp/work-0/rvD/r636468/experiments.out:
+    == reference app 64, default llvmpipe (subgroups of 8)      9 of 9 passing. All five stages passed for lesson 64.
+    == reference app 64, LP_NATIVE_VECTOR_WIDTH=128 (subgroups of 4, 16 of them, probed)
+                                                                9 of 9 passing. All five stages passed for lesson 64.
+    == 64 eight written in, width 128                           FAILED (9, 1) 2 for 1; (10, 1) 1 for 2; (63, 1) 1 for 7;
+                                                                       (9, 2) 31 for 64; (10, 2) 64 for 3; (255, 2) 64 for 60
+                                                                3 of 9 passing.
+    == 64 local index, width 128                                9 of 9 passing.
+    == 64 counts of 16 subgroups written in (8 never written), default llvmpipe (subgroups of 8)
+                                                                9 of 9 passing. All five stages passed for lesson 64.
+  (LP_NATIVE_VECTOR_WIDTH=512: in a shader with subgroup operations, invocations 8 to 15 of each subgroup of 16
+  wrote nothing on this llvmpipe, so even the reference app fails there: not usable, see Lesson 63's review.)
+- Measurements re-read: make.out 1-9 against Steps 3 and 4; variants.out against every row of Step 5's table and every
+  rule that cites it (286-331 no first barrier, 332-341 no clear, 342-351 the 8, 352-361 the local index: as cited).
+  sim/summary.json and step-0/7/8/9.txt against the @checks and @seen notes; the Step 8 @seen's keys recomputed
+  (group 0: 0, 4, 2, 6, 0, 4 ...; places 0, 1, 4, 5, 7, 8) and Step 9's (ten 0s from places 0, 7 ... 63); the spec's
+  (73, 1) recomputed (group 1's 0s at places 4, 11 ... 60: nine).
+- Cross-references: Lesson 63, Step 9 (the built-ins come with the extension); Lesson 62, Step 2; Lesson 57 (barrier());
+  Lesson 56, Steps 3, 8, 10; Lesson 10 (Arguments). The answer without markers and the "until" stand-in equals
+  /tmp/bundle/reference_apps/lesson64.
+
+Findings
+
+1. [E] The 8 written in, on the learner's GPU. Where: Step 8, the rule "zeros before ... all the zeros: the counts of
+   all gl_NumSubgroups subgroups" ("where it has another number, the 8 would be wrong: checked only by reading it");
+   Step 5's paragraph ("8 written in for the number of subgroups is right only where a group of 64 has 8"); the README
+   ("right only where a group of 64 has 8").
+   What is true, measured:
+   - more than 8 subgroups (subgroups of 4): the 8 leaves counts out, and the sort is wrong, 3 of 9;
+   - fewer than 8 (subgroups of 16, 32 or 64: the learner's AMD has 32 or 64): the loop also reads counts no
+     invocation wrote in this dispatch. Whatever shared memory holds there is added to all the zeros (Lesson 57, Step 5
+     measured that it keeps what an earlier run wrote). Here, 8 such counts read 0, and the sort passed 9 of 9 (16
+     written in, at subgroups of 8). If they are not 0, all the zeros is too large, and a one is written at a place
+     past 63, outside keyAt[64]: an access outside the array, undefined.
+   So "right only where a group of 64 has 8" is wrong in the direction the learner's GPU lies: there it may also pass.
+   Fix: in the Step 8 rule, Step 5 and the README: "Measured with llvmpipe set to subgroups of 4 (the maintainer's
+   run): 3 of 9. On a GPU with fewer than 8 subgroups, such as yours with 32- or 64-wide ones, the loop reads counts no
+   invocation wrote: here those read 0 and the sort still passed, but nothing promises it, and a count that is not 0
+   sends a key past the end of the array. Checked only by reading it." Add both runs to renders/variants.py. Also say
+   in Step 5's paragraph that "No pixel or key could show them here" holds at 8; the 4 can.
+
+2. [E] A term link in the wrong sense. Where: Step 8, the rule "the key and the place it came from written there, then
+   barrier()", its reason: Stage 3's "The passes are separated by barriers" links "barriers" to the glossary's barrier,
+   a pipeline barrier command (Lesson 26), not GLSL's barrier(). term_links.py:
+     step-8    barriers   [barrier]  ...Stage 3's "The passes are separated by barriers" looks for : with either left out...
+   The same title is also in Step 8's check list, which comes from expected.spec; once the quote is wrapped, that list
+   item is the first mention and links instead.
+   Fix: wrap the quote's word as [[barriers]] in lesson.md, and keep the check title plain. The brief's route, the
+   check in an @tests block with [[barriers]], is refused by lesson.py in an app lesson (measured on a copy of Lesson
+   68: "@tests names ..., which the finished lesson does not pass"), so it needs lesson.py's change (Lesson 63's
+   review, finding 3) or a spec title of other words.
+
+3. [G] The Windows sentence. Where: Step 10, "the reference app passed all five stages on both (Linux 11 November,
+   Windows 10 November)"; D_NOTES: "the app files are unchanged since the Windows run of 10 November". The reference
+   app's main.cpp is dated 11 November 11:47 and its include lines changed to the module layout since the copy
+   delivered on 8 November (/tmp/work-0/final/maintainer-references/reference_apps/lesson64/main.cpp: "frg/Arguments.hpp"
+   then). The Windows run predates the module layout, which has not been run on Windows.
+   Fix: say so in the sentence (brief item I).
+
+4. [G] The page can say the correct app was measured on a second subgroup size. Where: Step 10 ("Which subgroup width
+   the Windows runs used was not printed") and the README's last sentence ("the subgroup size changes nothing in what
+   it computes"). Measured: 9 of 9 at subgroups of 4. Fix: one sentence, with the run in renders/; 16 to 64 could not be
+   tried.
+
+5. [S] Step 5's row "no barrier between the reads and the writes": the barrier removed is also the counts' barrier
+   (Step 4: "With the counts' barrier in between, one barrier does the first job"), so without it the counts are read
+   before they are written too. The Step 8 rule says both ("every key is read, and every count written"); the table
+   row's name says one. Fix: "no barrier after the counts (between the reads and the writes)".
+
+Checked and found right (no change): the app step (the frame of Lesson 63, the clear harmless and measured so); every
+Step 8 and Step 9 rule against shader.comp and expected.spec; no barrier needed before the first pass (each first read
+is of the invocation's own place, and no write to another's place comes before the first barrier); the second barrier
+also guards zeros[] for the next pass's write; the pseudocode against the answer, line by line; the README against the
+page (item J); "Either of the two barriers a pass left out still passes stage 3" (both variants reach stage 5).

@@ -1,0 +1,74 @@
+REVIEW_B of Lesson 87 "Transform feedback" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 9 to 13 are sufficient and true against the answer, Test87TransformFeedback.cpp, TransformFeedback.hpp,
+vulkan_core.h, renders/make.out, renders/mutations.out, validusage.json and the 1.3.275 specification sources; no
+fact of the old text is lost. One false sentence (E1: Step 11's job claims every rule of the command), and
+suggestions on wording that a learner could misread.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/87 /home/you/gpud-course --out /tmp/work-0/rv/87.html
+  (built), then the page as text (/tmp/work-0/rv8289/87.txt) and read Part 3 as a learner.
+- Read lesson.md, B_NOTES.txt, the backup /tmp/work-0/backupB/87.lesson.md (Part 3's @why rows compared one by
+  one), the answer (//@@ steps 9 to 13), sim/summary.json, Test87TransformFeedback.cpp in full (helpers Captured,
+  SameTriangles, Word, Rendering, Filled, and all 10 bodies), TransformFeedback.hpp, PrimitiveAssembly.hpp.
+- Diffed lesson.md against the backup with Part 3 cut out: only the Step 8 path changed (frg/src/Pipelines/).
+- VUIDs against validusage.json: vkCmdBindTransformFeedbackBuffersEXT firstBinding-02356, -02357, pBuffers-02360,
+  pOffsets-02359, pOffsets-02358 (quoted text "must be less than the size of the corresponding element in pBuffers"),
+  pSizes-02362, pOffsets-02363, and pSize-02361 (for finding 1); vkCmdBeginTransformFeedbackEXT-pCounterBuffers-02372,
+  vkCmdEndTransformFeedbackEXT-pCounterBuffers-02380, vkCmdDrawIndirectByteCountEXT-counterBuffer-02290: all exist.
+- The formula floor(max(0, (counter - counterOffset)) / vertexStride): drawing.adoc line 1590. The
+  INDIRECT_COMMAND_READ text: synchronization.adoc lines 1306-1312 ("... drawing or dispatching command. Such access
+  occurs in the VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT pipeline stage"). vkCmdBeginQuery as the indexed query with index
+  0: queries.adoc line 584. vkCmdDrawIndirectByteCountEXT's parameter order: vulkan_core.h lines 11768-11775;
+  vkCmdBeginQueryIndexedEXT's (flags before index): lines 11755-11760.
+- Every number cited against make.out (4, 4294967295, 512; 96/144/48 bytes; 9, 8, 7, 0 and 9 at an offset of 160;
+  144 at byte 4; the Step 6 layer messages, 02356 and 02357 together) and every "checked only by reading it" against
+  the six MISSED rows of mutations.out.
+- Pseudocode line lengths; grep for @write, @why, old paths, include lists: none. check_api_names.py: 0 flagged;
+  check_diagrams.py: 0 outside, 0 collisions (the course pages hold this version).
+
+Findings
+
+1. E (Step 11, The job). "It returns every rule of `vkCmdBindTransformFeedbackBuffersEXT` that the binding breaks".
+   False: the command has rules the function does not check, among them
+   VUID-vkCmdBindTransformFeedbackBuffersEXT-pSize-02361 (a size, if not VK_WHOLE_SIZE, no larger than
+   maxTransformFeedbackBufferSize, which TransformFeedbackSupport even carries as maxBufferSize). The Idea then says
+   "Six rules", which is right. Fix: "It returns every one of Step 6's six binding rules that the binding breaks, ...".
+   (Whether ValidateCaptureBuffer should also check 02361 against support.maxBufferSize is the maintainer's call; on
+   the course's GPU the limit is 4294967295 and no test reaches it.)
+
+2. S (Step 9, The idea). "Without the extension, the header's defaults, false and 0, already say "none", and they are
+   the answer: a GPU without it must say so, not report zeros as limits it has." The sentence first says the zeros are
+   the answer and then "not report zeros"; a learner can read it as a contradiction. Fix: "... they are the answer:
+   `extension` false says the zeros are no limits at all, not limits the GPU has."
+
+3. S (Step 9, The rules, the limits row). The reason "Step 6: the binding's rule and the draw's stride are checked
+   against them" can be read as "your code checks them". In the engine only maxBuffers is read (by Step 11);
+   maxBufferSize and maxBufferDataStride are what the layer checked in Step 6 (02289 for the stride). Fix: "Step 6:
+   the layer checks the binding and the draw's stride against them; Step 11 uses maxBuffers."
+
+4. S (Step 10, The rules, first row). "The test checks each": the test checks every topology named except the
+   triangle list, which it checks only through CapturedBytes (6 vertices of a list, 96 bytes). Fix: "The test checks
+   each, the triangle list through CapturedBytes."
+
+5. S (Step 10, The rules, the 64-bit row). It names the test "A capture's bytes in 64 bits"; its full name is "A
+   capture's bytes in 64 bits, and how many whole primitives fit". Quote it whole, as the @checks list shows it.
+
+6. S (Step 12, The job). "The six members record them, one each" follows "finds the extension's six commands", so
+   "members" can be read as the six private pointers, which the pseudocode then calls "each of the six members".
+   Fix in the job: "The six member functions record them, one each"; in the pseudocode: "each of the six pointers".
+
+7. S (Step 13, The rules, the draw-by-byte-count row). "The counter read is only the begin's." is terse (kept from the
+   old text). Fix: "`TRANSFORM_FEEDBACK_COUNTER_READ` is the resumed begin's read only; the draw's is
+   `INDIRECT_COMMAND_READ`." The citation for "occurs at DRAW_INDIRECT" could also be the specification's own sentence
+   (synchronization.adoc 1311, above) besides Lesson 82, Step 4.
+
+Checked and found right (no finding): every count rule's numbers against the tests (96, 144, 48, 0; 2, 2, 0, 3, 0,
+0, 0xFFFFFFFF; 9, 8, 7, 0, 0, 0; the two 64-bit products); the capture-buffer rules, the else for 02363 and both
+wrap cases (8 + nearly 2^64 is 02362 only; nearly 2^64 + 16 wraps to 8 and is 02363), the 4 problems for binding 4,
+storage, offset 258; Load's code only; Bind, Begin, End, the queries' streams (2 and 3, then 0 and 0) and
+DrawByteCount's two offsets (101 to 108), each with what the test reads back; the counter's two usages as the
+caller's, with three VUIDs; the barrier's masks match the answer and the pseudocode; the Step 12 @checks note (the
+capture tests pass at Step 13) agrees with sim/summary.json. The hint's parameter order and the engine/Vulkan name
+swap (counterOffset vs counterBufferOffset) are exactly vulkan_core.h's. Nothing is dictated outside the held parts.
+The barrier sentence from docs.vulkan.org is, as Step 4 says, not in the installed 1.3.275 sources; the page says so.

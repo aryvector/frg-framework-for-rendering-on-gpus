@@ -1,0 +1,177 @@
+REVIEW_C of Lesson 27 "Texture coordinates and addressing" (independent reviewer, 11 November 2026)
+
+SUMMARY: The Work-it-out shape is in place and everything I re-ran matches: the answer passes 13 of 13, variants.out
+and questions.out come out byte-identical, every worked number is right, and the page fits at 390 px. But the lesson
+does not pass yet. (1) Seven measured mistakes pass all 13 checks. I measured a fix for five of them, with no change
+to any number already on the page. The sixth, the plain %, cannot be caught by any picture on this GPU, so it needs a
+method check plus two lines added to shadertool's opcode table. The seventh, the float wrap, can be caught only by a
+third, exact-arithmetic scene. (2) Step 7 gives the Repeat function as code: that is dictation. (3) Questions 1 to 4
+can be read off Step 4's table. (4) The renders/ folder ships the answer to the learner.
+
+WHAT I RAN (all with FRG_NO_RECORD=1, nice -n 10; scratch in /tmp/work-0/rvC/)
+- Page build: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/27 /home/you/gpud-course --out
+  /tmp/work-0/rvC/27.html -> "wrote /tmp/work-0/rvC/27.html"; byte-identical to the course's
+  lessons/27-texture-coordinates.html.
+- Answer: shadertool --file shaders/step-12.frag --check shader-specs/lesson27.spec --verbose -> "13 of 13 passing."
+- turn/variants.py -> /tmp/work-0/rvC/27-variants.out: identical to turn/variants.out (cmp: no difference).
+- turn/questions.py -> identical to turn/questions.out.
+- glslangValidator 11:15.1.0 + spirv-dis on the answer: "2 OpBranchConditional", no OpSelect (the page says the same).
+  Answer: 1 OpSMod, 1 SAbs. Plain-% variant: 1 OpSMod. ((i % n) + n) % n: 2 OpSMod.
+- The GPU's % on negative numbers, /tmp/work-0/rvC/w27/modtest.frag: i from -1 to -15360 and n from 1 to 240 (3.7
+  million pairs). Counter of the picture: {(0, 255, 0): 57600}. Every one of those i % n came out as the
+  mathematician's mod.
+- tools/check_api_names.py: "mentions flagged: 0". tools/check_prose.py: "prose rules on 178 pages: 0 faults".
+- Playwright at 390 and 1280 with every details element opened: scrollWidth 390/390 and 1280/1280, nothing wider than
+  the viewport outside a scrolling box. I looked at the route, task and mirror figures as rendered.
+- 27-wrap.png against the answer's check image, and 27-clamp.png against the clamped variant's: ImageChops bbox None
+  for both.
+- Gap measurements: /tmp/work-0/rvC/w27/ (exp.py, run1.py, run3.py, run4.py and their outputs, lesson27-far.spec,
+  texels-6x4.png). Results are in finding 1.
+
+FINDINGS
+
+1. G (the main one) · Step 12, Step 13, the spec · Seven usual mistakes pass all 13 checks, and the reason for leaving
+   them, "would change every expected colour and number on its page", is the one the brief rules out ("'It would
+   change the page's numbers' is not a reason; leave a gap only when the grammar cannot see the mistake"). Below, for
+   each one, what catches it, measured.
+
+   1a. Wrap A (`i < 0 ? i + n : i % n`) and wrap B (a mirror for one copy each side). Whatever the texture, a
+       coordinate from -1 to 2 gives texel numbers -n to 2n - 1 only, and A and B are right there. So no texture, size
+       or pixel of this task can see them: the task itself has to reach further. The cheapest way that keeps every
+       current number is a scroll, the case the page already names ("A scrolling texture or a tiled floor reaches it"):
+       uv = v_uv × 3 - 1 - u_time on both axes, with the push-constant block given as 09 gives it. At time 0, which
+       lesson27.spec renders, nothing changes. With the scroll, the answer passes lesson27.spec 13 of 13, and every
+       variant gets exactly the count variants.out gives now (run4.out: int() 9, clamp 8, repeat both 8, mirror both 9,
+       swapped rules 5, no r != 0 12, abs only 11, abs mirror 8, not turned round 3, texture() 6, the rest 13).
+       A second spec at time 2 then reaches column -18 and row -12. Because a shift of two whole copies is one period
+       of both wraps, a right wrap draws the time-0 picture again. Measured: the answer at time 2 against the answer at
+       time 0 gives ImageChops bbox None, on texels.png and on texels-6x4.png. Put the new texture of 1b in the same
+       spec and one spec catches A, B, the hard-coded 8 and the swapped sizes.
+       Proposed shader-specs/lesson27-far.spec, run from /tmp/work-0/rvC/w27/lesson27-far.spec:
+
+         lesson T27 Texture coordinates and addressing, two copies on
+         render size 240 240 time 2.0 geometry quad texture texels-6x4.png filter nearest nomips address clamp clamp
+
+         pixel 6 229 rgb 16 16 96 tol 2
+         title Three copies to the left, column -18 is column 0
+         why Scrolled by u_time = 2, the left edge is column -18 of a texture 6 wide. Repeat gives column 0. A wrap
+             that adds n once gives -12, outside the image.
+         hint i mod n must be right for any negative i, not only down to -n.
+
+         pixel 233 9 rgb 176 112 96 tol 2
+         title Three copies up, row -12 is row 3
+         why Row -12 of a texture 4 high, mirrored: -12 mod 8 is 4, less 4 is 0, mirror(0) is 0, 3 - 0 is 3. A mirror
+             written for one copy each side gives 11, outside the image.
+         hint MirroredRepeat must take i mod 2n first, for any i.
+
+         pixel 233 229 rgb 176 16 96 tol 2
+         title On a texture 6 by 4, columns use the width and rows the height
+         why Column -1 is column 5 and row -1 is row 0. A hard-coded 8 reads column 7, outside a texture 6 wide; the
+             two sizes swapped wrap the column by 4.
+         hint size.x for the column, size.y for the row, both from textureSize(u_tex, 0).
+
+       texels-6x4.png: 6 by 4, the texel in column i, row j is rgb(16 + 32 i, 16 + 32 j, 96), alpha 255, the same rule
+       as texels.png (/tmp/work-0/rvC/w27/mk.py). Texel numbers before the wrap and how far into the texel each
+       pixel falls: (6, 229) is (-18, -1), at 0.49 and 0.48; (233, 9) is (-1, -12), at 0.51 and 0.48; (233, 229) is
+       (-1, -1), at 0.51 and 0.48. The answer's colours equal the GPU's own sampler, REPEAT across and MIRRORED_REPEAT
+       down, at every pixel (bbox None).
+       Measured against this spec (run4.out): answer 3 of 3. Wrap A 1 of 3: (6, 229) and (233, 9) black, (0, 0, 0).
+       Wrap B 2 of 3: (233, 9) black. Hard-coded 8 0 of 3: (233, 229) black. Sizes swapped 0 of 3: (233, 229)
+       (112, 16, 96). It also catches `int(uint(i) % uint(n))`, the shortcut a learner reaches for under 1c's rule
+       (right on 8 by 8 only because 8 divides 2^32): 13 of 13 on lesson27.spec, 0 of 3 here. The plain %,
+       ((i % n) + n) % n and the float wrap still pass, 3 of 3.
+       (An alternative that changes every number: uv from -2 to 3, a texel 6 pixels wide. Measured, wrap A differs
+       from the answer at 11520 pixels and wrap B at 23040, but the hard-coded 8 and the swapped sizes still differ at
+       0, so it needs the new texture anyway.)
+
+   1b. A hard-coded 8, and the two sizes swapped: any texture not 8 wide catches the 8, and a non-square one catches
+       the swap. Even without the scroll, texels-6x4.png at time 0 is enough (run1.out, base_6x4_t0): the hard-coded 8
+       differs from the answer at 55800 pixels and the swap at 49120. For example (4, 6) is (16, 112, 96) in the
+       answer, (0, 0, 0) with a hard-coded 8, and (80, 112, 96) with the sizes swapped. The far spec above includes it.
+
+   1c. A plain `i % n`, and `((i % n) + n) % n`: no picture can catch them on this GPU. Measured: its OpSMod gave the
+       mathematician's mod for all 3.7 million pairs above, so at any texel number, on any texture, the picture is
+       right. The only check that can see them is a method check, and today the grammar cannot express it: a spec line
+       `forbids OpSMod` gives "spec error: smod.spec:3: unknown opcode: OpSMod" (measured). The way to catch them:
+         - the maintainer adds {"OpUMod", 137}, {"OpSRem", 138}, {"OpSMod", 139} to OpcodeTable() in
+           shadertool/src/ShaderCheck.cpp. The numbers are from /usr/include/spirv/1.1/spirv.core.grammar.json;
+         - the task gains a rule, "every % is on uint" (Step 7 already says "a % on uint becomes OpUMod, whose operands
+           cannot be negative");
+         - the answer's Repeat line becomes `int r = int(uint(abs(i)) % uint(n));`. Measured: 1 OpUMod and no OpSMod,
+           13 of 13 on lesson27.spec, 3 of 3 on the far spec;
+         - the spec gains `forbids OpSMod` and `forbids OpSRem`, with title, why and hint.
+       If the maintainer does not take this, the page's present wording (passes here, undefined in Vulkan) is the
+       honest one, but the notes and Step 13 should then say why no check is possible: the GPU's own % is right, and
+       the grammar has no OpSMod.
+
+   1d. The coordinate wrapped in floats. With uv = v_uv × 3 - 1, no pixel centre can ever sit exactly on uv = -1, 0
+       or 1, at any render size: |3(x + 0.5) - 2W| is at least 0.5, so it misses by at least 0.5 / W, far more than a
+       float's error. So the page's "no check can see it" is true of this task. With the scroll of 1a it can be caught.
+       At size 256 by 256 and time 1.001953125 (513/512), every number in uv = 3(y + 0.5)/256 - 1 - T is exact, and
+       row 85 lands exactly on uv.y = -1. Measured (run2, run3): the float wrap reads one row past the end there, black
+       (0, 0, 0), where the answer gives (16, 112, 96) at (5, 85) on texels-6x4.png, the same as the GPU's sampler.
+       The answer reads the same row on either side of that line, so a right shader passes whatever the rounding. Only
+       whether the mistake shows depends on this GPU's exact arithmetic. It would be a third spec; my suggestion is to
+       keep this one as "passes, and why", and say on the page that it can be caught only where a coordinate is exactly
+       -1, 0 or 1.
+   Fix: take 1a and 1b (one new texture, one new spec, the scroll in the task), and 1c if the maintainer will add the
+   opcodes. Then update the page: the push-constant block in Step 12, the scroll in Step 10's maths and Step 9's task,
+   the edge-case bullets, the command (two --check runs), "Done when", Step 13's @tests (+3) and its three things
+   (only the plain % stays, or none), the route figure's count, and the answer's lists of passing and failing mistakes.
+   Questions 5 and 6 then tie to the new checks.
+
+2. E · Step 7 (background) and Step 12 · Step 7 prints the Repeat function, three lines, byte for byte the first lines
+   of the @answer (checked: they appear outside @answer). Step 12 then says "Step 7's Repeat is the one piece given:
+   copy it in". This is dictation, not a fair given:
+   - the brief's rule is "No code in figure boxes, and no answer code in background steps". the maintainer rules says "Never the
+     lines themselves outside the held part". The given declarations are not the answer; Repeat is the answer;
+   - it is the lesson's crux, the safe wrap of a negative number (Step 7's title; Questions 1, 2 and 5), and it holds
+     two of the measured mistakes (no r != 0, abs only). A learner who copies it cannot make either, so the checks
+     "Just left of the middle" and "At the far left" test nothing the learner wrote;
+   - it contradicts the page: "From here this lesson gives no lines" (Part 3's opening) and "with no lines given"
+     (outcome, Time).
+   Pilot 09 has one line in a background step (Step 2's `float diffuse = ...`), and the rule above came after it.
+   Fix: in Step 7, keep the reasoning and the measured row (make.out 26-29), and state the rule in words or maths,
+   with no GLSL: "r = |i| mod n, defined for every texel number; for a negative i with r ≠ 0, n - r; r = 0 stays 0".
+   Keep the worked values (-1 to 7, -8 to 0, -9 to 7). Take out "Step 7's Repeat is the one piece given" in Step 12
+   and say the whole wrap is the learner's. The code stays only in @answer.
+
+3. E · Step 11, Questions 1 to 4 · They can be answered by reading a table above them. Step 4's terminal (make.out
+   8-13) reads the column at pixels 5 + 10c, row 85, for each mode (measure27.py line 49). Those are Question 1's and
+   Question 2's pixels. Repeat's entries 7 and 0 print the answers 7 and 0. Mirror's first and last entries print 7
+   (Question 3, the same geometry down) and 0 (Question 4's row). The mirror figure also prints MirroredRepeat(-8) = 7.
+   The brief: "A question must not be answered on the page above it (a table or figure that prints the number)."
+   Fix: ask for what the table does not print, the numbers the learner's own code computes. For example, Question 1:
+   floor(uv × 8) at (75, 85), which is -1. Question 3: Repeat(-8, 16) - 8 at (85, 5), which is 0. Or ask for texel
+   numbers outside -8 to 15, as Questions 5 and 6 do. Re-measure the wrong answers each new tolerance refuses.
+
+4. E · renders/ (shipped to the learner's copy as lessons/renders/27/) · measure27.py holds the full Repeat (line 80)
+   and MirroredRepeat (lines 131-136) and reads shaders/step-12.frag. There is no renders/.noship. The brief: "Answer
+   files and scripts that print the answer, in renders/, go in renders/.noship ... ship with
+   python3 /tmp/bundle/tools/ship_lessons.py NN". Lessons 12, 13, 14, 18 and 33 have one.
+   Fix: add /tmp/bundle/lessons/27/renders/.noship listing measure27.py and make.sh (it runs measure27.py), keep
+   make.out (the page shows it, and it prints only the mistakes A and B), and run ship_lessons.py 27 so the shipped
+   copies are removed.
+
+5. E · Writer's notes, C_NOTES.txt "Gaps considered" · Two of its claims are measured untrue. "Not done" for A and B
+   because "a wider range would change every check": the scroll in 1a changes none. "The hard-coded 8 and swapped
+   sizes need a non-square texture": a hard-coded 8 needs only a texture not 8 wide, and the swap needs a non-square
+   one; both are one new file. The brief says the notes are checked too.
+   Fix: rewrite the gap section after taking finding 1.
+
+6. S · Step 10's symbol table, "v_uv | the coordinate shadertool's full-screen [[quad]] sends" · shadertool's quad
+   mode draws one triangle that covers the screen (default_quad.vert: "a triangle that covers the whole screen"; v_uv
+   runs 0 to 2 over the triangle, 0 to 1 on screen). "Full-screen quad" is shadertool's own name (`geometry quad`), so
+   it is not wrong. "shadertool's full-screen pass" would match Step 3's "full-screen mode".
+
+7. S · The outcome, line 20 · "Then you do the GPU's job by hand, with no lines given:" is true only after finding 2's
+   fix. Until then it contradicts Step 12.
+
+Checked and found right (no finding): every worked number in Questions 1 to 6 (uv -0.05625 and -0.45; -0.93125 and
+-7.45; -8 mod 16 and the mirror; 1.94375 and 15.55; -17 to 7, -9, -1, 1; 24 to 7, -9; the clamp at 25 gives 7 and the
+mirror 6). Each tolerance refuses every listed wrong answer. Step 12's hint values (7, 0, 3, 7, 0). Step 13's -17 and
+24 values (Repeat 7 and 0; MirroredRepeat 0 and 7; A -9 and 0; B 16 and -9, make.out 48-52). Every colour and count in
+the answer's mistake list against variants.out. The mirror figure's three boxes. The claim that the float wrap gives
+1.0 exactly at uv = -1 (measured: black at that row). The @tests rows against the spec. The counts on the page
+("thirteen", ten pixels). The cross-references inside the lesson and to Lessons 26, 28, 29 and 33. Lesson 28's
+"(Lesson 27, Step 10)" for int() against floor still lands on Step 10's floor bullet.

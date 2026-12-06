@@ -1,0 +1,88 @@
+REVIEW_C of Lesson 18 "Viewport arrays" (independent reviewer, 2026-11-11)
+
+SUMMARY: Builds; the answer passes 14 of 14; variants.out re-runs byte-identical; every question's answer, tolerance
+and worked arithmetic is right; fixit 18a's new step reference is right. The one passing mistake, the size written in,
+can be caught: a second spec at another size (the course already does this for Lesson 33) catches it, measured, and the
+notes' "no check can be added" is wrong. Two questions are answered on the page just before they are asked. 0 E, 3 G,
+2 S.
+
+WHAT I RAN (lavapipe; FRG_NO_RECORD=1, nice -n 10, from a scratch folder)
+- ./shadertool.sh --file /tmp/bundle/lessons/18/shaders/step-9.frag --check shader-specs/lesson18.spec --verbose:
+  all fourteen "ok" lines, "14 of 14 passing."
+- python3 turn/variants.py /home/you/gpud-course > /tmp/work-0/rvC/18-variants.out: IDENTICAL to turn/variants.out.
+  Its lines include: "the size written in, 160 by 200      14 of 14 passing.  failing: []".
+- Page answer block against shaders/step-9.frag: IDENTICAL. The page's given declarations with the answer's main:
+  "14 of 14 passing" (variants.out last line).
+- lesson.py build to /tmp/work-0/rvC/18.html: built; same as lessons/18-viewport-arrays.html but the bottom
+  navigation. Course page at 390 px with every <details> open: scrollWidth 390, no sideways scroll; 1280 px fine.
+  Figures looked at (route, stages, split, coords, disc, checks): words only, labels clear.
+- tools/check_api_names.py: "mentions flagged: 0".
+- shadertool/src/main.cpp 1294-1297 (equal slices of the width, all the height) and shadertool.cpp 636-647 (the
+  viewports vertex shader: v_uv = (0,0),(2,0),(0,2), gl_ViewportIndex = gl_InstanceIndex): Step 7's table holds.
+- A second spec, scratch /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/l18/size.spec
+  (render size 480 200 time 0.0 geometry quad viewports 2; pixels (120,100) white, (159,100) white, (161,100) orange),
+  every variant in turn/variants/:
+    answer: 3 of 3 | the_given_declarations_with_the_answer_main: 3 of 3 | a_square: 3 of 3 | colour_by_fragcoord: 3 of 3
+    the_size_written_in_160_by_200: 2 of 3 (FAILED And no further, at this size too: "pixel (161, 100) is
+      rgb(255, 255, 255), expected rgb(255, 128, 0)")
+    radius_0_25: 2 of 3 | squared_distance: 2 of 3 | whole_framebuffer: 2 of 3 | colours_swapped: 2 of 3
+    disc_in_framebuffer_pixels: 1 of 3 | centre_in_v_uv: 1 of 3
+- Questions recomputed (python3): 160 + 0.5 x 160 = 240; (250.5 − 160)/160 = 0.565625 (0.7828 over 320, 1.5656 with no
+  corner, 0.5625 with no half pixel: outside 0.002); hypot(0.5, 45.5) = 45.5027; 0.25 x 200 = 50; 30.5 x √2 = 43.1335
+  (43.0 outside 0.05); hypot(80.5, 0.5) = 80.5016. Probe: 144/255 = 0.5647.
+
+FINDINGS
+
+1. G  "The size written in" passes, and a check for it exists in the course's own way of doing things.
+   Where: Step 7 bullet "The checks render one size only (a spec has one `render` line), so they cannot see a size
+   written in as numbers"; answer bullet "all fourteen pass, because the checks draw one size only"; notes "a spec has
+   one render line, so no check can be added: as FIXES1 finding 3".
+   Evidence: shader-specs/README.md: "A spec draws one mesh, so a lesson whose mistakes show only on another mesh has a
+   second spec for it: lesson33-sphere.spec". A second spec at 480 by 200 (each viewport 240 by 200) catches the
+   written-in 160 by 200: it measures 240 real pixels as 160, so the disc is 60 pixels across and (161, 100), 41.5
+   pixels from the centre, comes out white. Measured above: answer 3 of 3, size written in 2 of 3.
+   Proposed shader-specs/lesson18-size.spec:
+     lesson L18 Viewport arrays, at another size
+     render size 480 200 time 0.0 geometry quad viewports 2
+     pixel 120 100 rgb 255 255 255 tol 12
+     title At 480 by 200 the left viewport's disc is at its own centre
+     why Each viewport is now 240 by 200, so its centre is (120, 100).
+     hint Work the viewport's size out from pc.u_resolution, not written in.
+     pixel 159 100 rgb 255 255 255 tol 12
+     title The disc still reaches 40 pixels across
+     why Pixel 159's centre is 39.5 pixels right of (120, 100), inside a radius of 40.
+     hint The viewport's size from pc.u_resolution: half its width, all its height.
+     pixel 161 100 rgb 255 128 0 tol 12
+     title And no further, at this size too
+     why Pixel 161's centre is 41.5 pixels from the centre, outside 40. A size written in as 160 by 200 counts 240
+         pixels as 160, draws the disc 60 pixels wide across, and this pixel comes out white.
+     hint The viewport's size from pc.u_resolution, not written in: a window changes size.
+   (I used `lesson T18` in scratch so nothing was recorded; the maintainer decides whether a second spec records as
+   L18, as lesson33-sphere.spec does.) Then the page's "fourteen" counts, Step 9's command, Done when and Step 10 grow
+   a second command. If not adopted, the notes' reason should say "one spec, one size", not "no check can be added".
+
+2. G  Two questions are answered just before they are asked.
+   Where: Q2 ("From a pixel to v_uv", pixel (250, 100), answer 0.5656) is worked in Step 7: "its v_uv.x is (250.5 − 160)
+   / 160 = 0.566". Q4 ("The ellipse", answer 50) is in Step 7's bullet: "A radius of 0.25 in v_uv units is 40 pixels
+   across but 50 pixels down" (and in Step 4's text the same idea).
+   Evidence: lesson.md Step 7, a screen above Step 8. A learner types what they just read; nothing is worked.
+   Fix: give Step 7 its example at another pixel (for example (200, 100): (200.5 − 160)/160 = 0.2531, and re-measure the
+   probe there), or ask Q2 at another pixel; drop "40 pixels across but 50 pixels down" from Step 7's bullet (keep
+   "an ellipse") so Q4 is worked.
+
+3. G  The notes' claim "no check can be added" is contradicted by finding 1 (notes are checked too).
+
+4. S  Step 9's checks figure and its bullet list leave out two checks without saying so: (80, 40) orange and (240, 40)
+   blue ("The left viewport is drawn", "The right viewport is drawn, and differently"). The figure's heading says
+   "where the checks look"; the list says "The checks test the cases where this goes wrong". Add one bullet, "each
+   viewport's colour, at (80, 40) and (240, 40)", or say the figure shows the disc and split checks only.
+
+5. S  Step 6 gives the two colours as GLSL, `vec3(1.0, 0.5, 0.0)` and `vec3(0.0, 0.5, 1.0)`, which are the answer's
+   colour line's operands; @practice gives them as numbers, "(1.0, 0.5, 0.0)". Use the numbers in Step 6 too.
+
+Checked and right: every question's answer and tolerance and the wrong answers named; every worked answer; every
+number in the answer's bullets against variants.out; Step 7's 0.566 and the probe's 144 of 255 (0.565); the checks
+figure's distances (39.5, 40.5, 45.5, 43.1) and positions; fixit 18a (/tmp/bundle/fixits/18a/page.md): "Lesson 18,
+Step 4" twice is right (Step 4 says gl_FragCoord minus the corner works only knowing the layout, and says to measure with
+v_uv), "Lesson 18, Step 2's figure" is right (Step 2 has the split figure); no other page names a Lesson 18 step that
+moved (searched lessons, fixits, specs, practice). Old Part 3's @why facts are all in Step 7 or the answer.

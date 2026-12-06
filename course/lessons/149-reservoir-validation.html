@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>149. Engine: Reservoir validation — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 149: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 149 · Reservoir validation</p>
+<p class="rail-sub">Part 6 · Chapter 3 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Two questions about a renderer</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Five rules for a reservoir</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Bias, from several renders</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: Lesson 148's Part 1 renderer, six times</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: four broken renderers</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Every reservoir</span><span class="count">4/8</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The bias, as z</span><span class="count">7/8</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">The renders a bias needs</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 149 · Part 6 · Chapter 3 · Session 5</span></div>
+<div class="eyebrow">Part 6 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🩺</span>Engine: Reservoir validation</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 148, about ten minutes. A colleague's double buffer has every frame reading the results of the
+frame two before it. Before you open a hint, say which part of the buffer frame 3 writes, and which part frame 2 wrote.</p>
+<div id="fixit-148a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 148a: Each frame reads the one before last</strong><span class="fixit-who">a colleague's double buffer</span></div>
+<p>A colleague's <code>Parts.hpp</code> keeps the books for Lesson 148's reservoir buffer: which of the two result parts frame f writes,
+and which it reads last frame's results from. <code>main.cpp</code> runs 6 frames as the shader does, each first reading last
+frame's results and then writing its own, a result being the number of the frame that wrote it. It needs no engine.
+Fix <code>Parts.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 148a · Each frame reads the one before last
+
+[1/3] building
+[2/3] running
+
+frame 1 reads part 2: frame -1's results  &lt;- wrong
+frame 2 reads part 1: frame 0's results  &lt;- wrong
+frame 3 reads part 2: frame 1's results  &lt;- wrong
+frame 4 reads part 1: frame 2's results  &lt;- wrong
+frame 5 reads part 2: frame 3's results  &lt;- wrong
+FAIL: 5 of 5 frames read the wrong results
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Frame 1 reads nothing written yet, and every later frame reads the results of the frame two before it: frame 3 reads
+frame 1's.</p><p>Run it from the course folder: <code>FixIt.bat 148a</code> on Windows, <code>./FixIt.sh 148a</code> on Linux. The code is in <code>fixit/148a-each-frame-reads-the-one-before-last</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 148, Step 1: frame f writes part 1 + f % 2 and reads the other. Which part does the colleague's <code>Previous</code> give?</p></details><details><summary>Hint 2: what it means</summary><p><code>Previous</code> and <code>Current</code> are the same formula, so a frame reads the part it is about to write. That part was last
+written two frames ago, since the parts take turns: frame 3 reads what frame 1 left in part 2, before overwriting it.
+The other part is <code>1 + (f + 1) % 2</code>: the one frame f - 1 wrote.</p></details><details><summary>Answer</summary><pre><code>inline uint32_t Previous(uint32_t f) { return 1u + (f + 1u) % 2u; }   // the other part: last frame wrote it
+</code></pre>
+<p>Every frame from 1 on now reads the frame before it: frame 3 reads frame 2's results from part 1.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 149 · Reservoir validation
+
+  8 of 8 passing.</code></pre></div>
+<p>Two tools for the questions Lessons 145 to 148 kept asking by hand. <strong>Is every reservoir sane?</strong> <code>ValidateReservoirs</code>
+checks a buffer read back from the GPU against five rules: nothing NaN or infinite, nothing negative, no light that does
+not exist, no count past its cap, no weight standing for no candidates. <strong>Is the renderer biased?</strong> One render cannot
+say; <code>EstimateBias</code> takes the means of several renders with different seeds and says how many <strong>standard errors</strong> their
+average is from the exact answer, and <code>RendersToDetect</code> how many renders a bias of a given size needs to show. Measured
+first: Lesson 148's Part 1 renderer, six renders, through both tools, then four broken renderers. Then
+<code>ReservoirValidation.cpp</code>, in three steps.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.</p>
+<div class="fig"><!-- diagram:l149-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="186" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="103.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="103.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">reservoirs and bias, measured</text>
+  <line x1="197" y1="47" x2="205" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-route)"/>
+  <rect x="206" y="22" width="76" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="244.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="244.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="283" y1="47" x2="291" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-route)"/>
+  <rect x="292" y="22" width="122" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="353.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="353.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">every reservoir</text>
+  <line x1="415" y1="47" x2="423" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-route)"/>
+  <rect x="424" y="22" width="122" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="485.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="485.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the bias, as z</text>
+  <line x1="547" y1="47" x2="555" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-route)"/>
+  <rect x="556" y="22" width="122" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="617.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="617.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">renders needed</text>
+  <line x1="679" y1="47" x2="687" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-route)"/>
+  <rect x="688" y="22" width="62" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="719.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="719.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Two questions about a renderer">
+<h3><span class="num">Step 1</span>Two questions about a renderer</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A ReSTIR renderer keeps a reservoir for every pixel and passes it on: to its neighbours in the same frame, and to itself
+in the next. That makes two kinds of failure.</p>
+<ul>
+<li><strong>A bad reservoir spreads.</strong> A reservoir whose <code>W</code> is NaN, combined into a neighbour's, makes that neighbour's sum NaN
+  and its <code>W</code> with it, and the next frame carries it on. Step 5 puts one NaN into one pixel of one frame; by the end of
+  the eight frames, in five renders of six, it is a black patch of hundreds of pixels, and in the buffer, over a thousand
+  reservoirs that break a rule.</li>
+<li><strong>A biased renderer looks fine.</strong> Each render is noisy, and a bias of a percent hides inside the noise. In Lesson 148,
+  Step 3, one render of Part 1's four bands put band D at 0.2617, 1.2% above the exact 0.2586; over six seeds every band
+  averaged within 0.4%. Whether 1.2% was bias or noise, one render could not say.</li>
+</ul>
+<p>This lesson makes each question a function of the framework, and measures both on Lesson 148's Part 1 renderer.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Five rules for a reservoir</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Five rules for a reservoir">
+<h3><span class="num">Step 2</span>Five rules for a reservoir</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A reservoir on the GPU is Lesson 145's <code>GpuReservoir</code>, 16 bytes: the light it kept, the sum of the weights it saw, how
+many candidates that was, and the contribution weight <code>W</code>. Five rules say a reservoir is sane:</p>
+<div class="fig"><!-- diagram:l149-rules -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-rules" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">light</text>
+  <text x="100.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">uint32_t sample</text>
+  <rect x="196" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="286.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">weightSum</text>
+  <text x="286.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">float</text>
+  <rect x="382" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="472.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">count</text>
+  <text x="472.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">uint32_t</text>
+  <rect x="568" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="658.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">W</text>
+  <text x="658.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">float contributionWeight</text>
+  <text x="10" y="84" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the rule</text>
+  <text x="186" y="84" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">broken when</text>
+  <text x="470" y="84" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">what made it here</text>
+  <rect x="10" y="94" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="113.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">notFinite</text>
+  <rect x="186" y="94" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="113.0" text-anchor="middle" font-size="11" fill="#2D3748">W or weightSum is NaN or infinite</text>
+  <rect x="470" y="94" width="280" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="113.0" text-anchor="middle" font-size="11" fill="#652B19">Step 5: one NaN W; or a 0 / 0, an overflow</text>
+  <rect x="10" y="130" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="149.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">negative</text>
+  <rect x="186" y="130" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="149.0" text-anchor="middle" font-size="11" fill="#2D3748">W or weightSum below 0</text>
+  <rect x="470" y="130" width="280" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="149.0" text-anchor="middle" font-size="11" fill="#652B19">Step 5: W&#x27;s sign wrong</text>
+  <rect x="10" y="166" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="185.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">lightOutOfRange</text>
+  <rect x="186" y="166" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="185.0" text-anchor="middle" font-size="11" fill="#2D3748">W &gt; 0, and light &gt;= the light count</text>
+  <rect x="470" y="166" width="280" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="610.0" y="185.0" text-anchor="middle" font-size="11" fill="#2D3748">an index past the table</text>
+  <rect x="10" y="202" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="221.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">countOverCap</text>
+  <rect x="186" y="202" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="221.0" text-anchor="middle" font-size="11" fill="#2D3748">count above the cap</text>
+  <rect x="470" y="202" width="280" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="221.0" text-anchor="middle" font-size="11" fill="#652B19">Step 5: the history cap left out</text>
+  <rect x="10" y="238" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="257.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">weightWithoutCount</text>
+  <rect x="186" y="238" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="257.0" text-anchor="middle" font-size="11" fill="#2D3748">W &gt; 0, and count 0</text>
+  <rect x="470" y="238" width="280" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="610.0" y="257.0" text-anchor="middle" font-size="11" fill="#2D3748">a weight that stands for nothing</text>
+  <text x="10" y="294" text-anchor="start" font-size="12" fill="#2D3748">Each rule broken is counted on its own; a reservoir that breaks any is counted once in bad, and the first</text>
+  <text x="10" y="314" text-anchor="start" font-size="12" fill="#2D3748">such index is kept, to look at. An empty reservoir, all zeros, breaks none: it is a pixel that kept nothing.</text>
+</svg></div>
+<p>Each rule points at a different bug upstream, so each is counted on its own. A reservoir that breaks two rules is still
+one reservoir to look at, so it counts once in <code>bad</code>; and the first bad index is kept, because the first one is where
+to start reading. An empty reservoir, all zeros, breaks no rule: Lesson 145's <code>FinalizeReservoir</code> leaves <code>W</code> 0 when
+nothing was kept, and a pixel can keep nothing.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Bias, from several renders</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Bias, from several renders">
+<h3><span class="num">Step 3</span>Bias, from several renders</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A render's band mean differs from the exact value by noise, and perhaps by bias. Noise changes with the seed; bias does
+not. So render several times with different seeds and look at the means together:</p>
+<div class="fig"><!-- diagram:l149-bias -->
+<svg viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-bias" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <line x1="40.0" y1="110.0" x2="720.0" y2="110.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="40.0" y1="106.0" x2="40.0" y2="114.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="40.0" y="130" text-anchor="middle" font-size="11" fill="#718096">0.2550</text>
+  <line x1="210.0" y1="106.0" x2="210.0" y2="114.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="210.0" y="130" text-anchor="middle" font-size="11" fill="#718096">0.2570</text>
+  <line x1="380.0" y1="106.0" x2="380.0" y2="114.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="130" text-anchor="middle" font-size="11" fill="#718096">0.2590</text>
+  <line x1="550.0" y1="106.0" x2="550.0" y2="114.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="550.0" y="130" text-anchor="middle" font-size="11" fill="#718096">0.2610</text>
+  <line x1="720.0" y1="106.0" x2="720.0" y2="114.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="720.0" y="130" text-anchor="middle" font-size="11" fill="#718096">0.2630</text>
+  <rect x="137.2" y="66.0" width="403.4" height="18.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="604.5" y="94.0" width="10.0" height="10.0" rx="5" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="230.5" y="86.0" width="10.0" height="10.0" rx="5" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="213.5" y="94.0" width="10.0" height="10.0" rx="5" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="162.5" y="86.0" width="10.0" height="10.0" rx="5" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="400.5" y="94.0" width="10.0" height="10.0" rx="5" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="392.0" y="86.0" width="10.0" height="10.0" rx="5" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="346.0" y1="26.0" x2="346.0" y2="114.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="339.9999999999991" y="38" text-anchor="end" font-size="11" fill="#C53030">exact 0.2586</text>
+  <text x="609.4999999999982" y="56" text-anchor="middle" font-size="11" fill="#B7791F">seed 0: 0.2617</text>
+  <text x="40" y="154" text-anchor="start" font-size="11" fill="#2D3748">Green: the mean of the six, 0.2585, give or take 3 standard errors. Dashed red: the exact value.</text>
+  <text x="10" y="184" text-anchor="start" font-size="12" fill="#2D3748">Each dot is one render&#x27;s mean of band D, a different seed each. Seed 0 alone, Lesson 148&#x27;s Step 3 render,</text>
+  <text x="10" y="204" text-anchor="start" font-size="12" fill="#2D3748">looks 1.2% high; the six scatter by 0.0019, so their mean is uncertain by 0.0019 / sqrt(6) = 0.0008, the</text>
+  <text x="10" y="224" text-anchor="start" font-size="12" fill="#2D3748">standard error. The exact value is inside the green range: z, the bias in standard errors, is -0.10.</text>
+  <rect x="10" y="242" width="236" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="128.0" y="266.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">standard error</text>
+  <text x="128.0" y="281.5" text-anchor="middle" font-size="11" fill="#2D3748">spread / sqrt(renders)</text>
+  <rect x="262" y="242" width="236" height="56" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380.0" y="266.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">z</text>
+  <text x="380.0" y="281.5" text-anchor="middle" font-size="11" fill="#652B19">(mean - exact) / standard error</text>
+  <rect x="514" y="242" width="236" height="56" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="632.0" y="266.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">significant</text>
+  <text x="632.0" y="281.5" text-anchor="middle" font-size="11" fill="#1C4532">when |z| &gt; 3</text>
+</svg></div>
+<ul>
+<li>Their <strong>spread</strong> says how much one render's mean wanders. As Lesson 136, Step 2 showed, an average of <code>n</code> independent
+  values wanders by one value's spread over <code>sqrt(n)</code>: that is the average's <strong>standard error</strong>.</li>
+<li><strong>z</strong> is the bias in standard errors: <code>(mean - exact) / standard error</code>. Past 3 the bias is called <strong>significant</strong>.
+  If the spread were known exactly, noise alone would put <code>|z|</code> past 3 one time in 370. Measured from six renders, the
+  spread is itself uncertain, and noise alone does it about one time in 33: a <code>z</code> just past 3 from six renders is a
+  reason to render more, not a verdict. Step 5 breaks the renderer four ways: two came out far past it (z +178 to
+  +315; and -43 to minus infinity), a single NaN came to -4.37, and one stayed inside the noise.</li>
+</ul>
+<p>Two cases have no spread to divide by. With one render there is nothing to measure a spread with: the standard error is
+infinite and nothing is significant. With every render identical, a renderer with no randomness, the spread is 0 and any
+bias at all is infinitely many standard errors. "Identical" needs care in floating point: three renders of 0.8 average to
+0.8 plus a rounding crumb, their spread comes out about 1e-16, and z came out 1.4 out of nothing. So a standard error or
+a bias within 1e-12 of the mean's size counts as 0.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: Lesson 148's Part 1 renderer, six times</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: Lesson 148&#x27;s Part 1 renderer, six times">
+<h3><span class="num">Step 4</span>Measured: Lesson 148's Part 1 renderer, six times</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><a href="renders/149/shaders/validate.comp"><code>renders/shaders/validate.comp</code></a> is the shader of Lesson 148's Part 1 (Steps 1 to 4 there: a program in plain Vulkan on
+Lesson 146's floor, box and 32 lights, not either of Lesson 148's two apps) with a seed added to its push constants,
+<code>{pass, frame, seed}</code>, the seed shifting the random numbers; seed 0 is Lesson 148's Step 3 render exactly. Six renders,
+seeds 0 to 5, each 8 frames of two passes; after each, the image and all three parts of the reservoir buffer read back; then each band's six means
+through the framework's <code>EstimateBias</code> against the exact mean, and each band's reservoirs through <code>ValidateReservoirs</code>
+(<a href="renders/149/measure149.cpp"><code>renders/measure149.cpp</code></a>, run by <a href="renders/149/make.sh"><code>renders/make.sh</code></a>; everything it printed is in <a href="renders/149/make.out"><code>renders/make.out</code></a>):</p>
+<pre><code>Lesson 148's Part 1 renderer with a seed; 6 renders, seeds 0 to 5, 8 frames each; bands
+A no reuse, B spatial, C temporal, D both; each band 3 x 8,192 reservoirs a render
+1. as given
+    seed 0: band means 0.2551, 0.2606, 0.2593, 0.2617; D 1,166 pixels black
+    seed 1: band means 0.2617, 0.2611, 0.2602, 0.2573; D 1,303 pixels black
+    seed 2: band means 0.2586, 0.2569, 0.2614, 0.2571; D 1,308 pixels black
+    seed 3: band means 0.2580, 0.2593, 0.2586, 0.2565; D 1,346 pixels black
+    seed 4: band means 0.2587, 0.2582, 0.2576, 0.2593; D 1,227 pixels black
+    seed 5: band means 0.2560, 0.2603, 0.2584, 0.2592; D 1,253 pixels black
+  EstimateBias over the six, against the exact 0.2586:
+    A, no reuse:  mean 0.2580, standard error 0.0009, z -0.61
+    B, spatial:   mean 0.2594, standard error 0.0007, z +1.21
+    C, temporal:  mean 0.2592, standard error 0.0006, z +1.14
+    D, both:      mean 0.2585, standard error 0.0008, z -0.10
+  ValidateReservoirs, 32 lights, count cap 672:
+    A: 0 of 147,456 bad
+    B: 0 of 147,456 bad
+    C: 0 of 147,456 bad
+    D: 0 of 147,456 bad
+  RendersToDetect, each band's spread from render to render:
+    A: spread 0.0023; a bias of 1% needs 8 renders, of 0.1% 724
+    B: spread 0.0016; a bias of 1% needs 4 renders, of 0.1% 358
+    C: spread 0.0014; a bias of 1% needs 3 renders, of 0.1% 257
+    D: spread 0.0019; a bias of 1% needs 6 renders, of 0.1% 503
+    layer: nothing</code></pre>
+<ul>
+<li><strong>The means.</strong> Seed 0 is Lesson 148's Step 3 render: band D 0.2617. The other five put band D between 0.2565 and 0.2593.
+  Every band's z came out between -0.61 and +1.21: no bias that six renders can see.</li>
+<li><strong>The reservoirs.</strong> 3 parts x 8,192 pixels x 6 renders is 147,456 reservoirs a band, and not one broke a rule. The
+  cap, 672, is the most a final reservoir can stand for: its own 8 candidates plus a history capped at 160 is 168, and
+  three neighbours of 168 each make 4 x 168.</li>
+<li><strong>The renders a bias needs.</strong> One render's band mean wanders by 0.0014 to 0.0023, so with a 1% bias, 0.0026, z would
+  reach 3 on average after 3 to 8 renders, and with a 0.1% bias after 257 to 724. On average: at that count a bias of
+  that size comes out significant about one time in two, or a little more, so render more to be sure of finding it.</li>
+</ul>
+<p>The validation layer, 1.4.357 with its default checks (synchronization validation not turned on), reported no error in
+any run: <code>layer: nothing</code> is the measuring program's own messenger, which listens for errors only and lets every call
+go on. Every number here, and in Step 5, was measured on the course's GPU, lavapipe (llvmpipe, a software GPU; Vulkan
+1.4.318). Vulkan (specification 1.4.357) lets a shader assume that no value is NaN or infinite unless the shader
+declares <code>SignedZeroInfNanPreserve</code>, which these do not, so on another GPU the same arithmetic may come out otherwise.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: four broken renderers</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: four broken renderers">
+<h3><span class="num">Step 5</span>Measured: four broken renderers</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The same six renders, the shader changed one way at a time:</p>
+<pre><code>2. the combined count not summed
+  EstimateBias over the six, against the exact 0.2586:
+    A, no reuse:  mean 0.2580, standard error 0.0009, z -0.61
+    B, spatial:   mean 0.8431, standard error 0.0024, z +245.54, significant
+    C, temporal:  mean 0.8489, standard error 0.0019, z +315.34, significant
+    D, both:      mean 0.8489, standard error 0.0033, z +177.58, significant
+  ValidateReservoirs, 32 lights, count cap 672:
+    A: 0 of 147,456 bad
+    B: 0 of 147,456 bad
+    C: 0 of 147,456 bad
+    D: 0 of 147,456 bad
+    layer: nothing
+3. W's sign wrong
+  EstimateBias over the six, against the exact 0.2586:
+    A, no reuse:  mean 0.0000, standard error 0.0000, z -inf, significant
+    B, spatial:   mean 0.2158, standard error 0.0010, z -43.39, significant
+    C, temporal:  mean 0.0179, standard error 0.0001, z -2456.31, significant
+    D, both:      mean 0.0046, standard error 0.0002, z -1351.96, significant
+  ValidateReservoirs, 32 lights, count cap 672:
+    A: 147,456 of 147,456 bad, negative 147,456
+      first: render 0, candidates (0, 0): light 23, sum 1.292, count 8, W -380.3
+    B: 147,456 of 147,456 bad, negative 147,456
+      first: render 0, candidates (64, 0): light 12, sum 3.921, count 8, W -13.62
+    C: 147,456 of 147,456 bad, negative 147,456
+      first: render 0, candidates (128, 0): light 0, sum -2.934, count 64, W 40.67
+    D: 146,963 of 147,456 bad, negative 146,963
+      first: render 0, candidates (192, 0): light 0, sum -4.419, count 168, W 23.33
+    layer: nothing
+4. the history cap left out
+  EstimateBias over the six, against the exact 0.2586:
+    A, no reuse:  mean 0.2580, standard error 0.0009, z -0.61
+    B, spatial:   mean 0.2594, standard error 0.0007, z +1.21
+    C, temporal:  mean 0.2592, standard error 0.0006, z +1.14
+    D, both:      mean 0.2595, standard error 0.0007, z +1.22
+  ValidateReservoirs, 32 lights, count cap 672:
+    A: 0 of 147,456 bad
+    B: 0 of 147,456 bad
+    C: 0 of 147,456 bad
+    D: 147,417 of 147,456 bad, countOverCap 147,417
+      first: render 0, candidates (192, 0): light 1, sum 1887, count 8272, W 8.43
+    layer: nothing</code></pre>
+<p>And one NaN: the given shader, but frame 0's candidate reservoir at pixel (224, 64), in band D, given a NaN <code>W</code> before
+it is stored:</p>
+<pre><code>5. one NaN W, at pixel (224, 64) in frame 0's candidates
+    seed 0: band D mean 0.2616, 1,166 pixels black, 0 of 24,576 reservoirs bad
+    seed 1: band D mean 0.2074, 2,179 pixels black, 1,831 of 24,576 reservoirs bad
+    seed 2: band D mean 0.2233, 1,896 pixels black, 1,110 of 24,576 reservoirs bad
+    seed 3: band D mean 0.1998, 2,337 pixels black, 2,168 of 24,576 reservoirs bad
+    seed 4: band D mean 0.2117, 2,056 pixels black, 1,692 of 24,576 reservoirs bad
+    seed 5: band D mean 0.2076, 2,142 pixels black, 1,870 of 24,576 reservoirs bad
+  EstimateBias over the six, against the exact 0.2586:
+    A, no reuse:  mean 0.2580, standard error 0.0009, z -0.61
+    B, spatial:   mean 0.2594, standard error 0.0007, z +1.21
+    C, temporal:  mean 0.2592, standard error 0.0006, z +1.14
+    D, both:      mean 0.2186, standard error 0.0092, z -4.37, significant
+  ValidateReservoirs, 32 lights, count cap 672:
+    A: 0 of 147,456 bad
+    B: 0 of 147,456 bad
+    C: 0 of 147,456 bad
+    D: 8,671 of 147,456 bad, notFinite 8,671
+      first: render 1, candidates (211, 42): light 27, sum nan, count 168, W nan
+    layer: nothing</code></pre>
+<figure class="render"><div class="row"><img src="images/149-given.png" width="512" height="256" alt="Seed 1, the last of 8 frames. Left: as given. Right: one NaN W at pixel (224, 64) in frame 0. Bands A to D, left to right."><img src="images/149-nan.png" width="512" height="256" alt="Seed 1, the last of 8 frames. Left: as given. Right: one NaN W at pixel (224, 64) in frame 0. Bands A to D, left to right."></div><figcaption>Seed 1, the last of 8 frames. Left: as given. Right: one NaN W at pixel (224, 64) in frame 0. Bands A to D, left to right.</figcaption></figure>
+<div class="fig"><!-- diagram:l149-tools -->
+<svg viewBox="0 0 760 276" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-tools" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="250" y="12" width="240" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="370.0" y="36.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">EstimateBias, six renders</text>
+  <rect x="500" y="12" width="250" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="625.0" y="36.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ValidateReservoirs, every reservoir</text>
+  <rect x="10" y="62" width="230" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="125.0" y="85.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the combined count not summed</text>
+  <rect x="250" y="62" width="240" height="38" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="370.0" y="85.0" text-anchor="middle" font-size="11" fill="#742A2A">z +178 to +315 in B to D</text>
+  <rect x="500" y="62" width="250" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="625.0" y="85.0" text-anchor="middle" font-size="11" fill="#2D3748">nothing: every one sane</text>
+  <rect x="10" y="108" width="230" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="125.0" y="131.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">W&#x27;s sign wrong</text>
+  <rect x="250" y="108" width="240" height="38" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="370.0" y="131.0" text-anchor="middle" font-size="11" fill="#742A2A">z -inf to -43, every band</text>
+  <rect x="500" y="108" width="250" height="38" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="131.0" text-anchor="middle" font-size="11" fill="#742A2A">negative, nearly all</text>
+  <rect x="10" y="154" width="230" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="125.0" y="177.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the history cap left out</text>
+  <rect x="250" y="154" width="240" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="370.0" y="177.0" text-anchor="middle" font-size="11" fill="#2D3748">nothing: every |z| under 1.3</text>
+  <rect x="500" y="154" width="250" height="38" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="177.0" text-anchor="middle" font-size="11" fill="#742A2A">countOverCap, in band D</text>
+  <rect x="10" y="200" width="230" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="125.0" y="223.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">one NaN W, one pixel, frame 0</text>
+  <rect x="250" y="200" width="240" height="38" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="370.0" y="223.0" text-anchor="middle" font-size="11" fill="#742A2A">z -4.37 in band D</text>
+  <rect x="500" y="200" width="250" height="38" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="223.0" text-anchor="middle" font-size="11" fill="#742A2A">notFinite 8,671, in band D</text>
+  <text x="10" y="268" text-anchor="start" font-size="12" fill="#2D3748">Red: found. Each check misses a bug the other finds; a renderer is checked with both.</text>
+</svg></div>
+<ul>
+<li><strong>The combined count not summed.</strong> Every reservoir obeys every rule: the counts are small, the weights finite and
+  positive. But the reusing bands came out about 0.85 against 0.2586, z from +178 to +315; band A, which combines
+  nothing, is untouched. Only the bias sees it.</li>
+<li><strong>W's sign wrong.</strong> Band A's pixels all went black in every render: six identical means of 0, a standard error of 0,
+  and z minus infinity, the case Step 3 set aside, happening for real. Band B came out 0.2158, not black: a negative <code>W</code>
+  offered to a neighbour makes a negative sum, and a negative sum divided again with the wrong sign is positive. Its
+  picture is 17% too dark, z -43. Every reservoir in A to C, and all but 493 in
+  D, broke the rule <code>negative</code>.</li>
+<li><strong>The history cap left out.</strong> In band C a reservoir gains 8 candidates a frame, 64 after 8 frames: the cap of 160
+  never comes into it, and band C did not change. In band D each frame also combines three neighbours, so the counts
+  multiply: 8,272 in the first bad reservoir, and 147,417 of 147,456 past 672. The bias stayed within the noise, z
+  +1.22: in a scene where nothing changes, old candidates are as good as new ones. The cap is there for scenes that
+  change, so that a light which <span class="no-term">moved</span> is not outvoted by hundreds of frames of history, and only the reservoirs show
+  it is gone.</li>
+<li><strong>One NaN.</strong> A NaN <code>W</code> offered to a reservoir that has already kept a light makes its sum NaN; nothing can be kept
+  after that, since <code>u x NaN &lt; weight</code> is false, and its <code>W</code>, the NaN sum over a real target, is NaN too. The pixel
+  itself combines its own reservoir first, keeps nothing, and Lesson 145's rule leaves its <code>W</code> 0. So the NaN spreads
+  only through a neighbour that draws that pixel in frame 0 having already kept a light; a neighbour that has kept
+  nothing ends the frame with <code>W</code> 0, as the pixel did. In render 0, at the end, no reservoir held a NaN; in the other
+  five, 1,110 to 2,168 of band D's 24,576 did, and 588 to 991 more of its pixels came out black than as given.
+  <code>firstBad</code> pointed at render 1, pixel (211, 42): the first bad reservoir in the buffer's order, render by render,
+  then part by part of the buffer (here the candidates), then row by row, 22 rows above the pixel the NaN began at. It
+  is where to start reading, not the origin. z, -4.37, saw it too: in band D, renders 1 to 5 came out darker by 0.034 to
+  0.057, each by its own amount, and render 0 by 0.0001.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>ValidateReservoirs</strong> checks the five rules of Step 2 for each reservoir, <code>W</code> being its <code>contributionWeight</code> and its
+  light its <code>sample</code>; the light index matters only while <code>W</code> is above 0. Each rule broken is counted, the reservoir
+  once in <code>bad</code>, and the first bad index kept; with none, <code>firstBad</code> stays <code>UINT64_MAX</code>.</li>
+<li><strong>EstimateBias</strong> returns the number of renders, the mean of their means, the standard error (the spread with <code>n - 1</code>,
+  over <code>sqrt(n)</code>), the bias, z, and whether <code>|z|</code> is past the threshold, 3 unless given.</li>
+<li><strong>RendersToDetect</strong> returns the fewest renders at which a bias's z is expected to reach the threshold: the ceiling of
+  <code>(threshold x spread / |bias|)^2</code>, stepped back over a rounding crumb (Step 10), at least 2, and <code>UINT32_MAX</code> for a
+  bias of 0 or a count past 32 bits.</li>
+</ul>
+<div class="fig"><!-- diagram:l149-detect -->
+<svg viewBox="0 0 760 316" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-detect" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="230" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="125.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the ratio</text>
+  <text x="125.0" y="57.3" text-anchor="middle" font-size="12" fill="#2D3748">3 x spread / |bias|</text>
+  <line x1="240" y1="45" x2="262" y2="45" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect)"/>
+  <rect x="264" y="14" width="230" height="62" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="379.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">squared, then the ceiling</text>
+  <text x="379.0" y="57.3" text-anchor="middle" font-size="12" fill="#652B19">z reaches 3 on average</text>
+  <line x1="494" y1="45" x2="516" y2="45" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect)"/>
+  <rect x="518" y="14" width="232" height="62" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="634.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">at least 2</text>
+  <text x="634.0" y="57.3" text-anchor="middle" font-size="12" fill="#1C4532">one render has no spread</text>
+  <rect x="10" y="96" width="360" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">bias 0.001, spread 0.05</text>
+  <text x="190.0" y="135.5" text-anchor="middle" font-size="11" fill="#2D3748">squared: 22,500.000000000007</text>
+  <line x1="370" y1="124" x2="392" y2="124" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect)"/>
+  <rect x="394" y="96" width="356" height="56" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="572.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">the ceiling: 22,501, one too many</text>
+  <text x="572.0" y="135.5" text-anchor="middle" font-size="11" fill="#742A2A">stepped back: 22,500 already suffices</text>
+  <rect x="10" y="166" width="360" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="187.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">a bias of 0, or a count past 32 bits</text>
+  <text x="190.0" y="202.5" text-anchor="middle" font-size="11" fill="#2D3748">bias 0.001, spread 100: 9e10</text>
+  <line x1="370" y1="191" x2="392" y2="191" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect)"/>
+  <rect x="394" y="166" width="356" height="50" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="572.0" y="187.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">UINT32_MAX</text>
+  <text x="572.0" y="202.5" text-anchor="middle" font-size="11" fill="#742A2A">no count shows it, or none that fits</text>
+  <text x="10" y="250" text-anchor="start" font-size="12" fill="#2D3748">The count grows with the square: a bias ten times smaller needs a hundred times the renders. On the</text>
+  <text x="10" y="270" text-anchor="start" font-size="12" fill="#2D3748">bands of Lesson 148&#x27;s Part 1, z reaches 3 on average after 3 to 8 renders for a 1% bias, 257 to 724 for</text>
+  <text x="10" y="290" text-anchor="start" font-size="12" fill="#2D3748">0.1%; at that count the bias is found about one time in two. Lesson 138 found the same trap in FramesToReach.</text>
+</svg></div>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/PathTracing/ReservoirValidation.cpp</code> (new)</td>
+<td>the five rules; the bias as z; the renders a bias needs</td>
+<td>8 to 10</td>
+</tr>
+</tbody>
+</table>
+<p><code>ReservoirValidation.hpp</code> is given, with <code>ReservoirHealth</code> and <code>BiasEstimate</code>. Run <code>TestEngine.bat 149</code> (Linux:
+<code>./TestEngine.sh 149</code>) before writing anything. No test passes; 8 wait:</p>
+<pre><code>Lesson 149 · Reservoir validation
+
+<span class="waiting">  waiting   A sane buffer is healthy, empty reservoirs included</span>
+            for ValidateReservoirs(std::span&lt;GpuReservoir const&gt;, unsigned int, unsigned int), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   Each problem is found, and counted</span>
+            for ValidateReservoirs(std::span&lt;GpuReservoir const&gt;, unsigned int, unsigned int), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   A reservoir with several problems counts once</span>
+            for ValidateReservoirs(std::span&lt;GpuReservoir const&gt;, unsigned int, unsigned int), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   An unbiased renderer: renders scatter around the answer</span>
+            for EstimateBias(std::span&lt;double const&gt;, double, double), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   A biased renderer: renders agree with each other, not with the answer</span>
+            for EstimateBias(std::span&lt;double const&gt;, double, double), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   One render cannot show bias; identical renders are a special case</span>
+            for EstimateBias(std::span&lt;double const&gt;, double, double), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   How many renders a bias needs to show</span>
+            for RendersToDetect(double, double, double), in src/PathTracing/ReservoirValidation.cpp
+<span class="waiting">  waiting   Faults the GPU itself makes are found</span>
+            for ValidateReservoirs(std::span&lt;GpuReservoir const&gt;, unsigned int, unsigned int), in src/PathTracing/ReservoirValidation.cpp
+
+  0 of 8 passing.  8 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Every reservoir</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Every reservoir">
+<h3><span class="num">Step 8</span>Every reservoir</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>ReservoirHealth ValidateReservoirs(std::span&lt;const GpuReservoir&gt; reservoirs, uint32_t lightCount, uint32_t countCap);</code></div>
+<p class="part-of-step">The job</p><p>Check every reservoir of a buffer read back from the GPU against the five rules of Step 2, for a scene of <code>lightCount</code>
+lights and a history cap of <code>countCap</code>. <code>ValidateReservoirs</code> returns a <code>ReservoirHealth</code>: how many reservoirs it
+checked, how many broke each rule, how many broke at least one (<code>bad</code>), and the index of the first of those
+(<code>firstBad</code>, <code>UINT64_MAX</code> when there is none). It is a report, not an error: nothing in it can fail. It goes in a new
+file, <code>frg/src/PathTracing/ReservoirValidation.cpp</code>, inside <code>namespace FRG::PathTracing</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Start from a default report.</strong> A default <code>ReservoirHealth</code> has every count 0 and <code>firstBad</code> already <code>UINT64_MAX</code>,
+   so a buffer with nothing wrong in it, or nothing at all, is already reported healthy.</li>
+<li><strong>Five questions, each counted on its own.</strong> For each reservoir, <code>W</code> being its <code>contributionWeight</code> and its light its
+   <code>sample</code>, each rule of Step 2 is asked and counted separately, because each points at a different bug upstream.</li>
+<li><strong>"Is it a number at all?" needs a function.</strong> NaN compares false with everything, so <code>W &lt; 0</code> and <code>W &gt; 0</code> both miss
+   it, and so does a test against a large number. <code>std::isfinite</code> is made for the question: true only for a number that
+   is neither NaN nor infinite. Both the weight and the sum are asked.</li>
+<li><strong>The light, and a count of 0, only while <code>W</code> is above 0.</strong> A reservoir that kept nothing has <code>W</code> 0, and its light
+   index means nothing: some renderers mark it 0xFFFFFFFF. A negative <code>W</code> is already a fault of its own. So the light
+   index and a count of 0 are questioned only while <code>W</code> is above 0, strictly. A count past the cap is different: it
+   means the cap was not applied upstream, whatever the reservoir kept, so it is a fault whatever <code>W</code> is.</li>
+<li><strong>One yes-or-no per reservoir.</strong> Beside the five counts, one flag, "did it break anything?", decides <code>bad</code> and
+   <code>firstBad</code>: a reservoir that breaks three rules is still one reservoir to look at, and the first bad one is where to
+   start reading (Step 5). While <code>bad</code> is still 0, the reservoir in hand is the first.</li>
+<li><strong>Every reservoir is counted as checked</strong>, bad or not.</li>
+</ol>
+<p>The figure is the five rules.</p>
+<div class="fig"><!-- diagram:l149-rules -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-rules-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">light</text>
+  <text x="100.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">uint32_t sample</text>
+  <rect x="196" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="286.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">weightSum</text>
+  <text x="286.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">float</text>
+  <rect x="382" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="472.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">count</text>
+  <text x="472.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">uint32_t</text>
+  <rect x="568" y="14" width="180" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="658.0" y="32.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">W</text>
+  <text x="658.0" y="47.5" text-anchor="middle" font-size="11" fill="#1A365D">float contributionWeight</text>
+  <text x="10" y="84" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the rule</text>
+  <text x="186" y="84" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">broken when</text>
+  <text x="470" y="84" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">what made it here</text>
+  <rect x="10" y="94" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="113.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">notFinite</text>
+  <rect x="186" y="94" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="113.0" text-anchor="middle" font-size="11" fill="#2D3748">W or weightSum is NaN or infinite</text>
+  <rect x="470" y="94" width="280" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="113.0" text-anchor="middle" font-size="11" fill="#652B19">Step 5: one NaN W; or a 0 / 0, an overflow</text>
+  <rect x="10" y="130" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="149.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">negative</text>
+  <rect x="186" y="130" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="149.0" text-anchor="middle" font-size="11" fill="#2D3748">W or weightSum below 0</text>
+  <rect x="470" y="130" width="280" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="149.0" text-anchor="middle" font-size="11" fill="#652B19">Step 5: W&#x27;s sign wrong</text>
+  <rect x="10" y="166" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="185.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">lightOutOfRange</text>
+  <rect x="186" y="166" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="185.0" text-anchor="middle" font-size="11" fill="#2D3748">W &gt; 0, and light &gt;= the light count</text>
+  <rect x="470" y="166" width="280" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="610.0" y="185.0" text-anchor="middle" font-size="11" fill="#2D3748">an index past the table</text>
+  <rect x="10" y="202" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="221.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">countOverCap</text>
+  <rect x="186" y="202" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="221.0" text-anchor="middle" font-size="11" fill="#2D3748">count above the cap</text>
+  <rect x="470" y="202" width="280" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="610.0" y="221.0" text-anchor="middle" font-size="11" fill="#652B19">Step 5: the history cap left out</text>
+  <rect x="10" y="238" width="166" height="30" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="93.0" y="257.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">weightWithoutCount</text>
+  <rect x="186" y="238" width="274" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="323.0" y="257.0" text-anchor="middle" font-size="11" fill="#2D3748">W &gt; 0, and count 0</text>
+  <rect x="470" y="238" width="280" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="610.0" y="257.0" text-anchor="middle" font-size="11" fill="#2D3748">a weight that stands for nothing</text>
+  <text x="10" y="294" text-anchor="start" font-size="12" fill="#2D3748">Each rule broken is counted on its own; a reservoir that breaks any is counted once in bad, and the first</text>
+  <text x="10" y="314" text-anchor="start" font-size="12" fill="#2D3748">such index is kept, to look at. An empty reservoir, all zeros, breaks none: it is a pixel that kept nothing.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Make the new file <code>ReservoirValidation.cpp</code> in the sources' PathTracing folder, its definitions inside the module's
+   namespace (Step 7).</li>
+<li><code>ValidateReservoirs</code>: start from a default <code>ReservoirHealth</code>.</li>
+<li>For each reservoir, by its index: set a flag, "broke something", to false. Then ask the five questions of items 4
+   to 8; each that is true adds one to its own count and sets the flag.</li>
+<li>Not finite: the contribution weight or the sum of weights fails <code>std::isfinite</code>.</li>
+<li>Negative: either of them is below <code>0.0f</code>.</li>
+<li>Light out of range: the contribution weight is above <code>0.0f</code> and the sample is at or past <code>lightCount</code>.</li>
+<li>Count over cap: the count is above <code>countCap</code>.</li>
+<li>Weight without count: the contribution weight is above <code>0.0f</code> and the count is <code>0u</code>.</li>
+<li>If the flag is set: when the report's <code>bad</code> is still <code>0u</code>, put this index in <code>firstBad</code>; then add one to <code>bad</code>.</li>
+<li>Add one to <code>checked</code>, whatever happened. After the last reservoir, return the report.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>notFinite</code>: <code>W</code> or <code>weightSum</code> is NaN or infinite, tested with <code>std::isfinite</code></strong></td><td style="padding:4px 8px">NaN compares false with everything, so <code>W &lt; 0</code> and <code>W &gt; 0</code> both miss it, and so does a test against a large number (<code>W &gt; 1e30f</code>): that version fails "Each problem is found, and counted" and "Faults the GPU itself makes are found" ("validate: NaN by comparison", <a href="renders/149/mutations.out"><code>renders/mutations.out</code></a>). Step 5's single NaN <code>W</code> spread to over a thousand reservoirs.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both numbers are tested for <code>notFinite</code></strong></td><td style="padding:4px 8px">the header: "notFinite if W or weightSum is not finite". An infinite sum with a sane <code>W</code> is a fault too: "Each problem is found, and counted" holds a NaN <code>W</code> and an infinite sum, and expects <code>notFinite</code> 2. Testing <code>W</code> alone fails it and the GPU test ("validate: only W tested for finite").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>negative</code>: <code>W</code> below 0, or <code>weightSum</code> below 0</strong></td><td style="padding:4px 8px">Step 5: <code>W</code>'s sign wrong turned every reservoir of bands A to C negative. The test "A reservoir with several problems counts once" has a sum of -1 with a positive <code>W</code>, and expects <code>negative</code> 1: testing <code>W</code> alone fails only that test ("validate: weightSum not tested negative").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>lightOutOfRange</code>: <code>W</code> above 0, and <code>sample</code> at or past <code>lightCount</code></strong></td><td style="padding:4px 8px">with 32 lights, index 32 is the first that is not a light: the test checks 31 (fine) and 32 (out of range, and then <code>firstBad</code> is 0); <code>&gt; lightCount</code> fails it ("validate: &lt;= lightCount").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the light, and a count of 0, are questioned only while <code>W &gt; 0</code>, not while <code>W != 0</code></strong></td><td style="padding:4px 8px">the header: "while W is 0 the light index may be anything". A reservoir that kept nothing may mark its light 0xFFFFFFFF: "A sane buffer is healthy, empty reservoirs included" holds <code>{0xFFFFFFFF, 0, 0, 0}</code> and expects it healthy; asking about the light whatever <code>W</code> is fails it and "Each problem is found, and counted" ("validate: light checked without W"). And a negative <code>W</code> with a light past the end and no count breaks one rule, <code>negative</code>: "Each problem is found, and counted" expects <code>lightOutOfRange</code> 0 and <code>weightWithoutCount</code> 0 for it, and <code>W != 0</code> fails that test ("validate: light out of range for W != 0", "validate: no count for W != 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>countOverCap</code>: <code>count</code> above <code>countCap</code>, not at it, for every reservoir, whatever its <code>W</code></strong></td><td style="padding:4px 8px">a count of exactly the cap is allowed; it is the most a reservoir may stand for, as 672 was in Step 4. "A sane buffer is healthy, empty reservoirs included" holds 160 of 160 and expects it healthy; <code>&gt;=</code> fails it ("validate: &gt;= cap"). The header asks for <code>countOverCap</code> when <code>count &gt; countCap</code>, with no condition on <code>W</code>: a count past the cap means the cap was not applied upstream (Step 5, the history cap left out), whatever the reservoir kept. "Each problem is found, and counted" holds a count of 999 with <code>W</code> 0.5 among seven reservoirs, then one alone with <code>W</code> 0, and expects <code>countOverCap</code> 1 each time; asking only while <code>W &gt; 0</code> fails it ("validate: cap only while W &gt; 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>weightWithoutCount</code>: <code>W</code> above 0 with <code>count</code> 0</strong></td><td style="padding:4px 8px">a weight that stands for no candidates. An empty reservoir, all zeros, is not one: <code>W</code> is 0 (Step 2). "Each problem is found, and counted" holds <code>W</code> 0.5 with count 0 and expects <code>weightWithoutCount</code> 1; leaving this rule out fails it and the GPU test ("validate: weight without count not checked", <a href="renders/149/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>bad</code> counts reservoirs, once each, however many rules they broke</strong></td><td style="padding:4px 8px"><code>bad</code> is reservoirs to look at, not rules broken: "A reservoir with several problems counts once" breaks <code>negative</code>, <code>lightOutOfRange</code> and <code>countOverCap</code> and expects <code>bad</code> 1, and "Each problem is found, and counted" expects 6 bad of 7. Counting it once per rule broken fails three tests ("validate: bad counted per problem").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>firstBad</code> is the index of the first bad reservoir; with none it stays <code>UINT64_MAX</code></strong></td><td style="padding:4px 8px">Step 5: the first bad reservoir is where to start reading. "Each problem is found, and counted" expects 1, its first faulty entry, and remembering the last instead fails it and the GPU test ("validate: the last bad remembered"); "A sane buffer is healthy, empty reservoirs included" expects <code>UINT64_MAX</code>.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>checked</code> is the number of reservoirs</strong></td><td style="padding:4px 8px">the header: "checked counts every reservoir". The sane-buffer test expects 4, the GPU test 1,024; leaving the count out fails both ("validate: checked not counted", <a href="renders/149/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the same counts for reservoirs the GPU wrote</strong></td><td style="padding:4px 8px">the GPU test runs a shader that writes 1,024 reservoirs of eight kinds, a reservoir's kind its index mod 8: healthy, a NaN <code>W</code>, an infinite sum, a negative <code>W</code>, a light past the 32, a count past the cap of 168, a weight with no count, and empty. It expects <code>notFinite</code> 256 (two kinds), 128 for each other rule, <code>bad</code> 768 and <code>firstBad</code> 1. The shader writes the NaN and the infinity as their bits: Vulkan lets a shader without <code>SignedZeroInfNanPreserve</code> assume there are none (Step 4), and an AMD Radeon RX 9070 XT made 0 / 0 finite (a run of 9 November, not made here; its output is not kept).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A sane buffer is healthy, empty reservoirs included</span></li><li><span class="no-term">Each problem is found, and counted</span></li><li><span class="no-term">A reservoir with several problems counts once</span></li><li><span class="no-term">Faults the GPU itself makes are found</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::isfinite</code> (in <code>&lt;cmath&gt;</code>) is true only for a number that is neither NaN nor infinite. Start from a default
+<code>ReservoirHealth</code>: every count 0 and <code>firstBad</code> already <code>UINT64_MAX</code>. In the loop, keep one <code>bool</code> for "this reservoir
+broke something", and look at <code>health.bad</code> before you add to it: while it is still 0, this is the first. The loop index is
+a <code>size_t</code>; <code>firstBad</code> is a <code>uint64_t</code>, which takes it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ValidateReservoirs(reservoirs, lightCount, countCap):
+    (W is r.contributionWeight, the sum r.weightSum)
+    health = a default ReservoirHealth       (firstBad = UINT64_MAX)
+    for each index i, r = reservoirs[i]:
+        bad = false
+        if W or weightSum is not finite (std::isfinite):
+            notFinite += 1; bad = true
+        if W &lt; 0 or weightSum &lt; 0:
+            negative += 1; bad = true
+        if W &gt; 0 and r.sample &gt;= lightCount:
+            lightOutOfRange += 1; bad = true
+        if r.count &gt; countCap:
+            countOverCap += 1; bad = true
+        if W &gt; 0 and r.count == 0:
+            weightWithoutCount += 1; bad = true
+        if bad:
+            if health.bad == 0: health.firstBad = i
+            health.bad += 1
+        health.checked += 1
+    return health</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/ReservoirValidation.cpp</code></p><pre><code>ReservoirHealth ValidateReservoirs(std::span&lt;const GpuReservoir&gt; reservoirs, uint32_t lightCount, uint32_t countCap)
+{
+    ReservoirHealth health;
+    for (size_t i = 0; i &lt; reservoirs.size(); ++i)
+    {
+        const GpuReservoir&amp; r = reservoirs[i];
+        bool bad = false;
+        if (!std::isfinite(r.contributionWeight) || !std::isfinite(r.weightSum)) { ++health.notFinite; bad = true; }
+        if (r.contributionWeight &lt; 0.0f || r.weightSum &lt; 0.0f) { ++health.negative; bad = true; }
+        if (r.contributionWeight &gt; 0.0f &amp;&amp; r.sample &gt;= lightCount) { ++health.lightOutOfRange; bad = true; }
+        if (r.count &gt; countCap) { ++health.countOverCap; bad = true; }
+        if (r.contributionWeight &gt; 0.0f &amp;&amp; r.count == 0u) { ++health.weightWithoutCount; bad = true; }
+        if (bad)
+        {
+            if (health.bad == 0u) health.firstBad = i;            // the first one, to look at
+            ++health.bad;                                         // once, however many rules it broke
+        }
+        ++health.checked;
+    }
+    return health;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 8 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A sane buffer is healthy, empty reservoirs included</span>
+<span class="ok">  ok        Each problem is found, and counted</span>
+<span class="ok">  ok        A reservoir with several problems counts once</span>
+<span class="ok">  ok        Faults the GPU itself makes are found</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The bias, as z</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The bias, as z">
+<h3><span class="num">Step 9</span>The bias, as z</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>BiasEstimate EstimateBias(std::span&lt;const double&gt; renderMeans, double exact, double threshold = 3.0);</code></div>
+<p class="part-of-step">The job</p><p>Say whether a renderer is biased, from the means of several renders with different seeds and the exact answer.
+<code>EstimateBias</code> returns a <code>BiasEstimate</code>: the number of renders, the mean of their means, its standard error, the bias
+(that mean less <code>exact</code>), <code>z</code> (the bias in standard errors) and whether <code>|z|</code> is past <code>threshold</code>, 3 unless given. With
+fewer than two renders there is no standard error: it is infinite, and nothing is significant. Nothing in it can fail.</p>
+<p class="part-of-step">The idea</p><p>Step 3 is the method: noise changes with the seed and bias does not, so the renders' own spread says how far their
+average may wander by noise alone, and <code>z</code> says how many of those wanderings the bias is. The work comes in an order:</p>
+<ol>
+<li><strong>Count the renders.</strong> <code>renders</code> is the number of means, in every case, whatever follows.</li>
+<li><strong>No renders: stop.</strong> There is nothing to average and no spread: the standard error is infinite, and everything else
+   stays as a default <code>BiasEstimate</code> starts it, mean, bias and <code>z</code> 0, not significant.</li>
+<li><strong>The mean and the bias.</strong> The mean of the means, and the bias, that mean less the exact answer. One render still
+   has both.</li>
+<li><strong>One render: stop.</strong> One render has no spread to measure against: the standard error is infinite, <code>z</code> stays 0, and
+   nothing is significant. Both early stops come before the spread, whose division by <code>n - 1</code> would be by 0 for one
+   render, and for none would wrap round.</li>
+<li><strong>The standard error.</strong> The means' spread, the sample standard deviation, which divides the summed squares by
+   <code>n - 1</code> (the header's "What must hold"), then over <code>sqrt(n)</code>: the average of <code>n</code> renders wanders by one render's
+   spread over <code>sqrt(n)</code> (Step 3).</li>
+<li><strong>A crumb is not a spread.</strong> Renders that are all equal still leave a crumb of rounding, about 1e-16 for three
+   renders of 0.8, and dividing by a crumb makes a <code>z</code> out of nothing (Step 3). Crumbs grow with the values, so the
+   tolerance, <code>tiny</code>, is 1e-12 times the larger of 1 and the mean's size. A standard error within it is no spread: then
+   <code>z</code> is 0 if the bias is within <code>tiny</code> too, and otherwise infinite with the bias's sign. Any other standard error
+   gives <code>z</code> as the bias over it, its sign kept: too dark is as wrong as too bright.</li>
+<li><strong>Significant: past the threshold.</strong> The size of <code>z</code>, so the sign does not decide it, strictly above the threshold:
+   on it is not past it.</li>
+</ol>
+<p>The figure is that order.</p>
+<div class="fig"><!-- diagram:l149-estimate -->
+<svg viewBox="0 0 760 602" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-estimate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="380" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="210.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">EstimateBias(renderMeans, exact, threshold)</text>
+  <line x1="210.0" y1="46" x2="210.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <rect x="20" y="80" width="380" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="210.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no renders</text>
+  <text x="210.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">nothing to average</text>
+  <line x1="210.0" y1="128" x2="210.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <text x="218.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="80.0" width="300" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="600.0" y="100.3" text-anchor="middle" font-size="12" fill="#2D3748">standardError infinite,</text>
+  <text x="600.0" y="116.3" text-anchor="middle" font-size="12" fill="#2D3748">the rest 0, never significant</text>
+  <line x1="400" y1="104.0" x2="448" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <text x="421.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="162" width="380" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="210.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">the mean of the means, and the bias:</text>
+  <text x="210.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">that mean less the exact value</text>
+  <line x1="210.0" y1="210" x2="210.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <rect x="20" y="244" width="380" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="210.0" y="264.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">fewer than 2 renders</text>
+  <text x="210.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">nothing to measure a spread with</text>
+  <line x1="210.0" y1="292" x2="210.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <text x="218.0" y="313.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="244.0" width="300" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="600.0" y="264.3" text-anchor="middle" font-size="12" fill="#2D3748">standardError infinite,</text>
+  <text x="600.0" y="280.3" text-anchor="middle" font-size="12" fill="#2D3748">z 0, never significant</text>
+  <line x1="400" y1="268.0" x2="448" y2="268.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <text x="421.0" y="262.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="326" width="380" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="210.0" y="346.3" text-anchor="middle" font-size="12" fill="#1A365D">the spread, dividing by renders - 1;</text>
+  <text x="210.0" y="362.3" text-anchor="middle" font-size="12" fill="#1A365D">the standard error: the spread over sqrt(renders)</text>
+  <line x1="210.0" y1="374" x2="210.0" y2="406" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <rect x="20" y="408" width="380" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="210.0" y="428.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">standardError within 1e-12 x the larger of 1 and |mean|</text>
+  <text x="210.0" y="444.3" text-anchor="middle" font-size="12" fill="#652B19">only rounding crumbs: renders identical</text>
+  <line x1="210.0" y1="456" x2="210.0" y2="488" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <text x="218.0" y="477.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="400.0" width="300" height="64" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="600.0" y="420.3" text-anchor="middle" font-size="12" fill="#742A2A">z 0 if the bias is that small too,</text>
+  <text x="600.0" y="436.3" text-anchor="middle" font-size="12" fill="#742A2A">else infinite, with the bias&#x27;s sign;</text>
+  <text x="600.0" y="452.3" text-anchor="middle" font-size="12" fill="#742A2A">then significant as below</text>
+  <line x1="400" y1="432.0" x2="448" y2="432.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <text x="421.0" y="426.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="490" width="380" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="210.0" y="510.3" text-anchor="middle" font-size="12" fill="#1A365D">z: the bias in standard errors, its sign kept</text>
+  <line x1="210.0" y1="522" x2="210.0" y2="554" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-estimate)"/>
+  <rect x="20" y="556" width="380" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="210.0" y="576.3" text-anchor="middle" font-size="12" fill="#1C4532">significant when |z| is past the threshold, not on it</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>EstimateBias</code>: start from a default <code>BiasEstimate</code>, and set its render count to the number of means.</li>
+<li>If there are none, set the standard error to <code>std::numeric_limits&lt;double&gt;::infinity()</code> and return the estimate.</li>
+<li>Add up the means and divide by their number (made a <code>double</code>): that is the mean. The bias is the mean less <code>exact</code>.</li>
+<li>If there is only one, set the standard error to infinity and return the estimate.</li>
+<li>Add up the square of each mean less the mean; divide by the number less one, take the square root, and divide that
+   by the square root of the number: the standard error.</li>
+<li>Work out <code>tiny</code>: 1e-12 times the larger of <code>1.0</code> and the mean's size (<code>std::fabs</code>). If the standard error is at most
+   <code>tiny</code>, <code>z</code> is <code>0.0</code> when the bias's size is at most <code>tiny</code> too, and otherwise infinity times <code>1.0</code> or <code>-1.0</code>, the
+   bias's sign. Otherwise <code>z</code> is the bias divided by the standard error.</li>
+<li>Set significant to whether the size of <code>z</code> is strictly above <code>threshold</code>, and return the estimate.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>renders</code> is the number of means, in every case</strong></td><td style="padding:4px 8px">the unbiased test expects 5 for five means; leaving it unset fails that test ("bias: renders not counted", <a href="renders/149/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no renders: <code>standardError</code> infinite, everything else as it starts (mean, bias and <code>z</code> 0, not significant)</strong></td><td style="padding:4px 8px">the header: "with none, mean and bias are 0 as well". There is nothing to average. The test "One render cannot show bias; identical renders are a special case" checks the infinity and that it is not significant; leaving the standard error 0 fails it ("bias: no renders, no infinity").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>mean</code> is the sum over the number; <code>bias</code> is <code>mean - exact</code>, set before the one-render check</strong></td><td style="padding:4px 8px">one render still has a mean and a bias, only no spread to weigh them with. No test reads them for one render, so this is checked only by reading it ("bias: no bias for one render (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one render: <code>standardError</code> infinite, <code>z</code> 0, not significant</strong></td><td style="padding:4px 8px">the header: "With fewer than 2 renders there is no standard error: infinite, never significant, z = 0". The same test checks all three; leaving the standard error 0 fails it ("bias: one render, no infinity").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>standardError</code> is the square root of the summed squares of (each mean less <code>mean</code>) over <code>n - 1</code>, then over <code>sqrt(n)</code></strong></td><td style="padding:4px 8px"><code>n - 1</code>: the test "An unbiased renderer: renders scatter around the answer" gives means 1 to 5 and expects 0.7071, which dividing by <code>n</code> would make 0.6325. Over <code>sqrt(n)</code>: the standard error is the average's spread, not one render's (Step 3). Each mistake fails that test and the biased one ("bias: divide by n", "bias: no square root of n").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a standard error within <code>tiny</code>, <code>1e-12 * std::max(1.0, |mean|)</code>, is no spread: then <code>z</code> is 0 if <code>|bias|</code> is within <code>tiny</code> too, else infinite with the bias's sign</strong></td><td style="padding:4px 8px">three renders of 0.8 give a standard error of about 8e-17 and z 1.4 from nothing. Three of 987,654.3 have a standard error of about 8e-11, past 1e-12 but not past 1e-12 of the mean's size, so <code>tiny</code> must grow with the mean. The test expects <code>z</code> 0 for both against their own value, an infinite <code>z</code>, significant, against 0.7, and exactly minus infinity against 0.9: too dark, as <code>W</code>'s sign wrong was in Step 5. No tolerance, an absolute <code>tiny</code>, or an infinity without its sign each fail that test ("bias: no tolerance for crumbs", "bias: an absolute tiny", "bias: infinity without its sign").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise <code>z</code> is <code>bias / standardError</code>, its sign kept</strong></td><td style="padding:4px 8px">too dark is as wrong as too bright. The test "A biased renderer: renders agree with each other, not with the answer" expects 14.142 for means 1.10, 1.12, 1.08, 1.11, 1.09 against 1.0 (standard error 0.0070711, bias 0.1), and -14.142 against 1.2; a <code>z</code> without its sign fails it ("bias: z unsigned").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>significant</code> is <code>|z| &gt; threshold</code>, strictly</strong></td><td style="padding:4px 8px">-14.1 counts, so the sign must not decide it; and on the threshold is not past it: means 1 and 3 against -1 give a bias of 3 and a standard error of exactly 1, <code>z</code> exactly 3, not significant. With a threshold of 20, 14.1 is not significant. The same test checks all three ("bias: the sign of z kept", "bias: significant on the threshold").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An unbiased renderer: renders scatter around the answer</span></li><li><span class="no-term">A biased renderer: renders agree with each other, not with the answer</span></li><li><span class="no-term">One render cannot show bias; identical renders are a special case</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::numeric_limits&lt;double&gt;::infinity()</code> is the infinity; multiplied by 1.0 or -1.0 it has the bias's sign. Two passes
+over the means: the first for the mean, the second for the squares, which need the mean. <code>std::sqrt</code>, <code>std::fabs</code> and
+<code>std::max(1.0, ...)</code> do the rest; the number of means is a <code>size_t</code>, so make it a <code>double</code> before you divide by it. And
+<code>size() - 1</code> wraps round for no means and is 0 for one, so use it only after both early returns.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>EstimateBias(renderMeans, exact, threshold):
+    e = a default BiasEstimate;  e.renders = the number of means, n
+    if n == 0: e.standardError = infinity; return e
+    e.mean = (the sum of the means) / n
+    e.bias = e.mean - exact
+    if n &lt; 2: e.standardError = infinity; return e
+          (z stays 0, significant false)
+    squares = the sum over the means of (m - e.mean)^2
+    e.standardError = sqrt(squares / (n - 1)) / sqrt(n)
+    tiny = 1e-12 * max(1, |e.mean|)
+    if e.standardError &lt;= tiny:
+        e.z = 0 if |e.bias| &lt;= tiny,
+              else infinity times the sign of e.bias
+    else:
+        e.z = e.bias / e.standardError
+    e.significant = |e.z| &gt; threshold
+    return e</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/ReservoirValidation.cpp</code></p><pre><code>BiasEstimate EstimateBias(std::span&lt;const double&gt; renderMeans, double exact, double threshold)
+{
+    BiasEstimate e;
+    e.renders = uint32_t(renderMeans.size());
+    if (renderMeans.empty())                                       // no renders: no mean, no spread
+    {
+        e.standardError = std::numeric_limits&lt;double&gt;::infinity();
+        return e;
+    }
+    double sum = 0.0;
+    for (double m : renderMeans) sum += m;
+    e.mean = sum / double(renderMeans.size());
+    e.bias = e.mean - exact;
+    if (renderMeans.size() &lt; 2u)                                   // one render: no spread to measure against
+    {
+        e.standardError = std::numeric_limits&lt;double&gt;::infinity();
+        return e;
+    }
+    double squares = 0.0;
+    for (double m : renderMeans) squares += (m - e.mean) * (m - e.mean);
+    e.standardError = std::sqrt(squares / double(renderMeans.size() - 1u)) / std::sqrt(double(renderMeans.size()));
+    const double tiny = 1e-12 * std::max(1.0, std::fabs(e.mean));   // rounding crumbs are not spread, nor bias
+    if (e.standardError &lt;= tiny)
+        e.z = std::fabs(e.bias) &lt;= tiny ? 0.0 : std::numeric_limits&lt;double&gt;::infinity() * (e.bias &gt; 0.0 ? 1.0 : -1.0);
+    else
+        e.z = e.bias / e.standardError;
+    e.significant = std::fabs(e.z) &gt; threshold;
+    return e;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 8 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An unbiased renderer: renders scatter around the answer</span>
+<span class="ok">  ok        A biased renderer: renders agree with each other, not with the answer</span>
+<span class="ok">  ok        One render cannot show bias; identical renders are a special case</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The renders a bias needs</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The renders a bias needs">
+<h3><span class="num">Step 10</span>The renders a bias needs</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>uint32_t RendersToDetect(double bias, double perRenderSpread, double threshold = 3.0) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Say how many renders a bias of a given size needs before it shows: the fewest at which its <code>z</code> is expected to reach
+<code>threshold</code>, one render's mean spreading by <code>perRenderSpread</code>. <code>RendersToDetect</code> returns at least 2, and <code>UINT32_MAX</code>
+when no count will do: a bias of 0, or a count too large for 32 bits. It cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A bias of 0 never shows.</strong> No number of renders makes it significant, so the answer is <code>UINT32_MAX</code> at once.</li>
+<li><strong>Solve for the count.</strong> With <code>n</code> renders the standard error is the spread over <code>sqrt(n)</code>, so <code>z</code> is
+   <code>|bias| x sqrt(n) / spread</code>. Set that equal to the threshold and solve: <code>n</code> is the square of
+   <code>threshold x spread / |bias|</code> (Step 6). Call it <code>needed</code>, the count on paper. The bias's size, not its sign: a bias
+   of -0.001 needs as many renders as +0.001.</li>
+<li><strong>Too many for 32 bits.</strong> A <code>needed</code> of 4,294,967,295 or more does not fit the answer: <code>UINT32_MAX</code>, decided before
+   converting, because C++ leaves converting a <code>double</code> that does not fit to a <code>uint32_t</code> undefined.</li>
+<li><strong>Round up, then step back over a crumb.</strong> The count is <code>needed</code> rounded up. But rounding up a number which is
+   whole on paper can add one: floating point can leave a crumb above it. So step back while one render fewer already
+   reaches <code>needed</code>, allowing a relative 1e-12. Lesson 138, Step 10 met the same trap in <code>FramesToReach</code>.</li>
+<li><strong>At least 2.</strong> One render has no standard error, and Step 9 never calls it significant.</li>
+</ol>
+<p>The figure has the example.</p>
+<div class="fig"><!-- diagram:l149-detect -->
+<svg viewBox="0 0 760 316" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l149-detect-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="230" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="125.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the ratio</text>
+  <text x="125.0" y="57.3" text-anchor="middle" font-size="12" fill="#2D3748">3 x spread / |bias|</text>
+  <line x1="240" y1="45" x2="262" y2="45" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect-2)"/>
+  <rect x="264" y="14" width="230" height="62" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="379.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">squared, then the ceiling</text>
+  <text x="379.0" y="57.3" text-anchor="middle" font-size="12" fill="#652B19">z reaches 3 on average</text>
+  <line x1="494" y1="45" x2="516" y2="45" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect-2)"/>
+  <rect x="518" y="14" width="232" height="62" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="634.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">at least 2</text>
+  <text x="634.0" y="57.3" text-anchor="middle" font-size="12" fill="#1C4532">one render has no spread</text>
+  <rect x="10" y="96" width="360" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">bias 0.001, spread 0.05</text>
+  <text x="190.0" y="135.5" text-anchor="middle" font-size="11" fill="#2D3748">squared: 22,500.000000000007</text>
+  <line x1="370" y1="124" x2="392" y2="124" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect-2)"/>
+  <rect x="394" y="96" width="356" height="56" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="572.0" y="120.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">the ceiling: 22,501, one too many</text>
+  <text x="572.0" y="135.5" text-anchor="middle" font-size="11" fill="#742A2A">stepped back: 22,500 already suffices</text>
+  <rect x="10" y="166" width="360" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="190.0" y="187.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">a bias of 0, or a count past 32 bits</text>
+  <text x="190.0" y="202.5" text-anchor="middle" font-size="11" fill="#2D3748">bias 0.001, spread 100: 9e10</text>
+  <line x1="370" y1="191" x2="392" y2="191" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l149-detect-2)"/>
+  <rect x="394" y="166" width="356" height="50" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="572.0" y="187.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">UINT32_MAX</text>
+  <text x="572.0" y="202.5" text-anchor="middle" font-size="11" fill="#742A2A">no count shows it, or none that fits</text>
+  <text x="10" y="250" text-anchor="start" font-size="12" fill="#2D3748">The count grows with the square: a bias ten times smaller needs a hundred times the renders. On the</text>
+  <text x="10" y="270" text-anchor="start" font-size="12" fill="#2D3748">bands of Lesson 148&#x27;s Part 1, z reaches 3 on average after 3 to 8 renders for a 1% bias, 257 to 724 for</text>
+  <text x="10" y="290" text-anchor="start" font-size="12" fill="#2D3748">0.1%; at that count the bias is found about one time in two. Lesson 138 found the same trap in FramesToReach.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>RendersToDetect</code>: if the bias is <code>0.0</code>, return <code>UINT32_MAX</code>.</li>
+<li>Work out the ratio, <code>threshold</code> times the spread over the bias's size (<code>std::fabs</code>), and <code>needed</code>, the ratio times
+   itself.</li>
+<li>If <code>needed</code> is at least <code>4294967295.0</code>, return <code>UINT32_MAX</code>.</li>
+<li>Round <code>needed</code> up with <code>std::ceil</code> and make it a <code>uint32_t</code>: the count.</li>
+<li>While the count is above <code>2u</code> and the count less one, made a <code>double</code>, is at least <code>needed</code> times (1 less 1e-12),
+   take one off the count.</li>
+<li>Return the larger of the count and <code>2u</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a bias of 0 is <code>UINT32_MAX</code></strong></td><td style="padding:4px 8px">the header: "A bias of 0 needs infinitely many". No number of renders shows it; the test "How many renders a bias needs to show" asks for bias 0 against a spread of 0.1 and expects <code>UINT32_MAX</code>; returning 2 for it fails that test ("renders: a bias of 0 needs 2", <a href="renders/149/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the count is the square of <code>threshold * perRenderSpread / |bias|</code>, the bias's sign dropped</strong></td><td style="padding:4px 8px"><code>z</code> grows with the square root of the renders, so the renders grow with the square of the ratio. A bias of -0.001 needs the same 36 renders, against a spread of 0.002, as +0.001; a signed square, ratio x |ratio|, fails the test ("renders: the sign kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>needed</code>, the count on paper, of 4,294,967,295 or more is <code>UINT32_MAX</code>, checked before converting it</strong></td><td style="padding:4px 8px">a bias of 0.001 against a spread of 100 needs 9e10 renders, past 32 bits, and the test expects <code>UINT32_MAX</code>; C++ leaves converting a <code>double</code> that does not fit to a <code>uint32_t</code> undefined. Without the check the test failed here, built with GCC at -O0 ("renders: no 32-bit guard"); since the conversion is undefined, another compiler may do anything, so the check is required, not only tested.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the ceiling, then a step back while <code>n &gt; 2</code> and <code>n - 1</code> is at least <code>needed</code>, the count on paper, times <code>1 - 1e-12</code></strong></td><td style="padding:4px 8px">the header: "Step back while one render fewer already suffices, allowing a relative 1e-12". Bias 0.001 and spread 0.05 need 22,500 renders on paper; in double the square is 22,500.000000000007, whose ceiling is 22,501. The test expects 22,500; with no step back it fails ("renders: no step back"). The allowance is relative, 1e-12, so a real fraction is not stepped over: 0.0008 against 0.0022 is 68.0625, and the test expects 69. No test needs two renders taken off, so the loop, rather than a single step back, is checked only by reading it ("renders: if, not while (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>at least 2</strong></td><td style="padding:4px 8px">one render has no standard error: Step 9 never calls it significant. Lesson 146's 2% bias, 0.005 against a spread of about 0.001 (Lesson 146, Step 4: band C's mean <span class="no-term">moved</span> by 0.0010 from stream to stream), needs 0.36 on paper, and the test expects 2; "at least 1" fails it ("renders: at least 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">a definition whose exception specification differs from its declaration's does not compile: GCC refused it, "has a different exception specifier" ("renders: noexcept left off (does not build)"); MSVC's wording was not checked here. Arithmetic on doubles, guarded, cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">How many renders a bias needs to show</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::fabs</code>, then <code>std::ceil</code> for the rounding up, then a <code>while</code> loop for the step back, comparing <code>double(n - 1u)</code>
+with <code>needed</code>, the count on paper. <code>std::max(n, 2u)</code> at the end gives the minimum of 2. <code>UINT32_MAX</code> is in <code>&lt;cstdint&gt;</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>RendersToDetect(bias, perRenderSpread, threshold):
+    if bias == 0: return UINT32_MAX
+    ratio = threshold * perRenderSpread / |bias|
+    needed = ratio * ratio
+    if needed &gt;= 4294967295.0: return UINT32_MAX
+    n = ceil(needed), as a uint32_t
+    while n &gt; 2 and n - 1 &gt;= needed * (1 - 1e-12):
+        n -= 1                 (22,500.000000000007 is 22,500)
+    return the larger of n and 2</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/ReservoirValidation.cpp</code></p><pre><code>uint32_t RendersToDetect(double bias, double perRenderSpread, double threshold) noexcept
+{
+    if (bias == 0.0) return UINT32_MAX;
+    const double ratio = threshold * perRenderSpread / std::fabs(bias), needed = ratio * ratio;
+    if (needed &gt;= 4294967295.0) return UINT32_MAX;
+    uint32_t n = uint32_t(std::ceil(needed));
+    while (n &gt; 2u &amp;&amp; double(n - 1u) &gt;= needed * (1.0 - 1e-12)) --n;   // 22,500.000000000007 is 22,500
+    return std::max(n, 2u);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 8 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 149 · Reservoir validation
+
+  8 of 8 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">How many renders a bias needs to show</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 149)
+TestEngine.bat 149
+REM this lesson and every one before it
+TestEngine.bat 149 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A sane buffer is healthy, empty reservoirs included</td><td>Step 8</td><td>an empty reservoir, and a marked light with W 0, are not faults</td></tr>
+<tr><td>Each problem is found, and counted</td><td>Step 8</td><td>each rule counted on its own, the boundary at 32 lights, and the light and a count of 0 only while W &gt; 0</td></tr>
+<tr><td>A reservoir with several problems counts once</td><td>Step 8</td><td><code>bad</code> counts reservoirs, not rules</td></tr>
+<tr><td>An unbiased renderer: renders scatter around the answer</td><td>Step 9</td><td>the standard error, with n - 1</td></tr>
+<tr><td>A biased renderer: renders agree with each other, not with the answer</td><td>Step 9</td><td>z, its sign kept, and the threshold: past it, not on it</td></tr>
+<tr><td>One render cannot show bias; identical renders are a special case</td><td>Step 9</td><td>no renders, one render, rounding crumbs at any size, and minus infinity</td></tr>
+<tr><td>How many renders a bias needs to show</td><td>Step 10</td><td>the count, stepped back, at least 2, and past 32 bits</td></tr>
+<tr><td>Faults the GPU itself makes are found</td><td>Step 8</td><td>a NaN and an infinity the GPU stored, found as the CPU's</td></tr>
+</table>
+<p><strong>Done when</strong> all 8 pass, and <code>TestEngine.bat 149 upto</code> passes too. The last test runs a compute shader on the GPU; it was
+run here on lavapipe. Its first version made the NaN by 0 / 0 and the infinity by an overflow, and on an AMD Radeon
+RX 9070 XT (9 November; that run was not made here, and its output is not kept) 0 / 0 came out finite, as Vulkan allows a shader that does not declare
+<code>SignedZeroInfNanPreserve</code> (Step 4); so the shader now writes both as their bits.</p>
+<p>Of 32 small changes to the reference implementation's code for this lesson (<a href="renders/149/mutations.py"><code>renders/mutations.py</code></a>,
+<a href="renders/149/mutations.out"><code>renders/mutations.out</code></a>), 29 were caught by these tests and 1 was refused by the compiler. The other 2 change nothing a
+test can see: they break the two rules checked only by reading them, the bias set before Step 9's one-render return and
+Step 10's step back as a loop.</p>
+<div class="box"><span class="box-title">At work</span><p>Production renderers ship debug modes that do what <code>ValidateReservoirs</code> does, on the GPU: counters of NaNs and values out
+of range, and a <span class="no-term">view</span> that paints the bad pixels. And bias is shown the way <code>EstimateBias</code> shows it: against a
+reference rendered to convergence, because one noisy image hides it. Lesson 151's denoiser removes noise by averaging
+each pixel with its neighbours, and some detail with it: a bias made on purpose, whose size <code>EstimateBias</code> could
+measure.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="150-restir-for-indirect-light.html">Lesson 150</a> is ReSTIR for indirect light.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../reviews/recall-6b.html"><span class="arrow">←</span> Part 6 · Surprise recall</a>
+<a href="../reviews/chapter-6-3.html" class="next">Part 6 · Chapter 3 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

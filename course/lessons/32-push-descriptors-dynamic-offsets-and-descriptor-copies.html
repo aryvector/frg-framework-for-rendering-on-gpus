@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>32. Engine: Push descriptors, dynamic offsets and descriptor copies — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 32: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 32 · Push descriptors, dynamic offsets and descriptor copies</p>
+<p class="rail-sub">Part 2 · Chapter 2 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Four ways to give a shader a buffer</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">One set, many slices: dynamic offsets</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">How many offsets, and in what order</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Where a slice may start, and end</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Descriptors in the command buffer: push descriptors</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The rules of a push set layout</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Copying descriptors</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Two rules the layer does not report</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">One new file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Dynamic buffers counted</span><span class="count">3/12</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">The offsets checked</span><span class="count">5/12</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">A set bound with its offsets</span><span class="count">6/12</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind think"></span><span class="n">13</span><span class="t">The push limit, and a push set layout's rules</span><span class="count">8/12</span></a></li>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind think"></span><span class="n">14</span><span class="t">The push</span><span class="count">10/12</span></a></li>
+<li data-step="step-15"><button type="button" class="tick" aria-label="Mark step 15 done"></button><a href="#step-15"><span class="kind think"></span><span class="n">15</span><span class="t">A copy checked</span><span class="count">11/12</span></a></li>
+<li data-step="step-16"><button type="button" class="tick" aria-label="Mark step 16 done"></button><a href="#step-16"><span class="kind quick"></span><span class="n">16</span><span class="t">The copy</span><span class="count">12/12</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-17"><button type="button" class="tick" aria-label="Mark step 17 done"></button><a href="#step-17"><span class="kind quick"></span><span class="n">17</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 32 · Part 2 · Chapter 2 · Session 2</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Engine</div>
+<h1><span class="emoji">📌</span>Engine: Push descriptors, dynamic offsets and descriptor copies</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 31, about ten minutes. A colleague's frames each fill their buffer, and the validation layer
+objects twice a frame: before you open a hint, say in what order a frame's set must be written, recorded and
+submitted.</p>
+<div id="fixit-31a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 31a: Each frame fills, and the layer objects twice</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's fill pass, <code>RunFrame</code> in <code>FrameFill.hpp</code>, records a frame's commands, then writes the frame's output
+buffer into the set those commands bind, then submits: "The buffer for a frame is only known once the frame's
+commands are ready, so the set is written last, just before the submit." Every frame's buffer comes out filled.
+<code>main.cpp</code> runs two frames on your Lesson 31 engine with the validation layer on, each with a new buffer through the
+same set, and passes only when both buffers are filled and the layer reports nothing. It builds on your Lesson 31, so
+FixIt runs it only once <code>TestEngine 31</code> has passed. Fix <code>FrameFill.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 31a - Each frame fills, and the layer objects twice
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+12:44:45.344  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+12:44:45.345  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+12:44:45.369  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+12:44:45.369  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+12:44:45.374  ERROR    Validation        vkCmdDispatch(): the descriptor [VkDescriptorSet 0x50000000005, Set 0, Binding 0, Index 0, variable "outBuf"] is being used in dispatch but has never been updated via vkUpdateDescriptorSets() or a similar call.  Reference.cpp:5467
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+12:44:45.374  ERROR    Validation        vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] was called in VkCommandBuffer 0x241c2fb94c0 which was recorded but now has become invalid to use because the following objects bound to the command buffer were invalidated  Reference.cpp:5467
+                                          VkDescriptorSet 0x50000000005 was destroyed or updated without UPDATE_AFTER_BIND
+                                         The Vulkan spec states: Each element of the pCommandBuffers member of each element of pSubmits must be in the pending or executable state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkQueueSubmit-pCommandBuffers-00070)
+12:44:45.382  ERROR    Validation        vkCmdDispatch(): the storage buffer descriptor [VkDescriptorSet 0x50000000005, Set 0, Binding 0, Index 0, variable "outBuf"] is using buffer VkBuffer 0x90000000009[frame 0] that is invalid or has been destroyed.  Reference.cpp:5467
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+12:44:45.382  ERROR    Validation        vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] was called in VkCommandBuffer 0x241c2fd3630 which was recorded but now has become invalid to use because the following objects bound to the command buffer were invalidated  Reference.cpp:5467
+                                          VkDescriptorSet 0x50000000005 was destroyed or updated without UPDATE_AFTER_BIND
+                                         The Vulkan spec states: Each element of the pCommandBuffers member of each element of pSubmits must be in the pending or executable state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkQueueSubmit-pCommandBuffers-00070)
+frame 0: its buffer filled
+frame 1: its buffer filled
+
+frames filled: 2 of 2
+validation errors: 4
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Both frames' buffers are filled, and the validation layer reports two errors a frame: VUID-vkCmdDispatch-None-08114
+while the dispatch is recorded, and VUID-vkQueueSubmit-pCommandBuffers-00070 at the submit.</p><p>Run it from the course folder: <code>FixIt.bat 31a</code>. The code is in <code>fixit/31a-each-frame-fills-and-the-layer-objects-twice</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 31, Step 7: a set and the command buffer that binds it. What happens to a command buffer when a set it binds is
+written after it was recorded, and what does a submission of such a command buffer break?</p></details><details><summary>Hint 2: what it means</summary><p>At the moment the dispatch is recorded, the set holds nothing yet in the first frame, and the second frame's set still
+points at the first frame's buffer, which is gone: the layer reports 08114 for both. Then the write: a set "bound ...
+by any command that was recorded to a command buffer which is currently in the recording or executable state" makes
+"that command buffer" invalid, and an invalid command buffer may not be submitted (00070). The buffer is known before
+anything is recorded: <code>output</code> is a parameter.</p></details><details><summary>Answer</summary><pre><code>    // Written first: a set written after a command buffer binds it makes that command buffer invalid (Lesson 31, Step 7).
+    FRG::Descriptors::DescriptorWriter writer;
+    writer.WriteBuffer(0u, output, 0u, VK_WHOLE_SIZE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).Update(device, set);
+
+    VkCommandBufferBeginInfo begin{};
+</code></pre>
+<p>The write moves to the top of <code>RunFrame</code>, before <code>vkBeginCommandBuffer</code>; the rest stays in its order. On the course's
+GPU the colleague's buffers were filled even so (measured: validation layer 1.4.357, under FRG's own messenger, which
+lets reported calls through). The specification does not promise that: what an invalid command buffer does when
+submitted is not defined. A set that must be written after the commands that bind it are recorded needs its bindings
+made update-after-bind (Lesson 42), which the rule exempts.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 32 · Push descriptors, dynamic offsets and descriptor copies
+
+  12 of 12 passing.</code></pre></div>
+<p>Three ways to hand a shader its buffer other than a set written for every use: one set bound at many <em>dynamic offsets</em>
+into one buffer, <em>push descriptors</em> recorded straight into a command buffer with no set at all, and descriptors
+<em>copied</em> from one set into another. Each is measured on a GPU, working and with its rules broken. Your FRG gains
+11 functions in a new file; 5 of the 12 tests need a GPU.</p>
+<p><strong>Time:</strong> about two and a half hours, in two sittings: the warm-up and Steps 1 to 9 (the three ways, each measured on
+a GPU), then Steps 10 to 17 (the code). Step 9 is a good place to stop.</p>
+<div class="fig"><!-- diagram:l32-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l32-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="180" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="100.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="100.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">three ways, measured</text>
+  <line x1="191" y1="47" x2="212" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-route)"/>
+  <rect x="214" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="259.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="259.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="305" y1="47" x2="326" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-route)"/>
+  <rect x="328" y="22" width="118" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="387.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 10 to 12</text>
+  <text x="387.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">dynamic offsets</text>
+  <line x1="447" y1="47" x2="468" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-route)"/>
+  <rect x="470" y="22" width="84" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="512.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 13, 14</text>
+  <text x="512.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">push</text>
+  <line x1="555" y1="47" x2="576" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-route)"/>
+  <rect x="578" y="22" width="84" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="620.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 15, 16</text>
+  <text x="620.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">copies</text>
+  <line x1="663" y1="47" x2="684" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-route)"/>
+  <rect x="686" y="22" width="64" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="718.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 17</text>
+  <text x="718.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">tests</text>
+</svg></div>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Four ways to give a shader a buffer">
+<h3><span class="num">Step 1</span>Four ways to give a shader a buffer</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A renderer that draws a thousand objects gives each its own few bytes (where it stands, its
+colour). One shader reads them all, so it needs a thousand different answers to "where is my buffer?".</p>
+<p><strong>Where it sits.</strong> Lessons 30 and 31 gave the answer with a <em>descriptor set</em>: a group of <em>descriptors</em>, small records
+that tell a shader where one resource is, in the shape of a <em>set layout</em>, which lists the set's <em>bindings</em> (each a
+number, a descriptor type and a count). Lesson 31's <code>DescriptorWriter</code> writes the set, and <code>vkCmdBindDescriptorSets</code>
+<em>binds</em> it: attaches it, at a set number, to the commands recorded after it. A thousand objects, a thousand sets.</p>
+<p>Vulkan has three other ways. Each changes where the buffer is named:</p>
+<div class="fig"><!-- diagram:l32-three -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l32-three" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">four ways a shader is given a buffer: what is made, and where the buffer is named</text>
+  <text x="20" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the way</text>
+  <text x="270" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">what is made</text>
+  <text x="500" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">where the buffer is named</text>
+  <rect x="20" y="62" width="230" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="135.0" y="84.3" text-anchor="middle" font-size="12" fill="#2D3748">a written set (Lesson 31)</text>
+  <rect x="270" y="62" width="210" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="375.0" y="84.3" text-anchor="middle" font-size="12" fill="#2D3748">a set from a pool, written</text>
+  <rect x="500" y="62" width="240" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="84.3" text-anchor="middle" font-size="12" fill="#2D3748">when the set is written</text>
+  <rect x="20" y="106" width="230" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="135.0" y="128.3" text-anchor="middle" font-size="12" fill="#1A365D">a dynamic offset</text>
+  <rect x="270" y="106" width="210" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="375.0" y="128.3" text-anchor="middle" font-size="12" fill="#2D3748">one set, written once</text>
+  <rect x="500" y="106" width="240" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="128.3" text-anchor="middle" font-size="12" fill="#2D3748">its slice: at each bind</text>
+  <rect x="20" y="150" width="230" height="36" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="135.0" y="172.3" text-anchor="middle" font-size="12" fill="#652B19">a push descriptor</text>
+  <rect x="270" y="150" width="210" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="375.0" y="172.3" text-anchor="middle" font-size="12" fill="#2D3748">no set, no pool</text>
+  <rect x="500" y="150" width="240" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="172.3" text-anchor="middle" font-size="12" fill="#2D3748">in the command buffer</text>
+  <rect x="20" y="194" width="230" height="36" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="135.0" y="216.3" text-anchor="middle" font-size="12" fill="#1C4532">a copy</text>
+  <rect x="270" y="194" width="210" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="375.0" y="216.3" text-anchor="middle" font-size="12" fill="#2D3748">a second set</text>
+  <rect x="500" y="194" width="240" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="216.3" text-anchor="middle" font-size="12" fill="#2D3748">copied from the first set</text>
+</svg></div>
+<ul>
+<li>a <strong>dynamic offset</strong> keeps one set, written once, and each bind <span class="no-term">moves</span> its range along the buffer;</li>
+<li>a <strong>push descriptor</strong> has no set: the descriptors are recorded into the command buffer itself;</li>
+<li>a <strong>copy</strong> fills a new set from one already written.</li>
+</ul>
+<p><strong>How it is measured.</strong> Every run on this page uses Lesson 30's <code>fill.comp</code>, a compute shader: its run number <code>i</code>
+writes <code>i * 7 + 1</code> into word <code>i</code> of the buffer that set 0, binding 0 names. A dispatch of 4 groups of 64 runs writes
+256 words, 1024 bytes. Which words come out filled says which part of which buffer the shader was given. The GPU is
+lavapipe, Mesa's Vulkan 1.4.318 driver, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, which runs on the CPU, on Windows 11 with
+the Vulkan SDK 1.4.357's validation layer.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · One set, many slices: dynamic offsets</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · One set, many slices: dynamic offsets">
+<h3><span class="num">Step 2</span>One set, many slices: dynamic offsets</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> One buffer holds every object's slice, and one set serves them all.</p>
+<p><strong>Where it sits.</strong> A binding of type <code>VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC</code> (or <code>..._UNIFORM_BUFFER_DYNAMIC</code>) is
+written like a plain storage buffer, with a buffer, an offset and a range. Then each <code>vkCmdBindDescriptorSets</code> adds an
+offset of its own, the <em>dynamic offset</em>: "The effective offset used for dynamic uniform and storage buffer bindings is
+the sum of the relative offset taken from pDynamicOffsets, and the base address of the buffer plus base offset in the
+descriptor set."</p>
+<p><strong>One set, by numbers.</strong> A set written once, with offset 0 and range 1024, bound at 2048, then at 6144, each bind
+followed by a dispatch of <code>fill.comp</code>:</p>
+<pre><code>== one set written once (offset 0, range 1024), bound at dynamic offsets 2048, 6144
+  words 512 to 767 filled, 1536 to 1791 filled, 0 to 255 untouched
+  validation: nothing</code></pre>
+<div class="fig"><!-- diagram:l32-slices -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l32-slices" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one set: offset 0 and range 1024 written once; each bind adds its dynamic offset</text>
+  <text x="20" y="56" text-anchor="start" font-size="12" fill="#2D3748">the buffer, 8192 bytes</text>
+  <rect x="20" y="66" width="86" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="63.0" y="87.0" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <rect x="110" y="66" width="86" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="153.0" y="87.0" text-anchor="middle" font-size="11" fill="#2D3748">1024</text>
+  <rect x="200" y="66" width="86" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="243.0" y="87.0" text-anchor="middle" font-size="11" fill="#652B19">2048</text>
+  <rect x="290" y="66" width="86" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="333.0" y="87.0" text-anchor="middle" font-size="11" fill="#2D3748">3072</text>
+  <rect x="380" y="66" width="86" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="423.0" y="87.0" text-anchor="middle" font-size="11" fill="#2D3748">4096</text>
+  <rect x="470" y="66" width="86" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="513.0" y="87.0" text-anchor="middle" font-size="11" fill="#2D3748">5120</text>
+  <rect x="560" y="66" width="86" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="603.0" y="87.0" text-anchor="middle" font-size="11" fill="#652B19">6144</text>
+  <rect x="650" y="66" width="86" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="693.0" y="87.0" text-anchor="middle" font-size="11" fill="#2D3748">7168</text>
+  <rect x="20" y="130" width="250" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="148.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">bind 1: dynamic offset 2048</text>
+  <text x="145.0" y="163.5" text-anchor="middle" font-size="11" fill="#1A365D">fill.comp writes bytes 2048 to 3071</text>
+  <rect x="470" y="130" width="270" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="605.0" y="148.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">bind 2: dynamic offset 6144</text>
+  <text x="605.0" y="163.5" text-anchor="middle" font-size="11" fill="#1A365D">fill.comp writes bytes 6144 to 7167</text>
+  <line x1="222" y1="129" x2="222" y2="101" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-slices)"/>
+  <line x1="582" y1="129" x2="582" y2="101" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-slices)"/>
+  <text x="20" y="204" text-anchor="start" font-size="12" fill="#2D3748">The effective offset is the written offset (0) plus the dynamic one; the range stays the written 1024.</text>
+</svg></div>
+<p>A word is 4 bytes, so byte 2048 is word 512: the first dispatch wrote words 512 to 767, the second 1536 to 1791. A
+thousand objects would take this one set.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · How many offsets, and in what order</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · How many offsets, and in what order">
+<h3><span class="num">Step 3</span>How many offsets, and in what order</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A set may hold several dynamic bindings, and arrays of them. Each bind must say which offset is
+whose.</p>
+<p><strong>Where it sits.</strong> The specification: "pDynamicOffsets includes one element for each array element in each dynamic
+descriptor type binding in each set. ... within a set, entries are ordered by the binding numbers in the descriptor set
+layouts; and within a binding array, elements are in order."</p>
+<p><strong>One set layout, by numbers.</strong> Step 11's test declares binding 5 (two dynamic storage buffers) first and binding 0 (a
+dynamic uniform buffer) second. A bind takes three offsets: the first goes to binding 0, the second and third to
+binding 5's elements 0 and 1, whatever order the bindings were added in:</p>
+<div class="fig"><!-- diagram:l32-order -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l32-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">dynamic bindings declared as binding 5 (2 elements), then binding 0: offsets go by number</text>
+  <rect x="20" y="44" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="135.0" y="67.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">offset 0</text>
+  <text x="135.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">binding 0</text>
+  <text x="135.0" y="99.3" text-anchor="middle" font-size="12" fill="#1A365D">alignment: uniform, 256</text>
+  <rect x="265" y="44" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="67.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">offset 1</text>
+  <text x="380.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">binding 5, element 0</text>
+  <text x="380.0" y="99.3" text-anchor="middle" font-size="12" fill="#1A365D">alignment: storage, 64</text>
+  <rect x="510" y="44" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="625.0" y="67.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">offset 2</text>
+  <text x="625.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">binding 5, element 1</text>
+  <text x="625.0" y="99.3" text-anchor="middle" font-size="12" fill="#1A365D">alignment: storage, 64</text>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">pDynamicOffsets is read in this order whatever order the bindings were added in. Each offset is</text>
+  <text x="20" y="166" text-anchor="start" font-size="12" fill="#2D3748">checked against the alignment of its own binding&#x27;s type: 256 for a uniform buffer and 64 for a</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">storage buffer, in the test; 16 for both on the course&#x27;s GPU.</text>
+</svg></div>
+<p><strong>A wrong count.</strong> A <em>VUID</em> is the name the specification gives one rule (Lesson 03, Step 6), and the validation layer
+(Lesson 10, Step 5) names each rule it sees broken. Step 2's set bound with no offset at all:</p>
+<pre><code>== the same set bound with no dynamic offset (recorded, nothing dispatched)
+  validation: VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359</code></pre>
+<p>The count "must be equal to the total number of dynamic descriptors".</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Where a slice may start, and end</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Where a slice may start, and end">
+<h3><span class="num">Step 4</span>Where a slice may start, and end</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A GPU reads a buffer in aligned pieces, so a slice must start on the device's boundary, and it must
+end inside the buffer.</p>
+<p><strong>Where it sits.</strong> A dynamic uniform buffer's offset is a multiple of the device's <code>minUniformBufferOffsetAlignment</code>
+(VUID 01971), a dynamic storage buffer's a multiple of <code>minStorageBufferOffsetAlignment</code> (01972); each is a power of
+two, at most 256. And the slice must end inside the buffer (01979). The course's GPU:</p>
+<pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), dynamic buffer limits
+  maxDescriptorSetUniformBuffersDynamic 500000
+  maxDescriptorSetStorageBuffersDynamic 500000
+  minUniformBufferOffsetAlignment 16, minStorageBufferOffsetAlignment 16</code></pre>
+<p>Both alignments are 16. Step 2's set bound at an offset of 8, then at 7680, whose 1024-byte slice ends at byte 8704 of
+an 8192-byte buffer:</p>
+<pre><code>== bound at dynamic offset 8 (recorded, nothing dispatched)
+  validation: VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01972
+== bound at dynamic offset 7680: offset plus the range of 1024 is past the 8192 bytes
+  validation: VUID-vkCmdBindDescriptorSets-pDescriptorSets-01979</code></pre>
+<p>So slices of one buffer sit a <em>stride</em> apart: a slice's size rounded up to the alignment. 64-byte slices with an
+alignment of 256 are 256 bytes apart. FRG's <code>DynamicStride</code> (Step 10) does that arithmetic.</p>
+<p>One more rule catches a set written with a range of <code>VK_WHOLE_SIZE</code>, as Lesson 31's examples write one: its dynamic
+offset must be 0 (VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715):</p>
+<pre><code>== range VK_WHOLE_SIZE written, bound at dynamic offset 2048 (recorded only)
+  validation: VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715</code></pre>
+<p>A dynamic binding is written with one slice's size as its range.</p>
+<details><summary>Deeper: how many dynamic buffers a pipeline layout may hold</summary><p>Two limits count them across all the sets of a pipeline layout: <code>maxDescriptorSetUniformBuffersDynamic</code>, at least 8 on
+every device, and <code>maxDescriptorSetStorageBuffersDynamic</code>, at least 4. The course's GPU allows 500,000 of each (the
+run's lines 2 and 3).</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Descriptors in the command buffer: push descriptors</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Descriptors in the command buffer: push descriptors">
+<h3><span class="num">Step 5</span>Descriptors in the command buffer: push descriptors</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A draw that needs a few descriptors, different every time, with no pool to size and no set to keep
+alive.</p>
+<p><strong>Where it sits.</strong> The specification: "Push descriptors are a small bank of descriptors whose storage is internally
+managed by the command buffer rather than being written into a descriptor set and later bound to a command buffer."
+The same <code>VkWriteDescriptorSet</code> list Lesson 31's <code>MakeWrites</code> builds goes to <code>vkCmdPushDescriptorSetKHR</code>, with a
+pipeline layout and a set number, and "the dstSet member is ignored":</p>
+<div class="fig"><!-- diagram:l32-push -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l32-push" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a written set against a push: the same VkWriteDescriptorSet list, a different destination</text>
+  <rect x="20" y="46" width="200" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="120.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the writes</text>
+  <text x="120.0" y="82.3" text-anchor="middle" font-size="12" fill="#2D3748">one per binding</text>
+  <rect x="300" y="40" width="200" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="400.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">vkUpdateDescriptorSets</text>
+  <rect x="560" y="40" width="180" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="650.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">a set, then bound</text>
+  <rect x="300" y="86" width="200" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="400.0" y="105.3" text-anchor="middle" font-size="12" fill="#652B19">vkCmdPushDescriptorSetKHR</text>
+  <rect x="560" y="86" width="180" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="650.0" y="105.3" text-anchor="middle" font-size="12" fill="#652B19">the command buffer</text>
+  <line x1="221" y1="62" x2="298" y2="55" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-push)"/>
+  <line x1="221" y1="78" x2="298" y2="101" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-push)"/>
+  <line x1="501" y1="55" x2="558" y2="55" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-push)"/>
+  <line x1="501" y1="101" x2="558" y2="101" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-push)"/>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">A push needs a set layout made with PUSH_DESCRIPTOR_BIT, at most one in a pipeline layout, and</text>
+  <text x="20" y="166" text-anchor="start" font-size="12" fill="#2D3748">names the set number; each write&#x27;s dstSet is ignored. It is an extension&#x27;s command, found with</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">vkGetDeviceProcAddr: on the course&#x27;s GPU, null on a device made without VK_KHR_push_descriptor.</text>
+</svg></div>
+<p>The command belongs to <code>VK_KHR_push_descriptor</code>, a device <em>extension</em>: an optional piece of Vulkan that a program asks
+for by name (Lesson 05, Step 3). Vulkan 1.4 made it core, as <code>vkCmdPushDescriptorSet</code>. FRG makes the device with the
+extension and finds the command by name with <code>vkGetDeviceProcAddr</code>. The set layout pushed into is made with
+<code>VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR</code>: a <em>push set layout</em>.</p>
+<p><strong>One push, by numbers.</strong> A device made with the extension, its limit, the command found, then <code>fill.comp</code> with its
+buffer pushed at offset 1024:</p>
+<pre><code>== the loader, and the device made with VK_KHR_push_descriptor
+  the loader offers Vulkan 1.4.357
+  the validation layer: VK_LAYER_KHRONOS_validation 1.4.357
+  maxPushDescriptors 32
+  vkGetDeviceProcAddr("vkCmdPushDescriptorSetKHR"): found
+== a set layout with PUSH_DESCRIPTOR_BIT and one storage buffer
+  validation: nothing
+== fill.comp through a pushed storage buffer at offset 1024, with no set and no pool
+  words 256 to 511 filled
+  validation: nothing</code></pre>
+<p>Byte 1024 is word 256: filled, with no pool, no set and no <code>vkUpdateDescriptorSets</code>. "Push descriptors do not use
+dynamic offsets": to give the next draw another slice, push again with another offset.</p>
+<p><strong>The push's two rules.</strong> It takes at least one write (a rule whose VUID ends in <code>arraylength</code>). Pushed with none:</p>
+<pre><code>== a push of no writes (recorded, nothing dispatched)
+  validation: VUID-vkCmdPushDescriptorSet-descriptorWriteCount-arraylength
+    (in vkCmdPushDescriptorSetKHR)</code></pre>
+<p>And <code>set</code> must be the number of the pipeline layout's one push set layout (VUID-vkCmdPushDescriptorSet-set-00364 and
+00365).</p>
+<p><strong>Stopped, or let through.</strong> Every test of the course keeps a <em>messenger</em> (Lesson 10, Step 9) whose callback returns
+<code>VK_TRUE</code>, which the layer takes as "do not pass the call on" (Lesson 31, Step 3): <em>the tests' messenger</em>. FRG's own
+messenger only logs: the call is <em>let through</em> to the driver. Breaking a rule is <em>undefined behaviour</em>: the driver
+need not check it, and anything may happen, a crash included. A push at set 1 of a pipeline layout with one set, let
+through, crashed the program in every run (the box below).</p>
+<details><summary>Deeper: a push at the wrong set number, measured</summary><p>A push at set 1 of a pipeline layout with one set, ten runs of each case, each a process of its own: with a dispatch
+after it, under the tests' messenger; the same let through; and let through with no dispatch:</p><pre><code>== a push at set 1 of a pipeline layout with one set, then a dispatch (under the tests' stopping messenger)
+  validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
+  validation: VUID-vkCmdDispatch-None-08600
+  vkQueueSubmit returned 0; the queue is idle, in 10 of 10 runs
+== a push at set 1 of a pipeline layout with one set, then a dispatch (let through: the tests' stopping messenger removed)
+  validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
+  validation: VUID-vkCmdDispatch-None-08600
+  the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 10 of 10 runs: exit code 0x00000001, doctest: SIGSEGV - Segmentation violation signal
+== a push at set 1 of a pipeline layout with one set, and no dispatch (let through: the tests' stopping messenger removed)
+  validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
+  the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 10 of 10 runs: exit code 0x00000001, doctest: SIGSEGV - Segmentation violation signal</code></pre><p>The layer reported the push (00364) and the dispatch, whose shader reads a set 0 that nothing was pushed to (08600).
+Stopped, the reported calls never reached the driver, and every run ended normally. Let through, the program crashed
+in every run, after <code>vkQueueSubmit</code> returned, with or without the dispatch. "SIGSEGV - Segmentation violation signal"
+is doctest's name for a Windows <em>access violation</em> (exception 0xC0000005): a read or write of memory the process may
+not touch. doctest catches it, prints that name, and ends the program with exit code 1.</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The rules of a push set layout</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · The rules of a push set layout">
+<h3><span class="num">Step 6</span>The rules of a push set layout</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A push set layout holds descriptors that live in a command buffer, so some types and flags are
+kept out of it.</p>
+<p><strong>Where it sits.</strong> Four of its rules broken, under the tests' messenger:</p>
+<pre><code>== a set allocated from a pool with a push set layout: result -1000011001, no set
+  validation: VUID-VkDescriptorSetAllocateInfo-pSetLayouts-00308
+    (in vkAllocateDescriptorSets)
+== a push set layout with a dynamic storage buffer: result -1000011001, no set layout
+  validation: VUID-VkDescriptorSetLayoutCreateInfo-flags-00280
+    (in vkCreateDescriptorSetLayout)
+== a push set layout of 33 descriptors, one over maxPushDescriptors: result -1000011001, no set layout
+  validation: VUID-VkDescriptorSetLayoutCreateInfo-flags-00281
+    (in vkCreateDescriptorSetLayout)
+== a pipeline layout with two push set layouts: result -1000011001, no pipeline layout
+  validation: VUID-VkPipelineLayoutCreateInfo-pSetLayouts-00293
+    (in vkCreatePipelineLayout)</code></pre>
+<p>Every one reported, and none made: -1000011001 is <code>VK_ERROR_VALIDATION_FAILED_EXT</code>. The same four let through:</p>
+<pre><code>== let through: the tests' stopping messenger removed
+== a set allocated from a pool with a push set layout: result 0, a set
+  validation: VUID-VkDescriptorSetAllocateInfo-pSetLayouts-00308
+    (in vkAllocateDescriptorSets)
+== a push set layout with a dynamic storage buffer: result 0, a set layout
+  validation: VUID-VkDescriptorSetLayoutCreateInfo-flags-00280
+    (in vkCreateDescriptorSetLayout)
+== a push set layout of 33 descriptors, one over maxPushDescriptors: result 0, a set layout
+  validation: VUID-VkDescriptorSetLayoutCreateInfo-flags-00281
+    (in vkCreateDescriptorSetLayout)
+== a pipeline layout with two push set layouts: result 0, a pipeline layout
+  validation: VUID-VkPipelineLayoutCreateInfo-pSetLayouts-00293
+    (in vkCreatePipelineLayout)</code></pre>
+<p>Reported again, and made by the driver every time (result 0). Nothing but the validation layer stands between these
+mistakes and an object that breaks the rules.</p>
+<details><summary>Deeper: the eight rules, in one table</summary><p>The four just measured, and four more, not measured, that keep other types and flags out. "FRG checks it" means
+<code>ValidatePushDescriptorLayout</code> reports it before Vulkan sees the set layout. Each VUID starts with <code>VUID-</code>.</p>
+<table>
+<thead>
+<tr>
+<th>The rule</th>
+<th>VUID</th>
+<th>Measured here (layer 1.4.357)</th>
+<th>FRG checks it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no set is allocated from a push set layout</td>
+<td>VkDescriptorSetAllocateInfo-pSetLayouts-00308</td>
+<td>reported; let through, the set was made</td>
+<td>no: a rule of allocation, not of the set layout</td>
+</tr>
+<tr>
+<td>no dynamic buffer in it (why Step 5 pushes again with a new offset instead)</td>
+<td>VkDescriptorSetLayoutCreateInfo-flags-00280</td>
+<td>reported; let through, made</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>at most <code>maxPushDescriptors</code> descriptors in all (32 on the course's GPU, the specification's minimum)</td>
+<td>VkDescriptorSetLayoutCreateInfo-flags-00281</td>
+<td>reported; let through, made</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>at most one push set layout in a pipeline layout</td>
+<td>VkPipelineLayoutCreateInfo-pSetLayouts-00293</td>
+<td>reported; let through, made</td>
+<td>no: a rule of the pipeline layout</td>
+</tr>
+<tr>
+<td>no inline uniform block</td>
+<td>VkDescriptorSetLayoutCreateInfo-flags-02208</td>
+<td>not measured</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>no mutable descriptor</td>
+<td>VkDescriptorSetLayoutCreateInfo-flags-04591</td>
+<td>not measured</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>not also <code>VK_<wbr>DESCRIPTOR_<wbr>SET_<wbr>LAYOUT_<wbr>CREATE_<wbr>HOST_<wbr>ONLY_<wbr>POOL_<wbr>BIT_<wbr>EXT</code></td>
+<td>VkDescriptorSetLayoutCreateInfo-flags-04590</td>
+<td>not measured</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>no binding flagged update-after-bind, update-unused-while-pending or variable-count (three of the four flags of the bindless table, Lesson 42, Step 2)</td>
+<td>VkDescriptorSetLayoutBindingFlagsCreateInfo-flags-03003</td>
+<td>not measured</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></details>
+<details><summary>Deeper: the rule FRG leaves out</summary><p>Vulkan 1.4 has one rule more, VUID-VkDescriptorSetLayoutCreateInfo-flags-10354: "If flags contains
+VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT, and the VK_KHR_push_descriptor extension is not enabled,
+pushDescriptor must be enabled" (1.4's feature for the same thing). It asks nothing of a device made with the
+extension, which is the device FRG pushes on (Step 14). And which extensions and features a device has is not in a set
+layout's description, so <code>ValidatePushDescriptorLayout</code> leaves the rule out: its header lists it under "Not checked".</p></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Copying descriptors</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Copying descriptors">
+<h3><span class="num">Step 7</span>Copying descriptors</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> Many sets that share most of their descriptors: write one, copy it into the others, and write only
+what differs.</p>
+<p><strong>Where it sits.</strong> <code>vkUpdateDescriptorSets</code> takes copies as well as writes: its last two parameters, which Lesson 31's
+<code>Update</code> passed as 0 and null. A <code>VkCopyDescriptorSet</code> names a source set, binding and element, a destination set,
+binding and element, and a count. The copy is made when the call is made, not recorded into a command buffer.</p>
+<p><strong>One copy, by numbers.</strong> Set A written with a buffer at bytes 4096 to 5119; its binding 0 copied into set B, never
+written; then <code>fill.comp</code> through set B:</p>
+<pre><code>== set A's binding 0 copied into set B's
+  validation: nothing
+== fill.comp through set B
+  words 1024 to 1279 (A's range) filled
+  validation: nothing</code></pre>
+<div class="fig"><!-- diagram:l32-copy -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l32-copy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one VkCopyDescriptorSet: count descriptors from (set, binding, element) to (set, binding, element)</text>
+  <rect x="20" y="46" width="250" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="145.0" y="69.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">set A, binding 0</text>
+  <text x="145.0" y="85.3" text-anchor="middle" font-size="12" fill="#1C4532">written: the buffer, bytes 4096</text>
+  <text x="145.0" y="101.3" text-anchor="middle" font-size="12" fill="#1C4532">to 5119</text>
+  <rect x="490" y="46" width="250" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="615.0" y="69.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">set B, binding 0</text>
+  <text x="615.0" y="85.3" text-anchor="middle" font-size="12" fill="#1C4532">never written; after the copy,</text>
+  <text x="615.0" y="101.3" text-anchor="middle" font-size="12" fill="#1C4532">A&#x27;s descriptor</text>
+  <line x1="271" y1="81" x2="488" y2="81" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l32-copy)"/>
+  <text x="300" y="72" text-anchor="start" font-size="11" fill="#718096">vkUpdateDescriptorSets</text>
+  <text x="300" y="102" text-anchor="start" font-size="11" fill="#718096">0 writes, 1 copy</text>
+  <text x="20" y="150" text-anchor="start" font-size="12" fill="#2D3748">Both bindings of the same type (VUID 02632), both ranges within their bindings, no SAMPLER binding&#x27;s</text>
+  <text x="20" y="170" text-anchor="start" font-size="12" fill="#2D3748">immutable sampler replaced (02753), and within one set the two ranges apart (00349).</text>
+</svg></div>
+<p>Byte 4096 is word 1024: <code>fill.comp</code> through B wrote words 1024 to 1279, A's range. A copy carries the descriptor itself,
+the buffer and the range.</p>
+<p><strong>Its rules.</strong> The two bindings' types must be equal (VUID 02632). The same copy into a dynamic storage buffer:</p>
+<pre><code>== the same copy into a set whose binding 0 is a dynamic storage buffer
+  validation: VUID-VkCopyDescriptorSet-dstBinding-02632 (vkUpdateDescriptorSets)</code></pre>
+<p>A <code>SAMPLER</code> binding with immutable samplers keeps them against a copy as against a write (02753):</p>
+<pre><code>== a sampler copied into a SAMPLER binding whose set layout has an immutable sampler
+  validation: VUID-VkCopyDescriptorSet-dstBinding-02753 (vkUpdateDescriptorSets)</code></pre>
+<p>And a copy is a write to its destination set: a command buffer that bound the set before the copy "becomes invalid",
+the warm-up's rule. Set B bound, then copied into, then submitted:</p>
+<pre><code>== set B bound in a recorded command buffer, copied into, then submitted
+  vkQueueSubmit returned -1000011001
+  validation: VUID-vkQueueSubmit-pCommandBuffers-00070</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Two rules the layer does not report</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Two rules the layer does not report">
+<h3><span class="num">Step 8</span>Two rules the layer does not report</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A rule the validation layer does not report is broken silently, unless your own check catches it.</p>
+<p><strong>A copy onto itself.</strong> Source and destination may be one set, with one rule, VUID-VkCopyDescriptorSet-srcSet-00349:
+"the source and destination ranges of descriptors must not overlap". Set A's binding 0 copied onto itself, under the
+tests' messenger, then let through:</p>
+<pre><code>== set A's binding 0 copied onto itself
+  validation: nothing</code></pre>
+<pre><code>== set A's binding 0 copied onto itself
+  validation: nothing</code></pre>
+<p>Nothing, either way: the validation layer installed here (1.4.357) does not report it.</p>
+<p><strong>A copy from a binding of count 0.</strong> A binding may be declared with a count of 0, and hold no descriptors. The rule
+against copying from one, VUID-VkCopyDescriptorSet-srcBinding-12533 (and 12534 for the destination), is not in the
+1.4.357 registry installed here; the 1.4.367 specification has it. Set A's binding 0, of count 0, copied into set B, twenty times, each run a process of
+its own:</p>
+<pre><code>== a copy from binding 0 of set A, declared with a count of 0, into set B (12533)
+  layer on: the call returned, in all 20 runs
+  validation: nothing</code></pre>
+<p>Nothing, in every run. FRG's <code>ValidateDescriptorCopy</code> (Step 15) reports both rules, and its test checks that it does.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · One new file</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · One new file">
+<h3><span class="num">Step 9</span>One new file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Descriptors/DescriptorCommands.cpp</code> (new)</td>
+<td>dynamic offsets, then push descriptors, then copies</td>
+<td>10 to 16</td>
+</tr>
+</tbody>
+</table>
+<p><code>frg/include/Descriptors/DescriptorCommands.hpp</code> declares the eleven functions, and its comments say what each checks.
+Everything in the file goes inside <code>namespace FRG::Descriptors</code>. A test that pushes makes its device with
+<code>DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)</code>: FRG needs no setter of its own for an
+extension with no features to turn on. Run <code>TestEngine.bat 32</code> before writing anything. All 12 tests wait (the first
+two shown):</p>
+<pre><code>Lesson 32 · Push descriptors, dynamic offsets and descriptor copies
+
+<span class="waiting">  waiting   Only the two dynamic buffer types take dynamic offsets</span>
+            for IsDynamicBuffer(VkDescriptorType), in src/Descriptors/DescriptorCommands.cpp
+<span class="waiting">  waiting   A dynamic array binding takes one offset per element</span>
+            for CountDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;), in src/Descriptors/DescriptorCommands.cpp</code></pre>
+<pre><code>Not implemented yet: lesson 32 needs 11 functions.
+
+  src/Descriptors/DescriptorCommands.cpp
+    BindDescriptorSet(VkCommandBuffer_T*, VkPipelineBindPoint, VkPipelineLayout_T*, unsigned int, VkDescriptorSet_T*, std::span&lt;unsigned int const&gt;)
+    CopyDescriptors(Device const&amp;, VkDescriptorSet_T*, VkDescriptorSet_T*, std::span&lt;DescriptorCopy const&gt;)
+    CountDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;)
+    DynamicStride(unsigned long long, unsigned long long)
+    IsDynamicBuffer(VkDescriptorType)
+    MakeDescriptorCopy(VkDescriptorSet_T*, VkDescriptorSet_T*, DescriptorCopy const&amp;)
+    MaxPushDescriptors(Device const&amp;)
+    PushDescriptors(Device const&amp;, VkCommandBuffer_T*, VkPipelineBindPoint, VkPipelineLayout_T*, unsigned int, DescriptorWriter const&amp;)
+    ValidateDescriptorCopy(std::vector&lt;DescriptorBinding&gt; const&amp;, std::vector&lt;DescriptorBinding&gt; const&amp;, DescriptorCopy const&amp;, bool)
+    ValidateDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;, std::span&lt;unsigned int const&gt;, VkPhysicalDeviceLimits const&amp;)
+    ValidatePushDescriptorLayout(DescriptorSetLayoutDesc const&amp;, unsigned int)
+
+Write these, then run  TestEngine.bat 32  again.</code></pre>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Dynamic buffers counted</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Dynamic buffers counted">
+<h3><span class="num">Step 10</span>Dynamic buffers counted</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>bool IsDynamicBuffer(VkDescriptorType type) noexcept;   uint32_t CountDynamicOffsets(const std::vector&lt;DescriptorBinding&gt;&amp; bindings) noexcept;   VkDeviceSize DynamicStride(VkDeviceSize size, VkDeviceSize alignment) noexcept;</code></div>
+<p>Three small answers about dynamic buffers, none of which needs a GPU or can fail. <code>IsDynamicBuffer</code> says whether a
+type takes an offset at each bind (Step 2), <code>CountDynamicOffsets</code> how many offsets a bind of these bindings takes (Step
+3), <code>DynamicStride</code> how far apart two slices must start (Step 4). A <code>DescriptorBinding</code> is one binding as a set layout
+keeps it: <code>binding</code>, <code>type</code>, <code>count</code>, <code>stages</code>, <code>flags</code>, <code>immutableSamplers</code>. <code>DescriptorSetLayoutBuilder</code> (Lesson 30,
+Step 11) collects them, and <code>Desc().bindings</code> is the list:</p>
+<pre><code>DescriptorSetLayoutBuilder b;
+b.AddBinding(0u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_SHADER_STAGE_COMPUTE_BIT)       // binding 0: 1 dynamic uniform buffer
+ .AddBinding(1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, VK_SHADER_STAGE_COMPUTE_BIT, 3u)   // binding 1: 3 dynamic storage buffers
+ .AddBinding(2u, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_COMPUTE_BIT, 8u);  // binding 2: 8 image samplers
+bool dynamic = IsDynamicBuffer(b.Desc().bindings[1].type);   // dynamic: true
+uint32_t offsets = CountDynamicOffsets(b.Desc().bindings);   // offsets: 4, one per dynamic element
+VkDeviceSize stride = DynamicStride(64u, 256u);              // stride: 256, a 64-byte slice rounded up to 256
+</code></pre>
+<p><strong>The contract.</strong> <code>IsDynamicBuffer</code> is true for the two <code>..._DYNAMIC</code> buffer types only. <code>CountDynamicOffsets</code> adds up
+the counts of the dynamic bindings. <code>DynamicStride</code> rounds <code>size</code> up to a multiple of <code>alignment</code>, a power of two; an
+alignment of 0 or 1 means none, and gives <code>size</code> back.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IsDynamicBuffer</code> of <code>UNIFORM_<wbr>BUFFER_<wbr>DYNAMIC</code></td>
+<td>true</td>
+</tr>
+<tr>
+<td><code>IsDynamicBuffer</code> of <code>UNIFORM_BUFFER</code>, <code>STORAGE_BUFFER</code>, <code>COMBINED_<wbr>IMAGE_<wbr>SAMPLER</code></td>
+<td>false</td>
+</tr>
+<tr>
+<td><code>CountDynamicOffsets({})</code>, no bindings</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>CountDynamicOffsets</code> of a plain uniform buffer and a plain storage buffer</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>DynamicStride(256u, 256u)</code> / <code>(257u, 256u)</code> / <code>(0u, 256u)</code></td>
+<td>256 / 512 / 0</td>
+</tr>
+<tr>
+<td><code>DynamicStride(100u, 1u)</code> / <code>(100u, 0u)</code></td>
+<td>100 / 100</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds 1 for each dynamic binding in place of its count. What is <code>offsets</code>?</p><details><summary>The answer</summary><p>2, where a bind takes 4: binding 1 is an array of 3, and each element takes its own offset.</p></details></li><li><p>A version that clears the low bits of <code>size</code> without adding anything first. What is <code>stride</code>? And <code>DynamicStride(257u, 256u)</code>?</p><details><summary>The answer</summary><p>0, and 256: it rounds down. A 64-byte slice would get no room at all.</p></details></li><li><p>A version that gives <code>size</code> back only for an alignment of 1, and uses the mask for 0. What is <code>DynamicStride(100u, 0u)</code>?</p><details><summary>The answer</summary><p>0. One less than 0 wraps round to all ones in an unsigned number, the complement of all ones is 0, and every size masked with 0 is 0.</p></details></li></ol></div>
+<p><strong>Write</strong> the three, at the top of the new file, inside <code>namespace FRG::Descriptors</code>.</p>
+<details><summary>Need a reminder? Rounding up with a mask</summary><p>For a power of two <code>a</code>, <code>a - 1</code> has every bit below <code>a</code>'s own bit set: 256 - 1 is 255, eight ones. <code>~(a - 1)</code> flips
+every bit, so <code>x &amp; ~(a - 1)</code> clears those low bits: it rounds <code>x</code> down to a multiple of <code>a</code>. 300 &amp; ~255 is 256.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Rounding down to a multiple of 256 is <code>&amp; ~255</code>. What can you add to <code>size</code> first, so that rounding down gives the next
+multiple up, and leaves an exact multiple where it is?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>For which two alignments must the mask not be used at all?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>bool IsDynamicBuffer(VkDescriptorType type) noexcept
+{
+    return type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC || type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+}
+
+uint32_t CountDynamicOffsets(const std::vector&lt;DescriptorBinding&gt;&amp; bindings) noexcept
+{
+    uint32_t count = 0u;
+    for (const DescriptorBinding&amp; b : bindings)
+        if (IsDynamicBuffer(b.type))
+            count += b.count;                                   // one offset per element of an array binding
+    return count;
+}
+
+VkDeviceSize DynamicStride(VkDeviceSize size, VkDeviceSize alignment) noexcept
+{
+    if (alignment &lt;= 1u)
+        return size;
+    return (size + alignment - 1u) &amp; ~(alignment - 1u);       // alignment is a power of two (Vulkan says so for both)
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 12 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Only the two dynamic buffer types take dynamic offsets</span>
+<span class="ok">  ok        A dynamic array binding takes one offset per element</span>
+<span class="ok">  ok        A stride is the size rounded up to the alignment</span></code></pre><p>The type test, the count of offsets, and the stride.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The offsets checked</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The offsets checked">
+<h3><span class="num">Step 11</span>The offsets checked</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateDynamicOffsets(const std::vector&lt;DescriptorBinding&gt;&amp; bindings, std::span&lt;const uint32_t&gt; offsets, const VkPhysicalDeviceLimits&amp; limits);</code></div>
+<p><code>ValidateDynamicOffsets</code> checks a list of dynamic offsets, as <code>vkCmdBindDescriptorSets</code> would take them for one set of
+these bindings, against the device's two alignments (Steps 3 and 4), before anything is recorded. It returns one
+message per problem; empty means the offsets fit. <code>VkPhysicalDeviceLimits</code> is Vulkan's structure of a device's limits
+(a device's are in <code>device.Properties().limits</code>, Lesson 10, Step 28); a test fills in only the two it needs:</p>
+<pre><code>DescriptorSetLayoutBuilder b;
+b.AddBinding(5u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, VK_SHADER_STAGE_COMPUTE_BIT, 2u)   // first: binding 5, 2 elements
+ .AddBinding(0u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_SHADER_STAGE_COMPUTE_BIT);      // second: binding 0
+VkPhysicalDeviceLimits limits{};                     // every limit 0
+limits.minUniformBufferOffsetAlignment = 256u;       // a dynamic uniform buffer's offsets: multiples of 256
+limits.minStorageBufferOffsetAlignment = 64u;        // a dynamic storage buffer's: multiples of 64
+const uint32_t byNumber[] = {256u, 64u, 128u};
+std::vector&lt;std::string&gt; fine = ValidateDynamicOffsets(b.Desc().bindings, byNumber, limits);
+                                // fine: empty. 256 to binding 0; 64 and 128 to binding 5's elements 0 and 1
+const uint32_t declared[] = {64u, 128u, 256u};
+std::vector&lt;std::string&gt; wrong = ValidateDynamicOffsets(b.Desc().bindings, declared, limits);
+                                // wrong: one message, &quot;dynamic offset 0 (binding 0, element 0) is 64, not a
+                                // multiple of 256 (VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01971)&quot;
+</code></pre>
+<p><strong>The contract.</strong> A list whose length is not <code>CountDynamicOffsets(bindings)</code> gets one message, 00359, and nothing more.
+Otherwise each offset, paired with the dynamic bindings by binding number and element, gets a message when it is not a
+multiple of its own type's alignment above 1: 01971 for a uniform buffer, 01972 for a storage buffer.</p>
+<p>The messages, word for word:</p>
+<ul>
+<li><code>dynamic offsets: N given, M needed, one per dynamic descriptor (VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)</code></li>
+<li><code>dynamic offset I (binding B, element E) is V, not a multiple of A (VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01971)</code>,
+  with I the offset's place in the list, and <code>01972</code> in place of <code>01971</code> for a storage buffer</li>
+</ul>
+<p>Further cases, with the tests' set layout: binding 0 a dynamic uniform buffer, binding 1 a dynamic storage buffer, and
+the trace's <code>limits</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>offsets</code></th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>512, 64</td>
+<td>empty</td>
+</tr>
+<tr>
+<td>512</td>
+<td>one message: <code>dynamic offsets: 1 given, 2 needed, ...00359)</code></td>
+</tr>
+<tr>
+<td>none</td>
+<td>one message: <code>dynamic offsets: 0 given, 2 needed, ...00359)</code></td>
+</tr>
+<tr>
+<td>64, 64</td>
+<td>one message, 01971: 64 is right for the storage buffer, wrong for the uniform one</td>
+</tr>
+<tr>
+<td>256, 32</td>
+<td>one message: <code>dynamic offset 1 (binding 1, element 0) is 32, not a multiple of 64 (...01972)</code></td>
+</tr>
+<tr>
+<td>7, 13, with both alignments 1, or both 0</td>
+<td>empty: 1 asks for nothing, and 0 is no real limit</td>
+</tr>
+<tr>
+<td>the trace's bindings and 256, 64, 100</td>
+<td>one message: <code>dynamic offset 2 (binding 5, element 1) is 100, not a multiple of 64 (...01972)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Not checked: 01979 and 06715 (Step 4) need the buffer's size and the written range, which the bindings do not hold.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that pairs the offsets with the bindings in the order they were declared, without sorting. What is <code>wrong</code>?</p><details><summary>The answer</summary><p>Empty. Binding 5's elements get 64 and 128, binding 0 gets 256, and all three are multiples of their alignments. The offsets the GPU would use are the other way round (Step 3), so a bind that Vulkan rejects passes the check.</p></details></li><li><p>A version that judges every offset by <code>minStorageBufferOffsetAlignment</code>. What is <code>wrong</code>, and what do the tests' 64, 64 give?</p><details><summary>The answer</summary><p>Both empty: 64 is a multiple of 64. Binding 0 is a uniform buffer, and 01971 asks for a multiple of 256.</p></details></li><li><p>A version that moves to the next offset once per binding, not once per element. What do 256, 64, 100 give?</p><details><summary>The answer</summary><p>Empty. Both of binding 5's elements are judged by the second offset, 64, and the 100 is never read.</p></details></li><li><p>A version that does not stop after the count message. What happens to a list of one offset for two bindings?</p><details><summary>The answer</summary><p>It goes on to pair the offsets, and reads a second offset past the end of a list of one; for an empty list, its first offset through a null pointer. In C++ too that is undefined behaviour: anything may happen, a crash included. Measured with the stop taken out (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "11 offsets: going on after the count message"): the test "Dynamic offsets are checked for their number and their alignment", which passes a list of one and then an empty list, crashed with doctest's "SIGSEGV - Segmentation violation signal" (Step 5), and the crash ended the run at 3 of 12 passing. The run does not show which of the two reads crashed. The test does not count the messages, so it catches the missing stop only through that crash, which undefined behaviour does not promise.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>ValidateDynamicOffsets</code>.</p>
+<details><summary>Need a reminder? std::sort with a lambda</summary><p><code>std::sort(v.begin(), v.end(), less)</code> puts <code>v</code> in order, where <code>less(x, y)</code> says whether <code>x</code> goes before <code>y</code>. A lambda
+writes <code>less</code> in place: <code>[](const T* x, const T* y) { return x-&gt;n &lt; y-&gt;n; }</code> sorts pointers by the <code>n</code> they point at.
+It comes from <code>&lt;algorithm&gt;</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which step's function says how many offsets a bind of these bindings takes? What should happen at once if the list
+holds another number?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Vulkan pairs by binding number, whatever the declared order. What can you collect, and sort, without copying the
+bindings themselves?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>How many offsets does an array binding of 2 take, and where does the index into <code>offsets</code> move?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateDynamicOffsets(const std::vector&lt;DescriptorBinding&gt;&amp; bindings,
+                                                std::span&lt;const uint32_t&gt; offsets, const VkPhysicalDeviceLimits&amp; limits)
+{
+    std::vector&lt;std::string&gt; problems;
+    const uint32_t expected = CountDynamicOffsets(bindings);
+    if (offsets.size() != expected)
+    {
+        problems.push_back("dynamic offsets: " + std::to_string(offsets.size()) + " given, " + std::to_string(expected) +
+                           " needed, one per dynamic descriptor (VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)");
+        return problems;                                        // which offset is whose is unknown: nothing more to check
+    }
+    std::vector&lt;const DescriptorBinding*&gt; dynamic;
+    for (const DescriptorBinding&amp; b : bindings)
+        if (IsDynamicBuffer(b.type))
+            dynamic.push_back(&amp;b);
+    std::sort(dynamic.begin(), dynamic.end(),
+              [](const DescriptorBinding* a, const DescriptorBinding* b) { return a-&gt;binding &lt; b-&gt;binding; });
+    size_t next = 0u;
+    for (const DescriptorBinding* b : dynamic)
+    {
+        const bool uniform = b-&gt;type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        const VkDeviceSize alignment = uniform ? limits.minUniformBufferOffsetAlignment : limits.minStorageBufferOffsetAlignment;
+        for (uint32_t element = 0u; element &lt; b-&gt;count; ++element, ++next)
+            if (alignment &gt; 1u &amp;&amp; offsets[next] % alignment != 0u)
+                problems.push_back("dynamic offset " + std::to_string(next) + " (binding " + std::to_string(b-&gt;binding) +
+                                   ", element " + std::to_string(element) + ") is " + std::to_string(offsets[next]) +
+                                   ", not a multiple of " + std::to_string(alignment) +
+                                   (uniform ? " (VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01971)"
+                                            : " (VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01972)"));
+    }
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 12 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Dynamic offsets are checked for their number and their alignment</span>
+<span class="ok">  ok        Dynamic offsets go to the bindings in order of binding number</span></code></pre><p>The number and alignment of the offsets, and their order.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · A set bound with its offsets</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · A set bound with its offsets">
+<h3><span class="num">Step 12</span>A set bound with its offsets</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>void BindDescriptorSet(VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint, VkPipelineLayout layout, uint32_t setIndex, VkDescriptorSet set, std::span&lt;const uint32_t&gt; dynamicOffsets = std::span&lt;const uint32_t&gt;()) noexcept;</code></div>
+<p><code>BindDescriptorSet</code> records the bind of one set, at index <code>setIndex</code> of a pipeline layout, with its dynamic offsets: a
+set without dynamic buffers is bound with none, the default. It is Step 2's run in code. Here <code>set</code> is one set of one
+dynamic storage buffer, written once with offset 0 and range 1024 of <code>out</code>, an 8192-byte buffer; <code>fill</code> holds
+<code>fill.comp</code>'s pipeline and pipeline layout over that set layout. <code>ImmediateSubmit</code> (Lesson 15, Step 16) records, submits
+and waits, and <code>RecordHostReadBarrier</code> (Lesson 26, Step 15) lets the CPU read what the shader wrote:</p>
+<pre><code>const uint32_t first[] = {2048u};                    // the first slice starts at byte 2048
+const uint32_t second[] = {6144u};                   // the second at byte 6144
+Result&lt;void&gt; ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer cb) {
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.pipeline);
+    BindDescriptorSet(cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.layout, 0u, set, first);    // recorded: set 0, at 2048
+    vkCmdDispatch(cb, 4u, 1u, 1u);                                                         // recorded: 256 words
+    BindDescriptorSet(cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.layout, 0u, set, second);   // recorded: set 0, at 6144
+    vkCmdDispatch(cb, 4u, 1u, 1u);                                                         // recorded: 256 more
+    RecordHostReadBarrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+});
+// ran: success. out's words 512 to 767 and 1536 to 1791 hold 1, 8, 15, ...; words 0 to 255 are still 0
+</code></pre>
+<p><strong>The contract.</strong> One <code>vkCmdBindDescriptorSets</code> of one set, with <code>setIndex</code> as its <code>firstSet</code>, and the offsets passed on
+as given: their number and their data. Nothing is checked here and nothing returned; Step 11's check is the caller's.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Records</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the trace's <code>set</code>, offset <code>{0u}</code></td>
+<td>the set's own range: words 0 to 255 filled, and nothing reported</td>
+</tr>
+<tr>
+<td>a set with no dynamic buffer, no offsets given</td>
+<td>a bind with a count of 0 offsets, whose pointer Vulkan does not read</td>
+</tr>
+<tr>
+<td><code>setIndex</code> 1, in a pipeline layout of two sets</td>
+<td>the set at index 1; whatever is bound at 0 stays there</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that always binds at index 0, whatever <code>setIndex</code> says. What is <code>ran</code>, and which words are filled?</p><details><summary>The answer</summary><p>The same as the trace: the trace binds at 0. Bound at 1 instead, over another set bound at 0 first, the difference shows: <code>fill.comp</code> reads set 0, so the other set's buffer is filled and <code>out</code> is not; the wrong version puts <code>set</code> at 0 and fills <code>out</code>. The test binds at 1 over a decoy set, with <code>fill1.comp</code>, a copy of <code>fill.comp</code> that reads set 1, and fails (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "12 bind: set index always 0").</p></details></li><li><p>A version that leaves the offsets out of the call. What does the layer say at each bind?</p><details><summary>The answer</summary><p>00359: a set with one dynamic buffer bound with no offset, Step 3's run. The test fails on any validation error (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "12 bind: the offsets not passed").</p></details></li></ol></div>
+<p><strong>Write</strong> <code>BindDescriptorSet</code>.</p>
+<details><summary>Need a reminder? std::span and its default</summary><p>A <code>std::span&lt;const uint32_t&gt;</code> is a pointer and a count, made from an array, a vector or nothing. A default
+<code>std::span&lt;const uint32_t&gt;()</code> is empty: <code>size()</code> 0, <code>data()</code> null. Its <code>size()</code> is a <code>size_t</code>, and Vulkan's counts are
+<code>uint32_t</code>: <code>static_cast&lt;uint32_t&gt;(offsets.size())</code> says the narrowing is meant.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>vkCmdBindDescriptorSets</code> binds any number of sets in a row, from <code>firstSet</code> on. How do you hand it exactly one, the
+<code>set</code> parameter?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>void BindDescriptorSet(VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint, VkPipelineLayout layout,
+                       uint32_t setIndex, VkDescriptorSet set, std::span&lt;const uint32_t&gt; dynamicOffsets) noexcept
+{
+    vkCmdBindDescriptorSets(commandBuffer, bindPoint, layout, setIndex, 1u, &amp;set,
+                            static_cast&lt;uint32_t&gt;(dynamicOffsets.size()), dynamicOffsets.data());
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 12 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        One set bound at two dynamic offsets fills two slices of one buffer</span></code></pre><p>One set bound at index 1 at two dynamic offsets filled two slices, and left the start of the buffer alone.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · The push limit, and a push set layout's rules</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · The push limit, and a push set layout&#x27;s rules">
+<h3><span class="num">Step 13</span>The push limit, and a push set layout's rules</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>uint32_t MaxPushDescriptors(const Devices::Device&amp; device);   std::vector&lt;std::string&gt; ValidatePushDescriptorLayout(const DescriptorSetLayoutDesc&amp; desc, uint32_t maxPushDescriptors);</code></div>
+<p>Two functions for push set layouts. <code>MaxPushDescriptors</code> reads from the device the most descriptors a push set layout may
+hold (Step 6's 00281). <code>ValidatePushDescriptorLayout</code> checks a set layout's description against the rules of Step 6's
+table that the description alone shows, and its count against that limit, before Vulkan sees it: one message per rule
+broken, empty when it keeps them all. Here <code>device</code> is made with <code>VK_KHR_push_descriptor</code>:</p>
+<pre><code>uint32_t limit = MaxPushDescriptors(device);          // limit: 32 on the course's GPU
+DescriptorSetLayoutBuilder push;
+push.AddBinding(0u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_COMPUTE_BIT)
+    .AddFlags(VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR);                // one storage buffer, flagged
+std::vector&lt;std::string&gt; fine = ValidatePushDescriptorLayout(push.Desc(), limit);    // fine: empty
+DescriptorSetLayoutBuilder plain;
+plain.AddBinding(0u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_COMPUTE_BIT);  // the same, not flagged
+std::vector&lt;std::string&gt; notPush = ValidatePushDescriptorLayout(plain.Desc(), limit);
+                     // notPush: one message, &quot;the set layout lacks
+                     // VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR: add it with AddFlags&quot;
+</code></pre>
+<p><strong>The contract.</strong> <code>MaxPushDescriptors</code> answers 0 when the physical device does not list <code>VK_KHR_push_descriptor</code>, and
+otherwise the extension's <code>maxPushDescriptors</code>. <code>ValidatePushDescriptorLayout</code> gives every message below that applies.</p>
+<p>The messages, word for word, with <code>N</code> the binding's number:</p>
+<ul>
+<li><code>the set layout lacks VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR: add it with AddFlags</code></li>
+<li><code>a push set layout cannot also have VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT (VUID-VkDescriptorSetLayoutCreateInfo-flags-04590)</code></li>
+<li><code>binding N is a dynamic buffer (VUID-VkDescriptorSetLayoutCreateInfo-flags-00280), which a push set layout cannot hold</code>,
+  with <code>an inline uniform block (VUID-VkDescriptorSetLayoutCreateInfo-flags-02208)</code> or
+  <code>a mutable descriptor (VUID-VkDescriptorSetLayoutCreateInfo-flags-04591)</code> in place of <code>a dynamic buffer (...)</code></li>
+<li><code>binding N has an update-after-bind, update-unused-while-pending or variable-count flag, which a push set layout cannot have (VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-flags-03003)</code></li>
+<li><code>the set layout holds T descriptors, and a push set layout at most M (VUID-VkDescriptorSetLayoutCreateInfo-flags-00281)</code></li>
+</ul>
+<p>Further cases, each set layout flagged as a push set layout unless the row says otherwise, with a limit of 32:</p>
+<table>
+<thead>
+<tr>
+<th>The set layout</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>binding 0 a dynamic uniform buffer</td>
+<td>one message: <code>binding 0 is a dynamic buffer (...00280), ...</code></td>
+</tr>
+<tr>
+<td>binding 2 an inline uniform block of 16 bytes, binding 3 a mutable descriptor</td>
+<td>two messages, in that order: 02208 for binding 2, 04591 for binding 3</td>
+</tr>
+<tr>
+<td>binding 0 flagged update-after-bind, binding 1 flagged partially bound</td>
+<td>one message, 03003 for binding 0: partially bound is the one bindless flag 03003 does not name</td>
+</tr>
+<tr>
+<td>a storage buffer and 31 image samplers</td>
+<td>empty; with a limit of 31, one message: <code>the set layout holds 32 descriptors, and a push set layout at most 31 (...00281)</code></td>
+</tr>
+<tr>
+<td><code>MaxPushDescriptors</code> of a device made without the extension</td>
+<td>32: the physical device still lists it</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never chains the push-descriptor structure to <code>VkPhysicalDeviceProperties2</code>. What are <code>limit</code> and <code>fine</code>?</p><details><summary>The answer</summary><p><code>limit</code> is 0: the structure was never filled. <code>fine</code> holds one message, <code>the set layout holds 1 descriptors, and a push set layout at most 0 (...00281)</code>.</p></details></li><li><p>A version that never asks <code>IsDynamicBuffer</code> about a binding's type. What does the first further case give?</p><details><summary>The answer</summary><p>Nothing: a dynamic uniform buffer passes, and Vulkan forbids it in a push set layout (Step 5: a push takes a new offset by being pushed again).</p></details></li><li><p>A version that reports every binding flag, partially bound too. What does the third further case give?</p><details><summary>The answer</summary><p>Two messages, where one is right: 03003 names update-after-bind, update-unused-while-pending and variable-count only.</p></details></li></ol></div>
+<p><strong>Also required.</strong>
+- <code>MaxPushDescriptors</code> asks for the extension first: Vulkan allows the structure in a <code>pNext</code> chain only where the
+  physical device supports it. The 0 is never seen here (the last further case): checked only by reading it.
+- The total is added up in 64 bits, so that many 32-bit counts cannot wrap round to a small total. No test has counts
+  that large: checked only by reading it.</p>
+<p><strong>Write</strong> the two.</p>
+<details><summary>Need a reminder? A structure chained to pNext</summary><p>Many Vulkan structures start with <code>sType</code>, which says what the structure is, and <code>pNext</code>, a pointer to one more
+structure. <code>vkGetPhysicalDeviceProperties2</code> fills a <code>VkPhysicalDeviceProperties2</code> and every structure chained after it,
+so a <code>VkPhysicalDevicePushDescriptorPropertiesKHR</code> whose address is in its <code>pNext</code> comes back filled. Each structure needs
+its own <code>sType</code>, or the driver does not know what it is.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Where is the limit, if not in <code>VkPhysicalDeviceLimits</code>? Which call fills a structure an extension adds, and what must you
+ask the physical device before you chain it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>vkEnumerateDeviceExtensionProperties</code> on <code>device.PhysicalHandle()</code> is called twice. What does each call give you?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which of the five messages belong to the whole set layout, and which to one binding? Does any of them stop the others?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>uint32_t MaxPushDescriptors(const Device&amp; device)
+{
+    // The structure may be chained only where the extension is supported (Vulkan's rule for every pNext structure).
+    uint32_t count = 0u;
+    vkEnumerateDeviceExtensionProperties(device.PhysicalHandle(), nullptr, &amp;count, nullptr);
+    std::vector&lt;VkExtensionProperties&gt; extensions(count);
+    vkEnumerateDeviceExtensionProperties(device.PhysicalHandle(), nullptr, &amp;count, extensions.data());
+    extensions.resize(count);
+    const bool supported = std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties&amp; e) {
+        return std::strcmp(e.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) == 0;
+    });
+    if (!supported)
+        return 0u;
+    VkPhysicalDevicePushDescriptorPropertiesKHR push{};
+    push.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR;
+    VkPhysicalDeviceProperties2 properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties.pNext = &amp;push;
+    vkGetPhysicalDeviceProperties2(device.PhysicalHandle(), &amp;properties);
+    return push.maxPushDescriptors;
+}
+
+std::vector&lt;std::string&gt; ValidatePushDescriptorLayout(const DescriptorSetLayoutDesc&amp; desc, uint32_t maxPushDescriptors)
+{
+    std::vector&lt;std::string&gt; problems;
+    if ((desc.flags &amp; VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR) == 0u)
+        problems.push_back("the set layout lacks VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR: add it with AddFlags");
+    if ((desc.flags &amp; VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT) != 0u)
+        problems.push_back("a push set layout cannot also have VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT "
+                           "(VUID-VkDescriptorSetLayoutCreateInfo-flags-04590)");
+    uint64_t total = 0u;
+    for (const DescriptorBinding&amp; b : desc.bindings)
+    {
+        total += b.count;
+        const char* what = IsDynamicBuffer(b.type)                          ? "a dynamic buffer (VUID-VkDescriptorSetLayoutCreateInfo-flags-00280)"
+                           : b.type == VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK ? "an inline uniform block (VUID-VkDescriptorSetLayoutCreateInfo-flags-02208)"
+                           : b.type == VK_DESCRIPTOR_TYPE_MUTABLE_EXT          ? "a mutable descriptor (VUID-VkDescriptorSetLayoutCreateInfo-flags-04591)"
+                                                                               : nullptr;
+        if (what != nullptr)
+            problems.push_back("binding " + std::to_string(b.binding) + " is " + what + ", which a push set layout cannot hold");
+        constexpr VkDescriptorBindingFlags notForPush = VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
+                                                        VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT |
+                                                        VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+        if ((b.flags &amp; notForPush) != 0u)
+            problems.push_back("binding " + std::to_string(b.binding) + " has an update-after-bind, update-unused-while-"
+                               "pending or variable-count flag, which a push set layout cannot have "
+                               "(VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-flags-03003)");
+    }
+    if (total &gt; maxPushDescriptors)
+        problems.push_back("the set layout holds " + std::to_string(total) + " descriptors, and a push set layout at most " +
+                           std::to_string(maxPushDescriptors) + " (VUID-VkDescriptorSetLayoutCreateInfo-flags-00281)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 12 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A push set layout's rules are checked before Vulkan sees it</span>
+<span class="ok">  ok        The push descriptor limit is read from the device</span></code></pre><p>A push set layout's rules, and the limit read from a device with the extension.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · The push</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-14" data-title="Step 14 · The push">
+<h3><span class="num">Step 14</span>The push</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;void&gt; PushDescriptors(const Devices::Device&amp; device, VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint, VkPipelineLayout layout, uint32_t set, const DescriptorWriter&amp; writer);</code></div>
+<p><code>PushDescriptors</code> records a writer's descriptors straight into a command buffer, as the descriptors of set number <code>set</code>
+of a pipeline layout, with no set allocated or written: Step 5's run in code. Here <code>device</code> is made with
+<code>VK_KHR_push_descriptor</code>, <code>out</code> is a 4096-byte buffer, and <code>fill</code> holds <code>fill.comp</code>'s pipeline and pipeline layout over
+a push set layout of one storage buffer. A <code>DescriptorWriter</code> is Lesson 31's list of writes:</p>
+<pre><code>DescriptorWriter writer;
+writer.WriteBuffer(0u, out.Handle(), 1024u, 1024u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);   // binding 0: bytes 1024 to 2047
+DescriptorWriter nothing;                                                               // no writes at all
+Result&lt;void&gt; refused;
+Result&lt;void&gt; pushed;
+Result&lt;void&gt; ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer cb) {
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.pipeline);
+    refused = PushDescriptors(device, cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.layout, 0u, nothing);
+                                              // refused: InvalidArgument, and nothing recorded
+    pushed = PushDescriptors(device, cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.layout, 0u, writer);
+                                              // pushed: success; recorded: set 0's binding 0 is out's bytes 1024 to 2047
+    vkCmdDispatch(cb, 4u, 1u, 1u);
+    RecordHostReadBarrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+});
+// ran: success. out's words 256 to 511 filled; the validation layer reported nothing
+</code></pre>
+<p><strong>The contract.</strong> The command comes from <code>vkGetDeviceProcAddr(device.Handle(), "vkCmdPushDescriptorSetKHR")</code>: null
+is <code>FeatureUnsupported</code>. Then the writes, <code>writer.MakeWrites(VK_NULL_HANDLE)</code> (Lesson 31, Step 11; "the dstSet member
+is ignored"): none is <code>InvalidArgument</code>. Each refusal is logged at Error and returned, with nothing recorded; otherwise
+the push is recorded with the caller's bind point, pipeline layout, set number and every write.</p>
+<p>The two details, word for word:</p>
+<ul>
+<li><code>vkCmdPushDescriptorSetKHR is not available: the device was made without VK_KHR_push_descriptor (DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))</code></li>
+<li><code>the writer holds no writes, and a push needs at least one (VUID-vkCmdPushDescriptorSet-descriptorWriteCount-arraylength)</code></li>
+</ul>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The push</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nothing</code> or <code>writer</code>, on a device made without the extension</td>
+<td><code>FeatureUnsupported</code>: on the course's GPU, <code>vkGetDeviceProcAddr</code> gives null for the name there</td>
+</tr>
+<tr>
+<td><code>writer</code> at set 1 of a pipeline layout of one set</td>
+<td>undefined behaviour: Step 5's run crashed every time it was let through</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that asks for the writes before it asks for the command. What does an empty writer on a device without the extension give?</p><details><summary>The answer</summary><p><code>InvalidArgument</code>, where the device cannot push at all: the test "A push on a device without the extension is refused, naming it" expects <code>FeatureUnsupported</code>.</p></details></li><li><p>A version that refuses an empty writer with <code>FeatureUnsupported</code>. What is <code>refused</code>?</p><details><summary>The answer</summary><p><code>FeatureUnsupported</code>. The test expects <code>InvalidArgument</code> with <code>arraylength</code> in the detail: the device can push, the writer is what is wrong.</p></details></li></ol></div>
+<p><strong>Also required.</strong>
+- Each refusal is logged once, at Error, under the category <code>DescriptorWriter</code> (Lesson 05, Step 14; Lesson 10,
+  Step 16). No test reads the log, and none pushes to any set but 0 (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "14 push: an empty
+  writer refused without a log line" and "14 push: set number always 0"): both are checked only by reading them.
+- Lesson 10's <code>DeviceFunctions</code> (Step 38) has no member for this command: it is Vulkan 1.4's <code>vkCmdPushDescriptorSet</code>
+  under its extension's name, and <code>DeviceFunctions</code> holds no core command. So the lookup is made here, at every push.</p>
+<p>Not checked here: whether another Vulkan 1.4 driver gives a pointer for the name on a device made without the extension
+(the 1.4.357 specification's table for <code>vkGetDeviceProcAddr</code> does not say plainly).</p>
+<p><strong>Write</strong> <code>PushDescriptors</code>.</p>
+<details><summary>Need a reminder? reinterpret_cast of a function pointer</summary><p><code>vkGetDeviceProcAddr</code> returns <code>PFN_vkVoidFunction</code>, a pointer to a function of no parameters. Calling the push needs the
+pointer as its real type, <code>PFN_vkCmdPushDescriptorSetKHR</code>: <code>reinterpret_cast&lt;PFN_vkCmdPushDescriptorSetKHR&gt;(...)</code> says
+"the same address, read as this type". Of C++'s named casts, only <code>reinterpret_cast</code> converts one function pointer
+type into another.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>What happens if you call a null function pointer? So which question comes before any other?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The list <code>MakeWrites</code> returns points into the writer. How long must the writer and the list live?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>Result&lt;void&gt; PushDescriptors(const Device&amp; device, VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint,
+                             VkPipelineLayout layout, uint32_t set, const DescriptorWriter&amp; writer)
+{
+    const auto push = reinterpret_cast&lt;PFN_vkCmdPushDescriptorSetKHR&gt;(
+        vkGetDeviceProcAddr(device.Handle(), "vkCmdPushDescriptorSetKHR"));
+    if (push == nullptr)
+    {
+        Error error(ErrorCode::FeatureUnsupported, "vkCmdPushDescriptorSetKHR is not available: the device was made without "
+                    "VK_KHR_push_descriptor (DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))");
+        LogError() &lt;&lt; LogCategoryName{"DescriptorWriter"} &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    const std::vector&lt;VkWriteDescriptorSet&gt; writes = writer.MakeWrites(VK_NULL_HANDLE);   // dstSet is ignored for a push
+    if (writes.empty())
+    {
+        Error error(ErrorCode::InvalidArgument, "the writer holds no writes, and a push needs at least one "
+                    "(VUID-vkCmdPushDescriptorSet-descriptorWriteCount-arraylength)");
+        LogError() &lt;&lt; LogCategoryName{"DescriptorWriter"} &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    push(commandBuffer, bindPoint, layout, set, static_cast&lt;uint32_t&gt;(writes.size()), writes.data());
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 12 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Pushed descriptors reach the shader with no set at all</span>
+<span class="ok">  ok        A push on a device without the extension is refused, naming it</span></code></pre><p>An empty push refused, a buffer pushed and filled by <code>fill.comp</code>, and the push refused on a device without the extension.</p></div>
+<div class="step-next"><a href="#step-15">Next: Step 15 · A copy checked</a><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-15" data-title="Step 15 · A copy checked">
+<h3><span class="num">Step 15</span>A copy checked</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateDescriptorCopy(const std::vector&lt;DescriptorBinding&gt;&amp; src, const std::vector&lt;DescriptorBinding&gt;&amp; dst, const DescriptorCopy&amp; copy, bool sameSet);</code></div>
+<p><code>ValidateDescriptorCopy</code> checks one copy against the bindings of the source and destination set layouts, before Vulkan
+sees it; <code>sameSet</code> says whether the copy's source and destination are one set. A <code>DescriptorCopy</code> holds five numbers, in
+this order: <code>srcBinding</code>, <code>srcElement</code>, <code>dstBinding</code>, <code>dstElement</code>, <code>count</code> (1 unless set). The result is one message per
+problem; empty means the copy fits:</p>
+<pre><code>DescriptorSetLayoutBuilder a;
+a.AddBinding(0u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_COMPUTE_BIT, 4u)          // a's binding 0: 4 storage buffers
+ .AddBinding(1u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_COMPUTE_BIT);             // a's binding 1: a uniform buffer
+DescriptorSetLayoutBuilder b;
+b.AddBinding(0u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_COMPUTE_BIT, 2u)          // b's binding 0: 2 storage buffers
+ .AddBinding(1u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, VK_SHADER_STAGE_COMPUTE_BIT);     // b's binding 1: a dynamic one
+const std::vector&lt;DescriptorBinding&gt;&amp; from = a.Desc().bindings;
+const std::vector&lt;DescriptorBinding&gt;&amp; to = b.Desc().bindings;
+std::vector&lt;std::string&gt; fine = ValidateDescriptorCopy(from, to, DescriptorCopy{0u, 2u, 0u, 0u, 2u}, false);
+                                            // fine: empty. a's elements 2 and 3 into b's 0 and 1
+std::vector&lt;std::string&gt; types = ValidateDescriptorCopy(from, to, DescriptorCopy{1u, 0u, 1u, 0u, 1u}, false);
+                                            // types: one message, &quot;source binding 1 and destination binding 1 are
+                                            // of different types (VUID-VkCopyDescriptorSet-dstBinding-02632)&quot;
+</code></pre>
+<p><strong>The contract.</strong> Every message below that applies. After any of the first three kinds (a binding
+missing, a binding of count 0, a copy of none), nothing more: there is nothing left to compare.</p>
+<p>The messages, word for word, with <code>N</code>, <code>S</code> and <code>D</code> binding numbers, <code>F</code> to <code>L</code> the elements, <code>C</code> the binding's count:</p>
+<ul>
+<li><code>the source set layout has no binding N (VUID-VkCopyDescriptorSet-srcBinding-00345)</code>, and for the destination
+  <code>the destination set layout has no binding N (VUID-VkCopyDescriptorSet-dstBinding-00347)</code></li>
+<li><code>source binding N has no descriptors (VUID-VkCopyDescriptorSet-srcBinding-12533)</code>, and
+  <code>destination binding N has no descriptors (VUID-VkCopyDescriptorSet-dstBinding-12534)</code></li>
+<li><code>a copy of no descriptors</code>, FRG's own rule with no VUID: Vulkan allows a copy of 0, which does nothing, and is
+  almost always a count left at 0</li>
+<li><code>the copy reads elements F to L of source binding N, which has C (VUID-VkCopyDescriptorSet-srcArrayElement-00346)</code>,
+  and <code>the copy writes elements F to L of destination binding N, which has C (VUID-VkCopyDescriptorSet-dstArrayElement-00348)</code></li>
+<li><code>source binding S and destination binding D are of different types (VUID-VkCopyDescriptorSet-dstBinding-02632)</code></li>
+<li><code>destination binding N has immutable samplers, which a copy may not replace (VUID-VkCopyDescriptorSet-dstBinding-02753)</code></li>
+<li><code>within one set, the copy's source and destination elements overlap (VUID-VkCopyDescriptorSet-srcSet-00349)</code></li>
+</ul>
+<p>Further cases, with the trace's <code>from</code> and <code>to</code> unless the row says otherwise. Each message alone is one case; these combine them or sit on an edge:</p>
+<table>
+<thead>
+<tr>
+<th>The copy</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{3u, 0u, 7u, 0u, 0u}</code></td>
+<td>three messages, 00345, 00347 and the copy of none, and nothing more</td>
+</tr>
+<tr>
+<td>a <code>SAMPLER</code> into a <code>SAMPLER</code> with immutable samplers / out of one</td>
+<td>02753 / empty</td>
+</tr>
+<tr>
+<td>a <code>COMBINED_<wbr>IMAGE_<wbr>SAMPLER</code> into one with immutable samplers</td>
+<td>empty: 02753 is for <code>SAMPLER</code> only</td>
+</tr>
+<tr>
+<td><code>from</code> onto itself, <code>{0u, 0u, 0u, 1u, 2u}</code>, <code>sameSet</code> true</td>
+<td>one message, 00349: elements 0 and 1 onto 1 and 2</td>
+</tr>
+<tr>
+<td>the same with <code>{0u, 0u, 0u, 2u, 2u}</code>, or with <code>sameSet</code> false</td>
+<td>empty: apart, or two sets</td>
+</tr>
+<tr>
+<td>one set, binding 0 element 0 onto binding 1 element 0, <code>sameSet</code> true</td>
+<td>empty: two bindings hold different descriptors</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never compares the two types. What is <code>types</code>?</p><details><summary>The answer</summary><p>Empty: a uniform buffer copied into a dynamic storage buffer passes, and Vulkan reports 02632 (Step 7's run).</p></details></li><li><p>A version that reports a missing source and stops there, before it looks at the destination. What does <code>{3u, 0u, 7u, 0u, 1u}</code> give?</p><details><summary>The answer</summary><p>One message, 00345, where two are right: 00345 and 00347. The test checks each case on its own, so this version passes all 12 (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "15 copy: the destination asked about only when the source is fine"): checked only by reading it.</p></details></li><li><p>A version that refuses immutable samplers in a destination of any type. What does the combined image sampler row give?</p><details><summary>The answer</summary><p>One message, 02753, for a copy Vulkan allows.</p></details></li><li><p>A version that judges overlap whatever <code>sameSet</code> says. What does the row with <code>sameSet</code> false give?</p><details><summary>The answer</summary><p>One message, 00349, for two sets, which never overlap.</p></details></li><li><p>A version that judges overlap by element numbers alone, on any two bindings. What does the last row give?</p><details><summary>The answer</summary><p>One message, 00349, though binding 0's element 0 and binding 1's element 0 are different descriptors.</p></details></li></ol></div>
+<p><strong>Also required.</strong>
+- The element plus the count is summed in 64 bits: an element near 2^32 plus a count wraps round in 32 bits to a small
+  number that fits. No test copies that far (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "15 copy: the destination range summed in 32
+  bits"): checked only by reading it.</p>
+<p><strong>Write</strong> <code>ValidateDescriptorCopy</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which messages leave nothing to compare after them? Report all of those before you stop.</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A small lambda that finds a binding by number, and returns a pointer or <code>nullptr</code>, serves both sides. What do you do
+when it finds nothing?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Two ranges of length n, one starting at a and one at b, overlap when each starts before the other ends. Which two
+conditions must hold before that question is asked at all?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateDescriptorCopy(const std::vector&lt;DescriptorBinding&gt;&amp; src,
+                                                const std::vector&lt;DescriptorBinding&gt;&amp; dst,
+                                                const DescriptorCopy&amp; copy, bool sameSet)
+{
+    std::vector&lt;std::string&gt; problems;
+    const auto find = [](const std::vector&lt;DescriptorBinding&gt;&amp; bindings, uint32_t number) -&gt; const DescriptorBinding* {
+        for (const DescriptorBinding&amp; b : bindings)
+            if (b.binding == number)
+                return &amp;b;
+        return nullptr;
+    };
+    const DescriptorBinding* from = find(src, copy.srcBinding);
+    const DescriptorBinding* to = find(dst, copy.dstBinding);
+    if (from == nullptr)
+        problems.push_back("the source set layout has no binding " + std::to_string(copy.srcBinding) +
+                           " (VUID-VkCopyDescriptorSet-srcBinding-00345)");
+    else if (from-&gt;count == 0u)
+        problems.push_back("source binding " + std::to_string(copy.srcBinding) +
+                           " has no descriptors (VUID-VkCopyDescriptorSet-srcBinding-12533)");
+    if (to == nullptr)
+        problems.push_back("the destination set layout has no binding " + std::to_string(copy.dstBinding) +
+                           " (VUID-VkCopyDescriptorSet-dstBinding-00347)");
+    else if (to-&gt;count == 0u)
+        problems.push_back("destination binding " + std::to_string(copy.dstBinding) +
+                           " has no descriptors (VUID-VkCopyDescriptorSet-dstBinding-12534)");
+    if (copy.count == 0u)
+        problems.push_back("a copy of no descriptors");
+    if (from == nullptr || to == nullptr || from-&gt;count == 0u || to-&gt;count == 0u || copy.count == 0u)
+        return problems;                                        // no ranges or types to compare
+    if (uint64_t(copy.srcElement) + copy.count &gt; from-&gt;count)
+        problems.push_back("the copy reads elements " + std::to_string(copy.srcElement) + " to " +
+                           std::to_string(uint64_t(copy.srcElement) + copy.count - 1u) + " of source binding " +
+                           std::to_string(copy.srcBinding) + ", which has " + std::to_string(from-&gt;count) +
+                           " (VUID-VkCopyDescriptorSet-srcArrayElement-00346)");
+    if (uint64_t(copy.dstElement) + copy.count &gt; to-&gt;count)
+        problems.push_back("the copy writes elements " + std::to_string(copy.dstElement) + " to " +
+                           std::to_string(uint64_t(copy.dstElement) + copy.count - 1u) + " of destination binding " +
+                           std::to_string(copy.dstBinding) + ", which has " + std::to_string(to-&gt;count) +
+                           " (VUID-VkCopyDescriptorSet-dstArrayElement-00348)");
+    if (from-&gt;type != to-&gt;type)
+        problems.push_back("source binding " + std::to_string(copy.srcBinding) + " and destination binding " +
+                           std::to_string(copy.dstBinding) + " are of different types (VUID-VkCopyDescriptorSet-dstBinding-02632)");
+    if (to-&gt;type == VK_DESCRIPTOR_TYPE_SAMPLER &amp;&amp; !to-&gt;immutableSamplers.empty())
+        problems.push_back("destination binding " + std::to_string(copy.dstBinding) + " has immutable samplers, which a "
+                           "copy may not replace (VUID-VkCopyDescriptorSet-dstBinding-02753)");
+    if (sameSet &amp;&amp; copy.srcBinding == copy.dstBinding &amp;&amp; copy.srcElement &lt; uint64_t(copy.dstElement) + copy.count &amp;&amp;
+        copy.dstElement &lt; uint64_t(copy.srcElement) + copy.count)
+        problems.push_back("within one set, the copy's source and destination elements overlap "
+                           "(VUID-VkCopyDescriptorSet-srcSet-00349)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>11 of 12 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A copy's rules are checked before Vulkan sees it</span></code></pre><p>A copy's rules that its bindings show, the overlap within one set included.</p></div>
+<div class="step-next"><a href="#step-16">Next: Step 16 · The copy</a><button type="button" data-step="step-15">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-16" data-title="Step 16 · The copy">
+<h3><span class="num">Step 16</span>The copy</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkCopyDescriptorSet MakeDescriptorCopy(VkDescriptorSet src, VkDescriptorSet dst, const DescriptorCopy&amp; copy) noexcept;   void CopyDescriptors(const Devices::Device&amp; device, VkDescriptorSet src, VkDescriptorSet dst, std::span&lt;const DescriptorCopy&gt; copies);</code></div>
+<p><code>MakeDescriptorCopy</code> turns one of FRG's copies into the <code>VkCopyDescriptorSet</code> Vulkan reads, from set <code>src</code> to set
+<code>dst</code>. <code>CopyDescriptors</code> applies a list of copies from one set to another: Step 7's run in code. Here <code>a</code> and <code>b</code> are two
+sets of one set layout, one storage buffer at binding 0; <code>a</code> is written with <code>out</code>, bytes 4096 to 5119, and <code>b</code> with bytes
+0 to 1023; <code>fill</code> holds <code>fill.comp</code>'s pipeline and pipeline layout over that set layout:</p>
+<pre><code>VkCopyDescriptorSet made = MakeDescriptorCopy(a, b, DescriptorCopy{1u, 2u, 3u, 4u, 5u});
+                 // made: sType VK_STRUCTURE_TYPE_COPY_DESCRIPTOR_SET, pNext null; srcSet a, srcBinding 1,
+                 // srcArrayElement 2; dstSet b, dstBinding 3, dstArrayElement 4; descriptorCount 5
+const DescriptorCopy first{0u, 0u, 0u, 0u, 1u};                        // binding 0, element 0 into binding 0, element 0
+CopyDescriptors(device, a, b, std::span&lt;const DescriptorCopy&gt;(&amp;first, 1u));   // b's binding 0: out, bytes 4096 to 5119
+Result&lt;void&gt; ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer cb) {
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.pipeline);
+    BindDescriptorSet(cb, VK_PIPELINE_BIND_POINT_COMPUTE, fill.layout, 0u, b);   // recorded: b at set 0, no offsets
+    vkCmdDispatch(cb, 4u, 1u, 1u);
+    RecordHostReadBarrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+});
+// ran: success. out's words 1024 to 1279 filled: the range a was written with; no validation message
+</code></pre>
+<p><strong>The contract.</strong> Each field from its own: the two sets into <code>srcSet</code> and <code>dstSet</code>, the bindings into <code>srcBinding</code> and
+<code>dstBinding</code>, <code>srcElement</code> into <code>srcArrayElement</code>, <code>dstElement</code> into <code>dstArrayElement</code>, <code>count</code> into <code>descriptorCount</code>,
+with <code>sType</code> set and <code>pNext</code> null. <code>CopyDescriptors</code> gives every copy of the list, in order, to one
+<code>vkUpdateDescriptorSets</code> with no writes. Neither checks anything (that is Step 15) or can fail.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CopyDescriptors</code> with an empty list</td>
+<td>a <code>vkUpdateDescriptorSets</code> of nothing, which does nothing</td>
+</tr>
+<tr>
+<td>a set written and copied in one go</td>
+<td>not this function: Vulkan does the writes of one <code>vkUpdateDescriptorSets</code> first, then its copies, so write with Lesson 31's <code>Update</code>, then copy</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that puts <code>srcElement</code> into <code>dstArrayElement</code>, and <code>dstElement</code> into <code>srcArrayElement</code>. What are <code>made</code>'s two elements?</p><details><summary>The answer</summary><p><code>srcArrayElement</code> 4 and <code>dstArrayElement</code> 2. All five numbers are <code>uint32_t</code>, so crossing any two compiles; only five different numbers, read back each from its own field, show it.</p></details></li><li><p>A version that fills <code>dstBinding</code> from <code>srcBinding</code>. What is <code>made.dstBinding</code>? And the GPU part of the trace?</p><details><summary>The answer</summary><p>1. The GPU part copies binding 0 to binding 0, so it fills words 1024 to 1279 all the same: only the five different numbers catch it.</p></details></li></ol></div>
+<p><strong>Also required.</strong>
+- Every copy goes in one <code>vkUpdateDescriptorSets</code>, in the list's order, as Lesson 31's <code>Update</code> gives all its writes
+  at once. The test copies one descriptor, so one call per copy passes it (<a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>, "16 copy: one call
+  per copy"): checked only by reading it.</p>
+<p><strong>Write</strong> the two.</p>
+<details><summary>Need a reminder? Value-initialising a Vulkan structure</summary><p><code>VkBufferCreateInfo info{};</code> sets every member to zero: <code>pNext</code> null, every number 0, every handle null. Then only the
+members that matter are set. Without the <code>{}</code>, a local structure's members hold whatever was in that memory.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>vkUpdateDescriptorSets</code> takes writes and copies. What do you pass for the writes, to make the call a copy and nothing
+else?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorCommands.cpp</code></p><pre><code>VkCopyDescriptorSet MakeDescriptorCopy(VkDescriptorSet src, VkDescriptorSet dst, const DescriptorCopy&amp; copy) noexcept
+{
+    VkCopyDescriptorSet c{};
+    c.sType = VK_STRUCTURE_TYPE_COPY_DESCRIPTOR_SET;
+    c.srcSet = src;
+    c.srcBinding = copy.srcBinding;
+    c.srcArrayElement = copy.srcElement;
+    c.dstSet = dst;
+    c.dstBinding = copy.dstBinding;
+    c.dstArrayElement = copy.dstElement;
+    c.descriptorCount = copy.count;
+    return c;
+}
+
+void CopyDescriptors(const Device&amp; device, VkDescriptorSet src, VkDescriptorSet dst, std::span&lt;const DescriptorCopy&gt; copies)
+{
+    std::vector&lt;VkCopyDescriptorSet&gt; made;
+    made.reserve(copies.size());
+    for (const DescriptorCopy&amp; copy : copies)
+        made.push_back(MakeDescriptorCopy(src, dst, copy));
+    vkUpdateDescriptorSets(device.Handle(), 0u, nullptr, static_cast&lt;uint32_t&gt;(made.size()), made.data());
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 12 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 32 · Push descriptors, dynamic offsets and descriptor copies
+
+  12 of 12 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A copy carries what one set says into another</span></li></ul><p>A copy carried set A's descriptor into set B, and <code>fill.comp</code> through B filled A's buffer.</p></div>
+<div class="step-next"><a href="#step-17">Next: Step 17 · Run the tests</a><button type="button" data-step="step-16">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-17" data-title="Step 17 · Run the tests">
+<h3><span class="num">Step 17</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson
+TestEngine.bat 32
+REM this lesson and every one before it
+TestEngine.bat 32 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Only the two dynamic buffer types take dynamic offsets</td><td>Step 10</td><td><code>IsDynamicBuffer</code></td></tr>
+<tr><td>A dynamic array binding takes one offset per element</td><td>Step 10</td><td><code>CountDynamicOffsets</code></td></tr>
+<tr><td>A stride is the size rounded up to the alignment</td><td>Step 10</td><td>the mask</td></tr>
+<tr><td>Dynamic offsets are checked for their number and their alignment</td><td>Step 11</td><td>00359, 01971, 01972</td></tr>
+<tr><td>Dynamic offsets go to the bindings in order of binding number</td><td>Step 11</td><td>sorted by number</td></tr>
+<tr><td>One set bound at two dynamic offsets fills two slices of one buffer</td><td>Step 12</td><td><code>BindDescriptorSet</code></td></tr>
+<tr><td>A push set layout&#x27;s rules are checked before Vulkan sees it</td><td>Step 13</td><td>the flag, 04590, 00280, 02208, 04591, 03003, 00281</td></tr>
+<tr><td>The push descriptor limit is read from the device</td><td>Step 13</td><td><code>MaxPushDescriptors</code></td></tr>
+<tr><td>Pushed descriptors reach the shader with no set at all</td><td>Step 14</td><td><code>PushDescriptors</code>, and the empty push</td></tr>
+<tr><td>A push on a device without the extension is refused, naming it</td><td>Step 14</td><td>the null pointer</td></tr>
+<tr><td>A copy&#x27;s rules are checked before Vulkan sees it</td><td>Step 15</td><td>00345, 12533, 00347, 12534, 00346, 00348, 02632, 02753, 00349, and FRG's own "a copy of no descriptors"</td></tr>
+<tr><td>A copy carries what one set says into another</td><td>Step 16</td><td><code>CopyDescriptors</code></td></tr>
+</table>
+<p><strong>Done when</strong> all 12 pass, and <code>TestEngine.bat 32 upto</code> passes too. Five need a GPU; on a machine without one they
+are skipped, and say so. Three of them watch the validation layer, where it is installed, and fail on any validation
+error.</p>
+<div class="box"><span class="box-title">At work</span><p>The price of one buffer for many objects: on a device whose offset alignment is 256, each slice wastes up to 255
+bytes.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-17">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Deeper: what the tests catch</summary><p><a href="renders/32/mutations.py"><code>renders/mutations.py</code></a> breaks the reference engine's Lesson 32 code one way at a time, 40 ways, and runs
+<code>TestEngine.bat 32</code> against each (its output is <a href="renders/32/mutations.out"><code>renders/mutations.out</code></a>). 33 are caught. The 7 that pass all 12 tests
+are the ones this page calls "checked only by reading it": the limit read without asking for the extension; the push
+set layout's total, and the copy's destination range, added up in 32 bits; an empty push refused without a log line;
+every push to set 0; the destination asked about only when the source is fine; one call per copy.</p>
+<p>Two of the 33 were caught only by a crash, which undefined behaviour does not promise: going on after the count
+message (Step 11), and a missing destination binding not reported, whose next line reads that binding's count through
+a null pointer.</p></details>
+<details><summary>Push descriptor templates</summary><p><code>vkCmdPushDescriptorSetWithTemplateKHR</code> pushes a whole set from a block of the program's own memory, by a template
+(<code>vkCreateDescriptorUpdateTemplate</code> with <code>VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_PUSH_DESCRIPTORS_KHR</code>) that says where in
+the block each binding's info is: no <code>VkWriteDescriptorSet</code> list is built per draw. It is the same idea as Lesson 31's
+update templates, for pushes. FRG does not use it.</p></details>
+<details><summary>Dynamic offsets and push constants</summary><p>Per-object data has reached a shader three ways so far: a slice of a buffer through a dynamic offset (this
+lesson), a push descriptor pointing at the slice, pushed again with another offset for the next draw (Step 5), and
+push constants, a few bytes recorded straight into the command buffer with <code>vkCmdPushConstants</code>. Push constants are the
+smallest and need no buffer at all, but hold <code>maxPushConstantsSize</code> bytes (128 on any device, 256 on every Vulkan 1.4
+device, Lesson 30, Step 6).</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="41-bindless-indexing.html">Lesson 41</a> hands out a bindless table's slots, and <a href="42-the-bindless-table.html">Lesson 42</a> builds the table: one set
+  with thousands of slots, written a slot at a time, which needs neither offsets nor pushes.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="31-descriptor-writes.html"><span class="arrow">←</span> 31. Engine: Descriptor writing and update</a>
+<a href="33-tangent-space.html" class="next">33. Tangent space and normal mapping <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

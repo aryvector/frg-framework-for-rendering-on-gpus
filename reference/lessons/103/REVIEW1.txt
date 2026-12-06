@@ -1,0 +1,119 @@
+REVIEW1 of Lesson 103 "Conservative rasterisation" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce byte for byte and the reference app passes, but the page miscounts the methods of
+Step 2, calls the 19 extra pixels "just past a corner" when they run up to 9 pixels past the spike's tip, calls a pixel
+0.72 of a pixel from a triangle "far away", cites stale evidence (variants.out older than expected.spec), skips Lesson
+104 in "Where this shows up next", and three plausible mistakes (touching counted, both ways, and the winding sign
+dropped) pass every check of RunApps.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course: make.out and coverage.txt identical to the bundle's (diff empty).
+- run_reference_apps.sh /home/you/gpud-course 103 105 107: all five stages passed; run.log of the app shows
+  "VK_EXT_conservative_rasterization: not offered by this device" (main.cpp:62).
+- vulkaninfo: the extension is not listed for llvmpipe (only extendedDynamicState3ConservativeRasterizationMode = false).
+- /tmp/work-0/rev103/geo.py and exact.py: the separating axis test re-done in Python (float values from triangles.bin
+  and exact decimal values), distances of every checked pixel and of every "edges only" extra to each triangle.
+- RunApps on the reference app with one change each (/tmp/work-0/revtools/appmut.py): `<` for `<=` in the edge test;
+  `<`/`>` in the box and the edge test; `s` dropped from the inward normal. All three: "7 of 7 passing. All five
+  stages passed".
+- verify_fixits.sh 102a and 103a: both "broken: not passing; fixed: PASS"; broken.txt and fixed.txt unchanged.
+- Spec sources 1.3.275: primsrast.adoc:541-542 ("a single sample in the center of each fragment"), limits.adoc:2312-2316
+  ("if any part of the pixel rectangle is covered"), primsrast.adoc:4251-4254 (overestimation includes edges/corners).
+- Figures rendered with playwright (/tmp/work-0/rev103/figs.png): legible, no text over drawings.
+- Read-only page checks: check_api_names, check_prose, check_diagrams, term_links: nothing flagged for 103.
+
+Findings
+
+1. E lesson.md:52-53 (Step 2). "covered four ways:" lists three (the clipping, the separating axis test, the
+   rasterizer), and the cited range, make.out 1-12, holds exactly those three. Fix: "three ways".
+
+2. E lesson.md:75 (Step 3) "19 pixels too many, every one just past a corner"; the same in diagrams.py mistakes()
+   caption ("Left: just past the corners") and in expected.spec's why of the (14, 11) check ("all just past the
+   triangles' corners"). Evidence (geo.py): of the 19, (0, 2) and (1, 2) are at the needle's tip; (3, 11), (14, 12) and
+   (6, 27) touch corners of the ordinary triangle; (10, 6), (11, 7), (12, 8), (13, 9), (13, 10), (14, 10), (14, 11),
+   (15, 11), (15, 12), (16, 12), (16, 13) run in a line up to 9.2 pixels past the spike's corner at (17, 14) (square
+   (10, 6) to (17, 14): 9.22), and (30, 29), (31, 29), (31, 30) lie past its other end. "Just" is false for most of them;
+   make.out line 16 itself names (10, 6). Fix: say where they are (past a corner, in the wedge between two edges'
+   lines, up to 9 pixels past the spike's corner) and measure the distances in make.out.
+   Also (exact.py): with the decimal coordinates 18.2 and 15.6 instead of their float values, (10, 6) and (13, 10) are
+   not taken (17 extras); the short edge's line passes exactly through pixel corners (11, 6), (14, 10), and float
+   rounding puts them a hair inside. Worth one sentence, since the count 19 depends on it.
+
+3. S lesson.md:76 "each edge has a corner inside it" and diagrams.py sat() note "some corner is inside each edge": an
+   edge has no inside; what is meant is that each edge's line has some corner of the square on its inner side. Fix the
+   wording in both.
+
+4. E lesson.md:90-91 (Step 4) "one far away", and expected.spec check "pixel 13 16 ... Far from every triangle, nothing
+   is covered ... Uncovered under every rule". Evidence (geo.py): square (13, 16) is 0.72 of a pixel from the ordinary
+   triangle's right edge (that edge is at x 12.19 at y 16); 3.61 from the spike. It is a pixel just outside an edge, a
+   better check than a far one, but not what the page and the check's title say. "Uncovered under every rule" is true
+   (make.out rules 1-6, coverage.txt). Fix the title, the why and Step 4's words: just outside the ordinary triangle's
+   right edge, 0.72 of a pixel from it.
+
+5. E lesson.md:91 "one just past the spike's tip" and expected.spec why of (14, 11) "just past the spike's tip at
+   (17, 14)". Evidence: square (14, 11) is 2.83 pixels from (17, 14), and 0.50 of a pixel from the ordinary triangle's
+   corner (14, 12.5). Fix: "in the wedge past the spike's corner at (17, 14), 2.8 pixels from it".
+
+6. S expected.spec check (11, 15) "A pixel well inside the ordinary triangle": the square is wholly inside, but its
+   corner (12, 16) is 0.17 of a pixel from the right edge. Fix: "inside", not "well inside".
+
+7. E apps/lesson103/expected.spec header: "Measured (Lesson 103, Step 3): 163 pixels". The 163 is Step 2 (lesson.md:62,
+   make.out 3-8). Fix: Step 2.
+
+8. G renders/variants.out (06:50:38) is older than apps/lesson103/expected.spec (06:52:55): the "triangle's edges only"
+   run in variants.out shows the old why of (14, 11) ("inside all three of the spike's edges' half-planes"), not the
+   current one. The page cites variants.out as evidence (lesson.md:95-96). Fix: rerun variants.py after the spec is
+   final.
+
+9. G No check catches three plausible mistakes (appmut runs above, each "7 of 7 passing ... All five stages passed"):
+   a. `dot(q - e0, inward) < 0.0` (a touch counted) - the lesson's own @why "`<=` and `>=`" (lesson.md:169);
+   b. the same plus `<`/`>` in the box test;
+   c. `s` dropped: all three triangles are wound the same way (cross products 16.2, 148.75 and 4.0, all positive), so
+      the @why "the sign of the area" (lesson.md:170) is never exercised; fixit 103a (Lesson 104's warm-up) is the
+      first place it shows.
+   Fix: add a pixel check that is only touched with the box overlapping, so that the edge test alone decides: (4, 18),
+   whose corner (5, 18) lies exactly on the ordinary triangle's left edge (from (6.5, 27): (-1.5, -9) . (15, -2.5) = 0,
+   exact in float) and which overlaps nothing (black in coverage.txt's clipping). A pixel touched only at a triangle's
+   corner, such as (14, 12), is rejected by the box already and would not catch (a). triangles.bin cannot be re-wound without
+   changing Lesson 104 (Test104ConservativeRasterization.cpp and renders/make.sh read it), so say plainly on the page
+   that RunApps cannot see a dropped `s`, measured, and that fixit 103a shows it; add both runs to variants.py and
+   Step 5's table.
+
+10. E lesson.md:186-188 (Step 9) "covers at least what this test covers, and may cover more by
+    primitiveOverestimationSize". Incomplete: the 1.3.275 specification (primsrast.adoc:4251-4254) generates fragments
+    when the primitive covers any portion of the pixel "including their edges or corners", which this test excludes on
+    purpose (`<=`); Lesson 104, Step 3 measured 5, 7 and 3 more pixels for that reason alone (104 lesson.md:83). Fix:
+    name both reasons.
+
+11. E lesson.md:198 "Where this shows up next" names only Lesson 105. The next lesson is 104, "Conservative
+    rasterisation, enabled", which measures Lesson 103's triangles and contrasts its area test (104 lesson.md:20, 36,
+    74, 83, 211); Lesson 107 copies this app (107 lesson.md:84, 116). Fix: name 104 first, with what it takes from
+    here, and 107.
+
+12. S answer/main.cpp:60 and reference_apps/lesson103/main.cpp: "(Lesson 6)" for the device's extension list. Lesson 06
+    designs DeviceDescription, and says "Lesson 10 fills the description from Vulkan" (06 lesson.md:52);
+    DescribePhysicalDevice is written in Lesson 10, Step 27 (10 lesson.md:786). The comment is shown on the page under
+    Compare with mine. Fix: "(Lessons 6 and 10)".
+
+13. S lesson.md:125-127 (Step 7, write 1): the copy of Lesson 58 also changes things the list does not name: Lesson 58's
+    "dispatching ..." log line goes, the --out option's text and default ("Where to write the coverage",
+    coverage.png), W and H become N, and the image's TRANSFER_DST usage goes with the clear (diff of the two reference
+    apps). Fix: name them, so "Compare with mine" holds no surprise.
+
+14. S lesson.md:159-161 (Step 8, write 3): "For each edge e0 to e1" does not say which three: a to b, b to c, c to a
+    (the answer's array p and (k + 1) % 3). Fix.
+
+15. S lesson.md:39-42 (Step 1): "the square's two, which is the triangle's bounding box" (number) and "No axis separates
+    them: they overlap." (reads as a fact about this case, not the rule). Fix: "which together are"; "When no axis
+    separates them, they overlap."
+
+16. S lesson.md:90-91 and the Step 5 table: "7 of 7" counts the seven pixel checks; the eighth check of expected.spec
+    (`requires OpImageWrite`) is stage 3's and is not in the count. A learner counting the checks named in Step 4 finds
+    eight. Fix: say which stage checks imageStore.
+
+17. S diagrams.py mistakes() docstring says "Step 4"; the figure is Step 3's (lesson.md:73). Not on the page. Fix the
+    docstring.
+
+Checked and found right (no finding): every number of Steps 2 and 3 against make.out; the 0.6-pixel needle; the spec
+quotes of Step 1; "not offered"; the Step 5 table against variants.out; the write lists against the answer; fixit
+102a (page, broken.txt, fix) and fixit 103a (Lesson 104's warm-up; 96 and 0 pixels, fixed 96 and 96). Test-process
+safety: not applicable (the app runs in its own process under RunApps' 300-second timeout).

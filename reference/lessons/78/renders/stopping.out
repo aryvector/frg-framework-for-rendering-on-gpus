@@ -1,0 +1,132 @@
+1. the device:
+    the validation layer: VK_LAYER_KHRONOS_validation, written for Vulkan 1.4.357
+    the GPU: llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.318
+    robustBufferAccess 1, robustImageAccess 1
+    robustBufferAccess2 1, robustImageAccess2 1, nullDescriptor 1
+    robustStorageBufferAccessSizeAlignment 1
+    robustUniformBufferAccessSizeAlignment 1
+    minStorageBufferOffsetAlignment 16
+32 words, 1 to 32, bound with a range of 16 bytes; 32 read, 99 written to word 20:
+2. no robustness:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 5 6 7 8; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+3. robustBufferAccess:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+4. robustBufferAccess and robustBufferAccess2:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+5. robustBufferAccess2 alone:
+    the layer: VUID-VkPhysicalDeviceRobustness2FeaturesKHR-robustBufferAccess2-04000, in vkCreateDevice
+    vkCreateDevice: -1000011001, no device
+6. no robustness, the range the whole buffer:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 5 6 7 8; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
+    length(): 32; word 20 after the write: 99
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+the same, the descriptors written with no buffer, VK_NULL_HANDLE:
+7. robustBufferAccess and robustBufferAccess2, nullDescriptor on:
+    words 0 to 3: 0 0 0 0; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 0; no buffer for the write to reach; word 20 read back after it: 0
+    the uvec4 of words 4 to 7, its range 6 words: 0 0 0 0
+    the layer: nothing
+8. robustBufferAccess and robustBufferAccess2, nullDescriptor off:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-vkCmdDispatch-None-08114, in vkCmdDispatch
+    words 0 to 3: 4008636142 4008636142 4008636142 4008636142; words 4 to 7: 4008636142 4008636142 4008636142 4008636142; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4008636142; no buffer for the write to reach; word 20 read back after it: 4008636142
+    the uvec4 of words 4 to 7, its range 6 words: 4008636142 4008636142 4008636142 4008636142
+    the layer's errors in all: 4
+        2 of them VUID-VkDescriptorBufferInfo-buffer-02998
+        2 of them VUID-vkCmdDispatch-None-08114
+a 4 by 4 image cleared to 1s, loaded at (1, 1), (4, 0) and (100, 100), R G B A:
+  RGBA8_UNORM, times 255:
+    9. no robustness:
+    (1, 1): 255 255 255 255; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+    10. robustImageAccess:
+    (1, 1): 255 255 255 255; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+    11. robustImageAccess and robustImageAccess2:
+    (1, 1): 255 255 255 255; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+    12. no image, robustImageAccess2 and nullDescriptor on:
+    (1, 1): 0 0 0 0; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+  R32_UINT:
+    9. no robustness:
+    (1, 1): 1 0 0 1; (4, 0): 0 0 0 1; (100, 100): 0 0 0 1
+    the layer: nothing
+    10. robustImageAccess:
+    (1, 1): 1 0 0 1; (4, 0): 0 0 0 1; (100, 100): 0 0 0 1
+    the layer: nothing
+    11. robustImageAccess and robustImageAccess2:
+    (1, 1): 1 0 0 1; (4, 0): 0 0 0 1; (100, 100): 0 0 0 1
+    the layer: nothing
+    12. no image, robustImageAccess2 and nullDescriptor on:
+    (1, 1): 0 0 0 0; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+descriptors written with no resource, the layer at vkUpdateDescriptorSets:
+13. nullDescriptor on:
+  a storage buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: nothing
+  a storage buffer, offset 16:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02999, in vkUpdateDescriptorSets
+  a storage buffer, range 64:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02999, in vkUpdateDescriptorSets
+  a uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: nothing
+  a dynamic uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: nothing
+  a sampled image:
+    the layer: nothing
+  a storage image:
+    the layer: nothing
+  a storage texel buffer:
+    the layer: nothing
+  a uniform texel buffer:
+    the layer: nothing
+  a combined image sampler, its sampler given:
+    the layer: nothing
+  an input attachment:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-07683, in vkUpdateDescriptorSets
+14. nullDescriptor off:
+  a storage buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+  a storage buffer, offset 16:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+  a storage buffer, range 64:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+  a uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+  a dynamic uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+  a sampled image:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02997, in vkUpdateDescriptorSets
+  a storage image:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02997, in vkUpdateDescriptorSets
+  a storage texel buffer:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02995, in vkUpdateDescriptorSets
+  a uniform texel buffer:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02995, in vkUpdateDescriptorSets
+  a combined image sampler, its sampler given:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02997, in vkUpdateDescriptorSets
+  an input attachment:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-07683, in vkUpdateDescriptorSets
+a write with no array of infos for its type:
+15. nullDescriptor off:
+  a storage buffer, descriptorCount 1, pBufferInfo null:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-00324, in vkUpdateDescriptorSets
+    vkUpdateDescriptorSets returned

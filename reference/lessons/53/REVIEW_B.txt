@@ -1,0 +1,76 @@
+REVIEW_B of Lesson 53 "Testing: checking results" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8-11 are complete, in order, true to the answer, the subject, the planted shaders and the measurements.
+Every exact value the judge needs is a rule (exposure not 1, 0.5 + slack, the ends 0/0/255, the computed bound, 0..255
+with different counts). The writer's arithmetic for exposure 1.5 checks out. One gap: Step 10 lets the learner choose
+the seed, and nothing says what bug 04 needs of the values (G1). The rest are small. 0 E, 1 G, 5 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/53 /home/you/gpud-course --out /tmp/work-0/rv/53.html
+  (built; Part 3 read as text, /tmp/work-0/rv/53.txt).
+- The names check (tools/check_api_names.py through the writer's wrapper, pointed at my build): 0 flagged.
+- A script over lesson.md: no pseudocode line is over 76 characters. grep: no @write, @why, frg/include/frg, `frg/X.hpp`
+  or include lists.
+- A diff against /tmp/work-0/backupB/53.lesson.md: nothing outside Part 3 changed. Every old fact is still on the
+  page (0.5 not 1; 8 ULP; 10^-13; 65536 and seed 53; mt19937 bits; count and the first; 0, 1e-30, 1e30, not 3e38; one
+  CHECK each; the bound and 5u; 256; the sizes; 0 to 255; different counts).
+- A small program, /tmp/work-0/rv/c/last.cpp (g++ -O1), run once: the values Values(256, 8, seed) makes for seeds
+  53 and 54, the bound of Step 10, and bug 04's error (last value / n):
+    seed 53 last 4.56369  bug04 err 0.0178 bound 6.44e-05 ratio 276.9;  v_last below 0.01648 escapes (prob 0.00206)
+    seed 54 last 0.970054 bug04 err 0.00379 bound 6.14e-05 ratio 61.8;  v_last below 0.01571 escapes (prob 0.00196)
+- Read: answer/MyTests.cpp; subject/ImageStats.hpp and .cpp and ImageStatsSpirv.hpp (GLSL); planted/PlantedSpirv.hpp
+  (the GLSL of each planted shader) and 01-07.cpp; judge.txt; renders/make.out and loose.txt; sim/summary.json and
+  step-8.txt.
+- Did not run TestEngine, JudgeTests or the simulator.
+
+Findings
+
+1. G. Step 10: the learner chooses the seed ("with a seed of their own (mine is 54)"). Nothing in the job, the idea or
+   the rules says what bug 04 needs of the values, and the idea explains only bug 03 (n - 1). Bug 04 leaves out the
+   last value (mean04.comp: `for (uint i = 0u; i + 1u < p.count; ++i)`), so its error is that value / n. It is caught
+   only when the last value is larger than n x bound, about 0.016 for 256 values from 0 to 8 (my run, above). The old
+   text fixed the seed at 54, where the margin is 62 times. With a free seed, about 1 seed in 500 makes a last value
+   under 0.016, and then bug 04 is NOT CAUGHT with a correct-looking test. The learner has no rule to see why.
+   Fix: add a rule. "The last value must not be near 0: a sum that leaves the last value out (bug 04) is off by that
+   value / n, which the bound sees only when the value is above about n x bound, 0.016 here. With seed 54 it is 0.97,
+   62 times that." Or fix the seed at 54 again. And name bug 04 in the idea next to bug 03.
+
+2. S. Step 8 @hint: "Two small functions above the tests ... will serve Steps 9 and 10 too: one that makes the values
+   from a seed, one that works out r." Only Values serves Step 10. ExactCode (r) serves neither Step 9 (exact codes
+   0, 0, 255) nor Step 10 (a mean). Fix: "one that makes the values from a seed, which Step 10 uses again, and one that
+   works out r".
+
+3. S. Step 8 @idea: "Step 3's figure is the window, 0.5 plus a sliver either side". The figure (diagrams.py nearest)
+   draws a window of exactly 0.5 either side of 100.7 and the "one code either way" band. It draws no sliver.
+   Fix: "Step 3's figure is the window, 0.5 either side; the check adds a sliver, the slack, to each side".
+
+4. S. Step 8 rule "slack = r × 8 × 2^-23, 8 ULP of r". One ULP of a float near r is between r x 2^-24 and r x 2^-23.
+   So r x 8 x 2^-23 is at least 8 ULP, and up to 16. The reason's conclusion holds (under a thousandth of a code:
+   255 x 8 x 2^-23 = 2.4e-4). Fix: "at least 8 ULP of r (r × 2^-23 is one ULP or more)".
+
+5. S. Step 9: the rule "the codes came back, or the test stops (REQUIRE_MESSAGE)" checks that there is a result, but
+   not that there are three codes. The test then reads codes[0..2]. Step 8 has the rule "as many as values, or the
+   test stops", with the reason "a short answer would be read past its end"; Step 9 needs the same, for the same
+   reason. It does not matter to the judge, because the subject always returns one code per value, and the answer does
+   not check it either. Fix: add "and there are three" to the rule, or say that Step 8's size check is left out here,
+   and why.
+
+6. S. Step 10, rule "the exact mean, and the sum of the sizes, in double | the same reason as Step 8's r: the
+   reference's own rounding is far below what is checked". Here it is better than that, and the learner can be told:
+   every value is k x 2^-21 with k < 2^24, so the sum of 256 of them needs at most 32 bits. A double holds it exactly,
+   and dividing by 256 is exact too. The reference mean has no rounding at all. Optional; it is worth a clause.
+
+Checked and found true:
+- Bug 02 at exposure 1: x = v x 1 is v exactly, and curve x 1 is the curve exactly, so the codes are identical. At 1.5
+  the judge catches it (sim/step-8.txt).
+- Bug 01: truncation fails |code - r| <= 0.5 + slack for any r with a fraction of 0.5 + slack or more; 65536 values
+  give many.
+- Bug 07 (curve capped at 254.4/255): values in [0, 8) at 1.5 reach r < 235.4, so Step 8 cannot see it, and 1e30 at
+  exposure 1 expects 255.
+- 3e38 is past 2^126 (8.5e37); 1e30 is about 2^99.7.
+- make.out lines 6, 7 and 10 are 0, 0 and 255; line 2 says no tie.
+- The bound formula, 5u for 2.5 ULP, and the factor 1 + 1.5e-5 (1/(1 - 255 x 2^-24) = 1 + 1.52e-5).
+- "250 times" (1.55e-5 against 3.91e-3); 4096 values: equal.
+- Bugs 05 (i + 1 >= count) and 06 (min(code, 254)) as described.
+- The hint's signatures: span<const float>, Result<std::vector<uint8_t>>, Result<float>, span<const uint8_t>,
+  Result<std::array<uint32_t, 256>>; 0x1p-24f.

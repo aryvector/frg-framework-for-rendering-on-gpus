@@ -1,0 +1,120 @@
+REVIEW1 of Lesson 89 "The meshlet pipeline builder" (independent reviewer, 7 November 2026)
+
+SUMMARY: the measurements and VUIDs check out, but the lesson's own fixit 89a no longer passes with the reference
+engine (its fixed version fails), SplitGroupCount divides by zero for counts near 2^32, three claims rest on output the
+page does not show (LocalSize for 1.2, the task limits being the mesh limits, where the GPU crashed), and two plausible
+learner mistakes stop or hang the whole test run instead of failing one test.
+
+What I ran
+- Read lesson.md, the built page, MeshPipeline.hpp, Test89MeshPipeline.cpp, Test89Spirv.hpp, answer/src/MeshPipeline.cpp,
+  renders/{measure89.cpp,make.sh,make.out,words.out,mutations.py,mutations.out}, sim/*, diagrams.py, fixits 88a and 89a.
+- Every VUID on the page and in make.out against /usr/share/vulkan/registry/validusage.json (02095, 02096, 07987,
+  01795, 01796, 06434 with its quoted words, 07322 to 07329, 06480, 08743); spec 1.3.275 sources for pVertexInputState
+  ("It is ignored if the pipeline includes a mesh shader stage"), maxMeshOutputMemorySize and its formula
+  (VK_NV_mesh_shader/mesh.adoc 170-195), and the limits table (maxMeshWorkGroupCount minimum 65535).
+- vulkaninfo: lavapipe's task limits, mesh limits and features (taskShader = meshShader = true; maxMeshOutputComponents 128).
+- gdb on case 6 of measure89.cpp alone (scratch /tmp/work-0/rev89/c6): SIGSEGV in libvulkan_lvp.so, called from the
+  validation layer, called from vkCreateGraphicsPipelines (measure89.cpp:367).
+- gdb on case 11 alone (c11): 06434 is reported from inside vkCreateGraphicsPipelines.
+- SplitGroupCount of the answer on counts near 2^32 (scratch ov.cpp): 4294901761 and 4294967295 -> Floating point exception.
+- ONLY='split: no-limits guard' mutations.py with the run's log kept: the run printed "CRASHED ... SIGFPE", "8 of 16
+  passing. 7 not run: the run stopped at the crash", and the runner's advice that a crash means memory was overwritten.
+- verify_fixits.sh 88a: ok. verify_fixits.sh 89a: FAILED, "broken exit 1 (want 1), fixed exit 1 (want 0)" (broken.txt and
+  fixed.txt restored afterwards to the bundle's copies).
+- The page's figures rendered with playwright and looked at (route, pipelines, launch).
+
+Findings
+
+1. E  fixit/89a-meshlets-go-missing/main.cpp:16-17 (Lesson 89's own fixit, Lesson 90's warm-up)
+   main.cpp sets only limits.maxMeshWorkGroupCount[0] = 1000; the y limit and the total stay 0, and SplitGroupCount (Step 9,
+   item 5) returns {0, 0, 0} for 3 rows past a y limit of 0. The fixit can never pass: verify_fixits.sh 89a printed
+   "FAILED 89a broken exit 1 (want 1), fixed exit 1 (want 0)", and the fixed run printed "the launch for 2500 meshlets:
+   0 x 0 x 0 groups ... FAIL: 2500 of 2500 meshlets never drawn". The bundle's broken.txt (834 x 3) is from an older engine.
+   Fix: main.cpp sets the y limit and the total too (a GPU whose x limit is 1000); rerun verify_fixits.sh 89a.
+
+2. E  fixits/89a/page.md @output and @hint2
+   "Hundreds of groups exit ..., and as many meshlets are never drawn": broken.txt says 334 groups exited and 332 meshlets
+   never drawn, not as many. @hint2 names only meshlets 834 to 999 as skipped; 1834 to 1999 are skipped too (332 = 166 x 2).
+   Fix: say 334 and 332, and name both gaps.
+
+3. E  answer/src/MeshPipeline.cpp:78-79, refimpl.cpp Lesson 89 (SplitGroupCount)
+   rows = (groups + count[0] - 1u) / count[0] wraps in 32 bits. With count[0] = 65536 and groups >= 4294901761, rows is 0
+   and the next line divides by it: the run printed "Floating point exception" for 4294901761 and 4294967295. The header
+   promises {0, 0, 0} when one launch cannot hold the count, and the function is noexcept. columns can wrap the same way.
+   Fix: rows and columns in 64 bits; a test that 0xFFFFFFFF groups give {0, 0, 0}; a mutation for the 32-bit form.
+
+4. G  renders/make.out:41-42, lesson.md:82-83, MeshPipeline.hpp:110-111, Test89MeshPipeline.cpp:53-54
+   The page says "for 1.2, with LocalSize"; the header says glslang writes LocalSizeId "for a mesh or task shader" for 1.3
+   and LocalSize for 1.2; the test file says OpExecutionMode (16) with LocalSize (17). make.out only says "1.2:
+   LocalSizeId no", and only a mesh shader was compiled. Fix: measure prints the mode each compile declared, for a mesh
+   and a task shader, 1.3 and 1.2.
+
+5. G  lesson.md:69, 149 ("the course's GPU crashed"); renders/make.out:28
+   make.out shows only "the process was killed by signal 11". gdb shows the fault is in lavapipe (libvulkan_lvp.so), inside
+   vkCreateGraphicsPipelines, called through the layer; the page cannot show that from its evidence. Fix: the measure says
+   in which call and in which library the process died (a SIGSEGV handler with dladdr in the child), and the page quotes it.
+
+6. G  lesson.md:85-88, renders/make.out:52-54
+   "Outputs of over 128 KB a workgroup were drawn, and the layer said nothing ... the specification counts that memory by
+   a formula of its own, which this layer did not check here". The formula (mesh.adoc 191-193) gives at least
+   132 scalars x 4 bytes x 256 vertices = 135168 bytes for this shader (gl_Position 4, vMeshlet one location 4, 31 vec4s
+   124), four times maxMeshOutputMemorySize 32768, and validusage.json has the rule:
+   VUID-RuntimeSpirv-maxMeshOutputMemorySize-08756. The shader also writes 132 output components per vertex where lavapipe
+   allows 128 (maxMeshOutputComponents). The page leaves the learner unable to tell whether the shader was over by the
+   specification's own count. Fix: the measure prints the formula's bytes and the component count; the page says the
+   shader broke 08756 by the formula and the layer did not report it.
+
+7. G  lesson.md:226-229 (the two missed mutations)
+   "The two missed cannot be seen on the course's GPU, whose mesh and task limits and features are the same": make.out
+   prints only the mesh limits and no features. vulkaninfo agrees with the claim, but the page's evidence does not show it.
+   Fix: case 1 prints the task limits and both features too; renumber @terminal ranges.
+
+8. G  lesson.md:191 (Step 10 why: "the layer said it only at the pipeline")
+   make.out:44 shows 06434 but not at which call. gdb shows vkCreateGraphicsPipelines. Fix: the measure marks the shader
+   modules made before the pipeline, so the output shows the layer silent at vkCreateShaderModule and speaking at the
+   pipeline.
+
+9. G  Test89MeshPipeline.cpp:200-213 (test "nothing")
+   The boundaries are untested: rows equal to the y limit, and columns times rows equal to the total. "rows >= count[1]" or
+   "> total" written as ">= total" pass every test (no test has rows == count[1] or a product equal to the total).
+   Fix: CHECKs at both boundaries; two mutations in mutations.py.
+
+10. G Test89MeshPipeline.cpp:227-234 (test "malformed")
+   The words >= 3 guard before reading spirv[i + 2] is untested: a stream ending in a two-word OpExecutionModeId lets a
+   learner's code read past the instruction (or past the array). Fix: CHECK_FALSE(NeedsMaintenance4(Module({Op(2u, 331u),
+   1u, 38u}))): the 38 is the next instruction's first word, which the reference reads as malformed; a mutation.
+
+11. G Test process safety (Test89MeshPipeline.cpp:211, 231)
+   (a) A learner who leaves out the count[0] == 0 guard divides by 0 in "Zero groups, ... give nothing": the whole run
+   stops (mutation run: "8 of 16 passing. 7 not run: the run stopped at the crash"), and the runner's advice says memory
+   was overwritten, which a SIGFPE is not. (b) A learner who leaves out the words == 0 stop loops for ever in "A malformed
+   stream ...": the whole run hangs. Fix: (b) the malformed calls run on a detached thread with a 10-second wait, as
+   Test81Queries.cpp:427-430 does; (a) the MeshLimits{} case in a test of its own, last in the file, its message and the
+   page's Step 9 saying that a crash there is a division by 0. The runner's crash advice (TestMain, shared) is for the owner.
+
+12. S lesson.md:173 (Step 9 why: "16 rows of 65535 would be 48559 too many")
+   The course's GPU's limit is 65536 (Step 2, make.out:5); 65535 is the test's (Small(65535u)) and Vulkan's minimum
+   (limits.adoc 5190), and the page never says so. A learner redoing the sum with 65536 gets 48575. Fix: say "with an x
+   limit of 65535, the least Vulkan allows, as the test uses".
+
+13. S lesson.md:68 "A vertex stage beside the mesh shader was reported five times, 02095 first"
+   The five are five different VUIDs (make.out:18-25), not 02095 five times. Fix: "five errors, 02095 first".
+
+14. S lesson.md:85 "the compiler refused it, its own limit 256"
+   The compiler's words (make.out:51) give no number and say "must be less than"; 256 itself compiled (case 14). Fix: say
+   that case 14's 256 compiled, so the compiler's limit is 256, "less than" notwithstanding.
+
+15. S diagrams.py:27 (figure pipelines)
+   Title "what runs before the rasterizer" over two rows that also show the rasterizer and the fragment shader. Fix: "the
+   stages of a classic pipeline and of a mesh pipeline".
+
+16. S diagrams.py:59 (figure launch) "columns, 5 over 2, 3": 5 over 2 is 2.5; "rounded up" is missing.
+
+17. S Test89MeshPipeline.cpp:113 and MeshPipeline.hpp:72 ("a depth-only pass needs no fragment shader")
+   True of Vulkan, but the engine's GraphicsPipelineBuilder (Lesson 21, Step 5, lesson.md:141) still asks for a fragment stage, as
+   "every pipeline this course builds writes colour". A learner can take the test's words as the builder's. Fix: one
+   sentence on the page (Step 8) that ValidateMeshStages states Vulkan's rule and the builder of Lesson 21 still asks for a
+   fragment stage.
+
+18. S lesson.md:49 "each a [[quad]] in its own cell": the measured quads are inset by 0.1 on every side (measure89.cpp
+   279-280), which is why each is 572 pixels and not a cell's 1024. Fix: "inset in its own cell".

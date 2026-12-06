@@ -1,0 +1,74 @@
+REVIEW1 of Lesson 148 "Temporal and spatial reuse" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce exactly and every number matches make.out / variants.out; fixits 147a (warm-up)
+and 148a (its own) verify. But the reason the figure gives for two result parts is not true of this shader, the
+lesson's own fixit bug (last frame's part read from the one being written) is never measured in the app although a
+hint claims its symptom, the history cap is described where it never binds, and several spec hints print on failures
+they do not describe. 11 findings: 2 E, 5 G, 4 S.
+
+What I ran
+- renders/make.sh (copied to /tmp/work-0/rev148/mk): make.out identical to the kept one, no line over 86, words.out
+  empty.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 148a: ok (147a checked under Lesson 147: ok).
+- Every number of Steps 3 to 5 against make.out 1-38 and variants.out: all match. 0.1679 / 0.0938 = 1.79;
+  0.2617 / 0.2586 = +1.2%; standard error of a six-render average = spread / sqrt(6) = 0.0006 to 0.0011.
+- Lessons looked up: 145 (test "Another pixel's reservoir is weighed by this pixel's target" exists in
+  Test145Reservoir.cpp:127; GpuReservoir 16 bytes, Reservoir.hpp:74-81), 146 (8 or 32 candidates; app), 147, 149
+  (reservoir validation; its outcome does check Lesson 148's renderer).
+- answer/main.cpp against 146's answer; answer/shader.comp read line by line (pass 0 / pass 1 reads and writes).
+- Reservoir counts per band followed through the shader by hand.
+- Figures screenshotted from the built page (/tmp/work-0/rev148/fig*.png).
+
+Findings
+
+1. E diagrams.py frame() caption: "The two result parts take turns: a frame reads one while it writes the other, so no
+   pixel overwrites what a neighbour or the next frame still needs." In this shader a pixel reads only its own last
+   result (res.r[previous + index]) in pass 0 and writes only its own (res.r[current + index]) in pass 1; neighbours
+   read part 0 only. With the barrier between passes, one result part would give the same frames. The why at
+   lesson.md:134 and README item 2 present the two parts as needed. Fix: measure the single-part variant (previous =
+   current = part 1) and say truthfully what the two parts are for (here not needed; needed once the history is
+   reprojected, Lesson 147, and a pixel reads another pixel's last result).
+
+2. G apps/lesson148/expected.spec, "Last frame helps more" hint: "last frame's reservoir is not being read; check which
+   buffer is last frame's". The mistake behind it (previous computed like current, exactly fixit 148a's bug) is not
+   among the variants; its symptom ("As noisy as band A") is unmeasured. With that bug frame f reads frame f - 2's
+   result: probably still much less noisy than band A, possibly passing. Fix: add the variant, record it, and correct
+   the hint and the page.
+
+3. G lesson.md:152-154, 159 (the barriers). No variant leaves a barrier out; on lavapipe dispatches very likely
+   serialise, so the mistake passes. And the dst mask includes SHADER_STORAGE_WRITE: the why does not say why (pass 0
+   of the next frame overwrites part 0 that this frame wrote, and every pass 1 rewrites the frame image: write after
+   write). Fix: measure the no-barrier variant and say what this GPU does; give the reason for the WRITE bit.
+
+4. E lesson.md:160 why "8 frames | Step 5: one frame, and bands C and D had nothing to reuse". Band D still reuses its
+   neighbours in one frame (its spread 0.1466 is B's 0.1462, variants.out 248). Fix: "nothing from last frame to
+   reuse".
+
+5. G lesson.md:48-49 "Its count is capped at 20 frames' worth, 160". In band C the count after 8 frames is 8 + 7 x 8 =
+   64 at most: the cap never binds. In band D it binds (frame 0 ends with up to 8 + 3 x 8 = 32, frame 1 with up to
+   160, frame 2 with up to 4 x 168 = 672, read back capped to 160 from frame 3). "20 frames' worth" is band C's rate, not
+   D's. No variant shows what the cap does. Fix: say where it binds; measure the cap removed.
+
+6. S lesson.md:70-71 "is not exactly unbiased in general; in this scene its bias is too small to measure". This reads
+   as if a bias exists here. The count-weighted combine is biased where a neighbour's target is zero for samples this
+   pixel's is not (different supports); here every light (y 1.2 to 2.5) is above every shading point (y 0 or 0.55,
+   facing up), so every target is positive for every light and the weights M_i / sum M sum to 1: there is nothing for
+   the bias to come from. Fix: say so, and keep the measured agreement as the evidence.
+
+7. G apps/lesson148/expected.spec hints printed on failures they do not describe (variants.out): "Both together" hint
+   is only about 0.30 / no shadow ray, printed for D 0.8584 (count not summed, line 38-45) and 0.7635 (p_hat missing);
+   "Last frame helps more" hint "As noisy as band A" printed when the spread is 0.3565, twice band A's (line 54-61).
+   Fix: hints that cover each measured failure (too bright / too noisy).
+
+8. S diagrams.py frame(): the three parts are not connected to the passes that read and write them (pass 0 reads last
+   frame's part, pass 1 reads part 0 at the neighbours). Fix: arrows.
+
+9. S lesson.md:151 "PlanPathTracer({256, 128}, 1, 1, local) for its groups". Lesson 146's call was ({W, H}, 4, 1);
+   the change of the samples argument does not change the groups, and the answer drops 146's "rays at most" log line
+   without saying so. Fix: say that only its groups are used, the samples 1 now matching the one ray a pass, and that
+   the log line is dropped.
+
+10. S diagrams.py reuse(): "D, both: neighbours' and last frame's: more still". The shader gives exact figures (up to
+   32, 160, 672 by frames 0, 1, 2). Fix: give them (see finding 5).
+
+11. S lesson.md:134 why "`previous`, `current` | frame f writes part 1 + f % 2 and reads the other: Step 1." After
+   finding 1, this needs the true reason too.

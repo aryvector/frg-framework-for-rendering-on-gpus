@@ -1,0 +1,92 @@
+REVIEW_B of Lesson 59 "Multi-queue submission" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds clean; the rules cover what the 28 tests new in Part 3 compare, every VUID and quotation checks out, the
+four new figures are in words and render, and the pseudocode follows the answer. One error (Step 13 claims a log and a
+test that do not exist), three gaps (paths no test exercises without "checked only by reading it"; Step 16's rules cite
+GPU tests that only pass at Step 18 with no @checks note; TimelineSemaphore::Handle has no rule), and suggestions. The
+Part 2 terminal and the "Compare with mine" labels of Steps 12 and 13 still show the old src/X.cpp paths (sim/ is from
+8 November).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/59 /home/you/gpud-course --out
+  /tmp/work-0/rv515559/59.html: built, no faults; identical (cmp) to the course's lessons/59-multi-queue-submission.html.
+- Read the page's text top to bottom; screenshots of two_pass, type_chain, transitions, engine_buffer and signal_flow
+  (playwright): legible, no code in the boxes.
+- Read lesson.md, B_NOTES.txt, the backup's old Part 3 (@write and @why, row by row), the answer (Devices/Queues.cpp,
+  Commands/Command.cpp, Sync/Sync.cpp including the "before 13" blocks), Queues.hpp, Command.hpp (the comment above
+  IsLegalTransition), Sync.hpp (the Signal comment, the TimelineSemaphore device_ comment, SubmitBuilder's AddWait
+  comment), Core/Result.hpp (FRG_CHECK), Core/Log.hpp (FRG_LOG_CATEGORY_FILE), frg/tests/Test59Lifecycle.cpp (all 31
+  bodies), Test15Buffer.cpp and Test36Swapchain.cpp (for Step 13's claim), refimpl.cpp Queue::Submit, Lesson 36's
+  answer Semaphore::Create, sim/summary.json (new tests per step), sim/step-0.txt, renders/mutations.out.
+- sim/chunks.json against the answer's //@@ blocks: identical for Steps 11 to 18.
+- validusage.json: VkSemaphoreSignalInfo-value-03258 and -03259, VkSemaphoreWaitInfo-pSemaphores-03256,
+  vkDestroySemaphore-device-parameter and -semaphore-parameter, vkBeginCommandBuffer-commandBuffer-00049 and -00050,
+  vkResetCommandBuffer-commandBuffer-00046, vkQueueSubmit2-commandBuffer-03874, -fence-04894, -semaphore-03873,
+  VkSemaphoreTypeCreateInfo-timelineSemaphore-03252: all exist and say what the page says.
+- Cross-references: Lesson 06 Step 14 (AppendExtensionStruct, LinkExtensionStructs), Lesson 11 Step 6 (storage the
+  caller owns), Lesson 15 Step 12 (fence wait, with a figure), Lesson 15 line 334 and Lesson 36 line 571 (both promise
+  Lesson 59 moves the create-infos), Lesson 05 (FRG_ASSERT stops the program; a handler returns): as stated.
+- Counted renders/mutations.out: 40 mutations, all CAUGHT, matching "Each of 40 small changes".
+- grep of lesson.md: no @write, @why, old paths or include list; parts in order in every build step.
+- sim/ times (unchanged from start to end of the review): step-0.txt 2026-11-08 07:31:22 UTC, chunks.json 07:27:33,
+  summary.json 07:32:39.
+
+Findings
+
+1. E · Step 13, rules, last row: "everything else in the four stays as Lessons 15 and 36 wrote it | a failed call is
+   still logged and returned as VulkanCallFailed naming it, the object still named from its description: those lessons'
+   tests check it." Two things are false. (a) AllocateBuffers, one of the four, does not log: it uses FRG_CHECK
+   (answer Command.cpp; Result.hpp:266-275 returns the error and logs nothing). (b) No test of Lesson 15 or 36 makes
+   vkCreateCommandPool, vkAllocateCommandBuffers, vkCreateFence or vkCreateSemaphore fail, or reads the name of a pool, a
+   fence or a semaphore: Test15Buffer.cpp checks a buffer's name only; Test36Swapchain.cpp:596 sets a semaphore's name
+   and reads Handle() and IsTimeline() only. Fix: "a failed call is still returned as VulkanCallFailed naming it, and
+   logged where Lessons 15 and 36 logged it (the three Create functions; AllocateBuffers returns FRG_CHECK's error); the
+   object is still named from its description. No test makes these calls fail or reads those names: checked only by
+   reading it."
+
+2. G · Paths no test exercises, without "checked only by reading it" (the brief asks it in the rule, and in B_NOTES):
+   - Step 17, "Signal reads Value first, and returns its error if the read fails": the read fails only after a lost
+     device; no test does that (mutations.out has "signal not checked" and "signal of the same value", not this).
+   - Step 17, "the deleter calls vkDestroySemaphore only when it has both a device and a handle": no test destroys a
+     default-made or moved-from TimelineSemaphore; no mutation.
+   - Step 12, "typeStorage is reset ... Reset first, no field of the caller's structure is left as it was": the test
+     passes a zeroed structure, so a version that does not reset passes; no mutation.
+   Fix: add "checked only by reading it" to each, and list them in B_NOTES.txt for the maintainer.
+
+3. G · Step 16: seven of its ten rules cite the GPU tests (the handle and Initial; Begin and Reset refused while
+   pending; Begin refused while recording and on an invalid buffer; the default usage; End refused on a buffer never
+   begun; Reset then Begin and End; Invalid after a one-time buffer, Executable after two runs), but both GPU tests of CommandBuffer start passing at Step 18 (sim/summary.json: "A command buffer's
+   state follows its life ..." and "A buffer begun without ONE_TIME_SUBMIT ..." are new at 18). Only the @seen note, at
+   the end of the step, says they wait. The brief: when two notes could read as contradicting, say both in one; and a
+   learner reading the rules expects those tests now. Fix: an @checks note: "Only the asserts test passes here. The two
+   GPU tests these rules quote need a timeline (Step 17) and SubmitBuilder (Step 18), and pass at Step 18."
+
+4. G · Step 17: TimelineSemaphore::Handle (in the signature) has no rule; it appears only in the pseudocode ("Handle =
+   the handle"). Every GPU test of Steps 17 and 18 passes timeline->Handle() to SubmitBuilder or to vkSignalSemaphore.
+   The brief: every accessor a test reads gets a rule. Fix: "Handle returns the semaphore's handle | the GPU tests hand it
+   to SubmitBuilder's AddWait and AddSignal."
+
+5. S · Step 14, rules, first row, reason: "RESET_COMMAND_BUFFER is on by default (Step 6 needs it for every reset)".
+   Old text, but not exact: Step 6 measured that a reset of one buffer without the flag draws 00046
+   (vkResetCommandBuffer) and an implicit reset by Begin draws 00050; a pool's own reset, vkResetCommandPool, which Step 4
+   names, needs no flag. Fix: "(Step 6: resetting one buffer, as CommandBuffer::Reset does, needs it: 00046)".
+
+6. S · Step 18 vs the header: Sync.hpp's comment on AddWait says the second wait is "refused (FRG_ASSERT)", the rule
+   says AssertionFailed("wait once per semaphore", ...). Both pass the test, which counts asserts only; a learner who
+   reads the header may wonder which is meant. One clause in the hint ("FRG_ASSERT calls AssertionFailed; here there is no
+   condition to test, so call AssertionFailed yourself") removes the doubt.
+
+7. S · Step 12, rules, timeline row: "Reset first, no field of the caller's structure is left as it was." is missing a
+   word: "Reset first, so that no field ...". Step 12, The job: "the semaphore's create-info also fills the
+   VkSemaphoreTypeCreateInfo it is handed": the function fills it, not the create-info; "MakeSemaphoreCreateInfo also
+   fills ...".
+
+8. S · Step 15, rules, Recording row: "no Executable to Recording: Step 4: that begin resets ..." has two colons in a
+   row and reads as a list. "There is no Executable to Recording, because (Step 4) that begin resets ...". Same shape in
+   the Executable row ("Pending to Executable: Step 4: ...").
+
+9. S · Part 2 and Steps 12 and 13: the terminal (sim/step-0.txt lines 68-118) groups the 42 functions under
+   src/Command.cpp, src/Queues.cpp and src/Sync.cpp, while the table above and "each named with the file it goes in" give
+   frg/src/Commands/Command.cpp, frg/src/Devices/Queues.cpp and frg/src/Sync/Sync.cpp; and "Compare with mine" of
+   Steps 12 and 13 labels its two files src/Command.cpp and src/Sync.cpp (sim/chunks.json). Cause: sim/ predates the
+   module layout (step-0.txt 2026-11-08 07:31:22 UTC, chunks.json 07:27:33); not regenerated during this review.

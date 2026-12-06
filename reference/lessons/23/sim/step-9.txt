@@ -1,0 +1,161 @@
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+building with cl...
+
+Lesson 23 · Lines, points and polygon mode
+
+  ok        The device builder records Vulkan 1.0's three features for lines and points
+  FAILED   A device with fillModeNonSolid draws a triangle's edges, with no validation error
+           pipeline
+             got: an error: vkCreateGraphicsPipelines
+             Build failed: vkCreateGraphicsPipelines
+
+           Why this matters
+             Polygon mode LINE needs fillModeNonSolid enabled on the device. A
+             GPU may draw the edges without it, but the validation layer
+             reports
+             VUID-VkPipelineRasterizationStateCreateInfo-polygonMode-01507: the
+             feature must really reach vkCreateDevice.
+
+           Hint
+             Device::Create: a VkPhysicalDeviceFeatures2 in the engine's chain,
+             with fillModeNonSolid set from desc.features.
+  FAILED   Polygon mode POINT draws a triangle's corners only
+           pipeline
+             got: an error: vkCreateGraphicsPipelines
+             Build failed: vkCreateGraphicsPipelines
+
+           Why this matters
+             A triangle is assembled, clipped and culled as usual, and only
+             then drawn as its three vertices.
+
+           Hint
+             SetPolygonMode(PolygonMode::Point), on a device with
+             fillModeNonSolid.
+  FAILED   A VkPhysicalDeviceFeatures2 of yours is merged with the engine's, not chained twice
+           canvas->gpu.device.EnabledFeatures().wideLines
+             got: false
+             wideLines, asked for in your structure, is not reported as enabled
+           canvas->gpu.device.EnabledFeatures().fillModeNonSolid
+             got: false
+
+           Why this matters
+             Vulkan allows one VkPhysicalDeviceFeatures2 in the chain
+             (VUID-VkDeviceCreateInfo-sType-unique). With yours and the
+             engine's both chained, the device is invalid; merged, both
+             requests are kept. Yours alone, with no setter asking for
+             anything, must still reach the device.
+
+           Hint
+             A case for VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 in
+             Create's switch: Merge it into the engine's, as Lesson 10 merges
+             the 1.1, 1.2 and 1.3 structures; and EnabledFeatures reports what
+             was merged. The engine's structure is chained when a setter asked
+             for a feature or when one of yours was merged into it: a
+             validation error for polygon mode LINE means yours was merged and
+             then never chained.
+  FAILED   A feature structure of yours with more structures on its pNext is refused, not half used
+           !device
+             got: false
+             the device was created: the structure on your
+             VkPhysicalDeviceFeatures2's pNext was dropped
+
+           Why this matters
+             The engine merges your VkPhysicalDeviceFeatures2 into its own, so
+             whatever hangs off its pNext would never reach the device, with no
+             error: a feature you asked for, silently off.
+
+           Hint
+             Before the switch: a merged type (VkPhysicalDeviceFeatures2, or
+             Vulkan 1.1, 1.2 or 1.3 features) whose pNext is not null is
+             InvalidArgument, saying to give each structure to
+             AddExtensionStruct.
+  FAILED   A Vulkan 1.0 feature the GPU lacks is refused by name, also through your own structure
+           byName
+             got: false
+             the error is VulkanCallFailed: vkCreateDevice
+
+           Why this matters
+             vkCreateDevice refuses a feature the GPU lacks with
+             VK_ERROR_FEATURE_NOT_PRESENT, which does not say which. The engine
+             names it first.
+
+           Hint
+             Merge adds 'feature K of Vulkan 1.0 (0 is robustBufferAccess)' for
+             each field asked for that the GPU lacks.
+  waiting   MissingDeviceFeatures names each feature a description needs and the device lacks
+            for MissingDeviceFeatures(GraphicsPipelineDesc const&, DeviceFeatures const&), in src/Pipelines/GraphicsPipelineBuilder.cpp
+  FAILED   Build refuses a pipeline the device cannot draw, before Vulkan sees it
+           named
+             got: false
+             the error is VulkanCallFailed: vkCreateGraphicsPipelines
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkCreateGraphicsPipelines():
+             pCreateInfos[0].pRasterizationState->polygonMode is
+             VK_POLYGON_MODE_LINE, but fillModeNonSolid feature is not
+             enabled.
+The Vulkan spec states: If the fillModeNonSolid feature
+             is not enabled, polygonMode must be VK_POLYGON_MODE_FILL or
+             VK_POLYGON_MODE_FILL_RECTANGLE_NV
+             (https://docs.vulkan.org/spec/latest/chapters/primsrast.html#VUID-
+             VkPipelineRasterizationStateCreateInfo-polygonMode-01507)
+
+           Why this matters
+             Polygon mode LINE on a device without fillModeNonSolid is invalid
+             Vulkan: a GPU may draw it anyway, another may not. Refused by
+             Build, it fails the same way on every machine, with the setter
+             that fixes it in the message.
+
+           Hint
+             In Build, after Validate: MissingDeviceFeatures(desc_,
+             device.EnabledFeatures()); anything in it is FeatureUnsupported,
+             every message in the one error.
+  waiting   A sample inside a point's square is covered, one outside is not, and one on its edge is the GPU's choice
+            for PointCovers(float, float, float, float, float), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   gl_PointCoord runs from 0 to 1 across a point, left to right and top to bottom
+            for PointCoord(float, float, float, float, float), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   Points of size 1, 3, 4 and 5 cover the pixels PointCovers says
+            for PointCovers(float, float, float, float, float), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   Each pixel of a point gets the gl_PointCoord PointCoord says
+            for PointCoord(float, float, float, float, float), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   A Bresenham line has one pixel a column and leaves its last pixel out
+            for BresenhamLine(Pixel, Pixel), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   A line passing exactly between two pixels goes the way the specification's tie rule says
+            for BresenhamLine(Pixel, Pixel), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   BresenhamLine makes the diamond-exit rule's pixels for every line in an 8 by 8 grid
+            for BresenhamLine(Pixel, Pixel), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   Two lines joined end to end share no pixel
+            for BresenhamLine(Pixel, Pixel), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   CheckBresenhamLine accepts the rule's own line, and one that differs from it at a tie
+            for BresenhamLine(Pixel, Pixel), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   CheckBresenhamLine names each limit a line breaks
+            for BresenhamLine(Pixel, Pixel), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   The GPU's Bresenham lines are ones the specification allows
+            for CheckBresenhamLine(Pixel, Pixel, std::span<Pixel const>), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   A Bresenham line's width is rounded, clamped to the device's range, and at least 1
+            for BresenhamWidth(float, float, float), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   A stipple keeps a fragment where its pattern's bit is 1
+            for StippleKeeps(unsigned short, unsigned int, unsigned int), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   A stippled Bresenham line keeps the pixels StippleKeeps says
+            for StippleKeeps(unsigned short, unsigned int, unsigned int), in src/Rasterizer/LinesAndPoints.cpp
+  waiting   A Bresenham line of width 3 is three pixels tall in every column
+            for BresenhamWidth(float, float, float), in src/Rasterizer/LinesAndPoints.cpp
+
+  1 of 23 passing.  16 waiting for functions not written yet.  6 failed.
+
+
+Not implemented yet: lesson 23 needs 7 functions.
+
+  src/Pipelines/GraphicsPipelineBuilder.cpp
+    MissingDeviceFeatures(GraphicsPipelineDesc const&, DeviceFeatures const&)
+
+  src/Rasterizer/LinesAndPoints.cpp
+    BresenhamLine(Pixel, Pixel)
+    BresenhamWidth(float, float, float)
+    CheckBresenhamLine(Pixel, Pixel, std::span<Pixel const>)
+    PointCoord(float, float, float, float, float)
+    PointCovers(float, float, float, float, float)
+    StippleKeeps(unsigned short, unsigned int, unsigned int)
+
+Write these, then run  TestEngine.bat 23  again.

@@ -1,0 +1,128 @@
+B_NOTES of Lesson 36 "The swapchain" (11 November 2026)
+
+Converted: Steps 10 to 18 (all nine build steps). Each now has @job, @idea, (@figure), @rules, @checks, @hint,
+@pseudo, @mine, @seen in that order; @seen moved after @mine, its note text unchanged. Step numbers, titles, kinds and
+signatures unchanged. Part 1, @terminal lines, @tests, Done when, @box and @details unchanged.
+
+Checks run
+- python3 lessonkit/lesson.py lessons/36 /home/you/gpud-course: builds, no complaint.
+- tools/check_api_names.py: 0 mentions flagged (whole course).
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp`, #include, include lists.
+- Built page's Part 3 read as text, section order checked per step; the seven Part 3 figures rendered (playwright) and
+  looked at after rewording.
+- Every rule checked against answer/src/{Presentation/Swapchain.cpp, Sync/Sync.cpp, Devices/Device.cpp} and
+  frg/tests/Test36Swapchain.cpp (each CHECK, and FRG_REQUIRE_SURFACE / ValidationWatch / SurfaceRig(true)); every
+  exact string compared with the answer. The two DescribeSwapchain lines, "the surface cannot be used as STORAGE"
+  and "the surface supports no composite alpha mode" are the strings the tests compare whole; the four assertion texts
+  are not read (ExpectAssertions .Count() == 4), and the page says so.
+
+Changed, moved, removed
+- Step 9 (background): the include list of Swapchain.cpp removed; "everything goes inside namespace FRG::Presentation, after
+  FRG_LOG_CATEGORY_FILE(Swapchain)" kept.
+- Every old @why row is in a rule's reason, every @write item in the pseudocode or a rule.
+- diagrams.py (rule added 11 November: no code in figures): choose_format, defaults, plan, create_info, build, begin
+  and end had code in their boxes (`f.format == wanted && ...`, `available.front()`, `!presentModesSet_`,
+  `desc_.presentModes.push_back(mode)`, `capabilities.formats.empty()`, `extent.width == 0 || ...`,
+  `desc.imageUsage & ~...`, `!(supportedTransforms & transform)`, `desc.arrayLayers > ...`, the create_info field
+  assignments `minImageCount = plan.imageCount` ..., `inFlight.Wait()`, `imageAvailable[slot]`, `frameIndex_`).
+  Reworded in words. Rendered.
+- Step 16's @checks has no note: lesson.py already prints "No test passes on this step alone: the tests that use it
+  also need Step 17", which says what the @seen note says.
+
+Added (with the evidence)
+- VUIDs, each checked in /usr/share/vulkan/registry/validusage.json: VUID-vkDestroySurfaceKHR-instance-parameter,
+  VUID-vkDestroySurfaceKHR-surface-parameter (destroying null is valid), VUID-vkDestroySemaphore-device-parameter,
+  VUID-vkDestroySwapchainKHR-device-parameter, VUID-vkDestroyInstance-instance-00629 (the old text's "Vulkan
+  requires every child of an instance to be destroyed before the instance is" now cites it).
+- Step 16 rule on UINT64_MAX: "Step 5 measured the fifth acquire never returning when no image was handed back"
+  (make.out 52-66, and Step 5's own text).
+- Step 16/18 rules "measured: the reference engine with that change fails this test": renders/mutations.out
+  ("begin: depth barrier without its access CAUGHT", "recreate: no WaitIdle CAUGHT"). The path is not cited on the
+  page because lessons/renders/36/ ships only make.out, and lesson.py refuses a cited renders/ file that is not
+  shipped. If mutations.out is shipped for 36, the two sentences can cite it.
+- Step 14 hint: why VkSemaphoreTypeCreateInfo is declared at function level (the old @write said "both at the
+  function's own level (not inside the if)"; the reason, a dangling pNext, is C++ scope).
+- Step 11 rule: AddQueueFamily's assertion "as for buffers (Lesson 15, Step 10)" (Lesson 15's Step 10 has the same).
+
+Mistakes no test catches (each said on the page as "checked only by reading it"; the maintainer may add test cases)
+Already measured as MISSED in renders/mutations.out (and said in the old text):
+- render-finished semaphore per slot; fence reset before the acquire; ~Swapchain without WaitIdle; semaphores counted
+  from the plan; the Info line's count from the plan; SUBOPTIMAL at the present as success; OUT_OF_DATE at the acquire
+  as a failure; the slot kept after a failed present.
+New on the page, not in mutations.out (pure, so a test without a GPU could catch each):
+- ChooseSurfaceFormat with an empty list ({UNDEFINED, SRGB_NONLINEAR}); ChooseCompositeAlpha with nothing supported
+  (OPAQUE). PlanSwapchain refuses both first, so no test reaches them.
+- UsageNames with two missing bits (" | ") or a bit without a name ("0x%X"): only "STORAGE" alone is tested.
+- SetFramesInFlight's stored value: only its assertion is tested (Desc().framesInFlight is never read back).
+- Build's "a 0 side of the extent keeps the description's size" (Recreate({0, 0})).
+- The timeline VkSemaphoreTypeCreateInfo declared inside the if (dangling pNext): no test makes a timeline.
+- Failures inside Build (wrap, semaphore, depth format, image, pool, command buffer, fence) and of vkCreateSemaphore.
+- The fallback Warning lines and the Info line (no test reads the log; make.out 11, 14-16, 23 show them).
+
+Could not verify here (said on the page, as before)
+- A real window: the surface's own size, the presentation engine's image order, OUT_OF_DATE / SUBOPTIMAL.
+- The stencil path of the depth barrier (the course's GPU gives D32_SFLOAT).
+
+Possibly wrong, not changed
+- answer Swapchain::Build, when called from Recreate, clears images_, depthImage_ and renderFinished_ and replaces the
+  handle before the steps that can still fail (wraps, depth, slots); a failure there leaves a swapchain with fewer
+  images or no depth image, still usable by BeginFrame (images_[index] could be out of range if a wrap failed part way).
+  Not reachable by any test and not claimed on the page; noted for the maintainer.
+
+Names to allow-list: none (check_api_names.py flagged 0).
+
+----------------------------------------------------------------------------------------------------------------------
+After REVIEW_B (11 November 2026): every finding, and what was done
+
+New measurement (finding 6): renders/recreate36.cpp and renders/recreate.sh, built as make.sh builds measure36.cpp
+(TestMain, TestCraft, the reference engine refimpl.cpp, the course's and the bundle's headers), twice: the reference as
+it is, and with Recreate's WaitIdle line taken out (the same edit as mutations.py's "recreate: no WaitIdle"). Each runs
+the Recreate test's sequence under the validation layer: 3 frames, Recreate(96 x 72), 3 frames. Output
+renders/recreate.out (run twice, identical; build and run about 1 min 46 s for both):
+  as it is: Recreate succeeded; extent 96 x 72; 6 of 6 frames succeeded; validation: nothing
+  without the wait: the same, and VUID-vkDestroyImage-image-01000 (in vkDestroyImage), VUID-vkDestroySemaphore-
+  semaphore-05149 (in vkDestroySemaphore).
+Scratch went to /tmp/work-0/b10 (recreate.sh makes its build folders there and removes them).
+recreate.out must be shipped with the lesson's renders (ship_renders.py, the maintainer's) for the course copy; the
+page shows it with @terminal renders/recreate.out, read from the bundle, so the page builds without it shipped.
+
+1  E  fixed. Step 10 hint: "three range-for loops over available, each returning at its match, then the first entry;
+      the colour-space overload is one loop of its own, then a call to the first" (answer 19-28, 34-37).
+2  E  fixed. Step 14 job: "Two small owners, a builder's two functions and a setter, in three files."
+3  E  fixed. Step 15 rule: "Present mode VK_PRESENT_MODE_MAILBOX_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR",
+      each streamed as the value; the format line the same way (Swapchain.hpp's What to log; make.out 14-15). Ends
+      "No test reads the log: checked only by reading it."
+4  E  fixed. Step 15 Create rule: "Build has logged it already, unless it is WindowMinimized, which is not a failure."
+5  G  fixed. Step 10 @checks note names the two tests ("A colour space of your own ..." and "Present modes are tried
+      in your order ...") and says they pass at Step 12, since they also call PlanSwapchain (sim/summary.json step 12).
+6  G  Step 18: measured (above); Step 18's idea shows renders/recreate.out with @terminal, and the rule says what it
+      shows. Step 16's "the reference engine with the stages but without the access fails the barriers test too" had
+      only renders/mutations.out (not shipped) behind it: reworded to what the page shows, "Measured: NONE, the stages
+      and the access both left out, is a hazard at the second frame (Step 6)" (make.out 40-45). The mutation result
+      stays true in renders/mutations.out ("begin: depth barrier without its access CAUGHT") if the maintainer ships it.
+7  G  fixed. "checked only by reading it" added to: Step 15's WindowMinimized/log rule, Step 15's vkCreateSwapchainKHR
+      failure and name, Step 16's other acquire failures, Step 17's other present failures. Listed below.
+8  G  not mine (coordinator: sim/ is being regenerated by the maintainer): Part 2's sim/step-0.txt output and Step 14's
+      "Compare with mine" labels still say src/Swapchain.cpp, src/Sync.cpp, src/Device.cpp until then.
+9  G  fixed. Step 15 destructor rule cites VUID-vkDestroySemaphore-semaphore-05149 and VUID-vkDestroyFence-fence-01120;
+      Step 18's rule cites VUID-vkDestroySwapchainKHR-swapchain-01282 (the swapchain's images),
+      VUID-vkDestroyImage-image-01000 (the depth image) and 05149 (all four checked in validusage.json).
+10 G  fixed. Step 14 rule adds VUID-vkDestroySurfaceKHR-surface-01266 (every swapchain of a surface destroyed before it),
+      the figure's other half (checked in validusage.json).
+11 S  fixed. Step 15 idea: "goes before the old swapchain does: it was made for it, at its size", no "must".
+12 S  fixed. Step 16 job: "an image borrowed from the presentation engine and ready to draw into, a depth image ready
+      too, and a command buffer recording, in a slot the GPU has finished with"; Step 17 job: "its work on the GPU, and
+      its image handed back to be shown once that work is done, each waiting for the one before (Step 1), with the
+      next slot ready for the next frame". The order stays in the idea, the figures and the pseudocode.
+13 S  done. diagrams.end: a branch after the submit, "the submit fails? ValidationFailed included -> returned at once:
+      no present, the slot stays" (answer 630-631). Rendered (/tmp/work-0/b10/f36-l36-end.png).
+14 S  fixed: "adopts its own surface (headless here, a window's on Windows)".
+15 S  fixed: "AspectFromFormat (Lesson 26, Step 12; its Step 5 says why)" (Lesson 26 line 302: Step 12 writes it).
+16 S  fixed: the AddQueueFamily pseudocode returns *this.
+17 S  fixed. Step 17 rule: "a validation message at the present is not in EndFrame's result: only the log and the
+      tests' watch of the layer see it (Step 7), and the barriers test fails on it."
+
+Added to the list of mistakes no test catches: the acquire's other failures (not VulkanCallFailed, or not logged), the
+present's other failures; vkCreateSwapchainKHR's failure mapping and the swapchain's name.
+Correction to the notes above: the "Step 16/18 ... reference engine fails this test" sentences no longer depend on the
+unshipped mutations.out: Step 18 is measured in renders/recreate.out, Step 16 reworded (finding 6).

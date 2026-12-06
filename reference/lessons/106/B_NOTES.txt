@@ -1,0 +1,47 @@
+B_NOTES for Lesson 106 "Scene update and dirty tracking" (conversion to the third-edition step shape, 11 November)
+
+Steps converted: 7, 8, 9. Background steps unchanged. Built with --out /tmp/work-0/b20/106.html; check_api_names:
+0 flagged. The include list of old Step 7 item 1 is gone; Step 6's table already had frg/src/GpuDriven/SceneUpdate.cpp.
+
+Facts moved, all kept: clamp 1..32; ~0u for 32 and the undefined 1u << 32; slot checked before the shift and the x86-64
+shift-by-32 observation (Step 10); lastStale -1 guard and the measured crash ("take: no first-range guard"); grow to the
+object's end; only this slot's bit (Step 3: 80 to 192 pixels); maxGap the caller's (1472 / 1184 bytes); every problem
+said; the bytes named; from < to; not the layer (12482 newer than 1.3.275).
+
+Facts added, with evidence:
+- Every number a test reads, from Test106SceneUpdate.cpp: object 7 -> 448/64; 3,4,5 merged; 10 and 12 merged as 3 x 64
+  from 640 at maxGap 1, two at 0; 10 and 20 two at 1; 0 and 2 at maxGap 1 -> one range from 0 of 192; slots 2, 32, 40
+  refused; trackers of 0 and 40 slots behave as 1 and 32; the four sentences of the "every problem" test.
+- Step 7: MarkDirty without its range check was stopped by the sanitizer (renders/mutations.out, "mark: sanitize no
+  range check": heap-buffer-overflow).
+- Step 9: VUID-VkBufferCopy-size-01988 (size > 0) and VUID-vkCmdCopyBuffer-size-00116 (size <= dst size - dstOffset),
+  both in /usr/share/vulkan/registry/validusage.json; a range ending exactly at bufferSize is caught by the scene and
+  GPU tests when wrongly refused (mutations.out, "validate: end at size allowed wrong").
+- Step 8 @rules: "Ranges come out in order" also calls ValidateRanges, so it passes at Step 9 (sim/summary.json).
+- Term links: "moved" and "layout" wrapped as [[...]] in Part 3 (they meant an object moving and a buffer's layout, not
+  a C++ move or an image layout); "an id past the end" reworded to "an object number" (it linked to a SPIR-V result id).
+
+Thought wrong but not changed: nothing in the page. Observation on the answer, not changed: ValidateRanges computes
+r.offset + r.size, which wraps for ranges near 2^64 (no test has one; ranges come from TakeUploads in practice).
+
+Test gaps: no test of a range near 2^64; renders/mutations.out says "22 of 22 passing" for a lesson of 18 tests (the
+mutation run seems to count other tests too) - worth a look, not mine to change.
+
+Names to allow-list: none.
+
+FIX ROUND (REVIEW_B.txt). Built into the course; check_api_names: nothing flagged on 106.
+1 E  Fixed: the sanitizer measurement is now described as renders/mutations.py runs it: ">" in place of ">=", a write
+     one past the end ("mark: sanitize no range check").
+2 G  Fixed: Step 7's note now names all five tests that wait for TakeUploads, "Marking twice uploads once" and "A change
+     after a slot uploaded makes it stale again" among them.
+3 G  Fixed: Step 9's job says no ranges means no copy, and a new rule: no ranges is no problem and no copy, since
+     vkCmdCopyBuffer needs regionCount > 0 (VUID-vkCmdCopyBuffer-regionCount-arraylength, validusage.json); the caller
+     records the copy only with a range, as the GPU test does; no test hands an empty list to the GPU.
+4-7 S  All fixed: the marking test's exact objects and slots; "when the clean objects between them ... are at most";
+     the wrap of offset + size near 2^64, checked only by reading it; "which the current specification asks of one
+     copy command (Step 4)".
+FOR THE MAINTAINER
+- GpuDriven/SceneUpdate.hpp, ValidateRanges's @brief: "Every way a list of ranges cannot be handed to one
+  vkCmdCopyBuffer": an empty list returns nothing, but cannot be handed to vkCmdCopyBuffer either; add "an empty list is
+  no problem, and no copy (regionCount must be at least 1)".
+- A test of a range near 2^64, with `r.size > bufferSize || r.offset > bufferSize - r.size` in the answer, if wanted.

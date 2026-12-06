@@ -1,0 +1,126 @@
+REVIEW1 of Lesson 74 "The streaming allocator" (independent reviewer, 8 November 2026)
+
+SUMMARY: The budget measurement, the level table, the spec quotes, the sims (0/7/8/9/10, upto 739 of 739), the mutation
+count (27 lines, 23 CAUGHT, 4 MISSED) and the cross-references to Lessons 37, 41 and 48 hold. But ChooseEvictions is
+wrong when the budget is already overspent. Its plan says "fits" while the load still does not fit in the budget. The
+test enshrines it: a correct implementation fails that test. The skip of the one GPU test is decided by the code under
+test, so a QueryHeapBudgets that always says "unsupported" passes on the course's GPU. Step 3's model is not the
+engine's algorithm. My port of it reproduces make.out and shows that 248 of the baseline's 441 evictions were made for
+loads that were then refused, which the engine's rule would have avoided. The page cites only 4. The counts of "ways"
+disagree three ways. The warm-up's output has a stale title line.
+
+What I ran
+- Mutation harness /tmp/work-0/rev73/mut.py on Test74Streaming (-O0, one at a time): unchanged 17 of 17 passing.
+  (a) ChooseEvictions made correct for an overspent budget: `const uint64_t short_ = used + neededBytes -
+      budgetBytes;` in place of `neededBytes - room` (safe, since room < neededBytes there). Result: "FAILED A budget
+      already overspent counts as no room / plan.evict.size() == 1u / got: 2 == 1", 16 of 17
+      (/tmp/work-0/rev73/mut/Test74Streaming/correct_overspend.log).
+  (b) QueryHeapBudgets returning FeatureUnsupported whenever the extension IS there (the `!supported` test inverted):
+      "16 of 16 passing.   1 GPU test skipped: the GPU does not have VK_EXT_memory_budget.", exit 0.
+- A Python port of measure74.cpp's Run() (/tmp/work-0/rev73/py/model74.py, output model74.out). It reproduces
+  make.out exactly: 1081 loads, 441 evictions, 1220 refused, 408 reloads; 1044/449/1356/416; 1044/445/1356/412. I added
+  two counters: evictions made for a load that was then refused, and the same walk with ChooseEvictions' own rule
+  (refuse when the evictable bytes are less than what is short, before evicting).
+- verify_fixits.sh 74a (this lesson's own fixit): ok, broken.txt and fixed.txt byte-identical to the bundle's; files
+  put back. verify_fixits.sh 73a (the warm-up): ok, but its broken.txt's first line differs (finding 6).
+- The spec quotes checked against memory.adoc 985-1000 at the 1.3.275 tag, and initialization.adoc 194-208 for
+  "supported, not enabled".
+- Cross-references read: Lesson 37 Step 1, Lesson 41 Steps 3-4 and its make.out 1-30, Lesson 48 Step 9 (MipExtent),
+  Lesson 73.
+- Figures rendered with playwright at 1100 and 390 px: legible, nothing over text.
+
+Findings
+
+1. E - answer/src/Streaming.cpp 42-44, Streaming.hpp 56-65, lesson.md 143-145 and 150 (Step 8), Test74Streaming.cpp
+   156-164.
+   What is wrong: the header promises "What to evict from resident so that neededBytes more fit in budgetBytes". With
+   a budget of 300, 400 bytes resident and 50 needed (the test's case), the answer computes room 0, short 50, and
+   evicts one item of 100. Afterwards 300 is resident, plus 50 is 350, over the budget of 300, and the plan says
+   fits = true. The why row ("no room, all of it to be freed") and the test's "every byte needed must be freed" both
+   miss that the overspend must be freed too. The test asserts `plan.evict.size() == 1u`, so a learner who gets it
+   right (evicts 150: two items) FAILS (run (a): "got: 2 == 1").
+   Fix: short_ = used + neededBytes - budgetBytes when room < neededBytes. It cannot wrap there, because used +
+   needed > budget. Change the test to expect 2 items (3 then 1), and add a check that the freed bytes plus the room
+   reach what is needed. Rewrite the why row: "an overspent budget: what must go is the overspend plus the load;
+   budget - used would wrap past 2^64". Update the figure choose_flow's first box.
+
+2. G - Test74Streaming.cpp 199-200 (the only GPU test).
+   What is wrong: `FRG_REQUIRE_GPU_SUPPORT(heaps || heaps.GetError().Code() != ErrorCode::FeatureUnsupported, ...)`
+   lets the code under test decide whether the test runs. A learner who checks the extension wrongly (instance
+   extensions instead of device ones, a strcmp the wrong way round, the wrong name) gets FeatureUnsupported. The run
+   then says "16 of 16 passing. 1 GPU test skipped", exit 0, on a GPU that has the extension (run (b)). "Done when all
+   13 pass" can then be read as met.
+   Fix: let the test enumerate the device's extensions itself, skip only when VK_EXT_memory_budget is truly absent,
+   and otherwise REQUIRE success.
+
+3. E - lesson.md 20 (outcome: "with four ways of choosing what to evict"), lesson.md 70 (Step 3: "Five ways:"),
+   measure74.cpp 4 ("with four ways of choosing what to evict"), make.out 15-32 (six runs).
+   What is wrong: three different counts. make.out has six runs. Three of them differ in how they choose what to
+   evict (oldest first and kept; lowest priority; in flight not kept). One differs in the level loaded (every texture
+   at level 0). Two differ in when an impossible load is refused.
+   Fix: "six runs: three ways of choosing what to evict, one of choosing the level, and two of refusing a load that
+   cannot fit", or whatever the course prefers, the same in the outcome, Step 3 and measure74.cpp's comment.
+
+4. G - lesson.md 66-79 (Step 3), 151 (Step 8 why "refused before choosing | Step 3: a load that cannot fit cost
+   evictions for nothing when they came first").
+   What is wrong: the model's eviction loop (measure74.cpp 172-197) evicts candidate by candidate and refuses only
+   when, after evicting every candidate, the load still does not fit. That is not ChooseEvictions. ChooseEvictions
+   refuses before evicting anything when EvictableBytes is less than what is short. The model applies only the
+   CanEverFit rule, and only in the last run. My port (model74.out), which reproduces make.out exactly, counts:
+     oldest first, in-flight kept:           441 evictions, 248 of them for loads then refused
+     the same with ChooseEvictions' rule:    422 evictions, 0 for nothing; 1066 loads, 389 reloads
+     "refused before any eviction" (row 6):  445 evictions, 229 of them still for loads then refused
+   So the page's "refused at once, neither" (line 79) is true only of the one oversized texture's 4 evictions. The
+   rule the lesson builds (EvictableBytes against what is short) was never measured, and it is the one that matters:
+   about 230 wasted evictions per run, not 4.
+   Fix: add a run "oldest first, refused before choosing, as ChooseEvictions does" to measure74.cpp, and count the
+   evictions made for refused loads. Let Step 3 and Step 8's why cite that. Say plainly that the other runs evict as
+   they go. (My numbers come from a Python port; the course's own C++ should be rerun to show them.)
+
+5. E - lesson.md 152 (Step 8 why): "the in-flight items out first | Step 3: 5186 reads of memory that had gone, with
+   them in."
+   What is wrong: the model counts evictions of items in flight (make.out 23, "evictions 5186, 5186 of them in
+   flight"). It counts no reads. Step 3 itself says it correctly: "5186 evictions of an item a running frame still
+   used, each one memory that frame may still read".
+   Fix: "Step 3: 5186 evictions of memory a running frame could still read, with them in."
+
+6. E - Warm-up 73a, as built on page 74 (74-the-streaming-allocator.html): the terminal's first line is
+   "Fixit 73a · Level one loses its last row", and the card's title above it is "Two levels lose their last row".
+   What is wrong: the bundle's fixits/73a/broken.txt is from before the fixit was renamed. verify_fixits.sh 73a now
+   prints "Fixit 73a · Two levels lose their last row"; the rest of the output is identical.
+   Fix: regenerate fixits/73a/broken.txt (verify_fixits.sh 73a) and rebuild page 74.
+
+7. G - lesson.md 138-154 (Step 8), Streaming.hpp 55-65.
+   What is wrong: the model handles a texture already resident at a coarser level that must be loaded sharper: the
+   load needs only the difference (`need = bytes - mine`), and the texture itself is never a candidate
+   (measure74.cpp 168-178). ChooseEvictions has no notion of either. A caller that passes the new level's full bytes
+   over-evicts. One that leaves the old copy in `resident` may see ChooseEvictions evict the very texture it is
+   upgrading. Neither the header nor the page says how a caller handles an upgrade, though Step 1 describes exactly
+   that streamer ("at the level their size on screen needs").
+   Fix: one paragraph and a header line: for an upgrade, pass the difference and leave the item out of `resident` (or
+   mark it in flight). Or add an id to exclude.
+
+8. S - Test74Streaming.cpp 150: "A budget shrunk to 300 under 400 resident, nothing in flight: 350 could be evicted,
+   and 350 still never fits."
+   What is wrong: at frame 2000 all four items are out of flight: 400 could be evicted.
+   Fix: "all 400 could be evicted, and 350 still never fits in 300".
+
+9. S - lesson.md 59-60 (Step 2) and 186 (Step 10 why): "It asked nothing of the device made without the extension".
+   What is wrong: the sentence reads as if the query asked the device something. What was measured: the query, on the
+   physical device of a device made without the extension, returned a budget and a usage (make.out 3-4), and the
+   layer said nothing.
+   Fix: "The query worked for a device made without the extension too, and the layer said nothing: it is a question
+   to the physical device, and needs the extension supported, not enabled". Quote the specification, which says so in
+   initialization.adoc 205-208: "physical-device-level functionality of a device extension can be used with a
+   physical device if the corresponding extension is enumerated by vkEnumerateDeviceExtensionProperties for that
+   physical device, even before a logical device has been created."
+
+10. S - lesson.md 169 (Step 9 why): "1000 halves to 1, not 0".
+    What is wrong: 1000 halves to 500. What is meant is that 1000 >> 10 is 0, and the level's size is 1.
+    Fix: "1000 shifted right ten times is 0; the level is 1 texel, as MipExtent keeps it".
+
+11. S - lesson.md 41-42 (Step 1) and 83-86 (Step 4).
+    What is wrong: the rule "may go from frame k + 2" holds only if the eviction decision is made after frame k + 2
+    has waited for its slot's fence. Lesson 41, Step 4 lists that condition ("a frame's Acquire comes after that frame
+    has waited for its slot's fence"). Lesson 74 states the conclusion without the condition.
+    Fix: add "decided after the frame has waited for its slot's fence, as Lesson 41's Acquire is" to Step 4.

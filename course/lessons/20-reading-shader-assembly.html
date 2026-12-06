@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>20. Reading shader assembly — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 20: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 20 · Reading shader assembly</p>
+<p class="rail-sub">Part 1 · Chapter 4 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Two translations</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Reading SPIR-V as a program</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Reading the driver's machine code</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">What became of the if</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Counting both ways</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What a listing can and cannot tell you</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">The picture and its translations, whole</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Your shader</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 20 · Part 1 · Chapter 4 · Session 4</span></div>
+<div class="eyebrow">Part 1 · Chapter 4 · Shader</div>
+<h1><span class="emoji">🔍</span>Shader: Reading shader assembly</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 18, about ten minutes. A colleague's split-screen crosshair is right in one viewport and half
+missing in the other: before you open a hint, work out by hand where their shader thinks the right viewport starts.</p>
+<div id="fixit-18a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 18a: The right crosshair has lost its line</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's split-screen shader draws a white crosshair at the centre of each of two viewports, side by side, as in
+Lesson 18. They placed it with <code>gl_FragCoord</code>, minus each viewport's corner, which Lesson 18, Step 4 says works if the
+shader knows where the viewports are. The left crosshair is right. The right one has its crossing line and no upright
+line. The fixit's spec checks both lines of both crosshairs, and that the rest of each viewport keeps its colour. Fix
+<code>crosshair.frag</code>, still with <code>gl_FragCoord</code>.</p><pre><code>Fixit 18a - The right crosshair has lost its line
+
+[1/2] checking crosshair.frag with shadertool
+
+
+Lesson 18 · The right crosshair has lost its line
+
+<span class="failed">  FAILED   The right crosshair has its upright line too</span>
+           pixel (240, 40) is rgb(0, 128, 255), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             The right viewport's centre is at x = 240 in the framebuffer, 80
+             in the viewport's own pixels.
+
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\18a-the-right-crosshair-has-lost-its-line\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: pixel (240, 40), on the right crosshair's upright line, is blue, the viewport's colour. The check of
+its crossing line, at (300, 100), passes: that line is there.</p><p>Run it from the course folder: <code>FixIt.bat 18a</code>. The code is in <code>fixit/18a-the-right-crosshair-has-lost-its-line</code>.</p><details><summary>Hint 1: where to look</summary><p>Work out <code>local.x</code> by hand for a pixel on the right viewport's upright line: the pixel at x = 240, at 320 by 200,
+whose <code>gl_FragCoord.x</code> is 240.5, its centre. Then
+work out where <code>corner</code> says the right viewport starts, and compare it with where it does start (Lesson 18, Step 2's
+figure).</p></details><details><summary>Hint 2: what it means</summary><p>The right viewport starts at x = 160, half the framebuffer's width. <code>corner</code> puts it at <code>1 * pc.u_resolution.x</code>, 320,
+so <code>local.x</code> is 240.5 - 320 = -79.5 there, and never comes near the centre, 80: no upright line. The crossing line only
+tests <code>local.y</code>, which is right in both viewports, so it is drawn. A viewport here is half the framebuffer wide.</p></details><details><summary>Answer</summary><pre><code>    vec2 corner = vec2(float(gl_ViewportIndex) * pc.u_resolution.x * 0.5, 0.0);   // where this viewport starts
+</code></pre>
+<p>Viewport <code>i</code> starts at <code>i</code> times a viewport's width, and with two side by side that width is half the framebuffer's.
+<code>centre</code> was already right, a quarter of the framebuffer's width, the middle of a viewport. Measured with <code>v_uv</code>
+instead (Lesson 18, Step 4), the shader would not need to know where any viewport starts.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/20-step-10.png" width="320" height="200" alt="The finished picture"></figure><pre><code>Lesson 20 · Reading shader assembly
+<span class="ok">  ok       The left half is warm, and dark near the top</span>
+<span class="ok">  ok       And brighter lower down</span>
+<span class="ok">  ok       The right half is cool, and bright near the top</span>
+<span class="ok">  ok       And darker lower down</span>
+<span class="ok">  ok       The last pixel on the left is still warm</span>
+<span class="ok">  ok       The first pixel on the right is already cool</span>
+<span class="ok">  ok       No branch in the SPIR-V</span>
+<span class="ok">  ok       No merge either</span>
+  8 of 8 passing.</code></pre></div>
+<p>How to read what a shader became: its SPIR-V, as <code>spirv-dis</code> prints it, and the machine code a driver made of that,
+here the course's software GPU's. One question followed all the way down: what happens to an <code>if</code>. In SPIR-V it is a
+branch between blocks; on the course's GPU it is not a jump at all, and a branch-free rewrite turns out to be the
+longer of the two. Then the same picture written both ways, and the eight checks in <code>shader-specs/lesson20.spec</code>
+passing, and the two of <code>shader-specs/lesson20-size.spec</code>, which draws it at another size.</p>
+<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, forty-five of reading real listings, then six questions
+and one shader of your own, written two ways, with no lines given.</p>
+<div class="fig"><!-- diagram:l20-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l20-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="196" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="108.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 7</text>
+  <text x="108.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">SPIR-V, machine code, counts</text>
+  <line x1="207" y1="47" x2="221" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-route)"/>
+  <rect x="222" y="22" width="196" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="320.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 8 and 9</text>
+  <text x="320.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the chain, in numbers</text>
+  <line x1="419" y1="47" x2="433" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-route)"/>
+  <rect x="434" y="22" width="196" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="532.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="532.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">your shader, twice, no lines</text>
+  <line x1="631" y1="47" x2="645" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-route)"/>
+  <rect x="646" y="22" width="104" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="698.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 11</text>
+  <text x="698.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">8 and 2 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Two translations">
+<h3><span class="num">Step 1</span>Two translations</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 02, Step 6 showed that a shader is translated twice before it runs. First <code>glslang</code>, the GLSL compiler, turns
+your GLSL into SPIR-V: the list of instructions every Vulkan driver reads, the same for every GPU (Lesson 17 read it
+word by word). Then the driver turns SPIR-V into its own GPU's instructions, its machine code. It does that when a
+pipeline is created: the Vulkan object that holds a draw's shaders and settings, which Lesson 21 builds. Each
+translation can be read:</p>
+<div class="fig"><!-- diagram:l20-chain -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l20-chain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one shader, two translations, and how to see each</text>
+  <rect x="20" y="40" width="150" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="95.0" y="64.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">GLSL</text>
+  <text x="95.0" y="79.5" text-anchor="middle" font-size="11" fill="#2D3748">what you write</text>
+  <line x1="171" y1="68" x2="238" y2="68" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-chain)"/>
+  <rect x="240" y="40" width="180" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="330.0" y="64.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">SPIR-V</text>
+  <text x="330.0" y="79.5" text-anchor="middle" font-size="11" fill="#1A365D">the same for every GPU</text>
+  <line x1="421" y1="68" x2="548" y2="68" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-chain)"/>
+  <rect x="550" y="40" width="190" height="56" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="645.0" y="64.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">machine code</text>
+  <text x="645.0" y="79.5" text-anchor="middle" font-size="11" fill="#44337A">one GPU&#x27;s own instructions</text>
+  <text x="180" y="60" text-anchor="start" font-size="11" fill="#2D3748">glslang</text>
+  <text x="432" y="56" text-anchor="start" font-size="11" fill="#2D3748">the driver, at</text>
+  <text x="432" y="86" text-anchor="start" font-size="11" fill="#2D3748">pipeline creation</text>
+  <rect x="240" y="120" width="180" height="46" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="330.0" y="139.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">spirv-dis</text>
+  <text x="330.0" y="154.5" text-anchor="middle" font-size="11" fill="#1C4532">prints SPIR-V as text</text>
+  <rect x="550" y="120" width="190" height="46" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="139.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">a driver&#x27;s own tool</text>
+  <text x="645.0" y="154.5" text-anchor="middle" font-size="11" fill="#1C4532">here: GALLIVM_DEBUG=asm</text>
+  <line x1="330" y1="97" x2="330" y2="118" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-chain)"/>
+  <line x1="645" y1="97" x2="645" y2="118" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-chain)"/>
+  <text x="20" y="140" text-anchor="start" font-size="12" fill="#2D3748">Reading the first</text>
+  <text x="20" y="158" text-anchor="start" font-size="12" fill="#2D3748">shows what you asked</text>
+  <text x="20" y="176" text-anchor="start" font-size="12" fill="#2D3748">for; the second, what runs.</text>
+</svg></div>
+<p>Lesson 14, Step 1's rule was to measure before changing a shader. Reading the listing tells you what to measure:
+whether a branch is still a branch, how many instructions an expression became, whether a value you thought was
+computed once is computed for every pixel. Lesson 12, Step 5 counted which instructions an <code>if</code>, a ternary and <code>mix</code>
+became. This lesson reads them line by line, then one level further down.</p>
+<p>The shaders read here all draw this lesson's picture, the one Step 10 asks you for. They are the maintainer's, not in
+your copy:</p>
+<ul>
+<li><code>branch.frag</code> chooses between the two colours with an <code>if</code>, as you will write it first.</li>
+<li><code>nobranch.frag</code> chooses with <code>mix</code> and <code>step</code>, as you will write it in the end. Both are Lesson 04, Step 5's built-in
+  functions: <code>step(edge, x)</code> is 0 if <code>x</code> is below <code>edge</code> and 1 otherwise, and <code>mix(a, b, t)</code> is <code>a * (1 - t) + b * t</code>,
+  so <code>a</code> where <code>t</code> is 0 and <code>b</code> where it is 1.</li>
+<li><code>ternary.frag</code> works out each colour first into a variable, then chooses with <code>?:</code> (Lesson 12, Step 5 has a
+  reminder of the ternary).</li>
+</ul>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Reading SPIR-V as a program</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Reading SPIR-V as a program">
+<h3><span class="num">Step 2</span>Reading SPIR-V as a program</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 12, Step 5 met <code>spirv-dis</code>, a disassembler: it prints SPIR-V as text, one instruction to a line, and with
+<code>--raw-id</code> it prints every id as a number. Here is the function of <code>branch.frag</code>, compiled with <code>glslangValidator -V
+--target-env vulkan1.3</code>, the command <code>shadertool</code> uses (glslang 16.4.0 on the course's machine, as in Lesson 12, Step
+5; another version may number things differently):</p>
+<pre><code>          %4 = OpFunction %2 None %3
+          %5 = OpLabel
+          %9 = OpVariable %8 Function
+         %37 = OpVariable %36 Function
+         %13 = OpLoad %10 %12
+         %14 = OpVectorShuffle %7 %13 %13 0 1
+         %22 = OpAccessChain %21 %19 %20
+         %23 = OpLoad %7 %22
+         %24 = OpFDiv %7 %14 %23
+               OpStore %9 %24
+         %28 = OpAccessChain %27 %9 %26
+         %29 = OpLoad %6 %28
+         %32 = OpFOrdLessThan %31 %29 %30
+               OpSelectionMerge %34 None
+               OpBranchConditional %32 %33 %46
+         %33 = OpLabel
+         %43 = OpAccessChain %27 %9 %42
+         %44 = OpLoad %6 %43
+         %45 = OpVectorTimesScalar %35 %41 %44
+               OpStore %37 %45
+               OpBranch %34
+         %46 = OpLabel
+         %49 = OpAccessChain %27 %9 %42
+         %50 = OpLoad %6 %49
+         %51 = OpFSub %6 %38 %50
+         %52 = OpVectorTimesScalar %35 %48 %51
+               OpStore %37 %52
+               OpBranch %34
+         %34 = OpLabel
+         %55 = OpLoad %35 %37
+         %56 = OpCompositeExtract %6 %55 0
+         %57 = OpCompositeExtract %6 %55 1
+         %58 = OpCompositeExtract %6 %55 2
+         %59 = OpCompositeConstruct %10 %56 %57 %58 %38
+               OpStore %54 %59
+               OpReturn
+               OpFunctionEnd</code></pre>
+<p><code>branch.frag</code> starts by dividing <code>gl_FragCoord.xy</code> by <code>pc.u_resolution</code>. <code>gl_FragCoord</code> is the built-in variable that
+holds the position of the pixel being coloured, in pixels, measured to the pixel's centre (Lesson 02, Step 3).
+<code>pc.u_resolution</code> is the picture's size. It arrives in Lesson 04, Step 1's push-constant block: a small block of
+numbers <code>shadertool</code> hands each draw. The shader finds each member by the byte it starts at, not by its name. So it
+declares the members in order, up to the last one it reads, and the ones after may be left out (Lesson 04, Step 1).</p>
+<p>Most lines are <code>%id = Op... operands</code>. Lesson 17, Step 5 named the <code>%</code> number: a result id, the number an instruction
+gives what it makes, so that other instructions can refer to it. The first operand after the instruction's name is
+the id of the type of what it makes. In this module <code>%6</code> is <code>float</code>, <code>%7</code> is <code>vec2</code>, <code>%35</code> is <code>vec3</code> and <code>%10</code> is
+<code>vec4</code> (the whole module is in <code>lessons/renders/20/claims.out</code>). Four habits make it readable:</p>
+<ul>
+<li><strong>Each id is made once.</strong> <code>%24 = OpFDiv %7 %14 %23</code> divides two <code>vec2</code>s: it is <code>gl_FragCoord.xy / pc.u_resolution</code>.
+  <code>%14</code> is the coordinate's x and y: <code>OpVectorShuffle</code> picks parts 0 and 1 of the loaded <code>gl_FragCoord</code>. <code>%23</code> is the
+  resolution: <code>OpAccessChain</code> points at member 3 of the push block, <code>u_resolution</code>, and <code>OpLoad</code> reads it. To find
+  where a value comes from, follow its operands back.</li>
+<li><strong>Variables are memory.</strong> <code>%9</code> and <code>%37</code> are <code>OpVariable ... Function</code>, a variable of the Function storage class
+  (Lesson 17, Step 7): the GLSL locals <code>uv</code> and <code>colour</code>. Writing one is <code>OpStore</code>, reading it <code>OpLoad</code>. A driver's
+  compiler removes most of these; SPIR-V keeps them as written.</li>
+<li><strong>Library calls are <code>OpExtInst</code>.</strong> <code>mix</code>, <code>step</code>, <code>pow</code>, <code>normalize</code> are not SPIR-V instructions. They are calls into
+  the <code>GLSL.std.450</code> set of maths functions every driver has (Lesson 04, Step 5), imported at the top of the module by
+  <code>OpExtInstImport</code>. <code>nobranch.frag</code> has the import and two calls:</li>
+</ul>
+<pre><code>          %1 = OpExtInstImport "GLSL.std.450"
+         %53 = OpExtInst %6 %1 Step %49 %52
+         %55 = OpExtInst %25 %1 FMix %47 %48 %54</code></pre>
+<ul>
+<li><strong>An <code>if</code> is blocks.</strong> A block is a run of instructions that starts with an <code>OpLabel</code> and ends with a jump or a
+  return, and the label's id names it. <code>%32 = OpFOrdLessThan</code> compares two floats, <code>uv.x</code> and 0.5 (Lesson 12, Step 5
+  met it), and gives true or false. <code>OpSelectionMerge %34</code> names the block where both sides will meet again. Then
+  <code>OpBranchConditional %32 %33 %46</code> jumps to <code>%33</code> if <code>%32</code> is true, <code>%46</code> if not:</li>
+</ul>
+<div class="fig"><!-- diagram:l20-ifblocks -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l20-ifblocks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">branch.frag&#x27;s if in SPIR-V: four blocks, each starting with OpLabel</text>
+  <rect x="180" y="34" width="400" height="76" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="53.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">%5: the start</text>
+  <text x="380.0" y="68.5" text-anchor="middle" font-size="11" fill="#1A365D">%32 = OpFOrdLessThan ... (uv.x &lt; 0.5)</text>
+  <text x="380.0" y="83.5" text-anchor="middle" font-size="11" fill="#1A365D">OpSelectionMerge %34</text>
+  <text x="380.0" y="98.5" text-anchor="middle" font-size="11" fill="#1A365D">OpBranchConditional %32 %33 %46</text>
+  <rect x="40" y="132" width="300" height="54" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="190.0" y="155.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">%33: the left side</text>
+  <text x="190.0" y="170.5" text-anchor="middle" font-size="11" fill="#652B19">colour = vec3(1.0, 0.3, 0.1) * uv.y</text>
+  <rect x="420" y="132" width="300" height="54" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="570.0" y="155.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">%46: the right side</text>
+  <text x="570.0" y="170.5" text-anchor="middle" font-size="11" fill="#44337A">colour = vec3(0.1, 0.4, 1.0) * (1.0 - uv.y)</text>
+  <rect x="200" y="216" width="360" height="54" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="239.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">%34: the merge</text>
+  <text x="380.0" y="254.5" text-anchor="middle" font-size="11" fill="#1C4532">both sides arrive here; out_color is written</text>
+  <line x1="300" y1="111" x2="200" y2="130" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-ifblocks)"/>
+  <line x1="460" y1="111" x2="560" y2="130" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-ifblocks)"/>
+  <line x1="190" y1="187" x2="300" y2="214" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-ifblocks)"/>
+  <text x="200" y="120" text-anchor="start" font-size="11" fill="#2D3748">true</text>
+  <text x="530" y="120" text-anchor="start" font-size="11" fill="#2D3748">false</text>
+  <line x1="570" y1="187" x2="460" y2="214" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l20-ifblocks)"/>
+  <text x="20" y="286" text-anchor="start" font-size="11" fill="#4A5568">OpSelectionMerge, before the branch, names the block where it rejoins: shader SPIR-V requires it.</text>
+</svg></div>
+<p>The rest of the listing's instructions do what their names say. <code>OpVectorTimesScalar</code> multiplies a vector by a
+number. <code>OpFSub</code> subtracts floats. <code>OpBranch</code> jumps with no condition. <code>OpCompositeExtract</code> takes one part out of a
+vector, and <code>OpCompositeConstruct</code> builds a vector from parts. <code>OpFunction</code> and <code>OpFunctionEnd</code> frame <code>main</code>, and
+<code>OpReturn</code> leaves it.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Reading the driver's machine code</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Reading the driver&#x27;s machine code">
+<h3><span class="num">Step 3</span>Reading the driver's machine code</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The course's GPU, lavapipe, is a Vulkan driver that runs on the CPU, the computer's main processor (Lesson 12, Step 1).
+So its machine code is x86, as Lesson 13, Step 5 found: the instructions of the course machine's CPU.
+Lesson 13, Step 5 also had it print that code, with the environment variable <code>GALLIVM_DEBUG</code> set to <code>asm</code>.</p>
+<p>Mesa is the open-source collection of drivers lavapipe belongs to. The lavapipe on the course's machine keeps no
+shader cache: measured, a second run printed <code>fs_variant_whole</code> again (<code>lessons/renders/20/claims.out</code>, section 3c).
+<code>MESA_SHADER_CACHE_DISABLE=true</code> turns off the cache of a Mesa that keeps one; such a Mesa was not run here, so what it
+prints for a cached shader was not seen.</p>
+<p>One more variable picks the device. The Vulkan loader is the library that finds the drivers on the machine (Lesson 05,
+Step 1). <code>shadertool</code> prefers a hardware GPU when there is one, so the commands set <code>VK_LOADER_DRIVERS_SELECT</code> to
+<code>*lvp*</code>, which tells the loader to load lavapipe's driver only. The listing is hundreds of lines, so send it to a file.
+At a command prompt, in your course folder:</p>
+<pre><code>set VK_LOADER_DRIVERS_SELECT=*lvp*
+set MESA_SHADER_CACHE_DISABLE=true
+set GALLIVM_DEBUG=asm
+shadertool.bat --file yours.frag --headless --size 64 64 &gt; asm.txt 2&gt;&amp;1
+</code></pre>
+<p>The three <code>set</code> lines hold until you close that command prompt, so every <code>shadertool.bat</code> run in it prints its
+listing; open a new one for other work. lavapipe prints the listing only when <code>shadertool</code> has a console window of
+its own, as it has when started from a command prompt; <code>&gt; asm.txt</code> then sends it to the file (Lesson 13's Going
+deeper). This works only where lavapipe is the device, as on the course's machine.
+A hardware GPU's driver ignores <code>GALLIVM_DEBUG</code> and has its own tool for this; none was used here. The machine here has
+no GPU, so whether the variable picks lavapipe beside a GPU was not tested. (<code>--headless</code> also writes the picture, to
+<code>out.png</code>.)</p>
+<p>The driver wraps the shader in code of its own. A label is a name in the listing, ending in a colon, that marks where a
+piece of code starts. The fragment shader for blocks of pixels a triangle covers whole starts at the label
+<code>fs_variant_whole:</code> (Lesson 13's Going deeper), so search <code>asm.txt</code> for that.</p>
+<p>Its instructions work on 8 pixels at once. Lesson 12, Step 1 gave the words for this. A lane is one arithmetic unit
+running the shader for one pixel, and the lanes that share one instruction are a subgroup. A vector register holds
+several numbers side by side and works on all of them with one instruction; a <code>ymm</code> register is one of x86's 256-bit
+vector registers, so it holds 8 floats, one per lane. llvmpipe, the part of lavapipe that compiles shaders with the
+compiler toolkit LLVM, builds for 256-bit vectors on this machine, and that is why the subgroup is 8 lanes wide here.
+<code>vmulps</code> multiplies 8 pairs of floats, <code>vaddps</code> adds them, <code>vsubps</code> subtracts.</p>
+<p>The listing is in AT&amp;T syntax: the destination is the <strong>last</strong> operand, and the sources come before it in reverse
+order. <code>vsubps %ymm18, %ymm0, %ymm21</code> means <code>ymm21 = ymm0 - ymm18</code>. Constants are loaded into registers before the
+shader's own part, so which register holds which constant follows from how each is used.</p>
+<p>Machine code belongs to the versions that made it. Every listing in Steps 4 and 5 is from the course's machine;
+another version of Mesa or of LLVM may make other instructions of the same shader.</p>
+<details><summary>Deeper: what made these listings</summary><p>The compiler, the disassembler, the device as <code>shadertool --info</code> reports it, the driver, and the machine:</p><pre><code>Glslang Version: 11:16.4.0
+SPIRV-Tools v2026.3 v2026.3.rc1-0-gb707790a
+device              : llvmpipe (LLVM 21.1.7, 256 bits)
+api version         : 1.4.318
+device type         : CPU
+subgroup size       : 8
+driverInfo         = Mesa 25.2.8 (git-766909b321) (LLVM 21.1.7)
+the CPU: AMD Ryzen 5 9600X 6-Core Processor; the system: Microsoft Windows 11 Pro</code></pre></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · What became of the if</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · What became of the if">
+<h3><span class="num">Step 4</span>What became of the if</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Where <code>branch.frag</code>'s <code>if</code> was, the machine code has no jump. The shader's own part, after <code>uv</code> is made and before the
+colour is stored, is seven instructions. Four of the driver's own lines come first, between <code>uv</code> and these seven: they
+count the lanes at work and store the alpha, 1.0 (<code>lessons/renders/20/part.py</code> leaves them out):</p>
+<pre><code>    vsubps %ymm18, %ymm0, %ymm21
+    vcmpltps %ymm1, %ymm17, %k1
+    vmulps %ymm4, %ymm21, %ymm20
+    vmulps %ymm2, %ymm21, %ymm19
+    vmulps %ymm2, %ymm18, %ymm21 {%k1}
+    vmulps %ymm16, %ymm18, %ymm20 {%k1}
+    vmovaps %ymm18, %ymm19 {%k1}</code></pre>
+<p>Read in order, with <code>ymm17</code> holding <code>uv.x</code>, <code>ymm18</code> holding <code>uv.y</code>, and <code>ymm0</code> holding 1.0. <code>k1</code> is a mask register: it
+holds one bit per lane. An instruction ending in <code>{%k1}</code> is one instruction for all 8 lanes, and it writes its result
+only in the lanes whose bit is 1; the lanes whose bit is 0 keep their old value.</p>
+<table>
+<thead>
+<tr>
+<th>Instruction</th>
+<th>What it does</th>
+<th>In the shader</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vsubps %ymm18, %ymm0, %ymm21</code></td>
+<td><code>ymm21 = 1.0 - uv.y</code>, in all 8 lanes</td>
+<td><code>1.0 - uv.y</code>, and the right side's blue, 1.0 times it</td>
+</tr>
+<tr>
+<td><code>vcmpltps %ymm1, %ymm17, %k1</code></td>
+<td>compares 8 values of <code>uv.x</code> with 0.5, one bit per lane into <code>k1</code></td>
+<td><code>uv.x &lt; 0.5</code></td>
+</tr>
+<tr>
+<td><code>vmulps %ymm4, %ymm21, %ymm20</code></td>
+<td>green: 0.4 times <code>1.0 - uv.y</code></td>
+<td>the right side's green</td>
+</tr>
+<tr>
+<td><code>vmulps %ymm2, %ymm21, %ymm19</code></td>
+<td>red: 0.1 times <code>1.0 - uv.y</code></td>
+<td>the right side's red</td>
+</tr>
+<tr>
+<td><code>vmulps %ymm2, %ymm18, %ymm21 {%k1}</code></td>
+<td>blue: 0.1 times <code>uv.y</code></td>
+<td>the left side's blue</td>
+</tr>
+<tr>
+<td><code>vmulps %ymm16, %ymm18, %ymm20 {%k1}</code></td>
+<td>green: 0.3 times <code>uv.y</code></td>
+<td>the left side's green</td>
+</tr>
+<tr>
+<td><code>vmovaps %ymm18, %ymm19 {%k1}</code></td>
+<td>red becomes <code>uv.y</code></td>
+<td>the left side's red, 1.0 times <code>uv.y</code></td>
+</tr>
+</tbody>
+</table>
+<p>So the <code>else</code> side is worked out for all 8 lanes, and the <code>if</code> side's three results are written over it:</p>
+<div class="fig"><!-- diagram:l20-lanes -->
+<svg viewBox="0 0 760 272" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l20-lanes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a made-up subgroup that straddles the split: 8 lanes, one instruction for all of them, and a mask</text>
+  <rect x="20" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="61.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 0</text>
+  <text x="61.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.48</text>
+  <rect x="20" y="106" width="82" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="61.0" y="127.0" text-anchor="middle" font-size="11" fill="#652B19">1</text>
+  <rect x="20" y="174" width="82" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="61.0" y="198.0" text-anchor="middle" font-size="11" fill="#652B19">left side</text>
+  <rect x="110" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="151.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 1</text>
+  <text x="151.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.49</text>
+  <rect x="110" y="106" width="82" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="151.0" y="127.0" text-anchor="middle" font-size="11" fill="#652B19">1</text>
+  <rect x="110" y="174" width="82" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="151.0" y="198.0" text-anchor="middle" font-size="11" fill="#652B19">left side</text>
+  <rect x="200" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="241.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 2</text>
+  <text x="241.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.48</text>
+  <rect x="200" y="106" width="82" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="241.0" y="127.0" text-anchor="middle" font-size="11" fill="#652B19">1</text>
+  <rect x="200" y="174" width="82" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="241.0" y="198.0" text-anchor="middle" font-size="11" fill="#652B19">left side</text>
+  <rect x="290" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="331.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 3</text>
+  <text x="331.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.49</text>
+  <rect x="290" y="106" width="82" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="331.0" y="127.0" text-anchor="middle" font-size="11" fill="#652B19">1</text>
+  <rect x="290" y="174" width="82" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="331.0" y="198.0" text-anchor="middle" font-size="11" fill="#652B19">left side</text>
+  <rect x="380" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="421.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 4</text>
+  <text x="421.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.50</text>
+  <rect x="380" y="106" width="82" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="127.0" text-anchor="middle" font-size="11" fill="#1A365D">0</text>
+  <rect x="380" y="174" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="421.0" y="198.0" text-anchor="middle" font-size="11" fill="#2D3748">right side</text>
+  <rect x="470" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="511.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 5</text>
+  <text x="511.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.51</text>
+  <rect x="470" y="106" width="82" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="511.0" y="127.0" text-anchor="middle" font-size="11" fill="#1A365D">0</text>
+  <rect x="470" y="174" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="511.0" y="198.0" text-anchor="middle" font-size="11" fill="#2D3748">right side</text>
+  <rect x="560" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="601.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 6</text>
+  <text x="601.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.50</text>
+  <rect x="560" y="106" width="82" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="601.0" y="127.0" text-anchor="middle" font-size="11" fill="#1A365D">0</text>
+  <rect x="560" y="174" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="601.0" y="198.0" text-anchor="middle" font-size="11" fill="#2D3748">right side</text>
+  <rect x="650" y="40" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="691.0" y="56.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">lane 7</text>
+  <text x="691.0" y="71.5" text-anchor="middle" font-size="11" fill="#2D3748">uv.x 0.51</text>
+  <rect x="650" y="106" width="82" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="691.0" y="127.0" text-anchor="middle" font-size="11" fill="#1A365D">0</text>
+  <rect x="650" y="174" width="82" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="691.0" y="198.0" text-anchor="middle" font-size="11" fill="#2D3748">right side</text>
+  <text x="20" y="98" text-anchor="start" font-size="11" fill="#2D3748">vcmpltps ... %k1: uv.x &lt; 0.5 for 8 lanes at once, one bit per lane in the mask register k1</text>
+  <text x="20" y="166" text-anchor="start" font-size="11" fill="#2D3748">the right side is worked out in all 8 lanes; the left side&#x27;s three results, {%k1}, are written over it</text>
+  <text x="20" y="240" text-anchor="start" font-size="11" fill="#4A5568">Lanes 0 to 3 are the left two columns of a 4 by 2 block, as Lesson 19 measured. In this lesson&#x27;s picture</text>
+  <text x="20" y="258" text-anchor="start" font-size="11" fill="#4A5568">no subgroup straddles the split (Step 4); with masks, a subgroup costs the same either way.</text>
+</svg></div>
+<p>This is called predication. It means the seven instructions cost the same whether a subgroup's lanes agree or not. In
+this lesson's picture they always agree. That was measured at the checks' size with two votes from Lesson 19, Step 2's
+table: <code>subgroupAll(b)</code> is true when <code>b</code> is true in every active lane of the subgroup, and <code>subgroupAny(b)</code> when it is
+true in any. A subgroup agrees when all its lanes, or none, are left of the middle:</p>
+<pre><code>pixels in a subgroup whose lanes disagree: 0 of 64000</code></pre>
+<p>So every group pays for both sides, though none of them needs both.</p>
+<details><summary>Deeper: on a CPU without mask registers</summary><p>The mask registers, and masking a <code>ymm</code> register with them, belong to AVX-512, a set of x86 instructions. This CPU has
+its F and VL parts, which these use, and its DQ part, which has <code>kortestb</code> (below; the DQ line is in
+<code>lessons/renders/20/claims.out</code>, section 3b):</p><pre><code>this CPU has avx512f (lavapipe's own report, GALLIUM_DUMP_CPU=true)
+this CPU has avx512vl (lavapipe's own report, GALLIUM_DUMP_CPU=true)</code></pre><p>No CPU without them was run. lavapipe was told the CPU has AVX but not AVX-512 (the environment variable
+<code>GALLIUM_OVERRIDE_CPU_CAPS=avx</code>), and then it chose another way: it compiles <code>branch.frag</code> to nine instructions, and
+still no jump:</p><pre><code>branch    162 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 3; written under a mask: 0
+branch    its own part, after uv and before the stores: 9 instructions
+    vcmpltps %ymm3, %ymm8, %ymm8
+    vsubps %ymm9, %ymm0, %ymm12
+    vmulps %ymm4, %ymm9, %ymm10
+    vmulps %ymm5, %ymm9, %ymm11
+    vmulps %ymm5, %ymm12, %ymm13
+    vmulps %ymm6, %ymm12, %ymm14
+    vblendvps %ymm8, %ymm9, %ymm13, %ymm9
+    vblendvps %ymm8, %ymm10, %ymm14, %ymm10
+    vblendvps %ymm8, %ymm11, %ymm12, %ymm8</code></pre><p>There <code>vcmpltps</code> writes its answer into an ordinary register: all ones in a lane where <code>uv.x &lt; 0.5</code>, all zeros in the
+rest. Each <code>vblendvps</code> takes, lane by lane, one of two values by that register: the left side's where it is all ones,
+the right side's where it is zeros. Both sides are worked out in full, and three blends choose.</p></details>
+<p>For <code>branch.frag</code>'s few multiplies lavapipe used masks. For Lesson 12's <code>coherent.frag</code>, whose two sides are each a
+loop of 200 steps, it jumps. <code>kortestb</code> tests a mask register, and <code>je</code> jumps when no bit is set:</p>
+<pre><code>vcmpltps %ymm2, %ymm11, %k0   then   kortestb %k0, %k0   then   je 439: forward, from 333 to 4f0 (vxorps %xmm12, %xmm12, %xmm12)
+vcmpnltps %ymm2, %ymm11, %k0   then   kortestb %k0, %k0   then   je -630: backward, from 500 to 290 (vmovmskps %ymm10, %r15d)</code></pre>
+<p>The first pair follows the compare for the <code>if</code> side, <code>gl_FragCoord.x &lt; 512.0</code>: when no lane of the group takes that
+side, it jumps past the side's loop. The second follows <code>vcmpnltps</code>, "not less than": the lanes taking the <code>else</code> side.
+When none does, it jumps past that side to the stores. So a group whose lanes all want one side skips the other. By
+this reading, that jump is why the coherent <code>if</code> of Lesson 12, Step 3 took about half the checkerboard's time; no run
+removed the jump to show it.</p>
+<p>Where the line between masks and a jump lies was not found. Two more shaders were read
+(<code>lessons/renders/20/claims.out</code>, section 3b): sides of 12 <code>fract(sin(...))</code> steps written out with no loop, and sides
+that are a loop of only 2 steps. lavapipe jumps for both. A hardware GPU's compiler makes this choice too, its own way;
+none was measured here.</p>
+<details><summary>Deeper: where the two jumps land</summary><p>The first jumps forward, over the <code>if</code> side's loop, to the <code>vxorps</code> the listing names: the instruction just before the
+second compare. The second jumps backward, to the <code>vmovmskps</code> the listing names, which is followed by two
+instructions, then the four stores of this group of eight pixels' colours. It is backward only because the compiler
+placed those stores earlier in the code; it is not a loop of the shader's (measured: <code>lessons/renders/20/claims.out</code>,
+section 3).</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Counting both ways</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Counting both ways">
+<h3><span class="num">Step 5</span>Counting both ways</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Step 1's three shaders, and two more ways to choose: a ternary over the two expressions themselves
+(<code>inline_ternary.frag</code>) and a <code>switch</code> (<code>switch.frag</code>). First the SPIR-V:</p>
+<pre><code>branch.frag: 105 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 1, OpSwitch 0, OpSelect 0, OpExtInst calls 0
+nobranch.frag: 102 lines of SPIR-V; OpSelectionMerge 0, OpBranchConditional 0, OpSwitch 0, OpSelect 0, OpExtInst calls 2
+ternary.frag: 102 lines of SPIR-V; OpSelectionMerge 0, OpBranchConditional 0, OpSwitch 0, OpSelect 1, OpExtInst calls 0
+inline_ternary.frag: 104 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 1, OpSwitch 0, OpSelect 0, OpExtInst calls 0
+switch.frag: 113 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 0, OpSwitch 1, OpSelect 0, OpExtInst calls 0</code></pre>
+<p>Of the first three, only the <code>if</code> has a branch. The ternary is one <code>OpSelect</code>, and <code>mix</code> and <code>step</code> are two <code>OpExtInst</code>
+calls. Lesson 12, Step 5 taught both of the other instructions: <code>OpSelect</code> picks one of two values that both exist
+already, per lane, and <code>OpSwitch</code> is the jump a <code>switch</code> makes, to one of several blocks, after an <code>OpSelectionMerge</code>.
+Its Deeper box also found that a ternary with work on a side becomes a branch, as the <code>if</code> does, because GLSL works
+out only the side a <code>?:</code> chooses. Between two values already worked out there is nothing to skip, and it chooses with
+<code>OpSelect</code>.</p>
+<p>Then the machine code, counted. The shader's own part is 7 instructions for the <code>if</code> and for the ternary, the same
+seven in the same order, and 17 for <code>mix</code>:</p>
+<pre><code>branch    its own part, after uv and before the stores: 7 instructions
+nobranch  its own part, after uv and before the stores: 17 instructions
+ternary   its own part, after uv and before the stores: 7 instructions</code></pre>
+<pre><code>ternary.frag against branch.frag, their own parts: the same instructions: True - in the same order: True</code></pre>
+<p>The listing for <code>mix</code>:</p>
+<pre><code>    vsubps %ymm18, %ymm0, %ymm21
+    vcmpltps %ymm1, %ymm17, %k1
+    vmulps %ymm2, %ymm18, %ymm19
+    vmulps %ymm3, %ymm18, %ymm20
+    vmovaps %ymm0, %ymm17 {%k1} {z}
+    vsubps %ymm17, %ymm0, %ymm24
+    vmulps %ymm17, %ymm18, %ymm18
+    vmulps %ymm3, %ymm21, %ymm22
+    vmulps %ymm16, %ymm21, %ymm23
+    vmulps %ymm17, %ymm19, %ymm19
+    vmulps %ymm17, %ymm20, %ymm17
+    vmulps %ymm24, %ymm21, %ymm21
+    vmulps %ymm24, %ymm22, %ymm20
+    vmulps %ymm24, %ymm23, %ymm22
+    vaddps %ymm21, %ymm17, %ymm17
+    vaddps %ymm20, %ymm18, %ymm18
+    vaddps %ymm22, %ymm19, %ymm19</code></pre>
+<p>Here the registers hold other constants than in Step 4: <code>ymm2</code> holds 0.3, <code>ymm3</code> 0.1 and <code>ymm16</code> 0.4, again found from
+how each is used. The compiler has interleaved the parts, so they are grouped here by what they do, not by place:</p>
+<table>
+<thead>
+<tr>
+<th>Instructions</th>
+<th>What they do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>five: <code>vsubps %ymm18, %ymm0, %ymm21</code> and the four <code>vmulps</code> of <code>ymm18</code> or <code>ymm21</code> by a constant</td>
+<td><code>1.0 - uv.y</code>, the left side's green and blue (its red is <code>uv.y</code> itself), and the right side's red and green (its blue is <code>1.0 - uv.y</code> itself)</td>
+</tr>
+<tr>
+<td><code>vcmpltps</code>, <code>vmovaps ... {%k1} {z}</code>, <code>vsubps %ymm17, %ymm0, %ymm24</code></td>
+<td><code>step</code>: the compare, then 1.0 in the lanes where <code>uv.x &lt; 0.5</code> and 0 in the rest (<code>{z}</code> zeroes the lanes whose bit is 0), which is <code>1 - t</code>, in <code>ymm17</code> (written over <code>uv.x</code>, which the compare no longer needs); then <code>t = 1.0 - (1 - t)</code>, in <code>ymm24</code></td>
+</tr>
+<tr>
+<td>nine: the six <code>vmulps</code> by <code>ymm17</code> or <code>ymm24</code>, and the three <code>vaddps</code></td>
+<td><code>mix</code>, per channel: <code>left * (1 - t) + right * t</code>, two multiplies and an add, for red, green and blue</td>
+</tr>
+</tbody>
+</table>
+<p>Both compare once. The <code>if</code> then needs Step 4's three for the <code>else</code> side and three masked ones: 1 + 3 + 3 = 7. <code>mix</code>
+works out what both sides need (five), makes <code>t</code> and <code>1 - t</code> (two), and blends (nine): 5 + 1 + 2 + 9 = 17.</p>
+<p>"Branch-free is faster" is a rule about divergence (Lesson 02, Step 5): where the lanes of a subgroup disagree and the
+branch is a jump, the group runs both sides one after the other. Here the <code>if</code> did not jump, so removing it only added
+arithmetic. The listing is how you would know.</p>
+<details><summary>Deeper: the whole function, counted</summary><p>The whole <code>fs_variant_whole</code> function is mostly the driver's code around the shader's own part: 142 instructions in
+all, the <code>if</code>'s 7 among them, and in each count eight of the <code>vmulps</code> lie outside the shader's own part:</p><pre><code>branch    142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
+nobranch  152 instructions; vmulps 18, vaddps 7, vsubps 2, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 1
+ternary   142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3</code></pre></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What a listing can and cannot tell you</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What a listing can and cannot tell you">
+<h3><span class="num">Step 6</span>What a listing can and cannot tell you</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A count of instructions is not a time. Lesson 14 measured times, and on a hardware GPU what costs most is often a
+memory read or a long wait, which a count does not show. What a listing settles is what happened: whether the branch
+became a jump, how an expression was built, whether a value was computed once or for every pixel. The two code checks
+in this lesson are about the SPIR-V, because one version of glslang is expected to make the same SPIR-V on every
+machine (one machine was used here); the machine code is this machine's, and the numbers above were read from it,
+once.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The task</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · The task">
+<h3><span class="num">Step 7</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw two colours, split down the middle of the picture: first with an <code>if</code>, then the same picture with no branch.</strong>
+<code>uv</code> is the pixel's centre over the picture's size, 0 to 1 across and down. Left of the middle, the colour is the warm
+(1.0, 0.3, 0.1), scaled by how far down the pixel is; from the middle on, the cool (0.1, 0.4, 1.0), scaled by how far
+up it is.</p>
+<p>The picture's size arrives as <code>u_resolution</code> in the push-constant block (Step 2), which Step 10 gives. Run your
+shader with both specs:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson20.spec --verbose
+shadertool.bat --file yours.frag --check shader-specs/lesson20-size.spec --verbose
+</code></pre>
+<p>To read your own SPIR-V as in Step 2: <code>glslangValidator -V --target-env vulkan1.3 yours.frag -o yours.spv</code>, then
+<code>spirv-dis --raw-id yours.spv</code>. Both tools come with the Vulkan SDK.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The picture and its translations, whole</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the picture and its translations whole, asks you to work them with
+numbers first, then asks for the shader, twice, and the checks say whether the second does what the task says. A hint
+and the answer wait behind each question and the task.</p>
+
+<div class="bite" id="step-8" data-title="Step 8 · The picture and its translations, whole">
+<h3><span class="num">Step 8</span>The picture and its translations, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 2 to 5 each read one piece. Put together, the picture is, for every pixel:</p>
+<pre><code>uv      the pixel's centre over the picture's size (W, H)     0 to 1 across (uv.x) and down (uv.y)
+left    the warm colour (1.0, 0.3, 0.1), times how far down   brighter downwards
+right   the cool colour (0.1, 0.4, 1.0), times how far up     brighter upwards
+t       0 left of the middle, 1 from the middle on            the if's condition, as a number
+colour  left × (1 − t) + right × t                           left where t is 0, right where t is 1
+</code></pre>
+<p><code>W</code> and <code>H</code> are <code>pc.u_resolution</code>, <code>t</code> is what <code>step</code> makes and <code>colour</code> what <code>mix</code> makes (Step 1). With the checks'
+numbers:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>In the checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>W</code>, <code>H</code></td>
+<td>320 by 200</td>
+</tr>
+<tr>
+<td><code>uv</code></td>
+<td>(0.4984, 0.5025) at pixel (159, 100)</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td>0 up to pixel 159, 1 from pixel 160</td>
+</tr>
+</tbody>
+</table>
+<p>Each part, and what it does to the picture:</p>
+<ul>
+<li><strong>How far down on the left, how far up on the right.</strong> The two halves grow brighter in opposite directions, so a
+  mistake that swaps the two factors, or the two colours, shows.</li>
+<li><strong><code>t</code>, from <code>step</code>.</strong> The edge comes first and the value tested second. With its two arguments the other way round,
+  <code>t</code> is 1 on the left and 0 on the right, and the halves trade colours.</li>
+<li><strong>The blend, from <code>mix</code>.</strong> With <code>t</code> only ever 0 or 1 it picks one colour. A <code>t</code> that runs between 0 and 1 near the
+  split, as <code>smoothstep</code> (Lesson 04, Step 3) would give, blends the two colours there.</li>
+<li><strong>Both colours worked out.</strong> With no branch nothing is skipped: every pixel works out both, and the choice is
+  arithmetic. On the course's GPU that is the longer program (Step 5); the point is reading what each became.</li>
+<li><strong>The size from <code>pc.u_resolution</code>, not numbers.</strong> A size written in as numbers draws the right picture at that one
+  size only; at any other, the split moves.</li>
+</ul>
+<p>Written the same way as <code>branch.frag</code>, your first shader's SPIR-V matches Step 2's listing, ids and all (measured with
+glslang 16.4.0 and the declarations Step 10 gives); written another way, the ids differ, because the compiler numbers
+things in the order it meets them (Going deeper).</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Work it with numbers</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Work it with numbers">
+<h3><span class="num">Step 9</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint. The picture is the checks': 320 by 200.</p>
+<div class="practice frg-question" data-answer="128" data-tol="0.5"><div class="practice-q"><p><strong>The last pixel on the left.</strong> Pixel (159, 100) has its centre at (159.5, 100.5), so <code>uv</code> is (0.4984, 0.5025). What
+red does it store, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Which half is it in? <code>uv.x</code> is just under 0.5. That half's red is 1.0 times <code>uv.y</code>.</p></div><div class="frg-full"><p><code>1.0 × 0.5025 × 255 = 128.1</code>, stored as 128: the check "The last pixel on the left is still warm", rgb(128, 38, 13).
+The right half's red there would be <code>0.1 × (1 − 0.5025) × 255 = 12.7</code>, stored as 13: what a split one pixel early
+gives. A soft split, <code>smoothstep(0.49, 0.51, uv.x)</code>, blends the two here (its <code>t</code> is 0.38), and the measured red is 84.</p></div></details></div>
+<div class="practice frg-question" data-answer="63" data-tol="0.5"><div class="practice-q"><p><strong>The right half, low down.</strong> Pixel (240, 150): <code>uv.y</code> is 150.5 / 200. What blue does it store?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The right half's blue is 1.0 times <code>1 − uv.y</code>.</p></div><div class="frg-full"><p><code>1 − 0.7525 = 0.2475</code>, and <code>0.2475 × 255 = 63.1</code>, stored as 63: the check "And darker lower down", rgb(6, 25, 63).
+With the two factors swapped, <code>uv.y</code> on the right, it is <code>0.7525 × 255 = 191.9</code>, stored as 192: the right half
+brightest at the bottom.</p></div></details></div>
+<div class="practice frg-question" data-answer="1" data-tol="0.1"><div class="practice-q"><p><strong><code>step</code> with its arguments swapped.</strong> Step 1 gave <code>step(edge, x)</code>. At pixel (80, 50),
+<code>uv.x</code> is 0.2516. What is <code>step(uv.x, 0.5)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Here the edge is <code>uv.x</code>, 0.2516, and the value tested is 0.5. Is 0.5 less than 0.2516?</p></div><div class="frg-full"><p>It is not, so 1, and <code>mix</code> takes the right half's colour on the left. Measured, that shader stores rgb(19, 76, 191) at
+(80, 50), where the check wants rgb(64, 19, 6); all six pixel checks fail, 2 of 8 pass. <code>step(0.5, uv.x)</code> is 0 there,
+as the left half needs.</p></div></details></div>
+<div class="practice frg-question" data-answer="46" data-tol="0.1"><div class="practice-q"><p><strong>Reading the branch.</strong> Step 2's listing has <code>OpBranchConditional %32 %33 %46</code>. When the comparison <code>%32</code> is false,
+the block of which id runs next?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The operands are the condition, then the block for true, then the block for false.</p></div><div class="frg-full"><p><code>%46</code>: the block that starts <code>%46 = OpLabel</code>, which works out <code>1.0 − uv.y</code> and the right colour, the <code>else</code> side.
+<code>%33</code> is the <code>if</code> side, and <code>%34</code>, which <code>OpSelectionMerge</code> names, is where both sides meet again. Answering 34 is the
+merge, not the <code>else</code>.</p></div></details></div>
+<div class="practice frg-question" data-answer="1" data-tol="0.01"><div class="practice-q"><p><strong>A constant, from how it is used.</strong> In the <code>else</code> block, <code>%51 = OpFSub %6 %38 %50</code>, and <code>%50</code> is <code>uv.y</code>, loaded. What
+number is <code>%38</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The <code>else</code> side works out <code>1.0 − uv.y</code>. And <code>%38</code> is used once more in the function: as the fourth part of the
+<code>OpCompositeConstruct</code> that makes the output.</p></div><div class="frg-full"><p>1.0: <code>%51 = %38 − %50</code> is <code>1.0 − uv.y</code>, and the same <code>%38</code> is the alpha in <code>vec4(colour, 1.0)</code>. The module makes each
+constant once and uses it by its id wherever it is needed; the full listing has <code>%38 = OpConstant %6 1</code>, and <code>%38</code> is
+also the 1.0 inside both colours' constants (<code>lessons/renders/20/claims.out</code>, section 1). Following a value back by
+its id is Step 2's first habit.</p></div></details></div>
+<div class="practice frg-question" data-answer="100" data-tol="0.5"><div class="practice-q"><p><strong>Lanes that disagree.</strong> At the checks' 320 by 200, the split lies between pixels 159 and 160, and no subgroup has
+lanes on both sides (Step 4's votes counted 0 pixels). Drawn at 322 by 200, the last pixel on the left is 160. On the
+course's GPU most subgroups are 4 pixels across, from a column that is a multiple of 4, and 2 down (Lesson 19, Step
+3). How many subgroups now have lanes on both sides?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Which block of 4 columns holds pixel 160, and what is on each side of it? Then count how many blocks fit down 200 rows.</p></div><div class="frg-full"><p>Columns 160 to 163 make one block: 160 on the left, 161 to 163 on the right. One block across, and <code>200 / 2 = 100</code>
+down: 100 subgroups, 800 pixels. Measured with Step 4's votes at 322 by 200: 800 pixels, all in columns 160 to 163; at
+321, 0 again, because the split falls between 159 and 160. On the course's GPU those 100 cost nothing extra: the
+<code>if</code>'s seven instructions run under a mask either way (Step 4). On a GPU where the <code>if</code> became a jump, they are the
+subgroups that would run both sides.</p></div></details></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Your shader</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Your shader">
+<h3><span class="num">Step 10</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Where the checks look, drawn to scale over the picture they expect:</p>
+<div class="fig"><!-- diagram:l20-checks -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l20-checks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the checks&#x27; picture, 320 by 200, and the six pixels they read</text>
+  <defs><linearGradient id="l20-warm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#FF4D1A"/></linearGradient><linearGradient id="l20-cool" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1A66FF"/><stop offset="1" stop-color="#000000"/></linearGradient></defs>
+  <rect x="20.0" y="40.0" width="192.0" height="240.0" fill="url(#l20-warm)"/>
+  <rect x="212.0" y="40.0" width="192.0" height="240.0" fill="url(#l20-cool)"/>
+  <line x1="212.0" y1="34.0" x2="212.0" y2="286.0" stroke="#2D3748" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <circle cx="116.60" cy="100.60" r="3.5" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.2"/>
+  <text x="124.6" y="104.6" font-size="12" font-weight="600" fill="#FFFFFF">A</text>
+  <circle cx="116.60" cy="220.60" r="3.5" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.2"/>
+  <text x="124.6" y="224.6" font-size="12" font-weight="600" fill="#FFFFFF">B</text>
+  <circle cx="308.60" cy="100.60" r="3.5" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.2"/>
+  <text x="316.6" y="104.6" font-size="12" font-weight="600" fill="#FFFFFF">C</text>
+  <circle cx="308.60" cy="220.60" r="3.5" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.2"/>
+  <text x="316.6" y="224.6" font-size="12" font-weight="600" fill="#FFFFFF">D</text>
+  <circle cx="211.40" cy="160.60" r="3.5" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.2"/>
+  <text x="195.4" y="164.6" font-size="12" font-weight="600" fill="#FFFFFF">E</text>
+  <circle cx="212.60" cy="160.60" r="3.5" fill="#FFFFFF" stroke="#1A202C" stroke-width="1.2"/>
+  <text x="219.6" y="164.6" font-size="12" font-weight="600" fill="#FFFFFF">F</text>
+  <text x="426" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">The left half: (1.0, 0.3, 0.1) times uv.y</text>
+  <text x="426" y="73" text-anchor="start" font-size="12" fill="#2D3748">A  (80, 50), a quarter down: rgb(64, 19, 6)</text>
+  <text x="426" y="94" text-anchor="start" font-size="12" fill="#2D3748">B  (80, 150), three quarters: rgb(192, 58, 19)</text>
+  <text x="426" y="121" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">The right half: (0.1, 0.4, 1.0) times 1 - uv.y</text>
+  <text x="426" y="142" text-anchor="start" font-size="12" fill="#2D3748">C  (240, 50): rgb(19, 76, 191)</text>
+  <text x="426" y="163" text-anchor="start" font-size="12" fill="#2D3748">D  (240, 150): rgb(6, 25, 63)</text>
+  <text x="426" y="190" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Beside the split (dashed), at uv.x = 0.5:</text>
+  <text x="426" y="211" text-anchor="start" font-size="12" fill="#2D3748">E  (159, 100), last on the left: rgb(128, 38, 13)</text>
+  <text x="426" y="232" text-anchor="start" font-size="12" fill="#2D3748">F  (160, 100), first on the right: rgb(13, 51, 127)</text>
+  <text x="426" y="259" text-anchor="start" font-size="12" fill="#4A5568">All within 3 levels. Two checks read the SPIR-V:</text>
+  <text x="426" y="280" text-anchor="start" font-size="12" fill="#4A5568">no OpBranchConditional, no OpSelectionMerge.</text>
+</svg></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw two colours, split down the middle: first with an <code>if</code>, then the same picture with no branch.</strong>
+<code>uv</code> is <code>gl_FragCoord.xy</code> over <code>pc.u_resolution</code>. Where <code>uv.x &lt; 0.5</code>, the colour is (1.0, 0.3, 0.1) times <code>uv.y</code>;
+elsewhere, (0.1, 0.4, 1.0) times <code>1 − uv.y</code>. Alpha 1. The output and the push-constant block are given; start a file
+with them:</p>
+<pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;   // the picture's size, in pixels
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+</code></pre>
+<ol>
+<li><strong>With an <code>if</code>.</strong> Write <code>main</code> with an <code>if</code> and an <code>else</code>. Compile it and read its SPIR-V with Step 7's two
+   commands: find the <code>OpSelectionMerge</code> and the <code>OpBranchConditional</code>, and which block each side is. Then run the
+   checks: six of eight should pass, and the two on the SPIR-V fail.</li>
+<li><strong>With no branch.</strong> Replace that <code>main</code> with one that works out both colours and chooses with <code>mix</code> and <code>step</code>, so
+   that your listing has <code>OpExtInst</code> lines to find. No <code>if</code>, no <code>switch</code>, and no <code>?:</code> over two expressions. Read its
+   SPIR-V again: no merge, no branch, and two <code>OpExtInst</code> lines, <code>Step</code> and <code>FMix</code>.</li>
+</ol>
+<p>Run both specs, with Step 7's two check commands. The picture the checks expect, from either shader:</p><figure class="render"><img src="images/20-step-10.png" width="320" height="200" alt="The checks&#x27; picture, 320 by 200: the left half warm and brighter downwards, the right half cool and brighter upwards, split sharply at the middle."><figcaption>The checks' picture, 320 by 200: the left half warm and brighter downwards, the right half cool and brighter upwards, split sharply at the middle.</figcaption></figure><p>The checks test the cases where this goes wrong, each at one pixel or in the compiled shader:</p>
+<ul>
+<li><strong>the two pixels beside the split</strong>, 159 and 160 on row 100: one colour or the other, with no blend;</li>
+<li><strong>each half, a quarter and three quarters down</strong>: (80, 50) and (80, 150) on the left, (240, 50) and (240, 150) on
+  the right, which say which way each half grows brighter and that each has its own colour;</li>
+<li><strong>the SPIR-V</strong>: no <code>OpBranchConditional</code>, and no <code>OpSelectionMerge</code>;</li>
+<li><strong>another size</strong>, in <code>lesson20-size.spec</code>: the picture at 400 by 200, where the split is between pixels 199 and 200.</li>
+</ul>
+<p><strong>Done when</strong> all eight of <code>lesson20.spec</code> and both of <code>lesson20-size.spec</code> pass with your second shader, and you have
+found, in your own SPIR-V, the first one's merge and branch and the second one's two <code>OpExtInst</code> lines. Step 11 lists
+every check and what it measures.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>The first shader is the task said as code: one condition, two assignments to one colour. For the second, give each
+colour a name of its own, then turn the condition into a number, 0 on the left and 1 on the right, and let <code>mix</code> use
+that number to pick. Mind the order of <code>step</code>'s two arguments: the edge comes first. If a check fails, its hint names
+the piece to look at.</p></div><div class="frg-full"><p>The first, with an <code>if</code> (the maintainer's measured <code>branch.frag</code>, not in your copy):</p>
+<pre><code>#version 450
+// Lesson 20, Step 10, the first shader: two colours, chosen with an if.
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC {
+    mat4  u_mvp;
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / pc.u_resolution;
+    vec3 colour;
+    if (uv.x &lt; 0.5)
+        colour = vec3(1.0, 0.3, 0.1) * uv.y;            // the left half: warm, brighter downwards
+    else
+        colour = vec3(0.1, 0.4, 1.0) * (1.0 - uv.y);    // the right half: cool, brighter upwards
+    out_color = vec4(colour, 1.0);
+}
+</code></pre>
+<p>The second, with no branch:</p>
+<pre><code>#version 450
+// Lesson 20, Step 10: the same picture, with no branch: both colours, then mix.
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC {
+    mat4  u_mvp;
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / pc.u_resolution;
+    vec3 left  = vec3(1.0, 0.3, 0.1) * uv.y;
+    vec3 right = vec3(0.1, 0.4, 1.0) * (1.0 - uv.y);
+    out_color = vec4(mix(left, right, step(0.5, uv.x)), 1.0);
+}
+</code></pre>
+<p>Both work out <code>uv</code> first, and both draw the same picture: measured, no pixel of the two differs. The mistakes the
+checks were measured against, each made in the second shader alone (the maintainer's <code>turn/variants.py</code> and
+<code>turn/variants.out</code>, not in your copy):</p>
+<p>Each count is "<code>lesson20.spec</code>, then <code>lesson20-size.spec</code>".</p>
+<ul>
+<li><strong>the choice left as an <code>if</code></strong>, assigning <code>left</code> or <code>right</code>: 6 of 8, then 2 of 2. Every pixel is right; "No branch
+  in the SPIR-V" and "No merge either" fail. <code>branch.frag</code>, the first shader above, gives the same counts.</li>
+<li><strong>a ternary over the two expressions</strong>, with no <code>left</code> and <code>right</code> variables: 6 of 8, then 2 of 2, the same two,
+  because it is compiled to a branch (Step 5).</li>
+<li><strong>a <code>switch</code></strong> on <code>int(uv.x * 2.0)</code>: 7 of 8, then 2 of 2. It has no <code>OpBranchConditional</code>, so the first code check
+  passes, and its <code>OpSelectionMerge</code> fails the second.</li>
+<li><strong><code>step</code>'s arguments swapped</strong>, <code>step(uv.x, 0.5)</code>: 2 of 8, then 0 of 2. The halves trade colours: (80, 50) is
+  rgb(19, 76, 191).</li>
+<li><strong><code>mix</code>'s colours swapped</strong>, <code>mix(right, left, ...)</code>: 2 of 8, then 0 of 2, the same picture as the swapped <code>step</code>:
+  measured, no pixel of the two differs.</li>
+<li><strong>the two factors swapped</strong>, <code>1 − uv.y</code> on the left and <code>uv.y</code> on the right: 4 of 8, then 2 of 2. (80, 50) is
+  rgb(191, 57, 19), brightest at the top. The pixels beside the split still pass, because there <code>uv.y</code> is 0.5025 and
+  <code>1 − uv.y</code> 0.4975: one level apart, inside the tolerance of 3.</li>
+<li><strong>a soft split</strong>, <code>smoothstep(0.49, 0.51, uv.x)</code>: 6 of 8, then 0 of 2. Only the pixels beside the split fail:
+  (159, 100) is rgb(84, 43, 57), a blend.</li>
+<li><strong><code>mix</code> by <code>uv.x</code> itself</strong>, no <code>step</code>: 2 of 8, then 0 of 2, a gradient across the whole picture.</li>
+<li><strong><code>step</code> on <code>uv.y</code></strong>, the split across instead of down: 5 of 8, then 1 of 2.</li>
+<li><strong>the size written in</strong>, <code>gl_FragCoord.xy / vec2(320.0, 200.0)</code>: 8 of 8, then 1 of 2. At 320 by 200 the numbers are
+  right; at 400 by 200 they put pixel 199 at <code>uv.x</code> 0.623, so it comes out cool, measured rgb(13, 51, 127), where the
+  check wants warm.</li>
+<li><strong>a ternary between <code>left</code> and <code>right</code></strong>, <code>uv.x &lt; 0.5 ? left : right</code>: 8 of 8, then 2 of 2, and that one is not a
+  mistake: it is one <code>OpSelect</code>, no branch. The task asks for <code>mix</code> and <code>step</code> so that your listing has <code>OpExtInst</code>
+  lines to read.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the checks</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the checks">
+<h3><span class="num">Step 11</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson20.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The left half is warm, and dark near the top</td><td>Step 10</td><td>pixel (80, 50) is rgb(64, 19, 6) within 3</td></tr>
+<tr><td>And brighter lower down</td><td>Step 10</td><td>pixel (80, 150) is rgb(192, 58, 19) within 3</td></tr>
+<tr><td>The right half is cool, and bright near the top</td><td>Step 10</td><td>pixel (240, 50) is rgb(19, 76, 191) within 3</td></tr>
+<tr><td>And darker lower down</td><td>Step 10</td><td>pixel (240, 150) is rgb(6, 25, 63) within 3</td></tr>
+<tr><td>The last pixel on the left is still warm</td><td>Step 10</td><td>pixel (159, 100) is rgb(128, 38, 13) within 3</td></tr>
+<tr><td>The first pixel on the right is already cool</td><td>Step 10</td><td>pixel (160, 100) is rgb(13, 51, 127) within 3</td></tr>
+<tr><td>No branch in the SPIR-V</td><td>Step 10</td><td>no <code>OpBranchConditional</code></td></tr>
+<tr><td>No merge either</td><td>Step 10</td><td>no <code>OpSelectionMerge</code></td></tr>
+</table>
+<p>Then the same picture at another size:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson20-size.spec --verbose
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Check in <code>lesson20-size.spec</code></th>
+<th>What it proves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At 400 by 200, the last pixel on the left is still warm</td>
+<td>pixel (199, 100), at <code>uv.x</code> 0.499, is rgb(128, 38, 13) within 3; a size written in as 320 by 200 makes it cool</td>
+</tr>
+<tr>
+<td>And the first on the right is already cool</td>
+<td>pixel (200, 100), at <code>uv.x</code> 0.501, is rgb(13, 51, 127) within 3</td>
+</tr>
+</tbody>
+</table>
+<p>Only <code>lesson20.spec</code> records its result on the course's progress page; <code>lesson20-size.spec</code> prints the same heading, "Lesson 20", and records nothing, so a pass
+at the other size never hides a failure at the first.</p>
+<div class="box"><span class="box-title">At work</span><p>Reading the listing is how a performance question turns into a fact. "Is this branch divergent?" becomes "did it
+become a jump?", and "is the compiler hoisting this?" becomes "where is the instruction?". Driver teams read these
+listings for a living, and a bug report that quotes the SPIR-V and the machine code, with the line where they part
+ways, is the kind that gets fixed. The habits are the same at every level: follow a value back through its operands,
+count what you expected against what is there, and believe the listing over the source.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why the ids in your listing differ from these</summary><p>glslang numbers ids in the order it creates them, so the same shader always gets the same ids from the same compiler,
+but a different version, or a different order of declarations, may renumber them. <code>spirv-dis</code> without <code>--raw-id</code> names
+ids after the module's OpNames (<code>%uv</code>, <code>%colour</code>), and gives types and constants made-up names of its own, which is
+easier to read and harder to compare with Lesson 17's numbers:</p><pre><code>  %float_0_5 = OpConstant %float 0.5
+         %uv = OpVariable %_ptr_Function_v2float Function
+         %32 = OpFOrdLessThan %bool %29 %float_0_5</code></pre><p>Neither changes what the shader does.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="21-pipeline-builder.html">Lesson 21</a> builds the framework's graphics pipelines, where SPIR-V becomes machine code for real.</li>
+<li><a href="62-subgroups-as-a-technique.html">Lesson 62</a> and the lessons after it come back to subgroups, where one subgroup operation does the work
+  of Lesson 58's loop of barriers.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="19-subgroups.html"><span class="arrow">←</span> 19. Subgroup operations</a>
+<a href="21-pipeline-builder.html" class="next">21. Engine: Shaders and the pipeline builder <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

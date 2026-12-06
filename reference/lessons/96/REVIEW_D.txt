@@ -1,0 +1,140 @@
+REVIEW_D of Lesson 96 "Deferred texturing" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move of the three shaders is complete. The course's apps/lesson96 holds README.md, expected.spec, tiles.bin and
+checker.png. reference_apps/lesson96 equals answer/ without its markers. The copies are kept in
+/tmp/work-0/d96/given. No other lesson's page, README or fixit names these shaders; Lesson 102 cites only the upload.
+Steps 7 to 9 are sufficient and their rules are true of the answer, the spec, the headers and the measurements.
+
+The three mistakes that pass were looked at hard, and two cheap data changes catch all three, measured:
+- one narrow 17th tile, below the floor on the screen, with one check of a pixel that is exactly olive. It catches
+  both the horizontal rate left out and the blits filtered nearest (finding 1);
+- one blue cell in checker.png, with one check. It catches u and v swapped (finding 2).
+The writer's possible check at (156, 84) works on this GPU. But the reason the page gives for not making it would rule
+out the existing distance check too (finding 3).
+Verdict: findings 1 to 3 should be settled before the lesson counts as done. Findings 1 and 2 change data and the
+spec, and need the maintainer's yes.
+
+What I ran (my scratch: /tmp/work-0/rvD/r959697; scratch course as run_reference_apps.sh builds it; FRG_NO_RECORD=1,
+nice -n 10, one RunApps at a time)
+- The page built: "wrote /tmp/work-0/rvD/r959697/96.html". It differs from the course's page only in the bottom
+  navigation. '"frg/' 0, 'frg/include/frg' 0.
+- check_api_names: nothing on this page. check_prose: 0 faults. term_links: every link in the right sense ("view" is
+  wrapped as [[view]]).
+- Playwright 390 px, 9 held parts opened: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}. Figures
+  block, upload and rates at 390 and 1280 px: in words, readable.
+- The reference app:  6 of 6 passing.  All five stages passed for lesson 96.
+- The blits VK_FILTER_NEAREST (exp96near/):  6 of 6 passing.  All five stages passed.  547 pixels more than 8 apart
+  in a channel, the same count as blits.out.
+- From those two RunApps frames: (156, 84) is rgb(128, 127, 0) in the reference and (73, 183, 0) with nearest blits.
+  The existing check "In the distance the texture is still filtered", (137, 90), is rgb(124, 131, 0) in both.
+  The largest difference between it and one of its 8 neighbours in the reference is 25, against the check's tolerance
+  of 16.
+  The 3x3 neighbourhood of (137, 90), red and green:
+    89: 123,132 134,121 142,113     90: 134,121 124,131 115,140     91: 110,145 130,125 149,106
+- The same two apps run directly with MESA_SHADER_CACHE_DISABLE=true and, one at a time, LP_NATIVE_VECTOR_WIDTH=128,
+  GALLIVM_PERF=no_quad_lod, brilinear and rho_approx. Every frame was byte-identical to the plain run (md5sum), so these
+  llvmpipe switches say nothing either way about another GPU's sampler. No shader here uses subgroups.
+- The narrow tile (exp96thin/; tiles_thin.bin = tiles.bin plus vertices 64 to 67 at (-0.015, 0, 0.45),
+  (0.015, 0, 0.45), (-0.015, 0, 0.85), (0.015, 0, 0.85), triangles (64, 65, 66) and (65, 67, 66), the tiles' own corner
+  order). spec96thin = the spec plus "pixel 127 158 rgb 128 128 0 tol 16".
+    reference, narrow tile:        7 of 7 passing.  All five stages passed for lesson 96.
+                                   every pixel of the tile rgb(128, 128, 0), rows 149 to 185, columns 126 to 129
+    horizontal rate left out:      FAILED  pixel (127, 158) is rgb(255, 0, 0), expected rgb(128, 128, 0)   6 of 7
+    blits VK_FILTER_NEAREST:       FAILED  pixel (127, 158) is rgb(0, 255, 0), expected rgb(128, 128, 0)   6 of 7
+                                   (the whole tile (0, 255, 0))
+  Worked out from the camera (my script): the tile is 3.5 px wide and 39 rows tall on the screen. The level is 4.20
+  with both rates, and 0.76 with the vertical rate alone. The tile lies in front of the floor's near edge (z 0.45 to
+  0.85, against 0.9), on rows the floor never reaches, so the tiles still never overlap.
+- The blue cell (exp96blue/; checker_blue.png = checker.png with texels x 8 to 15, y 0 to 7 blue; spec96blue = the
+  spec plus "pixel 138 143 rgb 0 0 255 tol 16"):
+    reference, blue cell:          7 of 7 passing.  All five stages passed.  (138, 143) and its 8 neighbours all (0, 0, 255).
+                                   (137, 90) still rgb(124, 131, 0); 429 pixels more than 8 from today's reference frame.
+    u and v swapped:               FAILED  pixel (138, 143) is rgb(255, 0, 0), expected rgb(0, 0, 255)   6 of 7
+- Re-read: make.out, rates.out, shots.out, blits.out, variants.out at every cited range (140-175, 176-186, 187-196,
+  197-220, 221-231, 232-241, 242-274), and sim/summary.json and step-0/7/8/9.txt against every @checks and @seen note
+  (true).
+- Lesson 26 citations: Step 12 MipLevelCount; Step 16 SetFullMipChain "after SetExtent"; Step 22 the setters, and the
+  defaults (Linear, Linear, Repeat, maxLod VK_LOD_CLAMP_NONE, Sampler.hpp 34-44). Image.hpp line 249 has the quoted
+  "the barrier that moves every mip level and array layer". ReadPng.hpp's Picture has width, height and rgba.
+  0.4327 and 0.9015 are sin and cos of 25.64 degrees. All true.
+- The spec's distance-of-LOD rule: textures.adoc (1.3.275) lets an implementation approximate each scale factor
+  anywhere from max(|du|, |dv|) up to sqrt(2)(|du| + |dv|). On this floor the rates run almost along the axes, so the
+  two ends nearly agree. Noted for finding 3; no further finding.
+
+Findings
+
+1. [G] The horizontal rate left out and the blits filtered nearest: one narrow tile catches both. Measured above.
+   Where: Steps 2 and 4, Step 7's blit rule, Step 9's "both rates" rule, the README's "What the checks cannot see",
+   expected.spec, tiles.bin.
+   Why each passes today, re-measured: on this floor the vertical rate is always the larger (rates.out), and no pixel
+   asks for a level of 4 or more. Nearest blits change only levels 4 to 6 (blits.out: every changed pixel at level
+   3.07 to 3.55).
+   The tile is 0.03 wide, so its horizontal rate is the larger, about 11 times the vertical (levels 4.20 against
+   0.76). That puts it at level 4 or more, where the reference is exactly olive. Every texel of levels 4 to 6
+   is the same average, so no pixel there shimmers: the 3x3 deviation at (127, 158) is 0. With the horizontal rate
+   left out, the level falls to 0.76 and the cells show, rgb(255, 0, 0). With nearest blits, levels 4 to 6 are one
+   colour (here all green), rgb(0, 255, 0). Either fails a check of rgb(128, 128, 0) tol 16, on any GPU: the only way
+   to pass is to average.
+   The margin: level 4.20 against the threshold of 4. A tile half-width of 0.01 gives 4.79 (worked out, not run), if
+   the maintainer wants more.
+   Cost: tiles.bin goes from 64 vertices and 32 triangles to 68 and 34. measure96.cpp reads the course's tiles.bin
+   (renders/measure96.cpp line 522), so Part 1's numbers (9778 floor pixels, 780, 6257, 5753, 788) change unless it
+   keeps a 16-tile copy. rates.py and blits.py describe 16 tiles. Step 2's "at every one of the 9778 floor pixels"
+   becomes "on the sixteen tiles". The README, Step 7's "64 vertices, 32 triangles", appsim and Part 1's counts follow.
+   Not reached: fixit 96a (its own Level.hpp and main.cpp), Lesson 97 (starts from Lesson 95's app) and Lesson 102
+   (cites the upload only).
+
+2. [G] u and v swapped: one blue cell catches it. Measured above. Where: Step 4, Step 9's CornerUV rule, the README,
+   checker.png, the spec.
+   Why it passes today: checker.png is symmetric about its diagonal. That is true, but it is a data choice, and item D
+   asks for the smallest data change. One cell (texels 8 to 15, 0 to 7) painted blue breaks the symmetry. The swap then
+   reads the cell at (0, 1) instead: (138, 143) comes out red. The reference passes 7 of 7, and the distance check is
+   unchanged. 429 pixels of the frame change (the blue cell in each tile, and slightly the averages), so shots.out,
+   make.out and Part 1's numbers must be re-run with it.
+   Fix: needs the maintainer's yes (a data change). Otherwise keep the page's sentence as it is: it is true.
+
+3. [E] The reason for not checking the nearest blits does not hold, as the page states it. Where: Step 4 ("Where they
+   differ the frame shimmers from pixel to pixel, each of the 547 with a neighbour at least 16 apart, so a check there
+   would rest on exactly where another GPU's sampler lands"), D_NOTES (b), and the README ("where the frame shimmers
+   from pixel to pixel and no check can hold on every GPU").
+   The existing check at (137, 90) sits in the same shimmer. A neighbour of it lies 25 apart in the reference frame,
+   with the check's tolerance 16 (What I ran). By the page's own test, that check would also rest on where another
+   GPU's sampler lands. Yet it passed on the AMD RX 9070 XT on 10 November (the expected colour is unchanged since).
+   A neighbour 16 or more apart therefore does not show that a check cannot hold. On this GPU the writer's candidate,
+   "pixel 156 84 rgb 128 127 0 tol 24", passes the reference (128, 127, 0) and fails the nearest blits (73, 183, 0),
+   from the RunApps frames.
+   Fix: if finding 1 is taken, the nearest blits are caught on a pixel that does not shimmer at all; say so and drop
+   the argument. If not, reword: "a check there would sit where neighbouring pixels differ by up to 38, as the
+   distance check's do by up to 25; it is not made" (or make it, tol 24, measured above). Either way the README's
+   "no check can hold on every GPU" is a claim nobody measured; take it out.
+
+4. [S] Step 4: "only levels 4 to 6, made from cells of 1 texel, differ". Only level 4 is made from 1-texel cells
+   (level 3); levels 5 and 6 are made from levels 4 and 5. Measured with nearest blits, levels 4 to 6 come out as one
+   flat colour (the narrow tile, all (0, 255, 0)). Fix: "only levels 4 to 6 differ: level 4 is made from level 3,
+   whose cells are 1 texel, and 5 and 6 from it".
+
+5. [S] Rule T, as in Lesson 95: stage 3 reads only shader.frag. A forward app with texture() that keeps an unused
+   shader.frag would pass every picture check. This is inferred, not run: make.out case 1 shows the forward frame within
+   8 of the resolve at every floor pixel, and the spec's tolerances are 8 to 16 around the reference's own colours.
+   Fix: say it in Step 4, as Lesson 95 does, and take the same decision as Lesson 95's finding 1. The same idea (a mark
+   where a neighbour's id differs) would work in this resolve, but it would need its own pixel, measured here.
+
+6. [S] Kept: the old README's "What you should see" ("The tiles in perspective, sharp near the camera and olive far
+   away, ... with no line along any tile edge") is gone. Fix: put it back.
+
+7. [S] Held code: shader.frag's comment still says "the 25.6-degree pitch" (vis.vert now says "about 25.6 degrees",
+   and the page says exactly these two numbers, about 25.6). Its indentation is 2 spaces, vis.vert's 4. Trivial; the
+   comment is the one to fix.
+
+8. [S] For the maintainer (the writer noted it too): the spec's "Inside a tile, nothing changes" has a hint that names
+   CornerUV's formula, so it reads as that mistake's check. Yet both coordinate mistakes measured pass it (variants.out
+   232-274). If finding 2 is taken, the blue-cell check is the swap's; give this check's hint something that matches
+   its why.
+
+Checked and true (no finding): the move (point 6 of the brief); Step 7's barriers and layouts against the answer and
+the two SYNC-HAZARD variants; LevelBarrier's fields; the int32_t trap; SetLodRange(0, levels); the 2 combined image
+samplers; Step 8's camera and its measured failure; Step 9's three stage-3 checks and step-8.txt's "1 of 3"; every
+expected colour and pixel; the rates figure in words. The Windows sentence says that run predates the move. The spec's
+changed hint prints no answer line. Kept: every old @write item and @why reason is in a rule or the pseudocode
+(5753, 788 and 780 in Part 1 with their rules citing them).

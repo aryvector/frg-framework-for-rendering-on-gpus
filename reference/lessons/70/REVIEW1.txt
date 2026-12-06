@@ -1,0 +1,128 @@
+REVIEW1 of Lesson 70 "Async compute and its hazards" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the variants table, the VUID quote and the step code all check out against fresh runs. There are
+no false numbers. Two gaps matter. First, Step 3 draws its rule from two cases the layer cannot tell apart (lines 18 and 21
+are the same), and the layer never reported the next frame's write against this frame's read in any form. Second, a
+plausible wrong signal stage for the host passes all five RunApps stages. The rest are wording, cross-reference and figure
+details.
+
+What I ran
+- bash renders/make.sh again (/tmp/work-0/rev70/make.out, words.out): make.out is byte-identical to renders/make.out.
+  words.out is the same once the handles are masked.
+- A copy of measure70.cpp with three extra cases (/tmp/work-0/rev70/m.cpp):
+  X1: case 1, then the next frame's write waiting for value 1 (after the write, not after the read).
+  X2: case 1, then the next frame's write with a write-to-write barrier and no wait.
+  X3: case 4, then the next frame's write with a write-to-write barrier.
+  The layer reported nothing in all three.
+- run_reference_apps.sh on the course for lessons 70 and 71: both passed all five stages. Scratch copy kept for the
+  variants below.
+- The Step 8 state of the app, rebuilt from the answer's //@@ markers (s8.cpp) and run through RunApps: stage 4 stopped
+  with the same RAW, WAW, ValidationFailed and "The second submission failed" lines as sim/step-8.txt. The Step 9 state
+  is identical to reference_apps/lesson70/main.cpp.
+- Step 7's code compared with reference_apps/lesson68/main.cpp: only the header comment and the renamed names differ.
+- Two app variants through RunApps:
+  (a) the second AddSignal at `written` in place of ALL_COMMANDS: 5 of 5, all stages passed.
+  (b) timeline.WaitFor(1) in place of WaitFor(2): stage 5 failed, 3 runs, every time.
+- VUID-VkSubmitInfo2-semaphore-03881 in validusage.json: the quoted words are exact.
+- The Step 1 spec quotes against the Vulkan 1.3 spec chapter 3 (registry.khronos.org chap3.html): present. The semaphore
+  wait's second scope, chapter 7: "additionally includes all commands that occur later in submission order".
+- Cross-references read: Lesson 59 Steps 1, 3, 7 and 9; Lesson 66 Step 7; Lesson 68 Steps 2 and 7; Lesson 71's outcome.
+- verify_fixits.sh for 69a (the warm-up) and 70a (this lesson's own fixit), one at a time: both "broken: not passing;
+  fixed: PASS". I put the bundle's broken.txt and fixed.txt back afterwards: the script overwrites them, and the
+  regenerated 69a broken.txt matched the old one.
+- The figures rendered with playwright (route, queues, frames).
+- Page width at 390 px: no horizontal scroll.
+- tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. G - lesson.md 72-75 (Step 3), make.out 17-28, diagrams.py 47-59 (figure "frames").
+   What is wrong: Step 3 concludes "The next frame's first pass waits for the value the last submission signals". The
+   measurement cannot show that waiting matters:
+   - Case 7 (waits for value 2, line 21) prints the same "the layer: nothing" as case 6 (waits for nothing, line 18).
+   - In cases 8 and 9 the layer reported a WRITE-AFTER-WRITE against the first pass's write (words.out lines 8 and 10:
+     prior_usage SYNC_COMPUTE_SHADER_SHADER_STORAGE_WRITE). That is a different pair, not the next frame's write against
+     this frame's read, which is the hazard the step is about.
+   - My probe X1 (the next frame waits for value 1, ordered after the write but not after the read) and X2 also gave
+     "the layer: nothing".
+   So on layer 1.3.275 that write-after-read across submissions was not reported in any form I tried. A learner reads
+   lines 24 and 27 as the layer catching the frame hazard; it did not.
+   Fix:
+   - Say that line 21 is the same as line 18, so the layer cannot show the difference here.
+   - Say that lines 24 and 27 are against the earlier write, not this frame's read.
+   - Say that the rule comes from the specification: a semaphore wait's second scope "additionally includes all commands
+     that occur later in submission order", and nothing else orders the read before the next write.
+   - Optionally add case X1 to the measurement as evidence.
+
+2. G - Step 9 (lesson.md 159-171) against the checks.
+   What is wrong: a plausible mistake passes every stage. If the second signal reuses `written`
+   (AddSignal(timeline.Handle(), written, 2)) in place of ALL_COMMANDS, the copies and the host-read barrier are outside
+   the signal's first scope. timeline.WaitFor(2) can then return before the copies finish.
+   Evidence: RunApps on the reference engine gave 5 of 5, all five stages passed (variant (a) above). WaitFor(1), by
+   contrast, fails the picture.
+   Fix: in Step 9's "Why", add a row saying that this mistake cannot be seen on the course's GPU (the queue runs in order
+   and the layer does not check host waits), and that the signal the host waits for must come after the copies. Rule 7:
+   say plainly that it is not checked.
+
+3. E (cross-reference) - lesson.md 98 (Step 5): "the engine's `Queue::Submit` returned the layer's error as
+   `ValidationFailed` (Lesson 59)".
+   What is wrong: Lesson 59, Step 9 says "The engine's `Queue::Submit` (Lesson 15) returns the layer's error as
+   `ValidationFailed`; this lesson's `SubmitBuilder::Submit` logs it once, at Error". The "ERROR Sync ValidationFailed"
+   line in the output is SubmitBuilder's log.
+   Fix: "`Queue::Submit` (Lesson 15) returned the layer's error as `ValidationFailed`, and `SubmitBuilder::Submit`
+   (Lesson 59) logged it".
+
+4. S - answer/main.cpp lines 2-4 (the header comment), shown under "Compare with mine" in Steps 7 and 8.
+   What is wrong: the comment says "its two passes in two submissions ...: the first signals a timeline semaphore, the
+   second waits for it". Step 7's code is one ImmediateSubmit, and Step 8's has no semaphore. A learner comparing after
+   Step 7 sees a comment that contradicts the code under it.
+   Fix: put the comment under step markers (one for Step 7, one for Step 8, the present one from Step 9), or word it as
+   what the app is by Step 9.
+
+5. S - lesson.md 35-37 (Step 1).
+   (a) The quote is spliced. The spec's sentence is "There are no implicit ordering constraints between queue operations
+       on different queues, or between queues and the host, so these may operate in any order with respect to each
+       other." The page joins two fragments with "which" and drops "or between queues and the host". It is not wrong,
+       but the whole sentence is short enough to quote.
+   (b) "between queues, only a semaphore does": a fence waited for by the host before the next submission also orders
+       them. Say "on the GPU, only a semaphore does".
+
+6. S - diagrams.py 41 (figure "queues").
+   What is wrong: the one-queue row's arrow from "signal 1" to "wait for 1" runs from x=432 to x=438. In the render it is
+   a 6-pixel stub that is barely visible, while the two-queue row has a clear diagonal arrow.
+   Fix: leave a wider gap between the boxes, or draw a labelled arrow.
+
+7. S - diagrams.py 58 (figure "frames"): "Step 3 measured what the layer sees of it."
+   What is wrong: the figure is inside Step 3 itself. What Step 3 measured is that the layer reported neither choice
+   (lines 18 and 21). The second option (two images, A and A') was not measured at all.
+   Fix: "Step 3, lines 18 and 21: the layer reported neither; the two images were not measured."
+
+8. S - lesson.md 65-66 (Step 3's introduction): "then in one submission".
+   What is wrong: in case 9 this frame's two command buffers are in one submission, and the next frame's pass is in a
+   submission of its own ("its own", make.out line 26). The sentence reads as if everything were in one.
+   Fix: "then this frame's two in one submission, with a barrier, and the next frame's in its own".
+
+9. S - fixit 70a (this lesson's own fixit, the warm-up of Lesson 71), page.md hint1.
+   What is wrong: the hint says "Lesson 70, Step 2: a wait at a stage holds back the work at that stage and after it".
+   Step 2 says only "A wait at `VERTEX_SHADER` waits where no dispatch runs". The general rule, the stage and the stages
+   logically after it, is not stated in Lesson 70, nor in Lesson 68 Step 2, which I checked.
+   Fix: add the sentence to Step 2, or point the hint at where the rule is taught.
+   The fixit itself is right. broken.txt shows SYNC-HAZARD-READ-AFTER-WRITE at vkQueueSubmit2 and "a submission was
+   refused", as @output says, and fixed/ passes. ALL_COMMANDS would also pass, which is acceptable.
+
+10. S - sim/step-8.txt and fixits/70a/broken.txt carry reference-engine line numbers from 6 November (for example
+    "Instance created ... refimpl.cpp:3987"). refimpl.cpp changed on 8 November at 06:57. A run today prints
+    refimpl.cpp:5327, and Reference.cpp:5327 in the fixit, for the same lines; the messages are otherwise identical (my
+    reruns). This is harmless to a learner, whose engine prints its own lines. But the pages are no longer exactly a run
+    of the current reference.
+    Fix: regenerate at the final build.
+
+11. Test-process safety (check 6): nothing to flag. This is a Shader lesson with no TestEngine tests. Fixit 70a provokes
+    its hazard in its own process, with one device and no device created after it.
+
+Checked and right: the Step 5 table against variants.out (5 rows, stages, layer IDs); the claim that the WAW is A's
+layout transition (seq_no 2, the first barrier after the dispatch); "One queue family with one queue" (make.out 1 and
+Lesson 59 Step 1); Lesson 59 Step 3 ownership transfer; Lesson 66 StageAccessFor; every API name against the headers
+(AllocatePrimary(uint32_t), CommandBuffer, SubmitBuilder::AddWait/AddSignal/Submit, TimelineSemaphore::Create/WaitFor,
+DeviceBuilder::SetTimelineSemaphores, Device::WaitIdle, RecordHostReadBarrier); the "What you write" of Steps 7 to 9
+against answer/main.cpp; and fixit 69a (page, broken.txt and fixed/ agree, and the answer resets both events).

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M14. Bounding volumes — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · What a bounding volume is for</a>
+<a href="#sec1">Part two · The box, and what turning does to it</a>
+<a href="#sec2">Part three · The sphere, and two ways to get it wrong</a>
+<a href="#sec3">Part four · Testing them against planes</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M14 · Part 4 · Chapter 2 · Maths day</span></div>
+<div class="eyebrow">Part 4 · Chapter 2 · Maths day</div>
+<h1><span class="emoji">&#128230;</span>Bounding volumes</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts: what a bounding volume is for and how to judge one, the box and
+what rotation does to it, the sphere and the two ways to get it wrong, and how
+either is tested against M13's planes. Every number here was computed; check the
+ones you doubt.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Posting a long, thin parcel, you can use a tube or a big square box. Both
+hold it. The square box costs more to post and takes up space the parcel never
+uses, and the post office charges by the space.</p>
+<p>A bounding volume is the box a renderer puts around an object so it can ask
+cheap questions — is this in view? could this ray hit it? — without looking at
+the object's thousands of triangles. Every unused bit of space inside the box is a
+wrong answer waiting to happen: an object kept when it could have been culled, a
+ray that must look closer for nothing. Today measures how much space each kind
+wastes, and what turns a tight one loose.</p></div>
+
+<h2 id="sec0">Part one · What a bounding volume is for</h2>
+<p>A bounding volume must contain the object entirely — that is the promise every
+test relies on: if the volume is outside the view, so is the object. Beyond that
+promise, two things decide how good it is. How cheap the test against it is. And
+how <em>tight</em> it is: how much of it the object actually fills, because the empty
+part is where the volume says "maybe" when the object would have said "no".</p>
+<p>Tightness can be measured: the volume's size divided by the object's. The rest of
+the day measures it for one awkward object, a pole 10 units long and 0.2 thick —
+the shape of a lamp post, a spear, a tree trunk, and the shape that breaks bounding
+volumes most.</p>
+
+<h2 id="sec1">Part two · The box, and what turning does to it</h2>
+<p>An axis-aligned box — its sides along x, y and z — is stored as a centre and three
+half-extents. For the pole lying along x it is exactly the pole: half-extents
+5, 0.1 and 0.1, volume 0.4, a perfect fit.</p>
+<p>Turn the pole 45 degrees about the vertical, and the box must still have its sides
+along the axes. Each half-extent of the new box is how far the turned pole reaches
+along that axis: for x, 5 x cos 45° + 0.1 x sin 45° = 3.606, and the same for y.
+In general, for a rotation or any linear map <strong>M</strong>, the new half-extents are
+|<strong>M</strong>| times the old ones, with every entry of <strong>M</strong> replaced by its
+absolute value — nine multiplications instead of transforming eight corners.</p>
+<p>The turned pole's box is 7.2 by 7.2 by 0.2: volume 10.4, twenty-six times the pole.
+The pole did not change; the box's alignment did. That is why objects that turn are
+often given a box in their own space, turned with them, and only turned into an
+axis-aligned one when a test needs it.</p>
+<svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="16" font-size="12" fill="#4A5568">a pole 10 long and 0.2 thick, seen from above, to scale</text>
+  <circle cx="150" cy="105" r="65.0" fill="#FED7D7" fill-opacity="0.5" stroke="#C53030"/>
+  <rect x="85" y="103.7" width="130" height="2.6" fill="#2D3748"/>
+  <rect x="85" y="102.7" width="130" height="4.6" fill="none" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="88" y="186" font-size="11" fill="#C53030">sphere: 1,311 x the pole</text>
+  <text x="88" y="34" font-size="11" fill="#2F855A">box, aligned: exactly the pole</text>
+  <g transform="translate(450,105) rotate(-45)">
+    <rect x="-65" y="-1.3" width="130" height="2.6" fill="#2D3748"/></g>
+  <rect x="403.1" y="58.1" width="93.8" height="93.8" fill="none" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380" y="170" font-size="11" fill="#2F855A">box of the pole turned 45 degrees: 26 x</text>
+  <text x="18" y="236" font-size="12" fill="#2D3748">Pole 0.4; its sphere 524.2; its box, turned, 10.4. Computed, then drawn to scale.</text>
+</svg>
+
+<h2 id="sec2">Part three · The sphere, and two ways to get it wrong</h2>
+<p>A sphere is the cheapest volume to test and never changes when the object turns.
+For the pole it is also the worst: the smallest sphere that holds it has radius
+5.002, half the pole's diagonal, and volume 524.2 — 1,311 times the pole. For a
+round object a sphere is excellent; for a long one it is almost all air.</p>
+<p><strong>Centring it on the average of the points.</strong> The obvious recipe — centre at
+the points' average, radius to the farthest point — is not the smallest sphere
+when the points are unevenly spread. Eleven points, one at one end of a line of
+length 10 and ten clustered at the other: the average sits at 9.13, and the radius
+reaches back to the lone point, 9.13. The smallest circle, centred halfway, has
+radius 5.05. As spheres, the averaged one is 5.9 times the volume. Centring on the
+middle of the points' box, or an algorithm such as Ritter's that grows a sphere
+point by point, does far better.</p>
+<p><strong>Scaling it wrongly.</strong> A sphere of radius 1 in an object's own space,
+scaled by 2 along x and 1 along y and z, must become a sphere of radius 2 — the
+largest scale — to still contain the stretched object. Using the average scale,
+1.33, makes a sphere too small: the stretched object pokes out, and the one thing a
+bounding volume promises is broken. It gets culled while part of it is on screen.</p>
+
+<h2 id="sec3">Part four · Testing them against planes</h2>
+<p>M13's sphere test: culled by a plane when the centre's distance is below −r. A box
+uses the same test with an <em>effective radius</em> — how far its corners reach along
+the plane's normal: e<sub>x</sub>|n<sub>x</sub>| + e<sub>y</sub>|n<sub>y</sub>| + e<sub>z</sub>|n<sub>z</sub>|. For the
+turned pole against M13's left plane, normal (0.707, 0, −0.707), that is
+(3.606 + 0.1) x 0.707 = 2.62. Three multiplications more than a sphere, for a volume
+that can be fifty times tighter.</p>
+<p>So renderers often keep both: the sphere for a first, cheapest rejection, and the
+box for the objects the sphere keeps. And for the objects no single volume fits —
+the pole standing next to a table — Part 5's hierarchies put volumes inside
+volumes.</p>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Work these</span><div class="practice-q">P1. Why must a bounding volume contain the object entirely, whatever the cost in tightness?</div><details><summary>Show answer</summary><p>Every test relies on it: if the volume is outside the view, the object is assumed to be too. A volume that leaves part of the object out makes the renderer cull something visible.</p></details><div class="practice-q">P2. What are the half-extents of the axis-aligned box of the pole turned 45 degrees?</div><details><summary>Show answer</summary><p>|M| applied to (5, 0.1, 0.1): 5 x 0.707 + 0.1 x 0.707 = 3.606 in x and y, and 0.1 in z.</p></details><div class="practice-q">P3. How much bigger than the pole is its smallest bounding sphere?</div><details><summary>Show answer</summary><p>Radius 5.002, half the diagonal of 10 x 0.2 x 0.2; volume 524.2 against 0.4: 1,311 times.</p></details><div class="practice-q">P4. Why is centring a sphere on the average of the points a poor choice?</div><details><summary>Show answer</summary><p>Uneven points pull the average towards the crowd, and the radius must reach back to the stragglers. Here, 9.13 against the smallest possible 5.05 — 5.9 times the volume.</p></details><div class="practice-q">P5. A sphere of radius 1 is scaled by (2, 1, 1). What radius must its bound have?</div><details><summary>Show answer</summary><p>2: the largest scale factor. Anything smaller lets the stretched object out.</p></details><div class="practice-q">P6. What is a box's effective radius against a plane with unit normal n?</div><details><summary>Show answer</summary><p>e_x|n_x| + e_y|n_y| + e_z|n_z|: how far its farthest corner reaches along n. For the turned pole against the left plane, 2.62.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. Two spheres, centres 6 apart, radii 2 and 1, neither inside the other. What is the smallest sphere holding both?</div><details><summary>Show answer</summary><p>Its diameter spans from the far side of one to the far side of the other: 6 + 2 + 1 = 9, so radius 4.5, centred on the line between them. The formula is (d + r1 + r2) / 2, used when building sphere hierarchies bottom-up.</p></details><div class="practice-q">H2. Show that |M| e gives the new half-extents for any linear map M.</div><details><summary>Show answer</summary><p>A corner is centre plus a combination of ±e along each axis. After M, its offset along output axis i is the sum over j of M_ij times ±e_j, largest when each sign matches the sign of M_ij: the sum of |M_ij| e_j. That is row i of |M| times e.</p></details><div class="practice-q">H3. An object is culled when it turns towards the camera and not when it faces sideways. Its box is computed once, in its own space, and never updated. What is wrong?</div><details><summary>Show answer</summary><p>The box is used in world space without being turned with the object. Facing sideways, the stale box happens to cover it; turned, parts of the object leave the box and are culled. Transform the box's half-extents with |M| each frame, or keep it in object space and test there.</p></details><div class="practice-q">H4. For a scene of trees — tall trunks and round crowns — which bounding volume would you choose?</div><details><summary>Show answer</summary><p>Neither alone fits well: a sphere wastes the trunk's length, a box wastes the crown's corners. Two volumes per tree, or a sphere around the crown and a box around the trunk under one parent, is the kind of hierarchy M15 builds. The choice is tightness against the cost of each extra test.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> the containment promise, tightness as a ratio, axis-aligned boxes and |M| for rotation, bounding spheres and why the average is a poor centre, scaling a sphere, effective radius against a plane, merging spheres.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-4-2.html"><span class="arrow">←</span> Part 4 · Chapter 2 review</a>
+<a href="../lessons/94-render-target-management.html" class="next">94. Engine: Render target management <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

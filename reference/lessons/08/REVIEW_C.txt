@@ -1,0 +1,144 @@
+REVIEW_C of Lesson 08 "Built-ins you use daily" (independent reviewer, 11 November 2026)
+
+SUMMARY: The new Step 10 (Your turn, a chequered ball from gl_PrimitiveID) builds, runs and is right on the course's
+GPU: the solution passes 10 of 10, variants.out reproduces byte for byte, the mesh numbering on the page is
+shadertool's make_sphere exactly, and Vulkan defines gl_PrimitiveID as the draw's order (index-buffer order, every
+triangle counted, degenerate ones too), so the numbering is the mesh's and the same on every GPU. One error: the mirror
+check ("symmetric x", zero pixels may differ) is fragile on a picture full of hard edges: shifting the picture by
+1/256 px, or moving vertices at random by up to 0.002 px, makes a correct shader fail it (measured). A replacement
+by two half-picture means is measured. Also an error in the ?: sentence (it is glslang's rule, and depends on how the
+two sides are written: a ?: between two colour variables is OpSelect and passes), an imprecise caption, and 4
+suggestions.
+
+WHAT I RAN (every run with MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1, nice -n 10; scratch files in
+/tmp/work-0/rvC/r0708/)
+
+1. Built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/08 /home/you/gpud-course --out
+   /tmp/work-0/rvC/08.html -> "wrote /tmp/work-0/rvC/08.html"; differs from the course's
+   lessons/08-builtins-you-use-daily.html only in the bottom navigation.
+2. ./shadertool.sh --file /tmp/bundle/lessons/08/turn/ball.frag --check shader-specs/lesson08-ball.spec --verbose
+     ok (all ten titles)   "10 of 10 passing."
+3. cd turn && python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/08-variants.out; diff with
+   turn/variants.out: identical ("IDENT08").
+4. ball.frag rendered --geometry sphere-low --time 1.9635 --headless --size 256 256: byte-identical to
+   lessons/images/08-ball.png. White pixels 5740, red (230,51,51) 5750; mirror: 0 differ.
+5. A shader writing gl_PrimitiveID + 1 as red (r0708/pid.frag): triangles seen [1, 3, 5, 7, 9, 21, 23, 24..31,
+   46..55, 70..79, 94..101]; as (ring: sectors) {0: [0,1,2,3,4,10,11], 1: [0,1,2,3,11], 2: [0,1,2,3,11],
+   3: [0,1,2,3,11], 4: [0,1,2]}; no even triangle of ring 0 seen; 11490 sphere pixels = 0.1753. Check pixels: (133,89)
+   tri 26, (124,100) 27, (110,89) 28, (134,125) 50, (121,139) 51, (127,73) 3, and each has its 7 by 7 block in one
+   triangle. Mean (5740 + 5750 x 332/765) / 65536 = 0.1257.
+6. Float mistake (turn/variants/floats_with_the_halves_kept.frag): (124,100) 242,153,153; (121,139) 217,0,0, as the
+   page says (mix(white, red, 0.5) = 0.95, 0.6, 0.6; at 1.5 = 0.85, -0.2, -0.2).
+7. shadertool/src/shadertool.cpp make_sphere (rings 6, sectors 12): r from phi = 0 (+y), s from theta = 0 (+x), z =
+   sin phi sin theta (so towards +z), 13 vertices a ring, indices {a, b, a+1, a+1, b, b+1} per tile; main.cpp: one
+   vkCmdDrawIndexed, TRIANGLE_LIST, cull none; camera (3.5 sin 0.4t, 1.2, 3.5 cos 0.4t): 0.4 x 1.9635 = 0.7854 rad,
+   45.0 degrees, sector 1 is 30 to 60. Vulkan interfaces.adoc 3544-3549: PrimitiveId "is incremented after every
+   individual point, line, or triangle primitive is processed", reset per instance; drawing.adoc 747-770: primitive
+   order for an indexed draw is index-buffer order.
+8. Mirror robustness (r0708/def: shadertool --dump-defaults, then its mesh vertex shader with one change, passed with
+   --vert):
+     whole picture shifted in x by +-1/512 px: 10 of 10;  +-1/256 px: "FAILED The picture mirrors left to right",
+     3 pixels differ ((104,76), (102,77), (113,97), each white on one side, red on the other); 1/64 px: 15 differ;
+     each vertex moved at random by up to +-0.001 px (3 seeds): 10 of 10; +-0.002 px: fails in 2 seeds of 3
+     ("2 pixels differ from their mirror"); +-0.004 px: fails in 3 of 3 (1 or 2 pixels).
+     The six pixel checks, the mean, and lesson08.spec's six cube pixels pass at every shift up to 0.5 px.
+9. Half-picture means (python over the renders of every variant): solution left 0.1257, right 0.1257; no / 2
+   0.1137 / 0.1309; % 2 0.1137 / 0.1272; six to a ring 0.1257 / 0.1416; ring from the triangle 0.1257 / 0.1416;
+   sector from the triangle 0.1257 / 0.1250; floats 0.1020 / 0.1072; the others 0.1243 to 0.1257 both sides; shifted
+   1/256 px: 0.1256 to 0.1257. A spec copy (r0708/def/ball-proposed.spec) with "symmetric x" replaced by
+   "region 0 0 128 256 mean 0.120 0.131" and "region 128 0 256 256 mean 0.120 0.131": solution 11 of 11, also with
+   the +-0.004 px jitter; every variant still fails at least two checks (no / 2 fails the left half, six to a ring and
+   ring from the triangle the right half, floats both).
+10. ?: forms, glslangValidator 15.1.0 -V --target-env vulkan1.3 (as shadertool), counted with spirv-dis
+    (OpSelect / OpBranchConditional): odd > 0.5 ? vec4(red, 1.0) : vec4(white, 1.0) with red, white local vec3
+    variables: 0 / 1; odd > 0.5 ? red : white (vec3 variables): 1 / 0; the same two vec4(...) sides with red and white
+    declared const: 1 / 0; two vec4 literals: 1 / 0; two vec4 variables: 1 / 0. The forms with OpSelect run against
+    lesson08-ball.spec: "10 of 10 passing." each.
+11. A gl_PrimitiveID fragment shader compiled as above declares "OpCapability Geometry" (Step 3's claim holds).
+12. check_api_names.py: "mentions flagged: 0". Playwright on the course page, 390 and 1280, details and held parts
+    open: scrollWidth = clientWidth (390/390, 1280/1280), nothing wider outside a scrolling box.
+13. lesson.md vs lesson.md.preC: only additions (Step 10); diagrams.py identical to diagrams.py.preC.
+
+FINDINGS
+
+1. E (portability) Spec check "The picture mirrors left to right" (symmetric x), and the practice bullet "the mirror".
+   What: shadertool's symmetric check passes only if NO pixel's red differs from its mirror's by more than 4
+   (ShaderCheck.cpp, Symmetric: passed = differing == 0). The ball's white/red and red/black edges are hard, so one
+   pixel whose centre falls the other side of an edge than its mirror's fails it by 25 or more levels. Some pixel
+   centres lie within 1/256 px of an edge (run 8: a shift of 1/256 px, one sub-pixel step of an 8-bit rasteriser,
+   flips 3; random per-vertex movement of 0.002 px fails the check in 2 of 3 trials). The vertices are not exactly
+   mirrored even in exact arithmetic (0.4 x 1.9635 is 1.8e-6 rad off 45 degrees), and a real GPU's vertex rounding
+   (fused multiply-add or not), sub-pixel snapping (Vulkan allows subPixelPrecisionBits from 4) and tie rule differ
+   from lavapipe's. That lavapipe gives 0 differing pixels is its own rounding; a correct shader can plausibly fail
+   on the learner's GPU, with a hint ("A pattern that changes from one triangle of a tile to the other is not
+   symmetric") that sends them looking for a mistake they have not made.
+   The check catches no mistake alone (variants.out: every mistake that fails it fails at least two other checks).
+   Fix (measured, run 9): replace it by two region means, left and right half, each "mean 0.120 0.131" (0.118 to
+   0.133 is as good: the nearest measured mistake inside a half is no / 2's right half, 0.1309, and its left half,
+   0.1137, fails). A correct shader moves each half by about 0.0001 under the shifts. Count 10 -> 11 on the page,
+   the "Done when" sentence ("at whether the picture mirrors" -> "at how bright each half is"), the bullet "the
+   mirror" (keep the reasoning that sectors 0 and 2 have the same colours, as the reason the halves match), the
+   spec header comment; re-run variants.py. Or drop the check (counts 10 -> 9) and keep the bullet as an observation.
+
+2. E Answer bullet: "So does **a `?:` choosing between two colours**, `vec4(red, 1.0)` or `vec4(white, 1.0)`: compiled
+   here, it is a branch too (Lesson 12, Step 5 shows when a `?:` compiles to a choice without one)", and the spec's
+   branch-free hint "here a ?: choosing between two colours did too".
+   What: (a) whose choice: the GPU never sees GLSL; glslang (glslangValidator, which shadertool runs from PATH:
+   shadertool.cpp compile_glsl) decides. "compiled here" reads as "on this machine/GPU". (b) which ?: : glslang writes
+   OpSelect only when both sides are a plain variable or a constant; `vec4(red, 1.0)` built in place from a non-const
+   variable is neither, so it gets a branch. Measured (run 10): the same choice written `odd > 0.5 ? red : white` (vec3
+   variables), or with red and white declared const, or with two vec4 variables, is OpSelect with no branch, and
+   passes all 10 checks. As written, the bullet tells the learner that a ?: between two colours fails, which is false
+   for the forms most learners write; the spec hint says the same.
+   Fix: "an `if` around the colour fails only the branch-free check. A `?:` may or may not: glslang, the compiler
+   shadertool runs, writes a choice without a branch (`OpSelect`) when both sides are a plain variable or a constant
+   (`odd > 0.5 ? red : white` passes), and a branch when a side is built in place, as `vec4(red, 1.0)` is (measured
+   with glslang 15.1.0; another version may choose differently). Lesson 12, Step 5 shows the plain case." Spec hint:
+   "An if around the colour compiles to a branch, and so does a ?: whose sides are built in place, such as
+   vec4(red, 1.0)."
+
+3. E Image caption and the spec's header comment: "rings 0 to 4 show, sectors 11 to 3, and next to the pole 10 and 4
+   as well".
+   What: measured (run 5): rings 1, 2 and 3 show sectors 11 to 3; ring 4 shows only sectors 0, 1 and 2; ring 0 shows
+   10 to 4. "Rings 0 to 4 ... sectors 11 to 3" says ring 4 shows five sectors.
+   Fix: "rings 0 to 4 show: sectors 11 to 3 in rings 1 to 3, 0 to 2 in ring 4, and 10 to 4 round the pole".
+
+4. G Spec check "The picture mirrors left to right", its hint (only if the check stays).
+   What: the notes say each check's hint covers every measured mistake that fails it. This one is failed by no / 2,
+   % 2, floats, sector from the triangle (all change between a tile's two triangles: the hint fits) and by six to a
+   ring and ring from the triangle, which give both triangles of a tile the same colour (their split points are at
+   multiples of 12 triangles, always even); the hint does not cover them.
+   Fix: add "or the rings and sectors are split in the wrong place, so the pattern is not centred on sector 1".
+
+5. S Practice bullet: "a white tile and a red one, side by side round ring 1, and the red one below the white one, in
+   ring 2".
+   What: "the red one" reads as the same red tile (ring 1, sector 2); the check means another, ring 2, sector 1.
+   Fix: "and a second red one, below the white one, in ring 2".
+
+6. S Practice text, mesh numbering.
+   What: the learner may wonder whether a GPU could number triangles in another order. Vulkan fixes it: gl_PrimitiveID
+   counts triangles in index-buffer order from 0, every triangle counted, a zero-area one too, restarting at 0 per
+   instance (interfaces.adoc 3544-3557, drawing.adoc 747-770). One sentence makes the "never shows, numbered all the
+   same" claim a rule instead of an observation.
+   Fix: after "It is numbered all the same": "(Vulkan counts every triangle the draw lists, in the order the index
+   buffer lists them, whether or not it covers a pixel: the same on every GPU.)"
+
+7. S Step 10 opening: "Everything this needs is on this page ... Steps 7 and 8's `/`, `%` and arithmetic in place of an
+   `if`". The answer uses `mix` (Lesson 04, Step 5), not on this page. Add "and Lesson 04's `mix`", or leave it, since
+   Step 8's style of arithmetic (a colour plus a 0-or-1 times a difference) does the same without `mix`.
+
+8. S Going deeper "Why a check pixel sits well inside its triangle" now serves two specs. Measured (run 8): both specs'
+   pixel checks pass with the picture moved up to 0.5 px, so "a pixel differently" is safely covered; the box could
+   say the mirror check is the one that cannot be kept off edges (if it stays, finding 1).
+
+PORTABILITY, every check (lesson08-ball.spec, new, and lesson08.spec)
+- Six pixel checks of the ball: each 7 by 7 block in one triangle; pass at shifts up to 0.5 px; colours exact up to
+  float-to-unorm rounding (0.9 x 255 = 229.5 may store 229 or 230; tol 6). Safe on any conformant GPU.
+- symmetric x: NOT safe (finding 1).
+- mean 0.115 to 0.136: solution 0.1257; edge flips move it by about 1e-5. Safe.
+- requires BuiltIn.PrimitiveId, forbids OpBranchConditional: properties of glslang's SPIR-V, not of the GPU; the
+  learner's glslangValidator is the Vulkan SDK's (not verified here: its version on Windows); finding 2 is the part
+  that depends on glslang's rule.
+- The triangle numbering itself: fixed by Vulkan (run 7), not by the GPU. A device without geometryShader cannot run
+  the shader at all (Step 3 says so).
+- lesson08.spec (the cube): six pixel checks, pass at every shift tried up to 0.5 px. Safe.

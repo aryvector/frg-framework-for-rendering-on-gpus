@@ -1,0 +1,177 @@
+REVIEW1 of Lesson 10 "Errors and the command line" (independent reviewer, 7 November 2026)
+
+SUMMARY: The facts on the page hold up. Every machine number I could measure reproduces: 24 instance extensions,
+4 layers, 161 device extensions, 824 and 208 bytes, fields 39 and 40, one memory type with all four flags, D32_SFLOAT,
+4 samples, a 75-character message, and no debug-utils exports in libvulkan.so.1. Step 4's error chain and Step 8's help
+and five error lines come out character for character from programs I wrote against the reference engine. Every
+step's count (2, 3, 11, 13, 19, 20, ... 65) and every test title matches the sims and the test files. The weak point is
+the tests. 10 of 11 plausible mistakes I planted in the reference pass all 65, and several of them contradict a "why"
+the page gives. Step 6's code block uses a function that does not exist and an overload that does not exist. One
+figure's labels are drawn over its boxes. Fixits 08a (warm-up) and 10a (this lesson's own) are correct. 2 E, 9 G, 9 S.
+
+What I ran
+- Built the reference engine (course headers with the bundle's overlays, refimpl.cpp, -O0) and the tests
+  TestMain/TestCraft/TestBonus/Test10*/Test11*. Result: "65 of 65 passing" for -ts=L10.
+- A 31-line Renderer.cpp of my own with LoadShaderCode, BuildMaterial, StartRenderer and main, the error made on
+  line 9, Context on 15, FRG_TRY on 21, the log on 30. Output, time aside, is byte-identical to Step 4's block.
+- Step 8's shadows program, copied from the page: --help, "--frames 3 --own", --outt, "--frames 5000000000",
+  "--frames 3x", "--mistake stages", plus "--frames 0", "--outt -h" and "--frames -5". The page's six blocks match;
+  --outt -h prints the help (Step 20's why), and "--frames 0" prints the narrow figure's last line.
+- A raw Vulkan program for the machine's numbers: 24 instance extensions; 4 layers (MESA_device_select,
+  KHRONOS_validation, MESA_overlay, INTEL_nullhw); loader 1.3.275; llvmpipe (LLVM 20.1.2, 256 bits), type CPU, API
+  1.4, 161 device extensions; 1 queue family with flags 0xf; 1 memory type with flags 0xf; colour and depth sample counts
+  0x5; D32_SFLOAT, D32_SFLOAT_S8_UINT and D24_UNORM_S8_UINT optimal-only; Vulkan12Features fields lacking: 39 and 40;
+  sizeof VkPhysicalDeviceProperties 824, VkPhysicalDeviceVulkan12Features 208; field counts 12, 47 and 15; the
+  FindMemoryType message 75 characters with 0xffffffff twice. nm -D libvulkan.so.1 shows 250 vk exports and no
+  DebugUtils.
+- g++ 13.3: a Result without Value() && on a move-only type gives "use of deleted function" (Step 3).
+- vk_platform.h: VKAPI_ATTR and VKAPI_CALL are as Step 24 says.
+- sim/summary.json against each @seen sentence, and every @tests title against the FRG_TEST titles of the three test
+  files: 65 = 65, none missing. 25 tests have FRG_REQUIRE_GPU (all in Test10Creation.cpp).
+- 11 single mutations of refimpl.cpp, each compiled at -O0 and run with -ts=L10 (findings 4 to 11). As a sanity check,
+  Quoted() without quotes fails "Describe records the whole run" (64/65), so the harness does catch a planted bug.
+- Fixit 08a by hand: broken 1/3; fixed 3/3; `gl_PrimitiveID == 8` 2/3, failing the second triangle, as the answer
+  says. make_cube's face order is +z, -z, -x, +x, +y, -y, so face 2 is -x and face 4 is +y; the camera at t = 1.9635 is
+  at (2.47, 1.2, 2.47).
+- Fixit 10a by hand: g++ -Wall prints "main.cpp:16:8: warning: suggest explicit braces to avoid ambiguous 'else'
+  [-Wdangling-else]", as quoted. Braces alone give "main.cpp:18:5: error: 'else' without a previous 'if'". The fixed
+  Check.hpp gives PASS. FixIt.sh writes the build output to $DIR/build/fixit.log, as hint 2 says.
+- validusage.json: VUID-VkDeviceCreateInfo-sType-unique (the exceptions are VkDevicePrivateDataCreateInfo and
+  VkDeviceDeviceMemoryReportCreateInfoEXT), -pNext-02829/02830/06532.
+- Cross-references read in their lesson.md: 01 Steps 5 and 8; 05 Steps 1, 4, 17 and 18; 06 Steps 5, 11, 12, 13 and 14;
+  15 (fences, DeviceLostDuringWait); 56 (first app); RunApps.sh passes --out.
+- Screenshotted all 15 SVGs with playwright.
+
+Findings
+
+1. E  lesson.md:147-153 (Step 6, the LoadShader example)
+   The code block uses `ReadFile(path)`, which does not exist in the engine or in tools/api_names_allow.txt, and
+   `ShaderModule::Create(device, bytes)`, an overload that does not exist. ShaderModule.hpp has Create(device,
+   std::span<const uint32_t>, ShaderStage) and Create(device, const ShaderCode&). So the block was never compiled
+   (rule 2). It also leans on Lesson 21's ShaderModule before the learner has met it.
+   Fix: write the example with functions declared on the page itself, e.g. a `Result<std::string> ReadText(path)` and a
+   `Result<int> CountLines(text)`, and compile it. Or use LoadShaderCode/FromFile with their real signatures and say
+   they are Lesson 21's.
+
+2. E  diagrams.py:83 and 86 (sources(), the "not given" and "not set" labels)
+   Each label is centred in a 34-pixel gap between two boxes (x 230 to 264 and 494 to 528) and is about 50 pixels wide,
+   so the boxes are drawn over it. In the screenshot "not given" reads "not give", cut off by the amber box, and "not
+   set" runs into the grey box's border.
+   Fix: put the labels above the arrows (y about 14), or widen the gaps to 60 pixels.
+
+3. G  The source of Step 4's output and Step 8's six terminal blocks is not in the bundle
+   Lesson 10 has no renders/ folder. Neither the 30-line Renderer.cpp nor the shadows program that produced these
+   "real output" blocks can be re-run by a maintainer. I reproduced both, but my Renderer.cpp needs 31 lines to put the
+   log on line 30 with main's closing brace after it. The page's "a 30-line file" may be right or not; nothing shows
+   which.
+   Fix: add renders/Renderer.cpp, renders/shadows.cpp and a make.sh/make.out that print these blocks, as Lessons 09
+   and 11 have.
+
+4. G  Test10Arguments.cpp:143-151 ("An unknown option is named, with the nearest known one") vs lesson.md:587 (Step 20 why, "within two edits")
+   A suggestion threshold of three edits passes all 65 tests. The test's only negative case, --zebra, is far from
+   every name. The page's reason, "a suggestion for a word three edits away is usually wrong", is not checked.
+   Evidence: mutation editdist3 (bestD = 4) gives 65/65.
+   Fix: add a typo exactly three edits from a declared name, e.g. "--fxxmes" for frames, and expect no suggestion.
+
+5. G  Step 20 item 7.1 (lesson.md:573, "set and not empty")
+   An environment variable that is set but empty is meant to count as unset. Treating it as a value passes every test.
+   Evidence: mutation envempty (`env` instead of `env && *env`) gives 65/65.
+   Fix: in "The command line wins over the environment", set FRG_FRAMES="" and expect the default.
+
+6. G  Step 22 (lesson.md:634 and 646, "a column of at most 28")
+   No test declares an option whose left column is wider than 28, so the cap and the "line of its own" rule are
+   unchecked. Removing the cap passes 65/65 (mutation helpnocap).
+   Fix: add an option with a long name and a value name, e.g. "--a-really-long-option-name <path>", and compare the help
+   text.
+
+7. G  Step 18 item 5 (lesson.md:503-505, "std::abs(value) >, so a large negative number too")
+   The page states the reason for the abs, but `value > max` alone passes all 65 (mutation floatabs).
+   Fix: check that "--scale -1e39", for a Float option, is out of range.
+
+8. G  Step 25 item 2 (lesson.md:709-711) and Step 9 (lesson.md:256-258)
+   The InvalidArgument for desired below minimum, which the page explains at length ("the loader is not to blame"), is
+   not tested. Removing the check passes 65/65 (mutation nodesiredcheck). Desired 1.2 with minimum 1.3 then fails as
+   LoaderTooOld, which blames the loader, exactly what the page says must not happen.
+   Fix: a test with desired 1.2 and minimum 1.3 that expects InvalidArgument and the page's text.
+
+9. G  Step 30 why (lesson.md:846, "Walking to sizeof would read the padding as a 48th field")
+   Merging the 1.2 structure up to sizeof instead of the last field + 4 passes all 65 (mutation merge12sizeof). The
+   tests' structures are value-initialised (`ask{}`, `own{}`), so the padding is zero and the 48th "field" never reads
+   as set. The page's reason is real, but no test can see it.
+   Fix: in "A feature this GPU does not have...", fill a structure with memset 0xFF, clear its 47 fields, and expect it
+   to be accepted.
+
+10. G  Tests that this GPU cannot tell apart (Steps 27, 29, 25, 31)
+    These pass 65/65 on lavapipe:
+    - transfer from the transfer bit alone (mutation transferbit; lavapipe sets all four bits);
+    - viewportIndexFromVertex checking only shaderOutputViewportIndex (viewportonly);
+    - `validating` = desc.enableValidation alone, ignoring the plans (validatingdesc; the layer is installed here);
+    - the queue priority not passed through (priority1: a constant 1.0 for pQueuePriorities).
+    The page says nothing about which of its rules this machine cannot check, though it does for FindMemoryType
+    (Step 33, "first and last are the same") and the test file says so too.
+    Fix: for priority, Vulkan has no query to read back. But a test can pass a DeviceDesc filled by hand, with
+    queuePriority 2.0, to Device::Create (SetQueuePriority asserts outside 0 to 1, so it cannot use the builder), and
+    expect the layer's VUID-VkDeviceQueueCreateInfo-pQueuePriorities-00383. The test file already provokes that VUID,
+    but with a raw vkCreateDevice (Test10Creation.cpp:56), which never goes through Create. For
+    the transfer bit, test DescribePhysicalDevice on a hand-made queue-family list through a seam, or say plainly on the
+    page that these rules are not checked here (rule 7).
+
+11. G  Step 33 (lesson.md:955 and 958-960)
+    "both sample counts" and "the first fit" cannot fail here: lavapipe's colour and depth counts are equal (0x5) and
+    it has one memory type. The page says so for memory types ("so first and last are the same"), but not for the
+    sample counts. A learner who uses only the colour counts passes and is told nothing.
+    Fix: one sentence: "here both are 1 and 4, so the test cannot tell; on a GPU where they differ, it matters".
+
+12. S  Step 14 (lesson.md:392), Step 23 (672), Step 27 (788), Step 33 (962): @seen is empty
+    The page shows the new test lines but no sentence. Every other build step says in words what now works, which the
+    course's "What you see now" rule asks for.
+    Fix: one sentence each, e.g. Step 14: "Two more: the pointer-like reads, and ValueOr's fallback."
+
+13. S  lesson.md:866 (Step 31 item 3.2, "add "Vulkan 1.3 features on a Vulkan 1.2 device"")
+    The answer builds the text from the GPU's version ("on a Vulkan X.Y device"). The page's literal "1.2" reads as a
+    fixed string to copy.
+    Fix: "Vulkan 1.3 features on a Vulkan X.Y device", with the device's version.
+
+14. S  lesson.md:726 and 739 (Step 25 item 7, "set the create info's pNext back to null", and its why)
+    The messenger's create info is the tail of LinkExtensionStructs, which never writes the tail's pNext. It is still
+    null, so the line changes nothing. The why ("unchained, the same structure creates the lasting messenger, whose
+    create info must not point at anything else") reads as if it were pointing somewhere. A careful learner will look
+    for what set it.
+    Fix: "its pNext is already null (it was the tail); setting it again is a guard, in case the order is changed later".
+
+15. S  diagrams.py:154 (merge(), the pNext line)
+    "... -> Vulkan11 -> Vulkan12 -> Vulkan13" shows the engine's 1.1 structure chained. By Step 31 item 6 it is chained
+    only if multiview was asked for or a 1.1 structure was merged, and the figure does neither. A learner comparing the
+    figure with Step 31 sees a contradiction.
+    Fix: drop "Vulkan11" from the line, or add "(multiview asked for)" to the figure.
+
+16. S  diagrams.py:194 (build(), the red box "NoSuitableDevice: each GPU judged, with its reason")
+    The "not suitable" arrow from "use that GPU" also lands on this box, but that path's error is "the chosen physical
+    device does not meet the requirements: REASON", with one GPU and no list.
+    Fix: "NoSuitableDevice, with the reason(s)", or a separate box for the chosen-GPU path.
+
+17. S  Step 4 / diagrams.py:63 (the example's LoadShaderCode)
+    The example names its file-reading function LoadShaderCode, which is also a real engine function (Lesson 21) with
+    a different signature. tools/api_names_allow.txt lists BuildMaterial for this example but not LoadShaderCode or
+    StartRenderer.
+    Fix: rename it (LoadShaderText), or list it in the allow file with its reason.
+
+18. S  Result.hpp:179-193 (AndThen) not mentioned on the page
+    The header the learner edits declares AndThen, and its doc says it is optional and checked by `TestEngine bonus`.
+    Step 11's table says "the Result members", and Steps 12 to 14 never mention it. A learner reading the header will
+    wonder whether it is part of this lesson.
+    Fix: one line in Step 11 or 14: "AndThen, also declared, is optional: TestEngine bonus checks it."
+
+19. S  engine_reference/refimpl.cpp section headings (maintainer)
+    Lesson 10's code sits under the wrong headings. Instance::Create (line 5251) is under "// ---- Lesson 59: pools,
+    command buffers, fences ...". EnumerateInstanceExtensions/Layers (5328) are under "Lesson 05: what the loader
+    offers". DescribePhysicalDevice, Device::Create, Build and the finders (5342-5600) are under "Lessons 06 and 07".
+    The review instructions say the reference is navigated by these headings.
+    Fix: retitle them "Lesson 10: the instance", "Lesson 10: what the loader offers" and "Lesson 10: the physical device
+    and the device".
+
+20. S  Step 33's "first fit" why (lesson.md:951) and the memory figure (diagrams.py:204-211)
+    "Walking backwards would quietly choose worse memory": in the figure, the type found by walking backwards is the
+    cached one. For memory the CPU reads, cached is better, not worse. What the specification's ordering guarantees is
+    that the first fit has no properties the request did not need.
+    Fix: "would choose a type with properties you did not ask for (here, cached)".

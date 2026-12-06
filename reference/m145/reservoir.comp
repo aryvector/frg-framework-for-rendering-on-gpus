@@ -1,0 +1,64 @@
+#version 460
+// Lesson 145 — Reservoir storage: the engine's reservoir in GLSL, four bands of 64 columns.
+//   A  one of four candidates, weights 1:2:3:4; the pixel shows (kept + 0.5) / 4     mean 0.625
+//   B  RIS for the integral of x^2 over [0, 1]: 8 uniform candidates, target x,       mean 1/3, spread 0.152
+//      f evaluated once, on the kept one
+//   C  plain Monte Carlo, f evaluated once                                             mean 1/3, spread 0.298
+//   D  two reservoirs of 4 candidates, combined                                        the same as B
+// The random numbers are drawn in the same order as the engine's C++, so the CPU predicts every pixel.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+
+uint PcgHash(uint v) { const uint s = v * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint NextUint(inout uint s) { s = s * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float NextFloat(inout uint s) { return float(NextUint(s) >> 8u) * (1.0 / 16777216.0); }
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+
+struct Reservoir { float sampleValue; float targetPdf; float weightSum; uint count; float contributionWeight; };
+
+// u x weightSum < weight, not u < weight / weightSum: a GPU's division may be 2.5 units in the last place off; a multiply may not.
+bool UpdateReservoir(inout Reservoir r, float candidate, float weight, float targetPdf, float u) {
+  r.weightSum += weight; r.count += 1u;
+  if (u * r.weightSum < weight) { r.sampleValue = candidate; r.targetPdf = targetPdf; return true; }
+  return false;
+}
+void FinalizeReservoir(inout Reservoir r) {
+  r.contributionWeight = (r.count == 0u || r.targetPdf <= 0.0) ? 0.0 : r.weightSum / (float(r.count) * r.targetPdf);
+}
+void CombineReservoirs(inout Reservoir into, Reservoir other, float targetPdfHere, float u) {
+  const uint before = into.count;
+  UpdateReservoir(into, other.sampleValue, targetPdfHere * other.contributionWeight * float(other.count), targetPdfHere, u);
+  into.count = before + other.count;
+}
+Reservoir Ris(inout uint state, uint m) {                           // m uniform candidates on [0, 1), target p̂ = x
+  Reservoir r = Reservoir(0.0, 0.0, 0.0, 0u, 0.0);
+  for (uint i = 0u; i < m; ++i) { const float x = NextFloat(state); UpdateReservoir(r, x, x, x, NextFloat(state)); }
+  FinalizeReservoir(r);
+  return r;
+}
+float Estimate(Reservoir r) { return r.contributionWeight > 0.0 ? r.sampleValue * r.sampleValue * r.contributionWeight : 0.0; }
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const uint band = uint(px.x) / 64u;
+  uint state = PixelRng(uint(px.x), uint(px.y), uint(size.x), 0u);
+  float value;
+  if (band == 0u) {
+    Reservoir r = Reservoir(0.0, 0.0, 0.0, 0u, 0.0);
+    for (uint k = 0u; k < 4u; ++k) UpdateReservoir(r, float(k), float(k + 1u), 1.0, NextFloat(state));
+    value = (r.sampleValue + 0.5) / 4.0;
+  } else if (band == 1u) {
+    value = Estimate(Ris(state, 8u));
+  } else if (band == 2u) {
+    const float x = NextFloat(state); value = x * x;
+  } else {
+    const Reservoir a = Ris(state, 4u), b = Ris(state, 4u);
+    Reservoir c = Reservoir(0.0, 0.0, 0.0, 0u, 0.0);
+    CombineReservoirs(c, a, a.targetPdf, NextFloat(state));
+    CombineReservoirs(c, b, b.targetPdf, NextFloat(state));
+    FinalizeReservoir(c);
+    value = Estimate(c);
+  }
+  imageStore(frame, px, vec4(vec3(value), 1.0));
+}

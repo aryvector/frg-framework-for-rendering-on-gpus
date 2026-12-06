@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>49. Engine: Formats and their rules — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 49: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 49 · Formats and their rules</p>
+<p class="rail-sub">Part 2 · Chapter 5 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A format names its bytes</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Where each component sits</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Normalized numbers</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Small floats</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: what the GPU writes</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Measured: what a shader reads</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Depth, stencil, and what this lesson leaves out</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">One new file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Normalized numbers</span><span class="count">2/11</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Small floats</span><span class="count">4/11</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">The components of a texel</span><span class="count">5/11</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">A texel, decoded</span><span class="count">7/11</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">A texel, encoded</span><span class="count">11/11</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 49 · Part 2 · Chapter 5 · Session 2</span></div>
+<div class="eyebrow">Part 2 · Chapter 5 · Engine</div>
+<h1><span class="emoji">🔢</span>Engine: Formats and their rules</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 48, about ten minutes. A colleague fills a 3D image of fog a slice at a time, and all of it lands
+in one slice: before you open a hint, say how many layers a 3D image has.</p>
+<div id="fixit-48a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 48a: All the fog is in the bottom slice</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Volume.hpp</code> fills a 3D image of fog "a slice at a time, as an array is a layer at a time": <code>SliceCopies</code>
+gives one copy region for each slice of level 0, each from its own part of a buffer that holds the slices one after
+another, with your Lesson 48 <code>MakeBufferImageCopy</code>. <code>main.cpp</code> makes a fog volume of 4 by 4 texels and 4 slices, one
+density a slice (10 at the bottom, then 70, 130 and 190), clears it to 0, fills it with <code>SliceCopies</code>' regions, copies
+the whole of it back and reads each slice. It passes when every slice holds its own density and the validation layer
+reports nothing. It builds on your Lesson 48, so FixIt runs it only once <code>TestEngine 48</code> has passed. Fix <code>Volume.hpp</code>;
+leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 48a · All the fog is in the bottom slice
+
+[1/3] building
+[2/3] running
+
+02:25:47.172  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:25:47.173  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:25:47.184  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:25:47.184  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+                                         The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 2 layers are being requested).  Reference.cpp:5469
+                                         The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+                                         The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 3 layers are being requested).  Reference.cpp:5469
+                                         The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+                                         The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 4 layers are being requested).  Reference.cpp:5469
+                                         The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
+slice 0: texel 0 is 190 (the slice's density is  10), 16 of its 16 texels wrong
+slice 1: texel 0 is   0 (the slice's density is  70), 16 of its 16 texels wrong
+slice 2: texel 0 is   0 (the slice's density is 130), 16 of its 16 texels wrong
+slice 3: texel 0 is   0 (the slice's density is 190), 16 of its 16 texels wrong
+validation errors: 6
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The bottom slice holds 190, the top slice's density, and the three above it hold 0: everything landed in one slice,
+the last copy over the others. The layer reports six errors, two for each of the regions 1, 2 and 3.</p><p>Run it from the course folder: <code>FixIt.bat 48a</code> on Windows, <code>./FixIt.sh 48a</code> on Linux. The code is in <code>fixit/48a-all-the-fog-is-in-the-bottom-slice</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 48, Step 7: how many layers does a 3D image have, and which field of a copy region says where in depth it
+starts?</p></details><details><summary>Hint 2: what it means</summary><p><code>MakeBufferImageCopy(volume, 0u, z, 1u, ...)</code> asks for layer z, and a 3D image has one layer: its slices are depth, so
+a region names a slice with <code>imageOffset.z</code>, and its <code>imageSubresource</code> is always layer 0, one layer
+(VUID-vkCmdCopyBufferToImage-dstImage-07983: "If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions,
+imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1"). What the course's GPU did with
+layers that do not exist, writing them all to the first slice, is not something to count on: another GPU may do
+something else.</p></details><details><summary>Answer</summary><pre><code>        VkBufferImageCopy region = FRG::Resources::MakeBufferImageCopy(volume, 0u, 0u, 1u, z * sliceBytes);   // the image's one layer
+        region.imageOffset.z = static_cast&lt;int32_t&gt;(z);                                              // slice z, from its bytes
+        region.imageExtent.depth = 1u;                                                               // one slice a region
+</code></pre>
+<p>Or no loop at all: one region, <code>MakeBufferImageCopy(volume, 0u, 0u, 1u)</code>, copies every slice of the level, from a
+buffer holding them one after another, as Lesson 48, Step 7 says.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 49 · Formats and their rules
+
+  11 of 11 passing.</code></pre></div>
+<p>What the bytes of a texel mean, in every format a texel can have: where each component sits, what a normalized number
+is, how a half float and the 10- and 11-bit floats are made, and what depth formats hold. Measured on the course's
+GPU: how it rounds a float into UNORM, SNORM and half-float bytes when it clears an image, beside this lesson's own
+conversions, and what a shader reads from bytes the CPU wrote. The framework gains <code>Formats.hpp</code>'s nine functions: the
+conversions both ways, a texel's components taken out of its bytes, and a whole texel decoded to numbers and encoded
+back, for 122 of the 215 formats in <code>FormatTable.hpp</code>. The table is made from the registry of the Vulkan 1.3.275
+headers: its 249 formats, less its 34 YCbCr formats with chroma subsampling or planes. (The 1.4.357 registry has 297, 261
+of them without chroma subsampling or planes: the table's 215, three of them under new names, and 46 added since, which
+the table does not have.) 11 tests, 3 of which need a GPU.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps,
+each checked.</p>
+<div class="fig"><!-- diagram:l49-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 7</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">bytes, measured</text>
+  <line x1="181" y1="47" x2="189" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-route)"/>
+  <rect x="190" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 8</text>
+  <text x="230.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="271" y1="47" x2="279" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-route)"/>
+  <rect x="280" y="22" width="92" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="326.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="326.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">normalized</text>
+  <line x1="373" y1="47" x2="381" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-route)"/>
+  <rect x="382" y="22" width="92" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="428.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="428.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">small floats</text>
+  <line x1="475" y1="47" x2="483" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-route)"/>
+  <rect x="484" y="22" width="92" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="530.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="530.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">components</text>
+  <line x1="577" y1="47" x2="585" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-route)"/>
+  <rect x="586" y="22" width="76" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="624.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 12</text>
+  <text x="624.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">decode</text>
+  <line x1="663" y1="47" x2="671" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-route)"/>
+  <rect x="672" y="22" width="80" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="712.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">13, 14</text>
+  <text x="712.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">encode</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A format names its bytes">
+<h3><span class="num">Step 1</span>A format names its bytes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>VK_FORMAT_R8G8B8A8_UNORM</code> is a sentence: four components, red, green, blue and alpha, eight bits each, each an
+unsigned normalized number. The Vulkan registry (<code>vk.xml</code>, shipped with the Vulkan headers) says the same of every
+format in a form a program can read, and the framework's <code>FormatTable.hpp</code> is made from it, given: each format's
+bytes, its packing and its components. A few of them:</p>
+<pre><code>== a few formats, as the table (FormatTable.hpp, from vk.xml) has them
+  format                     bytes packed  components, first to last
+  R8G8B8A8_UNORM                 4     no  R8 UNORM G8 UNORM B8 UNORM A8 UNORM
+  B8G8R8A8_SRGB                  4     no  B8 SRGB G8 SRGB R8 SRGB A8 SRGB
+  R16G16_SFLOAT                  4     no  R16 SFLOAT G16 SFLOAT
+  A2B10G10R10_UNORM_PACK32       4     32  A2 UNORM B10 UNORM G10 UNORM R10 UNORM
+  R5G6B5_UNORM_PACK16            2     16  R5 UNORM G6 UNORM B5 UNORM
+  B10G11R11_UFLOAT_PACK32        4     32  B10 UFLOAT G11 UFLOAT R11 UFLOAT
+  R32_SINT                       4     no  R32 SINT
+  X8_D24_UNORM_PACK32            4     32  D24 UNORM
+  D24_UNORM_S8_UINT              4     no  D24 UNORM S8 UINT
+  BC1_RGB_UNORM_BLOCK            8     no  compressed, a block of 4 x 4
+  the table has 215 formats; DecodeTexel covers 122 of them</code></pre>
+<p>A <dfn id="term-texel-block" data-forms="texel block|texel blocks" data-def="The bytes one texel takes in an uncompressed format, or one block of texels in a compressed one: 4 bytes for R8G8B8A8, 8 bytes for a 4 by 4 block of BC1.">texel block</dfn>
+is the specification's name for one texel's bytes, or a compressed block's (Lesson 51). The name says almost everything; the
+rest of this lesson is how to read it.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Where each component sits</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Where each component sits">
+<h3><span class="num">Step 2</span>Where each component sits</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Two rules from the specification place the components. For formats that are not packed: "the first component
+specified in the name of the format is in the lowest memory addresses and the last component specified is in the
+highest memory addresses". For packed ones, whose name ends in <code>_PACKnn</code>: "the first component specified in the name of
+the format is in the most-significant bits and the last component specified is in the least-significant bits of the
+underlying type".</p>
+<div class="fig"><!-- diagram:l49-layout -->
+<svg viewBox="0 0 760 430" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-layout" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">not packed: the first component in the lowest address; packed: the first in the highest bits</text>
+  <text x="20" y="50" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">R8G8B8A8_UNORM, bytes 0 to 3</text>
+  <rect x="20" y="58" width="84" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="62.0" y="77.0" text-anchor="middle" font-size="11" fill="#742A2A">byte 0: R</text>
+  <rect x="110" y="58" width="84" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="152.0" y="77.0" text-anchor="middle" font-size="11" fill="#1C4532">byte 1: G</text>
+  <rect x="200" y="58" width="84" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="242.0" y="77.0" text-anchor="middle" font-size="11" fill="#1A365D">byte 2: B</text>
+  <rect x="290" y="58" width="84" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="332.0" y="77.0" text-anchor="middle" font-size="11" fill="#2D3748">byte 3: A</text>
+  <text x="400" y="50" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">B8G8R8A8_UNORM, bytes 0 to 3</text>
+  <rect x="400" y="58" width="84" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="442.0" y="77.0" text-anchor="middle" font-size="11" fill="#1A365D">byte 0: B</text>
+  <rect x="490" y="58" width="84" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="532.0" y="77.0" text-anchor="middle" font-size="11" fill="#1C4532">byte 1: G</text>
+  <rect x="580" y="58" width="84" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="622.0" y="77.0" text-anchor="middle" font-size="11" fill="#742A2A">byte 2: R</text>
+  <rect x="670" y="58" width="84" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="712.0" y="77.0" text-anchor="middle" font-size="11" fill="#2D3748">byte 3: A</text>
+  <text x="20" y="124" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">A2B10G10R10_UNORM_PACK32: one 32-bit word, bit 31 on the left</text>
+  <rect x="20.0" y="132" width="43.0" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="41.5" y="151.0" text-anchor="middle" font-size="11" fill="#2D3748">A</text>
+  <rect x="65.0" y="132" width="223.0" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="176.5" y="151.0" text-anchor="middle" font-size="11" fill="#1A365D">B 29-20</text>
+  <rect x="290.0" y="132" width="223.0" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="401.5" y="151.0" text-anchor="middle" font-size="11" fill="#1C4532">G 19-10</text>
+  <rect x="515.0" y="132" width="223.0" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="626.5" y="151.0" text-anchor="middle" font-size="11" fill="#742A2A">R 9-0</text>
+  <text x="20" y="196" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">R5G6B5_UNORM_PACK16: one 16-bit word</text>
+  <rect x="20.0" y="204" width="223.0" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="131.5" y="223.0" text-anchor="middle" font-size="11" fill="#742A2A">R 15-11</text>
+  <rect x="245.0" y="204" width="268.0" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="379.0" y="223.0" text-anchor="middle" font-size="11" fill="#1C4532">G 10-5</text>
+  <rect x="515.0" y="204" width="223.0" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="626.5" y="223.0" text-anchor="middle" font-size="11" fill="#1A365D">B 4-0</text>
+  <text x="20" y="268" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">X8_D24_UNORM_PACK32: X first, so the unused bits are on top</text>
+  <rect x="20.0" y="276" width="178.0" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="109.0" y="295.0" text-anchor="middle" font-size="11" fill="#2D3748">X 31-24, unused</text>
+  <rect x="200.0" y="276" width="538.0" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="469.0" y="295.0" text-anchor="middle" font-size="11" fill="#652B19">D 23-0</text>
+  <text x="20" y="340" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">R10X6_UNORM_PACK16: X last, so the unused bits are at the bottom</text>
+  <rect x="20.0" y="348" width="448.0" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="244.0" y="367.0" text-anchor="middle" font-size="11" fill="#742A2A">R 15-6</text>
+  <rect x="470.0" y="348" width="268.0" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="604.0" y="367.0" text-anchor="middle" font-size="11" fill="#2D3748">X 5-0, unused</text>
+  <text x="20" y="400" text-anchor="start" font-size="12" fill="#2D3748">Each word, and each component of more than a byte, is in the machine&#x27;s own byte order: little-endian on</text>
+  <text x="20" y="418" text-anchor="start" font-size="12" fill="#2D3748">every machine this course runs on, so the word&#x27;s lowest byte comes first in memory.</text>
+</svg></div>
+<p>So B8G8R8A8's first byte is blue, and A2B10G10R10's red is in its lowest ten bits: "a 10-bit R component in bits
+0..9". A packed word, and a component of more than a byte, is in "the host endianness", the machine's own byte order,
+which is little-endian on every machine the course runs on. An X in a name is unused bits, and it sits where the name
+puts it: X8_D24's X comes first, so the depth is the low 24 bits of its 32; R10X6's X comes last, so its red is the
+top 10 bits of 16.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Normalized numbers</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Normalized numbers">
+<h3><span class="num">Step 3</span>Normalized numbers</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A <dfn id="term-normalized-number" data-forms="normalized number|normalized numbers|UNORM|SNORM" data-def="An integer read as a fraction of its largest value: UNORM c of b bits is c / (2^b - 1), from 0 to 1; SNORM is max(c / (2^(b-1) - 1), -1), from -1 to 1.">normalized number</dfn>
+is what UNORM and SNORM mean: an integer read as a fraction of its largest value. The specification's conversion from
+UNORM to a float is c / (2^b - 1); for SNORM, max(c / (2^(b-1) - 1), -1.0):</p>
+<div class="fig"><!-- diagram:l49-norm -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-norm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a normalized number is a fraction of its largest: 8 bits</text>
+  <line x1="90.0" y1="70.0" x2="710.0" y2="70.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="90.0" y1="64.0" x2="90.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="90.0" y="58" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <line x1="401.2" y1="64.0" x2="401.2" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="401.2156862745098" y="58" text-anchor="middle" font-size="11" fill="#2D3748">128</text>
+  <line x1="710.0" y1="64.0" x2="710.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="710.0" y="58" text-anchor="middle" font-size="11" fill="#2D3748">255</text>
+  <text x="90" y="92" text-anchor="middle" font-size="11" fill="#718096">0.0</text>
+  <text x="401.2156862745098" y="92" text-anchor="middle" font-size="11" fill="#718096">0.502</text>
+  <text x="710" y="92" text-anchor="middle" font-size="11" fill="#718096">1.0</text>
+  <text x="20" y="70" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">UNORM</text>
+  <line x1="90.0" y1="140.0" x2="710.0" y2="140.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="90.0" y1="134.0" x2="90.0" y2="146.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="78.0" y="128" text-anchor="middle" font-size="11" fill="#2D3748">-128</text>
+  <line x1="92.4" y1="134.0" x2="92.4" y2="146.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="104.43137254901961" y="128" text-anchor="middle" font-size="11" fill="#2D3748">-127</text>
+  <line x1="401.2" y1="134.0" x2="401.2" y2="146.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="401.2156862745098" y="128" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <line x1="710.0" y1="134.0" x2="710.0" y2="146.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="710.0" y="128" text-anchor="middle" font-size="11" fill="#2D3748">127</text>
+  <text x="96" y="162" text-anchor="start" font-size="11" fill="#718096">-1.0, both</text>
+  <text x="402.0" y="162" text-anchor="middle" font-size="11" fill="#718096">0.0</text>
+  <text x="710" y="162" text-anchor="middle" font-size="11" fill="#718096">1.0</text>
+  <text x="20" y="140" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">SNORM</text>
+  <text x="20" y="196" text-anchor="start" font-size="12" fill="#2D3748">UNORM: c / 255. SNORM: max(c / 127, -1), so -128 and -127 both read as -1.0, and -1.0 is written as -127.</text>
+</svg></div>
+<pre><code>== the conversions at their edges
+  UNORM 8: 128 reads as 0.501961; 0.5 writes as 128 (0.5 x 255 = 127.5)
+  SNORM 8: -128 and -127 read as -1.0 and -1.0; -1.0 writes as -127</code></pre>
+<p>SNORM has one number too many below zero: -128 of 8 bits reads as -1, as -127 does, and "implementations must clamp it
+to -1.0". The other way, from a float to UNORM bytes, is c = convertFloatToUint(f × (2^b - 1), b), which "returns one of
+the two unsigned binary integer values with exactly b bits which are closest to the floating-point value r", and
+"Implementations should round to nearest". Should, not must: a GPU may round the other way, so a test of normalized
+bytes allows one step. Only an integer must come out as itself: 0.0 and 1.0 are 0 and 255 everywhere.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Small floats</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Small floats">
+<h3><span class="num">Step 4</span>Small floats</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>R16_SFLOAT</code> is a half float, IEEE's 16 bits: a sign, five bits of exponent, ten of mantissa. <code>B10G11R11_UFLOAT_PACK32</code>
+fits three floats in 32 bits by dropping the sign: 11 bits for red and green, 10 for blue, each with its own five-bit
+exponent, biased by 15 as in a half float:</p>
+<div class="fig"><!-- diagram:l49-floats -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-floats" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the small floats: a sign (when they have one), an exponent biased by 15, a mantissa</text>
+  <text x="20" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">half float (R16_SFLOAT)</text>
+  <rect x="20" y="60" width="38" height="28" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="39.0" y="78.0" text-anchor="middle" font-size="11" fill="#2D3748">sign</text>
+  <rect x="60" y="60" width="198" height="28" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="159.0" y="78.0" text-anchor="middle" font-size="11" fill="#652B19">exponent, 5</text>
+  <rect x="260" y="60" width="398" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="459.0" y="78.0" text-anchor="middle" font-size="11" fill="#1A365D">mantissa, 10</text>
+  <text x="20" y="112" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">11-bit float (in B10G11R11)</text>
+  <rect x="20" y="120" width="198" height="28" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="119.0" y="138.0" text-anchor="middle" font-size="11" fill="#652B19">exponent, 5</text>
+  <rect x="220" y="120" width="238" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="339.0" y="138.0" text-anchor="middle" font-size="11" fill="#1A365D">mantissa, 6</text>
+  <text x="20" y="172" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">10-bit float (in B10G11R11)</text>
+  <rect x="20" y="180" width="198" height="28" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="119.0" y="198.0" text-anchor="middle" font-size="11" fill="#652B19">exponent, 5</text>
+  <rect x="220" y="180" width="198" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="319.0" y="198.0" text-anchor="middle" font-size="11" fill="#1A365D">mantissa, 5</text>
+  <text x="480" y="116" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">m mantissa bits, each its own exponent:</text>
+  <text x="480" y="134" text-anchor="start" font-size="11" fill="#2D3748">exponent 1 to 30: (1 + mantissa / 2^m)</text>
+  <text x="480" y="150" text-anchor="start" font-size="11" fill="#2D3748">times 2^(exponent - 15)</text>
+  <text x="480" y="170" text-anchor="start" font-size="11" fill="#2D3748">exponent 0: mantissa / 2^m times 2^-14,</text>
+  <text x="480" y="186" text-anchor="start" font-size="11" fill="#2D3748">the denormals, down to 0</text>
+  <text x="480" y="206" text-anchor="start" font-size="11" fill="#2D3748">exponent 31: infinity when the mantissa</text>
+  <text x="480" y="222" text-anchor="start" font-size="11" fill="#2D3748">is 0, NaN otherwise</text>
+  <text x="20" y="250" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">B10G11R11_UFLOAT_PACK32: one 32-bit word, B first, so on top</text>
+  <rect x="20.0" y="258" width="223.0" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="131.5" y="277.0" text-anchor="middle" font-size="11" fill="#1A365D">B 31-22</text>
+  <rect x="245.0" y="258" width="245.5" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="367.8" y="277.0" text-anchor="middle" font-size="11" fill="#1C4532">G 21-11</text>
+  <rect x="492.5" y="258" width="245.5" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="615.2" y="277.0" text-anchor="middle" font-size="11" fill="#742A2A">R 10-0</text>
+</svg></div>
+<pre><code>  half: 0x3C00 is 1; 0x7BFF, the largest, 65504; 0x0001, the smallest, 5.96046e-08
+  half: 0.1 writes as 0x2E66, which reads 0.09997559</code></pre>
+<p>A half float holds about three decimal digits: 0.1 comes back as 0.09997559. The largest is 65504; the next would be
+65536, so 65520, halfway, is a tie. A normal number's mantissa is stored without its leading 1, which is always
+there: reading puts that 1 back, the "hidden 1", so ten stored bits give 1.mantissa. An exponent field of 0 is the
+exception: there is no hidden 1, the number is 0.mantissa times 2^-14, and these are the denormals (also called
+subnormal numbers). They go on below the smallest normal number, 2^-14, down to 2^-24 in even steps. For HDR colour
+that is plenty; for positions in a large world it is not.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: what the GPU writes</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: what the GPU writes">
+<h3><span class="num">Step 5</span>Measured: what the GPU writes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>vkCmdClearColorImage</code> takes a colour as floats for a format that is not an integer one (<code>VkClearColorValue</code>'s
+<code>float32</code>) and writes the image's bytes, so it shows how a GPU converts. The course's GPU is lavapipe, Mesa's software
+GPU, which runs on the CPU; no hardware GPU was measured. A 1 by 1 image cleared to 2000 random floats, one after
+another, each copied out and compared with this lesson's conversions:</p>
+<pre><code>== the GPU clearing a 1 x 1 image to 2000 random floats, beside this lesson's
+   conversions
+  R8_UNORM     the same bytes 2000, one step apart    0, further 0
+    multiplied in float, a tie to the even number: the same bytes 2000
+  R16_UNORM    the same bytes 1997, one step apart    3, further 0
+    multiplied in float, a tie to the even number: the same bytes 2000
+  R8_SNORM     the same bytes 2000, one step apart    0, further 0
+  R16_SFLOAT   the same bytes  960, one step apart 1040, further 0
+    of the 1040 that differ, the GPU's is nearer 0 in 1040
+    and 67 of them are past 65520: FloatToSmallFloat wrote infinity, the GPU 65504
+  R8_UNORM at the floats nearest each half step, (k + 0.5) / 255, k 0 to 254:
+    the GPU rounded up 127, down 128
+    FloatToUnorm at the same floats: up 128, down 127; the two agree on 128
+    multiplied in float, a tie to the even number: up 127, down 128; agree on 255
+    in float, 255 of those 255 products are exactly k + 0.5: a tie</code></pre>
+<p>For R8_UNORM and R8_SNORM the GPU and <code>FloatToUnorm</code> or <code>FloatToSnorm</code> agree on every one; for R16_UNORM, on all but 3,
+which are a step apart. One rule gives every UNORM byte the GPU wrote here: the product worked in <code>float</code>, then rounded to the
+nearest, a tie to the even number. That is not this lesson's rule, which works in <code>double</code> and rounds a half up, and
+both are allowed. At the floats nearest each half step the product in <code>float</code> is exactly k + 0.5, a tie, and the two
+rules take different sides of it: they agree on 128 of the 255. The half floats differ in 1040 of the 2000, by one
+step, the GPU's nearer zero every time: it rounded toward zero, and that is allowed, as the specification says of
+conversions to a floating-point format: "The rounding mode is not defined". 67 of them are past 65520, where
+<code>FloatToSmallFloat</code> gives infinity and the GPU kept 65504, also allowed: "Finite values whose magnitude is larger than
+that of any representable finite value may be rounded either to the closest representable finite value or to the
+appropriately signed infinity". So a check of what a GPU wrote allows one step for every normalized and floating-point
+component, one step of the code for SRGB, and none for integers.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Measured: what a shader reads</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Measured: what a shader reads">
+<h3><span class="num">Step 6</span>Measured: what a shader reads</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The other direction: bytes written by the CPU, read by a compute shader with <code>texelFetch</code>, which reads one texel with
+no filtering:</p>
+<pre><code>== a shader reading R8_UNORM and R8G8B8A8_SRGB bytes (texelFetch), beside DecodeTexel
+  128 reads as 0.501960814; UnormToFloat gives 0.501960814; and G, B, A read 0 0 1
+  all 256 numbers: the same float 130 times, at most 5.96046e-08 apart
+  R8G8B8A8_SRGB, R of all 256 numbers: at most 0.001194 from the curve, 0.35 of
+    the step to the nearer neighbouring number</code></pre>
+<p>A missing component reads as 0, and a missing alpha as 1. Of the 256 numbers of R8_UNORM, 130 read as exactly the
+float <code>UnormToFloat</code> gives, and the rest at most 0.00000006 away, about one step of a float near 1. The specification
+gives no precision for that conversion. For floating-point computation outside shaders (its examples are viewport and
+depth range calculations) it asks that "individual results of floating-point operations are accurate to about 1 part
+in 10^5", and the course takes that bound for what a shader reads: a check of what a shader read allows that, not
+equality. The sRGB curve is looser here: lavapipe's R reads at most
+0.0012 from the exact curve, at most 0.35 of the step to the nearer neighbouring number, so for SRGB the check allows one step of
+the code.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Depth, stencil, and what this lesson leaves out</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Depth, stencil, and what this lesson leaves out">
+<h3><span class="num">Step 7</span>Depth, stencil, and what this lesson leaves out</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A depth image is copied out one aspect at a time: "data in the buffer is assumed to be laid out as separate planes
+rather than interleaved", each aspect in a format of its own, by the specification's "Depth/Stencil Aspect Copy" table.
+<code>D16_UNORM</code> is two bytes, <code>D32_SFLOAT</code> four; a 24-bit depth is copied in the <span class="no-term">layout</span> of <code>X8_D24_UNORM_PACK32</code>, four bytes
+with the depth in the low 24 bits:</p>
+<pre><code>== a D24 depth image (X8_D24_UNORM_PACK32) cleared to 0.25, its 4 bytes copied out
+  bytes 00 00 40 00: the word 0x00400000; DecodeTexel reads depth 0.250000015
+  (0.25 x (2^24 - 1) = 4194303.75)</code></pre>
+<p>0.25 × (2^24 - 1) is 4194303.75, which the GPU stored as 4194304, the nearest. A format that holds depth and stencil
+together, <code>D24_UNORM_S8_UINT</code>, has no single texel to read: by the same table the copy of its stencil aspect is
+<code>S8_UINT</code>, one byte, and of its depth <code>X8_D24_UNORM_PACK32</code>. So <code>DecodeTexel</code> refuses the combined ones, and names
+the format of each aspect's copy. It also refuses, each with its reason: compressed formats, decoded a block at a time
+(Lesson 51); <code>E5B9G9R9_UFLOAT_PACK32</code>, whose three components share one exponent; <code>R16G16_S10_5_NV</code>, whose 16 bits
+are fixed point, "the next 10 bits specify the integer value, and the last 5 bits represent the fractional value" (the
+1.4.357 specification, which renames it <code>R16G16_SFIXED5_NV</code>), but which the 1.3.275 registry, and so the table, calls
+SINT: read as an integer, its 1.0, stored as 32, would read as 32 (renders/worked.out); the padded formats of the YCbCr
+<span class="no-term">family</span> (<code>R10X6_UNORM_PACK16</code> and its kin), whose unused bits the registry, and so the table, does not list, so
+<code>ExtractComponents</code> would read the red from the wrong end of the word; and 64-bit integers, of which a double cannot
+hold every one exactly. The YCbCr formats with chroma subsampling or planes are not in the table at all, so
+<code>FindFormat</code> gives null for them and the refusal says the table has no such format. <code>SRGB</code> is UNORM bytes holding the sRGB encoding of light (Lesson 46):
+decoded, R, G and B are light, and alpha, which is never encoded, is not.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · One new file</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · One new file">
+<h3><span class="num">Step 8</span>One new file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Formats/Formats.cpp</code> (new)</td>
+<td>the nine functions of <code>Formats.hpp</code></td>
+<td>9 to 13</td>
+</tr>
+</tbody>
+</table>
+<p><code>Formats.hpp</code> is new and given, with <code>TexelValue</code>; so is <code>FormatTable.hpp</code>, with <code>FormatInfo</code>, <code>FormatComponent</code>,
+<code>NumericFormat</code>, <code>FindFormat</code> and <code>AllFormats</code>, all in the header, generated from <code>vk.xml</code>. Both are in
+<code>namespace FRG::Formats</code>.</p>
+<p>The new file starts as <code>frg/src/README.md</code> shows: the module's <code>Pch.hpp</code>, the file's own header and the headers it uses,
+a <code>using namespace</code> line for <code>FRG::Core</code> (for <code>Result</code>, <code>Error</code> and <code>NameOf</code>), then its definitions inside
+<code>namespace FRG::Formats</code>.</p>
+<p>Run <code>TestEngine.bat 49</code> (Linux: <code>./TestEngine.sh 49</code>) before writing anything. All 11 tests wait, for nine functions:</p>
+<pre><code>  0 of 11 passing.  11 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 49 needs 9 functions.
+
+  src/Formats/Formats.cpp
+    DecodeTexel(VkFormat, std::span&lt;std::byte const&gt;)
+    EncodeTexel(VkFormat, TexelValue const&amp;)
+    ExtractComponents(FormatInfo const&amp;, std::span&lt;std::byte const&gt;)
+    FloatToSmallFloat(float, unsigned int, unsigned int, bool)
+    FloatToSnorm(float, unsigned int)
+    FloatToUnorm(float, unsigned int)
+    SmallFloatToFloat(unsigned int, unsigned int, unsigned int, bool)
+    SnormToFloat(int, unsigned int)
+    UnormToFloat(unsigned int, unsigned int)
+
+Write these, then run  ./TestEngine.sh 49  again.</code></pre>
+<p>Eight of the tests need no GPU; three need one.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Normalized numbers</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Normalized numbers">
+<h3><span class="num">Step 9</span>Normalized numbers</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>float UnormToFloat(uint32_t value, uint32_t bits) noexcept;   uint32_t FloatToUnorm(float value, uint32_t bits) noexcept;   float SnormToFloat(int32_t value, uint32_t bits) noexcept;   int32_t FloatToSnorm(float value, uint32_t bits) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>The new file <code>frg/src/Formats/Formats.cpp</code> starts here, inside <code>namespace FRG::Formats</code>, with four conversions between a
+normalized number of <code>bits</code> bits and the float it stands for (Step 3). <code>UnormToFloat</code> and <code>SnormToFloat</code> read one;
+<code>FloatToUnorm</code> and <code>FloatToSnorm</code> write one, clamping what is out of range. None of them can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Reading a UNORM: divide by the largest.</strong> A UNORM of b bits counts from 0 to 2^b - 1, and the largest means 1
+   (Step 3). So the float is the number divided by 2^b - 1. Work it out in <code>double</code> and make it a <code>float</code> at the end: a
+   32-bit UNORM's largest, 4294967295, is not a <code>float</code>, and a <code>double</code> holds it exactly.</li>
+<li><strong>2^b without an overflow.</strong> 2^b is a 1 shifted left by b places. For a 32-bit UNORM that is a shift by 32, which
+   is undefined in C++ for a 32-bit 1: shift a 64-bit 1, which has room.</li>
+<li><strong>Writing: clamp, scale, round.</strong> Clamp the float to [0, 1] first, so that 2.0 is the largest number and not a
+   number that wraps round; multiply by 2^b - 1; round. The specification lets either of the two nearest numbers come
+   out, and says the nearest "should" (Step 3). The framework fixes one rule, the nearest with a half rounded up, so
+   that its bytes are always the same; a check of a GPU's bytes allows the other choice (Step 5).</li>
+<li><strong>A NaN is 0.</strong> A NaN compares false with everything, so a clamp lets it through as itself, and a NaN converted to
+   an integer is undefined in C++. So the writing functions test for it before anything else and give 0, a defined
+   answer.</li>
+<li><strong>SNORM: the same, with a sign.</strong> Reading divides by 2^(b-1) - 1 and takes the larger of that and -1: the most
+   negative number of b bits, -2^(b-1), is one step past -1, and "implementations must clamp it to -1.0" (Step 3).
+   Writing clamps to [-1, 1], multiplies by 2^(b-1) - 1 and rounds a half away from 0, the same rule on both sides
+   of 0. So -1 is written as -127 of 8 bits, never as -128, and v and -v are always written as c and -c.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li><code>UnormToFloat</code>: make 2^bits - 1 from a 64-bit 1 shifted left by <code>bits</code>, less one. Divide the value by it, both made a
+   <code>double</code>, and return the quotient made a <code>float</code>.</li>
+<li><code>FloatToUnorm</code>: if the value is a NaN (<code>std::isnan</code>), return <code>0u</code>. Otherwise make it a <code>double</code> and clamp it to
+   <code>0.0</code> to <code>1.0</code> with <code>std::clamp</code>; multiply by 2^bits - 1, made as in item 1; add <code>0.5</code> and round down with
+   <code>std::floor</code>; return that as a <code>uint32_t</code>.</li>
+<li><code>SnormToFloat</code>: make 2^(bits - 1) - 1 the same way, from a 64-bit 1 shifted by one place fewer. Divide the value by
+   it, both as <code>double</code>; take the larger of that and <code>-1.0</code> with <code>std::max</code>; return it made a <code>float</code>.</li>
+<li><code>FloatToSnorm</code>: a NaN returns <code>0</code>. Otherwise make the value a <code>double</code>, clamp it to <code>-1.0</code> to <code>1.0</code>, and multiply it
+   by 2^(bits - 1) - 1.</li>
+<li>Round that product a half away from 0: if it is 0 or more, add <code>0.5</code> and round down; if it is below 0, do the same
+   to its negation and negate the result. Return it as an <code>int32_t</code>.</li>
+<li>All four are <code>noexcept</code>, as the header declares them; none can fail, so none returns a <code>Result</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>UnormToFloat</code> is the value divided by 2^bits - 1, made a <code>float</code></strong></td><td style="padding:4px 8px">Step 3's conversion, and the header's. The test checks that 128 of 8 bits is exactly <code>float(128.0 / 255.0)</code>, and that 255 of 8 bits, 65535 of 16 and 3 of 2 are 1. Dividing by 2^bits instead fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>FloatToUnorm</code> clamps to [0, 1], multiplies by 2^bits - 1, and rounds to the nearest, a half up</strong></td><td style="padding:4px 8px">the header's description. The specification lets either of the two nearest come out (Step 3); a fixed rule makes the CPU's bytes repeatable, and a check of a GPU's bytes allows the other choice (Step 5). The test checks that 0.5 of 8 bits is 128 (127.5, a half up), -0.25 is 0, 2.0 is 255, 1.0 is 65535 of 16 bits and 1023 of 10, and that every 8- and 10-bit number comes back from its float. Truncating instead of rounding fails it, and so does leaving out the clamp (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SnormToFloat</code> is the larger of the value divided by 2^(bits-1) - 1, and -1</strong></td><td style="padding:4px 8px">Step 3: "implementations must clamp it to -1.0"; the header says the most negative value reads as -1 too. The test reads -128 and -127 of 8 bits and -32768 of 16 bits, each as -1. Without the larger-of it fails (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>FloatToSnorm</code> clamps to [-1, 1], multiplies by 2^(bits-1) - 1, and rounds to the nearest, a half away from 0; it never gives -2^(bits-1)</strong></td><td style="padding:4px 8px">the header's description. The test checks that 0.5 of 8 bits is 64 and -0.5 is -64, that -1 and -2 (clamped) are -127, and that every number from -127 to 127 comes back from its float. Multiplying by 2^(bits-1), which writes -1 as -128, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a NaN is written as 0, by both writing functions</strong></td><td style="padding:4px 8px">0 is a defined answer; without the check, a NaN goes through the clamp and is converted to an integer, which is undefined in C++. The test asks both for 0. For SNORM it catches a missing check: on the course's machine the undefined conversion does not give 0, and the test's failing check is <code>FloatToSnorm(std::nanf(""), 8u) == 0</code> (renders/snormnan.out, built without optimization; renders/mutations.out, built with <code>-O1</code>, shows the same test failing). For UNORM it cannot: on the course's x86-64 machine the same undefined conversion gives 0 anyway, so the UNORM check is checked only by reading it (renders/mutations.out). What a GPU writes for a NaN was not measured here.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">UnormToFloat and FloatToUnorm map 0 to 2^b - 1 onto 0 to 1, and round trip</span></li><li><span class="no-term">SnormToFloat and FloatToSnorm keep -1 to 1; the most negative reads as -1</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::isnan</code>, <code>std::clamp</code>, <code>std::floor</code> and <code>std::max</code> are all you need. <code>std::clamp</code> and <code>std::max</code> want all their
+arguments of one type: <code>std::clamp(value, 0.0, 1.0)</code> with a <code>float</code> value does not compile, so make the value a
+<code>double</code> first, and write <code>-1.0</code>, not <code>-1</code>. <code>static_cast&lt;double&gt;</code> each side of a division, or it is an integer division.
+A half away from 0 is <code>floor(r + 0.5)</code> for <code>r &gt;= 0</code> and <code>-floor(-r + 0.5)</code> below it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>UnormToFloat(value, bits):
+    return float( double(value) / double((1 &lt;&lt; bits) - 1) )
+           (the shift in 64 bits)
+FloatToUnorm(value, bits):
+    if value is NaN: return 0
+    f = value clamped to [0, 1], as a double
+    return floor(f * ((1 &lt;&lt; bits) - 1) + 0.5)
+SnormToFloat(value, bits):
+    return float( max(double(value) / ((1 &lt;&lt; (bits - 1)) - 1), -1) )
+FloatToSnorm(value, bits):
+    if value is NaN: return 0
+    r = value clamped to [-1, 1], times (1 &lt;&lt; (bits - 1)) - 1
+    return floor(r + 0.5) if r &gt;= 0, else -floor(-r + 0.5)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Formats.cpp</code></p><pre><code>float UnormToFloat(uint32_t value, uint32_t bits) noexcept
+{
+    // c / (2^b - 1), worked out in double: a 32-bit UNORM's top is not a float.
+    return static_cast&lt;float&gt;(static_cast&lt;double&gt;(value) / static_cast&lt;double&gt;((uint64_t{1} &lt;&lt; bits) - 1u));
+}
+
+uint32_t FloatToUnorm(float value, uint32_t bits) noexcept
+{
+    if (std::isnan(value))
+        return 0u;
+    const double f = std::clamp(static_cast&lt;double&gt;(value), 0.0, 1.0);
+    return static_cast&lt;uint32_t&gt;(std::floor(f * static_cast&lt;double&gt;((uint64_t{1} &lt;&lt; bits) - 1u) + 0.5));   // nearest, a half up
+}
+
+float SnormToFloat(int32_t value, uint32_t bits) noexcept
+{
+    // max(c / (2^(b-1) - 1), -1): the most negative number reads as -1 too.
+    return static_cast&lt;float&gt;(std::max(static_cast&lt;double&gt;(value) / static_cast&lt;double&gt;((int64_t{1} &lt;&lt; (bits - 1u)) - 1), -1.0));
+}
+
+int32_t FloatToSnorm(float value, uint32_t bits) noexcept
+{
+    if (std::isnan(value))
+        return 0;
+    const double r = std::clamp(static_cast&lt;double&gt;(value), -1.0, 1.0) * static_cast&lt;double&gt;((int64_t{1} &lt;&lt; (bits - 1u)) - 1);
+    return static_cast&lt;int32_t&gt;(r &gt;= 0.0 ? std::floor(r + 0.5) : -std::floor(-r + 0.5));                 // nearest, a half away from 0
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 11 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        UnormToFloat and FloatToUnorm map 0 to 2^b - 1 onto 0 to 1, and round trip</span>
+<span class="ok">  ok        SnormToFloat and FloatToSnorm keep -1 to 1; the most negative reads as -1</span></code></pre><p>Two: the UNORM test, with round trips of every 8- and 10-bit value, and the SNORM test, with every 8-bit one.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Small floats</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Small floats">
+<h3><span class="num">Step 10</span>Small floats</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>float SmallFloatToFloat(uint32_t bits, uint32_t exponentBits, uint32_t mantissaBits, bool hasSign) noexcept;   uint32_t FloatToSmallFloat(float value, uint32_t exponentBits, uint32_t mantissaBits, bool hasSign) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Two conversions between a <code>float</code> and a small floating-point number of <code>exponentBits</code> and <code>mantissaBits</code>, with a sign
+bit above them when <code>hasSign</code> (Step 4). Half floats are (5, 10, true); B10G11R11's 11- and 10-bit floats are (5, 6,
+false) and (5, 5, false). <code>SmallFloatToFloat</code> reads the bits; <code>FloatToSmallFloat</code> writes them, rounding to the nearest,
+a tie to the even mantissa. Neither can fail: every float has an answer, infinity and NaN included.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One function for three formats.</strong> Half floats and the 11- and 10-bit floats differ only in their widths and in
+   having a sign bit, so the widths are arguments. The exponent is stored biased by 2^(e-1) - 1, which is 15 for all
+   three: each has five exponent bits.</li>
+<li><strong>Reading: the exponent field picks the case.</strong> Take the sign bit (when there is one, it sits above the exponent),
+   the exponent field and the mantissa field. An exponent of 0 is zero or a denormal, with no hidden 1: the mantissa
+   divided by 2^m, times 2^(1 - bias). All ones is infinity for a mantissa of 0, and NaN otherwise. Anything else is
+   (1 + mantissa / 2^m) times 2^(exponent - bias). Then the sign.</li>
+<li><strong>Writing: the special values first.</strong> A NaN stays a NaN: the exponent all ones and a mantissa that is not 0.
+   Without a sign bit a negative value has no code, and is 0. Infinity is the exponent all ones and a mantissa of 0;
+   zero is the sign alone. <code>std::signbit</code> sees the sign of -0 and of a negative NaN, which <code>value &lt; 0</code> does not.</li>
+<li><strong>Writing a number: split, round, and let the carry work.</strong> <code>std::frexp</code> splits a value into a fraction in [0.5, 1)
+   and a power of two: the power gives the biased exponent, the fraction the mantissa, which is rounded to m bits, to
+   the nearest and a tie to the even one (IEEE's default rule, and what <code>std::nearbyint</code> does). A mantissa that rounds up
+   to 2^m needs no special case: added to the exponent field, it carries one into the exponent, which is exactly the
+   next power of two.</li>
+<li><strong>Too small: a denormal.</strong> Below the smallest normal number the value is counted in steps of the smallest denormal,
+   and rounded the same way. A denormal that rounds up to 2^m steps is the smallest normal, and the field says so on its
+   own.</li>
+<li><strong>Too large: infinity.</strong> If the field's exponent reaches all ones, the value is past the largest finite number: the
+   answer is infinity, with the sign. The figure is the writing.</li>
+</ol>
+<div class="fig"><!-- diagram:l49-small -->
+<svg viewBox="0 0 760 634" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-small" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="470" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="255.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">FloatToSmallFloat(value, e, m, hasSign)</text>
+  <line x1="255.0" y1="46" x2="255.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <rect x="20" y="80" width="470" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">not a number?</text>
+  <text x="255.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">NaN</text>
+  <line x1="255.0" y1="128" x2="255.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="263.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="530" y="80.0" width="220" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="640.0" y="100.3" text-anchor="middle" font-size="12" fill="#742A2A">exponent all ones,</text>
+  <text x="640.0" y="116.3" text-anchor="middle" font-size="12" fill="#742A2A">the mantissa&#x27;s top bit</text>
+  <line x1="490" y1="104.0" x2="528" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="506.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="162" width="470" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="182.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">negative, and no sign bit?</text>
+  <text x="255.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">an 11- or 10-bit float</text>
+  <line x1="255.0" y1="210" x2="255.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="263.0" y="231.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="530" y="170.0" width="220" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="640.0" y="190.3" text-anchor="middle" font-size="12" fill="#742A2A">0</text>
+  <line x1="490" y1="186.0" x2="528" y2="186.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="506.0" y="180.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="244" width="470" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="264.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">infinity, or zero?</text>
+  <text x="255.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">the two ends</text>
+  <line x1="255.0" y1="292" x2="255.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="263.0" y="313.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="530" y="244.0" width="220" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="640.0" y="264.3" text-anchor="middle" font-size="12" fill="#652B19">exponent all ones, mantissa 0;</text>
+  <text x="640.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">or just the sign</text>
+  <line x1="490" y1="268.0" x2="528" y2="268.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="506.0" y="262.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="326" width="470" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="255.0" y="346.3" text-anchor="middle" font-size="12" fill="#1A365D">split |value| into a fraction and a power of two;</text>
+  <text x="255.0" y="362.3" text-anchor="middle" font-size="12" fill="#1A365D">the exponent field is that power, biased</text>
+  <line x1="255.0" y1="374" x2="255.0" y2="406" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <rect x="20" y="408" width="470" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="255.0" y="428.3" text-anchor="middle" font-size="12" fill="#1A365D">large enough to be normal: the exponent, then the</text>
+  <text x="255.0" y="444.3" text-anchor="middle" font-size="12" fill="#1A365D">mantissa rounded, a tie to even (a carry is the next power)</text>
+  <text x="255.0" y="460.3" text-anchor="middle" font-size="12" fill="#1A365D">too small: a denormal, counted in the smallest steps, rounded</text>
+  <line x1="255.0" y1="472" x2="255.0" y2="504" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <rect x="20" y="506" width="470" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="526.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">did the exponent reach all ones?</text>
+  <text x="255.0" y="542.3" text-anchor="middle" font-size="12" fill="#652B19">past the largest (65520 for a half float)</text>
+  <line x1="255.0" y1="554" x2="255.0" y2="586" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="263.0" y="575.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="530" y="514.0" width="220" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="640.0" y="534.3" text-anchor="middle" font-size="12" fill="#652B19">infinity</text>
+  <line x1="490" y1="530.0" x2="528" y2="530.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-small)"/>
+  <text x="506.0" y="524.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="588" width="470" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="255.0" y="608.3" text-anchor="middle" font-size="12" fill="#1C4532">the sign, the exponent and the mantissa</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Both functions: work out the exponent's all-ones value, 2^exponentBits - 1, and the bias, 2^(exponentBits - 1) - 1.</li>
+<li><code>SmallFloatToFloat</code>: the number is negative when <code>hasSign</code> is true and the bit at exponentBits + mantissaBits is
+   set. The exponent field is the bits shifted down by mantissaBits and masked to exponentBits bits; the mantissa field
+   is the low mantissaBits bits.</li>
+<li>Exponent 0: the mantissa divided by 2^mantissaBits, times 2 to the power 1 - bias (<code>std::ldexp</code>). All ones:
+   <code>INFINITY</code> for a mantissa of 0, <code>NAN</code> otherwise. Anything else: 1 plus the mantissa divided by 2^mantissaBits, times
+   2 to the power exponent - bias. Negate it when it is negative, and return it made a <code>float</code>.</li>
+<li><code>FloatToSmallFloat</code>: the sign bit (at the same place) is set when <code>hasSign</code> is true and <code>std::signbit</code> of the value
+   is true. A NaN returns the sign, the exponent all ones and the mantissa's top bit. Without <code>hasSign</code>, a negative value
+   (or -0) returns <code>0u</code>.</li>
+<li>Take the value's magnitude as a <code>double</code>. Infinity returns the sign with the exponent all ones; zero returns the
+   sign alone.</li>
+<li>Split the magnitude with <code>std::frexp</code> into a fraction and a power p; the biased exponent is p - 1 + bias. If that is
+   1 or more, the field is the biased exponent shifted up by mantissaBits, plus the mantissa: the fraction times 2,
+   less 1, times 2^mantissaBits, rounded with <code>std::nearbyint</code>. Otherwise the field is the magnitude divided by 2 to the
+   power 1 - bias, times 2^mantissaBits, rounded with <code>std::nearbyint</code>. Hold the field in a <code>uint64_t</code>, so a carry has
+   room.</li>
+<li>If the field shifted down by mantissaBits is all ones or more, return the sign with the exponent all ones. Otherwise
+   return the sign with the field.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the exponent is biased by 2^(exponentBits-1) - 1, 15 for all three; the sign bit, when there is one, is at bit exponentBits + mantissaBits, above the exponent, which is above the mantissa</strong></td><td style="padding:4px 8px">the header's description, and Step 4. A bias of 16 fails five tests (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>reading: exponent 0 is a denormal, mantissa / 2^m times 2^(1 - bias), no hidden 1; all ones is infinity for a mantissa of 0 and NaN otherwise; anything else is (1 + mantissa / 2^m) times 2^(exponent - bias); then the sign</strong></td><td style="padding:4px 8px">the header's description. The test reads 1, -2, 65504, the smallest denormal 2^-24, the smallest normal 2^-14, infinity, NaN and -0 (its sign kept) as half floats, and 1 and the largest finite numbers (65024 and 64512) of the 11- and 10-bit floats. A denormal read as a normal, a missing infinity, or the sign left off, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>writing: a NaN stays a NaN, the exponent all ones and a mantissa that is not 0</strong></td><td style="padding:4px 8px">the header: "NaN stays NaN". The test writes a NaN as a half float, reads it back and checks it is a NaN; writing it as infinity fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>writing without a sign: a negative value is 0</strong></td><td style="padding:4px 8px">the header: "Without a sign, a negative value is 0"; an 11- or 10-bit float cannot hold one. The test writes -1.0 as an 11-bit float; keeping the negative value fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>writing: infinity is the exponent all ones and a mantissa of 0, with the sign; zero is the sign alone</strong></td><td style="padding:4px 8px">the test writes both infinities, 0xFC00 for -infinity; and it writes back every half float it reads, -0 (0x8000) among them, which must keep its sign. Zero written without its sign fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>writing: rounded to the nearest, a tie to the even mantissa</strong></td><td style="padding:4px 8px">the header's description, IEEE's default rule. The test writes 1 + 2^-11, halfway between 0x3C00 and 0x3C01, and expects 0x3C00; 1 + 3 x 2^-11 gives 0x3C02. It also reads and writes all 65536 half floats and all 2048 11-bit floats but the NaNs, and counts those that do not come back as their own bits. Truncating fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a mantissa that rounds up to 2^m carries into the exponent</strong></td><td style="padding:4px 8px">that is the next power of two, the correct answer. 65520 takes this path: its mantissa, 1023.5 steps, rounds to the even 1024, which carries the exponent from 30 to 31, all ones (the last rule). A mantissa cut at 2^m - 1 instead writes 65520 as 0x7BFF (renders/worked.out), and fails the test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>below the smallest normal, a denormal, counted in steps of the smallest one</strong></td><td style="padding:4px 8px">the header: "too small is a denormal or 0". For a half float, below 2^-14 the steps are even, 2^-24 apart (2^-20 and 2^-19 for the 11- and 10-bit floats). The test writes 2^-24 (0x0001), 2^-25, a tie that goes to the even 0, 3 x 2^-25, a tie that goes to 2, and 2^-14 - 2^-25, which rounds up to 0x0400, the smallest normal. <span class="no-term">Flushing</span> denormals to 0 fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an exponent field that reaches all ones is infinity</strong></td><td style="padding:4px 8px">the header: "Too large is infinity". 65520 is a tie between 65504 and 65536 and goes to the even one, which is past the largest; the specification also allows the largest finite number instead (Step 5), and this does not. The test expects 65519 to be 65504 (0x7BFF), 65520 to be infinity (0x7C00), and 1e9 as a 10-bit float to be its infinity, 0x3E0. Without the check it fails (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">SmallFloatToFloat reads half floats and the 10- and 11-bit floats</span></li><li><span class="no-term">FloatToSmallFloat rounds to nearest, ties to even; half floats round trip</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::frexp(a, &amp;e)</code> returns a fraction in [0.5, 1) with <code>a</code> = fraction times 2^e, so the biased exponent is
+<code>e - 1 + bias</code> and the mantissa is <code>(fraction * 2 - 1)</code> times 2^m. <code>std::nearbyint</code> rounds in the current rounding
+mode, which is to the nearest, a tie to even, unless a program changes it. <code>std::ldexp(x, n)</code> is x times 2^n.
+<code>std::signbit</code> sees the sign of -0 and of a negative NaN, which <code>value &lt; 0</code> does not. Work the field out in a
+<code>uint64_t</code>, so the carry has room.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>SmallFloatToFloat(bits, e, m, hasSign):
+    allOnes = (1 &lt;&lt; e) - 1;  bias = (1 &lt;&lt; (e - 1)) - 1
+    negative = hasSign and bit (e + m) is set
+    exponent = (bits &gt;&gt; m) &amp; allOnes;  mantissa = bits &amp; ((1 &lt;&lt; m) - 1)
+    if exponent == 0:       v = ldexp(mantissa / 2^m, 1 - bias)
+    if exponent == allOnes: v = infinity if mantissa == 0, else NaN
+    otherwise:              v = ldexp(1 + mantissa / 2^m, exponent - bias)
+    return float(-v if negative, else v)
+
+FloatToSmallFloat(value, e, m, hasSign):
+    allOnes, bias as above
+    sign = 1 &lt;&lt; (e + m) if hasSign and signbit(value), else 0
+    if value is NaN:  return sign | (allOnes &lt;&lt; m) | (1 &lt;&lt; (m - 1))
+    if not hasSign and signbit(value): return 0
+    a = |value| as a double
+    if a is infinite: return sign | (allOnes &lt;&lt; m)
+    if a == 0:        return sign
+    fraction = frexp(a, &amp;p);  biased = p - 1 + bias
+    if biased &gt;= 1:
+        field = (biased &lt;&lt; m) + nearbyint((fraction * 2 - 1) * 2^m)
+    else:
+        field = nearbyint(a / 2^(1 - bias) * 2^m)     (a denormal)
+    if (field &gt;&gt; m) &gt;= allOnes: return sign | (allOnes &lt;&lt; m)
+    return sign | field</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Formats.cpp</code></p><pre><code>float SmallFloatToFloat(uint32_t bits, uint32_t exponentBits, uint32_t mantissaBits, bool hasSign) noexcept
+{
+    const uint32_t allOnes = (1u &lt;&lt; exponentBits) - 1u;
+    const int bias = static_cast&lt;int&gt;(1u &lt;&lt; (exponentBits - 1u)) - 1;
+    const bool negative = hasSign &amp;&amp; ((bits &gt;&gt; (exponentBits + mantissaBits)) &amp; 1u) != 0u;
+    const uint32_t exponent = (bits &gt;&gt; mantissaBits) &amp; allOnes;
+    const uint32_t mantissa = bits &amp; ((1u &lt;&lt; mantissaBits) - 1u);
+    const double scale = static_cast&lt;double&gt;(1u &lt;&lt; mantissaBits);
+    double v = 0.0;
+    if (exponent == 0u)
+        v = std::ldexp(mantissa / scale, 1 - bias);                          // a denormal: no hidden 1
+    else if (exponent == allOnes)
+        v = mantissa == 0u ? INFINITY : NAN;
+    else
+        v = std::ldexp(1.0 + mantissa / scale, static_cast&lt;int&gt;(exponent) - bias);
+    return static_cast&lt;float&gt;(negative ? -v : v);
+}
+
+uint32_t FloatToSmallFloat(float value, uint32_t exponentBits, uint32_t mantissaBits, bool hasSign) noexcept
+{
+    const uint32_t allOnes = (1u &lt;&lt; exponentBits) - 1u;
+    const int bias = static_cast&lt;int&gt;(1u &lt;&lt; (exponentBits - 1u)) - 1;
+    const uint32_t sign = (hasSign &amp;&amp; std::signbit(value)) ? 1u &lt;&lt; (exponentBits + mantissaBits) : 0u;
+    if (std::isnan(value))
+        return sign | (allOnes &lt;&lt; mantissaBits) | (1u &lt;&lt; (mantissaBits - 1u));   // a quiet NaN
+    if (!hasSign &amp;&amp; std::signbit(value))
+        return 0u;                                                              // no sign: negative is 0
+    const double a = std::fabs(static_cast&lt;double&gt;(value));
+    if (std::isinf(a))
+        return sign | (allOnes &lt;&lt; mantissaBits);
+    if (a == 0.0)
+        return sign;
+    int e = 0;
+    const double fraction = std::frexp(a, &amp;e);                                  // a = fraction x 2^e, fraction in [0.5, 1)
+    const int biased = e - 1 + bias;
+    const double scale = static_cast&lt;double&gt;(1u &lt;&lt; mantissaBits);
+    uint64_t field = 0;
+    if (biased &gt;= 1)
+        field = (static_cast&lt;uint64_t&gt;(biased) &lt;&lt; mantissaBits) +
+                static_cast&lt;uint64_t&gt;(std::nearbyint((fraction * 2.0 - 1.0) * scale));   // a mantissa of 2^m carries
+    else
+        field = static_cast&lt;uint64_t&gt;(std::nearbyint(a / std::ldexp(1.0, 1 - bias) * scale));   // denormal, or the smallest normal
+    if ((field &gt;&gt; mantissaBits) &gt;= allOnes)
+        return sign | (allOnes &lt;&lt; mantissaBits);                                 // too large: infinity
+    return sign | static_cast&lt;uint32_t&gt;(field);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 11 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        SmallFloatToFloat reads half floats and the 10- and 11-bit floats</span>
+<span class="ok">  ok        FloatToSmallFloat rounds to nearest, ties to even; half floats round trip</span></code></pre><p>Four: the small floats read and written; every half float and every 11-bit float but the NaNs comes back as its own bits.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The components of a texel</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The components of a texel">
+<h3><span class="num">Step 11</span>The components of a texel</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::array&lt;uint64_t, 4&gt; ExtractComponents(const FormatInfo&amp; format, std::span&lt;const std::byte&gt; texel) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>ExtractComponents</code> takes one texel's bytes and the format's <code>FormatInfo</code> (from <code>FormatTable.hpp</code>), and gives each
+component's raw bits, in the order of the format's name: B8G8R8A8's blue is <code>[0]</code>. It does not say what the bits mean;
+Step 12 does. A compressed format, or fewer bytes than one texel, gives all zeros.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Two <span class="no-term">layouts</span>, so two loops.</strong> Step 2's two rules: a packed format's components share one word, and any other
+   format gives each component its own bytes. <code>FormatInfo</code> (given, in <code>FormatTable.hpp</code>) says which: <code>packedBits</code> is
+   the word's width, and 0 when the format is not packed; <code>components</code> lists each component's name letter, its bits
+   and its kind, in name order; <code>componentCount</code> is how many of the four entries of <code>components</code> are used (an R8
+   format uses one; the others are empty, 0 bits); <code>blockBytes</code> is the size of one texel.</li>
+<li><strong>A packed word: from the last component up.</strong> Read the word, then take the components from the last to the
+   first. The last is in the lowest bits, so its shift is 0, and each earlier one's shift is the bits of those after
+   it (the figure). Each is masked to its own width.</li>
+<li><strong>Not packed: one after another.</strong> Each component is its bits / 8 bytes, at an offset that grows by each one's
+   bytes, in name order.</li>
+<li><strong>Bytes one at a time, low byte first.</strong> A number is built from bytes one at a time, each shifted 8 bits higher
+   than the one before: that is little-endian, the host order of every machine the course runs on (Step 2). Reading
+   through a <code>uint32_t</code> pointer made from the bytes' pointer would break C++'s aliasing rules (reading one type's
+   bytes through a pointer to another type is undefined) and its alignment rules.</li>
+<li><strong>Room for 64 bits.</strong> Each answer is a <code>uint64_t</code>, so an R64 component fits. A mask of 64 bits must be written as
+   all ones: a 1 shifted left by 64 places is undefined in C++.</li>
+<li><strong>Nothing to read, so zeros.</strong> A compressed format has no per-texel components (Lesson 51), and a texel shorter
+   than <code>blockBytes</code> must not be read past its end: both give four zeros.</li>
+</ol>
+<div class="fig"><!-- diagram:l49-extract -->
+<svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-extract" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">A2B10G10R10: from the last component to the first, each shifted by the bits of those after it</text>
+  <rect x="20.0" y="40" width="43.0" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="41.5" y="59.0" text-anchor="middle" font-size="11" fill="#2D3748">A</text>
+  <rect x="65.0" y="40" width="223.0" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="176.5" y="59.0" text-anchor="middle" font-size="11" fill="#1A365D">B</text>
+  <rect x="290.0" y="40" width="223.0" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="401.5" y="59.0" text-anchor="middle" font-size="11" fill="#1C4532">G</text>
+  <rect x="515.0" y="40" width="223.0" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="626.5" y="59.0" text-anchor="middle" font-size="11" fill="#742A2A">R</text>
+  <text x="20" y="96" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">4th: A, shift 30</text>
+  <text x="150" y="96" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">3rd: B, shift 20</text>
+  <text x="360" y="96" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">2nd: G, shift 10</text>
+  <text x="580" y="96" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">1st: R, shift 0</text>
+  <text x="20" y="126" text-anchor="start" font-size="12" fill="#2D3748">Each component is the bits at its shift, as many as it has; the next one starts past them. R comes first.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Start with four zeros. If the format is compressed, or the texel has fewer bytes than <code>blockBytes</code>, return them.</li>
+<li>If <code>packedBits</code> is not 0: read the first packedBits / 8 bytes as one little-endian number, the word.</li>
+<li>With a shift starting at 0, go over the <code>componentCount</code> components from the last down to the first: its answer is
+   the word shifted down by the shift and masked to the component's bits; then add its bits to the shift. Return the
+   answers.</li>
+<li>Otherwise, with an offset starting at 0, go over the <code>componentCount</code> components from the first to the last: its
+   answer is its bits / 8 bytes
+   from the offset, read as one little-endian number; then move the offset on by that many bytes. Return the answers.</li>
+<li>Two <span class="no-term">helpers</span> in an unnamed namespace keep both loops short: one that reads a count of bytes from an offset, low byte
+   first, into a <code>uint64_t</code>, and one that gives a number of ones, all 64 for 64 bits. The function is <code>noexcept</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a packed format (<code>packedBits</code> not 0): the word is the first <code>packedBits / 8</code> bytes, little-endian; the components are taken from the last to the first, each <code>bits</code> wide, the last at shift 0</strong></td><td style="padding:4px 8px">the header: "the last component is in its lowest bits, the first in its highest (X8_D24's depth is the low 24 of 32)", Step 2. The test reads A2B10G10R10, whose red (the last) is in the low 10 bits, R5G6B5, and X8_D24, whose depth is the low 24 bits of 32. Taking the first component from the low bits fails four tests (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format that is not packed: each component is its own <code>bits / 8</code> bytes, little-endian, at an offset that grows by each one's bytes, in name order</strong></td><td style="padding:4px 8px">the header: "each component has its own bytes, in name order, each little-endian". The test reads R8G8B8A8 and B8G8R8A8 in name order, R16G16 as 0x1234 and 0x5678 from the bytes 34 12 78 56, and R32's four bytes of 0xFF. Reading big-endian, or not <span class="no-term">moving</span> on after each component, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a compressed format, or a texel shorter than <code>blockBytes</code>, gives all zeros, and nothing is read</strong></td><td style="padding:4px 8px">the header: the texel "must hold FormatInfo::blockBytes bytes; a compressed format has no components to take out", and a short texel read to its full size is read past its end. No test hands either: <code>DecodeTexel</code> refuses both first, and a version without the check passes every test (renders/mutations.out). So this is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">ExtractComponents reads packed words top down, other formats by their bytes</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two small <span class="no-term">helpers</span> in an unnamed namespace keep both loops short: one that reads <code>count</code> bytes from <code>at</code> as one
+little-endian number, and <code>Mask(bits)</code>, <code>bits</code> ones. <code>std::to_integer&lt;uint8_t&gt;(b)</code> turns a <code>std::byte</code> into a number.
+A loop that counts down over unsigned numbers is <code>for (uint32_t i = n; i-- &gt; 0u;)</code>: <code>i &gt;= 0</code> is always true.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ReadLittle(bytes, at, count):          (unnamed namespace)
+    v = 0; for i in 0 .. count-1: v |= byte(at + i) &lt;&lt; (8 * i)
+Mask(bits):                            (unnamed namespace)
+    all ones if bits &gt;= 64, else (1 &lt;&lt; bits) - 1, in 64 bits
+
+ExtractComponents(format, texel):
+    out = four zeros
+    if format.compressed or texel has fewer than blockBytes: return out
+    if format.packedBits != 0:
+        word = ReadLittle(texel, 0, packedBits / 8);  shift = 0
+        for i from the last component down to the first:
+            out[i] = (word &gt;&gt; shift) &amp; Mask(component i&#x27;s bits)
+            shift += component i&#x27;s bits
+        return out
+    at = 0
+    for i from the first component to the last:
+        count = component i&#x27;s bits / 8
+        out[i] = ReadLittle(texel, at, count);  at += count
+    return out</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Formats.cpp</code></p><pre><code>namespace
+{
+uint64_t ReadLittle(std::span&lt;const std::byte&gt; bytes, size_t at, size_t count)
+{
+    uint64_t v = 0;
+    for (size_t i = 0; i &lt; count; ++i)
+        v |= static_cast&lt;uint64_t&gt;(std::to_integer&lt;uint8_t&gt;(bytes[at + i])) &lt;&lt; (8u * i);
+    return v;
+}
+
+uint64_t Mask(uint32_t bits)
+{
+    return bits &gt;= 64u ? ~uint64_t{0} : (uint64_t{1} &lt;&lt; bits) - 1u;
+}
+} // namespace
+
+std::array&lt;uint64_t, 4&gt; ExtractComponents(const FormatInfo&amp; format, std::span&lt;const std::byte&gt; texel) noexcept
+{
+    std::array&lt;uint64_t, 4&gt; out{};
+    if (format.compressed || texel.size() &lt; format.blockBytes)
+        return out;
+    if (format.packedBits != 0u)
+    {
+        // One word: the last component in its lowest bits, each earlier one above it.
+        const uint64_t word = ReadLittle(texel, 0u, format.packedBits / 8u);
+        uint32_t shift = 0u;
+        for (uint32_t i = format.componentCount; i-- &gt; 0u;)
+        {
+            out[i] = (word &gt;&gt; shift) &amp; Mask(format.components[i].bits);
+            shift += format.components[i].bits;
+        }
+        return out;
+    }
+    size_t at = 0u;                                                              // its own bytes for each, in name order
+    for (uint32_t i = 0; i &lt; format.componentCount; ++i)
+    {
+        const size_t count = format.components[i].bits / 8u;
+        out[i] = ReadLittle(texel, at, count);
+        at += count;
+    }
+    return out;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 11 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        ExtractComponents reads packed words top down, other formats by their bytes</span></code></pre><p>The new test reads seven formats: R8G8B8A8's and B8G8R8A8's bytes in name order, A2B10G10R10's and R5G6B5's bits from the last component up, X8_D24's low 24 bits, and R16G16 and R32 little-endian.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · A texel, decoded</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · A texel, decoded">
+<h3><span class="num">Step 12</span>A texel, decoded</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;TexelValue&gt; DecodeTexel(VkFormat format, std::span&lt;const std::byte&gt; texel);</code></div>
+<p class="part-of-step">The job</p><p><code>DecodeTexel</code> turns one texel's bytes, in any format it covers, into a <code>TexelValue</code>: the numbers in R, G, B, A order,
+a missing component 0 and a missing alpha 1, as a shader reads them (Step 6). Depth and stencil go in <code>rgba[0]</code>. A
+format it does not cover is <code>NotSupported</code>, saying why (Step 7); bytes that are not one texel are <code>InvalidArgument</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Is this a format the function covers?</strong> <code>FindFormat</code> (given, in <code>FormatTable.hpp</code>) gives the format's
+   <code>FormatInfo</code>, or null when the table has no such format: the YCbCr formats with planes or chroma subsampling. Then
+   six kinds are refused, each for its reason in Step 7: compressed formats, E5B9G9R9's shared exponent,
+   R16G16_S10_5_NV's fixed point, the padded YCbCr formats, 64-bit integers, and depth and stencil together. Step 13 refuses exactly the same formats, so the
+   checks go in a helper both call, which gives the reason as an <code>Error</code>, or nothing.</li>
+<li><strong>How a padded format is seen.</strong> The table does not list unused bits, so the name is the only sign: a component
+   letter (R, G, B or A), its digits, then an X, as in R10X6. X8_D24's X comes before a D, not after a colour's digits,
+   so it is not caught, and it decodes.</li>
+<li><strong>What a refusal says.</strong> An <code>Error</code> with the code <code>NotSupported</code> (<a href="10-error-handling.html">Lesson 10</a>: a <code>Result</code> holds either
+   the value or the error), naming the format and saying why. The name is <code>FormatInfo</code>'s <code>name</code>; for a format the table
+   lacks, <code>NameOf</code> (<code>Core/VkNames.hpp</code>, given) gives the name of any <code>VkFormat</code>, as text. A caller told why can copy
+   the right aspect, decode blocks (Lesson 51), or decode E5B9G9R9 itself. For depth and stencil, the message names the
+   format each aspect is copied in, from the specification's "Depth/Stencil Aspect Copy" table (Step 7).</li>
+<li><strong>Are these one texel's bytes?</strong> Exactly <code>blockBytes</code> of them, or <code>InvalidArgument</code>: fewer cannot be read, and
+   more are not one texel.</li>
+<li><strong>The bits, then their meaning.</strong> Step 11's <code>ExtractComponents</code> gives each component's raw bits, in name order. The
+   component's <code>NumericFormat</code> says what they mean, one case each, using Step 9's and Step 10's rules where they fit and
+   the sRGB curve of <a href="46-gamma-and-colour.html">Lesson 46</a> for SRGB's colours. Everything is worked in <code>double</code>, which holds every
+   32-bit integer and every <code>float</code> exactly. Only the first <code>componentCount</code> entries are components: an unused entry is
+   a UNORM of 0 bits, whose largest number is 0, and 0 divided by 0 is NaN; its empty name puts it in slot 0. A loop
+   over all four reads R8_UNORM's byte 51 as NaN, not 0.2 (renders/worked.out).</li>
+<li><strong>A signed number, made wide.</strong> SNORM, SSCALED and SINT bits are two's complement of their own width: the sign is
+   the top bit, bit b - 1. In a 64-bit number the bits above them are 0, so 0xFF of 8 bits would read as 255. Sign
+   extension copies the sign bit into every bit above it, which keeps the value: 0xFF of 8 bits becomes 64 ones, -1.</li>
+<li><strong>Into the slot of its name.</strong> R, G, B and A go to 0, 1, 2 and 3 by the component's name letter, never by its
+   position: that is what puts B8G8R8A8's first byte in blue. Depth and stencil go to 0. A component the format does
+   not have keeps <code>TexelValue</code>'s default, 0, and 1 for alpha, as a shader reads it (Step 6).</li>
+</ol>
+<div class="fig"><!-- diagram:l49-decode -->
+<svg viewBox="0 0 760 470" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-decode" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="470" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="255.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">DecodeTexel(format, texel)</text>
+  <line x1="255.0" y1="46" x2="255.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <rect x="20" y="80" width="470" height="64" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a format this does not cover?</text>
+  <text x="255.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">not in the table, compressed, shared exponent, padded,</text>
+  <text x="255.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">64-bit integers, depth and stencil together</text>
+  <line x1="255.0" y1="144" x2="255.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <text x="263.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="530" y="96.0" width="220" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="640.0" y="116.3" text-anchor="middle" font-size="12" fill="#742A2A">that NotSupported error</text>
+  <line x1="490" y1="112.0" x2="528" y2="112.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <text x="506.0" y="106.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="178" width="470" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">not one texel&#x27;s bytes?</text>
+  <text x="255.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">too few or too many</text>
+  <line x1="255.0" y1="226" x2="255.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <text x="263.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="530" y="186.0" width="220" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="640.0" y="206.3" text-anchor="middle" font-size="12" fill="#742A2A">InvalidArgument</text>
+  <line x1="490" y1="202.0" x2="528" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <text x="506.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="260" width="470" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="255.0" y="280.3" text-anchor="middle" font-size="12" fill="#1A365D">take the components out of the bytes (Step 11)</text>
+  <line x1="255.0" y1="292" x2="255.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <rect x="20" y="326" width="470" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="255.0" y="346.3" text-anchor="middle" font-size="12" fill="#1A365D">each component by its kind: UNORM, SRGB (not A),</text>
+  <text x="255.0" y="362.3" text-anchor="middle" font-size="12" fill="#1A365D">SNORM, the integers, the floats</text>
+  <text x="255.0" y="378.3" text-anchor="middle" font-size="12" fill="#1A365D">into the slot of its name: R G B A, D and S into 0</text>
+  <line x1="255.0" y1="390" x2="255.0" y2="422" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l49-decode)"/>
+  <rect x="20" y="424" width="470" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="255.0" y="444.3" text-anchor="middle" font-size="12" fill="#1C4532">the TexelValue: missing components 0, alpha 1</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In an unnamed namespace, write a helper that takes the format and what <code>FindFormat</code> gave for it, and returns a
+   <code>std::optional</code> holding an <code>Error</code>: empty when the format is covered.</li>
+<li>In the helper: no <code>FormatInfo</code> gives <code>NotSupported</code>, with <code>"the format table has no "</code> followed by the format's
+   <code>NameOf</code>. From here on, each message starts with the <code>FormatInfo</code>'s name.</li>
+<li>A compressed format, <code>VK_FORMAT_E5B9G9R9_UFLOAT_PACK32</code>, <code>VK_FORMAT_R16G16_S10_5_NV</code>, a padded name (R, G, B or A,
+   then digits, then X), and a component of 64 bits that is not <code>Sfloat</code>: each gives <code>NotSupported</code>, with its reason.</li>
+<li>A format with both a D and an S component gives <code>NotSupported</code>, naming the depth's copy format by the depth's bits,
+   <code>VK_FORMAT_D16_UNORM</code> for 16, <code>VK_FORMAT_X8_D24_UNORM_PACK32</code> for 24 and <code>VK_FORMAT_D32_SFLOAT</code> otherwise, and the
+   stencil's, <code>VK_FORMAT_S8_UINT</code>. Any other format: nothing.</li>
+<li><code>DecodeTexel</code>: call <code>FindFormat</code>, then the helper; if the helper gives an error, return it. If the texel's size is
+   not <code>blockBytes</code>, return <code>InvalidArgument</code>, saying the size a texel has and the size given.</li>
+<li>Take the raw bits with <code>ExtractComponents</code>, and make a <code>TexelValue</code> (its numbers start as 0, 0, 0 and 1).</li>
+<li>For each of the <code>componentCount</code> components, by its <code>NumericFormat</code>: <code>Unorm</code>, the bits divided by the largest number of its width, in
+   <code>double</code>; <code>Srgb</code>, the same, then decoded from the sRGB curve unless the component is A; <code>Snorm</code>, the bits
+   sign-extended and divided by the largest positive number of its width, and no less than <code>-1.0</code>; <code>Uscaled</code> and <code>Uint</code>,
+   the bits; <code>Sscaled</code> and <code>Sint</code>, the bits sign-extended.</li>
+<li><code>Ufloat</code>: <code>SmallFloatToFloat</code> with 5 exponent bits, the rest mantissa, no sign. <code>Sfloat</code>, by its bits: 16 through
+   <code>SmallFloatToFloat</code> with 5 and 10 and a sign; 32 the <code>float</code> with those bits; 64 the <code>double</code> with those bits.</li>
+<li>Put each number in the slot of its component's name: G 1, B 2, A 3, and anything else (R, D, S) 0. Return the
+   <code>TexelValue</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format <code>FindFormat</code> does not have is <code>NotSupported</code></strong></td><td style="padding:4px 8px">the header: "NotSupported for ... formats the table does not have". The YCbCr formats with planes or chroma subsampling are not in the table (Step 7); the test tries <code>VK_FORMAT_UNDEFINED</code> and <code>G8_B8R8_2PLANE_420_UNORM</code> and checks the code. <code>InvalidArgument</code> instead fails it (renders/mutations.out). The message, <code>the format table has no NAME</code> with NAME from <code>NameOf</code>, the test does not read: its words are checked only by reading them.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then each refusal is <code>NotSupported</code>, naming the format (its <code>FormatInfo::name</code>) and saying why: a compressed format (decoded a block at a time, Lesson 51); <code>E5B9G9R9_UFLOAT_PACK32</code> (one exponent shared); <code>R16G16_S10_5_NV</code> (fixed point, which the table calls SINT); a padded format; a 64-bit component that is not SFLOAT (a double cannot hold every 64-bit integer); and depth and stencil together</strong></td><td style="padding:4px 8px">the header lists the six. Step 7: a combined depth-stencil texel is not what a copy gives; a compressed block is many texels; a shared exponent is not one component per field; a fixed-point number read as an integer is 32 times its value. The test tries one format of each kind, two of depth and stencil together, and checks the code and that the message has the format's name. Letting any of the six through fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a padded format is a component letter, R, G, B or A, then its digits, then <code>X</code>, in the name; <code>X8_D24_UNORM_PACK32</code> is not one</strong></td><td style="padding:4px 8px">the registry, and so the table, does not list the unused bits of <code>R10X6_UNORM_PACK16</code> and its kin, so Step 11 would read the red from the wrong end of the word. <code>X8_D24_UNORM_PACK32</code>'s X comes before a depth, not after a colour component: the decode test and the depth test read it, and a check that catches its X too fails them (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>depth and stencil together names the format each aspect is copied in: the depth as <code>VK_FORMAT_D16_UNORM</code>, <code>VK_FORMAT_X8_D24_UNORM_PACK32</code> or <code>VK_FORMAT_D32_SFLOAT</code> by its bits, the stencil as <code>VK_FORMAT_S8_UINT</code></strong></td><td style="padding:4px 8px">the specification's "Depth/Stencil Aspect Copy" table (Step 7), and the header. The test looks for <code>VK_FORMAT_X8_D24_UNORM_PACK32</code> in <code>D24_UNORM_S8_UINT</code>'s refusal; without the name it fails (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a texel that is not exactly <code>blockBytes</code> bytes, shorter or longer, is <code>InvalidArgument</code></strong></td><td style="padding:4px 8px">the header: "InvalidArgument when texel is not one block's bytes". The test tries 3 and 5 bytes of R8G8B8A8; refusing only a shorter one fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>below, v is the component's raw bits from Step 11 and bits its width; UNORM is v / (2^bits - 1), in <code>double</code></strong></td><td style="padding:4px 8px">the test compares exactly: 51 of R8_UNORM is <code>0.2</code> and SRGB's alpha 128 is <code>128.0 / 255.0</code>, doubles. Step 9's <code>UnormToFloat</code> returns a <code>float</code>, which is not that double: going through it fails the test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>SRGB is UNORM, then R, G and B decoded from the sRGB curve into light, alpha not</strong></td><td style="padding:4px 8px">the header; Lesson 46, Step 5: "The value of A is never sRGB encoded". The test reads 188 as 0.5029 and alpha 128 unchanged; decoding the alpha too, or nothing, fails three tests (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>SNORM is the larger of v sign-extended / (2^(bits-1) - 1), and -1</strong></td><td style="padding:4px 8px">Step 9's rule, with the bits' sign made the number's: the test reads 0x81 and 0x80 as -1, and 0x7F as 1. Without the larger-of, 0x80 reads below -1 and fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>USCALED and UINT are v; SSCALED and SINT v sign-extended</strong></td><td style="padding:4px 8px">the header: the integer as a number. The test reads R16_SINT's 0xFFFF as -1, R8_SSCALED's 0xFE as -2, and R32_UINT's largest as 4294967295 exactly; SINT without the sign extension fails three tests (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>UFLOAT is <code>SmallFloatToFloat(v, 5, bits - 5, false)</code>; SFLOAT of 16 bits <code>SmallFloatToFloat(v, 5, 10, true)</code>, of 32 the float whose bits v is, of 64 the double whose bits v is</strong></td><td style="padding:4px 8px">the header, Step 10, and Step 4's widths: the test reads B10G11R11's three 1.0s, R16_SFLOAT's 0x3C00 as 1, and R32_SFLOAT's 0.1f as exactly <code>double(0.1f)</code>. Reading the 10-bit blue as an 11-bit float fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each number goes to <code>rgba</code> by the component's name: G 1, B 2, A 3, and R, D and S 0</strong></td><td style="padding:4px 8px">the header: "in R, G, B, A order whatever the format's own order". B8G8R8A8's first component is blue, and the test expects its first byte in <code>rgba[2]</code>. Depth and stencil are one aspect at a time, so <code>[0]</code>: the test reads D16, X8_D24 and S8_UINT there. Placing by position fails three tests (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>TexelValue</code>'s defaults are kept for missing components</strong></td><td style="padding:4px 8px">the header: "A component the format does not have reads as 0, alpha as 1, as a shader reads it" (Step 6). The test checks R8_UNORM gives 0, 0 and 1 for the other three; a missing alpha of 0 fails it (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">DecodeTexel reads each kind of component, in R, G, B, A order</span></li><li><span class="no-term">A depth image&#x27;s bytes are what DecodeTexel says, for D16, X8_D24 and D32</span></li></ul><p>The refusals' test passes at Step 13, when <code>EncodeTexel</code> refuses the same formats too.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>In an unnamed namespace: a sign extension (<code>static_cast&lt;int64_t&gt;(v &lt;&lt; (64 - bits)) &gt;&gt; (64 - bits)</code> <span class="no-term">moves</span> the
+component's top bit to the top and back, and C++20 defines that right shift as arithmetic), the slot of a name, the
+sRGB decoding curve of Lesson 46 in <code>double</code>, and the refusals as a function returning <code>std::optional&lt;Error&gt;</code>, empty
+when the format is covered. <code>std::bit_cast&lt;float&gt;(uint32_t)</code> reinterprets bits as a float. A <code>std::string_view</code> and a
+<code>const char*</code> cannot be added: make the name a <code>std::string</code> first. <code>std::isdigit</code> wants an <code>unsigned char</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Unsupported(format, f):                (unnamed namespace)
+    f is null       -&gt; NotSupported &quot;the format table has no &quot; NameOf
+    name = f.name
+    compressed      -&gt; NotSupported name &quot; is compressed: ... (Lesson 51)&quot;
+    E5B9G9R9        -&gt; NotSupported name &quot; shares one exponent ...&quot;
+    R16G16_S10_5_NV -&gt; NotSupported name &quot; is fixed point ...&quot;
+    R, G, B or A, then digits, then X in the name
+                    -&gt; NotSupported name &quot; pads its components ...&quot;
+    for each of the componentCount components:
+        note its bits if it is D; note if it is S
+        64 bits and not SFLOAT -&gt; NotSupported name &quot; has 64-bit ...&quot;
+    a D and an S    -&gt; NotSupported name &quot; holds depth and stencil: a copy
+                       moves one aspect at a time (depth as &quot; DEPTH
+                       &quot;, stencil as VK_FORMAT_S8_UINT)&quot;
+                       DEPTH by the depth&#x27;s bits: 16 VK_FORMAT_D16_UNORM,
+                       24 VK_FORMAT_X8_D24_UNORM_PACK32,
+                       otherwise VK_FORMAT_D32_SFLOAT
+    otherwise: nothing
+
+DecodeTexel(format, texel):
+    f = FindFormat(format)
+    if Unsupported(format, f) gives an error: return it
+    if texel.size() != f.blockBytes:
+        return Error(InvalidArgument, name &quot; has N bytes a texel, not M&quot;)
+    raw = ExtractComponents(f, texel);  t = a TexelValue
+    for each of the componentCount components c, with its bits v = raw[i]:
+        Unorm:            x = v / Mask(bits)
+        Srgb:             x = v / Mask(bits), decoded unless c is A
+        Snorm:            x = max(SignExtend(v) / Mask(bits - 1), -1)
+        Uscaled, Uint:    x = v
+        Sscaled, Sint:    x = SignExtend(v)
+        Ufloat:           x = SmallFloatToFloat(v, 5, bits - 5, false)
+        Sfloat:           16: SmallFloatToFloat(v, 5, 10, true)
+                          32: the float of v&#x27;s bits; 64: the double
+        t.rgba[Slot(c.name)] = x
+    return t</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Formats.cpp</code></p><pre><code>namespace
+{
+int64_t SignExtend(uint64_t v, uint32_t bits)
+{
+    return bits &gt;= 64u ? static_cast&lt;int64_t&gt;(v) : static_cast&lt;int64_t&gt;(v &lt;&lt; (64u - bits)) &gt;&gt; (64u - bits);
+}
+
+// R, G, B, A to 0 to 3; depth and stencil to 0, one aspect at a time.
+size_t Slot(char name)
+{
+    return name == 'G' ? 1u : name == 'B' ? 2u : name == 'A' ? 3u : 0u;
+}
+
+double DecodeSrgb(double e) { return e &lt;= 0.04045 ? e / 12.92 : std::pow((e + 0.055) / 1.055, 2.4); }
+
+// Why a format is not decoded here, or nothing when it is.
+std::optional&lt;Error&gt; Unsupported(VkFormat format, const FormatInfo* f)
+{
+    if (f == nullptr)
+        return Error(ErrorCode::NotSupported, "the format table has no " + std::string(NameOf(format)));
+    const std::string name(f-&gt;name);
+    if (f-&gt;compressed)
+        return Error(ErrorCode::NotSupported, name + " is compressed: it is decoded a block at a time, not a texel (Lesson 51)");
+    if (f-&gt;format == VK_FORMAT_E5B9G9R9_UFLOAT_PACK32)
+        return Error(ErrorCode::NotSupported, name + " shares one exponent between its components, which this does not decode");
+    if (f-&gt;format == VK_FORMAT_R16G16_S10_5_NV)                          // the table, from the 1.3.275 registry, calls it SINT
+        return Error(ErrorCode::NotSupported, name + " is fixed point, its last 5 bits a fraction, which this does not decode");
+    for (size_t i = 0; i + 2 &lt; name.size(); ++i)            // R10X6, R12X4: padding bits beside a component (the YCbCr family)
+        if ((name[i] == 'R' || name[i] == 'G' || name[i] == 'B' || name[i] == 'A') &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(name[i + 1])))
+        {
+            size_t j = i + 1;
+            while (j &lt; name.size() &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(name[j])))
+                ++j;
+            if (j &lt; name.size() &amp;&amp; name[j] == 'X')
+                return Error(ErrorCode::NotSupported, name + " pads its components with unused bits, whose place the format table "
+                                                             "does not hold (a YCbCr format), which this does not decode");
+        }
+    uint32_t depthBits = 0u;
+    bool stencil = false;
+    for (uint32_t i = 0; i &lt; f-&gt;componentCount; ++i)
+    {
+        if (f-&gt;components[i].name == 'D') depthBits = f-&gt;components[i].bits;
+        stencil = stencil || f-&gt;components[i].name == 'S';
+        if (f-&gt;components[i].bits == 64u &amp;&amp; f-&gt;components[i].numeric != NumericFormat::Sfloat)
+            return Error(ErrorCode::NotSupported, name + " has 64-bit integers, and a double cannot hold every one exactly");
+    }
+    if (depthBits != 0u &amp;&amp; stencil)   // the specification's "Depth/Stencil Aspect Copy" table
+        return Error(ErrorCode::NotSupported, name + " holds depth and stencil: a copy moves one aspect at a time (depth as " +
+                                                  (depthBits == 16u ? "VK_FORMAT_D16_UNORM" : depthBits == 24u ? "VK_FORMAT_X8_D24_UNORM_PACK32" : "VK_FORMAT_D32_SFLOAT") +
+                                                  ", stencil as VK_FORMAT_S8_UINT)");
+    return std::nullopt;
+}
+} // namespace
+
+Result&lt;TexelValue&gt; DecodeTexel(VkFormat format, std::span&lt;const std::byte&gt; texel)
+{
+    const FormatInfo* f = FindFormat(format);
+    if (std::optional&lt;Error&gt; why = Unsupported(format, f))
+        return *why;
+    if (texel.size() != f-&gt;blockBytes)
+        return Error(ErrorCode::InvalidArgument, std::string(f-&gt;name) + " has " + std::to_string(f-&gt;blockBytes) + " bytes a texel, not " +
+                                                     std::to_string(texel.size()));
+    const std::array&lt;uint64_t, 4&gt; raw = ExtractComponents(*f, texel);
+    TexelValue t;
+    for (uint32_t i = 0; i &lt; f-&gt;componentCount; ++i)
+    {
+        const FormatComponent&amp; c = f-&gt;components[i];
+        const uint64_t v = raw[i];
+        double x = 0.0;
+        switch (c.numeric)
+        {
+        case NumericFormat::Unorm: x = static_cast&lt;double&gt;(v) / static_cast&lt;double&gt;(Mask(c.bits)); break;
+        case NumericFormat::Srgb:
+            x = static_cast&lt;double&gt;(v) / static_cast&lt;double&gt;(Mask(c.bits));
+            if (c.name != 'A')
+                x = DecodeSrgb(x);                                               // light; alpha is not encoded
+            break;
+        case NumericFormat::Snorm:
+            x = std::max(static_cast&lt;double&gt;(SignExtend(v, c.bits)) / static_cast&lt;double&gt;(Mask(c.bits - 1u)), -1.0);
+            break;
+        case NumericFormat::Uscaled:
+        case NumericFormat::Uint: x = static_cast&lt;double&gt;(v); break;
+        case NumericFormat::Sscaled:
+        case NumericFormat::Sint: x = static_cast&lt;double&gt;(SignExtend(v, c.bits)); break;
+        case NumericFormat::Ufloat: x = SmallFloatToFloat(static_cast&lt;uint32_t&gt;(v), 5u, c.bits - 5u, false); break;
+        case NumericFormat::Sfloat:
+            x = c.bits == 16u   ? static_cast&lt;double&gt;(SmallFloatToFloat(static_cast&lt;uint32_t&gt;(v), 5u, 10u, true))
+              : c.bits == 32u   ? static_cast&lt;double&gt;(std::bit_cast&lt;float&gt;(static_cast&lt;uint32_t&gt;(v)))
+                                : std::bit_cast&lt;double&gt;(v);
+            break;
+        }
+        t.rgba[Slot(c.name)] = x;
+    }
+    return t;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 11 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        DecodeTexel reads each kind of component, in R, G, B, A order</span>
+<span class="ok">  ok        A depth image's bytes are what DecodeTexel says, for D16, X8_D24 and D32</span></code></pre><p>Seven: every kind of component decoded, in R, G, B, A order, and each depth format the GPU can use read back (the test needs one at least), which needs no <code>EncodeTexel</code>. The refusals' test waits for Step 13: it asks <code>EncodeTexel</code> to refuse too.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · A texel, encoded</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · A texel, encoded">
+<h3><span class="num">Step 13</span>A texel, encoded</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Result&lt;std::vector&lt;std::byte&gt;&gt; EncodeTexel(VkFormat format, const TexelValue&amp; value);</code></div>
+<p class="part-of-step">The job</p><p><code>EncodeTexel</code> is <code>DecodeTexel</code> backwards: from a <code>TexelValue</code> it makes one texel's bytes in <code>format</code>, each component
+taken from the slot of its name, converted, and put where Step 11 reads it. It refuses exactly the formats Step 12
+refuses. Out-of-range numbers are clamped, never wrapped.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The same refusals.</strong> Step 12's helper is called first: a format <code>DecodeTexel</code> refuses, <code>EncodeTexel</code> refuses
+   with the same error.</li>
+<li><strong>Each component to its raw bits, by its kind.</strong> The number comes from the slot of the component's name, where
+   Step 12 put it. Then Step 12's cases are turned round: UNORM is clamped, scaled and rounded a half up, as in Step 9;
+   SRGB the same of the light encoded with the sRGB curve, its alpha as UNORM; SNORM as in Step 9, kept as its two's
+   complement bits; the floats through Step 10's <code>FloatToSmallFloat</code>, or the bits of a <code>float</code> or a <code>double</code>.</li>
+<li><strong>Integers out of range are clamped.</strong> 300 written as R8_UINT is 255, the nearest it can hold. A clear would cast
+   it instead (to 44), and a signed value out of range clears to an undefined one, so a check must never rely on what
+   a clear gives for one. A NaN gives 0, for the normalized and integer kinds, as in Step 9.</li>
+<li><strong>Into the bytes the way Step 11 takes them out.</strong> The texel starts as <code>blockBytes</code> zero bytes, so that the bits no
+   component has are 0. In a packed word the components go from the last to the first, each cut to its own bits before
+   it is shifted into place (the figure): a negative number's two's complement has every bit above its own set, which
+   would <span class="no-term">spill</span> into its neighbours. Not packed, each component's bytes go at its offset, low byte first.</li>
+<li><strong>One rule, two directions.</strong> What <code>EncodeTexel</code> writes is what <code>DecodeTexel</code> reads: the round trip test decodes
+   random texels of every covered format and encodes them again, and they must come back as the same bytes.</li>
+</ol>
+<div class="fig"><!-- diagram:l49-pack -->
+<svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l49-pack" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">The same walk, building the word: each component masked, then shifted into place</text>
+  <rect x="20.0" y="40" width="43.0" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="41.5" y="59.0" text-anchor="middle" font-size="11" fill="#2D3748">A</text>
+  <rect x="65.0" y="40" width="223.0" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="176.5" y="59.0" text-anchor="middle" font-size="11" fill="#1A365D">B &lt;&lt; 20</text>
+  <rect x="290.0" y="40" width="223.0" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="401.5" y="59.0" text-anchor="middle" font-size="11" fill="#1C4532">G &lt;&lt; 10</text>
+  <rect x="515.0" y="40" width="223.0" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="626.5" y="59.0" text-anchor="middle" font-size="11" fill="#742A2A">R &lt;&lt; 0</text>
+  <text x="20" y="96" text-anchor="start" font-size="12" fill="#2D3748">Each component, cut to its own bits, goes in at its shift; the next starts past it: R, G, B, then A at bit 30.</text>
+  <text x="20" y="120" text-anchor="start" font-size="12" fill="#2D3748">Without the mask, a negative SNORM or SINT number, all ones above its bits, would spill into the next.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Call <code>FindFormat</code>, then Step 12's helper; if the helper gives an error, return it.</li>
+<li>Start four raw numbers at zero. For each of the <code>componentCount</code> components, take the number from the <code>TexelValue</code> slot of its name, and the
+   largest number of its width.</li>
+<li>By its <code>NumericFormat</code>: <code>Unorm</code>, 0 for a NaN, otherwise clamped to 0 to 1, times the largest, plus <code>0.5</code>, rounded
+   down; <code>Srgb</code>, the same of the light encoded with the sRGB curve, but the A component not encoded; <code>Snorm</code>, 0 for a
+   NaN, otherwise clamped to -1 to 1, times the largest positive number, rounded a half away from 0, kept as the bits of
+   an <code>int64_t</code>.</li>
+<li><code>Uscaled</code> and <code>Uint</code>: 0 for a NaN, otherwise rounded with <code>std::nearbyint</code> and clamped to 0 and the largest.
+   <code>Sscaled</code> and <code>Sint</code>: the same, clamped to -2^(bits - 1) and 2^(bits - 1) - 1, kept as the bits of an <code>int64_t</code>.</li>
+<li><code>Ufloat</code>: <code>FloatToSmallFloat</code> of the number made a <code>float</code>, with 5 exponent bits, the rest mantissa, no sign.
+   <code>Sfloat</code> of 16 bits: <code>FloatToSmallFloat</code> with 5 and 10 and a sign; of 32, the bits of the number made a <code>float</code>
+   (<code>std::bit_cast</code>); of 64, the bits of the <code>double</code>.</li>
+<li>Make the texel: <code>blockBytes</code> zero bytes.</li>
+<li>Packed: a word at 0 and a shift at 0. Over the <code>componentCount</code> components, from the last down to the first, mask its raw number to its bits,
+   shift it up by the shift and add it to the word, then add its bits to the shift. Write the word as packedBits / 8
+   bytes, low byte first, and return the texel.</li>
+<li>Not packed: an offset at 0. For each of the <code>componentCount</code> components in order, write its raw number as bits / 8 bytes at the offset, low
+   byte first, and move the offset on. Return the texel.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the format is refused by Step 12's own refusals, with the same errors</strong></td><td style="padding:4px 8px">the header: "The same formats are NotSupported". The refusals' test asks <code>EncodeTexel</code> for each of the formats <code>DecodeTexel</code> refuses, and expects an error from each; refusing only the formats the table lacks fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each component is taken from the <code>rgba</code> slot of its name</strong></td><td style="padding:4px 8px">the same slots as Step 12, so that what one writes the other reads. Taking them by position fails the round trip and the GPU's clear (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>UNORM: clamped to [0, 1], times 2^bits - 1, rounded a half up, worked in <code>double</code>; SRGB: the same of the encoded value, but alpha as UNORM</strong></td><td style="padding:4px 8px">the header: "Normalized values are clamped and rounded as FloatToUnorm and FloatToSnorm do". The same rule as Step 9, so a decoded texel comes back as its own bytes; the test checks 0.5 as R8_UNORM is 128 (127.5, a half up). Truncating fails the round trip; not encoding the SRGB components fails the round trip and the GPU's clear (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>SNORM: clamped to [-1, 1], times 2^(bits-1) - 1, rounded a half away from 0, stored as the two's complement bits</strong></td><td style="padding:4px 8px">-1 is the lowest code but one, as in Step 9; writing it as the most negative code fails the round trip (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>UINT and USCALED: rounded to the nearest whole number (<code>std::nearbyint</code>), then clamped to [0, 2^bits - 1]; SINT and SSCALED: rounded, then clamped to [-2^(bits-1), 2^(bits-1) - 1], stored as the two's complement bits</strong></td><td style="padding:4px 8px">the header: "integers are rounded to the nearest whole number and clamped to the component's range" (a clear would cast them). The test checks 300 as R8_UINT is 255, -300 as R8_SINT is the byte 0x80 (-128), and -5 as R8_UINT is 0. Leaving out either clamp fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a NaN is 0 for the normalized and integer kinds, and a normalized value out of range is clamped</strong></td><td style="padding:4px 8px">the header: normalized values as <code>FloatToUnorm</code> and <code>FloatToSnorm</code> (Step 9). No test encodes a NaN, or a normalized value out of range: without UNORM's NaN check every test passes (renders/mutations.out). Both are checked only by reading them.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>UFLOAT and SFLOAT of 16 bits: Step 10's <code>FloatToSmallFloat</code> of the value made a <code>float</code>; SFLOAT of 32 bits: the bits of the value made a <code>float</code>; of 64 bits: the bits of the double</strong></td><td style="padding:4px 8px">the header: "a value for a 32-, 16-, 11- or 10-bit float is first made a float, as a clear value is, then rounded to the nearest, a tie to even". For half floats that rounds twice, which can differ from the nearest when a value is within a float's step of a half float's tie. A 64-bit SFLOAT written as a float's bits fails the round trip (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the bits no component has are 0</strong></td><td style="padding:4px 8px">the header: "Bits a packed word has no component for are 0". The round trip test clears those bits before it compares whole texels: anything else differs from the bytes it compares with, in <code>X8_D24_UNORM_PACK32</code> say, which uses 24 bits of 32. A packed word that starts with its top byte set fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>packed: from the last component to the first, each component's bits masked to its width and shifted into the word, the shift growing by each one's bits; then the word written as <code>packedBits / 8</code> bytes, little-endian</strong></td><td style="padding:4px 8px">the same order as Step 11: the bytes must come back out where <code>ExtractComponents</code> looks for them. The mask matters: two's complement of a negative number has every bit above its own set, and without the mask it <span class="no-term">spills</span> into its neighbours. Leaving out the mask, or putting the first component in the low bits, fails the round trip (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>not packed: each component's <code>bits / 8</code> bytes at its offset, little-endian, in name order</strong></td><td style="padding:4px 8px">as Step 11 reads them; writing only the component's own bytes, no mask is needed there. Not <span class="no-term">moving</span> the offset on fails the round trip (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>what the GPU writes and reads agrees with these, to a step</strong></td><td style="padding:4px 8px">the clear test checks what the GPU stored clearing an image against <code>EncodeTexel</code>, to one step of each normalized and floating-point component, one step of the code for SRGB, and exactly for integers (Step 5); the shader test checks what a shader reads from <code>EncodeTexel</code>'s bytes against <code>DecodeTexel</code> (Step 6). A format the GPU cannot clear or sample is skipped, but each test needs ten. <code>EncodeTexel</code> without the sRGB encoding fails the clear test, and <code>DecodeTexel</code> with a missing alpha of 0 fails the shader test (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">DecodeTexel and EncodeTexel refuse what they do not cover, saying why</span></li><li><span class="no-term">EncodeTexel writes what DecodeTexel reads, for every format it covers</span></li><li><span class="no-term">What the GPU writes clearing an image is what EncodeTexel gives, to one step</span></li><li><span class="no-term">What a shader reads from EncodeTexel&#x27;s bytes is what DecodeTexel says</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Step 12's <span class="no-term">helpers</span> are in the same unnamed namespace, and the refusals function serves both. Add the sRGB encoding
+curve and a helper that writes <code>count</code> bytes of a number at <code>at</code>, low byte first. <code>std::bit_cast&lt;uint32_t&gt;(float)</code> and
+<code>std::bit_cast&lt;uint64_t&gt;(double)</code> give the bits of a float. A negative <code>int64_t</code> cast to <code>uint64_t</code> keeps its two's
+complement bits, which is what the mask then cuts.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>EncodeTexel(format, value):
+    f = FindFormat(format)
+    if Unsupported(format, f) gives an error: return it
+    raw = four zeros
+    for each component c:
+        x = value.rgba[Slot(c.name)];  top = Mask(bits)
+        Unorm:  0 if NaN, else floor(clamp(x, 0, 1) * top + 0.5)
+        Srgb:   l = 0 if NaN, else clamp(x, 0, 1)
+                floor((l if c is A, else EncodeSrgb(l)) * top + 0.5)
+        Snorm:  r = 0 if NaN, else clamp(x, -1, 1) * Mask(bits - 1)
+                floor(r + 0.5) if r &gt;= 0, else -floor(-r + 0.5)
+        Uscaled, Uint: 0 if NaN, else clamp(nearbyint(x), 0, top)
+        Sscaled, Sint: 0 if NaN, else clamp(nearbyint(x),
+                                   -2^(bits-1), 2^(bits-1) - 1)
+        Ufloat: FloatToSmallFloat(float(x), 5, bits - 5, false)
+        Sfloat: 16: FloatToSmallFloat(float(x), 5, 10, true)
+                32: the bits of float(x);  64: the bits of x
+        raw[i] = that, as a uint64_t
+    out = blockBytes zero bytes
+    if f.packedBits != 0:
+        word = 0;  shift = 0
+        for i from the last component down to the first:
+            word |= (raw[i] &amp; Mask(bits)) &lt;&lt; shift;  shift += bits
+        WriteLittle(out, 0, packedBits / 8, word);  return out
+    at = 0
+    for each component: WriteLittle(out, at, bits / 8, raw[i]);
+                        at += bits / 8
+    return out</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Formats.cpp</code></p><pre><code>namespace
+{
+double EncodeSrgb(double l) { return l &lt;= 0.0031308 ? 12.92 * l : 1.055 * std::pow(l, 1.0 / 2.4) - 0.055; }
+
+void WriteLittle(std::vector&lt;std::byte&gt;&amp; bytes, size_t at, size_t count, uint64_t v)
+{
+    for (size_t i = 0; i &lt; count; ++i)
+        bytes[at + i] = std::byte(static_cast&lt;uint8_t&gt;(v &gt;&gt; (8u * i)));
+}
+} // namespace
+
+Result&lt;std::vector&lt;std::byte&gt;&gt; EncodeTexel(VkFormat format, const TexelValue&amp; value)
+{
+    const FormatInfo* f = FindFormat(format);
+    if (std::optional&lt;Error&gt; why = Unsupported(format, f))
+        return *why;
+    std::array&lt;uint64_t, 4&gt; raw{};
+    for (uint32_t i = 0; i &lt; f-&gt;componentCount; ++i)
+    {
+        const FormatComponent&amp; c = f-&gt;components[i];
+        const double x = value.rgba[Slot(c.name)];
+        const double top = static_cast&lt;double&gt;(Mask(c.bits));
+        uint64_t v = 0;
+        switch (c.numeric)
+        {
+        case NumericFormat::Unorm: v = std::isnan(x) ? 0u : static_cast&lt;uint64_t&gt;(std::floor(std::clamp(x, 0.0, 1.0) * top + 0.5)); break;
+        case NumericFormat::Srgb:
+        {
+            const double l = std::isnan(x) ? 0.0 : std::clamp(x, 0.0, 1.0);
+            v = static_cast&lt;uint64_t&gt;(std::floor((c.name == 'A' ? l : EncodeSrgb(l)) * top + 0.5));
+            break;
+        }
+        case NumericFormat::Snorm:
+        {
+            const double r = std::isnan(x) ? 0.0 : std::clamp(x, -1.0, 1.0) * static_cast&lt;double&gt;(Mask(c.bits - 1u));
+            v = static_cast&lt;uint64_t&gt;(static_cast&lt;int64_t&gt;(r &gt;= 0.0 ? std::floor(r + 0.5) : -std::floor(-r + 0.5)));
+            break;
+        }
+        case NumericFormat::Uscaled:
+        case NumericFormat::Uint: v = std::isnan(x) ? 0u : static_cast&lt;uint64_t&gt;(std::clamp(std::nearbyint(x), 0.0, top)); break;
+        case NumericFormat::Sscaled:
+        case NumericFormat::Sint:
+        {
+            const double low = -static_cast&lt;double&gt;(uint64_t{1} &lt;&lt; (c.bits - 1u)), high = static_cast&lt;double&gt;(Mask(c.bits - 1u));
+            v = static_cast&lt;uint64_t&gt;(static_cast&lt;int64_t&gt;(std::isnan(x) ? 0.0 : std::clamp(std::nearbyint(x), low, high)));
+            break;
+        }
+        case NumericFormat::Ufloat: v = FloatToSmallFloat(static_cast&lt;float&gt;(x), 5u, c.bits - 5u, false); break;
+        case NumericFormat::Sfloat:
+            v = c.bits == 16u   ? FloatToSmallFloat(static_cast&lt;float&gt;(x), 5u, 10u, true)
+              : c.bits == 32u   ? std::bit_cast&lt;uint32_t&gt;(static_cast&lt;float&gt;(x))
+                                : std::bit_cast&lt;uint64_t&gt;(x);
+            break;
+        }
+        raw[i] = v;
+    }
+    std::vector&lt;std::byte&gt; out(f-&gt;blockBytes, std::byte{0});
+    if (f-&gt;packedBits != 0u)
+    {
+        uint64_t word = 0;
+        uint32_t shift = 0u;
+        for (uint32_t i = f-&gt;componentCount; i-- &gt; 0u;)                        // the same order ExtractComponents reads
+        {
+            word |= (raw[i] &amp; Mask(f-&gt;components[i].bits)) &lt;&lt; shift;          // a negative number's upper bits off
+            shift += f-&gt;components[i].bits;
+        }
+        WriteLittle(out, 0u, f-&gt;packedBits / 8u, word);
+        return out;
+    }
+    size_t at = 0u;
+    for (uint32_t i = 0; i &lt; f-&gt;componentCount; ++i)
+    {
+        const size_t count = f-&gt;components[i].bits / 8u;
+        WriteLittle(out, at, count, raw[i]);
+        at += count;
+    }
+    return out;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>11 of 11 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 49 · Formats and their rules
+
+  11 of 11 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">DecodeTexel and EncodeTexel refuse what they do not cover, saying why</span></li><li><span class="no-term">EncodeTexel writes what DecodeTexel reads, for every format it covers</span></li><li><span class="no-term">What the GPU writes clearing an image is what EncodeTexel gives, to one step</span></li><li><span class="no-term">What a shader reads from EncodeTexel&#x27;s bytes is what DecodeTexel says</span></li></ul><p>All eleven: every covered format round trips through random texels, and integers out of range are clamped; the GPU's clears match <code>EncodeTexel</code> to a step; a shader reads what <code>DecodeTexel</code> says; and each depth format the GPU can use (one at least) reads back as the 0.25 it was cleared to.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · Run the tests</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-14" data-title="Step 14 · Run the tests">
+<h3><span class="num">Step 14</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 49)
+TestEngine.bat 49
+REM this lesson and every one before it
+TestEngine.bat 49 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>UnormToFloat and FloatToUnorm map 0 to 2^b - 1 onto 0 to 1, and round trip</td><td>Step 9</td><td>the UNORM rule, a half up</td></tr>
+<tr><td>SnormToFloat and FloatToSnorm keep -1 to 1; the most negative reads as -1</td><td>Step 9</td><td>the SNORM rule</td></tr>
+<tr><td>SmallFloatToFloat reads half floats and the 10- and 11-bit floats</td><td>Step 10</td><td>exponent, mantissa, denormals, infinity, NaN</td></tr>
+<tr><td>FloatToSmallFloat rounds to nearest, ties to even; half floats round trip</td><td>Step 10</td><td>the rounding, and every value</td></tr>
+<tr><td>ExtractComponents reads packed words top down, other formats by their bytes</td><td>Step 11</td><td>where each component sits</td></tr>
+<tr><td>DecodeTexel reads each kind of component, in R, G, B, A order</td><td>Step 12</td><td>every kind, by name</td></tr>
+<tr><td>DecodeTexel and EncodeTexel refuse what they do not cover, saying why</td><td>Step 13</td><td>the refusals</td></tr>
+<tr><td>EncodeTexel writes what DecodeTexel reads, for every format it covers</td><td>Step 13</td><td>the two directions, one rule</td></tr>
+<tr><td>What the GPU writes clearing an image is what EncodeTexel gives, to one step</td><td>Step 13</td><td>against the GPU's writes</td></tr>
+<tr><td>What a shader reads from EncodeTexel&#x27;s bytes is what DecodeTexel says</td><td>Step 13</td><td>against the GPU's reads</td></tr>
+<tr><td>A depth image&#x27;s bytes are what DecodeTexel says, for D16, X8_D24 and D32</td><td>Step 12</td><td>depth, an aspect at a time</td></tr>
+</table>
+<p><strong>Done when</strong> all 11 pass, and <code>TestEngine.bat 49 upto</code> passes too. Three need a GPU; on a machine without one they
+are skipped, and say so. A format the GPU cannot clear or sample is left out of those tests; the clear and sample tests
+still need ten formats each, the depth test one.</p>
+<div class="box"><span class="box-title">At work</span><p>A test that compares pixels needs two things from this lesson: the bytes of the reference written by the same rules
+the GPU reads, and a tolerance that is the format's own, one step for normalized and floating-point components, one
+step of the code for SRGB and none for integers (Step 5), not one number for every format. A tolerance wider than that hides bugs; a tighter one
+fails on a correct GPU that rounds the other way. Lesson 53 is about choosing tolerances.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why SNORM has two minus ones</summary><p>With b bits, two's complement runs from -2^(b-1) to 2^(b-1) - 1: one more number below zero than above it. Dividing by
+2^(b-1) - 1 makes 1.0 exact and 0 exact, and leaves the lowest number just below -1. The codes used, -127 to 127 of 8
+bits, are symmetric, so v and -v are written as c and -c; -128 is left over, and reading it as -1 keeps every read in
+[-1, 1]. The cost is one wasted code.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="50-format-support-ask-before-you-use.html">Lesson 50</a> asks the device what it can do with each format before using it.</li>
+<li><a href="51-compressed-formats.html">Lesson 51</a> is compressed formats, read a block at a time.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="48-image-types-in-use.html"><span class="arrow">←</span> 48. Engine: Image types in use</a>
+<a href="../reviews/recall-2b.html" class="next">Part 2 · Surprise recall <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

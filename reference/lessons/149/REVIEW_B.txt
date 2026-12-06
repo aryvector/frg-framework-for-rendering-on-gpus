@@ -1,0 +1,99 @@
+REVIEW_B of Lesson 149 "Reservoir validation" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds; Steps 8 to 10 are in the new shape and every number a test reads is stated in a rule. I found 1 error:
+Step 8 says the count is questioned only while W > 0, which is false for countOverCap, and no test catches it. There
+is 1 gap (no Invalidate in the GPU test) and 7 suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/149 /home/you/gpud-course --out /tmp/work-0/rv145151/149.html:
+  it builds. I read Part 3 as text (/tmp/work-0/rv145151/149.txt).
+- check_api_names.py logic on the built page: it flags `Current` (in the warm-up's fixit hint). That is only because the
+  allow list keys the entry by the course path, lessons/149-reservoir-validation.html (api_names_allow.txt line 331),
+  and my copy lives elsewhere. Course-wide tools/check_api_names.py: 0 flagged. Not a finding.
+- grep of lesson.md for @write, @why, old paths and include lists: none.
+- diff against /tmp/work-0/backupB/149.lesson.md: only Part 3 and the Step 7 path changed. Every old @why reason is in
+  a rule.
+- Compared every rule with answer/src/PathTracing/ReservoirValidation.cpp, the header, Test149ReservoirValidation.cpp,
+  Test149Spirv.hpp (faults.comp, kinds 0 to 7), renders/mutations.out and mutations.py.
+- Recomputed in Python:
+  - three renders of 0.8: standard error 7.85e-17, bias 1.11e-16, z 1.414;
+  - three of 987,654.3: standard error 8.23e-11, tiny 9.88e-7;
+  - (3 x 0.05 / 0.001)^2 = 22500.000000000007; (3 x 0.0022 / 0.0008)^2 = 68.0625; (3 x 0.002 / 0.001)^2 = 36;
+    (3 x 0.001 / 0.005)^2 = 0.36; 9e10;
+  - means 1.10 to 1.12: standard error 0.0070711, z 14.142.
+  All match the page.
+- Spec appendices/spirvenv.adoc 2064 to 2071: "By default, the implementation may ... assume that arguments and results
+  are not NaNs or infinities. If the entry point is declared with the SignedZeroInfNanPreserve Execution Mode, then NaNs,
+  infinities, and the sign of zero must not be ignored." This confirms the rule's statement.
+- Cross-references:
+  - Lesson 138, Step 10 is FramesToReach with the step-back trap. Confirmed.
+  - Lesson 146, line 90 gives a 2% bias of 0.005. See finding 7 about the spread.
+  - Step 5's sign-wrong counts: make.out shows bands A to C at 147,456 of 147,456 negative. Confirmed.
+
+Findings
+
+1. E, Step 8, @idea ("the light and the count are only questioned while W is above 0") and rule 5 ("the light and the
+   count are questioned only while `W > 0`, not while `W != 0`").
+   What is wrong: countOverCap is asked of every reservoir, whatever its W. Only the light and a count of 0
+   (weightWithoutCount) depend on W > 0.
+   Evidence:
+   - The answer, line 20: `if (r.count > countCap)`, with no W.
+   - The header: "countOverCap if count > countCap".
+   - The rules figure: "countOverCap | count above the cap".
+   - This page's own pseudocode: `if r.count > countCap`.
+   - The old text said only "the light only while `W > 0`" (backup Step 8 @why).
+   No test catches the mistake the sentence invites. Every count-past-the-cap case in the tests has W 0.5: "Each problem"
+   {1, 1.0, 999, 0.5}, "several problems" {50, -1.0, 500, 0.5}, and the GPU shader's kind 5 (W 0.5). So a learner who
+   follows the idea and writes `W > 0 && count > countCap` passes all 8 tests. The @tests line for "Each problem is found"
+   ("the light and count only while W > 0") has the same ambiguity, but it is not the writer's to change.
+   Fix:
+   - Idea: "the light index, and a count of 0, are only questioned while W is above 0; a count past the cap is a fault
+     whatever W is."
+   - Rule 5: "the light and a count of 0 are questioned only while W > 0 ...".
+   - Rule 6: add "for every reservoir, whatever its W; checked only by reading it: every over-cap case in the tests has
+     W 0.5".
+   - Maintainer: add a case such as {1u, 1.0f, 999u, 0.0f}, expecting countOverCap 1, and reword the @tests line.
+
+2. G, Step 8, the GPU test (for the maintainer; the writer's notes also list it). The test reads `words.MappedData()`
+   without `words.Invalidate()`. Host-visible memory need not be coherent (Lesson 16), and Lesson 145's GPU test does
+   invalidate (Test145Reservoir.cpp 228; Test149ReservoirValidation.cpp 195).
+   Fix: add REQUIRE(words.Invalidate()) before the read.
+
+3. S, Step 9, @idea. "the questions come in an order, each one ending the function when it is answered: are there any
+   renders, is there more than one, and is the standard error anything but rounding?"
+   What is wrong: the third question does not end the function. It chooses how z is made, and `significant` is still set
+   afterwards (answer lines 56 to 61; the figure's red box: "then significant as below").
+   Fix: "the first two, when the answer is no, end the function; the third decides how z is made."
+
+4. S, Step 9, figure estimate (reworded by the writer), the red box "standardError within 1e-12 of the mean's size".
+   What is wrong: tiny is 1e-12 x max(1, |mean|). For means below 1 it is an absolute 1e-12, not 1e-12 of the mean's size
+   (for 0.8 it is 1e-12, not 8e-13). Rule 6 states it exactly. Step 3 (background) uses the same loose words.
+   Fix: "standardError within 1e-12 x the larger of 1 and |mean|".
+
+5. S, Step 10, rule 3. "Without the check the test fails."
+   What is wrong: without the check, the conversion of 9e10 to uint32_t is undefined behaviour. The result was measured
+   with GCC at -O0 on x86-64 (mutations.py FLAGS); MSVC or an optimised build may give anything.
+   Fix: "Without the check the test failed here with GCC (renders/mutations.out); the conversion is undefined, so another
+   compiler may do anything: the check is required, not only tested."
+
+6. S, Step 10, rules 3 and 4, and the hint. "the count" names two different things: the real-valued square ("a count of
+   4,294,967,295 or more"; "n - 1 is at least the count times 1 - 1e-12"; the hint's "comparing double(n - 1u) with the
+   count") and the whole number of renders. The pseudocode calls the first `needed`.
+   Fix: say "`needed`, the count on paper" in all three places.
+
+7. S, Step 10, rule 5. "Lesson 146's 2% bias, 0.005 against a spread of 0.001".
+   What is wrong: Lesson 146 measured band C's spread over sqrt(8,192) as 0.0013 (146/lesson.md line 90). The 0.001 is the
+   test's round figure. The answer is 2 either way: (3 x 0.0013 / 0.005)^2 = 0.61.
+   Fix: "0.005 against a spread of about 0.001 (Lesson 146 measured 0.0013)".
+
+8. S, Step 10, rule 2. "a sign kept through the square fails the test".
+   What is wrong: a plain ratio x ratio drops the sign whether or not fabs is used. The mutation that fails is the signed
+   square ratio x |ratio| (mutations.py "renders: the sign kept"). As written, the rule reads as if any square could keep
+   the sign.
+   Fix: "a signed square, ratio x |ratio|, fails the test".
+
+9. S, Step 10, hint. "`std::max(n, 2u)` at the end gives the floor of 2".
+   What is wrong: "floor" is also std::floor, and this step uses its opposite, std::ceil.
+   Fix: "gives the minimum of 2".
+
+Not counted: the sim/ labels src/X.cpp (regenerated later).

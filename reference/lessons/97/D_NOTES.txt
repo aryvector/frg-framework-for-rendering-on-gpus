@@ -1,0 +1,144 @@
+D_NOTES, Lesson 97 "Bandwidth compared with a G-buffer" (job D, 11 November 2026)
+
+Steps: the old Step 7 (the app: 8 @write items, 10 @why rows) is split in two (item G): Step 7 "The targets, the sets
+and the four pipelines" {think} (10 rules in four groups) and Step 8 "One frame of a scene, three times, and the
+counts" {think} (11 rules in four groups, the app figure). The old Step 8 (the resolve) is now three steps, because the
+learner writes the five shaders that were given: Step 9 "The first passes" {quick} (layers.vert, gbuffer.frag,
+vis.frag; 6 rules in three groups), Step 10 "The resolve" {quick} (fullscreen.vert, shader.frag; 4 rules), Step 11
+"The G-buffer's lighting" {quick} (lighting.frag; 4 rules). The resolve comes before the lighting so that each step
+changes what RunApps says (step 10: stage 3 passes, stage 4 stops on lighting.frag not found). Run it: Step 9 -> Step 12.
+Changed with the renumbering: the route figure, Step 6's table ("Seven files of yours"), the times ("five steps and a
+run"), the app figure's docstring. grep of every lesson.md, fixits/ and the course's READMEs for "Lesson 97, Step",
+"lesson:97#", "lesson97": cited are Part 1 only (fixit 97a: Step 2; Lesson 98's warm-up) and the app as a whole
+(Lesson 105: "Copy your apps/lesson97/main.cpp", and its README's "Lesson 97's first pass").
+
+Backups: /tmp/work-0/d97/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD, sim.preD,
+answer.preD, reference_app.preD, renders.preD); the given shaders in /tmp/work-0/d97/given/ (layers.vert,
+gbuffer.frag, lighting.frag, vis.frag, fullscreen.vert).
+
+Shaders moved (none stays given: the G-buffer's passes draw the left half the checks read, so they are part of the app,
+not a reference to compare with):
+- layers.vert (step 9) unchanged but its comment; gbuffer.frag (step 9) without its unused kLight and Shade and without
+  the identity Layer(drawn) function (the layer is gl_PrimitiveID / 2 as before); lighting.frag (step 11) unchanged in
+  effect (const locals, comments); vis.frag (step 9) and fullscreen.vert (step 10) now the same files as Lesson 95's
+  (vis.frag named its output visId; fullscreen.vert was #version 460 on one line).
+- all five in /tmp/bundle/reference_apps/lesson97 (which already held fullscreen.vert, now replaced), deleted from the
+  course's apps/lesson97/ (now README.md, expected.spec, b2f.bin, f2b.bin).
+answer/main.cpp: markers (step 7: includes, Take/Fail, the device to the query pool; step 8: WritePng, <cstdio>,
+<fstream>, <set>, Mesh/Read/Grid, the rendering lambda to the printing) and one change, below. shader.frag: step 8 ->
+10. answer/ without markers equals the reference app.
+
+Changed in the app (item D: a mistake that passed, made visible): the lighting pass's test for nothing drawn could be
+left out unseen, because the albedo target was cleared to 0 and 0 lit is 0. Measured: the reference app with the
+albedo cleared to 0 passes 10 of 10 (variants.out lines 194-203), and without the test too (184-193). Now the
+rendering lambda clears the albedo attachment to white (1, 1, 1, 1), a colour no layer has: the reference app passes
+10 of 10 (lines 1-10), and the lighting pass without its test fails "Where nothing was drawn, the G-buffer stays
+black", (2, 2) rgb(38, 38, 38) (165-183). No other check changed (the first 164 lines of variants.out equal the old
+file but for times of day and line numbers). In answer/ and the reference app alike; the README, Step 8's rule, Step
+11's rule and Step 5's table say so. expected.spec: the why of that check now ends "The albedo target is cleared to
+white, a colour no layer has, so a lighting pass without that test lights this pixel: grey, 38 38 38." (measured,
+as above). renders/make.out is unaffected: measure97.cpp clears its own targets.
+Reaches Lesson 105, which copies this app: 105 keeps one colour attachment and its own clear (its answer's main.cpp),
+so the white clear does not reach its picture; when 105 is converted, its "from your Lesson 97 app" step should say
+the albedo's clear is not kept. Lesson 105's given layers.vert differs from this one only in writing vec4(inPos, 1.0).
+
+Measurements (on /tmp/work-0/d959697/course; FRG_NO_RECORD=1, nice -n 10):
+- renders/variants.py: every app file from the reference app, says it needs the maintainer's files (K). Re-run whole:
+  its first 164 lines equal the old variants.out (times, line numbers, handles aside). Ten variants added, each a
+  row of Step 5's table and a rule's reason:
+    the lighting pass without its test: stage 5, 9 of 10, (2, 2) 38 38 38 (165-183)
+    the same with the albedo cleared to 0: passes (184-193); the reference with the albedo cleared to 0: passes (194-203)
+    the resolve without its test for 0: stage 5, 9 of 10, (130, 2) the blue layer's 56 112 252 (204-221)
+    the resolve with id / 2: stage 5, 9 of 10, the green layer blue (222-239)
+    the resolve's frame cleared, not loaded: passes (240-249) - the old @why "clearing it again would lose it" was
+      false: a load operation acts "within the render area" (renderpass.adoc, VkAttachmentLoadOp); the rule now says so
+    the queries never reset: stage 4, VUID-vkCmdBeginQuery-None-00807, "Rendering failed", exit 1 (250-271)
+    the device without pipelineStatisticsQuery: stage 4, VUID-VkQueryPoolCreateInfo-queryType-00791 (272-281)
+    gbuffer.frag's outputs swapped: stage 5, 6 of 10 (282-328)
+- renders/measure97.cpp reads the app's shaders from the reference app (it read the course's given files); its comment
+  and make.sh's first lines say it needs the maintainer's reference app (K). make.sh re-run: make.out and words.out
+  byte-identical.
+- renders/app.out: the reference app (with the white clear) run again from run_reference_apps.sh's scratch copy,
+  apps/lesson97/build/app --out ...: its standard output byte-identical to app.out.
+- Shipped: ship_lessons.py 97 (make.sh, measure97.cpp, variants.*).
+
+appsim re-run: step 0 stage 2; step 7 stage 3; step 8 stage 3; step 9 stage 3, 0 of 1 (gbuffer.frag checked); step
+10 stage 4 (FileNotFound lighting.frag); step 11 all five stages, 10 of 10. Every @seen note checked against
+step-K.txt. grep '"frg/' in chunks.json and the built page: 0. lessons/images/97-step-8.png (the old final) moved to
+/tmp/work-0/d97/97-step-8.png.stale.
+
+Facts moved: every old @why row is a rule's reason (geometryShader, pipelineStatisticsQuery, the ids' TRANSFER_SRC, one
+depth image, the barrier between the first passes and the one on the frame with their measured passes, each half its
+own render area, a query around each first pass, the frame loaded (reason corrected), the grid for the counts only, 0
+first, (id - 1) / 2, the same Shade). The old @write items are the @pseudo of Steps 7 to 11, every exact string kept
+("lesson97", "Bandwidth compared with a G-buffer", "Creating the albedo target", "Creating the normal target",
+"Creating the id target", "Building the G-buffer's first pass", "Building the visibility buffer's first pass",
+"Building the lighting pass", "Building the resolve", "Creating the queries", "Could not read a mesh", "Rendering
+failed", "A query had no result", the printed lines). The README's code of the tables and Shade is now rules in words
+with every constant; the second passes' three binding declarations stay, labelled as the contract.
+
+Item T (the technique must have a check that fails without it): the lesson's technique is the comparison, its
+numbers counted by statistics queries and printed. RunApps cannot read a printed count, and a check of one would not
+be portable: "These values are intended to measure relative statistics on one implementation. Various device
+architectures will count these values differently." (queries.adoc, Pipeline Statistics Queries, 1.3.275). So no
+check reads the counts; Step 5, Step 8's rule and the README say so plainly, and that an app printing numbers it never
+counted would pass. (Corrected in the fix round: the claim that stood here, that the visibility buffer's technique was checked by
+stage 3's texelFetch and the right half's colours, was false: an app drawing both halves through the G-buffer passed
+10 of 10, the reviewer measured. See below.)
+The queries themselves are not unseen: without the reset or the feature, stage 4 stops (measured).
+
+Checks: bash lessonkit/build.sh 97: built; 0 navigation faults, 0 diagram faults, 0 prose faults, signatures all
+found. check_api_names flagged "Lesson97" (the app's log category) on this page: I added the line
+"lessons/97-bandwidth-compared-with-a-g-buffer.html  Lesson97  the app's own log category, ..." to
+tools/api_names_allow.txt, as 83, 95 and 96 have (a shared file: one appended line). Its one remaining flag is
+Lesson 90's "Payload", not mine. Term links read; wrapped "Creating the [[id]] target", [[moving]], [[move]], and
+[[layer]]/[[layers]] throughout (an array layer otherwise). Screenshots, every held part opened (15), 390 px: overflow
+0, no wide elements, no broken images, no script errors (/tmp/work-0/d959697/shots/97-390.png, 97-1280.png). The app
+figure is 760 wide and scrolls in its own box at 390 px (item H).
+
+Could not verify here: Windows/MSVC; another GPU (the fragment counts front to back are this GPU's, as the page says).
+Run it says the Windows run of 10 November predates the module layout, the white clear and the move of the shaders.
+Independent review: scheduled by the maintainer (item N); not done here.
+
+Run at the end (11 November): bash /tmp/bundle/run_reference_apps.sh /home/you/gpud-course 95 96 97, on the course
+as it now is (the moved shaders gone from apps/, the reference apps holding them):
+  lesson 95: all five stages passed
+  lesson 96: all five stages passed
+  lesson 97: all five stages passed
+  3 of 3 reference apps passing
+
+FIX ROUND (11 November, answers REVIEW_D.txt; the coordinator's decisions)
+1 [G] Decision 3, rule T: the resolve carries Lesson 95's id edges (white where the texel to the right, inside the
+  target, is neither 0 nor the pixel's own id). expected.spec: "The visibility buffer knows its triangles", pixel 210 73
+  rgb 255 255 255 tol 4, across the green layer's diagonal, centres 0.39 and 0.35 px from it (renders/edges.py and
+  edges.out: 385 white pixels worked out, plus 198 pairs with a centre exactly on an edge; the app's frame has 417, those
+  385 and 32 with x + y = 254, on the grey layer's 45-degree diagonal, which the rasterizer's tie rule decides).
+  Measured: the reference 11 of 11; the G-buffer drawn into both halves, vis.frag and shader.frag unused: 10 of 11,
+  (210, 73) green (variants.out 327-351); the resolve without the marks: the same (352-376). As in 95, the marks'
+  texelFetch would satisfy requires OpImageFetch for a sampled id read, so two forbids were added (OpImageSampleImplicitLod,
+  OpImageSampleExplicitLod): texture() and textureLod() each stop stage 3, 2 of 3 (377-396, 397-412).
+  measure97.cpp cuts the marks out of the reference shader.frag when it compares the two pipelines (Step 2 compares
+  them without marks); make.out byte-identical. The page says the marks differ from the left half and every other
+  checked point agrees.
+2 [G] The depth-aspect rule, Step 8 (and the hint, the README's failure table): measured, the first depth barrier through
+  the colour aspect stops stage 4 on "Your app ran with validation errors:" with nothing under it; run.log has
+  UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect three times (413-422; variants.py now prints the run.log line).
+3 [E] The LOAD reason: the left half is outside the resolve's render area, so no load operation can lose it; within its
+  half the resolve writes every pixel; LOAD is the reference's choice, CLEAR would do as well.
+4 [E] "== `layers.vert`" (and the other two group labels), [[surface]] in Step 9's job.
+5 [S] [[pipelines]] where a whole technique is meant (13 places, and the spec's section title "[[Pipeline]] Statistics
+  Queries"); "the four pipelines" stays linked (VkPipeline objects).
+6 [S] Spec hints: (10, 10) "A normal's components run from -1 to 1: store it in a signed or floating-point format, as the
+  rules say, RGBA16F."; (50, 30) "The same format: a normal needs its negative parts."; (138, 10) "The layer is the id
+  less 1, halved: what did the first pass add, and how many triangles has a layer?". The "other draw order" row and rule
+  now say "the layers counted from the front, 3 less the layer, as f2b.bin draws them".
+7 [S] The history ("Until 11 November", "as this app was before 11 November") is off the learner's page; Step 5 says the
+  white clear itself is not checked, and so does the README.
+8 [S] /tmp/work-0/d97_change.txt written for Lesson 105's writer (the white clear, layers.vert now the learner's, the
+  id edges, the new checks, the depth-aspect rule).
+9 [S] Step 8's rule on the triangles a block no longer says "and any other": "They are the scene's: set by the geometry
+  and the pixel grid, not by how a GPU counts."
+Step 10 is now {think} (it teaches the marks). Every count follows the eleventh picture check and the two method checks.
+variants.py re-run whole (variants.out, 422 lines), five variants added. appsim re-run: step 9 stage 3, 2 of 3 (gbuffer.frag
+passes the forbids); step 10 stage 4 (lighting.frag not found); step 11 all five stages, 11 of 11. run_reference_apps.sh:
+3 of 3. ship_lessons.py 97. build.sh 97: 0 faults, 0 flagged names; screenshots 390 and 1280 px, 15 held parts, overflow 0.

@@ -1,0 +1,76 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/meter.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 71a · Finding a race on purpose: the dropped barrier
+
+  FAILED   The exposure comes from the whole picture's mean
+           pixel (100, 40) is rgb(27, 32, 51), expected rgb(46, 50, 90)
+           within 3
+
+           Why this matters
+             The sky near the top is the scene's light times the exposure, 0.18
+             / exp(mean), where the mean is the meter's: the sum of log
+             luminance over all 262144 pixels, divided by 262144. A tile summed
+             wrong, a level that adds the wrong values, or a mean divided by
+             anything else moves every pixel of the picture, this one with it.
+
+           Hint
+             Level 1 adds the 256 tiles' sums in the same tree and divides by
+             512 x 512. The exposure reads that one number.
+
+  FAILED   The meter's first tile is its own mean
+           pixel (403, 403) is rgb(27, 32, 51), expected rgb(52, 52, 52)
+           within 2
+
+           Why this matters
+             The inset's top-left square is tile 0, the night sky's darkest
+             corner: exp of the tile's sum over 1024, exposed like the picture.
+             It moves if the tree adds an entry another invocation has not
+             written yet (a barrier missing after the values go into shared
+             memory, or at the end of a round), or if it adds only some of its
+             256 entries.
+
+           Hint
+             The tree: the values into shared memory, then barrier(); strides
+             128, 64, ... 1, each round's add inside if (lane < stride) and its
+             barrier() after the if.
+
+  FAILED   The tile in the sun's glow is its own mean
+           pixel (451, 439) is rgb(27, 32, 51), expected rgb(209, 209, 209)
+           within 2
+
+           Why this matters
+             Square (8, 6) of the inset is a tile in the sun's glow: bright, so
+             that a tile summed wrong shows as a change of tens of levels, not
+             of a few.
+
+           Hint
+             Every round of the tree ends with barrier(), outside the if.
+             Invocation i of a tile reads the 2 x 2 pixels at the tile's corner
+             plus 2 x (i % 16, i / 16), and sums them before they go into
+             shared memory.
+
+  FAILED   The last tile is measured
+           pixel (493, 493) is rgb(27, 32, 51), expected rgb(90, 90, 90)
+           within 2
+
+           Why this matters
+             Square (15, 15) is tile 255, the last group of level 0. Level 0
+             needs one group a tile, 256 groups; with one fewer, tile 255's sum
+             is never written, the square shows what the buffer held, and the
+             mean is wrong with it.
+
+           Hint
+             vkCmdDispatch for level 0 is 256 groups along x; for level 1, one
+             group.
+
+
+  0 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

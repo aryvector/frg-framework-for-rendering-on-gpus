@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M9. Convolution and filter design — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · What a convolution is</a>
+<a href="#sec1" class="sub">What the weights have to sum to</a>
+<a href="#sec2">Part two · The frequency view</a>
+<a href="#sec3" class="sub">Why the ideal filter is unusable</a>
+<a href="#sec4">Part three · Choosing a kernel</a>
+<a href="#sec5" class="sub">How wide</a>
+<a href="#sec6">Part four · Edges, and where the cost lives</a>
+<a href="#sec7">Practice</a>
+<a href="#sec8">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M9 · Part 3 · Chapter 1 · Maths day</span></div>
+<div class="eyebrow">Part 3 · Chapter 1 · Maths day</div>
+<h1><span class="emoji">〰️</span>Convolution and filter design</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts, roughly an hour each. This one pays off immediately: the blur you wrote in Lesson 57 is a convolution, and so is everything in Part 3's fourth chapter.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>You have written a blur, and you know it averages neighbours. You do not yet know why <em>those</em> weights, how wide the kernel should be, or what makes one blur look soft and another look smeared.</p>
+<p>All three questions have the same answer, and it is the one M4 set up: a filter is a decision about which frequencies survive.</p></div>
+
+<h2 id="sec0">Part one · What a convolution is</h2>
+<p>Slide a small set of weights across a signal. At each position, multiply each weight by the sample under it and sum. That sum is the output at that position.</p>
+<svg viewBox="0 0 640 191.2" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="20" y="20" font-size="12" fill="#4A5568">kernel slides across the signal; each output is a weighted sum of a neighbourhood</text>
+  <g stroke="#CBD5E0" stroke-width="1" fill="#F7FAFC">
+    <rect x="20" y="34" width="34" height="26"/><rect x="54" y="34" width="34" height="26"/>
+    <rect x="88" y="34" width="34" height="26"/><rect x="122" y="34" width="34" height="26"/>
+    <rect x="156" y="34" width="34" height="26"/><rect x="190" y="34" width="34" height="26"/>
+    <rect x="224" y="34" width="34" height="26"/><rect x="258" y="34" width="34" height="26"/></g>
+  <g stroke="#2B6CB0" stroke-width="2" fill="none"><rect x="88" y="30" width="102" height="34"/></g>
+  <g font-size="11" fill="#2A4365" text-anchor="middle"><text x="105" y="52">a</text><text x="139" y="52">b</text><text x="173" y="52">c</text></g>
+  <text x="139" y="82" text-anchor="middle" font-size="11" fill="#2B6CB0">¼ · a + ½ · b + ¼ · c</text>
+  <line x1="139" y1="90" x2="139" y2="112" stroke="#2F855A" stroke-width="2" marker-end="url(#cv)"/>
+  <defs><marker id="cv" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#2F855A"/></marker></defs>
+  <g stroke="#2F855A" stroke-width="1" fill="#C6F6D5">
+    <rect x="122" y="116" width="34" height="26"/></g>
+  <text x="139" y="134" text-anchor="middle" font-size="11" fill="#22543D">out</text>
+  <text x="320" y="48" font-size="13" fill="#2D3748">The weights are the kernel.</text>
+  <text x="320" y="70" font-size="13" fill="#4A5568">They sum to 1 for a blur, so the</text>
+  <text x="320" y="88" font-size="13" fill="#4A5568">image neither brightens nor darkens.</text>
+  <text x="320" y="118" font-size="13" fill="#C53030">They sum to 0 for an edge detector,</text>
+  <text x="320" y="136" font-size="13" fill="#C53030">so flat regions come out black.</text>
+  <text x="20" y="166.0" font-size="12" fill="#718096">Lesson 57's blur is this with weights ⅓, ⅓, ⅓ — and its halo is the neighbourhood the edge</text><text x="20" y="182.2" font-size="12" fill="#718096">invocations lack.</text>
+</svg>
+<p>Formally, for a one-dimensional signal <em>f</em> and kernel <em>k</em>:</p>
+<pre><code>(f ∗ k)[n] = Σ f[n − m]·k[m]</code></pre>
+<p>Note the minus sign. Convolution <em>reverses</em> the kernel; correlation does not. For a symmetric kernel — which most blurs are — the two are identical, which is why the distinction rarely bites. It bites when the kernel is asymmetric, such as a motion blur along a direction, and the result comes out mirrored.</p>
+<h3 id="sec1">What the weights have to sum to</h3>
+<p>This is the quickest way to read a kernel you have never seen.</p>
+<p><strong>Sum to 1</strong> and the filter preserves brightness: a flat grey region comes out the same grey. Every blur has this property, and a kernel that sums to 1.1 will brighten the image by ten per cent per application.</p>
+<p><strong>Sum to 0</strong> and flat regions come out black. That is an edge detector — it responds to <em>change</em> and ignores level. The Sobel and Laplacian kernels both sum to zero, and so does any sharpening kernel's high-pass part.</p>
+
+<h2 id="sec2">Part two · The frequency view</h2>
+<p>Maths day M4 established that a signal can be described by its frequency content. The reason that matters here is one theorem:</p>
+<pre><code>convolution in space  ==  multiplication in frequency</code></pre>
+<p>A filter does not "smooth" in any vague sense. It multiplies the signal's spectrum by the kernel's spectrum, frequency by frequency. Designing a filter is choosing that multiplier.</p>
+<p>So a blur is a kernel whose spectrum is near 1 at low frequencies and near 0 at high ones — a <strong>low-pass</strong> filter. A sharpen boosts the high end. An edge detector keeps only the high end. The names describe the spectrum, not the appearance.</p>
+<h3 id="sec3">Why the ideal filter is unusable</h3>
+<p>The perfect low-pass multiplies by exactly 1 below a cutoff and exactly 0 above it. Its kernel in space is a <strong>sinc</strong> function — and sinc is infinitely wide and decays slowly.</p>
+<p>Truncating it gives a usable kernel with a new problem: the sharp cutoff in frequency becomes <strong>ringing</strong> in space, visible as haloes beside high-contrast edges. Every practical filter trades between how sharp the frequency cutoff is and how much ringing it produces, and no choice escapes the trade.</p>
+<p>This is the same tension M6 described between a Gaussian and a truncated sinc, arriving from the frequency side.</p>
+
+<h2 id="sec4">Part three · Choosing a kernel</h2>
+<table>
+<tr><th>Kernel</th><th>Weights</th><th>What it does, and what it costs</th></tr>
+<tr><td><strong>Box</strong></td><td>⅓, ⅓, ⅓</td><td>Cheapest, and the worst spectrum: its transform is a sinc, so it lets high frequencies through in oscillating side lobes. Repeated box blurs approximate a Gaussian, which is why three passes is a common trick.</td></tr>
+<tr><td><strong>Tent</strong></td><td>¼, ½, ¼</td><td>A box convolved with itself. Better rolloff, still cheap, and what hardware bilinear filtering effectively gives you.</td></tr>
+<tr><td><strong>Gaussian</strong></td><td>e^(−x²/2σ²), normalised</td><td>No side lobes in either domain, so it never rings. Never fully removes anything either. The default when you do not have a reason for something else.</td></tr>
+<tr><td><strong>Lanczos</strong></td><td>windowed sinc</td><td>Sharpest usable cutoff, some ringing, and the standard for image resampling where detail matters more than smoothness.</td></tr></table>
+<h3 id="sec5">How wide</h3>
+<p>For a Gaussian, the useful rule is that weights beyond about 3σ contribute under half a per cent, so a kernel radius of 3σ is indistinguishable from an infinite one. A σ of 2 pixels needs a radius of 6, so 13 taps.</p>
+<p>That number is worth knowing because it is the cost. Thirteen taps per pixel in two dimensions is 169 samples — which is what Part four exists to fix, and what maths day M10 is entirely about.</p>
+
+<h2 id="sec6">Part four · Edges, and where the cost lives</h2>
+<p>A kernel centred on the first pixel needs samples that do not exist. Four answers, each with a different artefact:</p>
+<p><strong>Clamp</strong> repeats the edge pixel. Cheap, and it slightly darkens or brightens near borders because the edge value is over-weighted.</p>
+<p><strong>Wrap</strong> takes from the far side. Correct for tiling textures, wrong for photographs, where the left edge bleeds into the right.</p>
+<p><strong>Mirror</strong> reflects. Usually the best default: it preserves local statistics and introduces no new content.</p>
+<p><strong>Shrink</strong> outputs a smaller image. Correct and rarely what anyone wants.</p>
+<p>Lesson 57's halo is this problem at the workgroup boundary rather than the image boundary — the invocations at the edge of a tile lack neighbours for the same reason, and the fix has the same shape.</p>
+
+<h2 id="sec7">Practice</h2>
+<div class="practice"><span class="practice-label">Problems</span><div class="practice-q">1. What must a blur kernel's weights sum to, and what happens if they sum to 1.1?</div><details><summary>Show answer</summary><p>One. At 1.1 the image brightens by ten per cent every time the filter is applied, which in a multi-pass bloom compounds into a visibly blown-out result that looks like a lighting bug.</p></details><div class="practice-q">2. What does a kernel summing to zero do?</div><details><summary>Show answer</summary><p>Responds to change and ignores level, so flat regions come out black. Every edge detector has this property — Sobel, Laplacian, and the high-pass part of any sharpen.</p></details><div class="practice-q">3. State the theorem that makes filter design tractable.</div><details><summary>Show answer</summary><p>Convolution in space equals multiplication in frequency. A filter multiplies the signal's spectrum by the kernel's, frequency by frequency, so designing a filter is choosing that multiplier rather than guessing at weights.</p></details><div class="practice-q">4. Why is the ideal low-pass filter unusable?</div><details><summary>Show answer</summary><p>Its kernel is a sinc, which is infinitely wide and decays slowly. Truncating it makes the sharp frequency cutoff into ringing in space — haloes beside high-contrast edges. No practical filter escapes the trade between cutoff sharpness and ringing.</p></details><div class="practice-q">5. Why does a box blur have a poor spectrum despite being the cheapest?</div><details><summary>Show answer</summary><p>Its transform is a sinc, so it passes high frequencies in oscillating side lobes rather than attenuating them monotonically. Repeated box blurs converge on a Gaussian, which is why three passes is a standard trick.</p></details><div class="practice-q">6. A Gaussian with σ = 2. What radius, and how many taps in 2D?</div><details><summary>Show answer</summary><p>Radius 3σ = 6, so 13 taps per axis and 169 samples per pixel in the naive 2D form. That number is the motivation for separable filters in M10.</p></details><div class="practice-q">7. Give the four edge-handling choices and one artefact of each.</div><details><summary>Show answer</summary><p>Clamp: over-weights the edge value, shifting brightness near borders. Wrap: the left edge bleeds into the right, correct only for tiling content. Mirror: preserves local statistics, usually the best default. Shrink: correct and produces a smaller image than anyone wanted.</p></details><div class="practice-q">8. Why does convolution reverse the kernel, and when does it matter?</div><details><summary>Show answer</summary><p>The definition carries f[n − m], which flips it. For symmetric kernels — most blurs — convolution and correlation are identical, so it rarely matters. It matters for asymmetric kernels such as a directional motion blur, where the result comes out mirrored.</p></details><div class="practice-q">9. What is Lesson 57's halo, in this vocabulary?</div><details><summary>Show answer</summary><p>Edge handling at a tile boundary rather than an image boundary. The invocations at the edge of a workgroup lack the neighbours their kernel needs, for exactly the reason a pixel at the image edge does, and the halo is the fix.</p></details><div class="practice-q">10. Two blurs applied in sequence. What is the combined kernel?</div><details><summary>Show answer</summary><p>The convolution of the two kernels — and for Gaussians, a Gaussian with σ² equal to the sum of the two variances. So two σ=3 blurs give σ = √18 ≈ 4.24, not 6. This is why iterative blurs grow more slowly than people expect.</p></details></div>
+<h2 id="sec8">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Implement 1D convolution from the definition, then convolve a box kernel with itself three times. Plot the result against a Gaussian of matching σ.</div><details><summary>Show answer</summary><p>The agreement after three passes is close enough that many engines ship it. Working out the matching σ is the interesting part: a box of width w has variance (w²−1)/12, and variances add under convolution, so three passes give σ = √(3(w²−1)/12).</p><p>Having derived the number, you can choose the box width for a target blur rather than tuning it.</p></details><div class="practice-q">H2. <strong>Code.</strong> Take the DFT you wrote in M4 and plot the spectrum of a box, a tent and a Gaussian kernel of the same width. Identify the side lobes.</div><details><summary>Show answer</summary><p>The box shows a sinc with pronounced lobes, the tent a squared sinc with much smaller ones, the Gaussian none. This is the same information as the table in Part three, derived rather than quoted — and once seen, the phrase 'a box blur is poor' stops being an assertion.</p></details><div class="practice-q">H3. <strong>Code.</strong> Build a sharpening filter as identity minus a blur, apply it with increasing strength, and find where ringing becomes visible.</div><details><summary>Show answer</summary><p>Sharpen = f + k(f − blur(f)). The subtracted blur is a low-pass, so the difference is a high-pass and you are amplifying it. Ringing appears first beside the highest-contrast edge in the image, which is why test images for this have hard black-and-white boundaries.</p><p>Record the k at which you first see it, then repeat with a Gaussian blur against a box blur. The box rings sooner, for the reason the previous problem showed.</p></details><div class="practice-q">H4. <strong>Judgement.</strong> A bloom pass needs a very wide blur, σ around 50 pixels. Give three ways to get it and say what each costs.</div><details><summary>Show answer</summary><p>A 301-tap kernel, which is correct and far too slow. Repeated smaller blurs, using the variance-addition rule — cheaper, and the intermediate passes are useful for a layered bloom anyway. Or downsample, blur small, upsample: the cheapest by a wide margin, at the cost of aliasing on the way down, which is why a bloom chain always prefilters.</p><p>Every engine uses the third. Knowing why the first two are rejected is what lets you judge whether the third is going wrong.</p></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> convolution defined, kernel sums and what they mean, the convolution theorem, ideal filters and ringing, box against tent against Gaussian against Lanczos, choosing a radius, edge handling, variances adding.<br><strong>Callback:</strong> M4 said sampling below Nyquist aliases; this says which filter removes the offending frequencies and what it costs. M6's Gaussian discussion arrives here from the frequency side. Lesson 57's halo is edge handling at a tile boundary.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-3-1.html"><span class="arrow">←</span> Part 3 · Chapter 1 review</a>
+<a href="../lessons/60-command-pools-per-thread.html" class="next">60. Engine: Command pools per thread <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,56 @@
+//@@ step 10
+#version 450
+// Four levels of the depth pyramid in one dispatch. Each invocation takes the farthest of the four texels of the
+// source under its texel: that is the first level. Then a tree in shared memory, over the group's 8 x 8 texels, makes
+// the next three: 4 x 4, 2 x 2 and 1 x 1 for a group, each texel the farthest of four of the level before.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source;                      // twice the first level's size
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D levels[4];    // the four levels this dispatch writes
+
+shared float tree[64];   // one depth an invocation, row after row
+
+// Writes a texel of level k of this dispatch, 1 to 3. Each image of the array is named by a constant: an array of
+// storage images may be indexed by a number worked out as the shader runs only when the device and the compiled shader
+// both say so, and this shader needs neither.
+void StoreLevel(int k, ivec2 at, float depth)
+{
+    if (k == 1)
+        imageStore(levels[1], at, vec4(depth));
+    else if (k == 2)
+        imageStore(levels[2], at, vec4(depth));
+    else
+        imageStore(levels[3], at, vec4(depth));
+}
+
+void main()
+{
+    const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);   // of the first level
+    const ivec2 cell = ivec2(gl_LocalInvocationID.xy);     // of this group's 8 x 8
+    const int slot = cell.y * 8 + cell.x;
+
+    // The first level: 0 is near and 1 is far, so the farthest of four is the largest.
+    const ivec2 under = 2 * texel;
+    float farthest = max(max(texelFetch(source, under, 0).r, texelFetch(source, under + ivec2(1, 0), 0).r),
+                         max(texelFetch(source, under + ivec2(0, 1), 0).r, texelFetch(source, under + ivec2(1, 1), 0).r));
+    tree[slot] = farthest;
+    imageStore(levels[0], texel, vec4(farthest));
+    barrier();
+
+    // The tree: at step k the invocations whose cell is a multiple of 2^k each way keep the farthest of their own
+    // depth and the three a stride away, to the right, below, and both. Each step reads what the step before wrote,
+    // so each ends with a barrier, outside the if: every invocation reaches it.
+    for (int k = 1; k < 4; ++k)
+    {
+        const int stride = 1 << (k - 1);
+        if ((cell.x & (2 * stride - 1)) == 0 && (cell.y & (2 * stride - 1)) == 0)
+        {
+            farthest = max(max(tree[slot], tree[slot + stride]),
+                           max(tree[slot + 8 * stride], tree[slot + 8 * stride + stride]));
+            tree[slot] = farthest;
+            StoreLevel(k, texel >> k, farthest);
+        }
+        barrier();
+    }
+}
+//@@ end

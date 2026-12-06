@@ -1,0 +1,69 @@
+REVIEW1 of Lesson 137 "Importance sampling in practice" (independent reviewer, 7 November 2026)
+SUMMARY: the physics and the measurements are right and reproduce (exact answer 0.24627, spreads 0.98519 and 0.007354,
+ratio 134, 8.3 degrees, 90.2% within 15 degrees, 1 and 14 of 16 draws); fixits 136a and 137a pass. Faults: two numbers
+in the "weights" figure are wrong, Step 2 states "any pdf gives the right average" without its condition, the reason for
+1 - u is missing, and one RunApps hint points the wrong way.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course on a copy of renders/ (scratch /tmp/work-0/rev137/L): make.out
+  identical to the bundle's; words.out empty.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 136a and 137a: both "ok", broken.txt unchanged.
+- python: rho (n+2)/(n+3) = 0.246269; cosine-weighted sample 8.25 c^65 with c^2 uniform: mean 8.25/33.5 = 0.24627,
+  E[X^2] = 68.0625/66, sd 0.98519; lobe sample (0.25 x 66/65) c^2 with c = u^(1/65): sd 0.007354; ratio 133.97;
+  acos(0.5^(1/66)) = 8.289 deg (of cos^64 alone: 8.417 deg); 1 - cos(15 deg)^67 = 0.9020; sin^2(15 deg) = 0.067 (1 of 16
+  cosine draws), lobe draws within 15 deg need u > 0.105 (14 of 16); 8.25 cos(20 deg)^65 = 0.1447; lobe sample range for
+  u in [0.1, 1): 0.23648 to 0.253846; (n+1)/(2 pi) = 10.35; 65/64 = 1.0156; E[c] = 65/66, x 0.253846 = 0.25000.
+- variants.out read; README.md and expected.spec read; reference app diffed against Lesson 135's (names only).
+- Figures (route, lobe, weights) rendered with playwright and looked at.
+- Lessons 134, 135, 140, 141 lesson.md read for the cross-references.
+
+Findings
+
+1. E  diagrams.py weights(), left box: "8.25 straight up, 0.15 at 20 degrees off". 8.25 x cos(20 deg)^65 = 0.1447, which
+   is 0.14. Fix: "0.14 at 20 degrees off".
+
+2. E  diagrams.py weights(), right box: "0.236 to 0.253, nine times in ten". The largest sample is 0.25 x 66 / 65 =
+   0.25385, which rounds to 0.254 (the lower end, u = 0.1, is 0.2365). Fix: "0.236 to 0.254, nine times in ten".
+
+3. E  lesson.md 48-49 (Step 2). "Any pdf gives the right average ... so long as each sample is divided by the pdf its
+   direction really came from" is false as stated: a pdf that is 0 where f x L_i x cos(theta) is not (a lobe that never
+   reaches part of the integrand) gives a low average. The shader's own guard (`if (pdf <= 0.0) continue;`, Step 7)
+   is about exactly this. Also "Lesson 135 showed" overstates: Lesson 135 measured two pdfs; Lesson 136 is the lesson
+   on why an average is unbiased. Fix: "Any pdf that is above 0 wherever the integrand is gives the right average (Lesson
+   135 measured two; Lesson 136 showed why), so long as ...".
+
+4. G  lesson.md 139 (Step 7 why). "`1 - u` is as uniform as `u`" says it is harmless but not why it is there: Random()
+   returns [0, 1), so u can be 0, and pow(0, 1/65) = 0 is the horizon, cos(theta) 0, pdf 0; 1 - u is in (0, 1], so
+   cos(theta) is at least (2^-24)^(1/65) = 0.774 and the pdf never 0. Fix: say so.
+
+5. S  lesson.md 142 (Step 7 why). With these draws the guard never fires (lobe: cos(theta) >= 0.774; cosine:
+   sqrt(1 - r) >= 2^-12), which the page should say, so the reader does not look for a case that fails without it:
+   "never true here, by item above; kept for draws that can reach the horizon".
+
+6. G  apps/lesson137/expected.spec, "And they are noisy": its hint "Too little spread: this half is sampling the lobe
+   too" is printed for "16 samples pushed, not 256" (variants.out), whose spread is 0.2414, too MUCH. Fix: a hint for
+   too much spread (fewer than 256 samples pushed) beside the existing one; rerun variants.py, paste variants.out.
+
+7. S  lesson.md 43 (Step 1). "Half the peak is gone 8.3 degrees off the normal" follows a paragraph about the BRDF
+   cos(alpha)^64, whose half is at 8.4 degrees; 8.3 is the integrand cos(theta)^66's (the figure's). Fix: "Half the
+   integrand's peak ...".
+
+8. S  lesson.md 78 (Step 3). "the 0.00046 predicted is a tenth of one step": 0.00046 / (1/255) = 0.117. Fix: "about a
+   tenth".
+
+9. S  lesson.md 177 (At work). "Production path tracers ... for materials with several lobes it chooses" : the subject is
+   plural. Fix: "they choose".
+
+10. S lesson.md 84-97 (Step 4). Leaving the cosine term out changes both halves (the cosine half's mean goes 0.2461 to
+   0.2498, make.out line 26), but the table and text speak of the lobe half only; a reader may think the cosine half is
+   untouched. Fix: one clause: "the cosine half, 8.25 c^64 averaging 0.25, still inside its looser check".
+
+11. S lesson.md 36-38 (Step 1). "The (n + 2) / (2 pi) is what makes the lobe reflect at most rho of the light": true
+   (exactly rho for light arriving along the normal, less at a slant, where part of the lobe is below the floor); say
+   the reason in one clause so "at most" is not a mystery.
+
+Checked and right (no finding): every number of Steps 1 to 5 against make.out and variants.out; @terminal 1-9, 35-39,
+10-34, sim/step-0 1-5; Step 5's counts (4 and six times 3 of 4); expected.spec's "GLSL.Pow" behind Step 7's "pow" row;
+the lobe figure's 1 and 14 draws; Lesson 134 (cosine-weighted, "Lesson 134's choice"), 135 (sky, app), 140 (next event
+estimation), 141 (MIS); the warm-up sentence (4/3 of 1/3); fixit 137a against Step 4 (hint 1, 0.2509; hint 2's
+(n+1)/n); figures legible apart from findings 1 and 2.

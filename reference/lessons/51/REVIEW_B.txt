@@ -1,0 +1,92 @@
+REVIEW_B of Lesson 51 "Compressed formats" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds clean; every VUID, quotation, number and test expectation I checked is right, and the old @why facts are
+all kept. Two errors (a test number filed under the wrong rule, and a new claim with no evidence), two gaps (a trap that
+cannot be caught on this GPU is not marked "checked only by reading it", and B_NOTES does not report the two MISSED
+mutations), and suggestions. The terminal output of Part 2 still names src/Compressed.cpp (sim/ is from 8 November).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/51 /home/you/gpud-course --out
+  /tmp/work-0/rv515559/51.html: built, no faults; byte-identical (cmp) to the course's
+  lessons/51-compressed-formats.html.
+- Read the page's text (scripts and styles stripped) top to bottom; screenshots of every figure (playwright, chromium):
+  copy_flow, has_family and decode_flow render with no overlap and no code in the boxes.
+- Read lesson.md, B_NOTES.txt, the backup /tmp/work-0/backupB/51.lesson.md (old Part 3, compared row by row),
+  answer/src/Formats/Compressed.cpp, frg/include/Formats/Compressed.hpp, FormatTable.hpp, Formats.hpp,
+  FormatSupport.hpp, Resources/ImageView.hpp, frg/tests/Test51Compressed.cpp (every test body), sim/summary.json,
+  sim/step-0.txt, renders/mutations.out.
+- Compared sim/chunks.json with the answer's //@@ step blocks: identical for Steps 8 to 11 (the labels are the old
+  src/Compressed.cpp; only the Part 2 terminal shows it on the page).
+- validusage.json: vkCmdCopyBufferToImage dstImage-07274/07275/07276, -00207/00208/00209 (00207's text matches the
+  quotation), bufferRowLength-09106, bufferImageHeight-09107, dstImage-07975 (quotation matches), -07978, imageOffset-07738;
+  vkCmdCopyImageToBuffer srcImage-07274..07276, -00207..00209, -07975, bufferRowLength-09106, bufferImageHeight-09107 all
+  exist, so "the same rules with the same numbers" is true.
+- vk.xml: compressed= counts BC 16, ETC2 6, EAC 4, ASTC LDR 28 (and ASTC HDR 14, PVRTC 8): the rule's counts are right.
+- By hand: the pack bytes 1F F8 E0 07 / 29 03 00 C0; 72, 128, 64, 840, 184, 6 x 184, 64 + 8 + 1, 2^34 wrapping to 0 in
+  32 bits; the four-rule region's order; refused == 5 in the layer test.
+- Cross-references: Lesson 49 Step 7 (depth/stencil copied one aspect at a time), Lesson 48 Step 11 (row length 0 is
+  tightly packed), Lesson 50 Step 4 (linear and optimal alike but depth/stencil), MipExtent/ExtentOf in ImageView.hpp,
+  TexelValue in Formats.hpp, FormatInfo::name a std::string_view, QueryFormatFeatures(...).optimal a
+  VkFormatFeatureFlags2: all as the page says.
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp` or include list; every build step has its parts in
+  the brief's order.
+- sim/ times (checked at the start and the end of the review; not regenerated meanwhile): step-0.txt 2026-11-08
+  06:03:21 UTC, chunks.json 05:57:29, summary.json 06:04:54.
+
+Findings
+
+1. E · Step 8, rules, "each level's bytes are multiplied by desc.arrayLayers". The evidence given is "and
+   R8G8B8A8_UNORM 4 x 2 with 3 levels 4 x (8 + 2 + 1)". That image has ONE layer (Test51 Desc(..., 4u, 2u, 3u), layers
+   defaults to 1); the 4 is the bytes of an RGBA8 texel. Under the layers rule it reads as "4 layers", which is false,
+   and a learner checking their arithmetic against it is misled. Fix: move it to the LevelBytes or the MipExtent rule,
+   written "4 bytes x (8 + 2 + 1 texels), one layer", and keep only the 6 x 184 cube under the layers rule.
+
+2. E · Step 8, The idea: "a product of blocks and bytes passes 4 GiB long before an image is unusual". New (not in the
+   old text) and without evidence; the only case on the page is the test's 32768 x 32768 RGBA32F, 16 GiB, which is an
+   unusual image (4 GiB is already 32768 x 32768 RGBA8 or 16384 x 16384 RGBA32F). Fix: say what the old @why said and
+   the test shows: "blocks times bytes can pass 4 GiB, a 2D image too: the test's 32768 x 32768 of R32G32B32A32_SFLOAT is
+   16 GiB", without "long before an image is unusual".
+
+3. G · Step 10, rules and hint: the trap "all three features, not any one" cannot be caught on this GPU and the page
+   does not say so. The hint says "'not zero' would only say it has one" and The idea names it as one of the two traps,
+   but renders/mutations.out's own note says lavapipe "has every BC format with all three features and no ETC2/EAC or
+   ASTC format with any", so (optimal & need) != 0 gives the same answers as == need here; that mutation is not in
+   mutations.out at all (measured: no). The rule "HasFamily is true only when every format ... has all three ..." gives as
+   its reason "The GPU test works out the same answer ... expects HasFamily to agree", which implies the test would catch
+   it. Fix: add to that rule "On the course's GPU every BC format has all three and no other format has any, so a check
+   for any one of the three passes every test here: checked only by reading it", and have the maintainer measure the
+   mutation (or add a made-up FormatFeatures case if HasFamily ever takes one).
+
+4. G · Step 10, the "every format of the family, not any" rule: the measured MISSED mutation "has: any format enough"
+   is stated only in the @seen note; the rule itself says the GPU test agrees, and does not say "checked only by reading
+   it". The brief asks for it in the rule. Likewise "has: linear tiling" (MISSED) is in the optimal-tiling rule ("This GPU
+   cannot show the difference") but without "checked only by reading it". Fix: one sentence in each rule. Also
+   B_NOTES.txt does not report these two MISSED mutations (nor finding 3) for the maintainer, which the brief asks for.
+
+5. S · Part 2 and the Step 8 page: the terminal sim/step-0.txt lines 26-41 list the functions under "src/Compressed.cpp",
+   while the table above it and Step 8's job say frg/src/Formats/Compressed.cpp. Cause: sim/ predates the module layout
+   (step-0.txt written 2026-11-08 06:03:21 UTC; chunks.json 05:57:29); it was not regenerated during this review. To be
+   regenerated, not edited.
+
+6. S · Step 10, @checks: "CopyRegionProblems refuses what the validation layer objects to" starts passing here although
+   it judges Step 9's function; it waited for HasFamily, and it is skipped without the validation layer or without BC.
+   The @seen note says the first; a short @checks note would say both before the learner runs it.
+
+7. S · Step 11, The idea: "texel 4y + x's code in bits 2i and 2i + 1": i is not defined there (it is in the rules).
+   Write "texel i = 4y + x has its code in bits 2i and 2i + 1".
+
+8. S · Step 11, rules, "the numbers are exact": "The decode test allows 1e-12" is true of the mixed colours, but the
+   test compares black (rgba[3].rgba[0..2] == 0.0) and every alpha exactly. Say "allows 1e-12 for the mixed colours and
+   compares black and alpha exactly" (exact arithmetic gives both exactly, so no learner is hurt; it is for accuracy).
+
+9. S · Step 8, rules, "the depth is counted too | a level of a 3D image is that many blocks deep": "that many" has no
+   antecedent. Write "a level of a 3D image is depth / block depth blocks deep, rounded up; a BC block is 1 deep".
+
+10. S · Step 9, figure copy_flow, side box "the buffer offset: a whole number of blocks of bytes?": reads oddly. "a
+    multiple of one block's bytes?" says it. The condition box "a colour format? no depth, no stencil" could add "or
+    multi-planar" to match 07975's words; such formats are not in the table and return at the top, which the rule could
+    say in four words ("multi-planar ones are not in the table").
+
+11. S · Step 9, pseudocode: message strings are broken across lines inside the quotes ("... 4 x 4 x 1 /
+    (VUID-...)"); a learner may copy a newline. Same in Step 8's depth-and-stencil message. A note "(one line)" after the
+    first such string would settle it.

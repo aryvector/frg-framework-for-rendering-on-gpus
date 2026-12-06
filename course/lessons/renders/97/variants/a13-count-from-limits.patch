@@ -1,0 +1,21 @@
+Mistake: the sample count from the device's limits, not from each format's own counts
+Topic: Lesson 45
+--- a/Source/Gems.cpp
++++ b/Source/Gems.cpp
+@@ -165,11 +165,11 @@
+     if (!std::has_single_bit(wanted_) || wanted_ < 2u || wanted_ > 64u)
+         return Failed(ErrorCode::InvalidArgument, "--samples must be 2, 4, 8, 16, 32 or 64, got " + std::to_string(wanted_));
+     const std::array<VkFormat, 4> formats{kAlbedoFormat, kNormalFormat, kIdFormat, kDepthFormat};
+-    if (auto chosen = Rasterizer::ChooseSampleCount(Device().PhysicalHandle(), formats,
+-                                                    static_cast<VkSampleCountFlagBits>(wanted_))
+-                          .MoveInto(samples_);
+-        !chosen)
+-        return chosen;
++    const Rasterizer::MultisampleLimits limits = Rasterizer::ReadMultisampleLimits(Device().PhysicalHandle());
++    const std::array<VkSampleCountFlags, 3> kinds{limits.color, limits.integerColor, limits.depth};
++    samples_ = Rasterizer::HighestSampleCount(Rasterizer::CommonSampleCounts(kinds),
++                                              static_cast<VkSampleCountFlagBits>(wanted_));
++    (void)formats;
+     // The second passes read their targets sample by sample: a target of one sample is not such a target.
+     if (samples_ == VK_SAMPLE_COUNT_1_BIT)
+         return Failed(ErrorCode::NotSupported, "these targets can have 1 sample a pixel only, with --samples " +

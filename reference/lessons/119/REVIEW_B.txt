@@ -1,0 +1,112 @@
+REVIEW_B of Lesson 119 "The ray tracing pipeline builder" (independent reviewer, 11 November 2026)
+
+SUMMARY: Steps 8 to 13 are sufficient: every sentence, count, order and field the 24 tests check is stated in a rule,
+and the VUIDs, quoted sentences, cross-references (Lessons 05, 06, 10, 15, 21) and mutation citations check out. Step 13
+and the answer AGREE on the stage-module error (returned with its context, not logged again; lesson.md of 13:45:56 and
+answer/src/RayTracing/RtPipelineBuilder.cpp lines 303-309 of 13:45:17); only "Compare with mine" (sim/chunks.json, 8
+November) still shows the old `if (!m) return fail(m.GetError());`, with the expected temporary note. 2 E (a false reason
+about the loader; the temporary note says "below" for code that is above it), 3 G (two untested behaviours not marked;
+Step 13's rules list the calls in order), 5 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/119 /home/you/gpud-course --out
+  /tmp/work-0/rv114123/119.html, twice: the first build (13:45) still had the earlier Step 13 rule ("the code under
+  'Compare with mine' sends it through the same function ... reported to the maintainer"); I rebuilt at 13:51 from the
+  lesson.md of 13:45:56 and reviewed that one. Read Part 3 as text, the four figures included, and the HTML around the
+  @mine note.
+- Read: lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/119.lesson.md (diffed: outside Part 3 only Step 7's path),
+  frg/include/RayTracing/RtPipelineBuilder.hpp, Pipelines/Pipeline.hpp (LayoutDeleter's owner defaults to
+  VK_NULL_HANDLE; RtPipelineBuilder is a friend), Devices/FeatureChain.hpp (AppendExtensionStruct asserts on null,
+  repeats), frg/tests/Test119RtPipelineBuilder.cpp (all 24 bodies), answer (current, //@@ markers), sim/summary.json
+  (tests new per step), sim/final.txt (24 of 24 on llvmpipe; the two InvalidArgument records; the Info line),
+  renders/make.out, mutations.out (38, 37 caught), refimpl.cpp NameOf/StageFromExtension.
+- validusage.json 1.3.275: VUID-VkRayTracingShaderGroupCreateInfoKHR-type-03474/03475/03476/03477, -closestHitShader-03478,
+  -anyHitShader-03479, VUID-VkRayTracingPipelineCreateInfoKHR-maxPipelineRayRecursionDepth-03589,
+  VUID-VkPipelineDynamicStateCreateInfo-pDynamicStates-01442, VUID-VkPipelineShaderStageCreateInfo-pName-00707: as
+  quoted. Note: 1.3.275 has no VUID that a hit group's generalShader be unused; the page does not claim one (correct).
+- Spec 1.3.275: initialization.adoc, vkGetDeviceProcAddr table: an extension command not enabled returns NULL (supports
+  the ExtensionMissing rule); limits.adoc table: maxRayRecursionDepth minimum 1.
+- nm -D /lib/x86_64-linux-gnu/libvulkan.so.1: the loader exports vkCreateSwapchainKHR, vkDestroySwapchainKHR,
+  vkGetSwapchainImagesKHR, vkCreateSharedSwapchainsKHR, and no ray tracing function (see finding 1).
+- Lesson cross-references: 05 Step 18 AssertionFailed, 06 Step 14 AppendExtensionStruct/LinkExtensionStructs, 10 Step 15
+  Error::Context, 15 Step 11 SetObjectName, 21 Steps 2, 8, 10, 11, 24 (and 21's rule that Build does not log a module
+  error again, line 1229): all as the page says.
+- tools/check_api_names.py logic on my built page (scratch root with the course's tools/ and frg/): nothing flagged.
+
+On "what cannot run here": the course's GPU runs everything in this lesson. sim/final.txt shows 24 of 24 on llvmpipe and
+"Ray tracing pipeline built: 3 stages, 3 groups" three times; the four GPU tests ran. The page's "skipped, and say why"
+notes are about other GPUs and are true. Nothing on the page claims something cannot run here. Two paths are honestly
+marked as unexercised: the missing extension (no test), the stage module that fails (no test).
+
+Findings
+
+1. E · Step 13, rule 1, reason: "an extension's functions are not exported by the loader." False as a general statement:
+   the Linux loader exports vkCreateSwapchainKHR and three more swapchain functions (nm -D, above), and the Windows
+   loader exports the WSI functions too (not checked here). What is true: the loader exports no VK_KHR_ray_tracing_pipeline
+   function, so it must be looked up; and vkGetDeviceProcAddr returns NULL for a command of an extension that is not
+   enabled (the spec's table), which is why null means "the extension is missing". Fix: "The loader does not export
+   VK_KHR_ray_tracing_pipeline's functions, so this one is looked up; vkGetDeviceProcAddr returns null for a command of an
+   extension the device did not enable (the specification's table of its behaviour), so null means the extension is
+   missing, and that is the reason to give, not a limit."
+
+2. E · Step 13, the @mine note: "The code below was taken before the fix of 11 November..." lesson.py renders an @mine
+   note after the code (119.html: `...return out;\n}</code></pre><p>The code below was taken...`), so the code it means
+   is above it. The note itself is expected (coordinator); its word is wrong. Fix: "The code above was taken before the
+   fix of 11 November: ..." (or "This code was taken ...").
+
+3. G · Step 13, rule "each failure of Build's own (the extension, the description, a Vulkan call) gets the context ...
+   and is logged at Error, once". No test reads the log or counts its records; sim/final.txt shows the two refusals
+   logged once each, which is evidence for the description's path only. Every other untested behaviour on the page says
+   "checked only by reading it"; this one does not. Fix: add "No test reads the log; the run's log (sim/final.txt) shows
+   each refusal of the description once, and the other two paths are checked only by reading it."
+
+4. G · Step 11, rule on pDynamicState: "...and null when there are none". The test checks only the case with a state
+   (REQUIRE non-null, then the state); the mutation list has "assemble: no dynamic when given" but nothing for a non-null
+   pointer when there are none, so "null when there are none" is checked only by reading it, and the page does not say
+   so. Also "both are valid" has no clear antecedent: it means a null pointer and a pointer to a structure of count 0.
+   Fix: "both are valid Vulkan (a null pointer, or one to a structure of count 0); null is how the create-info says
+   'none'. The test adds one state and reads it through the pointer; the null case is checked only by reading it."
+
+5. G · Step 13, @rules, dictation: taken in order, the rules list the calls of Build one after another with their
+   arguments: vkGetDeviceProcAddr first; VkPhysicalDeviceRayTracingPipelinePropertiesKHR in the pNext of a
+   VkPhysicalDeviceProperties2; ShaderModule::Create(device, words, stage) / LoadShaderCode(file, stage, defines) then
+   ShaderModule::Create(device, code); LayoutDeleter{} / vkCreatePipelineLayout / LayoutDeleter{device.Handle()};
+   AssembleRayTracingPipeline(desc_, modules, layout) and one vkCreateRayTracingPipelinesKHR with no deferred operation
+   and the cache. That is the old @write in rule form (check 4 of the review; the first review's "the order belongs in
+   the pseudocode"). Fix: keep each rule as a requirement ("the limit is the device's own maxRayRecursionDepth"; "a stage
+   that came as SPIR-V or as a file gets a module made here, kept until Build returns"; "a layout of yours is never
+   destroyed by the pipeline"; "one create call makes the one pipeline, from the create-info Step 11 assembles"), and move
+   the call forms and deleter spellings into the hint, which already names some of them.
+
+6. S · Step 13, rule on a stage whose module cannot be made: "it was logged once, where it happened, by LoadShaderCode or
+   ShaderModule::Create (Lesson 21, Steps 10 and 11)". A GLSL file that fails to compile is logged by CompileGlsl
+   (Lesson 21, Step 9), which LoadShaderCode calls and whose error it returns without logging again (Lesson 21, line 373);
+   Lesson 21's own Build says "Steps 9 to 11"; the answer's comment says "LoadShaderCode, CompileGlsl or Create". Fix:
+   "by the function that found it: CompileGlsl, LoadShaderCode or ShaderModule::Create (Lesson 21, Steps 9 to 11)".
+
+7. S · Step 8, rule "AddShader(file, stage, defines) ... The test adds a closest hit with the define SHADOWS = 1 and reads
+   both back." "Both" can be read as the stage and the define; the test reads the define's name and value only (the
+   stage of that entry is not read; the stage of a file entry is read through AddShader(file), stage 1). Fix: "and reads
+   the define's name and value back".
+
+8. S · Step 11, rule on flags/depth/layout: "the test expects the skip-boxes flag". The flag is
+   VK_PIPELINE_CREATE_RAY_TRACING_SKIP_AABBS_BIT_KHR; "skip-boxes" is a paraphrase the learner cannot search for. Fix: name
+   it (Step 10's rule already says SKIP_AABBS).
+
+9. S · Step 13, @checks note: "Four of these need a GPU with ray tracing pipelines; on one without, they are skipped, and
+   say why." True; add "they run on the course's GPU" (sim/final.txt), so the learner expects them to pass here.
+
+10. S · Step 13, @pseudo: the ExtensionMissing sentence is cut ("... is not available: enable ..."). No test reads it, so
+   this is not a blocker, but the rule above has the sentence whole; the pseudocode could carry it on two lines within 76
+   characters.
+
+Checked and true (no finding): Step 8's six stages and Callable's mutation; one assertion counted, not read (ExpectAssertions
+.Count()); "trace_main" from a temporary; indices 0 to 3. Step 9's helper, the four fields read per group type, the
+any-hit mutation, 03475/03477/03479 from make.out section 2. Step 10's setters, VUID 01442, the untested push-constant
+offset marked. Step 11's {Fake(5), VK_NULL_HANDLE} -> 5 and 7, the very pName pointer, RequireAssembled, the vector
+reallocation hint. Step 12's sentences word for word against the header and tests, KindOf's article and case (NameOf
+gives "Closest-hit", "Any-hit", "Miss"), the five-fault order, 2 of 2 and of 31. Step 13's bind-point and SPIR-V/modules
+mutations, the refusals in sim/final.txt, the Info line, the missed "your layout destroyed" mutation and
+layout_reuse.out, the corrected module-error rule against the current answer. Every old @why reason is kept. No include
+list (Devices/Device.hpp is kept in the hint as a real stumble, as Lesson 21 does), no old path, no @write/@why; parts in
+order.

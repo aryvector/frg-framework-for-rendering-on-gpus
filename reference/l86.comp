@@ -1,0 +1,73 @@
+#version 450
+// A hierarchical depth buffer and an occlusion test, in one workgroup.
+// Level 0 is a 32x32 depth buffer (0 near, 1 far). Each level above it keeps
+// the FARTHEST depth of the 2x2 texels below it — the conservative choice,
+// because the test must never cull something visible.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+const uint kSizes[6]   = uint[6](32u, 16u, 8u, 4u, 2u, 1u);
+const uint kOffsets[6] = uint[6](0u, 1024u, 1280u, 1344u, 1360u, 1364u);
+shared float pyramid[1365];
+shared uint  kept[5];
+
+float SceneDepth(uint x, uint y) {
+  bool occluder = x >= 8u && x < 24u && y >= 8u && y < 24u;
+  bool hole     = x >= 15u && x < 17u && y >= 15u && y < 17u;
+  return (occluder && !hole) ? 0.3 : 1.0;
+}
+
+// Objects: screen rectangle in level-0 texels (inclusive) and nearest depth.
+const uvec4 kRect[5] = uvec4[5](uvec4(10,10,13,13), uvec4(10,18,13,21), uvec4(14,14,17,17),
+                                uvec4( 0, 0, 3, 3), uvec4(18,10,21,13));
+const float kDepth[5]  = float[5](0.6, 0.2, 0.6, 0.9, 0.5);
+const vec3  kColour[5] = vec3[5](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1), vec3(1,1,0), vec3(1,0,1));
+
+void main() {
+  uint t = gl_LocalInvocationID.x;
+
+  // Level 0.
+  for (uint i = t; i < 1024u; i += 64u) pyramid[i] = SceneDepth(i % 32u, i / 32u);
+  barrier();
+
+  // Levels 1 to 5, each from the one below. Every level reads what the
+  // previous one wrote, so every level needs a barrier: Lesson 58's chain.
+  for (uint L = 1u; L < 6u; ++L) {
+    uint size = kSizes[L], ps = kSizes[L - 1u], src = kOffsets[L - 1u];
+    for (uint i = t; i < size * size; i += 64u) {
+      uint x = i % size, y = i / size;
+      float a = pyramid[src + (2u * y)      * ps + 2u * x];
+      float b = pyramid[src + (2u * y)      * ps + 2u * x + 1u];
+      float c = pyramid[src + (2u * y + 1u) * ps + 2u * x];
+      float d = pyramid[src + (2u * y + 1u) * ps + 2u * x + 1u];
+      pyramid[kOffsets[L] + i] = max(max(a, b), max(c, d));
+    }
+    barrier();
+  }
+
+  // The test: pick the finest level at which the object's rectangle spans at
+  // most two texels on each axis, take the farthest depth there, and cull only
+  // if the object's nearest depth is behind all of it.
+  if (t < 5u) {
+    uvec4 r = kRect[t];
+    uint L = 0u;
+    while (L < 5u && (((r.z >> L) - (r.x >> L)) > 1u || ((r.w >> L) - (r.y >> L)) > 1u)) L++;
+    float farthest = 0.0;
+    for (uint y = r.y >> L; y <= (r.w >> L); ++y)
+      for (uint x = r.x >> L; x <= (r.z >> L); ++x)
+        farthest = max(farthest, pyramid[kOffsets[L] + y * kSizes[L] + x]);
+    kept[t] = (kDepth[t] <= farthest) ? 1u : 0u;
+  }
+  barrier();
+
+  // Show the verdict: the depth buffer in grey, kept objects drawn over it.
+  for (uint i = t; i < 128u * 128u; i += 64u) {
+    uvec2 p = uvec2(i % 128u, i / 128u), tx = p / 4u;
+    vec3 c = vec3(pyramid[tx.y * 32u + tx.x]);
+    for (uint k = 0u; k < 5u; ++k) {
+      uvec4 r = kRect[k];
+      if (kept[k] == 1u && tx.x >= r.x && tx.x <= r.z && tx.y >= r.y && tx.y <= r.w) c = kColour[k];
+    }
+    imageStore(outImage, ivec2(p), vec4(c, 1.0));
+  }
+}

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 4 · Chapter 2 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 4 · Chapter 2 review</span></div>
+<div class="eyebrow">Part 4 · Chapter 2 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 2 review — Meshlets</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The five fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/89-the-meshlet-pipeline-builder.html#fixit-88a">89. Engine: The meshlet pipeline builder</a>.</p>
+<div id="fixit-88a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 88a: Every particle drifts</strong><span class="fixit-who">a colleague's particles</span></div>
+<p>A colleague's particles are written by C++ and moved by a compute shader, which declares
+<code>struct Particle { vec3 position; vec3 velocity; float life; };</code> in a std430 block. Their <code>Particles.hpp</code> has the C++
+side, "the same three members, in the same order". <code>main.cpp</code> compares the two with your Lesson 88 <code>LayoutStruct</code> and
+<code>CompareLayout</code>, then reads three particles from the bytes C++ wrote as the shader would, at the stride and offsets your
+<code>LayoutStruct</code> gives. It passes when nothing is reported and each particle reads back what C++ wrote. It builds on your
+Lesson 88, so FixIt runs it only once <code>TestEngine 88</code> has passed. Fix <code>Particles.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 88a · Every particle drifts
+
+[1/3] building
+[2/3] running
+
+CompareLayout: member 1: C++ puts it at 12, the shader at 16
+CompareLayout: member 2: C++ puts it at 24, the shader at 28
+CompareLayout: C++ steps by 28 bytes, the shader by 32: element 1 from 4 bytes off, and each later one 4 bytes further
+the buffer: 84 bytes; the shader's stride 32: 2 particles
+particle 0, as the shader reads it: moving up at 0, living 1; C++ wrote 1 and 10  (wrong)
+particle 1, as the shader reads it: moving up at 11, living 0; C++ wrote 2 and 11  (wrong)
+particle 2, as the shader reads it: moving up at 0, living 0; C++ wrote 3 and 12  (wrong)
+FAIL: 3 problems; 3 of 3 particles read wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Three problems: two members at the wrong offsets, and the stride. No particle reads back what C++ wrote, not even the
+first.</p><p>Run it from the course folder: <code>FixIt.bat 88a</code> on Windows, <code>./FixIt.sh 88a</code> on Linux. The code is in <code>fixit/88a-every-particle-drifts</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 88, Step 2: where did the shader put a <code>vec3</code> that follows a <code>vec3</code>, and a <code>float</code> that follows a <code>vec3</code>? Then:
+where does C++ put a <code>float[3]</code> that follows a <code>float[3]</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The shader puts <code>velocity</code> at 16, not 12: a <code>vec3</code> starts on a multiple of 16. <code>life</code> then fills velocity's fourth slot,
+at 28, and the struct is 32. C++ packs the three tightly: 0, 12, 24, and 28 bytes. One <code>float</code> of padding after
+<code>position</code> moves <code>velocity</code> and <code>life</code> to where the shader reads them, and makes the struct 32.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>struct Particle
+{
+    float position[3];
+    float pad0;          // the shader starts a vec3 on a multiple of 16
+    float velocity[3];
+    float life;          // fills velocity's fourth slot, at 28
+};
+</code></pre>
+<p>With <code>MakeParticles</code> writing a 0 for the padding. The members are then where the shader puts them, the struct is 32
+bytes, and every particle is read from its own bytes.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/90-mesh-and-task-shaders.html#fixit-89a">90. Mesh and task shaders</a>.</p>
+<div id="fixit-89a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 89a: Meshlets go missing</strong><span class="fixit-who">a colleague's launch arithmetic</span></div>
+<p>A colleague's mesh shader finds its meshlet from its group's place in the launch, and <code>Meshlets.hpp</code> has the same
+arithmetic in C++, <code>MeshletOf</code>, which their tests use to check a launch before it is drawn. <code>main.cpp</code> spreads a launch
+for 2500 meshlets with your Lesson 89 <code>SplitGroupCount</code>, on a GPU whose x limit is 1000, then walks every group of the
+launch as the GPU would and asks <code>MeshletOf</code> which meshlet it draws. It passes when every meshlet is drawn exactly once.
+It builds on your Lesson 89, so FixIt runs it only once <code>TestEngine 89</code> has passed. Fix <code>Meshlets.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 89a · Meshlets go missing
+
+[1/3] building
+[2/3] running
+
+the launch for 2500 meshlets: 834 x 3 x 1 groups
+groups that exited: 334; meshlets never drawn: 332, the first 834; meshlets drawn more than once: 0
+FAIL: 332 of 2500 meshlets never drawn
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The launch is 834 by 3. 334 groups exit as if past the last meshlet, and 332 meshlets are never drawn, the first of
+them 834.</p><p>Run it from the course folder: <code>FixIt.bat 89a</code> on Windows, <code>./FixIt.sh 89a</code> on Linux. The code is in <code>fixit/89a-meshlets-go-missing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 89, Step 2: which number gives each group its place, the launch's width or the limit's? Then: how wide is each
+row of this launch?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>SplitGroupCount</code> made rows of 834, the fewest groups that cover 2500 in three rows, not rows of 1000. <code>MeshletOf</code>
+counts each row as 1000 wide, so row 1 starts at meshlet 1000 and row 2 at 2000: meshlets 834 to 999 and 1834 to 1999
+are skipped, 332 in all, and the last row's numbers run from 2000 to 2833, so its 334 groups from 2500 on exit.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline uint32_t MeshletOf(uint32_t x, uint32_t y, uint32_t launchX)
+{
+    return x + y * launchX;   // a row is as wide as the launch, not as wide as the limit
+}
+</code></pre>
+<p><code>MeshletOf</code> was given the launch's width all along, <code>gl_NumWorkGroups.x</code> in the shader, and now uses it. Every meshlet
+is drawn once, and only the two groups past meshlet 2499 exit.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/91-meshlet-generation-and-culling.html#fixit-90a">91. Engine: Meshlet generation and culling</a>.</p>
+<div id="fixit-90a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 90a: The wrong meshlets drawn</strong><span class="fixit-who">a colleague's model of their task shader</span></div>
+<p>A colleague models the last step of their task shader on the CPU in <code>Compaction.hpp</code>: the survivors written into the
+payload, and the count <code>EmitMeshTasksEXT</code> is given. Mesh workgroup k then draws <code>payload.meshlets[k]</code>. <code>main.cpp</code> culls
+sixteen meshlets three ways, compacts the survivors with <code>Compact</code>, and draws as the mesh workgroups would. It passes when
+every frame draws exactly its visible meshlets. It needs nothing of your engine. Fix <code>Compaction.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 90a · The wrong meshlets drawn
+
+[1/3] building
+[2/3] running
+
+frame 0: visible 5 6 9 10; launched 4; drawn 0 0 0 0  (wrong)
+frame 1: visible 0 1 4 5; launched 4; drawn 0 1 0 0  (wrong)
+frame 2: visible 3 12 15; launched 3; drawn 0 0 0  (wrong)
+FAIL: 3 of 3 frames drew the wrong meshlets
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every frame launches as many mesh workgroups as it has survivors, and draws the wrong meshlets: mostly meshlet 0.</p><p>Run it from the course folder: <code>FixIt.bat 90a</code> on Windows, <code>./FixIt.sh 90a</code> on Linux. The code is in <code>fixit/90a-the-wrong-meshlets-drawn</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 90, Steps 1 and 2: mesh workgroup k reads slot k. Which slots does <code>Compact</code> write, and which does a launch of 4 read?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>Compact</code> writes each survivor at its own number, so the survivors of frame 0 sit in slots 5, 6, 9 and 10, and slots 0
+to 3, which the four mesh workgroups read, were never written: 0. The count is right; the slots are not packed.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        p.meshlets[p.count++] = i;   // the next slot: atomicAdd on the count, on the GPU
+</code></pre>
+<p>In place of the two lines that wrote slot <code>i</code> and counted. Each survivor takes the next slot, as <code>atomicAdd</code> gives it
+on the GPU, so slots 0 to count - 1 hold the survivors and the mesh workgroups draw exactly them.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/92-when-mesh-shaders-lose.html#fixit-91a">92. Engine: When mesh shaders lose</a>.</p>
+<div id="fixit-91a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 91a: Triangles stretch across the screen</strong><span class="fixit-who">a colleague's meshlet cutter</span></div>
+<p>A colleague's <code>Cutter.hpp</code> cuts meshes into meshlets "as the engine's <code>BuildMeshlets</code> does, but faster: one map for the
+whole mesh". Their renderer draws the first meshlet right; every later one has triangles that stretch across the screen.
+<code>main.cpp</code> cuts a grid of 8 by 8 quads with it, at 16 vertices and 8 triangles, and checks the cut with your Lesson 91
+<code>ValidateMeshlets</code>. It passes when nothing is reported. It builds on your Lesson 91, so FixIt runs it only once
+<code>TestEngine 91</code> has passed. Fix <code>Cutter.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 91a · Triangles stretch across the screen
+
+[1/3] building
+[2/3] running
+
+the cut: 16 meshlets for 128 triangles
+ValidateMeshlets: meshlet 1, triangle 0: local index 8, past its 8 vertices
+ValidateMeshlets: meshlet 1, triangle 0: local index 9, past its 8 vertices
+ValidateMeshlets: meshlet 1, triangle 1: local index 9, past its 8 vertices
+ValidateMeshlets: meshlet 2, triangle 2: local index 5, past its 5 vertices
+ValidateMeshlets: meshlet 2, triangle 3: local index 5, past its 5 vertices
+ValidateMeshlets: meshlet 2, triangle 4: local index 5, past its 5 vertices
+... and 32 more
+FAIL: 38 problems
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Meshlet 0 is clean. From meshlet 1 on, triangles have local indices past their own meshlet's vertices: dozens of
+problems.</p><p>Run it from the course folder: <code>FixIt.bat 91a</code> on Windows, <code>./FixIt.sh 91a</code> on Linux. The code is in <code>fixit/91a-triangles-stretch-across-the-screen</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 91, Step 7: whose vertices does a local index count? Then: what does the map hold for a vertex meshlet 0 used,
+when meshlet 1 meets it?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A local index is a place in its own meshlet's list. Kept for the whole mesh, the map gives a vertex meshlet 0 held its
+index in meshlet 0's list; meshlet 1 never added it to its own, so the index points past meshlet 1's vertices, at
+whatever the next meshlet's list holds there.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>            current = FRG::MeshShading::Meshlet{uint32_t(build.vertices.size()), 0u, uint32_t(build.triangles.size() / 3u), 0u};
+            local.clear();   // the map belongs to one meshlet: its local indices are this meshlet's
+</code></pre>
+<p>The map starts empty in each meshlet. A vertex two meshlets share is then stored in both lists, the cost of cutting,
+and each meshlet can be drawn from its own list alone.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/93-indirect-command-generation.html#fixit-92a">93. Engine: Indirect command generation</a>.</p>
+<div id="fixit-92a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 92a: 256 cubes fill every lane</strong><span class="fixit-who">a colleague's scene report</span></div>
+<p>A colleague's <code>CutReport.hpp</code> says how full a scene's mesh workgroups are, "over the whole scene, not mesh by mesh".
+For a scene of 256 small cubes, each a mesh of its own, it says every lane does work. <code>main.cpp</code> cuts one cube, asks
+your Lesson 92 <code>ComputeMeshletStats</code> how full its workgroup of 32 is, and asks <code>SceneLaneUse</code> the same of one cube and
+of 256. It passes when all three agree. It builds on your Lesson 92, so FixIt runs it only once <code>TestEngine 92</code> has
+passed. Fix <code>CutReport.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 92a · 256 cubes fill every lane
+
+[1/3] building
+[2/3] running
+
+one cube: 1 meshlet, 24 vertices
+ComputeMeshletStats, one cube:  75.0% of the lanes
+SceneLaneUse, one cube:         75.0%
+SceneLaneUse, 256 cubes:        100.0%
+FAIL: 256 workgroups, each 75.0% full, reported as 100.0% together
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>One cube: 75 per cent from both. 256 of the same cube: 100 per cent from <code>SceneLaneUse</code>.</p><p>Run it from the course folder: <code>FixIt.bat 92a</code> on Windows, <code>./FixIt.sh 92a</code> on Linux. The code is in <code>fixit/92a-256-cubes-fill-every-lane</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 92, Step 8: the lanes are counted a meshlet at a time. In <code>SceneLaneUse</code>, where does one meshlet's last pass end?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Each meshlet is a workgroup of its own. A cube's 24 vertices take one pass of 32, and 8 lanes wait; the next cube is
+another workgroup, with its own pass. Summing every cube's vertices first and rounding once packs the next cube's
+vertices into those 8 lanes, which no GPU does: 6144 vertices round to 192 passes exactly, every lane full.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    if (threadsPerGroup == 0u) return 0.0f;
+    uint64_t vertices = 0u, lanes = 0u;
+    for (const FRG::MeshShading::MeshletBuild&amp; build : scene)
+        for (const FRG::MeshShading::Meshlet&amp; m : build.meshlets)
+        {
+            vertices += m.vertexCount;
+            // each meshlet is a workgroup of its own: its passes are its own, the last one part empty
+            lanes += (uint64_t(m.vertexCount) + threadsPerGroup - 1u) / threadsPerGroup * threadsPerGroup;
+        }
+    return lanes == 0u ? 0.0f : float(vertices) / float(lanes);
+</code></pre>
+<p>The passes rounded up meshlet by meshlet, then summed. A scene of many meshes is then exactly as full as its meshes
+are, and a report of it no longer hides the cost Lesson 92, Step 5 measured.</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/54-testing-sweeps-and-edge-cases.html#fixit-53a">54. Testing: sweeps and edge cases</a>.</p>
+<div id="fixit-53a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 53a: Their tolerance is one percent</strong><span class="fixit-who">a colleague's tests</span></div>
+<p>A colleague's <code>MyTests.cpp</code> tests Lesson 53's <code>MeanOnGpu</code> against the exact mean of 256 values, with a tolerance of one
+percent "so the test is not flaky". It passes. FixIt judges it as <code>JudgeTests</code> judged yours: on the correct
+<code>ImageStats</code> and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once <code>TestEngine 51</code> has passed.
+Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 53a · Their tolerance is one percent
+
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct ImageStats, in each world
+
+this GPU, as it is:
+<span class="ok">  ok        MeanOnGpu is as close as a sum in order can be</span>
+
+[4/4] your tests on each planted bug
+
+  bug 01: NOT CAUGHT in any world
+
+  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The test passes on the correct code, and on the planted bug too.</p><p>Run it from the course folder: <code>FixIt.bat 53a</code> on Windows, <code>./FixIt.sh 53a</code> on Linux. The code is in <code>fixit/53a-their-tolerance-is-one-percent</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 53, Step 4: what bound does a sum of n floats in order keep to? How large is it for 256 values from 0 to 8,
+next to one percent?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The bound is (n - 1) × 2u times the mean of |x|, plus the division's 2.5 ULP: about 3.1e-5 of the mean at 256 values
+(each add may round either way, so up to 2u, u = 2^-24). One percent is about 325 times that, and the planted bug, a
+mean divided by 255 instead of 256, is 0.39 percent off: inside one percent, far outside the bound.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        double exact = 0.0, sizes = 0.0;
+        for (float x : values)
+        {
+            exact += x;
+            sizes += std::abs(double(x));
+        }
+        const double n = double(values.size());
+        exact /= n;
+        const double u = 0x1p-24;   // a sum in order, each add at most 2u, then the division's 2.5 ULP (Lesson 53, Step 4)
+        const double bound = (n - 1.0) * 2.0 * u * sizes / n + 2.5 * 2.0 * u * std::abs(exact);
+</code></pre>
+<p>and the check <code>std::abs(double(*mean) - exact) &lt;= bound</code>. The bound is not a guess: it is what the shader's arithmetic
+can do, so the test is no more flaky than the arithmetic, and the planted bug fails it.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/93-indirect-command-generation.html"><span class="arrow">←</span> 93. Engine: Indirect command generation</a>
+<a href="../math-weekends/M14-bounding-volumes.html" class="next">M14. Bounding volumes <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

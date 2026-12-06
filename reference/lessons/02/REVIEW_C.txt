@@ -1,0 +1,130 @@
+REVIEW_C of Lesson 02 "What a shader actually is" (independent reviewer, 2026-11-11)
+
+SUMMARY: Step 12 ("A fade to orange") works as described. The solution passes 8 of 8, variants.out reproduces
+exactly, every number on the page checks out, and the task alone is enough to pass. I found 3 errors, all outside
+the page's prose: two spec hints/titles that point the learner the wrong way, and the "lesson L02" line, which lets a
+failing Step 12 run mark Lesson 02 broken in the course status. There are also 6 suggestions. The writer asked about
+three mistakes. Alpha faded and /255 are acceptable as the page says them, and no check can catch either today. The
+`if` is not a passing mistake: the no-branch check catches it, and the page says so correctly.
+
+What I ran
+- Solution against its spec (from a scratch folder, FRG_NO_RECORD=1):
+  shadertool.sh --file turn/fade.frag --check shader-specs/lesson02-fade.spec --verbose
+    ok (all 8 titles) ... "8 of 8 passing."
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/02-variants.out (in turn/):
+  stdout identical to turn/variants.out. The only extra output is a Pillow DeprecationWarning on stderr (getdata).
+  Every mistake on the page is in it, with the count the page gives: bytes 1/8, 800 2/8, int green 3/8, down 3/8,
+  not scaled 2/8, if 7/8 (only "no branch" fails), alpha faded 8/8, /255 8/8, ints 8/8.
+- Fresh render --headless --size 256 256 compared with lessons/images/02-fade.png using cmp: identical.
+- PIL on 02-fade.png: red == column for all 256 columns of row 128; every row identical. Green per column is
+  0,1,1,2,2,3 for columns 0 to 5.
+- python3 arithmetic: t(255) = 255.5/256 = 0.998, so red 254.502 and green 127.75 store as (255, 128). t(128) =
+  0.502, so 127.998 and 64.25 store as (128, 64). The mean of the ideal fade is 0.2503, and the spec's why
+  (127.5 + 64)/3 = 63.83 of 255 also gives 0.2503. /800 gives red 81.44 and green 40.9 at the right edge, so
+  (81, 41). With the bytes undivided, column 0 is (0.498, 0.25), which stores as (127, 64). Green passes 1 from
+  column 2 (2.5/256*128 = 1.25), so 254*256 = 65,024 pixels are yellow.
+- /255 variant, worked by hand: red = x + 0.5 exactly (on a rounding tie at every column) and green differs from the
+  answer by (x + 0.5)/510, at most 0.5 level.
+- Extra variant x / 128.0 (too SMALL a width): 3 of 8. "Red grows steadily across the middle row" PASSES, because
+  red reaches 255 by column 128 and stays there.
+- Probe spec with "monotonic 128 a decreasing from 0 to 255": solution 1 of 1 and alpha-faded variant 1 of 1 (see 5).
+- Progress test with FRG_PROGRESS_DIR=/tmp/work-0/rvC/prog: passing lesson02.spec (4 of 4) writes shader-02.json
+  {"status":"pass","firstPassed":"...14:37:16","passed":4}. Then the /800 fade run against lesson02-fade.spec
+  (2 of 8) rewrites the same file: {"status":"fail","firstPassed":"...14:37:16","passed":2,"failed":6}.
+- The same spec with its lesson line changed to "lesson T02 ..." prints "Lesson 02 · Your turn: a fade to orange",
+  "8 of 8 passing", and writes no record (0 files).
+- glslangValidator + spirv-dis on the if variant: OpBranchConditional appears once.
+- Page built: lesson.py ... --out /tmp/work-0/rvC/02.html. It differs from the course page only in the bottom nav.
+  Playwright at 390 px and 1280 px, both hold buttons of Step 12 held for 1.1 s: hint and full answer shown,
+  scrollWidth 390 at 390 and 1280 at 1280. The only elements wider than 390 are the 600 px SVG figures inside
+  div.fig (overflow-x auto), the same as pilot 04. The route figure was looked at: 5 boxes, no overlap.
+- Diff with lesson.md.preC: only the time lines changed and Step 12 was added. Steps 1 to 11 are unchanged, so
+  nothing of Part 3 was lost.
+
+Findings
+
+1. E - spec lesson02-fade.spec, the monotonic check's hint. The direction is wrong.
+   What: "One that stops climbing early is divided by too large a number."
+   Evidence: dividing by too LARGE a number (800) never stops climbing. It climbs too little, and the check says
+   "changes by only 81 levels from x = 1 to x = 255, expected at least 240". Red that stops climbing early comes from
+   too SMALL a number (/128: red is 255 from column 128 on), and then this check PASSES (measured, 3 of 8).
+   Fix: "One that climbs too little (it ends far below 255) is divided by more than the width, 256, like Step 3's
+   800."
+
+2. E - spec, check "pixel 64 224": its title claims a comparison the check does not make, and its hint misleads for
+   most mistakes.
+   What: title "The same column near the bottom is the same colour", hint "gl_FragCoord.x is how far across;
+   gl_FragCoord.y is how far down ...". The check compares with a fixed rgb(64, 32, 0), not with the top pixel.
+   Evidence: with /800, column 64 is (21, 10, 0) at the top AND at the bottom, so the column IS the same colour, yet
+   the check titled "is the same colour" FAILS and points at .y. The same happens with bytes undivided, int green,
+   not scaled and /128 (variants.out: every one of these fails it). Only "down, not across" is what the hint names.
+   Fix: title "A quarter of the way across, near the bottom, is a quarter of the orange too". Hint: "If the same
+   column near the top passes and this fails, the fade runs down: it uses gl_FragCoord.y where it needs .x. If both
+   fail, the top one's hint applies."
+
+3. E - spec line "lesson L02" (same in lesson03-corners, lesson04-ring, lesson07-grid and lesson08-ball): a Step 12 run
+   is recorded as Lesson 02's result.
+   What: --check writes progress/results/shader-02.json from the Your-turn spec too. assets/status.js turns a lesson
+   red ("broken": passedEver && status == 'fail') when its latest record fails.
+   Evidence: measured above. A learner who passed Lesson 02 and then runs a first, failing fade sees Lesson 02 marked
+   broken, with "2 passed, 6 failed" from a spec that is not Lesson 02's. The reverse also happens: passing the fade
+   alone records Lesson 02 as passed (firstPassed set) without lesson02.spec. No page says this. C_NOTES notes the
+   recording but not its effect.
+   Fix (maintainer decision): a lesson id whose number atoi() does not read, e.g. "lesson T02 Your turn: a fade to
+   orange". Tested: the header still reads "Lesson 02 · Your turn: ...", and nothing is recorded (WriteRecord skips
+   lesson <= 0). Alternatively, give Your-turn results their own record kind (a shadertool change).
+
+4. S - spec, check "pixel 0 128" hint. It names only one cause.
+   What: "If the left edge has colour, the colour is not scaled by how far across the pixel is."
+   Evidence: two measured mistakes also colour the left edge while scaling by a position. "Down, not across" gives
+   (128, 64, 0) at (0, 128), scaled by the row. Bytes undivided give (127, 64, 0), scaled but not in 0 to 1.
+   Fix: add "... or it is scaled by how far DOWN (gl_FragCoord.y), or the bytes were not turned into 0 to 1 (then
+   the colour is bright at once)."
+
+5. S - Step 12, alpha faded (the writer's question). Acceptable as said: the page says it passes, says why, and tells
+   the learner that alpha is theirs to check. The task already rules it out in words ("Alpha is 1 everywhere"), and
+   the hint asks "which of the four numbers ... must be left out". No check can catch it today:
+   - pixel, mean, region and symmetric read r, g, b (symmetric reads red only).
+   - monotonic DOES read alpha: ChannelValue returns rgba[3] for any letter other than r, g or b. This is not
+     documented: shader-specs/README.md and shadertool/README.md say r, g or b. But monotonic lets each step turn back
+     by 1 level, and the faded alpha rises by at most 1 per column. The probe "monotonic 128 a decreasing" passes for
+     both the solution and the faded variant (measured).
+   So the C_NOTES sentence "no spec keyword reads alpha" is not literally true, but its conclusion holds.
+   Proposed (page): make "yours to check, in your own lines" concrete without giving the line, e.g. "read your last
+   line: is alpha inside what t scales?" or "render it with --headless --out fade.png and open it in a viewer that
+   shows transparency".
+   Proposed (maintainer): a pixel option that reads alpha ("pixel X Y rgba R G B A tol T"). Also, a mistyped channel
+   ("R", "red") silently reads alpha: the parser could refuse anything but r, g, b, a.
+
+6. S - Step 12 answer, "divided by 255, not 256" (the writer's question). Acceptable as said: it passes, the page says
+   so, and the difference is at most 1 level. No robust check is possible at 8 bits, because the variant's red is
+   exactly x + 0.5 (a rounding tie at every column) and its green is within 0.5 level of the answer's. A tolerance-0
+   check would rest on how a GPU rounds a tie. One wording risk: "It is still the wrong number: 255 is the largest
+   byte, 256 is the picture's width." Two lessons later, Lesson 04 Step 6 divides by width - 1 = 255 (after
+   subtracting 0.5) to be exact at both ends. A learner who remembers "255 is wrong" may read that as a
+   contradiction.
+   Fix: "It is still the wrong number: x / 255 puts the last column's centre past 1 (255.5 / 255 = 1.002), and the
+   picture clamps it. 256 is the width this fade measures across. (Lesson 04, Step 6 shows a mapping that is exact at
+   both ends.)"
+
+7. S - C_NOTES, not the page. The writer lists "an if capping t" among mistakes that "pass every check". It passes 7 of
+   8, and the no-branch check catches it (variants.out; OpBranchConditional appears once in its SPIR-V). The page says
+   exactly that and is right, and the task states "No branch". Nothing to change on the page. Correct the notes so
+   the maintainer does not count it as a pass.
+
+8. S - Step 12 answer: "In this picture a pixel's red is its column number, and its green half of that."
+   Red == column holds for all 256 columns (measured). Green is half the column rounded, so odd columns round up
+   (columns 1, 3, 5 give 1, 2, 3).
+   Fix: "and its green half of that, rounded".
+
+9. S - turn/variants.py line 35 uses Image.getdata(), which Pillow deprecates (warning on stderr; removed in Pillow 14).
+   Harmless today, because stdout is identical. Consider im.get_flattened_data(), or list(im.getdata()) under
+   warnings.simplefilter.
+
+Checked and found right (no finding): every number in the task, in Done when ("all 8"; five pixels, the row, the mean
+and the branch make 8) and in the answer. The cross-references (Steps 2, 3, 7, 8, 9 and 10, Lesson 04) say what the
+page says they say. Blending is off in shadertool (blendEnable unset, main.cpp 860) and the window uses
+COMPOSITE_ALPHA_OPAQUE (main.cpp 729), so "with blending off alpha changes nothing else" holds. Nothing is dictated
+outside @hint/@answer: the only lines given are Step 2's declarations. The time lines agree with each other. The task
+alone is enough: every number a check needs (256, the colours at 0, 1/4, 1/2 and 1, every row the same, no branch)
+is stated.

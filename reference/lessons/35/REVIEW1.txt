@@ -1,0 +1,76 @@
+REVIEW1 of Lesson 35 "Why Blinn-Phong is not physical" (independent reviewer, 7 November 2026)
+
+SUMMARY: Every number on the page matches make.out, the integrals and the factor's derivation are right, the spec and
+both fixits behave as described; one figure draws labels over its curves, two comparisons mix unlike things, a few
+words are loose, and the four checks cannot see a `pow` of a negative number, the one mistake Lesson 09 checked for.
+0 E, 2 G, 7 S.
+
+What I ran
+- Read lesson.md, the built page lessons/35-why-blinn-phong-is-not-physical.html (text, and the six figures rendered
+  with playwright), renders/make.out (every cited range), measure35.py, head.glsl, shaders/step-10..12.frag,
+  sim/summary.json and step-11.txt, shader-specs/lesson35.spec.
+- Cross-references: Lesson 09 Steps 8 and 9 (`(ambient + diffuse) * material`, `pow(max(0.0, dot(N, H)), 32.0)`, the
+  highlight added outside the cosine), maths weekend M5 (cos over the hemisphere = pi), Lesson 38 (Fresnel, Step 2;
+  "Take what is reflected from the diffuse", Step 4), Lesson 39 (D, the division by 4 cos cos, Step 3; G), Lesson 134
+  (path tracer, bounces). All correct.
+- Arithmetic: (s+8)/(8 pi) = 0.64, 1.59, 5.41 at 8, 32, 128; 0.5 + 0.3 x 1.046 = 0.81; the exact factor
+  (s+2)(s+4)/(s+2^(-s/2)) ~ s + 6 + 8/s. The normalised lobe straight down, from the exact
+  formula over s in [1, 256]: largest 1.0752 (s = 8.76), smallest 1.0075 (s = 256).
+- Shader mutations of step-12.frag run through lesson35.spec: pow without the max inside, 4 of 4; cosL without max,
+  4 of 4; specular tinted by kAlbedo, 2 of 4; Phong's factor (s + 2)/(2 pi), 2 of 4.
+- verify_fixits.sh for 34a (warm-up) and 35a (this lesson's own): both "broken: not passing; fixed: PASS"; 35a's
+  numbers re-checked (61 x 1.59 = 97 against 96 shown; 0.5 x 1.59 = 0.80).
+
+Findings
+
+1. G  shader-specs/lesson35.spec (all three pixels) and lesson.md Step 11 (`pow(max(dot(N, H), 0.0), kShininess)`)
+   What: `pow(dot(N, H), kShininess)` without the max passes all four checks (my run: 4 of 4). Lesson 09 Step 9 says
+   on this GPU it turns pixels on the dark edge black and Lesson 09 has a check there; this lesson's checks read no
+   pixel where dot(N, H) < 0. Likewise `cosL = dot(N, L)` without the max passes (the output clamps), so the Step 10
+   why "a negative cosine would subtract light" cannot be seen with one light.
+   Fix: add a pixel on the dark side near the terminator to the spec, or say in Done when that the max inside the pow
+   and on cosL are checked by reading the code, not by the checks.
+
+2. G  lesson.md:119-123 (Step 6, first bullet)
+   What: it sets the facet form's "0.971 to 1.000 at 60 degrees" (make.out:27-29: s = 32, 128, 256 only) against the
+   normalised lobe's "0.26 to 0.84" (make.out:8-14: s = 1 to 256). The 0.84 is s = 1, which the facet table does not
+   have. Like with like: at s = 32, 128, 256 the normalised lobe sends back 0.312, 0.266, 0.258.
+   Fix: compare the same s ("at s = 32, 128 and 256: 0.31, 0.27, 0.26 against 0.971, 0.999, 1.000"), or add s = 1 to
+   16 to the facet table.
+
+3. S  lesson.md:258 (Step 12 why)
+   What: "the lobe sends back 1.008 to 1.075 of the light, straight down, for every s from 1 to 256", citing Step 4,
+   which measured the seven s of the table and itself says "for every s in the table" (lesson.md:93). The claim is
+   true (exact formula: 1.0075 to 1.0752 over [1, 256]), but not what Step 4 shows.
+   Fix: "for every s in Step 3's table" (or cite Going deeper's formula for the range).
+
+4. S  lesson.md:96-99 (Step 4)
+   What: "Not 1.00, mostly because on the sphere the light reaches the highlight at a slant" is an inference; nothing
+   in make.out separates the slant from the other effects (the picture sums only what reaches the camera).
+   Fix: "probably mostly because ...", or measure the sphere with the light behind the camera.
+
+5. S  lesson.md:107 (Step 5) and the spec's header comment
+   What: "the light to the right of the sphere, square to the view": light (4, 2, 0), camera (0, 1.2, 3.5); the angle
+   between the two directions from the centre is 81.7 degrees (cos = 2.4 / (4.47 x 3.70) = 0.145), not 90.
+   Fix: "to the right of the sphere, nearly square to the view".
+
+6. S  lesson.md:149 (Step 8)
+   What: "a pixel where the light falls at its steepest slant of the three": "steepest" is easily read as "most nearly
+   vertical", the opposite of what is meant (the smallest cosine, 0.42).
+   Fix: "the pixel where the light arrives most slanted of the three (the smallest cosine, 0.42)".
+
+7. S  lesson.md:149-150 (Step 8) "a pixel of diffuse light alone"
+   What: make.out:42 shows "plain" 1 off there: the lobe still adds a little (measure35.py:162 accepted within 2 of the
+   diffuse alone).
+   Fix: "a pixel of almost only diffuse light (the lobe adds at most 2)".
+
+8. S  lesson.md:39 (Step 1 image caption)
+   What: "Lesson 09's highlight, as it is": the pictures (measure35.py:108-111) are this lesson's diffuse plus
+   kSpecular x lobe x kLight x cosL, i.e. the highlight inside the cosine, which Step 5 says Lesson 09 did not do.
+   Fix: "the highlight without the factor".
+
+9. S  diagrams.py:59-64 (figure "lobe", Step 3)
+   What: in the rendered figure the left panel's red "s = 128" label (x0 + 24, near the top) is drawn over the blue
+   s = 8 curve, and the right panel's blue "s = 8" label sits on its own curve.
+   Fix: place each label clear of both curves (for example right of the s = 8 curve's half-height point, and right of
+   the s = 128 peak at x0 + 40), with no line through the text.

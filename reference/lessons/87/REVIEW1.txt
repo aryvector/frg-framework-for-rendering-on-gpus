@@ -1,0 +1,169 @@
+REVIEW1 of Lesson 87 "Transform feedback" (independent reviewer, 7 November 2026)
+
+SUMMARY: 4 errors (a spec quote that is not the 1.3.275 text; a crash blamed on the driver that is in the validation layer; "xfb_stride on the block" when there is no block; Lesson 86 still names 88 as the next lesson), 8 gaps (7 plausible learner mistakes that pass all 10 tests; a clamp the code has and the page never mentions; a spec rule the layer missed that the page does not name; the barrier's access for the draw by byte count unexplained; no capture shader shown), 10 suggestions. The measurements, VUID numbers, mutation count, test counts, sims and both fixits (86a, 87a) check out.
+
+What I ran
+- Read lesson.md, diagrams.py, renders/{make.sh, make.out, words.out, measure87.cpp, mutations.py, mutations.out}, sim/*, answer/src/TransformFeedback.cpp, TransformFeedback.hpp, Test87TransformFeedback.cpp, Test87Spirv.hpp, the built page lessons/87-transform-feedback.html (text pulled out and read in full).
+- Every VUID number on the page checked against /usr/share/vulkan/registry/validusage.json (1.3.275): all 13 exist and each matches the make.out line it is cited for.
+- Every Vk/vk/VK_ name in lesson.md looked up in vk.xml: all exist. tools/check_api_names.py: 0 flagged. tools/check_prose.py and tools/check_diagrams.py: nothing for 87.
+- Spec quotes looked up: the installed registry has no spec prose, so I checked docs.vulkan.org (current spec), vertexpostproc chapter, the vkCmdDrawIndirectByteCountEXT and VK_EXT_transform_feedback refpages. These are the current text, not 1.3.275's; where 1.3.275's own words exist (validusage.json) I used those.
+- Cross-references checked in /tmp/bundle/lessons/{22,78,82,84,86,88}/lesson.md.
+- measure87.cpp rebuilt with a SIGSEGV backtrace handler in the forked child (scratch copy /tmp/work-0/rev87/m87bt.cpp) to find where "signal 11" happens.
+- 10 mutation experiments of my own, one at a time, at -O0, compiled against refimpl.cpp with TestMain, TestCraft and Test87 the way renders/mutations.py does (runner /tmp/work-0/mut/mut.py). Results quoted below.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 86a and ... 87a: both "ok, broken: not passing; fixed: PASS"; broken.txt unchanged by the rerun (diffed against a copy taken first).
+- Figures rendered from the built page with playwright/chromium and looked at (route, capture, strips, fit, resume).
+
+Findings
+
+1. E  lesson.md:127-128 (Step 6, "A pipeline that captures nothing").
+   The page quotes 04128 as "the last vertex processing stage ... must have been declared with the Xfb execution mode".
+   Evidence: validusage.json 1.3.275, VUID-vkCmdBeginTransformFeedbackEXT-None-04128: "The last pre-rasterization shader
+   stage of the bound graphics pipeline must have been declared with the Xfb execution mode"; renders/words.out has the
+   same words. "vertex processing stage" is in neither.
+   Fix: quote it as words.out has it: "The last pre-rasterization shader stage of the bound graphics pipeline must have
+   been declared with the Xfb execution mode".
+
+2. E  lesson.md:123-124 (Step 6, "The order").
+   "Begun outside one, the layer reported it, and then the process was killed by signal 11: the driver did not survive
+   it." The crash is not in the driver. I rebuilt measure87.cpp with a backtrace handler in the child; the crashing frames
+   are in /lib/x86_64-linux-gnu/libVkLayer_khronos_validation.so (+0x1446add, +0x172ee73), called from measure87.cpp:889,
+   gpu.end(...): the layer crashed while recording vkCmdEndTransformFeedbackEXT after the begin it had just reported.
+   Nothing was submitted, so lavapipe never ran the commands.
+   Fix: "Begun outside one, the layer reported it, and then the process was killed by signal 11, inside the validation
+   layer as it recorded the end: past an error, not even the layer's own state can be trusted." (And if the house rule
+   wants evidence for it, keep the backtrace line in a renders/ note.)
+
+3. E  lesson.md:37 (Step 1): "an output marked `layout(xfb_buffer = 0, xfb_offset = 0)`, with `xfb_stride` on the block".
+   There is no block. Every capture shader in the course (measure87.cpp:288-297, Test87Spirv.hpp capture.vert) declares
+   `layout(xfb_buffer = 0, xfb_stride = 16) out;`, a default for the buffer, and puts xfb_offset on a plain `out vec4`.
+   Fix: "with the buffer's stride declared once, `layout(xfb_buffer = 0, xfb_stride = 16) out;`". See also G13: show the
+   shader.
+
+4. E  /tmp/bundle/lessons/86/lesson.md:212 (and the built lessons/86-hierarchical-depth-and-occlusion.html).
+   Lesson 86's "Where this shows up next" still says "Lesson 88 is the GPU scene representation", while its Next button
+   now goes to 87, this new lesson. A learner finishing 86 is told the next lesson is 88.
+   Fix: "Lesson 87 is transform feedback." (Same kind of staleness on Lesson 99 is reported in REVIEW1 of 100.)
+
+5. G  Tests vs header: plausible mistakes that pass every test. Each was compiled against the reference with the three
+   test objects, one at a time, -O0; every one gives "14 of 14 passing" (10 lesson tests + 4 craft):
+   a. CapturedBytes with the count times vertices-per-primitive in 32 bits, widened after:
+      `VkDeviceSize(PrimitiveCount(...) * CapturedVerticesPerPrimitive(...)) * stride`  MISSED. The only 64-bit test
+      (Test87:269) uses POINT_LIST, where the factor is 1; a strip of 0xFFFFFFFF vertices (0xFFFFFFFD triangles x 3) wraps.
+   b. DrawByteCount ignoring both offsets: `drawByteCount_(cmd, 1, 0, counter, 0, 0, vertexStride)`  MISSED (the test
+      only ever passes 0, 0).
+   c. Begin ignoring resumeOffset (`pCounterBufferOffsets = nullptr`)  MISSED.
+   d. End ignoring counterOffset (`nullptr`)  MISSED.
+   e. Bind ignoring binding and offset (always binding 0, offset 0)  MISSED.
+   f. BeginQuery passing stream as the flags and 0 as the index  MISSED (stream is always 0).
+   g. geometryStreams read from the transformFeedback feature  MISSED (the GPU has both).
+   (h. "barrier: no HOST" was CAUGHT, by the layer: HOST_READ without the HOST stage.)
+   The page's "24 of 28 caught" is true of renders/mutations.out; it is not "the tests check the contract".
+   Fix: in "A capture's bytes in 64 bits" add `CHECK(CapturedBytes(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, 0xFFFFFFFFu, 16u)
+   == 0xFFFFFFFDull * 3u * 16u)`. In "resumed": bind at a non-zero offset (e.g. 16) and/or a binding other than 0 for the
+   draw, write the counter at counterOffset 4 of a 16-byte counter buffer, resume from it, and draw by byte count with
+   counterOffset 4 and bytesBefore 16 (expect 8 vertices, 101..108). A test for geometryStreams needs a GPU without it, so
+   name it among the "cannot be seen here" ones instead. Add the new mutations to mutations.py so the count stays honest.
+
+6. G  lesson.md:189-190 (Step 10, What you write, PrimitivesThatFit) vs answer TransformFeedback.cpp:72 and
+   TransformFeedback.hpp:59-61.
+   The answer clamps: `return fit > 0xFFFFFFFFu ? 0xFFFFFFFFu : uint32_t(fit);`. "What you write" says only "room divided
+   by it, rounded down", the header does not mention a clamp, and no test checks it ("fit: no clamp, truncated" MISSED
+   in my run). A learner following the page writes `uint32_t(room / primitiveBytes)`, which for room = 2^40, points,
+   stride 1 returns 0, and still sees "Compare with mine" differ from what they were told.
+   Fix: add "clamped to the largest uint32_t, since room is 64 bits and the answer 32" to item 3, a why row for it, the
+   same words in the header, and a test, e.g. `PrimitivesThatFit(POINT_LIST, 1ull << 40, 1u) == 0xFFFFFFFFu`.
+
+7. G  lesson.md:125-126 (Step 6, "What the layer did not report").
+   "a rendering ended while capturing ... Neither is a reason to do it; it is only what this layer checked." The
+   specification forbids the first outright: VUID-vkCmdEndRendering-None-06781, "This command must not be recorded when
+   transform feedback is active" (validusage.json 1.3.275). The page gives the learner no rule, only the layer's silence.
+   Fix: "a rendering ended while capturing, which the specification forbids (VUID-vkCmdEndRendering-None-06781) and the
+   layer did not report; and a capture with no buffer bound." Keep the engine policy of writing VUIDs only where seen if
+   you wish, but the page can name the rule.
+
+8. G  lesson.md:254-258, 263 (Step 13) and TransformFeedback.hpp:116-122.
+   The page says the draw by byte count reads its counter at DRAW_INDIRECT "as an indirect draw reads its commands", which
+   is VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT, but the barrier's destination access has no INDIRECT_COMMAND_READ; it has
+   TRANSFORM_FEEDBACK_COUNTER_READ_BIT_EXT, which vk.xml (syncaccess, line 26326) allows at DRAW_INDIRECT and
+   TRANSFORM_FEEDBACK. The page never says which access the draw's read is, so a learner cannot tell whether DRAW_INDIRECT
+   + COUNTER_READ covers it. I could not find a sentence in the spec text available here that names the access for
+   vkCmdDrawIndirectByteCountEXT; the layer is no help (Step 4: it did not see a missing barrier at all).
+   Fix: say which access covers the draw's read and where that is written (the synchronization chapter's access table),
+   or add VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT to the destination as well and say why; and change "as an indirect draw
+   reads its commands" so it does not point at the access the barrier leaves out. If it cannot be settled here, say so.
+
+9. G  lesson.md:92-95 and 262: the barrier quote stops at "...vkCmdBeginTransformFeedbackEXT". The specification's
+   sentence continues: "with VK_PIPELINE_STAGE_TRANSFORM_FEEDBACK_BIT_EXT as the source and destination stages,
+   VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_WRITE_BIT_EXT as the source access and VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_READ_BIT_EXT
+   as the destination access" (docs.vulkan.org vertexpostproc, current text). That is exactly the "why" Step 13 needs for
+   its source access and its TRANSFORM_FEEDBACK destination.
+   Fix: quote the rest of the sentence in Step 4 or in Step 13's first why row.
+
+10. G lesson.md:36-41 (Step 1) / whole lesson: the learner never sees a capture shader. Step 1 describes the layout
+   qualifiers in one sentence; the GLSL exists, compiled, in Test87Spirv.hpp (capture.vert, relay.vert) and measure87.cpp.
+   For a learner meeting xfb_* for the first time, eleven lines of shader are the clearest picture there is.
+   Fix: show capture.vert from Test87Spirv.hpp's comment (it is the test's own shader, so it is "compiled and run").
+
+11. G lesson.md:61-63 (Step 2, "The order"): "The specification lets a GPU start each triangle at any of its vertices,
+   'but all subsequent vertices ... in a consistent winding order'". The sentence in the spec opens "When the
+   transformFeedbackPreservesProvokingVertex feature is not enabled, implementations may write out any vertex within the
+   primitive first, ..."; with that feature (VK_EXT_provoking_vertex, which Lesson 22 Step 4 says the course's GPU
+   supports) the order is fixed. The page states the freedom without its condition.
+   Fix: add "unless the transformFeedbackPreservesProvokingVertex feature of VK_EXT_provoking_vertex is enabled, which the
+   engine does not do".
+
+12. G Test87TransformFeedback.cpp:335-364 only checks a strip on the GPU. The fan's order (shared vertex last, Step 2) and
+   instances (Step 2's last bullet) are stated on the page but tested nowhere; CapturedBytes for instanced draws is not
+   in the API at all. Not wrong, but say "measured, not tested" or add a fan to the GPU test (SameTriangles already takes
+   any topology).
+
+13. S lesson.md:64 and make.out:33: "captured, in order: 0 1 2 0/1 1/1 2/1". The "index/instance" notation is explained
+   only in a measure87.cpp comment (line 560-561). A learner reads "0/1" as a fraction.
+   Fix: one clause in the bullet: "written as vertex/instance when the instance is not 0".
+
+14. S lesson.md:211-215 (Step 11 What you write): "The offset not below the size" and "with the offset past the size"
+   both mean the buffer's size, while the function also has a parameter called `size`. The second phrase is the one the
+   answer writes as `offset > bufferSize`.
+   Fix: "not below `bufferSize`" and "with `offset > bufferSize`".
+
+15. S TransformFeedback.hpp:68-71 says "Each problem ends with the VUID the layer gives it"; for binding 4 the layer gave
+   two (02356 and 02357, make.out:105-107) and the engine reports one. Fine as a choice; say it: "02356 (the layer adds
+   02357 for the count; with one binding it is the same rule)".
+
+16. S TransformFeedback.hpp:63-66: "as the specification gives it: `floor(max(0, counterValue - counterOffset) /
+   vertexStride)`" moves the floor's bracket; the spec (and lesson.md:98) is `floor(max(0, (... - counterOffset)) /
+   vertexStride)`. Same value for integers; but "as the specification gives it" should be the spec's form.
+
+17. S lesson.md:229-230 (Step 12): "`...BeginTransform...`, `...EndTransform...`" is the only place a learner is given
+   the names of two of the six commands to load by string. Write them out: `vkCmdBeginTransformFeedbackEXT`,
+   `vkCmdEndTransformFeedbackEXT`.
+
+18. S lesson.md:254-258 (Step 13 What you write) abbreviates inconsistently: `TRANSFORM_FEEDBACK_BIT_EXT` keeps _BIT,
+   `VERTEX_ATTRIBUTE_INPUT`, `DRAW_INDIRECT`, `HOST`, `VERTEX_ATTRIBUTE_READ`, `HOST_READ` drop it, and none says
+   VK_PIPELINE_STAGE_2_ / VK_ACCESS_2_. None of the short forms is a Vulkan name. Either spell them out or say once "each
+   is VK_PIPELINE_STAGE_2_..._BIT / VK_ACCESS_2_..._BIT".
+
+19. S lesson.md:243 (Step 12 why, "the indexed queries"): "the query is per stream; stream 0 is the vertex shader's" does
+   not say why the indexed command and not vkCmdBeginQuery, which also works for stream 0. Say: "vkCmdBeginQuery is stream
+   0 only; the indexed form takes any stream, so one function serves a geometry shader's streams too".
+
+20. S lesson.md:110-111 (Step 5): "a pipeline that only captures needs no fragment shader and no attachment" is shown by
+   Step 2's setup (MakePipeline with no fragment shader, BeginRendering(cb, false): no attachment, layer silent), not by
+   Step 5's two cases (both had the colour attachment). Point at Step 2.
+
+21. S diagrams.py:74-75 (fit): "triangle 1 (0 to 2) and triangle 2 (3 to 5) ... triangle 3" counts triangles from 1 while
+   the vertices beside them, and Lesson 22's triangles everywhere else on the page ("the strip's second triangle 1 3 2"),
+   count from 0. Use "the first triangle (vertices 0 to 2), the second (3 to 5); the third". Docstrings: fit() cites
+   "make.out 38-44" (the lines are 36-42); resume() says "Steps 4 and 12" (it is shown in Steps 4 and 13).
+
+22. S lesson.md:297-301 and the other renders/ citations: the page sends the learner to renders/mutations.py,
+   renders/mutations.out, renders/measure87.cpp; the course tree has no lessons/renders/ yet (tools/ship_renders.py
+   ships them), and mutations.py reads /tmp/bundle/engine_reference. Not specific to 87; make sure the ship step runs
+   before the zip, and that the shipped mutations.py says it needs the maintainers' reference.
+
+Checked and right (no action): the 13 VUIDs and what each make.out line says; Step 2-5 numbers (6/6/9/9/6/3, 96 bytes,
+query 2 and 3, counter 96/144/48, 9/8/7/0/9 vertices, 1024/0 pixels); the formula as quoted (spec refpage, with
+*counterBufferPtr written "counter"); the extension's two "At work" sentences (VK_EXT_transform_feedback refpage); Lesson 22
+PrimitiveCount/PrimitiveVertices orders; Lesson 78 Step 7; Lesson 82 (DRAW_INDIRECT); Lesson 84 Steps 4, 7, 8, 9;
+"10 tests", "five need a GPU, the last three transform feedback, queries and draw"; "28 changes, 24 caught, 4 missed" and
+the four named; sim step counts 1/4/6/7/10; fixit 86a and 87a pages against their programs' output.

@@ -1,0 +1,85 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 134 — Path tracer scaffolding. The left half of the image is the furnace: the camera inside a
+// box whose every wall emits E and reflects the albedo, so every pixel must equal FurnaceRadiance.
+// The right half is the same box lit by a panel under its ceiling: a first noisy image.
+// The bounce loop is the engine's PathRadiance, in GLSL; the camera ray is its CameraRay.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(push_constant) uniform PC { uint maxBounces; uint samples; } pc;
+
+// The box spans [-1, 1] on every axis: 12 triangles, primitive p on face p / 2 —
+// floor, ceiling, left, right, back, front. Instance 1 is the light panel (mask 2).
+const vec3 kFaceNormal[6] = vec3[](vec3(0, 1, 0), vec3(0, -1, 0), vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+
+// ---- random numbers: a hash of pixel, sample and step (Lesson 139 builds better ones) ----
+uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
+float Random(inout uint state) { state = Hash(state); return float(state >> 8) * (1.0 / 16777216.0); }
+
+// ---- Lesson 129's OffsetRayOrigin: the next ray starts off the surface, tmin 0 ----
+vec3 OffsetRayOrigin(vec3 p, vec3 n) {
+  ivec3 of = ivec3(256.0 * n);
+  vec3 pi = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y, p.z < 0.0 ? -of.z : of.z));
+  return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : pi.x,
+              abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : pi.y,
+              abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : pi.z);
+}
+
+// ---- a direction around n, more of them near n: the cosine-weighted choice (why: Lesson 137) ----
+vec3 CosineDirection(vec3 n, inout uint state) {
+  const float r1 = Random(state), r2 = Random(state), phi = 6.28318530718 * r1, s = sqrt(r2);
+  const vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0)));
+  return normalize(t * (cos(phi) * s) + cross(n, t) * (sin(phi) * s) + n * sqrt(1.0 - r2));
+}
+
+// ---- the engine's CameraRay ----
+vec3 CameraDirection(vec3 forward, vec3 up, float fovDegrees, vec2 pixel, vec2 size, vec2 jitter) {
+  const vec3 right = normalize(cross(forward, up)), trueUp = cross(right, forward);
+  const float t = tan(radians(fovDegrees) * 0.5);
+  const float u = (2.0 * (pixel.x + jitter.x) / size.x - 1.0) * t * size.x / size.y;
+  const float v = (1.0 - 2.0 * (pixel.y + jitter.y) / size.y) * t;
+  return normalize(forward + u * right + v * trueUp);
+}
+
+struct Surface { vec3 emission; vec3 albedo; vec3 normal; };
+
+Surface Material(bool furnace, uint instance, uint primitive) {
+  if (furnace) return Surface(vec3(0.2), vec3(0.8, 0.5, 0.2), kFaceNormal[primitive / 2u]);
+  if (instance == 1u) return Surface(vec3(6.0), vec3(0.0), vec3(0, -1, 0));          // the light panel
+  const uint face = primitive / 2u;
+  const vec3 albedo = face == 2u ? vec3(0.75, 0.15, 0.12) : face == 3u ? vec3(0.15, 0.6, 0.2) : vec3(0.75);
+  return Surface(vec3(0.0), albedo, kFaceNormal[face]);
+}
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const bool furnace = px.x < size.x / 2;                     // left half: the furnace
+  const vec2 half_ = vec2(size.x / 2, size.y), local = vec2(px.x % (size.x / 2), px.y);
+  const vec3 eye = furnace ? vec3(0.0) : vec3(0.0, 0.0, 0.95);
+  const uint mask = furnace ? 0x01u : 0xFFu;                  // the furnace does not see the light panel
+  vec3 sum = vec3(0.0);
+  for (uint s = 0u; s < pc.samples; ++s) {
+    // Never 0: Hash(0) is 0, and a state of 0 stays 0 forever - pixel (0, 0) drew 0 every time. The constant keeps it off.
+    uint state = Hash(uint(px.x) * 9781u ^ uint(px.y) * 6271u ^ 0x9E3779B9u ^ s * 26699u);
+    vec3 origin = eye;
+    const vec3 forward = furnace ? vec3(0, 0, -1) : normalize(vec3(0.0, 0.15, -1.0));   // the box: tilted up, to see its light
+    vec3 dir = CameraDirection(forward, vec3(0, 1, 0), 70.0, local, half_, vec2(Random(state), Random(state)));
+    vec3 radiance = vec3(0.0), throughput = vec3(1.0);
+    for (uint bounce = 0u; bounce <= pc.maxBounces; ++bounce) {       // the engine's PathRadiance
+      rayQueryEXT q;
+      rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, mask, origin, 0.0, dir, 100.0);
+      while (rayQueryProceedEXT(q)) {}
+      if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) break;   // the sky is black
+      const Surface hit = Material(furnace, uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)),
+                                   uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true)));
+      radiance += throughput * hit.emission;
+      throughput *= hit.albedo;
+      origin = OffsetRayOrigin(origin + dir * rayQueryGetIntersectionTEXT(q, true), hit.normal);
+      dir = CosineDirection(hit.normal, state);
+    }
+    sum += radiance;
+  }
+  imageStore(frame, px, vec4(clamp(sum / float(pc.samples), 0.0, 1.0), 1.0));
+}

@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 1 · Chapter 3 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">Questions answered with a number</a>
+<a href="#sec2">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 1 · Chapter 3 review</span></div>
+<div class="eyebrow">Part 1 · Chapter 3 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 3 review — The execution model</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The six fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">Questions answered with a number</a>: The questions answered with a number from its shader lessons. Type your answer and press Check before you hold for a hint.</li><li><a href="#sec2">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/11-memory-allocator.html#fixit-09a">11. Engine: The memory allocator</a>.</p>
+<div id="fixit-09a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 09a: The light comes from the wrong side</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's Blinn-Phong shader for a red ball. The light is at (3, 4, 2): above the ball, to the right, and in front
+of it, on the camera's side. In the picture it draws (FixIt saves it, and prints where) the ball is lit from the lower left instead, white highlight and all, and
+its upper right, the side facing the light, is dark. The fixit's spec checks three points. Find out why, and fix the
+shader.</p><pre><code>Fixit 09a - The light comes from the wrong side
+
+[1/2] checking ball.frag with shadertool
+
+
+Lesson 09 · The light comes from the wrong side
+
+<span class="failed">  FAILED   The highlight is on the upper right, towards the light</span>
+           pixel (152, 109) is rgb(20, 8, 8), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             With the light up and to the right, and the camera in front, the
+             halfway vector lines up with the normal on the upper right of the
+             ball: the white spot belongs there.
+
+<span class="failed">  FAILED   The upper side, facing the light, is lit</span>
+           pixel (147, 77) is rgb(20, 8, 8), expected rgb(210, 80, 80) within
+           12
+
+           Why this matters
+             This point faces the light: the cosine to the light is high, so
+             the material shows at about full strength.
+
+<span class="failed">  FAILED   The lower left, facing away, gets only the ambient light</span>
+           pixel (100, 174) is rgb(213, 156, 156), expected rgb(20, 8, 8)
+           within 8
+
+           Why this matters
+             This point faces away from the light, so only the ambient tenth of
+             the material reaches it.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\09a-lit-from-the-wrong-side\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 09a</code>. The code is in <code>fixit/09a-lit-from-the-wrong-side</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Every term here depends on one direction. Which way does <code>toLight</code> point: from the surface towards the light, or from
+the light towards the surface? Lesson 09, Step 7 says which it must be.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A direction from here to there is "there minus here". <code>v_world - pc.u_light.xyz</code> is "here minus there": it points from
+the light to the surface, exactly opposite to the direction to the light. Every <code>dot(n, toLight)</code> changes sign, so the
+side facing the light gets the ambient only and the side facing away is lit, and the halfway vector, built from it,
+puts the highlight on the wrong side too.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Subtract the other way round:</p>
+<pre><code>vec3 toLight = normalize(pc.u_light.xyz - v_world);   // from the point, towards the light
+</code></pre>
+<p>One line fixes all three checks, because the diffuse term and the highlight both read <code>toLight</code>. <code>toEye</code> was right
+all along: <code>pc.u_camera.xyz - v_world</code> is "there minus here".</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/12-simt-execution.html#fixit-10a">12. SIMT execution</a>.</p>
+<div id="fixit-10a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 10a: With staging off, nothing is uploaded</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The tools team checks every call with their own macro, <code>CHECK</code> in <code>Check.hpp</code>: a negative status returns from the
+function at once. <code>Upload</code> uses it on both sides of an <code>if</code>, and once more after it, to mark the data resident. With
+staging on, the program uploads twice, through the staging buffer and then by writing mapped memory as well; with
+staging off, it uploads nothing at all. (The three upload functions only record their names in a string, so nothing
+here depends on what staging is; Lesson 15 teaches it.) A third run makes the staging copy fail, and that one is
+right: <code>Upload</code> returns -1 and stops. <code>main.cpp</code> runs all three and says what it expected. Find out why the first two
+go wrong, and fix <code>Check.hpp</code>, not <code>main.cpp</code>: the macro is used all over their code, and every use of it has the
+same problem. Keep the third run passing: a macro that no longer returns on a failure is not a fix.</p><pre><code>Fixit 10a - With staging off, nothing is uploaded
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+staging on               returned  0, ran: staging mapped resident  expected  0, staging resident 
+staging off              returned  0, ran: resident                 expected  0, mapped resident 
+staging on, copy fails   returned -1, ran: staging                  expected -1, staging 
+FAIL: each upload must run the one way it was asked for, and stop at a failure
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 10a</code>. The code is in <code>fixit/10a-staging-off-uploads-nothing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>A macro is pasted in as text before the compiler reads anything. Write <code>Upload</code> out by hand with both <code>CHECK</code>s
+replaced by what they expand to, then read the <code>if</code>s and the <code>else</code> again. Lesson 10, Step 6 says what the engine's
+macros are wrapped in, and why.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Expanded, <code>Upload</code> reads <code>if (useStaging) if (const int status_ = (CopyThroughStaging()); status_ &lt; 0) return status_;
+else if (...WriteMapped()...) ...</code>. An <code>else</code> belongs to the nearest <code>if</code> without one, so it is the macro's own <code>if</code>
+that gets the <code>else</code>: when staging succeeds, <code>WriteMapped</code> runs too, and when <code>useStaging</code> is false, the outer <code>if</code>
+has no <code>else</code> left and neither upload runs. <code>FixIt.bat</code> compiles with MSVC 19.51 at <code>/W3</code>, which gives no warning
+about it: the build's log, <code>build\fixit.log</code> in the fixit's folder, names only the files it compiled.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Make the macro one statement, as <code>FRG_CHECK</code> is:</p>
+<pre><code>#define CHECK(call)                                  \
+    do {                                             \
+        if (const int status_ = (call); status_ &lt; 0) \
+            return status_;                          \
+    } while (false)
+</code></pre>
+<p><code>do { ... } while (false)</code> runs its body exactly once, and it is a single statement that needs the <code>;</code> written after
+<code>CHECK(...)</code>, so the caller's <code>else</code> can only belong to the caller's <code>if</code>. Braces alone, <code>{ if (...) return ...; }</code>,
+are not enough: the <code>;</code> after <code>CHECK(...)</code> would then end the outer <code>if</code>, and the <code>else</code> after it would not compile.
+Changing <code>main.cpp</code> to add braces round each <code>CHECK</code> would fix this one function and leave every other use as it was.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/13-occupancy-and-registers.html#fixit-11a">13. Occupancy and registers</a>.</p>
+<div id="fixit-11a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 11a: Fine for two hours, then a 4 MiB texture does not fit</strong><span class="fixit-who">a colleague's code</span></div>
+<p><code>TextureHeap.hpp</code> is a colleague's sub-allocator from an old texture streamer, 41 lines. <code>main.cpp</code> plays a long
+session, compressed: 20,000 tiles of 256 KiB to 1 MiB stream into a 64 MiB heap, the oldest is evicted whenever one
+does not fit, the level ends and every tile is freed, and then the next level asks for one 4 MiB texture. It does not
+fit, though the whole heap is free. Find out why, and fix <code>TextureHeap.hpp</code>.</p><pre><code>Fixit 11a - Fine for two hours, then a 4 MiB texture does not fit
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+level over: TotalFree 64 MiB, LargestFree 1024 KiB, 103 free ranges
+next level, Allocate(4 MiB): no range fits
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 11a</code>. The code is in <code>fixit/11a-texture-heap</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>All 64 MiB is free, in 103 pieces. Look at what <code>Free</code> does with a range that touches the one before it or the one
+after it. Lesson 11, Step 4 is about exactly this.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>TotalFree</code> counts bytes; <code>LargestFree</code> is what one allocation can actually use. The heap is fragmented, and it did
+that to itself: every range given back stays a range of its own, even when it ends exactly where the next free range
+begins. Nothing in <code>Free</code> ever joins two ranges.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Merge the range with its neighbours as it goes back in, as <code>FreeList::Give</code> does (Lesson 11, Step 11): the one after
+first, then the one before.</p>
+<pre><code>void Free(uint64_t offset, uint64_t size)
+{
+    size_t i = 0;
+    while (i &lt; free_.size() &amp;&amp; free_[i].offset &lt; offset) ++i;
+    free_.insert(free_.begin() + i, Range{offset, size});
+    if (i + 1 &lt; free_.size() &amp;&amp; free_[i].offset + free_[i].size == free_[i + 1].offset) {     // touches the next: merge
+        free_[i].size += free_[i + 1].size;
+        free_.erase(free_.begin() + i + 1);
+    }
+    if (i &gt; 0 &amp;&amp; free_[i - 1].offset + free_[i - 1].size == free_[i].offset) {                 // touches the previous: merge
+        free_[i - 1].size += free_[i].size;
+        free_.erase(free_.begin() + i);
+    }
+}
+</code></pre>
+<p>Fixed, the same session ends with <code>TotalFree 64 MiB, LargestFree 65536 KiB, 1 free ranges</code>, the 4 MiB texture fits,
+and it prints PASS. Merging with one neighbour only is not enough, measured on this same session: with the range after
+only, 77 free ranges are left and the texture still does not fit; with the range before only, 3 are left, and the
+check, one range when everything is free, still fails.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/14-shader-optimization.html#fixit-12a">14. Shader optimisation</a>.</p>
+<div id="fixit-12a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 12a: The sign is back to front</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's shader for a two-colour sign: warm on the left of 0.4 of the width, cool from there on. It used to be an
+<code>if</code>; they rewrote it with <code>mix</code> and <code>step</code> so that it has no branch, as Lesson 12 suggests for two cheap sides. Now
+the sign is back to front: cool on the left, warm on the right. The fixit's spec checks four pixels and that there is
+still no branch. Find out why, and fix the shader without bringing the <code>if</code> back.</p><pre><code>Fixit 12a - The sign is back to front
+
+[1/2] checking sign.frag with shadertool
+
+
+Lesson 12 · The sign is back to front
+
+<span class="failed">  FAILED   The left of the sign is warm</span>
+           pixel (40, 100) is rgb(51, 115, 230), expected rgb(242, 140, 51)
+           within 6
+
+           Why this matters
+             The sign is warm, rgb(242, 140, 51), on the left of 0.4 of the
+             width.
+
+<span class="failed">  FAILED   The right of the sign is cool</span>
+           pixel (280, 100) is rgb(242, 140, 51), expected rgb(51, 115, 230)
+           within 6
+
+           Why this matters
+             From 0.4 of the width on, the sign is cool, rgb(51, 115, 230).
+
+<span class="failed">  FAILED   Just left of the edge is still warm</span>
+           pixel (127, 100) is rgb(51, 115, 230), expected rgb(242, 140, 51)
+           within 6
+
+           Why this matters
+             Pixel 127's centre is at 0.398 of the 320-pixel width, just left
+             of 0.4.
+
+<span class="failed">  FAILED   Just right of the edge is cool</span>
+           pixel (128, 100) is rgb(242, 140, 51), expected rgb(51, 115, 230)
+           within 6
+
+           Why this matters
+             Pixel 128's centre is at 0.402 of the width, just right of 0.4:
+             the edge has not moved.
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\12a-the-sign-is-back-to-front\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 12a</code>. The code is in <code>fixit/12a-the-sign-is-back-to-front</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>The <code>if</code> it replaced is in the comment: warm where <code>x &lt; 0.4</code>. Work out what <code>step(x, 0.4)</code> gives at <code>x = 0.1</code> and at
+<code>x = 0.9</code>, then what <code>mix(warm, cool, t)</code> gives for each. Lesson 12, Step 7 says which argument of <code>step</code> is which.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>step(edge, value)</code> is 0 where <code>value</code> is below <code>edge</code>, and 1 from there on: the edge comes first. <code>step(x, 0.4)</code> has
+them the other way round, so it treats <code>x</code> as the edge and 0.4 as the value: it is 1 where <code>0.4 &gt;= x</code>, on the left,
+and <code>mix</code> gives its second colour, <code>cool</code>, there.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Put the edge first:</p>
+<pre><code>vec3 colour = mix(warm, cool, step(0.4, x));
+</code></pre>
+<p><code>step(0.4, x)</code> is 0 left of 0.4 and 1 from there on, so <code>mix</code> gives <code>warm</code> on the left and <code>cool</code> on the right, with
+no branch. Swapping the colours instead, <code>mix(cool, warm, step(x, 0.4))</code>, also draws the sign the right way round
+(the two differ only at exactly <code>x = 0.4</code>, where no pixel's centre falls here); putting the edge first fixes the
+reason rather than the symptom.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/15-buffers-and-staging.html#fixit-11b">15. Engine: Buffers and staging</a>.</p>
+<div id="fixit-11b"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Test</span><strong>Fixit 11b: All their tests pass</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's free list, <code>QuickFreeList</code> in <code>theirs/QuickFreeList.hpp</code>, has the same interface as your <code>FRG::GpuMemory::FreeList</code>
+from Lesson 11, and all four of their tests pass. Under load it still hands out memory past the end of a block, now
+and then, and two textures end up sharing bytes.</p>
+<p>It builds on your Lesson 11, so FixIt runs it only once <code>TestEngine 11</code> has passed. Do not fix their class. Write <strong>one
+test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>QuickFreeList</code> and pass on your <code>FRG::GpuMemory::FreeList</code>.
+FixIt builds the tests twice, once against each, and passes when yours tells them apart. As shipped, <code>MyTest.cpp</code>
+checks nothing, so it passes on both:</p><pre><code>Fixit 11b - All their tests pass
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass a new list has the whole block free
+  pass a range is taken from the front, aligned
+  pass a request larger than the block is refused
+  pass ranges given back merge with their neighbours
+on yours:
+  pass my test
+  pass a new list has the whole block free
+  pass a range is taken from the front, aligned
+  pass a request larger than the block is refused
+  pass ranges given back merge with their neighbours
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your free list is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 11b</code>. The code is in <code>fixit/11b-their-tests-pass</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Read their <code>Take</code> in the order it runs, and compare it with Lesson 11, Step 10's: which does it do first, decide
+whether a range fits, or round the range's start up to the alignment? Then find a range that fits one way and not the
+other.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>They check <code>r.size &lt; size</code> before aligning. A free range that starts at an unaligned offset loses bytes when its start
+is rounded up, so a request can fit the range's size and still not fit once aligned: their <code>Take</code> returns it anyway,
+running past the end. Make a free range that starts unaligned by taking a few bytes first, then ask for a size that
+fits its length but not what is left after aligning.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;a range that fits only before alignment is refused&quot;)
+{
+    FreeList list(512);
+    CHECK(list.Take(100, 1) == 0u);          // the free range is now [100, 512): 412 bytes, starting unaligned
+    CHECK(list.Take(256, 256) == 256u);      // aligned to 256: [256, 512) still fits
+    FreeList other(512);
+    CHECK(other.Take(100, 1) == 0u);
+    CHECK(!other.Take(300, 256));            // aligned to 256 it would end at 556, past the block
+}
+</code></pre>
+<p>After <code>Take(100, 1)</code>, the free range is [100, 512), 412 bytes. A request of 300 bytes aligned to 256 fits those 412
+bytes, so their size check lets it through; aligned, it starts at 256 and ends at 556, past the block's 512. Their
+<code>Take</code> returns 256, and the last <code>CHECK</code> fails. Yours aligns first (Lesson 11, Step 10): from 256 only 256 bytes are
+left, too few, and it refuses. The <code>Take(256, 256)</code> in the same test is there so a free list that refuses too much
+fails as well: aligned, those 256 bytes do fit.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/16-mapped-memory-coherent-or-not.html#fixit-01d">16. Engine: Mapped memory: coherent or not</a>.</p>
+<div id="fixit-01d"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 01d: The loader waits on the fence</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's start-up loader, <code>UploadMesh</code> in <code>MeshUpload.hpp</code>, uploads a mesh through a staging buffer and returns a
+fence. Their comment says the caller waits on that fence before drawing, "so the upload is always finished in time".
+<code>main.cpp</code> uploads 32 MiB and checks one rule before it waits: the staging buffer the
+copy reads must still exist until the fence says the copy has run. It counts the allocator's live allocations to see.
+It builds on your Lesson 15, so FixIt runs it only once <code>TestEngine 15</code> has passed. Fix <code>MeshUpload.hpp</code>; leave
+<code>main.cpp</code> and <code>UploadCheck.hpp</code> as they are.</p><pre><code>Fixit 01d - The loader waits on the fence
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+16:01:26.345  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5574
+16:01:26.347  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5876
+16:01:26.373  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5853
+16:01:26.373  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5916
+16:01:26.429  ERROR    Validation        vkDestroyBuffer(): can't be called on VkBuffer 0x50000000005[staging] that is currently in use by VkCommandBuffer 0x24c7fd4e120  Reference.cpp:5483
+                                         The Vulkan spec states: All submitted commands that refer to buffer, either directly or via a VkBufferView, must have completed execution (https://docs.vulkan.org/spec/latest/chapters/resources.html#VUID-vkDestroyBuffer-buffer-00922)
+live allocations: 1 before the upload, 1 after it returned; the copy has run
+ERROR: the validation layer reported errors
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>This run is on lavapipe, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, with the SDK 1.4.357 validation layer. The copy had
+already run by the time <code>main.cpp</code> asked, so its own check could not see the mistake; the count, 1 before and 1 after,
+still shows that the staging buffer's memory went back. The validation layer caught the mistake at the moment it happened:
+<code>vkDestroyBuffer</code> on a buffer still in use by a command buffer (<code>VUID-vkDestroyBuffer-buffer-00922</code>). FRG's own
+messenger returns <code>VK_FALSE</code>, so the layer only reports: the buffer is destroyed all the same. On a slower device the
+copy may still be running when <code>main.cpp</code> asks, and then its own line says so too; no other device was run here.</p><p>Run it from the course folder: <code>FixIt.bat 01d</code>. The code is in <code>fixit/01d-the-loader-waits</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 15, Step 6 says how long a staging buffer must live, and why <code>StageUpload</code> returns it instead of destroying it.
+In <code>UploadMesh</code>, find the line where <code>staging</code> is destroyed. Nothing in the file says "destroy": look for where its
+scope ends.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>staging</code> is a local <code>FRG::Resources::Buffer</code>, so its destructor runs at <code>return done;</code>, and it gives its memory back to the
+allocator there: the count after the call is the same as before. Nothing guarantees that the copy has run at that moment:
+the fence has not been waited on, so the GPU may not have read those bytes yet. Waiting on the fence afterwards does not help, because the buffer was gone
+before the wait began. <code>UploadMesh</code> has to hand the staging buffer to its caller with the fence, so the caller can keep
+it until the wait. <code>UploadCheck.hpp</code> says what it accepts: a <code>FRG::Sync::Fence</code>, or a struct with a member named <code>fence</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Return both, in one struct:</p>
+<pre><code>struct PendingUpload final
+{
+    FRG::Sync::Fence  fence;      // signalled when the copy has run
+    FRG::Resources::Buffer staging;    // the copy reads it until then
+};
+
+inline FRG::Core::Result&lt;PendingUpload&gt; UploadMesh(const FRG::Devices::Device&amp; device, FRG::GpuMemory::MemoryAllocator&amp; allocator, FRG::Commands::CommandPool&amp; pool,
+                                             FRG::Resources::Buffer&amp; destination, std::span&lt;const std::byte&gt; bytes)
+{
+    // ... the body as it was, up to the submit ...
+    return PendingUpload{std::move(done), std::move(staging)};
+}
+</code></pre>
+<p>Now the live count goes from 1 before the call (the mesh) to 2 after it (the mesh and the staging buffer), as the fixed
+run prints, and the staging buffer lives as
+long as the caller keeps the <code>PendingUpload</code>: past the wait, as <code>main.cpp</code> does. Both members are moved, because a
+<code>FRG::Resources::Buffer</code> and a <code>FRG::Sync::Fence</code> own Vulkan objects and cannot be copied. The command buffer from <code>AllocatePrimary</code> is
+not freed here either; the pool frees it when the pool is destroyed, so it is not part of this bug.</p>
+<p>A fix that works but misses the point: waiting on the fence inside <code>UploadMesh</code> before returning keeps the staging
+buffer alive long enough, but every upload then stalls the CPU until the GPU has finished, which is what returning a
+fence was meant to avoid.</p></div></details>
+</div>
+
+<h2 id="sec1">Questions answered with a number</h2>
+<p>Every question of each of these lessons is here, in the order the lesson asks them, so a question or hint that refers to another ("the last question", "the first question", "the same pixel") means the same one here, in its lesson's group. A step a question names is a step of its lesson, linked in the group's heading.</p>
+<h3>From <a href="../lessons/12-simt-execution.html">12. SIMT execution</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="0.5016" data-tol="0.0005"><div class="practice-q"><p><strong>Where pixel 160 is.</strong> The checks draw 320 pixels wide. What is <code>x</code> for pixel 160, the pixel the check on the middle
+of the band reads? Give four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>gl_FragCoord.x</code> is the pixel's centre, not its left edge. Pixel 160 runs from 160 to 161.</p></div><div class="frg-full"><p>Its centre is 160.5, so <code>x = 160.5 / 320 = 0.5016</code>: half a pixel, 1/640 of the width, right of the middle. <code>160 / 320 = 0.5</code>
+would be the pixel's left edge, which is not what <code>gl_FragCoord</code> gives.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.150" data-tol="0.003"><div class="practice-q"><p><strong>A quarter of the way in.</strong> Pixel 135, the pixel of the check "A quarter of the way into the band, the blend has
+begun", has <code>x = 135.5 / 320 = 0.4234</code>. What is <code>t</code> there? Give three decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First <code>s = (x - 0.35) / 0.3</code>, how far into the band the pixel is. Then the S-curve, <code>s × s × (3 - 2 × s)</code>.</p></div><div class="frg-full"><p><code>s = 0.07344 / 0.3 = 0.2448</code>, and <code>t = 0.2448 × 0.2448 × (3 - 0.4896) = 0.0599 × 2.5104 = 0.150</code>. A quarter of the
+way through the band, the blend is only 15 per cent done: the S-curve starts slowly. A straight ramp would leave <code>t</code>
+at <code>s</code>, 0.245, and the check fails on it: measured, a straight ramp gives rgb(207, 60, 108) at this pixel, where the
+check expects rgb(225, 60, 90) within 12.</p></div></details></div>
+<div class="practice frg-question" data-answer="156" data-tol="0.5"><div class="practice-q"><p><strong>The red the middle stores.</strong> At pixel 160, <code>t</code> is 0.508. What red does the picture store there, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>mix</code> works channel by channel: the red channel of <code>red</code> is 255 levels, of <code>blue</code> 60. Blend them with <code>t</code>.</p></div><div class="frg-full"><p><code>255 × (1 - 0.508) + 60 × 0.508 = 255 - 195 × 0.508 = 155.9</code>, stored as 156. Blue works the same way the other way
+round, <code>60 + 195 × 0.508 = 159.1</code>, stored as 159, and green is 60 at both ends. That is the check "The middle of the
+band is half red, half blue": rgb(156, 60, 159) within 12. Had <code>x</code> been exactly 0.5, <code>t</code> would be 0.5 and red 157.5:
+the pixel's centre is in the value the check expects.</p></div></details></div>
+<div class="practice frg-question" data-answer="60" data-tol="0.5"><div class="practice-q"><p><strong>A hard edge at the middle.</strong> Written with <code>step(0.5, x)</code> in place of the <code>smoothstep</code>, or as the ternary
+<code>x &lt; 0.5 ? red : blue</code>, what red does pixel 160 store?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>step(0.5, x)</code> is 1 when <code>x</code> is 0.5 or more. The first question says which side of 0.5 pixel 160 is on.</p></div><div class="frg-full"><p><code>x = 0.5016</code> is not below 0.5, so <code>step</code> gives 1 and <code>mix</code> gives blue: red 60. The check on the middle expects 156
+within 12, so it fails, and so do the two beside it: measured, pixel 135 comes out pure red, rgb(255, 60, 60), and
+pixel 185 pure blue. The two branch checks pass, because <code>step</code> and that ternary compile with no branch. Branch-free
+is not the same as smooth.</p></div></details></div>
+<div class="practice frg-question" data-answer="63" data-tol="1"><div class="practice-q"><p><strong>Divided by 256.</strong> A shader that divides <code>gl_FragCoord.x</code> by 256 instead of the width. What red does pixel 160 store?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same three lines with <code>x = 160.5 / 256</code>: then <code>s</code>, then <code>t</code>, then <code>255 - 195 × t</code>.</p></div><div class="frg-full"><p><code>x = 0.6270</code>, <code>s = 0.9232</code>, <code>t = 0.9232 × 0.9232 × (3 - 1.8464) = 0.8523 × 1.1536 = 0.983</code>, and red is
+<code>255 - 195 × 0.983 = 63.3</code>, stored as 63. Measured, that shader gives rgb(63, 60, 252) here: nearly blue, where the
+check wants halfway. The band has <span class="no-term">moved</span> left, to between 0.35 × 256 = 89.6 and 0.65 × 256 = 166.4 pixels from the
+left edge. Divided by the height, 200, <code>x</code> is 0.8025, past the band: pure blue. This is why the picture is 320 wide.</p></div></details></div>
+<div class="practice frg-question" data-answer="0" data-tol="0.5"><div class="practice-q"><p><strong>Where an edge splits groups.</strong> Step 3's groups figure is 16 by 8 pixels, each subgroup two quads side by side, 4 by
+2 pixels, 16 subgroups in all. Move its edge to <code>x &lt; 8</code>: pixels 0 to 7 of each row take one side of the <code>if</code>, 8 to 15
+the other. How many of the 16 subgroups run both sides?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The columns of subgroups hold pixels 0 to 3, 4 to 7, 8 to 11 and 12 to 15. Does any one of them hold pixels from both
+sides of 8?</p></div><div class="frg-full"><p>None. Every subgroup lies wholly left or wholly right of the edge, so each runs one side. With the figure's own edge,
+<code>x &lt; 6</code>, the column of pixels 4 to 7 holds both sides, and its 4 subgroups run both; the checkerboard splits all 16.
+Which pixels share a subgroup is the driver's choice (Step 1), so a shader cannot count on its edges falling well. For
+two colours there is nothing worth skipping anyway, Step 4's third case: arithmetic, which the checks "No conditional
+branch survives compilation" and "No switch either" hold you to.</p></div></details></div>
+<h3>From <a href="../lessons/13-occupancy-and-registers.html">13. Occupancy and registers</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="0.7475" data-tol="0.001"><div class="practice-q"><p><strong>Where light 1 is.</strong> What is the x of light 1's centre, as a fraction of the picture? Give four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>a_1 = π/4</code>, 45 degrees. The centre's x is <code>0.5 + 0.35 × cos a_1</code>, and <code>cos 45°</code> is <code>√2 / 2</code>.</p></div><div class="frg-full"><p><code>0.5 + 0.35 × 0.7071 = 0.5 + 0.2475 = 0.7475</code>, and its y is the same, since <code>sin 45°</code> is <code>cos 45°</code>. In the 200-pixel
+picture that is 149.5, the centre of pixel 149: the check "The second light, 45 degrees round, is there too" reads
+pixel (149, 149). With 45 given to <code>cos</code> as radians, <code>cos 45</code> is 0.5253 and the x would be 0.6839: measured, a shader
+that does that fails five of the eight checks.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.301" data-tol="0.005"><div class="practice-q"><p><strong>A tenth of the picture away.</strong> A pixel 0.1 from a light's centre: what is that light's term, <code>e^(-120 × d · d)</code>?
+Give three decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Square the distance first: <code>d · d</code> is the squared length. Then multiply by -120 and take <code>e</code> to that power.</p></div><div class="frg-full"><p><code>d · d = 0.1 × 0.1 = 0.01</code>, <code>-120 × 0.01 = -1.2</code>, and <code>e^-1.2 = 0.301</code>: under a third of the centre's brightness, a
+tenth of the picture away. With the distance not squared, <code>e^(-120 × 0.1) = e^-12</code>, 0.000006: each light would be a
+sharp point. Measured, a shader with the distance in place of its square fails three checks: at light 0's check
+pixel, 0.0035 from the centre, it gives rgb(167, 133, 83) instead of rgb(255, 204, 127).</p></div></details></div>
+<div class="practice frg-question" data-answer="59" data-tol="1"><div class="practice-q"><p><strong>Between two lights.</strong> Pixel (159, 124) is at <code>uv = (0.7975, 0.6225)</code>. Its squared distance is 0.017763 to light
+0, at (0.85, 0.5), and 0.018123 to light 1, at (0.7475, 0.7475); every other light is far. What red does the picture
+store there, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>One term for each of the two lights, <code>e^(-120 × d · d)</code>; add them, times 1.0 for red, times 255.</p></div><div class="frg-full"><p><code>e^(-120 × 0.017763) = e^-2.132 = 0.1187</code> and <code>e^(-120 × 0.018123) = e^-2.175 = 0.1136</code>, which add to 0.2323; red is
+<code>0.2323 × 255 = 59.2</code>, stored as 59. Green and blue are 0.8 and 0.5 of that: 47 and 30. That is the check "Between two
+lights, both add", rgb(59, 47, 30) within 6.</p></div></details></div>
+<div class="practice frg-question" data-answer="30" data-tol="0.5"><div class="practice-q"><p><strong>The brighter of the two.</strong> The same pixel, with each light's term kept only when it is brighter than what is there
+already, a <code>max</code>, instead of added. What red is stored?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Only the larger of the two terms is left.</p></div><div class="frg-full"><p>The larger is light 0's, 0.119: <code>0.119 × 255 = 30.3</code>, stored as 30. Half the 59 the check expects, and outside its 6
+levels, so the check fails; measured, a shader with <code>max</code> gives rgb(30, 24, 15) there and passes the other seven. At
+a light's centre the two cannot be told apart, because there one term is nearly everything: only a pixel between two
+lights tells adding from keeping the brighter.</p></div></details></div>
+<div class="practice frg-question" data-answer="255" data-tol="0.5"><div class="practice-q"><p><strong>Light 0 twice.</strong> A loop that runs while <code>i &lt;= 8</code> makes a ninth light, <code>i = 8</code>, at 8 × 45 = 360 degrees: light 0
+again. What green does pixel (169, 100), the pixel at light 0's centre to within half a pixel, store then?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>At its own centre light 0's term is 0.999, so the sum there is about 2 instead of about 1. Green is 0.8 of the sum,
+times 255. The picture stores levels from 0 to 255.</p></div><div class="frg-full"><p><code>2 × 0.999 × 0.8 × 255 = 407.6</code>, more than the picture can hold, so it stores 255. Red, about 509, is past 255 too, and
+blue, about 254.7, rounds to 255: the pixel is white, rgb(255, 255, 255), measured, where the check "The first light, at angle 0, is at full
+brightness" expects rgb(255, 204, 127). Between lights 0 and 1 the second light 0 adds as well: measured,
+rgb(89, 72, 45) at (159, 124).</p></div></details></div>
+<div class="practice frg-question" data-answer="5" data-tol="0.5"><div class="practice-q"><p><strong>A register count, on AMD's MI355X.</strong> A shader's lane uses 82 vector registers. With Step 3's rule (512 per lane on
+a SIMD, handed out in groups of 8, at most 8 waves), how many of its waves fit on one SIMD at once?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Round 82 up to a multiple of 8 first, then divide 512 by that and keep the whole part.</p></div><div class="frg-full"><p>82 rounds up to 88, and <code>floor(512 / 88) = floor(5.8) = 5</code> waves: occupancy 5 of 8. Dividing by 82 without the rounding
+gives <code>floor(6.2) = 6</code>, a wave too many: the rounding is why AMD's blog says to read the rounded count from the
+binary. And down at 80 registers, no rounding needed, <code>floor(512 / 80) = 6</code>: two registers fewer, across a step of
+Step 4's staircase, buys a whole wave. A running sum in place of eight kept terms is that kind of saving.</p></div></details></div>
+<h3>From <a href="../lessons/14-shader-optimization.html">14. Shader optimisation</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="28" data-tol="0.5"><div class="practice-q"><p><strong>Which light.</strong> The light in cell (4, 3), column 4 and row 3: what is its index <code>i</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Each row holds 8 lights, and the colleague's loop counts along a row before it <span class="no-term">moves</span> down.</p></div><div class="frg-full"><p><code>i = 8 × 3 + 4 = 28</code>: three whole rows of 8, then 4 along. Check it against the colleague's shader: <code>28 % 8 = 4</code> and
+<code>28 / 8 = 3</code>. The other way round, <code>8 × 4 + 3 = 35</code>, is another light's colour: the check "A light in the middle keeps
+its own colour" reads light 28's centre, pixel (179, 87), and a shader with the index the other way round gives
+rgb(5, 218, 154) there instead of rgb(10, 141, 227), measured.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.5625" data-tol="0.005"><div class="practice-q"><p><strong>A pixel between two lights.</strong> Pixel (42, 12), the check "Between two lights, both still add": its <code>uv.x</code> is
+<code>42.5 / 320</code>. What is <code>g.x</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>g.x = uv.x × 8 - 0.5</code>. Keep four decimals.</p></div><div class="frg-full"><p><code>42.5 / 320 = 0.1328</code>, <code>× 8 = 1.0625</code>, <code>- 0.5 = 0.5625</code>. Rounded down, 0: the four cells are columns 0 and 1, the
+lights between which the pixel sits, light 0 and light 1. Without the <code>- 0.5</code>, <code>g.x</code> would be 1.0625, rounded down
+1: columns 1 and 2, and light 0, on the pixel's left, is left out. Measured, a shader without the
+<code>- 0.5</code> gives rgb(23, 5, 7) here where the check expects rgb(28, 6, 8) within 3, and fails the check down a column
+too.</p></div></details></div>
+<div class="practice frg-question" data-answer="-1" data-tol="0.5"><div class="practice-q"><p><strong>At the left edge.</strong> Pixel (2, 12), the check "No light beyond the left edge": <code>g.x = 2.5 / 320 × 8 - 0.5 =
+-0.4375</code>. What is ⌊g.x⌋, the corner's column?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Rounding down goes towards minus infinity: the whole number at or below -0.4375.</p></div><div class="frg-full"><p>-1: the four cells are columns -1 and 0. Column -1 is outside the grid and is skipped, so only column 0 adds: light 0,
+and light 8 below it, a whole cell away, almost nothing. That is rgb(23, 6, 6), the check's value. Turning -0.4375 into
+an <code>int</code> gives 0 instead, columns 0 and 1: Step 8's case. Round down anyway: it is what "the centre with the smaller
+x" means.</p></div></details></div>
+<div class="practice frg-question" data-answer="4" data-tol="0.5"><div class="practice-q"><p><strong>Clamped instead of skipped.</strong> Pixel (19, 1), the check "No light beyond the top edge", has <code>g = (-0.0125, -0.44)</code>:
+its corner is (-1, -1). If each of the four cells were <span class="no-term">moved</span> into the grid, the nearest cell from 0 to 7, instead of
+skipped, how many times would light 0 be added?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>List the four cells, corner plus (0, 0), (1, 0), (0, 1) and (1, 1), and move each coordinate below 0 up to 0.</p></div><div class="frg-full"><p>The cells are (-1, -1), (0, -1), (-1, 0) and (0, 0), and every one of them becomes (0, 0): light 0, four times. The
+check expects rgb(23, 6, 6) within 3; measured, the clamped shader gives rgb(91, 23, 23), about four times as much,
+and fails seven of the ten checks.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.057" data-tol="0.005"><div class="practice-q"><p><strong>What leaving 60 lights out can cost.</strong> Suppose all 60 lights left out were as near as the nearest one can be, one
+cell, 0.125, away, and each at full brightness in a channel. How many levels of 255 would they add together?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>One such light adds <code>e^(-800 × 0.125 × 0.125)</code> of full brightness. Sixty of them, times 255.</p></div><div class="frg-full"><p><code>800 × 0.015625 = 12.5</code>, <code>e^-12.5 = 0.0000037</code>, and <code>60 × 0.0000037 × 255 = 0.057</code>: under a tenth of a level, even
+in this worst case that cannot happen (most of the 60 are much further away). A pixel can only change where its value
+was that close to a rounding boundary, which is why Step 4 found so few pixels changed, each by one level. That is the
+"to within one level of 255" the task allows, and why the checks' tolerance of 3 is plenty.</p></div></details></div>
+<div class="practice frg-question" data-answer="5.8" data-tol="0.1"><div class="practice-q"><p><strong>The most an <code>if</code> could give.</strong> Step 5: the colleague's shader takes 23.0 ms a frame (the middle of its three runs),
+and only visiting the 64 lights, with nothing else, takes 3.96 ms. An <code>if</code> that skips the far lights' colour and <code>exp</code>
+still visits all 64. If everything but the visiting became free, how many times faster would the shader be at most?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Amdahl's law: the time can never fall below the part left as it was. Divide the whole by that part.</p></div><div class="frg-full"><p><code>23.0 / 3.96 = 5.8</code>. The <code>if</code> measured about three times faster (Step 4): the rest of the work inside the loop does
+not become free. A wrong turn here is to divide by what was saved, <code>23.0 / 19.04 = 1.2</code>: it is the part you cannot
+change that sets the limit.</p></div></details></div>
+
+<h2 id="sec2">From further back</h2>
+<p class="review-from">No lesson's warm-up shows this fixit, which is about <a href="../lessons/01-unique-handle.html">01. Engine: UniqueHandle — owning a Vulkan handle</a>: it is met only on review pages, first in the <a href="chapter-1-1.html">Chapter 1 review of Part 1</a>.</p>
+<div id="fixit-01c"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 01c: Ask the cache for rock and it hands back grass</strong><span class="fixit-who">a colleague's code</span></div>
+<p>The material system loads each texture once and shares it: <code>TextureCache::Load</code> returns the cached texture when the
+same file was loaded before. Three different files go in, and the cache says it holds one texture, and hands back
+grass for all three. It compiles without a warning. Find out why, and fix <code>TextureCache.hpp</code>.</p><pre><code>Fixit 01c - Ask the cache for rock and it hands back grass
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+grass 3216216561, rock 3216216561, sand 3216216561, grass again 3216216561; textures in the cache: 1
+FAIL: three different files must give three textures, and grass again the same one
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 01c</code>. The code is in <code>fixit/01c-rock-comes-back-as-grass</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Look at the comparison in <code>Load</code>: <code>cached == fresh</code>. <code>GpuTexture</code> has no <code>operator==</code>. So what is being compared?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>GpuTexture</code> converts to <code>bool</code> without being asked, because its <code>operator bool</code> is not <code>explicit</code>. With no
+<code>operator==</code> for <code>GpuTexture</code>, C++ converts both sides to <code>bool</code> and compares those: any two textures that exist are
+"equal". Lesson 01's Going deeper has the same trap with <code>handleA == handleB</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Two changes. Make the conversion <code>explicit</code>, so it only happens where a truth value is asked for (<code>if (texture)</code>):</p>
+<pre><code>explicit operator bool() const { return id_ != 0; }
+</code></pre>
+<p>Now <code>cached == fresh</code> stops compiling, which is the point: it never meant what it said. Say what you mean instead:</p>
+<pre><code>if (cached.Id() == fresh.Id())           // loaded before: share it
+</code></pre>
+<p>The cache then holds three textures, and grass again comes back as grass. (A <code>bool operator==(const GpuTexture&amp;) const
+= default;</code> in the class would also be right; the bug was never the comparison, it was the silent conversion.)</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/16-mapped-memory-coherent-or-not.html"><span class="arrow">←</span> 16. Engine: Mapped memory: coherent or not</a>
+<a href="../math-weekends/M3-probability-sampling.html" class="next">M3. Probability and Monte Carlo sampling <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

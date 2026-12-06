@@ -1,0 +1,71 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 142 — Russian roulette. Lesson 134's furnace — a closed box whose every wall emits 0.1 and reflects 0.8 — but now
+// with no limit on bounces: the exact answer is E / (1 - a) = 0.5. Four bands, 64 columns each, 16 paths a pixel:
+//   A  stop after 4 bounces                         0.336, exactly: a third of the light never counted
+//   B  stop after 64 bounces                        0.5, exactly — and 65 rays a path
+//   C  Russian roulette from the first bounce       survive with 0.8, divide the throughput by 0.8: 0.5 on average, 5 rays a path
+//   D  3 sure bounces, then Russian roulette        0.5 on average, 8 rays a path, half the noise of C
+// Each band counts the rays its paths trace, into a buffer the app reads back.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 2) buffer Counters { uint steps[4]; uint paths[4]; } counters;
+layout(push_constant) uniform PC { uint maxBounces; uint samples; } pc;
+
+const float kPi = 3.14159265358979;
+const float kEmission = 0.1, kAlbedo = 0.8, kSurvive = 0.8;
+const vec3 kFaceNormal[6] = vec3[](vec3(0, 1, 0), vec3(0, -1, 0), vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+
+uint PcgHash(uint v) { const uint s = v * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint NextUint(inout uint s) { s = s * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float NextFloat(inout uint s) { return float(NextUint(s) >> 8u) * (1.0 / 16777216.0); }
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+vec3 OffsetRayOrigin(vec3 p, vec3 n) {
+  ivec3 of = ivec3(256.0 * n);
+  vec3 pi = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y, p.z < 0.0 ? -of.z : of.z));
+  return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : pi.x,
+              abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : pi.y,
+              abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : pi.z);
+}
+vec3 CosineDirection(vec3 n, inout uint s) {
+  const float r1 = NextFloat(s), r2 = NextFloat(s), phi = 2.0 * kPi * r1, q = sqrt(r2);
+  const vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0)));
+  return normalize(t * (cos(phi) * q) + cross(n, t) * (sin(phi) * q) + n * sqrt(1.0 - r2));
+}
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const uint band = uint(px.x) / 64u;
+  uint state = PixelRng(uint(px.x), uint(px.y), uint(size.x), 0u);
+  float sum = 0.0;
+  uint taken = 0u;
+  for (uint s = 0u; s < pc.samples; ++s) {
+    vec3 origin = vec3(0.0);                                          // the camera, at the box's centre
+    vec3 dir = normalize(vec3((float(px.x % 64) + NextFloat(state)) / 64.0 - 0.5, 0.5 - (float(px.y) + NextFloat(state)) / 128.0 * 2.0, -1.0));
+    float radiance = 0.0, throughput = 1.0;
+    for (uint k = 0u; k < 4096u; ++k) {                               // 4096: a guard, never reached with roulette working
+      rayQueryEXT q;
+      rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0x01, origin, 0.0, dir, 100.0);
+      while (rayQueryProceedEXT(q)) {}
+      ++taken;
+      if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) break;
+      const vec3 n = kFaceNormal[uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true)) / 2u];
+      radiance += throughput * kEmission;
+      throughput *= kAlbedo;
+      if (band == 0u && k >= 4u) break;                               // a fixed limit: biased
+      if (band == 1u && k >= 64u) break;
+      if (band >= 2u && k >= (band == 2u ? 0u : 3u)) {                 // Russian roulette
+        if (NextFloat(state) >= kSurvive) break;                      // the path ends, with probability 0.2
+        throughput /= kSurvive;                                       // the survivors carry the ones that ended
+      }
+      origin = OffsetRayOrigin(origin + dir * rayQueryGetIntersectionTEXT(q, true), n);
+      dir = CosineDirection(n, state);
+    }
+    sum += radiance;
+  }
+  atomicAdd(counters.steps[band], taken);
+  atomicAdd(counters.paths[band], pc.samples);
+  imageStore(frame, px, vec4(vec3(sum / float(pc.samples)), 1.0));
+}

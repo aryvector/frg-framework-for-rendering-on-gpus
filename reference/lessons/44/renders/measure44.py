@@ -1,0 +1,113 @@
+"""Lesson 44's measurements: Porter and Duff's over, worked out in numpy for three half-covering layers in each order
+and grouped through a layer of its own, with straight and premultiplied alpha; and the lesson's two panels drawn by
+shadertool with the lesson's shader and with each wrong one, read back from the PNG."""
+import subprocess, sys, tempfile
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+COURSE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/home/you/gpud-course')
+HERE = Path(__file__).resolve().parent
+ST = COURSE / 'shadertool' / 'build' / 'shadertool'
+IMAGES = COURSE / 'lessons' / 'images'
+WORK = Path(tempfile.mkdtemp())
+HEAD = (HERE / 'head.glsl').read_text()
+
+far, mid, near = np.array([1, 0, 0, .5]), np.array([0, 1, 0, .5]), np.array([0, 0, 1, .5])
+black = np.array([0, 0, 0, 1.])
+def straight(dst, src):      # the AlphaBlend state: colour SRC_ALPHA, ONE_MINUS_SRC_ALPHA; alpha ONE, ONE_MINUS_SRC_ALPHA
+    return np.r_[src[:3] * src[3] + dst[:3] * (1 - src[3]), src[3] + dst[3] * (1 - src[3])]
+def pm(c): return np.r_[c[:3] * c[3], c[3]]
+def over(dst, src):          # the PremultipliedAlpha state: ONE, ONE_MINUS_SRC_ALPHA, src premultiplied
+    return src + dst * (1 - src[3])
+def show(c): return '(' + ', '.join(f'{v * 255:5.1f}' for v in c[:3]) + ')'
+print('== three colours, each alpha 0.5, over black: where all three overlap (rgb out of 255)')
+print('  far to near, straight          ', show(straight(straight(straight(black, far), mid), near)))
+print('  far to near, premultiplied     ', show(over(over(over(black, pm(far)), pm(mid)), pm(near))))
+print('  near to far, premultiplied     ', show(over(over(over(black, pm(near)), pm(mid)), pm(far))))
+lay_s = straight(straight(np.zeros(4), mid), near)
+lay_p = over(over(np.zeros(4), pm(mid)), pm(near))
+print('== mid and near into a transparent layer first, then the layer over far over black')
+print('  the layer, drawn straight      ', show(lay_s), f'alpha {lay_s[3]:.2f}')
+print('  the layer, drawn premultiplied ', show(lay_p), f'alpha {lay_p[3]:.2f}')
+print('  the two equal in all four channels:', bool(np.allclose(lay_s, lay_p)))
+print('  put over straight              ', show(straight(straight(black, far), lay_s)))
+print('  put over premultiplied         ', show(over(over(black, pm(far)), lay_p)))
+print('  drawn straight, put over premultiplied:', show(over(over(black, pm(far)), lay_s)))
+
+PRE = '''
+// Porter and Duff's over, premultiplied: src in front of dst.
+vec4 Over(vec4 src, vec4 dst) { return src + dst * (1.0 - src.a); }
+// A colour premultiplied by its coverage.
+vec4 Premultiply(vec4 c) { return vec4(c.rgb * c.a, c.a); }
+
+void main()
+{
+    bool grouped = v_uv.x >= 0.5;                                   // the right panel
+    vec2 p = vec2(fract(v_uv.x * 2.0), v_uv.y) * 2.0 - 1.0;         // -1 to 1 across and down a panel
+    float inFar  = 1.0 - step(kRadius, length(p - vec2(-0.3,  0.2)));
+    float inMid  = 1.0 - step(kRadius, length(p - vec2( 0.3,  0.2)));
+    float inNear = 1.0 - step(kRadius, length(p - vec2( 0.0, -0.3)));
+    vec4 far = Premultiply(kFar) * inFar, mid = Premultiply(kMid) * inMid, near = Premultiply(kNear) * inNear;
+    vec4 background = vec4(0.0, 0.0, 0.0, 1.0);
+'''
+RIGHT = PRE + '''    vec4 inOrder = Over(near, Over(mid, Over(far, background)));    // drawn far to near
+    vec4 layer   = Over(near, Over(mid, vec4(0.0)));                // mid and near into a transparent layer first
+    vec4 viaLayer = Over(layer, Over(far, background));             // then the layer over the scene
+    out_color = vec4((grouped ? viaLayer : inOrder).rgb, 1.0);
+}
+'''
+STRAIGHT = '''
+vec4 Blend(vec4 src, vec4 dst) { return vec4(src.rgb * src.a + dst.rgb * (1.0 - src.a), src.a + dst.a * (1.0 - src.a)); }
+'''
+WRONG = {
+    'near to far': RIGHT.replace('Over(near, Over(mid, Over(far, background)))', 'Over(far, Over(mid, Over(near, background)))')
+                        .replace('Over(layer, Over(far, background))', 'Over(far, Over(layer, background))')
+                        .replace('Over(near, Over(mid, vec4(0.0)))', 'Over(mid, Over(near, vec4(0.0)))'),
+    'straight alpha': STRAIGHT + PRE.replace('Premultiply(kFar) * inFar', 'kFar * inFar').replace('Premultiply(kMid) * inMid', 'kMid * inMid')
+                        .replace('Premultiply(kNear) * inNear', 'kNear * inNear') + '''    vec4 inOrder = Blend(near, Blend(mid, Blend(far, background)));
+    vec4 layer   = Blend(near, Blend(mid, vec4(0.0)));
+    vec4 viaLayer = Blend(layer, Blend(far, background));
+    out_color = vec4((grouped ? viaLayer : inOrder).rgb, 1.0);
+}
+''',
+    'not premultiplied': RIGHT.replace('Premultiply(kFar) * inFar', 'kFar * inFar').replace('Premultiply(kMid) * inMid', 'kMid * inMid')
+                        .replace('Premultiply(kNear) * inNear', 'kNear * inNear'),
+    'alpha outside': RIGHT.replace('vec4 far = Premultiply(kFar) * inFar, mid = Premultiply(kMid) * inMid, near = Premultiply(kNear) * inNear;',
+                        'vec4 far = vec4(Premultiply(kFar).rgb * inFar, kFar.a), mid = vec4(Premultiply(kMid).rgb * inMid, kMid.a), '
+                        'near = vec4(Premultiply(kNear).rgb * inNear, kNear.a);'),
+}
+assert all(v != RIGHT for v in WRONG.values())
+def render(body, name, size=('512', '256')):
+    f = WORK / f'{name}.frag'
+    f.write_text(HEAD + body)
+    out = WORK / f'{name}.png'
+    r = subprocess.run([str(ST), str(f), '--headless', '--strict', '--size', *size, '--out', str(out)], capture_output=True, text=True)
+    if r.returncode: print(r.stdout, r.stderr); sys.exit(1)
+    return Image.open(out).convert('RGB'), out
+ref, path = render(RIGHT, 'right')
+IMAGES.mkdir(parents=True, exist_ok=True)
+(IMAGES / '44-right.png').write_bytes(Path(path).read_bytes())
+shots = {}
+for k, b in WRONG.items():
+    shots[k], p2 = render(b, k.replace(' ', ''))
+    if k == 'straight alpha': (IMAGES / '44-straight.png').write_bytes(Path(p2).read_bytes())
+CHECKS = [(128, 128), (384, 128), (422, 115), (128, 51), (128, 153)]
+def patch_ok(img, x, y):
+    a = np.asarray(img)[y - 3:y + 4, x - 3:x + 4].reshape(-1, 3)
+    return (a == a[0]).all()
+print('== the pixels the checks read (rgb), from the lesson\'s shader and from each wrong one')
+print('   (a "*" after a pixel of the lesson\'s would mean its 7 x 7 patch is not one colour)')
+print('  pixel       ' + f'{"right":14s}' + ''.join(f'{k:>19s}' for k in WRONG))
+for x, y in CHECKS:
+    r = ref.getpixel((x, y))
+    print(f'  ({x:3d}, {y:3d})  {str(r):14s}{" " if patch_ok(ref, x, y) else "*"} ' + ''.join(f'{str(shots[k].getpixel((x, y))):>19s}' for k in WRONG))
+SPEC = COURSE / 'shader-specs' / 'lesson44.spec'
+def checks(body, name):
+    f = WORK / f'{name}-check.frag'
+    f.write_text(HEAD + body)
+    r = subprocess.run([str(ST), str(f), '--check', str(SPEC)], capture_output=True, text=True, cwd=WORK)
+    return next(l for l in r.stdout.splitlines() if 'passing' in l).strip().split('.')[0]
+print('== lesson44.spec on the right model, and on each wrong one')
+for key, body in [('right', RIGHT)] + list(WRONG.items()):
+    print(f'  {key:20s} {checks(body, key.replace(" ", ""))}')

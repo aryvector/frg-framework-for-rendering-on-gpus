@@ -1,0 +1,97 @@
+REVIEW1 of Lesson 85 "Compute frustum culling" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements, the answer and the RunApps table agree with each other, and every fixit works; but Step 4
+misreports the specification (it does name a stage for vkCmdFillBuffer: CLEAR), one "why" rests on a rule that does not
+exist for vkCmdDrawIndirectCount, three claims have no run behind them, and one plausible mistake passes every check
+unmentioned. 3 E, 4 G, 6 S.
+
+What I ran
+- Read lesson.md, the built page (text extracted from lessons/85-compute-frustum-culling.html), answer/main.cpp and
+  answer/shader.comp (identical to reference_apps/lesson85 but for the //@@ markers), README.md, expected.spec,
+  shader.vert/.frag, renders/measure85.cpp, make.sh, make.out, words.out, variants.py, variants.out, sim/*.
+- Checked every @terminal range against make.out and sim/step-0.txt; counted variants.out runs (14 "==" lines) against
+  the 14 table rows; checked each table row's stage and N of 7 against variants.out.
+- VUIDs against /usr/share/vulkan/registry/validusage.json (vkCmdDrawIndirectCount, vkCmdDrawIndirect,
+  VkDrawIndirectCommand, vkCmdFillBuffer); stage definitions against vk.xml <syncstage> and the 1.3.275 asciidoc
+  (chapters/synchronization.adoc lines 410-426, chapters/clears.adoc lines 5-6 and 507-533, chapters/features.adoc
+  451-466, chapters/limits.adoc 524-526).
+- Cross-references looked up in lessons 78, 82, 83, 84 lesson.md, and measure82.cpp line 600 (no writeonly there).
+- Rendered the six figures with playwright and looked at them (/tmp/work-0/rev85/f-*.png); read the app picture
+  /home/you/gpud-course/lessons/images/85-step-8.png pixel by pixel (same kept grid as make.out 5-12).
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 84a, then 85a: both "ok", broken.txt and fixed.txt
+  byte-identical to the shipped ones.
+
+Findings
+
+1. E  lesson.md 93-95 (Step 4, case 9) and 190 (Step 7 why), and "Case 9 is a barrier from the wrong stage".
+   The page says the specification "names no narrower stage" for vkCmdFillBuffer and calls CLEAR "the wrong stage".
+   Evidence: synchronization.adoc 419-421: "VK_PIPELINE_STAGE_2_CLEAR_BIT specifies the execution of <<clears,clear
+   commands>>, with the exception of flink:vkCmdClearAttachments", and the <<clears>> anchor is the chapter "= Clear
+   Commands" (clears.adoc 5-6), whose section "== Filling Buffers" (clears.adoc 507-508) is vkCmdFillBuffer. So the
+   specification does put the fill in CLEAR; it is layer 1.3.275 that counted it as SYNC_COPY_TRANSFER_WRITE (make.out
+   77-79, words.out). A barrier from CLEAR is what the specification allows; this layer reports it.
+   Fix: say that the specification's CLEAR stage covers the "clear commands" of the chapter vkCmdFillBuffer is in, that
+   this layer, 1.3.275, counted the fill as a copy, so it reported a barrier the specification allows; ALL_TRANSFER is
+   right under both readings. Why row: "the layer 1.3.275 counted the fill as a copy; ALL_TRANSFER holds whichever".
+   Say plainly that other layer versions were not run here.
+
+2. E  lesson.md 96-97: ALL_TRANSFER's members cited from "the specification's page for VkPipelineStageFlagBits2, read
+   in its Vulkan SC edition". Vulkan SC is not the specification this course installs, and the 1.3.275 sources here
+   generate that list from vk.xml (synchronization.adoc 424-426 includes flagDefinitions/...ALL_TRANSFER_BIT.adoc).
+   Evidence: /usr/share/vulkan/registry/vk.xml line 26152: <syncequivalent stage="..._COPY_BIT, ..._BLIT_BIT,
+   ..._RESOLVE_BIT, ..._CLEAR_BIT, ..._ACCELERATION_STRUCTURE_COPY_BIT_KHR"/>.
+   Fix: cite the installed registry's vk.xml (Vulkan 1.3.275), from which the specification's list is generated.
+
+3. E  lesson.md 185 (Step 7 why "three features asked first"): "more than one draw needs multiDrawIndirect".
+   vkCmdDrawIndirectCount has no such rule: its VUIDs in validusage.json name drawIndirectCount (None-04445) and the
+   count against maxDrawIndirectCount (countBuffer-02717), never multiDrawIndirect; the feature's text
+   (features.adoc 451-458) names only vkCmdDrawIndirect and vkCmdDrawIndexedIndirect, and ties the limit to 1 only
+   where the feature is not supported. measure85.cpp has a Gpu(multi=false) parameter that no case uses.
+   Fix: measure a device made without multiDrawIndirect enabled drawing 32 through vkCmdDrawIndirectCount (layer and
+   picture), and write the why from that: what the specification ties to the feature (the limit of 1 on a GPU without
+   it, VUID-...-02717), and why the app asks for it anyway. drawIndirectFirstInstance's half is right
+   (VUID-VkDrawIndirectCommand-firstInstance-00501 applies to every command's records); cite that VUID.
+
+4. G  lesson.md 129 (Step 5 table, "the fill after the dispatch"): "its picture had no object at all". variants.out
+   219-229 stops at stage 4; no picture of that variant was looked at anywhere. Fix: measure it (a case in
+   measure85.cpp: the fill after the dispatch, objects drawn and the count), or drop the clause.
+
+5. G  lesson.md 88-91 (Step 4): "The picture was right every time". make.out 59-85 prints only "objects drawn: 32" for
+   cases 6 to 10 (Frames skips the grid when sync is set; its comment "the picture was the same as case 1's" is not
+   printed). 32 drawn is not "right": case 4 also drew 32, in the wrong places. Fix: print, for each sync case, whether
+   the drawn objects were exactly case 1's (a line computed from the pixels), and cite it.
+
+6. G  Plausible mistake that passes every check, not on the page: the culling written the Lesson 82, Step 4 way, every
+   object given a slot by atomicAdd and a command with instanceCount 0 when culled. OpAtomicIAdd is there (stage 3),
+   the picture is right (stage 5), but the count is always 64 and nothing is compacted: the draw reads 64 commands
+   whatever is kept, which is what Step 1 says the method avoids. Fix: run it as a variant through RunApps (expect
+   7 of 7), add it to the table and say plainly that RunApps cannot see it, and why the count of kept objects matters.
+
+7. G  lesson.md 184-193 (Step 7 why): no reason for TRANSFER_DST on the count. Fix: a row citing
+   VUID-vkCmdFillBuffer-dstBuffer-00029, "dstBuffer must have been created with VK_BUFFER_USAGE_TRANSFER_DST_BIT usage
+   flag".
+
+8. S  lesson.md 213 (Step 8 why "clamp between both corners"): "against the minimum only, everything to the right was
+   kept". The variant failed only far right (variants.out 102-117); by the arithmetic, max(c, kRegionMin) keeps the
+   objects below the region as well as those right of it, and not "everything to the right" (the far-right corners
+   are culled). Fix: "the object far right was kept: past the maximum, the centre was its own nearest point".
+
+9. S  lesson.md 42-44 (Step 1): "the barriers between the three": "the three" reads as the three things of the same
+   sentence (the test, the slot, the order). Fix: "the barriers between the fill, the shader and the draw".
+
+10. S lesson.md 78-79 (Step 3): "In the third frame the shader wrote slots 64 to 95": those writes are undefined, as the
+   same sentence says; whether they landed is not known. Fix: "the shader's slots were 64 to 95".
+
+11. S lesson.md 186 (Step 7 why "asked, not checked command by command"): cites Lesson 82, Step 3 for
+   FirstInstanceViolations, which Lesson 82 writes in Step 9 (82/lesson.md 161). Fix: "(Lesson 82, Steps 3 and 9)".
+
+12. S diagrams.py 93 (figure "picture"): "dark: an object drawn" while the app draws objects white on black and the
+   caption calls it "the app's picture". Fix: "dark here: an object drawn (white in the app's picture)".
+
+13. S lesson.md 102-104 (Step 4, case 10) and the table's last row: "on the count" rests on the buffer handle in
+   variants.out 247 (0x5..., the handle the fill's hazard named at 197-205); the page does not say how it is known.
+   Fix: say "(the same buffer the fill's hazard names)".
+
+Not applicable or clean: no engine tests (Shader lesson; item 6 does not arise; RunApps has a 300 s timeout). The
+warm-up (84a) and own fixit (85a) pages match broken.txt and fixed.txt; 85a's answer fixes it. 85a's third frame is
+reported with vkCmdDrawIndirect's VUID-...-00488 for a count draw; 85a's main.cpp says it checks "a count of commands as
+the count buffer holds it", which is what is reported, so I leave it. Lesson 86 link and title are right.

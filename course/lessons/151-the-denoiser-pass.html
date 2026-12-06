@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>151. Engine: The denoiser pass — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 151: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 151 · The denoiser pass</p>
+<p class="rail-sub">Part 6 · Chapter 4 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Averaging neighbours</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Reaching far in few reads</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Guides: where the blur must stop</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: four bands</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: five mistakes</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">The kernel and its gaps</span><span class="count">2/9</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The guides</span><span class="count">4/9</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">One pass</span><span class="count">8/9</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">The plan</span><span class="count">9/9</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 151 · Part 6 · Chapter 4 · Session 2</span></div>
+<div class="eyebrow">Part 6 · Chapter 4 · Engine</div>
+<h1><span class="emoji">🧽</span>Engine: The denoiser pass</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 150, about ten minutes. A colleague's Jacobian makes a nearer point count for less. Before you
+open a hint, say whether a small patch looks larger or smaller from twice as far away, seen at the same angle, and by how much.</p>
+<div id="fixit-150a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 150a: The nearer point counts for less</strong><span class="fixit-who">a colleague's Jacobian</span></div>
+<p>A colleague's <code>Jacobian.hpp</code> computes Lesson 150's Jacobian: how much larger a small patch around a sample point <code>s</code>
+looks from here than from there. <code>main.cpp</code> asks it about four pairs of floor points under a point on a ceiling 0.3
+up, and checks each answer against a measurement: the patch's solid angle added up cell by cell from each floor point,
+one divided by the other. It needs no engine. Fix <code>Jacobian.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 150a · The nearer point counts for less
+
+[1/3] building
+[2/3] running
+
+the same point, here and there   J 1.0000, measured 1.0000
+here nearer than there           J 0.4834, measured 8.8505  &lt;- wrong
+here farther than there          J 2.0685, measured 0.1130  &lt;- wrong
+both as far, either side         J 1.0000, measured 1.0000
+FAIL: 2 of 4 Jacobians wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The same point twice, and two points as far from <code>s</code>, come out 1, as they should. But a point nearer than the
+neighbour gets 0.4834 where the patch really looks 8.8505 times larger, and a farther one gets 2.0685 where it looks
+0.1130 as large: the nearer point counts for less.</p><p>Run it from the course folder: <code>FixIt.bat 150a</code> on Windows, <code>./FixIt.sh 150a</code> on Linux. The code is in <code>fixit/150a-the-nearer-point-counts-for-less</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 150, Step 2: <code>J = (cos phi_p / cos phi_q) x (d_q^2 / d_p^2)</code>. Which distance is on top in the colleague's
+code?</p></details><details><summary>Hint 2: what it means</summary><p>A patch's solid angle is its area times its cosine over the distance squared: it shrinks as the distance grows. So the
+ratio here over there has the distance there, squared, on top, and the distance here below. The colleague has them the
+other way round, so where the cosines say "larger" the distances say "smaller", more strongly. Here the distance there
+is 2.0685 times the distance here, and so is the cosine ratio: 2.0685 x (1 / 2.0685)^2 is 0.4834, where 2.0685 x
+2.0685^2 is 8.8505.</p></details><details><summary>Answer</summary><pre><code>    return cosHere / cosThere * (dt * dt) / (dh * dh);         // there squared over here squared
+</code></pre>
+<p>All four now agree with the measurement: 8.8505 for the nearer point and 0.1130 for the farther one. In Lesson 150's
+Step 4, the whole Jacobian turned upside down, 1 / J, made band C 0.2566, 70% too bright.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 151 · The denoiser pass
+
+  9 of 9 passing.</code></pre></div>
+<p>A <strong>denoiser</strong>: each pixel averaged with its neighbours, so that the noise goes, without the picture going with it.
+The <strong>a-trous</strong> <span class="no-term">filter</span> does it in a few cheap passes: a 5 x 5 kernel whose taps spread further each pass, gaps 1, 2, 4,
+8, 16, and each tap weighed by how alike its <strong>depth</strong> and <strong>normal</strong> are to the pixel's, so that the blur stops at the
+edge of a <span class="no-term">surface</span>. Measured first: Lesson 146's floor, box and lights, one noisy estimate a pixel, filtered on the GPU
+four ways, the GPU's result checked against the framework's to the last bit, then five mistakes. Then <code>Denoiser.cpp</code>, in
+four steps.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l151-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the filter, measured</text>
+  <line x1="161" y1="47" x2="169" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-route)"/>
+  <rect x="170" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="205.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="205.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="241" y1="47" x2="249" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-route)"/>
+  <rect x="250" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="300.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the kernel</text>
+  <line x1="351" y1="47" x2="359" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-route)"/>
+  <rect x="360" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="410.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="410.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the guides</text>
+  <line x1="461" y1="47" x2="469" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-route)"/>
+  <rect x="470" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="520.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="520.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">one pass</text>
+  <line x1="571" y1="47" x2="579" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-route)"/>
+  <rect x="580" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="630.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="630.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the plan</text>
+  <line x1="681" y1="47" x2="689" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-route)"/>
+  <rect x="690" y="22" width="60" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="720.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
+  <text x="720.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Averaging neighbours">
+<h3><span class="num">Step 1</span>Averaging neighbours</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A pixel is still noisy: one estimate of Lesson 146's scene, 32 candidates and one shadow ray, with no reuse, is 0.119
+off the exact value (the root mean square over band A's pixels). Neighbouring pixels see nearly the same light, so
+averaging them cancels much of the noise. A small kernel does the averaging:</p>
+<div class="fig"><!-- diagram:l151-kernel -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-kernel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="33.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/16</text>
+  <rect x="62" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="85.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/4</text>
+  <rect x="114" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="137.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">3/8</text>
+  <rect x="166" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="189.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/4</text>
+  <rect x="218" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="241.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/16</text>
+  <text x="10" y="68" text-anchor="start" font-size="12" fill="#2D3748">the five 1D taps: they sum to 1</text>
+  <rect x="330" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <rect x="392" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="421.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="454" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="483.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="516" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="545.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="578" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <rect x="330" y="62" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="88.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="392" y="62" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="454" y="62" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="483.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="516" y="62" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="545.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="578" y="62" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="88.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="330" y="110" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="136.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="392" y="110" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="136.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="454" y="110" width="58" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="483.0" y="136.0" text-anchor="middle" font-size="11" fill="#1C4532">36/256</text>
+  <rect x="516" y="110" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="545.0" y="136.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="578" y="110" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="136.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="330" y="158" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="184.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="392" y="158" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="454" y="158" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="483.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="516" y="158" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="545.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="578" y="158" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="184.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="330" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <rect x="392" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="421.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="454" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="483.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="516" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="545.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="578" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <text x="10" y="110" text-anchor="start" font-size="12" fill="#2D3748">the 5 x 5 kernel: each weight the</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">product of a row tap and a column</text>
+  <text x="10" y="150" text-anchor="start" font-size="12" fill="#2D3748">tap; the centre 36/256 = 0.140625,</text>
+  <text x="10" y="170" text-anchor="start" font-size="12" fill="#2D3748">the corners 1/256; 256/256 in all.</text>
+  <text x="10" y="280" text-anchor="start" font-size="12" fill="#2D3748">A flat image stays flat; independent noise keeps 0.273 of its spread after one pass.</text>
+</svg></div>
+<p>Averaging lowers noise because independent errors partly cancel: the variance of a weighted sum is the sum of the
+squared weights times one sample's variance. For this kernel that is 0.0748, so one pass keeps 0.273 of the noise's
+spread. But the kernel cannot tell noise from the picture: it averages the box's bright top with the dimmer floor
+beside it just as willingly.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Reaching far in few reads</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Reaching far in few reads">
+<h3><span class="num">Step 2</span>Reaching far in few reads</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>To average over many pixels without reading them all, the <strong>a-trous</strong> ("with holes") <span class="no-term">filter</span> applies the same 5 x 5
+kernel several times, the gap between its taps doubling each pass:</p>
+<div class="fig"><!-- diagram:l151-gaps -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-gaps" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="10" y="31" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">pass 0: gap 1</text>
+  <line x1="200.8" y1="26.0" x2="559.2" y2="26.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="364.8" y="22.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="370.4" y="22.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="376.0" y="22.0" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="381.6" y="22.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="387.2" y="22.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="571.2" y="31" text-anchor="start" font-size="11" fill="#718096">5 pixels across</text>
+  <text x="10" y="65" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">pass 1: gap 2</text>
+  <line x1="200.8" y1="60.0" x2="559.2" y2="60.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="353.6" y="56.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="364.8" y="56.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="376.0" y="56.0" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="387.2" y="56.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="398.4" y="56.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="571.2" y="65" text-anchor="start" font-size="11" fill="#718096">9 pixels across</text>
+  <text x="10" y="99" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">pass 2: gap 4</text>
+  <line x1="200.8" y1="94.0" x2="559.2" y2="94.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="331.2" y="90.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="353.6" y="90.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="376.0" y="90.0" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="398.4" y="90.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="420.8" y="90.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="571.2" y="99" text-anchor="start" font-size="11" fill="#718096">17 pixels across</text>
+  <text x="10" y="133" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">pass 3: gap 8</text>
+  <line x1="200.8" y1="128.0" x2="559.2" y2="128.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="286.4" y="124.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="331.2" y="124.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="376.0" y="124.0" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="420.8" y="124.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="465.6" y="124.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="571.2" y="133" text-anchor="start" font-size="11" fill="#718096">33 pixels across</text>
+  <text x="10" y="167" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">pass 4: gap 16</text>
+  <line x1="200.8" y1="162.0" x2="559.2" y2="162.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="196.8" y="158.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="286.4" y="158.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="376.0" y="158.0" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="465.6" y="158.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="555.2" y="158.0" width="8.0" height="8.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="571.2" y="167" text-anchor="start" font-size="11" fill="#718096">65 pixels across</text>
+  <text x="10" y="214" text-anchor="start" font-size="12" fill="#2D3748">Each pass reads 5 taps a row, as the first did, but they are spread further. Together the five reach</text>
+  <text x="10" y="234" text-anchor="start" font-size="12" fill="#2D3748">4 x (1 + 2 + 4 + 8 + 16) + 1 = 125 pixels across, for 125 reads a pixel, not the 15,625 of a 125 x 125 kernel.</text>
+</svg></div>
+<p>Each pass averages pixels that the passes before have already averaged, so five passes of 25 taps act like one wide,
+smooth kernel. Later passes gain less than the first, because the noise they average is no longer independent.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Guides: where the blur must stop</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Guides: where the blur must stop">
+<h3><span class="num">Step 3</span>Guides: where the blur must stop</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The renderer knows more than the colour. Each pixel's <strong>depth</strong>, how far away its <span class="no-term">surface</span> is, and its <strong>normal</strong>, the
+way the <span class="no-term">surface</span> faces, are exact, with no noise. A tap whose depth or normal differs from the pixel's is on another
+<span class="no-term">surface</span>, and its weight is multiplied down:</p>
+<div class="fig"><!-- diagram:l151-guides -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-guides" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="360" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="190.0" y="38.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">DepthWeight</text>
+  <text x="190.0" y="53.0" text-anchor="middle" font-size="11" fill="#1A365D">exp(-|depth_p - depth_q| / (sigma x expected))</text>
+  <text x="190.0" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">expected = max(|gradient| x distance, 1e-4)</text>
+  <rect x="390" y="14" width="360" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="570.0" y="38.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">NormalWeight</text>
+  <text x="570.0" y="53.0" text-anchor="middle" font-size="11" fill="#1A365D">max(0, n_p . n_q) to the power sigma</text>
+  <text x="570.0" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">facing away: 0</text>
+  <rect x="10" y="104" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="124.0" text-anchor="middle" font-size="11" fill="#2D3748">the box&#x27;s top, depth 1.45, and the floor, 2.0</text>
+  <rect x="350" y="104" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="124.0" text-anchor="middle" font-size="11" fill="#2D3748">gradient 0: expected 1e-4</text>
+  <rect x="580" y="104" width="170" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="665.0" y="124.0" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">e to the -5,500: 0</text>
+  <rect x="10" y="144" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="164.0" text-anchor="middle" font-size="11" fill="#2D3748">two pixels on a slope of 0.1 a pixel, 3 apart</text>
+  <rect x="350" y="144" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="164.0" text-anchor="middle" font-size="11" fill="#2D3748">expected 0.3, a change of 0.3</text>
+  <rect x="580" y="144" width="170" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="665.0" y="164.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">1 / e at sigma 1</text>
+  <rect x="10" y="184" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="204.0" text-anchor="middle" font-size="11" fill="#2D3748">the same depth</text>
+  <rect x="350" y="184" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="204.0" text-anchor="middle" font-size="11" fill="#2D3748">no change at all</text>
+  <rect x="580" y="184" width="170" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="665.0" y="204.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">1</text>
+  <rect x="10" y="224" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="244.0" text-anchor="middle" font-size="11" fill="#2D3748">normals 8 degrees apart, sigma 128</text>
+  <rect x="350" y="224" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="244.0" text-anchor="middle" font-size="11" fill="#2D3748">cos 8 degrees, 0.990</text>
+  <rect x="580" y="224" width="170" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="665.0" y="244.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">0.286</text>
+  <text x="10" y="288" text-anchor="start" font-size="12" fill="#2D3748">Multiplied into the kernel weight: a tap on another surface counts for nothing, and the blur stops there.</text>
+</svg></div>
+<p>The depth test allows for a slope: on a <span class="no-term">surface</span> that recedes, depth changes steadily from pixel to pixel, and
+<code>DepthWeight</code> expects that much change over the tap's distance. Only a jump much larger than the slope explains is an
+edge. On a flat <span class="no-term">surface</span> seen straight on, the gradient is 0 and the floor of 1e-4 makes any real jump an edge.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: four bands</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: four bands">
+<h3><span class="num">Step 4</span>Measured: four bands</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><a href="renders/151/shaders/denoise.comp"><code>renders/shaders/denoise.comp</code></a>: Lesson 146's scene rendered once, one RIS estimate of 32 candidates and one shadow ray a
+pixel, the depth of what each pixel sees, then the <span class="no-term">filter</span> on the GPU, each band of 64 columns on its own: A not
+filtered, B 5 passes unguided, C 5 passes guided by depth, D 2 passes guided. Every pixel faces up here, so the normal
+weight is 1 and depth does the work. Each band's mean and spread taken as <code>RunApps</code>' checks take them, its error against
+Lesson 146's exact values, over the band and within 3 pixels of the box's edge, and two strips by the box's left edge;
+then the framework's <code>ATrousIteration</code>, this lesson's answer, run on the CPU over the same noisy image and depths (<a href="renders/151/measure151.cpp"><code>renders/measure151.cpp</code></a>, run
+by <a href="renders/151/make.sh"><code>renders/make.sh</code></a>; everything it printed is in <a href="renders/151/make.out"><code>renders/make.out</code></a>):</p>
+<pre><code>denoise.comp: Lesson 146's floor, box and 32 lights, one RIS estimate of 32 candidates
+a pixel; A no filter, B 5 passes unguided, C 5 guided by depth, D 2 guided
+the exact values, a band: mean 0.2586, spread 0.0768
+two strips by the box's left edge, rows 46 to 81: band columns 17 to 19, inside it,
+exact 0.416; columns 12 to 14, outside it on the floor, exact 0.207
+1. as given
+    A, none:      mean 0.2575, spread 0.1420; off exact 0.1190, by the edge 0.1428
+                  the strips: inside the edge 0.418, outside it 0.198
+    B, blur:      mean 0.2603, spread 0.0210; off exact 0.0690, by the edge 0.1245
+                  the strips: inside the edge 0.291, outside it 0.297
+    C, 5 guided:  mean 0.2577, spread 0.0732; off exact 0.0257, by the edge 0.0388
+                  the strips: inside the edge 0.414, outside it 0.224
+    D, 2 guided:  mean 0.2591, spread 0.0798; off exact 0.0169, by the edge 0.0237
+                  the strips: inside the edge 0.420, outside it 0.218
+    the framework's ATrousIteration on the CPU: every float the GPU's, to the last bit;
+    in the 8-bit frame, 0 of 32,768 pixels differ
+    layer: nothing</code></pre>
+<figure class="render"><div class="row"><img src="images/151-given.png" width="512" height="256" alt="Left: as given. Right: the guides ignored. Bands A to D, left to right."><img src="images/151-unguided.png" width="512" height="256" alt="Left: as given. Right: the guides ignored. Bands A to D, left to right."></div><figcaption>Left: as given. Right: the guides ignored. Bands A to D, left to right.</figcaption></figure>
+<ul>
+<li><strong>The CPU and the GPU agree to the last bit, on the course's GPU</strong>, lavapipe, a software GPU (llvmpipe, Vulkan
+  1.4.318). Every float of the GPU's result equals what the
+  framework's <code>ATrousIteration</code> makes of the same input, and so does every pixel of the 8-bit frame. Another GPU's <code>exp</code>
+  and <code>pow</code> need not be correctly rounded, so there the last bits may differ. The lesson's GPU test allows each pixel
+  0.0001 of its value, a bound taken from the precision table of the Vulkan specification, 1.4.357, and not tried on another GPU:
+  Vulkan holds <code>pow</code> only to the precision of <code>exp2(y times log2(x))</code>, and <code>log2</code> near 1 only to within 2^-21, so at
+  sigma 128 a normal weight may be off by 128 x 2^-21 x 0.69, 0.000042 of itself. What <code>exp2</code> itself may add, 3 + 2|x|
+  units in the last place, is under a millionth here.</li>
+<li><strong>The blur</strong>, band B, cut the error from 0.119 to 0.069, but its spread is 0.021 where the exact picture's own is
+  0.077: it averaged away the noise and the picture with it. Just inside the box's edge it measured 0.291 where the
+  exact value is 0.416, and the floor outside 0.297 where it is 0.207: the box bled onto the floor.</li>
+<li><strong>Guided</strong>, band C, kept the edge: 0.414 inside, 0.224 outside; error 0.026, and 0.039 by the edge.</li>
+<li><strong>Two guided passes</strong>, band D, did better still: 0.017, and 0.024 by the edge. Depth stops the blur at the box, but
+  the box's shadow on the floor has the floor's depth on both sides, and five wide passes blur it away: in the picture,
+  band C has lost the shadow that band D keeps.</li>
+</ul>
+<p>The validation layer, 1.4.357, reported no error in any run, here and in Step 5 ("layer: nothing"). The messenger is
+the measuring program's own: it hears errors only and lets every call go on. The program turns on the layer's default
+checks, which do not include synchronization validation.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: five mistakes</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: five mistakes">
+<h3><span class="num">Step 5</span>Measured: five mistakes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>2. the guides ignored
+    A, none:      mean 0.2575, spread 0.1420; off exact 0.1190, by the edge 0.1428
+                  the strips: inside the edge 0.418, outside it 0.198
+    B, blur:      mean 0.2603, spread 0.0210; off exact 0.0690, by the edge 0.1245
+                  the strips: inside the edge 0.291, outside it 0.297
+    C, 5 guided:  mean 0.2600, spread 0.0230; off exact 0.0688, by the edge 0.1244
+                  the strips: inside the edge 0.294, outside it 0.300
+    D, 2 guided:  mean 0.2590, spread 0.0699; off exact 0.0291, by the edge 0.0749
+                  the strips: inside the edge 0.389, outside it 0.248
+    layer: nothing
+3. the gaps not doubling, 1 to 5
+    A, none:      mean 0.2575, spread 0.1420; off exact 0.1190, by the edge 0.1428
+                  the strips: inside the edge 0.418, outside it 0.198
+    B, blur:      mean 0.2590, spread 0.0453; off exact 0.0474, by the edge 0.1099
+                  the strips: inside the edge 0.326, outside it 0.287
+    C, 5 guided:  mean 0.2589, spread 0.0755; off exact 0.0144, by the edge 0.0243
+                  the strips: inside the edge 0.413, outside it 0.230
+    D, 2 guided:  mean 0.2591, spread 0.0798; off exact 0.0169, by the edge 0.0237
+                  the strips: inside the edge 0.420, outside it 0.218
+    layer: nothing
+4. the sum not divided by the weights
+    A, none:      mean 0.2575, spread 0.1420; off exact 0.1190, by the edge 0.1428
+                  the strips: inside the edge 0.418, outside it 0.198
+    B, blur:      mean 0.1628, spread 0.0558; off exact 0.1204, by the edge 0.1326
+                  the strips: inside the edge 0.240, outside it 0.194
+    C, 5 guided:  mean 0.0944, spread 0.0243; off exact 0.1810, by the edge 0.2302
+                  the strips: inside the edge 0.106, outside it 0.062
+    D, 2 guided:  mean 0.2366, spread 0.0793; off exact 0.0480, by the edge 0.1032
+                  the strips: inside the edge 0.342, outside it 0.178
+    layer: nothing
+5. the depth weight comparing a pixel with itself
+    A, none:      mean 0.2575, spread 0.1420; off exact 0.1190, by the edge 0.1428
+                  the strips: inside the edge 0.418, outside it 0.198
+    B, blur:      mean 0.2603, spread 0.0210; off exact 0.0690, by the edge 0.1245
+                  the strips: inside the edge 0.291, outside it 0.297
+    C, 5 guided:  mean 0.2600, spread 0.0230; off exact 0.0688, by the edge 0.1244
+                  the strips: inside the edge 0.294, outside it 0.300
+    D, 2 guided:  mean 0.2590, spread 0.0699; off exact 0.0291, by the edge 0.0749
+                  the strips: inside the edge 0.389, outside it 0.248
+    layer: nothing
+6. the output reading the other image
+    A, none:      mean 0.2575, spread 0.1420; off exact 0.1190, by the edge 0.1428
+                  the strips: inside the edge 0.418, outside it 0.198
+    B, blur:      mean 0.2593, spread 0.0393; off exact 0.0526, by the edge 0.1145
+                  the strips: inside the edge 0.319, outside it 0.294
+    C, 5 guided:  mean 0.2587, spread 0.0746; off exact 0.0167, by the edge 0.0269
+                  the strips: inside the edge 0.413, outside it 0.229
+    D, 2 guided:  mean 0.2591, spread 0.0798; off exact 0.0169, by the edge 0.0237
+                  the strips: inside the edge 0.420, outside it 0.218
+    layer: nothing</code></pre>
+<table>
+<thead>
+<tr>
+<th>The change</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the guides ignored</td>
+<td>band C blurs as band B does: 0.294 inside the edge, 0.300 outside; band D 0.389 inside</td>
+</tr>
+<tr>
+<td>the gaps 1, 2, 3, 4, 5, not doubling</td>
+<td>band B's spread 0.045, not 0.021; band C's error 0.014</td>
+</tr>
+<tr>
+<td>the sum not divided by the weights</td>
+<td>band C's mean 0.094, far too dark (the exact mean is 0.259); band B's 0.163</td>
+</tr>
+<tr>
+<td>the depth weight comparing a pixel with itself</td>
+<td>exactly the guides ignored</td>
+</tr>
+<tr>
+<td>the output reading the other image</td>
+<td>four passes' result: band B's spread 0.039</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Not doubling</strong>: five passes reach 4 x (1 + 2 + 3 + 4 + 5) + 1 = 61 pixels, not 125, so band B blurs less. Band
+  C's error went down, 0.014 against 0.026: with less reach, less of the floor's shadow is blurred, as band D showed.
+  Doubling is right for reach; whether so much reach is wanted is the question Lesson 152 answers.</li>
+<li><strong>Not divided</strong>: inside an image, unguided, the 25 weights sum to 1, but at a band's edge taps are skipped, and at
+  gap 16 every pixel of a 64-column band has at least one of its five tap columns outside it, and a corner pixel has 16
+  of its 25 taps outside; guided, the depth weights shrink the sum further. Dividing by the weights actually used is what keeps
+  the brightness.</li>
+<li><strong>A pixel compared with itself</strong>: <code>depth_p - depth_p</code> is 0, every weight 1: no guide at all, and every number the same
+  as ignoring the guides.</li>
+<li><strong>The other image</strong>: the passes alternate between two images, so after 5 passes the result is in the second; the first
+  holds the result of 4. Band D, whose two passes are copied on through the other three, is the same in both.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The gaps</strong>: <code>1 &lt;&lt; iteration</code>. <strong>The kernel</strong>: the B3-spline taps <code>{1/16, 1/4, 3/8, 1/4, 1/16}</code>, a row tap times
+  a column tap; 0 outside -2 to 2.</li>
+<li><strong>Depth</strong>: <code>exp(-|depth_p - depth_q| / (sigma x max(|gradient| x distance, 1e-4)))</code>, the gradient the centre pixel's,
+  the distance the tap's in pixels, <code>|(dx, dy)| x step</code>.</li>
+<li><strong>Normal</strong>: <code>max(0, n_p . n_q)</code> to the power sigma: facing away counts 0, not borrowed from the back.</li>
+<li><strong>One pass</strong>: taps outside the image skipped; the sum over the weights actually used. The centre tap's guides are 1
+  for a unit normal, a finite depth, a finite gradient and a <code>sigmaDepth</code> above 0, so the weights never sum to 0; a pixel that sees no <span class="no-term">surface</span>
+  needs guides of its own first.</li>
+<li><strong>The plan</strong>: two ping-pong images, a history, moments, a history length and the guides, 42 bytes a pixel, in 64
+  bits; at most 8 passes.</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/PathTracing/Denoiser.cpp</code> (new)</td>
+<td>the kernel and its gaps; the two guide weights; one pass; the plan</td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p><code>Denoiser.hpp</code> is given, with <code>kB3Spline</code>, <code>DenoiserGuides</code> and <code>DenoiserPlan</code>. The new file's definitions go inside its
+module's namespace, <code>FRG::PathTracing</code>; above that, a <code>using namespace</code> line names the RayTracing module,
+<code>FRG::RayTracing</code>, for Lesson 129's <code>Vec3</code>, the type of the normals. Run <code>TestEngine.bat 151</code> (Linux:
+<code>./TestEngine.sh 151</code>) before writing anything. No test passes; 9 wait:</p>
+<pre><code>Lesson 151 · The denoiser pass
+
+<span class="waiting">  waiting   The gaps double: five passes reach 125 pixels</span>
+            for ATrousStepWidth(unsigned int), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   The B3-spline kernel sums to one</span>
+            for ATrousWeight(int, int), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   Depth decides what is an edge</span>
+            for DepthWeight(float, float, float, float, float), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   Normals decide which surfaces share light</span>
+            for NormalWeight(Vec3, Vec3, float), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   A flat image passes through unchanged, to the border</span>
+            for ATrousIteration(std::span&lt;float const&gt;, std::span&lt;float&gt;, unsigned int, unsigned int, unsigned int, DenoiserGuides const*), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   One pass cuts independent noise to 0.273 of its spread</span>
+            for ATrousIteration(std::span&lt;float const&gt;, std::span&lt;float&gt;, unsigned int, unsigned int, unsigned int, DenoiserGuides const*), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   Guides stop the blur at an edge</span>
+            for ATrousIteration(std::span&lt;float const&gt;, std::span&lt;float&gt;, unsigned int, unsigned int, unsigned int, DenoiserGuides const*), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   What a denoiser's images cost</span>
+            for PlanDenoiser(VkExtent2D, unsigned int), in src/PathTracing/Denoiser.cpp
+<span class="waiting">  waiting   The GPU's guided pass agrees with yours</span>
+            for ATrousIteration(std::span&lt;float const&gt;, std::span&lt;float&gt;, unsigned int, unsigned int, unsigned int, DenoiserGuides const*), in src/PathTracing/Denoiser.cpp
+
+  0 of 9 passing.  9 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The kernel and its gaps</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The kernel and its gaps">
+<h3><span class="num">Step 8</span>The kernel and its gaps</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>uint32_t ATrousStepWidth(uint32_t iteration) noexcept;   float ATrousWeight(int dx, int dy) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Two small functions that describe the <span class="no-term">filter</span>'s taps. <code>ATrousStepWidth</code> gives the gap between taps in pass <code>iteration</code>:
+1, 2, 4, 8, 16. <code>ATrousWeight</code> gives the kernel weight of the tap <code>dx</code> and <code>dy</code> steps from the centre, each from -2 to 2,
+from the B3-spline taps <code>kB3Spline</code> that the header gives; outside the 5 x 5 footprint it is 0. They go in a new file,
+<code>frg/src/PathTracing/Denoiser.cpp</code>, inside <code>namespace FRG::PathTracing</code>; neither can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The gaps double.</strong> Pass 0's taps are 1 pixel apart, and each pass doubles the gap: 1, 2, 4, 8, 16, which is 2 to
+   the power of the pass's number, a 1 shifted left by it. Doubling is what lets five passes of 25 taps reach 125 pixels
+   across (Step 2). Step 10 takes each pass's gap from here, and Step 11's plan lists them.</li>
+<li><strong>Outside the footprint, first.</strong> A tap more than two steps from the centre, across or down, is not in the kernel:
+   its weight is 0. That is decided before anything is looked up, because <code>kB3Spline</code> (given in the header) has only 5
+   entries, and an offset of 3 would read a sixth that is not there.</li>
+<li><strong>A row tap times a column tap.</strong> The 5 x 5 kernel is two 1D kernels at once. <code>kB3Spline</code> holds the 1D weights with
+   the centre in the middle, at index 2, so a tap's entry is at its offset plus 2; the tap's 2D weight is its column's
+   entry times its row's. Each 1D kernel sums to 1, so the 25 products do too, and a flat image stays flat (Step 1).
+   The figure is the kernel, weight by weight.</li>
+</ol>
+<div class="fig"><!-- diagram:l151-kernel -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-kernel-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="33.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/16</text>
+  <rect x="62" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="85.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/4</text>
+  <rect x="114" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="137.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">3/8</text>
+  <rect x="166" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="189.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/4</text>
+  <rect x="218" y="14" width="46" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="241.0" y="35.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">1/16</text>
+  <text x="10" y="68" text-anchor="start" font-size="12" fill="#2D3748">the five 1D taps: they sum to 1</text>
+  <rect x="330" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <rect x="392" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="421.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="454" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="483.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="516" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="545.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="578" y="14" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="40.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <rect x="330" y="62" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="88.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="392" y="62" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="454" y="62" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="483.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="516" y="62" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="545.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="578" y="62" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="88.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="330" y="110" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="136.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="392" y="110" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="136.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="454" y="110" width="58" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="483.0" y="136.0" text-anchor="middle" font-size="11" fill="#1C4532">36/256</text>
+  <rect x="516" y="110" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="545.0" y="136.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="578" y="110" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="136.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="330" y="158" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="184.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="392" y="158" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="421.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="454" y="158" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="483.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A365D">24/256</text>
+  <rect x="516" y="158" width="58" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="545.0" y="184.0" text-anchor="middle" font-size="11" fill="#1A365D">16/256</text>
+  <rect x="578" y="158" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="184.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="330" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="359.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <rect x="392" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="421.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="454" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="483.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">6/256</text>
+  <rect x="516" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="545.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">4/256</text>
+  <rect x="578" y="206" width="58" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="607.0" y="232.0" text-anchor="middle" font-size="11" fill="#2D3748">1/256</text>
+  <text x="10" y="110" text-anchor="start" font-size="12" fill="#2D3748">the 5 x 5 kernel: each weight the</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">product of a row tap and a column</text>
+  <text x="10" y="150" text-anchor="start" font-size="12" fill="#2D3748">tap; the centre 36/256 = 0.140625,</text>
+  <text x="10" y="170" text-anchor="start" font-size="12" fill="#2D3748">the corners 1/256; 256/256 in all.</text>
+  <text x="10" y="280" text-anchor="start" font-size="12" fill="#2D3748">A flat image stays flat; independent noise keeps 0.273 of its spread after one pass.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Denoiser.cpp</code>, <code>ATrousStepWidth</code>: return an unsigned 1, <code>1u</code>, shifted left by the pass's number.</li>
+<li><code>ATrousWeight</code>: if the column offset or the row offset is below <code>-2</code> or above <code>2</code>, return <code>0.0f</code>.</li>
+<li>Otherwise, return the entry of <code>kB3Spline</code> at the column offset plus 2, times its entry at the row offset plus 2.
+   Each index becomes a <code>size_t</code> only now, after the check, when it cannot be negative.</li>
+<li>Both functions are <code>noexcept</code>, as the header declares them.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ATrousStepWidth(iteration)</code> is <code>1u &lt;&lt; iteration</code></strong></td><td style="padding:4px 8px">the gaps double: the test "The gaps double: five passes reach 125 pixels" checks 1, 2, 4, 8 and 16 for passes 0 to 4. One more each pass (gaps 1 to 5, which reach 61 pixels, not 125: Step 5 measured band B's spread 0.045, not 0.021) fails that test and the plan's (<a href="renders/151/mutations.out"><code>renders/mutations.out</code></a>, "gaps: one more each pass").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>inside the footprint, <code>ATrousWeight(dx, dy)</code> is <code>kB3Spline[dx + 2] * kB3Spline[dy + 2]</code></strong></td><td style="padding:4px 8px">a row tap times a column tap, as the header says: the rows and columns each sum to 1, so the 25 weights do. The test "The B3-spline kernel sums to one" expects 0.140625 at the centre, 1/256 at (2, -2), and a sum of 1; a box kernel, 1/25 each, fails it and three more ("kernel: a box").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>outside it, a <code>dx</code> or <code>dy</code> below -2 or above 2, the weight is 0, decided before the table is read</strong></td><td style="padding:4px 8px">the header: 0 outside the 5 x 5 footprint. The test asks for 0 at a distance of 3; a weight taken from the footprint's edge there, 1/16 x 3/8, fails it ("kernel: outside the footprint, the edge's weight"). Reading <code>kB3Spline</code> at index 5 would read past its 5 entries, undefined behaviour no test can be counted on to catch: that the check comes first is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both <code>noexcept</code>, as the header declares them</strong></td><td style="padding:4px 8px">a definition whose exception specification differs from its declaration's does not compile ("kernel: noexcept left off (does not build)"). A shift, and a lookup after a range check, cannot fail.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The gaps double: five passes reach 125 pixels</span></li><li><span class="no-term">The B3-spline kernel sums to one</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>kB3Spline</code> is a <code>std::array&lt;float, 5&gt;</code> in <code>PathTracing/Denoiser.hpp</code>, the centre at index 2, so a tap's index is its
+offset plus 2. Index it with a <code>size_t</code>: <code>size_t(dx + 2)</code>, made only after the range check, when <code>dx + 2</code> cannot be
+negative. The shift is on an unsigned 1, <code>1u</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ATrousStepWidth(iteration):
+    return 1u shifted left by iteration
+
+ATrousWeight(dx, dy):
+    if dx or dy is below -2 or above 2: return 0
+    return kB3Spline[dx + 2] * kB3Spline[dy + 2]</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Denoiser.cpp</code></p><pre><code>uint32_t ATrousStepWidth(uint32_t iteration) noexcept
+{
+    return 1u &lt;&lt; iteration;                                          // 1, 2, 4, 8, 16
+}
+
+float ATrousWeight(int dx, int dy) noexcept
+{
+    if (dx &lt; -2 || dx &gt; 2 || dy &lt; -2 || dy &gt; 2) return 0.0f;         // outside the 5 x 5 footprint
+    return kB3Spline[size_t(dx + 2)] * kB3Spline[size_t(dy + 2)];
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 9 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The gaps double: five passes reach 125 pixels</span>
+<span class="ok">  ok        The B3-spline kernel sums to one</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The guides</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The guides">
+<h3><span class="num">Step 9</span>The guides</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>float DepthWeight(float depthP, float depthQ, float depthGradient, float pixelDistance, float sigmaDepth) noexcept;   float NormalWeight(RayTracing::Vec3 nP, RayTracing::Vec3 nQ, float sigmaNormal) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>How much a tap counts, judged by what the renderer knows without noise (Step 3). <code>DepthWeight</code> takes the pixel's depth
+and the tap's, the depth gradient at the pixel (the change in depth per pixel of screen), the tap's distance in pixels,
+and <code>sigmaDepth</code>; it gives 1 for the same depth, falling towards 0 as the difference grows past what the slope explains.
+<code>NormalWeight</code> takes the two normals and <code>sigmaNormal</code>; it gives 1 for <span class="no-term">surfaces</span> that face the same way and 0 for ones at
+right angles or facing away. Neither can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Depth: how much change does the slope explain?</strong> The question is not "is the depth different?" but "is it more
+   different than the slope explains?". On a receding <span class="no-term">surface</span> depth changes steadily, so a tap some pixels away is
+   expected to differ by the gradient times that distance (Step 3). The slope's size is what counts, not its direction:
+   a slope going the other way is as much a slope, so the gradient's absolute value is used.</li>
+<li><strong>A floor for a flat <span class="no-term">surface</span>.</strong> Seen straight on, the gradient is 0 and so is the change to expect. Dividing by
+   it would make any jump infinitely surprising, and the same depth 0 / 0, which is NaN. A floor of 1e-4 on the
+   expected change keeps the division finite and still makes any real jump an edge.</li>
+<li><strong>The weight falls with the surprise.</strong> The depths' difference, as a size, divided by <code>sigmaDepth</code> times the expected
+   change, says how surprising the tap is; the weight is e to the minus that. The same depth gives 1; exactly the
+   expected change gives 1 / e at sigma 1; a jump far past it gives nearly 0. A larger <code>sigmaDepth</code> forgives more.</li>
+<li><strong>Normals: the cosine of the angle between them.</strong> For two unit normals the dot product, the three products of
+   matching components added, is the cosine of the angle between them: 1 facing the same way, 0 at right angles,
+   negative facing away. <code>Vec3</code> is Lesson 129's three floats, <code>std::array&lt;float, 3&gt;</code>, in <code>FRG::RayTracing</code>.</li>
+<li><strong>Clamped at 0, then sharpened.</strong> A negative cosine becomes 0, so a <span class="no-term">surface</span> never borrows light from its back.
+   Raising it to the power <code>sigmaNormal</code> (128 in the guides) makes even a small angle count for less: 8 degrees apart
+   counts for 0.286. The figure has both weights, with numbers.</li>
+</ol>
+<div class="fig"><!-- diagram:l151-guides -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-guides-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="360" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="190.0" y="38.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">DepthWeight</text>
+  <text x="190.0" y="53.0" text-anchor="middle" font-size="11" fill="#1A365D">exp(-|depth_p - depth_q| / (sigma x expected))</text>
+  <text x="190.0" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">expected = max(|gradient| x distance, 1e-4)</text>
+  <rect x="390" y="14" width="360" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="570.0" y="38.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">NormalWeight</text>
+  <text x="570.0" y="53.0" text-anchor="middle" font-size="11" fill="#1A365D">max(0, n_p . n_q) to the power sigma</text>
+  <text x="570.0" y="68.0" text-anchor="middle" font-size="11" fill="#1A365D">facing away: 0</text>
+  <rect x="10" y="104" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="124.0" text-anchor="middle" font-size="11" fill="#2D3748">the box&#x27;s top, depth 1.45, and the floor, 2.0</text>
+  <rect x="350" y="104" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="124.0" text-anchor="middle" font-size="11" fill="#2D3748">gradient 0: expected 1e-4</text>
+  <rect x="580" y="104" width="170" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="665.0" y="124.0" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">e to the -5,500: 0</text>
+  <rect x="10" y="144" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="164.0" text-anchor="middle" font-size="11" fill="#2D3748">two pixels on a slope of 0.1 a pixel, 3 apart</text>
+  <rect x="350" y="144" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="164.0" text-anchor="middle" font-size="11" fill="#2D3748">expected 0.3, a change of 0.3</text>
+  <rect x="580" y="144" width="170" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="665.0" y="164.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">1 / e at sigma 1</text>
+  <rect x="10" y="184" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="204.0" text-anchor="middle" font-size="11" fill="#2D3748">the same depth</text>
+  <rect x="350" y="184" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="204.0" text-anchor="middle" font-size="11" fill="#2D3748">no change at all</text>
+  <rect x="580" y="184" width="170" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="665.0" y="204.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">1</text>
+  <rect x="10" y="224" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="175.0" y="244.0" text-anchor="middle" font-size="11" fill="#2D3748">normals 8 degrees apart, sigma 128</text>
+  <rect x="350" y="224" width="220" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="244.0" text-anchor="middle" font-size="11" fill="#2D3748">cos 8 degrees, 0.990</text>
+  <rect x="580" y="224" width="170" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="665.0" y="244.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">0.286</text>
+  <text x="10" y="288" text-anchor="start" font-size="12" fill="#2D3748">Multiplied into the kernel weight: a tap on another surface counts for nothing, and the blur stops there.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>DepthWeight</code>: the expected change is the gradient's absolute value times the tap's distance, or the floor 1e-4 if
+   that is larger (<code>std::max</code>, given two floats: the floor written as a float).</li>
+<li>Return e to the power of minus the absolute difference of the two depths, divided by <code>sigmaDepth</code> times the expected
+   change (<code>std::exp</code> and <code>std::fabs</code>).</li>
+<li><code>NormalWeight</code>: the dot product of the two normals, the three products of matching components, added.</li>
+<li>Return the larger of <code>0.0f</code> and the dot product, raised to the power <code>sigmaNormal</code> (<code>std::pow</code>).</li>
+<li>Both functions are <code>noexcept</code>, as the header declares them.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>DepthWeight</code> is exp(-|depthP - depthQ| / (sigmaDepth x expected)), with expected the larger of |depthGradient| x pixelDistance and 1e-4</strong></td><td style="padding:4px 8px">SVGF's depth test, as the header gives it. The test "Depth decides what is an edge" expects 1 for the same depth, and exactly the expected change, a jump of 0.3 against a gradient of 0.1 over 3 pixels, to give 1 / e at sigma 1. The depths' difference taken signed fails it, and the edge test and the GPU test with it: a tap farther away than the pixel then counts for more than 1 ("depth: the difference signed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the gradient's absolute value</strong></td><td style="padding:4px 8px">a slope going the other way is as much a slope: the same test expects 1 / e for a gradient of -0.1 too. Signed, the expected change is negative, the floor takes over, and the weight is near 0 ("depth: the gradient signed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the floor of 1e-4</strong></td><td style="padding:4px 8px">on a flat <span class="no-term">surface</span>, gradient 0, there is no slope to explain a jump, and the test expects a jump of 0.3 there to come out below 0.000001. Without the floor, the same depth on a flat <span class="no-term">surface</span> divides 0 by 0 and comes out NaN where the test expects 1; three tests fail ("depth: no floor").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>sigmaDepth</code> divides</strong></td><td style="padding:4px 8px">a larger sigma forgives more: the same test expects 1 / sqrt(e) at sigma 2 for the same jump. Left out, only that test fails ("depth: sigma left out").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>NormalWeight</code> is the dot product of the two normals, at least 0, not its absolute value</strong></td><td style="padding:4px 8px">the header: max(0, nP . nQ). The test "Normals decide which <span class="no-term">surfaces</span> share light" expects 1 for the same normal at sigma 128, 0.5 at 60 degrees with sigma 1, 0 at right angles, and 0 for a normal facing the other way. An absolute value would make that last one 1, and a <span class="no-term">surface</span> would borrow light from its back ("normal: an absolute value").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>raised to the power <code>sigmaNormal</code></strong></td><td style="padding:4px 8px">8 degrees apart at sigma 128 counts for 0.286, as the test expects; without the power, 0.990, and the GPU test fails too: its bottom rows are tilted 8 degrees ("normal: no power").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both <code>noexcept</code>, as the header declares them</strong></td><td style="padding:4px 8px">as Step 8's: a definition that differs from its declaration here does not compile. Floating-point arithmetic throws nothing.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Depth decides what is an edge</span></li><li><span class="no-term">Normals decide which <span class="no-term">surfaces</span> share light</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::exp</code>, <code>std::fabs</code> and <code>std::pow</code> take and return <code>float</code> here. <code>std::max</code> needs both arguments of one type, so
+the floor is <code>1e-4f</code> and the clamp <code>0.0f</code>; with <code>1e-4</code> (a <code>double</code>) the call does not compile. <code>Vec3</code> is Lesson 129's
+<code>std::array&lt;float, 3&gt;</code>, in <code>FRG::RayTracing</code>: the file names that module with a <code>using namespace</code> line above its own
+namespace. The dot product is the three products of matching components, added.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>DepthWeight(depthP, depthQ, gradient, distance, sigma):
+    expected = max(|gradient| * distance, 1e-4)
+    return exp(-|depthP - depthQ| / (sigma * expected))
+
+NormalWeight(nP, nQ, sigma):
+    facing = nP[0]*nQ[0] + nP[1]*nQ[1] + nP[2]*nQ[2]
+    return pow(max(0, facing), sigma)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Denoiser.cpp</code></p><pre><code>float DepthWeight(float depthP, float depthQ, float depthGradient, float pixelDistance, float sigmaDepth) noexcept
+{
+    const float expected = std::max(std::fabs(depthGradient) * pixelDistance, 1e-4f);   // the change a slope explains
+    return std::exp(-std::fabs(depthP - depthQ) / (sigmaDepth * expected));
+}
+
+float NormalWeight(Vec3 nP, Vec3 nQ, float sigmaNormal) noexcept
+{
+    const float facing = nP[0] * nQ[0] + nP[1] * nQ[1] + nP[2] * nQ[2];
+    return std::pow(std::max(0.0f, facing), sigmaNormal);             // facing away: 0, not borrowed from the back
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 9 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Depth decides what is an edge</span>
+<span class="ok">  ok        Normals decide which surfaces share light</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · One pass</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · One pass">
+<h3><span class="num">Step 10</span>One pass</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>void ATrousIteration(std::span&lt;const float&gt; in, std::span&lt;float&gt; out, uint32_t width, uint32_t height, uint32_t iteration, const DenoiserGuides* guides) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>One a-trous pass over a <code>width</code> x <code>height</code> grey image, from <code>in</code> to <code>out</code>, at the gap of pass <code>iteration</code>. Each output
+pixel is the weighted average of those of its 25 taps that lie inside the image. A tap's weight is the kernel's
+(Step 8); when <code>guides</code> is not null, it is also multiplied by its depth and normal weights (Step 9). With <code>guides</code> null
+the pass is a plain blur. It returns nothing and cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Every pixel, and for each its 25 taps.</strong> Two loops, one inside the other. The pass's gap comes from
+   <code>ATrousStepWidth</code> (Step 8), which gives it in pixels; the tap of offsets dx and dy, each from -2 to 2, lies dx gaps
+   across and dy gaps down from the pixel (Step 2).</li>
+<li><strong>A tap outside the image is skipped.</strong> Not <span class="no-term">moved</span> to the edge: an edge pixel read again for each tap past it
+   would count several times. A tap's coordinates can go below 0, so they are kept signed, and the test comes before
+   they become an index: an index made first would read memory that is not the image's.</li>
+<li><strong>The tap's weight.</strong> <code>ATrousWeight</code> (Step 8) gives the kernel's share, a number from 1/256 to 0.140625. With guides,
+   it is multiplied by <code>DepthWeight</code> and <code>NormalWeight</code> (Step 9), each 1 for a tap like the centre and less for one
+   less like it. Each guide compares the centre with the tap: their depths, and their normals. Only the gradient is
+   the centre's alone, and the distance is the tap's offset times the gap, in pixels, so that on a slope the change to
+   expect grows with the real distance.</li>
+<li><strong>A sum, and the weights that went into it.</strong> Each tap used adds its weight times its value to a sum, and its weight
+   to a total of weights.</li>
+<li><strong>Divided by the weights actually used.</strong> Not by 1: at a border, and wherever the guides cut weights down, they no
+   longer add up to 1 (Step 5, "not divided"). The centre tap is always inside, so the total is never 0 for a pixel with
+   proper guides. The figure is the two loops.</li>
+</ol>
+<div class="fig"><!-- diagram:l151-onepass -->
+<svg viewBox="0 0 760 684" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-onepass" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="420" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">ATrousIteration: one pass over the image</text>
+  <line x1="230.0" y1="46" x2="230.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="80" width="420" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">the gap for this pass, from Step 8</text>
+  <line x1="230.0" y1="112" x2="230.0" y2="144" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="146" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="166.3" text-anchor="middle" font-size="12" fill="#1A365D">loop 1: each pixel, row by row</text>
+  <text x="230.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">two running totals, both starting at 0</text>
+  <line x1="230.0" y1="194" x2="230.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="228" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="248.3" text-anchor="middle" font-size="12" fill="#1A365D">loop 2: each of its 25 taps, dx and dy from -2 to 2</text>
+  <text x="230.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">the tap: that many gaps across and down</text>
+  <line x1="230.0" y1="276" x2="230.0" y2="308" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="310" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230.0" y="330.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the tap is outside the image</text>
+  <text x="230.0" y="346.3" text-anchor="middle" font-size="12" fill="#652B19">asked before the tap is used as an index</text>
+  <line x1="230.0" y1="358" x2="230.0" y2="390" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <text x="238.0" y="379.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="310.0" width="260" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="330.3" text-anchor="middle" font-size="12" fill="#2D3748">skipped: on to the next tap;</text>
+  <text x="620.0" y="346.3" text-anchor="middle" font-size="12" fill="#2D3748">in neither total</text>
+  <line x1="440" y1="334.0" x2="488" y2="334.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <text x="461.0" y="328.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="392" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="412.3" text-anchor="middle" font-size="12" fill="#1A365D">the tap&#x27;s weight: the kernel&#x27;s,</text>
+  <text x="230.0" y="428.3" text-anchor="middle" font-size="12" fill="#1A365D">and with guides, times its depth and normal weights</text>
+  <line x1="230.0" y1="440" x2="230.0" y2="472" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="474" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="494.3" text-anchor="middle" font-size="12" fill="#1A365D">the tap&#x27;s value, weighed, into one total;</text>
+  <text x="230.0" y="510.3" text-anchor="middle" font-size="12" fill="#1A365D">its weight into the other; then the next tap</text>
+  <line x1="230.0" y1="522" x2="230.0" y2="554" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="556" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="576.3" text-anchor="middle" font-size="12" fill="#1A365D">after the 25 taps: the pixel is the first total</text>
+  <text x="230.0" y="592.3" text-anchor="middle" font-size="12" fill="#1A365D">over the second; then the next pixel</text>
+  <line x1="230.0" y1="604" x2="230.0" y2="636" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l151-onepass)"/>
+  <rect x="20" y="638" width="420" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="230.0" y="658.3" text-anchor="middle" font-size="12" fill="#1C4532">every pixel written: the pass is done</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Take the pass's gap from <code>ATrousStepWidth</code>, and keep it as an <code>int</code>.</li>
+<li>For each row of the image, and in it each column: the pixel's index is its row times the width plus its column.
+   Start a sum and a total of weights at 0.</li>
+<li>For each row offset from <code>-2</code> to <code>2</code>, and in it each column offset from <code>-2</code> to <code>2</code>: the tap's column is the pixel's
+   column plus the column offset times the gap, and its row likewise, both as <code>int</code>.</li>
+<li>If the tap's column or row is below 0, or its column is at or past the width, or its row at or past the height, go
+   on to the next tap.</li>
+<li>Otherwise, the tap's index is its row times the width plus its column. Its weight is <code>ATrousWeight</code> of the two
+   offsets.</li>
+<li>If guides were given: multiply the weight by <code>DepthWeight</code> of the pixel's depth, the tap's depth, the pixel's
+   gradient, the distance and the guides' <code>sigmaDepth</code>, and by <code>NormalWeight</code> of the pixel's normal, the tap's normal
+   and the guides' <code>sigmaNormal</code>. The distance is the square root of the two offsets squared and added, times the gap.</li>
+<li>Add the weight times the tap's value in the input to the sum, and the weight to the total.</li>
+<li>After the 25 taps, write the sum divided by the total to the pixel's place in the output.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the tap of <code>dx</code>, <code>dy</code> (each from -2 to 2) is at <code>x + dx * step</code>, <code>y + dy * step</code>, <code>step</code> being <code>ATrousStepWidth(iteration)</code></strong></td><td style="padding:4px 8px">the header's "What must hold"; Step 2: the same 25 taps, spread by the gap. Taps from -1 to 1 only, 9 of them, fail three tests ("pass: 3 x 3 taps").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a tap outside the image is skipped: in neither the sum nor the weights</strong></td><td style="padding:4px 8px">the header: the taps "that lie inside the image". The test "A flat image passes through unchanged, to the border" runs a ramp one row high, 0, 1, 2, ...: its left end must average 0, 1 and 2, weighed 3/8, 1/4 and 1/16, to 6/11 (and the right end to 7 - 6/11). Clamped to the edge, it would count 0 three times and come out 0.375; clamping fails that test and the GPU test ("pass: clamped taps").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the outside test, <code>&lt; 0</code> or at or past <code>width</code> or <code>height</code>, comes before the tap is used as an index</strong></td><td style="padding:4px 8px">the same test sets each image in the middle of a longer buffer of NaN, so a tap read from outside comes out NaN and fails; in a real buffer it would read whatever lies there. Off by one (<code>&gt; width</code>) fails that test ("pass: bounds off by one"). No check at all reads outside the buffer, which is undefined behaviour: in the run kept here it failed that test and "Guides stop the blur at an edge", whose image has no NaN around it, so its taps read whatever lay beside the vector (<a href="renders/151/mutations.out"><code>renders/mutations.out</code></a>, "pass: no outside check"). Which other tests such a read breaks depends on that memory, so no test can be counted on to catch it but the NaN one.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>out[p]</code> is the sum of weight x <code>in[q]</code> over the taps used, divided by the sum of their weights</strong></td><td style="padding:4px 8px">the header's "What must hold". At a corner the weights used sum to (11/16)^2, not 1. The test "A flat image passes through unchanged, to the border" expects a flat 0.42 to stay 0.42 at every pixel, for passes 0 to 3, with and without guides. Step 5: not divided, band C came out 0.094. Not divided, three tests fail ("pass: not renormalised").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>unguided, one pass over independent noise keeps 0.0748 of its variance, 0.273 of its spread</strong></td><td style="padding:4px 8px">the header's arithmetic (Step 1): the variance of a weighted sum is the sum of the squared weights times one sample's, (0.2734375)^2 here, once the weights sum to 1. The test "One pass cuts independent noise to 0.273 of its spread" measures it on 256 x 256 pixels of unit noise, away from the border, and expects it within 5% of 0.0748; this lesson's answer gives 0.0758 (<a href="renders/151/noise.cpp"><code>renders/noise.cpp</code></a>, <a href="renders/151/noise.out"><code>renders/noise.out</code></a>). The rules above give it; a 3 x 3 kernel or a box kernel fails it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with guides, a tap's weight is <code>ATrousWeight(dx, dy)</code> times <code>DepthWeight</code> times <code>NormalWeight</code></strong></td><td style="padding:4px 8px">the header. The test "Guides stop the blur at an edge" makes a step, value 0 at depth 1 on the left and 1 at depth 2 on the right: unguided, the two pixels beside the edge blur towards each other (above 0.1 and below 0.9); guided, at gap 2, they must stay 0 and 1, to within a millionth or two (doctest's <code>epsilon(1e-6)</code>). With the guides ignored, it fails, and so does the GPU test ("pass: guides ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the depth weight is given the centre pixel's depth and gradient, the tap's depth, the distance <code>sqrt(dx*dx + dy*dy) * step</code>, and <code>sigmaDepth</code>; the normal weight the two normals and <code>sigmaNormal</code></strong></td><td style="padding:4px 8px">the header: gradient_p and |(dx, dy)| x step. On a slope the change to expect grows with the real distance, gap included; and at the edge of its slope the taps' gradients differ from the centre's. The depths and normals compared are the centre's and the tap's: a pixel compared with itself is Step 5's measured mistake, exactly the guides ignored. The distance without the gap, the tap's gradient in place of the centre's, and the normal weight left out are each caught only by the GPU test ("pass: the distance without the gap", "pass: the tap's gradient", "pass: no normal weight").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>your pass agrees with the GPU's, pixel by pixel</strong></td><td style="padding:4px 8px">the test "The GPU's guided pass agrees with yours" runs one guided pass, gap 2, over a 32 x 16 image of noise with a jump in depth from 1 to 2 halfway across, a slope of 0.05 a pixel on the right, and the bottom four rows' normals tilted 8 degrees. Each pixel must agree with yours within 0.0001 of its value (plus 0.000001): a GPU's <code>exp</code> and <code>pow</code> need not be correctly rounded (Step 4).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the weights never sum to 0, as long as each pixel has a unit normal, a finite depth and gradient, and <code>sigmaDepth</code> is above 0</strong></td><td style="padding:4px 8px">the header's "What must hold": the centre tap is always inside, with kernel weight 3/8 x 3/8 and guides of 1. A zero normal makes its own normal weight 0, and an infinite depth, an infinite gradient or a <code>sigmaDepth</code> of 0 makes the centre's depth weight NaN: a pixel that sees no <span class="no-term">surface</span> needs guides of its own first (Step 6). No test gives such a pixel, so this is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>nothing is written to <code>in</code></strong></td><td style="padding:4px 8px">the header gives it as a span of <code>const float</code>, so the compiler refuses a write to it ("pass: the result written into in (does not build)"). Writing into the image being read would feed half-filtered pixels to the rest of the pass; the passes alternate between two images instead (Step 5, "the other image").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">as Step 8's. Arithmetic and Steps 8 and 9's functions cannot fail.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A flat image passes through unchanged, to the border</span></li><li><span class="no-term">One pass cuts independent noise to 0.273 of its spread</span></li><li><span class="no-term">Guides stop the blur at an edge</span></li><li><span class="no-term">The GPU&#x27;s guided pass agrees with yours</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Keep the tap's coordinates as <code>int</code>, since they go below 0: <code>int(x) + dx * step</code>, compared with <code>int(width)</code> and
+<code>int(height)</code>; only after the check make the index, <code>size_t(qy) * width + size_t(qx)</code>. The pixel's own index is
+<code>size_t(y) * width + x</code>. <code>guides</code> is a pointer: test it, then read <code>guides-&gt;depth[p]</code>, <code>guides-&gt;normal[q]</code> and the
+rest. The distance is <code>std::sqrt(float(dx * dx + dy * dy)) * float(step)</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ATrousIteration(in, out, width, height, iteration, guides):
+    step = ATrousStepWidth(iteration), as an int
+    for each row y, and in it each column x:
+        p = y * width + x;  sum = 0;  weights = 0
+        for dy from -2 to 2, and in it dx from -2 to 2:
+            qx = x + dx * step;  qy = y + dy * step      (ints)
+            if qx &lt; 0 or qy &lt; 0 or qx &gt;= width or qy &gt;= height:
+                next tap
+            q = qy * width + qx
+            weight = ATrousWeight(dx, dy)
+            if guides:
+                distance = sqrt(dx*dx + dy*dy) * step
+                weight *= DepthWeight(depth[p], depth[q],
+                                      depthGradient[p], distance,
+                                      sigmaDepth)
+                          * NormalWeight(normal[p], normal[q],
+                                         sigmaNormal)
+            sum += weight * in[q];  weights += weight
+        out[p] = sum / weights</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Denoiser.cpp</code></p><pre><code>void ATrousIteration(std::span&lt;const float&gt; in, std::span&lt;float&gt; out, uint32_t width, uint32_t height, uint32_t iteration,
+                     const DenoiserGuides* guides) noexcept
+{
+    const int step = int(ATrousStepWidth(iteration));
+    for (uint32_t y = 0; y &lt; height; ++y)
+        for (uint32_t x = 0; x &lt; width; ++x)
+        {
+            const size_t p = size_t(y) * width + x;
+            float sum = 0.0f, weights = 0.0f;
+            for (int dy = -2; dy &lt;= 2; ++dy)
+                for (int dx = -2; dx &lt;= 2; ++dx)
+                {
+                    const int qx = int(x) + dx * step, qy = int(y) + dy * step;
+                    if (qx &lt; 0 || qy &lt; 0 || qx &gt;= int(width) || qy &gt;= int(height)) continue;   // outside: skipped
+                    const size_t q = size_t(qy) * width + size_t(qx);
+                    float weight = ATrousWeight(dx, dy);
+                    if (guides)
+                    {
+                        const float distance = std::sqrt(float(dx * dx + dy * dy)) * float(step);
+                        weight *= DepthWeight(guides-&gt;depth[p], guides-&gt;depth[q], guides-&gt;depthGradient[p], distance, guides-&gt;sigmaDepth)
+                                * NormalWeight(guides-&gt;normal[p], guides-&gt;normal[q], guides-&gt;sigmaNormal);
+                    }
+                    sum += weight * in[q];
+                    weights += weight;
+                }
+            out[p] = sum / weights;                                   // the weights actually used, not 1
+        }
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 9 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A flat image passes through unchanged, to the border</span>
+<span class="ok">  ok        One pass cuts independent noise to 0.273 of its spread</span>
+<span class="ok">  ok        Guides stop the blur at an edge</span>
+<span class="ok">  ok        The GPU's guided pass agrees with yours</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The plan</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The plan">
+<h3><span class="num">Step 11</span>The plan</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>DenoiserPlan PlanDenoiser(VkExtent2D extent, uint32_t iterations) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Say what a denoiser's images cost for an image of <code>extent</code> and <code>iterations</code> passes, before any is made.
+<code>PlanDenoiser</code> returns a <code>DenoiserPlan</code>: the extent, the number of passes (at most 8), the gap of each pass, the bytes
+of each kind of image, and the total, every size in 64 bits. It cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The images, and their bytes a pixel.</strong> Step 6 lists them: two ping-pong images the passes alternate between
+   (RGBA16F, 8 bytes each, 16 for the pair), a history (RGBA16F, 8), moments (RG32F, 8), a history length (R16_UINT,
+   2) and the guides (depth R32F and a packed normal RG16, 8): 42 bytes a pixel. This lesson uses the ping-pong pair
+   and the guides; the history, the moments and the history length are for Lesson 152's spatiotemporal <span class="no-term">filter</span>.</li>
+<li><strong>The pixels counted in 64 bits, from the first multiplication.</strong> 65,536 x 65,536 is 4,294,967,296 pixels, one past
+   the largest 32-bit number before any bytes are multiplied in. A product of two 32-bit numbers is worked out in 32
+   bits and wraps round, so one of them is made 64-bit before the multiplication, not the result after it.</li>
+<li><strong>At most 8 passes, and their gaps.</strong> The plan has room for 8 gaps, so a request for more is cut to 8. Each pass's
+   gap is <code>ATrousStepWidth</code> (Step 8) of its number; the slots past the last pass stay 0, as a default <code>DenoiserPlan</code>
+   already has them.</li>
+<li><strong>The bytes.</strong> Each kind of image costs the pixels times its bytes a pixel, and the total is the five added. The
+   figure is the bytes, image by image.</li>
+</ol>
+<div class="fig"><!-- diagram:l151-plan -->
+<svg viewBox="0 0 760 180" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l151-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="14" width="140" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="80.0" y="35.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">ping and pong</text>
+  <text x="80.0" y="50.0" text-anchor="middle" font-size="11" fill="#1A365D">RGBA16F x 2</text>
+  <text x="80.0" y="65.0" text-anchor="middle" font-size="11" fill="#1A365D">16 bytes a pixel</text>
+  <rect x="160" y="14" width="140" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="35.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">history</text>
+  <text x="230.0" y="50.0" text-anchor="middle" font-size="11" fill="#2D3748">RGBA16F</text>
+  <text x="230.0" y="65.0" text-anchor="middle" font-size="11" fill="#2D3748">8 bytes a pixel</text>
+  <rect x="310" y="14" width="140" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="35.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">moments</text>
+  <text x="380.0" y="50.0" text-anchor="middle" font-size="11" fill="#2D3748">RG32F</text>
+  <text x="380.0" y="65.0" text-anchor="middle" font-size="11" fill="#2D3748">8 bytes a pixel</text>
+  <rect x="460" y="14" width="140" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="530.0" y="35.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">history length</text>
+  <text x="530.0" y="50.0" text-anchor="middle" font-size="11" fill="#2D3748">R16_UINT</text>
+  <text x="530.0" y="65.0" text-anchor="middle" font-size="11" fill="#2D3748">2 bytes a pixel</text>
+  <rect x="610" y="14" width="140" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="680.0" y="35.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">depth and normal</text>
+  <text x="680.0" y="50.0" text-anchor="middle" font-size="11" fill="#2D3748">R32F + RG16</text>
+  <text x="680.0" y="65.0" text-anchor="middle" font-size="11" fill="#2D3748">8 bytes a pixel</text>
+  <text x="10" y="110" text-anchor="start" font-size="12" fill="#2D3748">42 bytes a pixel. At 1920 x 1080, 2,073,600 pixels: 87,091,200 bytes, in 64 bits: 65,536 x 65,536</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">is 4,294,967,296 pixels, past 32 bits on its own. The first 5 gaps 1, 2, 4, 8, 16; at most 8 passes.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>PlanDenoiser</code>: start from a default <code>DenoiserPlan</code>, whose gaps are all 0, and store the extent in it as given.</li>
+<li>Its number of passes is the smaller of the request and <code>8u</code> (<code>std::min</code>, both unsigned).</li>
+<li>For each of those passes, store <code>ATrousStepWidth</code> of the pass's number in that pass's slot of <code>stepWidths</code>.</li>
+<li>Count the pixels: the extent's width, made a <code>uint64_t</code> first, times its height.</li>
+<li>Set <code>pingPongBytes</code> to the pixels times <code>16u</code>, <code>historyBytes</code> and <code>momentsBytes</code> each to the pixels times <code>8u</code>,
+   <code>historyLengthBytes</code> to the pixels times <code>2u</code>, and <code>guideBytes</code> to the pixels times <code>8u</code>.</li>
+<li>Set <code>totalBytes</code> to the five added, and return the plan.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>extent</code> is stored as given; <code>iterations</code> is the smaller of the request and 8</strong></td><td style="padding:4px 8px">the header: at most 8, and <code>stepWidths</code> holds 8. The test "What a denoiser's images cost" expects 1920 x 1080 back ("plan: extent not kept" fails it), and asks for 12 passes and expects 8; a cap of 7 fails it ("plan: a cap of 7").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>stepWidths[i]</code> is <code>ATrousStepWidth(i)</code> for each pass, and the rest stay 0</strong></td><td style="padding:4px 8px">the header: "The first <code>iterations</code> gaps; the rest 0". The test asks for 5 passes and expects 16 in <code>stepWidths[4]</code> and 0 in <code>stepWidths[5]</code>; all 8 gaps filled fails it ("plan: all 8 gaps filled").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the number of pixels is <code>width x height</code> in 64 bits</strong></td><td style="padding:4px 8px">the header: every size in 64 bits. 65,536 x 65,536 is 4,294,967,296 pixels, past 32 bits on its own; at 42 bytes a pixel the test expects 180,388,626,432 bytes. Done in 32 bits, it fails ("plan: 32-bit pixels").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>per pixel: <code>pingPongBytes</code> 16 (two RGBA16F images), <code>historyBytes</code> 8 (RGBA16F), <code>momentsBytes</code> 8 (RG32F), <code>historyLengthBytes</code> 2 (R16_UINT), <code>guideBytes</code> 8 (depth R32F and a normal RG16); <code>totalBytes</code> their sum</strong></td><td style="padding:4px 8px">the header's formats. At 1080p the test expects 33,177,600 bytes of ping-pong images and 87,091,200 in all; a history of 16 bytes fails it ("plan: history 16 bytes").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">as Step 8's. A few multiplications, in 64 bits, cannot fail.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">What a denoiser&#x27;s images cost</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Start from a default <code>DenoiserPlan</code>: its <code>stepWidths</code> are all 0 already. <code>std::min(iterations, 8u)</code> compares two
+unsigned numbers. Make the first operand 64-bit, <code>uint64_t(extent.width) * extent.height</code>: <code>extent.width *
+extent.height</code> alone is a 32-bit product, which for a large image has wrapped round before it is stored.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>PlanDenoiser(extent, iterations):
+    plan = a default DenoiserPlan              (every gap 0)
+    plan.extent = extent
+    plan.iterations = min(iterations, 8)
+    for i below plan.iterations:
+        plan.stepWidths[i] = ATrousStepWidth(i)
+    pixels = uint64_t(width) * height
+    pingPongBytes      = pixels * 16    (two RGBA16F images)
+    historyBytes       = pixels * 8     (RGBA16F)
+    momentsBytes       = pixels * 8     (RG32F)
+    historyLengthBytes = pixels * 2     (R16_UINT)
+    guideBytes         = pixels * 8     (depth R32F, normal RG16)
+    totalBytes = the five added
+    return plan</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/Denoiser.cpp</code></p><pre><code>DenoiserPlan PlanDenoiser(VkExtent2D extent, uint32_t iterations) noexcept
+{
+    DenoiserPlan plan;
+    plan.extent = extent;
+    plan.iterations = std::min(iterations, 8u);
+    for (uint32_t i = 0; i &lt; plan.iterations; ++i) plan.stepWidths[i] = ATrousStepWidth(i);
+    const uint64_t pixels = uint64_t(extent.width) * extent.height;
+    plan.pingPongBytes = pixels * 16u;                                // two RGBA16F images
+    plan.historyBytes = pixels * 8u;                                  // RGBA16F
+    plan.momentsBytes = pixels * 8u;                                  // RG32F
+    plan.historyLengthBytes = pixels * 2u;                            // R16_UINT
+    plan.guideBytes = pixels * 8u;                                    // depth R32F and a normal RG16
+    plan.totalBytes = plan.pingPongBytes + plan.historyBytes + plan.momentsBytes + plan.historyLengthBytes + plan.guideBytes;
+    return plan;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>9 of 9 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 151 · The denoiser pass
+
+  9 of 9 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">What a denoiser&#x27;s images cost</span></li></ul></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 151)
+TestEngine.bat 151
+REM this lesson and every one before it
+TestEngine.bat 151 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The gaps double: five passes reach 125 pixels</td><td>Step 8</td><td>1, 2, 4, 8, 16</td></tr>
+<tr><td>The B3-spline kernel sums to one</td><td>Step 8</td><td>the kernel, and 0 outside it</td></tr>
+<tr><td>Depth decides what is an edge</td><td>Step 9</td><td>the depth weight, its slope, its floor and sigma</td></tr>
+<tr><td>Normals decide which <span class="no-term">surfaces</span> share light</td><td>Step 9</td><td>the normal weight, its power, and 0 facing away</td></tr>
+<tr><td>A flat image passes through unchanged, to the border</td><td>Step 10</td><td>skipped taps, not clamped, and the sum over the weights used</td></tr>
+<tr><td>One pass cuts independent noise to 0.273 of its spread</td><td>Step 10</td><td>the kernel's arithmetic, measured</td></tr>
+<tr><td>Guides stop the blur at an edge</td><td>Step 10</td><td>the guides multiplied in</td></tr>
+<tr><td>What a denoiser&#x27;s images cost</td><td>Step 11</td><td>the plan, in 64 bits, at most 8 passes</td></tr>
+<tr><td>The GPU&#x27;s guided pass agrees with yours</td><td>Step 10</td><td>a GPU's pass, every pixel, on a slope and with tilted normals</td></tr>
+</table>
+<p><strong>Done when</strong> all 9 pass, and <code>TestEngine.bat 151 upto</code> passes too. The last test runs a compute shader on the GPU.</p>
+<p>Of 25 small changes to the reference implementation's code for this lesson, 23 were caught by these tests and the
+other 2 were refused by the compiler (<a href="renders/151/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/151/mutations.out"><code>renders/mutations.out</code></a>). Three of the 23, the distance
+without the gap, the tap's gradient in place of the centre's and the normal weight left out, were caught only by the
+GPU test.</p>
+<div class="box"><span class="box-title">At work</span><p>SVGF, the <span class="no-term">filter</span> real-time path tracers have used since 2017, is these a-trous passes guided by depth and normal, with
+one more guide: each pixel's own noise, tracked over frames, so that the blur also stops where brightness changes by
+more than the noise explains. That is Lesson 152. Many production denoisers since are learned <span class="no-term">filters</span>, fed guides
+of the same kind: normals, often depth and albedo, and for <span class="no-term">moving</span> pictures a history.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="152-the-spatiotemporal-filter.html">Lesson 152</a> is spatiotemporal <span class="no-term">filtering</span>.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="150-restir-for-indirect-light.html"><span class="arrow">←</span> 150. ReSTIR for indirect light</a>
+<a href="152-the-spatiotemporal-filter.html" class="next">152. Spatiotemporal filtering <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

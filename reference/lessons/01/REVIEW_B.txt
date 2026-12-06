@@ -1,0 +1,99 @@
+REVIEW_B of Lesson 01 "UniqueHandle — owning a Vulkan handle" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 is true and sufficient. Every rule matches the answer, the tests and renders/mutations.out, the VUID
+quote is exact, and the compiler claims hold on GCC 13.3 and Clang 18.1.3. No E findings. One G: the assign and reset
+figures, kept from the old text, show the function bodies as C++ lines outside the held parts. Seven S findings, all
+wording.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/01 /home/you/gpud-course --out /tmp/work-0/rv/01.html
+  (built at 12:53, from the sim/ that resim_all.sh regenerated at 12:51, whose summary is the same as sim.prevA's;
+  rebuilt later, and the page was identical). Read Part 3 of the page as text.
+- Read lesson.md, B_NOTES.txt, /tmp/work-0/backupB/01.lesson.md (old Part 3, compared row by row), the answer
+  (answer/include/Core/UniqueHandle.hpp), frg/include/Core/UniqueHandle.hpp, frg/tests/Test01UniqueHandle.cpp,
+  sim/summary.json (new tests per step), renders/mutations.out, diagrams.py.
+- validusage.json: VUID-vkDestroyBuffer-buffer-parameter, "If buffer is not VK_NULL_HANDLE, buffer must be a valid
+  VkBuffer handle": matches the page.
+- I compiled the answer's definitions with one change at a time (scratch: /tmp/work-0/rv/l01), with g++ 13.3 and
+  clang++ 18.1.3, -std=c++20:
+  destructor definition without noexcept: both reject it (GCC "has a different exception specifier", Clang "is
+  missing exception specification 'noexcept'"). Owning constructor without noexcept: the same. [[nodiscard]]
+  repeated on the Get and operator bool definitions: both accept it. So Step 4 and Steps 5 and 6 are right.
+- Step 10's claim "handle 2 destroyed by the deleter that came from the source": I removed the deleter move from
+  operator= and reran the test's logic in a small program. Result: after the scope, second=0 (the test wants 1) and
+  first=2. The test catches it, as the rule says.
+- tools/check_api_names.py: nothing flagged for 01-unique-handle.html. Grep of lesson.md: no @write, no @why, no
+  frg/include/frg, no `frg/X.hpp`, no include lists, no src/X.cpp.
+- Pseudocode against the answer, step by step: same order, nothing extra, every line 76 characters or fewer
+  (lesson.py checks this).
+
+Findings
+
+1. G · Steps 10 and 11 (check 4, dictation) · The figures `assign` and `reset` (diagrams.py assign(), reset()) sit
+   outside the held parts, right after The idea, and they give each function body line by line in C++:
+   `if this == &other`, then `deleter_(handle_);`, then `handle_ = other.handle_;`,
+   `deleter_ = std::move(other.deleter_);`, `other.handle_ = HandleT{};`, `return *this;`. In reset():
+   `handle == handle_`, `return;`, `deleter_(handle_);`, `handle_ = handle;`. A learner who looks at the figure
+   has been given the code before the hint, the pseudocode or "Compare with mine". These figures are the first
+   edition's and were kept as the brief says, but the brief's aim (11 November: "learn by DOING, not by typing
+   dictated lines") and review check 4 both rule this out.
+   Fix: keep the branches and their order, and write the boxes in words. For assign: "the same object?" -> "nothing
+   changes"; "does the target hold a handle?" -> "destroy it with its own deleter"; "take the source's handle and
+   deleter"; "leave the source empty". For reset, the same way. The code stays in @pseudo and @mine. Check that the
+   figures still render, as for the figures Lesson 06 added.
+
+2. S · Steps 10 and 11 (check 4) · The rules almost repeat the code, in order. Step 10's rules run: same-object
+   check first, then destroy, then "then take the handle, move the deleter, and empty the source", then return
+   *this. Step 11's third rule is "then `handle_ = handle`, always". Where a rule is about an order that a test can
+   see, it should say the effect, not the statement.
+   Fix: Step 11, "afterwards the wrapper holds `handle`, even when that is `HandleT{}`". Step 10, "afterwards the
+   target holds the source's handle and deleter, and the source holds nothing".
+
+3. S · Step 10, rule "not `Swap(other)` alone" · The rule offers `UniqueHandle tmp{std::move(other)}; Swap(tmp);`
+   as a correct way. But Swap is written in Step 12. A learner who takes that way at Step 10 has an operator= that
+   calls a function not yet defined, so the two Step 10 tests cannot pass until Step 12. The sim/step-0 checklist
+   lists `UniqueHandle::Swap(...)` as missing, and the runner names the first function each test is waiting for.
+   I could not run TestEngine to see that output.
+   Fix: add "(Swap is Step 12: written this way, the two tests of this step wait until then)".
+
+4. S · Step 9, the rule about `other.handle_` and the `noexcept` rule · The rule says "the move test expects none
+   [no destroy] while both wrappers live and exactly 1 after". The test also checks, straight after the move,
+   `target.Get() == 7` and `CHECK_FALSE(static_cast<bool>(source))` (Test01UniqueHandle.cpp, "Moving transfers
+   ownership..."). The vector test also expects 0 destroys while the vector lives, as well as 3 after.
+   Fix: "the move test expects the target to hold 7 and the source to be empty, no destroy while both live, and
+   exactly 1 after; the vector test expects none while the vector lives and exactly 3 after".
+
+5. S · Step 9, The job · "There must be no moment when two wrappers own the handle, and no moment when none does"
+   is not literally true. Between the initialiser list (handle_{other.handle_}) and the body (other.handle_ =
+   HandleT{}), both wrappers hold 7. Nobody can see it, but under the learner's "no mistakes" rule a careful reader
+   can object. The sentence is from the old text.
+   Fix: "When the constructor returns, exactly one wrapper owns the handle: never two, never none."
+
+6. S · Step 5, rule "`noexcept` on both" · The reason says "destructors are `noexcept` by default; it is written to
+   make the rule visible", and then "A definition without the declaration's `noexcept` does not compile". Read
+   together, a learner may think the destructor's noexcept can be left off the definition, because it is the
+   default anyway. It cannot: GCC 13.3 and Clang 18.1.3 both reject `~UniqueHandle()` defined without noexcept here
+   (see What I ran).
+   Fix: "...does not compile, the destructor's included, even though a destructor is noexcept by default (measured
+   with GCC 13 and Clang 18)".
+
+7. S · Steps 5 and 9 (brief: a path no test can see says so) · Three rules state requirements that no test can
+   check, and do not say so:
+   - Step 5, "in the member initialiser list, and its body is empty".
+   - Step 9, "the deleter is moved ... with `std::move`". A copy passes every test.
+   - Step 5 and Step 11, "not repeated on the definition". The compiler, not a test, enforces this one.
+   Fix: end each reason with "no test can tell; it is checked only by reading", or for the last, "the compiler
+   refuses it (Step 4)".
+
+8. S · diagrams.py docstring (not on the page) · It says '"step 3" in move is item 3 of Step 9's list'. Step 9 no
+   longer has a numbered list, and move() no longer draws "step 3". The writer noted this too.
+   Fix: delete that clause from the docstring.
+
+Checked and correct, for the record:
+- Every count, value and position in the rules (0/1, 13, 9, 1 vs 2, 5/6, 3) matches what the tests compare.
+- The @checks lists match sim/summary.json: Step 5: 2 tests, Step 6: 1, Step 7: 1, Step 9: 2, Step 10: 2,
+  Step 11: 2, Step 12: 1.
+- Nothing needed from the old @why rows is lost: every row is present as a rule reason or in The idea.
+- The vector figure's branches match std::move_if_noexcept.
+- The hint's "<utility>, which the header already includes" is true (UniqueHandle.hpp line 10).
+- Step 13's "15 wrong versions ... one more ... passes all 12" matches renders/mutations.out.

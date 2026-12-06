@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>124. Engine: Hit records for a scene — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 124: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 124 · Hit records for a scene</p>
+<p class="rail-sub">Part 5 · Chapter 3 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">The formula's other three terms</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: one shared block, two ray types</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: the ray types left out of the trace</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: past four bits</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: blocks of their own, and offsets planned for one ray type</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The plan and a record</span><span class="count">4/16</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The check</span><span class="count">14/16</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The hit list</span><span class="count">16/16</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 124 · Part 5 · Chapter 3 · Session 1</span></div>
+<div class="eyebrow">Part 5 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🧭</span>Engine: Hit records for a scene</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 123, about ten minutes. A colleague's hit region sends the second arrow to the third hit group.
+Before you open a hint, say what must be a multiple of the base alignment, and what the stride is the distance
+between.</p>
+<div id="fixit-123a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 123a: The second arrow runs the third hit group</strong><span class="fixit-who">a colleague's hit region</span></div>
+<p>A colleague's <code>Table.hpp</code> makes the hit region for a table of three hit records, one an arrow. The writer puts record
+<code>k</code> at the hit offset plus <code>k</code> times <code>RecordStride</code>; the trace is given the region <code>HitRegion</code> returns. On a GPU with
+32-byte handles, a handle alignment of 32 and a base alignment of 64, the second arrow runs the third hit group, and the
+third arrow none. <code>main.cpp</code> asks, for each record offset, which byte the trace reads, the region's offset plus its
+stride times the record offset, and passes when each reads its own record, inside the region. It needs no engine. Fix
+<code>Table.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 123a · The second arrow runs the third hit group
+
+[1/3] building
+[2/3] running
+
+record offset 0: reads byte 128, record 0
+record offset 1: reads byte 192, record 2
+record offset 2: reads byte 256, past the records written
+FAIL: 2 record offsets do not read their own record
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Record offset 1 reads record 2, and record offset 2 reads past the records written.</p><p>Run it from the course folder: <code>FixIt.bat 123a</code> on Windows, <code>./FixIt.sh 123a</code> on Linux. The code is in <code>fixit/123a-third-hit-group</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 123, Step 3: the table written at one stride and traced at another. Which stride did the writer use?</p></details><details><summary>Hint 2: what it means</summary><p>The base alignment is what each region's start is a multiple of, not the distance between the records inside one. The
+colleague gives the trace a stride of 64 for records written 32 apart, which is Step 3's mistake: every record offset
+counts twice as far.</p></details><details><summary>Answer</summary><pre><code>    const uint64_t stride = RecordStride(l);          // the stride the records were written at
+</code></pre>
+<p>The trace now counts in the stride the writer used: record offset 1 reads byte 160, record 1, and offset 2 reads byte
+192, record 2, the last one inside the region.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 124 · Hit records for a scene
+
+  16 of 16 passing.</code></pre></div>
+<p>A plan for a scene's hit records: a block for each instance, one record for each of its geometries and each kind of
+ray, blocks shared by copies of one mesh, a check of every rule the plan must keep, and the hit list Lesson 123's
+<code>FillSbt</code> writes. Measured first, on lavapipe (llvmpipe, a software GPU): Lesson 114's three arrows, each made here a
+bottom level of two geometries, traced with two ray types, then with the trace's terms and the plan's offsets changed one
+way at a time. Then
+<code>HitRecordPlan.cpp</code>, in three steps.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.</p>
+<div class="fig"><!-- diagram:l124-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the records, measured</text>
+  <line x1="181" y1="47" x2="189" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-route)"/>
+  <rect x="190" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="230.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="271" y1="47" x2="279" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-route)"/>
+  <rect x="280" y="22" width="130" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="345.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="345.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">plan and record</text>
+  <line x1="411" y1="47" x2="419" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-route)"/>
+  <rect x="420" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="470.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="470.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the check</text>
+  <line x1="521" y1="47" x2="529" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-route)"/>
+  <rect x="530" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="580.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="580.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the hit list</text>
+  <line x1="631" y1="47" x2="639" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-route)"/>
+  <rect x="640" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="685.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="685.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run it</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · The formula&#x27;s other three terms">
+<h3><span class="num">Step 1</span>The formula's other three terms</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 123 used one term of the hit record formula, the <span class="no-term">instance</span>'s record offset. The other three:</p>
+<ul>
+<li><strong>The geometry index.</strong> A bottom level can be built from several geometries, an array of
+  <code>VkAccelerationStructureGeometryKHR</code>; in the specification's words (1.4.357), "the index of each element of the pGeometries or
+  ppGeometries members of VkAccelerationStructureBuildGeometryInfoKHR is used as the geometry index during ray
+  traversal". An arrow built as its head, geometry 0, and its shaft, geometry 1, can give each its own hit group.</li>
+<li><strong><code>sbtRecordStride</code> and <code>sbtRecordOffset</code></strong>, arguments of <code>traceRayEXT</code>. A renderer traces more than one kind of ray:
+  camera rays that colour a hit, shadow rays that only need to know one happened. Each <strong>ray type</strong> needs its own hit
+  group for every geometry, so geometry <code>g</code> gets one record a ray type, and a ray of type <code>r</code> passes <code>sbtRecordOffset</code>
+  <code>r</code> and <code>sbtRecordStride</code> the number of ray types.</li>
+</ul>
+<p>So each instance needs a <strong>block</strong> of <code>geometryCount × rayTypes</code> records, geometry <code>g</code>'s ray type <code>r</code> at <code>g × rayTypes +
+r</code> inside it, and its record offset is where its block starts. Copies of one mesh with the same materials can <strong>share</strong>
+one block: the same offset for each, and no more records. The caller says which with a <strong>share key</strong>, a number it
+chooses and gives with each instance: <span class="no-term">instances</span> with the same key share one block, and the key <code>kUniqueBlock</code>
+(0xFFFFFFFF) means a block of the instance's own.</p>
+<div class="fig"><!-- diagram:l124-block -->
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-block" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">an instance&#x27;s block: geometry g, ray type r at offset + g x rayTypes + r</text>
+  <rect x="40" y="44" width="140" height="44" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="110.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">record 0</text>
+  <text x="110.0" y="77.5" text-anchor="middle" font-size="11" fill="#742A2A">head, type 0</text>
+  <rect x="190" y="44" width="140" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="260.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">record 1</text>
+  <text x="260.0" y="77.5" text-anchor="middle" font-size="11" fill="#1A365D">head, type 1</text>
+  <rect x="340" y="44" width="140" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="410.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">record 2</text>
+  <text x="410.0" y="77.5" text-anchor="middle" font-size="11" fill="#1C4532">shaft, type 0</text>
+  <rect x="490" y="44" width="140" height="44" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="560.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">record 3</text>
+  <text x="560.0" y="77.5" text-anchor="middle" font-size="11" fill="#652B19">shaft, type 1</text>
+  <text x="40" y="112" text-anchor="start" font-size="11" fill="#2D3748">geometry 0, the head: records 0 and 1</text>
+  <text x="340" y="112" text-anchor="start" font-size="11" fill="#2D3748">geometry 1, the shaft: records 2 and 3</text>
+  <text x="20" y="148" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">the record = instance offset + geometry index x sbtRecordStride + sbtRecordOffset</text>
+  <text x="20" y="170" text-anchor="start" font-size="11" fill="#2D3748">instance offset: from the plan, in the instance record (24 bits)</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">geometry index: the geometry&#x27;s place in the bottom level&#x27;s build, 0 or 1</text>
+  <text x="20" y="210" text-anchor="start" font-size="11" fill="#2D3748">sbtRecordStride: the trace&#x27;s, the plan&#x27;s rayTypes, 2; sbtRecordOffset: the trace&#x27;s, its ray type</text>
+  <text x="20" y="240" text-anchor="start" font-size="11" fill="#2D3748">A shaft hit by a ray of type 1: 0 + 1 x 2 + 1 = record 3. Three arrows sharing the block: all at offset 0.</text>
+</svg></div>
+<p>The trace's two terms have a limit of their own: of <code>sbtRecordOffset</code> and <code>sbtRecordStride</code>, the GLSL extension says
+"Only the 4 least-significant bits are used; other bits are ignored" (<code>GLSL_EXT_ray_tracing</code>), and the SPIR-V
+instruction the shader is compiled to says the same of both. Both texts were read online in November 2026, in the
+KhronosGroup GLSL and SPIRV-Registry repositories; neither is installed here.
+Since every trace passes the number of ray types as its stride, the limit binds the stride as well as the ray type.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: one shared block, two ray types</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: one shared block, two ray types">
+<h3><span class="num">Step 2</span>Measured: one shared block, two ray types</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 114's three arrows, placed as they were there, but each now a bottom level of two geometries, its head and its
+shaft (Lesson 114 built the arrow as one mesh); four hit groups, head and shaft for ray type 0 and for ray type 1, each
+its own colour; the three <span class="no-term">instances</span> sharing one block of four records at offset 0 (<a href="renders/124/measure124.cpp"><code>renders/measure124.cpp</code></a>, run by
+<a href="renders/124/make.sh"><code>renders/make.sh</code></a>; measured with validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318);
+everything it printed is in <a href="renders/124/make.out"><code>renders/make.out</code></a>). The run files print neither version: both are what is installed on the
+machine the run was made on. The program's messenger answers <code>VK_FALSE</code>: the layer reports what is wrong, and the call
+still goes on to the driver. It asks the layer for errors only, not warnings: "layer: nothing" means the layer reported
+no error:</p>
+<pre><code>hit groups: head red for ray type 0, blue for 1; shaft green for 0, yellow for 1
+1. the three instances sharing one block: ray type 0
+    offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 2
+    red 227, blue 0, green 49, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red green, red green, red green
+    layer: nothing
+2. ray type 1: sbtRecordOffset 1
+    offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 1, sbtRecordStride 2
+    red 0, blue 227, green 0, yellow 49; every other pixel 3820
+    head and shaft of each arrow: blue yellow, blue yellow, blue yellow
+    layer: nothing</code></pre>
+<figure class="render"><img src="images/124-right.png" width="256" height="256" alt="The camera&#x27;s rays, ray type 0: every head red, every shaft green."><figcaption>The camera's rays, ray type 0: every head red, every shaft green.</figcaption></figure>
+<p>The 276 arrow pixels are 227 of head and 49 of shaft. Ray type 0 ran records 0 and 2; ray type 1, the same rays with
+<code>sbtRecordOffset</code> 1, ran records 1 and 3: blue heads and yellow shafts. One block of four records served all three
+arrows.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the ray types left out of the trace</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: the ray types left out of the trace">
+<h3><span class="num">Step 3</span>Measured: the ray types left out of the trace</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>3. the trace's sbtRecordStride 1, the ray types left out
+    offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 1
+    red 227, blue 49, green 0, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red blue, red blue, red blue
+    layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l124-flat -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-flat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">traced with sbtRecordStride 1: the shaft&#x27;s geometry index counts one record, not two</text>
+  <rect x="40" y="44" width="140" height="44" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="110.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">record 0</text>
+  <text x="110.0" y="77.5" text-anchor="middle" font-size="11" fill="#742A2A">head, type 0</text>
+  <rect x="190" y="44" width="140" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="260.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">record 1</text>
+  <text x="260.0" y="77.5" text-anchor="middle" font-size="11" fill="#1A365D">head, type 1</text>
+  <rect x="340" y="44" width="140" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="410.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">record 2</text>
+  <text x="410.0" y="77.5" text-anchor="middle" font-size="11" fill="#1C4532">shaft, type 0</text>
+  <rect x="490" y="44" width="140" height="44" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="560.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">record 3</text>
+  <text x="560.0" y="77.5" text-anchor="middle" font-size="11" fill="#652B19">shaft, type 1</text>
+  <line x1="110" y1="130" x2="110" y2="92" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-flat)"/>
+  <text x="118" y="128" text-anchor="start" font-size="11" fill="#2D3748">head: 0 + 0 x 1 + 0 = record 0</text>
+  <line x1="260" y1="160" x2="260" y2="92" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l124-flat)"/>
+  <text x="268" y="158" text-anchor="start" font-size="11" fill="#2D3748">shaft: 0 + 1 x 1 + 0 = record 1, the head&#x27;s ray type 1: blue</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">Measured: every shaft blue, every head red; layer 1.4.357 reported no error: record 1 is inside the region.</text>
+</svg></div>
+<figure class="render"><img src="images/124-flat.png" width="256" height="256" alt="The trace&#x27;s sbtRecordStride 1: every shaft blue."><figcaption>The trace's sbtRecordStride 1: every shaft blue.</figcaption></figure>
+<p>With <code>sbtRecordStride</code> 1, the shaft's geometry index counted one record instead of two, and every shaft ran record 1,
+the head's hit group for ray type 1. Nothing reported it: record 1 is inside the region, and a stride of 1 is a valid
+argument. The plan's <code>rayTypes</code> is the stride every trace must pass.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: past four bits</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: past four bits">
+<h3><span class="num">Step 4</span>Measured: past four bits</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>4. sbtRecordOffset 16
+    offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 16, sbtRecordStride 2
+    red 227, blue 0, green 49, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red green, red green, red green
+    layer: nothing
+5. sbtRecordStride 18
+    offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 18
+    red 227, blue 0, green 49, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red green, red green, red green
+    layer: nothing
+6. sbtRecordStride 16
+    offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 16
+    red 276, blue 0, green 0, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red red, red red, red red
+    layer: nothing</code></pre>
+<p><code>sbtRecordOffset</code> 16 ran ray type 0's records, as 0 does; <code>sbtRecordStride</code> 18 counted as 2, and the picture was the
+planned one. <code>sbtRecordStride</code> 16 counted as 0: every shaft ran record 0 + 1 × 0 = 0, the head's, and all 276 arrow
+pixels came out red. The layer (version 1.4.357, asked for errors only) reported nothing any of the three times: on
+lavapipe, only the low four bits were used, as the extension says. No other driver was measured, and the values 16 and
+18 were constants compiled into the ray generation shader, not numbers known only when it runs. A plan of 16 ray types makes every trace pass a stride of 16, read as 0, so every geometry would
+run geometry 0's hit groups; a seventeenth ray type would also run the first one's. Fifteen ray types are the most a
+plan can have.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: blocks of their own, and offsets planned for one ray type</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: blocks of their own, and offsets planned for one ray type">
+<h3><span class="num">Step 5</span>Measured: blocks of their own, and offsets planned for one ray type</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>7. a block of its own for each instance
+    offsets 0, 4, 8; 12 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 2
+    red 227, blue 0, green 49, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red green, red green, red green
+    layer: nothing
+8. blocks of 4, offsets planned for one ray type
+    offsets 0, 2, 4; 12 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 2
+    red 167, blue 0, green 109, yellow 0; every other pixel 3820
+    head and shaft of each arrow: red green, green red, red green
+    layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l124-short -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-short" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">blocks of four records written; offsets 0, 2 and 4 given, as if each block were two</text>
+  <rect x="30" y="44" width="54" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="57.0" y="67.6" text-anchor="middle" font-size="10" fill="#742A2A">head r0</text>
+  <text x="57" y="100" text-anchor="middle" font-size="10" fill="#718096">0</text>
+  <rect x="88" y="44" width="54" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="115.0" y="67.6" text-anchor="middle" font-size="10" fill="#1A365D">head r1</text>
+  <text x="115" y="100" text-anchor="middle" font-size="10" fill="#718096">1</text>
+  <rect x="146" y="44" width="54" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="173.0" y="67.6" text-anchor="middle" font-size="10" fill="#1C4532">shaft r0</text>
+  <text x="173" y="100" text-anchor="middle" font-size="10" fill="#718096">2</text>
+  <rect x="204" y="44" width="54" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="231.0" y="67.6" text-anchor="middle" font-size="10" fill="#652B19">shaft r1</text>
+  <text x="231" y="100" text-anchor="middle" font-size="10" fill="#718096">3</text>
+  <rect x="262" y="44" width="54" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="289.0" y="67.6" text-anchor="middle" font-size="10" fill="#742A2A">head r0</text>
+  <text x="289" y="100" text-anchor="middle" font-size="10" fill="#718096">4</text>
+  <rect x="320" y="44" width="54" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="347.0" y="67.6" text-anchor="middle" font-size="10" fill="#1A365D">head r1</text>
+  <text x="347" y="100" text-anchor="middle" font-size="10" fill="#718096">5</text>
+  <rect x="378" y="44" width="54" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="405.0" y="67.6" text-anchor="middle" font-size="10" fill="#1C4532">shaft r0</text>
+  <text x="405" y="100" text-anchor="middle" font-size="10" fill="#718096">6</text>
+  <rect x="436" y="44" width="54" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="463.0" y="67.6" text-anchor="middle" font-size="10" fill="#652B19">shaft r1</text>
+  <text x="463" y="100" text-anchor="middle" font-size="10" fill="#718096">7</text>
+  <rect x="494" y="44" width="54" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="521.0" y="67.6" text-anchor="middle" font-size="10" fill="#742A2A">head r0</text>
+  <text x="521" y="100" text-anchor="middle" font-size="10" fill="#718096">8</text>
+  <rect x="552" y="44" width="54" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="579.0" y="67.6" text-anchor="middle" font-size="10" fill="#1A365D">head r1</text>
+  <text x="579" y="100" text-anchor="middle" font-size="10" fill="#718096">9</text>
+  <rect x="610" y="44" width="54" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="637.0" y="67.6" text-anchor="middle" font-size="10" fill="#1C4532">shaft r0</text>
+  <text x="637" y="100" text-anchor="middle" font-size="10" fill="#718096">10</text>
+  <rect x="668" y="44" width="54" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="695.0" y="67.6" text-anchor="middle" font-size="10" fill="#652B19">shaft r1</text>
+  <text x="695" y="100" text-anchor="middle" font-size="10" fill="#718096">11</text>
+  <text x="730" y="120" text-anchor="end" font-size="10" fill="#718096">r0, r1: ray type 0, 1</text>
+  <text x="30" y="128" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">the second arrow, offset 2:</text>
+  <text x="30" y="148" text-anchor="start" font-size="11" fill="#2D3748">head, type 0: 2 + 0 x 2 + 0 = record 2, a shaft&#x27;s: green</text>
+  <text x="30" y="168" text-anchor="start" font-size="11" fill="#2D3748">shaft, type 0: 2 + 1 x 2 + 0 = record 4, a head&#x27;s: red</text>
+  <text x="30" y="196" text-anchor="start" font-size="11" fill="#2D3748">the third arrow, offset 4: records 4 and 6, a head&#x27;s and a shaft&#x27;s, by chance the right colours</text>
+  <text x="30" y="230" text-anchor="start" font-size="11" fill="#2D3748">Measured: the second arrow&#x27;s head and shaft swapped; layer 1.4.357 reported no error. ValidateHitPlan: they overlap.</text>
+</svg></div>
+<figure class="render"><img src="images/124-short.png" width="256" height="256" alt="Offsets 0, 2 and 4 in a table of four-record blocks: the second arrow&#x27;s head and shaft swapped."><figcaption>Offsets 0, 2 and 4 in a table of four-record blocks: the second arrow's head and shaft swapped.</figcaption></figure>
+<p>A block of its own for each arrow, at offsets 0, 4 and 8: the same picture from 12 records as from 4. Sharing is not
+needed for a right picture; it saves the table's records. Offsets planned for one ray type, 0, 2 and 4, over blocks of
+four: the second arrow's head read record 2, a shaft's, and its shaft record 4, a head's; the third arrow came out right
+only because record 4 is a head's and record 6 a shaft's. The layer reported no error. Its block, records 2 to 5,
+overlaps the first arrow's, 0 to 3, and the third arrow's, 4 to 7, overlaps it. The plan's check, <code>ValidateHitPlan</code> of
+Step 9, says both, and says nothing of the two right plans (<a href="renders/124/step5check.cpp"><code>renders/step5check.cpp</code></a>, run by <a href="renders/124/step5check.sh"><code>renders/step5check.sh</code></a>
+with the answer's <code>HitRecordPlan.cpp</code>; no GPU is used):</p>
+<pre><code>one shared block, planned by PlanHitRecords: ray types 2, offsets 0 0 0, 4 records
+  ValidateHitPlan: 0 sentences
+blocks of their own, planned by PlanHitRecords: ray types 2, offsets 0 4 8, 12 records
+  ValidateHitPlan: 0 sentences
+offsets 0, 2 and 4 given by hand: ray types 2, offsets 0 2 4, 12 records
+  ValidateHitPlan: instances 0 and 1: their records overlap
+  ValidateHitPlan: instances 1 and 2: their records overlap
+  ValidateHitPlan: 2 sentences</code></pre>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The plan</strong>: blocks in instance order, each where the one before ended; a shared key's block at its first
+  instance's offset, adding nothing.</li>
+<li><strong>A record</strong>: the specification's formula with the plan's terms, <code>HitRecordIndex</code> from Lesson 123; none for an
+  instance the plan does not have.</li>
+<li><strong>The check</strong>: every rule the plan breaks, one sentence each: no ray types or more than 15; a plan for another scene,
+  said alone; then each instance's empty geometry, 24-bit offset, records past the table, sharing with another geometry
+  count or at another offset, and overlaps.</li>
+<li><strong>The hit list</strong>: a group a record, in record order, for <code>FillSbt</code>; a shared block asked of its first instance only.</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/RayTracing/HitRecordPlan.cpp</code> (new)</td>
+<td>the plan and a record; the check; the hit list</td>
+<td>8 to 10</td>
+</tr>
+</tbody>
+</table>
+<p><code>HitRecordPlan.hpp</code> is given, with <code>InstanceHitRequest</code>, <code>HitRecordPlan</code>, the limits, <code>HardwareHitRecordIndex</code> and the
+sentences <code>ValidateHitPlan</code> gives. It is in <code>frg/include/RayTracing/</code>, and declares everything in the RayTracing
+module's namespace, <code>FRG::RayTracing</code>. The new file starts as every file of the module does, with the module's
+<code>Pch.hpp</code> (the standard library: <code>std::map</code>, <code>std::set</code>, <code>std::string</code> are in it), then its own header,
+<code>RayTracing/HitRecordPlan.hpp</code>, which brings Lesson 123's <code>ShaderBindingTable.hpp</code> with it. Its functions go inside
+<code>namespace FRG::RayTracing { ... }</code>. It needs no <code>using namespace</code> line: everything it uses is in its own module or the
+standard library. Run <code>TestEngine.bat 124</code> (Linux: <code>./TestEngine.sh 124</code>) before writing anything. One
+test passes, the given <code>HardwareHitRecordIndex</code>'s; 15 wait:</p>
+<pre><code>Lesson 124 · Hit records for a scene
+
+<span class="waiting">  waiting   One geometry and one ray type is one record an instance</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   An instance's block is its geometries times the ray types</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   RecordFor is the specification's rule with the plan's terms</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   Every instance, geometry and ray type has a record of its own, inside the table</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   Instances with the same share key use one block</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   Sharing a block needs the same number of geometries, and the same offset</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   No ray types, or more than fifteen, is reported</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="ok">  ok        The hardware wraps what the plan must not: ray type 16 is ray type 0, and a stride of 16 is 0</span>
+<span class="waiting">  waiting   An offset wider than 24 bits is reported</span>
+            for ValidateHitPlan(HitRecordPlan const&amp;, std::vector&lt;InstanceHitRequest&gt; const&amp;), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   Overlapping blocks are reported</span>
+            for ValidateHitPlan(HitRecordPlan const&amp;, std::vector&lt;InstanceHitRequest&gt; const&amp;), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   A block that runs past the table is reported</span>
+            for ValidateHitPlan(HitRecordPlan const&amp;, std::vector&lt;InstanceHitRequest&gt; const&amp;), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   An instance with no geometries is reported</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   A plan for another scene is said, and only that</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   Every problem is said, the ray types first, then each instance's in order</span>
+            for ValidateHitPlan(HitRecordPlan const&amp;, std::vector&lt;InstanceHitRequest&gt; const&amp;), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   HitGroupsFor fills every record from groupOf, a shared block once</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+<span class="waiting">  waiting   Each geometry and each ray type runs its own hit group, a shared block for the copies</span>
+            for PlanHitRecords(std::vector&lt;InstanceHitRequest&gt; const&amp;, unsigned int), in src/RayTracing/HitRecordPlan.cpp
+
+  1 of 16 passing.  15 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The plan and a record</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The plan and a record">
+<h3><span class="num">Step 8</span>The plan and a record</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>HitRecordPlan PlanHitRecords(const std::vector&lt;InstanceHitRequest&gt;&amp; instances, uint32_t rayTypes);   uint32_t RecordFor(const HitRecordPlan&amp; plan, uint32_t instance, uint32_t geometry, uint32_t rayType);</code></div>
+<p class="part-of-step">The job</p><p><code>PlanHitRecords</code> takes the top level's <span class="no-term">instances</span>, in instance order, each with its geometry count and its share
+key, and the number of ray types, and returns a <code>HitRecordPlan</code>: the ray types, one record offset for each instance,
+and how many hit records the table needs. <code>RecordFor</code> answers, for that plan, which record a hit on one geometry of one
+instance reads for one ray type, or <code>kNoRecord</code> for an instance the plan does not have. Neither can fail: a plan that
+breaks a rule is still made, and Step 9's check says what is wrong with it. Both go in the new <code>HitRecordPlan.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The ray types, kept as they were given.</strong> The plan's ray types are the stride every trace will pass (Step 3), so
+   the plan keeps the number it was given, whatever it is, 0 and 16 included. Saying that 0 or 16 is wrong is Step 9's
+   job: a plan that quietly changed the number would hide the mistake from the check, and from the traces.</li>
+<li><strong>A running total of records.</strong> Walk the <span class="no-term">instances</span> in instance order with a count of the records given out so
+   far, starting at 0. An instance's offset is the count as it stands; then its block, <code>geometryCount × rayTypes</code>
+   records (Step 1: one for each geometry and each ray type), is added to the count. So each block starts where the
+   one before ended, no two blocks overlap (Step 5's mistake cannot happen), and the count at the end is the table's
+   size, <code>recordCount</code>. The order of the two matters: the offset is taken before the block is added, or each
+   block would start where it ends.</li>
+<li><strong>Sharing: remember the first block of each key.</strong> A map from share key to offset. The first instance with a key
+   makes its block as in station 2, and the map keeps where that block starts. Every later instance with the key takes
+   that offset and adds no records, whatever its own geometry count: Step 5 drew the same picture from 4 records as
+   from 12. A sharer whose geometry count differs is a mistake, but the plan does not judge it; Step 9's check says it.</li>
+<li><strong><code>kUniqueBlock</code> is not a key.</strong> Every request that shares nothing carries <code>kUniqueBlock</code> (0xFFFFFFFF) as its key.
+   To a map that is a number like any other, so it must be tested before the map is asked: otherwise the second
+   unshared instance would find the first one's "key" and take its block.</li>
+<li><strong>A record: the specification's formula with the plan's terms.</strong> <code>HitRecordIndex</code> (given in
+   <code>ShaderBindingTable.hpp</code>, <a href="123-the-shader-binding-table.html">Lesson 123</a>) returns offset + geometry × stride + ray type offset. <code>RecordFor</code>
+   hands it the instance's offset, the geometry, the plan's ray types as the stride (the stride every trace passes:
+   Step 3 showed what another stride runs), and the ray type. An instance number past the plan's offsets has no
+   offset to read, so it gets <code>kNoRecord</code> instead of a read past the vector.</li>
+</ol>
+<div class="fig"><!-- diagram:l124-block -->
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-block-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">an instance&#x27;s block: geometry g, ray type r at offset + g x rayTypes + r</text>
+  <rect x="40" y="44" width="140" height="44" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="110.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">record 0</text>
+  <text x="110.0" y="77.5" text-anchor="middle" font-size="11" fill="#742A2A">head, type 0</text>
+  <rect x="190" y="44" width="140" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="260.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">record 1</text>
+  <text x="260.0" y="77.5" text-anchor="middle" font-size="11" fill="#1A365D">head, type 1</text>
+  <rect x="340" y="44" width="140" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="410.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">record 2</text>
+  <text x="410.0" y="77.5" text-anchor="middle" font-size="11" fill="#1C4532">shaft, type 0</text>
+  <rect x="490" y="44" width="140" height="44" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="560.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">record 3</text>
+  <text x="560.0" y="77.5" text-anchor="middle" font-size="11" fill="#652B19">shaft, type 1</text>
+  <text x="40" y="112" text-anchor="start" font-size="11" fill="#2D3748">geometry 0, the head: records 0 and 1</text>
+  <text x="340" y="112" text-anchor="start" font-size="11" fill="#2D3748">geometry 1, the shaft: records 2 and 3</text>
+  <text x="20" y="148" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">the record = instance offset + geometry index x sbtRecordStride + sbtRecordOffset</text>
+  <text x="20" y="170" text-anchor="start" font-size="11" fill="#2D3748">instance offset: from the plan, in the instance record (24 bits)</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">geometry index: the geometry&#x27;s place in the bottom level&#x27;s build, 0 or 1</text>
+  <text x="20" y="210" text-anchor="start" font-size="11" fill="#2D3748">sbtRecordStride: the trace&#x27;s, the plan&#x27;s rayTypes, 2; sbtRecordOffset: the trace&#x27;s, its ray type</text>
+  <text x="20" y="240" text-anchor="start" font-size="11" fill="#2D3748">A shaft hit by a ray of type 1: 0 + 1 x 2 + 1 = record 3. Three arrows sharing the block: all at offset 0.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new <code>HitRecordPlan.cpp</code>, <code>PlanHitRecords</code>: make a <code>HitRecordPlan</code> and set its ray types to the number given.
+   Its offsets start empty and its record count at <code>0u</code>, as the struct's defaults are.</li>
+<li>Make an empty <code>std::map</code> from share key to offset.</li>
+<li>Go through the <span class="no-term">instances</span> in order. When an instance's share key is not <code>kUniqueBlock</code>, look the key up in the
+   map. If it is there, append the offset found to the plan's offsets (at the end of the list) and go on to the next instance. If it is not, put
+   the key in the map, with the plan's record count as its offset.</li>
+<li>Append the plan's record count to the plan's offsets; then add the instance's geometry count times the ray types to
+   the record count.</li>
+<li>After the last instance, return the plan.</li>
+<li><code>RecordFor</code>: when the instance number is not below the number of the plan's offsets, return <code>kNoRecord</code>.</li>
+<li>Otherwise return what <code>HitRecordIndex</code> gives for the instance's offset, the geometry, the plan's ray types and the
+   ray type.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the plan's ray types are the <code>rayTypes</code> given, whatever it is</strong></td><td style="padding:4px 8px">the header: they are "the sbtRecordStride every traceRayEXT passes". The ray types test plans 0, 15, 16 and 17 ray types and expects from Step 9's check no sentence for 15 and exactly one for each of the others, so the plan must be made, unchanged, even for a count the check will refuse. The plan left at its default 1 is caught (<a href="renders/124/mutations.out"><code>renders/mutations.out</code></a>, "8 plan: ray types not kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the blocks go in instance order, each starting where the one before ended</strong></td><td style="padding:4px 8px">the header: "each block where the one before ended". With 2, 1 and 3 geometries and two ray types the test expects offsets 0, 4 and 6. The offset taken after its block is added is caught ("8 plan: offset taken after its block").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a block is <code>geometryCount × rayTypes</code> records, and <code>recordCount</code> is the sum of the blocks</strong></td><td style="padding:4px 8px">the header: "a block of geometryCount × rayTypes consecutive records". The same test expects 12 records; one over three hundred random scenes checks that no two (instance, geometry, ray type) triples share a record, that every record is below <code>recordCount</code>, and that <code>recordCount</code> is exactly the number of triples. One record an instance, and the ray types left out of the block, are each caught ("8 plan: one record an instance", "8 plan: ray types left out").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an instance whose key is not <code>kUniqueBlock</code> and was seen before takes that key's offset and adds no records, whatever its own geometry count</strong></td><td style="padding:4px 8px">the header: "<span class="no-term">instances</span> sharing a key take the first one's block, and add none". The test of four <span class="no-term">instances</span>, three with key 7, expects offsets 0, 4, 0 and 0 and 6 records. No sharing, and a sharer that adds its records, are each caught ("8 plan: no sharing", "8 plan: sharer adds records").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first instance with a key makes its block as usual, and its offset is the key's</strong></td><td style="padding:4px 8px">the later ones copy it, so it must be where the block really is: the same test expects the copies at 0, the first one's offset. The key's offset one past the block's start is caught ("8 plan: key offset after").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>kUniqueBlock</code> is never a key: test for it before the map is asked</strong></td><td style="padding:4px 8px">the header: with <code>kUniqueBlock</code>, "this instance's records are its own". The first test plans three unshared <span class="no-term">instances</span> and expects offsets 0, 1 and 2. <code>kUniqueBlock</code> looked up like a key is caught ("8 plan: kUniqueBlock taken for a key").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>RecordFor</code> is <code>HitRecordIndex</code> with the instance's offset, the geometry, the plan's ray types as the stride, and the ray type</strong></td><td style="padding:4px 8px">the header: "the specification's rule, HitRecordIndex (Lesson 123), with this plan's terms". In the 2, 1, 3 scene the test expects instance 2's geometry 1 for ray type 1 at 6 + 1 × 2 + 1 = 9, instance 0's geometry 1 for ray type 0 at 2, and instance 1's geometry 0 for ray type 1 at 5. A stride of 1, and the ray type left out, are each caught ("8 record: stride 1", "8 record: ray type ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>RecordFor</code> of an instance at or past the number of offsets is <code>kNoRecord</code></strong></td><td style="padding:4px 8px">the header: "kNoRecord for an instance past the plan's offsets"; an index past the offsets would read past the vector. The test asks for instance 3 of three. The comparison made <code>&gt;</code> in place of <code>&gt;=</code> is caught ("8 record: past the plan read").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">One geometry and one ray type is one record an instance</span></li><li><span class="no-term">An instance&#x27;s block is its geometries times the ray types</span></li><li><span class="no-term">RecordFor is the specification&#x27;s rule with the plan&#x27;s terms</span></li></ul><p>Two of the plan's tests, "<span class="no-term">Instances</span> with the same share key use one block" and the one over three hundred random scenes, also ask Step 9's check that their plans are clean, so they pass at Step 9.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>std::map&lt;uint32_t, uint32_t&gt;</code> from share key to offset holds what the first instance with each key was given: <code>find</code>
+says whether a key is there, <code>emplace</code> puts one in. Push the offset before you add the block's records to the total, or
+every block starts where it ends. <code>HitRecordIndex</code> is in <code>ShaderBindingTable.hpp</code> (Lesson 123), which
+<code>HitRecordPlan.hpp</code> includes.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>PlanHitRecords(instances, rayTypes):
+    plan.rayTypes = rayTypes; offsets empty; recordCount 0
+    shared = a map from share key to offset, empty
+    for each instance, in order:
+        if its shareKey is not kUniqueBlock:
+            if shared has the key:
+                push shared[key] to offsets; go on to the next
+            shared[key] = plan.recordCount
+        push plan.recordCount to offsets
+        plan.recordCount += geometryCount * rayTypes
+    return plan
+
+RecordFor(plan, instance, geometry, rayType):
+    if instance &gt;= the number of offsets: return kNoRecord
+    return HitRecordIndex(offsets[instance], geometry,
+                          plan.rayTypes, rayType)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HitRecordPlan.cpp</code></p><pre><code>HitRecordPlan PlanHitRecords(const std::vector&lt;InstanceHitRequest&gt;&amp; instances, uint32_t rayTypes)
+{
+    HitRecordPlan plan;
+    plan.rayTypes = rayTypes;
+    std::map&lt;uint32_t, uint32_t&gt; shared;                         // each key's offset, from the first instance with it
+    for (const InstanceHitRequest&amp; instance : instances)
+    {
+        if (instance.shareKey != kUniqueBlock)
+        {
+            const auto found = shared.find(instance.shareKey);
+            if (found != shared.end())
+            {
+                plan.instanceOffsets.push_back(found-&gt;second);
+                continue;
+            }
+            shared.emplace(instance.shareKey, plan.recordCount);
+        }
+        plan.instanceOffsets.push_back(plan.recordCount);
+        plan.recordCount += instance.geometryCount * rayTypes;
+    }
+    return plan;
+}
+
+uint32_t RecordFor(const HitRecordPlan&amp; plan, uint32_t instance, uint32_t geometry, uint32_t rayType)
+{
+    if (instance &gt;= plan.instanceOffsets.size()) return kNoRecord;
+    return HitRecordIndex(plan.instanceOffsets[instance], geometry, plan.rayTypes, rayType);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        One geometry and one ray type is one record an instance</span>
+<span class="ok">  ok        An instance's block is its geometries times the ray types</span>
+<span class="ok">  ok        RecordFor is the specification's rule with the plan's terms</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The check</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The check">
+<h3><span class="num">Step 9</span>The check</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateHitPlan(const HitRecordPlan&amp; plan, const std::vector&lt;InstanceHitRequest&gt;&amp; instances);</code></div>
+<p class="part-of-step">The job</p><p>Given a plan and the <span class="no-term">instances</span> it is meant for, return every way the plan breaks the rules of Steps 1 to 5, one
+sentence each, in a fixed order; an empty list means the plan is safe to trace. A plan made by <code>PlanHitRecords</code> breaks
+few of them; a plan made or changed by hand, or for another scene, can break any. The sentences are the header's, and
+the tests compare them exactly.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Said here, or nowhere.</strong> Every mistake measured in Part 1 was silent on the GPU: nothing reported it, and where
+   the trace's terms or the offsets were wrong, the wrong record ran or the low four bits decided which did. So this check is the only place they are ever said, and it says all of them at once: it collects
+   every sentence in a list and returns the list whole, never stopping at the first. A plan with six faults says six
+   things, and they are fixed at once.</li>
+<li><strong>The ray types first.</strong> They concern every instance, so they come before anything about one. 0 ray types is a
+   stride of 0, which sends every geometry to the same record. More than <code>kMaxRayTypes</code> (15) is Step 4's measurement:
+   only the low 4 bits of the stride are read, so 16 counted as 0 and every shaft ran the head's record. The sentence
+   says what the stride would be read as: the ray types' low four bits.</li>
+<li><strong>A plan for another scene: said alone.</strong> When the plan has not one offset for each instance, there is no offset to
+   judge an instance by, so nothing about the <span class="no-term">instances</span> can be said. That one sentence, and the list goes back. It
+   is the only early return.</li>
+<li><strong>Each instance as a range of records.</strong> Its block covers the records from its offset (its begin) up to, not
+   including, the offset plus <code>geometryCount × rayTypes</code> (its end). Worked out in 64 bits: two 32-bit numbers
+   multiplied can pass what 32 bits hold (2^31 geometries times two ray types is 2^32, which 32 bits make 0, and the
+   block would seem to fit). Then three questions about the range, in the header's order: is it empty (no geometries:
+   nothing a ray can hit, a mistake further up); does its begin fit the 24-bit offset field of the instance record
+   (<code>MakeInstance</code>, <a href="114-acceleration-structure-basics.html">Lesson 114</a>, gives nothing for 2^24 or more, so this says it first, and why); does its
+   end pass <code>recordCount</code> (past the hit region, which the specification forbids).</li>
+<li><strong>Sharers measured against the first.</strong> Step 8 made each key's block from the first instance with that key, so
+   that instance fixes the key's geometry count and offset. A later sharer with another count reads geometries the
+   block does not have; one at another offset reads records Step 10's hit list never wrote. Two maps from key, each
+   filled the first time a key is seen, keep what the first instance had.</li>
+<li><strong>Overlaps with every earlier instance.</strong> Two ranges meet when each begins before the other ends; blocks that only
+   touch do not meet, and an empty block meets nothing (its own sentence already says it is wrong). Sharers are skipped:
+   they share their block on purpose. But two <code>kUniqueBlock</code> <span class="no-term">instances</span> are not sharers, though their keys are
+   equal, so the skip asks that the key is not <code>kUniqueBlock</code> first. Step 5's figure is the overlap this exists for.</li>
+</ol>
+<div class="fig"><!-- diagram:l124-short -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-short-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">blocks of four records written; offsets 0, 2 and 4 given, as if each block were two</text>
+  <rect x="30" y="44" width="54" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="57.0" y="67.6" text-anchor="middle" font-size="10" fill="#742A2A">head r0</text>
+  <text x="57" y="100" text-anchor="middle" font-size="10" fill="#718096">0</text>
+  <rect x="88" y="44" width="54" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="115.0" y="67.6" text-anchor="middle" font-size="10" fill="#1A365D">head r1</text>
+  <text x="115" y="100" text-anchor="middle" font-size="10" fill="#718096">1</text>
+  <rect x="146" y="44" width="54" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="173.0" y="67.6" text-anchor="middle" font-size="10" fill="#1C4532">shaft r0</text>
+  <text x="173" y="100" text-anchor="middle" font-size="10" fill="#718096">2</text>
+  <rect x="204" y="44" width="54" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="231.0" y="67.6" text-anchor="middle" font-size="10" fill="#652B19">shaft r1</text>
+  <text x="231" y="100" text-anchor="middle" font-size="10" fill="#718096">3</text>
+  <rect x="262" y="44" width="54" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="289.0" y="67.6" text-anchor="middle" font-size="10" fill="#742A2A">head r0</text>
+  <text x="289" y="100" text-anchor="middle" font-size="10" fill="#718096">4</text>
+  <rect x="320" y="44" width="54" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="347.0" y="67.6" text-anchor="middle" font-size="10" fill="#1A365D">head r1</text>
+  <text x="347" y="100" text-anchor="middle" font-size="10" fill="#718096">5</text>
+  <rect x="378" y="44" width="54" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="405.0" y="67.6" text-anchor="middle" font-size="10" fill="#1C4532">shaft r0</text>
+  <text x="405" y="100" text-anchor="middle" font-size="10" fill="#718096">6</text>
+  <rect x="436" y="44" width="54" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="463.0" y="67.6" text-anchor="middle" font-size="10" fill="#652B19">shaft r1</text>
+  <text x="463" y="100" text-anchor="middle" font-size="10" fill="#718096">7</text>
+  <rect x="494" y="44" width="54" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="521.0" y="67.6" text-anchor="middle" font-size="10" fill="#742A2A">head r0</text>
+  <text x="521" y="100" text-anchor="middle" font-size="10" fill="#718096">8</text>
+  <rect x="552" y="44" width="54" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="579.0" y="67.6" text-anchor="middle" font-size="10" fill="#1A365D">head r1</text>
+  <text x="579" y="100" text-anchor="middle" font-size="10" fill="#718096">9</text>
+  <rect x="610" y="44" width="54" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="637.0" y="67.6" text-anchor="middle" font-size="10" fill="#1C4532">shaft r0</text>
+  <text x="637" y="100" text-anchor="middle" font-size="10" fill="#718096">10</text>
+  <rect x="668" y="44" width="54" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="695.0" y="67.6" text-anchor="middle" font-size="10" fill="#652B19">shaft r1</text>
+  <text x="695" y="100" text-anchor="middle" font-size="10" fill="#718096">11</text>
+  <text x="730" y="120" text-anchor="end" font-size="10" fill="#718096">r0, r1: ray type 0, 1</text>
+  <text x="30" y="128" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">the second arrow, offset 2:</text>
+  <text x="30" y="148" text-anchor="start" font-size="11" fill="#2D3748">head, type 0: 2 + 0 x 2 + 0 = record 2, a shaft&#x27;s: green</text>
+  <text x="30" y="168" text-anchor="start" font-size="11" fill="#2D3748">shaft, type 0: 2 + 1 x 2 + 0 = record 4, a head&#x27;s: red</text>
+  <text x="30" y="196" text-anchor="start" font-size="11" fill="#2D3748">the third arrow, offset 4: records 4 and 6, a head&#x27;s and a shaft&#x27;s, by chance the right colours</text>
+  <text x="30" y="230" text-anchor="start" font-size="11" fill="#2D3748">Measured: the second arrow&#x27;s head and shaft swapped; layer 1.4.357 reported no error. ValidateHitPlan: they overlap.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>ValidateHitPlan</code>: start an empty list of sentences.</li>
+<li>When the plan's ray types are <code>0u</code>, add the zero sentence. When they are above <code>kMaxRayTypes</code>, add the ray-types
+   sentence, naming the ray types twice and then their low four bits.</li>
+<li>When the number of the plan's offsets is not the number of <span class="no-term">instances</span>, add the sentence naming both numbers,
+   and return the list.</li>
+<li>Make two empty <code>std::map</code>s from share key: one to a geometry count, one to an offset.</li>
+<li>For each instance, in order: take its begin, which is its offset, and its end, which is the offset plus its geometry
+   count times the plan's ray types, both as <code>uint64_t</code>, with the geometry count made 64-bit before it is multiplied.</li>
+<li>Then, in this order: the no-geometries sentence when its geometry count is <code>0u</code>; the 24-bit sentence when its begin
+   is above <code>kMaxInstanceRecordOffset</code>; the past-the-table sentence, naming its begin, its end less one and the plan's
+   record count, when its end is above the record count.</li>
+<li>When its share key is not <code>kUniqueBlock</code>: try to put the key in both maps, with this instance's geometry count and
+   offset. Where the key was there already, add the count sentence when the count kept differs from this one, and the
+   offset sentence when the offset kept differs.</li>
+<li>Then for each earlier instance, in order: skip it when this instance's key is not <code>kUniqueBlock</code> and the earlier
+   one's key is the same. Otherwise take the earlier one's begin and end the same way; when both blocks have records
+   and each begins before the other ends, add the overlap sentence, the earlier instance named first.</li>
+<li>After the last instance, return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>rayTypes</code> 0 is <code>"rayTypes is 0: every trace needs at least one ray type"</code></strong></td><td style="padding:4px 8px">the header's first sentence. A trace's stride of 0 would send every geometry to the same record, and no ray type would have records of its own. The test expects that sentence alone for 0 ray types. Leaving it out is caught ("9 check: zero ray types fine").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>more than <code>kMaxRayTypes</code> (15) is <code>"N ray types: only 4 bits of sbtRecordOffset and sbtRecordStride are used, so the stride N would be read as M"</code>, N the ray types and M their low 4 bits (<code>N &amp; 15</code>); 15 is allowed</strong></td><td style="padding:4px 8px">Step 4: <code>sbtRecordStride</code> 16 counted as 0 and every shaft ran the head's record, <code>sbtRecordOffset</code> 16 ran ray type 0's records, and the layer said nothing; only the check can say it. The test expects nothing for 15, <code>"... read as 0"</code> for 16 and <code>"... read as 1"</code> for 17. Refusing 15 is caught ("9 check: fifteen refused").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the ray-type sentences come first</strong></td><td style="padding:4px 8px">the header: "In order", the ray types first. The test of six faults expects its first sentence to start with <code>"17 ray types"</code>. The ray-type sentence put at the end of the list is caught ("9 check: ray types said last").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a plan whose number of offsets is not the number of <span class="no-term">instances</span> gets <code>"the plan has A offsets for B instances"</code>, and nothing after it</strong></td><td style="padding:4px 8px">the header: "said alone if so". There is no offset to judge an instance by. The test gives a plan of 2 offsets for 3 <span class="no-term">instances</span>, the third with no geometries, and expects that one sentence only. Going on after it, and not checking the number at all, are each caught ("9 check: count mismatch goes on", "9 check: count unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then each instance <code>i</code> in order, its sentences in this order: no geometries, the 24-bit offset, past the table, the sharer's count, the sharer's offset, then its overlaps with earlier <span class="no-term">instances</span></strong></td><td style="padding:4px 8px">the header lists them so; the test of six faults reads them by position: instance 1's empty block, then instance 2's records past the table before its sharing count, then the two overlaps. The list sorted before it is returned is caught ("9 check: sentences sorted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a geometry count of 0 is <code>"instance I has no geometries"</code></strong></td><td style="padding:4px 8px">the header's sentence. An instance with no geometries has nothing a ray can hit, so a count of 0 here is a mistake further up; and its empty block gives it the same offset as the next instance. The test plans 1, 0 and 1 geometries and expects that sentence for instance 1 only. Leaving it out is caught ("9 check: empty fine").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an offset above <code>kMaxInstanceRecordOffset</code> (16777215) is <code>"instance I: offset O does not fit the 24-bit instanceShaderBindingTableRecordOffset"</code>; 16777215 itself fits</strong></td><td style="padding:4px 8px">the instance record keeps 24 bits of it, and <code>MakeInstance</code> (Lesson 114) refuses more: a plan that needs more is said here, before <code>MakeInstance</code> refuses it. The test's first instance sits at 16777215 and is allowed; the second, at 16777216, is not. <code>&gt;=</code> in place of <code>&gt;</code>, and no check, are each caught ("9 check: 24 bits &gt;=", "9 check: 24 bits unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a block whose end passes <code>recordCount</code> is <code>"instance I: records B to L run past the table's N records"</code>, B its first record and L its last (end − 1); a block that ends at <code>recordCount</code> is inside</strong></td><td style="padding:4px 8px">the specification (1.4.357): "All data accessed must be less than pHitShaderBindingTable-&gt;size bytes from the base address". The test expects <code>"instance 1: records 4 to 9 run past the table's 9 records"</code>, and nothing when the table has 10. <code>&gt;=</code> in place of <code>&gt;</code>, no check, and the end named in place of the last record are each caught ("9 check: past &gt;=", "9 check: past unchecked", "9 check: last record off by one").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the end is <code>begin + geometryCount × rayTypes</code> worked out in 64 bits, the product too</strong></td><td style="padding:4px 8px"><code>geometryCount × rayTypes</code> alone can pass what 32 bits hold. The test plans 2^31 geometries with two ray types, 2^32 records, which 32 bits would make 0, and expects <code>"instance 0: records 0 to 4294967295 run past the table's 4 records"</code>. The end worked out in 32 bits is caught ("9 check: end in 32 bits").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a later sharer whose geometry count is not its key's first instance's is <code>"instance I shares key K with G geometries but has H"</code></strong></td><td style="padding:4px 8px">the header's sentence. The block is made from the first instance (Step 8), so it is the one the others must match: a sharer with three geometries in a two-geometry block would read its third geometry's records from whatever block comes next. The test expects <code>"instance 2 shares key 7 with 2 geometries but has 1"</code>. No check is caught ("9 check: key geometries unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a later sharer whose offset is not its key's first instance's is <code>"instance I shares key K at offset O, not the key's F"</code>, said apart from the count</strong></td><td style="padding:4px 8px">the header's sentence. <code>HitGroupsFor</code> writes a shared block once, at its first instance's offset (Step 10): a sharer placed elsewhere by hand reads records never written. The test expects <code>"instance 1 shares key 7 at offset 4, not the key's 0"</code>. No check is caught ("9 check: sharer offset unchecked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for each earlier instance <code>j</code>, in order, whose block and <code>i</code>'s both have records and meet, <code>"instances J and I: their records overlap"</code>; blocks that only touch do not meet</strong></td><td style="padding:4px 8px">the header: "for each earlier instance j whose block overlaps i's". Step 5: overlapping blocks ran each other's hit groups, and nothing reported it. The test expects <code>"instances 0 and 1: their records overlap"</code> for blocks <code>[0, 4)</code> and <code>[2, 6)</code>, and nothing for <code>[0, 4)</code>, <code>[4, 8)</code>, <code>[8, 12)</code>. No check, and touching blocks taken to meet, are each caught ("9 check: overlap unchecked", "9 check: touching overlaps").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>two <span class="no-term">instances</span> with the same key (not <code>kUniqueBlock</code>) are not compared for overlap; two with <code>kUniqueBlock</code> are</strong></td><td style="padding:4px 8px">the header: an overlap with an instance that does "not share its key". Sharers share their block on purpose: the same records, not an overlap. The clean plan of "<span class="no-term">Instances</span> with the same share key use one block" has three <span class="no-term">instances</span> at offset 0, and must give no sentence; the overlap test's <span class="no-term">instances</span> are all <code>kUniqueBlock</code>. Sharers compared, and <code>kUniqueBlock</code> <span class="no-term">instances</span> skipped as if they shared, are each caught ("9 check: sharers overlap", "9 check: unique blocks never compared").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an empty block overlaps nothing</strong></td><td style="padding:4px 8px">the header: "a block of no records overlaps nothing"; its own sentence already says it is wrong. The test of six faults has an empty block at offset 1, inside another, and expects no overlap for it. Empty blocks compared is caught ("9 check: empty overlaps").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every sentence is collected; the only early return is the one for the number of offsets</strong></td><td style="padding:4px 8px">a plan with six faults says six things, and they are fixed at once. Stopping after the first instance with a problem is caught ("9 check: first problem only").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>10 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Every instance, geometry and ray type has a record of its own, inside the table</span></li><li><span class="no-term"><span class="no-term">Instances</span> with the same share key use one block</span></li><li><span class="no-term">Sharing a block needs the same number of geometries, and the same offset</span></li><li><span class="no-term">No ray types, or more than fifteen, is reported</span></li><li><span class="no-term">An offset wider than 24 bits is reported</span></li><li><span class="no-term">Overlapping blocks are reported</span></li><li><span class="no-term">A block that runs past the table is reported</span></li><li><span class="no-term">An instance with no geometries is reported</span></li><li><span class="no-term">A plan for another scene is said, and only that</span></li><li><span class="no-term">Every problem is said, the ray types first, then each instance&#x27;s in order</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::to_string</code> turns each number into text. Keep <code>begin</code> and <code>end</code> as <code>uint64_t</code>, and cast the geometry count to
+<code>uint64_t</code> before multiplying, or the product wraps first. Two <code>std::map</code>s from share key, one for the geometry count
+and one for the offset, remember each key's first instance: <code>emplace</code> returns a pair whose <code>second</code> says whether the key was new. Two ranges
+<code>[b1, e1)</code> and <code>[b2, e2)</code> meet when each begins before the other ends.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>problems = empty
+N = plan.rayTypes
+if N == 0:
+    add &quot;rayTypes is 0: every trace needs at least one ray type&quot;
+if N &gt; kMaxRayTypes:
+    add N + &quot; ray types: only 4 bits of sbtRecordOffset and &quot;
+        + &quot;sbtRecordStride are used, so the stride &quot; + N
+        + &quot; would be read as &quot; + (N &amp; 15)
+if the number of offsets != the number of instances:
+    add &quot;the plan has &quot; + (the number of offsets) + &quot; offsets for &quot;
+        + (the number of instances) + &quot; instances&quot;
+    return problems
+keyGeometries, keyOffsets = maps from share key, empty
+for each instance i:
+    begin = offsets[i]
+    end = begin + geometryCount * N                  (all 64-bit)
+    if geometryCount == 0: add &quot;instance &quot; + i + &quot; has no geometries&quot;
+    if begin &gt; kMaxInstanceRecordOffset:
+        add &quot;instance &quot; + i + &quot;: offset &quot; + begin + &quot; does not fit &quot;
+            + &quot;the 24-bit instanceShaderBindingTableRecordOffset&quot;
+    if end &gt; plan.recordCount:
+        add &quot;instance &quot; + i + &quot;: records &quot; + begin + &quot; to &quot; + (end - 1)
+            + &quot; run past the table&#x27;s &quot; + recordCount + &quot; records&quot;
+    if shareKey is not kUniqueBlock:
+        if the key is new: keep geometryCount and begin for it
+        else:
+            if its kept count differs: add &quot;instance &quot; + i
+                + &quot; shares key &quot; + shareKey + &quot; with &quot; + kept count
+                + &quot; geometries but has &quot; + geometryCount
+            if its kept offset differs: add &quot;instance &quot; + i
+                + &quot; shares key &quot; + shareKey + &quot; at offset &quot; + begin
+                + &quot;, not the key&#x27;s &quot; + kept offset
+    for each earlier instance j:
+        if both have the same key, and it is not kUniqueBlock: skip j
+        otherBegin, otherEnd = j&#x27;s block, as above
+        if both blocks have records, begin &lt; otherEnd
+           and otherBegin &lt; end:
+            add &quot;instances &quot; + j + &quot; and &quot; + i
+                + &quot;: their records overlap&quot;
+return problems</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HitRecordPlan.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateHitPlan(const HitRecordPlan&amp; plan, const std::vector&lt;InstanceHitRequest&gt;&amp; instances)
+{
+    std::vector&lt;std::string&gt; problems;
+    if (plan.rayTypes == 0u) problems.push_back("rayTypes is 0: every trace needs at least one ray type");
+    if (plan.rayTypes &gt; kMaxRayTypes)
+        problems.push_back(std::to_string(plan.rayTypes) + " ray types: only 4 bits of sbtRecordOffset and sbtRecordStride "
+                           "are used, so the stride " + std::to_string(plan.rayTypes) + " would be read as " +
+                           std::to_string(plan.rayTypes &amp; 0xFu));
+    if (plan.instanceOffsets.size() != instances.size())
+    {
+        problems.push_back("the plan has " + std::to_string(plan.instanceOffsets.size()) + " offsets for " +
+                           std::to_string(instances.size()) + " instances");
+        return problems;
+    }
+    std::map&lt;uint32_t, uint32_t&gt; keyGeometries;                  // each key's geometry count, from its first instance
+    std::map&lt;uint32_t, uint32_t&gt; keyOffsets;                     // and its offset
+    for (size_t i = 0; i &lt; instances.size(); ++i)
+    {
+        const InstanceHitRequest&amp; instance = instances[i];
+        const std::string name = std::to_string(i);
+        const uint64_t begin = plan.instanceOffsets[i], end = begin + uint64_t(instance.geometryCount) * plan.rayTypes;
+        if (instance.geometryCount == 0u) problems.push_back("instance " + name + " has no geometries");
+        if (begin &gt; kMaxInstanceRecordOffset)
+            problems.push_back("instance " + name + ": offset " + std::to_string(begin) +
+                               " does not fit the 24-bit instanceShaderBindingTableRecordOffset");
+        if (end &gt; plan.recordCount)
+            problems.push_back("instance " + name + ": records " + std::to_string(begin) + " to " + std::to_string(end - 1u) +
+                               " run past the table's " + std::to_string(plan.recordCount) + " records");
+        if (instance.shareKey != kUniqueBlock)
+        {
+            const auto [first, fresh] = keyGeometries.emplace(instance.shareKey, instance.geometryCount);
+            if (!fresh &amp;&amp; first-&gt;second != instance.geometryCount)
+                problems.push_back("instance " + name + " shares key " + std::to_string(instance.shareKey) + " with " +
+                                   std::to_string(first-&gt;second) + " geometries but has " +
+                                   std::to_string(instance.geometryCount));
+            const auto [at, firstAt] = keyOffsets.emplace(instance.shareKey, plan.instanceOffsets[i]);
+            if (!firstAt &amp;&amp; at-&gt;second != plan.instanceOffsets[i])
+                problems.push_back("instance " + name + " shares key " + std::to_string(instance.shareKey) + " at offset " +
+                                   std::to_string(plan.instanceOffsets[i]) + ", not the key's " + std::to_string(at-&gt;second));
+        }
+        for (size_t j = 0; j &lt; i; ++j)
+        {
+            const InstanceHitRequest&amp; other = instances[j];
+            if (instance.shareKey != kUniqueBlock &amp;&amp; instance.shareKey == other.shareKey) continue;   // shared on purpose
+            const uint64_t otherBegin = plan.instanceOffsets[j];
+            const uint64_t otherEnd = otherBegin + uint64_t(other.geometryCount) * plan.rayTypes;
+            if (begin &lt; end &amp;&amp; otherBegin &lt; otherEnd &amp;&amp; begin &lt; otherEnd &amp;&amp; otherBegin &lt; end)   // two blocks with records
+                problems.push_back("instances " + std::to_string(j) + " and " + name + ": their records overlap");
+        }
+    }
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>14 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Every instance, geometry and ray type has a record of its own, inside the table</span>
+<span class="ok">  ok        Instances with the same share key use one block</span>
+<span class="ok">  ok        Sharing a block needs the same number of geometries, and the same offset</span>
+<span class="ok">  ok        No ray types, or more than fifteen, is reported</span>
+<span class="ok">  ok        An offset wider than 24 bits is reported</span>
+<span class="ok">  ok        Overlapping blocks are reported</span>
+<span class="ok">  ok        A block that runs past the table is reported</span>
+<span class="ok">  ok        An instance with no geometries is reported</span>
+<span class="ok">  ok        A plan for another scene is said, and only that</span>
+<span class="ok">  ok        Every problem is said, the ray types first, then each instance's in order</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The hit list</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The hit list">
+<h3><span class="num">Step 10</span>The hit list</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;uint32_t&gt; HitGroupsFor(const HitRecordPlan&amp; plan, const std::vector&lt;InstanceHitRequest&gt;&amp; instances, const std::function&lt;uint32_t(uint32_t instance, uint32_t geometry, uint32_t rayType)&gt;&amp; groupOf);</code></div>
+<p class="part-of-step">The job</p><p>Turn the plan into the list <code>FillSbt</code> (Lesson 123) takes for the hit region: one hit group index for each record, in
+record order. The caller says which group each (instance, geometry, ray type) runs, through <code>groupOf</code>; <code>HitGroupsFor</code>
+asks it, and puts each answer at the record that triple reads. A shared block is asked of its first instance only.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A list as long as the table, all zeros.</strong> <code>FillSbt</code> (<a href="123-the-shader-binding-table.html">Lesson 123</a>, Step 11) takes the hit region's
+   groups as a list in record order: entry <code>k</code> is the group record <code>k</code> runs. So the list has one entry for each of the
+   plan's records, and a record no instance reaches keeps group 0, as the header says.</li>
+<li><strong>Ask the formula where each answer goes.</strong> For every instance, every geometry below its count and every ray type
+   below the plan's, <code>RecordFor</code> (Step 8: the record that triple reads, or <code>kNoRecord</code>) says where the group goes.
+   Counting records along instead would be a second copy of the formula; asking <code>RecordFor</code> makes the list match what
+   the hardware reads by construction, sharing included. The figure shows the one block: the head's two ray types at
+   records 0 and 1, the shaft's at 2 and 3.</li>
+<li><strong>A shared block once.</strong> A shared block's later <span class="no-term">instances</span> land on the same records, so asking them again would
+   only write the same records twice, or different groups over the first one's. A set of the keys whose block is
+   written already says which <span class="no-term">instances</span> to skip entirely, as the header asks: "a shared block is asked of the
+   first instance that uses it only".</li>
+<li><strong>Never past the list.</strong> A plan made by hand, or for another scene, can name records past its own record count
+   (Step 9's check would say so, but nothing makes the caller ask it first). A write there would write past the vector,
+   so a record not below the list's size is skipped, and <code>groupOf</code> is not asked for it.</li>
+</ol>
+<div class="fig"><!-- diagram:l124-block -->
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l124-block-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">an instance&#x27;s block: geometry g, ray type r at offset + g x rayTypes + r</text>
+  <rect x="40" y="44" width="140" height="44" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="110.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">record 0</text>
+  <text x="110.0" y="77.5" text-anchor="middle" font-size="11" fill="#742A2A">head, type 0</text>
+  <rect x="190" y="44" width="140" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="260.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">record 1</text>
+  <text x="260.0" y="77.5" text-anchor="middle" font-size="11" fill="#1A365D">head, type 1</text>
+  <rect x="340" y="44" width="140" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="410.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">record 2</text>
+  <text x="410.0" y="77.5" text-anchor="middle" font-size="11" fill="#1C4532">shaft, type 0</text>
+  <rect x="490" y="44" width="140" height="44" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="560.0" y="62.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">record 3</text>
+  <text x="560.0" y="77.5" text-anchor="middle" font-size="11" fill="#652B19">shaft, type 1</text>
+  <text x="40" y="112" text-anchor="start" font-size="11" fill="#2D3748">geometry 0, the head: records 0 and 1</text>
+  <text x="340" y="112" text-anchor="start" font-size="11" fill="#2D3748">geometry 1, the shaft: records 2 and 3</text>
+  <text x="20" y="148" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">the record = instance offset + geometry index x sbtRecordStride + sbtRecordOffset</text>
+  <text x="20" y="170" text-anchor="start" font-size="11" fill="#2D3748">instance offset: from the plan, in the instance record (24 bits)</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">geometry index: the geometry&#x27;s place in the bottom level&#x27;s build, 0 or 1</text>
+  <text x="20" y="210" text-anchor="start" font-size="11" fill="#2D3748">sbtRecordStride: the trace&#x27;s, the plan&#x27;s rayTypes, 2; sbtRecordOffset: the trace&#x27;s, its ray type</text>
+  <text x="20" y="240" text-anchor="start" font-size="11" fill="#2D3748">A shaft hit by a ray of type 1: 0 + 1 x 2 + 1 = record 3. Three arrows sharing the block: all at offset 0.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>HitGroupsFor</code>: make a list of <code>uint32_t</code> with one entry for each of the plan's records, each <code>0u</code>.</li>
+<li>Make an empty <code>std::set</code> of the share keys whose block is written.</li>
+<li>For each instance, in order: when its share key is not <code>kUniqueBlock</code>, put the key in the set; if it was in the
+   set already, go on to the next instance.</li>
+<li>For each geometry below the instance's geometry count, and inside that each ray type below the plan's ray types:
+   ask <code>RecordFor</code> for the record. When the record is below the list's size, set that entry to what <code>groupOf</code> gives
+   for the instance, the geometry and the ray type.</li>
+<li>After the last instance, return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the list has <code>recordCount</code> entries, each 0 to begin with</strong></td><td style="padding:4px 8px">the header: "recordCount entries", and "A record no instance reaches keeps group 0". <code>FillSbt</code> (Lesson 123) takes the hit region's groups in record order: entry <code>k</code> is record <code>k</code>'s group. A list grown past the record count is caught ("10 groups: grown past the table"). Unreached records starting at group 1 are not ("10 groups: records start at group 1 (passes)"): every test's plan reaches every record, so the zeros are checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for each instance in order, each geometry below its count and each ray type below <code>plan.rayTypes</code>, the group <code>groupOf(i, g, r)</code> goes at <code>RecordFor(plan, i, g, r)</code>; <code>groupOf</code> is asked once for each triple it writes, in that order, and never otherwise</strong></td><td style="padding:4px 8px">the header: "groupOf(instance, geometry, rayType) names the group". The records come from the formula the hardware applies, so the list matches what a hit reads. The test plans three <span class="no-term">instances</span>, the first and third sharing key 4, ray type 0 answering <code>10 × i + g</code> and ray type 1 always 9, and expects the list 0, 9, 1, 9, 10, 9. Ray type 0 only, geometry 0 only, and geometry and ray type swapped in the question are each caught ("10 groups: ray type 0 only", "10 groups: geometry 0 only", "10 groups: record by order").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an instance whose key is not <code>kUniqueBlock</code> and was written already is not asked at all</strong></td><td style="padding:4px 8px">the header: "a shared block is asked of the first instance that uses it only". Its copies read the same records; asking them again would only write the same records twice, or different ones over them. The test records which <span class="no-term">instances</span> <code>groupOf</code> was asked about and expects 0, 0, 0, 0, 1, 1: never instance 2. Asking it again is caught ("10 groups: shared block asked again").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a record at or past the list's end is not written</strong></td><td style="padding:4px 8px">a plan made by hand, or for another scene, can name records past the table, and writing them would write past the vector. The test of <code>HitGroupsFor</code> also hands it a plan made by hand, one record for two <span class="no-term">instances</span> of one geometry each, and expects that one record alone, group 5. A list grown to hold the second record is caught ("10 groups: grown past the table"). Without the check the second instance's record is written past the vector: a plain run here did not notice ("10 groups: no bound check, plain (passes)"), and built with the sanitizers, as <code>./TestEngine.sh 124 sanitize</code> builds, the run stopped at the write ("10 groups: no bound check, sanitize").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">HitGroupsFor fills every record from groupOf, a shared block once</span></li><li><span class="no-term">Each geometry and each ray type runs its own hit group, a shared block for the copies</span></li></ul><p>The last test traces the plan on the GPU: three <span class="no-term">instances</span>, two sharing a block, two rays a pixel. It checks the plan with your Step 9 check and the table with Lesson 123's <code>ValidateSbt</code> first, and traces nothing if either says anything. It needs a GPU with ray tracing <span class="no-term">pipelines</span>; elsewhere it is skipped, and says why.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::vector&lt;uint32_t&gt; groups(plan.recordCount, 0u)</code> makes the zeros. A <code>std::set&lt;uint32_t&gt;</code> of the keys whose block is
+written already does the skipping: its <code>insert</code> returns a pair whose <code>second</code> says whether the key was new. A
+<code>std::function</code> is called like a function: <code>groupOf(i, g, r)</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>groups = plan.recordCount zeros
+written = a set of share keys, empty
+for each instance i, in order:
+    if its shareKey is not kUniqueBlock:
+        if the key is in written: go on to the next instance
+        put the key in written
+    for each geometry g below its geometryCount:
+        for each ray type r below plan.rayTypes:
+            record = RecordFor(plan, i, g, r)
+            if record &lt; the size of groups:
+                groups[record] = groupOf(i, g, r)
+return groups</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HitRecordPlan.cpp</code></p><pre><code>std::vector&lt;uint32_t&gt; HitGroupsFor(const HitRecordPlan&amp; plan, const std::vector&lt;InstanceHitRequest&gt;&amp; instances,
+                                   const std::function&lt;uint32_t(uint32_t, uint32_t, uint32_t)&gt;&amp; groupOf)
+{
+    std::vector&lt;uint32_t&gt; groups(plan.recordCount, 0u);
+    std::set&lt;uint32_t&gt; filled;                                   // the keys whose block is written already
+    for (uint32_t i = 0; i &lt; instances.size(); ++i)
+    {
+        if (instances[i].shareKey != kUniqueBlock &amp;&amp; !filled.insert(instances[i].shareKey).second) continue;
+        for (uint32_t g = 0; g &lt; instances[i].geometryCount; ++g)
+            for (uint32_t r = 0; r &lt; plan.rayTypes; ++r)
+            {
+                const uint32_t record = RecordFor(plan, i, g, r);
+                if (record &lt; groups.size()) groups[record] = groupOf(i, g, r);
+            }
+    }
+    return groups;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 16 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 124 · Hit records for a scene
+
+  16 of 16 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">HitGroupsFor fills every record from groupOf, a shared block once</span></li><li><span class="no-term">Each geometry and each ray type runs its own hit group, a shared block for the copies</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 124)
+TestEngine.bat 124
+REM this lesson and every one before it
+TestEngine.bat 124 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>One geometry and one ray type is one record an instance</td><td>Step 8</td><td>one record</td></tr>
+<tr><td>An instance&#x27;s block is its geometries times the ray types</td><td>Step 8</td><td>blocks</td></tr>
+<tr><td>RecordFor is the specification&#x27;s rule with the plan&#x27;s terms</td><td>Step 8</td><td>RecordFor</td></tr>
+<tr><td>Every instance, geometry and ray type has a record of its own, inside the table</td><td>Step 9</td><td>every record</td></tr>
+<tr><td><span class="no-term">Instances</span> with the same share key use one block</td><td>Step 9</td><td>sharing</td></tr>
+<tr><td>Sharing a block needs the same number of geometries, and the same offset</td><td>Step 9</td><td>sharing's rule</td></tr>
+<tr><td>No ray types, or more than fifteen, is reported</td><td>Step 9</td><td>ray types</td></tr>
+<tr><td>The hardware wraps what the plan must not: ray type 16 is ray type 0, and a stride of 16 is 0</td><td>before you start</td><td>the hardware</td></tr>
+<tr><td>An offset wider than 24 bits is reported</td><td>Step 9</td><td>24 bits</td></tr>
+<tr><td>Overlapping blocks are reported</td><td>Step 9</td><td>overlaps</td></tr>
+<tr><td>A block that runs past the table is reported</td><td>Step 9</td><td>past the table</td></tr>
+<tr><td>An instance with no geometries is reported</td><td>Step 9</td><td>no geometries</td></tr>
+<tr><td>A plan for another scene is said, and only that</td><td>Step 9</td><td>another scene</td></tr>
+<tr><td>Every problem is said, the ray types first, then each instance&#x27;s in order</td><td>Step 9</td><td>every problem</td></tr>
+<tr><td>HitGroupsFor fills every record from groupOf, a shared block once</td><td>Step 10</td><td>the hit list</td></tr>
+<tr><td>Each geometry and each ray type runs its own hit group, a shared block for the copies</td><td>Step 10</td><td>traced</td></tr>
+</table>
+<p><strong>Done when</strong> all 16 pass, and <code>TestEngine.bat 124 upto</code> passes too. One needs a GPU with ray tracing <span class="no-term">pipelines</span>;
+elsewhere it is skipped, and says why.</p>
+<p>Of 39 small changes to the reference implementation's code for this lesson, in 40 runs because one change, the record
+check left out, was built both plainly and with the sanitizers (<a href="renders/124/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/124/mutations.out"><code>renders/mutations.out</code></a>), 37
+were caught by these tests in a plain build, and that one more only when built with the sanitizers. Two runs pass, and
+both are named on the page: unreached records starting at group 1 (every test's plan reaches
+every record, so Step 10's zeros are checked only by reading it), and the record check left out in a plain build, where
+the write past the list went unnoticed.</p>
+<div class="box"><span class="box-title">At work</span><p>A renderer's scene has thousands of <span class="no-term">instances</span> and hundreds of materials; its hit records can be planned the way this
+lesson plans them, and a record can hold the material's data after the handle. With more than one ray type, such as the
+camera's and the shadow's, the stride every trace passes is best kept in one constant beside the plan, since a trace with
+another stride runs the wrong hit groups and nothing reports it.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="125-ray-queries-from-a-fragment-shader.html">Lesson 125</a> is ray queries from a fragment shader.</li>
+<li><a href="130-traced-reflections.html">Lesson 130</a> and <a href="132-where-the-seams-show.html">Lesson 132</a> plan their scenes' hit records with this lesson's functions.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M18-bvh-construction-and-sah.html"><span class="arrow">←</span> M18. BVH construction and the surface area heuristic</a>
+<a href="125-ray-queries-from-a-fragment-shader.html" class="next">125. Ray queries from a fragment shader <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

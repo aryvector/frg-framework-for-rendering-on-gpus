@@ -1,0 +1,98 @@
+//@@ step 19
+#version 450
+
+//@@ step 19 until 20
+// Courtyard: the picture. Each pixel lit by an even sky, its openness, and a low lamp on its mapped normal.
+//@@ step 20
+// Courtyard: the picture. Each pixel lit by an even sky, its openness, and a low lamp on its mapped normal; over it,
+// each tile's mean bent normal as a needle from the tile's centre, and a dot of its colour there.
+//@@ step 19
+layout(local_size_x = 8, local_size_y = 8) in;
+
+struct Pixel
+{
+    vec4 bent;
+    vec4 normal;
+};
+layout(set = 0, binding = 2, std430) readonly buffer Pixels
+{
+    Pixel pixel[];
+} pixels;
+//@@ step 20
+layout(set = 0, binding = 3, std430) readonly buffer Tiles
+{
+    vec4 tile[];
+} tiles;
+//@@ step 19
+layout(set = 0, binding = 4, rgba8) uniform writeonly image2D picture;
+
+layout(push_constant) uniform Push
+{
+    uint width;
+    uint height;
+//@@ step 20
+    uint needles;   // 1: each tile's needle; 0: the picture alone
+//@@ step 19
+} push;
+//@@ step 20
+
+// ao.comp's camera: a needle is drawn as its direction looks from there.
+const vec3  kEye      = vec3(0.0, 4.0, 4.6);
+const vec3  kLookAt   = vec3(0.0, 0.2, -0.4);
+//@@ step 19
+
+const uint  kSamples  = 16u;
+//@@ step 20
+const uint  kTile     = 32u;
+//@@ step 19
+const vec3  kStone    = vec3(0.80, 0.76, 0.70);   // the floor
+const vec3  kClay     = vec3(0.86, 0.50, 0.36);   // the balls
+const vec3  kLamp     = vec3(-0.55, 0.65, 0.52);  // towards a lamp low on the left, in front: not of length 1
+//@@ step 20
+const vec3  kInk      = vec3(0.08, 0.08, 0.10);
+//@@ step 19
+const float kSky      = 0.55;   // how much of the light is the sky's
+//@@ step 20
+const float kNeedle   = 14.0;   // a needle's length in pixels, for a direction square to the camera
+const float kDot      = 3.0;    // the radius of the dot at the tile's centre
+//@@ step 19
+
+void main()
+{
+    const ivec2 px   = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = ivec2(push.width, push.height);
+    if (px.x >= size.x || px.y >= size.y)
+        return;
+    const Pixel me = pixels.pixel[px.y * size.x + px.x];
+
+    const float open   = me.bent.w / float(kSamples);
+    const float lamp   = max(dot(me.normal.xyz, normalize(kLamp)), 0.0);
+    const vec3  albedo = me.normal.w == 0.0 ? kStone : kClay;
+    vec3 colour = albedo * (kSky * open + (1.0 - kSky) * lamp);
+
+//@@ step 20
+    if (push.needles != 0u)
+    {
+        const uvec2 t      = uvec2(px) / kTile;
+        const uint  tilesX = (push.width + kTile - 1u) / kTile;
+        const vec4  mean   = tiles.tile[t.y * tilesX + t.x];
+        const uvec2 inside = min(uvec2(kTile), uvec2(size) - t * kTile);   // a tile at the edge is cut short
+        const vec2  centre = vec2(t * kTile) + 0.5 * vec2(inside);
+        const vec2  p      = vec2(px) + 0.5;
+
+        const vec3 forward = normalize(kLookAt - kEye);
+        const vec3 right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+        const vec3 up      = cross(right, forward);
+        const vec2 tip     = centre + kNeedle * vec2(dot(mean.xyz, right), -dot(mean.xyz, up));
+
+        const vec2  along = tip - centre;
+        const float h     = clamp(dot(p - centre, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+        if (length(p - centre - h * along) <= 0.6)
+            colour = kInk;
+        if (length(p - centre) <= kDot)
+            colour = (mean.xyz * 0.5 + 0.5) * mean.w;
+    }
+//@@ step 19
+    imageStore(picture, px, vec4(colour, 1.0));
+}
+//@@ end

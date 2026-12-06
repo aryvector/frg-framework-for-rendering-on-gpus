@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 1 · Chapter 5 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 1 · Chapter 5 review</span></div>
+<div class="eyebrow">Part 1 · Chapter 5 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 5 review — Rasterisation in detail</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The four fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/22-primitive-assembly-and-topology.html#fixit-21a">22. Engine: Primitive assembly and topology</a>.</p>
+<div id="fixit-21a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 21a: The glass comes out opaque</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's table of pipelines, <code>MaterialPipelines</code> in <code>MaterialPipelines.hpp</code>, builds each pipeline once and hands
+it to every material that needs the same one. It finds "the same one" by a key, <code>KeyOf</code>, which mixes the state their
+comment says tells materials apart. <code>main.cpp</code> describes four materials with your <code>GraphicsPipelineBuilder</code>: stone and
+brick are the same pipeline, glass is blended, leaves draw both faces. It asks the table which pipeline each gets. It
+builds on your Lesson 21, so FixIt runs it only once <code>TestEngine.bat 21</code> has passed. Fix <code>MaterialPipelines.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 21a - The glass comes out opaque
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+stone   gets the pipeline built for stone   expected stone
+brick   gets the pipeline built for stone   expected stone
+glass   gets the pipeline built for stone   expected glass
+leaves  gets the pipeline built for leaves  expected leaves
+pipelines built: 2, expected 3
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Glass is handed stone's pipeline, which does not blend: in a frame, the window would be drawn as a solid pane. Nothing
+reports it. The table did exactly what it was told; the key is what is wrong.</p><p>Run it from the course folder: <code>FixIt.bat 21a</code>. The code is in <code>fixit/21a-the-glass-comes-out-opaque</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 21, Step 22 says what happens when a field is left out of a hash. Compare what <code>KeyOf</code> mixes with what
+<code>main.cpp</code>'s four descriptions differ in.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>KeyOf</code> mixes the shaders' files, the cull mode and the depth test. Glass differs from stone only in its colour
+attachment's blend state, which <code>KeyOf</code> never looks at, so the two keys are equal and the table shares one pipeline.
+Adding the blend fields would fix these four materials and leave the next difference (a sample count, a write mask)
+to fail the same way. The builder already has a key made of every field.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline uint64_t KeyOf(const FRG::Pipelines::GraphicsPipelineBuilder&amp; builder)
+{
+    return builder.Hash();                                      // every field of the description, mixed
+}
+</code></pre>
+<p><code>Hash</code> (Lesson 21, Step 22) mixes every field of the description, the blend state among them, and sorts what may be
+added in any order, so stone and brick still share while glass and leaves get their own. A key made of the fields that
+matter today is a key that is wrong the day another field starts to matter.</p>
+<p>A 64-bit hash can still, very rarely, give two different descriptions one value. This table trusts the hash alone,
+which is enough here; a table that must never hand out the wrong pipeline would also compare the two descriptions
+whenever it finds a match (Lesson 21, Step 6).</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/23-lines-points-and-polygon-mode.html#fixit-22a">23. Engine: Lines, points and polygon mode</a>.</p>
+<div id="fixit-22a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 22a: The terrain has one long strip</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>StripMesh</code>, in <code>StripMesh.hpp</code>, joins many triangle strips into one index buffer, ending each strip with
+the restart index so that one indexed draw, with primitive restart on, draws them all. Terrain has more than 65,536
+vertices, so the buffer holds 32-bit indices. <code>main.cpp</code> joins three rows of terrain and asks your Lesson 22 code what a
+GPU would make of it: <code>SplitAtRestart</code> cuts it where the GPU would, and <code>PrimitiveVertices</code> lists each strip's
+triangles. It builds on your Lesson 22, so FixIt runs it only once <code>TestEngine.bat 22</code> has passed. Fix <code>StripMesh.hpp</code>;
+leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 22a - The terrain has one long strip
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+15 indices; primitive restart cuts them into 1 strip(s), expected 3
+  a strip of 15 indices: 13 triangles
+    triangle 2 reads vertex 65535: the mesh has 13
+    triangle 3 reads vertex 65535: the mesh has 13
+    triangle 4 reads vertex 65535: the mesh has 13
+    triangle 7 reads vertex 65535: the mesh has 13
+    triangle 8 reads vertex 65535: the mesh has 13
+    triangle 9 reads vertex 65535: the mesh has 13
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>One strip instead of three, and six triangles that read vertex 65,535 of a 13-vertex mesh. On a GPU that is long
+spikes from each row's end out to whatever vertex 65,535 holds, or a read past the end of the vertex buffer. Each of
+the six touches a row's last vertex or the next row's first: they are the triangles the restart was meant to stop.</p><p>Run it from the course folder: <code>FixIt.bat 22a</code>. The code is in <code>fixit/22a-the-terrain-has-one-long-strip</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 22, Step 6: which value is the restart index depends on something. Look at what <code>StripMesh</code> says its indices
+are, and what it pushes between strips.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The restart index is the largest value the index type can hold: 0xFFFF for 16-bit indices, 0xFFFFFFFF for 32-bit.
+Among 32-bit indices 0xFFFF is an ordinary vertex number, 65,535, so the GPU reads it as one and the strips never end.
+Your <code>RestartIndex</code> already knows the value for each type.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    static inline const uint32_t kRestart = FRG::Rasterizer::RestartIndex(kIndexType);   // the index type's own: 0xFFFFFFFF
+</code></pre>
+<p>The restart value now comes from the same <code>kIndexType</code> the draw uses, so the day the terrain shrinks to 16-bit indices
+the two cannot disagree. (<code>static constexpr</code> no longer works here: <code>RestartIndex</code> is defined in your <code>.cpp</code>, so its
+value is known only when the program runs; <code>static inline const</code> keeps one copy of it for every file that includes the
+header.)</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/24-clipping-depth-clamp-and-the-viewport.html#fixit-23a">24. Engine: Clipping, depth clamp and the viewport</a>.</p>
+<div id="fixit-23a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 23a: The line test fails the new GPU</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>CheckLine</code>, in <code>LineCheck.hpp</code>, is the line check of the driver team's nightly suite: it compares the
+pixels a GPU drew in Bresenham mode with the reference, your <code>BresenhamLine</code>. The suite has started failing on a new
+GPU. <code>main.cpp</code> gives the check two lines such a GPU draws (the course's GPU drew them, Lesson 23, Step 4) and one line
+with a pixel two rows out of place. It builds on your Lesson 23, so FixIt runs it only once <code>TestEngine.bat 23</code> has
+passed. Fix <code>LineCheck.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 23a - The line test fails the new GPU
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+the GPU's line from (5, 11) to (4, 1)    check says wrong, expected right
+    drew (5, 6), which the reference does not
+    left out (4, 6), which the reference has
+the GPU's line from (3, 15) to (12, 5)   check says wrong, expected right
+    drew (8, 10), which the reference does not
+    left out (7, 10), which the reference has
+a line with a pixel two rows out         check says wrong, expected wrong
+    drew (5, 6), which the reference does not
+    left out (5, 4), which the reference has
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The check calls both of the GPU's lines wrong, each for one pixel at a tie, and calls the broken line wrong too. Two of
+the three verdicts are mistakes: a nightly suite like this one fails a correct GPU every night, and the team learns to
+ignore its line results, the broken line's among them.</p><p>Run it from the course folder: <code>FixIt.bat 23a</code>. The code is in <code>fixit/23a-the-line-test-fails-the-new-gpu</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 23, Step 4: what does the specification require of a GPU's Bresenham line, and what does it only describe as
+the ideal? Compare that with what <code>CheckLine</code> demands.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The specification lets a GPU draw a line other than the diamond-exit rule's, within limits: each pixel within one unit
+of the rule's, a count within one, never two in one column of an x-major line (one row of a y-major one). At a tie the
+course's GPU sometimes takes the other pixel, which those limits allow. <code>CheckLine</code> demands equality. Your Lesson 23
+already has a check of the limits.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline std::vector&lt;std::string&gt; CheckLine(FRG::Rasterizer::Pixel from, FRG::Rasterizer::Pixel to, std::span&lt;const FRG::Rasterizer::Pixel&gt; drawn)
+{
+    return FRG::Rasterizer::CheckBresenhamLine(from, to, drawn);
+}
+</code></pre>
+<p><code>CheckBresenhamLine</code> (Lesson 23, Step 14) checks what the specification requires, not what one GPU happens to draw: it
+passes both of the GPU's lines and still names the broken one's pixel. A reference rule tells you what the ideal is; a
+test of hardware checks the tolerance the specification gives it.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/25-rasterisation-rules-sample-locations-and-depth-bias.html#fixit-24a">25. Engine: Rasterisation rules, sample locations and depth bias</a>.</p>
+<div id="fixit-24a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 24a: The tile binner loses a triangle</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>PixelsTouched</code>, in <code>TileRect.hpp</code>, is the renderer's tile binner: before a triangle is drawn, it works
+out which pixels the triangle can touch, so that the triangle is handed only to the tiles of the screen it overlaps.
+Players report that the ground vanishes from the bottom of the screen when the camera looks down. <code>main.cpp</code> gives the
+binner three triangles: one on the screen, Lesson 24's triangle with a vertex behind the eye (Step 3), and one wholly
+behind the eye. It builds on your Lesson 24, so FixIt runs it only once <code>TestEngine.bat 24</code> has passed. Fix
+<code>TileRect.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 24a - The tile binner loses a triangle
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+on the screen            binned to columns 4 to 12, rows 4 to 12
+                         can touch columns 4 to 12, rows 4 to 12
+a vertex behind the eye  binned to columns 4 to 12, rows 0 to 4
+                         can touch columns 0 to 15, rows 4 to 15   &lt;- wrong
+wholly behind the eye    binned to columns 4 to 12, rows 4 to 12
+                         can touch nothing   &lt;- wrong
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The triangle on the screen is binned right. The one with a vertex behind the eye is binned to rows 0 to 4 and columns
+4 to 12: the GPU draws none of it in rows 0 to 3, and most of it in rows 5 to 15 and across every column, which the
+binner leaves out. That is the ground that vanishes. The one wholly behind the eye, which the GPU does not draw at all,
+is binned to the middle of the screen, where it costs time for nothing.</p><p>Run it from the course folder: <code>FixIt.bat 24a</code>. The code is in <code>fixit/24a-the-tile-binner-loses-a-triangle</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 24, Step 3: what happens to a vertex with w below 0 if it is divided by w before anything else is done to it?
+Which of the three triangles has such a vertex?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>ToFramebuffer</code> divides by w, and its header says it is meaningful only for a position inside the view volume: clip
+first. Dividing (0, 2, -0.5, -1) by its w puts it at y = -2, above the screen, when the triangle runs down. Your Lesson
+24 already has the function that keeps only what is in front of the eye.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline PixelRect PixelsTouched(std::span&lt;const FRG::Rasterizer::ClipPosition&gt; triangle, const VkViewport&amp; viewport)
+{
+    const std::vector&lt;FRG::Rasterizer::ClipPosition&gt; clipped = FRG::Rasterizer::ClipPolygon(triangle);   // what is in front of the eye, w &gt; 0
+    if (clipped.empty()) return PixelRect{};
+    float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
+    for (const FRG::Rasterizer::ClipPosition&amp; p : clipped)
+    {
+        const FRG::Rasterizer::FramebufferPosition f = FRG::Rasterizer::ToFramebuffer(p, viewport);
+        minX = std::min(minX, f.x); maxX = std::max(maxX, f.x);
+        minY = std::min(minY, f.y); maxY = std::max(maxY, f.y);
+    }
+    return BoxToPixels(minX, minY, maxX, maxY, viewport);
+}
+</code></pre>
+<p>With <code>#include &lt;vector&gt;</code> added. <code>ClipPolygon</code> (Lesson 24, Step 13) cuts the triangle to the view volume while w is
+still positive, so every vertex it returns can be divided by its w; a triangle wholly behind the eye comes back empty,
+and is binned nowhere. The box round the clipped polygon is the box round what the GPU draws. Dividing first is the
+mistake Lesson 24 warns of: it is right for every triangle in front of the camera, which is why the binner passed every
+test until the camera looked down.</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/14-shader-optimization.html#fixit-12a">14. Shader optimisation</a>.</p>
+<div id="fixit-12a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 12a: The sign is back to front</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's shader for a two-colour sign: warm on the left of 0.4 of the width, cool from there on. It used to be an
+<code>if</code>; they rewrote it with <code>mix</code> and <code>step</code> so that it has no branch, as Lesson 12 suggests for two cheap sides. Now
+the sign is back to front: cool on the left, warm on the right. The fixit's spec checks four pixels and that there is
+still no branch. Find out why, and fix the shader without bringing the <code>if</code> back.</p><pre><code>Fixit 12a - The sign is back to front
+
+[1/2] checking sign.frag with shadertool
+
+
+Lesson 12 · The sign is back to front
+
+<span class="failed">  FAILED   The left of the sign is warm</span>
+           pixel (40, 100) is rgb(51, 115, 230), expected rgb(242, 140, 51)
+           within 6
+
+           Why this matters
+             The sign is warm, rgb(242, 140, 51), on the left of 0.4 of the
+             width.
+
+<span class="failed">  FAILED   The right of the sign is cool</span>
+           pixel (280, 100) is rgb(242, 140, 51), expected rgb(51, 115, 230)
+           within 6
+
+           Why this matters
+             From 0.4 of the width on, the sign is cool, rgb(51, 115, 230).
+
+<span class="failed">  FAILED   Just left of the edge is still warm</span>
+           pixel (127, 100) is rgb(51, 115, 230), expected rgb(242, 140, 51)
+           within 6
+
+           Why this matters
+             Pixel 127's centre is at 0.398 of the 320-pixel width, just left
+             of 0.4.
+
+<span class="failed">  FAILED   Just right of the edge is cool</span>
+           pixel (128, 100) is rgb(242, 140, 51), expected rgb(51, 115, 230)
+           within 6
+
+           Why this matters
+             Pixel 128's centre is at 0.402 of the width, just right of 0.4:
+             the edge has not moved.
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\12a-the-sign-is-back-to-front\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 12a</code>. The code is in <code>fixit/12a-the-sign-is-back-to-front</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>The <code>if</code> it replaced is in the comment: warm where <code>x &lt; 0.4</code>. Work out what <code>step(x, 0.4)</code> gives at <code>x = 0.1</code> and at
+<code>x = 0.9</code>, then what <code>mix(warm, cool, t)</code> gives for each. Lesson 12, Step 7 says which argument of <code>step</code> is which.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>step(edge, value)</code> is 0 where <code>value</code> is below <code>edge</code>, and 1 from there on: the edge comes first. <code>step(x, 0.4)</code> has
+them the other way round, so it treats <code>x</code> as the edge and 0.4 as the value: it is 1 where <code>0.4 &gt;= x</code>, on the left,
+and <code>mix</code> gives its second colour, <code>cool</code>, there.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Put the edge first:</p>
+<pre><code>vec3 colour = mix(warm, cool, step(0.4, x));
+</code></pre>
+<p><code>step(0.4, x)</code> is 0 left of 0.4 and 1 from there on, so <code>mix</code> gives <code>warm</code> on the left and <code>cool</code> on the right, with
+no branch. Swapping the colours instead, <code>mix(cool, warm, step(x, 0.4))</code>, also draws the sign the right way round
+(the two differ only at exactly <code>x = 0.4</code>, where no pixel's centre falls here); putting the edge first fixes the
+reason rather than the symptom.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/25-rasterisation-rules-sample-locations-and-depth-bias.html"><span class="arrow">←</span> 25. Engine: Rasterisation rules, sample locations and depth bias</a>
+<a href="../catalogues/part-1.html" class="next">Part 1 catalogue <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

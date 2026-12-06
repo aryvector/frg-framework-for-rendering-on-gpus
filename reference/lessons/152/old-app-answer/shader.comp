@@ -1,0 +1,176 @@
+//@@ step 8
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 152, the spatiotemporal filter: SVGF's essentials. Lesson 146's floor, box and 32 lights, 8 frames, one noisy RIS
+// estimate a pixel a frame. Each frame, pass 0 renders and accumulates: a running mean, alpha = max(1/(n+1), 0.2), and a
+// running mean of the square, so each pixel knows its variance, E[x^2] - E[x]^2. After the last frame, pass 1 prefilters
+// that variance over 3 x 3 pixels of the same surface, and pass 2 runs a-trous passes guided by depth AND by brightness:
+// a tap whose value differs from this pixel's by more than the noise explains, exp(-|c_p - c_q| / (4 sqrt(var_p))),
+// counts for little. Each pass carries the variance forward too: sum(w^2 var) / (sum w)^2. Pass 3 writes the output.
+//   A  temporal only    B  + 3 passes by depth    C  + 3 passes by depth and variance    D  + 5 passes by both
+// The camera does not move here, so reprojection is the identity: Lesson 147 is the rest.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 2, std430) buffer Images { float v[]; } img;     // 9 x 32,768: see the offsets
+layout(push_constant) uniform PC { uint pass_; uint value; } pc;           // value: the frame (pass 0), the iteration (2), passes done (3)
+
+const float kPi = 3.14159265358979;
+const float kAlbedo = 0.5, kSigmaLuminance = 4.0;
+const uint N = 256u * 128u;
+const uint kNoisy = 0u, kDepth = N, kMean = 2u * N, kSquare = 3u * N, kLength = 4u * N, kPing = 5u * N, kPong = 6u * N, kVarPing = 7u * N, kVarPong = 8u * N;
+//@@ step 9
+const float kB3[5] = float[](1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+//@@ step 8
+const vec4 kLights[32] = vec4[](
+  vec4(-2.9062, 1.2000, -2.0000, 0.0900),
+  vec4(-0.8438, 1.6810, 0.4721, 1.1273),
+  vec4(1.2188, 2.1620, -1.0557, 0.8670),
+  vec4(-2.7188, 1.3430, 1.4164, 0.6543),
+  vec4(-0.6562, 1.8240, -0.1115, 0.4845),
+  vec4(1.4062, 2.3050, -1.6393, 0.3528),
+  vec4(-2.5312, 1.4860, 0.8328, 0.2542),
+  vec4(-0.4688, 1.9670, -0.6950, 0.1840),
+  vec4(1.5938, 2.4480, 1.7771, 0.1373),
+  vec4(-2.3438, 1.6290, 0.2492, 0.1094),
+  vec4(-0.2812, 2.1100, -1.2786, 0.0954),
+  vec4(1.7812, 1.2910, 1.1935, 0.0906),
+  vec4(-2.1562, 1.7720, -0.3344, 1.4033),
+  vec4(-0.0938, 2.2530, -1.8622, 1.0965),
+  vec4(1.9688, 1.4340, 0.6099, 0.8417),
+  vec4(-1.9688, 1.9150, -0.9180, 0.6339),
+  vec4(0.0938, 2.3960, 1.5542, 0.4685),
+  vec4(2.1562, 1.5770, 0.0263, 0.3405),
+  vec4(-1.7812, 2.0580, -1.5016, 0.2453),
+  vec4(0.2812, 1.2390, 0.9706, 0.1778),
+  vec4(2.3438, 1.7200, -0.5573, 0.1335),
+  vec4(-1.5938, 2.2010, 1.9149, 0.1073),
+  vec4(0.4688, 1.3820, 0.3870, 0.0945),
+  vec4(2.5312, 1.8630, -1.1409, 0.0904),
+  vec4(-1.4062, 2.3440, 1.3313, 1.3673),
+  vec4(0.6562, 1.5250, -0.1966, 1.0664),
+  vec4(2.7188, 2.0060, -1.7245, 0.8169),
+  vec4(-1.2188, 2.4870, 0.7477, 0.6140),
+  vec4(0.8438, 1.6680, -0.7802, 0.4528),
+  vec4(2.9062, 2.1490, 1.6919, 0.3287),
+  vec4(-1.0312, 1.3300, 0.1641, 0.2367),
+  vec4(1.0312, 1.8110, -1.3638, 0.1720));
+
+uint PcgHash(uint v) { const uint s = v * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint NextUint(inout uint s) { s = s * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float NextFloat(inout uint s) { return float(NextUint(s) >> 8u) * (1.0 / 16777216.0); }
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+vec3 OffsetRayOrigin(vec3 p, vec3 n) {
+  ivec3 of = ivec3(256.0 * n);
+  vec3 pi = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y, p.z < 0.0 ? -of.z : of.z));
+  return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : pi.x,
+              abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : pi.y,
+              abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : pi.z);
+}
+float Contribution(vec3 p, uint k) { const vec3 d = kLights[k].xyz - p; const float d2 = dot(d, d); return kAlbedo / kPi * kLights[k].w * max(d.y, 0.0) / sqrt(d2) / d2; }
+float Visible(vec3 p, uint k) {
+  const vec3 d = kLights[k].xyz - p; const float dist = length(d);
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, p, 0.0, d / dist, dist * (1.0 - 1e-4));
+  while (rayQueryProceedEXT(q)) {}
+  return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+}
+//@@ step 9
+float DepthWeight(float zp, float zq, float distance) { return exp(-abs(zp - zq) / max(0.0 * distance, 1e-4)); }   // gradient 0 here: Lesson 151
+//@@ step 10
+float LuminanceWeight(float cp, float cq, float variance) { return exp(-abs(cp - cq) / (kSigmaLuminance * sqrt(max(variance, 0.0)) + 1e-4)); }
+//@@ step 9
+bool InBand(ivec2 q, uint band) { return q.x >= int(band * 64u) && q.x < int(band * 64u + 64u) && q.y >= 0 && q.y < 128; }
+
+//@@ step 8
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(px, ivec2(256, 128)))) return;
+  const uint band = uint(px.x) / 64u, index = uint(px.y) * 256u + uint(px.x);
+  if (pc.pass_ == 0u) {                                                   // render one noisy estimate, and accumulate it
+    const vec3 eye = vec3((float(px.x % 64) + 0.5) / 64.0 * 2.0 - 1.0, 2.0, (float(px.y) + 0.5) / 128.0 * 2.0 - 1.0);
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, eye, 0.0, vec3(0, -1, 0), 100.0);
+    while (rayQueryProceedEXT(q)) {}
+    const float t = rayQueryGetIntersectionTEXT(q, true);
+    const vec3 p = OffsetRayOrigin(eye + vec3(0, -1, 0) * t, vec3(0, 1, 0));
+    uint state = PixelRng(uint(px.x), uint(px.y), 256u, pc.value);
+    float weightSum = 0.0, keptTarget = 0.0; uint kept = 0u;
+    for (uint i = 0u; i < 32u; ++i) {
+      const uint k = min(uint(NextFloat(state) * 32.0), 31u); const float target = Contribution(p, k), w = target * 32.0;
+      weightSum += w;
+      if (NextFloat(state) * weightSum < w) { kept = k; keptTarget = target; }
+    }
+    const float x = keptTarget > 0.0 ? Contribution(p, kept) * Visible(p, kept) * weightSum / (32.0 * keptTarget) : 0.0;
+    const float n = pc.value == 0u ? 0.0 : img.v[kLength + index];
+    const float alpha = max(1.0 / (n + 1.0), 0.2);                        // a plain average for the first five frames, then 20%
+    img.v[kMean + index]   = pc.value == 0u ? x     : mix(img.v[kMean + index], x, alpha);
+    img.v[kSquare + index] = pc.value == 0u ? x * x : mix(img.v[kSquare + index], x * x, alpha);
+    img.v[kLength + index] = n + 1.0;
+    img.v[kNoisy + index] = x;                                           // this frame's estimate, kept to look at
+    img.v[kDepth + index] = t;
+    return;
+  }
+//@@ step 10
+  const bool byVariance = band >= 2u;
+//@@ step 9
+  const uint passes = band == 0u ? 0u : band == 3u ? 5u : 3u;
+  if (pc.pass_ == 1u) {                                                   // start the passes: the mean, and a 3 x 3 prefiltered variance
+//@@ step 10
+    float sum = 0.0, weights = 0.0;
+    for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) {
+      const ivec2 q = px + ivec2(dx, dy);
+      if (!InBand(q, band)) continue;
+      const uint qi = uint(q.y) * 256u + uint(q.x);
+      const float w = kB3[dx + 2] * kB3[dy + 2] * DepthWeight(img.v[kDepth + index], img.v[kDepth + qi], length(vec2(dx, dy)));
+      const float m = img.v[kMean + qi];
+      sum += w * max(img.v[kSquare + qi] - m * m, 0.0); weights += w;
+    }
+//@@ step 9
+    img.v[kPing + index] = img.v[kMean + index];
+//@@ step 10
+    img.v[kVarPing + index] = sum / weights;
+//@@ step 9
+    return;
+  }
+  if (pc.pass_ == 2u) {                                                   // one pass, by depth, and by variance where the band says so
+    const uint src = pc.value % 2u == 0u ? kPing : kPong, dst = pc.value % 2u == 0u ? kPong : kPing;
+//@@ step 9 until 10
+    if (pc.value >= passes) { img.v[dst + index] = img.v[src + index]; return; }
+//@@ step 10
+    const uint vsrc = pc.value % 2u == 0u ? kVarPing : kVarPong, vdst = pc.value % 2u == 0u ? kVarPong : kVarPing;
+    if (pc.value >= passes) { img.v[dst + index] = img.v[src + index]; img.v[vdst + index] = img.v[vsrc + index]; return; }
+//@@ step 9
+    const int step = 1 << pc.value;
+//@@ step 9 until 10
+    float sum = 0.0, weights = 0.0;
+//@@ step 10
+    const float cp = img.v[src + index], vp = img.v[vsrc + index];
+    float sum = 0.0, weights = 0.0, vsum = 0.0;
+//@@ step 9
+    for (int dy = -2; dy <= 2; ++dy) for (int dx = -2; dx <= 2; ++dx) {
+      const ivec2 q = px + ivec2(dx, dy) * step;
+      if (!InBand(q, band)) continue;
+      const uint qi = uint(q.y) * 256u + uint(q.x);
+      float w = kB3[dx + 2] * kB3[dy + 2] * DepthWeight(img.v[kDepth + index], img.v[kDepth + qi], length(vec2(dx, dy)) * float(step));
+//@@ step 9 until 10
+      sum += w * img.v[src + qi]; weights += w;
+//@@ step 10
+      if (byVariance) w *= LuminanceWeight(cp, img.v[src + qi], vp);
+      sum += w * img.v[src + qi]; vsum += w * w * img.v[vsrc + qi]; weights += w;
+//@@ step 9
+    }
+    img.v[dst + index] = sum / weights;
+//@@ step 10
+    img.v[vdst + index] = vsum / (weights * weights);
+//@@ step 9
+    return;
+  }
+//@@ step 8 until 9
+  imageStore(frame, px, vec4(vec3(img.v[kMean + index]), 1.0));             // for now, every later pass shows the mean
+//@@ step 9
+  // pass 3: output. pc.value passes ran; pass i wrote pong when i was even, so after an odd number the result is in pong.
+  imageStore(frame, px, vec4(vec3(img.v[(pc.value % 2u == 1u ? kPong : kPing) + index]), 1.0));
+//@@ step 8
+}
+//@@ end

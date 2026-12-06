@@ -1,0 +1,51 @@
+//@@ step 19
+#version 460
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 2, std430) readonly buffer Results { float rms[]; };
+
+layout(push_constant) uniform Push
+{
+    uint width;   // the picture's width, the errors' row length
+    uint panel;   // a panel's width, and the height of the balls' row
+    uint seed;    // mixed into every pixel's random numbers (not used here)
+} push;
+
+const float kScale = 800.0;     // pixels of bar for an error of 1
+const int   kMargin = 8;        // the bars stand this far above the bottom
+const int   kHalfBar = 16;      // a bar is 32 pixels wide
+const int   kTick = 8;          // a mark beside it, 8 wide on each side
+const vec3  kBackground = vec3(0.010, 0.012, 0.020);
+const vec3  kBar  = vec3(0.90, 0.30, 0.04);
+const vec3  kMark = vec3(1.0);
+
+// Lesson 46's curve, as in balls.comp.
+vec3 LinearToSrgb(vec3 l)
+{
+    return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, greaterThan(l, vec3(0.0031308)));
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y || pixel.y < int(push.panel))
+        return;
+    const int panel  = pixel.x / int(push.panel);
+    const int across = pixel.x - panel * int(push.panel) - int(push.panel) / 2;   // from the panel's middle
+    const int base   = size.y - kMargin;                                            // the row under the bars
+    const int above  = base - pixel.y;                                              // rows above it, from 1
+
+    // The bar: this panel's measured error. The marks: panel 0's error over the square root of this panel's samples,
+    // where one over the square root of N puts it; none for the exact panel.
+    const int bar  = int(round(rms[panel] * kScale));
+    const int mark = panel < 5 ? int(round(rms[0] / sqrt(float(1u << (2u * uint(panel)))) * kScale)) : -10;
+    vec3 colour = kBackground;
+    if (abs(across + 0.5) < kHalfBar && above >= 1 && above <= bar)
+        colour = kBar;
+    else if (abs(across + 0.5) >= kHalfBar + 2 && abs(across + 0.5) < kHalfBar + 2 + kTick && abs(above - mark) <= 1)
+        colour = kMark;
+    imageStore(picture, pixel, vec4(LinearToSrgb(colour), 1.0));
+}

@@ -1,0 +1,65 @@
+REVIEW_B of Lesson 128 "Hybrid pass orchestration" (independent reviewer, 11 November 2026)
+
+SUMMARY: Steps 8 to 10 are sufficient and true: every scope, barrier count, stage and access mask, sentence and order the
+tests compare is a rule, and each rule agrees with the answer, HybridFrame.hpp and Test128HybridFrame.cpp; both VUIDs
+match validusage.json; every old fact is kept. No error found; one gap (a Step 9 test that waits for Step 10, not named)
+and three suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/128 /home/you/gpud-course --out
+  /tmp/work-0/rv124133/128.html (built), and read Part 3 of the built page as text.
+- tools/check_api_names.py, a copy pointed at the built page: only "Which" flagged, because my copy's path differs; it is
+  in tools/api_names_allow.txt for this page (line 300).
+- grep of lesson.md: no @write, @why, frg/include/frg, "frg/X.hpp", src/X.cpp without module, include list. Every
+  @pseudo line at most 76 characters. The one code span that is a lone separator, `|` in Step 10's naming rule, renders
+  as <code>|</code> and does not split the rule's row (checked in the built HTML).
+- diff against /tmp/work-0/backupB/128.lesson.md: only Part 3 and the Step 7 path changed; every old @why reason is in
+  a rule (the four endings' "add a barrier, name the reader's stage, wait for the reader, add the access" spread over
+  the four ending rules).
+- VUID-VkMemoryBarrier2-dstAccessMask-03927 and -06256 read in /usr/share/vulkan/registry/validusage.json: the quoted
+  words match. The GPU test enables rayQuery (Test128 line 433).
+- Each test new at Steps 8, 9, 10 (sim/summary.json: 4, 6, 9) worked through by hand from the rules alone: the four-step
+  frame (plan[0] at 2, source TRANSFER | BUILD with TRANSFER_WRITE | AS_WRITE, destination BUILD alone with
+  SHADER_READ | AS_READ; plan[1] at 3), the two readers (one barrier at 1, FRAGMENT | COMPUTE), the update (plan[1]
+  source RT | BUILD, destination BUILD), Step 3's two frames (five barriers, plan[3] source
+  TRANSFER | BUILD | FRAGMENT | COMPUTE, access AS_WRITE | SHADER_READ), the three builds (plan[1] BUILD | FRAGMENT,
+  plan[3] BUILD | COMPUTE; six sentences without barriers), the eleven sentences of the two frames in order, and every
+  ending the tests compare. The "top level first" rule checked both ways: with the instance buffer first, the trace at
+  step 3 widens the barrier at 2 to BUILD | FRAGMENT, which the four-step test refuses.
+- renders/mutations.out read for what the tests catch (line 21, "plan: resources in the other order").
+
+Findings
+
+1. G · Step 9, @checks note, against Step 9's last rule.
+   What is wrong: the note says the GPU test passes at Step 9 and that "Every planned frame validates" waits for Step 10.
+   "Readers before an earlier write are not waited for again" also waits for Step 10 (sim/summary.json: new at step 10),
+   because after its plan checks it calls ValidateHybridBarriers (Test128 lines 292-296). Yet Step 9's last rule cites
+   that test's plan ("the test expects the third build's barrier to wait for COMPUTE_SHADER and the build stage"), so a
+   learner who gets Step 9 right sees it still waiting and may think the history rule is wrong.
+   Fix: "... 'Every planned frame validates' and 'Readers before an earlier write are not waited for again' check your
+   plan too, and wait for Step 10's check."
+
+2. S · Step 10, rule "the order: steps in order; at each step its reads (top level, bottom levels, instance buffer),
+   then its writes, ...".
+   What is wrong: the reads-before-writes part is tested (the two frames: p[5] is step 5's read of the instance buffer,
+   p[6] its rewrite of the top level), but the resource order within a step's reads is not: the mutation that turns
+   kOrder round, which reorders the check's sentences too, failed only "A frame gets a barrier before the top-level build
+   and one before the trace" (renders/mutations.out line 21), a plan test. No test step reads two written resources.
+   Fix: add "the order of the resources within one step is checked only by reading it: it is Step 9's kOrder".
+
+3. S · Step 10, the two stage-ending rules' reasons, "Step 5: name the reader's stage" and "Step 5: wait for the
+   reader".
+   What is wrong: true of Step 5's cases, not of the rules as stated. The first side of a hazard can be a writer: a
+   compute query after a top-level build, with a barrier whose destination names COMPUTE_SHADER but whose source names
+   TRANSFER, gets ", but no barrier between them waits for ACCELERATION_STRUCTURE_BUILD" (answer, check lambda), and the
+   fix is to wait for the build, not for a reader. Likewise the second side of a rewrite is a writer, not a reader.
+   Fix: "name the second side's stage (in Step 5, the reader's)" and "wait for the first side's stage (in Step 5, the
+   reader's)".
+
+4. S · Figure "check" (Steps 5 and 10), the side boxes.
+   What is wrong: they quote "but no barrier between them waits for" and "to" without the leading comma and space the
+   sentences have; the rules give the exact strings, so this cannot make a test fail, but a learner copying from the
+   figure would drop the comma.
+   Fix: write the box as '", but no barrier between them waits for" src's stage' and '" to "'.
+
+Not counted: the sentence "renders/... not in your copy of the course" does not occur on this page.

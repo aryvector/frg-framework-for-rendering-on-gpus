@@ -1,0 +1,42 @@
+#version 450
+// The brightest pixel of the sky: a max reduction. Each group finds its own brightest by a tree in shared memory,
+// then one invocation of it raises the result to that, with an atomic max.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Sky { uint brightness[]; } sky;   // row after row, 0 to 16383
+layout(std430, set = 0, binding = 1) buffer Result { uint key; } result;               // the largest key: 0 at first
+
+const uint kWidth = 484u;
+const uint kHeight = 484u;
+
+shared uint best[256];   // one key per invocation of the group
+
+void main()
+{
+    const uvec2 p = gl_GlobalInvocationID.xy;
+    const uint lane = gl_LocalInvocationIndex;
+
+    // Past the sky's edge an invocation has no pixel, but it still reaches every barrier below: it brings 0, the key
+    // that no max is moved by.
+    uint key = 0u;
+    if (p.x < kWidth && p.y < kHeight)
+    {
+        const uint index = p.y * kWidth + p.x;
+        key = (sky.brightness[index] << 18) | index;   // brightness above, the pixel's index below
+    }
+    best[lane] = key;
+    barrier();
+
+    // The tree: half the invocations keep the larger of their key and the one a stride further on; then half of
+    // those; down to one. Each step reads what the step before wrote, so each ends with a barrier, outside the if.
+    for (uint stride = 128u; stride > 0u; stride >>= 1u)
+    {
+        if (lane < stride)
+            best[lane] = max(best[lane], best[lane + stride]);
+        barrier();
+    }
+
+    // One invocation a group: the groups' bests meet in the result.
+    if (lane == 0u)
+        atomicMax(result.key, best[0]);
+}

@@ -1,0 +1,144 @@
+REVIEW1 of Lesson 53 "Testing: checking results" (independent reviewer, 7 November 2026)
+
+SUMMARY: The judge runs, the per-step outputs, the loose-tolerance run, the bounds and the quoted specification text all
+check out against the bundle. The serious fault is in the reference test. Step 9 expects 3e38 to give code 255, but the
+specification bounds the shader's division only for a divisor up to 2^126 (about 8.5e37). Correct code can therefore
+fail this test on a real GPU that divides through a flushed reciprocal. Other faults: the measurement heading says
+exposure 1.5 above lines that were run at exposure 1; the warm-up calls a skipped test "passes", which contradicts
+Lesson 52; the page contradicts Lesson 49's one-step rule without saying so; and two portability assumptions are not
+stated (std::uniform_real_distribution, and readback without Invalidate). 4 E, 5 G, 6 S. Fixit 52a (warm-up) and
+fixit 53a (own) were verified by running them.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 452 lines), subject/ImageStats.hpp/.cpp, judge.txt, the shipped
+  MyTests.cpp, answer/MyTests.cpp, renders/make.out, make.sh, measure53.cpp, loose.sh, loose.txt and loose-MyTests.cpp
+  (diffed against the answer: exactly the two loosened checks), sim/step-0..11, summary.json, judge/answer.txt, and
+  generators/test53/good and planted/*.comp (diffed: each bug is the one change judge.txt names).
+- Checked every terminal range the page cites against its file: make.out 1-9 and 10-12, loose.txt 14-32, and
+  sim/step-0.txt 6-12 and 14-24. The rail counts 2/3/5/7 of 7, with 0 problems, match summary.json.
+- Recomputed the bounds: (n+4)u = 1.55e-5, 2.44e-4 and 3.91e-3; 1/256 / 1.55e-5 = 252; 8 x 255 x 2^-23 = 2.4e-4 of a code.
+- Built and ran a C++ check of the seed-54 values (libstdc++): the last value is 0.970, so bug 04 is 0.096 % off and
+  bug 03 is 0.392 %. Both are inside 1 % and far outside the bound, as Step 5 says.
+- Specification text, from the Vulkan-Docs sources in /tmp/work-0/l27/vkdocs: fundamentals.adoc "Conversion From
+  Floating-Point to Normalized Fixed-Point" (the "one of the two ... closest" and the "0.0 or 1.0" sentences are
+  quoted correctly); appendices/spirvenv.adoc precision table (OpFAdd and OpFMul are "Correctly rounded"; OpFDiv is
+  2.5 ULP only for |y| in [2^-126, 2^126]).
+- Cross-references: Lesson 26 Step 15 (read-back barrier), Lesson 16 (coherent memory), Lesson 49 Step 5, Lesson 52
+  Step 2 (for the warm-up), Lesson 54's title.
+- Rendered the page with playwright (chromium) in light and dark (data-theme=dark). All 4 SVGs were screenshotted and
+  checked: nothing is drawn over text. I also listed every auto-linked term: three, all correct.
+- bash verify_fixits.sh (a copy that writes its logs to my scratch folder, so the bundle's broken.txt and fixed.txt
+  are untouched) for 52a and 53a: see the FIXIT sections.
+- engine: refimpl.cpp's MemoryUsage::HostCached choice (lines 5614-5616).
+
+Findings
+
+1. E  lesson.md:170-171 and 175 (Step 9), answer/MyTests.cpp:79 and 85, and the Done-when at lesson.md:228-229
+   The ends test expects TonemapToUnorm8(3e38, exposure 1) to give 255. The specification does not promise that. The
+   shader computes x / (1.0 + x), and here y = 1 + 3e38 is about 2^127.8. The precision table bounds OpFDiv only for
+   "|y| = 0 or |y| in the range [2^-126, 2^126]" (spirvenv.adoc, "Precision of Core SPIR-V Instructions"), so outside
+   that range any result is allowed. A GPU that divides as x * (1/y) gets 1/y = 3.3e-39, a denormal. Without
+   DenormPreserve it may flush that to 0, and then the code is 0. So correct code can fail this CHECK on a real GPU. It
+   passes on lavapipe only. That also breaks the Done-when promise that "a GPU that rounds differently within those
+   limits passes too". Step 3 (line 75) quotes "a division within 2.5 ULP" without the range, so a reader cannot see
+   the problem.
+   Fix: drop 3e38. 1e30 (about 2^99.7) is inside the range and already catches bug 07. If a second large value is
+   wanted, use one of at most 2^126 (8.5e37). In Step 3, write "a division within 2.5 ULP, for a divisor from 2^-126 to
+   2^126".
+
+2. E  renders/make.out:1 and 5-9; lesson.md:72-73 and 112 (Steps 3 and 6)
+   The block's heading reads "tonemap, 65536 random values from 0 to 8, exposure 1.5:", and lines 5-9 sit under it.
+   But measure53.cpp:200-203 runs those five values with exposure 1.0 (`Run(tonemap, ..., 64u, 1.0f, 1u)`). At 1.5,
+   "1: code 128" would be 153 and "100: code 252" would be 253. Step 3 then says "The value 1 gives exactly 127.5"
+   (true only at exposure 1) directly under a terminal that says 1.5. A learner who checks the arithmetic is stuck.
+   Fix: in measure53.cpp, print a heading such as "the ends, exposure 1:" before the loop, re-run make.sh, and adjust
+   the line numbers Steps 3 and 6 cite.
+
+3. E  lesson.md:9 (warm-up): "A colleague's anisotropy test passes everywhere, and has never checked anything."
+   The test does not pass anywhere. It is skipped in every world (fixit 52a's broken.txt: "skipped ... on a device that
+   has what it needs" on this GPU, and skipped on the no-aniso GPU). Lesson 52 Step 1, the lesson just before, says "A
+   skip is not a pass". Fixit 52a's own page has the same wording (see the Lesson 52 review). Fix: "A colleague's
+   anisotropy test never fails, and has never checked anything: it is skipped everywhere."
+
+4. E (contradiction with an earlier lesson)  lesson.md:81-83 (Step 3)
+   "Neither is 'one code either way of a reference': that admits a third code". But Lesson 49, Step 5, which this
+   paragraph cites, ends with "So a check of what a GPU wrote allows one step for every normalized and floating-point
+   component" (49/lesson.md:110-111). Its reference is FloatToUnorm's rounded code, so that check is exactly the "one
+   code either way of a reference" this lesson calls too loose. The page cites Lesson 49 as support and does not say
+   it is overruling it. A learner who remembers Lesson 49 gets two opposite rules. Fix: say it plainly, for example "Lesson
+   49 allowed one step of its own rounded reference: that admits a third code too; the tight form is 'one of the two
+   codes around f x 255'". Alternatively, tighten Lesson 49's rule and its test.
+
+5. G  answer/MyTests.cpp:18-25 (Values), measure53.cpp:175; lesson.md:58-59 ("The same inputs every run")
+   std::uniform_real_distribution<float> leaves its algorithm to the standard library. MSVC's STL gives different
+   values from libstdc++ for the same mt19937 seed. Only mt19937's raw output is fixed by the standard. So "a run
+   compared with yesterday's" holds only for one standard library. The measured figures (6 values near a half,
+   0.499985) are libstdc++'s. On the learner's Windows build the tests still work, but the inputs are not the page's.
+   maintainer rule 7 wants that said. Fix: one sentence ("on MSVC the same seed gives other values; the checks do not
+   depend on which"), or build floats from the raw output, e.g. `float(rng() >> 8) * 0x1p-24f * most`.
+
+6. G  subject/ImageStats.cpp, Dispatch (memcpy from b.MappedData()); lesson.md:53-54 (Step 2)
+   The readback buffer is MemoryUsage::HostCached. The engine picks HOST_VISIBLE|HOST_CACHED|HOST_COHERENT first, but
+   falls back to HOST_VISIBLE|HOST_CACHED without COHERENT (refimpl.cpp:5614-5616). ImageStats never calls
+   Invalidate(). Step 2 says the course's GPU is coherent, "so nothing else is needed". On a learner's GPU whose cached
+   memory is not coherent, the given (correct) subject could read stale words, and the learner's correct tests would
+   fail on the correct code. Fixit 51a's main.cpp does call out->Invalidate(). Fix: call b.Invalidate() before the
+   memcpy (and say why in Step 2). Or say plainly that the subject assumes coherent readback memory and was run only on
+   lavapipe.
+
+7. G  Judge coverage: a check that is too tight passes the judge here.
+   The judge has one world and only planted bugs, so it catches loose checks, not over-strict ones. For example,
+   `CHECK(code == std::lround(r))` with no allowance passes every world and catches every bug here, because make.out:2
+   shows all 65536 codes are the nearest. Yet Step 1 says "Too tight, and correct code fails on another GPU", and Step 3
+   says a value within float error of a half may go either way. Fix: say so in the Done-when ("the judge cannot tell a
+   check that is too tight; only the reasoning of Steps 3 and 4 can"). Or add a world, such as a planted correct
+   variant that rounds ties the other way, which an exact check would fail.
+
+8. G  lesson.md:241-243 (Going deeper): "the compiler folded the round trip away"
+   The bundle has no evidence for this cause. generators/test53/planted holds only the current bug 04, and there is no
+   SPIR-V or NIR dump. The measured fact is that the means were identical. Folding unpackHalf2x16(packHalf2x16(x)) to x
+   changes results, so this claims a specific compiler (glslang or Mesa's NIR) does an inexact fold, which is
+   unverified. Fix: keep the observation and drop or verify the cause (spirv-dis of the old shader, or NIR_DEBUG output
+   from lavapipe).
+
+9. G  Step 8 to Step 11: no build step has a diagram. Step 8 has logic worth a picture (the window 0.5 + slack around r,
+   and which codes fall in it). Step 3's "nearest" figure covers it partly, but it is not at the step where the code is
+   written. A pointer back ("the window of Step 3's figure") would do.
+
+10. S  lesson.md:88 (Step 4): "off by at most (n - 1) u times the sum of their sizes, the textbook bound". The textbook
+    (Higham) bound is gamma_{n-1} sum|x|, with gamma_k = ku / (1 - ku). (n - 1) u sum|x| is its first-order form, not
+    an "at most". The difference is negligible at n = 256 (a factor of 1 + 1.5e-5), but the wording is a claim. Say
+    "to first order", or use gamma in the test's bound.
+
+11. S  lesson.md:73: "a tie, gone to the even code". 128 is also what round-half-up gives, and one tie cannot tell the
+    two apart. Say "a tie, gone up to 128 (also the even one)".
+
+12. S  lesson.md:113-114 (Step 6): "no x below 12 has a curve near 1" is vague. Say "values from 0 to 8 at exposure 1.5
+    reach x = 12 at most, code 235; 255 needs x / (1 + x) >= 254.5 / 255, x above 500".
+
+13. S  judge_tests figure (Step 7): the title "four tests, one kind of right answer each" is not accurate, because two tests
+    (the ends and the histogram) are the same kind, "exact". The arrows also chain independent tests as if they were a
+    flow. And one box is green and the rest blue, with no legend. Make it a plain list grouped by kind.
+
+14. S  lesson.md:53 (Step 2): "Lesson 26, Step 15's read-back barrier". ImageStats.cpp does not call
+    RecordHostReadBarrier; it records its own vkCmdPipelineBarrier (COMPUTE_SHADER to HOST, SHADER_WRITE to HOST_READ).
+    Say "the same barrier as Lesson 26, Step 15's".
+
+15. S  fixit 53a page.md hint 2: "One percent is 600 times that". 0.01 / 1.55e-5 = 645, so say "about 650 times".
+
+FIXIT 52a (this lesson's warm-up)
+- verify_fixits (my copy): "ok 52a broken: not passing; fixed: PASS", and my runs are identical to the bundle's
+  broken.txt and fixed.txt.
+- The page's @output matches broken.txt: the first test is skipped on
+  this GPU and in no world ran, the Note line is present, and bug 01 is NOT CAUGHT. The answer (fixed/MyTests.cpp,
+  which matches the page's @answer) catches bug 01 in "this". Hints 1 and 2 point at Lesson 52 Steps 2 and 11, which
+  are right.
+- E (also in the Lesson 52 review): page.md "both pass on every GPU" and the colleague's MyTests.cpp:1 "Both pass on
+  every GPU": one of them is skipped everywhere. See finding 3.
+
+FIXIT 53a (this lesson's own; Lesson 54's warm-up)
+- verify_fixits (my copy): "ok 53a broken: not passing; fixed: PASS", and my runs are identical to the bundle's
+  broken.txt and fixed.txt.
+- broken.txt shows "ok" on the correct code and bug 01 NOT CAUGHT, as
+  the @output says. fixed.txt shows bug 01 caught and PASS. The answer matches fixed/MyTests.cpp. Hint 1 points at
+  Lesson 53 Step 4, which is right. Only S15.

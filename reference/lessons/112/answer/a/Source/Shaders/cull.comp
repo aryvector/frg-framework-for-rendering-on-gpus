@@ -1,0 +1,65 @@
+//@@ step 8
+#version 450
+// Harbour: the culling, one invocation a boat. A boat whose sphere is wholly outside one of the beam's six planes is
+// left out; a boat that is kept takes the next slot of the list from the count and writes its number there.
+layout(local_size_x = 64) in;
+
+struct Boat
+{
+    vec3  centre;
+    float radius;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Boats
+{
+    Boat boats[];
+};
+
+layout(std430, set = 0, binding = 2) buffer List
+{
+    uint count;
+    uint pad0, pad1, pad2;
+    uint ids[];
+};
+
+layout(push_constant) uniform Beam
+{
+    vec4 planes[6];   // xyz the normal, pointing in, length 1; w the distance
+    uint faults;      // 1: planted
+} beam;
+
+const uint kBoats = 200u, kRoom = 400u;
+const uint kMissing = 6u, kExtra = 7u, kTwice = 8u;   // the planted faults
+
+void Keep(uint boat)
+{
+    uint slot = atomicAdd(count, 1u);
+    if (slot < kRoom)
+        ids[slot] = boat;
+}
+
+void main()
+{
+    uint boat = gl_GlobalInvocationID.x;
+    if (boat >= kBoats)
+        return;
+    Boat b = boats[boat];
+    // How far the centre is inside each plane, as three products and their sum; farther outside than the radius,
+    // and no part of the sphere is inside.
+    bool kept = true;
+    for (int p = 0; p < 6; ++p)
+    {
+        vec4 q = beam.planes[p];
+        if (q.x * b.centre.x + q.y * b.centre.y + q.z * b.centre.z + q.w < -b.radius)
+            kept = false;
+    }
+    if (beam.faults == 1u)
+    {
+        if (boat == kMissing) kept = false;
+        if (boat == kExtra) kept = true;
+        if (boat == kTwice) Keep(boat);
+    }
+    if (kept)
+        Keep(boat);
+}
+//@@ end

@@ -1,0 +1,279 @@
+lesson: 38
+title: Energy conservation and Fresnel
+emoji: 🪞
+kind: Shader
+time: about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 37, about ten minutes. A colleague runs three frames in flight and keeps the per-frame data in
+two copies, and almost every frame reads another frame's number: before you open a hint, say which ring the data
+belongs to.
+
+@fixit 37a
+
+# Before you start
+
+@outcome
+Why a [[surface]] that is hardly shiny looked at square on becomes a mirror at a glancing angle, and how a shader says
+so: Schlick's Fresnel term, the share of the light [[reflected]] at the [[surface]], which grows from 4 per cent towards all
+of it. Why the light [[reflected]] must then be taken from the diffuse, so that the two together send back no more than
+arrives. Measured: the term at each angle, what each way of combining the two sends back over the hemisphere, and a
+plane drawn each way, with a glare on its far part that only the Fresnel term makes. Then you change Lesson 35's
+model in three edits, with the four checks in `shader-specs/lesson38.spec` passing.
+
+**Time:** about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then three edits,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Shiny only at a slant {background}
+
+Look along a polished table, a road in the evening or a lake, and the far part shines with the light behind it,
+though looked at from above the same [[surface]] is dull. Lesson 35's model cannot do this: its specular part is a fixed
+share of the light, `kSpecular`, whatever the angle. A plane, lit from beyond its far edge and low down, drawn with
+this lesson's model (left) and with Lesson 35's model, its specular share a fixed 0.04, which is Step 9's shader
+(right):
+
+@image 38-right.png,38-no-fresnel.png The plane lit from beyond its far edge: left, with the Fresnel term, a glare where the light comes back towards the eye; right, with a fixed share of 0.04, only a faint highlight.
+
+The glare is the Fresnel effect: the share of the light a [[surface]] [[reflects]], rather than lets in, depends on the angle
+at which the light meets it, and light coming from beyond the plane meets it at a slant.
+
+## Step 2 · Schlick's Fresnel term {background}
+
+For a [[surface]] such as plastic, wood, paint or water, light that meets it square on is mostly let in, and a few per
+cent [[reflected]]; light that meets it at a glancing angle is almost all [[reflected]]. The exact share comes from Fresnel's
+equations; graphics uses Schlick's approximation of them:
+
+```
+F = F0 + (1 - F0) * pow(1 - cos(angle), 5)
+```
+
+F0 is the share [[reflected]] square on, the angle 0. For a material in air whose refractive index is n, F0 is
+((n − 1) / (n + 1))²: 0.04 for n = 1.5, glass and most plastics, and 0.020 for water, n = 1.33. This lesson uses 0.04,
+`kF0`. Worked out at each angle:
+
+@terminal renders/make.out 1-3
+
+Up to about 45 degrees F hardly [[moves]] from 0.04; past 60 it rises steeply, to 0.41 at 80 and 0.92 at 89. That is the
+road: seen from above, 4 per cent; seen along its [[surface]], most of the light.
+
+@figure schlick
+
+## Step 3 · Which angle {background}
+
+For the highlight of a light, the angle is not between the normal and the eye. Lesson 35's lobe is the light
+[[reflected]] by the parts of the [[surface]] that face H, half-way between L and V (Lesson 09): those parts are the ones
+that send L towards V, and for each of them the light meets it at the angle between H and L, which is the same as
+the angle between H and V. So the cosine Schlick needs is `dot(H, V)`:
+
+@figure angle
+
+`dot(N, V)` is the angle for something else: the surroundings seen in the [[surface]] as in a mirror, as in Lesson
+40's image-based lighting. There the light that reaches the eye comes from V mirrored about N, so the part facing H is
+the one facing N, H is N itself, and `dot(H, V)` is `dot(N, V)`. Here, with one light, it is the wrong angle, and
+Step 7 measures it.
+
+## Step 4 · Take what is reflected from the diffuse {background}
+
+The light that F [[reflects]] at the [[surface]] does not go into it, so it cannot also come out as diffuse light. The
+diffuse part is the light that went in: times (1 − F). That is the usual approximation: the diffuse leaving towards
+each V is times 1 − F of that V's H, the same F the specular part uses; it is not exact, but the sums below show it
+keeps the total at about 1. Lesson 35's rule, Step 2 there: summed over every direction, the BRDF times the cosine may
+not send back more than arrives. With a white albedo, (1, 1, 1), so that the diffuse alone sends back exactly 1, what
+three ways of adding the specular send back, light at each angle:
+
+@terminal renders/make.out 4-10
+
+@figure split
+
+Lesson 35's model at this lesson's s = 8, a fixed specular of 0.3 beside the whole diffuse, sends back 1.32 of the light square on: more
+than arrived. F on the lobe alone, 1.04, still more. F on the lobe and (1 − F) on the diffuse, 1.003 square on
+(the factor (s + 8) / (8π) is a fit, a little above the exact one, Lesson 35's Going deeper), and below 1 at every
+slant. Lesson 35's model was safe only because its albedo's red was 0.5: a white [[surface]] shows the gain.
+
+## Step 5 · What the sum does not show {background}
+
+At a glancing angle F is large, so the specular part should send back much more there, and the sum hardly shows it:
+0.959 at 85 degrees, less than square on. The lobe is the reason: Lesson 35, Step 6 measured that the normalised
+Blinn–Phong lobe itself sends back less at a slant, because it lacks the division by 4 cos(to L) cos(to V) that a lobe
+made of facets has. Lesson 39 builds that lobe, with the term that says how much of it the facets shadow, and with it
+the specular part rises at a glancing angle as F says. This lesson's model keeps Lesson 35's lobe: the glare of Step 1
+is F at work all the same, where the lobe is.
+
+## Step 6 · F on the plane {background}
+
+F itself, drawn as grey over the same plane and read back: down the middle from the far edge to the near one; the
+same with the light [[moved]] in front of the plane, above and behind the camera; then F, and the angle between L and
+V, over the whole plane with the light beyond it:
+
+@terminal renders/make.out 27-32
+
+With the light beyond the plane, F is 0.15 to 0.18 down the middle and 0.09 to 0.18 over the whole plane: L and V
+make a wide angle everywhere, 127 to 143 degrees, the angle between H and V is half of that, and F is more than twice
+F0 everywhere, up to four and a half times. With the light behind the camera, L and V nearly agree, H is close to V,
+and F is F0, 0.04, all the way down the middle. How much brighter each picture is than the same plane with the
+diffuse alone, at the pixel where it is most above it (channel values out of 255), with the light beyond the plane
+and then behind the camera:
+
+@terminal renders/make.out 37-42
+
+With the light beyond the plane, this lesson's model is up to 55 brighter than the diffuse alone, and F0 alone up to
+17: the faint highlight of Step 1's right-hand picture. With the light behind the camera the highlight is not on the
+plane at all: the model is nowhere brighter than the diffuse alone (it is a little darker, by the 1 − F), and it is
+at most 7 from F0 alone anywhere. So the glare of Step 1 is the lobe, lifted by F where it lies. At the three pixels
+the checks read (Step 7), F is 0.16, 0.16 and 0.11.
+
+## Step 7 · The checks, measured {background}
+
+The checks draw the plane 256 by 256 with the light at (0, 1, −3), and read three pixels: the glare, beside it, and
+the diffuse away from it. At each, the lesson's model and how far each wrong one is from it, in its channel furthest
+off:
+
+@terminal renders/make.out 11-15
+
+"no F" is no Fresnel at all, F0 on the lobe and the whole diffuse (Step 9's shader); "N.V" F of `dot(N, V)`; "no 1-F" the diffuse not reduced; "F both" the diffuse
+times F instead of (1 − F); "L35" Lesson 35's model, `kSpecular` 0.3, at this lesson's s = 8. Every wrong model is 16 or more off at one pixel at least. These
+colours were measured on the course's software GPU only; another GPU may round a channel differently, which the
+tolerance of 8 is meant to allow for; no other GPU has been tried here. Run through the checks:
+
+@terminal renders/make.out 16-22
+
+# Part 2 · Where the code goes
+
+## Step 8 · The task {background}
+
+**Draw the plane with Lesson 35's BRDF, its specular share Schlick's F of `dot(H, V)`, and its diffuse times (1 − F).**
+The checks draw `shadertool`'s plane at time 0 with `--light 0 1 -3`, read the three pixels of Step 7 within 8 in each
+channel, and look for a `pow` in the SPIR-V (the lobe's `pow` already passes that check). Start a file of your own with the declarations and the constants this
+lesson's measurements used:
+
+```
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const vec3  kAlbedo    = vec3(0.5, 0.28, 0.22);   // the diffuse reflectance: how much of the light the colour sends back
+const float kF0        = 0.04;                    // the Fresnel reflectance facing the light square on: 4 per cent, for most non-metals
+const float kShininess = 8.0;
+const float kLight     = 6.0;                     // the light's irradiance, square on: how much arrives per unit of area
+const float kPi        = 3.14159265;
+```
+
+`kF0` takes `kSpecular`'s place. `kShininess` is 8, a broad lobe, so that the glare is wide enough to check; `kLight`
+is 6 because the light meets the plane at a slant, and the cosine to it is small everywhere. Run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson38.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`.)
+
+# Part 3 · Build it
+
+## Step 9 · Lesson 35's model, with F0 {quick}
+
+@write
+1. Add `void main()`, and in it, as in Lesson 35: `vec3 N = normalize(v_normal);`,
+   `vec3 L = normalize(pc.u_light.xyz - v_world);`, `vec3 V = normalize(pc.u_camera.xyz - v_world);`,
+   `vec3 H = normalize(L + V);` and `float cosL = max(dot(N, L), 0.0);`.
+2. `float lobe = pow(max(dot(N, H), 0.0), kShininess);` and `float norm = (kShininess + 8.0) / (8.0 * kPi);`.
+3. `vec3 f = kAlbedo / kPi + vec3(kF0 * norm * lobe);` and `out_color = vec4(f * kLight * cosL, 1.0);`.
+
+@why
+Lesson 35's model | the starting point: its BRDF and its one line `f * kLight * cosL` stay; this lesson changes only how the two parts share the light.
+`kF0` for `kSpecular` | the share square on. Step 7: as the specular share everywhere, the glare pixel is 40 too dark.
+
+@seen Two of four: the diffuse pixel, away from the glare, and the `pow`. The far part of the plane has only the faint highlight of F0, Step 1's right-hand picture.
+
+@mine
+
+## Step 10 · Schlick's F, and the diffuse times 1 − F {quick}
+
+@write
+1. After `norm`: `float F = kF0 + (1.0 - kF0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);`.
+2. The diffuse part times (1 − F), in place of Step 9's `vec3 f` line: `vec3 f = (1.0 - F) * kAlbedo / kPi + vec3(kF0 * norm * lobe);`.
+
+@figure fresnel_flow
+
+@why
+`dot(H, V)` | Step 3: the angle at which the light meets the parts of the [[surface]] that send it to the eye. With `dot(N, V)`, 21 too bright at the glare pixel.
+`max(..., 0.0)` | a cosine below 0 would make 1 − cos above 1 and F above 1. `dot(H, V)` cannot go below 0, H being half-way between L and V, so here it guards only against rounding; a cosine that can go below 0, such as `dot(N, V)` with a blended normal, needs it.
+`pow(..., 5.0)` | Schlick's fifth power: F stays near F0 to about 45 degrees and rises steeply after 60 (Step 2).
+(1 − F) on the diffuse | Step 4: what is [[reflected]] at the [[surface]] does not go in. With the whole diffuse, 15 too bright beside the glare; with F instead, 71 too dark at the diffuse pixel.
+
+@seen Still two of four: the diffuse pixel and the `pow`. Both glare checks fail, too dark, because the lobe still has F0: the glare pixel is (94, 59, 50) against (140, 106, 96), the pixel beside it (91, 56, 46) against (124, 89, 79). Against Step 9 the glare pixel went from (109, 68, 56) to (94, 59, 50), darker, because the diffuse lost the share F, 0.16 there. The second check's hint names the (1 − F) you have just written and F on the lobe: it passes in Step 11.
+
+@mine
+
+## Step 11 · F on the lobe {quick}
+
+@write
+1. In place of Step 10's `vec3 f` line: `vec3 f = (1.0 - F) * kAlbedo / kPi + vec3(F * norm * lobe);`.
+
+@why
+F for `kF0` | Step 2: the share [[reflected]] at this angle, not square on. The glare appears on the far part of the plane.
+one F for both | the same light is split: F of it [[reflected]], 1 − F let in. Two different values would make or lose light.
+
+@seen All four: the glare, beside it, and the diffuse, as the model says.
+
+@mine
+
+# Run the checks
+
+## Step 12 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson38.spec --verbose
+```
+
+@tests
+The glare grows towards a glancing angle | pixel (126, 117): 140 106 96
+What the glare sends back, the diffuse does not | pixel (142, 117): 124 89 79
+The diffuse keeps its colour | pixel (84, 117): 86 50 41
+The shader uses pow | `GLSL.Pow`
+
+**Done when** all four pass.
+
+@box At work
+A shading model is tested the way Step 4 tested this one: add up what it sends back over every direction, with a
+white albedo, at many light angles, and check that the sum stays at or below 1 (within the error of the lobe's
+factor: 1.003 here, Step 4). A model that passes with a dark
+colour, as Lesson 35's did with its red of 0.5, can still make light with a white one; the test uses the worst case.
+And a check of a picture reads where a wrong model differs most, as Step 7's did: at the glare, a fixed F0 is 40 off;
+with the light behind the camera, where the plane has no highlight (Step 6), the two differ by at most 7.
+@end
+
+# Going deeper
+
+@details Metals, and F0 in colour
+A metal lets no light in to be diffused, and its F0 is high and coloured: gold [[reflects]] much more red and green than
+blue square on. Real-time models write F0 as a colour, the albedo for a metal and 0.04 for anything else, and let a
+"metalness" value choose between them. This lesson's material is a non-metal, so F0 is one number.
+@end
+
+# Where this shows up next
+
+- [Lesson 39](lesson:39) builds the specular lobe from facets, with Fresnel, the facets' distribution and their
+  shadowing, so that the specular part rises at a glancing angle as F does.
+- [Lesson 40](lesson:40) lights with an environment, where F of `dot(N, V)` weights what the [[surface]] [[reflects]].

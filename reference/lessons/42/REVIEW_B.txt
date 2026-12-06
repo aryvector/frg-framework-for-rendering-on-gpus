@@ -1,0 +1,89 @@
+REVIEW_B of Lesson 42 "The bindless table" (independent reviewer, 2026-11-11)
+
+SUMMARY: 1 E, 5 G, 5 S. Steps 8 to 11 are sufficient and their VUIDs and the quoted specification sentence are right.
+The error: Step 10's pseudocode calls the refusal lambda without returning, so a learner who follows it goes on making
+the table after refusing it (no test would notice). Gaps are rules that say a little more or less than the tests check.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/42 /home/you/gpud-course --out /tmp/work-0/rv/42.html
+  (built); page text extracted with playwright (/tmp/work-0/rv/42.rvB.txt); both flow figures screenshotted
+  (/tmp/work-0/rv/f42_2.png, f42_3.png) and looked at.
+- Read: lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/42.lesson.md (diffed: every old @why reason is kept),
+  the answer (BindlessTable.cpp, DescriptorSetLayout.cpp, Device.cpp, //@@ steps 8 to 11), the header
+  Descriptors/BindlessTable.hpp, Test42BindlessTable.cpp (all ten bodies), RawCompute.hpp's bindless.comp comment
+  (set 0, binding 0), sim/summary.json, step-0.txt 29-49, final.txt; lesson 30 Step 8.
+- validusage.json (1.3.275): VUID-VkWriteDescriptorSet-descriptorCount-arraylength ("descriptorCount must be greater
+  than 0"), VUID-VkDescriptorSetVariableDescriptorCountAllocateInfo-descriptorSetCount-03045,
+  VUID-VkDescriptorSetLayoutCreateInfo-flags-03000, VUID-VkDescriptorSetAllocateInfo-pSetLayouts-03044: all exist and
+  say what the page says. Spec descriptorsets.adoc line 3093: "If descriptorSetCount is zero or this structure is not
+  included in the pNext chain, then the variable lengths are considered to be zero." (as quoted), and lines 3103-3105:
+  pDescriptorCounts[i] "is ignored" for a layout without a variable binding (supports Step 9's last rule).
+- refimpl.cpp: Lesson 30's layout check for flags-03000 (line 4799); Device::Create turning on the descriptor indexing
+  features when asked (lines 5541-5561); SetDescriptorIndexing (6622).
+- python3 tools/check_api_names.py: 0 flagged. grep of lesson.md: no @write, @why, old paths, include lists.
+- sim/: regenerated 2026-11-11 12:38:14 in the module layout (sim.prevA holds the old one). Step 7's terminal
+  (step-0.txt 29-49) names src/Descriptors/BindlessTable.cpp, src/Descriptors/DescriptorSetLayout.cpp and
+  src/Devices/Device.cpp, which agree with the table. No disagreement.
+
+Findings
+
+1. E, Step 10, pseudocode. It defines `fail = a lambda: log the error (category "Bindless"), return it` and then
+   writes `if not device.EnabledFeatures().descriptorIndexing: fail(FeatureUnsupported, ...)` and
+   `if capacity == 0: fail(InvalidArgument, ...)`, with no "return". The lambda returns the error to its caller, not
+   out of Create; the answer writes `return fail(Error(...))`. Followed as written, Create logs the refusal and goes
+   on to build the table, and no test makes either case, so nothing would show it. Fix: "return fail(FeatureUnsupported,
+   ...)" and "return fail(InvalidArgument, ...)".
+
+2. G, Step 11, rule "no slot: OutOfMemory, logged ...": the reason ends "The test adds a fourth texture to a table of
+   3 and expects a refusal; it does not read the message." The test does not read the code either: it checks only
+   `!table->Add(...)` (three times: full, then twice while index 1 is pending). Fix: "it checks only that Add fails,
+   not its code or message: OutOfMemory and the text are checked only by reading them."
+
+3. G, Step 8, rule "any other index closes the run ...": "the test gives 0, 1, 5, 6 and expects 0 for 2, then 5 for
+   2". The test checks runs[0].count == 2, runs[1].firstIndex == 5 and runs[1].count == 2; it never reads
+   runs[0].firstIndex. Fix: "expects two runs, the first of 2 and then 5 for 2".
+
+4. G, Step 9, rule "nothing is chained for a count of 0": no test calls Allocate(layout, 0) (Lesson 30's tests use
+   Allocate(layout)), so the rule is not exercised. Fix: add "No test passes 0: checked only by reading it", and
+   report it (B_NOTES does not list it among the untested paths).
+
+5. G, Step 10, rule "the pool ... VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT ... only the validation layer checks
+   it (Step 2), so without the layer no test can see it left out". This implies that with the layer a test does see it
+   (the GPU tests' ValidationWatch). B_NOTES says that was not measured. Fix: say so: "whether the tests' validation
+   check reports it left out was not measured here."
+
+6. G, Step 11, rule "Used is the slots' InUse ...": the reason quotes only "Used() 2 and Pending() 1 just after
+   removing one of three"; "Textures added to the table are read by their indices" also checks `Used() == 3u` after
+   three Adds. Fix: add it, so every read-back the tests make is in a rule.
+
+7. S, Step 9, rule "the structure is a local named variable, beside info | not count, which the loop after it uses":
+   a name is not a requirement, and the learner's own Lesson 30 body may have no `count`. It describes my code. Fix:
+   "the structure lives in Allocate's own scope until vkAllocateDescriptorSets returns | the chained structure is read
+   during the call", and put the naming note ("my body already uses count in its loops, so I called it variable") in
+   the hint.
+
+8. S, Step 10, rule "the table keeps the layout ... | a set may not be updated once its layout is destroyed (the
+   header's note)": this is Vulkan's rule, and the brief asks a Vulkan rule to cite its source. There is no VUID; the
+   sentence is in the specification's fundamentals chapter (vkdocs 1.3.275 fundamentals.adoc lines 326-329: "those
+   descriptor sets must not be updated with vkUpdateDescriptorSets after the descriptor set layout has been
+   destroyed"). Fix: quote it.
+
+9. S, Step 11, The job lists the sequence ("it takes a slot from Lesson 41's allocator, writes the texture's
+   descriptor into the array element of that number, and returns the number"), which the first-review lessons ask to
+   avoid. Fix: "Add puts a texture in the table at a free slot and returns that slot's number, which is also the array
+   element the shader reads (The idea)".
+
+10. S, Step 10, pseudocode: the two error strings are broken across lines ("descriptor\n indexing", and Step 11's
+    "+ capacity_ + ..." chain), so the exact text, which matters for the house style if not for a test, has to be
+    reassembled. Acceptable under the 76-character limit; consider "(one line)" after each.
+
+11. S, Step 10 figure create_flow: "capacity samplers per set" where the rule says capacity combined image samplers;
+    say "capacity combined image samplers per set".
+
+Checked and right (no finding): runs for 4,5,6 (4 for 3), 7,2,8,1 (1 for 2, 7 for 2), 3,3,4 (3 for 2), empty (none),
+42 (42 for 1); the four flag bits; the variable-count test (layout of 8, allocate 3, write element 2, no validation
+error); Capacity 3; indices 0, 1, 2 read red, green, blue; full table of 3 with 2 in flight; Remove 1 true then false;
+Used 2, Pending 1; index 1 back only after two EndFrames. The four flags of Step 2 match RequiredBindingFlags; the
+lambda, the order of the checks, the builders' calls and the error handling match the answer; Allocate is Lesson 30's
+body with only the chained structure added; Add's message text matches the answer and final.txt ("the bindless table is
+full: 3 slots, 2 in use and 1 removed and waiting for the frames in flight"). Every pseudocode line is under 76.

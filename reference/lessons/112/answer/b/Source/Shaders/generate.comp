@@ -1,0 +1,87 @@
+//@@ step 13
+#version 450
+// Telescope: one invocation a star. Keep it when its circle touches the view's, then make one instanced command a mesh
+// in three phases (Lesson 93): count, prefix sum, place.
+layout(local_size_x = 256) in;
+
+struct Star
+{
+    vec2  centre;
+    float radius;
+    uint  mesh;
+};
+struct Command
+{
+    uint vertexCount;
+    uint instanceCount;
+    uint firstVertex;
+    uint firstInstance;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Stars
+{
+    Star stars[];
+};
+layout(std430, set = 0, binding = 1) writeonly buffer Draws
+{
+    uint    listSize;
+    uint    pad0, pad1, pad2;
+    Command commands[4];
+    uint    instances[];
+};
+layout(push_constant) uniform View
+{
+    vec2  centre;
+    float radius;
+    uint  plant;   // 1: mesh 0's commands one triangle too long
+} view;
+
+const uint kStars = 192u, kMeshes = 4u;
+const uint kVertexCount[kMeshes] = uint[kMeshes](24u, 30u, 36u, 48u);
+const uint kFirstVertex[kMeshes] = uint[kMeshes](0u, 24u, 54u, 90u);
+
+shared uint counts[kMeshes];
+shared uint cursor[kMeshes];
+
+void main()
+{
+    uint i = gl_LocalInvocationIndex;
+    if (i < kMeshes)
+        counts[i] = 0u;
+    barrier();
+
+    // Count: each star the telescope keeps adds 1 to its mesh's count.
+    bool kept = false;
+    uint mesh = 0u;
+    if (i < kStars)
+    {
+        Star s = stars[i];
+        mesh = s.mesh;
+        kept = distance(s.centre, view.centre) <= view.radius + s.radius;
+        if (kept)
+            atomicAdd(counts[mesh], 1u);
+    }
+    barrier();
+
+    // Prefix sum: each mesh's range starts where the meshes before it end. One command a mesh, empty or not.
+    if (i == 0u)
+    {
+        uint run = 0u;
+        for (uint m = 0u; m < kMeshes; ++m)
+        {
+            uint vertices = kVertexCount[m];
+            if (view.plant == 1u && m == 0u)
+                vertices += 3u;
+            commands[m] = Command(vertices, counts[m], kFirstVertex[m], run);
+            cursor[m] = run;
+            run += counts[m];
+        }
+        listSize = run;
+    }
+    barrier();
+
+    // Place: each kept star takes the next slot of its mesh's range.
+    if (kept)
+        instances[atomicAdd(cursor[mesh], 1u)] = i;
+}
+//@@ end

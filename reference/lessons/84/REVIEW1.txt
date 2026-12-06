@@ -1,0 +1,112 @@
+REVIEW1 of Lesson 84 "Conditional rendering" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, quotes, VUIDs, test counts, mutation count and both fixits (83a, the warm-up, and 84a,
+this lesson's own) are right, and the answer passes. The gaps are in what the engine leaves unsaid.
+RecordPredicateFromOcclusion needs the predicate buffer to have TRANSFER_DST usage and the device to have the
+conditionalRendering feature enabled (two VUIDs). Neither the header, the page nor ValidatePredicate says so. It also
+needs a query that will become available, or the GPU waits forever. Step 3 presents as "what the course's GPU did" a
+rule the specification states outright, and the spec's warning about changing the predicate while a condition is
+active is missing.
+
+What I ran
+- Read /tmp/bundle/lessons/84/lesson.md, the built page lessons/84-conditional-rendering.html (as text; its 4 figures
+  rendered with playwright/chromium, light and dark; no horizontal scroll at 390 px), frg/include/frg/
+  ConditionalRendering.hpp, frg/tests/Test84Conditional.cpp, answer/src/ConditionalRendering.cpp,
+  renders/{make.out, words.out, measure84.cpp, mutations.out}, sim/step-{0,7,8,9,10}.txt, upto.txt (808 of 808).
+- VUIDs against validusage.json: 01982, 01983 ("offset must be less than the size of buffer by at least 32 bits") and
+  01984 are all exact. Looked up as well: VUID-vkCmdCopyQueryPoolResults-dstBuffer-00825,
+  VUID-VkMemoryBarrier2-dstStageMask-03931, VUID-vkEndCommandBuffer-None-01978 and
+  VUID-vkCmdCopyQueryPoolResults-renderpass.
+- Spec text against Vulkan-Docs v1.3.275 (drawing.adoc 1632-1745, queries.adoc 1324-1440, synchronization.adoc 415-416
+  and 448-450): the INVERTED quote (Step 1 and the header) is exact. The section's own list of affected commands, its
+  latching sentence, and COPY covering vkCmdCopyQueryPoolResults are quoted in the findings.
+- Counted mutations.out: 15 mutations (lines 2-16), 14 CAUGHT and 1 MISSED, as the page says.
+- My own mutations of refimpl.cpp, one at a time, -O0 (/tmp/work-0/revtools/mut.py):
+    support: feature structure chained even without the extension   MISSED 11 of 11
+    load: only the begin command checked for null                     MISSED 11 of 11
+  (Neither can be seen on this GPU and loader. See finding 7.)
+- Cross-references looked up: Lesson 78 Step 7 (the structure only with the extension), Lesson 79 Step 9
+  (vkGetMemoryFdKHR from vkGetDeviceProcAddr), Lesson 81 Step 5, Lesson 82 Step 4, Lesson 83's triangle, and Lesson 86
+  ("Hierarchical depth and occlusion", a depth pyramid). All are right.
+- Fixits 83a and 84a through a read-only copy of verify_fixits.sh: both "ok", and the broken outputs are identical to the
+  bundle's broken.txt. I checked 84a's output against its page: offsets 1, 2, 3, 5, 6, 7 reported ("most"); objects 1
+  and 2 drawn while hidden; object 7 skipped while seen; 0x01000001 is bytes 01 00 00 01.
+
+Findings
+
+1. G  ConditionalRendering.hpp 70-77 (RecordPredicateFromOcclusion), ValidatePredicate (45-51), lesson.md 127-139 and
+   162-176. The predicate buffer needs TRANSFER_DST usage for the copy, and the page never says so.
+   Evidence: VUID-vkCmdCopyQueryPoolResults-dstBuffer-00825, "dstBuffer must have been created with
+   VK_BUFFER_USAGE_TRANSFER_DST_BIT usage flag". The tests hide it: their predicate usage is
+   CONDITIONAL_RENDERING | TRANSFER_DST (Test84Conditional.cpp 25). A buffer made as the page describes (CONDITIONAL_RENDERING
+   usage, the one ValidatePredicate checks) passes ValidatePredicate, and then breaks 00825 in RecordPredicateFromOcclusion.
+   Fix: say it in RecordPredicateFromOcclusion's @brief and in Step 10's "What you write". Either add a check (a
+   ValidatePredicate flag "written by a copy", or a note in the problem list), or test it.
+
+2. G  RecordPredicateFromOcclusion's barrier (answer 91-101) names VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT,
+   and ConditionalRendering::Load (answer 58-68) checks only that the extension's commands exist.
+   Evidence: VUID-VkMemoryBarrier2-dstStageMask-03931, "If the conditionalRendering feature is not enabled, dstStageMask
+   must not contain VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT". A device made with AddRequiredExtension and no
+   feature structure loads both commands, and then every RecordPredicateFromOcclusion is an error. The page's Step 5
+   ("the extension and its feature") asks for both, but nothing in the header or the page says what happens without the
+   feature. ConditionalSupport tells the caller only what the GPU supports.
+   Fix: one line in the header and in Step 10's @why: "the barrier's stage needs the conditionalRendering feature
+   enabled on the device (VUID-VkMemoryBarrier2-dstStageMask-03931)". Show the feature structure the tests use
+   (MakeConditionalKit) on the page.
+
+3. G  Step 10 @why "WAIT | it waits on the GPU, for the query's draws; the CPU waits for nothing" (lesson.md 174), and the
+   header's @brief.
+   What is missing: with WAIT the copy waits for the query to become available. A query that was reset and never begun
+   or ended in this submission never becomes available, so the GPU waits forever. This is the same point as Lesson 80's
+   "a wait for it need never end" and Lesson 81's never-begun query, now on the GPU. The queries.adoc text for WAIT says
+   Vulkan "will wait for each query's status to become available" (1278-1279). For culling it matters: an object
+   whose box was not drawn this frame (off screen, say) must not have its query copied.
+   Fix: "copy only a query whose Begin and End were recorded before it, in this command buffer or an earlier
+   submission; a query never begun is never available, and the GPU would wait for it forever". Add it to the header.
+
+4. S  Step 3 (lesson.md 61-64): "So a condition covers ... the clear of an attachment ...; a transfer, here a fill, runs
+   regardless. That is what the course's GPU did".
+   What is wrong: this is not only what this GPU did. The specification fixes it (drawing.adoc 1636-1643): "These
+   rendering commands are limited to drawing commands, dispatching commands, and clearing attachments with
+   vkCmdClearAttachments within a conditional rendering block ... Other rendering commands remain unaffected by
+   conditional rendering." Hedging a guaranteed rule as one GPU's behaviour teaches the learner to doubt it.
+   Fix: quote the specification after the measurement: "the measurement agrees with the specification, which names
+   exactly these: ...".
+
+5. G  Step 1 (lesson.md 40-41: "The predicate is read when the commands run, so the GPU can write it earlier in the same
+   command buffer") and the header (11).
+   What is missing: the spec (drawing.adoc 1700-1704): "If the value of the predicate in buffer memory changes while
+   conditional rendering is active, the rendering commands may be discarded in an implementation-dependent way. Some
+   implementations may latch the value of the predicate upon beginning conditional rendering while others may read it
+   before every rendering command." So the predicate must be final before the Begin, not merely before the draws, and
+   must not be written inside the condition. Step 1's phrase "read when the commands run" invites exactly that mistake.
+   Fix: "read on the GPU, when the condition and its commands run, not when they are recorded; write it before the
+   Begin, and do not change it until the End (some GPUs read it once, at the Begin)".
+
+6. S  ConditionalRendering.hpp 10-11: "A copy or a fill runs either way (Lesson 84, Step 3)". Step 3 measured a fill
+   only (make.out 17-18). No copy was recorded inside a condition. The statement is true by the specification (finding
+   4) but not by the step it cites.
+   Fix: cite the specification, or say "A fill (Lesson 84, Step 3), and any other transfer, runs either way."
+
+7. G  Two plausible mistakes cannot be seen on this GPU, and the page does not list them beside the missed barrier:
+   (a) chaining VkPhysicalDeviceConditionalRenderingFeaturesEXT without the extension (Step 7's own @why says not to),
+   which passes here because lavapipe has the extension. My mutation: MISSED, 11 of 11.
+   (b) Load that checks only one of the two pointers. My mutation: MISSED, 11 of 11.
+   Fix: name them after "The one missed cannot be seen on the course's GPU", or make (b) testable by checking both
+   pointers in the test of a loaded device (the test can read them only through Begin and End, so a comment suffices).
+
+8. S  Step 9 @why (lesson.md 156): "both or neither | a begin without its end would leave a condition open to the end
+   of the command buffer". A command buffer cannot end with a condition open: VUID-vkEndCommandBuffer-None-01978,
+   "Conditional rendering must not be active". The reason is right, but it reads as if that were allowed.
+   Fix: "a begin without its end is an error when the command buffer ends (VUID-vkEndCommandBuffer-None-01978)".
+
+9. S  Test-process safety (item 6): no test here can hang or crash the run because of the learner's code as it stands.
+   The only GPU wait is the copy's WAIT on queries the test always begins and ends. One crash path is worth a guard:
+   ConditionalRendering::Begin and End call begin_ and end_ unchecked. The class declares no constructor, so
+   "ConditionalRendering c;" compiles and holds two null pointers. Begin on it segfaults the whole TestEngine run rather
+   than failing one test. The tests never do this, but a learner's later code may.
+   Fix: FRG_ASSERT(begin_ != nullptr) in Begin and End, as Lesson 81's Begin asserts its index.
+
+10. S  Fixits 83a and 84a: main.cpp line 1 of each gives another title ("Three meshes, one pool.", "Eight objects, four of
+   them hidden."). The page titles are "The third mesh reads past the pool" and "Hidden objects are drawn". The same
+   pattern is in 81a and 82a.

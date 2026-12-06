@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M18. BVH construction and the surface area heuristic — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · What a hierarchy buys</a>
+<a href="#sec1">Part two · The chance a ray enters a box</a>
+<a href="#sec2">Part three · The surface area heuristic</a>
+<a href="#sec3">Part four · Three builders, measured</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M18 · Part 5 · Chapter 2 · Maths day</span></div>
+<div class="eyebrow">Part 5 · Chapter 2 · Maths day</div>
+<h1><span class="emoji">&#127795;</span>BVH construction and the surface area heuristic</h1>
+<div class="box"><span class="box-title">How to use the day</span>
+<p>Four parts: what a bounding volume hierarchy buys, the geometric fact the surface area heuristic rests on — measured,
+not assumed — the heuristic itself, and three ways of building a tree compared on two scenes by their predicted cost and the
+work rays actually did.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Lesson 133 measured that fifty-six times the triangles cost a ray only twice the time, and Lesson 117 that building the
+tree is what costs. Both are about the same structure: a hierarchy of boxes. Today is how a builder decides where to split —
+and why the answer is a surface area.</p></div>
+
+<h2 id="sec0">Part one · What a hierarchy buys</h2>
+<p>Testing a ray against every triangle costs n tests. A bounding volume hierarchy wraps groups of triangles in boxes, boxes in
+larger boxes, up to one box around everything. A ray that misses a box skips everything inside it; a well-built tree lets a ray
+reach its triangles in roughly log n steps rather than n. How well depends entirely on how the builder divides each group in two.</p>
+
+<h2 id="sec1">Part two · The chance a ray enters a box</h2>
+<p>A ray that has entered a box, with no other knowledge, might go anywhere through it. What is the chance it also passes through a
+smaller box inside? For convex shapes and lines spread evenly over every position and direction, the Cauchy–Crofton formula answers:
+the ratio of their surface areas.</p>
+<svg viewBox="0 0 460 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <rect x="30" y="20" width="400" height="140" fill="none" stroke="currentColor" stroke-opacity="0.7"/>
+  <rect x="45" y="35" width="120" height="110" fill="none" stroke="#1971c2" stroke-width="2"/>
+  <rect x="240" y="80" width="170" height="60" fill="none" stroke="#d9480f" stroke-width="2"/>
+  <line x1="10" y1="60" x2="450" y2="130" stroke="currentColor" stroke-opacity="0.5"/>
+  <line x1="120" y1="5" x2="330" y2="175" stroke="currentColor" stroke-opacity="0.5"/>
+  <line x1="10" y1="150" x2="450" y2="30" stroke="currentColor" stroke-opacity="0.5"/>
+  <text x="95" y="95" font-size="13" fill="#1971c2" text-anchor="middle">L</text>
+  <text x="325" y="115" font-size="13" fill="#d9480f" text-anchor="middle">R</text>
+  <text x="230" y="192" font-size="12" fill="currentColor" text-anchor="middle">a line through the parent crosses L with chance area(L) / area(parent)</text>
+</svg>
+<p>Measured with 400,000 random lines through a 4 × 2 × 1 box — a uniform point on its surface and a cosine-weighted direction inward,
+which is exactly an even spread of lines:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Child box</th><th style="padding:6px 8px">Fraction of lines crossing it</th><th style="padding:6px 8px">Surface-area ratio</th></tr>
+<tr><td style="padding:5px 8px">1 × 0.5 × 0.4</td><td style="padding:5px 8px">0.0785</td><td style="padding:5px 8px">0.0786</td></tr>
+<tr><td style="padding:5px 8px">2 × 2 × 1</td><td style="padding:5px 8px">0.5713</td><td style="padding:5px 8px">0.5714</td></tr>
+<tr><td style="padding:5px 8px">0.2 × 0.2 × 0.1</td><td style="padding:5px 8px">0.0057</td><td style="padding:5px 8px">0.0057</td></tr>
+<tr><td style="padding:5px 8px">2 × 0.2 × 0.6</td><td style="padding:5px 8px">0.1229</td><td style="padding:5px 8px">0.1229</td></tr>
+</table>
+<p>Not an approximation: for random lines it is how often they meet a box, to the fourth decimal place.</p>
+
+<h2 id="sec2">Part three · The surface area heuristic</h2>
+<p>Splitting a node's triangles into a left group L and a right group R costs one traversal step, then — only if the ray enters each child —
+testing what is inside. With Part two's probabilities:</p>
+<pre><code>cost(split) = C_trav + (area(L) / area(parent)) · n_L · C_isect
+                     + (area(R) / area(parent)) · n_R · C_isect</code></pre>
+<p>The builder tries candidate splits — along each axis, at the boundaries of 16 bins of triangle centres — keeps the cheapest, and stops
+splitting when not splitting, <code>n · C_isect</code>, would cost less. It is greedy, one node at a time, with the children's own trees
+approximated as flat lists; that it still works as well as it does is an empirical fact, and the next part measures it.</p>
+
+<h2 id="sec3">Part four · Three builders, measured</h2>
+<p>2,000 small triangles, spread evenly or with 80% in one clump; leaves of up to four; 3,000 random rays that each walk the whole tree for
+every hit. The predicted cost is the SAH summed over the finished tree; the work is what the rays actually did:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Scene</th><th style="padding:6px 8px">Builder</th><th style="padding:6px 8px">Predicted SAH cost</th><th style="padding:6px 8px">Nodes visited per ray</th><th style="padding:6px 8px">Triangle tests per ray</th></tr>
+<tr><td style="padding:5px 8px">Even</td><td style="padding:5px 8px">Median of the longest axis</td><td style="padding:5px 8px">47.5</td><td style="padding:5px 8px">82.5</td><td style="padding:5px 8px">32.7</td></tr>
+<tr><td style="padding:5px 8px">Even</td><td style="padding:5px 8px">Midpoint of the longest axis</td><td style="padding:5px 8px">40.6</td><td style="padding:5px 8px">85.8</td><td style="padding:5px 8px">20.0</td></tr>
+<tr><td style="padding:5px 8px">Even</td><td style="padding:5px 8px"><strong>Binned SAH</strong></td><td style="padding:5px 8px"><strong>37.4</strong></td><td style="padding:5px 8px">80.1</td><td style="padding:5px 8px"><strong>17.5</strong></td></tr>
+<tr><td style="padding:5px 8px">Clustered</td><td style="padding:5px 8px">Median</td><td style="padding:5px 8px">34.7</td><td style="padding:5px 8px">61.5</td><td style="padding:5px 8px">21.0</td></tr>
+<tr><td style="padding:5px 8px">Clustered</td><td style="padding:5px 8px">Midpoint</td><td style="padding:5px 8px">24.4</td><td style="padding:5px 8px">46.8</td><td style="padding:5px 8px">13.0</td></tr>
+<tr><td style="padding:5px 8px">Clustered</td><td style="padding:5px 8px"><strong>Binned SAH</strong></td><td style="padding:5px 8px"><strong>22.4</strong></td><td style="padding:5px 8px"><strong>44.9</strong></td><td style="padding:5px 8px"><strong>11.0</strong></td></tr>
+</table>
+<p><strong>The prediction ranked the builders exactly as the rays did</strong>, on both scenes. The SAH tree did 15% less work than the median split on
+the even scene and 32% less on the clustered one, with about half the triangle tests. A driver's "prefer fast trace" (Lesson 133) is it spending
+longer on exactly these decisions.</p>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. A child box has a quarter of its parent's surface area. For a random line through the parent, how likely is it to cross the child?</div><details><summary>Show answer</summary><p>One in four: the ratio of the surface areas (Cauchy–Crofton).</p></details><div class="practice-q">2. Why surface area and not volume?</div><details><summary>Show answer</summary><p>A line crosses a convex box according to the box's shadow over all directions, and the average shadow of a convex body is a quarter of its surface area. A thin, wide box is crossed often however little volume it has.</p></details><div class="practice-q">3. Write the SAH cost of splitting a node into L and R.</div><details><summary>Show answer</summary><p>C_trav + (area(L)/area(parent)) n_L C_isect + (area(R)/area(parent)) n_R C_isect.</p></details><div class="practice-q">4. When does the builder stop splitting?</div><details><summary>Show answer</summary><p>When the best split's cost is no less than testing every triangle in the node: n C_isect.</p></details><div class="practice-q">5. On which scene did the SAH gain most over the median split, and why?</div><details><summary>Show answer</summary><p>The clustered one — 32% less work, against 15% — because the median ignores where the geometry is and leaves the clump in large-area nodes.</p></details><div class="practice-q">6. What did the predicted SAH cost and the measured work agree on?</div><details><summary>Show answer</summary><p>The ranking of the three builders, on both scenes.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Write the binned SAH split for one axis, and say why bins rather than every possible split.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Sort nothing: drop each primitive's centroid into one of 16 bins along the axis, keep each bin's count and bounding box, then sweep the 15 boundaries between bins.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><pre><code>struct Bin { Box box; int count = 0; };
+Bin bins[16];
+for (int i : prims) { int b = min(int((centroid[i][ax] - lo) / (hi - lo) * 16), 15); bins[b].box.grow(bounds[i]); ++bins[b].count; }
+// sweep from the left and from the right, so each boundary costs O(1)
+Box l; int nl = 0; float leftArea[15]; int leftCount[15];
+for (int s = 0; s &lt; 15; ++s) { l.grow(bins[s].box); nl += bins[s].count; leftArea[s] = l.area(); leftCount[s] = nl; }
+Box r; int nr = 0; float best = INF; int split = -1;
+for (int s = 15; s &gt; 0; --s) {
+    r.grow(bins[s].box); nr += bins[s].count;
+    float cost = cTrav + (leftArea[s - 1] * leftCount[s - 1] + r.area() * nr) / parentArea * cIsect;
+    if (cost &lt; best) { best = cost; split = s; }
+}</code></pre>
+<p><strong>Why bins:</strong> every split needs the bounding boxes of both sides. Trying all n − 1 splits exactly means sorting the primitives on each
+axis at every node; 16 bins cost one pass and a 16-step sweep, and in practice lose little quality — this day's binned builds beat both
+simpler strategies on both scenes.</p></div></details><div class="practice-q">H2. <strong>Debug.</strong> A scene with one detailed statue in a large empty hall traces slowly. The builder splits every node at the middle of its longest axis. What goes wrong?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Where does the midpoint put the statue's triangles, level after level? And what does each level cost a ray that only passes through the hall?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p><strong>The midpoint ignores where the geometry is.</strong> It halves the hall, then halves the half, spending levels subdividing empty
+space around the clump, while the statue's triangles pile up in a few deep, large-area nodes. The SAH weighs each child by the
+chance a ray enters it — its surface area — times what it would cost inside, and cuts tight around the clump.</p>
+<p><strong>Measured on a clustered scene</strong> (80% of the triangles in one clump): the median split did 82.4 units of work per ray, the
+midpoint 59.9, the SAH 55.9. On an even scene the gap was smaller — 115.3, 105.8, 97.6: uneven geometry is where the heuristic earns
+its keep.</p>
+<p><strong>The fix:</strong> build with the SAH — or, with a driver, ask for fast trace (Lesson 133), which is how the driver's builder spends more
+time on this kind of choice.</p></div></details><div class="practice-q">H3. <strong>Judgement.</strong> The SAH assumes rays are random lines. When is that wrong, and what then?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Cauchy–Crofton holds for lines spread evenly in every direction and position. Which rays in a renderer are not like that?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p><strong>Many rays are not random lines.</strong> Primary rays all leave one camera; shadow rays all head towards a few lights; rays stop at
+their first hit, so what lies behind the first surface is rarely visited. The SAH counts all of it as equally likely.</p>
+<ul>
+<li><strong>It is still the default</strong>, because the rays of a whole frame — reflections, occlusion, bounces — spread out enough, and
+nothing else is as cheap to evaluate during a build.</li>
+<li><strong>Refinements exist</strong>: weighting by where rays actually go, measured from a previous frame; or accounting for occlusion. They
+cost build time and help most for a fixed viewpoint.</li>
+</ul>
+<p><strong>What would change it:</strong> a scene rendered from one fixed view for a long time — a product configurator, say — where a tree
+tuned to that camera's rays pays back its extra build many times.</p></div></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> bounding volume hierarchies, the Cauchy–Crofton formula measured, the surface area heuristic, binned splitting and termination, median and midpoint splits, predicted cost against measured work, when rays are not random lines.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-5-2.html"><span class="arrow">←</span> Part 5 · Chapter 2 review</a>
+<a href="../lessons/124-hit-records-for-a-scene.html" class="next">124. Engine: Hit records for a scene <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

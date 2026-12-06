@@ -1,0 +1,112 @@
+REVIEW_D of Lesson 86 "Hierarchical depth and occlusion" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The steps are split well. The scene change (C at texels (12,14)-(15,17), its check at (61, 61)) is right and
+measured: one texel read now fails, as the page says. The README and the page agree, the old facts are kept, and the
+cross-references hold. A learner could write both files from the jobs, ideas, figures and rules and pass all five
+stages.
+
+Three findings matter. First, rule T: the lesson's technique, the pyramid, can be left out entirely. Testing every
+object against level 0, that is against SceneDepth with no pyramid built, passes 7 of 7. I measured a sixth object
+that only a pyramid test at the right level keeps (finding 1). Second, "nor this mistake with subgroups of 4. ...
+could not be tried here" is false. I tried it, and the stated reason does not cover what happens at that width
+(finding 2). Third, Step 9's idea says finer levels give the same verdict, which is false in general (finding 3).
+The barrier inside the if is named undefined behaviour, as it must be, and the reason it passes is measured.
+Verdict: settle findings 1 to 3. Finding 1 needs the maintainer's yes, because it changes the scene, the spec and the README.
+
+What I ran (scratch course /tmp/work-0/rvD/r858690/course with the reference engine; /tmp/work-0/rvD/r858690/rv.py
+and variants_defs.py; every run nice -n 10, FRG_NO_RECORD=1, MESA_SHADER_CACHE_DISABLE=true; output v86.out, v86b.out)
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/86 /home/you/gpud-course --out /tmp/work-0/rvD/86.html
+    wrote /tmp/work-0/rvD/86.html      (equal to the course's page but for navigation links: diff, 7 lines)
+  '"frg/' on it and in sim/chunks.json: 0.
+- check_api_names.py: "mentions flagged: 0"; check_prose.py: "prose rules on 178 pages: 0 faults"; term_links.py: 18
+  links, all in the right sense.
+- Playwright, 9 held parts opened: 390 px {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":7};
+  figures scroll inside their own box at 390 px (accepted, item H). The pyramid, test and picture figures match the
+  scene (C's level-1 texels (6..7, 7..8), the white hole column to its right).
+- answer/ without markers equals reference_apps/lesson86 (main.cpp, shader.comp). The course's apps/lesson86: README
+  and spec only. sim/: step 8 "4 of 7 passing" (B, C, D fail), step 9 7 of 7; notes match.
+- The scene by hand: C at level 1 reads (6,7) = texels 12-13 x 14-15, all 0.3; (7,7) and (7,8) take in the hole, 1.0;
+  (6,8) 0.3. A at level 3 reads texels 8-15, a corner of the hole. E at level 3 likewise. All as the page says.
+- Runs:
+    reference                                        7 of 7
+    reference, subgroups of 4                        7 of 7
+    probe (every pixel gl_SubgroupSize/255)          (127,127) = (8, 8, 8) default; (4, 4, 4) with LP_NATIVE_VECTOR_WIDTH=128
+    the barrier after the tests inside the if        7 of 7 at 8; 7 of 7 at 4
+    testers 59 to 63, barrier inside the if, at 4    5 of 7: (49, 81) grey and (9, 9) white, B and D undrawn
+    testers 59 to 63, barrier outside the if, at 4   7 of 7
+    every object at level 0                          7 of 7
+    no pyramid at all (levels 1 to 5 never built,    7 of 7
+      every object tested at level 0)
+  With a sixth object F, rectangle (17, 14)-(18, 16), depth 0.5, cyan, and one check "pixel 73 61 rgb 0 255 255 tol 4"
+  (arrays of 6, kept[6], t < 6, the picture loop to 6):
+    reference                                        8 of 8 (at 8 and at 4); (73, 61) = (0, 255, 255)
+    every object at level 0                          7 of 8: only F fails, (73, 61) grey
+    no pyramid at all                                7 of 8: only F fails
+    each texel the nearest of four                   6 of 8: C and F fail
+    one texel read                                   7 of 8: C fails (F's first texel at level 1 takes in the hole)
+- validusage.json: VkComputePipelineCreateInfo-layout-07988 and vkQueueSubmit2-commandBuffer-03878 say what is quoted.
+  spirv-dis of the reference: three "OpControlBarrier %uint_2 %uint_2 %uint_264" (workgroup scope, AcquireRelease |
+  WorkgroupMemory), so barrier() orders the shared memory on every GPU.
+- Cross-references looked up: Lesson 57 Step 3 (the barrier), Lesson 58 Step 9, Lesson 55 Steps 5 and 9, Lesson 56
+  Steps 3, 8 and 10, Lesson 26 Step 14, Lesson 29 (mipmaps). Right. variants.out line ranges cited (304-329, 350-363,
+  574-617, 618-661) start and end at their variants.
+
+Findings
+
+1. [E] Rule T: the pyramid can be left out, and every check passes.
+   Where: Step 5's table ("every object at level 0 ... passes, 7 of 7 | the same verdicts, four times the reads"),
+   Step 9, the spec.
+   What: measured, a shader that never builds levels 1 to 5 and tests each object against level 0 (SceneDepth itself)
+   passes 7 of 7. The lesson teaches hierarchical depth, and no check fails without the hierarchy. The writer's T
+   ("no culling fails, 5 of 7") is about culling, not about the pyramid. In this scene every object's verdict at its
+   level is the exact verdict, so the pyramid's one property, that it is conservative, is never seen.
+   The smallest change I found that shows it: a sixth object F, rectangle (17, 14)-(18, 16) at depth 0.5. At level 0,
+   F covers only occluder (x 17-18 is outside the hole's 15-16), so an exact test culls it. At its level, 1, its texels
+   (8, 7) and (8, 8) take in the hole's (16, 15) and (16, 16), so the pyramid keeps it. A check that F is drawn: the
+   reference passes 8 of 8 at both widths; level 0 and no pyramid fail 7 of 8 (F only); the nearest of four fails 6 of 8
+   (C and F). F overlaps no other object and no other check's pixel. It also shows Step 2's own sentence, "culling
+   with it may keep an object that is hidden", which no object shows now.
+   Alternative with no sixth object: move E to (17, 14)-(18, 16) and expect it drawn (E alone changes; A still catches
+   the coarse levels). I did not measure that one.
+   Fix (maintainer's yes): the scene block (README, answer, reference app), the spec check (title along the lines of
+   "F, hidden, is kept: the pyramid's test is conservative"), measure86.cpp's cases, the figures, the page's counts,
+   and Step 5's table (add the no-pyramid row). If not made, the page must say plainly that a test without the pyramid
+   passes every check.
+
+2. [E] Step 5 (line 166), "that could not be tried here, nor this mistake with subgroups of 4", and D_NOTES ("Not
+   tried at subgroups of 4").
+   What: it can be tried (item Q), and I did. With subgroups of 4, the barrier inside the if passes 7 of 7. With the
+   tests moved to invocations 59 to 63 at width 4, the barrier inside the if fails 5 of 7 (B and D undrawn) and outside
+   it passes 7 of 7, the same as at 8. The width was confirmed with the gl_SubgroupSize probe (4).
+   The stated reason, "the testers, 0 to 4, are in the first subgroup of 8 this GPU runs", is the reason at width 8
+   only. At 4 the five testers are in two subgroups (0-3 and 4), yet it passes. The reason both runs support: this GPU
+   runs a workgroup's subgroups in order, each until it reaches a barrier or the end, so the testers' subgroups, which
+   come first, have written their verdicts before any later subgroup reads them. Testers in the last subgroup reverse
+   that, at either width.
+   Fix: in Step 5, Step 9's barrier rule and the README, change the reason to "the testers are in the first subgroups
+   this GPU runs (the first of 8, the first two of 4)", add the two width-4 runs to the table, and delete "nor this
+   mistake with subgroups of 4". Keep "On another GPU ... may hang the workgroup": that one cannot be tried here.
+
+3. [E] Step 9's idea: "Finer levels give the same verdict for more reads".
+   What: this is said as a rule, and it is true only of this scene's five objects. Finer levels can only cull more:
+   level 0 is the exact test. Finding 1's F is kept at level 1 and culled at level 0, measured. Step 3 words it right
+   ("gave the same answer here").
+   Fix: "Finer levels cull at least as much for more reads (here, the same verdicts); coarser ones take in more around
+   the object and cull less."
+
+4. [G] Step 9's barrier rule: "it passed every check here, because the testers are in the first subgroup this GPU
+   runs". Change it with finding 2.
+
+5. [G] The README's "What the checks cannot see" names only the barrier inside the if. If F is not added, it needs
+   finding 1's sentence too: a test at level 0, with no pyramid, passes every check.
+
+Checked and right (no finding): C's move and its check (61, 61) = texel (15, 15), over the hole and inside C; one texel
+read now fails 6 of 7, and the old place passes (variants.out 330-349), as the page says; Step 4's text against
+make.out 65-142 (case 7: level 1 right at the end, A "no depth at all: kept", B "farthest 0.0: culled", E read 0.0);
+the barrier inside the if is named undefined behaviour on the page and in the README, never "passes" alone; Windows
+sentence says the run predates the module layout and the scene change; no later lesson or app inherits the scene
+(fixit 86a has its own); no include lists; the README's scene block is labelled as the contract. Portability: the
+correct shader is portable (local size 64, 5480 bytes of shared memory, barriers in uniform control flow,
+R8G8B8A8_UNORM storage images are required of every device). 0.3 * 255 = 76.5 may round to 77 elsewhere: within the
+tolerance of 4.

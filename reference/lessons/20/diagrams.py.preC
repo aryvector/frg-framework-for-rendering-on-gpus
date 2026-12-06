@@ -1,0 +1,76 @@
+"""Lesson 20's figures."""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import Svg, flow  # noqa: E402
+
+
+def route():
+    s = Svg(760, 92, 'l20-route')
+    s.box(10, 22, 220, 50, ['Steps 1 to 7', 'SPIR-V, machine code, counts'], 'purple', 11, bold_first=True)
+    s.arrow(231, 47, 245, 47)
+    s.box(246, 22, 170, 50, ['Step 8', 'the picture, with an if'], 'blue', 11, bold_first=True)
+    s.arrow(417, 47, 431, 47)
+    s.box(432, 22, 180, 50, ['Step 9', 'the picture, with no if'], 'blue', 11, bold_first=True)
+    s.arrow(613, 47, 627, 47)
+    s.box(628, 22, 122, 50, ['Step 10', '8 of 8'], 'green', 11, bold_first=True)
+    return s.html()
+
+
+def chain():
+    """Two translations, and the tool that shows each."""
+    s = Svg(760, 190, 'l20-chain')
+    s.text(20, 20, 'one shader, two translations, and how to see each', 13, '#2D3748', bold=True)
+    s.box(20, 40, 150, 56, ['GLSL', 'what you write'], 'grey', 11, bold_first=True)
+    s.arrow(171, 68, 238, 68)
+    s.box(240, 40, 180, 56, ['SPIR-V', 'the same for every GPU'], 'blue', 11, bold_first=True)
+    s.arrow(421, 68, 548, 68)
+    s.box(550, 40, 190, 56, ['machine code', 'one GPU\'s own instructions'], 'purple', 11, bold_first=True)
+    s.text(180, 60, 'glslang', 11, '#2D3748')
+    s.text(432, 56, 'the driver, at', 11, '#2D3748')
+    s.text(432, 86, 'pipeline creation', 11, '#2D3748')
+    s.box(240, 120, 180, 46, ['spirv-dis', 'prints SPIR-V as text'], 'green', 11, bold_first=True)
+    s.box(550, 120, 190, 46, ['a driver\'s own tool', 'here: GALLIVM_DEBUG=asm'], 'green', 11, bold_first=True)
+    s.arrow(330, 97, 330, 118)
+    s.arrow(645, 97, 645, 118)
+    s.text(20, 140, 'Reading the first', 12, '#2D3748')
+    s.text(20, 158, 'shows what you asked', 12, '#2D3748')
+    s.text(20, 176, 'for; the second, what runs.', 12, '#2D3748')
+    return s.html()
+
+
+def ifblocks():
+    """The if of Step 8 as SPIR-V's blocks."""
+    s = Svg(760, 290, 'l20-ifblocks')
+    s.text(20, 20, 'Step 8\'s if in SPIR-V: four blocks, each starting with OpLabel', 13, '#2D3748', bold=True)
+    s.box(180, 34, 400, 76, ['%5: the start', '%32 = OpFOrdLessThan ... (uv.x < 0.5)', 'OpSelectionMerge %34',
+                             'OpBranchConditional %32 %33 %46'], 'blue', 11, bold_first=True)
+    s.box(40, 132, 300, 54, ['%33: the left side', 'colour = vec3(1.0, 0.3, 0.1) * uv.y'], 'amber', 11, bold_first=True)
+    s.box(420, 132, 300, 54, ['%46: the right side', 'colour = vec3(0.1, 0.4, 1.0) * (1.0 - uv.y)'], 'purple', 11, bold_first=True)
+    s.box(200, 216, 360, 54, ['%34: the merge', 'both sides arrive here; out_color is written'], 'green', 11, bold_first=True)
+    s.arrow(300, 111, 200, 130)
+    s.arrow(460, 111, 560, 130)
+    s.arrow(190, 187, 300, 214)
+    s.text(200, 120, 'true', 11, '#2D3748')
+    s.text(530, 120, 'false', 11, '#2D3748')
+    s.arrow(570, 187, 460, 214)
+    s.text(20, 286, 'OpSelectionMerge, before the branch, names the block where it rejoins: shader SPIR-V requires it.', 11, '#4A5568')
+    return s.html()
+
+
+def lanes():
+    """How an if becomes a mask on 8 lanes (a made-up subgroup, laid out as Lesson 19 measured)."""
+    s = Svg(760, 290, 'l20-lanes')
+    s.text(20, 20, 'a made-up subgroup that straddles the split: 8 lanes, one instruction for all of them, and a mask', 13, '#2D3748', bold=True)
+    xs = ['0.48', '0.49', '0.48', '0.49', '0.50', '0.51', '0.50', '0.51']
+    for i, x in enumerate(xs):
+        left = float(x) < 0.5
+        s.box(20 + i * 90, 40, 82, 40, [f'lane {i}', f'uv.x {x}'], 'grey', 11, bold_first=True)
+        s.box(20 + i * 90, 106, 82, 34, ['1' if left else '0'], 'amber' if left else 'blue', 11)
+        s.box(20 + i * 90, 174, 82, 40, ['left side' if left else 'right side'], 'amber' if left else 'grey', 11)
+    s.text(20, 98, 'vcmpltps ... %k1: uv.x < 0.5 for 8 lanes at once, one bit per lane in the mask register k1', 11, '#2D3748')
+    s.text(20, 166, 'the right side is worked out in all 8 lanes; the left side\'s three results, {%k1}, are written only where the bit is 1', 11, '#2D3748')
+    s.text(20, 238, 'No jump: every instruction runs for all 8 lanes, and the mask decides which lanes keep each result.', 12, '#2D3748')
+    s.text(20, 258, 'Lanes 0 to 3 are the left two columns of a 4 by 2 block, as Lesson 19 measured. In this lesson\'s picture', 11, '#4A5568')
+    s.text(20, 276, 'no subgroup straddles the split (Step 4); a short if costs the same either way, a long one jumps.', 11, '#4A5568')
+    return s.html()

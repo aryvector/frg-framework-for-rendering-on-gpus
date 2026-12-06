@@ -1,0 +1,88 @@
+REVIEW_D of Lesson 146 "ReSTIR for direct light" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. A learner who has done Lessons 135, 139, 129/130 and 145 can write main.cpp and shader.comp
+from the jobs, ideas, figures and rules alone and pass all five stages; every rule I checked is true of the answer,
+expected.spec, RunApps.sh and the VUIDs (all four exist in validusage.json). No answer lines outside held parts; the
+contract (three declarations and the 32-light table) is labelled. Cross-references (Lessons 05 Step 7, 15, 56 Step 8,
+114 Step 9, 129, 130 Step 9, 134, 136, 139 Steps 8-10, 140, 145 Steps 1, 2, 8, 9) and Lesson 145's test names exist.
+The 200-stream study is right and the widened ranges are both wide enough (0 of 200 streams fail; minimum 6.6 sd with
+rounding) and still tight enough: every mistake the page says fails, fails by a wide margin (the narrowest: "point not
+offset" is 2.2 sd from band B's bound, but 7 and 10 sd past bands C's and D's). The writer's window search is
+confirmed for ONE render at FOUR samples. But a second, more-sampled render does catch the 2% bias, measured (finding
+2), and one sentence about band A is false (finding 1). 2 E, 1 G, 3 S.
+
+What I ran
+- Page: lesson.py 146 -> /tmp/work-0/rvD/146.html, built; check_api_names.py: "mentions flagged: 0"; 0 '"frg/', 0
+  'frg/include/frg'; term_links.py (scratch course copy): every link in its right sense.
+- Playwright, every held part opened: 390 px scrollWidth 390, no broken image, 0 script errors; 1280 px the same.
+  Figures scroll inside their own box at 390 px (item H). Pixel figure re-computed: light 25, 17.5% of all c_k at
+  (0.203, 0, 0.492), hidden by the box: true.
+- RunApps on a scratch course (/tmp/work-0/rvD/course, reference engine), reference app with the course's README and
+  spec: "10 of 10 passing." "All five stages passed for lesson 146."
+- The search (my own, /tmp/work-0/rvD/146w/bias.py; bias map from 4 x 1024-sample renders of each, per-pixel variance
+  from the writer's 60 dumps; a window must beat the full rounding allowance, 2 x 0.5/255, plus noise):
+    N=4    margin 1.9 sd  (240,24)-(256,94) bias 0.0080 se 0.00210
+    N=64   margin 7.8 sd  (240,24)-(256,94) bias 0.0080 se 0.00052
+    N=256  margin 15.6 sd  (240,24)-(256,94) bias 0.0080 se 0.00026
+  Then that window tested OUT OF SAMPLE, fresh seeds, the shader's store rounded to nearest, down and up
+  (measure146.cpp with a "dumpS" mode added, scratch copy /tmp/work-0/rvD/146w/m.cpp; val256.out):
+    256 samples, 8 seeds:  nearest  correct 0.2169..0.2173 (sd 0.00014)  mistake 0.2250..0.2255
+                           down     correct 0.2149..0.2153 (sd 0.00013)  mistake 0.2230..0.2235
+                           up       correct 0.2188..0.2192 (sd 0.00013)  mistake 0.2269..0.2274
+    64 samples, 20 seeds:  up       correct mean 0.2191 sd 0.00043 | down mistake mean 0.2232 sd 0.00045
+    whole band C, 256 samples: correct (up) 0.2604..0.2607, mistake (down) 0.2608..0.2611: no gap.
+
+Findings
+
+1. E. Step 3, last paragraph: "Band A's mean sits at 0.254, below the exact 0.2586, in every stream".
+   False: 3 of the 200 correct streams put band A above 0.2586 (streams.out: set A k 69, 0.2589; set B k 41, 0.2595;
+   set B k 93, 0.2600; the summary's own "0.2479 to 0.2600"). Fix: "Band A's mean averaged 0.2540 over the 200
+   streams, below the exact 0.2586 (above it in only 3): ..." The spec header ("sits at 0.254 ... because a pixel
+   brighter than 1 is stored as 1") is fine as it stands.
+
+2. E (brief item D(c), and the coordinator's question). The weight added after the keep test.
+   The page (Steps 4, 5, 10's rule) and README say no check of one render can be sure to see it, and the writer's
+   search was of the current 4-sample render only. Confirmed for that render: my search with the rounding allowance
+   gives at best 1.9 sd. But the bias is not spread evenly: in band D's right 16 columns, rows 24 to 93, it is +0.0080
+   (twice the band's +0.0043), and its noise falls with samples while the rounding allowance does not grow. Measured
+   out of sample: at 256 samples a pixel, window (240,24)-(256,94), every correct run in every rounding lies in 0.2149
+   to 0.2192, every run with the mistake in 0.2230 to 0.2274; a range such as 0.205 to 0.2211 keeps both sides about
+   15 sd away. At 64 samples it is not enough for the course's 6.5 sd standard (correct-up 0.2191 and mistake-down
+   0.2232 are 9.3 sd apart in all, about 4.6 each side). A whole-band check cannot do it at any sample count (band C at
+   256 samples: no gap between correct-rounded-up and mistake-rounded-down).
+   A "second spec" is not available to an app: RunApps.sh runs the app once (--out) and checks one image against one
+   expected.spec. So the second render must be in the same image. Smallest form I see: a fifth band E, x 256 to 319,
+   band D's reservoir (M = 32) with 64 x the pushed samples (256), the frame 320 x 128, and one check
+   "region 304 24 320 94 mean <lo> <hi>" with its range set from a stream study like streams.sh. Cost on llvmpipe: about
+   2.5 s more per run (a 1024-sample frame took about 10 s here). Reaches: Lessons 147 and 148 start from 146's app
+   (their own frames stay 256 x 128; their Step 7 rules say "as Lesson 146's" for the frame, which would then need
+   "256 by 128, not 146's 320"). Not measured through RunApps end to end; measured through the lesson's own
+   measurement program, which renders the reference shader exactly as the app does.
+   Fix: either make it (measured through RunApps, the answer, reference app, README, spec, appsim and the counts), or,
+   if the maintainer judges the cost too high, keep the sentences but make them exact: "no check of one render at four
+   samples a pixel can be sure to see it; measured, a render of 256 samples would (window (240,24)-(256,94) of band D,
+   0.2149 to 0.2192 correct, 0.2230 to 0.2274 with the mistake), which this app does not make".
+
+3. G. Step 7's first rule (also 147's and 148's): "stage 4 fails on any code but 0, and on any validation message".
+   RunApps.sh fails stage 4 on a line containing "Validation Error" or "SYNC-HAZARD"; its own comment says warnings
+   ("Validation Performance Warning", "Validation Warning") do not fail it. Fix as Lesson 56 says it: "on any
+   'Validation Error' and any 'SYNC-HAZARD' in the log".
+
+4. S. Step 5's table, "the shading point not offset ... stage 5, 7 of 10": whether a ray from the very surface with
+   tmin 0 meets its own triangle is the GPU's rounding; on the learner's GPU this mistake may darken more, less or not
+   at all. Add "on the course's GPU" to that row (or to the table's lead-in), as the README's "What the checks cannot
+   see" already does for its own list.
+
+5. S. For the maintainer, Lesson 149 Step (rules, line 315): "Lesson 146's 2% bias, 0.005 against a spread of about
+   0.001 ... needs 0.36 on paper" reads as "one render shows it", while 146 now says one render cannot be sure
+   (rounding, 0.002, and the 6.5 sd margin). Both are true in their own frame; one clause in 149 ("on paper, before
+   the 8-bit rounding a check must allow for") would stop a learner seeing a contradiction.
+
+6. S. lessons/images/146-four-bands.png (26 September) is referenced by no page or lesson.md: an orphan from before
+   this conversion (not the writer's), delete when convenient.
+
+Checked and right (no finding): every rule of Steps 7 to 10 against the answer and the spec; the 14th of 16 being 0.4;
+262,144 and 163,840 rays; 15.13; the 6.5 sd claims (minimum 6.6: C mean set A, shadow set B); 0.0013 = 0.1180 / sqrt
+8192; rounding moves C by 0.0019 / 0.0020; the terminal ranges streams.out 208-212 and 337-347 show what the text
+says; the Windows sentence says the run predates the change (items I, R); no subgroup operations (item Q n/a).

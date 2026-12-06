@@ -1,0 +1,44 @@
+FIXES1 for Lesson 29 "Mipmaps and LOD selection", answering REVIEW1 (7 November 2026). Fixed 8 November.
+
+1. G  No check saw the sky. FIXED with one check, so the lesson has fifteen.
+   - shader-specs/lesson29.spec: "pixel 128 114 rgb 89 140 217 tol 2", "Just above the horizon, the sky", after "At the
+     horizon, the average". Row 114 is the last row above the horizon ((114.5 / 256) * 2 - 1 + 0.1 = -0.0055; row 115
+     gives +0.0023). Measured: the answer (step-11.frag) and the same shader with texture() both give (89, 140, 217) at
+     (128, 114) and (130, 130, 130) at (128, 115).
+   - Measured against the new spec (scratch, FRG_NO_RECORD=1): the answer 15/15; step-10 5/15; no sky (out_color =
+     floorColour) 14/15, the sky check failing; another blue (0.80 for 0.85) 14/15; floor from row 114 (gl_FragCoord.y >
+     114.0) 14/15; floor from row 117 15/15 (not claimed); dFdy alone 15/15 (as Step 7 says).
+   - I did not add the review's optional row-115 floor check: in rows 115-117 the change down is 0, so a λ from dFdy
+     alone is log2(0) there (undefined in GLSL) and that check would fail it on an undefined value, which would also make
+     Step 7's "a λ from dFdy alone ... passes them all" untrue. The page claims only what the row-114 check catches.
+   - lesson.md: outcome "fifteen checks"; Step 9 "read nine pixels: eight from close up to the horizon, and one of the sky
+     in the last row above it"; Step 10 Why "the horizon in two places" names the check and what fails it; Step 10 @seen
+     "Five of fifteen: close up, ..., the sky, and three checks of the SPIR-V"; Step 11 @seen and Done when "fifteen";
+     @tests row "Just above the horizon, the sky | pixel (128, 114): rgb(89, 140, 217), the sky's blue". Step 4's "The
+     checks read no pixel there" (rows 115-117) is still true.
+   - shadersim rerun: step 10 5 of 15 (Close up, the sky, three SPIR-V), step 11 15 of 15.
+
+2. S  textureQueryLod's order in the installed specification. FIXED: Step 3 adds "(The specification the course installs,
+   Vulkan 1.3.275, writes the two the other way round, "(λ', d_l)"; the current one, Vulkan 1.4, writes "(d_l -
+   level_base, λ')", the order GLSL gives, x the level and y λ', and the order measured here.)" Checked: 1.3.275
+   textures.adoc 4110; 1.4.367 textures.adoc 3898; GLSL glsl_bif.adoc 1703-1706 (x: the mipmap array(s) accessed; y: the
+   computed level of detail).
+
+3. S  log2(0). FIXED: Step 11 Why "no clamp" adds: "One case it cannot mend: where both derivatives are 0, ρ is 0, and GLSL
+   says of log2 "Results are undefined if x ≤ 0". On this floor ρ is never 0, because even in the rows under the horizon,
+   where the change down is 0, the coordinate still changes across (Step 4); a shader for any surface writes
+   log2(max(rho, 1e-6))." Checked: glsl_bif.adoc 322; the change across is |d(p.x · depth · 16)/dx| = depth / 8 > 0 at
+   every pixel (depth is at least 1/1.1), so length(dx) > 0 everywhere.
+
+4. S  "double across". FIXED: Step 2, "one level each time the texels a pixel covers double, in the direction where they
+   cover more."
+
+Also: "surface" in Steps 7, 11 and 12 was linked to the swapchain term (Lesson 36's VkSurfaceKHR sense); all three mean a
+geometric surface and are now [[surface]] (wrapterm.py, 3 uses; the build's term list no longer shows it).
+"What you see now" now shows shadertool's output in its own order (Lesson 27's finding 8, a builder change).
+
+Runs:
+- python3 lessonkit/shadersim.py /home/you/gpud-course 29 /tmp/bundle/lessons/29: 5 of 15, 15 of 15.
+- bash lessonkit/build.sh 29: no bare names, signatures: all found, 0 navigation faults, 0 diagram collisions, 0 prose
+  faults; term links read, each in the term's sense.
+- make.sh not rerun: no measurement or picture changed.

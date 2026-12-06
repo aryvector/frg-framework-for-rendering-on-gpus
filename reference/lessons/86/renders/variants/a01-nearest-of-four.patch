@@ -1,0 +1,26 @@
+Mistake: each texel keeps the nearest of four, not the farthest: min in the first read and in the tree
+Topic: Lesson 86
+--- a/Source/Shaders/pyramid.comp
++++ b/Source/Shaders/pyramid.comp
+@@ -30,8 +30,8 @@
+ 
+     // The first level: 0 is near and 1 is far, so the farthest of four is the largest.
+     const ivec2 under = 2 * texel;
+-    float farthest = max(max(texelFetch(source, under, 0).r, texelFetch(source, under + ivec2(1, 0), 0).r),
+-                         max(texelFetch(source, under + ivec2(0, 1), 0).r, texelFetch(source, under + ivec2(1, 1), 0).r));
++    float farthest = min(min(texelFetch(source, under, 0).r, texelFetch(source, under + ivec2(1, 0), 0).r),
++                         min(texelFetch(source, under + ivec2(0, 1), 0).r, texelFetch(source, under + ivec2(1, 1), 0).r));
+     tree[slot] = farthest;
+     imageStore(levels[0], texel, vec4(farthest));
+     barrier();
+@@ -44,8 +44,8 @@
+         const int stride = 1 << (k - 1);
+         if ((cell.x & (2 * stride - 1)) == 0 && (cell.y & (2 * stride - 1)) == 0)
+         {
+-            farthest = max(max(tree[slot], tree[slot + stride]),
+-                           max(tree[slot + 8 * stride], tree[slot + 8 * stride + stride]));
++            farthest = min(min(tree[slot], tree[slot + stride]),
++                           min(tree[slot + 8 * stride], tree[slot + 8 * stride + stride]));
+             tree[slot] = farthest;
+             StoreLevel(k, texel >> k, farthest);
+         }

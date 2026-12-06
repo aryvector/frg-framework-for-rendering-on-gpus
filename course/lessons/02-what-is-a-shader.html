@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02. What a shader actually is — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 02: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 02 · What a shader actually is</p>
+<p class="rail-sub">Part 1 · Chapter 1 · Session 2</p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Millions of small questions</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The smallest shader</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Where the pixel comes from</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">How GLSL differs from C++</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Your shader never runs alone</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">From text to pixels</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">A shader file and a spec</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">Declare the output and write a colour</span><span class="count">1/4</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Orange, the obvious way</span><span class="count">1/4</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Bytes to the range the picture stores</span><span class="count">4/4</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-your-turn" style="color:inherit;text-decoration:none">Your turn</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">A fade to orange, with no lines given</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 02 · Part 1 · Chapter 1 · Session 2</span></div>
+<div class="eyebrow">Part 1 · Chapter 1 · Shader</div>
+<h1><span class="emoji">🎨</span>Shader: What a shader actually is</h1>
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/02-step-10.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 02 · What a shader actually is
+<span class="ok">  ok       The screen is filled with the requested orange</span>
+<span class="ok">  ok       Every pixel gets the same colour, including the corners</span>
+<span class="ok">  ok       Overall brightness matches a flat fill</span>
+<span class="ok">  ok       The shader contains no branch</span>
+  4 of 4 passing.</code></pre></div>
+<p>A fragment shader that fills the whole picture with one orange, and passes the four checks in
+<code>shader-specs/lesson02.spec</code>.</p>
+<p><strong>Time:</strong> about an hour and a half. Steps 1 to 7 are reading; Steps 8 to 10 are three short edits, each run and
+looked at; Step 12 is a shader of your own.</p>
+<div class="fig"><!-- diagram:l02-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l02-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="6" y="22" width="139" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="75.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="75.5" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">what a shader is</text>
+  <line x1="146" y1="47" x2="156" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-route)"/>
+  <rect x="157" y="22" width="139" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="226.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Step 7</text>
+  <text x="226.5" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">where it goes</text>
+  <line x1="297" y1="47" x2="307" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-route)"/>
+  <rect x="308" y="22" width="139" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="377.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 8 to 10</text>
+  <text x="377.5" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">three lines, one trap</text>
+  <line x1="448" y1="47" x2="458" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-route)"/>
+  <rect x="459" y="22" width="139" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="528.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 11</text>
+  <text x="528.5" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">4 of 4 checks</text>
+  <line x1="599" y1="47" x2="609" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-route)"/>
+  <rect x="610" y="22" width="139" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="679.5" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">Step 12</text>
+  <text x="679.5" y="59.3" text-anchor="middle" font-size="12" fill="#652B19">a fade of your own</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a line or two of shader, and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>Every build step ends with <strong>What you see now</strong>: the picture your shader draws at that point, the count, and what <code>shadertool</code> prints, in its order (there the count comes last), both from a real run. Your screen shows a little more: a first line naming the picture it wrote, and under each failing check a <em>Why this matters</em> and a <em>Hint</em>, which the page leaves out. My shader is folded away under <strong>Compare with mine</strong>. Write yours first; open mine to compare.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Millions of small questions">
+<h3><span class="num">Step 1</span>Millions of small questions</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A screen of 1920 by 1080 has about two million pixels. Redrawn 60 times a second (each redraw is a <em>frame</em>), that is
+about 124 million colours to decide every second. A GPU is built for this case: one small calculation, run for a very
+large number of pixels at once.</p>
+<p>That small calculation is a <dfn id="term-shader" data-forms="shaders" data-def="A small program the GPU runs many times over, once for each vertex or pixel (or each item of work), each run independent of the others.">shader</dfn>:
+a program the GPU runs over and over, once for each thing it is given. This lesson's kind decides a pixel's colour:
+the <dfn id="term-fragment-shader" data-forms="fragment shaders" data-def="The shader that runs once for each pixel a primitive covers and decides that pixel&#x27;s colour.">fragment shader</dfn>.
+(Another kind runs once for each vertex, a corner of a triangle.)</p>
+<p>Most of what a GPU draws is made of triangles (Lesson 03, Step 4 shows how one is turned into pixels). Which pixels
+does the fragment shader run for? The ones whose centre a triangle covers:</p>
+<div class="fig"><!-- diagram:l02-coverage -->
+<svg viewBox="0 0 640 175" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <defs><marker id="ah-l02-coverage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="10" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="10" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="20" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="32" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="32" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="20" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="54" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="54" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="54" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="54" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="20" y="76" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="76" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="76" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="76" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="76" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="76" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="76" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="76" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="76" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="76" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="76" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="20" y="98" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="98" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="98" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="98" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="98" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="20" y="120" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="120" width="22" height="22" fill="#C6F6D5" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="120" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="120" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="120" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="20" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="42" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="64" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="86" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="108" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="130" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="152" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="174" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="196" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="218" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <rect x="240" y="142" width="22" height="22" fill="#FFFFFF" stroke="#CBD5E0" stroke-width="1"/>
+  <polygon points="34,146 140,18 232,128" fill="none" stroke="#2B6CB0" stroke-width="2"/>
+  <text x="275" y="40" text-anchor="start" font-size="12" fill="#4A5568">Covered: the pixel&#x27;s centre is inside.</text>
+  <text x="275" y="65" text-anchor="start" font-size="12" fill="#4A5568">The fragment shader runs once per</text>
+  <text x="275" y="85" text-anchor="start" font-size="12" fill="#4A5568">covered pixel: 24 runs here, each with</text>
+  <text x="275" y="105" text-anchor="start" font-size="12" fill="#4A5568">its own position and inputs.</text>
+  <text x="275" y="135" text-anchor="start" font-size="11" fill="#718096">A pixel the edge only grazes gets nothing:</text>
+  <text x="275" y="153" text-anchor="start" font-size="11" fill="#718096">its centre is outside, so no fragment.</text>
+</svg></div>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The smallest shader</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The smallest shader">
+<h3><span class="num">Step 2</span>The smallest shader</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Here is a whole fragment shader. It colours every pixel it runs for red:</p>
+<pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(1.0, 0.0, 0.0, 1.0);
+}
+</code></pre>
+<p>It is written in GLSL, the shading language this course writes its shaders in. It looks like C: a <code>main</code> function,
+semicolons, braces. Line by line:</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#version 450</code></td>
+<td>which version of GLSL the file is written in. Every shader in the early lessons starts with this line</td>
+</tr>
+<tr>
+<td><code>layout(location = 0) out vec4 out_color;</code></td>
+<td>an output: four numbers the shader hands on. The location is a number that says where an output goes; for a fragment shader, <code>location = 0</code> is the first colour picture being drawn into. An output at a location nothing is drawn into goes nowhere. (Lesson 03, Step 3 shows locations wiring one shader to the next.)</td>
+</tr>
+<tr>
+<td><code>vec4(1.0, 0.0, 0.0, 1.0)</code></td>
+<td>four floats: red, green, blue and alpha (how opaque the colour is), each from 0 to 1. This one is full red, fully opaque</td>
+</tr>
+</tbody>
+</table>
+<p>The difference from C++ is not in the text. <strong>This <code>main</code> is what Step 1's figure ran 24 times</strong>, once per covered
+pixel, and each run is on its own: it cannot see what the run for the next pixel is doing. A triangle that covers
+40,000 pixels runs it at least 40,000 times, every frame (a few more along its edges: Step 5's Deeper box says why).</p>
+<details><summary>Deeper: shaders that start with #version 460</summary><p>The ray-tracing shaders from Lesson 115 start with <code>#version 460</code>: glslang, the GLSL compiler, refuses ray tracing and
+ray queries at 450 (measured, glslang 16.4). The mesh shaders of Lesson 90 start with 460 too, though glslang accepts
+them at 450.</p></details>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Where the pixel comes from</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Where the pixel comes from">
+<h3><span class="num">Step 3</span>Where the pixel comes from</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>main</code> takes no arguments. So how does a run know which pixel it is colouring? Before each run, the GPU fills in some
+variables, called <dfn id="term-built-in" data-forms="built-in variable|built-in variables|built-ins" data-def="A variable the GPU fills in for every run of a shader, such as gl_FragCoord, the position of the pixel being coloured.">built-ins</dfn>.
+Their names start with <code>gl_</code>.</p>
+<p>The one a fragment shader uses most is <code>gl_FragCoord</code>: the position of the pixel being coloured, in pixels, measured
+to the pixel's centre. The top-left pixel is at (0.5, 0.5), the one to its right at (1.5, 0.5). With it, each run can
+do something different:</p>
+<pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    float x = gl_FragCoord.x / 800.0;    // 0 at the left edge, 1 at the right, for a picture 800 pixels wide
+    out_color = vec4(x, 0.0, 0.0, 1.0);  // red grows from left to right
+}
+</code></pre>
+<p>That is the whole pattern of a fragment shader: built-ins tell each run where it is.</p>
+<p>The 800 fits one width only. This course's check picture (Step 7) is 256 pixels wide, so there the right edge reaches
+255.5 / 800 = 0.32, which is 81 of 255. Lesson 04 gives the shader the real size.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · How GLSL differs from C++</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · How GLSL differs from C++">
+<h3><span class="num">Step 4</span>How GLSL differs from C++</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>GLSL reads like C, and differs from C++ in four ways that matter:</p>
+<table>
+<thead>
+<tr>
+<th>Difference</th>
+<th>What it means for you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no pointers, no recursion, array sizes fixed when compiling</td>
+<td>no <code>vec3* p</code>, no <code>vec3 a[n]</code> with <code>n</code> known only at run time, no function that calls itself</td>
+</tr>
+<tr>
+<td>vectors are built in</td>
+<td><code>vec2</code>, <code>vec3</code> and <code>vec4</code> (two, three or four floats) are part of the language: <code>vec3 b = a * 2.0;</code> doubles each of <code>a</code>'s numbers, and <code>dot(a, b)</code> multiplies them part by part and adds, giving one number (Lesson 04, Step 5)</td>
+</tr>
+<tr>
+<td>swizzles</td>
+<td>letters after a vector pick its components, in any order. <code>x y z w</code> and <code>r g b a</code> both name the four components, first to fourth: if <code>c</code> is <code>vec4(1.0, 0.5, 0.0, 1.0)</code>, <code>c.bgr</code> is <code>vec3(0.0, 0.5, 1.0)</code> and <code>c.xy</code> is <code>vec2(1.0, 0.5)</code></td>
+</tr>
+<tr>
+<td>floats first</td>
+<td>the 32-bit <code>float</code> is what a GPU is fastest at: use it unless you have measured a reason not to</td>
+</tr>
+</tbody>
+</table>
+<details><summary>Deeper: why GLSL is built this way</summary><p><strong>No pointers or recursion.</strong> The compiler inlines function calls (puts a copy of the function's body where it is
+called) and keeps each run's variables in registers (Step 5) wherever it can; Lesson 13 shows when they spill to memory. There is
+no general stack per run to recurse on or point into. An extension adds a kind of pointer into buffers; Lesson 75
+uses it.</p>
+<p><strong>Vectors.</strong> Graphics is vector maths, so the language has it. On today's GPUs a <code>vec3</code> multiply is three ordinary
+multiplies for each run: the speed comes from running many pixels at once (Step 5), not from the vector. A swizzle
+usually costs nothing, because each component sits in a register of its own.</p>
+<p><strong>Floats.</strong> Integer adds and bit operations are fast too. Integer division is slow: most GPUs have no instruction for
+it, and the compiler builds it from several (not measured here). <code>double</code> is much slower on gaming GPUs, and optional in Vulkan, which
+calls the ability <code>shaderFloat64</code>. How much slower? Nvidia publishes the GeForce RTX 4090 at a peak of 82.6 TFLOPS (trillion operations a second) in
+<code>float</code>: 16,384 arithmetic units (Step 5 calls them lanes), two operations a cycle in a fused multiply-add (a multiply
+and an add as one instruction), at 2.52 GHz. Each of its streaming multiprocessors (Nvidia's block of lanes) has two
+<code>double</code> units for every 128 <code>float</code> lanes, a rate of 1 to 64, which makes 1.29 TFLOPS in <code>double</code>. These are
+Nvidia's figures, not measured here; this page checked only the arithmetic.</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Your shader never runs alone</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Your shader never runs alone">
+<h3><span class="num">Step 5</span>Your shader never runs alone</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>This is the idea Lessons 12 to 14, in Chapter 3, are built on. Today you need only its shape.</p>
+<p>A CPU core fetches an instruction, decodes it and runs it, on one set of data. On a GPU, every pixel of a triangle
+runs the same shader: the same instructions in the same order, only the data differs. So the hardware decodes each
+instruction once, and one decoder feeds a row of arithmetic units, each working on its own pixel.</p>
+<p>Each of those units, with its own registers (the small storage slots that hold the values it is working on), is a
+<dfn id="term-lane" data-forms="lanes" data-def="One of the arithmetic units that share an instruction stream; each runs one invocation of the shader.">lane</dfn>.</p>
+<p>The lanes that share one instruction stream form a
+<dfn id="term-subgroup" data-forms="subgroups" data-def="The group of lanes that run one instruction stream together; its size belongs to the hardware.">subgroup</dfn>:
+Vulkan's neutral name, where each vendor has its own (the Deeper box below lists them).</p>
+<p>How many lanes a subgroup has belongs to the hardware, not to your code. lavapipe, the GPU made of software that this
+course checks its shaders on, reported 8 on the machine these pages were made on (measured: Windows 11,
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>); public sources give 32 for Nvidia. So code asks, and never assumes: the engine
+reads the size from the device in Lesson 10.</p>
+<p>Sharing one instruction stream has a consequence when an <code>if</code> (a branch) sends some lanes of a subgroup one way and
+the rest the other:</p>
+<div class="fig"><!-- diagram:l02-lockstep -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l02-lockstep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="14" y="22" text-anchor="start" font-size="14" font-weight="600" fill="#1A202C">One group of 8 lanes running   if (x &lt; 4) { A } else { B }</text>
+  <text x="14" y="78" text-anchor="start" font-size="14" fill="#2D3748">pass 1: A</text>
+  <rect x="130" y="48" width="62" height="46" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="161.0" y="67.3" text-anchor="middle" font-size="12" fill="#1A365D">lane 0</text>
+  <text x="161.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">runs</text>
+  <rect x="202" y="48" width="62" height="46" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="233.0" y="67.3" text-anchor="middle" font-size="12" fill="#1A365D">lane 1</text>
+  <text x="233.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">runs</text>
+  <rect x="274" y="48" width="62" height="46" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="305.0" y="67.3" text-anchor="middle" font-size="12" fill="#1A365D">lane 2</text>
+  <text x="305.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">runs</text>
+  <rect x="346" y="48" width="62" height="46" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="377.0" y="67.3" text-anchor="middle" font-size="12" fill="#1A365D">lane 3</text>
+  <text x="377.0" y="83.3" text-anchor="middle" font-size="12" fill="#1A365D">runs</text>
+  <rect x="418" y="48" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="449.0" y="67.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 4</text>
+  <text x="449.0" y="83.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="490" y="48" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="521.0" y="67.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 5</text>
+  <text x="521.0" y="83.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="562" y="48" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="593.0" y="67.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 6</text>
+  <text x="593.0" y="83.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="634" y="48" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="665.0" y="67.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 7</text>
+  <text x="665.0" y="83.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <text x="14" y="148" text-anchor="start" font-size="14" fill="#2D3748">pass 2: B</text>
+  <rect x="130" y="118" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="161.0" y="137.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 0</text>
+  <text x="161.0" y="153.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="202" y="118" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="233.0" y="137.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 1</text>
+  <text x="233.0" y="153.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="274" y="118" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="305.0" y="137.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 2</text>
+  <text x="305.0" y="153.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="346" y="118" width="62" height="46" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="377.0" y="137.3" text-anchor="middle" font-size="12" fill="#2D3748">lane 3</text>
+  <text x="377.0" y="153.3" text-anchor="middle" font-size="12" fill="#2D3748">waits</text>
+  <rect x="418" y="118" width="62" height="46" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="449.0" y="137.3" text-anchor="middle" font-size="12" fill="#652B19">lane 4</text>
+  <text x="449.0" y="153.3" text-anchor="middle" font-size="12" fill="#652B19">runs</text>
+  <rect x="490" y="118" width="62" height="46" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="521.0" y="137.3" text-anchor="middle" font-size="12" fill="#652B19">lane 5</text>
+  <text x="521.0" y="153.3" text-anchor="middle" font-size="12" fill="#652B19">runs</text>
+  <rect x="562" y="118" width="62" height="46" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="593.0" y="137.3" text-anchor="middle" font-size="12" fill="#652B19">lane 6</text>
+  <text x="593.0" y="153.3" text-anchor="middle" font-size="12" fill="#652B19">runs</text>
+  <rect x="634" y="118" width="62" height="46" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="665.0" y="137.3" text-anchor="middle" font-size="12" fill="#652B19">lane 7</text>
+  <text x="665.0" y="153.3" text-anchor="middle" font-size="12" fill="#652B19">runs</text>
+  <text x="14" y="210" text-anchor="start" font-size="14" fill="#2D3748">Both sides run, one after the other: the group spends the time of A plus the time of B.</text>
+  <text x="14" y="234" text-anchor="start" font-size="14" fill="#2D3748">Had all 8 lanes agreed, only one side would run, and the if would cost nothing extra.</text>
+</svg></div>
+<p>This is <dfn id="term-divergence" data-forms="divergent|diverge" data-def="Lanes of one subgroup taking different sides of a branch, so the group runs both sides one after the other.">divergence</dfn>.
+The branch itself is not the cost; lanes of one subgroup disagreeing is.</p>
+<details><summary>Deeper: the few extra runs along a triangle&#x27;s edge</summary><p>Inside a subgroup, a fragment shader's pixels run in 2 by 2 squares called quads, so the hardware can tell how fast a
+value changes from one pixel to the next (Lesson 07, Step 4). A quad on a triangle's edge can have pixels outside the
+triangle. GPUs commonly run all four anyway, and throw away what the outside ones compute: those are Step 2's few extra
+runs (a claim about hardware that the software GPU here cannot show). Lesson 07, Step 5 names them helper invocations and says when a quad is run as four.</p></details>
+<details><summary>Deeper: subgroup sizes by hardware</summary><table>
+<thead>
+<tr>
+<th>Hardware</th>
+<th>Lanes in a subgroup</th>
+<th>Their name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nvidia, every generation so far</td>
+<td>32</td>
+<td>warp</td>
+</tr>
+<tr>
+<td>AMD GCN</td>
+<td>64</td>
+<td>wavefront</td>
+</tr>
+<tr>
+<td>AMD RDNA</td>
+<td>32 or 64, chosen by the driver</td>
+<td>wave32, wave64</td>
+</tr>
+<tr>
+<td>Intel Xe2 (Arc B-series) / earlier Arc and integrated</td>
+<td>16 or 32 / 8, 16 or 32, depending on the shader</td>
+<td>SIMD width</td>
+</tr>
+<tr>
+<td>Arm Mali Bifrost / Valhall</td>
+<td>4 or 8 / 16</td>
+<td>warp</td>
+</tr>
+<tr>
+<td>Qualcomm Adreno</td>
+<td>64 or 128</td>
+<td>wave</td>
+</tr>
+<tr>
+<td>this course's software GPU (lavapipe)</td>
+<td>8 with 256-bit vectors, 4 with 128-bit ones: even one machine can give two answers</td>
+<td>subgroup</td>
+</tr>
+</tbody>
+</table>
+<p>Only the last row was measured here. The others were not run on that hardware, nor checked against the vendors' own
+documents for this page: take them as a guide, and ask your GPU. From C++ the device reports the size in
+<code>VkPhysicalDeviceSubgroupProperties::subgroupSize</code>, which the engine's description of each GPU keeps as
+<code>subgroupSize</code>; inside a shader it is the built-in <code>gl_SubgroupSize</code>.</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · From text to pixels</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · From text to pixels">
+<h3><span class="num">Step 6</span>From text to pixels</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The shader you write is translated twice before it runs:</p>
+<div class="fig"><!-- diagram:l02-compile -->
+<svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l02-compile" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="172" height="58" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="96.0" y="45.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">You write GLSL</text>
+  <text x="96.0" y="61.3" text-anchor="middle" font-size="12" fill="#2D3748">text, .frag / .vert</text>
+  <line x1="183" y1="49" x2="196" y2="49" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-compile)"/>
+  <rect x="198" y="20" width="172" height="58" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="284.0" y="45.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">A compiler makes SPIR-V</text>
+  <text x="284.0" y="61.3" text-anchor="middle" font-size="12" fill="#652B19">portable binary</text>
+  <line x1="371" y1="49" x2="384" y2="49" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-compile)"/>
+  <rect x="386" y="20" width="172" height="58" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="472.0" y="45.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">The driver compiles it</text>
+  <text x="472.0" y="61.3" text-anchor="middle" font-size="12" fill="#652B19">for this GPU</text>
+  <line x1="559" y1="49" x2="572" y2="49" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l02-compile)"/>
+  <rect x="574" y="20" width="172" height="58" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="660.0" y="45.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">The GPU runs it</text>
+  <text x="660.0" y="61.3" text-anchor="middle" font-size="12" fill="#1A365D">for every pixel</text>
+  <text x="96" y="100" text-anchor="middle" font-size="12" fill="#4A5568">once</text>
+  <text x="284" y="100" text-anchor="middle" font-size="12" fill="#4A5568">when built or loaded</text>
+  <text x="472" y="100" text-anchor="middle" font-size="12" fill="#4A5568">when a pipeline is made</text>
+  <text x="660" y="100" text-anchor="middle" font-size="12" fill="#4A5568">every frame</text>
+  <text x="380" y="136" text-anchor="middle" font-size="13" fill="#2D3748">The driver step is the expensive one: a pipeline cache keeps its work for next time.</text>
+</svg></div>
+<p>SPIR-V is the binary form a shader is compiled to for Vulkan, the same for every GPU (Lesson 17 reads it word by
+word). The course's shader runner, <code>shadertool</code> (Step 7), makes it each time it loads your shader; from Lesson 21 your
+engine can too.</p>
+<p>The driver is the graphics card maker's software, which nearly every Vulkan call ends up in (Lesson 01, Step 2). A
+pipeline is the Vulkan object that holds a draw's shaders and settings; Lesson 21 builds one. You will work in the
+first box.</p>
+<details><summary>Deeper: why the driver&#x27;s step matters</summary><p>It is why a game can stutter the first time it meets a new shader: the driver is compiling it, for this GPU. The
+pipeline cache in the figure is Lesson 47's.</p></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · A shader file and a spec</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · A shader file and a spec">
+<h3><span class="num">Step 7</span>A shader file and a spec</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>shadertool</code> draws a 256 by 256 picture with your shader and checks it. What it checks is written in a <dfn id="term-spec" data-forms="specs" data-def="A file in shader-specs/ that renders your shader and checks the picture and the compiled code.">spec</dfn>:
+a file that says how to render your shader, which pixels to read back, and what the compiled code must or must not
+contain. Your shader goes in a file of your own; <code>yours.frag</code> in the course folder is fine.</p>
+<p><strong>The requirement:</strong> fill every pixel with the orange rgb(255, 128, 0), with no branch in the shader. The three
+numbers are red, green and blue, each given as a byte, from 0 to 255. A constant colour needs no decision, and the
+no-branch check shows, from your first shader on, that the compiled code records exactly what you wrote.</p>
+<p>Run the check from the course folder:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson02.spec
+</code></pre>
+<p><code>--verbose</code> lists the passing checks too; the outputs on this page are run that way.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Declare the output and write a colour</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Declare the output and write a colour">
+<h3><span class="num">Step 8</span>Declare the output and write a colour</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<p>Start with a colour you can recognise, to prove the shader runs and its output arrives: Step 2's red.</p>
+<p class="part-of-step">What you write</p><ol>
+<li>In <code>yours.frag</code>, write Step 2's shader: <code>#version 450</code> on the first line, then the output, then <code>main</code>.</li>
+<li>Run the check, and look at the picture.</li>
+</ol>
+<p class="part-of-step">Why it is written that way</p><table class="why"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>red first</strong></td><td style="padding:4px 8px">if this picture is not red, the problem is not the colour.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>alpha 1.0</strong></td><td style="padding:4px 8px">alpha changes what you see only when blending is on: then the new colour is mixed with what the picture already holds (Lesson 21 sets blending up). <code>shadertool</code> draws with blending off, so alpha is stored and changes nothing else.</td></tr></table>
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/02-step-8.png" width="256" height="256" alt="What the shader draws after step 8"></figure><p><strong>1 of 4 passing.</strong></p><pre><code>Lesson 02 · What a shader actually is
+
+<span class="failed">  FAILED   The screen is filled with the requested orange</span>
+           pixel (128, 128) is rgb(255, 0, 0), expected rgb(255, 128, 0)
+           within 4
+
+<span class="failed">  FAILED   Every pixel gets the same colour, including the corners</span>
+           pixel (4, 4) is rgb(255, 0, 0), expected rgb(255, 128, 0) within 4
+
+<span class="failed">  FAILED   Overall brightness matches a flat fill</span>
+           mean brightness is 0.333, expected between 0.450 and 0.550
+
+<span class="ok">  ok       The shader contains no branch</span>
+
+  1 of 4 passing.</code></pre><p>The picture is red, so the shader runs for every pixel and its output arrives. The one passing check, "no branch", looks at the compiled code, not the picture.</p></div>
+<details><summary>Compare with mine</summary><p class="code-file"><code>yours.frag</code></p><pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(1.0, 0.0, 0.0, 1.0);
+}</code></pre></details>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Orange, the obvious way</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Orange, the obvious way">
+<h3><span class="num">Step 9</span>Orange, the obvious way</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>The colour you were given is rgb(255, 128, 0). The obvious line uses those numbers as they are. Before you run it,
+predict what colour you will see.</p>
+<p class="part-of-step">What you write</p><ol>
+<li>Change the colour to <code>vec4(255.0, 128.0, 0.0, 1.0)</code>.</li>
+<li>Run the check and look at the picture.</li>
+</ol>
+<p class="part-of-step">Why it is written that way</p><table class="why"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>what happens</strong></td><td style="padding:4px 8px">the picture stores each channel in 8 bits, as 0 to 1. A float stored there is clamped first: above 1 becomes 1, below 0 becomes 0. So 255.0 and 128.0 both become 1.0: red 1, green 1, blue 0, which is yellow.</td></tr></table>
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/02-step-9.png" width="256" height="256" alt="What the shader draws after step 9"></figure><p><strong>1 of 4 passing.</strong></p><pre><code>Lesson 02 · What a shader actually is
+
+<span class="failed">  FAILED   The screen is filled with the requested orange</span>
+           pixel (128, 128) is rgb(255, 255, 0), expected rgb(255, 128, 0)
+           within 4
+
+<span class="failed">  FAILED   Every pixel gets the same colour, including the corners</span>
+           pixel (4, 4) is rgb(255, 255, 0), expected rgb(255, 128, 0) within
+           4
+
+<span class="failed">  FAILED   Overall brightness matches a flat fill</span>
+           mean brightness is 0.667, expected between 0.450 and 0.550
+
+<span class="ok">  ok       The shader contains no branch</span>
+
+  1 of 4 passing.</code></pre><p>Yellow, and the checks say exactly that: the pixel is rgb(255, 255, 0), not rgb(255, 128, 0).</p></div>
+<details><summary>Compare with mine</summary><p class="code-file"><code>yours.frag</code></p><pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(255.0, 128.0, 0.0, 1.0);
+}</code></pre><p>This is the wrong version, on purpose.</p></details>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Bytes to the range the picture stores</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Bytes to the range the picture stores">
+<h3><span class="num">Step 10</span>Bytes to the range the picture stores</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<p>Each byte becomes its value divided by 255: 128 of 255 is 0.502.</p>
+<p class="part-of-step">What you write</p><ol>
+<li>Divide the colour by 255: <code>out_color = vec4(255.0, 128.0, 0.0, 255.0) / 255.0;</code>.</li>
+</ol>
+<p class="part-of-step">Why it is written that way</p><table class="why"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>dividing the whole vector</strong></td><td style="padding:4px 8px">dividing a <code>vec4</code> by a number divides each of its four components, so one division does all four (alpha becomes 255 / 255 = 1.0), and the numbers you were given stay visible.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>255.0</code> with the <code>.0</code></strong></td><td style="padding:4px 8px">it says these are floats. A plain <code>255</code> would also work here: it divides a float <code>vec4</code>, so GLSL turns it into a float first. The <code>.0</code> keeps the type in plain sight, because an <code>int</code> divided by an <code>int</code> is not a float (the box below).</td></tr></table>
+<details><summary>Need a reminder? Integer division</summary><p>In C++, as in GLSL, an <code>int</code> divided by an <code>int</code> is an <code>int</code>: the fraction is thrown away, so <code>7 / 2</code> is 3 and
+<code>128 / 255</code> is 0. Make either side a float and the division keeps its fraction: <code>128.0 / 255</code> is 0.50196.</p></details>
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/02-step-10.png" width="256" height="256" alt="What the shader draws after step 10"></figure><p><strong>4 of 4 passing.</strong></p><pre><code>Lesson 02 · What a shader actually is
+
+<span class="ok">  ok       The screen is filled with the requested orange</span>
+<span class="ok">  ok       Every pixel gets the same colour, including the corners</span>
+<span class="ok">  ok       Overall brightness matches a flat fill</span>
+<span class="ok">  ok       The shader contains no branch</span>
+
+  4 of 4 passing.</code></pre><p>All four pass. The mean-brightness check expects about 0.501: (255 + 128 + 0) / 3 = 127.7, out of 255.</p></div>
+<details><summary>Compare with mine</summary><p class="code-file"><code>yours.frag</code></p><pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    out_color = vec4(255.0, 128.0, 0.0, 255.0) / 255.0;
+}</code></pre><p><code>vec4(1.0, 0.502, 0.0, 1.0)</code> is just as right: the check allows a difference of 4 in each channel.</p></details>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the checks</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the checks">
+<h3><span class="num">Step 11</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson02.spec
+REM the passing checks too
+shadertool.bat --file yours.frag --check shader-specs/lesson02.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The screen is filled with the requested orange</td><td>Step 10</td><td>the centre pixel, (128, 128), is rgb(255, 128, 0) within 4</td></tr>
+<tr><td>Every pixel gets the same colour, including the corners</td><td>Step 10</td><td>pixel (4, 4) is the same orange: a constant needs no position</td></tr>
+<tr><td>Overall brightness matches a flat fill</td><td>Step 10</td><td>the whole picture's mean is between 0.45 and 0.55</td></tr>
+<tr><td>The shader contains no branch</td><td>Step 8</td><td>the compiled SPIR-V has no <code>OpBranchConditional</code>, the SPIR-V instruction an <code>if</code> usually compiles to</td></tr>
+</table>
+<p>The three picture checks need a GPU (the software one counts); the check on the compiled code runs anywhere.</p>
+<p><strong>Done when</strong> all four pass.</p>
+<div class="box"><span class="box-title">At work</span><p>The first test of any graphics stack (the compiler, driver and GPU that turn a shader into a picture) is this lesson's: one constant colour, read back, compared within a tolerance.
+If that fails, nothing more complicated can be trusted, and the failure is already narrow. The checks split as a real
+test suite does. The SPIR-V check tests what the GLSL compiler produced, before any driver sees it, so its failure is
+about the shader. A pixel check can fail anywhere between your shader and the picture, the driver's own compiler
+included: that is why the shader in it is one so simple that it is unlikely to be the cause.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · A fade to orange, with no lines given</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-your-turn">Your turn</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · A fade to orange, with no lines given">
+<h3><span class="num">Step 12</span>A fade to orange, with no lines given</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Everything this needs is in Steps 3 and 10: the pixel's position, and a colour given in bytes. The checks tell you
+what is wrong; a hint and then the answer are held below.</p>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Fade from black to orange, left to right.</strong> The left edge of the picture is black; the right edge is Step 7's
+orange, rgb(255, 128, 0). Every pixel between gets that orange in proportion to how far across the picture it is:
+halfway across, half of each channel, rgb(128, 64, 0); a quarter of the way, rgb(64, 32, 0). Every row is the same.
+No branch. The check picture is 256 pixels wide, so here a fixed width of 256 is right.</p><figure class="render"><img src="images/02-fade.png" width="256" height="256" alt="What the checks expect, as the answer draws it on the course&#x27;s GPU: black at the left, the orange at the right, every row the same."><figcaption>What the checks expect, as the answer draws it on the course's GPU: black at the left, the orange at the right, every row the same.</figcaption></figure><p>Start a new file with Step 2's first two lines, the version and the output, and run:</p>
+<pre><code>shadertool.bat --file fade.frag --check shader-specs/lesson02-fade.spec --verbose
+</code></pre>
+<p><strong>Done when</strong> all 8 checks pass, and your alpha is 1. No check reads alpha, so that part is yours: in the line that
+writes <code>out_color</code>, is the fourth number inside what you scale?</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Two questions, then one more. How far across is this pixel, as a number from 0 at the left edge to 1 at the right?
+Step 3 worked it out for a picture 800 wide. What is the orange, in the 0 to 1 the picture stores? Step 10 worked it
+out. Then: a pixel halfway across must get half the orange. What do you do to the orange to get that, and which of the
+four numbers in <code>out_color</code> must be left out of it?</p></div><div class="frg-full"><p>Turn the position into "how far across", turn the bytes into 0 to 1, and scale the colour by the first. Alpha is put
+in after the scaling, so it stays 1:</p>
+<pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    float t = gl_FragCoord.x / 256.0;                  // how far across: 0 at the left edge, nearly 1 at the right
+    vec3 orange = vec3(255.0, 128.0, 0.0) / 255.0;     // the bytes, in the 0 to 1 the picture stores (Step 10)
+    out_color = vec4(orange * t, 1.0);                 // the orange, scaled by how far across; alpha stays 1
+}
+</code></pre>
+<p>Why it is right at the pixels the checks read: the last column's centre is at 255.5 (Step 3: positions are measured to
+the pixel's centre), so <code>t</code> there is 0.998, and the stored colour is rgb(255, 128, 0). Halfway across, at column 128,
+<code>t</code> is 0.502 and the colour is rgb(128, 64, 0). In this picture a pixel's red is its column number, and its green half
+of that, rounded (measured: column 64 is rgb(64, 32, 0)). A multiply and a divide, and nothing to decide: no branch.</p>
+<p>Measured with the checks (the maintainer's <code>turn/variants.py</code> and <code>turn/variants.out</code>, not in your copy), each mistake
+made in this answer alone:</p>
+<ul>
+<li><strong>the bytes as they are</strong>, <code>vec3(255.0, 128.0, 0.0)</code> with no division: 2 of 8 pass. Every column but the first two
+  is yellow, rgb(255, 255, 0), because 128 times anything over a 128th is above 1, and the picture clamps it (Step 9).
+  Even the first column is rgb(127, 64, 0).</li>
+<li><strong>Step 3's 800 for the width</strong>: 3 of 8. The right edge reaches only rgb(81, 41, 0).</li>
+<li><strong>too small a width</strong>, 128: 4 of 8. The fade is already the full orange halfway across, rgb(255, 129, 0), and
+  yellow at the right edge, because the scale passes 1 and every channel is clamped. Red still climbs steadily, so
+  that check passes.</li>
+<li><strong>128 / 255 worked out in integers</strong>, as in <code>vec3(1.0, 128 / 255, 0.0)</code>: 4 of 8. Green is 0 everywhere, so the
+  picture fades to red: an <code>int</code> divided by an <code>int</code> stays an <code>int</code> (Step 10's reminder box).</li>
+<li><strong>down, not across</strong>, <code>gl_FragCoord.y</code>: 3 of 8. Column 64 is rgb(32, 16, 0) near the top and rgb(224, 112, 0) near
+  the bottom, so the top no longer matches the bottom.</li>
+<li><strong>not scaled at all</strong>: 3 of 8. That is Step 10's flat orange again, orange at the left edge too.</li>
+<li><strong>an <code>if</code> that keeps <code>t</code> at most 1</strong>: 7 of 8; only the branch check fails. The <code>if</code> is not needed: <code>t</code> never passes
+  1 here (0.998 at the last column), and the picture clamps every channel when it stores it anyway.</li>
+<li><strong>alpha faded too</strong>, the whole <code>vec4</code> multiplied by <code>t</code>: passes all 8, because none of these checks reads alpha. The
+  PNG it writes stores that alpha (measured: 0 in the first column, 128 halfway), and an image viewer that shows
+  transparency draws the left of it see-through. Its red, green and blue are the answer's, because with blending off
+  alpha changes nothing else (Step 8).</li>
+<li><strong>divided by 255, not 256</strong>: passes all 8. Each pixel changes by at most one level (halfway is rgb(128, 65, 0)
+  instead of rgb(128, 64, 0)). It is still the wrong number: <code>x / 255</code> puts the last column's centre past 1
+  (255.5 / 255 = 1.002), and the picture clamps it; 256 is the width this fade measures across. (Lesson 04, Step 6
+  shows a mapping that is exact at both ends.)</li>
+<li><strong>not a mistake</strong>: <code>vec3(255, 128, 0) / 255</code>, with no <code>.0</code> at all, passes all 8. The <code>vec3</code> constructor makes floats
+  from the <code>int</code>s, so the division is a float one; Step 10 says why the <code>.0</code> is still worth writing.</li>
+</ul></div></details></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why SPIR-V, and not the driver&#x27;s code directly</summary><p>The driver's instructions depend on the GPU: Nvidia's are different from AMD's, which are different from Intel's, and
+they change between generations of one vendor. SPIR-V is the form every Vulkan driver accepts, so an application ships
+SPIR-V once and each machine's driver translates it for its own GPU.</p></details>
+<details><summary>What blending does with alpha</summary><p>Alpha says how much of the new colour and how much of the old one go into Step 8's mix.
+<code>vec4(0.5, 0.5, 0.5, 0.5)</code> is a medium grey that is half transparent if blending is on, and plain medium grey if it is
+not.</p></details>
+<details><summary>Why the vertex shader runs fewer times than the fragment shader</summary><p>A triangle has three corners, so its vertex shader runs three times. Its fragment shader runs once for every pixel the
+triangle covers, which can be anything from none to millions. That is why the cost of a fragment shader usually
+matters far more than the cost of a vertex shader: it is paid per pixel. Lesson 03 is about the vertex shader and the
+values that travel from one to the other.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="03-glsl-fluency.html">Lesson 03</a> writes the vertex shader, and the values that travel from it to the fragment shader.</li>
+<li><a href="12-simt-execution.html">Lesson 12</a> is about the lockstep from Step 5: how pixels end up in groups, and what divergence costs.</li>
+<li><a href="17-spirv-reflection.html">Lesson 17</a> reads the SPIR-V from Step 6, and <a href="20-reading-shader-assembly.html">Lesson 20</a> reads what the driver made of it.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="01-unique-handle.html"><span class="arrow">←</span> 01. Engine: UniqueHandle — owning a Vulkan handle</a>
+<a href="03-glsl-fluency.html" class="next">03. GLSL fluency <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

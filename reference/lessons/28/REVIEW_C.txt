@@ -1,0 +1,92 @@
+REVIEW_C of Lesson 28 "Samplers and filtering" (independent reviewer, 11 November 2026)
+
+SUMMARY: Shape in place; runs reproduce (13 of 13; variants.out and questions.out identical); every worked number is
+right. Open: the one passing mistake (sizes swapped) is caught by a second spec with a 6 by 4 texture and one pixel,
+measured, with no number on the page changed; Step 3's figure prints five of the answer's lines as code; Step 11
+redefines u, so the page uses one letter for two numbers; three questions are answered above them; renders/ ships the
+answer.
+
+WHAT I RAN (FRG_NO_RECORD=1, nice -n 10; scratch /tmp/work-0/rvC/w28/)
+- Build: lesson.py ... --out /tmp/work-0/rvC/28.html -> "wrote"; identical to the course's 28-samplers-and-filtering.html.
+- Answer: --file shaders/step-13.frag --check shader-specs/lesson28.spec --verbose -> "13 of 13 passing."
+- turn/variants.py -> /tmp/work-0/rvC/28-variants.out: identical to turn/variants.out (cmp). turn/questions.py:
+  identical to questions.out.
+- Every mistake on texels-6x4.png (6 by 4, texel (i, j) = rgb(16 + 32 i, 16 + 32 j, 96)), 256 by 256, against the GPU's
+  own linear filter (texture(), --filter linear --address clamp clamp): answer max difference 0 at every pixel;
+  "size.x and size.y swapped" differs by more than 1 at 65007 pixels (max 176); hard-coded 8 at 65247.
+- Proposed spec /tmp/work-0/rvC/w28/lesson28-6x4.spec run on all 14 shaders: answer "1 of 1 passing"; swapped sizes
+  0 of 1; hard-coded 8 0 of 1 (full list in finding 1).
+- check_api_names 0 flagged; check_prose 0 faults; Playwright 390/1280, every details opened: no sideways scroll
+  (390/390); figures looked at rendered (Step 2 centres, Step 3 four).
+- 28-bilinear.png against the answer's check image: bbox None.
+
+FINDINGS
+
+1. G · Step 13, Step 14, the spec · "The two sizes swapped" passes all thirteen; the notes leave it because a
+   non-square texture "would change every expected colour and the whole page's numbers". A second spec changes none of
+   them. Proposed shader-specs/lesson28-6x4.spec (with shader-specs/texels-6x4.png, the same file finding 1a of
+   Lesson 27's review proposes, so one new texture serves both):
+
+     lesson T28 Samplers and filtering, a texture 6 by 4
+     render size 256 256 time 0.0 geometry quad texture texels-6x4.png filter nearest nomips address clamp clamp
+
+     pixel 100 100 rgb 75 50 96 tol 1
+     title On a texture 6 by 4, the blend across uses the width and the blend down the height
+     why u = 100.5 / 256 x 6 - 0.5 = 1.8555 and v = 100.5 / 256 x 4 - 0.5 = 1.0703: red 16 + 32 x 1.8555 = 75.4 and
+         green 16 + 32 x 1.0703 = 50.3. With the two sizes swapped the channels swap too, rgb(50, 75, 96); a
+         hard-coded 8 gives rgb(101, 101, 96).
+     hint size.x for u and the clamp of the columns, size.y for v and the clamp of the rows, both from textureSize(u_tex, 0).
+
+   Measured at (100, 100): GPU linear (75, 50, 96), answer (75, 50, 96), swapped (50, 75, 96), hard-coded 8
+   (101, 101, 96). Neither 75.4 nor 50.3 is near a half, so rounding cannot move it. All variants against it: answer
+   1/1; no half 0/1; int() 1/1; first/second unclamped 1/1; clamped to size 1/1; mix down with x 0/1; other axis 0/1;
+   TR/BL swapped 0/1; weights reversed 0/1; one texel 0/1; texture() 0/1; hard-coded 8 0/1; sizes swapped 0/1.
+   Fix: add the texture and spec; the practice and Step 14 then say "both specs", the gap sentence in "Done when"
+   goes, the answer's last paragraph becomes a measured failure, and the route figure and @tests gain the one check.
+
+2. E · Step 3's figure "four" (diagrams.py four()) · The box holds "base = floor(p), f = p - base; i1 = i0 + 1, j1 =
+   j0 + 1" and "top = mix(i0j0, i1j0, fx), bottom = mix(i0j1, i1j1, fx), then mix(top, bottom, fy)": GLSL calls with
+   GLSL's argument order, matching the answer's third and fourth statements and its last three (five of its thirteen), in a
+   background step, outside any held part. The brief: "No code in figure boxes, and no answer code in background
+   steps." It also ends "fx is f.x in the code and α in the specification": "the code" is no longer on the page (it is
+   only behind the answer), and Step 11 calls the weights α and β, so the figure's fx and fy are a third pair of names.
+   Fix: words, in Step 11's names: "blend the two upper centres by α, the two lower by α, then those two results by
+   β" and "i0 the floor of the position, α how far past it"; drop the "f.x in the code" line; the four weight lines
+   (0.28, 0.12, 0.42, 0.18) are maths and can stay, written with α and β.
+
+3. E · Step 11 against Steps 2 and 4 · Step 2 defines u as "the coordinate times the size" and quotes the
+   specification's "i0 = floor(u - shift)"; Step 4 writes "p = u - 0.5". Step 11 redefines "u = s × w − 0.5" and
+   "i0 = floor(u)", and its table says u is "−0.5 at the left edge". Questions 1, 4, 5 and 6 then use the shifted u.
+   One letter names two numbers half a texel apart, on the one page whose subject is that half texel.
+   Fix: in Step 11, keep Step 4's letter: "p = s × w − 0.5, q = t × h − 0.5" (or keep u = s × w and write
+   i0 = floor(u − 0.5), α = frac(u − 0.5)), and change the questions' worked answers to match.
+
+4. E · Step 12, Questions 2, 4 and 6 · Answered on the page above them (brief: "A question must not be answered on the
+   page above it"). Question 6 (red at (48, 100) without the half, 64.5, tolerance 0.6): Step 6's terminal (make.out
+   11-13) prints "no shift ... 64" at x = 48, and 64 is accepted. Question 2 (exact red at (100, 100), 100.5): Step 5
+   states "more than half a texel from the edges (pixels 16 to 239), the exact red at pixel x is x + 0.5". Question 4
+   (red at (5, 100), 16): Step 1 says linear is flat for the first 16 pixels, and its terminal prints 16 at x 0, 8 and
+   15 of the same row of the same picture.
+   Fix: ask at a row or column the earlier steps do not describe, or for an intermediate number (Question 4: i0 before
+   the clamp, -1; Question 6: α without the half at (48, 100), 0.515625; Question 2: the red at a pixel where green
+   and red differ, e.g. green at (100, 40)), and re-check each tolerance against the usual wrong answers.
+
+5. E · renders/ (shipped as lessons/renders/28/) · measure28.py holds the whole filter by hand (BYHAND, lines 39-52:
+   the answer's clamps and three mixes). No renders/.noship.
+   Fix: renders/.noship with measure28.py and make.sh; ship_lessons.py 28.
+
+6. E · Writer's notes, "Gap" · "would change every expected colour and the whole page's numbers" is disproved by
+   finding 1 (a second spec, no page number changes). The note on Step 3's figure ("Left as it was; say if it should
+   become words") is answered by finding 2: yes.
+
+7. S · Before you start, line 21 · "Then you write linear filtering by hand, with no lines given, and the thirteen
+   checks in ... passing." reads as if the checks were written by hand too. "Then you write linear filtering by hand,
+   with no lines given, until the thirteen checks in ... pass."
+
+Checked and found right (no finding): Questions 1 to 6 worked arithmetic (3.140625, 2.640625, 0.640625; 100.5, 116.5,
+91.5, 112, 80; 6.078125, 210.5, 232.5, red 40.5; -0.328125, 0.671875, 10.75, 5.5, 89.5; 7.328125, 161.25; 64.5 and
+48.5) and every tolerance against the notes' wrong answers; every colour and count in the answer's mistake list
+against variants.out ((117, 117, 96), red 5, 11, 161, green 233, (18, 233, 96), (92, 92, 96), (80, 80, 96), 12 of 13
+for the hard-coded 8, 700 pixels by 1); "14,239 of 65,536, by at most 1"; that swapping top-right with bottom-left is
+algebraically the same as swapping the weights; the @tests rows against the spec; "(Lesson 27, Step 10)" and
+"(Lesson 27, Step 6)" still land; the counts ("thirteen", nine pixels, four SPIR-V checks).

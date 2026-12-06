@@ -1,0 +1,879 @@
+lesson: 11
+title: The memory allocator
+emoji: 🧮
+kind: Engine
+time: about three hours, in two sittings: the warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps 12 to 16 (the allocator; its tests from Step 13 on need a GPU). Step 11 is a good place to stop.
+
+# Warm-up
+
+One fixit from Lesson 09, about ten minutes. It is a colleague's lighting shader: before you open a hint, say which
+way each of its three directions points.
+
+@fixit 09a
+
+# Before you start
+
+@outcome
+The framework's memory allocator: a few large blocks of GPU memory, each carved into ranges for buffers and images, with
+the bookkeeping that makes that safe kept in its own class, `FreeList`, tested without a GPU. Every buffer and image
+from Lesson 15 on gets its memory here.
+
+**Time:** about three hours, in two sittings: the warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps
+12 to 16 (the allocator; its tests from Step 13 on need a GPU). Step 11 is a good place to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · One allocation per resource does not scale {background}
+
+A buffer or an image in Vulkan has no memory of its own. You create it, ask what memory it needs
+(`vkGetBufferMemoryRequirements`: how many bytes, at what alignment, from which memory types), allocate memory with
+`vkAllocateMemory`, and bind the two. The obvious program does that once per resource, and it is wrong twice over:
+
+- **There may be a limit.** The specification promises only 4096 allocations alive at once
+  (`maxMemoryAllocationCount`, whose required minimum is 4096). Allocating past the device's limit breaks a rule of the
+  specification (`VUID-vkAllocateMemory-maxMemoryAllocationCount-04101`). The validation layer checks it (read in
+  layer 1.4.357's source; not run here, for the reason below): with a messenger that returns `VK_TRUE`, as the
+  tests' does, the layer stops the call; with one that returns `VK_FALSE`, as FRG's own does, the call reaches the
+  driver, and what the driver does then is undefined, because `vkAllocateMemory` has no error code that means "too many". The course's
+  machine reports 4,294,967,295, effectively no limit, so a program that allocates once per buffer runs perfectly there
+  and breaks the rule on a GPU that reports the minimum, at its 4097th live allocation.
+- **It is slow.** Measured on the course's machine, `vkAllocateMemory` of 4 KiB took between 0.95 and 2.52 µs a call,
+  depending on the run; a take or a give on a free list of about 16 ranges, below, took 22.4 to 47.6 ns, depending on
+  whether the first range fits: roughly 20 to 110 times less. (Wall-clock times, measured on 23 November 2026 with
+  nothing else running on the machine, in `renders/make.out`; times like these vary from run to run.) That machine's GPU is a software one, lavapipe; a hardware driver's allocation usually involves the operating
+  system, which was not measured here.
+
+So the framework asks Vulkan for a few large {{memory blocks|memory-block|memory block,memory blocks|One large vkAllocateMemory that the allocator carves into ranges for many buffers and images.}}, 64 MiB each by default, and hands out ranges of them:
+
+@figure block
+
+An `Allocation` is a plain value: the block's memory, an offset in it, a size, and, if the block is mapped, a pointer
+to the range. It owns nothing; Lesson 15's `Buffer` owns its allocation and gives it back when it is destroyed.
+
+## Step 2 · The free list {background}
+
+All the interesting mistakes are in the bookkeeping: which bytes of a block are free. That is a class of its own,
+`FreeList`, with no Vulkan in it, so its tests need no GPU and run in a moment, with sizes chosen to provoke the
+mistakes rather than sizes a real GPU would give.
+
+A {{free list|free-list|free list,free lists|The record of which ranges of a block are free; here a vector of offset and size, sorted by offset.}}, the class `FreeList` here, is a `std::vector` of free ranges, `{offset, size}`, kept sorted by offset. It starts as one range, the
+whole block. `Take(size, alignment)` finds a range with room and returns where the allocation starts; `Give(offset,
+size)` puts a range back. Two rules make it correct, and the next two steps are one each.
+
+## Step 3 · Aligning eats bytes {background}
+
+Vulkan says where a resource may start: its {{alignment|alignment|alignment,alignments|The number an offset must be a multiple of; for memory, VkMemoryRequirements::alignment, a power of two.}}, `VkMemoryRequirements::alignment`, a power of two. A 1000-byte storage buffer
+on the course's machine must start at a multiple of 64. Rounding a free range's start up to the alignment skips bytes,
+and those bytes count against the range. The tests' own example:
+
+@figure align
+
+So `Take` aligns first, then asks whether the request fits from the aligned start. The bytes skipped stay free, as a
+range of their own; nothing is lost. On the course's machine: a 3-byte allocation at offset 0, then that 1000-byte
+buffer lands at 64, and the allocator counts 1003 bytes in use, not 1064. The 61 bytes between them are still free.
+(Measured against the reference framework: `renders/layout.out`, which also shows the 64.)
+
+## Step 4 · Merging, or fragmentation {background}
+
+Give back three neighbouring ranges, and the free list should hold one range, not three:
+
+@figure merge
+
+Without merging, a block used and freed for hours ends up in thousands of small ranges. It can be nearly empty and still
+unable to serve a large request: plenty of memory free, and none of it in one piece. That is {{fragmentation|fragmentation|fragmentation,fragmented|Free memory split into many small ranges, so a large request fails though the total free would hold it.}}, and it
+looks like an out-of-memory error on a machine with free memory. It is also why the free list reports two numbers,
+`TotalFree` and `LargestFree`: the gap between them is the fragmentation.
+
+Merging is by touching, not by being free: two free ranges with a live allocation between them must stay apart, or the
+next `Take` hands out memory that is still in use.
+
+## Step 5 · Which memory, and mapping it once {background}
+
+A GPU offers several memory types (Lesson 10, Step 33), and a caller says what it wants with a `MemoryUsage`. Each usage
+is a list of property sets, best first; the allocator asks `FindMemoryType` (Lesson 10) for each in turn, and takes the
+first type found:
+
+| `MemoryUsage` | Tried, in order | For |
+|---|---|---|
+| `DeviceLocal` | device-local; then any type at all | what only the GPU reads: vertex buffers, textures |
+| `HostVisible` | host-visible and coherent | what the CPU writes for the GPU: staging, uniforms |
+| `HostCached` | host-visible, cached and coherent; host-visible and cached; host-visible and coherent | what the CPU reads back |
+
+{{Host-visible|host-visible|host-visible,host visible|Memory the CPU can map: give it a CPU address and read or write it through a pointer.}} memory can be mapped: given a CPU address. {{Coherent|host-coherent|host-coherent,coherent memory|Mapped memory whose CPU writes reach the GPU, and GPU writes the CPU, with no explicit flush or invalidate.}} means the CPU's writes reach the GPU without an
+explicit flush. *Cached* means the CPU's reads are cached, which makes reading back fast. `HostCached`'s second choice,
+cached but not coherent, has a cost: before the CPU reads, the caller must call `vkInvalidateMappedMemoryRanges` over what
+it reads, or it may see old data. The course's machine has only coherent memory, so that case was not shown here;
+Lesson 16 is about mapped memory that is not coherent.
+
+A block is all of one type, and an allocation is only carved from blocks of the type chosen for it. A host-visible block
+is mapped once, when it is made, and stays mapped for its whole life; each allocation's `mapped` pointer is the block's
+pointer plus its offset. Mapping per allocation would not even be allowed: memory already mapped must not be mapped
+again (`VUID-vkMapMemory-memory-00678`), so the second allocation in a block could not map its range. One map per block,
+kept, is both allowed and cheap.
+
+On the course's machine there is one memory type, and it is everything at once (Lesson 10, Step 33). So a device-local
+allocation there lands in the same block as a host-visible one, and comes back mapped (`renders/layout.out`). Code that assumes "device-local
+means not mapped" is wrong on such a GPU.
+
+## Step 6 · What vkAllocateMemory is told {background}
+
+Each block is one `vkAllocateMemory`, and what it is told is set once, in `AllocatorDesc`: the block size, the
+allocate flags, and structures of yours. One flag matters later: Lesson 75 teaches device addresses, where a shader
+reaches a buffer by its GPU address (and from Lesson 114, acceleration-structure builds find their inputs the same
+way). A buffer can only have one if its memory was allocated with `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT`. That flag
+goes in a `VkMemoryAllocateFlagsInfo`, chained onto the allocate info:
+
+@figure chain
+
+`MakeMemoryAllocateInfo` builds that chain for one block. It takes the flags structure as an argument, storage the
+caller owns, rather than keeping it inside what it returns:
+
+@figure dangling
+
+## Step 7 · Owning raw memory {background}
+
+The blocks are raw `VkDeviceMemory`: nothing frees them but the allocator. So it cannot have a defaulted destructor or
+defaulted moves.
+
+- **The destructor** unmaps and frees every block still alive. A block never freed is reported by the validation layer
+  when the device is destroyed (`VUID-vkDestroyDevice-device-05137`, measured on the course's machine with layer
+  1.4.357: in a small program, `renders/leak.cpp`, whose messenger returns `VK_FALSE` and only prints, in `renders/layer.out`; and in
+  the tests, `renders/mutations.vuids.out`, where the tests' messenger counts the report and the test fails), and on a
+  real GPU it is memory the program never gets back.
+- **The moves** take the blocks and leave the source with none, and with a null device, so its destructor frees
+  nothing. A defaulted move constructor would happen to work, because a moved `std::vector` is left empty (libstdc++
+  does that, and the tests pass), but nothing in the code would say that the source owns nothing. A defaulted move
+  assignment is wrong: it destroys the target's old `Block`s without `vkFreeMemory`, and the validation layer reports
+  the leak when the device goes (`VUID-vkDestroyDevice-device-05137`; the test of assignment fails on code written that
+  way, and the layer names that VUID to the tests' messenger: measured, `renders/mutations.vuids.out`). A moved-from allocator holds nothing: it can be destroyed, assigned to, or asked for its `Stats` (the move test
+  does that), but allocating from it would use its null device.
+- **Move assignment** must also free the blocks the target already holds. The tidy way is to move the target into a
+  temporary first: that temporary's destructor frees the old blocks when it goes.
+- **Slots stay.** Every allocation names its block by index. `TrimEmptyBlocks` frees blocks with nothing live in them,
+  but leaves each one's place in the list, empty, because erasing one would change the index of every block after it.
+  The trim test frees an allocation whose block came after the trimmed one, and counts what is still live.
+
+The allocator is not thread-safe: two threads allocating at once would both edit the same free list. The header says
+so; a program that allocates from several threads wraps it in a lock.
+
+# Part 2 · Where the code goes
+
+## Step 8 · One file {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/GpuMemory/MemoryAllocator.cpp` (new) | the free list, the allocate info, the builder, the allocator | 9 to 15 |
+
+`MemoryAllocator.hpp` holds the declarations, and the private `Block` each allocator keeps: its memory, size, memory
+type, mapped pointer, how many allocations are live in it, and its `FreeList`, called `ranges`. The header also declares
+five functions and one `Block` field that are Lesson 16's, each marked so in its comment: `MappedAlignment`,
+`MakeMappedRange`, `IsCoherent`, `Flush`, `Invalidate` and the field `properties`. Leave them for that lesson.
+
+Run `TestEngine.bat 11` (Linux: `./TestEngine.sh 11`) before writing anything. Every test waits, each for the first
+function it needs (this is the Linux run; on Windows the type in brackets may read `unsigned __int64`, not checked
+here):
+
+@terminal sim/step-0.txt 3-6
+
+@terminal sim/step-0.txt 52-55
+
+Eleven of the 23 tests run on your GPU, on real memory, and six of those also fail on any validation-layer error
+reported during them. Without a Vulkan device the eleven are reported as skipped, never as passed.
+
+# Part 3 · Build it
+
+## Step 9 · The free list: a whole block, and three counts {quick} `explicit FreeList(VkDeviceSize blockSize);   VkDeviceSize LargestFree() const noexcept;   VkDeviceSize TotalFree() const noexcept;   size_t RangeCount() const noexcept;`
+
+@job
+`FreeList` is the bookkeeping of one block: which byte ranges of it are free. This step writes its constructor and its
+three counts. The constructor takes the block's size and starts with every byte free. `LargestFree` is the size of the
+largest free range, `TotalFree` the sum of them all, and `RangeCount` how many there are. They go in
+`frg/src/GpuMemory/MemoryAllocator.cpp`, which is new; `MemoryAllocator.hpp` declares the class and its two members,
+`blockSize_` and the vector `ranges_` of `{offset, size}`. No Vulkan, and nothing can fail.
+
+@idea
+1. **One range, the whole block.** Before anything is taken, every byte is free, and all in one piece: the list
+   starts as one range, from offset 0, as long as the block (Step 2).
+2. **Nothing free is no range at all.** A range of size 0 is not free memory. So a block of 0 bytes starts with no
+   range, and Step 10 erases a range that is used up rather than leaving it at size 0. Every count below then has an
+   honest answer for "nothing free": 0 bytes, 0 ranges.
+3. **Three counts, three loops.** The largest size, the sum of the sizes, and how many ranges there are. Nothing to
+   decide, and nothing can fail; with no ranges, both sizes are 0.
+4. **Why two sizes.** Step 4: the total and the largest together tell a block whose free memory is in one piece from
+   one whose free memory is in shreds. 4 MiB free in one range and 4 MiB free in four thousand are different
+   situations, and only the two numbers together say which.
+
+@plan
+1. Start `MemoryAllocator.cpp` as [Lesson 05, Step 7](lesson:5#step-7) showed: `"Pch.hpp"` first, then its own
+   header, and, as the file grows, the headers of the other names it uses. Above the namespace, using lines for
+   `FRG::Core` and `FRG::Devices` (the log, `Result` and the device live there); the definitions inside
+   `FRG::GpuMemory`.
+2. The constructor: store the block size in `blockSize_`, in the initialiser list. In its body, if the size is above
+   `0`, append one range to `ranges_`: offset `0`, the block's size.
+3. `LargestFree()`: start from `0`; for each range keep the larger of that and the range's size; return it.
+4. `TotalFree()`: start from `0` and add every range's size.
+5. `RangeCount()`: the number of ranges in `ranges_`.
+
+@rules
+one range, `{0, blockSize}`, at the start | the header: "Starts with one range covering the whole block". For a block of 1024 bytes, the fresh-list test expects `TotalFree` 1024, `LargestFree` 1024 and `RangeCount` 1.
+no range for a block of 0 bytes | "nothing free" is zero ranges, never a range of size 0. No test makes a block of 0 bytes: checked only by reading it.
+`LargestFree` and `TotalFree` of no ranges are 0 | a block that is used up has no ranges, and the test of a full block (Step 10) expects both to be 0.
+`LargestFree` is the largest range's size, `TotalFree` the sum of all of them, `RangeCount` how many | the merge test expects 1024, 1024 and 1 after three ranges are given back. The test of separate ranges expects a `RangeCount` of 2, then makes two free ranges of different sizes, the larger first (512 bytes at 0, 256 at 768, with 256 taken between them), and expects a `RangeCount` of 2, a `TotalFree` of 768 and a `LargestFree` of 512: a sum written as a largest, or a largest that is just the last range, fails it.
+
+@checks
+
+@hint
+`blockSize_` is set in the constructor's initialiser list, and the one range is pushed into `ranges_` in its body, under
+an `if`. `Range`, declared inside `FreeList`, is the struct with `offset` and `size`. `std::max` keeps the largest as you loop over the
+ranges; a running sum gives the total.
+
+@pseudo
+FreeList(blockSize):
+    blockSize_ = blockSize                    (initialiser list)
+    if blockSize > 0: append {0, blockSize} to ranges_
+
+LargestFree: the largest range.size in ranges_; 0 if there are none
+TotalFree:   the sum of every range.size
+RangeCount:  ranges_.size()
+
+@mine
+
+@seen One passes: a fresh list. Every other free-list test takes something first.
+
+## Step 10 · Taking a range {think} `std::optional<VkDeviceSize> Take(VkDeviceSize size, VkDeviceSize alignment);`
+
+@job
+`Take(size, alignment)` finds free room for `size` bytes that starts at a multiple of `alignment`, marks those bytes as
+used, and returns the offset where they start. When no range has room, it returns `std::nullopt`, the empty
+`std::optional`, and changes nothing. A `size` of 0 is never served.
+
+@idea
+1. **Nothing asked, nothing given.** A `size` of 0 is refused at once: there is nothing to hand out. (The allocator
+   above refuses 0 bytes before it gets here, Step 14, so this is the free list protecting itself.) An `alignment` of
+   0 is taken as 1: the rounding below divides by the alignment, a division by 0 crashes, and an alignment of 1 means
+   no rounding at all, which is all 0 can mean. No test asks for either.
+2. **The first range that fits.** Walk the ranges in order of offset and take the first one with room: first fit is
+   simple, and keeps allocations low in the block, leaving the large free space at the end in one piece.
+3. **Align first, then ask whether it fits.** This is the trap (Step 3). Round the range's start up to the next
+   multiple of the alignment; the bytes skipped, the padding, count against the range. Only then ask whether `size`
+   bytes fit in what is left from there.
+4. **Ask without adding.** "Does the padding plus the size fit?" written as a sum can overflow: for a huge `size`
+   the sum wraps round past the largest number and looks small. Two comparisons cannot: is the padding more than the
+   range, and is the size more than what the range has after the padding?
+5. **Cut the range in up to three pieces.** The padding before the allocation stays free; the allocation leaves the
+   list; what is left after it stays free. Some pieces can be empty, so there are four ways the range can end up, and
+   the figure has all four. The pieces keep the list sorted without sorting: the padding is the same range made
+   shorter, and the rest goes right after it.
+6. **Return at once.** The vector has just changed (a range inserted or erased): returning from inside the loop means
+   the loop never walks on over it.
+
+@figure cases
+
+@plan
+1. `Take()`: if the size is `0`, return `std::nullopt`. If the alignment is `0`, use `1` instead.
+2. For each range, by index: the start is the range's offset rounded up to the next multiple of the alignment (add
+   the alignment less one, divide by the alignment, multiply back). The padding is the start less the range's offset.
+3. If the padding is more than the range's size, or the size asked for is more than the range's size less the
+   padding, go on to the next range.
+4. Otherwise, what is left after the allocation is the range's size less the padding less the size asked for. With
+   padding: the range's size becomes the padding, and if anything is left after, insert a new range right after this
+   one, starting at the start plus the size, as long as what is left. Without padding but with something left after:
+   the range now starts at the start plus the size, and its size is what is left. With neither: erase the range.
+5. Return the start.
+6. After the last range, return `std::nullopt`: nothing fits, and nothing was changed.
+
+@rules
+align first, then check | the header: "Aligning an offset upward consumes bytes, so a free range of exactly size may still not fit". Checking the size against the range first lets a range "fit" a request it cannot hold once aligned, and hands back an offset that runs past it, into memory that is not free. The padding test leaves 290 bytes free from offset 10, asks for 64 at an alignment of 256, and expects a refusal: from 256, only 44 bytes are left. It then asks for 44 bytes at the same alignment, and expects them.
+the start is the range's offset rounded up to the next multiple of the alignment; an offset already aligned stays where it is | The alignment test takes 10 bytes, then asks for 64 at an alignment of 256, and expects an offset that is a multiple of 256.
+two comparisons: is the padding more than the range's size, and then is the size asked for more than what the range has after the padding; never the padding plus the size compared with the range | with the padding checked first, the range's size less the padding cannot wrap, so the second comparison is exact. A test asks a range that needs 15 bytes of padding for 2^64 - 9 bytes: the sum wraps round to 6. It expects a refusal, and `TotalFree` still 1023.
+the padding stays free, as the same range made shorter; what is left after the allocation is a range of its own, right after it | they are free memory: dropping the padding would lose a little at every aligned allocation, invisibly. The 200-cycle test (Step 11) aligns its second range to 256, which leaves 128 bytes of padding each time, and expects all 4096 bytes free at the end. That the rest goes right after the padding, and not elsewhere in the list, is checked only by reading it.
+a range used exactly is erased | Step 9's rule: "nothing free" is no range, never a range of size 0. The test of a full block takes all 256 bytes and expects `TotalFree` and `LargestFree` to be 0, and a refusal of even 1 byte, which a range of size 0 left behind would pass too: checked only by reading it.
+no range fits: `std::nullopt`, and nothing changed | the header: "The offset, or nothing". No room is an ordinary answer, not an error: the allocator above then tries the next block, or makes one. The test asks a block of 128 bytes for 256, expects a refusal, and `TotalFree` still 128.
+
+@checks
+
+@hint
+Loop over the ranges by index, `size_t i`, because cutting a range means `ranges_.insert` or `ranges_.erase` at
+`ranges_.begin() + i`. Cast `i` to `std::ptrdiff_t` there, the iterator's own difference type: with
+`-Wsign-conversion`, g++ warns about a `size_t` added to an iterator (checked; the course's scripts do not turn that
+warning on, so the cast is tidiness, not a must). Return straight from inside the loop once the
+range is cut, so the loop never carries on over a vector it has just changed. The return type takes `return start;` and
+`return std::nullopt;` alike. Rounding up: `(offset + alignment - 1) / alignment * alignment` (adding one less than
+the alignment and then dividing and multiplying back rounds up; Vulkan's alignments are powers of two, so
+`(offset + alignment - 1) & ~(alignment - 1)` also works, while the division works for any alignment).
+
+@pseudo
+if size == 0: return nothing
+if alignment == 0: alignment = 1
+for each range, by index i:
+    start   = range.offset rounded UP to a multiple of alignment
+    padding = start - range.offset
+    if padding > range.size or size > range.size - padding:
+        go on to the next range               (it does not fit once aligned)
+    after = range.size - padding - size       (what is left beyond it)
+    if padding > 0:
+        range.size = padding                  (the padding stays free)
+        if after > 0: insert {start + size, after} at i + 1
+    else if after > 0:
+        range = {start + size, after}         (it starts later)
+    else:
+        erase range i                         (used exactly)
+    return start
+return nothing                                (no range fits)
+
+@mine
+
+@seen Five more: taking, aligning, padding counted, a request too big refused, a full block offering nothing.
+
+## Step 11 · Giving a range back {think} `void Give(VkDeviceSize offset, VkDeviceSize size);`
+
+@job
+`Give(offset, size)` returns a range to the free list: the `size` bytes at `offset` are free again. The list must stay
+sorted by offset, and a range that touches a free neighbour must become one range with it. A `size` of 0 gives nothing
+back. It returns nothing.
+
+@idea
+1. **Nothing to give back.** A `size` of 0 does nothing: a range of size 0 is not free memory (Step 9). No test gives
+   0 bytes back.
+2. **Put it where it belongs.** Walk the list to the first range whose offset is not below this one's, and insert the
+   range there. The list stays sorted by offset, and that is what makes merging cheap: a range's neighbours in memory
+   are now its neighbours in the list.
+3. **Two looks: after, then before.** Join with the range after if this one ends exactly where it starts; then join
+   with the range before if that one ends exactly where this one starts. After the first join the range at this place
+   is already the larger one, so the second join takes all three into one in a single pass, as in Step 4's last line.
+4. **Touching, not merely free.** Two free ranges with a gap between them have a live allocation in the gap. Joining
+   them would hand that memory out again.
+5. **Both sides, every time.** Merging with only one side is the usual half-fix: it works when ranges come back in
+   one particular order and fragments the block in any other. Step 4's figure frees a, c, then b: the last one
+   touches both neighbours, and is the case that catches a merge written for one side only.
+
+@plan
+1. `Give()`: if the size is `0`, return.
+2. Walk an index from `0` while it is inside the list and the range there starts below the offset given. Insert a
+   new range (the offset, the size) at that index.
+3. If there is a range after it and the new range's offset plus its size equals that range's offset: add that
+   range's size to the new one, and erase that range.
+4. Then, if there is a range before it and that range's offset plus its size equals the new range's offset: add the
+   new range's size to that one, and erase the new range.
+
+@rules
+the range is inserted before the first range whose offset is not below its own | the header: ranges are "Sorted by offset, always merged". Given back at the end of the list instead, a range sits beside the wrong neighbours, and the merges miss it: the merge test (a, c, then b), the test of separate ranges and the 200-cycle test all fail (measured: `renders/mutations.out`).
+two ranges merge only when one ends exactly where the other starts: its offset plus its size is the next one's offset | the header's "What must hold" for Free: "merged with any neighbour it now touches". Touching, not merely free: the test gives back `a` and `c` with `b` still taken between them, and expects a `RangeCount` of 2.
+a range given back merges with the range after it and with the range before it, every time | one of the tests frees `a`, then `c`, then `b`, and expects `TotalFree` and `LargestFree` to be 1024, and `RangeCount` 1. The 200-cycle test frees in reverse order, but aligning its second range to 256 leaves a free gap after the first, and only a merge with the range before closes it; it expects `TotalFree` 4096 and `RangeCount` 1 at the end.
+
+@checks
+
+@hint
+A `while` loop that [[moves]] `i` on while `i` is inside the vector and `ranges_[i].offset < offset` finds the place. After
+the insert, the new range is `ranges_[i]`: the range after it exists if `i + 1 < ranges_.size()`, the range before it
+if `i > 0`. A merge adds one range's size to the other and erases the one absorbed.
+
+@pseudo
+if size == 0: return
+i = 0
+while i < ranges_.size() and ranges_[i].offset < offset: i = i + 1
+insert {offset, size} at i
+if i + 1 < ranges_.size() and
+   ranges_[i].offset + ranges_[i].size == ranges_[i + 1].offset:
+    ranges_[i].size += ranges_[i + 1].size;  erase i + 1
+if i > 0 and
+   ranges_[i - 1].offset + ranges_[i - 1].size == ranges_[i].offset:
+    ranges_[i - 1].size += ranges_[i].size;  erase i
+
+@mine
+
+@seen Four more pass, including 200 cycles of taking and giving that must end as one range again (merging with only one neighbour fails it). The free list is finished, and none of it needed a GPU. A good place to stop.
+
+## Step 12 · What vkAllocateMemory is told, and the builder {think} `VkMemoryAllocateInfo MakeMemoryAllocateInfo(const AllocatorDesc& desc, VkDeviceSize size, uint32_t memoryTypeIndex, VkMemoryAllocateFlagsInfo& flagsStorage);   AllocatorBuilder& SetBlockSize(VkDeviceSize bytes);   AllocatorBuilder& SetDeviceAddresses(bool enabled);   AllocatorBuilder& AddAllocateFlags(VkMemoryAllocateFlags flags);   AllocatorBuilder& AddExtensionStruct(void* structure);   Core::Result<MemoryAllocator> Build(const Devices::Device& device) const;`
+
+@job
+`MakeMemoryAllocateInfo` builds the `VkMemoryAllocateInfo` for one block: its size, its memory type, and the chain
+Step 6 drew, the allocate flags (in a `VkMemoryAllocateFlagsInfo` the caller owns, `flagsStorage`) and then the
+caller's own structures. The `AllocatorBuilder` setters fill the builder's `AllocatorDesc` one field at a time: the
+block size, the device-address bit on or off, more allocate flags, extension structures. Each returns the builder.
+`Build` makes the allocator from the description. Two small jobs, in two halves below (the idea, the plan and the
+rules each split the same way), with a test each: do one, then the other. (Kept as one step because other lessons
+point to this one by its number.)
+
+@idea
+**First half: the allocate info.**
+
+1. **The info itself.** A zeroed `VkMemoryAllocateInfo` with its `sType`, the size and the memory type: what
+   `vkAllocateMemory` needs to know about the block.
+2. **Your structures, linked once.** `LinkExtensionStructs` ([Lesson 06, Step 14](lesson:6#step-14)) sets each of
+   your structures' `pNext` to the next and returns the first, or null for an empty list.
+3. **Flags first, but only when there are flags.** A `VkMemoryAllocateFlagsInfo` with no flags says nothing, so it is
+   left out. With flags, it goes first in the chain, and your structures follow it (Step 6's figure); without, your
+   structures follow the info directly.
+4. **The flags structure lives with the caller.** The info that comes back points at it, so it must outlive the
+   info: the caller passes in the storage and keeps it alive until `vkAllocateMemory` has read it. A member of the
+   returned value would leave a copy pointing at the original's (Step 6's second figure).
+
+**Second half: the builder.**
+
+5. **The builder collects; `Build` makes.** Lesson 05's pattern: each setter fills one field of the description and
+   returns the builder; `Build` hands the description to `Create` (Step 13), which makes the allocator and logs.
+6. **Two setters need care.** A block size of 0 is a bug, only code can cause it: `AssertionFailed`
+   ([Lesson 05, Step 18](lesson:5#step-18)) reports it, and the old size stays. And turning device addresses off must
+   clear that one bit and leave every other flag as it was: AND with the bit's complement.
+
+@plan
+**First half: the allocate info.**
+
+1. `MakeMemoryAllocateInfo()`: a zeroed `VkMemoryAllocateInfo` with `VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO`, the size
+   as its allocation size and the memory type index given.
+2. Link the description's structures with `LinkExtensionStructs()` and keep what it returns, the head of your chain.
+3. If the description has allocate flags: make the caller's storage a fresh, zeroed `VkMemoryAllocateFlagsInfo` with
+   `VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO`, the description's flags, and your chain as its `pNext`; point the
+   info's `pNext` at the storage. Otherwise point the info's `pNext` at your chain (null when you have none).
+4. Return the info.
+
+**Second half: the builder.**
+
+5. `SetBlockSize()`: if the size is `0`, call `AssertionFailed()` with the condition `"bytes > 0"` and a message, such
+   as `"a memory block of 0 bytes"`, and return without changing anything. Otherwise store it as the description's block size.
+6. `SetDeviceAddresses()`: when turning on, OR `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT` into the description's flags;
+   when turning off, AND them with that bit's complement (cast the bit to `VkMemoryAllocateFlags` first).
+7. `AddAllocateFlags()`: OR the flags given into the description's. `AddExtensionStruct()`: hand the description's
+   list and the structure to `AppendExtensionStruct()` (Lesson 06, Step 14).
+8. Every setter returns the builder itself. `Build()`: return what `MemoryAllocator::Create()` returns for the device
+   and the description.
+
+@rules
+== First half: the allocate info (the test "A block's allocate info carries its flags, then your structures")
+the info has its `sType`, `allocationSize` = the size and `memoryTypeIndex` = the type | the test reads all three back.
+with flags: `flagsStorage` gets its `sType`, the description's flags, and your chain as its `pNext`; the info's `pNext` points at `flagsStorage` | the header: "If desc.allocateFlags is not zero, flagsStorage is filled with them and chained first; the structures in desc.extensionStructs follow, in order". The test checks that `info.pNext` is the very `flagsStorage` it passed in, its `sType` and flags, and that your structure follows it.
+without flags: no flags structure; `info.pNext` is your chain, or null when you have none | the test checks both: your structure straight after the info with no flags, and null for a default description.
+== Second half: the builder (the test "An allocator builder sets block size, flags and structures")
+`SetBlockSize` stores any size above 0; `SetBlockSize(0)` is one `AssertionFailed`, and the old size stays | a block of nothing can hold nothing; no user could cause it, only code. The test sets 16 MiB and reads it back with `Desc()`; then sets 0, counts the assertions (exactly one; it does not read their text), and expects `AllocatorDesc{}`'s block size still there.
+`SetDeviceAddresses(true)` sets `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT`; `false` clears that bit alone | turning device addresses off must not also turn off `VK_MEMORY_ALLOCATE_DEVICE_MASK_BIT` set by `AddAllocateFlags`. The test turns addresses on and expects the flags to be exactly the device-address bit; then, after `AddAllocateFlags(VK_MEMORY_ALLOCATE_DEVICE_MASK_BIT)`, on and off again, it expects exactly the device-mask bit.
+`AddAllocateFlags` ORs into the flags; `AddExtensionStruct` adds through `AppendExtensionStruct` | flags accumulate, and a structure gets the same checks as in every other builder. The test adds one structure and expects one in `extensionStructs`; that the flags add up, and that a repeated structure is refused, are checked only by reading it.
+`Build` makes the allocator with `MemoryAllocator::Create`, from the builder's description | the device-address test builds its allocator this way, with `SetDeviceAddresses(true)`, and binds a buffer that needs the flag (Step 14).
+
+@checks
+
+@hint
+`LinkExtensionStructs(desc.extensionStructs)` returns the head of your chain, or null for an empty list. The two
+`sType`s are `VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO` and `VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO`.
+Value-initialise the info (`{}`), and assign `flagsStorage` a fresh `VkMemoryAllocateFlagsInfo{}` before filling it,
+so that no field is left over from whatever it held before. `AssertionFailed` (not `FRG_ASSERT`): the `if` is needed
+anyway, to return without changing anything, so the call goes inside it. The bit is a `VkMemoryAllocateFlagBits`, an
+enumerator, and `~` on it is done in `int`; cast it to `VkMemoryAllocateFlags` first, so the mask has the type it is
+applied to (here the value is the same either way, checked: from `0x3`, both leave `0x1`; g++'s `-Wsign-conversion`
+warns without the cast).
+
+@pseudo
+MakeMemoryAllocateInfo(desc, size, typeIndex, flagsStorage):
+    info = zeroed VkMemoryAllocateInfo, sType set
+    info.allocationSize = size;  info.memoryTypeIndex = typeIndex
+    yours = LinkExtensionStructs(desc.extensionStructs)
+    if desc.allocateFlags != 0:
+        flagsStorage = zeroed, sType set,
+                       flags = desc.allocateFlags, pNext = yours
+        info.pNext = &flagsStorage
+    else:
+        info.pNext = yours
+    return info
+
+SetBlockSize(bytes):
+    if bytes == 0:
+        AssertionFailed("bytes > 0", "a memory block of 0 bytes")
+        return *this                          (the old size stays)
+    store it
+SetDeviceAddresses(on):
+    on:  flags |= DEVICE_ADDRESS bit
+    off: flags &= ~(the bit, cast to VkMemoryAllocateFlags)
+AddAllocateFlags(f):    flags |= f
+AddExtensionStruct(s):  AppendExtensionStruct(desc_.extensionStructs, s)
+Build(device):          return MemoryAllocator::Create(device, desc_)
+every setter returns *this
+
+@mine
+
+@seen Two more: the builder's fields, and the chain in the order Step 6 drew it.
+
+## Step 13 · Creating, owning and counting {think} `static Core::Result<MemoryAllocator> Create(const Devices::Device& device, const AllocatorDesc& desc = {});   ~MemoryAllocator();   MemoryAllocator(MemoryAllocator&& other) noexcept;   MemoryAllocator& operator=(MemoryAllocator&& other) noexcept;   AllocatorStats Stats() const noexcept;`
+
+@job
+`Create` makes an allocator for a device, keeps the description, and says so in the log; it asks Vulkan for nothing
+yet. The destructor gives back every block still alive. The move constructor and the move assignment pass the blocks
+on, so that exactly one allocator ever frees a given block. `Stats` adds up what the blocks hold: how many there are,
+their bytes, the bytes in use, the live allocations, and the largest free range in any of them.
+
+@idea
+1. **`Create` makes, and asks for nothing yet.** A program may make an allocator and never allocate, so blocks come
+   with the first allocation that needs one. `Create` keeps the device (every later call needs it) and the
+   description (it says how each block is made, Step 12). It returns a `Result` anyway: the signature leaves room for
+   a `Create` that can fail, without changing every caller.
+2. **One line in the log.** "Memory allocator created: 64 MiB blocks, device addresses off": a slow program's block
+   size is the first thing to check, and this line says it. The size in MiB is the bytes shifted right by 20, the
+   remainder dropped, so a block below 1 MiB reads as 0 MiB (measured: `renders/layout.out`). The line goes in the
+   allocator's category, "Memory": the header declares it in the class (its two `LogCategory` functions, written
+   out: a public header uses no macro, Lesson 05, Step 5), and `LogCategory()` names it.
+3. **The allocator owns raw memory** (Step 7). A null device means "owns nothing": a moved-from allocator has no
+   device and no blocks, and its destructor returns at once, calling no Vulkan function.
+4. **The destructor gives back every block.** Each block with memory: unmapped if it is mapped, then freed. A slot
+   that `TrimEmptyBlocks` emptied (Step 15) has nothing to give back and is skipped.
+5. **The moves hand everything over.** The move constructor takes the device, the description and the blocks, and
+   leaves the source with no blocks and a null device. Move assignment must first free the blocks this allocator
+   holds: it moves them into a local allocator, whose destructor frees them at the closing brace, then takes the
+   other's. An allocator assigned to itself must not do that, or it would free its own blocks and keep nothing.
+6. **`Stats` only counts.** From each block's `FreeList` (Steps 9 to 11), so its numbers cannot disagree with the
+   bookkeeping: used bytes are the block's size less what its list says is free. An empty slot is not a block.
+
+@plan
+1. `Create()`: make an allocator with the private default constructor (a member may call it); set its device to the
+   address of the device given, and its description to the one given.
+2. Log one Info line in `LogCategory()`: `"Memory allocator created: "`, the block size shifted right by `20`, then
+   `" MiB blocks, device addresses "` and `"on"` if the description's flags have
+   `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT`, else `"off"`. Return the allocator.
+3. The destructor: if the device is null, return. Otherwise, for each block with memory: if it is mapped, unmap it
+   with `vkUnmapMemory`; then free it with `vkFreeMemory`.
+4. The move constructor: take the other's device, description and blocks (moving the last two); then clear the
+   other's blocks and set its device to null.
+5. The move assignment: if the other is not this allocator, move this one into a local allocator first, then take the
+   other's three members and empty the other the same way. Return this allocator.
+6. `Stats()`: for each block with memory, count one block, add its size to the total bytes, its size less its free
+   list's total free to the used bytes, and its live count to the live allocations; keep the largest of the blocks'
+   largest free ranges.
+
+@rules
+`Create` asks Vulkan for nothing | the test expects a new allocator's `Stats` to show no block and no live allocation.
+one Info line that begins `Memory allocator created: N MiB blocks`, N the block size in whole MiB, then `, device addresses on` or `off` | the test looks for an Info line that begins `Memory allocator created: 64 MiB blocks`; the words after it are checked only by reading them.
+the destructor unmaps each mapped block, then frees it | a block never freed is reported when the device is destroyed (`VUID-vkDestroyDevice-device-05137`: a destructor that never frees fails five tests, the trim test among them, and layer 1.4.357 names that VUID to the tests' messenger, measured: `renders/mutations.vuids.out`), and unmapping memory that is not mapped is invalid (`VUID-vkUnmapMemory-memory-00689`). The trim test leaves one allocation live, so only the destructor frees its block, and the test fails on any validation-layer report.
+the moves take the device, the description and the blocks, and leave the source with no blocks and a null device | Step 7. The move test moves an allocator holding one block twice: it expects the first move's target to report one block, the second move's source none, and no validation-layer report, so no block freed twice or never. A move constructor left as `= default` happens to pass it (a moved `std::vector` is left empty); the null device is what says, in the code, that the source owns nothing.
+move assignment frees the blocks this allocator held, through a local allocator, before it takes the other's | the test assigns an allocator holding one block to one holding another, and expects the target to hold one block and one live allocation, the source none, and no validation-layer report. Calling `this->~MemoryAllocator()` instead also destroys the members, and assigning to a destroyed `std::vector` is undefined: the test of assignment crashed on code written that way (measured: `renders/mutations.out`).
+assigning an allocator to itself changes nothing: the whole assignment is skipped when the other is this allocator | without the check, the local allocator takes the blocks, frees them, and leaves this allocator with none. The test of assignment does it, through a second name, and expects one block and one live allocation after.
+`Stats` counts only blocks with memory; `usedBytes` is each block's size minus its `ranges.TotalFree()` | an empty slot is not a block: the trim test expects one block after trimming. The tests read `blockCount`, `liveAllocations`, `totalBytes` and `largestFreeRange`; `usedBytes` is checked only by reading it.
+
+@checks The move test, the assignment test and the trim test check this step's code too (they, the real-buffer test and
+the device-address test all fail when the destructor never frees its blocks: measured, `renders/mutations.out`), but they also allocate and free, so they wait for `Allocate` (Step 14) and `Free` (Step 15) as well: they pass at
+Step 15. That is what "The rest need `Allocate`" below means.
+
+@hint
+`MemoryAllocator allocator;` uses the private default constructor, which `Create`, a member, may call; `return allocator;` then moves it into the `Result`, since the allocator cannot be copied. A log line is
+`LogInfo() << ... << End();` (Lesson 05). The destructor's `vkUnmapMemory` and `vkFreeMemory` take
+`device_->Handle()`. A moved `std::vector` happens to be left empty, but `other.blocks_.clear()` says so in the code.
+The assignment's guard against itself is `if (this != &other)`, around everything it does.
+
+@pseudo
+Create(device, desc):
+    allocator = MemoryAllocator()             (the private constructor)
+    allocator.device_ = &device;  allocator.desc_ = desc
+    log Info, in LogCategory():
+        "Memory allocator created: " + (desc.blockSize >> 20)
+        + " MiB blocks, device addresses " + ("on" or "off")
+    return allocator                          (no memory yet)
+
+~MemoryAllocator:
+    if device_ is null: return
+    for each block with memory:
+        if mapped: vkUnmapMemory;  then vkFreeMemory
+
+move constructor(other):
+    take device_, desc_ and blocks_
+    other.blocks_.clear();  other.device_ = null
+move assignment(other):
+    if this != &other:
+        old = MemoryAllocator(std::move(*this))   (frees at the brace)
+        take other's three members;  empty other the same way
+    return *this
+
+Stats: for each block with memory:
+    blockCount += 1;  totalBytes += size
+    usedBytes += size - ranges.TotalFree()
+    liveAllocations += liveCount
+    largestFreeRange = the larger of it and ranges.LargestFree()
+
+@mine
+
+@seen One more: a new allocator is empty and says how it was made. The rest need `Allocate`.
+
+## Step 14 · Allocating {think} `Result<Allocation> Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage);`
+
+@job
+`Allocate(size, alignment, typeBits, usage)` finds room for `size` bytes aligned to `alignment`, in a memory type that
+`typeBits` allows and that suits `usage`, and returns an `Allocation`: the block's memory, the offset, the size, the
+block's index, and a CPU pointer when the block is mapped. It uses an existing block of the right type when one has
+room, and otherwise makes a new block. It fails for 0 bytes (a bug), when no memory type suits, and when Vulkan refuses
+the memory or its mapping.
+
+@idea
+1. **0 bytes is a bug, refused first.** A resource's `VkMemoryRequirements` never asks for 0 bytes, so a 0 is a
+   mistake in the caller's code: `AssertionFailed` reports it where it was made, and the call fails with
+   `InvalidArgument` before it touches anything.
+2. **Which memory type?** Step 5's table, preference by preference: `FindMemoryType` ([Lesson 10](lesson:10#step-33))
+   returns the index of the first type whose bit is in `typeBits` (what the resource can live in at all) and that has
+   every property asked for, or an error when none has. The first preference it finds a type for wins. None at all is
+   `NotSupported`, not `OutOfMemory`: nothing ran out; no type on this device fits both the resource and the usage.
+3. **Room in a block of that type already?** Each block's `FreeList::Take` (Step 10) gives an offset, or nothing.
+   Only blocks with memory and of the chosen type are asked: memory of one type cannot hold a resource that needs
+   another. A range carved from a block counts one more live allocation there, and its CPU pointer is the block's
+   pointer plus the offset (Step 5's one map per block).
+4. **Only if not: a new block.** The description's block size, or `size` when that is larger, with a Warning: a
+   large texture must not fail for being larger than a block, but it is a sign the block size is wrong for this
+   program. The slot is the first one `TrimEmptyBlocks` emptied, or the end, so no index already handed out changes
+   (Step 7).
+5. **Everything that can throw comes before `vkAllocateMemory`.** Finding the slot, reserving room for one more
+   block, making the `Block` and its `FreeList`: these allocate, and may throw `std::bad_alloc`. Thrown after
+   `vkAllocateMemory`, that would leave GPU memory no one holds; thrown before it, nothing is lost. With the room
+   reserved, the `push_back` later cannot throw. The figure is the whole path.
+6. **Allocate, map once, keep.** `MakeMemoryAllocateInfo` (Step 12) builds the info, with a flags structure that is a
+   local of this function, alive until `vkAllocateMemory` has read it. Host-visible memory is mapped whole, once, now.
+   Each refusal from Vulkan is an error with its `VkResult`; a failed map frees the block first, so nothing leaks.
+   Then the block goes into its slot, a Debug line says so, and the answer is carved from it: a new block is at least
+   `size` bytes, and its one free range starts at 0, a multiple of every alignment, so that cannot fail.
+
+@figure allocate
+
+@plan
+1. `Allocate()`: if the size is `0`, call `AssertionFailed()` with the condition `"size > 0"` and a message, such as
+   `"an allocation of 0 bytes"`, and return an `InvalidArgument` error, before anything else.
+2. For each of the usage's property sets, best first (Step 5's table; `0` means any type): ask the device's
+   `FindMemoryType()` with the type bits and that set. Keep the first index found.
+3. If none was found: make a `NotSupported` error whose text is `"no memory type suits "` followed by the usage's
+   name, log it as an error in `LogCategory()`, and return it.
+4. For each block with memory and of that type: ask its free list's `Take()` for the size and alignment. If it gives
+   an offset, count one more live allocation in the block, and return an `Allocation` with the block's memory, the
+   offset, the size, the block's index, and the block's pointer plus the offset if the block is mapped (else null).
+5. No block had room: the new block's size is the larger of the description's block size and the size asked for; if
+   the size asked for is the larger, log the Warning.
+6. Find the slot: the first block with no memory, else the end; if it is the end, reserve room for one more block.
+   Make the `Block`: its size, its memory type, and a `FreeList` of its size.
+7. With a local `VkMemoryAllocateFlagsInfo`, build the info with `MakeMemoryAllocateInfo()` and call
+   `vkAllocateMemory`. If it fails, log and return an `OutOfMemory` error carrying the `VkResult`.
+8. If the memory type is host-visible (its property flags, from `vkGetPhysicalDeviceMemoryProperties`), map the whole
+   block with `vkMapMemory` (offset `0`, `VK_WHOLE_SIZE`) into the block's pointer. If that fails, free the block,
+   then log and return a `VulkanCallFailed` error carrying the `VkResult`.
+9. Put the block in its slot (append at the end, or assign into the empty slot), log a Debug line naming its size,
+   its memory type and the usage, and return the allocation carved from it as in item 4.
+
+@rules
+0 bytes: `AssertionFailed`, then an `InvalidArgument` error, before anything else | the header's "What must hold": "A size of 0 is a bug, reported with AssertionFailed, and the allocation fails with InvalidArgument". The test counts the assertions (exactly one), expects the error's code to be `InvalidArgument`, and no block made.
+the type is the first of the usage's preferences that `FindMemoryType` finds; none is a `NotSupported` error whose text names the usage (`device local`, `host visible` or `host cached`) | the header: "No memory type in typeBits suits usage: NotSupported, naming the usage". The test asks with `typeBits` 0, expects `NotSupported`, `device local` in the error, and no block made. The error's log line is checked only by reading it.
+an existing block of the chosen type serves the allocation whenever one has room; a new block only when none can | the header's "What must hold". The point of the allocator: the 4096 promised allocations (Step 1) are blocks, each holding thousands of resources. The test makes five small allocations at an alignment of 256 and expects every offset a multiple of 256, one block, five live allocations, and no two ranges in the same memory overlapping.
+only blocks of the chosen memory type are searched, and each block keeps its type | memory of one type cannot hold a resource that needs another: binding there is invalid (`VUID-vkBindBufferMemory-memory-01035`: the memory's type must be one of the buffer's `memoryTypeBits`). On the course's machine, whose only type is 0, a block that forgets its type passes every test (measured: `renders/mutations.out`): checked only by reading it.
+an allocation counts one more live allocation in its block, and its `mapped` is the block's pointer plus the offset, or null | `liveCount` is what `Stats` and `TrimEmptyBlocks` read: the shared-block test expects five, and the trim test expects a block that still holds an allocation to be kept (a count never raised fails the trim test: measured, `renders/mutations.out`; with every count at 0, both of its blocks look empty). The real-buffer test expects its host-visible allocation to have memory, a `mapped` pointer, an offset that is a multiple of the buffer's alignment, and a size of at least what the buffer asked for; then it binds the buffer there and expects `VK_SUCCESS` and no validation-layer report. That the pointer includes the offset is checked only by reading it.
+a new block is the description's block size, or `size` when that is larger, with a Warning when `size` is larger | the header: "when size exceeds the block size, the allocation gets a block of its own". The test allocates 3 MiB with 1 MiB blocks, expects `totalBytes` of at least 3 MiB, and looks for any log line at Warning level: its text is not checked.
+every block is allocated with `MakeMemoryAllocateInfo` and the description, so with its allocate flags | when the `bufferDeviceAddress` feature is on, memory allocated without `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT` is invalid for a buffer made with `SHADER_DEVICE_ADDRESS` usage (`VUID-vkBindBufferMemory-bufferDeviceAddress-03339`); the test turns the feature on. The device-address test binds such a buffer, and expects `VK_SUCCESS`, an address other than 0, and no validation-layer report.
+a block whose memory type is host-visible is mapped whole (`0`, `VK_WHOLE_SIZE`), once, when it is made | Step 5: one map per block for its whole life. Mapping memory that is not host-visible is invalid (`VUID-vkMapMemory-memory-00682`), and so is mapping memory already mapped (`VUID-vkMapMemory-memory-00678`). The real-buffer test expects the pointer.
+
+@checks Five of the rules above name tests that pass only at Step 15: the shared block, the real buffer, the
+allocation larger than a block, the device addresses and the trim test. They check this step's code, but they also give
+their allocations back with `Free`, the next step. The rest of this step, the slot, what comes before
+`vkAllocateMemory`, and the two errors Vulkan's refusals become, no test can reach: no test can make Vulkan refuse, or
+the standard library throw.
+
+@hint
+Two small functions in an unnamed namespace keep this short: `Preferences(usage)`, Step 5's rows as a
+`std::vector<VkMemoryPropertyFlags>`, and `UsageName(usage)`. Hold the type in a `std::optional<uint32_t>`. A lambda
+`carve(index)` that calls `blocks_[index].ranges.Take` and builds the `Allocation` serves both the search and the new
+block; it returns `std::nullopt` on one path and an `Allocation` on the other, so give it its return type,
+`-> std::optional<Allocation>`, or it will not compile. `blocks_.size()` is a `size_t` and a block index a `uint32_t`:
+a `static_cast<uint32_t>` says the narrowing is meant. `vkGetPhysicalDeviceMemoryProperties` takes
+`device_->PhysicalHandle()`. Standard C++ allows no arithmetic on a `void*` (g++ accepts it with a `-Wpointer-arith`
+warning; MSVC refuses it, not checked here): cast the block's pointer to `char*` before adding the offset. The error's
+text needs a `std::string` on the left: `"no memory type suits " + UsageName(usage)` adds a pointer to a pointer and
+does not compile, so start with `std::string("no memory type suits ")`.
+
+@pseudo
+if size == 0:
+    AssertionFailed("size > 0", "an allocation of 0 bytes")
+    return Error(InvalidArgument, "an allocation of 0 bytes")
+type = the first of Preferences(usage) that FindMemoryType finds
+if none: log and return
+    Error(NotSupported, "no memory type suits " + UsageName(usage))
+
+carve(index):
+    offset = blocks_[index].ranges.Take(size, alignment)
+    if none: return nothing
+    blocks_[index].liveCount += 1
+    return { memory, offset, size, index,
+             block mapped ? its pointer + offset : null }
+for each block with memory and memoryTypeIndex == type:
+    if carve(index) gives an allocation: return it
+
+blockSize = max(desc_.blockSize, size)
+if size > desc_.blockSize: log the Warning
+slot = the first block with no memory, else blocks_.size()
+if slot is the end: blocks_.reserve(blocks_.size() + 1)
+block = { size = blockSize, memoryTypeIndex = type,
+          ranges = FreeList(blockSize) }
+flags = a local VkMemoryAllocateFlagsInfo
+vkAllocateMemory(MakeMemoryAllocateInfo(desc_, blockSize, type, flags))
+on failure: log, return Error(OutOfMemory, "vkAllocateMemory", result)
+if type is HOST_VISIBLE:
+    vkMapMemory(the whole block: 0, VK_WHOLE_SIZE) into block.mapped
+    on failure: vkFreeMemory; log;
+        return Error(VulkanCallFailed, "vkMapMemory", result)
+put block in slot (push_back at the end, else assign)
+log Debug "new block: N bytes, memory type T, " + UsageName(usage)
+return carve(slot)                            (it cannot be missing)
+
+@mine
+
+@seen Two more: an allocation no type can hold fails, as `NotSupported`, naming the usage, and 0 bytes is a bug. The other GPU tests give their allocations back, which is the next step.
+
+## Step 15 · Giving memory back {quick} `void Free(const Allocation& allocation) noexcept;   void TrimEmptyBlocks();`
+
+@job
+`Free(allocation)` gives an allocation's range back to its block, and counts one fewer live allocation there.
+`TrimEmptyBlocks` frees every block with nothing live in it, and leaves its slot empty. `Free` never fails and never
+reports anything: there may be nothing to give back.
+
+@idea
+1. **`Free` must be quiet.** It is `noexcept` and runs from destructors (Lesson 15's `Buffer`), which must not fail. A
+   default-made allocation, or one that failed, has nothing to give back, and that is not an error. (`Give` may insert
+   into a vector, and if that ever threw `std::bad_alloc`, `noexcept` would end the program: an accepted cost, since
+   out of host memory there is little else to do.)
+2. **Find the block, or stop.** The allocation names its block by index. An index past the end, or an allocation with
+   no memory: there is no block to give it to, so return.
+3. **A guard against a stale allocation.** If the block's memory is not the allocation's, return. `TrimEmptyBlocks`
+   frees only blocks with nothing live, so an allocation can name a trimmed slot only if it was freed already; if the
+   slot now holds a new block, a second `Free` would give the old range to it and corrupt it. Comparing the memory
+   catches that only when the new block's handle differs, and Vulkan may hand back the same value: on the course's
+   machine, without the validation layer, a new allocation got the very handle value just freed (with layer 1.4.357, a
+   new value: `renders/layer.out`). A guard, not a guarantee; freeing twice is the caller's bug.
+4. **The merge is `Give`'s.** The range goes back through the block's `FreeList::Give` (Step 11), which merges it with
+   its neighbours; then the block has one live allocation fewer. The count is unsigned, so it is lowered only when it
+   is above 0: 0 less 1 would wrap round to 4,294,967,295, and the block would never count as empty again.
+5. **Trimming keeps every slot.** `TrimEmptyBlocks` gives back each block with memory and nothing live in it,
+   unmapped first if it is mapped, and leaves its slot as an empty, default `Block`. Erasing the slot would change the
+   index of every block after it (Step 7), and the next new block reuses the empty slot (Step 14).
+
+@plan
+1. `Free()`: if the allocation's block index is not below the number of blocks, or the allocation has no memory,
+   return.
+2. If that block's memory is not the allocation's memory, return.
+3. Give the allocation's offset and size back to the block's free list with `Give()`; then, if the block's live count
+   is above `0`, lower it by one.
+4. `TrimEmptyBlocks()`: for each block with memory and a live count of `0`: unmap it with `vkUnmapMemory` if it is
+   mapped, free it with `vkFreeMemory`, and replace it with a default `Block`.
+
+@rules
+the range goes back through the block's `ranges.Give`, then the live count goes down by one | the header's "What must hold": "The range is back in its block's FreeList, merged with any neighbour it now touches". The merge test frees two neighbouring quarters of a block, expects a `largestFreeRange` of at least half a block, and then an allocation of half a block with still one block in all. The trim test frees one of two blocks' allocations and expects that block trimmed: it must count as empty.
+a default-made or failed allocation, or one whose block index is past the end, changes nothing | the header: "A default-made or failed allocation changes nothing". No test frees such an allocation: checked only by reading it.
+a block whose memory is not the allocation's is left alone | the header: "One whose block was trimmed is refused when that block's memory is no longer the allocation's: a guard, not a guarantee". No test frees twice, so none can see this comparison: without it, all 23 still pass (measured: `renders/mutations.out`).
+`TrimEmptyBlocks` frees every block that has memory and nothing live in it, unmapped first if it is mapped, and leaves its slot as an empty, default `Block` | the trim test expects one block left after trimming, then frees an allocation whose block came after the trimmed one, expects one live allocation left, and no validation-layer report. Erasing the slot fails it (measured: `renders/mutations.out`).
+
+@checks
+
+@hint
+`allocation.blockIndex` is the index: compare it with `blocks_.size()` before you index with it. `Block{}` is a block
+with its default members: no memory, nothing mapped, and an empty `FreeList`.
+
+@pseudo
+Free(allocation):
+    if allocation.blockIndex >= blocks_.size() or it has no memory:
+        return
+    block = blocks_[allocation.blockIndex]
+    if block.memory != allocation.memory: return
+    block.ranges.Give(allocation.offset, allocation.size)
+    if block.liveCount > 0: block.liveCount -= 1
+
+TrimEmptyBlocks:
+    for each block with memory and liveCount == 0:
+        if mapped: vkUnmapMemory
+        vkFreeMemory
+        block = Block{}                       (an empty slot, kept)
+
+@mine
+
+@seen All 23 pass.
+
+# Run the tests
+
+## Step 16 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 11)
+TestEngine.bat 11
+REM this lesson and every one before it
+TestEngine.bat 11 upto
+```
+
+@tests
+A fresh list offers the whole block | one range at the start
+A fully used block offers nothing | the range erased when used exactly
+A request larger than the block is refused | `std::nullopt`
+A returned offset honours the requested alignment | the start rounded up
+Alignment padding is counted against the range | align first, then check
+Taking bytes reduces what is free | the range shrinks
+Adjacent free ranges merge back into one | after, then before
+Many allocate and free cycles do not leak space | both merges, every time
+Non-adjacent ranges stay separate | "ends exactly where"
+Returned ranges become available again | the bytes are free again
+A block's allocate info carries its flags, then your structures | flags first, then yours
+An allocator builder sets block size, flags and structures | clearing one bit keeps the other flags
+An allocator is created, starts empty, and says how it was made | no memory in `Create`, one Info line
+An allocation no memory type can hold fails, and says why | a `NotSupported` error that names the usage
+An allocation of 0 bytes is a bug | `AssertionFailed`, then `InvalidArgument`
+A moved allocator keeps its blocks, and nothing is freed twice | the source left with none
+Allocations share a block, aligned, and never overlap | existing blocks searched first
+An allocation larger than a block gets one of its own, with a warning | the larger of the block size and the size, and a Warning
+An allocation serves a real buffer: bound at its offset, without complaint | the right type, an aligned offset
+Assigning an allocator frees what it held, and takes the other's blocks | the old blocks handed to a local allocator first; nothing done on itself
+Emptied blocks can be trimmed, and every block is freed at the end | `Block{}`, and the destructor
+Freed ranges merge, and are used again | `Give` on the block's `FreeList`
+Memory for device addresses is allocated with the flag | `MakeMemoryAllocateInfo` on every block
+
+**Done when** all 23 pass, and `TestEngine.bat 11 upto` passes too. Eleven of them run on your GPU: without a Vulkan
+device they are reported as skipped, so check the summary says 23 passing.
+
+@box At work
+Out-of-memory reports from a long-running program are rarely a leak. The first question is whether the memory is free
+but in pieces (`largestFreeRange` far below what was asked for), free but of the wrong memory type, or really used up;
+`AllocatorStats` answers the first and the last. A test that allocates and frees in a random order for a few thousand
+rounds, then checks that every block is one range again, catches the merge bugs a test that frees in order never sees.
+@end
+
+# Going deeper
+
+@details A sorted vector or a linked list?
+The free list is a sorted `std::vector`. A linked list (`std::list`) looks like the textbook choice: inserting and
+erasing in the middle cost nothing, where a vector shifts every element after the place. Measured on the course's
+machine (an Intel Xeon at 2.1 GHz, g++ 13 with `-O2`), the same free list written both ways, timed over 20,000 random
+takes and gives in a list of holes 256 bytes long, aligned to 256, followed by one large free range at the end; best of
+five, in three runs, per operation, as `renders/make.out` prints them (wall-clock time, measured on 23 November 2026
+with nothing else running on the machine):
+
+| free ranges in the list | asking 256: vector | list | asking 512: vector | list |
+|---|---|---|---|---|
+| 16 | 22.4 to 24.3 ns | 27.1 to 28.2 ns | 45.7 to 47.6 ns | 42.5 to 44.2 ns |
+| 256 | 40.8 to 48.4 ns | 26.1 to 30.5 ns | 476.4 to 501.3 ns | 470.6 to 497.7 ns |
+| 4096 | 945.8 to 1,011.5 ns | 26.3 to 28.3 ns | 7,098.5 to 7,127.6 ns | 7,494.9 to 7,576.2 ns |
+
+With few ranges they cost about the same (asking 256, the vector a little less; asking 512, the list a little less). Asking 256 bytes, the first hole fits, and with thousands of ranges the vector
+loses badly: every take and give near the front shifts thousands of ranges behind it, while the list only relinks two
+nodes. Asking 512 bytes, no 256-byte hole fits, so first fit walks past every 256-byte hole before it finds room further on, and then
+the
+two cost about the same (with 256 ranges their times overlap from run to run; with 4096 the list took about 6 percent
+longer in each of the three runs): the walk is the cost, and both have it. (The list's nodes here were allocated in order, which a
+long-running program's are not.) The free list stays a vector for the reason in Step 4: merged after every give, a
+block's list stays short, and short is where the vector is as fast and simpler. A list whose nodes are scattered over
+the heap, as they become in a program that runs for hours, would pay for every step of its walk; that case was not
+measured here.
+@end
+
+@details What the allocator does not do
+It does not reliably detect an allocation freed twice: `Give` would insert the range again, and the list would claim
+memory free that is not (Step 15's comparison catches only some cases). It does not keep apart resources that should
+have an allocation of their own: `VkMemoryDedicatedRequirements`, core since Vulkan 1.1, says when a driver prefers
+that for a resource (`prefersDedicatedAllocation`) and when it requires it (`requiresDedicatedAllocation`, where
+sub-allocating the resource is invalid). And it does not respect `bufferImageGranularity`, the
+limit on how close a linear resource (a buffer) and an optimal-tiled image may sit in one block. On the course's
+machine it is 64 bytes, and images there ask for an alignment of 64 anyway (every image `renders/alloc_best.cpp` made;
+both numbers are in `renders/layout.out`); on a GPU with a larger granularity,
+Vulkan requires the gap, and this allocator would not leave it.
+@end
+
+# Where this shows up next
+
+- [Lesson 15](lesson:15) gives every buffer its memory from this allocator, and gives it back when the buffer goes.
+- [Lesson 15](lesson:15)'s test of `Buffer::DeviceAddress` makes an allocator with `SetDeviceAddresses(true)`, and
+  [Lesson 75](lesson:75) is where shaders use those addresses.

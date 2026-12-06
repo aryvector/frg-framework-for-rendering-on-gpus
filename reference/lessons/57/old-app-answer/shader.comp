@@ -1,0 +1,38 @@
+//@@ step 10
+#version 450
+// Lesson 57: a horizontal blur of three, through a tile in shared memory with a halo at each end.
+layout(local_size_x = 64, local_size_y = 1) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+shared float tile[66];                                           // 64 for the group, one more at each end
+
+// The picture to blur: stripes 8 columns wide, white then black in the bottom half, black then white in the top half
+// (rows 0 to 31, where the column before each group is white); nothing outside it.
+float Source(int x, int y)
+{
+    if (x < 0 || x >= imageSize(outImage).x)
+        return 0.0;
+    const int stripe = x / 8 + (y < imageSize(outImage).y / 2 ? 1 : 0);
+    return (stripe % 2) == 0 ? 1.0 : 0.0;
+}
+
+void main()
+{
+    const int lx = int(gl_LocalInvocationID.x);
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    tile[lx + 1] = Source(p.x, p.y);                             // its own column
+//@@ end
+//@@ step 11
+    if (lx == 0)
+        tile[0] = Source(p.x - 1, p.y);                          // the left halo: the column before the group
+    if (lx == 63)
+        tile[65] = Source(p.x + 1, p.y);                         // the right halo: the column after it
+//@@ end
+//@@ step 10
+    barrier();                                                   // every entry written before any is read
+    if (p.x >= imageSize(outImage).x || p.y >= imageSize(outImage).y)
+        return;
+    const float blurred = (tile[lx] + tile[lx + 1] + tile[lx + 2]) / 3.0;
+    imageStore(outImage, p, vec4(vec3(blurred), 1.0));
+}
+//@@ end

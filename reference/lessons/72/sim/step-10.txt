@@ -1,0 +1,60 @@
+Lesson 72 · Testing: stress and hazards
+
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct PrefixSum, in each world
+
+this GPU, as it is:
+  ok        The sums are right for every count up to 193, and at the capacity
+  ok        One PrefixSum, run 100 times, is right every time
+  ok        With synchronization validation, one run reports no hazard
+  ok        Recorded twice in one command buffer, no hazard and the sums right
+
+this GPU, without the validation layer:
+  ok        The sums are right for every count up to 193, and at the capacity
+  ok        One PrefixSum, run 100 times, is right every time
+  skipped   With synchronization validation, one run reports no hazard
+            right to skip: the validation layer is not installed: nothing checks the
+            barriers
+  ok        Recorded twice in one command buffer, no hazard and the sums right
+            -> passed where there is nothing for it to check: it should have asked
+            whether VK_LAYER_KHRONOS_validation is installed, and skipped
+
+[4/4] your tests on each planted bug
+
+  bug 01, caught in the world "this" by:
+    With synchronization validation, one run reports no hazard
+    It records no barrier between the two passes.
+  bug 02, caught in the world "this" by:
+    With synchronization validation, one run reports no hazard
+    It makes its barrier between the passes wait at the fragment shader stage, not the
+    compute stage.
+  bug 03, caught in the world "this" by:
+    The sums are right for every count up to 193, and at the capacity
+    It leaves out its scan's barrier between the reads and the writes of a step.
+  bug 04, caught in the world "this" by:
+    One PrefixSum, run 100 times, is right every time
+    It adds each group's total to what the buffer of totals held, rather than writing
+    over it.
+  bug 05, caught in the world "this" by:
+    The sums are right for every count up to 193, and at the capacity
+    It dispatches as many groups as 64 goes into the count, rounded down.
+  bug 06: NOT CAUGHT in any world
+  bug 07, caught in the world "this" by:
+    One PrefixSum, run 100 times, is right every time
+    It keeps the larger of the old and the new value at each place of the input, rather
+    than writing over it.
+  bug 08, caught in the world "this" by:
+    The sums are right for every count up to 193, and at the capacity
+    It takes more values than its capacity, and sums the first of them, as many as it
+    holds, rather than refusing them.
+  bug 09, caught in the world "this" by:
+    The sums are right for every count up to 193, and at the capacity
+    It passes no values on to Record, and returns Record's refusal of a count of 0: no
+    values give an error, not no sums.
+  bug 10: NOT CAUGHT in any world
+  bug 11: NOT CAUGHT in any world
+
+  Not yet: 1 problem(s) on the correct code, 3 bug(s) not caught.
+

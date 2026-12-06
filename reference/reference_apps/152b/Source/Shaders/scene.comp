@@ -1,0 +1,170 @@
+#version 460
+
+// One sample a pixel of a floor and two balls under a square lamp, worked out here, no acceleration structure: then the
+// average over the frames so far and the mean of the samples' brightness and of its square; the guides (depth, its
+// gradient, the normal); and the filter's input, with the four sparks.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform View
+{
+    mat4 viewProjection;          // world to clip
+    mat4 inverseViewProjection;   // clip to world
+    vec4 eye;                     // w unused
+    vec4 sparks[4];               // each spark's pixel in a panel
+    uint frame;                   // this frame's index
+    uint seed;                    // mixed into every pixel's random numbers
+} view;
+
+layout(set = 0, binding = 2, rgba16f) uniform image2D mean;        // the average colour over the frames so far
+layout(set = 0, binding = 3, rg32f) uniform image2D moments;       // the mean brightness and its mean square
+layout(set = 0, binding = 4, rg32f) uniform writeonly image2D depth;        // view depth, and its change a pixel
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D normal;
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D ping;       // the filter's input: colour, variance
+layout(set = 0, binding = 8, r32f) uniform writeonly image2D sparkPing;     // 1 at each spark, 0 elsewhere
+
+const float kPi = 3.14159265358979;
+const vec3  kLampCentre = vec3(-1.2, 2.6, -1.6);   // a square lamp facing down, kLampSize on a side
+const float kLampSize = 2.0;
+const vec3  kLampRadiance = vec3(6.0, 5.2, 4.2);
+const vec3  kSky = vec3(0.22, 0.28, 0.40);          // the sky's radiance, every direction the same
+const vec3  kFloorAlbedo = vec3(0.70, 0.66, 0.60);
+const vec4  kBalls[2] = vec4[2](vec4(-0.5, 0.6, 0.1, 0.6), vec4(0.9, 0.45, 0.9, 0.45));   // centre, radius
+const vec3  kBallAlbedo[2] = vec3[2](vec3(0.85, 0.45, 0.15), vec3(0.15, 0.60, 0.65));
+
+// Lesson 139's generator, in GLSL.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// How far along o + t d the ray meets ball b, or -1.
+float HitBall(vec3 o, vec3 d, int b)
+{
+    const vec3  oc = o - kBalls[b].xyz;
+    const float half_b = dot(oc, d), c = dot(oc, oc) - kBalls[b].w * kBalls[b].w;
+    const float disc = half_b * half_b - c;
+    if (disc < 0.0)
+        return -1.0;
+    const float t = -half_b - sqrt(disc);
+    return t > 1e-4 ? t : -1.0;
+}
+
+// What the ray from o along d meets first: -1 nothing, 0 the floor, 1 or 2 a ball; and how far.
+int Hit(vec3 o, vec3 d, out float t)
+{
+    int what = -1;
+    t = 1e30;
+    if (d.y < 0.0)
+    {
+        what = 0;
+        t = -o.y / d.y;
+    }
+    for (int b = 0; b < 2; ++b)
+    {
+        const float tb = HitBall(o, d, b);
+        if (tb > 0.0 && tb < t)
+        {
+            what = b + 1;
+            t = tb;
+        }
+    }
+    return what;
+}
+
+vec3 NormalAt(vec3 p, int what) { return what == 0 ? vec3(0.0, 1.0, 0.0) : normalize(p - kBalls[what - 1].xyz); }
+
+// The ray through a pixel's centre.
+vec3 RayThrough(vec2 pixel, float size)
+{
+    const vec2 ndc = (pixel + 0.5) / size * 2.0 - 1.0;
+    const vec4 far = view.inverseViewProjection * vec4(ndc, 1.0, 1.0);
+    return normalize(far.xyz / far.w - view.eye.xyz);
+}
+
+float Brightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const int   size  = imageSize(mean).x;
+    if (pixel.x >= size || pixel.y >= size)
+        return;
+
+    const vec3 d = RayThrough(vec2(pixel), float(size));
+    float      t;
+    const int  what = Hit(view.eye.xyz, d, t);
+    const vec3 p = view.eye.xyz + t * d;
+    const vec3 n = NormalAt(p, what);
+    const vec3 albedo = what == 0 ? kFloorAlbedo : kBallAlbedo[what - 1];
+
+    // One sample: a point on the lamp, counted if nothing is in the way, and one direction of the sky drawn by the
+    // cosine, counted if the ray meets nothing.
+    uint rng = PixelRng(uint(pixel.x), uint(pixel.y), uint(size), view.frame + 65536u * view.seed);
+    const vec3  onLamp = kLampCentre + vec3((NextFloat(rng) - 0.5) * kLampSize, 0.0, (NextFloat(rng) - 0.5) * kLampSize);
+    const vec3  origin = p + 1e-3 * n;
+    const vec3  toLamp = onLamp - origin;
+    const float d2 = dot(toLamp, toLamp);
+    const vec3  l = toLamp / sqrt(d2);
+    vec3 x = vec3(0.0);
+    const float cosHere = dot(n, l), cosLamp = l.y;   // the lamp faces down
+    float tShadow;
+    if (cosHere > 0.0 && (Hit(origin, l, tShadow) < 0 || tShadow * tShadow > d2))
+        x += albedo / kPi * kLampRadiance * cosHere * cosLamp * kLampSize * kLampSize / d2;
+    const float u1 = NextFloat(rng), u2 = NextFloat(rng);
+    const vec3  helper  = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    const vec3  tangent = normalize(cross(helper, n)), bitangent = cross(n, tangent);
+    const float r = sqrt(u1), phi = 2.0 * kPi * u2;
+    const vec3  skyward = normalize(r * cos(phi) * tangent + r * sin(phi) * bitangent + sqrt(max(1.0 - u1, 0.0)) * n);
+    if (Hit(origin, skyward, tShadow) < 0)
+        x += albedo * kSky;
+
+    // The average over the frames so far: frame f's sample counts 1 / (f + 1). The camera does not move, so each
+    // pixel's history is its own.
+    const float b = Brightness(x);
+    vec3 m = x;
+    vec2 moment = vec2(b, b * b);
+    if (view.frame > 0u)
+    {
+        const float alpha = 1.0 / float(view.frame + 1u);
+        m      = mix(imageLoad(mean, pixel).rgb, x, alpha);
+        moment = mix(imageLoad(moments, pixel).xy, moment, alpha);
+    }
+    imageStore(mean, pixel, vec4(m, 1.0));
+    imageStore(moments, pixel, vec4(moment, 0.0, 0.0));
+
+    // The guides. The gradient: how far the depth of this surface's tangent plane moves one pixel across or down.
+    const float w = (view.viewProjection * vec4(p, 1.0)).w;
+    float gradient = 0.0;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        const vec3 dn = RayThrough(vec2(pixel) + (axis == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)), float(size));
+        const float facing = dot(n, dn);
+        if (abs(facing) < 1e-6)
+            continue;
+        const vec3 q = view.eye.xyz + dot(n, p - view.eye.xyz) / facing * dn;
+        gradient = max(gradient, abs((view.viewProjection * vec4(q, 1.0)).w - w));
+    }
+    imageStore(depth, pixel, vec4(w, gradient, 0.0, 0.0));
+    imageStore(normal, pixel, vec4(n, 0.0));
+
+
+    // The filter's input: the average and the variance of one sample.
+    imageStore(ping, pixel, vec4(m, max(moment.y - moment.x * moment.x, 0.0)));
+
+    // The sparks: 1 at each of the four pixels, 0 everywhere else.
+    float spark = 0.0;
+    for (int i = 0; i < 4; ++i)
+        if (ivec2(view.sparks[i].xy) == pixel)
+            spark = 1.0;
+    imageStore(sparkPing, pixel, vec4(spark));
+}

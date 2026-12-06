@@ -1,0 +1,95 @@
+REVIEW_B of Lesson 17 "SPIR-V reflection" (independent reviewer, 2026-11-11)
+SUMMARY: the rules are complete for every test, and every number and test comparison quoted checks out against the answer, the tests and renders/mutations.out. One hint states a compile error that g++ on the course's machine only warns about. The split figure and Step 11's rules give the code nearly line by line outside the held parts. 1 E, 3 G, 9 S.
+
+What I ran
+- Read /tmp/work-0/b_template.txt (including "Lessons from the first review", re-read after it changed at 13:07),
+  lesson.md (12:54), B_NOTES.txt, the backup /tmp/work-0/backupB/17.lesson.md (Part 3: every old @why row checked to be
+  still on the page), answer/src/Shaders/SpirvReflection.cpp, frg/tests/Test17Reflection.cpp (all 37 bodies,
+  and their printed hints), Test17Modules.hpp (the GLSL), frg/include/Shaders/SpirvReflection.hpp,
+  diagrams.py (split, factsall, sizes, kinds, reflect), renders/make.out, mutations.out, mutations.py, REVIEW1.txt and
+  FIXES1.txt (for the harmless mutations).
+- sim/ files read (not yet regenerated when last checked, 13:17 UTC): summary.json 2026-11-08 03:31:26, step-0.txt
+  2026-11-08 03:29:40, chunks.json 2026-11-08 03:26:33. chunks.json matches the answer's //@@ step markers for every
+  step; summary.json's 37 names equal the current test file's titles; each @seen count (7, 10, 15, 20, 22, 31, 37)
+  matches summary.json.
+- Built the page: lesson.py ... --out /tmp/work-0/rv/17.html (byte-identical to the course's
+  lessons/17-spirv-reflection.html), and read Part 3 as text.
+- VUIDs in validusage.json: StandaloneSpirv-Location-04915, StandaloneSpirv-UniformConstant-06677,
+  RuntimeSpirv-OpEntryPoint-08743 (and, for finding 5, StandaloneSpirv-OpTypeImage-04657): all exist as the page says.
+- Cross-references read: Lesson 15 Step 2 (the end without a sum), Lesson 10 (FRG_TRY's table), Lesson 02 Step 6,
+  Lesson 03 Step 3.
+- A small compile with g++ 13.3 -std=c++20 and no warning flags (TestEngine.sh line 140 uses none):
+  SpirvInstruction{uint32_t opcode, span} gives "warning: narrowing conversion ... [-Wnarrowing]" and compiles
+  (finding 1); `std::string += uint32_t` compiles.
+- Worked by hand: SpirvSizeOf on the deep block (32; 16 if c were 0), the self-containing types (0 at depth 33); the hand-made "no set" module through the answer (two samplers, set 0, counts 1 and 1).
+- python3 tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E  Step 9, hint: "its opcode is a uint16_t: the module[at] & 0xFFFF you compute is a uint32_t, and narrowing it
+   inside braces is a compile error, so static_cast<uint16_t> both halves." On the course's machine it is not an error:
+   g++ 13.3 with TestEngine.sh's flags prints "warning: narrowing conversion of 'op' from 'uint32_t' to 'uint16_t'
+   [-Wnarrowing]" and compiles (checked). The standard makes it ill-formed, and MSVC refuses it (error C2397; not checked
+   here, maintainer rule 7). B_NOTES says the claim was checked; it was not with g++. Fix: "narrowing it inside braces is
+   ill-formed: g++ warns (-Wnarrowing, checked), MSVC refuses it (not checked here), so static_cast<uint16_t>". Only the
+   opcode needs the cast; "both halves" is tidiness for the count.
+
+2. G  Step 9, @figure split (diagrams.py lines 95 and 98). The 'do' box is "at = 5; while at < module.size(): count =
+   word >> 16, opcode = word & 0xFFFF" and the end box "keep {opcode, the count words from at}; at += count": the loop,
+   line by line, in a figure outside the held parts. The checks are code lines too (`module.size() < 5`,
+   `count > module.size() - at`). The brief's new rule (13:07): figure boxes say what each part does, in words. The same
+   applies, more mildly, to the checks of kinds (lines 187 to 191) and reflect (lines 200 to 202). Fix: words ("from the
+   word after the header, one instruction at a time: its count and its opcode from its first word"; "keep it, a view;
+   step on by its count").
+
+3. G  Step 11, rules. Each case is written as the assignment: "`names[w[1]]` is the string read from word 2",
+   "`localSize = {w[3], w[4], w[5]}`", "`SpirvVariable{w[1], w[2], w[3]}`, appended", "`types[w[1]] = SpirvType{opcode,
+   the words from w[2] on}`", "`decorations[w[1]][w[2]]` is `w[3]`, or 1". With the factsall figure that is the switch,
+   case by case, outside the held parts (review rule 4). The word positions and the minimum lengths must stay (the tests
+   read exact tables), but they can be said as facts of the format: "OpName: word 1 is the id it names, the name is the
+   string from word 2; keep it in names by that id".
+
+4. G  Step 8, terminal output from sim/step-0.txt (2026-11-08 03:29:40): "in src/SpirvReflection.cpp" and
+   "src/SpirvReflection.cpp", against the table's frg/src/Shaders/SpirvReflection.cpp. Pre-module sim/; check after
+   regeneration that the ranges 3-6 and 80-94 still select the same lines. Also the magic-number test's printed hint
+   (Test17Reflection.cpp line 47) says the magic number is "checked before anything else", while Step 9's rule (and the
+   test two below it) has the size checked before any word is read. Not the writer's file; fix (maintainer): "in the very
+   first word, checked once the module is known to hold five words".
+
+5. S  Step 13, rule "Sampled 2 means storage". A learner who writes "anything but 1 is storage" passes every test
+   (renders/mutations.out: "descriptor: Sampled 0 taken as storage (passes) MISSED"), and the page does not say so. The
+   brief's new rule: say plainly when a test cannot catch a mistake. Here it is harmless because Vulkan forbids Sampled 0
+   (VUID-StandaloneSpirv-OpTypeImage-04657: "OpTypeImage must have a "Sampled" operand of 1 (sampled image) or 2
+   (storage image)"). Fix: add "Sampled 0 (known only at run time) is not allowed in Vulkan
+   (VUID-StandaloneSpirv-OpTypeImage-04657); no test has one"; list it in B_NOTES.
+
+6. S  Step 13, rule "OpTypeImage (25) needs at least 6 operands": it does not say what a shorter one gives. The answer
+   and pseudocode give MAX_ENUM; no test has one. Fix: "fewer: MAX_ENUM, checked only by reading it".
+
+7. S  Step 12, rule "each case with too few operands, and every other opcode: 0", and Step 14, "anything else gives 0"
+   for a variable whose pointer type is not an OpTypePointer: no test reaches either. Fix: "checked only by reading it",
+   as the brief asks.
+
+8. S  Step 12, first rule: the three helpers with their signatures (`Decoration(facts, id, decoration, otherwise =
+   0)`, the table type of MemberValue) are a design, not something a test checks, and they are dictated in a rule. Fix:
+   keep "every later question is a lookup by id; 'has it' and 'its value' are two questions (a Location of 0 is still a
+   Location)" in the rule, and move the names and signatures to the hint.
+
+9. S  Step 14, rule on Input and Output: "SPIR-V forbids a Location on a built-in (VUID-StandaloneSpirv-Location-04915)".
+   The StandaloneSpirv VUIDs are the Vulkan specification's rules for SPIR-V in Vulkan, not the SPIR-V specification's.
+   Fix: "Vulkan forbids a Location on a built-in".
+
+10. S Step 14, rule on the set: "The hand-made test module has one, and expects set 0." "One" refers back to "a
+   resource with a Binding but no DescriptorSet" two sentences earlier, after a sentence about glslang. Fix: "The
+   hand-made test module has a sampler with no DescriptorSet, and expects set 0."
+
+11. S Step 13, @figure kinds (diagrams.py line 190): the fourth check's two lines are both in code font
+   (`OpTypeSampledImage, Sampler,` / `or acceleration structure`), so the check has no question in words as the others
+   do. Fix: "a sampled image, a sampler or an acceleration structure?" as the words line.
+
+12. S Held parts with code lines: Step 10's hint gives the loop header `for (; at < words.size(); ++at)`; Step 14's hint
+   the FRG_TRY line and the std::tie comparison. The brief allows names in a hint, "names, not lines". Acceptable as
+   they are held; noted for consistency with Lesson 15.
+
+13. S Step 11, pseudocode: "15, >= 4: SetStage(facts, w[1]);" ends with a semicolon, the only case that does (the
+   brief: "Not C++: no semicolons"). Fix: drop it.

@@ -1,0 +1,65 @@
+Lesson 49 "Formats and their rules": B conversion notes (11 November)
+
+STEPS CONVERTED: 9, 10, 11, 12, 13 (all of Part 3), each in the new order; @mine now before @seen; every @seen note
+kept word for word; nothing outside Part 3 changed (diff). Built; check_api_names.py flags nothing on this page;
+check_diagrams.py: 0 outside, 0 collisions.
+
+REMOVED: Step 9's include list ("the includes (`frg/Formats.hpp`, `frg/VkNames.hpp`, `<algorithm>`, ...)").
+
+FIGURES CHANGED (diagrams.py; "a figure must not give the code line by line"):
+- small_flow: boxes said `std::isnan(value)`, `!hasSign && std::signbit(value)`, `std::isinf(value) || value == 0.0f`,
+  "biased = exponent - 1 + bias", "(biased << m) + ...", `field >> m >= allOnes`, "sign | field"; now in words ("not a
+  number?", "negative, and no sign bit?", "infinity, or zero?", "split |value| into a fraction and a power of two",
+  "did the exponent reach all ones?", "the sign, the exponent and the mantissa"). Rendered and looked at.
+- extract_walk: its last line was "out[i] = (word >> shift) & Mask(bits); then shift += bits"; now in words.
+- pack_walk: its line was "word |= (raw[i] & Mask(bits)) << shift; then shift += bits"; now in words.
+- decode_flow: boxes said `Unsupported(format, f)`, `texel.size() != f->blockBytes`, "raw = ExtractComponents(*f,
+  texel)"; now "a format this does not cover?", "not one texel's bytes?", "take the components out of the bytes".
+
+FACTS MOVED: old @write into @pseudo, old @why rows into the reasons; every exact value a test compares is in a rule
+(Test49Formats.cpp), e.g. 128 of 8 bits is float(128.0/255.0), 0.5 -> 128, 0.5 -> 64 SNORM, 65519 -> 0x7BFF and
+65520 -> 0x7C00, 2^-25 -> 0, 3x2^-25 -> 2, 1e9 -> 0x3E0, 51 -> exactly 0.2, 188 SRGB -> 0.5029, the refusal texts'
+format names and "VK_FORMAT_X8_D24_UNORM_PACK32", 300 -> 255, -300 -> 0x80, -5 -> 0.
+
+FACTS ADDED, with evidence:
+- Step 12: DecodeTexel's UNORM must be worked in double, not through UnormToFloat (a float): the test compares with
+  == against 0.2 and 128.0/255.0 as doubles (test file); the answer divides in double.
+- Step 12: X8_D24_UNORM_PACK32 is not caught by the padded-name rule (the X is before a D, not after R/G/B/A digits:
+  answer's loop), and the decode test reads it.
+- Step 11: a 64-bit mask must be all ones, (1 << 64) is undefined (C++ rule; the answer's Mask has the case).
+- Hints: C++20 defines >> of a negative signed number as arithmetic (used by the sign extension); a count-down loop over
+  unsigned numbers; std::isdigit wants an unsigned char; std::string_view + const char* does not compile.
+- Each "fails it / fails N tests (renders/mutations.out)" is a CAUGHT line there (bias 16, denormal as normal,
+  truncated, denormals flushed, packed first in the low bits (four tests), big-endian, offset not advanced, srgb alpha
+  decoded / not decoded (three), sint not sign-extended (three), encode srgb not encoded, encode snorm -1 as -128,
+  encode packed no mask).
+
+NOT CAUGHT BY ANY TEST (said plainly on the page; the maintainer may add test cases):
+1. FloatToUnorm's NaN check: mutations.out "unorm write: NaN not 0" MISSED (a NaN cast to an integer is undefined in
+   C++ and gives 0 on x86-64 here). (FloatToSnorm's NaN check is caught: measured after the review, renders/snormnan.out.)
+2. ExtractComponents' all-zeros answer for a compressed format or a short texel (DecodeTexel refuses both first).
+3. EncodeTexel's NaN as 0 for normalized and integer components (no test encodes a NaN).
+4. EncodeTexel's clamp of a normalized value out of range (every normalized value the tests encode is in range: the
+   round trip decodes first; the GPU tests use 0.2 to 0.8, -0.6, -0.75 and the like).
+
+THINGS I THINK ARE WRONG BUT DID NOT CHANGE: none found.
+NAMES TO ALLOW-LIST: none.
+
+REVIEW_B FINDINGS (applied 11 November)
+1 E fixed: Step 13's zero-bytes rule now says the round trip test clears the bits no component has before it compares,
+  so they must be 0 (Test49Formats.cpp lines 259-265).
+2 G fixed: Step 12's rules name v (the component's raw bits from Step 11) apart from bits (its width), as the
+  pseudocode does: v / (2^bits - 1), SmallFloatToFloat(v, 5, bits - 5, false), and so on.
+3 S fixed by measuring, as the coordinator asked: renders/snormnan.sh (the reference engine with FloatToSnorm's NaN
+  line taken out, against Test49's tests, in the manner of lessons/16/renders/flags.sh) and its renders/snormnan.out:
+  14 of 15 passing, "FAILED SnormToFloat and FloatToSnorm keep -1 to 1; the most negative reads as -1" at
+  "FloatToSnorm(std::nanf(""), 8u) == 0". Step 9 now says the SNORM check, unlike UNORM's, is caught, citing
+  renders/snormnan.out. (These renders files are new: if renders are shipped, snormnan.out needs shipping too.)
+4 S fixed: the 2^-14 - 2^-25 example moved to the denormal rule; the carry rule's example is 65520 (frexp gives
+  biased exponent 30, mantissa 1023.5 steps, rounded to the even 1024, carrying to 31, all ones: worked by hand).
+5 S fixed: Step 9's hint says std::clamp and std::max want their arguments of one type (make the value a double;
+  -1.0, not -1).
+6 S fixed: Step 13's idea says the round trip test decodes random texels and encodes them again.
+7 G not fixed, by instruction: the Step 8 terminal path comes from sim/, which the maintainer is regenerating.
+8 S fixed: Step 12's @checks note: "The refusals' test passes at Step 13, when EncodeTexel refuses the same formats
+  too." (It agrees with the @seen note, which says the same.)

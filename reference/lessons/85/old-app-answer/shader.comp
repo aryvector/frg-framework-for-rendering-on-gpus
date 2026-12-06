@@ -1,0 +1,29 @@
+//@@ step 9
+#version 450
+// Lesson 85: each invocation tests one object's bounding circle against the region, and writes a command for it if
+// it is kept, in a slot it reserves on the count.
+layout(local_size_x = 64) in;
+
+struct DrawCommand { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
+layout(set = 0, binding = 0) writeonly buffer Commands { DrawCommand cmds[]; };
+layout(set = 0, binding = 1) buffer Count { uint drawCount; };
+
+const uint kObjects = 64u;
+const float kRadius = 0.15;
+const vec2 kRegionMin = vec2(-0.5);
+const vec2 kRegionMax = vec2(0.5);
+
+vec2 ObjectCentre(uint i) {   // shared with the vertex shader: keep them identical
+    return vec2(-0.875 + 0.25 * float(i % 8u), -0.875 + 0.25 * float(i / 8u));
+}
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= kObjects) return;
+    const vec2 c = ObjectCentre(i);
+    const vec2 nearest = clamp(c, kRegionMin, kRegionMax);   // the region's point nearest the centre
+    if (distance(c, nearest) > kRadius) return;              // the circle does not reach the region
+    const uint slot = atomicAdd(drawCount, 1u);
+    cmds[slot] = DrawCommand(3u, 1u, 0u, i);                 // firstInstance: the object, not the slot
+}

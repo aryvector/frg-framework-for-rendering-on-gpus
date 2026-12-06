@@ -1,0 +1,180 @@
+REVIEW1 of Lesson 104 "Conservative rasterisation, enabled" (independent reviewer, 7 November 2026)
+
+SUMMARY: The counts, the 15 touched pixels, the spec quotes, VUID 01769, the terminal ranges, the step outputs, the mutation
+count (18 / 16) and fixits 103a and 104a all check out. But 5 statements are false or unmeasured: "rasterizes as it always
+does", "covers more ... always", growing the pixel standing in for the device's growth (and the CTS claim in At work), the
+figure's "Lesson 103 tested overlap in a shader, by area", and the double-precision reason. Six plausible learner mistakes
+pass all 5 tests (NaN range, POINT_LIST, adjacency, float model, grid one too large, early return). The page also never
+gives the problem text the test demands ("underestimation"). Step 8, a think step, has no picture of its logic, and the
+104a hint describes the touch the wrong way round.
+Counts: 8 E, 5 G, 8 S.
+
+What I ran
+- An exact rational (Python Fraction) recount of renders/make.out lines 9-17 from apps/lesson103/triangles.bin. Clipping
+  area > 0: 38/96/29. Closed clipping: 43/103/32, with the same 15 touched-only pixels as make.out:16-17. Separating axes
+  with "<": 43/103/32. With "<=": 38/96/29, pixel for pixel equal to the area test. Grown 0.25: 56/115/48. Grown 0.5:
+  71/130/58. All match. Script: /tmp/work-0/rev104/chk.py.
+- The same model at grow = 0.001, 0.01 and 1/16 (/tmp/work-0/rev104/chk2.py): 43/103/32, 43/103/32 and 45/104/36.
+- The triangles grown the way the specification words it: each edge pushed out by d, the corners mitred
+  (/tmp/work-0/rev104/grow.py). d = 0.25: 56/112/54. d = 0.5: 71/131/73.
+- validusage.json lookups: 01769, 08892, 06760, 06761, and every VUID mentioning conservative rasterization.
+- I checked the spec sentences against the VK_EXT_conservative_rasterization reference text (hackage mirror of the
+  registry). "When overestimation is enabled, if any part of the primitive, including its edges, covers any part of the
+  rectangular pixel area, including its sides, ...", "When underestimation is enabled, fragments are only generated if
+  ..." and "If conservativeRasterizationMode is not ..._OVERESTIMATE_EXT, this value is ignored." all match.
+- strings of libVkLayer_khronos_validation.so (1.3.275). The "but its parent extension ... has not been enabled" pNext
+  check exists only for 96 promoted extensions, none of them VK_EXT_conservative_rasterization. That is consistent with
+  make.out:6 "the layer: nothing".
+- 11 extra mutations, compiled against refimpl.cpp with the 104 tests at -O0, one at a time
+  (/tmp/work-0/harness/mut.py, list in /tmp/work-0/rev104/m104.py). Results are in findings 6-9 and 13.
+- verify_fixits.sh for 103a and 104a: both ok. broken.txt and fixed.txt were regenerated identical to the shipped ones.
+- Figures rendered from the built page with playwright: /tmp/work-0/rev104/104-*.png. tools/check_api_names.py: 0
+  flagged. Vulkan names on the page are all in vk.xml.
+
+Findings
+
+1. E  lesson.md:57-59 (Step 2). "the driver made the pipeline: it rasterizes as it always does".
+   Wrong: measure104.cpp section 2 only creates the pipeline and destroys it; nothing is drawn. How lavapipe treats the
+   chained state was never measured.
+   Fix: "the driver made the pipeline; nothing was drawn with it, and nothing says whether the state was used or ignored."
+
+2. E  lesson.md:79-80 (Step 3, "Growing"). "A device whose primitiveOverestimationSize is not 0 covers more than the
+   specification's words alone, always."
+   Wrong: in my exact run, a growth of 0.001 or 0.01 covers 43, 103 and 32, the same as no growth. 1/16 adds 2, 1 and 4.
+   Fix: "covers at least as many, and more once the growth reaches another pixel's side".
+
+3. E  lesson.md:69-70, 79-80, 199-200 (At work), and ConservativeRasterization.hpp:12-13 / :63-65 ("grow").
+   The model grows the pixel's square by g on each side. The specification grows "the generating primitive ... at each of
+   its edges". These are different shapes: a square swept along the triangle, against the edges pushed out. They agree
+   only for axis-aligned edges.
+   Evidence: edges pushed out by 0.25 cover 56/112/54, the model 56/115/48. By 0.5: 71/131/73 against 71/130/58. The
+   needle's mitred tip reaches x = -20.6.
+   The At work box also says "A driver's tests check it against a model like Step 8's ... with the device's own
+   primitiveOverestimationSize as the growth". Nothing on the page supports it, and it cannot be verified here (rule 7).
+   Fix: say that `grow` grows the pixel, which only approximates a device's growth and was checked against no device.
+   Drop the driver-test sentence or give its source.
+
+4. E  diagrams.py:34 (figure "modes", shown in Step 1). "Lesson 103 tested overlap in a shader, by area".
+   Wrong: Lesson 103's shader used the separating axis test. The area test was the CPU clipping it was checked against
+   (103/lesson.md:52-55, make.out case 2). This also contradicts this lesson's own Step 8 @why (lesson.md:163): "Lesson
+   103's shader did the same."
+   Fix: "Lesson 103 tested overlap in a shader, by separating axes; with the extension, the rasterizer covers pixels
+   itself."
+
+5. E  lesson.md:165 (Step 8 @why, "in double"). "the vertices are floats, but their products are not: 30.3 x 28.4 needs
+   more bits than a float has".
+   (a) The code never multiplies a vertex's x by its y. Separated multiplies a coordinate by an edge component, and the
+       edge functions multiply differences by differences.
+   (b) My mutation "model: float not double" replaces every double in the Step 8 code with float. It passes all 9 tests
+       (5 lesson tests plus TestCraft's 4, as the bundle's mutations.out counts them), so these triangles give the same
+       counts in float.
+   The reason given is therefore not shown by anything on the page.
+   Fix: name a real product, for example 30.3 x 14.4 (a coordinate times an edge's y). Say double is a safety margin that
+   these triangles do not need. Or add a test triangle on which float gets a touch wrong.
+
+6. G  lesson.md:141 (@why: `!(extra >= 0 && extra <= max)` so that a NaN fails) against Test104:126-151.
+   No test passes a NaN. The mutation `(extraSize < 0.0f || extraSize > max)`, the very form the @why warns against,
+   passes 9 of 9.
+   Fix: CHECK(Says(ValidateConservative(c, OVERESTIMATE, std::nanf(""), TRIANGLE_LIST), "01769")).
+
+7. G  lesson.md:134-135, answer :54-58, Test104:146-150.
+   (a) Only LINE_STRIP is tested. Dropping POINT_LIST passes 9 of 9. Dropping both adjacency topologies passes 9 of 9.
+   (b) The rule has a VUID, VUID-VkGraphicsPipelineCreateInfo-conservativePointAndLineRasterization-08892. It lists only
+       POINT_LIST, LINE_LIST and LINE_STRIP, not the adjacency topologies. The page cites no VUID and gives no reason for
+       including adjacency (an engine decision; say why).
+   (c) The rule also applies to a geometry shader's or mesh shader's point or line output (06760, 06761), which a
+       topology argument cannot see.
+   Fix: test POINT_LIST and LINE_LIST_WITH_ADJACENCY. Cite 08892 and say what the check does not cover.
+
+8. G  Test104 vs answer :124-125. CountCovered with `y <= height` and `x <= width` passes 9 of 9. No test triangle
+   reaches the grid's last row or column, even grown by 0.5.
+   Fix: add a count on a grid smaller than the triangle. For example, kTriangle on a 10 x 10 grid; its expected value has
+   to be measured first.
+
+9. G  lesson.md:131-135 (Step 7 "What you write") against Test104:144-149.
+   The page gives the wording of the extension problem but not of the other two. The test looks for the lowercase
+   substring "underestimation".
+   A learner who writes "UNDERESTIMATE without primitiveUnderestimation" fails: "UNDERESTIMATE" is upper case, and
+   "primitiveUnderestimation" has a capital U.
+   The point-and-line check needs "conservativePointAndLineRasterization" in the text, which the page does not say
+   either.
+   Fix: give all four texts, as the page already does for the first.
+
+10. E  lesson.md:121 (Step 6 @why). "without it every field stays 0, which the test checks".
+    Wrong: without the extension the test checks only maxExtraPrimitiveOverestimationSize, primitiveUnderestimation and
+    conservativePointAndLineRasterization (Test104:79-80). primitiveOverestimationSize, the granularity,
+    degenerateTrianglesRasterized and fullyCoveredFragmentShaderInputVariable are not checked.
+    My mutation dropping the degenerateTrianglesRasterized copy passes 9 of 9. That one cannot show on this GPU anyway.
+    Fix: check all seven fields in the else branch, or reword.
+
+11. E  lesson.md:92 (Step 4). "A CPU model of both modes, by separating axes, closed, so that touching covers".
+    Underestimation is not modelled by separating axes but by four corners inside (Step 8.3). "closed" is set-theory
+    jargon the page never explains.
+    Fix: "overestimation by separating axes, a touch counting as covered; underestimation by all four corners inside, a
+    corner on an edge counting as inside".
+
+12. G  Step 8 is a {think} step, and its only figure is the counts bar chart, repeated from Step 3 (lesson.md:150). There
+    is no picture of the logic: no triangle and square projected on an axis, no gap against a touch, no needle vertex
+    (2, 3) sitting on four pixel corners, no grown square.
+    Step 1's "modes" figure is three text boxes, with no pixels in it.
+    The learner rule asks for a diagram wherever there is logic to picture.
+    Fix: draw the needle's corner at (2, 3) over pixels (1,2), (2,2), (1,3) and (2,3), with the x-axis projections for
+    pixel (1, 2): square 1..2, triangle 2..29, touching at 2. Draw each rule's covered pixels for one triangle.
+
+13. S  Test104 / header :45-54. "Otherwise, one problem each" is not tested when several problems apply at once. A version
+    that returns right after the missing-extension problem passes 9 of 9 (my mutation "rules: extension problem returns
+    early").
+    Fix: one CHECK that `none` with UNDERESTIMATE on a LINE_LIST gives 3 problems.
+
+14. S  diagrams.py:41-53 (figure "counts"). In the rendered page, the label "130" (triangle, grown 0.5) ends at x of about
+    566. The spike column's bar starts at 570, so the label touches it (screenshot /tmp/work-0/rev104/104-2.png).
+    The zero values (needle and spike under underestimate, spike centre) are drawn as 2-pixel bars, which read as small
+    non-zero values.
+    Fix: a scale of about 1.1, or columns 210 apart. Draw no bar for 0, only the "0".
+
+15. S  The "modes" figure sits in Step 1 but quotes Step 3's measured numbers (76, 103, 52) before they have been measured.
+    The same figure, "counts", appears in both Step 3 and Step 8.
+    Fix: move the numbers out of Step 1, or point forward ("measured in Step 3").
+
+16. S  lesson.md:163. "two convex shapes do not meet exactly when some axis separates them" can be read as "do not meet
+    exactly".
+    Fix: "two convex shapes are apart if, and only if, some axis separates them".
+
+17. S  lesson.md:59, answer :46. The engine's message hard-codes "the layer does not say so". That is true of layer
+    1.3.275, whose pNext extension check covers only core-promoted extensions. A later layer may report it.
+    measure104.cpp's section 2 has no positive control that the messenger is live (for example, one deliberate error
+    first).
+    Fix: "(layer 1.3.275 does not say so)" in the text and the message. Add a control case to measure104.
+
+18. E  fixit 104a, /tmp/bundle/fixits/104a/page.md:19-20 (hint2). "projected on the axis, the triangle's largest value
+    equals the square's smallest".
+    Wrong for all three wrong pixels: the reverse holds. For pixel (1, 2), x spans 1..2 and the needle's smallest x is 2.
+    The colleague's `smax <= tmin` fires, not `tmax <= smin`. The same is true of (2, 2) on y (square 2..3, needle's
+    smallest y 3) and of (1, 3) on x.
+    Fix: "the square's largest value equals the triangle's smallest".
+
+19. S  fixit 104a. page.md:6 says "five pixels of Lesson 103's needle", but (0, 0) is "far from the needle". main.cpp:11
+    puts `5.6f`, a float literal, into a std::array<double, 6>. That is deliberate, to equal triangles.bin's value, but
+    unexplained.
+    Fix: "five pixels near Lesson 103's needle", and a comment on 5.6f.
+
+20. S  lesson.md:203-205. "Where this shows up next: Lesson 105 is coverage and sample masks." Lesson 105 does not use
+    conservative rasterization; only its warm-up fixit (104a) does. A grep of every lesson.md finds no later lesson that
+    uses ConservativeRasterization.hpp.
+    Fix: say that 105's warm-up returns to Step 8's comparison, and that nothing later builds on this file.
+
+21. S  The NaN reason (finding 6), the double reason (finding 5) and the adjacency topologies (finding 7) are all
+    decisions the page explains but no test pins. Of these, only the NaN case can be tested cheaply. Say plainly which
+    reasons are untested.
+
+Checked and correct
+- make.out:1-6 and 7-17, cited by the two @terminal ranges, say what the text says: 161 extensions, "a pipeline made:
+  yes", "the layer: nothing", the counts, and the 15 pixels (5 + 7 + 3).
+- "the needle's first vertex, (2, 3) ... touches three of them only there": n(1,2), n(2,2), n(1,3).
+- "10 to 16 pixels" per 0.25: the steps are 13, 15, 12, 15, 16, 10.
+- "7, 76 and 0, what Lesson 103 measured" matches 103/make.out case 3.
+- 01769's words. sim/step-0.txt 3-16 is correct. The step outputs match sim/step-6/7/8. "One needs a GPU" (test 1).
+- mutations.out: 18 mutations, 16 CAUGHT, 2 MISSED, as stated.
+- Lesson 25 (centre rule), Lesson 78 Step 7, Lesson 103 (the 38/96/29 area counts, five axes, its shader's separating
+  axis test) and fixit 103a are as cited.
+- Fixit 103a (the warm-up): broken fails with "0 pixels", fixed passes, the page text matches.

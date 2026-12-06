@@ -1,0 +1,148 @@
+REVIEW_D of Lesson 115 "BLAS and TLAS" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split of the old Step 7 into Steps 7 to 9 works. Every rule I checked is true of the answer, expected.spec,
+RunApps.sh, the headers, the registry and the measurements. The groups keep the long steps readable. The contract
+block in Step 6 is labelled and explained line by line. The two new checks are sound and portable: (31, 41) is
+0.32 px inside the edge, which is 0.01 world units, and I re-derived that by hand. A learner who has done Lessons 112
+and 114 could write both files from the jobs, ideas, figures and rules and pass all five stages.
+
+One rule is now false. The coordinator asked about it: RunApps' stage-2 message changed today, and Step 7's rule
+still says the message "is written for engine functions" (finding 1). Its cited lines 653 to 660 in variants.out
+record the old message, so that variant needs a re-run. I re-ran it (output below).
+
+Two smaller gaps. Step 8's rules dictate TurnAndMove's matrix column by column, the line the new check's hint asks
+the learner to work out (finding 2). No rule states the 16-byte alignment the instance records' address needs
+(finding 3). The rest are wording.
+
+Verdict: settle findings 1 to 3 before the lesson counts as done. Findings 4 to 10 are small.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/115 /home/you/gpud-course --out /tmp/work-0/rvD/115.html
+    wrote /tmp/work-0/rvD/115.html
+  It equals the course's lessons/115-blas-and-tlas.html except for the navigation links (7 lines, hrefs only). The
+  page has no '"frg/' and no 'frg/include/frg' (grep: 0).
+- check_api_names.py: "mentions flagged: 0". term_links.py on the page: 34 links, all in their sense ("moves" is a
+  std::vector reallocation, a C++ move; "handles" are Vulkan handles; "view" is the image view).
+- Playwright, all held parts pressed and held (/tmp/work-0/rv115/probe.js):
+    390 px:  {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures cropped: /tmp/work-0/rv115/shots/115-390-fig00..07.png. The new build flowchart (fig04) reads whole at
+  390 px.
+- My own scratch course with the reference engine (/tmp/work-0/rv115/course, assembled as run_reference_apps.sh
+  does). The reference app, through today's RunApps.sh:
+    7 of 7 passing.   All five stages passed for lesson 115.
+    run.log: "the arrow's BLAS: 320 bytes; a TLAS of 100 instances: 17624; 100 arrows instanced: 17944, merged into one BLAS: 31232"
+- answer/ split by appsim's own split(): steps 9 and 10 equal reference_apps/lesson115/main.cpp and shader.comp.
+  sim/summary.json: steps 7, 8, 9 stage 3; step 10 stage 5, 7 of 7. '"frg/' in chunks.json: 0. Every @seen note
+  matches step-K.txt.
+- Re-ran cheap measurements: renders/edges.py and loader.sh, both identical to the shipped .out. The registry: all 13
+  VUIDs the page names exist and say what it says (08923, 08740, 06256, 01387, 03324, 03331, 03339, 03614, 03674,
+  03673, 08114, 03710, 03878). Spec sentences, in the 1.3.275 chapters: the custom index and mask (accelstructures.adoc
+  1135-1138); "second access scope is empty" (synchronization.adoc, Fence Signaling); "are ignored by this command,
+  except ... transformData" (resources.adoc 6772-6776); "Opaque geometries continue..." (raytraversal.adoc 398).
+- Cross-references looked up: Lesson 112, Steps 5, 7 and 8 (the clear without its usage is a row of Step 5);
+  Lesson 114, Steps 1, 3, 4, 5, 9 and 10; Lesson 56, Steps 4, 8 (one queue family) and 10 (the layout crash); Lesson 06,
+  Steps 6 and 15; Lesson 11, Step 12; Lesson 15, Steps 16 and 18; Lesson 30, Step 17; Lesson 31, Step 11; Lesson 05,
+  Step 7. All correct. Other lessons citing this one: fixit 115a (Step 1, still right), Lessons 120 and 125 (the app,
+  whose code did not change). Nothing else cites Steps 7 to 11.
+- Step 5's table against variants.out, row by row: all match. The nine passing changes are the nine "7 of 7" sections.
+
+Findings
+
+1. E. Step 7, rule "the five functions ...", and renders/variants.out lines 653-660.
+   What: "stage 2 says "The link failed" and names it as declared but not implemented (lines 653 to 660). That
+   message is written for engine functions; this one is no lesson's, it is the extension's." The second sentence is
+   now false. Today's RunApps.sh (lines 111-115) adds, for any undefined name starting with vk: "A name that starts
+   with vk is a Vulkan function the loader library does not export (an extension's, often): get it at run time with
+   vkGetDeviceProcAddr instead of calling it by name." RunApps.bat says the same (lines 107-111). variants.out still
+   records the old message ("Each one belongs to a lesson..."), so the lines the page cites are not today's run.
+   Evidence: re-run of that one variant on my scratch course, /tmp/work-0/rv115/link115.out:
+     == a function called by its name, not loaded
+       [1/5] building your engine
+       [2/5] building your app
+         The link failed. These are declared but not implemented yet:
+           vkGetAccelerationStructureBuildSizesKHR
+         A name that starts with vk is a Vulkan function the loader library does
+         not export (an extension's, often): get it at run time with
+         vkGetDeviceProcAddr instead of calling it by name.
+         An engine name belongs to a lesson. TestEngine.sh list shows which lessons
+         have tests; TestEngine.sh N names the functions that lesson expects.
+         Full output in apps/lesson115/build/app.log
+   The page's two quotes ("The link failed"; named as declared but not implemented) are still printed. Step 5's row
+   and the README's row stay true.
+   Fix: re-run that variant (ONLY='a function called by its name, not loaded'), splice it into variants.out (the
+   section grows from 8 to 11 lines, so 653-660 becomes 653-663), and ship. Replace the stale sentence with what
+   RunApps now says: it names the function and says to get it with vkGetDeviceProcAddr. Drop the obsolete item from
+   D_NOTES "FOR THE MAINTAINER". No other page quotes the old message (grep of lessons/*/lesson.md and renders).
+
+2. G. Step 8, rule "TurnAndMove(deg, x, y)".
+   What: the rule gives the four columns, "(cos, sin, 0, 0), column 1 (-sin, cos, 0, 0), column 2 (0, 0, 1, 0) and
+   column 3 (x, y, 0, 1)". That is the answer's return line in words, outside the held parts (check 3). The new
+   check's hint in expected.spec asks for the opposite: "think about which four floats of a column-major matrix are
+   where the x axis goes". The idea already teaches what is needed ("a turn's first column is where the x axis goes,
+   (cos, sin)").
+   Fix: a rule like "a turn of deg degrees anticlockwise about z, which takes the x axis to (cos, sin), then a move to
+   (x, y, 0), as 16 floats column by column (AsInstanceDesc's order, Lesson 114, Step 9)", with the measured reason
+   kept. The columns stay in the pseudocode.
+
+3. G. Step 7, "The helpers" (and the same in 116 and 117): a precondition no rule states.
+   What: a build's inputs have alignment rules the app cannot meet by itself. The instance records' address "must be
+   aligned to 16 bytes" (VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03715). The vertices' address must be aligned
+   to 4 (03711), and the indices' to 4 (03712). The app meets them only because the engine's allocator places each
+   buffer at the alignment the device's memory requirements ask for (refimpl.cpp 5930). On this GPU that is at least
+   64: the three scratch addresses in renders/scratch.out leave 0 when divided by 64.
+   The specification promises a buffer alignment only for texel, uniform and storage usages (resources.adoc
+   8241-8252), and the instance buffer has none of them. Item C: "every argument ... the program cannot work without
+   is a rule, even when this GPU cannot show the mistake".
+   Fix: one rule, "checked only by reading it", in Step 7's helpers or Step 8's records rule, with VUID 03715. Say
+   that the allocator places each buffer at the device's own alignment, and that this was not checked on another GPU.
+
+4. S. Step 10, rule "one rayQueryEXT variable, started with rayQueryInitializeEXT, whose arguments are, in order: ...".
+   What: the argument order of an untaught function is syntax given as contract (pilot item 6), but it is not labelled
+   as such. Step 6 labels the four declaration lines only.
+   Fix: "(the function's signature from GL_EXT_ray_query, given since the course has not used it)".
+
+5. S. Step 7, rule on the scratch: "every buffer address this allocator gave was a multiple of 8 already
+   (renders/scratch.out)".
+   What: scratch.out measured the three scratch addresses, not every buffer address. Step 5 says it right ("every
+   scratch address here").
+   Fix: "every scratch address".
+
+6. S. Step 8, TurnAndMove rule's reason; Step 5's table row; the README's row.
+   What: "the check at (34, 41) ... failed: 5 of 7". Two checks failed under the transposed turn: (34, 41) and
+   (31, 41) (variants.out lines 380 and 394). The table row and the README row ("stage 5: (34, 41) black") name only
+   one.
+   Fix: "(34, 41) and (31, 41) black, 5 of 7".
+
+7. S. Step 7, rule "kept: ...": "stage 4 fails on an exit code other than 0 and on any "Validation Error"".
+   What: RunApps' stage 4 also fails on a timeout, on no image at --out ("It should honour --out") and on a
+   SYNC-HAZARD (RunApps.sh 181-210). The rule is not false, only incomplete.
+   Fix: add the three, or "... and on any validation or synchronisation message, a timeout, or no image at --out".
+
+8. S. Step 10, rule on the origin: "tMin and tMax: checked only by reading them".
+   What: only their exact values pass unseen. The arrows lie at distance 1 from z = 1, so a tMax under 1 or a tMin
+   over 1 misses them and fails the checks.
+   Fix: "their exact values: checked only by reading them".
+
+9. S. Step 8, idea: "(Lesson 114, Step 3 measured the same mistake in the engine's copy)".
+   What: Lesson 114, Step 3 measured the first twelve floats copied across. That turned each arrow the other way, as
+   here, and also lost the translation.
+   Fix: "Lesson 114, Step 3 measured a transposed turn too, from copying the floats".
+
+10. S. README, "Reading a failure".
+   What: the page's row "no rayQueryProceedEXT at all | stage 5, 1 of 7 | every arrow pixel black" has no README row.
+   Fix: add it.
+
+Mistakes that pass (point 5), checked
+- I agree with each reason, and each is measured. The barrier is undefined behaviour that works here, and the page
+  says so: a fence signal's second access scope is empty, and RunApps runs synchronization validation (RunApps.sh
+  184), which stayed silent. The scratch alignment, compute and the pool's family cannot show on this GPU. The index
+  limit is undefined behaviour beyond the array. The bounds check, the red clear, gl_RayFlagsNoneEXT and the single
+  proceed are not mistakes in this scene.
+- Step 9's sizes are another GPU's own numbers, so no portable check could read them. Saying so is right.
+
+Portability (point 6)
+- Every checked pixel is at least 0.32 px from any edge (edges.out, re-run identical). The materials are within
+  tol 3 of either UNORM rounding. The scratch is aligned by the device's own limit. A correct app passes elsewhere,
+  but finding 3 is an unchecked dependency on the allocator.

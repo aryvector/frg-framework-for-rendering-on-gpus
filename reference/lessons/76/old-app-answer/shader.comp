@@ -1,0 +1,26 @@
+//@@ step 9
+#version 450
+#extension GL_ARB_sparse_texture2 : require
+// Lesson 76: a streamed texture of which only some levels are bound. Column x wants the level of detail x / 2. Row 0
+// shows what is drawn: the texture at the level wanted, but never below the first level bound. Row 1 is the feedback
+// for the streamer: red where the level wanted is not resident, black where it is.
+layout(local_size_x = 16) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform sampler2D streamed;
+layout(push_constant) uniform Push
+{
+    float firstResident;   // the clamp: at or above the sharpest level from which every level is bound
+} push;
+
+void main()
+{
+    const int x = int(gl_LocalInvocationID.x);
+    const float wanted = float(x) * 0.5;
+    vec4 unused;
+    const int code = sparseTextureLodARB(streamed, vec2(0.5), wanted, unused);   // asks about the level wanted
+    const bool resident = sparseTexelsResidentARB(code);
+    const vec4 shown = textureLod(streamed, vec2(0.5), max(wanted, push.firstResident));   // never a level not bound
+    imageStore(picture, ivec2(x, 0), shown);
+    imageStore(picture, ivec2(x, 1), resident ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0));
+}
+//@@ end

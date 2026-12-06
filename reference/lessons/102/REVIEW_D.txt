@@ -1,0 +1,119 @@
+REVIEW_D of Lesson 102 "Variable rate shading" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound and the speck works: it is in previous_frame.png at (47, 23) and nowhere else, the sixth check
+catches the loops stopped at 7, and every count the speck changes (9532, 10816, 63 + 1, 16, 4336, 1027) is right on the
+page, in the README, in the spec, in the figures and in the measurements, which I re-ran (identical). Fixit 102a still
+makes sense, still fails with the colleague's Rates.hpp and passes with the fixed one, and its frame equals
+previous_frame.png at every pixel but the speck (checked). A learner who has done the earlier lessons could write
+main.cpp and shader.comp from the job, idea, figures and rules and pass all five stages.
+Two sentences are false as written (findings 1 and 2). One rule's reason has no check: the absolute value can be left
+out and all six checks pass, measured, and a one-pixel data change catches it (finding 3). The rest is small.
+Verdict: fix findings 1 to 3 (3 either by the data change or by saying plainly on the page that no check sees it).
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/102 /home/you/gpud-course --out /tmp/work-0/rvD/102.html
+    wrote /tmp/work-0/rvD/102.html   (differs from the course's lessons/102-variable-rate-shading.html in 7 lines, the navigation links)
+  grep -c '"frg/\|frg/include/frg' on it: 0. sim/chunks.json: 0.
+- check_api_names.py: "engine names indexed: 2030 public, 3 private only; mentions flagged: 3" (all three are
+  apps/lesson97/README.md, none on this page). check_prose.py: "prose rules on 178 pages: 0 faults".
+  term_links.py lessons/102-variable-rate-shading.html: every link in its sense.
+- Playwright, every held part pressed and held, the course's page:
+    390 px:  {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Each figure cropped at both widths (scratchpad rv/shots/102-*-figN.png): the 760-wide figures scroll inside their
+  box at 390 px (item H); grids shows the speck's tile grey in all three panels, as make.out cases 1, 2 and 4 say.
+- The data: previous_frame.png against the backup previous_frame.png.preD, pixel by pixel:
+    [(47, 23, (255, 255, 255), (102, 153, 204))]      (one pixel changed; RGB, 128 x 128, as before)
+  Its neighbours (46, 23), (47, 22), (48, 23), (47, 24) are all (102, 153, 204).
+- renders/make.sh re-run into my scratch folder: make.out and words.out identical to the lesson's (diff). Arithmetic of
+  every invocation count: 63 x 4 + 64 + 64 x 16 + 128 x 64 = 9532; past the edge 48 x 4 + 16 x 64 + 56 x 16 + 8 x 64 +
+  8192 = 10816; sizes 63 x 32 + 16 + 64 x 4 + 128 x 16 = 4336. All right.
+- Fixit 102a, from the course's fixit/102a-the-stripes-go-flat, built with g++ -std=c++20:
+    broken: "tile ( 3, 11), horizontal stripes:        rate 10, expected  0   <- wrong" ... "FAIL: 1 of 5 tiles at the wrong rate", exit 1
+    fixed (bundle fixits/102a/fixed/Rates.hpp): five lines right, "PASS", exit 0
+  Its frame, worked out in Python as main.cpp makes it, against previous_frame.png: 1 pixel differs, (47, 23).
+- A scratch course of my own (the course, with the reference engine and reference_apps laid over it, as
+  run_reference_apps.sh does it), FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 102 for each run:
+    the reference app:                       6 of 6 passing. All five stages passed for lesson 102.
+    no abs (both comparisons without abs):    6 of 6 passing. All five stages passed for lesson 102.
+    luminance as the green channel only:      6 of 6 passing. All five stages passed for lesson 102.
+    the speck black (0, 0, 0), the reference: 6 of 6 passing. All five stages passed for lesson 102.
+    the speck black, no abs:                  FAILED   A tile whose one bright pixel is its last is shaded at full rate
+                                              pixel (5, 2) is rgb(10, 10, 10), expected rgb(0, 0, 0) within 0
+                                              5 of 6 passing.
+    the speck black, the loops stopped at 7:  pixel (5, 2) is rgb(10, 10, 10), expected rgb(0, 0, 0) within 0
+                                              5 of 6 passing.
+  (scratchpad rv/v102.out has every line.)
+- Re-read against the page: sim/summary.json and step-0/7/8.txt (the @seen note matches step-7.txt); variants.out lines
+  1-10, 11-31, 32-60, 61-81, 82-155, 156-171, 172-194, 195-204, 205-214, 215-225 (every row of Step 5's table and every
+  line range a rule cites); last_row.out ("1 of 256").
+- The registry: VUID-vkCmdDispatch-format-07753 (the quoted words are its text) and VUID-vkQueueSubmit2-commandBuffer-03878.
+- Cross-references looked up: Lesson 10 Step 27 (DescribePhysicalDevice); Lesson 50 Step 11 (CheckImageSupport);
+  Lesson 56 Steps 3, 8, 9 ("A layout of UNDEFINED promises nothing about the contents"), 10; Lesson 58's app (its clear
+  to red and its "dispatching" log line, reference_apps/lesson58/main.cpp lines 69-77). ImageBuilder::Desc() is
+  "const &" (Resources/Image.hpp:190), so the hint's "keep the ImageBuilder in a variable" is a real trap.
+- Later lessons: no lesson.md, README or fixit other than 102a and Lesson 103's warm-up (which shows 102a) reads
+  previous_frame.png or Lesson 102's app.
+
+Findings
+
+1. [E] Step 4, the sizes paragraph: "...and the speck's tile, full rate written as `(1 << 2) | 1`, is 5 too, 2 by 2.
+   Nothing but the codes themselves says the rule is wrong." The emulation says otherwise: make.out line 44-45,
+   "1027 over 2 levels, the most 153; by quadrant, over 2 levels: 3, 1024, 0, 0; the most: 153, 3, 0, 0". The speck's
+   tile at 2 by 2 puts 3 flat pixels 153 levels off, and the gradient at 4 by 4 puts 1024 pixels over the budget (the
+   same paragraph says so a line earlier). The closing sentence was already doubtful before the speck; with the new
+   clause right before it, it now reads as "the speck's tile at 2 by 2 draws right", which is false.
+   Fix: "...is 5 too, 2 by 2, and 3 of its pixels come out 153 levels off. The stripes alone draw right at the wrong
+   code: there, nothing but the codes says the rule is wrong."
+
+2. [E] Step 4, last paragraph: "The speck differs only from the pixel to its left and the pixel above it." It also
+   differs from the pixel to its right, (48, 23), and the one below, (47, 24): both are the flat colour (102, 153, 204)
+   in previous_frame.png, and the speck is (255, 255, 255). What is true is that those two are in other tiles. The
+   spec's why of (5, 2) has the same words ("it differs only from its neighbour to the left and its neighbour above"),
+   printed by RunApps whenever that check fails.
+   Fix (page and spec): "Inside its tile, the speck has only two neighbours, the pixel to its left and the pixel above
+   it: the first pair lies along the tile's row 7, ..."
+
+3. [G] A rule whose reason no check sees: "the step: the largest of those differences, each as an absolute value | how
+   much a pixel can be off depends on the size of the change, not its direction." Measured: both comparisons without
+   abs pass all six checks (above). The reason, in one sentence: every difference the checks depend on is positive
+   when taken as neighbour minus pixel (the gradient rises to the right, each stripe has a rising edge in its tile, the
+   speck is brighter than its left and upper neighbours). Neither the page nor the README says so.
+   Item D (c), the smallest data change, measured: the speck black (0, 0, 0) instead of white. The reference passes
+   6 of 6; no abs fails the speck's check, 5 of 6, (5, 2) rgb(10, 10, 10); the loops stopped at 7 still fail it the
+   same way, 5 of 6. So one pixel catches both mistakes.
+   Fix: make the speck black (previous_frame.png, measure102.cpp's scene, and the spec's title "whose one bright pixel"
+   becomes "whose one odd pixel" or similar); re-run make.sh and variants.py: the speck's "153 levels off" becomes the
+   black speck's difference from (102, 153, 204) (204 in the blue channel, if the measure takes the largest channel),
+   and Step 5 gains a row "no abs | stage 5, 5 of 6 | the speck's tile is 10". Or, if the data stays, say in the rule
+   and in the README's "What the checks cannot see" that the absolute value is checked only by reading it, with the
+   measured 6 of 6.
+
+4. [S] The luminance weights: "a pixel's luminance: its red, green and blue weighted 0.2126, 0.7152 and 0.0722 | the
+   README's weights. The step is of luminance, one number a pixel, so a change of colour at the same brightness counts
+   for little." Measured: the green channel alone passes all six. Every quadrant is grey or flat, and the speck differs
+   in every channel, so any weights that sum to 1 give the same codes. Nothing wrong is claimed, but the reason ("a
+   change of colour at the same brightness") is not in the frame and not measured.
+   Fix: add to the rule "checked only by reading it: the frame's changes are grey, where any weights summing to 1 give
+   the same step (measured, the green channel alone passes 6 of 6)", and the same line in the README's "What the checks
+   cannot see".
+
+5. [S] The spec's why of (7, 7): "measured, 15 of the 64 flat tiles, and 8 of the gradient's". The flat quadrant now
+   has 63 flat tiles and the speck's (make.out line 3; past the edge, line 30, "10 (4 x 4) x 48, 0 (1 x 1) x 16").
+   Fix: "15 of the flat quadrant's 64 tiles, besides the speck's".
+
+6. [S] Item J. The README's shader item says "The largest difference is the tile's step"; the page's rule says "each
+   as an absolute value". Fix: "The largest absolute difference is the tile's step."
+
+7. [S] Fixit 102a's page.md, the changed sentence: "`main.cpp` makes Lesson 102's frame, the same pixels as
+   `previous_frame.png` but for its white speck, which none of these tiles holds, asks the colleague's `TileRate` for
+   one tile of each quadrant and for the flat tile at (7, 7), and compares each ..." is now one sentence of four
+   clauses, hard to hold for a reader. True as it stands (checked above). Fix: two sentences: "`main.cpp`
+   makes Lesson 102's frame: the same pixels as `previous_frame.png`, without its white speck, which none of these
+   tiles holds. It asks the colleague's `TileRate` for ..."
+
+Not findings, for the record
+- Portability: the steps compared are 0, 2/255 and 0.6 against limits 0.0052 and 0.0157, far from either; texelFetch
+  of an RGBA8 image is exact. Nothing here depends on subgroups, so the 4-wide run (item Q) does not apply.
+- Running renders/make.sh rewrote nothing in the lesson's folder (it writes to a temporary folder).

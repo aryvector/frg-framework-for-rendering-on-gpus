@@ -1,0 +1,48 @@
+#version 460
+// Lesson 144, low-discrepancy sequences, measured. Each pixel estimates the area of a quarter disc in the unit square,
+// pi / 4 = 0.7854, as the fraction of its points that fall inside. Four bands of 64 columns:
+//   A  16 random points (Lesson 139's PixelRng)                  errs by about 0.10
+//   B  the first 16 Sobol points, the same in every pixel         13 of 16 inside: 0.8125 everywhere, no noise, all wrong
+//   C  16 Sobol points, Owen-scrambled per pixel                  errs by about 0.058
+//   D  64 random points                                           errs by about 0.052: C's 16 points do the work of ~50
+// The points are integer arithmetic and one exact conversion; the inside test is float, which the CPU repeats with two
+// roundings and no fused multiply-add; the 8-bit store rounds to nearest on this GPU. So the CPU predicts every pixel here.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+
+uint PcgHash(uint v) { const uint s = v * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint NextUint(inout uint s) { s = s * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float ToUnitFloat(uint bits) { return float(bits >> 8u) * (1.0 / 16777216.0); }
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+
+uint SobolDimension0(uint i) { return bitfieldReverse(i); }                 // the van der Corput sequence
+uint SobolDimension1(uint i) {
+  uint r = 0u, v = 1u << 31;
+  for (; i != 0u; i >>= 1u, v ^= v >> 1u) if ((i & 1u) != 0u) r ^= v;
+  return r;
+}
+// Burley 2020: reverse, Laine-Karras permutation, reverse. Even constants: whether a bit flips depends only on the bits
+// above it.
+uint OwenScramble(uint x, uint seed) {
+  x = bitfieldReverse(x);
+  x += seed; x ^= x * 0x6c50b47cu; x ^= x * 0xb82f1e52u; x ^= x * 0xc7afe638u; x ^= x * 0x8d22f6e6u;
+  return bitfieldReverse(x);
+}
+bool Inside(float x, float y) { return x * x + y * y < 1.0; }
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const uint band = uint(px.x) / 64u, index = uint(px.y) * uint(size.x) + uint(px.x);
+  uint inside = 0u, n = band == 3u ? 64u : 16u;
+  uint state = PixelRng(uint(px.x), uint(px.y), uint(size.x), 0u);
+  const uint seedX = PcgHash(2u * index + 1u), seedY = PcgHash(2u * index + 2u);
+  for (uint i = 0u; i < n; ++i) {
+    float x, y;
+    if (band == 0u || band == 3u) { x = ToUnitFloat(NextUint(state)); y = ToUnitFloat(NextUint(state)); }
+    else if (band == 1u)          { x = ToUnitFloat(SobolDimension0(i)); y = ToUnitFloat(SobolDimension1(i)); }
+    else                          { x = ToUnitFloat(OwenScramble(SobolDimension0(i), seedX)); y = ToUnitFloat(OwenScramble(SobolDimension1(i), seedY)); }
+    inside += Inside(x, y) ? 1u : 0u;
+  }
+  imageStore(frame, px, vec4(vec3(float(inside) / float(n)), 1.0));
+}

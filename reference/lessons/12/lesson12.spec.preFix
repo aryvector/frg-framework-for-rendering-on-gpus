@@ -1,0 +1,46 @@
+# Lesson 12 — SIMT execution
+#
+# Red on the left, blue on the right, blended across the middle 30% of the width with smoothstep (from 0.35 to 0.65),
+# and no branch in the compiled shader. Values measured from the reference answer on lavapipe.
+lesson L12 SIMT execution
+render size 320 200 time 0.0 geometry quad
+
+pixel 50 100 rgb 255 60 60 tol 12
+title The left region is red
+why Left of the band, the colour is the first one, rgb(255, 60, 60), unblended. Blue here means the blend runs the wrong way round: mix gives its first argument at 0.
+hint mix(red, blue, t), with t 0 at the left and 1 at the right.
+
+pixel 270 100 rgb 60 60 255 tol 12
+title The right region is blue
+why Right of the band, the colour is the second one, rgb(60, 60, 255).
+hint t must reach 1 by 0.65 of the width: smoothstep(0.35, 0.65, x).
+
+pixel 160 100 rgb 156 60 159 tol 12
+title The middle of the band is half red, half blue
+why At the middle of the width, smoothstep(0.35, 0.65, x) is very nearly 0.5, so the colour is halfway: about rgb(156, 60, 159). A hard edge, from step, a ternary or an if, puts one colour or the other here instead.
+hint x is gl_FragCoord.x divided by the width, pc.u_resolution.x; the blend factor is smoothstep(0.35, 0.65, x).
+
+pixel 135 100 rgb 225 60 90 tol 12
+title A quarter of the way into the band, the blend has begun
+why Here smoothstep is about 0.15: mostly red, a little blue, rgb(225, 60, 90). Red, or nearly red, means the band starts later than 0.35, or there is no band.
+hint smoothstep(0.35, 0.65, x); with a narrower band, such as smoothstep(0.4, 0.6, x), the blend has hardly begun here.
+
+pixel 185 100 rgb 87 60 228 tol 12
+title Three quarters of the way, it is mostly blue
+why Here smoothstep is about 0.86: rgb(87, 60, 228). Together with the two checks before it, this pins the band to 0.35 to 0.65 of the width, to within a few hundredths at each edge.
+hint The same band; smoothstep's curve is symmetric about the middle.
+
+monotonic 100 r decreasing from 25 to 295
+title The red channel only ever falls, left to right
+why A blend from red to blue never brings red back. Red rising somewhere means the blend factor goes down again, from a band written the wrong way round, say.
+hint smoothstep(edge0, edge1, x) rises from 0 to 1 when edge0 is below edge1.
+
+forbids OpBranchConditional
+title No conditional branch survives compilation
+why This is the measurable heart of the lesson. An if whose condition differs between neighbouring pixels splits a subgroup, so both sides run and every lane pays for both. glslang, which shadertool compiles with, turns an if into an OpBranchConditional (a loop too), so the compiled module shows whether you wrote one.
+hint Write the choice as arithmetic: smoothstep and mix compile to instructions with no control flow at all.
+
+forbids OpSelectionMerge
+title No switch either
+why A switch branches with OpSwitch instead of OpBranchConditional, so the check before this one misses it. An if or a switch compiles to a selection that starts with an OpSelectionMerge, which this check looks for.
+hint Choosing between two colours needs neither an if nor a switch: mix(red, blue, t).

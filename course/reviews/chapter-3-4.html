@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 3 · Chapter 4 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 3 · Chapter 4 review</span></div>
+<div class="eyebrow">Part 3 · Chapter 4 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 4 review — Memory</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The eight fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/74-the-streaming-allocator.html#fixit-73a">74. Engine: The streaming allocator</a>.</p>
+<div id="fixit-73a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 73a: Two levels lose their last row</strong><span class="fixit-who">a colleague's plan</span></div>
+<p>A colleague's <code>TilePlan.hpp</code> plans a sparse image streamed whole: every tile of every level, one page each. "Each
+level has half the tiles of the one before, across and down, and never fewer than one." <code>main.cpp</code> checks the plan
+for Lesson 73's 1000 by 600 image of 10 levels, laid out as the course's GPU lays it out, with your engine:
+<code>ValidateTileBindings</code> must find nothing, and every tile of every level must be in the plan once. It builds on your
+Lesson 73, so FixIt runs it only once <code>TestEngine 73</code> has passed. Fix <code>TilePlan.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 73a · Two levels lose their last row
+
+[1/3] building
+[2/3] running
+
+level 0: 40 of 40 tiles planned
+level 1: 8 of 12 tiles planned; the first not planned, tile (0, 2)
+level 2: 2 of 4 tiles planned; the first not planned, tile (0, 1)
+level 3: 1 of 1 tiles planned
+level 4: 1 of 1 tiles planned
+level 5: 1 of 1 tiles planned
+level 6: 1 of 1 tiles planned
+level 7: 1 of 1 tiles planned
+level 8: 1 of 1 tiles planned
+level 9: 1 of 1 tiles planned
+tiles in the plan: 57; tiles in the image: 63
+FAIL: 6 tiles are never bound; the plan has another count of tiles than the image
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Level 1 has 8 of its 12 tiles planned, level 2 has 2 of its 4: the plan has 57 tiles where the image has 63, and the
+first missing tile of each is in its last row.</p><p>Run it from the course folder: <code>FixIt.bat 73a</code> on Windows, <code>./FixIt.sh 73a</code> on Linux. The code is in <code>fixit/73a-two-levels-lose-their-last-row</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 73, Step 3: how many tiles down is level 0, and how many is level 1? Halve the first, and compare.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Level 0 is 600 texels high, 5 tiles: 4.7, rounded up. Level 1 is 300 high, 3 tiles: 2.3, rounded up. Half of 5 tiles
+is 2. Halving the count drops the rounding up that the part-full last row needed; the level's own extent keeps it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        const VkExtent2D tiles = FRG::GpuMemory::TilesInLevel(layout, level);   // from the level's own extent, rounded up
+        const uint32_t across = tiles.width;
+        const uint32_t down = tiles.height;
+</code></pre>
+<p><code>TilesInLevel</code> halves the texels, with a floor of 1, and then rounds each side up to whole tiles: the order Lesson 73,
+Step 9 gives its reason for. The first line before the loop, <code>first</code>, goes.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/75-buffer-device-address.html#fixit-74a">75. Buffer device address</a>.</p>
+<div id="fixit-74a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 74a: The sky is evicted as it is drawn</strong><span class="fixit-who">a colleague's streamer</span></div>
+<p>A colleague's <code>Streamer.hpp</code> makes a texture resident for each draw, and makes room with your Lesson 74
+<code>ChooseEvictions</code>. <code>main.cpp</code> runs a frame loop with 2 frames in flight: each frame draws the sky, texture 0, and one
+new texture, 100 bytes each, in a budget of 300. It passes when every draw has its texture and no texture is evicted
+while a frame that drew it may still be running. It builds on your Lesson 74, so FixIt runs it only once
+<code>TestEngine 74</code> has passed. Fix <code>Streamer.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 74a · The sky is evicted as it is drawn
+
+[1/3] building
+[2/3] running
+
+frame 1: texture 0 drawn; texture 1 drawn;
+frame 2: texture 0 drawn; texture 2 drawn;
+frame 3: texture 0 drawn; texture 3 drawn; evicted 0 (last drawn by frame 3);
+frame 4: texture 0 drawn; texture 4 drawn; evicted 1; evicted 2;
+frame 5: texture 0 drawn; texture 5 drawn; evicted 3;
+frame 6: texture 0 drawn; texture 6 drawn; evicted 0 (last drawn by frame 6);
+FAIL: 2 textures evicted while a frame that drew them may still be running
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Frame 3 evicts the sky, which frame 3 has just drawn; frame 6 does it again.</p><p>Run it from the course folder: <code>FixIt.bat 74a</code> on Windows, <code>./FixIt.sh 74a</code> on Linux. The code is in <code>fixit/74a-the-sky-is-evicted-as-it-is-drawn</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 74, Step 4: what does <code>ChooseEvictions</code> use to decide that an item is in flight? Then: when does the colleague's
+<code>Draw</code> change that number?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>lastUsedFrame</code> says when an item was last used, and it is the only thing that says so. The colleague sets it when a
+texture is loaded and never again, so the sky, loaded in frame 1 and drawn in every frame since, looks to
+<code>ChooseEvictions</code> like the oldest texture there is, and out of flight from frame 3 on.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        for (FRG::GpuMemory::Streamable&amp; s : resident)
+            if (s.id == id)
+            {
+                s.lastUsedFrame = frame;   // used by this frame: in flight until this frame is done
+                return true;
+            }
+</code></pre>
+<p>A texture already resident is used by this frame too: its <code>lastUsedFrame</code> is this frame, so it stays in flight for
+the frames in flight after it, and the least recently used texture is the one no frame has drawn for longest.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/76-residency-and-streaming.html#fixit-75a">76. Residency and streaming</a>.</p>
+<div id="fixit-75a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 75a: The colours come out of step</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>colours.comp</code> reads four colours by address, each 3 floats, 12 bytes, as the app writes them with a C++
+struct of three floats, and packs each into an output, also by address. <code>main.cpp</code> makes a device with buffer device
+addresses, <code>shaderInt64</code> and <code>scalarBlockLayout</code>, runs the shader with your engine, and checks the four colours. It
+builds on your Lesson 55, so FixIt runs it only once <code>TestEngine 55</code> has passed. Fix <code>colours.comp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 75a · The colours come out of step
+
+[1/3] building
+[2/3] running
+
+colour 0, red: r 255 g 0 b 0 a 255
+colour 1, green: r 255 g 0 b 0 a 255  (wrong)
+colour 2, blue: r 255 g 255 b 255 a 255  (wrong)
+colour 3, yellow: r 0 g 0 b 0 a 255  (wrong)
+FAIL: 3 of 4 colours are wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Colour 0 is right; colour 1 is red, colour 2 white, colour 3 black: each read starts further along the colours than the
+one before it should.</p><p>Run it from the course folder: <code>FixIt.bat 75a</code> on Windows, <code>./FixIt.sh 75a</code> on Linux. The code is in <code>fixit/75a-the-colours-come-out-of-step</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 75, Step 3: how many bytes does a <code>vec3</code> take in an array of a <code>std430</code> block, and how many does the app write
+for each colour?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>In <code>std430</code> an array of <code>vec3</code> has a stride of 16 bytes: colour 1 is read from the 5th float, colour 2 from the 9th,
+colour 3 from the 13th, past the 12 floats written. The app writes 12 bytes a colour. One of the two must change, and
+<code>main.cpp</code> is not yours to change; the device has <code>scalarBlockLayout</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>#extension GL_EXT_scalar_block_layout : require
+layout(buffer_reference, scalar) readonly buffer Colours { vec3 c[]; };   // 12 bytes a vec3, as the app writes them
+</code></pre>
+<p>In the <code>scalar</code> layout a <code>vec3</code> takes 12 bytes, in an array too, as the C++ struct does. A block reached by address is
+the shader's word against the app's about what the bytes are: nothing compares the two.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/77-bandwidth-as-the-limit.html#fixit-76a">77. Bandwidth as the limit</a>.</p>
+<div id="fixit-76a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 76a: A hole in the middle of the levels</strong><span class="fixit-who">a colleague's clamp</span></div>
+<p>A colleague's <code>Clamp.hpp</code> works out <code>firstResident</code> for Lesson 76's shader, which draws at <code>max(wanted,
+firstResident)</code>: "the first level bound is the sharpest one there is, so that is the clamp". <code>main.cpp</code> hands it the
+bound levels of a 9-level texture in four states of a streamer, the last after an eviction took level 4 out of the
+middle, and checks that no level the shader can then read is without memory. Fix <code>Clamp.hpp</code>; leave <code>main.cpp</code> as it
+is.</p><pre><code>Fixit 76a · A hole in the middle of the levels
+
+[1/3] building
+[2/3] running
+
+levels 2 to 8 bound: firstResident 2; levels the shader can read without memory: none
+every level bound: firstResident 0; levels the shader can read without memory: none
+only level 8 bound: firstResident 8; levels the shader can read without memory: none
+levels 2 to 8 bound, then level 4 evicted: firstResident 2; levels the shader can read without memory: 4
+FAIL: in 1 of 4 states the shader can read a level with no memory, as black
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Three states are right. In the fourth, levels 2, 3 and 5 to 8 bound, the clamp is 2, and level 4, with no memory, can
+still be read.</p><p>Run it from the course folder: <code>FixIt.bat 76a</code> on Windows, <code>./FixIt.sh 76a</code> on Linux. The code is in <code>fixit/76a-a-hole-in-the-middle-of-the-levels</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 76, Step 3: the clamp only stops reads below it. Which levels can a level of detail above the clamp still
+reach?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Any level from the clamp to the last. So every one of those must be bound, not only the first. Walk from the last level
+up while each is bound: where the walk stops is the sharpest level with nothing missing behind it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    uint32_t first = uint32_t(bound.size());
+    while (first &gt; 0u &amp;&amp; bound[first - 1u]) --first;   // from the last level up, while every level is bound
+    return first;
+</code></pre>
+<p>In the fourth state that is level 5: the texture is drawn blurrier than level 2 allows until level 4 is loaded again,
+and never black. A streamer that evicts a level from the middle has, in effect, evicted every sharper one with it.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/78-robustness-and-null-descriptors.html#fixit-77a">78. Engine: Robustness and null descriptors</a>.</p>
+<div id="fixit-77a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 77a: Every kernel is bound by bytes</strong><span class="fixit-who">a colleague's roofline</span></div>
+<p>A colleague's <code>Roofline.hpp</code> places a kernel on the roofline from what it does: its intensity, the FLOPs a second it
+can reach, and whether its bytes set its time. <code>main.cpp</code> asks it about three of Lesson 77's kernels, 4, 64 and 1024
+FMAs an element at 8 bytes, against the roofs Lesson 77 measured for that kernel, 7.22 GB/s and 35.47 GFLOP/s, and
+passes when each answer is the one Lesson 77 found. Fix <code>Roofline.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 77a · Every kernel is bound by bytes
+
+[1/3] building
+[2/3] running
+
+4 FMAs an element: intensity 1.0000 FLOPs a byte (1.00 expected), attainable 7.22 GFLOP/s, bytes-bound
+64 FMAs an element: intensity 0.0625 FLOPs a byte (16.00 expected), attainable 0.45 GFLOP/s, bytes-bound  (wrong)
+1024 FMAs an element: intensity 0.0039 FLOPs a byte (256.00 expected), attainable 0.03 GFLOP/s, bytes-bound  (wrong)
+FAIL: 2 of 3 kernels placed on the wrong side, or with the wrong intensity
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The 4-FMA kernel is right. The other two come out bytes-bound, at under half a GFLOP/s, with intensities that fall as
+their arithmetic rises: 0.0625 and 0.0039 where 16 and 256 belong.</p><p>Run it from the course folder: <code>FixIt.bat 77a</code> on Windows, <code>./FixIt.sh 77a</code> on Linux. The code is in <code>fixit/77a-every-kernel-is-bound-by-bytes</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 77, Step 1: what is arithmetic intensity, and in which unit? Then compare it with what the colleague divides.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Intensity is FLOPs for each byte moved: more arithmetic for the same bytes is a higher intensity. The colleague divides
+bytes by FLOPs, the reciprocal, so every heavy kernel looks lighter than a copy, and lands below the ridge.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline double Intensity(const Kernel&amp; k) { return k.flops / k.bytes; }
+</code></pre>
+<p>The 64-FMA kernel does 128 FLOPs for 8 bytes, 16 a byte, above the ridge of 4.9: its arithmetic sets its time, as
+Lesson 77 measured, and fewer bytes would not make it faster.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/79-external-memory-and-semaphores.html#fixit-78a">79. Engine: External memory and semaphores</a>.</p>
+<div id="fixit-78a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 78a: The empty slots are refused</strong><span class="fixit-who">a colleague's slot table</span></div>
+<p>A colleague's <code>Slots.hpp</code> keeps four material slots, each a storage buffer descriptor of one material's 256 bytes, and
+leaves a slot empty by giving it no buffer. <code>main.cpp</code> makes a device with the <code>nullDescriptor</code> feature through your
+Lesson 78 <code>PlanRobustness</code> and <code>ApplyRobustness</code>, fills slots 0 and 2 and leaves 1 and 3 empty, checks the four
+descriptors with your <code>ValidateNullDescriptors</code>, and runs a shader that reads each slot's first word. It passes when
+the slots read 10, 0, 30 and 0, nothing is reported, and the validation layer says nothing. It builds on your Lesson
+78, so FixIt runs it only once <code>TestEngine 78</code> has passed. Fix <code>Slots.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 78a · The empty slots are refused
+
+[1/3] building
+[2/3] running
+
+ValidateNullDescriptors: write 0, element 1: no buffer, so offset 0 and range VK_WHOLE_SIZE, not 0 and 256 (VUID-VkDescriptorBufferInfo-buffer-02999)
+ValidateNullDescriptors: write 0, element 3: no buffer, so offset 0 and range VK_WHOLE_SIZE, not 0 and 256 (VUID-VkDescriptorBufferInfo-buffer-02999)
+12:29:39.819  ERROR    Validation        vkUpdateDescriptorSets(): pDescriptorWrites[0].pBufferInfo[1].buffer is VK_NULL_HANDLE, but offset (0) is not zero and range (256) is not VK_WHOLE_SIZE when descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER.  Reference.cpp:5470
+                                         The Vulkan spec states: If buffer is VK_NULL_HANDLE, offset must be zero and range must be VK_WHOLE_SIZE (https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html#VUID-VkDescriptorBufferInfo-buffer-02999)
+12:29:39.819  ERROR    Validation        vkUpdateDescriptorSets(): pDescriptorWrites[0].pBufferInfo[3].buffer is VK_NULL_HANDLE, but offset (0) is not zero and range (256) is not VK_WHOLE_SIZE when descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER.  Reference.cpp:5470
+                                         The Vulkan spec states: If buffer is VK_NULL_HANDLE, offset must be zero and range must be VK_WHOLE_SIZE (https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html#VUID-VkDescriptorBufferInfo-buffer-02999)
+slot 0: read 10
+slot 1 (empty): read 0
+slot 2: read 30
+slot 3 (empty): read 0
+FAIL: 2 slots reported by ValidateNullDescriptors; the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every slot reads what it should, the empty ones 0. And yet both empty slots are reported twice, by your check and by
+the layer, with the same VUID. The layer's sentence names both of the rule's conditions whenever either fails: "offset
+(0) is not zero and range (256) is not VK_WHOLE_SIZE". Here only the range is wrong; the offset is 0, as it must be.
+Each layer line ends in the file and line of the engine that logged it, Lesson 10's messenger; this run used the
+validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU) and the course's own reference engine, <code>Reference.cpp</code>, so on your machine it names your own file and line instead.</p><p>Run it from the course folder: <code>FixIt.bat 78a</code>. The code is in <code>fixit/78a-the-empty-slots-are-refused</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 78, Step 4: with the feature on, what must the offset and the range of a buffer descriptor with no buffer be?
+Then look at what an empty <code>Slot</code> holds.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A <code>Slot</code> starts with a range of 256, a material's size, and an empty slot keeps it. A descriptor with no buffer must
+be offset 0 and <code>VK_WHOLE_SIZE</code>: there is no buffer for a range to be in. The reads came out right on the course's
+GPU, which is no promise for another: the descriptor is invalid.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        if (slots[k].buffer == VK_NULL_HANDLE)
+            infos[k] = FRG::Descriptors::NullBufferInfo();   // no buffer: offset 0 and VK_WHOLE_SIZE
+        else
+            infos[k] = {slots[k].buffer, slots[k].offset, slots[k].range};
+</code></pre>
+<p>An empty slot's descriptor is <code>NullBufferInfo()</code>, the one form Vulkan allows for a buffer of <code>VK_NULL_HANDLE</code>, whatever
+the slot held before. Its reads are 0 because the descriptor is null, not because a range was cut short.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/80-timestamp-queries.html#fixit-79a">80. Engine: Timestamp queries</a>.</p>
+<div id="fixit-79a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 79a: The same GPU is refused</strong><span class="fixit-who">a colleague's message</span></div>
+<p>A colleague's <code>Message.hpp</code> is what one device sends another so it can import memory: the file descriptor, the size
+and the memory type, all that <code>vkAllocateMemory</code> takes for an import. <code>main.cpp</code> makes two devices on the same GPU;
+the first allocates a buffer's memory with your Lesson 79 <code>AllocateExportable</code>, writes 1 to 250 into it and exports it
+with your <code>ExportMemoryFd</code>; a <code>Message</code> carries the export to the second, which imports it with your <code>ImportMemoryFd</code>
+and reads it. It passes when the second reads 1 to 250 and the validation layer says nothing. It builds on your Lesson
+79, so FixIt runs it only once <code>TestEngine 79</code> has passed. Fix <code>Message.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 79a · The same GPU is refused
+
+[1/3] building
+[2/3] running
+
+exported: the buffer 1000 bytes, its memory 1000 bytes of type 0
+the message: 1000 bytes of type 0
+ImportMemoryFd: the deviceUUIDs differ: an opaque handle crosses only to the same device; the driverUUIDs differ: an opaque handle crosses only to the same driver build
+FAIL: the import was refused
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Your <code>ImportMemoryFd</code> refuses the import: the deviceUUIDs differ, and the driverUUIDs. Both devices are on one GPU.</p><p>Run it from the course folder: <code>FixIt.bat 79a</code> on Windows, <code>./FixIt.sh 79a</code> on Linux. The code is in <code>fixit/79a-the-same-gpu-is-refused</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 79, Step 4: for <code>OPAQUE_FD</code>, what must match between the exporter and the importer? Then: where does the
+importer's <code>ExportedMemory</code> get the exporter's side of it?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The import is checked against the exporter's <code>deviceUUID</code> and <code>driverUUID</code>, which travel in <code>ExportedMemory::ids</code>. The
+colleague's message carries only what <code>vkAllocateMemory</code> needs, so <code>ReadMessage</code> leaves the identifiers at all zeros,
+and no real device has those.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>struct Message
+{
+    int          fd{-1};
+    VkDeviceSize bytes{0u};
+    uint32_t     memoryType{0u};
+    FRG::GpuMemory::DeviceIds ids;           // the exporter's: an OPAQUE_FD import is refused without them
+};
+</code></pre>
+<p>With <code>m.ids = exported.ids;</code> in <code>MakeMessage</code> and <code>e.ids = m.ids;</code> in <code>ReadMessage</code>. Vulkan's call takes no
+identifiers, but the rule needs them: an <code>OPAQUE_FD</code> handle crosses only between devices whose two identifiers match,
+and only the exporter knows its own.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/81-occlusion-and-pipeline-statistics-queries.html#fixit-80a">81. Engine: Occlusion and pipeline statistics queries</a>.</p>
+<div id="fixit-80a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 80a: The second frame fails validation</strong><span class="fixit-who">a colleague's profiler</span></div>
+<p>A colleague's <code>Profiler.hpp</code> times each pass of a frame with one region of your Lesson 80 <code>GpuTimer</code>. <code>main.cpp</code> runs
+three frames, each one command buffer: the profiler's <code>BeginFrame</code>, then two passes, a fill of 1 MiB and one of 4 MiB,
+each between <code>BeginPass</code> and <code>EndPass</code>; after each frame has run it reads the timer. It passes when every frame has a
+time for both passes and the validation layer says nothing. It builds on your Lesson 80, so FixIt runs it only once
+<code>TestEngine 80</code> has passed. Fix <code>Profiler.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 80a · The second frame fails validation
+
+[1/3] building
+[2/3] running
+
+frame 0: pass 0 0.666 ms; pass 1 1.748 ms;
+12:31:05.899  ERROR    Validation        vkCmdWriteTimestamp2(): VkQueryPool 0x50000000005 and query 0: query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses.  Reference.cpp:5470
+                                         The Vulkan spec states: All queries used by the command must be unavailable (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdWriteTimestamp2-None-03864)
+12:31:05.899  ERROR    Validation        vkCmdWriteTimestamp2(): VkQueryPool 0x50000000005 and query 1: query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses.  Reference.cpp:5470
+                                         The Vulkan spec states: All queries used by the command must be unavailable (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdWriteTimestamp2-None-03864)
+12:31:05.899  ERROR    Validation        vkCmdWriteTimestamp2(): VkQueryPool 0x50000000005 and query 2: query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses.  Reference.cpp:5470
+                                         The Vulkan spec states: All queries used by the command must be unavailable (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdWriteTimestamp2-None-03864)
+12:31:05.899  ERROR    Validation        vkCmdWriteTimestamp2(): VkQueryPool 0x50000000005 and query 3: query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses.  Reference.cpp:5470
+                                         The Vulkan spec states: All queries used by the command must be unavailable (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdWriteTimestamp2-None-03864)
+frame 1: ImmediateSubmit: vkQueueSubmit2(handle_, 1, &amp;submit, fence): vkCmdWriteTimestamp2(): VkQueryPool 0x50000000005 and query 3: query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses.
+The Vulkan spec states: All queries used by the command must be unavailable (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdWriteTimestamp2-None-03864)
+FAIL: the frame failed validation
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Frame 0 is timed. Frame 1's four timestamps are each reported by the layer (validation layer 1.4.357), and its
+submission comes back as an error. FRG's messenger returns <code>VK_FALSE</code>, so the driver did take the submission:
+<code>ImmediateSubmit</code> waited for it, then returned <code>ValidationFailed</code> with the layer's last message. The pool's handle
+(0x50000000005) differs from run to run. The four log
+lines end in the file and line that wrote them; this run used the course's own reference engine, <code>Reference.cpp</code>, so on
+your machine they name your own file and line instead.</p><p>Run it from the course folder: <code>FixIt.bat 80a</code> on Windows, <code>./FixIt.sh 80a</code> on Linux. The code is in <code>fixit/80a-the-second-frame-fails-validation</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 80, Step 4: what must happen to a query before it is written again? Then: in which frames does the colleague's
+<code>BeginFrame</code> do it?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>"All queries used by the command must be unavailable": a query written in frame 0 is available, with frame 0's time,
+until it is reset. The colleague resets only in frame 0, as if a reset were part of making the pool, so from frame 1
+every timestamp is written into a query that still holds a time.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    void BeginFrame(VkCommandBuffer cmd, uint64_t frame) const
+    {
+        (void)frame;
+        timer_.Reset(cmd);   // every frame: a query must be reset before each time it is written
+    }
+</code></pre>
+<p>Each frame's command buffer resets the timer before it writes it, so every write finds its query unavailable, and a
+read after the frame finds only that frame's times.</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/43-depth-precision.html#fixit-42a">43. Depth precision and reverse-Z</a>.</p>
+<div id="fixit-42a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 42a: The table is full of nothing</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague sizes the bindless table in <code>TextureTable.hpp</code> for exactly the textures that are live: "A removed
+texture's slot is free again for the one that replaces it, so the table holds what is live." <code>main.cpp</code> keeps 4
+textures in a table made by <code>MakeTextureTable</code>, with 2 frames in flight, and for 8 frames replaces one every frame:
+<code>Remove</code> the oldest, <code>Add</code> the new one, <code>EndFrame</code>. It passes when every <code>Add</code> succeeds, 4 textures are in the table at
+the end, and the validation layer reports nothing. It builds on your Lesson 42, so FixIt runs it only once
+<code>TestEngine 42</code> has passed. Fix <code>TextureTable.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 42a · The table is full of nothing
+
+[1/3] building
+[2/3] running
+
+02:23:43.732  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:23:43.733  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:23:43.746  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:23:43.746  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:23:43.747  ERROR    Bindless          OutOfMemory: the bindless table is full: 4 slots, 3 in use and 1 removed and waiting for the frames in flight  (Reference.cpp:6857)  Reference.cpp:6858
+the table: 4 slots
+frame 0: no slot for the new texture: 3 in the table, 1 removed and waiting
+
+every Add succeeded: no; textures in the table: 3
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The table has 4 slots, and the first frame's <code>Add</code> already fails: 3 textures in the table and 1 removed and waiting,
+and your <code>Add</code> logs that the table is full. The layer reports nothing.</p><p>Run it from the course folder: <code>FixIt.bat 42a</code> on Windows, <code>./FixIt.sh 42a</code> on Linux. The code is in <code>fixit/42a-the-table-is-full-of-nothing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 41, Step 5: how many slots does a table need when textures are replaced every frame and a removed slot waits?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A removed slot is not free at once: it waits as many frames as are in flight (Lesson 41, Steps 2 and 4), so the
+texture that replaces it needs another slot. Every frame removes 1 more, and each waits 2 frames, so up to 2 slots are
+waiting at any moment beside the 4 in use: the table needs 4 + 1 × 2 = 6.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    // A removed texture's slot waits framesInFlight frames (Lesson 41), and every frame removes replacedPerFrame more.
+    return FRG::Descriptors::BindlessTable::Create(device, live + replacedPerFrame * framesInFlight, framesInFlight);
+</code></pre>
+<p>The live textures, plus the ones replaced in each frame times the frames they wait: Lesson 41, Step 5 measured the
+same rule with 100 live and 5 replaced per frame. With 6 slots the run shows 2 waiting from frame 1 on, and the slots
+come round in turn.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/81-occlusion-and-pipeline-statistics-queries.html"><span class="arrow">←</span> 81. Engine: Occlusion and pipeline statistics queries</a>
+<a href="../math-weekends/M12-linear-systems.html" class="next">M12. Linear systems <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,208 @@
+//@@ step 16
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+struct Ball
+{
+    vec4 centreRadius;
+    vec4 colour;
+};
+layout(set = 0, binding = 2, std430) readonly buffer Balls { Ball balls[]; };
+
+layout(push_constant) uniform Push
+{
+    uint samples;   // paths a pixel
+    uint seed;      // mixed into every pixel's random numbers
+} push;
+
+struct Hit
+{
+    vec3  normal;   // on the ray's side, length 1
+    float t;        // -1: nothing met
+    uint  kind;     // kFloor, kSurface, kWall or kBall
+    int   shape;    // 0 the pool, 1 to 4 the balls
+};
+layout(location = 0) rayPayloadEXT Hit hit;
+
+//@@ step 17
+const float kPi = 3.14159265358979;
+//@@ step 16
+const uint  kFloor = 0u, kSurface = 1u, kWall = 2u, kBall = 3u;
+
+// The camera: under water near the floor, looking up the pool; kTanHalf the tangent of half the angle of view,
+// top to bottom.
+const vec3  kEye     = vec3(0.0, -2.6, 3.0);
+const vec3  kLookAt  = vec3(0.0, -0.4, -1.0);
+const float kTanHalf = 0.62;
+//@@ step 17
+
+// The water: its index, and how much of each colour it takes away along a metre.
+const float kWater   = 1.33;
+const vec3  kAbsorb  = vec3(0.22, 0.06, 0.04);
+//@@ step 16
+
+// The tiles of the floor and the walls: kTile across, the grout kGrout of it.
+const float kTile    = 0.5;
+const float kGrout   = 0.08;
+const vec3  kTileColour  = vec3(0.60, 0.80, 0.88);
+const vec3  kGroutColour = vec3(0.18, 0.22, 0.26);
+//@@ step 17
+
+// The sky, above the water: brighter towards the top, and a glow round the sun.
+const vec3  kHorizon = vec3(1.60, 1.70, 1.90);
+const vec3  kZenith  = vec3(0.70, 1.10, 2.20);
+const vec3  kSun     = vec3(0.3487, 0.8137, -0.4650);   // towards the sun: length 1
+const vec3  kSunGlow = vec3(5.0, 4.6, 3.8);
+
+//@@ step 17 until 18
+// How a path ends: for now after three bounces.
+//@@ step 18
+// How a path ends: three sure bounces, then Russian roulette.
+//@@ step 17
+const int   kSureBounces  = 3;
+const int   kMostSurfaces = 64;   // a guard: no path is longer
+const float kNudge        = 1e-3;
+
+// Lesson 139's PCG, in GLSL.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+
+//@@ step 17
+vec3 Sky(vec3 d)
+{
+    return mix(kHorizon, kZenith, max(d.y, 0.0)) + kSunGlow * pow(max(dot(d, kSun), 0.0), 32.0);
+}
+
+//@@ step 16
+// The tiles: the two coordinates along the surface met, grout where either is near a tile's edge.
+vec3 Tiles(vec3 p, vec3 n)
+{
+    const vec2 along = abs(n.y) > 0.5 ? p.xz : (abs(n.x) > 0.5 ? p.zy : p.xy);
+    const vec2 f     = fract(along / kTile);
+    const bool grout = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) < 0.5 * kGrout;
+    return grout ? kGroutColour : kTileColour;
+}
+
+//@@ step 17
+// The exact Fresnel reflectance, unpolarised light: met at cos(i), refracted at cos(t), eta the index on the
+// incoming side over the far side's.
+float Fresnel(float cosi, float cost, float eta)
+{
+    const float rs = (eta * cosi - cost) / (eta * cosi + cost);
+    const float rp = (cosi - eta * cost) / (cosi + eta * cost);
+    return 0.5 * (rs * rs + rp * rp);
+}
+
+//@@ step 16
+void main()
+{
+    const ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+    const vec2  size  = vec2(gl_LaunchSizeEXT.xy);
+    const vec3  forward = normalize(kLookAt - kEye);
+    const vec3  right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up      = cross(right, forward);
+    const float aspect  = size.x / size.y;
+
+//@@ step 16 until 17
+    // For now one ray through the centre of the pixel, and what it meets drawn flat: a tile or a ball at half its
+    // colour, the surface a pale blue, or black.
+    const vec2 screen = (vec2(pixel) + 0.5) / size * 2.0 - 1.0;
+    const vec3 d      = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+    traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 0, 1, 0, kEye, 0.0, d, 100.0, 0);
+    vec3 shown = vec3(0.0);
+    if (hit.t >= 0.0)
+        shown = hit.kind == kSurface ? vec3(0.7, 0.85, 1.0)
+              : 0.5 * (hit.kind == kBall ? balls[hit.shape - 1].colour.rgb : Tiles(kEye + hit.t * d, hit.normal));
+    imageStore(picture, pixel, vec4(shown, 1.0));
+//@@ step 17
+    uint rng = PixelRng(uint(pixel.x), uint(pixel.y), uint(size.x), PcgHash(push.seed));
+    vec3 sum = vec3(0.0);
+    for (uint s = 0u; s < push.samples; ++s)
+    {
+        const vec2 screen = (vec2(pixel) + vec2(NextFloat(rng), NextFloat(rng))) / size * 2.0 - 1.0;
+        vec3 d = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+        vec3 o = kEye;
+        vec3 radiance = vec3(0.0), throughput = vec3(1.0);
+        int  bounces = 0;   // diffuse bounces so far
+        for (int k = 0; k < kMostSurfaces; ++k)
+        {
+            traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 0, 1, 0, o, 0.0, d, 100.0, 0);
+            if (hit.t < 0.0)
+                break;
+            throughput *= exp(-kAbsorb * hit.t);   // the water takes its share along the way
+            const vec3 p = o + hit.t * d;
+            const vec3 n = hit.normal;
+            if (hit.kind == kSurface)
+            {
+                // From the water to the air: Snell's law, and Fresnel's choice.
+                const float cosi  = -dot(d, n);
+                const float eta   = kWater;
+                const float sint2 = eta * eta * (1.0 - cosi * cosi);
+                float cost = 0.0, F = 1.0;   // no refracted ray: total internal reflection
+                if (sint2 < 1.0)
+                {
+                    cost = sqrt(1.0 - sint2);
+                    F    = Fresnel(cosi, cost, eta);
+                }
+                if (NextFloat(rng) < F)
+                {
+                    d = d + 2.0 * cosi * n;
+                    o = p + n * kNudge;
+                    continue;
+                }
+                radiance += throughput * Sky(normalize(eta * d + (eta * cosi - cost) * n));
+                break;
+            }
+            // A tile or a ball: a diffuse bounce, cosine-weighted (Lesson 141), its weight the colour.
+            const vec3 colour = hit.kind == kBall ? balls[hit.shape - 1].colour.rgb : Tiles(p, n);
+            const float u = NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), r = sqrt(u);
+            d = AboutNormal(vec3(r * cos(phi), r * sin(phi), sqrt(1.0 - u)), n);
+            o = p + n * kNudge;
+            throughput *= colour;
+            ++bounces;
+//@@ step 17 until 18
+            if (bounces == kSureBounces)
+                break;   // for now: every path stops after three bounces
+//@@ step 18
+            // Russian roulette (Lesson 142), after the sure bounces.
+            if (bounces >= kSureBounces)
+            {
+                const float survive = min(max(throughput.r, max(throughput.g, throughput.b)), 0.95);
+                if (NextFloat(rng) >= survive)
+                    break;
+                throughput /= survive;
+            }
+//@@ step 17
+        }
+        sum += radiance;
+    }
+    const vec3 light = sum / float(push.samples);
+    imageStore(picture, pixel, vec4(1.0 - exp(-light), 1.0));
+//@@ step 16
+}

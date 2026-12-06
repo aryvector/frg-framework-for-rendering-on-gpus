@@ -1,0 +1,92 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// The task shader: each invocation tests one meshlet against the view; the workgroup launches one mesh workgroup for
+// each meshlet it keeps, and says which through the payload.
+layout(local_size_x = 32) in;
+
+layout(push_constant) uniform View
+{
+    mat4 viewProjection;
+    uint meshletCount;
+} view;
+
+struct Payload
+{
+    uint meshlet[32];   // slot k: the meshlet that mesh workgroup k draws
+};
+taskPayloadSharedEXT Payload payload;
+
+shared uint kept;   // how many meshlets this workgroup has kept
+
+// ---- The scene (given in the README; the same block in bunny.task and bunny.mesh) ----
+// The bunny: eleven spheres, each a centre (x, y, z) and a radius. It faces left; y is up.
+const vec4 kSpheres[11] = vec4[11](
+    vec4( 0.20, 0.62,  0.00, 0.62),    //  0 body
+    vec4( 0.72, 0.52,  0.00, 0.52),    //  1 haunch
+    vec4(-0.50, 1.24,  0.00, 0.40),    //  2 head
+    vec4(-0.87, 1.13,  0.00, 0.18),    //  3 snout
+    vec4(-0.36, 1.72,  0.17, 0.16),    //  4 near ear, lower half
+    vec4(-0.22, 2.00,  0.20, 0.14),    //  5 near ear, upper half
+    vec4(-0.36, 1.72, -0.17, 0.16),    //  6 far ear, lower half
+    vec4(-0.22, 2.00, -0.20, 0.14),    //  7 far ear, upper half
+    vec4( 1.26, 0.60,  0.00, 0.17),    //  8 tail
+    vec4(-0.36, 0.19,  0.22, 0.17),    //  9 front paw
+    vec4( 0.60, 0.13,  0.36, 0.20));   // 10 hind foot
+
+const uint kStacks = 12u;   // squares from pole to pole
+const uint kSlices = 24u;   // squares round the sphere
+const uint kBlock  = 4u;    // a meshlet is a block of 4 x 4 squares: 6 blocks round, 3 down, 18 a sphere
+
+// The point of a sphere at stack i (0 at the top, kStacks at the bottom) and slice j (0 to kSlices, once round).
+vec3 GridPoint(uint sphere, uint i, uint j)
+{
+    const float pi = 3.14159265358979;
+    float theta = float(i) / float(kStacks) * pi;
+    float phi   = float(j) / float(kSlices) * 2.0 * pi;
+    vec3  n     = vec3(sin(theta) * sin(phi), cos(theta), sin(theta) * cos(phi));
+    return kSpheres[sphere].xyz + kSpheres[sphere].w * n;
+}
+
+// A sphere round meshlet m: xyz its centre, the middle point of the block; w its radius, as far as the farthest corner.
+vec4 MeshletBound(uint m)
+{
+    uint  sphere = m / 18u, block = m % 18u;
+    uint  i = (block / 6u) * kBlock, j = (block % 6u) * kBlock;
+    vec3  middle = GridPoint(sphere, i + 2u, j + 2u);
+    float radius = distance(middle, GridPoint(sphere, i, j));
+    radius = max(radius, distance(middle, GridPoint(sphere, i, j + kBlock)));
+    radius = max(radius, distance(middle, GridPoint(sphere, i + kBlock, j)));
+    radius = max(radius, distance(middle, GridPoint(sphere, i + kBlock, j + kBlock)));
+    return vec4(middle, radius);
+}
+// ---- end of the scene ----
+
+// Whether a sphere (xyz its centre, w its radius) reaches into the view: it does not when it is whole on the outer
+// side of one of the view's four sides. A row of the matrix times a point is one clip coordinate, so w + x (the left
+// side), w - x (the right), w + y and w - y are each 0 on a side and positive inside it; divided by the length of its
+// first three numbers, each is a distance in the world.
+bool InView(vec4 bound)
+{
+    mat4 rows = transpose(view.viewProjection);
+    vec4 sides[4] = vec4[4](rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1]);
+    for (int k = 0; k < 4; ++k)
+        if (dot(sides[k], vec4(bound.xyz, 1.0)) < -bound.w * length(sides[k].xyz))
+            return false;
+    return true;
+}
+
+void main()
+{
+    if (gl_LocalInvocationIndex == 0u)
+        kept = 0u;
+    barrier();   // the count is 0 before anyone adds to it
+
+    uint group   = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x;
+    uint meshlet = group * 32u + gl_LocalInvocationIndex;
+    if (meshlet < view.meshletCount && InView(MeshletBound(meshlet)))
+        payload.meshlet[atomicAdd(kept, 1u)] = meshlet;
+    barrier();   // every meshlet kept is counted and written before anyone reads the count
+
+    EmitMeshTasksEXT(kept, 1u, 1u);
+}

@@ -1,0 +1,52 @@
+FIXES1 for Lesson 13 "Occupancy and registers" (answers REVIEW1.txt, 8 November 2026)
+
+Evidence redone:
+- renders/count.py now also prints, per shader, the stores before the loop split into constants (a broadcast from a
+  fixed address) and the rest; for live32, the loop's bounds (jmp at 372, jmp back at 26f6); for ctl32 and the new
+  ctl32nopair, the instruction that first reads each in-loop store back, by kind, and the float-to-int conversions
+  (one in each sine). New shader renders/ctl32nopair.frag: ctl32 with 0.3 in place of 0.25. make.sh runs it too.
+  bash make.sh /home/you/gpud-course > make.out 2> words.out, 3 runs: make.out md5 ad6cb6ac432e0c41da9ffabffb4784d7
+  each time, words.out empty; no line over 86. The original counts are unchanged (live4 352/13/0, ctl32 1582/14/9,
+  live32 1758/33/66 with the same spill and reload, array and accumulate 368/17/0, "the same machine code").
+  New: constants before the loop live4 5, ctl32 6, live32 25, array 9, accumulate 9, "other" 8 in every shader;
+  ctl32 "first read back by: vmovaps 2, vsubps 7", 32 conversions; ctl32nopair 0 stores inside the loop.
+- New renders/checks.sh -> renders/checks.out (learner variants against shader-specs/lesson13.spec; 3 runs, md5
+  66144618b10835aca0dae1a53a7ff847 each time): answer 8/8, by200 8/8, by256 3/8, max 7/8 (pixel (159, 124) is
+  rgb(30, 24, 15) against 59, 47, 30: about half), intangle (0.7853982 * i) 8/8, array.frag 7/8 (only the array
+  check fails), new renders/twovec4.frag (eight terms in two vec4s) 8/8. Steps 7, 8 and Done when had no file behind
+  these before. Both scripts run shadertool in a temporary folder, so no .frg_check.png is left in the course.
+
+1. E  diagrams.py route(): 'Step 9 / 7 of 7' -> '8 of 8'. Rendered and looked at.
+2. E  Step 5: "(Stores before the loop are lavapipe's setup, made once per call, whatever the shader.)" replaced: stores
+      before the loop are left out because they happen once per call, not once per block of pixels; eight are
+      lavapipe's own, the same in every shader here, and the rest are the shader's constants, put on the stack once
+      because no register is left to keep them in through the loop: 5 for live4.frag, 25 for live32.frag. Checked:
+      make.out "before the loop: constants N, other 8". Reading the asm: the 8 are 4 loads of lavapipe's tables, 2
+      all-ones masks, and the block's x and y broadcast (the same in all six shaders). (The reviewer's "22 of 33
+      reloaded inside the loop" was not used: my own count, reads in the loop before any overwrite, gives 26; the
+      page states only the constants split, which make.out records.)
+3. E  Step 7 @why "gl_FragCoord.xy / pc.u_resolution": added "200 itself would pass all eight here, and draw the ring in
+      the wrong place at any other size." Checked: checks.out "by200 8 of 8", "by256 3 of 8".
+4. E  At work: "read as the next details box describes" -> "read as "Where to find a real GPU's register count", under
+      Going deeper, describes".
+5. G  Step 5: new paragraph after the spill sentence explaining ctl32's 9: the compiler unrolls the loop (32 sines one
+      after another, no loop of its own: the function's only jumps are lavapipe's, jmp 2c4 forward, ja exit, je -42
+      mask skip, jmp back at 2316; 32 vcvttps2dq), and 5.0 - 0.25 * k comes in 11 pairs that differ only in sign
+      (k + k' = 40: k = 9..19 with 31..21; e.g. 2.0 at 12, -2.0 at 28), so the product is made at the first sine of a
+      pair and kept for the second, which subtracts it. Measured, not assumed: 7 of the 9 stores are the y position
+      (vdivps by push constant byte 100, u_resolution.y) times a constant, each first read back by vsubps in a later
+      sine (make.out "vmovaps 2, vsubps 7"); with 0.3 (no factor is minus another) the loop stores nothing
+      (make.out ctl32nopair "inside it 0"). The other two: the lane mask kept to the loop's end, and one y-term computed
+      early. The details box "How the counts in Step 5 were made" now names the sixth shader and the two new counts.
+6. S  Step 5: "near the end of the loop" -> "One of live32.frag's stores, near the start of the loop, and the
+      instruction that loads the value back, near its end (the loop runs from 372 to 26f6, in the same numbering)".
+      Checked: make.out "the loop: from the jmp at 372 to the jmp back at 26f6".
+7. S  Step 2: after the quotation, "(occupancy is the next step's subject: how many waves are resident, out of the most
+      the SIMD can hold)".
+8. S  Stale fixit/*/build folders: not this lesson's to change; my instructions say another fixer handles them. As of
+      this run, ls fixit/*/build finds none, and clean.sh line 51 also drops fixit .frg_check.png files.
+9. S  Step 1: "512 of them for each lane, to be shared among the waves" -> "512 of them for each lane, and every wave
+      resident on the SIMD takes its share of them (that is what the division in Step 3 counts)", outside the quotation.
+
+Page: bash build.sh 13: signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 flagged
+names; term links read (the new "occupancy" in Step 2 links forward to Step 3's definition, in the right sense).

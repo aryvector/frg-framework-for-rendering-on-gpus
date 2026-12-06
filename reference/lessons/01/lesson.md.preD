@@ -1,0 +1,770 @@
+lesson: 1
+title: UniqueHandle — owning a Vulkan handle
+emoji: 🔐
+kind: Engine
+time: about two hours, in one or two sittings. The end of Step 7 is a good place to stop: after it come the moves, then Reset and Swap.
+
+# Before you start
+
+@outcome
+One class template, `FRG::Core::UniqueHandle`, that nearly every Vulkan object in FRG is built from. It holds one handle,
+destroys it exactly once whichever way the code leaves, can be handed from one owner to another, and can never be copied.
+
+**Time:** about two hours, in one or two sittings. The end of Step 7 is a good place to stop: after it come the two
+moves, then `Reset` and `Swap`.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A handle is a ticket {background}
+
+You have written this class before. Something opens a file, and the class closes it again so you never have to remember:
+
+```
+class LogFile {
+    std::FILE* f_;
+public:
+    explicit LogFile(const char* path) : f_(std::fopen(path, "w")) {}
+    ~LogFile() { if (f_) std::fclose(f_); }      // closed for you, always
+};
+```
+
+Open in the constructor, close in the destructor. Leave the scope, by `return` or by an exception, and the file is
+closed. This idea is called RAII (resource acquisition is initialisation), and if you have used a `std::vector` or a
+`std::lock_guard` you already rely on it.
+
+Vulkan objects need the same care. When you ask Vulkan for a buffer, an image or a pipeline, it does not give you an
+object. It gives you a {{handle|handle|handles|A number that names an object the driver keeps in its own memory; copying the number does not copy the object.}}:
+a number that means something to the driver and nothing to you. The driver keeps the real object in its own memory,
+and the handle is the ticket you show it to say which one you mean.
+
+@figure ticket
+
+Three things follow, and together they are the reason this lesson exists:
+
+1. **Copying a handle copies the ticket, not the object.** Two copies of one `VkBuffer` refer to one buffer.
+2. **Nothing keeps count.** Vulkan has no reference count. Destroy a handle twice and the behaviour is undefined.
+   Never destroy it and the object stays alive: a leak, which the validation layer (a checking layer Vulkan can load between your program and the
+   driver; Lesson 10 explains it) reports when the device, or the instance, is destroyed (destroying either while objects made from it are still alive is itself an error:
+   `VUID-vkDestroyDevice-device-05137` and `VUID-vkDestroyInstance-instance-00629`).
+3. **Most kinds of handle have their own destroy or free function** (`vkDestroyBuffer`, `vkFreeMemory`), and many need
+   context: `vkDestroyBuffer` needs the `VkDevice` the buffer came from. A few, such as `VkPhysicalDevice` and
+   `VkQueue`, are never destroyed by you at all.
+
+So the job is clear: one place in the code that destroys each ticket exactly once, whatever path the program takes.
+
+## Step 2 · Copying an owner destroys twice {background}
+
+The natural answer is a class whose destructor destroys the handle, as `LogFile` closed its file. That instinct is
+right. What breaks it is that C++ copies objects whenever it needs to: when a vector grows, when a function returns by
+value, when an argument is passed by value. If the class does not say otherwise, a copy copies the handle.
+
+Write a copy and see:
+
+```
+{
+    LogFile a{"a.log"};
+    LogFile b = a;          // the compiler's copy constructor copies f_: two objects, one FILE*
+}                           // end of scope: b's destructor closes the file, then a's closes it again
+```
+
+Two objects, one file, two closes. The second one is undefined behaviour: it might do nothing, it might corrupt the C
+library's state, it might crash later in code that has nothing to do with files.
+
+You rarely write `b = a` on purpose. C++ copies for you. `logs.push_back(LogFile{"a.log"})` copies the temporary into
+the vector and then destroys the temporary, which closes the file while the vector's copy still holds it; and each
+time a vector runs out of room it copies every element into a bigger block and destroys the old ones. Here is that
+second case with a Vulkan handle, number 7:
+
+@figure copy
+
+Nobody wrote "close this twice". The class never said what happens to the thing it owns when the object is copied, so
+the compiler did the obvious thing, copy the pointer, and the obvious thing is wrong for anything that owns.
+
+## Step 3 · One owner, handed over {background}
+
+A class that owns something has to answer one question: what happens to the thing I own when I am copied or moved?
+There are three answers that make sense:
+
+| Answer | How it works | What it costs |
+|---|---|---|
+| Share it | count the owners, destroy when the last one goes (`std::shared_ptr`) | a counter, and you can no longer say when destruction happens |
+| Duplicate it | a copy makes a second, independent object (`std::vector`) | for a 64 MB buffer, passing by value copies 64 MB |
+| Hand it over | exactly one owner at a time; it cannot be copied, only moved, and the old owner is left empty (`std::unique_ptr`) | nothing at run time |
+
+For a GPU resource the third is nearly always right, and it is what you will build. Moving works like this:
+
+@figure move
+
+The rule that makes it safe fits in one sentence: **a {{move|move|moves,moved,moving|Handing what an object owns to another object, leaving the first one empty.}}
+leaves the source owning nothing.** That rule has a consequence everything else follows from: an empty wrapper is a
+normal, everyday state, so every function must cope with it.
+
+That gives the whole class as one picture. A wrapper is always in one of two states, and each function you write in
+Part 3 that takes a wrapper from one state to the other is one of these arrows:
+
+@figure states
+
+# Part 2 · Where the code goes
+
+## Step 4 · Template code lives in the header {background}
+
+`UniqueHandle` is a class template, and that decides where its code goes. A template is not code yet: it is a pattern.
+The compiler writes real functions from it only when some file uses it with actual types, and it writes them inside
+that file. The tests use `UniqueHandle<int, CountingDeleter>`, so when the compiler builds the test file it needs the
+function bodies right there, and the test file only sees what it includes: the header.
+
+@figure units
+
+So the definitions go in `frg/include/Core/UniqueHandle.hpp`, below the line `// YOUR IMPLEMENTATION GOES HERE.` and
+above the closing `} // namespace FRG::Core`. There is no `.cpp` for this lesson. Bodies in a `.cpp` on their own give the
+linker errors in the picture. If you made `frg/src/Core/UniqueHandle.cpp`, move what is in it into the header and delete
+it: a `.cpp` left behind after the move defines each function a second time, and the compiler stops with
+`redefinition of` (GCC's and Clang's words). This rule is about
+templates and `constexpr` functions only (functions the compiler can also run while it compiles; Lesson 05 writes the
+first ones): from Lesson 05 on most functions are ordinary ones, and those go in `frg/src`.
+
+A function defined outside its class template has this shape:
+
+```
+template <typename HandleT, typename DeleterT>
+ReturnType UniqueHandle<HandleT, DeleterT>::FunctionName(parameters) qualifiers
+{
+    // body
+}
+```
+
+| Part | Why it is there |
+|---|---|
+| `template <typename HandleT, typename DeleterT>` | written in front of every definition: each one is a template of its own |
+| `UniqueHandle<HandleT, DeleterT>::` | the class name with its parameters, so the compiler knows which class the function belongs to |
+| qualifiers | repeat `const` and `noexcept` exactly as declared: leave out `const` and GCC says `no declaration matches` (Clang: `does not match any declaration`); leave out `noexcept` and GCC says `has a different exception specifier` (Clang: `is missing exception specification 'noexcept'`). MSVC's wording was not checked here |
+| not repeated | `explicit` and default arguments such as `= HandleT{}` belong to the declaration in the class only, and repeating either is an error. `[[nodiscard]]` belongs there too: repeating it is allowed but pointless |
+
+The default constructor is already done: it is `= default` in the class, and the `{}` after `handle_` and `deleter_`
+is what makes a new wrapper empty. Nine functions are left.
+
+**What you see now.** Run `TestEngine.bat 1` (Windows) or `./TestEngine.sh 1` (Linux) from the `frg` folder before
+writing anything. Every test runs on its own, so the one that needs none of your code already passes, and each of the
+others says the first function it is waiting for. (On Windows that needs Visual Studio's compiler: when
+`TestEngine.bat` uses clang++ or g++, it prints only the checklist below. The Windows runs were not made here.)
+
+@terminal sim/step-0.txt 3-30
+
+After the results comes the list of everything still to write, grouped by file: that is your checklist. (The
+output on this page is from Linux, so its last lines say `./TestEngine.sh 1`; on Windows they say `TestEngine.bat 1`.)
+
+@terminal sim/step-0.txt 32-47
+
+# Part 3 · Build it, one function at a time
+
+The order follows the picture in Step 3: first the arrow into Owning and the way every owner ends, then what you can
+ask an owner, then each way out of Owning.
+
+## Step 5 · The owning constructor and the destructor {quick} `explicit UniqueHandle(HandleT handle, DeleterT deleter) noexcept;   ~UniqueHandle() noexcept;`
+
+@job
+The owning constructor, `UniqueHandle(HandleT handle, DeleterT deleter)`, is the moment ownership passes from Vulkan to
+you: someone has just called `vkCreateBuffer` and holds a raw handle that nothing will ever destroy, and handing it to
+this constructor makes the wrapper responsible for it. It keeps the handle and the deleter, and destroys nothing. The
+destructor, `~UniqueHandle()`, is the reason the class exists: leaving the scope by any route (the end of the block, an
+early `return`, an exception) destroys the wrapper, and the wrapper destroys the handle by calling its deleter with it,
+once. Both go in `frg/include/Core/UniqueHandle.hpp`, below `// YOUR IMPLEMENTATION GOES HERE.` (Step 4).
+
+@idea
+1. **The constructor stores, and only stores.** The handle was made a moment ago and is alive: there is nothing to
+   destroy yet. The constructor's whole work is to keep the two things it is given, and it does that in the member
+   initialiser list, which gives each member its value once, before the body runs. (Assigning in the body would work
+   too, but each member would first be made empty and then overwritten.) So the body is empty.
+2. **The destructor asks one question: is there anything to destroy?** Step 3 said why it must ask: an empty wrapper is
+   a normal, everyday state. A wrapper that was default-constructed, moved from, released, reset to nothing, or made from
+   a null handle reaches its destructor like any other, and must not call the deleter.
+3. **"Holds a handle" means "is not `HandleT{}`".** `HandleT{}` is the empty value of whatever type the template holds:
+   `VK_NULL_HANDLE` for a Vulkan handle, `0` for the `int` the tests use. The template cannot write `VK_NULL_HANDLE` (it
+   knows nothing of Vulkan), nor `nullptr` (it does not compare with an `int`), so it builds the empty value of its own
+   handle type.
+4. **If it holds one, call the deleter with it, once.** That is the whole destructor. Every way of leaving the scope
+   ends here, so this one line is what "destroyed exactly once, whichever way the code leaves" rests on.
+5. **Spell each definition as Step 4 showed.** The header already declares both, and a definition must match its
+   declaration: `noexcept` is written again, `explicit` is not. `explicit` is on the constructor's declaration so that
+   a bare handle never turns into an owner by itself where a wrapper is expected: passing a handle to a function could
+   otherwise hand away its ownership without a word in the code.
+
+@plan
+1. In `UniqueHandle.hpp`, below the marker line, define the owning constructor in Step 4's shape: the `template` line,
+   then the class's name with its two template parameters, the two colons, and the constructor's name. Its parameters
+   are the declaration's (the handle, then the deleter, both by value); write `noexcept` after them, and no `explicit`
+   in front.
+2. In its member initialiser list, give `handle_` the handle and `deleter_` the deleter. Leave its body empty.
+3. Define the destructor, `~UniqueHandle`, in the same shape, also with `noexcept`.
+4. In the destructor's body: if the held handle is not the empty value, call the deleter with the held handle.
+   Otherwise do nothing.
+
+@rules
+the constructor keeps the handle and the deleter it is given | the header's "What must hold": the wrapper holds both. The deleter is how the handle will be destroyed, so a wrapper that dropped either one could never destroy it. The test "An owned handle is destroyed exactly once" counts the calls of the deleter it gave, and so catches either one dropped: a handle not kept leaves the wrapper empty, so nothing is destroyed; a deleter not kept is the default one, which counts nothing. Either way it sees 0 calls where it expects 1.
+the constructor destroys nothing; the destructor calls the deleter once, with the handle | the test "An owned handle is destroyed exactly once" counts the deleter's calls: 0 while the wrapper lives, 1 after its scope ends.
+the destructor calls the deleter only when `handle_ != HandleT{}` | the header's "What must hold": "only when a handle is actually held". A default-constructed, moved-from, released or reset wrapper reaches its destructor like any other. Destroying null happens to be allowed for Vulkan handles (`VUID-vkDestroyBuffer-buffer-parameter`, Vulkan 1.4.357: "If `buffer` is not `VK_NULL_HANDLE`, `buffer` must be a valid `VkBuffer` handle"), but the template does not know what it holds, and a deleter that closes a file or frees memory may not be so forgiving. The test "An empty wrapper destroys nothing" makes a default wrapper and one that holds the null handle with a deleter that counts, and expects 0 calls once both are destroyed.
+each definition matches its declaration: `noexcept` repeated, `explicit` not | the header declares them, and the compiler refuses a definition that differs, so no test is needed. Without `noexcept` on the destructor's definition, even though a destructor is `noexcept` by default, GCC says `has a different exception specifier` and Clang `is missing exception specification 'noexcept'`; with `explicit` written again, GCC says `'explicit' outside class declaration` and Clang `'explicit' can only be specified inside the class definition` (GCC 13.3 and Clang 18.1 here; MSVC was not checked).
+
+@checks
+
+@hint
+The members are `handle_` and `deleter_`, declared at the bottom of the class. Each definition has Step 4's shape: the
+`template` line, then the name qualified as `UniqueHandle<HandleT, DeleterT>::`, so the constructor is
+`UniqueHandle<HandleT, DeleterT>::UniqueHandle` and the destructor `UniqueHandle<HandleT, DeleterT>::~UniqueHandle`.
+The trap: a destructor that calls the deleter without the check passes "destroyed exactly once" and fails the
+empty-wrapper test.
+
+@pseudo
+constructor(handle, deleter), noexcept:
+    initialiser list: handle_ from handle, deleter_ from deleter
+    body: empty
+
+destructor, noexcept:
+    if handle_ != HandleT{}: call deleter_(handle_)
+    otherwise: do nothing
+
+@mine The constructor's body is empty because the initialiser list did all the work. No `explicit` outside the class: it belongs to the declaration only.
+
+@seen The empty-wrapper test also builds a wrapper that holds the null handle with a deleter that counts, so a
+destructor without the check fails it here, at this step, not later.
+
+## Step 6 · Get and operator bool {quick} `[[nodiscard]] HandleT Get() const noexcept;   [[nodiscard]] explicit operator bool() const noexcept;`
+
+@job
+Every Vulkan call needs the raw handle: `vkCmdBindIndexBuffer` wants a `VkBuffer`, not your wrapper. `Get` reads it out
+without giving up ownership. `operator bool` answers "is there anything here at all", which callers need because
+empty is a normal state. Neither changes the wrapper, and neither can fail.
+
+@idea
+1. **`Get` hands out a copy of the number, and the wrapper stays the owner.** The caller uses the handle for a call and
+   forgets it: it must not destroy it, nor keep it longer than the wrapper lives. On an empty wrapper the copy is the
+   empty value, `HandleT{}`.
+2. **`operator bool` asks the destructor's question (Step 5).** "Owns something" and "would destroy something" must
+   never disagree, so it is the same comparison with `HandleT{}`, the same answer for the same state.
+3. **Both only read.** Neither changes the wrapper, so both are `const`; neither can fail, so both are `noexcept`. The
+   declarations say so, and the definitions repeat it (Step 4's table).
+4. **A conversion operator is spelled differently outside its class.** Its name, `operator bool`, already says what it
+   returns, so C++ does not let you write a return type, outside the class either. `explicit` and `[[nodiscard]]` stay
+   on the declaration (Step 4): with `explicit`, `if (handle)` still compiles, while `handle + 1` and `a == b` no longer
+   do ("Why operator bool is explicit", under Going deeper, has the details).
+
+@plan
+1. Define `Get` in Step 4's shape: its return type, in front of the class's name, is the handle type (the template's first
+   parameter); after its empty parameter list write `const` and `noexcept`, as declared. It returns the held handle.
+2. Define the conversion to `bool`: the `template` line, then the class's name with its two template parameters, the
+   two colons, and the operator's name. Write no return type in front of it, and neither `explicit` nor the
+   `nodiscard` attribute. After its empty parameter list write `const` and `noexcept`.
+3. It returns whether the held handle differs from the empty value: the destructor's comparison from Step 5.
+
+@rules
+`Get` returns the handle held, and the wrapper keeps it | the header: "The owned handle, or a null handle when empty. Ownership is retained." The test "A default-constructed wrapper owns nothing" expects the empty value from a new wrapper, and the move test expects 7 from the wrapper that took handle 7.
+`operator bool` is `true` exactly when a handle is held | the header: "True when a handle is owned". The tests check the `false` half on four empty wrappers (new, moved from, released, reset to nothing). The `true` half is checked only by reading it: no test asks a wrapper that holds a handle for its `bool`.
+both definitions repeat `const noexcept`; `operator bool` has no return type, and neither `explicit` nor `[[nodiscard]]` is repeated | the compiler refuses a definition that differs from its declaration. Without `const` on `Get`, GCC says `no declaration matches` and Clang `does not match any declaration`; with a return type on `operator bool`, GCC says `return type specified for 'operator bool'` and Clang `conversion function cannot have a return type`; `explicit` repeated is the error of Step 5. `[[nodiscard]]` repeated is allowed, and pointless.
+
+@checks
+
+@hint
+Each body is one `return`. Outside the class the conversion is named `UniqueHandle<HandleT, DeleterT>::operator bool`,
+and nothing stands between the `template` line and that name. The comparison is the destructor's, from Step 5.
+
+@pseudo
+Get(), const noexcept:
+    return handle_
+
+operator bool(), const noexcept:     (no return type, no explicit)
+    return handle_ != HandleT{}
+
+@mine Outside the class, `operator bool` has no `explicit` and no `[[nodiscard]]`: both stay on the declaration.
+
+@seen
+
+## Step 7 · Release {quick} `[[nodiscard]] HandleT Release() noexcept;`
+
+@job
+`Release` is the way out of Owning that destroys nothing. You hand the raw handle to something else that will destroy
+it (a C library, another container), so `Release` returns the handle it held and leaves the wrapper empty, and the
+wrapper's destructor then has nothing to destroy twice.
+
+@idea
+1. **The handle leaves, alive.** Whoever takes it will destroy it themselves, so destroying it here as well would be a
+   double destroy: the deleter is not called.
+2. **Copy it first.** What the caller receives must be the value the wrapper held. Once the member is emptied that value
+   is gone, so it is kept in a local variable before anything else happens.
+3. **Then empty the member.** With `handle_` at `HandleT{}`, the destructor's check (Step 5) finds nothing to destroy,
+   and the handle the caller now owns is safe from this wrapper.
+4. **Not to be mixed up with `Reset` (Step 11).** `Release()` gives the handle back and destroys nothing; `Reset()`
+   destroys it and keeps nothing. Both leave the wrapper empty.
+5. **The declaration guards the caller.** `handle.Release();` on its own line reads like "let it go" and is a leak: the
+   wrapper has given the handle up and nothing has taken it. The `[[nodiscard]]` on the declaration, with its reason,
+   turns that line into a compiler warning that quotes the reason ("ownership is transferred; dropping this leaks the
+   handle", with GCC 13.3 and Clang 18.1 here; MSVC was not checked). It stays on the declaration.
+
+@plan
+1. Define `Release` in Step 4's shape: its return type, in front of the class's name, is the handle type (the template's
+   first parameter); after its empty parameter list write `noexcept`. Do not repeat the `nodiscard` attribute.
+2. Copy the held handle into a local variable of the handle type.
+3. Set the held handle to the empty value.
+4. Return the local copy. Call no deleter anywhere in this function.
+
+@rules
+the deleter is not called | `Release` exists for handing a handle to code that will destroy it itself. The test "Release hands ownership to the caller without destroying" counts the deleter's calls after the wrapper's scope has ended, and expects 0.
+the handle returned is the one held, and afterwards the wrapper is empty | the header's "What must hold": "The handle returned is the one held, and the member is null afterwards, so this object destroys nothing." The test expects 13 back and the wrapper `false` straight after.
+`noexcept` is repeated on the definition | as declared; copying and clearing a number cannot fail. Left out, the compiler refuses the definition with Step 5's message.
+
+@checks
+
+@hint
+A local variable of the handle's type holds the copy. Nothing in this function calls `deleter_`. The return type, before
+the `UniqueHandle<HandleT, DeleterT>::`, is the template's first parameter on its own:
+`Release` returns the handle, not the wrapper.
+
+@pseudo
+Release(), noexcept:
+    released = handle_          (the copy, kept first)
+    handle_ = HandleT{}
+    return released             (the deleter is not called)
+
+@mine
+
+@seen
+
+## Step 8 · What && and std::move really do {background}
+
+The next two steps move ownership between wrappers, and two pieces of C++ decide how that reads:
+
+- `UniqueHandle&&` is an {{rvalue reference|rvalue-reference|rvalue references,&&|A reference to an object that is being given away: a temporary, or one the caller marked with std::move. A function taking one may empty it.}}:
+  a reference to an object that is being given away, a temporary, or something the caller has marked with
+  `std::move`. A function taking one is allowed to empty it.
+- `std::move(x)` moves nothing. It is only a cast that says "you may empty `x`". The moving is done by the move
+  constructor or move assignment that the cast selects, and that is code you write.
+
+```
+UniqueHandle b{std::move(a)};   // std::move(a) only marks a as given away: your move constructor does the rest
+// what a holds afterwards is whatever your move constructor left in it, so leave it empty
+```
+
+So "moved-from" has no meaning of its own: it is exactly the state your code leaves behind. For this class that
+state must be Empty, or two wrappers own one handle.
+
+## Step 9 · The move constructor {think} `UniqueHandle(UniqueHandle&& other) noexcept;`
+
+@job
+The move constructor builds a new wrapper that takes over from an old one, `other`: a wrapper returned from a factory
+function, put into a vector, stored in a struct. Afterwards the new wrapper holds `other`'s handle and deleter, and
+`other` holds nothing. When the constructor returns, exactly one wrapper owns the handle: never two, never none.
+
+@idea
+1. **Take the handle: copy the number.** A handle is a number, so copying it is how you take it. The new wrapper is only
+   being built, so it holds nothing yet and there is nothing to destroy first.
+2. **Take the deleter with `std::move`.** The deleter travels with its handle: it is how that handle gets destroyed.
+   A deleter can carry context, and in general may own something itself; `std::move` (Step 8) marks it as given away,
+   so its own move constructor can hand that over cheaply. For the tests' small deleter a move is a copy, so a copy
+   passes every test too: the move is checked only by reading it. (Step 5's constructor copies its deleter parameter
+   into `deleter_`; a move there would be the same small improvement, and for the tests' deleter, which holds only two pointers, it
+   would make no difference either.)
+3. **Then empty the source.** In the body, after both members have been taken, set `other`'s handle to `HandleT{}`. This
+   is what the whole lesson is about: a source left holding its handle means two wrappers that both destroy it (Step 3's
+   first figure).
+4. **Promise it cannot throw.** `noexcept` is a promise, and here it is true: copying a number and moving a small
+   deleter cannot fail. Library code reads the promise. `std::vector` promises, whenever it can, that a failed `push_back` leaves it
+   exactly as it was, so before it moves its elements into a bigger block it asks whether a move could throw halfway.
+   The figure shows the three answers it can get. `UniqueHandle` takes the first branch. A type that cannot be copied
+   and has no `noexcept` takes the second: it still moves, but the promise is gone. A type that can be copied and has a
+   move that might throw takes the third, so every growth copies every element; for a type whose copy does something
+   expensive, that is a quiet slowdown nobody asked for.
+5. **The name, twice.** The definition is named `UniqueHandle<HandleT, DeleterT>::UniqueHandle`, and its parameter is
+   written `UniqueHandle&&`: inside the class template, from the two colons on, `UniqueHandle` on its own means
+   `UniqueHandle<HandleT, DeleterT>`.
+
+@figure vector
+
+@plan
+1. Define the move constructor in Step 4's shape: the class's name with its two template parameters, the two colons,
+   then the class's name again. Its one parameter is the other wrapper, taken as an rvalue reference to the class, as
+   declared; write `noexcept` after it.
+2. In its member initialiser list, give `handle_` the other wrapper's handle, and give `deleter_` the other wrapper's
+   deleter passed through `std::move`.
+3. In its body, set the other wrapper's handle to the empty value.
+
+@rules
+afterwards the new wrapper holds the other's handle and deleter | the header's "What must hold": "This object holds other's handle and deleter." The move test expects the new wrapper to hold 7, and handle 7 to be destroyed exactly once at the end, which only the deleter that came with it can count.
+the other wrapper is left holding the empty value | the header: "other is left holding a null handle; otherwise both objects would destroy the same handle." The move test expects the source empty straight after the move, no destroy while both live, and exactly 1 after; the vector test, whose growing moves every element, expects no destroy while the vector lives and exactly 3, for its 3 handles, after.
+`noexcept` is repeated on the definition | the header declares it, and the compiler refuses a definition without it (Step 5's message). The promise itself is checked too: with `noexcept` gone from the declaration as well, the tests do not build, because `TestCraft.cpp`, compiled with every lesson's tests, stops with `static assertion failed: Move must be noexcept: vector uses move_if_noexcept and copying is deleted`. Without the promise the vector would still move (the figure's second branch), but a move that threw halfway would leave it half-moved: that is what the assertion guards against.
+
+@checks
+
+@hint
+Two members in the initialiser list, one assignment in the body. Step 8 has what `std::move(other.deleter_)` does: it
+only marks the deleter as given away, and the deleter's own move constructor does the moving. The definition's name is
+the class's name twice, `UniqueHandle<HandleT, DeleterT>::UniqueHandle`.
+
+@pseudo
+move constructor(other), noexcept:
+    initialiser list:
+        handle_ from other.handle_                (a copy: a number)
+        deleter_ from std::move(other.deleter_)
+    body:
+        other.handle_ = HandleT{}                 (the source owns nothing)
+
+@mine
+
+@seen
+
+## Step 10 · Move assignment {think} `UniqueHandle& operator=(UniqueHandle&& other) noexcept;`
+
+@job
+Move assignment makes a wrapper that may already own something take over another one, `other`: `texture =
+LoadTexture(...)`, where `texture` held the previous texture. It does the move constructor's job, plus two things the
+constructor never faces: the target may already own a handle, which must be destroyed, and the source may be the target
+itself, in which case nothing may change. It returns the target.
+
+@idea
+1. **First: are the two the very same object?** Then nothing at all may happen. Nobody writes `a = std::move(a)`, but
+   two names for one object are common: `items[i] = std::move(items[j])` when `i` happens to equal `j`. Without the
+   question, the target destroys its handle and then, emptying the source, empties itself: the object is gone and the
+   wrapper that owned it is empty. `this` is a pointer and `other` a reference, so the question compares `this` with
+   `&other`.
+2. **Next: destroy what the target holds, before taking anything.** Whatever it held is about to be overwritten, and
+   skipped, it leaks. It must come before the taking: once `other`'s handle is taken, `handle_` holds the new one, and
+   destroying "the current handle" would destroy the handle just adopted. The destroy is the destructor's check and
+   call (Step 5).
+3. **Last: take and empty, exactly as the move constructor did (Step 9).** The handle copied, the deleter moved with it,
+   the source's handle set to `HandleT{}`.
+4. **Return the target, `*this`, in both cases.** So that `a = b = c` works, as for every assignment operator.
+5. **Why not `Swap`?** The header's `Swap` (Step 12) can write this operator, but only through a temporary: move
+   `other` into a local wrapper, then swap this wrapper with that local one. That is correct, because the old handle
+   ends up in the local wrapper and is destroyed when it ends, before the operator returns. Swapping with `other`
+   itself leaves the old handle in `other` until `other` is destroyed, which is too late.
+
+@figure assign
+
+@plan
+1. Define the move assignment operator in Step 4's shape. Its return type, in front of the class's name, is a reference
+   to the class with both template parameters written out: in front of the two colons, the bare class name does not
+   yet mean this class. Its one parameter is the other wrapper, as an rvalue reference, as declared; write `noexcept`
+   after it.
+2. If this object and the other wrapper are the same object (this object's address equals the other's), skip
+   everything up to the return.
+3. Otherwise: if this wrapper holds a handle, call its deleter with it.
+4. Then take the other wrapper's handle, take its deleter through `std::move`, and set the other wrapper's handle to the
+   empty value.
+5. In both cases, return this object.
+
+@rules
+when the two are the same object, nothing changes | the header's "What must hold": "Self-assignment leaves the object unchanged, and owning its handle still." The test "Self move assignment does not destroy the handle" expects handle 9 still held and no destroy straight after, and exactly one destroy when the scope ends.
+the handle the target held is destroyed during the assignment, once, by the target's deleter | the header: "the handle held before is destroyed, exactly once". Skipped, the old handle leaks; that only happens when assigning over a wrapper that already owned something, which in a renderer means on a window resize or a level change, so it survives short tests and shows up as a slow leak. The test "Move assignment destroys what the target already held" checks straight after the assignment that the target's deleter has been called once.
+the handle destroyed is the target's old one, never the one it takes | the header: "The handle destroyed is the old one, never the one just adopted." The same test reads which handle was destroyed: 1, the target's old one, not 2, the one it takes.
+afterwards the target holds the source's handle and deleter, and the source holds nothing | the header: "other's is adopted, with its deleter; other is left empty". The same test expects the target to hold 2 afterwards, and handle 2 to be destroyed exactly once when the scope ends, by the deleter that came with it from the source: a source still holding 2 would destroy it a second time.
+the return type is written in full, `UniqueHandle<HandleT, DeleterT>&` | in front of the two colons the return type is outside the class, and the compiler refuses the bare name: GCC says `deduced class type 'UniqueHandle' in function return type`, Clang `use of class template 'UniqueHandle' requires template arguments`.
+
+@checks
+
+@hint
+`this` is a pointer and `other` a reference, so the same-object question compares `this` with `&other`. The destroy is
+the destructor's line from Step 5, under the same check. Everything after the same-object question can sit inside one
+`if (this != &other)` block, with the `return` after it.
+
+@pseudo
+operator=(other), noexcept:
+    if this != &other:
+        if handle_ != HandleT{}: call deleter_(handle_)   (the old one)
+        handle_ = other.handle_
+        deleter_ = std::move(other.deleter_)
+        other.handle_ = HandleT{}
+    return *this
+
+@mine
+
+@seen
+
+## Step 11 · Reset {think} `void Reset(HandleT handle = HandleT{}) noexcept;`
+
+@job
+`Reset` replaces what is held with a new raw handle, or with nothing: the usual way to recreate a resource in place,
+such as a depth image made again at the new size after the window is resized. It destroys the handle held, if there is
+one, then holds `handle`; called with no argument, it destroys and leaves the wrapper empty. The wrapper keeps its own
+deleter, which will destroy the new handle in its turn.
+
+@idea
+1. **Move assignment's shape, with a raw handle instead of a wrapper.** So the same two questions come, in the same
+   order (the figure).
+2. **First: is it the handle already held?** The "same object" question becomes "the same handle": `h.Reset(h.Get())`
+   passes the handle already held. Destroy it and then adopt it, and the wrapper owns a handle that is already dead,
+   which fails later, far from the cause. So when the two are equal, return at once.
+3. **Next: destroy what is held, if anything.** The destructor's check and call (Step 5): an empty wrapper has nothing
+   to destroy.
+4. **Last: adopt, always.** One unconditional line, even when the new handle is `HandleT{}`: that is what makes
+   `Reset()` with no argument mean "destroy, and hold nothing".
+5. **The deleter stays.** `Reset` takes no deleter: the new handle is of the same kind, and the wrapper's own deleter
+   destroys it the same way, in its turn.
+6. **The default argument belongs to the declaration.** `= HandleT{}` is written once, in the class. The definition
+   below the marker takes `HandleT handle` without it (Step 4's table).
+
+@figure reset
+
+@plan
+1. Define `Reset` in Step 4's shape: it returns nothing; its one parameter is a handle, written without the default
+   value; write `noexcept` after it.
+2. If the handle given equals the one held, return at once.
+3. Otherwise, if a handle is held, call the deleter with it.
+4. Then hold the handle given, even when it is the empty value.
+
+@rules
+when the handle given is the one held, nothing is destroyed and it is still held | the header's "What must hold": "Resetting to the handle already held changes nothing: that handle is not destroyed, and is still owned." The test "Resetting to the same handle does not destroy it twice" calls `Reset(5)` on a wrapper holding 5 and expects no destroy and 5 still held, then exactly one destroy when the scope ends.
+otherwise the handle held before is destroyed, once, if there is one, and it is the old handle that is destroyed | the header: "the handle held before, if any, is destroyed, once". The test "Reset destroys the old handle and adopts the new one" checks that `Reset(6)` on a wrapper holding 5 destroyed 5, once, and that the wrapper then holds 6.
+afterwards the wrapper holds the handle given, even when that is the empty value | the header: "handle is owned". That is how `Reset()` with no argument leaves the wrapper empty. The same test calls `Reset()` after `Reset(6)`, and checks that handle 6 was destroyed and the wrapper is empty, and that nothing more is destroyed when its scope ends.
+the default argument is not written again on the definition | the compiler refuses it: GCC says `may not have default arguments`, Clang `redefinition of default argument`.
+
+@checks
+
+@hint
+The check "holds a handle" now appears in four places: the destructor, `operator bool`, move assignment and `Reset`. It
+is one line, so repeating it is fine; if you prefer it in one place, a small private helper works too, declared in the
+class. The function returns nothing, so the early way out is a plain `return`.
+
+@pseudo
+Reset(handle), noexcept:             (no "= HandleT{}" on the definition)
+    if handle == handle_: return     (it is the handle already held)
+    if handle_ != HandleT{}: call deleter_(handle_)
+    handle_ = handle                 (always, even when it is HandleT{})
+
+@mine
+
+@seen
+
+## Step 12 · Swap {quick} `void Swap(UniqueHandle& other) noexcept;`
+
+@job
+`Swap` makes two wrappers trade what they hold: afterwards each holds what the other held, its handle and its deleter.
+Nothing ends, so nothing is destroyed: it is the one operation that changes owners without any handle leaving Owning.
+
+@idea
+1. **A handle and its deleter are a pair.** The deleter is how that handle gets destroyed, and for a real buffer it
+   holds the device the buffer came from. So both members travel, and each handle keeps its own deleter wherever it
+   goes; swapping only the handles would destroy each with the other's context.
+2. **Exchange each member on its own.** `std::swap`, from `<utility>`, which the header already includes, once for
+   `handle_` and once for `deleter_`.
+3. **Nothing ends, so nothing is destroyed.** `Swap` is a building block other operations use (Step 10's temporary and
+   `Swap`): if it destroyed anything, they would destroy too.
+4. **The parameter is a plain reference, `UniqueHandle&`, not `&&`.** Both wrappers stay alive afterwards, and each
+   keeps owning.
+
+@plan
+1. Define `Swap` in Step 4's shape: it returns nothing; its one parameter is the other wrapper, by plain reference, as
+   declared; write `noexcept` after it.
+2. Exchange this wrapper's handle with the other's, with `std::swap`.
+3. Exchange this wrapper's deleter with the other's, with `std::swap`. Call no deleter.
+
+@rules
+both members are exchanged, the handle and the deleter | the deleter goes with its handle. The test "Swap exchanges ownership without destroying anything" gives each wrapper its own counting deleter, and checks at the end that handle 1 was destroyed by the deleter it was made with, and handle 2 by its own.
+nothing is destroyed | the same test expects no deleter call until the scope ends, then one each.
+`noexcept` is repeated on the definition | as declared: exchanging two numbers and two small deleters cannot fail. Left out, the compiler refuses the definition with Step 5's message.
+
+@checks
+
+@hint
+`std::swap`, once for each member. It comes from `<utility>`, which the header already includes. The parameter is
+`UniqueHandle&`, not `&&`: both wrappers stay alive afterwards, and each keeps owning.
+
+@pseudo
+Swap(other), noexcept:
+    std::swap(handle_, other.handle_)
+    std::swap(deleter_, other.deleter_)
+    (no deleter is called)
+
+@mine
+
+@seen
+
+# Run the tests
+
+## Step 13 · Run the tests {quick}
+
+From the `frg` folder, the first line runs this lesson's tests, and the second gives doctest's full detail, with file
+and line, when one fails. These are the Windows commands; on Linux they are `./TestEngine.sh 1` and
+`./TestEngine.sh 1 verbose`.
+
+```
+cd frg
+TestEngine.bat 1
+TestEngine.bat 1 verbose
+```
+
+A failing test prints why it matters and a hint. The table says which step makes each test pass, as measured by
+running the steps in order:
+
+@tests
+A default-constructed wrapper owns nothing | a new wrapper is empty
+An owned handle is destroyed exactly once | one create, one destroy
+An empty wrapper destroys nothing | the destructor checks before it destroys (one of its wrappers holds the null handle with a deleter that counts)
+Moving transfers ownership and leaves the source empty | the source is emptied
+Move assignment destroys what the target already held | no leak when assigning over an owner, and the handle destroyed is the old one, not the one taken
+Self move assignment does not destroy the handle | the same-object check
+Release hands ownership to the caller without destroying | no deleter call
+Reset destroys the old handle and adopts the new one | destroy, then adopt (the handle destroyed is the old one), and `Reset()` with no argument leaves the wrapper empty
+Resetting to the same handle does not destroy it twice | the same-handle check
+Swap exchanges ownership without destroying anything | both members, and no destroy: each handle is destroyed at the end by its own deleter
+A vector of handles keeps every handle alive when it grows | growing moves each element, and the moved-from ones own nothing
+The type advertises the ownership guarantees it relies on | no copies, `noexcept` moves (it passes before you write anything, because it checks the declarations, which are given)
+
+What the last column claims is checked too: 36 wrong versions of my answer, each with one mistake, were run.
+24 of them (a missing check, a step in the wrong order, a member left out of `Swap`) fail at least one of these tests.
+10 never reach the tests, because the build refuses them: 9 break the compiler's own rules (a `noexcept` or a `const`
+left out, `explicit` or a default argument written again, a return type written where there is none or cut short), and one, the
+move constructor's `noexcept` taken off its declaration too, stops at a `static_assert` in `TestCraft.cpp`. 2 pass all 12, and the steps say so where they belong:
+an `operator bool` that is always `false` (Step 6), and a deleter copied instead of moved (Step 9). One more version,
+move assignment written as a temporary and `Swap`, is correct, and it passes all 12.
+
+**Done when** all 12 pass. Then say to yourself, in your own words, what `noexcept` on the move constructor changes,
+and why `operator bool` is `explicit`. Lesson 03's warm-up hands you a colleague's class whose moves lack `noexcept`.
+
+@box At work
+In a test app with Setup, ExecuteIteration and Cleanup, every early return from a failed Setup is a chance to skip part
+of Cleanup, and the validation layer then reports the leftovers when the device, or the instance, is destroyed. With the objects held in
+wrappers there is nothing to skip: each is destroyed when its owner is, on every path.
+
+One rule to carry into that code: C++ destroys members in the reverse order of their declaration. So declare the
+device before everything made from it, and the device goes last, after its buffers and pipelines, without a line of
+Cleanup.
+@end
+
+# Going deeper
+
+None of this is needed to pass the tests. It is the design behind the class, for when you want the reasons beyond the
+steps.
+
+@details Why one template, not thirty classes
+Vulkan has around thirty kinds of destroyable object: buffers, images, image views, samplers, shader modules,
+pipelines, pipeline layouts, descriptor pools, command pools, fences, semaphores and more. Each has its own
+`vkDestroyX` function.
+
+One way to wrap them is one class each: `OwnedBuffer`, `OwnedImage`, `OwnedSampler`. It is easy to write and reads well
+at the call site. It also means thirty copies of the same move constructor, the same move assignment and the same check
+in the same destructor: thirty chances to make a mistake that only one of them contains. Here is that mistake, a move
+assignment an experienced programmer writes about once a year:
+
+```
+OwnedImage& operator=(OwnedImage&& other) {
+    image_ = other.image_;              // what about the image we already held?
+    other.image_ = VK_NULL_HANDLE;
+    return *this;
+}
+```
+
+It leaks the image the target already held, but only when you assign over a wrapper that already owned something. If
+that code exists in one place you fix it in one place; if it exists in thirty, twenty-nine copies are right and you are
+hunting the one that is not.
+
+A template is that code written once. Its costs are real: template error messages are long, the code must live in a
+header, and the type name gets longer at every use. FRG keeps the long name out of sight: most kinds of object have a
+small class of their own (`Buffer`, `Image`, ...) that holds a `UniqueHandle` member, so call sites read `Buffer`
+rather than `UniqueHandle<VkBuffer, BufferDeleter>`. Two write their own destructor and moves instead: the memory
+allocator, which owns many blocks of memory at once (Lesson 11, Step 13), and the acceleration structure (Lesson 118,
+Step 10).
+@end
+
+@details Why the deleter is a template parameter, stored by value
+The template cannot know whether it holds a buffer or a fence, so something has to supply the destroy call. There are
+three ways to hold that something:
+
+- **A function pointer, stored as a member.** Every wrapper carries eight more bytes (on a 64-bit build), every destroy is an indirect
+  call the compiler usually cannot inline, and it cannot carry context: `vkDestroyBuffer` needs the `VkDevice`, and a
+  function taking only the handle has nowhere to keep it. For most Vulkan objects it does not work at all.
+- **A `std::function`.** A lambda can capture the device, so context works. It costs 32 bytes per wrapper, may
+  allocate on the heap, and calls through an indirection: the wrong trade for a class meant to be as cheap as the
+  handle. (32 bytes is what GCC's standard library measures; other libraries differ.)
+- **A type, given as a template parameter and stored by value.** What this class does. The deleter is a small struct:
+
+```
+struct InstanceDeleter {                 // needs no context
+    void operator()(VkInstance i) const noexcept { vkDestroyInstance(i, nullptr); }
+};
+
+struct BufferDeleter {                   // needs the device, so it holds one
+    VkDevice owner;
+    void operator()(VkBuffer b) const noexcept { vkDestroyBuffer(owner, b, nullptr); }
+};
+```
+
+Each wrapper carries exactly the context its handle needs and nothing else, and the destroy call is a direct call the
+compiler can see. This is why `std::unique_ptr` takes its deleter as a second template parameter: with a stateless
+deleter it can be as small as a plain pointer. The standard does not require that, but GCC's library, measured here,
+gives 8 bytes for both `std::unique_ptr<int>` and `int*`.
+@end
+
+@details What the class deliberately does not do
+**It does not create handles.** Creating a buffer needs a size, usage flags and a memory type; creating a pipeline
+needs around a hundred fields. If the owner also created, there would be one wrapper per creation signature: thirty
+classes again, through the back door. Ownership is the same for all of them, so it lives on its own.
+
+**It does not know about Vulkan.** The template never names a Vulkan type. That is what lets this lesson's tests use a
+plain `int` as the handle and a deleter that counts its calls: no GPU, no driver, no window, so the tests run anywhere.
+
+**It does not report errors.** A destructor that throws while an exception is already unwinding the stack ends the
+program. Vulkan's own `vkDestroy` functions return `void` as well (all 52 `vkDestroy` commands in the Vulkan 1.4.357 registry, extensions included and aliases not counted), so they have no way to
+report a failure either.
+Errors belong to the code that creates things, which is Lesson 10.
+@end
+
+@details Why operator bool is explicit, in detail
+```
+if (handleA == handleB) { }   // with a plain operator bool: compares two bools, not two handles
+int n = handle + 1;           // compiles, and means nothing
+```
+
+A conversion operator without `explicit` can fire anywhere its target type would be accepted. So `handle` becomes a
+`bool`, and a `bool` then becomes an `int` under the ordinary arithmetic rules: for a wrapper that holds a handle,
+`handle + 1` quietly becomes `true + 1`, which is 2. Nothing warns, because every step is legal.
+
+Marking it `explicit` removes it from ordinary conversions but keeps it in the places that ask for a truth value by
+their nature: the conditions of `if`, `while` and `for`, the operands of `&&`, `||` and `!`, and the condition of `?:`. So `if (handle)` still reads naturally while
+`handle + 1` stops compiling. `std::unique_ptr` and `std::optional` do exactly this, for exactly this reason.
+@end
+
+@details Why the default constructor is = default rather than {}
+Declare any constructor and the compiler stops writing the default one for you, on the reasoning that you have now said
+how the type is built. `= default` asks for the generated one back.
+
+`{}` would also give you a default constructor, and at the call site you cannot tell them apart. The compiler can: a
+`= default` constructor can be trivial, which lets the language create an array `T a[N]` of the type without running
+any code, and a `{}` one never is. For this class the difference does not show, because `handle_` has a member initialiser
+(`{}`), and that alone makes default construction do work either way. So here `= default` buys you the constructor back
+and states the intent; on a type whose members have no initialisers it would also keep it trivial.
+@end
+
+@details The rule of five, and why three of the five are enough here
+Declaring a destructor stops the compiler generating the move operations. Declaring a move operation deletes the
+generated copy operations. So once you write a destructor, which an owning type must, you have silently lost moves,
+and once you write a move you have silently lost copies.
+
+Losing the moves does not make a destructor-only class safe. Its copy operations are still generated (the rule is
+deprecated, but still in the language), so `std::move` on it quietly selects the copy, and both objects destroy:
+Step 2's bug again. Measured: a class with only a destructor, moved once, ran its "close" twice, and GCC warned only
+with `-Wdeprecated-copy-dtor`, not with `-Wall -Wextra`.
+
+For this class that cascade gives exactly what is wanted: a destructor, a move constructor, a move assignment, and
+copies deleted. The header still writes `= delete` on the copies, because it tells a reader the intent instead of
+relying on them knowing the cascade.
+@end
+
+@details Why not just use std::unique_ptr
+`std::unique_ptr` owns a pointer, and its empty state is the null pointer. On 32-bit builds Vulkan's non-dispatchable
+handles (buffers, images and most others) are 64-bit integers, not pointers, so they do not fit. You can force it with
+casts and a custom deleter, and some codebases do; the result is a type whose null checks compare something other than
+what they say, and whose error messages talk about pointers that do not exist. Writing the class yourself is cheaper
+than explaining that for years.
+@end
+
+# Where this shows up next
+
+- [Lesson 10](lesson:10) builds `Instance`, the first real Vulkan object, on this class: its Step 24 writes the
+  deleters `UniqueHandle` calls, and Step 25 creates the instance. Nearly every resource after it follows the same
+  pattern.
+- Lesson 10 also returns objects like these from functions that can fail, which is why its `Result` needs a
+  `Value() &&` that moves the object out.
+- Lesson 03's warm-up gives you a colleague's class to fix, and a test to write that catches a bug their own tests
+  miss.

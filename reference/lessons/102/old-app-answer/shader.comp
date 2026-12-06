@@ -1,0 +1,39 @@
+//@@ step 8
+#version 450
+// Lesson 102: the rate decision. One invocation for each 8 x 8 tile of the previous frame: the largest step in
+// luminance between neighbouring pixels of the tile, across and down, inside the tile only; then the coarsest rate
+// whose error stays within two levels, written in Vulkan's encoding, (log2(width) << 2) | log2(height).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, r8ui) uniform writeonly uimage2D rateImage;
+layout(set = 0, binding = 1) uniform sampler2D previousFrame;   // nearest, no mips
+
+const int kTile = 8;
+const float kMaxError = 2.0 / 255.0;                           // two levels of an 8-bit colour
+
+float Luma(ivec2 p)
+{
+    return dot(texelFetch(previousFrame, p, 0).rgb, vec3(0.2126, 0.7152, 0.0722));
+}
+
+void main()
+{
+    const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    float step = 0.0;
+    for (int y = 0; y < kTile; ++y)
+        for (int x = 0; x < kTile; ++x)
+        {
+            const ivec2 p = tile * kTile + ivec2(x, y);
+            const float here = Luma(p);
+            if (x + 1 < kTile) step = max(step, abs(Luma(p + ivec2(1, 0)) - here));   // the neighbour to the right
+            if (y + 1 < kTile) step = max(step, abs(Luma(p + ivec2(0, 1)) - here));   // the neighbour below
+        }
+    // A fragment of size s puts a pixel up to (s - 1) / 2 pixels from where its colour was computed, in each direction;
+    // this frame's colours change one way at a time, so one direction's error is the whole of it (Lesson 102, Step 2).
+    uint rate = 0u;                                              // 1 x 1
+    if (step <= kMaxError / 1.5)
+        rate = (2u << 2) | 2u;                                   // 4 x 4: log2 4 is 2, wide and high
+    else if (step <= kMaxError / 0.5)
+        rate = (1u << 2) | 1u;                                   // 2 x 2
+    imageStore(rateImage, tile, uvec4(rate));
+}
+//@@ end

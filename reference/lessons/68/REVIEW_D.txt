@@ -1,0 +1,117 @@
+REVIEW_D of Lesson 68 "Barriers, stages, access masks" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split of the old Step 7 works. Step 7, "Two images, one set, two pipelines" (8 rules in four groups), and Step 8,
+"The barriers and the submission" (10 rules in two groups), each name one job, and both build: the sim stops at stage
+3 after each, as the @checks notes say. The renumbering is complete (route figure, Step 6's table; Lesson 70 already
+cites Steps 7 to 10 in the new numbers, and no other lesson or fixit cites them). From the jobs, ideas, the lives
+figure and the rules, a learner can write both files and pass all five stages. Every rule I checked is true of the
+answer, expected.spec, RunApps.sh, the engine (BarrierFor, StageAccessFor in refimpl) and the registry. The page is
+clean at 390 px; the lives figure scrolls in its own box (accepted, item H).
+
+The term link "moved" in a check title is still wrong, and the brief's way of fixing it does not work in an app lesson:
+I tried it, and lesson.py refuses the page (finding 1). The Windows sentence needs the same change as Lessons 63 and 64
+(finding 2). One paragraph of Step 5 lost its thread when sentences were put into it (finding 3). The rest is small.
+Portability: nothing here depends on the subgroup size (the reference app passes with llvmpipe's subgroups of 4, 8
+and 16); the queue family rule is stated; the read past A's edge is named as undefined.
+Verdict: findings 1 to 3 should be settled before the lesson counts as done. Finding 1 needs the maintainer (lesson.py
+or the spec title).
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/68 /home/you/gpud-course --out /tmp/work-0/rvD/68.html
+    wrote /tmp/work-0/rvD/68.html
+  It equals the course's lessons/68-barriers-stages-access-masks.html except for the navigation links (diff, 7 lines).
+  '"frg/' and 'frg/include/frg' in the built page: 0. check_api_names.py: "mentions flagged: 0".
+  term_links.py: one wrong sense, step-10 "moved" [move] (finding 1); "view", "layout", "set layout", "queue families"
+  and every "barrier" are in their sense here.
+- Playwright, every held part pressed and held:
+    390 px:  {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures: /tmp/work-0/rvD/r636468/shots/68-390-fig00..03.png and 68-1280-fig03.png (lives).
+- My scratch course /tmp/work-0/rvD/r636468/course (reference engine), FRG_NO_RECORD=1, nice -n 10, one RunApps at a
+  time; lines in /tmp/work-0/rvD/r636468/experiments.out:
+    == reference app 68, default llvmpipe        5 of 5 passing. All five stages passed for lesson 68.
+    == reference app 68, LP_NATIVE_VECTOR_WIDTH=128   5 of 5 passing.   (and at 512: 5 of 5; the shader uses no
+                                                                        subgroup operation)
+    The four hazards through RunApps, with out.png decoded and compared with A = 4x + 3 and B = A at (x + 1) % 64:
+    == no barrier between the dispatches          SYNC-HAZARD-READ-AFTER-WRITE;  row 0 differs at 0 of 64; row 1 at 0 of 64
+    == the stages only, no access                 SYNC-HAZARD-READ-AFTER-WRITE;  row 0 0 of 64; row 1 0 of 64
+    == BarrierFor(StorageWrite, StorageWrite)     SYNC-HAZARD-READ-AFTER-WRITE;  row 0 0 of 64; row 1 0 of 64
+    == B: BarrierFor(StorageRead, TransferSource) SYNC-HAZARD-WRITE-AFTER-WRITE; row 0 0 of 64; row 1 0 of 64
+    == an @tests block added to a copy of this lesson (/tmp/work-0/rvD/r636468/try68):
+       lesson page not built: @tests names "Row 0 holds A as the first dispatch wrote it", which the finished lesson
+       does not pass
+- Measurements re-read: make.out 1-36 against Steps 3 and 4 (cases 1 to 12); variants.out against every row of Step 5's
+  table and every rule that cites it (103-120 B without its first barrier, code 1, "Running the dispatches failed";
+  121-130 the qualifiers; 131-140 the barrier typed by hand: as cited). sim/step-7/8/9/10.txt against the @checks and
+  @seen notes.
+- refimpl: StageAccessFor (StorageRead, StorageWrite: COMPUTE_SHADER, GENERAL; TransferSource: COPY, TRANSFER_READ,
+  TRANSFER_SRC_OPTIMAL), NeedsBarrier (a write on either side, or a layout change) and BarrierFor (source access only
+  its writes): every rule of Steps 8 and 10 that rests on them holds (A's copy barrier has a source stage and no
+  access; each of the three pairs needs a barrier).
+- Headers: ComputePipelineBuilder::SetShader(path, std::vector<ShaderDefine>), ShaderDefine{name, value},
+  ImmediateSubmit, RecordHostReadBarrier, DescriptorWriter::WriteImage. Registry: VUID-vkQueueSubmit2-commandBuffer-03878,
+  VUID-VkComputePipelineCreateInfo-layout-07988.
+- Cross-references: Lesson 66, Steps 7, 8, 9; Lesson 21, Steps 9 and 10; Lesson 31 (WriteImage, Step 11); Lesson 67,
+  Step 3; Lesson 78, Step 3 (out of bounds read 0 with no robustness); Lesson 56, Step 8. grep of every lesson.md,
+  fixits, the course's fixit/, practice/ and READMEs for "Lesson 68, Step": Lesson 70 (Steps 7, 8, 9, 10, in the new
+  numbering), Lesson 71 (Step 4), fixit 68a (Steps 1, 3): all match.
+
+Findings
+
+1. [E] Step 10, "What RunApps checks": the check title "Row 1 holds B, A moved one column left" links "moved" to the
+   glossary's move, "Handing what an object owns to another object, leaving the first one empty" (Lesson 01): a C++
+   move, the wrong sense. term_links.py:
+     step-10   moved   [move]  ...A's last column is white Row 1 holds B, A moved one column left The middle of B ...
+   D_NOTES says it "could not" be wrapped; the brief's item P says list the check in the lesson's @tests block with
+   [[moved]]. Measured: that is refused by lesson.py in an app lesson ("@tests names "Row 0 holds A as the first
+   dispatch wrote it", which the finished lesson does not pass"): the handler checks each name against
+   summary['final']['ok'], which appsim leaves empty for an app, and it requires every finished name to be listed.
+   plain_names is built before, but the page is not built.
+   Fix (maintainer): either lesson.py lets an app lesson's @tests (or a plain-names list) name spec titles, without the
+   test table; or the spec title changes ("Row 1 holds B: A, shifted one column left"), which also changes RunApps'
+   output and sim/. Lessons 63 and 64 have the same fault with "barrier(s)".
+
+2. [G] The Windows sentence. Where: Step 11, "the reference app passed all five stages on both (Linux 11 November,
+   Windows 10 November)"; D_NOTES: "the app files are unchanged since the Windows run of 10 November". The reference
+   main.cpp is dated 11 November 11:47; against the copy delivered on 8 November
+   (/tmp/work-0/final/maintainer-references/reference_apps/lesson68/main.cpp) its include lines moved to the module
+   layout, which has not been run on Windows (UPDATE-PLAN 9.A). Fix: say that the Windows run predates the module
+   layout (brief item I, maintainer rule 7).
+
+3. [S] Step 5, the paragraph under the table. The old text was "the picture was right in all of them. The fourth is the
+   write-after-write of B's change of layout ...". Three new sentences now stand between (the missing first barrier,
+   the qualifiers, the barrier typed by hand), so "The fourth" is five sentences from the four it counts, and reads as
+   the fourth of the sentences just before it. For a learner this is the place to lose the thread. Fix: put
+   "The fourth is ..." straight after "the picture was right in all of the four hazards", and the new sentences after
+   it; or name it: "The fourth hazard, B copied out as if only read, is ...".
+
+4. [G] Step 5: "the picture was right in all of the four hazards", and Step 11: "the picture was right with every hazard
+   measured here". True (measured above, 0 of 64 columns differ in each), but no file in renders/ holds it: make.out
+   has the first three as plain-Vulkan cases, and variants.py prints only RunApps' words, which stop at stage 4 (the
+   fourth, B's write-after-write, is in neither). Fix: let variants.py decode out.png for the hazard rows and print the
+   columns that differ, and cite those lines.
+
+5. [S] The split, one rule in the wrong step. Step 8's rule "on failure: "Running the dispatches failed"; then "Reading
+   the images back failed" when Invalidate fails" and the pseudocode's last line, "Invalidate; on failure:
+   Fail("Reading the images back failed")": the answer writes the Invalidate line in Step 7 (its marker; Step 7's
+   pseudocode already ends "readback.Invalidate(); the pixels as a PNG to --out"), and Step 7's rules do not give the
+   message. A learner writes the line at Step 7 without its message, then is told it again at Step 8. No check reads it.
+   Fix: give the message in Step 7's rules (with the read-back) and drop it from Step 8's pseudocode, keeping Step 8's
+   "Running the dispatches failed".
+
+6. [S] The lives figure says "pass 1 writes it" and "pass 2 reads it"; the prose says "the first pass" and "the second";
+   the answer's comment, shown under "Compare with mine", says "Compiled with FIRST defined, pass 0 writes A ...
+   Compiled without, pass 1 writes B". Fix: one numbering (the comment is the answer's, so "the first pass" there, or
+   "pass 1"/"pass 2" in all three).
+
+Checked and found right (no change): Step 7's rules against the answer (names; W 64, H 2; the images' format and two
+usages, no transfer destination; the buffer 64 x 2 x 4 bytes, HostCached; the set layout, the allocator, the writes in
+GENERAL; two pipelines with FIRST = "1" and the set's layout; "a binding a pipeline's shader does not use is allowed",
+measured by the reference's clean run); Step 8's rules (Record's fixed fields and VK_QUEUE_FAMILY_IGNORED with the
+specification's sentence; Between's message; First from NONE, 0, UNDEFINED; the order of the submission; the copies at 0
+and 64 x 4 bytes from the buffer's start; "descriptor sets can remain valid across a pipeline change"); Step 9's rules
+(stage 3 compiles without FIRST, so OpImageRead is the second pass's; 4x + 3, never 0; (x + 1) % 64); Step 10's rule
+and its measured failures; the pseudocode's strings against the answer ("lesson68", "Barriers, stages, access masks",
+"FIRST", "1", the four messages); the README against the page (item J); the old page's facts (every old @why row is a
+rule's reason).

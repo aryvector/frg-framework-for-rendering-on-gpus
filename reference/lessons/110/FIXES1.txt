@@ -1,0 +1,64 @@
+FIXES1 of Lesson 110 "Measuring what the CPU stopped doing" (8 November 2026), for REVIEW1's 15 findings
+
+1. E  Fixed. lesson.md outcome: "Lesson 93's scene, each mesh given a material of its own, recorded both ways". Step 1:
+   the GPU-driven frame "records a compute pass that culls and writes the draws, as Lesson 93's did, then one indirect
+   draw for each material", with the parenthesis that Lesson 93's scene had no materials and drew everything with one
+   vkCmdDrawIndirectCount. Step 2: "Lesson 93's 64 objects and three meshes, and for the GPU-driven frame Lesson 93's
+   culling compute pass, with one change: each mesh its own material here". Checked: Lesson 93 lesson.md:59 (one
+   vkCmdDrawIndirectCount), measure93.cpp:342 (its pass culls).
+2. E  Fixed by measuring. renders/measure110.cpp: the culling shader takes a specialization constant kCopies (1 as
+   before; 100 for the hundred-times scene: each of the 64 invocations appends the copies k * 64 + i of its place);
+   new case 5, the GPU-driven frame over the 6400 objects: 12 commands, "the culling pass's draws held 3200
+   instances", 0 pixels differ from the CPU-driven picture of the 6400. make.sh run 3 times: make.out md5
+   658a23009ed9877e6f683249bbef52e6 each time, words.out empty each time; every line <= 86 characters (lines 2 and 5,
+   89 characters before, shortened). make.out is now 22 lines; cases 1-4 numbers unchanged. Step 4 now shows
+   make.out 13-20 and says what was measured; Step 9 @why "12 commands for 32 visible objects and 12 for 3200";
+   the growth figure plots all four measured points (asserts case 5 = 12); header CommandTally.hpp @details adds the
+   3200 measurement.
+3. G  Fixed. New test "Each object records its material's binds, then its push, then a draw of one instance": three
+   objects (materials 4, 4, 7; meshes and numbers that differ from the materials), the whole list checked command by
+   command, op and arg, with names in the message. Four new mutations in renders/mutations.py (cpu: draw of 0
+   instances, pipeline of the mesh, set of the object, draw before push): all CAUGHT by the new test. lesson.md: Step 8
+   @why row "the material's pipeline, then its set, then the push and the draw"; @tests row; "all 13"; Step 6 "All 13
+   tests wait". sync_test_titles.py run.
+4. E  Fixed. CommandTally.hpp:8 "(Lesson 110, Step 1)". make_headers_md.py run.
+5. G  Fixed. Test110 "Material comes before mesh in the sort": REQUIRE(s.size() == 4u) before s[0]. Mutation "sort:
+   returns nothing" added: before, SIGSEGV and "10 not run" (REVIEW1); now "CAUGHT 12 of 17 passing" with 5 FAILED
+   lines, 12 + 5 = 17, the run completes.
+6. G  Fixed. measure110 prints "the validation layer over all five runs (synchronization validation off):" before the
+   layer's line; Step 4 shows make.out 21-22 after "Over all five runs, the validation layer said nothing (its core
+   checks; synchronization validation was not on)". Checked: Gpu() is constructed with sync = false.
+7. S  Fixed. Step 8 @why "a bind only on a change": "bound for every object, the 32 objects would record 32 binds of
+   each kind; only on a change, 29 unsorted and 3 sorted (Step 3)".
+8. S  Fixed. Step 8 @why "material before mesh" gives the recording's reason (a material change costs two binds, a mesh
+   change none) and says the GPU-cost rule is not measured here; Test110's description of that test says the same.
+9. S  Fixed. Step 8 @why "a stable sort" and Test110's stable-sort description: an unstable sort "may put equal
+   objects in another order" when the visible set changes from frame to frame.
+10. S Fixed. Step 3: "Unsorted, skipping saved 3 binds of 32; sorted, 29. Sorting is what makes skipping a bind worth
+    much."
+11. G Fixed. diagrams.py growth(): the lines run between measured points only (from 32 visible, not from 0); the
+    "32 visible, CPU-driven: 70 commands" label sits up and right with a leader line, clear of the blue line; the
+    GPU-driven line has its two measured points. Rendered with playwright and looked at
+    (/tmp/work-0/fix110/g-00.png, p-02.png): nothing drawn over text.
+12. G Fixed. New figure bind() (svgkit flow): the start, the loop, the condition `!anyBound || o.material != bound` with
+    plain words, the side box with the two binds and the updates, push and draw, the end; note "Sorted, the condition
+    is true three times for the 32 objects; unsorted, 29 times (Step 3)". Placed in Step 8 after the streams figure.
+    Looked at (p-04.png). build.sh: 0 text collisions.
+13. G Fixed. Step 2 and the mutation sentence name renders/ files as the maintainer's, "not in your copy"; the
+    make.out lines are on the page.
+14. S Fixed. Every @tests "What it proves" cell is a clause now.
+15. S Fixed. fixits/110a/page.md: "the colleague's frame would be worse than miscounted: a draw with no pipeline bound
+    is invalid." (Shown on Lesson 111's page; rebuilt with 111.)
+
+Also: Step 2 explains make.out's "708 pixels drawn" and why "0 pixels differ" means something (each object's own
+colour).
+
+What I ran (results)
+- bash renders/make.sh x3: identical md5, words.out empty, no line over 86.
+- python3 renders/mutations.py COURSE (all 22): unchanged "17 of 17 passing" (13 tests + TestCraft's 4); 22 CAUGHT,
+  0 MISSED; renders/mutations.out replaced (23 lines); the page says 22 of 22.
+- simulate.py every, then run 110: step 0: 0 of 13, 7: 1, 8: 8, 9: 13; final 13 of 13; upto exit 0. sim/step-0.txt
+  is 43 lines: the @terminal range is now 3-43.
+- build.sh 110: 0 navigation faults, 0 text collisions, 0 prose faults, signatures all found, no bare-name faults;
+  term links read: all in their sense ("instances" there is the indirect draws' instances).
+- playwright: page text read through; figures route, streams, growth, streams, bind looked at.

@@ -1,0 +1,94 @@
+REVIEW_D of Lesson 132 "Where the seams show" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move is sound. seams.comp is now the learner's shader.comp, written in Steps 8 and 9, without its measurement
+modes. The answer without its markers equals reference_apps/lesson132, both files. The course's apps/lesson132 holds
+only README.md and expected.spec. Every rule I checked is true of the answer, the spec, RunApps.sh, the registry and
+the measurements. A learner could write both files from the jobs, ideas, figures and rules, and pass all five stages.
+The README agrees with the page.
+
+The question I was asked: is the sixth check, at (84, 52) on the contact shadow's rim, safe on another GPU's
+rounding? Yes. I measured its margin in world units with an independent float64 model of the scene (finding 1). To
+change its answer, the shadow ray must move 0.0056 sideways, or its start 0.008 along the flat normal. That is about
+10^5 times float rounding near 1, so no GPU's rounding comes close. The model agrees with the app: it puts (84, 51 to
+53) in shadow and (84, 56) and (85, 59) lit, and it reproduces the writer's 0.003 and 0.01 results. The other checked
+pixels have margins as wide or wider.
+
+Rule T holds. The shadow ray fails (88, 55) and (84, 52) when it is left out. The shift fails (62, 86). The big
+offset fails (84, 52). The barycentrics and the primitive index are read by stage 3.
+
+Findings: no E. Four small ones (S).
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/132 /home/you/gpud-course --out /tmp/work-0/rvD/132.html
+    wrote /tmp/work-0/rvD/132.html
+  The diff against the course's page is 7 lines (navigation). 0 '"frg/', 0 'frg/include/frg'.
+- check_api_names.py: "mentions flagged: 0". check_prose.py: 0 faults. term_links.py: one wrong sense (finding 2).
+- Playwright, all held parts pressed and held, 390 px:
+    {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":6,"figw":[[600,624,352],...]}
+  The figures at 1280 px are in /tmp/work-0/rv131132135/shots/132-1280-fig*.png. The grid figure is right: the
+  green triangle (j, i), (j + 1, i), (j, i + 1) is dashed at j = 0, and the blue one is dashed in the last ring;
+  256 - 32 = 224 and 1,024 - 64 = 960. The shift figure gives the lift in words, with no line.
+- The reference app on my scratch course, /tmp/work-0/rv131132135/course (the reference engine):
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 132      6 of 6 passing. All five stages passed for lesson 132.
+- answer/ without its markers against reference_apps/lesson132: both files identical (diff).
+- sim/: step-8 is 4 of 6, with (88, 55) and (84, 52) failing; step-9 is 6 of 6. Each @checks and @seen note agrees.
+- make.out, variants.out and frames.out, re-read against every number and line range on the page and in the README:
+  49 / 1 / 24 / 25 / 28 / 4 / 22; 0.9675 to 1.0292; 0.0300 and 0.0086; lines 234-254, 255-264, 265-319, 320-387,
+  388-397, 398-407. All true. 132-reference.png is drawn at twice the size: read at (2x, 2y), it shows all five rim
+  pixels at (9, 8, 8), as the page says.
+- VUID-VkWriteDescriptorSet-descriptorType-00331 and VUID-vkQueueSubmit2-commandBuffer-03878 are in validusage.json,
+  as quoted. Lesson 130, Step 9 is the GLSL port of OffsetRayOrigin (lesson.md lines 302 to 323).
+- The rim's margin, my own float64 model (/tmp/work-0/rv131132135/s/margin132.py, margin132.out). It builds the mesh
+  as main.cpp does (224 + 960 triangles, asserted), uses the shader's camera, Moller-Trumbore barycentrics, Hanika's
+  shift, and OffsetRayOrigin with float32 bit steps. It traces the shadow ray toward L, then searches 72 directions at
+  right angles to L for the smallest sideways move, and the move along the flat normal, that changes the answer:
+    (84, 51): triangle 75, shadow ray meets the small sphere at t 0.3354; in shadow: True; sideways 0.00080; along the flat normal 0.00117
+    (84, 52): triangle 75, shadow ray meets the small sphere at t 0.3147; in shadow: True; sideways 0.00560; along the flat normal 0.008
+    (84, 53): triangle 106, shadow ray meets the small sphere at t 0.3149; in shadow: True; sideways 0.00666; along the flat normal 0.01105
+    (84, 56): triangle 106, shadow ray meets nothing; in shadow: False; sideways 0.00425
+    (85, 59): triangle 107, shadow ray meets nothing; in shadow: False; sideways 0.00825
+    (88, 55): in shadow, no sideways move up to 0.05 changes it
+    (62, 86): lit, sideways 0.03631     (83, 42): lit, no move up to 0.05     (104, 52): lit, sideways 0.00319
+  This agrees with frames.out: (84, 51) turned lit 0.003 further out (model 0.00117), and (84, 52) stayed in shadow at
+  0.003 and turned lit at 0.01 (model 0.008).
+- OffsetRayOrigin without its rule near zero, which Lesson 130 allowed: 6 of 6, as before
+  (/tmp/work-0/rv131132135/nearzero.out).
+
+Findings
+
+1. [S] The rim check's margin can be stated as a measurement on the page. Where: Step 5, "It is not on a knife's edge:
+   ... 0.01 further out turned it lit"; Step 10's Windows sentence; D_NOTES "Could not verify: ... the rim check's
+   margin is measured here only".
+   What: the page measures the margin by moving the light and the start. That is right, but it reads as near the
+   limit. The geometry says the shadow ray of (84, 52) passes 0.0056 inside the small sphere's silhouette, measured
+   sideways, and 0.008 measured along the flat normal. Float rounding at coordinates near 1 is about 6e-8. A different
+   GPU's intersection or sin and cos cannot move it that far.
+   Fix (optional): one sentence, "the ray passes 0.0056 inside the small sphere's edge: tens of thousands of times a
+   float's rounding, so another GPU draws this pixel the same", citing a script like margin132.py if it is shipped.
+   Note that (84, 51), the neighbour, has only 0.0008. That is still about 10^4 times rounding, and the right reason
+   the check is on (84, 52), not (84, 51).
+
+2. [S] A term link in the wrong sense. Where: Step 9's flat-normal rule, "the offset moves the origin off the triangle".
+   term_links.py: "step-9 moves [move]". It links to the C++ move. Fix: [[moves]]. The writer fixed another "moves" in
+   the lesson, but not this one.
+
+3. [S] Step 8's "trap" is not one. Where: Step 8 @hint, "The trap: write the light's direction as a const vec3 outside
+   main, since Step 9's shadow ray needs the same one."
+   What: in the answer, Step 9's shadow ray takes the direction as an argument (Blocked(o, L), called from main). L
+   declared inside main would serve as well. It is a sensible layout, not a trap. Fix: "Declare the light's direction
+   once, before main: Step 9 uses it again."
+
+4. [S] "132-reference.png, read pixel by pixel" (Step 5) and D_NOTES: the picture is drawn 2x, so frame pixel (84, 52)
+   is at (168, 104) in it. A learner who opens the picture to check finds the background at (84, 52). Fix: "(read at
+   twice the coordinates: the picture is drawn 256 by 256)".
+
+Portability, the rest: the camera, the shading and the shift are plain float arithmetic. The checks hold 3 to 6 levels,
+and frames.out shows six rounding-sized changes moving not one pixel. No subgroups, no barriers in the shader, and no
+memory-type assumptions beyond Lesson 126's. OffsetRayOrigin's rule near zero changes no pixel here (measured), so a
+learner's Lesson 130 port without it passes here and has no reason to fail elsewhere. Lesson 135 is different: see its
+review.
+
+Point 4 (kept): every number, VUID and (x, y) of the old page is still on the new one (a script compared them:
+nothing missing). Point 3 (not dictated): the job, idea and rules give the shift and the camera as maths in words.
+Step 1's block is labelled as the contract.

@@ -1,0 +1,1076 @@
+lesson: 30
+title: Descriptors in practice
+emoji: 🗂️
+kind: Engine
+time: about two and a half hours: ten minutes of warm-up, forty-five of reading with measurements, then ten steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 29, about ten minutes. A colleague's terrain shader chooses its own mip level, and the far
+ground sparkles: before you open a hint, say which of the two derivatives a level must suit, and why.
+
+@fixit 29a
+
+# Before you start
+
+@outcome
+How a shader is handed its buffers and images: the {{descriptor set layout|descriptor-set-layout|descriptor set layout,descriptor set layouts,set layout,set layouts|The description of one set of descriptors, binding by binding: each binding's number, descriptor type, array length and the shader stages that read it. A pipeline is compiled for it, and every descriptor set of that shape is allocated from it.}}
+that says what a set holds, the sets themselves, and the pools they come from. Measured on the course's GPU: a set
+layout that disagrees with its shader, and a set used before it was written, are reported only by the validation
+layer, and a pool that has run out goes on handing out sets. So your FRG checks a set layout's rules itself, takes
+it from the shader by reflection, and counts what each pool has given out. It gains 27 functions; 8 of the 20 tests
+need a GPU.
+
+**Time:** about two and a half hours: ten minutes of warm-up, forty-five of reading with measurements, then ten steps,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · What a shader asks for {background}
+
+Every shader so far that read a buffer or a texture was handed it by someone else: `shadertool` in the shader lessons,
+the tests in the engine ones. This lesson is how that is done. The test shader of this lesson, `fill.comp`, writes
+`i * 7 + 1` into word `i` of a buffer:
+
+```
+#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) buffer Out { uint v[]; } outBuf;
+void main() { const uint i = gl_GlobalInvocationID.x; outBuf.v[i] = i * 7u + 1u; }
+```
+
+The shader does not know where the buffer is. It names it by two numbers, a set and a binding, and the GPU looks up a
+{{descriptor set|descriptor-set|descriptor set,descriptor sets|A group of descriptors bound together for a draw or a dispatch, allocated from a descriptor pool in the shape of a descriptor set layout. The shader finds each descriptor in it by its binding number.}}
+at that place: a group of descriptors (Lesson 17, Step 7), each one a record of where one buffer or image is. Before
+any set exists, a set layout says what each binding of the set will hold, and it must say what the shader says:
+
+@figure ask
+
+## Step 2 · The objects between a buffer and a shader {background}
+
+Five objects stand between the buffer and the shader that reads it. Two rows: what the pipeline is made with, once,
+and what is made each time resources are handed over:
+
+@figure path
+
+A {{pipeline layout|pipeline-layout|pipeline layout,pipeline layouts|The list of descriptor set layouts (set 0, set 1, ...) and push-constant ranges a pipeline is compiled for. Pipelines with the same layout can use the same bound sets.}}
+is the list of set layouts in set order (Lesson 21, Step 24 made one in `GraphicsPipelineBuilder::Build`, from the set
+layouts given to the builder). A {{descriptor pool|descriptor-pool|descriptor pool,descriptor pools|An object that sets are allocated from: made with a number of sets and a number of descriptors of each type, and reset all at once.}}
+is where sets come from. The whole path, by hand, on the course's GPU: a set layout of one storage buffer, a pool, a
+set, the buffer written into it, `fill.comp`'s pipeline made with the set layout, the set bound, a dispatch:
+
+@terminal renders/make.out 6-7
+
+Every word as the shader wrote it, and no warning or error from the validation layer. That is the path when every object
+agrees with the others. The next three steps are what happens when they do not.
+
+The layer in every measurement of this lesson is this one:
+
+@terminal renders/make.out 29-29
+
+The GPU is lavapipe (llvmpipe, a software GPU that runs on the CPU; Vulkan 1.4.318). Two messengers listen to the
+layer in every measurement. The tests' own messenger is on, as under the tests: it takes the layer's errors and stops
+each reported call in the layer, so that no driver is handed one (Steps 3 and 8 also switch it off for a second call,
+to see what the driver does when it is handed the call). FRG's own messenger (Lesson 10, Step 24) is on too: it asks
+the layer for warnings and errors, logs each one, and lets the call go on. The lines `validation (ERROR): ...` are its
+log, each with its level, and `validation: nothing` means the layer reported no warning and no error. The
+specification's words quoted on this page, VUIDs included, are those of Vulkan-Docs 1.4.357.
+
+## Step 3 · A set layout that disagrees with the shader {background}
+
+The same shader, with a set layout whose binding 0 is a uniform buffer instead of a storage buffer, and then with a
+set layout that has no binding 0 at all, each made twice: as under the tests, then with the tests' messenger switched
+off, so that the driver is handed the call:
+
+@terminal renders/make.out 8-15
+
+Under the tests' messenger neither pipeline is made: the call returns -1000011001, `VK_ERROR_VALIDATION_FAILED`, and
+no pipeline comes back. Handed the call, the driver makes both: 0, `VK_SUCCESS`. Either way the validation layer
+(1.4.357) named the rules, as errors, and nothing else did: for the wrong type,
+[[VUID-VkComputePipelineCreateInfo-layout-07990]], that "the corresponding descriptor set in [[layout]] must match the
+descriptor type"; for the missing binding, 07988, that it "must match the shader stage": no binding 0 of the set
+layout is visible to the compute stage. What such a pipeline does
+when it runs, the specification does not say, and it was not run here: on a machine without the layer, nothing
+reports the mistake at all.
+
+That is why this lesson's set layouts can be made from the shader itself (Step 7, written in Step 15): a set layout written by hand
+drifts away from its shader the first time someone renumbers a binding in the GLSL and not in the C++.
+
+## Step 4 · A set used before it is written {background}
+
+A set as it comes from the pool holds nothing yet. The specification: "When a descriptor set is allocated, the initial
+state is largely uninitialized and all descriptors are undefined", the one exception being immutable samplers
+(Step 8). A set whose binding 0 was never written, bound and dispatched:
+
+@terminal renders/make.out 16-17
+
+VUID-vkCmdDispatch-None-08114 (layer 1.4.357): descriptors a shader uses "must be valid". The layer reported it as an
+error, and the tests' messenger, which was on, stops in the layer every call reported as an error: so the dispatch was
+not recorded (that follows from how the messenger works; a run cannot show a call that did not happen). The command
+buffer was not submitted, because what a shader reads through an undefined descriptor is not defined, and the
+specification does not rule out a fault. Writing the set is Lesson 31's; this lesson's tests write theirs by hand with one
+`vkUpdateDescriptorSets` call, and the shader then fills the buffer, which is how the tests know a set works.
+
+## Step 5 · Pools, and what a full one does {background}
+
+A pool is made with two budgets: how many sets it can hand out (`maxSets`), and how many descriptors of each type
+(`pPoolSizes`). The specification says what may happen past either: "the allocation may fail due to lack of space in
+the descriptor pool", and if it does fail for that reason, "VK_ERROR_OUT_OF_POOL_MEMORY must be returned". May, not
+must. On the course's GPU (layer 1.4.357):
+
+@terminal renders/make.out 18-22
+
+@figure pool
+
+Every allocation returned 0, and the validation layer reported no warning or error either, because nothing invalid happened: a driver
+is allowed to have room for more than it was asked to make. Another driver may refuse, with -1000069000. So an
+allocator that opens a new pool only when the driver refuses behaves differently from one driver to another: on this one it never
+opens a second pool, and a test run here says nothing of a driver that refuses. FRG's allocator counts sets and
+descriptors per pool itself instead, and opens a new pool before either budget is spent. It then never asks a pool for
+more than the pool was made with, which is the same on every driver. An error the driver still returns (out of memory,
+say) is passed on.
+
+Sets go back to a pool in one of two ways. `vkResetDescriptorPool`: "Resetting a descriptor pool recycles all of the
+resources from all of the descriptor sets allocated from the descriptor pool back to the descriptor pool", every set
+at once, once the GPU has finished with all of them (VUID-vkResetDescriptorPool-descriptorPool-00313). Or one set at a
+time, with `vkFreeDescriptorSets`, which needs the pool to have been made with
+`VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT`. FRG uses the first: the sets of a frame are made
+together and thrown away together. After a reset, the course's GPU hands out from the same pool again:
+
+@terminal renders/make.out 23-24
+
+## Step 6 · How many {background}
+
+A shader stage can read only so many descriptors, and a pipeline can bind only so many sets. Vulkan's minimums, which
+every device meets, against the course's GPU:
+
+@terminal renders/make.out 1-5
+
+| Limit | Every device (Vulkan 1.0) | Every Vulkan 1.4 device | The course's GPU |
+|---|---|---|---|
+| `maxBoundDescriptorSets` | 4 | 7 | 8 |
+| `maxPerStageDescriptorUniformBuffers` | 12 | 15 | 1,000,000 |
+| `maxPerStageDescriptorStorageBuffers` | 4 | 4 | 1,000,000 |
+| `maxPerStageDescriptorSampledImages` | 16 | 16 | 1,000,000 |
+| `maxPerStageDescriptorSamplers` | 16 | 16 | 1,000,000 |
+| `maxPerStageDescriptorStorageImages` | 4 | 4 | 1,000,000 |
+| `maxPerStageResources` | 128 | 200 | 1,000,000 |
+| `maxPushConstantsSize` | 128 | 256 | 256 |
+
+The course's GPU runs on the CPU, and its limits are a program's; what a hardware GPU reports cannot be measured
+here. A renderer that must run everywhere plans for the minimums, not for the device it was written on: 4 sets, and
+4 storage buffers a stage. FRG's tests use one set.
+
+## Step 7 · The set layout from the shader {background}
+
+Lesson 17's `ReflectSpirv` reads every resource a module declares, with its set, binding, descriptor type and array
+count. A set layout made from that is the shader's own, so Step 3's mistakes cannot happen. One question is left: a
+pipeline has several stages, and two may declare the same binding, a camera's uniform buffer read by the vertex and
+the fragment shader. Vulkan allows each binding number once in a set layout (VUID 00279: the bindings "must each have
+different values", unless an NVIDIA extension's per-stage flag is used), so the second stage's binding is not added again; its stage is added to the binding already
+there:
+
+@figure merge
+
+An array declared with no length, `sampler2D textures[]`, reflects with a count of 0 (Lesson 17, Step 14). A set
+layout binding of count 0 is "reserved", and no shader may use it: such arrays are for bindless tables, whose binding
+is given its real size by hand instead (Lesson 42 builds its table's set layout that way, with `AddBinding` and the
+table's capacity). The shaders of this lesson declare none.
+
+## Step 8 · Flags, immutable samplers, and the rules {background}
+
+Two more things a binding can carry, both used by later lessons, both with rules that, but for one, only the
+validation layer checks:
+
+**Binding flags**, in a structure chained to the create-info, one entry per binding:
+`VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT` (the set may be written after it is bound, before the submission),
+`PARTIALLY_BOUND_BIT` (not every descriptor need be written), `VARIABLE_DESCRIPTOR_COUNT_BIT` (the array's length
+is chosen per set). FRG's bindless table (Lesson 42) uses all three, and a fourth,
+`UPDATE_UNUSED_WHILE_PENDING_BIT`. The rules: the binding with a variable count must be the highest-numbered, "it must be the
+element with the highest binding number" (VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-pBindingFlags-03004), and a set layout with any
+update-after-bind binding must have `VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT` among its flags
+(VUID-VkDescriptorSetLayoutCreateInfo-flags-03000).
+
+**Immutable samplers**: samplers written into the set layout itself, for a `SAMPLER` or `COMBINED_IMAGE_SAMPLER`
+binding. Every set of the set layout has them from the moment it is allocated, and no write can change them. The
+rules: one per descriptor (VUID-VkDescriptorSetLayoutBinding-descriptorType-00282: "an array of descriptorCount valid
+VkSampler handles"; FRG asks for exactly that many, where Vulkan would read the first descriptorCount of a
+longer list and ignore the rest), and on any other type "pImmutableSamplers is ignored", so a sampler given to a uniform buffer is a
+mistake nothing reports. "Only the sampler handles are copied": the samplers must outlive the set layout and every set
+made from it.
+
+A driver need not refuse any of them: Vulkan leaves keeping valid-usage rules to the program. Measured for
+one, a set layout with binding 0 declared twice, on the course's GPU, made as under the tests and then with the tests'
+messenger switched off:
+
+@terminal renders/make.out 25-28
+
+Under the tests' messenger it is not made (-1000011001, `VK_ERROR_VALIDATION_FAILED`). Handed the call, the driver
+makes it, and only the validation layer (1.4.357) reports it. FRG checks the binding numbers of Step 7 and the four rules
+above before Vulkan sees the set layout, with one message per rule broken, naming the binding and, where the
+specification has one, the VUID: Step 13. They are rules a test can check without a GPU. Without the check, four of
+them are found only by the validation layer (measured here for the binding declared twice), and the sampler on a type that takes none by nothing at all: it
+breaks no VUID, it is ignored.
+
+# Part 2 · Where the code goes
+
+## Step 9 · Two files, and the order {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Descriptors/DescriptorSetLayout.cpp` (new) | the pool arithmetic, the set layout's description, assembly, rules and object, reflection, then the pools and the allocator | 10 to 15, 17 to 19 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 21) | the two `AddDescriptorSetLayout` overloads | 16 |
+
+The set layout comes before the allocator, so it is tested on the GPU first with a set from a pool the test makes by
+hand. The rest of `DescriptorSetLayout.hpp` is later lessons': `PlannedWrite`, `ValidateDescriptorWrites` and
+`DescriptorWriter` are Lesson 31's, and the second `Allocate`, with a variable count, belongs to Lesson 42 (its Step 9), with the bindless
+table. Run
+`TestEngine.bat 30` (Linux: `./TestEngine.sh 30`) before writing anything. All 20 tests wait (the first two shown):
+
+@terminal sim/step-0.txt 3-8
+
+@terminal sim/step-0.txt 49-81
+
+The functions to write come after the tests: 26 of them. The list cannot name what nothing calls yet, so one more
+comes in the steps: the builder's private `Last`, which only its setters call. Twenty-seven in all.
+
+# Part 3 · Build it
+
+## Step 10 · The pool arithmetic {quick} `std::vector<PoolRequirement> ComputePoolRequirements(const std::vector<DescriptorBinding>& bindings, uint32_t setCount);`
+
+@job
+Say how many descriptors of each type a pool needs, to hand out `setCount` sets of a set layout whose bindings are
+`bindings`: one `PoolRequirement` (a descriptor type and a count) per type. It is the first function of
+`frg/src/Descriptors/DescriptorSetLayout.cpp`, which is new. No Vulkan call and no failure: arithmetic over the
+bindings, so it is tested without a GPU.
+
+@idea
+1. **A new file, in its module.** `DescriptorSetLayout.cpp` starts with the Descriptors module's `Pch.hpp` and its own
+   header, and puts every function of Steps 10 to 15 and 17 to 19 inside `namespace FRG::Descriptors`, where the header
+   declares them. Above that namespace go the `using namespace` lines for the modules it uses: `FRG::Core` (`Result`,
+   `Error`, the log), `FRG::Devices` (`Device`, and Lesson 06's two [[helpers]] for extension structures) and
+   `FRG::Shaders` (reflection, Step 15).
+2. **A budget per type.** A pool's budget is kept per descriptor type (Step 5), not per binding, so the answer is a sum
+   per type: two uniform-buffer bindings are one requirement.
+3. **A binding counts its whole array.** Each binding adds its own array length times the number of sets: a binding of
+   16 textures is 16 descriptors in every set, not one. This is where pools are undersized, because the binding looks
+   like one line in the code.
+4. **Nothing of 0.** Vulkan allows no pool size of 0, so a type that comes to nothing (no sets, or a binding of no
+   descriptors) is left out of the list, not listed with a 0.
+
+@plan
+1. Make `frg/src/Descriptors/DescriptorSetLayout.cpp`: the module's `Pch.hpp`, then
+   `Descriptors/DescriptorSetLayout.hpp`, a using-namespace line for each of `FRG::Core`, `FRG::Devices` and
+   `FRG::Shaders`, then the namespace `FRG::Descriptors`, left open to the end of the file.
+2. `ComputePoolRequirements`: start an empty list of `PoolRequirement`.
+3. For each binding: its total is its count times the number of sets. If that is 0, go on to the next binding.
+4. If the list already has an entry of the binding's type, add the total to that entry's count; otherwise append a
+   new entry of the type and the total.
+5. Return the list.
+
+@rules
+a binding adds its count times `setCount` to its type | the header's "What must hold". The test asks for 4 sets of a binding of 16 and expects 64, and 2 sets of 16,384 and expects 32,768. The array's length not counted fails it (renders/mutations.out).
+one entry per type | the header: "a pool wants one entry per type, not one per binding". The test merges two uniform-buffer bindings (3 sets: one entry of 6) and keeps two different types apart (two entries). One entry per binding fails it (renders/mutations.out).
+no entry with a count of 0 | the header; Vulkan requires every pool size's `descriptorCount` to be above 0 (VUID-VkDescriptorPoolSize-descriptorCount-00302). Zero sets: the test checks that every entry it gets is above 0; no bindings: an empty list. Entries of 0 kept fail it (renders/mutations.out). `MakeDescriptorPoolSizes` keeps the same rule (Step 17).
+
+@checks
+
+@hint
+`std::find_if` over the list built so far finds the entry of the binding's type, if there is one; add to its count,
+or `push_back` a new `PoolRequirement{type, total}`. Skip a binding whose total is 0 before looking.
+
+@pseudo
+requirements = an empty list
+for each binding:
+    total = binding.count * setCount
+    if total is 0: skip this binding
+    if requirements has an entry of binding.type:
+        add total to that entry's count
+    else:
+        append { binding.type, total }
+return requirements
+
+@mine
+
+@seen Seven: the pool arithmetic, from one binding to a bindless array of 16,384.
+
+## Step 11 · The set layout described {quick} `DescriptorSetLayoutBuilder& AddBinding(uint32_t binding, VkDescriptorType type, VkShaderStageFlags stages, uint32_t count = 1u);   DescriptorSetLayoutBuilder& SetBindingFlags(VkDescriptorBindingFlags flags);   DescriptorSetLayoutBuilder& SetImmutableSamplers(std::vector<VkSampler> samplers);   DescriptorSetLayoutBuilder& AddFlags(VkDescriptorSetLayoutCreateFlags flags);   DescriptorSetLayoutBuilder& AddExtensionStruct(void* structure);   DescriptorSetLayoutBuilder& SetDebugName(std::string name);   DescriptorBinding* Last(std::string_view what);`
+
+@job
+The builder's setters fill its `DescriptorSetLayoutDesc`, `desc_`, a call at a time, each returning the builder so
+that calls chain. `AddBinding` adds a binding: its number, descriptor type, shader stages and array length.
+`SetBindingFlags` and `SetImmutableSamplers` change the binding added last. `AddFlags`, `AddExtensionStruct` and
+`SetDebugName` are for the set layout as a whole. The private `Last` finds the binding added last for the two Set
+functions, and reports a bug when there is none.
+
+@idea
+1. **The chain reads in the order it is written.** `AddBinding(2, ...)` followed by `SetBindingFlags(...)` sets binding
+   2's flags: a Set function applies to the binding added last, which is the last element of the description's list.
+2. **One place catches the one misuse.** A Set function with no binding before it has nothing to change: a bug in the
+   caller. `Last` is the one place that sees it, for both Set functions. It reports it with `AssertionFailed`
+   ([Lesson 05](lesson:5#step-18), Step 18, which logs the failure at Critical and then aborts, unless a handler that
+   returns has been set, as the tests set one) and gives back no binding, so that, where the program carries on, the
+   setter changes nothing rather than write into a binding that does not exist.
+3. **The trap in `AddBinding`.** Its parameters come in a different order from the structure's fields: the function
+   takes binding, type, stages, count; `DescriptorBinding` holds binding, type, count, stages. Both stages and count
+   are `uint32_t` underneath, so filling the structure in braces, in the function's order, compiles without a word and
+   swaps them. Set the fields one by one, by name.
+4. **The rest are for the whole set layout.** `AddFlags` adds to the flags already there, as every builder of FRG
+   does, so two calls keep both. `AddExtensionStruct` uses `AppendExtensionStruct` ([Lesson 06](lesson:6#step-14),
+   Step 14, which adds a structure to the list; a null one, the same one twice, or a second of a type Vulkan allows
+   once is a bug, and the list is left as it was). `SetDebugName` keeps the name for Step
+   14.
+
+@plan
+1. `Last`: if the description has no binding, call `AssertionFailed` with `"a binding added first"` and the setter's
+   name followed by `" called before any AddBinding"`, and return `nullptr`. Otherwise return the address of the last
+   binding.
+2. `AddBinding`: make a `DescriptorBinding`; set its binding, type, stages and count one by one, by name; append it to
+   the description's bindings. Return the builder.
+3. `SetBindingFlags`: ask `Last` with `"SetBindingFlags"`; if it gives a binding, set its flags. Return the builder.
+4. `SetImmutableSamplers`: the same with `"SetImmutableSamplers"`, moving the samplers into the binding's immutable
+   samplers.
+5. `AddFlags`: OR the flags into the description's. `AddExtensionStruct`: `AppendExtensionStruct` with the
+   description's list and the structure. `SetDebugName`: move the name into the description. Each returns the builder.
+
+@rules
+`AddBinding` appends a binding with the number, type, stages and count given | the header: a binding a call. The test reads back the first binding's number, type, stages and count, the second's two samplers and the third's count of 4096. Stages and count swapped fail it (renders/mutations.out).
+`SetBindingFlags` and `SetImmutableSamplers` change the binding added last | the header ("of the binding added last"). The test sets flags on the third binding and expects them there, and none (0) on the first. The flags set on the first binding fail it (renders/mutations.out).
+a Set function before any `AddBinding` is a bug: `Last` calls `AssertionFailed` and gives back `nullptr` | the test calls both setters on an empty builder and counts two assertions; no assertion fails it (renders/mutations.out). The test does not read the assertion's words: they are checked only by reading them.
+`AddFlags` adds to the set layout's flags | the test calls it once and checks `UPDATE_AFTER_BIND_POOL` arrived. Two calls keeping both is checked only by reading it (replacing the flags passes, renders/mutations.out).
+`AddExtensionStruct` appends with `AppendExtensionStruct`; `SetDebugName` keeps the name | the test expects your structure as the list's one entry, and the name `materials` back. A name not kept fails it (renders/mutations.out).
+
+@checks
+
+@hint
+`what` is a `std::string_view`, and a string [[view]] and a string literal cannot be added with `+`: one of them must be
+a `std::string` first, `std::string(what)`. `Last` returns a pointer, so each Set function is an `if` on what it
+returns. The setters take the name and the samplers by value: move them in. `AppendExtensionStruct` is declared in
+`Devices/FeatureChain.hpp`, which nothing else your `.cpp` includes brings in: include it, or g++ says
+"'AppendExtensionStruct' was not declared in this scope; did you mean 'AddExtensionStruct'?".
+
+@pseudo
+Last(what):
+    if desc_.bindings is empty:
+        AssertionFailed("a binding added first",
+                        what + " called before any AddBinding")
+        return null
+    return the address of the last element of desc_.bindings
+
+AddBinding(binding, type, stages, count):
+    added = a DescriptorBinding; set its binding, type, stages
+            and count one by one, by name
+    append added to desc_.bindings
+SetBindingFlags(flags):
+    if Last("SetBindingFlags") gives a binding b: b.flags = flags
+SetImmutableSamplers(samplers):
+    if Last("SetImmutableSamplers") gives a binding b:
+        move samplers into b.immutableSamplers
+AddFlags(flags):       desc_.flags |= flags
+AddExtensionStruct(s): AppendExtensionStruct(desc_.extensionStructs, s)
+SetDebugName(name):    move name into desc_.debugName
+every setter returns *this
+
+@mine
+
+@seen Eight: the builder test.
+
+## Step 12 · The create-info {think} `void AssembleDescriptorSetLayout(const DescriptorSetLayoutDesc& desc, DescriptorSetLayoutAssembly& out);`
+
+@job
+Turn a description into the `VkDescriptorSetLayoutCreateInfo` that `vkCreateDescriptorSetLayout` will take (Step 14),
+in `out`: one `VkDescriptorSetLayoutBinding` per binding of `desc`, each pointing at its immutable samplers if it has
+any, and, when some binding has flags, the binding-flags structure that carries them. `out` is a
+`DescriptorSetLayoutAssembly`: the create-info, and the arrays it points at. No Vulkan call, no failure.
+
+@idea
+1. **The arrays live in `out`.** A create-info is pointers to arrays, and the arrays must live somewhere until Vulkan
+   has read them: in `out`, which cannot be copied or moved, so no pointer into it is ever left dangling (Lesson 21,
+   Step 13 is the same for a pipeline). `out` is emptied first, so that an assembly filled twice does not keep the first
+   fill's bindings; no test fills one twice, so that is checked only by reading it (not clearing passes,
+   renders/mutations.out).
+2. **One Vulkan binding per binding.** Number, type, count and stages copied over; the immutable samplers pointed at
+   when there are some, and a null pointer when there are none: Vulkan reads a pointer that is not null as samplers
+   (Step 8), and an empty vector's `data()` is not promised to be null.
+3. **One flags entry per binding.** The flags structure's count must be 0 or the create-info's
+   (VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-bindingCount-03002): here it is always the create-info's, a plain
+   binding's entry being 0.
+4. **The flags structure only when needed.** It came with descriptor indexing (core in Vulkan 1.2), and each flag in it
+   needs a feature of the device, which Lesson 42 turns on. A set layout with no flags needs none of that, so its
+   `pNext` chain is just yours. With flags, it goes first, and yours follow it: `LinkExtensionStructs`
+   ([Lesson 06](lesson:6#step-14), Step 14) links your list in order and gives back the first, or `nullptr` for an
+   empty list. The figure is the two chains.
+5. **The samplers stay in `desc`.** The arrays the create-info points at are `out`'s, but the samplers are `desc`'s, so
+   `desc` must stay alive too until the create-info has been read (the header says so).
+
+@figure chain
+
+@plan
+1. Clear the assembly's bindings and binding flags; remember that no binding has flags yet.
+2. For each binding of the description: append a `VkDescriptorSetLayoutBinding` with its number, type, count and
+   stages, and its immutable samplers' address, or `nullptr` when it has none. Append its flags to the binding flags;
+   if they are not 0, remember that some binding has flags.
+3. Link the description's extension structures with `LinkExtensionStructs`; keep what it gives back.
+4. Fill the flags structure: its `sType`, then that chain as its `pNext`, the number of binding flags and their address.
+5. Fill the create-info: its `sType`; as `pNext`, the flags structure's address if some binding had flags, otherwise
+   the chain; the description's flags; the number of bindings and their address.
+
+@rules
+each binding's number, type, count and stages go into its `VkDescriptorSetLayoutBinding` | the header: one per binding. The test reads the second binding's number (3) and count (64) back; every count 1 fails it (renders/mutations.out).
+`pImmutableSamplers` is the samplers' address, or `nullptr` when the binding has none | the header ("pointing at its immutable samplers"); Vulkan reads a pointer that is not null as samplers for a sampler binding (Step 8). The test checks the first binding's sampler is there and the second binding's pointer is null. With GCC's standard library an empty vector's `data()` is already null, so taking `data()` always passes here (renders/mutations.out): the `nullptr` is checked only by reading it.
+one flags entry per binding, 0 for a binding without flags | VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-bindingCount-03002: the count is 0 or the create-info's. The test expects a count of 2, 0 for the first binding and `PARTIALLY_BOUND` for the second; entries only for the bindings with flags fail it (renders/mutations.out).
+the flags structure is chained only when some binding's flags are not 0; otherwise the create-info's `pNext` is your chain | the header: "if any binding has flags". The test checks that the create-info's `pNext` is your structure; the flags structure always chained fails it (renders/mutations.out).
+with flags: the create-info's `pNext` is the flags structure, and the flags structure's `pNext` is your chain | the header: "chained first, your structures after it". The test checks both pointers; your chain lost behind the flags structure fails it (renders/mutations.out).
+the create-info's flags are the description's | they are what the set layout is made with (`UPDATE_AFTER_BIND_POOL`, Step 8). No test reads them from the create-info: checked only by reading it (the flags left out pass, renders/mutations.out).
+
+@checks
+
+@hint
+Each structure's `sType` is the one its name says: `VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO`,
+`VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO`. Keep a `bool` as you go through the bindings that
+says whether any had flags. Value-initialise each structure (`{}`), so that every field you do not set is zero.
+`LinkExtensionStructs` is declared in `Devices/FeatureChain.hpp`, with Step 11's `AppendExtensionStruct`: your
+`.cpp` includes it once for both.
+
+@pseudo
+clear out.bindings and out.bindingFlags; anyFlags = false
+for each binding b of desc.bindings:
+    append to out.bindings { b.binding, b.type, b.count, b.stages,
+        pImmutableSamplers = b.immutableSamplers.data(),
+                             or null if there are none }
+    append b.flags to out.bindingFlags
+    if b.flags is not 0: anyFlags = true
+yours = LinkExtensionStructs(desc.extensionStructs)
+
+out.flagsInfo = { sType, pNext = yours,
+    bindingCount = the size of out.bindingFlags,
+    pBindingFlags = out.bindingFlags.data() }
+out.info = { sType, pNext = &out.flagsInfo if anyFlags, else yours,
+    flags = desc.flags, bindingCount = the size of out.bindings,
+    pBindings = out.bindings.data() }
+
+@mine
+
+@seen Nine: the create-info test.
+
+## Step 13 · The rules {think} `std::vector<std::string> ValidateDescriptorSetLayout(const DescriptorSetLayoutDesc& desc);`
+
+@job
+Check a description before Vulkan sees it, against the rules of Steps 7 and 8, which no driver need enforce, and
+against one mistake no rule covers; return one message per problem, each naming its binding. An empty list means the
+description has none. Five checks: a binding number used twice (00279); immutable samplers on a type that takes none
+(no VUID: Vulkan ignores them); immutable samplers that are not one per descriptor (00282); a variable count on any
+binding but the highest-numbered (03004); an update-after-bind binding in a set layout without the pool flag (03000).
+Pure comparison: no GPU.
+
+@idea
+1. **One loop, every question.** Each rule is a question asked of one binding, so the check is one loop over the
+   bindings with the questions inside, each adding its message rather than stopping: a set layout with three mistakes
+   gets three messages, fixed in one pass, not three runs.
+2. **"Declared twice" looks only forward.** Compared with the bindings after it, a pair is reported once. Compared with
+   every binding, each binding would also meet itself, and a valid set layout would get messages.
+3. **"The highest-numbered" needs the highest first.** The rule of 03004 is about binding numbers, and bindings may be
+   added in any order, so the largest number is found before the loop: binding 5 added before binding 2 is still the
+   highest.
+4. **Samplers: the type first, then the count.** On a type that takes no sampler, Vulkan ignores them (Step 8): the
+   mistake breaks no VUID, so the message says what Vulkan would do. On a sampler type, 00282 asks for exactly one per
+   descriptor.
+5. **Name the binding by its number.** Each message starts "binding N" with the binding's number, not its place in the
+   list: the number is what the shader and the specification use. No test reads N (naming the place instead passes,
+   renders/mutations.out), so that is checked only by reading it. Where the specification has a VUID, the message ends
+   with it: it is what the validation layer would print, and what the specification is searched by.
+
+@plan
+1. Start an empty list of messages. Find the highest binding number among the description's bindings.
+2. For each binding, by index: its name is `"binding "` and its number.
+3. For each binding after it with the same number: add the "declared twice" message.
+4. If it has immutable samplers: if its type is neither `VK_DESCRIPTOR_TYPE_SAMPLER` nor
+   `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER`, add the "takes no sampler" message; otherwise, if their number is not its
+   count, add the "one immutable sampler per descriptor" message, with both numbers.
+5. If its flags hold `VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT` and its number is not the highest, add the
+   "not the highest-numbered binding" message.
+6. If its flags hold `VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT` and the description's flags lack
+   `VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT`, add the "update-after-bind" message.
+7. Return the list. The messages' words are in the rules.
+
+@rules
+one message per rule broken, and none for a set layout that keeps every rule | the header: "One message per rule broken". The test breaks each rule on its own and looks for each message; and it builds one set layout that keeps every rule (immutable samplers, a variable count on the highest binding, update-after-bind with the pool flag) and expects no message. Comparing each binding with every binding, itself included, fails it (renders/mutations.out); a pair reported twice rather than once is checked only by reading it.
+a number used twice: `binding N is declared twice (VUID-VkDescriptorSetLayoutCreateInfo-binding-00279)` | Vulkan allows each binding number once (Step 7). The test looks for "declared twice" and for "00279".
+immutable samplers on a type other than `SAMPLER` and `COMBINED_IMAGE_SAMPLER`: `binding N has immutable samplers but its type takes no sampler: Vulkan would ignore them` | the header; on any other type "pImmutableSamplers is ignored" (Step 8), so nothing else reports it. The test looks for "takes no sampler"; the check left out fails it (renders/mutations.out).
+otherwise, a number of samplers that is not the binding's count: `binding N needs one immutable sampler per descriptor, and has S for C (VUID-VkDescriptorSetLayoutBinding-descriptorType-00282)`, S the samplers and C the descriptors | the header; 00282 asks for "an array of descriptorCount valid VkSampler handles" (Step 8). The test gives a binding of 2 one sampler and looks for "has 1 for 2"; the samplers not counted fail it (renders/mutations.out).
+`VARIABLE_DESCRIPTOR_COUNT_BIT` on a binding whose number is not the highest: `binding N has a variable descriptor count but is not the highest-numbered binding (VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-pBindingFlags-03004)` | the header: "on any binding but the highest-numbered". The test adds binding 5 and then binding 2, twice: with the variable count on binding 5 it expects no message; on binding 2, "not the highest-numbered". Judging by the last added fails it (renders/mutations.out).
+`UPDATE_AFTER_BIND_BIT` on a binding while the description's flags lack `VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT`: `binding N is update-after-bind but the layout lacks UPDATE_AFTER_BIND_POOL (VUID-VkDescriptorSetLayoutCreateInfo-flags-03000)` | the header; the rule of 03000 (Step 8). The test looks for "lacks UPDATE_AFTER_BIND_POOL" and for "03000"; the check left out fails it (renders/mutations.out).
+
+@checks
+
+@hint
+`std::max` over the bindings gives the highest number before the loop. Loop by index, so that the comparison for
+"declared twice" can start at `i + 1`. `std::to_string` makes the numbers text. Test a flag with
+`(flags & VK_..._BIT) != 0`.
+
+@pseudo
+problems = an empty list
+highest = the largest b.binding in desc.bindings
+for each binding b, at index i:
+    name = "binding " + b.binding
+    for each binding after i with b's number:
+        add name + " is declared twice (VUID-...-binding-00279)"
+    if b has immutable samplers:
+        if b.type is neither SAMPLER nor COMBINED_IMAGE_SAMPLER:
+            add name + " has immutable samplers but its type takes
+                no sampler: Vulkan would ignore them"
+        else if their number is not b.count:
+            add name + " needs one immutable sampler per descriptor,
+                and has " + their number + " for " + b.count
+                + " (VUID-...-descriptorType-00282)"
+    if b.flags has VARIABLE_DESCRIPTOR_COUNT, and b.binding is not
+    highest:
+        add name + " has a variable descriptor count but is not the
+            highest-numbered binding (VUID-...-pBindingFlags-03004)"
+    if b.flags has UPDATE_AFTER_BIND, and desc.flags lacks
+    UPDATE_AFTER_BIND_POOL:
+        add name + " is update-after-bind but the layout lacks
+            UPDATE_AFTER_BIND_POOL (VUID-...-flags-03000)"
+return problems
+(each "VUID-..." is written out in full: the rules have them)
+
+@mine
+
+@seen Ten: the rules test.
+
+## Step 14 · A set layout, for real {think} `void operator()(VkDescriptorSetLayout handle) const noexcept;   VkDescriptorSetLayout Handle() const noexcept;   const std::vector<DescriptorBinding>& Bindings() const noexcept;   Core::Result<class DescriptorSetLayout> Build(const Devices::Device& device) const;`
+
+@job
+`DescriptorSetLayoutBuilder::Build` makes the `VkDescriptorSetLayout` the builder describes, as a `DescriptorSetLayout`
+that owns it and keeps a copy of its bindings. But first it checks the description with Step 13's rules, and refuses
+one that breaks any, before Vulkan sees it. `LayoutDeleter` destroys the handle when the set layout goes; `Handle()`
+and `Bindings()` give back what it holds.
+
+@idea
+1. **The rules first.** Step 8 measured a driver making a set layout with binding 0 declared twice when it is handed
+   the call, and only the validation layer objecting (under the tests, the layer's report stops the call). So `ValidateDescriptorSetLayout` (Step 13, which gives the list of messages) comes
+   first, and Vulkan is asked only for a description that keeps every rule; a broken one is refused with every message
+   in one error, so all of them are fixed in one pass.
+2. **The assembly on the stack.** `AssembleDescriptorSetLayout` (Step 12) fills an assembly that lives until
+   `vkCreateDescriptorSetLayout` returns, which is all Vulkan needs: the call copies what it reads.
+3. **Owned, as every handle of FRG is.** The handle goes into a `UniqueHandle` ([Lesson 01](lesson:1#step-5), Step 5,
+   which destroys it through its deleter) whose deleter knows the device. A deleter with no device, a default-made one,
+   must not call Vulkan.
+4. **The bindings kept.** Later code needs to know what the set layout holds: the allocator counts its descriptors
+   (Step 18), and Lesson 31's writer checks writes against them. So the set layout keeps a copy of the description's
+   bindings.
+5. **Named, and logged under its category.** `SetObjectName` ([Lesson 15](lesson:15#step-11), Step 11, a member of the
+   device) names it from the description, so the validation layer's messages name the set layout; an empty name does
+   nothing. `Build` is a member of `DescriptorSetLayoutBuilder`, whose class declares its log category in the header,
+   so `LogCategory()` files its errors under DescriptorSetLayout with no more code.
+
+@plan
+1. `LayoutDeleter`: if it has both a device and a handle, destroy the set layout with `vkDestroyDescriptorSetLayout`.
+2. `Handle()` gives back the held handle; `Bindings()` the kept bindings.
+3. `Build`: ask `ValidateDescriptorSetLayout` about the description. If there is any message, make an
+   `InvalidArgument` error of `"the descriptor set layout is not valid:"` followed by each message on a line of its own,
+   indented by two spaces; log it at Error under `LogCategory()` and return it.
+4. Make an assembly here, and fill it with `AssembleDescriptorSetLayout`.
+5. Call `vkCreateDescriptorSetLayout` with the device and the assembly's create-info. If its result is negative, make a
+   `VulkanCallFailed` error naming `vkCreateDescriptorSetLayout` with the result; log and return it.
+6. Make a set layout (the builder is its friend): its handle held with a deleter that knows the device, and a copy of
+   the description's bindings.
+7. Name it with `SetObjectName`, as `VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT`, with the description's name. Return it.
+
+@rules
+the description is checked first: any message, and `Build` returns `InvalidArgument`, `the descriptor set layout is not valid:` followed by each message on a line of its own, indented by two spaces | the header: "Build validates, then creates". The test builds a set layout with binding 0 twice and expects no set layout, `InvalidArgument`, "declared twice" in the error's detail, and nothing from the validation layer, because Vulkan never sees it. The rules not read, or the messages left out of the error, fail it (renders/mutations.out).
+a failure is logged once, at Error, under `LogCategory()`, and returned | the header: "it logs a failure, once". No test reads the log: checked only by reading it.
+a negative result from `vkCreateDescriptorSetLayout` is `VulkanCallFailed`, naming the call, with its result | Lesson 15's rule: the error says which call failed and with what result. No test makes it fail: checked only by reading it.
+the set layout owns its handle, with a deleter that knows the device, and keeps a copy of the description's bindings | `Bindings()` (the header) gives them back. The test expects a handle that is not null, and one storage-buffer binding back from `Bindings()`; the bindings not kept fail it (renders/mutations.out).
+the deleter calls `vkDestroyDescriptorSetLayout` only when it has both a device and a handle | the call needs a valid device (VUID-vkDestroyDescriptorSetLayout-device-parameter). No test destroys through a deleter without a device: checked only by reading it.
+it is named from the description's name, as `VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT` | the test names its set layout `fill` and does not read the name back: checked only by reading it (not naming it passes, renders/mutations.out).
+a set layout a shader can use | the specification: a pipeline's set layout must match its shader (`VUID-VkComputePipelineCreateInfo-layout-07990` and 07988, Step 3). The GPU test makes a set layout, a set from a pool made by hand, writes the buffer into it, and runs `fill.comp` with a pipeline made for the set layout: every word filled, and no validation error.
+
+@checks Both tests need a GPU: without one they are reported as skipped. Both watch the validation layer, where it is installed, and fail on any validation error it reports.
+
+@hint
+`ValidateDescriptorSetLayout` is Step 13's and `AssembleDescriptorSetLayout` Step 12's; the error for the call is
+`Error(ErrorCode::VulkanCallFailed, "vkCreateDescriptorSetLayout", result)`. `DescriptorSetLayout` names the builder a
+friend, so `Build` may set its private `layout_` and `bindings_`. `SetObjectName` takes the handle as
+`reinterpret_cast<uint64_t>(handle)`: on a 64-bit machine a handle is a pointer, and `static_cast` will not turn a
+pointer into a number. `DescriptorSetLayout.hpp` only declares the name `Device`: calling `device.Handle()` (here, and
+in Step 18) needs `<Devices/Device.hpp>` in your `.cpp`.
+
+@pseudo
+LayoutDeleter(handle):
+    if handle and owner: vkDestroyDescriptorSetLayout(owner, handle)
+Handle   = the handle layout_ holds
+Bindings = bindings_
+
+Build(device):
+    problems = ValidateDescriptorSetLayout(desc_)
+    if problems is not empty:
+        error = Error(InvalidArgument,
+            "the descriptor set layout is not valid:"
+            + "\n  " + each message, in turn)
+        log it at Error under LogCategory(); return it
+    assembly = a DescriptorSetLayoutAssembly, here on the stack
+    AssembleDescriptorSetLayout(desc_, assembly)
+    result = vkCreateDescriptorSetLayout(device, &assembly.info, &handle)
+    if result < 0:
+        log and return
+        Error(VulkanCallFailed, "vkCreateDescriptorSetLayout", result)
+    layout: layout_ owns handle, with LayoutDeleter{ device's handle };
+            bindings_ = a copy of desc_.bindings
+    name it (DESCRIPTOR_SET_LAYOUT, desc_.debugName); return layout
+
+@mine
+
+@seen Twelve: the set layout made and used by `fill.comp`, and the one with binding 0 twice refused before Vulkan saw
+it.
+
+## Step 15 · The set layout from reflection {quick} `DescriptorSetLayoutBuilder& AddFromReflection(const Shaders::ReflectionResult& reflection, uint32_t set);`
+
+@job
+Add to the builder the bindings that one shader declares in one set, from Lesson 17's `ReflectSpirv` result: each
+`ReflectedBinding` of set `set` becomes a binding with its number, type and count, visible to the shader's stage.
+Called once for each stage of a pipeline, it builds the set layout those stages need together; a binding that two
+stages both declare becomes one binding that both can see.
+
+@idea
+1. **The shader says it.** `ReflectSpirv` ([Lesson 17](lesson:17#step-14), Step 14) gives, for a module, its stage and
+   every resource it declares, with its set, binding, descriptor type and array count. A set layout made from that
+   cannot disagree with the shader (Step 3), which is the point.
+2. **One set at a time.** A pipeline layout has one set layout per set number (Step 2), so each is made from the
+   bindings of its own set, and the others are passed over.
+3. **The stage as Vulkan bits.** The reflection names the module's stage; a binding's stages are Vulkan bits:
+   `ToVulkan` ([Lesson 21](lesson:21#step-8), Step 8) gives the bit for a stage.
+4. **A number already there: one more stage, not one more binding.** Vulkan allows each binding number once in a set
+   layout (Step 7; an NVIDIA extension aside), so when a second stage declares a number the description already has, its stage bit is ORed into
+   that binding's stages, and nothing is added. The first stage's type and count stay: two stages that give one binding
+   two types are a bug in the shaders, which the validation layer reports when the pipeline is made (Step 3). The
+   figure is two stages becoming one description.
+5. **A new number: your own `AddBinding`.** Step 11's `AddBinding` already sets the fields in the right order. The
+   count is kept as reflected, a runtime array's 0 too (Step 7): a bindless table's binding is given its capacity by
+   hand instead (Lesson 42).
+
+@figure merge
+
+@plan
+1. `AddFromReflection`: the stage bit is `ToVulkan` of the reflection's stage.
+2. For each reflected binding: if its set is not the one asked for, go on to the next.
+3. If the description already has a binding of that number, OR the stage bit into its stages.
+4. Otherwise call `AddBinding` with the reflected number, type, the stage bit and the reflected count.
+5. Return the builder.
+
+@rules
+only the reflected bindings whose set is the one asked for | the test asks `fill.comp`'s reflection for set 1 and expects nothing; every set's bindings taken fails it (renders/mutations.out).
+the stage is `ToVulkan` of the reflection's stage | the test expects `fill.comp`'s binding visible to `COMPUTE`, and the merged binding of a vertex and a fragment shader visible to both; the stage always compute fails it (renders/mutations.out).
+a number already in the description gets the stage ORed into its stages, and nothing is added | Step 7; VUID-VkDescriptorSetLayoutCreateInfo-binding-00279. The test reflects a vertex and a fragment shader that share binding 0, and expects two bindings: binding 0 with both stages, and the fragment's own binding 1 beside it with the fragment stage alone. The shared binding added again fails it (renders/mutations.out).
+a new number is added with the type and count as reflected | an array of 3 is a binding of 3: the test gives the fragment shader's binding 1 a count of 3 and expects 3 (the count dropped fails it, renders/mutations.out). The GPU test builds the reflected set layout, runs `fill.comp` through it, and expects every word filled and no validation error.
+
+@checks The test that reflects `fill.comp` needs a GPU, and is reported as skipped without one; it watches the validation layer, as Step 14's do. The test that merges two stages needs no GPU.
+
+@hint
+`std::find_if` over `desc_.bindings` finds a binding of the reflected number, if there is one. For a new one, call
+your own `AddBinding` (Step 11), which already sets the fields in the right order. `DescriptorSetLayout.hpp` only
+declares the name `ReflectionResult`: reading its members needs `<Shaders/SpirvReflection.hpp>` in your `.cpp`.
+
+@pseudo
+stage = ToVulkan(reflection.stage)
+for each reflected binding r of reflection.bindings:
+    if r.set is not set: skip it
+    if desc_.bindings has a binding b numbered r.binding:
+        b.stages |= stage
+    else:
+        AddBinding(r.binding, r.type, stage, r.count)
+return *this
+
+@mine
+
+@seen Fourteen: the set layout reflected from `fill.comp` fills the buffer, and two stages share one binding.
+
+## Step 16 · Set layouts into the pipeline builder {quick} `GraphicsPipelineBuilder& AddDescriptorSetLayout(const Descriptors::DescriptorSetLayout& layout);   GraphicsPipelineBuilder& AddDescriptorSetLayout(VkDescriptorSetLayout layout);`
+
+@job
+In your `GraphicsPipelineBuilder.cpp` (Lesson 21), two overloads that add a set layout to the pipeline the builder will
+make: one takes FRG's `DescriptorSetLayout`, the other a raw `VkDescriptorSetLayout` made elsewhere. Lesson 21's
+`Build` already makes the pipeline layout from the list they fill, `desc_.setLayouts`.
+
+@idea
+1. **The place in the list is the set number.** The first set layout added is set 0 (Step 2), and Lesson 21's `Build`
+   ([Lesson 21](lesson:21#step-24), Step 24) makes the pipeline layout from the list in that order. So both overloads
+   append.
+2. **One place appends.** The overload for FRG's object passes its handle to the raw one, so the list is appended to in
+   one place. A set layout made elsewhere (a library's, say) is still a set layout, which is why the raw overload
+   exists.
+3. **The handle, not the object.** The builder keeps only the handle, so the caller keeps the set layout alive until
+   `Build` has made the pipeline layout from it. After that the pipeline layout does not need it: of
+   `VkPipelineLayoutCreateInfo::pSetLayouts`, "The implementation must not access these objects outside of the
+   duration of the command this structure is passed to". The sets made from it still do: Vulkan objects "passed in
+   during the creation or allocation of another object may be accessed by the implementation any time that the
+   created/allocated object is accessed unless explicitly stated otherwise", and `VkDescriptorSetAllocateInfo` states
+   no exception for its set layouts (both Vulkan-Docs 1.4.357).
+4. **A new module to name.** `GraphicsPipelineBuilder.hpp` only declares the name `DescriptorSetLayout`, in
+   `FRG::Descriptors`: your `.cpp` needs the set layout's header to call its `Handle()`, and a `using namespace` line
+   for `FRG::Descriptors` above the namespace `FRG::Pipelines`, to name it plainly.
+
+@plan
+1. In `GraphicsPipelineBuilder.cpp`, include `Descriptors/DescriptorSetLayout.hpp`, and add a using-namespace line
+   for `FRG::Descriptors` beside the file's others.
+2. `AddDescriptorSetLayout` of a raw handle: append the handle to the description's set layouts; return the builder.
+3. `AddDescriptorSetLayout` of a `DescriptorSetLayout`: return the raw overload called with its `Handle()`.
+
+@rules
+each call appends to the description's set layouts, so the order added is the set number | Lesson 21's `Build` makes the pipeline layout from the list in order (Step 2). The test adds FRG's set layout and then a raw one (a made-up number that never reaches Vulkan: the builder only stores it), and expects exactly those two handles, in that order. Put first instead of appended fails it (renders/mutations.out).
+the overload for FRG's object adds its `Handle()` | the test expects the set layout's own handle first; another handle fails it (renders/mutations.out).
+
+@checks It needs a GPU, to build FRG's set layout, and is reported as skipped without one. It is the one GPU test of the lesson that does not watch the validation layer.
+
+@hint
+`GraphicsPipelineBuilder.hpp` only declares the name `DescriptorSetLayout` (a forward declaration), so `layout.Handle()`
+does not compile until your `.cpp` includes `<Descriptors/DescriptorSetLayout.hpp>`.
+
+@pseudo
+AddDescriptorSetLayout(VkDescriptorSetLayout layout):
+    append layout to desc_.setLayouts; return *this
+AddDescriptorSetLayout(const DescriptorSetLayout& layout):
+    return AddDescriptorSetLayout(layout.Handle())
+
+@mine
+
+@seen Fifteen: the pipeline builder test.
+
+## Step 17 · How big a pool is {quick} `std::vector<VkDescriptorPoolSize> MakeDescriptorPoolSizes(const DescriptorPoolDesc& desc);   DescriptorAllocatorBuilder& SetSetsPerPool(uint32_t sets);   DescriptorAllocatorBuilder& SetDescriptorsPerSet(VkDescriptorType type, uint32_t count);   DescriptorAllocatorBuilder& AddFlags(VkDescriptorPoolCreateFlags flags);   DescriptorAllocatorBuilder& AddExtensionStruct(void* structure);`
+
+@job
+Describe the pools that Step 18's allocator will make. `MakeDescriptorPoolSizes` turns a `DescriptorPoolDesc` (sets
+per pool, and the descriptors of each type one set may take) into the `VkDescriptorPoolSize` list one pool is made
+with. The `DescriptorAllocatorBuilder` setters fill the builder's description: how many sets a pool holds, how many
+descriptors of a type a set may take, the pool's flags and extension structures. A pool of 0 sets is a bug.
+
+@idea
+1. **Described by what one set may take.** That is what a programmer knows ("a material: two uniform buffers, four
+   textures"). The pool's budget follows: each per-set count times the sets per pool, merged per type and with nothing
+   of 0, as in Step 10.
+2. **Defaults, replaced on the first call.** The description's defaults (2 uniform buffers, 2 storage buffers, 4
+   combined image samplers and 1 storage image a set) suit a typical material. A caller who names types wants exactly
+   those: kept, the defaults would make every pool larger than asked. So the first `SetDescriptorsPerSet` throws the
+   defaults away, and only the first: the builder's `replacedDefaults_` remembers that it has. A type set twice is set,
+   not added: the second call is a correction, not a second budget.
+3. **0 sets is a bug, caught here.** Vulkan requires a pool's `maxSets` to be above 0
+   (VUID-VkDescriptorPoolCreateInfo-descriptorPoolOverallocation-09227; 0 is allowed only with an NVIDIA feature,
+   `descriptorPoolOverallocation`, and a pool flag of its own), and a pool of no sets holds no descriptors either:
+   every budget would be 0. The setter reports it with `AssertionFailed` (Lesson 05, Step 18) and keeps the number it
+   had, 256 unless set. A description made without the builder is `Create`'s to refuse (Step 18).
+4. **Flags and structures as everywhere.** `AddFlags` adds to the flags already there; `AddExtensionStruct` uses
+   `AppendExtensionStruct` (Lesson 06, Step 14), and the list is kept for `vkCreateDescriptorPool`'s `pNext` (Step 18).
+
+@plan
+1. `MakeDescriptorPoolSizes`: an empty list of `VkDescriptorPoolSize`. For each per-set entry of the description: if
+   its count is 0, go on; its total is the count times the sets per pool; add the total to the list's entry of its type
+   if there is one, or append a new one. Return the list.
+2. `SetSetsPerPool`: given 0, call `AssertionFailed` with `"sets per pool > 0"` and `"a descriptor pool of 0 sets"`,
+   and return the builder unchanged. Otherwise store the number and return the builder.
+3. `SetDescriptorsPerSet`: if the defaults have not been replaced yet, clear the per-set list and remember that they
+   have. Then set the count of the list's entry of that type if there is one, or append a new entry. Return the builder.
+4. `AddFlags`: OR the flags in. `AddExtensionStruct`: `AppendExtensionStruct` with the description's list. Each
+   returns the builder.
+
+@rules
+a pool size is each per-set count times the sets per pool, one `VkDescriptorPoolSize` per type | the header ("each per-set count times setsPerPool, one entry per type"). The test asks for 10 sets per pool of 2 storage images and expects 20, and of 1 acceleration structure and expects 10. Not multiplied fails it (renders/mutations.out).
+an entry whose per-set count is 0 is left out | VUID-VkDescriptorPoolSize-descriptorCount-00302 (Step 10). The test sets samplers to 0 and expects no size for them: two sizes in all. Entries of 0 kept fail it (renders/mutations.out).
+the first `SetDescriptorsPerSet` replaces the defaults, and only the first; the sizes keep the order in which their types were first set | the header: "Replaces the default per-set counts with exactly the ones set this way, in order". The test names three types, one of them with 0, expects two sizes, and reads the storage images' size first. The defaults kept, or the list cleared by every call, fail it (renders/mutations.out).
+a type set twice is set, not added | the header: "exactly the ones set this way". The test sets storage images to 3, then to 2, and expects 20 for 10 sets; adding fails it (renders/mutations.out).
+`SetSetsPerPool(0)` calls `AssertionFailed`, and the number stays as it was | the header: "0 is a bug"; VUID 09227. The test counts one assertion, without reading its text, and expects 256 still; 0 stored after the assertion fails it (renders/mutations.out).
+`AddFlags` adds to the pool's flags; `AddExtensionStruct` appends with `AppendExtensionStruct` | the test calls `AddFlags` once and checks the pool flag `UPDATE_AFTER_BIND` arrived (two calls keeping both is checked only by reading it: replacing the flags passes, renders/mutations.out), and that your structure is the list's one entry.
+
+@checks
+
+@hint
+`MakeDescriptorPoolSizes` is Step 10's merge again, with `VkDescriptorPoolSize` (`type`, `descriptorCount`) in place
+of `PoolRequirement`. The builder's member `replacedDefaults_` is there to remember whether the defaults have been
+cleared yet. `AddExtensionStruct` uses `AppendExtensionStruct` from `Devices/FeatureChain.hpp`, as in Step 11.
+
+@pseudo
+MakeDescriptorPoolSizes(desc):
+    sizes = an empty list
+    for each entry e of desc.perSet:
+        if e.count is 0: skip it
+        total = e.count * desc.setsPerPool
+        if sizes has an entry of e.type: add total to it
+        else: append { e.type, total }
+    return sizes
+
+SetSetsPerPool(sets):
+    if sets is 0:
+        AssertionFailed("sets per pool > 0",
+                        "a descriptor pool of 0 sets")
+        return *this, changing nothing
+    desc_.setsPerPool = sets
+SetDescriptorsPerSet(type, count):
+    if not replacedDefaults_:
+        clear desc_.perSet; replacedDefaults_ = true
+    if desc_.perSet has an entry of type: its count = count
+    else: append { type, count }
+AddFlags(flags):       desc_.flags |= flags
+AddExtensionStruct(s): AppendExtensionStruct(desc_.extensionStructs, s)
+every setter returns *this
+
+@mine
+
+@seen Sixteen: the pool-size test.
+
+## Step 18 · The allocator {think} `void operator()(VkDescriptorPool handle) const noexcept;   static Core::Result<DescriptorAllocator> Create(const Devices::Device& device, const DescriptorPoolDesc& desc = {});   Core::Result<DescriptorAllocator> Build(const Devices::Device& device) const;   Core::Result<VkDescriptorSet> Allocate(const DescriptorSetLayout& layout);`
+
+@job
+`DescriptorAllocator` hands out descriptor sets, one per `Allocate`, from pools it makes itself as the sets need them:
+a new pool whenever the next set would not fit in the one it is using, by its own count of what each pool has given
+out. `Create` checks the description and makes the allocator, with no pool yet; `DescriptorAllocatorBuilder::Build` is
+`Create` with the builder's description. `Allocate` refuses a set that no pool of this description could ever hold,
+and says which type to raise. `PoolDeleter` destroys a pool.
+
+@idea
+1. **The description arrives at `Create`.** A `DescriptorPoolDesc` can be filled in without the builder, so the
+   builder's assertion (Step 17) is not the only way in: `Create` refuses 0 sets per pool itself, with a message that
+   names the real mistake. Otherwise it keeps the device's address and the description, and makes no pool: a pool is
+   made when the first set needs one, so an allocator nobody uses costs nothing. Kept as a pointer, the `Device` must
+   stay where it is while the allocator lives, as for Lesson 15's command pool.
+2. **The impossible set first.** One set of the [[layout]] needs, by type, the sum of its bindings' counts; one pool holds,
+   by type, what `MakeDescriptorPoolSizes` (Step 17) gives. A set that needs more than a whole pool holds would not fit
+   in a new pool either: refused at once, with the type and what to raise, before any pool is opened for it. Without
+   this, the allocator would open a pool and ask it for the set anyway, which this driver hands out and another may
+   refuse, and the next such set would open another.
+3. **Count, do not ask.** The driver cannot be trusted to say when a pool is full: the course's GPU went on handing out
+   sets past both budgets (Step 5), and another driver may refuse. So the allocator keeps its own count for each pool,
+   of sets and of descriptors by type, and asks a pool only for what that count says it has room for, which is the same
+   on every driver.
+4. **Only forward.** From the pool it is using, it [[moves]] on while the set does not fit; past the last pool, it makes a
+   new one, with exactly the budget it counts against. A pool passed over stays passed over until `ResetPools` (Step
+   19): looking back would cost a scan of every pool for every set, and one pool's leftover space is the price.
+5. **Count what was handed out.** After `vkAllocateDescriptorSets`, the pool has one more set and the set's descriptors
+   by type: the next `Allocate` judges the pool by these counts. The figure is `Allocate`, in order.
+
+@figure allocate
+
+@plan
+1. `PoolDeleter`: if it has both a device and a handle, destroy the pool with `vkDestroyDescriptorPool`.
+2. `Create`: if the description's sets per pool is 0, make an `InvalidArgument` error,
+   `"a descriptor pool of 0 sets: setsPerPool must be above 0"`, log it at Error under the category
+   `"DescriptorAllocator"` and return it. Otherwise return an allocator holding the device's address and the
+   description, with no pool. `DescriptorAllocatorBuilder::Build`: `Create` with the builder's description.
+3. In an unnamed namespace above `Allocate`, `DescriptorTypeName`: the eight names in the rules, by a `switch`; any
+   other type, `"descriptor type "` and its number.
+4. `Allocate`: add up, by type, the counts of the [[layout]]'s bindings (what one set needs), and the pool sizes of
+   `MakeDescriptorPoolSizes` (what one pool holds).
+5. If any type's need is above what a pool holds: make the `OutOfMemory` error of the rules, log and return it.
+6. Move the current pool on while there is one and the set does not fit in it: one more set must stay within the sets
+   per pool, and, for each type, what the pool has given out plus the set's need must stay within the pool's budget.
+7. If the current pool is past the last: make a pool with `vkCreateDescriptorPool` (the description's extension
+   structures linked as its `pNext`, its flags, the sets per pool as `maxSets`, and the pool sizes). On a negative
+   result, return a `VulkanCallFailed` error naming the call. Otherwise add the pool, with a deleter that knows the
+   device, and counts of 0 for it, and log at Debug `"Descriptor pool "`, the number of pools, `" created: "`, the sets
+   per pool, `" sets"`.
+8. Ask the current pool for one set of the [[layout]] with `vkAllocateDescriptorSets`; on a negative result, return a
+   `VulkanCallFailed` error naming the call.
+9. Count the set in its pool: one more set, and its need added by type. Return the set.
+
+@rules
+`Create` with 0 sets per pool is `InvalidArgument`, `a descriptor pool of 0 sets: setsPerPool must be above 0` | the header's `Create`: "InvalidArgument for a desc with setsPerPool 0". The test asks `Create` for 0 sets per pool and expects `InvalidArgument`; taking it fails it (renders/mutations.out).
+`Create` makes no pool | the test makes one with `Create` and expects `PoolCount()` 0.
+`DescriptorAllocatorBuilder::Build(device)` is `DescriptorAllocator::Create(device, desc_)` | the header: "Build calls DescriptorAllocator::Create". The four allocator tests of Steps 18 and 19 make their allocators this way.
+the impossible set is refused first: `OutOfMemory`, `one set of this layout needs N TYPE descriptors, and a pool holds M: raise it with DescriptorAllocatorBuilder::SetDescriptorsPerSet` | the test asks for a two-buffer set from pools of one, and expects `OutOfMemory`, "storage buffer" and "SetDescriptorsPerSet" in the message, and at most one pool. The check left out fails it (renders/mutations.out).
+TYPE is `sampler`, `combined image sampler`, `sampled image`, `storage image`, `uniform buffer`, `storage buffer`, `dynamic uniform buffer` or `dynamic storage buffer` for those eight types, and `descriptor type N`, its number, for any other | a message is read by a person, who needs the type to know what to raise; the test looks for "storage buffer", and the type named by its number fails it (renders/mutations.out). Lesson 31's check of the writes uses the same names.
+a pool fits the next set when one more set stays within the sets per pool, and, for each type the set needs, what the pool has given out plus what the set needs stays within the pool's budget | the header: the allocator "opens a new pool by its own count". The test takes 7 one-buffer sets from pools of 2 sets and 2 buffers, and expects 4 pools and 7 different sets; and 6 two-buffer sets from pools of 10 sets and 10 buffers, and expects 2 pools: descriptors not counted fails it (renders/mutations.out). Counting sets alone, those 6 sets fit one pool of 10 (worked out): measured, six two-buffer sets from one pool of 10 sets and 10 storage buffers all came back with result 0, and nothing from the validation layer, 1.4.357 (renders/make30b.out). In no test do the sets run out before the buffers, so the count of sets is checked only by reading it: sets not counted passes (renders/mutations.out).
+a set handed out is counted in its pool: one more set, and its descriptors added by type | the next `Allocate` judges the pool by these counts. Not counted, every set goes to the first pool, and the 7-set test fails (renders/mutations.out). An allocator that waits for the driver to refuse would do the same on this GPU: measured, one pool of 2 sets and 2 storage buffers handed out 7 one-buffer sets, every result 0, and the validation layer (1.4.357) said nothing (renders/make30b.out).
+a new pool is made with `maxSets` the sets per pool, Step 17's sizes, the description's flags and the chain of its extension structures | it is made with exactly the budget the allocator counts against. The course's GPU keeps to neither budget (Step 5), and no test makes a pool with flags or structures: checked only by reading it (a `maxSets` one larger passes, renders/mutations.out).
+each new pool is logged at Debug: `Descriptor pool K created: S sets`, K the number of pools there are now (1 for the first), S the sets per pool | the header's "What to log". No test reads it: checked only by reading it.
+a negative result from `vkCreateDescriptorPool` or `vkAllocateDescriptorSets` is `VulkanCallFailed`, naming the call, with its result; every failure of `Create` and `Allocate` is logged once, at Error, under `LogCategoryName{"DescriptorAllocator"}`, and returned | the header: "Failure: once". `DescriptorAllocator` declares no log category of its own (its builder does), so these name one. No test makes either call fail or reads the log: checked only by reading it.
+the deleter calls `vkDestroyDescriptorPool` only when it has both a device and a handle | the call needs a valid device (VUID-vkDestroyDescriptorPool-device-parameter). "When a pool is destroyed, all descriptor sets allocated from the pool are implicitly freed and become invalid." No test destroys through a deleter without a device: checked only by reading it.
+
+@checks All three need a GPU, and are reported as skipped without one. Each watches the validation layer, where it is installed, and fails on any validation error it reports; but a pool asked for more than its budget is not one (Step 5), so the tests count the pools instead.
+
+@hint
+A `std::map<VkDescriptorType, uint32_t>` adds up by type: `need[b.type] += b.count`. Do not make `budget` `const`:
+`operator[]` inserts what it does not find, so it does not compile on a `const` map, and it is what gives 0 for a type
+the pool has none of. `DescriptorTypeName` fits in an unnamed namespace, above `Allocate`: Lesson 31 uses it too.
+`LogCategory()` is not in scope in `DescriptorAllocator`'s members; `Log.hpp` says it: "code with none in scope
+writes LogCategoryName{"Name"} itself". `pools_.emplace_back(pool, PoolDeleter{...})` adds a pool to the list.
+
+@pseudo
+DescriptorTypeName(type):              (in an unnamed namespace)
+    the eight names in the rules; any other: "descriptor type " + type
+PoolDeleter(handle):
+    if handle and owner: vkDestroyDescriptorPool(owner, handle)
+
+Create(device, desc):
+    if desc.setsPerPool is 0:
+        log and return Error(InvalidArgument, "a descriptor pool of 0
+            sets: setsPerPool must be above 0")
+    return an allocator with device_ = &device, desc_ = desc, no pool
+Build(device) = DescriptorAllocator::Create(device, desc_)
+
+Allocate(layout):              (every failure: logged once, returned;
+                                r is a call's result, a failure if < 0)
+    need   = by type, the sum of the counts of layout.Bindings()
+    budget = by type, from MakeDescriptorPoolSizes(desc_)
+    for each type in need, if need[type] > budget[type]:
+        return Error(OutOfMemory, "one set of this layout needs "
+            + N + " " + DescriptorTypeName(type) + " descriptors, and
+            a pool holds " + M + ": raise it with
+            DescriptorAllocatorBuilder::SetDescriptorsPerSet")
+    fits(pool) = setsInPool_[pool] + 1 <= desc_.setsPerPool, and, for
+        each type in need: used in that pool + need <= budget
+    while currentPool_ < the number of pools, and not fits(it):
+        currentPool_ += 1
+    if currentPool_ == the number of pools:
+        vkCreateDescriptorPool({ pNext = the chain, desc_.flags,
+            maxSets = desc_.setsPerPool, the pool sizes })
+        on failure: Error(VulkanCallFailed, "vkCreateDescriptorPool", r)
+        append the pool to pools_, with PoolDeleter{ device handle };
+        append 0 to setsInPool_ and an empty map to usedInPool_
+        log Debug "Descriptor pool " + K + " created: " + S + " sets"
+    vkAllocateDescriptorSets(one set of layout.Handle(),
+                             from pools_[currentPool_])
+    on failure: Error(VulkanCallFailed, "vkAllocateDescriptorSets", r)
+    setsInPool_[currentPool_] += 1
+    add need, type by type, to usedInPool_[currentPool_]
+    return the set
+
+@mine
+
+@seen Nineteen: more sets than one pool holds, a pool full of descriptors before it is full of sets, and the set no
+pool could hold, refused.
+
+## Step 19 · Every set back at once {quick} `void ResetPools();`
+
+@job
+Give back every set the allocator has handed out, at once (Step 5), so that the next frame's sets come from the same
+pools: every pool reset, and the allocator's own counts back to empty with them. It returns nothing. The caller calls
+it only when the GPU has finished with every one of those sets.
+
+@idea
+1. **Every pool.** The sets of a frame may be spread over several pools, and `vkResetDescriptorPool` gives back every set
+   of the one pool it is given (Step 5): so each pool is reset, with flags 0, the only value Vulkan allows.
+2. **Two pictures of the pools, reset together.** The allocator has Vulkan's pools and its own counts. Reset the pools
+   and not the counts, and the allocator believes every pool full and opens new ones; so every count of sets and of
+   descriptors goes back to 0, and allocation starts again from the first pool, which is empty now.
+3. **The pools are kept.** The next frame's sets come from them, with no pool made again.
+4. **The moment is the caller's.** Every set must be finished with on the GPU before its pool is reset
+   (VUID-vkResetDescriptorPool-descriptorPool-00313). The allocator cannot know when that is; the caller does, after
+   waiting on the fence of the last submission that used them.
+
+@plan
+1. `ResetPools`: for each pool, call `vkResetDescriptorPool` with the device, the pool and flags `0u`.
+2. Set every pool's count of sets to 0, and clear every pool's counts of descriptors.
+3. Set the current pool back to the first, `0u`.
+
+@rules
+every pool is reset, with `vkResetDescriptorPool` and flags 0 | the specification: a reset gives back the sets of that pool (Step 5), and its flags must be 0 (VUID-vkResetDescriptorPool-flags-zerobitmask). The course's GPU hands out sets past a pool's budget (Step 5), so a pool left unreset goes on giving sets here, with no validation error: past a pool's budget the layer (1.4.357) reports nothing (renders/make30b.out, the seven one-buffer sets from one pool of 2), and only the first pool reset passes (renders/mutations.out). Every pool reset is checked only by reading it.
+every pool's counts go back to 0, of sets and of descriptors | the header: the allocator's counts are its picture of the pools. The test runs three rounds of 5 sets from pools of 2 with a reset between, and expects 3 pools; with the counts left as they were, there would be 8 (worked out, not run: the second round finds one free place in the third pool and opens two more pools, the third round opens three). The counts left fail it (renders/mutations.out).
+allocation starts again from the first pool | that pool is empty now. The same test, with the current pool left where it was, opens more pools than 3 and fails (renders/mutations.out).
+the pools are kept, not destroyed | the next frame's sets come from them: the test expects 3 pools after the third reset, then takes one more set, writes it, and has `fill.comp` fill a buffer through it. The pools destroyed fail it (renders/mutations.out).
+
+@checks It needs a GPU, and is reported as skipped without one. It watches the validation layer too.
+
+@hint
+`vkResetDescriptorPool` takes each pool's handle (`pool.Get()`). `std::fill` puts 0 in every entry of `setsInPool_`;
+each map of `usedInPool_` has `clear()`.
+
+@pseudo
+for each pool of pools_:
+    vkResetDescriptorPool(device_'s handle, the pool, 0)
+every entry of setsInPool_ = 0
+every map of usedInPool_ cleared
+currentPool_ = 0
+
+@mine
+
+@seen All 20: the pools reset, reused, and the set from the first of them used by `fill.comp`.
+
+# Run the tests
+
+## Step 20 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 30)
+TestEngine.bat 30
+REM this lesson and every one before it
+TestEngine.bat 30 upto
+```
+
+@tests
+One binding needs one descriptor per set | count times sets
+An array binding multiplies by its length | the binding's own count
+Bindings of the same type are merged into one requirement | one entry per type
+Different types stay separate | per type
+Zero sets needs nothing | no zero entries
+No bindings needs nothing | empty in, empty out
+A large bindless array is sized correctly | 16,384 times 2
+A set layout builder declares bindings, their flags and samplers, and the set layout's flags | the setters, `Last`
+The set layout's create-info carries every binding, and binding flags only when there are some | the assembly
+A set layout's rules are checked before Vulkan sees it | one message per rule, with its VUID where there is one
+A set layout is made that a shader can really use | `Build`, judged by `fill.comp`
+Build refuses a set layout that breaks a rule, before Vulkan sees it | the rules first
+A set layout reflected from the shader is the one the shader needs | `AddFromReflection`
+A binding two stages declare becomes one binding with both stages | the stages ORed, the count kept
+A pipeline builder takes the engine's set layout and a raw one | in set order
+Pools are sized per set, times the sets in each pool | the pool sizes, the setters
+The allocator hands out more sets than one pool holds | sets counted; 0 sets per pool refused
+A pool is full when its descriptors run out, not only its sets | descriptors counted
+A set no pool could hold is refused, naming the type | refused first
+ResetPools gives every set back at once | the pools and the counts
+
+**Done when** all 20 pass, and `TestEngine.bat 30 upto` passes too. Eight need a GPU; on a machine without one they
+are skipped, and say so. Every GPU test but one also watches the validation layer, where it is installed, and fails
+on any validation error it reports.
+
+`renders/mutations.py` makes 49 small changes to the reference implementation's code for this lesson, each aimed at a
+rule of Steps 10 to 19 (a binding's array length not counted, a variable count judged by the binding added last, a
+pool's own count of descriptors left out, among them), and runs these tests on each; `renders/mutations.out` says which
+test caught it. 39 were caught. The 10 that pass are the changes the rules and stations name as "checked only by
+reading it": in Steps 11 and 17 `AddFlags` replacing the flags; in Step 12 the assembly not cleared, `data()` taken
+even when empty, and the set layout's flags left out; in Step 13 a binding named by its place; in Step 14 the name not set;
+in Step 18 the sets not counted, and a `maxSets` one larger; in Step 19 only the first pool reset.
+
+@box At work
+Descriptor pools are where "works on my GPU" hides: on a driver that hands out past a pool's budget, as the course's
+does, a renderer can run for months with pools far too small, until it meets a driver that refuses. The habits this
+lesson builds: count what you hand out instead of trusting the driver to stop you; check the rules you can check
+without a GPU in a function a test can call; and make the set layout from the shader, so a renumbered binding is read
+from the compiled shader and not remembered by hand. Worth adding in a real renderer: a log of how full each pool got,
+so its size is set from what was used, not guessed.
+@end
+
+# Going deeper
+
+@details Which set number for what
+A pipeline layout is a list of set layouts, and the specification advises ordering them by how often they change:
+"Place the least frequently changing descriptor sets near the start of the pipeline layout, and place the descriptor
+sets representing the most frequently changing resources near the end". The common choice: set 0 for the frame (the
+camera, the lights), set 1 for the material, set 2 for the object. The reason is pipeline layout compatibility: two
+pipeline layouts are "compatible for set N" if they were created with "identically defined" descriptor set layouts
+for sets zero through N, "and if they were created with identical push constant ranges" (Vulkan-Docs 1.4.357,
+"Pipeline Layout Compatibility", which adds one more condition for graphics pipeline libraries). Then the sets bound
+for 0 to N stay bound when the pipeline changes. A renderer that switches material binds set 1 and set 2 again,
+and keeps set 0. With 4 sets the minimum (Step 6), three of them used this way leave one spare.
+@end
+
+@details Freeing one set at a time
+A pool made with `VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT` allows `vkFreeDescriptorSets`, one set at a
+time. The cost is fragmentation: the specification guarantees that fragmentation "must not cause an allocation
+failure" only while no set has been freed since the pool was made or reset, or while every set allocated since then,
+and the one asked for, has the same number of descriptors of each type. A pool that frees sets of different shapes
+can refuse a set it has room for, scattered. FRG resets whole pools instead, which keeps that guarantee. Sets
+that live long (a material's, made once at load) are best kept in an allocator of their own that is never reset.
+@end
+
+# Where this shows up next
+
+- [Lesson 31](lesson:31) writes buffers, images and samplers into a set, and checks the writes against the set
+  layout's bindings, which `Build` kept for it.
+- [Lesson 32](lesson:32) is push descriptors, dynamic offsets and descriptor copies: sets with no pool at all, and one
+  set reused at different offsets.
+- [Lesson 41](lesson:41) hands out the slots of a bindless table, and [Lesson 42](lesson:42) is the table itself: the
+  binding flags of Step 8, a binding given its capacity by hand, and, in its Step 9, the variable-count `Allocate`.
+- [Lesson 55](lesson:55) finishes FRG's compute pipelines, with their own `AddDescriptorSetLayout`.

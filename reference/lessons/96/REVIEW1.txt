@@ -1,0 +1,65 @@
+REVIEW1 of Lesson 96 "Deferred texturing" (independent reviewer, 7 November 2026)
+SUMMARY: the counts on the page agree with make.out, shots.out and variants.out, and the claim that the horizontal
+rate is never the larger holds for all 9778 floor pixels (recomputed here). But the answer's main.cpp has a depth
+image and depth test that the write list never mentions and the floor does not need; the mip chain's barriers are
+glossed over in a way a learner cannot follow with the engine's TransitionImage; "the smallest level" is ambiguous;
+"the same seams ... the same blocks" for dFdx is contradicted by shots.out; and the README cites a "Lesson 91 format".
+
+What I ran
+- Read lesson.md, the built page, apps/lesson96 (README.md, expected.spec, vis.vert, vis.frag, tiles.bin decoded:
+  64 vertices, 16 flat tiles at y 0, z 0.9 to 3.7, edge to edge), answer vs reference_apps/lesson96 (identical),
+  reference_apps/lesson95/main.cpp diffed against lesson96's, sim/, make.out, shots.out, variants.out (6 runs).
+- Engine headers: TransitionImage (Image.hpp line 254: one barrier for the whole image), SetFullMipChain, SetLodRange,
+  SetAddressMode, FindSupportedDepthFormat, SetDepthTest all exist.
+- python: ray-cast every pixel of the 256 x 192 frame through README's Project to the floor: 9778 floor pixels (as
+  make.out), and in none of them is the horizontal rate (texels a pixel) larger than the vertical.
+- Lesson 96's reference app without its depth test, through RunApps on a scratch course with the reference engine
+  (/tmp/work-0/revapps/v96.out): 6 of 6, all five stages passed.
+- Rendered the three figures (/tmp/work-0/rev96/fig*.png); the block figure's numbers checked (0.02 x 64 = 1.28
+  texels; 0.98 x 64 = 62.7, log2 5.97).
+- Fixits 95a (warm-up, reported under 95) and 96a (own): page.md against broken.txt, fixed/ diffed, hint 2's "64
+  times" checked (horizon rates 8 and 512 texels: ratio 64).
+
+Findings
+
+1. E  Step 7's write list (lesson.md 116-127) against answer/main.cpp: the answer makes a depth image
+   (FindSupportedDepthFormat, SetAspect depth, DEPTH_STENCIL_ATTACHMENT), transitions it, attaches it to the first
+   pass and builds the visibility pipeline with SetDepthTest/SetDepthWrite/SetDepthFormat; none of it is in "What you
+   write" or "Why". The floor does not need it: its tiles do not overlap (tiles.bin), and the reference app without the
+   depth test passes all five stages. Lesson 95's own why says "no depth test | the floor's triangles never overlap".
+   Fix: take the depth out of the answer and the reference app (rerun sim, variants and shots), or write it in with a
+   reason; the first is what the measurements support.
+
+2. G  Step 7 item 6: "every level to TRANSFER_DST_OPTIMAL; ... for each level after it, the one before to
+   TRANSFER_SRC_OPTIMAL ...; then all levels to SHADER_READ_ONLY_OPTIMAL". The engine's TransitionImage moves every
+   level at once (Image.hpp line 254), so per-level barriers need a helper the answer writes itself (LevelBarrier), and
+   the last transition is two barriers: levels 0 to n-2 from TRANSFER_SRC_OPTIMAL, the last level from
+   TRANSFER_DST_OPTIMAL. A learner following the list cannot know either. Fix: name the helper (its arguments: first
+   level, count, layouts, accesses, stages) and the two final barriers, with a why row each.
+
+3. E  lesson.md line 40: "the rate says a whole tile in one pixel, and the sampler takes the smallest level." Level 0 is
+   the largest image and the smallest number; the sampler takes the coarsest, level 6, the 1 by 1 average (the olive of
+   Step 3). Fix: "the coarsest level, 6, the 1 by 1 average".
+
+4. E  lesson.md lines 61-62: dFdx and dFdy into textureGrad "were the same seams, 788 pixels: the same blocks, the same
+   guess." make.out: 788 against texture()'s 780; and shots.out lines 4-6 against 16-18: texture() made the floor's
+   left edge (17, 143) and the edge running the other way (174, 129) olive, dFdx left both right. Not the same.
+   Fix: "nearly the same, 788 pixels, all in blocks of more than one tile; at the app's checked pixels one of three
+   seams where texture() made all three".
+
+5. E  apps/lesson96/README.md: "tiles.bin (Lesson 91's format: ...)", and reference_apps/lesson96/main.cpp line 49.
+   Lesson 91 defines no file format. Fix: describe it.
+
+6. S  lesson.md lines 57-59: "Level 0 forced had no seams" while its terminal line 14 says 870 of its wrong pixels are
+   in blocks of more than one tile. The page should say these are wrong for the level, as the rest of the far floor,
+   not seams. Fix: one clause.
+
+7. S  lesson.md line 90 / README: "on this floor it is never the larger" is true (recomputed above), but the page gives
+   only the 0-pixel measurement as its evidence. Fix: say it was computed for every floor pixel (renders/), or soften.
+
+8. S  expected.spec check "A second tile edge is sharp too" is the one that fails for level 0 forced and for the
+   vertical rate left out, neither a seam; its title points such a learner at edges. Its why says so; the page's Step 4
+   table could too ("fails the edge check for the level, not a seam").
+
+Fixit 96a (this lesson's own): page.md agrees with broken.txt (four levels too fine, 0 for 1 ... 3 for 6) and
+fixed/Level.hpp; hint 1 cites Step 2, which says the level follows the larger rate. No finding.

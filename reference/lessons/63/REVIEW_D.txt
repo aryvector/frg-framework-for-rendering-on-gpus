@@ -1,0 +1,176 @@
+REVIEW_D of Lesson 63 "Ballot, shuffle, clustered" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. A learner who has done Lessons 56 to 62 can write main.cpp and shader.comp from the jobs,
+ideas, figures and rules alone, and pass all five stages: every exact thing a check reads is a rule (the size, the
+format, local_size_x 64, set 0 binding 0, the value formula, the place, the column, the grey, place + 1, clusters of 4,
+XOR 1, the three extensions, the five opcodes stage 3 looks for). Every rule I checked is true of the answer,
+expected.spec, RunApps.sh, the headers and the registry. Nothing is dictated outside the held parts, the old facts are
+kept, the page has no "frg/ forms, and it is clean at 390 px.
+
+The three mistakes marked "checked only by reading it" are where the page is not yet right:
+- no clear: the page says no pixel or value change could show it. That is false: a clear to a colour the shader never
+  writes catches it, measured (finding 1).
+- the barrier inside the if: the page calls it undefined behaviour that "this GPU runs right", and gives as the reason
+  that the compaction is right with no barrier at all. It never says what it may do on the learner's GPU (hang, or not
+  wait). I measured the real reason here: this GPU's barrier still makes every subgroup wait when one invocation of
+  each reaches it (finding 2).
+- the place from the local index: correctly stated, and it holds at subgroups of 4 too (finding 4).
+The correct app is portable: I ran the reference app with llvmpipe set to subgroups of 4, and it passes all five
+stages (finding 4). Three smaller faults: a wrong-sense term link in the check list (finding 3), the Windows sentence
+(finding 5), and a few wording points.
+Verdict: findings 1 to 3 and 5 should be settled before the lesson counts as done. Finding 1 needs the maintainer's
+yes, because it changes the app, the README and expected.spec, and Lesson 64 inherits the app.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/63 /home/you/gpud-course --out /tmp/work-0/rvD/63.html
+    wrote /tmp/work-0/rvD/63.html
+  It equals the course's lessons/63-ballot-shuffle-clustered.html except for the navigation links (diff, 7 lines).
+  '"frg/' and 'frg/include/frg' in the built page: 0. check_api_names.py: "mentions flagged: 0".
+  term_links.py on the course's page: one wrong sense (finding 3).
+- Playwright, every held part pressed and held, /tmp/work-0/rvD/r636468/bin/probe.js:
+    390 px:  {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures, /tmp/work-0/rvD/r636468/shots/63-390-fig00..03.png and 63-1280-fig00..03.png. The compaction figure
+  (fig03, 600 wide) reads well at 390 px; the three 760-wide figures scroll in their own box (accepted, item H).
+- My own scratch course, /tmp/work-0/rvD/r636468/course, built as run_reference_apps.sh builds it (the reference
+  engine, reference_apps/common). Every run: FRG_NO_RECORD=1, nice -n 10, one RunApps at a time, through
+  /tmp/work-0/rvD/r636468/bin/run.sh. All lines are in /tmp/work-0/rvD/r636468/experiments.out; sources in
+  /tmp/work-0/rvD/r636468/v/, specs in specs/.
+    == the reference app (subgroups of 8)                 11 of 11 passing. All five stages passed for lesson 63.
+    == reference app 63, LP_NATIVE_VECTOR_WIDTH=128       11 of 11 passing. All five stages passed for lesson 63.
+       (llvmpipe with 128-bit vectors: subgroups of 4, 16 of them in a group of 64; checked with a probe shader that
+       writes gl_SubgroupID, gl_SubgroupInvocationID, gl_SubgroupSize and gl_NumSubgroups: 0/0/4 0/1/4 0/3/4 1/0/4 ...
+       and 16 subgroups)
+    == 63 barrier inside the if, width 128                11 of 11 passing.
+    == 63 local index, width 128                          11 of 11 passing. (the probe: local index = computed place
+                                                          at every column, at 4 and at 8)
+    == 63 red clear (clear colour 1, 0, 0, 1), spec (21, 0) rgb 255 0 0     11 of 11 passing.
+    == 63 red clear spec, no clear                        FAILED   Nothing is written past the kept values
+                                                                   pixel (21, 0) is rgb(0, 0, 0), expected rgb(255, 0, 0) within 0
+                                                          10 of 11 passing.
+    == 63 probe, reference shader, width 256              15 of 15 passing.
+    == 63 probe, no barrier, width 256                    FAILED probe total group 0: pixel (63, 0) is rgb(2, 2, 2), expected rgb(21, 21, 21)
+                                                          FAILED group 1: (127, 0) 22 for 21; group 2: (191, 0) 21 for 22
+                                                          12 of 15 passing.
+    == 63 probe, barrier inside the if, width 256         15 of 15 passing.
+    == 63 probe, no barrier, width 128                    FAILED probe total group 0: pixel (63, 0) is rgb(1, 1, 1); 14 of 15
+    == 63 probe, barrier inside the if, width 128         15 of 15 passing.
+  The probe (v/63p_*): the reference shader plus one line, place 0 of each group writes the group's total kept, the sum
+  of kept[0 .. gl_NumSubgroups - 1], at its column 63 of row 0 (a column no kept value reaches); its spec is
+  expected.spec with four pixels (63, 127, 191 and 255 of row 0: 21, 21, 22, 21) and without the OpControlBarrier
+  check, so that the no-barrier variant reaches stage 5. Subgroup 0 reads counts the later subgroups write, which is
+  what makes a missing barrier show (as in Lesson 62, Step 5).
+  LP_NATIVE_VECTOR_WIDTH=512 (subgroups of 16) is not usable for these lessons: in the probe, a shader with subgroup
+  operations, invocations 8 to 15 of every subgroup of 16 wrote nothing, so even the reference app fails there (9 of
+  11). Lesson 68's shader, which has no subgroup operation, passes at 512. A fault of this llvmpipe, not a result about
+  other GPUs; I report it only so that nobody uses it.
+- Measurements re-read: make.out lines 1-18 against Steps 1 to 5; variants.out lines 211-267 against the Step 6 rows and
+  the rules that cite them (211-220 no clear, 221-230 the barrier in the if, 231-240 the local index, 241-267 groups of
+  32: all as cited). sim/summary.json and step-0/8/9/10.txt against every @checks and @seen note (Step 9: stage 3,
+  2 of 5; Step 10: 11 of 11).
+- The registry: VUID-vkQueueSubmit2-commandBuffer-03878, VUID-vkCmdClearColorImage-image-00002 and
+  VUID-VkComputePipelineCreateInfo-layout-07988 exist and say what the page says.
+- Cross-references looked up: Lesson 57, Step 3 (the barrier rule, the SPIR-V words); Lesson 62, Steps 2, 3, 5, 6;
+  Lesson 56, Steps 3, 8, 9 ("A layout of UNDEFINED promises nothing about the contents"), 10; Lesson 58, Step 8;
+  Lesson 17, Step 14 (ReflectSpirv); Lesson 55, Step 6 (finding 6); Lesson 05, Step 7.
+- The answer without its markers equals /tmp/bundle/reference_apps/lesson63 (as the notes say); the course's
+  apps/lesson63 holds README.md and expected.spec only.
+- The reference app's main.cpp is dated 11 November 11:47; the copy delivered on 8 November
+  (/tmp/work-0/final/maintainer-references/reference_apps/lesson63/main.cpp) differs in its 13 include lines
+  ("frg/Arguments.hpp" then, <Core/Arguments.hpp> now). Finding 5.
+
+Findings
+
+1. [E] "No clear" can be seen, and the page says it cannot. Where: Step 6, the paragraph under the table ("No other pixel
+   or value would show them here either: the memory held 0"); Step 8, the rule "the clear to 0 ... Checked only by
+   reading it"; the README's "What the checks cannot see"; D_NOTES ("No pixel or value change could show it on this
+   GPU").
+   Why it passes today: the cleared colour, 0, is the same as what this GPU's new image held. The reason is right, but
+   it is the clear's colour, not the memory, that makes it invisible.
+   Measured (above): with the clear colour changed to (1, 0, 0, 1), red, and the check at (21, 0) changed to rgb 255 0 0,
+   the reference passes 11 of 11, and the app without its clear fails that check, (21, 0) rgb(0, 0, 0): 10 of 11. No
+   other check changes, because every other checked pixel is written by the shader, and a grey is never red.
+   Fix (needs the maintainer's yes): clear to a colour no invocation writes (red, or white, since no grey here passes 64
+   of 255); change the (21, 0) check and its why ("stays as the app cleared it: red"); the Step 8 rule (the clear
+   colour, and the measured failure in place of "checked only by reading it"); the idea ("a known red"); the Step 6 row
+   and paragraph; Step 10's rule "the place plus 1, because 0 is the cleared black" (keep + 1 so that 0 means none, as
+   Step 2 says, but the reason changes); the @seen of Step 10 ("then black to column 63"); the README. Re-run
+   variants.py and appsim. Lesson 64 copies this app ("Copy your apps/lesson63/main.cpp"): its Step 7 rule "the clear,
+   as Lesson 63 has it" stays true and harmless (every pixel is written there), but its pseudocode and @mine change
+   with the colour; Lessons 58 and 62 have the same clear, and the maintainer may want the same check there.
+
+2. [E] The barrier inside the if: the page names the undefined behaviour, but not what it may do on the learner's GPU,
+   and the reason it gives is not the measured one. Where: Step 6 table row ("undefined behaviour that this GPU runs
+   right") and paragraph; Step 10's rule "one barrier() after that if"; Step 10's hint ("compiles and passes every
+   check here"); the README ("undefined behaviour, which this GPU runs right").
+   a) What it may do elsewhere is missing. Lesson 57, Step 3 quoted the rule: with Workgroup execution scope,
+      "behavior is undefined unless all invocations within Execution execute the same dynamic instance". Undefined
+      means a GPU may do anything there. Nothing on the page tells the learner that on their AMD GPU, or another, such
+      a barrier may hang the group (and the driver then loses the device), or let invocations past it before the counts
+      are written, so that a subgroup reads a count not yet written. None of that could be tried here, and the page
+      should say that too (maintainer rule 7; the brief's item O: "named as such on the page, never just 'passes'").
+   b) The stated reason, "the compaction came out right with no barrier at all", is true but not the whole story. I
+      measured it with a probe that does need the barrier (above): subgroup 0 reads the counts of the subgroups after
+      it. With no barrier the probe fails (group 0's total 2 for 21 at subgroups of 8, 1 for 21 at subgroups of 4).
+      With the barrier inside the if it passes 15 of 15, at both sizes. So on this GPU the barrier still makes every
+      subgroup wait when one invocation of each reaches it. That is why no scene or data change can show this mistake
+      here: the measured sentence the page needs (pilot item D(a)).
+   Fix: in Step 10's rule, the Step 6 paragraph and the README, say: "Undefined behaviour: Vulkan promises nothing.
+   On this GPU the barrier still made every subgroup wait (measured with a group total that needs it). On another GPU
+   it may hang the group, or let a subgroup read a count not yet written; that could not be tried here." Add the probe
+   as a variant to renders/variants.py (the shader line and the four pixels are in /tmp/work-0/rvD/r636468/bin/mkvar.py
+   and specs/63probe.spec) so the page can cite its lines. Replace "runs right" with "still waits at it here". Lesson
+   62's Step 6 row says the same "happens to run right" (not this lesson's; for the maintainer).
+
+3. [E] A term link in the wrong sense. Where: Step 10, "What RunApps checks": the check title "Each subgroup's count is
+   shared with a barrier" links "barrier" to the glossary's barrier, "A command between two others that makes the
+   second wait for the first ... for an image, the layout it moves from and to" (Lesson 26), a pipeline barrier, not
+   GLSL's barrier(). The writer wrapped every [[barrier]] in the prose for this reason; the check title comes from
+   expected.spec through lesson.py, so the first unwrapped mention in Step 10 is that title. term_links.py lists it:
+     step-10   barrier   [barrier]  ...r's value comes from a shuffle Each subgroup's count is shared with a barrier ...
+   The brief's route (list the check in an @tests block with [[barrier]]) does not work in an app lesson as lesson.py
+   stands: I added an @tests block to a copy of Lesson 68 and lesson.py refused it, "@tests names "Row 0 holds A as the
+   first dispatch wrote it", which the finished lesson does not pass" (summary.json's "ok" is empty for an app
+   lesson, so every spec title fails that test).
+   Fix (maintainer): let lesson.py take an app lesson's @tests (or a "@plain" list) for plain_names only, from the spec's
+   titles; or change the spec title's wording. Same fault in Lessons 64 and 68.
+
+4. [G] The page and the notes say no other subgroup size could be tried here. One can. Where: Step 11 ("Which subgroup
+   width the Windows runs used was not printed"), the README's last paragraph ("Clusters of 4 and pairs fit in any
+   subgroup of 4 or more"), D_NOTES ("Could not verify here: another GPU (subgroup sizes other than 8...)").
+   Measured: with LP_NATIVE_VECTOR_WIDTH=128 llvmpipe has subgroups of 4 (16 in a group of 64, probed), and the
+   reference app passes all five stages, 11 of 11; the barrier inside the if and the local index pass there too. So
+   the correct app is right on a second subgroup size, and the README's "4 or more" is measured at its smallest case.
+   Not tried: 16, 32 or 64 (512-bit llvmpipe is broken, above), so the learner's AMD sizes stay unverified.
+   Fix: say on the page (Step 11 or Step 6) that the reference app also passed with subgroups of 4, the maintainer's
+   run with llvmpipe's 128-bit vectors, and that 16 to 64 could not be tried; add the run to renders/.
+
+5. [G] The Windows sentence. Where: Step 11, "the reference app passed all five stages on both (Linux 11 November,
+   Windows 10 November)"; D_NOTES says "the app files are unchanged since the Windows run of 10 November". They are
+   not: reference_apps/lesson63/main.cpp is dated 11 November 11:47, and its 13 include lines changed from
+   "frg/Arguments.hpp" to <Core/Arguments.hpp> with the module layout (UPDATE-PLAN 9.A: "Windows scripts converted, not
+   yet run on Windows"). The Windows run predates that change.
+   Fix: "... and on Windows on 10 November, before the engine's headers moved into module folders; that change has not
+   been run on Windows yet." (brief item I, maintainer rule 7). Lessons 64 and 68 have the same sentence.
+
+6. [S] Step 8, the group-size rule: "`ValidateDispatch` against the device's limits, before anything is recorded
+   (Lesson 55, Step 6)". Lesson 55's Step 6 is "Measured: passing a limit"; ValidateDispatch is written in Step 11
+   ("Checking a dispatch"), which Lesson 57 cites. Fix: "Lesson 55, Step 11".
+
+7. [S] Step 9's @checks note: "this step's two, the clusters' and the shuffle's, are listed at Step 10; they hold
+   already". Rows 1 and 2 also have six pixel checks, which are this step's too and are not run until Step 10 (stage 5).
+   "two" reads as if the step had only two checks. Fix: "this step's checks are listed at Step 10: the two of stage 3,
+   the cluster's and the shuffle's, pass already (What you see now); the six of rows 1 and 2 are run once stage 3
+   passes, after Step 10."
+
+8. [S] D_NOTES, appsim results: "step 9: stopped at stage 3, 2 of 5 image checks". They are the shader's method checks
+   (sim/step-9.txt: "2 of 5 passing" at stage 3). Notes only.
+
+Checked and found right (no change): the Step 8 rules against the answer (names, 256 x 3, the format and three usages,
+the clear's transitions, the group size from ReflectSpirv, DispatchFor 256 x 1 x 1, the set, the pipeline layout, the
+folder from argv[0], the copy, the host-read barrier and Invalidate); Steps 9 and 10's rules, line by line, against
+shader.comp and expected.spec (the values in each check's why recomputed: group 0 keeps 21 at places 2, 5 ... 62; group 2
+keeps 22 ending at place 63, column 149; clusters 7 and 8; pairs 2, 1 and 3); the pseudocode's order and strings against
+the answer; "the bit count gathers nothing from the other invocations" (it counts the bits of a mask the invocation
+holds); the README against the page, rule by rule (item J); the old page's facts (every old @why row is a rule's reason).

@@ -1,0 +1,88 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64b · Wave-level algorithms: a wave sort of bars
+
+  FAILED   The sorted bars never step down
+           channel never turns back, but changes by only 0 levels from x = 1
+           to x = 511, expected at least 200
+
+           Why this matters
+             Row 485 is the bottom row of band 8, where every bar is drawn: its
+             red is the key, so along the row it must never fall, and it must
+             rise from the smallest key (1) to the largest (253). Too few
+             passes, the passes in the wrong order, or a key moved before
+             another was read, and somewhere it falls.
+
+           Hint
+             Eight passes, b from 0 to 7, the lowest bit first, with both
+             barriers in each.
+
+  FAILED   The sorted bars are the bars given: place 128 holds the key 130
+           pixel (256, 485) is rgb(0, 0, 0), expected rgb(130, 250, 125)
+           within 0
+
+           Why this matters
+             The keys only move: the sorted band has each key exactly as often
+             as the given one. Place 128 of the CPU's sort holds 130, coloured
+             (130, 250, 125). A pass that writes one key over another (the
+             subgroups' counts written at the wrong entry, or a barrier left
+             out) loses that key, and the keys after it shift.
+
+           Hint
+             Where a zero goes: its exclusive count in the subgroup, plus the
+             counts of every subgroup before it, read after the barrier.
+
+  FAILED   Equal keys keep the order they had: the first 171
+           pixel (340, 486) is rgb(0, 0, 0), expected rgb(95, 95, 95) within
+           0
+
+           Why this matters
+             Five bars have the key 171; sorted, they are at places 170 to 174,
+             and stability keeps them in the order they had: they came from
+             places 95, 175, 222, 227 and 229. Row 486 shows where each bar
+             came from as a grey: place 170 is 95.
+
+           Hint
+             Each pass is a stable split: among the zeros, and among the ones,
+             a key's order is its count of the keys before it.
+
+  FAILED   Equal keys keep the order they had: the last 171
+           pixel (348, 486) is rgb(0, 0, 0), expected rgb(229, 229, 229)
+           within 0
+
+           Why this matters
+             The last of the five 171s, at place 174, came from place 229. A
+             split that is not stable can keep every key right and still put
+             the 171s in another order: only the places show it.
+
+           Hint
+             The ones' place counts up: allZeros plus the ones before it, never
+             allZeros plus the ones after it.
+
+  FAILED   The GPU's sort is the CPU's stable sort
+           pixel (5, 5) is rgb(76, 86, 106), expected rgb(46, 158, 91) within
+           0
+
+           Why this matters
+             The frame round the picture is the verdict of frame 1's check:
+             green when every key and every place it came from, read back from
+             the sorted buffer, equals the CPU's std::stable_sort of the same
+             keys; red when any differs; grey before any check. Integers: they
+             must be equal, exactly.
+
+           Hint
+             Frame 1 reads what frame 0 wrote, after its fence: Invalidate the
+             buffer, then compare all 256 keys and all 256 places with the
+             reference made in Setup.
+
+
+  1 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

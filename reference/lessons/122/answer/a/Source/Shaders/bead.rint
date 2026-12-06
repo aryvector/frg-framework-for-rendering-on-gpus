@@ -1,0 +1,30 @@
+//@@ step 10
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+struct Bead
+{
+    vec4 centreRadius;   // in the helix's own space
+    vec4 colour;
+};
+layout(set = 0, binding = 2, std430) readonly buffer Beads { Bead beads[]; };
+
+hitAttributeEXT vec3 normal;   // the normal at the point reported, in the helix's own space, length 1
+
+// Run for each box a ray enters: does the ray meet the bead inside, and where first?
+void main()
+{
+    const vec4  bead = beads[gl_PrimitiveID].centreRadius;
+    const vec3  o    = gl_ObjectRayOriginEXT - bead.xyz;   // the ray from the bead's centre
+    const vec3  d    = gl_ObjectRayDirectionEXT;            // not of length 1: the instance is scaled
+    const float a    = dot(d, d);
+    const float b    = dot(o, d);
+    const float c    = dot(o, o) - bead.w * bead.w;
+    const float disc = b * b - a * c;
+    if (disc < 0.0)
+        return;   // the ray passes the bead by
+    const float t = (-b - sqrt(disc)) / a;   // the nearer root: the front of the bead
+    normal = (o + t * d) / bead.w;
+    reportIntersectionEXT(t, 0u);
+}
+//@@ end

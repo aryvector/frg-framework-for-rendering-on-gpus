@@ -1,0 +1,31 @@
+Mistake: each frame's time written after the frame is submitted: the frame draws with the time before
+Topic: Lesson 30
+--- a/Source/Meadow.cpp
++++ b/Source/Meadow.cpp
+@@ -158,11 +158,6 @@
+     // The wind moves on: this frame's time goes into the buffer before anything is recorded. The framework has waited
+     // for the frame before this one, so no shader is reading the buffer now.
+     scene_.time = static_cast<float>(frame.Index()) * step_;
+-    if (auto written = sceneBuffer_->Write(std::as_bytes(std::span<const Scene>(&scene_, 1u))); !written)
+-        return written;
+-    if (auto flushed = sceneBuffer_->Flush(); !flushed)
+-        return flushed;
+-
+     const VkCommandBuffer cb = frame.CommandBuffer();
+     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+@@ -202,7 +197,13 @@
+     Resources::TransitionImage(cb, target, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                frame.Target().FinalLayout());
+     vkEndCommandBuffer(cb);
+-    return frame.Submit(cb);
++    if (auto submitted = frame.Submit(cb); !submitted)
++        return submitted;
++    if (auto written = sceneBuffer_->Write(std::as_bytes(std::span<const Scene>(&scene_, 1u))); !written)
++        return written;
++    if (auto flushed = sceneBuffer_->Flush(); !flushed)
++        return flushed;
++    return Ok();
+ }
+ 
+ } // namespace Apps

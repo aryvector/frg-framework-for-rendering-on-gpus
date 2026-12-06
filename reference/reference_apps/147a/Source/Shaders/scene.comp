@@ -1,0 +1,100 @@
+#version 450
+// Pass 1: this frame's colour, depth and motion vector, one invocation a pixel of the targets.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Camera
+{
+    mat4 viewProjection;           // this frame's camera: world to clip
+    mat4 inverseViewProjection;    // clip to world
+    mat4 previousViewProjection;   // last frame's camera: world to clip
+    vec4 eye;                      // this frame's eye; w unused
+    uint hasHistory;               // 0 on the first frame
+} camera;
+
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D colour;
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D depth;
+layout(set = 0, binding = 3, rgba32f) uniform writeonly image2D motion;
+
+// The scene: a checkered floor (y = 0), a checkered wall (z = -3) facing the camera, three balls, and a sun.
+const vec3  kSun   = normalize(vec3(0.4, 0.8, 0.45));   // towards the sun
+const float kWallZ = -3.0;
+const vec4  kBalls[3] = vec4[3](vec4(-0.6, 0.5, 1.2, 0.5),     // centre, radius
+                                vec4(0.8, 0.6, -0.4, 0.6),
+                                vec4(-0.9, 0.45, -1.8, 0.45));
+const vec3  kBallColours[3] = vec3[3](vec3(0.85, 0.2, 0.15), vec3(0.25, 0.75, 0.3), vec3(0.9, 0.7, 0.2));
+
+// Squares half a unit wide: a checker's parity with & 1, which, unlike %, is defined for negative numbers.
+bool Even(vec2 q) { return ((int(floor(q.x * 2.0)) + int(floor(q.y * 2.0))) & 1) == 0; }
+
+// How far along o + t d the ray meets ball i, or -1.
+float HitBall(vec3 o, vec3 d, int i)
+{
+    const vec3  oc = o - kBalls[i].xyz;
+    const float b = dot(oc, d), c = dot(oc, oc) - kBalls[i].w * kBalls[i].w;
+    if (b * b - c < 0.0) return -1.0;
+    return -b - sqrt(b * b - c);
+}
+
+// The nearest surface along o + t d (d unit length): its distance, normal and colour.
+float Hit(vec3 o, vec3 d, out vec3 n, out vec3 albedo)
+{
+    float best = 1e30;
+    if (d.y < 0.0)
+    {
+        best = -o.y / d.y;
+        const vec3 p = o + best * d;
+        n = vec3(0.0, 1.0, 0.0);
+        albedo = Even(p.xz) ? vec3(0.85, 0.85, 0.8) : vec3(0.4, 0.4, 0.45);
+    }
+    if (d.z < 0.0 && (kWallZ - o.z) / d.z < best)
+    {
+        best = (kWallZ - o.z) / d.z;
+        const vec3 p = o + best * d;
+        n = vec3(0.0, 0.0, 1.0);
+        albedo = Even(p.xy) ? vec3(0.55, 0.65, 0.85) : vec3(0.3, 0.4, 0.65);
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        const float t = HitBall(o, d, i);
+        if (t > 0.0 && t < best)
+        {
+            best = t;
+            n = normalize(o + t * d - kBalls[i].xyz);
+            albedo = kBallColours[i];
+        }
+    }
+    return best;
+}
+
+vec3 Shade(vec3 p, vec3 n, vec3 albedo)
+{
+    float lit = max(dot(n, kSun), 0.0);
+    for (int i = 0; i < 3; ++i)
+        if (HitBall(p + 1e-3 * n, kSun, i) > 0.0) lit = 0.0;   // in a ball's shadow
+    return albedo * (0.3 + 0.7 * lit);
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(colour);
+    if (any(greaterThanEqual(pixel, size))) return;
+
+    // The camera's ray through the pixel's centre: the viewport and the divide by w run backwards.
+    const vec2 ndc = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
+    const vec4 far = camera.inverseViewProjection * vec4(ndc, 1.0, 1.0);
+    const vec3 d = normalize(far.xyz / far.w - camera.eye.xyz);
+    vec3 n, albedo;
+    const float t = Hit(camera.eye.xyz, d, n, albedo);
+    const vec3 p = camera.eye.xyz + t * d;
+
+    imageStore(colour, pixel, vec4(Shade(p, n, albedo), 1.0));
+    imageStore(depth, pixel, vec4((camera.viewProjection * vec4(p, 1.0)).w));   // this frame's depth along its view
+
+    // The motion vector: where last frame's camera put p, in pixels (Lesson 24: divide by w, then the viewport),
+    // less this pixel's centre; and how deep p was in last frame's view.
+    const vec4 previous = camera.previousViewProjection * vec4(p, 1.0);
+    const vec2 previousPixel = (previous.xy / previous.w * 0.5 + 0.5) * vec2(size);
+    imageStore(motion, pixel, vec4(previousPixel - (vec2(pixel) + 0.5), previous.w, 0.0));
+}

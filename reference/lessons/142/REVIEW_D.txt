@@ -1,0 +1,82 @@
+REVIEW_D of Lesson 142 "Russian roulette" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. roulette.comp is now the learner's (the given copy equals reference_apps/lesson142/shader.comp;
+answer/ at its last step equals the reference app, both files, checked with appsim.at_step). The course's
+apps/lesson142 holds only README.md and expected.spec. The stand-in at Step 8 (bands C and D stopped as band B) gives
+4 of 6, and the roulette at Step 9 6 of 6: the technique has two checks that fail without it (item T). Every number I
+recomputed is right: 0.336, 0.4999997, 6 in 10 million, 4.47, 0.447, 0.112, 0.295, 0.0512, 0.057, 0.278, 0.125,
+34,078,720, 10,880,774, and the "sure" figure's costs 0.0629, 0.0485, 0.0258, 0.0047. A learner could write both
+files from the page and pass all five stages.
+
+The maintainer's question, measured: yes, the counters can reach the picture, and two of the three counter mistakes
+then fail (finding 1). The third, the counters' host-read barrier, cannot be seen on this GPU by any check.
+
+Verdict: finding 1 needs the maintainer's yes (spec, README, answer, reference app, appsim, page counts); 2 and 3 are
+small.
+
+What I ran
+- The page: lesson.py ... --out /tmp/work-0/rvD/142.html: "wrote"; text equals the course's page but for the
+  navigation. 0 '"frg/', 0 'frg/include/frg'. check_api_names.py: "mentions flagged: 0". term_links.py: 18 links, all
+  in their sense (albedo, flush, invalidate, barrier...).
+- Playwright, 9 held parts: 390 px {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":8};
+  1280 px the same. Rule tables at 390 px: Step 7 2,854 px (10 rules, five groups), Step 8 2,658 px, Step 9 662 px.
+- My scratch course (/tmp/work-0/rvD/r141142143/course): RunApps.sh 142: "6 of 6 passing. All five stages passed".
+- Re-read make.out, runlog.out, variants.out (every row of Step 5 and the README), streams.out, sim summary and steps.
+- Store rounding (study.py, 8 streams each): rounded down, all 6 pass in 8 of 8 (band A 0.3333, band B 0.4980, band C
+  mean 0.4965 to 0.4993); rounded up, all 6 pass in 8 of 8 (band B 0.5020, band C up to 0.5032). Nearest edge at least
+  7.5 sd. The README's "another GPU's rounding" sentence holds, though it was not measured by the writer.
+- 4-wide subgroups (item Q): not possible here. With LP_NATIVE_VECTOR_WIDTH=128 and MESA_SHADER_CACHE_DISABLE=true, the
+  unmodified reference app aborts at device creation, exit code 134, "corrupted size vs. prev_size while
+  consolidating" (run.log). So the race's size at another width is unmeasured; the page says "here", which is right.
+- Finding 1's variants (work/mk142.py, runv.sh, v142.out), below.
+- Cross-references: Lesson 16 Step 13 (Flush, Invalidate), Lesson 58 (atomicAdd, line 42), Lesson 114 (MakeInstance;
+  AsInstanceDesc's mask starts at 0xFF: AccelerationInputs.hpp:106), Lesson 134 Steps 1 and 10, Lesson 135 Steps 2, 4,
+  5, Lesson 126 Step 7. VUIDs 08114, 00331, 08602 exist in validusage.json. RecordHostReadBarrier exists (Image.hpp:274).
+
+FINDINGS
+
+1. [E] Rule T: the counters can reach the picture; measured. Today three counter mistakes pass every stage (Step 5:
+   "RunApps checks the picture, not the log").
+   The change (the smallest I found, and the one Lesson 85 adopted for its count): after reading the counters back,
+   main.cpp copies their 32 bytes over the first 8 pixels of row 0, (0, 0) to (7, 0), before WritePng. Each uint32 is
+   one pixel's red, green, blue and alpha bytes, little-endian on every CPU the course runs on. The deterministic ones:
+   band A's rays 655,360 = 0x000A0000, rgb(0, 0, 10); every band's paths 131,072 = 0x00020000, rgb(0, 0, 2). Two checks
+   added (v142/expected.spec): "pixel 0 0 rgb 0 0 10 tol 0" (band A's rays) and "pixel 6 0 rgb 0 0 2 tol 0" (band C's
+   paths). The 8 pixels lie in band A, which has only a mean check; its mean moves by about 0.0002 (0.3373 to 0.3371).
+   Measured through RunApps on my scratch course:
+     the reference + the copy:                 8 of 8, All five stages passed; pixels (0..7, 0): (0,0,10) (0,0,130)
+                                               (163,12,10) (99,250,15) (0,0,2) x4
+     the counters added without atomics:       6 of 8: "pixel (0, 0) is rgb(0, 64, 1), expected rgb(0, 0, 10)" and
+                                               "pixel (6, 0) is rgb(0, 64, 0), expected rgb(0, 0, 2)"
+     the paths counted once a pixel:           7 of 8: "pixel (6, 0) is rgb(0, 32, 0), expected rgb(0, 0, 2)"
+     the counters' host-read barrier left out: 8 of 8 (still invisible: llvmpipe's memory is coherent)
+     the rays counted at each wall, not each ray (a correct alternative in a closed box): 8 of 8
+   Rays a path, which the log prints, cannot catch the race: both counts shrink together (band A logged 81,920 rays and
+   16,384 paths, 5 rays a path), so the check must read a count, not the ratio.
+   Fix (maintainer's yes): the copy in answer/main.cpp (Step 7) and the reference app; the two checks with titles, whys
+   and hints; Step 7 gains a rule (the counters' bytes over pixels (0, 0) to (7, 0), and why), Step 8's atomics rule and
+   Step 5's table and paragraph change (two rows from "passes" to "stage 5"; the barrier row stays "passes", named as
+   luck, which the page already does); the README's last paragraph and failure table; appsim re-run (8 checks, so the
+   counts on the page change: Step 8's "Four of six" becomes six of eight with the counts right at step 8, as the
+   shader counts already). No later lesson copies this app (Lesson 154's README names the technique only).
+   If the maintainer declines: the page is honest as it stands, but should add that a check could read them (measured
+   here) and was not added.
+
+2. [G] Step 7's rules do not state what stage 4 fails on (d_template item U: a non-zero exit code, no image at --out, a
+   "SYNC-HAZARD" line, a "Validation Error" line; warnings pass). "All as Lesson 135's" does not cover it: Lesson 135's
+   Step 7 does not say it either (Lesson 140's does, with "the instance with validation on"). Fix: one rule, item U's
+   words.
+
+3. [S] Small things.
+   - D_NOTES, the non-atomic run: "the log printed lines for bands A to C only ... not investigated further: a race".
+     It is not a race. variants.py's regex wants two spaces before "main.cpp", and band D's longer line ("band D: 130392
+     rays, 16384 paths, 7.95849609375 rays a path") has one. My run of the same variant printed all four lines
+     (v142.out). Nothing on the page depends on it.
+   - Step 3's stream paragraph and the README: "another GPU rounds sqrt, cos and sin its own way. So ... 32 other
+     streams": the streams vary the seed, not rounding; my store-rounding runs above back the sentence. Say so.
+   - Step 5: "a mistake that reaches only them shows nowhere else" changes with finding 1.
+
+Not findings (checked): the 4096 guard's reasons; band D's sure bounces "from the fourth (step 3)"; the faces' order
+and the mask rule (measured rows); "the copy's barrier covers the copy only"; the race and the missing barrier are
+named as undefined and luck on the page, not as "passes" alone (item O).

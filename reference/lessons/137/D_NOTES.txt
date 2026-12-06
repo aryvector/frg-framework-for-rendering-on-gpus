@@ -1,0 +1,99 @@
+D_NOTES, Lesson 137 "Importance sampling in practice" (job D, 11 November 2026)
+
+Backups before the first edit: /tmp/work-0/d137/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+answer.preD/, sim.preD/, renders.preD/, reference_apps_lesson137.preD/); the given shader: /tmp/work-0/d137/given/
+importance.comp. Scratch: /tmp/work-0/d136137140/.
+
+Steps: the old Step 7 ("copy importance.comp", @write/@why) and Step 8 (the app) are gone. New Part 3, in the D shape:
+  Step 7 The app (quick, main.cpp, 8 rules: Lesson 135's app renamed); Step 8 The glossy floor, cosine-weighted (think,
+  shader.comp, 13 rules in three groups; both halves cosine-weighted as a stand-in, "//@@ step 8 until 9"); Step 9
+  Directions from the lobe (think, 4 rules: the technique, and the check that fails without it); Run it 9 -> 10. The
+  route figure follows. Grep of lessons/*/lesson.md, fixit/ and practice/: no other lesson cites Lesson 137's Steps 6
+  to 9 (Lessons 138, 141, 145 name the lesson or its lobe only).
+
+Shader moved: importance.comp was answer/shader.comp byte for byte (diff): the answer's file stays, its lobe lines under
+//@@ step 9 (LobeDirection, lobeHalf, the two-way choice of direction and pdf). Deleted from the course's apps/lesson137/
+(now README.md and expected.spec). /tmp/bundle/reference_apps/lesson137/ holds main.cpp and shader.comp, each equal to
+the answer without its markers; main.cpp's header comment no longer says "a copy of the given importance.comp". None
+stays given. /tmp/bundle/m137/ (an old maintainer folder with its own copy) is untouched.
+
+Background steps: Step 3 "the two halves, and other random numbers": the reference app's shader, the image caption "as
+the reference app writes it", and a streams paragraph with two terminals. Step 4: a paragraph and a terminal (make.out
+40-54) for a GPU that rounds down. Step 5: the table from the new variants.out (16 rows), and a paragraph and terminal
+(make.out 55-76) on the six changes that pass. Step 6: the contract block.
+
+Measurements (FRG_NO_RECORD=1, nice -n 10, one GPU job at a time):
+- renders/measure137.cpp, make.sh: read shader.comp from the folder given (the reference app); make.sh takes COURSE
+  SHADERS and says it needs the maintainer's files. Re-run: lines 1-39 differ from the old make.out only in line 1 and
+  line 5 ("as written"); words.out and both pictures byte-identical. New cases appended: 8 to 10, the reference and two
+  mistakes with each pixel rounded down (floor(v x 255) / 255 before imageStore): the right shader's lobe half 0.2433,
+  the lobe pdf normalised with n 0.2472, the cosine term left out 0.2471: on a GPU that rounds down, those two mistakes
+  pass, and no range can tell them apart there from the right shader rounded to the nearest (0.2470). 11 and 12: pixel
+  (0, 0) as written, 60, and with the seed without its constant, 255. 13: the cosine pdf written 1 / pi, cosine half
+  0.2425 (8.25 cos^66, average 8.25/34 = 0.2426, worked out). 14: no offset, both halves the same to four places.
+- NEW renders/streams.sh, streams.out: as Lesson 136's (100 seed constants, 100 PCG streams, rounded down and up). Over
+  200 runs the cosine half's mean and spread stayed 16.5 and 33.2 sd inside their checks; the lobe half's mean 0.2470 in
+  every run, its spread 0.0003 or 0.0004; rounded down the lobe half is 0.2433, inside 0.240 to 0.249.
+- renders/variants.py: all files from the reference app; first lines say it needs the maintainer's files. Re-run: the
+  seven old variants give the same results; new: the BRDF without its normalisation (1 of 4), no pow anywhere (stage 3,
+  "GLSL.Pow does not appear in the compiled shader"), #version 450 (stage 3), and six that pass 4 of 4: u not 1 - u,
+  the pdf guard left out, the draw by exp2/log2 (the BRDF's pow meets stage 3), the cosine pdf 1 / pi, no offset, the
+  seed without its constant (pixel (0, 0) white).
+
+Mistakes that pass (rule D), with the reason measured: u = 0 comes once in 2^24 draws and the guard never acts (both
+"checked only by reading"); stage 3's pow check is met by the BRDF's own pow (the lobe half's spread check is what sees
+the directions; the page says so at Step 8's @checks and Step 9's rules); the cosine pdf 1 / pi is 1.5% low, inside the
+cosine half's check, and a lower bound between 0.2425 and 0.2441 would fail a right shader on a rounding-down GPU (0.2441,
+sd 0.0005 over streams); no offset changes nothing here (Lesson 136's uniform directions lost 15%); the stuck pixel is
+one pixel of a half, and Lesson 136 now has the check for it (pixel (0, 0) not black). Tried (b) for the stuck pixel: a
+pixel check here would work (white against 60), but the seed is Lesson 136's rule and Lesson 136 checks it; not added
+here, said on the page. The technique (rule T): with cosine-weighted directions in both halves, the lobe half's spread
+check fails (3 of 4), measured, and it is Step 8's state in appsim.
+
+expected.spec: no check changed; three comment lines added (the streams result). Hints print no answer lines (rule S).
+
+README (apps/lesson137/README.md): rewritten for D: no given shader, the contract, both files as requirements in words,
+the failure table (8 rows), "What the checks cannot see" (six, and the rounding-down pair), the streams sentence.
+
+appsim re-run: step 0 stage 2; step 7 stage 3 (no shader); step 8 stage 5, 3 of 4 (the lobe half's spread 0.0618);
+step 9 all five stages, 4 of 4. Every @seen and @checks note checked against step-K.txt; chunks.json has no '"frg/'.
+
+Checks: bash lessonkit/build.sh 137: built, 0 navigation faults, 0 diagram faults, prose 0 faults, signatures all
+found; check_api_names "mentions flagged: 1", which is lessons/131's "bare Fresnel", not this page. Term links read on
+the built page; wrong senses wrapped ([[moved]], [[moves]], [[layout]] of the module layout, [[Pipeline Barriers]]);
+the rest in their sense (BRDF, albedo, push constants, queue, barrier). grep of lesson.md and the README: no @write,
+@why, "frg/" include forms, include list, or "copy" of a shader ("copy it" only of the learner's own Lesson 135 app);
+the built page has no '"frg/' and no 'frg/include/frg'. Renders shipped: python3 /tmp/bundle/tools/ship_lessons.py 137.
+run_reference_apps.sh /home/you/gpud-course 136 137 140: "3 of 3 reference apps passing". Screenshots, every held
+part opened (9), 390 and 1280 px, overflow 0, no broken images, no script errors: /tmp/work-0/d136137140/shots/
+137-390.png, 137-1280.png and their -figNN.png crops (the route figure scrolls inside its box at 390 px, as the
+course's CSS intends).
+
+Could not verify here: Windows/MSVC; another GPU (rounding down was simulated in the shader, not run on a GPU that
+does it). The Run-it step says the Windows run of 10 November predates the move of the shader and the module layout.
+
+For the maintainer:
+- The stage-3 check "The lobe's directions come from pow(u, 1 / (n + 1))" cannot see the lobe's draw: the BRDF and the
+  pdf use pow too (variants.out 161-170). Its title claims more than it checks; the page says so.
+- On a GPU that rounds colours down, two of the mistakes the lobe half's mean check is meant for pass (make.out 45-54).
+- Independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (answers REVIEW_D.txt; coordinator's decisions 2 and 4)
+1 [G] reflectance not changed (decision 2). Step 4 now says exactly what was measured: a correct app passes on all three
+  roundings (lobe half 0.2433 down, 0.2470 nearest, 0.2472 up); the lobe pdf with n and the cosine term left out fail
+  rounded to the nearest (0.2509, 0.2510) or up (0.2511, 0.2510) and pass only rounded down (0.2472, 0.2471). New
+  make.out cases 15-17 (rounded up), lines 77-91, cited beside 40-54; Step 9's pdf rule and the README say the same.
+  For the maintainer: Lesson 141 line 128, "Lesson 137 caught it at exponent 64", holds only rounding to the nearest
+  or up.
+2 [E] done (decision 2): Step 5, Step 9's rule and the README now say that a frame makes 2^22 lobe draws, so about one
+  stream in four draws an exact u of 0, and the pdf guard skips it. Measured here with the seed constant 0x85EBCA6B
+  (whose stream draws one, by the reviewer's count): u for 1 - u passes 4 of 4 (variants.out 283-292); u for 1 - u and
+  no guard fails 3 of 4, the lobe half's spread 0.0059 (293-313); the guard alone left out passes (314-323). The
+  README splits the two into two items.
+3 [E] done (decision 4): "The shader traces with a ray query" and "The shader uses pow", with the reviewer's why and
+  hint texts; the page's three quotes changed. Lesson 141's "Directions come from the lobe" has the same fault: for the
+  maintainer.
+4 [S] done: "(the mean 12 on a GPU that rounds down: 0.2441, (0.2441 - 0.238) / 0.0005)".
+Re-run: variants.py (whole, 323 lines; the earlier sections' results unchanged, ranges from "no pow at all" on moved by
+2 lines and re-mapped), make.sh (lines 1-76 unchanged, 77-91 new), appsim (step 8 stage 5, 3 of 4; step 9, 4 of 4),
+run_reference_apps.sh: 3 of 3. Shipped; build.sh 137: 0 faults, 0 flagged; screenshots as before, no errors.

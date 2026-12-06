@@ -1,0 +1,68 @@
+REVIEW_B of Lesson 108 "Device lost, device fault and debug labels" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, names clean, no old paths or include lists, parts in the right order. 0 E, 1 G (Step 9: the rule for
+an address line, the one the test compares whole, reads two ways, and the old text's exact template is gone), 4 S.
+Every other rule is true of the answer, the tests, the header and the measurements; the VUIDs and the specification
+sentences are as quoted; the pseudocode has every exact string the tests read, and follows the answer's order except
+in one small place (finding 2).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/108 /home/you/gpud-course --out
+  /tmp/work-0/rv104110/108.html -> "wrote"; turned into text (/tmp/work-0/rv104110/108.txt) and read Part 3 top to
+  bottom. The row with `reported|(p - 1)` renders as one row (no split on the bar).
+- check_api_names.py on the built page (scratch root /tmp/work-0/rv104110/root): "mentions flagged: 0".
+- grep of lesson.md for @write, @why, frg/include/frg, `frg/X, src/X.cpp without a module, #include, "includes (":
+  nothing; no code span with a leading or trailing space. Outside Part 3 the only change from
+  /tmp/work-0/backupB/108.lesson.md is the Step 6 table's path.
+- Read: lesson.md, B_NOTES.txt, the answer (answer/src/Debug/Diagnostics.cpp), the header Debug/Diagnostics.hpp,
+  frg/tests/Test108Diagnostics.cpp (all 8 tests and the Listen/Listening helpers), sim/summary.json (Step 7: name,
+  load, labels in reports; Step 8: labels, device lost; Step 9: range, report, support), renders/make.out (cases 9 and
+  10, lines 56-73: 02587 and 02590 reported, VK_SUCCESS returned; 6 of 6 and 0 of 6 found), renders/mutations.out (27,
+  3 MISSED, as Step 10 says), diagrams.py (labels, queue, fault: no code in the boxes; the fault figure's formulas are
+  the specification's).
+- nm -D /lib/x86_64-linux-gnu/libvulkan.so.1: no *DebugUtils* symbol exported; Step 7's idea ("the loader does not
+  export them") holds here.
+- validusage.json: VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02587 (objectType must not be UNKNOWN),
+  VUID-VkDebugUtilsObjectNameInfoEXT-objectType-02590, VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912.
+- Spec sources: VK_EXT_debug_utils.adoc:257 ("If all elements in color are set to 0.0 then it is ignored"), :359-362
+  (01912's words), :621-622 (VK_FALSE / "reserved for use in layer development"); debugging.adoc:343-362 (the two
+  formulas, "a power of two value", the Note on the more precise address): all as quoted.
+- Cross-references: Lesson 15's SetObjectName returns void (Devices/Device.hpp:169); Lesson 104 Step 6 is
+  QueryConservative.
+
+Findings
+
+1. G  Step 9, @rules (lesson.md:304): "then one line for each address, in order: its type's name, the range as
+      "0xLOWER to 0xUPPER", then ", in 'NAME'" for each region it overlaps, in the order of `regions`, joined by ", ",
+      or ", in no known buffer" when it overlaps none". Read as written, each region gives ", in 'NAME'", and those are
+      joined by ", ": ", in 'particles', , in 'sparks'", or ", in 'particles', in 'sparks'". The test compares the
+      line whole: "VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT 0x20010 to 0x2001f, in 'particles', 'sparks'"
+      (Test108Diagnostics.cpp, the report test). The example in the reason settles it, but only for a reader who
+      checks the rule against the example. The space between the type's name and the range is in no rule either, only
+      in the examples. The old text gave the line exactly, `<type> 0x<lower> to 0x<upper>, in '<name>', '<name>'`,
+      "each name in single quotes, joined by ", "" (backupB, old Step 9 item 4): that exactness is what was lost.
+      Fix: "then one line for each address, in order: its type's name, a space, the range as "0xLOWER to 0xUPPER",
+      then ", in " and the names of the regions it overlaps, each in single quotes, in the order of `regions`, joined
+      by a comma and a space; or ", in no known buffer" when it overlaps none".
+
+2. S  Step 7, @pseudo: Name, Begin, Insert, BeginQueue, then End and EndQueue. The answer's order is Name, Begin, End,
+      Insert, BeginQueue, EndQueue. Nothing depends on it, but check 3 asks for the answer's order. Fix: put
+      `End(cmd): end_(cmd)` after Begin, and `EndQueue` last (or say "in any order" above the block).
+
+3. S  Step 7, @checks (lesson.md:189): the label test also checks that the layer stopped both submits
+      (`stoppedInside == VK_ERROR_VALIDATION_FAILED_EXT`, Test108Diagnostics.cpp:230-231). That is the layer's doing
+      with the test's VK_TRUE messenger, not the step's code, and Step 3 says it was measured on layer 1.3.275 only
+      ("Whether a later layer does the same was not measured here"). A learner on another layer whose label test fails
+      on those two lines would look for the fault in their Begin/End. Fix: append "It also checks that the layer stopped
+      both submits, which is the layer's behaviour, measured on 1.3.275 only (Step 3): if only those two checks fail,
+      the cause is the layer, not this step's code."
+
+4. S  Step 9, @rules (lesson.md:302): "`reported & ~(p - 1)` to `reported|(p - 1)`". The second is spaced unlike the
+      first and unlike the pseudocode (`reported | (p - 1)`), because a " | " would split the row (B_NOTES.txt). A
+      learner may wonder whether the spacing means something. Fix: "`reported & ~(p - 1)` to `reported` OR `(p - 1)`
+      (bitwise)", or the word "or-ed": "the reported address with the low bits cleared, then with `p - 1` or-ed in".
+
+5. S  Step 9, @rules (lesson.md:307): "The test has a region that ends exactly at 0x20010". The region is 0x1FF00 with
+      0x111 bytes: its last byte is 0x20010, and its end (one past) is 0x20011. The step's own rule calls
+      `address + size - 1` the "last byte" and warns against `address + size`; "ends at" is the word for the other one.
+      Fix: "a region whose last byte is 0x20010, the range's first".

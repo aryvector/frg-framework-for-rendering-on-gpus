@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>89. Engine: The meshlet pipeline builder — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 89: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 89 · The meshlet pipeline builder</p>
+<p class="rail-sub">Part 4 · Chapter 2 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A pipeline with no vertex stage</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: a launch of groups</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: the stages and the push constants</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: the SPIR-V and the limits</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">What the device offers</span><span class="count">1/13</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">The stages</span><span class="count">5/13</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The launch</span><span class="count">10/13</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The SPIR-V</span><span class="count">13/13</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 89 · Part 4 · Chapter 2 · Session 1</span></div>
+<div class="eyebrow">Part 4 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🧱</span>Engine: The meshlet pipeline builder</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 88, about ten minutes. A colleague's particles are written by C++ and moved by a shader, and not
+one reads back what C++ wrote. Before you open a hint, say where the shader puts a <code>vec3</code> that follows a <code>vec3</code>.</p>
+<div id="fixit-88a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 88a: Every particle drifts</strong><span class="fixit-who">a colleague's particles</span></div>
+<p>A colleague's particles are written by C++ and moved by a compute shader, which declares
+<code>struct Particle { vec3 position; vec3 velocity; float life; };</code> in a std430 block. Their <code>Particles.hpp</code> has the C++
+side, "the same three members, in the same order". <code>main.cpp</code> compares the two with your Lesson 88 <code>LayoutStruct</code> and
+<code>CompareLayout</code>, then reads three particles from the bytes C++ wrote as the shader would, at the stride and offsets your
+<code>LayoutStruct</code> gives. It passes when nothing is reported and each particle reads back what C++ wrote. It builds on your
+Lesson 88, so FixIt runs it only once <code>TestEngine 88</code> has passed. Fix <code>Particles.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 88a · Every particle drifts
+
+[1/3] building
+[2/3] running
+
+CompareLayout: member 1: C++ puts it at 12, the shader at 16
+CompareLayout: member 2: C++ puts it at 24, the shader at 28
+CompareLayout: C++ steps by 28 bytes, the shader by 32: element 1 from 4 bytes off, and each later one 4 bytes further
+the buffer: 84 bytes; the shader's stride 32: 2 particles
+particle 0, as the shader reads it: moving up at 0, living 1; C++ wrote 1 and 10  (wrong)
+particle 1, as the shader reads it: moving up at 11, living 0; C++ wrote 2 and 11  (wrong)
+particle 2, as the shader reads it: moving up at 0, living 0; C++ wrote 3 and 12  (wrong)
+FAIL: 3 problems; 3 of 3 particles read wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Three problems: two members at the wrong offsets, and the stride. No particle reads back what C++ wrote, not even the
+first.</p><p>Run it from the course folder: <code>FixIt.bat 88a</code> on Windows, <code>./FixIt.sh 88a</code> on Linux. The code is in <code>fixit/88a-every-particle-drifts</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 88, Step 2: where did the shader put a <code>vec3</code> that follows a <code>vec3</code>, and a <code>float</code> that follows a <code>vec3</code>? Then:
+where does C++ put a <code>float[3]</code> that follows a <code>float[3]</code>?</p></details><details><summary>Hint 2: what it means</summary><p>The shader puts <code>velocity</code> at 16, not 12: a <code>vec3</code> starts on a multiple of 16. <code>life</code> then fills velocity's fourth slot,
+at 28, and the struct is 32. C++ packs the three tightly: 0, 12, 24, and 28 bytes. One <code>float</code> of padding after
+<code>position</code> moves <code>velocity</code> and <code>life</code> to where the shader reads them, and makes the struct 32.</p></details><details><summary>Answer</summary><pre><code>struct Particle
+{
+    float position[3];
+    float pad0;          // the shader starts a vec3 on a multiple of 16
+    float velocity[3];
+    float life;          // fills velocity's fourth slot, at 28
+};
+</code></pre>
+<p>With <code>MakeParticles</code> writing a 0 for the padding. The members are then where the shader puts them, the struct is 32
+bytes, and every particle is read from its own bytes.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 89 · The meshlet pipeline builder
+
+  13 of 13 passing.</code></pre></div>
+<p>A pipeline with no vertex stage: <code>VK_EXT_mesh_shader</code>. Each mesh workgroup writes its own vertices and triangles, a
+meshlet at a time, and <code>vkCmdDrawMeshTasksEXT</code> launches the workgroups by a count on three axes. Measured first, on the
+course's GPU: five meshlets from a launch of 3 by 2, with and without an early exit; the rules of the stages and of
+push constants, broken one at a time; the SPIR-V that needs <code>maintenance4</code>; and the limits. Then <code>MeshPipeline.cpp</code>:
+what the device offers, the stages checked, a launch spread within the limits, and the SPIR-V read.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l89-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="8" y="22" width="140" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="78.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="78.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">mesh pipelines</text>
+  <line x1="149" y1="47" x2="155" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-route)"/>
+  <rect x="156" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="191.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="191.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="227" y1="47" x2="233" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-route)"/>
+  <rect x="234" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="284.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="284.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">support</text>
+  <line x1="335" y1="47" x2="341" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-route)"/>
+  <rect x="342" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="392.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="392.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the stages</text>
+  <line x1="443" y1="47" x2="449" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-route)"/>
+  <rect x="450" y="22" width="100" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="500.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="500.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the launch</text>
+  <line x1="551" y1="47" x2="557" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-route)"/>
+  <rect x="558" y="22" width="100" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="608.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="608.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">maintenance4</text>
+  <line x1="659" y1="47" x2="665" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-route)"/>
+  <rect x="666" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="701.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="701.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A pipeline with no vertex stage">
+<h3><span class="num">Step 1</span>A pipeline with no vertex stage</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A classic pipeline reads vertices through its vertex input, assembles them into triangles, and runs a vertex shader
+on each vertex. A mesh pipeline replaces all three with one stage. A mesh shader runs as workgroups, like a compute shader,
+and each workgroup writes a small mesh of its own: <code>SetMeshOutputsEXT</code> says how many vertices and triangles,
+<code>gl_MeshVerticesEXT</code> takes their positions, <code>gl_PrimitiveTriangleIndicesEXT</code> their indices. A meshlet, a few dozen
+triangles of a model, is one workgroup's work. An optional task stage runs first and launches the mesh workgroups
+itself.</p>
+<div class="fig"><!-- diagram:l89-pipelines -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-pipelines" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the stages of a classic pipeline, then of a mesh pipeline</text>
+  <rect x="20" y="34" width="130" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="85.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">vertex input</text>
+  <line x1="152" y1="52" x2="162" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="164" y="34" width="130" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="229.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">input assembly</text>
+  <line x1="296" y1="52" x2="306" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="308" y="34" width="130" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="373.0" y="56.0" text-anchor="middle" font-size="11" fill="#1A365D">vertex shader</text>
+  <line x1="440" y1="52" x2="450" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="452" y="34" width="130" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="517.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">rasterizer</text>
+  <line x1="584" y1="52" x2="594" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="596" y="34" width="130" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="661.0" y="56.0" text-anchor="middle" font-size="11" fill="#1A365D">fragment shader</text>
+  <rect x="20" y="110" width="160" height="36" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="100.0" y="132.0" text-anchor="middle" font-size="11" fill="#1C4532">task shader, optional</text>
+  <line x1="182" y1="128" x2="192" y2="128" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="194" y="110" width="160" height="36" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="274.0" y="132.0" text-anchor="middle" font-size="11" fill="#1C4532">mesh shader</text>
+  <line x1="356" y1="128" x2="366" y2="128" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="368" y="110" width="160" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="448.0" y="132.0" text-anchor="middle" font-size="11" fill="#2D3748">rasterizer</text>
+  <line x1="530" y1="128" x2="540" y2="128" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines)"/>
+  <rect x="542" y="110" width="160" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="622.0" y="132.0" text-anchor="middle" font-size="11" fill="#1A365D">fragment shader</text>
+  <text x="20" y="168" text-anchor="start" font-size="11" fill="#2D3748">a mesh workgroup writes its own vertices and triangles: there is no vertex input to describe, no</text>
+  <text x="20" y="184" text-anchor="start" font-size="11" fill="#2D3748">vertex shader beside it; a task workgroup, when there is one, decides how many mesh workgroups run</text>
+</svg></div>
+<p><code>vkCmdDrawMeshTasksEXT(cmd, x, y, z)</code> launches x by y by z workgroups. It is an extension command, so it is loaded
+with <code>vkGetDeviceProcAddr</code>, as Lesson 84's commands were; the stages need the extension's <code>meshShader</code> feature, and
+<code>taskShader</code> for a task stage.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: a launch of groups</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: a launch of groups">
+<h3><span class="num">Step 2</span>Measured: a launch of groups</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Five meshlets, each a <span class="no-term">quad</span> inset in its own cell of a 3 by 2 grid of a 96 by 64 target, its red channel its number
+plus 1. Each group makes its number from its place in the launch: <code>gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x</code>
+(<a href="renders/89/measure89.cpp"><code>renders/measure89.cpp</code></a>, run by <a href="renders/89/make.sh"><code>renders/make.sh</code></a>; measured with validation layer 1.4.357 on lavapipe, which is
+llvmpipe, a software GPU that reports Vulkan 1.4.318. Its output is in <a href="renders/89/make.out"><code>renders/make.out</code></a>, and the specification's
+words for each VUID it met are in <a href="renders/89/words.out"><code>renders/words.out</code></a>):</p>
+<pre><code>1. the course's GPU's mesh and task limits, and its features:
+    maxMeshOutputVertices 256, maxMeshOutputPrimitives 256
+    maxMeshOutputMemorySize 32768, maxMeshOutputComponents 128
+    meshOutputPerVertexGranularity 1, meshOutputPerPrimitiveGranularity 1
+    maxMeshWorkGroupCount 65536 65536 65536, maxMeshWorkGroupTotalCount 4194304
+    maxTaskWorkGroupCount 65536 65536 65536, maxTaskWorkGroupTotalCount 4194304
+    features: meshShader yes, taskShader yes
+five meshlets, a group each, a quad each on a 3 x 2 grid; id x + y * the launch's x:
+2. a launch of 3 x 2, the early exit for a group past meshlet 4:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+3. the same, no early exit:
+    6 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572 5:572
+    the layer: nothing
+4. a launch of 5 x 1:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l89-launch -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-launch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a launch of 3 x 2 groups for five meshlets: each group finds its number, id = x + y * 3</text>
+  <rect x="20" y="36" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="55.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (0, 0)</text>
+  <text x="70.0" y="70.0" text-anchor="middle" font-size="11" fill="#1A365D">id 0</text>
+  <text x="70.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="130" y="36" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="180.0" y="55.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (1, 0)</text>
+  <text x="180.0" y="70.0" text-anchor="middle" font-size="11" fill="#1A365D">id 1</text>
+  <text x="180.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="240" y="36" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="290.0" y="55.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (2, 0)</text>
+  <text x="290.0" y="70.0" text-anchor="middle" font-size="11" fill="#1A365D">id 2</text>
+  <text x="290.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="20" y="106" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (0, 1)</text>
+  <text x="70.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A365D">id 3</text>
+  <text x="70.0" y="155.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="130" y="106" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="180.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (1, 1)</text>
+  <text x="180.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A365D">id 4</text>
+  <text x="180.0" y="155.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="240" y="106" width="100" height="60" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="290.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">group (2, 1)</text>
+  <text x="290.0" y="140.0" text-anchor="middle" font-size="11" fill="#742A2A">id 5</text>
+  <text x="290.0" y="155.0" text-anchor="middle" font-size="11" fill="#742A2A">past 4: exits</text>
+  <text x="370" y="52" text-anchor="start" font-size="12" fill="#2D3748">with the early exit: five meshlets drawn</text>
+  <text x="370" y="74" text-anchor="start" font-size="12" fill="#2D3748">without it: a sixth, from group (2, 1), id 5</text>
+  <text x="370" y="96" text-anchor="start" font-size="12" fill="#2D3748">a launch of 5 x 1: the same five, nothing to exit</text>
+  <text x="370" y="140" text-anchor="start" font-size="12" fill="#2D3748">SplitGroupCount makes 3 x 2 when x allows 3: rows,</text>
+  <text x="370" y="162" text-anchor="start" font-size="12" fill="#2D3748">5 over 3 rounded up, 2; columns, 5 over 2</text>
+  <text x="370" y="184" text-anchor="start" font-size="12" fill="#2D3748">rounded up, 3</text>
+</svg></div>
+<p>A launch of 3 by 2 is six groups for five meshlets. With the early exit, a group whose number is past the last
+meshlet writes nothing, and five meshlets were drawn; without it, group (2, 1) drew a sixth. A launch of 5 by 1 drew
+the same five. A launch is spread over two axes when one axis cannot hold it: on the course's GPU an axis holds 65536
+groups, so a million meshlets need more than one row. Its task limits are the same as its mesh limits, and it has both
+features.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the stages and the push constants</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: the stages and the push constants">
+<h3><span class="num">Step 3</span>Measured: the stages and the push constants</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The rules of a mesh pipeline, broken one at a time:</p>
+<pre><code>5. a vertex stage beside the mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02095
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    the layer: VUID-vkCmdDrawMeshTasksEXT-stage-06480
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer's errors in all: 3
+6. a task shader and a fragment shader, no mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02097
+    the layer: VUID-VkGraphicsPipelineCreateInfo-stage-02096
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    signal 11 inside vkCreateGraphicsPipelines; the fault in libvulkan_lvp.so
+    the process was killed by signal 11
+7. vertex input and input assembly state given:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+8. push constants read by the mesh shader, the range for VERTEX:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-layout-07987
+    the layer: VUID-vkCmdPushConstants-offset-01796
+    the layer: VUID-vkCmdPushConstants-offset-01795
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer's errors in all: 3
+9. the same, the range for MESH:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing</code></pre>
+<p>The layer's words are layer 1.4.357's. A vertex stage beside the mesh shader brought three errors, 02095 first: a
+pipeline is one kind or the other. The second, 08743, says that an input a stage reads must be written by the stage
+before it: the fragment shader reads the meshlet's number, and this case's vertex shader writes no such output. The
+third, 06480, came with the draw: a pipeline made with a vertex stage must not be drawn by <code>vkCmdDrawMeshTasksEXT</code>.
+So that pipeline was made, and drawn. A task shader with no mesh shader was reported as 02096, beside 02097 (the
+pipeline was given no vertex input state) and 08743 again (a task shader writes no such output either), and then the
+course's GPU crashed: signal 11 inside
+<code>vkCreateGraphicsPipelines</code>, the fault in lavapipe's own library, <code>libvulkan_lvp.so</code>. Vertex input and input assembly
+state given with a mesh shader were not reported, and the draw was right: Vulkan ignores them in a mesh pipeline. And a
+push-constant range for <code>VERTEX</code>, read by the mesh shader, was reported at the pipeline (07987) and at the push; the
+range for <code>MESH</code> was not. A classic pipeline turned into a mesh pipeline keeps its <code>VERTEX</code> range unless something
+says otherwise.</p>
+<p>The program's callback returns <code>VK_FALSE</code>, so a call the layer reports still goes on to the driver: that is why case 5
+drew, and why case 6 reached lavapipe and crashed it. The tests' callback returns <code>VK_TRUE</code>, and then the layer stops
+the call it reported. The same cases, run that way (<code>STOP=1</code>, in <a href="renders/89/stop.out"><code>renders/stop.out</code></a>):</p>
+<pre><code>5. a vertex stage beside the mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02095
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED_EXT
+    the layer's errors in all: 2
+6. a task shader and a fragment shader, no mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02097
+    the layer: VUID-VkGraphicsPipelineCreateInfo-stage-02096
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED_EXT
+    the layer's errors in all: 3
+7. vertex input and input assembly state given:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+8. push constants read by the mesh shader, the range for VERTEX:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-layout-07987
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED_EXT</code></pre>
+<p>Each reported pipeline was refused with <code>VK_ERROR_VALIDATION_FAILED_EXT</code> and never made, so nothing was drawn with it,
+and lavapipe never saw case 6: nothing crashed.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: the SPIR-V and the limits</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: the SPIR-V and the limits">
+<h3><span class="num">Step 4</span>Measured: the SPIR-V and the limits</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A mesh, a task and a compute shader compiled for Vulkan 1.3 and for 1.2; the mesh shader of each version on a device
+made without the <code>maintenance4</code> feature; then the limits:</p>
+<pre><code>10. a mesh, a task and a compute shader, each compiled for Vulkan 1.3 and 1.2:
+    mesh: 1.3 LocalSizeId; 1.2 LocalSize
+    task: 1.3 LocalSizeId; 1.2 LocalSize
+    compute: 1.3 LocalSize; 1.2 LocalSize
+11. compiled for 1.3, on a device made without maintenance4:
+    the layer: VUID-RuntimeSpirv-LocalSizeId-06434
+    vkCreateShaderModule, three times: the layer said something
+    vkCreateGraphicsPipelines:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+12. compiled for 1.2, on a device made without maintenance4:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+13. max_vertices 257, past maxMeshOutputVertices:
+    the compiler:
+      'max_vertices' : too large, must be less than gl_MaxMeshOutputVerticesEXT
+14. max_vertices 256 (4 written), each vertex with 31 vec4s more: over 128 KB, past maxMeshOutputMemorySize:
+    by the specification's formula, its own outputs alone, before gl_Position:
+      max_vertices 256 x 32 locations x 4 scalars x 4 bytes = 131072 bytes
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+15. a launch of 65537 x 1, past maxMeshWorkGroupCount:
+    the layer: VUID-vkCmdDrawMeshTasksEXT-TaskEXT-07326
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572</code></pre>
+<p>Compiled for 1.3 (by shaderc, which is glslang inside), the mesh and the task shader declared their workgroup size with
+<code>LocalSizeId</code>, which needs <code>maintenance4</code>; for 1.2, with <code>LocalSize</code>, which does not. The compute shader had <code>LocalSize</code>
+from both. Nothing in the GLSL says which: the same source needs a feature or not by the version it is compiled for.
+Layer 1.4.357 reported 06434, "If Execution Mode LocalSizeId is used, maintenance4 must be enabled", while the shader
+modules were made, and nothing more at <code>vkCreateGraphicsPipelines</code>: it is the case's only error. With the tests'
+callback the module was not made at all, and the pipeline was then refused for a stage with no module (08771;
+<a href="renders/89/stop.out"><code>renders/stop.out</code></a>, case 11).</p>
+<p><code>max_vertices</code> 257 never reached the GPU: the compiler refused it. Its words say "less than", but case 14's 256
+compiled, so the compiler's own limit, which knows no GPU, is 256, the same as the course's GPU's. Case 14's shader declares
+32 locations of its own for each vertex and a maximum of 256 vertices (it writes only 4). The specification's formula
+for mesh output memory counts the declared maximum: 131072 bytes before <code>gl_Position</code> is even counted, four times
+<code>maxMeshOutputMemorySize</code>. The specification forbids it
+(<code>VUID-RuntimeSpirv-maxMeshOutputMemorySize-08756</code>); layer 1.4.357 did not report it, and the course's GPU drew it
+anyway. What another GPU does with such a shader was not measured. And a launch of 65537 groups on x was reported as
+07326, the mesh limit on x for a pipeline without a task shader; the draw went on, and the early exit kept the picture
+right. With the tests' callback the draw was stopped, and nothing was drawn (<a href="renders/89/stop.out"><code>renders/stop.out</code></a>, case 15).</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
+<h3><span class="num">Step 5</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>What the device offers</strong>: the extension, its two features, and the launch limits, of mesh groups and of task
+  groups.</li>
+<li><strong>The stages, checked</strong>: a mesh or vertex shader, never both kinds; the stages a push-constant range must cover,
+  which are never <code>VERTEX</code>.</li>
+<li><strong>A launch within the limits</strong>: one row when it fits, the fewest rows when not, and nothing when one launch cannot
+  hold it.</li>
+<li><strong>The SPIR-V that needs <code>maintenance4</code></strong>, found before the pipeline is made.</li>
+</ul>
+<p>The output memory is not checked by the framework: it would need every output the SPIR-V declares, counted by Step 4's
+formula, and Step 4 showed that the layer does not catch it either.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/MeshShading/MeshPipeline.cpp</code> (new)</td>
+<td>the support; the stages and push constants; the launch; the SPIR-V</td>
+<td>7 to 10</td>
+</tr>
+</tbody>
+</table>
+<p>The file starts as frg/src/README.md shows: the module's <code>Pch.hpp</code> (it already has <code>&lt;cstring&gt;</code>, for comparing the
+extensions' names, and <code>&lt;string&gt;</code> and <code>&lt;vector&gt;</code>, for the problems' sentences and the lists), then its own header,
+<code>MeshShading/MeshPipeline.hpp</code>, which brings Vulkan's declarations with it. Its functions go inside the module's
+namespace, <code>FRG::MeshShading</code>. They use nothing from another module of FRG, only Vulkan and the standard library, so
+the file needs no <code>using namespace</code> line.</p>
+<p><code>MeshPipeline.hpp</code> is given, with <code>MeshLimits</code>, <code>MeshSupport</code>, <code>MeshPipelineStages</code> and <code>GroupCount</code>. Run
+<code>TestEngine.bat 89</code> (Linux: <code>./TestEngine.sh 89</code>) before writing anything. All 13 tests wait:</p>
+<pre><code>Lesson 89 · The meshlet pipeline builder
+
+<span class="waiting">  waiting   The support is what Vulkan reports for it</span>
+            for QueryMeshSupport(VkPhysicalDevice_T*), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A mesh shader is enough; task and fragment shaders are optional</span>
+            for ValidateMeshStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A vertex shader beside a task or mesh shader is reported</span>
+            for ValidateMeshStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   No mesh shader and no vertex shader is reported, a task shader alone included</span>
+            for ValidateMeshStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   Push constants cover the stages that are present, and never VERTEX</span>
+            for PushConstantStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A count that fits in x is one row</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A count past the x limit spreads over rows, less than a row more than asked</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   With a task shader the task limits are used</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   Zero groups, or more than one launch can hold, give nothing; exactly at a limit is one launch</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   LocalSizeId is detected, LocalSize is not</span>
+            for NeedsMaintenance4(std::vector&lt;unsigned int&gt; const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A malformed stream stops rather than looping or overrunning</span>
+            for NeedsMaintenance4(std::vector&lt;unsigned int&gt; const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   On the GPU: a mesh pipeline draws five meshlets from a 3 x 2 launch</span>
+            for QueryMeshSupport(VkPhysicalDevice_T*), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   Limits never read, or a count near 2^32, give nothing rather than a division by 0</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+
+  0 of 13 passing.  13 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · What the device offers</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · What the device offers">
+<h3><span class="num">Step 7</span>What the device offers</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>MeshSupport QueryMeshSupport(VkPhysicalDevice physical);</code></div>
+<p class="part-of-step">The job</p><p><code>QueryMeshSupport</code>, in the new <code>frg/src/MeshShading/MeshPipeline.cpp</code>, says what a GPU offers for mesh pipelines:
+whether it has <code>VK_EXT_mesh_shader</code>, and, if it has, its two features, <code>meshShader</code> and <code>taskShader</code>, and its limits:
+the launch limits of mesh groups and of task groups (a count on each of three axes, and a total), and the most
+vertices and primitives one mesh workgroup may write. It returns them as a <code>MeshSupport</code>, the header's structure. It
+cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The extension, asked for by name.</strong> <code>vkEnumerateDeviceExtensionProperties</code> gives the list of every extension the
+   GPU has, as in <a href="84-conditional-rendering.html#step-7">Lesson 84</a>, Step 7: called once with no list, it says how many; called again
+   with a list that long, it fills it. Whether
+   <code>VK_EXT_mesh_shader</code> is in that list is the first answer, and everything else hangs on it.</li>
+<li><strong>Its two structures, only with it.</strong> The features live in <code>VkPhysicalDeviceMeshShaderFeaturesEXT</code> and the limits
+   in <code>VkPhysicalDeviceMeshShaderPropertiesEXT</code>, structures that only a GPU with the extension knows. So they are asked
+   for only when the extension is there, each chained into the <code>pNext</code> of the structure that <code>vkGetPhysicalDeviceFeatures2</code>
+   or <code>vkGetPhysicalDeviceProperties2</code> fills. This is the shape of <code>QueryTransformFeedback</code> in
+   <a href="87-transform-feedback.html#step-9">Lesson 87</a>, Step 9, which also has two structures. Each structure carries its own <code>sType</code>: that
+   is how Vulkan tells one structure in a chain from another. Without the extension, return at once: <code>MeshSupport</code>'s
+   defaults, false and 0, already say "none", and Step 9 reads a 0 limit as "launch nothing".</li>
+<li><strong>Each feature from its own member.</strong> The structure's <code>meshShader</code> becomes the support's <code>meshShader</code>, and its
+   <code>taskShader</code> the support's <code>taskShader</code>. The course's GPU has both (Step 2, case 1), so a test there cannot see one
+   read from the other.</li>
+<li><strong>Two sets of launch limits.</strong> A launch is held to the task limits when the pipeline has a task shader and to the
+   mesh limits when not (Step 9), so both sets are kept: for each, the count on each of the three axes and the total.
+   With them, the most vertices and primitives one mesh workgroup may write. The course's GPU has the same values in
+   both sets (Step 2: 65536 on each axis, 4194304 in all), so here too a test cannot see one read from the other.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>MeshPipeline.cpp</code>, <code>QueryMeshSupport</code>: start from a default <code>MeshSupport</code>, everything false and 0.</li>
+<li>Call <code>vkEnumerateDeviceExtensionProperties</code> for the GPU with no list, to learn the count; make a list of that many
+   <code>VkExtensionProperties</code>, and call it again to fill the list.</li>
+<li>If any name in the list is <code>VK_EXT_MESH_SHADER_EXTENSION_NAME</code> (compare with <code>std::strcmp</code>), set the support's
+   extension flag. If none is, return the support as it is.</li>
+<li>Make a <code>VkPhysicalDeviceMeshShaderFeaturesEXT</code> and a <code>VkPhysicalDeviceFeatures2</code>, each with its own <code>sType</code>, the
+   first in the second's <code>pNext</code>, and call <code>vkGetPhysicalDeviceFeatures2</code> with the GPU and the second. Set the
+   support's two feature flags, each from the member of the same name (true when it is <code>VK_TRUE</code>).</li>
+<li>The same for the limits: a <code>VkPhysicalDeviceMeshShaderPropertiesEXT</code> in the <code>pNext</code> of a
+   <code>VkPhysicalDeviceProperties2</code>, filled by <code>vkGetPhysicalDeviceProperties2</code>. Copy into the support's limits the three
+   mesh counts and the mesh total, the three task counts and the task total, and the most output vertices and
+   primitives, each from the member of the same name.</li>
+<li>Return the support.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>extension</code> is true exactly when <code>VK_EXT_mesh_shader</code> is in the GPU's list of extensions</strong></td><td style="padding:4px 8px">the header: "<code>extension</code> is whether VK_EXT_mesh_shader is among the device's extensions". The test lists the GPU's extensions itself and compares. Never finding it is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the two structures go into the queries only when the GPU has the extension; without it, both features are false and every limit 0</strong></td><td style="padding:4px 8px">the header: "Without it, nothing more is asked of the device, and the rest stays false and 0." The test expects both features false and <code>maxMeshWorkGroupCount[0]</code> 0 on a GPU without it; Step 9 reads that 0 as "launch nothing". The course's GPU has the extension, so asking without it passes every test there (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>meshShader</code> and <code>taskShader</code> from <code>VkPhysicalDeviceMeshShaderFeaturesEXT</code>, each from its own member</strong></td><td style="padding:4px 8px">the header: "the two features of its VkPhysicalDeviceMeshShaderFeaturesEXT". The test compares each. The course's GPU has both, so <code>taskShader</code> read from <code>meshShader</code> passes every test there (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>maxMeshWorkGroupCount[0..2]</code>, <code>maxMeshWorkGroupTotalCount</code>, <code>maxTaskWorkGroupCount[0..2]</code> and <code>maxTaskWorkGroupTotalCount</code> from the same-named members of <code>VkPhysicalDeviceMeshShaderPropertiesEXT</code></strong></td><td style="padding:4px 8px">the header: "<code>limits</code> come from its VkPhysicalDeviceMeshShaderPropertiesEXT". The test compares all eight; a total not read is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>). On the course's GPU the two sets are the same (65536 on each axis, 4194304 in all), so the mesh counts read from the task ones pass every test there: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>maxMeshOutputVertices</code> and <code>maxMeshOutputPrimitives</code> from their members</strong></td><td style="padding:4px 8px">the most one workgroup may write (256 and 256 on the course's GPU, Step 2). The test compares both; the vertices not read is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each structure has its own <code>sType</code>, and the queries raise no validation error</strong></td><td style="padding:4px 8px">Vulkan: VUID-VkPhysicalDeviceMeshShaderFeaturesEXT-sType-sType and VUID-VkPhysicalDeviceMeshShaderPropertiesEXT-sType-sType. The test listens to the layer while it runs and fails on any error. The features structure without its <code>sType</code> is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>), but not by the layer: that run's whole output (<a href="renders/89/keep-stype.out"><code>renders/keep-stype.out</code></a>) has the test's two comparisons failed, <code>meshShader</code> and <code>taskShader</code> false where the GPU has them, and no validation error. The same query in plain Vulkan under layer 1.4.357, its callback returning <code>VK_TRUE</code> as the tests' does (<a href="renders/89/stype.cpp"><code>renders/stype.cpp</code></a>, <a href="renders/89/stype.out"><code>renders/stype.out</code></a>): no error, and the structure, its <code>sType</code> left 0, came back with both features false. No mutation here makes the layer speak, so "no validation error" is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The support is what Vulkan reports for it</span></li></ul><p>It needs a GPU; without one it is skipped, and says so.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Lesson 87's <code>QueryTransformFeedback</code> is the same shape. The structures are <code>VkPhysicalDeviceMeshShaderFeaturesEXT</code> and
+<code>VkPhysicalDeviceMeshShaderPropertiesEXT</code>, each with its <code>sType</code>. The counts are arrays of three: a loop of three, or
+three lines, copies each set.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>support = MeshSupport{}                  (false and 0 everywhere)
+if VK_EXT_MESH_SHADER_EXTENSION_NAME is among
+   vkEnumerateDeviceExtensionProperties(physical):
+    support.extension = true
+if not support.extension: return support
+
+features = { sType ..._MESH_SHADER_FEATURES_EXT }
+vkGetPhysicalDeviceFeatures2(physical, { sType, pNext = &amp;features })
+support.meshShader = features.meshShader is VK_TRUE
+support.taskShader = features.taskShader is VK_TRUE
+
+properties = { sType ..._MESH_SHADER_PROPERTIES_EXT }
+vkGetPhysicalDeviceProperties2(physical, { sType, pNext = &amp;properties })
+for k in 0, 1, 2:
+    limits.maxMeshWorkGroupCount[k] = properties.maxMeshWorkGroupCount[k]
+    limits.maxTaskWorkGroupCount[k] = properties.maxTaskWorkGroupCount[k]
+limits: the two totals, maxMeshOutputVertices, maxMeshOutputPrimitives,
+        each from its own member
+return support</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/MeshPipeline.cpp</code></p><pre><code>MeshSupport QueryMeshSupport(VkPhysicalDevice physical)
+{
+    MeshSupport support;
+    uint32_t count = 0u;
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, nullptr);
+    std::vector&lt;VkExtensionProperties&gt; extensions(count);
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, extensions.data());
+    for (const VkExtensionProperties&amp; e : extensions)
+        if (std::strcmp(e.extensionName, VK_EXT_MESH_SHADER_EXTENSION_NAME) == 0) support.extension = true;
+    if (!support.extension) return support;   // the structures below are the extension's
+    VkPhysicalDeviceMeshShaderFeaturesEXT features{};
+    features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT;
+    VkPhysicalDeviceFeatures2 features2{};
+    features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features2.pNext = &amp;features;
+    vkGetPhysicalDeviceFeatures2(physical, &amp;features2);
+    support.meshShader = features.meshShader == VK_TRUE;
+    support.taskShader = features.taskShader == VK_TRUE;
+    VkPhysicalDeviceMeshShaderPropertiesEXT properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_PROPERTIES_EXT;
+    VkPhysicalDeviceProperties2 properties2{};
+    properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties2.pNext = &amp;properties;
+    vkGetPhysicalDeviceProperties2(physical, &amp;properties2);
+    MeshLimits&amp; l = support.limits;
+    for (int k = 0; k &lt; 3; ++k)
+    {
+        l.maxMeshWorkGroupCount[k] = properties.maxMeshWorkGroupCount[k];
+        l.maxTaskWorkGroupCount[k] = properties.maxTaskWorkGroupCount[k];
+    }
+    l.maxMeshWorkGroupTotalCount = properties.maxMeshWorkGroupTotalCount;
+    l.maxTaskWorkGroupTotalCount = properties.maxTaskWorkGroupTotalCount;
+    l.maxMeshOutputVertices = properties.maxMeshOutputVertices;
+    l.maxMeshOutputPrimitives = properties.maxMeshOutputPrimitives;
+    return support;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The support is what Vulkan reports for it</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The stages</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · The stages">
+<h3><span class="num">Step 8</span>The stages</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;std::string&gt; ValidateMeshStages(const MeshPipelineStages&amp; stages);   VkShaderStageFlags PushConstantStages(const MeshPipelineStages&amp; stages) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Two functions over a <code>MeshPipelineStages</code>, the header's four flags saying which stages a pipeline is being given
+(task, mesh, fragment, vertex). <code>ValidateMeshStages</code> returns every way those stages would be rejected, one exact
+sentence a problem, empty when they are fine. <code>PushConstantStages</code> returns the stage flags a push-constant range
+shared by the pipeline's stages must cover.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One kind or the other.</strong> Step 1's figure: a pipeline is the classic kind, with a vertex shader, or the mesh kind,
+   with a mesh shader and an optional task shader before it. Step 3 gave a vertex stage beside the mesh shader, and
+   the layer reported 02095 and two errors after it. So the first question: is a vertex shader mixed in with a task
+   or a mesh shader?</li>
+<li><strong>Something must make the vertices.</strong> A mesh shader or a vertex shader makes them; a task shader only launches mesh
+   workgroups, and makes none itself. Step 3 gave a task shader and a fragment shader alone: the layer reported 02096,
+   and then, with the call let through, the course's GPU crashed. So the second question: is there a mesh shader or a
+   vertex shader at all?</li>
+<li><strong>Everything else is free.</strong> A fragment shader is optional in Vulkan (a depth-only pass needs none), with a mesh
+   shader as with a vertex shader. Vertex input and input assembly state are ignored with a mesh shader (Step 3: the
+   draw was right and the layer silent), and <code>MeshPipelineStages</code> has no flag for them: there is nothing to check.</li>
+<li><strong>One fixed sentence a problem.</strong> Each problem is a sentence that ends with its VUID in brackets, so that a reader
+   can look the rule up; there is no other text to make, and the tests compare each sentence whole.</li>
+<li><strong>Push constants for the stages that exist.</strong> A push-constant range is read by the stages the pipeline has, and in
+   a mesh pipeline <code>VERTEX</code> is not one of them. Step 3: a range for <code>VERTEX</code>, read by the mesh shader, was reported at
+   the pipeline (07987) and, with the call let through, twice at the push; the range for <code>MESH</code> was not. The header keeps a <code>vertex</code> flag only so
+   that 02095 can be reported, so even a vertex flag adds no <code>VERTEX</code> bit. Testing a few flags cannot fail, which is
+   why the header declares <code>PushConstantStages</code> <code>noexcept</code>; the definition says it too (GCC refuses a definition whose
+   exception specification differs from its declaration's; MSVC was not tried).</li>
+</ol>
+<div class="fig"><!-- diagram:l89-pipelines -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-pipelines-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the stages of a classic pipeline, then of a mesh pipeline</text>
+  <rect x="20" y="34" width="130" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="85.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">vertex input</text>
+  <line x1="152" y1="52" x2="162" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="164" y="34" width="130" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="229.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">input assembly</text>
+  <line x1="296" y1="52" x2="306" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="308" y="34" width="130" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="373.0" y="56.0" text-anchor="middle" font-size="11" fill="#1A365D">vertex shader</text>
+  <line x1="440" y1="52" x2="450" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="452" y="34" width="130" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="517.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">rasterizer</text>
+  <line x1="584" y1="52" x2="594" y2="52" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="596" y="34" width="130" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="661.0" y="56.0" text-anchor="middle" font-size="11" fill="#1A365D">fragment shader</text>
+  <rect x="20" y="110" width="160" height="36" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="100.0" y="132.0" text-anchor="middle" font-size="11" fill="#1C4532">task shader, optional</text>
+  <line x1="182" y1="128" x2="192" y2="128" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="194" y="110" width="160" height="36" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="274.0" y="132.0" text-anchor="middle" font-size="11" fill="#1C4532">mesh shader</text>
+  <line x1="356" y1="128" x2="366" y2="128" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="368" y="110" width="160" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="448.0" y="132.0" text-anchor="middle" font-size="11" fill="#2D3748">rasterizer</text>
+  <line x1="530" y1="128" x2="540" y2="128" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-pipelines-2)"/>
+  <rect x="542" y="110" width="160" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="622.0" y="132.0" text-anchor="middle" font-size="11" fill="#1A365D">fragment shader</text>
+  <text x="20" y="168" text-anchor="start" font-size="11" fill="#2D3748">a mesh workgroup writes its own vertices and triangles: there is no vertex input to describe, no</text>
+  <text x="20" y="184" text-anchor="start" font-size="11" fill="#2D3748">vertex shader beside it; a task workgroup, when there is one, decides how many mesh workgroups run</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>MeshPipeline.cpp</code>, <code>ValidateMeshStages</code>: start an empty list of problems.</li>
+<li>If the stages have a vertex shader and also a task or a mesh shader, add the 02095 sentence from the rules, exactly.</li>
+<li>If they have neither a mesh shader nor a vertex shader, add the 02096 sentence, exactly.</li>
+<li>Return the list.</li>
+<li><code>PushConstantStages</code>, declared <code>noexcept</code> as the header declares it: start from no flags; add
+   <code>VK_SHADER_STAGE_TASK_BIT_EXT</code> if there is a task shader, <code>VK_SHADER_STAGE_MESH_BIT_EXT</code> if there is a mesh shader,
+   and <code>VK_SHADER_STAGE_FRAGMENT_BIT</code> if there is a fragment shader; return the flags. Never add
+   <code>VK_SHADER_STAGE_VERTEX_BIT</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a vertex stage beside a task or mesh shader is exactly the problem <code>a vertex shader beside a task or mesh shader (VUID-VkGraphicsPipelineCreateInfo-pStages-02095)</code></strong></td><td style="padding:4px 8px">the header's "What to check", word for word. Step 3: 02095, and two errors after it. The test compares the sentence with a vertex shader beside mesh and fragment, and looks for <code>pStages-02095</code> beside a task shader with no mesh. Never reporting it, and reporting it beside a mesh shader only, are each caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>neither a mesh shader nor a vertex shader is exactly the problem <code>no mesh shader and no vertex shader (VUID-VkGraphicsPipelineCreateInfo-stage-02096)</code>; a task shader does not count</strong></td><td style="padding:4px 8px">the header: "a task shader alone is not enough". Step 3: a task shader and a fragment shader alone were 02096, and, with the call let through, the course's GPU crashed inside <code>vkCreateGraphicsPipelines</code>. The test compares the sentence for task and fragment, and looks for <code>stage-02096</code> with a fragment shader alone. Never reporting it, and counting a task shader as a mesh shader, are each caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a mesh shader alone, mesh and fragment, and task, mesh and fragment give no problem; so does a classic vertex and fragment pipeline</strong></td><td style="padding:4px 8px">the header: "A task shader is optional, and so is a fragment shader". FRG's <code>GraphicsPipelineBuilder</code> (<a href="21-pipeline-builder.html#step-5">Lesson 21</a>, Step 5) still asks for one, as every pipeline of this course writes colour. The tests expect each of these four empty. Asking for a fragment shader here is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>PushConstantStages</code> is <code>VK_SHADER_STAGE_TASK_BIT_EXT</code>, <code>VK_SHADER_STAGE_MESH_BIT_EXT</code> and <code>VK_SHADER_STAGE_FRAGMENT_BIT</code>, each when that stage is present, and never <code>VK_SHADER_STAGE_VERTEX_BIT</code>, even when a vertex stage is given</strong></td><td style="padding:4px 8px">the header: "<code>TASK</code>, <code>MESH</code> and <code>FRAGMENT</code>, for whichever of them are present; never <code>VERTEX</code>." Step 3: a range for <code>VERTEX</code> read by the mesh shader was 07987. The test expects all three for task, mesh and fragment, only <code>MESH</code> for a mesh shader alone, exactly <code>MESH</code> and <code>FRAGMENT</code> for mesh, fragment and vertex, and no <code>VERTEX</code> bit with all four. The task bit left out, the fragment bit left out, and the vertex bit added are each caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A mesh shader is enough; task and fragment shaders are optional</span></li><li><span class="no-term">A vertex shader beside a task or mesh shader is reported</span></li><li><span class="no-term">No mesh shader and no vertex shader is reported, a task shader alone included</span></li><li><span class="no-term">Push constants cover the stages that are present, and never VERTEX</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>ValidateMeshStages</code> is two <code>if</code>s, each appending one fixed sentence; there is no other text to make. Copy the sentences
+from the rules exactly: the tests compare them whole. <code>PushConstantStages</code> starts at 0 and ORs in a bit for each flag
+that is set.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ValidateMeshStages(stages):
+    problems = empty list
+    if stages.vertex and (stages.task or stages.mesh):
+        add &quot;a vertex shader beside a task or mesh shader
+             (VUID-VkGraphicsPipelineCreateInfo-pStages-02095)&quot;
+    if not stages.mesh and not stages.vertex:
+        add &quot;no mesh shader and no vertex shader
+             (VUID-VkGraphicsPipelineCreateInfo-stage-02096)&quot;
+    return problems
+    (each &quot;add&quot; is one line of text, one space before the &quot;(&quot;)
+
+PushConstantStages(stages):
+    flags = 0
+    if stages.task:     flags |= VK_SHADER_STAGE_TASK_BIT_EXT
+    if stages.mesh:     flags |= VK_SHADER_STAGE_MESH_BIT_EXT
+    if stages.fragment: flags |= VK_SHADER_STAGE_FRAGMENT_BIT
+    return flags                    (never VERTEX)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/MeshPipeline.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateMeshStages(const MeshPipelineStages&amp; stages)
+{
+    std::vector&lt;std::string&gt; problems;
+    if (stages.vertex &amp;&amp; (stages.task || stages.mesh))
+        problems.push_back("a vertex shader beside a task or mesh shader (VUID-VkGraphicsPipelineCreateInfo-pStages-02095)");
+    if (!stages.mesh &amp;&amp; !stages.vertex)
+        problems.push_back("no mesh shader and no vertex shader (VUID-VkGraphicsPipelineCreateInfo-stage-02096)");
+    return problems;
+}
+
+VkShaderStageFlags PushConstantStages(const MeshPipelineStages&amp; stages) noexcept
+{
+    VkShaderStageFlags flags = 0u;
+    if (stages.task) flags |= VK_SHADER_STAGE_TASK_BIT_EXT;
+    if (stages.mesh) flags |= VK_SHADER_STAGE_MESH_BIT_EXT;
+    if (stages.fragment) flags |= VK_SHADER_STAGE_FRAGMENT_BIT;
+    return flags;   // never VERTEX: there is no vertex stage to read it
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A mesh shader is enough; task and fragment shaders are optional</span>
+<span class="ok">  ok        A vertex shader beside a task or mesh shader is reported</span>
+<span class="ok">  ok        No mesh shader and no vertex shader is reported, a task shader alone included</span>
+<span class="ok">  ok        Push constants cover the stages that are present, and never VERTEX</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The launch</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The launch">
+<h3><span class="num">Step 9</span>The launch</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>GroupCount SplitGroupCount(uint32_t groups, const MeshLimits&amp; limits, bool taskShader = false) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>SplitGroupCount</code> turns a number of workgroups, <code>groups</code>, into the three counts that <code>vkCmdDrawMeshTasksEXT</code> takes,
+within the device's limits: the task limits when the pipeline has a task shader (<code>taskShader</code>), the mesh limits when
+not. When they fit on x it is one row; when not, the fewest rows, each as short as it can be. When one launch cannot
+hold them at all, or the limits were never read, the answer is <code>{0, 0, 0}</code>: no launch, and the caller splits the work
+into several draws.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Nothing to launch, and which limits.</strong> No groups is no launch. With a task shader the draw launches task groups,
+   so the task limits hold (VUIDs 07322 to 07325); without one, the mesh limits (07326 to 07329). An x limit of 0 means
+   the limits were never read (<code>MeshLimits</code> starts at 0: a device without mesh shaders), and dividing the groups by it
+   would be a division by 0. C++ leaves that undefined; on the course's machine (x86-64 Linux) it ends the whole run
+   (Step 11). So that answer, no launch, comes before anything divides.</li>
+<li><strong>One row when it fits.</strong> Groups no more than the x limit need nothing spread: Step 2's launch of 5 by 1 drew the
+   same five meshlets as the 3 by 2.</li>
+<li><strong>The fewest rows.</strong> Otherwise each row holds at most the x limit, so the fewest rows that hold the groups is the
+   groups over the x limit, rounded up.</li>
+<li><strong>The fewest columns for those rows.</strong> A grid can be more groups than asked, never fewer, and each spare group must
+   exit (Step 2's early exit; the header's warning). So for that many rows, take the fewest columns that cover the
+   groups: the groups over the rows, rounded up. Fewer than one group a row is then spare, at most one less than the
+   rows. Not the x limit as the columns: 1000001 groups at an x limit of 65535 are 16 rows; 16 rows of 62501 are 15
+   too many, 16 rows of 65535 would be 48559 too many.</li>
+<li><strong>In 64 bits.</strong> Rounding a division up adds before it divides. Near 2^32 groups, that sum passes 32 bits: wrapped,
+   the rows come out 0, and the columns divide by them. And the columns times the rows can pass 32 bits before it is
+   compared. So both are worked out from the groups made a 64-bit number first.</li>
+<li><strong>Does one launch hold it?</strong> The rows against the y limit, and the whole grid, columns times rows, against the
+   total. Past either, no launch: Step 4's launch past a limit was reported, and the caller splits the work into
+   draws. Exactly at a limit is still a launch. The columns need no check: there are enough rows that no row needs
+   more than the x limit. And z is 1, which every device allows.</li>
+<li><strong>Back to 32 bits.</strong> What is left fits within the limits, which are 32-bit numbers, so each count goes back to
+   32 bits. Arithmetic on numbers already checked cannot fail, which is why the header declares the function
+   <code>noexcept</code>; the definition says it too.</li>
+</ol>
+<p>The first figure is the order of the questions; the second, Step 2's result: a launch of 3 by 2 for five meshlets,
+each group making its number from its place, and the sixth exiting.</p>
+<div class="fig"><!-- diagram:l89-split -->
+<svg viewBox="0 0 760 666" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-split" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="440" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">SplitGroupCount(groups, limits, taskShader)</text>
+  <line x1="240.0" y1="46" x2="240.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <rect x="20" y="80" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no groups at all?</text>
+  <text x="240.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">nothing to launch</text>
+  <line x1="240.0" y1="128" x2="240.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="248.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="88.0" width="250" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="625.0" y="108.3" text-anchor="middle" font-size="12" fill="#2D3748">{0, 0, 0}</text>
+  <line x1="460" y1="104.0" x2="498" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="476.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="162" width="440" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">take the task limits with a task shader,</text>
+  <text x="240.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">the mesh limits without one</text>
+  <line x1="240.0" y1="210" x2="240.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <rect x="20" y="244" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="264.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">an x limit of 0?</text>
+  <text x="240.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">limits never read from a device</text>
+  <line x1="240.0" y1="292" x2="240.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="248.0" y="313.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="244.0" width="250" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="264.3" text-anchor="middle" font-size="12" fill="#742A2A">{0, 0, 0}: no launch,</text>
+  <text x="625.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">and no division by 0</text>
+  <line x1="460" y1="268.0" x2="498" y2="268.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="476.0" y="262.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="326" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="346.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">do they all fit on x?</text>
+  <text x="240.0" y="362.3" text-anchor="middle" font-size="12" fill="#652B19">no more groups than the x limit</text>
+  <line x1="240.0" y1="374" x2="240.0" y2="406" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="248.0" y="395.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="334.0" width="250" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="625.0" y="354.3" text-anchor="middle" font-size="12" fill="#1C4532">one row: {groups, 1, 1}</text>
+  <line x1="460" y1="350.0" x2="498" y2="350.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="476.0" y="344.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="408" width="440" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="428.3" text-anchor="middle" font-size="12" fill="#1A365D">rows: the fewest rows of at most the x limit;</text>
+  <text x="240.0" y="444.3" text-anchor="middle" font-size="12" fill="#1A365D">columns: the fewest per row that cover the groups</text>
+  <text x="240.0" y="460.3" text-anchor="middle" font-size="12" fill="#1A365D">(both in 64 bits)</text>
+  <line x1="240.0" y1="472" x2="240.0" y2="504" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <rect x="20" y="506" width="440" height="64" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="526.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">more than one launch can hold?</text>
+  <text x="240.0" y="542.3" text-anchor="middle" font-size="12" fill="#652B19">rows past the y limit, or rows x columns</text>
+  <text x="240.0" y="558.3" text-anchor="middle" font-size="12" fill="#652B19">past the total</text>
+  <line x1="240.0" y1="570" x2="240.0" y2="602" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="248.0" y="591.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="514.0" width="250" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="534.3" text-anchor="middle" font-size="12" fill="#742A2A">{0, 0, 0}: the caller splits</text>
+  <text x="625.0" y="550.3" text-anchor="middle" font-size="12" fill="#742A2A">the work into draws</text>
+  <line x1="460" y1="538.0" x2="498" y2="538.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-split)"/>
+  <text x="476.0" y="532.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="604" width="440" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="240.0" y="624.3" text-anchor="middle" font-size="12" fill="#1C4532">{columns, rows, 1}: at most rows - 1 groups</text>
+  <text x="240.0" y="640.3" text-anchor="middle" font-size="12" fill="#1C4532">more than asked, each of which exits</text>
+</svg></div>
+<div class="fig"><!-- diagram:l89-launch -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-launch-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a launch of 3 x 2 groups for five meshlets: each group finds its number, id = x + y * 3</text>
+  <rect x="20" y="36" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="55.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (0, 0)</text>
+  <text x="70.0" y="70.0" text-anchor="middle" font-size="11" fill="#1A365D">id 0</text>
+  <text x="70.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="130" y="36" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="180.0" y="55.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (1, 0)</text>
+  <text x="180.0" y="70.0" text-anchor="middle" font-size="11" fill="#1A365D">id 1</text>
+  <text x="180.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="240" y="36" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="290.0" y="55.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (2, 0)</text>
+  <text x="290.0" y="70.0" text-anchor="middle" font-size="11" fill="#1A365D">id 2</text>
+  <text x="290.0" y="85.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="20" y="106" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (0, 1)</text>
+  <text x="70.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A365D">id 3</text>
+  <text x="70.0" y="155.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="130" y="106" width="100" height="60" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="180.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">group (1, 1)</text>
+  <text x="180.0" y="140.0" text-anchor="middle" font-size="11" fill="#1A365D">id 4</text>
+  <text x="180.0" y="155.0" text-anchor="middle" font-size="11" fill="#1A365D">a meshlet</text>
+  <rect x="240" y="106" width="100" height="60" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="290.0" y="125.0" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">group (2, 1)</text>
+  <text x="290.0" y="140.0" text-anchor="middle" font-size="11" fill="#742A2A">id 5</text>
+  <text x="290.0" y="155.0" text-anchor="middle" font-size="11" fill="#742A2A">past 4: exits</text>
+  <text x="370" y="52" text-anchor="start" font-size="12" fill="#2D3748">with the early exit: five meshlets drawn</text>
+  <text x="370" y="74" text-anchor="start" font-size="12" fill="#2D3748">without it: a sixth, from group (2, 1), id 5</text>
+  <text x="370" y="96" text-anchor="start" font-size="12" fill="#2D3748">a launch of 5 x 1: the same five, nothing to exit</text>
+  <text x="370" y="140" text-anchor="start" font-size="12" fill="#2D3748">SplitGroupCount makes 3 x 2 when x allows 3: rows,</text>
+  <text x="370" y="162" text-anchor="start" font-size="12" fill="#2D3748">5 over 3 rounded up, 2; columns, 5 over 2</text>
+  <text x="370" y="184" text-anchor="start" font-size="12" fill="#2D3748">rounded up, 3</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>MeshPipeline.cpp</code>, <code>SplitGroupCount</code>, declared <code>noexcept</code> as the header declares it: if there are no groups,
+   return all three counts 0.</li>
+<li>Choose the limits: the task counts and the task total if the pipeline has a task shader, the mesh ones if not.</li>
+<li>If the chosen x limit is <code>0u</code>, return all three 0.</li>
+<li>If the groups are no more than the x limit, return the groups on x, and <code>1u</code> on y and on z.</li>
+<li>Work out the rows: the groups, as a 64-bit number, divided by the x limit, rounded up. Then the columns: the
+   groups, as a 64-bit number, divided by the rows, rounded up.</li>
+<li>If the rows are more than the y limit, or the columns times the rows (in 64 bits) are more than the total, return
+   all three 0.</li>
+<li>Otherwise return the columns on x, the rows on y and <code>1u</code> on z, each as a 32-bit number.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>0 groups is <code>{0, 0, 0}</code></strong></td><td style="padding:4px 8px">the header: "None, or an x limit of 0: {0, 0, 0}." The test asks for 0 and expects all three 0. Returning <code>{0, 1, 1}</code> is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with <code>taskShader</code>, the counts and the total are <code>maxTaskWorkGroupCount</code> and <code>maxTaskWorkGroupTotalCount</code>; without it, the mesh ones</strong></td><td style="padding:4px 8px">the header: "the task limits when the pipeline has a task shader, the mesh limits when not". The draw launches task groups then (VUIDs 07322 to 07325), mesh groups when not (07326 to 07329). The test gives the task limit an x of 4 and the mesh limit 65535: 10 groups are 4 by 3 with a task shader, 10 by 1 without. The mesh limits used always is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an x limit of 0 is <code>{0, 0, 0}</code>, before anything divides by it</strong></td><td style="padding:4px 8px">the header, as above. <code>MeshLimits</code> starts at 0, so limits never read launch nothing rather than a guess; and groups over a limit of 0 would divide by 0. The last test passes a default-made <code>MeshLimits</code>. Leaving the check out crashes there (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>groups</code> no more than the x limit is <code>{groups, 1, 1}</code></strong></td><td style="padding:4px 8px">the header: "Within the x limit: {groups, 1, 1}." Step 2's launch of 5 by 1 drew the same five. The test expects 5 at a limit of 65535 and 3 at a limit of 3 (exactly at the limit) to be one row. The row put on y instead of x is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise <code>rows</code> is <code>groups</code> over the x limit, rounded up, and <code>columns</code> is <code>groups</code> over <code>rows</code>, rounded up</strong></td><td style="padding:4px 8px">the header: "rows is <code>groups</code> over the x limit rounded up, and columns <code>groups</code> over rows rounded up". The fewest rows; each row but the last is full, at most <code>rows - 1</code> groups too many, each of which exits. Columns over rows, not the limit: 1000001 groups with an x limit of 65535, the least Vulkan allows and the test's, are 16 rows of 62501, 15 too many; 16 rows of 65535 would be 48559 too many. The test expects 3 by 2 for 5 groups at a limit of 3, and 62501 by 16 for 1000001. Columns set to the x limit, and rows not rounded up, are each caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>rows</code> and <code>columns</code> are worked out in 64 bits, from <code>uint64_t(groups)</code>, and <code>columns</code> times <code>rows</code> is compared as 64 bits</strong></td><td style="padding:4px 8px">the header: "both worked out in 64 bits". Near 2^32 groups, <code>groups + count[0] - 1</code> passes 32 bits: wrapped, <code>rows</code> comes out 0 and <code>columns</code> divides by it. The last test asks for 4294967295 groups with the course's GPU's limits and expects <code>{0, 0, 0}</code>. The rows worked out in 32 bits crash there (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>more rows than the y limit, or columns times rows above the total, is <code>{0, 0, 0}</code>; exactly at either limit is the launch</strong></td><td style="padding:4px 8px">the header: "More rows than the y limit, or columns times rows above the total limit: {0, 0, 0}, as one launch cannot hold them." Step 4: a launch past the limit was reported; the caller splits the work into draws. The test expects nothing for 10 groups at limits of 3 and 3 (4 rows), and for 10 at a total of 11 (3 by 4 is 12), but 3 by 3 for 9 groups at a y limit of 3, and 3 by 4 for 12 groups at a total of 12. Each limit left unchecked, and each checked with "or equal", is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise <code>{columns, rows, 1}</code>, each back to <code>uint32_t</code></strong></td><td style="padding:4px 8px">the header: "Otherwise {columns, rows, 1}". The GPU test splits 5 groups at an x limit of 3, launches the 3 by 2, and expects five meshlets drawn and no sixth. The rows put on x and the columns on y is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A count that fits in x is one row</span></li><li><span class="no-term">A count past the x limit spreads over rows, less than a row more than asked</span></li><li><span class="no-term">With a task shader the task limits are used</span></li><li><span class="no-term">Zero groups, or more than one launch can hold, give nothing; exactly at a limit is one launch</span></li><li><span class="no-term">Limits never read, or a count near 2^32, give nothing rather than a division by 0</span></li></ul><p>On the course's machine (x86-64 Linux) a division by 0 stops the whole run, so the two cases that divide by 0 without their guards are this lesson's last test: if the run stops with a crash there, it is one of them. The GPU test that launches the 3 by 2 also needs Step 10's <code>NeedsMaintenance4</code>: it passes there.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Rounding up a division is <code>(a + b - 1) / b</code>; make <code>a</code> a <code>uint64_t</code> first, or the sum is made in 32 bits. A pointer to
+the chosen count array, <code>const uint32_t* count = taskShader ? ... : ...;</code>, lets the rest of the function use <code>count[0]</code>
+and <code>count[1]</code> once. <code>GroupCount</code> is <code>{x, y, z}</code>, and <code>return {};</code> gives all three 0.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if groups == 0: return {0, 0, 0}
+count = limits.maxTaskWorkGroupCount if taskShader
+        else limits.maxMeshWorkGroupCount
+total = limits.maxTaskWorkGroupTotalCount if taskShader
+        else limits.maxMeshWorkGroupTotalCount
+if count[0] == 0: return {0, 0, 0}            (limits never read)
+if groups &lt;= count[0]: return {groups, 1, 1}
+rows    = (64-bit groups + count[0] - 1) / count[0]
+columns = (64-bit groups + rows - 1) / rows
+if rows &gt; count[1] or columns * rows &gt; total: return {0, 0, 0}
+return { columns, rows, 1 }                   (each as 32 bits)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/MeshPipeline.cpp</code></p><pre><code>GroupCount SplitGroupCount(uint32_t groups, const MeshLimits&amp; limits, bool taskShader) noexcept
+{
+    if (groups == 0u) return {};
+    const uint32_t* count = taskShader ? limits.maxTaskWorkGroupCount : limits.maxMeshWorkGroupCount;
+    const uint32_t total = taskShader ? limits.maxTaskWorkGroupTotalCount : limits.maxMeshWorkGroupTotalCount;
+    if (count[0] == 0u) return {};   // no limits read: no mesh shaders
+    if (groups &lt;= count[0]) return {groups, 1u, 1u};
+    const uint64_t rows = (uint64_t(groups) + count[0] - 1u) / count[0];   // 64 bits: the sum can pass 2^32
+    const uint64_t columns = (uint64_t(groups) + rows - 1u) / rows;   // as few as cover groups in that many rows
+    if (rows &gt; count[1] || columns * rows &gt; total) return {};
+    return {uint32_t(columns), uint32_t(rows), 1u};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A count that fits in x is one row</span>
+<span class="ok">  ok        A count past the x limit spreads over rows, less than a row more than asked</span>
+<span class="ok">  ok        With a task shader the task limits are used</span>
+<span class="ok">  ok        Zero groups, or more than one launch can hold, give nothing; exactly at a limit is one launch</span>
+<span class="ok">  ok        Limits never read, or a count near 2^32, give nothing rather than a division by 0</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The SPIR-V</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The SPIR-V">
+<h3><span class="num">Step 10</span>The SPIR-V</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool NeedsMaintenance4(const std::vector&lt;uint32_t&gt;&amp; spirv) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>NeedsMaintenance4</code> reads a shader's SPIR-V, the words a compiler wrote, and says whether it declares its workgroup
+size with <code>LocalSizeId</code>, which needs the <code>maintenance4</code> feature on the device (Step 4). It returns <code>true</code> when it
+finds that, and <code>false</code> otherwise, including for SPIR-V too broken to read to the end. It must always return: on a
+broken stream it stops, rather than loop or read past the array.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Why read the SPIR-V at all.</strong> Step 4: nothing in the GLSL says whether a shader needs <code>maintenance4</code>; the same
+   source needs it compiled for Vulkan 1.3 and not for 1.2. And the layer reported 06434 only as the shader module was
+   made, by when the device has long been made. So the question is asked of the words themselves, before the device:
+   the GPU test asks this function whether to enable <code>maintenance4</code> when it makes its device.</li>
+<li><strong>A list of words.</strong> SPIR-V is a list of 32-bit words: a header of five, then instructions one after another. The
+   walk starts at word 5, and runs while it is still inside the list: a stream shorter than its header has no
+   instruction, and the answer is <code>false</code>.</li>
+<li><strong>Each instruction says its length.</strong> An instruction's first word holds its length in words in the high 16 bits
+   and its opcode in the low 16 (the header's "What must hold"). So the walk steps from one instruction to the next by
+   the length, and looks only at the ones it wants.</li>
+<li><strong>What it looks for.</strong> Opcode 331, <code>OpExecutionModeId</code>, whose third word, the mode, is 38, <code>LocalSizeId</code>: what
+   glslang wrote for a mesh or a task shader compiled for 1.3 (Step 4). Found: <code>true</code>.</li>
+<li><strong>The trust is the trap.</strong> A length is only a number in the stream. A length of 0 would never move on: stop,
+   <code>false</code>. A length that runs past the end would read past the list: stop, <code>false</code>. And an instruction of two words
+   has no third word of its own, so the mode is read only from one of at least three. Each is checked before the walk
+   relies on it.</li>
+<li><strong>It cannot fail.</strong> Reading a list inside its bounds cannot fail, which is why the header declares the function
+   <code>noexcept</code>; the definition says it too.</li>
+</ol>
+<p>The figure is the walk.</p>
+<div class="fig"><!-- diagram:l89-walk -->
+<svg viewBox="0 0 760 536" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l89-walk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="440" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">NeedsMaintenance4(spirv)</text>
+  <line x1="240.0" y1="46" x2="240.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <rect x="20" y="80" width="440" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">skip the five-word header: start at word 5</text>
+  <line x1="240.0" y1="112" x2="240.0" y2="144" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <rect x="20" y="146" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="166.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no words left?</text>
+  <text x="240.0" y="182.3" text-anchor="middle" font-size="12" fill="#652B19">the walk reached the end</text>
+  <line x1="240.0" y1="194" x2="240.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <text x="248.0" y="215.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="154.0" width="250" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="625.0" y="174.3" text-anchor="middle" font-size="12" fill="#2D3748">false: nothing found</text>
+  <line x1="460" y1="170.0" x2="498" y2="170.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <text x="476.0" y="164.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="228" width="440" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="248.3" text-anchor="middle" font-size="12" fill="#1A365D">read this instruction&#x27;s first word:</text>
+  <text x="240.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">its length (high 16 bits) and opcode (low 16)</text>
+  <line x1="240.0" y1="276" x2="240.0" y2="308" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <rect x="20" y="310" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="330.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a length of 0, or past the end?</text>
+  <text x="240.0" y="346.3" text-anchor="middle" font-size="12" fill="#652B19">the stream is broken</text>
+  <line x1="240.0" y1="358" x2="240.0" y2="390" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <text x="248.0" y="379.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="310.0" width="250" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="330.3" text-anchor="middle" font-size="12" fill="#742A2A">false: stop, rather than loop</text>
+  <text x="625.0" y="346.3" text-anchor="middle" font-size="12" fill="#742A2A">or read past the array</text>
+  <line x1="460" y1="334.0" x2="498" y2="334.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <text x="476.0" y="328.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="392" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="412.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">OpExecutionModeId of 3 words or more,</text>
+  <text x="240.0" y="428.3" text-anchor="middle" font-size="12" fill="#652B19">its mode LocalSizeId?</text>
+  <line x1="240.0" y1="440" x2="240.0" y2="472" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <text x="248.0" y="461.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="400.0" width="250" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="625.0" y="420.3" text-anchor="middle" font-size="12" fill="#1C4532">true: maintenance4 needed</text>
+  <line x1="460" y1="416.0" x2="498" y2="416.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l89-walk)"/>
+  <text x="476.0" y="410.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="474" width="440" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="494.3" text-anchor="middle" font-size="12" fill="#1A365D">move on by the length, to the next instruction;</text>
+  <text x="240.0" y="510.3" text-anchor="middle" font-size="12" fill="#1A365D">then back to &quot;no words left?&quot;</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>MeshPipeline.cpp</code>, <code>NeedsMaintenance4</code>, declared <code>noexcept</code> as the header declares it: start an index at word
+   <code>5u</code>, past the header.</li>
+<li>While the index is inside the stream: take the instruction's length from its first word's high 16 bits, and its
+   opcode from the low 16.</li>
+<li>If the length is <code>0u</code>, or the instruction would run past the end of the stream, return <code>false</code>.</li>
+<li>If the opcode is <code>331u</code>, the instruction has at least <code>3u</code> words, and its third word is <code>38u</code>, return <code>true</code>.</li>
+<li>Otherwise move the index on by the length.</li>
+<li>When the walk reaches the end, return <code>false</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the walk starts at word 5, past the header, and runs only while it is inside the stream: a stream shorter than its header is <code>false</code></strong></td><td style="padding:4px 8px">the header: "an instruction after the five-word header". The test's streams are a header of five words, then instructions; it passes a stream of two words and expects <code>false</code>. A walk from word 0, which reads the header's first word as an instruction, is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each instruction's length is its first word's high 16 bits, its opcode the low 16, and the walk <span class="no-term">moves</span> on by the length</strong></td><td style="padding:4px 8px">the header: "An instruction's first word has its word count in the high 16 bits and its opcode in the low 16." That is how SPIR-V lays out every instruction. The two halves swapped is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>OpExecutionModeId</code> (opcode 331) of at least 3 words whose third word is 38 (<code>LocalSizeId</code>) is <code>true</code></strong></td><td style="padding:4px 8px">the header: "opcode 331 (OpExecutionModeId) whose third word, the mode, is 38 (LocalSizeId)". Step 4: glslang wrote it for a mesh or task shader compiled for Vulkan 1.3, and layer 1.4.357 reported 06434 as its shader module was made, on a device without <code>maintenance4</code>. The test expects true for it, false for <code>OpExecutionMode</code> (16) with <code>LocalSize</code> (17), false for 331 with another mode (37), and true for the GPU test's mesh shader, compiled for 1.3. The mode not checked, and <code>OpExecutionMode</code> counted too, are each caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a length of 0 stops the walk: <code>false</code></strong></td><td style="padding:4px 8px">the header: "A word count of 0 ... ends the walk: false". The loop would never move on. The test runs these calls on a thread of their own and fails after 10 seconds rather than hang every test after it. Not stopping at 0 is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a length that runs past the end stops the walk: <code>false</code></strong></td><td style="padding:4px 8px">the header: "one that runs past the end, ends the walk: false". It would read past the list. The test's instruction claims 9 words where 3 are there. Not checking it is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the mode is read only from an instruction of at least 3 words</strong></td><td style="padding:4px 8px">a two-word instruction has no mode: its third word is the next instruction's first. The test's two-word 331 is followed by a 38 that is not its own. Reading the mode from any length is caught (<a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">LocalSizeId is detected, LocalSize is not</span></li><li><span class="no-term">A malformed stream stops rather than looping or overrunning</span></li><li><span class="no-term">On the GPU: a mesh pipeline draws five meshlets from a 3 x 2 launch</span></li></ul><p>If the malformed-stream test fails after 10 seconds, the walk never <span class="no-term">moved</span> on: a length of 0 is not stopped.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Use a <code>size_t</code> index, not an iterator, so the bounds check is a comparison: the instruction fits when <code>i + words</code> is not
+past <code>spirv.size()</code>. The third word of the instruction at <code>i</code> is <code>spirv[i + 2]</code>. A <code>while</code> loop that starts at 5 also
+<span class="no-term">handles</span> a stream shorter than its header: it never runs.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>i = 5                                   (past the five-word header)
+while i &lt; spirv.size():
+    words  = spirv[i] &gt;&gt; 16
+    opcode = spirv[i] &amp; 0xFFFF
+    if words == 0 or i + words &gt; spirv.size(): return false
+    if opcode == 331 and words &gt;= 3 and spirv[i + 2] == 38:
+        return true                     (OpExecutionModeId LocalSizeId)
+    i = i + words
+return false</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/MeshShading/MeshPipeline.cpp</code></p><pre><code>bool NeedsMaintenance4(const std::vector&lt;uint32_t&gt;&amp; spirv) noexcept
+{
+    size_t i = 5u;   // past the header
+    while (i &lt; spirv.size())
+    {
+        const uint32_t words = spirv[i] &gt;&gt; 16u, opcode = spirv[i] &amp; 0xFFFFu;
+        if (words == 0u || i + words &gt; spirv.size()) return false;   // malformed: stop rather than loop or overrun
+        if (opcode == 331u &amp;&amp; words &gt;= 3u &amp;&amp; spirv[i + 2u] == 38u) return true;   // OpExecutionModeId LocalSizeId
+        i += words;
+    }
+    return false;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 13 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 89 · The meshlet pipeline builder
+
+  13 of 13 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">LocalSizeId is detected, LocalSize is not</span></li><li><span class="no-term">A malformed stream stops rather than looping or overrunning</span></li><li><span class="no-term">On the GPU: a mesh pipeline draws five meshlets from a 3 x 2 launch</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 89)
+TestEngine.bat 89
+REM this lesson and every one before it
+TestEngine.bat 89 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The support is what Vulkan reports for it</td><td>Step 7</td><td>support</td></tr>
+<tr><td>A mesh shader is enough; task and fragment shaders are optional</td><td>Step 8</td><td>optional stages</td></tr>
+<tr><td>A vertex shader beside a task or mesh shader is reported</td><td>Step 8</td><td>02095</td></tr>
+<tr><td>No mesh shader and no vertex shader is reported, a task shader alone included</td><td>Step 8</td><td>02096</td></tr>
+<tr><td>Push constants cover the stages that are present, and never VERTEX</td><td>Step 8</td><td>push constants</td></tr>
+<tr><td>A count that fits in x is one row</td><td>Step 9</td><td>one row</td></tr>
+<tr><td>A count past the x limit spreads over rows, less than a row more than asked</td><td>Step 9</td><td>rows</td></tr>
+<tr><td>With a task shader the task limits are used</td><td>Step 9</td><td>task limits</td></tr>
+<tr><td>Zero groups, or more than one launch can hold, give nothing; exactly at a limit is one launch</td><td>Step 9</td><td>nothing, and the boundaries</td></tr>
+<tr><td>LocalSizeId is detected, LocalSize is not</td><td>Step 10</td><td>LocalSizeId</td></tr>
+<tr><td>A malformed stream stops rather than looping or overrunning</td><td>Step 10</td><td>malformed</td></tr>
+<tr><td>On the GPU: a mesh pipeline draws five meshlets from a 3 x 2 launch</td><td>Step 10</td><td>on the GPU</td></tr>
+<tr><td>Limits never read, or a count near 2^32, give nothing rather than a division by 0</td><td>Step 9</td><td>no limits, 2^32</td></tr>
+</table>
+<p><strong>Done when</strong> all 13 pass, and <code>TestEngine.bat 89 upto</code> passes too. Two need a GPU, the support and the drawing, and the
+drawing one a GPU with mesh shaders; elsewhere they are skipped, and say so. If the run stops with a crash in the last
+test, it is a division by 0 in <code>SplitGroupCount</code> (Step 9).</p>
+<p>Of 34 small changes to the reference FRG's code for this lesson, 31 were seen by these tests
+(<a href="renders/89/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/89/mutations.out"><code>renders/mutations.out</code></a>): 29 fail a test, and two crash the run. Those two, the guard on an x
+limit of 0 left out and the rows worked out in 32 bits, crash in the last test with a division by 0, as
+Step 9 says. On the course's machine, x86-64 Linux, the test runner names the crash "SIGFPE - Floating point error
+signal", and the run stops there, with the other 12 tests of this lesson already run (<a href="renders/89/keep-noguard.out"><code>renders/keep-noguard.out</code></a>,
+<a href="renders/89/keep-rows32.out"><code>renders/keep-rows32.out</code></a>). The runner's advice under it, about memory written where it should not have been, is for
+other crashes. C++ leaves a division by 0 undefined, and other machines were not tried; on Windows the test runner's
+source names this crash "Divide by zero error". A walk that never <span class="no-term">moves</span> on
+fails its test after 10 seconds. The two missed cannot be seen on the course's GPU, whose mesh and task limits and
+features are the same (Step 2): <code>taskShader</code> read from <code>meshShader</code>, and the mesh group counts read from the task ones. And one passes every test by design: the two structures asked for on a
+GPU without the extension, which only such a GPU could show.</p>
+<div class="box"><span class="box-title">At work</span><p>Renderers that draw with mesh shaders cut each model into meshlets ahead of time, a few dozen vertices and triangles
+each, and keep them in buffers the mesh shader reads by its workgroup's number. A task shader usually culls them
+first, a group of meshlets a workgroup, and launches mesh workgroups only for the ones that survive.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="90-mesh-and-task-shaders.html">Lesson 90</a> is mesh and task shaders.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M13-frustum-and-plane-geometry.html"><span class="arrow">←</span> M13. Frustum and plane geometry</a>
+<a href="90-mesh-and-task-shaders.html" class="next">90. Mesh and task shaders <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

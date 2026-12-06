@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>43. Depth precision and reverse-Z — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 43: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 43 · Depth precision and reverse-Z</p>
+<p class="rail-sub">Part 2 · Chapter 4 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">The depth buffer does not store distance</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Floats crowd near 0</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">What a depth buffer can tell apart, measured</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The picture</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Reversing afterwards is not reversing</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What a renderer changes</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The checks, measured</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The picture's maths, whole</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Your shader</span><span class="count">6/6</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 43 · Part 2 · Chapter 4 · Session 2</span></div>
+<div class="eyebrow">Part 2 · Chapter 4 · Shader</div>
+<h1><span class="emoji">🎯</span>Shader: Depth precision and reverse-Z</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 42, about ten minutes. A colleague's bindless table is full in its first frame: before you open a
+hint, say how long a removed texture's slot waits.</p>
+<div id="fixit-42a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 42a: The table is full of nothing</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague sizes the bindless table in <code>TextureTable.hpp</code> for exactly the textures that are live: "A removed
+texture's slot is free again for the one that replaces it, so the table holds what is live." <code>main.cpp</code> keeps 4
+textures in a table made by <code>MakeTextureTable</code>, with 2 frames in flight, and for 8 frames replaces one every frame:
+<code>Remove</code> the oldest, <code>Add</code> the new one, <code>EndFrame</code>. It passes when every <code>Add</code> succeeds, 4 textures are in the table at
+the end, and the validation layer reports nothing. It builds on your Lesson 42, so FixIt runs it only once
+<code>TestEngine 42</code> has passed. Fix <code>TextureTable.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 42a · The table is full of nothing
+
+[1/3] building
+[2/3] running
+
+02:23:43.732  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:23:43.733  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:23:43.746  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:23:43.746  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:23:43.747  ERROR    Bindless          OutOfMemory: the bindless table is full: 4 slots, 3 in use and 1 removed and waiting for the frames in flight  (Reference.cpp:6857)  Reference.cpp:6858
+the table: 4 slots
+frame 0: no slot for the new texture: 3 in the table, 1 removed and waiting
+
+every Add succeeded: no; textures in the table: 3
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The table has 4 slots, and the first frame's <code>Add</code> already fails: 3 textures in the table and 1 removed and waiting,
+and your <code>Add</code> logs that the table is full. The layer reports nothing.</p><p>Run it from the course folder: <code>FixIt.bat 42a</code> on Windows, <code>./FixIt.sh 42a</code> on Linux. The code is in <code>fixit/42a-the-table-is-full-of-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 41, Step 5: how many slots does a table need when textures are replaced every frame and a removed slot waits?</p></details><details><summary>Hint 2: what it means</summary><p>A removed slot is not free at once: it waits as many frames as are in flight (Lesson 41, Steps 2 and 4), so the
+texture that replaces it needs another slot. Every frame removes 1 more, and each waits 2 frames, so up to 2 slots are
+waiting at any moment beside the 4 in use: the table needs 4 + 1 × 2 = 6.</p></details><details><summary>Answer</summary><pre><code>    // A removed texture's slot waits framesInFlight frames (Lesson 41), and every frame removes replacedPerFrame more.
+    return FRG::Descriptors::BindlessTable::Create(device, live + replacedPerFrame * framesInFlight, framesInFlight);
+</code></pre>
+<p>The live textures, plus the ones replaced in each frame times the frames they wait: Lesson 41, Step 5 measured the
+same rule with 100 live and 5 replaced per frame. With 6 slots the run shows 2 waiting from frame 1 on, and the slots
+come round in turn.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/43-step-11.png" width="512" height="256" alt="The finished picture"></figure><pre><code>Lesson 43 · Depth precision and reverse-Z
+<span class="ok">  ok       Far away, standard depth cannot tell them apart</span>
+<span class="ok">  ok       Reversed, a separation of 1e-6 is told apart</span>
+<span class="ok">  ok       Near, and far apart, both tell them apart</span>
+<span class="ok">  ok       Near, standard depth tells apart a separation of 1e-6</span>
+<span class="ok">  ok       Far on the left, standard depth needs large separations</span>
+<span class="ok">  ok       Depth comes from a division</span>
+  6 of 6 passing.</code></pre></div>
+<p>Why the depth buffer cannot tell two <span class="no-term">surfaces</span> apart far away, and why reversing depth, near at 1 and far at 0,
+mends it in a float depth buffer and not in a 24-bit one. Measured in float32, the GPU's arithmetic: the depth at
+each distance; the step in distance at which two <span class="no-term">surfaces</span> start to get different depths, standard and reversed,
+in each kind of buffer; and a picture, drawn by your shader, of what each convention can tell apart at every
+distance. Then you work the maths with numbers, and write the shader yourself, with no lines given, until the six
+checks in <code>shader-specs/lesson43.spec</code> pass.</p>
+<p><strong>Time:</strong> about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then six questions
+and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l43-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l43-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="200" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="110.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 7</text>
+  <text x="110.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">depth and floats, measured</text>
+  <line x1="211" y1="47" x2="227" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-route)"/>
+  <rect x="228" y="22" width="130" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="293.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 8</text>
+  <text x="293.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the task</text>
+  <line x1="359" y1="47" x2="375" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-route)"/>
+  <rect x="376" y="22" width="210" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="481.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9 to 11</text>
+  <text x="481.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="587" y1="47" x2="603" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-route)"/>
+  <rect x="604" y="22" width="146" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="677.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 12</text>
+  <text x="677.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">6 of 6 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · The depth buffer does not store distance">
+<h3><span class="num">Step 1</span>The depth buffer does not store distance</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A perspective projection divides by the distance along the <span class="no-term">view</span> direction, the <span class="no-term">view</span>-space depth that becomes w. For a <span class="no-term">surface</span> at distance d, with the near plane at n and the far
+plane at f, Vulkan's depth, from 0 at the near plane to 1 at the far one, is</p>
+<pre><code>depth = f / (f - n) - f n / ((f - n) d)        a constant plus a constant over d: a + b / d
+</code></pre>
+<p>Worked out in float32, the 32-bit format a GPU computes in, with n = 0.1 and f = 1000, at a few distances; reversed
+is the other way round, 1 at the near plane and 0 at the far one. The tables of Steps 1 and 3 come from numpy's
+float32 on the CPU, which rounds every result to the nearest value; Step 4 has the GPU's own picture:</p>
+<pre><code>== depth at each distance (near 0.1, far 1000)
+  distance      standard     reversed
+       0.1     0.0000000    1.0000000
+         1     0.9000900    0.0999100
+         5     0.9800980    0.0199020
+        10     0.9900990    0.0099010
+       100     0.9990999    0.0009001
+       500     0.9999000    0.0001000
+       999     0.9999999    0.0000001</code></pre>
+<p>By 1 unit, a thousandth of the way to the far plane, standard depth is already 0.90; by 10 it is 0.99. Everything
+from 10 to 1000 shares the last hundredth of the range.</p>
+<div class="fig"><!-- diagram:l43-curve -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l43-curve" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">depth against distance, near 0.1 and far 1000: the distance on a log axis</text>
+  <line x1="70.0" y1="240.0" x2="690.0" y2="240.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="70.0" y1="240.0" x2="70.0" y2="60.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="70.0" y="258" text-anchor="middle" font-size="11" fill="#2D3748">0.1</text>
+  <text x="225.0" y="258" text-anchor="middle" font-size="11" fill="#2D3748">1</text>
+  <text x="380.0" y="258" text-anchor="middle" font-size="11" fill="#2D3748">10</text>
+  <text x="535.0" y="258" text-anchor="middle" font-size="11" fill="#2D3748">100</text>
+  <text x="690.0" y="258" text-anchor="middle" font-size="11" fill="#2D3748">1000</text>
+  <text x="690" y="274" text-anchor="middle" font-size="11" fill="#718096">distance</text>
+  <text x="64" y="244.0" text-anchor="end" font-size="11" fill="#2D3748">0</text>
+  <text x="64" y="154.0" text-anchor="end" font-size="11" fill="#2D3748">0.5</text>
+  <text x="64" y="64.0" text-anchor="end" font-size="11" fill="#2D3748">1</text>
+  <polyline points="70.0,240.0 73.1,231.9 76.2,224.2 79.3,216.8 82.4,209.7 85.5,203.0 88.6,196.5 91.7,190.4 94.8,184.5 97.9,178.9 101.0,173.6 104.1,168.5 107.2,163.6 110.3,158.9 113.4,154.5 116.5,150.2 119.6,146.1 122.7,142.3 125.8,138.6 128.9,135.0 132.0,131.6 135.1,128.4 138.2,125.3 141.3,122.4 144.4,119.6 147.5,116.9 150.6,114.3 153.7,111.9 156.8,109.6 159.9,107.3 163.0,105.2 166.1,103.2 169.2,101.2 172.3,99.4 175.4,97.6 178.5,95.9 181.6,94.3 184.7,92.7 187.8,91.3 190.9,89.9 194.0,88.5 197.1,87.2 200.2,86.0 203.3,84.8 206.4,83.7 209.5,82.6 212.6,81.6 215.7,80.7 218.8,79.7 221.9,78.8 225.0,78.0 228.1,77.2 231.2,76.4 234.3,75.7 237.4,75.0 240.5,74.3 243.6,73.6 246.7,73.0 249.8,72.4 252.9,71.9 256.0,71.3 259.1,70.8 262.2,70.3 265.3,69.9 268.4,69.4 271.5,69.0 274.6,68.6 277.7,68.2 280.8,67.8 283.9,67.5 287.0,67.1 290.1,66.8 293.2,66.5 296.3,66.2 299.4,65.9 302.5,65.7 305.6,65.4 308.7,65.2 311.8,64.9 314.9,64.7 318.0,64.5 321.1,64.3 324.2,64.1 327.3,63.9 330.4,63.7 333.5,63.6 336.6,63.4 339.7,63.3 342.8,63.1 345.9,63.0 349.0,62.8 352.1,62.7 355.2,62.6 358.3,62.5 361.4,62.4 364.5,62.2 367.6,62.1 370.7,62.0 373.8,62.0 376.9,61.9 380.0,61.8 383.1,61.7 386.2,61.6 389.3,61.5 392.4,61.5 395.5,61.4 398.6,61.3 401.7,61.3 404.8,61.2 407.9,61.2 411.0,61.1 414.1,61.1 417.2,61.0 420.3,61.0 423.4,60.9 426.5,60.9 429.6,60.8 432.7,60.8 435.8,60.8 438.9,60.7 442.0,60.7 445.1,60.7 448.2,60.6 451.3,60.6 454.4,60.6 457.5,60.6 460.6,60.5 463.7,60.5 466.8,60.5 469.9,60.5 473.0,60.4 476.1,60.4 479.2,60.4 482.3,60.4 485.4,60.4 488.5,60.3 491.6,60.3 494.7,60.3 497.8,60.3 500.9,60.3 504.0,60.3 507.1,60.3 510.2,60.2 513.3,60.2 516.4,60.2 519.5,60.2 522.6,60.2 525.7,60.2 528.8,60.2 531.9,60.2 535.0,60.2 538.1,60.2 541.2,60.1 544.3,60.1 547.4,60.1 550.5,60.1 553.6,60.1 556.7,60.1 559.8,60.1 562.9,60.1 566.0,60.1 569.1,60.1 572.2,60.1 575.3,60.1 578.4,60.1 581.5,60.1 584.6,60.1 587.7,60.1 590.8,60.1 593.9,60.1 597.0,60.1 600.1,60.1 603.2,60.0 606.3,60.0 609.4,60.0 612.5,60.0 615.6,60.0 618.7,60.0 621.8,60.0 624.9,60.0 628.0,60.0 631.1,60.0 634.2,60.0 637.3,60.0 640.4,60.0 643.5,60.0 646.6,60.0 649.7,60.0 652.8,60.0 655.9,60.0 659.0,60.0 662.1,60.0 665.2,60.0 668.3,60.0 671.4,60.0 674.5,60.0 677.6,60.0 680.7,60.0 683.8,60.0 686.9,60.0 690.0,60.0" fill="none" stroke="#C53030" stroke-width="2"/>
+  <polyline points="70.0,60.0 73.1,68.1 76.2,75.8 79.3,83.2 82.4,90.3 85.5,97.0 88.6,103.5 91.7,109.6 94.8,115.5 97.9,121.1 101.0,126.4 104.1,131.5 107.2,136.4 110.3,141.1 113.4,145.5 116.5,149.8 119.6,153.9 122.7,157.7 125.8,161.4 128.9,165.0 132.0,168.4 135.1,171.6 138.2,174.7 141.3,177.6 144.4,180.4 147.5,183.1 150.6,185.7 153.7,188.1 156.8,190.4 159.9,192.7 163.0,194.8 166.1,196.8 169.2,198.8 172.3,200.6 175.4,202.4 178.5,204.1 181.6,205.7 184.7,207.3 187.8,208.7 190.9,210.1 194.0,211.5 197.1,212.8 200.2,214.0 203.3,215.2 206.4,216.3 209.5,217.4 212.6,218.4 215.7,219.3 218.8,220.3 221.9,221.2 225.0,222.0 228.1,222.8 231.2,223.6 234.3,224.3 237.4,225.0 240.5,225.7 243.6,226.4 246.7,227.0 249.8,227.6 252.9,228.1 256.0,228.7 259.1,229.2 262.2,229.7 265.3,230.1 268.4,230.6 271.5,231.0 274.6,231.4 277.7,231.8 280.8,232.2 283.9,232.5 287.0,232.9 290.1,233.2 293.2,233.5 296.3,233.8 299.4,234.1 302.5,234.3 305.6,234.6 308.7,234.8 311.8,235.1 314.9,235.3 318.0,235.5 321.1,235.7 324.2,235.9 327.3,236.1 330.4,236.3 333.5,236.4 336.6,236.6 339.7,236.7 342.8,236.9 345.9,237.0 349.0,237.2 352.1,237.3 355.2,237.4 358.3,237.5 361.4,237.6 364.5,237.8 367.6,237.9 370.7,238.0 373.8,238.0 376.9,238.1 380.0,238.2 383.1,238.3 386.2,238.4 389.3,238.5 392.4,238.5 395.5,238.6 398.6,238.7 401.7,238.7 404.8,238.8 407.9,238.8 411.0,238.9 414.1,238.9 417.2,239.0 420.3,239.0 423.4,239.1 426.5,239.1 429.6,239.2 432.7,239.2 435.8,239.2 438.9,239.3 442.0,239.3 445.1,239.3 448.2,239.4 451.3,239.4 454.4,239.4 457.5,239.4 460.6,239.5 463.7,239.5 466.8,239.5 469.9,239.5 473.0,239.6 476.1,239.6 479.2,239.6 482.3,239.6 485.4,239.6 488.5,239.7 491.6,239.7 494.7,239.7 497.8,239.7 500.9,239.7 504.0,239.7 507.1,239.7 510.2,239.8 513.3,239.8 516.4,239.8 519.5,239.8 522.6,239.8 525.7,239.8 528.8,239.8 531.9,239.8 535.0,239.8 538.1,239.8 541.2,239.9 544.3,239.9 547.4,239.9 550.5,239.9 553.6,239.9 556.7,239.9 559.8,239.9 562.9,239.9 566.0,239.9 569.1,239.9 572.2,239.9 575.3,239.9 578.4,239.9 581.5,239.9 584.6,239.9 587.7,239.9 590.8,239.9 593.9,239.9 597.0,239.9 600.1,239.9 603.2,240.0 606.3,240.0 609.4,240.0 612.5,240.0 615.6,240.0 618.7,240.0 621.8,240.0 624.9,240.0 628.0,240.0 631.1,240.0 634.2,240.0 637.3,240.0 640.4,240.0 643.5,240.0 646.6,240.0 649.7,240.0 652.8,240.0 655.9,240.0 659.0,240.0 662.1,240.0 665.2,240.0 668.3,240.0 671.4,240.0 674.5,240.0 677.6,240.0 680.7,240.0 683.8,240.0 686.9,240.0 690.0,240.0" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <text x="411.0" y="96.0" text-anchor="start" font-size="11" fill="#C53030">standard: 0.9 by 1, 0.99 by 10</text>
+  <text x="268.4" y="218.4" text-anchor="start" font-size="11" fill="#2F855A">reversed: 0.1 by 1, 0.01 by 10</text>
+  <text x="20" y="286" text-anchor="start" font-size="12" fill="#2D3748">On a straight axis the standard curve would reach 0.9 a thousandth of the way along: almost every value is near 1.</text>
+</svg></div>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Floats crowd near 0</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Floats crowd near 0">
+<h3><span class="num">Step 2</span>Floats crowd near 0</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A float32 has the same number of values, 2^23, between 1/2 and 1 as between 1/4 and 1/2, and as many again in every
+doubling below. The gap between neighbouring values near a number x is about x times 2^-23; Lesson 25, Step 7 used
+the same rule for a 32-bit depth buffer's smallest step, r = 2^(e - 23).</p>
+<div class="fig"><!-- diagram:l43-floats -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l43-floats" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">float32: as many values in every doubling, so they crowd near 0</text>
+  <line x1="40.0" y1="110.0" x2="720.0" y2="110.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="40.0" y1="104.0" x2="40.0" y2="116.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="40.0" y="134" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <line x1="125.0" y1="104.0" x2="125.0" y2="116.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="125.0" y="134" text-anchor="middle" font-size="11" fill="#2D3748">1/8</text>
+  <line x1="210.0" y1="104.0" x2="210.0" y2="116.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="210.0" y="134" text-anchor="middle" font-size="11" fill="#2D3748">1/4</text>
+  <line x1="380.0" y1="104.0" x2="380.0" y2="116.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="380.0" y="134" text-anchor="middle" font-size="11" fill="#2D3748">1/2</text>
+  <line x1="720.0" y1="104.0" x2="720.0" y2="116.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="720.0" y="134" text-anchor="middle" font-size="11" fill="#2D3748">1</text>
+  <line x1="380.0" y1="94.0" x2="380.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="422.5" y1="94.0" x2="422.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="465.0" y1="94.0" x2="465.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="507.5" y1="94.0" x2="507.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="550.0" y1="94.0" x2="550.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="592.5" y1="94.0" x2="592.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="635.0" y1="94.0" x2="635.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="677.5" y1="94.0" x2="677.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="210.0" y1="94.0" x2="210.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="231.2" y1="94.0" x2="231.2" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="252.5" y1="94.0" x2="252.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="273.8" y1="94.0" x2="273.8" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="295.0" y1="94.0" x2="295.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="316.2" y1="94.0" x2="316.2" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="337.5" y1="94.0" x2="337.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="358.8" y1="94.0" x2="358.8" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="125.0" y1="94.0" x2="125.0" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="135.6" y1="94.0" x2="135.6" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="146.2" y1="94.0" x2="146.2" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="156.9" y1="94.0" x2="156.9" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="167.5" y1="94.0" x2="167.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="178.1" y1="94.0" x2="178.1" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="188.8" y1="94.0" x2="188.8" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="199.4" y1="94.0" x2="199.4" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="82.5" y1="94.0" x2="82.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="87.8" y1="94.0" x2="87.8" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="93.1" y1="94.0" x2="93.1" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="98.4" y1="94.0" x2="98.4" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="103.8" y1="94.0" x2="103.8" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="109.1" y1="94.0" x2="109.1" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="114.4" y1="94.0" x2="114.4" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="119.7" y1="94.0" x2="119.7" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="61.2" y1="94.0" x2="61.2" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="63.9" y1="94.0" x2="63.9" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="66.6" y1="94.0" x2="66.6" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="69.2" y1="94.0" x2="69.2" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="71.9" y1="94.0" x2="71.9" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="74.5" y1="94.0" x2="74.5" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="77.2" y1="94.0" x2="77.2" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="79.8" y1="94.0" x2="79.8" y2="106.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="40" y="150" text-anchor="start" font-size="12" fill="#2D3748">Drawn with 8 values per doubling, down to 1/32 (float32 has 2^23 = 8,388,608): the gaps halve as the numbers do.</text>
+  <text x="40" y="170" text-anchor="start" font-size="12" fill="#2D3748">Standard depth puts the far distances near 1, where the gaps are widest; reversed puts them near 0.</text>
+  <text x="40" y="190" text-anchor="start" font-size="12" fill="#2D3748">A 24-bit depth buffer stores evenly spaced steps of 1 / (2^24 - 1): reversing does not help it.</text>
+</svg></div>
+<p>Standard depth puts the far distances near 1, where the gaps are widest: the crowding of Step 1 and the gaps of
+floats add up. Reversed depth puts the far distances near 0, where the gaps are narrowest, and the two work against
+each other. A 24-bit depth buffer is different: it stores whole numbers from 0 to 2^24 - 1, evenly spaced, so the
+crowding of Step 1 stays, whichever way round depth runs.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · What a depth buffer can tell apart, measured</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · What a depth buffer can tell apart, measured">
+<h3><span class="num">Step 3</span>What a depth buffer can tell apart, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Two <span class="no-term">surfaces</span> get different depths only if the two depth values differ. For every distance a float32 can hold from
+d to 1.01 d, the average distance between neighbouring <span class="no-term">surfaces</span> that get different depths:</p>
+<pre><code>== what a depth buffer can tell apart near each distance: the average step between distances that get
+  different depth values, over every float32 distance from d to 1.01 d
+  distance   float32 standard   float32 reversed   24-bit standard   24-bit reversed
+         1      6.020e-07 m      1.192e-07 m      6.020e-07 m      6.020e-07 m
+        10      6.020e-05 m      9.537e-07 m      6.020e-05 m      6.020e-05 m
+       100      6.024e-03 m      1.176e-05 m      6.024e-03 m      6.024e-03 m
+       500      1.515e-01 m      3.674e-05 m      1.515e-01 m      1.515e-01 m
+       900      5.000e-01 m      6.104e-05 m      5.000e-01 m      5.000e-01 m</code></pre>
+<p>The tables write the unit of distance as m. At 500 units, a float32 buffer with standard depth tells <span class="no-term">surfaces</span> apart only 0.15 apart; reversed, 0.000037,
+about the 0.0000305 gap between neighbouring float32 distances at 500: reversed depth is nearly as fine as the
+distance itself. A 24-bit buffer is the same as float32 with standard depth, reversed or not: its steps are even, so
+turning the range round changes nothing. So reverse-Z is a change for float depth buffers (<code>VK_FORMAT_D32_SFLOAT</code>);
+with a 24-bit one, push the near plane out instead.</p>
+<p>These numbers use <code>a + b / d</code>, the lesson's order. A GPU forms the same value as (a d + b) / d: the projection matrix
+gives a d + b, and the hardware divides by w = d. The same measurement in that order:</p>
+<pre><code>== the same, float32, with the GPU's order: (A d + B) / d, the matrix then the divide by w
+  distance   float32 standard   float32 reversed
+         1      6.024e-07 m      1.192e-07 m
+        10      6.057e-05 m      9.546e-07 m
+       100      6.135e-03 m      7.629e-06 m
+       500      1.515e-01 m      3.150e-05 m
+       900      5.000e-01 m      6.357e-05 m</code></pre>
+<p>Standard is nearly the same; reversed differs a little at some distances, and is as fine as before.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The picture</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · The picture">
+<h3><span class="num">Step 4</span>The picture</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>This lesson's shader draws Step 3 for every distance at once. Two halves, standard on the left and reversed on the
+right; across each, the distance from 0.1 to 1000 on a log axis; up each, a separation eps from 1e-8 at the bottom to
+0.1 at the top, so that the second <span class="no-term">surface</span> is at d (1 + eps). A pixel is white when the two depths differ:</p>
+<div class="fig"><!-- diagram:l43-axes -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l43-axes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the picture: two halves, each a map of distance (across) and separation (up)</text>
+  <rect x="40.0" y="44.0" width="320.0" height="140.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="200" y="38" text-anchor="middle" font-size="11" fill="#2D3748">left half: standard depth</text>
+  <text x="40" y="200" text-anchor="middle" font-size="11" fill="#2D3748">0.1</text>
+  <text x="360" y="200" text-anchor="middle" font-size="11" fill="#2D3748">1000</text>
+  <text x="200" y="200" text-anchor="middle" font-size="11" fill="#718096">distance d, log axis</text>
+  <text x="46" y="60" text-anchor="start" font-size="10" fill="#2D3748">eps 0.1</text>
+  <text x="46" y="178" text-anchor="start" font-size="10" fill="#2D3748">eps 1e-8</text>
+  <rect x="400.0" y="44.0" width="320.0" height="140.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="560" y="38" text-anchor="middle" font-size="11" fill="#2D3748">right half: reversed depth</text>
+  <text x="400" y="200" text-anchor="middle" font-size="11" fill="#2D3748">0.1</text>
+  <text x="720" y="200" text-anchor="middle" font-size="11" fill="#2D3748">1000</text>
+  <text x="560" y="200" text-anchor="middle" font-size="11" fill="#718096">distance d, log axis</text>
+  <text x="406" y="60" text-anchor="start" font-size="10" fill="#2D3748">eps 0.1</text>
+  <text x="406" y="178" text-anchor="start" font-size="10" fill="#2D3748">eps 1e-8</text>
+  <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">A pixel is white when the depths of d and of d (1 + eps) differ: a depth buffer could tell the two surfaces apart.</text>
+</svg></div>
+<figure class="render"><img src="images/43-right.png" width="512" height="256" alt="The lesson&#x27;s picture: on the left, standard depth needs a larger separation the further away, the black rising to the right with ragged edges; on the right, reversed depth tells apart almost every separation at every distance: black in the band along the bottom, where 1 + eps rounds to 1, and in a few single columns just above it."><figcaption>The lesson's picture: on the left, standard depth needs a larger separation the further away, the black rising to the right with ragged edges; on the right, reversed depth tells apart almost every separation at every distance: black in the band along the bottom, where 1 + eps rounds to 1, and in a few single columns just above it.</figcaption></figure>
+<p>The ragged edges are the rounding: whether two depths land on the same float depends on where the rounding
+boundaries fall. Measured over bands of 16 columns, the separation above which every row is at least 99 per cent
+white:</p>
+<pre><code>== the picture: white pixels per half, and where the GPU and numpy's float32 disagree
+  standard (left)   white  43514 of 65536;  pixels that differ from numpy: 538
+  reversed (right)  white  58188 of 65536;  pixels that differ from numpy: 234
+== the smallest separation told apart near five distances (16 columns; every row above 99% white)
+  distance      standard     reversed
+      0.251     3.09e-07     6.02e-08
+       1.58     1.02e-06     6.02e-08
+         10     4.09e-06     6.02e-08
+       63.1     4.47e-05     1.87e-07
+        398     2.03e-04     6.02e-08</code></pre>
+<p>Standard needs 3e-7 of the distance near the camera and 2e-4 at 398 units. Below 2^-24, about 6e-8, 1 + eps rounds to
+1 in float32 when a result is rounded to the nearest value, so d2 is d itself and no depth could tell them apart, in
+either half: that is the band along the bottom, the picture's floor. Reversed needs nothing more than that at four of
+the five distances. Ten columns of the right half reach about 1.8e-7, where neighbouring float distances round to the
+same depth; the one band that contains such a column, at 63, reads 1.9e-7. The first two lines compare the picture with the same arithmetic in numpy's
+float32: a few hundred pixels differ, because the GPU's <code>pow</code> and division need not round as numpy does (Vulkan allows a division to be off by 2.5 units in the last place). Only the course's
+software GPU was measured (lavapipe: llvmpipe, Vulkan 1.4.318); another GPU's edges will differ.</p>
+<p>Rounding to the nearest value is what numpy does and what the course's GPU did here; Vulkan does not promise it. In
+the words of Vulkan-Docs 1.4.357, unless the shader declares a rounding mode (SPIR-V's <code>RoundingModeRTE</code>, to nearest, or its
+towards-zero counterpart), which this one does not, a sum is "correctly rounded with implementation-defined rounding mode": the value just above
+the exact result or the one just below, and "Which value is chosen is implementation-defined". By the
+same arithmetic a GPU that rounds towards zero would draw the band up to 2^-23, twice as high in separation. No such
+GPU was measured; the four pixels the checks read are all above 2^-23.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Reversing afterwards is not reversing</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Reversing afterwards is not reversing">
+<h3><span class="num">Step 5</span>Reversing afterwards is not reversing</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Reversed depth must come from the projection itself: <code>a</code> and <code>b</code> chosen so that <code>a + b / d</code> is 1 at the near plane
+and 0 at the far one. Computing standard depth first and taking <code>1 - depth</code> gives the same numbers in exact
+arithmetic, and none of the benefit:</p>
+<figure class="render"><img src="images/43-flip.png" width="512" height="256" alt="The same picture with the right half computed as 1 - standard depth: it is the left half again."><figcaption>The same picture with the right half computed as 1 - standard depth: it is the left half again.</figcaption></figure>
+<p><code>1 - 0.9999</code> is computed from a 0.9999 that was already rounded where floats are sparse; the subtraction cannot bring
+back what the rounding lost.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What a renderer changes</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What a renderer changes">
+<h3><span class="num">Step 6</span>What a renderer changes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>In a renderer, reversed depth is three changes, none of them in this lesson's shader: the projection matrix's depth
+terms, which give <code>a</code> and <code>b</code> of Step 5; the depth buffer cleared to 0 instead of 1, since 0 is now the far plane; and
+the depth test flipped, <code>VK_COMPARE_OP_GREATER</code> (or <code>VK_COMPARE_OP_GREATER_OR_EQUAL</code>) instead of
+<code>VK_COMPARE_OP_LESS</code>, which is pipeline state: Lesson 21, Step 19's <code>SetDepthTest(true, VK_COMPARE_OP_GREATER)</code>. With
+the far plane at infinity, the reversed depth is simply n / d. Two traps: swapping the viewport's depth range to
+<code>minDepth = 1, maxDepth = 0</code> is Step 5's 1 − z, applied after the rounding; and depth-bias factors (Lesson 25) change
+sign. These were not measured here.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The checks, measured</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · The checks, measured">
+<h3><span class="num">Step 7</span>The checks, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The checks draw the picture 512 by 256 and read four pixels, each where the lesson's picture is one colour over a
+7 by 7 patch: far away with a small separation on the left, a separation of about 1e-6 on the right, near with a large
+one, and near with a small one on the left; and the mean brightness of a region, the right part of the left half from
+just above the bottom band up to a separation of about 5e-5. At each, the lesson's picture and four wrong ones: reversed as 1 −
+standard (Step 5), a linear depth, which is not what a projection gives, standard depth in both halves, and the
+distance on a straight axis instead of a log one:</p>
+<pre><code>== the pixels the checks read: the right picture (white = told apart), and each wrong model there
+  pixel        right     reversed as 1 - standard              linear depth             standard both    straight distance axis
+  (244, 216)   black                       black                     white                     black                     black
+  (456, 180)   white                       black                     white                     black                     white
+  ( 40,  60)   white                       white                     white                     white                     white
+  ( 40, 180)   white                       white                     white                     white                     black
+== the region the checks read, x 160 to 255 and y 120 to 226: its mean brightness
+  right 0.1155   reversed as 1 - standard 0.1155   linear depth 1.0000   standard both 0.1155   straight distance axis 0.0195</code></pre>
+<p>Run through the checks, with a sixth that looks for a division in the SPIR-V:</p>
+<pre><code>== lesson43.spec on the right model, and on each wrong one
+  right                      6 of 6 passing
+  reversed as 1 - standard   5 of 6 passing
+  linear depth               4 of 6 passing
+  standard both              5 of 6 passing
+  straight distance axis     4 of 6 passing</code></pre>
+<p>Each wrong picture fails at least one check. The fourth pixel, near the camera with a small separation, is there for
+the straight axis: at the other three pixels it draws the lesson's colours. The region is there for a distance axis
+that is not doubled, u = x, one range across the whole picture: it draws the right half's pixel white, as the
+lesson's picture does.</p>
+<p>The reversed check reads a separation of about 1e-6, not a smaller one nearer the band, because of the GPU's division.
+There the two depths differ by at least 10 float steps. Lower down, at a separation of 1e-7, they differ by
+one, and Vulkan allows a division to be off by 2.5 units in the last place: on another GPU a correct shader
+could round them equal there. (A float32 model with one of the two divisions off by one unit in the last place did, at
+every pixel of the patch; on the course's GPU the pixel comes out white. The maintainer's <code>turn/picture.out</code> has
+both.)</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The task</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The task">
+<h3><span class="num">Step 8</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw the picture: two halves, standard and reversed depth; across each the distance on a log axis from <code>kNear</code> to
+<code>kFar</code>, up it the separation from 1e-8 to 0.1; white where the float depths of d and d (1 + eps) differ.</strong> Part 3 puts
+the maths together, has you work it with numbers, and then leaves the shader to you. The checks draw <code>shadertool</code>'s
+<span class="no-term">quad</span>, 512 by 256, read the four pixels and the region of Step 7, and look for an <code>OpFDiv</code> in the SPIR-V. To look at your own
+picture exactly as the checks see it, write the same picture to a file and open <code>mine.png</code>:</p>
+<pre><code>shadertool.bat --file yours.frag --headless --size 512 256 --out mine.png
+</code></pre>
+<p>(On Linux, <code>./shadertool.sh</code> in place of <code>shadertool.bat</code>, here and below.) Run the checks with:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson43.spec --verbose
+</code></pre>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The picture's maths, whole</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the maths whole, asks you to work it with numbers first, then asks for
+the shader, and the checks say whether it draws what the maths says. A hint and the answer wait behind each question
+and the task.</p>
+
+<div class="bite" id="step-9" data-title="Step 9 · The picture&#x27;s maths, whole">
+<h3><span class="num">Step 9</span>The picture's maths, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 1 to 5 each gave one piece. Put together, one pixel of the picture is worked out like this, with the near plane
+at n = 0.1 and the far plane at f = 1000:</p>
+<pre><code>half    standard where x &lt; 0.5, reversed from x = 0.5 on
+u       2x in the left half, 2x - 1 in the right: 0 to 1 across its own half
+d       n × (f / n)^u: the distance, n at u = 0 and f at u = 1
+eps     10^(-8 + 7 × (1 - y)): 1e-8 at the bottom, 0.1 at the top
+d2      d × (1 + eps): the second surface, a fraction eps further away
+z1, z2  a + b / d and a + b / d2, in float32, with the half's own a and b
+colour  white where z1 ≠ z2, black where z1 = z2
+</code></pre>
+<p>and the two halves' constants, the projection's depth terms:</p>
+<table>
+<thead>
+<tr>
+<th>Half</th>
+<th>a</th>
+<th>b</th>
+<th>Depth at the near plane</th>
+<th>Depth at the far plane</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>standard</td>
+<td>f / (f − n)</td>
+<td>−f n / (f − n)</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<td>reversed</td>
+<td>−n / (f − n)</td>
+<td>f n / (f − n)</td>
+<td>1</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<div class="fig"><!-- diagram:l43-model -->
+<svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l43-model" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one pixel of the picture, from where it is to its colour</text>
+  <rect x="12" y="40" width="134" height="84" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="79.0" y="71.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">a pixel</text>
+  <text x="79.0" y="86.0" text-anchor="middle" font-size="11" fill="#2D3748">x across, y down,</text>
+  <text x="79.0" y="101.0" text-anchor="middle" font-size="11" fill="#2D3748">each 0 to 1</text>
+  <line x1="147" y1="82" x2="159" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-model)"/>
+  <rect x="160" y="40" width="134" height="84" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="227.0" y="63.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">its half</text>
+  <text x="227.0" y="78.5" text-anchor="middle" font-size="11" fill="#44337A">left: standard</text>
+  <text x="227.0" y="93.5" text-anchor="middle" font-size="11" fill="#44337A">right: reversed</text>
+  <text x="227.0" y="108.5" text-anchor="middle" font-size="11" fill="#44337A">u: 0 to 1 across it</text>
+  <line x1="295" y1="82" x2="307" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-model)"/>
+  <rect x="308" y="40" width="134" height="84" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="375.0" y="63.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">two surfaces</text>
+  <text x="375.0" y="78.5" text-anchor="middle" font-size="11" fill="#1A365D">d from u, log axis</text>
+  <text x="375.0" y="93.5" text-anchor="middle" font-size="11" fill="#1A365D">eps from y, up</text>
+  <text x="375.0" y="108.5" text-anchor="middle" font-size="11" fill="#1A365D">at d and d (1 + eps)</text>
+  <line x1="443" y1="82" x2="455" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-model)"/>
+  <rect x="456" y="40" width="134" height="84" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="523.0" y="71.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">two depths</text>
+  <text x="523.0" y="86.0" text-anchor="middle" font-size="11" fill="#1A365D">a + b / d, float32</text>
+  <text x="523.0" y="101.0" text-anchor="middle" font-size="11" fill="#1A365D">the half&#x27;s own a, b</text>
+  <line x1="591" y1="82" x2="603" y2="82" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l43-model)"/>
+  <rect x="604" y="40" width="134" height="84" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="671.0" y="71.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">the colour</text>
+  <text x="671.0" y="86.0" text-anchor="middle" font-size="11" fill="#1C4532">white: they differ</text>
+  <text x="671.0" y="101.0" text-anchor="middle" font-size="11" fill="#1C4532">black: the same</text>
+  <text x="20" y="142" text-anchor="start" font-size="12" fill="#2D3748">The two halves differ only in a and b: the distances and separations are the same, column for column.</text>
+</svg></div>
+<p>Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x</code>, <code>y</code></td>
+<td>where the pixel is, as a fraction of the picture: <code>x</code> 0 at the left edge, <code>y</code> 0 at the top (the <span class="no-term">quad</span>'s <code>v_uv</code>)</td>
+</tr>
+<tr>
+<td><code>n</code>, <code>f</code></td>
+<td>the near and far planes' distances, <code>kNear</code> and <code>kFar</code></td>
+</tr>
+<tr>
+<td><code>u</code></td>
+<td>how far across its own half the pixel is, 0 at the half's left edge and 1 at its right</td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>the first <span class="no-term">surface</span>'s distance</td>
+</tr>
+<tr>
+<td><code>eps</code></td>
+<td>the separation, as a fraction of the distance</td>
+</tr>
+<tr>
+<td><code>d2</code></td>
+<td>the second <span class="no-term">surface</span>'s distance</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>b</code></td>
+<td>the depth's two constants, one pair for each half</td>
+</tr>
+<tr>
+<td><code>z1</code>, <code>z2</code></td>
+<td>the two <span class="no-term">surfaces</span>' depths, as float32 rounds them</td>
+</tr>
+</tbody>
+</table>
+<p>Each part, and what it does to the picture:</p>
+<ul>
+<li><strong><code>u</code> starts again at 0 in the right half</strong>: each half runs the whole range of distances on its own, so the two
+  halves have the same distances column for column, and can be compared.</li>
+<li><strong>A log axis</strong>, the distance multiplied by the same factor for every step across: on a straight axis, everything
+  from 10 to 1000 would be the right 99 per cent of each half (Step 1), and the near distances would get a few
+  columns. The fourth check is near the camera on the left: on a straight axis it is 158 units away and black.</li>
+<li><strong><code>1 - y</code></strong>: <code>y</code> is 0 at the top, and the small separations go at the bottom, where Step 4's black starts.</li>
+<li><strong><code>eps</code> scales the distance</strong>: a separation of 1e-7 means one ten-millionth of the distance, the same fraction at
+  every distance, which is what lets the picture show how the step grows with distance.</li>
+<li><strong><code>a + b / d</code></strong> is Step 1's depth, a constant plus a constant over the distance. A GPU forms the same value as
+  (a d + b) / d, the matrix and then the divide by w; Step 3 measured both orders, and the steps are nearly the same. The sixth
+  check looks for the division in the compiled shader: perspective depth is a division, and a depth with none is not
+  a projection's. A linear depth written as <code>(d - n) / (f - n)</code> has a division too: the first check and the region
+  catch it instead.</li>
+<li><strong>The reversed half has its own <code>a</code> and <code>b</code></strong>: Step 5. Turning standard depth round afterwards, 1 − z, gives the
+  same numbers in exact arithmetic and keeps standard's rounding.</li>
+<li><strong><code>≠</code>, exactly</strong>: a depth test compares stored values. Two <span class="no-term">surfaces</span> with the same value cannot be told apart,
+  whatever their distances; two with different values can, however small the difference. A tolerance would hide the
+  very differences reversed depth keeps.</li>
+</ul>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Work it with numbers</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Work it with numbers">
+<h3><span class="num">Step 10</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="0.9501" data-tol="0.0005"><div class="practice-q"><p><strong>Standard depth at 2 units.</strong> With n = 0.1 and f = 1000, what is the standard depth of a <span class="no-term">surface</span> 2 units away?
+Four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Work out <code>a</code> and <code>b</code> for the standard half first, then <code>a + b / 2</code>.</p></div><div class="frg-full"><p><code>a = 1000 / 999.9 = 1.0001</code>, <code>b = -100 / 999.9 = -0.10001</code>, and <code>a + b / 2 = 1.0001 - 0.050005 = 0.9501</code>: 2 units,
+a five-hundredth of the way to the far plane, already has 95 per cent of the range below it. A linear depth,
+<code>(d - n) / (f - n)</code>, would give 0.0019 here; that is the mistake the first check catches, at a pixel far away where
+the linear depth tells the two <span class="no-term">surfaces</span> apart and the projection's cannot.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.0499" data-tol="0.0005"><div class="practice-q"><p><strong>Reversed depth at 2 units.</strong> The same <span class="no-term">surface</span>, with the reversed half's constants. Four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The reversed constants are in Step 9's table. Then <code>a + b / 2</code> again.</p></div><div class="frg-full"><p><code>a = -0.1 / 999.9 = -0.00010001</code>, <code>b = 100 / 999.9 = 0.10001</code>, and <code>a + b / 2 = -0.00010001 + 0.050005 = 0.0499</code>. It
+is <code>1 - 0.9501</code>: in exact arithmetic reversed depth is standard depth turned round, which is why Step 5's <code>1 - z</code>
+looks right on paper. The difference is only in where float32 rounds: 0.0499 is a small number, where floats are close
+together, and <code>1 - 0.9501</code> is worked out from a 0.9501 already rounded where they are far apart.</p></div></details></div>
+<div class="practice frg-question" data-answer="15101" data-tol="100"><div class="practice-q"><p><strong>How many depths, from 100 units to the far plane.</strong> Standard depth at 100 units is 0.9990999 (Step 1's table) and
+at the far plane, 1000 units, it is 1. Between 1/2 and 1 float32 has 2^23 values, evenly spaced. About how many
+different standard depths are there for every distance from 100 to 1000? Type the number without a comma.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First the gap between neighbouring float32 values between 1/2 and 1: half a unit shared by 2^23 values. Then how many
+such gaps fit between 0.9990999 and 1.</p></div><div class="frg-full"><p>The gap is <code>0.5 / 2^23 = 2^-24 = 0.0000000596</code>, and <code>(1 - 0.9990999) / 2^-24 = 0.0009001 × 16777216 = 15101</code>
+gaps, so about 15101 values. Counted, over all 28,442,625 float32 distances from 100 to 1000 (measured as Step 3
+measures): 15102 different standard depths: 15101 gaps, and one value more than there are gaps. Nine hundred units share them:
+that is why the first check's pixel, far away on the left, gets the same depth for both <span class="no-term">surfaces</span>. A 24-bit buffer gets
+15102 too, and so does <code>1 - z</code>, one value for each value of z it was made from; reversed depth gets 24,060,815.
+Taking the gap as 2^-23, the gap from 1 to the next float up, gives 7,551, half as many.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.0238" data-tol="0.001"><div class="practice-q"><p><strong>The step at 200 units.</strong> How fast standard depth changes with distance at 200 units is <code>f n / ((f − n) d²)</code> per
+unit, the size of the slope of <code>a + b / d</code> (Going deeper has why). Neighbouring float32 values there are 2^-24 apart,
+as in the last question. How far must a <span class="no-term">surface</span> be <span class="no-term">moved</span>, in units, for its depth to change by one float32 step?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Work out the slope at d = 200 first. Then: how many units of distance make one gap of depth?</p></div><div class="frg-full"><p>The slope is <code>100 / (999.9 × 40,000) = 0.0000025</code> per unit, and <code>0.0000000596 / 0.0000025 = 0.0238</code> units. Measured
+as Step 3 measures, over every float32 distance from 200 to 202, the average step is 0.0241. With the slope's <code>d²</code>
+the step grows as the square of the distance: at 500 it is 0.15, Step 3's figure. Taking the gap as 2^-23 gives
+0.0477, twice as much; leaving out the square gives 0.00012, two hundred times too small.</p></div></details></div>
+<div class="practice frg-question" data-answer="28" data-tol="0.5"><div class="practice-q"><p><strong>The black band along the bottom.</strong> In float32, <code>1 + eps</code> rounds to exactly 1 when eps is below 2^-24 (Step 4), and
+then d2 is d and no depth could tell them apart. The picture has 256 rows, row 0 at the top, and the pixel in row r has
+<code>y = (r + 0.5) / 256</code>. How many rows along the bottom are black in both halves?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Find the row where <code>10^(-8 + 7 × (1 - y))</code> falls below 2^-24, about 5.96e-8, that is where <code>-8 + 7 × (1 - y)</code> falls
+below <code>log10(2^-24) = -7.2247</code>. Then count the rows from there to row 255.</p></div><div class="frg-full"><p><code>-8 + 7 × (1 - y) &lt; -7.2247</code> gives <code>1 - y &lt; 0.11076</code>, <code>y &gt; 0.88924</code>, <code>r + 0.5 &gt; 227.64</code>: rows 228 to 255, 28 rows.
+Measured in the lesson's picture: every pixel of rows 228 to 255 is black in both halves, and row 227, where eps is
+6.016e-8, just above 2^-24, has white pixels in both (44 and 246). The second check reads row 180, eps 1.2e-6, 48 rows
+above the band, where reversed depth keeps the two depths at least 10 float steps apart (Step 7 says why so far up). Taking the edge as 2^-23, the gap from 1 to the next
+float up, gives 39 rows, a wider band than the picture has: here 1 + eps rounds to the nearest float, and it is nearer 1
+than 1 + 2^-23 only while eps is below half the gap, 2^-24. (By the same arithmetic, 39 is what a GPU that rounds
+towards zero would draw: Step 4 says why Vulkan allows it. None was measured.)</p></div></details></div>
+<div class="practice frg-question" data-answer="661" data-tol="5"><div class="practice-q"><p><strong>Where the first check is.</strong> Pixel (244, 216) of the 512 by 256 picture: what distance d is its column, in units?
+Use the pixel's centre, x = 244.5 / 512.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>It is in the left half, so <code>u = 2x</code>. Then <code>d = 0.1 × 10,000^u</code>, since f / n is 10,000.</p></div><div class="frg-full"><p><code>x = 0.4775</code>, <code>u = 0.9551</code>, and <code>d = 0.1 × 10,000^0.9551 = 661</code>. Where all four pixels are, worked out the same way:</p><pre><code>== the distance and the separation at the check pixels (pixel centres)
+  (244, 216)  standard: d =   661.2 m, eps = 1.2e-07
+  (456, 180)  reversed: d =   135.8 m, eps = 1.2e-06
+  ( 40,  60)  standard: d =     0.4 m, eps = 2.2e-03
+  ( 40, 180)  standard: d =     0.4 m, eps = 1.2e-06</code></pre><p>At 661 units the separation of 1.2e-7 is 0.00008 units, and Step 3's steps say standard depth there needs far more:
+the pixel is black. Using the pixel's corner, 244 / 512, gives 649; leaving out the doubling, <code>u = x</code>, gives 8.1;
+a straight axis, <code>n + (f − n) u</code>, gives 955.</p></div></details></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Your shader</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Your shader">
+<h3><span class="num">Step 11</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw Step 9's picture.</strong> Standard depth in the left half, reversed in the right, each with its own two constants;
+across each half the distance on a log axis from <code>kNear</code> to <code>kFar</code>; up the picture the separation, a power of ten from
+1e-8 at the bottom to 0.1 at the top; white where the two <span class="no-term">surfaces</span>' depths differ, compared exactly, black where
+they are the same. Mark the second distance and the two depths <code>precise</code>: it keeps the operations in the order
+written, and stops the compiler fusing or rearranging them. The input is the <span class="no-term">quad</span>'s <code>v_uv</code>, as Lesson 03, Step 7
+declared it, the push-constant block is Lesson 04's, and the lesson's two constants follow; start a file with them:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;       // where on the quad: 0 to 1 across, 0 to 1 down
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const float kNear = 0.1;      // the near plane's distance
+const float kFar  = 1000.0;   // the far plane's distance
+</code></pre>
+<p>The <span class="no-term">quad</span> has only <code>v_uv</code>: its vertex shader writes nothing else, and declaring <code>v_normal</code> or <code>v_world</code> here,
+even without reading it, is a validation error. Measured with <code>v_normal</code> at location 1 and validation layer 1.4.357:
+the layer reports <code>VUID-RuntimeSpirv-OpEntryPoint-08743</code>, the picture is still drawn, and the checks gain a seventh
+line, "The shader runs without validation errors", which fails: 6 of 7. Then write <code>main</code> yourself, and run:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson43.spec --verbose
+</code></pre>
+<p>The checks test the places where this picture goes wrong, each at one pixel or in the compiled shader:</p>
+<ul>
+<li><strong>far away on the left, a separation of about 1e-7</strong>: standard depth gives both <span class="no-term">surfaces</span> the same value, black.
+  A depth that is not a projection's tells them apart here;</li>
+<li><strong>the right half, 136 units away, a separation of about 1e-6</strong>: reversed depth tells them apart, white. Turning
+  standard depth round afterwards does not;</li>
+<li><strong>near the camera, a separation of about 0.2 per cent</strong>: white in any depth;</li>
+<li><strong>near the camera on the left, a separation of about 1e-6</strong>: white, because on a log axis this column is less than
+  half a unit away;</li>
+<li><strong>the right part of the left half, 32 to 980 units away</strong>, from just above the band up to a separation of
+  about 5e-5: mostly
+  black, a mean brightness between 0.03 and 0.25. Each half runs the whole range of distances;</li>
+<li><strong>the compiled shader</strong>: a division, <code>OpFDiv</code>.</li>
+</ul>
+<p><strong>Done when</strong> all six pass. Step 12 lists every check and what it measures.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Work from the pixel to the colour, as Step 9's figure does, one line for each row of the maths: which half, how far
+across it, the distance, the separation, the second distance. Then the two constants, each chosen by the half, and
+the two depths. The colour comes last, from one comparison. If the right half comes out like the left, look at where
+its constants come from; if a check near the camera fails, look at the distance axis.</p></div><div class="frg-full"><pre><code>void main()
+{
+    bool reversed = v_uv.x &gt;= 0.5;                          // the right half
+    float u = fract(v_uv.x * 2.0);                          // across the half: 0 at its left edge, 1 at its right
+    float d = kNear * pow(kFar / kNear, u);                 // the distance, on a log axis
+    float eps = pow(10.0, -8.0 + 7.0 * (1.0 - v_uv.y));     // the separation: 1e-8 at the bottom, 0.1 at the top
+    precise float d2 = d * (1.0 + eps);                     // the second surface, a little further away
+    float a = reversed ? -kNear / (kFar - kNear) : kFar / (kFar - kNear);              // reversed: 1 at the near plane,
+    float b = reversed ? kFar * kNear / (kFar - kNear) : -kFar * kNear / (kFar - kNear);   // 0 at the far one
+    precise float z1 = a + b / d;
+    precise float z2 = a + b / d2;
+    out_color = vec4(vec3(z1 != z2 ? 1.0 : 0.0), 1.0);      // white: told apart; black: the same depth
+}
+</code></pre>
+<p>Each line, and why it is written that way:</p>
+<ul>
+<li><strong><code>fract(v_uv.x * 2.0)</code></strong>: 0 to 1 across the left half, and again across the right: each half runs the whole
+  range of distances.</li>
+<li><strong><code>kNear * pow(kFar / kNear, u)</code></strong>: <code>kNear</code> at <code>u = 0</code>, <code>kFar</code> at <code>u = 1</code>, and the same factor for every step
+  between: the log axis.</li>
+<li><strong><code>1.0 - v_uv.y</code></strong>: <code>v_uv.y</code> is 0 at the top, and the small separations go at the bottom.</li>
+<li><strong><code>precise</code></strong>: it keeps the operations in the order written and stops the compiler fusing or rearranging them. On
+  the course's GPU the picture is the same without it (measured: no pixel differs); another GPU's compiler need not
+  leave the arithmetic alone. It does not make the division exact: Vulkan still allows it to be off by 2.5 units in
+  the last place.</li>
+<li><strong>Two constants each chosen by the half</strong>: <code>reversed ? ... : ...</code> picks one of two values, both constants: no
+  branch is needed. <code>kFar / kNear</code> and the constants' own divisions divide constants, which the compiler works out
+  once, so the only divisions left in the compiled shader are the two <code>b / d</code>.</li>
+<li><strong><code>z1 != z2</code></strong>: the comparison a depth test makes, exactly.</li>
+</ul>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's
+<code>turn/variants.py</code> and <code>turn/variants.out</code>, with the region's means and the pixel counts in <code>turn/picture.out</code>; not in
+your copy):</p>
+<ul>
+<li><strong>reversed as 1 − standard</strong>, the standard constants and then <code>1.0 - z</code> in the right half: 5 of 6. The right half
+  is the left half again, and the second check's pixel, (456, 180), is black.</li>
+<li><strong>standard depth in both halves</strong>: 5 of 6, the same pixel black.</li>
+<li><strong>a linear depth</strong>, <code>(d - kNear) / (kFar - kNear)</code>, turned round in the right half: 4 of 6. Far away on the left,
+  (244, 216), is white, and the region is all white, mean 1.0.</li>
+<li><strong>the halves swapped</strong>: 3 of 6: (244, 216), (456, 180) and the region, mean 0.99.</li>
+<li><strong>no <code>fract</code></strong>, <code>u = v_uv.x * 2.0</code>: 5 of 6. The right half runs from 1000 units to ten million, past the far
+  plane, and (456, 180) is black. <strong><code>u = v_uv.x</code></strong>, not doubled: 5 of 6. Each half covers only part of the range: the
+  region's columns lie at 2 to 10 units, and the region is mostly white, mean 0.57: that is what the region
+  check is for.</li>
+<li><strong>the distance on a straight axis</strong>, <code>mix(kNear, kFar, u)</code>: 4 of 6. The fourth check, (40, 180), fails: there the
+  column is 158 units away, and black; and the region is all but black, mean 0.02. That check was added to the spec
+  for this mistake: without it, every check the spec then had passed. <strong>The distance axis the other way round</strong>, far on the left:
+  3 of 6.</li>
+<li><strong>the separation upside down</strong>, <code>v_uv.y</code> in place of <code>1.0 - v_uv.y</code>, or <strong>on a straight axis</strong>, <code>mix(1e-8, 0.1,
+  1.0 - v_uv.y)</code>: 4 of 6 each. (244, 216) gets a large separation and is white, and so does most of the region, mean
+  0.86, or all of it, mean 1.0.</li>
+<li><strong>the separation added, not scaled</strong>, <code>d + eps</code>: 4 of 6. At 136 units, adding 0.0000012 units leaves the distance
+  as it was, since float32's own step there is 0.000015, and (456, 180) is black; the region is black too, mean 0.0001.</li>
+<li><strong>a tolerance in the comparison</strong>, <code>abs(z1 - z2) &gt; 1e-6</code>: 3 of 6. The differences reversed depth keeps are smaller
+  than the tolerance: (456, 180), (40, 180) and the region are black.</li>
+<li><strong>no <code>precise</code></strong>: passes all six, and no pixel differs from the answer on the course's GPU, so no check can see it.
+  Keep it anyway: it is what makes the arithmetic the one written on another GPU's compiler.</li>
+<li>Not a mistake: <strong>the GPU's order</strong>, <code>(a * d + b) / d</code>, passes all six. 3,725 of the 131,072 pixels differ from
+  the answer, 3,437 of them in the left half, and nine in ten (3,461) within 3 pixels of an edge between black and
+  white, where the rounding decides.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the checks</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the checks">
+<h3><span class="num">Step 12</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson43.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Far away, standard depth cannot tell them apart</td><td>Step 11</td><td>pixel (244, 216): 0 0 0</td></tr>
+<tr><td>Reversed, a separation of 1e-6 is told apart</td><td>Step 11</td><td>pixel (456, 180): 255 255 255; at a separation of 1e-7 the two depths would differ by only about one float step</td></tr>
+<tr><td>Near, and far apart, both tell them apart</td><td>Step 11</td><td>pixel (40, 60): 255 255 255</td></tr>
+<tr><td>Near, standard depth tells apart a separation of 1e-6</td><td>Step 11</td><td>pixel (40, 180): 255 255 255; with the distance on a straight axis it is 158 units away, and black</td></tr>
+<tr><td>Far on the left, standard depth needs large separations</td><td>Step 11</td><td>the region x 160 to 255, y 120 to 226 has a mean brightness between 0.03 and 0.25 (0.12); a distance axis that is not doubled gives 0.57</td></tr>
+<tr><td>Depth comes from a division</td><td>Step 11</td><td><code>OpFDiv</code></td></tr>
+</table>
+<p><strong>Done when</strong> all six pass.</p>
+<div class="box"><span class="box-title">At work</span><p>Z-fighting, two <span class="no-term">surfaces</span> flickering through each other, is the symptom of Step 3, and a test that renders two
+<span class="no-term">surfaces</span> close together at a few distances, as Step 4's picture does at all of them, is how a renderer checks its
+depth setup. The numbers to know: with standard depth in a float or 24-bit buffer, the separation needed grows with
+the square of the distance; with reversed depth in a float buffer, it stays at about the float precision of the
+distance itself.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why the square of the distance</summary><p>The depth's change for a small change in distance is the derivative of a + b / d, which is -b / d². A fixed step in
+depth, the buffer's smallest, is therefore a step in distance that grows as d². Step 3's standard column shows it:
+from 100 to 500 units the distance grows 5 times and the step 25 times, 0.0060 to 0.15: 5².</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="44-transparency-and-sort-order.html">Lesson 44</a> is about transparency and the order in which <span class="no-term">surfaces</span> are drawn.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="42-the-bindless-table.html"><span class="arrow">←</span> 42. Engine: The bindless table</a>
+<a href="44-transparency-and-sort-order.html" class="next">44. Transparency and sort order <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

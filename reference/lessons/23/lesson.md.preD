@@ -1,0 +1,899 @@
+lesson: 23
+title: Lines, points and polygon mode
+emoji: ✏️
+kind: Engine
+time: about two and a half hours, in two sittings: fifteen minutes of warm-up, fifty of reading and pictures, then seven steps, each checked. Step 12 is a good place to stop.
+
+# Warm-up
+
+One fixit from Lesson 22, about fifteen minutes. A colleague joins the rows of a terrain into one indexed draw with
+primitive restart, and one long strip comes out: before you change anything, find the number the GPU is told ends a
+strip, and the index type it reads.
+
+@fixit 22a
+
+# Before you start
+
+@outcome
+How a point becomes a square of pixels and what `gl_PointCoord` holds across it; how a line becomes pixels, by a
+rectangle or by Bresenham's diamonds, and how far a GPU may stray from the specification's rule; wide lines and
+stipple; and what polygon mode does to a triangle. Your FRG gains Vulkan 1.0's three features for these, enabled on
+the device, two of them checked by `Build`, and six small functions that write the specification's rules out, so a test can
+hold a GPU to them. Eleven of the 23 tests need a GPU, and seven of those draw.
+
+**Time:** about two and a half hours, in two sittings: fifteen minutes of warm-up, fifty of reading and pictures, then
+seven steps, each checked. Step 12 is a good place to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A point is a square {background}
+
+With the point list topology (Lesson 22), every vertex is a primitive of its own. It is drawn as a square of pixels
+centred on the vertex, its side the
+{{point size|point-size|point size|The side, in pixels, of the square a point is drawn as: what the shader writes to gl_PointSize, clamped to the device's pointSizeRange.}}
+the vertex shader writes to `gl_PointSize`. A pixel is covered when its centre lies inside the square. Four points on
+the course's GPU, sizes 1, 3, 4 and 5 (each `#` is a lit pixel of a 16 by 16 picture, `.` is nothing):
+
+@terminal renders/make.out 1-20
+
+Lines 2 and 3 are the GPU's limits. Sizes outside `pointSizeRange` are clamped into it, and only sizes in steps of
+`pointSizeGranularity` are promised; what a GPU does with a size between two steps, the specification does not say. A point bigger than 1 needs the device's
+`largePoints` feature: without it, only size 1 is promised.
+
+Whether a pixel centre exactly on the square's edge is covered, the specification does not say. A size-4 point placed
+so that two rows and two columns of centres lie on its edges:
+
+@figure pointsquare
+
+@terminal renders/make.out 21-37
+
+The course's GPU lit the pixels on the top and left edges and left out the bottom and right ones. Another GPU may
+decide otherwise, and both are right: a test that judges a GPU must not place a point so
+that any centre lies on its edge. `PointCovers` (Step 12) says so by answering `OnEdge` there, rather than guessing.
+
+One rule is easy to break without noticing: a point list's vertex shader must write `gl_PointSize`. Without it the
+pipeline is invalid (`VUID-VkGraphicsPipelineCreateInfo-topology-08773`), unless the `maintenance5` feature is on: it
+makes the size 1. No device of this lesson turns it on. On the course's GPU, with the tests' call-stopping messenger
+switched off for this measurement (Step 8 says what it does), so that the driver is handed the call:
+
+@terminal renders/make.out 196-198
+
+The pipeline was built, and only the validation layer noticed (layer 1.4.357, the last line of this lesson's
+measurements). Its report went to FRG's own messenger ([Lesson 10](lesson:10#step-24), Step 24), which logs it and
+answers `VK_FALSE`, so the call went on to the driver. Under the tests the same call fails instead: the layer reports
+it, the tests' messenger stops it, and `vkCreateGraphicsPipelines` returns an error with no pipeline made. The same
+measurement, run again with the tests' messenger back on:
+
+@terminal renders/make.out 211-213
+
+Either way, the builder cannot check it: whether a shader writes `gl_PointSize` is in its SPIR-V, which `Validate`
+does not read.
+
+## Step 2 · gl_PointCoord {background}
+
+Every pixel of a point gets the same outputs from the vertex shader: there is only one vertex. To draw a round point or
+a textured one, the fragment shader needs to know where in the square it is, and `gl_PointCoord` says:
+s = 1/2 + (x - pointX) / size across, t = 1/2 + (y - pointY) / size down, each from 0 at one edge to 1 at the other.
+
+@figure pointcoord
+
+The course's GPU, a size-4 point with its fragment shader writing `gl_PointCoord` as red and green:
+
+@terminal renders/make.out 38-42
+
+32 is 0.125 times 255, rounded; 96 is 0.375 times 255; and so on. A shader that discards where
+`length(gl_PointCoord - 0.5) > 0.5` draws a disc.
+
+## Step 3 · A line, as a rectangle {background}
+
+A line segment is drawn as a shape around it, and which shape is a choice Vulkan makes in three ways. If the device's
+`strictLines` limit is true, as on the course's GPU (Step 1's third line), the default is a rectangle: the segment
+widened by half the line width to either side, its ends cut square at the end points. The pixels whose centres are
+inside it are lit:
+
+@figure rectangle
+
+@terminal renders/make.out 95-111
+
+Sixteen pixel centres lie strictly inside the rectangle, and columns 1 and 14 have two each, because two centres
+there lie within 1/2 of the line. Two more centres lie exactly on its cut ends, those of (0, 1) and (15, 9), where the
+line starts and ends: the GPU lit the first and not the last; that makes seventeen. Whether a sample exactly on a
+rectangle's edge is covered, the specification does not say, so the GPU decides, as for a point's edge in Step 1.
+(For the parallelogram of a non-strict line, below, it does say: the rule for triangles' edges, Lesson 25.) A device
+whose `strictLines` is false may draw the default line as a parallelogram instead, or by Bresenham's rule; which one
+it picks, the specification leaves to it, and a Vulkan 1.4 device reports its choice in two properties of
+`VK_KHR_maintenance5`, `nonStrictSinglePixelWideLinesUseParallelogram` and `nonStrictWideLinesUseParallelogram`.
+The extension `VK_EXT_line_rasterization` (in Vulkan 1.4's core, by way of `VK_KHR_line_rasterization`) lets a pipeline ask for one by name: rectangular,
+Bresenham, or smooth, which blends the edges.
+
+## Step 4 · A line, by Bresenham's diamonds {background}
+
+For Bresenham mode the specification gives an exact rule, the
+{{diamond-exit rule|diamond-exit-rule|diamond-exit rule|Vulkan's definition of a Bresenham line: a pixel is produced when the segment passes through the diamond |x - xf| + |y - yf| < 1/2 around its centre, unless the segment ends inside it.}}:
+around each pixel centre stands a diamond, the points less than 1/2 from the centre counting x and y distances
+together. A pixel is produced when the segment passes through its diamond, unless the segment ends inside it:
+
+@figure diamonds
+
+Three things follow, and each becomes part of Step 13:
+
+- A line whose slope is between -1 and 1 (x-major) passes through one diamond in each column it spans, so it has
+  one pixel a column; a steeper line (y-major) has one a row.
+- For a line that ends on a pixel centre, as every line in this lesson does, the end pixel is never produced: the
+  line ends inside its diamond. Two such lines joined end to end, as in a line strip, then draw the pixel they share
+  once, not twice.
+- Where the line passes exactly through the corner between two diamonds, a tie, the specification shifts both ends by a
+  tiny (-e, -e times e) and takes whichever diamond the shifted line enters. For an x-major line that is the larger y
+  if the slope is positive and the smaller if it is negative; for a y-major line, the smaller x.
+
+The same line as in Step 3, in Bresenham mode on the course's GPU:
+
+@terminal renders/make.out 112-128
+
+One pixel a column, columns 0 to 14, and the end pixel, (15, 9), left out.
+
+**A GPU may stray from the rule.** The specification lets an implementation use another algorithm, within limits:
+each pixel within one unit, in x and in y, of the rule's; a count within one of the rule's; never two pixels in one
+column of an x-major line (or one row of a y-major one); and two lines joined end to end, going the same way (both
+x-major or both y-major, in the same direction), sharing no pixel and leaving no gap where they join. The course's GPU, drawing
+400 lines between pixel centres in Bresenham mode, compared with the rule (`BresenhamLine`, Step 13) and with those
+limits (`CheckBresenhamLine`, Step 14):
+
+@terminal renders/make.out 166-171
+
+Fourteen lines differ from the rule, every one of them only at ties, and all 400 are within the limits. The first two
+lines of that output name a difference each: at row 6 the line from (5, 11) to (4, 1) passes exactly between columns 4
+and 5, and the GPU took 5. That is why a test of a GPU checks the limits, not equality: it would fail a correct GPU
+fourteen times in 400.
+
+## Step 5 · Wide lines and stipple {background}
+
+A line width other than 1 needs the device's `wideLines` feature. A wide rectangular line is a wider rectangle; a wide
+Bresenham line is the thin one with a column of w pixels at each step, w being the width rounded to a whole number,
+clamped to `lineWidthRange` (both ends rounded too) and never less than 1. Both, width 3, on the course's GPU:
+
+@terminal renders/make.out 129-162
+
+A **stipple** draws a line dashed. A 16-bit pattern and a factor are given; each fragment of a Bresenham line has a counter
+s, 0 for the first and one more for each after it along the line (a rectangular line counts unit lengths instead), and the fragment is kept when bit (s / factor)
+mod 16 of the pattern is 1, bit 0 being the lowest:
+
+@figure stipple
+
+@terminal renders/make.out 163-165
+
+Stipple comes with `VK_EXT_line_rasterization`, and each mode has a feature of its own for it
+(`stippledBresenhamLines` for Bresenham lines); the factor must be 1 to 256
+(`VUID-VkGraphicsPipelineCreateInfo-stippledLineEnable-02767`).
+
+## Step 6 · Polygon mode {background}
+
+A triangle can be drawn as its edges or its corners instead of filled: `SetPolygonMode` (Lesson 21) with `Line` or
+`Point`. The mode changes only the last step. The triangle is assembled, clipped and culled first, exactly as if it were
+filled, and only then drawn as lines or points:
+
+@figure modes
+
+@terminal renders/make.out 43-76
+
+The edges are each triangle's own, drawn as lines, so two triangles that share an edge draw it twice. Two triangles in
+polygon mode LINE, each pixel adding a quarter of white, so a pixel drawn twice is twice as bright:
+
+@terminal renders/make.out 77-94
+
+Between its ends the shared diagonal is 2 all along. The corners are not alike: (2, 2) is 2, (13, 2) is 1, (2, 13) is
+3 and (13, 13) is not drawn at all. Each edge starts and ends exactly on a corner pixel's centre, on the line's cut
+end, which the specification leaves to the GPU, as for Step 3's line: some corners are drawn by several edges, one
+by none. In the single triangle above, the GPU left out the corner (13, 2) the same way. Under blending, or
+with a count in a stencil buffer, a wireframe is not the same as drawing each edge once. With `Point`, the points take their size from `gl_PointSize` on GPUs whose
+`polygonModePointSize` property is true (the course's GPU's is: line 203 of this lesson's measurements) and are 1 pixel where it is false. The property comes
+with `VK_KHR_maintenance5` (core in Vulkan 1.4); on a GPU with neither, the specification leaves the size open:
+`gl_PointSize` or 1. Both modes need the device's
+`fillModeNonSolid` feature. A wireframe debug [[view]] is the usual reason to want them.
+
+## Step 7 · Three features, and what happens without them {background}
+
+`fillModeNonSolid`, `wideLines` and `largePoints` are Vulkan 1.0 features: off unless the device is created with them,
+and Lesson 10's `Device::Create` never asks for them. Two pipelines that need them, created by hand on a device
+without them so that nothing of FRG checks first, and a point list built as usual on the same device (`Build` checks
+nothing about point sizes, Step 11). The tests' call-stopping messenger is switched off for this measurement (Step 8
+says what it does), so that the driver is handed every call:
+
+@terminal renders/make.out 172-195
+
+The driver created the first two pipelines, and drew the point 4 pixels wide. The validation layer (1.4.357) named the first two
+rules broken, through FRG's own messenger, which logs a report and lets the call go on (`VK_FALSE`), and said nothing
+about the point: `largePoints` is not a rule a pipeline can break, only a promise about which sizes work. On another
+GPU the same program might draw thin lines, filled triangles, or nothing. Under the tests, the two pipelines are never
+made: the tests' messenger stops both calls in the layer. The same two calls, with the tests' messenger back on:
+
+@terminal renders/make.out 205-210
+
+This lesson gives
+FRG the three features by name, and makes `Build` refuse a pipeline the device cannot draw, with the fix in the
+message:
+
+@terminal renders/make.out 199-202
+
+# Part 2 · Where the code goes
+
+## Step 8 · Three files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Devices/Device.cpp` (yours, from Lessons 06 and 10) | three setters; Vulkan 1.0's features in `Device::Create` | 9, 10 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 21) | `MissingDeviceFeatures`, and one more check in `Build` | 11 |
+| `frg/src/Rasterizer/LinesAndPoints.cpp` (new) | the six functions of `LinesAndPoints.hpp` | 12 to 15 |
+
+The two files of yours already sit inside their modules' namespaces, `FRG::Devices` and `FRG::Pipelines`, and
+`GraphicsPipelineBuilder.cpp` already names `FRG::Devices` with a `using namespace` line, which `DeviceFeatures` needs.
+The new file starts the way `frg/src/README.md` shows: its module's `Pch.hpp`, its header, and its definitions inside
+`namespace FRG::Rasterizer { ... }`. It needs no `using namespace` line, because it uses nothing of another module: a
+`Pixel` and a `PointCoverage` are the [[Rasterizer]] module's own.
+
+`DeviceFeatures` in `Device.hpp` already has the three fields, `fillModeNonSolid`, `wideLines` and `largePoints`; the
+headers are given. Run `TestEngine.bat 23` (Linux: `./TestEngine.sh 23`) before writing anything. Twenty tests wait for
+the ten new functions:
+
+@terminal sim/step-0.txt 3-8
+
+Three fail rather than wait, because the code they run is yours already. Lesson 10's `Create` takes a
+`VkPhysicalDeviceFeatures2` with another structure on its `pNext` and makes a device, dropping that structure; it hands
+Vulkan a feature the course's GPU lacks, and Vulkan refuses without saying which; and Lesson 21's `Build` hands Vulkan a
+pipeline the device cannot draw. The validation layer reports that last one, and `vkCreateGraphicsPipelines` returns an
+error with no pipeline made. That is the tests' doing: their `GpuDevice.hpp` adds a messenger of its own whose answer
+to every error the layer reports is `VK_TRUE`, which tells the layer to skip the call, so that a driver is not handed
+a call the layer has found invalid. It works only where the validation layer and `VK_EXT_debug_utils` are present. (The
+measurements of Steps 1 and 7 switched it off, to see what the driver does when it is handed such a call.)
+
+@terminal sim/step-0.txt 13-17
+
+@terminal sim/step-0.txt 29-32
+
+@terminal sim/step-0.txt 44-59
+
+@terminal sim/step-0.txt 102-123
+
+Twelve of the tests need no GPU; eleven need one, and seven of those draw.
+
+# Part 3 · Build it
+
+## Step 9 · Three setters {quick} `DeviceBuilder& SetFillModeNonSolid(bool enabled);   DeviceBuilder& SetWideLines(bool enabled);   DeviceBuilder& SetLargePoints(bool enabled);`
+
+@job
+Three setters on Lesson 06's `DeviceBuilder`, in your `frg/src/Devices/Device.cpp`: `SetFillModeNonSolid`,
+`SetWideLines` and `SetLargePoints`. Each records, in the builder's description, whether the device is to be created
+with that Vulkan 1.0 feature (Step 7), and returns the builder so that calls chain. Nothing reaches Vulkan yet: that is
+Step 10.
+
+@idea
+1. **A feature, asked for by name.** These are [Lesson 06](lesson:6#step-15)'s feature setters again
+   (`SetDynamicRendering` to `SetMultiview`, Step 15): each sets one field of the builder's description, `desc_.features`,
+   a `DeviceFeatures`. A caller asks for "wide lines", not for a field of a Vulkan structure. The three fields are in
+   `DeviceFeatures` already (`Device.hpp`, given), and start `false`: a feature costs nothing to leave off.
+2. **Record, do not decide.** A setter stores what it is given, true or false, and nothing more. `Create` (Step 10)
+   decides what reaches the device, and asks the GPU first whether it has it.
+3. **Hand the builder back.** Each returns the builder itself, so that a caller can write the three in one chain, as
+   the test does.
+
+@plan
+1. In `Device.cpp`, `SetFillModeNonSolid`: store the flag it is given in the `fillModeNonSolid` field of the
+   description's features; return the builder itself.
+2. `SetWideLines`: the same, into `wideLines`.
+3. `SetLargePoints`: the same, into `largePoints`.
+
+@rules
+each setter writes its own field of the description's features: `fillModeNonSolid`, `wideLines`, `largePoints` | the header names one feature per setter. The test turns on all three and checks each field; `SetWideLines` writing `fillModeNonSolid` instead is caught.
+the setter stores the flag it is given, true or false | a setter that can only turn a feature on cannot undo a request. The test turns `wideLines` on and then off again, and expects it off; a `SetWideLines` that keeps a feature on once it is on is caught. No test turns the other two off: for them, checked only by reading it.
+each returns the builder itself | the test chains all three in one expression and reads the description at the end; a `SetLargePoints` that returns another builder is caught.
+
+@checks
+
+@hint
+Lesson 06, Step 15's feature setters are the pattern: one assignment, then `return *this;`. The three fields are in
+`DeviceFeatures`, in `Device.hpp`.
+
+@pseudo
+SetFillModeNonSolid(enabled): desc_.features.fillModeNonSolid = enabled
+SetWideLines(enabled):        desc_.features.wideLines = enabled
+SetLargePoints(enabled):      desc_.features.largePoints = enabled
+each returns *this
+
+@mine
+
+@seen One: the setters. Three more GPU tests fail rather than wait, now that they can run: two because
+`fillModeNonSolid` never reaches the device, Lesson 10's `Create` knowing nothing of it, and one because `EnabledFeatures`
+does not report what your own structures turned on (`wideLines` on the test's first device, `fillModeNonSolid` on its
+second, which has no setter). With Step 8's three, six fail. The first shows only the stopped call (Step 8); the layer's
+report is not printed, and the test's own text names the rule it reports, the one in Step 8's output:
+
+@terminal sim/step-9.txt 6-20
+
+## Step 10 · Vulkan 1.0's features in Create {think} `static Core::Result<Device> Create(const Instance& instance, const DeviceDesc& desc);`
+
+@job
+Make Lesson 10's `Device::Create`, in `Device.cpp`, give Vulkan 1.0's three features to the device. It must refuse,
+by name, a feature asked for that the GPU lacks; put one `VkPhysicalDeviceFeatures2`, with the features asked for, in
+the chain it hands `vkCreateDevice`; merge a `VkPhysicalDeviceFeatures2` of the caller's (given to
+`AddExtensionStruct`) into that one, never chain a second; refuse any of the four structure types it merges when it
+has more structures on its `pNext`; and report in `EnabledFeatures` what was really enabled.
+
+@idea
+1. **Three features, one table.** Each of the three is needed in four places: asked for? lacking? turned on? reported?
+   That is twelve places to forget one. So write the three once, as rows of a table: the field in `DeviceFeatures`, the
+   field in `VkPhysicalDeviceFeatures`, and the name for a message. A pointer to a member, `bool DeviceFeatures::*`, is
+   what lets a row name a field without naming an object, and four small functions walk the rows. [Lesson 24](lesson:24)
+   adds its three features by adding three rows.
+2. **Ask the GPU, before anything else.** Lesson 10's `Create` already refuses a Vulkan 1.1, 1.2 or 1.3 feature the GPU
+   lacks: `Lacking` ([Lesson 10](lesson:10#step-29)) returns their names, empty when none is missing. Vulkan 1.0's
+   features are not in those three structures. `vkGetPhysicalDeviceFeatures` fills a `VkPhysicalDeviceFeatures` on
+   every Vulkan version, so no version gate is needed and Lesson 10's `QuerySupported` stays as it is. Fill the
+   `features` of a `VkPhysicalDeviceFeatures2` of your own, `have10`: that is the [[layout]] `Merge` compares with,
+   field by field (station 5). Asked here, a missing feature is named; left to the driver, `vkCreateDevice` refuses
+   the whole device with `VK_ERROR_FEATURE_NOT_PRESENT`, which does not say which.
+3. **Create's own structure.** A `VkPhysicalDeviceFeatures2` with its `sType` set and every other field zero, then each
+   row's field turned on when it was asked for. It goes in the chain, not in the create-info's `pEnabledFeatures`:
+   Vulkan forbids the two together, and the chain is where every other feature goes and where a caller's structure can
+   be merged.
+4. **A structure whose own chain would be lost is refused.** Before the switch over your structures: any of the four
+   merged types with a `pNext` that is not null. Merged means never linked, so whatever hangs off it would silently
+   never reach the device, and a `VkPhysicalDeviceFeatures2` written the usual way, with more feature structures
+   hanging off it, would lose them all. Lesson 10's merge of the 1.1, 1.2 and 1.3 structures had the same gap; this
+   check covers all four. It refuses rather than follows the chain: FRG writes the `pNext` of the structures it links,
+   so on a second `Create` with the same structures a followed chain could lead into the first call's stack.
+5. **Yours merged in, by position.** A new case in Lesson 10's switch, for `VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2`.
+   `Merge` ([Lesson 10](lesson:10#step-30)) turns on, in `Create`'s own structure, every field yours has on, and adds
+   "feature K of" and a label to the lacking text for each one the GPU does not have. After `sType` and `pNext`, a
+   `VkPhysicalDeviceFeatures2` is its `features`: 55 `VkBool32`s, `robustBufferAccess` first and `inheritedQueries`
+   last. Walk from the first to just past the last, so a structure's padding is never read.
+6. **Chained when something in it is asked for.** When a setter asked for one of the three, or yours was merged in; and
+   only then, because enabling a feature you do not use can cost performance. `FeatureChain` (Lesson 06, Step 12) links it, as it
+   links Lesson 10's three.
+7. **Report what was enabled.** `EnabledFeatures` is copied from the request (Lesson 10); the three are then set again
+   from `Create`'s own structure, after the merge. A caller who asked for `wideLines` through a structure of their own
+   has it on, and `Build` (Step 11) asks `EnabledFeatures`. One more line keeps the Vulkan 1.2 structure as it was
+   enabled, with its `pNext` cleared, in the device's `enabledVulkan12_` (given in `Device.hpp`, read through
+   `EnabledVulkan12Features`): [Lesson 42](lesson:42)'s bindless table asks it which features the device has,
+   however they were asked for. No test of this lesson reads it; Lesson 42's do.
+
+The figure is where each piece goes in `Create`:
+
+@figure create
+
+@plan
+1. In `Device.cpp`, in the unnamed namespace above `Create`: a struct `Feature10` of three members (a pointer to a
+   `bool` member of `DeviceFeatures`, a pointer to a `VkBool32` member of `VkPhysicalDeviceFeatures`, and a name), and
+   a constant array `kFeatures10` with one row each for `fillModeNonSolid`, `wideLines` and `largePoints`.
+2. Beside it, the [[helpers]] that walk the rows: `Lacking10` (the names of the rows asked for that the GPU lacks, joined
+   by `", "`), `Wanted10` (a `VkPhysicalDeviceFeatures2` of its own type, each row's field `VK_TRUE` when asked for and
+   `VK_FALSE` when not), `AnyWanted10` (whether any row is asked for) and `Report10` (each row's field of a
+   `DeviceFeatures` set from whether Vulkan's field is `VK_TRUE`). And `MergedType`, true for the four types `Create`
+   merges: `VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2` and the Vulkan 1.1, 1.2 and 1.3 features.
+3. In `Create`, right after Lesson 10's check of what the GPU lacks: fill the `features` of a new
+   `VkPhysicalDeviceFeatures2` with `vkGetPhysicalDeviceFeatures`. If `Lacking10` names anything, log and return
+   `FeatureUnsupported`: the GPU's name, `" lacks: "`, then the names.
+4. Next to Lesson 10's `Wanted`: make `Create`'s own structure with `Wanted10`, and a flag, false, for "yours was
+   merged".
+5. In the loop over your structures, before the switch: when `MergedType` says the structure's type is merged and its
+   `pNext` is not null, log and return `InvalidArgument`, naming the type's number and saying to give each structure to
+   `AddExtensionStruct` on its own (the pseudocode has the whole message).
+6. A new first case in the switch, for `VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2`: `Merge` yours into `Create`'s own,
+   against what the GPU has, from the offset of `robustBufferAccess` to just past `inheritedQueries`, labelled
+   `"Vulkan 1.0 (0 is robustBufferAccess)"`; set the flag.
+7. Where the chain is built, before the 1.1, 1.2 and 1.3 structures: add `Create`'s own structure when `AnyWanted10`
+   says a setter asked for one of the three, or the flag is set.
+8. After the enabled features are copied from the request: `Report10`, with the features of `Create`'s own structure.
+   Then, when the device has Vulkan 1.2, copy the enabled Vulkan 1.2 structure into `enabledVulkan12_` and set its
+   `pNext` to null.
+
+@rules
+== the three, from the setters
+the three a setter asks for reach the device in a `VkPhysicalDeviceFeatures2` in the chain; `pEnabledFeatures` stays null | the header's "What must hold". With a `VkPhysicalDeviceFeatures2` in the chain, `pEnabledFeatures` must be null (`VUID-VkDeviceCreateInfo-pNext-00373`). The two drawing tests ask for the features with the setters and draw in polygon mode LINE and POINT with the validation layer watching: `fillModeNonSolid` left out of the structure is caught, and so is `pEnabledFeatures` set beside the chain.
+a feature a setter asks for that the GPU lacks is `FeatureUnsupported`, logged: the GPU's name, " lacks: ", then the names joined by ", " | the header: a feature of the request that the device lacks is `FeatureUnsupported`. Left to the driver, the device is refused with a code that does not say which feature: the specification's `vkCreateDevice` says "If any requested feature is not supported, vkCreateDevice must return VK_ERROR_FEATURE_NOT_PRESENT". The course's GPU has all three, so no test reaches this refusal: a `Create` that never asks the GPU for `fillModeNonSolid` passes every test (measured). Checked only by reading it.
+== a structure of yours
+a `VkPhysicalDeviceFeatures2` of yours is merged into `Create`'s own, never chained beside it | Vulkan allows one structure of each type in the chain (`VUID-VkDeviceCreateInfo-sType-unique`); the header: merged, the same way as the 1.1, 1.2 and 1.3 structures. The test passes one asking for `wideLines` beside `SetFillModeNonSolid(true)`, and expects `EnabledFeatures` to report both, a pipeline with a line width of 3 to build, and no validation error. Yours chained beside `Create`'s own is caught.
+the merge covers the 55 fields by offset, from `robustBufferAccess` (number 0) to just past `inheritedQueries` (number 54), labelled "Vulkan 1.0 (0 is robustBufferAccess)" | a field the GPU lacks is refused by its number, so the numbers must be Vulkan's order. The test asks for `inheritedQueries`, which the course's GPU lacks, and expects `FeatureUnsupported` with "feature 54 of Vulkan 1.0". Stopping at `inheritedQueries` instead of just past it, and numbering from 1, are both caught. The words in brackets, which tell a reader where the numbers start, no test reads: checked only by reading it (left out, every test passes: measured).
+any of the four merged types (`VkPhysicalDeviceFeatures2` and the Vulkan 1.1, 1.2 and 1.3 features) with a `pNext` that is not null is `InvalidArgument`, logged, naming its type's number and saying to give each structure to `AddExtensionStruct` on its own | the header: its chain would be lost. The test hangs a structure off a `VkPhysicalDeviceFeatures2`, then off a Vulkan 1.2 structure, expects `InvalidArgument` both times, and looks for "AddExtensionStruct" in the first. The check left out, the check of the `VkPhysicalDeviceFeatures2` alone, and the message without "AddExtensionStruct" are each caught. No test tries the 1.1 or the 1.3 type: for those two, checked only by reading it (left out, every test passes: measured).
+== chained and reported
+`Create`'s own structure is chained when a setter asked for one of the three or a structure of yours was merged into it, and only then | the header: only what was asked for is chained, since enabling a feature you do not use can cost performance. The test's second device has only your structure, asking for `fillModeNonSolid` with no setter, and builds a pipeline in polygon mode LINE: chained on the setters alone, `EnabledFeatures` says the feature is on while the device never got it, and that is caught. The "only then" no test can see: chained always, every test passes (measured). Checked only by reading it.
+`EnabledFeatures` reports the three from `Create`'s own structure, after the merge | the header: the device has the features your structures ask for. The test expects `wideLines`, asked for in your structure, reported; copied from the request alone, it is not, and that is caught. `Build` (Step 11) asks `EnabledFeatures`.
+
+@checks One of these tests needs a GPU that lacks `inheritedQueries`, as the course's GPU does; on a GPU that has it,
+the test is skipped, and says why.
+
+@hint
+Lesson 10's `Merge` (Step 30), `FeatureChain` and the loop over your structures are reused as they are; read a
+structure's type through `VkBaseOutStructure`. The first field starts at `offsetof(VkPhysicalDeviceFeatures2, features)`
+plus `offsetof(VkPhysicalDeviceFeatures, robustBufferAccess)`; the same with `inheritedQueries`, plus
+`sizeof(VkBool32)`, is just past the last. Make `Create`'s own structure with its `sType` and every other field zero, so
+each feature outside the table is `VK_FALSE`. A row's field of an object is `want.*f.want`. Two things the compiler
+will stop you on: `.*` binds more loosely than `!`, so `!have.*f.vulkan` does not compile (g++: "no match for
+'operator!'", checked here) and needs brackets, `!(have.*f.vulkan)`; and `FeatureChain::Add` takes a `ChainNode*`, so
+the structure's address is `reinterpret_cast` to it, as in Lesson 10.
+
+@pseudo
+in an unnamed namespace, above Create:
+    Feature10 = { want:   bool DeviceFeatures::*,
+                  vulkan: VkBool32 VkPhysicalDeviceFeatures::*,
+                  name:   text }
+    kFeatures10 = rows for fillModeNonSolid, wideLines, largePoints
+    Lacking10(want, have): names of the rows wanted and not had, ", "
+    Wanted10(want):        a FEATURES_2, each row's field
+                           VK_TRUE if wanted, else VK_FALSE
+    AnyWanted10(want):     whether any row is wanted
+    Report10(out, on):     each row: out's field = (on's == VK_TRUE)
+    MergedType(type):      FEATURES_2, or VULKAN_1_1/1_2/1_3_FEATURES
+
+in Create, after Lesson 10's check of what the GPU lacks:
+    have10 = a FEATURES_2
+    vkGetPhysicalDeviceFeatures(gpu, &have10.features)
+    lacking = Lacking10(desc.features, have10.features)
+    if lacking: log, return Error(FeatureUnsupported,
+                                  deviceName + " lacks: " + lacking)
+after "on = Wanted(desc.features)":
+    on10 = Wanted10(desc.features);  merged10 = false
+in the loop over your structures, before the switch:
+    if MergedType(its sType) and its pNext is not null:
+        log, return Error(InvalidArgument, "a feature structure of
+            yours (VK_STRUCTURE_TYPE N) points at more structures
+            through pNext; the engine merges it into its own, so they
+            would never reach the device: give each to
+            AddExtensionStruct on its own")
+    the switch's first case, FEATURES_2:
+        Merge(on10, yours, have10, first, end,
+              "Vulkan 1.0 (0 is robustBufferAccess)", lacking)
+        merged10 = true
+the chain, before the 1.1, 1.2 and 1.3 structures:
+    if AnyWanted10(desc.features) or merged10: chain.Add(&on10)
+after out.enabledFeatures_ = desc.features:
+    Report10(out.enabledFeatures_, on10.features)
+    if v12: out.enabledVulkan12_ = on.v12, pNext = null   (Lesson 42)
+
+@mine
+
+@seen Six: five of Step 9's six failures pass (the two that draw, with no validation error; your
+`VkPhysicalDeviceFeatures2` merged; the missing feature named; the refusal of a chained structure); the sixth, `Build`
+refusing what the device cannot draw, is Step 11's.
+
+## Step 11 · What a pipeline needs of the device {think} `std::vector<std::string> MissingDeviceFeatures(const GraphicsPipelineDesc& desc, const Devices::DeviceFeatures& enabled);   Core::Result<Pipeline> Build(const Devices::Device& device) const;`
+
+@job
+`MissingDeviceFeatures`, a new function in your `frg/src/Pipelines/GraphicsPipelineBuilder.cpp`, reads a pipeline
+description and the features a device has enabled, and lists what the description needs that the device lacks, one
+message per feature. `Build` then refuses, before any Vulkan call, a description for which that list is not empty,
+with every message in one `FeatureUnsupported` error.
+
+@idea
+1. **A question that needs the device.** `Validate` ([Lesson 21](lesson:21#step-21)) asks whether a description is
+   right in itself; it needs no device, which is why a test without a GPU can run it. Whether a device can draw the
+   description depends on that device's enabled features, so this is a function of its own that takes them as an
+   argument: still testable with no GPU, by filling in a `DeviceFeatures` by hand, as the test does.
+2. **One check per feature, one message each.** Polygon mode LINE or POINT needs `fillModeNonSolid`; a line width other
+   than 1 needs `wideLines`. A description can lack both, and then gets two messages. Each message names the setting and
+   the `DeviceBuilder` setter that turns the feature on: whoever reads it also learns where the fix goes.
+3. **A dynamic width is not the pipeline's.** With `VK_DYNAMIC_STATE_LINE_WIDTH` among the dynamic states, the width is
+   set at draw time by `vkCmdSetLineWidth`, which has its own rule (`VUID-vkCmdSetLineWidth-lineWidth-00788`), and the
+   pipeline's own width is not used. So no message for it.
+4. **No `largePoints` here.** A point's size is written by the vertex shader, in `gl_PointSize`: nothing in the
+   description says how big a point will be.
+5. **In `Build`, second.** Right after `Validate`'s check, before any Vulkan call: a description that is wrong in itself
+   is reported first; one that is right but too much for this device, second; Vulkan sees neither. `EnabledFeatures`
+   (Step 10) gives the device's features. The messages are joined as `Validate`'s are, and `Build`'s `fail` adds its
+   context and logs, as it does for `Validate`'s refusal. The figure is `Build`'s order.
+
+@figure build
+
+@plan
+1. In `GraphicsPipelineBuilder.cpp`, `MissingDeviceFeatures`: start an empty list of messages.
+2. If the description's polygon mode is `VK_POLYGON_MODE_LINE` or `VK_POLYGON_MODE_POINT` and the enabled features lack
+   `fillModeNonSolid`: add `"polygon mode LINE needs the fillModeNonSolid feature: DeviceBuilder::SetFillModeNonSolid(true)"`,
+   with `"POINT"` in place of `"LINE"` for the other mode.
+3. Look for `VK_DYNAMIC_STATE_LINE_WIDTH` among the description's dynamic states.
+4. If the description's line width is not 1, the width is not dynamic, and the enabled features lack `wideLines`: print
+   the width with `"%g"`, and add `"a line width of "`, the width, then
+   `" needs the wideLines feature: DeviceBuilder::SetWideLines(true)"`. Return the list.
+5. In `Build`, right after the `Validate` check: call `MissingDeviceFeatures` with the description and the device's
+   `EnabledFeatures()`. If the list is not empty, put its messages after `"the device lacks what the pipeline needs:"`,
+   each after a line break and two spaces, and return that as `FeatureUnsupported` through `Build`'s `fail`.
+   Otherwise go on as in Lesson 21.
+
+@rules
+polygon mode `VK_POLYGON_MODE_LINE` or `VK_POLYGON_MODE_POINT` on a device without `fillModeNonSolid`: "polygon mode LINE needs the fillModeNonSolid feature: DeviceBuilder::SetFillModeNonSolid(true)", with POINT for the other mode | `VUID-VkPipelineRasterizationStateCreateInfo-polygonMode-01507`; the header: one message each, naming the setting and the setter. The test looks for "polygon mode LINE", "polygon mode POINT", "fillModeNonSolid" and "SetFillModeNonSolid". POINT left out, and a message without the setter, are each caught.
+a `lineWidth` other than 1, with `VK_DYNAMIC_STATE_LINE_WIDTH` not among the dynamic states, on a device without `wideLines`: "a line width of 3 needs the wideLines feature: DeviceBuilder::SetWideLines(true)", the width printed with "%g" | `VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00749`. With "%g", 3 prints as "3", not "3.000000", and 2.5 as "2.5"; the test looks for "a line width of 3 needs", "a line width of 2.5 needs" and "SetWideLines". Printed with "%f", it is caught.
+a dynamic width is left alone | the header: "unless the width is dynamic state"; the specification's description of `vkCmdSetLineWidth` says the pipeline's `lineWidth` counts only when the width is not dynamic. The test gives a width of 3 as dynamic state and expects no message; asking for `wideLines` all the same is caught.
+one message for each feature the device lacks, and nothing else | the header: one message each, empty when the device can draw the description. The test expects two messages for LINE with a width of 3 on a device with none of the three, none on a device with all three, and none for a description that needs nothing. Stopping at the first missing feature is caught, and so is asking every pipeline for `largePoints`.
+in `Build`, after the `Validate` check and before any Vulkan call: `FeatureUnsupported`, "the device lacks what the pipeline needs:" with each message after "\n  ", through `Build`'s `fail` | the header's "What must hold" for `Build`: first `Validate`'s refusal, then this one, every message in one error. The test checks the code, and "SetFillModeNonSolid" in the detail, with the validation layer watching: it reports nothing, because no pipeline is created. The check left out, the refusal as `InvalidArgument`, and the refusal without its messages are each caught. No test gives a description that is both wrong and too much for the device: the device's features asked before `Validate`, every test passes (measured). The order is checked only by reading it.
+
+@checks
+
+@hint
+`std::find` over `desc.dynamicStates` says whether the width is dynamic. `std::snprintf` with "%g" into a small `char`
+array prints the width. In `Build`, the `Validate` check just above is the pattern: the same loop joining messages,
+another code and other opening words. `device.EnabledFeatures()` is what Step 10 reports.
+
+@pseudo
+MissingDeviceFeatures(desc, enabled):
+    missing = empty
+    mode = desc.rasterization.polygonMode
+    if mode is LINE or POINT and not enabled.fillModeNonSolid:
+        add "polygon mode " + ("LINE" or "POINT")
+            + " needs the fillModeNonSolid feature: "
+            + "DeviceBuilder::SetFillModeNonSolid(true)"
+    dynamicWidth = VK_DYNAMIC_STATE_LINE_WIDTH is in desc.dynamicStates
+    if desc.rasterization.lineWidth != 1 and not dynamicWidth
+       and not enabled.wideLines:
+        width = the line width, printed with "%g"
+        add "a line width of " + width + " needs the wideLines "
+            + "feature: DeviceBuilder::SetWideLines(true)"
+    return missing
+
+Build, right after the Validate check:
+    missing = MissingDeviceFeatures(desc_, device.EnabledFeatures())
+    if missing is not empty:
+        all = each message, after "\n  "
+        return fail(Error(FeatureUnsupported,
+                    "the device lacks what the pipeline needs:" + all))
+    then Lesson 21's Build, as it was
+
+@mine
+
+@seen Eight: every feature test.
+
+## Step 12 · Points {quick} `PointCoverage PointCovers(float x, float y, float pointX, float pointY, float size) noexcept;   PointCoordinate PointCoord(float x, float y, float pointX, float pointY, float size) noexcept;`
+
+@job
+Two functions, in a new file, `frg/src/Rasterizer/LinesAndPoints.cpp`. `PointCovers` says where the sample at (`x`,
+`y`) lies against the square of the point at (`pointX`, `pointY`) of side `size` (Step 1): `Inside`, `Outside`, or
+`OnEdge`, exactly on its boundary. `PointCoord` gives the `gl_PointCoord` that sample gets (Step 2). Neither can fail.
+
+@idea
+1. **Two distances.** A square centred on the point holds the samples no further than half a side from it in x and,
+   separately, in y. So measure the two distances, |x - pointX| and |y - pointY|, and half the side.
+2. **Outside first.** A sample can lie on the line of one edge and still be far outside the square, beyond another:
+   (6.5, 3) is level with the left edge of a size-4 point at (8.5, 8.5), and far above it. So the first question is
+   "beyond half a side, in x or in y?".
+3. **Then on an edge.** Only a sample within both ranges can be on the boundary: either distance exactly half a side.
+   There the specification lets a GPU choose (Step 1), so the answer is `OnEdge`, for a test to skip, or to refuse a
+   placement that has one. Anything else is strictly inside.
+4. **Exact comparisons are right here.** The samples the tests ask about, pixel centres and point positions on halves
+   and wholes, are exact in a `float`, so `==` sees an edge exactly. A point at an arbitrary position would need a
+   tolerance, which is the reason a test does not place its points there.
+5. **`PointCoord` is Step 2's two formulas**, as they are.
+
+@plan
+1. In the new `LinesAndPoints.cpp`, `PointCovers`: the distance from the point in x and in y (each the absolute
+   difference, `std::fabs`), and half the size.
+2. If either distance is more than half the size, return `Outside`.
+3. Otherwise, if either distance equals half the size, return `OnEdge`; otherwise `Inside`.
+4. `PointCoord`: return a `PointCoordinate` whose s is one half plus (the sample's x minus the point's x) divided by
+   the size, and whose t is the same in y.
+
+@rules
+`Outside` when either distance, |x - pointX| or |y - pointY|, is above size / 2, decided first | the header: Outside when beyond half a side from the point in x or in y. The test asks (10.5, 8.5) and (8.5, 5.5) against a size-4 point at (8, 8). The order is checked only by reading it: no test asks about a sample on one edge's line and beyond another (the GPU test places its points so that no pixel centre lies on any edge's line), and asking "on an edge?" first passes every test (measured).
+then `OnEdge` when either distance equals size / 2 | the header: exactly on the boundary, which the specification leaves to the GPU (Step 1). The test asks for one on the left edge, one on the top edge and a corner; deciding it by x alone is caught.
+otherwise `Inside` | the header: strictly inside. The test asks (8.5, 8.5) and (9.5, 6.5) against a size-4 point at (8, 8), and a size-1 point's own centre.
+`PointCoord` is s = 0.5 + (x - pointX) / size and t = 0.5 + (y - pointY) / size | the header, and Step 2. The test checks the centre (0.5), the centre of its top-left pixel (0.125), its top-right pixel (s 0.875, t 0.125) and its bottom-right corner (1); the GPU test compares every pixel of a size-4 point with them, to within one step of 8-bit colour. t running upwards, and s and t swapped, are each caught.
+
+@checks
+
+@hint
+`std::fabs` gives each distance. Two `if`s in the order of the rules, each returning a `PointCoverage`, then
+`Inside`. `PointCoord`
+is one line: a `PointCoordinate{s, t}` built from the two formulas.
+
+@pseudo
+PointCovers(x, y, pointX, pointY, size):
+    dx = |x - pointX|;   dy = |y - pointY|;   half = size * 0.5
+    if dx > half or dy > half:     return Outside
+    if dx == half or dy == half:   return OnEdge
+    return Inside
+
+PointCoord(x, y, pointX, pointY, size):
+    return { 0.5 + (x - pointX) / size,  0.5 + (y - pointY) / size }
+
+@mine
+
+@seen Twelve: the point tests, two of them on the GPU.
+
+## Step 13 · The diamond-exit rule {think} `std::vector<Pixel> BresenhamLine(Pixel from, Pixel to);`
+
+@job
+`BresenhamLine` lists the pixels that the specification's diamond-exit rule (Step 4) produces for a line from the
+centre of pixel `from` to the centre of pixel `to`, in the order they are produced, starting at `from`: one pixel a
+step along the line's longer axis, and never `to` itself. A line from a pixel to itself has no pixels.
+
+@idea
+1. **Which axis steps.** A line whose |dy| is at most its |dx| is x-major: one pixel a column. Otherwise it is y-major:
+   one pixel a row (Step 4). There are |dx| steps (|dy| for a y-major line), from `from` towards `to`, and `to` itself is
+   not produced, because the line ends inside its diamond: count the steps from 0 while below that number.
+2. **The nearest pixel.** For a line between pixel centres, the pixel whose diamond the line crosses in a column is the
+   pixel nearest the line there. So at each step, round the line's minor coordinate to the nearest whole number.
+3. **In whole numbers.** At column x the line's y is exactly a fraction: from.y times dx, plus (x - from.x) times dy,
+   all over dx. A `float` can miss an exact half: from (0, 0) to (22, 13), column 11 is `11 * (13.0f / 22)`, which is
+   6.49999952 (checked here), so it rounds to 6 where the tie rule gives 7. In integers, a tie is a remainder of exactly
+   half the denominator, seen exactly. Multiply the top and the bottom by the sign of dx, so the bottom is positive; and
+   use `int64_t`, because `from.y * dx` of two 32-bit coordinates can need more than 32 bits.
+4. **Floor, not C++'s division.** C++ division rounds toward 0, so -7 / 2 is -3 with remainder -1. One down for the
+   quotient and the denominator added to the remainder makes it a floor (-4, remainder 1): then the remainder runs from
+   0 to one below the denominator whatever the sign, and one comparison with half the denominator decides.
+5. **The tie.** Where the line passes exactly halfway between two pixels, Step 4's shifted line decides: for an
+   x-major line, the larger y if the slope is positive (dx times dy above 0) and the smaller if it is negative; for a
+   y-major line, the smaller x. The figure shows the three.
+
+@figure ties
+
+@plan
+1. In `LinesAndPoints.cpp`, above `BresenhamLine`, in an unnamed namespace: a helper `Nearest` taking a numerator, a
+   positive denominator, and a flag to set. Take the whole quotient and the remainder; if the remainder is negative,
+   one less for the quotient and the denominator added to the remainder. The flag says whether twice the remainder
+   equals the denominator (a tie). Return the quotient plus one when twice the remainder is more than the denominator,
+   else the quotient.
+2. `BresenhamLine`: dx and dy, `to` minus `from`, as `int64_t`. The line is x-major when the absolute dy is at most the
+   absolute dx; the number of steps is the absolute dx for an x-major line and the absolute dy otherwise.
+3. For each step k, from 0 while below the number of steps, for an x-major line: x is `from`'s x [[moved]] k towards `to`.
+   The numerator is `from`'s y times dx plus (x minus `from`'s x) times dy, the denominator dx, both multiplied by the
+   sign of dx. y is what `Nearest` returns for them; on a tie, when dx times dy is above 0, one more.
+4. For a y-major line, the same with x and y exchanged; a tie keeps the smaller x, as `Nearest` returns it.
+5. Append the pixel, each coordinate converted to `int32_t`. Return the pixels.
+
+@rules
+x-major when |dy| <= |dx|, y-major otherwise; one pixel for each of the |dx| steps (|dy| for a y-major line), starting at `from` and [[moving]] towards `to`, with `to` left out | the header's "What must hold", and Step 4: one pixel a column (a row); the end pixel lies in the diamond the line ends in, and is not produced. The tests: from (0, 1) to (15, 9), 15 pixels, columns 0 to 14 in order; the same line backwards starts at (15, 9); from (2, 0) to (4, 6), 6 pixels, one a row; none from (3, 3) to itself. A second test joins (0, 0)-(7, 3) and (7, 3)-(15, 5): no shared pixel, the second starts at (7, 3), and 15 pixels in all. Drawing the last pixel is caught. A diagonal (|dy| equal to |dx|) passes through every pixel centre on its way and has no tie, so either axis gives the same pixels: taken as y-major, every test passes (measured).
+at each step the minor coordinate is the line's, rounded to the nearest whole number | the header. The first test checks pixel 2 of the line from (0, 1) is (2, 2) and the last (14, 8); another checks every line of an 8 by 8 grid, 4,096 of them, against a brute-force version of the diamonds in `double`. Rounding down instead is caught. The course also checked this answer's `BresenhamLine` against the rule worked in exact fractions, for all 2,401 lines of a 7 by 7 grid, with e = 1/10,000 and 1/10,000,000: no line differs (`renders/exact_grid.py`, the course authors' own program, not one of your files).
+a tie: for an x-major line, the larger y if the slope is positive (dx times dy above 0) and the smaller if it is negative; for a y-major line, the smaller x | the header: as the specification's perturbation decides it (Step 4). The test draws (1, 1) to (5, 3) both ways and expects the same pixel at each of its two ties, (2, 2) and (4, 3). (The two lists are not the same set: each leaves out its own end pixel.) It also draws a negative slope, (1, 3) to (5, 1), and a y-major line, (1, 1) to (3, 5), and compares every pixel. Every tie taken as the larger y, and a y-major tie taken as the larger x, are each caught.
+the rounding is done in whole numbers | station 3: a `float` misses the tie in column 11 of the line from (0, 0) to (22, 13), and the test asks for that column. The line's y computed in `float`, slope first, is caught.
+the rounding must be right for a negative numerator | station 4. No test reaches a negative numerator: every line the tests draw lies at coordinates of 0 or more. Without the floor, every test passes (measured): checked only by reading it.
+the arithmetic is in `int64_t` | station 3. No test uses coordinates that large: in 32 bits, every test passes (measured). Checked only by reading it.
+
+@checks
+
+@hint
+A helper in an unnamed namespace, `Nearest(num, den, tie)` for a positive `den`, can return the whole number nearest
+num / den and set `tie` when the remainder is exactly half: with `q = num / den` and `r = num % den`, a negative `r`
+means one down for `q` and `den` up for `r`. At column x the line's y is `(from.y * dx + (x - from.x) * dy) / dx`;
+multiply the top and the bottom by the sign of `dx`, so that the bottom is positive. `std::llabs` gives the absolute
+value of an `int64_t`. Push the pixel as `Pixel{int32_t(x), int32_t(y)}`: from two `int64_t`s as they are,
+the conversion in braces is narrowing, which the C++ standard makes ill-formed: g++ only warns (`-Wnarrowing`, on by default; checked here), and what MSVC says was not checked here. The casts say the narrowing is meant.
+
+@pseudo
+Nearest(num, den, tie):                   (unnamed namespace; den > 0)
+    q = num / den;   r = num % den
+    if r < 0: q = q - 1;  r = r + den       (now floor: 0 <= r < den)
+    tie = (2r == den)
+    return q + 1 if 2r > den, else q
+
+BresenhamLine(from, to):
+    dx = to.x - from.x;   dy = to.y - from.y            (int64_t)
+    xMajor = |dy| <= |dx|
+    steps = |dx| if xMajor, else |dy|
+    for k from 0 while k < steps:
+        if xMajor:
+            x = from.x + k   (from.x - k if dx < 0)
+            sign = 1 if dx > 0, else -1
+            y = Nearest(sign * (from.y * dx + (x - from.x) * dy),
+                        sign * dx, tie)
+            if tie and dx * dy > 0: y = y + 1   (the larger y)
+        else:
+            y = from.y + k   (from.y - k if dy < 0)
+            sign = 1 if dy > 0, else -1
+            x = Nearest(sign * (from.x * dy + (y - from.y) * dx),
+                        sign * dy, tie)   (a tie keeps the smaller x)
+        append {x, y}
+    return the pixels
+
+@mine
+
+@seen Sixteen: the four line tests, the 4,096-line comparison among them.
+
+## Step 14 · How far a GPU may stray {think} `std::vector<std::string> CheckBresenhamLine(Pixel from, Pixel to, std::span<const Pixel> drawn);`
+
+@job
+`CheckBresenhamLine` judges `drawn`, the pixels a GPU produced for the line from `from` to `to`, by the limits the
+specification sets any algorithm other than its own (Step 4), and returns a message for each break it finds: one if the count is off, one for each pair of pixels in one column, one
+for each pixel too far. An empty
+result means the specification allows the line. The line to compare with is Step 13's `BresenhamLine(from, to)`.
+
+@idea
+1. **The rule's line first.** `BresenhamLine` (Step 13) gives the pixels the rule makes for the same two ends, and the
+   line is x-major or y-major as Step 13 decides it.
+2. **The count, as signed numbers.** The specification allows one fragment more or one fewer than the rule's. Sizes are
+   unsigned: fewer pixels drawn than the rule's, subtracted as they are, wrap round to a huge number. Take the
+   difference as `int64_t`, and only above 1 or below -1 is it a message.
+3. **One a column.** Every pair of drawn pixels with the same major coordinate (x for an x-major line, y for a y-major
+   one) breaks the limit, and each pair is its own message.
+4. **Near a pixel of the rule's line.** The specification (Vulkan-Docs 1.4.357) says a fragment must not "deviate by
+   more than one unit in either x or y framebuffer coordinates from a corresponding fragment produced by the
+   diamond-exit rule", and does not say which fragment corresponds. Take the most lenient
+   reading, the nearest one, so that no correct GPU is refused: Step 4's measurement had fourteen lines in 400 that
+   differ from the rule, all within the limits. The price: it also lets through a line with one pixel missing in the
+   middle, a line shifted one column along (drawing `to` and not `from`), and the last pixel shifted diagonally into
+   the column after it. A check that must catch those needs a particular GPU's stricter limits, or the rule for joined
+   lines.
+5. **The fourth limit is left out.** Two joined lines share no pixel and leave no gap where they join: that needs
+   two lines, and Step 13's test checks
+   `BresenhamLine` keeps it; a GPU test of it would draw a line strip.
+6. **A message that names what broke.** A check that says only "wrong" sends you back to the picture; one that names the
+   pixel, the column or the count says where to look.
+
+@plan
+1. `CheckBresenhamLine`: the rule's line, from `BresenhamLine` with the same two ends; whether the line is x-major, as in
+   Step 13; and a small function giving a pixel's x for an x-major line and its y otherwise (its major coordinate).
+2. The difference between the number of pixels drawn and the rule's, as `int64_t`. Above 1 or below -1: add the number
+   drawn, `" pixels, where the diamond-exit rule makes "`, the rule's number, and `": more than one apart"`.
+3. For each pair of drawn pixels with the same major coordinate: add `"two pixels in column "` (`"two pixels in row "`
+   for a y-major line) and that coordinate.
+4. For each drawn pixel that no pixel of the rule's line is within one of, in x and in y: add `"pixel ("`, its x,
+   `", "`, its y, and `") is more than one unit from every pixel of the diamond-exit rule's line"`. Return the
+   messages.
+
+@rules
+the count: when `drawn` and the rule's line differ in size by more than one, either way, "13 pixels, where the diamond-exit rule makes 15: more than one apart", with the real numbers | the header and the specification: a count within one of the rule's. The test gives the rule's line one pixel short and one pixel long and expects no message for either, and two short and expects this one. Refusing one pixel too few, and the difference taken unsigned, are each caught.
+one a column: for each pair of drawn pixels in the same column of an x-major line, "two pixels in column 5"; in the same row of a y-major line, "two pixels in row 1" | the header and the specification: never two pixels in one column (one row, for a y-major line). The test breaks it both ways and looks for both messages; a y-major line judged by its columns is caught.
+each pixel: when no pixel of the rule's line is within one unit of it, in x and in y, "pixel (5, 6) is more than one unit from every pixel of the diamond-exit rule's line" | the header: every pixel within one unit, in x and in y, of a pixel of the rule's line (station 4's reading). The test [[moves]] one pixel two rows away and looks for "more than one unit"; allowing two units in y is caught. A checker test also accepts the line the course's GPU drew from (5, 11) to (4, 1), built by hand, with (5, 6) where the rule's tie gives (4, 6); and a GPU test draws sixty others, from (7, 7) to every border pixel.
+
+@checks The GPU test needs `VK_EXT_line_rasterization`'s `bresenhamLines`; on a GPU without it, it is skipped, and
+says why.
+
+@hint
+A lambda `major(p)`, `p.x` for an x-major line and `p.y` otherwise, makes the column test one comparison over every
+pair of drawn pixels. Take the difference of the sizes as `int64_t`, so that fewer pixels than the rule's gives a
+negative number rather than a huge unsigned one. `std::any_of` over the rule's pixels answers "is any of them within
+one unit?", and `std::to_string` writes the numbers.
+
+@pseudo
+rule = BresenhamLine(from, to)
+xMajor = |to.y - from.y| <= |to.x - from.x|
+major(p) = p.x if xMajor, else p.y
+difference = drawn.size() - rule.size()          (signed: int64_t)
+if difference > 1 or difference < -1:
+    add "D pixels, where the diamond-exit rule makes R: more than
+         one apart"
+for each pair of drawn pixels p, q with major(p) == major(q):
+    add "two pixels in column N"          ("row N" if not xMajor)
+for each drawn pixel p:
+    if no pixel r of rule has |r.x - p.x| <= 1 and |r.y - p.y| <= 1:
+        add "pixel (X, Y) is more than one unit from every pixel of
+             the diamond-exit rule's line"
+return the messages
+
+@mine
+
+@seen Nineteen: the two checker tests, and sixty lines drawn by the GPU, every one within the limits.
+
+## Step 15 · Width and stipple {quick} `uint32_t BresenhamWidth(float lineWidth, float rangeMin, float rangeMax) noexcept;   bool StippleKeeps(uint16_t pattern, uint32_t factor, uint32_t counter) noexcept;`
+
+@job
+The last two functions, both in `LinesAndPoints.cpp`. `BresenhamWidth` gives the width in pixels at which a Bresenham
+line of `lineWidth` is drawn, on a device whose `lineWidthRange` runs from `rangeMin` to `rangeMax` (Step 5).
+`StippleKeeps` says whether a line stipple of `pattern`, each bit used `factor` times, keeps the fragment whose stipple
+counter is `counter`. Neither can fail: a factor Vulkan does not allow keeps nothing.
+
+@idea
+1. **The width: round, then clamp.** Step 5's rule: the width rounded to a whole number, then clamped to the device's
+   range. The range's own ends are rounded too, which is the part that is easy to miss: on a device whose range starts
+   at 1.6, a width of 1 is drawn 2 wide, because 1.6 rounds to 2.
+2. **Then at least 1, after the clamp.** In a range from 0, a width of 0.2 rounds and clamps to 0, and a line is never
+   drawn 0 pixels wide.
+3. **Halves.** `std::round` rounds a half away from zero, so 3.5 is 4. The specification (1.4.357) says only "rounding
+   the line width to the nearest integer", and a GPU may round halves the other way, which is the reason the GPU test uses a width of 3.
+4. **The stipple: a bit, by number.** The counter divided by the factor picks a bit, because each bit is used `factor`
+   times; the pattern repeats every 16 bits, so the bit's number is taken mod 16. Bit 0 is the lowest: shift the pattern
+   right by the number and look at the lowest bit.
+5. **A factor Vulkan forbids keeps nothing.** Vulkan allows 1 to 256; 0 would divide by 0. `false` for every fragment
+   makes a broken setting show as an empty line rather than a crash.
+
+@plan
+1. `BresenhamWidth`: round the width and both ends of the range with `std::round`, and clamp the rounded width between
+   the rounded ends with `std::clamp`. Return 1 if that is below 1, else the width as a whole number.
+2. `StippleKeeps`: for a factor below 1 or above 256, return false. Otherwise the bit's number is the counter divided by
+   the factor, mod 16; return whether that bit of the pattern is 1, bit 0 being the lowest.
+
+@rules
+the width: `lineWidth` rounded, clamped between `rangeMin` and `rangeMax`, each of them rounded too, then at least 1 | the header. A range ending at 2.6 lets 3 through, and one starting at 1.6 makes a width of 1 two wide; the test asks both, and a width of 0.2 in a range from 0, which must still be 1. The width not rounded, the range not rounded, and "at least 1" dropped are each caught.
+a half rounds up: 3.5 is 4 | the header says "rounded to the nearest whole number", and the test asks 3.5 and expects 4; a half rounded down is caught. (`std::round` gives that; the specification itself does not say which way a half goes.)
+a factor below 1 or above 256 keeps nothing | the header; Vulkan allows 1 to 256 (`VUID-VkGraphicsPipelineCreateInfo-stippledLineEnable-02767`). The test asks for 0 and 257; the check left out is caught.
+otherwise the fragment is kept when bit (counter / factor) mod 16 of the pattern is 1, bit 0 being the lowest | the header, and Step 5. The test asks 0x0F0F with factor 1, 0x0003 with factor 2, 0x0001 at counter 16 (bit 0 again: the pattern repeats), and 0x8000 with factor 3 at counter 45, which is bit 15, the last. The factor not applied, bit 0 taken as the highest, and no mod 16 are each caught.
+
+@checks Two of these draw on the GPU, in Bresenham mode, so they need `VK_EXT_line_rasterization`'s `bresenhamLines` (the
+stipple test its `stippledBresenhamLines` too), and the width test a `lineWidthRange` that reaches 3; without what it needs, a test is
+skipped, and says why.
+
+@hint
+`std::clamp(value, low, high)` and `std::round` both work on `float`s. Make the width at least 1 after the clamp: in a
+range from 0, a width of 0.2 rounds and clamps to 0. For the stipple, shift the pattern right by the bit's number and
+look at its lowest bit.
+
+@pseudo
+BresenhamWidth(lineWidth, rangeMin, rangeMax):
+    w = clamp(round(lineWidth), round(rangeMin), round(rangeMax))
+    return 1 if w < 1, else w as a whole number
+
+StippleKeeps(pattern, factor, counter):
+    if factor < 1 or factor > 256: return false
+    bit = (counter / factor) % 16
+    return whether bit number "bit" of pattern is 1    (bit 0 the lowest)
+
+@mine
+
+@seen All 23: the width and stipple tests, two of them on the GPU.
+
+# Run the tests
+
+## Step 16 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 23)
+TestEngine.bat 23
+REM this lesson and every one before it
+TestEngine.bat 23 upto
+```
+
+@tests
+The device builder records Vulkan 1.0's three features for lines and points | the three setters
+A device with fillModeNonSolid draws a triangle's edges, with no validation error | `on10` in the chain
+Polygon mode POINT draws a triangle's corners only | the same
+A VkPhysicalDeviceFeatures2 of yours is merged with the engine's, not chained twice | the `FEATURES_2` case of the switch
+A feature structure of yours with more structures on its pNext is refused, not half used | the check before the `switch`
+A Vulkan 1.0 feature the GPU lacks is refused by name, also through your own structure | `Merge` against `have10`
+MissingDeviceFeatures names each feature a description needs and the device lacks | one message per rule
+Build refuses a pipeline the device cannot draw, before Vulkan sees it | the check after `Validate`
+A sample inside a point's square is covered, one outside is not, and one on its edge is the GPU's choice | three answers
+gl_PointCoord runs from 0 to 1 across a point, left to right and top to bottom | the two formulas
+Points of size 1, 3, 4 and 5 cover the pixels PointCovers says | the GPU agrees with `PointCovers`
+Each pixel of a point gets the gl_PointCoord PointCoord says | the GPU agrees with `PointCoord`
+A Bresenham line has one pixel a column and leaves its last pixel out | `k < steps`
+A line passing exactly between two pixels goes the way the specification's tie rule says | the slope's sign
+BresenhamLine makes the diamond-exit rule's pixels for every line in an 8 by 8 grid | rounding in whole numbers
+Two lines joined end to end share no pixel | the end pixel left out
+CheckBresenhamLine accepts the rule's own line, and one that differs from it at a tie | the nearest rule pixel
+CheckBresenhamLine names each limit a line breaks | one message per limit
+The GPU's Bresenham lines are ones the specification allows | sixty lines on the GPU
+A Bresenham line's width is rounded, clamped to the device's range, and at least 1 | round, clamp, at least 1
+A stipple keeps a fragment where its pattern's bit is 1 | bit (s / factor) mod 16
+A stippled Bresenham line keeps the pixels StippleKeeps says | the GPU agrees with `StippleKeeps`
+A Bresenham line of width 3 is three pixels tall in every column | the GPU agrees with `BresenhamWidth`
+
+**Done when** all 23 pass, and `TestEngine.bat 23 upto` passes too. Eleven need a GPU; on a machine without one they
+are skipped, and say so. Three of them need `VK_EXT_line_rasterization` too, and the test of a missing feature needs a
+GPU that lacks `inheritedQueries`, and the width-3 test a `lineWidthRange` that reaches 3: on a GPU without what a test
+needs, it is skipped, and the reason is printed beside it.
+
+Two paths of Step 10 no test can fail on the course's GPU, and so they were not checked here: it has all three
+features, so `Lacking10`'s refusal is never reached; and it draws large points without `largePoints` (Step 7), so the
+point tests would pass with the feature missing. On a GPU that lacks a feature, or keeps to the size-1 promise, they
+would show.
+
+Of 51 small changes to the reference code for this lesson, each aimed at one rule of Steps 9 to 15, 42 are caught by
+these tests (`renders/mutations.py`, `renders/mutations.out`). Eight of the 9 that pass are the rules each step calls
+"checked only by reading it"; the ninth, a diagonal taken as y-major, is no mistake at all: a diagonal draws the same
+pixels either way (Step 13). One of the eight is the first of those two paths: a `Create` that never asks the GPU whether it has
+`fillModeNonSolid` makes the same device here, because this GPU has it.
+
+@box At work
+This lesson's last three steps are the shape of most rasterisation tests in a driver's test suite: the specification's
+rule written out as a reference, a checker for the tolerance the specification allows, and a draw whose every pixel is
+compared. The tolerance is the part that is easy to get wrong in both directions. Demand equality and the suite fails
+correct hardware, as it would have failed the course's GPU fourteen times in 400 lines; allow anything and it passes
+broken hardware. Read the specification's "must not deviate by more than" and write each limit as its own check, with
+a message that names the pixel: a failure report from a nightly run is read by someone who has never seen the picture.
+@end
+
+# Going deeper
+
+@details Why Bresenham, and why diamonds
+Jack Bresenham's 1965 algorithm draws a line with a few integer additions and one comparison a pixel, which mattered on plotters
+and early displays. The diamond rule is a way of stating, without an algorithm, which pixels it produces, so that any
+hardware can be held to it. The diamond is chosen because a line whose slope is between -1 and 1 passes through at most
+one diamond in a column (through none at a tie, which the shift of Step 4 settles), while it can pass through two
+squares; a rectangle, Step 3, is not diamonds, which is why it can light two pixels in a column. Bresenham mode is
+there for content that needs lines to come out exactly as they did elsewhere, such as drawings made for older APIs.
+@end
+
+# Where this shows up next
+
+- Lesson 24 follows every primitive through clipping, depth clamp and the viewport.
+- Lesson 25 is the rule for a pixel centre exactly on a triangle's edge, sample locations, and depth bias.

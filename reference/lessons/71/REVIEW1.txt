@@ -1,0 +1,103 @@
+REVIEW1 of Lesson 71 "Finding a race on purpose" (independent reviewer, 7 November 2026)
+
+SUMMARY: Every number on the page matches make.out and variants.out, and the arithmetic checks out:
+800 x 1400 = 1,120,000; 800 x 199 = 159,200; 11200 / 8 = 1400; 96 = 100 - 4. The reference app passes. One gap matters:
+RunApps cannot tell a detector that never detects from a working one. A detector that reads its own cell passes all five
+stages both ways. Only the learner's own second run, which the page asks for, catches it. Several measured counts are
+given without the reason that fits them (the 7 per trial, the 96 runs that found the right value anyway), and the
+subgroup size of 8 is used without its source.
+
+What I ran
+- run_reference_apps.sh on the course for lessons 70 and 71: lesson 71 passed all five stages.
+- Two variants of the reference shader through RunApps on that scratch copy:
+  (a) `const uint other = lane;`, a detector that reads its own cell: all five stages passed.
+  (b) the same, with the subject's barrier also removed: all five stages passed.
+- Step 7's code compared with reference_apps/lesson64/main.cpp: only the header comment, the names, W and H, and the
+  DispatchFor line differ, as Step 7 says.
+- make.out read against measure71.cpp: the cases, the 5 x 20 runs, the 8 groups and the 200 trials are as described.
+  Every total checked by hand.
+- variants.out and variants.py: 6 rows, matching the Step 5 table.
+- apps/lesson71/README.md and expected.spec.
+- Cross-references read: Lesson 57 Steps 1 to 5; Lesson 64's reference app; Lesson 68 Step 4; Lesson 72's outcome.
+- verify_fixits.sh 70a (the warm-up): "broken: not passing; fixed: PASS". verify_fixits.sh 71a (this lesson's own
+  fixit): "broken: not passing; fixed: PASS". I put the bundle's broken.txt and fixed.txt back afterwards. The 71a
+  broken.txt regenerated identical to the old one, and fixits/71a/pertrial.out supports hint 2 (lane 63, one wrong read
+  a trial in 199 trials).
+- The figures rendered with playwright (route, trial, stamp).
+- Page width at 390 px: no horizontal scroll.
+- tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. G - Step 9 (lesson.md 163-169), README "Run it both ways", and the checks.
+   What is wrong: "Only the two runs together say the detector works", but RunApps checks only one of them. A detector
+   with a wrong comparison that never fires passes everything.
+   Evidence: with `const uint other = lane;` (each lane reads its own cell), RunApps passed all five stages. With the
+   subject's barrier also removed, it again passed all five stages, where the page says stage 5 must fail.
+   A learner who skips the manual second run, or runs it but does not notice that it passed, finishes with a detector
+   that cannot detect.
+   Fix, either:
+   - Make the second run part of the checks. For example, a second expected spec for the shader compiled with a define
+     that leaves out the subject's barrier, expecting green 0 in columns 0 and 7. (shadertool and RunApps already compile
+     with defines, as Lesson 70's FIRST shows.)
+   - Or say plainly in "Done when" that RunApps cannot check the second run, and that a detector that never counts
+     passes the first.
+
+2. S - lesson.md 71 and 75-77 (Step 4): "the 8 lanes of a subgroup".
+   What is wrong: the subgroup size of 8 is used as a fact with no source. Lesson 57, Step 4 measured it: "The course's
+   GPU runs a group as subgroups of 8 (line 2)". Lesson 72 cites it.
+   Fix: add "(Lesson 57, Step 4: this GPU runs a group as subgroups of 8)".
+
+3. G - lesson.md 52 (Step 2): "1400 wrong reads: 7 a trial".
+   What is wrong: why 7 is not said, and a learner expects 1, 8 or 64. The fitting reading, the same one Lesson 57 Step 4
+   gives for its blur: subgroups of 8 run one after another, so lanes 7, 15, ..., 55 each read the first cell of the
+   next subgroup before it is written (7 reads). Lane 63 reads lane 0's cell, which subgroup 0 has already written.
+   Fix: one sentence, marked "what fits", as the page does for 199 and for one in 8.
+
+4. G - lesson.md 64-65 (Step 3): "Only a read before the cell's very first write can differ, and that showed in 4 of
+   100 runs."
+   What is wrong: the page does not say why the other 96 runs read the right value even before the first write. The
+   reading that fits: shared memory still held the previous run's lane numbers (Lesson 57, Step 5 measured shared memory
+   holding an earlier dispatch's values). Without it, the 4 of 100 looks like a property of the race rather than of
+   leftover memory.
+   Fix: add that sentence and the reference.
+
+5. S - lesson.md 52-54 (Step 2): "On this GPU the race shows the same way every time. On another, it may show in some
+   runs and not others".
+   What is wrong: on this GPU, too, a race showed in some runs only. Step 3 (unstamped: 4 of 100) and Lesson 57 Step 4
+   (the blur: first runs only) both show it. The regularity belongs to this stamped detector on this GPU.
+   Fix: "With the stamp, on this GPU, the race shows the same way every time; unstamped (Step 3), or on another GPU,
+   it may show in some runs and not others."
+
+6. S - lesson.md 18 (outcome): "stamps every value it publishes with the round it belongs to". Everywhere else the word
+   is "trial". Use "trial", so a learner does not look for a second concept.
+
+7. S - diagrams.py 23-32 (figure "trial").
+   What is wrong: the 200-trial loop is drawn as a straight chain. Nothing goes back from "the detector's own barrier" to
+   "publish", and only the last box's "after 200 trials" hints at a loop. The loop, and the fact that the detector's
+   barrier separates one trial's read from the next trial's publish, is the very logic of Step 4 and of fixit 71a.
+   Fix: add a back-edge from the detector's barrier to the publish, labelled "next trial (200 in all)".
+
+8. S - lesson.md 167 (Done when): "stage 5 must fail, with green 0 in every column".
+   What is wrong: RunApps checks and prints only columns 0 and 7 (variants.out, case 2). The other columns can be seen
+   only in the picture.
+   Fix: "green 0 in columns 0 and 7, and in every column of the picture".
+
+9. S - apps/lesson71/expected.spec, the "why" of pixel (0, 0).
+   What is wrong: it is also what a learner sees when the detector's own barrier is missing (variants.out case 3, blue
+   199). It says "Lesson 71 measured the subject without its barrier: green 0, blue 255", which does not match the 199
+   on their screen. The hint ("keep the detector's own barriers") helps.
+   Fix: add "blue 199: the detector's own barrier at the end of a trial (Step 4)" to the why.
+
+10. Warm-up fixit 70a: right; the hint 1 cross-reference issue is reported in Lesson 70's REVIEW1, finding 9.
+    This lesson's own fixit 71a: right. The page, broken.txt (rgb(255, 0, 199) at columns 0 and 7), fixed/ (adds the
+    end-of-trial barrier) and pertrial.out agree.
+
+11. Test-process safety (check 6): nothing to flag. This is a Shader lesson with no TestEngine tests, and the layer is
+    not involved in the shared-memory race.
+
+Checked and right: Step 5's table against variants.out (rgb(255, 0, 255), rgb(255, 0, 199), the stage-3 title, the two
+passes); "Step 3 measured it missing 96 runs of 100"; Lesson 57 measuring a race in some runs and not others (Step 4)
+and shared memory holding an earlier dispatch's values (Step 5); Lesson 68 Step 4 as the layer's limits; the
+"What you write" of Steps 7 and 8 against answer/main.cpp and answer/shader.comp, line by line; the sim outputs of
+Steps 0, 7 and 8.

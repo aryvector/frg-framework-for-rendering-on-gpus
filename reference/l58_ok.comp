@@ -1,0 +1,31 @@
+#version 450
+layout(local_size_x = 64, local_size_y = 1) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+
+shared float partial[64];
+
+void main(){
+    uint lx = gl_LocalInvocationID.x;
+    uint gx = gl_WorkGroupID.x;
+
+    // Each invocation contributes 1.0, so the sum of a group is its size.
+    partial[lx] = 1.0;
+    barrier();
+
+    // Halve the active invocations at each step. Every step needs its own
+    // barrier: step n reads what step n-1 wrote.
+    for (uint stride = 32u; stride > 0u; stride >>= 1) {
+        if (lx < stride) { partial[lx] += partial[lx + stride]; }
+        barrier();
+    }
+
+    // Invocation 0 holds the total. Write it as a grey level: 64/255.
+    if (lx == 0u) {
+        float total = partial[0] / 255.0;
+        ivec2 p = ivec2(int(gx), 0);
+        if (p.x < int(pc.res.x)) {
+            imageStore(outImage, p, vec4(total, total, total, 1.0));
+        }
+    }
+}

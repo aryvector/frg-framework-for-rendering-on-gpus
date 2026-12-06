@@ -1,0 +1,88 @@
+REVIEW_B of Lesson 145 "Reservoir storage" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds; Steps 8 to 11 are in the new shape and every number a test reads is stated in a rule. I found 3 errors:
+a false sentence about Vulkan's multiplication, a hint that names the wrong pair of lines as the trap, and a claim about
+a uvec4 that no course shader makes. There is 1 gap (half of Finalize's guard is untested) and 4 suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/145 /home/you/gpud-course --out /tmp/work-0/rv145151/145.html:
+  it builds. I read Part 3 as text (/tmp/work-0/rv145151/145.txt).
+- check_api_names.py logic on the built page (a copy pointed at my page, /tmp/work-0/rv145151/names.py): nothing
+  flagged for 145. Course-wide tools/check_api_names.py: 0 flagged.
+- grep of lesson.md for @write, @why, frg/include/frg, `frg/X.hpp`, src/X.cpp and include lists: none.
+- diff against /tmp/work-0/backupB/145.lesson.md: only Part 3 and the Step 7 path changed. Every old @why reason is
+  still in a rule.
+- Compared every rule with answer/src/PathTracing/Reservoir.cpp, frg/include/PathTracing/Reservoir.hpp,
+  frg/tests/Test145Reservoir.cpp (each CHECK and its numbers), renders/mutations.out, mutations.py and make.out.
+- Compiled and ran a check (/tmp/work-0/rv145151/k.cpp). u = 13094412 / 2^24 = 0.780487776; 1.28125 x u = 0.99999994 (< 1);
+  1 / 1.28125 = 0.780487776 = u, so u < u is false. This confirms the rule's numbers. ToUnitFloat(b) is (b >> 8) x 2^-24
+  (refimpl.cpp 5160), so the test's u is the one the page gives.
+- Spec 1.3.275 appendices/spirvenv.adoc, lines 2282 to 2306 and 2434 to 2447 ("Precision of core SPIR-V Instructions"):
+  OpFMul is "Correctly rounded." OpFDiv is "2.5 ULP for |y| in the range [2^-126, 2^126]." This confirms the rule's citation.
+- doctest tolerances: Approx(x).epsilon(e) allows e x (1 + |x|). For 0.1 to 0.4 at 0.03 that is 0.033 to 0.042; for 1/3
+  at 0.01 it is 0.0133; for 0.152 at 0.05 it is 0.058. These match the page.
+- I checked the stream figure's products: 1/10, 2/10, 3/10, 4/10.
+
+Findings
+
+1. E, Step 8, @idea. "because Vulkan lets a GPU's division be inexact and its multiplication not (Step 6)".
+   What is wrong: this is false. A float multiplication is inexact too, because it rounds. Vulkan requires it to be
+   correctly rounded, which is a different property. The step's own test depends on a product that rounds:
+   1.28125 x u comes out 0.99999994, not the exact value.
+   Evidence: spirvenv.adoc 2291 and 2440 ("Correctly rounded."). Step 6 and the rule below say it correctly ("rounds a
+   multiplication correctly").
+   Fix: "because Vulkan lets a GPU's division be up to 2.5 units in the last place off, but requires its multiplication
+   to be correctly rounded, so every GPU gets the CPU's product to the bit (Step 6)."
+
+2. E, Step 8, @hint. "The trap is the order of the first two lines: write the sum before you test against it."
+   What is wrong: the first two lines of the pseudocode, and of my code, are `weightSum += weight` and `count += 1`. Their
+   order does not matter. The trap is between the sum and the `if`, which is the third line. A learner who reads
+   "the first two lines" literally looks for an order between the sum and the count that does not exist.
+   Evidence: the @pseudo lines 1 to 3. The mutation "update: the sum after the test" moves the keep test before both
+   updates (mutations.py).
+   Fix: "The trap is the order of the sum and the test: add the weight to the sum first, then test against the new sum."
+
+3. E, Step 11, @idea ("to match the GLSL struct that reads it as one `uvec4`") and rule 1 ("the order the GLSL struct
+   reads its `uvec4`").
+   What is wrong: no shader in the course reads a GpuReservoir as a uvec4.
+   Evidence:
+   - The test's shader (Test145Spirv.hpp, the quoted GLSL) writes `uint words[]`.
+   - Lesson 149's renders/shaders/validate.comp line 15 declares
+     `struct Res { uint light; float weightSum; uint count; float W; }`, with the comment "Lesson 145's 16 bytes".
+   - Test149Spirv.hpp declares `struct Res { uint light; uint weightSum; uint count; uint W; }`.
+   - Lesson 148's page (line 201) calls it "the shader's `Res`".
+   - The header says only "one uvec4's worth".
+   The old text had the same words (backup line 214), but it is still untrue of the course's shaders.
+   Fix: "to match the GLSL struct of four 32-bit members (Lesson 148's `Res`) at offsets 0, 4, 8 and 12: 16 bytes, one
+   uvec4's worth". Do the same in rule 1's reason ("the order the GLSL struct declares its four members").
+
+4. G, Step 9, rule 2 ("`contributionWeight` is 0 when `count` is 0 or `targetPdf` is not above 0").
+   What is wrong: no test exercises the `count == 0` half of the guard on its own. Both test reservoirs that expect 0
+   also have a target of 0: `empty` is {0, 0, 0, 0} and `zero` is {1, 0.0, 0.0, 3}. So `targetPdf <= 0.0f` alone passes
+   every test, and so does `targetPdf == 0.0f`. A reservoir with count 0 and target above 0 cannot come from
+   UpdateReservoir, but it can come from a buffer.
+   Evidence: Test145Reservoir.cpp lines 94 to 102. The mutation "finalize: no guard" removes both halves at once.
+   Fix: add to the reason "the count half is checked only by reading it: both test reservoirs have target 0". Report it
+   to the maintainer, who could add a case such as Reservoir{1u, 0.5f, 0.0f, 0u, 0.0f}, expecting W 0.
+
+5. S, Step 8, @job and rule 1. The job says "It counts the candidate, adds its weight to the running sum, decides ...,
+   and returns". That lists the effects in an order, and the order is not the code's: the code adds the sum, then the
+   count. Rule 1 requires "the weight is added to `weightSum`, and `count` goes up by 1, before the keep test", but its
+   reason justifies only the sum: the keep test never reads the count.
+   Fix: in the job, say "It records the candidate in the count and the sum, keeps it or not, and says which". In rule 1,
+   say "the weight is added to `weightSum` before the keep test (the count may go up anywhere)".
+
+6. S, Step 11, @idea against rule 5. The idea says "`PlanReservoirBuffers` is one multiplication". Rule 5 says "a copy and
+   three multiplications", and the answer does three (width x height x 16, then x buffers).
+   Fix: "`PlanReservoirBuffers` is a product, width x height x 16 bytes, then times the two buffers".
+
+7. S, Step 11, rule 2. "16 bytes is one aligned load" is a claim about GPU memory, and nothing in renders/ or sim/
+   measures it. It comes from the old text (backup line 215).
+   Fix: drop it ("it is recomputed from the sample when needed: four numbers, not five, 16 bytes a pixel"), or cite where
+   it is shown.
+
+8. S, source only. lesson.md line 299 is one long line, because "(Step 6: sizes in 64 bits)" was inserted without
+   re-wrapping. The page is not affected. Re-wrap it to match the file.
+
+Not counted: "Compare with mine" and the step-0 output label files src/X.cpp (sim/ is from before the module layout; it is
+regenerated later).

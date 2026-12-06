@@ -1,0 +1,72 @@
+# Lesson 27 — Texture coordinates and addressing
+# The texture: texels.png, 8 by 8; the texel in column i, row j is rgb(16 + 32 i, 16 + 32 j, 96).
+# Drawn at 240 by 240 with uv from -1 to 2, so each texel is 10 by 10 pixels and the middle third is the texture once.
+# Every colour below is what the GPU's own sampler gives there with REPEAT across and MIRRORED_REPEAT down (Lesson 27,
+# Step 9). The sampler bound here clamps, so a shader that samples with it draws a different picture.
+lesson L27 Texture coordinates and addressing
+render size 240 240 time 0.0 geometry quad texture texels.png filter nearest nomips address clamp clamp
+
+pixel 85 85 rgb 16 16 96 tol 2
+title The middle copy starts with the texture's first texel
+why The coordinate (0, 0) is the corner of texel (0, 0), the first texel in memory, which Vulkan puts at the top left. Pixel (85, 85) is in the middle copy's first texel.
+hint The coordinate runs from -1 to 2: v_uv * 3.0 - 1.0. The texel it lies in is floor(uv * size), with size from textureSize.
+
+pixel 155 155 rgb 240 240 96 tol 2
+title The middle copy ends with the texture's last texel
+why Texel (7, 7) covers coordinates 7/8 to 8/8 on both axes. A coordinate scaled by one texel too few or too many lands a texel off here, where the middle looks right.
+hint floor(uv * vec2(size)), where size is textureSize(u_tex, 0): 8, not 7 and not 9.
+
+pixel 75 85 rgb 240 16 96 tol 2
+title Just left of the middle, across repeats: the last column comes before the first
+why Texel column -1 is column 7 under repeat. Clamping gives column 0, and int() in place of floor turns -0.45 into 0 rather than -1, which gives column 0 too.
+hint Two things give column 0 here: clamping where repeat was meant, and int() where floor was meant, since int() rounds -0.45 towards zero, to 0.
+
+pixel 165 85 rgb 16 16 96 tol 2
+title Just right of the middle, the first column comes again
+why Column 8 is column 0 under repeat. Clamping keeps column 7, the edge, smeared across the right third.
+hint i mod n, for i from 8 up: 8 is 0 again.
+
+pixel 5 85 rgb 16 16 96 tol 2
+title At the far left, a whole copy to the left, the first column again
+why Column -8 is column 0 under repeat; under mirrored repeat it would be column 7. This is the check that tells the two apart across.
+hint Across is repeat, not mirrored repeat: the copy to the left is the right way round.
+
+pixel 85 75 rgb 16 16 96 tol 2
+title Just above the middle, down mirrors: the first row again
+why Row -1 is row 0 under mirrored repeat, the mirror image of the row below the edge. Repeat gives row 7.
+hint Down is mirrored repeat: the copy above is the texture upside down, so the row next to the edge is the edge row itself.
+
+pixel 85 5 rgb 16 240 96 tol 2
+title At the top, the last row: the copy above is upside down
+why Row -8 is row 7 under mirrored repeat. Clamping gives row 0 and repeat gives row 0, so this is where a missing mirror shows.
+hint (n - 1) - mirror((i mod 2n) - n), with mirror(a) = a for a >= 0 and -(1 + a) otherwise: try i = -8, n = 8 by hand.
+
+pixel 85 165 rgb 16 240 96 tol 2
+title Just below the middle, the last row again
+why Row 8 is row 7 under mirrored repeat: the copy below starts with the row it touches.
+hint i mod 2n for i = 8 and n = 8 is 8, minus n is 0, mirror(0) is 0, and (n - 1) - 0 is 7.
+
+pixel 85 235 rgb 16 16 96 tol 2
+title At the bottom, the first row: the copy below ends where the texture starts
+why Row 15 is row 0 under mirrored repeat. Clamping gives row 7, and so does repeat.
+hint i mod 2n for i = 15 is 15, minus n is 7, mirror(7) is 7, and (n - 1) - 7 is 0.
+
+pixel 235 5 rgb 240 240 96 tol 2
+title The far corner has both rules at once
+why Column 15 repeats to 7 and row -8 mirrors to 7: the two axes are wrapped each by its own rule, as a sampler does.
+hint Wrap t.x and t.y separately, after floor and before texelFetch.
+
+requires OpImageFetch
+title Every texel is read by number
+why texelFetch reads one texel at integer coordinates, with no filter and no address mode: the wrapping is yours.
+hint texelFetch(u_tex, t, 0), with t an ivec2 already wrapped into the image.
+
+forbids OpImageSampleImplicitLod
+title Not sampled with texture()
+why texture() would wrap with the sampler's own address mode, which here is clamp to edge on both axes: the picture would be the sampler's, not yours.
+hint Replace texture(u_tex, uv) with texelFetch at the wrapped texel.
+
+forbids OpImageSampleExplicitLod
+title Nor with textureLod()
+why textureLod samples with the sampler as texture() does, and wraps by its address mode in the same way.
+hint texelFetch, not textureLod.

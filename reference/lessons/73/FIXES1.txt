@@ -1,0 +1,139 @@
+FIXES1 of Lesson 73 "Sparse resources" (answers REVIEW1.txt, 8 November 2026)
+
+A previous fixer had started on this lesson and stopped without a FIXES file. Its edits (lesson.md, diagrams.py,
+answer/src/Sparse.cpp, refimpl.cpp's Lesson 73 code, Sparse.hpp, Test73Sparse.cpp, measure73.cpp, make.out,
+mutations.py) were checked one by one against each finding below, finished where half done, and every check was run
+again by me. One thing it left wrong: the answer's helper was `Name`, refimpl's `TileName` (the answer and refimpl must
+be identical in code, and the page says `Name(tile)`). refimpl.cpp now says `Name` too (8 uses, Lesson 73 code only,
+replace_all of "TileName(" -> "Name("; no other `Name(` free function exists in refimpl.cpp, grep). Check: the answer
+with its //@@ lines removed and refimpl.cpp's Lesson 73 section (from `#include <GpuMemory/Sparse.hpp>` to the line before
+`#include <GpuMemory/Streaming.hpp>`): diff empty.
+
+Checks run for the whole lesson (results quoted where they matter below)
+- renders/make.sh 3 times: make.out md5 1d431b351173f529df2169c2bc331071 all 3 times, words.out
+  722821ee7edd5765dc7d2e84e513998e all 3 times, identical to the files in renders/; no make.out line over 86 characters.
+  The @terminal ranges 1-13, 14-28, 29-39, 40-55, 56-80 match its sections.
+- renders/mutations.py, all 42 mutations, one at a time: "unchanged 23 of 23 passing"; 37 CAUGHT, 5 MISSED
+  (renders/mutations.out, 43 lines). After the last test text change: ONLY='-' -> "unchanged 23 of 23 passing".
+- simulate.py every, then run 73 (see the end of this file for the numbers); build.sh 73 (see the end).
+
+1. E (9c counted as a broken rule). Fixed (previous fixer, checked). measure73.cpp's 9c is titled "tile (7, 0), the
+   edge, as a whole 128 x 128, which 01108 allows" and the section header "seven break a rule, and one (9c) keeps to
+   the rules" (make.out 56, 63). Step 7 counts seven broken, three reported (9d, 9e, 9f), and has a paragraph that 9c is
+   valid, quoting the extent's description (checked word for word against sparsemem.adoc 1640-1648 at 1.3.275,
+   /tmp/work-0/vkdocs-1.3.275). Step 10's why "the extent cut at the edge" gives the engine's reason (the bind's
+   offset and extent are used as the copy region; a copy must stay in the image, VUID-vkCmdCopyBufferToImage-
+   imageSubresource-07971, text checked in validusage.json). The figure "rules" has the row "a whole tile at the edge:
+   a multiple, so allowed (9c) | 01108 | kept: nothing to say"; rendered with playwright and looked at: legible, no
+   overlap.
+
+2. E (01104 said to forbid two tiles of one image on one page). Fixed (previous fixer, checked). Step 5 now gives the
+   three cases their three answers, quoting sparsemem.adoc 525-535 and 566-569 (checked word for word): with the
+   feature and the flag, data consistent; with the feature, without the flag, allowed and not data consistent; without
+   the feature, 01104 speaks of other resources, no rule names the case. The engine's line is stated as its own choice.
+   Test73Sparse.cpp's "Two tiles on one page..." why now says the same (01104 "for other resources"). Step 11's why
+   "aliasing only when told" says when aliasingEnabled is true (the feature and VK_IMAGE_CREATE_SPARSE_ALIASED_BIT) and
+   to pass false otherwise; Sparse.hpp says the same.
+
+3. E (01101 shown as a rule of a tile's bind). Fixed (previous fixer, checked). Step 6 says a page past the end has
+   no VUID of its own in a tile's bind, 01105 the nearest, and names VkSparseMemoryBind's 01101 and 01102 with their
+   words (checked in validusage.json). Step 7 says the layer reported VkSparseMemoryBind's 01101 for a tile's bind and
+   quotes it. Figure row: "the page starts inside the memory (an opaque bind's, 9f) | 01101 | reported".
+
+4. E (every problem line said to name a VUID). Fixed. The level message now carries
+   VUID-VkSparseImageMemoryBindInfo-subresource-01722 (answer and refimpl, previous fixer). I rewrote the why row:
+   "Two of the seven lines have a VUID ... The other five have none to give", naming each with its reason (the tail
+   and the tile listed twice break sentences of the specification, the outside tile and the page past the end have no
+   VUID in a tile's bind, two tiles on one page are the engine's rule). I added 01722's words to Step 6 (validusage.json
+   text, word for word) so the VUID in Step 11 is not new there, and the mip-tail sentence ("Binding the mip tail for
+   any aspect must only be performed using VkSparseImageOpaqueMemoryBindInfo", sparsemem.adoc 1377-1378) to Step 3,
+   which the why row cites.
+
+5. E ("starts past the end"). Fixed, and made exact: the why row now says the layer reported "a page that starts at
+   the end of the memory (01101 asks only that the offset be less than the size), not one that starts inside it and
+   runs past it". 9f binds at offset = one page in one page of memory (measure73.cpp, Wrong(..., 1u)), so "at", not
+   "at or past", was measured. Test73Sparse.cpp's why of "A page that does not fit..." said "reports only a page that
+   starts at or past the end"; now "reported only a page that starts at the end".
+
+6. G (header said ValidateTileBindings checks them all). Fixed (previous fixer, checked): Sparse.hpp @details now ends
+   "ValidateTileBindings checks the memory and the tiles of a list of bindings, and MakeTileBind makes the offset and
+   the extent right by construction". tools/make_headers_md.py run (see the end).
+
+7. E (no memoryTypeBits crashes the run). Fixed (previous fixer, checked). Both GPU tests now
+   REQUIRE_MESSAGE(type < 32u, "QuerySparseLayout's memoryTypeBits allows no memory type") before vkAllocateMemory;
+   mutations.py collects CRASHED lines as well as FAILED, and stops a run after 600 s as TIMEOUT. Result: "query: no
+   memory types CAUGHT 20 of 23 passing" with three FAILED lines and no CRASHED line. The page's mutation paragraph says
+   so.
+
+8. G (vkWaitForFences with no bound hangs the run). Fixed (previous fixer, checked): BindSparse waits at most 5 s;
+   VK_TIMEOUT -> vkQueueWaitIdle (the fence may still be in use), the fence destroyed, ErrorCode::Timeout "the binds
+   were not done after 5 seconds"; answer and refimpl identical. Step 13 write 4-5 and four why rows (5 seconds, not
+   forever; Timeout, not VulkanCallFailed, citing Lesson 15 Step 5, checked: lesson 15 line 108 "VK_TIMEOUT is the
+   answer "not yet". It is returned as ErrorCode::Timeout"; the queue waited for after a timeout; the fence destroyed
+   after the wait); the figure bind_flow has the wait and the timeout branch (rendered, looked at). Sparse.hpp @return
+   says Timeout. Result: "bindsparse: no fence given CAUGHT 21 of 23 passing" (it hung before); the unchanged run, every
+   bind of the tests, passed inside the 5 s.
+
+9. G (a tile bound twice in one batch not checked). Fixed (previous fixer, checked): ValidateTileBindings reports "Name:
+   listed more than once, and one batch must not bind a range more than once (vkQueueBindSparse)" for any tile already
+   in the list, unbindings too, aliasing or not, and the aliasing check skips the same tile. New test "A tile listed
+   twice in one batch is reported" (twice, rebound with aliasing on, bound then unbound, two levels not a repeat).
+   measure73.cpp 9h measures it: "vkQueueBindSparse: VK_SUCCESS / the layer: nothing" (make.out 78-80). Step 6 quotes
+   the sentence (sparsemem.adoc 1741-1742), Step 11 write 3 and why, Step 13 write 3 "one VkBindSparseInfo, which is
+   one batch". Mutations "valid: a tile twice not checked", "an unbinding twice not checked", "a tile twice called
+   aliasing": all CAUGHT. sync_test_titles.py run (see the end).
+
+10. G (residency test reads second[39] unchecked). Fixed (previous fixer, checked): the test finds the bound tiles'
+    indices in `probed` (IndexOf) and REQUIREs both found; probes come from l->tile (the centre of each tile, clamped
+    into the level); the bound tiles come from TilesInLevel. "tiles: rounded down" now: CAUGHT 19 of 23, the residency
+    test passing with no out-of-range read (it binds and probes the same 7 x 4 grid then).
+
+11. G (residencyAlignedMipSize "matters below" and is never explained). Fixed (previous fixer, checked): Step 2 says
+    what it keeps out of the tail, and Step 3 has a paragraph quoting its definition (sparsemem.adoc 817-830, word for
+    word) and what a device with the flag would do to this image. Both GPU tests that bind tiles skip
+    (FRG_REQUIRE_GPU_SUPPORT) when the device's imageMipTailFirstLod puts level 0 (or level 0 or 1, the residency test)
+    in the tail, read by the test itself (DeviceTailFirstLevel), not by the code under test. I added to Step 14 that
+    those skips were never taken here: the tests ran only on a GPU without a tail.
+
+12. G (QuerySparseLayout's tail logic never tested). Fixed by saying so, and by measuring it: Step 14 now says
+    QuerySparseLayout's handling of a tail is not tested at all, and why (on this GPU the clamp, the 0 bytes and the
+    offset give the same numbers written or not: make.out 17, "from level 10, 0 bytes at resource offset 0"). The
+    mutation run shows it: "query: tail not clamped", "query: tail bytes always", "query: tail offset lost" all MISSED,
+    and the page's mutation paragraph names them. Sparse.hpp says the same ("QuerySparseLayout's handling of a tail not
+    at all"). Splitting the arithmetic into a testable function would change the engine API; left to the course owner.
+
+13. G (count 0 has no why). Fixed (previous fixer, checked): Step 13 why "a count of 0, not an info with no binds",
+    quoting both -arraylength VUIDs (validusage.json: "bindCount must be greater than 0").
+
+14. S (forward reference to 01104). Fixed (previous fixer, checked): Step 5 says "the rule against overlapping binds
+    (Step 6)" in words, with no VUID number before Step 6.
+
+15. S ("in a level of its own"). Fixed (previous fixer, checked): Step 11 write 5 says "is in a level that exists and
+    is not in the tail", matching the code.
+
+16. S (the safety sentence). Fixed (previous fixer, checked): Step 4 quotes "reads of unbound regions of the image will
+    return undefined values. Both reads and writes are still considered safe and will not affect other resources or
+    populated regions of the image" (sparsemem.adoc 258-261, word for word) and ties it to what was seen.
+
+17. S (warm-up 72a shown stale). Fixed by rebuilding: 72a was settled by its own session (page.md 09:09, broken.txt
+    09:05, a second world "this GPU, without the validation layer"); the warm-up's question ("say what in Lesson 72 saw
+    the missing barrier, and what did not") still fits that output: the barrier test passes with the layer and without
+    it. Page 73 rebuilt (see the end).
+
+Other things found and fixed
+- Step 8 and Step 14 said 18 tests; Test73Sparse.cpp has 19 (grep -c '^FRG_TEST('); both now say 19, as the step-0
+  simulation prints.
+- The mutation paragraph (Step 14) said "Of 34 ... 33 were caught"; now "Of 42 ... 37", with the five not caught each
+  explained (counted from renders/mutations.out).
+
+Results of the final runs
+- simulate.py every (981 functions), then run 73: step 0: 0 of 19, step 9: 4, step 10: 8, step 11: 15, step 12: 16,
+  step 13: 19 of 19; final 19 of 19; upto exit 0, "736 of 736 passing". Step 8's @terminal sim/step-0.txt range is now
+  3-44 (the new test added two lines).
+- tools/sync_test_titles.py: "test titles: 79 lessons written"; tools/make_headers_md.py: "84 headers written".
+- build.sh 73: 0 navigation faults, 0 texts outside their frame, 0 text collisions, 0 prose faults, mentions flagged 0,
+  signatures all found. The one bare name it reported, SameTile (the learner's helper in Sparse.cpp's unnamed
+  namespace, Step 9), is now in tools/api_names_allow.txt with that reason. Term links read: each in its sense.
+- The page at 390 px (playwright): the rebuilt page first scrolled sideways (454), from the unbreakable
+  VK_SPARSE_IMAGE_FORMAT_ALIGNED_MIP_SIZE_BIT in Step 3's quote; now inline code, scrollWidth 390. Steps 7, 11 and 14
+  looked at in screenshots at 1100 px.

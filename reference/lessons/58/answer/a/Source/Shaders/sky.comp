@@ -1,0 +1,45 @@
+//@@ step 13
+#version 450
+// The picture: the sky, coloured by brightness, and a gold ring round the pixel the reduction found.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Sky { uint brightness[]; } sky;
+layout(std430, set = 0, binding = 1) readonly buffer Result { uint key; } result;
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
+
+const uint kWidth = 484u;
+const uint kHeight = 484u;
+
+const vec3 kNight = vec3(11.0, 16.0, 38.0) / 255.0;    // 0B1026
+const vec3 kGlow  = vec3(74.0, 111.0, 165.0) / 255.0;  // 4A6FA5
+const vec3 kWhite = vec3(1.0);
+const vec3 kWarm  = vec3(255.0, 230.0, 179.0) / 255.0; // FFE6B3
+const vec3 kGold  = vec3(255.0, 195.0, 0.0) / 255.0;   // FFC300
+
+void main()
+{
+    const uvec2 p = gl_GlobalInvocationID.xy;
+    if (p.x >= kWidth || p.y >= kHeight)
+        return;   // past the sky's edge: no pixel, and no barrier in this shader to reach
+
+    // Brightness 0 to 16383 to a colour: night, a blue glow, white, then warm for the brightest few; the square root
+    // lifts the faint stars.
+    const float t = sqrt(float(sky.brightness[p.y * kWidth + p.x]) / 16383.0);
+    vec3 colour;
+    if (t < 0.5)
+        colour = mix(kNight, kGlow, t / 0.5);
+    else if (t < 0.85)
+        colour = mix(kGlow, kWhite, (t - 0.5) / 0.35);
+    else
+        colour = mix(kWhite, kWarm, (t - 0.85) / 0.15);
+
+    // The ring: every pixel from 10 to 13 pixels away from the one the key names.
+    const uint index = result.key & 0x3FFFFu;
+    const vec2 star = vec2(index % kWidth, index / kWidth);
+    const float d = distance(vec2(p), star);
+    if (d >= 10.0 && d <= 13.0)
+        colour = kGold;
+
+    imageStore(picture, ivec2(p), vec4(colour, 1.0));
+}
+//@@ end

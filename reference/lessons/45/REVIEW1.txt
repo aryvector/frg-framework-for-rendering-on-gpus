@@ -1,0 +1,218 @@
+REVIEW1 of Lesson 45 "Multisampling and resolve" (independent reviewer, 5 November 2026)
+SUMMARY: 32 findings: 6 E (error), 8 G (gap), 18 S (suggestion). Measurements, VUIDs, sims, answer and both fixits check out; the errors are one broken list, one missing Part heading, one wrong claim about Lesson 10, one arithmetic slip, one misquote and one test that fails instead of skipping. Five plausible learner mistakes pass all 16 tests (items 7, 8, 10, 11, and 9 on this GPU).
+
+What I ran (all scratch in /tmp/work-0/rev45):
+  - renders/make.sh -> m.out: identical to renders/make.out (diff, 149 lines).
+  - verify_engine.sh (already running, /tmp/work-0/l45/verify.log): 922 of 922 passing, exit 0.
+  - verify_fixits.sh 45a and 44a: both "broken: not passing; fixed: PASS".
+  - build.sh 45: 0 diagram collisions, 0 prose faults; term-links list read: every link is in the term's sense.
+  - cov.py: exact coverage of the triangle (1,1),(15,5),(5,15) at the pixel centre, at Lesson 25's four sample places,
+    and at sample 0 alone: matches make.out lines 18-33, 36-51 and 116-131 row for row (85 / 6,18,6,75 / 91 pixels).
+    The 10 pixel centres that lie exactly on an edge are all on x + y = 20 (a right/bottom edge) and are uncovered.
+  - validusage.json 1.3.275: every VUID quoted exists; texts checked (below where it matters).
+  - vk.xml: the 42 integer colour formats among VkFormat 1..184 equal the test's kIntegerFormats exactly;
+    SampleRateShading capability -> VkPhysicalDeviceFeatures::sampleRateShading.
+  - probe2.c: on llvmpipe all 63 colour-attachment and 6 depth-stencil-attachment formats (1..184) have sample counts
+    exactly 1|4; sampleRateShading 1, alphaToOne 1.
+  - mut/mut.py: six mutations of refimpl.cpp against Test45Multisample.cpp (results in items 7 to 11).
+  - Spec text: docs.vulkan.org capabilities chapter (latest, not 1.3.275 itself) confirms "a superset of" for each
+    attachment kind and "If multiple bits are set in usage, sampleCounts will be the intersection of the per-usage
+    values"; "no specific algorithm is specified for converting the alpha value to a temporary coverage mask" confirmed
+    only through a secondary source quoting the Vulkan spec (github.com/gpuweb/gpuweb/issues/267). I could not read
+    the 1.3.275 spec prose itself here.
+
+----------------------------------------------------------------------------------------------------------------------
+1. E  Step 14 @write, item 3 (lesson.md lines 318-329). The sub-bullets are indented 3 spaces and are NOT parsed as a
+      list: the built page shows them run together in one paragraph with literal " - " between the rules (screenshot
+      s14.png; the HTML has "in brackets:\n   - <code>desc.samples</code>..." as plain text). Lessons 21 and 23 indent
+      sub-bullets 4 spaces and they render. Fix: indent each "- " line by 4 spaces and its continuation lines by 6.
+
+2. E  Missing Part 2. lesson.md goes "# Part 1 · The problem" (line 31) straight to "# Part 3 · Build it" (line 205);
+      Step 8 (the files table) sits in Part 1. Lessons 25, 26 and 44 put that step under "# Part 2 · Where the code
+      goes". Fix: insert "# Part 2 · Where the code goes" before "## Step 8 · Two features, and three files", and drop
+      its {background} tag if Lessons 25/26/44 do not use it there.
+
+3. E  Step 4, lines 119-121: "Lesson 10, Step 33's `MaxUsableSampleCount` takes the colour and depth limits only: right
+      for any colour and depth format, and never more than they promise." Wrong for an integer colour format:
+      framebufferColorSampleCounts covers only float and fixed-point colour formats (Lesson 45's own header says so),
+      and the integer limit is separate: on the course's GPU it is 1 while MaxUsableSampleCount says 4 (make.out lines
+      2 and 5). Nor does it look at framebufferStencilSampleCounts. Proposed: "takes the colour and depth limits only:
+      right for a float or normalized colour format with a depth format, which is what those limits promise; it says
+      nothing for an integer colour format, whose limit is framebufferIntegerColorSampleCounts (1 here, where it
+      gives 4), or for stencil. `ChooseSampleCount` asks each attachment's format instead."
+
+4. E  Figure 'pixel' (diagrams.py pixel(), box at 510,92): "(255 + 0 + 255 + 0) / 4 = 128". 510 / 4 = 127.5. The
+      test itself says "the average of 0, 1/3, 2/3 and 1 is 127.5 of 255" and accepts 127 or 128. Fix:
+      "(255 + 0 + 255 + 0) / 4 = 127.5, stored as 128 here".
+
+5. E  Step 14 @why, "NONE first" row: the quote "must be one of the bits set in supportedDepthResolveModes" is not the
+      registry's text. 1.3.275 (validusage.json, VUID-VkRenderingInfo-pDepthAttachment-06102): "pDepthAttachment->
+      resolveMode must be one of the bits set in VkPhysicalDeviceDepthStencilResolveProperties::
+      supportedDepthResolveModes". Fix: quote it in full, or "must be one of the bits set in ...
+      supportedDepthResolveModes" with the ellipsis. (The 06129/06130 quote "must be VK_RESOLVE_MODE_NONE or
+      VK_RESOLVE_MODE_AVERAGE_BIT" is verbatim; 06861 does apply only when resolveMode is not NONE: both correct.)
+
+6. E  Test "sampleRateShading reaches the device, and gl_SampleID runs the shader once a sample" (Test45Multisample.cpp
+      lines 183-210) FAILS instead of skipping on a GPU without sampleRateShading, an optional Vulkan feature: the
+      canvas is made with SetSampleRateShading(true), and MakeGpu REQUIREs the device (tests/GpuDevice.hpp line 47,
+      "your device could not be created, so this test cannot run"). The alphaToOne test right below does skip.
+      Fix the test: before MakeCanvas(o), `auto plain = test::MakeCanvas(); FRG_REQUIRE_GPU_SUPPORT(Offered(plain->gpu
+      .device).sampleRateShading == VK_TRUE, "the GPU lacks sampleRateShading");`. Fix the page, Step 16 "Done when":
+      "Two skip on a GPU without `sampleRateShading` or `alphaToOne`, and two on a GPU that cannot make ...". (Not a
+      problem on the course's GPU, which offers it: probe2.c.)
+
+7. G  ChooseSampleCount's AND is not tested on the course's GPU. Mutations that pass all 16 tests (mut/mut.out):
+        - "choose: union from 0": `all = 0;` and `all |= *counts;`  -> MISSED, 16 of 16 passing;
+        - "choose: last attachment only": `all = *counts;`           -> MISSED, 16 of 16 passing.
+      Reason: every attachment format on llvmpipe has exactly 1|4 (probe2.c), so union, last-only and AND agree. (The
+      author's "OR not AND" mutation was caught only because it started from all bits.) The @tests row names "the AND"
+      as what that test checks. Fix, either: (a) say so plainly in Step 13 @seen and in the Step 16 test list: "on the
+      course's GPU every attachment format has 1 and 4, so the AND is not tested here: only a GPU whose formats differ
+      can show it"; or (b) better, move the combination into a pure function the test can feed made-up counts, as
+      ResolveProblems takes made-up limits (e.g. `VkSampleCountFlagBits CommonSampleCount(std::span<const
+      VkSampleCountFlags> counts, VkSampleCountFlagBits wanted)`), and test {1|4, 1|2|4|8} with 8 -> 4, {1|4, 1} -> 1.
+
+8. G  ResolveProblems' depth rule is never tested on a depth-stencil format. Mutation "resolve: depth rule only for
+      depth-only formats" (`aspect == VK_IMAGE_ASPECT_DEPTH_BIT` instead of `(aspect & DEPTH) != 0`) -> MISSED, 16 of
+      16 passing. The test's only D24_UNORM_S8_UINT case uses MIN, which the made-up depth modes allow. Fix: add
+      `const auto both = P(VK_FORMAT_D24_UNORM_S8_UINT, x4, VK_FORMAT_D24_UNORM_S8_UINT, x1, VK_RESOLVE_MODE_MAX_BIT);
+      CHECK_MESSAGE(both.size() == 2u && both[0].find("06102") != npos && both[1].find("06103") != npos, ...)`.
+      The @why row "depth and stencil apart | a depth-stencil format is checked against both modes" then has a test.
+
+9. G  ReadMultisampleLimits copy-paste mistakes are undetectable on the course's GPU. Mutation "limits: depth/stencil/
+      modes/bools swapped" (depth from framebufferColorSampleCounts, stencilResolveModes from supportedDepthResolveModes,
+      independentResolve and independentResolveNone swapped) -> MISSED, 16 of 16 passing: colour = depth = stencil =
+      1|4, both resolve modes SAMPLE_ZERO, both bools false (make.out lines 2-4). The test compares each field with
+      the right property, so another GPU would catch it. Per maintainer rule 7, Step 11 @seen should say: "On the
+      course's GPU colour, depth and stencil all allow 1 and 4, both resolve modes are SAMPLE_ZERO and both bools are
+      false, so a field read from the wrong property passes here: compare each line with Step 3 of the @write."
+
+10. G ChooseSampleCount's usage choice is tested only with D32_SFLOAT. Mutation "choose: depth usage only for depth
+      bit" (stencil not considered) -> MISSED, 16 of 16 passing: S8_UINT would then be asked as a colour attachment and
+      fail. Fix: add to the ChooseSampleCount test, after a FRG-style check that ImageSampleCounts(S8_UINT,
+      DEPTH_STENCIL_ATTACHMENT) succeeds (llvmpipe has 6 depth-stencil attachment formats), `CHECK(ChooseSampleCount(
+      phys, {S8_UINT}, 4) succeeds)`; or skip that check, saying why, where S8_UINT is not offered.
+
+11. S The 06864 message's count is not tested. Mutation "resolve: 06864 message without count" ("has several samples")
+      -> MISSED. Step 14 @write says "with its count". Add `CHECK(Has(P(..., x4, ..., x4, AVERAGE), "has 4 samples"))`.
+
+12. G Step 5, line 151: "The layer reports each, with the same VUID", and Step 14 @why "the VUID in each message | Step
+      5: the layer reports the same VUID". Only five of the seven rules were compared with the layer: 06102, 06129,
+      06864, 06865 (make.out 94-113) and 06130 (89-93). 06861 (one sample with a resolve) and 06103 (stencil mode)
+      were not recorded. Fix: add both cases to measure45.cpp's broken-rules section and re-run, or say "for the five
+      rules recorded here (06861 and 06103 were not)".
+
+13. G MultisampleLimits reads independentResolve and independentResolveNone, but nothing in the lesson uses them and the
+      page never says what they are for. ResolveProblems checks one attachment, so it cannot check
+      VUID-VkRenderingInfo-pDepthAttachment-06104 / -06105 (depth and stencil attachments' modes must match unless
+      these are true; texts checked in validusage.json). Add one line to Step 5 or Step 11 @why: "the two bools say
+      whether a depth attachment and a stencil attachment may be resolved with different modes
+      (VUID-VkRenderingInfo-pDepthAttachment-06104, -06105); that rule is about two attachments together, so
+      ResolveProblems, which looks at one, does not check it."
+
+14. G Step 6 / Step 15 never say what DONT_CARE does to the samples: that their contents are undefined after the
+      rendering, so a target drawn into again by a later rendering needs storeOp STORE there and loadOp LOAD in the
+      next. Fixit 45a's hint 1 sends the learner to "Lesson 45, Steps 6 and 15" for exactly this, and its hint 2 relies
+      on it. Add to Step 15 @why, `DONT_CARE` row: "after the rendering the samples' contents are undefined; a target
+      that a later rendering draws over keeps its samples with STORE, and that rendering starts from them with LOAD
+      (Lesson 26)." (LOAD is introduced in Lesson 26 line 118; I found no lesson before 45 that explains DONT_CARE.)
+
+15. G minSampleShading is never explained. Step 3 writes SetSampleShading(true, 1.0f) and the glossary defines sample
+      shading as "once for each covered sample", which holds only at 1.0. Add after the setter: "The second argument,
+      minSampleShading, is the smallest fraction of the samples that get runs of their own: 1.0 is one run a sample;
+      0.5 at 4 samples is at least 2. Only 1.0 was measured here." and make the definition "...once for each covered
+      sample (with minSampleShading 1.0) instead of once a pixel...".
+
+16. S Step 3 depends on a terminal shown in Step 2 ("The second line of Step 2's measurement", "The fourth and fifth
+      lines"), so the learner must scroll back a step. For small steps: in Step 2 show only make.out 53-54 and 59
+      (header, first line, gl_SampleMask line), and in Step 3 show 55-58 with the text naming them in order.
+
+17. S Step 3, line 94: "(the 0.003 is the resolve's rounding to 8 bits)". The differences are 0.001, 0.003, 0.002, 0.002
+      (make.out 62-65). Say: "the differences, at most 0.003, are rounding: a quarter of the position is stored in 8
+      bits and multiplied by 4 again".
+
+18. S Step 3, line 96: "this lesson's `Build` refuses `SetSampleShading`". Build is Lesson 23's and is not touched here.
+      Say: "and `Build` refuses `SetSampleShading`, through this lesson's rule in `MissingDeviceFeatures`".
+
+19. S Step 5, line 146: "Depth 0.25 is kept at exactly the pixels whose sample 0 the triangle covers, all 256 of them
+      agreeing." The "256" reads as 256 pixels holding 0.25. Say: "Depth 0.25 is at 91 pixels, exactly those where
+      white reached sample 0: all 256 pixels agree." (91 = sample-0 coverage, confirmed by cov.py.)
+
+20. S Figure 'pixel', bottom line: "With one sample, at the centre (0.5, 0.5), exactly on this edge, the pixel is all
+      white or all black (Lesson 25's rule)." It can be exact: the triangle is above and left of this edge, so it is a
+      right/bottom edge and the top-left rule leaves the centre uncovered: black. That is the measured case: the edge
+      x + y = 20 in Step 1 passes through pixel centres, and pixel (14, 5) is "." at one sample and 2 at four (make.out
+      23 and 41; geometry confirmed by cov.py: samples 0 and 2 are covered, x + y = 0.5 and 0.75 < 1). Proposed:
+      "With one sample, at the centre (0.5, 0.5), exactly on this edge, the top-left rule leaves it uncovered (a right
+      edge, Lesson 25): black. Pixel (14, 5) in Step 1 is this pixel: . at one sample, 2 at four."
+
+21. S Step 14 @write: the depth message is given with a literal "AVERAGE" and only the colour rules say "each with the
+      mode's name". Add "with the mode's name" to the depth and stencil rules too.
+
+22. S Step 12 @write 1: say the loop variable's type, "a `uint32_t bit`": `bit >>= 1u` does not compile on a
+      `VkSampleCountFlagBits`, and the return needs `static_cast<VkSampleCountFlagBits>(bit)`, as the answer does.
+
+23. S Step 12 @why "the name": "the type is the name's last word" is not true for the compressed `_BLOCK` formats
+      (BC1_RGB_UNORM_BLOCK). Say: "the numeric type is the name's last word, or the word before `_PACKnn`; a `_BLOCK`
+      format is compressed and never integer, and its name does not end in _UINT or _SINT".
+
+24. S Step 4, lines 116-118: the superset rule as given leaves out stencil (a format with a stencil aspect: a superset
+      of framebufferStencilSampleCounts, so D24_UNORM_S8_UINT is bound by both), and the condition that the format
+      supports the attachment at all (otherwise the call fails, as line 14 shows, or the counts are 1). Add "(and of
+      framebufferStencilSampleCounts for a format with stencil), for a format that can be such an attachment at all".
+      Also say that the quotes were checked against the current specification, not 1.3.275 itself, if that is what was
+      done.
+
+25. S Figure 'resolve': the last line "And always: ..." (y = 228) sits about 4 px under the stencil box (bottom 216 +
+      text ascent); the build's collision check passes, but it looks cramped (fig-svg4.png). Make the SVG 250 high and
+      put the line at y = 242. Figure 'route': "Steps 1 to 8 / samples, measured": Step 8 measures nothing; "Steps 1 to
+      7 / measured" plus Step 8 in the next box, or "Steps 1 to 8 / measured, then the files".
+
+26. S Figure 'choose_flow' draws the per-format loop as a straight line: nothing goes back from "common &= *counts" to
+      "for each format". Add a "next format" arrow back up (or label the box "for each format, in turn: ...; then the
+      next"), so the AND over all attachments is visible.
+
+27. S make.out line 13 (R8G8B8A8_UNORM, colour attachment + TRANSIENT: 1 4) and line 16 (ChooseSampleCount: 4 and 4) are
+      shown in Step 4 but never mentioned. Mention line 13 in Step 6 ("with TRANSIENT as well, the same counts, line 13
+      of Step 4") and line 16 in Step 4 ("the last line: ChooseSampleCount on the course's GPU").
+
+28. S Step 6, line 157: "A multisampled image is as many times larger as it has samples, measured". Measured here: exactly
+      4 times (33177600 = 4 x 8294400). Say "here exactly 4 times; a GPU that compresses samples may report other
+      sizes (not measured)".
+
+29. S Fixit 45a @output: "all 192 pixels round it are black". The run prints pixel (1, 1) = 0 0 0 and "192 of the 192
+      round the window" wrong; it does not print that all 192 are black. Say: "The window is right; pixel (1, 1) is
+      black, 0 0 0, where the sky belongs, and all 192 pixels round the window are wrong." Everything else in 45a
+      checked: window rect 4..11, colours 230 230 153 and 51 102 204, the answer passes, the hints are correct, and
+      "Resolving in the first as well would not be wrong" holds.
+
+30. S Multisample.hpp, ChooseSampleCount @return: "or the first attachment's error from ImageSampleCounts" reads as the
+      error of attachment 0. Say "or the error of the first attachment that ImageSampleCounts refuses".
+
+31. S Step 8, lines 196-197: "Lesson 25's `MissingDeviceFeatures` and Lesson 23's `Build` are yours already, and neither
+      knows sample shading or alpha to one". Build needs no knowledge of them (the hint says "the new rule is enough").
+      Say: "`MissingDeviceFeatures` (Lesson 23, as Lesson 25 left it) is yours already and knows neither rule, and
+      Lesson 23's `Build` asks it".
+
+32. S Step 3: an input declared with the `sample` qualifier also makes the shader run once a sample and needs
+      sampleRateShading (SPIR-V Sample decoration -> SampleRateShading capability). Optional one line beside
+      gl_SampleID / gl_SamplePosition, marked as not measured.
+
+----------------------------------------------------------------------------------------------------------------------
+Checked and correct (no action):
+  - Every @terminal range shows what its text says: make.out 17-34, 35-52, 67-84, 53-59 ("the last line" = 59), 60-66,
+    85-88, 1-5 ("line 3" = resolve modes, "line 5" = features), 6-16 ("the two lines before the last" = 14-15), 89-93,
+    114-133, 94-113, 134-137 ("the last line" = memory types), 138-149; sim/step-0.txt 68-87, 11-21, 32-36.
+  - Numbers: 85/171; 75 white, 6+18+6 = 30 partial, 151 black; 30 of 30 mask bits; 255/64/128/0/128/64; 128 for
+    gl_SampleID/3; 10 for SAMPLE_ZERO; 4x memory; alpha 0.25/0.5/0.75 -> 64/128/191, halves between.
+  - VUIDs 00784, 00785, 02257, 06857, 06861, 06864, 06865, 06129, 06130, 06102, 06103, 08740: all exist in 1.3.275
+    with the meanings the page gives.
+  - @seen counts against sim/summary.json: 3, 5, 6, 8, 10, 11, 16; "Fourteen wait, two fail"; 7 need no GPU, 9 do, 4
+    draw.
+  - @write of Steps 9-15 against answer/src (//@@ step markers) and refimpl: match field for field; header docs match.
+  - Cross-lesson claims: Lesson 08 warning (gl_SampleID/gl_SamplePosition, minimum 1.0); Lesson 10 Step 33
+    MaxUsableSampleCount = colour & depth limits (see item 3 for the conclusion drawn); Lesson 21 Step 18 setters;
+    Lesson 23 Step 10 table and Step 11 Build calling MissingDeviceFeatures; Lesson 25 Step 5 sample table and 4-sample
+    tests; Lesson 26 AspectFromFormat (S8_UINT stencil, else colour); Lesson 44 Step 6 cut-outs; Lesson 05 NameOf;
+    file history (Device.cpp last in 42, GraphicsPipelineBuilder.cpp last in 30); Lesson 46 = gamma and colour spaces.
+  - Fixit 44a: 173 194 235 and 112 133 173 recomputed; Lesson 44 Step 4's 32 48 96 / 32 64 128 present.

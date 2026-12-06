@@ -1,0 +1,164 @@
+REVIEW1 of Lesson 81 "Occlusion and pipeline statistics queries" (independent reviewer, 7 November 2026)
+
+SUMMARY: The answer, the tests, the warm-up fixit 80a and the lesson's own fixit 81a all work, and every VUID and quoted
+spec sentence is word for word right. Three statements are false or were never measured: "a quarter on the target" is a
+sixteenth, "2 primitives clipped" misreads the two clipping statistics, and "without the layer there would have been
+only the crash" was never run. Step 7 asks for statistic names that the page gives nowhere before "Compare with mine",
+and one of them is tested. The page never says that a threshold above 1 needs a PRECISE query. Two learner mistakes that
+pass every test here would hang or abort the whole TestEngine run on another GPU.
+
+What I ran
+- Read /tmp/bundle/lessons/81/lesson.md, the built page lessons/81-occlusion-and-pipeline-statistics-queries.html (as
+  text, and its 4 figures rendered with playwright/chromium in light and dark; no horizontal scroll at 390 px),
+  frg/include/frg/Queries.hpp, frg/tests/Test81Queries.cpp, answer/src/Queries.cpp (identical to refimpl.cpp's
+  "Lesson 81" section apart from step markers and the order of IsVisible), renders/{make.sh, make.out, words.out,
+  measure81.cpp, mutations.py, mutations.out}, sim/step-{0,7,8,9,10}.txt, summary.json, upto.txt (789 of 789).
+- Every VUID and quote against /usr/share/vulkan/registry/validusage.json: 00791, 01922, 00800, 07007, 01923 are all
+  word for word right. I checked the non-VUID quotes against the Vulkan-Docs v1.3.275 chapters (queries.adoc, fragops.adoc,
+  fetched to /tmp/work-0/spec275): "is considered active within the command buffer it was called in until that same
+  query is ended" (queries.adoc 588-589), "an implementation must return a result that matches the actual number of
+  samples passed" (578-579), and "an extra availability or status value written directly after the results of each query"
+  (1086-1090; "or status" exists only with VK_KHR_video_queue). All three are exact.
+- Counted mutations.out: 22 mutations (lines 2-23), 19 CAUGHT and 3 MISSED, which matches the page's "Of 22 ... 19". The
+  "14 of 14" in it is TestMain + TestCraft + the 10 tests of this lesson.
+- My own mutations of refimpl.cpp, one at a time, -O0 (/tmp/work-0/revtools/mut.py):
+    name: tess eval wrong ("tessellation evaluation invocations")   MISSED 14 of 14 passing
+    read: availability read first, values after it                    CAUGHT
+    deleter: never destroys                                           CAUGHT (the layer reports the leaked pool)
+- Fixits 80a and 81a, through a read-only copy of verify_fixits.sh that writes its outputs to /tmp/work-0/revtools/fixitout
+  so the bundle's broken.txt files are untouched: both "ok" (broken: not passing; fixed: PASS). 81a's broken output is
+  identical to the bundle's broken.txt. 80a's matches apart from handles, times and the log location (see 13).
+
+Findings
+
+1. E  lesson.md 65-66 and 72-73 (page Step 3), make.out 23 (column "a quarter"), measure81.cpp 530 (comment).
+   What is wrong: "one 64 by 64 square of which only a quarter is on the target" and "256 for the quarter on the target".
+   Evidence: the draw is Rect(48, 48, 112, 112) on a 64 x 64 target. 16 x 16 = 256 pixels of its 64 x 64 = 4096 are on the
+   target. That is a sixteenth of the square: a quarter of each side. The measured 256 itself shows this, since a quarter
+   would be 1024.
+   Fix: "one 64 by 64 square of which only a 16 x 16 corner (a sixteenth) is on the target" and "256 for the 16 x 16
+   corner on the target". Rename the make.out column (e.g. "corner") and the comment in measure81.cpp, then re-run make.sh.
+
+2. E  lesson.md 71-72 ("6 vertex shader invocations, 2 primitives clipped"); also the description of the test "A statistics
+   query counts each stage's work" (Test81Queries.cpp 324-325, "2 clipped").
+   What is wrong: the two values are "clipping invocations" and "clipping primitives". Spec (queries.adoc 1620-1630):
+   CLIPPING_INVOCATIONS counts "the number of primitives processed by the Primitive Clipping stage", and
+   CLIPPING_PRIMITIVES counts "the number of primitives output by the Primitive Clipping stage". Neither means that a
+   primitive was clipped. For the square in front nothing was cut at all. A learner reads "2 primitives clipped" as "both
+   triangles were cut".
+   Fix: "2 primitives went into clipping and 2 came out (clipping invocations and clipping primitives); clipping cut
+   nothing off these". Make the same change in the test's description.
+
+3. E  lesson.md 92-94: "The layer's message came before the crash: without the layer there would have been only the crash."
+   What is wrong: this was never measured. measure81.cpp declares g_layer ("case 4 runs once without") but never reads it,
+   and main() runs case 10 only with the layer. Nothing shows that the crash happens without the layer. The run also does
+   not show whether the crash is in lavapipe or in the layer itself. maintainer rule 3 and rule 7 apply.
+   Fix: either add a case that records "ended without being begun" with the layer off (g_layer = false; Gpu without the
+   layer) and quote what it prints, or drop the clause and say only what make.out 43-45 shows.
+
+4. E/G  lesson.md 131-132, Step 7 "What you write" 4: "each its name in words, as Step 3's table prints them".
+   What is wrong: Step 3's table prints 6 of the 11 names. Step 3's prose gives a seventh, "compute shader invocations".
+   "geometry shader invocations", "geometry shader primitives", "tessellation control shader patches" and "tessellation
+   evaluation shader invocations" appear nowhere on the page except inside "Compare with mine" (page text checked).
+   Test81Queries.cpp 240-241 requires the exact string "tessellation control shader patches", so a learner who writes the
+   step without opening the answer has to guess it.
+   Fix: list the eleven strings in "What you write" (or in a small table in Step 3: bit, enum, name).
+
+5. G  Step 9 (lesson.md 169-171), Step 5 (104-105), Queries.hpp 106-110: thresholds without PRECISE.
+   What is missing: the page offers a threshold ("an object of a few samples may not be worth its draw") but never says
+   that the count is only promised to be exact with VK_QUERY_CONTROL_PRECISE_BIT. Spec (queries.adoc 1515-1517): "If
+   flags does not contain VK_QUERY_CONTROL_PRECISE_BIT an implementation may generate any non-zero result value for the
+   query if the count of passing samples is non-zero". The Note after it says some implementations "may only return zero
+   or one". So a threshold of 16 on a non-precise query can hide an object that covers thousands of samples. Step 2 says
+   only "without it, the specification does not promise that", and does not draw this consequence.
+   Fix: one sentence in Step 2 or Step 9 ("Without PRECISE a count only tells zero from not zero: a threshold above 1
+   needs PRECISE, and with it the occlusionQueryPrecise feature"), and the same in IsVisible's @brief.
+
+6. G  Test81Queries.cpp 233-243 ("Each statistic has its name") checks 4 of the 11 names plus "unknown".
+   Evidence: my mutation that changes "tessellation evaluation shader invocations" to "tessellation evaluation
+   invocations" passed all 14. A wrong geometry-shader name, or two names swapped among the seven unchecked ones, also
+   passes. The header promises a name for each statistic, and the test's own fix line says "One name for each of Vulkan
+   1.0's eleven statistics".
+   Fix: check all eleven strings (a table of bit and name), as Step 7 lists them once finding 4 is fixed.
+
+7. G  Queries.hpp 76-78, answer Begin (Queries.cpp 120-124), lesson.md 181-182 and the @why "PRECISE only when asked |
+   Step 4: a statistics query must not have it".
+   What is wrong: the @why gives "a statistics query must not have it" as the reason, but Begin passes precise on to a
+   statistics pool unchanged. Begin(cb, q, true) on a CreateStatistics pool is VUID-vkCmdBeginQuery-queryType-00800. The
+   header does not say that this is the caller's mistake. type_ is stored in both Create functions and never read. It is
+   dead state, so a learner who never sets it also passes.
+   Fix: Begin either FRG_ASSERTs !precise || type_ == VK_QUERY_TYPE_OCCLUSION, or ignores precise for a statistics pool.
+   Say which in the header. Reword the @why to match. Add a test (with test::ExpectAssertions if it asserts).
+
+8. G  Step 8 "the GPU's feature asked" (lesson.md 151-156) and Step 4 "The device must be made with it" (86).
+   What is missing: CreateStatistics checks the GPU's support (vkGetPhysicalDeviceFeatures), not whether the device was
+   made with the feature. The mistake Step 4 measured, a device made without pipelineStatisticsQuery on a GPU that has it
+   (make.out 35-36, VUID 00791), passes the check and reaches vkCreateQueryPool. FRG::Devices::Device cannot tell (DeviceFeatures in
+   Device.hpp 26-52 has no pipelineStatisticsQuery or occlusionQueryPrecise). The page never says how a device is made
+   with the feature (DeviceBuilder::AddExtensionStruct with a VkPhysicalDeviceFeatures2, as the tests and fixit 81a do).
+   Fix: say plainly in Step 8's @why that the engine can only check support, and that enabling the feature is the caller's
+   job. Show the two lines that enable it. The header's @brief says this already; the page does not.
+
+9. G  Test-process safety (item 6).
+   (a) "read: waits" is MISSED (mutations.out 19). The spec says VK_QUERY_RESULT_WAIT_BIT "specifies that Vulkan will
+   wait for each query's status to become available" (queries.adoc 1278-1279). Lesson 80 Step 10 says of a query reset
+   and never written: "a wait for it need never end". In the test "A query not ended reads as nothing", query 1 is never
+   begun, so a learner's Read with WAIT is an unbounded wait on a conforming driver. On such a GPU the whole TestEngine
+   run (upto included) hangs instead of failing one test. lavapipe returned, which is why the test cannot see it.
+   (b) Begin and End FRG_ASSERT with the default handler (abort). A learner's wrong bound (e.g. query < values_, 1 for an
+   occlusion pool) aborts the whole run at the first Begin(cb, 1u). No test checks the assertion either: query <= count_
+   passes everything.
+   Fix: (a) say on the page that the test cannot catch a WAIT here, and why; and run that one Read under a watchdog
+   (the Read on a detached std::thread, its result awaited with a timeout that fails the test and names the hang; no
+   REQUIRE inside that thread), so a WAIT fails one test instead of stopping the
+   run. (b) In Begin and End, return
+   after a failed assertion (if (query >= count_) { FRG_ASSERT(false, ...); return; }), so a test can check it with
+   test::ExpectAssertions without recording an out-of-range query. Then add that test.
+
+10. E  lesson.md 17-18 and 41 (Step 1 table), Queries.hpp 3 and 106: an occlusion query counts "the samples of its draws
+   that passed the depth test".
+   What is wrong: it counts samples that pass all the per-fragment tests. Spec, fragops.adoc 2152-2158: "each fragment
+   that survives all the per-fragment tests, including scissor, ... sample mask, alpha to coverage, stencil, and depth
+   tests"; queries.adoc 1503-1504: "the number of samples that pass the per-fragment tests". A fragment the shader
+   discards, or one that fails the stencil test, does not count either. A learner who later uses a stencil or a discard
+   will be surprised.
+   Fix: "the samples ... that passed the per-fragment tests (here only the depth test is on)".
+
+11. S  lesson.md 72-73: "on this GPU the depth test and the edge of the target decided before the fragment shader ran".
+   What is wrong: no fragment is ever made outside the target on any GPU, because rasterization covers only the target.
+   "On this GPU" applies only to the depth test running early, the one point that varies between GPUs.
+   Fix: "Fragments off the target are never made, on any GPU; and on this GPU the depth test ran before the fragment
+   shader, so the hidden square cost no fragment shading."
+
+12. S  Test81Queries.cpp 363 (test title "A query not ended reads as nothing ...") and lesson.md 214.
+   What is wrong: the test's query 1 is never begun (the test's own comment at line 381 says so), not "begun and not
+   ended". A query begun and not ended would be a recording error (and a crash on this GPU, make.out 43-45). A learner
+   reading the title may think it is legal to leave a query open.
+   Fix: retitle "A query never begun reads as nothing, and the read does not wait for it", and the @tests row to match.
+
+13. S  Warm-up fixit 80a, as shown on the page (page Warm-up output; /tmp/bundle/fixits/80a/broken.txt).
+   The four layer lines end in "Reference.cpp:4191", the maintainer's reference engine. The learner's run names their own
+   file, and today's reference engine gives Reference.cpp:5245 (my run), so the pasted output is from an older build. The
+   page does not explain the file name.
+   Fix: either re-run verify_fixits for 80a before building, or strip the log location from the shown output and say so.
+
+14. S  Fixit 81a (the next lesson's warm-up, written here): fixit/81a-the-dispatch-did-no-work.
+   (a) main.cpp line 1 calls it "What the overlay shows". Its title everywhere else is "The dispatch did no work".
+   (b) Hud.hpp's planted comment "the compute statistic is the one this overlay is about, so it is asked for first" sits
+   under a kHudStatistics that names VERTEX first. The bug would be more believable, and the lesson's point clearer, if
+   kHudStatistics read COMPUTE | VERTEX: an OR's order is exactly what the colleague wrongly relied on.
+   Fix: (a) align the title. (b) write the flags compute-first in the broken Hud.hpp (fixed/Hud.hpp unchanged: it uses
+   StatisticIndex), then re-run verify_fixits 81a.
+
+15. S  Figure "order" (diagrams.py 49-64): the row of bits shows bits 0, 1, 2, 6, 7, 10 with no mark for the five bits left
+   out (3, 4, 5, 8, 9). A learner can read bit 6 as the next bit after bit 2.
+   Fix: a small "..." gap box between bit 2 and bit 6, and another between bit 7 and bit 10, or a caption "bits 3-5, 8, 9
+   not shown".
+
+16. S  Step 5 and "At work" (lesson.md 104-105, 227-229): read last frame's queries while recording this frame.
+   With more than one frame in flight, one pool reset in every frame's command buffer races the read (spec note,
+   queries.adoc 1185-1196: until the vkCmdResetQueryPool executes "a stale value could be returned"; and 1216-1217: "Applications
+   can double-buffer query pool usage, with a pool per frame"). The page does not say that a pool for each frame in flight is
+   needed.
+   Fix: one sentence in "At work": a pool for each frame in flight, each read before its own frame's command buffer resets
+   it.

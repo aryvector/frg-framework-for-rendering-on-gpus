@@ -1,0 +1,52 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+struct Ball
+{
+    vec4 centreRadius;
+    vec4 colour;
+};
+layout(set = 0, binding = 2, std430) readonly buffer Balls { Ball balls[]; };
+
+hitAttributeEXT vec3 normal;   // the normal at the point reported, length 1, on the side the ray came from; written
+                               // only for a report inside the ray's range (Lesson 143, Step 16). A t exactly equal to
+                               // gl_RayTmaxEXT, a tie, may still be dropped after the normal is written.
+
+// The pool, primitive 0: the water fills this box, its top the surface.
+const vec3 kPoolMin = vec3(-4.0, -3.0, -4.0);
+const vec3 kPoolMax = vec3(4.0, 0.0, 4.0);
+
+// What was met, as the hit kind: the floor, the surface, a wall, a ball.
+const uint kFloor = 0u, kSurface = 1u, kWall = 2u, kBall = 3u;
+
+// Run for each box a ray enters (and for the pool's, which every ray starts in): where does it meet the shape inside?
+void main()
+{
+    const vec3 o = gl_ObjectRayOriginEXT;
+    const vec3 d = gl_ObjectRayDirectionEXT;
+    if (gl_PrimitiveID == 0)
+    {
+        // The pool, from inside: the ray leaves by the nearest of the three far planes.
+        const vec3  far = max((kPoolMin - o) / d, (kPoolMax - o) / d);
+        const float t   = min(far.x, min(far.y, far.z));
+        const int   axis = far.x == t ? 0 : (far.y == t ? 1 : 2);
+        if (!(t >= gl_RayTminEXT && t <= gl_RayTmaxEXT))
+            return;   // a report that would be refused (or a NaN): write no attribute for it
+        normal       = vec3(0.0);
+        normal[axis] = -sign(d[axis]);   // against the ray: back into the water
+        reportIntersectionEXT(t, axis != 1 ? kWall : (d.y > 0.0 ? kSurface : kFloor));
+        return;
+    }
+    // A ball: the quadratic, the nearer root.
+    const vec4  ball = balls[gl_PrimitiveID - 1].centreRadius;
+    const vec3  oc   = o - ball.xyz;
+    const float b    = dot(oc, d);
+    const float disc = b * b - dot(d, d) * (dot(oc, oc) - ball.w * ball.w);
+    if (disc < 0.0)
+        return;   // the ray passes the ball by
+    const float t = (-b - sqrt(disc)) / dot(d, d);
+    if (!(t >= gl_RayTminEXT && t <= gl_RayTmaxEXT))
+        return;   // behind the ray, past a nearer hit, or a NaN: write no attribute for it
+    normal = (oc + t * d) / ball.w;
+    reportIntersectionEXT(t, kBall);
+}

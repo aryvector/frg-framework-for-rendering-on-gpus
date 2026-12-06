@@ -1,0 +1,78 @@
+//@@ step 11
+#version 450
+// The picture, 512 x 512: for each format a row, from the top RGBA32F, RGBA8, BC1. In a row: the whole gradient as
+// the format gives it back (every 8th texel across, every 16th down), a corner of it four times larger with what the
+// format lost against RGBA32F, sixteen times stronger, around grey; under them the check's tile, the bytes bar and the
+// time bar.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D wide;      // R32G32B32A32_SFLOAT
+layout(set = 0, binding = 1) uniform sampler2D packed;    // R8G8B8A8_UNORM
+layout(set = 0, binding = 2) uniform sampler2D blocks;    // BC1_RGB_UNORM_BLOCK
+layout(set = 0, binding = 3, rgba8) uniform writeonly image2D picture;
+struct Row
+{
+    float bytesBar;   // pixels
+    float timeBar;    // pixels
+    uint  verdict;    // 0 not checked, 1 right, 2 wrong
+    uint  unused;
+};
+layout(std430, set = 0, binding = 4) readonly buffer Report
+{
+    Row rows[3];
+} report;
+
+const vec3  kBackground = vec3(30.0, 34.0, 42.0) / 255.0;
+const vec3  kBytes      = vec3(94.0, 129.0, 172.0) / 255.0;
+const vec3  kTime       = vec3(235.0, 203.0, 139.0) / 255.0;
+const vec3  kRight      = vec3(163.0, 190.0, 140.0) / 255.0;
+const vec3  kWrong      = vec3(191.0, 97.0, 106.0) / 255.0;
+const vec3  kUnchecked  = vec3(76.0, 86.0, 106.0) / 255.0;
+const ivec2 kCorner     = ivec2(1000, 600);   // the magnified corner's first texel
+const float kGain       = 16.0;               // how much stronger the loss is drawn
+
+vec3 Fetch(int format, ivec2 texel)
+{
+    if (format == 0)
+        return texelFetch(wide, texel, 0).rgb;
+    if (format == 1)
+        return texelFetch(packed, texel, 0).rgb;
+    return texelFetch(blocks, texel, 0).rgb;
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= 512 || p.y >= 512)
+        return;
+    vec3 colour = kBackground;
+    const int format = (p.y - 16) / 168;
+    const int y = (p.y - 16) - 168 * format;               // the place in the row
+    if (p.y >= 16 && format < 3)
+    {
+        if (y < 128 && p.x >= 16 && p.x < 272)
+        {
+            colour = Fetch(format, ivec2(8 * (p.x - 16) + 4, 16 * y + 8));          // the whole gradient
+        }
+        else if (y < 128 && p.x >= 288 && p.x < 496)
+        {
+            const ivec2 texel = kCorner + ivec2(p.x - 288, y) / 4;                  // the corner, four times larger
+            colour = clamp(vec3(0.5) + kGain * (Fetch(format, texel) - Fetch(0, texel)), 0.0, 1.0);
+        }
+        else if (y >= 136 && y < 156 && p.x >= 16 && p.x < 32)
+        {
+            const uint verdict = report.rows[format].verdict;
+            colour = verdict == 1u ? kRight : verdict == 2u ? kWrong : kUnchecked;
+        }
+        else if (y >= 136 && y < 144 && p.x >= 40 && float(p.x - 40) < report.rows[format].bytesBar)
+        {
+            colour = kBytes;
+        }
+        else if (y >= 148 && y < 156 && p.x >= 40 && float(p.x - 40) < report.rows[format].timeBar)
+        {
+            colour = kTime;
+        }
+    }
+    imageStore(picture, p, vec4(colour, 1.0));
+}
+//@@ end

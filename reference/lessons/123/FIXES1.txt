@@ -1,0 +1,70 @@
+FIXES1 of Lesson 123 "The shader binding table" (for REVIEW1; 12 findings: 12 fixed, 0 rejected)
+
+1. E (Step 5's case also broke the size rule): FIXED by measuring again. renders/measure123.cpp: a new Table field
+   lastHandleWhole. Set on the 16-byte case, it makes the hit region and the table end where the last handle ends,
+   2 × 16 + 32 = 64, not 3 × 16 = 48. The case title is now "7. the hit records 16 bytes apart, the region to the last
+   handle's end". make.out lines 30-33 now show hit {64, 16, 64}, the right picture (93/90/93) and "layer: nothing",
+   so the overlap alone is measured. lesson.md Step 5 now says the size is 64 and why: 48 would break "All data
+   accessed must be less than pHitShaderBindingTable->size bytes from the base address" as well, and at 64 the overlap
+   is the only mistake measured. Checked: make.sh run 3 times, make.out md5 34bce3be... and words.out md5 f4a75164...
+   the same all three times; @terminal ranges unchanged (33 lines as before).
+   Also in this change: make.out line 1 was 87 characters ("stride at most 16384"). It now reads "stride limit 16384",
+   85 characters, and every make.out line is at most 86 (awk check).
+
+2. E ("records at least 16 apart"): FIXED. lesson.md Step 2: "every miss, hit and callable stride is a multiple of 16,
+   and regions start on multiples of 32". diagrams.py table title: "strides multiples of 16, regions on 32". Rendered
+   with playwright and looked at: the title fits.
+
+3. E (the GPU test crashed the run): FIXED. Test123ShaderBindingTable.cpp, "Each instance runs the hit group its
+   record offset names". ValidateSbt's problems are FAIL_CHECKed and then REQUIRE_MESSAGE(problems.empty(), ...).
+   After StridedRegion, each region is REQUIREd to be {at + offset, stride, size} of the plan, and the empty callable
+   one all zero, before the trace. The acceleration structures are now destroyed by a guard (DestroyAll) however the
+   test ends, so a REQUIRE leaves nothing alive when the device goes. Checked: mutations.py over all 38 mutations;
+   'strided: table address left out' now reads "CAUGHT 22 of 24 passing", with a count and no crash. Unchanged
+   reference: 24 of 24.
+
+4. E (hint "9 at the triangles means the hit region is empty"): FIXED. The sentence is gone. The hint now says the
+   test stops before the trace when ValidateSbt finds a problem or a region is not the plan's at the table's address,
+   because on this GPU such a trace crashed the whole run. That was measured: an empty hit region and a region without
+   the table's address both gave SIGSEGV (REVIEW1, What I ran).
+
+5. E (the mutation sentence counted a crash): FIXED. renders/mutations.out rewritten from the full run (39 lines:
+   unchanged + 38). No "?" line; 37 CAUGHT, 1 MISSED (the empty region's stride, as before). lesson.md: "Of 38 small
+   changes ..., 37 were caught by these tests, each as a failed test and none by a crash".
+
+6. E (the "Every problem is said" explanation): FIXED. Now "A layout with four faults says six things: the table off
+   the alignment once for each of its three regions, then the hit stride, the hit region's end and the ray
+   generation size; and they are fixed at once."
+
+7. G (no callable record filled): FIXED. "Filling writes each group's handle into its record" plans one callable
+   record (PlanSbt(d, 1, 2, 1, 8u)), fills it with group 2 and checks its first and last handle bytes (33) and the
+   byte after (0). mutations.py gains 'fill: callable not written' (the writing loop over the first three parts):
+   "CAUGHT 23 of 24 passing ["FAILED   Filling writes each group's handle into its record"]". Before this change it
+   passed 24 of 24.
+
+8. G (the "above 1" guards had no reason): FIXED, in the text, as proposed. A new why row in Step 10: "the alignments
+   only above 1 | limits read only in part, a handle size with alignments of 0, would divide by zero; a multiple of 0
+   or 1 asks nothing". No test added: a test with a handle size and alignments of 0 would turn a learner's missing
+   guard into a SIGFPE that ends the run.
+
+9. S (the "A region's size" explanation): FIXED: "Three hit records of a 32-byte handle and 8 bytes of data, at a
+   48-byte stride, are 144 bytes: ...".
+
+10. S (Step 6, "Steps 3 and 4"): FIXED: "every rule of Steps 1, 3 and 4".
+
+11. S (122a hint 2, "Step 4's mistake"): FIXED in /tmp/bundle/fixits/122a/page.md (the warm-up of this lesson, Lesson
+   122's own fixit; the claim about Lesson 122 was the one proved inexact). It now says "the kind of mistake Step 4
+   measured, a box smaller than its sphere (there, 60 per cent of the radius)". Only Lesson 123's page shows 122a
+   (grep of the course's pages). verify_fixits.sh 122a: ok; broken.txt unchanged.
+
+12. S (the miss record drawn green): FIXED: diagrams.py draws the miss record grey. Rendered and looked at.
+
+What I ran, after all the changes
+- mutations.py (all 38, once): as above. Unchanged reference: 24 of 24.
+- make.sh three times: identical (md5 above).
+- simulate.py every, then simulate.py run 123: step 0: 1 of 20, step 8: 2, step 9: 9, step 10: 17, step 11: 20 of
+  20; final 20 of 20; upto exit 0. sim/step-0.txt lines 3-45, the page's range, unchanged in content.
+- tools/sync_test_titles.py (titles unchanged; up to date).
+- build.sh 123: 0 navigation faults, 0 texts outside their frame, 0 text collisions, 0 prose faults, mentions flagged
+  0, headers up to date, test titles up to date, signatures: all found. The term links read; each is in its sense.
+- verify_fixits.sh 122a: ok.

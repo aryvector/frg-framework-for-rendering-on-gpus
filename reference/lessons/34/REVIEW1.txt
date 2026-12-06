@@ -1,0 +1,112 @@
+REVIEW1 of Lesson 34 "Parallax and height mapping" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the six pixels, the spec, the three build steps and both fixits check out when run; two
+sentences contradict the measured table (V not of length 1; "a cube 1 high"), three claims rest on numbers that
+make.out does not hold (I re-rendered them, and they are true), two plausible learner shortcuts pass all nine checks,
+and three figures have legibility or logic gaps. 2 E, 5 G, 6 S.
+
+What I ran
+- Read lesson.md, the built page lessons/34-parallax-mapping.html (as text, and every figure screenshotted with
+  playwright/chromium), renders/make.out (counted every cited @terminal range), renders/measure34.py, head.glsl,
+  frame.glsl, shaders/step-10..12.frag, sim/summary.json, shader-specs/lesson34.spec.
+- Cross-references looked up: Lesson 33 Steps 4, 7, 11, 12 (mat3(T, B, N) * tn, the frame ending with
+  `vec3 B = cross(N, T) * handedness;`); Lesson 29 Step 8 (derivatives in non-uniform control flow); Lesson 09 Step 8
+  ("there minus here"); Lesson 35 (Blinn-Phong of Lesson 09). All correct.
+- shadertool source (src/main.cpp:1361-1365): camera r = 3.5, (3.5 sin(0.4 t), 1.2, 3.5 cos(0.4 t)) = (2.47, 1.2, 2.47)
+  at t = 1.9635. Correct.
+- Rendered, with the course's shadertool, the 512-step reference (clamp 0.001) and the 32-, 19- and 9-step marches at
+  the six check pixels, all three channels (scratch /tmp/work-0/rev34/chk.py).
+- lesson34.spec on step-12.frag with the handedness removed (B = cross(N, T)): 9 of 9 passing.
+- verify_fixits.sh for 33a (warm-up) and 34a (this lesson's own): both "broken: not passing; fixed: PASS"; broken.txt
+  regenerated identical. 34a's wall.frag with `Vt = V`: fails only "The side face's bricks, where V must be in tangent
+  space", the sixth check, as the 34a page says.
+- Arithmetic re-done: 0.04 x 64 = 2.56; along = (0.74, 0.36)/0.57 x 0.04 = (0.052, 0.025) = 3.3 and 1.6 texels; 1/0.043
+  = 23.3; side face dot products (-V.z, V.y, V.x) against mat3 (V.z, V.y, -V.x); 34a's "seven to fourteen times":
+  20 x 0.341 = 6.8 and 20 x 0.702 = 14.0. All correct.
+
+Findings
+
+1. E  lesson.md:170 (page Step 7, after the table)
+   What: "V not of length 1 changes nothing measurable".
+   Evidence: make.out:46 "32, V not unit ... top 4.4 8" against make.out:38 "32 steps ... top 4.8 8": the top's mean
+   changes, exactly as "32, no clamp" (make.out:42, 4.4). Unnormalised, V is about 3 long, so Vt.z on the top (0.043 to
+   0.094 for a unit V) is above 0.05 everywhere and the clamp never acts. Step 9 says the opposite of Step 7:
+   lesson.md:208 "V not of length 1, which change only the top".
+   Fix: "V not of length 1 changes the top only, as taking the clamp away does (4.4 against 4.8): about 3 long, it makes
+   Vt.z larger than the clamp everywhere".
+
+2. E  lesson.md:142-143 (Step 6)
+   What: "the camera, 1.2 high, looks along the top of a cube 1 high".
+   Evidence: measure34.py:3 "The cube: shadertool's, x, y and z from -1 to 1": the cube is 2 high; its top face is at
+   height 1. A learner who pictures a cube 1 high has the camera 0.2 above a cube standing on the floor, which is not
+   the geometry.
+   Fix: "looks along the top face of the cube, at height 1, from 0.2 above it".
+
+3. G  lesson.md:195 (Step 9), and the spec's header comment (shader-specs/lesson34.spec:4-5)
+   What: "the colours they expect are the 512-step march's, and at each of them the 32-step march is within 3 of it".
+   Evidence: measure34.py:179 checks red only (`shots['32 steps'].getpixel((x, y))[0] - r`), and make.out:51-57 prints
+   the 32-step red only. I rendered both: all six pixels are identical in all three channels (difference 0), so the
+   sentence is true, but nothing on the page or in make.out shows it.
+   Fix: print the 32-step rgb (or the largest channel difference) in measure34.py's pixel table and cite it.
+
+4. G  lesson.md:215 (Step 9) and lesson34.spec (pixel 56 131 "why": "with 9 steps or fewer, and with 19, ... lands in the
+   mortar (47 in red)")
+   What: the 19-step and 9-step colours are claimed but not measured: make.out:78 records only pass/fail, and make.out:56
+   has 47 only for 8 and 4 steps.
+   Evidence (my render): 19 steps gives (47, 30, 24) at (56, 131), 9 steps (47, 30, 24): the claims are true.
+   Fix: have measure34.py print the red at (56, 131) for each failing count on make.out:78, and cite it.
+
+5. G  lesson.md:337 (Step 13 @tests) and lesson34.spec "requires OpDPdx / The frame comes from derivatives"
+   What: after Step 12 the check cannot tell whether the frame comes from derivatives: the march's own
+   `vec2 gx = dFdx(v_uv)` emits OpDPdx whatever the frame does. It proves the frame only at Steps 10 and 11.
+   Fix: retitle ("A derivative is taken") or say on the page and in the spec's why that after Step 12 this check is
+   met by gx as well, and that the frame itself is checked by the pixels on the side face.
+
+6. G  lesson.md:251 (Step 9, "your frame from Lesson 33, Step 12 ... as it is") and the spec
+   What: a learner who leaves out the handedness (B = cross(N, T), Lesson 33 Step 11's frame) passes all nine checks:
+   on the three visible faces cross(N, T) already points the way v grows (make.out:13-18: front cross(+z,+x) = +y,
+   side cross(+x,-z) = +y, top cross(+y,+z) = +x), so handedness is +1 everywhere.
+   Evidence: step-12.frag with `vec3 B = cross(N, T);`: "9 of 9 passing" (my run).
+   Fix: say in Step 3 or Done when that this cube cannot check the handedness (every visible face has it +1), so the
+   frame must be Lesson 33's complete one; or add a mirrored-uv face to a future spec.
+
+7. G  lesson.md:341 (Done when)
+   What: the list of things that "pass the checks either way ... and are checked by reading your code" leaves out
+   `i <= kSteps`, which Step 9 (make.out:67, "i < kSteps 9 of 9 passing") and Step 12's why (lesson.md:312, "which no
+   check sees") show passes either way; it also leaves out the handedness (finding 6).
+   Fix: "with 32 steps, `i <= kSteps`, the clamp, a V of length 1, `>=`, the derivatives taken before the loop, and
+   Lesson 33's whole frame".
+
+8. S  lesson.md:38 (Step 1)
+   What: the right-hand picture is called relief "worked out the way this lesson ends up doing it (the ray marched in
+   512 steps, Step 7)", but the reference uses max(Vt.z, 0.001), not the lesson's 0.05 (measure34.py:126); this is
+   disclosed only in Step 5 (lesson.md around 119).
+   Fix: add "(with the clamp of Step 6 at 0.001)" in Step 1, so the picture is not taken for the 32-step answer.
+
+9. S  make.out:51 (shown in Step 9 on the page)
+   What: the column header "V" is "32, Vt = V" (measure34.py:193 SHORT), easily read as "V not of length 1", which is
+   also a variant in the same lesson.
+   Fix: print "Vt=V" as the header.
+
+10. S  diagrams.py:68-71 (figure "one", Step 5)
+   What: the eye's ray from (590, 30) to (392, 170) passes through the start of the red label "where the ray meets a
+   brick" at (483, 104): in the rendered figure the line crosses its first letter.
+   Fix: start the label at x = 495 or raise it to TOP - 14.
+
+11. S  diagrams.py:83-89 (figure "march", Step 7)
+   What: the labels of step 0 and step 1 are at x = 432, over the right-hand brick, far from their dots (404, 110) and
+   (378, 125); "step 1, height 0.75: mortar: go on" is written on top of a brick, which invites reading it as "the
+   texel under this label". Step 2's label is left of the ray while its dot is right of it.
+   Fix: put each label beside its own dot with a short leader line, and keep the step 0 and 1 labels over the mortar
+   region or above the brick.
+
+12. S  diagrams.py:98-106 (figure "loop", Step 12)
+   What: the flow has no arrow from "next i, until i = kSteps" back to the height step; drawn as a straight chain it
+   reads as one pass, not a loop, at the step the lesson marks "think".
+   Fix: add the loop-back arrow (as other lessons' loop figures do), with "i + 1" on it.
+
+13. S  lesson.md:96 (Step 4)
+   What: "they differ by up to 2, the most two unit vectors can differ" is the length of the difference vector
+   (measure34.py:92, length(a - b)), but the output's heading "|dot products - mat3(T, B, N) * V|" and the text do not
+   say whether it is a length or a component.
+   Fix: "the length of the difference is up to 2".

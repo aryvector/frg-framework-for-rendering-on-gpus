@@ -1,0 +1,150 @@
+D_NOTES, Lesson 141 "Multiple importance sampling" (job D, 11 November 2026)
+
+Backups before the first edit: /tmp/work-0/d141/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+answer.preD/, sim.preD/, renders.preD/, reference_apps_lesson141.preD/); the given shader: /tmp/work-0/d141/given/mis.comp.
+Scratch: /tmp/work-0/d141142143/ (a scratch course with the reference engine, course/; the stream runs s141*.out).
+
+STEPS
+Old Part 3: Step 7 "The shader" (copy mis.comp, @write/@why), Step 8 "The app", Step 9 "Run it". New, in the D shape:
+  Step 7 The app (quick, main.cpp; 5 rules in two groups)
+  Step 8 The floor, the light, and one strategy each (think, shader.comp; 17 rules in six groups; the MIS column black)
+  Step 9 MIS: the balance heuristic (think, shader.comp; 4 rules)
+  Step 10 Run it.
+App first, so each step moves RunApps on (appsim below). The route figure, Step 6's table and the figure docstrings
+follow. Grep of every lesson.md, the fixits and the course's practice/: no reference to Lesson 141's Steps 7 to 9
+(fixit 141a cites Step 2, a background step, unchanged).
+
+SHADER MOVED
+mis.comp was answer/shader.comp byte for byte (diff, markers aside). It is now the learner's: answer/shader.comp under
+//@@ step 8, with the MIS line (the balance heuristic) under //@@ step 9; at step 8 the MIS column adds nothing and stays
+black. Deleted from the course's apps/lesson141/ (now README.md and expected.spec). None stays given: it is not a
+reference to compare with. /tmp/bundle/reference_apps/lesson141: shader.comp unchanged (equal to the answer's final
+step); main.cpp's header comment no longer says "a copy of the given mis.comp" (in the answer and the reference app,
+equal without markers: checked with appsim.at_step).
+
+BACKGROUND STEPS
+Outcome and time lines: three steps, and the learner writes both files. Step 3: "The reference app's shader.comp", the
+picture's caption, and a new paragraph on the random stream (below). Step 5: the contract (the three declarations,
+labelled as the contract), what the shader reads of the push constants, five new measured rows, and a paragraph on the
+two rows that pass (the lobe's pdf with n; no offset) and the power heuristic. Step 6: two files of yours, Given:
+README, spec, WritePng.hpp.
+
+MEASUREMENTS
+- renders/make.sh and measure141.cpp read shader.comp from the reference app (third argument, default
+  /tmp/bundle/reference_apps/lesson141); printed "the given mis.comp" -> "the reference app's shader.comp", "1. as
+  given" -> "1. as the reference app has it". Re-run: make.out differs from the old only on lines 1 and 5 (diff);
+  words.out empty; 141-given.png and 141-twice.png byte-identical (cmp). The picture keeps its file name 141-given.png.
+- renders/variants.py: both app files from the reference app; first lines say it needs the maintainer's files. Re-run
+  whole (variants.out, 429 lines): the nine old variants' blocks identical to the old file; five new: MIS left out (one
+  sample of each, averaged, each over its own pdf) 4 of 8, means 0.4254 / 0.4188, spreads 0.3309 / 0.2679; the power
+  heuristic 6 of 8, spreads 0.0015 / 0.0124; MIS's pair halved 4 of 8, means 0.2269 / 0.2501; the floor's rays from the
+  hit point, not offset, 8 of 8; the pipeline without the set's layout, stage 4, code 139 after
+  VUID-VkComputePipelineCreateInfo-layout-07988.
+- renders/offset.py, offset.out (new): the reference frame against the not-offset frame, pixel by pixel: 0 of 98,304
+  differ. The page says so, and that Lesson 135 measured 15% lost for the same mistake (Lesson 135, Step 4): the rule
+  stays, "checked only by reading it" here.
+- renders/streams.py, streams.out (new; the brief: a noisy check needs a tolerance from measured spread). The reference
+  app's shader with PixelRng seeded with frames 1 to 32, each run as RunApps' stage 4 runs the app (synchronisation
+  validation on), every image check read from the picture as shadertool reads it. Reference: 32 of 32 streams pass all
+  8; every checked value within 0.0043 of the frame-0 value (the largest: the bottom light spread, 0.3940 against
+  0.3983); nearest window edge at least 37 standard deviations of the stream-to-stream scatter (the top MIS spread).
+  Also over 32 streams: MIS left out fails 4 checks in every stream; the power heuristic fails both MIS spreads in every
+  stream (0.0015, 0.0123 on average); the other pdf at the other direction fails the bottom spread in every stream;
+  the lobe's pdf with n passes in every stream; 32 pairs pushed fails the bottom MIS spread in every stream (0.0163 to
+  0.0168, 4 standard deviations under 0.017: the row "7 of 8" holds in all 32). No spec change needed.
+  Not covered by streams: a learner's generator other than PCG; its scatter should be the same kind (a different stream).
+- 8-bit rounding: the checks assume the GPU rounds to the nearest of 255 levels, which the specification recommends
+  ("Implementations should round to nearest", fundamentals, Conversion From Floating-Point to Normalized Fixed-Point)
+  but does not require. A GPU that truncated would move every mean down by at most 1/255 = 0.0039: every mean window
+  here has at least 0.006 of room on its lower side (streams.out: 0.4513 - 0.445, 0.4997 - 0.493, ...), so it would
+  still pass. Not run on such a GPU.
+
+SPEC
+expected.spec unchanged.
+
+RULES ADDED WITH EVIDENCE
+- The pipeline's layout is the set's layout: measured here (variants.out, the last block).
+- The pool for the graphics queue's family: checked only by reading it, one queue family here (Lesson 126, Step 7).
+- The balance heuristic, not the power heuristic: measured (variants.out, streams.out).
+- The two added, not averaged: measured (halved).
+- 32 pairs: measured over 32 streams.
+Cross-references looked up: Lesson 05 Step 7 (includes); Lesson 126 Step 7 (one queue family) and its ray-query calls;
+Lesson 130 (the OffsetRayOrigin port, Step 9); Lesson 134 Step 10 (PlanPathTracer); Lesson 135 Steps 2, 4 and 5 (15%
+without the offset; maintenance4-08602); Lesson 137 Step 2 (the lobe's draw and pdf); Lesson 139 (PCG; its GLSL in
+lessons/renders/139/shaders/random.comp, which exists in the course).
+
+DEPENDENT LESSONS
+No later lesson copies this app or its shader (grep of lessons/*/lesson.md and apps/*/README.md for lesson141, mis.comp,
+"Lesson 141, Step"). Fixit 141a (in Lesson 142's
+warm-up) cites Step 2: unchanged.
+
+APPSIM (re-run: the old sim was from before the module layout and the steps changed; old sim kept at
+/tmp/work-0/d141142143/sim141.pre)
+  step  0: stopped at stage 2
+  step  7: stopped at stage 3
+  step  8: stopped at stage 5, 4 of 8 image checks
+  step  9: all five stages, 8 of 8 image checks
+sim/chunks.json: 0 '"frg/'; the built page: 0 '"frg/' and 0 'frg/include/frg'. Every @seen and @checks note written
+from step-K.txt (step 7: stage 3, "No .comp, .task, .mesh, .frag or ray tracing shader"). lessons/images/141-step-8.png
+(now the partial picture) and 141-step-9.png (the final) written by appsim; no stale step picture left.
+
+CHECKS
+- bash lessonkit/build.sh 141: built; 0 navigation faults (navigation.py once failed on another agent's page with no
+  <title>; re-run after: 0 faults), 0 diagram faults, prose 0 faults, 0 flagged names, signatures all found.
+- Term links read (tools/term_links.py): wrong senses wrapped: [[moved]] twice and the module [[layout]]'s; the rest in their sense ("as
+  reflected" is SPIR-V reflection, the term's own sense).
+- grep lesson.md: no @write, @why, frg/ include form, include list, "copy" of a shader; "given" only for README/spec/
+  WritePng.hpp and the picture file 141-given.png's name.
+- Every pseudocode line 76 characters or fewer (lesson.py refuses longer; checked with awk too).
+- Screenshots, all 9 held parts opened, 390 and 1280 px, overflow 0, no script errors, no broken images:
+  /tmp/work-0/d141142143/shots/141-390-full.png, 141-1280-full.png, and -figNN.png crops (figures 600 wide scroll in
+  their box at 390 px, as the CSS intends).
+- run_reference_apps.sh /home/you/gpud-course 141 142 143: "lesson 141: all five stages passed".
+- Shipped: python3 /tmp/bundle/tools/ship_lessons.py 141.
+
+COULD NOT VERIFY HERE
+Windows/MSVC and another GPU. The Run-it step says the Windows run of 10 November predates the move of the shader and
+the module layout's include lines. The stream study stands in for another GPU's rounding of pow, cos and sin: it is a
+different stream of the same estimator, not another GPU.
+
+FOR THE MAINTAINER
+- lessons/images/141-six-cells.png is in the course but cited by no page (grep of lesson.md files and pages);
+  it predates this job. Not deleted.
+- Independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (11 November UTC, answers REVIEW_D.txt and the coordinator's decisions; backups /tmp/work-0/d141/expected.spec.preFix,
+/tmp/work-0/d141142143/sim141.fixpre)
+Spec (decisions 1, approved), expected.spec:
+- the top BRDF spread window 0.30 0.50 -> 0.30 0.45; its hint gains the lobe-pdf-with-n case. Measured
+  (renders/streams.out, 32 streams each): the reference passes all 8 in 32 of 32, nearest edge 37 sd (44 sd for this
+  window); the lobe's pdf with n fails it in 32 of 32 (0.4745 to 0.4756, 86 sd beyond); rounded down and up the
+  reference still passes all 8 in 32 of 32 (nearest edge 31 and 30 sd). RunApps (variants.out): the lobe's pdf with n
+  7 of 8, "spread 0.4752"; every other row unchanged.
+- the stage-3 title "Every sample traces its ray" -> "The shader traces with a ray query", its why says the camera ray's
+  query satisfies it too.
+- (the writer of 137's request) "Directions come from the lobe" -> "The shader uses pow"; its why names the check that
+  sees the directions, measured: the lobe's directions drawn cosine-weighted with the lobe's pdf kept make the bottom
+  BRDF cell white, 1.0, in 32 of 32 streams ("BRDF sampling gets the sharp lobe exactly" fails; the top BRDF spread,
+  0.32, still passes) (streams.out). Its why and the bottom BRDF hint give the page's draw, (1 - u)^(1/(n+1)) (item J).
+- both MIS spread hints name the power heuristic (about 0.0015 and 0.012) apart from more pairs (about 0.011 and
+  0.0165), the values of variants.out and streams.out.
+Page: Step 4's lobe bullet (seen now by the top BRDF spread; Lesson 137's catch reworded to what holds on every GPU,
+from Lesson 137's Step 4: seen there when the GPU rounds to nearest or up, not when it rounds down); Step 5's table row
+and paragraph (the two rows not mistakes in the mathematics named: the power heuristic and 32 pairs; one row passing and
+still a mistake: no offset); Step 8's lobe rule (why 1 - u; the pdf with n now fails) and the pow check's reason;
+Step 3's stream paragraph (the streams vary the seed; the store's rounding run down and up, measured; another GPU's
+pow/cos precision not run); Step 7 gains the stage-4 rule in item U's words, with the instance's validation layer
+(Lesson 56, Step 8); Step 9's double parenthesis. README: the same rows and paragraphs.
+renders: streams.py (rounding variants, the cosine-direction variant; its docstring says what "no validation message"
+in its output means: no "Validation Error" and no "SYNC-HAZARD" line) and streams.out (f141.out + f141b.out, every
+variant re-run with the new spec); variants.out re-run whole (same results but the lobe row, and the new spec texts).
+S findings: 4 and 5 done. None skipped.
+Re-run after the fix (appsim, nice -n 10, FRG_NO_RECORD=1):
+  step  0: stopped at stage 2
+  step  7: stopped at stage 3
+  step  8: stopped at stage 5, 4 of 8 image checks
+  step  9: all five stages, 8 of 8 image checks
+Every @seen and @checks note re-read against step-K.txt. build.sh 141: 0 faults of every kind, 0 flagged names, signatures all found;
+term links read. 0 '"frg/' on the page. Screenshots, 9 held parts, 390 and 1280 px: overflow 0, no errors.
+run_reference_apps.sh 141 142 143: "3 of 3 reference apps passing". answer/ at its last step equals the reference app.
+Shipped with ship_lessons.py 141.

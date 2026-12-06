@@ -1,0 +1,68 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+// Meadow: one ray for each pixel, from the near plane to the far plane of the camera's view volume, through the top
+// level. A blade it hits is coloured by how far up the blade the ray struck, the leaf by its own colour; past them, the
+// ground or the sky.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+layout(push_constant) uniform Camera
+{
+    mat4 clipToWorld;
+} camera;
+
+const vec3 kSkyLow  = vec3(0.80, 0.88, 0.95);
+const vec3 kSkyHigh = vec3(0.35, 0.55, 0.85);
+const vec3 kGround  = vec3(0.33, 0.27, 0.16);
+const vec3 kRoot    = vec3(0.06, 0.22, 0.04);
+const vec3 kTip     = vec3(0.62, 0.80, 0.25);
+const vec3 kLeaf    = vec3(0.90, 0.38, 0.08);
+const float kTallest = 0.65;   // the tallest blade's height
+const uint kTrianglesPerBlade = 7u;
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    // The pixel's centre, in clip space; the points of the near plane (depth 0) and the far plane (depth 1) under it.
+    const vec2 clip = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
+    const vec4 near = camera.clipToWorld * vec4(clip, 0.0, 1.0);
+    const vec4 far  = camera.clipToWorld * vec4(clip, 1.0, 1.0);
+    const vec3 origin = near.xyz / near.w;
+    const vec3 end    = far.xyz / far.w;
+    const float reach = length(end - origin);
+    const vec3 direction = (end - origin) / reach;
+
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query, scene, gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0, direction, reach);
+    while (rayQueryProceedEXT(query)) {}
+
+    vec3 colour;
+    if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionTriangleEXT &&
+        rayQueryGetIntersectionInstanceCustomIndexEXT(query, true) == 1)
+        colour = kLeaf * (rayQueryGetIntersectionPrimitiveIndexEXT(query, true) == 0 ? 1.0 : 0.75);
+    else if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionTriangleEXT)
+    {
+        // How far up its blade the ray struck, and a small difference of shade from one blade to the next.
+        const float t = rayQueryGetIntersectionTEXT(query, true);
+        const vec3 hit = origin + t * direction;
+        const uint blade = uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, true)) / kTrianglesPerBlade;
+        const float shade = 0.8 + 0.2 * fract(float(blade) * 0.618034);
+        colour = mix(kRoot, kTip, clamp(hit.y / kTallest, 0.0, 1.0)) * shade;
+    }
+    else if (direction.y < 0.0 && -origin.y / direction.y < reach)
+    {
+        // The ground, y = 0, darker near the middle of the meadow.
+        const vec3 hit = origin + (-origin.y / direction.y) * direction;
+        colour = kGround * (0.7 + 0.3 * clamp(length(hit.xz) / 8.0, 0.0, 1.0));
+    }
+    else
+        colour = mix(kSkyLow, kSkyHigh, clamp(direction.y * 3.0, 0.0, 1.0));
+    imageStore(picture, pixel, vec4(colour, 1.0));
+}

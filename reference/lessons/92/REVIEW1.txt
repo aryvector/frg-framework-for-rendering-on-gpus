@@ -1,0 +1,43 @@
+REVIEW1 of Lesson 92 "When mesh shaders lose" (independent reviewer, 7 November 2026)
+
+SUMMARY: the measurements, figures, tests and mutations check out; the GPU test launches as many workgroups as the
+learner's count says with no bound, two ratios on the page are arithmetic no run printed, the lane count wraps for a
+huge threadsPerGroup, and one figure label overstates.
+
+What I ran
+- Read lesson.md, the built page, MeshletStats.hpp, Test92MeshletStats.cpp, Test92Spirv.hpp (the GLSL), answer
+  src/MeshletStats.cpp, renders/{measure92.cpp,make.out,mutations.out}, sim/*, diagrams.py, fixits 91a and 92a.
+- make.out against the page: 135 meshlets, 62 triangles, 64 vertices, 8582/4225 = 2.03, 48.9%, 5737 and 5588, 4320 =
+  135 x 32, 92 meshlets, 98 triangles, 5845, 1.38, 71.8%, 13088 of 16384, 9.7%, 75%, 96 meshlets, 25.8%, 100%; measure92
+  takes the 24576 indices from the INPUT_ASSEMBLY_VERTICES statistic. 5737/4225 = 1.358 and 5588/4225 = 1.323 by hand.
+- 16 mutation lines, all CAUGHT; sim step-8 against Step 8's @seen (4 of 8, the four ratio tests failing).
+- Lessons 77, 80, 81, 89 to 91, 93 looked up; GpuTimer and SmoothedEstimate exist in Timestamps.hpp.
+- verify_fixits.sh 91a and 92a: ok, broken.txt unchanged.
+- The figures rendered with playwright and looked at (route, reuse, cuts, lanes).
+
+Findings
+
+1. G  Test process safety, Test92MeshletStats.cpp:322 (drawMesh(cb, stats.meshlets, 1u, 1u))
+   The GPU test launches stats.meshlets workgroups, and the mesh shader reads meshlets[gl_WorkGroupID.x] with no bound
+   (Test92Spirv.hpp:81). A learner's count larger than the build's meshlets (the triangles, the vertices, an off-by-one)
+   reads records past the buffer, then vertices and bytes at whatever those say, with no robustness feature asked for: on
+   lavapipe that can crash the process and end the whole run. The mutation "meshlets off by one" happened to fail
+   cleanly. Fix: REQUIRE_MESSAGE(stats.meshlets == build.meshlets.size()) before anything is drawn, saying the count is
+   checked before it is launched; a mutation that counts the triangles as meshlets.
+
+2. G  lesson.md:112-113 (Step 6: "1.36" and "1.32")
+   The classic pipeline's 5737 / 4225 = 1.36 and 5588 / 4225 = 1.32 are arithmetic in the prose; no run printed them
+   (maintainer rule 3). Fix: measure92 prints the classic pipeline's vertices made per vertex of the mesh on its line, and
+   the page cites it.
+
+3. S  answer/src/MeshletStats.cpp:22, refimpl.cpp Lesson 92, lesson.md:148
+   (m.vertexCount + threadsPerGroup - 1u) / threadsPerGroup wraps in 32 bits for a threadsPerGroup near 2^32 (~0u gives
+   0 passes, so a meshlet with vertices adds no lanes). Fix: the sum in 64 bits; the step's text; a test with
+   threadsPerGroup ~0u; the same in fixit 92a's answer, which carries the same expression.
+
+4. S  lesson.md:59-60 "The mesh draw made every vertex of every meshlet's list, 8582 of them"
+   8582 is counted from the cut (make.out:5), not by the GPU; the GPU's counter for the mesh stage counts invocations
+   (4320). Fix: say the 8582 comes from the cut's lists, which each workgroup makes whole.
+
+5. S  diagrams.py:181 (figure lanes) "64 vertices (the grid's meshlets)"
+   The grid's lane use was 99.7% (make.out:6): not every meshlet has 64 vertices. Fix: "(most of the grid's meshlets)".

@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>60. Engine: Command pools per thread — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 60: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 60 · Command pools per thread</p>
+<p class="rail-sub">Part 3 · Chapter 2 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A pool belongs to one thread at a time</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">A pool for each thread, and for each frame in flight</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: a pool reset, too early and on time</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: what two threads buy</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: one reset or a thousand</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Checking a plan before anyone records</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The plan, checked</span><span class="count">10/14</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The pools</span><span class="count">13/14</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">A frame's pools, reset</span><span class="count">14/14</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 60 · Part 3 · Chapter 2 · Session 1</span></div>
+<div class="eyebrow">Part 3 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🧵</span>Engine: Command pools per thread</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 59, about ten minutes. A colleague's clear is recorded once and submitted every frame, and the
+second frame stops: before you open a hint, say what state their command buffer is in after the first frame completes.</p>
+<div id="fixit-59a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 59a: The second frame stops</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Frame.hpp</code> records a frame's clear once, "so it is not recorded again every frame", into a
+<code>CommandBuffer</code> of your Lesson 59 engine. <code>main.cpp</code> then runs three frames: each sets the buffer to 0 from the host,
+submits the clear with a fence, marks the buffer submitted, waits, and marks it complete. It passes when every frame
+cleared the buffer, no <code>FRG_ASSERT</code> fired, and the validation layer reported nothing. It builds on your Lesson 59, so
+FixIt runs it only once <code>TestEngine 59</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 59a · The second frame stops
+
+[1/3] building
+[2/3] running
+
+12:20:01.118  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
+12:20:01.119  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
+12:20:01.133  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+12:20:01.133  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
+12:20:01.134  ERROR    Validation        vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].commandBuffer VkCommandBuffer 0x55d8938055d0 recorded with VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT has been submitted 2 times.  Reference.cpp:5470
+12:20:01.134  ERROR    Sync              ValidationFailed: vkQueueSubmit2(handle_, 1, &amp;submit, fence): vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].commandBuffer VkCommandBuffer 0x55d8938055d0 recorded with VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT has been submitted 2 times.  (Reference.cpp:5628)  Reference.cpp:6574
+12:20:01.134  CRITICAL Assert            Assertion failed: IsLegalTransition(state_, RecordingState::Pending) — MarkSubmitted on a command buffer that was not executable  Reference.cpp:6713
+frame 0: word 0x600D, validation errors 0
+  FRG_ASSERT: MarkSubmitted on a command buffer that was not executable
+frame 1: Submit failed: vkQueueSubmit2(handle_, 1, &amp;submit, fence): vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].com
+FAIL: a frame did not clear; a FRG_ASSERT fired; the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 0 clears the buffer. Frame 1's submission draws the validation layer's
+<code>UNASSIGNED-DrawState-CommandBufferSingleSubmitViolation</code>, "has been submitted 2 times", which <code>Submit</code> returns and
+logs, and your <code>MarkSubmitted</code> asserts that the buffer was not executable.</p><p>Run it from the course folder: <code>FixIt.bat 59a</code> on Windows, <code>./FixIt.sh 59a</code> on Linux. The code is in <code>fixit/59a-the-second-frame-stops</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 59, Step 6: what state is a buffer in once its execution completes, and what decides which?</p></details><details><summary>Hint 2: what it means</summary><p><code>Begin</code> with no arguments begins with <code>ONE_TIME_SUBMIT</code>, Lesson 59's default. A one-time buffer is invalid once it has
+run, so <code>MarkComplete</code> made it <code>Invalid</code>, and the second submission is of an invalid buffer. A buffer recorded once
+and submitted every frame must be begun without it.</p></details><details><summary>Answer</summary><pre><code>    if (auto begun = cb.Begin(0u); !begun)                    // not ONE_TIME_SUBMIT: executable again after each run
+</code></pre>
+<p>Recording the clear again every frame passes too (<code>Reset</code>, then <code>Begin</code> and <code>End</code> before each submission), and is what
+the colleague wanted to avoid: either way the buffer's usage has to match how it is submitted.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 60 · Command pools per thread
+
+  14 of 14 passing.</code></pre></div>
+<p>Recording on several threads at once, without two of them ever touching one command pool. Why a pool belongs to one
+thread at a time, and to one frame in flight; how many pools that makes and which one a recording uses; and a check of
+a planned set of recordings before any thread starts. Measured first, on the course's GPU: what the validation layer
+says when two threads record from one pool and when each has its own, a pool reset while a buffer from it is pending,
+what two threads buy on a machine with two hardware threads, and one pool reset against a thousand buffer resets. The
+framework gains three functions in <code>CommandPoolSet.cpp</code>, in its Commands module: the plan's check, the pools of a
+<code>CommandPoolSet</code>, and the reset of one frame's pools. 14 tests, 4 of which need a GPU.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each checked.</p>
+<div class="fig"><!-- diagram:l60-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l60-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">pools, threads, measured</text>
+  <line x1="181" y1="47" x2="189" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-route)"/>
+  <rect x="190" y="22" width="84" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="232.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="232.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="275" y1="47" x2="283" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-route)"/>
+  <rect x="284" y="22" width="120" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="344.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 8</text>
+  <text x="344.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the plan, checked</text>
+  <line x1="405" y1="47" x2="413" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-route)"/>
+  <rect x="414" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="474.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="474.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the pools</text>
+  <line x1="535" y1="47" x2="543" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-route)"/>
+  <rect x="544" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="604.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="604.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">a frame reset</text>
+  <line x1="665" y1="47" x2="673" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-route)"/>
+  <rect x="674" y="22" width="76" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="712.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="712.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A pool belongs to one thread at a time">
+<h3><span class="num">Step 1</span>A pool belongs to one thread at a time</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A command buffer is recorded into memory its pool owns, so recording into a buffer uses its pool. Vulkan requires the
+host's use of a command pool to be externally synchronized: two threads must never use one pool at the same time,
+whichever of its buffers each one records. Two threads, each resetting and recording a buffer 200 times, first both
+from one pool, then each from a pool of its own (<a href="renders/60/measure60.cpp"><code>renders/measure60.cpp</code></a>, run by <a href="renders/60/make.sh"><code>renders/make.sh</code></a>; what it printed is
+in <a href="renders/60/make.out"><code>renders/make.out</code></a>, and the layer's words in <a href="renders/60/words.out"><code>renders/words.out</code></a>). It was measured with validation layer 1.4.357 on
+lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318). The outputs print no version: <code>make.sh</code> takes the layer from the
+maintainer machine's 1.4.357 SDK.</p>
+<pre><code>hardware threads: 2
+two threads recording at once into buffers of one pool:
+    the layer: UNASSIGNED-Threading-MultipleThreads-Write
+    the layer's errors in all: 10090
+two threads recording at once, each into a buffer of its own pool:
+    the layer: nothing</code></pre>
+<p>With one pool, the layer's thread checks reported the same error 10090 times in this run: "object of type VkCommandPool
+is simultaneously used" by two threads (the layer's words; <a href="renders/60/words.out"><code>renders/words.out</code></a> has the whole message).</p>
+<p>Left as it comes, the layer reports any one message at most 10 times, so <code>measure60.cpp</code> turns that limit off to count
+every report.</p>
+<p>The count changes from run to run, because it is how often the two threads happened to overlap. The same case five
+more times, each in a new process (<a href="renders/60/repeat.sh"><code>renders/repeat.sh</code></a>, which prints what stays the same from run to run, not the
+counts themselves):</p>
+<pre><code>two threads recording at once from one pool, five more times, each in a new process:
+    the layer reported the error in every one of the five runs, and no other
+    its count: not the same in all five runs</code></pre>
+<p>With a pool each (the last two lines of the first box), the layer reported no error.</p>
+<p><code>measure60.cpp</code>'s messenger lets a reported call go on (it returns <code>VK_FALSE</code>), so with one pool every racing call
+reached the driver, and the program did not crash: a race that does no visible harm on one run is still a race, and
+the layer is what sees it.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · A pool for each thread, and for each frame in flight</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · A pool for each thread, and for each frame in flight">
+<h3><span class="num">Step 2</span>A pool for each thread, and for each frame in flight</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A thread needs a pool of its own, and more than one: with two frames in flight (<a href="37-frame-pacing.html#step-1">Lesson 37</a>, Step 1),
+frame 1 is recorded while frame 0 may still be running. Frame 0's pool cannot be reset for frame 1 while a buffer from it
+is pending, so each frame slot needs its own pool too. (The framework's own loop keeps one frame in flight unless an app
+asks for more, <a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19: it resets each slot's buffer, never the pool, so one pool
+serves its slots; a renderer that keeps two, with Lesson 37's <code>FrameRing</code>, needs what follows.)</p>
+<div class="fig"><!-- diagram:l60-frames -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l60-frames" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">thread 0 of 3, two frames in flight (pool numbers as in the grid below: CommandPoolSet{3, 2})</text>
+  <rect x="20" y="40" width="200" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="64.0" text-anchor="middle" font-size="11" fill="#1A365D">frame 0: record, pool 0</text>
+  <rect x="230" y="40" width="300" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380.0" y="64.0" text-anchor="middle" font-size="11" fill="#652B19">frame 0: the GPU runs it (pending)</text>
+  <rect x="230" y="96" width="200" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="330.0" y="120.0" text-anchor="middle" font-size="11" fill="#1C4532">frame 1: record, pool 3</text>
+  <rect x="540" y="40" width="200" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="640.0" y="64.0" text-anchor="middle" font-size="11" fill="#2D3748">fence 0 signals: reset pool 0</text>
+  <text x="20" y="164" text-anchor="start" font-size="12" fill="#2D3748">Frame 1 records while frame 0 is pending. One pool for both could not be reset for frame 1 without</text>
+  <text x="20" y="182" text-anchor="start" font-size="12" fill="#2D3748">resetting a pool with a pending buffer, which Vulkan forbids (VUID 00040, Step 3).</text>
+</svg></div>
+<p>So the count is threads times frames in flight, not their sum. <code>CommandPoolSet</code>, given in <code>CommandPoolSet.hpp</code>, holds
+the two numbers and says which pool a recording uses:</p>
+<div class="fig"><!-- diagram:l60-grid -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l60-grid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">CommandPoolSet{3, 2}: Count() = 3 x 2 = 6 pools; IndexFor(thread, frame) = (frame % 2) x 3 + thread % 3</text>
+  <text x="240" y="52" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">thread 0</text>
+  <text x="410" y="52" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">thread 1</text>
+  <text x="580" y="52" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">thread 2</text>
+  <text x="20" y="92" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">frame slot 0</text>
+  <rect x="170" y="66" width="140" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="86.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">pool 0</text>
+  <text x="240.0" y="101.5" text-anchor="middle" font-size="11" fill="#1A365D">IndexFor(0, 0)</text>
+  <rect x="340" y="66" width="140" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="410.0" y="86.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">pool 1</text>
+  <text x="410.0" y="101.5" text-anchor="middle" font-size="11" fill="#1A365D">IndexFor(1, 0)</text>
+  <rect x="510" y="66" width="140" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="580.0" y="86.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">pool 2</text>
+  <text x="580.0" y="101.5" text-anchor="middle" font-size="11" fill="#1A365D">IndexFor(2, 0)</text>
+  <text x="20" y="162" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">frame slot 1</text>
+  <rect x="170" y="136" width="140" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="240.0" y="156.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">pool 3</text>
+  <text x="240.0" y="171.5" text-anchor="middle" font-size="11" fill="#1C4532">IndexFor(0, 1)</text>
+  <rect x="340" y="136" width="140" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="410.0" y="156.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">pool 4</text>
+  <text x="410.0" y="171.5" text-anchor="middle" font-size="11" fill="#1C4532">IndexFor(1, 1)</text>
+  <rect x="510" y="136" width="140" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="580.0" y="156.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">pool 5</text>
+  <text x="580.0" y="171.5" text-anchor="middle" font-size="11" fill="#1C4532">IndexFor(2, 1)</text>
+  <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">Frames 0, 2, 4 ... use slot 0&#x27;s row; 1, 3, 5 ... slot 1&#x27;s. A thread always records from its own column,</text>
+  <text x="20" y="242" text-anchor="start" font-size="12" fill="#2D3748">and a row is reset whole (ResetFramePools) once its frame&#x27;s fence has signalled.</text>
+</svg></div>
+<p><code>IndexFor</code> takes the frame's number, not its slot, and wraps it, the same <code>%</code> as <code>FrameRing::SlotFor</code>
+(<a href="37-frame-pacing.html#step-8">Lesson 37</a>, Step 8), on a 32-bit frame number where <code>SlotFor</code> takes a 64-bit one; and a count of 0
+threads or frames is taken as 1.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: a pool reset, too early and on time</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: a pool reset, too early and on time">
+<h3><span class="num">Step 3</span>Measured: a pool reset, too early and on time</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A pool is reset whole, with <code>vkResetCommandPool</code>: every buffer it gave out is initial again. Reset while one of them is
+pending, kept so by a timeline wait as in <a href="59-multi-queue-submission.html#step-5">Lesson 59</a>, Step 5; and a buffer begun again after its
+pool was reset, the pool made without <code>RESET_COMMAND_BUFFER</code>:</p>
+<pre><code>vkResetCommandPool while a buffer from it is pending (held by a timeline wait):
+    the layer: VUID-vkResetCommandPool-commandPool-00040
+    vkResetCommandPool: VK_SUCCESS
+a buffer begun again after vkResetCommandPool, its pool without RESET_COMMAND_BUFFER:
+    the layer: nothing
+    vkBeginCommandBuffer: VK_SUCCESS</code></pre>
+<p>The first is VUID 00040: "All VkCommandBuffer objects allocated from commandPool must not be in the pending state"
+(the specification's words, as layer 1.4.357 quoted them: <a href="renders/60/words.out"><code>renders/words.out</code></a>), and the driver returned <code>VK_SUCCESS</code>.
+It was given the call because <code>measure60.cpp</code>'s messenger lets a reported call go on (it returns <code>VK_FALSE</code>).</p>
+<p>The tests' messenger returns <code>VK_TRUE</code>, which stops a reported call: the call returns <code>VK_ERROR_VALIDATION_FAILED</code>
+and does nothing. For <code>vkResetCommandPool</code> that was not measured here; Step 10's rules show it for a begin and a
+submit.</p>
+<p>The second is allowed with no flag at all: the buffer is initial after its pool's reset.
+<a href="59-multi-queue-submission.html#step-6">Lesson 59</a>, Step 6 measured the other way, a buffer reset alone: that needs the flag. A pool reset
+once a frame needs none, so this lesson's pools are made without it, and nothing resets one of their buffers alone.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: what two threads buy</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: what two threads buy">
+<h3><span class="num">Step 4</span>Measured: what two threads buy</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Four buffers of 400000 fills each, recorded on one thread, two and four, each buffer from a pool of its own, without the
+validation layer, which would add its own work to every command:</p>
+<pre><code>4 buffers of 400000 fills recorded, no layer (ms, the median of five runs):
+    1 thread, a pool for each buffer: 60
+    2 threads, a pool for each buffer: 30
+    4 threads, a pool for each buffer: 36</code></pre>
+<p>Two threads took 30 ms against one thread's 60, 50 % of the time, on a machine with two hardware threads (Step 1,
+line 1); four threads did no better than two. Recording is work for the CPU, and it spreads over as many threads as
+the machine can run at once, and no further. These are one machine's numbers, and the medians of five runs (wall-clock
+time, measured on 23 November 2026 with nothing else running on the machine): another machine, with more hardware
+threads, can go further.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: one reset or a thousand</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: one reset or a thousand">
+<h3><span class="num">Step 5</span>Measured: one reset or a thousand</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A thousand buffers of 1000 fills each, reset one by one, then recorded again and reset by one <code>vkResetCommandPool</code>:</p>
+<pre><code>1000 buffers of 1000 fills reset, no layer (ms, the median of five runs):
+    one by one: 14.98; the pool once: 25.74</code></pre>
+<p>On this driver, the one pool reset took longer than the thousand buffer resets: 25.74 ms against 14.98, each the
+median of this run's five wall-clock timings (the five themselves are not printed). The pool timed here was made with
+<code>RESET_COMMAND_BUFFER</code>, as it has to be for its buffers to be reset one by one; this lesson's pools are made without
+it. So the reason to reset a frame's pools whole is not speed, measured here: it is one call a pool, and pools without
+<code>RESET_COMMAND_BUFFER</code>. Whether a pool reset is faster on another driver is that driver's to say; <code>CommandPool::Reset</code>
+(<a href="15-buffers-and-staging.html#step-13">Lesson 15</a>, Step 13) makes no promise about it.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Checking a plan before anyone records</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Checking a plan before anyone records">
+<h3><span class="num">Step 6</span>Checking a plan before anyone records</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A renderer that hands recordings to threads decides, before any of them starts, which thread records what, for which
+frame slot, from which pool. That plan, a list of <code>PlannedRecording</code>, can be checked: two entries that name one pool
+conflict when their threads differ, because the two may run at once (Step 1), and when only their frame slots differ,
+because two slots are in flight together (Step 2). Two entries of one thread and one slot do not: they follow one
+another on that thread. <code>RecordingIsSafe</code>, given, is the first rule for one pair; <code>ValidateRecordingPlan</code> checks every
+pair of a plan and says which rule each conflict breaks.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Commands/CommandPoolSet.cpp</code> (new)</td>
+<td><code>ValidateRecordingPlan</code>, <code>CreateCommandPools</code>, <code>ResetFramePools</code></td>
+<td>8 to 10</td>
+</tr>
+</tbody>
+</table>
+<p>The file starts as frg/src/README.md shows: the module's <code>Pch.hpp</code>, then its own header, <code>Commands/CommandPoolSet.hpp</code>.
+Its three functions go inside the module's namespace, <code>FRG::Commands</code>, with a <code>using namespace</code> line above it for each
+other module they use: <code>FRG::Core</code> (for <code>Result</code> and <code>Error</code>) and <code>FRG::Devices</code> (for <code>Device</code>).</p>
+<p><code>CommandPoolSet.hpp</code> is given, with <code>CommandPoolSet</code>, <code>RecordingIsSafe</code> and <code>PlannedRecording</code>. Run <code>TestEngine.bat 60</code>
+(Linux: <code>./TestEngine.sh 60</code>) before writing anything. Six tests pass already, the ones of what the header gives; eight
+wait, for three functions:</p>
+<pre><code>Lesson 60 · Command pools per thread
+
+<span class="ok">  ok        The pool count is threads times frames, not threads plus frames</span>
+<span class="ok">  ok        Distinct thread and frame pairs get distinct pools</span>
+<span class="ok">  ok        The same pair always gets the same pool</span>
+<span class="ok">  ok        Frame numbers beyond the ring wrap</span>
+<span class="ok">  ok        Zero threads or zero frames is treated as one</span>
+<span class="ok">  ok        Two threads sharing a pool is rejected</span>
+<span class="waiting">  waiting   A plan with a cross-thread conflict is reported</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   A plan reusing a pool across frames is reported separately</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   Every conflicting pair is reported, and one thread in one frame is none</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   A correct plan produces nothing</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   CreateCommandPools makes a pool for each thread and frame, and each hands out buffers</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   The pools are reset whole, never a buffer alone</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   Two threads record at once into their own pools, and their buffers run together</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   ResetFramePools resets one frame's pools, and leaves the other frame's</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+
+  6 of 14 passing.  8 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 60 needs 3 functions.
+
+  src/Commands/CommandPoolSet.cpp
+    CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int)
+    ResetFramePools(std::vector&lt;CommandPool&gt;&amp;, CommandPoolSet const&amp;, unsigned int)
+    ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;)
+
+Write these, then run  ./TestEngine.sh 60  again.</code></pre>
+<p>Ten of the tests need no GPU; four need one.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The plan, checked</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The plan, checked">
+<h3><span class="num">Step 8</span>The plan, checked</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateRecordingPlan(const std::vector&lt;PlannedRecording&gt;&amp; plan);</code></div>
+<p class="part-of-step">The job</p><p>Given a plan, the list of <code>PlannedRecording</code> a renderer made before any thread starts (Step 6), return one message for
+every pair of entries that would break a pool's rules, and nothing for a plan that is safe. The messages say which pool
+and which rule, so the plan can be fixed where it was made. It goes in the new file <code>CommandPoolSet.cpp</code>. No Vulkan
+call, and nothing can fail: it compares numbers.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Every pair, once.</strong> A conflict belongs to a pair of entries, not to one entry, and the two can be anywhere in the
+   list, far apart. So the check looks at every pair: an outer loop over the entries, and an inner loop over the
+   entries after the outer one. Starting the inner loop after the outer one gives each pair once, and never pairs an
+   entry with itself.</li>
+<li><strong>Different pools: nothing.</strong> Two recordings from two pools cannot race, whatever their threads and slots. Most
+   pairs of a good plan stop here.</li>
+<li><strong>One pool, two threads: the first rule.</strong> The two threads may record at the same time, and a pool is used by one
+   thread at a time (Step 1). That is broken whatever the two frame slots are, so the threads are asked first, and a
+   pair that breaks it gets that message only.</li>
+<li><strong>One pool, one thread, two slots: the second rule.</strong> The two slots are in flight together, so the earlier slot's
+   buffers may be pending when the later one records (Step 2).</li>
+<li><strong>One pool, one thread, one slot: nothing.</strong> Those recordings follow one another on that thread, so nothing can
+   overlap.</li>
+<li><strong>A message that names the pool.</strong> Each message starts "pool P", P being the pool's number, then says which rule;
+   the header, <code>CommandPoolSet.hpp</code>, gives both texts word for word. The list of messages is the answer: empty for a
+   safe plan.</li>
+</ol>
+<p>The first figure is stations 2 to 5 for one pair:</p>
+<div class="fig"><!-- diagram:l60-plan-flow -->
+<svg viewBox="0 0 760 404" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l60-plan-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="380" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="210.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">one pair of the plan</text>
+  <text x="210.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">every pair is looked at exactly once</text>
+  <line x1="210.0" y1="62" x2="210.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <rect x="20" y="96" width="380" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="210.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">two different pools?</text>
+  <text x="210.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">they cannot race</text>
+  <line x1="210.0" y1="144" x2="210.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <text x="218.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="104.0" width="300" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="600.0" y="124.3" text-anchor="middle" font-size="12" fill="#2D3748">nothing: the next pair</text>
+  <line x1="400" y1="120.0" x2="448" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <text x="421.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="178" width="380" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="210.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">one pool: two different threads?</text>
+  <text x="210.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">they may record at once</text>
+  <line x1="210.0" y1="226" x2="210.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <text x="218.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="178.0" width="300" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="600.0" y="198.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;pool P is recorded from two threads&quot;</text>
+  <text x="600.0" y="214.3" text-anchor="middle" font-size="12" fill="#742A2A">the first rule (Step 1)</text>
+  <line x1="400" y1="202.0" x2="448" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <text x="421.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="260" width="380" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="210.0" y="280.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">one thread: two different frame slots?</text>
+  <text x="210.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">both slots are in flight together</text>
+  <line x1="210.0" y1="308" x2="210.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <text x="218.0" y="329.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="260.0" width="300" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="600.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;pool P is reused across frames&quot;</text>
+  <text x="600.0" y="296.3" text-anchor="middle" font-size="12" fill="#742A2A">the second rule (Step 2)</text>
+  <line x1="400" y1="284.0" x2="448" y2="284.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l60-plan-flow)"/>
+  <text x="421.0" y="278.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="342" width="380" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="210.0" y="362.3" text-anchor="middle" font-size="12" fill="#1C4532">one pool, one thread, one slot: nothing</text>
+  <text x="210.0" y="378.3" text-anchor="middle" font-size="12" fill="#1C4532">the two recordings follow one another on that thread</text>
+</svg></div>
+<p>The test "Every conflicting pair is reported" gives a plan of five entries; drawn as its pairs, it shows why the answer
+is exactly two messages:</p>
+<div class="fig"><!-- diagram:l60-plan-pairs -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l60-plan-pairs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Five entries {thread, frame slot, pool}: ten pairs, three of them on one pool</text>
+  <rect x="20" y="40" width="250" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="62.0" text-anchor="middle" font-size="11" fill="#1A365D">entry 0: thread 0, slot 0, pool 1</text>
+  <rect x="20" y="86" width="250" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="108.0" text-anchor="middle" font-size="11" fill="#1A365D">entry 1: thread 0, slot 0, pool 1</text>
+  <rect x="20" y="132" width="250" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="154.0" text-anchor="middle" font-size="11" fill="#1A365D">entry 2: thread 2, slot 0, pool 1</text>
+  <rect x="20" y="178" width="250" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="200.0" text-anchor="middle" font-size="11" fill="#2D3748">entry 3: thread 0, slot 1, pool 4</text>
+  <rect x="20" y="224" width="250" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="246.0" text-anchor="middle" font-size="11" fill="#2D3748">entry 4: thread 1, slot 1, pool 5</text>
+  <rect x="330" y="40" width="410" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="535.0" y="61.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">0 and 1: pool 1, one thread, one slot</text>
+  <text x="535.0" y="76.5" text-anchor="middle" font-size="11" fill="#1C4532">nothing</text>
+  <rect x="330" y="102" width="410" height="50" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="535.0" y="123.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">0 and 2: pool 1, threads 0 and 2</text>
+  <text x="535.0" y="138.5" text-anchor="middle" font-size="11" fill="#742A2A">recorded from two threads</text>
+  <rect x="330" y="164" width="410" height="50" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="535.0" y="185.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">1 and 2: pool 1, threads 0 and 2</text>
+  <text x="535.0" y="200.5" text-anchor="middle" font-size="11" fill="#742A2A">recorded from two threads</text>
+  <text x="330" y="236" text-anchor="start" font-size="12" fill="#2D3748">The other seven pairs name two different pools: skipped.</text>
+  <text x="20" y="280" text-anchor="start" font-size="12" fill="#2D3748">Two messages: the two pairs of pool 1 whose threads differ. A check that stopped at the first would give one.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>CommandPoolSet.cpp</code>, inside <code>FRG::Commands</code>: start an empty list of messages.</li>
+<li>Go through the plan's entries by index; for each, go through every entry after it. Each time, the two entries are
+   one pair.</li>
+<li>If the two name different pools, go on to the next pair.</li>
+<li>Otherwise, if their threads differ, add a message made of <code>"pool "</code>, the pool's number (with <code>std::to_string</code>), and
+   <code>" is recorded from two threads; a command pool is not internally synchronised"</code>.</li>
+<li>Otherwise, if their frame slots differ, add <code>"pool "</code>, the pool's number, and
+   <code>" is reused across frames; the earlier frame may still be executing"</code>.</li>
+<li>When every pair has been seen, return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every pair of entries is looked at, once, not only neighbours</strong></td><td style="padding:4px 8px">the header: "Every pair of entries that share a pool", one message per conflicting pair. The five-entry test expects exactly 2 messages, from entries 0 and 2 and entries 1 and 2; a check of neighbours only finds one of them, and is caught (renders/mutations.out, "plan: neighbours only"; that run's output, "got: 1 == 2", is renders/mutations_kept/plan_neighbours_only.txt).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>two entries on different pools give nothing, so a correct plan gives an empty list</strong></td><td style="padding:4px 8px">the header: "none for a correct plan"; a check that fires on correct input teaches people to ignore it. The correct-plan test (four threads, two slots, eight pools) expects an empty list. Pools not compared at all is caught (renders/mutations.out, "plan: pools not compared").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one pool, two threads: "pool P is recorded from two threads; a command pool is not internally synchronised"</strong></td><td style="padding:4px 8px">the header's text; Step 1: the two may record at once. The test gives <code>{0, 0, 0}</code> and <code>{1, 0, 0}</code> and expects one message that contains <code>pool 0</code> and <code>two threads</code>. The message left out is caught (renders/mutations.out, "plan: two threads not reported").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one pool, one thread, two frame slots: "pool P is reused across frames; the earlier frame may still be executing"</strong></td><td style="padding:4px 8px">the header's text; Step 2: two slots are in flight together. The test gives <code>{0, 0, 3}</code> and <code>{0, 1, 3}</code> and expects one message that contains <code>pool 3</code> and <code>across frames</code>. The message left out is caught (renders/mutations.out, "plan: two frames not reported").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one pool, one thread, one slot: nothing</strong></td><td style="padding:4px 8px">the header: "Same thread and slot: no conflict". In the five-entry test, entries 0 and 1 are such a pair; reporting it makes 3 messages, not 2, and is caught (renders/mutations.out, "plan: one thread, one slot reported"; that run's output, "got: 3 == 2", is renders/mutations_kept/plan_one_thread_one_slot_reported.txt).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a pair whose threads differ gets the two-threads message only, whatever its slots</strong></td><td style="padding:4px 8px">the header gives the across-frames message to "Same thread, different frame slots" only. No test gives one pool to a pair whose threads and slots both differ, so both messages for such a pair pass every test (renders/mutations.out, "plan: both rules for one pair (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A plan with a cross-thread conflict is reported</span></li><li><span class="no-term">A plan reusing a pool across frames is reported separately</span></li><li><span class="no-term">Every conflicting pair is reported, and one thread in one frame is none</span></li><li><span class="no-term">A correct plan produces nothing</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two nested loops over indices, the inner one starting one past the outer. <code>std::to_string</code> turns the pool's number
+into text for "pool P". The three questions are an early <code>continue</code> and an <code>if</code> / <code>else if</code>. The header,
+<code>CommandPoolSet.hpp</code>, gives both message texts word for word.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>messages = empty list
+for every i in the plan:
+    for every j after i:
+        a = plan[i], b = plan[j]
+        if a.pool != b.pool: next pair
+        if a.thread != b.thread:
+            add &quot;pool P is recorded from two threads;
+                 a command pool is not internally synchronised&quot;
+        else if a.frame != b.frame:
+            add &quot;pool P is reused across frames;
+                 the earlier frame may still be executing&quot;
+return messages
+    (each message is one line; P is a.pool as a number)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/CommandPoolSet.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateRecordingPlan(const std::vector&lt;PlannedRecording&gt;&amp; plan)
+{
+    std::vector&lt;std::string&gt; messages;
+    for (size_t i = 0; i &lt; plan.size(); ++i)
+        for (size_t j = i + 1; j &lt; plan.size(); ++j)                  // every pair, once
+        {
+            const PlannedRecording&amp; a = plan[i];
+            const PlannedRecording&amp; b = plan[j];
+            if (a.pool != b.pool)
+                continue;
+            const std::string pool = "pool " + std::to_string(a.pool);
+            if (a.thread != b.thread)                                  // two threads at once
+                messages.push_back(pool + " is recorded from two threads; a command pool is not internally synchronised");
+            else if (a.frame != b.frame)                               // two slots in flight together
+                messages.push_back(pool + " is reused across frames; the earlier frame may still be executing");
+        }
+    return messages;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A plan with a cross-thread conflict is reported</span>
+<span class="ok">  ok        A plan reusing a pool across frames is reported separately</span>
+<span class="ok">  ok        Every conflicting pair is reported, and one thread in one frame is none</span>
+<span class="ok">  ok        A correct plan produces nothing</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The pools</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The pools">
+<h3><span class="num">Step 9</span>The pools</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;std::vector&lt;CommandPool&gt;&gt; CreateCommandPools(const Devices::Device&amp; device, const CommandPoolSet&amp; set, uint32_t queueFamily);</code></div>
+<p class="part-of-step">The job</p><p>Make every pool a <code>CommandPoolSet</code> describes: <code>set.Count()</code> of them, for the queue family given, in the order
+<code>IndexFor</code> numbers them, so that the pool <code>IndexFor(thread, frame)</code> names is the one at that index. Return them as a
+vector, or the first error if one cannot be made.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>As many pools as the grid has cells.</strong> <code>Count()</code> is threads times frame slots (Step 2), and <code>IndexFor</code> gives
+   every (thread, slot) pair its own index, from 0 to <code>Count()</code> − 1. The pools are all alike, so no pool has a place of
+   its own: what <code>IndexFor</code> needs is that every index it can return holds a real, separate pool. One loop over the
+   indices, pool i made at index i, does it; no loop over threads and frames is needed.</li>
+<li><strong>Each pool from the builder.</strong> <code>CommandPoolBuilder</code> (<a href="59-multi-queue-submission.html#step-14">Lesson 59</a>, Step 14) describes a pool
+   setting by setting, and its <code>Build</code> gives a <code>Result&lt;CommandPool&gt;</code>: the pool, or the error that stopped it. How each
+   pool is set follows from how it is used, in the next three stations.</li>
+<li><strong>For the queue family given.</strong> A buffer can be submitted only to a queue of the family its pool was made for, and
+   the caller knows which queue its buffers go to.</li>
+<li><strong>Transient.</strong> The buffers are recorded each frame and thrown away; the flag tells the driver so, which it may use
+   when it finds memory for them.</li>
+<li><strong>Not resettable.</strong> The pools are reset whole once a frame (Step 3), so none of their buffers is reset alone, and
+   none needs <code>RESET_COMMAND_BUFFER</code>. A pool's description starts with that flag on (Lesson 59, Step 14), so it must be
+   switched off, not just left alone.</li>
+<li><strong>Moved into the vector.</strong> A <code>CommandPool</code> cannot be copied, only moved: it owns its Vulkan handle. <code>Value()</code> of a
+   <code>Result</code> that is being moved from (<a href="10-error-handling.html#step-13">Lesson 10</a>, Step 13) hands the pool over. Reserving the
+   vector's room first means it never moves the pools it already holds.</li>
+<li><strong>The first failure ends it.</strong> A pool that cannot be made is returned as its error, at once. The pools made before
+   it are in the vector, and the vector destroys them as the function returns: each <code>CommandPool</code> destroys its own pool.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>CommandPoolSet.cpp</code>, <code>CreateCommandPools</code>: make an empty vector of pools, with room reserved for the set's
+   <code>Count()</code>.</li>
+<li>For each index from <code>0u</code> up to the set's <code>Count()</code>: make a <code>CommandPoolBuilder</code>, give it the queue family, turn
+   transient on and resettable off, and <code>Build()</code> it with the device.</li>
+<li>If the build failed, return its error.</li>
+<li>Otherwise move the pool onto the end of the vector.</li>
+<li>After the loop, return the vector.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>set.Count()</code> pools, pool i at index i</strong></td><td style="padding:4px 8px">the header: "The set.Count() pools of set ... in IndexFor's order"; a renderer finds its pool with <code>IndexFor</code>, and must find a real one there. The test makes a <code>CommandPoolSet{3, 2}</code> and requires 6 pools, each with a handle, no two handles the same, and each able to hand out a primary buffer. A pool for each thread only is caught by three tests (renders/mutations.out, "create: a pool for each thread only").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>not <code>RESET_COMMAND_BUFFER</code></strong></td><td style="padding:4px 8px">the header: "not RESET_COMMAND_BUFFER, because ResetFramePools resets a pool whole". The test "The pools are reset whole" resets one buffer on its own and expects exactly 1 validation error, <code>VUID-vkResetCommandBuffer-commandBuffer-00046</code>; from a resettable pool there is none (the maintainer's run, layer 1.4.357 on lavapipe: "0 validation errors for a buffer reset alone; 1 expected", renders/mutations_kept/create_pools_left_resettable.txt). Pools left resettable are caught (renders/mutations.out, "create: pools left resettable").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each pool for <code>queueFamily</code></strong></td><td style="padding:4px 8px">the header: "Each pool is for queueFamily"; a buffer must come from a pool made for the family of the queue it is submitted to (<code>VUID-vkQueueSubmit2-commandBuffer-03878</code>). Every test passes the graphics queue's family, which is family 0, the course's GPU's only one (<a href="59-multi-queue-submission.html#step-1">Lesson 59</a>, Step 1), and family 0 is also a pool description's default, so pools that ignore the argument pass every test (renders/mutations.out, "create: family ignored (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>TRANSIENT</code></strong></td><td style="padding:4px 8px">the header: "TRANSIENT, as buffers recorded each frame are". Vulkan gives no way to read a pool's flags back, and nothing reports a pool made without it, so pools made without it pass every test (renders/mutations.out, "create: not transient (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first failure is returned at once, and no pool is made after it</strong></td><td style="padding:4px 8px">the header: "The first failure is returned, and no pool is made after it". No test makes a pool fail to be made, so a failure skipped passes every test (renders/mutations.out, "create: a failure skipped (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">CreateCommandPools makes a pool for each thread and frame, and each hands out buffers</span></li><li><span class="no-term">The pools are reset whole, never a buffer alone</span></li><li><span class="no-term">Two threads record at once into their own pools, and their buffers run together</span></li></ul><p>"The pools are reset whole" needs the validation layer: without it nothing reports the reset, and the test is reported as skipped.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>CommandPoolBuilder</code> (Lesson 59, Step 14) chains <code>SetQueueFamily</code>, <code>SetTransient</code> and <code>SetResettable</code>, and its <code>Build</code>
+returns a <code>Result&lt;CommandPool&gt;</code>. A <code>CommandPool</code> cannot be copied, only moved: put it into the vector with
+<code>std::move(result).Value()</code> (Lesson 10, Step 13). <code>reserve</code> the vector's room first.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>pools = empty vector, room for set.Count()
+for i from 0 to set.Count() - 1:          (IndexFor&#x27;s order)
+    pool = CommandPoolBuilder()
+               .SetQueueFamily(queueFamily)
+               .SetTransient(true)
+               .SetResettable(false)
+               .Build(device)
+    on failure: return its error
+    move the pool to the end of pools
+return pools</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/CommandPoolSet.cpp</code></p><pre><code>Result&lt;std::vector&lt;CommandPool&gt;&gt; CreateCommandPools(const Device&amp; device, const CommandPoolSet&amp; set, uint32_t queueFamily)
+{
+    std::vector&lt;CommandPool&gt; pools;
+    pools.reserve(set.Count());
+    for (uint32_t i = 0; i &lt; set.Count(); ++i)                         // IndexFor's order: pool i is index i
+    {
+        Result&lt;CommandPool&gt; pool = CommandPoolBuilder()
+                                       .SetQueueFamily(queueFamily)
+                                       .SetTransient(true)             // recorded each frame, reset each frame
+                                       .SetResettable(false)           // reset whole, never a buffer alone
+                                       .Build(device);
+        if (!pool)
+            return pool.GetError();                                    // the pools made so far go with the vector
+        pools.push_back(std::move(pool).Value());
+    }
+    return pools;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        CreateCommandPools makes a pool for each thread and frame, and each hands out buffers</span>
+<span class="ok">  ok        The pools are reset whole, never a buffer alone</span>
+<span class="ok">  ok        Two threads record at once into their own pools, and their buffers run together</span></code></pre><p>Three things here no test can see. <code>SetTransient(true)</code>: Vulkan gives no way to read a pool's flags back, and nothing reports a pool made without it. <code>queueFamily</code>: every test passes the graphics queue's family, which is family 0, the course's GPU's only one (Lesson 59, Step 1), and family 0 is also <code>CommandPoolDesc</code>'s default, so pools that ignore the argument pass too. And a failed build skipped instead of returned: no test makes a pool fail to be made. All three are still what the header asks for. The three GPU tests that index more than one pool first require <code>set.Count()</code> of them, so a set of the wrong size fails there, with the counts, instead of reading past the vector's end.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · A frame's pools, reset</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · A frame&#x27;s pools, reset">
+<h3><span class="num">Step 10</span>A frame's pools, reset</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;void&gt; ResetFramePools(std::vector&lt;CommandPool&gt;&amp; pools, const CommandPoolSet&amp; set, uint32_t frame);</code></div>
+<p class="part-of-step">The job</p><p>Once a frame's fence has signalled, reset that frame slot's pools, one for each thread, so every buffer from them is
+initial again and can be begun. The other slot's pools are left alone: their frame may still be running. <code>frame</code> is
+the frame's number, not its slot. A vector whose size is not the set's <code>Count()</code> is refused, before anything is reset:
+it was made for another set. Otherwise the first reset that fails is returned at once, and the pools after it are not
+reset.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>First: were these pools made for this set?</strong> <code>IndexFor</code> knows only the set; it cannot know whether the vector it
+   indexes is the one <code>CreateCommandPools</code> (Step 9) made for it. A vector of another size would be indexed past its
+   end, or the wrong frame's pools would be reset. So the size is compared with <code>Count()</code> before anything is reset, and
+   a refused call changes nothing. The refusal is an <code>Error</code> with the code <code>InvalidArgument</code>
+   (<a href="10-error-handling.html">Lesson 10</a>), returned as the function's result.</li>
+<li><strong>One row of the grid.</strong> One frame slot is one row of Step 2's grid: the pool of every thread for that slot. A loop
+   over the threads, 0 up to <code>Threads()</code>, walks the row; <code>IndexFor(thread, frame)</code> names each pool, and it turns a frame
+   number into its slot itself (the same <code>%</code> as <code>FrameRing::SlotFor</code>, <a href="37-frame-pacing.html#step-8">Lesson 37</a>, Step 8), so the
+   frame is passed as it was given.</li>
+<li><strong>Each pool reset whole.</strong> <code>CommandPool::Reset</code> (<a href="15-buffers-and-staging.html#step-13">Lesson 15</a>, Step 13) resets the pool with
+   <code>vkResetCommandPool</code>, which returns every buffer it gave out to initial (Step 3), and gives back a <code>Result&lt;void&gt;</code>:
+   success, or the error. The first error is returned at once; the pools after it are not reset.</li>
+<li><strong>Called at the right time, by the caller.</strong> A pool with a pending buffer must not be reset
+   (<code>VUID-vkResetCommandPool-commandPool-00040</code>, Step 3), so this is called once that frame's fence has signalled, and
+   before its threads record. The function cannot see a fence: the header names this as the caller's duty.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ResetFramePools</code>: if the vector's size is not the set's <code>Count()</code>, return an <code>Error</code> with
+   <code>ErrorCode::InvalidArgument</code> and a text that gives both counts.</li>
+<li>For each thread from <code>0u</code> up to the set's <code>Threads()</code>: take the pool at the set's <code>IndexFor()</code> of that thread and
+   the frame given, and <code>Reset()</code> it.</li>
+<li>If a reset failed, return its result.</li>
+<li>After the loop, return success.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>pools.size()</code> not <code>set.Count()</code> is <code>InvalidArgument</code>, with no pool reset</strong></td><td style="padding:4px 8px">the header: "pools.size() other than set.Count() is InvalidArgument, and no pool is reset: the pools were made for another set". The test gives the 4 pools of a <code>CommandPoolSet{2, 2}</code> with a <code>CommandPoolSet{1, 2}</code> and requires a failure whose code is <code>InvalidArgument</code>; the text is not checked; mine, as my code builds it for that call (no run prints it), is "4 pools for a set of 2: they were made for another set". No check at all is caught (renders/mutations.out, "reset: no size check"). That nothing is reset before the refusal is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one reset for each thread below <code>set.Threads()</code>: the pool at <code>set.IndexFor(thread, frame)</code>, the frame as given</strong></td><td style="padding:4px 8px">the header: "the pool IndexFor(thread, frame) of every thread is reset". The test resets frame 2 of a <code>CommandPoolSet{2, 2}</code> (slot 0) and then begins both threads' slot 0 buffers again. A buffer from a pool without <code>RESET_COMMAND_BUFFER</code> must be initial to be begun (<code>VUID-vkBeginCommandBuffer-commandBuffer-00050</code>). Only thread 0's pool reset, and no pool reset, are each caught: in each run, layer 1.4.357 reported 00050 for the begin of a buffer whose pool was not reset, the tests' messenger (it returns <code>VK_TRUE</code>) stopped the begin, which returned <code>VK_ERROR_VALIDATION_FAILED</code>, and the test stopped there (renders/mutations.out, "reset: thread 0 only", "reset: nothing reset"; the two runs' output is renders/mutations_kept/reset_thread_0_only.txt and reset_nothing_reset.txt).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>only this slot's pools</strong></td><td style="padding:4px 8px">the header: "Resets the pools of one frame slot"; Step 2: the other slot may be in flight, its pools holding pending buffers. In the test, frame 1's buffers are run again after the reset and must still write 12 and 13. Reset too, they would be initial, and an initial buffer cannot be submitted (<code>VUID-vkQueueSubmit2-commandBuffer-03874</code>: "pending or executable state"). Both slots reset is caught (renders/mutations.out, "reset: both frames reset"): in that run, layer 1.4.357 reported 03874 for both of frame 1's buffers ("is unrecorded and contains no commands"), the tests' messenger stopped the submit, which returned <code>VK_ERROR_VALIDATION_FAILED</code>, and the test stopped there (renders/mutations_kept/reset_both_frames_reset.txt).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each with <code>CommandPool::Reset</code>; the first failure is returned, and the pools after it are not reset</strong></td><td style="padding:4px 8px">the header's words. No test makes a reset fail, so a failure skipped passes every test (renders/mutations.out, "reset: a failure skipped (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">ResetFramePools resets one frame&#x27;s pools, and leaves the other frame&#x27;s</span></li></ul><p>This test needs the validation layer: without it nothing would report a begin without a reset, and the test is reported as skipped.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>Error(ErrorCode::InvalidArgument, text)</code> makes the refusal, with <code>std::to_string</code> for the two counts.
+<code>set.Threads()</code> is how many threads; <code>CommandPool::Reset()</code> returns a <code>Result&lt;void&gt;</code> you can return as it is when it
+failed. <code>return {};</code> is success.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if pools.size() != set.Count():
+    return Error(InvalidArgument,
+        &quot;N pools for a set of M: they were made for another set&quot;)
+for every thread below set.Threads():
+    reset = pools[set.IndexFor(thread, frame)].Reset()
+    on failure: return it
+return success</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/CommandPoolSet.cpp</code></p><pre><code>Result&lt;void&gt; ResetFramePools(std::vector&lt;CommandPool&gt;&amp; pools, const CommandPoolSet&amp; set, uint32_t frame)
+{
+    if (pools.size() != set.Count())
+        return Error(ErrorCode::InvalidArgument, std::to_string(pools.size()) + " pools for a set of " +
+                                                     std::to_string(set.Count()) + ": they were made for another set");
+    for (uint32_t thread = 0; thread &lt; set.Threads(); ++thread)       // this frame's pool of every thread
+        if (Result&lt;void&gt; reset = pools[set.IndexFor(thread, frame)].Reset(); !reset)
+            return reset;
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>14 of 14 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 60 · Command pools per thread
+
+  14 of 14 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">ResetFramePools resets one frame&#x27;s pools, and leaves the other frame&#x27;s</span></li></ul><p>The size check is tested with four pools made for a <code>CommandPoolSet{2, 2}</code>, given with a <code>CommandPoolSet{1, 2}</code>. Every index that set names is inside the four, so a <code>ResetFramePools</code> without the check resets a pool and fails the test; it does not read past the vector and crash the run.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 60)
+TestEngine.bat 60
+REM this lesson and every one before it
+TestEngine.bat 60 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The pool count is threads times frames, not threads plus frames</td><td>before you start</td><td>given</td></tr>
+<tr><td>Distinct thread and frame pairs get distinct pools</td><td>before you start</td><td>given</td></tr>
+<tr><td>The same pair always gets the same pool</td><td>before you start</td><td>given</td></tr>
+<tr><td>Frame numbers beyond the ring wrap</td><td>before you start</td><td>given</td></tr>
+<tr><td>Zero threads or zero frames is treated as one</td><td>before you start</td><td>given</td></tr>
+<tr><td>Two threads sharing a pool is rejected</td><td>before you start</td><td>given</td></tr>
+<tr><td>A plan with a cross-thread conflict is reported</td><td>Step 8</td><td>the first rule</td></tr>
+<tr><td>A plan reusing a pool across frames is reported separately</td><td>Step 8</td><td>the second rule</td></tr>
+<tr><td>Every conflicting pair is reported, and one thread in one frame is none</td><td>Step 8</td><td>every pair</td></tr>
+<tr><td>A correct plan produces nothing</td><td>Step 8</td><td>no false alarm</td></tr>
+<tr><td>CreateCommandPools makes a pool for each thread and frame, and each hands out buffers</td><td>Step 9</td><td>Count() pools</td></tr>
+<tr><td>The pools are reset whole, never a buffer alone</td><td>Step 9</td><td>no <code>RESET_COMMAND_BUFFER</code></td></tr>
+<tr><td>Two threads record at once into their own pools, and their buffers run together</td><td>Step 9</td><td>Step 1, done right</td></tr>
+<tr><td>ResetFramePools resets one frame&#x27;s pools, and leaves the other frame&#x27;s</td><td>Step 10</td><td>one row</td></tr>
+</table>
+<p><strong>Done when</strong> all 14 pass, and <code>TestEngine.bat 60 upto</code> passes too. Four need a GPU; on a machine without one they are
+skipped, and say so. Two of them are skipped when the validation layer is not installed: they see what they check
+through the layer's reports.</p>
+<p>The maintainer's <a href="renders/60/mutations.py"><code>renders/mutations.py</code></a> makes 16 small changes to the reference's code for this lesson, at least one
+for each rule of Steps 8 to 10; <a href="renders/60/mutations.out"><code>renders/mutations.out</code></a> shows which tests fail for each (its counts are of 18: the 4
+tests of TestCraft are linked in with this lesson's 14), and <a href="renders/60/mutations_kept/"><code>renders/mutations_kept/</code></a> holds each run's whole output.
+11 were caught by a test that failed, and none crashed the run. The five not caught are the five the rules say no test
+can see: a pair breaking both rules given two messages (Step 8); pools made without <code>TRANSIENT</code>, made for family 0
+whatever <code>queueFamily</code> says, and a failure to make one skipped (Step 9); and a failed reset skipped (Step 10).</p>
+<div class="box"><span class="box-title">At work</span><p>One common shape for recording on many threads is a job system: the frame is split into jobs, and each job records
+into a buffer from its own thread's pool for that frame. A plan check like this one, run in debug builds, catches a job
+handed to the wrong thread before it races. The validation layer's thread checks catch the race itself, but only when
+the threads happen to overlap while it is on: Step 1's count changed from run to run.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="61-secondary-command-buffers-and-inherited-queries.html">Lesson 61</a> records parts of one frame on several threads into secondary command buffers, each from its
+  thread's own pool, and runs them from one primary buffer.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M9-convolution.html"><span class="arrow">←</span> M9. Convolution and filter design</a>
+<a href="61-secondary-command-buffers-and-inherited-queries.html" class="next">61. Engine: Secondary command buffers and inherited queries <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

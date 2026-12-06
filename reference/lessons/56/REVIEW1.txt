@@ -1,0 +1,94 @@
+REVIEW1 of Lesson 56 "The dispatch model" (independent reviewer, 7 November 2026)
+
+SUMMARY: The built-in table, the channel arithmetic of every check (red, green and blue at x = 4, 8, 12, 200, 249 and
+y = 249), the 3036 idle invocations, the specification sentence on writes outside an image, the variants table and the
+per-step RunApps outputs all check out, and fixits 55a (warm-up) and 56a (own) do what their pages say. Two errors on
+the page: Step 3's terminal block cites variants.out 253-263, which is now the "no transition out of GENERAL" run
+(a SYNC-HAZARD), while the text around it describes the "no transition to GENERAL" run at lines 265-281; and the step
+map shows "0/None" for Step 8 (a generator fault that is on 48 pages). Smaller: Step 3 uses RunApps's stage numbers
+before Step 6 explains them; fixit 56a's page says FixIt runs the shader "with shadertool, as Lesson 56's app runs its
+shader", but Lesson 56's app runs it through the engine, and its README says why not shadertool. 3 E, 2 G, 3 S.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 565 lines), apps/lesson56/README.md and expected.spec, answer/main.cpp
+  and shader.comp, renders/make.out, make.sh, measure56.cpp, variants.py, variants.out (281 lines), variants2.out,
+  variants2-run.log, sim/step-0,8..11, final, summary.json; RunApps.sh (synchronisation validation on, line 178).
+- Every @terminal range: make.out 1-10 (checked by hand: (6, 3) = group (1, 1) x (4, 2) + (2, 1), index 1 x 4 + 2 = 6;
+  (11, 3), (5, 1) likewise), variants.out 253-263 (wrong, see 1) and 11-20, sim/step-0.txt 1-5.
+- Each expected.spec pixel recomputed: (12,125) = 12, 4/8 -> 128, 1/32 -> 8; (200,125) = 204, 0, 25/32 -> 199;
+  (249,125) = 254, 1/8 -> 32, 31/32 -> 247; (125,249) = 128, 5/8 -> 159, 15/32 -> 120. The variants' numbers: 200/256
+  -> 199; 25/31 -> 206; 249/256 -> 248, within 6 of 254 (so the last-column check passes that variant, as the table says).
+- 256 x 256 - 250 x 250 = 3036. The Vulkan 1.3 specification, 16.4.2 "Integer Texel Coordinate Validation" (under
+  "Texel Output Operations"): "If the texel fails integer texel coordinate validation, then the write has no effect."
+  (registry.khronos.org/vulkan/specs/1.3/html/chap16.html; the October 2026 Vulkan-Docs checkout in scratch no longer
+  has a "Texel Output Operations" section in textures.adoc, so the quote is of the 1.3 text the course targets.)
+- Rendered the page with playwright, light and dark; screenshotted all 6 SVGs; text-overlap script: none. The channels
+  plot's green peaks are at 7/8 (223), as they should be.
+- verify_fixits (a scratch copy) for 55a and 56a: both "broken: not passing; fixed: PASS"; my broken runs equal the
+  bundle's broken.txt.
+- Cross-references: Lesson 55 Steps 2, 3 and 5 and its DispatchFor/ValidateDispatch; 50 Step 4 (R8G8B8A8_UNORM storage
+  is required); 10 (Arguments), 16 (Invalidate), 17, 21 (LoadShaderCode); 57 (Where next).
+- The reference app with RecordHostReadBarrier and Invalidate removed, through RunApps.sh 56 on a course copy with the
+  reference engine (see 5).
+- tools/check_api_names.py: nothing flagged.
+
+Findings
+
+1. E  lesson.md:76 (Step 3, "@terminal renders/variants.out 253-263"), page Step 3
+   The page shows, under "The finished app without its transition into it", the tail of the "no imageStore" run and the
+   whole "== no transition out of GENERAL" run: "SYNC-HAZARD-READ-AFTER-WRITE ... The image may well be correct". The
+   text after it quotes the "no transition to GENERAL" run ("expects VkImage ... to be in layout
+   VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED"), which is at variants.out 265-281
+   (the quote is line 279). variants.out gained the "out of GENERAL" run (lines 254-264) after the range was written.
+   A learner reads a synchronisation hazard where the page says a layout error. Fix: "@terminal renders/variants.out
+   265-281", and a check in the page build that a cited range starts at a "==" line when it cites a variants file.
+
+2. E  page step map (rail) for Step 8: "8 The program, and its image 0/None"
+   summary.json step 8 has "total": null (RunApps stops at stage 3, so no checks ran), and the rail prints Python's
+   None. The same "0/None" is on 48 lesson pages (grep -l "0/None" lessons/*.html | wc -l), Lesson 57 among them.
+   Fix: in the generator, print no count (or "stage 3 of 5") when total is null.
+
+3. E  fixit 56a page.md:6 ("FixIt runs it with shadertool, as Lesson 56's app runs its shader")
+   Lesson 56's app runs its shader through the learner's engine, and apps/lesson56/README.md has a section "Why not
+   shadertool" saying the opposite. (shadertool does dispatch a compute shader over a picture, which may be what was
+   meant.) Fix: "FixIt runs it with shadertool, which dispatches it over a 160 by 120 picture as Lesson 56's app does".
+   The same words are on fixit 57a's page (reported with Lesson 57).
+
+4. G  lesson.md:146-176 against Step 6 (lesson.md:124-132)
+   Step 3 (line 80, "at stage 4") and Step 5's table ("Where RunApps stops", "stage 5, 1 of 6") use RunApps's stage
+   numbers; the five stages are first explained in Step 6. For a learner meeting RunApps for the first time (this is the
+   first app lesson), that is a forward reference. Fix: move Step 6 before Step 3, or add "(the five stages: Step 6)" at
+   the first use.
+
+5. G  answer main.cpp (Step 10) and expected.spec
+   Two more mistakes than the two Step 5 names pass every check here, and the page does not say so: leaving out
+   RecordHostReadBarrier and leaving out readback.Invalidate(). Run here: the reference app with both lines removed,
+   through RunApps.sh 56 on a course copy with the reference engine: "6 of 6 passing. All five stages passed" (synchronisation
+   validation does not see host reads; HostCached memory is coherent on llvmpipe). Both are needed on other GPUs; Step 8's
+   Why gives the reason for Invalidate but not that no check here can see it. Fix: a sentence in Step 8's Why: "neither
+   the host barrier nor Invalidate shows on the course's GPU, whose memory is coherent; leave them out and every check
+   still passes here".
+
+6. S  lesson.md:55-56 (Step 2)
+   "Blue steps up once a group, 32 steps": 32 groups make 32 levels, 0/32 to 31/32, so 31 steps up. Fix: "32 levels,
+   one a group".
+
+7. S  lesson.md:120-122 (Step 5)
+   "Every other mistake fails something": true of the eleven measured; mistakes not measured (5 above) pass. Fix: "Every
+   other mistake measured here fails something".
+
+8. S  fixit 56a page.md:10 (@output) against hint 2
+   "only the top-left 8 by 8 pixels are ever written, by every group in turn": "in turn" says one after another; hint 2
+   says "in no particular order". Fix: "by every group, in no particular order".
+
+FIXIT 55a (warm-up): reviewed with Lesson 55 (REVIEW1 of 55): verified, no finding.
+
+FIXIT 56a (this lesson's own, the warm-up of Lesson 57)
+- verify_fixits: broken not passing, fixed PASS ("4 of 4 passing ... PASS"). The bundle's broken.txt shows what
+  page.md says: three pixel checks fail with rgb(0, 0, 0); "1 of 4 passing" (the fourth check is "requires
+  OpImageWrite").
+- The answer is right: fixed/gradient.comp differs from the shipped one in that one line (gl_LocalInvocationID ->
+  gl_GlobalInvocationID); 160/8 x 120/8 = 300 groups, as hint 2 says. The expected values: 100/160 -> 159, 60/120 ->
+  128, 40/160 -> 64, 100/120 -> 213, 159/160 -> 253, 119/120 -> 253.
+- Findings 3 and 8 above. The page says "checks three pixels"; the output says "of 4" (the fourth is the method
+  check): a learner may wonder which is the fourth. Fix: "three pixels and that the shader writes the image".

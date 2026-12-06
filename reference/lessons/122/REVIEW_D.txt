@@ -1,0 +1,158 @@
+REVIEW_D of Lesson 122 "Intersection shaders" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move of the four shaders is complete. The course's apps/lesson122 holds only README.md and expected.spec.
+reference_apps/lesson122 holds all five files, each equal to the answer without its markers. gen.rgen and sky.rmiss
+are byte for byte Lesson 120's. The page and the README never call a shader given.
+The scene change (the centres at z 0.5 in object space, the instance moved by (0, 0, -0.5)) is the same everywhere: in
+main.cpp, shader.rint, measure122.cpp, variants.py, the page, the README and the spec. I rebuilt the scene in a
+float model of my own (/tmp/work-0/rvD/r121122125/sim122.py) and it reproduces the reference frame exactly (0 pixels
+differ), and with it the counts the page cites: 672 sphere pixels; 122 with a Lambert term below 0; 100 pixels changed
+by boxes at the world centres; 976 drawn and 992 unlike with the world-space ray.
+The two new checks are good. (43, 27) has a Lambert term of -0.238, and all eight of its neighbours are between -0.05
+and -0.46, so it is robust. (51, 21) is two pixels inside the green sphere's right edge; the first sky pixel is
+(53, 21). Moving the ray up to 0.05 of a pixel either way changes its green by at most 1 level, against a tolerance
+of 4. A correct app passes both on any GPU that computes these rays to float precision. Each catches the mistake it
+was made for.
+A learner could write all five files from the page and pass all five stages.
+Three things need fixing. First, the question the writer could not settle, when a report takes its hit attribute.
+I looked it up in all three texts, and none of them says it in so many words (finding 1). Second, the spec's header
+says something false (finding 2). Third, fixit 122a now builds Lesson 122's boxes in the way this lesson calls a
+mistake (finding 3).
+Verdict: findings 1 to 3 should be settled before the lesson counts as done. None of them changes a check or a count.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/122 /home/you/gpud-course --out /tmp/work-0/rvD/122.html
+    wrote /tmp/work-0/rvD/122.html
+  It is identical to the course's lessons/122-intersection-shaders.html except for the bottom navigation. No '"frg/' or
+  'frg/include/frg' (grep: 0). check_api_names.py: "mentions flagged: 0". check_prose.py: "0 faults". term_links.py:
+  every link is in its sense; instance, moved and layout are wrapped.
+- The reference app, through RunApps on my own scratch course (/tmp/work-0/rvD/r121122125/course, assembled as
+  run_reference_apps.sh does; FRG_NO_RECORD=1, nice -n 10):
+    6 of 6 passing.
+    All five stages passed for lesson 122.
+- renders/make.sh re-run against reference_apps/lesson122 into a copy of renders/: make.out is identical (diff: no
+  output), and 122-right.png, 122-far.png and 122-small.png come out byte for byte the same (cmp).
+- My model of the scene (sim122.py: the camera, the boxes, the quadratic and the light as the four shaders and
+  main.cpp have them, in double precision, then rounded as UNORM):
+    pixels differing from ref (>1): 0  max diff 0
+    sphere pixels 672  lambert<0: 122
+    pixels changed by no cut-off: 121
+    ambient-colour pixels 122
+    (51, 21) ref [ 40 160  40] model [ 40 160  40] id 1 lam 0.7152294304757468
+    (43, 27) ref [13 51 13] model [13 51 13] id 1 lam -0.2380086416766852
+    row 21 x 46..54: 130 137 144 151 156 160 160 | sky 131 131   (green channel; ref identical)
+    51,21 offsets 0.45..0.55 of a pixel: green 160 or 161
+    boxes z0 -> [119 131 168] None ; boxes z0 pixels differing: 100
+    world: drawn 976 unlike 992
+- The hit attribute question, looked up. Text from the fetched pages is quoted as fetched:
+  - GLSL_EXT_ray_tracing (github.com/KhronosGroup/GLSL, extensions/ext/GLSL_EXT_ray_tracing.txt), reportIntersectionEXT:
+    "Invokes the current hit shader once an intersection shader has determined that a ray intersection has occurred.
+    If the intersection occurred within the current ray interval, the any-hit shader corresponding to the current
+    intersection shader is invoked. If the intersection is not ignored in the any-hit shader, <hitT> is committed as
+    the new gl_RayTmaxEXT value of the current ray, <hitKind> is committed as the new value for gl_HitKindEXT, and true
+    is returned." The hitAttributeEXT section: "They can be written to and read from only in intersection shaders
+    (values are undefined before being written to)." Neither says when the attribute is taken.
+  - SPV_KHR_ray_tracing (github.khronos.org/SPIRV-Registry), OpReportIntersectionKHR: "Reports an intersection back to
+    the traversal infrastructure. ... This instruction is a shader call instruction which may invoke shaders with the
+    AnyHitKHR execution model." HitAttributeKHR: "They can be written to only in IntersectionKHR execution model and
+    read from only in AnyHitKHR and ClosestHitKHR execution models." Again, nothing on when it is taken.
+  - Vulkan 1.3.275 (/tmp/work-0/vkdocs-1.3.275): shaders.adoc 2171-2172 ("An intersection shader communicates with
+    any-hit and closest shaders by generating attribute values that they can read"), 2189-2190 ("The any-hit shader is
+    executed after the intersection shader reports an intersection"), 2195-2196 and 2212-2213 ("read-only access to the
+    attributes generated by the corresponding intersection shader"); raytracing.adoc 61 (OpReportIntersectionKHR is a
+    shader call instruction "which may invoke any-hit shaders") and 191-193 (HitAttributeKHR is system-synchronized); memorymodel.adoc "Shader I/O". None of
+    them says when the attribute is taken.
+  - Measured, on this GPU (/tmp/work-0/rvD/r121122125/exp/run122.sh, run122.out). The reference app with an any-hit
+    shader added to the procedural group: it ignores every hit whose normal is not one long. The boxes are not opaque
+    and the camera uses gl_RayFlagsNoneEXT, so the any hit runs:
+      == any hit in the group, normal written early      6 of 6 passing. All five stages passed.
+      == any hit in the group, normal written late (x3)  6 of 6 passing. All five stages passed.  (each of three runs)
+      == control: the any hit ignores every hit          1 of 6 passing.
+    So the any hit does run. Even an any-hit shader, which by the GLSL text runs inside the report, saw a normal
+    written after it on llvmpipe. No change of this scene can make a check see the late write on this GPU.
+- Fixit 122a, with the spheres at z 0.5 in its main.cpp (my scratch copy, /tmp/work-0/rvD/r121122125/fx): the broken
+  Boxes.hpp prints the same four lines as fixit/122a/broken.txt ("box 0.28 wide; ... 6 outside" x3, "FAIL: 18 points
+  ..."), and the fixed one the same as fixed.txt ("box 0.56 wide; ... 0 outside", "0.66 wide", "PASS").
+- Playwright, all 12 held parts opened: 390 px and 1280 px {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],
+  "errors":[]}. Figures: /tmp/work-0/rvD/r121122125/shots/122-*-figNN.png (boxes, roots, small: right; the roots
+  figure gives the maths of Step 8's idea, not code).
+- sim/step-0, 7, 8, 9 and 10.txt against every @checks and @seen note: they match.
+- variants.out: every line range a rule cites (11-61, 62-316, 317-358, 359-419, 420-435, 436-441, 442-491, 492-542,
+  543-552, 553-603, 604-624, 625-675, 676-694, 695-745, 746-796, 797-816, 817-829, 830-839, 840-849) and every colour.
+  VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-04736 says what Step 4 says (validusage.json).
+- Later lessons: grep of every lesson.md, fixit/ and practice/ for sphere.rint, lesson122/, "Lesson 122's" and
+  "Lesson 122, Step". Only Lesson 123's warm-up (fixit 122a, finding 3) refers to it. No later app copies 122's.
+
+Findings
+
+1. [E] Step 3 (lines 115-119), Step 8's rule "the normal written, and before reportIntersectionEXT(t, 0)", Step 5's
+   row and paragraph, and the README's "What the checks cannot see".
+   The page says: "The Vulkan specification (1.3.275, searched) does not say when a report takes its hit attribute;
+   the SPIR-V and GLSL ray tracing extensions are where to look, and their text is not on this machine: not checked
+   here." The rule repeats "the rule's text is not checked here (Step 3)".
+   The first half is right. The second half is now out of date: both extensions were looked up (above), and they do
+   not say it in so many words either. What they do say gives the reason for the rule. The report is a shader call:
+   an any-hit shader in the group runs inside it, and its verdict is what the call returns. So what is defined to
+   reach the hit is what was written before the call. An intersection shader may also report more than once, each
+   hit with its own attribute. No text promises that a write after the call reaches the closest hit. Writing it late
+   relies on what this GPU happens to do (brief item O), and the Step 5 row "passes, 6 of 6" should say so.
+   Measured: on llvmpipe even an any hit saw the late write, so no check here can see it.
+   Fix, Step 3: "None of the three texts says when a report takes its hit attribute: not Vulkan 1.3.275, not
+   GLSL_EXT_ray_tracing, not SPV_KHR_ray_tracing. What they say points one way. reportIntersectionEXT is a shader
+   call: an any-hit shader in the group runs inside it, and its verdict is what the call returns, so only what was
+   written before the call is defined to reach the hit. Written after, it worked here by this GPU's grace: even an
+   any-hit shader added to the group saw the late value (measured), so no check here can see it." Step 8's rule
+   reason: replace "the rule's text is not checked here (Step 3)" with "no text defines a late write (Step 3)".
+   Step 5's row: "passes here, 6 of 6 in each of five runs: undefined by every text". README: "No text defines a write
+   after the report; this GPU happened to allow it, even for an any-hit shader: write it first." D_NOTES' "could not
+   verify" item changes with it.
+
+2. [E] expected.spec, header comment: "The spheres' centres are in object space at z 0.5, and the one instance is moved
+   by (0, 0, -0.5), so a ray taken in world space misses them." It does not miss them. Measured, the world-space ray
+   drew 976 pixels of sphere (make.out line 29), and the spec's own next paragraph says so. The learner has this file.
+   Fix: "... so a ray taken in world space solves for spheres half a unit nearer the camera than they are."
+
+3. [E] Fixit 122a, shown in Lesson 123's warm-up. page.md says "A colleague's Boxes.hpp makes Lesson 122's box
+   geometry" and "main.cpp asks BoxAround for the lesson's three spheres". The course's
+   fixit/122a-spheres-cut-to-boxes/main.cpp line 11 gives them with z 0: {-0.45f, 0.35f, 0.f, 0.28f}, ... Lesson 122
+   now builds its boxes around the object-space centres at z 0.5, and its Step 5 and its new check (51, 21) call
+   "the boxes at the world centres, z 0" a mistake. A learner arriving from Lesson 122 sees the fixit build Lesson
+   122's boxes in that very way. The fixit's own point, a box as wide as the diameter, is untouched.
+   What it needs:
+   - fixit/122a-spheres-cut-to-boxes/main.cpp line 11: z 0.5f in all three spheres. Line 2 of its comment: "for Lesson
+     122's three spheres, at their object-space centres". Measured (above): both outputs keep their text exactly,
+     since z is never printed and z less and plus r round the same in the box and in the test.
+   - fixit 122a page.md, first paragraph: "main.cpp asks BoxAround for the lesson's three spheres, at their
+     object-space centres (Lesson 122, Step 7)".
+   - Re-run verify_fixits.sh for 122a, and rebuild Lesson 123's page.
+   If the maintainer prefers not to touch the code, the least is page.md: "for the lesson's three spheres, at their
+   world centres (z 0): here only the size of a box matters, not where it sits". That keeps a page that uses the
+   world centres beside a lesson that calls boxes there a mistake, so I advise the code change.
+
+4. [S] expected.spec header: "the Lambert term not cut off at 0 darkened the 121 pixels facing away from the light".
+   The page (Step 2) says 122 face away, and that is right: my model gives 122 points with a Lambert term below 0,
+   which is make.out's "at ambient only: 122". Of those, 121 change colour without the cut-off; one is so close to 0
+   that it rounds to the same value. The 121 is in no shipped .out.
+   Fix: "darkened 121 of the 122 pixels facing away from the light".
+
+5. [S] Step 8's idea: "It must be written before the report, since the report is what makes it a hit the closest hit
+   reads." This is consistent with finding 1, but put the reason the texts support: "since the report is where the
+   hit is handed on: an any-hit shader, if the group had one, runs inside the call".
+
+Checked and true (no finding): every rule of Steps 7 to 10 against the answer, the spec and RunApps.sh. That covers
+the order of the spheres, the 24-byte stride, the opaque flag (checked only by reading, said so), MakeInstance with
+the move, AddProceduralHitGroup(intersection, closest hit), the camera named gen.rgen (RunApps.sh 138-139), the
+colours and the 1.05 length of the light's direction. "Four rows pass" matches the table, and each is explained.
+Step 4's "outer edges": by perspective, boxes half a unit further away show smaller than the spheres on the side away
+from the image centre, and larger on the side near it, so the cut is on the outer edges. Step 11's Windows sentence
+names the scene change, the move and the includes. Kept (point 4): every old @why reason is in a rule; the old "a
+copy" row is gone, as it should be.
+Mistakes that pass (point 5): the late normal (finding 1: measured, it cannot be caught here); the boxes not opaque
+and Lesson 121's camera flag (nothing for either to change without an any hit, by the spec's confirmation rule,
+raytraversal.adoc 616-618); the world-space ray on the old scene (what the move is for). The technique (an
+intersection shader that reports the near root, in object space, in a box that holds the sphere) has a failing check
+for each part.
+Portability (point 6): the shader decides every edge, not the rasteriser. An implementation that enlarges boxes
+(raytraversal.adoc 199-202) only runs the shader for more rays, and a correct shader still reports the same points.
+Nothing depends on subgroups or timing.

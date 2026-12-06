@@ -1,0 +1,81 @@
+#version 460
+// Lesson 143, refraction, total internal reflection and caustics. A glass cube (index 1.5), edge 1, at the origin, seen
+// from (1.8, 0.45, 2.2). At each surface a path reflects with the exact Fresnel probability F, or refracts by Snell's law;
+// beyond the critical angle F is 1: total internal reflection. The weight stays 1: choosing with probability F already
+// accounts for F.
+//   Left half:  a uniform sky of 0.6. Glass that absorbs nothing, handled correctly, is invisible: every pixel exactly 0.6.
+//   Right half: a sky of 0.8 above the horizon and 0.1 below: the cube bends the horizon, and flips it.
+// The cube is intersected analytically, not with triangles, so a CPU can follow exactly the same rays and give every pixel's
+// exact expected value. In a real renderer it would be a mesh, or a procedural primitive in an acceleration structure.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(push_constant) uniform PC { uint maxBounces; uint samples; } pc;
+
+const float kIndex = 1.5;
+
+uint PcgHash(uint v) { const uint s = v * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint NextUint(inout uint s) { s = s * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float NextFloat(inout uint s) { return float(NextUint(s) >> 8u) * (1.0 / 16777216.0); }
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+
+// The cube [-0.5, 0.5]^3. From outside: the entry distance and the face's outward normal, or -1. From inside: the exit.
+float BoxHit(vec3 o, vec3 d, bool inside, out vec3 n) {
+  const vec3 t0 = (vec3(-0.5) - o) / d, t1 = (vec3(0.5) - o) / d;
+  const vec3 tmin = min(t0, t1), tmax = max(t0, t1);
+  const float tn = max(max(tmin.x, tmin.y), tmin.z), tf = min(min(tmax.x, tmax.y), tmax.z);
+  if (inside) {
+    n = tf == tmax.x ? vec3(sign(d.x), 0, 0) : tf == tmax.y ? vec3(0, sign(d.y), 0) : vec3(0, 0, sign(d.z));
+    return tf;
+  }
+  if (tn > tf || tf < 1e-6) return -1.0;
+  n = tn == tmin.x ? vec3(-sign(d.x), 0, 0) : tn == tmin.y ? vec3(0, -sign(d.y), 0) : vec3(0, 0, -sign(d.z));
+  return tn;
+}
+
+// Exact Fresnel for unpolarised light; eta = index on the incoming side / index on the far side. 1 beyond the critical angle.
+float Fresnel(float cosi, float eta, out float cost) {
+  const float sint2 = eta * eta * (1.0 - cosi * cosi);
+  if (sint2 >= 1.0) { cost = 0.0; return 1.0; }                            // total internal reflection
+  cost = sqrt(1.0 - sint2);
+  const float rs = (eta * cosi - cost) / (eta * cosi + cost), rp = (cosi - eta * cost) / (cosi + eta * cost);
+  return 0.5 * (rs * rs + rp * rp);
+}
+
+float Sky(vec3 d, bool split) { return split ? (d.y > 0.0 ? 0.8 : 0.1) : 0.6; }
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const bool split = px.x >= size.x / 2;
+  const vec3 eye = vec3(1.8, 0.45, 2.2), fwd = normalize(-eye), right = normalize(cross(fwd, vec3(0, 1, 0))), up = cross(right, fwd);
+  const float u = ((float(px.x % 128) + 0.5) / 128.0 * 2.0 - 1.0) * 0.45, v = (1.0 - (float(px.y) + 0.5) / 128.0 * 2.0) * 0.45;
+  const vec3 camDir = normalize(fwd + u * right + v * up);
+  uint state = PixelRng(uint(px.x), uint(px.y), uint(size.x), 0u);
+  float sum = 0.0;
+  for (uint s = 0u; s < pc.samples; ++s) {
+    vec3 o = eye, d = camDir;
+    bool inside = false;
+    float value = 0.0;
+    for (uint k = 0u; k < 64u; ++k) {
+      vec3 n;
+      const float t = BoxHit(o, d, inside, n);
+      if (t < 0.0) { value = Sky(d, split); break; }                        // left the glass for good: the sky
+      const vec3 p = o + d * t;
+      const vec3 facing = inside ? -n : n;                                  // the normal on the incoming side
+      const float cosi = -dot(d, facing);
+      const float eta = inside ? kIndex : 1.0 / kIndex;
+      float cost;
+      const float F = Fresnel(cosi, eta, cost);
+      if (NextFloat(state) < F) {                                           // reflect, with probability F
+        d = d + 2.0 * cosi * facing;
+        o = p + facing * 1e-4;
+      } else {                                                              // refract, by Snell's law
+        d = normalize(eta * d + (eta * cosi - cost) * facing);
+        o = p - facing * 1e-4;
+        inside = !inside;
+      }
+    }
+    sum += value;
+  }
+  imageStore(frame, px, vec4(vec3(sum / float(pc.samples)), 1.0));
+}

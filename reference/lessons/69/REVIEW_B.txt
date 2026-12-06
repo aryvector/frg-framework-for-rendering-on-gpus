@@ -1,0 +1,51 @@
+REVIEW_B of Lesson 69 "Events and split barriers" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds; all 14 tests are passable from job, idea and rules alone; VUIDs and quotes true; hang.out supports the
+5-second note. 1 E (a rule's evidence names a test that cannot catch the mistake), 1 G (an untested "each once"), 3 S.
+The Part 2 terminal still shows the old path (sim/ not regenerated).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/69 /home/you/gpud-course --out
+  /tmp/work-0/rv6774/69.html (built); read Part 3 as text top to bottom.
+- Read lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/69.lesson.md (Parts 1-2 and the end identical but for the
+  Step 7 path; every old @why row found again in a rule), answer/src/Sync/Events.cpp,
+  include/Sync/Events.hpp, tests/Test69Events.cpp (every body), sim/summary.json, renders/mutations.py, .out,
+  hang.out.
+- sim/chunks.json equals the answer's step blocks 8 to 11.
+- validusage.json (1.3.275): VUID-vkDestroyEvent-device-parameter, -event-parameter, VUID-vkSetEvent-event-03941,
+  VUID-vkCmdSetEvent2-dependencyFlags-03825, VUID-vkCmdResetEvent2-event-03832: present, words as quoted.
+- Cross-references: Lesson 15 Step 12 is Fence; Lesson 59 is queue family ownership transfer; Lesson 65 has
+  DependenciesOf, OrderIsValid; Lesson 66 BarrierFor; Lesson 70 is async compute.
+- tools/check_api_names.py: 0 flagged.
+- Times of sim/: step-0.txt 2026-11-08 09:13:43, summary.json 09:14:16, chunks.json 09:10:21 (UTC); unchanged at 13:34.
+
+Findings
+
+1. E, Step 10, rule "a `Wait` changes nothing". Its evidence: "The test sets, waits, resets, then sets and waits again,
+   and expects no message." That test (Test69Events.cpp 149-150: Set, Wait, Reset, Set, Wait, Reset) passes with a Wait
+   that lowers the flag too (each Set then finds the flag down, each Reset finds it down: no message either way). The
+   test that catches a Wait lowering the flag is "An event left set is reported when the recording is submitted again"
+   (158-160: Set, Wait, resubmitted, expects "event 1 is still set at the end"). Fix: "The test of an event left set
+   does Set then Wait and expects the event still set at the end: a Wait that lowered the flag would lose that message."
+
+2. G, Step 11, rule "for each edge, the resources both passes use where at least one of the two writes ..., each
+   once". No test has a pass that names one resource twice, so "each once" (the std::find in the answer) is not
+   caught by any test, and the rule does not say "checked only by reading it". Fix: add it, and note it in B_NOTES as a
+   test candidate (a pass with {0, Read}, {0, Write}).
+
+3. S, Part 2, Step 7 terminal (sim/step-0.txt 3-49, 2026-11-08 09:13:43): every line says "in src/Events.cpp", the
+   table and Step 8's job say frg/src/Sync/Events.cpp. sim/ predates the module layout; regenerate before shipping.
+
+4. S, Step 9, @checks: "The GPU test records a copy into A, the set, a copy into B, the wait, a copy out of A and the
+   reset". It first records two pipeline barriers (UNDEFINED to TRANSFER_DST, one per image; test 331-338) made with
+   ImageBarrierFor and MakeDependencyInfo, which this step writes. A learner debugging a failure there would look in the
+   wrong place. Fix: "records a barrier into each image, a copy into A, the set, ...".
+
+5. S, Step 8, "Compare with mine": FRG_LOG_CATEGORY_FILE(Event) is above the //@@ step 8 marker (answer line 8), so no
+   "Compare with mine" shows it, though the job and pseudocode ask for it. Move it inside the step 8 block.
+
+Checked and true (no finding): every exact string of CheckEventSteps is quoted whole in a rule; the order rules of
+PlanSplits (positions, writers by position, resources sorted, `>`) each match a test and a caught mutation; the
+"only the first message for an unset event" and "order of messages" rules correctly say "checked only by reading it";
+the DEVICE_ONLY rule matches the one MISSED mutation; the 5-second note matches hang.out (real 0m5.285s, the FAILED
+lines, the run ended); Step 9 @seen "4 of 14" and "five and five" match summary.json.

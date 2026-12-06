@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 3 · Surprise recall — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">From memory</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 3 · Surprise recall</span></div>
+<div class="eyebrow">Part 3 · Chapter 4 · Surprise recall</div>
+<h1><span class="emoji">🎲</span>Surprise recall</h1>
+<div class="box purple"><span class="box-title">No warning, on purpose</span>
+<p>Five fixits from lessons further and further back. Recalling something after a gap, rather than rereading it, is what keeps it; the harder it feels, the more it helps. Read each bug report and say what you think is wrong before you run it or hold for a hint, then carry on where you were.</p></div>
+
+<h2 id="sec0">From memory</h2>
+<p class="review-from">3 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/74-the-streaming-allocator.html#fixit-73a">74. Engine: The streaming allocator</a>.</p>
+<div id="fixit-73a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 73a: Two levels lose their last row</strong><span class="fixit-who">a colleague's plan</span></div>
+<p>A colleague's <code>TilePlan.hpp</code> plans a sparse image streamed whole: every tile of every level, one page each. "Each
+level has half the tiles of the one before, across and down, and never fewer than one." <code>main.cpp</code> checks the plan
+for Lesson 73's 1000 by 600 image of 10 levels, laid out as the course's GPU lays it out, with your engine:
+<code>ValidateTileBindings</code> must find nothing, and every tile of every level must be in the plan once. It builds on your
+Lesson 73, so FixIt runs it only once <code>TestEngine 73</code> has passed. Fix <code>TilePlan.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 73a · Two levels lose their last row
+
+[1/3] building
+[2/3] running
+
+level 0: 40 of 40 tiles planned
+level 1: 8 of 12 tiles planned; the first not planned, tile (0, 2)
+level 2: 2 of 4 tiles planned; the first not planned, tile (0, 1)
+level 3: 1 of 1 tiles planned
+level 4: 1 of 1 tiles planned
+level 5: 1 of 1 tiles planned
+level 6: 1 of 1 tiles planned
+level 7: 1 of 1 tiles planned
+level 8: 1 of 1 tiles planned
+level 9: 1 of 1 tiles planned
+tiles in the plan: 57; tiles in the image: 63
+FAIL: 6 tiles are never bound; the plan has another count of tiles than the image
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Level 1 has 8 of its 12 tiles planned, level 2 has 2 of its 4: the plan has 57 tiles where the image has 63, and the
+first missing tile of each is in its last row.</p><p>Run it from the course folder: <code>FixIt.bat 73a</code> on Windows, <code>./FixIt.sh 73a</code> on Linux. The code is in <code>fixit/73a-two-levels-lose-their-last-row</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 73, Step 3: how many tiles down is level 0, and how many is level 1? Halve the first, and compare.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Level 0 is 600 texels high, 5 tiles: 4.7, rounded up. Level 1 is 300 high, 3 tiles: 2.3, rounded up. Half of 5 tiles
+is 2. Halving the count drops the rounding up that the part-full last row needed; the level's own extent keeps it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        const VkExtent2D tiles = FRG::GpuMemory::TilesInLevel(layout, level);   // from the level's own extent, rounded up
+        const uint32_t across = tiles.width;
+        const uint32_t down = tiles.height;
+</code></pre>
+<p><code>TilesInLevel</code> halves the texels, with a floor of 1, and then rounds each side up to whole tiles: the order Lesson 73,
+Step 9 gives its reason for. The first line before the loop, <code>first</code>, goes.</p></div></details>
+</div>
+<p class="review-from">8 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/69-events-and-split-barriers.html#fixit-68a">69. Engine: Events and split barriers</a>.</p>
+<div id="fixit-68a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 68a: The second dispatch waits, and sees nothing</strong><span class="fixit-who">a colleague's barrier</span></div>
+<p>A colleague's <code>Between.hpp</code> gives the barrier between Lesson 68's two dispatches: the first writes image A, the second
+reads it at the next column and writes B. Their comment says what they wanted, the second dispatch not starting before
+the first has finished. <code>main.cpp</code> runs both with your engine, the colleague's barrier on A between them, with the
+validation layer's synchronization checks on. It passes when the layer reports nothing and every column of B is right.
+It builds on your Lesson 66, so FixIt runs it only once <code>TestEngine 66</code> has passed. Fix <code>Between.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 68a · The second dispatch waits, and sees nothing
+
+[1/3] building
+[2/3] running
+
+02:51:03.680  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5560
+02:51:03.681  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:51:03.693  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:51:03.693  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:51:03.770  INFO     Shader            Compute shader compiled: first.comp (1,552 bytes of SPIR-V, 76.4 ms)  Reference.cpp:4423
+02:51:03.831  INFO     Shader            Compute shader compiled: second.comp (1,548 bytes of SPIR-V, 59.3 ms)  Reference.cpp:4423
+02:51:03.834  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 388 words (2.1 ms)          Reference.cpp:6501
+02:51:03.835  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 387 words (1.1 ms)          Reference.cpp:6501
+02:51:03.835  ERROR    Validation        vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkImageView 0x50000000005, which was previously written by another vkCmdDispatch command.   Reference.cpp:5469
+                                         The image is referenced by descriptor binding 0 (VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) from descriptor set 0 (VkDescriptorSet 0xb000000000b), VkPipeline 0x110000000011, image layout VK_IMAGE_LAYOUT_GENERAL.
+                                         No sufficient synchronization is present to ensure that a read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT does not conflict with a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at the same stage.
+B at 0: 7 (7 expected); columns of B that differ: 0 of 64; validation errors: 1
+FAIL: the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Every column of B is right, and the layer reports one error: <code>SYNC-HAZARD-READ-AFTER-WRITE</code> at the second dispatch.</p><p>Run it from the course folder: <code>FixIt.bat 68a</code> on Windows, <code>./FixIt.sh 68a</code> on Linux. The code is in <code>fixit/68a-the-second-dispatch-waits-and-sees-nothing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 68, Step 1: a barrier makes two promises. Which of them does the colleague's barrier make, and which is left
+out?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Both access masks are 0. The stages order the two dispatches: the second starts after the first finishes. What the
+first wrote is made available and visible to no one, so the second's read is not promised to see it. Lesson 68, Step 3
+measured exactly this barrier, case 3.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    return *FRG::FrameGraph::BarrierFor(FRG::FrameGraph::Usage::StorageWrite, FRG::FrameGraph::Usage::StorageRead);   // the stages, and the accesses
+</code></pre>
+<p>or the same masks by hand: <code>SHADER_STORAGE_WRITE</code> in the source, <code>SHADER_STORAGE_READ</code> in the destination. B was
+right before and after: the fix shows only in what the layer says.</p></div></details>
+</div>
+<p class="review-from">15 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/62-subgroups-as-a-technique.html#fixit-61a">62. Subgroups as a technique</a>.</p>
+<div id="fixit-61a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 61a: The picture is right, and the layer objects</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Pass.hpp</code> says what a pass's secondaries are told about the attachments they draw into: "one colour
+attachment, the swapchain's format". <code>main.cpp</code> uses it for a pass that draws into an offscreen 64 by 64
+<code>R8G8B8A8_UNORM</code> image: a secondary, begun with your Lesson 61 <code>BeginSecondary</code>, clears the image green inside the
+primary's rendering. Before it runs, your <code>ValidateSecondaryInRendering</code> compares what the secondary was told with what
+the rendering has. It passes when that check finds nothing, the validation layer reports nothing, and the picture is
+green. It builds on your Lesson 61, so FixIt runs it only once <code>TestEngine 61</code> has passed. Fix <code>Pass.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 61a · The picture is right, and the layer objects
+
+[1/3] building
+[2/3] running
+
+12:21:34.545  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
+12:21:34.546  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
+12:21:34.561  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+12:21:34.561  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
+12:21:34.565  ERROR    Validation        vkCmdExecuteCommands(): pCommandBuffers[0] (VkCommandBuffer 0x557b160db5d0) was recorded with VkCommandBufferInheritanceRenderingInfo::pColorAttachmentFormats[0] (VK_FORMAT_B8G8R8A8_UNORM) which does not match the current render pass that called vkCmdBeginRendering with VkRenderingInfo::pColorAttachments[0].imageView (VK_FORMAT_R8G8B8A8_UNORM).  Reference.cpp:5470
+                                         The Vulkan spec states: If this command is called within a render pass instance begun with vkCmdBeginRendering, if the imageView member of an element of the VkRenderingInfo::pColorAttachments parameter to vkCmdBeginRendering is not VK_NULL_HANDLE, the corresponding element of the pColorAttachmentFormats member of the VkCommandBufferInheritanceRenderingInfo structure included in the pNext chain of VkCommandBufferBeginInfo::pInheritanceInfo used to begin recording each element of pCommandBuffers must be equal to the format used to create that image view (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkCmdExecuteCommands-imageView-06028)
+ValidateSecondaryInRendering: colour attachment 0: the secondary was told VK_FORMAT_B8G8R8A8_UNORM, the rendering has VK_FORMAT_R8G8B8A8_UNORM (VUID-vkCmdExecuteCommands-imageView-06028)
+pixel (0, 0): rgba(0, 255, 0, 255); validation errors: 1
+FAIL: ValidateSecondaryInRendering found a mismatch; the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The picture is green. Your check and the layer both object, with the same VUID: the secondary was told
+<code>VK_FORMAT_B8G8R8A8_UNORM</code>, and the attachment is <code>VK_FORMAT_R8G8B8A8_UNORM</code> (VUID-vkCmdExecuteCommands-imageView-06028).</p><p>Run it from the course folder: <code>FixIt.bat 61a</code> on Windows, <code>./FixIt.sh 61a</code> on Linux. The code is in <code>fixit/61a-the-picture-is-right-and-the-layer-objects</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 61, Step 2: which attachment's format does a secondary have to be told, the one the pass might draw into on
+another day, or the one this rendering has?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The swapchain's format is right for a pass that draws into the swapchain. This pass draws into <code>target</code>, whose format
+<code>PassAttachments</code> is given and ignores. On the course's GPU the picture is right anyway: Lesson 61 measured each such
+mismatch it ran drawing as if it were not there, which is why the check, and not the picture, has to find it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline FRG::Commands::InheritedRendering PassAttachments(VkFormat targetFormat)
+{
+    FRG::Commands::InheritedRendering rendering;
+    rendering.colorFormats = {targetFormat};                             // the format of what this pass draws into
+    return rendering;
+}
+</code></pre></div></details>
+</div>
+<p class="review-from">30 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/47-pipeline-caching.html#fixit-46a">47. Engine: Pipeline caching</a>.</p>
+<div id="fixit-46a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 46a: The fade is dark, and so are its ends</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>fade.frag</code> fades across the picture from the designer's sunset orange to their sky blue, and follows
+Lesson 46: "a fade mixes light, not numbers", so it decodes the two colours and mixes them. The designer says the middle
+is too dark, and that the ends are not their colours either. The checks draw the fade 256 by 64 and expect, at three
+pixels near the left end, in the middle and near the right end, the fade mixed as light and stored correctly. Fix
+<code>fade.frag</code>.</p><pre><code>Fixit 46a · The fade is dark, and so are its ends
+
+[1/2] checking fade.frag with shadertool
+
+
+Lesson 46 · The fade is dark, and so are its ends
+
+<span class="failed">  FAILED   The left end is the sunset the designer picked</span>
+           pixel (2, 32) is rgb(253, 67, 10), expected rgb(254, 140, 56)
+           within 4
+
+           Why this matters
+             Near the left end the fade is almost all sunset: the numbers 1.0
+             0.55 0.2, which are 255 140 51 stored. Light written out as if it
+             were a number comes out 253 67 10, much darker.
+
+           Hint
+             Lesson 46, Step 1: what is a stored number, and what is light?
+
+<span class="failed">  FAILED   Half way, half the light of each</span>
+           pixel (128, 32) is rgb(131, 55, 93), expected rgb(190, 128, 163)
+           within 4
+
+           Why this matters
+             Mixed as light and encoded, the middle is 190 128 163. Written as
+             light it is 131 55 93.
+
+           Hint
+             Lesson 46, Step 9: what is done to the mix before it goes into
+             out_color?
+
+<span class="failed">  FAILED   The right end is the sky the designer picked</span>
+           pixel (253, 32) is rgb(11, 44, 175), expected rgb(58, 115, 216)
+           within 4
+
+           Why this matters
+             Near the right end the fade is almost all sky: 0.2 0.45 0.85,
+             stored 51 115 217. Written as light it is 11 44 175.
+
+           Hint
+             The same fix as the left end.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/46a-the-fade-is-dark-and-so-are-its-ends/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>All three checks fail: near the left end 253 67 10 where 254 140 56 is expected, in the middle 131 55 93 where 190 128
+163 is, near the right end 11 44 175 where 58 115 216 is.</p><p>Run it from the course folder: <code>FixIt.bat 46a</code> on Windows, <code>./FixIt.sh 46a</code> on Linux. The code is in <code>fixit/46a-the-fade-is-dark-and-so-are-its-ends</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 46, Steps 1 and 9: the colours were decoded into light. What does <code>shadertool</code>'s <code>_UNORM</code> image do with the
+light written into it?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The mix is light, and an <code>_UNORM</code> image stores the number written as it is: the middle's green is light 0.217, and
+written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is almost one
+colour alone, the colour went through <code>Decode</code> and never came back: the designer's 0.55 green is written as its light,
+0.263, stored 67. The mix needs encoding once more on the way out.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    out_color = vec4(Encode(light), 1.0);                       // the image is _UNORM: the number for that light
+</code></pre>
+<p>Decode, mix, encode: the two colours become light, the light is mixed, and the mix becomes a number again. Lesson 46,
+Steps 9 and 11 are the same three steps.</p>
+<p><code>pow(light, vec3(1.0 / 2.2))</code> in place of <code>Encode</code> passes these three checks too: on this fade, measured over the whole
+picture, it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4. It is still the shortcut,
+not the curve: Lesson 46, Step 2, shows it 8 above at light 1/255, far darker than anything in this fade, whose darkest
+channel is the number 0.2, light 0.033.</p></div></details>
+</div>
+<p class="review-from">60 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/17-spirv-reflection.html#fixit-15a">17. Engine: SPIR-V reflection</a>.</p>
+<div id="fixit-15a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 15a: The bounds check that adds</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's helper, <code>WriteVertices</code> in <code>VertexWrite.hpp</code>, writes vertex data straight into a host-visible buffer.
+Their comment says it is bounds-checked, so a write that does not fit is refused and can never land in another
+buffer's memory. <code>main.cpp</code> asks their <code>FitsIn</code> about four writes into a 256-byte buffer and says what it expected for
+each; then it makes, for real, only the writes that should fit, and reads the buffer back. It builds on your Lesson 15,
+so FixIt runs it only once <code>TestEngine.bat 15</code> has passed. Fix <code>VertexWrite.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 15a - The bounds check that adds
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+20:12:01.258  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+20:12:01.260  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+20:12:01.291  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+20:12:01.291  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+256 bytes at offset 0, the whole buffer                      FitsIn says true  expected true
+64 bytes at offset 200, 8 past the end                       FitsIn says false expected false
+8 bytes at offset 18446744073709551612, far past the end     FitsIn says true  expected false
+0 bytes at offset 256, nothing at the very end               FitsIn says true  expected true
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The four log lines at the top end in the file and line that wrote them; this run used the course's own reference
+engine, <code>Reference.cpp</code>, so on your machine they name your own files and lines instead. The wrong answer is the third
+line of results: a write of 8 bytes at offset 2^64 - 4, far past the end, is accepted. Had <code>main.cpp</code> made that write,
+the address <code>MappedData() + offset</code> would itself have wrapped round (in C++ that is undefined behaviour; compiled with
+MSVC 19.51 here, as FixIt compiles it, it comes out 4 bytes before the buffer's start): <code>memcpy</code> would have written
+the 4 bytes just before the buffer, very likely the end of whatever the allocator put there, and the buffer's first 4.
+That is exactly what the colleague's comment says cannot happen.</p><p>Run it from the course folder: <code>FixIt.bat 15a</code>. The code is in <code>fixit/15a-the-bounds-check-that-adds</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 15, Step 2 lists the edges a bounds check must get right, and says why its check is two comparisons rather than
+one. Work out <code>offset + count</code> for the third case by hand, in 64-bit unsigned arithmetic.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>18446744073709551612 is 2^64 - 4. Adding 8 gives 2^64 + 4, which does not fit in 64 bits: unsigned arithmetic wraps
+round, and the sum is 4. 4 is less than 256, so <code>FitsIn</code> says yes. The check has to be written so that no sum is
+formed that could pass the largest value: compare the offset with the size, then the count with what is left.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline bool FitsIn(VkDeviceSize bufferSize, VkDeviceSize offset, VkDeviceSize count)
+{
+    return offset &lt;= bufferSize &amp;&amp; count &lt;= bufferSize - offset;     // never their sum, which can wrap round
+}
+</code></pre>
+<p><code>offset &lt;= bufferSize</code> comes first, so <code>bufferSize - offset</code> is never negative (in unsigned numbers, it would wrap round
+to a huge value and accept everything). Then the count is compared with what is left after the offset. Both edge cases
+in <code>main.cpp</code> stay right: 256 bytes at 0 exactly fills the buffer, and 0 bytes at 256 is allowed, as Lesson 15's own
+check allows them. A check that is right for every input is the only kind worth having here: the third case is
+nothing a game would ask on purpose, but an offset read from a corrupt file, or computed from a negative number stored
+in an unsigned variable, can be anything.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/76-residency-and-streaming.html"><span class="arrow">←</span> 76. Residency and streaming</a>
+<a href="../lessons/77-bandwidth-as-the-limit.html" class="next">77. Bandwidth as the limit <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,43 @@
+FIXES1 of Lesson 151 "The denoiser pass" (for REVIEW1, 8 November 2026)
+
+1. G clamped taps caught only by the GPU test. Test151Denoiser.cpp, "A flat image passes through unchanged, to the
+   border": a ramp one row high, 0..7, one unguided pass: CHECK(out[0] == 6/11) and CHECK(out[7] == 7 - 6/11) (skipped
+   taps: (0 x 3/8 + 1 x 1/4 + 2 x 1/16) / (11/16); clamped would give 0.375). The test's description says so.
+   mutations.py: "pass: clamped taps" -> CAUGHT by "A flat image" (and the GPU test). lesson.md Step 10 Why row
+   "skipped, not clamped" now cites the test and the numbers; @tests line "skipped taps, not clamped".
+2. E "the same test" with no antecedent: Step 10 Why row `sum / weights` now "the same test: at a corner the weights used
+   sum to (11/16)^2, not 1; and Step 5: not divided, band C came out 0.094" (the row above it now names the test).
+3. G "never 0" not true for every input. Denoiser.hpp @par What to write of ATrousIteration: true "for a unit normal, a
+   finite depth and a sigmaDepth above 0"; a zero normal makes the centre's normal weight 0, an infinite depth or a
+   sigmaDepth of 0 its depth weight NaN (measured: /tmp/work-0/rev151/g.cpp prints -nan, -nan, 0); a pixel that sees no
+   surface needs guides of its own first. Step 6's "One pass" bullet says the same. make_headers_md.py run.
+4. G GPU tolerance unverified elsewhere. Step 4 bullet: the GPU test allows 0.0001 of each pixel's value, a bound from
+   Vulkan's precision table and not tried on another GPU: pow is held only to exp2(y x log2(x)), log2 near 1 only to
+   2^-21 (spirvenv.adoc lines 2335-2339), so at sigma 128 a normal weight may be off by 128 x 2^-21 x 0.69 = 0.000042.
+5. S diagrams.py onepass(): redrawn with the two loops named and the way back written in the boxes ("loop 1: for each
+   pixel", "loop 2: for each of its 25 taps", "then back to loop 2", "then back to loop 1"), and the outside check
+   "checked before q is used as an index". Rendered and looked at (/tmp/work-0/rev151/g-onepass.png).
+6. S Step 5: "and a corner pixel has 16 of its 25 taps outside".
+7. S Step 5: "Band D, whose two passes are copied on through the other three, is the same in both." (denoise.comp line
+   101 copies src to dst for a band's missing passes; make.out lines 13 and 65 equal.)
+8. S At work: "fed guides of the same kind: normals, often depth and albedo, and for moving pictures a history".
+9. S Warm-up: "... from twice as far away, seen at the same angle, and by how much."
+10. G process safety. "A flat image passes through unchanged, to the border" now puts the image, its depths, gradients and
+    normals in the middle of buffers of NaN, 512 on each side (more than the farthest tap outside: 2 x 8 rows of 20 and
+    16), so a tap used as an index while outside reads NaN and the test fails, instead of reading foreign memory.
+    mutations.py: "pass: bounds off by one" -> CAUGHT; "pass: no outside check" -> CAUGHT (failed checks, no crash).
+    lesson.md Step 10: new Why row "skipped before it is an index". (The review's "the run crashes" was not true: a
+    negative index wraps to memory just before the buffer, measured as failures, not a crash; the page does not say
+    crash.)
+
+What I ran
+- renders/mutations.py, all 18 (15 old + 3 new): "unchanged 13 of 13 passing", 18 CAUGHT, 0 MISSED; copied to
+  mutations.out (19 lines) and .err; the GPU-only ones are still exactly the three the page names; page sentence "Of 18
+  small changes ..., all 18".
+- tools/sync_test_titles.py, tools/make_headers_md.py.
+- lessonkit simulate.py every + run 151: step 0: 0 of 9, step 8: 2 of 9, step 9: 4 of 9, step 10: 8 of 9, step 11: 9 of 9,
+  final 9 of 9, upto exit 0.
+- lessonkit/build.sh 151: page written; 0 navigation faults, 0 text collisions, 0 prose faults, signatures all found,
+  no bare names, headers and test titles up to date, no term links flagged; grepped the built page for each new sentence.
+- Fixits 150a and 151a unchanged (verified ok in the review).
+Not changed: refimpl.cpp and answer/ (no engine code changed); make.out.

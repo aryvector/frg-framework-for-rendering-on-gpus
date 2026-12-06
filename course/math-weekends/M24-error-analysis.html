@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M24. Error analysis — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · Bias and variance: the error has two parts</a>
+<a href="#sec1">Part two · Convergence: what more samples cannot fix</a>
+<a href="#sec2">Part three · Floating point: rounding with a bound</a>
+<a href="#sec3">Part four · Tolerances from the noise you measured</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M24 · Part 6 · Chapter 4 · Maths day</span></div>
+<div class="eyebrow">Part 6 · Chapter 4 · Maths day</div>
+<h1><span class="emoji">&#128207;</span>Error analysis</h1>
+<div class="box"><span class="box-title">How to use the day</span>
+<p>Four parts, each about one kind of error Part 6 met: the trade between bias and noise that every filter makes; the limit that no
+number of samples can pass; the rounding of floating point, with a bound; and how to set a tolerance so it neither hides a bias nor
+fails by chance. Every number is recomputed here — the fp16 errors on Lesson 153's own data — and the chart is drawn from exact formulas.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Part 6's last chapters kept finding the same things. Two filter passes beat five, then three beat two. A bias of 2% hid inside a
+tolerance set for noise; later a 0.13% one did. A two-valued estimator came out 0.7% low, and the renderer was innocent. Each was found by
+measuring. Today gives each its theory, so next time the number can be predicted before it is measured.</p></div>
+
+<h2 id="sec0">Part one · Bias and variance: the error has two parts</h2>
+<p>For any estimate X of a true value μ, the expected squared error splits exactly in two:</p>
+<pre><code>E[(X − μ)²] = (E[X] − μ)² + E[(X − E[X])²]  =  bias² + variance</code></pre>
+<p>Averaging reduces variance and does nothing for bias; filtering reduces variance and <em>adds</em> bias, by mixing neighbours' true values
+in. So a filter has a best width. For a step with noise σ = 0.5 per pixel and a box of n = 2h + 1 taps, the variance is σ²/n and the bias sits
+within h pixels of the step:</p>
+<!-- diagram:m24-mse -->
+<svg viewBox="0 0 640 214" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <defs><marker id="ah-m24-mse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <line x1="70" y1="160" x2="570" y2="160" stroke="#A0AEC0"/>
+  <polyline points="70,160.0 120,154.8 170,150.7 220,146.7 270,142.7 320,138.8 370,134.9 420,131.0 470,127.1 520,123.2 570,119.3" fill="none" stroke="#DD6B20" stroke-width="2" stroke-dasharray="5 4"/>
+  <polyline points="70,20.0 120,43.3 170,90.0 220,110.0 270,121.1 320,128.2 370,133.1 420,136.7 470,139.4 520,141.6 570,143.3" fill="none" stroke="#2B6CB0" stroke-width="2" stroke-dasharray="5 4"/>
+  <polyline points="70,20.0 120,38.1 170,80.7 220,96.7 270,103.8 320,107.0 370,107.9 420,107.6 470,106.5 520,104.7 570,102.6" fill="none" stroke="#2D3748" stroke-width="2"/>
+  <circle cx="370" cy="107.9" r="5" fill="#2F855A"/>
+  <text x="370" y="96" text-anchor="middle" font-size="11" fill="#2F855A">least: 13 taps</text>
+  <text x="320" y="180" text-anchor="middle" font-size="11" fill="#4A5568">half-width h, 0 to 10; the axis stops at 0.10 (one tap: 0.25) — every value exact</text>
+  <text x="80" y="206" text-anchor="start" font-size="11" fill="#DD6B20">orange dashed: bias²</text>
+  <text x="250" y="206" text-anchor="start" font-size="11" fill="#2B6CB0">blue dashed: variance</text>
+  <text x="430" y="206" text-anchor="start" font-size="11" fill="#2D3748">black: their sum, the MSE</text>
+</svg>
+<!-- /diagram:m24-mse -->
+
+<p>The least error, averaged over 60 pixels around the step, is at 13 taps: bias² 0.0179 + variance 0.0192 = <strong>0.0372</strong>, and
+0.0372 ± 0.0001 simulated over 20,000 noisy steps. Lesson 151's à-trous passes found the same shape — best at three passes, not five — and
+Lesson 154's denoised shadow, 20% bright with the noise gone, is the bias side of it.</p>
+
+<h2 id="sec1">Part two · Convergence: what more samples cannot fix</h2>
+<p>Monte Carlo's variance falls as 1/N, its error as N<sup>−1/2</sup> (Lesson 136); stratified points do better — for the quarter disc,
+about N<sup>−3/4</sup> (Lesson 144). But MSE = bias² + variance, and bias does not depend on N. Past the point where the variance has fallen
+below bias², more samples buy nothing: the error has a floor. That is why a biased method — a denoiser, a simple spatial combine, a missing
+Jacobian — must be judged by its bias, measured against a reference, and never by how smooth its image looks: Lesson 150's band without
+the Jacobian had one of the smallest errors per pixel and was 11% too dark.</p>
+
+<h2 id="sec2">Part three · Floating point: rounding with a bound</h2>
+<p>Every floating-point operation rounds to the nearest representable number, with relative error at most the <strong>unit roundoff</strong> u:
+2⁻²⁴ ≈ 6.0 × 10⁻⁸ for fp32, 2⁻¹¹ ≈ 4.9 × 10⁻⁴ for fp16. A sum of n terms, added one after another, errs by at most</p>
+<pre><code>γₙ × Σ|terms|,   γₙ = n u / (1 − n u)</code></pre>
+<p>For Lesson 153's 16-term sums: γ₁₆ = 7.9 × 10⁻³ in fp16 and 9.5 × 10⁻⁷ in fp32. Measured on the same data: fp16's largest error 1.665 × 10⁻³ —
+the GPU's figure exactly — at most 1.7 × 10⁻³ of Σ|terms|; fp32's 2.4 × 10⁻⁷. Both within their bounds; real errors partly cancel. The product
+of two fp16 numbers is exact in fp32 — 11 bits times 11 fits in 24 — so only the sums round.</p>
+<p>An 8-bit image rounds too, to steps of 1/255. When pixel values are spread out, the rounding error is uniform in ± half a step: mean 0, spread
+1/(255 √12) = 0.00113. When they take only a few values it is not random at all: Lesson 150's 0.08 and 0.24 rounded to 20 and 61 of 255, low by
+0.00157 and 0.00078 every time — a bias of 0.7% that no number of renders averages away.</p>
+
+<h2 id="sec3">Part four · Tolerances from the noise you measured</h2>
+<p>A band's mean over n pixels, each with error s, is uncertain by the <strong>standard error</strong> s / √n; the mean of k independent renders by
+their spread over √k (Lesson 149). A tolerance should be a few to ten standard errors: tight enough that a real bias falls outside it, loose enough
+that noise never does. Lesson 146's band of 8,192 pixels with error 0.088 each has a standard error of 9.7 × 10⁻⁴, 0.38% of its mean — so its 2%
+bias was five standard errors out, and a range set by eye for single pixels let it in. Lesson 154's two references agreed to 2.3 × 10⁻⁶ by noise
+alone at 2,048 paths — 0.0013% — so a tolerance of 0.2% was a hundred and fifty standard errors wide. Measure the noise first; then set the
+tolerance from it.</p>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. Write the mean squared error of an estimator in terms of its bias and variance.</div><details><summary>Show answer</summary><p>MSE = bias² + variance: E[(X − μ)²] = (E[X] − μ)² + E[(X − E[X])²], the cross term vanishing because E[X − E[X]] = 0.</p></details><div class="practice-q">2. Why does a wider filter not always help?</div><details><summary>Show answer</summary><p>It divides the noise&#x27;s variance by the number of taps, but mixes more of the neighbours&#x27; true values in: bias² grows. The sum is least at some width — 13 taps for this step, MSE 0.0372.</p></details><div class="practice-q">3. What is fp16&#x27;s unit roundoff, and the bound on a 16-term sum&#x27;s error?</div><details><summary>Show answer</summary><p>2⁻¹¹ = 4.88 × 10⁻⁴; γ₁₆ = 16u / (1 − 16u) = 7.87 × 10⁻³ times the sum of the terms&#x27; magnitudes.</p></details><div class="practice-q">4. Band C&#x27;s mean in Lesson 146 had a per-pixel error of 0.088 over 8,192 pixels. What is its standard error?</div><details><summary>Show answer</summary><p>0.088 / √8,192 = 9.7 × 10⁻⁴ — 0.38% of the mean. A 2% bias is five of those.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><p style="font-size:14px;color:var(--muted);margin:0 0 10px">These want code, a trace, or a judgement — not a definition. Write the answers in <code>NOTEBOOK/</code>. Where one says <strong>Debug</strong>, work out the cause before reading on; that reasoning is the skill, not the answer.</p><div class="practice-q">H1. <strong>Prove.</strong> Show that MSE = bias² + variance.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Add and subtract E[X] inside (X − μ)², and expand.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>(X − μ)² = (X − E[X])² + 2(X − E[X])(E[X] − μ) + (E[X] − μ)². Take expectations: the first term is the variance, the last is bias², and the middle vanishes because E[X − E[X]] = 0 while E[X] − μ is a constant.</p></div></details><div class="practice-q">H2. <strong>Compute.</strong> A step, noise σ = 0.5 per pixel, a box filter of n = 2h + 1 taps. Why does the MSE have a minimum, and where is it?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>The variance is σ² / n everywhere; the bias is non-zero only within h pixels of the step, and grows with h.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>Variance falls as 1 / n; the squared bias, averaged over the 60 pixels, grows roughly in proportion to h. Their sum is least at h = 6 — 13 taps — with bias² 0.0179 and variance 0.0192: MSE 0.0372, and 0.0372 ± 0.0001 simulated over 20,000 noisy steps. At the minimum the two are about equal — the usual shape of the trade.</p></div></details><div class="practice-q">H3. <strong>Check.</strong> Lesson 153&#x27;s fp16 accumulator erred by 1.67 × 10⁻³. Is that within the bound?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>The bound is γ₁₆ × Σ|a_k b_k|; compare the error with the sum of the magnitudes of the products it came from.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>Yes. Recomputed on the same data in Python&#x27;s float16, the largest error is 1.665 × 10⁻³ — the GPU&#x27;s number — and the largest ratio of error to Σ|terms| is 1.7 × 10⁻³, under the bound&#x27;s 7.87 × 10⁻³. Bounds are worst cases; real rounding errors partly cancel. fp32&#x27;s bound, 9.5 × 10⁻⁷, likewise holds the portable path&#x27;s 2.4 × 10⁻⁷.</p></div></details><div class="practice-q">H4. <strong>Judgement.</strong> Lesson 154&#x27;s roulette check first used a tolerance of 0.2%. Using this day&#x27;s Part four, what should it have been, and why?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>The two references&#x27; per-pixel difference had an rms of about 0.0007 at 512 paths, over 16,384 pixels.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>The difference of their means is uncertain by about 0.0007 / √16,384 = 5.5 × 10⁻⁶ — 0.003% of 0.1809 — so a tolerance near ten standard errors, 0.03%, is strict enough to see a real bias and loose enough never to fail by chance. 0.2% was seventy standard errors wide, and a −0.13% roulette bias fitted inside it.</p></div></details></div>
+
+<div class="bottom-nav">
+<a href="../reviews/chapter-6-4.html"><span class="arrow">←</span> Part 6 · Chapter 4 review</a>
+<a href="../START-HERE.html" class="next">Map <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

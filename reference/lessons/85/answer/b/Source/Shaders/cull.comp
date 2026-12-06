@@ -1,0 +1,68 @@
+//@@ step 18
+#version 450
+// The culling: one invocation a tree. A tree whose bounding sphere is wholly outside one of the camera's six planes
+// writes nothing; a tree that is kept takes the next slot from the count and writes its draw command there.
+layout(local_size_x = 64) in;
+
+struct Tree
+{
+    vec3  foot;
+    float height;
+    float spread;
+    uint  species;
+    uint  unused0;
+    uint  unused1;
+};
+
+struct Command   // VkDrawIndexedIndirectCommand, 20 bytes
+{
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint firstInstance;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Trees
+{
+    Tree trees[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer Frustum
+{
+    vec4 planes[6];   // xyz the normal, pointing in; w the distance
+};
+
+layout(std430, set = 0, binding = 3) writeonly buffer Commands
+{
+    Command commands[];
+};
+
+layout(std430, set = 0, binding = 4) buffer Count
+{
+    uint drawCount;
+};
+
+layout(push_constant) uniform Mesh
+{
+    uint indexCount;   // the tree's mesh: the first of the pool
+} mesh;
+
+const uint kTrees = 512u;
+
+void main()
+{
+    uint tree = gl_GlobalInvocationID.x;
+    if (tree >= kTrees)
+        return;
+    Tree t = trees[tree];
+    // The tree's bounding sphere: its middle, and far enough to hold the foot, the top and the crown.
+    vec3  centre = t.foot + vec3(0.0, 0.5 * t.height, 0.0);
+    float radius = 0.6 * t.height;
+    for (int p = 0; p < 6; ++p)
+        if (dot(planes[p].xyz, centre) + planes[p].w < -radius)
+            return;
+    uint slot = atomicAdd(drawCount, 1u);
+    commands[slot] = Command(mesh.indexCount, 1u, 0u, 0, tree);
+}
+//@@ end

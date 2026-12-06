@@ -1,0 +1,74 @@
+FIXES1 of Lesson 79 "External memory and semaphores" (answers REVIEW1.txt, 8 November 2026)
+
+All 16 findings fixed; none rejected. Files changed: lesson.md, diagrams.py (share figure), renders/measure79.cpp,
+renders/make.out and words.out (rerun), renders/mutations.py, renders/mutations.out (rerun, 27 lines), sim/
+(re-simulated), the course's frg/tests/Test79ExternalMemory.cpp (one new test: 14 now; sync_test_titles.py run), fixit
+78a's page.md (finding 12). The engine code (answer/src/ExternalMemory.cpp, its refimpl section) and the header are
+unchanged.
+
+Measurements: bash make.sh > make.out 2> words.out, 3 runs, md5 6b5e063eadb11926f8c90f26e63bc200 each time (words.out
+54dd385903e582f0f0b88f86f168eb9c each time); lines at most 86 columns. make.out grew from 54 to 70 lines: the @terminal
+ranges moved, Step 2 1-11 -> 1-18, Step 3 12-26 -> 19-33, Step 4 27-53 -> 34-70 (the old 27-53 also left out line 54,
+case 8's "the layer: nothing"; now included). The share figure's docstring range 19-26 -> 26-33.
+
+1. E  Two mistakes crashed the run. (a) "export: no pointer check": the test of a device without the extension now
+   REQUIREs that vkGetDeviceProcAddr gives null there, and runs ExportMemoryFd through ExportOutcome: on Linux in a
+   forked child (crash handlers reset to default in the child, exit 10 FeatureUnsupported, 11 anything else, any other
+   end = crashed), on Windows directly (doctest catches the access violation and the run goes on). (b) "export: size
+   not carried": the test across two devices now REQUIREs fd >= 0, size and type before importing. Reruns: (a) CAUGHT
+   17 of 18 (was "9 of 17 ... 7 not run"), (b) CAUGHT 16 of 18 (was "10 of 17 ... 6 not run"), both runs complete. The
+   reference passed 10 of 10 repeated runs of L78+L79 (29 of 29 each): the fork is stable. Page: the mutation sentence
+   says none crashed now and names the two that did before; "Done when" says the test runs ExportMemoryFd in a child on
+   Linux and why.
+2. E  Step 3 rewritten: every access is the CPU's through vkMapMemory; the exporter read word 1 after waitpid said the
+   child had ended; a semaphore orders queue work, not CPU accesses, and is needed once both sides' GPU queues use the
+   memory, which this measurement did not do. Step 5's sentence and the share figure's caption match ("the exporter
+   read word 1 after waitpid() saw the child end: CPU accesses, ordered on the CPU"). Figure rendered and looked at.
+3. E  Step 10 @why "the check first": what it can refuse in ImportMemoryFd (no fd, other identifiers, a buffer not made
+   for the handle); size and type cannot be wrong there, being the exporter's; the size and type rules stay for callers
+   who allocate themselves.
+4. E  "The importing device's layer, in its own instance, never saw the export."
+5. G  Measured instead of narrowed: measure79 now asks binary and timeline semaphores through OPAQUE_FD, SYNC_FD and
+   OPAQUE_WIN32, fences through all three, and prints whether the four extensions are listed (make.out 8-18: every
+   feature 0; VK_KHR_external_semaphore and VK_KHR_external_fence listed, neither _fd one). Step 2 says exactly that,
+   and that other handle types were not asked.
+6. G  Step 3: the child got the descriptor by fork(); an unrelated process receives it over a Unix socket, OPAQUE_FD
+   being "transportable over a socket using an SCM_RIGHTS control message" (read on the Vulkan 1.3 man page of
+   VkExternalMemoryHandleTypeFlagBits today); not measured.
+7. G  New measurement: measure79 cases 9 and 10, a pipe's descriptor and a closed number, each with the exporter's size
+   and type: VK_ERROR_INVALID_EXTERNAL_HANDLE, layer silent, and the pipe's descriptor still open afterwards (make.out
+   62-70). New test "An import Vulkan refuses imports nothing, and the fd stays the caller's" (a pipe's read end, the
+   check passed, expects VulkanCallFailed, e.fd unchanged, layer silent; skipped on Windows, saying why). New mutation
+   "import: fd taken before the call" (exported.fd = -1 before vkAllocateMemory): CAUGHT. Step 4 has a bullet for the
+   two cases; Step 10's @why on fd = -1 cites it.
+8. G  Step 9 @why "dedicated when asked": quotes the DEDICATED_ONLY bit ("must use the mechanisms defined by
+   VkMemoryDedicatedRequirements and VkMemoryDedicatedAllocateInfo to create (or import) a dedicated allocation", the
+   Vulkan 1.3 man page) and says plainly that ImportMemoryFd adds no VkMemoryDedicatedAllocateInfo, so on a
+   DEDICATED_ONLY GPU it is not enough; not run here. (Changing the API was not chosen: no GPU here could test it.)
+9. G  The mutation sentence names VUID-VkPhysicalDeviceExternalBufferInfo-None-09500 ("usage: must not be 0",
+   validusage.json 1.3.275) and that layer 1.3.275 did not report it. Test 1 now asks two usages (STORAGE, and
+   VERTEX|TRANSFER_DST) and compares each with Vulkan's answer; on lavapipe the answers are equal, so "buffer: usage not
+   asked" is still MISSED, as the page says.
+10. G Step 3: "Every read and write here is the CPU's, through vkMapMemory: no shader touches the memory."
+11. S "the values 1 to 256 written into its 256 words"; the figure's box says the same.
+12. S Fixit 78a's page.md @output: each layer line ends in the engine's file and line (Lesson 10's messenger),
+    Reference.cpp here, the learner's own file on their machine. broken.txt refreshed by verify_fixits (now
+    Reference.cpp:5277; the number follows refimpl.cpp and will move again when it changes, which is why the page says
+    what the field is).
+13. S Step 4: lavapipe answered vkGetMemoryFdPropertiesKHR anyway, VK_SUCCESS and 0x1, against the rule.
+14. S Step 5: "Step 4 found the type is not to be asked of it and a wrong size goes unnoticed, and the identifiers are
+    the compatibility table's rule".
+15. S The table is cited from the specification's VkExternalMemoryHandleTypeFlagBits page, read 8 November 2026 in the
+    Vulkan 1.3 registry (OPAQUE_FD: "Must match" for both; DMA_BUF: "No restriction").
+16. S "Done when" gives the skip text "the GPU cannot export and import OPAQUE_FD memory".
+
+Also: "descriptors" in Step 3 and "handles" in Step 2 wrapped [[...]] (file descriptors / handle types, not the
+terms).
+
+Checks run:
+- mutations.py (CAUGHT / CRASHED / MISSED, JOBS=1): 27 mutations, 24 CAUGHT, 0 CRASHED, 3 MISSED (the three the page
+  names). Page sentence updated.
+- simulate.py every, then run 79: steps 0/7/8/9/10: 0, 3, 9, 11, 14 of 14; final 14 of 14; upto exit 0.
+- verify_fixits.sh 79a (Lesson 80's warm-up): ok.
+- build.sh 79: no bare names, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults; term
+  links read.

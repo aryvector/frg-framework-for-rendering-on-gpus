@@ -1,0 +1,102 @@
+FIXES1 of Lesson 66 "The render graph, part two" (answers REVIEW1.txt, 8 November 2026)
+
+All 13 findings handled: 12 fixed, 1 needed no change (13, as the review says). None rejected.
+Files changed: lesson.md, diagrams.py (table), renders/measure66.cpp, renders/make.sh, renders/make.out, renders/words.out,
+renders/mutations.py, renders/mutations.out, NEW renders/spec275.txt (the specification's words, see 1), sim/ (re-simulated),
+answer/src/RenderGraph.cpp and the same code in engine_reference/refimpl.cpp (Present row, StageCovers/AccessCovers),
+the course's frg/include/frg/RenderGraph.hpp (StageAccessFor and BarrierIsOverbroad docs; make_headers_md.py run),
+frg/tests/Test66Barriers.cpp, fixit 66a (bundle page.md, the course's fixit/66a-.../fixit.txt title, broken.txt/fixed.txt).
+The answer's code and refimpl's Lesson 66 section are the same code (refimpl as lambdas, as before).
+
+Specification sources. The local registry has no prose, so the page's quotations come from the Vulkan-Docs sources at tag
+v1.3.275 (the layer's version), fetched from raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/v1.3.275/ and kept, with
+file and line numbers, in renders/spec275.txt: synchronization.adoc 511-518 (BOTTOM_OF_PIPE "equivalent to
+VK_PIPELINE_STAGE_2_NONE in the second scope"), wsi.adoc 1342-1349 (presenting makes writes visible itself) and 1446-1457
+(the note: dstAccessMask 0, dstStageMask BOTTOM_OF_PIPE, for the old VkImageMemoryBarrier), renderpass.adoc 5439-5445
+(LOAD_OP_LOAD's read accesses), and vk.xml's syncequivalent lists for ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ, SHADER_WRITE.
+
+1. E  Present's destination BOTTOM_OF_PIPE. Fixed by option (a), with (b)'s honesty kept.
+   StageAccessFor(Present) is now COLOR_ATTACHMENT_OUTPUT, 0, PRESENT_SRC_KHR (answer, refimpl, header doc, Step 7 item 3,
+   Step 7 Why rows, the table figure). Only Lesson 66 uses Usage::Present (grep of the course, tests, apps, bundle).
+   Step 4 rewritten: no access, because presenting makes the image visible itself (wsi.adoc quoted); a real stage, by
+   Lesson 36 Step 7's reasoning (signal at ALL_COMMANDS, the change between the barrier's halves, NONE measured as a
+   hazard at every present). It then says plainly that the specification's own note on presenting suggests BOTTOM_OF_PIPE
+   (quoted), that its synchronization chapter makes BOTTOM_OF_PIPE NONE in a second scope (quoted), that layer 1.3.275
+   reported nothing for BOTTOM_OF_PIPE in Lesson 36's renderer (make.out 27-30, measured again), and that this is the
+   layer's model, not a promise; COLOR_ATTACHMENT_OUTPUT is right by both readings and is Lesson 26's row, which Lesson
+   36 measured clean (36 make.out 18-21). measure66's present cases now use COLOR_ATTACHMENT_OUTPUT (access 0, then
+   MEMORY_READ: both "nothing", cases 11-12); the old BOTTOM_OF_PIPE + COLOR_ATTACHMENT_READ case (VUID 03910) is gone,
+   since it no longer bears on the row. Test "Present is the end of the line": checks COLOR_ATTACHMENT_OUTPUT; why/hint
+   rewritten (title unchanged). Mutations: 'present: stage BOTTOM_OF_PIPE' added (CAUGHT), the other two moved to the
+   new row (CAUGHT).
+
+2. E  "the course's table/NeedsBarrier before this lesson". Fixed: Step 2 is now "two rows that are easy to get wrong",
+   "a first draft of the table could give ...", and says Lesson 26, Step 4 measured why both are wrong; Step 3 "a first
+   draft of NeedsBarrier could say none"; the outcome says "the rows a first draft gets wrong, each beside this lesson's
+   row"; the figure caption "Step 2 measures the first two rows, Step 4 the last"; At work "a first draft's wrong rows".
+   measure66.cpp's comments and names (kColourDraft, kDepthDraft) and make.sh's comment no longer speak of a course table.
+
+3. E  "line 12 / Line 14 / line 22". Fixed: every reference is a case number the block shows (cases 1-13). make.out was
+   reordered (finding 10), so all @terminal ranges were re-cut: 1-12, 13-20, 27-30, 21-26.
+
+4. G  StorageRead's stage untested. Fixed: Test66Barriers "Storage use is GENERAL ..." checks
+   StageAccessFor(Usage::StorageRead).stage == COMPUTE_SHADER. Mutation 'storage read: FRAGMENT stage' added: CAUGHT
+   (16 of 18 passing).
+
+5. G  Only three meta-flags handled. Fixed by handling the four others: StageCovers takes ALL_GRAPHICS as the table's
+   graphics stages (COLOR_ATTACHMENT_OUTPUT, EARLY/LATE_FRAGMENT_TESTS, FRAGMENT_SHADER) and ALL_TRANSFER as COPY;
+   AccessCovers takes SHADER_READ as SHADER_SAMPLED_READ|SHADER_STORAGE_READ and SHADER_WRITE as SHADER_STORAGE_WRITE
+   (the vk.xml equivalences, spec275.txt). Header doc, @warning and @return say so, and that a required bit outside the
+   table is covered only by itself or ALL_COMMANDS. Step 5 names the four; Step 10 What you write items 1-2 and three
+   new Why rows (the table's bits only; no layouts; "differs" compares bits, so SHADER_WRITE alone counts as differing).
+   New test "ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ and SHADER_WRITE cover what they stand for" (ALL_GRAPHICS in a
+   destination and in a depth source, SHADER_READ for sampled and storage reads, ALL_TRANSFER, a compute destination not
+   covered by ALL_GRAPHICS, SHADER_WRITE, SHADER_READ not covering a write); 14 tests now (outcome, Step 6, Done when,
+   @tests table). Mutations added, all CAUGHT: ALL_GRAPHICS not special / covers all / without the tests, ALL_TRANSFER
+   not special, SHADER_READ not special / as every read, SHADER_WRITE not special.
+
+6. G  "the read ... the depth test reads" under "Measured". Fixed by measuring: measure66 cases 5-6, depth copied in,
+   moved to DEPTH_STENCIL_ATTACHMENT_OPTIMAL and loaded by a rendering, the destination with the write alone:
+   SYNC-HAZARD-READ-AFTER-WRITE (words.out: usage SYNC_EARLY_FRAGMENT_TESTS_DEPTH_STENCIL_ATTACHMENT_READ, prior
+   SYNC_IMAGE_LAYOUT_TRANSITION, write_barriers the depth writes only); with the read, nothing. The same pair for colour
+   (cases 1-2). The page quotes LOAD_OP_LOAD's words for both formats (renderpass.adoc). The depth test reading depth is
+   now a plain statement, not presented as measured. Noted while measuring, not on the page: a load after a rendering
+   that cleared and stored the attachment (no layout change between) drew nothing from the layer, colour or depth (a
+   first version of the new measure66, run once, its output not kept); the
+   cases chosen are the ones where the layer can see the missing read (after a change of layout), and the page claims
+   nothing about the other.
+
+7. G  Layouts outside BarrierIsOverbroad unstated. Fixed: Step 10 item 3 "The layouts are in neither", a Why row "no
+   layouts", the header doc. Test "An ALL_COMMANDS barrier is recognised as overbroad" checks the same masks with
+   oldLayout UNDEFINED is not overbroad. Mutation 'overbroad: layouts compared': CAUGHT.
+
+8. S  "two of them are wrong pictures". Fixed: "only two of them are races".
+
+9. S  "this table's BOTTOM_OF_PIPE". Gone with 1: the row is COLOR_ATTACHMENT_OUTPUT, and Step 4 says "this lesson's row".
+
+10. S Case 1 never shown. Fixed: measure66 rebuilt; every case is shown and discussed (Step 2: 1-6; Step 3: 7-10;
+    Step 4: 11-13 and Lesson 36's renderer).
+
+11. S Fixit 66a title. Fixed: "The shadow map is moved as a colour attachment" (bundle page.md and the course's
+    fixit.txt; the folder name is unchanged, as other fixits' names differ from their titles too). Hint 2 now says the
+    copy itself reads the right layout, that the colour row moves the map to a layout the rendering does not use it in,
+    and that layer 1.3.275 did not report that mismatch (broken.txt: 4 errors, 2x 01208 and 2 WAW, none for the layout).
+    bash verify_fixits.sh COURSE 66a: "ok 66a broken: not passing; fixed: PASS"; broken.txt's first line has the new title.
+
+12. S Empty @seen in Steps 8 and 9. Fixed from the simulation: Step 7 "nine wait: three for NeedsBarrier, six for
+    BarrierFor"; Step 8 "8 of 14 ... six wait for BarrierFor"; Step 9 "10 of 14 ... four wait for BarrierIsOverbroad";
+    Step 10 "All 14 pass".
+
+13. S Fixit 65a: no change needed, as the review says.
+
+What I ran
+- bash make.sh COURSE three times: identical (md5 ac788c6b8daf07bf2dfe36c33ba57f91), every line at most 86 characters;
+  kept as make.out / words.out.
+- python3 mutations.py COURSE (37 mutations): unchanged 18 of 18 passing; 37 of 37 CAUGHT (mutations.out). The page
+  says 37.
+- simulate.py every, then run 66: step 0: 0 of 14, 7: 5, 8: 8, 9: 10, 10: 14, final 14 of 14. "upto exit 1" comes from
+  two Lesson 61 tests (secondary command buffers), not from this lesson; another fixer works on 61.
+- bash build.sh 66: no bare names flagged, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose
+  faults. Term links read: "moved" in Step 2 was the C++ sense, now [[moved]].
+- The five figures screenshotted from the built page with playwright; the table figure looked at (Present row, caption).
+- g++ -fsyntax-only of Test66Barriers.cpp.

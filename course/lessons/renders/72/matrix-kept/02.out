@@ -1,0 +1,73 @@
+
+Lesson 72 · Testing: stress and hazards
+
+  ok        The sums are right for every count up to 193, and at the capacity
+  ok        One PrefixSum, run 100 times, is right every time
+  FAILED   With synchronization validation, one run reports no hazard
+           difference.empty()
+             got: false
+             the sums are wrong: at 64, 3877642944 for 3756168904; 936 of 1000
+             wrong
+           (watch).New() == 0u
+             got: 2 == 0
+             the validation layer reported 2 error(s) during this test; the
+             last: vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader
+             stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkBuffer
+             0x60000000006, which was previously written by another
+             vkCmdDispatch command. 
+The buffer is referenced by descriptor
+             binding 1 (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) from descriptor set
+             0 (VkDescriptorSet 0xb000000000b), VkPipeline 0xf000000000f.
+The
+             current synchronization allows
+             VK_ACCESS_2_SHADER_READ_BIT|VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
+             accesses at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, but to
+             prevent this hazard, it must allow these accesses at
+             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT.
+
+           Why this matters
+             On the course's GPU the sums came out right without the barrier
+             when nothing stopped the calls: only the validation layer's
+             synchronization checks see a barrier that is missing or waits at
+             the wrong stage.
+
+           Hint
+             A kit made with synchronization validation (MakeKit's third
+             argument), skipped where the validation layer is not installed; a
+             ValidationWatch first. One run of 1000 values: the sums right, and
+             no validation error.
+  FAILED   Recorded twice in one command buffer, no hazard and the sums right
+           difference.empty()
+             got: false
+             recorded twice, the sums are wrong: at 64, 2240667793 for
+             1033008748; 936 of 1000 wrong
+           (watch).New() == 0u
+             got: 4 == 0
+             the validation layer reported 4 error(s) during this test; the
+             last: vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader
+             stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkBuffer
+             0x60000000006, which was previously written by another
+             vkCmdDispatch command. 
+The buffer is referenced by descriptor
+             binding 1 (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) from descriptor set
+             0 (VkDescriptorSet 0xb000000000b), VkPipeline 0xf000000000f.
+The
+             current synchronization allows
+             VK_ACCESS_2_SHADER_READ_BIT|VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
+             accesses at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, but to
+             prevent this hazard, it must allow these accesses at
+             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT.
+
+           Why this matters
+             PrefixSum promises it can be recorded more than once into one
+             command buffer: the second recording's first pass overwrites what
+             the first recording's second pass read, and only the barrier at
+             the end orders them.
+
+           Hint
+             The same kit. Write 1000 values; in one FRG::Test::Run, Record
+             them twice. The sums right, and no validation error. Record of a
+             count of 0, and of one above the capacity, is refused.
+
+  2 of 4 passing.  2 failed.
+

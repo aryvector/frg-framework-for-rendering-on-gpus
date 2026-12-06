@@ -1,0 +1,118 @@
+D_NOTES, Lesson 136 "Monte Carlo estimation" (job D, 11 November 2026)
+
+Backups before the first edit: /tmp/work-0/d136/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+answer.preD/, sim.preD/, renders.preD/, reference_apps_lesson136.preD/); the given shader: /tmp/work-0/d136/given/
+estimate.comp. Scratch: /tmp/work-0/d136137140/ (its course/ is a scratch course with the reference engine).
+
+Steps: the old Step 7 ("copy estimate.comp", @write/@why) and Step 8 (the app) are gone. New Part 3, in the D shape:
+  Step 7 The app (quick, main.cpp, 9 rules in two groups); Step 8 The shader: one estimate a pixel (think, shader.comp,
+  14 rules in four groups, every band at the pushed 4 as a stand-in, "//@@ step 8 until 9"); Step 9 Four bands (quick,
+  3 rules); Run it 9 -> 10. The route figure follows (Steps 7, 8, 9, 10). App first, so that each shader step is judged
+  by stages 3 to 5 at once. Grep of lessons/*/lesson.md, the course's fixit/ and practice/: no other lesson cites Lesson
+  136's Steps 6 to 9 (Lesson 149 cites Step 2, Lesson 139 "Lesson 136 measured pixel (0, 0) black": both still true).
+
+Shader moved: estimate.comp was answer/shader.comp byte for byte (diff), so the answer's file stays, now under
+//@@ step 8 with the band lines under //@@ step 9. Deleted from the course's apps/lesson136/ (now README.md and
+expected.spec only). /tmp/bundle/reference_apps/lesson136/ holds main.cpp and shader.comp, each equal to the answer
+without its markers (checked with appsim.at_step); main.cpp's header comment no longer says "a copy of the given
+estimate.comp", in both. None stays given: it is not a reference to compare with.
+/tmp/bundle/m136/ (an old maintainer measurement folder with its own estimate.comp) is untouched; assets/site-search.js,
+rebuilt by build.sh, no longer names estimate.comp, importance.comp or nee.comp (grep: 0).
+
+Background steps: Step 3 retitled "four bands, and other random numbers": the reference app's shader, and a new
+paragraph and two terminals from renders/streams.out (below). Step 4's seed paragraph in words (no code fragments of
+the answer: the seed's three numbers named in words). Step 5's table from the new variants.out, 17 rows; paragraphs on
+the new check and on the three changes that pass. Step 6: the contract block (the three declarations), labelled as such.
+Figures: route redrawn for the new steps; seed's boxes in words ("a hash of x, y and a constant C", "the state hashed
+again") in place of the answer's expressions.
+
+Measurements (all with FRG_NO_RECORD=1, nice -n 10, one GPU job at a time):
+- renders/measure136.cpp and make.sh read shader.comp from the folder given (the reference app); make.sh now takes
+  COURSE SHADERS and says it needs the maintainer's files. Re-run: make.out differs from the old only in line 1 ("the
+  reference app's shader.comp") and line 4 ("1. as written"); words.out and both pictures byte-identical (cmp).
+- NEW renders/streams.sh, streams.out (measure136 with a third argument, "streams"): the reference shader with only its
+  random numbers changed, 100 seed constants (hash(k) with its top bit set in place of 0x9E3779B9), 100 streams of
+  Lesson 139's PCG (PcgHash((y x width + x) ^ PcgHash(k)), Random by PCG's step and permutation), and its own numbers
+  rounded down and up (floor/ceil of v x 255 over 255 before imageStore: the specification lets convertFloatToUint return
+  either of the two nearest values, fundamentals.adoc "Conversion From Floating-Point to Normalized Fixed-Point", "should
+  round to nearest"). Every band check stayed 8.0 or more standard deviations (of the 200 runs) inside its range (the
+  band 1 mean, A and B together, 8.4; band 1 mean in B alone 8.0); rounding moved the means by 0.002 and the spreads by
+  at most 0.0001. Pixel (0, 0) 6 to 192, black in 0 of 200; its chance of black worked out in the program: 1.9e-5
+  (rounded to the nearest), 7.6e-5 (rounded down).
+- renders/variants.py: every file from the reference app; GIVEN no longer has estimate.comp; first lines say it needs
+  the maintainer's files. Re-run whole on the new spec (9 checks): the seven old variants give the same failures (counts
+  now of 9); the seed without its constant now fails 8 of 9 ("pixel (0, 0) is rgb(0, 0, 0)"). New: bounce not offset
+  (5 of 9, means 0.2833 to 0.2843), uniform pdf 1/pi (1 of 9), cosine left out (5 of 9), albedo alone (2 of 9), state
+  passed by value (5 of 9, spreads 0.2983 to 0.3020), no push constants (stage 4, VUID-vkCmdDispatch-maintenance4-08602),
+  #version 450 (stage 3, 'rayQueryEXT' : undeclared identifier), and three that pass 9 of 9: the build's barrier without
+  the compute stage, the camera ray left out, the bounce ray left out (the sky always).
+
+expected.spec (rule D, a mistake that passed): a ninth check, "pixel 0 0 rgb 128 128 128 tol 127" (any red 1 to 255),
+title "Pixel (0, 0) is not black", for the seed without its constant, which passed 8 of 8 before (pixel (0, 0) black,
+make.out case 6). Measured: the reference passes 9 of 9; the mistake fails 8 of 9; each of the five old variants that
+failed still fails the same checks and passes the new one (each count one higher, of 9); over 200 streams the pixel was never black. The header comment
+says so. Backup: /tmp/work-0/d136/expected.spec.preD. The spec's hints print no answer lines (rule S): unchanged.
+Lessons this reaches: none copies this app (grep of apps/*/README.md and lessons/*/lesson.md for "lesson136" / "Copy
+your apps/lesson136"); Lesson 137's page now says "Lesson 136's check of that pixel is the one that sees it".
+
+Rules and their evidence: the old @why rows are rule reasons (the count, the seed, the constant, N - 1, the plan's
+16,777,216 and 2,818,048). Added: the three passing changes are said plainly in the rules ("checked only by reading
+it") and in the README's "What the checks cannot see". Stage 3's one check ("Every sample traces its bounce ray")
+is met by the camera ray's query as well; the page says so. The specification sentence for the barrier is from
+synchronization.adoc, "Pipeline Barriers" (line 6265 of the 1.3.275 chapters). VUID-vkQueueSubmit2-commandBuffer-03878
+as in the pilots. Cross-references looked up: Lesson 05 Step 7 (includes), 15 (ImmediateSubmit), 56 Step 8 (--out,
+validation, the app's folder), 126 Step 8 (ray queries) and its lowbias32 hash, 130 Step 9 (the OffsetRayOrigin port),
+134 (the plan), 139 (PCG).
+
+README (apps/lesson136/README.md): rewritten for D: no given shader, the contract block, both files as requirements in
+words, the failure table from the new variants (13 rows), "What the checks cannot see" (three), the streams sentence.
+
+appsim re-run (its sim was from before the module layout): step 0 stage 2; step 7 stage 3 ("No .comp, .task, .mesh,
+.frag or ray tracing shader in apps/lesson136."); step 8 stage 5, 6 of 9 (bands 2 to 4's spreads 0.1492, 0.1471,
+0.1489); step 9 all five stages, 9 of 9. Every @seen and @checks note checked against step-K.txt. sim/chunks.json has
+no '"frg/' (0); the built page has none, and no 'frg/include/frg'. appsim wrote lessons/images/136-step-8.png and
+136-step-9.png. (136-four-bands.png in lessons/images is cited by no page: not mine, older than this job.)
+
+Checks: bash lessonkit/build.sh 136: built, 0 navigation faults, 0 diagram faults, prose 0 faults, signatures all
+found; check_api_names "mentions flagged: 1", which is lessons/131's "bare Fresnel", not this page. Term links read on
+the built page; wrong senses wrapped ([[moved]], [[moves]], [[layout]] of the module layout, [[Pipeline Barriers]]);
+the rest in their sense (BRDF, albedo, push constants, queue, barrier). grep of lesson.md and the README: no @write,
+@why, "frg/" include forms, include list, or "copy" of a shader ("copy it" only of the learner's own Lesson 135 app);
+the built page has no '"frg/' and no 'frg/include/frg'. Renders shipped: python3 /tmp/bundle/tools/ship_lessons.py 136.
+run_reference_apps.sh /home/you/gpud-course 136 137 140: "3 of 3 reference apps passing". Screenshots, every held
+part opened (9), 390 and 1280 px, overflow 0, no broken images, no script errors: /tmp/work-0/d136137140/shots/
+136-390.png, 136-1280.png and their -figNN.png crops (the route figure scrolls inside its box at 390 px, as the
+course's CSS intends).
+
+Could not verify here: Windows/MSVC; another GPU. The Run-it step says the Windows run of 10 November predates the ninth
+check, the move of the shader and the module layout's include lines. A GPU that rounds colours down was simulated by
+rounding in the shader (streams.out C), not run.
+
+For the maintainer:
+- Stage 3's check "Every sample traces its bounce ray" (requires OpRayQueryInitializeKHR) is met by the camera ray's
+  query alone, and in this scene a missing bounce ray changes nothing (variants.out 735-744). Its title claims more
+  than it can check; the page says so. A spec change cannot fix it (no counting assertion).
+- Independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (answers REVIEW_D.txt; coordinator's decisions 1 and 4)
+1 [E] done, decision 1. expected.spec: the check kept; its why now "about 2 times in 100,000 (7.59 on a GPU that rounds
+  colours down)"; its hint the reviewer's text, with 7.59 for the round-down chance ("If yours cannot be 0 at (0, 0) and
+  the pixel is still black, your stream is one of the rare ones (about 2 in 100,000, or 7.59 on a GPU that rounds down)
+  ... change your seed's constant"). Step 5: "less than 2/255 (4/255 on a GPU that rounds down): a chance of 1.90 in
+  100,000, or 7.59", what the rare correct learner is told and why a given seed is black every run or never. README: the
+  failure row adds "(or, rarely, a correct stream: below)", and the reviewer's sentence with 7.59. measure136's chance
+  line now prints two decimals; streams.sh re-run: streams.out line 243 "1.90e-05 ... 7.59e-05" (every other line as
+  before; the reviewer's enumeration over all 2^32 states gives the same, 1.90e-5 and 7.59e-5).
+2 [S] done: "the line before the last".
+3 [S] done: "7 on a GPU that rounds down ... (0.3333 - 0.0020 - 0.32) / 0.00158 = 7.2"; the README the same.
+4 [E] done, decision 4: title "The shader traces with a ray query", the reviewer's why and hint; Step 8's quote changed.
+5 [G] done: Step 8's hash rule gives lowbias32 (C. Wellons) in words, outside the held parts, and says why it is
+  one-to-one and that an invented mix is unmeasured; the README gives it too.
+6 [S] done, and every variants.out range re-mapped after the re-run (the hint and title texts moved later sections by
+  up to 4 lines): 376-433, 434-542, 543-600, 601-696, 697-706, 707-716, 717-728, 729-738, 739-748, 749-809.
+7 [S] done: the seed rule now says what the seed must do (both coordinates, off 0 everywhere) and "Step 4 gives the
+  reference's seed as an example".
+Re-run: variants.py (whole, 809 lines: same results, 9 of 9 for the reference; the seed without its constant 8 of 9);
+appsim (step 8 stage 5, 6 of 9; step 9 all five, 9 of 9; @seen and @checks notes checked); run_reference_apps.sh 136
+137 140: "3 of 3 reference apps passing". Shipped; build.sh 136: 0 faults, 0 flagged names; term links in their sense;
+screenshots 390 and 1280 px, 9 held parts opened, overflow 0, no errors.

@@ -1,0 +1,28 @@
+#version 460
+// Pass 2: average each pixel's raw estimate with its neighbours'. A box filter trusts every
+// neighbour; an edge-aware one only neighbours on the same surface at a similar depth.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 2, std430) buffer Guides { float ao[16384]; float depth[16384]; uint id[16384]; } g;
+layout(push_constant) uniform PC { int radius; uint edges; } pc;
+vec3 Base(uint id) { return id == 0u ? vec3(0.6) : id == 2u ? vec3(0.9, 0.2, 0.2) : vec3(0.9, 0.8, 0.2); }
+void main() {
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(px, ivec2(128)))) return;
+  int k = px.y * 128 + px.x;
+  if (g.id[k] == 0xFFFFu) { imageStore(frame, px, vec4(0.39, 0.47, 0.67, 1.0)); return; }
+  float sum = 0.0, weights = 0.0, sigma = max(float(pc.radius) * 0.5, 0.5);
+  for (int dy = -pc.radius; dy <= pc.radius; ++dy)
+    for (int dx = -pc.radius; dx <= pc.radius; ++dx) {
+      ivec2 q = px + ivec2(dx, dy);
+      if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(128)))) continue;
+      int j = q.y * 128 + q.x;
+      float w = exp(-float(dx * dx + dy * dy) / (2.0 * sigma * sigma));
+      if (pc.edges != 0u) {
+        if (g.id[j] != g.id[k]) w = 0.0;                                         // another surface
+        w *= exp(-abs(g.depth[j] - g.depth[k]) / (0.02 * g.depth[k]));        // a depth step
+      } else if (g.id[j] == 0xFFFFu) w = 0.0;                                    // even the box skips the sky
+      sum += w * g.ao[j]; weights += w;
+    }
+  imageStore(frame, px, vec4(Base(g.id[k]) * (sum / max(weights, 1e-6)), 1.0));
+}

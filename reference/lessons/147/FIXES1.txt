@@ -1,0 +1,61 @@
+FIXES1 of Lesson 147 "Reprojection and its failures" (for REVIEW1, 8 November 2026)
+
+Measurements changed first (renders/measure147.cpp, my edits only): case 1 now prints the 16 disagreements by kind and
+frame 0's distance range; case 5 is followed by a run of the truncated shader whose right half marks where the pixel
+fetched is not the nearest (counted by the class drawn); new cases 6 (an absolute tolerance of 0.03), 7 (no barrier
+between the passes, synchronization validation on, VK_EXT_validation_features enabled), 8 (as given, synchronization
+validation on, the control for 7), 9 (the box's transform left out, the CPU's box -1 to 1 too, the hidden floor's window
+classed on the CPU). Each case in its own child process, as before. make.sh run 3 times: make.out md5 315b1356a090...
+identical x3, words.out empty x3, no line over 86. Old make.out lines 1-7 unchanged.
+renders/variants.py: a variant "the barrier between the passes left out" added; the whole variants.py rerun once on a
+scratch course with the reference engine (/tmp/work-0/sc/course) after the spec change: variants.out replaced; it
+differs from the old one only in the two changed hints and the timestamps, plus the new variant (passes, 6 of 6).
+
+1. E camera "both towards (0, 0.2, 0)": lesson.md Step 1 now says both frames look the same way, along the line from
+   (0, 1.6, 2.2), halfway between the eyes, to (0, 0.2, 0), and that the camera slides sideways with fixed axes.
+2. E truncation "the neighbour, whose depth differs by more than 1%": measured on the GPU (make.out 36-40): the pixel
+   fetched was not the nearest for 7,826 pixels, 6,465 a column off, 3,041 a row off; 5,620 still valid, 2,206
+   disoccluded. Step 4's bullet rewritten with these numbers; the row-off fetches explained (the camera slides sideways,
+   so a point's row in frame 0 is a whole number in exact arithmetic, and a float a hair below it truncates to the row
+   above; checked: Right = (1, 0, 0), Up and Forward have x = 0). diagrams.py rounding() caption and the Step 7 why row
+   now give 7,826 / 2,206. expected.spec's hint for "Most of the floor finds its history" now says "for 7,826 pixels the
+   pixel fetched is a neighbour, and for 2,206 of them its distance differs by more than 1%".
+   (A first attempt counted moved pixels on the CPU in double; it disagreed with the GPU by ~500 pixels because of
+   exactly those whole-number rows, so it was replaced by the GPU marker run.)
+3. G off-screen 3,537 -> 3,473: measured 64 nearest-off/truncated-on pixels (55 valid, 9 disoccluded); the table row now
+   lists 3,473 off-screen and the bullet explains int() rounding towards 0 at either edge.
+4. E "for 16 pixels the nearest pixel saw another surface": measured (make.out 8-9): 15 GPU disoccluded / CPU valid,
+   1 GPU valid / CPU disoccluded, 0 other. Step 3 text now explains both kinds. @terminal 1-8 -> 1-11.
+5. S "distances about 3" and relative tolerance: measured 1.90 to 13.05 (make.out 10) and an absolute 0.03 (make.out
+   41-46: same counts as 1%). Step 2 now gives the range, why a tolerance at all (Step 4, 0.000001), why proportional
+   (a float's rounding grows with its size), and says plainly that a fixed 0.03 did as well here and the difference is
+   not measured in this lesson. Step 7 why row for `0.01 * expected` rewritten the same way.
+6. G barrier unmeasured: measured twice. make.out 47-58: no barrier with synchronization validation on, and the same with
+   the barrier: identical picture, layer silent in both (layer 1.3.275 did not report the missing barrier in this
+   ray-query shader). RunApps: the variant passes, 6 of 6 (variants.out, last block). Step 4 has a new part, "Two
+   changes that make no difference here", saying plainly that this machine cannot show the bug and why the barrier is
+   still required; Step 5's table has the row; Step 8's why row for the barrier rewritten; README row added. Step 4 is
+   retitled "Measured: four mistakes, and two changes that show nothing".
+7. G push {0, 1}: Step 8 item 5 now says the second word is the shader's `samples`, never read, kept to fill Lesson
+   146's 8 bytes.
+8. S 16 x 16 groups why: rewritten to lead with one invocation per pixel of a 128 x 128 frame, 8 x 8 a group.
+9. G crash after VUID 08114: Step 5 row now says "then the app crashes: exit code 139"; a bullet explains, with the
+   VUID's words (checked against validusage.json, exact). README row says the same; Step 8 why row too.
+10. G white window with the box's transform left out: measured (make.out 59-66): the CPU, with a -1 to 1 box, classes
+   all 48 window pixels off-screen; GPU and CPU agree on 16,383. Step 5 bullet explains (the bigger, nearer box shifts
+   out of frame 0's image) with the terminal; expected.spec hint now has a "White: ..." sentence.
+11. E At work "by depth and normal, as here": now "by depth, as here, by normal, and by colour".
+12. S "the history's memory read as 0": reworded to what was measured (every pixel not off-screen disoccluded, 3,537 /
+   16,384 = 0.2159) and that never-written contents are undefined.
+13. S tests() figure: redrawn with labelled branches: hit / nothing hit (white too), outside 0 to 127? yes off-screen /
+   no to the history, then "-1, or more than 1% from |p - frame 0's eye|?" with yes disoccluded / no valid.
+14. S passes() figure: the barrier drawn as its own box between the dispatches; pushes shown as {0, 1} and {1, 1}.
+15. S "checks the methods of the stage": Step 7 why row now says RunApps compiles shader.comp and checks that its SPIR-V
+   holds a ray query (OpRayQueryInitializeKHR).
+16. S rounding() docstring: "Step 4".
+
+Checks run: make.sh x3 (identical); variants.py full rerun (reference unchanged: 6 of 6, identical to the old first
+block); bash lessonkit/build.sh 147: wrote the page, signatures all found, 0 navigation faults, 0 diagram collisions,
+0 prose faults, no bare-name warnings; term links read, all in their sense. Figures rendered with playwright and looked
+at (/tmp/work-0/rev147/new0-2.png). Fixits 146a and 147a verified (ok, ok). The reference app and shader are
+unchanged, so sim/ needed no rerun.

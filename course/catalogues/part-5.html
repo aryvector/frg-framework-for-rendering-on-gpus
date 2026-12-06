@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 5 catalogue — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Triangle geometry</a>
+<a href="#sec1">Instances</a>
+<a href="#sec2">Acceleration structure memory</a>
+<a href="#sec3">RtPipelineBuilder</a>
+<a href="#sec4">Shader binding table</a>
+<a href="#sec5">Hit records</a>
+<a href="#sec6">Hybrid frames</a>
+<a href="#sec7">Shadow rays</a>
+<a href="#sec8">Trace budget</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 5 · Catalogue</span></div>
+<div class="eyebrow">Part 5 · Ray tracing · Catalogue</div>
+<h1><span class="emoji">🧰</span>What your engine can do after Part 5</h1>
+<div class="box teal"><span class="box-title">Nothing to write here</span>
+<p>Every component Part 5 added to the engine, with what it is for and an example of using it — a page to come back to when you
+need one. The examples are real code: each one is compiled against the engine's headers whenever the course is checked, so none of
+them can show a call that does not exist.</p></div>
+
+<h2 id="sec0">Triangle geometry</h2>
+<p class="catalogue-where"><a href="../lessons/114-acceleration-structure-basics.html">Lesson 114</a> · <code>RayTracing/AccelerationInputs.hpp</code></p>
+<p>A mesh described for a bottom-level acceleration structure — where its vertices and indices are, their format and count, opaque or not — and checked, because a wrong stride builds a structure of garbage without a word.</p>
+<pre><code>const TriangleMeshDesc mesh{.vertexAddress = vertices, .vertexCount = 24u,
+                            .vertexStride = 12u, .indexAddress = indices,
+                            .indexCount = 36u};
+for (const std::string&amp; problem : ValidateTriangles(mesh))
+    LogError() &lt;&lt; LogCategoryName{&quot;BLAS&quot;} &lt;&lt; problem &lt;&lt; End();
+const BlasGeometry geometry = DescribeTriangles(mesh);   // ready for the build</code></pre>
+
+<h2 id="sec1">Instances</h2>
+<p class="catalogue-where"><a href="../lessons/114-acceleration-structure-basics.html">Lesson 114</a> · <code>RayTracing/AccelerationInputs.hpp</code></p>
+<p>One placement of a bottom-level structure in the scene — its transform, the index shaders see, a visibility mask and where its hit records start — packed as Vulkan wants it, or refused if a field does not fit its bits.</p>
+<pre><code>AsInstanceDesc desc;
+// column-major: the identity, moved 4 along x
+desc.transform = {1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  4, 0, 0, 1};
+desc.customIndex = 17u;                      // gl_InstanceCustomIndexEXT
+desc.mask = 0x01u;                           // seen by rays whose mask includes bit 0
+desc.sbtOffset = 0u;
+desc.blas = blas;
+const auto instance = MakeInstance(desc);    // nothing if a field is out of range</code></pre>
+
+<h2 id="sec2">Acceleration structure memory</h2>
+<p class="catalogue-where"><a href="../lessons/118-as-memory-management.html">Lesson 118</a> · <code>RayTracing/AsMemory.hpp</code></p>
+<p>Many structures packed into one buffer at the alignment Vulkan requires, with scratch planned for how the builds are recorded — shared when one at a time, separate when batched — and a check that nothing overlaps.</p>
+<pre><code>const AsMemoryPlan plan =
+    PlanAsMemory(sizes, scratchAlignment, BuildRecording::Batched);
+for (const std::string&amp; problem :
+     ValidateAsPlan(plan, sizes, scratchAlignment, BuildRecording::Batched))
+    LogError() &lt;&lt; LogCategoryName{&quot;AS&quot;} &lt;&lt; problem &lt;&lt; End();</code></pre>
+
+<h2 id="sec3">RtPipelineBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/119-the-ray-tracing-pipeline-builder.html">Lesson 119</a> · <code>RayTracing/RtPipelineBuilder.hpp</code></p>
+<p>A ray tracing pipeline: shaders by path, grouped as Vulkan needs — ray generation and miss on their own, hit groups of closest and any hit — checked against the rules, with the indices the shader binding table refers to.</p>
+<pre><code>RtPipelineBuilder rt;
+const uint32_t gen  = rt.AddShader(&quot;shaders/gen.rgen&quot;);
+const uint32_t sky  = rt.AddShader(&quot;shaders/sky.rmiss&quot;);
+const uint32_t lit  = rt.AddShader(&quot;shaders/lit.rchit&quot;);
+rt.AddGeneralGroup(gen);
+rt.AddGeneralGroup(sky);
+rt.AddTriangleHitGroup(lit);
+auto pipeline = rt.SetMaxRecursionDepth(1u).AddDescriptorSetLayout(scene).Build(device);</code></pre>
+
+<h2 id="sec4">Shader binding table</h2>
+<p class="catalogue-where"><a href="../lessons/123-the-shader-binding-table.html">Lesson 123</a> · <code>RayTracing/ShaderBindingTable.hpp</code></p>
+<p>The device&#x27;s limits read, the table laid out by them and checked at the address it will live at, and a region as vkCmdTraceRaysKHR takes it.</p>
+<pre><code>const SbtLimits limits = QuerySbtLimits(physical);
+const SbtLayout layout = PlanSbt(limits, 2u, 3u, 0u);   // 2 miss, 3 hit, 0 callable
+for (const std::string&amp; problem : ValidateSbt(layout, limits, tableAddress))
+    LogError() &lt;&lt; LogCategoryName{&quot;SBT&quot;} &lt;&lt; problem &lt;&lt; End();
+// The hit region for vkCmdTraceRaysKHR: the table&#x27;s address added.
+const VkStridedDeviceAddressRegionKHR hit = StridedRegion(layout.hit, tableAddress);</code></pre>
+
+<h2 id="sec5">Hit records</h2>
+<p class="catalogue-where"><a href="../lessons/124-hit-records-for-a-scene.html">Lesson 124</a> · <code>RayTracing/HitRecordPlan.hpp</code></p>
+<p>One hit record per geometry per ray type, laid out so the instance offsets and the trace call&#x27;s stride find the right one — with instances that share geometry sharing records.</p>
+<pre><code>const std::vector&lt;InstanceHitRequest&gt; instances{{.geometryCount = 3u},
+                                                {.geometryCount = 1u}};
+const HitRecordPlan plan = PlanHitRecords(instances, 2u);   // two ray types
+for (const std::string&amp; problem : ValidateHitPlan(plan, instances))
+    LogError() &lt;&lt; LogCategoryName{&quot;Hits&quot;} &lt;&lt; problem &lt;&lt; End();
+const uint32_t shadowHitOfGeometry2 = RecordFor(plan, 0u, 2u, 1u);</code></pre>
+
+<h2 id="sec6">Hybrid frames</h2>
+<p class="catalogue-where"><a href="../lessons/128-hybrid-pass-orchestration.html">Lesson 128</a> · <code>RayTracing/HybridFrame.hpp</code></p>
+<p>The barriers between writing instances, building the top-level structure and tracing from a fragment or compute shader, each with the stages and access it needs, and a check that a set of barriers covers every hazard.</p>
+<pre><code>const std::vector&lt;HybridStep&gt; frame{HybridStep::WriteInstances, HybridStep::BuildTlas,
+                                    HybridStep::TraceFromFragment,
+                                    HybridStep::TraceFromCompute};
+const std::vector&lt;HybridBarrier&gt; barriers = PlanHybridBarriers(frame);
+for (const std::string&amp; problem : ValidateHybridBarriers(frame, barriers))
+    LogError() &lt;&lt; LogCategoryName{&quot;Hybrid&quot;} &lt;&lt; problem &lt;&lt; End();</code></pre>
+
+<h2 id="sec7">Shadow rays</h2>
+<p class="catalogue-where"><a href="../lessons/129-traced-shadow-integration.html">Lesson 129</a> · <code>RayTracing/ShadowRays.hpp</code></p>
+<p>A shadow ray that does not hit the surface it starts on, its origin moved off it by 256 float steps, and stops just short of the light; how far a scene may reach before the lift matters; which lights get a ray, budget allowing.</p>
+<pre><code>const Vec3 point{12.0f, 0.5f, -3.0f}, normal{0.0f, 1.0f, 0.0f};
+const Vec3 light{10.0f, 8.0f, -2.0f};
+const ShadowRay ray = MakeShadowRay(point, normal, light);   // origin, direction, range
+// of many lights, the 4 that matter most at this point get a ray
+const std::vector&lt;uint32_t&gt; traced = ChooseShadowedLights(lights, point, 4u);</code></pre>
+
+<h2 id="sec8">Trace budget</h2>
+<p class="catalogue-where"><a href="../lessons/133-performance-of-tracing.html">Lesson 133</a> · <code>RayTracing/TraceBudget.hpp</code></p>
+<p>What tracing costs on this GPU, fitted from measurements, and the best combination of effects (shadows, reflections, ambient occlusion, at the settings each offers) that fits the milliseconds a frame can spare.</p>
+<pre><code>const auto cost = FitLinearCost(measured);   // fixed ms + ms per million rays
+if (!cost) return std::nullopt;
+const auto choice = ChooseEffects(effects, *cost, 1920u, 1080u, 6.0);   // 6 ms to spend</code></pre>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M20-variance.html"><span class="arrow">←</span> M20. Variance</a>
+<a href="../lessons/134-path-tracer-scaffolding.html" class="next">134. Engine: Path tracer scaffolding <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

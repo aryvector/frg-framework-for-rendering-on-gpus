@@ -1,0 +1,170 @@
+REVIEW_C of Lesson 34 "Parallax and height mapping" (independent reviewer, 11 November 2026)
+
+SUMMARY: On the course's GPU everything the page says holds: 11 of 11 and 2 of 2, variants identical, the question
+arithmetic right. Off it, it does not: four pixel and region checks of lesson34.spec fail a CORRECT shader when the
+texture level shifts by 0.25 to 0.5, which Vulkan allows. Those four are the brick's side (56, 131), which is in the
+old spec too, the two new top-face checks, and (194, 132). Sturdier replacements were measured for three of them. No
+sturdy check exists for "no clamp" or "V not unit" in this scene, which makes them gaps. The three passing mistakes
+(`>`, `i < kSteps`, derivatives in the loop) cannot be caught by any sturdy check: measured, the page is right. Five of
+the six questions are answered on the page above them; one worked answer points to the wrong step; Step 8 dictates
+two answer lines; a spec comment points to the wrong step. 9 errors, 1 gap, 4 suggestions.
+
+WHAT I RAN (lavapipe, FRG_NO_RECORD=1, nice)
+- ./shadertool.sh --file /tmp/bundle/lessons/34/shaders/step-12.frag --check shader-specs/lesson34.spec --verbose
+    Lesson 34 · Parallax and height mapping ... 11 of 11 passing.
+- the same with lesson34-plane.spec: Lesson 34 · Parallax and height mapping, on the plane ... 2 of 2 passing.
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/34-variants.out (in turn/): identical to
+  turn/variants.out (one Pillow DeprecationWarning on stderr aside). Values the page quotes, read from the variant
+  PNGs: (66, 143) without the handedness (104, 67, 52); (78, 128) front frame (49, 32, 25); (128, 63) no clamp and V
+  not unit (146, 94, 73), answer (125, 80, 62); the patch: answer 0.4079, clamp 0.3 0.3785, texture() in the loop
+  0.4519. `>`: 91 pixels > 6, max 133, answer's 3x3 red range there 70 to 133. `i < kSteps`: 60 > 6, max 16, range
+  30 or more. Both as the page says.
+- Page built (--out /tmp/work-0/rvC/34.html, same as the course page but the bottom navigation); check_api_names
+  0 flagged; Playwright 390 and 1280 px, every held part open: no sideways scroll. All seven figures looked at (route,
+  side, turn, one, march, vt, whole): no code in boxes. The march figure's dots sit at the heights and positions the
+  text gives.
+- Practice declarations + answer == shaders/step-12.frag: True.
+- Questions with python3: Q1 V . T = -0.81; Q2 0.74 / 0.57 * 0.04 * 64 = 3.3235 (no division 1.894); Q3 1 / 0.05 = 20
+  (1 / 0.043 = 23.26); Q4 33; Q5 3.32 (1 - i/32) < 2 needs i > 12.72, i = 13, height 0.59375, 1.971 texels; with 4
+  steps the third test (0.5: 1.66 texels) stops; Q6 0. Wrong answers in questions.out all outside.
+- Vt.z, measured at 0.0004 resolution: (128, 63) 0.0471; patch 110-146 x 64-71: 0.0510 to 0.0765 (the page and the
+  why say 0.047 and 0.051 to 0.077).
+- PORTABILITY probes (/tmp/work-0/rvC/probe/v34, evalspec.py, search34.py, regsearch.py):
+  - LOD: lavapipe's textureQueryLod equals log2 of the exact length (max over x and y of |(du, dv)| times 64) at
+    every check pixel. Vulkan's rho may be anything from max(|du|, |dv|) to sqrt(2) (|du| + |dv|) (textures.adoc,
+    Scale Factor Operation). At the check pixels these give:
+        pixel        lavapipe   max-approx   |du|+|dv|   (sqrt 2 of that: +0.5 more)
+        (194, 132)    0.000       0.000        0.312
+        (56, 131)     0.125       0.062        0.375
+        (128, 63)     3.688       3.188        4.188
+        (110, 64)     3.250       2.812        3.750      (the patch's corner)
+    So the allowed lambda reaches -0.5 and +1.0 around lavapipe's value.
+  - the answer with its gx, gy scaled by 2^b (a GPU whose lambda differs by b):
+        b       (194,132)  (56,131)   (128,63)  patch    result
+       -1.0      off 1      off 7     off 38    0.4649   fails 2
+       -0.5      off 1      off 7     off 37    0.4472   fails 2
+       -0.25     off 1      off 7     off 30    0.4223   fails 1
+       +0.25     off 5      55 FAIL   off 8     0.3999   fails 2
+       +0.5      off 12     61 FAIL   off 8     0.3799   fails 4
+       +1.0      off 35     70 FAIL   off 8     0.3706   fails 4
+    (119,160), (125,205), (205,99), (206,76) move by at most 5 even at +1. dFdxCoarse/Fine change nothing here
+    (lavapipe draws them alike: Lesson 07, Step 4), so the coarse-derivative case is not measured.
+  - uv jitter of 2e-4 (0.013 texel): no check pixel moves by more than 1; 242 to 648 edge pixels elsewhere flip.
+  - lesson34-plane.spec: both pixels unchanged for b from -1 to +1 and under jitter (3x3 range 0).
+
+PORTABILITY, CHECK BY CHECK (does a correct shader pass on any conformant GPU?)
+  (119,160) yes. (125,205) yes. (205,99) yes. (206,76) yes.
+  (194,132) not sure: it fails at +0.5. The |du|+|dv| approximation gives +0.31 there, its sqrt(2) bound +0.81.
+  (56,131) no: it fails at +0.25, exactly what the |du|+|dv| approximation gives at this pixel.
+  (128,63) no: it fails at -0.25 and at +0.25.
+  the patch: no: it fails at -0.5 and at +0.5. Note that the clamp at 0.3 gives 0.3785, which is what a correct shader
+  gives at +0.5 (0.3799): on another GPU the check cannot tell the mistake from the answer.
+  OpDPdx, OpImageSampleExplicitLod, no OpImageSampleImplicitLod: yes (glslang compiles them, not the driver).
+  plane spec, both: yes.
+
+FINDINGS
+
+1. E  Check (56, 131) "Enough steps to find a brick's side" fails a correct shader when the level is chosen 0.25
+   higher: 55 in red, mortar, against 171 within 40. This check is from the spec before this conversion. Its why
+   and Step 9 both say "a GPU may choose that level a little differently: the tolerance is wide, to tell brick from
+   mortar". The "At work" box says the same ("reads a side with a tolerance wide enough"). Measured, that is not true:
+   the pixel is on a brick's edge, and its 3x3 red range is 132.
+   Sturdier, measured: region 134 78 138 82 mean, a brick's side wall on the side face, magnified (lambda -1.1, so
+   the level cannot matter). Answer 0.2370; for b from -1 to +1, under jitter, and under nomips, 0.2361 to 0.2380.
+   9 steps 0.3187 (the same at b -0.5, -0.25, +0.25, +0.5), 4 steps 0.3615. Swept counts: 1 to 12 give 0.265 or
+   more; 13 0.2526, 16 0.2411, 17 0.2484, 18 0.2618, 19 0.2468, 24 0.252, 28 0.240, 40 0.2346, 64 0.2301. A range of
+   about 0.215 to 0.258 passes 32, 16 and 64 and fails 12 and fewer. 19 steps then passes, so Step 9's "and at 19"
+   and the sweep text would change.
+
+2. E  Check (128, 63) "On the top face, seen almost edge-on, the clamp holds the shift back" fails a correct shader
+   at lambda -0.25 (off 30) and +0.25 (off 8). At a grazing angle the colour is a blend of high mip levels, and its
+   value depends on the level, not on the clamp. I searched for a sturdy replacement and found none in this scene:
+   - with mips, no pixel or region differs between no-clamp and the answer by more than a correct shader moves (no
+     clamp changes 30 pixels by at most 21, all in the top face's first rows);
+   - with `nomips`: (128, 63) is 178 for the answer and for no clamp alike, and the best pixel, (137, 63), differs by
+     10;
+   - with a smooth ramp height map (a test texture in the probe folder): no clamp changes no pixel by more than 6.
+   Fix: drop the check and say on the page, as for `>`, that no clamp and V not of length 1 pass (the scene can see
+   them only where the level decides). Or keep it, with a title and why that say it holds on the course's GPU only,
+   and a sentence in Step 12 and Step 13 telling the learner that on another GPU this check can fail a right shader.
+   The second option leaves "Done when all eleven pass" out of reach on some GPUs, so the first is better.
+
+3. E  Region 110 64 146 71 "On the rest of the top face, the clamp does not hold the relief back" fails a correct
+   shader at lambda +-0.5 (0.3799, 0.4472). At +0.5 the answer cannot be told from the clamp at 0.3 (0.3785).
+   Sturdier, measured (correct: answer at b -1, -0.5, -0.25, +0.25, +0.5, +1 and jitter; mistake: clamp 0.3 at the
+   same b):
+   - region 129 71 133 75 mean (the top face's near corner, Vt.z 0.082 to 0.094): correct 0.4524 to 0.4919; clamp
+     0.3 0.3593 to 0.3743; also the front face's frame 0.4138 and one step 0.3168. A range of about 0.43 to 0.53. Its
+     last row, 74, is the face's last row: moved up one row (129 70 133 74) it is no longer sturdy (+0.5 gives
+     0.4453 against the clamp's 0.4297). So check coverage of that row before adopting it.
+   - or the same patch in a third spec with `nomips` (one level, so the level cannot matter): answer 0.4983, under
+     jitter 0.4981 to 0.4984, clamp 0.3 0.4542, no clamp 0.4983. A range of about 0.48 to 0.52.
+
+4. E  (probable) Check (194, 132) "The side face's bricks, raised the right way" is off by 12 at +0.5 and by 35 at
+   +1. The allowed approximations reach +0.81 at this pixel. Sturdier, measured: pixel (163, 76) on the side face, a
+   brick top: (178, 115, 89), 3x3 range 0, unchanged for b from -1 to +1 and under jitter, lambda -0.75; no relief 45,
+   one step 45, V turned by mat3(T, B, N) 91. Or (162, 79): mat3 109.
+
+5. E  Five of the six questions are answered on the page above them (rule: "A question must not be answered on the
+   page above it"):
+   - Q1 (-0.81): Step 4's terminal, make.out line 25, "Vt on the side at pixel (184, 137): (-0.81, 0.36, 0.47)".
+   - Q2 (3.32, tol 0.05): Step 5, "3.3 texels along u", which is inside the tolerance.
+   - Q3 (20): Step 6, "holds the division at 1 / 0.05, 20, at most"; Step 4, "the shift is twenty times Vt.xy".
+   - Q4 (33): Step 7, "32 steps is up to 33 samples a pixel"; Step 10, "heights 1 down to 0, 33 tests".
+   - Q6 (0): Step 5, "In the mortar a pixel reads h = 0 and does not move at all", and the "one" figure, "P0 in the
+     mortar: h = 0, no shift".
+   Fix: ask about other points (Q1 at another pixel, or V given as a fresh vector; Q2 with another Vt; Q3 at
+   Vt.z 0.03 or with the clamp at 0.1; Q4 with kSteps 16; Q6 at a pixel on a brick, 3.32 x 1), or take the numbers out
+   of the prose. Only Q5 (13) is not printed above.
+
+6. E  Q1's worked answer: "Step 3's output measured (-0.81, 0.36, 0.47) there." That output is Step 4's (make.out
+   23-30). Step 3 shows lines 4-7 and 13-22. Fix: "Step 4's output".
+
+7. E  Not dictated. Step 8, outside any held part: "`textureGrad(u_tex, uv, gx, gy)` takes the derivatives from the
+   shader instead: `gx = dFdx(v_uv)` and `gy = dFdy(v_uv)`, taken once before the loop". This is the answer's line
+   `vec2 gx = dFdx(v_uv), gy = dFdy(v_uv);` and nearly its sample line. Fix: in words, "textureGrad takes the
+   coordinate's derivatives as two more arguments; take them once, before the loop, where every pixel runs them".
+
+8. E  shader-specs/lesson34.spec, header comment line 3: "kScale 0.04 and Shade(h) (Lesson 34, Step 9)". Shade and
+   kScale moved to Step 12's practice in this conversion (lesson.md.preC's Step 9 held them). Fix: "(Lesson 34,
+   Step 12)".
+
+9. E  Page and spec text that the measurements above contradict, to correct with findings 1 to 4: Step 9 ("which
+   another GPU may choose a little differently, and the check is there to tell brick from mortar"); the spec why of
+   (56, 131); the At work box ("as the one at (56, 131) does"); the spec header and Step 9's "Those two expect the
+   32-step march's own colours ... they check the clamp". On another GPU they check the level as much as the clamp.
+
+10. G  The three passing mistakes, judged as asked. I agree with the page: no sturdy check can catch them.
+    Measured:
+    - `>` for `>=`: the best region the search found (129 145 133 151, answer 0.4993, unchanged by b +-0.5) differs
+      only through one column of pixels, x = 132, rows 145-150: 178 in the answer, 45 with `>`. That column is the
+      brick's last before a 49, and uv jitter of 2e-4 moves two of its six pixels (0.4363). Why: `>` and `>=` differ
+      only when seen == height exactly. With 8-bit texels and heights k/32 that happens only at heights 1 and 0
+      (n/255 = 1 - i/32 needs 32 | 32 - i). At height 0 both stop on the same texel, so `>` differs only in a sliver
+      along/32 wide, about 0.1 texel or 0.16 px on these faces.
+    - `i < kSteps`: the best region differs by 0.0078 (2 levels). The sliver is the same along/32.
+    - derivatives in the loop: pixel-identical, and the grammar has no way to say where an instruction is.
+    One weak point in the page's reasoning: Step 9 refuses a `>` check because "a check there would hang on one pixel
+    that another GPU's filter decides". That describes (56, 131) (3x3 range 132), which the spec keeps (finding 1).
+
+11. S  Step 12's answer: "V turned by mat3(T, B, N): six of eleven, three of them on the side face". This reads as if
+    three of the six passing checks are on the side. It fails five: three side checks and the two top-face checks.
+    Fix: "six of eleven: it fails the three side-face checks and the two on the top face". Likewise "Vt = V ... eight
+    of eleven: on the side face, pixel (206, 76)": it also fails both top-face checks.
+
+12. S  Step 10, "`>=`, not `>`": "with `>` the march does not stop there, but one step later and further along".
+    The next test is at a lower height, so its texel is nearer the pixel's own point (along x 31/32), not "further
+    along". Fix: "one step later, a little nearer the pixel's own point".
+
+13. S  Spec why of the patch: "The range is open upwards, to 0.440". It is closed at 0.440. Fix: "The range is wide
+    upwards".
+
+14. S  A learner who samples the loop with textureLod(u_tex, uv, 0.0) passes all three SPIR-V checks (it is
+    OpImageSampleExplicitLod) and fails (128, 63) (178) and the patch (0.4983). Both hints then talk about the clamp,
+    which is not the fault. Measured with gx, gy times 0. If both checks stay, a hint could add "and the samples read
+    at the level the coordinate's derivatives choose".
+
+NOT FOUND WRONG: Part 1 numbers against make.out (pixel counts, Vt, the 512-step table, the sweep); the handedness
+cross products of Step 3; mat3 * V = (V.z, V.y, -V.x) on the side face; the cross-references (Lesson 29 Step 8,
+Lesson 07 Step 4, Lesson 33 Steps 6 and 12, Lesson 35); the Done-when counts (11 and 2); "Kept": the old steps' reasons
+are in Step 10's bullets.

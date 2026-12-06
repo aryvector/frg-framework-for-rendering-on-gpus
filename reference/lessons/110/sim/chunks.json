@@ -1,0 +1,11 @@
+{
+ "7": {
+  "src/Profiling/CommandTally.cpp": "CommandTally Tally(const std::vector<RecordedCmd>& cmds) noexcept\n{\n    CommandTally t;\n    for (const RecordedCmd& c : cmds)\n    {\n        ++t.commands;\n        switch (c.op)\n        {\n            case CmdOp::BindPipeline: ++t.pipelineBinds; break;\n            case CmdOp::BindDescriptors: ++t.descriptorBinds; break;\n            case CmdOp::PushConstants: t.pushConstantBytes += c.arg; break;   // bytes, not calls\n            case CmdOp::Draw: ++t.draws; break;\n            case CmdOp::Dispatch: ++t.dispatches; break;\n            case CmdOp::DrawIndirect: ++t.indirectDraws; break;               // calls; arg is the draws in each\n        }\n    }\n    return t;\n}\n"
+ },
+ "8": {
+  "src/Profiling/CommandTally.cpp": "std::vector<RecordedCmd> RecordCpuDriven(const std::vector<ObjectDraw>& visible, uint32_t pushBytes)\n{\n    std::vector<RecordedCmd> cmds;\n    bool anyBound = false;                                       // nothing is bound before the first object\n    uint32_t bound = 0u;\n    for (const ObjectDraw& o : visible)\n    {\n        if (!anyBound || o.material != bound)\n        {\n            cmds.push_back({CmdOp::BindPipeline, o.material});\n            cmds.push_back({CmdOp::BindDescriptors, o.material});\n            bound = o.material;\n            anyBound = true;\n        }\n        cmds.push_back({CmdOp::PushConstants, pushBytes});\n        cmds.push_back({CmdOp::Draw, 1u});\n    }\n    return cmds;\n}\n\nstd::vector<ObjectDraw> SortForState(std::vector<ObjectDraw> objects)\n{\n    std::stable_sort(objects.begin(), objects.end(), [](const ObjectDraw& a, const ObjectDraw& b) {\n        return a.material != b.material ? a.material < b.material : a.mesh < b.mesh;\n    });\n    return objects;\n}\n"
+ },
+ "9": {
+  "src/Profiling/CommandTally.cpp": "std::vector<RecordedCmd> RecordGpuDriven(uint32_t materialCount, uint32_t meshCount)\n{\n    std::vector<RecordedCmd> cmds{{CmdOp::BindPipeline, UINT32_MAX}, {CmdOp::BindDescriptors, UINT32_MAX}, {CmdOp::Dispatch, 1u}};\n    for (uint32_t m = 0; m < materialCount; ++m)\n    {\n        cmds.push_back({CmdOp::BindPipeline, m});\n        cmds.push_back({CmdOp::BindDescriptors, m});\n        cmds.push_back({CmdOp::DrawIndirect, meshCount});\n    }\n    return cmds;\n}\n"
+ }
+}

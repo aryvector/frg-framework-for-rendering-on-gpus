@@ -1,0 +1,23 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+// Lesson 89's test: meshlet id, from the group's place in the launch, a quad in cell id of a 3 x 2 grid; a group past
+// the push constant's count of meshlets writes nothing.
+layout(local_size_x = 1) in;
+layout(triangles, max_vertices = 4, max_primitives = 2) out;
+layout(push_constant) uniform PC { uint meshlets; } pc;
+layout(location = 0) flat out uint vMeshlet[];
+void main()
+{
+    const uint id = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x;
+    if (id >= pc.meshlets) { SetMeshOutputsEXT(0u, 0u); return; }
+    SetMeshOutputsEXT(4u, 2u);
+    const vec2 lo = vec2(-1.0) + vec2(float(id % 3u) * (2.0 / 3.0), float(id / 3u));
+    const vec2 hi = lo + vec2(2.0 / 3.0, 1.0);
+    gl_MeshVerticesEXT[0].gl_Position = vec4(lo.x, lo.y, 0.5, 1.0);
+    gl_MeshVerticesEXT[1].gl_Position = vec4(hi.x, lo.y, 0.5, 1.0);
+    gl_MeshVerticesEXT[2].gl_Position = vec4(hi.x, hi.y, 0.5, 1.0);
+    gl_MeshVerticesEXT[3].gl_Position = vec4(lo.x, hi.y, 0.5, 1.0);
+    for (uint v = 0u; v < 4u; ++v) vMeshlet[v] = id;
+    gl_PrimitiveTriangleIndicesEXT[0] = uvec3(0u, 1u, 2u);
+    gl_PrimitiveTriangleIndicesEXT[1] = uvec3(0u, 2u, 3u);
+}

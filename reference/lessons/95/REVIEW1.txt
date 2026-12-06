@@ -1,0 +1,81 @@
+REVIEW1 of Lesson 95 "The visibility buffer" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements and the variants table agree with make.out and variants.out, and the answer is the reference
+app. But a plausible mistake, the rebuild not taking the 1 off, passes all five stages (run here), and the README says
+it fails; the README also cites a "Lesson 91 format" that no lesson defines and says Lesson 96's triangles overlap
+(they do not); the reason given for texelFetch is not true of an r32ui target; and the write list leaves out the
+resolve pipeline's cull mode, without which the frame is black.
+
+What I ran
+- Read lesson.md, the built page, apps/lesson95 (README.md, expected.spec, vis.vert, fullscreen.vert, floor.bin
+  decoded: 16 vertices at y 0, z 1 to 5; 18 triangles), the answer against reference_apps/lesson95 (identical), sim/,
+  measure95.cpp (how "on a checker edge" and the layer's lines are made), make.out, variants.py/.out.
+- VUID-VkShaderModuleCreateInfo-pCode-08740 in validusage.json; vulkaninfo --show-formats: R32_UINT on this GPU has
+  SAMPLED_IMAGE but no SAMPLED_IMAGE_FILTER_LINEAR.
+- Lessons 83, 91, 94, 96 looked up; Lesson 91 is an engine lesson with no app and no file format (no ".bin" in any
+  lesson.md before 95, no apps/lesson91).
+- A scratch course with the reference engine (/tmp/work-0/revapps/course) and a copy of renders/variants.py with two
+  more variants (/tmp/work-0/revapps/v95.py, output v95.out):
+    the reference app, unchanged             5 of 5 passing
+    x: rebuild taking nothing off only       5 of 5 passing, all five stages passed
+    x: resolve with the default cull mode    stage 5, 1 of 5: every floor pixel checked black
+- Rendered the four figures (/tmp/work-0/rev95/fig*.png).
+- Fixits 94a (warm-up) and 95a (own): page.md against broken.txt, fixed/ diffed; hint 2's algebra checked (the
+  weights divided by w sum to 1/w of the point; used as they are they give P / w, here z = 1, row 96).
+
+Findings
+
+1. G  A rebuild that does not take the 1 off (tri = id, first pass right) passes all five stages ("x: rebuild taking
+   nothing off only" above). Every pixel then rebuilds the next triangle, the same plane, so the checked pixels are
+   right; the last triangle reads indices 54 to 56 of a 54-entry buffer, past its end, undefined. No check sees it.
+   Fix: a check where this mistake shows, measured (a pixel of the last triangle), or a check on the index read; and
+   the page says what this mistake does.
+
+2. E  apps/lesson95/README.md, "Reading a failure": "only "The first triangle is drawn" fails | the first pass does not
+   add 1, or the rebuild does not take it off". The second half was never run as a variant (variants.py has no such
+   row) and, run here, it passes. Also the README's lead-in "Each row is the reference app changed one way" is then
+   untrue for that half. Fix: only what was run.
+
+3. E  apps/lesson95/README.md: "floor.bin (Lesson 91's format: two counts, then the positions, then the indices ...)",
+   and reference_apps/lesson95/main.cpp line 42. Lesson 91 defines no file format. Fix: describe the format where it is
+   used.
+
+4. E  apps/lesson95/README.md: "The floor's triangles never overlap, so the first pass needs no depth test here. A
+   scene whose triangles overlap needs one: Lesson 96's does." Lesson 96's tiles.bin is sixteen flat tiles at y 0, edge
+   to edge; Lesson 96's reference app with its depth test taken out passed all five stages (/tmp/work-0/revapps/
+   v96.out). Fix: drop "Lesson 96's does" (and see Lesson 96's review, finding 1).
+
+5. E  lesson.md line 177, Step 8 why `texelFetch`: "the id is a whole number; filtered, it would name a triangle that
+   is not there"; expected.spec's texelFetch check says the same ("an id blended from two others"). An r32ui image
+   cannot be filtered linearly here: the format has no SAMPLED_IMAGE_FILTER_LINEAR (vulkaninfo), a linear sampler on
+   it is an error (VUID-vkCmdDraw-magFilter-04553), and the app's id sampler is nearest. What texelFetch gives is the
+   texel by its own integer address, with no 0-to-1 coordinate to round (Lesson 94, Step 2: 7104 pixels one texel off
+   through a sampler). Fix both texts.
+
+6. G  Step 7 item 7 lists the second pipeline as "fullscreen.vert, shader.frag, the set layout, one RGBA8 attachment";
+   the reference also sets CullMode::None, and without it (the builder's default culls back faces, counter-clockwise
+   front) the full-screen triangle is culled: stage 5, 1 of 5, every checked pixel black, with "why" texts about
+   perspective that point the learner the wrong way (v95.out). Fix: CullMode::None in item 7, and a why row: the
+   triangle is wound clockwise on the screen.
+
+7. G  Step 7 item 1: the includes to add omit `<fstream>`, which item 2's reading of floor.bin needs (Lesson 83's
+   main.cpp does not include it; the reference does). Fix: add it.
+
+8. E  lesson.md lines 73-75: "the picture differed from the right one in only 2 pixels". make.out line 15 compares
+   case 3's frame with case 4's ("3's frame against 4's"), and case 4 has the same 548-pixel hole; neither is the right
+   one. Fix: "differed from case 4's, where every other pixel rebuilt its own triangle, in only 2 pixels".
+
+9. S  lesson.md lines 55-57: "every one of the 8 is on a checker edge: where the floor coordinate is exactly at a
+   square's border". measure95.cpp counts a pixel "on a checker edge" when a neighbour in the forward frame has another
+   colour: next to a border, not exactly at it. Fix: "next to a square's border".
+
+10. S lesson.md line 84-85: "the SPIR-V declares a capability the device was not made with" - a device is made with
+   features; the capability needs one. Fix: "a capability whose feature, geometryShader, the device was not made with".
+
+11. E lesson.md line 150 (why `RequiredUsage`): "crashed the course's GPU" - the process was killed (variants.out:
+   exit code 139). Fix: "the app crashed".
+
+12. S Figure "perspective" (diagrams.py) is titled "a floor edge from near (w = 1) to far (w = 4)"; this floor's w runs
+   from 1 to 5 (floor.bin z 1 to 5, w = z). Fix: say it is an example edge, or use the floor's own numbers.
+
+Fixit 94a is reported under Lesson 94 (no finding). Fixit 95a (this lesson's own): page.md agrees with broken.txt
+(54 pixels, z 1, row 96) and fixed/Rebuild.hpp; hint 1 cites Step 2, which says it. No finding.

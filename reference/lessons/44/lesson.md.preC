@@ -1,0 +1,331 @@
+lesson: 44
+title: Transparency and sort order
+emoji: 🪟
+kind: Shader
+time: about an hour: ten minutes of warm-up, thirty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 43, about ten minutes. A colleague reverses depth in one line, and the right half of the
+picture looks exactly like the left: before you open a hint, say when the depth was rounded: before `1 - z` or after.
+
+@fixit 43a
+
+# Before you start
+
+@outcome
+Why see-through [[surfaces]] must be drawn in order, and how to draw some of them into a [[layer]] of their own without
+changing the picture. Measured: Porter and Duff's over, the rule that puts one see-through colour in front of
+another, with the colour written in two ways, straight and premultiplied; the same three colours in two orders; and
+the same three through a [[layer]], where only premultiplied over, the form the blend unit can do, gives the same
+picture. Then you write it in a
+shader in three edits, with the five checks in `shader-specs/lesson44.spec` passing.
+
+**Time:** about an hour: ten minutes of warm-up, thirty of reading with measurements, then three edits, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · The depth test does not help {background}
+
+For an opaque [[surface]], the depth test decides the pixel: of all the fragments that land on it, the nearest one's
+colour stays, whichever came first. A nearer fragment replaces a farther one; a farther fragment arriving later is
+thrown away. So opaque [[surfaces]] can be drawn in any order and give the same picture.
+
+A see-through [[surface]], glass or smoke, does not replace what is behind it: its colour is mixed with the colour
+already in the pixel. What comes out then depends on what was in the pixel, that is on what was drawn before. (The
+figure draws see-through [[surfaces]] with depth writes off, as Step 6 explains; with them on, a far fragment arriving
+after a near one would be thrown away instead.)
+
+@figure depth
+
+## Step 2 · Over, and two ways of writing a colour {background}
+
+The rule for one see-through colour in front of another is Porter and Duff's over (Thomas Porter and Tom Duff,
+"Compositing Digital Images", 1984). A colour has an alpha, the part of the pixel it covers, from 0 to 1, and there are
+two ways of storing the colour with it.
+
+In {{straight alpha|straight-alpha|straight colour,straight colours|A colour stored apart from its alpha: red at half coverage is rgb (1, 0, 0) with alpha 0.5.}},
+the colour is kept as it is, with the coverage beside it. In
+{{premultiplied alpha|premultiplied-alpha|premultiplied,premultiplied colour|A colour stored already multiplied by its alpha: red at half coverage is rgb (0.5, 0, 0) with alpha 0.5. Over is then one rule for all four channels.}},
+the colour is stored already multiplied by its coverage. Over, in each:
+
+@figure over
+
+Three colours, each at alpha 0.5: red the farthest, green in the middle, blue the nearest. Drawn far to near, red then
+green then blue, over opaque black, and worked out in numpy where all three overlap, out of 255:
+
+@terminal renders/make.out 1-3
+
+The two forms give the same colour here, because the background is opaque. The numbers are not whole: the picture
+stores 32 64 128 on the course's software GPU. The specification lets a GPU round 127.5 either way, so yours may store
+127; the checks allow 8 either side.
+
+The straight formula in the figure is over for an opaque `dst` only. When `dst` is itself see-through, over in straight
+colour is
+
+```
+rgb = (src.rgb × src.a + dst.rgb × dst.a × (1 - src.a)) / a        with the new alpha a = src.a + dst.a × (1 - src.a)
+```
+
+a multiplication by `dst.a` and a division that the figure's formula leaves out; the blend unit's equation (Step 5) has
+no division in it. Step 4 measures what happens when the figure's formula is used for a see-through [[layer]].
+
+## Step 3 · Order is part of the answer {background}
+
+The same three colours drawn the other way round, blue first and red last:
+
+@terminal renders/make.out 4-4
+
+@figure order
+
+Over keeps `1 - src.a` of what is behind, so every colour drawn later covers part of what came before. Swapping two
+colours changes which one is covered: over does not commute. Nothing in the pixel records which colour is nearer, so
+the order the draws arrive in is the order they are put together.
+
+## Step 4 · A group of its own {background}
+
+Renderers often draw some see-through things into a [[layer]] of their own first, a transparent image the size of the
+screen, and then put the whole [[layer]] over the scene: a user interface over a game, or a glass object of several
+parts that should fade out as one. The [[layer]] starts transparent, colour 0 and alpha 0. Here green and blue go into
+it, and the [[layer]] then goes over red over black:
+
+@terminal renders/make.out 5-11
+
+The [[layer]] itself is the same in both forms, colour 0 64 128 with alpha 0.75: what is in it is premultiplied either
+way. Put over the scene with premultiplied over, it gives 32 64 128, exactly the colour of Step 2. Put over the scene
+with the straight formula, it gives 32 48 96: the [[layer]]'s colour is multiplied by its alpha a second time. The
+last line draws the [[layer]] with the straight formula and puts it over with premultiplied over: 32 64 128 again,
+because the [[layer]] is the same either way; Step 5 shows why the straight formula leaves premultiplied colour in it.
+
+Read as straight colour, 0 64 128 at alpha 0.75 would be wrong: Step 2's true straight over, with its division, gives
+0 85 170. Read as premultiplied, it is right. Either way the mistake is one and the same: the figure's straight formula
+has no division, so what it leaves is premultiplied, and putting that over with the straight formula multiplies it by
+0.75 again.
+
+@figure layer
+
+Premultiplied over is associative: putting green and blue together first, then the pair over red, gives what drawing
+the three one by one gave (Going deeper has the algebra). That is what makes a [[layer]] of its own safe. The
+figure's straight formula is not associative, because it leaves out the division of Step 2. True straight over, with
+the division, would be associative too, but the blend unit cannot divide, so in a renderer premultiplied over is the
+form that works through a [[layer]].
+
+## Step 5 · The blend states {background}
+
+In a renderer the GPU's blend unit does over, after the fragment shader, with the blend state of the pipeline. Vulkan's
+blend equation for `VK_BLEND_OP_ADD`, quoted from the specification, is `R = Rs0 × Sr + Rd × Dr` for each colour
+channel and `A = As0 × Sa + Ad × Da` for alpha: the source colour times a source factor, plus the colour already in
+the attachment times a destination factor. Lesson 21, Step 12 wrote `BlendStateFor`; two of its four modes are for
+see-through colour:
+
+@figure blend
+
+- `AlphaBlend` takes straight colour from the shader. Its colour factors give
+  `rgb = src.rgb × src.a + dst.rgb × (1 - src.a)`, the straight formula of Step 2, and the blend unit's multiplying by
+  `src.a` is the premultiplying. Drawn into a target that already holds premultiplied colour (opaque black, or the
+  transparent [[layer]] of Step 4), what it leaves there is premultiplied: Step 4's line "the two equal in all four
+  channels: True".
+- `PremultipliedAlpha` takes colour that is already premultiplied and puts it over as it is. It is the mode for putting
+  a [[layer]] over the scene, since a [[layer]] read back from a target is premultiplied already: Step 4's last line,
+  32 64 128. Putting a [[layer]] over with `AlphaBlend` instead is Step 4's 32 48 96.
+
+This lesson's shader does all of it in GLSL, so that the order is written in your code and the checks can read it; the
+blend unit was not run here, and its arithmetic above comes from the equation in the specification.
+
+## Step 6 · What a renderer does with it {background}
+
+The usual arrangement, not measured in this lesson: the opaque [[surfaces]] first, in any order, with the depth test
+and depth writes on; then the see-through ones, sorted far to near by their distance from the camera, with the depth
+test on, so that an opaque [[surface]] in front still hides them, and depth writes off, so that a see-through [[surface]]
+drawn too early does not throw away one behind it that arrives later (that one is then put over it, in the wrong
+order, but it is not lost).
+
+Sorting whole objects is not sorting every pixel, and it goes wrong, for example, in these three ways:
+
+@figure sorting
+
+Two simple ways round it, each with its own look. Additive blending, Lesson 21's `Additive` with all four factors
+`ONE`, adds the colour to what is there: a sum does not depend on the order of its terms (in exact arithmetic; how an
+8-bit target rounds each sum was not measured), but it only ever brightens, which suits fire and sparks and not glass.
+And a
+{{cut-out|cut-out|cut-outs|A surface drawn from a picture with holes: the fragment shader discards where alpha is below a threshold, and the rest is drawn opaque, with depth writes on.}},
+a leaf or a [[fence]] drawn from a picture with holes, is not blended at all: the shader discards the fragments whose
+alpha is below a threshold, and the rest is drawn with the opaque [[surfaces]], blending off and depth writes on, so the
+depth test orders it as in Step 1. Its edges are hard: a pixel is in or out.
+
+There are other ways this lesson does not cover: alpha to coverage, which turns alpha into covered samples and needs
+multisampling, and order-independent transparency (depth peeling, weighted blended transparency, lists of fragments per
+pixel), which sorts or approximates per pixel.
+
+## Step 7 · The checks, measured {background}
+
+This lesson's shader draws two panels side by side, 512 by 256, with three discs in each: red far, green in the
+middle and blue near, each at alpha 0.5 over opaque black. The left panel draws them far to near; the right panel
+draws green and blue into a [[layer]] first, then the [[layer]] over red over black. They are the same:
+
+@image 44-right.png The lesson's picture: the two panels are the same, blue at the top, red at the bottom left and green at the bottom right, each half bright over black, and the overlaps mixed with the nearest disc counting most.
+
+The same picture done with `AlphaBlend`'s arithmetic throughout, the figure's straight formula of Step 2, on colours
+not premultiplied:
+
+@image 44-straight.png AlphaBlend's arithmetic throughout: the left panel is the same as the lesson's, because everything there goes over opaque black; in the right panel the green and the blue, which went through the layer, come out darker: 0 0 64 where the blue disc is alone, not 0 0 128, and 0 48 96 where only green and blue overlap, not 0 64 128.
+
+The checks read four pixels, each where the lesson's picture is one colour over a 7 by 7 patch (a `*` would mark
+one that is not): where the three overlap in each panel, where only green and blue overlap in the right panel, and
+where blue is alone in the left one. At each, the lesson's picture and three wrong ones: the order reversed
+everywhere; `AlphaBlend`'s arithmetic throughout (the column "straight alpha"); and premultiplied over given colours
+that were never premultiplied:
+
+@terminal renders/make.out 12-18
+
+Run through the checks, with a fifth that looks for `length` in the SPIR-V:
+
+@terminal renders/make.out 19-23
+
+# Part 2 · Where the code goes
+
+## Step 8 · The task {background}
+
+**Draw the two panels: three discs, `kFar`, `kMid` and `kNear`, each of radius `kRadius`; on the left put over opaque
+black far to near; on the right, `kMid` and `kNear` into a transparent [[layer]] first, then the [[layer]] over `kFar`
+over black; all with premultiplied over.** The checks draw `shadertool`'s [[quad]], 512 by 256, read the four pixels of
+Step 7, and look for `length` in the SPIR-V. Start a file of your own with the declarations and the constants this
+lesson's measurements used:
+
+```
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // where on the quad: 0 to 1 across, 0 to 1 down
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const vec4  kFar    = vec4(1.0, 0.0, 0.0, 0.5);   // red, half covering: drawn first
+const vec4  kMid    = vec4(0.0, 1.0, 0.0, 0.5);   // green
+const vec4  kNear   = vec4(0.0, 0.0, 1.0, 0.5);   // blue: drawn last, nearest the eye
+const float kRadius = 0.45;                       // each disc's radius, in a panel's coordinates
+```
+
+The constants are straight colours, as a material would give them; the shader premultiplies them. Run the checks
+with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson44.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`.)
+
+# Part 3 · Build it
+
+## Step 9 · One disc {quick}
+
+@write
+1. Under the constants, two functions: `vec4 Over(vec4 src, vec4 dst)` returning `src + dst * (1.0 - src.a)`, and
+   `vec4 Premultiply(vec4 c)` returning `vec4(c.rgb * c.a, c.a)`.
+2. `void main()`, and in it: `vec2 p = vec2(fract(v_uv.x * 2.0), v_uv.y) * 2.0 - 1.0;`.
+3. Whether the pixel is in each disc, 1 or 0: `float inFar = 1.0 - step(kRadius, length(p - vec2(-0.3, 0.2)));`, and
+   `inMid` and `inNear` the same with the centres `vec2(0.3, 0.2)` and `vec2(0.0, -0.3)`.
+4. `vec4 far = Premultiply(kFar) * inFar, mid = Premultiply(kMid) * inMid, near = Premultiply(kNear) * inNear;` and
+   `vec4 background = vec4(0.0, 0.0, 0.0, 1.0);`.
+5. To see one disc: `out_color = vec4(Over(near, background).rgb, 1.0);`.
+
+@figure panel
+
+@why
+`Over` premultiplied | Step 4: the one form the blend unit can do that stays right through a [[layer]], and one rule for all four channels.
+`fract(v_uv.x * 2.0)` | each panel runs 0 to 1 across on its own, so the discs sit at the same places in both and the panels can be compared pixel for pixel.
+`* 2.0 - 1.0` | `p` runs from -1 to 1 across and down a panel, 0 at its middle, so the centres are offsets from the middle. A panel is 256 by 256, so a unit is as long across as down and a radius draws a circle. `v_uv.y` is 0 at the top, so the near disc, at -0.3, is the top one (the figure above).
+`1.0 - step(kRadius, ...)` | `step(edge, x)` is 0 below the edge and 1 from it on, so this is 1 inside the disc and 0 outside: whether the disc covers the pixel.
+times 1 or 0 | a premultiplied colour is scaled whole, colour and alpha together: times 0 it is `vec4(0.0)`, nothing at all, so outside its disc a colour adds nothing and covers nothing.
+`background` with alpha 1 | the scene behind, opaque. Over it, straight and premultiplied agree (Step 2), so the left panel cannot tell them apart; the right panel's [[layer]] can (Step 4).
+`.rgb, 1.0` | the picture shows the final pixel, opaque.
+
+@seen Two of five: a blue disc at the top of each panel, 0 0 128, half of blue over black. The check where blue is alone passes, and so does the one for `length`.
+
+@mine
+
+## Step 10 · Far to near {quick}
+
+@write
+1. At the start of `main`: `bool grouped = v_uv.x >= 0.5;`, true in the right panel.
+2. After `background`: `vec4 inOrder = Over(near, Over(mid, Over(far, background)));`.
+3. In place of Step 9's `out_color`: `out_color = vec4((grouped ? background : inOrder).rgb, 1.0);`.
+
+@why
+the innermost `Over` first | it is the first draw: `far` over the background, then `mid` over that, then `near` over both, Step 3's far to near.
+`grouped ? background : inOrder` | the right panel stays black until Step 11, so the left one can be checked alone. It picks one of two values, both already computed: glslang compiles it to `OpSelect`, a choice between two values, not a branch.
+
+@seen Three of five: the left panel as in Step 7's picture, the right panel black, so both checks there fail.
+
+@mine
+
+## Step 11 · Through a layer {quick}
+
+@write
+1. After `inOrder`: `vec4 layer = Over(near, Over(mid, vec4(0.0)));`.
+2. Then `vec4 viaLayer = Over(layer, Over(far, background));`.
+3. In Step 10's `out_color`: `grouped ? viaLayer : inOrder`.
+
+@why
+`vec4(0.0)` | the [[layer]] starts transparent: colour 0 and alpha 0, which over anything changes nothing.
+`mid`, then `near` | inside the [[layer]] the order still counts: green first, blue over it, as in Step 3.
+`Over(far, background)` | the scene the [[layer]] goes over: everything not in the [[layer]], drawn as before, red over black.
+`Over` for the [[layer]] too | what the [[layer]] holds is premultiplied (Step 4), so it is put over as it is, Lesson 21's `PremultipliedAlpha`. Multiplying it by its alpha again is the straight 32 48 96 of Step 4.
+
+@seen All five: the two panels the same, Step 7's picture.
+
+@mine
+
+# Run the checks
+
+## Step 12 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson44.spec --verbose
+```
+
+@tests
+Where all three overlap, the nearest counts most | pixel (128, 128): 32 64 128
+A layer drawn first gives the same picture | pixel (384, 128): 32 64 128
+Through the layer, two discs over black | pixel (422, 115): 0 64 128
+Over black, a half-covering disc halves its colour | pixel (128, 51): 0 0 128
+A disc is a distance from its centre | `length` in the SPIR-V
+
+**Done when** all five pass.
+
+@box At work
+A picture that goes dark where a [[layer]] is, a user interface whose panels come out darker than designed, is Step 4: premultiplied colour multiplied by its alpha a second time. The test that catches it is
+this lesson's: draw the same things once directly and once through a [[layer]], and compare. A picture that changes
+as the camera walks round, glass in front of what it should be behind, is the order of Step 3: the sort of Step 6 went
+wrong, or cannot be right for those [[surfaces]].
+@end
+
+# Going deeper
+
+@details Why premultiplied over is associative
+Write `A`, `B`, `C` for premultiplied colours and `a`, `b` for the alphas of `A` and `B`. Then
+`A over (B over C) = A + (B + C (1 - b)) (1 - a) = A + B (1 - a) + C (1 - a) (1 - b)`. The other way,
+`(A over B) over C = A + B (1 - a) + C (1 - (a + b (1 - a)))`, and `1 - (a + b (1 - a)) = 1 - a - b + a b = (1 - a) (1 - b)`,
+so the two are the same: the alpha of `A over B` is exactly how much of `C` the pair hides. The figure's straight
+formula, with no division, is right only when what is behind is opaque. True straight over, with the division of Step 2,
+is the same operation written in other units, and is associative too.
+@end
+
+# Where this shows up next
+
+- [Lesson 45](lesson:45) is about multisampling and resolve.
+- [Lesson 46](lesson:46) is about gamma and colour spaces, and the colour in which blending is right.

@@ -1,0 +1,21 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// One ray per pixel, straight down. Instances' materials are looked up by their
+// CUSTOM index — the number the application chose — and the ray's cull mask
+// skips the glass (mask 0x02): these rays see what is behind it.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+const vec3 kMaterial[4] = vec3[4](vec3(0.9, 0.2, 0.2), vec3(0.2, 0.8, 0.2), vec3(0.2, 0.4, 0.9), vec3(0.7, 0.7, 0.7));
+const uint kSolid = 0x01u;       // arrows; the glass panel has mask 0x02
+void main() {
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  vec2 xy = (vec2(p) + 0.5) / 64.0 * 2.0 - 1.0;
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, kSolid, vec3(xy.x, -xy.y, 1.0), 0.001, vec3(0.0, 0.0, -1.0), 10.0);
+  while (rayQueryProceedEXT(q)) {}
+  vec3 c = vec3(0.0);
+  if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT)
+    c = kMaterial[rayQueryGetIntersectionInstanceIdEXT(q, true)];     // the position in the TLAS
+  imageStore(frame, p, vec4(c, 1.0));
+}

@@ -1,0 +1,73 @@
+REVIEW1 of Lesson 08 "Built-ins you use daily" (independent reviewer, 7 November 2026)
+
+SUMMARY: Four errors. (1) The inst.vert shown in Step 2 is not the file that drew Step 2's pictures: its triangles are 1.5 times as
+large, and they touch. (2) The route figure says "4 of 4 checks" where there are six. (3) Step 5 sends gl_BaseInstance and gl_DrawID to
+Lesson 82, which never mentions them, and no lesson teaches them. (4) Step 6's second command block repeats the check command where
+the sentence before it promises a window run. Everything else verified: the rerun of make.sh reproduces every number and image, the
+camera, face order, winding and culling claims match shadertool's source, the capability and feature claims match glslang and vk.xml,
+the check pixels are three pixels clear of every edge, and fixits 06a (warm-up) and 08a (own) verify, including 08a's "== 8" claim.
+
+What I ran
+- Copied renders/ and shaders/ to /tmp/work-0/rev08/b; ran make.sh (writing images to scratch). Output, kept in
+  /tmp/work-0/rev08/make.out: "mirror.vert = the default mesh vertex shader with x negated", "first0 greys left to right:
+  [13, 26, 38, 51]", "first16 ... [217, 230, 242, 255]", face (51, 204, 76), face-mirror (230, 51, 51). The 5 regenerated 08-*.png
+  files are identical to the shipped ones.
+- Rendered renders/inst.vert with its corners changed to the page's ±0.3 (finding 1).
+- shadertool source: camera r = 3.5, angle = time x 0.4, so 1.9635 x 0.4 = pi/4, an eighth of a turn (true). make_cube face order
+  +z, -z, -x, +x, +y, -y, so face 0 front, 3 right, 4 top (true). cullMode NONE, frontFace COUNTER_CLOCKWISE, depth test on for mesh
+  geometry (Step 4 is true). It enables geometryShader, and drawIndirectFirstInstance under multiDrawIndirect (Steps 2 and 3 are true).
+- glslangValidator 15.1 + spirv-dis: step-8.frag gives OpCapability Geometry. Fragment reads of gl_ViewportIndex give MultiViewport,
+  gl_Layer gives Geometry, gl_SampleID/gl_SamplePosition give SampleRateShading, gl_BaseInstance+gl_DrawID (#version 460) give
+  DrawParameters; under #version 450 gl_BaseInstance is "undeclared identifier". vk.xml maps those to multiViewport, geometryShader,
+  sampleRateShading and shaderDrawParameters. validusage.json: VUID-VkDrawIndirectCommand-firstInstance-00501. Step 5's "Needs" column
+  is right.
+- Spec and checks: step-7.frag gives 3 of 6 and step-8.frag 6 of 6, as in sim. Each of the six check pixels has every pixel within 3 of
+  it the same colour in 08-faces.png (the Going deeper claim is true). With `face = gl_PrimitiveID` (no / 2), the check pixels read
+  (255,0,0), (0,153,0), (255,0,255), (153,0,153), (255,0,255), (153,0,153). So the pixels sit in triangles 0, 1, 6, 7, 8 and 9 as
+  @tests says, and out-of-range palette reads come back magenta on lavapipe, as Step 8's why-row says.
+- Fixits: verify_fixits.sh 06a and 08a both "ok", outputs identical to the bundle's. 08a's `gl_PrimitiveID == 8` gives "2 of 3
+  passing", failing the second triangle's check (true).
+- Looked up: Lessons 02, 03, 04, 07 (Steps 5 and 6), 09, 12, 18, 21 (Step 17: SetCullMode, SetFrontFace), 23, 45, 82, 95, 100, and all
+  lessons for gl_DrawID/gl_BaseInstance.
+- Rendered the 2 figures and all page images.
+
+Findings
+
+1. E  lesson.md line 69 (Step 2, the inst.vert block). The page has
+   `vec2 corners[3] = vec2[](vec2(0.0, -0.3), vec2(0.3, 0.3), vec2(-0.3, 0.3));`, but renders/inst.vert, which make.sh uses for
+   08-first0.png and 08-first16.png, has ±0.2. The pictures shown were not drawn by the code shown (maintainer rule 2). The page's
+   version also draws something different: the triangles are 0.6 wide with centres 0.5 apart, so the four copies touch and overlap at
+   their bases (rendered: /tmp/work-0/rev08/b/renders/cmp.png, top the shipped picture, bottom the page's code). Fix: put 0.2 in the
+   page block (or 0.3 in the file and re-render).
+
+2. E  diagrams.py line 15 (figure "route"). "Step 9 · 4 of 4 checks". The lesson has six checks (@outcome, Step 9's @tests, "Done when
+   all six pass", the spec). Fix: "6 of 6 checks".
+
+3. E  lesson.md line 148 (Step 5 table). The gl_BaseInstance/gl_DrawID row says "Where: Lesson 82". Lesson 82 ("Indirect command
+   buffers") contains neither name, nor shaderDrawParameters (grep: 0 hits). No lesson's lesson.md except 08 (and 10, for the feature
+   name only) mentions gl_DrawID or gl_BaseInstance. The row promises the learner something that never comes. Fix: point at the lesson
+   that really uses them, or write "not used in this course", or add them to Lesson 82 / 83 (which uses a first instance to find an
+   object's data).
+
+4. E  lesson.md lines 176-180 (Step 6). After "In a window (no --headless), the camera keeps circling, and the other faces come round
+   too." the block shown is the --check command again, the same as the second line of the block just above. The sentence calls for a
+   window command, and the repeated block reads like an editing leftover. Fix: replace that block with
+   `shadertool.bat --file yours.frag --geometry cube` (no --headless; Linux: ./shadertool.sh).
+
+5. G  renders/ has no make.out (the same as Lesson 07). The page's greys and centre pixels come from make.sh's printout, but no
+   recorded copy is kept. Fix: tee make.sh's output to renders/make.out.
+
+6. S  Step 9 / lesson.md line 236. The page itself says faces 1, 2 and 5 are never checked, so a palette with green and blue swapped
+   passes. That is honest. If the spec format allows a second render, time 9.8175 (angle 9.8175 x 0.4 = 5pi/4) shows the back
+   (face 1, green) and the left (face 2, blue), so green and blue could be checked rather than left to the learner. The bottom, face 5,
+   never shows, because the camera sits at y = 1.2.
+
+7. S  lesson.md line 95. "In an instanced draw it starts again at 0 for every copy" is not shown by any picture or run on the page.
+   It is true per the Vulkan specification's PrimitiveId rule, but this registry (validusage.json) does not hold that sentence, so I
+   could not check the wording here. Either draw it (the Step 2 setup with gl_PrimitiveID as the grey shows all four copies the same)
+   or cite the spec.
+
+Fixit 06a (warm-up): page, broken.txt, fixed file and answer agree; the hints' bit arithmetic is right (BigGpu & (Arith|Ballot) =
+Ballot, which is not 0). The only finding, a main.cpp comment, is filed in the Lesson 06 review (finding 12).
+Fixit 08a (own; Lesson 10's warm-up): page, broken.txt (115,67 and 161,67 grey; 67,177 grey passes, "1 of 3"), fixed file and answer
+agree. Hint 2's "Triangle 4 is the first triangle of face 2, the left face (-x)" matches make_cube. No findings.

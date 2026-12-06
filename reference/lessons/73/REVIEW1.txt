@@ -1,0 +1,198 @@
+REVIEW1 of Lesson 73 "Sparse resources" (independent reviewer, 8 November 2026)
+
+SUMMARY: The measurements (make.out), the tile counts, the 63 pages, the residency table, the sims (0/9/10/11/12/13,
+upto 726 of 726) and the mutation count (34 lines in mutations.out, 33 CAUGHT, 1 MISSED) agree with the page. The
+quoted VUIDs (01104, 01105, 01107, 01108) and the three specification sentences are word for word. But there are
+errors and gaps. Step 7 counts as a broken rule a bind that VUID 01108, quoted in Step 6, allows: the whole 128-wide
+tile at the edge. 01104 is said to forbid what its words do not cover. 01101 is shown as a rule of a tile's bind, but
+it is a rule of VkSparseMemoryBind. A "why" row says every problem line names a VUID; four of the six do not. A rule of
+vkQueueBindSparse that BindSparse's single batch makes relevant is not checked: a tile bound twice in one batch. Two
+plausible learner mistakes bring down the whole test run: no memoryTypeBits gives a SIGSEGV, and no fence given to
+vkQueueBindSparse hangs the run. The residency test indexes a vector without checking its size. The page says
+residencyAlignedMipSize "matters below", and nothing below explains it.
+
+What I ran
+- Mutation harness /tmp/work-0/rev73/mut.py, built like renders/mutations.py (-O0, the TestMain, TestCraft and
+  Test73Sparse objects built once, each mutated refimpl.cpp linked alone, one at a time):
+  unchanged: 22 of 22 passing.
+  (a) QuerySparseLayout's memoryTypeBits set to 0 ("query: no memory types" in mutations.py): exit -11.
+      "CRASHED Bound tiles hold what is copied into them ... SIGSEGV", "14 of 22 passing. 6 not run: the run stopped
+      at the crash." Before it, the layer said VUID-vkAllocateMemory-pAllocateInfo-01714, "memoryTypeIndex 32 is not a
+      valid index" (/tmp/work-0/rev73/mut/Test73Sparse/nomemtypes.log).
+  (b) BindSparse's vkQueueBindSparse given VK_NULL_HANDLE for the fence (the wait kept): no output, killed by my 90 s
+      timeout (TIMEOUT).
+- A small program that includes answer/src/Sparse.cpp (/tmp/work-0/rev73/alias/h.cpp) and calls ValidateTileBindings
+  on three lists. Its output is quoted in finding 9.
+- The spec quotes checked against Vulkan-Docs at the 1.3.275 tag (sparsemem.adoc 108-118, 255-261, 520-535, 835-839,
+  1360-1367, 1638-1654, 1736-1744). Every VUID was checked against validusage.json. Registry chapter 29 is titled
+  "29. Sparse Resources" (registry.khronos.org/vulkan/specs/1.3/html/chap29.html, from a web search).
+- measure73.cpp read against make.out: 9f binds at offset = one page in memory of one page. 9c is Tile(7,0) with the
+  default 128 x 128 extent. The "anything but 0" count covers the 40 tiles of level 0 only.
+- verify_fixits.sh 73a (this lesson's own fixit): "ok 73a broken: not passing; fixed: PASS". The new broken.txt
+  differs from the bundle's in its first line only: the bundle's has "Fixit 73a · Level one loses its last row", the
+  run printed "Fixit 73a · Two levels lose their last row". I put the bundle's files back. That stale line is on
+  Lesson 74's page (see the Lesson 74 review).
+- The warm-up 72a: while I was reviewing, another session was changing 72a (course judge.txt 08:24, page.md 08:25),
+  so I stopped my verify_fixits.sh 72a run and did not restore anything. The bundle's 72a broken.txt and fixed.txt
+  are dated 08:31:15. My run may have written them just before I stopped it, or the other session's may have. Either
+  way they hold what the course as it stood printed: a second world, "this GPU, without the validation layer". The
+  maintainer's own 72a run, already queued, will rewrite them. See finding 17.
+- Figures: the page rendered with playwright at 1100 and 390 px. tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E - lesson.md 136-141 (Step 7), 189 (Step 10 why), diagrams.py 78 (figure "rules", row "inside the level").
+   What is wrong: Step 7 counts 9c, "tile (7, 0), the edge, as a whole 128 x 128", as a rule broken that the layer did
+   not report: "It said nothing of ... a whole 128-wide tile at the edge that runs 24 texels past it ... Each of those
+   is a texel bound to memory it should not have". But the VUID quoted in Step 6 allows it. 01108 says "extent.width
+   must either be a multiple of the sparse image block width of the image, or else ...". 128 is a multiple of 128. The
+   specification's description of extent says the same (sparsemem.adoc 1644-1648): "The extent must be a multiple of
+   the sparse image block dimensions, except when binding sparse image blocks along the edge of an image subresource
+   it can instead be such that any coordinate of offset + extent equals the corresponding dimensions". So the edge
+   form is optional, and the whole tile is the default. Either way the tile takes one whole page, so no texel is bound
+   to "memory it should not have". A learner who reads Step 6 and then Step 7 meets a contradiction.
+   Fix: take 9c out of the list of rules broken, out of the "three of the seven" count and out of the figure's
+   "nothing said" row. Say that the whole tile at the edge is valid, and that MakeTileBind cuts it because the
+   description says "within the image subresource" and the cut tile reads as what it covers. Keep the test of the cut
+   extent if the course wants that form, with that reason.
+
+2. E - lesson.md 110-111 (Step 5): "without the feature, 01104 forbids it outright (Step 6)". Also Test73Sparse.cpp
+   289: "Without aliasing, VUID-VkSparseImageMemoryBind-memory-01104 forbids it."
+   What is wrong: 01104 (quoted in Step 6, line 122-124) is about "any other resources ... bound to ranges of memory".
+   The measured case binds two tiles of the same image to one page, which is not another resource, so the VUID's
+   words do not cover it. Case 7 (the feature on, the image without SPARSE_ALIASED) is not explained either. By
+   sparsemem.adoc 547-569, such aliasing falls back to "the normal, non-sparse resource aliasing rules", where "memory
+   cannot be accessed in a data consistent fashion". It is not forbidden.
+   Fix: say what the specification says for each of the three cases: data consistent with the flag and the feature;
+   allowed but not data consistent with the feature and without the flag; and without the feature, 01104 for other
+   resources. For the same image, say that the course treats it as a mistake (the engine's choice) rather than quote
+   01104 as forbidding it. The tests' "Why this matters" should match. Step 11's why should also say what
+   aliasingEnabled means (the header, Sparse.hpp 104-105: the feature and the image made with
+   VK_IMAGE_CREATE_SPARSE_ALIASED_BIT). The page never says when to pass true.
+
+3. E - lesson.md 135-137 (Step 7), diagrams.py 80 (figure "rules": "the page starts inside the memory | 01101 |
+   reported").
+   What is wrong: VUID-VkSparseMemoryBind-memoryOffset-01101 is a rule of VkSparseMemoryBind, the opaque bind
+   (validusage.json: "memoryOffset must be less than the size of memory"). VkSparseImageMemoryBind has no such VUID
+   (validusage.json lists 01104-01112, 02732, 02733, 0938x). The layer applied it to a tile's bind. Step 6 lists the
+   rules of a tile's bind and does not include it, so Step 7's "01101" appears from nowhere, under a structure's name
+   the learner was not shown.
+   Fix: in Step 7, say that the layer reported VkSparseMemoryBind's 01101 for a tile's bind, and quote its words. In
+   Step 6, say that VkSparseImageMemoryBind has no VUID of its own for a page past the memory, and that 01105 ("match
+   the memory requirements") is the nearest.
+
+4. E - lesson.md 213-216 (Step 11 why): "a name and a VUID in each line | a list of problems is read by a person:
+   which tile, and which rule."
+   What is wrong: four of the six messages in answer/src/Sparse.cpp 84, 89-90, 95-96 and 103-104 have no VUID (the
+   level past the last, the level in the tail, the tile outside, the page that does not fit). One of them has a VUID
+   the page does not use: VUID-VkSparseImageMemoryBindInfo-subresource-01722, "The subresource.mipLevel member of each
+   element of pBinds must be less than the mipLevels specified in VkImageCreateInfo".
+   Fix: "a name in each line, and the VUID where there is one". Better, add 01722 to the level message, and say which
+   messages have no VUID (the tile outside the level, the page past the end of the memory for a tile's bind).
+
+5. E - lesson.md 214 (Step 11 why, "the whole page"): "the layer reported a page that starts past the end, not one
+   that runs past it." Test73Sparse.cpp 274 and lesson.md 137 say "at or past".
+   What is wrong: the measured case, 9f, binds at offset 65536 in memory of 65536 bytes (measure73.cpp 742-743, Wrong
+   with 1 page). That page starts at the end, not past it.
+   Fix: "a page that starts at or past the end".
+
+6. G - Sparse.hpp 13-17 (header @details): "The validation layer 1.3.275 reported only some of these when they were
+   broken (Lesson 73, Step 7): ValidateTileBindings checks them all."
+   What is wrong: ValidateTileBindings does not check the offset (01107, 01109) or the extent (01108, 01110). Those are
+   made right by construction in MakeTileBind (Step 7 says so, lesson.md 140-141).
+   Fix: "ValidateTileBindings checks the rest; MakeTileBind makes the offset and the extent right by construction."
+
+7. E (test-process safety) - Test73Sparse.cpp 362-368 and 435-441.
+   What is wrong: both GPU tests pick the memory type with `while (type < 32u && !((l->memoryTypeBits >> type) & 1u))
+   ++type;` and allocate without checking that a type was found. A learner whose QuerySparseLayout leaves
+   memoryTypeBits 0 is plausible: Step 12's write lists it among nine fields. That learner allocates with
+   memoryTypeIndex 32, and the run dies: "CRASHED ... SIGSEGV", "6 not run: the run stopped at the crash" (run (a)
+   above). mutations.out line 31 records it only as "CAUGHT 14 of 22 passing", which hides the crash.
+   Fix: in both tests, `REQUIRE_MESSAGE(type < 32u, "QuerySparseLayout's memoryTypeBits allows no memory type")`
+   before vkAllocateMemory. Have mutations.py print CRASHED lines as well as FAILED.
+
+8. G (test-process safety) - answer/src/Sparse.cpp 175 and lesson.md 252 (Step 13 write).
+   What is wrong: vkWaitForFences(..., UINT64_MAX) with no bound. If a learner forgets to pass the fence to
+   vkQueueBindSparse (a one-argument slip), the wait never ends, and the whole TestEngine run hangs with no output
+   (run (b): killed at 90 s). Nothing in TestEngine.sh, TestMain.cpp or GpuKit.hpp has a timeout (grep: none).
+   Fix: a finite timeout in the answer and on the page (for example 5 s, VK_TIMEOUT reported as VulkanCallFailed),
+   with a why row: "a fence that was never submitted would wait forever". Or give the test harness a watchdog.
+
+9. G - lesson.md 197-216 (Step 11), answer/src/Sparse.cpp 105-115, Sparse.hpp 96-110.
+   What is wrong: BindSparse puts every tile bind into one VkBindSparseInfo, which is one batch. The specification
+   (vkQueueBindSparse, sparsemem.adoc 1741-1742) says: "Within a batch, a given range of a resource must not be bound
+   more than once." ValidateTileBindings does not check this. Where a double bind is caught at all, it is caught by
+   accident, as aliasing under 01104. My program (/tmp/work-0/rev73/alias/h.cpp, the answer's code) printed:
+     twice:   [(0,0)@0, (0,0)@0] -> "tile (0, 0) of level 0: memoryOffset 0 is tile (0, 0) of level 0's too, and
+              aliasing is not enabled (VUID-VkSparseImageMemoryBind-memory-01104)": a tile said to alias itself.
+     moved:   [(0,0)@0, (0,0) unbind, (1,0)@0] -> tile (1, 0) reported as aliasing tile (0, 0). The real mistake,
+              tile (0, 0) bound twice in one batch, is not named.
+     rebound: [(0,0)@0, (0,0)@65536, (1,0)@0] -> the same 01104 line. Tile (0, 0) bound to two pages in one batch is
+              not reported.
+   The "At work" box (lesson.md 305-308) says these are "the checks ... such a streamer runs on every batch of binds".
+   Fix: a check "Name: bound more than once in this batch (vkQueueBindSparse: within a batch, a range must not be bound
+   more than once)" for any tile listed twice. In the aliasing check, skip earlier bindings of the same tile. Add a
+   test, and say in Step 11 that one call of BindSparse is one batch.
+
+10. G (test-process safety) - Test73Sparse.cpp 450-461, 533.
+    What is wrong: the residency test builds `probed` from the learner's TilesInLevel, then reads `second[39]` without
+    checking the size. With TilesInLevel rounding down (mutation "tiles: rounded down"), probed has 7*4 + 3*2 = 34
+    entries, and second[39] reads past the vector. mutations.out line 6 shows the residency test PASSING under that
+    mutation: undefined behaviour that happened to pass. The tile (7, 4) it checks is also hard-coded, as are the
+    probes at `x * 128u + 64u`, while the binds use l->tile.
+    Fix: REQUIRE(probed.size() == 52u) (or find the index of tile (7, 4) in `probed`). Take the probe positions from
+    l->tile.
+
+11. G - lesson.md 56-58 (Step 2): "Two properties matter below: residencyAlignedMipSize 0, and
+    residencyNonResidentStrict 0".
+    What is wrong: residencyAlignedMipSize is never mentioned again (grep of lesson.md: line 57 only). A learner is
+    told it matters and never told why. It matters a great deal here. With it, a format may report
+    VK_SPARSE_IMAGE_FORMAT_ALIGNED_MIP_SIZE_BIT, "indicating that mip level dimensions that are not integer multiples
+    of the corresponding dimensions of the sparse image block will be placed in the mip tail" (sparsemem.adoc
+    826-831), so a 1000 x 600 image could have its tail from level 0. In that case the GPU tests'
+    hard-coded layout breaks: tile (7, 4), index 39, 8 x 5, and `last` from TilesInLevel, which is {0, 0} - 1. The
+    tests do not skip; they fail or misbehave.
+    Fix: one sentence in Step 3 on what residencyAlignedMipSize would change (levels not a multiple of the tile go into
+    the tail), and why this GPU's 0 gives every level tiles. In the GPU tests, skip (FRG_REQUIRE_GPU_SUPPORT) when
+    TileCount(*l) == 0 or the tail starts at level 0 or 1. Say on the page that those tests were run only on a GPU
+    without a tail.
+
+12. G - lesson.md 76-77, 297-298, Test73Sparse.cpp 301-343.
+    What is wrong: "its tail is checked on numbers only" covers TilesInLevel, TileCount, IsInMipTail and
+    MakeMipTailBind, which use the hand-written Tailed(). Nothing checks QuerySparseLayout's tail logic: the clamp to
+    mipLevels, mipTailBytes 0 when there is no tail, mipTailOffset, or choosing the colour aspect's entry over a
+    metadata one. On this GPU the clamp and the zeroing give the same values whether or not they are written (first
+    LOD 10 of 10, size 0), so a learner can leave both out and pass. The header promises both (Sparse.hpp 52-54).
+    Fix: say so on the page ("QuerySparseLayout's tail handling is not tested on this GPU"). Or split the arithmetic
+    into a function that takes a VkSparseImageMemoryRequirements and test it with a made-up tail.
+
+13. G - lesson.md 250-251 (Step 13 write 3: "each count 0 when its list is empty") has no why row.
+    What is wrong: the reason is a VUID: VUID-VkSparseImageMemoryBindInfo-bindCount-arraylength and
+    VUID-VkSparseImageOpaqueMemoryBindInfo-bindCount-arraylength, "bindCount must be greater than 0". An info with 0
+    binds must not be passed at all.
+    Fix: add the row "count 0, not an empty info | an info's bindCount must be greater than 0 (the two -arraylength
+    VUIDs)".
+
+14. S - lesson.md 110 (Step 5) names "01104 ... (Step 6)" before Step 6 has said what 01104 is: a forward reference.
+    Fix: name the rule in words in Step 5 ("the rule against two binds on one range, Step 6"), or move the sentence to
+    Step 6.
+
+15. S - lesson.md 207-208 (Step 11 write 4): "the first earlier binding with the same offset, in a level of its own".
+    "In a level of its own" is hard to decode. It means "an earlier binding whose level exists and is not in the tail"
+    (answer line 109-110).
+    Fix: say exactly that.
+
+16. S - lesson.md 91-92 (Step 4): "On this GPU the copy went somewhere, and came back. That is what
+    residencyNonResidentStrict 0 allows." The specification's sentence right after the one quoted (sparsemem.adoc
+    259-261) says that, without the property, reads and writes to unbound regions "are still considered safe and will
+    not affect other resources or populated regions of the image". The learner would benefit from it: the blue came
+    back, and nothing else was hit.
+    Fix: add that sentence to the quote.
+
+17. S - Warm-up (lesson.md 9-12, built page lines with "Fixit 72a").
+    What is wrong: the built page (73-sparse-resources.html, 6 November) shows 72a's old text and old output. It says
+    "on the correct PrefixSum and on one planted bug", with one world in the terminal. page.md now says "with the
+    validation layer and without it" (page.md modified 8 November 08:25). The bundle's broken.txt, rewritten 08:31,
+    has a second world, "this GPU, without the validation layer". It also prints "1 problem(s) on the correct code".
+    Fix: rebuild page 73 after 72a is settled, and check that the warm-up's question ("say what in Lesson 72 saw the
+    missing barrier, and what did not") still fits the new output.

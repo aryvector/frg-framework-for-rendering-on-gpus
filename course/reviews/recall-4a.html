@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 4 · Surprise recall — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">From memory</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 4 · Surprise recall</span></div>
+<div class="eyebrow">Part 4 · Chapter 3 · Surprise recall</div>
+<h1><span class="emoji">🎲</span>Surprise recall</h1>
+<div class="box purple"><span class="box-title">No warning, on purpose</span>
+<p>Five fixits from lessons further and further back. Recalling something after a gap, rather than rereading it, is what keeps it; the harder it feels, the more it helps. Read each bug report and say what you think is wrong before you run it or hold for a hint, then carry on where you were.</p></div>
+
+<h2 id="sec0">From memory</h2>
+<p class="review-from">3 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/94-render-target-management.html#fixit-93a">94. Engine: Render target management</a>.</p>
+<div id="fixit-93a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 93a: The draws start where they end</strong><span class="fixit-who">a colleague's batcher</span></div>
+<p>A colleague's <code>Batcher.hpp</code> makes one instanced draw per mesh "as the engine's <code>GenerateInstancedDraws</code> does, in three
+phases, with no copy of the starts: each mesh's start moves along its range as objects are placed, and the commands are
+written once, at the end". <code>main.cpp</code> batches Lesson 93's scene with it, checks the draws with your Lesson 93
+<code>ValidateGeneratedDraws</code>, and compares them with your <code>GenerateInstancedDraws</code>. It passes when neither reports anything.
+It builds on your Lesson 93, so FixIt runs it only once <code>TestEngine 93</code> has passed. Fix <code>Batcher.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 93a · The draws start where they end
+
+[1/3] building
+[2/3] running
+
+command 0: instanceCount 10, firstInstance 10
+command 1: instanceCount 11, firstInstance 21
+command 2: instanceCount 11, firstInstance 32
+ValidateGeneratedDraws: instance 10: object 10 is mesh 1's, in command 0's range
+ValidateGeneratedDraws: instance 11: object 13 is mesh 1's, in command 0's range
+ValidateGeneratedDraws: instance 12: object 19 is mesh 1's, in command 0's range
+ValidateGeneratedDraws: instance 13: object 22 is mesh 1's, in command 0's range
+... 17 more ...
+ValidateGeneratedDraws: command 2: instances 32 to 42, past the list's 32
+ValidateGeneratedDraws: instances 0 to 9: in no command's range
+ValidateGeneratedDraws: instance 20: in no command's range
+CompareGeneratedDraws: command 0: firstInstance 10, the reference 0
+CompareGeneratedDraws: command 1: firstInstance 21, the reference 10
+CompareGeneratedDraws: command 2: firstInstance 32, the reference 21
+FAIL: 24 problems, 3 differences
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every <code>instanceCount</code> right, every <code>firstInstance</code> one count late: 10, 21 and 32. The check's first four lines are
+quads in the triangles' range; its last three are the diamonds' range past the list and two runs of slots in no
+command's range. 24 problems in all.</p><p>Run it from the course folder: <code>FixIt.bat 93a</code> on Windows, <code>./FixIt.sh 93a</code> on Linux. The code is in <code>fixit/93a-the-draws-start-where-they-end</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 93, Step 8: what is <code>start[m]</code> when the placing loop has finished with mesh m's objects?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Placing moves each mesh's start to the next free slot of its range, so after the last object it is the range's end,
+which is the next mesh's start. The commands written after it take those ends as their <code>firstInstance</code>: Step 3's
+inclusive sum, by another road. The reference keeps the starts and moves a copy, the cursor.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    FRG::GpuDriven::GeneratedDraws draws;
+    for (size_t m = 0; m &lt; meshes.size(); ++m)   // the commands while start[m] is still each range's start
+        draws.commands.push_back({meshes[m].vertexCount, count[m], meshes[m].firstVertex, start[m]});
+    draws.instances.assign(total, 0u);
+    for (const uint32_t object : visible) draws.instances[start[meshOf[object]]++] = object;   // the next slot of its range
+</code></pre>
+<p>The commands are written before the placing moves the starts. Keeping <code>start</code> and placing with a copy of it, as the
+reference does, works as well, and leaves the starts there for whatever reads them next.</p></div></details>
+</div>
+<p class="review-from">8 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/89-the-meshlet-pipeline-builder.html#fixit-88a">89. Engine: The meshlet pipeline builder</a>.</p>
+<div id="fixit-88a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 88a: Every particle drifts</strong><span class="fixit-who">a colleague's particles</span></div>
+<p>A colleague's particles are written by C++ and moved by a compute shader, which declares
+<code>struct Particle { vec3 position; vec3 velocity; float life; };</code> in a std430 block. Their <code>Particles.hpp</code> has the C++
+side, "the same three members, in the same order". <code>main.cpp</code> compares the two with your Lesson 88 <code>LayoutStruct</code> and
+<code>CompareLayout</code>, then reads three particles from the bytes C++ wrote as the shader would, at the stride and offsets your
+<code>LayoutStruct</code> gives. It passes when nothing is reported and each particle reads back what C++ wrote. It builds on your
+Lesson 88, so FixIt runs it only once <code>TestEngine 88</code> has passed. Fix <code>Particles.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 88a · Every particle drifts
+
+[1/3] building
+[2/3] running
+
+CompareLayout: member 1: C++ puts it at 12, the shader at 16
+CompareLayout: member 2: C++ puts it at 24, the shader at 28
+CompareLayout: C++ steps by 28 bytes, the shader by 32: element 1 from 4 bytes off, and each later one 4 bytes further
+the buffer: 84 bytes; the shader's stride 32: 2 particles
+particle 0, as the shader reads it: moving up at 0, living 1; C++ wrote 1 and 10  (wrong)
+particle 1, as the shader reads it: moving up at 11, living 0; C++ wrote 2 and 11  (wrong)
+particle 2, as the shader reads it: moving up at 0, living 0; C++ wrote 3 and 12  (wrong)
+FAIL: 3 problems; 3 of 3 particles read wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Three problems: two members at the wrong offsets, and the stride. No particle reads back what C++ wrote, not even the
+first.</p><p>Run it from the course folder: <code>FixIt.bat 88a</code> on Windows, <code>./FixIt.sh 88a</code> on Linux. The code is in <code>fixit/88a-every-particle-drifts</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 88, Step 2: where did the shader put a <code>vec3</code> that follows a <code>vec3</code>, and a <code>float</code> that follows a <code>vec3</code>? Then:
+where does C++ put a <code>float[3]</code> that follows a <code>float[3]</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The shader puts <code>velocity</code> at 16, not 12: a <code>vec3</code> starts on a multiple of 16. <code>life</code> then fills velocity's fourth slot,
+at 28, and the struct is 32. C++ packs the three tightly: 0, 12, 24, and 28 bytes. One <code>float</code> of padding after
+<code>position</code> moves <code>velocity</code> and <code>life</code> to where the shader reads them, and makes the struct 32.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>struct Particle
+{
+    float position[3];
+    float pad0;          // the shader starts a vec3 on a multiple of 16
+    float velocity[3];
+    float life;          // fills velocity's fourth slot, at 28
+};
+</code></pre>
+<p>With <code>MakeParticles</code> writing a 0 for the padding. The members are then where the shader puts them, the struct is 32
+bytes, and every particle is read from its own bytes.</p></div></details>
+</div>
+<p class="review-from">15 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/82-indirect-command-buffers.html#fixit-81a">82. Engine: Indirect command buffers</a>.</p>
+<div id="fixit-81a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 81a: The dispatch did no work</strong><span class="fixit-who">a colleague's overlay</span></div>
+<p>A colleague's <code>Hud.hpp</code> is a statistics overlay: one statistics query a frame, asked for the vertex shader's and the
+compute shader's invocations, and the two numbers it shows from the query's values. <code>main.cpp</code> makes a pool of one
+such query with your Lesson 81 <code>QueryPool::CreateStatistics</code>, runs a dispatch of 16 groups of 64 inside it and no draw,
+and reads it with your <code>Read</code>. It passes when the overlay shows 1024 compute invocations and 0 vertex invocations, and
+the validation layer reports nothing. It builds on your Lesson 81, so FixIt runs it only once <code>TestEngine 81</code> has
+passed. Fix <code>Hud.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 81a · The dispatch did no work
+
+[1/3] building
+[2/3] running
+
+the query's values, as Vulkan wrote them: 0 1024
+the overlay: compute invocations 0, vertex invocations 1024
+FAIL: the overlay shows the wrong numbers: 16 groups of 64 are 1024 invocations
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Vulkan wrote 0 and 1024; the overlay shows the dispatch doing no work and a vertex shader running 1024 times.</p><p>Run it from the course folder: <code>FixIt.bat 81a</code> on Windows, <code>./FixIt.sh 81a</code> on Linux. The code is in <code>fixit/81a-the-dispatch-did-no-work</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 81, Step 3: in what order does a statistics query write its values? Then compare the two bits of
+<code>kHudStatistics</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The values come in the order of their bits, lowest first, not in the order the program cares about them. The vertex
+shader's bit, <code>0x4</code>, is below the compute shader's, <code>0x400</code>, so the vertex count is value 0 and the compute count value
+1. The colleague reads them the other way round: writing the compute bit first in <code>kHudStatistics</code> changes nothing,
+because an OR of two bits has no order, and the value is <code>0x404</code> either way.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline uint64_t ComputeInvocations(const std::vector&lt;uint64_t&gt;&amp; values)
+{
+    // Values come in the order of their bits, whatever the overlay is about: the compute bit is above the vertex one.
+    return values[*FRG::Profiling::StatisticIndex(kHudStatistics, VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVOCATIONS_BIT)];
+}
+</code></pre>
+<p>And <code>VertexInvocations</code> the same way with the vertex bit. <code>StatisticIndex</code> works the position out from the flags, so
+the overlay stays right when a statistic is added below the ones it shows.</p></div></details>
+</div>
+<p class="review-from">30 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/67-render-passes-and-subpasses.html#fixit-66a">67. Engine: Render passes and subpasses</a>.</p>
+<div id="fixit-66a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 66a: The shadow map is moved as a colour attachment</strong><span class="fixit-who">a colleague's shadow pass</span></div>
+<p>A colleague's <code>Shadow.hpp</code> names what each step does with a shadow map, as Lesson 66's usages: the shadow pass draws
+it, the debug view copies it out. <code>main.cpp</code> makes a 16 by 16 <code>D32_SFLOAT</code> map, renders it with a depth clear of 0.5,
+and copies one pixel out, with both barriers from your Lesson 66 <code>StageAccessFor</code> and <code>BarrierFor</code> and the usages the
+header names. The validation layer runs with its synchronization checks. It passes when the layer reports nothing and
+the copy reads 0.5. It builds on your Lesson 66, so FixIt runs it only once <code>TestEngine 66</code> has passed. Fix
+<code>Shadow.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 66a · The shadow map is moved as a colour attachment
+
+[1/3] building
+[2/3] running
+
+12:23:02.655  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5561
+12:23:02.656  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
+12:23:02.667  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+12:23:02.667  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
+12:23:02.670  ERROR    Validation        vkCmdPipelineBarrier2(): pDependencyInfo-&gt;pImageMemoryBarriers[0].newLayout (VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) is not compatible with VkImage 0x30000000003 usage flags VK_IMAGE_USAGE_2_TRANSFER_SRC_BIT_KHR|VK_IMAGE_USAGE_2_DEPTH_STENCIL_ATTACHMENT_BIT_KHR.  Reference.cpp:5470
+                                         The Vulkan spec states: If layouts are not ignored, oldLayout or newLayout is VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL then image must have been created with the VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT usage flag set (https://docs.vulkan.org/spec/latest/chapters/synchronization.html#VUID-VkImageMemoryBarrier2-oldLayout-01208)
+12:23:02.670  ERROR    Validation        vkCmdBeginRendering(): pRenderingInfo-&gt;pDepthAttachment (VkImage 0x30000000003, layer 0, mip 0) is expected to have layout VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL but previous known layout is VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL.  Reference.cpp:5470
+                                         The Vulkan spec states: If pRenderingInfo-&gt;pDepthAttachment is not NULL and pRenderingInfo-&gt;pDepthAttachment-&gt;imageView is not VK_NULL_HANDLE, when pRenderingInfo-&gt;pDepthAttachment-&gt;imageView is accessed it must be in the layout specified by pRenderingInfo-&gt;pDepthAttachment-&gt;imageLayout (https://docs.vulkan.org/spec/latest/chapters/renderpass.html#VUID-vkCmdBeginRendering-pRenderingInfo-09588)
+12:23:02.670  ERROR    Validation        vkCmdBeginRendering(): WRITE_AFTER_WRITE hazard detected. vkCmdBeginRendering clears pRenderingInfo.pDepthAttachment (VkImageView 0x50000000005, loadOp VK_ATTACHMENT_LOAD_OP_CLEAR), which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.   Reference.cpp:5470
+                                         The current synchronization allows VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT accesses at VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, but to prevent this hazard, it must allow VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT accesses at VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT.
+12:23:02.670  ERROR    Validation        vkCmdPipelineBarrier2(): pDependencyInfo-&gt;pImageMemoryBarriers[0].oldLayout (VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) is not compatible with VkImage 0x30000000003 usage flags VK_IMAGE_USAGE_2_TRANSFER_SRC_BIT_KHR|VK_IMAGE_USAGE_2_DEPTH_STENCIL_ATTACHMENT_BIT_KHR.  Reference.cpp:5470
+                                         The Vulkan spec states: If layouts are not ignored, oldLayout or newLayout is VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL then image must have been created with the VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT usage flag set (https://docs.vulkan.org/spec/latest/chapters/synchronization.html#VUID-VkImageMemoryBarrier2-oldLayout-01208)
+12:23:02.670  ERROR    Validation        vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage 0x30000000003, which was previously written at the end of the render pass instance (vkCmdEndRendering) by the attachment storeOp.   Reference.cpp:5470
+                                         No sufficient synchronization is present to ensure that a layout transition does not conflict with a prior write (VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT.
+                                         Hint: Ensure that srcStageMask includes VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT and srcAccessMask includes VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT. The source side of the barrier protects layout transition writes from previous accesses, and the destination side cannot introduce this specific hazard.
+                                         pImageMemoryBarriers[0]: {
+                                           srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                           srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                                           dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                                           dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
+                                         }
+                                         
+into the shadow pass: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+from the shadow pass to the copy: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL to VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
+depth at (8, 8): 0.500; validation errors: 5
+FAIL: the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The copy reads 0.5, and layer 1.4.357 reports five errors. Twice VUID 01208: a barrier into or out of
+<code>COLOR_ATTACHMENT_OPTIMAL</code>, for an image made without colour attachment use. Once the rendering, which uses the map as
+<code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code> while the barrier left it in <code>COLOR_ATTACHMENT_OPTIMAL</code>. And two write-after-write
+hazards: the depth clear at the start of the rendering, after a barrier that waited at <code>COLOR_ATTACHMENT_OUTPUT</code>; and
+the barrier after it, whose source waited there too, against the depth store at <code>LATE_FRAGMENT_TESTS</code>.</p><p>Run it from the course folder: <code>FixIt.bat 66a</code> on Windows, <code>./FixIt.sh 66a</code> on Linux. The code is in <code>fixit/66a-the-shadow-map-is-moved-as-a-colour-attachment</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 66, Step 1: a barrier's halves come from two rows of the table. Which row does the shadow pass's use of the map
+belong to?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The table is right about each usage; the usage is wrong. A shadow map is rendered as a depth attachment: its row has
+the fragment test stages, the depth accesses and <code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code>. The colour row moves the map to
+<code>COLOR_ATTACHMENT_OPTIMAL</code>, a layout the rendering does not use it in, and waits at a stage at which nothing writes
+it. The copy itself is right: it reads <code>TRANSFER_SRC_OPTIMAL</code>, the layout the second barrier gives. Layer 1.4.357
+reports the mismatch at <code>vkCmdBeginRendering</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline FRG::FrameGraph::Usage DrawnAs() { return FRG::FrameGraph::Usage::DepthAttachment; }    // what the shadow pass does with the map: depth
+</code></pre>
+<p>A graph's barriers are only as right as the usages it is told, which is why each usage is a word a pass author can
+check against what the pass does.</p></div></details>
+</div>
+<p class="review-from">60 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/37-frame-pacing.html#fixit-36a">37. Engine: Frame pacing and resource rings</a>.</p>
+<div id="fixit-36a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 36a: The screenshot works, and the layer objects</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's screenshot, <code>RecordScreenshot</code> in <code>Screenshot.hpp</code>, copies one pixel of the frame's swapchain image into
+a buffer: it <span class="no-term">moves</span> the image to <code>TRANSFER_SRC_OPTIMAL</code>, copies, and adds the barrier that lets the CPU read the
+buffer. "No need to move the image back: EndFrame moves it to PRESENT_SRC_KHR next anyway." <code>main.cpp</code> runs 6 frames
+on your Lesson 36 engine with the validation layer on: each clears the image to orange, and frame 2 takes the
+screenshot. It passes when every frame ends, the screenshot holds the orange, and the layer reports nothing. It builds
+on your Lesson 36, so FixIt runs it only once <code>TestEngine 36</code> has passed. Fix <code>Screenshot.hpp</code>; leave <code>main.cpp</code> as
+it is.</p><pre><code>Fixit 36a - The screenshot works, and the layer objects
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+12:42:59.323  INFO     Instance          Instance created: Vulkan 1.4, 3 extensions, validation on   Reference.cpp:5558
+12:42:59.332  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+12:42:59.360  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 1 extension, queue family 0  Reference.cpp:5837
+12:42:59.361  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+12:42:59.362  INFO     Swapchain         Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images  Reference.cpp:6997
+12:42:59.368  ERROR    Validation        vkCmdPipelineBarrier2(): pDependencyInfo-&gt;pImageMemoryBarriers[0].image (VkImage 0x60000000006) cannot transition the layout of aspect=1, level=0, layer=0 from VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL when the previous known layout is VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL.  Reference.cpp:5467
+                                         The Vulkan spec states: If layouts are not ignored, oldLayout must be VK_IMAGE_LAYOUT_UNDEFINED or the current layout of the image subresources affected by the barrier (https://docs.vulkan.org/spec/latest/chapters/synchronization.html#VUID-VkImageMemoryBarrier2-oldLayout-01197)
+frame 0: slot 0, image 0, ended
+frame 1: slot 1, image 0, ended
+frame 2: slot 0, image 0, ended
+frame 3: slot 1, image 0, ended
+frame 4: slot 0, image 0, ended
+frame 5: slot 1, image 0, ended
+
+frames ended: 6 of 6
+the screenshot's pixel: red 255, green 128, blue 0: orange
+validation errors: 1
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Every frame ends and the screenshot holds the orange, yet the layer reports one error, at a <code>vkCmdPipelineBarrier2</code>:
+<code>VUID-VkImageMemoryBarrier2-oldLayout-01197</code>: the barrier "cannot transition the layout of aspect=1, level=0,
+layer=0 from VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL when the previous known layout is
+VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL".</p><p>Run it from the course folder: <code>FixIt.bat 36a</code>. The code is in <code>fixit/36a-the-screenshot-works-and-the-layer-objects</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 36, Step 17, and the comment on <code>FrameContext</code> in <code>Swapchain.hpp</code>: from which layout does <code>EndFrame</code>'s barrier
+move the image, and which layout is it in after the screenshot?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>EndFrame</code> records <code>TransitionImage(COLOR_ATTACHMENT_OPTIMAL to PRESENT_SRC_KHR)</code>: a barrier names the layout it
+moves from, and "oldLayout must be VK_IMAGE_LAYOUT_UNDEFINED or the current layout of the image subresources
+affected by the barrier". After the screenshot the image is
+in <code>TRANSFER_SRC_OPTIMAL</code>, so that barrier is wrong on frame 2 only, which is why there is one error and not six. The
+screenshot holds the orange because it was copied before that barrier, so it cannot show the fault: only the layer
+sees this mistake, and the specification promises nothing for a barrier from a
+layout the image is not in. <code>FrameContext</code>'s comment says it: a frame that moves the image elsewhere moves it back.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    FRG::Resources::RecordHostReadBarrier(cb, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    // Back to where BeginFrame left it: EndFrame's barrier moves it from COLOR_ATTACHMENT_OPTIMAL, and only from there.
+    FRG::Resources::TransitionImage(cb, frame.colorImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+</code></pre>
+<p>The image goes back to <code>COLOR_ATTACHMENT_OPTIMAL</code> after the copy, where <code>EndFrame</code> expects it. The alternative, a
+barrier straight from <code>TRANSFER_SRC_OPTIMAL</code> to <code>PRESENT_SRC_KHR</code>, would leave <code>EndFrame</code>'s own barrier wrong all the
+same: the engine's contract is that the frame hands the image back in the layout <code>BeginFrame</code> gave it.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/96-deferred-texturing.html"><span class="arrow">←</span> 96. Deferred texturing</a>
+<a href="../lessons/97-bandwidth-compared-with-a-g-buffer.html" class="next">97. Bandwidth compared with a G-buffer <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

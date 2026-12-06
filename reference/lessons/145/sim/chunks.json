@@ -1,0 +1,14 @@
+{
+ "8": {
+  "src/PathTracing/Reservoir.cpp": "bool UpdateReservoir(Reservoir& reservoir, uint32_t candidate, float weight, float targetPdf, float u) noexcept\n{\n    reservoir.weightSum += weight;                                 // the total first: the candidate's share is of it\n    reservoir.count += 1u;\n    if (u * reservoir.weightSum < weight)                          // u < weight / weightSum, as a multiplication\n    {\n        reservoir.sample = candidate;\n        reservoir.targetPdf = targetPdf;\n        return true;\n    }\n    return false;\n}\n"
+ },
+ "9": {
+  "src/PathTracing/Reservoir.cpp": "void FinalizeReservoir(Reservoir& reservoir) noexcept\n{\n    reservoir.contributionWeight = (reservoir.count == 0u || reservoir.targetPdf <= 0.0f)\n                                       ? 0.0f                      // nothing kept: no estimate, not infinity\n                                       : reservoir.weightSum / (float(reservoir.count) * reservoir.targetPdf);\n}\n"
+ },
+ "10": {
+  "src/PathTracing/Reservoir.cpp": "bool CombineReservoirs(Reservoir& into, const Reservoir& other, float targetPdfHere, float u) noexcept\n{\n    const uint32_t before = into.count;\n    const bool kept = UpdateReservoir(into, other.sample, targetPdfHere * other.contributionWeight * float(other.count),\n                                      targetPdfHere, u);\n    into.count = before + other.count;                             // other stood for its count, not for one\n    return kept;\n}\n"
+ },
+ "11": {
+  "src/PathTracing/Reservoir.cpp": "GpuReservoir ToGpu(const Reservoir& reservoir) noexcept\n{\n    return {reservoir.sample, reservoir.weightSum, reservoir.count, reservoir.contributionWeight};\n}\n\nReservoirPlan PlanReservoirBuffers(VkExtent2D extent) noexcept\n{\n    ReservoirPlan plan;\n    plan.bytesPerBuffer = uint64_t(extent.width) * extent.height * sizeof(GpuReservoir);   // in 64 bits\n    plan.totalBytes = plan.bytesPerBuffer * plan.buffers;\n    return plan;\n}\n"
+ }
+}

@@ -1,0 +1,63 @@
+B_NOTES, Lesson 91 "Meshlet generation and culling" (conversion to @job/@idea/@rules/@checks/@hint/@pseudo/@mine/@seen)
+
+Steps converted: 7 (the cut), 8 (the check), 9 (the cone). Part 1, Part 2, Run the tests: unchanged (diffed).
+Built: lesson.py OK. check_api_names.py: 0 flagged. No @write/@why/include lists/stale paths left.
+
+Moved / changed
+- Step 7: the include list deleted. Figure "cut" moved from before @write to after @idea. Every @why row kept as a rule
+  reason (256, below 3, repeat counted once, map cleared, offsets where the arrays end, triangles.size() / 3).
+  Added rules for what the tests read: the order of triangles, either limit closing a meshlet (with the tests' cases),
+  the last meshlet pushed only when it holds a triangle.
+- Step 8: every message moved into rules with the test's exact text; the old @why rows kept. New rule: the tests look
+  for each text with a substring search (Has), in any order. Pseudocode gained "back = an empty list" (the old @write
+  used `back` without introducing it).
+- Step 9: figure "cone" after @idea. Old @why rows kept (cutoff 1 past 90, the sine under 90, no axis, smallest from 1
+  with 1.00000012, strictly greater). New rule: the GPU test's shader decides with
+  `dot(cone.xyz, vec3(0.0, 0.0, 1.0)) > cone.w` (quoted from the GLSL comment in tests/Test91Spirv.hpp).
+- @checks note on Step 7: a triangleOffset in bytes passes every Step 7 test; four tests of Steps 8 and 9 catch it
+  (renders/mutations.out "build: offset in bytes"), and the REQUIREs that stop them ask whether it is counted in
+  triangles (Test91Meshlets.cpp, the local-index test and Normals()).
+
+Not tested, said on the page as "checked only by reading it" (the maintainer may add test cases)
+- Step 7: an empty index list gives no meshlet.
+- Step 8: a bad local index still pushes ~0u into the list given back (left out, 23 indices would read as "the meshlets
+  hold 7 triangles"; no test tells the two apart, since the local-index test checks only its own line with Has()).
+- Step 8: the range sums in 64 bits (no test has offsets near 2^32).
+
+Thought wrong, not changed: the header's "1 means never cull" (REVIEW_B finding 1, below).
+Names to allow-list: none.
+
+REVIEW_B responses (11 November)
+1 E  fixed on the page, not in the header (the coordinator's instruction). Measured with the answer's own Meshlets.cpp
+     and the real Meshlets.hpp, not a copy: renders/cone_round.cpp, renders/cone_round.out (new; g++ 13.3, -O0,
+     x86-64): six normals (-0.235011011, -0.657799959, 0.71559) and one (0.11237707, 0.698560774, -0.706671298) give
+     cutoff 1, dot(axis, axis) 1.00000012, ConeCulled along the axis true, dot(axis, m) -0.988 (m faces the camera).
+     Page changed: Part 1 Step 3 ("the test can never pass" -> cutoff 1 is the most a dot of unit vectors can be, only
+     rounding carries a dot past it); Step 9 job and idea; a new Step 9 rule with the measurement, saying no test
+     catches it (the tests' cutoff-1 cones have axis exactly (0, 0, 1)); diagrams.py cone(): E's "cutoff 1, never
+     culled" -> "cutoff 1, kept" (make.out line 18: E kept). Rendered and looked at.
+     The two new files are also copied, unchanged (no paths in them), into the course's lessons/renders/91/, which
+     lesson.py requires of a cited file; the maintainer's next ship_renders.py run copies the same files. Not added to
+     make.sh: it builds against the answer, as the comment at its top says.
+     THE HEADER MUST CHANGE (Meshlets.hpp): NormalCone::cutoff's "1 means "never cull"."; ComputeCone's "the cutoff is
+     1: some triangle can always be seen, so the meshlet is never culled"; its @details "also get a cutoff of 1" is fine.
+     Either say "1: culled only when rounding carries a dot past 1", or (better) give the untestable cones a cutoff
+     above 1 (say 2) in the header, the answer, refimpl and NormalCone's default, and add a test looking along a
+     normalised axis whose dot rounds past 1 (the case above). If the code changes, the page's Step 3 and Step 9 rules
+     must follow.
+2 G  fixed: Step 8's pseudocode writes m.vertexCount, m.triangleCount, m.vertexOffset, m.triangleOffset, and says
+     bare vertexCount is the mesh's; the over-limit rule says the test cannot tell the two counts apart (checked only
+     by reading it). TEST REQUEST for the maintainer: a limit test whose mesh count differs from the meshlet's, e.g.
+     QuadStrip(4) cut at 64 and 4 (meshlets of 6 vertices, mesh 10) against maxVertices 4: "meshlet 0: 6 vertices,
+     more than 4".
+3 G  fixed: "an offset in bytes where triangles are meant" moved to the triangle-range rule; "a stale one" stays.
+4 S  fixed: "X and Y the two lengths divided by 3 (back.size() / 3 and indices.size() / 3)".
+5 S  fixed: "inside one of the lines returned".
+6 S  fixed: "the cone test culled exactly B and D".
+7 S  fixed: empty normals list "checked only by reading it".
+8 S  fixed: Step 7 rule: a last one or two indices that make no triangle are left out, checked only by reading it.
+9 S  fixed: "a cut that changes a triangle passes every other check" in the first-difference rule.
+10 S terminal paths not changed (sim/ is being regenerated). Added after the Step 6 terminal: "The report writes `Vec3`
+     for `std::array<float, 3>`, the type in Step 9's two signatures." (frg/tools/MissingReport.cpp:68 makes that
+     replacement; Vec3 is also an engine name, RayTracing/ShadowRays.hpp:30, so check_api_names passes.)
+Brief's code-span rule: no span on the page has a space at either end.

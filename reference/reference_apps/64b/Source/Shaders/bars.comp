@@ -1,0 +1,86 @@
+#version 450
+#extension GL_KHR_shader_subgroup_ballot : require
+// The sort: one group of 256, one invocation a place. Eight passes, bit 0 first, each a stable split: the keys whose
+// bit is 0 first, then those whose bit is 1, each set in the order it had. Where a key goes is a count, taken with a
+// ballot in each subgroup and added up over the subgroups through shared memory. After each pass every invocation
+// paints its place's bar into that pass's band of the picture.
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 0, std430) readonly buffer Keys
+{
+    uint key[256];
+} keys;
+
+layout(set = 0, binding = 1, std430) writeonly buffer Sorted
+{
+    uvec2 bar[256];   // the key, and the place it came from
+} sorted;
+
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
+
+shared uint keyAt[256];    // the keys in their order now
+shared uint fromAt[256];   // the place each came from
+shared uint zeros[256];    // each subgroup's count of zeros: a group of 256 has at most 256 subgroups
+
+const uint kBits = 8u;     // the keys are 0 to 255
+const int  kBand = 52;     // pixels a band is tall: the bar's 48, then the payload's 2, then 2 of gap
+const vec3 kBackground = vec3(18, 20, 28) / 255.0;
+
+// Blue for the smallest key, through green, to red for the largest: red is the key itself.
+vec3 Colour(uint key)
+{
+    const int k = int(key);
+    return vec3(k, 255 - abs(2 * k - 255), 255 - k) / 255.0;
+}
+
+// The bar at this place, in band `band`: two columns, the bar 4 to 48 pixels tall from the bottom of its 48, then two
+// rows of the place it came from as a grey.
+void Paint(int band, uint place, uint key, uint from)
+{
+    const int height = 4 + int(key) * 44 / 255;
+    for (int x = 0; x < 2; ++x)
+        for (int y = 0; y < kBand; ++y)
+        {
+            vec3 c = kBackground;
+            if (y < 48 && y >= 48 - height) c = Colour(key);
+            else if (y == 48 || y == 49) c = vec3(float(from) / 255.0);
+            imageStore(picture, ivec2(2 * int(place) + x, band * kBand + y), vec4(c, 1.0));
+        }
+}
+
+void main()
+{
+    // Lesson 62's place: the subgroup's, then the invocation's in it.
+    const uint place = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;
+    keyAt[place] = keys.key[place];
+    fromAt[place] = place;
+    Paint(0, place, keys.key[place], place);
+
+    for (uint b = 0u; b < kBits; ++b)
+    {
+        // Read the key now at this place, and count with a ballot.
+        const uint key = keyAt[place];
+        const uint from = fromAt[place];
+        const bool zero = ((key >> b) & 1u) == 0u;
+        const uvec4 mask = subgroupBallot(zero);
+        const uint zerosInSubgroupBefore = subgroupBallotExclusiveBitCount(mask);
+        if (subgroupElect())
+            zeros[gl_SubgroupID] = subgroupBallotBitCount(mask);
+        barrier();   // every key read and every count written before any key moves
+
+        uint zerosBefore = zerosInSubgroupBefore;
+        uint allZeros = 0u;
+        for (uint k = 0u; k < gl_NumSubgroups; ++k)
+        {
+            if (k < gl_SubgroupID) zerosBefore += zeros[k];
+            allZeros += zeros[k];
+        }
+        const uint to = zero ? zerosBefore : allZeros + (place - zerosBefore);
+        keyAt[to] = key;
+        fromAt[to] = from;
+        barrier();   // every key moved before the next pass reads, and every count read before it is written again
+
+        Paint(int(b) + 1, place, keyAt[place], fromAt[place]);
+    }
+    sorted.bar[place] = uvec2(keyAt[place], fromAt[place]);
+}

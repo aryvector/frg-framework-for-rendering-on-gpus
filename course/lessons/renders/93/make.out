@@ -1,0 +1,99 @@
+64 objects on an 8 x 8 grid, object i of mesh i % 3: a triangle, a quad, a diamond
+visible on the CPU: 10 triangles, 11 quads, 11 diamonds, 32 in all
+1. firstInstance the counts before the mesh's (exclusive):
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+       . . . . . . . .
+       . . q d t q . .
+       . d t q d t q .
+       . q d t q d t .
+       . t q d t q d .
+       . d t q d t q .
+       . . d t q d . .
+       . . . . . . . .
+    the layer: nothing
+2. the same, five runs: each run's commands, list and picture against the first's:
+    runs 2 to 5: same, same, same, same
+    command 0's objects in the list: 12 18 21 27 30 33 36 42 45 51
+    command 1's objects in the list: 10 13 19 22 25 28 34 37 43 46 52
+    command 2's objects in the list: 11 17 20 26 29 35 38 41 44 50 53
+    the layer: nothing
+3. firstInstance the counts up to and with the mesh's (inclusive):
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 32
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+       . . . . . . . .
+       . . q d t q . .
+       . d t q d t q .
+       . q d t q d t .
+       . t q d t q d .
+       . d t q d t q .
+       . . d t q d . .
+       . . . . . . . .
+    the layer: nothing
+4. as 3, the picture against 1's:
+    objects drawn differently: 0
+5. as 3, the list with room for 32, the visible objects:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 32
+    the list: 21 of 32 slots written; 22 objects drawn, 1 in another mesh's shape
+       d . . . . . . .
+       . . q . t q . .
+       . . t q . t q .
+       . q . t q . t .
+       . t q . t q . .
+       . . t q . t q .
+       . . . t q . . .
+       . . . . . . . .
+    the layer: nothing
+6. firstInstance always 0:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 0
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 0
+    the list: 32 of 64 slots written; 11 objects drawn, 11 in another mesh's shape
+       . . . . . . . .
+       . . * . * . . .
+       . . * . . * . .
+       . . . * . . * .
+       . * . . * . . .
+       . . * . . * . .
+       . . . * . . . .
+       . . . . . . . .
+    the layer: nothing
+7. no barrier between counting and the scan, five runs:
+    run 1: instanceCounts 0, 0, 0; objects drawn 0
+    run 2: instanceCounts 0, 0, 0; objects drawn 0
+    run 3: instanceCounts 0, 0, 0; objects drawn 0
+    run 4: instanceCounts 0, 0, 0; objects drawn 0
+    run 5: instanceCounts 0, 0, 0; objects drawn 0
+    the layer: nothing
+8. synchronization validation on, the barrier after the dispatch to both readers:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+    the layer: nothing
+9. as 8, the barrier to DRAW_INDIRECT only:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      Shader stage VK_SHADER_STAGE_VERTEX_BIT reads VkBuffer 0x...,
+      which was previously written by vkCmdDispatch.
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+10. as 8, the barrier to VERTEX_SHADER only:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads indirect VkBuffer 0x...,
+      which was previously written by vkCmdDispatch.
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer 0x...,
+      which was previously written by vkCmdDispatch.
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+    the layer's errors in all: 2

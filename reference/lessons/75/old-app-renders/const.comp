@@ -1,0 +1,33 @@
+#version 450
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+// Lesson 75: no descriptor for the data. The push constant holds the address of a table of objects; each object holds
+// the address of its material; the shader follows both and writes the material's colour at the object's column.
+layout(local_size_x = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Material
+{
+    vec4 colour;
+};
+struct Object
+{
+    Material material;   // 8 bytes: an address
+    uint     unused0;
+    uint     unused1;    // 16 bytes an object, as the app lays them out
+};
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Objects
+{
+    Object o[];
+};
+layout(push_constant) uniform Push
+{
+    uint64_t objects;    // the table's address, a number until it is cast
+} push;
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    const Objects objects = Objects(push.objects);
+    imageStore(picture, ivec2(int(i), 0), objects.o[i].material.colour);
+}

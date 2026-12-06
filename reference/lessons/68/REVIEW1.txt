@@ -1,0 +1,86 @@
+REVIEW1 of Lesson 68 "Barriers, stages, access masks" (independent reviewer, 7 November 2026)
+
+SUMMARY: The twelve measured cases, the variants table (6 changes and the unchanged app, each against variants.out), the
+step outputs and the answer agree with the evidence. The errors are in what the page explains. Step 4's conclusion and
+the @box rest on a mechanism that case 12 contradicts (finding 1). The page refers to "line 8 ... 26", which it does not
+show (2). Step 8's @why speaks of a "cleared 0" in an app that clears nothing (3). Step 8's output is shown twice (4).
+Total: 3 E, 3 G, 4 S.
+
+What I ran
+- Read lesson.md, the built page, answer/main.cpp and shader.comp, apps/lesson68/README.md and expected.spec,
+  measure68.cpp (shaders kFirst/kSecond/kBoth/kFirstPlain/kSecondPlain, Run, cases 1-12), make.sh, make.out, words.out,
+  variants.py, variants.out, sim step-0/7/8/9.
+- Compared the answer with the reference app of Lesson 64 (the learner's starting file, per Step 7), line by line.
+- Cross-references: Lesson 64 (a compute app with the readback, W 256 x H 3), Lesson 66 (BarrierFor, StageAccessFor,
+  BarrierIsOverbroad), Lesson 67 Step 3 (03089 measured), Lesson 69 (title).
+- I rendered the figures (route, promises, stages) with playwright.
+- verify_fixits.sh 67a (the warm-up): "ok 67a broken: not passing; fixed: PASS". verify_fixits.sh 68a (this lesson's
+  fixit): "ok 68a broken: not passing; fixed: PASS". After each run I put the original broken.txt and fixed.txt back.
+  I ran 67a's hand-written alternative myself; see Lesson 67's REVIEW1, finding 10.
+
+Findings
+
+1. E  lesson.md 85-88 (Step 4) and 204-208 (@box: "Step 4 is its limit: it reasons from what each shader declares").
+   Case 12 (make.out 34-36, measure68.cpp 371-383) is one shader that declares A neither readonly nor writeonly, bound
+   for both dispatches (pipelines[0] twice, measure68.cpp 557). So by its declaration, each dispatch both reads and
+   writes A. A layer that "reasons from what each shader declares" would report the second dispatch's read and write
+   after the first's write. It reported nothing.
+   So the page's explanation predicts the opposite of the measurement. The silence comes from something else in layer
+   1.3.275 (the same pipeline, a push constant), and the page does not know what. Case 10 shows the layer does treat a
+   shader declared neither way as both reading and writing.
+   Fix: in Step 4, say plainly: "layer 1.3.275 reported nothing for case 12, though the shader declares that it reads
+   and writes A in both dispatches. We cannot tell why from here; it is the layer's limit, not a rule of Vulkan". Change
+   the @box sentence the same way, keeping the advice (one pipeline per pass), which stands on cases 1 and 10 and on the
+   clearer code. README.md's last paragraph ("They judge each dispatch by its shader") needs the same change.
+
+2. E  lesson.md 67-75 ("line 8", "lines 11 and 14", "lines 17 and 20", "line 23", "line 26"). The page renders make.out
+   without line numbers. The learner sees cases "1." to "9.", so "line 8" (case 3's layer line) cannot be found. Fixit
+   68a's hint 2, shown as Lesson 69's warm-up, also says "Lesson 68, Step 3 measured exactly this barrier, line 8".
+   Fix: cite case numbers: case 3; cases 4 and 5; cases 6 and 7; case 8; case 9. Change 68a's hint 2 to "case 3".
+
+3. E  lesson.md 168 (Step 8 @why): "`4x + 3` | 3 at column 0 and 255 at 63: every column a different grey, and none of
+   them the cleared 0". Lesson 68's app clears nothing: First(StorageWrite) moves A and B from UNDEFINED (answer
+   main.cpp, Step 7 item 6). Lesson 64's app, which the learner copied, did clear, and Step 7 removes that clear without
+   saying so (see 5).
+   Fix: "none of them 0, which is what an unwritten texel often reads (variants.out: no % 64 gave 0)".
+
+4. G  lesson.md 172-175, page "What you see now" of Step 8. The step's RunApps output is shown in full, and then
+   "@terminal sim/step-8.txt 4-13" shows the same [4/5] block a second time (page lines "[4/5] running your app ... Full
+   output in apps/lesson68/build/run.log" twice). A learner looks for the difference between the two.
+   Fix: drop the @terminal line; the @seen sentence is enough.
+
+5. G  lesson.md 127-143 (Step 7, What you write). The learner starts from Lesson 64's main.cpp, and the step lists only
+   what to add. It does not say what to remove:
+   - the clear (TransitionImage to TRANSFER_DST, vkCmdClearColorImage, back to GENERAL);
+   - the last TransitionImage to TRANSFER_SRC;
+   - LoadShaderCode, ReflectSpirv, DispatchFor, ValidateDispatch and the "dispatching" log line;
+   - frg/Compute.hpp and frg/SpirvReflection.hpp.
+   I checked these against the diff of the reference apps 64 and 68. A learner who keeps the clear and its barriers gets
+   extra layout changes that Lesson 66's table does not describe, and possibly hazards at stage 4 that the page never
+   explains.
+   Fix: item 6 should say "the body of ImmediateSubmit replaced by:", and add an item listing what goes.
+
+6. G  lesson.md 104-108 (Step 5) against variants.out. Out of bounds, "Vulkan leaves such a read undefined". That holds
+   because the engine's DeviceBuilder does not enable robustImageAccess (refimpl 5519 only merges what is asked for).
+   Say so: "without robustImageAccess, which this device is not made with (Lesson 78)". Otherwise the learner who later
+   reads Lesson 78 finds a contradiction.
+
+7. S  diagrams.py stages() (figure "a draw, its stages in order"). It lists seven stages as "its stages in order",
+   leaving out tessellation, geometry, the index/vertex attribute split and others. Title it "a draw, its main stages in
+   order".
+
+8. S  lesson.md 102-105 (Step 2): "Each access is done at a stage, and only there". Some accesses belong to several
+   stages: SHADER_STORAGE_READ to every shader stage, DEPTH_STENCIL_ATTACHMENT_* to both test stages. "only at the
+   stages that can do it" is exact.
+
+9. S  Fixit 68a (this lesson's fixit) page.md: "The picture was right before and after". The fixit makes no picture;
+   it checks B's columns. Say "B was right before and after". Also see 2 for its hint.
+
+10. S  Fixit 67a (the warm-up) page.md answer: "that passes too, measured". There is no evidence file for it in the
+    bundle. My own run confirms it (Lesson 67's REVIEW1, 10); keep that run's output in the bundle.
+
+Checked and correct, for the record: @terminal 1-27 and 28-36 against make.out; every claim of Step 3 (B right in all
+twelve cases; which cases the layer reported; ALL_COMMANDS passing; the memory barrier passing); the variants table, row
+by row; the fourth row's write-after-write explanation (variants.out 51); Step 6's sim/step-0; Step 7's @seen against
+sim/step-7; Step 9's "5 of 5"; expected.spec's checks against 4x + 3; Step 2's reference to Lesson 67, Step 3, VUID
+03089; "Where this shows up next"; the figures promises and stages (legible, nothing drawn over text).

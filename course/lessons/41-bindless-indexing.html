@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>41. Engine: Bindless descriptor indexing — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 41: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 41 · Bindless descriptor indexing</p>
+<p class="rail-sub">Part 2 · Chapter 3 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">An index instead of a binding</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Three states for every slot</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Reused too early, measured</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Counted from the release</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What waiting costs</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">A slot released twice</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">The constructor and the counts</span><span class="count">0/8</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Acquire</span><span class="count">2/8</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Release</span><span class="count">5/8</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">EndFrame</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 41 · Part 2 · Chapter 3 · Session 5</span></div>
+<div class="eyebrow">Part 2 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🎟️</span>Engine: Bindless descriptor indexing</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 40, about ten minutes. A colleague's mirror shows a dark wall where the warm one should be:
+before you open a hint, say which way the eye's ray arrives at the surface.</p>
+<div id="fixit-40a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 40a: The mirror looks the wrong way</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's shader, <code>sphere.frag</code>, is Lesson 40's model with one change: "The mirror direction is the view
+reflected about the normal: reflect(V, N)." Since then the sphere's rim shows a dark wall where the lesson's shows the
+warm one. The checks draw Lesson 40's sphere in Lesson 40's surroundings and expect, at three pixels, what the lesson's
+model gives. Fix <code>sphere.frag</code>.</p><pre><code>Fixit 40a - The mirror looks the wrong way
+
+[1/2] checking sphere.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 40 · The mirror looks the wrong way
+
+<span class="failed">  FAILED   The diffuse gathers the whole hemisphere</span>
+           pixel (182, 112) is rgb(154, 89, 75), expected rgb(198, 119, 87)
+           within 8
+
+           Why this matters
+             Here N leans right, and the eye's ray, bounced off, goes right
+             too, to the warm +X face, which F of 0.11 adds to the diffuse. A
+             mirror that looks the opposite way sees the dark -X face instead.
+
+           Hint
+             Lesson 40, Step 5: which way does the eye's ray arrive at the
+             surface, and what does reflect expect?
+
+<span class="failed">  FAILED   The diffuse looks round N, the mirror along R</span>
+           pixel (176, 146) is rgb(138, 77, 62), expected rgb(161, 93, 69)
+           within 8
+
+           Why this matters
+             Here the bounced ray goes right, to the warm face; the opposite
+             way it reaches the dark -X face.
+
+           Hint
+             reflect(I, N) bounces a direction I that arrives at the surface.
+
+
+  2 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\40a-the-mirror-looks-the-wrong-way\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Two checks fail, both darker: (154, 89, 75) where (198, 119, 87) is expected, 44 darker in red, and 23 darker in red
+at (176, 146). The check at the top passes, and so does the <code>reflect</code> check. The checks' titles are Lesson 40's: here it is the
+mirror, not the diffuse, that moves the first one.</p><p>Run it from the course folder: <code>FixIt.bat 40a</code>. The code is in <code>fixit/40a-the-mirror-looks-the-wrong-way</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 40, Step 5: which way does the eye's ray arrive at the surface, and what does <code>reflect</code> expect as its first
+argument?</p></details><details><summary>Hint 2: what it means</summary><p><code>reflect(I, N)</code> is I − 2 dot(N, I) N: it bounces a direction I that arrives at the surface. V points from the surface
+to the eye, so the eye's ray arrives as −V. Given V, <code>reflect</code> returns exactly −R, the opposite of the mirror direction:
+at the first pixel R points right, at the warm +X face, and −R left, at the dark −X face. The top passes by luck: there
+R points mostly at −Z and −R mostly at +Z, and in these surroundings those two faces are the same grey.</p></details><details><summary>Answer</summary><pre><code>    vec3 R = reflect(-V, N);                                    // where the eye's ray goes after the mirror
+</code></pre>
+<p>The eye's ray, −V, bounced. A check that passes because two faces share a colour is a weak check: Lesson 40, Step 7
+chose its pixels against the wrong models it measured, and this one was not among them.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 41 · Bindless descriptor indexing
+
+  8 of 8 passing.</code></pre></div>
+<p>How a renderer gives every texture a numbered slot in one big table, and why a slot given back cannot be handed out
+again at once. Measured (the first two on the course's GPU): a slot reused one frame too early, read wrong by almost
+every frame with two frames in flight and the validation layer (version 1.4.357, through FRG's own messenger) silent,
+synchronization validation included; deferring the reuse by the frames in flight, and no wrong frame; what the
+deferral costs in slots; and a slot released twice, given to two textures. Your FRG gains the 7 functions
+of <code>BindlessIndexAllocator</code>; all 8 tests run without a GPU.</p>
+<p><strong>Time:</strong> about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then four steps,
+each checked.</p>
+<div class="fig"><!-- diagram:l41-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="200" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="110.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="110.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">slots, reused and measured</text>
+  <line x1="211" y1="47" x2="223" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-route)"/>
+  <rect x="224" y="22" width="100" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="274.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="274.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="325" y1="47" x2="337" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-route)"/>
+  <rect x="338" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="398.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 8, 9</text>
+  <text x="398.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">counts, Acquire</text>
+  <line x1="459" y1="47" x2="471" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-route)"/>
+  <rect x="472" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="532.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="532.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">Release</text>
+  <line x1="593" y1="47" x2="605" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-route)"/>
+  <rect x="606" y="22" width="144" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="678.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Steps 11, 12</text>
+  <text x="678.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">EndFrame, the tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · An index instead of a binding">
+<h3><span class="num">Step 1</span>An index instead of a binding</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Up to now a draw that wants a texture binds a descriptor set holding it (Lessons 30 and 31). With hundreds of
+materials that is hundreds of sets, bound one draw at a time, and the draws sorted so that the binds are few. The
+other way, called bindless, puts every texture in one table, one large array of descriptors in one set, bound once,
+and gives each draw just the number of its texture's slot, in a push constant:</p>
+<div class="fig"><!-- diagram:l41-table -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-table" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">bindless: every texture in one table, and each draw carries the number of its slot</text>
+  <text x="20" y="52" text-anchor="start" font-size="12" fill="#718096">the table, one descriptor per slot (Lesson 42 builds it)</text>
+  <rect x="20" y="62" width="80" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="60.0" y="80.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">slot 0</text>
+  <text x="60.0" y="95.5" text-anchor="middle" font-size="11" fill="#1A365D">brick</text>
+  <rect x="106" y="62" width="80" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="146.0" y="80.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">slot 1</text>
+  <text x="146.0" y="95.5" text-anchor="middle" font-size="11" fill="#1A365D">grass</text>
+  <rect x="192" y="62" width="80" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="232.0" y="80.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">slot 2</text>
+  <text x="232.0" y="95.5" text-anchor="middle" font-size="11" fill="#2D3748">free</text>
+  <rect x="278" y="62" width="80" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="318.0" y="80.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">slot 3</text>
+  <text x="318.0" y="95.5" text-anchor="middle" font-size="11" fill="#1A365D">rock</text>
+  <rect x="364" y="62" width="80" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="404.0" y="80.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">slot 4</text>
+  <text x="404.0" y="95.5" text-anchor="middle" font-size="11" fill="#1A365D">sky</text>
+  <rect x="450" y="62" width="80" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="490.0" y="80.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">slot 5</text>
+  <text x="490.0" y="95.5" text-anchor="middle" font-size="11" fill="#2D3748">free</text>
+  <rect x="20" y="150" width="200" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="120.0" y="168.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">draw: the wall</text>
+  <text x="120.0" y="183.5" text-anchor="middle" font-size="11" fill="#1C4532">push constant: slot 0</text>
+  <rect x="250" y="150" width="200" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="350.0" y="168.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">draw: the field</text>
+  <text x="350.0" y="183.5" text-anchor="middle" font-size="11" fill="#1C4532">push constant: slot 1</text>
+  <rect x="480" y="150" width="200" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="580.0" y="168.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">draw: the cliff</text>
+  <text x="580.0" y="183.5" text-anchor="middle" font-size="11" fill="#1C4532">push constant: slot 3</text>
+  <line x1="120" y1="149" x2="60" y2="108" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-table)"/>
+  <line x1="350" y1="149" x2="146" y2="108" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-table)"/>
+  <line x1="580" y1="149" x2="318" y2="108" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-table)"/>
+  <text x="20" y="226" text-anchor="start" font-size="12" fill="#2D3748">A number in a draw is only a number: it means whatever that slot holds when the GPU runs the draw.</text>
+</svg></div>
+<p>Lesson 42 builds that table. This lesson is the bookkeeping beside it: which slot is free, who holds which, and when
+a slot given back may be given out again. A number in a push constant is only a number. When the GPU runs the draw,
+it reads whatever the slot holds at that moment, and with frames in flight (Lesson 37, Step 1) that moment comes
+after the CPU has <span class="no-term">moved</span> on to the next frame.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Three states for every slot</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Three states for every slot">
+<h3><span class="num">Step 2</span>Three states for every slot</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A slot is free, in use by a texture, or pending: given back, but perhaps still read by a frame in flight.</p>
+<div class="fig"><!-- diagram:l41-states -->
+<svg viewBox="0 0 760 246" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-states" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">every slot is in exactly one of three states</text>
+  <rect x="20" y="70" width="170" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="105.0" y="94.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">free</text>
+  <text x="105.0" y="110.3" text-anchor="middle" font-size="12" fill="#2D3748">nobody holds it</text>
+  <rect x="295" y="70" width="170" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="94.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">in use</text>
+  <text x="380.0" y="110.3" text-anchor="middle" font-size="12" fill="#1A365D">a texture holds it</text>
+  <rect x="570" y="70" width="170" height="56" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="655.0" y="86.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">pending</text>
+  <text x="655.0" y="102.3" text-anchor="middle" font-size="12" fill="#652B19">released; a frame in</text>
+  <text x="655.0" y="118.3" text-anchor="middle" font-size="12" fill="#652B19">flight may still read it</text>
+  <line x1="191" y1="88" x2="293" y2="88" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-states)"/>
+  <text x="242" y="80" text-anchor="middle" font-size="12" fill="#2D3748">Acquire</text>
+  <line x1="466" y1="88" x2="568" y2="88" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-states)"/>
+  <text x="517" y="80" text-anchor="middle" font-size="12" fill="#2D3748">Release</text>
+  <path d="M 655 127 C 655 175, 105 175, 105 128" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-states)"/>
+  <text x="380" y="190" text-anchor="middle" font-size="12" fill="#2D3748">EndFrame, once framesInFlight frames have passed since the release</text>
+  <text x="20" y="214" text-anchor="start" font-size="12" fill="#2D3748">With frames in flight, skipping pending, or leaving it too soon, is the bug of Step 3;</text>
+  <text x="20" y="232" text-anchor="start" font-size="12" fill="#2D3748">with 0 frames in flight, Release frees at once (Step 10).</text>
+</svg></div>
+<p>The rule for pending is Lesson 37's, applied to a number. Lesson 37, Step 2 found that anything the CPU writes for a
+frame must not be written again until the frame that read it has finished. A slot's contents are written when a
+texture is given the slot, so the slot must not be given to another texture until every frame that could read it
+has finished. With frames counted by <code>EndFrame</code>, a slot released during frame N may be handed out again at frame
+N + framesInFlight.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Reused too early, measured</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Reused too early, measured">
+<h3><span class="num">Step 3</span>Reused too early, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A frame loop like Lesson 37's, two frames in flight, each frame waiting for its frame slot's fence before it starts
+(a frame slot, from Lessons 36 and 37: one of the two sets of command buffer and fence that the frames use in turn,
+not a table slot). The
+table is a stand-in for Lesson 42's: a host-visible buffer of numbers, where what a slot holds is written by the CPU
+when a texture is given the slot, as a descriptor would be. Each frame streams a texture in: it acquires a slot from
+this lesson's allocator, writes the texture's number into it, records some GPU work that takes a while (clears of a
+1024 by 1024 image) and then a draw, here a copy of what the slot holds into the frame's own result. Each texture is
+drawn in one frame only and released at the end of that frame, after its draw is submitted. The allocator defers
+reuse by 0, 1 or 2 frames (it is made with framesInFlight 0, 1 or 2; the loop itself always keeps 2 frames in flight):</p>
+<pre><code>== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 0
+  the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+  what each frame's draw read:       1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15 
+  frames that drew another frame's texture: 15 of 16; most slots taken at once: 1
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 1
+  the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+  what each frame's draw read:       1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15 
+  frames that drew another frame's texture: 15 of 16; most slots taken at once: 1
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 2
+  the slot each frame's texture got: 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 
+  what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+  frames that drew another frame's texture: 0 of 16; most slots taken at once: 2
+  validation layer messages, synchronization validation on: 0</code></pre>
+<div class="fig"><!-- diagram:l41-timeline -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-timeline" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">two frames in flight: the GPU still runs frame k&#x27;s draw while the CPU records frame k + 1</text>
+  <text x="20" y="56" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">deferred by 1: frame 1 gets slot 0 back and writes texture 1 into it</text>
+  <text x="20" y="88" text-anchor="start" font-size="11" fill="#718096">CPU</text>
+  <text x="20" y="128" text-anchor="start" font-size="11" fill="#718096">GPU</text>
+  <rect x="60" y="70" width="170" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="88.0" text-anchor="middle" font-size="11" fill="#1A365D">frame 0: slot 0 = texture 0</text>
+  <rect x="240" y="70" width="210" height="28" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="345.0" y="88.0" text-anchor="middle" font-size="11" fill="#742A2A">frame 1: slot 0 = texture 1</text>
+  <rect x="160" y="110" width="300" height="28" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="310.0" y="128.0" text-anchor="middle" font-size="11" fill="#1C4532">frame 0&#x27;s work, then its draw reads slot 0</text>
+  <line x1="345" y1="99" x2="440" y2="110" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-timeline)"/>
+  <text x="470" y="128" text-anchor="start" font-size="11" fill="#C53030">reads texture 1: the wrong one</text>
+  <text x="20" y="178" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">deferred by 2: frame 1 gets a new slot; slot 0 comes back for frame 2, after frame 0&#x27;s fence</text>
+  <text x="20" y="210" text-anchor="start" font-size="11" fill="#718096">CPU</text>
+  <text x="20" y="250" text-anchor="start" font-size="11" fill="#718096">GPU</text>
+  <rect x="60" y="192" width="170" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="210.0" text-anchor="middle" font-size="11" fill="#1A365D">frame 0: slot 0 = texture 0</text>
+  <rect x="240" y="192" width="210" height="28" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="345.0" y="210.0" text-anchor="middle" font-size="11" fill="#1A365D">frame 1: slot 1 = texture 1</text>
+  <rect x="160" y="232" width="300" height="28" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="310.0" y="250.0" text-anchor="middle" font-size="11" fill="#1C4532">frame 0&#x27;s work, then its draw reads slot 0</text>
+  <text x="470" y="250" text-anchor="start" font-size="11" fill="#2F855A">reads texture 0</text>
+  <text x="20" y="290" text-anchor="start" font-size="12" fill="#2D3748">Released in frame 0, slot 0 is safe only once frame 0 has finished: frame 2, which waits for frame 0&#x27;s fence.</text>
+</svg></div>
+<p>Deferred by 0 or by 1, every frame's texture got slot 0, and almost every frame drew the texture of the frame after
+it: frame k + 1 wrote its texture into slot 0 before frame k's draw had run. How many is a matter of timing: a frame
+reads wrong whenever the next frame's write lands before its draw, so another run or another machine need not give the
+same count (a second run here gave 15 of 16 again, deferred by 0 and by 1). Deferred by 1, a slot released in frame
+k comes free at that frame's own <code>EndFrame</code>, and frame k + 1 takes it while frame k is still in flight: one frame of
+deferral is one too few when the release comes in the frame of the draw. The last frame, with no frame after it,
+always read its own. Deferred by 2, the frames take slots 0 and 1 in turn, and every frame drew its own texture. These runs are on the course's software GPU; a real GPU was not measured
+here.</p>
+<p>The validation layer reported nothing, with synchronization validation on, as in Lesson 37, Step 2. The program makes
+its instance with FRG's own messenger (Lesson 10, Step 24): it asks the layer for warnings and errors, puts each one in
+the log, and returns <code>VK_FALSE</code>, so it stops no call; the program counts the layer's messages in the log after each
+run. That synchronization validation was on, checked in the same program with a hazard made on purpose, and which
+layer the loader found, printed at the end of the same run:</p>
+<pre><code>== the check that synchronization validation is on: two copies into one place, no barrier: reported as a hazard</code></pre>
+<pre><code>== the validation layer: VK_LAYER_KHRONOS_validation 1.4.357</code></pre>
+<p>The layer checks the GPU's accesses against each other; the write that comes too early is the CPU's, through mapped
+memory. With a real table, Lesson 42's, the write is a descriptor update, and Lesson 42 says what the layer checks
+there.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Counted from the release</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Counted from the release">
+<h3><span class="num">Step 4</span>Counted from the release</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The rule counts from the frame in which the slot was released, not from the frame that last drew with it. Released a
+frame after its draw, at the start of the next frame before that frame's <code>Acquire</code>, the same textures:</p>
+<pre><code>== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 0
+  the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+  what each frame's draw read:       1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15 
+  frames that drew another frame's texture: 15 of 16; most slots taken at once: 1
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 1
+  the slot each frame's texture got: 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 
+  what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+  frames that drew another frame's texture: 0 of 16; most slots taken at once: 2
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 2
+  the slot each frame's texture got: 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 
+  what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+  frames that drew another frame's texture: 0 of 16; most slots taken at once: 3
+  validation layer messages, synchronization validation on: 0</code></pre>
+<p>Now a deferral of 1 is enough: texture k was last read by frame k, released in frame k + 1, and handed out again in
+frame k + 2, which waited for frame k's fence before it began. A deferral of 2 is safe too, one frame longer than it
+needs. So N + framesInFlight is safe whenever the release comes in the frame of the last draw or later, and the
+allocator need not know which. Two things the rule relies on, which the frame loop must keep: <code>EndFrame</code> is called
+once a frame, after the frame's last <code>Release</code>; and a frame's <code>Acquire</code> comes after that frame has waited for its
+frame slot's fence. Deferred by 0, even the later release goes wrong: frame k + 1 releases texture k's slot and takes it
+straight back, while frame k is still in flight.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What waiting costs</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What waiting costs">
+<h3><span class="num">Step 5</span>What waiting costs</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A slot that waits is a slot nobody can use. 100 textures live, 5 of them replaced every frame, for 1,000 frames, the
+allocator alone with no GPU:</p>
+<pre><code>== 100 textures live, 5 replaced each frame, 1,000 frames: the slots the table needs
+  reuse deferred by 0 frames: 100 slots (100 in use, 0 pending at most)
+  reuse deferred by 1 frame: 105 slots (100 in use, 5 pending at most)
+  reuse deferred by 2 frames: 110 slots (100 in use, 10 pending at most)
+  reuse deferred by 3 frames: 115 slots (100 in use, 15 pending at most)</code></pre>
+<p>The table needs 5 more slots for every frame of deferral: the 5 released each frame wait that many frames. So a
+table is sized for the textures live at once plus those replaced per frame times the frames in flight, and the cost
+is small next to drawing the wrong texture.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · A slot released twice</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · A slot released twice">
+<h3><span class="num">Step 6</span>A slot released twice</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Releasing a slot twice is an easy mistake: two pieces of code that both think they own a texture. With a plain free
+list, both releases are taken, the slot is on the list twice, and the next two textures are given the same slot.
+This lesson's class keeps, per slot, whether it is handed out, and refuses the second release. Released twice, then
+two textures given slots, with 0 frames in flight so that a release frees at once:</p>
+<pre><code>== a slot released twice, then two textures given slots (0 frames in flight)
+  the class:            Release true then false; the two textures get slots 0 and 1
+  without the check:    both releases taken; the two textures get slots 0 and 0</code></pre>
+<p>The second line is a model, a few lines of plain free list in the measuring program, not a GPU run: with it, both
+textures get slot 0. With one slot for both, the second texture's write would replace the first's, and the first
+texture's draws would show the second's picture (reasoned, not run). The class says <code>false</code> to the second release and
+the two textures get slots 0 and 1. A slot outside the table, or never handed out, is refused the same way.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Descriptors/BindlessIndex.cpp</code> (new)</td>
+<td>the 7 functions of <code>BindlessIndexAllocator</code></td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p>The class is declared in <code>frg/include/Descriptors/BindlessIndex.hpp</code>, with its members: <code>capacity_</code> and <code>framesInFlight_</code>,
+the two numbers it is made with; <code>nextUnused_</code>, the first slot never handed out; <code>frame_</code>, the frame count <code>EndFrame</code>
+advances; <code>free_</code>, the slots given back and safe again; <code>pending_</code>, the slots given back and still waiting, each with
+<code>releasedOnFrame</code>; <code>held_</code>, one <code>bool</code> per slot, true while it is handed out; and <code>inUse_</code>, the count of those. The
+file's functions go inside <code>namespace FRG::Descriptors</code>, the module's namespace (<code>frg/src/README.md</code>); they name nothing
+from another module, so the file needs no <code>using namespace</code> line. Run <code>TestEngine.bat 41</code> (Linux:
+<code>./TestEngine.sh 41</code>) before writing anything (output from Linux; MSVC prints the parameter types in its own words,
+not run here):</p>
+<pre><code>  0 of 8 passing.  8 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 41 needs 7 functions.
+
+  src/Descriptors/BindlessIndex.cpp
+    BindlessIndexAllocator::Acquire()
+    BindlessIndexAllocator::BindlessIndexAllocator(unsigned int, unsigned int)
+    BindlessIndexAllocator::Capacity() const
+    BindlessIndexAllocator::EndFrame()
+    BindlessIndexAllocator::InUse() const
+    BindlessIndexAllocator::Pending() const
+    BindlessIndexAllocator::Release(unsigned int)
+
+Write these, then run  ./TestEngine.sh 41  again.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The constructor and the counts</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The constructor and the counts">
+<h3><span class="num">Step 8</span>The constructor and the counts</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>BindlessIndexAllocator(uint32_t capacity, uint32_t framesInFlight);   uint32_t Capacity() const noexcept;   uint32_t InUse() const noexcept;   uint32_t Pending() const noexcept;</code></div>
+<p class="part-of-step">The job</p><p>The constructor makes the bookkeeping for a table of <code>capacity</code> slots, whose slots, once given back, wait
+<code>framesInFlight</code> frames before they are handed out again (Step 2). Nothing is handed out yet. <code>Capacity</code> says how many
+slots the table has, <code>InUse</code> how many are handed out now, and <code>Pending</code> how many were given back and are still
+waiting. They go in <code>BindlessIndex.cpp</code>, a new file (Step 7).</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Most of the starting state is written already.</strong> The header gives every member its starting value: no slot
+   handed out (<code>nextUnused_</code> 0, <code>inUse_</code> 0), frame 0, both lists empty. So the constructor keeps only the two numbers
+   it is given: the capacity, which <code>Capacity</code> reports, and the frames in flight, which <code>Release</code> and <code>EndFrame</code>
+   (Steps 10 and 11) wait by.</li>
+<li><strong>One member's size depends on them.</strong> <code>held_</code>, one <code>bool</code> per slot, all false: nothing is handed out yet.
+   <code>Acquire</code> writes it and <code>Release</code> reads it for any slot below the capacity, so it needs exactly that many entries.
+   <code>std::vector&lt;bool&gt;</code> has a constructor that takes a count and a value, and only round brackets call it: braces ask
+   for a list of two <code>bool</code>s.</li>
+<li><strong>Each count is read from where it is already kept.</strong> The pending slots are the entries of <code>pending_</code>, so its size
+   is the count, and nothing can let the two disagree. The slots in use are spread over <code>held_</code>, and counting its
+   trues would read the whole table each time; so <code>Acquire</code> and <code>Release</code> keep a counter, <code>inUse_</code>, as they go
+   (Steps 9 and 10), and <code>InUse</code> reads it.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>BindlessIndex.cpp</code>, inside <code>FRG::Descriptors</code>, the constructor: in its initialiser list, keep the capacity in
+   <code>capacity_</code> and the frames in flight in <code>framesInFlight_</code>, and make <code>held_</code> with round brackets, the capacity's
+   count of <code>false</code>. The body stays empty.</li>
+<li><code>Capacity</code> returns <code>capacity_</code>; <code>InUse</code> returns <code>inUse_</code>.</li>
+<li><code>Pending</code> returns the number of entries in <code>pending_</code>, converted to <code>uint32_t</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the two numbers given are kept: the capacity in <code>capacity_</code>, the frames in flight in <code>framesInFlight_</code></strong></td><td style="padding:4px 8px"><code>Capacity()</code> reports the first: the test expects 4 from an allocator made with 4. The second is what Steps 10 and 11 wait by: with the header's starting value of 2 left in its place, two tests fail (renders/mutations.out): "Zero frames in flight reuses immediately", made with 0, and "Reclaimed slots are preferred over unused space", made with 1, whose slot then waits a frame longer.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>held_</code> has one entry per slot, all false, made with round brackets</strong></td><td style="padding:4px 8px"><code>Acquire</code> and <code>Release</code> read and write it for any slot below the capacity (Steps 9 and 10). Braces ask for a list of two <code>bool</code>s: g++ warns that the count is narrowed and builds a vector of 2, clang refuses it (both checked here, g++ 13.3 and clang 18.1; MSVC not run here). With the braces, all 8 tests still pass (renders/mutations.out): no test hands out a slot above 1, and the one read past the vector's end, <code>Release(3)</code>'s, is undefined behaviour that happened to give the <code>false</code> the test expects. So this rule is checked only by reading it, and by g++'s warning.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Pending()</code> is the number of entries in <code>pending_</code></strong></td><td style="padding:4px 8px">the header: the slots "released but not yet eligible for reuse". "A released slot is not reused immediately" expects 1 after one release with 2 frames in flight; counting the free list instead fails it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>InUse()</code> is the number of slots handed out now</strong></td><td style="padding:4px 8px">"In-use and pending counts stay honest" expects 2, then 1 after one of the two is given back, and 1 still after two <code>EndFrame</code>s; the number of slots ever handed out fails it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>No new test passes at this step; the next ones pass at Step 9.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::vector&lt;bool&gt;</code> has a constructor that takes a count and a value; in the initialiser list, <code>held_(capacity, false)</code>
+calls it, and <code>held_{capacity, false}</code> would not. <code>pending_.size()</code> is a <code>std::size_t</code>: a <code>static_cast&lt;uint32_t&gt;</code> turns
+it into the type <code>Pending</code> returns.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>constructor(capacity, framesInFlight):
+    capacity_ = capacity;  framesInFlight_ = framesInFlight
+    held_ = capacity entries, each false      (round brackets)
+    every other member keeps its starting value from the header
+
+Capacity = capacity_
+InUse    = inUse_
+Pending  = the number of entries in pending_, as a uint32_t</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/BindlessIndex.cpp</code></p><pre><code>BindlessIndexAllocator::BindlessIndexAllocator(uint32_t capacity, uint32_t framesInFlight)
+    : capacity_{capacity}, framesInFlight_{framesInFlight}, held_(capacity, false)   // no slot handed out yet
+{
+}
+
+uint32_t BindlessIndexAllocator::Capacity() const noexcept
+{
+    return capacity_;
+}
+
+uint32_t BindlessIndexAllocator::InUse() const noexcept
+{
+    return inUse_;
+}
+
+uint32_t BindlessIndexAllocator::Pending() const noexcept
+{
+    return static_cast&lt;uint32_t&gt;(pending_.size());
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>0 of 8 passing.</strong> No new test passes at this step.</p><p>None of 8 yet: every test also asks for <code>Acquire</code>, and the waiting lines now name it instead of the constructor.</p></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Acquire</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Acquire">
+<h3><span class="num">Step 9</span>Acquire</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::optional&lt;uint32_t&gt; Acquire();</code></div>
+<p class="part-of-step">The job</p><p>Hand a texture a slot nobody holds, and mark the slot as handed out. When there is no slot to give, answer with
+nothing, <code>std::nullopt</code>: a full table is an ordinary answer, not an error.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Two places a slot can come from.</strong> One given back and safe again, on <code>free_</code>; or one never handed out, from
+   <code>nextUnused_</code> up to the capacity.</li>
+<li><strong>The free list first.</strong> The header's rule: a slot that came back is handed out before a new one, so the table
+   stays as small as it can. Otherwise a long run creeps through the whole table while freed slots sit idle. A slot
+   taken from the free list comes off it: left there, it would be handed out twice.</li>
+<li><strong>New slots in order, from 0.</strong> The number goes into a push constant (Step 1), so small and dense is best:
+   <code>nextUnused_</code> is the next one, and goes up by 1 each time.</li>
+<li><strong>Full is an answer, not an error.</strong> With nothing on the free list and no slot left below the capacity, the answer
+   is <code>std::nullopt</code>, which the caller must handle. A slot past the end would make the shader read outside the array.</li>
+<li><strong>Whatever it was, the slot is now out.</strong> <code>held_</code> says so for that slot, and <code>inUse_</code> goes up by 1: <code>Release</code>
+   (Step 10) asks <code>held_</code> whether a slot is really out, and <code>InUse</code> reads the counter. The figure is the two checks.</li>
+</ol>
+<div class="fig"><!-- diagram:l41-acquire-flow -->
+<svg viewBox="0 0 760 342" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-acquire-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="400" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="220.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Acquire()</text>
+  <text x="220.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">a texture wants a slot</text>
+  <line x1="220.0" y1="62" x2="220.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <rect x="20" y="96" width="400" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="220.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a slot on the free list?</text>
+  <text x="220.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">given back, and safe again</text>
+  <rect x="470" y="96" width="270" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="605.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">take the last one,</text>
+  <text x="605.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">and take it off the list</text>
+  <line x1="420" y1="120" x2="468" y2="120" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <text x="445" y="114" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <line x1="220.0" y1="144" x2="220.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <text x="228.0" y="165" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="20" y="178" width="400" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="220.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a slot never handed out left?</text>
+  <text x="220.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">one below the capacity</text>
+  <rect x="470" y="178" width="270" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="605.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">take it, and move the next</text>
+  <text x="605.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">unused one on by 1</text>
+  <line x1="420" y1="202" x2="468" y2="202" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <text x="445" y="196" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <line x1="220.0" y1="226" x2="220.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <text x="228.0" y="247" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="20" y="260" width="400" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="220.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">neither: the table is full</text>
+  <text x="220.0" y="296.3" text-anchor="middle" font-size="12" fill="#742A2A">answer nothing (std::nullopt)</text>
+  <rect x="470" y="260" width="270" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="605.0" y="280.3" text-anchor="middle" font-size="12" fill="#1C4532">the slot is out: mark it held,</text>
+  <text x="605.0" y="296.3" text-anchor="middle" font-size="12" fill="#1C4532">count it in use, return it</text>
+  <line x1="605.0" y1="226" x2="605.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <path d="M740,120 L752,120 L752,284 L742,284" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-acquire-flow)"/>
+  <text x="380" y="334" text-anchor="middle" font-size="12" fill="#2D3748">A slot given back comes first, so the table stays as small as it can.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>BindlessIndex.cpp</code>, <code>Acquire</code>: if <code>free_</code> is not empty, take its last entry and remove it from the list.</li>
+<li>Otherwise, if <code>nextUnused_</code> is below <code>capacity_</code>, take <code>nextUnused_</code> and add 1 to it.</li>
+<li>Otherwise return <code>std::nullopt</code>.</li>
+<li>Set the slot's entry in <code>held_</code> to true, add 1 to <code>inUse_</code>, and return the slot.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a slot from <code>free_</code> first, and only then one never handed out</strong></td><td style="padding:4px 8px">the header's rule. "Reclaimed slots are preferred over unused space", which passes in Step 11, gives slot 0 back in a table of 100 and expects 0, not 1, from the next <code>Acquire</code>: with a new slot taken first it gets 1.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>slots never handed out go in order, from 0</strong></td><td style="padding:4px 8px">the test expects 0, then 1; slots counted from 1 fail it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a slot taken from <code>free_</code> comes off it</strong></td><td style="padding:4px 8px">left on the list, it would be handed out twice: "A slot that is not in use cannot be released" gives one slot back with no frames in flight and expects the next two slots to differ, and fails when the slot stays on the list. Which freed slot is taken first does not matter, and no test has two on the list at once.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>full: <code>std::nullopt</code></strong></td><td style="padding:4px 8px">the header: "the index, or nothing when the table is full". The test makes a table of 2 and expects two slots, then none; handing out the slot past the end fails it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the slot given: <code>held_</code> true for it, and <code>inUse_</code> one more</strong></td><td style="padding:4px 8px"><code>Release</code> asks <code>held_</code> whether the slot is really out: not marked, every release is refused, and all six tests that give a slot back fail (renders/mutations.out). The test expects <code>InUse()</code> 2 after two slots.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Slots are handed out from the start</span></li><li><span class="no-term">A full table refuses rather than overflowing</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A function returning <code>std::optional&lt;uint32_t&gt;</code> can <code>return index;</code> with a plain <code>uint32_t</code>, and <code>return std::nullopt;</code>
+for none. <code>free_.back()</code> reads the last entry and <code>free_.pop_back()</code> removes it: the end of a vector is the cheap end
+to take from. A slot never handed out is <code>nextUnused_</code> itself: take it, then add 1 to <code>nextUnused_</code>. The test compares
+<code>allocator.Acquire() == 0u</code>: an optional equals a value only when it holds it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Acquire():
+    if free_ is not empty:
+        index = the last entry of free_; remove it from free_
+    else if nextUnused_ &lt; capacity_:
+        index = nextUnused_;  nextUnused_ += 1
+    else:
+        return nothing (std::nullopt)
+    held_[index] = true;  inUse_ += 1
+    return index</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/BindlessIndex.cpp</code></p><pre><code>std::optional&lt;uint32_t&gt; BindlessIndexAllocator::Acquire()
+{
+    uint32_t index = 0u;
+    if (!free_.empty())                         // a reclaimed slot first: the table stays as small as it can
+    {
+        index = free_.back();
+        free_.pop_back();
+    }
+    else if (nextUnused_ &lt; capacity_)           // then one never handed out
+    {
+        index = nextUnused_++;
+    }
+    else
+    {
+        return std::nullopt;                    // full: an ordinary answer the caller must handle
+    }
+    held_[index] = true;
+    ++inUse_;
+    return index;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 8 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Slots are handed out from the start</span>
+<span class="ok">  ok        A full table refuses rather than overflowing</span></code></pre><p>Two of 8: slots come from the start, 0 then 1, and a full table refuses.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Release</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Release">
+<h3><span class="num">Step 10</span>Release</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool Release(uint32_t index);</code></div>
+<p class="part-of-step">The job</p><p>Take a slot back from a texture that no longer needs it, and answer <code>true</code>. Refuse a slot that is not handed out,
+whether outside the table, never handed out, or released already (Step 6): answer <code>false</code> and change nothing. A slot
+taken back waits, pending, until every frame that could still read it has finished (Step 2), unless no frame is in
+flight: then it is free at once.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Is this slot out at all?</strong> <code>held_</code> knows, but only for a slot inside the table: so the range is asked first, and
+   the vector is never read past its end. A slot that is not out (outside the table, never handed out, or released
+   already) is refused, with <code>false</code>, and nothing changes: a second release would put the slot on the free list
+   twice, and two textures would get it (Step 6).</li>
+<li><strong>Take it back.</strong> <code>held_</code> false for it, and <code>inUse_</code> one less.</li>
+<li><strong>Is it safe to hand out again already?</strong> That is the question <code>EndFrame</code> asks of every pending slot (Step 11),
+   counted from the frame of the release (Step 4): safe once the frame count reaches the release frame plus the frames
+   in flight. Released now, the release frame is <code>frame_</code> itself, so the answer is yes exactly when there are no frames
+   in flight. Asking <code>EndFrame</code>'s own question, rather than writing a special case for 0, keeps the two agreeing; the
+   header says so ("Release applies the same rule"). <code>frame_</code> is 64-bit (the header), so the sum cannot wrap.</li>
+<li><strong>Free now, or pending.</strong> Safe: onto <code>free_</code>. Otherwise onto <code>pending_</code>, as a <code>PendingSlot</code> (the header's small
+   struct) of the slot and the frame of its release, which <code>EndFrame</code> compares against.</li>
+<li><strong>The answer is a <code>bool</code>.</strong> The header marks <code>Release</code> <code>[[nodiscard]]</code>, so the compiler warns a caller who ignores
+   it: the caller learns of its own bug. The figure is this order.</li>
+</ol>
+<div class="fig"><!-- diagram:l41-release-flow -->
+<svg viewBox="0 0 760 372" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-release-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="490" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="265.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Release(index)</text>
+  <text x="265.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">a texture gives its slot back</text>
+  <line x1="265.0" y1="62" x2="265.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-release-flow)"/>
+  <rect x="20" y="96" width="490" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="265.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">outside the table, or not held?</text>
+  <text x="265.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">the range is asked first</text>
+  <line x1="265.0" y1="144" x2="265.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-release-flow)"/>
+  <text x="273.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="590" y="96.0" width="160" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="670.0" y="116.3" text-anchor="middle" font-size="12" fill="#742A2A">return false</text>
+  <text x="670.0" y="132.3" text-anchor="middle" font-size="12" fill="#742A2A">nothing changes</text>
+  <line x1="510" y1="120.0" x2="588" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-release-flow)"/>
+  <text x="546.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="178" width="490" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="265.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">no longer held, and one fewer in use</text>
+  <line x1="265.0" y1="210" x2="265.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-release-flow)"/>
+  <rect x="20" y="244" width="490" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="265.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">safe at once, by EndFrame&#x27;s own rule? (only with 0 frames in flight)</text>
+  <text x="265.0" y="280.3" text-anchor="middle" font-size="12" fill="#1A365D">yes: onto the free list; no: pending, with the frame it was released in</text>
+  <line x1="265.0" y1="292" x2="265.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-release-flow)"/>
+  <rect x="20" y="326" width="490" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="265.0" y="346.3" text-anchor="middle" font-size="12" fill="#1C4532">return true</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>BindlessIndex.cpp</code>, <code>Release</code>: if the index is not below <code>capacity_</code>, or its entry in <code>held_</code> is false, return
+   <code>false</code>. Ask the range first.</li>
+<li>Set the slot's entry in <code>held_</code> to false and take 1 from <code>inUse_</code>.</li>
+<li>If <code>frame_</code> is at least <code>frame_</code> plus <code>framesInFlight_</code>, add the slot to <code>free_</code>; otherwise add a <code>PendingSlot</code> of
+   the slot and <code>frame_</code> to <code>pending_</code>.</li>
+<li>Return <code>true</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a slot not in use is refused: <code>false</code>, and nothing changes</strong></td><td style="padding:4px 8px">the header's rule: a second release would put one slot on the free list twice. The test releases one slot twice and expects <code>false</code> the second time, then two slots that differ; then <code>false</code> for slot 3 (never handed out) and slot 4 (outside a table of 4), and <code>InUse()</code> still 2. Without asking <code>held_</code>, it fails.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>index &gt;= capacity_</code> is asked before <code>held_[index]</code></strong></td><td style="padding:4px 8px">so that the vector is never read past its end: the test's slot 4 is one past it, and a read there is undefined behaviour, not a sure failure. Asked the other way round, every test still passes (renders/mutations.out): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a slot taken back: <code>held_</code> false for it, and <code>inUse_</code> one less</strong></td><td style="padding:4px 8px">"A slot that is not in use cannot be released" acquires one slot, gives it back, acquires two, and expects <code>InUse()</code> 2 (3 if <code>Release</code> did not count down). The counts test, which passes in Step 11, also expects <code>InUse()</code> 1 and <code>Pending()</code> 1 after giving back one of two slots, with 2 frames in flight.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>safe at once exactly when <code>frame_ &gt;= frame_ + framesInFlight_</code>: then onto <code>free_</code>; otherwise onto <code>pending_</code></strong></td><td style="padding:4px 8px">the header: "Release applies the same rule, so with 0 frames in flight a slot is free the moment it is released". "Zero frames in flight reuses immediately" expects <code>Pending()</code> 0 and the same slot back from <code>Acquire</code>, and fails when every slot goes to <code>pending_</code>. With 2 frames in flight the test expects <code>Pending()</code> 1 and a different slot from the next <code>Acquire</code>.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the slot's <code>releasedOnFrame</code> is <code>frame_</code></strong></td><td style="padding:4px 8px">the header: a slot released during frame N is reusable at frame N + framesInFlight, so the count starts at the frame of the release (Step 4). Every test releases on frame 0, so writing 0 there passes them all (renders/mutations.out): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A released slot is not reused immediately</span></li><li><span class="no-term">Zero frames in flight reuses immediately</span></li><li><span class="no-term">A slot that is not in use cannot be released</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>PendingSlot</code> is the header's small struct of <code>index</code> and <code>releasedOnFrame</code>; <code>PendingSlot{index, frame_}</code> makes one.
+<code>||</code> asks its left side first and stops there when it is true, which is what lets the range check guard the read of
+<code>held_</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Release(index):
+    if index &gt;= capacity_ or not held_[index]: return false
+    held_[index] = false;  inUse_ -= 1
+    if frame_ &gt;= frame_ + framesInFlight_:    (EndFrame&#x27;s rule)
+        add index to free_                    (only with 0 in flight)
+    else:
+        add PendingSlot{index, frame_} to pending_
+    return true</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/BindlessIndex.cpp</code></p><pre><code>bool BindlessIndexAllocator::Release(uint32_t index)
+{
+    if (index &gt;= capacity_ || !held_[index])    // outside the table, never handed out, or released already
+        return false;
+    held_[index] = false;
+    --inUse_;
+    if (frame_ &gt;= frame_ + framesInFlight_)     // EndFrame's rule, released on frame_: true only with 0 in flight
+        free_.push_back(index);
+    else
+        pending_.push_back(PendingSlot{index, frame_});
+    return true;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 8 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A released slot is not reused immediately</span>
+<span class="ok">  ok        Zero frames in flight reuses immediately</span>
+<span class="ok">  ok        A slot that is not in use cannot be released</span></code></pre><p>Five of 8: a released slot is not reused at once, 0 frames in flight reuses at once, and a slot not in use cannot be released.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · EndFrame</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · EndFrame">
+<h3><span class="num">Step 11</span>EndFrame</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>void EndFrame();</code></div>
+<p class="part-of-step">The job</p><p>The frame loop calls <code>EndFrame</code> once a frame, after the frame's last <code>Release</code> and before the next frame's first
+<code>Acquire</code> (Step 4). It counts one more frame, and puts every pending slot that is now safe on the free list; the slots
+still waiting stay pending, and the slots in use are not touched.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Count the frame first.</strong> <code>EndFrame</code> ends frame N and starts N + 1, so the count goes up first, and the pending
+   slots are compared against the new count: a slot released in frame N with 1 frame in flight is free from the frame
+   that starts now.</li>
+<li><strong>Each pending slot: safe yet?</strong> A slot released in frame N is safe from frame N + framesInFlight (Step 2): at
+   exactly that frame the frames that could read it have finished (Steps 3 and 4), so the test is "at least", and
+   "more than" would keep it one frame longer than needed. <code>releasedOnFrame + framesInFlight_</code> adds a 32-bit number to
+   the 64-bit one, so the sum is 64-bit too. The header keeps the frame count 64-bit: at 60 frames a second a 32-bit
+   count wraps to 0 after about 828 days (<a href="37-frame-pacing.html#step-6">Lesson 37, Step 6</a>), and near the wrap a slot would come
+   free too early, Step 3's bug, or never.</li>
+<li><strong>The safe ones to the free list, the rest stay.</strong> <code>inUse_</code> is not touched: <code>Release</code> counted these slots out
+   already.</li>
+<li><strong>Not erasing while walking.</strong> Entries removed from a vector while a loop goes through it shift under the loop,
+   and the one after each removed entry is skipped (it waits a frame longer). Gather the ones that stay in a new
+   vector, and swap it in: one pass, and none skipped. No test has two slots pending at once, so a skipping walk passes
+   them all (renders/mutations.out). The figure is the walk.</li>
+</ol>
+<div class="fig"><!-- diagram:l41-endframe-flow -->
+<svg viewBox="0 0 760 338" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l41-endframe-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="560" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="300.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">EndFrame()</text>
+  <text x="300.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">once a frame, after its last Release</text>
+  <line x1="300.0" y1="62" x2="300.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-endframe-flow)"/>
+  <rect x="20" y="96" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">count one more frame first</text>
+  <text x="300.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">the next frame starts</text>
+  <line x1="300.0" y1="144" x2="300.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-endframe-flow)"/>
+  <rect x="20" y="178" width="560" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">for each pending slot:</text>
+  <text x="300.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">old enough (released frame + frames in flight reached)?</text>
+  <text x="300.0" y="230.3" text-anchor="middle" font-size="12" fill="#1A365D">then onto the free list; otherwise into a new list of those still waiting</text>
+  <line x1="300.0" y1="242" x2="300.0" y2="274" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l41-endframe-flow)"/>
+  <rect x="20" y="276" width="560" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="300.0" y="296.3" text-anchor="middle" font-size="12" fill="#1C4532">the new list becomes the pending list</text>
+  <text x="300.0" y="312.3" text-anchor="middle" font-size="12" fill="#1C4532">only the waiting ones stay pending; nothing erased mid-walk</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>BindlessIndex.cpp</code>, <code>EndFrame</code>: add 1 to <code>frame_</code>.</li>
+<li>Make an empty vector of <code>PendingSlot</code> for the slots that stay.</li>
+<li>For each entry of <code>pending_</code>: if <code>frame_</code> is at least its release frame plus <code>framesInFlight_</code>, add its slot to
+   <code>free_</code>; otherwise add the entry to the new vector.</li>
+<li>Swap <code>pending_</code> with the new vector.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the frame count goes up first</strong></td><td style="padding:4px 8px">the header: a slot released during frame N is reusable at frame N + framesInFlight. Counted after the comparison, every slot waits a frame longer: "A released slot becomes reusable after enough frames" expects <code>Pending()</code> 0 after the second <code>EndFrame</code>, and "Reclaimed slots are preferred over unused space" (1 frame in flight) the slot back after one; both fail, and so does the counts test, which expects <code>Pending()</code> 0 after two <code>EndFrame</code>s (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a pending slot is safe when <code>frame_ &gt;= releasedOnFrame + framesInFlight_</code></strong></td><td style="padding:4px 8px">the header: reusable at N + framesInFlight, and "anything sooner risks a draw in flight holding it". The test releases a slot with 2 frames in flight, and expects <code>Pending()</code> 1 after one <code>EndFrame</code>, 0 after two, and the same slot from the next <code>Acquire</code>; <code>&gt;</code> in place of <code>&gt;=</code> fails it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a safe slot goes onto <code>free_</code>; the others stay in <code>pending_</code>; <code>inUse_</code> is not touched</strong></td><td style="padding:4px 8px">the header: <code>EndFrame</code> <span class="no-term">moves</span> "eligible slots to free". The counts test expects <code>Pending()</code> 0 and <code>InUse()</code> still 1 after two <code>EndFrame</code>s, and fails when <code>EndFrame</code> counts a freed slot out of <code>inUse_</code> again; "A released slot becomes reusable after enough frames" expects the slot back from <code>Acquire</code>, and fails when a safe slot is dropped instead of freed.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A released slot becomes reusable after enough frames</span></li><li><span class="no-term">Reclaimed slots are preferred over unused space</span></li><li><span class="no-term">In-use and pending counts stay honest</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A range-for over <code>pending_</code> with <code>const PendingSlot&amp;</code>, a local <code>std::vector&lt;PendingSlot&gt;</code> for the slots that stay, and
+<code>std::vector::swap</code> at the end. <code>slot.releasedOnFrame + framesInFlight_</code> adds a 32-bit number to a 64-bit one, so the
+sum is 64-bit.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>EndFrame():
+    frame_ += 1
+    still = an empty vector of PendingSlot
+    for each slot in pending_:
+        if frame_ &gt;= slot.releasedOnFrame + framesInFlight_:
+            add slot.index to free_
+        else:
+            add slot to still
+    swap pending_ with still</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/BindlessIndex.cpp</code></p><pre><code>void BindlessIndexAllocator::EndFrame()
+{
+    ++frame_;                                   // the next frame starts
+    std::vector&lt;PendingSlot&gt; still;
+    for (const PendingSlot&amp; slot : pending_)
+    {
+        if (frame_ &gt;= slot.releasedOnFrame + framesInFlight_)   // every frame that could hold it has finished
+            free_.push_back(slot.index);
+        else
+            still.push_back(slot);
+    }
+    pending_.swap(still);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 8 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 41 · Bindless descriptor indexing
+
+  8 of 8 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A released slot becomes reusable after enough frames</span></li><li><span class="no-term">Reclaimed slots are preferred over unused space</span></li><li><span class="no-term">In-use and pending counts stay honest</span></li></ul><p>All 8.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 41)
+TestEngine.bat 41
+REM this lesson and every one before it
+TestEngine.bat 41 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Slots are handed out from the start</td><td>Step 9</td><td><code>nextUnused_</code>, <code>Capacity</code>, <code>InUse</code></td></tr>
+<tr><td>A full table refuses rather than overflowing</td><td>Step 9</td><td><code>std::nullopt</code></td></tr>
+<tr><td>A released slot is not reused immediately</td><td>Step 10</td><td><code>pending_</code></td></tr>
+<tr><td>A released slot becomes reusable after enough frames</td><td>Step 11</td><td><code>EndFrame</code>, <code>&gt;=</code></td></tr>
+<tr><td>Reclaimed slots are preferred over unused space</td><td>Step 11</td><td>the free list first</td></tr>
+<tr><td>In-use and pending counts stay honest</td><td>Step 11</td><td><code>inUse_</code>, <code>Pending</code></td></tr>
+<tr><td>Zero frames in flight reuses immediately</td><td>Step 10</td><td>the rule applied in <code>Release</code></td></tr>
+<tr><td>A slot that is not in use cannot be released</td><td>Step 10</td><td><code>held_</code></td></tr>
+</table>
+<p><strong>Done when</strong> all 8 pass, and <code>TestEngine.bat 41 upto</code> passes too. None needs a GPU.</p>
+<div class="box"><span class="box-title">At work</span><p>Handing out numbers for things that come and go is everywhere in a renderer and its tests: texture slots, mesh <span class="no-term">ids</span>,
+query indices, entity <span class="no-term">handles</span>. The bug of Step 3 is the kind a test suite misses: every count is right and every
+number in range, and each wrong picture lasts one frame, and comes only when the GPU runs behind the CPU (here, in
+15 frames of 16). A test for it checks when a
+number may come back, not just that it does, as this lesson's tests do with <code>Pending</code> and the frame count. A common
+next step is a generation count kept beside each slot and handed out with the number, so that a draw holding a stale
+number can be caught rather than drawing the wrong texture.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>A generation per slot</summary><p>Keep a counter per slot, add 1 to it each time the slot is released, and hand out the pair (slot, generation). Whoever
+holds an old pair can be told that its texture is gone, because the slot's counter has <span class="no-term">moved</span> on. The GPU still reads
+by slot alone, so this catches CPU-side mistakes, such as using a handle after its release; the deferral of this
+lesson is still what keeps the frames in flight safe.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="42-the-bindless-table.html">Lesson 42</a> builds the table these slots number: one descriptor set, its binding flags, and the writes
+  that put a texture in a slot.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="40-image-based-lighting.html"><span class="arrow">←</span> 40. Image-based lighting</a>
+<a href="../reviews/chapter-2-3.html" class="next">Part 2 · Chapter 3 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

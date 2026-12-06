@@ -1,0 +1,91 @@
+Lesson 16 · Mapped memory: coherent or not: B conversion notes (11 November)
+
+Steps converted: 9, 10, 11, 12, 13 (all of Part 3). Background steps 1 to 8 and Step 14 untouched. Built:
+lessons/16-mapped-memory-coherent-or-not.html. check_api_names: nothing flagged for this page. Pseudocode <= 76.
+No @write, @why, include list or stale path left.
+
+Changed outside lesson.md (inside this lesson's folder)
+- diagrams.py, mapped_range(): the figure tested `size == VK_WHOLE_SIZE` BEFORE `offset >= memorySize`. The answer
+  (answer/src/GpuMemory/MemoryAllocator.cpp, MakeMappedRange) and the test ("A range at the end of the memory stops
+  there": VK_WHOLE_SIZE from offset 5000 of 4096 must give size 0) need the offset check first; in the figure's order
+  that call returns VK_WHOLE_SIZE. The two rows are swapped; the figure renders (screenshot checked).
+
+Moved, not changed
+- Old @why rows are rules with their reasons; old @write is the pseudocode; exact strings kept: "the allocation is not
+  mapped: there is nothing to flush or invalidate", "the range runs past the allocation's end", "the allocation is not
+  one of this allocator's", "this buffer owns no memory", "the range runs past the buffer's end".
+- Figures (mapped_range, sync) now after @idea. @mine before @seen. @seen notes word for word.
+
+Added, with the evidence
+- VUIDs checked in validusage.json: VUID-VkMappedMemoryRange-offset-00687, -size-01389, -size-01390, -size-00685,
+  -size-00686, -sType-sType, -pNext-pNext.
+- Step 11 @checks note: the alignment change is invisible here, but the flags kept in block.properties are read by
+  Step 12's IsCoherent, and the coherence test (CHECK IsCoherent(*a) when a coherent host-visible type exists) would
+  fail with properties left 0. This follows from reading the test and the answer; NOT measured (the brief forbids
+  running TestEngine). The page says "it was not measured". The note is written to agree with the kept @seen note
+  ("no test can see this change") by saying which change that note means.
+- Paths no test reaches marked "checked only by reading it": unmapped allocation, the no-Vulkan-call coherent path,
+  FRG_CHECK failures (and that FRG_CHECK also returns ValidationFailed, from Lesson 10's table).
+- Rules quote what each test compares (several refusals are checked only as "not ok", without reading the code; the
+  page says which).
+
+Not verified here
+- Anything on non-coherent memory (the course's machine has none); the page already says so (Step 5, Step 11).
+
+Possibly wrong, not changed (background step, not mine to change)
+- Part 2, Step 8: "No test can see that change on this machine (Step 5), so no waiting test will point you to it:
+  Step 11 is your reminder." True of the alignment; by reading the code, the block.properties half of Step 11 IS seen
+  by Step 12's coherence test (see above). Suggest: "No test can see the alignment change on this machine (Step 5);
+  the flags the block keeps are seen only once Step 12's IsCoherent reads them."
+
+Names to allow-list: none.
+
+== Round 2: REVIEW_B findings (11 November) ==
+Note first: the maintainer edited Step 8 at 13:02 and added renders/flags.sh and flags.out, which measure what my
+earlier note called "not measured". The "Possibly wrong, not changed" item above about Step 8 is superseded: Step 8
+now says it, with the measurement.
+1 E  fixed: Step 11 @checks note now cites the measurement: "(Measured: renders/flags.out, the reference engine
+     without the line that keeps the flags: that test alone fails.)" flags.out read: one FAILED line, that test.
+2 E  fixed: Step 11 job: "changed in two ways", and a sentence naming the three places (where the flags are read,
+     where the alignment is set, where the new block is filled in).
+3 E  fixed: diagrams.py sync(): checks in words only; the bounds check says "the offset first, then the size against
+     what is left (VK_WHOLE_SIZE never is)"; the ownership check says "no device, no such block, or a block whose memory
+     is not the allocation's". Rendered and looked at.
+4 G  fixed, in frg/tests/Test16Mapped.cpp, hint string only (third argument of FRG_TEST "The allocator says whether an
+     allocation's memory is coherent"):
+       was: "Look up the block's memoryTypeIndex in vkGetPhysicalDeviceMemoryProperties and test HOST_COHERENT. An
+             allocation the allocator does not hold - a default one - is not coherent memory of this allocator's."
+       now: "IsCoherent reads the block's properties, kept by Allocate when it made the block (Lesson 16, Step 11):
+             false here means the block never kept them, or HOST_COHERENT is not tested. An allocation the allocator
+             does not hold - a default one - is not coherent memory of this allocator's."
+5 G  fixed, same file, hint string only ("Flush and Invalidate accept a buffer's own range, and refuse any other"):
+       was: "Check the range against the allocation first: an offset past its size, ..."
+       now: "Check the range against the buffer's size first: an offset past it, ..." (rest unchanged).
+     Both files pass g++ -std=c++20 -fsyntax-only. sim/ output that prints these hints is the maintainer's to
+     regenerate. Originals kept in /tmp/work-0/b04/Test16Mapped.cpp.orig.
+6 G  fixed: diagrams.py mapped_range(): words only ("starts at or past the memory's end?", "asked for VK_WHOLE_SIZE?",
+     "the end: the asked end, or the memory's end when the size runs past it"). Rendered and looked at.
+7 G  not fixed, as directed: Step 8's terminal paths come from sim/, being regenerated; then check ranges 3-6, 26-42.
+8 G  done: all three pages rebuilt into the course after the last edit; check_api_names: nothing flagged for 16.
+9 S  fixed: Step 8's paragraph now reads as the reviewer suggested (plain order, not circular, says what was measured).
+     Not done: code font for renders/flags.out. lesson.py fails the build ("cites renders/flags.out, which is not in
+     lessons/renders/16/") because lessons/renders/16/ holds only atoms.cpp, make.out and make.sh; shipping is
+     ship_renders.py's (a course tool, not mine). Once flags.out is shipped, put `renders/flags.out` in code font in
+     Step 8 and in Step 11's @checks note and it will link. Not done either: a control line in flags.sh (it is the
+     maintainer's measurement; changing it means re-running it). The reviewer's control run gave 14 of 14.
+10 S fixed: "checked before the VK_WHOLE_SIZE case".
+11 S fixed: the 4000 + 96 example moved to the rule "an end already on an atom stays where it is", described as a range
+     that ends on the memory's end.
+12 S fixed: the @checks note says the test is reported as passing, though it checked nothing (read in TestMain.cpp
+     lines 267-276: skipped only when FRG_REQUIRE_GPU marked it; GpuSupport.hpp's FRG_REQUIRE_GPU; not run).
+13 S fixed: Step 11's rule now says the alignment becomes Step 9's answer for the type's flags and the device's atom;
+     Step 12's rule says each call goes through FRG_CHECK; Step 11's "block.properties = properties" rule is in words.
+     Also, beyond the finding: Step 9's "std::max(...)" rule is "the larger of alignment and atomSize".
+14 S fixed: see below.
+
+For the maintainer: what the page warns about that no test on this machine catches (candidates for a test)
+- Allocate's alignment change (Step 11): invisible on coherent memory; MappedAlignment itself is tested (Step 9).
+- The unmapped-allocation refusal in Flush/Invalidate: every allocation here is mapped.
+- The Vulkan path of Flush/Invalidate (MakeMappedRange handed on, FRG_CHECK): never taken on coherent memory.
+- Buffer bounds against the buffer rather than the allocation (Step 13): the two sizes are equal here.
+- MakeMappedRange's validation test passes silently without the layer installed (finding 12).

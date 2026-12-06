@@ -1,0 +1,55 @@
+REVIEW_B of Lesson 92 "When mesh shaders lose" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 and 9 are sufficient and true. Every exact value the tests compare is in a rule, the pseudocode follows
+the answer's order, and no old fact is lost. I found no error. There are a few precision and prose suggestions: what a
+test compares (a ratio, not a lane count), a "checked only by reading it" missing for the room's 32-bit wrap, and two
+sentences that read wider than they mean. The terminal still shows the old path (sim/ older than the module layout).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/92 /home/you/gpud-course --out /tmp/work-0/rv9194/92.html
+  (built), and read Part 3 as text (/tmp/work-0/rv9194/92.txt).
+- check_api_names.py on a copy of the course root holding the four built pages (/tmp/work-0/rv9194/fakeroot): 0
+  flagged.
+- diff against /tmp/work-0/backupB/92.lesson.md: only Part 3 and the Part 2 path changed. Every old @write fact and
+  @why row is on the page.
+- I read every test in frg/tests/Test92MeshletStats.cpp, plus sim/summary.json, sim/step-8.txt, sim/step-9.txt,
+  renders/mutations.out, answer/src/MeshShading/MeshletStats.cpp, include/MeshShading/MeshletStats.hpp and
+  frg/src/Meshlets/Pch.hpp (<set> is there, as the hint needs).
+- I checked each number in the rules by hand against the tests: QuadStrip(6) is 14 vertices and QuadStrip(19) is 40;
+  two meshlets of 6 on 4 invocations take 16 lanes; 0xFFFFFFFF wraps (10 + 0xFFFFFFFF - 1) to 8 in 32 bits; and the
+  hollow meshlet gives fill 0/124 and no lanes. All agree.
+- I confirmed the claim "without the early return the zeros test fails" (fill 0/(0*124) is NaN) by the mutation "empty
+  not returned early", which is caught only by the zeros test.
+
+Findings
+
+1. S (Step 8, rule on lanes a meshlet at a time) "Step 9's lanes test expects two meshlets of 6 vertices on 32
+   invocations to take 64 lanes, not 32." The test does not read a lane count. It compares vertexLaneUse with 12/64
+   (Test92MeshletStats.cpp:152). The brief asks for what the test compares.
+   Fix: "...expects a lane use of 12/64 for two meshlets of 6 vertices on 32 invocations, not 12/32".
+
+2. S (Step 9, the fill, and its hint) The hint says "meshlets times maxTriangles in uint32_t can pass 32 bits and wrap".
+   That is true, but no rule says it and no test has numbers that large.
+   Fix: put it in the triangleFill rule's reason with "no test has numbers that large: checked only by reading it", as
+   Step 8 does for the 64-bit sum.
+
+3. S (Step 9 idea, and the last rule's reason) "an empty meshlet leaves the mesh with no vertices" and "a meshlet that
+   holds nothing leaves the mesh with no vertices, and one meshlet". These are true only when the empty meshlet is the
+   build's only one. One empty meshlet among full ones leaves uniqueVertices above 0. The test's case is a build of one
+   meshlet holding nothing (hollow).
+   Fix: "a build whose one meshlet holds nothing has no vertices, and one meshlet: guarded on meshlets, it divides 0 by
+   0".
+
+4. S (Step 8 job) "uniqueVertices, the mesh's own vertices". It is the distinct mesh vertices that the build's
+   triangles use (header: "Distinct mesh vertices in MeshletBuild::vertices"). A mesh vertex that no triangle uses is
+   not counted. The rule ("the number of distinct values in build.vertices") is right.
+   Fix: "uniqueVertices, the mesh vertices the build uses, each once".
+
+5. S (Step 8, first rule) "`meshlets` is the number of `build.meshlets`; none, and the function returns at once, every
+   field 0". The "none, and" is clipped.
+   Fix: "when there are none, the function returns at once, every field still 0".
+
+6. S (Step 7 terminal and the prose, sim/ older than the module layout) Part 2 says
+   `frg/src/MeshShading/MeshletStats.cpp`. The terminal under it, sim/step-0.txt (2026-11-10 11:00:47 UTC; summary.json
+   11:01:15, chunks.json 10:58:43; not regenerated as of 2026-11-11 13:42 UTC), says "in src/MeshletStats.cpp" eight
+   times, and "src/MeshletStats.cpp" in its "Not implemented yet" list. Regenerating sim/ fixes it (not the writer's).

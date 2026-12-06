@@ -1,0 +1,59 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+// The shadows: at every pixel of the view, how much sunlight reaches its point, the cosine of the sun's angle to the
+// normal when a ray query towards the sun meets nothing, 0 when it meets something or the point faces away.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint padding;
+} scene;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT courtyard;
+layout(set = 0, binding = 4, rgba32f) uniform readonly image2D position;
+layout(set = 0, binding = 5, rgba16f) uniform readonly image2D normal;
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D direct;
+
+// Lesson 129's OffsetRayOrigin, in GLSL.
+vec3 OffsetRayOrigin(vec3 p, vec3 n)
+{
+    const ivec3 of = ivec3(256.0 * n);
+    const vec3  stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                                    p.z < 0.0 ? -of.z : of.z));
+    return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+                abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+                abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+
+// Whether the sun is seen from p: one ray query, ended at its first hit.
+bool SeesSun(vec3 p, vec3 n)
+{
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, courtyard, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF,
+                          OffsetRayOrigin(p, n), 0.0, scene.toSun.xyz, 100.0);
+    while (rayQueryProceedEXT(q)) {}
+    return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= int(scene.view) || pixel.y >= int(scene.view))
+        return;
+    const vec4 p = imageLoad(position, pixel);
+    float sun = 0.0;
+    if (p.w >= 0.0)
+    {
+        const vec3 n = imageLoad(normal, pixel).xyz;
+        sun = max(dot(n, scene.toSun.xyz), 0.0);
+        if (sun > 0.0 && !SeesSun(p.xyz, n))
+            sun = 0.0;
+    }
+    imageStore(direct, pixel, vec4(sun, sun, sun, 1.0));
+}

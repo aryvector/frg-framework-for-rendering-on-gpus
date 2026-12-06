@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>73. Engine: Sparse resources — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 73: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 73 · Sparse resources</p>
+<p class="rail-sub">Part 3 · Chapter 3 · Session 8</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">An image with no memory yet</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: what the course's GPU offers</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: one image's tiles</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: a few tiles bound, read by a shader</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: unbinding, and two tiles on one page</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The rules of a tile's bind</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Measured: each rule broken</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The tiles of each level</span><span class="count">4/19</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">The binds</span><span class="count">8/19</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">The rules, checked before the bind</span><span class="count">15/19</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">The device's layout</span><span class="count">16/19</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">The bind</span><span class="count">19/19</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 73 · Part 3 · Chapter 3 · Session 8</span></div>
+<div class="eyebrow">Part 3 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🧩</span>Engine: Sparse resources</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 72, about ten minutes. A colleague's test runs a hundred times to catch a missing barrier, and
+passes on the bug. Before you open a hint, say what in Lesson 72 saw the missing barrier, and what did not.</p>
+<div id="fixit-72a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 72a: Their barrier test never asks the layer</strong><span class="fixit-who">a colleague's tests</span></div>
+<p>A colleague's <code>MyTests.cpp</code> tests Lesson 72's <code>PrefixSum</code> for its barriers: "a missing barrier is a race, and a race
+shows in some runs and not others", so it sums the same 1000 values a hundred times and checks every run. It passes.
+FixIt judges it as <code>JudgeTests</code> judged yours: on the correct <code>PrefixSum</code>, with the validation layer and without it,
+and on one planted bug, which records no barrier between the two passes. It builds on your Lesson 69, so FixIt runs
+it only once <code>TestEngine 69</code> has passed.
+Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 72a · Their barrier test never asks the layer
+
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct PrefixSum, in each world
+
+this GPU, as it is:
+<span class="ok">  ok        PrefixSum's passes are ordered by their barriers</span>
+
+this GPU, without the validation layer:
+<span class="ok">  ok        PrefixSum's passes are ordered by their barriers</span>
+            -&gt; passed where there is nothing for it to check: it should have asked
+            whether VK_LAYER_KHRONOS_validation is installed, and skipped
+
+[4/4] your tests on each planted bug
+
+  bug 01: NOT CAUGHT in any world
+
+  Not yet: 1 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The test passes on the correct code, and on the planted bug too: a hundred runs, every sum right, and no validation
+error. Where the judge hides the validation layer, it passes as well, where it should say it was skipped.</p><p>Run it from the course folder: <code>FixIt.bat 72a</code> on Windows, <code>./FixIt.sh 72a</code> on Linux. The code is in <code>fixit/72a-their-barrier-test-never-asks-the-layer</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 72, Step 2: how many of the 50 runs without the barrier came out wrong on the course's GPU? Then what in Step 3
+saw the missing barrier?</p></details><details><summary>Hint 2: what it means</summary><p>On the course's GPU the passes ran one after the other whatever the barriers said: 50 runs of 50 were right without
+the barrier. More runs do not change that. What reported the missing barrier was the validation layer's synchronization
+checks, and they are off unless the kit asks for them.</p></details><details><summary>Answer</summary><pre><code>    FRG_REQUIRE_GPU_SUPPORT(FRG::Test::ValidationLayerAvailable(), &quot;the validation layer is not installed: nothing checks the barriers&quot;);
+    const FRG::Test::ValidationWatch watch;
+    {
+        auto kit = FRG::Test::MakeKit({}, false, true);                // synchronization validation: what sees the barriers
+</code></pre>
+<p>With the checks on, the layer reports the missing barrier as a <code>SYNC-HAZARD-READ-AFTER-WRITE</code> (one message at most 10
+times, by the layer's default), and the watch counts it. The
+hundred runs can stay: on a GPU that overlaps the passes, they give the race its chances too.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 73 · Sparse resources
+
+  19 of 19 passing.</code></pre></div>
+<p>An image at its full size from the first moment, with memory behind only the parts you choose: a sparse image, bound
+one tile at a time. Measured first, on the course's GPU: what it offers, the tiles of a 1000 by 600 image, what a
+shader reads from a tile that is bound and from one that is not, two tiles on one page, and what the validation layer
+says when a bind breaks each of its rules. Then <code>Sparse.cpp</code>: the tiles of each level, the bind of each tile, a check
+of a plan of binds before it is bound (most of its rules the layer let through), the device's <span class="no-term">layout</span>, and the bind
+itself.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps,
+each tested.</p>
+<div class="fig"><!-- diagram:l73-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l73-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="6" y="22" width="136" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="74.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 7</text>
+  <text x="74.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">sparse, measured</text>
+  <line x1="143" y1="47" x2="148" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="149" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="184.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 8</text>
+  <text x="184.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="220" y1="47" x2="225" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="226" y="22" width="84" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="268.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="268.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">tiles</text>
+  <line x1="311" y1="47" x2="316" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="317" y="22" width="84" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="359.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="359.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">binds</text>
+  <line x1="402" y1="47" x2="407" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="408" y="22" width="84" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="450.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="450.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the rules</text>
+  <line x1="493" y1="47" x2="498" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="499" y="22" width="84" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="541.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 12</text>
+  <text x="541.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the device</text>
+  <line x1="584" y1="47" x2="589" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="590" y="22" width="84" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="632.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="632.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">bind</text>
+  <line x1="675" y1="47" x2="680" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-route)"/>
+  <rect x="681" y="22" width="72" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="717.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 14</text>
+  <text x="717.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · An image with no memory yet">
+<h3><span class="num">Step 1</span>An image with no memory yet</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Every image so far was one block of memory, bound once, whole, before its first use: Lesson 26's <code>Image::Create</code>
+allocates and binds in one go. A sparse image separates the two. It is made with <code>VK_IMAGE_CREATE_SPARSE_BINDING_BIT</code>
+and <code>VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT</code>, and then it has its size, its format, its levels, a view and a place in a
+descriptor, and no memory at all: "After creating a VkImage with VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT, all image
+subresources are considered unbound" (the chapter "Sparse Resources", Vulkan-Docs 1.4.357). Its levels are cut into tiles, all the same size, and each tile is bound to one page
+of a <code>VkDeviceMemory</code>, or to none, with <code>vkQueueBindSparse</code>, a queue operation of its own, not a command in a command
+buffer.</p>
+<div class="fig"><!-- diagram:l73-pages -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l73-pages" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the image&#x27;s tiles</text>
+  <text x="470" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one VkDeviceMemory, in pages of 64 KiB</text>
+  <rect x="20" y="30" width="140" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="90.0" y="54.3" text-anchor="middle" font-size="12" fill="#1A365D">tile (0, 0)</text>
+  <line x1="162" y1="50" x2="468" y2="50" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-pages)"/>
+  <rect x="20" y="82" width="140" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="90.0" y="106.3" text-anchor="middle" font-size="12" fill="#652B19">tile (1, 0)</text>
+  <line x1="162" y1="102" x2="468" y2="102" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-pages)"/>
+  <rect x="20" y="134" width="140" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="90.0" y="158.3" text-anchor="middle" font-size="12" fill="#652B19">tile (2, 0)</text>
+  <line x1="162" y1="154" x2="468" y2="102" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-pages)"/>
+  <rect x="20" y="186" width="140" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="90.0" y="210.3" text-anchor="middle" font-size="12" fill="#2D3748">tile (3, 0)</text>
+  <text x="180" y="211" text-anchor="start" font-size="12" fill="#718096">unbound: no page (memory VK_NULL_HANDLE)</text>
+  <rect x="470" y="30" width="150" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="545.0" y="54.3" text-anchor="middle" font-size="12" fill="#1C4532">page 0, at 0</text>
+  <rect x="470" y="82" width="150" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="545.0" y="106.3" text-anchor="middle" font-size="12" fill="#1C4532">page 1, at 65536</text>
+  <rect x="470" y="134" width="150" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="545.0" y="158.3" text-anchor="middle" font-size="12" fill="#2D3748">page 2, at 131072</text>
+  <text x="20" y="238" text-anchor="start" font-size="12" fill="#2D3748">tiles (1, 0) and (2, 0) on one page: a write to one is a write to the other (measured)</text>
+</svg></div>
+<p>A tile with no page is not resident. The image stays whole as far as the shader and the descriptor know, and memory is
+spent only on the tiles bound. That is what makes an image larger than the memory a program can spend on it usable:
+bind the tiles that are needed now, unbind the ones that are not, and the image never changes.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: what the course's GPU offers</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: what the course&#x27;s GPU offers">
+<h3><span class="num">Step 2</span>Measured: what the course's GPU offers</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Sparse images are optional: each part of them is a device feature, and the queue that binds must say it can
+(<a href="renders/73/measure73.cpp"><code>renders/measure73.cpp</code></a>, run by <a href="renders/73/make.sh"><code>renders/make.sh</code></a>, measured with the validation layer 1.4.357 on lavapipe, which is
+llvmpipe, a software GPU, Vulkan 1.4.318: <a href="renders/73/probe.cpp"><code>renders/probe.cpp</code></a> asked, and <a href="renders/73/probe.out"><code>renders/probe.out</code></a> is its answer. What the
+program printed is in <a href="renders/73/make.out"><code>renders/make.out</code></a>; the specification's words the layer quoted for each VUID went to the error
+stream, and are in <a href="renders/73/words.out"><code>renders/words.out</code></a>):</p>
+<pre><code>1. the device:
+    features: sparseBinding 1, sparseResidencyImage2D 1,
+              sparseResidencyAliased 1, shaderResourceResidency 1
+    properties: residencyStandard2DBlockShape 1, residencyAlignedMipSize 0,
+                residencyNonResidentStrict 0
+    sparseAddressSpaceSize 2147483648 bytes
+    queue family 0 can bind sparse memory: yes
+2. the tile of each format, as a 2D sampled image:
+    R8_UNORM              tile 256 x 256 texels; flags none
+    R8G8_UNORM            tile 256 x 128 texels; flags none
+    R8G8B8A8_UNORM        tile 128 x 128 texels; flags none
+    R16G16B16A16_SFLOAT   tile 128 x 64 texels; flags none
+    R32G32B32A32_SFLOAT   tile 64 x 64 texels; flags none</code></pre>
+<p>The course's GPU has all four features this lesson uses, and its one queue family (<a href="renders/73/probe.out"><code>renders/probe.out</code></a>: "1 queue families") binds sparse memory. Its tiles have
+the standard shape (<code>residencyStandard2DBlockShape</code>): each is 64 KiB of texels, so the fewer bytes a texel, the more
+texels a tile. 256 by 256 of one byte, 128 by 128 of four, 64 by 64 of sixteen. Two properties matter below:
+<code>residencyAlignedMipSize</code> 0, which keeps every level at least a tile wide and high out of the mip tail (Step 3), and
+<code>residencyNonResidentStrict</code> 0, which says the device does not promise what a read of a tile with no memory returns
+(Step 4).</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: one image's tiles</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: one image&#x27;s tiles">
+<h3><span class="num">Step 3</span>Measured: one image's tiles</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A sparse 1000 by 600 <code>R8G8B8A8_UNORM</code> image of 10 levels, and what the device says it needs:</p>
+<pre><code>3. a sparse 1000 x 600 R8G8B8A8_UNORM image, 10 levels:
+    memory: 4128768 bytes, alignment 65536
+    sparse requirements: 1; tile 128 x 128; flags none
+    mip tail: from level 10, 0 bytes at resource offset 0
+    level 0: 1000 x 600  8 x 5 tiles
+    level 1:  500 x 300  4 x 3 tiles
+    level 2:  250 x 150  2 x 2 tiles
+    level 3:  125 x 75   1 x 1 tiles
+    level 4:   62 x 37   1 x 1 tiles
+    level 5:   31 x 18   1 x 1 tiles
+    level 6:   15 x 9    1 x 1 tiles
+    level 7:    7 x 4    1 x 1 tiles
+    level 8:    3 x 2    1 x 1 tiles
+    level 9:    1 x 1    1 x 1 tiles
+    63 tiles x 65536 bytes + the tail's 0 = 4128768 bytes</code></pre>
+<div class="fig"><!-- diagram:l73-tiles -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l73-tiles" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="30" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">level 0, 1000 x 600 texels: 8 x 5 tiles of 128 x 128 (drawn at 0.42 of a pixel a texel)</text>
+  <rect x="30.0" y="34.0" width="53.8" height="53.8" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="56.879999999999995" y="64.88" text-anchor="middle" font-size="11" fill="#2D3748">bound</text>
+  <rect x="83.8" y="34.0" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.5" y="34.0" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="191.3" y="34.0" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="245.0" y="34.0" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="298.8" y="34.0" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="352.6" y="34.0" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="406.3" y="34.0" width="43.7" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="30.0" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="83.8" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.5" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="191.3" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="245.0" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="298.8" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="352.6" y="87.8" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="406.3" y="87.8" width="43.7" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="30.0" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="83.8" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.5" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="191.3" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="245.0" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="298.8" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="352.6" y="141.5" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="406.3" y="141.5" width="43.7" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="30.0" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="83.8" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.5" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="191.3" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="245.0" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="298.8" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="352.6" y="195.3" width="53.8" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="406.3" y="195.3" width="43.7" height="53.8" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="30.0" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="83.8" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.5" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="191.3" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="245.0" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="298.8" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="352.6" y="249.0" width="53.8" height="37.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="406.3" y="249.0" width="43.7" height="37.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="428.15999999999997" y="271.52" text-anchor="middle" font-size="11" fill="#2D3748">bound</text>
+  <text x="470.0" y="48" text-anchor="start" font-size="12" fill="#2D3748">tile (0, 0): 128 x 128, its own page</text>
+  <text x="470.0" y="68" text-anchor="start" font-size="12" fill="#2D3748">tile (7, 4): 104 x 88, the rest of</text>
+  <text x="470.0" y="84" text-anchor="start" font-size="12" fill="#2D3748">the level; still a whole page</text>
+  <text x="470.0" y="110" text-anchor="start" font-size="12" fill="#2D3748">the other 38: no memory at all</text>
+  <text x="470.0" y="136" text-anchor="start" font-size="12" fill="#2D3748">the last column is 104 wide,</text>
+  <text x="470.0" y="152" text-anchor="start" font-size="12" fill="#2D3748">the last row 88 high</text>
+  <text x="30" y="300" text-anchor="start" font-size="12" fill="#2D3748">the image is 1000 x 600 from the start; memory exists only where a tile is bound</text>
+  <text x="30" y="318" text-anchor="start" font-size="12" fill="#718096">63 tiles in all its levels on this GPU, 64 KiB a page: 4128768 bytes if every one were bound</text>
+</svg></div>
+<p>Level 0 is 8 tiles across and 5 down: 1000 over 128 is 7.8, so the last column of tiles is part full, 104 texels wide,
+and still a tile, with a page of its own; the last row is 88 texels high. Each level after is counted from its own
+extent, halved with a floor of 1 as Lesson 48's <code>MipExtent</code> halves it: 500 by 300 is 4 by 3 tiles. From level 3 down,
+a level is smaller than a tile and still takes one.</p>
+<p>The small levels are where GPUs differ. A device may put every level smaller than a tile into one block, the mip tail,
+bound as a whole through the image's opaque range rather than tile by tile. The opaque range is the image's memory seen
+as one flat run of bytes: a bind there says where it starts with a byte offset, <code>resourceOffset</code>, not with a level and
+texels. The specification: "Binding the mip tail for any aspect must only be
+performed using VkSparseImageOpaqueMemoryBindInfo" (the chapter "Sparse Resources"). The course's GPU reports none: "from level 10",
+which is past the last level, and 0 bytes. So every level here has tiles of its own, 63 of them in all, and 63 pages
+of 64 KiB are exactly the 4128768 bytes the memory requirements ask for. The framework still <span class="no-term">handles</span> a tail, for the GPUs
+that have one; on this one, its tail is checked on numbers only.</p>
+<p>Which levels a device may put in the tail is where <code>residencyAlignedMipSize</code> comes in. The specification: "If this
+property is not reported, only mip levels with dimensions smaller than the imageGranularity member of the
+VkSparseImageFormatProperties structure will be placed in the mip tail. If this property is reported the
+implementation is allowed to return <code>VK_SPARSE_IMAGE_FORMAT_ALIGNED_MIP_SIZE_BIT</code> in the flags member of
+VkSparseImageFormatProperties, indicating that mip level dimensions that are not integer multiples of the
+corresponding dimensions of the sparse image block will be placed in the mip tail" (the chapter "Sparse Resources"). On a device with
+that flag, 1000 is not a multiple of 128, so this image's tail could start at level 0, with no level left to bind tile
+by tile. Here the property is 0 and the flags are none (above), so levels 0 to 2, each at least 128 by 128, keep
+their tiles whatever the device does with the small ones. Two GPU tests of Step 13 bind tiles. The copy test binds
+tiles of level 0 only, and is skipped, saying why, on a device that puts level 0 in the tail. The residency test binds
+tiles of levels 0 and 1, and is skipped on a device that puts either in the tail.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: a few tiles bound, read by a shader</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: a few tiles bound, read by a shader">
+<h3><span class="num">Step 4</span>Measured: a few tiles bound, read by a shader</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Two tiles of level 0 bound: tile (0, 0), and tile (7, 4), the corner tile, as 104 by 88. Then three copies into level
+0: red into tile (0, 0), green into tile (7, 4), and blue into tile (1, 0), which is not bound. A compute shader reads
+the centre texel of every tile of level 0 and texel (0, 0) of every other level, with <code>sparseTexelFetchARB</code>, which
+returns the texel and a code that <code>sparseTexelsResidentARB</code> reads as resident or not (GLSL's
+<code>GL_ARB_sparse_texture2</code>, and the <code>shaderResourceResidency</code> feature). Each tile below is what it read, then <code>+</code> for
+resident, <code>-</code> for not:</p>
+<pre><code>4. two tiles of level 0 bound; a shader reads each tile's centre:
+    bound tile (0, 0), and tile (7, 4) as 104 x 88: VK_SUCCESS
+    filled: tile (0, 0) red, tile (7, 4) green, tile (1, 0), not bound, blue
+    level 0, tile row 0: R+ B- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 1: 0- 0- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 2: 0- 0- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 3: 0- 0- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 4: 0- 0- 0- 0- 0- 0- 0- G+
+    texel (0, 0) of levels 1 to 9, resident or not: 1- 2- 3- 4- 5- 6- 7- 8- 9-
+    tiles not resident that read as anything but 0: 1
+    the layer: nothing</code></pre>
+<p>The two bound tiles read their colours, and say they are resident. Every other tile, and every other level, says it
+is not. What a tile that is not resident reads as: 0 for 37 of the 38, and blue for tile (1, 0), the one that a copy
+wrote into while it had no memory. On this GPU the copy went somewhere, and came back. That is what
+<code>residencyNonResidentStrict</code> 0 allows. The specification: "If this property is VK_TRUE, access to non-resident regions
+of resources will be guaranteed to return values as if the resource was populated with 0; writes to non-resident
+regions will be discarded", and without it, "reads of unbound regions of the image will return undefined values. Both
+reads and writes are still considered safe and will not affect other resources or populated regions of the image"
+(the chapter "Sparse Resources", Vulkan-Docs 1.4.357; 1.3.275 has the same words). What was seen, at the one texel
+read in each tile of level 0, its centre: the blue came back from tile (1, 0), and nothing else was hit: tiles (0, 0)
+and (7, 4) kept their red and green, and the other 37 tiles read 0. Of levels 1 to 9 only the residency was printed,
+not the texel's value. The layer reported no error, about the copy either; errors are all this program listens for.
+So a shader that must tell a missing tile from a black one asks for the residency
+code; the texel alone cannot say.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: unbinding, and two tiles on one page</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: unbinding, and two tiles on one page">
+<h3><span class="num">Step 5</span>Measured: unbinding, and two tiles on one page</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A tile bound, then bound again to <code>VK_NULL_HANDLE</code>; then two tiles bound to the same page, three ways:</p>
+<pre><code>5. a tile bound, then unbound:
+    tile (0, 0) bound, then bound to VK_NULL_HANDLE: VK_SUCCESS
+    tile (0, 0) after: not resident
+    the layer: nothing
+6. two tiles on one page, the image made with SPARSE_ALIASED:
+    tiles (1, 0) and (2, 0) bound to the same page: VK_SUCCESS
+    tile (1, 0) filled blue; tile (1, 0) reads B, tile (2, 0) reads B
+    the layer: nothing
+7. the same, the image made without it:
+    tiles (1, 0) and (2, 0) bound to the same page: VK_SUCCESS
+    tile (1, 0) filled blue; tile (1, 0) reads B, tile (2, 0) reads B
+    the layer: nothing
+8. the same, the device made without sparseResidencyAliased:
+    tiles (1, 0) and (2, 0) bound to the same page: VK_SUCCESS
+    tile (1, 0) filled blue; tile (1, 0) reads B, tile (2, 0) reads B
+    the layer: nothing</code></pre>
+<p>Binding to no memory unbinds: the tile read as not resident after it. Two tiles on one page are one set of texels:
+blue copied into tile (1, 0) was read from tile (2, 0) too. The specification: "By default sparse resources have the
+same aliasing rules as non-sparse resources", and devices with the <code>sparseResidencyAliased</code> feature "are able to use
+the VK_BUFFER_CREATE_SPARSE_ALIASED_BIT and VK_IMAGE_CREATE_SPARSE_ALIASED_BIT flags for resource creation. These flags
+allow resources to access physical memory bound into multiple <span class="no-term">locations</span> within one or more sparse resources in a data
+consistent fashion" (the chapter "Sparse Resources"). So the specification gives the three cases two answers, a promise once and nothing promised twice, each for a reason
+of its own:</p>
+<ul>
+<li><strong>The feature, and the image made with the flag</strong> (case 6): the one with the promise. Both tiles read the same
+  texels, and the specification says they will.</li>
+<li><strong>The feature, the image made without the flag</strong> (case 7): the sparse rules fall back to the ordinary ones. "Failure
+  to follow any of the above guidelines will require the application to abide by the normal, non-sparse resource
+  aliasing rules. In this case memory cannot be accessed in a data consistent fashion" (the chapter "Sparse Resources"). Allowed, and
+  nothing promised.</li>
+<li><strong>No feature</strong> (case 8): the rule against overlapping binds (Step 6) speaks of other resources, and these are two
+  tiles of one image. No rule names this case, and nothing is promised either.</li>
+</ul>
+<p>In all three, the layer said nothing, and on this GPU the texels were shared just the same. The framework takes the plain
+line: two tiles on one page are a mistake unless the device has the feature and the image was made with the flag
+(Step 11).</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The rules of a tile's bind</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · The rules of a tile&#x27;s bind">
+<h3><span class="num">Step 6</span>The rules of a tile's bind</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A tile's bind is a <code>VkSparseImageMemoryBind</code>: a subresource (the aspect, the level, the layer), an <code>offset</code> and an
+<code>extent</code> in texels, a <code>memory</code> and a <code>memoryOffset</code> in it. The extent "is the size in texels of the region within the
+image subresource to bind", and its valid usage, VUID-VkSparseImageMemoryBind-extent-01108, says "extent.width must
+either be a multiple of the sparse image block width of the image, or else (extent.width + offset.x) must equal the
+width of the image subresource"; 01110 says the same of the height. That is the cut tile at the edge, 104 wide. The
+offset: 01107, "offset.x must be a multiple of the sparse image block width (VkSparseImageFormatProperties::
+imageGranularity.width) of the image", and 01109 for y. The memory: 01105, "memory and memoryOffset must match the
+memory requirements of the calling command's image", whose alignment is the page, 65536 here. And 01104: "If the
+sparseResidencyAliased feature is not enabled, and if any other resources are bound to ranges of memory, the range of
+memory being bound must not overlap with those bound ranges". If <code>memory</code> is <code>VK_NULL_HANDLE</code>, the tile is unbound, and
+<code>memoryOffset</code> is ignored (all from the specification's page for <code>VkSparseImageMemoryBind</code>, Vulkan-Docs 1.4.357; 1.3.275 has the same
+words). The list the
+binds come in, <code>VkSparseImageMemoryBindInfo</code>, adds the level: VUID-VkSparseImageMemoryBindInfo-subresource-01722, "The
+subresource.mipLevel member of each element of pBinds must be less than the mipLevels specified in VkImageCreateInfo
+when image was created".</p>
+<p>Three things are not among those VUIDs. A tile outside its level has none: the page only describes the offset as "the
+coordinates of the first texel within the image subresource to bind". A page that runs past the end of the memory has
+no VUID of its own in a tile's bind either; 01105, the memory requirements, is the nearest. The opaque bind,
+<code>VkSparseMemoryBind</code> (the tail's, Step 3), has two about the end of the memory: 01101, "memoryOffset must be less than the size of memory", and
+01102, "size must be less than or equal to the size of memory minus memoryOffset". And <code>vkQueueBindSparse</code> adds a rule
+for each batch of binds it is given (a batch is one <code>VkBindSparseInfo</code>: the binds that go to the queue together,
+Step 13): "Within a batch, a given range of a resource must not be bound more than once"
+(the chapter "Sparse Resources"). That one is a sentence of the specification, not a VUID.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Measured: each rule broken</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Measured: each rule broken">
+<h3><span class="num">Step 7</span>Measured: each rule broken</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>One batch each, in a new device, with the validation layer 1.4.357 on. This program's messenger only prints what the
+layer says and lets every call go on, so each bind below was made even when the layer reported it. Seven break a rule;
+one, 9c, keeps to the rules and is here because it looks as if it might not:</p>
+<pre><code>9. one batch each: seven break a rule, and one (9c) keeps to the rules:
+9a. memoryOffset 4096, not a multiple of the page:
+    the layer: VUID-VkSparseImageMemoryBind-memory-01105
+    vkQueueBindSparse: VK_SUCCESS
+9b. tile (8, 0), outside the image:
+    vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing
+9c. tile (7, 0), the edge, as a whole 128 x 128, which 01108 allows:
+    vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing
+9d. a tile at texel 64, not on a tile's corner:
+    the layer: VUID-VkSparseImageMemoryBind-offset-01107
+    vkQueueBindSparse: VK_SUCCESS
+9e. a tile 64 x 128, inside the image, not reaching its edge:
+    the layer: VUID-VkSparseImageMemoryBind-extent-01108
+    vkQueueBindSparse: VK_SUCCESS
+9f. a page that starts at the end of the memory, in memory of 1 page:
+    the layer: VUID-VkSparseMemoryBind-memoryOffset-01101
+    vkQueueBindSparse: VK_SUCCESS
+9g. a page that starts inside the memory and runs past its end:
+    memory of 1.5 pages, the page at 65536: vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing
+9h. tile (0, 0) bound twice in one batch, to two pages:
+    vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l73-rules -->
+<svg viewBox="0 0 760 370" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l73-rules" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the rule</text>
+  <text x="470" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">VUID</text>
+  <text x="560" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the layer 1.4.357</text>
+  <text x="20" y="46" text-anchor="start" font-size="12" fill="#2D3748">offset a multiple of the tile (9d)</text>
+  <text x="470" y="46" text-anchor="start" font-size="12" fill="#2D3748">01107</text>
+  <rect x="560" y="28" width="170" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="45.3" text-anchor="middle" font-size="12" fill="#1C4532">reported</text>
+  <text x="20" y="78" text-anchor="start" font-size="12" fill="#2D3748">extent a multiple of the tile, or reaching the edge (9e)</text>
+  <text x="470" y="78" text-anchor="start" font-size="12" fill="#2D3748">01108</text>
+  <rect x="560" y="60" width="170" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="77.3" text-anchor="middle" font-size="12" fill="#1C4532">reported</text>
+  <text x="20" y="110" text-anchor="start" font-size="12" fill="#2D3748">a whole tile at the edge: a multiple, so allowed (9c)</text>
+  <text x="470" y="110" text-anchor="start" font-size="12" fill="#2D3748">01108</text>
+  <rect x="560" y="92" width="170" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="645.0" y="109.3" text-anchor="middle" font-size="12" fill="#2D3748">kept: nothing to say</text>
+  <text x="20" y="142" text-anchor="start" font-size="12" fill="#2D3748">the tile inside the level (the offset&#x27;s description, 9b)</text>
+  <text x="470" y="142" text-anchor="start" font-size="12" fill="#2D3748">-</text>
+  <rect x="560" y="124" width="170" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="645.0" y="141.3" text-anchor="middle" font-size="12" fill="#742A2A">nothing said</text>
+  <text x="20" y="174" text-anchor="start" font-size="12" fill="#2D3748">memoryOffset a multiple of the page (9a)</text>
+  <text x="470" y="174" text-anchor="start" font-size="12" fill="#2D3748">01105</text>
+  <rect x="560" y="156" width="170" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="173.3" text-anchor="middle" font-size="12" fill="#1C4532">reported</text>
+  <text x="20" y="206" text-anchor="start" font-size="12" fill="#2D3748">the page starts inside the memory (an opaque bind&#x27;s, 9f)</text>
+  <text x="470" y="206" text-anchor="start" font-size="12" fill="#2D3748">01101</text>
+  <rect x="560" y="188" width="170" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="645.0" y="205.3" text-anchor="middle" font-size="12" fill="#1C4532">reported</text>
+  <text x="20" y="238" text-anchor="start" font-size="12" fill="#2D3748">the whole page inside the memory (9g)</text>
+  <text x="470" y="238" text-anchor="start" font-size="12" fill="#2D3748">-</text>
+  <rect x="560" y="220" width="170" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="645.0" y="237.3" text-anchor="middle" font-size="12" fill="#742A2A">nothing said</text>
+  <text x="20" y="270" text-anchor="start" font-size="12" fill="#2D3748">a tile bound once in a batch (vkQueueBindSparse, 9h)</text>
+  <text x="470" y="270" text-anchor="start" font-size="12" fill="#2D3748">-</text>
+  <rect x="560" y="252" width="170" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="645.0" y="269.3" text-anchor="middle" font-size="12" fill="#742A2A">nothing said</text>
+  <text x="20" y="302" text-anchor="start" font-size="12" fill="#2D3748">two tiles on one page only if aliased (the framework&#x27;s, 6-8)</text>
+  <text x="470" y="302" text-anchor="start" font-size="12" fill="#2D3748">-</text>
+  <rect x="560" y="284" width="170" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="645.0" y="301.3" text-anchor="middle" font-size="12" fill="#742A2A">nothing said</text>
+  <text x="20" y="336" text-anchor="start" font-size="12" fill="#2D3748">ValidateTileBindings checks the four the layer said nothing of, 01105, the page that starts at the</text>
+  <text x="20" y="354" text-anchor="start" font-size="12" fill="#2D3748">end of the memory (9f), and the level (01722, the tail); MakeTileBind makes offset and extent right</text>
+</svg></div>
+<p>Every batch was accepted, <code>VK_SUCCESS</code>, and of the seven that break a rule the layer reported four: an offset off a
+tile's corner (01107), an extent that is neither a tile nor reaching the edge (01108), a <code>memoryOffset</code> of 4096, not a
+multiple of the page (01105), and a page that starts at the end of the memory. For that last one it named
+VUID-VkSparseMemoryBind-memoryOffset-01101, "memoryOffset must be less than the size of memory": a rule of the opaque
+bind, which the layer applied to a tile's bind (Step 6). It said nothing of a tile outside the image, of a page that
+starts inside the memory and runs past its end, or of a tile bound twice in one batch; nor, in Step 5, of two tiles on
+one page without aliasing. Each of those four went through with no message and no crash.</p>
+<p>Under the tests it is different for the four it reported (9a, 9d, 9e, 9f): the tests' messenger stops a call the
+layer reports, so <code>vkQueueBindSparse</code> fails. That was measured on another of the layer's reports, an empty list's
+<code>bindCount</code> (Step 13; <a href="renders/73/keep/bindsparse_an_empty_tail_list_passed.txt"><code>renders/keep/bindsparse_an_empty_tail_list_passed.txt</code></a>: "got: an error: vkQueueBindSparse"). It
+was not run for these four, and what is bound after a stopped call was not checked. The four it said nothing of (9b,
+9g, 9h, and Step 5's two tiles on one page) give the tests' messenger nothing to stop. So the framework checks them itself, before the
+bind: <code>ValidateTileBindings</code>, Step 11, with the offset off the page as well, since the layer sees it only where the
+layer is installed, and then only when the bind is called. The offset and the extent, <code>MakeTileBind</code> makes right by
+construction, Step 10.</p>
+<p>9c, a whole 128 by 128 tile at the edge, runs 24 texels past the 1000 of level 0, and is valid: 128 is a multiple of
+the tile, which is the first half of 01108. The description of the extent says the same: "The extent must be a
+multiple of the sparse image block dimensions, except when binding sparse image blocks along the edge of an image
+subresource it can instead be such that any coordinate of offset + extent equals the corresponding dimensions of the
+image subresource" (the chapter "Sparse Resources"). At the edge, both forms are allowed, and both take the same one page. <code>MakeTileBind</code>
+still cuts the tile at the edge, for a reason of its own (Step 10).</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · One file</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · One file">
+<h3><span class="num">Step 8</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/GpuMemory/Sparse.cpp</code> (new)</td>
+<td>the tiles; the binds; the rules; the device's <span class="no-term">layout</span>; the bind</td>
+<td>9 to 13</td>
+</tr>
+</tbody>
+</table>
+<p><code>Sparse.hpp</code> is given, with <code>TileCoord</code>, <code>SparseImageLayout</code> and <code>TileBinding</code>. Run <code>TestEngine.bat 73</code> (Linux:
+<code>./TestEngine.sh 73</code>) before writing anything. All 19 tests wait:</p>
+<pre><code>Lesson 73 · Sparse resources
+
+<span class="waiting">  waiting   Level 0 of 1000 x 600 is 8 x 5 tiles, each level from its own extent</span>
+            for TilesInLevel(SparseImageLayout const&amp;, unsigned int), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A level smaller than a tile is still one tile</span>
+            for TilesInLevel(SparseImageLayout const&amp;, unsigned int), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A level in the mip tail, or past the last, has no tiles of its own</span>
+            for IsInMipTail(SparseImageLayout const&amp;, unsigned int), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   TileCount counts the tiles of every level outside the tail</span>
+            for TileCount(SparseImageLayout const&amp;), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A tile's bind starts at its corner and covers a whole tile</span>
+            for MakeTileBind(SparseImageLayout const&amp;, TileCoord, VkDeviceMemory_T*, unsigned long), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   The last tile of a level is cut where the level ends</span>
+            for MakeTileBind(SparseImageLayout const&amp;, TileCoord, VkDeviceMemory_T*, unsigned long), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   Binding to no memory unbinds the tile</span>
+            for MakeTileBind(SparseImageLayout const&amp;, TileCoord, VkDeviceMemory_T*, unsigned long), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   The mip tail is bound whole, at its own offset</span>
+            for MakeMipTailBind(SparseImageLayout const&amp;, VkDeviceMemory_T*, unsigned long), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   Correct bindings have no problem</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A tile outside its level is reported</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A level in the mip tail, or past the last level, is reported</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A memoryOffset that is not a multiple of the page is reported</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A page that does not fit in the memory is reported</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   Two tiles on one page are reported, unless aliasing is enabled</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A tile listed twice in one batch is reported</span>
+            for ValidateTileBindings(SparseImageLayout const&amp;, std::span&lt;TileBinding const&gt;, unsigned long, bool), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   QuerySparseLayout reports the device's tiles and memory</span>
+            for QuerySparseLayout(Device const&amp;, VkImage_T*, VkExtent2D, unsigned int), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   Bound tiles hold what is copied into them, the cut edge tile too</span>
+            for QuerySparseLayout(Device const&amp;, VkImage_T*, VkExtent2D, unsigned int), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   A shader finds the bound tiles resident, and the rest not, until they are unbound</span>
+            for QuerySparseLayout(Device const&amp;, VkImage_T*, VkExtent2D, unsigned int), in src/GpuMemory/Sparse.cpp
+<span class="waiting">  waiting   BindSparse with nothing to bind does nothing, and succeeds</span>
+            for BindSparse(Device const&amp;, VkImage_T*, std::span&lt;VkSparseImageMemoryBind const&gt;, std::span&lt;VkSparseMemoryBind const&gt;), in src/GpuMemory/Sparse.cpp
+
+  0 of 19 passing.  19 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The tiles of each level</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The tiles of each level">
+<h3><span class="num">Step 9</span>The tiles of each level</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>bool IsInMipTail(const SparseImageLayout&amp; layout, uint32_t level) noexcept;   VkExtent2D TilesInLevel(const SparseImageLayout&amp; layout, uint32_t level) noexcept;   uint64_t TileCount(const SparseImageLayout&amp; layout) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Three counts over a <code>SparseImageLayout</code>, the numbers the device gives for one sparse image (Step 12 asks for them; the
+tests also write <span class="no-term">layouts</span> by hand). <code>IsInMipTail</code> says whether a level is in the mip tail; <code>TilesInLevel</code>, how many
+tiles across and down cover a level, <code>{0, 0}</code> when the level has no tiles of its own; <code>TileCount</code>, how many tiles the
+whole image has outside the tail, which is how many pages binding all of it would take. They are the first functions
+of the new file <code>frg/src/GpuMemory/Sparse.cpp</code>. No Vulkan call, and nothing can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A new file of the GpuMemory module.</strong> <code>frg/src/GpuMemory/Sparse.cpp</code> starts as <code>frg/src/README.md</code> shows for every
+   <code>.cpp</code>: the module's <code>Pch.hpp</code>, then the headers whose names it uses; a <code>using namespace</code> line for each other module
+   it uses (Core for <code>Result</code>, Devices for <code>Device</code>, Resources for <code>MipExtent</code>); and every definition inside
+   <code>namespace FRG::GpuMemory</code>, the module of <code>Sparse.hpp</code>.</li>
+<li><strong>Is a level in the tail?</strong> The tail starts at <code>mipTailFirstLevel</code>, and with no tail that is <code>mipLevels</code> (Step 3).
+   So "at or past the tail's first level, and below the level count" answers both cases, and a level that does not
+   exist is in no tail.</li>
+<li><strong>Each level from its own texels.</strong> <code>MipExtent</code> (<a href="48-image-types-in-use.html#step-9">Lesson 48</a>, declared in
+   <code>Resources/ImageView.hpp</code>) gives a level's extent from the image's, halved with a floor of 1. Count from that, never
+   by halving the tile count of the level before. Halved and rounded down, the 5 rows of level 0 give 2 for level 1,
+   which has 3 (Step 3). Halved and rounded up, the counts are right for every level of this image, and wrong for
+   others: a level 257 texels wide is 3 tiles of 128, the next level is 128 texels, which is 1 tile, and 3 halved and
+   rounded up is 2. No test has such a width, so that case is checked only by reading it.</li>
+<li><strong>A part tile is a tile.</strong> Each side over the tile, rounded up: the part-full column at the edge of level 0, 104
+   texels wide, still takes a page of its own (Step 3).</li>
+<li><strong>No tiles where there is nothing to cut.</strong> A level past the last does not exist. A level in the tail has no tiles
+   of its own: the tail is one block of memory, bound whole (Step 3), so counting its levels as tiles would bind them
+   twice. And a tile of no width or height would be a division by 0. All three give <code>{0, 0}</code>.</li>
+<li><strong>The whole image.</strong> <code>TileCount</code> adds across times down for every level, and <code>TilesInLevel</code> already gives 0 for the
+   tail: the result is how many pages binding all of it takes. Two 32-bit counts multiplied can pass 2^32, so each
+   product is taken in 64 bits. Nothing here calls Vulkan and nothing can fail, which is why the header declares all
+   three <code>noexcept</code>.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>Make <code>frg/src/GpuMemory/Sparse.cpp</code>, started as <code>frg/src/README.md</code> shows: the module's <code>Pch.hpp</code>, then
+   <code>Sparse.hpp</code> and <code>ImageView.hpp</code> (for <code>MipExtent</code>); a using line for each of Core, Devices and Resources;
+   then the module's namespace, <code>FRG::GpuMemory</code>, around everything below.</li>
+<li><code>IsInMipTail</code>: true when the level is at or past the <span class="no-term">layout</span>'s <code>mipTailFirstLevel</code> and below its <code>mipLevels</code>.</li>
+<li><code>TilesInLevel</code>: if the level is at or past <code>mipLevels</code>, or <code>IsInMipTail()</code> says it is in the tail, or the tile's
+   width or height is 0, return 0 by 0. Otherwise take <code>MipExtent</code> of the <span class="no-term">layout</span>'s extent, with a depth of 1, at that
+   level, and return its width over the tile's width and its height over the tile's height, each rounded up.</li>
+<li><code>TileCount</code>: a <code>uint64_t</code> from 0; for every level below <code>mipLevels</code>, add the count across times the count down that
+   <code>TilesInLevel()</code> gives, the product taken in 64 bits; return the sum.</li>
+<li>All three <code>noexcept</code>, as the header declares them.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>IsInMipTail</code>: the level at or past <code>mipTailFirstLevel</code>, and below <code>mipLevels</code></strong></td><td style="padding:4px 8px">a level that does not exist is in no tail; with no tail, <code>mipTailFirstLevel</code> is <code>mipLevels</code> (Step 3). The test's hand-written tail starts at level 3 of 10: levels 2 and 10 are not in it, 3 and 9 are; the measured <span class="no-term">layout</span> has no tail, so its level 9 is not. Each half is caught (renders/mutations.out, "tail: at the first level not counted", "tail: past the last level counted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>TilesInLevel</code>: <code>{0, 0}</code> for a level at or past <code>mipLevels</code>, for a level in the tail, and for a tile of no width or height</strong></td><td style="padding:4px 8px">the header: "{0, 0} for a level in the mip tail, or at or past mipLevels"; the tail is bound whole (Step 3), and counted as tiles its levels would be bound twice. The test expects <code>{0, 0}</code> for level 3 of the tailed <span class="no-term">layout</span> and level 10 of the measured one; both are caught ("tiles: tail levels counted", "tiles: past the last level counted"). A tile of no size would divide by 0; no test has one, so that part is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise: the level's extent from <code>MipExtent</code>, then each side over the tile, rounded up</strong></td><td style="padding:4px 8px">the header: "the level's extent (MipExtent: halved with a floor of 1) over the tile, each rounded up". Rounded up: Step 3, the part-full last column is a tile, with its own page. The tests expect 8 by 5, 4 by 3 and 2 by 2 for levels 0 to 2 of 1000 by 600; 1 by 1 for levels 3 and 9; and, for a 1024 by 16 image, 1 by 1 at level 5 (32 by 1, not 32 by 0) and at level 10. Caught: "tiles: rounded down", "tiles: level 0 extent always", "tiles: halved without a floor".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>TileCount</code>: for every level, across times down, added, in 64 bits</strong></td><td style="padding:4px 8px">the header: "the tiles of every level outside the mip tail". Step 3 measured 63 tiles, 4128768 bytes; the test expects 63 for the measured <span class="no-term">layout</span> and 56 (40 + 12 + 4) for the tailed one. Level 0 alone is caught ("count: level 0 only"). Two 32-bit counts multiplied can pass 2^32, so the product is taken in <code>uint64_t</code>; no test has a product near 2^32, so that is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>all three <code>noexcept</code></strong></td><td style="padding:4px 8px">the header declares them so, and C++ requires a definition to match its declaration: g++ refuses one without it ("has a different exception specifier": <a href="renders/73/noexcept.cpp"><code>renders/noexcept.cpp</code></a>, two lines, and what g++ said of it, <a href="renders/73/noexcept.out"><code>renders/noexcept.out</code></a>; MSVC was not run).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Level 0 of 1000 x 600 is 8 x 5 tiles, each level from its own extent</span></li><li><span class="no-term">A level smaller than a tile is still one tile</span></li><li><span class="no-term">A level in the mip tail, or past the last, has no tiles of its own</span></li><li><span class="no-term">TileCount counts the tiles of every level outside the tail</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>MipExtent</code> is Lesson 48's (Step 9), declared in <code>ImageView.hpp</code>; it takes a <code>VkExtent3D</code>, so give it the <span class="no-term">layout</span>'s
+extent with a depth of 1. Rounding up an integer division is <code>(a + b - 1) / b</code>. <code>TileCount</code> can call <code>TilesInLevel</code>
+for every level and let it give <code>{0, 0}</code> for the tail.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>IsInMipTail(layout, level):
+    level &gt;= mipTailFirstLevel and level &lt; mipLevels
+
+TilesInLevel(layout, level):
+    if level &gt;= mipLevels, or IsInMipTail(level),
+       or tile.width == 0, or tile.height == 0:  return {0, 0}
+    texels = MipExtent({extent.width, extent.height, 1}, level)
+    return { texels.width over tile.width, rounded up,
+             texels.height over tile.height, rounded up }
+
+TileCount(layout):
+    count = 0 (64 bits)
+    for each level below mipLevels:
+        t = TilesInLevel(layout, level)
+        count += t.width * t.height        (as uint64_t)
+    return count</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Sparse.cpp</code></p><pre><code>bool IsInMipTail(const SparseImageLayout&amp; layout, uint32_t level) noexcept
+{
+    return level &gt;= layout.mipTailFirstLevel &amp;&amp; level &lt; layout.mipLevels;
+}
+
+VkExtent2D TilesInLevel(const SparseImageLayout&amp; layout, uint32_t level) noexcept
+{
+    if (level &gt;= layout.mipLevels || IsInMipTail(layout, level) || layout.tile.width == 0u || layout.tile.height == 0u)
+        return {0u, 0u};
+    const VkExtent3D texels = MipExtent({layout.extent.width, layout.extent.height, 1u}, level);   // halved, never below 1
+    return {(texels.width + layout.tile.width - 1u) / layout.tile.width,                         // a part tile is a tile
+            (texels.height + layout.tile.height - 1u) / layout.tile.height};
+}
+
+uint64_t TileCount(const SparseImageLayout&amp; layout) noexcept
+{
+    uint64_t count = 0u;
+    for (uint32_t level = 0; level &lt; layout.mipLevels; ++level)
+    {
+        const VkExtent2D tiles = TilesInLevel(layout, level);   // {0, 0} in the tail
+        count += uint64_t(tiles.width) * tiles.height;
+    }
+    return count;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Level 0 of 1000 x 600 is 8 x 5 tiles, each level from its own extent</span>
+<span class="ok">  ok        A level smaller than a tile is still one tile</span>
+<span class="ok">  ok        A level in the mip tail, or past the last, has no tiles of its own</span>
+<span class="ok">  ok        TileCount counts the tiles of every level outside the tail</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The binds</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The binds">
+<h3><span class="num">Step 10</span>The binds</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkSparseImageMemoryBind MakeTileBind(const SparseImageLayout&amp; layout, TileCoord tile, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept;   VkSparseMemoryBind MakeMipTailBind(const SparseImageLayout&amp; layout, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>MakeTileBind</code> makes the <code>VkSparseImageMemoryBind</code> for one tile: which subresource, where its corner is in texels, how
+large it is, and which memory at which offset; <code>VK_NULL_HANDLE</code> as <code>memory</code> makes the bind that unbinds the tile.
+<code>MakeMipTailBind</code> makes the <code>VkSparseMemoryBind</code> for the whole mip tail, through the image's opaque range (its
+memory as one run of bytes, Step 3). Neither
+checks anything (Step 11 does that); they make exactly what they are asked for.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Texels, not tiles.</strong> A bind speaks texels and a <code>TileCoord</code> speaks tiles, so the job is a translation (Step 6).
+   The corner is the tile's column times the tile's width and its row times the tile's height: always a multiple of
+   the tile, as 01107 and 01109 ask.</li>
+<li><strong>The size: a tile, cut at the edge.</strong> <code>MipExtent</code> (<a href="48-image-types-in-use.html#step-9">Lesson 48</a>) gives the level's size, from the
+   <span class="no-term">layout</span>'s extent. Inside the level a tile is whole; at the edge it is cut to what the level has left from the
+   corner. Both forms are valid there (Step 7, 9c); the cut one is chosen because it is exactly the texels the tile
+   has, so the same offset and extent also serve as a copy region.</li>
+<li><strong>A corner past the edge.</strong> Such a tile is outside its level, with nothing to cut to: it gets a whole tile, and
+   Step 11 reports it. The question comes before the subtraction, because a <code>uint32_t</code> subtraction past 0 wraps round
+   to a huge number.</li>
+<li><strong>Which texels: the subresource.</strong> The colour aspect, the tile's level, layer 0: the framework's sparse images are
+   2D images of colour (the header, at <code>QuerySparseLayout</code>), and the tests' images have one layer.</li>
+<li><strong>The memory.</strong> As given; its offset as given too, but 0 when the memory is <code>VK_NULL_HANDLE</code>, which unbinds the
+   tile: the specification ignores the offset then (Step 6), and 0 makes two unbindings the same bind.</li>
+<li><strong>The tail is not a level.</strong> It is one block of the image's opaque memory range (Step 3): <code>MakeMipTailBind</code> fills a
+   <code>VkSparseMemoryBind</code> with the <span class="no-term">layout</span>'s tail offset and size, and the memory and offset it is given. Neither
+   function checks anything: they make exactly what they are asked for, and Step 11 judges a plan.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li><code>MakeTileBind</code>: the level's size is <code>MipExtent</code> of the <span class="no-term">layout</span>'s extent, with a depth of 1, at the tile's level. The
+   corner in texels: the tile's x times the tile's width, its y times the tile's height.</li>
+<li>Start from a zeroed <code>VkSparseImageMemoryBind</code>. Its subresource: <code>VK_IMAGE_ASPECT_COLOR_BIT</code>, the tile's level,
+   layer <code>0u</code>. Its offset: the corner, as signed numbers, and 0 deep.</li>
+<li>Its extent's width: if the corner is inside the level's width, the smaller of the tile's width and the level's
+   width less the corner; otherwise the tile's width. The height the same way, from the height; a depth of 1.</li>
+<li>Its memory: as given. Its memory offset: 0 when the memory is <code>VK_NULL_HANDLE</code>, otherwise as given. Return it.</li>
+<li><code>MakeMipTailBind</code>: a zeroed <code>VkSparseMemoryBind</code> whose resource offset is the <span class="no-term">layout</span>'s <code>mipTailOffset</code>, whose size is
+   its <code>mipTailBytes</code>, and whose memory and memory offset are as given. Return it.</li>
+<li>Both <code>noexcept</code>, as the header declares them.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the subresource: the colour aspect, the tile's level, layer 0</strong></td><td style="padding:4px 8px">the framework's sparse images are 2D images of colour (<code>QuerySparseLayout</code>'s comment in the header), and the tests' have one layer. The test reads all three back; the level lost is caught ("bind: level lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the offset: the tile's column times the tile width, its row times the tile height, 0 deep, in texels</strong></td><td style="padding:4px 8px">the header: "its offset is the tile's corner in texels"; Step 6: a tile's corner is a multiple of the tile (01107). The test expects tile (1, 2) at texel (128, 256) with 128 by 128 tiles, and at (128, 128) with tiles of 128 by 64. Caught: "bind: offset in tiles", "bind: y from the width".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the extent: on each side, the tile, or what is left of the level from the corner, whichever is smaller; 1 deep. The level's size is <code>MipExtent</code> of the tile's level</strong></td><td style="padding:4px 8px">the header: "a whole tile, cut where the level ends (a 1000-wide level's last tile is 104 wide)". Step 7: at the edge both the whole tile and the cut one are valid (01108), and both take one page. The cut one is exactly the texels the tile has, so it also serves as a copy region: the GPU test copies into each bound tile with the bind's own offset and extent, and a copy must stay inside the image (VUID-vkCmdCopyBufferToImage-imageSubresource-07971). With the edge not cut, the layer 1.4.357 reports that copy: "pRegions[1].imageOffset.x (896) + extent.width (128) exceeds imageSubresource width extent (1000)" (<a href="renders/73/keep/bind_edge_not_cut.txt"><code>renders/keep/bind_edge_not_cut.txt</code></a>). The tests expect 128 by 128 by 1 for tile (1, 2), 104 by 88 for tile (7, 4) of level 0, and 116 by 44 for tile (3, 2) of level 1 (500 by 300), at texel 384. Caught: "bind: edge not cut", "bind: edge cut by level 0".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a corner at or past the level's edge gets the whole tile</strong></td><td style="padding:4px 8px">such a tile is outside its level, and has no texels to cut to; Step 11 reports it. A whole tile, not an extent of 0, because 0 breaks rules of its own: VUID-VkSparseImageMemoryBind-extent-09388, "extent.width must be greater than 0", and 09389, "extent.height must be greater than 0". No test makes one: an extent of 0 there passes every test ("bind: a tile past the edge has no extent (passes)"), so this is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>memory</code> as given; <code>memoryOffset</code> as given, or 0 when <code>memory</code> is <code>VK_NULL_HANDLE</code></strong></td><td style="padding:4px 8px">the header: VK_NULL_HANDLE "unbinds the tile"; the offset is ignored then (Step 6), and 0 makes two unbindings the same bind. The test passes <code>VK_NULL_HANDLE</code> with 65536, and expects a null memory and 0; the offset kept is caught ("bind: offset kept when unbinding").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>MakeMipTailBind</code>: <code>resourceOffset</code> the <span class="no-term">layout</span>'s <code>mipTailOffset</code>, <code>size</code> its <code>mipTailBytes</code>, then <code>memory</code> and <code>memoryOffset</code> as given</strong></td><td style="padding:4px 8px">the header: "The bind of the whole mip tail ... through the image's opaque range"; Step 3, the tail is one block of the image's opaque memory, not texels of a level. The test, on the hand-written tail, expects 56 pages as the offset, 2 pages as the size, and its memory and offset back. Caught: "tail bind: offset 0", "tail bind: a page".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both <code>noexcept</code></strong></td><td style="padding:4px 8px">as in Step 9: the header declares them so, and a definition must match its declaration.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A tile&#x27;s bind starts at its corner and covers a whole tile</span></li><li><span class="no-term">The last tile of a level is cut where the level ends</span></li><li><span class="no-term">Binding to no memory unbinds the tile</span></li><li><span class="no-term">The mip tail is bound whole, at its own offset</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>MipExtent</code> (Lesson 48) gives the level's size. The offset is a <code>VkOffset3D</code> of <code>int32_t</code>, so cast the texel
+corner. <code>std::min</code> picks the smaller of the tile and what is left; ask whether the corner is inside the level before
+subtracting, since <code>uint32_t</code> subtraction past 0 wraps round.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>MakeTileBind(layout, tile, memory, memoryOffset):
+    level = MipExtent({extent.width, extent.height, 1}, tile.level)
+    x = tile.x * layout.tile.width;  y = tile.y * layout.tile.height
+    bind = zeroed VkSparseImageMemoryBind
+    bind.subresource = { COLOR aspect, tile.level, layer 0 }
+    bind.offset = { x, y, 0 }
+    bind.extent = { if x &lt; level.width:
+                        min(tile.width, level.width - x)
+                    else tile.width,
+                    the same for y and the height, depth 1 }
+    bind.memory = memory
+    bind.memoryOffset = 0 if memory is VK_NULL_HANDLE,
+                        else memoryOffset
+    return bind
+
+MakeMipTailBind(layout, memory, memoryOffset):
+    { resourceOffset = layout.mipTailOffset,
+      size = layout.mipTailBytes, memory, memoryOffset }</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Sparse.cpp</code></p><pre><code>VkSparseImageMemoryBind MakeTileBind(const SparseImageLayout&amp; layout, TileCoord tile, VkDeviceMemory memory,
+                                     VkDeviceSize memoryOffset) noexcept
+{
+    const VkExtent3D level = MipExtent({layout.extent.width, layout.extent.height, 1u}, tile.level);
+    const uint32_t x = tile.x * layout.tile.width;
+    const uint32_t y = tile.y * layout.tile.height;
+    VkSparseImageMemoryBind bind{};
+    bind.subresource = {VK_IMAGE_ASPECT_COLOR_BIT, tile.level, 0u};
+    bind.offset = {int32_t(x), int32_t(y), 0};
+    // A whole tile, or what is left of the level from the tile's corner: the last tile reaches the edge (01108).
+    bind.extent = {x &lt; level.width ? std::min(layout.tile.width, level.width - x) : layout.tile.width,
+                   y &lt; level.height ? std::min(layout.tile.height, level.height - y) : layout.tile.height, 1u};
+    bind.memory = memory;
+    bind.memoryOffset = memory == VK_NULL_HANDLE ? 0u : memoryOffset;   // ignored when unbinding
+    return bind;
+}
+
+VkSparseMemoryBind MakeMipTailBind(const SparseImageLayout&amp; layout, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept
+{
+    VkSparseMemoryBind bind{};
+    bind.resourceOffset = layout.mipTailOffset;   // the tail's place in the image's opaque range
+    bind.size = layout.mipTailBytes;
+    bind.memory = memory;
+    bind.memoryOffset = memoryOffset;
+    return bind;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A tile's bind starts at its corner and covers a whole tile</span>
+<span class="ok">  ok        The last tile of a level is cut where the level ends</span>
+<span class="ok">  ok        Binding to no memory unbinds the tile</span>
+<span class="ok">  ok        The mip tail is bound whole, at its own offset</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The rules, checked before the bind</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The rules, checked before the bind">
+<h3><span class="num">Step 11</span>The rules, checked before the bind</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateTileBindings(const SparseImageLayout&amp; layout, std::span&lt;const TileBinding&gt; bindings, VkDeviceSize memoryBytes, bool aliasingEnabled);</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateTileBindings</code> checks a plan of tile bindings before it is bound: a list of <code>TileBinding</code>s, each a tile and
+the offset of its page in one memory object of <code>memoryBytes</code> bytes, or no offset for an unbinding. It returns one line
+for each rule a binding breaks, in the order of the bindings, each naming the tile and the rule; empty when the plan is
+right. <code>aliasingEnabled</code> says whether two tiles may share a page. No Vulkan call.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>What it checks, and why.</strong> Most of these are the rules the layer let through in Step 7 (its figure lists them),
+   with the framework's own rule of Step 5, two tiles on one page, and the offset off the page, which the layer reports
+   only where it is installed; two more come first, about the level. Each binding
+   is asked a short series of questions, in order, and each broken rule is one line that starts with the tile's name,
+   so that the person reading the list knows which tile and which rule.</li>
+<li><strong>Two small <span class="no-term">helpers</span>.</strong> In an unnamed namespace above the functions: one that names a tile, "tile (x, y) of level
+   n", and one that says whether two <code>TileCoord</code>s are the same tile, the same x, y and level.</li>
+<li><strong>The level first.</strong> A level that does not exist (01722), or one in the tail (bound whole, Step 3;
+   <code>IsInMipTail</code>, Step 9, says true or false), makes every other question about that binding meaningless: one line,
+   and on to the next binding.</li>
+<li><strong>The tile in its level, then the list.</strong> <code>TilesInLevel</code> (Step 9) gives how many tiles across and down the level
+   has: a tile at or past either count is outside. The checks after it still run: a tile outside its level can break
+   the page rules as well, and each mistake is its own line. Then the earlier bindings: one with the same tile means
+   the tile is listed twice, and one batch must not bind a range twice (Step 6). An unbinding is asked both questions:
+   it is a bind too, to no memory.</li>
+<li><strong>The page, for a binding with memory.</strong> A <code>TileBinding</code>'s offset is a <code>std::optional</code>: empty is an unbinding,
+   which takes no memory, so its questions end here. Otherwise the offset must be a multiple of <code>pageBytes</code> (01105;
+   not asked when <code>pageBytes</code> is 0, since a remainder by 0 is undefined behaviour), and the whole page must fit in the
+   memory. That is asked as the offset against the size, and then the size less the offset against a page; never as
+   the offset plus a page, a sum that can wrap past 2^64 and look small.</li>
+<li><strong>Two tiles on one page.</strong> Unless aliasing is enabled: an earlier binding of another tile, with memory, in a level
+   that exists and is not in the tail, at the same offset. One line naming both tiles, said once, at the second of the
+   pair. A tile listed twice is the rule of station 4, not aliasing: it would read as a tile sharing a page with
+   itself.</li>
+<li><strong>Two lines carry a VUID.</strong> The level past the last (01722) and the offset off the page (01105). The other five have
+   none to give: the tail level and the tile listed twice break sentences of the specification (Steps 3 and 6), not
+   VUIDs; the tile outside its level and the page past the end of the memory have no VUID in a tile's bind (Step 6);
+   and two tiles on one page break the framework's own rule (Step 5).</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In an unnamed namespace above the functions: a function that names a <code>TileCoord</code> as "tile (x, y) of level n", and
+   one that says whether two are the same tile.</li>
+<li><code>ValidateTileBindings</code>: an empty list of lines. Go through the bindings in order, each with its index.</li>
+<li>If its level is at or past <code>mipLevels</code>: the line "NAME: the image has N levels
+   (VUID-VkSparseImageMemoryBindInfo-subresource-01722)", N the level count; on to the next binding.</li>
+<li>If <code>IsInMipTail()</code> says its level is in the tail: "NAME: level n is in the mip tail, which is bound as a whole
+   (MakeMipTailBind)"; on to the next binding.</li>
+<li>Take <code>TilesInLevel()</code> of its level. If its x is at or past the count across, or its y at or past the count down:
+   "NAME: outside the level, which is W x H tiles". Go on either way.</li>
+<li>Look through the earlier bindings for one with the same tile. At the first: "NAME: listed more than once, and one
+   batch must not bind a range more than once (vkQueueBindSparse)", and stop looking.</li>
+<li>If the binding has no memory offset, on to the next binding.</li>
+<li>If <code>pageBytes</code> is not 0 and the offset is not a multiple of it: "NAME: memoryOffset N is not a multiple of the
+   page, P bytes (VUID-VkSparseImageMemoryBind-memory-01105)".</li>
+<li>If the offset is above <code>memoryBytes</code>, or <code>memoryBytes</code> less the offset is below <code>pageBytes</code>: "NAME: its page, at N,
+   does not fit in M bytes of memory".</li>
+<li>If aliasing is enabled, on to the next binding. Otherwise look through the earlier bindings for the first that is
+    another tile, has a memory offset equal to this one, and is in a level below <code>mipLevels</code> and not in the tail:
+    "NAME: memoryOffset N is EARLIER's too, and aliasing is not enabled: the two are not data consistent", EARLIER the
+    earlier tile's name; and stop looking.</li>
+<li>Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every line starts with the tile's name, "tile (x, y) of level n"</strong></td><td style="padding:4px 8px">a list of problems is read by a person: which tile, and which rule. The tests look for "tile (8, 0) of level 0", "tile (0, 3) of level 1" and "tile (0, 5) of level 0", each in its own line, in the order of the bindings; a name without its level is caught ("valid: names without the level").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a level at or past <code>mipLevels</code>: "Name: the image has N levels (VUID-VkSparseImageMemoryBindInfo-subresource-01722)", and nothing more about that binding</strong></td><td style="padding:4px 8px">the header's first rule. The test, with tile (0, 0) of level 10, expects exactly one line for it, with "10 levels" and "01722". Caught: "valid: level past the last not checked".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a level in the mip tail: "Name: level n is in the mip tail, which is bound as a whole (MakeMipTailBind)", and nothing more about that binding</strong></td><td style="padding:4px 8px">the header: "a level in the mip tail (it is bound as a whole, with MakeMipTailBind)". The test, with level 3 of the tailed <span class="no-term">layout</span>, expects one line with "mip tail", and two lines in all for its two bindings. Caught: "valid: tail not checked".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a tile at or past <code>TilesInLevel</code> across or down: "Name: outside the level, which is W x H tiles"; the next checks still run</strong></td><td style="padding:4px 8px">the header: "a tile outside its level (x or y at or past TilesInLevel)"; the layer said nothing of tile (8, 0) of an 8-tile-wide level (Step 7, 9b). The header: "An unbinding is checked for its tile". The test expects three lines for (8, 0) of level 0, (0, 3) of level 1 and the unbinding of (0, 5) of level 0, and the words "outside the level". Caught: "valid: outside, x only", "valid: outside, one past allowed", "valid: unbinding skips the tile check". Each of the three breaks one rule only, so a binding that stopped at this line would pass too: "the next checks still run" is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first earlier binding of the same tile (same x, y and level), binding or unbinding: "Name: listed more than once, and one batch must not bind a range more than once (vkQueueBindSparse)", once</strong></td><td style="padding:4px 8px">the header: a batch "must not bind a range more than once", and an unbinding is checked "for a tile listed twice"; one call of <code>BindSparse</code> is one batch (Step 13), and the layer said nothing of it (Step 7, 9h). The test expects exactly one line, "tile (0, 0) of level 0: listed more than once", for a tile bound twice at one offset; the words "more than once" for one bound at two offsets with aliasing enabled, and for one bound and then unbound; and nothing for tile (0, 0) of levels 0 and 1, which are two tiles. Caught: "valid: a tile twice not checked", "valid: an unbinding twice not checked", "valid: a tile twice called aliasing".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an unbinding (no <code>memoryOffset</code>) is checked no further</strong></td><td style="padding:4px 8px">it takes no memory, so it has no page to check. Checked as a page at offset 0, the unbinding of (0, 5) shares page 0 with tile (8, 0), and the test's three lines become four: caught ("valid: an unbinding checked as page 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>memoryOffset</code> that is not a multiple of <code>pageBytes</code>: "Name: memoryOffset N is not a multiple of the page, P bytes (VUID-VkSparseImageMemoryBind-memory-01105)"</strong></td><td style="padding:4px 8px">01105 asks for the image's memory requirements, whose alignment is the page. The layer 1.4.357 reported an offset of 4096 (Step 7, 9a), but only where it is installed, and only when the bind is called; this line comes before the bind, and names the tile. The test expects exactly one line, with "01105". Caught: "valid: page multiple not checked". A <code>pageBytes</code> of 0 skips this check, since a remainder by 0 is undefined behaviour; no test has one.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a page that does not fit: the offset above <code>memoryBytes</code>, or <code>memoryBytes</code> minus the offset below <code>pageBytes</code>: "Name: its page, at N, does not fit in M bytes of memory"</strong></td><td style="padding:4px 8px">the header: "memoryOffset + pageBytes above memoryBytes". Step 7: the layer reported a page that starts at the end of the memory (01101 asks only that the offset be less than the size), not one that starts inside it and runs past it. The test expects no line for a page at 65536 in two pages, and "does not fit" for one at 131072, for one at 65536 in two pages less a byte, and for one at 0xFFFFFFFFFFFF0000. Caught: "valid: start only".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>memoryBytes - offset</code>, after the offset is checked against the size, never <code>offset + pageBytes</code></strong></td><td style="padding:4px 8px">the sum can wrap past 2^64 and look small; the difference, after the offset is checked against the size, cannot. The test's last offset plus a page wraps round to 0 exactly. Caught: "valid: sum that wraps".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>unless <code>aliasingEnabled</code>: the first earlier binding of another tile, with a <code>memoryOffset</code> equal to this one, in a level that exists and is not in the tail: "Name: memoryOffset N is Name's too, and aliasing is not enabled: the two are not data consistent", the second name the earlier tile's, once</strong></td><td style="padding:4px 8px">the header: "unless aliasingEnabled (the sparseResidencyAliased feature, and the image made with VK_IMAGE_CREATE_SPARSE_ALIASED_BIT), a memoryOffset an earlier binding of another tile already has"; only then are two tiles on one page data consistent (Step 5). The test expects exactly one line for tiles (1, 0) and (2, 0) on page 0, naming "tile (2, 0) of level 0" and "tile (1, 0) of level 0's too", and none with aliasing enabled. Caught: "valid: aliasing always allowed", "valid: aliasing never allowed", "valid: unbindings alias". No test has an earlier binding in a bad level on the same page, so "in a level that exists and is not in the tail" is checked only by reading it: that binding was reported by the level rule already.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each pair reported once, at its second binding</strong></td><td style="padding:4px 8px">the header: "an earlier binding". Compared with the later bindings too, every pair would be said twice: caught ("valid: aliasing against later bindings too").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Correct bindings have no problem</span></li><li><span class="no-term">A tile outside its level is reported</span></li><li><span class="no-term">A level in the mip tail, or past the last level, is reported</span></li><li><span class="no-term">A memoryOffset that is not a multiple of the page is reported</span></li><li><span class="no-term">A page that does not fit in the memory is reported</span></li><li><span class="no-term">Two tiles on one page are reported, unless aliasing is enabled</span></li><li><span class="no-term">A tile listed twice in one batch is reported</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two small <span class="no-term">helpers</span> in an unnamed namespace, above the functions, make the lines short: <code>Name(tile)</code>, the words
+"tile (x, y) of level n", and <code>SameTile(a, b)</code>, the same x, y and level. <code>TilesInLevel</code> and <code>IsInMipTail</code> are Step 9's.
+<code>TileBinding::memoryOffset</code> is a <code>std::optional&lt;VkDeviceSize&gt;</code>: an empty one is an unbinding. <code>continue</code> and <code>break</code>
+carry the "nothing more about it" and the "once".</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>in an unnamed namespace:
+    Name(t) = &quot;tile (&quot; + t.x + &quot;, &quot; + t.y + &quot;) of level &quot; + t.level
+    SameTile(a, b) = same x, same y, same level
+
+ValidateTileBindings(layout, bindings, memoryBytes, aliasing):
+    problems = empty
+    for each binding b, i its index:
+        if b&#x27;s level &gt;= mipLevels:
+            &quot;Name: the image has N levels
+             (VUID-VkSparseImageMemoryBindInfo-subresource-01722)&quot;
+            next binding
+        if IsInMipTail(b&#x27;s level):
+            &quot;Name: level n is in the mip tail, which is bound as a
+             whole (MakeMipTailBind)&quot;
+            next binding
+        tiles = TilesInLevel(b&#x27;s level)
+        if b.x &gt;= tiles.width or b.y &gt;= tiles.height:
+            &quot;Name: outside the level, which is W x H tiles&quot;
+        if an earlier binding has the same tile (the first one):
+            &quot;Name: listed more than once, and one batch must not bind
+             a range more than once (vkQueueBindSparse)&quot;
+        if b has no memoryOffset: next binding
+        at = b&#x27;s memoryOffset
+        if pageBytes != 0 and at is not a multiple of pageBytes:
+            &quot;Name: memoryOffset at is not a multiple of the page,
+             P bytes (VUID-VkSparseImageMemoryBind-memory-01105)&quot;
+        if at &gt; memoryBytes or memoryBytes - at &lt; pageBytes:
+            &quot;Name: its page, at N, does not fit in M bytes of memory&quot;
+        if aliasing: next binding
+        the first earlier binding e that is another tile, has a
+        memoryOffset equal to at, a level below mipLevels and not
+        in the tail:
+            &quot;Name: memoryOffset at is Name(e)&#x27;s too, and aliasing is
+             not enabled: the two are not data consistent&quot;
+    return problems
+(each line is one string; the breaks above are only for the page)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Sparse.cpp</code></p><pre><code>namespace
+{
+std::string Name(const TileCoord&amp; t)
+{
+    return "tile (" + std::to_string(t.x) + ", " + std::to_string(t.y) + ") of level " + std::to_string(t.level);
+}
+
+bool SameTile(const TileCoord&amp; a, const TileCoord&amp; b)
+{
+    return a.x == b.x &amp;&amp; a.y == b.y &amp;&amp; a.level == b.level;
+}
+} // namespace
+std::vector&lt;std::string&gt; ValidateTileBindings(const SparseImageLayout&amp; layout, std::span&lt;const TileBinding&gt; bindings,
+                                              VkDeviceSize memoryBytes, bool aliasingEnabled)
+{
+    std::vector&lt;std::string&gt; problems;
+    for (size_t i = 0; i &lt; bindings.size(); ++i)
+    {
+        const TileBinding&amp; b = bindings[i];
+        if (b.tile.level &gt;= layout.mipLevels)
+        {
+            problems.push_back(Name(b.tile) + ": the image has " + std::to_string(layout.mipLevels) +
+                               " levels (VUID-VkSparseImageMemoryBindInfo-subresource-01722)");
+            continue;   // nothing else about it means anything
+        }
+        if (IsInMipTail(layout, b.tile.level))
+        {
+            problems.push_back(Name(b.tile) + ": level " + std::to_string(b.tile.level) +
+                               " is in the mip tail, which is bound as a whole (MakeMipTailBind)");
+            continue;
+        }
+        const VkExtent2D tiles = TilesInLevel(layout, b.tile.level);
+        if (b.tile.x &gt;= tiles.width || b.tile.y &gt;= tiles.height)
+            problems.push_back(Name(b.tile) + ": outside the level, which is " + std::to_string(tiles.width) + " x " +
+                               std::to_string(tiles.height) + " tiles");
+        for (size_t j = 0; j &lt; i; ++j)
+            if (SameTile(bindings[j].tile, b.tile))
+            {
+                problems.push_back(Name(b.tile) + ": listed more than once, and one batch must not bind a range more than "
+                                   "once (vkQueueBindSparse)");
+                break;   // once is enough to say it
+            }
+        if (!b.memoryOffset) continue;   // an unbinding takes no memory
+        const VkDeviceSize at = *b.memoryOffset;
+        if (layout.pageBytes != 0u &amp;&amp; at % layout.pageBytes != 0u)
+            problems.push_back(Name(b.tile) + ": memoryOffset " + std::to_string(at) + " is not a multiple of the page, " +
+                               std::to_string(layout.pageBytes) + " bytes (VUID-VkSparseImageMemoryBind-memory-01105)");
+        if (at &gt; memoryBytes || memoryBytes - at &lt; layout.pageBytes)   // never at + pageBytes: it could wrap
+            problems.push_back(Name(b.tile) + ": its page, at " + std::to_string(at) + ", does not fit in " +
+                               std::to_string(memoryBytes) + " bytes of memory");
+        if (aliasingEnabled) continue;
+        for (size_t j = 0; j &lt; i; ++j)
+        {
+            const TileBinding&amp; earlier = bindings[j];
+            if (SameTile(earlier.tile, b.tile) || !earlier.memoryOffset || *earlier.memoryOffset != at ||
+                earlier.tile.level &gt;= layout.mipLevels || IsInMipTail(layout, earlier.tile.level))
+                continue;   // the same tile twice is said above, not as aliasing
+            problems.push_back(Name(b.tile) + ": memoryOffset " + std::to_string(at) + " is " + Name(earlier.tile) +
+                               "'s too, and aliasing is not enabled: the two are not data consistent");
+            break;   // once is enough to say it
+        }
+    }
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Correct bindings have no problem</span>
+<span class="ok">  ok        A tile outside its level is reported</span>
+<span class="ok">  ok        A level in the mip tail, or past the last level, is reported</span>
+<span class="ok">  ok        A memoryOffset that is not a multiple of the page is reported</span>
+<span class="ok">  ok        A page that does not fit in the memory is reported</span>
+<span class="ok">  ok        Two tiles on one page are reported, unless aliasing is enabled</span>
+<span class="ok">  ok        A tile listed twice in one batch is reported</span></code></pre></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · The device's layout</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · The device&#x27;s layout">
+<h3><span class="num">Step 12</span>The device's layout</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;SparseImageLayout&gt; QuerySparseLayout(const Devices::Device&amp; device, VkImage image, VkExtent2D extent, uint32_t mipLevels);</code></div>
+<p class="part-of-step">The job</p><p><code>QuerySparseLayout</code> asks the device about one sparse 2D image of colour, already made with <code>extent</code> and <code>mipLevels</code>,
+and fills a <code>SparseImageLayout</code> with its answers: the tile, the page, the memory the whole image would take, the memory
+types it can use, and where the mip tail is. When the device reports nothing for the colour aspect, the answer is
+<code>FeatureUnsupported</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Every number from the device.</strong> The tile depends on the format and the GPU (Step 2): a <span class="no-term">layout</span> typed in is right on
+   one GPU at most. Two queries hold the numbers, both about the image already made.</li>
+<li><strong>The ordinary memory requirements.</strong> <code>vkGetImageMemoryRequirements</code> fills a <code>VkMemoryRequirements</code>: its alignment
+   is the page (every offset must be a multiple of it, 01105, Step 6), its size the memory of every tile and the tail,
+   and its memory type bits the types that memory may be allocated from.</li>
+<li><strong>The sparse memory requirements.</strong> <code>vkGetImageSparseMemoryRequirements</code>, the usual Vulkan pair for a list (once
+   for the count, once for the array), gives one entry for each group of aspects of the image ("Each structure describes the sparse memory requirements
+   for a group of aspects of the image", the chapter "Sparse Resources"). These images are colour, so the
+   entry whose aspect mask has the colour bit is the one: its <code>imageGranularity</code> is the tile, and its tail's first
+   level, size and offset place the tail.</li>
+<li><strong>"No tail" as one value.</strong> This GPU says the tail starts at level 10 of 10 (Step 3). Clamped to <code>mipLevels</code>, "no
+   tail" is one value, as <code>IsInMipTail</code> (Step 9) expects; and the tail's bytes are 0 when there is none, as the
+   header's <code>SparseImageLayout</code> says.</li>
+<li><strong>When the device cannot say.</strong> No entry for the colour aspect: the header's answer is <code>FeatureUnsupported</code>, in the
+   <code>Result</code>; otherwise the <code>Result</code> holds the filled <span class="no-term">layout</span>. Nothing is logged, here or in <code>BindSparse</code> (Step 13):
+   the error goes back in the <code>Result</code>.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>Ask <code>vkGetImageMemoryRequirements</code> about the image, with the device's <code>Handle()</code>.</li>
+<li>Ask <code>vkGetImageSparseMemoryRequirements</code> for the count, size a <code>std::vector</code> of <code>VkSparseImageMemoryRequirements</code>
+   to it, and ask again for the entries.</li>
+<li>For each entry: skip it unless its format properties' aspect mask has <code>VK_IMAGE_ASPECT_COLOR_BIT</code>. For the first
+   that has it, fill a <code>SparseImageLayout</code>: the extent and the level count as given; the tile, the entry's
+   <code>imageGranularity</code> width and height; the page, the memory requirements' alignment; the total, their size; the
+   memory types, their memory type bits; the tail's first level, the smaller of the entry's <code>imageMipTailFirstLod</code>
+   and the level count; the tail's bytes, the entry's <code>imageMipTailSize</code> when that first level is below the level
+   count, and 0 otherwise; the tail's offset, the entry's <code>imageMipTailOffset</code>. Return the <span class="no-term">layout</span>.</li>
+<li>After the loop: return an <code>Error</code> with <code>ErrorCode::FeatureUnsupported</code> and "the device reports no sparse memory
+   requirements for the image's colour aspect".</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the image's memory requirements (<code>vkGetImageMemoryRequirements</code>): their alignment is <code>pageBytes</code>, their size <code>totalBytes</code>, their <code>memoryTypeBits</code> the <span class="no-term">layout</span>'s</strong></td><td style="padding:4px 8px">the header: <code>pageBytes</code> is "one tile's memory, and the alignment of every memoryOffset", <code>totalBytes</code> "the memory requirements' size"; Step 6, 01105 asks for the memory requirements. The test expects a page and memory types that are not 0, and a size at least the tiles' pages and the tail; the GPU tests allocate their memory with a type from <code>memoryTypeBits</code>. Caught: "query: page from the size", "query: no memory types".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the sparse memory requirements (<code>vkGetImageSparseMemoryRequirements</code>), the count first, then the array; the first entry whose <code>formatProperties.aspectMask</code> has the colour aspect</strong></td><td style="padding:4px 8px">the header: "a sparse 2D image of colour". The course's GPU reports one entry, the colour's (Step 3: "sparse requirements: 1"), so taking the first whatever its aspect passes every test here ("query: any aspect (passes)"): the aspect check is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>extent</code> and <code>mipLevels</code> as given</strong></td><td style="padding:4px 8px">the queries do not report them; the test expects 1000 by 600 and 10 back. Caught: "query: extent lost".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the tile: the entry's <code>imageGranularity</code>, width and height</strong></td><td style="padding:4px 8px">the header: "the tile, in texels: imageGranularity". The test checks the tile of an <code>R16G16B16A16_SFLOAT</code> image against the device's own format properties, width first (128 by 64 on the course's GPU, Step 2). Caught: "query: tile swapped".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>mipTailFirstLevel</code>: the entry's <code>imageMipTailFirstLod</code>, but at most <code>mipLevels</code>; <code>mipTailBytes</code>: its <code>imageMipTailSize</code> when the tail starts below <code>mipLevels</code>, else 0; <code>mipTailOffset</code>: its <code>imageMipTailOffset</code></strong></td><td style="padding:4px 8px">the header: <code>mipTailFirstLevel</code> is "mipLevels when there is no tail", <code>mipTailBytes</code> "0 when there is no tail". Step 3: this GPU says 10 for an image of 10 levels, no tail. On this GPU all three give the same numbers whether they are written or not ("query: tail not clamped (passes)", "query: tail bytes always (passes)", "query: tail offset lost (passes)"), so they are checked only by reading them (Step 14).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no colour entry: <code>FeatureUnsupported</code>, "the device reports no sparse memory requirements for the image's colour aspect"</strong></td><td style="padding:4px 8px">the header's answer for a device that cannot say. No test reaches it ("query: no colour entry, another code (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">QuerySparseLayout reports the device&#x27;s tiles and memory</span></li></ul><p>The test needs a GPU that can bind sparse 2D images: on a machine without one it is skipped, and says why. What you see now is from the course's GPU, which can.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Both queries are the usual Vulkan pair for a list: call once with a null array for the count, size a
+<code>std::vector&lt;VkSparseImageMemoryRequirements&gt;</code>, call again. The tile is in <code>formatProperties.imageGranularity</code>, a
+<code>VkExtent3D</code>; the <span class="no-term">layout</span>'s <code>tile</code> is a <code>VkExtent2D</code>. <code>std::min</code> does the clamp.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>memory = vkGetImageMemoryRequirements(device, image)
+all = vkGetImageSparseMemoryRequirements(device, image)
+      (the count, then the array)
+for each entry r of all:
+    if r.formatProperties.aspectMask lacks COLOR: next
+    layout.extent = extent;  layout.mipLevels = mipLevels
+    layout.tile = { r.formatProperties.imageGranularity.width,
+                    r.formatProperties.imageGranularity.height }
+    layout.pageBytes = memory.alignment
+    layout.totalBytes = memory.size
+    layout.memoryTypeBits = memory.memoryTypeBits
+    layout.mipTailFirstLevel = min(r.imageMipTailFirstLod, mipLevels)
+    layout.mipTailBytes = r.imageMipTailSize
+                          if mipTailFirstLevel &lt; mipLevels, else 0
+    layout.mipTailOffset = r.imageMipTailOffset
+    return layout
+return Error(FeatureUnsupported, &quot;the device reports no sparse memory
+             requirements for the image&#x27;s colour aspect&quot;)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Sparse.cpp</code></p><pre><code>Result&lt;SparseImageLayout&gt; QuerySparseLayout(const Device&amp; device, VkImage image, VkExtent2D extent, uint32_t mipLevels)
+{
+    VkMemoryRequirements memory{};
+    vkGetImageMemoryRequirements(device.Handle(), image, &amp;memory);
+    uint32_t count = 0u;
+    vkGetImageSparseMemoryRequirements(device.Handle(), image, &amp;count, nullptr);
+    std::vector&lt;VkSparseImageMemoryRequirements&gt; all(count);
+    vkGetImageSparseMemoryRequirements(device.Handle(), image, &amp;count, all.data());
+    for (const VkSparseImageMemoryRequirements&amp; r : all)
+    {
+        if (!(r.formatProperties.aspectMask &amp; VK_IMAGE_ASPECT_COLOR_BIT)) continue;
+        SparseImageLayout layout;
+        layout.extent = extent;
+        layout.mipLevels = mipLevels;
+        layout.tile = {r.formatProperties.imageGranularity.width, r.formatProperties.imageGranularity.height};
+        layout.pageBytes = memory.alignment;   // the page: every memoryOffset a multiple of it (01105)
+        layout.totalBytes = memory.size;
+        layout.memoryTypeBits = memory.memoryTypeBits;
+        layout.mipTailFirstLevel = std::min(r.imageMipTailFirstLod, mipLevels);   // the course's GPU: 10 of 10, no tail
+        layout.mipTailBytes = layout.mipTailFirstLevel &lt; mipLevels ? r.imageMipTailSize : 0u;
+        layout.mipTailOffset = r.imageMipTailOffset;
+        return layout;
+    }
+    return Error(ErrorCode::FeatureUnsupported, "the device reports no sparse memory requirements for the image's colour aspect");
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        QuerySparseLayout reports the device's tiles and memory</span></code></pre></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · The bind</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · The bind">
+<h3><span class="num">Step 13</span>The bind</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;void&gt; BindSparse(const Devices::Device&amp; device, VkImage image, std::span&lt;const VkSparseImageMemoryBind&gt; tiles, std::span&lt;const VkSparseMemoryBind&gt; mipTail);</code></div>
+<p class="part-of-step">The job</p><p><code>BindSparse</code> binds a list of tile binds and a list of mip tail binds to <code>image</code>, on the device's queue, in one
+batch, and returns only when the binds are done. Its failures: the queue's family cannot bind sparse memory
+(<code>FeatureUnsupported</code>), the binds were not done after 5 seconds (<code>Timeout</code>), or a Vulkan call failed
+(<code>VulkanCallFailed</code>). With nothing to bind, it does nothing and succeeds.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Nothing to bind, nothing to do.</strong> A frame that changes no tile still calls it, so with both lists empty it returns
+   success at once, before any Vulkan call.</li>
+<li><strong>Can this queue bind sparse memory?</strong> Binding sparse memory is a queue family's ability, not every queue's
+   (Step 2). <code>device.GraphicsQueue()</code> gives the queue, with its <code>Handle()</code> and <code>FamilyIndex()</code>;
+   <code>vkGetPhysicalDeviceQueueFamilyProperties</code>, asked about <code>device.PhysicalHandle()</code>, lists the families; the queue's
+   family must have <code>VK_QUEUE_SPARSE_BINDING_BIT</code>, or the answer is <code>FeatureUnsupported</code>.</li>
+<li><strong>One batch.</strong> Every bind of one call goes in one <code>VkBindSparseInfo</code>: the tiles in one
+   <code>VkSparseImageMemoryBindInfo</code> of the image, the tail in one <code>VkSparseImageOpaqueMemoryBindInfo</code>. Then one fence and
+   one wait cover them all; and a batch binds a range once at most (Step 6), which is why Step 11 reports a tile
+   listed twice. A list that is empty is left out, with a count of 0, not passed in empty: an info's bind count must
+   be above 0.</li>
+<li><strong>"Bound" means a fence said so.</strong> <code>vkQueueBindSparse</code> is a queue operation, not a command (Step 1), and it is not
+   ordered against the command buffers on the same queue. So the function makes a fence of its own, unsignalled,
+   gives it to the bind, and waits for it before it returns: then "done" is true when it returns. It is a plain
+   <code>VkFence</code> from <code>vkCreateFence</code>, not Lesson 15's <code>Fence</code> class: it lives inside this one call, and this file uses
+   nothing of the Sync module (<code>frg/HEADERS.md</code> lists what <code>Sparse.hpp</code> depends on: <code>Core/Result.hpp</code> and
+   <code>Devices/Device.hpp</code>).</li>
+<li><strong>A wait that always ends.</strong> At most 5 seconds. A fence that is never signalled (left out of the bind call, a
+   one-argument slip) would make a wait without a limit wait for ever (reasoning: that was not run here); with a
+   limit, that slip is a failing test with a reason. Only a bind that was accepted is waited for.</li>
+<li><strong>The fence: never destroyed in use, always destroyed.</strong> After a timeout the bind may still be running, so the
+   queue is waited idle first; then the fence is destroyed, on every path.</li>
+<li><strong>The answer, decided last.</strong> After the fence is gone: a failed bind first, since then there was no wait; then a
+   timeout, which is <code>ErrorCode::Timeout</code>, the answer "not yet", not a failed call
+   (<a href="15-buffers-and-staging.html#step-5">Lesson 15, Step 5</a>); then any other failed wait.</li>
+</ol>
+<div class="fig"><!-- diagram:l73-bind -->
+<svg viewBox="0 0 760 470" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l73-bind" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">both lists are empty</text>
+  <line x1="235.0" y1="46" x2="235.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <text x="243.0" y="67.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="14.0" width="230" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="635.0" y="34.3" text-anchor="middle" font-size="12" fill="#2D3748">success: nothing to bind</text>
+  <line x1="450" y1="30.0" x2="518" y2="30.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <text x="481.0" y="24.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="80" width="430" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the queue&#x27;s family cannot bind sparse memory</text>
+  <line x1="235.0" y1="112" x2="235.0" y2="144" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <text x="243.0" y="133.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="80.0" width="230" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="635.0" y="100.3" text-anchor="middle" font-size="12" fill="#742A2A">FeatureUnsupported</text>
+  <line x1="450" y1="96.0" x2="518" y2="96.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <text x="481.0" y="90.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="146" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="166.3" text-anchor="middle" font-size="12" fill="#1A365D">one bind info, one batch: the tiles as image binds,</text>
+  <text x="235.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">the mip tail as opaque binds; an empty list left out</text>
+  <line x1="235.0" y1="194" x2="235.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <rect x="20" y="228" width="430" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="248.3" text-anchor="middle" font-size="12" fill="#1A365D">a fence (VulkanCallFailed if it cannot be made);</text>
+  <text x="235.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">bind on the device&#x27;s queue with it; if the bind was</text>
+  <text x="235.0" y="280.3" text-anchor="middle" font-size="12" fill="#1A365D">accepted, wait for the fence, 5 seconds at most</text>
+  <line x1="235.0" y1="292" x2="235.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <rect x="20" y="326" width="430" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="346.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the wait timed out:</text>
+  <text x="235.0" y="362.3" text-anchor="middle" font-size="12" fill="#652B19">the fence was not signalled in time</text>
+  <line x1="235.0" y1="374" x2="235.0" y2="406" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <text x="243.0" y="395.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="326.0" width="230" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="635.0" y="346.3" text-anchor="middle" font-size="12" fill="#652B19">vkQueueWaitIdle: the fence</text>
+  <text x="635.0" y="362.3" text-anchor="middle" font-size="12" fill="#652B19">may still be in use</text>
+  <line x1="450" y1="350.0" x2="518" y2="350.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <text x="481.0" y="344.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M635.0,374.0 L635.0,432.0 L452,432.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l73-bind)"/>
+  <rect x="20" y="408" width="430" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="428.3" text-anchor="middle" font-size="12" fill="#1C4532">the fence destroyed after the wait: done when it returns,</text>
+  <text x="235.0" y="444.3" text-anchor="middle" font-size="12" fill="#1C4532">or Timeout, or the Vulkan error</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>If both lists are empty, return success.</li>
+<li>Take the family index of the device's graphics queue. List the queue families with
+   <code>vkGetPhysicalDeviceQueueFamilyProperties</code> on the device's <code>PhysicalHandle()</code>: the count, then the array. If the
+   family is not in the list, or lacks <code>VK_QUEUE_SPARSE_BINDING_BIT</code>, return an <code>Error</code> with
+   <code>ErrorCode::FeatureUnsupported</code> and "queue family N cannot bind sparse memory".</li>
+<li>Fill a <code>VkSparseImageMemoryBindInfo</code> with the image and the tile binds, a <code>VkSparseImageOpaqueMemoryBindInfo</code> with
+   the image and the tail binds, and a <code>VkBindSparseInfo</code>, its <code>sType</code> set, pointing at both, with a count of 1 for
+   each list that has binds and 0 for one that is empty.</li>
+<li>Make a fence with <code>vkCreateFence</code>, unsignalled. If that fails, return <code>ErrorCode::VulkanCallFailed</code> naming
+   <code>vkCreateFence</code>, with its result.</li>
+<li>Call <code>vkQueueBindSparse</code> on the graphics queue's <code>Handle()</code> with the one batch and the fence, and keep its result.</li>
+<li>If the bind succeeded, wait for the fence with <code>vkWaitForFences</code>, for at most 5 seconds (5 000 000 000
+   nanoseconds), and keep that result; with no wait, keep success.</li>
+<li>If the wait gave <code>VK_TIMEOUT</code>, call <code>vkQueueWaitIdle</code> on the queue. Then destroy the fence with <code>vkDestroyFence</code>.</li>
+<li>If the bind failed: <code>ErrorCode::VulkanCallFailed</code> naming <code>vkQueueBindSparse</code>, with its result. If the wait gave
+   <code>VK_TIMEOUT</code>: <code>ErrorCode::Timeout</code>, "the binds were not done after 5 seconds". If the wait failed otherwise:
+   <code>ErrorCode::VulkanCallFailed</code> naming <code>vkWaitForFences</code>. Otherwise success.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both lists empty: success at once, with no Vulkan call</strong></td><td style="padding:4px 8px">the header: "Nothing to bind is no call, and success". The test calls it with a null image and two empty lists on the test kit's ordinary device, and expects success and no message from the layer. Calling <code>vkQueueBindSparse</code> with no binds also succeeds and costs a fence and a wait ("bindsparse: nothing to bind still binds (passes)"), so the "no call" is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the queue is <code>device.GraphicsQueue()</code>; its family, from <code>vkGetPhysicalDeviceQueueFamilyProperties</code>, must have <code>VK_QUEUE_SPARSE_BINDING_BIT</code>, or the answer is <code>FeatureUnsupported</code>, "queue family N cannot bind sparse memory"</strong></td><td style="padding:4px 8px">VUID-vkQueueBindSparse-queuetype: "The queue must support VK_QUEUE_SPARSE_BINDING_BIT operations" (Vulkan-Docs 1.4.357); the header: "FeatureUnsupported when the queue's family cannot bind sparse memory (VK_QUEUE_SPARSE_BINDING_BIT)". The GPU tests skip a GPU whose queue cannot, before they call this, so the check left out passes every test ("bindsparse: the queue family not asked (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>all the binds of one call are one batch: one <code>VkBindSparseInfo</code>, the tiles in one <code>VkSparseImageMemoryBindInfo</code> of the image, the tail in one <code>VkSparseImageOpaqueMemoryBindInfo</code> of the image</strong></td><td style="padding:4px 8px">the header: "in one batch"; a batch binds a range once at most (Step 6), which is why Step 11 reports a tile listed twice. With the tiles lost, the residency test fails ("bindsparse: tiles lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>imageBindCount</code> 0 when there are no tiles, <code>imageOpaqueBindCount</code> 0 when there is no tail</strong></td><td style="padding:4px 8px">each info's <code>bindCount</code> must be greater than 0 (VUID-VkSparseImageMemoryBindInfo-bindCount-arraylength, and VUID-VkSparseImageOpaqueMemoryBindInfo-bindCount-arraylength): an empty list is left out of the batch, not passed in it empty. Every GPU test binds tiles and no tail. With the empty tail list passed, the layer 1.4.357 reports it in both binding tests, "vkQueueBindSparse(): pBindInfo[0].pImageOpaqueBinds[0].bindCount must be greater than 0." (the second of the two VUIDs); the tests' messenger stops the call, and both tests fail with the error "vkQueueBindSparse" ("bindsparse: an empty tail list passed"; that run's whole output is <a href="renders/73/keep/bindsparse_an_empty_tail_list_passed.txt"><code>renders/keep/bindsparse_an_empty_tail_list_passed.txt</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the binds are done when it returns: the bind signals a fence of its own, made new and unsignalled, and the function waits for it; a failed <code>vkCreateFence</code> is <code>VulkanCallFailed</code>, naming <code>vkCreateFence</code></strong></td><td style="padding:4px 8px">the header: "a fence waited for, so the binds are done when it returns"; the specification, "sparse binding operations are not automatically ordered against command buffer execution, even within a single queue" (the chapter "Sparse Resources"). Unsignalled: VUID-vkQueueBindSparse-fence-01113, "If fence is not VK_NULL_HANDLE, fence must be unsignaled". Without the wait, the two tests that copy into or read the tiles fail ("bindsparse: not waited"). No test makes the fence fail: that answer is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the wait always ends: at most 5 seconds (<code>5'000'000'000</code> nanoseconds), and only when the bind was accepted</strong></td><td style="padding:4px 8px">the header: "Timeout when the fence is not signalled after 5 seconds". A wait of <code>UINT64_MAX</code> for a fence that is never signalled never ends: with the fence left out of <code>vkQueueBindSparse</code>, such a wait would not return (reasoning: not run here); with the 5 seconds, the two binding tests fail with a reason, "the binds were not done after 5 seconds" ("bindsparse: no fence given"; <a href="renders/73/keep/bindsparse_no_fence_given.txt"><code>renders/keep/bindsparse_no_fence_given.txt</code></a>). Every bind of the tests finished inside it on the course's GPU: none of them timed out. When the bind itself failed, mine does not wait.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the fence is destroyed before the function returns, on every path, and never while the bind may still use it: after a timeout, the queue is waited idle first (<code>vkQueueWaitIdle</code>)</strong></td><td style="padding:4px 8px">the header: "the queue is then waited for, so the fence is never destroyed in use". <code>vkQueueBindSparse</code> "is a queue submission command" (the specification's chapter "Sparse Resources"), so VUID-vkDestroyFence-fence-01120 applies: "All queue submission commands that refer to fence must have completed execution". Only the run with the fence left out reaches the timeout, and there the fence was never given to the bind, so the wait for the queue passes every test ("bindsparse: no queue wait after a timeout (passes)"): it, and the order of the wait and the destroy, are checked only by reading them.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the results are decided after the fence is gone, the bind's first: a failed bind is <code>VulkanCallFailed</code>, "vkQueueBindSparse", with its result; then <code>VK_TIMEOUT</code> is <code>ErrorCode::Timeout</code>, "the binds were not done after 5 seconds"; any other failed wait is <code>VulkanCallFailed</code>, "vkWaitForFences"</strong></td><td style="padding:4px 8px">the header: "Timeout when the fence is not signalled after 5 seconds ...; the Vulkan error otherwise". <code>Timeout</code>, not <code>VulkanCallFailed</code>: Lesson 15, Step 5, <code>VK_TIMEOUT</code> is the answer "not yet", not a failed call. The bind is checked first: when it failed, there was no wait. No test reads which code a timeout gives ("bindsparse: a timeout as a failed call (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Bound tiles hold what is copied into them, the cut edge tile too</span></li><li><span class="no-term">A shader finds the bound tiles resident, and the rest not, until they are unbound</span></li><li><span class="no-term">BindSparse with nothing to bind does nothing, and succeeds</span></li></ul><p>Two of the three tests need a GPU that can bind sparse 2D images, and the residency test the <code>shaderResourceResidency</code> feature too; the third needs only a GPU. On a machine without them they are skipped, and say why. With the fence left out of <code>vkQueueBindSparse</code>, the two binding tests fail after <code>BindSparse</code>'s 5 seconds, with "the binds were not done after 5 seconds" (<a href="renders/73/keep/bindsparse_no_fence_given.txt"><code>renders/keep/bindsparse_no_fence_given.txt</code></a>). What you see now is from the course's GPU, which has all of it.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>device.GraphicsQueue()</code> gives <code>Handle()</code> and <code>FamilyIndex()</code>; <code>device.PhysicalHandle()</code> is the physical device
+for the family query. The three bind infos are plain structures: <code>VkSparseImageMemoryBindInfo</code> and
+<code>VkSparseImageOpaqueMemoryBindInfo</code> are <code>{image, count, pointer}</code>, and <code>VkBindSparseInfo</code> has an <code>sType</code>. The fence is
+a raw <code>VkFence</code> here, made with <code>vkCreateFence</code> and destroyed with <code>vkDestroyFence</code>: keep the results of the bind and the
+wait in two variables, and decide what to return only after the fence is gone.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if tiles and mipTail are both empty: return success
+family = device.GraphicsQueue().FamilyIndex()
+families = vkGetPhysicalDeviceQueueFamilyProperties(physical device)
+if family is not listed, or lacks SPARSE_BINDING:
+    return Error(FeatureUnsupported,
+                 &quot;queue family N cannot bind sparse memory&quot;)
+imageBinds  = { image, tiles.size(), tiles.data() }
+opaqueBinds = { image, mipTail.size(), mipTail.data() }
+info = { sType,
+         imageBindCount = 0 if no tiles else 1, &amp;imageBinds,
+         imageOpaqueBindCount = 0 if no tail else 1, &amp;opaqueBinds }
+fence = vkCreateFence(unsignalled)
+    on failure: return Error(VulkanCallFailed, &quot;vkCreateFence&quot;, r)
+bound = vkQueueBindSparse(queue, 1, &amp;info, fence)
+waited = if bound is VK_SUCCESS:
+             vkWaitForFences(fence, wait all, 5&#x27;000&#x27;000&#x27;000 ns)
+         else VK_SUCCESS
+if waited is VK_TIMEOUT: vkQueueWaitIdle(queue)
+vkDestroyFence(fence)
+if bound failed: return Error(VulkanCallFailed, &quot;vkQueueBindSparse&quot;,
+                              bound)
+if waited is VK_TIMEOUT:
+    return Error(Timeout, &quot;the binds were not done after 5 seconds&quot;,
+                 waited)
+if waited failed: return Error(VulkanCallFailed, &quot;vkWaitForFences&quot;,
+                               waited)
+return success</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Sparse.cpp</code></p><pre><code>Result&lt;void&gt; BindSparse(const Device&amp; device, VkImage image, std::span&lt;const VkSparseImageMemoryBind&gt; tiles,
+                        std::span&lt;const VkSparseMemoryBind&gt; mipTail)
+{
+    if (tiles.empty() &amp;&amp; mipTail.empty()) return {};
+    const uint32_t family = device.GraphicsQueue().FamilyIndex();
+    uint32_t count = 0u;
+    vkGetPhysicalDeviceQueueFamilyProperties(device.PhysicalHandle(), &amp;count, nullptr);
+    std::vector&lt;VkQueueFamilyProperties&gt; families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device.PhysicalHandle(), &amp;count, families.data());
+    if (family &gt;= count || !(families[family].queueFlags &amp; VK_QUEUE_SPARSE_BINDING_BIT))
+        return Error(ErrorCode::FeatureUnsupported, "queue family " + std::to_string(family) + " cannot bind sparse memory");
+    const VkSparseImageMemoryBindInfo imageBinds{image, uint32_t(tiles.size()), tiles.data()};
+    const VkSparseImageOpaqueMemoryBindInfo opaqueBinds{image, uint32_t(mipTail.size()), mipTail.data()};
+    VkBindSparseInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_BIND_SPARSE_INFO;
+    info.imageBindCount = tiles.empty() ? 0u : 1u;
+    info.pImageBinds = &amp;imageBinds;
+    info.imageOpaqueBindCount = mipTail.empty() ? 0u : 1u;
+    info.pImageOpaqueBinds = &amp;opaqueBinds;
+    VkFenceCreateInfo fenceInfo{};
+    fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence = VK_NULL_HANDLE;
+    if (const VkResult r = vkCreateFence(device.Handle(), &amp;fenceInfo, nullptr, &amp;fence); r != VK_SUCCESS)
+        return Error(ErrorCode::VulkanCallFailed, "vkCreateFence", r);
+    const VkResult bound = vkQueueBindSparse(device.GraphicsQueue().Handle(), 1u, &amp;info, fence);
+    constexpr uint64_t fiveSeconds = 5'000'000'000ull;   // a bind takes far less; a fence never signalled would wait forever
+    const VkResult waited = bound == VK_SUCCESS ? vkWaitForFences(device.Handle(), 1u, &amp;fence, VK_TRUE, fiveSeconds) : VK_SUCCESS;
+    if (waited == VK_TIMEOUT) vkQueueWaitIdle(device.GraphicsQueue().Handle());   // the fence may still be in use
+    vkDestroyFence(device.Handle(), fence, nullptr);   // after the wait: the binds are done when this returns
+    if (bound != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkQueueBindSparse", bound);
+    if (waited == VK_TIMEOUT) return Error(ErrorCode::Timeout, "the binds were not done after 5 seconds", waited);
+    if (waited != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkWaitForFences", waited);
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>19 of 19 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 73 · Sparse resources
+
+  19 of 19 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Bound tiles hold what is copied into them, the cut edge tile too</span></li><li><span class="no-term">A shader finds the bound tiles resident, and the rest not, until they are unbound</span></li><li><span class="no-term">BindSparse with nothing to bind does nothing, and succeeds</span></li></ul></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · Run the tests</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-14" data-title="Step 14 · Run the tests">
+<h3><span class="num">Step 14</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 73)
+TestEngine.bat 73
+REM this lesson and every one before it
+TestEngine.bat 73 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Level 0 of 1000 x 600 is 8 x 5 tiles, each level from its own extent</td><td>Step 9</td><td>rounded up</td></tr>
+<tr><td>A level smaller than a tile is still one tile</td><td>Step 9</td><td>never 0</td></tr>
+<tr><td>A level in the mip tail, or past the last, has no tiles of its own</td><td>Step 9</td><td>the tail</td></tr>
+<tr><td>TileCount counts the tiles of every level outside the tail</td><td>Step 9</td><td>63</td></tr>
+<tr><td>A tile&#x27;s bind starts at its corner and covers a whole tile</td><td>Step 10</td><td>in texels</td></tr>
+<tr><td>The last tile of a level is cut where the level ends</td><td>Step 10</td><td>104 x 88</td></tr>
+<tr><td>Binding to no memory unbinds the tile</td><td>Step 10</td><td>unbind</td></tr>
+<tr><td>The mip tail is bound whole, at its own offset</td><td>Step 10</td><td>the tail's bind</td></tr>
+<tr><td>Correct bindings have no problem</td><td>Step 11</td><td>no false alarm</td></tr>
+<tr><td>A tile outside its level is reported</td><td>Step 11</td><td>outside</td></tr>
+<tr><td>A level in the mip tail, or past the last level, is reported</td><td>Step 11</td><td>the level</td></tr>
+<tr><td>A memoryOffset that is not a multiple of the page is reported</td><td>Step 11</td><td>01105</td></tr>
+<tr><td>A page that does not fit in the memory is reported</td><td>Step 11</td><td>the whole page</td></tr>
+<tr><td>Two tiles on one page are reported, unless aliasing is enabled</td><td>Step 11</td><td>aliasing</td></tr>
+<tr><td>A tile listed twice in one batch is reported</td><td>Step 11</td><td>once a batch</td></tr>
+<tr><td>QuerySparseLayout reports the device&#x27;s tiles and memory</td><td>Step 12</td><td>on the GPU</td></tr>
+<tr><td>Bound tiles hold what is copied into them, the cut edge tile too</td><td>Step 13</td><td>on the GPU</td></tr>
+<tr><td>A shader finds the bound tiles resident, and the rest not, until they are unbound</td><td>Step 13</td><td>residency</td></tr>
+<tr><td>BindSparse with nothing to bind does nothing, and succeeds</td><td>Step 13</td><td>no call</td></tr>
+</table>
+<p><strong>Done when</strong> all 19 pass, and <code>TestEngine.bat 73 upto</code> passes too. Four need a GPU: three of them a GPU that can bind
+sparse 2D images, and the residency test the <code>shaderResourceResidency</code> feature too; on a machine without them they are
+skipped, and say so. The course's GPU has no mip tail, so the tail is tested on a <span class="no-term">layout</span> written by hand (<code>Tailed</code> in
+the test file), not on a device: <code>IsInMipTail</code>, <code>TilesInLevel</code>, <code>TileCount</code>, <code>MakeMipTailBind</code> and
+<code>ValidateTileBindings</code> are checked against it. <code>QuerySparseLayout</code>'s handling of a tail is not tested at all: on this
+GPU the clamp to <code>mipLevels</code>, the 0 bytes when there is no tail and the tail's offset give the same numbers whether
+they are written or not. Nor were the GPU tests' skips for a tail at level 0 or 1 ever taken here: they were run only
+on a GPU without a tail.</p>
+<p>Of 51 small changes to the reference implementation's code for this lesson, 41 were caught by these tests
+(<a href="renders/73/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/73/mutations.out"><code>renders/mutations.out</code></a>, run with the validation layer 1.4.357 on lavapipe, under the tests'
+messenger, which stops a call the layer reports). Each line there counts 23 tests, not 19: the run also compiles the 4
+tests of <code>TestCraft.cpp</code>, and <a href="renders/73/keep/unchanged.txt"><code>renders/keep/unchanged.txt</code></a> is the run with nothing changed, "23 of 23 passing". The ten
+not caught change
+nothing the tests can see on the course's GPU, and each is a rule above marked "checked only by reading it":</p>
+<ul>
+<li><code>QuerySparseLayout</code>'s tail handling, three of them: the tail not clamped to <code>mipLevels</code>, its bytes kept when there is
+  no tail, its offset lost. This GPU has no tail.</li>
+<li><code>QuerySparseLayout</code> taking the first entry whatever its aspect: this GPU reports one entry, the colour's (Step 3:
+  "sparse requirements: 1").</li>
+<li><code>QuerySparseLayout</code> giving another error code when there is no colour entry: no device here lacks one.</li>
+<li><code>MakeTileBind</code> giving a tile past the edge an extent of 0: no test makes such a tile's bind.</li>
+<li><code>BindSparse</code> with nothing to bind calling <code>vkQueueBindSparse</code> with no binds, which succeeds; it costs a fence and a
+  wait.</li>
+<li><code>BindSparse</code> not asking whether the queue's family can bind sparse memory: the GPU tests skip a GPU that cannot,
+  before they call it.</li>
+<li><code>BindSparse</code> after a timeout: the queue not waited idle, and the timeout returned as a failed call. Only the run with
+  the fence left out reaches a timeout, and no test reads its code.</li>
+</ul>
+<p>Two of the caught ones fail with a reason of their own, and the run goes on to its summary: <code>memoryTypeBits</code> left 0
+fails the GPU tests at the check that a memory type was found ("QuerySparseLayout's memoryTypeBits allows no memory
+type", <a href="renders/73/keep/query_no_memory_types.txt"><code>renders/keep/query_no_memory_types.txt</code></a>), and the fence left out of <code>vkQueueBindSparse</code> fails them after
+<code>BindSparse</code>'s 5 seconds ("the binds were not done after 5 seconds", <a href="renders/73/keep/bindsparse_no_fence_given.txt"><code>renders/keep/bindsparse_no_fence_given.txt</code></a>).</p>
+<div class="box"><span class="box-title">At work</span><p>Sparse images are how virtual texturing is done: one very large texture for a whole terrain or world, a feedback
+pass that records which tiles and levels the frame sampled, and a streamer that binds those tiles and unbinds the
+ones not seen for a while. The checks here are the ones such a streamer runs on every batch of binds, because a bind
+the layer lets through shows up only as the wrong texels, far from the code that made it.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="74-the-streaming-allocator.html">Lesson 74</a> is the streaming allocator.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="72-testing-stress-and-hazards.html"><span class="arrow">←</span> 72. Testing: stress and hazards</a>
+<a href="../reviews/chapter-3-3.html" class="next">Part 3 · Chapter 3 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

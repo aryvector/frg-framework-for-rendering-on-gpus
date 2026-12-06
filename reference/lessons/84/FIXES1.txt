@@ -1,0 +1,74 @@
+FIXES1 of Lesson 84 "Conditional rendering" (answers REVIEW1.txt, 8 November 2026)
+
+All 10 findings fixed; none rejected. Finding 3's premise is corrected by a measurement (see 3).
+
+1. G TRANSFER_DST for the copy. FIXED with a check, measured and tested.
+   measure84.cpp case 13 (Step 4's case 8 with the predicate made with CONDITIONAL_RENDERING usage alone): the layer
+   reported VUID-vkCmdCopyQueryPoolResults-dstBuffer-00825 (make.out 42-44). ValidatePredicate gains
+   bool writtenByCopy = false (header, answer, refimpl identical): with it, a usage without TRANSFER_DST is a problem
+   ending "(VUID-vkCmdCopyQueryPoolResults-dstBuffer-00825)". The default keeps every existing caller (fixit 84a,
+   tools/catalogue/part4.cpp) as it was. New test "A predicate a copy writes needs TRANSFER_DST usage too". Header:
+   ValidatePredicate and RecordPredicateFromOcclusion @brief say it; lesson.md Step 4 bullet, Step 8 signature, "What
+   you write" 4 and @why, Step 10 @why. Mutations "predicate: copy usage not checked" / "always checked": CAUGHT.
+
+2. G the conditionalRendering feature. FIXED, measured.
+   measure84.cpp case 14 (a device made with the extension and without the feature): the layer reported
+   VUID-VkMemoryBarrier2-dstStageMask-03931 (make.out 45-47). Header: Load's @return and RecordPredicateFromOcclusion's
+   @brief say it. lesson.md Step 4 bullet, Step 5 "Ask first", Step 10 @why, and the five lines of MakeConditionalKit
+   (Test84Conditional.cpp, compiled and run by the lesson's GPU tests) shown in Step 10 with why the structure is
+   static. MakeConditionalKit added to tools/api_names_allow.txt.
+
+3. G WAIT on a query never begun. FIXED, and measured: the premise ("the GPU waits forever") is not what happened.
+   measure84.cpp case 15 (the box drawn with no query around it, its query reset and never begun, copied with WAIT):
+   the layer reported VUID-vkCmdCopyQueryPoolResults-None-08752, "All queries used by the command must have been made
+   available by prior executed commands"; the course's GPU did not wait: the copy wrote nothing (the predicate still
+   0xEEEEEEEE, its filler) and the object was drawn (make.out 48-50). So it is a broken rule, which the specification
+   forbids rather than say what such a wait does. Header (RecordPredicateFromOcclusion: the query begun and ended
+   before the copy, 08752), lesson.md Step 4 bullet (with WAIT's definition quoted, queries.adoc 1278-1279) and the
+   Step 10 @why ("the caller copies only queries it drew").
+
+4. S Step 3 hedged a rule of the specification. FIXED: after the measurement, the page quotes drawing.adoc 1636-1641
+   ("These rendering commands are limited to drawing commands, dispatching commands, and clearing attachments with
+   vkCmdClearAttachments within a conditional rendering block", "Other rendering commands remain unaffected") and says
+   the clear measured was a vkCmdClearAttachments (measure84.cpp 658).
+
+5. G changing the predicate while a condition is active. FIXED: Step 1 and the header's @details: read on the GPU when
+   the condition and its commands run, not when recorded; write it before the begin and leave it alone until the end,
+   with the specification's two sentences quoted (drawing.adoc 1700-1704).
+
+6. S "A copy or a fill runs either way (Lesson 84, Step 3)". FIXED: "A fill (Lesson 84, Step 3), and any other
+   transfer, runs either way", with the specification's list quoted.
+
+7. G two mistakes this GPU cannot show. FIXED: both are now mutations in renders/mutations.py ("support: features asked
+   without the extension", "load: only begin checked"), both MISSED, and the page's mutation paragraph names them.
+
+8. S Step 9 @why. FIXED: "a begin without its end is an error when the command buffer ends: "Conditional rendering must
+   not be active" (VUID-vkEndCommandBuffer-None-01978)" (text from validusage.json).
+
+9. S null pointers in Begin and End. FIXED: Begin and End test the loaded pointer; null: FRG_ASSERT, then return
+   without calling it (answer and refimpl identical; frg/Log.hpp included; Step 7's include list and Step 9's "What you
+   write" updated; header @brief of each). No test calls Begin on an unloaded object: with a learner's guard missing,
+   such a test would call through null and crash every test after it. The page says so in a @why row, and the two
+   mutations ("begin: no null guard", "end: no null guard") are MISSED and named.
+
+10. S fixit titles. FIXED: 84a's main.cpp line 1 is "Hidden objects are drawn." (83a's in Lesson 83); verify_fixits 84a
+    re-run (see below).
+
+What was run
+- make.sh x3: make.out 5a565cdcd40cbadf04a039872297d449 and words.out 20a735fd0c8c782dfc30e693048d5f9a, identical each
+  time; every make.out line <= 86 columns (case 15 first printed the filler as a 10-digit count, 88 columns; it now
+  says "not written, still 0xEEEEEEEE"). Lines 1-40 are as before; new lines 41-50, shown with @terminal 42-50.
+- mutations.py, all: 21 mutations, 15 CAUGHT, 6 MISSED (renders/mutations.out). New: "predicate: copy usage not
+  checked" and "... always checked" CAUGHT; the reviewer's two, and the two null guards, MISSED, as expected.
+  "copy: no wait", CAUGHT in the run of 7 November, was MISSED in this run and in three runs of it alone (ONLY=...): on
+  this GPU the query was ready when the copy ran. The page lists all six missed and says this of WAIT. Two search
+  strings ("predicate: offset not checked", "copy: no barrier") had come to match Lesson 87's code too (refimpl.cpp
+  9451, and the same barrier tail); made longer so each matches once. Unchanged: 12 of 12.
+- tools/sync_test_titles.py, tools/make_headers_md.py; simulate.py every + run 84: step 0: 0 of 8, 7: 2, 8: 5, 9: 7,
+  10: 8 of 8; final 8 of 8; upto exit 0. @terminal sim/step-0.txt 3-18 -> 3-22.
+- verify_fixits.sh 84a: ok. tools/make_catalogues.py --check: 0 faults.
+- build.sh 84: signatures all found (Step 8's signature has the new parameter), 0 navigation faults, 0 diagram faults,
+  0 prose faults, mentions flagged 0 (after adding MakeConditionalKit to the allow list). Term links read: all in the
+  term's sense. At 390 px the page first scrolled sideways (557 px): the quoted VK_PIPELINE_STAGE_2_..._BIT_EXT and
+  VK_BUFFER_USAGE_TRANSFER_DST_BIT could not break; set as code, which breaks at underscores: 390.
+- The answer's code is identical to its refimpl section (compared line by line, step markers removed).

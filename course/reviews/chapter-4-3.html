@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 4 · Chapter 3 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 4 · Chapter 3 review</span></div>
+<div class="eyebrow">Part 4 · Chapter 3 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 3 review — Deferred materials</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The five fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/94-render-target-management.html#fixit-93a">94. Engine: Render target management</a>.</p>
+<div id="fixit-93a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 93a: The draws start where they end</strong><span class="fixit-who">a colleague's batcher</span></div>
+<p>A colleague's <code>Batcher.hpp</code> makes one instanced draw per mesh "as the engine's <code>GenerateInstancedDraws</code> does, in three
+phases, with no copy of the starts: each mesh's start moves along its range as objects are placed, and the commands are
+written once, at the end". <code>main.cpp</code> batches Lesson 93's scene with it, checks the draws with your Lesson 93
+<code>ValidateGeneratedDraws</code>, and compares them with your <code>GenerateInstancedDraws</code>. It passes when neither reports anything.
+It builds on your Lesson 93, so FixIt runs it only once <code>TestEngine 93</code> has passed. Fix <code>Batcher.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 93a · The draws start where they end
+
+[1/3] building
+[2/3] running
+
+command 0: instanceCount 10, firstInstance 10
+command 1: instanceCount 11, firstInstance 21
+command 2: instanceCount 11, firstInstance 32
+ValidateGeneratedDraws: instance 10: object 10 is mesh 1's, in command 0's range
+ValidateGeneratedDraws: instance 11: object 13 is mesh 1's, in command 0's range
+ValidateGeneratedDraws: instance 12: object 19 is mesh 1's, in command 0's range
+ValidateGeneratedDraws: instance 13: object 22 is mesh 1's, in command 0's range
+... 17 more ...
+ValidateGeneratedDraws: command 2: instances 32 to 42, past the list's 32
+ValidateGeneratedDraws: instances 0 to 9: in no command's range
+ValidateGeneratedDraws: instance 20: in no command's range
+CompareGeneratedDraws: command 0: firstInstance 10, the reference 0
+CompareGeneratedDraws: command 1: firstInstance 21, the reference 10
+CompareGeneratedDraws: command 2: firstInstance 32, the reference 21
+FAIL: 24 problems, 3 differences
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every <code>instanceCount</code> right, every <code>firstInstance</code> one count late: 10, 21 and 32. The check's first four lines are
+quads in the triangles' range; its last three are the diamonds' range past the list and two runs of slots in no
+command's range. 24 problems in all.</p><p>Run it from the course folder: <code>FixIt.bat 93a</code> on Windows, <code>./FixIt.sh 93a</code> on Linux. The code is in <code>fixit/93a-the-draws-start-where-they-end</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 93, Step 8: what is <code>start[m]</code> when the placing loop has finished with mesh m's objects?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Placing moves each mesh's start to the next free slot of its range, so after the last object it is the range's end,
+which is the next mesh's start. The commands written after it take those ends as their <code>firstInstance</code>: Step 3's
+inclusive sum, by another road. The reference keeps the starts and moves a copy, the cursor.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    FRG::GpuDriven::GeneratedDraws draws;
+    for (size_t m = 0; m &lt; meshes.size(); ++m)   // the commands while start[m] is still each range's start
+        draws.commands.push_back({meshes[m].vertexCount, count[m], meshes[m].firstVertex, start[m]});
+    draws.instances.assign(total, 0u);
+    for (const uint32_t object : visible) draws.instances[start[meshOf[object]]++] = object;   // the next slot of its range
+</code></pre>
+<p>The commands are written before the placing moves the starts. Keeping <code>start</code> and placing with a copy of it, as the
+reference does, works as well, and leaves the starts there for whatever reads them next.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/95-the-visibility-buffer.html#fixit-94a">95. The visibility buffer</a>.</p>
+<div id="fixit-94a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 94a: Two targets, one pass, one memory</strong><span class="fixit-who">a colleague's memory packer</span></div>
+<p>A colleague's <code>Packer.hpp</code> plans memory for render targets "as the engine's <code>PlanAliases</code> does, without the sort, since
+our frames list their targets in pass order anyway, and with a slot free again as soon as its last pass comes". It saves
+more memory than the engine's plan. <code>main.cpp</code> packs Lesson 94's deferred frame with it and checks the plan with your
+Lesson 94 <code>ValidateAliases</code>. It passes when nothing is reported. It builds on your Lesson 94, so FixIt runs it only once
+<code>TestEngine 94</code> has passed. Fix <code>Packer.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 94a · Two targets, one pass, one memory
+
+[1/3] building
+[2/3] running
+
+the plan: 58060800 bytes in 4 slots; targets in slots 0 1 2 0 0 3
+ValidateAliases: targets 0 and 3 share slot 0 and are both live in pass 1
+ValidateAliases: targets 3 and 4 share slot 0 and are both live in pass 2
+FAIL: 2 problems
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>A plan of 58060800 bytes in four slots, smaller than the engine's, and two pairs of targets that share a slot while both
+are live: the occlusion with the albedo in pass 1, and with the lighting in pass 2.</p><p>Run it from the course folder: <code>FixIt.bat 94a</code> on Windows, <code>./FixIt.sh 94a</code> on Linux. The code is in <code>fixit/94a-two-targets-one-pass-one-memory</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 94, Step 9: a target whose last pass is another's first. What does each of them do in that pass?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>In its last pass a target is still read, or still written; in its first pass the other is written. Both are live in
+that pass, and in one memory the write lands on what is being read. A slot is free only when its last occupant's last
+pass comes before the new target's first.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>                if (!own[s] &amp;&amp; busyUntil[s] &lt; t.firstPass) slot = s;   // free after its last pass: in it, both are live
+</code></pre>
+<p>Strictly before. The memory the colleague saved was memory two targets were using at once.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/96-deferred-texturing.html#fixit-95a">96. Deferred texturing</a>.</p>
+<div id="fixit-95a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 95a: The rebuilt point is not under the pixel</strong><span class="fixit-who">a colleague's rebuild, on the CPU</span></div>
+<p>A colleague's <code>Rebuild.hpp</code> is a CPU copy of a visibility buffer's rebuild, "to test the shader's maths on the CPU":
+from a pixel and the triangle that covers it, the point of the triangle the pixel shows. <code>main.cpp</code> takes Lesson 95's
+floor triangle 6, every pixel of a 160 by 120 picture inside it, and rebuilds each pixel's point. A point a pixel shows
+lies on the floor and projects back onto that pixel. It passes when every one does. It needs no engine. Fix
+<code>Rebuild.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 95a · The rebuilt point is not under the pixel
+
+[1/3] building
+[2/3] running
+
+pixel (57, 70): rebuilt point (-0.281, 0.000, 1.000), which projects to (57.50, 96.00)
+pixel (58, 70): rebuilt point (-0.269, 0.000, 1.000), which projects to (58.50, 96.00)
+pixel (54, 71): rebuilt point (-0.319, 0.000, 1.000), which projects to (54.50, 96.00)
+pixel (55, 71): rebuilt point (-0.306, 0.000, 1.000), which projects to (55.50, 96.00)
+54 pixels of triangle 6, 54 of them rebuilt wrong
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every one of the triangle's 54 pixels wrong: each rebuilt point at z 1, the floor's near edge, far in front of the
+triangle, and projected back to row 96.</p><p>Run it from the course folder: <code>FixIt.bat 95a</code> on Windows, <code>./FixIt.sh 95a</code> on Linux. The code is in <code>fixit/95a-the-rebuilt-point-is-not-under-the-pixel</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 95, Step 2: after each weight is divided by its vertex's w, what do the three add up to?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The three weights on the screen add up to 1. Divided by each vertex's w, they add up to 1 over the w of the point the
+pixel shows, not to 1: they say how the vertices mix, but not at the right scale. Used as they are, they give the point
+divided by its own w, which is its z here: every one of them at z 1. Made to add up to 1 again, they give the point.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    for (int k = 0; k &lt; 3; ++k) w[k] /= c[k].w;  // corrected for perspective
+    const float sum = w[0] + w[1] + w[2];       // and made to add up to 1 again
+    for (float&amp; x : w) x /= sum;
+</code></pre>
+<p>Both halves of the correction: the divide by w and the renormalising, as Lesson 95's rebuild does them.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/97-bandwidth-compared-with-a-g-buffer.html#fixit-96a">97. Bandwidth compared with a G-buffer</a>.</p>
+<div id="fixit-96a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 96a: The far floor is too sharp</strong><span class="fixit-who">a colleague's mip level, on the CPU</span></div>
+<p>A colleague's <code>Level.hpp</code> works out on the CPU the mip level the sampler will take, "to choose which levels to stream
+in": from the two rates of change of a texture coordinate, a pixel right and a pixel down, and the texture's size.
+<code>main.cpp</code> asks it for five pixels of a floor seen from above, Lesson 96's checker of 64 by 64 texels and 7 levels,
+against the level the sampler takes. It passes when all five agree. It needs no engine. Fix <code>Level.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 96a · The far floor is too sharp
+
+[1/3] building
+[2/3] running
+
+near, in the middle    level 0.00, the sampler's 1.00   &lt;- wrong
+halfway back           level 1.00, the sampler's 3.00   &lt;- wrong
+far back               level 2.00, the sampler's 5.00   &lt;- wrong
+at the horizon         level 3.00, the sampler's 6.00   &lt;- wrong
+near, both one texel   level 0.00, the sampler's 0.00
+FAIL: 4 of 5 levels wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Four of the five levels too fine, by more the further back the pixel is, up to 3: 0 for 1 near the camera, 1 for 3
+halfway back, 2 for 5 far back, 3 for 6 at the horizon. Only the pixel whose two rates are equal agrees.</p><p>Run it from the course folder: <code>FixIt.bat 96a</code> on Windows, <code>./FixIt.sh 96a</code> on Linux. The code is in <code>fixit/96a-the-far-floor-is-too-sharp</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 96, Step 2: which of the two rates did the level follow, and which one could be left out with nothing changed?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The sampler takes its level from the larger rate: a pixel must average every texel it spans, in the direction it spans
+the most. On a floor seen from above that is the vertical rate. The finer of the two is a level too sharp for the
+pixel, by the ratio of the rates: at the horizon, 64 times.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    const float texels = std::max(alongX, alongY);                          // the larger of the two, as the sampler takes
+</code></pre>
+<p>The larger rate, as the sampler takes it: then a level the colleague's streamer leaves out is one no pixel asks for.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/98-multi-pass-orchestration.html#fixit-97a">98. Engine: Multi-pass orchestration</a>.</p>
+<div id="fixit-97a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 97a: The normals come back black</strong><span class="fixit-who">a colleague's normal packing</span></div>
+<p>A colleague's <code>Normals.hpp</code> halves a G-buffer's normal: "an RGBA8 UNORM target in place of RGBA16F, 4 bytes a pixel in
+place of 8". <code>Pack</code> is what the first pass writes, <code>Unpack</code> what the lighting pass makes of what the target holds.
+<code>main.cpp</code> takes Lesson 97's four layers' normals, writes each into what an RGBA8 UNORM target keeps of a value, held to 0
+to 1 and rounded to 1/255, and reads it back. It passes when every normal comes back within 1 degree. It needs no
+engine. Fix <code>Normals.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 97a · The normals come back black
+
+[1/3] building
+[2/3] running
+
+grey  ( 0.000,  0.000, -1.000) came back ( 0.000,  0.000,  0.000), length 0.000   &lt;- wrong
+red   ( 0.500,  0.000, -0.866) came back ( 0.502,  0.000,  0.000), length 0.502   &lt;- wrong
+green (-0.500,  0.300, -0.812) came back ( 0.000,  0.302,  0.000), length 0.302   &lt;- wrong
+blue  ( 0.000, -0.600, -0.800) came back ( 0.000,  0.000,  0.000), length 0.000   &lt;- wrong
+FAIL: 4 of 4 normals wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every normal wrong: each component below 0 came back 0. The grey and blue layers' normals came back of length 0, the
+red and green ones short and pointing elsewhere.</p><p>Run it from the course folder: <code>FixIt.bat 97a</code> on Windows, <code>./FixIt.sh 97a</code> on Linux. The code is in <code>fixit/97a-the-normals-come-back-black</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 97, Step 2: what did the course's GPU make of the normal written into RGBA8 UNORM, and why were most layers black?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A UNORM target holds 0 to 1, and these normals point towards the camera, -1 in z. A value below 0 is held at 0. Move the
+normal's -1 to 1 into 0 to 1 before writing, times 0.5 plus 0.5, and back after reading, times 2 less 1: 8 bits then keep
+each component in steps of 2/255, each within 1/255 of the value written.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline Vec3 Pack(Vec3 n) { return {n[0] * 0.5f + 0.5f, n[1] * 0.5f + 0.5f, n[2] * 0.5f + 0.5f}; }
+inline Vec3 Unpack(Vec3 t) { return {t[0] * 2.0f - 1.0f, t[1] * 2.0f - 1.0f, t[2] * 2.0f - 1.0f}; }
+</code></pre>
+<p>Each normal now comes back within a degree, at half the bytes of RGBA16F. A signed format, RGBA8 SNORM, would hold -1 to 1
+itself, on a GPU that can render to it: Vulkan does not require every GPU to (its table of formats every GPU must support
+gives RGBA8 SNORM no colour attachment).</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/44-transparency-and-sort-order.html#fixit-43a">44. Transparency and sort order</a>.</p>
+<div id="fixit-43a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 43a: Reverse-Z in one line</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>depth.frag</code> draws Lesson 43's picture, and reverses depth for the right half in one line: "standard
+depth, then 1 - z: near at 1, far at 0". The numbers are right, 1 at the near plane and 0 at the far one, yet the
+right half looks exactly like the left. The checks draw Lesson 43's picture and expect, at three pixels, what the
+lesson's shader gives. Fix <code>depth.frag</code>.</p><pre><code>Fixit 43a · Reverse-Z in one line
+
+[1/2] checking depth.frag with shadertool
+
+
+Lesson 43 · Reverse-Z in one line
+
+<span class="failed">  FAILED   Reversed, a separation of 1e-6 is told apart</span>
+           pixel (456, 180) is rgb(0, 0, 0), expected rgb(255, 255, 255)
+           within 8
+
+           Why this matters
+             Reversed depth puts the far plane at 0, where floats are close
+             together, and tells these two surfaces apart, by at least 10 float
+             steps. 1 - z, taken after standard depth was rounded near 1,
+             cannot.
+
+           Hint
+             Lesson 43, Step 5: where must the small numbers come from?
+
+
+  3 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/43a-reverse-z-in-one-line/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: the right half is black where the lesson's is white, at a separation of about 1e-6 at 136 units.
+The other three pass.</p><p>Run it from the course folder: <code>FixIt.bat 43a</code> on Windows, <code>./FixIt.sh 43a</code> on Linux. The code is in <code>fixit/43a-reverse-z-in-one-line</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 43, Step 5: is 1 - z computed from a depth that has already been rounded?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>z is standard depth, rounded to a float32 near 1, where neighbouring floats are about 6e-8 apart. Two surfaces whose
+standard depths rounded to the same float give the same 1 - z: the subtraction is exact, and the difference was lost
+before it. Reversed depth helps only when the projection itself produces the small numbers, <code>a + b / d</code> with <code>a</code> and
+<code>b</code> chosen for 1 at the near plane and 0 at the far one.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    float a = reversed ? -kNear / (kFar - kNear) : kFar / (kFar - kNear);              // reversed: 1 at the near plane,
+    float b = reversed ? kFar * kNear / (kFar - kNear) : -kFar * kNear / (kFar - kNear);   // 0 at the far one
+    precise float z1 = a + b / d;
+    precise float z2 = a + b / d2;
+</code></pre>
+<p>and the <code>if (reversed)</code> block removed. Lesson 43, Step 5 drew the colleague's version: the right half is the left
+half again.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/98-multi-pass-orchestration.html"><span class="arrow">←</span> 98. Engine: Multi-pass orchestration</a>
+<a href="../math-weekends/M15-spatial-hierarchies.html" class="next">M15. Spatial hierarchies <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

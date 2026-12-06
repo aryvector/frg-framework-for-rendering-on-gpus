@@ -1,0 +1,67 @@
+//@@ step 10
+#version 450
+#extension GL_KHR_shader_subgroup_ballot : require
+// The mosaic: one workgroup a tile of 16 x 16 pixels, one invocation a block of 2 x 2, whose middle is its sample point.
+// A ballot counts the invocations of each subgroup whose point is in each circle; shared memory adds up the subgroups.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D mosaic;
+
+struct Circle
+{
+    vec2  centre;   // pixels
+    float radius;   // pixels
+};
+layout(push_constant) uniform Push
+{
+    Circle circle[3];
+} push;
+//@@ step 11
+
+shared uvec3 subgroupHits[64];   // one entry a subgroup: a tile of 64 has at most 64 subgroups
+//@@ step 10
+
+const vec3 kGrout = vec3(0.16, 0.16, 0.19);
+
+void main()
+{
+    const ivec2 size = imageSize(mosaic);
+    const ivec2 block = ivec2(gl_GlobalInvocationID.xy) * 2;          // the block's top-left pixel
+    const vec2 point = vec2(block) + 1.0;                               // the middle of the block
+    const bool inside = block.x < size.x && block.y < size.y;
+
+    bvec3 hit;
+    for (int k = 0; k < 3; ++k)
+    {
+        const vec2 d = point - push.circle[k].centre;
+        hit[k] = inside && dot(d, d) <= push.circle[k].radius * push.circle[k].radius;
+    }
+
+    // Every invocation of the subgroup takes the three ballots: one mask each, the same in all of them.
+    const uvec3 count = uvec3(subgroupBallotBitCount(subgroupBallot(hit.x)),
+                              subgroupBallotBitCount(subgroupBallot(hit.y)),
+                              subgroupBallotBitCount(subgroupBallot(hit.z)));
+//@@ step 10 until 11
+    const uvec3 tile = count;                                           // the subgroup's count, until Step 11
+//@@ step 11
+    if (subgroupElect())
+        subgroupHits[gl_SubgroupID] = count;
+    barrier();                                                          // every subgroup's count written, then read
+
+    uvec3 tile = uvec3(0u);
+    for (uint s = 0u; s < gl_NumSubgroups; ++s)
+        tile += subgroupHits[s];
+//@@ step 10
+
+    if (!inside)
+        return;                                                         // after the barrier: every invocation reached it
+    const vec3 colour = vec3(tile) / 64.0;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x)
+        {
+            const ivec2 p = block + ivec2(x, y);
+            const bool grout = p.x % 16 == 0 || p.y % 16 == 0;          // the tile's first row and column
+            imageStore(mosaic, p, vec4(grout ? kGrout : colour, 1.0));
+        }
+}
+//@@ end

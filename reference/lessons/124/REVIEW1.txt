@@ -1,0 +1,105 @@
+REVIEW1 of Lesson 124 "Hit records for a scene" (independent reviewer, 7 November 2026)
+
+SUMMARY: The plan, the record, the hit list and every number on the page agree with make.out, sim/, the tests and the
+answer (identical in code to refimpl.cpp's Lesson 124 section), and the warm-up 123a and the own fixit 124a are right.
+One rule is wrong. Only the 4 low bits of sbtRecordStride are used, so 16 ray types means a stride of 16, read as 0.
+Every geometry then runs geometry 0's records. Measured here: with sbtRecordStride 16, every shaft ran the head's
+record, and the layer said nothing. Yet the header's kMaxRayTypes is 16, the page says "Sixteen ray types are the most
+a plan can have", and a test asserts that 16 ray types with two geometries validate clean. The GPU test's hints name
+three outcomes that do not happen (13, "11 or 22", 99). The warm-up question is worded the wrong way round. The
+"64-bit ends" of Step 9 are checked by no test. 4 E, 2 G, 2 S.
+
+What I ran
+- Read lesson.md, the built page (text), HitRecordPlan.hpp, Test124HitRecords.cpp (472 lines), Test124Spirv.hpp's
+  GLSL, answer/src/HitRecordPlan.cpp, refimpl.cpp's Lesson 124 section, measure124.cpp (Table, cases, lines 547-842),
+  make.out (36 lines), mutations.py, mutations.out (30 lines: 1 unchanged + 29, no MISSED), sim/step-0 and final.
+- The GLSL extension's own text, downloaded from raw.githubusercontent.com (KhronosGroup/GLSL, main,
+  extensions/ext/GLSL_EXT_ray_tracing.txt), lines 941-945: "The <sbtRecordOffset> and <sbtRecordStride> parameters
+  ... Only the 4 least-significant bits are used; other bits are ignored." The page's quote is exact, and it covers
+  the stride as well as the offset. The SPIR-V registry's SPV_KHR_ray_tracing (OpTraceRayKHR) says the same: "Only the
+  4 least-significant bits of SBT Offset and SBT Stride are used by this instruction - other bits are ignored." That
+  was read through a fetch, not installed here.
+- accelstructures.adoc:524-527 (1.3.275): the geometry index sentence is quoted exactly (lower-cased "the").
+- A copy of measure124.cpp with one more case, Table st16 = camera; st16.sbtStride = 16u (scratch
+  /tmp/work-0/rev124/m.cpp), run with the lesson's shaders:
+      8. sbtRecordStride 16
+          offsets 0, 0, 0; 4 hit records; the trace's sbtRecordOffset 0, sbtRecordStride 16
+          red 276, blue 0, green 0, yellow 0; every other pixel 3820
+          head and shaft of each arrow: red red, red red, red red
+          layer: nothing
+- A small program on the answer's code (/tmp/work-0/rev124/vp): ValidateHitPlan(PlanHitRecords({2 geometries},
+  16)) prints nothing; HardwareHitRecordIndex(0, 1, 16, 0) is 0, the same record as geometry 0. ValidateHitPlan of
+  offsets {0, 2, 4} over three two-geometry instances with two ray types prints "instances 0 and 1: their records
+  overlap" and "instances 1 and 2: their records overlap".
+- Mutations of refimpl.cpp at -O0 with TestMain, TestCraft and Test124 (scratch /tmp/work-0/rev123/mut):
+  * ValidateHitPlan's end in 32 bits (uint32_t(begin + geometryCount * rayTypes)): 20 of 20 passing.
+  * 'record: stride 1': the GPU test printed 13 for geometry 0 and 40 for geometry 1.
+  * 'record: ray type ignored': 20, 40, 20, 40 and 60.
+  * PlanHitRecords giving a sharer its own block: the second copy gave 56 and 0.
+- Rendered route, block, flat and short with playwright; looked at 124-right, -flat and -short.png.
+- verify_fixits.sh 123a (warm-up) and 124a (own): both ok, files byte-identical before and after.
+
+Findings
+
+1. E  HitRecordPlan.hpp:26-29 (kMaxRayTypes = 16, "with more than 16 ray types, ray type 16 is ray type 0"), :70-72
+   (the sentence for "17 ray types"), lesson.md:84-86 (Step 4: "A seventeenth ray type would run the first one's hit
+   groups ... Sixteen ray types are the most a plan can have"), :108 (Step 6, "more than 16"), :158, :167 (Step 9),
+   :213 (test title), Test124HitRecords.cpp:121-134 ("No ray types, or more than sixteen, is reported": "Sixteen ray
+   types are allowed", and CHECK(ValidateHitPlan(PlanHitRecords(Scene({2}), 16u), ...).empty())).
+   A plan of 16 ray types makes every trace pass sbtRecordStride 16. Its low 4 bits are 0, so geometry g's records
+   are read as geometry 0's. Measured above: with sbtRecordStride 16, every shaft ran the head's hit group, and the
+   layer said nothing. The test asserts exactly that broken plan (two geometries, 16 ray types) as clean. Fix:
+   kMaxRayTypes = 15, the most whose stride still fits in 4 bits. The sentence for more must stay true for any count:
+   "16 ray types: only 4 bits of sbtRecordOffset and sbtRecordStride are used, so the stride 16 would be read as 0"
+   (N & 15 in general). Change the test (15 clean; 16 reported with two geometries), the test title, the header, the
+   answer and refimpl, the 'validate: sixteen refused' mutation, and the page's Steps 1, 4, 6 and 9. Add the stride-16
+   case to measure124.cpp (rerun make.sh three times), so Step 4 shows the measurement it rests on. Add
+   CHECK(HardwareHitRecordIndex(0u, 1u, 16u, 0u) == 0u) to the hardware test.
+
+2. E  Test124HitRecords.cpp:302-304, the GPU test's hints:
+   - "13 where 12 belongs: the trace's stride does not match the plan's rayTypes". The trace's stride is fixed at 2 in
+     the given trace.rgen; the learner cannot change it. 13 came from RecordFor using a stride of 1 (mutation run
+     above), so the hint points away from the mistake.
+   - "11 or 22: the ray type is not the sbtRecordOffset". RecordFor ignoring the ray type gave 20, 40 and 60: the
+     second ray read a record never written, group 0, the ray generation group, and no hit group ran for it.
+   - "99 at a triangle: no hit group ran". A ray that runs no hit group leaves the payload's 0 (trace.rgen sets
+     which = 0u; the sharer mutation printed 0). 99 means both rays missed, 9 from the miss shader each.
+   Fix: give each hint the value it really gives and the function that causes it. 13 or 40 at the copies: RecordFor's
+   stride is not the plan's rayTypes. A 0 in the second digit: RecordFor leaves out the ray type, so ray type 1's
+   records are never written. A 0 at a triangle: a record with no hit group's handle. 99 at a triangle: the instance
+   is not there.
+
+3. E  lesson.md:9-10 (warm-up): "say what the base alignment is a multiple of". It is the other way round: each
+   region's address must be a multiple of the base alignment (VUIDs 03682 to 03693; 123a's own hint 2: "The base
+   alignment is what each region's start is a multiple of"). Fix: "say what must be a multiple of the base
+   alignment, and what the stride is the distance between".
+
+4. E  lesson.md:96-100 (Step 5): "Its block, records 2 to 5, overlaps the first arrow's, 0 to 3: that is what the
+   plan's check says." The check says two things for that plan: instances 0 and 1, and also instances 1 and 2, since
+   the third arrow's block, 4 to 7, overlaps the second's (run above). The figure (diagrams.py, short) says only
+   "they overlap". Fix: "... overlaps the first arrow's, 0 to 3, and the third's, 4 to 7, overlaps it: the plan's
+   check says both."
+
+5. G  Step 9's "64-bit ends | geometryCount × rayTypes alone can pass what 32 bits hold" (lesson.md:170) is checked by
+   no test. ValidateHitPlan with its end worked out in 32 bits passed 20 of 20 (above). Fix: a case in "A block that
+   runs past the table is reported" whose geometryCount × rayTypes passes 2^32 (for example 0x80000000 geometries and
+   2 ray types, at offset 0 with recordCount 4), expecting the "run past the table" sentence. Add the mutation
+   'validate: end in 32 bits' to mutations.py and mutations.out, and recount the page's sentence.
+
+6. G  Test124HitRecords.cpp:381, 444, 448-451 (test safety). The trace runs after ValidateHitPlan and ValidateSbt
+   problems that are only FAIL_CHECKs, and with StridedRegion's results unchecked. Lesson 123's same test crashes the
+   process (SIGSEGV in lavapipe) when the regions are not at the table's address or the hit region is empty (see
+   Lesson 123's REVIEW1, findings 3 and 4). The same learner code runs here. Fix: REQUIRE no problems from either
+   check, and REQUIRE each region to be the plan's at the table's address, before the trace.
+
+7. S  ValidateHitPlan never reports two instances that share a key but have different offsets in a hand-made plan.
+   They are skipped for overlaps ("shared on purpose"), yet they do not share. HitGroupsFor writes only the first one's
+   block, so the second reads records never written. The header does not promise this check, so this is not a
+   contract break. Suggest "instance 2 shares key 7 at offset 4, not the key's 0". If not, the header could say that
+   sharers are trusted to have one offset.
+
+8. S  lesson.md:50-51 attributes the 4-bit rule to the GLSL extension. That is right and the words are exact, but it
+   is the SPIR-V instruction that the GPU runs. Suggest naming both (GLSL_EXT_ray_tracing, and SPV_KHR_ray_tracing's
+   OpTraceRayKHR: "Only the 4 least-significant bits of SBT Offset and SBT Stride are used by this instruction - other
+   bits are ignored"). Say plainly that both were read online, since neither is installed here.
+

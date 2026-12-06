@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>69. Engine: Events and split barriers — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 69: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 69 · Events and split barriers</p>
+<p class="rail-sub">Part 3 · Chapter 3 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">One barrier, in two halves</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: a barrier split around other work</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: the wait's info, and work between that is not free</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: an event nothing sets, and the host</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: the second run</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Where a graph can split</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">The event</span><span class="count">1/14</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The commands</span><span class="count">4/14</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The check</span><span class="count">9/14</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">The plan</span><span class="count">14/14</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 69 · Part 3 · Chapter 3 · Session 4</span></div>
+<div class="eyebrow">Part 3 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🚦</span>Engine: Events and split barriers</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 68, about ten minutes. A colleague's second dispatch waits for the first, and the layer still
+reports a hazard: before you open a hint, say which of a barrier's two promises their barrier makes.</p>
+<div id="fixit-68a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 68a: The second dispatch waits, and sees nothing</strong><span class="fixit-who">a colleague's barrier</span></div>
+<p>A colleague's <code>Between.hpp</code> gives the barrier between Lesson 68's two dispatches: the first writes image A, the second
+reads it at the next column and writes B. Their comment says what they wanted, the second dispatch not starting before
+the first has finished. <code>main.cpp</code> runs both with your engine, the colleague's barrier on A between them, with the
+validation layer's synchronization checks on. It passes when the layer reports nothing and every column of B is right.
+It builds on your Lesson 66, so FixIt runs it only once <code>TestEngine 66</code> has passed. Fix <code>Between.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 68a · The second dispatch waits, and sees nothing
+
+[1/3] building
+[2/3] running
+
+02:51:03.680  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5560
+02:51:03.681  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:51:03.693  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:51:03.693  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:51:03.770  INFO     Shader            Compute shader compiled: first.comp (1,552 bytes of SPIR-V, 76.4 ms)  Reference.cpp:4423
+02:51:03.831  INFO     Shader            Compute shader compiled: second.comp (1,548 bytes of SPIR-V, 59.3 ms)  Reference.cpp:4423
+02:51:03.834  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 388 words (2.1 ms)          Reference.cpp:6501
+02:51:03.835  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 387 words (1.1 ms)          Reference.cpp:6501
+02:51:03.835  ERROR    Validation        vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkImageView 0x50000000005, which was previously written by another vkCmdDispatch command.   Reference.cpp:5469
+                                         The image is referenced by descriptor binding 0 (VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) from descriptor set 0 (VkDescriptorSet 0xb000000000b), VkPipeline 0x110000000011, image layout VK_IMAGE_LAYOUT_GENERAL.
+                                         No sufficient synchronization is present to ensure that a read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT does not conflict with a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at the same stage.
+B at 0: 7 (7 expected); columns of B that differ: 0 of 64; validation errors: 1
+FAIL: the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Every column of B is right, and the layer reports one error: <code>SYNC-HAZARD-READ-AFTER-WRITE</code> at the second dispatch.</p><p>Run it from the course folder: <code>FixIt.bat 68a</code> on Windows, <code>./FixIt.sh 68a</code> on Linux. The code is in <code>fixit/68a-the-second-dispatch-waits-and-sees-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 68, Step 1: a barrier makes two promises. Which of them does the colleague's barrier make, and which is left
+out?</p></details><details><summary>Hint 2: what it means</summary><p>Both access masks are 0. The stages order the two dispatches: the second starts after the first finishes. What the
+first wrote is made available and visible to no one, so the second's read is not promised to see it. Lesson 68, Step 3
+measured exactly this barrier, case 3.</p></details><details><summary>Answer</summary><pre><code>    return *FRG::FrameGraph::BarrierFor(FRG::FrameGraph::Usage::StorageWrite, FRG::FrameGraph::Usage::StorageRead);   // the stages, and the accesses
+</code></pre>
+<p>or the same masks by hand: <code>SHADER_STORAGE_WRITE</code> in the source, <code>SHADER_STORAGE_READ</code> in the destination. B was
+right before and after: the fix shows only in what the layer says.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 69 · Events and split barriers
+
+  14 of 14 passing.</code></pre></div>
+<p>A barrier in two halves: an event set after the work it waits for, and waited for before the work that needs it, with
+other work free to run between. Measured first, on the course's GPU, with the validation layer's synchronization
+checks on: a split barrier around a dispatch that touches nothing it guards, and every likely mistake with events,
+one of which waits for ever. Then where a render graph can split its barriers, from Lesson 65's edges. Your FRG
+gains a new file, <code>Events.cpp</code>. 14 tests, 2 of which need a GPU.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.</p>
+<div class="fig"><!-- diagram:l69-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l69-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="140" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="80.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="80.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">events, measured</text>
+  <line x1="151" y1="47" x2="159" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-route)"/>
+  <rect x="160" y="22" width="72" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="196.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="196.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="233" y1="47" x2="241" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-route)"/>
+  <rect x="242" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="288.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 8</text>
+  <text x="288.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the event</text>
+  <line x1="335" y1="47" x2="343" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-route)"/>
+  <rect x="344" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="390.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="390.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">commands</text>
+  <line x1="437" y1="47" x2="445" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-route)"/>
+  <rect x="446" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="492.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="492.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the check</text>
+  <line x1="539" y1="47" x2="547" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-route)"/>
+  <rect x="548" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="594.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 11</text>
+  <text x="594.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the plan</text>
+  <line x1="641" y1="47" x2="649" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-route)"/>
+  <rect x="650" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="685.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
+  <text x="685.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · One barrier, in two halves">
+<h3><span class="num">Step 1</span>One barrier, in two halves</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A pipeline barrier waits where it is recorded: everything after it, in its destination stages, waits for everything
+before it, in its source stages. Work recorded after it that has nothing to do with what it guards waits too. An event
+splits it. <code>vkCmdSetEvent2</code>, recorded after the work to wait for, carries the barrier's first half: the work before it,
+in its source stages. <code>vkCmdWaitEvents2</code>, recorded before the work that needs it, carries the second: the work after it,
+in its destination stages. Work recorded between the two is in neither:</p>
+<div class="fig"><!-- diagram:l69-split -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l69-split" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one barrier: X waits too, though it touches nothing W wrote</text>
+  <rect x="20" y="34" width="160" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="100.0" y="55.3" text-anchor="middle" font-size="12" fill="#1A365D">W writes A</text>
+  <rect x="200" y="34" width="160" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="280.0" y="55.3" text-anchor="middle" font-size="12" fill="#652B19">barrier on A</text>
+  <line x1="182" y1="51" x2="198" y2="51" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <rect x="380" y="34" width="160" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="55.3" text-anchor="middle" font-size="12" fill="#2D3748">X writes B</text>
+  <line x1="362" y1="51" x2="378" y2="51" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <rect x="560" y="34" width="160" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="640.0" y="55.3" text-anchor="middle" font-size="12" fill="#1A365D">R reads A</text>
+  <line x1="542" y1="51" x2="558" y2="51" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <text x="20" y="110" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">split: the set after W, the wait before R; X runs between, waiting for nothing</text>
+  <rect x="20" y="124" width="130" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="85.0" y="145.3" text-anchor="middle" font-size="12" fill="#1A365D">W writes A</text>
+  <rect x="166" y="124" width="130" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="231.0" y="145.3" text-anchor="middle" font-size="12" fill="#652B19">set the event</text>
+  <line x1="152" y1="141" x2="164" y2="141" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <rect x="312" y="124" width="130" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="377.0" y="145.3" text-anchor="middle" font-size="12" fill="#2D3748">X writes B</text>
+  <line x1="298" y1="141" x2="310" y2="141" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <rect x="458" y="124" width="130" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="523.0" y="145.3" text-anchor="middle" font-size="12" fill="#652B19">wait for it</text>
+  <line x1="444" y1="141" x2="456" y2="141" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <rect x="604" y="124" width="130" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="669.0" y="145.3" text-anchor="middle" font-size="12" fill="#1A365D">R reads A</text>
+  <line x1="590" y1="141" x2="602" y2="141" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <path d="M231,160 L231,180 L523,180 L523,160" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l69-split)"/>
+  <text x="377" y="198" text-anchor="middle" font-size="11" fill="#718096">the same dependency info, both halves</text>
+  <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">The set&#x27;s first half: work before it, in its source stages. The wait&#x27;s: work after it, in its destination stages.</text>
+</svg></div>
+<p>Both take a <code>VkDependencyInfo</code>, the same one: the specification's words, as validation layer 1.4.357 carries them
+(VUID-vkCmdWaitEvents2-pEvents-10788), are "that command's dependencyInfo parameter must be exactly equal to the ith
+element of pDependencyInfos". The rule has one exception, a dependency flag of the newer extension
+<code>VK_KHR_maintenance9</code> (<code>VK_DEPENDENCY_ASYMMETRIC_EVENT_BIT_KHR</code>: with it, the set carries only the source stages, in one
+memory barrier and no image or buffer barriers: VUID-vkCmdSetEvent2-dependencyFlags-10785, -10786 and -10787); the
+framework does not use it, so in this lesson the two infos are always equal.</p>
+<p>A barrier that changes an image's layout changes it at the set, not at the wait. The specification (Vulkan-Docs
+1.4.357, <code>vkCmdSetEvent2</code>): "The second synchronization scope includes only the event signal operation, and any <span class="no-term">queue
+family</span> ownership transfers and image layout transitions defined by pDependencyInfo." Step 6 needs this.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: a barrier split around other work</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: a barrier split around other work">
+<h3><span class="num">Step 2</span>Measured: a barrier split around other work</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Three dispatches: W writes image A, X writes image B, which nothing else touches, and R reads A at the next column and
+writes C. The barrier on A, split by an event around X, then no synchronization at all
+(<a href="renders/69/measure69.cpp"><code>renders/measure69.cpp</code></a>, run by <a href="renders/69/make.sh"><code>renders/make.sh</code></a>; everything it printed is in <a href="renders/69/make.out"><code>renders/make.out</code></a>, the layer's words
+in <a href="renders/69/words.out"><code>renders/words.out</code></a>). The GPU is lavapipe (llvmpipe, a software GPU that renders on the CPU; Vulkan 1.4.318). The
+layer is 1.4.357, as the run's first line says, with its synchronization checks on and the setting the framework adds
+for what a shader reads and writes (<a href="37-frame-pacing.html#step-14">Lesson 37</a>), without which <a href="68-barriers-stages-access-masks.html#step-4">Lesson 68</a>
+found this layer reporting no hazard on a shader's accesses at all; and no cap on how often one message is reported,
+so every error is counted. The program's messenger only collects what the layer says: unlike the tests', it lets every
+call through.</p>
+<pre><code>the validation layer: VK_LAYER_KHRONOS_validation, specification 1.4.357
+1. W, set the event; X; wait for it, R: the barrier on A split around X:
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the layer: nothing
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64
+2. no event and no barrier: nothing orders W and R (X still runs between them):
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64</code></pre>
+<p>Split, nothing reported, and C right. With no event and no barrier (X still runs between W and R), the
+read-after-write hazard of Lesson 68, and C right anyway. Whether the split lets X start earlier was not measured here:
+the program times nothing, and this GPU renders on the CPU. On a GPU that runs dispatches at once, X is the work that
+can now overlap W.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the wait's info, and work between that is not free</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: the wait&#x27;s info, and work between that is not free">
+<h3><span class="num">Step 3</span>Measured: the wait's info, and work between that is not free</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The wait with another dependency info than the set's, its destination stage <code>FRAGMENT_SHADER</code>; then X writing A, between
+the set and the wait:</p>
+<pre><code>3. the wait's dependency info not the set's (FRAGMENT_SHADER):
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    the layer: VUID-vkCmdWaitEvents2-pEvents-10788
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the layer's errors in all: 2
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64
+4. X writes A, between the set and the wait:
+    the layer: SYNC-HAZARD-WRITE-AFTER-WRITE
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the layer's errors in all: 2
+    C at 0: 0 (7 expected); columns of C that differ: 64 of 64</code></pre>
+<p>C came out right on this GPU, but layer 1.4.357 reported two errors for the wait with another info
+(<a href="renders/69/words.out"><code>renders/words.out</code></a>): the mismatch, VUID-vkCmdWaitEvents2-pEvents-10788, in Step 1's words, and a hazard at R's
+dispatch, whose words say the synchronization allows the read at <code>FRAGMENT_SHADER</code> but must allow it at
+<code>COMPUTE_SHADER</code>. The layer judged the wait by the wait's own info. By the specification it is worse than a wrong
+stage: a set's signal counts for a wait only when "The event was signaled by a vkCmdSetEvent2 command that occurred
+earlier in submission order with a dependencyInfo parameter exactly equal to the element of pDependencyInfos at index
+i" (Vulkan-Docs 1.4.357, <code>vkCmdWaitEvents2</code>). A wait whose info is not the set's does not count that set at all.</p>
+<p>X writing A is work the event does not order: the set covers the work before it, and X is after it. R read X's black,
+C wrong in every column, as the commands say: the last write to A before R's read is X's, which nothing orders. X's
+write after W's is a write-after-write as well, which nothing orders either. The layer reported both, the
+write-after-write at X's dispatch and the read-after-write at R's: two errors in all here. Work between a set and its
+wait must not touch what the event guards.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: an event nothing sets, and the host</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: an event nothing sets, and the host">
+<h3><span class="num">Step 4</span>Measured: an event nothing sets, and the host</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The wait recorded and the set not; then the event made without <code>DEVICE_ONLY</code> and set by the host, 100 ms after the
+submit:</p>
+<pre><code>5. the wait recorded, the set not:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    the layer: VUID-vkCmdWaitEvents2-pEvents-03841
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_TIMEOUT
+    the layer's errors in all: 2
+6. the event set by the host, after the submit:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    the layer: VUID-vkCmdWaitEvents2-pEvents-03841
+    100 ms after the submit, before the host sets the event: the fence is not signalled
+    the layer: VUID-vkSetEvent-event-09543
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the layer's errors in all: 3
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64</code></pre>
+<p>Nothing set the event, and the GPU waited for it: the fence was still unsignalled after 2 seconds, and would have been
+for ever. Layer 1.4.357 reported the hazard, and the mistake itself, VUID-vkCmdWaitEvents2-pEvents-03841, in the
+specification's words: "if <span class="no-term">barriers</span> in the ith element of pDependencyInfos do not include host operations, the ith
+element of pEvents must be signaled by a corresponding vkCmdSetEvent2 that occurred earlier in submission order".</p>
+<p>Set by the host, the GPU waited until it was (the fence still unsignalled after 100 ms), then went on: the program's
+messenger let the host's set through. The same words forbid it, and two more: an event set by <code>vkSetEvent</code> may be
+waited for only with barriers whose first scope (the work the wait waits for) holds host operations alone
+(VUID-vkCmdWaitEvents2-pEvents-03839), and then "must be signaled before vkCmdWaitEvents2 is executed"
+(VUID-vkCmdWaitEvents2-pEvents-03840). The layer reported a third rule at the host's set,
+VUID-vkSetEvent-event-09543: "event must not be waited on by a <span class="no-term">command buffer</span> in the pending state" (pending:
+submitted, and not yet finished). So the framework's events are device-only.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: the second run</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: the second run">
+<h3><span class="num">Step 5</span>Measured: the second run</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The command buffer of Step 2 submitted twice, the event not reset; then reset at the end, after R:</p>
+<pre><code>7. submitted twice, the event not reset:
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the second submit's fence, waited for 2 s: VK_SUCCESS
+    the layer: nothing
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64
+8. submitted twice, the event reset at the end:
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the second submit's fence, waited for 2 s: VK_SUCCESS
+    the layer: nothing
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64</code></pre>
+<p>Both ran, and layer 1.4.357 said nothing about either. An event is one flag: left set, the second run's wait can find it
+set by the first run, ahead of this run's set, and wait for nothing. Nothing here showed it. The specification says
+what becomes of that run's set (Vulkan-Docs 1.4.357, <code>vkCmdSetEvent2</code>): "If event is already in the signaled state when
+vkCmdSetEvent2 is executed on the device, then vkCmdSetEvent2 has no effect, no event signal operation occurs, and no
+dependency is generated." The reset at the end is what makes each run start with the event unset.</p>
+<p>Where the reset may go has a rule of its own, VUID-vkCmdResetEvent2-event-03832: "There must be an execution dependency
+between vkCmdResetEvent2 and the execution of any vkCmdWaitEvents2 that includes event in its pEvents parameter". A
+reset recorded after the wait, at the stage of the work after the wait (<code>COMPUTE_SHADER</code> here, after R; <code>COPY</code> in this
+lesson's GPU test, after the copy), is ordered after it: that work waits for the wait, and the reset waits for that
+work. Recorded at no stage instead (<code>VK_PIPELINE_STAGE_2_NONE</code>), the reset waits for no work, and layer 1.4.357
+reported that rule:</p>
+<pre><code>11. the reset at the end at no stage (VK_PIPELINE_STAGE_2_NONE), not at R's:
+    the layer: VUID-vkCmdResetEvent2-event-03832
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64</code></pre>
+<p>The specification's sentence about a set of an event already set also settles a second set inside one run: it has no
+effect, so the event stays set by the first set, and a wait is held to the first set's info. Two sets with no reset
+between, the second after X and with another info (its destination stage <code>FRAGMENT_SHADER</code>), and the wait with each of
+the two infos in turn:</p>
+<pre><code>9. set after W, set again after X with another info (FRAGMENT_SHADER), the wait with the second set's info:
+    the layer: SYNC-vkCmdSetEvent2-set-race
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    the layer: VUID-vkCmdWaitEvents2-pEvents-10788
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the layer's errors in all: 4
+    of them, SYNC-vkCmdSetEvent2-set-race: 2
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64
+10. the same two sets, the wait with the first set's info:
+    the layer: SYNC-vkCmdSetEvent2-set-race
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+    submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
+    the layer's errors in all: 3
+    of them, SYNC-vkCmdSetEvent2-set-race: 2
+    C at 0: 7 (7 expected); columns of C that differ: 0 of 64</code></pre>
+<p>Waited for with the second set's info, the layer reported the mismatch of Step 3
+(VUID-vkCmdWaitEvents2-pEvents-10788); with the first set's info, it did not. Both times it reported the two sets
+themselves, twice, in its own words (<a href="renders/69/words.out"><code>renders/words.out</code></a>): the event "is set after a previous vkCmdSetEvent2 without
+an intervening execution dependency. This is a race condition and may result in data hazards." And both times, with
+the second set there, it reported the read-after-write at R's dispatch, which Step 2's split, with one set, did not
+have. C came out right on this GPU each time. A second set before a reset is a mistake, whatever its info.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Where a graph can split</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Where a graph can split">
+<h3><span class="num">Step 6</span>Where a graph can split</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 65's edges say which pass waits for which. An edge whose two passes are next to each other in the order has
+nothing to let run between them: one barrier. An edge with passes between them can be split, its set after the earlier
+pass and its wait before the later, unless a pass between uses the same resource. If that pass writes it, that is
+Step 3's mistake, work between the set and the wait touching what the event guards. If it only reads it, the reason is
+the specification's, and was not measured here: a split barrier that changes the layout changes it at the set (Step 1),
+before the pass between runs, so that pass would meet the image already in the later pass's layout. The plan keeps one
+rule for both. Then it is one barrier too:</p>
+<div class="fig"><!-- diagram:l69-plan -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l69-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the order a, b, c, d; an edge that can be split: set after its writer, wait before its reader</text>
+  <rect x="174" y="34" width="137" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="242.5" y="55.3" text-anchor="middle" font-size="12" fill="#1A365D">a: writes 0</text>
+  <rect x="319" y="34" width="137" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="387.5" y="55.3" text-anchor="middle" font-size="12" fill="#1A365D">b: writes 1</text>
+  <rect x="464" y="34" width="137" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="532.5" y="55.3" text-anchor="middle" font-size="12" fill="#1A365D">c: reads 0</text>
+  <rect x="609" y="34" width="137" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="677.5" y="55.3" text-anchor="middle" font-size="12" fill="#1A365D">d: reads 1, 0</text>
+  <text x="20" y="104" text-anchor="start" font-size="12" fill="#2D3748">a to c, on 0</text>
+  <rect x="174" y="86" width="427" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="387.5" y="103.0" text-anchor="middle" font-size="11" fill="#652B19">b runs between, not touching 0: split</text>
+  <text x="20" y="144" text-anchor="start" font-size="12" fill="#2D3748">b to d, on 1</text>
+  <rect x="319" y="126" width="427" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="532.5" y="143.0" text-anchor="middle" font-size="11" fill="#652B19">c runs between, not touching 1: split</text>
+  <text x="20" y="184" text-anchor="start" font-size="12" fill="#2D3748">a to d, on 0</text>
+  <rect x="174" y="166" width="572" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="460.0" y="183.0" text-anchor="middle" font-size="11" fill="#2D3748">c, between, reads 0: one barrier, before d</text>
+  <text x="20" y="216" text-anchor="start" font-size="12" fill="#2D3748">One barrier, not split: nothing between the two, or a pass between that uses the resource.</text>
+</svg></div>
+<p>The plan decides only where to split. Which barrier each edge gets is Lesson 66's <code>BarrierFor</code>, from the uses on its
+two sides; a resource that a pass between also uses has that pass's own edges, and their barriers say which layout the
+resource is in by then. The order must be valid (Lesson 65's <code>OrderIsValid</code>): the plan never splits an edge whose two
+passes are the wrong way round.</p>
+<p>A check of a recording's event commands, before it is recorded, comes from Steps 3 to 5: a wait with nothing set
+before it (Step 4), a wait whose info is not its set's (Step 3), a set of an event already set (Step 5), and, for a
+recording submitted again, an event left set at the end (Step 5).</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Sync/Events.cpp</code> (new)</td>
+<td><code>Event</code>; <code>ImageBarrierFor</code>, <code>MakeDependencyInfo</code>, the three commands; <code>CheckEventSteps</code>; <code>PlanSplits</code></td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p><code>Events.hpp</code> is given, with <code>Event</code>, <code>EventCommand</code>, <code>EventStep</code> and <code>SplitPoint</code>. <code>Events.cpp</code> starts as every file
+in <code>frg/src</code> does (<code>frg/src/README.md</code>): its module's <code>Pch.hpp</code>, the headers it uses, a <code>using namespace</code> line for each
+other module whose names it uses (<code>FRG::Core</code> for <code>Result</code> and the log, <code>FRG::Devices</code> for <code>Device</code>, <code>FRG::FrameGraph</code>
+for Lesson 66's <code>Barrier</code> and Lesson 65's <code>PassDescription</code>), then its definitions inside <code>namespace FRG::Sync</code>. Run
+<code>TestEngine.bat 69</code> (Linux: <code>./TestEngine.sh 69</code>) before writing anything. All 14 tests wait:</p>
+<pre><code>Lesson 69 · Events and split barriers
+
+<span class="waiting">  waiting   An image barrier carries a Lesson 66 barrier whole</span>
+            for ImageBarrierFor(Barrier const&amp;, VkImage_T*, unsigned int), in src/Sync/Events.cpp
+<span class="waiting">  waiting   A dependency info points at its barriers</span>
+            for MakeDependencyInfo(std::span&lt;VkImageMemoryBarrier2 const&gt;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   A wait for an event nothing set is reported</span>
+            for CheckEventSteps(std::vector&lt;EventStep&gt; const&amp;, bool), in src/Sync/Events.cpp
+<span class="waiting">  waiting   A wait must use its set's dependency info</span>
+            for CheckEventSteps(std::vector&lt;EventStep&gt; const&amp;, bool), in src/Sync/Events.cpp
+<span class="waiting">  waiting   An event set twice before a reset is reported</span>
+            for CheckEventSteps(std::vector&lt;EventStep&gt; const&amp;, bool), in src/Sync/Events.cpp
+<span class="waiting">  waiting   An event left set is reported when the recording is submitted again</span>
+            for CheckEventSteps(std::vector&lt;EventStep&gt; const&amp;, bool), in src/Sync/Events.cpp
+<span class="waiting">  waiting   Events are checked one by one</span>
+            for CheckEventSteps(std::vector&lt;EventStep&gt; const&amp;, bool), in src/Sync/Events.cpp
+<span class="waiting">  waiting   A barrier with work between its two passes can be split</span>
+            for PlanSplits(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   Work between that touches the resource keeps the barrier whole</span>
+            for PlanSplits(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   Two passes next to each other get one barrier</span>
+            for PlanSplits(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   Every edge is planned, on every resource it shares</span>
+            for PlanSplits(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   Two reads of one resource need no event</span>
+            for PlanSplits(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   An event can be made</span>
+            for Event::Create(Device const&amp;), in src/Sync/Events.cpp
+<span class="waiting">  waiting   A split barrier orders a copy after the write it waits for, with other work between</span>
+            for Event::Create(Device const&amp;), in src/Sync/Events.cpp
+
+  0 of 14 passing.  14 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 69 needs 10 functions.
+
+  src/Sync/Events.cpp
+    CheckEventSteps(std::vector&lt;EventStep&gt; const&amp;, bool)
+    Event::Create(Device const&amp;)
+    Event::EventDeleter::operator()(VkEvent_T*) const
+    Event::Handle() const
+    ImageBarrierFor(Barrier const&amp;, VkImage_T*, unsigned int)
+    MakeDependencyInfo(std::span&lt;VkImageMemoryBarrier2 const&gt;)
+    PlanSplits(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;)
+    RecordResetEvent(VkCommandBuffer_T*, Event const&amp;, unsigned long)
+    RecordSetEvent(VkCommandBuffer_T*, Event const&amp;, VkDependencyInfo const&amp;)
+    RecordWaitEvent(VkCommandBuffer_T*, Event const&amp;, VkDependencyInfo const&amp;)
+
+Write these, then run  ./TestEngine.sh 69  again.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The event</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The event">
+<h3><span class="num">Step 8</span>The event</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>static Core::Result&lt;Event&gt; Create(const Devices::Device&amp; device);   VkEvent Handle() const noexcept;</code></div>
+<p class="part-of-step">The job</p><p>An <code>Event</code> owns one <code>VkEvent</code>: the flag that a split barrier's two halves share (Step 1). <code>Create</code> makes one, unset,
+that only commands will ever set, wait for or reset; <code>Handle</code> gives the handle to the commands of Step 9. Its file,
+<code>frg/src/Sync/Events.cpp</code>, is new: it needs its log category, <code>FRG_LOG_CATEGORY_FILE(Event)</code>, and the deleter
+that <code>UniqueHandle</code> calls.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Made like a fence.</strong> An event is made the way <a href="15-buffers-and-staging.html#step-12">Lesson 15</a>'s <code>Fence::Create</code> makes a fence: a
+   create info, one create call, and the handle owned by a <code>UniqueHandle</code> (<a href="01-unique-handle.html">Lesson 01</a>) whose deleter knows
+   the device. Most of this step is that plumbing.</li>
+<li><strong>The one decision: who may touch it.</strong> Step 4 measured the host setting an event that a dispatch waits for, and
+   the specification forbids it. An event made with <code>VK_EVENT_CREATE_DEVICE_ONLY_BIT</code> says, once and for all, that no
+   host will touch it, and Vulkan holds the program to that: the host may then not set it either
+   (VUID-vkSetEvent-event-03941).</li>
+<li><strong>A refused call is <code>VulkanCallFailed</code></strong>, naming the call, as everywhere in the framework, logged once under the
+   file's category, which <code>FRG_LOG_CATEGORY_FILE</code> (<a href="05-instance.html">Lesson 05</a>) declares at the top of the file.</li>
+<li><strong>A deleter that may have nothing to do.</strong> A default-made event has no device: its deleter must not call Vulkan.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>Start <code>Events.cpp</code> as Step 7 says, and at the top of the namespace <code>FRG::Sync</code> name the file's log category with
+   <code>FRG_LOG_CATEGORY_FILE</code> and the name <code>Event</code>.</li>
+<li>The deleter: when it has both a handle and a device, destroy the handle with <code>vkDestroyEvent</code>; otherwise do nothing.
+   <code>Handle()</code> returns the owned handle.</li>
+<li><code>Create</code>: a zeroed <code>VkEventCreateInfo</code> (sType <code>VK_STRUCTURE_TYPE_EVENT_CREATE_INFO</code>) whose flags are
+   <code>VK_EVENT_CREATE_DEVICE_ONLY_BIT</code>; call <code>vkCreateEvent</code> with the device's handle and it.</li>
+<li>A negative result is an <code>ErrorCode::VulkanCallFailed</code> error naming <code>vkCreateEvent</code>, with the result: log it as an
+   error and return it.</li>
+<li>Otherwise make an <code>Event</code> (its constructor is private, and <code>Create</code> is a member, so it may), owning the handle with a
+   deleter that holds the device's handle, and return it.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the deleter calls <code>vkDestroyEvent</code> only when it has both a device and a handle</strong></td><td style="padding:4px 8px"><code>vkDestroyEvent</code> needs a valid device (<code>VUID-vkDestroyEvent-device-parameter</code>), which a default-made deleter has not. A null handle would be allowed (<code>VUID-vkDestroyEvent-event-parameter</code>), but then there is nothing to destroy. No test destroys a default-made event: checked only by reading it (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "08 a deleter without a device calls Vulkan (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the event is made with <code>VK_EVENT_CREATE_DEVICE_ONLY_BIT</code></strong></td><td style="padding:4px 8px">the header's "What must hold". Step 4: a host set of an event a dispatch waits for is forbidden; the flag says no host will touch it, and brings its own rule, VUID-vkSetEvent-event-03941: "event must not have been created with VK_EVENT_CREATE_DEVICE_ONLY_BIT". Nothing in Vulkan reads the flag back, and the tests never let the host touch the event, so this is checked only by reading it (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "08 event: not device-only (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a failed <code>vkCreateEvent</code> is <code>VulkanCallFailed</code>, naming <code>vkCreateEvent</code>, logged once</strong></td><td style="padding:4px 8px">the header. No test makes it fail, so this is checked only by reading it (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "08 the failure names another call (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the event keeps the device's handle in its deleter, and <code>Handle</code> returns the owned handle</strong></td><td style="padding:4px 8px">the test makes an event and expects a handle that is not <code>VK_NULL_HANDLE</code> (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "08 Handle gives no handle").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An event can be made</span></li></ul><p>The test makes a real event, so it needs a GPU: on a machine without one it is skipped, and says so. What you see now is from a machine with one (the course's GPU).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>Create</code> is a static member, so it can use the private default constructor. The structure is <code>VkEventCreateInfo</code>;
+its only field to set besides <code>sType</code> is <code>flags</code>. The owner is
+<code>UniqueHandle&lt;VkEvent, EventDeleter&gt;(handle, EventDeleter{device.Handle()})</code>.
+<code>FRG_LOG_CATEGORY_FILE(Event)</code> goes once at the top of the file, inside <code>namespace FRG::Sync</code>: it declares the
+<code>LogCategory()</code> that the error's logging line names. Mine has it as the first line of this step's code.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>FRG_LOG_CATEGORY_FILE(Event)
+    (once, at the top of the file, inside namespace FRG::Sync)
+
+EventDeleter(handle): if handle and owner: vkDestroyEvent(owner, handle)
+Handle = event_.Get()
+
+Create(device):
+    info = { sType, flags = VK_EVENT_CREATE_DEVICE_ONLY_BIT }
+    result = vkCreateEvent(device, info, -&gt; handle)
+    if result &lt; 0:
+        log and return Error(VulkanCallFailed, &quot;vkCreateEvent&quot;, result)
+    event_ = the handle, owned with the device&#x27;s handle
+    return the event</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Sync/Events.cpp</code></p><pre><code>FRG_LOG_CATEGORY_FILE(Event)
+
+void Event::EventDeleter::operator()(VkEvent handle) const noexcept
+{
+    if (handle != VK_NULL_HANDLE &amp;&amp; owner != VK_NULL_HANDLE)
+        vkDestroyEvent(owner, handle, nullptr);
+}
+
+VkEvent Event::Handle() const noexcept
+{
+    return event_.Get();
+}
+
+Result&lt;Event&gt; Event::Create(const Device&amp; device)
+{
+    VkEventCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_EVENT_CREATE_INFO;
+    info.flags = VK_EVENT_CREATE_DEVICE_ONLY_BIT;               // commands only: never set by the host
+    VkEvent handle = VK_NULL_HANDLE;
+    if (const VkResult result = vkCreateEvent(device.Handle(), &amp;info, nullptr, &amp;handle); result &lt; 0)
+    {
+        Error error(ErrorCode::VulkanCallFailed, "vkCreateEvent", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+    Event event;
+    event.event_ = UniqueHandle&lt;VkEvent, EventDeleter&gt;(handle, EventDeleter{device.Handle()});
+    return event;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An event can be made</span></code></pre><p>One test passes, the event's own. The rest wait for the commands, the check and the plan.</p></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The commands</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The commands">
+<h3><span class="num">Step 9</span>The commands</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkImageMemoryBarrier2 ImageBarrierFor(const FrameGraph::Barrier&amp; barrier, VkImage image, VkImageAspectFlags aspect) noexcept;   VkDependencyInfo MakeDependencyInfo(std::span&lt;const VkImageMemoryBarrier2&gt; barriers) noexcept;   void RecordSetEvent(VkCommandBuffer commandBuffer, const Event&amp; event, const VkDependencyInfo&amp; info) noexcept;   void RecordWaitEvent(VkCommandBuffer commandBuffer, const Event&amp; event, const VkDependencyInfo&amp; info) noexcept;   void RecordResetEvent(VkCommandBuffer commandBuffer, const Event&amp; event, VkPipelineStageFlags2 stage) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Five small functions. <code>ImageBarrierFor</code> turns one of Lesson 66's <code>Barrier</code>s, the one <code>BarrierFor</code> derives for an
+edge, into the <code>VkImageMemoryBarrier2</code> that Vulkan takes, on the whole of <code>image</code>. <code>MakeDependencyInfo</code> wraps a span of
+such barriers in a <code>VkDependencyInfo</code>. <code>RecordSetEvent</code>, <code>RecordWaitEvent</code> and <code>RecordResetEvent</code> record the three
+commands of a split barrier into a command buffer. None of them can fail: they fill structures and record commands.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The table's barrier, in Vulkan's structure.</strong> <a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a>'s <code>BarrierFor</code> gives the <code>Barrier</code>
+   an edge needs: two stages, two accesses, two layouts. It returns a <code>std::optional&lt;Barrier&gt;</code>, empty when no barrier
+   is needed, and <code>ImageBarrierFor</code> takes the <code>Barrier</code> inside it (the test passes <code>*b</code>). <code>ImageBarrierFor</code> copies
+   those six into a <code>VkImageMemoryBarrier2</code> and adds what the table does not say: the image, all of it (every level and every layer,
+   through the aspect given), and no queue family transfer, which is <a href="59-multi-queue-submission.html">Lesson 59</a>'s, with barriers of its own.</li>
+<li><strong>One info for both halves.</strong> The set and the wait must carry the same dependency info, exactly (Step 1). The way to
+   make that true is to make the info once, with <code>MakeDependencyInfo</code>, and pass that one value to both commands:
+   nothing is typed twice, so nothing can differ.</li>
+<li><strong>The info points; it does not copy.</strong> A <code>VkDependencyInfo</code> holds the address of its barriers, so the barriers must
+   outlive it (the header). That is the caller's to keep: an array of barriers that lives as long as the recording.</li>
+<li><strong>One command each.</strong> The set is <code>vkCmdSetEvent2</code> with the event and the info. The wait is <code>vkCmdWaitEvents2</code>, which
+   takes an array of events and an array of infos: one event's handle in a local, and its address, is an array of one.
+   The reset is <code>vkCmdResetEvent2</code> with a stage.</li>
+<li><strong>The reset's stage.</strong> Step 5 answered it: the stage of the work recorded after the wait. That work waits for the
+   wait, and the reset waits for that work, so the reset is ordered after the wait (VUID 03832).</li>
+<li><strong>Nothing to fail.</strong> The three Vulkan commands return nothing, so there is no result to pass on.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li><code>ImageBarrierFor</code>: a zeroed <code>VkImageMemoryBarrier2</code> (sType <code>VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2</code>) with the
+   barrier's two stages, two accesses and two layouts, each in its field; both queue family indices
+   <code>VK_QUEUE_FAMILY_IGNORED</code>; the image given; a subresource range of the aspect given, base level <code>0u</code>, level count
+   <code>VK_REMAINING_MIP_LEVELS</code>, base layer <code>0u</code>, layer count <code>VK_REMAINING_ARRAY_LAYERS</code>. Return it.</li>
+<li><code>MakeDependencyInfo</code>: a zeroed <code>VkDependencyInfo</code> (sType <code>VK_STRUCTURE_TYPE_DEPENDENCY_INFO</code>), its image-barrier
+   count the span's size and its image barriers the span's data; nothing else. Return it.</li>
+<li><code>RecordSetEvent</code>: record <code>vkCmdSetEvent2</code> with the command buffer, the event's handle and the info's address.</li>
+<li><code>RecordWaitEvent</code>: put the event's handle in a local, and record <code>vkCmdWaitEvents2</code> with a count of <code>1u</code>, the local's
+   address and the info's address.</li>
+<li><code>RecordResetEvent</code>: record <code>vkCmdResetEvent2</code> with the event's handle and the stage given.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ImageBarrierFor</code> copies the barrier's six fields: <code>srcStage</code>, <code>srcAccess</code>, <code>dstStage</code>, <code>dstAccess</code>, <code>oldLayout</code>, <code>newLayout</code></strong></td><td style="padding:4px 8px">the header's "What must hold": "The six fields (the two stages, the two accesses, the two layouts) are barrier's". The reason: both halves are then the table's, with nothing typed by hand to differ between the set and the wait. The test takes <code>BarrierFor(TransferDest, TransferSource)</code> and reads each of the six back, and the <code>sType</code>.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both queue families <code>VK_QUEUE_FAMILY_IGNORED</code></strong></td><td style="padding:4px 8px">the header: "there is no queue family transfer (IGNORED on both sides)". The test checks both.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>image</code>, and the range: <code>aspect</code>, every level (<code>VK_REMAINING_MIP_LEVELS</code>) and every layer (<code>VK_REMAINING_ARRAY_LAYERS</code>), from level 0 and layer 0</strong></td><td style="padding:4px 8px">the header: "the range is every mip level and layer of image, through aspect". The test checks the aspect, the level count and the layer count.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>MakeDependencyInfo</code>: its <code>sType</code>, <code>imageMemoryBarrierCount</code> and <code>pImageMemoryBarriers</code> from the span; every other field 0</strong></td><td style="padding:4px 8px">the header: "A dependency info of barriers, pointing at them". The test checks the <code>sType</code>, the count, that the pointer is the array it gave, and that there are no memory or buffer barriers. No test reads <code>pNext</code> or <code>dependencyFlags</code> back, and no run here measured a wrong one. A <code>vkCmdSetEvent2</code> info's <code>dependencyFlags</code> must be 0, or the asymmetric flag of Step 1 that the framework does not use (<code>VUID-vkCmdSetEvent2-dependencyFlags-03825</code>, in the 1.4.357 registry's words), and a zeroed info's is 0.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>RecordSetEvent</code> records <code>vkCmdSetEvent2</code> with the event's handle and the info</strong></td><td style="padding:4px 8px">the header. The GPU test sets the event after a copy into A and waits for it before the copy out of A. With nothing set, layer 1.4.357 reports the wait at the submit (VUID-vkCmdWaitEvents2-pEvents-03841), the tests' messenger stops the submit, and the test fails at once: "the submit failed". A layer that let the submit through would leave the wait waiting for ever (Step 4); the test then ends the run after five seconds and says why (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "09 set: nothing recorded"; <a href="renders/69/hang.out"><code>renders/hang.out</code></a>, both ways).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>RecordWaitEvent</code> records <code>vkCmdWaitEvents2</code> with one event and the same info</strong></td><td style="padding:4px 8px">the header: "The wait's info must be the set's, exactly". Without the wait, nothing orders the copy out of A after the copy into it (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "09 the wait records nothing").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>RecordResetEvent</code> records <code>vkCmdResetEvent2</code> with <code>stage</code></strong></td><td style="padding:4px 8px">the header: "the stage of the work after which the event is reset". Step 5: a reset at the stage of the work after the wait is ordered after the wait (VUID-vkCmdResetEvent2-event-03832). The GPU test resets at <code>COPY</code>, after the copy that follows the wait. Step 5 measured a reset at no stage in a plain program: layer 1.4.357 reported that VUID (<a href="renders/69/make.out"><code>renders/make.out</code></a>, run 11); with the same change here, the GPU test fails (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "09 the reset at no stage").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An image barrier carries a Lesson 66 barrier whole</span></li><li><span class="no-term">A dependency info points at its barriers</span></li><li><span class="no-term">A split barrier orders a copy after the write it waits for, with other work between</span></li></ul><p>The GPU test records a barrier into each image (made with <code>ImageBarrierFor</code> and <code>MakeDependencyInfo</code>), a copy into A, the set, a copy into B, the wait, a copy out of A and the reset, and expects the layer silent and pixel 5 of A read back as it was written. It needs a GPU. If <code>RecordSetEvent</code> records nothing, validation layer 1.4.357 reports the wait for an event nothing set when the commands are submitted (VUID-vkCmdWaitEvents2-pEvents-03841), the tests' messenger stops the submit, and the test fails at once with "the submit failed: vkQueueSubmit2(handle_, 1, &amp;submit, <span class="no-term">fence</span>)" (measured: <a href="renders/69/hang.out"><code>renders/hang.out</code></a>, run 1, under 0.2 seconds of wall-clock time for the lesson's tests; in that run the layer had already reported a read-after-write hazard at the copy out of A, while the commands were recorded, so a learner sees two errors before the FAILED line). Where the submit goes through, the wait waits for ever (Step 4), and the test waits for its commands at most five seconds: then it prints its FAILED line with the reason and ends the whole run there, so the tests after it do not run (<a href="renders/69/hang.out"><code>renders/hang.out</code></a>, run 2, with that one message muted: 5.1 seconds of wall-clock time in all). What you see now is from a machine with a GPU (the course's), and a <code>RecordSetEvent</code> that records.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>Barrier</code> and <code>BarrierFor</code> are <a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a>'s, in <code>RenderGraph.hpp</code>. A <code>VkImageSubresourceRange</code> is
+<code>{aspect, baseMipLevel, levelCount, baseArrayLayer, layerCount}</code>. <code>std::span</code> has <code>size()</code> and <code>data()</code>. The three
+Vulkan calls are <code>vkCmdSetEvent2</code>, <code>vkCmdWaitEvents2</code> and <code>vkCmdResetEvent2</code>; the wait takes a count and pointers,
+so <code>&amp;handle</code> of a local <code>VkEvent</code> is the array of one.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ImageBarrierFor(barrier, image, aspect):
+    m = zeroed VkImageMemoryBarrier2, sType set
+    m.srcStageMask, srcAccessMask, dstStageMask, dstAccessMask,
+      oldLayout, newLayout = the barrier&#x27;s six fields
+    m.src and dst queue family = VK_QUEUE_FAMILY_IGNORED
+    m.image = image
+    m.subresourceRange = { aspect, level 0, VK_REMAINING_MIP_LEVELS,
+                           layer 0, VK_REMAINING_ARRAY_LAYERS }
+    return m
+
+MakeDependencyInfo(barriers):
+    info = zeroed VkDependencyInfo, sType set
+    info.imageMemoryBarrierCount = barriers.size()
+    info.pImageMemoryBarriers    = barriers.data()
+    return info
+
+RecordSetEvent(cb, event, info):   vkCmdSetEvent2(cb, event, &amp;info)
+RecordWaitEvent(cb, event, info):
+    handle = event.Handle()
+    vkCmdWaitEvents2(cb, 1, &amp;handle, &amp;info)
+RecordResetEvent(cb, event, stage): vkCmdResetEvent2(cb, event, stage)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Sync/Events.cpp</code></p><pre><code>VkImageMemoryBarrier2 ImageBarrierFor(const Barrier&amp; barrier, VkImage image, VkImageAspectFlags aspect) noexcept
+{
+    VkImageMemoryBarrier2 m{};
+    m.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    m.srcStageMask = barrier.srcStage;
+    m.srcAccessMask = barrier.srcAccess;
+    m.dstStageMask = barrier.dstStage;
+    m.dstAccessMask = barrier.dstAccess;
+    m.oldLayout = barrier.oldLayout;
+    m.newLayout = barrier.newLayout;
+    m.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;             // no queue family transfer
+    m.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    m.image = image;
+    m.subresourceRange = {aspect, 0u, VK_REMAINING_MIP_LEVELS, 0u, VK_REMAINING_ARRAY_LAYERS};
+    return m;
+}
+
+VkDependencyInfo MakeDependencyInfo(std::span&lt;const VkImageMemoryBarrier2&gt; barriers) noexcept
+{
+    VkDependencyInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    info.imageMemoryBarrierCount = static_cast&lt;uint32_t&gt;(barriers.size());
+    info.pImageMemoryBarriers = barriers.data();
+    return info;
+}
+
+void RecordSetEvent(VkCommandBuffer commandBuffer, const Event&amp; event, const VkDependencyInfo&amp; info) noexcept
+{
+    vkCmdSetEvent2(commandBuffer, event.Handle(), &amp;info);
+}
+
+void RecordWaitEvent(VkCommandBuffer commandBuffer, const Event&amp; event, const VkDependencyInfo&amp; info) noexcept
+{
+    const VkEvent handle = event.Handle();
+    vkCmdWaitEvents2(commandBuffer, 1u, &amp;handle, &amp;info);       // the same info as the set's
+}
+
+void RecordResetEvent(VkCommandBuffer commandBuffer, const Event&amp; event, VkPipelineStageFlags2 stage) noexcept
+{
+    vkCmdResetEvent2(commandBuffer, event.Handle(), stage);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An image barrier carries a Lesson 66 barrier whole</span>
+<span class="ok">  ok        A dependency info points at its barriers</span>
+<span class="ok">  ok        A split barrier orders a copy after the write it waits for, with other work between</span></code></pre><p>4 of 14 pass. Ten wait: five for <code>CheckEventSteps</code>, five for <code>PlanSplits</code>.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The check</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The check">
+<h3><span class="num">Step 10</span>The check</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; CheckEventSteps(const std::vector&lt;EventStep&gt;&amp; steps, bool resubmitted);</code></div>
+<p class="part-of-step">The job</p><p><code>CheckEventSteps</code> checks a recording's event commands before anything is recorded, as data: a list of <code>EventStep</code>s,
+each a command (<code>Set</code>, <code>Wait</code> or <code>Reset</code>), a number that names its event and a number that names its dependency info,
+and whether the recording will be submitted again. It returns one message for each mistake of Steps 3 to 5, in the
+order found; empty when there is none. No Vulkan call.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>An event is one flag</strong> (Step 5). So walk the steps keeping, for each event, the flag and the info of the set that
+   raised it, the way the GPU would: a set raises the flag, a reset lowers it, and a wait only looks.</li>
+<li><strong>One state for each event, made when first named.</strong> An event no step has named yet is not set: a map from the
+   event's number to its state makes an unset one the first time it is asked, and keeps the events in number order.</li>
+<li><strong>At a wait, two questions, in order.</strong> Is the flag up at all? If not, the wait waits for ever (Step 4), and that
+   is the mistake to name: there is no set whose info counts. If it is up, was it raised with this info (Step 3)? A step
+   adds at most one message.</li>
+<li><strong>At a set: is it already up?</strong> Then this set has no effect (Step 5, the specification's sentence): the flag stays
+   up, with the info of the set that raised it. It is still a mistake worth naming: the layer reports two sets with
+   no reset between as a race (Step 5). Only a set that finds the flag down raises it, with its own info.</li>
+<li><strong>At the end, only for a recording that runs again.</strong> Any flag still up is found set by the next run's wait (Step
+   5): one message for each such event, in event order.</li>
+<li><strong>Messages in the order found.</strong> As the steps are walked, the end's last: the order a reader goes through the
+   recording.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>Inside <code>CheckEventSteps</code>, a small struct of a "set" flag (false to start) and an info number (<code>0u</code>), and a
+   <code>std::map</code> from event number to it.</li>
+<li>For each step: take its event's state from the map, and the event's number in words with <code>std::to_string</code>.</li>
+<li>A <code>Wait</code>: if the state is not set, add the hang message; otherwise, if the state's info is not the step's, add the
+   info message. Change nothing.</li>
+<li>A <code>Set</code>: if the state is set, add the second-set message and change nothing. Otherwise mark it set, with the
+   step's info.</li>
+<li>A <code>Reset</code>: mark it not set.</li>
+<li>After the steps, only when the recording is resubmitted: for each event in the map, in order, that is still set,
+   add the left-set message. Return the messages. The rules below give each message's exact words.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one state for each event number, unset until a step names it: whether it is set, and the info of the set that set it</strong></td><td style="padding:4px 8px">the header: "An event no step has named yet is not set". One flag for each event (Step 5). The test sets event 0 and waits for event 1, and expects the message about event 1 and none that mentions "event 0".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>Wait</code> for an event not set: "waits for event N, which nothing set before it: the GPU waits for ever"</strong></td><td style="padding:4px 8px">the header. Step 4: a wait with nothing set is the one that hangs, so it is asked first. The test waits with no set, and after a set and a reset, and looks for the message both times.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>else, a <code>Wait</code> whose info is not the set's: "waits for event N with another dependency info than its set's"</strong></td><td style="padding:4px 8px">the header. Step 3: layer 1.4.357 reported the mismatch, but only after the commands that use it were recorded (its report came after the hazard at R's dispatch); the check names it before anything is recorded. The test sets with info 7 and waits with 8 (the message), then with 7 (no message).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a wait for an unset event gets only the first message</strong></td><td style="padding:4px 8px">the header: "A step adds at most one message, the first that applies". The tests search the list for each message, so a second one here would pass them: this is checked only by reading it (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "10 both messages for an unset wait (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>Wait</code> changes nothing</strong></td><td style="padding:4px 8px">waiting reads the flag; only a reset lowers it (the header). The test of an event left set does a set, then a wait, and expects the event still set at the end: a wait that lowered the flag would lose that message (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "10 a wait lowers the flag").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>Set</code> of an event already set: "sets event N again before a reset", and the state stays as it was, with the first set's info; a <code>Set</code> of an event not set sets it, with this step's info</strong></td><td style="padding:4px 8px">the header: "A Set of an event already set changes nothing: the event keeps the info of the Set that set it". Step 5: the specification's sentence, and the measurement: for a wait with the second set's info layer 1.4.357 reported the mismatch, for a wait with the first set's it did not, and the two sets it reported as a race. The test sets event 2 twice and looks for the message; then it sets event 0 with info 7 and again with info 8, and expects the info message for a wait with 8, and none for a wait with 7 (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "10 a second set replaces the info").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>Reset</code>: the event is not set</strong></td><td style="padding:4px 8px">the header: "a Reset makes it not set". The next set starts clean. With a reset that does nothing, three tests fail: the wait after a set and a reset, the second set after a reset, and the event left set (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "10 check: reset ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>when <code>resubmitted</code>: each event still set at the end, in event order: "event N is still set at the end: the next submission's wait finds it set, and waits for nothing"</strong></td><td style="padding:4px 8px">the header. Step 5: once, an event left set is harmless; run again, the next run's wait can find it set by the run before. The test expects no message for a set and a wait submitted once, this one when submitted again, and none with a reset at the end.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the messages in the order of the steps, the end's last</strong></td><td style="padding:4px 8px">the header: "after the steps' messages". The tests search the list, so the order is checked only by reading it (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "10 the messages in reverse order (passes)").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A wait for an event nothing set is reported</span></li><li><span class="no-term">A wait must use its set&#x27;s dependency info</span></li><li><span class="no-term">An event set twice before a reset is reported</span></li><li><span class="no-term">An event left set is reported when the recording is submitted again</span></li><li><span class="no-term">Events are checked one by one</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>std::map&lt;uint32_t, State&gt;</code>, <code>State</code> a small struct of <code>set</code> and <code>info</code>, does both jobs: <code>events[step.event]</code> makes
+an unset state the first time an event is named, and walking the map at the end goes in event order. A <code>switch</code> on
+<code>step.command</code> keeps the three cases apart; <code>std::to_string</code> makes N.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>State = { set = false, info = 0 }
+events = map from event number to State;  messages = empty
+for each step:
+    e = events[step.event]                  (made unset if new)
+    N = step.event
+    Wait:
+        if not e.set:
+            &quot;waits for event N, which nothing set before it:
+             the GPU waits for ever&quot;
+        else if e.info != step.info:
+            &quot;waits for event N with another dependency info than
+             its set&#x27;s&quot;
+    Set:
+        if e.set: &quot;sets event N again before a reset&quot;
+                  (nothing changes: the first set&#x27;s info stays)
+        else:     e.set = true;  e.info = step.info
+    Reset:
+        e.set = false
+if resubmitted:
+    for each event N, in order, whose state is set:
+        &quot;event N is still set at the end: the next submission&#x27;s
+         wait finds it set, and waits for nothing&quot;
+return messages
+(each message is one line; the breaks above are only for the page)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Sync/Events.cpp</code></p><pre><code>std::vector&lt;std::string&gt; CheckEventSteps(const std::vector&lt;EventStep&gt;&amp; steps, bool resubmitted)
+{
+    struct State
+    {
+        bool     set{false};
+        uint32_t info{0u};
+    };
+    std::map&lt;uint32_t, State&gt; events;                            // one flag for each event, in event order
+    std::vector&lt;std::string&gt; messages;
+    for (const EventStep&amp; step : steps)
+    {
+        State&amp; e = events[step.event];
+        const std::string n = std::to_string(step.event);
+        switch (step.command)
+        {
+        case EventCommand::Wait:
+            if (!e.set)
+                messages.push_back("waits for event " + n + ", which nothing set before it: the GPU waits for ever");
+            else if (e.info != step.info)
+                messages.push_back("waits for event " + n + " with another dependency info than its set's");
+            break;
+        case EventCommand::Set:
+            if (e.set)                                           // a set of an event already set has no effect:
+                messages.push_back("sets event " + n + " again before a reset");
+            else                                                 // the event keeps the info of the set that set it
+            {
+                e.set = true;
+                e.info = step.info;
+            }
+            break;
+        case EventCommand::Reset:
+            e.set = false;
+            break;
+        }
+    }
+    if (resubmitted)
+        for (const auto&amp; [id, e] : events)
+            if (e.set)
+                messages.push_back("event " + std::to_string(id) +
+                                   " is still set at the end: the next submission's wait finds it set, and waits for nothing");
+    return messages;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>9 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A wait for an event nothing set is reported</span>
+<span class="ok">  ok        A wait must use its set's dependency info</span>
+<span class="ok">  ok        An event set twice before a reset is reported</span>
+<span class="ok">  ok        An event left set is reported when the recording is submitted again</span>
+<span class="ok">  ok        Events are checked one by one</span></code></pre><p>9 of 14 pass. The five tests of the plan wait for <code>PlanSplits</code>.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The plan</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The plan">
+<h3><span class="num">Step 11</span>The plan</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;SplitPoint&gt; PlanSplits(const std::vector&lt;FrameGraph::PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; order);</code></div>
+<p class="part-of-step">The job</p><p><code>PlanSplits</code> decides, for every edge of Lesson 65's graph and every resource the edge is on, whether an event can split
+its barrier. <code>order</code> is the order the passes run in. The result is one <code>SplitPoint</code> for each edge and resource: the
+earlier pass (<code>writer</code>), the later one (<code>reader</code>), the resource, and <code>split</code>, true when the barrier's first half can go
+after the writer and its second before the reader. Which barrier each edge gets is not decided here (Step 6). No
+Vulkan call, nothing fails.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The edges are Lesson 65's.</strong> <a href="65-the-render-graph-part-one.html#step-8">Lesson 65</a>'s <code>DependenciesOf</code> gives, for one pass, the passes it
+   must wait for, as pass numbers. Each such edge is a barrier somewhere in the frame; the only question here is
+   whether it can be split. Step 6 and its figure are the whole of it.</li>
+<li><strong>Positions, not numbers.</strong> "Between" means between in the order the frame runs, not between in pass numbers. So the
+   first thing to know is each pass's position in <code>order</code>.</li>
+<li><strong>One point for each resource.</strong> An edge can be on several resources, and each is its own image with its own
+   barrier and layouts: the resources both passes use, where at least one of the two writes. Two reads need no wait.</li>
+<li><strong>Worth splitting?</strong> Only when something runs between the two passes: with the reader's position more than one past
+   the writer's. Next to each other, a split is two commands where one barrier does.</li>
+<li><strong>Allowed?</strong> Only when nothing that runs between touches the resource, reading or writing. A write there is Step
+   3's mistake, work between a set and its wait touching what the event guards; a read there meets the layout change
+   that a split barrier makes at its set (Step 6).</li>
+<li><strong>The trap is the comparison.</strong> An order that is not valid puts a reader before its writer, and a difference of
+   unsigned positions then wraps round to a large number: "split". Compared with "greater than", such an edge is never
+   split. The order is the caller's to check (<a href="65-the-render-graph-part-one.html#step-9">Lesson 65</a>'s <code>OrderIsValid</code>); every edge is planned
+   anyway, split or not, because the caller needs a barrier for each.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>A table of positions, one entry for each pass: for each index of the order, the pass at that index has that
+   position.</li>
+<li>For each pass of the order in turn, the reader: its edges are what <code>DependenciesOf</code> gives for the passes and that
+   reader; sort them by position, with <code>std::sort</code> and a lambda that compares two passes' positions.</li>
+<li>For each of those, the writer: collect each resource that a use of the reader and a use of the writer share, where
+   at least one of the two accesses is not <code>Access::Read</code>, each once (<code>std::find</code> before adding), and sort them by
+   number.</li>
+<li>For each such resource: there is room when the reader's position is greater than the writer's position plus one
+   (compared, never subtracted). While there is room, look at each pass at a position strictly between the two; if any
+   of its uses names the resource, there is no room.</li>
+<li>Append a <code>SplitPoint</code> of the writer, the reader, the resource, and the room as its split. After every reader, return
+   the plan.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>position[p]</code> is pass <code>p</code>'s index in <code>order</code></strong></td><td style="padding:4px 8px">the header ("at least one pass runs between the two in order"): the passes between are those between in the order the frame runs. The test of every edge runs the passes in the order 1, 0, 2, 3, where numbers and positions differ.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each pass of <code>order</code> in turn is the reader; its edges are <code>DependenciesOf(passes, reader)</code>, Lesson 65's, taken in order of their position</strong></td><td style="padding:4px 8px">the header: "In order of the reader's position, then the writer's". An edge is exactly a wait: no edge, no barrier to split. The test expects d's two edges with b, at position 0, before a, at position 1.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for each edge, the resources both passes use where at least one of the two writes (an access that is not <code>Read</code>), each once, in order of resource number</strong></td><td style="padding:4px 8px">the header: "each resource both touch with at least one write", "then the resource". Each resource is its own image, with its own barrier and layouts. The test gives one edge resources 5 and 4, named 5 first, and expects 4 then 5. Two passes that both only read a resource get no point on it: the test's c and e both read resource 0, and their only point is on resource 2, which c writes. No test has a pass that names one resource twice, so "each once" is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>writer</code> is the edge's earlier pass, even when it only reads</strong></td><td style="padding:4px 8px">the header: "the earlier pass of the edge ... on a write-after-read edge it only reads". <code>DependenciesOf</code> gives write-after-read edges too. The test has r read resource 5 and w then write it, and expects a point with r as <code>writer</code> (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "11 writer and reader swapped").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>split</code> only when <code>position[reader] &gt; position[writer] + 1</code></strong></td><td style="padding:4px 8px">the header: "Adjacent, there is nothing to run between: one barrier". Step 6: next to each other, a plain barrier is one command, not two. The test runs a and c next to each other and expects no split.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>compared with <code>&gt;</code>, never by a difference</strong></td><td style="padding:4px 8px">the header: "An edge whose two passes are the wrong way round is still planned, and never split". In such an order <code>position[reader] - position[writer]</code> in <code>uint32_t</code> wraps round to a number above 1. The test runs c before a, and expects that edge planned and not split.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>and only when no pass at a position between the two uses the resource at all, reading or writing</strong></td><td style="padding:4px 8px">the header: "none of the passes between uses that resource". Step 3 measured a write between a set and its wait; for a read between, Step 6 gives the specification's reason, the layout change at the set, which no run here measured. The test with b reading resource 0 between a and c expects no split; with b touching only resource 1, a split.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every edge and resource gets a point, split or not</strong></td><td style="padding:4px 8px">the header: "One SplitPoint for each pass in order, each of its DependenciesOf, each resource". The caller needs a barrier for each, split or whole. The test of every edge expects exactly three points for its four passes, and checks their fields (<a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>, "11 only split edges planned").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A barrier with work between its two passes can be split</span></li><li><span class="no-term">Work between that touches the resource keeps the barrier whole</span></li><li><span class="no-term">Two passes next to each other get one barrier</span></li><li><span class="no-term">Every edge is planned, on every resource it shares</span></li><li><span class="no-term">Two reads of one resource need no event</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>DependenciesOf</code> is <a href="65-the-render-graph-part-one.html#step-8">Lesson 65</a>'s, in <code>RenderGraph.hpp</code>; it returns pass numbers. <code>std::sort</code> with a
+lambda that compares <code>position[x]</code> and <code>position[y]</code> puts them in run order. For the shared resources, a small vector,
+<code>std::find</code> to keep each once, and <code>std::sort</code>. The loop over the passes between goes from <code>position[writer] + 1</code> up
+to, not including, <code>position[reader]</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>position[p] = the index of p in order, for each p in order
+plan = empty
+for each pass reader, in order:
+    writers = DependenciesOf(passes, reader),
+              sorted by position
+    for each writer:
+        shared = each resource that reader and writer both use,
+                 where at least one access is not Read; each once;
+                 sorted by number
+        for each resource in shared:
+            room = position[reader] &gt; position[writer] + 1
+            for each position k strictly between the two, while room:
+                if pass order[k] uses resource: room = false
+            append { writer, reader, resource, split = room }
+return plan</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Sync/Events.cpp</code></p><pre><code>std::vector&lt;SplitPoint&gt; PlanSplits(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; order)
+{
+    std::vector&lt;uint32_t&gt; position(passes.size(), 0u);
+    for (uint32_t i = 0; i &lt; order.size(); ++i)
+        position[order[i]] = i;
+    std::vector&lt;SplitPoint&gt; plan;
+    for (uint32_t i = 0; i &lt; order.size(); ++i)
+    {
+        const uint32_t reader = order[i];
+        std::vector&lt;uint32_t&gt; writers = DependenciesOf(passes, reader);   // Lesson 65's edges
+        std::sort(writers.begin(), writers.end(), [&amp;](uint32_t x, uint32_t y) { return position[x] &lt; position[y]; });
+        for (uint32_t writer : writers)
+        {
+            std::vector&lt;uint32_t&gt; shared;                        // the resources this edge is on
+            for (const ResourceUse&amp; r : passes[reader].uses)
+                for (const ResourceUse&amp; w : passes[writer].uses)
+                    if (r.resource == w.resource &amp;&amp; (r.access != Access::Read || w.access != Access::Read) &amp;&amp;
+                        std::find(shared.begin(), shared.end(), r.resource) == shared.end())
+                        shared.push_back(r.resource);
+            std::sort(shared.begin(), shared.end());
+            for (uint32_t resource : shared)
+            {
+                bool room = position[reader] &gt; position[writer] + 1u;   // a pass between the two; never, out of order
+                for (uint32_t k = position[writer] + 1u; room &amp;&amp; k &lt; position[reader]; ++k)
+                    for (const ResourceUse&amp; use : passes[order[k]].uses)
+                        if (use.resource == resource)
+                            room = false;                        // work between touches what the event guards
+                plan.push_back(SplitPoint{writer, reader, resource, room});
+            }
+        }
+    }
+    return plan;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>14 of 14 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 69 · Events and split barriers
+
+  14 of 14 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A barrier with work between its two passes can be split</span></li><li><span class="no-term">Work between that touches the resource keeps the barrier whole</span></li><li><span class="no-term">Two passes next to each other get one barrier</span></li><li><span class="no-term">Every edge is planned, on every resource it shares</span></li><li><span class="no-term">Two reads of one resource need no event</span></li></ul><p>All 14 pass.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 69)
+TestEngine.bat 69
+REM this lesson and every one before it
+TestEngine.bat 69 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>An image barrier carries a Lesson 66 barrier whole</td><td>Step 9</td><td>the six fields</td></tr>
+<tr><td>A dependency info points at its barriers</td><td>Step 9</td><td>one info</td></tr>
+<tr><td>A wait for an event nothing set is reported</td><td>Step 10</td><td>the hang</td></tr>
+<tr><td>A wait must use its set&#x27;s dependency info</td><td>Step 10</td><td>exactly equal</td></tr>
+<tr><td>An event set twice before a reset is reported</td><td>Step 10</td><td>a second set</td></tr>
+<tr><td>An event left set is reported when the recording is submitted again</td><td>Step 10</td><td>the reset</td></tr>
+<tr><td>Events are checked one by one</td><td>Step 10</td><td>one flag each</td></tr>
+<tr><td>A barrier with work between its two passes can be split</td><td>Step 11</td><td>split</td></tr>
+<tr><td>Work between that touches the resource keeps the barrier whole</td><td>Step 11</td><td>Step 3's rule</td></tr>
+<tr><td>Two passes next to each other get one barrier</td><td>Step 11</td><td>not split</td></tr>
+<tr><td>Every edge is planned, on every resource it shares</td><td>Step 11</td><td>every edge</td></tr>
+<tr><td>Two reads of one resource need no event</td><td>Step 11</td><td>no false edge</td></tr>
+<tr><td>An event can be made</td><td>Step 8</td><td>a handle</td></tr>
+<tr><td>A split barrier orders a copy after the write it waits for, with other work between</td><td>Step 9</td><td>on the GPU</td></tr>
+</table>
+<p><strong>Done when</strong> all 14 pass, and <code>TestEngine.bat 69 upto</code> passes too. Two need a GPU; on a machine without one they are
+skipped, and say so. With a <code>RecordSetEvent</code> that records nothing, the last one fails at once: validation layer
+1.4.357 reports the wait, and the tests' messenger stops the submit. Where the submit goes through, the wait waits for ever (Step 4),
+and the test waits for its commands at most five seconds, then says so and ends the run, rather than hanging it.</p>
+<p><a href="renders/69/mutations.py"><code>renders/mutations.py</code></a> makes 33 small changes to the reference code of this lesson, one at a time, and runs these tests
+on each (18 in each run: these 14, and the 4 of the test framework's own <code>TestCraft.cpp</code>); <a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>
+names the tests that catch each one. 28 are caught. The changes whose names end in "(passes)" break a
+rule that the page above says is checked only by reading it: among them the event made without <code>DEVICE_ONLY</code>, which
+nothing in Vulkan reads back; the flag changes what the host may do with the event, and these tests never let the host
+touch it. One change is a <code>RecordSetEvent</code> that records nothing: on layer 1.4.357 the GPU test failed at once, the
+submit stopped by the tests' messenger (<a href="renders/69/hang.out"><code>renders/hang.out</code></a>, run 1); with that one message muted, the test ended the run
+after its five seconds, saying why (run 2, 5.1 seconds of wall-clock time in all).</p>
+<div class="box"><span class="box-title">At work</span><p>Split barriers are how a renderer gives a GPU work to do while a write is made ready: the set as early as the write
+allows, the wait as late as the read allows. Whether that buys time depends on the GPU; it was not measured
+here. What does not depend on the GPU are Steps 3 to 5: the infos equal, nothing between that touches what is
+guarded, and a reset before the next run.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="70-async-compute-and-its-hazards.html">Lesson 70</a> is async compute and its hazards: work on a second queue, which no barrier of the first
+  orders.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="68-barriers-stages-access-masks.html"><span class="arrow">←</span> 68. Barriers, stages, access masks</a>
+<a href="70-async-compute-and-its-hazards.html" class="next">70. Async compute and its hazards <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

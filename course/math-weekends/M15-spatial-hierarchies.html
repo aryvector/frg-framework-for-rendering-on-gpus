@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M15. Spatial hierarchies — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · Why a tree can skip work</a>
+<a href="#sec1">Part two · What it saved, measured</a>
+<a href="#sec2">Part three · A bad tree is worse than none</a>
+<a href="#sec3">Part four · What makes a tree good</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M15 · Part 4 · Chapter 3 · Maths day</span></div>
+<div class="eyebrow">Part 4 · Chapter 3 · Maths day</div>
+<h1><span class="emoji">&#127795;</span>Spatial hierarchies</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts: why a hierarchy can skip work, what it actually saved in a
+measured scene — which is not what the textbook promises — why a badly built one
+is worse than none, and what decides whether one is well built. Part 5's maths
+day on BVH construction takes the last part further, for rays.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Looking for a book in a library, you do not check every shelf. You go to the
+right floor, the right aisle, the right shelf. Each step rules out everything
+beneath the choices you did not take — thousands of books eliminated by one
+glance at a sign.</p>
+<p>A spatial hierarchy gives a renderer the same trick: bounding volumes around
+groups of objects, groups of groups, up to one volume around the scene. If a
+group's volume is outside the view, so is everything inside it, and none of it
+needs testing. That is the promise. Today measures how much of it a real scene
+delivers, and finds that the saving comes mostly from somewhere else.</p></div>
+
+<h2 id="sec0">Part one · Why a tree can skip work</h2>
+<p>Build a binary tree: each leaf is one object's box, and each inner node is the
+box around its two children, M14's box of boxes. 1,024 objects make a tree of
+2,047 nodes and 11 levels, since 2<sup>10</sup> = 1,024 leaves need ten halvings.</p>
+<p>Culling starts at the root and asks M13's plane test of each node's box. Three
+answers are possible, and each saves work differently:</p>
+<ul>
+<li><strong>Outside</strong> — the whole subtree is culled; nothing beneath is tested.</li>
+<li><strong>Inside every plane</strong> — the whole subtree is visible; nothing beneath needs testing either.</li>
+<li><strong>Partly</strong> — look at the two children.</li>
+</ul>
+<p>Only the partly-inside nodes cost work below them. The hope is that there are
+few: that the frustum's edges cut through only a thin band of the tree.</p>
+
+<h2 id="sec1">Part two · What it saved, measured</h2>
+<p>1,024 boxes on a grid in front of the camera, a 90-degree frustum reaching 40
+units, 400 of the boxes visible. Culled flat, that is 1,024 box tests. With a
+tree built by splitting each group in half along its longer side:</p>
+<svg viewBox="0 0 640 232" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="16" font-size="12" fill="#4A5568">box tests to cull 1,024 objects, 400 of them visible — counted, not estimated</text>
+  <text x="18" y="45" font-size="12" fill="#2D3748">flat: every box</text><rect x="210" y="30" width="174" height="20" fill="#E2E8F0"/><text x="390" y="45" font-size="12" fill="#2D3748" font-weight="700">1,024</text>
+  <text x="18" y="75" font-size="12" fill="#2D3748">good tree, rejecting only</text><rect x="210" y="60" width="150" height="20" fill="#BEE3F8"/><text x="366" y="75" font-size="12" fill="#2D3748" font-weight="700">883</text>
+  <text x="18" y="105" font-size="12" fill="#2D3748">good tree, accepting inside</text><rect x="210" y="90" width="38" height="20" fill="#C6F6D5"/><text x="254" y="105" font-size="12" fill="#2D3748" font-weight="700">223</text>
+  <text x="18" y="135" font-size="12" fill="#2D3748">bad tree, rejecting only</text><rect x="210" y="120" width="323" height="20" fill="#FED7D7"/><text x="539" y="135" font-size="12" fill="#2D3748" font-weight="700">1,899</text>
+  <text x="18" y="165" font-size="12" fill="#2D3748">bad tree, accepting inside</text><rect x="210" y="150" width="305" height="20" fill="#FED7D7"/><text x="521" y="165" font-size="12" fill="#2D3748" font-weight="700">1,795</text>
+  <text x="18" y="196" font-size="12" fill="#2D3748">The good tree saves little by rejecting and a great deal by accepting.</text>
+  <text x="18" y="214" font-size="12" fill="#2D3748">The bad tree costs more than no tree at all.</text>
+</svg>
+
+<p>Rejecting outside subtrees alone saved only 14 per cent: 883 tests. With 40 per
+cent of the scene visible, the view's edges cross a large share of the nodes, and
+every partly-inside node costs its own test plus its children's. What made the
+tree worthwhile was the other answer. Accepting a subtree that is inside every
+plane, without testing its leaves, took the count to 223 — a fifth of the flat
+cost. The textbook picture of trees saving work by rejecting is right for scenes
+mostly outside the view; for a scene mostly in it, accepting is where the saving
+is.</p>
+
+<h2 id="sec2">Part three · A bad tree is worse than none</h2>
+<p>The same 1,024 boxes, the same tree shape, but grouped by their position in a
+shuffled list instead of by where they are — what "split the array in half" gives
+when the array is in no particular order. Now every group's box spans objects from
+all over the scene, and nearly every box overlaps the frustum's edges.</p>
+<p>Measured: 1,899 box tests, nearly twice the flat 1,024. Accepting inside
+subtrees barely helps, 1,795, because hardly any box is entirely inside. The tree
+visits most of its 2,047 nodes and pays for each. A hierarchy's value is entirely in
+how well its groups follow the objects' positions; built badly, it is overhead with
+extra steps.</p>
+
+<h2 id="sec3">Part four · What makes a tree good</h2>
+<p>A good tree groups objects that are near each other, so each node's box is
+small and mostly full. Splitting at the median along the longest side does that
+for evenly spread objects. The measure that generalises it is the probability that
+a test reaches a node, which for rays is proportional to the node's surface area —
+the surface area heuristic of Part 5's maths day. For culling, the same idea
+reads: the fewer node boxes the view's edges cross, the cheaper the cull.</p>
+<p>Two practical consequences. Objects that move must refit their ancestors'
+boxes each frame, or rebuild the tree when refitting has let the boxes grow
+loose. And for GPU culling (Lesson 85), a flat test of every object in parallel is
+often faster than a tree walk in practice — a lesson this day's numbers support:
+unless the tree is good and the accept shortcut is taken, the tree's advantage is
+small.</p>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Work these</span><div class="practice-q">P1. How many nodes and levels does a binary tree over 1,024 leaves have?</div><details><summary>Show answer</summary><p>2,047 nodes — 1,024 leaves and 1,023 inner nodes — and 11 levels, since ten halvings take 1,024 to 1.</p></details><div class="practice-q">P2. What are the three answers a node's box can give against the frustum, and which cost work below it?</div><details><summary>Show answer</summary><p>Outside, inside every plane, and partly inside. Only partly inside needs its children tested.</p></details><div class="practice-q">P3. Why did rejecting outside subtrees save only 14 per cent here?</div><details><summary>Show answer</summary><p>40 per cent of the scene was visible, so the view's edges crossed many nodes; each partly-inside node costs its test and its children's. 883 tests against 1,024.</p></details><div class="practice-q">P4. What took the count to 223?</div><details><summary>Show answer</summary><p>Accepting subtrees inside every plane without testing their leaves — their contents are visible without asking.</p></details><div class="practice-q">P5. Why did the tree grouped by list order cost 1,899 tests?</div><details><summary>Show answer</summary><p>Its groups ignored position, so nearly every box spanned the scene and crossed the view's edges. The walk visited most of the 2,047 nodes: nearly twice the flat cost.</p></details><div class="practice-q">P6. What must happen to a tree when its objects move?</div><details><summary>Show answer</summary><p>Each moved object's ancestors' boxes must be refitted, and when refitting has left them loose, the tree rebuilt.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. If only 5 per cent of the scene were visible, which answer would do most of the saving, and why?</div><details><summary>Show answer</summary><p>Rejection. Measured, with the view shortened so 42 of the 1,024 boxes — 4 per cent — are visible: rejecting alone takes 139 tests, and accepting as well only 103. Most of the scene lies wholly outside, so large subtrees are culled near the root. With 39 per cent visible it was the other way round, 883 against 223. The balance between the two answers depends on the fraction visible — which is why one scene's measurement does not settle it.</p></details><div class="practice-q">H2. A uniform grid of cells instead of a tree: when is it better?</div><details><summary>Show answer</summary><p>When objects are evenly spread and similar in size: finding the cells a view covers is direct, with no tree walk. When objects cluster — a city with empty countryside — most cells are empty or crowded, and a tree adapts where a grid cannot.</p></details><div class="practice-q">H3. After a level loads, culling is fast; after an hour of play it is slow, though the scene looks the same. What happened?</div><details><summary>Show answer</summary><p>Objects moved and the tree was only refitted. Their boxes grew to span where the objects went, overlapping more and more, and the walk now visits most nodes — part three's bad tree, arrived at gradually. Rebuild, or rebuild the parts whose boxes have grown most.</p></details><div class="practice-q">H4. Should GPU culling (Lesson 85) walk a tree or test every object flat?</div><details><summary>Show answer</summary><p>Often flat: every object tested in parallel is simple and fast, and a tree walk is branchy and serial along its depth. A two-level compromise — cull groups first, then the objects of visible groups — keeps most of the tree's saving with little of its divergence. Measure both on your content.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> hierarchies of bounding volumes, the three answers of a node test, rejecting against accepting, a measured scene, trees worse than none, median splits, the surface area idea, refitting and rebuilding, flat culling on the GPU.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-4-3.html"><span class="arrow">←</span> Part 4 · Chapter 3 review</a>
+<a href="../lessons/99-pipeline-variants-and-permutations.html" class="next">99. Engine: Pipeline variants and permutations <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

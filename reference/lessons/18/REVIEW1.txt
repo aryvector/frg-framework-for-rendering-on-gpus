@@ -1,0 +1,115 @@
+REVIEW1 of Lesson 18 "Viewport arrays" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements and the checks hold: make.sh re-run gives make.out byte for byte; the vk.xml
+spirvcapability entries give exactly the table's features; shadertool's source has the vertex shader the page prints
+word for word, draws vkCmdDraw(cmd, 3, viewportCount, 0, 0), splits the width into equal slices, and turns on the
+two output features; every distance in Step 8's "why" (39.5, 40.5, 45.5, 43.1) is right for pixel centres; the 13
+spec titles match @tests; both answer shaders give the sim's 9 and 13 of 13 with no validation message. One figure
+is wrong (the route says "11 of 11"), and the checks cannot see the lesson's main idea: a fragment shader that never
+reads gl_ViewportIndex passes all thirteen. Fixits 16a (warm-up) and 18a (this lesson's own) are correct. 1 E, 3 G,
+6 S.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course: identical to renders/make.out.
+- glslangValidator on vertex_writes_viewport_no_extension.vert, in full: after "Possible extensions include:" come
+  "GL_ARB_shader_viewport_layer_array" and "GL_NV_viewport_array2" (finding 5).
+- vk.xml: MultiViewport -> multiViewport, Geometry -> geometryShader, ShaderViewportIndex ->
+  VkPhysicalDeviceVulkan12Features.shaderOutputViewportIndex, ShaderLayer -> shaderOutputLayer, Tessellation ->
+  tessellationShader. VK_NV_viewport_array2 is in vk.xml. spirv.core.grammar.json: BuiltIn ViewportIndex has
+  capabilities [MultiViewport, ShaderViewportIndex, ShaderViewportIndexLayerEXT, MeshShadingNV, MeshShadingEXT], Layer
+  [Geometry, ShaderLayer, ShaderViewportIndexLayerEXT, MeshShadingNV, MeshShadingEXT].
+- shadertool/src: default_quad_vert_viewports (shadertool.cpp:636-647) is the page's listing; main.cpp:542-545 turns
+  on shaderOutputViewportIndex and shaderOutputLayer when viewport_arrays; :571 turns on multiViewport whenever the
+  device has it; :1294-1300 equal slices, one vkCmdSetViewport and one vkCmdSetScissor; :1351 vkCmdDraw(cmd, 3, n,
+  0, 0); shaders are compiled with "glslangValidator -V --target-env vulkan1.3" (shadertool.cpp:574); --info prints
+  "max viewports".
+- shaders/step-7.frag and step-8.frag against shader-specs/lesson18.spec: 9 of 13 (the four white checks failing, as
+  sim/step-7.txt) and 13 of 13; with --verbose, no validation message.
+- Six variants of step-8.frag against the spec, all 13 of 13: viewport size hard-coded vec2(160.0, 200.0); `<= 40.0`;
+  radius 40.4; radius 39.6; `pixel = mod(gl_FragCoord.xy, viewport)`; and the colour chosen by `gl_FragCoord.x <
+  160.0` instead of gl_ViewportIndex (findings 2 and 3).
+- Distances by hand, pixel centres against (80, 100): (119.5, 100.5) 39.50; (80.5, 139.5) 39.50; (120.5, 100.5)
+  40.50; (80.5, 145.5) 45.50; (110.5, 130.5) 43.13; ellipse.frag at (80, 145): |v_uv - 0.5| = 0.2275 < 0.25, white;
+  square.frag at (110, 130): max = 30.5 < 40, white.
+- The 13 `title` lines of the spec against @tests (diff empty); sim/summary.json against both @seen lines.
+- Cross-references read in their lesson.md: 02 (gl_FragCoord, Step 3), 03 Steps 2 and 3, 04 Step 1 (the push
+  block), 07, 08 Step 2 (gl_InstanceIndex from firstInstance), 12 Step 1 (lanes, subgroups), 16 Step 2 (atoms, for
+  16a), 19, 26 (layered images, gl_Layer).
+- verify_fixits.sh for 16a and 18a, one at a time: both "ok"; outputs the same as the bundle's but for times.
+- Screenshots of the six SVGs and the two step pictures; at 390 px no horizontal scroll.
+
+Findings
+
+1. E  diagrams.py:16 (route(), the last box) and the built page (18-viewport-arrays.html:134)
+   The route ends "Step 9 · 11 of 11". The spec has 13 checks; the outcome box, Step 6, Step 8's @seen and "Done
+   when" all say thirteen.
+   Fix: '13 of 13'.
+
+2. G  lesson.md:17-19 (outcome: "your fragment shader learns which viewport it is in") and :83-84 (Step 3), against
+   shader-specs/lesson18.spec
+   Nothing checks that the fragment shader reads gl_ViewportIndex. `vec3 colour = (gl_FragCoord.x < 160.0) ? orange :
+   blue` passes 13 of 13, and so would `gl_FragCoord.x < 0.5 * pc.u_resolution.x`. The spec's own "why" for the
+   second check says "which means the fragment shader has to know which viewport it is in", which is not true of the
+   check. ShaderCheck's `requires` only matches opcodes (ShaderCheck.cpp:311-317, 493-512), so it cannot ask for
+   the MultiViewport capability or the ViewportIndex built-in.
+   Fix: teach ShaderCheck `requires capability MultiViewport` (OpCapability's operand) and add that check, with a
+   title such as "The colour comes from gl_ViewportIndex". Until then, say on the page that the checks cannot tell.
+
+3. G  lesson.md:185 (Step 8 why, "`pc.u_resolution.x * 0.5`") against the spec
+   The spec renders one size, 320 by 200, so a shader with the viewport's size written in as vec2(160.0, 200.0)
+   passes 13 of 13. The reason the page gives for reading pc.u_resolution is not checked.
+   Fix: if the spec format allows a second render line, add one at another size (e.g. 400 by 200, centres at
+   (100, 100) and (300, 100)); otherwise state that the size is not varied.
+
+4. G  lesson.md:97-99 (Step 3, "shadertool turns on the two output features ... your fragment shader needs nothing
+   extra")
+   The table's first row says the fragment shader's read declares MultiViewport and needs multiViewport, and Step 1
+   says two viewports need multiViewport. The page then names only the two output features as what shadertool turns
+   on. It also turns on multiViewport (main.cpp:571, always, when the device has it; its comment records that
+   Lesson 18 raised validation errors before it did). A learner is left not knowing who enables the feature their
+   own shader needs.
+   Fix: "shadertool turns on multiViewport, and the two output features when the spec asks for two viewports".
+
+5. S  lesson.md:88 (@terminal make.out 4-9), the last line
+   Line 9 ends "Possible extensions include:" with nothing after it, because make.sh keeps only the first ERROR line;
+   glslang prints the two extension names on the next lines. The page never says what this line shows.
+   Fix: in make.sh print the next two lines too; and add a sentence: "Without the #extension line, writing
+   gl_ViewportIndex from a vertex shader does not compile (the last line)."
+
+6. S  lesson.md:94 (Step 3 table, "vertex or tessellation evaluation shader writes either | ShaderViewportIndex,
+   ShaderLayer")
+   Reads as "writing either declares both". Measured: writing gl_ViewportIndex alone declares only
+   ShaderViewportIndex (tessellation_writes_viewport.tese, line 8); the vertex shader that writes both declares both.
+   Fix: two rows, or "writes gl_ViewportIndex: ShaderViewportIndex; writes gl_Layer: ShaderLayer".
+
+7. S  lesson.md:92-93 (Step 3 table, "Geometry (glslang's choice)")
+   The note is given for gl_Layer only, but MultiViewport for reading gl_ViewportIndex is glslang's choice too: SPIR-V
+   allows the ViewportIndex built-in under several capabilities (MultiViewport, ShaderViewportIndex,
+   ShaderViewportIndexLayerEXT, mesh shading). A learner may conclude that only the Layer row depends on the compiler.
+   Fix: "(glslang's choice)" on both rows, or one sentence under the table.
+
+8. S  Step 7's "What you see now" (built page, from sim/step-7.txt)
+   The block shows the four FAILED checks without their "Why this matters" and "Hint" paragraphs, which shadertool
+   prints (sim/step-7.txt), while the labels paragraph says the checks are shown "from a real run". Shortening is
+   fine; saying so is the rule.
+   Fix: "(the reasons and hints shadertool prints under each FAILED line are left out here)".
+
+9. S  Fixit 16a (warm-up), page.md hint 2: "the range can stop an atom short"
+   For the hint's own example the range stops 22 bytes short (it ends at 127, the last byte asked for is 149); in
+   general it misses up to an atom less one byte. "An atom short" reads as "a whole atom (64 bytes) short".
+   Fix: "the range can end before the last byte asked for, by up to an atom less one byte".
+
+10. S  Fixit 18a (this lesson's own), page.md: "@output" is empty
+   15a, 17a and 17b each say under @output what the wrong line is; 18a says nothing, so the learner gets the bare
+   output.
+   Fix: "One check fails: pixel (240, 40), on the right crosshair's upright line, is blue. Its crossing line is
+   there."
+
+Fixits
+- 16a (warm-up): as shipped MyTest checks nothing and passes on both; their five tests all start on an atom (128, 0,
+  4032 = 63 x 64, 256, atoms of 1), as hint 2 says; offset 100 size 50 gives theirs offset 64 size 64 and yours offset
+  64 size 128, so the answer fails on theirs and passes on yours (verify_fixits: ok). Hint 1's Lesson 16 Step 2 does
+  say "the offset rounded down to its atom, the end rounded up to its atom".
+- 18a (own, warm-up of Lesson 20): broken fails only "The right crosshair has its upright line too", 5 of 6, as the
+  page says; hint 2's arithmetic (240.5 - 320 = -79.5) is right and the crossing line does test only local.y; the
+  fixed corner passes 6 of 6.

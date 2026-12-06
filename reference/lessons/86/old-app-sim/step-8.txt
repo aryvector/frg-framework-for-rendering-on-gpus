@@ -1,0 +1,77 @@
+[1/5] building your engine
+[2/5] building your app
+[3/5] checking your shader
+[4/5] running your app
+[5/5] checking what it drew
+
+Lesson 86 · Hierarchical depth and occlusion
+
+  FAILED   An object in front of the occluder is kept
+           pixel (49, 81) is rgb(76, 76, 76), expected rgb(0, 255, 0) within
+           4
+
+           Why this matters
+             Object B is nearer than anything in the buffer, so nothing can
+             hide it. Culled, the test is turned round, or the texels it read
+             held 0: on the course's GPU, a texel read before it was written
+             read 0, the nearest depth, which hides everything.
+
+           Hint
+             An object is culled when its nearest depth is greater than the
+             farthest depth it read; and a barrier after every level, the last
+             one before the test.
+
+  FAILED   An object seen through the hole is kept
+           pixel (61, 61) is rgb(255, 255, 255), expected rgb(0, 0, 255)
+           within 4
+
+           Why this matters
+             Object C is behind the occluder, but part of it lies over a hole
+             in it, and that part is seen through the hole: this pixel is over
+             the hole. A pyramid of the farthest depths keeps the hole, at
+             every level; a pyramid of the nearest loses it at level 1, and C
+             is culled while it can be seen. At level 1, two of the four texels
+             C reads take in the hole, so hold 1.0, and two hold only the
+             occluder's 0.3; the first texel is one of those two, so a test
+             that reads only the first, not all four, culls C as well.
+
+           Hint
+             Each texel above level 0 keeps the farthest of the four below it:
+             max, with 0 near and 1 far; and the test reads every texel the
+             object covers at its level, up to four.
+
+  FAILED   An object in the open is kept
+           pixel (9, 9) is rgb(255, 255, 255), expected rgb(255, 255, 0)
+           within 4
+
+           Why this matters
+             Object D is over the background, whose depth is the farthest there
+             is, so nothing is in front of it.
+
+           Hint
+             Culled, the comparison is turned round: an object is culled when
+             it is farther than what it read, not nearer.
+
+  FAILED   F, hidden behind the occluder, is kept: the pyramid's test is conservative
+           pixel (73, 61) is rgb(76, 76, 76), expected rgb(0, 255, 255)
+           within 4
+
+           Why this matters
+             F's rectangle, texels 17 and 18 across, 14 to 16 down, is all
+             occluder at level 0, but at its level, 1, its texels take in the
+             hole beside it, whose far depth keeps it. A test that reads level
+             0, or no pyramid at all, culls it; so does a pyramid of the
+             nearest depths.
+
+           Hint
+             Test at the finest level where the rectangle spans at most two
+             texels on each axis, not at level 0, and keep the farthest of
+             four.
+
+
+  4 of 8 passing.   Add --verbose to see the checks that passed.
+
+
+  The image is not what the assignment asked for.
+  Details above.
+

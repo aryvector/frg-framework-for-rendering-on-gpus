@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signals, sampling, and why textures need mipmaps — GPU Depth</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Signals — starting with sound</a>
+<a href="#sec1">Sampling — turning continuous into discrete</a>
+<a href="#sec2">Aliasing — the villain</a>
+<a href="#sec3">How graphics deals with aliasing</a>
+<a href="#sec4" class="sub">1. Prefilter (remove high frequencies before sampling)</a>
+<a href="#sec5" class="sub">2. Supersample (sample more)</a>
+<a href="#sec6" class="sub">3. Temporal accumulation</a>
+<a href="#sec7">Filters in graphics</a>
+<a href="#sec8">The rendering-and-signals connection</a>
+<a href="#sec9">Part two · Frequency, properly</a>
+<a href="#sec10">Part three · Sampling and aliasing, with the mechanism</a>
+<a href="#sec11" class="sub">Why this makes prefiltering the only real fix</a>
+<a href="#sec12">Part four · Reconstruction and filter choice</a>
+<a href="#sec13" class="sub">Where this shows up in a frame</a>
+<a href="#sec14">What to do on this maths day</a>
+<a href="#sec15">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav">
+    <a href="../START-HERE.html">← Map</a>
+    <span>M4 · Part 1 · Chapter 4 · Maths day</span>
+  </div>
+  <div class="eyebrow">Part 1 · Chapter 4 · Maths day</div>
+  <h1><span class="emoji">📡</span>Signals, sampling, and why textures need mipmaps</h1>
+<div class="box teal"><span class="box-title">How to use the day</span><p>Four parts, each roughly an hour with a break between. Read a part, then do its problems before moving on; the later parts assume the earlier ones. Everything here is pencil work. Photograph your solutions into <code>NOTEBOOK/</code> when you finish.</p></div>
+  <div class="scenario"><span class="scenario-label">Picture this</span>
+<p>You keep hearing "the Nyquist limit" and "aliasing" and "prefiltering." These are signal-processing concepts, but they show up constantly in graphics: texture filtering, mipmaps, anti-aliasing, temporal reconstruction, denoising. Even the choice of which sampling pattern to use for MSAA has a signal-processing rationale.</p>
+<p>Today: enough signal processing to understand why textures need mipmaps, why aliasing looks the way it does, and what "frequency" means in an image.</p>
+</div>
+
+<h2 id="sec0">Signals — starting with sound</h2>
+
+<p>A signal is any function of time (or space). A sound is a signal — air pressure varying with time. An image is a signal — brightness varying with 2D position.</p>
+
+<p>Every signal can be decomposed into <strong>frequencies</strong>. A pure tone (a sine wave) is a single frequency. A complex sound is many frequencies added together. This decomposition is called a <strong>Fourier transform</strong>.</p>
+
+<h2 id="sec1">Sampling — turning continuous into discrete</h2>
+
+<p>A microphone captures continuous air pressure into discrete samples — say, 44,100 per second (CD quality). A camera sensor captures continuous light into discrete pixel values. In both cases we're <strong>sampling</strong> a continuous signal.</p>
+
+<p><strong>The Nyquist–Shannon theorem</strong> tells us: to accurately capture a signal, your sampling rate must be more than <strong>2× the highest frequency</strong> in the signal. If you sample slower than that, you get <strong>aliasing</strong> — high frequencies masquerade as low frequencies in your samples.</p>
+
+<h2 id="sec2">Aliasing — the villain</h2>
+
+<p>Classic example: filming a wagon wheel with one marked spoke, at 24 frames a second. At 6 revolutions a second the wheel turns 90° between frames, and the film shows it turning forwards at 6 — tracked correctly. At 12 revolutions a second it turns exactly 180° between frames, and forwards and backwards look identical: the film cannot tell which way it turns. At 20 revolutions a second it turns 300° between frames, which the film cannot tell from −60°: the wheel appears to turn <em>backwards</em>, at 4 revolutions a second — an alias. This is <em>temporal aliasing</em>, and 12 is exactly where it begins: half the sampling rate.</p>
+
+<p>In images: high spatial frequency patterns (thin stripes, distant checkerboard) get replaced by low-frequency patterns (moiré patterns, wavy artifacts). This is <em>spatial aliasing</em>.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 620 260" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;">
+  <style>
+    .lbl { font-family: system-ui, sans-serif; font-size: 13px; fill: #0E1628; text-anchor: middle; }
+    .title { font-family: system-ui, sans-serif; font-size: 14px; fill: #0E1628; text-anchor: middle; font-weight: bold; }
+  </style>
+
+  <text x="150" y="20" class="title">Low-frequency (safe to sample)</text>
+  <path d="M 30 100 Q 65 40 100 100 T 170 100 T 240 100 T 270 100" stroke="#1B4965" stroke-width="2" fill="none"/>
+  <g>
+<circle cx="30" cy="100" r="3" fill="#DC2626"/><circle cx="60" cy="100" r="3" fill="#DC2626"/><circle cx="90" cy="100" r="3" fill="#DC2626"/><circle cx="120" cy="100" r="3" fill="#DC2626"/><circle cx="150" cy="100" r="3" fill="#DC2626"/><circle cx="180" cy="100" r="3" fill="#DC2626"/><circle cx="210" cy="100" r="3" fill="#DC2626"/><circle cx="240" cy="100" r="3" fill="#DC2626"/><circle cx="270" cy="100" r="3" fill="#DC2626"/>
+  </g>
+  <text x="150" y="140" class="lbl">samples capture the wave</text>
+
+  <text x="450" y="20" class="title">High-frequency (aliased)</text>
+  <path d="M 330 100 Q 340 40 350 100 T 370 100 T 390 100 T 410 100 T 430 100 T 450 100 T 470 100 T 490 100 T 510 100 T 530 100 T 550 100 T 570 100" stroke="#1B4965" stroke-width="1.5" fill="none"/>
+  <g>
+<circle cx="330" cy="100" r="3" fill="#DC2626"/><circle cx="360" cy="100" r="3" fill="#DC2626"/><circle cx="390" cy="100" r="3" fill="#DC2626"/><circle cx="420" cy="100" r="3" fill="#DC2626"/><circle cx="450" cy="100" r="3" fill="#DC2626"/><circle cx="480" cy="100" r="3" fill="#DC2626"/><circle cx="510" cy="100" r="3" fill="#DC2626"/><circle cx="540" cy="100" r="3" fill="#DC2626"/><circle cx="570" cy="100" r="3" fill="#DC2626"/>
+  </g>
+  <path d="M 330 100 Q 400 60 470 100 T 570 100" stroke="#DC2626" stroke-width="2" stroke-dasharray="4,3" fill="none"/>
+  <text x="450" y="140" class="lbl">samples appear to trace a slower wave</text>
+  <text x="450" y="160" class="lbl">that's not really there</text>
+</svg>
+</div><div class="diagram-caption">Left: sampling rate is high enough. Right: the signal has too much high frequency; samples look like a totally different (lower) frequency.</div>
+
+<h2 id="sec3">How graphics deals with aliasing</h2>
+
+<p>Two main strategies:</p>
+
+<h3 id="sec4">1. Prefilter (remove high frequencies before sampling)</h3>
+<p>If the signal doesn't <em>have</em> high frequencies, aliasing can't happen. Prefiltering means: blur the signal first, so it has no frequency higher than half the sampling rate. Then sample. Samples now accurately represent the (smoothed) signal.</p>
+<p>This is what <strong>mipmaps</strong> do. Instead of sampling a texture at its full resolution when only a few pixels are shown, you sample from a pre-blurred version at appropriate resolution. Trilinear filtering blends two mip levels for smoother transitions.</p>
+
+<h3 id="sec5">2. Supersample (sample more)</h3>
+<p>Instead of one sample per pixel, take 4 or 16 samples per pixel. Average them. This raises the effective sampling rate.</p>
+<p>This is what <strong>MSAA</strong> does. Take multiple samples per pixel at coverage tests (with different sample locations), resolve to a single pixel by averaging. Only helps with geometric aliasing (edges), not shader aliasing.</p>
+
+<h3 id="sec6">3. Temporal accumulation</h3>
+<p>Take fewer samples per frame, but jitter the sample locations frame-to-frame. Accumulate across frames. Over time, coverage converges. This is <strong>TAA</strong>. Great for shader aliasing, but has its own issues (ghosting, blur).</p>
+
+<h2 id="sec7">Filters in graphics</h2>
+
+<p>Every "blur," "resize," "downsample" operation is a <strong>convolution</strong> with some kernel. Common kernels:</p>
+
+<ul>
+  <li><strong>Box filter</strong> — simple average of neighbors. Cheap, low quality (leaves high-frequency artifacts).</li>
+  <li><strong>Bilinear</strong> — weighted average by distance from a point. Standard texture sampling.</li>
+  <li><strong>Bicubic</strong> — smoother than bilinear at the cost of more samples. Higher-quality texture filtering.</li>
+  <li><strong>Gaussian</strong> — bell curve, smoothest transitions. Common for blurs and downsampling.</li>
+</ul>
+
+<p>All of these are convolutions. Convolution in space = multiplication in frequency (Fourier). Understanding this lets you reason about what a filter does to your image's frequency content.</p>
+
+<h2 id="sec8">The rendering-and-signals connection</h2>
+
+<p>Every visual artifact you'll ever debug — moiré, jagged edges, temporal shimmer, ghost trails, banding — is a signal-processing issue at some level. Understanding sampling theory won't magically fix them, but it gives you the vocabulary to describe what's going wrong.</p>
+
+<p>"That grass looks alias-y in the distance." → The sub-pixel geometry has high spatial frequency; you're undersampling. → Fix: distance-based LOD, alpha-to-coverage, geometric mip biasing.</p>
+
+<p>"This animation has shimmer." → Temporal aliasing. → Fix: TAA, or slow the underlying signal down.</p>
+
+<p>"Text looks jagged." → Undersampled edges. → Fix: subpixel-aware text rendering (RGB filtering), or supersample.</p>
+
+
+<h2 id="sec9">Part two · Frequency, properly</h2>
+<p>The claim that any signal decomposes into sinusoids is worth stating precisely, because the precise version is what you reason with.</p>
+<p>The Fourier transform takes a function of position and returns a function of frequency. Its magnitude at each frequency says how much of that frequency is present.</p>
+<p>Three properties do nearly all the work in graphics.</p>
+<p><strong>Linearity.</strong> The transform of a sum is the sum of the transforms. Which is why you can reason about a complicated image as a collection of frequency bands.</p>
+<p><strong>The convolution theorem.</strong> Convolution in space is multiplication in frequency, and vice versa:</p>
+<pre><code>F{ f ∗ g } = F{f} · F{g}</code></pre>
+<p>Blurring an image is convolving it with a kernel. In frequency that is multiplying by the kernel's spectrum, so a blur kernel is a low-pass filter: it multiplies high frequencies by something near zero. That single equivalence explains why blurring removes detail and why a badly chosen kernel can leave ringing.</p>
+<p><strong>Scaling.</strong> Narrow in space means wide in frequency. A tight blur kernel affects a broad band of frequencies; a wide one affects a narrow band. The extreme case is an impulse, which contains every frequency equally, and its opposite is a constant, which contains only frequency zero.</p>
+
+<h2 id="sec10">Part three · Sampling and aliasing, with the mechanism</h2>
+<p>Sampling a continuous signal at a regular interval is multiplying it by a comb of impulses. By the convolution theorem, multiplying in space is convolving in frequency — so the signal's spectrum gets copied, once at every multiple of the sampling rate.</p>
+<p>That is the whole mechanism. If the spectrum is narrower than half the sampling rate, the copies sit side by side and can be separated again. If it is wider, adjacent copies overlap, and the overlapped region is indistinguishable from a legitimate low frequency.</p>
+<p>That overlap is aliasing. The name is exact: a high frequency is masquerading under the alias of a low one, and once they have overlapped no filter can separate them.</p>
+<p>So the Nyquist condition — sample at more than twice the highest frequency — is not a rule of thumb. It is the condition for the copies not to overlap.</p>
+
+<h3 id="sec11">Why this makes prefiltering the only real fix</h3>
+<p>Once aliasing has happened the information is gone. Nothing downstream recovers it, which is why an aliased texture cannot be fixed by blurring afterwards: you blur the alias along with everything else.</p>
+<p>The fix has to come before sampling. Remove the frequencies that are too high, then sample. That is precisely what a mipmap is: a prefiltered copy of the texture with the high frequencies already removed, chosen so that whatever you sample is below Nyquist for the rate you are sampling at.</p>
+<p>And it is why the derivative-based LOD selection from Lesson 07 matters. The hardware measures how fast the texture coordinate changes per pixel, which is the sampling rate, and picks the mip level whose frequency content fits under it.</p>
+
+<h2 id="sec12">Part four · Reconstruction and filter choice</h2>
+<p>Sampling captures; reconstruction rebuilds. A filter kernel decides how samples are blended back into a continuous image, and different kernels trade different artifacts.</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px;margin:10px 0">
+<tr style="border-bottom:1px solid #E2E8F0"><th style="text-align:left;padding:5px 8px">Filter</th><th style="padding:5px 8px">Cost</th><th style="padding:5px 8px">Artifact</th></tr>
+<tr><td style="padding:5px 8px">Box (nearest)</td><td style="padding:5px 8px">1 sample</td><td style="padding:5px 8px">blocky; poor frequency response</td></tr>
+<tr><td style="padding:5px 8px">Bilinear</td><td style="padding:5px 8px">4 samples</td><td style="padding:5px 8px">soft, slight diamond bias</td></tr>
+<tr><td style="padding:5px 8px">Bicubic</td><td style="padding:5px 8px">16 samples</td><td style="padding:5px 8px">sharper, can ring</td></tr>
+<tr><td style="padding:5px 8px">Gaussian</td><td style="padding:5px 8px">wide</td><td style="padding:5px 8px">no ringing, always soft</td></tr>
+<tr><td style="padding:5px 8px">Sinc (ideal)</td><td style="padding:5px 8px">infinite</td><td style="padding:5px 8px">perfect in theory, unusable</td></tr>
+</table>
+<p>The ideal reconstruction filter is a sinc, because a sinc in space is a perfect rectangle in frequency: it keeps everything below Nyquist and nothing above. It is also infinitely wide, so every practical filter is a compromise between how close it gets to that rectangle and how many samples you can afford.</p>
+<p>Ringing is the visible cost of truncating a sinc. The Gaussian avoids it entirely by being Gaussian in both domains, which is why it never rings and never quite sharpens either.</p>
+
+<h3 id="sec13">Where this shows up in a frame</h3>
+<ul>
+<li><strong>Texture minification</strong> — mipmaps, as prefiltering.</li>
+<li><strong>Texture magnification</strong> — reconstruction, hence bilinear versus bicubic.</li>
+<li><strong>MSAA</strong> — raising the sampling rate for geometric edges only.</li>
+<li><strong>TAA</strong> — raising it over time by jittering, with reprojection as the hard part.</li>
+<li><strong>Shadow map filtering</strong> — PCF is a box filter over a binary signal, which is why it bands.</li>
+<li><strong>Bloom</strong> — a deliberate low-pass, built as a downsample and upsample chain because a wide Gaussian is cheaper at low resolution.</li>
+</ul>
+<div class="practice"><span class="practice-label">Problems</span><div class="practice-q">1. State the sampling theorem, and say what goes wrong at exactly the Nyquist rate.</div><details><summary>Show answer</summary><p>A signal with no frequency above B can be reconstructed exactly from samples taken at a rate above 2B. At exactly 2B the spectral copies touch rather than overlap, and a sinusoid at precisely B can be sampled entirely at its zero crossings and vanish. The condition is strictly greater than, not greater or equal.</p></details><div class="practice-q">2. Explain aliasing in terms of spectral copies rather than by analogy.</div><details><summary>Show answer</summary><p>Sampling multiplies by an impulse comb, which convolves the spectrum with a comb, copying it at every multiple of the sampling rate. If the signal's bandwidth exceeds half that rate, adjacent copies overlap and the overlapped content is indistinguishable from low frequencies that were never there.</p></details><div class="practice-q">3. Why can a blur applied after sampling not remove aliasing?</div><details><summary>Show answer</summary><p>Because the aliased content now occupies the same frequencies as legitimate low-frequency detail. A filter cannot separate two things sharing a frequency. Blurring removes both.</p></details><div class="practice-q">4. A texture has detail at 1000 cycles across its width and is drawn 200 pixels wide. What happens, and what fixes it?</div><details><summary>Show answer</summary><p>The sampling rate is 200 and Nyquist allows content up to 100 cycles, so 1000 aliases badly, producing moiré. The fix is a mip level whose content is band-limited below 100 cycles — roughly three levels down.</p></details><div class="practice-q">5. Why is the Gaussian used so widely despite costing more than a box?</div><details><summary>Show answer</summary><p>A box in space is a sinc in frequency, with large side lobes: it leaves high-frequency content and introduces ringing. A Gaussian is Gaussian in both domains, so it has no side lobes at all. It genuinely removes high frequencies instead of merely attenuating them unevenly.</p></details><div class="practice-q">6. MSAA 4× samples coverage four times per pixel. Why does it not fix a shimmering specular highlight?</div><details><summary>Show answer</summary><p>MSAA runs the fragment shader once per pixel and reuses the result for every covered sample. It raises the sampling rate for geometry only. Specular aliasing comes from the shading function varying faster than once per pixel, which needs sample-rate shading, a prefiltered normal distribution, or temporal accumulation.</p></details><div class="practice-q">7. State the convolution theorem and use it to explain why a wide blur is cheaper at low resolution.</div><details><summary>Show answer</summary><p>Convolution in space is multiplication in frequency. A wide blur removes all but the lowest frequencies, and those survive a downsample intact — so downsampling first, blurring with a small kernel, and upsampling produces nearly the same result for a fraction of the samples. This is exactly how bloom is built.</p></details><div class="practice-q">8. Why does PCF band on a shadow map?</div><details><summary>Show answer</summary><p>PCF box-filters the binary result of the depth comparison rather than the depth itself. Averaging a handful of zero-or-one values gives a small set of discrete outcomes, and the quantisation shows as bands. More taps or a jittered pattern trades banding for noise.</p></details><div class="practice-q">9. TAA jitters the sample position each frame. Which part of the sampling theorem is it exploiting, and what breaks it?</div><details><summary>Show answer</summary><p>It raises the effective sampling rate by accumulating samples at different sub-pixel positions over time. It breaks when reprojection fails — disocclusion, fast motion, transparency — because then the accumulated samples no longer describe the same signal, and the result is ghosting.</p></details><div class="practice-q">10. Sketch why the ideal reconstruction filter is a sinc, and why nobody uses one.</div><details><summary>Show answer</summary><p>Perfect reconstruction means keeping everything below Nyquist and nothing above, which is a rectangle in frequency. The inverse transform of a rectangle is a sinc. It has infinite support and decays only as 1/x, so any truncation reintroduces side lobes, which appear as ringing at edges.</p></details></div>
+<div class="practice"><span class="practice-label">Practice</span><div class="practice-q">Q1. Explain the Nyquist limit in one sentence, with an example from images.</div><details><summary>Show answer</summary><p>To accurately capture a signal, you must sample at more than 2× its highest frequency — at exactly 2×, a wave can be sampled at its zero crossings and disappear, like the wheel at 12 revolutions a second. In images: to capture a pattern of alternating dark/light pixels (a 1-pixel-frequency signal), you need more than 2 samples per pattern cycle. If your texture has patterns finer than the pixels covering it on screen, you're below Nyquist and get aliasing.</p></details><div class="practice-q">Q2. Why do mipmaps prevent aliasing?</div><details><summary>Show answer</summary><p>Because they're prefiltered versions of the texture at successively lower resolutions. When your shader samples a texture at a scale where the full-res texture would have too much detail per pixel (below Nyquist), the hardware uses a lower mip level whose lower frequencies fit within the sample rate. Prefiltering + appropriate mip selection = no aliasing.</p></details><div class="practice-q">Q3. MSAA 4x tests coverage at 4 points in each pixel, while shading still runs once per pixel (Lesson 105). Why doesn't this fix shader aliasing (like specular highlights popping)?</div><details><summary>Show answer</summary><p>MSAA runs the fragment shader ONCE per pixel and reuses the color for all covered samples — samples affect coverage, not shading. So a specular highlight that only appears at certain viewing angles still 'pops' from one frame to the next; MSAA can't sample the shader at multiple sub-pixel positions. Sample-rate shading (super-MSAA, essentially) does; TAA also does by jittering across frames.</p></details><div class="practice-q">Q4. You're asked to write a test verifying that anisotropic filtering produces less aliasing than trilinear on textures viewed at grazing angles. What's the setup?</div><details><summary>Show answer</summary><p>Render a textured plane at a grazing angle (heavily tilted away from camera). Use a fine-detail texture — checkerboard, thin stripes. Render three times: nearest, trilinear, 16x anisotropic. Compare using an aliasing metric (e.g., temporal variance if you animate slightly, or spatial frequency analysis via FFT of the rendered image). Anisotropic should have visibly less high-frequency noise in the tilted regions.</p></details><div class="practice-q">Q5. What's the relationship between convolution in space and multiplication in frequency?</div><details><summary>Show answer</summary><p>The <strong>convolution theorem</strong>: convolving a signal with a filter kernel is equivalent to multiplying their Fourier transforms and inverse-transforming back. Practically: to understand what a spatial filter does, you can look at its frequency response. A low-pass filter in frequency = a smoothing filter in space. A high-pass in frequency = an edge-detection filter in space. This is why FFT-based image processing is a thing.</p></details><div class="practice-q">Q6. Why is a Gaussian blur used so often instead of a box blur, despite being more expensive?</div><details><summary>Show answer</summary><p>The box filter has ringing and residual high-frequency content in its frequency response (it's a rectangular window in space, so its Fourier transform has sinc-shaped ripples). The Gaussian filter is smooth in both space and frequency (Gaussian in space = Gaussian in frequency). This means Gaussian blur genuinely removes high frequencies without introducing new artifacts. Box blur is faster but leaves periodic edge artifacts and small ringing.</p></details><div class="practice-q">Q7. A test scenario: "Verify that texture LOD selection matches the hardware's advertised LOD bias behavior." What does this mean and why does it matter?</div><details><summary>Show answer</summary><p>The hardware computes a LOD (mip level) based on screen-space derivatives of texture coordinates. Applications can add a LOD bias to shift this up or down. The test verifies that when the shader adds a bias of, say, +1.0, the sampled mip level is exactly one level higher than without the bias. If it's off, you get incorrect prefiltering — either aliasing (LOD too low) or over-blurring (LOD too high). Applications rely on precise LOD selection for many effects.</p></details></div>
+
+<h2 id="sec14">What to do on this maths day</h2>
+
+<div class="box teal">
+<ol>
+  <li>Read the lesson. Look up "Nyquist theorem" and "aliasing" on Wikipedia for depth.</li>
+  <li>Take a row of pixels from any image, plot it, then plot the same row after a three-tap blur. The high-frequency wiggle disappearing while the broad shape survives is a low-pass filter, seen directly.</li>
+  <li>Work the 7 practice problems.</li>
+  <li>Bonus (fun): open a very high-resolution image, downsample it to 32×32 with a box filter (just average blocks). Compare to Gaussian downsampling. See the difference.</li>
+  <li>Commit your worked problems.</li>
+</ol>
+</div>
+
+
+<h2 id="sec15">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><p style="font-size:14px;color:var(--muted);margin:0 0 10px">These take longer than the ones above. Several want code — write it, run it, and put the answer and the program in <code>NOTEBOOK/</code>. Working out <em>how to ask</em> the question is most of the exercise.</p><div class="practice-q">H1. <strong>Code.</strong> Implement a 1D discrete Fourier transform from the definition — no library. Transform a pure sine, a square wave and a single impulse, and plot the magnitudes. Explain each result in one sentence.</div><details><summary>Show approach</summary><p>A sine gives one spike. A square wave gives spikes at odd harmonics falling as 1/n, which is why a square wave cannot be band-limited and why hard edges alias. An impulse gives a flat spectrum — all frequencies equally, which is the formal version of 'a point sample contains no information about scale'.</p></details><div class="practice-q">H2. <strong>Code.</strong> Sample a sine of frequency f at rate 2f exactly, then at 2f + ε. Plot the reconstructions. Explain why the strict inequality in the sampling theorem is strict.</div><details><summary>Show approach</summary><p>At exactly 2f you may sample entirely at the zero crossings and recover nothing — the signal vanishes. Slightly above, the samples drift in phase and the signal is recoverable. That is why the theorem says strictly greater than twice the highest frequency.</p></details><div class="practice-q">H3. <strong>Code.</strong> Build a checkerboard image, downsample it by 4 with and without a box prefilter, and compute the difference. Then measure which frequencies the prefilter removed by transforming both results.</div><details><summary>Show approach</summary><p>Without prefiltering you get moiré — energy appearing at frequencies that were not in the original. With it the high frequencies are attenuated before sampling and the result is a grey blur, which is correct: the detail genuinely cannot be represented at that rate.</p><p>The transform makes it concrete: compare the spectra and find where the aliased energy went.</p></details><div class="practice-q">H4. Derive why a Gaussian is the only function that is Gaussian in both space and frequency, at least informally, and explain what that buys a blur kernel.</div><details><summary>Show approach</summary><p>Informally: the Fourier transform of a Gaussian is a Gaussian, which follows from completing the square in the integral. Its consequence is that a Gaussian has no side lobes in either domain — so it never rings, unlike a truncated sinc, and it attenuates high frequencies monotonically rather than unevenly.</p><p>The cost is that it never fully removes anything and never sharpens. Every practical filter trades between these, and knowing the Gaussian sits at one extreme tells you which direction you are trading.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> Signal, frequency, sampling, Nyquist theorem, aliasing, prefiltering, convolution, mipmaps as prefiltered textures, MSAA, TAA.<br><strong>Callback:</strong> This is your final maths day of Part 1. Signal processing shows up in texture filtering, anti-aliasing, denoising, and beyond.</div>
+  <div class="bottom-nav">
+<a href="../reviews/chapter-1-4.html"><span class="arrow">←</span> Part 1 · Chapter 4 review</a>
+<a href="../lessons/22-primitive-assembly-and-topology.html" class="next">22. Engine: Primitive assembly and topology <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

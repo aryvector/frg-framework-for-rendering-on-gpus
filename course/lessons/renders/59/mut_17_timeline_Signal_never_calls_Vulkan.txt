@@ -1,0 +1,90 @@
+
+Lesson 59 · Multi-queue submission
+
+  FAILED   A timeline counts, is raised from the host, and a wait that runs out is not an error
+           *timeline->Value() == 7u
+             got: 5 == 7
+           timeline->WaitFor(7u, 0u)
+             got: an error: the timeline did not reach 7 in time
+
+           Why this matters
+             A timeline semaphore is a counter the CPU and GPU can both raise
+             and wait on - one object instead of a fence and a semaphore per
+             frame. "Not there yet" is its normal answer to a short wait.
+
+           Hint
+             A wrong starting value means initialValue never reached
+             VkSemaphoreTypeCreateInfo. A Signal that does not show in Value
+             means vkSignalSemaphore was not called. An Error-level log line
+             for a short wait means VK_TIMEOUT was treated as a failure: it is
+             ErrorCode::Timeout, logged by no one.
+
+  FAILED   A host signal that does not raise the timeline is refused before Vulkan sees it
+           *timeline->Value() == 8u
+             got: 7 == 8
+
+           Why this matters
+             Vulkan requires a host signal to be greater than the timeline's
+             value. The course's driver, given 5 or 7 for a timeline at 7, lost
+             the device, and the next call on that device, a read of its value,
+             failed too (Lesson 59 measured it with a messenger that lets the
+             call through; the tests' messenger stops it).
+
+           Hint
+             Signal reads Value first and refuses a value not above it with
+             ErrorCode::InvalidArgument, without calling vkSignalSemaphore. A
+             VulkanCallFailed here, with the layer's report of
+             VUID-VkSemaphoreSignalInfo-value-03258, means the call was made.
+
+  FAILED   A GPU wait holds work back until the host raises the timeline
+           timeline->WaitFor(11u, 5'000'000'000ull)
+             got: an error: the timeline did not reach 11 in time
+             after the host signalled 10, the work did not signal 11 within 5
+             seconds
+
+           Why this matters
+             Waits are how one queue's work waits for another's - or for the
+             CPU. Work that runs before its wait is satisfied reads data that
+             is not there yet.
+
+           Hint
+             Work that ran before the host signalled means AddWait never
+             reached pWaitSemaphoreInfos, or with the wrong value. Work that
+             never runs means the wait's value is higher than any signal.
+
+
+craft
+
+
+  38 of 41 passing.
+  For file, line and expression detail:  ./TestEngine.sh 59 verbose
+
+14:27:02.075  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:02.076  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:02.089  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:27:02.089  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:02.089  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:02.111  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:02.112  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:02.123  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:27:02.123  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:02.123  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:02.141  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:02.142  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:02.153  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:27:02.153  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:02.153  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:07.362  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:07.363  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:07.376  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:27:07.376  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:07.376  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:27:07.404  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:07.405  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:07.417  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:27:07.442  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:07.443  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:07.454  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:27:07.479  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:27:07.480  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:27:07.490  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837

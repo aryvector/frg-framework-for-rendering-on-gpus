@@ -1,0 +1,53 @@
+REVIEW1 of Lesson 149 "Reservoir validation" (independent reviewer, 7 November 2026)
+SUMMARY: every number on the page matches renders/make.out, sim/ and mutations.out, the answer is the refimpl section, and both fixits verify; but five plausible learner mistakes pass every test (renders-to-detect overflow, the sign of an infinite z, W != 0 for W > 0 twice, |z| >= threshold, an absolute tiny), the GPU test relies on NaN/inf arithmetic the Vulkan spec does not promise without SignedZeroInfNanPreserve and the page never says it ran only on lavapipe, "would show in N renders" is a mean-z statement presented as detection, and a handful of prose slips.
+
+What I ran
+- Read lesson.md, the built page (text extracted), ReservoirValidation.hpp, Test149ReservoirValidation.cpp + Test149Spirv.hpp source, answer/src/ReservoirValidation.cpp, refimpl.cpp's 149 section (same code, other variable names), renders/{make.sh, make.out, measure149.cpp (variants, BandReservoirs, ShowHealth), shaders/validate.comp, mutations.py, mutations.out}, sim/step-0.txt, summary.json, step-10.txt.
+- Checked every number of Steps 1, 3, 4, 5 against make.out lines 1-85 (all match; 3 x 8,192 x 6 = 147,456; 147,456 - 146,963 = 493; band D black pixels NaN minus given: 876, 588, 991, 829, 889 -> "588 to 991"; 1,831+1,110+2,168+1,692+1,870 = 8,671; 0.2158/0.2586 = 0.834 -> 17% dark; 64 - 42 = 22 rows; 4 x 168 = 672 traced through validate.comp: pass 1 combines the candidates part, at most 8 + 160).
+- C++ (scratch /tmp/work-0/rev149/c.cpp): three 0.8s -> mean 0.80000000000000016, sd 1.36e-16, z 1.414; (3 x 0.05 / 0.001)^2 = 22500.000000000007; (3 x 0.0022 / 0.0008)^2 = 68.0625 -> 69. scipy: 1 / P(|Z| > 3) = 370.4; 1 / P(|t_5| > 3) = 33.2.
+- Cross-references: Lesson 136 Step 2 (sqrt n), Lesson 138 Step 10 (FramesToReach step back), Lesson 145 (GpuReservoir order, FinalizeReservoir W 0), Lesson 146 (2% bias, noise 0.001), Lesson 148 Step 3 (0.2617, 0.2586, six seeds within 0.4%; seed-0 band means equal make.out line 4), Lesson 151 (blur removes detail).
+- Mutations: the 17 of mutations.out re-counted (18 lines with "unchanged"); 8 more from a scratch copy of mutations.py (/tmp/work-0/rev149/mut149x.py), results below.
+- Figures: rendered all six with playwright (/tmp/work-0/rev149/f-*.png) and looked at each; looked at 149-nan.png.
+- Fixits: bash verify_fixits.sh ... 148a -> ok; 149a -> ok (broken.txt / fixed.txt unchanged). Read both pages and sources.
+- Spec: /tmp/work-0/vkdocs-1.3.275/appendices/spirvenv.adoc, "Precision and Operation of SPIR-V Instructions".
+
+Findings
+
+1. G  Test149ReservoirValidation.cpp "How many renders a bias needs to show"; answer line 76. The guard `if (needed >= 4294967295.0) return UINT32_MAX;` is untested: removed, all 12 pass (scratch mutation "x: no overflow guard", also under -fsanitize=address,undefined: MISSED). Without it uint32_t(std::ceil(huge)) is undefined behaviour, and Step 10's Why row "UINT32_MAX | ... a ratio past 32 bits does not fit" has no test behind it. Fix: add CHECK(RendersToDetect(1e-9, 1.0) == UINT32_MAX) (ratio^2 = 9e18) and a mutation "renders: no overflow guard".
+
+2. G  Same test file, "One render cannot show bias; identical renders are a special case". The sign of an infinite z is untested: `infinity() * (bias > 0 ? 1 : -1)` replaced by `infinity()` passes all 12 (scratch "x: inf unsigned": MISSED). The page leans on that sign (Step 5: "z minus infinity"; Step 9 item 5 "infinity with the bias's sign"). Fix: CHECK(EstimateBias(same, 0.9).z < 0.0 && std::isinf(...)) and a mutation.
+
+3. G  Same file, rules lightOutOfRange and weightWithoutCount. The header says "W > 0"; `W != 0` in either rule passes all 12 (scratch "x: light W != 0", "x: nocount W != 0": both MISSED). A negative-W reservoir would then also be counted as out of range / without count, against the header. Fix: in "A reservoir with several problems counts once" add a reservoir {40u, 1.0f, 0u, -0.5f} whose only rule broken is negative (lightOutOfRange and weightWithoutCount stay 0), and two mutations.
+
+4. G  Same file, "A biased renderer". `|z| >= threshold` for `> threshold` passes (scratch "x: >= threshold": MISSED). The header says "|z| > the threshold". Fix: a case with z exactly 3 (e.g. means {0.9, 1.1}, exact 1.0 - 0.3 ... chosen so z is exactly 3.0 in double) checked not significant, or drop the boundary claim. Measure the case before writing it.
+
+5. G  Same file, "One render cannot show bias". The tolerance relative to the mean's size is untested: `tiny = 1e-12` (absolute) passes (scratch "x: tiny absolute": MISSED). Step 3 and the header both say "within 1e-12 of the mean's size". Fix: CHECK(EstimateBias({1e6,1e6,1e6} built so the mean has a rounding crumb, 1e6).z == 0.0) after measuring a triple whose spread is a crumb above 1e-12 but below 1e-12 x 1e6, or change the wording.
+
+6. G  Test "Faults the GPU itself makes are found" and the page (Steps 4, 5, 11). spirvenv.adoc lines 2064-2067: "By default, the implementation may perform optimizations ... that ... assume that arguments and results are not NaNs or infinities" unless the entry point declares SignedZeroInfNanPreserve; 0 / 0 is not among the cases the spec fixes (line 2058 covers only a non-zero over zero). The test's 0/0 NaN and 1e30 x 1e30 infinity, and Step 5's NaN spreading, are lavapipe facts. The page never names the GPU the measurements and the test ran on (grep lavapipe/llvmpipe/"another GPU": nothing). maintainer rule 7. Fix: say plainly on the page (Step 4 and the Done-when line) that everything was measured on lavapipe, and that on another GPU a shader without SignedZeroInfNanPreserve may not make these NaNs; the test description likewise.
+
+7. E  lesson.md line 96-97 ("would show in 3 to 8 renders; a 0.1% bias would need 257 to 724"), Step 6 line 148 ("the fewest renders for a bias to reach the threshold"), detect figure text, header @brief of RendersToDetect ("would show a bias ... as significant"). RendersToDetect gives the count at which the EXPECTED z equals the threshold, the spread taken as known: at that count a true bias is significant only about half the time, and with 3 to 8 renders the spread itself is uncertain (Step 3's own point: 1 in 33 from six). "would show" reads as a promise. Fix: say "would on average reach z 3" / "the fewest renders at which z is expected to reach 3; at that count it does about half the time", in the page, figure and header.
+
+8. E  lesson.md line 39-40: "Step 5 puts one NaN into one pixel of one frame; eight frames later". The NaN goes into frame 0 and the image is frame 7: seven frames later. Fix: "by the end of the eight frames".
+
+9. S  lesson.md line 43-44: "In Lesson 148 one render put band D at 0.2617 ...; the average of six renders with different seeds came within 0.5% in every band." Lesson 148 Step 3 says "within 0.4%" (its own seeds); 0.5% is this lesson's six (largest 0.31%). Fix: "and over six seeds every band averaged within 0.4% (Lesson 148, Step 3)".
+
+10. S lesson.md lines 72-73 (Step 3): "two came out far past it (z +178 to +315, and minus infinity)". W's sign wrong gave -43 to minus infinity (B -43.39, D -1352, C -2456, A -inf). It is also a forward reference to Step 5's results before the bugs are described. Fix: "(z +178 to +315; and -43 to minus infinity)" and "Step 5 measures four bugs: ...".
+
+11. S lesson.md Step 8 Why "the first index | Step 5" and Step 9 Why "`std::fabs(z)` | Step 5": both are caught by tests (mutations "the last bad remembered": "Each problem is found, and counted"; "the sign of z kept": "A biased renderer"). Every other row names its test. Fix: name the tests.
+
+12. S diagrams.py estimate(): the flow computes "mean of the means" before "fewer than 2 renders"; with no renders that is 0/0, and Step 9's What you write (item 1) and the answer return first. Fix: a first branch "no renders -> standardError infinite, return".
+
+13. S diagrams.py rules(): "what made it here" for notFinite says "a 0 / 0, or a float overflowing" while Step 5's one-NaN case is the lesson's own example; negative and countOverCap cite Step 5. Fix: "Step 5: one NaN W".
+
+14. S diagrams.py detect(): no branch for a bias of 0 or the 32-bit guard, both in Step 10's What you write. Fix: a small box "bias 0, or past 32 bits: UINT32_MAX".
+
+15. S Test149ReservoirValidation.cpp line 139 (shown in test output): "each eighth a different kind" reads as eight contiguous blocks; the shader uses i % 8 (every eighth reservoir). Fix: "every eighth reservoir a different kind, by its index mod 8".
+
+16. S lesson.md At work, lines 270-271: "research on ReSTIR and on denoisers reports bias the way EstimateBias measures it: errors against a reference, over many runs". Unverifiable here and broader than what papers do (most report error, MSE/relMSE, of renders against a reference). Fix: say only what holds: "comparisons against a converged reference are how bias is shown, because one noisy image hides it".
+
+17. S lesson.md At work line 272-273: "Lesson 151's denoiser ... and EstimateBias is how to say how large." Lesson 151 never uses EstimateBias (grep). Fix: "EstimateBias could say how large" so it does not read as a forward reference.
+
+
+Process safety (checked, no finding): none of the 8 tests makes a hazard or a layer crash: the GPU test writes, barriers
+compute->host, and reads after Run's wait. A learner's RendersToDetect stepping back without `n > 2` ends (n - 1 wraps),
+so no hang; ValidateReservoirs only walks its span.

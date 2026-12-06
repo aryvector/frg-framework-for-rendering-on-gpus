@@ -1,0 +1,60 @@
+REVIEW_B of Lesson 74 "The streaming allocator" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds; all 13 tests are passable from job, idea and rules alone; the numbers and mutations cited check out.
+0 E, 1 G (a "never below 1" no test catches, with a misleading example), 4 S. The Part 2 terminal still shows the old
+path (sim/ not regenerated).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/74 /home/you/gpud-course --out
+  /tmp/work-0/rv6774/74.html (built); read Part 3 as text top to bottom.
+- Read lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/74.lesson.md (Parts 1-2 and the end identical but for the
+  Step 6 path; every old @why row is in a rule), answer/src/GpuMemory/Streaming.cpp, include/GpuMemory/Streaming.hpp,
+  tests/Test74Streaming.cpp (every body), sim/summary.json, diagrams.py (choose_flow: words only),
+  renders/mutations.py, .out.
+- sim/chunks.json equals the answer's step blocks 7 to 10.
+- Spec memory.adoc 1000: "The values returned in this structure are not invariant." Present.
+- Arithmetic of the tests checked by hand: 400 + (2^64 - 100) wraps to 300, short 0; 400 + 250 - 300 = 350 short with
+  300 evictable; 2048 >> 4 = 128; 1000 >> 3 = 125, >> 4 = 62.
+- tools/check_api_names.py: 0 flagged.
+- Times of sim/: step-0.txt 2026-11-08 10:41:39, summary.json 10:42:36, chunks.json 10:37:12 (UTC); unchanged at 13:34.
+
+Findings
+
+1. G, Step 9, rule "the next level's size is `baseSize >> (level + 1)`, but at least 1". No test catches the floor:
+   every test has mipLevels at most the full chain of baseSize (2048 with 12 or fewer, 1000 with 10), so
+   baseSize >> level is at least 1 at every level that exists, and `std::max(..., 1u)` changes no answer (mutations.py
+   has no such mutation). The rule does not say "checked only by reading it". Its example also misleads: "1000
+   shifted right ten times is 0, and level 10 of a 1000-wide texture is 1 texel" - a texture whose widest side is 1000
+   has 10 levels, 0 to 9 (Lesson 73's 1000 x 600 image; this lesson's own test, DesiredMip(100, 1000, 10)), so it has
+   no level 10. The floor matters only when baseSize is the shorter side (a texture 1000 wide and 2048 high has 12
+   levels, and its width at level 10 is 1000 >> 10 = 0, kept at 1). Fix: give that example, and add "No test has a
+   texture whose base is its shorter side, so the floor is checked only by reading it"; note it in B_NOTES as a test
+   candidate (DesiredMip(1, 1000, 12) == 11).
+
+2. S, Part 2, Step 6 terminal (sim/step-0.txt 3-32, 2026-11-08 10:41:39): every line says "in src/Streaming.cpp"; the
+   table and Step 7's job say frg/src/GpuMemory/Streaming.cpp. sim/ predates the module layout; regenerate before
+   shipping.
+
+3. S, Step 8, rule "the candidates sorted by lastUsedFrame, then priority, then id": the reason ends "5 before 6 (the
+   lower id), whatever their order in the list". The test gives one list order only (7, 6, 5; test 123). The rule may
+   claim it of the sort, but read as a description of the test it says more than the test does. Fix: "5 before 6 (the
+   lower id), though 6 comes before 5 in the list".
+
+4. S, Step 9, the row "the tests' answers | for a 2048 texture of 12 levels: ..." is not a rule with a reason: its left
+   side is no requirement and its right side no "why". The values are useful; move them into the reasons of the rules
+   they test (exactly 128 into "at least", 3000 into "from level 0", 1 and 0 pixels into "never past mipLevels - 1"),
+   or say them once after The rules as the tests' cases.
+
+5. S, Step 8, rule "that subtraction cannot go below 0, and its sum may wrap only for a load that never fits": "A load
+   so large that the sum passes 2^64 is larger than the budget" holds when what is resident is not itself near 2^64
+   (with ResidentBytes near 2^64 and a budget of 2^63, a small load also wraps the sum). Real amounts never come near
+   it, so this is pedantic; "for any amount resident that a real budget could hold" would make it exact.
+
+6. S, Steps 7 to 10: no rule says whether QueryHeapBudgets' FeatureUnsupported is logged; the answer logs nothing (no
+   log category in Streaming.cpp). No test reads a log. One line, "not logged: the caller decides", would close it.
+
+Checked and true (no finding): every number, id and order the tests compare is in a rule of the step that makes them
+pass (InFlight at 1000/999/998 with 2 and 3 and 0; 400, 300, 200, 0; 401/400/0 fits; the refusals 401, 301, 350 in 300,
+250 in 300, the wrap; 3 then 1 for the overspend; 3, 1, 2 and 3 alone; 5, 6 and 5); the four MISSED mutations are the
+ones the rules call "checked only by reading it"; "overspent wraps", "not chained" and "says unsupported when it is"
+are cited as caught, and are; the figure gives no code.

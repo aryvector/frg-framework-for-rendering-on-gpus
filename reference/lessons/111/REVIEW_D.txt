@@ -1,0 +1,108 @@
+SUPERSEDED (22 November 2026): this file describes the old app (old-app-answer/). The lesson now has two apps (answer/a, answer/b); work from /home/you/frgtools/reports/111-REVIEW.md and 111-FIX.md.
+
+REVIEW_D of Lesson 111 "GPU sorting and batching after culling" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split into Steps 7 (the app), 8 (the order checked) and 9 (the sort) reads well. Every rule I checked is true of the
+answer, expected.spec, RunApps.sh, the measurements and the headers. The answer without its markers equals
+reference_apps/lesson111. A learner could write main.cpp and shader.comp from the jobs, ideas, figures and rules and
+pass all five stages. The page says honestly the gap the task asked about: the commands reach no picture, so with the
+app's own check left out, wrong commands pass every stage.
+Rule T asks for the smallest change that puts the technique into the picture, measured and made. The writer named it
+("the commands drawn into the picture") but did not measure it. I did. A third row written by the app from its
+commands, three checks, and the PNG written after the commands catches a command at every slot, and a command per
+material, with the app's check left out. The reference passes, 11 of 11 (finding 1). It needs the maintainer's yes,
+because it changes the picture's size, expected.spec and Steps 7 and 8.
+Two smaller points (findings 2 and 3).
+Verdict: finding 1 should be settled (made, or turned down by the maintainer) before the lesson counts as done.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/111 /home/you/gpud-course --out /tmp/work-0/rvD/111.html
+    wrote /tmp/work-0/rvD/111.html
+  It equals the course's page apart from the navigation hrefs (7 diff lines). '"frg/' and 'frg/include/frg': 0.
+- check_api_names.py: "mentions flagged: 0". tools/check_prose.py: "0 faults". tools/term_links.py: every link in its
+  sense ("layout" in Step 5 is the UNDEFINED image layout; "pipeline" in Step 10 is a pipeline).
+- Playwright, all held parts pressed:
+    390 px:  {"opened":9,"overflow":0,"figs":6,"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":9,"overflow":0,"figs":6,"brokenImgs":[],"errors":[]}
+  Figures read: route, key, order and checks (twice). The key figure's bits are right (mesh 17 = 00010001 in 8
+  bits, and 0001 under 4 bits with the top bit in the material).
+- objects.bin decoded and sorted on the CPU (python): order 1 3 21 18 25 5 12 15 20 26 0 27 29 4 22 10 30 16 9 13 11
+  24 17 23; 12 runs, first slots 0 2 3 5 10 12 13 15 17 18 20 22, counts 2 1 2 5 2 1 2 2 1 2 2 2. Every slot and
+  colour the rules and the spec name is true of it (5, 9: material 0 mesh 17; 2: material 0 mesh 1; 10: material 1
+  mesh 0; 23: material 2 mesh 17; 6: object 12, grey 96; 8: object 20, grey 160). Step 3's key-16 slots (objects 0, 4,
+  18, 22, 25, 27) and "12 holes" (9 groups of equal keys, sum of count - 1) are true.
+- The reference app on my scratch course (/tmp/work-0/rv107112/course, run_reference_apps.sh's assembly):
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 111
+      8 of 8 passing.  All five stages passed for lesson 111.
+  Its log: "24 visible objects, 12 keys, 12 runs: 12 indirect draws; 3 materials, 3 binds", as app.out.
+- variants.out re-read: every row of Step 5's table, and lines 215-235 and 256-266, which the rules cite.
+- Rule T, measured on the scratch course (/tmp/work-0/rv107112/t111: main_rowcmds.cpp, spec_rowcmds, run.py,
+  rowcmds.out). The change: the reference app writes the PNG after making its commands, 32 x 3. Rows 0 and 1 are the
+  read-back as now. Row 2 is written by the app: at each command's firstInstance, grey instanceCount x 40, and black
+  elsewhere. The GPU image, the shader and the existing eight checks are unchanged. Spec: render size 32 3, plus
+  pixel 5 2 rgb 200 200 200 tol 3, pixel 6 2 rgb 0 0 0 tol 2, pixel 10 2 rgb 80 80 80 tol 3.
+    == rowcmds design, reference                                   11 of 11 passing. All five stages passed.
+    == rowcmds design, check left out                              11 of 11 passing. All five stages passed.
+    == rowcmds design, check left out, a new command at every slot
+         FAILED  pixel (5, 2) is rgb(40, 40, 40), expected rgb(200, 200, 200)
+         FAILED  pixel (6, 2) is rgb(40, 40, 40), expected rgb(0, 0, 0) within 2
+         FAILED  pixel (10, 2) is rgb(40, 40, 40), expected rgb(80, 80, 80)
+         8 of 11 passing.   (log: 24 runs: 24 indirect draws)
+    == rowcmds design, check left out, a command per material only (mesh not compared)
+         FAILED  pixel (5, 2) is rgb(0, 0, 0), expected rgb(200, 200, 200)
+         FAILED  pixel (10, 2) is rgb(255, 255, 255), expected rgb(80, 80, 80)
+         9 of 11 passing.   (log: 3 runs: 3 indirect draws)
+    == rowcmds design, a command per material only, check kept     stage 4: "runs: 3 for 12 keys", exit 1
+    == rowcmds design, check left out, equal keys not broken by index
+         5 of 11 passing (the four old pixel failures, and (5, 2) and (10, 2) at rgb(40, 40, 40))
+- Portability: no subgroup operation, barrier or shared memory in the shader (grep). In the correct shader each pixel
+  has one writer: ranks 0 to 23, once each, and black slots 24 to 31. The races of two mistakes are named as undefined
+  in Step 3 and in the (28, 0) check's why.
+
+Findings
+
+1. [G] Rule T: the batching, which the title and Step 4 teach, has no check that fails when it is done wrong, once
+   the app's own check is left out. Where: Steps 5, 7, 8, the README's "What the checks cannot see", expected.spec.
+   The page's reason is true and measured: the commands are made on the CPU after the picture is read back, so they
+   reach no picture (variants.out: a command at every slot with the check left out, 8 of 8). But "no scene or data
+   change can make the commands visible" (D_NOTES) leaves the step rule T asks for: the smallest app change. It is
+   small and measured above. About ten lines move or are added: the PNG written after the commands, with a third row
+   the app fills from them. The commands then reach the picture. A command at every slot fails three checks, and
+   commands broken only at a material change fail two, both with the app's check left out. The reference passes 11
+   of 11.
+   Fix (needs the maintainer's yes):
+   - expected.spec: "render size 32 3", and the three checks above with titles and whys (e.g. "Material 0's
+     mesh-17 batch is one command of five"; "No command starts inside a run"; "Material 1's first batch is a command
+     of two").
+   - Step 7 ends at the read-back (WritePng leaves it). Step 8's job adds row 2, given as the contract: at each
+     command's firstInstance, grey instanceCount x 40; black elsewhere; the PNG 32 x 3, written after the commands.
+     The rule's reason gives the measured failures.
+   - Step 4's prose; Step 5's table: every count is re-measured against 11 checks, and the row "a new command at every slot,
+     and the app's check left out" goes from passes to stage 5, 8 of 11. Also the README, appsim (Steps 8 and 9),
+     variants.py and the reference app.
+   - Nothing else inherits the app: grep of the lessons and the READMEs for lesson111 and objects.bin finds only this
+     lesson.
+   The app's check itself, left out with a correct sort, still passes. Then the page's sentence becomes "the check is
+   the app's own guard; the picture now judges the commands".
+   If the maintainer turns it down, the page as it stands is honest. Then D_NOTES should say why rule T was not
+   applied: the measured design above was offered and declined.
+
+2. [S] The README's "What the checks cannot see" leaves out a pass the page lists (Step 5): "No clear, and the slots
+   past the visible objects not written black: passes, 8 of 8" (variants.out lines 246-254). It passes only because a
+   new image held 0 on this GPU (the page says so, citing Lesson 56 Step 9). A learner who drops both passes here and
+   may not on another GPU.
+   Fix: add it to the README, with that reason.
+
+3. [S] Step 9's rule says "the mesh in the low 8" bits. The README says "with bits enough for mesh 17", the spec hint
+   says "room enough below them for the largest mesh number", and the checks read only colours. A learner who uses 5
+   or 6 bits is right, and passes. As written, the 8 reads as a requirement.
+   Fix: "the mesh in the low bits, at least 5 of them for mesh 17 (the answer uses 8)".
+
+Not findings (checked, true):
+- Steps 7 to 9 between them state everything a check, RunApps or the layer needs: the size 32 x 2, the format, the
+  transfer-destination usage, the out option, the exit code, the colours with their constants and expected bytes, the
+  grey x 8, (32 + s) x 4 into the read-back, the black within 2 at (28, 0), and the pool's family (named as checked
+  only by reading it).
+- The hole's red read as id lround(255 / 8.0) = 32 (31.875 rounds to 32).
+- Fixit 111a ("Lesson 111, Step 1") still points at the rank's definition.

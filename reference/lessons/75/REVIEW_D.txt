@@ -1,0 +1,182 @@
+REVIEW_D of Lesson 75 "Buffer device address" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion works. A learner can write main.cpp and shader.comp from the job, idea, figures and rules, and pass
+all five stages (one small gap, finding 6). The buffer-reference declarations are rightly given as the contract: no
+earlier lesson teaches buffer_reference (grep of every lesson.md: only 75 and 77), the page labels them as the
+contract, and it explains each in words. Two sentences are false. The first is the reason given for "no Flush passes":
+with this engine, HostVisible memory is coherent on every GPU, so the "GPU whose mapped memory is not coherent" the
+page warns of cannot occur for these buffers (finding 1). The second is that "the app's files are the ones the Windows
+run used": they were changed on 11 November (finding 2). The alignment rule is true here. It does not follow from the
+sentence it cites, the learner's kind of GPU may report a smaller minimum, and here the app's addresses are multiples
+of 64, not 256 (finding 3).
+Verdict: fix findings 1 to 3; 4 to 8 are small.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/75 /home/you/gpud-course --out /tmp/work-0/rvD/75.html
+    wrote /tmp/work-0/rvD/75.html
+  Equal to the course's lessons/75-buffer-device-address.html but for navigation (7 diff lines). No '"frg/' or
+  'frg/include/frg' (grep -c: 0). lessons/images/ has 75-step-9.png only (no stale 75-step-8.png).
+- check_api_names.py: "mentions flagged: 1", which is Lesson 76's page. check_prose.py: "prose rules on 178 pages:
+  0 faults". term_links.py: every link read. "layout" (a byte layout) and "extensions" (GLSL's) are wrapped; "alignment",
+  "push constants", "descriptor", "flushed" and "SPIR-V" are in their sense.
+- Playwright, all held parts opened:
+    390 px:  {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures at 390 px: /tmp/work-0/rvD/r707175/work/f75-fig01.png to fig06.png. The chain figure scrolls in its own
+  box. Its objects point at materials 0, 3, 2, 1, 0, 3, 2, 1, which is (3i) % 4.
+- On my scratch course (/tmp/work-0/rvD/r707175/course, the reference engine), FRG_NO_RECORD=1, nice -n 10,
+  runner /tmp/work-0/rvD/r707175/work/run1.sh, variants in /tmp/work-0/rvD/r707175/work/:
+    the reference app (MESA_SHADER_CACHE_DISABLE=true):            5 of 5 passing. All five stages passed for lesson 75.
+    the reference app logging its two addresses (v75addr):
+        ADDR materials % 256 = 64, % 16 = 0; objects % 256 = 128, % 16 = 0        and 5 of 5 passing
+    the push constant declared as Objects itself, no cast (pushref.sh's shader), with stage 3's
+      "requires OpConvertUToPtr" taken out of a copy of the spec (v75pref):
+                                                                   5 of 5 passing. All five stages passed
+    the VkPhysicalDeviceFeatures2 without its sType (v75nost):     [4/5] running your app
+                                                                       VUID-VkDeviceCreateInfo-pNext-pNext
+                                                                       VUID-VkShaderModuleCreateInfo-pCode-08740
+- vulkaninfo here: "minStorageBufferOffsetAlignment = 0x00000010".
+- Re-read: variants.out (every section and every line range the page cites: 11-25, 26-56, 57-69, 70-79, 80-89,
+  90-104, 105-119, 120-136, 137-152, 153-162, 163-171), align.sh/align.txt (both loads "Aligned 16", the same SPIR-V
+  without the qualifier), pushref.sh/pushref.txt, const.txt, make.out 1-35, sim/summary.json and step-0/7/8/9.txt
+  (the @seen notes match: steps 7 and 8 stop at stage 3, "No .comp ... shader in apps/lesson75"; step 9 all five).
+- validusage.json: VkBufferDeviceAddressInfo-buffer-02601, vkBindBufferMemory-bufferDeviceAddress-03339,
+  vkGetBufferDeviceAddress-bufferDeviceAddress-03324, VkMemoryAllocateInfo-flags-03331,
+  VkShaderModuleCreateInfo-pCode-08740, VkComputePipelineCreateInfo-layout-07987, vkCmdPushConstants-offset-01795,
+  vkCmdDispatch-maintenance4-08602, vkQueueSubmit2-commandBuffer-03878. All exist and say what the page says.
+- Headers and engine: Buffer.hpp 140-153 (Write does not flush; Flush), MemoryAllocator.hpp 233-237 ("Coherent memory
+  ...: success, and no Vulkan call at all"), Device.hpp 63-71 (a VkPhysicalDeviceFeatures2 of yours is merged; pNext
+  null; alive until Create returns), refimpl.cpp 5726 (HostVisible's one choice: HOST_VISIBLE | HOST_COHERENT).
+- Spec sources (1.3.275): resources.adoc 8186-8194 and 8250-8252; descriptorsets.adoc 5511-5546 (vkGetBufferDeviceAddress);
+  memory.adoc 641-644; limits.adoc 5034 (minStorageBufferOffsetAlignment: 256, a "max" limit).
+- glslang's default alignment for a buffer reference: GlslangToSpv.cpp, getBufferReferenceAlignment, returns 16u when
+  no buffer_reference_align is given (glslang commit 344a03c, read at fuchsia.googlesource.com). I could not open the
+  GL_EXT_buffer_reference text itself (not on the allow list).
+
+The questions asked
+
+A. The step split. Old Step 7 had six new things in its job. Now Step 7 is the device and the data (13 rules in four
+   labelled groups, plus the kept group) and Step 8 is the push constant and the dispatch (3 rules). The reading is
+   lighter and the groups are well chosen. The cost: neither step can be run. Both stop at stage 3, since there is no
+   shader, so the first feedback on either is Step 9. There, three of their mistakes are the same "code 139" with no
+   line (finding 7).
+B. The declarations given as contract: labelled ("The reference types are new syntax, and the contract with the app's
+   bytes (Step 7), so they are given here"), in the README's "Given" too, and each explained in words. They are not
+   taught before: buffer_reference appears only in Lessons 75 and 77. The rest the page leaves to the learner was taught
+   before or is stated in a rule: #extension (Lessons 18, 19, 62), a push_constant block with an instance name
+   (Lesson 04's "} pc;", lesson.md 45-54), and the uint64_t's extension (rule).
+C. "No Flush passes here": the page names it as not a mistake on this GPU because the memory is coherent. The reason is
+   true here but incomplete, and the warning attached to it describes a case this app cannot meet: finding 1.
+D. The alignment rule: true here (each address % 16 = 0, measured). But the reasoning on the page is not the
+   specification's, and it does not hold on every device: finding 3. buffer_reference_align's meaning, "the alignment
+   the compiler may assume for each reference", is right. "glslang assumed 16 anyway" is right: glslang's default is
+   16.
+
+Findings
+
+1. [E] Step 7's Flush rule (lesson.md 176), Step 5's row "no Flush ... the memory here is coherent" (117), and the
+   README ("No Flush ...: the course's GPU's memory is coherent. On a GPU whose mapped memory is not, the GPU may not
+   see the writes"). Both buffers are MemoryUsage::HostVisible. In this engine HostVisible asks only for host-visible
+   and coherent memory: Lesson 11's table (11/lesson.md 100), Lesson 16 ("HostVisible asks only for coherent memory",
+   16/lesson.md 518), refimpl.cpp 5726. Vulkan promises that such a type exists for every buffer: "mappable coherent
+   memory can always be attached to these objects" (resources.adoc 8193), and memory.adoc 641. So on every GPU these
+   buffers are coherent, and Flush makes no Vulkan call (MemoryAllocator.hpp 235). The page sets up a case this app
+   cannot meet ("On a GPU whose mapped memory is not coherent it is what makes the GPU see the writes"), and it says
+   "the course's GPU" for what is true of every GPU.
+   Fix (rule's reason): "the GPU reads what the CPU wrote (Lesson 16). HostVisible asks only for coherent memory
+   (Lesson 11, Step 5), on every GPU, and there Flush returns without calling Vulkan: measured, without it all five
+   checks pass (lines 153 to 162). Write it anyway: it is what keeps the code right if these buffers move to memory
+   that is not coherent (HostCached's second choice, Lesson 16), and nothing checks it." Change Step 5's row to "none:
+   HostVisible memory is coherent (Step 7)", and the README's bullet to match.
+
+2. [E] Run it (lesson.md 330): "The app's files are the ones the Windows run used: this lesson's change split the
+   page's steps, not the app." False. /tmp/bundle/reference_apps/lesson75/main.cpp was modified on 11 November at
+   11:47 (ls --full-time), with the module-layout include lines (<Core/Arguments.hpp> ...). The Windows run was on 10
+   November. Brief item R: every app's files changed on 11 November.
+   Fix: "... (Linux 11 November, appsim; Windows 10 November, which predates the change of the app's include lines to
+   the module layout, and has not been repeated)." Drop the sentence about the files.
+
+3. [G] Step 7, "Where the addresses fall" (lesson.md 179), and the README's last bullet. Three things:
+   (a) The citation. "A buffer's memory is aligned to its requirements, and with the storage usage those are "an
+       integer multiple of VkPhysicalDeviceLimits::minStorageBufferOffsetAlignment"". That is about the memory
+       offset's alignment (resources.adoc 8250-8252). The sentence that makes it a property of the address is in
+       vkGetBufferDeviceAddress: "The returned address must: satisfy the alignment requirement specified by
+       VkMemoryRequirements::alignment for the buffer" (descriptorsets.adoc 5544-5546). Cite both; the second is the
+       one the rule stands on. The README's "Vulkan aligns a storage buffer's memory to the device's
+       minStorageBufferOffsetAlignment" says the same thing loosely.
+   (b) The number. minStorageBufferOffsetAlignment is a "max" limit of 256 (limits.adoc 5034): a device may report any
+       power of two up to it. Mesa's RADV, AMD's Linux driver, reports 4 (vulkaninfo of an RX 480 on RADV,
+       openbenchmarking.org/system/2010241-FI-DAV1DKERN58/v5.9.1/vulkaninfo: "minStorageBufferOffsetAlignment =
+       0x00000004"). I could not check the learner's RX 9070 XT on Windows. So the page's "A device may report a
+       smaller one" is likely about the learner's own GPU. There, the rule as cited guarantees only 4. The shader's
+       loads are "Aligned 16" (align.txt), and an address that is not would be undefined.
+   (c) "16 on the course's GPU, whose addresses were all multiples of 256 (Step 2)". Step 2's addresses are those of
+       measure75.cpp's own allocations. The app's are not: the engine suballocates, and measured here the materials'
+       address % 256 = 64 and the table's % 256 = 128 (each % 16 = 0). So in the app the 16 comes from the
+       requirements' alignment alone, which is exactly what (b) says may be smaller elsewhere.
+   "Checked only by reading it" cannot apply: reading the code cannot check a device's property.
+   Fix: make it a checked rule. "Each address the app writes or pushes is checked to be a multiple of 16; otherwise
+   the program ends with "An address is not 16-byte aligned". On a device whose requirements give less, the shader's
+   16-byte loads would be undefined, and this turns that into a message." On this GPU it passes (both % 16 = 0,
+   measured), and on any GPU it fails loudly rather than drawing by luck. Cite descriptorsets.adoc 5544 and
+   resources.adoc 8252. Say that 64 and 128 were measured in the app. If the maintainer would rather not add a line to
+   the app, the page must at least say plainly: "on a device whose alignment for these buffers is below 16, which the
+   specification allows (some AMD drivers report 4), the shader's loads are undefined; not measured."
+
+4. [S] Step 9's rule for the push constant block (lesson.md 290): "A number, and not the reference type itself, because
+   the cast below is what stage 3 checks". This is honest about the check, but it leaves the learner thinking the
+   other form is wrong. Measured: the push constant declared as Objects itself, with the stage 3 check taken out, draws
+   the right picture with no layer message, 5 of 5. It is valid Vulkan and the common way to write it.
+   Fix: add "Declared as Objects, the shader is right too, and draws the same picture (measured); the course asks for
+   the number and the cast so that the step from a number to a reference is in your code, where stage 3 can see it."
+   For the maintainer: expected.spec could accept either form, if shadertool can test for a PhysicalStorageBuffer
+   pointer in the push constant block.
+
+5. [S] Step 8's rule (lesson.md 235): "vkCmdPushConstants ...; after the pipeline is bound, before the dispatch". The
+   push constants belong to the pipeline layout, not the bound pipeline. Vulkan asks only that they are set, with a
+   compatible layout, before the dispatch that reads them (VUID-vkCmdDispatch-maintenance4-08602). "After the pipeline
+   is bound" is a requirement the learner does not have to meet. Item M.
+   Fix: "before the dispatch (the answer records it after the bind; any place before the dispatch does)".
+
+6. [S] Step 7's shaderInt64 rule (lesson.md 170) names the field, pNext null and the lifetime, but not the sType. Only
+   the held pseudocode says "(its sType)". Measured: without it, stage 4 stops on VUID-VkDeviceCreateInfo-pNext-pNext
+   and VUID-VkShaderModuleCreateInfo-pCode-08740. The engine merges the structure by its type, so an unset sType is
+   chained as an unknown structure.
+   Fix: "a VkPhysicalDeviceFeatures2, its sType VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 (the engine recognises it
+   by that), ...", with the measured messages.
+
+7. [S] The split (question A). Steps 7 and 8 both end at "stage 3 waits for the shader". A learner gets no
+   run between the device and the push constant. Three of their mistakes then arrive together at Step 9 as "Your app
+   exited with code 139": the old dispatch, groups of 64 and no push. Two ways to soften this:
+   (a) Step 8's @checks note says which Step 7 and 8 mistakes show how at Step 9, pointing at Step 5's table (the
+       crashes, and the two VUIDs before them).
+   (b) Order the shader before the push constant. Then the middle step ends at an informative stage 4: without the
+       range, the layer names VUID-VkComputePipelineCreateInfo-layout-07987, measured (variants.out 120-136), as
+       Lesson 70's Step 8 ends on a hazard.
+   (a) is cheap. (b) needs appsim again.
+
+8. [S] README, "What the checks cannot see". The alignment bullet sits under "Also measured, and passing every stage
+   here; write them as the page says anyway". It is not a measured variant, and it is the README's form of the rule in
+   finding 3. Move it to "What the checks depend on" (as a checked rule, if finding 3's fix is taken), or give it its
+   own sentence.
+
+Portability (item 6)
+The correct app's checks are fixed colours, and every address it follows is inside its buffers. What may differ on the
+learner's GPU: the alignment (finding 3), and every crash row of Step 5, which there is undefined rather than signal
+11. The page says the second plainly (Step 5's paragraph, Step 8's rule, Run it, the README). Memory coherence is not
+a difference (finding 1). shaderInt64 and bufferDeviceAddress are supported on RDNA. The dispatch has no subgroup
+dependence.
+
+Not findings (checked and right)
+- Every rule a check, RunApps or the layer reads is stated (with finding 6's exception): the device feature, the
+  allocator, both usages, HostVisible, the four colours in order, 16 bytes an object and the address offset in bytes
+  from the materials' address, the push range at 0 of 8 bytes, DispatchFor of (8, 1, 1), groups of 8, the cast
+  (OpConvertUToPtr), set 0 binding 0 rgba8 writeonly, the five pixels, --out, exit code 0, the pool's family.
+- E (a number says what it is measured from): "the materials buffer's address plus 16 x ((3i) % 4) bytes" does.
+- Step 8's idea no longer says "the one place" (item M fixed by the writer).
+- Nothing of the old page a learner needs was lost. The old "or the shader reads one object's padding as the next
+  one's address" survives in expected.spec's why ("object 1 then reads object 0's two zero uints as its address"),
+  though not on the page. It could go back into Step 9's rule for the stride mistake.
+- Dependent lessons: 76 and 77 copy this app. The app is unchanged by this job, so nothing reaches them. If finding 3's
+  check is added, both inherit one line.

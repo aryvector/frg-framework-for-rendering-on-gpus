@@ -1,0 +1,30 @@
+#version 450
+layout(local_size_x = 64, local_size_y = 1) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+
+// One tile per workgroup, plus a halo of 1 on each side so the edge
+// invocations have neighbours to read.
+shared float tile[66];
+
+float Source(int x, int y) {
+    // a deterministic pattern: vertical stripes every 8 pixels
+    return ((x / 8) % 2 == 0) ? 1.0 : 0.0;
+}
+
+void main(){
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    int lx = int(gl_LocalInvocationID.x);
+    if (p.y >= int(pc.res.y)) { return; }
+
+    tile[lx + 1] = Source(p.x, p.y);
+    if (lx == 0)  { tile[0]  = Source(p.x - 1, p.y); }
+    if (lx == 63) { tile[65] = Source(p.x + 1, p.y); }
+
+    barrier();
+
+    float blurred = (tile[lx] + tile[lx + 1] + tile[lx + 2]) / 3.0;
+    if (p.x < int(pc.res.x)) {
+        imageStore(outImage, p, vec4(blurred, blurred, blurred, 1.0));
+    }
+}

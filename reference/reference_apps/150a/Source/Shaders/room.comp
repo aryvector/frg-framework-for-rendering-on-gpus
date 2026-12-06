@@ -1,0 +1,402 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+// A reservoir as it is stored, 48 bytes: the sample point, where a bounce landed, its normal and the light leaving it
+// towards the pixel; the sum of the weights, the count M, and W.
+struct StoredReservoir
+{
+    vec3  point;
+    float weightSum;
+    vec3  normal;
+    uint  count;
+    vec3  radiance;
+    float W;
+};
+layout(set = 0, binding = 2, std430) buffer Reservoirs { StoredReservoir r[]; } reservoirs;   // three parts
+
+// What pass 0 found at each pixel, for pass 1: the point (w 1, or 0 for the sky and the lamp), its normal (w what it
+// is), and the lamp's light there (the colour to show, for the sky and the lamp).
+struct Surface
+{
+    vec4 point;
+    vec4 normal;
+    vec4 direct;
+};
+layout(set = 0, binding = 3, std430) buffer Surfaces { Surface s[]; } surfaces;
+
+layout(push_constant) uniform Push
+{
+    uint pass_;        // 0: the fresh bounce and last frame's; 1: the neighbours
+    uint frame;        // this frame's index
+    uint seed;         // mixed into every pixel's random numbers
+    uint candidates;   // points on the lamp each direct-light reservoir is offered
+    uint neighbours;   // neighbours each pixel takes in, pass 1
+} push;
+
+const float kPi       = 3.14159265358979;
+const uint  kCap      = 20u;    // a stored reservoir counts at most 20 candidates
+const int   kRadius   = 10;     // neighbours within 10 pixels
+const float kTanHalf  = 0.42;   // the camera's half field of view
+const vec3  kEye      = vec3(0.0, 1.0, 3.4);
+
+// What each custom index is: 0 the floor, 1 the ceiling, 2 the back wall, 3 the red wall, 4 the green wall, 5 the box,
+// 6 the lamp.
+const int  kBox = 5, kLamp = 6;
+const vec3 kNormals[7] = vec3[7](vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(1, 0, 0), vec3(-1, 0, 0),
+                                 vec3(0, 0, 0), vec3(0, -1, 0));
+const vec3 kAlbedos[7] = vec3[7](vec3(0.72), vec3(0.72), vec3(0.72), vec3(0.70, 0.12, 0.10), vec3(0.12, 0.55, 0.15),
+                                 vec3(0.72), vec3(0.0));
+// The box's faces, in Common::MakeCube's order: two triangles each.
+const vec3 kFaces[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+
+// The lamp: a square 0.5 across at y = 1.98, facing down, sending kLe in every direction below it.
+const float kLampHalf = 0.25, kLampY = 1.98, kLampArea = 0.25;
+const vec3  kLe = vec3(16.0, 14.5, 12.0);
+
+float Luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+// Lesson 139's generator, in GLSL.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// Lesson 129's OffsetRayOrigin.
+vec3 OffsetRayOrigin(vec3 p, vec3 n)
+{
+    const ivec3 of = ivec3(256.0 * n);
+    const vec3  stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                                    p.z < 0.0 ? -of.z : of.z));
+    return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+                abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+                abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+
+// What a ray from o along d meets within tmax: the custom index, or -1 for nothing; how far; and which triangle.
+int Trace(vec3 o, vec3 d, float tmax, out float t, out int primitive)
+{
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, d, tmax);
+    while (rayQueryProceedEXT(q)) {}
+    primitive = 0;
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+    {
+        t = tmax;
+        return -1;
+    }
+    t         = rayQueryGetIntersectionTEXT(q, true);
+    primitive = rayQueryGetIntersectionPrimitiveIndexEXT(q, true);
+    return rayQueryGetIntersectionInstanceCustomIndexEXT(q, true);
+}
+
+// Nothing between o and the point y: the ray stops just short of y, which lies on a surface itself.
+bool Visible(vec3 o, vec3 y)
+{
+    const vec3  d = y - o;
+    const float l = length(d);
+    float t;
+    int   primitive;
+    return Trace(o, d / l, l * (1.0 - 1e-4), t, primitive) < 0;
+}
+
+// A point a ray met: where, its normal, its colour, what it is.
+struct Hit
+{
+    vec3 p;
+    vec3 n;
+    vec3 albedo;
+    int  what;
+};
+Hit HitAt(vec3 p, int what, int primitive)
+{
+    Hit h;
+    h.p      = p;
+    h.n      = what == kBox ? kFaces[primitive / 2] : kNormals[what];
+    h.albedo = kAlbedos[what];
+    h.what   = what;
+    return h;
+}
+
+// A cosine-weighted direction about n: its pdf is cos / pi.
+vec3 CosineDirection(vec3 n, inout uint rng)
+{
+    const float r   = NextFloat(rng);
+    const float phi = 2.0 * kPi * NextFloat(rng);
+    const float q   = sqrt(r);
+    const vec3  a   = abs(n.x) > 0.5 ? vec3(0, 1, 0) : vec3(1, 0, 0);
+    const vec3  t   = normalize(cross(a, n));
+    const vec3  b   = cross(n, t);
+    return normalize(t * (cos(phi) * q) + b * (sin(phi) * q) + n * sqrt(1.0 - r));
+}
+
+// A point on the lamp, uniform: its pdf is 1 / area.
+vec3 LampPoint(inout uint rng)
+{
+    const float a = NextFloat(rng), b = NextFloat(rng);
+    return vec3((2.0 * a - 1.0) * kLampHalf, kLampY, (2.0 * b - 1.0) * kLampHalf);
+}
+
+// cos at the surface x cos at the lamp / d^2, for lamp point y seen from o with normal n.
+float Geometry(vec3 o, vec3 n, vec3 y)
+{
+    const vec3  d  = y - o;
+    const float d2 = dot(d, d);
+    const float l  = sqrt(d2);
+    return max(dot(n, d) / l, 0.0) * max(d.y / l, 0.0) / d2;
+}
+
+// The direct light, Lesson 146's way: a reservoir offered points on the lamp, each weighed by its target over its
+// pdf, 1 / area; one shadow ray for the point kept, weighed by its W.
+struct LampPick
+{
+    vec3  y;
+    float targetPdf;
+    float weightSum;
+    uint  count;
+    float W;
+};
+vec3 Direct(Hit h, vec3 o, inout uint rng)
+{
+    LampPick pick = LampPick(vec3(0.0), 0.0, 0.0, 0u, 0.0);
+    for (uint m = 0u; m < push.candidates; ++m)
+    {
+        const vec3  y      = LampPoint(rng);
+        const float target = Luminance(kLe) * Geometry(o, h.n, y);
+        const float weight = target * kLampArea;
+        const float u      = NextFloat(rng);
+        pick.weightSum += weight;
+        pick.count += 1u;
+        if (u * pick.weightSum < weight)
+        {
+            pick.y         = y;
+            pick.targetPdf = target;
+        }
+    }
+    pick.W = (pick.count == 0u || pick.targetPdf <= 0.0) ? 0.0 : pick.weightSum / (float(pick.count) * pick.targetPdf);
+    if (pick.W > 0.0 && Visible(o, pick.y))
+        return h.albedo / kPi * kLe * Geometry(o, h.n, pick.y) * pick.W;
+    return vec3(0.0);
+}
+
+// The light leaving a bounce's point towards the pixel: the lamp's light there, Lesson 141's way. One point on the
+// lamp and one cosine-weighted direction, each weighed by the balance heuristic, its pdf over the sum of both.
+vec3 Bounced(Hit h, vec3 o, inout uint rng)
+{
+    vec3 sum = vec3(0.0);
+    const vec3  y  = LampPoint(rng);
+    const vec3  d  = y - o;
+    const float d2 = dot(d, d);
+    const float l  = sqrt(d2);
+    const float cosHere = dot(h.n, d) / l, cosLamp = d.y / l;
+    if (cosHere > 0.0 && cosLamp > 0.0 && Visible(o, y))
+    {
+        const float pdfLamp = d2 / (cosLamp * kLampArea), pdfCosine = cosHere / kPi;
+        sum += h.albedo / kPi * kLe * cosHere / pdfLamp * (pdfLamp / (pdfLamp + pdfCosine));
+    }
+    const vec3 w = CosineDirection(h.n, rng);
+    float      t;
+    int        primitive;
+    if (Trace(o, w, 10.0, t, primitive) == kLamp && w.y > 0.0)
+    {
+        const float cosW    = dot(h.n, w);
+        const float pdfLamp = t * t / (w.y * kLampArea), pdfCosine = cosW / kPi;
+        sum += h.albedo / kPi * kLe * cosW / pdfCosine * (pdfCosine / (pdfLamp + pdfCosine));
+    }
+    return sum;
+}
+
+// A reservoir of sample points: the point kept, its normal, its light, its target; the sum, the count, W.
+struct Reservoir
+{
+    vec3  point;
+    vec3  normal;
+    vec3  radiance;
+    float targetPdf;
+    float weightSum;
+    uint  count;
+    float W;
+};
+Reservoir Empty() { return Reservoir(vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0u, 0.0); }
+StoredReservoir Stored(Reservoir r) { return StoredReservoir(r.point, r.weightSum, r.normal, r.count, r.radiance, r.W); }
+
+// An offer adds the weight; the count is set where candidates are counted, not here.
+void Offer(inout Reservoir r, vec3 point, vec3 normal, vec3 radiance, float weight, float target, float u)
+{
+    r.weightSum += weight;
+    if (u * r.weightSum < weight)
+    {
+        r.point     = point;
+        r.normal    = normal;
+        r.radiance  = radiance;
+        r.targetPdf = target;
+    }
+}
+void Finalize(inout Reservoir r)
+{
+    r.W = (r.count == 0u || r.targetPdf <= 0.0) ? 0.0 : r.weightSum / (float(r.count) * r.targetPdf);
+}
+// Another reservoir offered as one candidate standing for all it saw: its target here x W x M, times the Jacobian when
+// its point was found from somewhere else; then the counts add.
+void Combine(inout Reservoir into, StoredReservoir other, float targetHere, float jacobian, float u)
+{
+    Offer(into, other.point, other.normal, other.radiance, targetHere * other.W * float(other.count) * jacobian,
+          targetHere, u);
+    into.count += other.count;
+}
+
+// The target of sample point s, with light L leaving it, at the surface point p with normal n: L's brightness x cos.
+float Target(vec3 p, vec3 n, vec3 s, vec3 L)
+{
+    const vec3 d = s - p;
+    return Luminance(L) * max(dot(n, d) / length(d), 0.0);
+}
+
+// The solid angle sample point s (normal ns) covers seen from here, over the one it covers seen from there.
+float Jacobian(vec3 here, vec3 there, vec3 s, vec3 ns)
+{
+    const vec3  a = here - s, b = there - s;
+    const float a2 = dot(a, a), b2 = dot(b, b);
+    const float cosHere = abs(dot(ns, a)) / sqrt(a2), cosThere = abs(dot(ns, b)) / sqrt(b2);
+    return cosThere > 0.0 ? (cosHere / cosThere) * (b2 / a2) : 0.0;
+}
+
+// The light the pixel gets from the reservoir's point: albedo / pi x L x cos x W.
+vec3 Shade(Hit h, Reservoir r)
+{
+    if (r.W <= 0.0)
+        return vec3(0.0);
+    const vec3 d = r.point - h.p;
+    return h.albedo / kPi * r.radiance * max(dot(h.n, d) / length(d), 0.0) * r.W;
+}
+
+void Put(ivec2 at, vec3 c) { imageStore(picture, at, vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0)); }
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const int   size  = imageSize(picture).y;   // each panel is size x size
+    if (pixel.x >= size || pixel.y >= size)
+        return;
+    const uint pixels   = uint(size * size);
+    const uint index    = uint(pixel.y * size + pixel.x);
+    const uint current  = pixels * (1u + push.frame % 2u);          // the part this frame's results go to
+    const uint previous = pixels * (1u + (push.frame + 1u) % 2u);   // the part last frame's went to
+    uint rng = PixelRng(uint(pixel.x), uint(pixel.y), uint(size), push.frame * 2u + push.pass_ + 65536u * push.seed);
+
+    if (push.pass_ == 0u)
+    {
+        // The camera's ray through the pixel's centre.
+        const vec2 ndc = (vec2(pixel) + 0.5) / float(size) * 2.0 - 1.0;
+        const vec3 d   = normalize(vec3(ndc.x * kTanHalf, -ndc.y * kTanHalf, -1.0));
+        float      t;
+        int        primitive;
+        const int  what = Trace(kEye, d, 100.0, t, primitive);
+        if (what < 0 || what == kLamp)
+        {
+            const vec3 shown = what < 0 ? vec3(0.0) : kLe;   // the night outside, or the lamp itself
+            surfaces.s[index]     = Surface(vec4(0.0), vec4(0.0), vec4(shown, 0.0));
+            reservoirs.r[index]   = Stored(Empty());
+            Put(pixel, shown);
+            Put(pixel + ivec2(size, 0), shown);
+            return;
+        }
+        const Hit  h = HitAt(kEye + t * d, what, primitive);
+        const vec3 o = OffsetRayOrigin(h.p, h.n);
+        const vec3 direct = Direct(h, o, rng);
+
+        // The fresh reservoir: one candidate, the bounce, so a count of 1 whether it lands on a wall or not.
+        Reservoir fresh = Empty();
+        fresh.count     = 1u;
+        const vec3 w    = CosineDirection(h.n, rng);
+        float      t2;
+        int        primitive2;
+        const int  what2 = Trace(o, w, 10.0, t2, primitive2);
+        if (what2 >= 0 && what2 != kLamp)
+        {
+            const Hit  h2 = HitAt(o + t2 * w, what2, primitive2);
+            const vec3 L  = Bounced(h2, OffsetRayOrigin(h2.p, h2.n), rng);
+            // weight = target / pdf = Luminance(L) cos / (cos / pi)
+            Offer(fresh, h2.p, h2.n, L, Luminance(L) * kPi, Target(h.p, h.n, h2.p, L), 0.0);
+        }
+        Finalize(fresh);
+
+        // Temporal reuse: the fresh reservoir, then this pixel's result from last frame.
+        Reservoir merged = fresh;
+        if (push.frame > 0u)
+        {
+            merged = Empty();
+            Combine(merged, Stored(fresh), fresh.targetPdf, 1.0, NextFloat(rng));
+            const StoredReservoir old = reservoirs.r[previous + index];
+            Combine(merged, old, old.W > 0.0 ? Target(h.p, h.n, old.point, old.radiance) : 0.0, 1.0, NextFloat(rng));
+            Finalize(merged);
+        }
+        reservoirs.r[index] = Stored(merged);
+        surfaces.s[index]   = Surface(vec4(h.p, 1.0), vec4(h.n, float(what)), vec4(direct, 0.0));
+
+        Put(pixel, direct);
+        Put(pixel + ivec2(size, 0), direct + Shade(h, fresh));
+        return;
+    }
+
+    // Pass 1: spatial reuse, the pixel's own reservoir and its neighbours', each neighbour's weight times J.
+    const Surface me = surfaces.s[index];
+    if (me.point.w == 0.0)
+    {
+        reservoirs.r[current + index] = Stored(Empty());
+        Put(pixel + ivec2(2 * size, 0), me.direct.rgb);
+        return;
+    }
+    Hit h;
+    h.p      = me.point.xyz;
+    h.n      = me.normal.xyz;
+    h.what   = int(me.normal.w);
+    h.albedo = kAlbedos[h.what];
+
+    Reservoir merged = Empty();
+    const StoredReservoir own = reservoirs.r[index];
+    Combine(merged, own, own.W > 0.0 ? Target(h.p, h.n, own.point, own.radiance) : 0.0, 1.0, NextFloat(rng));
+    for (uint k = 0u; k < push.neighbours; ++k)
+    {
+        const ivec2 q = pixel + ivec2(int(NextFloat(rng) * float(2 * kRadius + 1)) - kRadius,
+                                      int(NextFloat(rng) * float(2 * kRadius + 1)) - kRadius);
+        const float u = NextFloat(rng);
+        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(size))) || q == pixel)
+            continue;
+        const uint    at    = uint(q.y * size + q.x);
+        const Surface there = surfaces.s[at];
+        // Only a neighbour on the same surface: facing the same way, and on the same plane.
+        if (there.point.w == 0.0 || dot(there.normal.xyz, h.n) < 0.9 || abs(dot(h.n, there.point.xyz - h.p)) > 0.05)
+            continue;
+        const StoredReservoir other = reservoirs.r[at];
+        float target = 0.0, jacobian = 1.0;
+        if (other.W > 0.0)
+        {
+            target   = Target(h.p, h.n, other.point, other.radiance);
+            jacobian = Jacobian(h.p, there.point.xyz, other.point, other.normal);
+        }
+        Combine(merged, other, target, jacobian, u);
+    }
+    Finalize(merged);
+
+    vec3 indirect = vec3(0.0);
+    if (merged.W > 0.0 && Visible(OffsetRayOrigin(h.p, h.n), merged.point))
+        indirect = Shade(h, merged);
+    merged.count = min(merged.count, kCap);   // what next frame reads counts at most kCap
+    reservoirs.r[current + index] = Stored(merged);
+    Put(pixel + ivec2(2 * size, 0), me.direct.rgb + indirect);
+}

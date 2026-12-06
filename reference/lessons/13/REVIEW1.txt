@@ -1,0 +1,94 @@
+REVIEW1 of Lesson 13 "Occupancy and registers" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the quoted sources and the task hold up, but four statements are wrong: the route figure says
+"7 of 7" for eight checks, the pre-loop stores are not shader-independent setup, a size written into the shader does not
+always "show", and the At work box points at the wrong details box. One gap (ctl32's 9 spills are never explained) and
+four suggestions.
+
+What I ran
+- renders/make.sh in my scratch copy: output identical to make.out (live4 352/13/0, ctl32 1582/14/9, live32 1758/33/66,
+  the same spill and reload lines, array 368/17/0, accumulate 368/17/0, "the same machine code").
+- My own pass over the asm (count.py's rules): every one of ctl32's 9 and live32's 66 in-loop stack stores is read back
+  later in the loop, so they are all spills. Pre-loop stores: live4 13, live32 33; 22 of live32's 33 pre-loop stored
+  offsets are reloaded inside the loop. Jumps in live32's fs_variant_whole: jmp at 0x372, ja 0x394, je at 0x3a8 (loop
+  head), backward jmp at 0x26f6.
+- shaders/step-7.frag and step-8.frag against shader-specs/lesson13.spec: 4/8 and 8/8, as sim says.
+- Mutations of step-8.frag: divide by 256.0 3/8; max instead of += 7/8 (only "both add" fails); i <= 8 6/8;
+  0.7853982 * i (implicit int) 8/8; divide by 200.0 8/8; renders/array.frag 7/8; eight terms in two vec4s with no array
+  8/8 (as Done when says).
+- Hand check: between lights 0 and 1 at (159,124): terms 0.119 and 0.114, sum 0.232 -> rgb(59, 47, 30); light 0 alone 30.
+  exp(-1.2) = 0.301, exp(-4.8) = 0.0082, 0.35^2 * 120 = 14.7.
+- Sources fetched: the ROCm blog (title "Occupancy Math on the AMD MI355X GPU (CDNA4): A From-First-Principles Guide").
+  Every quoted phrase found verbatim: "512-entry-per-lane vector register file, private to the SIMD"; "Occupancy is one
+  mechanism for hiding latency"; "More resident waves means more stalls you can paper over"; "the number of wavefronts
+  resident on a SIMD divided by the maximum that SIMD can hold (8)"; "VGPRs round up to groups of 8"; the 96 / 100 -> 104 /
+  128 / 498 examples, and "floor(512 / 498) = 1 wave/SIMD" (so "the blog itself divides 512 by 498 directly" is right);
+  "LDS (Local Data Share) — 160 KB, shared across all four SIMDs"; "Your occupancy is the minimum of the four, then clamped
+  by the hardware caps (8 waves/SIMD, 32 waves/CU)"; "maximizing occupancy is usually the wrong goal"; "the sweet spot is
+  routinely 2–4 waves/SIMD, not 8" (blog: "For MFMA-bound kernels"); hipcc -Rpass-analysis=kernel-resource-usage,
+  .vgpr_count, .sgpr_count, .vgpr_spill_count; "read the rounded number out of the binary". The four limits are VGPRs,
+  SGPRs, LDS and workgroup/barrier slots, as Step 3 says.
+  GDC 2017 PDF: slide 5 "Each SIMD has capacity for 10 waves (64 lanes/wave)"; slide 18 "Wave multi-issue": "So prefer
+  high enough wave occupancy as this can increase IPC (instructions per clock)".
+- Cross-references: L12 Step 1, L02 Step 8, L04's block, L14 (measuring), L19, L20, L57 ("Workgroups and shared memory").
+- Figures rendered from the page (5 SVGs), checked against diagrams.py.
+- Fixit 11a (warm-up): compiled main.cpp with the shipped header: "103 free ranges", FAIL, as broken.txt; fixed header: 1
+  range, 65536 KiB, PASS; merging with the next range only: 77 ranges, FAIL; with the previous only: 3 ranges, the 4 MiB
+  texture fits, FAIL. All as the answer says. TextureHeap.hpp is 41 lines. Lesson 11 Steps 4 and 11 say what the hints say.
+
+Findings
+
+1. E  diagrams.py route(), box "Step 9 / 7 of 7".
+   The lesson has eight checks (spec, @tests, outcome, sim: "8 of 8 passing"). The figure says 7 of 7.
+   Fix: '8 of 8'.
+
+2. E  lesson.md lines 146-147 (Step 5): "(Stores before the loop are lavapipe's setup, made once per call, whatever the
+   shader.)"
+   "whatever the shader" is contradicted by make.out: the pre-loop stores are 13, 14, 33, 17, 17. In live32, 22 of its
+   33 pre-loop stores go to offsets that are read back inside the loop: they are the shader's own constants put on the
+   stack before the loop because there are not registers enough for them, i.e. register pressure too.
+   Fix: "(Stores before the loop happen once per call, not once per block of pixels, so they are left out of the count;
+   live32 has 33 of them against live4's 13, because the compiler also parks constants there it has no register for.)"
+
+3. E  lesson.md line 208 (Step 7 @why "gl_FragCoord.xy / pc.u_resolution"): "the checks draw at 200 by 200, so a size
+   written into the shader, such as 256, shows."
+   Dividing by 200.0 passes all 8 checks (run above); only a written-in size other than the checks' own shows. Step 6
+   (lines 190-191) says it correctly for 256 only.
+   Fix: "so a size written into the shader, such as 256, shows; 200 itself would pass here and draw the ring wrongly at any
+   other size." (Lesson 14's Done when has the model sentence.)
+
+4. E  lesson.md lines 263-264 (At work): "read as the next details box describes".
+   The next details box is "How the counts in Step 5 were made"; the register count is in the second one, "Where to find a
+   real GPU's register count".
+   Fix: name it: "read as 'Where to find a real GPU's register count', under Going deeper, describes".
+
+5. G  lesson.md lines 150-154 and 168 (Step 5 table and "spills 9 times kept as a running sum").
+   ctl32 has, "as written", 2 values live, and the text just said a value goes to memory only when more are live than
+   there are registers; yet it spills 9 times (all 9 are reloaded later: real spills). The page never says why, and the
+   learner is left with a contradiction. The likely reason (the 32 iterations unrolled and interleaved, each with its own
+   constants 3.0 + k, 5.0 - 0.25k, k, so far more than two values are live in the compiled code) is not measured here.
+   Fix: one sentence: "Even ctl32 spills: the compiler unrolls the loop and works on several sines at once, each with its
+   own constants, so the code holds more than the source does. Kept as 32 values, seven times as many." If that is to be
+   stated as fact, count the live constants first.
+
+6. S  lesson.md line 158: "One of live32.frag's stores, and the instruction that loads the value back, near the end of the
+   loop".
+   The store, at 0x3aa, is right after the loop's head (je at 0x3a8); only the reload, at 0x26d4, is near the end
+   (the loop closes at 0x26f6). Read as written, both are near the end.
+   Fix: "stored near the start of the loop and loaded back near its end".
+
+7. S  lesson.md line 62 (Step 2) quotes "Occupancy is one mechanism..." before Step 3 defines occupancy. The glossary
+   popup helps, but a reader meets an undefined word in a quotation.
+   Fix: "(occupancy, defined in the next step: how many waves are resident)".
+
+8. S  /home/you/gpud-course/fixit/11a-texture-heap/build/ (and 7 other fixit folders: 01a, 01d, 02a, 03a, 04a, 56a,
+   57a) holds a stale fixit.log, "Can't recognize 'cl /nologo ... ' as an internal or external command", and an empty
+   fixit.obj/, from a 3 November Windows run. If shipped, the learner opening the folder for this warm-up finds a failure
+   log that is not theirs. clean.sh drops fixit/*/build, but nothing shows it runs before zipping.
+   Fix: run clean.sh (or delete fixit/*/build) in the packaging step.
+
+9. S  lesson.md line 51: "AMD calls these vector registers VGPRs: 512 of them for each lane, to be shared among the
+   waves." The blog says "private to the SIMD"; "shared among the waves" is the lesson's reading of floor(512 / VGPRs),
+   which is right, but it sits next to a quotation as if quoted.
+   Fix: "512 of them for each lane; every wave resident on the SIMD takes its share (that is what the division in Step 3
+   counts)".

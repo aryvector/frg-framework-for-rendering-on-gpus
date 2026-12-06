@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>66. Engine: The render graph, part two — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 66: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 66 · The render graph, part two</p>
+<p class="rail-sub">Part 3 · Chapter 3 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">From an edge to a barrier</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: two rows that are easy to get wrong</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: when a barrier is needed</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: the present, and a barrier of nothing</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Too wide</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file of yours</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">The table</span><span class="count">5/14</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Any barrier at all</span><span class="count">8/14</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The barrier</span><span class="count">10/14</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Too wide</span><span class="count">14/14</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 66 · Part 3 · Chapter 3 · Session 1</span></div>
+<div class="eyebrow">Part 3 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🔗</span>Engine: The render graph, part two</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 65, about ten minutes. A colleague's frame never draws its opaque objects: before you open a
+hint, say which <code>Access</code> a pass that blends onto a target declares for it, and why.</p>
+<div id="fixit-65a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 65a: The opaque pass is dropped</strong><span class="fixit-who">a colleague's frame</span></div>
+<p>A colleague's <code>Frame.hpp</code> describes a forward frame as Lesson 65's passes: a depth prepass, the opaque objects, the
+transparent ones blended over them, and a tonemap into the picture the frame keeps. <code>main.cpp</code> asks your Lesson 65
+<code>PassesNeeded</code> which passes the picture needs, and <code>TopologicalOrder</code> for an order. Every pass contributes to what
+ends up on screen, so it passes when all four are needed and the order is valid. It builds on your Lesson 65, so FixIt runs it only once
+<code>TestEngine 65</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 65a · The opaque pass is dropped
+
+[1/3] building
+[2/3] running
+
+depth prepass  needed
+opaque         NOT needed: it would not run
+transparent    needed
+tonemap        needed
+TopologicalOrder: valid
+FAIL: a pass that draws what is on screen is not needed
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p><code>opaque</code> is not needed: a graph that trusted this would never draw the opaque objects, and the transparent ones would
+be blended over whatever the colour target held.</p><p>Run it from the course folder: <code>FixIt.bat 65a</code> on Windows, <code>./FixIt.sh 65a</code> on Linux. The code is in <code>fixit/65a-the-opaque-pass-is-dropped</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 65, Step 4: which access takes a resource out of the set of values still needed, and which keeps it in?</p></details><details><summary>Hint 2: what it means</summary><p>Walking back from the tonemap, <code>transparent</code> is needed for the colour. It says it writes the colour with <code>Write</code>, so
+the colour's value before it is taken out of the set, and <code>opaque</code>, which wrote that value, is not needed. A blend
+reads what is there: the transparent pass uses the opaque pass's colour.</p></details><details><summary>Answer</summary><pre><code>        {&quot;transparent&quot;,   {{Depth, Access::Read}, {Colour, Access::ReadWrite}}},   // blended over the opaque objects: it reads them
+</code></pre>
+<p>PassesNeeded was right about what it was told; what it was told was wrong. A pass's declared accesses are the whole
+of what a graph knows, so a blend declared as a plain write loses the pass under it.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 66 · The render graph, part two
+
+  14 of 14 passing.</code></pre></div>
+<p>Lesson 65 worked out which pass waits for which. This lesson works out what the wait is: the barrier between two uses
+of one image, from what each pass says it does with it, a colour attachment, a sampled texture, a copy. A table from
+each usage to its stages, accesses and layout; whether two usages need a barrier at all; the barrier itself; and
+whether a barrier someone wrote by hand is wider than it needs to be. Measured first, on the course's GPU, with the
+validation layer's synchronization checks on: the rows a first draft gets wrong, each beside this lesson's row.
+Your <code>RenderGraph.cpp</code> gains four functions. 14 tests, none of which needs a GPU.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.</p>
+<div class="fig"><!-- diagram:l66-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l66-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="140" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="80.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="80.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">barriers, measured</text>
+  <line x1="151" y1="47" x2="159" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-route)"/>
+  <rect x="160" y="22" width="72" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="196.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="196.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="233" y1="47" x2="241" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-route)"/>
+  <rect x="242" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="288.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 7</text>
+  <text x="288.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the table</text>
+  <line x1="335" y1="47" x2="343" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-route)"/>
+  <rect x="344" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="390.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 8</text>
+  <text x="390.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">any at all?</text>
+  <line x1="437" y1="47" x2="445" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-route)"/>
+  <rect x="446" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="492.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="492.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the barrier</text>
+  <line x1="539" y1="47" x2="547" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-route)"/>
+  <rect x="548" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="594.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="594.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">too wide?</text>
+  <line x1="641" y1="47" x2="649" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-route)"/>
+  <rect x="650" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="685.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="685.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · From an edge to a barrier">
+<h3><span class="num">Step 1</span>From an edge to a barrier</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>An edge of Lesson 65 says that one pass must wait for another. The GPU needs more than that: which of the earlier
+pass's work must finish (its <span class="no-term">pipeline</span> stages), which of its writes must be made available, which of the later
+pass's work waits, and which layout the image <span class="no-term">moves</span> from and to. Lesson 26's <code>ComputeBarrierMasks</code> chose these from
+two layouts. A graph knows more: what each pass does with the image. <code>Usage</code>, given in <code>RenderGraph.hpp</code>, names it,
+and a table gives each usage's stages, accesses and layout:</p>
+<div class="fig"><!-- diagram:l66-table -->
+<svg viewBox="0 0 760 308" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l66-table" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="14" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the usage</text>
+  <text x="134" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">stage</text>
+  <text x="324" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">access</text>
+  <text x="522" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">layout</text>
+  <rect x="10" y="32" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="48.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">ColourAttachment</text>
+  <rect x="130" y="32" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="48.6" text-anchor="middle" font-size="10" fill="#2D3748">COLOR_ATTACHMENT_OUTPUT</text>
+  <rect x="320" y="32" width="192" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="416.0" y="48.6" text-anchor="middle" font-size="10" fill="#652B19">COLOR_ATTACHMENT read, write</text>
+  <rect x="518" y="32" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="48.6" text-anchor="middle" font-size="10" fill="#2D3748">COLOR_ATTACHMENT_OPTIMAL</text>
+  <rect x="10" y="64" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="80.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">DepthAttachment</text>
+  <rect x="130" y="64" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="80.6" text-anchor="middle" font-size="10" fill="#2D3748">EARLY and LATE tests</text>
+  <rect x="320" y="64" width="192" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="416.0" y="80.6" text-anchor="middle" font-size="10" fill="#652B19">DEPTH_STENCIL read, write</text>
+  <rect x="518" y="64" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="80.6" text-anchor="middle" font-size="10" fill="#2D3748">DEPTH_STENCIL_ATTACHMENT_OPTIMAL</text>
+  <rect x="10" y="96" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="112.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">SampledTexture</text>
+  <rect x="130" y="96" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="112.6" text-anchor="middle" font-size="10" fill="#2D3748">FRAGMENT_SHADER</text>
+  <rect x="320" y="96" width="192" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="416.0" y="112.6" text-anchor="middle" font-size="10" fill="#2D3748">SHADER_SAMPLED_READ</text>
+  <rect x="518" y="96" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="112.6" text-anchor="middle" font-size="10" fill="#2D3748">SHADER_READ_ONLY_OPTIMAL</text>
+  <rect x="10" y="128" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="144.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">StorageRead</text>
+  <rect x="130" y="128" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="144.6" text-anchor="middle" font-size="10" fill="#2D3748">COMPUTE_SHADER</text>
+  <rect x="320" y="128" width="192" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="416.0" y="144.6" text-anchor="middle" font-size="10" fill="#2D3748">SHADER_STORAGE_READ</text>
+  <rect x="518" y="128" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="144.6" text-anchor="middle" font-size="10" fill="#2D3748">GENERAL</text>
+  <rect x="10" y="160" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="176.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">StorageWrite</text>
+  <rect x="130" y="160" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="176.6" text-anchor="middle" font-size="10" fill="#2D3748">COMPUTE_SHADER</text>
+  <rect x="320" y="160" width="192" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="416.0" y="176.6" text-anchor="middle" font-size="10" fill="#652B19">SHADER_STORAGE_WRITE</text>
+  <rect x="518" y="160" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="176.6" text-anchor="middle" font-size="10" fill="#2D3748">GENERAL</text>
+  <rect x="10" y="192" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="208.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">TransferSource</text>
+  <rect x="130" y="192" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="208.6" text-anchor="middle" font-size="10" fill="#2D3748">COPY</text>
+  <rect x="320" y="192" width="192" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="416.0" y="208.6" text-anchor="middle" font-size="10" fill="#2D3748">TRANSFER_READ</text>
+  <rect x="518" y="192" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="208.6" text-anchor="middle" font-size="10" fill="#2D3748">TRANSFER_SRC_OPTIMAL</text>
+  <rect x="10" y="224" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="240.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">TransferDest</text>
+  <rect x="130" y="224" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="240.6" text-anchor="middle" font-size="10" fill="#2D3748">COPY</text>
+  <rect x="320" y="224" width="192" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="416.0" y="240.6" text-anchor="middle" font-size="10" fill="#652B19">TRANSFER_WRITE</text>
+  <rect x="518" y="224" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="240.6" text-anchor="middle" font-size="10" fill="#2D3748">TRANSFER_DST_OPTIMAL</text>
+  <rect x="10" y="256" width="116" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="68.0" y="272.6" text-anchor="middle" font-size="10" font-weight="600" fill="#1A365D">Present</text>
+  <rect x="130" y="256" width="184" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="222.0" y="272.6" text-anchor="middle" font-size="10" fill="#2D3748">COLOR_ATTACHMENT_OUTPUT</text>
+  <rect x="320" y="256" width="192" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="416.0" y="272.6" text-anchor="middle" font-size="10" fill="#2D3748">none</text>
+  <rect x="518" y="256" width="236" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="636.0" y="272.6" text-anchor="middle" font-size="10" fill="#2D3748">PRESENT_SRC_KHR</text>
+  <text x="10" y="300" text-anchor="start" font-size="12" fill="#2D3748">Amber: a usage that writes. Step 2 measures the first two rows, Step 4 the last.</text>
+</svg></div>
+<p>A barrier then takes its source half from the earlier pass's row, and its destination half from the later pass's:</p>
+<div class="fig"><!-- diagram:l66-halves -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l66-halves" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="30" width="200" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="120.0" y="54.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">the earlier pass</text>
+  <text x="120.0" y="70.3" text-anchor="middle" font-size="12" fill="#1A365D">ColourAttachment</text>
+  <rect x="540" y="30" width="200" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="640.0" y="54.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">the later pass</text>
+  <text x="640.0" y="70.3" text-anchor="middle" font-size="12" fill="#1A365D">SampledTexture</text>
+  <rect x="250" y="22" width="260" height="72" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380.0" y="46.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the barrier</text>
+  <text x="380.0" y="62.3" text-anchor="middle" font-size="12" fill="#652B19">source: what must finish</text>
+  <text x="380.0" y="78.3" text-anchor="middle" font-size="12" fill="#652B19">destination: what must wait</text>
+  <line x1="222" y1="58" x2="248" y2="58" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-halves)"/>
+  <line x1="512" y1="58" x2="538" y2="58" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-halves)"/>
+  <text x="20" y="122" text-anchor="start" font-size="11" fill="#2D3748">source half: COLOR_ATTACHMENT_OUTPUT, and of its accesses the write only; old layout COLOR_ATTACHMENT_OPTIMAL</text>
+  <text x="20" y="144" text-anchor="start" font-size="11" fill="#2D3748">destination half: FRAGMENT_SHADER, SHADER_SAMPLED_READ; new layout SHADER_READ_ONLY_OPTIMAL</text>
+  <text x="20" y="172" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Each half comes from one row of the table: the pass author names a usage, and nothing else.</text>
+</svg></div>
+<p>The pass author writes "samples the shadow map"; the table knows that sampling is <code>FRAGMENT_SHADER</code>,
+<code>SHADER_SAMPLED_READ</code> and <code>SHADER_READ_ONLY_OPTIMAL</code>. Written once, a row can be tested; worked out by hand at every
+barrier, it can be wrong at any one of them.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: two rows that are easy to get wrong</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: two rows that are easy to get wrong">
+<h3><span class="num">Step 2</span>Measured: two rows that are easy to get wrong</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A first draft of the table could give a colour attachment the write alone, since a draw writes it, and depth
+<code>EARLY_FRAGMENT_TESTS</code> alone, since that is where the depth test runs. Lesson 26, Step 4 measured why both are wrong,
+for its own table. Here the same rows again, each beside this lesson's (<a href="renders/66/measure66.cpp"><code>renders/measure66.cpp</code></a>, run by
+<a href="renders/66/make.sh"><code>renders/make.sh</code></a>: measured with validation layer 1.4.357, the course's, on lavapipe (llvmpipe, a software GPU; Vulkan
+1.4.318); everything it printed but the loader's own messages is in <a href="renders/66/make.out"><code>renders/make.out</code></a>, the layer's words in
+<a href="renders/66/words.out"><code>renders/words.out</code></a>; <a href="renders/66/layer.out"><code>renders/layer.out</code></a> records a second run that shows the layer library loaded). The program's own message handler returns <code>VK_FALSE</code>, which lets every call go on, so each case
+runs to its end and the layer judges all of it. First an
+image copied in, then <span class="no-term">moved</span> to an attachment layout and loaded by a rendering, the barrier's destination half with the
+write alone, then with the read too (cases 1 and 2). Then a depth attachment cleared and stored by a rendering, and
+copied out, the barrier's source half with the early stage alone, then with both (cases 3 and 4). Then the first pair
+again for depth: a depth attachment copied in and loaded, the destination half with the write alone, then with the
+read too (cases 5 and 6):</p>
+<pre><code>1. colour copied in, then loaded by a rendering; the destination the write alone:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+2. the same, the destination COLOR_ATTACHMENT_READ and _WRITE:
+    the layer: nothing
+3. depth rendered, then copied out; the source EARLY_FRAGMENT_TESTS alone:
+    the layer: SYNC-HAZARD-WRITE-AFTER-WRITE
+4. the same, the source EARLY and LATE fragment tests:
+    the layer: nothing
+5. depth copied in, then loaded by a rendering; the destination the write alone:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+6. the same, the destination DEPTH_STENCIL_ATTACHMENT_READ and _WRITE:
+    the layer: nothing</code></pre>
+<p>Cases 1 and 5 are the destination half. A load reads the attachment: in the specification's words,
+<code>VK_ATTACHMENT_LOAD_OP_LOAD</code> "For attachments with a depth/stencil format, this uses the access type
+VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT. For attachments with a color format, this uses the access type
+VK_ACCESS_COLOR_ATTACHMENT_READ_BIT". The layer names the load's read, and the barrier's own change of layout as the
+write before it, made visible to the attachment's writes only: the image "was previously written during an image
+layout transition initiated by vkCmdPipelineBarrier2. The current synchronization allows
+VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT accesses at VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, but to prevent
+this hazard, it must allow VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT accesses" (layer 1.4.357, <a href="renders/66/words.out"><code>renders/words.out</code></a>). With
+the read in the destination (cases 2 and 6), nothing. Blending reads the colour attachment too, and the depth test
+reads depth.</p>
+<p>Case 3 is the source half. The layer names the write it found unordered: the image "was previously written at the end
+of the render pass instance (vkCmdEndRendering) by the attachment storeOp", a write of
+<code>VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT</code> "at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT": the store (layer
+1.4.357 again). Lesson 26, Step 4 quoted where Vulkan's specification puts a depth attachment's load,
+in EARLY_FRAGMENT_TESTS, and its store, in LATE_FRAGMENT_TESTS, and measured this same hazard. So even a rendering
+that never writes <code>gl_FragDepth</code> leaves a write at the late stage, and the row needs both stages (case 4).</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: when a barrier is needed</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: when a barrier is needed">
+<h3><span class="num">Step 3</span>Measured: when a barrier is needed</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A first draft of <code>NeedsBarrier</code> could say "none" for the same usage twice: nothing changes, it seems. Two copies into
+one image, then two copies out of it, nothing between them; then a copy out followed by a change of layout for
+sampling, its source naming no stage, and the same with the copy's stage:</p>
+<pre><code>7. copied into twice, no barrier between:
+    the layer: SYNC-HAZARD-WRITE-AFTER-WRITE
+8. copied out twice, no barrier between:
+    the layer: nothing
+9. copied out, then its layout changed for sampling, the source stage NONE:
+    the layer: SYNC-HAZARD-WRITE-AFTER-READ
+10. the same, the source COPY, as BarrierFor gives it after TransferSource:
+    the layer: nothing</code></pre>
+<p>Two writes with nothing between them are a hazard, the same usage or not (case 7). Two reads in one layout are none
+(case 8). Two reads in different layouts need a barrier anyway: the change of layout writes the image, so it must
+wait for the read before it, and case 9 is the hazard when it does not. Case 10's barrier names the copy's stage and
+no access: a read has nothing to make available (Lesson 26, Step 4), so the source half keeps only what the earlier
+usage writes.</p>
+<div class="fig"><!-- diagram:l66-needs -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l66-needs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="330" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="185.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">two uses of one image, before and after</text>
+  <line x1="185.0" y1="46" x2="185.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-needs)"/>
+  <rect x="20" y="80" width="330" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="185.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a write on either side</text>
+  <text x="185.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">kWriteAccesses in either access</text>
+  <line x1="185.0" y1="128" x2="185.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-needs)"/>
+  <text x="193.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="80.0" width="300" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="600.0" y="100.3" text-anchor="middle" font-size="12" fill="#652B19">a barrier: a write must be ordered</text>
+  <text x="600.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">against the use before or after it</text>
+  <line x1="350" y1="104.0" x2="448" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-needs)"/>
+  <text x="396.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="162" width="330" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="185.0" y="182.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the layouts differ</text>
+  <text x="185.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">two reads, each in its own layout</text>
+  <line x1="185.0" y1="210" x2="185.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-needs)"/>
+  <text x="193.0" y="231.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="162.0" width="300" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="600.0" y="182.3" text-anchor="middle" font-size="12" fill="#652B19">a barrier: the change of layout</text>
+  <text x="600.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">is a write, after the read</text>
+  <line x1="350" y1="186.0" x2="448" y2="186.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-needs)"/>
+  <text x="396.0" y="180.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="244" width="330" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="185.0" y="264.3" text-anchor="middle" font-size="12" fill="#1C4532">no barrier: two reads, one layout</text>
+</svg></div>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: the present, and a barrier of nothing</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: the present, and a barrier of nothing">
+<h3><span class="num">Step 4</span>Measured: the present, and a barrier of nothing</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The barrier into <code>PRESENT_SRC_KHR</code> hands the image to presentation. Presenting is not a pipeline stage: it waits on
+the semaphore the frame's submission signals (Lesson 36). That settles the row's access and its stage.</p>
+<p><strong>No access.</strong> Presenting makes the image visible itself. In the specification's words: "Any writes to memory backing
+the images referenced by the pImageIndices and pSwapchains members of pPresentInfo, that are available before
+vkQueuePresentKHR is executed, are automatically made visible to the read access performed by the presentation
+engine." The barrier only has to make the writes available, which its source half does.</p>
+<p><strong>A real stage.</strong> The change of layout must be done before that semaphore is signalled. Lesson 36, Step 7 showed why
+that needs a real stage in the barrier's destination half. The signal, at <code>ALL_COMMANDS</code>, waits for the work before
+it, in the stages it names. The change of layout belongs to the barrier: it happens after the barrier's source half
+and before its destination half. With <code>NONE</code> as the destination, nothing after the barrier is ordered after the
+change, the signal included. Lesson 36, Step 7 ran that mistake under both validation layers on this machine: layer
+1.3.275 reported a hazard at every present, and layer 1.4.357, the course's, reported nothing. This step runs it again
+below, beside the stage that looks like the fix.</p>
+<p><code>BOTTOM_OF_PIPE</code> looks like the obvious choice, and the specification's own note on presenting recommends it: "the
+dstAccessMask member of the VkImageMemoryBarrier should be 0, and the dstStageMask parameter should be
+VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT". But a barrier's destination half is its second scope, and there that bit names
+no stage. The synchronization chapter says so for the older barrier structure, the one the note names:
+<code>VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT</code> "specifies no stage of execution when specified in the second scope". It says
+the same for the newer structure this course uses: <code>VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT</code> is "equivalent to
+VK_PIPELINE_STAGE_2_NONE in the second scope". So the note and the chapter agree: read together, the specification
+recommends a destination with no stage, and the note gives its reason, "there is no need to delay subsequent
+processing". That is the opposite of Lesson 36's reasoning above. (This step's quotations, and Step 2's, are from the
+specification's sources, Vulkan-Docs version 1.4.357: <a href="renders/66/spec357.txt"><code>renders/spec357.txt</code></a>.) Lesson 36's renderer, eight frames, with Lesson 26's
+row into <code>PRESENT_SRC_KHR</code> given the destination stage <code>BOTTOM_OF_PIPE</code>, under each layer (<a href="renders/66/make.sh"><code>renders/make.sh</code></a> runs the
+same program twice and shows which layer library the loader opened each time):</p>
+<pre><code>== 8 frames with depth, present stage BOTTOM_OF_PIPE, layer 1.4.357; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
+  EndFrame succeeded every time
+  validation: nothing
+  layer loaded: /opt/vulkan14/lib/libVkLayer_khronos_validation.so, manifest api_version 1.4.357
+== 8 frames with depth, present stage BOTTOM_OF_PIPE, layer 1.3.275; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
+  EndFrame succeeded every time
+  validation: nothing
+  layer loaded: /usr/lib/x86_64-linux-gnu/libVkLayer_khronos_validation.so, manifest api_version 1.3.275</code></pre>
+<p>Nothing reported by either. Then the same with <code>NONE</code>, Lesson 36's mistake, as the control: it shows whether each
+layer can see this kind of mistake at all.</p>
+<pre><code>== 8 frames with depth, present stage NONE, layer 1.4.357; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
+  EndFrame succeeded every time
+  validation: nothing
+  layer loaded: /opt/vulkan14/lib/libVkLayer_khronos_validation.so, manifest api_version 1.4.357
+== 8 frames with depth, present stage NONE, layer 1.3.275; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
+  EndFrame succeeded every time
+  validation: SYNC-HAZARD-PRESENT-AFTER-WRITE, 8 times
+    Validation Error: [ SYNC-HAZARD-PRESENT-AFTER-WRITE ] Object 0: handle = 0x565451272a30, type =
+    VK_OBJECT_TYPE_QUEUE; | MessageID = 0xe17ab4ae | vkQueuePresentKHR(): Hazard PRESENT_AFTER_WRITE for
+    present pSwapchains[0] , swapchain VkSwapchainKHR 0x40000000004[], image index 0 VkImage
+    0x50000000005[], Access info (usage: SYNC_PRESENT_ENGINE_SYNCVAL_PRESENT_PRESENTED_SYNCVAL,
+    prior_usage: SYNC_IMAGE_LAYOUT_TRANSITION, write_barriers: 0, queue: VkQueue 0x565451272a30[],
+    submit: 0, batch: 0, batch_tag: 2, command: vkCmdPipelineBarrier2, command_buffer: VkCommandBuffer
+    0x565451287150[], seq_no: 4, VkImage 0x50000000005[], reset_no: 2).
+  layer loaded: /usr/lib/x86_64-linux-gnu/libVkLayer_khronos_validation.so, manifest api_version 1.3.275</code></pre>
+<p>(The handle values in the message are this run's; another run may give others. <code>EndFrame</code> succeeds all the same, for two reasons. Both of
+the program's message handlers, its own and FRG's, return <code>VK_FALSE</code>, so the layer reports and the present goes on,
+and the driver returns <code>VK_SUCCESS</code>. And the report comes at <code>vkQueuePresentKHR</code>, whose result <code>EndFrame</code> reads itself,
+without <code>FRG_CHECK</code>, so the report does not become a failure, as Lesson 36, Step 7 explains.) Layer 1.3.275 reports <code>NONE</code> as a hazard at all eight
+presents, and <code>BOTTOM_OF_PIPE</code> not at all: it does not treat <code>BOTTOM_OF_PIPE</code> as <code>NONE</code> in a barrier's destination.
+Layer 1.4.357 reports neither, so here it cannot tell the two apart, and its silence about <code>BOTTOM_OF_PIPE</code> says
+nothing. Neither layer is a promise of Vulkan's. So three things stand side by side. The specification, read
+together, recommends no destination stage. Lesson 36's reasoning says that a destination with no stage leaves the
+change of layout unordered against the signal, and layer 1.3.275 reports that for <code>NONE</code>, though not for
+<code>BOTTOM_OF_PIPE</code>. Layer 1.4.357 reports nothing either way. <code>COLOR_ATTACHMENT_OUTPUT</code> is legal, and safe under either
+reading: a real stage, inside the signal's <code>ALL_COMMANDS</code>, the stage the frame wrote the image at, and Lesson 26's row, with which Lesson 36 measured nothing reported under either layer. So this lesson's
+row is <code>COLOR_ATTACHMENT_OUTPUT</code>, no access, <code>PRESENT_SRC_KHR</code>.</p>
+<p>The barrier itself, with access 0 and with <code>MEMORY_READ</code>, and then a barrier whose stages, accesses and layouts are
+all 0:</p>
+<pre><code>11. colour handed to presentation: COLOR_ATTACHMENT_OUTPUT, access 0:
+    the layer: nothing
+12. the same, access MEMORY_READ:
+    the layer: nothing
+13. a barrier of zeros: no stages, no access, both layouts UNDEFINED:
+    the layer: nothing</code></pre>
+<p>Layer 1.4.357 accepts access 0 and <code>MEMORY_READ</code> alike: nothing is presented here, so it has nothing to judge them by.
+The image of cases 11 and 12 is an ordinary 16 by 16 image, not a swapchain's, and the specification keeps this layout
+for a swapchain's: "VK_IMAGE_LAYOUT_PRESENT_SRC_KHR must only be used for presenting a presentable image for display".
+The layer said nothing about that either. So these two cases show only that the barrier itself is accepted.
+<code>MEMORY_READ</code> adds nothing presentation waits for, and the row names no access.</p>
+<p>A barrier of zeros drew nothing from layer 1.4.357 (case 13): a graph that recorded one wherever no barrier is needed
+would never be told. So <code>BarrierFor</code> says "none" in its type, with <code>std::optional</code>, and the caller records nothing.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Too wide</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Too wide">
+<h3><span class="num">Step 5</span>Too wide</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A barrier can miss in three ways, and only two of them are wrong:</p>
+<div class="fig"><!-- diagram:l66-failures -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l66-failures" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="20" width="120" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="80.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">missing</text>
+  <text x="156" y="37" text-anchor="start" font-size="12" fill="#2D3748">no barrier where one is needed</text>
+  <text x="156" y="54" text-anchor="start" font-size="12" fill="#718096">a race: right on one run, wrong on another</text>
+  <rect x="20" y="72" width="120" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="80.0" y="96.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">too narrow</text>
+  <text x="156" y="89" text-anchor="start" font-size="12" fill="#2D3748">a barrier missing a stage or an access</text>
+  <text x="156" y="106" text-anchor="start" font-size="12" fill="#718096">the same race, with a barrier in sight</text>
+  <rect x="20" y="124" width="120" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="80.0" y="148.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">too wide</text>
+  <text x="156" y="141" text-anchor="start" font-size="12" fill="#2D3748">covers what is needed, and more</text>
+  <text x="156" y="158" text-anchor="start" font-size="12" fill="#718096">right, and slower: work that could overlap waits</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">BarrierIsOverbroad answers for the third: it covers what is required, and differs from it.</text>
+</svg></div>
+<p><code>ALL_COMMANDS</code> in both halves is always correct, and it makes everything after the barrier wait for everything before
+it, which is what a graph exists to avoid. <code>BarrierIsOverbroad</code> compares a barrier with the one the table requires: it
+is overbroad when it covers all of it and is not the same. "Covers" has a catch. <code>ALL_COMMANDS</code> is a bit of its own:
+<code>ALL_COMMANDS &amp; COLOR_ATTACHMENT_OUTPUT</code> is 0, so a plain mask test says it lacks the stage it stands for. The same is
+true of <code>MEMORY_READ</code> among the accesses, for every read, and <code>MEMORY_WRITE</code>, for every write. Four more bits stand
+for others: <code>ALL_GRAPHICS</code> for every graphics stage (of the table's, <code>COLOR_ATTACHMENT_OUTPUT</code>, both fragment tests and
+<code>FRAGMENT_SHADER</code>), <code>ALL_TRANSFER</code> for <code>COPY</code> and the other transfer stages, <code>SHADER_READ</code> for the sampled and the
+storage read (of the table's; it also stands for the ray tracing binding table read and one vendor's tile attachment
+read), and <code>SHADER_WRITE</code> for the storage write (and, in registry 1.4.357, one vendor's tile attachment write). The
+registry's lists are in <a href="renders/66/spec357.txt"><code>renders/spec357.txt</code></a>.
+<code>kReadAccesses</code> and <code>kWriteAccesses</code>, given in the header, are the reads and writes the table uses.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file of yours</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file of yours">
+<h3><span class="num">Step 6</span>One file of yours</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/FrameGraph/RenderGraph.cpp</code> (yours, from Lesson 65)</td>
+<td><code>StageAccessFor</code>, <code>NeedsBarrier</code>, <code>BarrierFor</code>, <code>BarrierIsOverbroad</code>, after Lesson 65's functions</td>
+<td>7 to 10</td>
+</tr>
+</tbody>
+</table>
+<p>The four functions go at the end of the file, still inside the FrameGraph module's namespace, <code>FRG::FrameGraph</code>
+(frg/src/README.md: every <code>.cpp</code> puts its definitions in its module's namespace). The top of the file already has all
+they use: the module's <code>Pch.hpp</code>, and <code>FrameGraph/RenderGraph.hpp</code>, which declares them and brings in Vulkan's types.
+They use nothing of another module, so no <code>using</code> line is added.</p>
+<p><code>RenderGraph.hpp</code> gives <code>Usage</code>, <code>StageAccess</code>, <code>Barrier</code>, <code>kWriteAccesses</code> and <code>kReadAccesses</code>. Run
+<code>TestEngine.bat 66</code> (Linux: <code>./TestEngine.sh 66</code>) before writing anything. All 14 tests wait, for four functions:</p>
+<pre><code>Lesson 66 · The render graph, part two
+
+<span class="waiting">  waiting   A usage maps to one stage, access and layout</span>
+            for StageAccessFor(Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A colour attachment is read as well as written</span>
+            for StageAccessFor(Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Depth is used at both fragment test stages</span>
+            for StageAccessFor(Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Storage use is GENERAL, not an optimal layout</span>
+            for StageAccessFor(Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Present is the end of the line</span>
+            for StageAccessFor(Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   The same read twice needs no barrier</span>
+            for NeedsBarrier(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A write needs one, even before the same usage again</span>
+            for NeedsBarrier(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Two reads in different layouts still need one</span>
+            for NeedsBarrier(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A barrier carries both sides of the transition</span>
+            for BarrierFor(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   No barrier means nullopt, not an empty one</span>
+            for BarrierFor(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   An ALL_COMMANDS barrier is recognised as overbroad</span>
+            for BarrierFor(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   MEMORY_READ and MEMORY_WRITE cover every read and every write</span>
+            for BarrierFor(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ and SHADER_WRITE cover what they stand for</span>
+            for BarrierFor(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A barrier narrower than required is not merely overbroad</span>
+            for BarrierFor(Usage, Usage), in src/FrameGraph/RenderGraph.cpp
+
+  0 of 14 passing.  14 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 66 needs 4 functions.
+
+  src/FrameGraph/RenderGraph.cpp
+    BarrierFor(Usage, Usage)
+    BarrierIsOverbroad(Barrier const&amp;, Barrier const&amp;)
+    NeedsBarrier(Usage, Usage)
+    StageAccessFor(Usage)</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The table</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · The table">
+<h3><span class="num">Step 7</span>The table</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>StageAccess StageAccessFor(Usage usage) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Given a <code>Usage</code>, what a pass does with an image, return its row of the table: the <span class="no-term">pipeline</span> stages that use the
+image, the memory accesses they make, and the layout the image must be in, as a <code>StageAccess</code>. It goes at the end of
+your <code>RenderGraph.cpp</code>, after Lesson 65's functions, still in <code>namespace FRG::FrameGraph</code>. Nothing can fail: it is a
+table.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One row for each usage, written once.</strong> This is Step 1's table. Every barrier of this lesson is then built from
+   these rows, and each row can be tested on its own: a fact about Vulkan worked out by hand at every barrier can be
+   wrong at any one of them; written once, it is right or wrong everywhere, and a test finds which.</li>
+<li><strong>Most rows are one stage, one access, one layout: the exact bits.</strong> Sampling is <code>FRAGMENT_SHADER</code>,
+   <code>SHADER_SAMPLED_READ</code>, <code>SHADER_READ_ONLY_OPTIMAL</code>; a copy runs at <code>COPY</code>. Not the wide bits that stand for them
+   (<code>SHADER_READ</code>, <code>ALL_TRANSFER</code>, Step 5): a barrier built from a wider row waits for more than it must. Storage, read
+   or written, is <code>COMPUTE_SHADER</code> in <code>GENERAL</code>, the layout a storage image is used in (Vulkan 1.4 adds
+   <code>RENDERING_LOCAL_READ</code>, which also allows storage use; not used here).</li>
+<li><strong>An attachment is read as well as written.</strong> A load reads the attachment, a blend reads the colour, the depth test
+   reads depth (Step 2). Without the read in its row, a barrier into a load leaves the load's read unordered after the
+   barrier's change of layout: the hazard of case 1.</li>
+<li><strong>Depth at two stages.</strong> Its load is at <code>EARLY_FRAGMENT_TESTS</code> and its store at <code>LATE_FRAGMENT_TESTS</code> (Step 2): a
+   source half without the late stage does not wait for the store, the hazard of case 3.</li>
+<li><strong>Present: a stage, and no access.</strong> Presenting makes the image's writes visible itself, so no access; and a real
+   stage, <code>COLOR_ATTACHMENT_OUTPUT</code>, keeps the change of layout inside the frame semaphore's signal (Step 4).</li>
+<li><strong>No <code>default</code>, then an empty row.</strong> With no <code>default</code>, GCC with <code>-Wall</code>, and Clang, warn when a usage is added to
+   the enum and missed here ("enumeration value ... not handled in switch"); a <code>default</code> would hide it (MSVC was not
+   tried here). On Linux, TestEngine builds without <code>-Wall</code> and shows the compiler's output only when the build fails,
+   so to see the warning, compile the file yourself with <code>g++ -Wall</code>. The compiler cannot see that every case
+   returns, so an empty row after the <code>switch</code> ends the function for a value outside the enum. The header declares the
+   function <code>noexcept</code>, and the definition says so too: a definition whose exception specification differs from the
+   declaration's does not compile.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>At the end of your <code>RenderGraph.cpp</code>, still inside <code>FRG::FrameGraph</code>: define <code>StageAccessFor</code>, <code>noexcept</code>.</li>
+<li>A <code>switch</code> on the usage, with one <code>case</code> for each of the eight usages and no <code>default</code>.</li>
+<li>Each case returns its row as a <code>StageAccess</code>: a stage mask, an access mask and a layout, in that order. The rows are
+   Step 1's table; the rules below give each one, with the test that compares it. The table and the rules write the
+   flags short: in code they are the synchronization2 ones, <code>VK_PIPELINE_STAGE_2_COPY_BIT</code> for <code>COPY</code>,
+   <code>VK_ACCESS_2_SHADER_SAMPLED_READ_BIT</code> for <code>SHADER_SAMPLED_READ</code>, and so on.</li>
+<li>After the <code>switch</code>, return an empty <code>StageAccess</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ColourAttachment</code>: <code>COLOR_ATTACHMENT_OUTPUT</code>; <code>COLOR_ATTACHMENT_READ</code> and <code>COLOR_ATTACHMENT_WRITE</code>; <code>COLOR_ATTACHMENT_OPTIMAL</code></strong></td><td style="padding:4px 8px">the header's "What must hold": "A colour attachment is read as well as written (a load, a blend)". Step 2: without the read, a barrier into a load has the write alone in its destination, the hazard of case 1. The test "A colour attachment is read as well as written" compares each field with <code>==</code>; leaving out the read is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>DepthAttachment</code>: <code>EARLY_FRAGMENT_TESTS</code> and <code>LATE_FRAGMENT_TESTS</code>; <code>DEPTH_STENCIL_ATTACHMENT_READ</code> and <code>DEPTH_STENCIL_ATTACHMENT_WRITE</code>; <code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code></strong></td><td style="padding:4px 8px">the header: "both stages, reads and writes". Step 2: the store is at the late stage, and a source half without it is a write-after-write hazard (case 3); a load reads depth (case 5), and so does the depth test. The test "Depth is used at both fragment test stages" compares each field; the early stage alone, and no read, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SampledTexture</code>: <code>FRAGMENT_SHADER</code>; <code>SHADER_SAMPLED_READ</code>; <code>SHADER_READ_ONLY_OPTIMAL</code></strong></td><td style="padding:4px 8px">the header: "Sampling: FRAGMENT_SHADER, SHADER_SAMPLED_READ, SHADER_READ_ONLY_OPTIMAL". <code>SHADER_READ</code> would be wider than the read made (Step 5). The test "A usage maps to one stage, access and layout" wants each exactly; <code>SHADER_READ</code> is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>StorageRead</code> and <code>StorageWrite</code>: <code>COMPUTE_SHADER</code>; <code>SHADER_STORAGE_READ</code> or <code>SHADER_STORAGE_WRITE</code>; <code>GENERAL</code></strong></td><td style="padding:4px 8px">the header: "Storage, read or written: COMPUTE_SHADER and GENERAL". The test "Storage use is GENERAL, not an optimal layout" compares the stage, the access and the layout of both; an optimal layout, a read in the write's row, and the fragment stage are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>TransferSource</code> and <code>TransferDest</code>: <code>COPY</code>; <code>TRANSFER_READ</code> or <code>TRANSFER_WRITE</code>; <code>TRANSFER_SRC_OPTIMAL</code> or <code>TRANSFER_DST_OPTIMAL</code></strong></td><td style="padding:4px 8px">the header: "Copies: COPY, TRANSFER_READ or TRANSFER_WRITE, TRANSFER_SRC_OPTIMAL or TRANSFER_DST_OPTIMAL". <code>ALL_TRANSFER</code>, and <code>TRANSFER</code>, its other name, stand for every transfer stage (Step 5), wider than the copy. The test "A usage maps to one stage, access and layout" wants each exactly; the <code>TRANSFER</code> stage, and the source layout in the destination's row, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Present</code>: <code>COLOR_ATTACHMENT_OUTPUT</code>; no access, <code>0u</code>; <code>PRESENT_SRC_KHR</code></strong></td><td style="padding:4px 8px">the header: "Present: COLOR_ATTACHMENT_OUTPUT, no access, PRESENT_SRC_KHR". Step 4: presenting makes the image visible itself, so no access; a real stage keeps the change of layout inside the frame's signal, and <code>BOTTOM_OF_PIPE</code> in a destination half is no stage (<code>NONE</code>), by the specification's definition; its note on presenting recommends exactly that, and the course keeps a real stage for the reason in Step 4. The test "Present is the end of the line" wants each exactly: an access, the stage <code>NONE</code>, and the stage <code>BOTTOM_OF_PIPE</code> are each caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A usage maps to one stage, access and layout</span></li><li><span class="no-term">A colour attachment is read as well as written</span></li><li><span class="no-term">Depth is used at both fragment test stages</span></li><li><span class="no-term">Storage use is GENERAL, not an optimal layout</span></li><li><span class="no-term">Present is the end of the line</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The <code>StageAccess</code> of each row can be returned as a braced list, <code>{stage, access, layout}</code>, in the order the structure
+declares them. The flags are the synchronization2 ones: <code>VK_PIPELINE_STAGE_2_..._BIT</code> and <code>VK_ACCESS_2_..._BIT</code>. Two
+bits in one field are joined with <code>|</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>switch usage:
+    ColourAttachment: COLOR_ATTACHMENT_OUTPUT,
+                      COLOR_ATTACHMENT_READ | COLOR_ATTACHMENT_WRITE,
+                      COLOR_ATTACHMENT_OPTIMAL
+    DepthAttachment:  EARLY_FRAGMENT_TESTS | LATE_FRAGMENT_TESTS,
+                      DEPTH_STENCIL_ATTACHMENT_READ | ..._WRITE,
+                      DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+    SampledTexture:   FRAGMENT_SHADER, SHADER_SAMPLED_READ,
+                      SHADER_READ_ONLY_OPTIMAL
+    StorageRead:      COMPUTE_SHADER, SHADER_STORAGE_READ, GENERAL
+    StorageWrite:     COMPUTE_SHADER, SHADER_STORAGE_WRITE, GENERAL
+    TransferSource:   COPY, TRANSFER_READ, TRANSFER_SRC_OPTIMAL
+    TransferDest:     COPY, TRANSFER_WRITE, TRANSFER_DST_OPTIMAL
+    Present:          COLOR_ATTACHMENT_OUTPUT, 0, PRESENT_SRC_KHR
+after the switch: return an empty row</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>StageAccess StageAccessFor(Usage usage) noexcept
+{
+    switch (usage)
+    {
+    case Usage::ColourAttachment:                                // loaded, blended onto, stored
+        return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    case Usage::DepthAttachment:                                 // tested at both stages; the store at the late one
+        return {VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    case Usage::SampledTexture:
+        return {VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    case Usage::StorageRead:
+        return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT, VK_IMAGE_LAYOUT_GENERAL};
+    case Usage::StorageWrite:
+        return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL};
+    case Usage::TransferSource:
+        return {VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL};
+    case Usage::TransferDest:
+        return {VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL};
+    case Usage::Present:                                         // a real stage, inside the signal; no access
+        return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0u, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR};
+    }
+    return {};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A usage maps to one stage, access and layout</span>
+<span class="ok">  ok        A colour attachment is read as well as written</span>
+<span class="ok">  ok        Depth is used at both fragment test stages</span>
+<span class="ok">  ok        Storage use is GENERAL, not an optimal layout</span>
+<span class="ok">  ok        Present is the end of the line</span></code></pre><p>The five tests of the table pass. The other nine wait: three for <code>NeedsBarrier</code>, six for <code>BarrierFor</code>: two of its own, and the four overbroad tests, which use it to make the barrier they compare with.</p></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Any barrier at all</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Any barrier at all">
+<h3><span class="num">Step 8</span>Any barrier at all</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool NeedsBarrier(Usage before, Usage after) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Given two uses of one image, the earlier <code>before</code> and the later <code>after</code>, say whether a barrier is needed between them
+at all. The answer comes from the two rows of Step 7's table, not from a list of usages.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The two rows.</strong> <code>StageAccessFor</code> (Step 7) gives each usage's row: its stages, its accesses and its layout. The
+   answer is read from the rows, not from a list of usage pairs: the table is the one place the facts are kept. A rule
+   about usages, such as "the same usage twice needs none", is wrong for a write (Step 3, case 7).</li>
+<li><strong>A write on either side: a barrier.</strong> Two writes must keep their order (case 7); a write after a read must wait for
+   the read; a read after a write must see it. <code>kWriteAccesses</code>, given in the header, holds every write access the
+   table gives (and <code>MEMORY_WRITE</code>), so one mask test over both rows' accesses, joined, answers "a write on either
+   side".</li>
+<li><strong>Two reads in different layouts: a barrier too.</strong> A change of layout is itself a write to the image, so it must
+   wait for the read before it (case 9).</li>
+<li><strong>Otherwise none.</strong> Two reads in one layout: nothing changes between them (case 8), and a barrier would only make
+   the second wait for nothing. Step 3's figure is this order of questions. It compares numbers, so it is <code>noexcept</code>,
+   as the header declares it.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>NeedsBarrier</code>, get the row of <code>before</code> and the row of <code>after</code> from <code>StageAccessFor</code>.</li>
+<li>Join the two rows' access masks, and ask whether the result has any bit of <code>kWriteAccesses</code>.</li>
+<li>Return true when it has, or when the two rows' layouts differ; otherwise return false.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a write on either side needs one: an access of either row with a bit of <code>kWriteAccesses</code></strong></td><td style="padding:4px 8px">the header: "Every write needs one, even before the same usage again". Step 3: two writes with nothing between them are a hazard, the same usage or not (case 7); a write after a read must wait for the read. The test "A write needs one, even before the same usage again" asks for two copies in, two storage writes, a colour attachment and a depth attachment each twice, a colour attachment then a sampled read, a storage write then a storage read, and a storage read then a storage write: all need one. Looking only at the earlier use's write, comparing the two accesses for equality, and "the same usage needs none" are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then a change of layout needs one</strong></td><td style="padding:4px 8px">the header's warning: "A change of layout always needs one, even between two reads". Step 3: a change of layout is a write, after the read before it (case 9). The test "Two reads in different layouts still need one" asks for a storage read then a sampled read (<code>GENERAL</code> to <code>SHADER_READ_ONLY_OPTIMAL</code>), and a copy out then a sampled read; ignoring the layouts is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise none</strong></td><td style="padding:4px 8px">the header: "None only when both usages read and nothing else". Two reads in one layout: Step 3 measured no hazard (case 8), and a barrier would make them wait for nothing. The test "The same read twice needs no barrier" asks for a sampled read, a storage read, a copy out and a present, each twice: none of them needs one. Counting reads as writes is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The same read twice needs no barrier</span></li><li><span class="no-term">A write needs one, even before the same usage again</span></li><li><span class="no-term">Two reads in different layouts still need one</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>kWriteAccesses</code>, given in <code>RenderGraph.hpp</code>, holds every write access the table gives. One mask test over both
+rows' accesses ORed together answers "a write on either side"; then compare the two layouts.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>a = StageAccessFor(before)
+b = StageAccessFor(after)
+writes = (a.access | b.access) has any bit of kWriteAccesses
+return writes or a.layout != b.layout</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>bool NeedsBarrier(Usage before, Usage after) noexcept
+{
+    const StageAccess a = StageAccessFor(before);
+    const StageAccess b = StageAccessFor(after);
+    const bool writes = ((a.access | b.access) &amp; kWriteAccesses) != 0u;
+    return writes || a.layout != b.layout;                       // a write on either side, or a change of layout
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The same read twice needs no barrier</span>
+<span class="ok">  ok        A write needs one, even before the same usage again</span>
+<span class="ok">  ok        Two reads in different layouts still need one</span></code></pre><p>The three tests of <code>NeedsBarrier</code> pass too: 8 of 14. The other six wait for <code>BarrierFor</code>.</p></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The barrier</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The barrier">
+<h3><span class="num">Step 9</span>The barrier</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::optional&lt;Barrier&gt; BarrierFor(Usage before, Usage after) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Given the same two uses, return the barrier between them, as a <code>Barrier</code>: the source stages and accesses (what must
+finish, and which writes must be made available), the destination stages and accesses (what waits), and the old and
+new layouts. When no barrier is needed, say so with an empty <code>std::optional</code>, not with a barrier of zeros.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>"None" first, in the type.</strong> <code>NeedsBarrier</code> (Step 8) says whether any barrier is needed. When it says no, the
+   answer is an empty <code>std::optional</code>: Step 4 measured a barrier of zeros recorded with nothing reported (case 13), so
+   "none" must be where the caller cannot miss it, and records nothing.</li>
+<li><strong>The two rows.</strong> <code>StageAccessFor</code> (Step 7) gives them. Then Step 1's second figure: the source half from the
+   earlier row, the destination half from the later one.</li>
+<li><strong>Source: what must finish, and which writes to make available.</strong> The earlier row's stage, and of its access only
+   the writes (the bits of <code>kWriteAccesses</code>): a read has nothing to make available (<a href="26-images-and-layouts.html">Lesson 26</a>, Step 4).
+   Its stage alone makes the later work, and the change of layout, wait for the read (Step 3, case 10).</li>
+<li><strong>Destination: what waits, and all it does.</strong> The later row's stage, and its whole access: a later read must be
+   made to see the write, so a load needs the colour read in it (Step 2).</li>
+<li><strong>Layouts: from the earlier use's to the later's.</strong> It builds a structure from two rows, so it is <code>noexcept</code>, as the
+   header declares it.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>BarrierFor</code>, if <code>NeedsBarrier</code> says no for <code>before</code> and <code>after</code>, return <code>std::nullopt</code>.</li>
+<li>Get the row of <code>before</code> and the row of <code>after</code> from <code>StageAccessFor</code>.</li>
+<li>Return a <code>Barrier</code>, its fields in order: the earlier row's stage; the earlier row's access, keeping only the bits of
+   <code>kWriteAccesses</code>; the later row's stage; the later row's access, whole; the earlier row's layout; the later row's
+   layout.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>std::nullopt</code> when Step 8's <code>NeedsBarrier</code> says none</strong></td><td style="padding:4px 8px">the header: "nullopt when none is needed ... rather than a barrier of zeros". Step 4: a barrier of zeros is accepted in silence (case 13). The test "No barrier means nullopt, not an empty one" wants a sampled read then a sampled read empty, and two copies in not; always returning a barrier is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>source stage from <code>before</code>, destination stage from <code>after</code></strong></td><td style="padding:4px 8px">the header: "The source stage is before's ... The destination stage and access are after's"; Step 1: what must finish, then what waits. Swapped, it is legal and orders the wrong work. The test "A barrier carries both sides of the transition" checks all six fields of a colour attachment then a sampled read; the sides swapped are caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>source access: <code>before</code>'s access, only its writes (the bits of <code>kWriteAccesses</code>)</strong></td><td style="padding:4px 8px">the header: "its access only what before writes (kWriteAccesses): a read has nothing to make available". After a colour attachment the source access must be <code>COLOR_ATTACHMENT_WRITE</code> alone; after a copy out it must be 0, with the stage <code>COPY</code>. The reads left in the source are caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>destination access: all of <code>after</code>'s</strong></td><td style="padding:4px 8px">the header: "The destination stage and access are after's". A later read must see the write: a load needs <code>COLOR_ATTACHMENT_READ</code> in it (Step 2). The same test wants <code>COLOR_ATTACHMENT_READ</code> and <code>COLOR_ATTACHMENT_WRITE</code> there for a sampled read then a colour attachment; the writes alone are caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>old layout from <code>before</code>, new layout from <code>after</code></strong></td><td style="padding:4px 8px">the header: "The old layout is before's, the new after's": the barrier changes the image from the earlier use's layout to the later's. The same test checks both; swapped, they are caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A barrier carries both sides of the transition</span></li><li><span class="no-term">No barrier means nullopt, not an empty one</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>Barrier</code>'s fields, in order, are <code>srcStage</code>, <code>srcAccess</code>, <code>dstStage</code>, <code>dstAccess</code>, <code>oldLayout</code>, <code>newLayout</code>, so one
+braced list can make it. Returning a <code>Barrier</code> from a function that returns <code>std::optional&lt;Barrier&gt;</code> wraps it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if not NeedsBarrier(before, after): return nullopt
+a = StageAccessFor(before)
+b = StageAccessFor(after)
+return Barrier{ a.stage, a.access &amp; kWriteAccesses,
+                b.stage, b.access,
+                a.layout, b.layout }</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>std::optional&lt;Barrier&gt; BarrierFor(Usage before, Usage after) noexcept
+{
+    if (!NeedsBarrier(before, after))
+        return std::nullopt;                                     // none, said in the type
+    const StageAccess a = StageAccessFor(before);
+    const StageAccess b = StageAccessFor(after);
+    return Barrier{a.stage, a.access &amp; kWriteAccesses, b.stage, b.access, a.layout, b.layout};   // a read: nothing to make available
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 14 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A barrier carries both sides of the transition</span>
+<span class="ok">  ok        No barrier means nullopt, not an empty one</span></code></pre><p><code>BarrierFor</code>'s two tests pass: 10 of 14. The four overbroad tests wait for <code>BarrierIsOverbroad</code>.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Too wide</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Too wide">
+<h3><span class="num">Step 10</span>Too wide</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool BarrierIsOverbroad(const Barrier&amp; proposed, const Barrier&amp; required) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Given a barrier someone proposed (written by hand, say) and the one the table requires (<code>BarrierFor</code>'s), say whether the
+proposed one is wider than it needs to be: correct, because it covers everything required, and more than that. A
+barrier that misses anything required is not overbroad: it is wrong, and this function must not call it fine.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Two questions, over four masks.</strong> The masks are the source and destination stages, and the source and destination
+   accesses. Does each proposed mask cover the required one? Is any of them different? Overbroad is yes to both. Equal
+   is right, not overbroad; a barrier missing anything required is wrong, not overbroad, however wide its other masks
+   are.</li>
+<li><strong>"Covers" has a catch: the wide bits.</strong> Step 5: <code>ALL_COMMANDS</code>, <code>ALL_GRAPHICS</code> and <code>ALL_TRANSFER</code> among the stages,
+   <code>MEMORY_READ</code>, <code>MEMORY_WRITE</code>, <code>SHADER_READ</code> and <code>SHADER_WRITE</code> among the accesses, each stand for other bits
+   without containing them. <code>ALL_COMMANDS &amp; FRAGMENT_SHADER</code> is 0, so a plain mask test says <code>ALL_COMMANDS</code> lacks the
+   stage it stands for.</li>
+<li><strong>So the wide bits go first.</strong> For each wide bit the proposed mask has, take out of the required mask the bits it
+   stands for; then the plain test: the proposed mask has every required bit that is left. <code>ALL_COMMANDS</code> stands for
+   every stage, so it covers at once. One small function for a stage mask and one for an access mask, each used twice,
+   keep the four comparisons alike. <code>kReadAccesses</code> and <code>kWriteAccesses</code>, given in the header, are the reads and the
+   writes the table gives, <code>MEMORY_READ</code>'s and <code>MEMORY_WRITE</code>'s lists.</li>
+<li><strong>Only the table's own bits.</strong> A wide bit stands, here, only for bits the table gives (the header): <code>ALL_GRAPHICS</code>
+   for the table's four graphics stages. A required bit the table never gives, a vertex shader stage or a uniform read,
+   is covered only by itself, or, for a stage, by <code>ALL_COMMANDS</code>.</li>
+<li><strong>"Differs": bit for bit.</strong> One of the four masks not equal to its required one. <code>SHADER_WRITE</code> alone in place of
+   <code>SHADER_STORAGE_WRITE</code> is the same access under another name for this table (the specification's chapter calls the
+   two equivalent; registry 1.4.357 also counts one vendor's tile attachment write), and counts as differing: such a barrier is flagged for
+   a look, nothing worse.</li>
+<li><strong>No layouts.</strong> A barrier with other layouts is another barrier, not a wider one: only the masks can be too wide.
+   It compares numbers, so it is <code>noexcept</code>, as the header declares it.</li>
+</ol>
+<div class="fig"><!-- diagram:l66-overbroad -->
+<svg viewBox="0 0 760 306" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l66-overbroad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="420" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">a proposed barrier, and the one the table requires</text>
+  <text x="230.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">four masks each: stages and accesses, both halves</text>
+  <line x1="230.0" y1="62" x2="230.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-overbroad)"/>
+  <rect x="20" y="96" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">does any of the four masks miss a required bit?</text>
+  <text x="230.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">a bit that stands for others counts as them (Step 5)</text>
+  <line x1="230.0" y1="144" x2="230.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-overbroad)"/>
+  <text x="238.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="96.0" width="260" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="620.0" y="116.3" text-anchor="middle" font-size="12" fill="#742A2A">not overbroad: too narrow,</text>
+  <text x="620.0" y="132.3" text-anchor="middle" font-size="12" fill="#742A2A">a missing dependency (wrong)</text>
+  <line x1="440" y1="120.0" x2="488" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-overbroad)"/>
+  <text x="461.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="178" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">are all four masks the same as required?</text>
+  <text x="230.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">bit for bit</text>
+  <line x1="230.0" y1="226" x2="230.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-overbroad)"/>
+  <text x="238.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="178.0" width="260" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="620.0" y="198.3" text-anchor="middle" font-size="12" fill="#1C4532">not overbroad: its masks</text>
+  <text x="620.0" y="214.3" text-anchor="middle" font-size="12" fill="#1C4532">are the required ones</text>
+  <line x1="440" y1="202.0" x2="488" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l66-overbroad)"/>
+  <text x="461.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="260" width="420" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">overbroad: it covers what is required, and more</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In an unnamed namespace above <code>BarrierIsOverbroad</code>: a function that takes a proposed stage mask and a required one.
+   If the proposed mask has <code>VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT</code>, it returns true.</li>
+<li>If the proposed mask has <code>VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT</code>, take out of the required mask the four graphics
+   stages of the table (colour attachment output, early and late fragment tests, fragment shader). If it has
+   <code>VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT</code>, take out <code>VK_PIPELINE_STAGE_2_COPY_BIT</code>. Then return whether the proposed
+   mask has every bit left in the required one.</li>
+<li>A second function, the same way, for access masks: <code>VK_ACCESS_2_MEMORY_READ_BIT</code> takes out <code>kReadAccesses</code>,
+   <code>VK_ACCESS_2_MEMORY_WRITE_BIT</code> takes out <code>kWriteAccesses</code>, <code>VK_ACCESS_2_SHADER_READ_BIT</code> takes out the sampled and
+   the storage read, <code>VK_ACCESS_2_SHADER_WRITE_BIT</code> takes out the storage write; then the same last test.</li>
+<li>In <code>BarrierIsOverbroad</code>: "covers" holds when the stage function holds for the source stages and for the destination
+   stages, and the access function for the source accesses and for the destination accesses, each given the proposed
+   mask first and the required one second.</li>
+<li>"Differs" holds when any of the four proposed masks is not equal to the required one. The layouts are in neither.</li>
+<li>Return true only when both hold.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>overbroad is "covers" and "differs"</strong></td><td style="padding:4px 8px">the header: "True when two things hold. It covers what is required ... And it is not the same". Equal is right, not overbroad; a subset is wrong, not overbroad. The test "An ALL_COMMANDS barrier is recognised as overbroad" checks that the required barrier is not overbroad against itself; "covers" alone, and "differs" alone, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>"covers": each of the four masks, both stages and both accesses, covers its required mask</strong></td><td style="padding:4px 8px">the header: "each of its four masks covers the required one"; a barrier wider in its source and missing a destination access is wrong, not wide. The test "A barrier narrower than required is not merely overbroad" gives three: the destination access 0; the source stage <code>ALL_COMMANDS</code> with the destination access 0; the source stage <code>ALL_COMMANDS</code> with the destination stage <code>NONE</code>. None is overbroad. Leaving out the destination stage, or the destination access, is each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a stage mask with <code>ALL_COMMANDS</code> covers any stages</strong></td><td style="padding:4px 8px">the header's warning: "ALL_COMMANDS is a distinct bit, not a bitwise superset of the stages it stands for"; Step 5. The first overbroad test sets both stages to <code>ALL_COMMANDS</code> and expects overbroad; without the special case it is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ALL_GRAPHICS</code> covers the table's graphics stages: <code>COLOR_ATTACHMENT_OUTPUT</code>, <code>EARLY_FRAGMENT_TESTS</code>, <code>LATE_FRAGMENT_TESTS</code>, <code>FRAGMENT_SHADER</code>; <code>ALL_TRANSFER</code> covers <code>COPY</code></strong></td><td style="padding:4px 8px">the header: "counting ALL_GRAPHICS as the table's graphics stages ... and ALL_TRANSFER as COPY". The test "ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ and SHADER_WRITE cover what they stand for" expects <code>ALL_GRAPHICS</code> to cover <code>FRAGMENT_SHADER</code> and both fragment test stages, <code>ALL_TRANSFER</code> to cover <code>COPY</code>, and <code>ALL_GRAPHICS</code> not to cover <code>COMPUTE_SHADER</code>, which is not a graphics stage. <code>ALL_GRAPHICS</code> or <code>ALL_TRANSFER</code> not special, <code>ALL_GRAPHICS</code> covering everything, and <code>ALL_GRAPHICS</code> without the two test stages are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>MEMORY_READ</code> covers every read of <code>kReadAccesses</code>, <code>MEMORY_WRITE</code> every write of <code>kWriteAccesses</code></strong></td><td style="padding:4px 8px">the header: "counting MEMORY_READ as every read (kReadAccesses), MEMORY_WRITE as every write (kWriteAccesses)"; Step 5. The test "MEMORY_READ and MEMORY_WRITE cover every read and every write" expects <code>MEMORY_READ</code> in place of the sampled read to be overbroad, <code>MEMORY_WRITE</code> in place of the colour write too, and <code>MEMORY_WRITE</code> in place of the sampled read not: a write is no read. Either not special, and <code>MEMORY_WRITE</code> covering everything, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SHADER_READ</code> covers <code>SHADER_SAMPLED_READ</code> and <code>SHADER_STORAGE_READ</code>; <code>SHADER_WRITE</code> covers <code>SHADER_STORAGE_WRITE</code></strong></td><td style="padding:4px 8px">the header: "SHADER_READ as SHADER_SAMPLED_READ and SHADER_STORAGE_READ, and SHADER_WRITE as SHADER_STORAGE_WRITE"; Step 5. The same test expects <code>SHADER_READ</code> to cover the sampled and the storage read, <code>SHADER_WRITE</code> (with a storage read added) to cover the storage write, and <code>SHADER_READ</code> in place of the storage write not to. Either not special, and <code>SHADER_READ</code> counted as every read and every write (the mutation named "SHADER_READ as every read"), are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise a mask covers when it has every required bit, a wide bit counting only for the table's bits</strong></td><td style="padding:4px 8px">the header: "covers when it has ... every required bit"; "The meta flags stand only for bits the usage table gives". Covering with any one required bit is caught (renders/mutations.out). In Vulkan, <code>ALL_GRAPHICS</code> does include the vertex shader stage, and this function does not count it so; no test gives a stage the table does not, so that part is checked only by reading it ("10 overbroad: ALL_GRAPHICS also the vertex stage (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>"differs": one of the four masks not equal, bit for bit</strong></td><td style="padding:4px 8px">the header: "one of the four differs". The <code>MEMORY_READ</code> test's barrier differs from the required one only in its destination access; leaving that mask out of "differs" is caught (renders/mutations.out). No test gives <code>SHADER_WRITE</code> alone: that case is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no layouts, in either question</strong></td><td style="padding:4px 8px">the header: "The layouts are not compared: a barrier with other layouts is not wider, it is another barrier". The <code>ALL_COMMANDS</code> test gives the required masks with another old layout and expects not overbroad; comparing the old layout is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An ALL_COMMANDS barrier is recognised as overbroad</span></li><li><span class="no-term">MEMORY_READ and MEMORY_WRITE cover every read and every write</span></li><li><span class="no-term">ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ and SHADER_WRITE cover what they stand for</span></li><li><span class="no-term">A barrier narrower than required is not merely overbroad</span></li></ul><p>Each of the four tests makes its required barrier with Step 9's <code>BarrierFor</code>, so they rely on it being right.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two small functions in an unnamed namespace, one for a stage mask and one for an access mask, each taking the wide mask
+and the needed one: for each wide bit present, clear from the needed mask (<code>need &amp;= ~...</code>) the bits it stands for,
+then answer <code>(wide &amp; need) == need</code>. <code>ALL_COMMANDS</code> can answer true at once. <code>kReadAccesses</code> and <code>kWriteAccesses</code> are
+given.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>StageCovers(wide, need):
+    if wide has ALL_COMMANDS: true
+    if wide has ALL_GRAPHICS:
+        clear from need: COLOR_ATTACHMENT_OUTPUT, EARLY_FRAGMENT_TESTS,
+                         LATE_FRAGMENT_TESTS, FRAGMENT_SHADER
+    if wide has ALL_TRANSFER: clear COPY from need
+    return (wide &amp; need) == need
+
+AccessCovers(wide, need):
+    if wide has MEMORY_READ:  clear kReadAccesses from need
+    if wide has MEMORY_WRITE: clear kWriteAccesses from need
+    if wide has SHADER_READ:
+        clear SHADER_SAMPLED_READ, SHADER_STORAGE_READ from need
+    if wide has SHADER_WRITE: clear SHADER_STORAGE_WRITE from need
+    return (wide &amp; need) == need
+
+BarrierIsOverbroad(proposed, required):
+    covers  = StageCovers for srcStage and for dstStage, and
+              AccessCovers for srcAccess and for dstAccess
+    differs = any of the four masks != its required one
+    return covers and differs          (the layouts: in neither)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>namespace
+{
+bool StageCovers(VkPipelineStageFlags2 wide, VkPipelineStageFlags2 need) noexcept
+{
+    if ((wide &amp; VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT) != 0u)
+        return true;                                             // a bit of its own, not the others ORed together
+    if ((wide &amp; VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT) != 0u)     // the graphics stages the table gives
+        need &amp;= ~(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+                  VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT);
+    if ((wide &amp; VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT) != 0u)
+        need &amp;= ~VK_PIPELINE_STAGE_2_COPY_BIT;
+    return (wide &amp; need) == need;
+}
+
+bool AccessCovers(VkAccessFlags2 wide, VkAccessFlags2 need) noexcept
+{
+    if ((wide &amp; VK_ACCESS_2_MEMORY_READ_BIT) != 0u)
+        need &amp;= ~kReadAccesses;                                  // every read: none left to look for
+    if ((wide &amp; VK_ACCESS_2_MEMORY_WRITE_BIT) != 0u)
+        need &amp;= ~kWriteAccesses;
+    if ((wide &amp; VK_ACCESS_2_SHADER_READ_BIT) != 0u)              // the shader reads the table gives
+        need &amp;= ~(VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    if ((wide &amp; VK_ACCESS_2_SHADER_WRITE_BIT) != 0u)
+        need &amp;= ~VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+    return (wide &amp; need) == need;
+}
+} // namespace
+
+bool BarrierIsOverbroad(const Barrier&amp; proposed, const Barrier&amp; required) noexcept
+{
+    const bool covers = StageCovers(proposed.srcStage, required.srcStage) &amp;&amp;
+                        StageCovers(proposed.dstStage, required.dstStage) &amp;&amp;
+                        AccessCovers(proposed.srcAccess, required.srcAccess) &amp;&amp;
+                        AccessCovers(proposed.dstAccess, required.dstAccess);
+    const bool differs = proposed.srcStage != required.srcStage || proposed.dstStage != required.dstStage ||
+                         proposed.srcAccess != required.srcAccess || proposed.dstAccess != required.dstAccess;
+    return covers &amp;&amp; differs;                                    // more than required, and nothing missing
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>14 of 14 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 66 · The render graph, part two
+
+  14 of 14 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">An ALL_COMMANDS barrier is recognised as overbroad</span></li><li><span class="no-term">MEMORY_READ and MEMORY_WRITE cover every read and every write</span></li><li><span class="no-term">ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ and SHADER_WRITE cover what they stand for</span></li><li><span class="no-term">A barrier narrower than required is not merely overbroad</span></li></ul><p>All 14 pass.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 66)
+TestEngine.bat 66
+REM this lesson and every one before it
+TestEngine.bat 66 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A usage maps to one stage, access and layout</td><td>Step 7</td><td>the plain rows</td></tr>
+<tr><td>A colour attachment is read as well as written</td><td>Step 7</td><td>the load's read</td></tr>
+<tr><td>Depth is used at both fragment test stages</td><td>Step 7</td><td>the late store</td></tr>
+<tr><td>Storage use is GENERAL, not an optimal layout</td><td>Step 7</td><td><code>GENERAL</code></td></tr>
+<tr><td>Present is the end of the line</td><td>Step 7</td><td>no access</td></tr>
+<tr><td>The same read twice needs no barrier</td><td>Step 8</td><td>no false barrier</td></tr>
+<tr><td>A write needs one, even before the same usage again</td><td>Step 8</td><td>write after write</td></tr>
+<tr><td>Two reads in different layouts still need one</td><td>Step 8</td><td>the layout change</td></tr>
+<tr><td>A barrier carries both sides of the transition</td><td>Step 9</td><td>source, then destination</td></tr>
+<tr><td>No barrier means nullopt, not an empty one</td><td>Step 9</td><td><code>std::nullopt</code></td></tr>
+<tr><td>An ALL_COMMANDS barrier is recognised as overbroad</td><td>Step 10</td><td><code>ALL_COMMANDS</code>, and no layouts</td></tr>
+<tr><td>MEMORY_READ and MEMORY_WRITE cover every read and every write</td><td>Step 10</td><td>the access flags' own</td></tr>
+<tr><td>ALL_GRAPHICS, ALL_TRANSFER, SHADER_READ and SHADER_WRITE cover what they stand for</td><td>Step 10</td><td>the other four</td></tr>
+<tr><td>A barrier narrower than required is not merely overbroad</td><td>Step 10</td><td>wrong is not wide</td></tr>
+</table>
+<p><strong>Done when</strong> all 14 pass, and <code>TestEngine.bat 66 upto</code> passes too. None needs a GPU.</p>
+<p>The maintainer made 41 small changes to the reference implementation's code for this lesson, one at a time, and ran
+these tests on each (<a href="renders/66/mutations.py"><code>renders/mutations.py</code></a>; its output, <a href="renders/66/mutations.out"><code>renders/mutations.out</code></a>, 18 tests in each run: the 14 here and
+the 4 of TestCraft.cpp, linked into every run). Each of the 40 changes that breaks a rule the tests can see was caught
+by at least one test. The one marked "(passes)" was not, and is not meant to be: <code>ALL_GRAPHICS</code> counted as covering the
+vertex shader stage too, a stage the table never gives and no test asks about (Step 10).</p>
+<div class="box"><span class="box-title">At work</span><p>In an engine with a render graph, this table is where much of its barrier knowledge lives: a pass names its usages, and
+every barrier of every frame comes from the rows. A wrong row is wrong in every frame that uses it, which is also why
+it is cheap to find: a test of the row, as here, or the validation layer's synchronization checks, which watch the
+accesses and report the barrier that is missing, though not every time: in Step 4, layer 1.4.357 reported nothing
+for the present with <code>NONE</code>. Steps 2 and 3 are those checks finding a first draft's wrong rows.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="67-render-passes-and-subpasses.html">Lesson 67</a> is render passes and subpasses: the older way of describing a frame's rendering, with its
+  dependencies declared inside the render pass.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M10-separable-filters.html"><span class="arrow">←</span> M10. Separable filters</a>
+<a href="67-render-passes-and-subpasses.html" class="next">67. Engine: Render passes and subpasses <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

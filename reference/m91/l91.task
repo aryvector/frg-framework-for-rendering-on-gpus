@@ -1,0 +1,21 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+layout(local_size_x = 32) in;
+struct MeshletGpu { uint vertexOffset; uint vertexCount; uint triangleOffset; uint triangleCount; vec4 cone; };
+layout(std430, set = 0, binding = 0) readonly buffer Meshlets { MeshletGpu meshlets[]; };
+struct Payload { uint meshlets[32]; };
+taskPayloadSharedEXT Payload payload;
+shared uint survivors;
+const vec3 kViewDir = vec3(0.0, 0.0, 1.0);
+void main() {
+  uint i = gl_GlobalInvocationID.x;
+  if (gl_LocalInvocationIndex == 0u) survivors = 0u;
+  barrier();
+  if (i < uint(meshlets.length())) {
+    vec4 cone = meshlets[i].cone;
+    bool culled = dot(cone.xyz, kViewDir) > cone.w;
+    if (!culled) { uint slot = atomicAdd(survivors, 1u); payload.meshlets[slot] = i; }
+  }
+  barrier();
+  EmitMeshTasksEXT(survivors, 1u, 1u);
+}

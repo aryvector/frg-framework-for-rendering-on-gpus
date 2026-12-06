@@ -1,0 +1,51 @@
+B_NOTES, Lesson 128 "Hybrid pass orchestration" (conversion to the third-edition build step, 11 November)
+
+Steps converted: 8 (the scopes), 9 (the plan), 10 (the check). Each is now @job, @idea, @figure(s), @rules, @checks,
+@hint, @pseudo, @mine, @seen. Step numbers, titles, kinds, signatures, @seen, @mine and everything outside Part 3 are
+unchanged (diffed). Step 9 keeps both its figures (plan, frame), now after @idea.
+
+Built: lesson.py ... --out /tmp/work-0/b22/128.html (ok). Names: 0 flagged. Term links in Steps 8 to 10: only
+"barrier(s)" and "validation layer", both in the right sense. Diagrams: 0 outside, 0 collisions; the plan figure
+rendered and looked at.
+
+Moved or changed
+- Include list of the old Step 8 @write deleted.
+- diagrams.py, plan(): the two boxes said "source |= the write's scope, destination |= the read's" and "source |= the
+  readers' stages ... destination |= the write's"; now in words ("its source gains ..., its destination the ...") so
+  the figure does not give code. Old file kept at /tmp/work-0/b22/orig/128-diagrams.py.
+- Every old @why row is a rule's reason. Exact sentences and every value a test compares are rules (Test128HybridFrame).
+- Step 8: the VUID-06256 remark now says a barrier may name a fragment or compute stage for ACCELERATION_STRUCTURE_READ
+  only with rayQuery enabled, and that the GPU test enables it (checked: Test128 line 432, rqf.rayQuery = VK_TRUE).
+- Step 9 checks note: the GPU test "Two frames recorded ..." passes at Step 9 (sim/summary.json), because it checks the
+  plan with its own check, not ValidateHybridBarriers; "Every planned frame validates" waits for Step 10.
+
+Checked only by reading (the page says so)
+- Step 10: joining several stage or access names with "|", and "none" for an empty mask. Every side of a hazard is one
+  step's ReadScope/WriteScope, a single stage and a single access, so no sentence can contain a joined name or "none".
+- Step 9's "reads before writes" is a convention (old text: measured, the other order passes every test). Note: the
+  update test's CHECK((plan[0].dst.access & kAsRead) != 0u), commented "the update's read, covered from the first
+  barrier", cannot see the update's read: plan[0] has ACCELERATION_STRUCTURE_READ from the trace before it either way.
+  The page does not claim that check tests it. A maintainer may want a check on plan[0].dst.stage including the build
+  stage (true only with reads first).
+
+Names to allow-list: none.
+
+FIX ROUND (REVIEW_B, 11 November)
+- G1 fixed: Step 9's @checks note now says "Every planned frame validates" and "Readers before an earlier write are not
+  waited for again" check the plan too but then call Step 10's check, so they wait for Step 10 (sim/summary.json: both
+  new at step 10).
+- S2 fixed: Step 10's order rule says the order of resources within one step is checked only by reading it (no test
+  step reads two written resources; mutation "plan: resources in the other order" fails only a plan test).
+- S3 fixed: the two stage endings' reasons now say "name the second side's stage (in Step 5, the reader's)" and "wait
+  for the first side's stage (in Step 5, the reader's); the first side can be a writer too". Checked against the
+  answer's check lambda: a read after a write with a barrier naming the reader's stage but not the build's gives the
+  "waits for ACCELERATION_STRUCTURE_BUILD" ending.
+- S4 fixed: diagrams.py check(): the side boxes now quote '", but no barrier between them waits for "', '": it runs in "'
+  and '": the barrier has the stages but not the access, " ... " to "' with their commas and spaces. check_diagrams:
+  0 outside, 0 collisions.
+Built into the course; names check: nothing for this page.
+
+FOR THE MAINTAINER
+- Test128HybridFrame.cpp, "An update waits for the traces before it": the line CHECK((plan[0].dst.access & kAsRead) !=
+  0u) cannot see the update's read (the trace's read already gives it). To test reads-before-writes, add
+  CHECK((plan[0].dst.stage & kBuild) != 0u); true only when the update's read joins the barrier before the trace.

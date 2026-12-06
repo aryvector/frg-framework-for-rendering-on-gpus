@@ -1,0 +1,27 @@
+REVIEW1 of Lesson 150 "ReSTIR for indirect light" (independent reviewer, 7 November 2026)
+SUMMARY: every number on the page matches renders/make.out and variants.out, the answer equals reference_apps/lesson150, gi.comp contains every snippet the Why table quotes, and both fixits verify; one false claim about Lesson 148 in the At work box, a general statement about J that holds only in this geometry, the measurements not said to be lavapipe's in Steps 3 and 4, and small wording points.
+
+What I ran
+- Read lesson.md, the built page (text extracted), apps/lesson150/{README.md, expected.spec, gi.comp}, answer/{main.cpp, shader.comp} (shader.comp = gi.comp plus step markers; main.cpp = reference_apps/lesson150/main.cpp), diff of reference_apps/lesson148/main.cpp against the answer, renders/{make.sh, make.out, measure150.cpp (seeding), variants.py, variants.out}, sim/step-{0,7,8}.txt, final.txt.
+- Checked every number of Steps 1, 3, 4, 5: 0.5 x 0.16 = 0.08, 0.5 x 0.48 = 0.24; 0.08 x 255 = 20.4 -> 20 (2.0% low), 0.24 x 255 = 61.2 -> 61 (0.3% low); pixel (0, 0) = (0.5/pi)(0.16 x 2.7045194 + 0.48 x 0.0388304) = 0.07184 = the band minimum 0.0718; 0.0606 / 0.0213 = 2.85; 0.2566 / 0.1510 = 1.70; 0.1594 / 0.1510 = 1.056; the Step 5 table row by row against variants.out (9 sections, 8 changes).
+- Struct size: vec4 + 4 x 4 bytes = 32. Instance transform {0.03,...,0.3,...} on the 100-across floor square: 3 across, y 0.3.
+- Jacobian: gi.comp lines 55-58 against the formula; the figure's "J = 8.9 as drawn": (0.8078 / 0.3905)^3 = 8.85.
+- Cross-references: Lesson 146 and 148 (32 lights), Lesson 148 Steps 1-3 and its At work (neighbour rejection by height only), Lesson 149 (EstimateBias), Lesson 151 title.
+- Figures: rendered route, bounce, jacobian, scene (/tmp/work-0/rev150/f-*.png) and looked at each.
+- Fixits: verify_fixits.sh 149a -> ok, 150a -> ok; read both pages, checked 150a hint arithmetic (1 / 2.0685 = 0.4834, 2.0685^3 = 8.850).
+
+Findings
+
+1. E  lesson.md line 215-216 (At work): "the neighbours are checked for depth and normal as Lesson 148's were". Lesson 148 rejects a neighbour only "whose surface is at another height" (148/lesson.md line 50-51; validate.comp line 133 `abs(ShadingPoint(q).y - p.y) > 0.05`); normals appear only in Lesson 148's own At work, as what production renderers do. Fix: "and the neighbours are checked for depth and normal, as Lesson 148's box said production renderers do; Lesson 148 checked height only".
+
+2. S  lesson.md line 57-58 (Step 2): "A point nearer to this pixel than to the neighbour looks larger from here, J > 1; a farther one smaller." In general J also carries the cosine ratio, so distance alone does not decide. It holds here because the panel is parallel to the floor (the jacobian figure's right box: J = (d_q / d_p)^3). Fix: "Here, under a panel parallel to the floor, J = (d_there / d_here)^3: a point nearer ...".
+
+3. G  lesson.md Steps 3 and 4: the numbers are lavapipe's (make.sh runs on the course's GPU), but only Step 5's 16-byte row and Step 9 say "the course's GPU". maintainer rule 7. Fix: say once in Step 3, where the measurements start, that they were made on lavapipe and another GPU's exp, sqrt and division may move the last digits (the expected.spec windows are wide enough: the narrowest, band B, 0.149 to 0.153 around 0.1511).
+
+4. S  apps/lesson150/expected.spec (band A why, shown on a failure): "after 8-bit rounding of this band's only two values, 0.08 and 0.24" while the page (line 76) says "three values, 0, 0.08 and 0.24". Both true (0 is exact) but they read as a contradiction. Fix the spec: "its only two non-zero values".
+
+5. S  diagrams.py scene(): the matrix label is written with two spaces between columns ('0, 0, 0,  0, 1, ...') but SVG collapses them, so the four columns are not visible as groups (seen in the render). Fix: separate the columns with ' | ' or set xml:space="preserve"; check the render.
+
+6. S  lesson.md line 41-42 and Step 4 bullet "A miss not counted" (line 117-119) say a miss is "a candidate too, with weight 0", but the page never says where the count of 1 for it is set; the Why row of Step 7 does (`Res(vec4(0), 0.0, 1u, ...)`). Fine for the shader step, but Step 1 could add "the reservoir starts with a count of 1, the one bounce, before the bounce is traced" so Step 4's mistake is explained before it is measured.
+
+Process safety: no engine tests. The 16-byte variant reads and writes past the end of a buffer: run only by variants.py, and the page says plainly it is undefined and what the course's GPU did. A learner who makes that mistake on another GPU could lose the device rather than see stage 5; Step 5 could add "on another GPU it may crash instead" (folded into finding 3's fix).

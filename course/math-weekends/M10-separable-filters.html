@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M10. Separable filters — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · When a 2D kernel is two 1D kernels</a>
+<a href="#sec1" class="sub">Which kernels separate</a>
+<a href="#sec2">Part two · Testing whether a kernel separates</a>
+<a href="#sec3" class="sub">When it almost separates</a>
+<a href="#sec4">Part three · What the two passes cost that the maths does not say</a>
+<a href="#sec5">Part four · Doing better than two passes</a>
+<a href="#sec6">Practice</a>
+<a href="#sec7">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M10 · Part 3 · Chapter 2 · Maths day</span></div>
+<div class="eyebrow">Part 3 · Chapter 2 · Maths day</div>
+<h1><span class="emoji">✂️</span>Separable filters</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts. Shorter than M9 and more immediately useful: this is the technique that makes every blur in every engine affordable.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>M9 left you with a number. A Gaussian of σ=2 needs a radius of 6, which is 13 taps per axis and <strong>169 samples per output pixel</strong> in two dimensions. At 1080p that is 350 million texture reads per frame for one blur.</p>
+<p>Nobody does that, and the reason is not a clever approximation. It is an identity.</p></div>
+
+<h2 id="sec0">Part one · When a 2D kernel is two 1D kernels</h2>
+<p>A 2D kernel is <strong>separable</strong> when it can be written as the outer product of two 1D kernels:</p>
+<pre><code>K[i][j] = h[i] · v[j]</code></pre>
+<p>When that holds, convolving with K is exactly the same as convolving with h along one axis and then v along the other. Not approximately — the two produce identical results, and the proof is a line of algebra: the double sum factors.</p>
+<svg viewBox="0 0 640 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="20" y="20" font-size="12" fill="#C53030">2D: every output reads the whole neighbourhood — 13 x 13 = 169 samples</text>
+  <g stroke="#C53030" stroke-width="0.8" fill="#FED7D7">
+<rect x="20" y="30" width="13" height="13"/><rect x="20" y="44" width="13" height="13"/><rect x="20" y="58" width="13" height="13"/><rect x="20" y="72" width="13" height="13"/><rect x="20" y="86" width="13" height="13"/><rect x="34" y="30" width="13" height="13"/><rect x="34" y="44" width="13" height="13"/><rect x="34" y="58" width="13" height="13"/><rect x="34" y="72" width="13" height="13"/><rect x="34" y="86" width="13" height="13"/><rect x="48" y="30" width="13" height="13"/><rect x="48" y="44" width="13" height="13"/><rect x="48" y="58" width="13" height="13"/><rect x="48" y="72" width="13" height="13"/><rect x="48" y="86" width="13" height="13"/><rect x="62" y="30" width="13" height="13"/><rect x="62" y="44" width="13" height="13"/><rect x="62" y="58" width="13" height="13"/><rect x="62" y="72" width="13" height="13"/><rect x="62" y="86" width="13" height="13"/><rect x="76" y="30" width="13" height="13"/><rect x="76" y="44" width="13" height="13"/><rect x="76" y="58" width="13" height="13"/><rect x="76" y="72" width="13" height="13"/><rect x="76" y="86" width="13" height="13"/><rect x="90" y="30" width="13" height="13"/><rect x="90" y="44" width="13" height="13"/><rect x="90" y="58" width="13" height="13"/><rect x="90" y="72" width="13" height="13"/><rect x="90" y="86" width="13" height="13"/><rect x="104" y="30" width="13" height="13"/><rect x="104" y="44" width="13" height="13"/><rect x="104" y="58" width="13" height="13"/><rect x="104" y="72" width="13" height="13"/><rect x="104" y="86" width="13" height="13"/></g>
+  <text x="20" y="130" font-size="12" fill="#2F855A">Separable: a horizontal pass, then a vertical one — 13 + 13 = 26 samples</text>
+  <g stroke="#2F855A" stroke-width="0.8" fill="#C6F6D5">
+<rect x="20" y="140" width="13" height="13"/><rect x="34" y="140" width="13" height="13"/><rect x="48" y="140" width="13" height="13"/><rect x="62" y="140" width="13" height="13"/><rect x="76" y="140" width="13" height="13"/><rect x="90" y="140" width="13" height="13"/><rect x="104" y="140" width="13" height="13"/><rect x="20" y="158" width="13" height="13"/><rect x="20" y="172" width="13" height="13"/><rect x="20" y="186" width="13" height="13"/></g>
+  <text x="330" y="50" font-size="13" fill="#2D3748">The cost goes from r² to 2r.</text>
+  <text x="330" y="74" font-size="13" fill="#4A5568">At radius 6 that is 169 against 26 —</text>
+  <text x="330" y="92" font-size="13" fill="#4A5568">six and a half times fewer reads,</text>
+  <text x="330" y="110" font-size="13" fill="#4A5568">for an identical result.</text>
+  <text x="330" y="142" font-size="13" fill="#2F855A">Not an approximation. When the kernel</text>
+  <text x="330" y="160" font-size="13" fill="#2F855A">separates, the two are exactly equal.</text>
+  <text x="330" y="186" font-size="12" fill="#718096">The catch is that most kernels do not.</text>
+</svg>
+<p>The cost goes from r² samples to 2r. At radius 6 that is 169 against 26, and the gap widens quadratically: radius 20 is 1681 against 82.</p>
+<h3 id="sec1">Which kernels separate</h3>
+<p><strong>The Gaussian does</strong>, and it is the only rotationally symmetric kernel that does. That is a striking fact and worth a moment: <code>e^(−(x²+y²)/2σ²) = e^(−x²/2σ²) · e^(−y²/2σ²)</code>, because the exponent is a sum and the exponential turns sums into products. No other radially symmetric function has that property.</p>
+<p><strong>Box and tent separate</strong>, being products of their 1D forms by construction.</p>
+<p><strong>Sobel separates</strong>, which surprises people: the 3x3 edge kernel is a derivative along one axis times a smoothing along the other.</p>
+<p><strong>A true disc does not.</strong> A circular bokeh kernel is rotationally symmetric and not Gaussian, so it cannot separate — which is exactly why depth-of-field is expensive and why engines approximate it with layered Gaussians or hexagons that do.</p>
+
+<h2 id="sec2">Part two · Testing whether a kernel separates</h2>
+<p>Write the kernel as a matrix. It separates if and only if the matrix has <strong>rank 1</strong> — because a rank-1 matrix is precisely one that can be written as an outer product of two vectors.</p>
+<p>That is maths day M1 arriving somewhere unexpected. Rank was defined there as the number of independent directions surviving a map; here it decides whether a filter costs r² or 2r.</p>
+<p>In practice you rarely compute a rank. You check whether every row is a scalar multiple of every other, which is the same statement and takes a glance:</p>
+<pre><code>1 2 1        rows are 1x, 2x, 1x of (1 2 1)  →  separable
+2 4 2        h = (1 2 1), v = (1 2 1) / 16
+1 2 1
+
+0 1 0        the middle row is not a multiple
+1 1 1        of the first  →  not separable
+0 1 0</code></pre>
+<h3 id="sec3">When it almost separates</h3>
+<p>A kernel of rank 2 can be written as the sum of two separable kernels, so it costs 4r rather than r². Rank 3 costs 6r. The singular value decomposition gives you that factorisation, and the singular values tell you how much each term contributes — so a rank-5 kernel whose last three singular values are tiny can be approximated by the first two at 4r.</p>
+<p>This is how production bokeh filters work: not separable, but close enough to a sum of two or three separable terms that the error is invisible.</p>
+
+<h2 id="sec4">Part three · What the two passes cost that the maths does not say</h2>
+<p>Separating is not free, and the costs are the ones a complexity count misses.</p>
+<p><strong>An intermediate image.</strong> The horizontal pass writes somewhere before the vertical pass reads it. That is a full-resolution allocation and a full round trip to memory — which at 1080p is more bandwidth than the samples you saved, if the kernel is small. Below about radius 3 the 2D version often wins.</p>
+<p><strong>A barrier between the passes.</strong> Every pixel of the vertical pass may read any row the horizontal pass wrote, so the two cannot overlap. Lesson 26's barrier, in its most unavoidable form.</p>
+<p><strong>Precision.</strong> The intermediate is stored, so its format matters. An 8-bit intermediate quantises twice and the banding compounds. Half float is the usual answer, and it is why bloom chains are 16-bit.</p>
+<p>The general shape: an algorithmic win that adds a memory round trip is only a win above some size, and finding that size is a measurement rather than a derivation.</p>
+
+<h2 id="sec5">Part four · Doing better than two passes</h2>
+<p><strong>Downsample first.</strong> A blur of σ at half resolution is a blur of 2σ at full, for a quarter of the pixels. Chaining that is how every bloom works, and the cost becomes almost independent of the blur width.</p>
+<p><strong>Use the bilinear unit.</strong> A tap placed between two texels returns a weighted average for the price of one sample, so a 5-tap 1D Gaussian can be done in 3 samples by choosing the offsets to encode the weights. The offsets are not integers and the arithmetic to derive them is worth doing once.</p>
+<p><strong>Stay in shared memory.</strong> Lesson 57's tile means the second pass reads what the first wrote without leaving the compute unit, which removes the intermediate round trip entirely — at the cost of the tile plus halo fitting in 32 KB.</p>
+<p>All three are in every modern post-processing chain, usually together.</p>
+
+<h2 id="sec6">Practice</h2>
+<div class="practice"><span class="practice-label">Problems</span><div class="practice-q">1. State the condition for a 2D kernel to be separable.</div><details><summary>Show answer</summary><p>K[i][j] = h[i]·v[j] for some 1D kernels h and v — equivalently, the kernel matrix has rank 1. When it holds, the two-pass result is exactly equal to the 2D one, not an approximation.</p></details><div class="practice-q">2. What does the cost go from and to?</div><details><summary>Show answer</summary><p>r² samples per pixel to 2r. At radius 6 that is 169 against 26; at radius 20 it is 1681 against 82. The gap widens quadratically, which is why wide blurs are the case that matters.</p></details><div class="practice-q">3. Why is the Gaussian special among rotationally symmetric kernels?</div><details><summary>Show answer</summary><p>It is the only one that separates. e^(−(x²+y²)/2σ²) factors because the exponent is a sum and the exponential turns sums into products. No other radially symmetric function has that property.</p></details><div class="practice-q">4. How do you test separability by eye?</div><details><summary>Show answer</summary><p>Check whether every row is a scalar multiple of every other. That is the same statement as rank 1, and it takes a glance where computing a rank does not.</p></details><div class="practice-q">5. Why can a true circular bokeh not be separated?</div><details><summary>Show answer</summary><p>It is rotationally symmetric and not Gaussian, and the Gaussian is the only rotationally symmetric separable kernel. That is why depth-of-field is expensive and why engines use layered Gaussians or hexagonal apertures instead.</p></details><div class="practice-q">6. A kernel has rank 2. What does that buy you?</div><details><summary>Show answer</summary><p>It is the sum of two separable kernels, so it costs 4r rather than r². An SVD gives the factorisation and the singular values say how much each term contributes, so a higher-rank kernel with small trailing singular values can be approximated cheaply.</p></details><div class="practice-q">7. Name three costs of separating that the sample count does not capture.</div><details><summary>Show answer</summary><p>An intermediate full-resolution image and the bandwidth to write and read it; a barrier between the passes, since the vertical pass may read any row the horizontal wrote; and the intermediate's precision, where 8 bits quantises twice and bands.</p></details><div class="practice-q">8. At what kernel size does separating stop being worth it?</div><details><summary>Show answer</summary><p>Around radius 3, where the memory round trip costs more than the samples saved — but the exact point depends on bandwidth and resolution, so it is a measurement rather than a rule. The general shape is that an algorithmic win which adds a round trip only wins above some size.</p></details><div class="practice-q">9. How does bilinear filtering reduce a 5-tap 1D Gaussian to 3 samples?</div><details><summary>Show answer</summary><p>A tap placed between two texels returns their weighted average for the price of one sample, with the weight set by the fractional offset. Choosing offsets that encode the desired pair of weights collapses two taps into one. The offsets are not integers, which is the part people get wrong.</p></details><div class="practice-q">10. Why are bloom chains 16-bit rather than 8-bit?</div><details><summary>Show answer</summary><p>The intermediate is stored between passes, and an 8-bit intermediate quantises at every step of a multi-pass chain, so the banding compounds. Half float removes it at half the bandwidth of full float.</p></details></div>
+<h2 id="sec7">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Implement 2D convolution and separated convolution for a Gaussian. Assert the results match to within floating-point tolerance, then time both across radii from 1 to 20 and plot.</div><details><summary>Show answer</summary><p>The equality is exact in real arithmetic and differs in the last bits here because the summation order changes — M8's point arriving again. The timing plot should cross somewhere small: below it the 2D version wins on memory traffic despite doing more work.</p><p>Finding your own crossover is the point. It is hardware-specific and nobody else's number is useful to you.</p></details><div class="practice-q">H2. <strong>Code.</strong> Take a 5x5 kernel you did not design — a Sobel, a sharpen, an emboss — and test its rank numerically. Factor the separable ones.</div><details><summary>Show answer</summary><p>An SVD is the direct route; the singular values that are effectively zero give the rank. Sobel factors into a derivative times a smooth, which is worth seeing written out because it explains what the operator is actually doing rather than treating it as a magic 3x3.</p></details><div class="practice-q">H3. <strong>Code.</strong> Derive the bilinear tap offsets for a 5-tap Gaussian and verify the 3-sample version matches the 5-sample one.</div><details><summary>Show answer</summary><p>For two adjacent weights w₀ and w₁, one sample at offset w₁/(w₀+w₁) from the first texel with combined weight w₀+w₁ reproduces both. Do it symbolically first, then check numerically — a sign error here produces a blur that is subtly asymmetric and very hard to spot by eye.</p></details><div class="practice-q">H4. <strong>Judgement.</strong> You need a hexagonal bokeh. It does not separate. Give two approaches and say what each costs.</div><details><summary>Show answer</summary><p>Three directional blurs at 60° apart, combined — each separates trivially because each is 1D, and the intersection of three is a hexagon. Cheap, and the shape is fixed.</p><p>Or an SVD approximation of the true kernel at rank 2 or 3, which gives an arbitrary shape at 4r or 6r and needs the decomposition precomputed per aperture.</p><p>Films use the second, games the first, and the deciding factor is whether the aperture shape is art-directed or merely plausible.</p></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> separability as rank 1, why the Gaussian is unique among symmetric kernels, testing by row proportionality, low-rank approximation by SVD, the intermediate image and its costs, downsampling and bilinear tap tricks.<br><strong>Callback:</strong> M9 left 169 samples per pixel; this is the answer. M1's rank decides which kernels qualify. Lesson 57's shared-memory tile removes the intermediate round trip.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-3-2.html"><span class="arrow">←</span> Part 3 · Chapter 2 review</a>
+<a href="../lessons/66-the-render-graph-part-two.html" class="next">66. Engine: The render graph, part two <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,48 @@
+//@@ step 9
+#version 450
+#extension GL_KHR_shader_subgroup_arithmetic : require
+// Lesson 62: Lesson 58's two rows again, each group's sum and its running totals, with subgroup operations: each
+// subgroup adds its own values in one operation, and the subgroups' totals are combined through shared memory.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+shared uint totals[64];                                          // one per subgroup: at most 64 in a group of 64
+
+// The values: 1, 2 or 3, by the value's place in the group and the group.
+uint Value(uint place, uint group) { return 1u + (place + group) % 3u; }
+
+void main()
+{
+    const uint group = gl_WorkGroupID.x;
+    // The place of this invocation's value, worked out from the subgroup's built-ins: Vulkan promises no relation
+    // between them and gl_LocalInvocationID, only this one, for full subgroups.
+    const uint place = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;
+    const uint v = Value(place, group);
+
+    const uint sum = subgroupAdd(v);                             // every invocation: its subgroup's sum
+//@@ end
+//@@ step 10
+    const uint upTo = subgroupInclusiveAdd(v);                   // every invocation: its subgroup's running total
+//@@ end
+//@@ step 9
+    if (subgroupElect())
+        totals[gl_SubgroupID] = sum;                             // one invocation of each subgroup
+    barrier();                                                   // every subgroup's total written before any is read
+
+    if (place == 0u)
+    {
+        uint all = 0u;
+        for (uint k = 0u; k < gl_NumSubgroups; ++k)
+            all += totals[k];
+        imageStore(outImage, ivec2(int(group), 0), vec4(vec3(float(all) / 255.0), 1.0));
+    }
+//@@ end
+//@@ step 10
+    uint before = 0u;                                            // the subgroups before this one
+    for (uint k = 0u; k < gl_SubgroupID; ++k)
+        before += totals[k];
+    imageStore(outImage, ivec2(int(group * 64u + place), 1), vec4(vec3(float(before + upTo) / 255.0), 1.0));
+//@@ end
+//@@ step 9
+}
+//@@ end

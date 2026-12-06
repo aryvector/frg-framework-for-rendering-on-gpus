@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 2 · Surprise recall — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">From memory</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 2 · Surprise recall</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Surprise recall</div>
+<h1><span class="emoji">🎲</span>Surprise recall</h1>
+<div class="box purple"><span class="box-title">No warning, on purpose</span>
+<p>Three fixits from lessons further and further back. Recalling something after a gap, rather than rereading it, is what keeps it; the harder it feels, the more it helps. Read each bug report and say what you think is wrong before you run it or hold for a hint, then carry on where you were.</p></div>
+
+<h2 id="sec0">From memory</h2>
+<p class="review-from">3 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#fixit-31a">32. Engine: Push descriptors, dynamic offsets and descriptor copies</a>.</p>
+<div id="fixit-31a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 31a: Each frame fills, and the layer objects twice</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's fill pass, <code>RunFrame</code> in <code>FrameFill.hpp</code>, records a frame's commands, then writes the frame's output
+buffer into the set those commands bind, then submits: "The buffer for a frame is only known once the frame's
+commands are ready, so the set is written last, just before the submit." Every frame's buffer comes out filled.
+<code>main.cpp</code> runs two frames on your Lesson 31 engine with the validation layer on, each with a new buffer through the
+same set, and passes only when both buffers are filled and the layer reports nothing. It builds on your Lesson 31, so
+FixIt runs it only once <code>TestEngine 31</code> has passed. Fix <code>FrameFill.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 31a - Each frame fills, and the layer objects twice
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+12:44:45.344  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+12:44:45.345  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+12:44:45.369  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+12:44:45.369  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+12:44:45.374  ERROR    Validation        vkCmdDispatch(): the descriptor [VkDescriptorSet 0x50000000005, Set 0, Binding 0, Index 0, variable "outBuf"] is being used in dispatch but has never been updated via vkUpdateDescriptorSets() or a similar call.  Reference.cpp:5467
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+12:44:45.374  ERROR    Validation        vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] was called in VkCommandBuffer 0x241c2fb94c0 which was recorded but now has become invalid to use because the following objects bound to the command buffer were invalidated  Reference.cpp:5467
+                                          VkDescriptorSet 0x50000000005 was destroyed or updated without UPDATE_AFTER_BIND
+                                         The Vulkan spec states: Each element of the pCommandBuffers member of each element of pSubmits must be in the pending or executable state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkQueueSubmit-pCommandBuffers-00070)
+12:44:45.382  ERROR    Validation        vkCmdDispatch(): the storage buffer descriptor [VkDescriptorSet 0x50000000005, Set 0, Binding 0, Index 0, variable "outBuf"] is using buffer VkBuffer 0x90000000009[frame 0] that is invalid or has been destroyed.  Reference.cpp:5467
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+12:44:45.382  ERROR    Validation        vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] was called in VkCommandBuffer 0x241c2fd3630 which was recorded but now has become invalid to use because the following objects bound to the command buffer were invalidated  Reference.cpp:5467
+                                          VkDescriptorSet 0x50000000005 was destroyed or updated without UPDATE_AFTER_BIND
+                                         The Vulkan spec states: Each element of the pCommandBuffers member of each element of pSubmits must be in the pending or executable state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkQueueSubmit-pCommandBuffers-00070)
+frame 0: its buffer filled
+frame 1: its buffer filled
+
+frames filled: 2 of 2
+validation errors: 4
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Both frames' buffers are filled, and the validation layer reports two errors a frame: VUID-vkCmdDispatch-None-08114
+while the dispatch is recorded, and VUID-vkQueueSubmit-pCommandBuffers-00070 at the submit.</p><p>Run it from the course folder: <code>FixIt.bat 31a</code>. The code is in <code>fixit/31a-each-frame-fills-and-the-layer-objects-twice</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 31, Step 7: a set and the command buffer that binds it. What happens to a command buffer when a set it binds is
+written after it was recorded, and what does a submission of such a command buffer break?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>At the moment the dispatch is recorded, the set holds nothing yet in the first frame, and the second frame's set still
+points at the first frame's buffer, which is gone: the layer reports 08114 for both. Then the write: a set "bound ...
+by any command that was recorded to a command buffer which is currently in the recording or executable state" makes
+"that command buffer" invalid, and an invalid command buffer may not be submitted (00070). The buffer is known before
+anything is recorded: <code>output</code> is a parameter.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    // Written first: a set written after a command buffer binds it makes that command buffer invalid (Lesson 31, Step 7).
+    FRG::Descriptors::DescriptorWriter writer;
+    writer.WriteBuffer(0u, output, 0u, VK_WHOLE_SIZE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).Update(device, set);
+
+    VkCommandBufferBeginInfo begin{};
+</code></pre>
+<p>The write moves to the top of <code>RunFrame</code>, before <code>vkBeginCommandBuffer</code>; the rest stays in its order. On the course's
+GPU the colleague's buffers were filled even so (measured: validation layer 1.4.357, under FRG's own messenger, which
+lets reported calls through). The specification does not promise that: what an invalid command buffer does when
+submitted is not defined. A set that must be written after the commands that bind it are recorded needs its bindings
+made update-after-bind (Lesson 42), which the rule exempts.</p></div></details>
+</div>
+<p class="review-from">8 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/27-texture-coordinates.html#fixit-26a">27. Texture coordinates and addressing</a>.</p>
+<div id="fixit-26a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 26a: Every thumbnail is right, and the validation layer still complains</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's thumbnail bake, in <code>ThumbnailBake.hpp</code>, uploads a texture's pixels into an image and copies them back out
+for the asset browser. "The thumbnails come out right on every machine, so the barriers must be right." Their
+<code>ChangeLayout</code> gives every barrier the layouts and nothing else in its source half. <code>main.cpp</code> bakes one 64 by 64
+texture on your Lesson 26 engine with synchronization validation on, and passes only when every pixel comes back and
+the layer reports nothing. It prints your engine's log without the time and the file and line of each record, so your
+run reads like the one below. It builds on your Lesson 26, so FixIt runs it only once <code>TestEngine.bat 26</code> has passed.
+Fix <code>ThumbnailBake.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 26a - Every thumbnail is right, and the validation layer still complains
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on
+INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0
+INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0
+INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off
+ERROR    Validation        vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage 0x60000000006[texture], which was previously written by vkCmdCopyBufferToImage. 
+No sufficient synchronization is present to ensure that a layout transition does not conflict with a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_COPY_BIT.
+Hint: Ensure that srcStageMask includes VK_PIPELINE_STAGE_2_COPY_BIT and srcAccessMask includes VK_ACCESS_2_TRANSFER_WRITE_BIT. The source side of the barrier protects layout transition writes from previous accesses, and the destination side cannot introduce this specific hazard.
+pImageMemoryBarriers[0]: {
+  srcStageMask = VkPipelineStageFlags2(0),
+  srcAccessMask = VkAccessFlags2(0),
+  dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+  dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
+}
+
+
+thumbnail: 4096 of 4096 pixels as uploaded
+validation errors during the bake: 1
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every one of the 4096 pixels comes back as uploaded, and the validation layer reports one error during the bake: a
+write after write at the second barrier, between the copy into the image and the layout change.</p><p>Run it from the course folder: <code>FixIt.bat 26a</code>. The code is in <code>fixit/26a-every-thumbnail-is-right-and-the-layer-objects</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 26, Step 2: three barriers between a copy in and a copy out, all of which gave back every texel. Which of them
+did synchronization validation call a hazard, and what did their source halves say?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A layout change is itself a write to the image. With NONE as its source stage and access, the barrier does not wait
+for the copy before it, and does not make the copy's writes available, so nothing orders the layout change's write
+after the copy's: write after write. The first barrier, out of <code>UNDEFINED</code>, is fine with NONE, because nothing came
+before it. The source half has to say what the old layout was last used for, which is Lesson 26's table, and your
+<code>TransitionImage</code> already records it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline void ChangeLayout(VkCommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to)
+{
+    FRG::Resources::TransitionImage(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, from, to);
+}
+</code></pre>
+<p>with <code>#include &lt;Resources/Image.hpp&gt;</code> at the top. <code>TransitionImage</code> (Lesson 26, Step 14) takes both halves from
+<code>ComputeBarrierMasks</code> (Step 13): out of <code>TRANSFER_DST_OPTIMAL</code>, the source half is the TRANSFER stage and its
+TRANSFER_WRITE, so the copy finishes and its writes are made available before the layout changes; into
+<code>TRANSFER_SRC_OPTIMAL</code>, the destination half is the TRANSFER stage and TRANSFER_READ, so the copy out waits. The
+colleague's destination half, ALL_COMMANDS with MEMORY_READ and MEMORY_WRITE, was wide enough: a barrier that holds
+back too much is slow, not wrong. Theirs waited for too little before it. The thumbnails were right because the course's
+GPU happened to finish the copy first; a GPU that overlaps the two may give half a texture, on one machine and not
+another.</p></div></details>
+</div>
+<p class="review-from">15 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/20-reading-shader-assembly.html#fixit-18a">20. Reading shader assembly</a>.</p>
+<div id="fixit-18a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 18a: The right crosshair has lost its line</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's split-screen shader draws a white crosshair at the centre of each of two viewports, side by side, as in
+Lesson 18. They placed it with <code>gl_FragCoord</code>, minus each viewport's corner, which Lesson 18, Step 4 says works if the
+shader knows where the viewports are. The left crosshair is right. The right one has its crossing line and no upright
+line. The fixit's spec checks both lines of both crosshairs, and that the rest of each viewport keeps its colour. Fix
+<code>crosshair.frag</code>, still with <code>gl_FragCoord</code>.</p><pre><code>Fixit 18a - The right crosshair has lost its line
+
+[1/2] checking crosshair.frag with shadertool
+
+
+Lesson 18 · The right crosshair has lost its line
+
+<span class="failed">  FAILED   The right crosshair has its upright line too</span>
+           pixel (240, 40) is rgb(0, 128, 255), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             The right viewport's centre is at x = 240 in the framebuffer, 80
+             in the viewport's own pixels.
+
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\18a-the-right-crosshair-has-lost-its-line\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: pixel (240, 40), on the right crosshair's upright line, is blue, the viewport's colour. The check of
+its crossing line, at (300, 100), passes: that line is there.</p><p>Run it from the course folder: <code>FixIt.bat 18a</code>. The code is in <code>fixit/18a-the-right-crosshair-has-lost-its-line</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Work out <code>local.x</code> by hand for a pixel on the right viewport's upright line: the pixel at x = 240, at 320 by 200,
+whose <code>gl_FragCoord.x</code> is 240.5, its centre. Then
+work out where <code>corner</code> says the right viewport starts, and compare it with where it does start (Lesson 18, Step 2's
+figure).</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The right viewport starts at x = 160, half the framebuffer's width. <code>corner</code> puts it at <code>1 * pc.u_resolution.x</code>, 320,
+so <code>local.x</code> is 240.5 - 320 = -79.5 there, and never comes near the centre, 80: no upright line. The crossing line only
+tests <code>local.y</code>, which is right in both viewports, so it is drawn. A viewport here is half the framebuffer wide.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    vec2 corner = vec2(float(gl_ViewportIndex) * pc.u_resolution.x * 0.5, 0.0);   // where this viewport starts
+</code></pre>
+<p>Viewport <code>i</code> starts at <code>i</code> times a viewport's width, and with two side by side that width is half the framebuffer's.
+<code>centre</code> was already right, a quarter of the framebuffer's width, the middle of a viewport. Measured with <code>v_uv</code>
+instead (Lesson 18, Step 4), the shader would not need to know where any viewport starts.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/34-parallax-mapping.html"><span class="arrow">←</span> 34. Parallax and height mapping</a>
+<a href="../lessons/35-why-blinn-phong-is-not-physical.html" class="next">35. Why Blinn-Phong is not physical <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

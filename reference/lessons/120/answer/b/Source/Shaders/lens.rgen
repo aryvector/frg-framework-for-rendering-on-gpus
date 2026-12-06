@@ -1,0 +1,59 @@
+//@@ step 16
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 2) uniform Camera
+{
+    vec3  eye;
+    float pinholeTan;    // the tangent of half the pinhole's angle of view, across
+    vec3  forward;
+    float fisheyeHalf;   // half the fisheye's angle of view, in radians, centre to rim
+    vec3  right;
+    vec3  up;
+} camera;
+
+layout(location = 0) rayPayloadEXT vec3 colour;
+
+void main()
+{
+    // Two views side by side: the left half of the launch is the pinhole's, the right half the fisheye's.
+    const uint halfWidth = gl_LaunchSizeEXT.x / 2u;
+    const bool fisheye   = gl_LaunchIDEXT.x >= halfWidth;
+    const vec2 local     = vec2(gl_LaunchIDEXT.x - (fisheye ? halfWidth : 0u), gl_LaunchIDEXT.y) + 0.5;
+    const vec2 view      = vec2(halfWidth, gl_LaunchSizeEXT.y);
+    const vec2 q         = (local / view * 2.0 - 1.0) * vec2(view.x / view.y, 1.0);   // -1 to 1, top to bottom
+
+    vec3 direction;
+    if (!fisheye)
+    {
+        direction = normalize(camera.forward + q.x * camera.pinholeTan * camera.right - q.y * camera.pinholeTan * camera.up);
+    }
+//@@ step 16 until 17
+    else
+    {
+        imageStore(picture, ivec2(gl_LaunchIDEXT.xy), vec4(0.0, 0.0, 0.0, 1.0));   // the fisheye: Step 17
+        return;
+    }
+//@@ step 17
+    else
+    {
+        // Equidistant: the angle from the view's centre grows with the distance from the circle's centre.
+        const float r = length(q);
+        if (r > 1.0)
+        {
+            imageStore(picture, ivec2(gl_LaunchIDEXT.xy), vec4(0.0, 0.0, 0.0, 1.0));   // outside the circle: no ray
+            return;
+        }
+        const float theta  = r * camera.fisheyeHalf;
+        const vec2  around = r > 0.0 ? q / r : vec2(0.0);
+        direction = cos(theta) * camera.forward + sin(theta) * (around.x * camera.right - around.y * camera.up);
+    }
+
+//@@ step 16
+    colour = vec3(0.0);
+    traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 0, 1, 0, camera.eye, 0.001, direction, 1000.0, 0);
+    imageStore(picture, ivec2(gl_LaunchIDEXT.xy), vec4(colour, 1.0));
+}
+//@@ end

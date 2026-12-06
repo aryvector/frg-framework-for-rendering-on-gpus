@@ -1,0 +1,71 @@
+REVIEW1 of Lesson 145 "Reservoir storage" (independent reviewer, 7 November 2026)
+SUMMARY: the numbers of Steps 3 to 5, both figures' arithmetic, the tests table and the mutation count are right; one
+@why gives a test as the reason for the multiplication that does not catch a division (measured: MISSED), the page says
+three times that every pixel is predicted while its own measurement has one pixel off, and the claim that explains that
+pixel was never measured.
+
+What I ran
+- A mutation of refimpl.cpp in a scratch copy of mutations.py (/tmp/work-0/rev145/mut.py): "update: a division",
+  `if (u < weight / r.weightSum)` in place of `u * r.weightSum < weight`: MISSED, 13 of 13 passing, the GPU test included.
+- mutations.out counted: 14 mutations, all CAUGHT.
+- verify_fixits.sh 145a: ok, broken.txt unchanged.
+- numpy simulation of the RIS estimator at M = 32, 128, 512: spreads 0.1272, 0.1202, 0.1182, against the limit
+  sqrt(1/72) = 0.11785, from above.
+- Spec 1.3.275 appendices/spirvenv.adoc 2283-2306: OpFMul correctly rounded, OpFDiv 2.5 ULP.
+- The figures rendered and looked at; the stream figure's products (1/10, 2/10, 3/10, 4/10) worked by hand.
+- sim/step-0 to step-11 against "9 wait" and the step map; Lessons 137, 146, 148 for the cross-references.
+
+Findings
+
+1. E  lesson.md 159, Step 8 @why: "`u * weightSum < weight` | the test "The GPU keeps exactly the candidates your
+   reservoir keeps": a division may differ on a GPU, a multiplication may not." The test does not catch a division:
+   with `u < weight / weightSum` all 13 tests pass on the course's GPU (mutation above), because this GPU's division
+   gives the same bits as the CPU's here. The reason is the spec (OpFDiv 2.5 ULP, OpFMul correctly rounded), not a test.
+   The test's own description (Test145Reservoir.cpp 183-184) says the same thing. Fix: give the spec as the reason, say
+   plainly that on the course's GPU a division passes every test and that a GPU whose division is off by an ULP was not
+   run here; add the mutation to mutations.py / mutations.out as the one change the tests cannot catch, and make the
+   mutation sentence say so (15 changes, 14 caught).
+
+2. E  lesson.md 21 ("every pixel predicted on the CPU"), 92 ("so the engine predicts every pixel"), and
+   shaders/reservoir.comp line 8 ("so the CPU predicts every pixel"), against lesson.md 101 and make.out 19: "pixels not
+   as the CPU predicts: 1 of 32768". Fix: "every pixel predicted on the CPU to within one step of 8-bit colour; all but
+   one exactly".
+
+3. G  lesson.md 101-102: "a value within rounding of the edge between two steps" is not in make.out; nothing printed
+   says which pixel it was or what its value was. Fix: have measure145.cpp print the pixel, the GPU's byte, the CPU's
+   value x 255 (to 4 decimals), and re-run make.sh three times; then the sentence can quote it.
+
+4. S  lesson.md 211, Step 11 @why "that order | ... the test checks the offsets, 4 for the sum and 12 for W": the
+   offsets are fixed by the given GpuReservoir; a learner's ToGpu cannot change them. What the learner's order decides
+   is which value lands in which field (aggregate initialisation fills them in declaration order), and the test checks
+   that with g.sample 9, g.weightSum 3, g.count 12, g.contributionWeight 1.5 (mutation "gpu: W and the sum swapped" is
+   caught there). Fix: "the braces fill GpuReservoir's fields in the order it declares them, the order the GLSL uvec4
+   reads; the test checks each of the four".
+
+5. S  lesson.md 58 (and the ris figure, diagrams.py 51): "so that f(y) x W averages the integral of f, whatever M is"
+   holds only where p_hat > 0 wherever f is not 0 (a candidate of target 0 is never kept). True for f = x^2, p_hat = x;
+   not said. Fix: add "as long as p_hat is above 0 wherever f is".
+
+6. S  lesson.md 43: "S_k / S_k+1" reads as S_k / S_k, plus 1. Fix: "S_k / S_(k+1)".
+
+7. S  diagrams.py combine() line 67: "p_hat x W x M is the sum of the weights the reservoir saw" holds for the reservoir's
+   own pixel only (lesson.md 80 says "for the same pixel"); the figure sits beside a sentence about neighbours. Fix:
+   "For its own pixel, p_hat x W x M is the sum of the weights it saw, ...".
+
+8. S  diagrams.py ris() line 53: "p_hat is not f, and what is left is their difference" is vague. Fix: "what is left is
+   the spread of f / p_hat, y / 2 here: a p_hat closer to f leaves less", which is what lesson.md 75 says.
+
+9. S  Test145Reservoir.cpp 213: the GPU test reads words.MappedData() from HostVisible memory without Invalidate; right
+   on the course's GPU (coherent), not promised by MemoryAllocator.hpp 31. Fix: REQUIRE(words.Invalidate()) after Run.
+
+10. S fixit 145a page.md line 7 and main.cpp: "within 1%" means one percentage point (main.cpp 22: |share - want| <=
+   0.01), not 1% of the share (10.2% is 2% off 10%). Fix: "within one percentage point".
+
+11. S refimpl.cpp 5200: Lesson 145's code has no "// ---- Lesson 145" heading, and uses r, e, p for the answer's
+   reservoir, extent, plan. Fix with 144's finding 14.
+
+Checked and right (no finding): sqrt(1/5 - 1/9) = 0.2981; 0.118 = sqrt(1/72); every band and table value against
+make.out (1/12 = 0.0833 against 0.0840, 8/3 and 4/3 clipped); the sum-after-test arithmetic (u x 1 < 2, u x 3 < 3, u x
+6 < 4); 65,536^2 x 16 = 68,719,476,736; 1920 x 1080 x 16 = 33,177,600; the 9 test titles; "9 wait"; 14 mutations;
+fixit 144a (warm-up) and 145a against their code and broken.txt; Lesson 137 importance sampling, 146 ReSTIR, 148
+temporal and spatial reuse with Lesson 145's combine.

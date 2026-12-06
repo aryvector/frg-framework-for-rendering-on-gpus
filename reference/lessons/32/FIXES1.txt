@@ -1,0 +1,82 @@
+FIXES1 of Lesson 32 "Push descriptors, dynamic offsets and descriptor copies", against REVIEW1 (7 November 2026).
+Fixer, 8 November 2026.
+
+Measurements first (they change several findings' evidence). renders/make.sh now runs "Lesson 32 measurements" by name,
+then a new case, a copy from a binding of count 0 (finding 2), 20 times, each run in a process of its own, so that
+whatever the driver does with it can touch no other measurement. make.out lines are now at most 86 characters (the
+old one had ten lines of 90 to 112): messages printed as "VUID (vkCall)", the call left out when the VUID names it and
+on a line of its own when the line would be too long; the long titles shortened; the limits split. The first block is
+now the dynamic-buffer limits (1-4) and a second the loader and the push extension (5-8), so Step 4 and Step 5 each
+show their own lines (finding 9). make.sh run 3 times successfully: identical (md5 3c8cd5b0...; a fourth attempt's
+compile was killed by the machine, not counted). Every @terminal range of lesson.md moved to the new lines.
+
+1. E 00365 quoted with the 1.4 name: fixed: "... created with VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR",
+   the installed validusage.json's words.
+
+2. G 12533 / 12534 not in the installed registry, and unreported: fixed and measured. Step 8 has a new paragraph: the
+   rule is in the current specification (Vulkan 1.4), not in 1.3.275; set A's binding 0 of count 0 copied into set B,
+   with the layer, 20 runs: "the call returned, in all 20 runs", "validation: nothing" (make.out 53-55). Step 15 Why
+   "count 0": the check is again the only report (Step 8). Outcome "or in two cases by nothing"; At work box "two rules
+   (00349, and a copy from a binding of count 0)". DescriptorCommands.hpp "What to check": 12533/12534 are the current
+   specification's, not 1.3.275's, and the layer said nothing (make_headers_md.py run).
+
+3. E Lesson 41 cited for Lesson 42's work: fixed: Step 6 "(..., the flags of Lesson 42's bindless table)"; Where next
+   "Lesson 41 hands out a bindless table's slots, and Lesson 42 builds the table: one set with thousands of slots,
+   written a slot at a time, ...".
+
+4. G MakeDescriptorCopy's fields untested: fixed. "A copy carries what one set says into another" (Step 16's test)
+   first makes MakeDescriptorCopy(A, B, DescriptorCopy{1, 2, 3, 4, 5}) with two made-up set handles and checks sType,
+   both sets and all five numbers in their own fields. (Put first in Step 15's copy-rules test, it made that test wait
+   for Step 16 and the simulation showed Step 15 at 10 of 12, not the page's 11; moved, the counts are the page's
+   again.) Step 16 Why rewritten to say so. Mutations "src and dst elements swapped" and "dstBinding from srcBinding":
+   caught.
+
+5. G overlap on two bindings of one set untested: fixed. The same test copies binding 0, element 0 onto binding 1,
+   element 0 of one set (two bindings of 2) and expects no message. New Why "and only on one binding". Mutation
+   "overlap ignores binding numbers": caught.
+
+6. G no figure for Steps 14 and 15: fixed. New figures "push_steps" (Step 14: the pointer looked up, null ->
+   FeatureUnsupported; MakeWrites(VK_NULL_HANDLE); no writes -> InvalidArgument, nothing recorded; the push) and
+   "validate_copy" (Step 15: missing or count-0 bindings or a copy of 0 -> 00345/12533, 00347/12534, "no descriptors",
+   return; ranges, types, immutable samplers; the overlap within one set on one binding -> 00349). Rendered, looked at.
+
+7. S the set index never anything but 0: fixed for BindDescriptorSet; for PushDescriptors said in the Why, with the
+   reason. A first version tested both at index 1 of a pipeline layout with an empty set layout at 0: the mutations
+   were caught, but by a crash of lavapipe (5 of 12 and 8 of 12: the crash ended the shared test process, so the tests
+   after it never ran), which is what the brief says must not happen. Now:
+   - "One set bound at two dynamic offsets ..." uses fill1.comp (fill.comp with set = 1; compiled with glslangValidator
+     -V --target-env vulkan1.3, 211 words, one word different from k_fill_comp, embedded in Test32PushDescriptors.cpp)
+     and a pipeline layout of the same set layout twice; a decoy set with its own buffer is bound at 0 and 1 first, then
+     BindDescriptorSet(..., 1, set, offset). Bound at the wrong index the decoy stays at 1 and is filled: valid Vulkan,
+     a plain failure. Mutation "set index always 0": caught, 11 of 12 (the one test failed, nothing crashed).
+   - The push test pushes to set 0, as before: any other number for a push breaks 00365 (only one push set layout per
+     pipeline layout), which is undefined behaviour and, by the page's own Step 5, crashed lavapipe. The Step 14 Why
+     "`set` passed on" says the number is untested and why. Mutation "set number always 0": missed (12 of 12), as stated.
+   Step 12 has a new Why "`setIndex` as `firstSet`" describing the decoy, and its @seen line says index 1.
+
+8. S "1 dynamic offsets for 2 dynamic descriptors": fixed in the engine: "dynamic offsets: 1 given, 2 needed, one per
+   dynamic descriptor (VUID-...-00359)", in answer/src/DescriptorCommands.cpp and refimpl.cpp (identical); the test
+   checks "1 given, 2 needed"; Step 11 What you write, its Why, and the "validate_offsets" figure follow.
+
+9. S Step 5's back-references to Step 4's output: fixed by the new first two blocks (above): Step 4 shows the limits
+   (1-4); Step 5 shows the loader, the limit and the command found with the push (5-13), and says "the second line of the
+   output below".
+
+10. S fixit 31a's Reference.cpp line numbers: fixed by re-running verify_fixits.sh 31a after the reference engine
+    changed (see the end).
+
+11. S the "route" figure's short arrows: fixed: box widths 180, 90, 118, 84, 84, 64 with 24 between them, arrows 21
+    long. Rendered and looked at.
+
+What I ran
+- renders/mutations.py (new, from Lesson 30's, the review's seven mutations): unchanged 12 of 12; six caught, one
+  missed and said so on the page (renders/mutations.out).
+- simulate.py, verify_fixits.sh 32a and 31a, build.sh 32: see the end of this file.
+
+End checks (after the last change)
+- simulate.py every + run 32: steps 10 to 16: 3, 5, 6, 8, 10, 11, 12 of 12 (the page's); upto exit 0. sim/step-0.txt
+  3-8 and 33-48 unchanged.
+- verify_fixits.sh 32a and 31a: ok, both (broken.txt/fixed.txt rewritten with the current reference engine).
+- build.sh 32: no bare names, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults; term
+  links read, all in their sense.
+- The answer's ValidateDynamicOffsets is identical to refimpl.cpp's (checked by text).

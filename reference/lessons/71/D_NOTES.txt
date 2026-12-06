@@ -1,0 +1,100 @@
+D_NOTES, Lesson 71 "Finding a race on purpose" (job D, 11 November 2026)
+
+Steps converted: 7 (the app, from Lesson 64's) and 8 (the detector), each @job, @idea, (@figure), @rules, @checks,
+@hint, @pseudo, @mine, @seen. Numbers, titles and kinds unchanged; Run it stays Step 9. Other lessons cite only Part 1
+(fixit 71a and its fixit.spec: Step 4), unchanged.
+
+No shader was given: apps/lesson71/ holds README.md and expected.spec. answer/ unchanged; without markers it equals
+/tmp/bundle/reference_apps/lesson71 (untouched). Backups: /tmp/work-0/d707175/71/ (*.preD, sim.preD, answer.preD,
+renders.preD, reference_app.preD).
+
+appsim re-run (FRG_NO_RECORD=1, nice -n 10; 1 '"frg/' in the old chunks.json):
+  step  0: stopped at stage 2
+  step  7: stopped at stage 3
+  step  8: all five stages, 2 of 2 image checks
+step-7 and step-8 equal the old ones, masked; @seen notes hold. 0 '"frg/' in chunks.json and on the built page.
+
+Facts moved: every old @why row is a rule's reason (8 groups; the clear kept; the reset and its barrier; lane + trial;
+atomicAdd; the detector's barrier; the barrier after the loop). The old @write items are the @pseudo. Step 7's job says
+once how includes work.
+
+Background steps (item B): Step 1's "`lane + trial`" is now in words; the figure trial (Steps 1 and 8) had lines of the
+answer in its boxes ("cell[lane] = lane + trial", "other = (lane + 1) % 64", "violations = 0"): now in words, looked at
+(/tmp/work-0/d707175/trial.png, and at 390 px shots/f71-1.png, scrolls in its own box). Step 2 "as given" -> "as it
+should be".
+
+Added, with evidence (renders/variants.py, four variants appended, ONLY= runs; variants.out's first 127 lines unchanged):
+- the reset's barrier inside if (lane == 0u): passes 2 of 2 (lines 128-137). Named on the page as undefined behaviour
+  that this GPU runs right (Step 5 row and paragraph, Step 8 rule and hint, README), with Lesson 57, Step 3's quote
+  of the SPIR-V rule. Rule (1) of this job: a barrier in divergent control flow.
+- a subject that publishes a wrong value (lane + trial + 1): stage 5, 0 of 2, rgb(255, 0, 255) (lines 138-168). This is
+  the second run the page now gives for a GPU where the race does not show: every read is wrong by construction, with
+  all barriers in place, so on any GPU stage 5 must fail. Step 5 row 10, Run it, README.
+- one group for the whole picture (DispatchFor of (8, 1, 1)): stage 5, 1 of 2, (7, 0) black (lines 169-185). Step 7 rule.
+- no barrier after the loop: passes 2 of 2 (lines 186-194): the measurement behind the old reason "the loop's last
+  barrier already makes that so". Step 8 rule.
+- The specification's "Applications must ensure that no data races occur" (appendices/memorymodel.adoc, "Data Race",
+  line 996), for Run it's paragraph on why the race may not show on the learner's GPU.
+
+Rule (1) of this job: the correct app passes on any GPU (every barrier in uniform control flow, an atomic count, the
+reset before a barrier, so the verdict is defined). What does depend on the GPU is the second run, the race itself: on
+a GPU that runs the group otherwise the subject's race may never show. The page now says so plainly in Run it and in
+the README, and gives the run that needs no race. Not measured on any other GPU; the second run was not made on
+Windows.
+
+Mistakes no check sees (D): (a) the reasons are given and measured where they can be: shared memory held 0 (the count
+not reset); the layer and this GPU accept a barrier in an if; the unstamped detector misses the race (Step 3, 98 of 100
+runs). (b) no pixel of the current picture can tell them apart from a working detector against a right subject.
+(c) the smallest change that would show them is to run the racy subject inside the app; but a check that needs the race
+to show would fail a correct app on a GPU where the race does not show, which this job's rule (1) forbids. So no spec
+change. (A proposal I made here, a check of the counting with a wrong-value subject, was wrong and is withdrawn: see the
+fix round below. Without a race, no subject can tell a detector that reads its own cell from a working one.)
+
+README (apps/lesson71/README.md): rewritten as the assignment (Given; What the checks depend on, in the page's words;
+Run it both ways, with the case of a GPU where the race does not show; What the checks cannot see, with the four
+measured passes).
+
+Spec: expected.spec unchanged.
+
+Dependent lessons: Lesson 75 copies this app ("Copy your apps/lesson71/main.cpp", its Step 7): the app is unchanged, so
+nothing reaches it. Lesson 72's page cites Lesson 71 Part 1 only.
+
+Checks: bash lessonkit/build.sh 71: built, 0 faults of every kind, 0 flagged names, signatures all found. Term links
+read: "barriers" in a quoted check title wrapped [[barriers]] (a shader's barrier(), not a pipeline barrier); the rest
+in their sense. grep: no @write, @why, frg forms, include list, "copy it". Shipped with ship_lessons.py 71
+(variants.py, variants.out; the script says in its first lines it needs the maintainer's files). Screenshots, every held
+part opened (6), 390 and 1280 px: overflow 0, no script errors: /tmp/work-0/d707175/shots/71-390.png, 71-1280.png.
+
+Could not verify here: Windows/MSVC; whether the subject's race shows on the learner's GPU (RDNA can run a group of 64
+as one wave of 64 or as two of 32; not measured).
+Independent review: scheduled by the maintainer; not done until REVIEW_D.txt is settled.
+
+FIX ROUND (11 November, answers REVIEW_D.txt)
+1 [G] The wrong-value run and the own-cell detector. Measured myself (variants.py, a new variant appended: the detector
+  reading its own cell against the subject that publishes one more): stage 5, 0 of 2, rgb(255, 0, 255) at both columns,
+  the same as a working detector (variants.out lines 197-227). So the reviewer is right: without a race, both detectors
+  read each cell between the same two barriers and compare it with the same value. Page: Step 5's row 9 says "a detector
+  that does not see the race" (was "never detects"); Step 5's paragraph: it "counts only a value that was wrong when it
+  was published, never a read too early", plus a new paragraph on why the wrong-value run cannot tell them apart, and a
+  new last row in the table; Step 9: "a detector that cannot see a race" (was "never counts"), and after "That shows the
+  counting works", that it cannot show the detector reads its neighbour, measured, and that on such a GPU the line must
+  be read against Step 8's rule. README: the same in "Run it both ways" and the last bullet. D_NOTES: the false proposal
+  withdrawn (above).
+2 [G] Run it's Windows sentence: "Linux 11 November, appsim; Windows 10 November, which predates the change of the app's
+  include lines to the module layout on 11 November and has not been repeated since".
+3 [G, for the maintainer] Mesa's shader cache and LP_NATIVE_VECTOR_WIDTH: my new 4-wide runs all set
+  MESA_SHADER_CACHE_DISABLE=true, and each prints the device line ("128 bits") and gl_SubgroupSize (below).
+4 [S] README "If it passes there" -> "If it passes on your GPU".
+5 [S] Taken: renders/race71.py and race.out (new, shipped; cache off): the reference app passes at subgroups of 8 and
+  of 4 (2 of 2 each); the subject's race, its count read out as two bytes and gl_SubgroupSize in red: subgroup size 8,
+  count 1400, 7 a trial; subgroup size 4, count 3000, 15 a trial. Run it now says the count follows the subgroups, and
+  that the reference app passed at both widths.
+Also (brief item S): expected.spec's hint "atomicAdd(violations, 1u)." printed the answer's line; now "Each wrong read
+  adds 1 to the shared count with an atomic add, not a plain increment." The one variants.out block that printed the old
+  hint (the plain increment) was re-run and spliced in place (lines 73-88, one line longer, so every later citation moved
+  by one and was updated). The other recorded runs show no changed hint. appsim not re-run: no @seen shows a hint (step
+  8 passes); the answer did not change.
+Term links: "module layout" in the Windows sentence wrapped [[layout]].
+Shipped with ship_lessons.py 71 (race.out, race71.py, variants.out, variants.py). Rebuilt with build.sh 71: 0 faults,
+0 flagged names, signatures all found. Probe, every held part opened (6), 390 and 1280 px: overflow 0, no errors
+(/tmp/work-0/d707175/shots/r2-71-390.png, r2-71-1280.png).

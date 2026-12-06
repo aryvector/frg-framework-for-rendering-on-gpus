@@ -1,0 +1,130 @@
+REVIEW1 of Lesson 23 "Lines, points and polygon mode" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements are rich and they hold up: every picture in make.out matches the geometry the page gives,
+the Bresenham rule (Step 13) agrees with a brute-force diamond-exit rule on far more lines than the test checks, the
+tie rule matches the specification's (-e, -e^2) shift, and every count and test title matches. Three sentences are
+false (what the (1, 1)-(5, 3) test expects; "by hand" for a pipeline the engine's Build made; a "rule" attributed to
+Lesson 06 that Lesson 06 does not state), one claim of a check has no output behind it, and three of four mutations
+put into the reference engine pass all 23 tests (one of them a gap the page admits).
+
+What I ran
+- Read lesson.md, the built page lessons/23-lines-points-and-polygon-mode.html (text extracted: no leftover markup;
+  every code block's lines are in answer/src), answer/src (Device.cpp step 10, GraphicsPipelineBuilder.cpp step 11,
+  LinesAndPoints.cpp), LinesAndPoints.hpp, Test23Lines.cpp (all 23 tests), renders/make.out against measure23.cpp.
+- Recomputed every picture in make.out from the positions: the four points (sizes 1, 3, 4, 5), the size-4 point at
+  (8.5, 8.5) with centres on its edges (top and left lit), gl_PointCoord (32, 96, 159, 223 = 0.125..0.875 x 255,
+  rounded), polygon mode LINE/POINT (corner (13, 2) missing), the two-triangle counts (diagonal 2, corners 2/1/3/none),
+  the rectangular line (16 centres strictly inside, columns 1 and 14 two each, 2 on the cut ends: 17 lit), the
+  Bresenham line (columns 0 to 14), width 3, the two stipples, and the two GPU tie choices ((5, 11)-(4, 1) at row 6:
+  x = 4.5; (3, 15)-(12, 5) at row 10: x = 7.5).
+- Compiled answer/src/LinesAndPoints.cpp with a checker (/tmp/work-0/rev23/chk/t.cpp): BresenhamLine equals a
+  brute-force diamond-exit rule (ends moved by (-e, -e^2), e = 1e-6) on 13,108 of the 65,536 lines of a 16 by 16
+  grid (a fixed fifth of them); 11 * (13.0f / 22) prints 6.49999952; CheckBresenhamLine accepts a line with a middle
+  pixel missing, a line shifted one
+  column along, and a last pixel moved diagonally, as Step 14 @why says. With exact fractions in Python
+  (/tmp/work-0/rev23/frac.py) the 7 by 7 grid: 2,401 lines, 0 different (finding 4).
+- sim/summary.json diffed step by step: 1, 6, 8, 12, 16, 19, 23 match every @seen; step-0: 20 waiting, 3 failed, 10
+  functions; the cited ranges (step-0 3-8, 13-17, 29-32, 44-48, 91-112; step-9 6-20) show what the text says.
+- @tests table: 23 rows, identical to the test names in order. FRG_REQUIRE_GPU in 11 tests, 7 of which draw; 3 need
+  VK_EXT_line_rasterization: matches the outcome, Step 8 and "Done when".
+- VUIDs topology-08773, stippledLineEnable-02767, vkCmdSetLineWidth-lineWidth-00788, VkDeviceCreateInfo-pNext-00373,
+  VkDeviceCreateInfo-sType-unique, and in make.out polygonMode-01507 and pDynamicStates-00749: all in validusage.json,
+  wording matches. vk.xml: VkPhysicalDeviceFeatures has 55 members, inheritedQueries is index 54. vulkaninfo on
+  llvmpipe: pointSizeRange 0-256, lineWidthRange 1-255, strictLines true, polygonModePointSize true, inheritedQueries
+  false, VK_EXT_line_rasterization with bresenhamLines and stippledBresenhamLines.
+- Spec prose (not in the 1.3.275 registry; checked in a newer Vulkan-Docs source on this machine,
+  /tmp/work-0/l27/vkdocs/chapters/primsrast.adoc, Vulkan-Docs commit b94f8bd2 of 30 October 2026): diamond-exit
+  rule and its (epsilon, epsilon^2) shift (3102-3132); the four limits for other algorithms (3142-3160); "rounding
+  the line width to the nearest integer, clamping it to the implementation-dependent lineWidthRange (with both values
+  rounded to the nearest integer), then clamping it to be no less than 1" (3161-3164); non-strict lines may be drawn by
+  Bresenham's rules (3041-3044); polygon modes act
+  after clipping and culling (3642-3644); polygonModePointSize (3646-3662); limits.adoc on pointSizeGranularity.
+- Cross-references: Lessons 06 (Step 15), 08 (table promises gl_PointSize and gl_PointCoord to Lesson 23), 10
+  (Merge, Step 30; "an unused feature can cost performance", line 916), 21 (Steps 4, 17, 21), 22, 24 (adds three rows
+  to kFeatures10), 25 (edge rule). All true except finding 3.
+- Rendered the page (playwright/chromium), screenshotted the 10 figures, overlap check (none), and checked each one
+  against the code (point squares, gl_PointCoord, rectangle, diamonds, stipple, polygon-mode order, the Create and
+  Build flows, the three tie lines: their pixels are exactly the test's vectors).
+- 4 mutations of refimpl.cpp with ./TestEngine.sh 23 (/tmp/work-0/rev23/m23.py, output mut23.out): finding 5.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course for 22a and 23a: finding 12.
+
+Findings
+
+1. E  lesson.md line 367 (Step 13, @why "the tie rule by the slope's sign"): "the test draws (1, 1) to (5, 3) both ways
+   and expects the same pixels." It does not: Test23Lines.cpp ("A line passing exactly between two pixels ...")
+   expects {1,1},{2,2},{3,2},{4,3} one way and {5,3},{4,3},{3,2},{2,2} the other. Each leaves out its own end pixel,
+   so the sets differ; what is the same is the choice at the two tie columns, (2, 2) and (4, 3). Fix: "... both ways
+   and expects the same pixel at each of its two ties, (2, 2) and (4, 3)".
+
+2. E  lesson.md lines 185-186 (Step 7): "Three pipelines that need them, created on a device without them, by hand, so
+   that nothing of the engine checks first". The third, the point list, was made with the engine's Build:
+   measure23.cpp, `auto points = White(VK_PRIMITIVE_TOPOLOGY_POINT_LIST).Build(c->gpu.device)`; make.out line 178 does
+   not say "created without Build" as lines 172 and 175 do. (Build checks nothing about point size, Step 11, so the
+   result is the same, but the sentence is not.) Fix: "Two pipelines that need them, created by hand on a device
+   without them so that nothing of the engine checks first, and a point list built as usual on the same device:".
+
+3. E  lesson.md line 239 (Step 9, @why "by name, as the other features"): "Lesson 06's rule: a caller asks for "wide
+   lines", not for a field of a Vulkan structure". Lesson 06 has named setters (Step 15, item 5) and SetFeatures, but
+   states no such rule anywhere (searched lesson 06 for the idea). Rule 4 of the course: a claim about another lesson
+   must be true of it. Fix: "as Lesson 06's feature setters do: a caller asks for ...".
+
+4. G  lesson.md line 363 (Step 13, @why "rounding to the nearest is the diamond rule"): "the course found them equal for
+   all 2,401 lines of a 7 by 7 grid with exact fractions too, before writing this." No file in renders/ or sim/ shows
+   that run (rule 3: every result shown comes from a real run). I reproduced it (frac.py: 2,401 lines, 0 different at
+   e = 1/10^4 and 1/10^7), so it is true; but the bundle should hold the program and its output, or the sentence go.
+
+5. G  Device.cpp (Step 10) and the tests: mutations (mut23.out):
+   unchanged: 23 of 23. "|| merged10" dropped from the chain condition: MISSED, 23 of 23. Create's check that the GPU
+   has fillModeNonSolid removed: MISSED, 23 of 23 (expected: the page says so, lines 453-456). PointCovers answering
+   OnEdge only when dx is on the edge: MISSED, 23 of 23. MissingDeviceFeatures ignoring polygon mode POINT (a control):
+   CAUGHT.
+   a. The chain condition without "|| merged10" (Step 10 item 7): a VkPhysicalDeviceFeatures2 of yours whose only
+      requests are its own (no SetFillModeNonSolid etc.) is merged into on10 and then never chained: the features
+      never reach the device, and Report10 still says they are on. The merge test always adds SetFillModeNonSolid(true),
+      so AnyWanted10 is true anyway. Fix: a GPU test with AddExtensionStruct(&yours) (yours: fillModeNonSolid) and no
+      setter, then polygon mode LINE under ValidationWatch, expecting no validation error.
+   b. PointCovers deciding OnEdge by x only: the two OnEdge checks of the test are (6.5, 8.5), on the left edge, and
+      (10.5, 10.5), a corner, where dx is on the edge both times. Fix:
+      CHECK(PointCovers(8.5f, 6.5f, 8.5f, 8.5f, 4.0f) == PointCoverage::OnEdge).
+   (Lacking10 untested on this GPU is said honestly on the page, lines 453-456.)
+
+6. S  lesson.md lines 43-44 (Step 1): "sizes between its steps of pointSizeGranularity may be rounded to the nearest
+   one". The specification says only "Not all point sizes in the range defined by pointSizeRange are supported. This
+   limit specifies the granularity (or increment) between successive supported point sizes" (limits.adoc 830-835): it
+   does not say what happens to a size in between. Fix: "and only sizes in steps of pointSizeGranularity are promised".
+
+7. S  lesson.md lines 20-21 (outcome): "Vulkan 1.0's three features for these, enabled on the device and checked by
+   `Build`". Build checks two of them; Step 11 @why ("`largePoints` not checked") explains why. Fix: "enabled on the
+   device, two of them checked by `Build`".
+
+8. S  lesson.md lines 178-179 (Step 6): "the points take their size from gl_PointSize on GPUs whose
+   polygonModePointSize property is true (the course's GPU's is) and are 1 pixel on others." polygonModePointSize is a
+   VK_KHR_maintenance5 (Vulkan 1.4) property; on a GPU without it the specification says the size "is
+   implementation-dependent, and the point size may either be PointSize or 1.0" (primsrast.adoc 3647-3650). Fix: "...
+   are 1 pixel where it is false; a GPU without maintenance5 may do either".
+
+9. S  lesson.md lines 294-295 (Step 10 @seen): "four of Step 9's six failures pass (the two that draw, with no
+   validation error), and so does the new refusal; the sixth, ..." The new refusal is itself one of the six (it failed
+   from step 0), and the parenthesis names two of the four. Counted by summary.json the five that pass are: the two
+   draws, your merged VkPhysicalDeviceFeatures2, the missing feature by name, and the pNext refusal. Fix: "Six: five of
+   Step 9's six failures pass (the two that draw, with no validation error; your VkPhysicalDeviceFeatures2 merged; the
+   missing feature named; the refusal of a chained structure); the sixth, ...".
+
+10. S  diagrams.py rectangle() line 103 uses `t >= 0`, so the figure colours pixel (0, 1), whose centre lies exactly on
+    the rectangle's cut end, as inside, while its title says "between its ends" and Step 3 says that centre is on the
+    edge and its fate is the GPU's choice. Fix: draw (0, 1) in the amber "on the edge" colour of the pointsquare
+    figure, with a word in the caption.
+
+11. S  lesson.md lines 127-128 (Step 4): "and joined lines sharing no pixel" — the specification limits it to two
+    segments that are both x-major (both left-to-right or both right-to-left) or both y-major (primsrast.adoc
+    3154-3159). Fix: "and two lines joined end to end, going the same way, sharing no pixel".
+
+12. Fixits. Warm-up 22a: as in Lesson 22's REVIEW1 (finding 7): page, broken.txt and fixed.txt agree and the answer is
+    right; the warm-up blurb (lines 9-11) matches.
+    Own fixit 23a: broken.txt shows what @output says (both GPU lines called wrong, each for one tie pixel; the broken
+    line wrong too); the fixed CheckLine = CheckBresenhamLine passes the two and names (5, 6) of the broken one, which
+    is 2 rows from the rule's (5, 4) and more than one unit from every rule pixel. Hint 1's "Lesson 23, Step 4" is where
+    the limits are. S: the page says "The suite has started failing on a new GPU" and then feeds it two lines "the
+    course's GPU drew": a learner can wonder which GPU is which. Fix: "... on a new GPU: main.cpp gives the check two
+    lines such a GPU draws (the course's GPU drew them, Lesson 23, Step 4) ...". verify_fixits.sh, 22a and 23a: ok for
+    both (broken: not passing; fixed: PASS); broken.txt and fixed.txt regenerated byte for byte the same.

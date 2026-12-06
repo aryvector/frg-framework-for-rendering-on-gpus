@@ -1,0 +1,80 @@
+REVIEW1 of Lesson 31 "Descriptor writing and update" (independent reviewer, 7 November 2026)
+SUMMARY: The measurements reproduce (make.sh re-run: make.out identical), every @terminal range says what the text says, What you write matches answer/src, the 18 test titles, the 2 GPU tests, the 11 functions and the per-step counts (11/14/16/18) are right, every "the test ..." in a Why is what Test31Writes.cpp does, sample.comp's GLSL compiles to exactly the embedded k_sample_comp words, the narrowing claim (clang error, g++ warning) holds, and fixit 31a verifies. But two of the "does not declare" cases the check reports with a VUID crash the course's validation layer instead of being reported by it, and 10009 is not in the installed registry; Lesson 41 is cited for things only Lesson 42 does (four places and fixit 31a); Going deeper names a command that does not exist in the installed vk.xml; one quotation is the 1.4 wording; the "Vulkan would carry the rest" message is printed where Vulkan reports 00321; and three sentences of What you write / Why are untested (five mutations of the reference pass 18 of 18).
+
+What I ran
+- Read lesson.md, the built page (text extracted, 671 lines), DescriptorSetLayout.hpp (PlannedWrite, ValidateDescriptorWrites, DescriptorWriter), Test31Writes.cpp (all 409 lines), answer/src/DescriptorSetLayout.cpp, refimpl.cpp (347-420, 4770-4818, 6515), renders/{measure31.cpp, make.sh}, make.out, sim/step-0 and step-10..13, final.txt, diagrams.py.
+- bash renders/make.sh /home/you/gpud-course (once, output to scratch): identical to renders/make.out.
+- @terminal ranges checked: make.out 24-25, 4-9, 10-15, 1-3, 16-17, 26-27, 28-29, 18-23; sim/step-0.txt 3-8, 45-60. Per-step "N of 18" against sim/step-10..13: 11, 14, 16, 18. 11 functions in step-0's list. FRG_TEST 18 = @tests 18, same order; FRG_REQUIRE_GPU 2, both with a ValidationWatch.
+- glslangValidator -V --target-env vulkan1.3 on the sample.comp GLSL quoted in RawCompute.hpp (= the page's code block): 209 words, equal to k_sample_comp.
+- g++ 13.3 and clang 18.1 on a PendingWrite{..., size_t, ...} brace init: g++ warning [-Wnarrowing], exit 0; clang error, exit 1 (Step 11 Why: right).
+- validusage.json 1.3.275: 00315, 00316, 00317, 00319, 00321, 00327, 00328, 02752, 03047, 00070, 08114, descriptorCount-arraylength; 10009 NOT FOUND. Every quotation searched in Vulkan-Docs 1.3.275 (/tmp/work-0/rev26/vdgit) and 1.4.367 (/tmp/work-0/l27/vkdocs). vk.xml 1.3.275: every vk*/Vk*/VK_ name of lesson.md (one missing, finding 3).
+- Extra measurements (measure31.cpp's helpers, against the reference engine, scratch /tmp/work-0/rev31/mut/extra31d.cpp):
+    write to binding 0 of a set layout with no bindings                       SIGSEGV (with the layer, and with VK_LOADER_LAYERS_DISABLE='~all~': in lavapipe itself)
+    write to binding 1 of a set layout of bindings 0 and 2 (the gap, 00316)    SIGSEGV in libVkLayer_khronos_validation.so (gdb); without the layer: accepted, nothing said
+    write to binding 1 declared with count 0 (00316)                           SIGSEGV in the layer; without the layer: accepted, nothing said
+    3 descriptors at binding 0 of two 1-element storage bindings               layer: VUID-VkWriteDescriptorSet-dstArrayElement-00321; ValidateDescriptorWrites: "... (Vulkan would carry the rest into the next binding, if it matches)", no VUID
+    SAMPLER write to a SAMPLER binding with an immutable sampler               layer: VUID-VkWriteDescriptorSet-descriptorType-02752 (Step 6's rule confirmed)
+- Mutations of refimpl.cpp, one at a time, -O0, against Test31Writes (scratch /tmp/work-0/rev31/mut, m31.json, mut.out); unchanged: 18 of 18:
+    MakeWrites: pImageInfo = imageInfos_.data() (no + first)          MISSED 18
+    MakeWrites: pBufferInfo = bufferInfos_.data() (no + first)        MISSED 18
+    MakeWrites: pTexelBufferView = texelViews_.data() (no + first)    MISSED 18
+    Planned: PlannedWrite{binding, type, arrayElement, count}         MISSED 18
+    Planned: arrayElement dropped (0)                                 MISSED 18
+    "written twice": no break (one message per earlier write)          MISSED 18
+    WriteImages: count always 1                                       caught 17
+    Update: only the first write                                      caught (crash) 17
+- Cross-references looked up: Lesson 28 Steps 1, 2, 5; Lesson 30 Steps 4, 8, 14, 18, 19 and its 16,384 test; Lessons 32, 41 (whole outline), 42 (Steps 2, 6, 9, 11), 125/126 (reference apps call WriteAccelerationStructure).
+- Rendered the eight figures (playwright, 2x) and read each.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 31a: ok. It rewrote fixits/31a/broken.txt and fixed.txt (new times and Reference.cpp line numbers only); I restored the bundle's copies byte for byte. 30a: verified by Lesson 30's review.
+
+Findings
+
+1. E  lesson.md:85-88 (Step 3: "A binding number below the highest that the set layout skips, or one declared with a count of 0, breaks 00316 ... A set layout of no bindings at all has a rule of its own, 10009"), lesson.md:259 (Step 10 Why: "it carries the number the validation layer would print"), Test31Writes.cpp:57-58 (the hint of "Writing a binding the set layout does not declare is reported": "Vulkan reports it only through the validation layer, at vkUpdateDescriptorSets (Lesson 31, Step 3)").
+   Evidence: (a) VUID-VkWriteDescriptorSet-dstBinding-10009 is not in the installed validusage.json (1.3.275) nor in 1.3.275's descriptorsets.adoc; it is in 1.4.367 (descriptorsets.adoc:3316). The course's layer cannot print it. (b) Measured on the course's machine (What I ran): a write to a skipped binding and a write to a count-0 binding make the 1.3.275 validation layer crash with SIGSEGV inside vkUpdateDescriptorSets; without the layer lavapipe accepts both silently; a write into a set of an empty set layout crashes lavapipe even with no layer. So for two of the three sub-cases of that test the claim "Vulkan reports it ... through the validation layer" is false here, and for the third no VUID 10009 exists in this course's Vulkan. The page presents 00316 and 10009 as if they behaved like the measured 00315.
+   Fix: in Step 3, after the 00316/10009 sentence: "Neither was measured as reported: on the course's machine the validation layer (1.3.275) crashes in vkUpdateDescriptorSets on a write to a skipped binding or a binding of count 0, and lavapipe itself crashes on a write into a set with no bindings. 10009 is a newer rule (Vulkan 1.4.3xx); the installed specification does not have it." Then the check's value is the stronger: say in Step 8 that for these three it is the only report. Change the test's hint to "... reported by the validation layer at vkUpdateDescriptorSets when it is the 00315 case; the other two crash the layer installed here (Lesson 31, Step 3)." Step 10 Why "the VUIDs of Step 3": "the number the specification gives it (10009 is in Vulkan 1.4's specification, not the 1.3.275 installed here)".
+
+2. E  Lesson 41 is cited for things only Lesson 42 does: lesson.md:168 ("Lessons 41 and 42 make bindings that relax this, with the binding flags"), lesson.md:267 ("a bindless table is written a slot at a time, many writes to one binding (Lessons 41 and 42)"), lesson.md:272 ("the real count is given when the set is allocated (Lessons 41 and 42)"), lesson.md:412-413 ("Lessons 41 and 42 write a bindless table a slot at a time ... with the update-after-bind flags"), diagrams.py:77 (the "when" figure: "(Lessons 41, 42)"), fixits/31a/page.md:40 ("update-after-bind (Lessons 41 and 42)").
+   Evidence: 41/lesson.md is BindlessIndexAllocator, 7 functions, all 8 tests without a GPU; grep for UPDATE_AFTER_BIND, UNUSED_WHILE_PENDING, VARIABLE, vkUpdateDescriptorSets, DescriptorWriter in 41/lesson.md finds nothing; its Step 3 measures with "a stand-in for Lesson 42's [table]: a host-visible buffer of numbers". The flags are Lesson 42 Step 2 (table, lines 55-57), the variable count Lesson 42 Step 9, the slot-at-a-time write Lesson 42 Step 11.
+   Fix: "Lesson 42" in lines 168, 272 and the figure and fixit; lines 267 and 412: "Lesson 41 hands out the slots, and Lesson 42 writes them a slot at a time".
+
+3. E  lesson.md:397-398 (Going deeper): "Push descriptors (Lesson 32) can be written with a template too, with `vkCmdPushDescriptorSetWithTemplate`." That name is not in the installed vk.xml (1.3.275 has vkCmdPushDescriptorSetWithTemplateKHR and ...WithTemplate2KHR only) nor in tools/api_names_allow.txt; the core name is Vulkan 1.4's. Lesson 32's own Going deeper (32/lesson.md:448) uses vkCmdPushDescriptorSetWithTemplateKHR.
+   Fix: `vkCmdPushDescriptorSetWithTemplateKHR` (from VK_KHR_push_descriptor, Lesson 32).
+
+4. E  lesson.md:142-143 (Step 6): quoted "updates to a VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER descriptor with immutable samplers do not modify the samplers". 1.3.275 (descriptorsets.adoc:959-962) says "does not modify"; "do not" is 1.4.367's (descriptorsets.adoc:484). The quotation is not the installed specification's words.
+   Fix: "does not modify", or say it is quoted from the current specification.
+
+5. E  lesson.md:230-232 (Step 10 What you write 2.4), 106-107 (Step 4), 265 (Why "one write, one binding"); answer/src:80; refimpl.cpp ValidateDescriptorWrites. The message says "(Vulkan would carry the rest into the next binding, if it matches)" whenever any binding with descriptors comes after, however small. Measured: a write of 3 descriptors at binding 0 of a set layout of two 1-element storage bindings is VUID-...-00321 for the layer (00321: "less than or equal to the number of array elements in ... dstBinding, and all applicable consecutive bindings"), and the check prints the "Vulkan would carry" text with no VUID: it tells the reader a write Vulkan rejects is valid.
+   Fix: in the check, sum the counts of the bindings after it (skipping count 0) and give 00321 when first + count exceeds this binding's count plus those; otherwise the carry text. What you write 2.4: "...(VUID-...-00321) if the bindings with descriptors after this one cannot hold the rest". Add to the test: two bindings of 4, a write of 10 at binding 0, expect 00321.
+
+6. G  lesson.md:294 (Step 11 What you write: "pImageInfo = imageInfos_.data() + first, or pBufferInfo, or pTexelBufferView, the same way"), lesson.md:301 (Why "`first`, not a pointer"). No test has two writes of one kind and reads the second's pointer: dropping "+ first" for images, buffers or texel views passes 18 of 18 (three mutations above). That is the bug the Why explains, and it would make every write after the first point at the first's info.
+   Fix: in "Each write lands with its binding, array element, count and data", write two images and two buffers and CHECK(writes[1].pImageInfo->imageView == FakeView(8)) and the second buffer's offset; one texel buffer write more in "Texel buffers and acceleration structures are written too".
+
+7. G  lesson.md:318 and 324 (Step 12 What you write and Why "the fields in PlannedWrite's order ... Built in the wrong order, both are uint32_t and it compiles"). The one test that calls Planned (array of 3 at element 100 of a PARTIALLY_BOUND binding of 4,096) passes with count and element swapped, and with the element dropped (mutations above): end 103 or 3 is inside 4,096 and gaps are allowed.
+   Fix: in "A whole array of images is one write, from its first element": const auto planned = w.Planned(); REQUIRE(planned.size() == 1u); CHECK(planned[0].arrayElement == 100u); CHECK(planned[0].count == 3u); CHECK(planned[0].binding == 2u).
+
+8. G  lesson.md:234 (What you write 2.5: "written twice ...", once): a check that reports it once per earlier overlapping write passes (mutation above): the tests use Says, never a count.
+   Fix: in the "written twice" test, three writes to element 0 and CHECK(std::count_if(...) == 2) (one message per later write) or state the intended number and test it.
+
+9. G  lesson.md:278-313 (Step 11, {think}): no figure in the step, while the page's legend says "think it through steps ... get a picture of the logic". The one picture near it is Step 8's "writer" overview, which does not show the index-then-pointer order or structureWrites_ sized before the loop.
+   Fix: a small figure for Step 11: writes_ entries with kind and first, the four storage vectors, and MakeWrites turning (vector.data() + first) into each write's pointer, with structureWrites_ assigned first.
+
+10. S  lesson.md:323 (Step 12 Why "Planned, for the check"): "The test of an array of 3 images at element 100 of a binding of 4,096 checks it with no message." The learner who has just written Step 10 expects "4093 of its 4096 elements never written"; the test's binding is PARTIALLY_BOUND (Test31Writes.cpp:309-311), which the sentence does not say.
+    Fix: "... of a PARTIALLY_BOUND binding of 4,096 (a bindless table) ...".
+
+11. S  lesson.md:223-224, 262 (Why "both types, as words"): DescriptorTypeName (Lesson 30, Step 18) has words for eight types; a mismatch involving a texel buffer, input attachment, inline uniform block or acceleration structure prints "descriptor type 4" etc. (answer/src:27). Not wrong, but "as words" is then a number.
+    Fix: say so ("eight types as words, others by number"), or extend DescriptorTypeName in Lesson 30.
+
+12. S  lesson.md:168-169 and the "when" figure: "UPDATE_AFTER_BIND relaxes the first rule, and UPDATE_UNUSED_WHILE_PENDING the second". The specification's invalidation sentence (descriptorsets.adoc 1.3.275:3244-3253) and 03047 exempt bindings with either flag, and Lesson 42 (line 88) says UPDATE_UNUSED_WHILE_PENDING "still allows updates after the bind" (for unused descriptors). The one-to-one mapping is a simplification a learner may take literally.
+    Fix: "UPDATE_AFTER_BIND allows a write between the bind and the submit; UPDATE_UNUSED_WHILE_PENDING allows writes after the bind and while pending, of descriptors the commands do not use (Lesson 42)."
+
+13. S  lesson.md:93 (Step 4): 'The specification, under "Consecutive Binding Updates"'. In 1.3.275 that is not a heading (an anchor, descriptorsets.adoc:3474, linked as "consecutive binding updates"); it became a section heading in 1.4.367 (descriptorsets.adoc:3271). A learner searching the installed specification's contents will not find the heading.
+    Fix: 'The specification, on consecutive binding updates:'.
+
+14. S  diagrams.py "validate" (Step 10): the boxes run straight down from the per-write checks into the green "every binding with descriptors ..." box, with no loop back and no "after the last write" label, so the final walk reads as if it ran once per write.
+    Fix: a return arrow "next write" from the overlap box to the top, and "after the last write" on the arrow into the green box.
+
+15. S  diagrams.py "when" (Step 7): the four boxes nearly touch and the arrowheads sit on the next box's border (rendered at 2x: /tmp/work-0/rev31/figs/fig03.png); the "write" figure's connector runs 2-3 px above the caption text (fig01crop.png).
+    Fix: narrower boxes or a wider gap for the arrows; move the "write" caption down a line.
+
+16. S  frg/include/frg/DescriptorSetLayout.hpp:4 "@details Design discussion: lessons/30-descriptors.html": ValidateDescriptorWrites, PlannedWrite and DescriptorWriter are designed in Lesson 31 (31-descriptor-writes.html), which the header does not name.
+    Fix: name both pages.

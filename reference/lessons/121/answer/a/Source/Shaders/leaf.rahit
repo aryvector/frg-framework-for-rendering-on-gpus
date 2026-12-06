@@ -1,0 +1,30 @@
+//@@ step 11
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+layout(set = 0, binding = 2) uniform sampler2D leaf;
+layout(set = 0, binding = 3, std430) readonly buffer Vertices { float vertices[]; };
+layout(set = 0, binding = 4, std430) readonly buffer Indices { uint indices[]; };
+
+hitAttributeEXT vec2 bary;   // the weights of the triangle's corners 1 and 2
+
+const float kTanHalf       = 0.40;    // the camera's
+const float kTexelsPerUnit = 256.0;   // 128 texels across a card 0.5 wide
+
+// The texture coordinate of one corner of the triangle hit: its index, then its vertex, 8 floats a vertex.
+vec2 CornerUv(uint corner)
+{
+    const uint at = indices[3u * uint(gl_PrimitiveID) + corner] * 8u;
+    return vec2(vertices[at + 6u], vertices[at + 7u]);
+}
+
+void main()
+{
+    const vec2 uv = CornerUv(0u) * (1.0 - bary.x - bary.y) + CornerUv(1u) * bary.x + CornerUv(2u) * bary.y;
+    // The level by hand: texels a pixel, at the candidate's distance.
+    const float pixel = 2.0 * kTanHalf / float(gl_LaunchSizeEXT.y);
+    const float level = log2(gl_HitTEXT * pixel * kTexelsPerUnit);
+    if (textureLod(leaf, uv, level).a < 0.5)
+        ignoreIntersectionEXT;
+}
+//@@ end

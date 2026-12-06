@@ -1,0 +1,107 @@
+D_NOTES, Lesson 148 "Temporal and spatial reuse" (job D, 11 November 2026)
+
+Steps. Old Part 3: Step 7 "The shader" (quick, copy reuse.comp), Step 8 "The app" (think), Step 9 Run it. New, app
+first: Step 7 "The app" (think, main.cpp, 7 rules in three groups), Step 8 "Candidates and one shadow ray, no reuse yet"
+(think, shader.comp: the contract, Lesson 146's parts, Lesson 145's offer and finalise in GLSL, both passes without
+reuse; 9 rules in three groups), Step 9 "The neighbours" (think, Combine and spatial reuse, 4 rules), Step 10 "Last
+frame" (quick, temporal reuse, 1 rule), Step 11 Run it. Part 1 and 2 keep their numbers. References to this lesson's
+steps (grep of lessons/*/lesson.md and fixits/*/page.md): fixit 148a cites "Lesson 148, Step 1" (background,
+unchanged); no other. This page's warm-up shows fixit 147a, whose hint now names Lesson 147, Step 8 (147's notes).
+
+Shader moved. apps/lesson148/reuse.comp deleted from the course (now README.md and expected.spec). Backup:
+/tmp/work-0/d146147148/148/given/reuse.comp. Not a reference to compare with. answer/shader.comp is the given file
+byte for byte after step 10 (diff), split by markers only: Combine and the spatial block in step 9, the temporal block
+in step 10; no stand-in (at step 8 every band is "no reuse"). reference_apps/lesson148 = the answer after its last step
+(shader byte-identical; main.cpp's header comment "a copy of the given reuse.comp" -> "the learner's"). Backups as
+.preD in /tmp/work-0/d146147148/148/.
+
+THE RANDOM STREAM. measure148.cpp has a "streams" mode (renders/streams.sh -> streams.out): 100 frame offsets of the
+reference's PCG seed, 100 streams of another generator, and the reference's own picture rounded down and up. First run
+against the old spec (kept: /tmp/work-0/d146147148/148/streams.firstrun.out): every mean was 0.25-0.267 and band D's
+mean moved with sd 0.0025 (0.2526 to 0.2672): 3.3 sd, and one correct stream (another generator) FAILED it at 0.2672;
+A and B means 3.8-4.1 sd; D spread 0.105-0.135: 5.1 sd. expected.spec changed (measured): all four means 0.24-0.28; D
+spread 0.105-0.14; header comment says why; D spread's hint was misleading ("As noisy as band C", which passes the
+range, and passed the old one too, 0.1317 < 0.135) -> "About 0.147, as noisy as band B: last frame's reservoirs are not
+being read" (one frame, 0.1466; one-part buffer, 0.1480; appsim step 9, 0.1480). Backup:
+/tmp/work-0/d146147148/148/expected.spec.preD. Re-run: every check's nearer bound more than 6.5 sd with rounding
+counted (minimum 6.6: B spread and D mean), 0 of 200 failed. Every mistake that failed before still fails: no shadow
+ray ~0.30 (above 0.28), the count or p_hat 0.76-0.86; the spreads' failures unchanged. Count unchanged, 8 checks.
+
+Measurements: measure148.cpp and make.sh read shader.comp from the reference app (first lines say so); make.out differs
+from the old only in "the reference app's shader.comp" and "as written" (x9); words.out identical; pictures
+byte-identical. variants.py takes the app from the reference app; re-run whole after the spec change (variants.out, 416
+lines; lines 1-327 the old 11 variants, results unchanged), 6 added: the seed without the pass 8/8; the seed without
+the frame 7/8 (C spread 0.1876); the temporal combine in frame 0 too 8/8 (reads a part nothing wrote: undefined, said
+so); neighbours from any band 8/8; the pixel itself not left out 8/8; the buffer one part, not three, 6/8 (C and D
+spreads 0.1872, 0.1480, no validation message: out-of-bounds shader access, said so). Shipped: ship_lessons.py 148.
+
+appsim (after reuse.comp was deleted, with the final spec): step 0 stage 2; 7 stage 3; 8 stage 5, 5 of 8 (the means and
+A's spread); 9 stage 5, 6 of 8 (C's spread 0.1872, D's 0.1480 fail); 10 all five, 8 of 8. @checks and @seen notes match
+step-K.txt. chunks.json and the page: 0 '"frg/'. lessons/images/148-step-8.png is step 8's picture; -9, -10 new.
+
+Mistakes that pass, said on the page (Step 5's paragraph, the rules) and in the README: one result part; neighbours
+from any band / on another surface / the pixel itself (every surface sees the same lights); last frame's results from
+the part being written; the seed without the pass; the cap; no barrier; the temporal combine in frame 0. Rule T: the
+two techniques each have a check that fails without them (spatial: B spread, appsim step 8; temporal: C spread, step 9).
+
+Page: Step 1 says you write the shader; Step 3 retitled, the streams paragraph with streams.out 208-212 and 232-240;
+Step 4's "as given" -> "as written"; Step 5's table has 17 rows and the paragraph on the nine that pass; Step 6 gives the
+contract (five declarations, labelled; the lights are Lesson 146's table). route() redrawn; figure docstrings. Old
+@why rows all kept as rule reasons (targetHere, the count summed, the cap, the seed, the parts; 16 bytes, no clearing,
+a barrier after every dispatch, write in the destination, 8 frames, binding 2 written).
+Cross-references looked up: Lesson 145 Steps 8 to 11 (Update, Finalize, Combine, GpuReservoir: "p_hat ... recomputed
+when needed", Reservoir.hpp), Lesson 15 Step 10 (BufferBuilder), Lesson 31 (WriteBuffer), Lesson 56 Step 8.
+
+Checks: build.sh 148: built, 0 faults, 0 names flagged, signatures found; term links read (wrapped "layout", "move",
+"moved" x4). grep clean. Playwright, all 12 held parts, 390 and 1280 px: overflow 0, no errors
+(/tmp/work-0/d146147148/shots/148-*.png).
+
+Could not verify here: Windows/MSVC; another GPU (uninitialised device-local memory, out-of-bounds writes, the
+barriers). The Windows run predates the changes (said in Run it).
+
+For the maintainer:
+- Lessons 150 and 152 start from "your apps/lesson148/main.cpp": main.cpp is unchanged but for its header comment, so
+  nothing reaches them. Lesson 149's renders use "Lesson 148's shader with a seed added" (its own
+  renders/shaders/validate.comp) and its text says "the given shader" (line 110) of it: after D, Lesson 148's shader is
+  the learner's; 149's wording is 149's to change. Lesson 149 also quotes "one render put band D at 0.2617" and "over
+  six seeds every band averaged within 0.4%": both still Step 3's (make.out unchanged).
+- Independent review: scheduled by the maintainer.
+
+FIX ROUND (answers REVIEW_D.txt and the coordinator's decisions)
+1 E (decision 4, approved): the reservoir buffer filled with the 32-bit word 31 before frame 0: TRANSFER_DST usage,
+  vkCmdFillBuffer(reservoirs, 0, VK_WHOLE_SIZE, 31u) after the frame's transition, then a barrier ALL_TRANSFER /
+  TRANSFER_WRITE -> COMPUTE_SHADER / SHADER_STORAGE_READ | WRITE. In the answer (step 7), the reference app (= answer
+  after step 10; backup of the old main.cpp /tmp/work-0/d146147148/148/main.cpp.prefill), the README (Yours 2), the
+  page (Step 7's job, idea, rule, hint, pseudocode). Measured: the reference picture byte-identical (md5
+  790846e96bd7dae86bf8352f158bcb5c, run_reference_apps and the reviewer's ref.png); variants.out re-run whole: the
+  temporal combine in frame 0 too 4 of 8 (C 0.1747, D 0.1149), last frame's results from the part being written 4 of 8
+  (C 0.1322, D 0.0816), one result part 8/8, the fill left out 8/8 (new), the fill's barrier from CLEAR_BIT alone stage
+  4 SYNC-HAZARD-READ-AFTER-WRITE (new, run alone and appended, lines 572-582). measure148.cpp writes the same word
+  into its (host-visible) buffer before frame 0, so Step 4 is measured as the app runs: make.out changed only in case 8
+  (C 0.1322, D 0.0816, 7,537 and 7,778 pixels different), case 1 and the pictures identical (cmp). streams.out was not
+  re-run: it measures correct shaders only, which read nothing the fill wrote (case 1 identical, the md5 above).
+  The spec's C and D mean hints add "Far too dark, about 0.08 to 0.18: ... a part nothing has written yet ..., which
+  holds the app's fill" (made before the variants and appsim were re-run). Step 4's bullet, Step 5's table and
+  paragraph, Step 8's parts rule and Step 10's rule now give the measured failures; "checked only by reading" gone
+  for those two.
+2 G: band D without its neighbours: added to variants.py (8/8, lines 525-534) and run again alone with its picture's
+  bands computed as shadertool takes them (D spread 0.1319, appended lines 566-571); named in Step 5's table and
+  paragraph (3.7 sd from band D's own spread over 200 streams: 0.1317 sd 0.0010 against 0.1229 sd 0.0024, so no range
+  at 6.5 sd can split them; band B's spread is the check that fails without neighbours), Step 9's rule and the README.
+  Band D without its last frame added too: 7/8, spread 0.1480 (lines 535-555).
+3 G (decision 4): the buffer a third too small named undefined behaviour, quoting features.adoc 383-384 ("If
+  robustBufferAccess is not enabled, applications must not perform out of bounds accesses"; the app does not enable
+  it, refimpl.cpp's plan enables it only on request); it fails here only because llvmpipe bounds-checks every access;
+  another GPU may pass, draw rubbish or crash. Page (Step 5 paragraph and row, Step 7 rule) and README.
+4 G: decision 2, above.
+5 S, done (more accurate): Step 3's band D sentence now gives the measured ratios ("0.094 over the square root of
+  8,192 would give 0.0010, where 0.0025 was measured; band C's ... 0.0012, close to its 0.0013").
+appsim re-run (after the fill and the hint change): step 0 stage 2; 7 stage 3; 8 stage 5, 5 of 8; 9 stage 5, 6 of 8;
+10 all five, 8 of 8; the @seen notes unchanged and still true. Lessons 150 and 152 copy 148's main.cpp: the fill is
+harmless to a shader that writes before it reads, and their pages decide whether to keep it (for the maintainer).
+run_reference_apps.sh 146 147 148 (FRG_NO_RECORD=1, nice -n 10): "3 of 3 reference apps passing". Pages rebuilt with
+build.sh: 0 faults, 0 names flagged, signatures found, term links read. Playwright, every held part opened, 390 and
+1280 px: overflow 0, no errors (/tmp/work-0/d146147148/shots/fix-NNN-*.png). Shipped with ship_lessons.py.
+Decision 2 (all three): Step 7's first rule now says stage 4 fails on a non-zero code, no image at --out, and any
+"Validation Error" or "SYNC-HAZARD" line; validation warnings do not fail it (RunApps.sh, lines 188-221). No README
+had the old sentence.

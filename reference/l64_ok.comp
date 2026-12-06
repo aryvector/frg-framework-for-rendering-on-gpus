@@ -1,0 +1,39 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+void main(){
+  uint lane = gl_SubgroupInvocationID;
+  uint size = gl_SubgroupSize;
+
+  // Survivors: every third lane. Count is not known in advance.
+  bool  alive = (lane % 3u) == 0u;
+  uvec4 mask  = subgroupBallot(alive);
+  uint  count = subgroupBallotBitCount(mask);
+  uint  slot  = subgroupBallotExclusiveBitCount(mask);
+
+  // RED — the count itself is width-dependent, so checking it directly would
+  // pass on one machine and fail on another. Check the RELATION instead:
+  // every third lane survives, so count must be ceil(size/3).
+  uint  expectedCount = (size + 2u) / 3u;
+  float share = (count == expectedCount) ? 1.0 : 0.0;
+
+  // GREEN — the packing is dense: slots run 0..count-1 with no gaps, so the
+  // slots of all survivors sum to count(count-1)/2. Compare against that.
+  float contributed = alive ? float(slot) : 0.0;
+  float slotSum     = subgroupAdd(contributed);
+  float expected    = float(count * (count - 1u)) / 2.0;
+  float dense       = (abs(slotSum - expected) < 0.5) ? 1.0 : 0.0;
+
+  // BLUE — the packing is ordered: the highest-numbered survivor holds the
+  // highest slot. subgroupMax over survivors' slots must equal count-1.
+  float maxSlot  = subgroupMax(contributed);
+  float ordered  = (abs(maxSlot - float(count - 1u)) < 0.5) ? 1.0 : 0.0;
+
+  if (subgroupElect() && gl_SubgroupID == 0u) {
+    imageStore(outImage, ivec2(int(gl_WorkGroupID.x), 0), vec4(share, dense, ordered, 1.0));
+  }
+}

@@ -1,0 +1,41 @@
+== a few formats, as the table (FormatTable.hpp, from vk.xml) has them
+  format                     bytes packed  components, first to last
+  R8G8B8A8_UNORM                 4     no  R8 UNORM G8 UNORM B8 UNORM A8 UNORM
+  B8G8R8A8_SRGB                  4     no  B8 SRGB G8 SRGB R8 SRGB A8 SRGB
+  R16G16_SFLOAT                  4     no  R16 SFLOAT G16 SFLOAT
+  A2B10G10R10_UNORM_PACK32       4     32  A2 UNORM B10 UNORM G10 UNORM R10 UNORM
+  R5G6B5_UNORM_PACK16            2     16  R5 UNORM G6 UNORM B5 UNORM
+  B10G11R11_UFLOAT_PACK32        4     32  B10 UFLOAT G11 UFLOAT R11 UFLOAT
+  R32_SINT                       4     no  R32 SINT
+  X8_D24_UNORM_PACK32            4     32  D24 UNORM
+  D24_UNORM_S8_UINT              4     no  D24 UNORM S8 UINT
+  BC1_RGB_UNORM_BLOCK            8     no  compressed, a block of 4 x 4
+  the table has 215 formats; DecodeTexel covers 122 of them
+== the conversions at their edges
+  UNORM 8: 128 reads as 0.501961; 0.5 writes as 128 (0.5 x 255 = 127.5)
+  SNORM 8: -128 and -127 read as -1.0 and -1.0; -1.0 writes as -127
+  half: 0x3C00 is 1; 0x7BFF, the largest, 65504; 0x0001, the smallest, 5.96046e-08
+  half: 0.1 writes as 0x2E66, which reads 0.09997559
+== the GPU clearing a 1 x 1 image to 2000 random floats, beside this lesson's
+   conversions
+  R8_UNORM     the same bytes 2000, one step apart    0, further 0
+    multiplied in float, a tie to the even number: the same bytes 2000
+  R16_UNORM    the same bytes 1997, one step apart    3, further 0
+    multiplied in float, a tie to the even number: the same bytes 2000
+  R8_SNORM     the same bytes 2000, one step apart    0, further 0
+  R16_SFLOAT   the same bytes  960, one step apart 1040, further 0
+    of the 1040 that differ, the GPU's is nearer 0 in 1040
+    and 67 of them are past 65520: FloatToSmallFloat wrote infinity, the GPU 65504
+  R8_UNORM at the floats nearest each half step, (k + 0.5) / 255, k 0 to 254:
+    the GPU rounded up 127, down 128
+    FloatToUnorm at the same floats: up 128, down 127; the two agree on 128
+    multiplied in float, a tie to the even number: up 127, down 128; agree on 255
+    in float, 255 of those 255 products are exactly k + 0.5: a tie
+== a shader reading R8_UNORM and R8G8B8A8_SRGB bytes (texelFetch), beside DecodeTexel
+  128 reads as 0.501960814; UnormToFloat gives 0.501960814; and G, B, A read 0 0 1
+  all 256 numbers: the same float 130 times, at most 5.96046e-08 apart
+  R8G8B8A8_SRGB, R of all 256 numbers: at most 0.001194 from the curve, 0.35 of
+    the step to the nearer neighbouring number
+== a D24 depth image (X8_D24_UNORM_PACK32) cleared to 0.25, its 4 bytes copied out
+  bytes 00 00 40 00: the word 0x00400000; DecodeTexel reads depth 0.250000015
+  (0.25 x (2^24 - 1) = 4194303.75)

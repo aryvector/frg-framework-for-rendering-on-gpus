@@ -1,0 +1,117 @@
+C_NOTES for Lesson 02 "What a shader actually is" (job C, guided shape, 11 November 2026; fix round after
+REVIEW_C.txt the same day, see the end)
+
+WHAT CHANGED
+- lesson.md: new "# Your turn" section after "# Run the checks", before "# Going deeper": "## Step 12 · A fade to
+  orange, with no lines given {think}", one @practice block (task, @image, command, Done when, @hint, @answer with the
+  solution and ten measured variants). Steps 1 to 11 untouched (no renumbering). The time line (metadata and
+  "**Time:**") now mentions Step 12 ("about an hour and three quarters").
+- diagrams.py route(): a fifth box "Step 12 / a fade of your own" (amber); the five boxes are 139 px wide (svgkit's
+  fit check passes). Looked at rendered (playwright, desktop): no overlap.
+- NEW shader-specs/lesson02-fade.spec (8 checks, each with title, why, hint). Its lesson line is "lesson T02 ..."
+  (decided by the coordinator): the heading still prints "Lesson 02 · Your turn: a fade to orange", and no progress
+  record is written (atoi("T02") is 0, and WriteRecord skips lesson <= 0). Checked: a run with FRG_PROGRESS_DIR set to
+  an empty scratch folder and recording on gives 8 of 8 and leaves the folder empty.
+- NEW turn/fade.frag (the solution), turn/variants.py, turn/variants.out, turn/variants/*.frag.
+- NEW lessons/images/02-fade.png, rendered from turn/fade.frag with
+  shadertool.sh --file fade.frag --headless --size 256 256 --out ... ; byte-identical to the .frg_check.png that
+  --check writes for the same shader (cmp); re-checked identical after the fix round.
+- lesson02.spec NOT changed; shaders/ and sim/ not changed (Steps 8 to 10 unchanged), so the sim was not re-run.
+- Backups: lesson.md.preC, diagrams.py.preC, lesson02.spec.preC (spec unchanged, kept as the brief asks).
+- Page built with lessonkit/build.sh 02 (last after the fix round): 0 navigation faults, 0 diagram collisions, 0 prose
+  faults, signatures all found, check_api_names 0 flagged. Term links of Step 12 read: one wrong-sense link ("moves"
+  -> C++ move) found in the first build and reworded to "changes".
+- Screenshots (playwright, 390 px and 1280 px), both held parts of Step 12 opened by press-and-hold: scrollWidth
+  390 at 390 and 1280 at 1280 (after the fix round too).
+
+THE TASK (numbers the checks need, all on the page): black at the left edge, rgb(255, 128, 0) at the right, in
+proportion between (halfway rgb(128, 64, 0), a quarter rgb(64, 32, 0)), every row the same, alpha 1, no branch,
+picture 256 x 256.
+
+THE SPEC'S CHECKS (8), against the solution all pass (variants.out line 1: "8 of 8 passing."):
+  pixel 0 128 = 0,0,0 tol 4 | pixel 255 128 = 255,128,0 tol 4 | pixel 128 128 = 128,64,0 tol 4 |
+  pixel 64 32 = 64,32,0 tol 4 | symmetric y | monotonic row 128 red from 0 to 255 rise 240 |
+  mean 0.22 to 0.28 | forbids OpBranchConditional
+  symmetric y (ShaderCheck.cpp, Symmetric): for x in the left half (0 to 127) and every row, red of (x, y) against
+  red of (x, 255 - y), within 4; the check's why says exactly that ("each pixel in the left half").
+  Solution's measured pixels (variants.out): (0,128) (0,0,0); (128,128) (128,64,0); (255,128) (255,128,0);
+  (64,32) and (64,224) (64,32,0). Mean measured 0.2503 (PIL over the PNG; spec why says about 0.25).
+  "Red is the column number, green half of it, rounded": checked for every column of row 128 (red == x for all 256;
+  green within 0.5 of x/2 for all 256); every row identical (all 65,536 pixels).
+
+NUMBERS ON THE PAGE AND WHERE THEY COME FROM
+- t at the last column 0.998 = 255.5/256 (arithmetic); halfway 0.502 = 128.5/256; 255.5 / 255 = 1.002.
+- Variant lines: all from turn/variants.out (python3 variants.py /home/you/gpud-course > variants.out), run
+  after the last edit of fade.frag and the spec (fix round):
+  the bytes as they are          2 of 8; first column (127,64,0); yellow pixels 65024 = every column but the first two
+  Step 3's 800                   3 of 8; right edge (81,41,0)
+  too small a width: 128         4 of 8; halfway (255,129,0), right edge (255,255,0); red still climbs (that check passes)
+  green worked out in integers   4 of 8; green 0 everywhere ((128,0,0) halfway)
+  down, not across               3 of 8; column 64 (32,16,0) near the top, (224,112,0) near the bottom; the
+                                 top-and-bottom check fails (it fails for no other variant)
+  not scaled at all              3 of 8
+  an if that keeps t at most 1   7 of 8, only "The shader contains no branch" fails (CAUGHT, not a passing mistake)
+  alpha faded too                8 of 8 (PASSES); alpha 0 at column 0, 128 halfway; rgb differing from the solution 0
+  divided by 255, not 256        8 of 8 (PASSES); 48,896 pixels differ, by at most 1; halfway (128,65,0)
+  not a mistake: bytes as ints   8 of 8, identical picture
+  (The first run, before the fix round, had 1, 2, 3, 3, 2 of 8 for the first five: the pixel check at (64, 224) that
+  symmetric y replaced failed for each of them.)
+- Step 3's "81 of 255" for /800 (lesson's own claim) agrees with the variant's right edge 81.
+
+MISTAKES THAT PASS, AND WHY NO CHECK WAS ADDED
+- alpha faded. CORRECTED (the reviewer showed my first note wrong): pixel, mean, region and symmetric read only
+  r, g, b (symmetric red only), but monotonic DOES read alpha: ChannelValue returns rgba[3] for any channel letter
+  other than r, g, b. It still cannot catch the fade: monotonic lets each step move by 1 level, and the faded alpha
+  rises by at most 1 per column (the reviewer's probe "monotonic 128 a decreasing" passes for both). So no check in
+  this grammar catches it; a check would need a shadertool change, which job C may not make. The page says it passes,
+  and Done when says "No check can see a faded alpha, so that part is yours to check: in the line that writes
+  out_color, is the fourth number inside what you scale?". FOR THE MAINTAINER: "pixel X Y rgba R G B A tol T" would
+  catch it; the reviewer also notes that a mistyped channel letter ("R", "red") silently reads alpha, and the parser
+  could refuse anything but r, g, b, a.
+- divided by 255: within one level everywhere (red is x + 0.5, a rounding tie, at every column; the reviewer worked it
+  by hand); no robust 8-bit check; said on the page as passing.
+- The if is NOT among them: the no-branch check catches it (7 of 8; OpBranchConditional once in its SPIR-V, the
+  reviewer's spirv-dis).
+
+CANNOT BE VERIFIED HERE
+- The windowed shadertool (no display): the page's alpha sentence speaks only of the PNG and of the stored red,
+  green and blue, both measured. "An image viewer that shows transparency draws the left of it see-through" is what
+  alpha 0 in a PNG means; not tried in a viewer here. (The reviewer checked: blending is off, main.cpp 860, and the
+  window is COMPOSITE_ALPHA_OPAQUE, main.cpp 729.)
+- Windows (shadertool.bat): same binary and flags as the existing page commands; not run here.
+
+FOR THE MAINTAINER
+- CORRECTED: not all my runs used FRG_NO_RECORD=1. My first check of the tool (the lesson's own lesson02.spec on
+  shaders/step-10.frag, 4 of 4) ran from the course folder with recording on and wrote
+  progress/results/shader-02.json; the coordinator clears progress/ before packaging. Every run after that used
+  FRG_NO_RECORD=1 (variants.py sets it) and, in variants.py, a fresh working folder: --check writes .frg_check.png
+  into the current folder and reads it back, so two agents running --check in one folder at once can read each
+  other's picture. A .frg_check.png from my command checks is in the course root; clean.sh (line 49) and clean.bat
+  (line 38) remove it.
+
+FIX ROUND (REVIEW_C.txt: 3 E, 0 G, 6 S)
+1 E monotonic hint pointed the wrong way. Fixed: "One that climbs too little, ending far below 255, is divided by
+    more than the width, 256, like Step 3's 800." A new variant, /128 (too small a width), is measured and on the page:
+    its red still climbs steadily (the check passes), and the hints of the right-edge and halfway checks now name it
+    ("divided by less than 256", "The full orange already here").
+2 E the pixel 64 224 check claimed a comparison it did not make. Replaced by "symmetric y", a check that does compare
+    the top with the bottom (title "The top of the picture matches the bottom"; why and hint say what it compares and
+    what fails it). Only "down, not across" fails it (variants.out). The pixel 64 32 check's title lost "near the top"
+    and its hint now names every measured cause (too dark, too bright, yellow, green 0). Count stays 8. Page: Done when
+    now says "four pixels ... whether the top of the picture matches the bottom"; every variant count updated from the
+    new variants.out; "down, not across" adds "so the top no longer matches the bottom".
+3 E "lesson L02" recorded a Your-turn run as Lesson 02's result. Fixed: "lesson T02" (coordinator's decision; checked
+    as above).
+4 S left-edge hint named one cause. Fixed: also "scaled by how far down (gl_FragCoord.y)" and "bright at once: the
+    bytes were not turned into 0 to 1" (both measured: (128,64,0) and (127,64,0) at (0,128)).
+5 S alpha "yours to check" made concrete, without the line: the question about the fourth number (above). The
+    alternative "render it and open it in a viewer" was not added: I cannot check a viewer here. Notes corrected about
+    monotonic and alpha.
+6 S "255 is the largest byte" could clash with Lesson 04 Step 6's width - 1. Fixed: "x / 255 puts the last column's
+    centre past 1 (255.5 / 255 = 1.002), and the picture clamps it; 256 is the width this fade measures across.
+    (Lesson 04, Step 6 shows a mapping that is exact at both ends.)" Lesson 04 Step 6 read: it maps
+    (x - 0.5) / (width - 1).
+7 S notes counted the if as passing. Corrected above (the page was already right).
+8 S "green half of that". Fixed: "half of that, rounded".
+9 S Pillow getdata deprecation. variants.py now silences DeprecationWarning (getdata still works in Pillow 12.3; the
+    stderr of the last run was empty). get_flattened_data exists in 12.3 but would not run on an older Pillow.

@@ -1,0 +1,56 @@
+        struct Release final {
+            VkDevice d; VkSemaphore s;
+            ~Release() { uint64_t v = 0; vkGetSemaphoreCounterValue(d, s, &v);
+                         if (v < 10u) { VkSemaphoreSignalInfo si{}; si.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO; si.semaphore = s; si.value = 10u;
+                                        vkSignalSemaphore(d, &si); }
+                         vkDeviceWaitIdle(d); }
+        } release{kit->gpu.device.Handle(), timeline->Handle()};
+==== course test, mutated, layer log to a file: exit 124 (124 = stopped by timeout 20)
+Validation Error: [ VUID-VkSemaphoreSignalInfo-value-03259 ] | MessageID = 0x492e86d1
+vkSignalSemaphore(): pSignalInfo->value (1000) must be less than value of any pending signal operation (11) for semaphore VkSemaphore 0x40000000004.
+The Vulkan spec states: value must be less than the value of any pending semaphore signal operations (https://docs.vulkan.org/spec/latest/chapters/synchronization.html#VUID-VkSemaphoreSignalInfo-value-03259)
+Objects: 1
+    [0] VkSemaphore 0x40000000004
+
+
+==== whole Test59 suite, release fixed, unchanged reference
+  41 of 41 passing. (exit 0)
+==== course test, mutated
+
+Lesson 59 · Multi-queue submission
+
+ 
+(stopped after 30 s: still running)
+==== release at 10, mutated
+
+Lesson 59 · Multi-queue submission
+
+  FAILED   A GPU wait holds work back until the host raises the timeline
+           timeline->WaitFor(11u, 5'000'000'000ull)
+             got: an error: the timeline did not reach 11 in time
+             after the host signalled 10, the work did not signal 11 within 5
+             seconds
+
+           Why this matters
+             Waits are how one queue's work waits for another's - or for the
+             CPU. Work that runs before its wait is satisfied reads data that
+             is not there yet.
+
+           Hint
+             Work that ran before the host signalled means AddWait never
+             reached pWaitSemaphoreInfos, or with the wrong value. Work that
+             never runs means the wait's value is higher than any signal.
+
+
+  0 of 1 passing.
+  For file, line and expression detail:  ./TestEngine.sh 59 verbose
+
+ (exit 1)
+==== release at 10, unchanged reference
+
+Lesson 59 · Multi-queue submission
+
+
+  1 of 1 passing.
+
+ (exit 0)

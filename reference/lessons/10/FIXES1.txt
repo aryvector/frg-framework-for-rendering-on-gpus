@@ -1,0 +1,118 @@
+FIXES1 of Lesson 10 "Errors and the command line", answering REVIEW1.txt (8 November 2026)
+
+20 findings: 20 fixed, none rejected. Two rules are still unchecked here because lavapipe cannot show them (the transfer
+bit and viewportIndexFromVertex, finding 10); the page now says so plainly, with the mutation that proves it.
+
+New in the bundle: lessons/10/renders/ (it had none):
+  Renderer.cpp (Step 4), step6.cpp (Step 6), shadows.cpp (Step 8), nolayer.cpp (Step 25), make.sh -> make.out,
+  words.out (empty); mutations.py -> mutations.out (10 mutations, one line each).
+No test was added: every new check went into an existing test, so the counts (65; per step 2, 3, 11, 13, 19, 20, 26,
+37, 40, 41, 45, 52, 53, 54, 61, 64, 65) are unchanged. Four tests were retitled (findings 8, 10 and 5's neighbour).
+
+1. E  Step 6 used ReadFile and an overload ShaderModule::Create(device, bytes) that do not exist
+   Rewritten: LinesIn(path) with FRG_TRY over ReadText(path) and CountLines(text), both declared in the block; the page
+   says they are the example's own, in renders/step6.cpp, where the block was compiled and run (the block is checked
+   identical to the file). The page now also shows the error's ToString() from that run:
+     ReadText(path)  (step6.cpp:21)
+     <- FileNotFound: no/such/file.txt  (step6.cpp:30)
+   tools/api_names_allow.txt: ReadText and CountLines listed for this page with the reason (check_api_names flagged
+   them as bare names; now 0 flagged).
+
+2. E  sources() labels drawn over by the boxes
+   diagrams.py sources(): "not given" and "not set" moved above the arrows (y 14). Screenshot checked; 0 collisions.
+
+3. G  no source for Step 4's and Step 8's real output
+   renders/Renderer.cpp (errors on lines 9, 15, 21, 30, as the page says; the file has 34 lines, so the page no longer
+   says "a 30-line file"), shadows.cpp (Step 8's block verbatim, lines 9 to 16) and make.sh, which builds both against
+   the reference engine and cuts the log's time and its place column. make.out matches the page character for
+   character: Step 4's four lines, the help, and the five answers (plus "--outt -h" printing the help and "--frames 0"
+   giving "must be from 1 to 1000, got 0"). The page's Step 4 block now drops the last column (Renderer.cpp:30, the
+   place it was logged from) and says so. Three log lines are 87 to 106 characters; they are quoted whole on the page,
+   so make.out keeps them whole (make.sh's header says so).
+
+4. G  edit distance 3 untested
+   Test10Arguments.cpp "An unknown option is named...": --fxxmes (two edits) suggests --frames; --fxxxes (three) does
+   not. Mutation "suggestion three edits away": CAUGHT. Page: Step 20 why row and @tests row say so.
+
+5. G  environment variable set but empty
+   "The command line wins over the environment...": FRG_TEST_FRAMES="" gives the default 1. Mutation: CAUGHT.
+
+6. G  28-character cap untested
+   "Long help wraps under its own column": a second Arguments with --a-really-long-option-name <path>, the whole help
+   compared (its own line, description at column 25). Why/how strings say it. Mutation: CAUGHT.
+
+7. G  float abs untested
+   "A number too big for its type is refused, not wrapped": --scale 1e39 and -1e39, both "out of range for a 32-bit
+   number". Mutation: CAUGHT.
+
+8. G  desired below minimum untested
+   Retitled "A minimum version the loader cannot give stops creation, and so does a minimum above the desired
+   version": desired 1.2, minimum 1.3 must be InvalidArgument with "the desired Vulkan 1.2 is below the minimum 1.3".
+   Mutation (check removed): CAUGHT (it then fails as LoaderTooOld, as the review said).
+
+9. G  merge to sizeof untested
+   "Your own Vulkan 1.2 feature structure is merged...": a second structure memset to 0xFF, its 47 fields cleared but
+   vulkanMemoryModel, must be accepted. Mutation (merge to sizeof): CAUGHT. Step 30 why says so.
+
+10. G rules this GPU cannot tell apart
+   - priority: "A device is created on a GPU that can draw, with its queue, at the priority asked for" (retitled):
+     a hand-filled DeviceDesc with queuePriority 2.0 to Device::Create must raise VUID ...-00383. Mutation (constant
+     1.0): CAUGHT. Step 31 why says so.
+   - validating: "A required layer that does not exist stops creation; an optional one does not, and without the
+     validation layer validation is off" (retitled): VK_LOADER_LAYERS_DISABLE hides the layer (checked on loader
+     1.3.275: 4 layers -> 3), SetValidation(true) must still create and log "validation off"; a loader that ignores
+     the variable skips the part with a MESSAGE, and the variable is restored. Mutation (validating from the request
+     alone): CAUGHT. renders/nolayer.cpp shows why it matters: with the layer hidden the loader still lists
+     VK_EXT_debug_utils and creates the messenger (both VK_SUCCESS). That also corrected Step 25's why, which said
+     creating a messenger without the layer "would fail": it does not; the Info line would say "validation on".
+   - transfer bit (Step 27) and viewportIndexFromVertex (Step 29): no seam for a hand-made queue family list, and
+     lavapipe sets all four queue bits and has both shader-output features. Mutations: MISSED, 65 of 65, as expected.
+     The page now says plainly at Step 27 and in Step 29's why that this machine cannot tell them apart.
+
+11. G both sample counts
+   Step 33: "Both sample counts are the same here, so the test cannot tell whether you used both or only the colour
+   one; on a GPU where they differ, it matters."
+
+12. S empty @seen at Steps 14, 23, 27, 33
+   One sentence each, from sim/summary.json (2, 1, 1 and 3 new tests).
+
+13. S "on a Vulkan 1.2 device"
+   Step 31: "Vulkan 1.3 features on a Vulkan X.Y device", with the GPU's own version (refimpl/answer build it so).
+
+14. S pNext set back to null
+   Step 25 item 7: the pNext is null already (the tail of LinkExtensionStructs never has its pNext written); setting
+   it is a guard. The why row rewritten to match.
+
+15. S merge figure chains Vulkan11
+   diagrams.py merge(): the pNext line has no Vulkan11; the note under it ends "no Vulkan11 here: no multiview".
+
+16. S build figure red box
+   "NoSuitableDevice, / with the reason / for each GPU judged" (one GPU on the chosen-GPU path).
+
+17. S LoadShaderCode in the example
+   Renamed LoadShaderText in Renderer.cpp and the chain figure (it is in no code span, so no allow-list entry needed;
+   check_api_names: 0 flagged).
+
+18. S AndThen not mentioned
+   After Step 11's table: AndThen is declared but not part of this lesson; optional, no lesson's tests need it,
+   TestEngine bonus checks it (as Result.hpp's comment says, checked).
+
+19. S refimpl headings
+   refimpl.cpp: "Lesson 10: the instance" added before Instance's code; "Lesson 05: what the loader offers" ->
+   "Lesson 10: what the loader offers"; "Lessons 06 and 07: ..." -> "Lesson 10: the physical device and the device";
+   and since Device::SetObjectName and Queue::Submit sit in that region and are Lesson 15's (lessons/15/answer), a
+   "Lesson 15: naming an object, submitting to a queue" heading before them and "Lesson 10: the device (continued)"
+   after. Comments only; no tool reads these headings (simulate.py and remove_defs.py work by function name).
+
+20. S "walking backwards would choose worse memory"
+   Step 33 why: the specification's ordering (strict subset first; equal properties, faster heap first; checked in
+   the VkPhysicalDeviceMemoryProperties reference page) means the first fit never carries extra properties when a type
+   without them would do; walking backwards would choose a type with properties you did not ask for (in the chart,
+   cached). The figure's line says "cached as well".
+
+What I ran
+- renders/mutations.py (ONLY='-' first: 65 of 65 with the new checks; then all 10): 8 CAUGHT, 2 MISSED as described.
+- simulate.py every + run 10: counts per step unchanged (step 0: 2 ... step 34: 65 of 65), upto exit 0.
+- renders/make.sh three times: make.out identical (md5 08b5df51...), words.out empty.
+- build.sh 10: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 names flagged, signatures all found;
+  term links read (all in their sense). Screenshots of the five changed figures and Steps 4, 6, 33.

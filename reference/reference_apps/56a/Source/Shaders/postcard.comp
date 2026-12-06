@@ -1,0 +1,67 @@
+#version 450
+// The postcard: the Mandelbrot set above, the palette as a strip below. One invocation a pixel of the card.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D card;
+layout(std430, set = 0, binding = 1) readonly buffer View
+{
+    vec2  centre;       // the plane's point at the middle of the picture
+    float scale;        // plane units per pixel
+    uint  iterations;   // the most iterations before a point counts as inside
+    vec4  stops[5];     // the palette, in linear light, at t = 0, 1/4, 1/2, 3/4, 1
+} view;
+
+const int kStrip = 24;  // the palette strip: the card's last 24 rows
+
+// The palette at t (0 to 1): between the two stops around it, mixed in linear light.
+vec3 Palette(float t)
+{
+    const float x = clamp(t, 0.0, 1.0) * 4.0;
+    const int i = min(int(x), 3);
+    return mix(view.stops[i].rgb, view.stops[i + 1].rgb, x - float(i));
+}
+
+// Linear light to the value sRGB stores (the card's format, R8G8B8A8_UNORM, stores what it is given).
+vec3 Encode(vec3 linear)
+{
+    const vec3 curve = 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055;
+    return mix(curve, linear * 12.92, lessThanEqual(linear, vec3(0.0031308)));
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(card);
+    if (p.x >= size.x || p.y >= size.y)
+        return;                                            // past the card's edge: this invocation has no pixel
+
+    vec3 colour;
+    const int pictureHeight = size.y - kStrip;
+    if (p.y >= pictureHeight)
+    {
+        colour = Palette(float(p.x) / float(size.x - 1));  // the strip: t from 0 at the left to 1 at the right
+    }
+    else
+    {
+        // The pixel's point c of the plane: y grows upwards in the plane, downwards in the image.
+        const vec2 fromMiddle = vec2(p) - 0.5 * vec2(size.x - 1, pictureHeight - 1);
+        const vec2 c = view.centre + vec2(fromMiddle.x, -fromMiddle.y) * view.scale;
+        vec2 z = vec2(0.0);
+        uint n = 0u;
+        while (n < view.iterations && dot(z, z) <= 256.0 * 256.0)
+        {
+            z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+            ++n;
+        }
+        if (n == view.iterations)
+        {
+            colour = vec3(0.0);                            // never escaped: inside the set, black
+        }
+        else
+        {
+            const float smoothN = float(n) + 1.0 - log2(log2(length(z)));   // the count, without its bands
+            colour = Palette(1.0 - exp(-smoothN / 24.0));
+        }
+    }
+    imageStore(card, p, vec4(Encode(colour), 1.0));
+}

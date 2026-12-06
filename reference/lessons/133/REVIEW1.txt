@@ -1,0 +1,59 @@
+REVIEW1 of Lesson 133 "Performance of tracing" (independent reviewer, 8 November 2026)
+SUMMARY: every number on the page matches make.out and timing.out, the test table matches the test file (15 titles), the
+mutation sentence matches mutations.out (20 lines after "unchanged"), and the answer equals refimpl's Lesson 133 section.
+Broken: FitLinearCost returns a line, not empty, for timings that share one ray count when that count is not exact in
+binary (three timings at 100,000 rays: slope 42.667), against the header and the page; no test sees it. Two plausible
+learner mistakes stop the whole run instead of failing one test: no empty-effect check (SIGSEGV, 6 tests not run) and a
+counter that never carries (an endless loop). The simulation's "upto" run failed (a Lesson 80 timing test, under load).
+Fixit 133a's answer picks the dearer of two equal-quality choices, against this lesson's rule.
+
+What I ran
+- Read lesson.md, the built page and figures (playwright), TraceBudget.hpp, Test133TraceBudget.cpp, answer/src, refimpl's
+  "// ---- Lesson 133" section (identical to the answer), renders/{make.sh, measure133.cpp, make.out, timing.out,
+  mutations.py, mutations.out}, sim/*.
+- Every number of Steps 2 and 3 against timing.out (all match: 2.084, 28.85, 0.9991, 4.746, 7.303, 25.77 to 29.27,
+  4.498 to 5.543, 8.056); qualities against Lessons 126 (5.1, make.out line 6) and 131 (12.7, 2.7, 1.9).
+- A program linking answer/src/TraceBudget.cpp: FitLinearCost({{1e5,4.0},{1e5,4.1},{1e5,4.2}}) gave "-0.167 fixed,
+  42.667 per million"; {{7e5,...}} x3 gave "7.833 fixed, -5.333 per million". (Mean of three 0.1 is
+  0.10000000000000002, so sxx is 5.8e-34, not 0.)
+- ONLY='choose: empty effect allowed' mutations.py, with the run's output kept: "CRASHED ... SIGSEGV", "12 of 19
+  passing. 6 not run: the run stopped at the crash."
+- sim/upto.txt: "1092 of 1093 passing", the failure Lesson 80's "A region times the work between its begin and its end"
+  (got 756529 > 761260).
+- verify_fixits.sh 132a and 133a: ok, outputs unchanged.
+
+Findings
+
+1. E  answer/src/TraceBudget.cpp and refimpl.cpp FitLinearCost (if (sxx <= 0.0)); TraceBudget.hpp "Empty if there are
+   fewer than two different ray counts"; lesson.md:87 and 130. With every sample at one ray count that is not exact in
+   binary, the mean differs from each x in the last bit and sxx is about 1e-34, so the fit returns a slope of noise
+   (42.667 ms a million rays above) where the header promises empty. Timing one setting several times is exactly the
+   case the test names. The test uses 2e6, twice, where the mean is exact. Fix: decide "one ray count" by comparing the
+   samples' rays with the first's, exactly; add the three-timings-at-100,000 case to the test; add the old code as a
+   mutation; Step 8's What you write and why follow.
+
+2. G  Test133TraceBudget.cpp "An effect with no options, or no combination that fits, is refused" (and every
+   ChooseEffects test). A learner who forgets the empty-effect check indexes effects[1][0] of an empty vector: SIGSEGV,
+   and the two tests after it (and in "upto" every later lesson) do not run. Fix: run ChooseEffects in a child process on
+   Linux (as Lesson 118's test does for its division by 0), so a crash fails that one test; say on Windows it runs in the
+   test process.
+
+3. G  same tests; lesson.md Step 10 item 4. A counter that never carries (at[k] = 0 without k++, a plausible slip) loops
+   for ever: TestEngine has no time limit, so the run hangs. Fix: the same child process, with a time limit (alarm), so a
+   hang fails the test with a message that names the counter.
+
+4. G  sim/summary.json "upto": rc 1. The page says "Done when ... TestEngine.bat 133 upto passes too", and the recorded
+   upto run failed, on Lesson 80's timing test (4096 groups measured faster than one, under load from other jobs). Fix:
+   rerun the simulation's upto after this lesson's changes; report Lesson 80's test to the course owner if it fails again.
+
+5. E  /tmp/bundle/fixits/133a/page.md @answer and fixed/Choose.hpp; fixed.txt "frame 2, 7 ms: quality 5 in 7 ms".
+   Frame 2 has quality 5 for 6 ms (occlusion small + shadows + the third effect, or occlusion large + the third); the
+   answer keeps the first quality-5 combination it meets, 7 ms. Lesson 133, Step 10: "equal quality to the cheaper ... it
+   leaves time for whatever else the frame does", and hint 2 says "as ChooseEffects does". Fix: the answer prefers the
+   cheaper of equal quality; main.cpp also checks the milliseconds of the best quality, so an answer that does not fails.
+
+6. S  lesson.md:162. "or more quality" is "more quality by more than 1e-9" in the code (quality > bestQuality + eps);
+   say it, since the next clause relies on the same 1e-9.
+
+7. S  lesson.md Step 10. The counter (item 4) is the step's hardest logic and has no picture: the greedy figure is
+   about why, not how. Fix: a small figure of the combinations in the order the counter makes them.

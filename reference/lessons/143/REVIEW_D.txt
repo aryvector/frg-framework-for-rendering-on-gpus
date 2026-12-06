@@ -1,0 +1,89 @@
+REVIEW_D of Lesson 143 "Refraction, total internal reflection and caustics" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. glass.comp is now the learner's (the given copy equals reference_apps/lesson143/shader.comp;
+answer/ at its last step equals the reference app, both files). The course's apps/lesson143 holds README.md and
+expected.spec. Step 8 (Snell's law, reflect only where no refracted ray exists) gives 3 of 4, Step 9 (Fresnel's
+choice) 4 of 4: the technique's check fails without it. Fixit 143a's first hint now says "Lesson 143, Step 8" and
+Lesson 144's page in the course shows it. Every number I recomputed is right (F 0.050 and 28.1 degrees at 45 degrees,
+41.8, 9.5%, 536,870,912; 3,922 is both "weighted twice" and "outward normal inside", measured twice, the cube's pixels).
+A learner could write both files from the page and pass all five stages.
+
+The maintainer's question, the chevron's new window 0.750 to 0.762, measured with 200 streams and with the store
+rounded down and up (finding 1): a correct app passes it in every case, nearest edge 5.8 sd. Schlick fails it in
+every case. But the same study shows a check that a correct app fails: the uniform half's mean window, 0.598 to 0.602,
+on a GPU that rounds the store up, which the specification allows (finding 2). And 16 paths does fail sometimes
+(finding 3).
+
+Verdict: finding 2 should be settled before the lesson counts as done (a one-number spec change, measured); 3 and 4
+are wording.
+
+What I ran
+- The page: lesson.py ... --out /tmp/work-0/rvD/143.html: "wrote"; text equals the course's page but for the
+  navigation. 0 '"frg/', 0 'frg/include/frg'. check_api_names.py: "mentions flagged: 0". term_links.py: 13 links, all
+  in their sense.
+- Playwright, 9 held parts: 390 px {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":8};
+  1280 px the same. Rule tables at 390 px: Step 7 1,789 px, Step 8 3,043 px (15 rules, four groups), Step 9 712 px.
+- My scratch course: RunApps.sh 143: "4 of 4 passing. All five stages passed for lesson 143."
+- Re-read make.out 1-40, variants.out (every row of Step 5 and the README, lines 1-12 for Step 10), streams.out, sim.
+- The stream study (work/study.py: streams.py's measurement, plus the store line replaced by floor(v x 255) / 255 or
+  ceil(v x 255) / 255, a GPU that truncates or rounds up; work/s143.out):
+    reference, nearest, 200 streams: all 4 pass in 200; chevron 0.7549 to 0.7578, sd 0.00063, 8.9 sd from 0.762
+    reference, down,    200 streams: all 4 pass in 200; chevron 0.7529 to 0.7560, 6.9 sd from 0.750
+    reference, up,      200 streams: 0 of 200 pass all: the uniform half is 154 everywhere, mean 0.6039, outside
+                                     0.598-0.602 in 200 of 200; the chevron 0.7568 to 0.7599, passes, 5.8 sd from 0.762;
+                                     (43, 61) rgb(154, 154, 154) passes (tol 1)
+    16 paths, nearest,  200 streams: 197 of 200 pass; chevron 0.7509 to 0.7624, sd 0.00251, 2.0 sd
+    16 paths, down,     200 streams: 193 of 200 pass
+    16 paths, up,       200 streams: 184 of 200 pass (the chevron alone)
+    Schlick, nearest,    64 streams: chevron 0.7639 to 0.7670, fails in 64 of 64 (5.2 sd beyond)
+    Schlick, down,       64 streams: chevron 0.7620 to 0.7650, fails in 64 of 64, but only 1.9 sd beyond
+    Schlick, up,         64 streams: fails in 64 of 64
+- Finding 2's change, through RunApps (v143.out): with "region 0 0 128 128 mean 0.598 0.605", the reference passes 4 of
+  4, and the reference with its store rounded up passes 4 of 4 (its log: "16384 of 16384 pixels not 153").
+- Cross-references: Lesson 130 (Schlick's Fresnel, Step 2), Lesson 135, Lesson 126 Step 7, Lesson 139's GLSL, fixit
+  143a (/tmp/bundle/fixits/143a/page.md hint1, Lesson 144's page line 69 area). VUID 08602 exists.
+- 4-wide subgroups: not needed (no subgroup operation; no ray query). Not run.
+
+FINDINGS
+
+1. [Report, no fault] The chevron window 0.750 to 0.762 is safe for a correct app: 200 streams, and stores rounded
+   down or up, all pass, the nearest edge 5.8 sd away at worst (rounded up). Schlick fails it at every rounding; on a
+   GPU that truncates, it fails by only 1.9 sd (0.7620 to 0.7650), so there it may pass about 1 run in 30. The page's
+   "fails in every stream" is true here; say "on this GPU". The writer's 32-stream figures (0.7551 to 0.7578, 9 sd)
+   stand.
+
+2. [E] The uniform half's mean window, 0.598 to 0.602, fails a correct app on a GPU that rounds the store up.
+   Why: each pixel is 256 float additions of 0.6 over 256, 0.60000014 (D_NOTES), 153.00004 of 255. The specification
+   lets an implementation return either of the two nearest integers for a non-integer ("Implementations should round to
+   nearest"; D_NOTES quotes it). Rounded up, every pixel is 154, mean 0.6039: measured above, 0 of 200 streams pass.
+   D_NOTES names this and says no GPU the course was run on did it; the page and README do not, and the README says
+   "another GPU's rounding stay[s] far inside every window", which is false for this check. Whether the learner's AMD
+   GPU rounds up is unknown here (not run).
+   Fix (measured): expected.spec "region 0 0 128 128 mean 0.598 0.605". The reference passes 4 of 4 with it, nearest and
+   rounded up. Every measured energy mistake is still far outside (0.5667, 0.5156, 0.4661); the spread check (0 to
+   0.002) and (43, 61) with tol 1 are unchanged and pass 154. The count stays 4. Also Step 7's furnace-count rule, Step
+   10's "Done when ... 0 of 16384" and the README's "It must log 0" assume 153; on such a GPU the log says 16384 with
+   correct glass. Say so in one clause ("on a GPU that rounds 153.00004 up, 154 everywhere: count the pixels not 153 or
+   154"), or count pixels further than 1 level from 153. Alternatively the shader could make the value exact (an
+   integer number of 255ths), but that changes the assignment.
+
+3. [G] 16 paths. Step 3, Step 5's table ("passes, 4 of 4"), Step 7's rule and the README say 16 paths passes here and
+   the chevron is "about two of its own standard deviations" from the edges. Measured with 200 streams it fails 3 of
+   200 runs (1.5%), and 7 or 16 of 200 with the store rounded down or up. It is a mistake (the rule is 256), so a
+   flaky failure does not fail a correct app; but the page should not let a learner think 16 is fine: "16 passed in 197
+   of 200 streams here, and failed the chevron in 3: about 1 run in 70; 256 is the rule." The "four times wider" is
+   right with 200 streams (0.00251 against 0.00063, 4.0; the writer's 32 streams gave 3.4).
+
+4. [S] Wording.
+   - Step 8, the reflect rule's reason ends "so it is checked only by reading it.." (two full stops).
+   - Step 3: "another GPU rounds sqrt its own way. So the reference app was also run with 32 other streams": the
+     streams vary the seed, not rounding. With finding 2's change, say "and with the store rounded down and up".
+   - The README's last paragraph: "another GPU's rounding, stay far inside every window": false today (finding 2); and
+     "far" is 5.8 sd for the chevron when rounded up.
+   - Fixit 143a hint1: "the shader works out facing = inside ? -n : n before anything else": Step 8's pseudocode works
+     out the hit point first. Old text; "first, at each surface" would be exact.
+
+Not findings (checked): the camera, slab test, eta, Snell, Fresnel and offset rules against the answer; the outward
+normal row (0 of 4, rgb(11, 11, 11)); the offset guard "checked only by reading it" (4 of 4, count 0); the ray-query
+device kept "not run" stated plainly; NextFloat never 1, so F 1 always reflects.

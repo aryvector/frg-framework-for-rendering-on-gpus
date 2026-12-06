@@ -1,0 +1,110 @@
+REVIEW1 of Lesson 128 "Hybrid pass orchestration" (independent reviewer, 8 November 2026)
+
+SUMMARY: The measurements, the plans.out sentences, the step-0 listing, the 19 test titles, "What you write" against the
+answer and the answer against refimpl all agree. Found: a VUID cited for a condition it does not have, a misquoted spec
+sentence, two false general statements about barriers (one contradicted by the check's own design), a GPU test that
+submits a learner's wrong plan into the shared test process, two header promises no test checks (two surviving
+mutations), measurement lines over 86 characters, and figure and wording faults.
+
+What I ran
+- Read lesson.md, the page, HybridFrame.hpp, Test128HybridFrame.cpp, answer/src/HybridFrame.cpp, refimpl.cpp's Lesson
+  128 section (identical to the answer but for the header lines and an extra <algorithm>), renders/{measure128.cpp,
+  make.out, words.out, plans.cpp, plans.out, mutations.py, mutations.out, shaders/*}, sim/*, diagrams.py.
+- Rebuilt and ran renders/plans.cpp against the answer: identical to plans.out. Ran /tmp/work-0/chk128.cpp: "measure
+  Plan() == engine plan".
+- Spec text checked in /tmp/work-0/vkdocs-1.3.275/chapters (accelstructures.adoc 340-372, synchronization.adoc 90-110,
+  185-195, 736-760) and validusage.json (VkMemoryBarrier2 03927, 06256).
+- Six extra mutations of refimpl.cpp, one at a time, -O0, with the lesson's mutations.py runner (scratch
+  /tmp/work-0/rev128/mut.py, results in mut.out): 'WAW without access' MISSED 23/23; 'src access unchecked' MISSED
+  23/23; 'dst access unchecked' CAUGHT; 'writes before reads' (the plan's two loops swapped) MISSED 23/23; 'reader
+  ending tests src' CAUGHT; 'WAR with read access' MISSED (harmless).
+- verify_fixits.sh 127a and 128a: both ok, outputs unchanged. check_api_names (0 flagged), check_prose (0 faults),
+  check_sigs (all found), term_links (all in sense). Figures rendered with playwright and looked at
+  (/tmp/work-0/rev127/shots/128-fig*.png). awk line lengths of every .out.
+
+Findings
+
+1. E  lesson.md lines 47-49 (Step 1) and Test128HybridFrame.cpp lines 102-103: "with the rayQuery feature, a barrier's
+   stages for that access may include "one of the VK_PIPELINE_STAGE_*_SHADER_BIT stages"
+   (VUID-VkMemoryBarrier2-dstAccessMask-03927)". 03927 has no rayQuery condition. The condition is
+   VUID-VkMemoryBarrier2-dstAccessMask-06256: "If the rayQuery feature is not enabled and dstAccessMask includes
+   VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR, dstStageMask must not include any of the VK_PIPELINE_STAGE_*_SHADER_BIT
+   stages except VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR".
+   Fix: cite both: 03927 allows "one of the VK_PIPELINE_STAGE_*_SHADER_BIT stages"; 06256 forbids them, but for the ray
+   tracing stage, unless the rayQuery feature is enabled.
+
+2. E  lesson.md lines 62-63 (Step 2): the quote "only the stages the application specifies are considered part of each
+   access scope". Spec 1.3.275, synchronization.adoc line 760: "only the stages the app specifies are considered part
+   of each access scope." Fix the word: "app".
+
+3. E  lesson.md line 70 (Step 2): "A barrier recorded before a step orders everything before it against everything after
+   it." A barrier orders only the work of the stages it names (Step 2's own previous paragraph). Fix: "A barrier orders
+   the work of its source stages recorded before it against the work of its destination stages recorded after it,
+   however many steps later."
+
+4. E  lesson.md line 237 (Step 10, why): "two barriers, one with the right source and one with the right destination,
+   do not make one dependency". They do when they chain: synchronization.adoc lines 94-99, "a chain exists if the
+   intersection of Scope2nd in the first dependency and Scope1st in the second dependency is not an empty set". The check
+   itself relies on a chain: "readers forgotten at a write" (line 242) is right only because the reader is ordered
+   before the write between them, and that write before the next.
+   Fix: say that barriers chain when the first's destination stages meet the second's source stages; that the check
+   follows a chain only through a write between (the readers forgotten), and otherwise asks for one barrier that covers
+   both sides, which is stricter than the specification: it can report a hazard that a chain covers. The header's
+   "no single barrier" already says this.
+
+5. S  lesson.md lines 65-68 (Step 2): "but no two of the five stages these steps use share one (transfer, build,
+   graphics, compute, ray tracing)": "share one" what? Fix: "these steps' five stages lie in five different stage
+   orders (the transfer, acceleration structure build, graphics, compute and ray tracing pipelines), so the earlier or
+   later stages a barrier takes in are never another step's".
+
+6. G  Test128HybridFrame.cpp lines 435-478 (the GPU test): the learner's plan is recorded and submitted whatever it is;
+   line 438's FAIL_CHECK does not stop it. A plan with a barrier missing submits a synchronization hazard inside the
+   shared test process (TestEngine upto). Found 8 November: such a hazard left layer 1.3.275 crashing later, unrelated
+   tests in 2 of 12 runs (/tmp/bundle/lessons/109/renders/instability.out).
+   Fix: before recording, check the plan with the test's own coverage rule, independent of the learner's
+   ValidateHybridBarriers, and REQUIRE it, so a wrong plan fails the test without being submitted.
+
+7. G  Header HybridFrame.hpp lines 81-82 promises the accesses are checked for "a read after a write or a write after a
+   write". Two learner mistakes pass all 19 tests (mutations above): the write-after-write check made with stages only,
+   and the read-after-write check that compares only the destination's access. Fix: a test of a rewrite whose barrier
+   has the stages and the wrong access (copy after copy: TRANSFER to TRANSFER with SHADER_READ), and of a read whose
+   barrier has the right destination but the wrong source access; add both mutations to mutations.py and the page's
+   count (33 to 35).
+
+8. S  lesson.md line 205 (Step 9, why): "all the reads before the writes | a write's barrier is made before step i;
+   made first, a read of another resource at i would join it instead of the barrier before it." That is an effect, not
+   a reason; the plan with the two loops swapped passes all 19 tests and is also correct (mutation above).
+   Fix: say it is a convention, both orders give a correct plan (measured), and what the order changes: a read at a step
+   that also writes joins the barrier already there since its write instead of the step's own.
+
+9. E  renders/make.out lines 3, 7, 11, 15 and 22 are 87 characters long (awk length): over the course's 86.
+   Fix: shorter wording in measure128.cpp's Show(), rerun make.sh three times (md5 identical), re-range @terminal.
+
+10. S lesson.md line 77 (Step 3): "32 by 32 points on the floor", two lines after "Lesson 125's backdrop"; the scene has
+   no floor: grid.comp's points are on the backdrop's plane ("the floor, where the backdrop is"). Fix: "on the
+   backdrop", and the same in renders/shaders/grid.comp's comments.
+
+11. G lesson.md lines 86-87 (Step 3): "each frame's queries read the top level built from its own instance." The
+   evidence is only that the two counts differ (114 and 122, make.out line 3). Fix: measure each frame alone, its own
+   command buffer, its own build (x 0.5, then x 0.1), and show that the grids match the two frames' 114 and 122.
+
+12. E diagrams.py line 50 (frame figure, B3): "BUILD | TRANSFER to TRANSFER, TRANSFER_WRITE": the source access,
+   TRANSFER_WRITE (Test128 line 319 is the stage; measure128.cpp Plan() row 3 src access kCopyWrite), is left out,
+   unlike B1's and B2's "stage, access to stage, access". Fix: "BUILD | TRANSFER, TRANSFER_WRITE to TRANSFER,
+   TRANSFER_WRITE".
+
+13. S diagrams.py lines 103-106 (plan figure): "source += ...", "destination += ..."; the plan ORs bits (Step 9's
+   write says |=); adding the same bit twice would be wrong. Fix: "|=".
+
+14. S lesson.md line 52: @figure frame, in Step 1, shows the plan's five barriers before hazards (Step 2) and the plan
+   (Steps 6 and 9) are explained, and Step 9's why (line 203) cites "the plan's B2" from it, eight steps later.
+   Fix: show the figure in Step 9 too, and say in Step 1 that the bars are the barriers Step 9's plan gives.
+
+15. G lesson.md lines 279-281 (Done when): the last test is also skipped without the validation layer (Test128 line
+   338), and it records one triangle, not Step 3's backdrop and arrow. Fix: "...records two frames of {copy, build,
+   compute query}, Step 3's steps without the fragment pass, with one triangle, ... and needs a GPU with ray queries and
+   the validation layer; elsewhere it is skipped, and says why."
+
+16. S lesson.md line 289 (At work): "as Step 4 showed it does not see every hazard of a ray query". Step 4 showed more:
+   it saw none of the builds' hazards either (no barrier between the copy and the build that reads it: nothing).
+   Fix: "as Step 4 showed, it saw only the copies' hazard, none of the builds' or the queries'".

@@ -1,0 +1,105 @@
+REVIEW_B of Lesson 16 "Mapped memory: coherent or not" (independent reviewer, 2026-11-11)
+SUMMARY: Step 8's new paragraph is backed by its measurement (I re-ran renders/flags.sh: identical output, and a control run passes 14 of 14), but the page now contradicts itself in two places: Step 11's @checks note still says "it was not measured", and Step 11's job says "changed in one place" where Step 8 says "in two ways". The sync figure's bounds condition, read as code, refuses VK_WHOLE_SIZE. 3 E, 5 G, 6 S.
+
+What I ran
+- Read /tmp/work-0/b_template.txt (including "Lessons from the first review", re-read after it changed at 13:07),
+  lesson.md (13:02, the maintainer's edit included), B_NOTES.txt, the backup /tmp/work-0/backupB/16.lesson.md (Steps 8
+  to 13 compared row by row), answer/src/GpuMemory/MemoryAllocator.cpp and Buffer.cpp, frg/tests/Test16Mapped.cpp
+  (every test body, and each FRG_TEST's third string, which TestMain prints as "Hint" when the test fails),
+  frg/include/GpuMemory/MemoryAllocator.hpp, Core/Result.hpp (FRG_CHECK), diagrams.py (sync, mapped_range),
+  renders/flags.sh, flags.out, make.sh, make.out, refimpl.cpp around lines 5776 to 5830.
+- sim/ files read (not yet regenerated when last checked, 13:17 UTC): every file 2026-11-03 22:44:45 (summary.json,
+  step-0.txt, step-11.txt, chunks.json). chunks.json matches the answer's //@@ step markers for every step; summary.json's
+  10 names equal the current test file's titles.
+- Built the page: lesson.py ... --out /tmp/work-0/rv/16.html. It differs from the course's
+  lessons/16-mapped-memory-coherent-or-not.html, which was built at 12:56, before the 13:02 edit (finding 8).
+- Re-ran bash renders/flags.sh /home/you/gpud-course: output identical to flags.out ("FAILED The allocator says
+  whether an allocation's memory is coherent", "13 of 14 passing."). Ran a control, the same script with the line kept
+  (/tmp/work-0/rv/b16/control.sh): "14 of 14 passing." The 14 are Lesson 16's 10 tests plus TestCraft.cpp's 4.
+- VUIDs looked up in validusage.json: VkMappedMemoryRange offset-00687, size-00685, size-00686, size-01389, size-01390,
+  sType-sType, pNext-pNext: all exist with the meaning the page gives. vk.xml: vkFlush/InvalidateMappedMemoryRanges'
+  error codes are VK_ERROR_OUT_OF_HOST_MEMORY and VK_ERROR_OUT_OF_DEVICE_MEMORY, as Step 12 says.
+- Cross-references read: Lesson 15 Step 14 (a moved-from buffer has no allocator; the memory bound at the allocation's
+  offset), Step 15 (Write's bounds without a sum), Lesson 11 Steps 5, 10, 14.
+- Every number in Step 10's rules recomputed by hand through the answer's MakeMappedRange (including 2^64 - 11, 5 bytes,
+  memory 2^64 - 2: offset 2^64 - 64, size 62, end 2^64 - 2).
+- python3 tools/check_api_names.py: 0 flagged (it reads the course's page, which is the 12:56 build).
+
+Findings
+
+1. E  Step 11, @checks note, last sentence: "(That follows from reading the test and the answer; it was not
+   measured.)" Step 8 now cites a measurement of exactly this, renders/flags.out, and it reproduces (above). The two
+   notes contradict each other. Fix: "(Measured: renders/flags.out, the reference engine without the line that keeps
+   the flags: that test alone fails.)"
+
+2. E  Step 11, job: "Lesson 11's Allocate, already in your MemoryAllocator.cpp, changed in one place." The next two
+   sentences describe two changes (the alignment, and block.properties), the idea and the pseudocode three edits (the
+   memory-properties call moved up, the alignment, the flags kept), and Step 8 now says "Step 11 changes it all the same,
+   in two ways". A learner told "one place" may stop after the first. Fix: "changed in two ways, in three places: ...".
+
+3. E  Step 12, @figure sync (diagrams.py line 119). The third check's code line is
+   `offset > a.size || size > a.size - offset`. With the default size, VK_WHOLE_SIZE, `size > a.size - offset` is true,
+   so the condition as written refuses every whole-allocation Flush; the answer has
+   `size != VK_WHOLE_SIZE && size > allocation.size - offset`. The words below it ("a size of VK_WHOLE_SIZE is never
+   past it") patch it, but the flow kit presents the first line as "the condition as the code writes it". The first
+   check, `block.memory != allocation.memory`, likewise reads blocks_[index] without the index bound, the null memory
+   and the null device the rule requires. With the brief's new rule (a figure's boxes in words, no code lines), the fix
+   is: drop the code lines from the checks, keep "not one of this allocator's?", "the CPU cannot see it?", "past the end
+   of the allocation? (VK_WHOLE_SIZE never is)", "nothing to keep in step?".
+
+4. G  The coherence test's printed hint contradicts the page. Test16Mapped.cpp, "The allocator says whether an
+   allocation's memory is coherent", third string: "Look up the block's memoryTypeIndex in
+   vkGetPhysicalDeviceMemoryProperties and test HOST_COHERENT." The page (Step 6, Step 12's rule "with no Vulkan call")
+   says IsCoherent reads block.properties and asks Vulkan nothing. This is the test that fails for the learner who forgot
+   Step 11's flags (Step 8 says so), so its hint sends them to the other design. Not the writer's file. Fix (maintainer):
+   the hint "IsCoherent reads the block's properties, kept by Allocate (Step 11): false here means the block never kept
+   them, or the HOST_COHERENT bit is not tested."
+
+5. G  The buffer test's printed hint contradicts Step 13. "Flush and Invalidate accept a buffer's own range, and refuse
+   any other", third string: "Check the range against the allocation first". Step 13's rule is the buffer's bounds,
+   size_, not the allocation's ("Checked only by the allocator, a flush of bytes 1000 to 1023 would pass"). Fix
+   (maintainer): "Check the range against the buffer's size first: an offset past it, or a size past what is left ..."
+
+6. G  Step 10, @figure mapped_range, and Step 12's checks: the same new-brief issue as finding 3 for the code lines
+   `offset >= memorySize` and `size == VK_WHOLE_SIZE`. They are correct as code, so this is only the figure rule.
+   Fix: words only ("starts at or past the memory's end?", "asked for VK_WHOLE_SIZE?").
+
+7. G  Step 8, terminal output from sim/step-0.txt (2026-11-03): "in src/MemoryAllocator.cpp", "src/Buffer.cpp", against
+   the table's frg/src/GpuMemory/MemoryAllocator.cpp and Buffer.cpp. Pre-module sim/; check after regeneration that the
+   ranges 3-6 and 26-42 still select the same lines.
+
+8. G  The course's built page is stale: lessons/16-mapped-memory-coherent-or-not.html (12:56:07) predates lesson.md
+   (13:02:13), so it does not have the new Step 8 paragraph. Rebuild it (and re-run check_api_names) before zipping.
+
+9. S  Step 8, the maintainer's paragraph. (a) "the memory's flags, which the block now keeps, are read only once Step
+   12's IsCoherent reads them" is circular ("read only once ... reads them"). (b) "The new alignment no test can see on
+   this machine" puts the object first; for this learner a plain order reads faster. (c) `renders/flags.out` is not in
+   code font, as every other renders/ reference is. (d) It does not say what was measured. Suggested text: "No test on
+   this machine can see the new alignment (Step 5). The flags the block now keeps are first read by Step 12's
+   IsCoherent: a block that does not keep them fails "The allocator says whether an allocation's memory is coherent" at
+   Step 12 (measured with the reference engine without that one line, `renders/flags.out`: that test alone fails)."
+   Also: flags.out's "13 of 14" counts TestCraft.cpp's four tests; flags.sh could print a control line as my
+   control.sh does, so the file shows 14 of 14 without the change.
+
+10. S Step 10, rule "an offset at or past memorySize gives a size of 0 ...; this is checked first". The offset is
+   rounded down before it (pseudocode, answer, figure). "First" means before the VK_WHOLE_SIZE case. Fix: "checked
+   before the VK_WHOLE_SIZE case".
+
+11. S Step 10, rule on the step up: its last sentence, "And 96 bytes at 4000 of 4096 become offset 3968 and size 128",
+   is a range that ends exactly at the memory's end (no step up at all), not a wrap case. Fix: move it to the rule "an
+   end already on an atom stays where it is", or to the end-is-memorySize rule.
+
+12. S Step 10, @checks note: "without it there is nothing to check against, and the test returns without checking
+   anything." It is then reported as passing (it returns after FRG_REQUIRE_GPU without a failed check, and TestMain.cpp lines
+   269-270 count a test as skipped only when FRG_REQUIRE_GPU marked it; read, not run). Say so: "and is
+   reported as passing, though it checked nothing".
+
+13. S Dictation outside the held parts: Step 11's rule is the code line
+   `alignment = MappedAlignment(alignment, properties, device_->Properties().limits.nonCoherentAtomSize)`; Step 12's
+   rule gives `FRG_CHECK(vkFlushMappedMemoryRanges(device, 1, &range))`. Fix: state the requirement (the alignment
+   becomes Step 9's answer for the chosen type and the device's atom; each call goes through FRG_CHECK) and leave the
+   lines to the pseudocode.
+
+14. S B_NOTES.txt "Possibly wrong" still describes Step 8's old wording, now replaced by the maintainer; and with the
+   brief's new rule, the paths no test can see (the alignment change in Allocate, the unmapped refusal, the Vulkan path
+   of Flush/Invalidate, the buffer-versus-allocation bounds) belong in the notes as candidates for a test.

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setting up on Windows — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">1. A C++ compiler</a>
+<a href="#sec1" class="sub">Why g++ was not recognised</a>
+<a href="#sec2">2. CMake</a>
+<a href="#sec3">3. The Vulkan SDK</a>
+<a href="#sec4">4. clang-tidy (optional)</a>
+<a href="#sec5">If anything fails, run this first</a>
+<a href="#sec6">Checking it worked</a>
+<a href="#sec7">If something still fails</a>
+<a href="#sec8">An honest note</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Documentation</span></div>
+<div class="eyebrow">Docs</div>
+<h1>Setting up on Windows</h1>
+<p>The course runs on Windows only. Three things to install. Nothing needs a Developer Command Prompt — the scripts
+find Visual Studio themselves.</p>
+<h2 id="sec0">1. A C++ compiler</h2>
+<p><strong>Visual Studio Build Tools</strong> is the least trouble. It is free and does not
+require full Visual Studio.</p>
+<ol>
+<li>Go to <a href="https://visualstudio.microsoft.com/downloads/">https://visualstudio.microsoft.com/downloads/</a></li>
+<li>Scroll to <strong>Tools for Visual Studio</strong>, download <strong>Build Tools for Visual Studio</strong></li>
+<li>In the installer tick <strong>Desktop development with C++</strong>, then install</li>
+</ol>
+<p>About 2 GB. Nothing else in that list is needed.</p>
+<p>The scripts build with Visual Studio's compiler only.</p>
+<h3 id="sec1">Why <code>g++</code> was not recognised</h3>
+<p><code>g++</code> is a Unix compiler and Windows does not ship one. Visual Studio's
+compiler is <code>cl.exe</code>, and it is deliberately kept off the global PATH — it only
+appears inside a "Developer Command Prompt for Visual Studio", because several
+Visual Studio versions can be installed side by side and each needs different
+environment variables.</p>
+<p><code>FindCompiler.bat</code> does what that command prompt does. It asks <code>vswhere.exe</code>,
+which ships with the Visual Studio Installer at a known location, where Visual
+Studio is, then runs its <code>vcvars64.bat</code>. So a plain <code>cmd</code> window works.</p>
+<h2 id="sec2">2. CMake</h2>
+<p><a href="https://cmake.org/download/">https://cmake.org/download/</a> — the Windows x64 installer. <strong>Tick "Add CMake to
+the system PATH"</strong> during installation.</p>
+<p><code>shadertool</code> builds with it, and so does the course helper that <code>OpenCourse.bat</code> runs
+and that records your results. The engine's tests and the apps build without it.</p>
+<h2 id="sec3">3. The Vulkan SDK</h2>
+<p><a href="https://vulkan.lunarg.com/sdk/home#windows">https://vulkan.lunarg.com/sdk/home#windows</a></p>
+<p>Needed for <code>shadertool</code>: headers, the loader, <code>glslangValidator</code> for compiling
+shaders and <code>spirv-val</code> for validating them. The installer sets <code>VULKAN_SDK</code> and
+adds its tools to PATH.</p>
+<p>Needed for the engine lessons too. I once said they compile without it; that was
+wrong. The engine's headers use Vulkan's types, and from Lesson 05 your engine calls
+Vulkan, so both the headers and the loader's library are required. The scripts pass
+<code>%VULKAN_SDK%\Include</code> to the compiler and link <code>vulkan-1.lib</code> for you.</p>
+<p>The validation layer comes with the SDK; the course is run with its layer 1.4.357. Pages not yet redone on Windows
+quote layer 1.3.275, which words and lays out its messages otherwise: 1.4.357 puts no <code>[ ID ]</code> or <code>MessageID</code> at the
+start of the text, and some checks have IDs of their own. The pages that quote messages say so, and Lesson 109
+measures both versions side by side.</p>
+<p><strong>If you have just installed the SDK, open a new terminal.</strong> Environment
+variables set by an installer do not reach shells that were already running,
+and <code>VULKAN_SDK</code> is how the scripts find it.</p>
+<h2 id="sec4">4. clang-tidy (optional)</h2>
+<p>Only <code>frg\Review.bat</code> needs it: it reads your code the way a reviewer would, and
+nothing in it fails your tests. Install LLVM with the Windows x64 installer,
+<code>LLVM-&lt;version&gt;-win64.exe</code>, from <a href="https://github.com/llvm/llvm-project/releases">https://github.com/llvm/llvm-project/releases</a>.</p>
+<p>The installer offers to add LLVM to PATH. If your PATH is already longer than
+1024 characters it says "PATH too long installer unable to modify PATH!", and
+installs everything else anyway. <code>Review.bat</code> does not need PATH: it also looks
+in <code>C:\Program Files\LLVM\bin</code>, and in Visual Studio's own copy, which the
+installer's "C++ Clang tools for Windows" component adds. To run <code>clang-tidy</code>
+from a terminal yourself, add <code>C:\Program Files\LLVM\bin</code> under "Edit
+environment variables for your account" (Path, Edit, New), then open a new
+terminal. Do not use <code>setx</code> for this: it cuts the value to 1024 characters, and
+the end of your PATH with it.</p>
+<h2 id="sec5">If anything fails, run this first</h2>
+<pre><code>cd frg
+CheckSetup.bat
+</code></pre>
+<p>It reports which Visual Studio installations exist, whether the C++ compiler
+tools are among them, and which other tools are on PATH. That distinguishes the
+two common cases: Visual Studio absent, versus Visual Studio present without
+the C++ workload.</p>
+<p><strong>The second is by far the more common.</strong> Visual Studio installs the IDE and
+the C++ compiler as separate components. Installing Visual Studio and not
+ticking "Desktop development with C++" gives you an editor and no compiler.
+Open "Visual Studio Installer" from the Start menu, press Modify, tick it, and
+press Modify again.</p>
+<h2 id="sec6">Checking it worked</h2>
+<p>From a normal Command Prompt, in the course folder:</p>
+<pre><code>cd frg
+TestEngine.bat list
+TestEngine.bat 1
+</code></pre>
+<p>The first lists the lessons. The second reports which functions you have not
+written yet, which on day one is all of them. That output means everything is
+working.</p>
+<p>Then:</p>
+<pre><code>cd ..
+shadertool.bat --info
+</code></pre>
+<p>This builds shadertool on first run, which takes a minute, then prints your
+GPU's name and limits.</p>
+<h2 id="sec7">If something still fails</h2>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>No C++ compiler found</code></td>
+<td>Step 1 did not complete, or "Desktop development with C++" was not ticked</td>
+</tr>
+<tr>
+<td><code>cmake is not recognized</code></td>
+<td>Step 2, or PATH was not ticked during install</td>
+</tr>
+<tr>
+<td><code>glslangValidator not found</code></td>
+<td>Step 3</td>
+</tr>
+<tr>
+<td><code>clang-tidy is not installed</code></td>
+<td>Step 4</td>
+</tr>
+<tr>
+<td><code>vkCreateInstance failed: VK_ERROR_INCOMPATIBLE_DRIVER</code></td>
+<td>No Vulkan driver the loader can use (shadertool says this with the driver hidden), or one too old for Vulkan 1.3. Install or update it from your GPU vendor</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec8">An honest note</h2>
+<p>The course is tested on one machine: Windows 11, MSVC 19.51 (Visual Studio 2026
+Build Tools), the Vulkan SDK 1.4.357, and Mesa's lavapipe, a CPU standing in for the
+GPU. <code>VerifyWindows.bat</code> ran every script there on 3 December 2026; a real GPU was not
+used. If a script misbehaves, the underlying command is plain enough to run by hand, in
+<code>frg</code>, from a "Developer Command Prompt for Visual Studio". Until Lesson 01's functions
+are written, its link fails on each of them:</p>
+<pre><code>if not exist build mkdir build
+cl /nologo /std:c++20 /EHsc /I include /I third_party /I tests /I &quot;%VULKAN_SDK%\Include&quot; ^
+   tests\TestMain.cpp tests\Test01UniqueHandle.cpp /Fe:build\FrgTests.exe
+</code></pre>
+<p>MSVC 19.51 first warns twice about <code>third_party\doctest.h</code> (C5285, which <code>TestEngine.bat</code>
+silences), then prints <code>error LNK2019: unresolved external symbol</code> once for each of the
+nine functions, and ends with <code>fatal error LNK1120: 9 unresolved externals</code>.</p>
+<p>Tell me what it printed and I will fix the script.</p>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

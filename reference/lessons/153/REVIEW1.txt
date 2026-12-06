@@ -1,0 +1,128 @@
+REVIEW1 of Lesson 153 "Cooperative matrices from a shader" (independent reviewer, 7 November 2026)
+SUMMARY: every number on the page matches make.out and variants.out, and the answer matches the reference app. The faults:
+the outcome calls the filters Lesson 151's (they are not) and says "one instruction" where Step 2 says "a few"; "each
+workgroup is one subgroup" is not what Vulkan promises for a SPIR-V 1.6 module; Step 7's "What you write" leaves out
+everything the picture checks depend on (the image, A's order, B's weights, the pixel mapping) and fp16 conversion is
+never explained; two spec requirements of the cooperative path are not explained or not checked (computeFullSubgroups must be
+enabled for the flag; cooperativeMatrixSupportedStages is never read); a shipped .bat says it was never built with MSVC,
+which docs/STATUS.md contradicts.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course into scratch: output identical to renders/make.out (42 lines); 153-given.png
+  unchanged (md5 9a43f454...); words.out empty.
+- glslangValidator -V --target-env vulkan1.3 on both given shaders, then spirv-dis: SPIR-V 1.6; coopmat.comp declares
+  Float16, StorageBuffer16BitAccess, VulkanMemoryModel, CooperativeMatrixKHR and "OpExecutionModeId %main LocalSizeId";
+  portable.comp only Shader and StorageBuffer16BitAccess.
+- apps/lesson153/{portable,coopmat}.comp diffed with tools/verify/coopmat/ copies: identical. answer/main.cpp against
+  reference_apps/lesson153/main.cpp: markers only.
+- Every number of Steps 4, 5 and 7 against make.out and variants.out (98,304 - 97,446 = 858; 1/510 = 0.00196).
+- The five pixel checks of expected.spec recomputed by hand from Input() and B: (3,3) 0.1611 -> 41; (8,3) 0.552 -> 141;
+  (72,3) 0.5 + 0.25635 -> 193, without the 0.5 65; (131,8) 0.75 -> 191; (200,3) 1.35397 - 0.51032 = 0.84365 -> 215.
+- VUIDs looked up in validusage.json: VUID-VkShaderModuleCreateInfo-pCode-08740, VUID-RuntimeSpirv-storageBuffer16BitAccess-
+  06331, VUID-RuntimeSpirv-LocalSizeId-06434, VUID-VkPipelineShaderStageCreateInfo-flags-02785 and -module-08987,
+  VUID-RuntimeSpirv-cooperativeMatrixSupportedStages-08985. Spec 1.3.275 chapters/interfaces.adoc lines 4351-4364 and
+  4436-4452 (full subgroups and a varying SubgroupSize for SPIR-V 1.6). appendices/VK_KHR_cooperative_matrix.adoc (Last
+  Modified 2023-05-03) and VK_NV_cooperative_matrix.adoc (2019-02-05).
+- docs/STATUS.md lines 350-374 and tools/verify/coopmat/{build153.cpp lines 115-131, VerifyCoopMat.bat, README.md}.
+- bash /tmp/bundle/verify_fixits.sh ... 152a and ... 153a: both "broken: not passing; fixed: PASS"; broken.txt unchanged.
+- Cross-references: Lesson 151 (the 5 x 5 B3 a-trous kernel), 152, 62 (full subgroups, SPIR-V 1.6), 10 (16-bit storage),
+  99/21/55 (specialization constants), 124 (now "Hit records for a scene"), 154 ("Capstone integration"). grep of every
+  lesson.md: "fp16" occurs in no lesson before 153.
+- Figures screenshotted from the built page with playwright (route, product, tile, device): legible, nothing over text.
+- Test-process safety: no engine tests; the app runs in its own process under RunApps' 300 s timeout.
+
+Findings
+
+1. E  lesson.md line 17 (outcome): "Lesson 151's [[filters]], written as a matrix product". B's filters are a 4 x 4 box blur,
+   an x and a y gradient, a sharpen and twelve value pickers (answer/main.cpp lines 72-77); Lesson 151's filter is the 5 x 5
+   B3-spline a-trous kernel with depth and normal guides. Fix: "Small image filters, like Lesson 151's but 4 x 4, written as a
+   matrix product".
+
+2. E  lesson.md lines 19-20 (outcome): "multiplies a 16 x 16 tile on the GPU's matrix hardware in one instruction". Step 2
+   (line 45) says "in a few instructions" and coopmat.comp line 25 "a handful of instructions for 4,096 multiply-adds". Fix:
+   "with one shader instruction, coopMatMulAdd, which the matrix hardware runs in a few".
+
+3. E  lesson.md line 162 (Step 7 why: "a cooperative matrix belongs to one subgroup, so each workgroup is one subgroup") and
+   diagrams.py line 50 (tile figure: "The workgroup is exactly one subgroup"). The shaders are SPIR-V 1.6 (spirv-dis), and for
+   a module of 1.6 or later the 1.3.275 specification lets SubgroupSize vary: "the SubgroupSize decorated variable will
+   contain the subgroup size for each subgroup that gets dispatched. This value must be between minSubgroupSize and
+   maxSubgroupSize" (interfaces.adoc 4436-4448). The app sets the workgroup to DeviceDescription::subgroupSize; on a device
+   whose minSubgroupSize is smaller, a workgroup may be two subgroups. What Vulkan requires is VUID-VkPipelineShaderStageCreate
+   Info-module-08987: "the local workgroup size in the X dimension of the pipeline must be a multiple of subgroupSize". Fix:
+   say what is required (the VUID) and what is not promised; that the engine's ComputePipelineBuilder has no required subgroup
+   size (VkPipelineShaderStageRequiredSubgroupSizeCreateInfo); that this was not and cannot be run here.
+
+4. G  lesson.md lines 140-156 (Step 7 "What you write"): the step is the whole app, but it never gives what the five pixel
+   checks (tolerance 1) depend on: the image (answer lines 50-53: checkerboard ((x >> 3) + (y >> 3)) & 1, 0.25 / 0.75, plus
+   0.2 x / 63 - 0.1, coordinates clamped to the image), A's order (row y x 64 + x, element k = 4 dy + dx at offset (dx - 1,
+   dy - 1)), B's weights (column 0: 1/16; 1: -1/8 where dx < 2, else 1/8; 2: the same in dy; 3: 1/2 on the inner 2 x 2, -1/12
+   on the ring; column 4 + k: 1 at row k, k < 12), and the picture (256 x 128, band x / 64, row y x 64 + x % 64, clamped to
+   0..1, x 255, rounded). Step 1 says only "a gentle ramp"; README.md is no more precise. A learner cannot pass stage 5
+   without opening "Compare with mine". Fix: put them in the step, and the weights in the product figure.
+
+5. G  Step 7 item 2: "`ToHalf` rounding to nearest even; ... `FromHalf`". fp16 appears in no earlier lesson (grep), and the
+   two functions are 20 lines of bit work (exponent rebias by 112 / 15 - 127, subnormals, round to nearest even with a carry
+   into the exponent). No layout, no diagram, no reason per line. Fix: explain fp16's 1 + 5 + 10 bits with a figure and each
+   branch of ToHalf, or give the two functions as given code and say so; check the names against tools/api_names_allow.txt.
+
+6. G  Step 7 item 4 and the why "full subgroups | where offered, so that no subgroup is cut short". The answer enables
+   computeFullSubgroups (and subgroupSizeControl) with coop (answer line 111); using the flag without the feature breaks
+   VUID-VkPipelineShaderStageCreateInfo-flags-02785 ("If flags has the VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_
+   BIT flag set, the computeFullSubgroups feature must be enabled"); the step does not say to enable it. "cut short" is not
+   explained; Lesson 62 (line 57) taught that a SPIR-V 1.6 shader whose x size is a multiple of the subgroup size already
+   has full subgroups. Fix: item 4 names computeFullSubgroups; the why says what a part-full subgroup is, points to Lesson 62,
+   and says why the flag is asked for anyway. subgroupSizeControl is enabled but never used: drop it or say why.
+
+7. G  Neither the app nor the checker reads VkPhysicalDeviceCooperativeMatrixPropertiesKHR::cooperativeMatrixSupportedStages;
+   VUID-RuntimeSpirv-cooperativeMatrixSupportedStages-08985: "OpTypeCooperativeMatrixKHR and OpCooperativeMatrix*
+   instructions must not be used in shader stages not included in ... cooperativeMatrixSupportedStages". Step 3 ("the app must
+   find its own there before it asks for anything") is then incomplete. Fix: query it through vkGetPhysicalDeviceProperties2
+   and require VK_SHADER_STAGE_COMPUTE_BIT, in the reference app (and answer) and in build153.cpp; say it cannot be run here.
+
+8. G  Step 7 item 6 "C cleared" has no reason. Left out, the cooperative run starts from what the portable run wrote into C,
+   so a cooperative path that wrote nothing would pass the check; this cannot be seen on the course's GPU. Fix: a why line
+   saying so, and that it was not run here.
+
+9. G  lesson.md lines 178-181 (Step 8): only the Windows command for the checker. Linux needs the shaders compiled first
+   (tools/verify/coopmat/README.md line 10-11: build153.cpp reads portable.spv and coopmat.spv from its folder). Fix: add the
+   Linux lines (two glslangValidator calls, g++, run), the commands renders/make.sh runs.
+
+10. E  tools/verify/coopmat/VerifyCoopMat.bat, :build_failed: "This program has been built with g++ on Linux but never with
+    MSVC, so these messages are exactly what is needed." docs/STATUS.md lines 371-374: on 27 September it was built with MSVC
+    14.44 and passed. Fix: "This program was built with MSVC 14.44 on 27 September and with g++ on Linux; it has been edited
+    since, so these messages are exactly what is needed." (keep the file's CRLF).
+
+11. S  Step 7 item 6 "dispatched 1 x 2,048 groups or 512" names neither path; the why line lists them in the other order. Fix:
+    "the portable path 1 x 2,048 groups of 16 x 4, the cooperative path 512 groups of one subgroup".
+
+12. S  Step 7 why line 168, Step 5 table line 114, README.md line 51: "pixels 65 and 64" reads as pixel coordinates. Fix: "the
+    two gradient checks read 65 and 64 where 193 and 191 are expected".
+
+13. S  Step 5 table line 112: "the sum kept in fp16 | stage 4 |" while the app also exited with code 1 (variants.out), as the
+    two rows above say "stage 4, exit 1". Fix: "stage 4, exit 1".
+
+14. S  lesson.md lines 189-192 (At work): "became a Khronos extension in 2023" is right (VK_KHR_cooperative_matrix.adoc, Last
+    Modified 2023-05-03; the NV extension 2019-02-05), "supported by several vendors" cannot be checked here. Fix: say so.
+
+15. S  /home/you/gpud-course/lessons/images/153-four-filters.png (1,871 bytes, 27 September) is referenced by no page,
+    lesson.md or tool. Fix: remove it, or leave it to the owner if images are pruned course-wide.
+
+16. S  diagrams.py device(): no row for computeFullSubgroups, which the app enables with the cooperative path. Fix: add it,
+    marked "where offered".
+
+17. S  Step 3 (lines 62-65) explains maintenance4 without the rule's text; VUID-RuntimeSpirv-LocalSizeId-06434: "If Execution
+    Mode LocalSizeId is used, maintenance4 must be enabled". Fix: quote it.
+
+18. S  /tmp/bundle/fixits/153a/page.md hint 1: "Lesson 153, Step 2: the shaders load row-major, element (row, column) at row
+    x 16 + column". Step 2's prose does not say this; the tile figure says "row-major, stride 16" and portable.comp line 16
+    has a.v[row * 16u + k]. Fix: point to those.
+
+19. S  Step 4 line 81 and README.md line 59: "as Lesson 124's before the course was renumbered" - Lesson 124 is now "Hit
+    records for a scene". Fix: "under its old number, 124 (today's Lesson 124 is another lesson)".
+
+20. S  Plausible mistake not tried: ToHalf truncating instead of rounding to nearest even. The CPU reference and the layout
+    check use the same rounded values, and a pixel moves by at most a level, so it is likely to pass every check. Fix: run it
+    as a variant and say on the page what it shows.
+
+21. S  renders/make.sh: "im.resize(...).save(...tmp-153-given.png) if False else ..." is dead code. Fix: remove the dead
+    branch (output unchanged).

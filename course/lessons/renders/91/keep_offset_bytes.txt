@@ -1,0 +1,139 @@
+
+Lesson 91 · Meshlet generation and culling
+
+  FAILED   Every input triangle is reproduced once, in order
+           ValidateMeshlets(b, idx, 52u, 16u, 12u).empty()
+             got: false
+
+           Why this matters
+             Map each meshlet triangle back through its local vertices and the
+             original index list comes out. Anything else loses or duplicates
+             geometry.
+
+           Hint
+             ValidateMeshlets checks this; a correct build reports nothing.
+
+  FAILED   A local index past its own meshlet's vertices is reported
+           size_t(b.meshlets[1].triangleOffset) * 3u < b.triangles.size()
+             got: 36 <  24
+             meshlet 1's triangleOffset passes the build's triangles: is it
+             counted in triangles?
+
+           Why this matters
+             The bug from reusing the previous meshlet's map: an index pointing
+             at a slot this meshlet never filled. It renders as triangles
+             stretching to wherever that slot points.
+
+           Hint
+             Every local index below the meshlet's vertexCount: "meshlet 1,
+             triangle 0: local index 60, past its 6 vertices".
+
+  FAILED   The fixture's patches become sixteen meshlets, and only those facing away are culled
+           ValidateMeshlets(b, m.indices, uint32_t(m.positions.size()), 16u, 8u).empty()
+             got: false
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 456 <= 384
+             meshlet 6, type A: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 6, type A: culled, though it can be seen
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 528 <= 384
+             meshlet 7, type E: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 7, type E: culled, though it can be seen
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 600 <= 384
+             meshlet 8, type B: kept, though it faces away; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 8, type B: kept, though it faces away
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 672 <= 384
+             meshlet 9, type A: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 9, type A: culled, though it can be seen
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 744 <= 384
+             meshlet 10, type D: kept, though it faces away; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 10, type D: kept, though it faces away
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 816 <= 384
+             meshlet 11, type C: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 11, type C: culled, though it can be seen
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 888 <= 384
+             meshlet 12, type A: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 12, type A: culled, though it can be seen
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 960 <= 384
+             meshlet 13, type C: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 13, type C: culled, though it can be seen
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 1032 <= 384
+             meshlet 14, type B: kept, though it faces away; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 14, type B: kept, though it faces away
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 1104 <= 384
+             meshlet 15, type A: culled, though it can be seen; a meshlet's
+             triangles pass the build's list: is triangleOffset counted in
+             triangles?
+           ConeCulled(ComputeCone(Normals(m, b, b.meshlets[i])), kIntoScene) == away
+             meshlet 15, type A: culled, though it can be seen
+
+           Why this matters
+             Lesson 91 measured each patch: A and C face the camera, B and D
+             away, and E has two triangles of eight facing it (37 pixels drawn
+             facing the camera). Cut at 16 vertices and 8 triangles, each patch
+             is one meshlet, and the cone test culls B and D, and keeps E.
+
+           Hint
+             BuildMeshlets(indices, 16, 8); each meshlet's normals into
+             ComputeCone; ConeCulled with (0, 0, 1).
+
+  FAILED   On the GPU: the cone test on uploaded cones gives ConeCulled's answers
+           (uint64_t(ml.triangleOffset) + ml.triangleCount) * 3u <= b.triangles.size()
+             got: 456 <= 384
+             a meshlet's triangles pass the build's list: is triangleOffset
+             counted in triangles?
+
+           Why this matters
+             The cones are made on the CPU and tested on the GPU, in a task
+             shader in a renderer: here a compute shader. A cone uploaded as a
+             vec4, the axis in xyz and the cutoff in w, must give the same
+             verdict there as here.
+
+           Hint
+             A record of four uints and the cone's four floats, 32 bytes, as
+             std430 lays out the shader's struct (Lesson 88).
+
+
+craft
+
+
+  18 of 22 passing.
+  For file, line and expression detail:  ./TestEngine.sh 91 verbose
+
+
+(exit code 1)

@@ -1,0 +1,41 @@
+#version 450
+// The culling (Lesson 85): one invocation a toy. A toy is kept when its bounding sphere is not wholly outside any of
+// the six planes of the camera's volume; its flag says so, 1 kept, 0 culled.
+layout(local_size_x = 64) in;
+
+struct Toy
+{
+    vec3  centre;
+    float radius;
+    uint  material;
+    uint  shape;
+    float tint;
+    uint  unused;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Toys
+{
+    Toy toys[256];
+};
+
+layout(std430, set = 0, binding = 2) writeonly buffer Visible
+{
+    uint visible[256];
+};
+
+layout(push_constant) uniform Frustum
+{
+    vec4 planes[6];   // xyz a normal pointing in, w a distance
+} frustum;
+
+void main()
+{
+    const uint t = gl_GlobalInvocationID.x;
+    if (t >= 256u)
+        return;
+    uint kept = 1u;
+    for (int p = 0; p < 6; ++p)
+        if (dot(frustum.planes[p].xyz, toys[t].centre) + frustum.planes[p].w < -toys[t].radius)
+            kept = 0u;
+    visible[t] = kept;
+}

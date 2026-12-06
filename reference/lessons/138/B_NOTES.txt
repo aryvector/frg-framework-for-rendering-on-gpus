@@ -1,0 +1,69 @@
+B_NOTES of Lesson 138 "Accumulation buffers" (conversion to the step shape, 11 November 2026)
+
+Steps converted: 8 (the reset), 9 (the update and the noise), 10 (the cost and the floor). Nothing outside Part 3 of
+lesson.md changed. Built with --out into /tmp/work-0/b23/138.html. Checks: lesson.py builds; check_api_names 0
+flagged; term_links: "moves" wrapped twice in new text; background steps' links identical before and after; no @write,
+@why, include list or "frg/" include form left.
+
+diagrams.py changed (figures said code line by line; the first review's rule)
+- key() (Steps 3 and 8): the boxes "state.frames == 0u || !AccumulationStillValid(state.key, now)", "reset = true;
+  frames 0, samples 0, key = now", "frame = state.frames / weight = samplesPerFrame / (state.samples + ...)",
+  "state.frames += 1; state.samples += samplesPerFrame" are now words: "nothing accumulated, or the key changed?",
+  "a reset: start the count again from nothing, and keep the new key", "its index: the frames so far; its weight: its
+  samples over the samples so far plus its own", "count the frame, and its samples, into the state". Note unchanged.
+- cost() (Step 10): "ratio = ...", "n = frames <= 1.0 ? 1 : ceil(frames)", "n > 1 && ExpectedNoise(...) <= ...",
+  "--n", "return n" are now words. Same box line counts, so the hand-drawn loop arrow is where it was. Both rendered and
+  looked at (screenshots in /tmp/work-0/b23/fig-l138-key.png, fig-l138-cost.png).
+
+Removed
+- Step 8 @write item 1, the include list (frg/Accumulation.hpp, <cmath>, <cstdint>, <limits>).
+
+Moved (every old @why row kept as a rule's reason)
+- Step 8: every field (0.5003), frames == 0 is a reset, the weight before counting (4 / 8), samples not frames (12 / 16,
+  and the GPU test), the key kept on a reset.
+- Step 9: the shader's form, weight 1 and Step 4's assignment, infinity with no frames or samples (sigma 0), frames
+  times samples (0.0525).
+- Step 10: at least 1 (FramesToReach(0.0, 4u, 0.01)), the step back (225.00000000000006), 1 + 1e-12
+  (0.030000000000000002), 2 - alpha (0.0497 against 0.0496).
+
+Added, with the evidence
+- Numbers each test compares: read in Test138Accumulation.cpp (exact 1.0f weights, (123, -4, 9) -> the sample, 2.5,
+  4 frames and 16 samples, 0.018625 twice, 1,444 and 1, 900 and 450, 0.1 and 0.3).
+- "counted by frames alone, the first would come out twice as large, 0.298 / sqrt(64)": arithmetic (0.03725 against
+  0.018625); mutation "noise: frames only" failed that test (renders/mutations.out).
+- "the division in double ... a float holds whole numbers exactly only up to 2^24": a property of IEEE single
+  precision; it is a reason for the answer's double, not something a test measures.
+- "without the allowance, 225 frames would not reach 0.03, and the step back would stop at 226": 0.9 / sqrt(900) =
+  0.030000000000000002 > 0.03 in double (python3); mutation "frames: no allowance" fails the boundary test.
+- Step 9's rule that a reset's assignment is the shader's choice: the GPU test's shader source in Test138Spirv.hpp
+  ("pc.weight >= 1.0 ? v : old + (v - old) * pc.weight"), history filled with NaN.
+- (sigma 0.298 x 255)^2 / 4 = 1443.62 (python3).
+
+Checked only by reading (said so on the page)
+- samplesPerFrame 0 for NextAccumulationFrame, and target 0 or samples 0 for FramesToReach: preconditions the header
+  leaves to the caller; no test passes them.
+
+Not changed, noted: the answer and refimpl.cpp's Lesson 138 section are the same code under other names (a, b, s, spp,
+r), as REVIEW1 of 138 recorded; mutations.py quotes refimpl's text.
+
+Names to allow-list: none.
+Not done here: the independent review (maintainer rule 6).
+
+FIX ROUND (REVIEW_B, 11 November 2026). Built into the course; check_api_names 0 flagged; term_links clean.
+- G1 fixed: "the division is done in double" now says no test comes near 2^24 samples (40 at most), so it is checked
+  only by reading it.
+- S2 fixed: the hint says no test needs two frames taken off (226 to 225, 901 to 900, 451 to 450; recomputed with
+  python3: ceilings 901 and 451 for the 900 and 450 cases), so an `if` passes the tests and the `while` is checked only
+  by reading it.
+- S3 fixed: the rule says the test changes element 12 of the matrix only; the other 15 are checked only by reading it.
+- S4 fixed: no semicolons in Step 8's pseudocode (commas).
+- S5 fixed: the rule now leads with "Accumulate does not treat weight 1 as special: the shader ... assigns".
+- S6 fixed: the reset rule gives the reason for zeroing samples (weight 4 / (0 + 4) = 1) and cites the three caught
+  mutations (samples kept, frames not reset, the key not kept).
+- Also: "x" for times in code spans is now "*" (Accumulate, ExpectedNoise, MovingAverageNoiseFloor), × in prose.
+
+FOR THE MAINTAINER (possible test cases; nothing changed):
+- A state with frames 1, samples 16,777,216 (2^24) and the same key, then a frame of 1 sample: in double the weight is
+  float(1.0 / 16777217.0) = 5.960464e-08; divided in float, 16,777,217 rounds to 2^24 and the weight comes out
+  5.9604645e-08 = 2^-24 (checked with numpy float32). A CHECK of weight == float(1.0 / 16777217.0) catches float.
+- A FramesToReach case that needs two frames taken off, if one exists, would test the while.

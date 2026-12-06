@@ -1,0 +1,118 @@
+"""Lesson 51's mutations: each one change to the reference framework's Lesson 51 code (refimpl.cpp), a mistake against
+one of the page's rules, named with its step's subject. Test51Compressed.cpp must catch every one, except those marked
+(passes): the ones the page says no test can see here ("checked only by reading it").
+    python3 mutations.py COURSE > mutations.out
+The tests, TestMain and TestCraft are compiled once; refimpl.cpp is compiled as lessonkit/fastref.py's pieces, so a
+mutation recompiles only the piece it changed, then links. ONLY='name|name' runs only those (and "unchanged").
+DRYRUN=1 checks every search string and stops before any compile. Each search string must occur exactly once."""
+import os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, '/tmp/bundle/lessonkit')
+import fastref  # noqa: E402
+
+C = Path(sys.argv[1]); H = Path('/tmp/bundle/engine_reference')
+REF = (H / 'refimpl.cpp').read_text()
+M = [
+    ('blocks: rounded down', 'return (texels + block - 1u) / block; };   // rounded up', 'return texels / block; };'),
+    ('blocks: height by width', 'blocks(extent.height, format.blockExtent.height)', 'blocks(extent.height, format.blockExtent.width)'),
+    ('blocks: depth as 1', 'blocks(extent.depth, format.blockExtent.depth)};', '1u};'),
+    ('bytes: blockBytes lost', 'return VkDeviceSize{b.width} * b.height * b.depth * format.blockBytes;', 'return VkDeviceSize{b.width} * b.height * b.depth;'),
+    ('bytes: 32-bit product', 'return VkDeviceSize{b.width} * b.height * b.depth * format.blockBytes;', 'return VkDeviceSize(b.width * b.height * b.depth * format.blockBytes);'),
+    ('image: unknown format allowed', 'if (f == nullptr)\n        return Error(ErrorCode::InvalidArgument, "the format table has no "', 'if (false)\n        return Error(ErrorCode::InvalidArgument, "the format table has no "'),
+    ('image: depth-stencil allowed', 'if (depth && stencil)\n        return Error(ErrorCode::InvalidArgument', 'if (false)\n        return Error(ErrorCode::InvalidArgument'),
+    ('image: depth or stencil refused', 'if (depth && stencil)\n        return Error(ErrorCode::InvalidArgument', 'if (depth || stencil)\n        return Error(ErrorCode::InvalidArgument'),
+    ('image: layers lost', 'total += LevelBytes(*f, MipExtent(ExtentOf(desc), level)) * desc.arrayLayers;', 'total += LevelBytes(*f, MipExtent(ExtentOf(desc), level));'),
+    ('image: level 0 only', 'total += LevelBytes(*f, MipExtent(ExtentOf(desc), level)) * desc.arrayLayers;', 'total += LevelBytes(*f, ExtentOf(desc)) * desc.arrayLayers;'),
+    ('image: last level lost', 'for (uint32_t level = 0; level < desc.mipLevels; ++level)\n        total +=', 'for (uint32_t level = 0; level + 1u < desc.mipLevels; ++level)\n        total +='),
+    ('image: depth-stencil as NotSupported', 'return Error(ErrorCode::InvalidArgument, std::string(f->name) + " holds depth and stencil', 'return Error(ErrorCode::NotSupported, std::string(f->name) + " holds depth and stencil'),
+    ('copy: offset x not checked', 'offset("x", region.imageOffset.x, block.width, "07274");', ''),
+    ('copy: height by width', 'extent("height", region.imageOffset.y, region.imageExtent.height, block.height, level.height, "00208");', 'extent("height", region.imageOffset.y, region.imageExtent.height, block.width, level.height, "00208");'),
+    ('copy: image height by width', 'if (region.bufferImageHeight % block.height != 0u)', 'if (region.bufferImageHeight % block.width != 0u)'),
+    ('copy: unknown format not checked', 'if (f == nullptr)\n        return problems;', 'if (false)\n        return problems;'),
+    ('copy: offset y by width', 'offset("y", region.imageOffset.y, block.height, "07275");', 'offset("y", region.imageOffset.y, block.width, "07275");'),
+    ('copy: level 0 edge', 'const VkExtent3D level = MipExtent(ExtentOf(image), region.imageSubresource.mipLevel);', 'const VkExtent3D level = ExtentOf(image);'),
+    ('copy: edge ignored', 'if (static_cast<uint32_t>(start) + value != edge && value % size != 0u)', 'if (value % size != 0u)'),
+    ('copy: edge from 0', 'if (static_cast<uint32_t>(start) + value != edge && value % size != 0u)', 'if (value != edge && value % size != 0u)'),
+    ('copy: extent not checked', 'if (static_cast<uint32_t>(start) + value != edge && value % size != 0u)', 'if (false)'),
+    ('copy: row length not checked', 'if (region.bufferRowLength % block.width != 0u)', 'if (false)'),
+    ('copy: image height not checked', 'if (region.bufferImageHeight % block.height != 0u)', 'if (false)'),
+    ('copy: offset not checked', 'if (!depthOrStencil && region.bufferOffset % f->blockBytes != 0u)', 'if (false)'),
+    ('copy: offset by 4', 'if (!depthOrStencil && region.bufferOffset % f->blockBytes != 0u)', 'if (!depthOrStencil && region.bufferOffset % 4u != 0u)'),
+    ('copy: depth not exempt', 'if (!depthOrStencil && region.bufferOffset % f->blockBytes != 0u)', 'if (region.bufferOffset % f->blockBytes != 0u)'),
+    ('copy: wrong VUID', '" bytes (VUID-vkCmdCopyBufferToImage-dstImage-07975)"', '" bytes (VUID-vkCmdCopyBufferToImage-dstImage-07974)"'),
+    ('copy: extents put first', 'problems.push_back(std::string("imageExtent.") + axis', 'problems.insert(problems.begin(), std::string("imageExtent.") + axis'),
+    ('copy: returns after the offsets', '    extent("width", region.imageOffset.x,', '    if (!problems.empty()) return problems; extent("width", region.imageOffset.x,'),
+    ('copy: uncompressed formats skipped', 'if (f == nullptr)\n        return problems;', 'if (f == nullptr || !f->compressed)\n        return problems;'),
+    ('family: BC7 lost', 'case CompressionFamily::Bc: return name.starts_with("VK_FORMAT_BC");', 'case CompressionFamily::Bc: return name.starts_with("VK_FORMAT_BC") && !name.starts_with("VK_FORMAT_BC7");'),
+    ('family: EAC lost', '|| name.starts_with("VK_FORMAT_EAC_");', ';'),
+    ('family: ASTC HDR in', 'return name.starts_with("VK_FORMAT_ASTC_") && (name.ends_with("_UNORM_BLOCK") || name.ends_with("_SRGB_BLOCK"));', 'return name.starts_with("VK_FORMAT_ASTC_");'),
+    ('family: ASTC SRGB lost', 'return name.starts_with("VK_FORMAT_ASTC_") && (name.ends_with("_UNORM_BLOCK") || name.ends_with("_SRGB_BLOCK"));', 'return name.starts_with("VK_FORMAT_ASTC_") && name.ends_with("_UNORM_BLOCK");'),
+    ('family: not in the table\'s order', 'if (f.compressed && InCompressionFamily51(f.name, family))\n            formats.push_back(f.format);', 'if (f.compressed && InCompressionFamily51(f.name, family))\n            formats.insert(formats.begin(), f.format);'),
+    ('has: any format enough (passes)', 'if ((QueryFormatFeatures(physical, format).optimal & need) != need)\n            return false;                        // the rule is all of the family, or the family is not there\n    return true;', 'if ((QueryFormatFeatures(physical, format).optimal & need) == need)\n            return true;\n    return false;'),
+    ('has: linear tiling (passes)', 'if ((QueryFormatFeatures(physical, format).optimal & need) != need)', 'if ((QueryFormatFeatures(physical, format).linear & need) != need)'),
+    ('has: empty family true', 'for (VkFormat format : FamilyFormats(family))\n        if', 'for (VkFormat format : FamilyFormats(CompressionFamily::Bc))\n        if'),
+    ('has: any one feature enough (passes)', 'if ((QueryFormatFeatures(physical, format).optimal & need) != need)', 'if ((QueryFormatFeatures(physical, format).optimal & need) == 0u)'),
+    ('pack: codes not masked', 'bits |= static_cast<uint32_t>(codes[i] & 3u) << (2u * i);', 'bits |= static_cast<uint32_t>(codes[i]) << (2u * i);'),
+    ('pack: codes reversed', 'bits |= static_cast<uint32_t>(codes[i] & 3u) << (2u * i);', 'bits |= static_cast<uint32_t>(codes[15u - i] & 3u) << (2u * i);'),
+    ('pack: colours big-endian', 'return {std::byte(color0 & 0xFFu), std::byte(color0 >> 8),', 'return {std::byte(color0 >> 8), std::byte(color0 & 0xFFu),'),
+    ('pack: colours swapped', 'std::byte(color1 & 0xFFu), std::byte(color1 >> 8),\n            std::byte(bits', 'std::byte(color0 & 0xFFu), std::byte(color0 >> 8),\n            std::byte(bits'),
+    ('decode: colours swapped', 'const uint32_t c0 = byte(0) | byte(1) << 8, c1 = byte(2) | byte(3) << 8;', 'const uint32_t c1 = byte(0) | byte(1) << 8, c0 = byte(2) | byte(3) << 8;'),
+    ('decode: bits big-endian', 'const uint32_t bits = byte(4) | byte(5) << 8 | byte(6) << 16 | byte(7) << 24;', 'const uint32_t bits = byte(7) | byte(6) << 8 | byte(5) << 16 | byte(4) << 24;'),
+    ('decode: red and blue swapped', 'return std::array<double, 3>{static_cast<double>(c >> 11) / 31.0, static_cast<double>((c >> 5) & 63u) / 63.0,\n                                     static_cast<double>(c & 31u) / 31.0};', 'return std::array<double, 3>{static_cast<double>(c & 31u) / 31.0, static_cast<double>((c >> 5) & 63u) / 63.0,\n                                     static_cast<double>(c >> 11) / 31.0};'),
+    ('decode: green over 31', 'static_cast<double>((c >> 5) & 63u) / 63.0,', 'static_cast<double>((c >> 5) & 31u) / 31.0,'),
+    ('decode: mode by >=', ': c0 > c1   ? (code == 2u', ': c0 >= c1  ? (code == 2u'),
+    ('decode: thirds swapped', '(code == 2u ? (2.0 * a + b) / 3.0 : (a + 2.0 * b) / 3.0)', '(code == 2u ? (a + 2.0 * b) / 3.0 : (2.0 * a + b) / 3.0)'),
+    ('decode: black is white', ': (code == 2u ? (a + b) / 2.0 : 0.0);', ': (code == 2u ? (a + b) / 2.0 : 1.0);'),
+    ('decode: alpha always', 't.rgba[3] = (alpha && c0 <= c1 && code == 3u) ? 0.0 : 1.0;', 't.rgba[3] = (c0 <= c1 && code == 3u) ? 0.0 : 1.0;'),
+    ('decode: alpha in four-colour mode', 't.rgba[3] = (alpha && c0 <= c1 && code == 3u) ? 0.0 : 1.0;', 't.rgba[3] = (alpha && code == 3u) ? 0.0 : 1.0;'),
+    ('decode: alpha never', 't.rgba[3] = (alpha && c0 <= c1 && code == 3u) ? 0.0 : 1.0;', 't.rgba[3] = 1.0;'),
+    ('decode: texels in reverse order', 'const uint32_t code = (bits >> (2u * i)) & 3u;', 'const uint32_t code = (bits >> (2u * (15u - i))) & 3u;'),
+    ('decode: rounded to 8 bits', ': (code == 2u ? (a + b) / 2.0 : 0.0);   // 3 with color0 <= color1: black', ': (code == 2u ? (a + b) / 2.0 : 0.0); t.rgba[k] = std::round(t.rgba[k] * 255.0) / 255.0;   // 3 with color0 <= color1: black'),
+]
+for name, a, b in M: assert REF.count(a) == 1, (name, REF.count(a))
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
+
+F = C / 'frg'
+W = Path(tempfile.mkdtemp())
+shutil.copytree(F / 'include', W / 'include')
+for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
+FLAGS = ['-std=c++20', '-O1', '-I', str(W / 'include'), '-I', str(F / 'third_party'), '-I', str(F / 'tests'), '-DFRG_HAS_SHADERC=1']
+env = {**os.environ, 'FRG_NO_RECORD': '1'}
+TESTS = []
+for t in ('TestMain.cpp', 'TestCraft.cpp', 'Test51Compressed.cpp'):          # compiled once, before the loop
+    o = W / (t[:-4] + '.o')
+    subprocess.run(['g++', *FLAGS, '-c', str(F / 'tests' / t), '-o', str(o)], check=True)
+    TESTS.append(str(o))
+
+
+def run(src):
+    try:
+        objs = fastref.objects(src, FLAGS, cwd=str(F))
+    except subprocess.CalledProcessError as e:
+        return 'BUILD FAILED', [l for l in (e.stderr or '').splitlines() if 'error' in l][:2]
+    b = subprocess.run(['g++', *TESTS, *objs, '-lshaderc', '-o', str(W / 't'), '-pthread', '-lvulkan'], capture_output=True, text=True)
+    if b.returncode: return 'BUILD FAILED', [l for l in b.stderr.splitlines() if 'error' in l or 'undefined' in l][:2]
+    r = subprocess.run([str(W / 't'), '-r=plain'], cwd=F, capture_output=True, text=True, env=env)
+    lines = r.stdout.splitlines()
+    passing = next((l.strip() for l in lines if 'passing' in l), None)
+    failed = [l.strip() for l in lines if l.strip().startswith('FAILED')]
+    if passing is None: return f'CRASHED (exit {r.returncode})', failed or [f'CRASHED (exit {r.returncode})']
+    return passing, failed
+
+
+NOTE = ('(The three marked "(passes)" are not caught, and cannot be on this GPU: lavapipe has every BC format with all '
+        'three features and no ETC2/EAC or ASTC format with any, so "all of the family" and "any of it", and "all three '
+        'features" and "any one", give the same answers; and its compressed formats have the same features with linear '
+        'tiling as with optimal. The page says so in Step 10.)')
+print(NOTE)
+p, f = run(REF)
+print(f'{"unchanged":40s} {p.split(".")[0]}  {f}', flush=True)
+ONLY = os.environ.get('ONLY', '')   # 'a|b': run only these, for a quick check
+for name, a, b in M:
+    if ONLY and name not in ONLY.split('|'): continue
+    p, f = run(REF.replace(a, b))
+    verdict = 'BUILD FAILED' if p == 'BUILD FAILED' else 'CAUGHT' if f else 'MISSED'
+    print(f'{name:40s} {verdict} {p.split(".")[0] if verdict != "BUILD FAILED" else ""}  {f}', flush=True)
+shutil.rmtree(W)
+shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(FLAGS) + '|' + str(F)), ignore_errors=True)   # this run's objects

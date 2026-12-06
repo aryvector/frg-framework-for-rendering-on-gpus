@@ -1,0 +1,28 @@
+#version 450
+// fixit 58a - the colleague's shader. Fix this one; leave fixit.spec as it is.
+// "Each group sums its 64 values with a tree in shared memory; invocation 0 writes the sum at the group's column."
+layout(local_size_x = 64, local_size_y = 1) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+shared uint partial[64];
+
+uint Value(uint lx, uint group)
+{
+    return 1u + (lx + group) % 3u;
+}
+
+void main()
+{
+    const uint lx = gl_LocalInvocationID.x;
+    const uint group = gl_WorkGroupID.x;
+    partial[lx] = Value(lx, group);
+    barrier();
+    for (uint stride = 16u; stride > 0u; stride /= 2u)            // halve the active half each step, down to one
+    {
+        if (lx < stride)
+            partial[lx] += partial[lx + stride];
+        barrier();
+    }
+    if (lx == 0u)
+        imageStore(outImage, ivec2(int(group), 0), vec4(vec3(float(partial[0]) / 255.0), 1.0));
+}

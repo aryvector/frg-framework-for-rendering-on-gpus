@@ -1,0 +1,1105 @@
+lesson: 15
+title: Buffers and staging
+emoji: 📦
+kind: Engine
+time: about four hours, in two or three sittings: the warm-up and Steps 1 to 13 (the routes in, fences, pools), then Steps 14 to 20 (buffers on the GPU, submitting, staging, a buffer in one call). Step 13 is a good place to stop.
+
+# Warm-up
+
+One fixit from Lesson 11, about fifteen minutes. It is a colleague's free list whose own tests all pass: before you
+write a test, read their `Take` and say which it does first, check the size or align the start.
+
+@fixit 11b
+
+# Before you start
+
+@outcome
+The first work your framework gives the GPU: buffers, memory bound to them from Lesson 11's allocator, and the two ways
+bytes get in, written through a mapping or copied from a staging buffer. Around them, what it takes to make the GPU do
+anything at all: command pools and command buffers, a queue, a fence to wait on, and `ImmediateSubmit` to do the lot
+at once. And names, so that RenderDoc, and the validation layer's reports, can say "vertices" where a handle's number would
+be all they had. Last, `HostBuffer`: a
+host-visible buffer holding your data, in one call, which most small buffers an app makes are.
+
+**Time:** about four hours, in two or three sittings: the warm-up and Steps 1 to 13 (the routes in, fences, pools),
+then Steps 14 to 20 (buffers on the GPU, submitting, staging, a buffer in one call). Step 13 is a good place to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two kinds of memory, and the way into each {background}
+
+Lesson 11 gave the framework memory: ranges of large blocks, of the memory type a resource asked for. A buffer is a
+range of that memory with a handle Vulkan understands, `VkBuffer`, and a declared list of what it will be used for: a
+vertex source, a copy's destination, a shader's storage. Getting bytes into one depends on which memory it sits in:
+
+@figure routes
+
+- **Host-visible memory** is mapped (Lesson 11, Step 5): the CPU has a pointer to it, so writing is a `memcpy`.
+- **Device-local memory** that the CPU cannot see is filled by the GPU itself: the bytes go into a host-visible
+  {{staging buffer|staging-buffer|staging buffer,staging buffers|A temporary host-visible buffer the CPU fills, so that the GPU can copy the bytes on into memory the CPU cannot see.}} first, and the GPU copies them across with `vkCmdCopyBuffer`.
+- **Device-local memory the CPU cannot see, in a buffer made without `VK_BUFFER_USAGE_TRANSFER_DST_BIT`**, has no way in
+  for an upload. A copy may only
+  write into a buffer made with that usage (`VUID-vkCmdCopyBuffer-dstBuffer-00120`), and the CPU cannot see it. The
+  buffer is created without complaint; the mistake shows only when something tries to fill it.
+
+On the course's machine there is one memory type, with every property at once (Lesson 10, Step 33), so every buffer
+there is host-visible, even one asked for as device-local. A hardware GPU's memory types differ, from GPU to GPU and
+with how much of its memory the CPU can reach, and none was measured here: device-local memory may or may not be
+host-visible. So code asks the buffer whether it can be written directly, never the memory it asked for.
+
+## Step 2 · Deciding before doing {background}
+
+Which route a write takes, or whether it can happen at all, is a decision over a few numbers and two yes-or-no facts.
+It needs no device, no command buffer and no memory, so it is a function of its own, `ChooseUploadPath`, tested without
+a GPU, as Lesson 11 tested `FreeList` and Lesson 06 tested device scoring. Most of the mistakes are at the edges:
+
+- A write that runs past the end of the buffer must be refused, because it would land in whatever the allocator put
+  next, another buffer, silently.
+- The end is `offset + byteCount`, and with 64-bit numbers that sum can wrap round past the largest value and look
+  small (Lesson 11, Step 10). So the check is two comparisons: the offset against the size, then the count against
+  what is left after the offset.
+- A write of 0 bytes is allowed, and needs no work at all, whatever the memory.
+- An offset exactly at the end, with nothing to write, is allowed too.
+
+## Step 3 · A buffer and its memory, one object {background}
+
+Making a buffer is four calls in an order Vulkan fixes: create the handle, ask it what memory it needs (size,
+alignment, which memory types will do), allocate that, and bind the two. A buffer with no memory bound is unusable,
+and memory freed while a buffer still uses it is a use-after-free, so FRG keeps the two in one object, `Buffer`, that
+owns both:
+
+@figure create
+
+Destroying it reverses the order: the buffer first, then its range back to the allocator, because memory must outlive
+whatever is bound to it. And a `Buffer` moves like Lesson 01's `UniqueHandle`, which it contains:
+
+@figure moves
+
+## Step 4 · Making the GPU do something {background}
+
+Until now nothing in your framework has asked the GPU to do any work (`shadertool`, which ran the shader lessons, did
+its own submitting): an instance, a device, even memory, are the driver's bookkeeping. A copy is different. The GPU
+carries it out, and that takes three new things:
+
+@figure submit
+
+- A {{command buffer|command-buffer|command buffer,command buffers|A list of commands written down for the GPU; recording one runs nothing, and a queue runs it later.}} is where commands are written down. Recording `vkCmdCopyBuffer` runs nothing; it adds a line to
+  a list. Command buffers come from a {{command pool|command-pool|command pool,command pools|What command buffers are allocated from: made for one queue family, and used by one thread.}}, made for one queue family, in two kinds: a *primary* is
+  submitted to a queue; a *secondary* cannot be, and runs only from inside a primary, with `vkCmdExecuteCommands`.
+  The kind is fixed when it is allocated.
+- A {{queue|queue|queue,queues|Where the GPU takes submitted command buffers from and runs them, in order of submission.}} runs command buffers. `Queue::Submit` hands one over, and may name a fence for the GPU to signal when the
+  work is done.
+- A {{fence|fence|fence,fences|A flag the GPU sets when a submission has finished, which the CPU can wait on.}} is how the CPU hears that it is done. It starts unsignalled, unless asked otherwise; `Wait` blocks until
+  it is signalled, `Reset` clears it for the next use, and `IsSignalled` asks without waiting.
+
+`ImmediateSubmit` does all of it in one call, for work done once outside any frame, an upload at load time say:
+allocate a primary command buffer, begin it, let your callback record into it, end it, submit it with a new fence, wait,
+and free it. Waiting makes the CPU stop until the GPU has finished. At load time that costs nothing that matters; in a
+frame loop it makes the CPU and the GPU take turns instead of working at once, which is what Lesson 37 is about: it
+measures how long the CPU waits with one, two and three frames in flight.
+
+## Step 5 · Waiting has three answers {background}
+
+`vkWaitForFences` takes a timeout, and a frame loop often asks with a short one: is it done yet? Its answers are not
+all failures:
+
+@figure wait
+
+`VK_TIMEOUT` is the answer "not yet". It is returned as `ErrorCode::Timeout` so the caller can tell, and logged by no
+one, because a loop that asks often would fill the log with "errors" that are not. A lost device is the opposite:
+nothing more will work, so it is logged at once, as `DeviceLostDuringWait` (Lesson 10).
+
+## Step 6 · How long a staging buffer lives {background}
+
+`StageUpload` makes the staging buffer, writes your bytes into it, and records the copy into a command buffer you are
+recording. The copy runs later, when that command buffer is submitted and executes:
+
+@figure staging
+
+So `StageUpload` returns the staging buffer. Destroyed at the end of `StageUpload`, its memory would go back to the
+allocator before the GPU had read it, and the copy would read memory that might already belong to something else.
+Returning it makes keeping it alive the caller's visible job: keep it until the fence of the submission has signalled.
+
+## Step 7 · Names {background}
+
+A validation message, or a RenderDoc capture, identifies objects by handle: `VkBuffer 0x20000000002` says nothing about
+which buffer. Vulkan's `VK_EXT_debug_utils` extension, which FRG's instance enables whenever it validates
+(Lesson 10, Step 9; written in Step 25), lets a program give any object a name with `vkSetDebugUtilsObjectNameEXT`, and
+from then on the layer can name it too. A buffer named `named-probe`, then filled wrongly on purpose (a fill's offset
+must be a multiple of 4), on the course's machine, with validation layer 1.4.357 (the program prints the first 300
+characters of each message, folded to fit; the link is cut at the fold, not shortened):
+
+@terminal renders/make.out 2-5
+
+That message's text names no object at all, not even by its handle, so the name is not in it. A message whose text
+does name the object shows the name beside its handle. Here the same kind of buffer is made without
+`TRANSFER_DST` usage and then filled, under the same layer; this program also prints the layer's version, the
+message's VUID in square brackets, and then each object in the report's own list with its name (type 9 is a buffer,
+type 6 the command buffer):
+
+@terminal renders/names2.out 1-10
+
+FRG's own logs show the same form: `VkBuffer 0x120000000012[counts]` and `VkBuffer 0x50000000005[staging]` in two FRG
+runs on this machine (renders/names.txt; those two runs did not record their layer's version). And every report
+carries its objects in a list of its own, the callback's `pObjects`, each with its `pObjectName`, whatever its text
+says. FRG's messenger ([Lesson 10, Step 24](lesson:10#step-24)) logs the text only, so a name reaches FRG's log when
+the text names the object. The test reads the list, where the name always is, and finds `named-probe` there on this
+layer.
+
+`Device::SetObjectName` does the naming for every kind of object, so `Buffer`, `Fence` and `CommandPool` each pass
+their name to it. It is a function, not a feature: with no name, or with an instance that has no `VK_EXT_debug_utils`,
+it does nothing, and it never fails, because a name is a convenience, never a reason to stop.
+
+# Part 2 · Where the code goes
+
+## Step 8 · Four files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Resources/Buffer.cpp` (new) | the decision, the create info, the builder, `Buffer`, `StageUpload`, `HostBuffer` | 9, 10, 14, 15, 17, 18, 19 |
+| `frg/src/Devices/Device.cpp` (yours, from Lesson 06) | `Device::SetObjectName` and `Queue::Submit`, added | 11, 16 |
+| `frg/src/Sync/Sync.cpp` (new) | `Fence` and `FenceBuilder` | 12 |
+| `frg/src/Commands/Command.cpp` (new) | `CommandPool` and `ImmediateSubmit` | 13, 16 |
+
+Each file's definitions go inside its module's namespace: `namespace FRG::Resources { ... }` in `Buffer.cpp`,
+`FRG::Devices` in `Device.cpp`, `FRG::Sync` in `Sync.cpp`, `FRG::Commands` in `Command.cpp`, with a
+`using namespace` line above it for each other module the file uses (`frg/src/README.md`).
+`Buffer.hpp`, `Sync.hpp` and `Command.hpp` hold the declarations. `Sync.hpp` and `Command.hpp` also declare
+semaphores, command-buffer [[helpers]] and builders that later lessons write (36 and 59); this lesson writes only what its
+tests need. `Commands/Recording.hpp` is given whole, with nothing in it for you to write. Two of its functions are about
+buffers, `RecordFillBuffer` and `RecordUpdateBuffer`; Step 16 says what they record.
+Run `TestEngine.bat 15` (Linux: `./TestEngine.sh 15`) before writing anything. Every test waits, each for the first
+function it needs, and the list of functions to write comes after the results:
+
+@terminal sim/step-0.txt 3-6
+
+@terminal sim/step-0.txt 60-60
+
+The list begins like this; on your screen it goes on, file by file, to all 42 functions:
+
+@terminal sim/step-0.txt 63-68
+
+Fifteen of the 27 tests run on your GPU, and twelve of those also fail on any validation-layer error reported during
+them. Without a Vulkan device they are reported as skipped, never as passed. The measurements and mutation runs this
+page quotes were made on the course's machine: lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) with validation
+layer 1.4.357 (renders/names2.out prints both in its first two lines).
+
+# Part 3 · Build it
+
+## Step 9 · Choosing the route in {think} `UploadPath ChooseUploadPath(const UploadQuery& query) noexcept;`
+
+@job
+Given a write that someone wants to make into a buffer, say how it can be done: `Direct` (copy through the mapping),
+`Staging` (copy into a staging buffer, then have the GPU copy it across), or `Rejected` (it cannot be done at all).
+The `UploadQuery` holds everything you need: the buffer's size, the write's offset and byte count, whether the buffer's
+memory is host visible, and whether the buffer can be a copy's destination (`canTransfer`). No Vulkan call: this is a
+decision over numbers and booleans, so it cannot fail, and the header declares it `noexcept`.
+
+@idea
+Four questions, asked in the order that makes each answer safe. The figure is that order.
+
+1. **Does the write fit at all?** Asked first, because nothing else matters if it does not: a write past the end would
+   land in whatever the allocator put next, another buffer. It is two comparisons, never a sum: the offset against
+   the size, then the byte count against what is left after the offset. The sum of offset and count can wrap round past
+   the largest 64-bit number and look small (Lesson 11, Step 10); with the offset checked first, "what is left" cannot
+   go below zero. An offset exactly at the end is not past it: there is room for 0 bytes there.
+2. **Is there anything to write?** 0 bytes needs no work, whatever the memory: no staging buffer, no transfer usage, so
+   the answer is `Direct`. It comes after the fit, because 0 bytes at an offset past the end is still the caller's
+   mistake.
+3. **Can the CPU reach the memory?** Host visible: `Direct`, a `memcpy` through the mapping (Step 15 does it). The
+   transfer usage plays no part: the CPU writes the bytes, no copy command does.
+4. **Can a copy reach it?** Only now does the copy route come into it, and it needs the buffer to accept copies: a
+   copy may only write into a buffer made with `TRANSFER_DST` usage (Step 1). Without it, `Rejected`; with it,
+   `Staging`.
+
+@figure choose
+
+@plan
+1. In `Buffer.cpp`, `ChooseUploadPath` reads the five facts from the query it is given. It calls nothing.
+2. If the query's offset is greater than the buffer's size, return `UploadPath::Rejected`.
+3. If the byte count is greater than what is left after the offset (the buffer's size minus the offset), return
+   `UploadPath::Rejected`.
+4. If the byte count is `0u`, return `UploadPath::Direct`.
+5. If the memory is host visible, return `UploadPath::Direct`.
+6. If the buffer cannot be a copy's destination, return `UploadPath::Rejected`.
+7. Otherwise return `UploadPath::Staging`.
+
+@rules
+a write that does not fit is `Rejected`, whatever the memory | asked after the memory, a host-visible buffer would answer `Direct` to a write that runs past its end. The tests of the bounds ask with host-visible memory to catch exactly that.
+the fit test has no sum that can wrap | the offset plus the count can wrap round past the largest 64-bit number and look small (Step 2); "A write that overflows because of its offset is refused" asks for nearly 2^64 bytes at offset 16, whose sum wraps round to 7.
+an offset equal to the size is not past the end | there is room for 0 bytes there; "An offset at the very end with nothing to write is allowed" checks it.
+0 bytes is `Direct`, once the bounds are checked | there is nothing to copy, so no staging and no transfer usage is needed. "A zero-length write is allowed and needs no work" checks both halves: 0 bytes into device-local memory is `Direct`, and 0 bytes at offset 300 of a 256-byte buffer is `Rejected`.
+host visible is `Direct` even without `canTransfer` | a mapped buffer is written by the CPU and needs no transfer usage at all; "Device-local memory without transfer usage cannot be filled" asks it.
+not host visible and no `canTransfer` is `Rejected` | no copy may write into a buffer made without `TRANSFER_DST` usage (`VUID-vkCmdCopyBuffer-dstBuffer-00120`); saying so here, before any command is recorded, is the useful place. The same test asks it.
+
+@checks
+
+@hint
+The four questions are five early `return`s (the fit takes two comparisons), then `Staging`. For the overflow, compare the byte count with what is left
+after the offset, not the end with the size; and check the offset on its own first, so that "what is left" cannot go
+below zero.
+
+@pseudo
+if offset > bufferSize                -> Rejected
+if byteCount > bufferSize - offset    -> Rejected
+      (cannot wrap: offset <= bufferSize by now)
+if byteCount == 0                     -> Direct
+if hostVisible                        -> Direct
+if not canTransfer                    -> Rejected
+otherwise                             -> Staging
+
+@mine
+
+@seen Eight pass: every test of the decision. None of them needed a GPU.
+
+## Step 10 · The create info, and the builder {quick} `VkBufferCreateInfo MakeBufferCreateInfo(const BufferDesc& desc) noexcept;   BufferBuilder& SetSize(VkDeviceSize bytes);   BufferBuilder& AddUsage(VkBufferUsageFlags usage);   BufferBuilder& SetMemory(GpuMemory::MemoryUsage memory);   BufferBuilder& SetDebugName(std::string name);   BufferBuilder& AddFlags(VkBufferCreateFlags flags);   BufferBuilder& AddQueueFamily(uint32_t index);   BufferBuilder& AddExtensionStruct(void* structure);`
+
+@job
+Two small things. `MakeBufferCreateInfo` turns a `BufferDesc` into the `VkBufferCreateInfo` that `vkCreateBuffer` takes:
+the size, the usage, the flags, the extension structures, and who may share the buffer. The `BufferBuilder` setters fill
+the builder's `BufferDesc` one field at a time, each returning the builder so calls can be chained.
+
+@idea
+1. **A create info, field by field.** It is a translation from the framework's description into Vulkan's: size, usage
+   and flags as they are. Your extension structures become its `pNext` chain with `LinkExtensionStructs`
+   ([Lesson 06](lesson:6#step-14)), which links the list in order and gives back the first structure, or null for an
+   empty list.
+2. **The one decision: who shares the buffer.** Either one queue family at a time (`EXCLUSIVE`, which the header calls
+   the usual, faster case), or several at once (`CONCURRENT`), and then Vulkan needs the list of families. Two or more
+   families in the description mean `CONCURRENT`, pointing at the description's own list; one or none mean `EXCLUSIVE`,
+   and the list is not given at all.
+3. **The setters collect.** The builder pattern of [Lesson 05](lesson:5#step-19) again: each setter stores into the
+   builder's description and returns the builder, and `Build` (Step 14) makes the buffer. Usage and flags are ORed in,
+   so that two calls add up: a vertex buffer that is also a copy's destination is two calls of `AddUsage`.
+   `AddExtensionStruct` hands the structure to `AppendExtensionStruct` ([Lesson 06](lesson:6#step-14)), which adds it
+   to the list.
+4. **Two requests that only a bug makes.** A size of 0, and a queue family named twice, cannot come from a user, only
+   from code. `AssertionFailed` ([Lesson 05](lesson:5#step-18)) reports a bug: it logs it, then calls the assert
+   handler, which stops the program by default and lets the tests carry on and count. The setter then returns without
+   storing anything.
+
+@plan
+1. In `Buffer.cpp`, `MakeBufferCreateInfo`: start from a zeroed `VkBufferCreateInfo` with its `sType`; set its `pNext`
+   to what `LinkExtensionStructs` gives for the description's structures; copy the description's flags, size and usage.
+2. If the description lists two or more queue families: sharing mode `VK_SHARING_MODE_CONCURRENT`, the number of
+   families as the count, and a pointer to the description's own list. Otherwise: `VK_SHARING_MODE_EXCLUSIVE`, with the
+   count and the pointer left at zero.
+3. Return the create info.
+4. `SetSize`: for 0 bytes, call `AssertionFailed` with `"bytes > 0"` and `"a buffer of 0 bytes"`, and return the
+   builder unchanged; otherwise store the size.
+5. `AddUsage` and `AddFlags`: OR the bits into what the description has. `SetMemory`: store. `SetDebugName`: move the
+   name in.
+6. `AddQueueFamily`: if the family is listed already, call `AssertionFailed` with `"unique queue family"` and the
+   message "queue family N named twice", N being the family's number, and store nothing; otherwise append it.
+7. `AddExtensionStruct`: append the structure to the description's list with `AppendExtensionStruct`.
+8. Every setter returns the builder itself.
+
+@rules
+two or more queue families: `VK_SHARING_MODE_CONCURRENT`, with the count and a pointer to the description's list | the header says so; Vulkan rejects `CONCURRENT` with fewer than two families, unless the device enabled the `maintenance11` feature (`VUID-VkBufferCreateInfo-sharingMode-00914`, as the 1.4.357 registry words it). The result points into the description, so the description must outlive it (the header's warning); "Two queue families share a buffer concurrently; one or none, exclusively" checks that the pointer is the description's own list.
+otherwise `EXCLUSIVE`, with count 0 and no pointer | the header says "EXCLUSIVE with none"; the same test checks the count and the pointer for one family.
+`pNext` is the chain of the description's structures | "The create-info is what the description says" checks that the chain starts at your structure.
+usage and flags accumulate | the header: "ORed into what is there". "A buffer builder fills every field of the description" adds two usages and two flags, and checks both; for the flags it also names the mistake if the second replaced the first.
+a size of 0 is a bug: an assertion, and the old size stays | no buffer can have 0 bytes (`VUID-VkBufferCreateInfo-size-00912`), and only code could ask for one. The builder test counts the assertions: one for `SetSize(0)`, one for the repeated family, two in all.
+a family named twice is a bug: an assertion, and the list stays | with `CONCURRENT`, every family in the list must be unique (`VUID-VkBufferCreateInfo-sharingMode-01419`); no user could cause a repeat, only code. The builder test checks the list still holds one family.
+
+@checks
+
+@hint
+`AppendExtensionStruct` (Lesson 06) adds a structure to the list, and `LinkExtensionStructs` turns the list into a
+`pNext` chain. For the assertions, call `AssertionFailed` (Lesson 05) with the two strings above, N being the
+family's number, and return without storing; the test counts the calls and checks the list did not grow. Value-initialise
+the create info (`{}`) so every field you do not set is zero.
+
+@pseudo
+MakeBufferCreateInfo(desc):
+    info = zeroed VkBufferCreateInfo, sType set
+    info.pNext = the linked chain of desc.extensionStructs
+    info.flags, info.size, info.usage = from desc
+    if desc.queueFamilies has 2 or more:
+        CONCURRENT; count and pointer = the list
+    else:
+        EXCLUSIVE; count 0, pointer null
+    return info
+
+SetSize(bytes):    if bytes == 0: the assertion; else store
+AddUsage/AddFlags: OR into the field
+SetMemory:         store
+SetDebugName:      move the name in
+AddQueueFamily(i): if i is listed already: the assertion; else append
+AddExtensionStruct(s): append s to the description's list
+every setter returns *this
+
+@mine
+
+@seen Three more: the builder's fields, the create info, and the sharing mode.
+
+## Step 11 · Naming an object {quick} `void Device::SetObjectName(VkObjectType type, uint64_t handle, std::string_view name) const noexcept;`
+
+@job
+Give a Vulkan object a name that RenderDoc and the validation layer will show with its number (Step 7). The
+caller passes the object's type, its handle as a 64-bit number, and the name. Naming is a convenience: when it cannot be
+done, nothing happens and nothing fails, so the function returns nothing.
+
+@idea
+1. **Nothing to name: return at once.** An empty name, or a null handle. Vulkan would not ignore an empty name: the
+   extension's own text says it removes "any previously set name" (the specification's words, Vulkan-Docs 1.4.357). A null handle is not an object, and naming it breaks
+   `VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588`. Most objects are made with no name, so this is the usual way
+   out.
+2. **Ask the device for the function.** `vkSetDebugUtilsObjectNameEXT` belongs to the `VK_EXT_debug_utils` extension,
+   and the loader library does not export extension functions for your program to link against (its exports here have no
+   `vkSetDebugUtilsObjectNameEXT`): you ask for each by name with `vkGetDeviceProcAddr`, giving it the
+   device's `VkDevice`, which `Handle()` ([Lesson 10](lesson:10#step-28)) returns. The answer is a generic function
+   pointer, to cast to the function's own type, and null when the instance was made without the extension (no
+   validation). Null means return: calling it would crash. Looking it up on every call costs nothing that matters,
+   because objects are named when they are made, not every frame, and the `Device` needs no new member.
+3. **One structure, one call.** `VkDebugUtilsObjectNameInfoEXT` holds the type, the handle and the name. Vulkan reads
+   the name up to a zero byte, and a `std::string_view` need not end in one, so the name is copied into a
+   `std::string` first, whose characters do.
+
+@plan
+1. In `Device.cpp`, `Device::SetObjectName`: if the name is empty or the handle is `0u`, return.
+2. Look up `"vkSetDebugUtilsObjectNameEXT"` with `vkGetDeviceProcAddr` on this device's handle, and cast what it gives
+   to `PFN_vkSetDebugUtilsObjectNameEXT`. If that is null, return.
+3. Copy the name into a `std::string`, so that it ends in a zero byte.
+4. Fill a `VkDebugUtilsObjectNameInfoEXT`: its `sType`, the object's type, its handle, and the copy's characters as the
+   name.
+5. Call the function with this device's handle and the structure.
+
+@rules
+an empty name or a null handle does nothing | the extension's own text says an empty name removes "any previously set name" (the specification's words, Vulkan-Docs 1.4.357); a null handle is not an object, and naming it breaks `VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588`. The naming test tries both and expects no extra report and the old name kept: without the empty-name check it fails with "an empty name replaced the buffer's name", without the handle check with one report too many (renders/mutations.out).
+the function is found with `vkGetDeviceProcAddr`, and null means return | the header's rule: without `VK_EXT_debug_utils` the lookup gives null, and calling it would crash. Every test here runs with validation on, so the lookup never gives null: checked only by reading it.
+the name Vulkan reads ends in a zero byte | the header's rule: Vulkan reads `pObjectName` up to a zero byte. Every name the tests pass already ends in one, so passing the string_view's own characters goes unseen here (renders/mutations.out): checked only by reading it.
+
+@checks The fence and pool code of Steps 12 and 13 calls it, so their tests need it written; the test that reads a name back, and calls it directly with a null handle and an empty name, passes at Step 15, when buffers exist.
+
+@hint
+The function pointer type is `PFN_vkSetDebugUtilsObjectNameEXT`; `vkGetDeviceProcAddr` returns a generic function
+pointer that you cast to it. The structure is `VkDebugUtilsObjectNameInfoEXT`. A `std::string` made from the string_view has
+a `c_str()` that ends in zero.
+
+@pseudo
+if name is empty or handle is 0: return
+fn = vkGetDeviceProcAddr(this device, "vkSetDebugUtilsObjectNameEXT")
+     cast to PFN_vkSetDebugUtilsObjectNameEXT
+if fn is null: return
+copy = name as a std::string            (it ends in a zero byte)
+info = { sType, objectType = type, objectHandle = handle,
+         pObjectName = copy.c_str() }
+fn(this device, &info)
+
+@mine
+
+@seen The test that reads a name back also needs a buffer's handle: Step 15.
+
+## Step 12 · Fences {think} `static Core::Result<Fence> Create(const Devices::Device& device, const FenceDesc& desc = {});   VkFence Handle() const noexcept;   Result<void> Wait(uint64_t timeoutNanoseconds = UINT64_MAX) const;   Result<void> Reset() const;   bool IsSignalled() const noexcept;   FenceBuilder& SetSignalled(bool signalled);   FenceBuilder& AddExtensionStruct(void* structure);   FenceBuilder& SetDebugName(std::string name);   Core::Result<Fence> Build(const Devices::Device& device) const;`
+
+@job
+A `Fence` owns one `VkFence`: the signal the GPU raises when a submission finishes (Step 4). `Create` makes it, already
+signalled or not as the description asks, and names it. `Wait` waits for it, up to a timeout; `Reset` lowers it again;
+`IsSignalled` asks without waiting. `FenceBuilder` collects a `FenceDesc` and builds. Its file, `Sync.cpp`, is new:
+it needs its log category and the deleter that `UniqueHandle` calls.
+
+@idea
+1. **A new file: a category and a deleter.** `FRG_LOG_CATEGORY_FILE` at the top of `Sync.cpp` gives every log line in
+   it the category Sync ([Lesson 05](lesson:5#step-5)). The deleter is what the fence's `UniqueHandle`
+   ([Lesson 01](lesson:1)) calls when it lets go of the handle: `vkDestroyFence`, but only when it holds both a device
+   and a handle, because without a valid device the call is invalid.
+2. **Create: three fields, then the call.** The create info's `pNext` is your structures, linked by
+   `LinkExtensionStructs` (Lesson 06, Step 14: the first structure, or null). Its flags are
+   `VK_FENCE_CREATE_SIGNALED_BIT` when the description asks for a signalled start, because a frame loop waits on its
+   fence before reusing a frame's resources, and the very first wait must not block for ever; a fence for a one-off
+   submission starts unsignalled. A failed `vkCreateFence` is logged and returned as `VulkanCallFailed`, naming the
+   call: each failure logged once, where it is found, the rule since Lesson 10.
+3. **Keep the device; name the fence.** The fence keeps its `VkDevice`, because `Wait` and `Reset` need it and the
+   deleter's copy is private to `UniqueHandle`. `SetObjectName` (Step 11) names it from the description; with an empty
+   name it does nothing.
+4. **Wait has three kinds of answer** (Step 5). Signalled: success. The time ran out: `vkWaitForFences` returns
+   `VK_TIMEOUT`, a positive result, and that is an answer, "not yet", returned as `Timeout` and logged by no one.
+   Anything else went wrong: logged and returned, and a lost device, the worst of them, gets its own code,
+   `DeviceLostDuringWait`. The figure shows the three.
+5. **The small ones.** `Reset` lowers the fence with `vkResetFences`. `IsSignalled` asks `vkGetFenceStatus`, which
+   answers `VK_SUCCESS` when the fence is signalled. The builder's setters store into its `FenceDesc`, and `Build` is
+   `Fence::Create` with it. The create info is filled in place: [Lesson 59](lesson:59) [[moves]] it into
+   `MakeFenceCreateInfo`, a function with tests of its own.
+
+@figure wait
+
+@plan
+1. At the top of `Sync.cpp`: `FRG_LOG_CATEGORY_FILE`, with the name Sync between its brackets. The fence's deleter: if it has a handle and an owner
+   device, call `vkDestroyFence`.
+2. `Fence::Create`: fill a `VkFenceCreateInfo` in place: its `sType`; its `pNext` from `LinkExtensionStructs` on the
+   description's structures; its flags `VK_FENCE_CREATE_SIGNALED_BIT` when the description's signalled flag is set,
+   none otherwise.
+3. Call `vkCreateFence`. If the result is negative, make an `Error` with `ErrorCode::VulkanCallFailed`, the text
+   `"vkCreateFence"` and the result; log it at Error under the file's category, and return it.
+4. Otherwise make a `Fence` that owns the handle (its `UniqueHandle` with a deleter holding the device's handle), keep
+   the device's handle in it, and name it with `SetObjectName`: type `VK_OBJECT_TYPE_FENCE`, the handle as a 64-bit
+   number, the description's name. Return it.
+5. `Handle()`: the handle. `Wait`: call `vkWaitForFences` with the kept device, this one fence, wait-all true, and the
+   timeout given. On `VK_SUCCESS`, return success. On `VK_TIMEOUT`, return an `ErrorCode::Timeout` error with the
+   result, and log nothing.
+6. On any other result, make an error naming `"vkWaitForFences"` with the result: `ErrorCode::DeviceLostDuringWait`
+   for `VK_ERROR_DEVICE_LOST`, `ErrorCode::VulkanCallFailed` for the rest. Log it, return it.
+7. `Reset`: `vkResetFences` on this fence, under `FRG_CHECK`; return success. `IsSignalled`: whether
+   `vkGetFenceStatus` answers `VK_SUCCESS`.
+8. `FenceBuilder`: `SetSignalled` and `SetDebugName` store into the builder's description; `AddExtensionStruct`
+   appends with `AppendExtensionStruct`; each returns the builder. `Build` returns `Fence::Create` with the device and
+   the description.
+
+@rules
+the deleter calls `vkDestroyFence` only when it has both a device and a handle | `vkDestroyFence` needs a valid device (`VUID-vkDestroyFence-device-parameter`); a null fence would be allowed (`VUID-vkDestroyFence-fence-parameter`), but then there is nothing to destroy. No test makes a fence without a device: checked only by reading it.
+the fence starts signalled exactly when the description says so | "A fence starts as asked, is waited on, and is reset" makes one of each and asks them.
+`Wait` succeeds on a signalled fence, `Reset` lowers it, and `IsSignalled` is whether `vkGetFenceStatus` answers `VK_SUCCESS` | the same test waits a second on the fence made signalled, expects success, resets it, and asks again: no longer signalled.
+a timeout is `ErrorCode::Timeout`, and not logged | the header's rule: "not yet" is the normal answer to a short wait (Step 5). "A wait that runs out is a timeout, not an error" listens to the log and fails if a timeout shows up there as an error.
+a lost device is `DeviceLostDuringWait`, any other failure `VulkanCallFailed`, each logged once | the header's rule: a lost device is the one result after which nothing will work again, and the caller needs to hear at once. No test can lose a device, so mapping it to `VulkanCallFailed` goes unseen (renders/mutations.out): checked only by reading it.
+the builder stores what it is given, and appends your structures | "FenceBuilder keeps the name and the structures it is given" reads the description back: the name, and your structure as its first entry.
+
+@checks
+
+@hint
+`FRG_LOG_CATEGORY_FILE(Sync)` at the top gives the file its log category. The Vulkan calls: `vkCreateFence`,
+`vkWaitForFences` (one fence, `waitAll` true), `vkResetFences` (`FRG_CHECK` fits it), `vkGetFenceStatus` (it returns
+`VK_SUCCESS` when signalled). `vkWaitForFences` returns `VK_TIMEOUT`, a positive result, when the time runs out.
+
+@pseudo
+deleter(handle): if handle and owner: vkDestroyFence(owner, handle)
+
+Create(device, desc):
+    info = { sType, pNext = chain of desc.extensionStructs,
+             flags = SIGNALED if desc.signalled else 0 }
+    result = vkCreateFence(...)
+    if result < 0:
+        log and return Error(VulkanCallFailed, "vkCreateFence", result)
+    the fence owns the handle; device_ = the device's handle
+    name it (FENCE, desc.debugName); return it
+
+Wait(timeout):
+    result = vkWaitForFences(device_, this one fence, all, timeout)
+    SUCCESS  -> success
+    TIMEOUT  -> Error(Timeout, "...", result), not logged
+    otherwise:
+        code = DeviceLostDuringWait if DEVICE_LOST else VulkanCallFailed
+        log and return Error(code, "vkWaitForFences", result)
+
+Reset:       FRG_CHECK(vkResetFences(...)); success
+IsSignalled: vkGetFenceStatus(...) == VK_SUCCESS
+FenceBuilder: setters store or append and return *this;
+              Build = Fence::Create(device, desc_)
+
+@mine
+
+@seen Three more: a fence that starts as asked, a timeout that is not an error, and the builder.
+
+## Step 13 · Command pools {quick} `static Core::Result<CommandPool> Create(const Devices::Device& device, const CommandPoolDesc& desc);   VkCommandPool Handle() const noexcept;   Result<VkCommandBuffer> AllocatePrimary();   Result<std::vector<VkCommandBuffer>> AllocatePrimary(uint32_t count);   Result<std::vector<VkCommandBuffer>> AllocateSecondary(uint32_t count);   Result<void> Reset(VkCommandPoolResetFlags flags = 0u);`
+
+@job
+A `CommandPool` owns one `VkCommandPool`, the memory command buffers are recorded into (Step 4). `Create` makes it for a
+queue family, with the description's flags. The three `Allocate` functions hand out command buffers, primary or
+secondary, one or several. `Reset` returns every buffer the pool gave out to its initial state. Its file, `Command.cpp`,
+is new: log category and deleter, as for the fence.
+
+@idea
+1. **A new file, as `Sync.cpp` was.** `FRG_LOG_CATEGORY_FILE` with the name Command, and a deleter that calls
+   `vkDestroyCommandPool` only when it holds both a device and a handle.
+2. **Create, as the fence.** The create info, filled in place, carries the description's flags, its queue family (a
+   command buffer may only be submitted to a queue of the family its pool was made for) and your structures, linked by
+   `LinkExtensionStructs`. A failed `vkCreateCommandPool` is logged and returned as `VulkanCallFailed`; the pool is
+   named with `SetObjectName` (Step 11). [Lesson 59](lesson:59) [[moves]] the create info into a function of its own.
+3. **The pool keeps a pointer to its `Device`.** Allocating needs the device's handle long after `Create`. It is a
+   pointer, as the allocator's is (Lesson 11), so the `Device` must stay where it is while the pool lives: Going
+   deeper, at the end, says how the tests make sure.
+4. **Three allocations, one helper.** The three `Allocate` functions differ in only two things: the level, primary or
+   secondary, which is fixed when a buffer is allocated (Vulkan cannot turn one into the other), and how many. One
+   helper takes the two, fills a `VkCommandBufferAllocateInfo`, and calls `vkAllocateCommandBuffers` under `FRG_CHECK`
+   ([Lesson 10](lesson:10#step-6): a negative result returns `VulkanCallFailed` from the function, and a validation
+   error during the call `ValidationFailed`). The three public functions become a line or two each.
+5. **Reset, the whole pool at once.** `vkResetCommandPool` returns every buffer the pool gave out to its initial state,
+   and needs no `RESET_COMMAND_BUFFER` flag for it. Whether that is faster than resetting the buffers one by one
+   depends on the driver: Lesson 60 measures it, and on the course's GPU it was not.
+
+@plan
+1. At the top of `Command.cpp`: `FRG_LOG_CATEGORY_FILE`, with the name Command between its brackets. The pool's deleter: if it has a handle and an
+   owner device, call `vkDestroyCommandPool`.
+2. `CommandPool::Create`: fill a `VkCommandPoolCreateInfo` in place with its `sType`, the linked structures, the
+   description's flags and its queue family. Call `vkCreateCommandPool`; on a negative result, log and return a
+   `ErrorCode::VulkanCallFailed` error naming `"vkCreateCommandPool"`, as the fence does.
+3. Otherwise make the pool: it owns the handle, keeps the `Device`'s address, and is named with `SetObjectName`, type
+   `VK_OBJECT_TYPE_COMMAND_POOL`, from the description's name. Return it. `Handle()` returns the handle.
+4. In an unnamed namespace, a helper that takes the device's handle, the pool, a level and a count: it fills a
+   `VkCommandBufferAllocateInfo` with the pool, the level and the count, makes a vector of that many handles, calls
+   `vkAllocateCommandBuffers` into it under `FRG_CHECK`, and returns the vector.
+5. `AllocatePrimary()`: the helper with `VK_COMMAND_BUFFER_LEVEL_PRIMARY` and `1u`; on failure return its error, else
+   its one element. `AllocatePrimary` with a count, and `AllocateSecondary` with `VK_COMMAND_BUFFER_LEVEL_SECONDARY`:
+   return what the helper returns.
+6. `Reset`: `vkResetCommandPool` with the flags given, under `FRG_CHECK`; return success.
+
+@rules
+the pool has the description's flags, queue family and structures, and its name | the header's rule. The tests make their pool on the graphics queue's family, which on the course's GPU is family 0, what an unset family would be: leaving the family out goes unseen here (renders/mutations.out), so it is checked only by reading it.
+a failed `vkCreateCommandPool` is `VulkanCallFailed`, logged once | the header's rule: which call, and its result. No test makes it fail: checked only by reading it.
+`AllocateSecondary` allocates at the secondary level | the level is fixed at allocation, and `vkCmdExecuteCommands` accepts only secondaries (`VUID-vkCmdExecuteCommands-pCommandBuffers-00088`); "A command pool hands out primary and secondary command buffers" executes one of its secondaries from a primary, with the validation layer watching.
+as many command buffers as asked, each one new | the same test asks for one, three and two, and checks the counts, that no handle is null and that none is handed out twice.
+
+@checks
+
+@hint
+A helper in an unnamed namespace, taking the device, the pool, the level and the count, can fill one
+`VkCommandBufferAllocateInfo`, size a `std::vector<VkCommandBuffer>` to the count, and call `vkAllocateCommandBuffers`
+with `FRG_CHECK`. `AllocatePrimary()` asks it for one and returns that one.
+
+@pseudo
+Create(device, desc):
+    info = { sType, pNext = chain, flags = desc.flags,
+             queueFamilyIndex = desc.queueFamily }
+    result = vkCreateCommandPool(...)
+    if result < 0:
+        log and return
+        Error(VulkanCallFailed, "vkCreateCommandPool", result)
+    the pool owns the handle; device_ = &device; name it; return it
+
+AllocateBuffers(device, pool, level, count):     (unnamed namespace)
+    info = { sType, commandPool = pool, level, count }
+    buffers = a vector of count handles
+    FRG_CHECK(vkAllocateCommandBuffers(device, &info, buffers.data()))
+    return buffers
+
+AllocatePrimary()    = AllocateBuffers(..., PRIMARY, 1), its one element
+                       (on failure: return its error)
+AllocatePrimary(n)   = AllocateBuffers(..., PRIMARY, n)
+AllocateSecondary(n) = AllocateBuffers(..., SECONDARY, n)
+Handle               = the pool's handle
+Reset(flags)         = FRG_CHECK(vkResetCommandPool(...)); success
+
+@mine
+
+@seen One more: the pool reports its handle. The other pool tests record real work, which needs a buffer and a submission. A good place to stop.
+
+## Step 14 · A buffer: made, destroyed, moved {think} `static Core::Result<Buffer> Create(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const BufferDesc& desc);   ~Buffer();   Buffer(Buffer&& other) noexcept;   Buffer& operator=(Buffer&& other) noexcept;   Core::Result<Buffer> BufferBuilder::Build(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator) const;`
+
+@job
+`Create` makes a buffer that is ready to use: a `VkBuffer` with a range of Lesson 11's memory bound to it (Step 3),
+named, and logged with what was asked for and what was got. The destructor gives both back. The move constructor and move
+assignment pass a buffer's ownership on, so that exactly one `Buffer` ever gives back a given buffer and range.
+`BufferBuilder::Build` is `Create` with the builder's description. `Buffer.cpp` gets its log category and the deleter.
+
+@idea
+1. **The handle, from Step 10's create info.** `MakeBufferCreateInfo` gives it, `vkCreateBuffer` makes the buffer. A
+   failure is logged and returned as `VulkanCallFailed` by hand, not with `FRG_CHECK`: the macro would return from
+   `Create` before `Create` could log it (the header says so).
+2. **Own it at once.** The handle goes into a `Buffer` the moment it exists. From then on, any early `return` of an
+   error destroys the half-made `Buffer`, whose destructor cleans up whatever it holds, so no failure below needs
+   cleanup code of its own. The buffer also keeps the size asked for, the device's handle and the usage: later steps
+   need each, and Vulkan cannot be asked for a buffer's usage.
+3. **What memory it needs, and getting it.** `vkGetBufferMemoryRequirements` gives the size, the alignment and the
+   memory types that will do. `Allocate` ([Lesson 11, Step 14](lesson:11#step-14)) takes exactly those and the memory
+   asked for, and gives back an `Allocation` (the block's memory, the offset in it, the mapped pointer or null), or an
+   error it has logged already. So that error comes back with a frame added by `Context`
+   ([Lesson 10, Step 15](lesson:10#step-15)), and is not logged a second time. The buffer now owns the range too, so
+   it keeps the allocator's address and the allocation.
+4. **Bind at the allocation's offset.** The range starts at the allocation's offset in its block, not at 0: binding at
+   0 would put every buffer on the first. A failed bind is logged and returned, as in station 1.
+5. **Name it, then say what was got.** `SetObjectName` (Step 11) names it. One Debug line says what was asked for and
+   whether it came back mapped, because the two can differ (Step 1): the course's machine has one memory type, with
+   every property at once (renders/make.out), so a buffer asked for as device local comes back mapped, which the buffer
+   test accepts.
+6. **Undo in reverse; move by emptying the source.** The destructor destroys the buffer first, then gives the range
+   back: memory must outlive what is bound to it. A move takes all six members and leaves the source holding nothing,
+   so the source's destructor gives nothing back. Move assignment first frees what this buffer held, and does nothing
+   at all when a buffer is assigned to itself. Step 3's figures show the order, and what went wrong when a move did
+   not empty its source.
+
+@figure create
+
+@figure moves
+
+@plan
+1. At the top of `Buffer.cpp`: `FRG_LOG_CATEGORY_FILE`, with the name Buffer between its brackets, and the buffer's deleter, which calls
+   `vkDestroyBuffer` when it has a handle and an owner device.
+2. `Buffer::Create`: make the create info with `MakeBufferCreateInfo` and call `vkCreateBuffer`. On a negative result,
+   log and return an `ErrorCode::VulkanCallFailed` error naming `"vkCreateBuffer"`.
+3. Make a `Buffer` straight away that owns the handle, and keep in it the description's size, the device's handle and
+   the description's usage.
+4. Call `vkGetBufferMemoryRequirements`, then `Allocate` on the allocator with the requirements' size, alignment and
+   memory type bits and the description's memory. If that fails, return its error with `Context` and the text
+   `"allocating the buffer's memory"`, and log nothing.
+5. Keep the allocator's address and the allocation in the buffer.
+6. Call `vkBindBufferMemory` with the allocation's memory and offset. On a negative result, log and return an
+   `ErrorCode::VulkanCallFailed` error naming `"vkBindBufferMemory"`.
+7. Name the buffer with `SetObjectName`: type `VK_OBJECT_TYPE_BUFFER`, the handle as a 64-bit number, the description's
+   name. Log one line at Debug: the word Buffer, the name in single quotes, the size in bytes, the memory asked for in
+   words (`"device local"`, `"host visible"` or `"host cached"`), then mapped or not mapped. Return the buffer.
+8. `~Buffer`: reset the handle, then, if there is an allocator, give the allocation back with `Free`.
+9. The move constructor: take all six members, then leave the source with no allocator, an empty allocation, size 0
+   and usage 0.
+10. Move assignment: unless the source is this very buffer, free what this buffer holds as the destructor does, take
+    all six members, and empty the source the same way. Return this buffer.
+11. `BufferBuilder::Build`: return `Buffer::Create` with the device, the allocator and the builder's description.
+
+@rules
+a failed `vkCreateBuffer` or `vkBindBufferMemory` is `VulkanCallFailed`, naming the call, logged once by `Create`; a failed allocation's own error comes back with a frame added, and is not logged again | the header's rule: which step failed, in the caller's hands, and each failure logged once, where it is found. `Allocate` has logged its own failure already (Lesson 11, Step 14), so a second record here would show two failures where there was one. No test makes one fail. renders/logonce.out makes the allocation and the bind fail on purpose: one Error record each, and two for the allocation when `Create` logs it again. A failed `vkCreateBuffer` is checked only by reading it.
+`Size()` is the size asked for, not the memory requirement's | the requirement's size is the memory the buffer needs, and may be larger than the buffer. On the course's machine the two are always equal (measured at every size from 1 to 1024 bytes, with each usage the tests use, renders/make.out), so the test that checks `Size()` is 1000 can only catch this mistake on a GPU that rounds up.
+the memory is bound at the allocation's offset | the header's rule; binding at 0 puts every buffer on the first one's bytes, and five of the GPU tests fail (renders/mutations.out).
+the buffer is named, then logged at Debug: `Buffer 'NAME': SIZE bytes, MEMORY, mapped` (or `not mapped`) | the header's rule: the memory asked for, then whether it came back mapped, since the two can differ. The name is checked by "A named buffer is named in the validation layer's reports" (Step 15); the Debug line is checked only by reading it.
+the buffer is destroyed before its memory is given back | the header's rule: memory must outlive what is bound to it. Giving the range back first changes nothing a test here can see (renders/mutations.out): checked only by reading it.
+a moved-from buffer holds nothing: no handle, no allocator, an empty range, size and usage 0 | the header's rule: a source left holding its allocator and range gives the range back too, when it is destroyed. "A moved or assigned buffer keeps its memory, and returns it exactly once" then finds the allocator's count of bytes in use gone round past zero (Step 3's figure).
+move assignment frees what this buffer held first | otherwise the old buffer's range leaks; the moves test counts the live allocations after one buffer is assigned over another.
+assigning a buffer to itself changes nothing | without a check it gives back its own range, then, as the source, clears itself: it ends empty. The moves test assigns a buffer to itself to see that it does not.
+
+@checks `Buffer::Create` is on none of TestEngine's lists of functions to write: no test calls it; your `BufferBuilder::Build` does.
+
+@hint
+`vkGetBufferMemoryRequirements` gives size, alignment and `memoryTypeBits`; Lesson 11's `allocator.Allocate` takes
+exactly those and the `desc.memory`. Keep the device handle, the usage, the allocator pointer and the allocation in the
+buffer: later steps need each. A small function in an unnamed namespace can turn a `MemoryUsage` into its log name.
+`SetObjectName` takes the handle as `reinterpret_cast<uint64_t>(handle)`: on a 64-bit system a `VkBuffer` is a pointer,
+and `static_cast` will not turn a pointer into a number.
+
+@pseudo
+Create(device, allocator, desc):
+    handle = vkCreateBuffer(MakeBufferCreateInfo(desc))
+    on failure: log, return the error
+    buffer = a Buffer owning handle, at once
+    buffer: size_ = desc.size, device_, usage_ = desc.usage
+    req = vkGetBufferMemoryRequirements(handle)
+    allocation = allocator.Allocate(req.size, req.alignment,
+                                    req.memoryTypeBits, desc.memory)
+    on failure: return its error, with a frame (Context);
+                not logged: Allocate has logged it
+        (returning destroys buffer, and buffer destroys the handle)
+    buffer: allocator_ = &allocator, allocation_ = allocation
+    vkBindBufferMemory(device, handle, allocation.memory,
+                       allocation.offset)
+    on failure: log, return the error
+    name it; log "Buffer 'NAME': SIZE bytes, MEMORY, mapped"
+    return buffer
+
+~Buffer:
+    destroy the handle; then if allocator_: allocator_->Free(allocation_)
+
+move constructor:
+    take all six members; empty other: allocator null, range {},
+    size 0, usage 0
+move assignment:
+    if this != &other: free what this holds, as ~Buffer does;
+    take all six; empty other the same way
+
+BufferBuilder::Build = Buffer::Create(device, allocator, desc_)
+
+@mine
+
+@seen Every buffer test also asks the buffer for its handle or its size: Step 15.
+
+## Step 15 · A buffer: its accessors, and Write {quick} `VkBuffer Handle() const noexcept;   VkDeviceSize Size() const noexcept;   bool IsHostVisible() const noexcept;   VkBufferUsageFlags Usage() const noexcept;   void* MappedData() const noexcept;   Result<void> Write(std::span<const std::byte> data, VkDeviceSize offset = 0u);`
+
+@job
+Five accessors say what the buffer is: its handle, its size, its usage, where its memory is mapped, and whether it is
+mapped at all. `Write` copies bytes into the buffer through that mapping, at an offset, and refuses what it cannot do.
+
+@idea
+1. **The accessors read what `Create` kept** (Step 14): the handle, the size asked for, the usage, the allocation's
+   mapped pointer. `Usage` exists because Vulkan has no call that returns a buffer's usage: `StageUpload` (Step 17) and
+   `DeviceAddress` (Step 18) ask it.
+2. **Host visible is the truth about the memory.** What decides it is whether the allocation came back mapped
+   (Lesson 11 maps host-visible memory once, when it allocates a block), not what was asked for (Step 1): on the
+   course's machine a buffer asked for as device-local is mapped too.
+3. **`Write` asks Step 9's questions, in Step 9's order.** It is the `Direct` route, done, and code calls it directly,
+   without `ChooseUploadPath`. Does the write fit (the same two comparisons, no sum)? Is there anything to write (0
+   bytes is success, mapped or not, as Step 9 answered `Direct`)? Is there a mapping (none: refuse, and say to stage)?
+   Each is an `InvalidArgument` error when the answer is no: the caller asked for something impossible.
+4. **Then one copy.** The bytes come as a span of `std::byte`: a pointer and a length that cannot disagree, and a type
+   that says raw memory. The allocation's mapped pointer already points at this buffer's own range in the block's
+   mapping (Lesson 11, Step 14), so they go to that pointer plus the offset. No flush after: memory asked for as host
+   visible is coherent (Lesson 11, Step 5), and on the course's machine all memory is. Mapped memory that is not
+   coherent needs a `Flush` after the writes, which is [Lesson 16](lesson:16).
+
+@plan
+1. In `Buffer.cpp`: `Handle()`, `Size()`, `Usage()` and `MappedData()` return the handle, the kept size, the kept usage
+   and the allocation's mapped pointer.
+2. `IsHostVisible()`: whether the allocation's mapped pointer is not null.
+3. `Write`: if the offset is greater than the size, or the data's size is greater than what is left after the offset,
+   return an `ErrorCode::InvalidArgument` error saying the write runs past the buffer's end.
+4. If the data is empty, return success.
+5. If there is no mapped pointer, return an `ErrorCode::InvalidArgument` error saying the buffer is not host visible,
+   and to write it with a staging copy.
+6. Copy the data with `std::memcpy` to the mapped pointer, taken as bytes, plus the offset. Return success.
+
+@rules
+host visible means the allocation is mapped | the header: "True when the memory can be written directly by the CPU", which is what a mapping means, whatever was asked for (Step 1). The test accepts either answer for a device-local buffer, as long as `Write` agrees with `IsHostVisible`; on the course's machine every buffer is mapped, so an `IsHostVisible` that always says yes goes unseen (renders/mutations.out): checked only by reading it.
+a write that runs past the end is refused, with nothing written, checked without a sum that can wrap | the header's rule (it says "an error"; the code `InvalidArgument` is in What to write, and no test reads it: the code is checked only by reading it); a write past the end would land in the next buffer in the block. A test writes one byte past, and one at an offset near 2^64: with the sum, that one wraps round and the copy crashes the test (renders/mutations.out).
+then 0 bytes is success, mapped or not | the header's rule, so that `Write` agrees with `ChooseUploadPath`. lavapipe maps every buffer, so the test writes 0 bytes to a buffer moved from, the one kind of buffer here with no mapping.
+then a buffer with no mapping is refused, saying to use a staging copy | the header's rule (again "an error", the code checked only by reading it): there is no CPU pointer to copy through. No test here has a mapping-less buffer to write bytes into (lavapipe maps every buffer): checked only by reading it.
+the copy goes to the mapping plus the offset | "A buffer is made with its memory bound, and Write stays inside it" writes 8 bytes at offset 992 and reads them back there.
+`Usage` returns the usage kept at `Create` | the header's rule; "StageUpload reaches a device-local buffer" compares it with the usage the buffer was made with.
+
+@checks
+
+@hint
+`std::span<const std::byte>` gives you `data.size()` and `data.data()`. `std::memcpy` copies; the destination is the
+mapped pointer as a `std::byte*`, plus the offset. Reuse Step 9's two bounds comparisons exactly.
+
+@pseudo
+Handle = the handle    Size = size_    Usage = usage_
+MappedData = allocation_.mapped
+IsHostVisible = allocation_.mapped is not null
+
+Write(data, offset):
+    if offset > size_ or data.size() > size_ - offset:
+        return Error(InvalidArgument,
+                     "the write runs past the buffer's end")
+    if data is empty: return success
+    if not mapped:
+        return Error(InvalidArgument, "this buffer is not host visible:
+                     write it with a staging copy")
+    copy data to (mapped, as bytes) + offset
+    return success
+
+@mine
+
+@seen Three more: a buffer made with its memory and size, the moves, and a buffer's name in the validation layer's report. The naming test needs the validation layer: without it there is no message to read, and the test is reported as skipped.
+
+## Step 16 · Submitting, and ImmediateSubmit {think} `Result<void> Queue::Submit(const VkSubmitInfo2& submit, VkFence fence = VK_NULL_HANDLE) const;   Core::Result<void> ImmediateSubmit(const Devices::Device& device, CommandPool& pool, const std::function<void(VkCommandBuffer)>& record);`
+
+@job
+`Queue::Submit`, added to your `Device.cpp`, hands one submission to the queue and tells it which fence to signal when
+the work is done. `ImmediateSubmit`, in `Command.cpp`, does a whole round trip for code that runs once, at load time:
+take a command buffer from the pool, let the caller record into it, submit it, wait until the GPU has run it, and give
+the command buffer back.
+
+@idea
+1. **A command buffer from the pool.** `AllocatePrimary` (Step 13) gives one, or an error to return as it is.
+   From here on, every way out of the function must give it back: that is what makes this step hard.
+2. **A guard, made at once.** A small struct whose destructor frees the command buffer, made the moment the buffer
+   exists: then every `return` below frees it, without a line of cleanup at any of them.
+3. **Begin, record, end.** Begin with one-time-submit usage (the recording is run once and thrown away), let the
+   caller's function record, end.
+4. **Submit, with a fence of its own.** `Fence::Create` (Step 12) makes the fence; `Queue::Submit` hands the work to the
+   graphics queue and says which fence to signal.
+5. **Wait, then return.** `Fence::Wait` (Step 12) blocks until the GPU has run the work. One failure is special:
+   `ValidationFailed` means the driver took the work and it is running, so the wait comes before the return. It comes
+   only under a messenger that lets the call go on, as FRG's own does (it returns `VK_FALSE`). The tests' messenger
+   returns `VK_TRUE`: the layer then stops the call, and `vkQueueSubmit2` returns `VK_ERROR_VALIDATION_FAILED_EXT`, a
+   negative result that `FRG_CHECK` makes `VulkanCallFailed`, and nothing reached the queue. Measured with layer
+   1.4.357, a submission with a fence that was already signalled, once under each kind of messenger: "vkQueueSubmit2
+   returned 0 (VK_SUCCESS)", then "vkQueueSubmit2 returned -1000011001 (VK_ERROR_VALIDATION_FAILED_EXT)"
+   (renders/names2.out, lines 32 and 40).
+
+@figure immediate
+
+@plan
+1. In `Device.cpp`, `Queue::Submit`: one call to `vkQueueSubmit2` with this queue, the one submission and the fence,
+   under `FRG_CHECK`; then return success.
+2. In `Command.cpp`, `ImmediateSubmit`: ask the pool for a primary command buffer; if that fails, return its error.
+3. Inside the function, define a guard holding the device, the pool and the command buffer, whose destructor frees the
+   buffer with `vkFreeCommandBuffers`. Make one straight away.
+4. Begin the buffer with `VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT` under `FRG_CHECK`; call the caller's function
+   with the buffer; end it under `FRG_CHECK`.
+5. Make a fence with `Fence::Create`; if that fails, return its error.
+6. Submit the buffer to the device's graphics queue with that fence: the buffer in a command-buffer submit info, that
+   inside a submit info.
+7. If the submit failed with anything but `ValidationFailed`, return its error: nothing reached the queue.
+8. Wait on the fence. If the submit had failed (it can only be `ValidationFailed` here), return the submit's error;
+   otherwise return what the wait returned.
+
+@rules
+`Submit` is one `vkQueueSubmit2` with the fence it was given, and returns what `FRG_CHECK` makes of it: `VulkanCallFailed`, or `ValidationFailed` when the layer objected but the call went through | the header's rule. `vkQueueSubmit2` is core since Vulkan 1.3, with the `synchronization2` feature, which FRG's `DeviceBuilder` turns on by default. Drop the fence and nothing ever signals it: the queue test fails, and `ImmediateSubmit`'s wait never ends (What the tests check, below).
+the command buffer goes back to the pool on every way out | the header's rule: a failed begin, end or submit still leaves the command buffer allocated, and returning early without freeing it leaks one per failed attempt. No test makes those calls fail, and a buffer never freed goes back when its pool is destroyed, so leaving the guard out goes unseen here (renders/mutations.out): checked only by reading it.
+the recording is begun with `VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT` | the header's rule: it tells the driver this recording is submitted once and thrown away, which is exactly this function's use. Nothing a test reads depends on it (renders/mutations.out): checked only by reading it.
+it submits to `device.GraphicsQueue()`, so the pool it is given must be made for that queue's family | a command buffer must come from a pool made for the family of the queue it is submitted to (`VUID-vkQueueSubmit2-commandBuffer-03878`). A graphics queue can copy too: the specification (a note in Vulkan-Docs 1.4.357) allows every transfer command on a queue that supports graphics or compute. The tests make their pool on the graphics queue's family.
+after `ValidationFailed`, wait, then return the error; after any other submit failure, return at once | the header's rule: `ValidationFailed` means the driver took the work and it is running, and freeing the command buffer and the fence before the wait would pull them from under the GPU; any other failure never reached the queue. No test makes a submit fail (renders/mutations.out): checked only by reading it.
+it returns only after the wait | the header's rule: the callers read what the GPU wrote as soon as this returns. The tests read back a fill three times, with a different value each time, to catch a return before the work had run.
+
+@checks A fence that never signals hangs the run: if `Queue::Submit` drops the fence, `ImmediateSubmit`'s wait never ends, the queue test fails, and the next test that submits stops the run for good. Stop it with Ctrl+C: the report that follows, "the test crashed" with `SIGINT`, is your interruption, not a memory error, whatever it then says about AddressSanitizer (measured on Linux; what Windows prints was not checked). One test that starts passing here uses two functions you do not write: `Commands/Recording.hpp` gives them whole. `RecordFillBuffer` records `vkCmdFillBuffer`, one 4-byte word repeated over a range. `RecordUpdateBuffer` records `vkCmdUpdateBuffer`, up to 65536 bytes carried inside the command buffer itself, so a few bytes need no staging buffer. Both take offsets and sizes in bytes, each a multiple of 4: a broken one is an assertion, and nothing is recorded. The test passes here because `ImmediateSubmit` runs what they record.
+
+@hint
+A struct defined inside the function, holding the device, the pool and the command buffer, with a destructor that calls
+`vkFreeCommandBuffers`, is all the cleanup needs. The submission is a `VkCommandBufferSubmitInfo` for the command
+buffer inside a `VkSubmitInfo2`. `Fence::Create(device)` and `fence->Wait()` are Step 12's.
+
+@pseudo
+Queue::Submit(submit, fence):
+    FRG_CHECK(vkQueueSubmit2(this queue, 1, &submit, fence)); success
+
+ImmediateSubmit(device, pool, record):
+    cb = pool.AllocatePrimary();  on failure: return its error
+    a guard whose destructor frees cb
+        (made now, so every return below frees it)
+    begin cb with ONE_TIME_SUBMIT      (FRG_CHECK)
+    record(cb)
+    end cb                             (FRG_CHECK)
+    fence = Fence::Create(device);  on failure: return its error
+    submitted = device.GraphicsQueue().Submit({ cb }, fence)
+    if submitted failed, and not with ValidationFailed:
+        return its error
+    waited = fence.Wait()
+    if submitted failed: return its error
+    return waited
+
+@mine
+
+@seen Five more: a submission by hand, the pool's primary and secondary command buffers, `ImmediateSubmit` itself, the GPU reading what `Write` wrote, and the two buffer functions of `Recording.hpp`.
+
+## Step 17 · Staging an upload {think} `Core::Result<Buffer> StageUpload(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, VkCommandBuffer commandBuffer, Buffer& destination, std::span<const std::byte> data);`
+
+@job
+The `Staging` route of Step 9: make a host-visible staging buffer, write the data into it, and record into the caller's
+command buffer a copy from it into the destination. Return the staging buffer, which the caller must keep until the
+copy has run. Refuse, before making anything, an upload that cannot work.
+
+@idea
+1. **Refuse what cannot work, before making anything.** A destination made without `TRANSFER_DST` usage: no copy may
+   write it (`VUID-vkCmdCopyBuffer-dstBuffer-00120`), a common upload mistake (At work, Step 20, names three). An upload
+   larger than the destination: a copy past its end is invalid (`VUID-vkCmdCopyBuffer-size-00116`: no region may be
+   larger than the destination's size minus its offset), and what a GPU then does is undefined: it may write whatever
+   follows.
+   `Usage()` and `Size()` (Step 15) answer both. Refused here, the caller hears at once, validation layer or not.
+2. **A staging buffer made for the job.** `Buffer::Create` (Step 14) makes it from a `BufferDesc` filled in place, and
+   gives back the buffer or an error it has logged. The staging buffer is a copy's source, and a copy may only read
+   from a buffer made for that (`TRANSFER_SRC`, `VUID-vkCmdCopyBuffer-srcBuffer-00118`); host visible, so the CPU can
+   write it; named `staging`, so a layer message that names it shows `[staging]` beside its handle (Step 7); and at least 1 byte, because a buffer of 0 bytes
+   is invalid (`VUID-VkBufferCreateInfo-size-00912`), even for an empty upload.
+3. **The data in, with `Write`** (Step 15). It already checks the bounds and that the memory is mapped, so a staging
+   buffer that came back unmapped is an error here, not a crash.
+4. **The copy, written down.** One region, from offset 0 to offset 0, the data's size long, recorded into the caller's
+   command buffer with `vkCmdCopyBuffer`. None for 0 bytes: a region of size 0 is invalid
+   (`VUID-VkBufferCopy-size-01988`).
+5. **Hand the staging buffer back.** Recording is not running (Step 6): the bytes move later, when the caller submits.
+   Destroyed here, its memory would go back to the allocator before the GPU had read it. Returned, keeping it alive is
+   the caller's visible job, until the submission's fence has signalled; in the tests, until `ImmediateSubmit`
+   returns. The figure is that timeline.
+
+@figure staging
+
+@plan
+1. In `Buffer.cpp`, `StageUpload`: if the destination's usage lacks `VK_BUFFER_USAGE_TRANSFER_DST_BIT`, return an
+   `ErrorCode::InvalidArgument` error saying the destination was made without it, so no copy can write it.
+2. If the data is larger than the destination's size, return an `ErrorCode::InvalidArgument` error saying the upload is
+   larger than the destination buffer.
+3. Fill a `BufferDesc`: the size the data's size but at least `1u`, the usage `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`, the
+   memory `MemoryUsage::HostVisible`, the name `"staging"`. Make the buffer with `Buffer::Create`; on failure, return
+   its error.
+4. Write the data into it with `Write`; on failure, return its error.
+5. If the data is not empty, record `vkCmdCopyBuffer` into the command buffer given: from the staging buffer to the
+   destination, one `VkBufferCopy` region with both offsets 0 and the data's size.
+6. Return the staging buffer.
+
+@rules
+a destination without `TRANSFER_DST` usage is `InvalidArgument`, checked first | the header's rule: no copy may write it (`VUID-vkCmdCopyBuffer-dstBuffer-00120`). The test stages into a storage-only buffer and expects a refusal.
+an upload larger than the destination is `InvalidArgument`, before anything is made | the header's rule: a copy past the destination's end is invalid (`VUID-vkCmdCopyBuffer-size-00116`). The test stages 2000 bytes into a 1024-byte buffer.
+the staging buffer is made with `TRANSFER_SRC` usage | a copy may only read from a buffer made with it (`VUID-vkCmdCopyBuffer-srcBuffer-00118`). Layer 1.4.357 reports such a copy (renders/names2.out, line 19), and the tests' messenger then stops it, so nothing arrives either. Made without it, the staging buffer fails "StageUpload reaches a device-local buffer" (renders/mutations.out); which of the test's checks failed is not recorded.
+the staging buffer has at least 1 byte, and no copy is recorded for 0 bytes | a buffer of 0 bytes is invalid (`VUID-VkBufferCreateInfo-size-00912`), and so is a copy region of 0 bytes (`VUID-VkBufferCopy-size-01988`). No test stages 0 bytes: checked only by reading it.
+
+@checks
+
+@hint
+`destination.Usage()` and `destination.Size()` are Step 15's. The copy is one `VkBufferCopy` (source offset 0,
+destination offset 0, the size) given to `vkCmdCopyBuffer`. `Buffer::Create` takes a `BufferDesc` you fill in place.
+
+@pseudo
+if destination.Usage() lacks TRANSFER_DST:
+    return Error(InvalidArgument, "... so no copy can write it")
+if data.size() > destination.Size():
+    return Error(InvalidArgument, "... larger than the destination ...")
+staging = Buffer::Create(device, allocator, {
+              size = max(data.size(), 1), usage = TRANSFER_SRC,
+              memory = HostVisible, name = "staging" })
+on failure: return its error
+staging.Write(data);  on failure: return its error
+if data is not empty:
+    vkCmdCopyBuffer(commandBuffer, staging, destination,
+                    one region { 0, 0, data.size() })
+return staging
+
+@mine
+
+@seen One more: bytes staged into a device-local buffer arrive, and an upload too large, or into a buffer without `TRANSFER_DST`, is refused.
+
+## Step 18 · A buffer's device address {quick} `Result<VkDeviceAddress> DeviceAddress() const;`
+
+@job
+Return the buffer's address on the GPU: the number a shader can use as a pointer (Lesson 75). Refuse when the buffer
+was not made to have one, and when the device gives none.
+
+@idea
+1. **Three things must all be there.** The device's `bufferDeviceAddress` feature, memory allocated with the address
+   flag (Lesson 11, Step 6), and the buffer's own `SHADER_DEVICE_ADDRESS` usage.
+2. **The buffer checks the one it can, first.** Its usage, kept by `Create` (Step 14), because Vulkan has no call that
+   returns it. Without that usage, asking is invalid Vulkan, and what a driver answers then is undefined: lavapipe,
+   asked anyway with no validation layer, answers a number other than 0 (measured, renders/make.out). So the refusal
+   comes before Vulkan is asked anything.
+3. **Then ask.** `vkGetBufferDeviceAddress`, given the device and a `VkBufferDeviceAddressInfo` naming the buffer,
+   returns the address. 0 is the null address: the device gave none, which is `FeatureUnsupported`.
+
+@plan
+1. In `Buffer.cpp`, `Buffer::DeviceAddress`: if the kept usage lacks `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT`,
+   return an `ErrorCode::InvalidArgument` error saying the buffer was made without it, and ask Vulkan nothing.
+2. Fill a `VkBufferDeviceAddressInfo` with its `sType` and the buffer's handle, and call `vkGetBufferDeviceAddress`
+   with the kept device handle.
+3. If the address is `0u`, return an `ErrorCode::FeatureUnsupported` error; otherwise return the address.
+
+@rules
+without `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT` it is `InvalidArgument`, and Vulkan is not asked | the header's rule: asking for the address of a buffer made without the usage is invalid (`VUID-VkBufferDeviceAddressInfo-buffer-02601`). The test asks a plain buffer and expects a refusal, where lavapipe would have answered a number.
+
+@checks
+
+@hint
+`vkGetBufferDeviceAddress` takes the device and a `VkBufferDeviceAddressInfo` naming the buffer, and returns the
+address.
+
+@pseudo
+if usage_ lacks SHADER_DEVICE_ADDRESS:
+    return Error(InvalidArgument, "... made without ... DEVICE_ADDRESS")
+address = vkGetBufferDeviceAddress(device_, { sType, buffer })
+if address == 0: return Error(FeatureUnsupported, ...)
+return address
+
+@mine
+
+@seen 25 of 27: every test but the two of `HostBuffer`, which wait for Step 19.
+
+## Step 19 · A host-visible buffer in one call {quick} `Core::Result<Buffer> HostBuffer(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, std::span<const std::byte> data, VkBufferUsageFlags usage, std::string debugName = {});`
+
+@job
+Most small buffers an app makes are a few vertices or a uniform block, written once from the CPU. `HostBuffer` makes one
+in a single call: a host-visible buffer of exactly the data's size, made with the usage the caller names, named, and
+holding the data. Given no data, it refuses, and logs why once. The typed overload beside it in `Buffer.hpp` is given.
+It takes any contiguous container: a vector, an array or a span of floats or vertices. It passes the container's
+bytes (`std::as_bytes`) on to this one.
+
+@idea
+1. **No data: refuse, and say so once.** No buffer can have 0 bytes (`VUID-VkBufferCreateInfo-size-00912`), and
+   `SetSize` (Step 10) would report a 0 as a bug. But here it is not a bug: the data may have come from a file a person
+   chose, so it is a failure to report. `InvalidArgument`, with the text "HostBuffer of no data", logged at Error under
+   `Buffer`, here, because it is found here and nobody else will log it.
+2. **The buffer, from the builder.** `BufferBuilder` (Step 10) with the data's size, the usage, host-visible memory and
+   the name; its `Build` (Step 14) gives the buffer, or an error `Create` has already logged. Host visible, because the
+   CPU writes it: no staging buffer, no command buffer, nothing submitted.
+3. **The data in, with `Write`** (Step 15), which gives success or an error.
+4. **Errors pass through as they were.** A failure of `Build` or of `Write` is returned unchanged and not logged again:
+   each failure is logged once, where it is found (Step 14's rule).
+
+@plan
+1. In `Buffer.cpp`, `HostBuffer`: if the data is empty, make an `Error` with `ErrorCode::InvalidArgument` and the text
+   `"HostBuffer of no data"`, log it at Error under the category `"Buffer"`, and return it.
+2. Build the buffer with a `BufferBuilder`: the size the data's size, the usage given, the memory
+   `MemoryUsage::HostVisible`, the name given (moved in); then `Build` with the device and the allocator.
+3. If that failed, return its error as it is.
+4. Write the data into the buffer with `Write`; if that failed, return its error as it is.
+5. Return the buffer.
+
+@rules
+no data is `InvalidArgument`, `"HostBuffer of no data"`, logged once at Error under the category Buffer | the header's rule: no buffer can have 0 bytes, and the data may come from a file, so this is a failure, not a bug. "HostBuffer of no data is refused, and logged once" checks the code, the text, that there is one log record, its level and its category.
+the buffer is exactly the data's size | the header's rule: nothing rounded up. The test makes one of 24 bytes and one of 3, and asks each its `Size()`.
+the buffer has the usage given | the caller names what the buffer is for, and Vulkan holds a buffer to it: one bound as a draw's vertices must have been made with `VK_BUFFER_USAGE_VERTEX_BUFFER_BIT` (`VUID-vkCmdBindVertexBuffers-pBuffers-00627`). The test asks the buffer's `Usage()`.
+the buffer holds the data | that is the whole point: the test compares the buffer's mapped bytes with the data.
+the memory is `MemoryUsage::HostVisible` | the header's rule: the CPU writes it, so it must be memory the CPU can see on every GPU. The test asks `IsHostVisible()`, but on the course's machine every buffer is mapped, so device-local memory goes unseen here (renders/mutations.out): checked only by reading it.
+the buffer is named with the name given | the header's rule, so RenderDoc and the layer show it. No test reads this name back (renders/mutations.out): checked only by reading it.
+a failure of `Build` or `Write` comes back as it was | the header's rule: `Create` has logged its own failure, and a second record would show two failures where there was one. No test makes one fail (renders/mutations.out): checked only by reading it.
+
+@checks
+
+@hint
+`BufferBuilder`'s setters chain, each returning the builder (Step 10), and `Build` ends the chain. A span of
+`std::byte` has `size()` in bytes and `empty()`. The log line is the one Step 12 wrote for a failed `vkCreateFence`:
+`LogError()`, the category, the error, `End()`.
+
+@pseudo
+HostBuffer(device, allocator, data, usage, name):
+    if data is empty:
+        error = Error(InvalidArgument, "HostBuffer of no data")
+        log it at Error, category Buffer
+        return error
+    buffer = BufferBuilder()
+                 size = data.size(), usage = usage,
+                 memory = HostVisible, name = name (moved in)
+             .Build(device, allocator)
+    on failure: return its error           (Create logged it)
+    buffer.Write(data);  on failure: return its error
+    return buffer
+
+@mine
+
+@seen All 27 pass.
+
+# Run the tests
+
+## Step 20 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 15)
+TestEngine.bat 15
+REM this lesson and every one before it
+TestEngine.bat 15 upto
+```
+
+@tests
+Host-visible memory is written directly | `Direct` when the CPU can see the memory
+Device-local memory goes through staging | `Staging` when it cannot
+A write larger than the buffer is refused | the count against the size
+A write that overflows because of its offset is refused | the count against what is left after the offset, never their sum
+A write that exactly fills the buffer is allowed | `>`, not `>=`
+Device-local memory without transfer usage cannot be filled | `Rejected` without `canTransfer`
+A zero-length write is allowed and needs no work | 0 bytes is `Direct`, after the bounds
+An offset at the very end with nothing to write is allowed | an offset equal to the size is not past it
+A buffer builder fills every field of the description | `|=` for usage and flags, and the two assertions
+The create-info is what the description says | every field, `pNext` linked
+Two queue families share a buffer concurrently; one or none, exclusively | two or more for `CONCURRENT`
+A fence starts as asked, is waited on, and is reset | `SIGNALED` from `desc.signalled`
+A wait that runs out is a timeout, not an error | `Timeout`, and nothing logged
+A queue submits work and signals the fence it was given | the fence passed to `vkQueueSubmit2`
+A command pool hands out primary and secondary command buffers | the level, one per function
+ImmediateSubmit runs the commands, and returns only once they have run | the wait before returning
+A buffer is made with its memory bound, and Write stays inside it | the size asked for; the bounds in `Write`; 0 bytes allowed with no mapping
+The GPU sees what Write wrote | the mapped pointer plus the offset
+StageUpload reaches a device-local buffer | the staging buffer returned; the size and the usage checked
+A buffer made for device addresses has one; any other says why not | the usage checked first
+A moved or assigned buffer keeps its memory, and returns it exactly once | the source emptied; the old buffer freed; `this != &other`
+A named buffer is named in the validation layer's reports | `SetObjectName` from `Create`; called directly, a null handle and an empty name do nothing
+FenceBuilder keeps the name and the structures it is given | stored, and appended
+A command pool reports its handle | `pool_.Get()`
+HostBuffer holds the data it was given, in a buffer of exactly its size | the data's own size, the usage, and `Write`
+HostBuffer of no data is refused, and logged once | `InvalidArgument`, and one Error record under `Buffer`
+RecordFillBuffer and RecordUpdateBuffer write a buffer from the command buffer, in 4-byte steps | given: `ImmediateSubmit` runs what they record
+
+**Done when** all 27 pass, and `TestEngine.bat 15 upto` passes too. Fifteen of them run on your GPU: without a Vulkan
+device they are reported as skipped, and without the validation layer the naming test is skipped too, so check the
+summary says 27 passing.
+
+@box At work
+Most "nothing renders" reports about uploads come down to one of the three routes of Step 1, taken wrongly: a buffer
+without `TRANSFER_DST` that a copy was recorded into (validation layer 1.4.357 reports
+`VUID-vkCmdCopyBuffer-dstBuffer-00120`, renders/names2.out line 12;
+`StageUpload` refuses it before recording anything), a
+staging buffer freed before its copy ran, or a host-visible assumption on a GPU where device-local memory is not.
+Named objects let those reports say which buffer: in their list of objects always, and beside the handle when the
+message's text names it. A test of a copy reads the destination back,
+as these do, with a pattern that changes every round, so that a copy that never ran cannot pass by leaving the
+previous round's data in place.
+@end
+
+# Going deeper
+
+@details Why the GPU tests make the device first, in place
+`CommandPool` and `MemoryAllocator` keep a pointer to the `Device` they were made from. That is fine for as long as the
+`Device` object stays where it is, and wrong the moment it is moved: the pointer then names the moved-from shell. The
+tests' helper puts the device on the heap, in place, before making the allocator and the pool, for exactly that reason,
+and says so in its comment. A program does the same: make the device where it will live, then everything after it.
+@end
+
+@details What this lesson does not write
+`Sync.hpp` also declares semaphores and timeline semaphores, and `Command.hpp` declares `MakeCommandPoolCreateInfo`,
+`MakeCommandBufferAllocateInfo`, `MakeCommandBufferBeginInfo`, a `CommandBuffer` that tracks its own state, and a
+`CommandPoolBuilder`. They belong to Lessons 36 and 59, which need them; no test here does. `Buffer.hpp`'s `StagingRing`, one
+staging buffer shared by many uploads, is a workshop item, tested by TestEngine's bonus tests.
+@end
+
+# Where this shows up next
+
+- [Lesson 16](lesson:16) is mapped memory that is not coherent, where a write needs a flush before the GPU sees it.
+- [Lesson 21](lesson:21) binds buffers as a draw's vertices and indices, which needs the usage they were made with.
+- [Lesson 26](lesson:26) gives images their memory and their uploads the same way, with a layout to change as well.
+- [Lesson 36](lesson:36) brings semaphores, so that one submission can wait for another on the GPU itself.
+- [Lesson 37](lesson:37) is about frames in flight: the CPU recording one frame while the GPU draws another, rather than waiting on each fence the way `ImmediateSubmit` does.

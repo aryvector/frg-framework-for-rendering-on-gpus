@@ -1,0 +1,96 @@
+FIXES1 for Lesson 15 "Buffers and staging" (answers REVIEW1.txt, 8 November 2026)
+
+Engine changes (answer/src/Buffer.cpp and the same code in refimpl.cpp; frg/include/frg/Buffer.hpp; tests):
+- Buffer::Usage() const noexcept, new public accessor (returns usage_), written in Step 15. Header comment says why.
+- Buffer::Write in Step 9's order: bounds first, then empty data is success, then the mapping check, then memcpy.
+- StageUpload refuses a destination without TRANSFER_DST (InvalidArgument), before the size check and before making
+  anything. Header @return documents both refusals.
+- Buffer::Create's Debug line: the memory asked for, then ", mapped" or ", not mapped" (what was got).
+- DeviceAddress's header and refimpl comments: "some drivers answer with a number that points nowhere" -> "what a driver
+  answers then is undefined" (measured on lavapipe: a number other than 0, below).
+- Test15Buffer.cpp (no title changed; sync_test_titles --check up to date): the Write test writes 0 bytes to a buffer
+  moved from (the only unmapped buffer on lavapipe) and expects success; the StageUpload test checks Usage() and stages
+  into a storage-only buffer, expecting a refusal (a wrongly made staging buffer is kept alive so the run fails there,
+  not with a later SIGSEGV); the moves test assigns a buffer to itself and checks handle, size and live allocations;
+  the naming test uses FRG_REQUIRE_GPU_SUPPORT(ValidationLayerAvailable(), ...) instead of a silent return; two hint
+  strings name the new mistakes; the device-address test's "why" no longer claims drivers "point nowhere".
+- make_headers_md.py: HEADERS.md and Frg.hpp rewritten, --check up to date.
+Checks: ONLY='-' mutations.py: "unchanged 24 of 24 passing". simulate.py every + run 15: per step 0, 8, 11, 11, 14, 15,
+15, 18, 22, 23, 24 (the same as before), "final: 24 of 24; upto exit 0". TestEngine 16 upto against the changed
+reference: 206 of 206. g++ -Wall on Test15Buffer.cpp: no new warning. Fixits verified (verify_fixits.sh): 11b ok, 15a
+ok, 01d ok (01d uses StageUpload; its broken.txt changed only in timestamps and Reference.cpp line numbers).
+
+New evidence:
+- renders/mutations.py -> renders/mutations.out: 17 mutations of refimpl.cpp's Lesson 15 code, each run with
+  TestEngine 15 (a run still going after 150 s gets SIGINT to its process group, as Ctrl+C sends it). 14 CAUGHT, 2
+  MISSED as the page says ("wait: device lost as VulkanCallFailed (passes)", "create: the requirement's size kept
+  (passes)"), 1 WAITS ("naming: SetObjectName not written": 12 of 24, "lesson 15 needs 1 function", the function
+  named). "immediate: no wait" is a race: 19 of 24 in this run, 13 of 24 with a crash in an earlier one; caught both
+  times.
+- renders/measure15.cpp, run by make.sh (compiled as FixIt compiles, g++ -std=c++20 -g -Wall): one memory type, flags
+  0xf; requirements.size == size for every size 1 to 1024 with six usages (1024 equal, 0 different each);
+  vkGetBufferDeviceAddress on a buffer without SHADER_DEVICE_ADDRESS: "a number other than 0"; fixit 15a's
+  MappedData() + (2^64 - 4) lands -4 bytes from the buffer's start. make.sh now folds name.cpp's output at 86 (it was
+  100). bash make.sh > make.out 2> words.out, 3 runs: md5 522278feffb11d7efec18e4912b54081 each time, words.out empty,
+  no line over 86. Step 7's @terminal moved from 2-4 to 2-5 (the message now takes four lines; the page says the
+  program prints 300 characters, so the link is cut off).
+
+Findings
+1. E  Step 12 @why "the device lost, logged": now "it is the one result after which nothing will work again ... The
+      out-of-memory results, VK_ERROR_OUT_OF_HOST_MEMORY and VK_ERROR_OUT_OF_DEVICE_MEMORY, are errors too, logged as
+      VulkanCallFailed."
+2. E  diagrams.py wait(): the last node is now red, "anything else (out of memory): VulkanCallFailed, logged".
+      svgkit.flow() (shared) takes an optional colour on 'end' items, as 'do' items already did; default still green,
+      so no other figure changes. Rendered and looked at.
+3. G  Self-assignment test added to the moves test (above). mutations.out: "assign: no this != &other CAUGHT 23 of
+      24". Step 14 @why row says the test does it; @tests row adds "this != &other".
+4. G  Step 12 @why now ends "No test can lose a device, so this mapping is checked only by reading it."
+      mutations.out confirms: "wait: device lost as VulkanCallFailed (passes) MISSED 24 of 24".
+5. G  Naming test reports a skip without the layer (above). Run with VK_LOADER_LAYERS_DISABLE=VK_LAYER_KHRONOS_validation:
+      "23 of 23 passing.   1 GPU test skipped: the validation layer is not installed: there is no message to read."
+      Done when: "without the validation layer the naming test is skipped too"; Step 15 @seen: "reported as skipped".
+6. G  Write fixed rather than the page softened: 0 bytes now succeeds whatever the memory (above). Step 15's "What you
+      write" item 2 gives the new order; new @why row "nothing to write, then the mapping"; Step 9's @why "0 bytes is
+      Direct" adds that Write keeps the same promise. mutations.out: "write: the mapping asked before the empty case
+      CAUGHT 23 of 24".
+7. G  StageUpload refuses a destination without TRANSFER_DST (above), with Usage() so it can ask. Step 15 signature line
+      and item 1 add Usage; Step 17 item 1 adds the check, new @why row "the destination's usage first", @seen and
+      @tests updated; At work adds "StageUpload refuses it before recording anything". mutations.out: "stage: the
+      usage not checked CAUGHT 23 of 24". (Without the check the layer reports VUID-vkCmdCopyBuffer-dstBuffer-00120 and
+      the test also fails on its validation watch.)
+8. G  (a) mutations.out "moves: copied, the source not emptied": "with every buffer gone the allocator reports
+      18446744073709549056", the moves figure's number. (b) make.out section 2 (1 to 1024, six usages); the page now
+      says "measured at every size from 1 to 1024 bytes, with each usage the tests use". (c) mutations.out "naming:
+      SetObjectName not written WAITS ... lesson 15 needs 1 function". (d) make.out line "4. MappedData() + (2^64 - 4)
+      lands -4 bytes from the buffer's start"; fixits/15a/page.md now says "compiled with g++ here, as FixIt compiles
+      it". And the lesson now has renders/mutations.py/.out (above).
+9. S  Step 1: "has no way in" -> "has no way in for an upload"; routes() figure text likewise.
+10. S Step 15 @why "no flush after the copy": now "memory asked for as HostVisible is always coherent (Lesson 11, Step
+      5), and on the course's machine all memory is ... On another GPU a HostCached buffer, or a DeviceLocal one that
+      came back mapped, can be mapped but not coherent; then the writes need a Flush after them, which is Lesson 16."
+      Checked against Lesson 11 Step 5's table.
+11. S The Debug line now says what was got as well (above); Step 14 item 5 and a new @why row "the log says mapped or
+      not".
+12. S Step 10 @why names the section: "in its section "Resource Sharing Mode"". Checked in the specification source at
+      the registry's version (Vulkan-Docs v1.3.275, chapters/resources.adoc): "== Resource Sharing Mode", note
+      "VK_SHARING_MODE_CONCURRENT may: result in lower performance access to the buffer or image than
+      VK_SHARING_MODE_EXCLUSIVE".
+13. S Step 18 @why: "what a driver answers then is undefined: lavapipe, asked anyway with no validation layer, answers a
+      number other than 0 (measured), as if the buffer had an address" (make.out section 3). Header and refimpl
+      comments changed to match.
+14. S Step 8: after the summary line, "The list begins like this; on your screen it goes on, file by file, to all 40
+      functions:" and @terminal sim/step-0.txt 57-62 ("Not implemented yet: lesson 15 needs 40 functions.", src/Buffer.cpp
+      and its first three). Checked: SetObjectName is not in step-0's list (grep: 0).
+15. S immediate() end node: "fence.Wait(): the work has run; then return the submit's ValidationFailed if it had one,
+      else the wait's result (the command buffer freed on the way out)". Matches refimpl lines of ImmediateSubmit.
+16. S submit(): "waiting" moved from y 96 to y 64, inside its dashed bar. Rendered and looked at.
+17. S fixits/15a/page.md @output: added that the log lines name the reference engine's Reference.cpp because the run
+      used it, and on the learner's machine they name their own files. Step 16 @why "a fence that never signals" adds:
+      Ctrl+C then prints "the test crashed" with SIGINT, which is the interruption, not a memory error (measured on
+      Linux with SIGINT to the run's process group: mutations.out "submit: the fence dropped" shows "SIGINT - Terminal
+      interrupt signal", "the test crashed", "A crash is not a failed check ... AddressSanitizer"; Windows not checked).
+
+Page: bash build.sh 15: signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 flagged
+names; term links read, all in the right sense. Figures wait, immediate, submit and Step 8's new terminal looked at.
+Not done here: Lesson 17's page shows fixit 15a and must be rebuilt to show the new @output text (another fixer is
+editing Lesson 17 now, so I did not build it).

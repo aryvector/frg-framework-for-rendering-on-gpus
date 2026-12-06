@@ -1,0 +1,154 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1, std430) readonly buffer Map { vec4 texel[]; } map;   // rgb the light, a the weight
+layout(set = 0, binding = 2, std430) readonly buffer Rows { float cdf[]; } rows;
+layout(set = 0, binding = 3, std430) readonly buffer Marginal
+{
+    float cdf[128];   // the rows' running sum, over the map's total
+    float total;      // the map's total weight
+} marginal;
+
+layout(push_constant) uniform Push
+{
+    uint samples;   // pairs of directions a pixel: one of each strategy
+    uint seed;      // mixed into every pixel's random numbers
+} push;
+
+const float kPi = 3.14159265358979;
+const uint  kWidth = 256u, kHeight = 128u;   // the map: longitude across, latitude down, row 0 at the zenith
+
+// The camera of each panel: from kEye along -z, at the ball of radius 1 about the origin.
+const vec3  kEye     = vec3(0.0, 0.0, 4.0);
+const float kTanHalf = 0.32;   // the tangent of half the angle of view
+const vec3  kAlbedo  = vec3(0.8);
+
+// Lesson 139's generator, in GLSL: PCG's step and output permutation, every uint wrapping at 2^32.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+
+// The map looked up by a direction: its texel, and that texel's light.
+uint TexelOf(vec3 d)
+{
+    const float theta = acos(clamp(d.y, -1.0, 1.0));
+    float phi = atan(d.z, d.x);
+    if (phi < 0.0)
+        phi += 2.0 * kPi;
+    const uint column = min(uint(phi / (2.0 * kPi) * float(kWidth)), kWidth - 1u);
+    const uint row    = min(uint(theta / kPi * float(kHeight)), kHeight - 1u);
+    return row * kWidth + column;
+}
+vec3 Lookup(vec3 d) { return map.texel[TexelOf(d)].rgb; }
+
+// BRDF sampling: cosine-weighted about the normal, pdf cos(theta) / pi.
+vec3 CosineDirection(vec3 n, inout uint rng)
+{
+    const float r = NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), q = sqrt(r);
+    return AboutNormal(vec3(cos(phi) * q, sin(phi) * q, sqrt(1.0 - r)), n);
+}
+float PdfCosine(vec3 n, vec3 l) { return max(dot(n, l), 0.0) / kPi; }
+
+// The map's sampling (Lesson 137): the first row whose running sum is above u, then in that row the first column.
+// A binary search in steps of a power of two: each step moves past entries that are not above u, so the search ends
+// on the first that is. 64 + 32 + ... + 1 is 127, the last row; 128 + ... + 1 is 255, the last column.
+uint FindRow(float u)
+{
+    uint low = 0u;
+    for (uint step = kHeight / 2u; step > 0u; step /= 2u)
+        if (marginal.cdf[low + step - 1u] <= u)
+            low += step;
+    return low;
+}
+uint FindColumn(uint row, float u)
+{
+    uint low = 0u;
+    for (uint step = kWidth / 2u; step > 0u; step /= 2u)
+        if (rows.cdf[row * kWidth + low + step - 1u] <= u)
+            low += step;
+    return low;
+}
+vec3 MapDirection(inout uint rng)
+{
+    const uint  row    = FindRow(NextFloat(rng));
+    const uint  column = FindColumn(row, NextFloat(rng));
+    const float theta  = kPi * (float(row) + NextFloat(rng)) / float(kHeight);
+    const float phi    = 2.0 * kPi * (float(column) + NextFloat(rng)) / float(kWidth);
+    return vec3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+}
+// The map's pdf of a direction: its texel's chance, spread over the texel's area of the map, then over its solid angle.
+float PdfMap(vec3 l)
+{
+    const float sinTheta = sqrt(max(0.0, 1.0 - l.y * l.y));
+    if (sinTheta <= 0.0)
+        return 0.0;
+    return map.texel[TexelOf(l)].a / marginal.total * float(kWidth * kHeight) / (2.0 * kPi * kPi * sinTheta);
+}
+
+vec3 Over(vec3 g, float pdf) { return pdf > 0.0 ? g / pdf : vec3(0.0); }
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+    const int  panelWidth = size.x / 3;
+    const int  panel      = pixel.x / panelWidth;   // 0 the sum, 1 the cosine directions' share, 2 the map's
+    const uint x          = uint(pixel.x - panel * panelWidth);
+
+    // The camera's ray through the centre of the pixel, in its panel.
+    const vec2 screen = (vec2(x, pixel.y) + 0.5) / vec2(panelWidth, size.y) * 2.0 - 1.0;
+    const vec3 ray    = normalize(vec3(screen.x * kTanHalf, -screen.y * kTanHalf, -1.0));
+    const float b = dot(kEye, ray), c = dot(kEye, kEye) - 1.0;
+    if (b * b - c < 0.0)
+    {
+        // Behind the ball: the sky on the left, black in the two shares.
+        imageStore(picture, pixel, vec4(panel == 0 ? min(Lookup(ray), vec3(1.0)) : vec3(0.0), 1.0));
+        return;
+    }
+    const vec3 n = normalize(kEye + (-b - sqrt(b * b - c)) * ray);
+
+    // The panel's pixel, not the picture's: the three panels draw the same numbers, so the two shares add up exactly
+    // to the sum on the left.
+    uint rng = PixelRng(x, uint(pixel.y), uint(panelWidth), push.seed);
+    vec3 cosineShare = vec3(0.0), mapShare = vec3(0.0);
+    for (uint s = 0u; s < push.samples; ++s)
+    {
+        const vec3 l1 = CosineDirection(n, rng);
+        const vec3 l2 = MapDirection(rng);
+        const vec3 g1 = kAlbedo / kPi * Lookup(l1) * max(dot(n, l1), 0.0);
+        const vec3 g2 = kAlbedo / kPi * Lookup(l2) * max(dot(n, l2), 0.0);
+        // The balance heuristic: each sample over the sum of both pdfs at its own direction.
+        cosineShare += Over(g1, PdfCosine(n, l1) + PdfMap(l1));
+        mapShare    += Over(g2, PdfCosine(n, l2) + PdfMap(l2));
+    }
+    cosineShare /= float(push.samples);
+    mapShare    /= float(push.samples);
+    const vec3 shown = panel == 0 ? cosineShare + mapShare : panel == 1 ? cosineShare : mapShare;
+    imageStore(picture, pixel, vec4(min(shown, vec3(1.0)), 1.0));
+}

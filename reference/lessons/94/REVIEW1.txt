@@ -1,0 +1,89 @@
+REVIEW1 of Lesson 94 "Render target management" (independent reviewer, 7 November 2026)
+SUMMARY: the byte counts, the plan and the VUIDs agree with make.out and the registry, and refimpl's section is the
+answer's code. But the page says the sampler's picture was "stretched by one part in 64" (it is one part in 126),
+generalises a GPU-specific black texel into a rule, calls a process crash a GPU crash, titles a first-fit result as
+what the frame "needs" (50284800 bytes would do), three plausible mistakes pass all 16 tests, and renders/mutations.py
+no longer runs since another lesson's code was added to refimpl.cpp.
+
+What I ran
+- Read lesson.md, the built page, RenderTargets.hpp, Test94RenderTargets.cpp, the answer, refimpl.cpp "Lesson 94"
+  (diffed: identical code), measure94.cpp (shaders, Report(), device features: no robustness feature enabled),
+  make.out (every @terminal range), words.out, mutations.py/.out (23 lines: unchanged + 22), sim/.
+- VUIDs 00337, 00344, 08114 found in validusage.json 1.3.275.
+- Byte sums by hand: 8294400 + 16588800 + 8294400 + 518400 + 16588800 + 16588800 = 66873600; the plan's 58579200.
+- The sampler case recomputed (python): pixel x reads floor((x + 0.5) * 63 / 127) against x / 2; they differ in 32
+  columns, 64, 66, ... 126, and as many rows: 127^2 - 95^2 = 7104 pixels, make.out line 20's count exactly.
+- renders/mutations.py run as is: AssertionError "check: overlap off by one" (its search string "            if (from <=
+  to)" is now in refimpl.cpp twice, lines 1937 and 2061, the second in Lesson 98's FramePlan section).
+- A copy (/tmp/work-0/rev94/m94.py) with that string made unique, and three extra mutations:
+    check: overlap off by one                CAUGHT 19 of 20 passing
+    x: recreate width only                   MISSED 20 of 20 passing
+    x: slot past off by one                  MISSED 20 of 20 passing
+    x: up as round                           MISSED 20 of 20 passing
+- Lesson 65 Step 5, Lesson 78 Step 3 looked up; the aliasing sentence found in chapters/resources.adoc line 9878.
+- Rendered the five figures (/tmp/work-0/rev94/fig*.png); the slots figure matches the plan 0 1 2 3 0 4.
+- Fixit 93a (warm-up) and 94a (own): page.md against broken.txt, fixed/ diffed against the course.
+
+Findings
+
+1. E  lesson.md lines 58-59: "coordinates from 0 to 1 spread the 63 texels over the 127 pixels, so the picture was
+   stretched by one part in 64, everywhere." A texel now covers 127 / 63 pixels against 2: stretched by 127 to 126, one
+   part in 126. And the 7104 pixels one off are not "everywhere": they are every second column from 64 to 126 and every
+   second row from 64 to 126 (recomputation above reproduces the count exactly); the left and top halves read right.
+   Fix: say both, and measure the first column that is off (a line in make.out) rather than assert it.
+
+2. E  lesson.md lines 59-60: "texelFetch makes a missing texel a black one, where it can be seen." Out of the image,
+   texelFetch reads an undefined value without robustImageAccess (measure94 enables no robustness feature); black is
+   what this GPU returned, as Lesson 78, Step 3 measured. The header says "black on the course's GPU" correctly.
+   Fix: "on this GPU it read black; Vulkan does not define it without the robustness features (Lesson 78, Step 3)".
+
+3. E  "the course's GPU then crashed": lesson.md line 70 and Step 8 why line 146; Test94RenderTargets.cpp line 116;
+   also Lesson 95 lesson.md line 150. make.out line 26: "the process was killed by signal 11" - the program crashed,
+   not the GPU. Fix all four.
+
+4. G  lesson.md lines 72-74 explain 00344 and the hazard, but make.out lines 30 and 37 also show
+   VUID-vkCmdDraw-None-08114 (descriptors must be valid when the draw uses them), which the page never mentions.
+   Fix: one sentence: the draw's report of the same wrong layout.
+
+5. E  Test title "The deferred frame of Lesson 94 needs 58579200 bytes, not 66873600" (Test94 line 167, page line 222).
+   58579200 is what first fit gives: the lighting takes the albedo's slot, grown from 8294400 to 16588800. Put in the
+   normal's slot (also free after pass 1, already 16588800) the frame needs 50284800: 8294400 + 16588800 + 8294400 +
+   518400 + 16588800. The page never says the plan is first fit and not the least. Fix: title "The engine's plan for
+   Lesson 94's deferred frame takes 58579200 bytes, not 66873600"; a why row in Step 9 and a line in Step 4 saying the
+   first free slot is taken, not the best, with this frame's 50284800.
+
+6. G  TargetsToRecreate: a version that compares only the widths passes all tests (mutation "x: recreate width only":
+   MISSED); every output in the test is square. Fix: a case where only the height changes.
+
+7. G  ResolveExtent: Up done with std::round passes all tests (mutation "x: up as round": MISSED): every Up case has a
+   fraction of .5 or 0. Fix: a case whose fraction is below one half, e.g. 0.25 of 125 = 31.25: Up 32, Down 31.
+
+8. G  ValidateAliases: the slot check written with > instead of >= passes all tests (mutation "x: slot past off by
+   one": MISSED) and then reads slotBytes past its end. The test uses slot 7 of 5. Fix: a case with slot 5 of 5.
+
+9. E  renders/mutations.py no longer runs: its assert stops at "check: overlap off by one" (see What I ran). Fix: a
+   search string unique to Lesson 94's section; rerun and regenerate mutations.out.
+
+10. G The plan sums bytes only. Its slots are safe as allocations of their own (as the GPU test makes them, after
+   intersecting memoryTypeBits); packed into one allocation, each slot's offset needs the images' alignment, and all
+   occupants of a slot need a memory type in common. The page says neither. Fix: a sentence in Step 5 and At work.
+
+11. S lesson.md line 54: "asked for texel 63 of 63" - read as the 63rd of 63. Fix: "texel 63, one past the last of the
+   63 (0 to 62)".
+
+12. S lesson.md line 169, why "in order of first use": "must not take a slot before the targets used earlier find
+   theirs" does not say what goes wrong. A slot's busyUntil only grows, so a later-used target placed first closes its
+   slot to every earlier-used one: memory wasted, never two live together. Fix: say that, with the test's example.
+
+13. S lesson.md lines 84-86: "An image bound to memory another image wrote found that image's contents there, every
+   pixel" is this GPU's behaviour; the specification makes it undefined: "writes via one alias make the contents of
+   memory partially or completely undefined to the other alias" (resources.adoc). Fix: say both.
+
+14. S Test-process safety: unchecked indexing of the learner's plan (Test94 lines 152 p.slotOf[0..1], 161-163,
+   q.slotOf[2] line 198, p.slotBytes[0] line 207, p.slotOf[3]/q.slotOf[5] lines 220-224): a plan of the wrong length
+   reads past a vector in the shared process. Fix: REQUIRE the sizes first.
+
+15. S Step 11 @tests "What it proves" column: bare tags ("0.1", "uses", "order", "lives"). Fix: a short phrase each.
+
+Fixit 93a is reported under Lesson 93. Fixit 94a (this lesson's own): page.md agrees with broken.txt (58060800 bytes,
+4 slots, the two pairs) and fixed/Packer.hpp; hint 1 cites Step 9's why, which says it. No finding.

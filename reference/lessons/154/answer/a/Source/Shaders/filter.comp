@@ -1,0 +1,99 @@
+//@@ step 13
+#version 460
+
+// One a-trous pass of the bounce's filter, Lesson 151's: 5 x 5 taps of the B3 spline, the gap between them doubling
+// from pass to pass, each tap weighed by how close its depth and its normal are to this pixel's. The app binds the
+// pair: pass 0 reads the bounce and writes ping; then ping to pong, pong to ping, ...
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint padding;
+} scene;
+layout(set = 0, binding = 4, rgba32f) uniform readonly image2D position;
+layout(set = 0, binding = 5, rgba16f) uniform readonly image2D normal;
+layout(set = 1, binding = 0, rgba16f) uniform readonly image2D source;        // the bounce, ping or pong
+layout(set = 1, binding = 1, rgba16f) uniform writeonly image2D destination;  // ping or pong
+
+layout(push_constant) uniform FilterPass
+{
+    uint iteration;
+    uint gap;   // 1 << iteration: how far apart the taps are
+} pass;
+
+const float kB3[5] = float[5](1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+const float kSigmaNormal = 128.0;
+
+// Lesson 151's guides, sigmaDepth 1.
+float DepthWeight(float depthP, float depthQ, float depthGradient, float pixelDistance)
+{
+    return exp(-abs(depthP - depthQ) / max(abs(depthGradient) * pixelDistance, 1e-4));
+}
+float NormalWeight(vec3 nP, vec3 nQ) { return pow(max(dot(nP, nQ), 0.0), kSigmaNormal); }
+
+// The depth: how far the pixel's point is from the eye; -1 for the sky.
+float Depth(ivec2 at)
+{
+    const vec4 p = imageLoad(position, at);
+    return p.w < 0.0 ? -1.0 : distance(p.xyz, scene.eye.xyz);
+}
+
+// How much depth changes from one pixel to the next on this surface: across and down, each the smaller of the two
+// sides' changes, so that a neighbour on another surface does not count as a slope.
+float DepthGradient(ivec2 at, int size, float z)
+{
+    float across = 1e30, down = 1e30;
+    for (int s = -1; s <= 1; s += 2)
+    {
+        const ivec2 a = at + ivec2(s, 0), b = at + ivec2(0, s);
+        if (a.x >= 0 && a.x < size)
+            across = min(across, abs(Depth(a) - z));
+        if (b.y >= 0 && b.y < size)
+            down = min(down, abs(Depth(b) - z));
+    }
+    return max(across, down);
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const int   size  = int(scene.view);
+    if (pixel.x >= size || pixel.y >= size)
+        return;
+    const vec4  centre = imageLoad(source, pixel);
+    const float zP     = Depth(pixel);
+    if (zP < 0.0)
+    {
+        imageStore(destination, pixel, centre);   // the sky: nothing to filter
+        return;
+    }
+    const vec3  nP       = imageLoad(normal, pixel).xyz;
+    const float gradient = DepthGradient(pixel, size, zP);
+
+    vec3  sum     = vec3(0.0);
+    float weights = 0.0;
+    for (int dy = -2; dy <= 2; ++dy)
+        for (int dx = -2; dx <= 2; ++dx)
+        {
+            const ivec2 q = pixel + ivec2(dx, dy) * int(pass.gap);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(size))))
+                continue;
+            const float zQ = Depth(q);
+            if (zQ < 0.0)
+                continue;   // the sky
+            const float w = kB3[dx + 2] * kB3[dy + 2] *
+                            DepthWeight(zP, zQ, gradient, length(vec2(dx, dy)) * float(pass.gap)) *
+                            NormalWeight(nP, imageLoad(normal, q).xyz);
+            sum += w * imageLoad(source, q).rgb;
+            weights += w;
+        }
+    // The weights do not sum to 1 once taps are skipped or weighed down: divide by those used.
+    imageStore(destination, pixel, vec4(sum / weights, 1.0));
+}
+//@@ end

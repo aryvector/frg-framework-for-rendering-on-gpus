@@ -1,0 +1,14 @@
+{
+ "8": {
+  "src/PathTracing/LowDiscrepancy.cpp": "uint32_t ReverseBits(uint32_t x) noexcept\n{\n    x = ((x >> 1u) & 0x55555555u) | ((x & 0x55555555u) << 1u);    // swap neighbouring bits\n    x = ((x >> 2u) & 0x33333333u) | ((x & 0x33333333u) << 2u);    // pairs\n    x = ((x >> 4u) & 0x0F0F0F0Fu) | ((x & 0x0F0F0F0Fu) << 4u);    // nibbles\n    x = ((x >> 8u) & 0x00FF00FFu) | ((x & 0x00FF00FFu) << 8u);    // bytes\n    return (x >> 16u) | (x << 16u);                                // halves\n}\n\nuint32_t SobolDimension0(uint32_t i) noexcept\n{\n    return ReverseBits(i);                                         // the van der Corput sequence\n}\n"
+ },
+ "9": {
+  "src/PathTracing/LowDiscrepancy.cpp": "uint32_t SobolDimension1(uint32_t i) noexcept\n{\n    uint32_t result = 0u, v = 1u << 31u;\n    for (; i != 0u; i >>= 1u, v ^= v >> 1u)                        // each bit of i, lowest first\n        if (i & 1u) result ^= v;\n    return result;\n}\n"
+ },
+ "10": {
+  "src/PathTracing/LowDiscrepancy.cpp": "uint32_t OwenScramble(uint32_t x, uint32_t seed) noexcept\n{\n    x = ReverseBits(x);                                            // the fraction's top bit is now bit 0\n    x += seed;                                                     // the Laine-Karras permutation: even constants only\n    x ^= x * 0x6c50b47cu;\n    x ^= x * 0xb82f1e52u;\n    x ^= x * 0xc7afe638u;\n    x ^= x * 0x8d22f6e6u;\n    return ReverseBits(x);\n}\n\nPoint2 ScrambledSobol(uint32_t i, uint32_t seedX, uint32_t seedY) noexcept\n{\n    return {ToUnitFloat(OwenScramble(SobolDimension0(i), seedX)), ToUnitFloat(OwenScramble(SobolDimension1(i), seedY))};\n}\n"
+ },
+ "11": {
+  "src/PathTracing/LowDiscrepancy.cpp": "bool IsStratified(std::span<const Point2> points)\n{\n    const size_t n = points.size();\n    if (n == 0u || (n & (n - 1u)) != 0u) return false;             // not a power of two\n    uint32_t k = 0u;\n    while ((size_t(1) << k) < n) ++k;\n    for (uint32_t a = 0u; a <= k; ++a)                             // 2^a columns by 2^(k - a) rows\n    {\n        std::set<uint64_t> cells;\n        for (const Point2& p : points)\n        {\n            const uint64_t column = uint64_t(double(p[0]) * double(1u << a));\n            const uint64_t row = uint64_t(double(p[1]) * double(1u << (k - a)));\n            cells.insert(column << 32u | row);\n        }\n        if (cells.size() != n) return false;                       // two points shared a cell\n    }\n    return true;\n}\n"
+ }
+}

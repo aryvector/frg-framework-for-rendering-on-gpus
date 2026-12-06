@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>09. Lighting from scratch — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 09: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 09 · Lighting from scratch</p>
+<p class="rail-sub">Part 1 · Chapter 2 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">What a lighting model splits light into</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Diffuse: Lambert's cosine law</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Specular: the halfway vector</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The blended normal is short</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What arrives in this lesson's shader</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The model, whole</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Your shader</span><span class="count">10/10</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 09 · Part 1 · Chapter 2 · Session 4</span></div>
+<div class="eyebrow">Part 1 · Chapter 2 · Shader</div>
+<h1><span class="emoji">💡</span>Shader: Lighting from scratch</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 07, about ten minutes: a colleague's floor shaders. Look at the picture the checks describe
+before you look for the line.</p>
+<div id="fixit-07a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 07a: The floor tiles bend along a diagonal</strong><span class="fixit-who">a colleague's shaders</span></div>
+<p>A floor of eight by eight tiles, seen in perspective. On the screen the tiles do not look like a floor: their rows are
+evenly spaced from the near edge to the far one instead of shrinking with distance, and the lines between the columns
+of tiles bend where they cross a diagonal from one corner of the floor to the other. The fixit's spec checks three points against where the tiles should be. Find out
+why, and fix the shaders.</p><pre><code>Fixit 07a - The floor tiles bend along a diagonal
+
+[1/2] checking floor.frag with shadertool
+
+
+Lesson 07 · The floor tiles bend along a diagonal
+
+<span class="failed">  FAILED   A bright tile in the second row from you</span>
+           pixel (116, 204) is rgb(38, 51, 128), expected rgb(255, 217, 76)
+           within 6
+
+           Why this matters
+             On a floor seen in perspective, the rows of tiles shrink with
+             distance: the nearest row is 31 pixels tall here, the next 18.
+             This point is in the second row, on a bright tile.
+
+<span class="failed">  FAILED   A bright tile in the nearest row, right of the middle</span>
+           pixel (134, 216) is rgb(38, 51, 128), expected rgb(255, 217, 76)
+           within 6
+
+           Why this matters
+             A tile's edges are straight lines on the floor, so they stay
+             straight on the screen; this point is inside a bright tile.
+
+<span class="failed">  FAILED   A dark tile in the nearest row, at the left</span>
+           pixel (66, 226) is rgb(255, 217, 76), expected rgb(38, 51, 128)
+           within 6
+
+           Why this matters
+             The tiles are evenly spaced on the floor, not on the screen; this
+             point falls in a dark tile.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\07a-the-floor-tiles-bend\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 07a</code>. The code is in <code>fixit/07a-the-floor-tiles-bend</code>.</p><details><summary>Hint 1: where to look</summary><p>The tiles come from <code>v_uv</code>, so look at how <code>v_uv</code> reaches the fragment shader: the qualifiers on it, in both files.
+Lesson 07, Step 2 drew this same floor both ways.</p></details><details><summary>Hint 2: what it means</summary><p><code>noperspective</code> blends <code>v_uv</code> evenly across the screen, ignoring <code>w</code>. On a floor seen at an angle, equal steps on the
+screen are not equal steps on the floor, so the rows come out evenly spaced on the screen instead of shrinking with
+distance. The plane is two triangles, each blended evenly on its own: they agree on the diagonal they share, but change at
+different rates on either side of it, so the columns' edges bend there.</p></details><details><summary>Answer</summary><p>Remove <code>noperspective</code> from both files, so <code>v_uv</code> is blended the default way, <code>smooth</code>, corrected for perspective:</p>
+<pre><code>// floor.vert
+layout(location = 0) out vec2 v_uv;
+
+// floor.frag
+layout(location = 0) in vec2 v_uv;
+</code></pre>
+<p>The fragment shader's qualifier is the one that decides (Lesson 03, Step 5): removing it from <code>floor.frag</code> alone
+passes all three checks, and removing it from <code>floor.vert</code> alone passes none. Change both anyway, so the two files say
+the same thing to whoever reads them next. <code>v_uv</code> is a position on the floor, a quantity in 3D, so it wants
+perspective correction; <code>noperspective</code> is for values measured on the screen.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/09-step-9.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 09 · Lighting from scratch
+<span class="ok">  ok       The specular highlight is where the light reflects toward the camera</span>
+<span class="ok">  ok       The lit side has the diffuse colour</span>
+<span class="ok">  ok       The side facing away gets only the ambient light</span>
+<span class="ok">  ok       The edge facing away keeps its ambient light once the highlight term is added</span>
+<span class="ok">  ok       The highlight's rim has the brightness exponent 32 gives</span>
+<span class="ok">  ok       The picture's overall brightness is plausible</span>
+<span class="ok">  ok       Diffuse lighting uses a dot product</span>
+<span class="ok">  ok       Vectors are normalised with the built-in</span>
+<span class="ok">  ok       The highlight uses pow</span>
+<span class="ok">  ok       The shader is branch-free</span>
+  10 of 10 passing.</code></pre></div>
+<p>A sphere lit the way games lit things for decades: a little light everywhere, a matte part that follows the angle to
+the light, and a small white highlight, each one line of shader whose physics you can say. The ten checks in
+<code>shader-specs/lesson09.spec</code> passing.</p>
+<p><strong>Time:</strong> about an hour and three quarters: ten minutes of warm-up, forty-five of reading with pictures, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l09-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l09-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="14" y="22" width="168" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="98.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="98.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">light, from first ideas</text>
+  <line x1="184" y1="47" x2="200" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-route)"/>
+  <rect x="202" y="22" width="168" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="286.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Step 6</text>
+  <text x="286.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">the task</text>
+  <line x1="372" y1="47" x2="388" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-route)"/>
+  <rect x="390" y="22" width="168" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="474.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 7 to 9</text>
+  <text x="474.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">questions, your shader</text>
+  <line x1="560" y1="47" x2="576" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-route)"/>
+  <rect x="578" y="22" width="168" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="662.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="662.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">10 of 10 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · What a lighting model splits light into">
+<h3><span class="num">Step 1</span>What a lighting model splits light into</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Light arrives at a <span class="no-term">surface</span>; some of it is absorbed and some bounces off. What you see is the part that bounces
+towards your eye. How much that is depends on three things: how much light arrives, how the <span class="no-term">surface</span> sends it on
+in each direction, and where you look from.</p>
+<p>Blinn-Phong, published by Jim Blinn in 1977, is a cheap approximation of that. It splits the light into three terms
+and adds them up:</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>What it stands for</th>
+<th>Where it shows on this lesson's sphere</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ambient</td>
+<td>light arriving from everywhere, bounced off the rest of the scene; here, a constant, 0.1</td>
+<td>the side facing away from the light is dim, not black</td>
+</tr>
+<tr>
+<td>diffuse</td>
+<td>matte <span class="no-term">reflection</span>, the same from every direction you look from</td>
+<td>bright where the sphere faces the light, fading round the side</td>
+</tr>
+<tr>
+<td>specular</td>
+<td>the shiny highlight, where the light <span class="no-term">reflects</span> towards you</td>
+<td>one small white spot</td>
+</tr>
+</tbody>
+</table>
+<p>Steps 2 and 3 work out the diffuse and the specular terms.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Diffuse: Lambert's cosine law</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Diffuse: Lambert&#x27;s cosine law">
+<h3><span class="num">Step 2</span>Diffuse: Lambert's cosine law</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A <span class="no-term">surface</span>'s <em>normal</em> at a point is the direction straight out of it, given as a vector of length 1. On a table
+top it is (0, 1, 0): straight up. Lesson 07, Step 1 met one as the plane's input at location 1. <code>shadertool</code>'s
+sphere has radius 1 and its centre at (0, 0, 0), so the normal at a point of the sphere is the point itself.</p>
+<p>A torch shining straight at a wall lights a small patch brightly. Tilt the wall, and the same light spreads over a
+larger patch, so each bit of wall gets less:</p>
+<div class="fig"><!-- diagram:l09-lambert -->
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l09-lambert" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#1A202C">Facing the light: the beam covers its own width</text>
+  <line x1="120" y1="50" x2="120" y2="150" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-lambert)"/>
+  <line x1="150" y1="50" x2="150" y2="150" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-lambert)"/>
+  <line x1="180" y1="50" x2="180" y2="150" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-lambert)"/>
+  <line x1="50.0" y1="160.0" x2="250.0" y2="160.0" stroke="#2D3748" stroke-width="1.5"/>
+  <rect x="120.0" y="154.0" width="60.0" height="12.0" rx="0" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <line x1="215.0" y1="160.0" x2="215.0" y2="108.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="222" y="116" text-anchor="start" font-size="13" font-weight="600" fill="#2B6CB0">N</text>
+  <text x="150" y="200" text-anchor="middle" font-size="13" fill="#2D3748">cos 0 = 1: full brightness</text>
+  <text x="400" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#1A202C">Tilted by 60 degrees: twice the surface</text>
+  <line x1="530.0" y1="194.3" x2="610.0" y2="55.7" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="540" y1="30" x2="540" y2="173.96152422706632" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-lambert)"/>
+  <line x1="570" y1="30" x2="570" y2="122.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-lambert)"/>
+  <line x1="600" y1="30" x2="600" y2="70.0384757729337" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-lambert)"/>
+  <line x1="540.0" y1="177.0" x2="600.0" y2="73.0" stroke="#C05621" stroke-width="1.5"/>
+  <line x1="532.0" y1="190.8" x2="483.5" y2="162.8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="469.5025773880714" y="166.81793068761732" text-anchor="start" font-size="13" font-weight="600" fill="#2B6CB0">N</text>
+  <line x1="532.0" y1="190.8" x2="532.0" y2="134.8" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="528" y="130.81793068761732" text-anchor="end" font-size="12" fill="#2B6CB0">θ = 60° from the light</text>
+  <text x="570" y="226" text-anchor="middle" font-size="13" fill="#2D3748">cos 60 = 0.5: half the light on each bit of surface</text>
+  <text x="20" y="258" text-anchor="start" font-size="13" fill="#2D3748">Brightness follows the cosine of the angle between the normal and the light: dot(N, L) for unit vectors.</text>
+</svg></div>
+<p>Tilted by an angle θ, the patch is 1 / cos θ times as large, so each bit of <span class="no-term">surface</span> gets cos θ times the light.
+That is Lambert's cosine law. θ is the angle between the normal <code>N</code> and <code>L</code>, the direction from the point to the
+light.</p>
+<p>The cosine comes from the dot product. Lesson 04, Step 5 gave <code>dot(a, b)</code>: multiply the two vectors part by part and
+add, one number. A vector of length 1 is a <em>unit vector</em>, and for two unit vectors the dot product is the cosine of the
+angle between them. With <code>N = (0, 1, 0)</code> and <code>L = (0.6, 0.8, 0)</code>, both length 1, the dot product is
+0 × 0.6 + 1 × 0.8 + 0 × 0 = 0.8, the cosine of 36.9 degrees. (<a href="../math-weekends/M2-dot-products.html">Maths day M2</a>, after Lesson 10, shows why.)
+In maths it is written <code>N · L</code>; in GLSL it is <code>dot(N, L)</code>.</p>
+<p>So the diffuse term is <code>max(0, N · L)</code>. <code>max(a, b)</code> is the larger of the two, a built-in Lesson 03, Step 8 met. It is
+there because a negative cosine means the light is behind the <span class="no-term">surface</span>: no light arrives, not negative light.
+That term alone on this lesson's sphere, as a grey:</p>
+<figure class="render"><img src="images/09-ndotl.png" width="256" height="256" alt="N · L, clamped to 0: white where the surface faces the light at (3, 4, 2), black where it faces away."><figcaption>N · L, clamped to 0: white where the <span class="no-term">surface</span> faces the light at (3, 4, 2), black where it faces away.</figcaption></figure>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Specular: the halfway vector</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Specular: the halfway vector">
+<h3><span class="num">Step 3</span>Specular: the halfway vector</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A mirror sends light on in exactly one direction. A slightly rough <span class="no-term">surface</span> sends most of it near that direction,
+so instead of a <span class="no-term">reflected</span> image you see a bright spot.</p>
+<p>Blinn's idea for finding the spot cheaply needs one more direction, <code>V</code>, from the point to the camera. Take the
+direction halfway between <code>L</code> and <code>V</code>: that is <code>H</code>, the <em>halfway vector</em>, <code>L + V</code> made unit length again. Where the
+normal points along <code>H</code>, the <span class="no-term">surface</span> is angled exactly to reflect the light into the camera:</p>
+<div class="fig"><!-- diagram:l09-halfway -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l09-halfway" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <line x1="40.0" y1="190.0" x2="420.0" y2="190.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="230" y1="190" x2="230" y2="40" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-halfway)"/>
+  <text x="230" y="32" text-anchor="middle" font-size="13" font-weight="600" fill="#2D3748">N, the normal</text>
+  <defs><marker id="ah-l09-halfway-C05621" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C05621"/></marker></defs>
+  <line x1="230" y1="190" x2="122.8" y2="100.0" stroke="#C05621" stroke-width="1.5" marker-end="url(#ah-l09-halfway-C05621)"/>
+  <text x="114.7537779633431" y="96.00973464388447" text-anchor="end" font-size="13" font-weight="600" fill="#C05621">L, to the light</text>
+  <defs><marker id="ah-l09-halfway-2B6CB0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2B6CB0"/></marker></defs>
+  <line x1="230" y1="190" x2="300.0" y2="68.8" stroke="#2B6CB0" stroke-width="1.5" marker-end="url(#ah-l09-halfway-2B6CB0)"/>
+  <text x="308.0" y="64.7564434701786" text-anchor="start" font-size="13" font-weight="600" fill="#2B6CB0">V, to the camera</text>
+  <defs><marker id="ah-l09-halfway-6B46C1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6B46C1"/></marker></defs>
+  <line x1="230" y1="190" x2="210.9" y2="81.7" stroke="#6B46C1" stroke-width="1.5" marker-end="url(#ah-l09-halfway-6B46C1)"/>
+  <text x="202.89870045663767" y="77.67114716865711" text-anchor="end" font-size="13" font-weight="600" fill="#6B46C1">H</text>
+  <text x="450" y="50" text-anchor="start" font-size="13" fill="#2D3748">H: L + V, made unit length, halfway.</text>
+  <text x="450" y="76" text-anchor="start" font-size="13" fill="#2D3748">When N lines up with H, the light reflects</text>
+  <text x="450" y="98" text-anchor="start" font-size="13" fill="#2D3748">straight into the camera: the highlight.</text>
+  <text x="450" y="128" text-anchor="start" font-size="13" fill="#2D3748">dot(N, H) is the cosine of the angle between</text>
+  <text x="450" y="150" text-anchor="start" font-size="13" fill="#2D3748">them; raised to a power, it falls off fast:</text>
+  <text x="450" y="172" text-anchor="start" font-size="13" fill="#2D3748">a small spot instead of a broad glow.</text>
+</svg></div>
+<p><code>N · H</code> is 1 there and falls off around it. <code>pow(x, n)</code> is x to the power n. Raising <code>N · H</code> to a power, the
+<em>exponent</em>, decides how fast it falls off. An exponent used this way is called the <em>shininess</em>.
+The highlight is at half its brightness where <code>cos(angle)</code> to that power is 0.5, the angle being how far the normal is
+tilted from <code>H</code>. Solving cos(angle)^n = 0.5 gives angle = acos(0.5^(1/n)):</p>
+<table>
+<thead>
+<tr>
+<th>Shininess, n</th>
+<th>Half brightness at</th>
+<th>The highlight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10</td>
+<td>21 degrees</td>
+<td>broad</td>
+</tr>
+<tr>
+<td>32</td>
+<td>12 degrees</td>
+<td>this lesson's</td>
+</tr>
+<tr>
+<td>128</td>
+<td>6 degrees</td>
+<td>small and sharp</td>
+</tr>
+</tbody>
+</table>
+<p>The specular term alone, <code>pow(max(0, N · H), 32)</code>, on the sphere:</p>
+<figure class="render"><img src="images/09-specular.png" width="256" height="256" alt="max(0, N · H) to the power 32 on the sphere: one small spot where the light reflects towards the camera."><figcaption>max(0, N · H) to the power 32 on the sphere: one small spot where the light <span class="no-term">reflects</span> towards the camera.</figcaption></figure>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The blended normal is short</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · The blended normal is short">
+<h3><span class="num">Step 4</span>The blended normal is short</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>shadertool</code>'s vertex shader writes a normal of length 1 at every vertex. Then the rasteriser blends (Lesson 03,
+Step 4): each pixel of a triangle gets the three corners' values, weighted by how close the pixel is to each corner,
+with weights that add up to 1. A blend of unit vectors that point different ways is shorter than 1:</p>
+<div class="fig"><!-- diagram:l09-shorter -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l09-shorter" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <path d="M50,200 A150,150 0 0 1 350,200" fill="none" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="200" y1="200" x2="161.17714323462187" y2="55.11112605663976" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-shorter)"/>
+  <line x1="200" y1="200" x2="238.8228567653781" y2="55.11112605663976" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-shorter)"/>
+  <line x1="200" y1="200" x2="200" y2="55.11112605663976" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l09-shorter)"/>
+  <line x1="161.2" y1="55.1" x2="238.8" y2="55.1" stroke="#C05621" stroke-width="1.5"/>
+  <text x="50" y="222" text-anchor="start" font-size="12" fill="#4A5568">unit length: the dashed circle</text>
+  <text x="390" y="50" text-anchor="start" font-size="13" fill="#2D3748">Two vertex normals, length 1, 30 degrees apart.</text>
+  <text x="390" y="76" text-anchor="start" font-size="13" fill="#2D3748">Halfway between the vertices, the rasteriser blends</text>
+  <text x="390" y="98" text-anchor="start" font-size="13" fill="#2D3748">them: the average lies on the chord (orange),</text>
+  <text x="390" y="120" text-anchor="start" font-size="13" fill="#2D3748">inside the circle, cos 15 = 0.966 long.</text>
+  <text x="390" y="150" text-anchor="start" font-size="13" fill="#2D3748">Every dot product with it comes out too small,</text>
+  <text x="390" y="172" text-anchor="start" font-size="13" fill="#2D3748">and the 32nd power makes that much worse:</text>
+  <text x="390" y="194" text-anchor="start" font-size="13" font-weight="600" fill="#742A2A">0.966 to the 32nd is 0.33.</text>
+</svg></div>
+<p>This lesson's sphere is low-poly on purpose: few triangles, made of 6 rings stacked from pole to pole and 12 sectors
+round it. So the two ends of a triangle's edge have normals 15 to 41 degrees apart. The longest diagonals are 41.4 degrees,
+and halfway along one the blend is cos 20.7 = 0.935 long. (Maths day M1's practice question H2 has you measure this kind
+of shortening.) <code>length(v_normal)</code> (the built-in function of Lesson 04, Step 5), drawn as a grey:</p>
+<figure class="render"><img src="images/09-length-low.png" width="256" height="256" alt="length(v_normal) on the low-poly sphere, stretched so it shows (0.9 black, 1.0 white): white at the vertices, darker between them."><figcaption>length(v_normal) on the low-poly sphere, stretched so it shows (0.9 black, 1.0 white): white at the vertices, darker between them.</figcaption></figure>
+<p>Only unit vectors give cosines (Step 2), so the normal must be made unit length again with <code>normalize</code> (Lesson 04,
+Step 5) before any dot product. On the highlight, where the 32nd power magnifies everything, it shows. The same
+shader with and without <code>normalize</code> on the normal:</p>
+<figure class="render"><div class="row"><img src="images/09-lit-low.png" width="256" height="256" alt="Left, normalised: a round white highlight. Right, not: the highlight breaks up along the triangles, and its centre, pixel (152, 109), is rgb(255, 168, 168) instead of white."><img src="images/09-nonorm-low.png" width="256" height="256" alt="Left, normalised: a round white highlight. Right, not: the highlight breaks up along the triangles, and its centre, pixel (152, 109), is rgb(255, 168, 168) instead of white."></div><figcaption>Left, normalised: a round white highlight. Right, not: the highlight breaks up along the triangles, and its centre, pixel (152, 109), is rgb(255, 168, 168) instead of white.</figcaption></figure>
+<p>Without the <code>normalize</code>, 1,719 pixels change by more than 12 levels on this sphere. On <code>shadertool</code>'s fine sphere
+the blend is never shorter than 0.9988, and no pixel changes by more than 12 levels: the mistake hides there. That
+is why the checks draw the low-poly sphere.</p>
+<details><summary>Deeper: which pixel this page calls the highlight&#x27;s centre</summary><p>Pixel (152, 109), the one the checks read. Measured, it is in the highlight's bright middle and not at its very peak:
+the highlight term alone is 0.855 there, its brightest pixel is (150, 104), 5.4 pixels away, and the blended normal at
+(152, 109) is 0.9761 long.</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What arrives in this lesson's shader</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What arrives in this lesson&#x27;s shader">
+<h3><span class="num">Step 5</span>What arrives in this lesson's shader</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>shadertool</code> draws the sphere with its own vertex shader. Its numbers are in <em>world space</em>: the one set of
+coordinates the whole scene is placed in, so the sphere's points, the camera and the light can be subtracted from
+one another.</p>
+<p>Two ways in, both from earlier lessons:</p>
+<ul>
+<li>an <code>in</code> at a <em>location</em> (Lesson 03, Step 3): the number that wires a vertex shader's output to the fragment
+  shader's input, matched by number, never by name;</li>
+<li>the <em>push-constant block</em> (Lesson 04, Step 1): a small block of numbers <code>shadertool</code> hands to each draw. The shader
+  finds each member by the byte it starts at, not by its name, so it declares every member up to the last one it
+  reads, in order. This lesson's shaders declare all seven, as Lesson 04's did.</li>
+</ul>
+<p>The names, of the inputs, of the block's members and of <code>pc</code>, are yours to choose.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where</th>
+<th>In this lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the <span class="no-term">surface</span> coordinate</td>
+<td>location 0, <code>vec2</code></td>
+<td>unused; declaring it is optional</td>
+</tr>
+<tr>
+<td>the normal, blended</td>
+<td>location 1, <code>vec3</code></td>
+<td><code>N</code>, once made unit length</td>
+</tr>
+<tr>
+<td>the point on the <span class="no-term">surface</span></td>
+<td>location 2, <code>vec3</code></td>
+<td>where <code>L</code> and <code>V</code> start</td>
+</tr>
+<tr>
+<td>the camera's position</td>
+<td><code>u_camera.xyz</code> in the block</td>
+<td>(0, 1.2, 3.5) when the checks draw</td>
+</tr>
+<tr>
+<td>the light's position</td>
+<td><code>u_light.xyz</code> in the block</td>
+<td>(3, 4, 2), <code>shadertool</code>'s default</td>
+</tr>
+</tbody>
+</table>
+<p><code>.xyz</code> is a swizzle (Lesson 02, Step 4): the first three numbers of the <code>vec4</code>. Every shader of this lesson starts
+with these declarations:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;       // unused here
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+</code></pre>
+<p><code>u_mvp</code> holds the 16 numbers <code>shadertool</code>'s vertex shader uses to place the sphere on the screen. Leave it out, and
+<code>u_camera</code> reads its first four numbers and <code>u_light</code> the next four: the sphere is drawn, lit from the wrong place,
+and nothing warns you.</p>
+<details><summary>Deeper: the block without u_mvp, measured</summary><p>With the <code>u_mvp</code> line deleted from the answer, <code>u_camera</code> reads bytes 0 to 15 of the block (<code>u_mvp</code>'s first four
+numbers) and <code>u_light</code> bytes 16 to 31 (the next four). It compiles and draws, and the lit side's pixel, (147, 77),
+comes out rgb(20, 8, 8), as dark as the side facing away: 6 of the 10 checks pass.</p>
+<p>Members after the last one a shader reads may be left out: the answer without <code>u_resolution</code>, <code>u_mouse</code>, <code>u_time</code>
+and <code>u_frame</code> draws the same picture, pixel for pixel, and passes all ten checks.</p>
+<p>In both runs the validation layer (the checking layer of Lesson 03, Step 6; version 1.4.357 here) reported nothing.
+<code>shadertool.bat --dump-defaults DIR</code> writes out its own vertex shader, if you want to read it.</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The task</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · The task">
+<h3><span class="num">Step 6</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Light the low-poly sphere with Blinn-Phong</strong>, with the numbers Step 9 gives. The checks draw <code>--geometry sphere-low</code>,
+256 by 256: Step 4's sphere. To see your sphere exactly as the checks see it, write the same picture to a file and
+open <code>mine.png</code>:</p>
+<pre><code>shadertool.bat --file yours.frag --geometry sphere-low --headless --size 256 256 --out mine.png
+</code></pre>
+<p>Without <code>--headless</code> and <code>--out</code> it opens a window instead.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The model, whole</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the maths whole, asks you to work it with numbers first, then asks for
+the shader, and the checks say whether it does what the maths says. A hint and the answer wait behind each question
+and the task.</p>
+
+<div class="bite" id="step-7" data-title="Step 7 · The model, whole">
+<h3><span class="num">Step 7</span>The model, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Put together, the colour of one pixel is:</p>
+<pre><code>colour = (ambient + max(0, N · L)) × material  +  pow(max(0, N · H), 32)
+</code></pre>
+<p>with four vectors, each made unit length (Step 4):</p>
+<table>
+<thead>
+<tr>
+<th>Vector</th>
+<th>What it is</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>N</code></td>
+<td>the <span class="no-term">surface</span>'s normal</td>
+<td>the blended normal from the vertex shader, normalised (Step 4)</td>
+</tr>
+<tr>
+<td><code>L</code></td>
+<td>towards the light</td>
+<td>the light's position minus this point, normalised: there minus here</td>
+</tr>
+<tr>
+<td><code>V</code></td>
+<td>towards the camera</td>
+<td>the camera's position minus this point, normalised</td>
+</tr>
+<tr>
+<td><code>H</code></td>
+<td>halfway between <code>L</code> and <code>V</code></td>
+<td><code>L + V</code>, normalised (Step 3)</td>
+</tr>
+</tbody>
+</table>
+<p>Steps 2 and 3 gave <code>max(0, N · L)</code> and <code>pow(..., 32)</code>. The rest, part by part:</p>
+<ul>
+<li><strong><code>ambient</code></strong> is Step 1's constant, 0.1.</li>
+<li><strong><code>× material</code></strong> is how much of each colour the <span class="no-term">surface</span> sends on: (0.8, 0.3, 0.3), a red. The light is white,
+  (1, 1, 1), so multiplying by it changes nothing, and it is left out.</li>
+<li><strong><code>max(0, ...)</code> inside the <code>pow</code></strong>: where the normal turns away from <code>H</code>, <code>N · H</code> is negative, and <code>pow</code> of a
+  negative number is undefined in GLSL. The <code>max</code> makes it 0 first.</li>
+<li><strong><code>+</code>, not <code>×</code></strong>: the highlight is the light itself, <span class="no-term">reflected</span>: white on a red <span class="no-term">surface</span>.</li>
+</ul>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Work it with numbers</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Work it with numbers">
+<h3><span class="num">Step 8</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="0.7071" data-tol="0.005"><div class="practice-q"><p><strong>The light at 45 degrees.</strong> <code>N = (0, 1, 0)</code> and <code>L</code> is <code>(1, 1, 0)</code> normalised. What is <code>max(0, N · L)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Normalise first: <code>(1, 1, 0)</code> is <code>√2</code> long. Then the dot product of <code>(0, 1, 0)</code> with it is its y component.</p></div><div class="frg-full"><p><code>L = (1, 1, 0) / √2 = (0.7071, 0.7071, 0)</code>. <code>N · L = 0 × 0.7071 + 1 × 0.7071 + 0 × 0 = 0.7071</code>, which is <code>cos 45°</code>;
+<code>max(0, 0.7071) = 0.7071</code>. Unnormalised, <code>(0, 1, 0) · (1, 1, 0)</code> is 1: the <span class="no-term">surface</span> would look lit square on.</p></div></details></div>
+<div class="practice frg-question" data-answer="0" data-tol="0.005"><div class="practice-q"><p><strong>The light below the horizon.</strong> The same <code>N</code>, and <code>L</code> is <code>(1, -1, 0)</code> normalised. What is <code>max(0, N · L)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The dot product comes out negative. What does <code>max(0, ...)</code> make of a negative number?</p></div><div class="frg-full"><p><code>N · L = -0.7071</code>: the <span class="no-term">surface</span> faces away from the light. <code>max(0, -0.7071) = 0</code>, so the diffuse adds nothing and
+only the ambient lights this point. Without the <code>max</code>, the diffuse would take light away: the dark side would be
+darker than the ambient alone.</p></div></details></div>
+<div class="practice frg-question" data-answer="20" data-tol="1"><div class="practice-q"><p><strong>The dark side's red.</strong> A point facing away: the diffuse is 0, the specular is 0. With ambient 0.1 and the material's
+red 0.8, what red does the picture store, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>(ambient + diffuse) × material</code> for red, then scale 0 to 1 up to 0 to 255.</p></div><div class="frg-full"><p><code>(0.1 + 0) × 0.8 = 0.08</code>, and <code>0.08 × 255 = 20.4</code>, stored as 20. That is the check "The side facing away gets only
+the ambient light", pixel (100, 174), rgb(20, 8, 8): green and blue are <code>0.1 × 0.3 × 255 = 7.65</code>, stored as 8.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.4142" data-tol="0.005"><div class="practice-q"><p><strong>Why <code>H</code> is normalised.</strong> <code>L = (0, 1, 0)</code> and <code>V = (1, 0, 0)</code>, both unit length. How long is <code>L + V</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>L + V = (1, 1, 0)</code>. Its length is the square root of the sum of its components squared.</p></div><div class="frg-full"><p><code>|L + V| = √(1 + 1 + 0) = √2 = 1.4142</code>. Halfway between two unit vectors, but not unit length itself: its length is
+<code>2 cos(γ / 2)</code>, γ being the angle between <code>L</code> and <code>V</code>, 90 degrees here. Its dot product with <code>N</code> would be 1.41 times too
+large; normalised, <code>H = (0.7071, 0.7071, 0)</code>.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.49" data-tol="0.02"><div class="practice-q"><p><strong>The highlight's edge.</strong> Where the normal is tilted 12 degrees from <code>H</code>, <code>N · H = cos 12° = 0.978</code>. What is
+<code>pow(0.978, 32)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>A calculator's power key, or: <code>0.978^32 = e^(32 × ln 0.978)</code>.</p></div><div class="frg-full"><p><code>ln 0.978 = -0.0222</code>, <code>× 32 = -0.712</code>, <code>e^-0.712 = 0.49</code>: half brightness, as Step 3's table says for 32. With 24 it
+would be 0.59 and with 40 it would be 0.41; a check on the highlight's rim tells them apart.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.116" data-tol="0.005"><div class="practice-q"><p><strong>A short normal, at the highlight's centre.</strong> Step 4: between vertices the blended normal can be 0.935 long. At the
+highlight's centre the unit normal gives <code>N · H = 1</code>. Unnormalised, it gives 0.935. What is <code>pow(0.935, 32)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same as the last question: <code>e^(32 × ln 0.935)</code>.</p></div><div class="frg-full"><p><code>ln 0.935 = -0.0672</code>, <code>× 32 = -2.15</code>, <code>e^-2.15 = 0.116</code>: about an eighth of the highlight where it should be at its
+brightest. A length 6.5 per cent short loses almost all of it, because the 32nd power takes the shortfall 32 times
+over: 0.935 × 0.935 × ..., 32 of them. At the check's own pixel, (152, 109), the blend is 0.976 long (Step 4's Deeper
+box): <code>pow(0.976, 32)</code> is 0.46, so more than half the highlight goes there. That is why <code>N</code> is normalised before
+anything else, and why the check on the highlight's centre fails without it.</p></div></details></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Your shader</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Your shader">
+<h3><span class="num">Step 9</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Light the low-poly sphere with Step 7's formula.</strong> Material (0.8, 0.3, 0.3), a white light, ambient 0.1, and
+exponent 32. No <code>if</code>. Use the built-in functions <code>dot</code>, <code>normalize</code> and <code>pow</code>: three checks look for them in the
+compiled shader. Start a file with Step 5's declarations, write <code>main</code> yourself, and run:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson09.spec --verbose
+</code></pre>
+<p>The checks test the cases where this formula goes wrong, each at one pixel or in the compiled shader:</p>
+<ul>
+<li><strong>the side facing away</strong>, where <code>N · L</code> is negative: only the ambient;</li>
+<li><strong>the dark edge</strong>, where <code>N · H</code> is negative too: <code>pow</code> of a negative number;</li>
+<li><strong>the highlight's centre</strong>, between vertices, where the blended normal is short;</li>
+<li><strong>the highlight's rim</strong>, where the normal is about 14 degrees from <code>H</code>, which pins the exponent;</li>
+<li><strong>the highlight's colour</strong>: white, on a red <span class="no-term">surface</span>.</li>
+</ul>
+<p><strong>Done when</strong> all ten pass. Step 10 lists every check and what it measures.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Write the four vectors first, each on its own line, each with <code>normalize</code>: <code>N</code> from <code>v_normal</code>; <code>L</code> and <code>V</code> as "there
+minus here", the light's or the camera's position minus <code>v_world</code>; <code>H</code> from <code>L + V</code>. Then one line each for the
+diffuse and the specular, with <code>max(0.0, ...)</code> around each dot product, and the formula last. If a check fails, its
+hint names the piece to look at.</p></div><div class="frg-full"><pre><code>void main()
+{
+    vec3 N = normalize(v_normal);                    // the blended normal is short between vertices
+    vec3 L = normalize(pc.u_light.xyz - v_world);    // towards the light: there minus here
+    vec3 V = normalize(pc.u_camera.xyz - v_world);   // towards the camera
+    vec3 H = normalize(L + V);                       // halfway, and unit length again
+
+    vec3 material = vec3(0.8, 0.3, 0.3);
+    float ambient = 0.1;
+    float diffuse = max(0.0, dot(N, L));                 // Lambert, nothing facing away
+    float specular = pow(max(0.0, dot(N, H)), 32.0);     // the max inside: pow of a negative is undefined
+
+    out_color = vec4((ambient + diffuse) * material + vec3(specular), 1.0);   // the highlight added, white
+}
+</code></pre>
+<p>The mistakes the checks were measured against, each made in this answer alone, on the course's software GPU
+(lavapipe) with validation layer 1.4.357 loaded (the maintainer's runs, kept out of your copy because each holds the
+answer with one change):</p>
+<ul>
+<li><strong><code>N</code> left unnormalised</strong>: the highlight's centre, pixel (152, 109), comes out rgb(255, 168, 168), pink, not white.</li>
+<li><strong><code>L</code> the wrong way round</strong>, <code>v_world - pc.u_light.xyz</code>: the side facing away is lit, and the lit side dark.</li>
+<li><strong><code>L</code> left unnormalised</strong>: it is 4.4 to 6.4 long, so the lit side's pixel, (147, 77), and the rim's come out white.</li>
+<li><strong><code>H</code> not normalised</strong>: <code>L + V</code> is longer than 1, so <code>N · H</code> passes 1 and the highlight floods out: the lit side's
+  pixel, (147, 77), and the rim's come out white.</li>
+<li><strong>no <code>max</code> on the diffuse</strong>: the side facing away, pixel (100, 174), turns black, darker than the ambient alone.</li>
+<li><strong>no <code>max</code> inside the <code>pow</code></strong>: on the course's GPU the dark edge, pixel (82, 163), turns black. A <code>max</code> around the
+  <code>pow</code> instead draws the same picture as the answer on this GPU (measured), so no check can see it; it is still
+  wrong, because it clamps a result that is already undefined.</li>
+<li><strong>exponent 24 or 40</strong>: the rim, pixel (163, 106), is rgb(255, 200, 200) or rgb(255, 153, 153), where 32 gives
+  rgb(255, 174, 174).</li>
+<li><strong>the highlight multiplied by the material</strong>: the highlight's centre, pixel (152, 109), comes out rgb(255, 134, 134),
+  pink, not white.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the checks</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the checks">
+<h3><span class="num">Step 10</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<p>Run Step 9's command. The last four checks read the compiled shader, not the picture: the SPIR-V that <code>shadertool</code> compiles your GLSL into
+(Lesson 04, Step 5). There <code>dot</code> is <code>OpDot</code>, <code>normalize</code> and <code>pow</code> are <code>OpExtInst</code> calls into the set of maths
+functions every driver has, and an <code>if</code> usually compiles to <code>OpBranchConditional</code>.</p>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The specular highlight is where the light <span class="no-term">reflects</span> toward the camera</td><td>Step 9</td><td>pixel (152, 109) is white within 12; without <code>normalize(N)</code> it is rgb(255, 168, 168)</td></tr>
+<tr><td>The lit side has the diffuse colour</td><td>Step 9</td><td>pixel (147, 77) is rgb(210, 79, 79) within 12: the material times about 1.03</td></tr>
+<tr><td>The side facing away gets only the ambient light</td><td>Step 9</td><td>pixel (100, 174) is rgb(20, 8, 8) within 8: 0.1 of the material</td></tr>
+<tr><td>The edge facing away keeps its ambient light once the highlight term is added</td><td>Step 9</td><td>pixel (82, 163), where <code>dot(N, H)</code> is negative, is rgb(20, 8, 8) within 8: without <code>max</code> inside the <code>pow</code>, it is black here</td></tr>
+<tr><td>The highlight&#x27;s rim has the brightness exponent 32 gives</td><td>Step 9</td><td>pixel (163, 106), where the normal is about 14 degrees from <code>H</code>, is rgb(255, 174, 174) within 12; exponent 24 gives rgb(255, 200, 200) and 40 gives rgb(255, 153, 153)</td></tr>
+<tr><td>The picture&#x27;s overall brightness is plausible</td><td>Step 9</td><td>the mean brightness is between 0.02 and 0.08; this shader gives 0.046, ambient 1.0 would give 0.107</td></tr>
+<tr><td>Diffuse lighting uses a dot product</td><td>Step 9</td><td>the compiled SPIR-V has an <code>OpDot</code></td></tr>
+<tr><td>Vectors are normalised with the built-in</td><td>Step 9</td><td>the compiled SPIR-V uses <code>Normalize</code></td></tr>
+<tr><td>The highlight uses pow</td><td>Step 9</td><td>the compiled SPIR-V uses <code>Pow</code></td></tr>
+<tr><td>The shader is branch-free</td><td>Step 9</td><td>the compiled SPIR-V has no <code>OpBranchConditional</code></td></tr>
+</table>
+<p>Every render and every measured number on this page comes from the course's software GPU, lavapipe; none from a
+hardware GPU.</p>
+<div class="box"><span class="box-title">At work</span><p>A lighting test compares pixels with colours you can work out from the formula, as Step 8's third question did for
+the dark side's red. A driver that misses such a value by more than the tolerance has a bug in its arithmetic, its
+interpolation or its precision. Choose the scene so the bug you are after shows, as Step 4 chose its sphere: a test that
+cannot fail proves nothing.</p></div>
+<details><summary>Deeper: what was measured, and on what</summary><p>The measurements of Steps 4 and 5, of Step 10's table and of Going deeper are in <code>lessons/renders/09/make.out</code>, run
+with <code>shadertool</code> on Windows 11, on Mesa's software GPU, lavapipe (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, which reports
+Vulkan 1.4.318), and validation layer 1.4.357 loaded. The rest (the camera's and the light's positions, that the
+sphere's normal is its point, that <code>v_uv</code> and the block's last four members may be left out, the compiled shader's
+instructions, and the page's commands) are in <code>lessons/renders/09/claims.out</code>. The scripts and shaders that made them
+read this lesson's answer, so they are kept out of your copy; their outputs are not.</p></details>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why ambient is a constant here, and what replaces it</summary><p>Real light from everywhere is the light the rest of the scene bounces back, and it is not the same in every direction:
+in a room with sun on the floor, the floor sends far more light up to the ceiling than the ceiling sends down. A
+constant is the cheapest stand-in. Lesson 40 replaces it with light gathered from an image of the surroundings.</p></details>
+<details><summary>Phong&#x27;s version, and why Blinn&#x27;s is the one games used</summary><p>Phong's original specular term <span class="no-term">reflects</span> <code>L</code> about the normal, <code>R = reflect(-L, N)</code>, and uses <code>dot(R, V)</code>. Blinn's
+halfway vector gives nearly the same spot with different exponents, and for a light and a camera far away, <code>H</code> is the
+same for every pixel, so it could be computed once instead of a <code>reflect</code> per pixel. At the same exponent, Blinn's spot
+is broader than Phong's; matching them takes three to four times the exponent. Measured on this sphere, counting the
+pixels where the highlight is at least half its peak: Blinn with 32 gives 393, Phong with 32 only 118, Phong with 10
+gives 375 and Phong with 8 gives 466.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="12-simt-execution.html">Lesson 12</a> is what a branch costs, and so why this shader clamps with <code>max</code> instead.</li>
+<li><a href="33-tangent-space.html">Lesson 33</a> replaces the blended normal with one read from a texture.</li>
+<li><a href="35-why-blinn-phong-is-not-physical.html">Lesson 35</a> shows what Blinn-Phong gets wrong about light, and Lessons 38 and 39 build a model that
+  does not.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="08-builtins-you-use-daily.html"><span class="arrow">←</span> 08. Built-ins you use daily</a>
+<a href="10-error-handling.html" class="next">10. Engine: Errors and the command line <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

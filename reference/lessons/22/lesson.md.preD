@@ -1,0 +1,715 @@
+lesson: 22
+title: Primitive assembly and topology
+emoji: 🔺
+kind: Engine
+time: about two hours: fifteen minutes of warm-up, forty of reading and pictures, then six steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 21, about fifteen minutes. A colleague's table of pipelines hands the glass the same pipeline as
+the stone: before you change anything, list what their key mixes and what the four materials differ in.
+
+@fixit 21a
+
+# Before you start
+
+@outcome
+How a draw's vertices become points, lines and triangles: how many primitives each topology makes, which vertices each
+primitive has and in what order, which vertex gives a primitive its `flat` outputs, and how primitive restart cuts one
+indexed draw into several strips. Seven small functions write the specification's rules out so they can be tested, and
+one more rule goes into Lesson 21's `Validate`. Three of the 20 tests draw on the GPU and check that it agrees with them.
+
+**Time:** about two hours: fifteen minutes of warm-up, forty of reading and pictures, then six steps, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · From vertices to primitives {background}
+
+The vertex shader runs at least once for each vertex of a primitive it draws (a vertex an index buffer repeats may be
+shaded once, and the result reused; a vertex left over at the end may or may not be shaded: Step 2) and knows nothing
+of triangles. The GPU's
+{{primitive assembly|primitive-assembly|primitive assembly|The fixed step that cuts the stream of vertices into primitives (points, lines, triangles, patches) by the pipeline's topology, before they are clipped and rasterised.}}
+cuts the stream of vertices into primitives, by the rule the pipeline's topology names (`SetTopology`, Lesson 21).
+The specification's Drawing chapter describes assembly first (Vulkan-Docs 1.4.357: "Once primitives are assembled,
+they proceed to the vertex shading stage"); a GPU may shade the vertices first and assemble them after. Either order
+draws the same primitives. Five vertices make different shapes under different topologies (each panel places them so that its
+triangles show):
+
+@figure topologies
+
+A primitive is a point, a line, a triangle, or, for tessellation, a patch. Which vertices go into which one is not the
+driver's choice: the Vulkan specification gives an equation for every topology, in its Drawing chapter ("Primitive
+Topologies"), and this lesson writes those equations out as functions, so a program can ask them and a test can check a
+GPU against them.
+
+## Step 2 · Lists, strips and fans {background}
+
+A **list** uses each vertex in one primitive: a triangle list of 7 vertices is 2 triangles, and the seventh vertex
+makes nothing (a GPU may or may not shade it: the specification leaves that to the implementation). A **strip** or a **fan** reuses two vertices of the triangle before: n vertices make n - 2
+triangles, so a strip of 100 triangles needs 102 vertices where a list needs 300. In a strip, each new vertex makes a
+triangle with the two before it; in a fan, every triangle shares the first vertex.
+
+| Topology | Vertices of primitive i | Primitives from n vertices |
+|---|---|---|
+| point list | i | n |
+| line list | 2i, 2i + 1 | n / 2 |
+| line strip | i, i + 1 | n - 1 |
+| triangle list | 3i, 3i + 1, 3i + 2 | n / 3 |
+| triangle strip | i, i + 1 + i % 2, i + 2 - i % 2 | n - 2 |
+| triangle fan | i + 1, i + 2, 0 | n - 2 |
+
+Divisions round down, and a strip or a fan with too few vertices makes none, never a negative number. That table, and
+the adjacency rows of Step 5, are what `PrimitiveCount` and `PrimitiveVertices` compute.
+
+## Step 3 · A strip turns every second triangle round {background}
+
+Look at the strip's row again: triangle 1 is vertices 1, 3, 2, not 1, 2, 3. A triangle's front face is decided by the
+order its vertices go round on the screen (Lesson 08). Two neighbouring triangles go round the same way only when they
+walk the edge they share in opposite directions. In plain order, triangle 1 (1, 2, 3) walks the shared edge from 1 to 2,
+just as triangle 0 (0, 1, 2) does, so it goes round the other way:
+
+@figure winding
+
+So Vulkan swaps the last two vertices of every odd triangle, and the whole strip winds one way. Drawn on the course's
+GPU, llvmpipe, Mesa's Vulkan driver that draws on the CPU (the measurement's first lines name it, and the validation
+layer the run had, 1.4.357), with back faces culled, a strip of four vertices covers the square; the same two triangles drawn as a list in plain
+order lose the second one. Each letter is one pixel of a 16 by 16 picture, `.` is nothing, and each triangle is
+filled with one colour, its first vertex's (Step 4 says why): red for triangle 0, green for triangle 1.
+
+@terminal renders/make.out 1-39
+
+The second picture is the bug a strip is built to avoid. The measurement program is the course authors' own, built
+against a finished framework; it is not one of your files.
+
+## Step 4 · The provoking vertex {background}
+
+A vertex shader's output marked `flat` is not blended across the primitive: every pixel of it gets one vertex's value,
+the {{provoking vertex|provoking-vertex|provoking vertex|The one vertex of a primitive whose flat outputs every fragment of the primitive takes. Vulkan's rule is the first vertex of the point, line or triangle drawn; VK_EXT_provoking_vertex adds the last.}}'s.
+Vulkan's rule is the first vertex of the point, line or triangle drawn, by the specification's numbering: for a strip, vertex i of
+triangle i; for a fan, vertex i + 1, not the shared vertex 0. A fan of five vertices on the course's GPU, each vertex a
+different colour (the centre red, then green, blue, white and yellow round the corners), drawn with a flat colour:
+
+@terminal renders/make.out 40-57
+
+Three triangles: the top in green, vertex 1's colour; the right in blue, vertex 2's; the bottom in white, vertex 3's.
+Vertex 0, red, is in every triangle and provokes none. The left stays empty: five vertices make three triangles.
+
+OpenGL's rule, by default, is the last vertex. The extension `VK_EXT_provoking_vertex` adds that rule, so content made
+for OpenGL keeps its flat colours. The course's GPU offers it, with the last-vertex rule:
+
+@terminal renders/make.out 58-59
+
+FRG does not enable it, so every test here uses the first. `ProvokingVertexOf` answers for both.
+
+## Step 5 · Adjacency and patches {background}
+
+Four topologies carry each primitive's **neighbours** too: a line with adjacency has 4 vertices, a triangle with
+adjacency 6. The primitive drawn is the second and third of the line's four, or the first, third and fifth of the
+triangle's six; the others are there only for a geometry shader, which can use them to find a silhouette:
+
+@figure adjacency
+
+The rest of the specification's table, as Step 2's:
+
+| Topology | Vertices of primitive i | Primitives from n vertices |
+|---|---|---|
+| line list with adjacency | 4i, 4i + 1, 4i + 2, 4i + 3 | n / 4 |
+| line strip with adjacency | i, i + 1, i + 2, i + 3 | n - 3 |
+| triangle list with adjacency | 6i, ..., 6i + 5 | n / 6 |
+| triangle strip with adjacency | six cases, Step 10 | (n - 4) / 2 |
+| patch list of m control points | mi, ..., mi + m - 1 | n / m |
+
+The lists are Step 2's lists with bigger primitives. A line strip with adjacency is a line strip with one extra
+neighbour at each end, so n vertices make n - 3 lines, not n - 1. A triangle strip with adjacency spends 6 vertices on
+its first triangle and 2 on each after it, so n vertices make (n - 4) / 2. It is the one topology whose vertices have
+cases: the specification lists six, by whether the triangle is alone, first, last, or in the middle, and odd or even.
+Step 10 writes them out. These four topologies
+need the `geometryShader` feature (`VUID-VkPipelineInputAssemblyStateCreateInfo-topology-00429`).
+
+A **patch list** cuts the vertices into patches of the size the pipeline gives (`SetPatchControlPoints`, Lesson 21),
+for the tessellation stages. It needs the `tessellationShader` feature (`...-topology-00430`). In the specification's
+words (Vulkan-Docs 1.4.357), patch lists "are never passed to vertex post-processing, and as such no provoking vertex is defined for patch
+primitives": the tessellation stages turn them into new points, lines or triangles first.
+
+## Step 6 · Primitive restart {background}
+
+An indexed draw reads vertices through a list of indices. With primitive restart on (`SetPrimitiveRestart`), one
+index value does not name a vertex: it ends the strip, and the next index starts a new one, so one draw can hold many
+strips:
+
+@figure restart
+
+The value is the largest the index type can hold: 0xFFFF for 16-bit indices, 0xFFFFFFFF for 32-bit, 0xFF for 8-bit.
+(An extension FRG does not use, `VK_EXT_primitive_restart_index`, can set another value; without it, these are the
+values.)
+On the course's GPU, those nine indices as one strip draw with restart on:
+
+@terminal renders/make.out 60-77
+
+Two strips, and the gap between them empty: no triangle joined vertex 3 to vertex 4.
+
+Restart is free for strips and fans only. For lists Vulkan needs the `primitiveTopologyListRestart` feature, and for
+patch lists `primitiveTopologyPatchListRestart` (`VUID-VkPipelineInputAssemblyStateCreateInfo-topology-06252` and
+`-06253`). FRG never enables either itself. A triangle list with restart on, created without the builder's `Build`,
+twice: first with the tests' own messenger on (Lesson 10's messenger is the callback the layer reports to; the tests'
+returns `VK_TRUE`, which tells the layer to skip the call it reports), then with only FRG's own, which returns
+`VK_FALSE`, as your engine's does:
+
+@terminal renders/make.out 78-89
+
+The lines under `Validate:` are what your `Validate` will say once Step 13 is written; the program printed what
+`Validate` says, then, without `Build` (which would refuse the description), called `vkCreateGraphicsPipelines` itself.
+The validation layer (1.4.357, the run's second line in Step 3) named the rule both times. With the tests' messenger
+the layer skipped the call: `VK_ERROR_VALIDATION_FAILED`, and no pipeline. With FRG's own, the layer only reported it;
+the call went on to the driver, and lavapipe returned `VK_SUCCESS` and a pipeline. The mistake was made, and only the
+log says so; what draws with that pipeline would do was not measured. With the layer off, as in a release build,
+nothing is required to check it: breaking a rule of the specification is undefined behaviour. Step 13 makes `Validate`
+refuse it first, layer or no layer.
+
+# Part 2 · Where the code goes
+
+## Step 7 · Two files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Rasterizer/PrimitiveAssembly.cpp` (new) | the seven functions of `PrimitiveAssembly.hpp` | 8 to 12 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 21) | one more rule in `Validate` | 13 |
+
+Run `TestEngine.bat 22` (Linux: `./TestEngine.sh 22`) before writing anything. Nineteen tests wait for the seven new
+functions:
+
+@terminal sim/step-0.txt 3-8
+
+One fails rather than waits: the test of Validate's new rule. `Validate` is yours already, from Lesson 21, so the test
+can run, and it finds the rule missing. Step 13 adds it.
+
+@terminal sim/step-0.txt 37-39
+
+@terminal sim/step-0.txt 56-70
+
+Seventeen of the tests need no GPU; three draw.
+
+# Part 3 · Build it
+
+## Step 8 · Counting primitives {think} `uint32_t VerticesPerPrimitive(VkPrimitiveTopology topology, uint32_t patchControlPoints = 0u) noexcept;   uint32_t PrimitiveCount(VkPrimitiveTopology topology, uint32_t vertexCount, uint32_t patchControlPoints = 0u) noexcept;`
+
+@job
+Two functions, in a new file, `frg/src/Rasterizer/PrimitiveAssembly.cpp`. `VerticesPerPrimitive` says how many vertices
+one primitive of a topology reads: 1 for a point, up to 6 for a triangle with adjacency, and the pipeline's
+`patchControlPoints` for a patch. `PrimitiveCount` says how many whole primitives a draw of `vertexCount` vertices
+makes. Neither can fail: a topology they do not know, or a draw too small for one primitive, is answered with 0.
+
+@idea
+1. **One `switch` over the topology, one case per row.** Step 2's table and Step 5's give every topology's answer.
+   Several topologies share an answer (a line list and a line strip both read 2 vertices a primitive), and several
+   `case` labels can share one `return`, so each function is one `switch`.
+2. **A list divides, and division already rounds down.** Dividing one unsigned integer by another drops the remainder:
+   7 vertices as triangles are 2 triangles, and the seventh vertex makes nothing (Step 2). That is exactly a list's
+   rule, with nothing to add.
+3. **A strip subtracts, and must compare first.** In unsigned arithmetic a subtraction from too small a number does not
+   go negative: it wraps round. 1 - 2 is 4,294,967,295, so a strip of one vertex would claim four billion triangles.
+   Every subtraction therefore first asks whether there is enough to subtract from, and answers 0 when there is not.
+4. **A patch list divides by the caller's number, which can be 0.** Dividing by 0 is undefined behaviour; 0 patches is
+   the honest answer.
+5. **A `default` that answers 0.** [Lesson 21](lesson:21#step-8)'s `switch` over FRG's own `ShaderStage` had no
+   `default`, so the compiler would name a stage left out. `VkPrimitiveTopology` is Vulkan's: it carries
+   `VK_PRIMITIVE_TOPOLOGY_MAX_ENUM`, which is no topology (`g++ -Wall` warns that a `switch` without a `default` leaves
+   it out: checked here, with the 1.3.275 and the 1.4.357 headers), and a newer header's topology can be passed in. So
+   here both functions answer 0 for anything they do not know. The test asks `VerticesPerPrimitive` for
+   `VK_PRIMITIVE_TOPOLOGY_MAX_ENUM` and expects 0; no test passes an unknown topology to `PrimitiveCount`, and its
+   header says nothing of one: answering n there passes every test (measured), so its `default` is checked only by
+   reading it.
+
+@plan
+1. In `PrimitiveAssembly.cpp`, `VerticesPerPrimitive`: a `switch` on the topology. The point list: `1u`. The line list
+   and the line strip: `2u`. The triangle list, strip and fan: `3u`. The line list and line strip with adjacency: `4u`.
+   The triangle list and strip with adjacency: `6u`. The patch list: the patch control points given. Anything else:
+   `0u`.
+2. `PrimitiveCount`: a `switch` on the topology, with n the vertex count.
+3. The lists: n divided by the vertices of one primitive (1, 2, 3, 4 or 6, the counts in the rules).
+4. The line strip: n less 1; the triangle strip and the fan: n less 2; the line strip with adjacency: n less 3; the
+   triangle strip with adjacency: n less 4, halved. Each only when n is at least the number it subtracts; otherwise
+   `0u`.
+5. The patch list: n divided by the patch control points when they are not 0; otherwise `0u`.
+6. Anything else: `0u`.
+
+@rules
+`VerticesPerPrimitive`: 1 for the point list; 2 for the line list and strip; 3 for the triangle list, strip and fan; 4 for the two line topologies with adjacency; 6 for the two triangle ones; `patchControlPoints` for the patch list; 0 for anything else | the header. A strip's primitive is still a line or a triangle, however many vertices it shares (Step 2); with adjacency it carries its neighbours too (Step 5). "Each topology reads its own number of vertices" asks for every topology and for `VK_PRIMITIVE_TOPOLOGY_MAX_ENUM`, which must be 0. A line counted as 1 vertex, a triangle with adjacency as 3, and an unknown topology given 3, are each caught.
+`PrimitiveCount`, with n the vertex count: points n; line list n / 2; line strip n - 1; triangle list n / 3; triangle strip and fan n - 2; line list with adjacency n / 4; line strip with adjacency n - 3; triangle list with adjacency n / 6; triangle strip with adjacency (n - 4) / 2; patch list n / `patchControlPoints`; every division rounding down | the header's "What must hold": Step 2's table and Step 5's, the specification's counts. "A list rounds down to whole primitives" checks lists whose vertex count does not divide (7 vertices as triangles are 2), and "Strips and fans share vertices between neighbours" every strip and the fan. A triangle list that rounds up, and a strip with adjacency counted as n - 4 without the halving, are caught.
+never below 0: too few vertices make 0 primitives | the header: "Never below 0". `n - 2` for one vertex, in unsigned arithmetic, is 4,294,967,295. "Too few vertices make no primitives, and nothing divides by 0" asks for triangle strips of one and two vertices, a fan of none, line strips of none and one, a line strip with adjacency of two, triangle strips with adjacency of four and five, and a triangle list of two, and expects no primitives from any; a line strip and a triangle strip without their compare are caught. No test asks for a triangle strip with adjacency of fewer than 4 vertices (with 4 and 5, (n - 4) / 2 is 0 with or without the compare): leaving that compare out passes every test (measured), so it is checked only by reading it.
+a patch list of 0 control points makes 0 patches | the header: "no division by 0". The same test asks; answering n is caught.
+
+@checks
+
+@hint
+Several `case` labels can share one `return`. Division of unsigned integers in C++ rounds down (`7u / 3u` is 2), which
+is a list's rule already. For each strip and fan, the form `n >= k ? n - k : 0` compares before it subtracts. The
+default arguments (`= 0u`) stay in the header; the definitions name the parameters without them.
+
+@pseudo
+VerticesPerPrimitive(topology, patchControlPoints):
+    switch topology:
+        point list                            -> 1
+        line list, line strip                 -> 2
+        triangle list, strip, fan             -> 3
+        line list, line strip with adjacency  -> 4
+        triangle list, strip with adjacency   -> 6
+        patch list                            -> patchControlPoints
+        anything else                         -> 0
+
+PrimitiveCount(topology, n, patchControlPoints):
+    switch topology:
+        point list                     -> n
+        line list                      -> n / 2
+        line strip                     -> n - 1         if n >= 1, else 0
+        triangle list                  -> n / 3
+        triangle strip, fan            -> n - 2         if n >= 2, else 0
+        line list with adjacency       -> n / 4
+        line strip with adjacency      -> n - 3         if n >= 3, else 0
+        triangle list with adjacency   -> n / 6
+        triangle strip with adjacency  -> (n - 4) / 2   if n >= 4, else 0
+        patch list     -> n / patchControlPoints
+                          if patchControlPoints != 0, else 0
+        anything else                  -> 0
+
+@mine
+
+@seen Four: every count, the edges included.
+
+## Step 9 · Each primitive's vertices: lists, strips, fans {think} `std::vector<uint32_t> PrimitiveVertices(VkPrimitiveTopology topology, uint32_t vertexCount, uint32_t index, uint32_t patchControlPoints = 0u);`
+
+@job
+`PrimitiveVertices` lists the vertices of one primitive, primitive `index` of a draw of `vertexCount` vertices, in the
+order the specification lists them. A vertex is a position in the draw: 0 is the first vertex the draw reads. This step
+writes the six topologies of Step 2 and the patch list; the four with adjacency are Step 10's, and until then they
+answer nothing. A primitive that does not exist has no vertices, and the result is then empty.
+
+@idea
+1. **First, does the primitive exist?** `PrimitiveCount` (Step 8) gives how many primitives the draw makes, every edge
+   case already handled. An index not below that count names a primitive that does not exist, and its answer is an
+   empty list: no separate flag is needed to say "none". This function never repeats Step 8's edge cases.
+2. **A vertex is a position in the draw.** 0 is the first vertex the draw reads: for an indexed draw, the vertex the
+   first index names. The function does not need to know which kind of draw it is, so it works in positions only (the
+   header says so).
+3. **Each topology is one row of Step 2's table, a formula in i.** A list's primitives are consecutive vertices, with
+   nothing shared: primitive i of a list of k-vertex primitives starts at k times i.
+4. **A strip's odd triangles swap their last two vertices.** So that every triangle of the strip winds the same way
+   (Step 3). `i % 2` is 0 for an even triangle and 1 for an odd one, so one formula, i, i + 1 + i % 2, i + 2 - i % 2,
+   covers both: for an odd i the middle and the last change places.
+5. **A fan lists its shared vertex last.** The specification lists triangle i of a fan as i + 1, i + 2, 0, not 0 first;
+   the order keeps the winding, and it matters again in Step 11.
+6. **A patch is a list whose size the caller gives.** Patch i is the patch control points' count of vertices, from that
+   count times i on: the one case that needs a loop.
+
+@plan
+1. `PrimitiveVertices`: ask `PrimitiveCount` for the draw's count; if the index is not below it, return an empty list.
+2. A `switch` on the topology, with i the index. The point list: i alone. The line list: 2i and 2i + 1. The line strip:
+   i and i + 1. The triangle list: 3i, 3i + 1 and 3i + 2.
+3. The triangle strip: i, then i + 1 + i % 2, then i + 2 - i % 2.
+4. The triangle fan: i + 1, i + 2, then 0.
+5. Leave room here for Step 10's four topologies with adjacency.
+6. The patch list: a list of as many vertices as the patch control points, the first being their count times i, each
+   one after the one before.
+7. Anything else (until Step 10, the four with adjacency): an empty list.
+
+@rules
+a primitive past the end has no vertices: an index not below `PrimitiveCount()` gives an empty list | the header's `@return`. "A list's primitives are consecutive vertices" asks for triangle 2 of a 7-vertex list, and "Every second triangle of a strip is turned round" for triangle 3 of a 5-vertex strip, and expect nothing; a function without that check is caught.
+point list i; line list 2i, 2i + 1; line strip i, i + 1; triangle list 3i, 3i + 1, 3i + 2 | Step 2's table. "A list's primitives are consecutive vertices" checks triangle 1 of a list is `{3, 4, 5}`, line 2 of a 6-vertex list `{4, 5}` and point 3 `{3}`, and "Every second triangle of a strip is turned round" line 1 of a line strip, `{1, 2}`; a line list read as a strip is caught.
+triangle strip i, i + 1 + i % 2, i + 2 - i % 2 | the header: every second triangle's last two are swapped, so that all of them wind the same way (Step 3). "Every second triangle of a strip is turned round, so all wind one way" checks triangles 0, 1 and 2 of a 5-vertex strip, `{0, 1, 2}`, `{1, 3, 2}`, `{2, 3, 4}`; odd triangles not turned round are caught. The GPU test "A strip drawn with back faces culled keeps both its triangles" checks the GPU does the same.
+triangle fan i + 1, i + 2, 0 | the header: a fan's shared vertex comes last. "A fan's triangles all end at its first vertex" checks `{1, 2, 0}` and `{3, 4, 0}`; the shared vertex listed first is caught.
+patch list: `patchControlPoints` vertices from `patchControlPoints` times i on, in order | Step 5: a patch list is a list whose primitive has as many vertices as the pipeline says. The test asks for patch 1 of 9 vertices in patches of 3, and expects `{3, 4, 5}`; a patch read from i instead of 3i is caught.
+
+@checks
+
+@hint
+The result is a `std::vector<uint32_t>`, so each case can `return` a braced list. Keep the arithmetic unsigned
+(`2u * i`). The patch list is the one case with a loop. Leave a place in the `switch`, before the patch case, for
+Step 10's four.
+
+@pseudo
+count = PrimitiveCount(topology, vertexCount, patchControlPoints)
+if index >= count: return empty
+i = index
+switch topology:
+    point list      -> {i}
+    line list       -> {2i, 2i + 1}
+    line strip      -> {i, i + 1}
+    triangle list   -> {3i, 3i + 1, 3i + 2}
+    triangle strip  -> {i, i + 1 + i % 2, i + 2 - i % 2}
+    triangle fan    -> {i + 1, i + 2, 0}
+    (Step 10's four adjacency cases go here)
+    patch list      -> for k from 0 while k < patchControlPoints:
+                           append patchControlPoints * i + k
+    anything else   -> empty
+
+@mine
+
+@seen Seven: lists, strips and fans. One more test now fails rather than waits (your run ends "2 failed": the other is
+still Validate's rule, failing since Step 7, for Step 13). `PrimitiveVertices` exists, and its `default` returns
+nothing for the four adjacency topologies. Step 10 fills them in:
+
+@terminal sim/step-9.txt 12-16
+
+## Step 10 · Each primitive's vertices: adjacency {think} `case VK_PRIMITIVE_TOPOLOGY_..._WITH_ADJACENCY: four more cases in PrimitiveVertices`
+
+@job
+Four more cases in Step 9's `PrimitiveVertices`, for the topologies with adjacency (Step 5). A line now lists four
+vertices and a triangle six: the primitive drawn and its neighbours, in the order a geometry shader receives them.
+Three of the four are as plain as Step 9's lists; the triangle strip with adjacency has six cases.
+
+@idea
+1. **Three of the four are Step 9's rows with bigger primitives.** A line list with adjacency is four consecutive
+   vertices from 4i; a triangle list with adjacency six from 6i; a line strip with adjacency four from i (a line strip
+   with one extra neighbour at each end).
+2. **The order is the geometry shader's.** A geometry shader receives the six vertices as an array and reads the
+   triangle from 0, 2 and 4, the neighbours from 1, 3 and 5. A different order would hand it a neighbour as a corner of
+   the triangle.
+3. **In a triangle strip with adjacency, the even vertices are the strip.** Vertices 0, 2, 4, ... make an ordinary
+   strip; the odd ones lie outside it, one beyond each outer edge. So triangle i's own corners start at v = 2i.
+4. **Across a shared edge, the neighbour is already in the stream.** Where a triangle shares an edge with the triangle
+   before it or after it, its neighbour across that edge is the far corner of that other triangle (v - 2 or v + 6 in
+   the figure), not an odd vertex. Only the outer edges need odd vertices of their own; that is why a strip with
+   adjacency costs 2 vertices a triangle, where a list with adjacency costs 6.
+5. **So the six vertices have cases.** They depend on whether the triangle has a triangle before it and one after it,
+   and on whether it is odd or even, which turns it round as in Step 3: the specification's six cases. A triangle alone
+   has an odd vertex beyond each of its three edges. The first of several shares its far edge with triangle 1. The
+   middle ones and the last differ only across the edge to the next triangle: the next triangle's far corner (v + 6),
+   or, for the last, an odd vertex of its own (v + 5). Naming that one difference keeps the odd and even cases one line
+   each.
+
+The figure is triangle 1 of a strip of 10 vertices:
+
+@figure stripadjacency
+
+@plan
+1. In `PrimitiveVertices`'s `switch`, before the patch case: the line list with adjacency: 4i, 4i + 1, 4i + 2,
+   4i + 3. The line strip with adjacency: i, i + 1, i + 2, i + 3. The triangle list with adjacency: 6i to 6i + 5, in
+   order.
+2. The triangle strip with adjacency, in a `case` with braces (it names values of its own): let v be 2i, and use the
+   count Step 9 already asked `PrimitiveCount` for.
+3. If the count is 1, the triangle is alone: 0, 1, 2, 5, 4, 3.
+4. Otherwise, if i is 0, the first of several: v, v + 1, v + 2, v + 6, v + 4, v + 3.
+5. Otherwise, the opposite vertex is v + 5 when i is the last (the count less 1), and v + 6 when not.
+6. An odd i: v, v + 3, v + 4, the opposite vertex, v + 2, v - 2. An even i: v, v - 2, v + 2, the opposite vertex,
+   v + 4, v + 3.
+
+@rules
+line list with adjacency 4i to 4i + 3; line strip with adjacency i to i + 3; triangle list with adjacency 6i to 6i + 5, each in order | Step 5's table, the specification's. "Adjacency vertices are where the specification puts them" asks for primitive 1 of each: `{4, 5, 6, 7}`, `{1, 2, 3, 4}`, `{6, 7, 8, 9, 10, 11}`. A line strip with adjacency read as a list is caught.
+triangle strip with adjacency, alone (a count of 1): `{0, 1, 2, 5, 4, 3}` | the specification's first case. The same test asks for the one triangle of 6 vertices; a triangle alone taken as the first of several, `{0, 1, 2, 6, 4, 3}`, is caught.
+the first of several (i = 0): v, v + 1, v + 2, v + 6, v + 4, v + 3, with v = 2i | the specification's second case. Its edge from 2 to 4 is shared with triangle 1, so its neighbour there is triangle 1's far corner, v + 6. The test asks for the first of 10 vertices, `{0, 1, 2, 6, 4, 3}`; v + 5 there is caught.
+odd i: v, v + 3, v + 4, opposite, v + 2, v - 2; even i: v, v - 2, v + 2, opposite, v + 4, v + 3; opposite is v + 5 for the last triangle and v + 6 for one in the middle | the specification's other four cases. The test checks each: a middle odd one (triangle 1 of 10, `{2, 5, 6, 8, 4, 0}`), the last even one (triangle 2 of 10), a middle even one (triangle 2 of 12) and the last odd one (triangle 3 of 12). The odd and even cases swapped, and the last triangle given v + 6, are each caught.
+
+@checks
+
+@hint
+The four cases go in Step 9's `switch`, before its patch case. For the strip with adjacency, braces round the `case`
+body let you name `v` and the opposite vertex. Decide the cases in order: alone, then the first, then work out the
+opposite vertex and choose by `i % 2`. The figure's triangle 1, `{2, 5, 6, 8, 4, 0}`, is a worked case to check yours
+against.
+
+@pseudo
+line list with adjacency     -> {4i, 4i + 1, 4i + 2, 4i + 3}
+line strip with adjacency    -> {i, i + 1, i + 2, i + 3}
+triangle list with adjacency -> {6i, 6i + 1, 6i + 2, 6i + 3, 6i + 4, 6i + 5}
+triangle strip with adjacency:
+    v = 2i
+    if count == 1: return {0, 1, 2, 5, 4, 3}               (alone)
+    if i == 0:     return {v, v + 1, v + 2, v + 6, v + 4, v + 3}
+    opposite = v + 5 if i == count - 1 (the last), else v + 6
+    if i is odd:   return {v, v + 3, v + 4, opposite, v + 2, v - 2}
+    otherwise:     return {v, v - 2, v + 2, opposite, v + 4, v + 3}
+
+@mine
+
+@seen Eight: every adjacency case.
+
+## Step 11 · The provoking vertex {quick} `std::optional<uint32_t> ProvokingVertexOf(VkPrimitiveTopology topology, uint32_t vertexCount, uint32_t index, ProvokingVertex mode = ProvokingVertex::First, uint32_t patchControlPoints = 0u);`
+
+@job
+`ProvokingVertexOf` names the provoking vertex of primitive `index`: the vertex whose `flat` outputs the whole
+primitive takes (Step 4). `mode` says which rule: `ProvokingVertex::First`, Vulkan's own, or `ProvokingVertex::Last`,
+the one `VK_EXT_provoking_vertex` adds. A patch has none, and neither has a primitive past the end of the draw: for
+both the answer is `std::nullopt`.
+
+@idea
+1. **Some primitives have none.** A patch has no provoking vertex: the specification defines none, because the
+   tessellation stages turn patches into new primitives first (Step 5). A primitive past the end of the draw, which
+   `PrimitiveCount` (Step 8) tells you, has none either. `std::optional` says "no answer" without inventing a vertex.
+2. **Always a vertex of the primitive drawn, never a neighbour.** With adjacency, the provoking vertex is one of the
+   line's or triangle's own corners: 4i + 1 or 4i + 2 for a line of a line list with adjacency, never 4i, its first
+   neighbour.
+3. **The first rule: the first vertex of the primitive drawn, as listed.** For a fan that is i + 1, not the shared
+   vertex 0 (Step 4's fan, measured); for a strip's odd triangle i, i + 2, i + 1 it is i.
+4. **The last rule: the newest vertex of the primitive drawn.** That is the highest-numbered of its own vertices. For
+   the lists, the line strip and a strip's even triangle it is the last vertex listed; not for a strip's odd triangle or
+   a fan, where it is i + 2 though the list ends with i + 1 or 0, nor with adjacency, whose list ends with a neighbour.
+5. **So write the two answers as numbers.** Reading them out of `PrimitiveVertices`' list would be wrong in exactly
+   those cases; one `switch`, each topology with its first-rule and its last-rule vertex, is shorter and right.
+
+@plan
+1. `ProvokingVertexOf`: if the topology is the patch list, or the index is not below `PrimitiveCount()` of the draw,
+   return `std::nullopt`.
+2. Note whether the mode is `ProvokingVertex::First`.
+3. A `switch` on the topology, with i the index, each case returning its first-rule vertex or its last-rule vertex by
+   the mode: the point list i either way; the line list 2i or 2i + 1; the line strip i or i + 1; the triangle list 3i or
+   3i + 2; the triangle strip i or i + 2; the fan i + 1 or i + 2; the line list with adjacency 4i + 1 or 4i + 2; the
+   line strip with adjacency i + 1 or i + 2; the triangle list with adjacency 6i or 6i + 4; the triangle strip with
+   adjacency 2i or 2i + 4.
+4. Anything else: `std::nullopt`.
+
+@rules
+a patch list, or an index not below `PrimitiveCount()`, gives `std::nullopt` | the header's `@return`; the specification defines no provoking vertex for patch primitives (Step 5). "A patch has no provoking vertex, and neither has a primitive past the end" asks for a patch, triangle 2 of a 6-vertex list and triangle 0 of a 2-vertex strip. A primitive past the end not refused is caught. The patch list falls to the `default` too, so leaving it out of the first check passes every test (measured): that it is refused first is checked only by reading it.
+the first rule: points i; line list 2i; line strip i; triangle list 3i; triangle strip i; fan i + 1; line list with adjacency 4i + 1; line strip with adjacency i + 1; triangle list with adjacency 6i; triangle strip with adjacency 2i | the specification's provoking vertex (Step 4): the first vertex of the primitive drawn. "The provoking vertex is the first by default" asks for each; a fan's shared vertex 0, and a line with adjacency's neighbour 4i, are each caught. The two GPU tests check the GPU agrees: the strip's second triangle is green, vertex 1's colour, and each fan triangle has its provoking vertex's.
+the last rule: points i; line list 2i + 1; line strip i + 1; triangle list 3i + 2; triangle strip and fan i + 2; line list with adjacency 4i + 2; line strip with adjacency i + 2; triangle list with adjacency 6i + 4; triangle strip with adjacency 2i + 4 | `VK_EXT_provoking_vertex`'s last-vertex rule: the newest vertex of the primitive drawn. "With the last-vertex mode it is the last vertex, as OpenGL had it" asks for each, a point by both rules (point 4 is 4 both ways); a point's last vertex i + 1, a strip's i + 1, and a fan's last listed vertex 0, are each caught.
+
+@checks Two of these draw on the GPU; on a machine without one they are skipped, and say so.
+
+@hint
+One `bool first = mode == ProvokingVertex::First;` and a `?:` in each case keeps every topology on one line. A
+`uint32_t` returned converts to a full `std::optional<uint32_t>`; `std::nullopt` is the empty one. Check yourself
+against Step 4's measured fan: its triangle 0 is green, vertex 1's colour.
+
+@pseudo
+if topology is the patch list
+   or index >= PrimitiveCount(topology, vertexCount, patchControlPoints):
+    return nothing
+i = index
+first = (mode == ProvokingVertex::First)
+switch topology:                     first rule     last rule
+    point list                       i              i
+    line list                        2i             2i + 1
+    line strip                       i              i + 1
+    triangle list                    3i             3i + 2
+    triangle strip                   i              i + 2
+    triangle fan                     i + 1          i + 2
+    line list with adjacency         4i + 1         4i + 2
+    line strip with adjacency        i + 1          i + 2
+    triangle list with adjacency     6i             6i + 4
+    triangle strip with adjacency    2i             2i + 4
+    anything else                    nothing
+
+@mine
+
+@seen Thirteen: both rules, and nothing for a patch. The strip and fan GPU tests pass too: the GPU agrees with the function.
+
+## Step 12 · Primitive restart {quick} `uint32_t RestartIndex(VkIndexType type) noexcept;   std::vector<IndexRun> SplitAtRestart(std::span<const uint32_t> indices, VkIndexType type);   bool RestartAllowedWithoutFeature(VkPrimitiveTopology topology) noexcept;`
+
+@job
+Three functions for primitive restart (Step 6). `RestartIndex` gives the index value that ends a strip, for an index
+type. `SplitAtRestart` cuts a stream of indices at every such value into runs, each an `IndexRun`: where the run starts
+in the stream (`first`) and how many indices it has (`count`). The indices come as `uint32_t`s whatever their type (the
+GPU test widens its 16-bit ones first), and the type says which value is the restart. `RestartAllowedWithoutFeature`
+says whether a topology may use restart on a device that enables neither restart feature.
+
+@idea
+1. **The restart value is the largest the index type holds.** 0xFFFF for 16-bit indices, 0xFFFFFFFF for 32-bit, 0xFF
+   for 8-bit (Step 6; an extension FRG does not use can set another). A type with no restart value (`VK_INDEX_TYPE_NONE_KHR`, which says there are no indices) answers 0,
+   and 0 then means "none": index 0 is a real vertex, and must never be taken for a restart.
+2. **8-bit indices by the extension's name.** They came with `VK_EXT_index_type_uint8`, then `VK_KHR_index_type_uint8`, which became core in Vulkan 1.4.
+   The 1.3 headers (1.3.275, which the course still accepts) know only `VK_INDEX_TYPE_UINT8_EXT`; the 1.4 headers
+   (1.4.357 here) keep that name as another name for the core `VK_INDEX_TYPE_UINT8`, with the same value. The
+   extension's name compiles with both (checked here: the core name is refused by the 1.3.275 headers).
+3. **`SplitAtRestart` is a walk with one remembered position.** It remembers where the current run began. Each restart
+   value ends the run before it, and the next run begins just after it, so the restart belongs to no run. The value
+   compared with is `RestartIndex` of the type: 0xFFFF ends a strip of 16-bit indices and is an ordinary vertex number
+   among 32-bit ones.
+4. **The end of the stream is a restart too.** It ends the last run in exactly the same way, so let the walk go one step
+   past the last index and treat that step as a restart: one rule, rather than a rule and a clean-up after the loop.
+5. **No empty runs.** Two restarts together, or one at either end, leave a run of no indices; it draws nothing, so it
+   is skipped. Step 6's figure is a stream cut this way.
+6. **Count in `size_t`.** The walk's position runs up to the number of indices itself. A `uint32_t` position could
+   never get past 0xFFFFFFFF, which is a legal number of indices: it would wrap round to 0 and loop for ever. The runs
+   store their two numbers as `uint32_t`.
+7. **Restart without a feature: strips and fans only.** Vulkan allows it for the five strip and fan topologies; every
+   list, the point list included, needs `primitiveTopologyListRestart`, and the patch list
+   `primitiveTopologyPatchListRestart` (Step 6). FRG never enables either itself.
+
+@plan
+1. `RestartIndex`: a `switch` on the type. `VK_INDEX_TYPE_UINT16`: `0xFFFFu`. `VK_INDEX_TYPE_UINT32`: `0xFFFFFFFFu`.
+   `VK_INDEX_TYPE_UINT8_EXT`: `0xFFu`. Anything else: `0u`.
+2. `SplitAtRestart`: take the restart value from `RestartIndex`. Start an empty list of `IndexRun`s, and a start
+   position of 0, a `size_t`.
+3. Walk a position k, also a `size_t`, from 0 up to the number of indices, that number included.
+4. The run ends at k when k is the number of indices (the end of the stream), or when the restart value is not 0 and
+   the index at k is that value. Test for the end first, so that the index at k is read only when there is one.
+5. When the run ends: if k is past the start, append an `IndexRun` of the start and the length (k less the start), both
+   as `uint32_t`. Then the start becomes k + 1.
+6. Return the runs.
+7. `RestartAllowedWithoutFeature`: true for the line strip, the triangle strip, the triangle fan, and the line and
+   triangle strips with adjacency; false for anything else.
+
+@rules
+`RestartIndex`: `VK_INDEX_TYPE_UINT16` 0xFFFF, `VK_INDEX_TYPE_UINT32` 0xFFFFFFFF, `VK_INDEX_TYPE_UINT8_EXT` 0xFF; any other type 0 | the header; Step 6. "Each index type has its restart value" asks for all three, and for `VK_INDEX_TYPE_NONE_KHR`, which has none; 0xFFFF for 8-bit indices, and 0xFFFFFFFF for a type with none, are each caught.
+`VK_INDEX_TYPE_UINT8_EXT`, not `VK_INDEX_TYPE_UINT8` | the course accepts Vulkan 1.3, whose headers (1.3.275) refuse the core name (checked here, with g++); both names are the same value in 1.4's.
+the restart compared with is `RestartIndex()` of the type, not a fixed number | the header. "The restart value is the index type's, not a fixed number" splits one stream holding 0xFFFF both ways: two runs as 16-bit indices, one as 32-bit; 0xFFFF taken as the restart for every type is caught.
+a type whose restart value is 0 has no restart | index 0 is a real vertex. The same test splits `{0, 1, 0, 2}` of `VK_INDEX_TYPE_NONE_KHR` and expects one run of four; index 0 taken for its restart is caught.
+a run is its first position in the stream and its length; a restart index belongs to no run | the header. "Restart cuts an index stream into runs" splits `{0, 1, 2, r, 3, 4, 5}` into the runs `{0, 3}` and `{4, 3}`; counting the restart in the run after it is caught.
+the end of the stream ends the last run as a restart does | "Restart cuts an index stream into runs" expects its second run, which ends with the stream, and "Restarts together, or at an end, make no empty runs" expects a stream with no restart to be one run; a walk that stops before the end is caught.
+no empty runs | the header: "a run of no indices ... is left out". "Restarts together, or at an end, make no empty runs" splits `{r, 0, 1, 2, r, r, 3, 4, 5, r}` and expects two runs, and an empty stream none; empty runs kept are caught.
+the position counts in `size_t` | it counts up to the number of indices itself, and 0xFFFFFFFF is a legal number of indices. No test makes a stream that long: counting in `uint32_t` passes every test (measured), so this is checked only by reading it.
+`RestartAllowedWithoutFeature`: true for the line strip, triangle strip, triangle fan and the two strips with adjacency; false for every list, the point list included, and for the patch list | the header; `VUID-VkPipelineInputAssemblyStateCreateInfo-topology-06252` and `-06253` (Step 6). "Restart needs no feature for strips and fans only" lists all eleven topologies; a fan said to need the feature, and the point list allowed, are each caught.
+
+@checks One of these draws on the GPU; on a machine without one it is skipped, and says so.
+
+@hint
+`SplitAtRestart` is one `for` loop over `k` from 0 to `indices.size()` inclusive, and a `start`. Read `indices[k]` only
+when `k` is below the size: test for the end first, with `||`, so the read is skipped there. A run is pushed only when
+`k > start`. Write the run as `IndexRun{uint32_t(start), uint32_t(k - start)}`: with the two `size_t`s as they are,
+the conversion in braces is narrowing, which the C++ standard makes ill-formed: g++ only warns (`-Wnarrowing`, on by
+default; checked here), and what MSVC says was not checked here. The casts say the narrowing is meant.
+`RestartAllowedWithoutFeature` is a `switch` whose five cases share one `return true`.
+
+@pseudo
+RestartIndex(type):
+    UINT16 -> 0xFFFF;   UINT32 -> 0xFFFFFFFF;   UINT8_EXT -> 0xFF
+    anything else -> 0
+
+SplitAtRestart(indices, type):
+    restart = RestartIndex(type)
+    runs = empty;  start = 0                              (size_t)
+    for k from 0 to indices.size(), the size included:    (size_t)
+        ends = k == indices.size()
+               or (restart != 0 and indices[k] == restart)
+        if not ends: continue
+        if k > start: append IndexRun{ start, k - start }  (as uint32_t)
+        start = k + 1
+    return runs
+
+RestartAllowedWithoutFeature(topology):
+    line strip, triangle strip, triangle fan,
+    line strip with adjacency, triangle strip with adjacency  -> true
+    anything else                                              -> false
+
+@mine
+
+@seen Nineteen: the restart tests, and the GPU test that draws two strips in one indexed draw. The one left is Validate's rule:
+
+@terminal sim/step-12.txt 5-17
+
+## Step 13 · One more rule for Validate {quick} `std::vector<std::string> Validate() const;`
+
+@job
+One more rule in Lesson 21's `Validate`, in your `frg/src/Pipelines/GraphicsPipelineBuilder.cpp`: a description with
+primitive restart on and a topology for which Vulkan needs a feature is a problem, reported with the others. A strip
+or a fan with restart on is fine, and must raise nothing.
+
+@idea
+1. **Only the finished description can be judged.** The topology and the restart flag come from two setters,
+   `SetTopology` and `SetPrimitiveRestart` ([Lesson 21](lesson:21)), called in either order: restart on, then a
+   strip, is fine. A check inside either setter would judge half a description. Judging the whole one is what
+   `Validate` is for ([Lesson 21](lesson:21#step-21)): it returns the list of every problem it finds, empty when there
+   is none.
+2. **Step 12 already knows the answer.** `RestartAllowedWithoutFeature` says whether a topology may restart without a
+   feature, so the rule is one `if`: restart on, and that answer false.
+3. **A message that says both ways out.** The person who reads it can change the topology to a strip or a fan, or turn
+   restart off; the message names both.
+4. **Why refuse it here, when the layer already reports it?** Step 6 measured it: the layer named the rule, but only
+   the tests' messenger made it skip the call; with FRG's own messenger the call went on, and lavapipe made the
+   pipeline. And the layer is off in a release build, and then nothing is required to check the rule. FRG never enables the two restart features itself, and `Validate` does not know which device the
+   pipeline is for, so it asks for what holds on every device: refused before anything is created, the mistake is a
+   message, with the layer or without it, instead of undefined behaviour.
+
+@plan
+1. In `GraphicsPipelineBuilder.cpp`, in `Validate`, after the rule for the DERIVATIVE flag and before the attachments'
+   rules: if the description's primitive restart is on and `RestartAllowedWithoutFeature` of its topology is false, add
+   the problem `"primitive restart with a list or patch topology needs a feature the engine does not enable: draw a strip or a fan, or turn restart off"`.
+2. The rule calls a function of the [[Rasterizer]] module, which this file has not used before: include Step 12's header,
+   `Rasterizer/PrimitiveAssembly.hpp`, beside the file's other includes, and add a using-directive for
+   `FRG::Rasterizer` beside its others (`frg/src/README.md` shows the pattern).
+
+@rules
+the problem is reported when primitive restart is on and `RestartAllowedWithoutFeature()` of the topology is false | Vulkan needs `primitiveTopologyListRestart` for lists and `primitiveTopologyPatchListRestart` for patch lists (`VUID-VkPipelineInputAssemblyStateCreateInfo-topology-06252` and `-06253`), and FRG enables neither. "The builder refuses restart where Vulkan needs a feature for it" builds a complete triangle list with restart on and expects the problem; the rule left out is caught.
+the problem's text holds the words "primitive restart" | the same test looks for them; a message without them is caught. The rest of the text is not checked: it is for the person who reads it.
+a strip with restart on raises nothing | the same test builds a complete triangle strip with restart on, and expects `Validate` to find no problem at all; restart refused for every topology is caught.
+
+@checks
+
+@hint
+The description's fields are `desc_.primitiveRestart` and `desc_.topology`, the ones `SetPrimitiveRestart` and
+`SetTopology` (Lesson 21) fill. The rule is pushed onto the same `problems` vector as every other rule of `Validate`.
+The problems come out in the order `Validate` checks them; the test looks for the words anywhere in the list, so the
+place is for reading, not for the test.
+
+@pseudo
+in Validate, after the rule for the DERIVATIVE flag:
+    if desc_.primitiveRestart
+       and not RestartAllowedWithoutFeature(desc_.topology):
+        add "primitive restart with a list or patch topology needs a
+             feature the engine does not enable: draw a strip or a fan,
+             or turn restart off"
+then the attachments' rules, as before
+
+@mine
+
+@seen All 20 pass.
+
+# Run the tests
+
+## Step 14 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 22)
+TestEngine.bat 22
+REM this lesson and every one before it
+TestEngine.bat 22 upto
+```
+
+@tests
+Each topology reads its own number of vertices | one case per topology
+A list rounds down to whole primitives | integer division
+Strips and fans share vertices between neighbours | n - 1, n - 2, n - 3, (n - 4) / 2
+Too few vertices make no primitives, and nothing divides by 0 | compare before subtracting
+A list's primitives are consecutive vertices | the index times the size
+Every second triangle of a strip is turned round, so all wind one way | `i % 2`
+A fan's triangles all end at its first vertex | `{i + 1, i + 2, 0}`
+Adjacency vertices are where the specification puts them | the six strip cases
+The provoking vertex is the first by default | the first vertex of the point, line or triangle drawn: i + 1 for a fan, not the shared vertex 0; 4i + 1 and i + 1 for the two line topologies with adjacency, not the neighbour they list first
+With the last-vertex mode it is the last vertex, as OpenGL had it | i + 2 for strips and fans, which for a strip's odd triangle and a fan is not the last vertex listed
+A patch has no provoking vertex, and neither has a primitive past the end | `std::nullopt`
+Each index type has its restart value | the largest value of the type
+Restart cuts an index stream into runs | a run between restarts
+Restarts together, or at an end, make no empty runs | `k > start`
+The restart value is the index type's, not a fixed number | `RestartIndex(type)`
+Restart needs no feature for strips and fans only | the five strip and fan topologies
+The builder refuses restart where Vulkan needs a feature for it | the rule in `Validate`
+A strip drawn with back faces culled keeps both its triangles | the GPU swaps as the table says
+A fan's triangles take the colours its provoking vertices say | the GPU agrees with `ProvokingVertexOf`
+A restart index ends one strip and starts the next | 16-bit indices, `0xFFFF`
+
+**Done when** all 20 pass, and `TestEngine.bat 22 upto` passes too. Three need a GPU; on a machine without one they are
+skipped, and say so.
+
+Of 40 small changes to the reference implementation's code for this lesson, 36 are caught by these tests; the 4 that
+pass are each named in the step whose code they change, which says that part is checked only by reading it (`renders/mutations.py`,
+`renders/mutations.out`).
+
+@box At work
+Topology bugs are quiet. A mesh exported as a strip and drawn as a list is a scatter of wrong triangles; a strip whose
+winding was "fixed" by hand has every second triangle culled; a flat-shaded mesh from an OpenGL tool has its colours on
+the wrong faces until someone asks which vertex provokes. The cure is the same each time: print what the specification
+says the primitives are, as this lesson's functions do, and compare it with what the GPU drew. Engines also meet
+restart in practice through mesh exporters that join strips with it, and through index buffers that must never
+contain the restart value by accident: with restart on, a 16-bit index can name 65,535 vertices, not 65,536, because
+0xFFFF no longer names one.
+@end
+
+# Going deeper
+
+@details Why strips were once everything, and now matter less
+A strip sends each triangle after the first with one new vertex, where a list sends three. When vertices crossed a slow
+bus every frame, that was most of the cost, and meshes were cut into strips with care. Today vertices sit in GPU memory
+and are reused through an index buffer and the GPU's cache of recently shaded vertices, so an indexed triangle list,
+which needs no restart and no winding rule, is the usual choice. Strips remain where geometry is generated in a
+strip-like order: terrain rows, ribbons, trails.
+@end
+
+# Where this shows up next
+
+- Lesson 23 draws lines and points, with `gl_PointSize` and `gl_PointCoord` (Lesson 08 said so), and the polygon
+  modes that draw a triangle as its edges or its corners.
+- Lesson 24 follows the primitives this lesson assembled through clipping, depth clamp and the viewport.

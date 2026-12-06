@@ -1,0 +1,133 @@
+REVIEW1 of Lesson 100 "Dynamic state" (independent reviewer, 7 November 2026)
+
+SUMMARY: 5 errors (the determinant is expanded along the first row, not "the first column", in the page, the answer, the test and fixit 100a, and its letters are never defined; Step 3 claims four unmirrored ways "again" when Step 2 measured three; the Step 1 figure says a value counts for every later draw, which Step 5 and Step 11 contradict; a test description credits Lesson 08 with measurements it did not make; Lesson 99 still names 102 as the next lesson), 5 gaps (6 plausible learner mistakes pass all 7 tests; topologyUnrestricted reported without the extension being enabled, and the 07500 rule the engine never checks; core13 ignores the instance's version; the Step 11 figure leaves out a rule; Step 11's main test waits for Step 12), 8 suggestions. Every measurement, VUID, the quoted spec sentences, the mutation count (21 of 21), the test counts and both fixits (99a, 100a) check out.
+
+What I ran
+- Read lesson.md, diagrams.py, renders/{make.sh, make.out, words.out, measure100.cpp (the cases of Steps 2-6), mutations.out}, sim/*, answer/src/DynamicState.cpp, DynamicState.hpp, Test100DynamicState.cpp, Test100Spirv.hpp, and the built page lessons/100-dynamic-state.html (text extracted and read in full).
+- All 10 VUID numbers against validusage.json 1.3.275 and words.out; the quoted words of 08608, 07840 ("must have been called in the current command buffer prior to this drawing command") and 07500 ("of the same topology class") match.
+- The spec sentence "persists for the lifetime of the command buffer, or until modified by another dynamic state setting command, or made invalid by another pipeline bound with that state specified as static": not in the installed registry (no prose); checked against a copy of the 1.3.236 specification, section 10.9 (blog.csdn.net/vily_lei/article/details/128995011): the words match, including "bound".
+- Every Vk/vk/VK_ name in vk.xml; tools/check_api_names.py: 0 flagged; check_prose.py, check_diagrams.py: nothing for 100.
+- Cross-references in /tmp/bundle/lessons/{08,21,78,84,99,101}/lesson.md.
+- 6 mutation experiments of my own, one at a time, -O0, against refimpl.cpp with TestMain, TestCraft and Test100 (runner /tmp/work-0/mut/mut.py).
+- verify_fixits.sh for 99a and for 100a, one at a time: both "ok"; broken.txt unchanged.
+- Figures rendered with playwright and looked at (route, static_dynamic, mirror, tracker).
+
+Findings
+
+1. E  lesson.md:163-164 (Step 10 What you write), answer DynamicState.cpp:46, Test100DynamicState.cpp:241, and
+   fixit 100a (Mirror.hpp answer, page.md:27-30).
+   "its determinant by the first column, `a (e i - f h) - b (d i - f g) + c (d h - e g)`". In the answer a = m[0],
+   b = m[4], c = m[8]: with element (row r, column c) at m[c * 4 + r], those are row 0, columns 0, 1, 2. The formula is the
+   cofactor expansion along the FIRST ROW. (Its value is right either way, since det(A) = det(A transposed); the words
+   are wrong.) Worse for the learner: the page never says which matrix element is a, b, ... i, so "What you write" cannot
+   be followed without opening "Compare with mine".
+   Fix: "the upper 3 x 3, a b c its first row (m[0], m[4], m[8]), d e f the second (m[1], m[5], m[9]), g h i the third
+   (m[2], m[6], m[10]); its determinant along the first row, a (e i - f h) - b (d i - f g) + c (d h - e g)". Same word in
+   the answer's comment and the test's third argument. A small 3 x 3 picture with the letters in it would carry it.
+
+2. E  lesson.md:62 and 66 (Step 3), make.out:24.
+   "The four unmirrored ways again ... The pixels are the same as Step 2's, way for way." Step 2 measured three unmirrored
+   ways (make.out:9-17: NONE/CCW, BACK/CCW, BACK/CW) and two mirrored ones; NONE with CW appears only in Step 3. "Again" and
+   "way for way" are true of three of the four.
+   Fix: "Four ways, each with a pipeline that fixes it: the three of Step 2 gave the same pixels, way for way, and NONE
+   with CW, which culls nothing, drew both." (and the make.out title "The same four unmirrored ways" in measure100.cpp).
+
+3. E  diagrams.py:39-40 (static_dynamic, the Step 1 figure): "A dynamic value lives in the command buffer: set before or
+   after the bind, it counts for every draw after it in that command buffer, and for none in another."
+   "Every draw after it" is exactly what Step 5's quoted specification sentence and Step 11's BindPipeline deny: a pipeline
+   bound with that state static makes it invalid, and the engine keeps that rule. The first picture of the lesson teaches
+   the rule the lesson later corrects.
+   Fix: "... it counts for the draws after it in that command buffer, until a pipeline that has the state static is bound
+   (Step 5), and for none in another."
+
+4. E  Test100DynamicState.cpp:239-240 ("A transform mirrors..."): "Lesson 08 measured a cube whose x was negated turning
+   every front into a back: one negated axis mirrors, two are a rotation, three mirror again".
+   Lesson 08, Step 4 (08/lesson.md:109-136) shows one picture, x negated. Two and three negated axes are not in Lesson 08.
+   This text is printed by TestEngine when the test fails, so it is a claim about another lesson in front of the learner.
+   Fix: "Lesson 08 showed a cube whose x was negated turning every front into a back; with two axes negated it is a
+   rotation, with three a mirror again, as the determinant says."
+
+5. E  /tmp/bundle/lessons/99/lesson.md:227 (and the built lessons/99-pipeline-variants-and-permutations.html):
+   "Lesson 102 is variable-rate shading." Its Next button now goes to 100, this lesson. A learner leaving 99 is told 102
+   comes next. Fix: "Lesson 100 is dynamic state: the fixed state taken out of the count."
+
+6. G  Tests: plausible mistakes in RecordDrawState and the tracker that pass every test (one at a time, -O0, each
+   "11 of 11 passing", i.e. 7 lesson + 4 craft):
+   a. `vkCmdSetDepthWriteEnable(cmd, state.depthTest ? ...)` (the copy-paste from the line above)   MISSED
+   b. `vkCmdSetDepthWriteEnable(cmd, VK_TRUE)` always                                                MISSED
+   c. `vkCmdSetDepthCompareOp(cmd, VK_COMPARE_OP_LESS)` always                                       MISSED
+   d. `vkCmdSetPrimitiveTopology(cmd, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST)` always                    MISSED
+   e. Set without "each once" for sinceBind_ (a state set twice reports 08608 twice)                 MISSED
+   f. Named() missing the front face ("dynamic state 1000267001")                                    MISSED
+   Every GPU draw uses the defaults (write on, LESS, triangle list) or turns the depth test off, so three of the six
+   states RecordDrawState sets are never seen to take effect; the tracker test checks only the cull mode's name.
+   Fix: in "One pipeline", add an overlay case with depthWrite false (draw far over near with the test on, then a third
+   triangle between: it must pass where it would have failed), a case with depthCompare GREATER (the far triangle wins),
+   and one with topology LINE_LIST (Step 6: 20 pixels, not 200; the pipeline is a triangle list, so this needs
+   dynamicPrimitiveTopologyUnrestricted, or use TRIANGLE_STRIP of the same class). For the tracker, CHECK the front face's
+   and a depth state's names, and that Set twice then a static bind gives one 08608, not two.
+
+7. G  DynamicState.hpp:36 and lesson.md:146-147, 152 (Step 9): `topologyUnrestricted` is read from the property whether
+   or not the device is made with VK_EXT_extended_dynamic_state3. Step 6 measured that the property counts only on a
+   device made with the extension: "without it, the layer reported 07500" on the same GPU (make.out:77-82). The header's
+   "any topology, not only the pipeline's class" is therefore false for the engine's own device (MakeKit enables no
+   EDS3; the sims say "0 extensions"/"1 extension").
+   Fix: document it as "the property; it applies only to a device made with the extension", and either add a check to
+   CheckDraw (or to a small helper) for 07500 when the topology set is of another class and the device lacks the
+   extension, or say on the page that the engine leaves that rule to the caller. As it stands Step 6's one rule with a
+   VUID is the only measured rule the engine does not check, and the page does not say so.
+
+8. G  lesson.md:143 (Step 9) and answer DynamicState.cpp:15-17: core13 is the physical device's apiVersion. The commands
+   are usable only up to the version the instance and device were made for; the engine's instance is made for 1.3 (sims:
+   "Instance created: Vulkan 1.3"), so on the course's GPU (1.4) the answer is right, but a 1.3 device under an instance
+   made for 1.2 would report core13 true and vkCmdSetCullMode would be invalid.
+   Fix: either say "the device's version; the engine's instance is always made for 1.3" in the why row, or take the
+   minimum with the instance's API version.
+
+9. G  diagrams.py:69-76 (tracker, the Step 11 "think" picture) leaves out the first rule of CheckDraw (no pipeline bound:
+   "no pipeline is bound" and nothing else, Step 11 item 3), starts the flow with Set before BindPipeline (as if every
+   value were set before a bind), and draws each loop as one yes/no box. Its red box says "07831 to 07845", a range with
+   seven VUIDs the engine never gives (07833-07839).
+   Fix: put "bound_?" first with a "no pipeline is bound, stop" branch; show Set and BindPipeline as two inputs that
+   change the record, not as consecutive steps; write "for each s in dynamic_ ..."; and "07831, 07832, 07840-07845".
+
+10. G lesson.md:176-199 (Step 11): the step's own tests pass only half of what it writes. "A dynamic state with no value
+   is reported with its VUID" needs DrawStateDynamics (Step 12) and stays waiting until Step 12, so after Step 11 the
+   learner has no test of the missing-value branch of CheckDraw or of the eight VUIDs. Either split the test (two-state
+   part at Step 11, six-state part at Step 12) or say so in Step 11's "What you see now" text.
+
+11. S lesson.md:41 (Step 1): "The viewport and the scissor have been dynamic in every pipeline of this course since
+   Lesson 21." Lesson 21 made them the builder's default (21/lesson.md:46), but not every pipeline since: Lesson 87's own
+   test pipelines fix them (Test87TransformFeedback.cpp:98-103). Say "in every pipeline the engine's builder makes".
+
+12. S lesson.md:73-77 (Step 4) shows "the layer's errors in all: 2" under a single VUID line; nothing says the second is
+   the same 08608 for the second draw (measure100.cpp prints each kind once). One clause: "once for each of the two draws".
+
+13. S lesson.md:210 (Step 12 why, "these six"): "Steps 2, 3 and 6: ... each multiplied the static pipelines." Steps 2-3
+   measured cull mode and front face, Step 6 topology and the depth test; depth write and the compare op were not
+   measured. Say "the cull mode, the front face, the topology and the depth test were measured (Steps 2, 3, 6); the depth
+   write and compare go with the test".
+
+14. S lesson.md:244-248 (At work): "a GPU that cannot change a state cheaply may compile variants behind the scenes, which
+   is why the extensions exist in parts" is a claim about drivers that cannot be verified on lavapipe. By the course's
+   rule 7 it should say so ("drivers are known to ...; not measurable here").
+
+15. S Test100DynamicState.cpp:266: "07831 to 07845 for the others" (same range problem as 9); the test checks 07831,
+   07832, 07840-07845.
+
+16. S DynamicState.cpp (answer) MissingVuid: every VUID is vkCmdDraw's. The engine's tracker is used before any draw
+   command, and for vkCmdDrawIndexed the same rules are VUID-vkCmdDrawIndexed-None-0784x (validusage.json). Worth one
+   line in the header: "the numbers are the same for every draw command; the prefix is vkCmdDraw's".
+
+17. S diagrams.py:44-66 (mirror): the figure shows corner numbers but nothing that says which way round each triangle
+   goes; a learner needs the circular arrow (CCW / CW) drawn, since "the other way
+   round" is the whole point. Also "Lesson 100 measured" in the caption reads oddly inside Lesson 100: "Step 2 measured".
+
+18. S lesson.md:9-11 (warm-up) is right for 99a (canonical form "dry", which breaks no rule). Fine. In 100a (used by 101):
+   see REVIEW1 of 101, item on its warm-up sentence.
+
+Checked and right (no action): make.out numbers in Steps 2-6 (200/0, 20 pixels, 76 against 200, 0 and 200 with the depth
+test); the quoted 08608 and 07840-group words; "Set before the bind: no error", the next command buffer, the static
+pipeline between (silent); Lesson 08 Step 4 (mirror cube), Lesson 21, Lesson 78 Step 7, Lesson 84 Step 4, Lesson 99's
+counting; "7 tests, two need a GPU"; "21 changes, all 21 caught" (mutations.out: 21 CAUGHT); sim counts 1/3/5/7; fixit
+99a's page and 100a's page against their outputs (100a: 3 of 7 wrong, the three named; the hint's reasoning is right).

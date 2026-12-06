@@ -1,0 +1,144 @@
+REVIEW_D of Lesson 97 "Bandwidth compared with a G-buffer" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move of the five shaders is complete. The course's apps/lesson97 holds README.md, expected.spec, b2f.bin and
+f2b.bin. reference_apps/lesson97 equals answer/ without its markers, all seven files. The copies are kept in
+/tmp/work-0/d97/given. No other lesson or README names 97's shaders; Lesson 105's layers.vert is its own file.
+Steps 7 to 11 are sufficient but for one argument (finding 2), and their rules are true but for one reason (finding 3).
+
+What the brief asked:
+- The white albedo clear is measured, and I reproduced it. The reference passes 10 of 10. The lighting pass without
+  its test fails (2, 2), rgb(38, 38, 38).
+- The "clear before the resolve passes" finding is right: VkAttachmentLoadOp acts "within the render area". But the
+  rule's sentence about LOAD gives a wrong reason (finding 3).
+- The unchecked counts: the page says so plainly, and correctly. RunApps never reads standard output, and the spec
+  says statistics differ between devices. The one count the page calls the scene's, 33.9 triangles a block, holds when
+  I recount it with other sub-pixel snaps.
+- Lesson 105 needs nothing for the clear: it keeps only the instance, the device, the pool and the mesh reading of
+  97's main.cpp. Its own conversion is under way now (finding 8).
+- Rule T: I measured that an app drawing both halves through the G-buffer, with vis.frag and shader.frag in the folder
+  and unused, passes 10 of 10. So neither deferral is checked, and the page does not say so (finding 1).
+Verdict: settle findings 1 to 4 before the lesson counts as done.
+
+What I ran (my scratch: /tmp/work-0/rvD/r959697; scratch course as run_reference_apps.sh builds it; FRG_NO_RECORD=1,
+nice -n 10, one RunApps at a time)
+- The page built: "wrote /tmp/work-0/rvD/r959697/97.html". It differs from the course's page only in the bottom
+  navigation. '"frg/' 0, 'frg/include/frg' 0.
+- check_api_names: nothing on this page. check_prose: 0 faults. term_links: findings 4 and 5 (terms97.txt).
+- Playwright 390 px, 15 held parts opened: {"opened":15,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}. The app
+  figure (760 wide) scrolls in its own box at 390 px (item H), and is readable at 1280 px.
+- The reference app:  10 of 10 passing.  All five stages passed for lesson 97.  Its printed counts (from run.log)
+  are identical to renders/app.out ("printed counts identical to app.out").
+- The lighting pass without its test (exp97notest/):
+    FAILED   Where nothing was drawn, the G-buffer stays black
+             pixel (2, 2) is rgb(38, 38, 38), expected rgb(0, 0, 0) within 2
+    9 of 10 passing.
+- The G-buffer on both halves (exp97g/: the second first pass is gGeometry into albedo and normal at x 128, and the
+  right half is lit by gLight with lightSet; vis.frag and shader.frag stay in the folder, unused):
+    10 of 10 passing.   All five stages passed for lesson 97.
+- The depth image's first barrier through VK_IMAGE_ASPECT_COLOR_BIT (exp97asp/): stage 4, "Your app ran with
+  validation errors:" followed by an empty list (RunApps lists only "VUID-..." names). run.log: "Validation Error:
+  [ UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect ] ... vkCmdPipelineBarrier2(): ... Using format
+  (VK_FORMAT_D32_SFLOAT) with aspect flags (VK_IMAGE_ASPECT_COLOR_BIT) but depth-only image formats must have ..."
+  (three times, once per scene).
+- The grid's distinct triangles an 8 x 8 block, recounted in Python from the Grid() rule with vertices unsnapped,
+  snapped to 1/16 px and to 1/256 px: 33.883, 33.875, 33.875. Each prints as 33.9.
+- Re-read: make.out, app.out, words.out, and variants.out at every cited range (165-183, 184-193, 194-203, 204-221,
+  222-239, 240-249, 250-271, 272-281, 282-328) with each table row's FAILED lines; sim/summary.json and step-0/7/8/9/
+  10/11.txt against every @checks and @seen note. All true; step-10 shows "FileNotFound: apps/lesson97/lighting.frag"
+  and "Building the lighting pass failed".
+- The spec sources (1.3.275): renderpass.adoc, VkAttachmentLoadOp: "the contents within the render area will be
+  cleared"; queries.adoc line 1678, "Various device architectures will count these values differently." VUIDs
+  vkCmdBeginQuery-None-00807, VkQueryPoolCreateInfo-queryType-00791, vkQueueSubmit2-commandBuffer-03878: as the page
+  says. Lesson 21 Step 19 (SetDepthTest, SetDepthWrite, SetDepthFormat), Lesson 81 Steps 3, 8 and 10, Lesson 95 Steps
+  1, 7 and 8: true. Image.hpp: AddUsage ORs (line 174), and SetFormat sets a depth format's view aspect (lines 164-175).
+- Lesson 105: lesson.md (not yet converted) Step 7 keeps "the instance, the device ..., the allocator, the pool and
+  the mesh reading ...; take out the rest", and uses Lesson 45's resolving attachment with its own black clear.
+  Its answer/layers.vert differs from 97's only in vec4(inPos, 1.0) for vec4(inPos.xy, inPos.z, 1.0).
+
+Findings
+
+1. [G] Rule T: neither deferral is checked, and the page does not say so. Where: Step 5's last paragraph, the README's
+   "What the checks cannot see", D_NOTES ("The visibility buffer's own technique is checked (stage 3's texelFetch; the
+   right half's colours)").
+   Measured: the G-buffer drawn into both halves, with vis.frag and shader.frag left in the folder and never used,
+   passes 10 of 10. Stage 3 reads shader.frag's code only. The right half's colours are the same from either pipeline:
+   they differ by one level at most, inside the tolerance of 3. So the D_NOTES claim is not true. The page is silent,
+   where Lesson 95 says it plainly.
+   Fix: say it in Step 5 and the README: "measured: the G-buffer drawn into both halves, the resolve's files unused,
+   passed all ten; the picture cannot tell which pipeline drew a half". A check that only the visibility buffer
+   passes needs something only the ids know. Lesson 95's finding 1 (a mark where a neighbour's id differs, measured
+   there) would work here too, for example along each rectangle's diagonal. That is the maintainer's decision, and it
+   is not measured for this lesson.
+
+2. [G] A rule is missing: the depth image's barriers go through the depth aspect. Where: Step 8, "One frame: the first
+   passes", which says only "the depth image to DEPTH_ATTACHMENT_OPTIMAL" and, later, "the depth image from
+   DEPTH_ATTACHMENT_OPTIMAL to itself".
+   Measured: the colour aspect there stops stage 4. The layer's message is UNASSIGNED-CoreValidation-DrawState-
+   InvalidImageAspect, and RunApps' summary lists only VUID names, so the learner sees "Your app ran with validation
+   errors:" with nothing under it. That is hard to trace without the rule. Lesson 26, Step 5 ("The whole image,
+   through the right aspect") taught it; item C makes it a rule.
+   Fix: "the depth image's two barriers through VK_IMAGE_ASPECT_DEPTH_BIT | a depth-only format has no colour aspect:
+   measured, the colour aspect stops stage 4 on UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect, which
+   RunApps does not list by name (see run.log)". Add it to the hint and to the README's failure table too.
+
+3. [E] Step 8, the rule "a barrier on the frame ...; then the resolve in the right half, the frame loaded with LOAD":
+   its reason says "LOAD keeps what the left half holds; a CLEAR would too, since a load operation acts on "the
+   contents within the render area" only". The resolve's render area is x 128 to 255. LOAD does nothing to the left
+   half, and neither does CLEAR: the left half survives only because it is outside the render area. LOAD keeps the
+   right half's old contents, which are undefined (the frame came from UNDEFINED) and which the resolve then
+   overwrites. "LOAD says what is meant" therefore rests on a wrong picture of LOAD.
+   Fix: "the left half is outside this rendering's render area, and a load operation acts only within it, so no load
+   operation can lose it: measured, CLEAR passed all ten (lines 240 to 249). The resolve writes its whole half, so
+   what is loaded there does not matter". If LOAD stays, give a true reason. DONT_CARE would also be legal here; I did
+   not measure it.
+
+4. [E] Two term links in the wrong sense (term_links.py):
+     step-9  layers  [layer]   "...The rules layers.vert ; the file , beside ..."  The group label "== layers.vert" is
+             plain text, so "layers" links to the validation layer.
+     step-9  surface [surface] "...writes what the surface is: its 's albedo and its normal..."  This links to the
+             window surface. Step 1 and the outcome wrap it as [[surface]]; Step 9's job does not.
+   Fix: "== `layers.vert`" (or [[layers]].vert) and [[surface]].
+
+5. [S] "pipelines" meaning the two techniques links to the term for one VkPipeline object, at its first mention in
+   Steps 1 ("Both pipelines draw the scene twice"), 2, 3, 5, 7 ("everything both pipelines need"), 8 and 12 ("Which
+   deferred pipeline"). In this lesson each technique is two VkPipelines, so the link teaches the wrong thing.
+   Step 6's "the four pipelines" is the right sense. Fix: [[pipelines]] where the technique is meant.
+
+6. [S] expected.spec hints (item S), unchanged by D but now out of step with the page:
+   - (10, 10) and (50, 30): "Store the normal as n * 0.5 + 0.5 in an 8-bit target and undo it on reading" and "The
+     same encoding: remap before storing, undo after reading". This contradicts Step 7's rule (RGBA16F: the 12 bytes
+     the lesson counts) and Step 11's test (a remapped cleared normal reads as length 1.7, not short, so nothing-drawn
+     is lost). Keep only the second half: "a signed or floating-point format, as the rules say: RGBA16F".
+   - (138, 10): "its object is the id minus one, halved, mapped through the draw order". The answer has no mapping;
+     the identity Layer() went with the given gbuffer.frag. "the layer is the id less 1, halved: what does the first
+     pass add?" says what to think about.
+   - Step 5's row and Step 10's rule "the [[id]] mapped through the other draw order" (variants.py: Shade(3 - layer)).
+     Say what it is: "the layers counted from the front, 3 less the layer, as f2b.bin draws them".
+
+7. [S] The white clear itself is not checked. A correct app that clears the albedo to 0 passes (variants.out 194-203),
+   and then its lighting test goes unchecked (184-193). The page implies this (Step 5's two rows) but nowhere says it
+   in so many words. Add one line to the README's "What the checks cannot see": "the albedo's white clear: cleared to
+   0, the app passes, but the check at (2, 2) then cannot see the lighting test". Also, "Until 11 November ..." (Step 5)
+   and "as this app was before 11 November" (Step 8) are maintainer history on a learner's page. The learner never
+   had the old app. Keep the date in Run it's Windows sentence only, and say the reason without the history.
+
+8. [S] For the maintainer, Lesson 105 (another writer is converting it now: apps/lesson105 lost layers.vert at 18:17,
+   and reference_apps/lesson105 holds it). The white clear does not reach 105, which drops everything of 97's frame.
+   The learner now writes layers.vert in Lesson 97, though, and 105's is the same shader (vec4(inPos, 1.0) against
+   vec4(inPos.xy, inPos.z, 1.0)). 105's page can say "your Lesson 97 layers.vert" instead of writing or giving it again.
+   Tell 105's writer.
+
+9. [S] Step 8's rule on the triangles a block says "1.4 for the rectangles, 33.9 for the grid, on the course's GPU and
+   any other, since they are the scene's". For the grid that is true as recounted (What I ran: 33.9 under 1/16 and
+   1/256 px snapping); it was not measured on another GPU. The phrase "and any other" could be "and, recounted with
+   other sub-pixel precisions, the same". It is optional.
+
+Checked and true (no finding): the move (point 6 of the brief); every rule of Steps 7, 9, 10 and 11 against the answer
+(targets, formats, the one sampler, the 2 sets of 2, the four pipelines, the queries); every expected colour and pixel
+of both halves; the RGBA8-normal measurement and its 69 23 15; the 4294967295 wrap, named as undefined past the
+tables; the stage-3 pick of gbuffer.frag at Step 9 and the FileNotFound stop at Step 10; the counts' formulas
+(337728 = 12 x 28144, 196608 = 12 x 16384). The no-barrier passes are honest that the halves do not overlap, and the
+page keeps the barriers. The Windows sentence says that run predates the white clear and the move. Kept: every old
+@write item and @why reason is in a rule or the pseudocode, and the one false old reason ("clearing it again would
+lose it") was corrected (finding 3 is about the new wording).

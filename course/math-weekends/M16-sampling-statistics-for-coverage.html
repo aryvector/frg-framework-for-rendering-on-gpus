@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M16. Sampling statistics for coverage — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · Coverage is an estimate</a>
+<a href="#sec1">Part two · Random samples: the square-root law</a>
+<a href="#sec2">Part three · Fixed patterns, and why Vulkan&#x27;s is tilted</a>
+<a href="#sec3">Part four · Where the same statistics run</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M16 · Part 4 · Chapter 4 · Maths day</span></div>
+<div class="eyebrow">Part 4 · Chapter 4 · Maths day</div>
+<h1><span class="emoji">&#127922;</span>Sampling statistics for coverage</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts: coverage as an estimate, how its error shrinks with random
+samples, why fixed patterns do better and what Vulkan's rotated pattern is really
+for, and where the same statistics run through the rest of the course. The last
+maths day of Part 4. Every error below was measured on 3,000 random edges against
+the exact coverage.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>A pollster asks a thousand people and reports that 52 per cent will vote one
+way, give or take three. Nobody asked everyone; the answer is an estimate, and
+the "give or take" is the part that tells you whether to believe it.</p>
+<p>Multisampling is a poll of four people. How much of a pixel does a triangle
+cover? Ask four points and count. Lesson 105 used the answer; this day asks how
+wrong it is, how that changes with more samples and with where they are placed,
+and why the pattern Vulkan chose for four samples is tilted.</p></div>
+
+<h2 id="sec0">Part one · Coverage is an estimate</h2>
+<p>An edge crossing a pixel covers some fraction of it — the true coverage, a
+number between 0 and 1. Multisampling does not compute it. It tests a few points
+and reports the fraction that are inside: with four samples, one of five answers,
+0, 1/4, 1/2, 3/4 or 1. The difference between that answer and the true fraction is
+the coverage error, and it is what anti-aliased edges are made of: too large, and
+edges look stepped or crawl as they move.</p>
+<p>With a single sample at the centre, the answer is 0 or 1 and the error can be
+as large as a half — the worst case of an unaliased edge. Measured over random
+edges, its average error, taken as the root mean square, is 0.27.</p>
+
+<h2 id="sec1">Part two · Random samples: the square-root law</h2>
+<p>Place n samples at random in the pixel, and each is a coin toss that lands
+inside with probability equal to the true coverage p. The count inside follows the
+binomial distribution, and the estimate's standard deviation is √(p(1 − p)/n). At its
+worst, p = 1/2, that is 0.25 for 4 samples, 0.125 for 16, 0.0625 for 64: the error
+halves only when the samples quadruple. That square-root law is the pollster's
+"give or take", and M3's Monte Carlo error.</p>
+<p>Measured, averaged over edges covering every fraction: random 4 samples, 0.199;
+random 16, 0.098. Quadrupling the samples halved the error, exactly as the law
+says.</p>
+
+<h2 id="sec2">Part three · Fixed patterns, and why Vulkan's is tilted</h2>
+<p>Random samples can cluster, leaving parts of the pixel unasked. A fixed pattern
+spreads them out, and does far better:</p>
+<table>
+<tr><th>Pattern</th><th>RMS coverage error</th><th>worst</th></tr>
+<tr><td>1 sample, the centre</td><td>0.268</td><td>0.50</td></tr>
+<tr><td>4, regular 2 x 2 grid</td><td>0.096</td><td>0.25</td></tr>
+<tr><td>4, Vulkan standard (rotated)</td><td>0.099</td><td>0.30</td></tr>
+<tr><td>4, random each pixel</td><td>0.199</td><td>0.75</td></tr>
+<tr><td>16, regular 4 x 4 grid</td><td>0.032</td><td>0.12</td></tr>
+<tr><td>16, random each pixel</td><td>0.098</td><td>0.38</td></tr>
+<tr><td>16, jittered (one random per cell)</td><td>0.049</td><td>0.17</td></tr>
+</table>
+
+<p>Four samples on a regular grid: 0.096, half the random error. Sixteen on a
+grid: 0.032, a third of the four-sample grid's — better than the square-root law's
+half, because an edge is a structured thing and an evenly spread pattern measures it
+more like a ruler than like a poll. Jittering — one random sample in each of sixteen
+cells — sits between, at 0.049, and trades a little accuracy for noise instead of
+patterns.</p>
+<svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="16" font-size="12" fill="#4A5568">one pixel, four sampling patterns, and a nearly vertical edge sweeping across</text>
+  <rect x="30" y="36" width="96" height="96" fill="#F7FAFC" stroke="#A0AEC0"/>
+  <line x1="82.80000000000001" y1="36" x2="75.12" y2="132" stroke="#C53030" stroke-width="2"/>
+  <circle cx="78.0" cy="84.0" r="4" fill="#2B6CB0"/>
+  <text x="30" y="150" font-size="12" fill="#2D3748">centre</text>
+  <rect x="180" y="36" width="96" height="96" fill="#F7FAFC" stroke="#A0AEC0"/>
+  <line x1="232.8" y1="36" x2="225.12" y2="132" stroke="#C53030" stroke-width="2"/>
+  <circle cx="204.0" cy="60.0" r="4" fill="#2B6CB0"/>
+  <circle cx="252.0" cy="60.0" r="4" fill="#2B6CB0"/>
+  <circle cx="204.0" cy="108.0" r="4" fill="#2B6CB0"/>
+  <circle cx="252.0" cy="108.0" r="4" fill="#2B6CB0"/>
+  <text x="180" y="150" font-size="12" fill="#2D3748">2 x 2 grid</text>
+  <rect x="330" y="36" width="96" height="96" fill="#F7FAFC" stroke="#A0AEC0"/>
+  <line x1="382.8" y1="36" x2="375.12" y2="132" stroke="#C53030" stroke-width="2"/>
+  <circle cx="366.0" cy="48.0" r="4" fill="#2B6CB0"/>
+  <circle cx="414.0" cy="72.0" r="4" fill="#2B6CB0"/>
+  <circle cx="342.0" cy="96.0" r="4" fill="#2B6CB0"/>
+  <circle cx="390.0" cy="120.0" r="4" fill="#2B6CB0"/>
+  <text x="330" y="150" font-size="12" fill="#2D3748">Vulkan, 4 samples</text>
+  <rect x="480" y="36" width="96" height="96" fill="#F7FAFC" stroke="#A0AEC0"/>
+  <line x1="532.8" y1="36" x2="525.12" y2="132" stroke="#C53030" stroke-width="2"/>
+  <circle cx="501.4" cy="86.2" r="4" fill="#2B6CB0"/>
+  <circle cx="532.9" cy="40.4" r="4" fill="#2B6CB0"/>
+  <circle cx="514.6" cy="57.4" r="4" fill="#2B6CB0"/>
+  <circle cx="546.1" cy="51.7" r="4" fill="#2B6CB0"/>
+  <text x="480" y="150" font-size="12" fill="#2D3748">random 4</text>
+  <text x="18" y="178" font-size="12" fill="#2D3748">A nearly vertical edge sweeping across flips the 2 x 2 grid's samples in pairs, two columns:</text>
+  <text x="18" y="194" font-size="12" fill="#2D3748">coverage jumps 0, 1/2, 1 — three levels. Vulkan's rotated pattern has four columns:</text>
+  <text x="18" y="210" font-size="12" fill="#2D3748">0, 1/4, 1/2, 3/4, 1 — five. Random samples: twice the average error of either.</text>
+  <text x="18" y="232" font-size="11" fill="#718096">Positions for 4 samples: the Vulkan specification's table of standard locations.</text>
+</svg>
+
+<p>Vulkan's standard four positions — (0.375, 0.125), (0.875, 0.375), (0.125, 0.625)
+and (0.625, 0.875), from the specification's table — are a grid rotated a little.
+Measured over random edges it is <em>not</em> more accurate than the plain grid: 0.099
+against 0.096. What it buys is shown above. Seen along x, the plain grid's samples
+sit in two columns, so a nearly vertical edge sweeping across flips them in pairs:
+three coverage levels. The rotated pattern has four distinct columns and four
+distinct rows: five levels, for exactly the edges — nearly vertical or horizontal —
+where stepping is most visible. It optimises the error people notice, not the
+average.</p>
+
+<h2 id="sec3">Part four · Where the same statistics run</h2>
+<ul>
+<li><strong>Lesson 105</strong> — the five levels of four-sample coverage, and alpha to coverage choosing how many to keep.</li>
+<li><strong>Lesson 102</strong> — coarse shading as sampling the shading more sparsely, with an error budget in the same spirit.</li>
+<li><strong>M3</strong> — Monte Carlo integration, where the square-root law was first met.</li>
+<li><strong>Part 5 and Part 6</strong> — every ray-traced pixel is an estimate, and path tracing is this day's statistics at scale: stratified and low-discrepancy patterns instead of random ones, for the same reason as here.</li>
+</ul>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Work these</span><div class="practice-q">P1. How many coverage levels can four samples report, and what are they?</div><details><summary>Show answer</summary><p>Five: 0, 1/4, 1/2, 3/4 and 1 — the number of samples inside, over four.</p></details><div class="practice-q">P2. What is the standard deviation of a random 4-sample estimate when the true coverage is one half?</div><details><summary>Show answer</summary><p>√(p(1 − p)/n) = √(0.25/4) = 0.25.</p></details><div class="practice-q">P3. How many random samples halve that error?</div><details><summary>Show answer</summary><p>Sixteen: the error goes as 1 over √n, so halving it takes four times the samples. Measured: 0.199 to 0.098.</p></details><div class="practice-q">P4. Why does a regular grid beat random samples of the same number?</div><details><summary>Show answer</summary><p>It cannot cluster: it asks every part of the pixel. Measured with four samples: 0.096 against 0.199.</p></details><div class="practice-q">P5. Is Vulkan's rotated four-sample pattern more accurate on average than a 2 x 2 grid?</div><details><summary>Show answer</summary><p>No — 0.099 against 0.096 over random edges. It gives five coverage levels instead of three for nearly vertical and horizontal edges, where stepping shows most.</p></details><div class="practice-q">P6. Why did sixteen grid samples do better than the square-root law predicts?</div><details><summary>Show answer</summary><p>The law describes random samples. An edge is structured, and an evenly spread pattern measures it more like a ruler: 0.032, a third of the four-sample grid's error, not half.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. Show that the variance of a random n-sample coverage estimate is p(1 − p)/n.</div><details><summary>Show answer</summary><p>Each sample is inside with probability p: a Bernoulli variable of variance p(1 − p). The estimate is the mean of n independent ones, and the variance of a mean of n independent variables is the variance of one over n.</p></details><div class="practice-q">H2. Why might a renderer prefer jittered samples to a regular grid, though the grid's error is lower?</div><details><summary>Show answer</summary><p>A regular grid's errors repeat in patterns across the screen — moiré on fine detail — which the eye finds; jitter turns the same error into noise, which it forgives more easily and which averages away over frames. It is choosing the kind of error, not only its size.</p></details><div class="practice-q">H3. An edge at exactly 45 degrees: which pattern gives it more levels, the grid or the rotated one?</div><details><summary>Show answer</summary><p>Project the samples onto the edge's normal, (1, 1) over √2. The grid's four samples project to three distinct values, the two off-diagonal ones coinciding, so as the edge sweeps across they flip 1, then 2 together, then 1: four levels, 0, 1/4, 3/4 and 1, never 1/2. The rotated pattern's project to four distinct values: five levels. Checked by computing the projections: 0.25 + 0.75 = 0.75 + 0.25 is exactly the grid's coincidence.</p></details><div class="practice-q">H4. Is four-sample coverage enough?</div><details><summary>Show answer</summary><p>For triangle edges at normal screen density, with a good pattern, usually: the average error is about a tenth of a pixel. For thin geometry — wires, hair, distant fences — a four-sample pattern can miss the whole thing, and no pattern of four fixes that; it needs more samples, conservative approaches (Lesson 103) or temporal accumulation across frames.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> coverage as an estimate, the binomial distribution and the square-root law, fixed against random patterns, stratification and jitter, Vulkan's rotated standard pattern and the edges it serves, measuring error over many edges, the error people notice against the average.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-4-4.html"><span class="arrow">←</span> Part 4 · Chapter 4 review</a>
+<a href="../lessons/107-debugging-work-the-cpu-never-issued.html" class="next">107. Debugging work the CPU never issued <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

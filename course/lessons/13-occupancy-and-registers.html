@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>13. Occupancy and registers — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 13: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 13 · Occupancy and registers</p>
+<p class="rail-sub">Part 1 · Chapter 3 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Where a value lives</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Waiting for memory, and hiding it</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Occupancy: a division</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Steps, not a slope, and not a score</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the course's GPU shows</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The ring of lights, whole</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Your shader</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 13 · Part 1 · Chapter 3 · Session 3</span></div>
+<div class="eyebrow">Part 1 · Chapter 3 · Shader</div>
+<h1><span class="emoji">📊</span>Shader: Occupancy and registers</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 11, about fifteen minutes. It is a colleague's sub-allocator: before you open a hint, work out on
+paper what its free list holds after three neighbouring ranges are given back.</p>
+<div id="fixit-11a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 11a: Fine for two hours, then a 4 MiB texture does not fit</strong><span class="fixit-who">a colleague's code</span></div>
+<p><code>TextureHeap.hpp</code> is a colleague's sub-allocator from an old texture streamer, 41 lines. <code>main.cpp</code> plays a long
+session, compressed: 20,000 tiles of 256 KiB to 1 MiB stream into a 64 MiB heap, the oldest is evicted whenever one
+does not fit, the level ends and every tile is freed, and then the next level asks for one 4 MiB texture. It does not
+fit, though the whole heap is free. Find out why, and fix <code>TextureHeap.hpp</code>.</p><pre><code>Fixit 11a - Fine for two hours, then a 4 MiB texture does not fit
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+level over: TotalFree 64 MiB, LargestFree 1024 KiB, 103 free ranges
+next level, Allocate(4 MiB): no range fits
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 11a</code>. The code is in <code>fixit/11a-texture-heap</code>.</p><details><summary>Hint 1: where to look</summary><p>All 64 MiB is free, in 103 pieces. Look at what <code>Free</code> does with a range that touches the one before it or the one
+after it. Lesson 11, Step 4 is about exactly this.</p></details><details><summary>Hint 2: what it means</summary><p><code>TotalFree</code> counts bytes; <code>LargestFree</code> is what one allocation can actually use. The heap is fragmented, and it did
+that to itself: every range given back stays a range of its own, even when it ends exactly where the next free range
+begins. Nothing in <code>Free</code> ever joins two ranges.</p></details><details><summary>Answer</summary><p>Merge the range with its neighbours as it goes back in, as <code>FreeList::Give</code> does (Lesson 11, Step 11): the one after
+first, then the one before.</p>
+<pre><code>void Free(uint64_t offset, uint64_t size)
+{
+    size_t i = 0;
+    while (i &lt; free_.size() &amp;&amp; free_[i].offset &lt; offset) ++i;
+    free_.insert(free_.begin() + i, Range{offset, size});
+    if (i + 1 &lt; free_.size() &amp;&amp; free_[i].offset + free_[i].size == free_[i + 1].offset) {     // touches the next: merge
+        free_[i].size += free_[i + 1].size;
+        free_.erase(free_.begin() + i + 1);
+    }
+    if (i &gt; 0 &amp;&amp; free_[i - 1].offset + free_[i - 1].size == free_[i].offset) {                 // touches the previous: merge
+        free_[i - 1].size += free_[i].size;
+        free_.erase(free_.begin() + i);
+    }
+}
+</code></pre>
+<p>Fixed, the same session ends with <code>TotalFree 64 MiB, LargestFree 65536 KiB, 1 free ranges</code>, the 4 MiB texture fits,
+and it prints PASS. Merging with one neighbour only is not enough, measured on this same session: with the range after
+only, 77 free ranges are left and the texture still does not fit; with the range before only, 3 are left, and the
+check, one range when everything is free, still fails.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/13-step-9.png" width="200" height="200" alt="The finished picture"></figure><pre><code>Lesson 13 · Occupancy and registers
+<span class="ok">  ok       The first light, at angle 0, is at full brightness</span>
+<span class="ok">  ok       The second light, 45 degrees round, is there too</span>
+<span class="ok">  ok       The light opposite the first is there</span>
+<span class="ok">  ok       The last light, 315 degrees round, is there</span>
+<span class="ok">  ok       Between two lights, both add</span>
+<span class="ok">  ok       The middle, far from every light, is dark</span>
+<span class="ok">  ok       The falloff uses exp</span>
+<span class="ok">  ok       No array of terms waits to be added</span>
+  8 of 8 passing.</code></pre></div>
+<p>Where a shader's values live while it runs, why the number of them alive at once decides how many groups of pixels a
+GPU can keep ready, and how a GPU uses those groups to hide the time it waits for memory. Then a shader that adds eight
+lights as it goes, holding one running sum instead of eight terms, worked out with numbers first and then written with
+no lines given. The eight checks in <code>shader-specs/lesson13.spec</code>
+passing.</p>
+<p><strong>Time:</strong> about an hour and a half: fifteen minutes of warm-up, forty-five of reading with measurements, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l13-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l13-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="190" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="105.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="105.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">registers, waves, waiting</text>
+  <line x1="201" y1="47" x2="217" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l13-route)"/>
+  <rect x="218" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="293.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Step 6</text>
+  <text x="293.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the task</text>
+  <line x1="369" y1="47" x2="385" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l13-route)"/>
+  <rect x="386" y="22" width="190" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="481.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 7 to 9</text>
+  <text x="481.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="577" y1="47" x2="593" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l13-route)"/>
+  <rect x="594" y="22" width="156" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="672.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="672.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">8 of 8 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Where a value lives">
+<h3><span class="num">Step 1</span>Where a value lives</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 12, Step 1 gave the shape. A GPU decodes each instruction once and runs it on a row of lanes at the same time,
+each lane working on its own pixel. The lanes that share one instruction form a subgroup: AMD calls it a wavefront, or
+wave, and this lesson uses AMD's word. Each lane has registers of its own, the small
+storage slots that hold the values it is working on: the fastest storage there is, right beside the arithmetic.</p>
+<p>A value the shader has computed and will still use is a
+<dfn id="term-live-value" data-forms="live value|live values" data-def="A value a shader has computed and will still use; until its last use it must be held, in a register or, failing that, in memory.">live value</dfn>.
+In <code>float t = a * b; s += t;</code>, <code>t</code> is live from the statement that makes it to the add, and dead after it: nothing reads it
+again. A live value needs a register, in every lane of the wave, until its last use.</p>
+<p>What counts is how many values are live at the same moment, not how many variables the source declares. Two ways of
+adding eight lights:</p>
+<div class="fig"><!-- diagram:l13-live -->
+<svg viewBox="0 0 760 236" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l13-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">values live at each point of the loop, for the eight lights</text>
+  <text x="20" y="46" text-anchor="start" font-size="12" font-weight="600" fill="#742A2A">kept in an array, added at the end</text>
+  <rect x="20.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="64.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="108.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="152.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="196.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="240.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="56.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="64.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="108.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="152.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="196.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="240.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="65.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="108.0" y="74.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="152.0" y="74.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="196.0" y="74.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="240.0" y="74.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="74.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="74.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="152.0" y="83.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="196.0" y="83.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="240.0" y="83.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="83.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="83.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="196.0" y="92.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="240.0" y="92.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="92.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="92.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="240.0" y="101.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="101.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="101.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="284.0" y="110.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="110.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="328.0" y="119.0" width="40.0" height="7.0" rx="1" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="40" y="140" text-anchor="middle" font-size="11" fill="#2D3748">1</text>
+  <text x="84" y="140" text-anchor="middle" font-size="11" fill="#2D3748">2</text>
+  <text x="128" y="140" text-anchor="middle" font-size="11" fill="#2D3748">3</text>
+  <text x="172" y="140" text-anchor="middle" font-size="11" fill="#2D3748">4</text>
+  <text x="216" y="140" text-anchor="middle" font-size="11" fill="#2D3748">5</text>
+  <text x="260" y="140" text-anchor="middle" font-size="11" fill="#2D3748">6</text>
+  <text x="304" y="140" text-anchor="middle" font-size="11" fill="#2D3748">7</text>
+  <text x="348" y="140" text-anchor="middle" font-size="11" fill="#2D3748">8</text>
+  <text x="380" y="92" text-anchor="start" font-size="12" fill="#742A2A">after the eighth light: eight values live at once</text>
+  <text x="20" y="168" text-anchor="start" font-size="12" font-weight="600" fill="#1C4532">added as they are made</text>
+  <rect x="20.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="20.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="64.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="64.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="108.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="108.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="152.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="152.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="196.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="196.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="240.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="240.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="284.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="284.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="328.0" y="178.0" width="40.0" height="7.0" rx="1" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="328.0" y="187.0" width="18.0" height="7.0" rx="1" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380" y="190" text-anchor="start" font-size="12" fill="#1C4532">the sum (green), and one term while it is made</text>
+  <text x="20" y="222" text-anchor="start" font-size="12" fill="#4A5568">Each bar is one value held in a register; the columns are the loop&#x27;s eight passes.</text>
+</svg></div>
+<p>Both compute the same eight terms and the same sum; only how many values are live at once differs.</p>
+<p>The registers come from a fixed pool. On AMD's GPUs a wave runs on a <em>SIMD</em> (single instruction, multiple data), one
+of the units on the chip that run waves, and several waves can be on one SIMD at once. Each SIMD has its own pool of
+registers, its
+<dfn id="term-register-file" data-forms="register file|register files" data-def="The fixed pool of registers one SIMD of the GPU has; every wave resident on it takes its share.">register file</dfn>,
+and every wave on it takes its share. AMD, for its MI355X: each SIMD has a "512-entry-per-lane vector register file,
+private to the SIMD", and holds at most 8 waves of 64 lanes (AMD's ROCm blog, in Sources below). AMD calls these
+vector general-purpose registers VGPRs; Step 3 divides the 512 up.</p>
+<p>The MI355X is one of AMD's CDNA accelerators, built for compute programs. AMD's 2020 white paper on the first CDNA
+GPU, the MI100, "Introducing AMD CDNA Architecture", says "the AMD CDNA <span class="no-term">family</span> removes all of the fixed-function
+hardware that is designed to accelerate graphics tasks"; AMD's white papers on CDNA 3 and CDNA 4 say nothing about
+graphics hardware. Its numbers are used here because AMD published them whole; AMD's graphics GPUs have numbers of
+their own, not given here.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Waiting for memory, and hiding it</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Waiting for memory, and hiding it">
+<h3><span class="num">Step 2</span>Waiting for memory, and hiding it</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A shader that reads a buffer or an image (Lesson 11, Step 1: Vulkan objects whose bytes are the GPU's memory) asks
+memory for the value, and must wait for it before it can use it. A GPU does not make that wait shorter; it fills it.
+The SIMD keeps several waves <em>resident</em>: each has its registers already in the register file, ready to run. When the
+one it is running has to wait, it runs another that is ready:</p>
+<div class="fig"><!-- diagram:l13-waiting -->
+<svg viewBox="0 0 760 214" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l13-waiting" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one SIMD, four resident waves; blue: the SIMD runs this wave; grey dashes: it waits for memory</text>
+  <text x="20" y="54" text-anchor="start" font-size="12" fill="#2D3748">wave 0</text>
+  <rect x="110.0" y="40.0" width="90.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="200.0" y="44.0" width="270.0" height="14.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="470.0" y="40.0" width="90.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="20" y="88" text-anchor="start" font-size="12" fill="#2D3748">wave 1</text>
+  <rect x="200.0" y="74.0" width="90.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="290.0" y="78.0" width="270.0" height="14.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="560.0" y="74.0" width="90.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="20" y="122" text-anchor="start" font-size="12" fill="#2D3748">wave 2</text>
+  <rect x="290.0" y="108.0" width="90.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="380.0" y="112.0" width="270.0" height="14.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <rect x="650.0" y="108.0" width="60.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="20" y="156" text-anchor="start" font-size="12" fill="#2D3748">wave 3</text>
+  <rect x="380.0" y="142.0" width="90.0" height="22.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="470.0" y="146.0" width="240.0" height="14.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="20" y="192" text-anchor="start" font-size="12" fill="#2D3748">With one wave, the SIMD would sit idle through every grey stretch; with four, one is nearly always ready.</text>
+  <text x="20" y="210" text-anchor="start" font-size="12" fill="#4A5568">A picture of the idea, not a measurement: how long a wait lasts, and which wave runs next, are the GPU&#x27;s own.</text>
+</svg></div>
+<p>That only works if the other waves are there. AMD puts it plainly: "More resident waves means more stalls you can
+paper over" (the ROCm blog; a stall is a wave waiting, a grey stretch in the figure).</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Occupancy: a division</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Occupancy: a division">
+<h3><span class="num">Step 3</span>Occupancy: a division</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><dfn id="term-occupancy" data-forms="occupancy" data-def="The waves resident on one SIMD divided by the most it can hold; set by whichever resource, registers above all, runs out first.">Occupancy</dfn>,
+in AMD's words for the MI355X, is "the number of wavefronts resident on a SIMD divided by the maximum that SIMD can
+hold (8)". Four waves resident is 4 of 8, an occupancy of 50%.</p>
+<p>More is wanted for Step 2's reason. AMD's GDC 2017 talk on its earlier graphics GPUs, GCN, makes a related point: in
+one clock the hardware can issue instructions to several units at once, but only from different waves on the same
+SIMD, so "prefer high enough wave occupancy as this can increase IPC (instructions per clock)".</p>
+<p>The registers decide it, and the arithmetic is exact. Each wave needs its registers for every one of its lanes, and
+they are handed out in groups of 8 ("VGPRs round up to groups of 8"), so:</p>
+<pre><code>registers      = the VGPRs a lane uses, rounded up to a multiple of 8
+waves per SIMD = min(8, floor(512 / registers))
+</code></pre>
+<p>The register counts in AMD's examples, from the same blog, with the rounding done (the blog divides 512 by 498 without
+rounding; the answer is the same):</p>
+<table>
+<thead>
+<tr>
+<th>Registers a lane uses</th>
+<th>Rounded up to</th>
+<th>Waves per SIMD</th>
+<th>Occupancy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>96</td>
+<td>96</td>
+<td>floor(512 / 96) = 5</td>
+<td>5 of 8, 62.5%</td>
+</tr>
+<tr>
+<td>100</td>
+<td>104</td>
+<td>floor(512 / 104) = 4</td>
+<td>4 of 8, 50%</td>
+</tr>
+<tr>
+<td>128</td>
+<td>128</td>
+<td>floor(512 / 128) = 4</td>
+<td>4 of 8, 50%</td>
+</tr>
+<tr>
+<td>498</td>
+<td>504</td>
+<td>floor(512 / 504) = 1</td>
+<td>1 of 8, 12.5%</td>
+</tr>
+</tbody>
+</table>
+<p>The whole curve, from that formula:</p>
+<div class="fig"><!-- diagram:l13-occupancy -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l13-occupancy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">MI355X (CDNA4), from AMD: 512 VGPRs per lane per SIMD, at most 8 waves, VGPRs allocated in groups of 8</text>
+  <rect x="60.0" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="70.6" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="81.2" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="91.9" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="102.5" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="113.1" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="123.8" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="134.4" y="50.0" width="9.6" height="150.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="145.0" y="68.8" width="9.6" height="131.2" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="155.6" y="87.5" width="9.6" height="112.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="166.2" y="106.2" width="9.6" height="93.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="176.9" y="106.2" width="9.6" height="93.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="187.5" y="125.0" width="9.6" height="75.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="198.1" y="125.0" width="9.6" height="75.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="208.8" y="125.0" width="9.6" height="75.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="219.4" y="125.0" width="9.6" height="75.0" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="230.0" y="143.8" width="9.6" height="56.2" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="240.6" y="143.8" width="9.6" height="56.2" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="251.2" y="143.8" width="9.6" height="56.2" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="261.9" y="143.8" width="9.6" height="56.2" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="272.5" y="143.8" width="9.6" height="56.2" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="283.1" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="293.8" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="304.4" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="315.0" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="325.6" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="336.2" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="346.9" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="357.5" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="368.1" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="378.8" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="389.4" y="162.5" width="9.6" height="37.5" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="400.0" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="410.6" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="421.2" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="431.9" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="442.5" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="453.1" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="463.8" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="474.4" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="485.0" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="495.6" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="506.2" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="516.9" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="527.5" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="538.1" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="548.8" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="559.4" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="570.0" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="580.6" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="591.2" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="601.9" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="612.5" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="623.1" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="633.8" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="644.4" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="655.0" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="665.6" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="676.2" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="686.9" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="697.5" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="708.1" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="718.8" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="729.4" y="181.2" width="9.6" height="18.8" rx="0" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="52" y="204.0" text-anchor="end" font-size="11" fill="#2D3748">0</text>
+  <text x="52" y="166.5" text-anchor="end" font-size="11" fill="#2D3748">2</text>
+  <text x="52" y="129.0" text-anchor="end" font-size="11" fill="#2D3748">4</text>
+  <text x="52" y="91.5" text-anchor="end" font-size="11" fill="#2D3748">6</text>
+  <text x="52" y="54.0" text-anchor="end" font-size="11" fill="#2D3748">8</text>
+  <text x="139.6875" y="216" text-anchor="middle" font-size="11" fill="#2D3748">64</text>
+  <text x="224.6875" y="216" text-anchor="middle" font-size="11" fill="#2D3748">128</text>
+  <text x="394.6875" y="216" text-anchor="middle" font-size="11" fill="#2D3748">256</text>
+  <text x="564.6875" y="216" text-anchor="middle" font-size="11" fill="#2D3748">384</text>
+  <text x="734.6875" y="216" text-anchor="middle" font-size="11" fill="#2D3748">512</text>
+  <text x="400" y="234" text-anchor="middle" font-size="12" fill="#2D3748">VGPRs a lane uses</text>
+  <text x="20" y="110" text-anchor="start" font-size="12" fill="#2D3748">waves</text>
+  <text x="300" y="70" text-anchor="start" font-size="12" fill="#1A365D">96 VGPRs: 5 waves; 100 round up to 104: 4 waves; 128: 4</text>
+</svg></div>
+<p>Registers are not the only limit (the box below says what else is). This course measured no hardware GPU.</p>
+<details><summary>Deeper: the other limits, and other GPUs</summary><p>The blog names three more limits: the shared memory a group of waves working together uses ("LDS (Local Data Share)
+— 160 KB, shared across all four SIMDs", the four of one compute unit), the scalar registers, and how many such groups
+a compute unit can hold at once. "Your occupancy is the minimum of the four, then clamped by the hardware caps (8
+waves/SIMD, 32 waves/CU)" (CU: compute unit). For AMD's older GCN GPUs the numbers differ: "Each SIMD
+has capacity for 10 waves (64 lanes/wave)" (GDC 2017).</p></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Steps, not a slope, and not a score</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Steps, not a slope, and not a score">
+<h3><span class="num">Step 4</span>Steps, not a slope, and not a score</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The curve in Step 3 is a staircase. A change that saves registers only helps if it crosses a step: from 100 registers
+to 96, the waves go from 4 to 5; from 100 to 98, nothing changes, because 98 still rounds up to 104. So a small
+saving often buys nothing, and occasionally a whole wave.</p>
+<p>But more waves is not always faster. If a shader rarely waits, it has nothing to hide, and the registers it uses to keep values close may be worth more. AMD again: "maximizing occupancy
+is usually the wrong goal", and for their compute programs that are mostly matrix arithmetic "the sweet spot is
+routinely 2–4 waves/SIMD, not 8". Occupancy is a budget for hiding waits. Whether a shader needs more of it is a
+measurement, not a rule: Lesson 14 is about making it.</p>
+<p>What is true without measuring: a term added as soon as it is made costs no register after that. This lesson's task
+practises that habit.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the course's GPU shows</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the course&#x27;s GPU shows">
+<h3><span class="num">Step 5</span>What the course's GPU shows</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>lavapipe, the course's software GPU, is a Vulkan driver that runs on the CPU (Lesson 12, Step 1): it compiles each
+shader into the CPU's own instructions, x86 machine code here, for 256-bit vector registers. There are no waves to
+switch between, so occupancy cannot be measured here. But it does show the other half: what happens when more values
+are live than there are registers, because lavapipe can print the machine code it made, with <code>GALLIVM_DEBUG=asm</code>
+(Going deeper says how). A
+shader that keeps four values live, so that the first is needed together with the last:</p>
+<pre><code>float Wave(vec2 p, float k) { return 0.5 + 0.5 * sin(p.x * (3.0 + k) + p.y * (5.0 - 0.25 * k) + k); }
+void main()
+{
+    vec2 p = gl_FragCoord.xy / pc.u_resolution * 6.2831853;
+    float v[4];
+    for (int i = 0; i &lt; 4; ++i) v[i] = Wave(p, float(i));   // all 4 live at once...
+    float s = 0.0;
+    for (int i = 0; i &lt; 4; ++i) s += v[i] * v[4 - 1 - i];  // ...because the first is needed with the last
+    out_color = vec4(vec3(s / float(4)), 1.0);
+}
+</code></pre>
+<p><code>live32.frag</code> is the same with 32 in place of 4. <code>ctl32.frag</code> does the same 32 sines but keeps only a running sum, so
+that the two differ in what is live, not in the work:</p>
+<pre><code>    for (int i = 0; i &lt; 32; ++i) { float w = Wave(p, float(i)); s += w * w; }   // 32 sines, one sum live
+</code></pre>
+<p>In the code lavapipe made for each, its own code wraps the shader's in a loop, one pass for each block of pixels.
+What is counted is the instructions inside that loop that store a vector register to the <em>stack</em>: memory, the part of
+the CPU's ordinary memory where a running function keeps values of its own. The register is wanted for something
+else while its value is still live, so the value goes to memory and is loaded back when it is needed. Stores before
+the loop are left out, because they happen once per call, not once for every block of pixels (the first box under
+Going deeper says what they hold). Measured on the course's machine (Windows 11; lavapipe from Mesa 25.2.8, built on
+LLVM 21.1.7: <a href="renders/13/make.out"><code>renders/make.out</code></a>), the same counts in both runs made. Mesa is the open-source collection of graphics
+drivers lavapipe belongs to; another Mesa or LLVM may allocate registers differently and print other counts:</p>
+<table>
+<thead>
+<tr>
+<th>Shader</th>
+<th>Values live at once, as written</th>
+<th>Stack stores inside the loop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>live4.frag</code></td>
+<td>4</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>ctl32.frag</code>, 32 sines added as they come</td>
+<td>2: the sum and one term</td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>live32.frag</code>, the same 32 sines kept</td>
+<td>32</td>
+<td>66</td>
+</tr>
+<tr>
+<td><code>array.frag</code>, this task's eight terms kept in an array</td>
+<td>8</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>accumulate.frag</code>, the same added as they are made</td>
+<td>2: the sum and one term</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>One of <code>live32.frag</code>'s stores, near the start of the loop, and the instruction that loads the value back, near its
+end. The number before each colon is where the instruction sits in the machine code lavapipe printed, counted in
+hexadecimal; the loop runs from 39e to 27fb. <code>vmovdqa</code> and <code>vmovaps</code> both copy a whole register:</p>
+<pre><code>460:    vmovdqa %ymm0, 2432(%rsp)
+26ec:   vmovaps 2432(%rsp), %ymm0
+</code></pre>
+<p><code>%ymm0</code> is one of the CPU's 256-bit vector registers, eight lanes of 32 bits (Lesson 12, Step 1). <code>%rsp</code> is the stack
+pointer, the register that holds where the stack is, and <code>2432(%rsp)</code> is the address 2432 bytes past it. Storing a
+live value to memory and loading it back later is a
+<dfn id="term-spill" data-forms="spill|spills|spilled|spilling" data-def="A live value the compiler stores to memory because it has run out of registers, and loads back when it is needed.">spill</dfn>.
+The table's 9 and 66 are such spills. A GPU's compiler does
+the same when a shader needs more registers than a lane may have, and AMD's tools count it (Going deeper says where).</p>
+<p>That <code>ctl32.frag</code> spills at all, with two values live as written, is the compiler's doing: the machine code it made
+holds more than the source does (the box below says what). A compiler's own rearranging can raise the number of live
+values, as there, or lower it, as in the next paragraph.</p>
+<details><summary>Deeper: why ctl32.frag spills</summary><p>lavapipe's compiler unrolls the loop: the machine code works out the 32 sines one after another, with no loop of its
+own (make.out counts 32 float-to-int conversions in it, one in each sine's range reduction). And the factor <code>5.0 - 0.25 * k</code> comes in pairs that differ only in sign, such as 2.0 at k = 12 and -2.0 at
+k = 28, eleven pairs in all, so <code>p.y</code> times one factor of a pair is minus <code>p.y</code> times the other. A compiler can use
+that: make the product once, at the first sine of a pair, and keep it until the second sine, which subtracts it.
+In the machine code, seven of the nine stores are first read back by a subtraction, <code>vsubps</code>, which is what keeping
+such a product for its pair's second sine looks like (the reads were counted; which value each store holds was not).
+With 0.3 in place of 0.25, so that no factor is minus another, the loop stores nothing to the stack.</p></details>
+<p>The last two rows are this lesson's task, written both ways, and lavapipe made exactly the same machine code for them
+(compared with the addresses, which change from run to run, left out). Its compiler saw that each term is used only by
+the sum, and added them as they came. A compiler can do that when the order of the arithmetic allows it, and not when
+the first value is needed with the last, as in <code>live32.frag</code>. The habit does not depend on the compiler noticing.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The task</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · The task">
+<h3><span class="num">Step 6</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Eight soft lights on a ring round the middle of the picture, added up as they are made: a running sum, and no array
+of terms.</strong> Light <code>i</code>, for <code>i</code> from 0 to 7, sits 0.35 from the middle of the picture, <code>i</code> × 45 degrees round from
+straight right; its brightness at a pixel falls off as <code>e</code> to the power of minus 120 times the squared distance from
+its centre, in fractions of the picture; the colour is the sum of the eight brightnesses times (1.0, 0.8, 0.5), a warm
+white.</p>
+<div class="fig"><!-- diagram:l13-ring -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l13-ring" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the task&#x27;s picture, 200 by 200: eight light centres on a ring; red rings: the pixels the checks read</text>
+  <rect x="30.0" y="40.0" width="240.0" height="240.0" rx="0" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <circle cx="150.0" cy="160.0" r="84.0" fill="none" stroke="#A0AEC0" stroke-width="1" stroke-dasharray="4 3"/>
+  <circle cx="234.0" cy="160.0" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="234.0" y="164.0" text-anchor="middle" font-size="11" fill="#652B19">0</text>
+  <circle cx="209.4" cy="219.4" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="209.39696744558927" y="223.39697179375062" text-anchor="middle" font-size="11" fill="#652B19">1</text>
+  <circle cx="150.0" cy="244.0" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="149.99999385077132" y="247.99999999999974" text-anchor="middle" font-size="11" fill="#652B19">2</text>
+  <circle cx="90.6" cy="219.4" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="90.6030238580884" y="223.39696309742763" text-anchor="middle" font-size="11" fill="#652B19">3</text>
+  <circle cx="66.0" cy="160.0" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="66.00000000000091" y="163.9999877015426" text-anchor="middle" font-size="11" fill="#652B19">4</text>
+  <circle cx="90.6" cy="100.6" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="90.60304125073426" y="104.60301950992775" text-anchor="middle" font-size="11" fill="#652B19">5</text>
+  <circle cx="150.0" cy="76.0" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="150.0000184476861" y="80.00000000000202" text-anchor="middle" font-size="11" fill="#652B19">6</text>
+  <circle cx="209.4" cy="100.6" r="11" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="209.3969848382326" y="104.60304559889651" text-anchor="middle" font-size="11" fill="#652B19">7</text>
+  <circle cx="233.4" cy="160.6" r="15" fill="none" stroke="#C53030" stroke-width="2"/>
+  <circle cx="209.4" cy="219.4" r="15" fill="none" stroke="#C53030" stroke-width="2"/>
+  <circle cx="65.4" cy="160.6" r="15" fill="none" stroke="#C53030" stroke-width="2"/>
+  <circle cx="209.4" cy="100.6" r="15" fill="none" stroke="#C53030" stroke-width="2"/>
+  <circle cx="221.4" cy="189.4" r="5" fill="none" stroke="#C53030" stroke-width="2"/>
+  <circle cx="150.6" cy="160.6" r="5" fill="none" stroke="#C53030" stroke-width="2"/>
+  <text x="30" y="296.0" text-anchor="start" font-size="11" fill="#4A5568">(0, 0) top left; y grows downwards</text>
+  <text x="300" y="70" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">light i, for i = 0 to 7:</text>
+  <text x="300" y="94" text-anchor="start" font-size="12" fill="#2D3748">its angle  a = i × 45 degrees, i × π/4 in radians</text>
+  <text x="300" y="116" text-anchor="start" font-size="12" fill="#2D3748">its centre  (0.5, 0.5) + 0.35 × (cos a, sin a)</text>
+  <text x="300" y="138" text-anchor="start" font-size="12" fill="#2D3748">its term  e to the power -120 × d · d, d = uv minus the centre</text>
+  <text x="300" y="172" text-anchor="start" font-size="12" fill="#742A2A">checks: light 0 at (169, 100); light 1 at (149, 149);</text>
+  <text x="300" y="192" text-anchor="start" font-size="12" fill="#742A2A">light 4 at (29, 100); light 7 at (149, 50);</text>
+  <text x="300" y="212" text-anchor="start" font-size="12" fill="#742A2A">between 0 and 1 at (159, 124); the dark middle at (100, 100)</text>
+  <text x="300" y="246" text-anchor="start" font-size="12" fill="#4A5568">Light 1 is below light 0, not above: gl_FragCoord counts</text>
+  <text x="300" y="264" text-anchor="start" font-size="12" fill="#4A5568">rows from the top, so a positive sin moves a light down.</text>
+</svg></div>
+<p>The checks draw the picture 200 by 200 and read the six pixels in the figure. They also read the compiled shader, the
+SPIR-V that <code>shadertool</code> compiles your GLSL into (Lesson 04, Step 5), for <code>exp</code> and for an array.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The ring of lights, whole</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the ring of lights whole, asks you to work it with numbers first, then
+asks for the shader, and the checks say whether it does what the maths says. A hint and the answer wait behind each
+question and the task.</p>
+
+<div class="bite" id="step-7" data-title="Step 7 · The ring of lights, whole">
+<h3><span class="num">Step 7</span>The ring of lights, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Step 6 described the picture. As one formula, the colour of one pixel is:</p>
+<pre><code>uv     = gl_FragCoord.xy / resolution
+a_i    = i × π/4                                    for each light i = 0, 1, ... 7
+c_i    = (0.5, 0.5) + 0.35 × (cos a_i, sin a_i)
+d_i    = uv - c_i
+light  = e^(-120 × d_0 · d_0) + e^(-120 × d_1 · d_1) + ... + e^(-120 × d_7 · d_7)
+colour = light × (1.0, 0.8, 0.5)
+</code></pre>
+<p>Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gl_FragCoord.xy</code></td>
+<td>the pixel's centre, in pixels, counted from the top left (Lesson 04, Steps 1 and 6); <code>.xy</code> is a swizzle, its first two numbers (Lesson 02, Step 4)</td>
+<td>(169.5, 100.5) for pixel (169, 100)</td>
+</tr>
+<tr>
+<td><code>resolution</code></td>
+<td>the picture's size in pixels, <code>pc.u_resolution</code> in the push-constant block (Step 9)</td>
+<td>200 by 200 when the checks draw (Step 6)</td>
+</tr>
+<tr>
+<td><code>uv</code></td>
+<td>the pixel's position as a fraction of the picture, both ways at once</td>
+<td>(0.8475, 0.5025) for pixel (169, 100)</td>
+</tr>
+<tr>
+<td><code>a_i</code></td>
+<td>light <code>i</code>'s angle round the middle, from straight right: 45 degrees, π/4 = 0.7853982 radians, per light</td>
+<td>0 for light 0, 5.4978 for light 7</td>
+</tr>
+<tr>
+<td><code>c_i</code></td>
+<td>light <code>i</code>'s centre, 0.35 from the middle (0.5, 0.5)</td>
+<td>light 0 at (0.85, 0.5)</td>
+</tr>
+<tr>
+<td><code>d_i</code></td>
+<td>from light <code>i</code>'s centre to the pixel</td>
+<td></td>
+</tr>
+<tr>
+<td><code>d_i · d_i</code></td>
+<td>its squared length, <code>d.x × d.x + d.y × d.y</code>: the dot product of <code>d_i</code> with itself, <code>dot</code> in GLSL (Lesson 04, Step 5)</td>
+<td>0 at the centre</td>
+</tr>
+<tr>
+<td><code>light</code></td>
+<td>the eight lights' terms, added</td>
+<td>about 1 at a centre, about 0 at the middle</td>
+</tr>
+<tr>
+<td>(1.0, 0.8, 0.5)</td>
+<td>the lights' colour, a warm white</td>
+<td>rgb(255, 204, 127) at full brightness, or (255, 204, 128): blue is 127.5 at a sum of exactly 1</td>
+</tr>
+</tbody>
+</table>
+<p>Each part, and what it does to the picture:</p>
+<ul>
+<li><strong><code>/ resolution</code></strong> turns pixels into fractions of the picture, 0 at one edge and 1 at the other, whatever its size.
+  A size written into the shader in its place, such as 256, puts the ring in the wrong place.</li>
+<li><strong><code>a_i = i × π/4</code></strong>: eight lights, 45 degrees apart, go once round. <code>cos</code> and <code>sin</code> take radians, hence π/4; light
+  0's direction from the middle is (cos 0, sin 0) = (1, 0), straight right.</li>
+<li><strong><code>d_i · d_i</code></strong> needs no square root: the falloff wants the square anyway.</li>
+<li><strong><code>e^(-120 × d_i · d_i)</code></strong> is 1 at the light's centre and falls smoothly on every side, a Gaussian. 120 sets its
+  width: at a distance of 0.1 the term is <code>e^-1.2</code>, about 0.30; at 0.2, <code>e^-4.8</code>, under 0.01. The middle of the
+  picture is 0.35 from every centre, where each term is <code>e^-14.7</code>, far below one level of 255: dark.</li>
+<li><strong><code>+</code></strong> between the terms, not "the brightest of them": between two lights both shine on the pixel, so both add.</li>
+</ul>
+<p>And how the sum is kept: one running sum (Step 1). The checks read the shader you wrote, so they fail an array.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Work it with numbers</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Work it with numbers">
+<h3><span class="num">Step 8</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="0.7475" data-tol="0.001"><div class="practice-q"><p><strong>Where light 1 is.</strong> What is the x of light 1's centre, as a fraction of the picture? Give four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>a_1 = π/4</code>, 45 degrees. The centre's x is <code>0.5 + 0.35 × cos a_1</code>, and <code>cos 45°</code> is <code>√2 / 2</code>.</p></div><div class="frg-full"><p><code>0.5 + 0.35 × 0.7071 = 0.5 + 0.2475 = 0.7475</code>, and its y is the same, since <code>sin 45°</code> is <code>cos 45°</code>. In the 200-pixel
+picture that is 149.5, the centre of pixel 149: the check "The second light, 45 degrees round, is there too" reads
+pixel (149, 149). With 45 given to <code>cos</code> as radians, <code>cos 45</code> is 0.5253 and the x would be 0.6839: measured, a shader
+that does that fails five of the eight checks.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.301" data-tol="0.005"><div class="practice-q"><p><strong>A tenth of the picture away.</strong> A pixel 0.1 from a light's centre: what is that light's term, <code>e^(-120 × d · d)</code>?
+Give three decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Square the distance first: <code>d · d</code> is the squared length. Then multiply by -120 and take <code>e</code> to that power.</p></div><div class="frg-full"><p><code>d · d = 0.1 × 0.1 = 0.01</code>, <code>-120 × 0.01 = -1.2</code>, and <code>e^-1.2 = 0.301</code>: under a third of the centre's brightness, a
+tenth of the picture away. With the distance not squared, <code>e^(-120 × 0.1) = e^-12</code>, 0.000006: each light would be a
+sharp point. Measured, a shader with the distance in place of its square fails three checks: at light 0's check
+pixel, 0.0035 from the centre, it gives rgb(167, 133, 83) instead of rgb(255, 204, 127).</p></div></details></div>
+<div class="practice frg-question" data-answer="59" data-tol="1"><div class="practice-q"><p><strong>Between two lights.</strong> Pixel (159, 124) is at <code>uv = (0.7975, 0.6225)</code>. Its squared distance is 0.017763 to light
+0, at (0.85, 0.5), and 0.018123 to light 1, at (0.7475, 0.7475); every other light is far. What red does the picture
+store there, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>One term for each of the two lights, <code>e^(-120 × d · d)</code>; add them, times 1.0 for red, times 255.</p></div><div class="frg-full"><p><code>e^(-120 × 0.017763) = e^-2.132 = 0.1187</code> and <code>e^(-120 × 0.018123) = e^-2.175 = 0.1136</code>, which add to 0.2323; red is
+<code>0.2323 × 255 = 59.2</code>, stored as 59. Green and blue are 0.8 and 0.5 of that: 47 and 30. That is the check "Between two
+lights, both add", rgb(59, 47, 30) within 6.</p></div></details></div>
+<div class="practice frg-question" data-answer="30" data-tol="0.5"><div class="practice-q"><p><strong>The brighter of the two.</strong> The same pixel, with each light's term kept only when it is brighter than what is there
+already, a <code>max</code>, instead of added. What red is stored?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Only the larger of the two terms is left.</p></div><div class="frg-full"><p>The larger is light 0's, 0.119: <code>0.119 × 255 = 30.3</code>, stored as 30. Half the 59 the check expects, and outside its 6
+levels, so the check fails; measured, a shader with <code>max</code> gives rgb(30, 24, 15) there and passes the other seven. At
+a light's centre the two cannot be told apart, because there one term is nearly everything: only a pixel between two
+lights tells adding from keeping the brighter.</p></div></details></div>
+<div class="practice frg-question" data-answer="255" data-tol="0.5"><div class="practice-q"><p><strong>Light 0 twice.</strong> A loop that runs while <code>i &lt;= 8</code> makes a ninth light, <code>i = 8</code>, at 8 × 45 = 360 degrees: light 0
+again. What green does pixel (169, 100), the pixel at light 0's centre to within half a pixel, store then?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>At its own centre light 0's term is 0.999, so the sum there is about 2 instead of about 1. Green is 0.8 of the sum,
+times 255. The picture stores levels from 0 to 255.</p></div><div class="frg-full"><p><code>2 × 0.999 × 0.8 × 255 = 407.6</code>, more than the picture can hold, so it stores 255. Red, about 509, is past 255 too, and
+blue, about 254.7, rounds to 255: the pixel is white, rgb(255, 255, 255), measured, where the check "The first light, at angle 0, is at full
+brightness" expects rgb(255, 204, 127). Between lights 0 and 1 the second light 0 adds as well: measured,
+rgb(89, 72, 45) at (159, 124).</p></div></details></div>
+<div class="practice frg-question" data-answer="5" data-tol="0.5"><div class="practice-q"><p><strong>A register count, on AMD's MI355X.</strong> A shader's lane uses 82 vector registers. With Step 3's rule (512 per lane on
+a SIMD, handed out in groups of 8, at most 8 waves), how many of its waves fit on one SIMD at once?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Round 82 up to a multiple of 8 first, then divide 512 by that and keep the whole part.</p></div><div class="frg-full"><p>82 rounds up to 88, and <code>floor(512 / 88) = floor(5.8) = 5</code> waves: occupancy 5 of 8. Dividing by 82 without the rounding
+gives <code>floor(6.2) = 6</code>, a wave too many: the rounding is why AMD's blog says to read the rounded count from the
+binary. And down at 80 registers, no rounding needed, <code>floor(512 / 80) = 6</code>: two registers fewer, across a step of
+Step 4's staircase, buys a whole wave. A running sum in place of eight kept terms is that kind of saving.</p></div></details></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Your shader</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Your shader">
+<h3><span class="num">Step 9</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw Step 7's ring of lights, holding one running sum and no array of terms.</strong> The output and the push-constant block are Lesson 04's (Step 1 there). The block is the small block of
+numbers <code>shadertool</code> hands to each draw; the shader finds each member by the byte it starts at, not by its name, so it
+declares every member up to the last one it reads, in order. The ones after may be left out; this lesson keeps the
+whole block, so every shader starts from the same one. Start a file with them:</p>
+<pre><code>#version 450
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;   // the picture's size in pixels
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+</code></pre>
+<p>Then write <code>main</code> yourself, and run:</p>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson13.spec --verbose
+</code></pre>
+<p>The checks test the places where this shader goes wrong, at the pixels in Step 6's figure and in the compiled shader:</p>
+<ul>
+<li><strong>light 0's centre</strong>, to within half a pixel, pixel (169, 100): full brightness. Dark if the position is not a
+  fraction of the picture or the loop starts at 1; white if light 0 is counted twice;</li>
+<li><strong>light 1, 45 degrees round</strong>, pixel (149, 149), and <strong>light 4, opposite light 0</strong>, pixel (29, 100): the angle in
+  radians, and the loop going on past the first light;</li>
+<li><strong>light 7, the last</strong>, pixel (149, 50): all eight passes, not seven;</li>
+<li><strong>between lights 0 and 1</strong>, pixel (159, 124): both add;</li>
+<li><strong>the middle</strong>, pixel (100, 100): dark;</li>
+<li><strong>the compiled shader</strong>: an <code>Exp</code>, and no <code>OpTypeArray</code>.</li>
+</ul>
+<p><strong>Done when</strong> all eight pass. Step 10 lists every check, with its colours and tolerances. A check that fails prints,
+under its FAILED line, what it found, why the check matters and a hint.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>The position first, as a fraction of the picture, both ways at once. Then the sum, a single number, starting at
+nothing. Then a loop over the eight lights; in it, the angle, the vector from that light's centre to the pixel, and the
+term, added to the sum on the line that makes it. The colour, after the loop. If your sum ever needs a second value
+alive to finish, look again: each term is used once, so it can be added at once.</p></div><div class="frg-full"><pre><code>void main()
+{
+    vec2 uv = gl_FragCoord.xy / pc.u_resolution;                 // 0 to 1 across the picture, at any size
+    float light = 0.0;                                           // the running sum: the one value live through the loop
+    for (int i = 0; i &lt; 8; ++i)                                  // lights 0 to 7: eight passes
+    {
+        float a = 0.7853982 * float(i);                          // 45 degrees per light, in radians
+        vec2 d = uv - (vec2(0.5) + 0.35 * vec2(cos(a), sin(a))); // from this light's centre to the pixel
+        light += exp(-dot(d, d) * 120.0);                        // added as soon as it is made, then dead
+    }
+    out_color = vec4(light * vec3(1.0, 0.8, 0.5), 1.0);          // the warm colour, scaled by the sum
+}
+</code></pre>
+<p>Each line, and why it is written that way:</p>
+<ul>
+<li><strong><code>gl_FragCoord.xy / pc.u_resolution</code></strong>: both coordinates in one division, and right at any size.</li>
+<li><strong><code>float light = 0.0</code> before the loop</strong>: the sum starts at nothing, and it is the only value that lives through the
+  loop.</li>
+<li><strong><code>i &lt; 8</code>, from 0</strong>: eight passes, lights 0 to 7.</li>
+<li><strong><code>0.7853982 * float(i)</code></strong>: π/4, 45 degrees in radians. <code>float(i)</code> says the conversion is meant; GLSL 4.50 converts
+  the <code>int</code> by itself, and <code>0.7853982 * i</code> compiles and draws exactly the same picture (measured: no pixel differs).</li>
+<li><strong><code>light +=</code> on the line that makes the term</strong>: the term is dead after that line. One term live at a time, never
+  eight.</li>
+</ul>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's
+<code>turn/variants.py</code> and <code>turn/variants.out</code>, not in your copy):</p>
+<ul>
+<li><strong>the eight terms kept in an array</strong> and added after the loop: the same picture, no pixel differs, and 7 of 8. Only
+  the check on the compiled shader, "No array of terms waits to be added", sees it, and it sees only an array
+  (Step 10 says what it misses).</li>
+<li><strong><code>max</code> in place of <code>+=</code></strong>: 7 of 8. Between lights 0 and 1, rgb(30, 24, 15).</li>
+<li><strong><code>=</code> in place of <code>+=</code></strong>: 4 of 8. Only the last light's term survives the loop, so only light 7 is drawn.</li>
+<li><strong>a loop to <code>i &lt;= 8</code></strong>: 6 of 8. Light 0 counted twice: white at its centre, rgb(89, 72, 45) between lights 0 and 1.</li>
+<li><strong>a loop to <code>i &lt; 7</code></strong>: 7 of 8. Light 7 is missing: pixel (149, 50) is black.</li>
+<li><strong>a loop from <code>i = 1</code></strong>: 6 of 8. Light 0 is missing: its centre is black, and between lights 0 and 1 only light 1
+  shines, rgb(29, 23, 14).</li>
+<li><strong>degrees, <code>45.0 * float(i)</code></strong>: 3 of 8. Light 0 stays where it is, its angle 0 either way, but the other seven land
+  elsewhere: light 6, 12 pixels above light 0, makes its centre too bright.</li>
+<li><strong>the distance, <code>length(d)</code>, not its square</strong>: 5 of 8. Sharp points instead of soft spots.</li>
+<li><strong>no minus in the <code>exp</code></strong>: 2 of 8. The terms grow away from the centres, and the whole picture is white.</li>
+<li><strong>divided by 256</strong>: 3 of 8. The ring is drawn larger, round pixel (128, 128) instead of the middle, and every light
+  check fails.</li>
+<li><strong>the position not divided at all</strong>: 3 of 8. The position is in pixels: the top left pixel is at (0.5, 0.5), the dark
+  middle, and every other is 0.65 or more from the nearest light, where a term is under <code>e^-50</code>. Every pixel is black
+  (measured).</li>
+<li><strong>a loop of one pass, <code>i &lt; 1</code></strong>: 4 of 8. Only light 0 is drawn: black at lights 1, 4 and 7, and rgb(30, 24, 15)
+  between lights 0 and 1.</li>
+<li><strong><code>200.0</code> written in for the size</strong>: passes all eight, and no pixel differs, because the checks draw at 200 by 200.
+  It puts the ring in the wrong place at any other size, and no check can see it: a spec draws at one size.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the checks</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the checks">
+<h3><span class="num">Step 10</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson13.spec --verbose
+</code></pre>
+<p>The last two checks read the compiled SPIR-V, not the picture. There <code>exp</code> is an <code>OpExtInst</code>, a call into
+GLSL.std.450, the set of maths functions every driver has (Lesson 04, Step 5); an array's type is an <code>OpTypeArray</code>.</p>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The first light, at angle 0, is at full brightness</td><td>Step 9</td><td>pixel (169, 100) is rgb(255, 204, 127) within 8</td></tr>
+<tr><td>The second light, 45 degrees round, is there too</td><td>Step 9</td><td>pixel (149, 149) is rgb(255, 204, 128) within 8</td></tr>
+<tr><td>The light opposite the first is there</td><td>Step 9</td><td>pixel (29, 100) is rgb(255, 204, 127) within 8</td></tr>
+<tr><td>The last light, 315 degrees round, is there</td><td>Step 9</td><td>pixel (149, 50) is rgb(255, 204, 127) within 8</td></tr>
+<tr><td>Between two lights, both add</td><td>Step 9</td><td>pixel (159, 124) is rgb(59, 47, 30) within 6; <code>max</code> instead of <code>+=</code> gives about half</td></tr>
+<tr><td>The middle, far from every light, is dark</td><td>Step 9</td><td>pixel (100, 100) is rgb(0, 0, 0) within 4</td></tr>
+<tr><td>The falloff uses exp</td><td>Step 9</td><td>the compiled SPIR-V calls GLSL.std.450's <code>Exp</code></td></tr>
+<tr><td>No array of terms waits to be added</td><td>Step 9</td><td>the compiled SPIR-V has no <code>OpTypeArray</code></td></tr>
+</table>
+<p><strong>Done when</strong> all eight pass. The last check sees only an array: eight separate <code>float</code>s, or two <code>vec4</code>s, hold eight
+values just the same and pass all eight (measured: <a href="renders/13/checks.out"><code>renders/checks.out</code></a>), so the habit is yours to keep, not the
+checker's.</p>
+<div class="box"><span class="box-title">At work</span><p>A shader's register count is a number its compiler reports, and worth reading before timing anything. Two versions of
+a shader that should differ in speed can be compared first by their counts: if both land on the same step of Step
+4's staircase, occupancy cannot be what separates them. On a GPU the number to compare is the register count, read as
+"Where to find a real GPU's register count", under Going deeper, describes; on the course's GPU, the spill count Step 5
+made.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>How the counts in Step 5 were made</summary><p>The five shaders, and <code>ctl32.frag</code> with 0.3 in place of 0.25, were drawn 64 by 64 with <code>shadertool --headless</code>, with
+<code>GALLIVM_DEBUG=asm</code> set, which makes lavapipe print the machine code it makes, on every run: each shader was drawn
+twice, and both runs printed it. Run shadertool from a command prompt: started with no console window, lavapipe
+printed nothing at all (the last line of <a href="renders/13/make.out"><code>renders/make.out</code></a>). lavapipe prints several functions for each shader; the fragment shader for blocks
+of pixels a triangle covers completely is the one named <code>fs_variant_whole</code>, and the counts are of its lines. An
+instruction is counted as a store to the stack when it moves a <code>%ymm</code> register to a fixed offset from <code>%rsp</code>, and as
+inside the loop when it comes after the function's first <code>jmp</code> and before the backward <code>jmp</code> that closes the loop. A
+store before the loop is counted as a constant when the value it stores was read from a fixed address and copied into
+every lane. Of the stores before the loop, eight are lavapipe's own, the same in every shader here; the rest are the
+shader's constants, put on the stack once because no register is left to keep them in through the loop: 5 for
+<code>live4.frag</code>, 23 for <code>live32.frag</code>. For <code>ctl32</code>, each store inside the loop is followed to the first instruction that reads it back. <code>array.frag</code> and
+<code>accumulate.frag</code> hold the lines of Step 9's answer, so they are the maintainer's, not in your copy; their counts are
+in <a href="renders/13/make.out"><code>renders/make.out</code></a>, which is. Comparing the two, every instruction matched once the long constant addresses (nine digits or more) were left
+out: they are where the shader's constants happen to be loaded, and change from run to
+run. The last run was on 3 December 2026.</p></details>
+<details><summary>Where to find a real GPU&#x27;s register count</summary><p>For its compute kernels, AMD's blog shows the compiler reporting them (<code>hipcc -Rpass-analysis=kernel-resource-usage</code>)
+and the compiled code object carrying them (<code>.vgpr_count</code>, <code>.sgpr_count</code>, <code>.vgpr_spill_count</code>). The blog also warns to
+use the rounded count from the binary, because of the groups of 8. For graphics shaders, look in the GPU vendor's own
+shader tools; none were run for this course, so none are described here.</p></details>
+<details><summary>Sources</summary><ul>
+<li>AMD ROCm blog, "Occupancy Math on the AMD MI355X GPU (CDNA4): A From-First-Principles Guide":
+  https://rocm.blogs.amd.com/software-tools-optimization/occupancy-math-mi355x/README.html</li>
+<li>AMD, "CDNA4 Instruction Set Architecture Reference Guide" (5 August 2025), Section 1.1: a wavefront is "A collection
+  of 64 work-items"; Section 3.6.4: "A wave may have up to 512 total VGPRs", "allocated in groups of eight". The guide
+  gives no number of waves a SIMD holds: the 8 is the ROCm blog's.
+  https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/instruction-set-architectures/amd-instinct-cdna4-instruction-set-architecture.pdf</li>
+<li>AMD, "Introducing AMD CDNA Architecture" (2020), the white paper on the MI100:
+  https://www.amd.com/content/dam/amd/en/documents/instinct-business-docs/white-papers/amd-cdna-white-paper.pdf</li>
+<li>AMD GPUOpen, "Advanced Shader Programming on GCN" (GDC 2017):
+  https://gpuopen.com/download/GDC2017-Advanced-Shader-Programming-On-GCN.pdf</li>
+</ul></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="14-shader-optimization.html">Lesson 14</a> is about finding what limits a shader before changing it.</li>
+<li><a href="19-subgroups.html">Lesson 19</a> works with the subgroup directly, sharing values between its lanes.</li>
+<li><a href="20-reading-shader-assembly.html">Lesson 20</a> reads the compiled shader, SPIR-V and the driver's code beneath it, as Step 5 began to.</li>
+<li><a href="57-workgroups-and-shared-memory.html">Lesson 57</a> brings in shared memory for workgroups, one of the other resources Step 3 named that limit
+  how many fit at once.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="12-simt-execution.html"><span class="arrow">←</span> 12. SIMT execution</a>
+<a href="../reviews/recall-1a.html" class="next">Part 1 · Surprise recall <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

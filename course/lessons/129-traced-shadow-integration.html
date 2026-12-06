@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>129. Engine: Traced shadow integration — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 129: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 129 · Traced shadow integration</p>
+<p class="rail-sub">Part 5 · Chapter 4 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Floats are further apart the larger they are</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured on the CPU: rays that hit their own triangle</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">The offset: a number of float steps</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured on the GPU: the scene far from the origin</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The lift, and relative to the camera</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The offset</span><span class="count">5/17</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The lift</span><span class="count">8/17</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The shadow ray, and the lights</span><span class="count">17/17</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 129 · Part 5 · Chapter 4 · Session 1</span></div>
+<div class="eyebrow">Part 5 · Chapter 4 · Engine</div>
+<h1><span class="emoji">🌒</span>Engine: Traced shadow integration</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 128, about ten minutes. A colleague's barrier plan lets the second build start while the first
+frame's fragment queries may still be reading the top level. Before you open a hint, say which stages the barrier before
+a rebuild must wait for.</p>
+<div id="fixit-128a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 128a: The rebuild does not wait for the fragment pass</strong><span class="fixit-who">a colleague's barrier plan</span></div>
+<p>A colleague's <code>Plan.hpp</code> plans the barriers for one top-level structure, rebuilt each frame and read by a fragment
+pass's ray query and then a compute pass's, as Lesson 128 plans them: one barrier after a build, shared by the queries
+after it, and before each rebuild one that waits for the build before it and for every query since. <code>main.cpp</code> asks
+<code>PlanTopLevel</code> for two frames, prints the plan, and passes when every rebuild waits for every query before it. It needs
+no engine. Fix <code>Plan.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 128a · The rebuild does not wait for the fragment pass
+
+[1/3] building
+[2/3] running
+
+before step 1: waits for BUILD; blocks FRAGMENT_SHADER | COMPUTE_SHADER
+before step 3: waits for BUILD | COMPUTE_SHADER; blocks BUILD
+before step 4: waits for BUILD; blocks FRAGMENT_SHADER | COMPUTE_SHADER
+step 3 (build) rewrites the top level after step 1 (fragment query), and no barrier between them waits for FRAGMENT_SHADER
+FAIL: 1 query read the top level before a rebuild that does not wait for it
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The second build waits for the build before it and for the compute query, but not for the fragment query, which read
+the top level before the compute query did.</p><p>Run it from the course folder: <code>FixIt.bat 128a</code> on Windows, <code>./FixIt.sh 128a</code> on Linux. The code is in <code>fixit/128a-rebuild-does-not-wait</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 128, Step 2: a write after a read needs the reader's stage in the barrier's source. How many readers can there be
+between two builds?</p></details><details><summary>Hint 2: what it means</summary><p>Every query since the last build must be waited for, so the stages since the build are collected, one bit each, until
+the next build clears them. The colleague keeps only the last query's stage: each query replaces the one before.</p></details><details><summary>Answer</summary><pre><code>        readStages |= StageOf(steps[i]);                         // every query's stage since the build, for the next to wait for
+</code></pre>
+<p>The barrier before step 3 now waits for the build and for both queries' stages.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 129 · Traced shadow integration
+
+  17 of 17 passing.</code></pre></div>
+<p>Shadow rays that work at any distance from the origin: a ray <strong>origin offset</strong> off the <span class="no-term">surface</span> by a number of float
+steps, Wächter and Binder's method; the <strong>lift</strong> that offset costs, and how far a scene may reach before the lift
+swallows the shadow of something just above a <span class="no-term">surface</span>; a shadow ray towards a light, from the light's side of the
+<span class="no-term">surface</span>; and which lights get a ray when there are more than the budget. Measured first: on the CPU, how often a ray hits its own triangle again; on the
+course's GPU, Lesson 126's floor and arrow at 1,024, 16,384 and 65,536, from the hit point and from the offset origin,
+and relative to the camera. Then <code>ShadowRays.cpp</code>, in three steps.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.</p>
+<div class="fig"><!-- diagram:l129-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="95.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the rays, measured</text>
+  <line x1="181" y1="47" x2="189" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-route)"/>
+  <rect x="190" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="230.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="271" y1="47" x2="279" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-route)"/>
+  <rect x="280" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="340.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="340.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the offset</text>
+  <line x1="401" y1="47" x2="409" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-route)"/>
+  <rect x="410" y="22" width="110" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="465.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="465.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the lift</text>
+  <line x1="521" y1="47" x2="529" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-route)"/>
+  <rect x="530" y="22" width="110" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="585.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="585.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">ray and lights</text>
+  <line x1="641" y1="47" x2="649" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-route)"/>
+  <rect x="650" y="22" width="90" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="695.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="695.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run it</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Floats are further apart the larger they are">
+<h3><span class="num">Step 1</span>Floats are further apart the larger they are</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A float has 24 bits of precision, so between one power of two and the next there are always 2²³ floats, whatever the
+power. Between 1,024 and 2,048 they are 0.000122 apart; between 16,384 and 32,768, 0.002; from 65,536, 0.0078
+(<a href="renders/129/cpu129.cpp"><code>renders/cpu129.cpp</code></a>, its output in <a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>):</p>
+<pre><code>1. the spacing of floats, and 256 of them
+    at      1: one step 1.1920929e-07, 256 steps 3.05175781e-05
+    at   1024: one step 0.000122070312, 256 steps 0.03125
+    at  16384: one step 0.001953125, 256 steps 0.5
+    at  65536: one step 0.0078125, 256 steps 2</code></pre>
+<div class="fig"><!-- diagram:l129-spacing -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-spacing" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the floats around three magnitudes, on one scale: each tick is a float, 0.02 of the world is 600 px</text>
+  <text x="20" y="64" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">near 1,024</text>
+  <line x1="140.0" y1="60.0" x2="740.0" y2="60.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="140.0" y1="54.0" x2="140.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="143.7" y1="54.0" x2="143.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="147.3" y1="54.0" x2="147.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="151.0" y1="54.0" x2="151.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="154.6" y1="54.0" x2="154.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="158.3" y1="54.0" x2="158.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="162.0" y1="54.0" x2="162.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="165.6" y1="54.0" x2="165.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="169.3" y1="54.0" x2="169.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="173.0" y1="54.0" x2="173.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="176.6" y1="54.0" x2="176.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="180.3" y1="54.0" x2="180.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="183.9" y1="54.0" x2="183.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="187.6" y1="54.0" x2="187.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="191.3" y1="54.0" x2="191.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="194.9" y1="54.0" x2="194.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="198.6" y1="54.0" x2="198.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="202.3" y1="54.0" x2="202.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="205.9" y1="54.0" x2="205.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="209.6" y1="54.0" x2="209.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="213.2" y1="54.0" x2="213.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="216.9" y1="54.0" x2="216.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="220.6" y1="54.0" x2="220.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="224.2" y1="54.0" x2="224.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="227.9" y1="54.0" x2="227.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="231.6" y1="54.0" x2="231.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="235.2" y1="54.0" x2="235.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="238.9" y1="54.0" x2="238.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="242.5" y1="54.0" x2="242.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="246.2" y1="54.0" x2="246.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="249.9" y1="54.0" x2="249.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="253.5" y1="54.0" x2="253.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="257.2" y1="54.0" x2="257.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="260.8" y1="54.0" x2="260.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="264.5" y1="54.0" x2="264.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="268.2" y1="54.0" x2="268.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="271.8" y1="54.0" x2="271.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="275.5" y1="54.0" x2="275.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="279.2" y1="54.0" x2="279.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="282.8" y1="54.0" x2="282.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="286.5" y1="54.0" x2="286.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="290.1" y1="54.0" x2="290.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="293.8" y1="54.0" x2="293.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="297.5" y1="54.0" x2="297.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="301.1" y1="54.0" x2="301.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="304.8" y1="54.0" x2="304.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="308.5" y1="54.0" x2="308.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="312.1" y1="54.0" x2="312.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="315.8" y1="54.0" x2="315.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="319.4" y1="54.0" x2="319.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="323.1" y1="54.0" x2="323.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="326.8" y1="54.0" x2="326.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="330.4" y1="54.0" x2="330.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="334.1" y1="54.0" x2="334.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="337.8" y1="54.0" x2="337.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="341.4" y1="54.0" x2="341.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="345.1" y1="54.0" x2="345.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="348.7" y1="54.0" x2="348.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="352.4" y1="54.0" x2="352.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="356.1" y1="54.0" x2="356.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="359.7" y1="54.0" x2="359.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="363.4" y1="54.0" x2="363.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="367.1" y1="54.0" x2="367.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="370.7" y1="54.0" x2="370.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="374.4" y1="54.0" x2="374.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="378.0" y1="54.0" x2="378.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="381.7" y1="54.0" x2="381.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="385.4" y1="54.0" x2="385.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="389.0" y1="54.0" x2="389.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="392.7" y1="54.0" x2="392.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="396.3" y1="54.0" x2="396.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="400.0" y1="54.0" x2="400.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="403.7" y1="54.0" x2="403.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="407.3" y1="54.0" x2="407.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="411.0" y1="54.0" x2="411.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="414.7" y1="54.0" x2="414.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="418.3" y1="54.0" x2="418.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="422.0" y1="54.0" x2="422.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="425.6" y1="54.0" x2="425.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="429.3" y1="54.0" x2="429.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="433.0" y1="54.0" x2="433.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="436.6" y1="54.0" x2="436.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="440.3" y1="54.0" x2="440.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="444.0" y1="54.0" x2="444.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="447.6" y1="54.0" x2="447.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="451.3" y1="54.0" x2="451.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="454.9" y1="54.0" x2="454.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="458.6" y1="54.0" x2="458.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="462.3" y1="54.0" x2="462.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="465.9" y1="54.0" x2="465.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="469.6" y1="54.0" x2="469.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="473.3" y1="54.0" x2="473.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="476.9" y1="54.0" x2="476.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="480.6" y1="54.0" x2="480.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="484.2" y1="54.0" x2="484.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="487.9" y1="54.0" x2="487.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="491.6" y1="54.0" x2="491.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="495.2" y1="54.0" x2="495.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="498.9" y1="54.0" x2="498.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="502.5" y1="54.0" x2="502.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="506.2" y1="54.0" x2="506.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="509.9" y1="54.0" x2="509.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="513.5" y1="54.0" x2="513.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="517.2" y1="54.0" x2="517.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="520.9" y1="54.0" x2="520.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="524.5" y1="54.0" x2="524.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="528.2" y1="54.0" x2="528.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="531.8" y1="54.0" x2="531.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="535.5" y1="54.0" x2="535.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="539.2" y1="54.0" x2="539.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="542.8" y1="54.0" x2="542.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="546.5" y1="54.0" x2="546.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="550.2" y1="54.0" x2="550.2" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="553.8" y1="54.0" x2="553.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="557.5" y1="54.0" x2="557.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="561.1" y1="54.0" x2="561.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="564.8" y1="54.0" x2="564.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="568.5" y1="54.0" x2="568.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="572.1" y1="54.0" x2="572.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="575.8" y1="54.0" x2="575.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="579.5" y1="54.0" x2="579.5" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="583.1" y1="54.0" x2="583.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="586.8" y1="54.0" x2="586.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="590.4" y1="54.0" x2="590.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="594.1" y1="54.0" x2="594.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="597.8" y1="54.0" x2="597.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="601.4" y1="54.0" x2="601.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="605.1" y1="54.0" x2="605.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="608.8" y1="54.0" x2="608.8" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="612.4" y1="54.0" x2="612.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="616.1" y1="54.0" x2="616.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="619.7" y1="54.0" x2="619.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="623.4" y1="54.0" x2="623.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="627.1" y1="54.0" x2="627.1" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="630.7" y1="54.0" x2="630.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="634.4" y1="54.0" x2="634.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="638.0" y1="54.0" x2="638.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="641.7" y1="54.0" x2="641.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="645.4" y1="54.0" x2="645.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="649.0" y1="54.0" x2="649.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="652.7" y1="54.0" x2="652.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="656.4" y1="54.0" x2="656.4" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="660.0" y1="54.0" x2="660.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="663.7" y1="54.0" x2="663.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="667.3" y1="54.0" x2="667.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="671.0" y1="54.0" x2="671.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="674.7" y1="54.0" x2="674.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="678.3" y1="54.0" x2="678.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="682.0" y1="54.0" x2="682.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="685.7" y1="54.0" x2="685.7" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="689.3" y1="54.0" x2="689.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="693.0" y1="54.0" x2="693.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="696.6" y1="54.0" x2="696.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="700.3" y1="54.0" x2="700.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="704.0" y1="54.0" x2="704.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="707.6" y1="54.0" x2="707.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="711.3" y1="54.0" x2="711.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="715.0" y1="54.0" x2="715.0" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="718.6" y1="54.0" x2="718.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="722.3" y1="54.0" x2="722.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="725.9" y1="54.0" x2="725.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="729.6" y1="54.0" x2="729.6" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="733.3" y1="54.0" x2="733.3" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="736.9" y1="54.0" x2="736.9" y2="66.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="740" y="82" text-anchor="end" font-size="10" fill="#718096">one step 0.00012207</text>
+  <text x="20" y="114" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">near 16,384</text>
+  <line x1="140.0" y1="110.0" x2="740.0" y2="110.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="140.0" y1="104.0" x2="140.0" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="198.6" y1="104.0" x2="198.6" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="257.2" y1="104.0" x2="257.2" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="315.8" y1="104.0" x2="315.8" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="374.4" y1="104.0" x2="374.4" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="433.0" y1="104.0" x2="433.0" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="491.6" y1="104.0" x2="491.6" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="550.2" y1="104.0" x2="550.2" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="608.8" y1="104.0" x2="608.8" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="667.3" y1="104.0" x2="667.3" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="725.9" y1="104.0" x2="725.9" y2="116.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="740" y="132" text-anchor="end" font-size="10" fill="#718096">one step 0.00195312</text>
+  <text x="20" y="164" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">near 65,536</text>
+  <line x1="140.0" y1="160.0" x2="740.0" y2="160.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="140.0" y1="154.0" x2="140.0" y2="166.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="374.4" y1="154.0" x2="374.4" y2="166.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="608.8" y1="154.0" x2="608.8" y2="166.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="740" y="182" text-anchor="end" font-size="10" fill="#718096">one step 0.0078125</text>
+  <line x1="140.0" y1="202.0" x2="140.0" y2="218.0" stroke="#C53030" stroke-width="1.5"/>
+  <line x1="170.0" y1="202.0" x2="170.0" y2="218.0" stroke="#C53030" stroke-width="1.5"/>
+  <line x1="140.0" y1="210.0" x2="170.0" y2="210.0" stroke="#C53030" stroke-width="1.5"/>
+  <text x="178.0" y="214" text-anchor="start" font-size="11" fill="#C53030">a tmin of 0.001: under one step at 16,384, an eighth of one at 65,536</text>
+  <text x="20" y="214" text-anchor="start" font-size="11" font-weight="600" fill="#C53030">tmin 0.001</text>
+</svg></div>
+<p>Every position a shader computes is rounded to one of these. To which one is not promised: the Vulkan specification
+(1.4.357, its SPIR-V environment appendix, "Correctly Rounded") gives a shader's sums, differences and products "rounded
+so as to be representable in floating-point", and to the nearest float only when the shader declares the execution mode
+RoundingModeRTE, which this lesson's shader does not. A GPU may also rearrange the arithmetic. The CPU program of this
+step and the next rounds to the nearest (<a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>, part 5, says so).</p>
+<p>Near the origin that rounding is far smaller than anything in the scene. At 16,384 one step is about twice the 0.001
+that Lesson 125's shadow rays and Lesson 126's occlusion rays used as their <code>tmin</code>, and rounding to the nearest <span class="no-term">moves</span>
+a coordinate by up to half a step: as much as that <code>tmin</code>.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured on the CPU: rays that hit their own triangle</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured on the CPU: rays that hit their own triangle">
+<h3><span class="num">Step 2</span>Measured on the CPU: rays that hit their own triangle</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A shadow ray starts at the point the camera's ray hit: a point computed in float, from the ray's origin, direction and
+distance, or from a triangle's corners. Rounded, it can lie a little behind the <span class="no-term">surface</span> it was computed on, and a ray
+leaving from there meets the <span class="no-term">surface</span> again, a little way along. If that is further than <code>tmin</code>, the point shadows
+itself.</p>
+<div class="fig"><!-- diagram:l129-selfhit -->
+<svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-selfhit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the hit point, rounded to floats, can lie behind the surface it was computed on</text>
+  <rect x="168.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="168.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="168.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="168.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="218.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="218.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="218.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="218.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="268.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="268.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="268.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="268.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="318.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="318.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="318.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="318.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="368.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="368.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="368.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="368.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="418.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="418.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="418.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="418.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="468.0" y="58.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="468.0" y="98.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="468.0" y="138.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="468.0" y="178.0" width="4.0" height="4.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <line x1="140.0" y1="180.0" x2="600.0" y2="70.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="604" y="74" text-anchor="start" font-size="11" fill="#2D3748">the triangle</text>
+  <rect x="366.0" y="136.0" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="386" y="206" text-anchor="start" font-size="11" fill="#C53030">p as stored: a float, behind the surface</text>
+  <line x1="372.0" y1="146.0" x2="384.0" y2="196.0" stroke="#C53030" stroke-width="1.5"/>
+  <line x1="370" y1="140" x2="470" y2="40" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-selfhit)"/>
+  <text x="480" y="44" text-anchor="start" font-size="11" fill="#2D3748">the shadow ray meets the triangle again,</text>
+  <text x="480" y="60" text-anchor="start" font-size="11" fill="#2D3748">a little way along</text>
+  <text x="20" y="232" text-anchor="start" font-size="11" fill="#2D3748">At 16,384 the floats are 0.002 apart: rounded, a point lands a fraction of a step behind, and is met again beyond a tmin of 0.001.</text>
+  <text x="20" y="250" text-anchor="start" font-size="11" fill="#2D3748">The offset origin starts 256 steps along the normal, so no rounding leaves it behind the surface.</text>
+</svg></div>
+<p>Measured with a ray-triangle test in plain float: 20,000 random triangles about 1 across at each magnitude, each
+somewhere between half and one and a half times the magnitude on every axis, a random point on each, and a ray leaving
+the <span class="no-term">surface</span>, from that point with <code>tmin</code> 0.001, and from <code>OffsetRayOrigin</code> with <code>tmin</code> 0. Rays within about 3
+degrees of the <span class="no-term">surface</span>, a dot product with the normal under 0.05, were left out: a grazing ray is another problem.
+The <code>OffsetRayOrigin</code> is the course's answer to Step 8 (<a href="renders/129/cpu129.cpp"><code>renders/cpu129.cpp</code></a> is built with <code>ShadowRays.cpp</code>); built
+with yours, the program should print the same:</p>
+<pre><code>2. 20,000 shadow rays at each magnitude, leaving a random triangle about 1 across
+   that lies near it; how many hit their own triangle again
+    at      1: tmin 0.001     0 ( 0.00%); the offset 0
+    at   1024: tmin 0.001    43 ( 0.21%); the offset 0
+    at  16384: tmin 0.001  4157 (20.79%); the offset 0
+    at  65536: tmin 0.001  8211 (41.05%); the offset 0</code></pre>
+<p>At 1,024, 43 rays of 20,000 found their own triangle; at 16,384 a fifth of them, at 65,536 two fifths. From the offset
+origin, none of these rays at any magnitude.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · The offset: a number of float steps</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · The offset: a number of float steps">
+<h3><span class="num">Step 3</span>The offset: a number of float steps</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Wächter and Binder, "A Fast and Robust Method for Avoiding Self-Intersection" (Ray Tracing Gems, 2019, chapter 6), move
+the origin along the <span class="no-term">surface</span>'s normal by a number of float <strong>steps</strong> rather than by a distance, so the move grows with
+the coordinate as the rounding does. A float's 32 bits, read as an integer and increased by one, are the next float away
+from zero, for a positive and a negative float alike. So each coordinate <span class="no-term">moves</span> by <code>int(256 × n)</code> steps, taken from the
+bits, with the sign flipped for a negative coordinate so that the move goes the way the normal points.</p>
+<div class="fig"><!-- diagram:l129-offset -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-offset" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one coordinate, OffsetRayOrigin(p, n): two cases</text>
+  <rect x="20" y="40" width="350" height="120" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="195.0" y="64.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">|p| under 1/32</text>
+  <text x="195.0" y="80.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
+  <text x="195.0" y="96.3" text-anchor="middle" font-size="12" fill="#1C4532">p + n / 65536</text>
+  <text x="195.0" y="112.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
+  <text x="195.0" y="128.3" text-anchor="middle" font-size="12" fill="#1C4532">floats there are tiny: 256 steps</text>
+  <text x="195.0" y="144.3" text-anchor="middle" font-size="12" fill="#1C4532">would move almost nothing</text>
+  <rect x="390" y="40" width="350" height="120" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="565.0" y="64.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">|p| from 1/32</text>
+  <text x="565.0" y="80.3" text-anchor="middle" font-size="12" fill="#1A365D"></text>
+  <text x="565.0" y="96.3" text-anchor="middle" font-size="12" fill="#1A365D">bits(p) + 256 x n, as a float</text>
+  <text x="565.0" y="112.3" text-anchor="middle" font-size="12" fill="#1A365D">(minus it when p is negative)</text>
+  <text x="565.0" y="128.3" text-anchor="middle" font-size="12" fill="#1A365D"></text>
+  <text x="565.0" y="144.3" text-anchor="middle" font-size="12" fill="#1A365D">the move grows with p: 256 floats</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">bits(p): the float&#x27;s 32 bits read as an int. One more is the next float away from zero, for either sign:</text>
+  <text x="20" y="210" text-anchor="start" font-size="11" fill="#2D3748">so a negative p takes -256 x n, and both cases move the way n points.</text>
+  <text x="20" y="236" text-anchor="start" font-size="11" fill="#718096">Wächter and Binder, Ray Tracing Gems (2019), chapter 6: origin() 1/32, float_scale() 1/65536, int_scale() 256.</text>
+</svg></div>
+<p>Near zero the steps are tiny, and 256 of them move almost nothing; under 1/32 the coordinate <span class="no-term">moves</span> by <code>n / 65536</code>
+instead. The chapter's constants are <code>origin()</code> 1/32, <code>float_scale()</code> 1/65536 and <code>int_scale()</code> 256; it says they "were
+chosen according to Figure 6-7", its measurements, and "include a small margin of safety". The framework keeps them as
+<code>kOffsetOrigin</code>, <code>kOffsetFloatScale</code> and <code>kOffsetIntScale</code>. From the offset origin the ray starts with <code>tmin</code> 0.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured on the GPU: the scene far from the origin</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured on the GPU: the scene far from the origin">
+<h3><span class="num">Step 4</span>Measured on the GPU: the scene far from the origin</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 126's floor, a square 2.6 wide at z -0.6, and its arrow, scaled by 2 and 0.1 above the floor; a light at (-4,
+0.3, 0.1), about ten degrees above the floor's centre, so the arrow casts a long shadow; a compute shader with ray
+queries (<a href="renders/129/shaders/shadows.comp"><code>renders/shaders/shadows.comp</code></a>), a camera ray, then one shadow ray. The whole scene then <span class="no-term">moved</span> to 1,024,
+16,384 and 65,536 on every axis, its positions computed in double and handed to the GPU as floats
+(<a href="renders/129/measure129.cpp"><code>renders/measure129.cpp</code></a>, run by <a href="renders/129/make.sh"><code>renders/make.sh</code></a>; everything it printed is in <a href="renders/129/make.out"><code>renders/make.out</code></a>):</p>
+<pre><code>the floor, the arrow 0.1 above it, a light 10 degrees up; 128 x 128
+1. at the origin, the offset origin, tmin 0
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing
+2. at the origin, from the hit point, tmin 0.001
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing
+3. at 1,024, from the hit point, tmin 0.001
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing
+4. at 1,024, the offset origin
+    floor lit 10451, shadow 668; unlike case 1: 205, shadow lost 132, gained 73
+    columns: shadow lost in 82 to 118, gained in 78 to 81 (the light is to the left)
+    layer: nothing
+5. at 16,384, from the hit point, tmin 0.001
+    floor lit 10391, shadow 727; unlike case 1: 2, shadow lost 0, gained 1
+    layer: nothing
+6. at 16,384, the offset origin
+    floor lit 11118, shadow 0; unlike case 1: 727, shadow lost 726, gained 0
+    layer: nothing
+7. at 65,536, from the hit point, tmin 0.001
+    floor lit 0, shadow 11125; unlike case 1: 10399, shadow lost 0, gained 10391
+    layer: nothing
+8. at 65,536, the offset origin
+    floor lit 11125, shadow 0; unlike case 1: 735, shadow lost 727, gained 0
+    layer: nothing</code></pre>
+<figure class="render"><div class="row"><img src="images/129-right.png" width="256" height="256" alt="Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001."><img src="images/129-huge-tmin.png" width="256" height="256" alt="Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001."></div><figcaption>Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001.</figcaption></figure>
+<p>At the origin both rays gave the same frame: 727 floor pixels in shadow. From the hit point with <code>tmin</code> 0.001, the
+frame at 1,024 was the same; at 16,384 two pixels differed, one of them a floor pixel newly in shadow; at 65,536 every
+pixel of the floor was in shadow, 0 lit. The validation layer (1.4.357, its core checks; GPU-assisted validation off)
+reported no error in any of the nine cases, the "layer: nothing" lines: the program's messenger listens for errors only,
+and returns <code>VK_FALSE</code>. Every ray was a valid ray, as the shader makes them: finite, <code>tmin</code> 0.001 or 0, <code>tmax</code> above it.
+The shadow was wrong; the ray was not.</p>
+<p>The course's GPU here is Mesa's software GPU, lavapipe (llvmpipe; Vulkan 1.4.318). A hardware GPU runs its
+ray-triangle tests in its own way, and none was measured here: its pixel counts may differ from these.</p>
+<p>The offset origin never shadowed its own <span class="no-term">surface</span>, but it cost the shadow. At 1,024 the floor's coordinate is 1,023.4,
+and 256 steps there are 0.0156: the origin started that much above the floor, and the shadow <span class="no-term">moved</span> towards the light,
+on the left: 73 pixels gained at its left end, in columns 78 to 81, and 132 lost from its edges further right, in
+columns 82 to 118.</p>
+<figure class="render"><div class="row"><img src="images/129-right.png" width="256" height="256" alt="Left: at the origin. Right: at 1,024 from the offset origin, the shadow a little to the left and thinner."><img src="images/129-near-offset.png" width="256" height="256" alt="Left: at the origin. Right: at 1,024 from the offset origin, the shadow a little to the left and thinner."></div><figcaption>Left: at the origin. Right: at 1,024 from the offset origin, the shadow a little to the left and thinner.</figcaption></figure>
+<p>At 16,384 the floor is at 16,383.4, where 256 steps are 0.25: every origin started above the arrow, 0.1 up, and the
+shadow was gone. At 65,536 the floor is at 65,535.4, and its 256 steps cross 65,536 into steps twice as wide: a lift of
+about 1.4, and no shadow either.</p>
+<figure class="render"><img src="images/129-far-offset.png" width="256" height="256" alt="At 16,384 from the offset origin: no shadow at all."><figcaption>At 16,384 from the offset origin: no shadow at all.</figcaption></figure>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The lift, and relative to the camera</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The lift, and relative to the camera">
+<h3><span class="num">Step 5</span>The lift, and relative to the camera</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>How far the offset <span class="no-term">moves</span> a coordinate is its <strong>lift</strong>, and anything nearer the <span class="no-term">surface</span> than the lift no longer shadows
+it. 256 steps are 256 times the spacing, unless they cross a power of two on the way, where the steps double. The
+table is <code>OffsetLift</code> and <code>LargestMagnitudeFor</code> as the course's answer to Step 9 prints them (<a href="renders/129/cpu129.cpp"><code>renders/cpu129.cpp</code></a>);
+yours should print the same:</p>
+<pre><code>3. OffsetLift: how far the offset moves a coordinate, normal component 1
+    at     0.01: 1.52587891e-05
+    at     1.00: 3.05175781e-05
+    at  1023.40: 0.015625
+    at  1024.00: 0.03125
+    at  2048.00: 0.0625
+    at  4095.99: 0.114990234
+    at  4096.00: 0.125
+    at 16383.40: 0.25
+    at 16384.00: 0.5
+    at 65535.40: 1.3984375
+    at 65536.00: 2
+4. LargestMagnitudeFor: below it, every coordinate lifts less than the gap
+    gap 0.1: 2048
+    gap 0.5: 16384
+    gap 2.0: 65536</code></pre>
+<div class="fig"><!-- diagram:l129-lift -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-lift" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">OffsetLift, a normal component of 1: it doubles at each power of two, and grows just under it</text>
+  <line x1="90.0" y1="230.0" x2="690.0" y2="230.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="90.0" y1="230.0" x2="90.0" y2="50.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="165.0" y1="230.0" x2="165.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="165.0" y="248" text-anchor="middle" font-size="10" fill="#718096">1,024</text>
+  <line x1="315.0" y1="230.0" x2="315.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="315.0" y="248" text-anchor="middle" font-size="10" fill="#718096">4,096</text>
+  <line x1="465.0" y1="230.0" x2="465.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="465.0" y="248" text-anchor="middle" font-size="10" fill="#718096">16,384</text>
+  <line x1="615.0" y1="230.0" x2="615.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="615.0" y="248" text-anchor="middle" font-size="10" fill="#718096">65,536</text>
+  <text x="84" y="214.0" text-anchor="end" font-size="10" fill="#718096">0.016</text>
+  <text x="84" y="154.0" text-anchor="end" font-size="10" fill="#718096">0.125</text>
+  <text x="84" y="114.0" text-anchor="end" font-size="10" fill="#718096">0.5</text>
+  <text x="84" y="74.0" text-anchor="end" font-size="10" fill="#718096">2</text>
+  <path d="M90.0,210.0 L165.0,210.0 L165.0,190.1 L165.0,190.0 L240.0,190.0 L240.0,170.1 L240.0,170.0 L315.0,170.0 L315.0,150.1 L315.0,150.0 L390.0,150.0 L390.0,130.1 L390.0,130.0 L465.0,130.0 L465.0,110.1 L465.0,110.0 L540.0,110.0 L540.0,90.1 L540.0,90.0 L615.0,90.0 L615.0,70.1 L615.0,70.0 L690.0,70.0 L690.0,50.1" fill="none" stroke="#4A5568" stroke-width="1.5"/>
+  <line x1="90.0" y1="156.4" x2="690.0" y2="156.4" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="694" y="160.43856189774726" text-anchor="start" font-size="10" fill="#C53030">gap 0.1</text>
+  <line x1="240.0" y1="116.4" x2="240.0" y2="230.0" stroke="#2F855A" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="236.0" y="110.43856189774726" text-anchor="middle" font-size="10" fill="#2F855A">LargestMagnitudeFor(0.1) = 2,048</text>
+  <text x="20" y="276" text-anchor="start" font-size="11" fill="#2D3748">Just under 4,096 the 256 steps cross into steps twice as wide: 0.115 at 4,095.99, more than 0.1.</text>
+</svg></div>
+<p>So the largest power of two under which every coordinate lifts less than a gap is how far a scene may reach, if an
+occluder that gap above a <span class="no-term">surface</span> must still shadow it: 2,048 for a gap of 0.1. Not 4,096: just under 4,096, at
+4,095.99, the 256 steps cross into steps twice as wide, and the lift is 0.115.</p>
+<p>Beyond that, the coordinates the GPU sees must be kept small: every position is kept in double on the CPU, and the
+camera's position is subtracted from each before it is made a float, so the camera is the origin and what it sees is
+near it. The same run's ninth case, under the same layer and the same messenger:</p>
+<pre><code>9. at 65,536, relative to the camera, the offset origin
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing</code></pre>
+<figure class="render"><img src="images/129-relative.png" width="256" height="256" alt="At 65,536, relative to the camera, from the offset origin: the frame at the origin, pixel for pixel."><figcaption>At 65,536, relative to the camera, from the offset origin: the frame at the origin, pixel for pixel.</figcaption></figure>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>The origin</strong>: <code>OffsetRayOrigin(p, n)</code>, each coordinate by Step 3's rule, the chapter's constants.</li>
+<li><strong>The lift</strong>: <code>OffsetLift(magnitude)</code>, for a normal component of 1, away from zero: <code>kOffsetFloatScale</code> under 1/32,
+  otherwise the float 256 steps up less the magnitude, counted across a power of two. <code>LargestMagnitudeFor(gap)</code>: the
+  largest power of two under which every magnitude lifts less than the gap, at most 2¹⁰⁰ (it stops doubling at 1e30,
+  a chosen cap); zero if <code>kOffsetFloatScale</code> is not under the gap.</li>
+<li><strong>The shadow ray</strong>: <code>MakeShadowRay(p, n, light)</code>. The normal is flipped if the light is behind the <span class="no-term">surface</span>, so the
+  origin goes to the light's side. The direction and the distance are taken from the offset origin to the light; <code>tmin</code>
+  0; <code>tmax</code> the distance times (1 - 1e-4), so geometry at the light itself, a bulb or an emissive <span class="no-term">quad</span>, does not shadow
+  it.</li>
+<li><strong>The lights</strong>: <code>ChooseShadowedLights(lights, point, budget)</code>. Each light scores its intensity over its distance
+  squared, a light at the point itself the most; the budget's worth with the largest scores, largest first, equal ones in
+  index order.</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/RayTracing/ShadowRays.cpp</code> (new)</td>
+<td>the offset; the lift; the shadow ray and the lights</td>
+<td>8 to 10</td>
+</tr>
+</tbody>
+</table>
+<p><code>frg/include/RayTracing/ShadowRays.hpp</code> is given, with <code>Vec3</code>, the three constants, <code>ShadowRay</code>, <code>LightCandidate</code> and
+what each function returns, all in the RayTracing module's namespace, <code>FRG::RayTracing</code>. Run <code>TestEngine.bat 129</code> (Linux: <code>./TestEngine.sh 129</code>) before writing
+anything. No test passes; 17 wait:</p>
+<pre><code>Lesson 129 · Traced shadow integration
+
+<span class="waiting">  waiting   Near the origin, the offset is a small fixed amount</span>
+            for OffsetRayOrigin(Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   Far away, the offset is float steps: 256 per unit of the normal</span>
+            for OffsetRayOrigin(Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   A negative coordinate moves the way the normal points</span>
+            for OffsetRayOrigin(Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   The offset point is on the normal's side, at every magnitude</span>
+            for OffsetRayOrigin(Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   Rays from the offset origin never hit their own triangle</span>
+            for OffsetRayOrigin(Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   The offset's lift grows with the coordinate</span>
+            for OffsetLift(float), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   Steps that cross a power of two lift further</span>
+            for OffsetLift(float), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   The largest magnitude keeps the lift under the contact distance</span>
+            for LargestMagnitudeFor(float), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   A shadow ray points at the light and stops just short of it</span>
+            for MakeShadowRay(Vec3, Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   The direction and the distance are taken from the offset origin</span>
+            for MakeShadowRay(Vec3, Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   A light behind the surface gets its origin on the light's side</span>
+            for MakeShadowRay(Vec3, Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   The shadowed lights are those that contribute most</span>
+            for ChooseShadowedLights(std::vector&lt;LightCandidate&gt; const&amp;, Vec3, unsigned int), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   Equal contributions go to the lower index</span>
+            for ChooseShadowedLights(std::vector&lt;LightCandidate&gt; const&amp;, Vec3, unsigned int), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   A budget larger than the lights shadows them all, largest first</span>
+            for ChooseShadowedLights(std::vector&lt;LightCandidate&gt; const&amp;, Vec3, unsigned int), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   A budget of zero shadows nothing</span>
+            for ChooseShadowedLights(std::vector&lt;LightCandidate&gt; const&amp;, Vec3, unsigned int), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   A light at the point itself counts as the largest, without dividing by zero</span>
+            for ChooseShadowedLights(std::vector&lt;LightCandidate&gt; const&amp;, Vec3, unsigned int), in src/RayTracing/ShadowRays.cpp
+<span class="waiting">  waiting   Shadow rays made at 65,536 find the occluder above, and not the floor they start on</span>
+            for MakeShadowRay(Vec3, Vec3, Vec3), in src/RayTracing/ShadowRays.cpp
+
+  0 of 17 passing.  17 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The offset</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · The offset">
+<h3><span class="num">Step 8</span>The offset</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Vec3 OffsetRayOrigin(Vec3 p, Vec3 n) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Given a point <code>p</code> on a <span class="no-term">surface</span> and the <span class="no-term">surface</span>'s unit normal <code>n</code>, return the point a shadow ray should start
+from: <code>p</code> <span class="no-term">moved</span> off the <span class="no-term">surface</span>, the way <code>n</code> points, by Wächter and Binder's rule (Step 3), so that no rounding
+leaves it behind the <span class="no-term">surface</span> at any distance from the origin. Each coordinate is <span class="no-term">moved</span> on its own. Nothing can
+fail: the header declares it <code>noexcept</code>. It goes in the new <code>ShadowRays.cpp</code>, the first function of this lesson.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The rounding grows, so the <span class="no-term">move</span> must grow.</strong> Every position a shader computes is rounded to a float, and
+   floats are further apart the larger they are (Step 1): 0.000122 apart at 1,024, 0.0078 at 65,536. A fixed
+   distance such as a <code>tmin</code> of 0.001 clears the rounding at one magnitude and not at another: at 16,384 a fifth of
+   Step 2's rays hit their own triangle. So the <span class="no-term">move</span> is counted in floats, not in world units.</li>
+<li><strong>How many floats: 256 for each unit of the normal.</strong> For each coordinate, the number of steps is <code>kOffsetIntScale</code>
+   (256) times the normal's component on that axis, made a whole number by converting it to <code>int32_t</code>. That conversion
+   truncates: a component of 0.6 gives 153.6, so 153 steps, not the 154 that rounding would give. A component of 0
+   gives 0 steps, and the coordinate stays where it is.</li>
+<li><strong>The float's bits count the floats.</strong> A float's 32 bits, read as an integer, plus one, are the next float further
+   from zero, for a positive and a negative float alike. So adding the steps to a coordinate's bits <span class="no-term">moves</span> it that many
+   floats, whatever its size. <code>std::bit_cast</code> (C++20) reads the bits as a <code>uint32_t</code>, and turns them back, without the
+   undefined behaviour of a pointer cast. Unsigned, because the sum must be free to wrap round. The bits of <code>-0.0f</code>,
+   which is what 0 times a negative number gives, are the smallest <code>int32_t</code> there is; 256 less than that does not fit
+   an <code>int32_t</code>, and a signed sum that does not fit is undefined behaviour, where an unsigned one wraps
+   (<a href="renders/129/ub129.cpp"><code>renders/ub129.cpp</code></a>, <a href="renders/129/ub.out"><code>renders/ub.out</code></a>). So the steps, a signed count, are converted to <code>uint32_t</code> before they are
+   added.</li>
+<li><strong>A negative coordinate: subtract.</strong> "Further from zero" is downwards for a negative coordinate, the opposite of a
+   normal that points up. So the steps are added to a positive coordinate's bits and subtracted from a negative one's:
+   then the <span class="no-term">move</span> goes the way the normal points in both cases.</li>
+<li><strong>Near zero: a fixed amount instead.</strong> Under <code>kOffsetOrigin</code> (1/32), floats are so close together that 256 of them
+   <span class="no-term">move</span> almost nothing, while the point's error comes from the larger numbers it was computed from. There the
+   coordinate gets <code>kOffsetFloatScale</code> (1/65536) times the normal's component, added as an ordinary number. The figure
+   shows the two cases: near zero, and from 1/32.</li>
+<li><strong>Only the origin.</strong> The function returns the <span class="no-term">moved</span> point, nothing else. The ray that starts there needs no
+   <code>tmin</code> of its own: Step 10 gives it 0.</li>
+</ol>
+<div class="fig"><!-- diagram:l129-offset -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-offset-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one coordinate, OffsetRayOrigin(p, n): two cases</text>
+  <rect x="20" y="40" width="350" height="120" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="195.0" y="64.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">|p| under 1/32</text>
+  <text x="195.0" y="80.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
+  <text x="195.0" y="96.3" text-anchor="middle" font-size="12" fill="#1C4532">p + n / 65536</text>
+  <text x="195.0" y="112.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
+  <text x="195.0" y="128.3" text-anchor="middle" font-size="12" fill="#1C4532">floats there are tiny: 256 steps</text>
+  <text x="195.0" y="144.3" text-anchor="middle" font-size="12" fill="#1C4532">would move almost nothing</text>
+  <rect x="390" y="40" width="350" height="120" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="565.0" y="64.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">|p| from 1/32</text>
+  <text x="565.0" y="80.3" text-anchor="middle" font-size="12" fill="#1A365D"></text>
+  <text x="565.0" y="96.3" text-anchor="middle" font-size="12" fill="#1A365D">bits(p) + 256 x n, as a float</text>
+  <text x="565.0" y="112.3" text-anchor="middle" font-size="12" fill="#1A365D">(minus it when p is negative)</text>
+  <text x="565.0" y="128.3" text-anchor="middle" font-size="12" fill="#1A365D"></text>
+  <text x="565.0" y="144.3" text-anchor="middle" font-size="12" fill="#1A365D">the move grows with p: 256 floats</text>
+  <text x="20" y="190" text-anchor="start" font-size="11" fill="#2D3748">bits(p): the float&#x27;s 32 bits read as an int. One more is the next float away from zero, for either sign:</text>
+  <text x="20" y="210" text-anchor="start" font-size="11" fill="#2D3748">so a negative p takes -256 x n, and both cases move the way n points.</text>
+  <text x="20" y="236" text-anchor="start" font-size="11" fill="#718096">Wächter and Binder, Ray Tracing Gems (2019), chapter 6: origin() 1/32, float_scale() 1/65536, int_scale() 256.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Create <code>frg/src/RayTracing/ShadowRays.cpp</code>. Start it with the module's <code>Pch.hpp</code>, then <code>RayTracing/ShadowRays.hpp</code>,
+   and put every function of this lesson inside the namespace <code>FRG::RayTracing</code>. The file uses no other module, so it
+   needs no using-namespace line.</li>
+<li><code>OffsetRayOrigin</code>: make a result point, then do items 3 to 5 of this list for each coordinate, by its index from <code>0</code>
+   to <code>2</code>.</li>
+<li>Work out the number of steps: <code>kOffsetIntScale</code> times the normal's component at that index, converted to <code>int32_t</code>.</li>
+<li>Work out the stepped float: the coordinate's bits as a <code>uint32_t</code> (<code>std::bit_cast</code>), plus the steps when the
+   coordinate is not below <code>0.0f</code>, or plus the steps negated when it is, the steps converted to <code>uint32_t</code> in both
+   cases; the sum turned back into a float with <code>std::bit_cast</code>.</li>
+<li>If the coordinate's magnitude (<code>std::fabs</code>) is under <code>kOffsetOrigin</code>, the result's coordinate is the coordinate plus
+   <code>kOffsetFloatScale</code> times the normal's component; otherwise it is the stepped float.</li>
+<li>Return the result point.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each coordinate is <span class="no-term">moved</span> by the same rule, on its own</strong></td><td style="padding:4px 8px">the header: "Each coordinate <span class="no-term">moves</span> by int(kOffsetIntScale x n) steps", its own component of the normal. The test "Far away, the offset is float steps" <span class="no-term">moves</span> (16,384, 100, 65,536) along (0, 0, 1) and expects 16,384 and 100 back unchanged. Stepping every axis by the third component is caught (<a href="renders/129/mutations.out"><code>renders/mutations.out</code></a>, "offset: z's steps on every axis").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a coordinate whose magnitude is under <code>kOffsetOrigin</code> (1/32) <span class="no-term">moves</span> by <code>kOffsetFloatScale × n</code> (1/65536 for each unit of the normal), added as a number</strong></td><td style="padding:4px 8px">the header: "where its magnitude is under kOffsetOrigin, by kOffsetFloatScale x n". Near zero the error is not the point's own: it comes from the larger numbers the point was computed from. The chapter: "The floating-point exponent of the ray direction components will differ greatly from the exponents of the components of the intersection point; therefore, offsetting using the fixed integer ε is not a viable option". The test expects 0.01 to become <code>0.01f + kOffsetFloatScale</code>. The two cases swapped, the normal left out of the fixed amount, and float steps everywhere are each caught ("offset: branches swapped", "offset: near branch without n", "offset: always steps").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>"under" is strict: at exactly 1/32 (and -1/32) the steps are used</strong></td><td style="padding:4px 8px">the header's "under". The test checks both, expecting 256 steps from each. The fixed amount at 1/32 itself is caught ("offset: at kOffsetOrigin still fixed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>elsewhere the coordinate <span class="no-term">moves</span> by <code>int32_t(kOffsetIntScale × n)</code> steps of its bits: added for a positive coordinate, subtracted for a negative one</strong></td><td style="padding:4px 8px">the header: "int(kOffsetIntScale x n) steps of its float's bit pattern, which is away from zero when n points away from zero". From the point with <code>tmin</code> 0.001, a fifth of Step 2's rays at 16,384 hit their own triangle; from 256 steps along the normal, none. The test expects -16,384 with a normal of +1 to <span class="no-term">move</span> up, to the float whose bits are its bits less 256, nearer zero. The conversion truncates: the test's 0.6 at 1,000 expects 153 steps, where rounding would give 154. The sign ignored, 128 steps, and rounding are each caught ("offset: sign of the coordinate ignored", "offset: 128 steps", "offset: rounded").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the steps are added to the bits as <code>uint32_t</code>, never as <code>int32_t</code></strong></td><td style="padding:4px 8px">The bits of <code>-0.0f</code> less 256 do not fit an <code>int32_t</code>: undefined behaviour in a signed sum, a defined wrap in an unsigned one. Built with <code>-fsanitize=undefined</code>, which stops a program at any undefined behaviour, <a href="renders/129/ub129.cpp"><code>renders/ub129.cpp</code></a> asks for the offset of <code>-0.0f</code> along a normal of -1, and of a NaN, and runs to its last line (<a href="renders/129/ub.out"><code>renders/ub.out</code></a>). No test can check this: wherever the signed sum fits, both sums give the same float, and where it does not, the signed one promises no result to compare. The signed sum passes every test ("offset: the sum as int32_t (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Near the origin, the offset is a small fixed amount</span></li><li><span class="no-term">Far away, the offset is float steps: 256 per unit of the normal</span></li><li><span class="no-term">A negative coordinate <span class="no-term">moves</span> the way the normal points</span></li><li><span class="no-term">The offset point is on the normal&#x27;s side, at every magnitude</span></li><li><span class="no-term">Rays from the offset origin never hit their own triangle</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::bit_cast&lt;uint32_t&gt;(x)</code> gives a float's 32 bits as an unsigned integer, and <code>std::bit_cast&lt;float&gt;(i)</code> turns them back
+(<code>&lt;bit&gt;</code>, C++20). <code>std::fabs</code> gives the magnitude. A <code>Vec3</code> is a <code>std::array&lt;float, 3&gt;</code>, indexed <code>p[k]</code>. Work out the
+number of steps once per coordinate, then choose between the two results.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>for each coordinate k of 0, 1, 2:
+    steps = int32(kOffsetIntScale * n[k])    (truncated: 153.6 -&gt; 153)
+    bits = p[k]&#x27;s 32 bits, as a uint32
+    stepped = the float whose bits are bits + uint32(steps),
+              or bits + uint32(-steps) when p[k] &lt; 0
+    if |p[k]| &lt; kOffsetOrigin:
+        r[k] = p[k] + kOffsetFloatScale * n[k]
+    else:
+        r[k] = stepped
+return r</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShadowRays.cpp</code></p><pre><code>Vec3 OffsetRayOrigin(Vec3 p, Vec3 n) noexcept
+{
+    Vec3 r{};
+    for (int k = 0; k &lt; 3; ++k)
+    {
+        const int32_t of = int32_t(kOffsetIntScale * n[k]);   // float steps: 256 for a normal component of 1
+        // Adding to the bits of a negative float moves it away from zero, so the step's sign follows the coordinate's.
+        // Added as uint32_t, where wrapping is defined: the bits of -0.0f less 256 do not fit an int32_t.
+        const float stepped = std::bit_cast&lt;float&gt;(std::bit_cast&lt;uint32_t&gt;(p[k]) + uint32_t(p[k] &lt; 0.0f ? -of : of));
+        r[k] = std::fabs(p[k]) &lt; kOffsetOrigin ? p[k] + kOffsetFloatScale * n[k] : stepped;
+    }
+    return r;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 17 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Near the origin, the offset is a small fixed amount</span>
+<span class="ok">  ok        Far away, the offset is float steps: 256 per unit of the normal</span>
+<span class="ok">  ok        A negative coordinate moves the way the normal points</span>
+<span class="ok">  ok        The offset point is on the normal's side, at every magnitude</span>
+<span class="ok">  ok        Rays from the offset origin never hit their own triangle</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The lift</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The lift">
+<h3><span class="num">Step 9</span>The lift</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>float OffsetLift(float magnitude) noexcept;   float LargestMagnitudeFor(float gap) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>OffsetLift</code> says how far Step 8's offset <span class="no-term">moves</span> one coordinate of a given magnitude, for a normal component of 1, in
+world units: anything nearer the <span class="no-term">surface</span> than that no longer shadows it (Step 5). <code>LargestMagnitudeFor</code> turns that
+round: given a gap, the smallest distance at which an occluder must still cast a shadow, it returns how far from the
+origin a scene may reach, as a power of two, before its coordinates must be taken relative to the camera; 0 if no
+magnitude will do. Neither can fail: the header declares both <code>noexcept</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The lift is the offset, measured.</strong> Do what Step 8 does to a coordinate, for a normal component of 1, and subtract
+   where it started. A negative coordinate <span class="no-term">moved</span> away from zero goes the same distance as a positive one, so the
+   lift starts from the magnitude's absolute value.</li>
+<li><strong>Near zero, the fixed amount.</strong> Under <code>kOffsetOrigin</code>, Step 8 adds <code>kOffsetFloatScale</code> times 1: that is the lift.</li>
+<li><strong>Count the steps through the bits.</strong> From <code>kOffsetOrigin</code> on, add 256 to the magnitude's bits, as Step 8 does, turn
+   them back into a float, and subtract the magnitude. Not 256 times the spacing at the magnitude: where the 256 steps
+   cross a power of two, the rest of them are twice as wide. At 4,095.99 the lift is 0.115, where 256 times the spacing
+   says 0.0625 (Step 5). The bits count each step wherever it lands.</li>
+<li><strong>Under a power of two, the worst is just under it.</strong> From 1/32 up, the lift only grows, rising steeply over the
+   last 256 floats under each power of two (the figure). So among the magnitudes from 1/32 up to a power of two, the
+   one just under the power lifts the most: <code>std::nextafter</code> towards 0 gives that float. One call of <code>OffsetLift</code> there
+   answers for every magnitude from 1/32 up to it. Not for the magnitudes under 1/32: they lift <code>kOffsetFloatScale</code>,
+   1.53e-5: more than the lift at 1/32 itself, 9.5e-7, and more than the lift just under 1/16, 1/8, 1/4 and 1/2, the
+   last 1.523e-5 (<a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>, part 5). Station 5 checks that one amount.</li>
+<li><strong>Refuse a gap no magnitude keeps.</strong> Every range under a power of two holds the magnitudes under 1/32, and they lift
+   exactly <code>kOffsetFloatScale</code>. So if <code>kOffsetFloatScale</code> is not under the gap, no power of two will do: return 0. Asked as "is it under the gap?" and then negated, a NaN gap is refused too, because
+   every comparison with a NaN is false. Asked as "is the gap at most <code>kOffsetFloatScale</code>?", a NaN would slip past.</li>
+<li><strong>Double while it still holds.</strong> Start at <code>kOffsetOrigin</code>, and double the power for as long as the lift just under
+   the next power is under the gap. Stop doubling once the power reaches 1e30, as the header promises, so the answer is
+   at most 2^100. That is a chosen cap, not a guard: without it
+   the loop stops by itself at 2^127, where twice the power is infinity, the float just under it is the largest float,
+   and the lift there is NaN, so the comparison is false. For a gap of 1e30 it would return 2^114 (<a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>,
+   part 6).</li>
+</ol>
+<div class="fig"><!-- diagram:l129-lift -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-lift-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">OffsetLift, a normal component of 1: it doubles at each power of two, and grows just under it</text>
+  <line x1="90.0" y1="230.0" x2="690.0" y2="230.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="90.0" y1="230.0" x2="90.0" y2="50.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="165.0" y1="230.0" x2="165.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="165.0" y="248" text-anchor="middle" font-size="10" fill="#718096">1,024</text>
+  <line x1="315.0" y1="230.0" x2="315.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="315.0" y="248" text-anchor="middle" font-size="10" fill="#718096">4,096</text>
+  <line x1="465.0" y1="230.0" x2="465.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="465.0" y="248" text-anchor="middle" font-size="10" fill="#718096">16,384</text>
+  <line x1="615.0" y1="230.0" x2="615.0" y2="235.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="615.0" y="248" text-anchor="middle" font-size="10" fill="#718096">65,536</text>
+  <text x="84" y="214.0" text-anchor="end" font-size="10" fill="#718096">0.016</text>
+  <text x="84" y="154.0" text-anchor="end" font-size="10" fill="#718096">0.125</text>
+  <text x="84" y="114.0" text-anchor="end" font-size="10" fill="#718096">0.5</text>
+  <text x="84" y="74.0" text-anchor="end" font-size="10" fill="#718096">2</text>
+  <path d="M90.0,210.0 L165.0,210.0 L165.0,190.1 L165.0,190.0 L240.0,190.0 L240.0,170.1 L240.0,170.0 L315.0,170.0 L315.0,150.1 L315.0,150.0 L390.0,150.0 L390.0,130.1 L390.0,130.0 L465.0,130.0 L465.0,110.1 L465.0,110.0 L540.0,110.0 L540.0,90.1 L540.0,90.0 L615.0,90.0 L615.0,70.1 L615.0,70.0 L690.0,70.0 L690.0,50.1" fill="none" stroke="#4A5568" stroke-width="1.5"/>
+  <line x1="90.0" y1="156.4" x2="690.0" y2="156.4" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="694" y="160.43856189774726" text-anchor="start" font-size="10" fill="#C53030">gap 0.1</text>
+  <line x1="240.0" y1="116.4" x2="240.0" y2="230.0" stroke="#2F855A" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="236.0" y="110.43856189774726" text-anchor="middle" font-size="10" fill="#2F855A">LargestMagnitudeFor(0.1) = 2,048</text>
+  <text x="20" y="276" text-anchor="start" font-size="11" fill="#2D3748">Just under 4,096 the 256 steps cross into steps twice as wide: 0.115 at 4,095.99, more than 0.1.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>OffsetLift</code>: take the magnitude's absolute value with <code>std::fabs</code>.</li>
+<li>If that is under <code>kOffsetOrigin</code>, return <code>kOffsetFloatScale</code>.</li>
+<li>Otherwise: its bits as a <code>uint32_t</code> with <code>std::bit_cast</code>, plus <code>kOffsetIntScale</code> converted to <code>uint32_t</code>, turned
+   back into a float; return that float less the absolute value.</li>
+<li><code>LargestMagnitudeFor</code>: ask whether <code>kOffsetFloatScale</code> is under the gap; if not, return <code>0.0f</code>.</li>
+<li>Start a power of two at <code>kOffsetOrigin</code>.</li>
+<li>While the power is under <code>1e30f</code> and <code>OffsetLift()</code> of the float just under twice the power (<code>std::nextafter()</code>
+   towards <code>0.0f</code>) is under the gap, double the power.</li>
+<li>Return the power.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>OffsetLift</code> takes the magnitude's absolute value</strong></td><td style="padding:4px 8px">the header: the lift is how far a coordinate <span class="no-term">moves</span> "away from zero", the same distance for a negative coordinate. The test expects 0.5 for -16,384 as for 16,384. The sign kept is caught (<a href="renders/129/mutations.out"><code>renders/mutations.out</code></a>, "lift: sign kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>under <code>kOffsetOrigin</code> it is <code>kOffsetFloatScale</code>; from <code>kOffsetOrigin</code> on, the float whose bits are the magnitude's plus <code>uint32_t(kOffsetIntScale)</code>, less the magnitude</strong></td><td style="padding:4px 8px">the header: "kOffsetFloatScale under kOffsetOrigin; otherwise the distance of 256 float steps up from the magnitude". The tests expect 0.03125 at 1,024, 0.25 at 16,383.4, 0.5 at 16,384, 2 at 65,536, <code>kOffsetFloatScale</code> at 0.01, and at 1/32 itself 256 steps of 2^-28, not 1/65536. A lift of 0 near the origin, and the fixed amount at 1/32 itself, are each caught ("lift: zero near the origin", "lift: at kOffsetOrigin still fixed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the steps are counted from the bits, never as 256 times the spacing</strong></td><td style="padding:4px 8px">the header: the lift "grows where the steps cross a power of two: ... 0.115 at 4,095.99". At the float just under 4,096 it is 511/4,096, about 0.1248, which the test expects, with 0.0625 at 2,048. 256 times the spacing is caught ("lift: 256 times the spacing").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>LargestMagnitudeFor</code> returns 0 when <code>kOffsetFloatScale</code> is not under the gap, a NaN gap among them</strong></td><td style="padding:4px 8px">the header: "Zero if kOffsetFloatScale is not under the gap, a NaN gap among them". The tests expect 0 for 1e-6 and for a NaN. No zero test at all, and a zero test that lets a NaN through, are each caught ("largest: no zero for a tiny gap", "largest: a NaN gap not refused").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise it is the largest power of two, from <code>kOffsetOrigin</code> up, under which every magnitude lifts less than the gap, tried just under each power</strong></td><td style="padding:4px 8px">the header: "The largest power of two P such that every coordinate of magnitude under P lifts less than gap". 2,048 for a gap of 0.1: Step 4 showed at 16,384 a lift of 0.25 putting every origin above an arrow 0.1 over the floor, and the shadow gone. The tests expect 2,048 for 0.1, 16,384 for 0.5 and 65,536 for 2, and, for the gaps 0.01, 0.1, 0.3 and 1, a lift under the gap just under the answer and not under it just under twice the answer. Trying the lift at the power itself, not just under it, is caught ("largest: lift at the power, not under it"). The start at <code>kOffsetOrigin</code> changes the answer only for gaps between 1/65536 and about 0.00003: the test asks for a gap of 0.00002 and expects 0.5, where a start at 1 says 1. A start at 1 is caught ("largest: starts at 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>"under the gap" is strict</strong></td><td style="padding:4px 8px">the header's "less than gap": a lift equal to the gap no longer keeps an occluder at that gap. The test asks for a gap of exactly 511/4,096, the lift just under 4,096, and expects 2,048. A lift equal to the gap allowed is caught ("largest: equal to the gap allowed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the doubling stops once the power reaches 1e30, so the answer is at most 2^100</strong></td><td style="padding:4px 8px">the header's promise: "at most 2^100, where the doubling stops". A chosen cap: without it the loop stops by itself at 2^127, where twice the power is infinity (<a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>, part 6). No test asks for a gap that large, and the loop without its stop passes every test ("largest: no stop at 1e30 (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The offset&#x27;s lift grows with the coordinate</span></li><li><span class="no-term">Steps that cross a power of two lift further</span></li><li><span class="no-term">The largest magnitude keeps the lift under the contact distance</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::nextafter(x, 0.0f)</code> is the float just under <code>x</code>, towards zero. The bit trick is Step 8's: <code>std::bit_cast</code> to
+<code>uint32_t</code>, add, and back. The trap is the zero test: written as <code>gap &lt;= kOffsetFloatScale</code>, a NaN gap slips past it,
+and the loop, whose comparison with a NaN is false at once, returns 1/32; written as <code>!(kOffsetFloatScale &lt; gap)</code>,
+it returns 0.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>OffsetLift(magnitude):
+    m = |magnitude|
+    if m &lt; kOffsetOrigin: return kOffsetFloatScale
+    up = the float whose bits are m&#x27;s bits + uint32(kOffsetIntScale)
+    return up - m
+
+LargestMagnitudeFor(gap):
+    if not (kOffsetFloatScale &lt; gap): return 0          (a NaN too)
+    p = kOffsetOrigin
+    while p &lt; 1e30 and OffsetLift(the float just under 2p) &lt; gap:
+        p = 2p
+    return p</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShadowRays.cpp</code></p><pre><code>float OffsetLift(float magnitude) noexcept
+{
+    const float m = std::fabs(magnitude);
+    if (m &lt; kOffsetOrigin) return kOffsetFloatScale;
+    // 256 steps away from zero, across into the next power of two if they reach it; as uint32_t, as in OffsetRayOrigin.
+    return std::bit_cast&lt;float&gt;(std::bit_cast&lt;uint32_t&gt;(m) + uint32_t(kOffsetIntScale)) - m;
+}
+
+float LargestMagnitudeFor(float gap) noexcept
+{
+    if (!(kOffsetFloatScale &lt; gap)) return 0.0f;
+    // The lift only grows from kOffsetOrigin up, so below a power of two P it is largest just under P.
+    float p = kOffsetOrigin;
+    while (p &lt; 1e30f &amp;&amp; OffsetLift(std::nextafter(2.0f * p, 0.0f)) &lt; gap) p *= 2.0f;
+    return p;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 17 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The offset's lift grows with the coordinate</span>
+<span class="ok">  ok        Steps that cross a power of two lift further</span>
+<span class="ok">  ok        The largest magnitude keeps the lift under the contact distance</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The shadow ray, and the lights</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The shadow ray, and the lights">
+<h3><span class="num">Step 10</span>The shadow ray, and the lights</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>ShadowRay MakeShadowRay(Vec3 p, Vec3 n, Vec3 light) noexcept;   std::vector&lt;uint32_t&gt; ChooseShadowedLights(const std::vector&lt;LightCandidate&gt;&amp; lights, Vec3 point, uint32_t budget);</code></div>
+<p class="part-of-step">The job</p><p><code>MakeShadowRay</code> makes the ray from a point <code>p</code> on a <span class="no-term">surface</span> with unit normal <code>n</code> towards a light: its origin, its
+unit direction, its <code>tmin</code> and its <code>tmax</code>, ready for a ray query. <code>ChooseShadowedLights</code> answers, when only <code>budget</code>
+shadow rays can be afforded at a point, which lights get them: their indices, the lights that matter most at that
+point first. Neither can fail; the header declares <code>MakeShadowRay</code> <code>noexcept</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The light's side first.</strong> The ray must start on the side of the <span class="no-term">surface</span> the light is on: a two-sided
+   <span class="no-term">surface</span>, a leaf or a sheet, can be lit from behind. The dot product of the normal with the way to the light
+   (<code>light − p</code>) says which side the light is on: below 0, it is behind, and the normal is turned round. Exactly 0 is a
+   light in the <span class="no-term">surface</span>'s plane, not behind it.</li>
+<li><strong>The origin: Step 8's offset.</strong> <code>OffsetRayOrigin</code> (Step 8) gives <code>p</code> <span class="no-term">moved</span> off the <span class="no-term">surface</span> along that
+   normal: the point the ray starts from.</li>
+<li><strong>Direction and distance from the origin, not from <code>p</code>.</strong> The offset <span class="no-term">moved</span> the origin: by 2 at 65,536. A light 10
+   above <code>p</code> is 8 above the origin, and a ray 10 long from there would reach 2 past the light. So the way to the light is
+   taken again, from the origin; its length (<code>std::sqrt</code>) is the distance, and the way divided by it the unit
+   direction. This is the trap of the step.</li>
+<li><strong>A light at the origin itself.</strong> There the distance is 0: there is no direction to the light, and dividing by 0
+   would give NaNs, which a ray query must never be given. The normal is the direction, and the ray is 0 long.</li>
+<li><strong>From <code>tmin</code> 0 to just short of the light.</strong> <code>tmin</code> is 0: the offset already cleared the <span class="no-term">surface</span>. <code>tmax</code> is the
+   distance times (1 − 1e-4), so that geometry at the light itself, a bulb or an emissive <span class="no-term">quad</span>, is not counted as
+   something between the point and the light.</li>
+<li><strong>The lights: a score each.</strong> What a light gives a point falls with the square of its distance: intensity over
+   distance squared. A light at the point itself, distance squared 0, scores <code>+infinity</code> whatever its intensity: no
+   division by 0, and no NaN from 0 over 0.</li>
+<li><strong>Rank them, stably, and keep the budget.</strong> Pairs of score and index, sorted largest score first by
+   <code>std::stable_sort</code>, which keeps equal scores in their order, so equal lights go in index order on every platform:
+   <code>std::sort</code> may order them however its algorithm happens to. The first <code>budget</code> indices are the answer, or all of
+   them when there are fewer lights. The figures are the two cases of the ray, and the three lights of the test "The
+   shadowed lights are those that contribute most", scored as Step 6 says.</li>
+</ol>
+<div class="fig"><!-- diagram:l129-ray -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-ray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">MakeShadowRay(p, n, light): the origin goes to the light&#x27;s side; the ray stops just short of it</text>
+  <text x="40" y="44" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">light in front</text>
+  <line x1="40.0" y1="130.0" x2="340.0" y2="130.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="120" y1="130" x2="120" y2="100" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-ray)"/>
+  <text x="126" y="104" text-anchor="start" font-size="11" fill="#2D3748">n</text>
+  <rect x="186.0" y="118.0" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="186.0" y="126.0" width="8.0" height="8.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="176" y="128" text-anchor="end" font-size="10" fill="#718096">p</text>
+  <rect x="296.0" y="44.0" width="12.0" height="12.0" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="312" y="54" text-anchor="start" font-size="10" fill="#2D3748">light</text>
+  <line x1="190.0" y1="122.0" x2="298.0" y2="56.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="160" y="112" text-anchor="end" font-size="10" fill="#C53030">origin</text>
+  <text x="410" y="44" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">light behind: n flipped</text>
+  <line x1="410.0" y1="130.0" x2="710.0" y2="130.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="490" y1="130" x2="490" y2="100" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-ray)"/>
+  <text x="496" y="104" text-anchor="start" font-size="11" fill="#2D3748">n</text>
+  <line x1="450" y1="130" x2="450" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l129-ray)"/>
+  <text x="456" y="164" text-anchor="start" font-size="11" fill="#C53030">-n, used</text>
+  <rect x="556.0" y="134.0" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="556.0" y="126.0" width="8.0" height="8.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="546" y="122" text-anchor="end" font-size="10" fill="#718096">p</text>
+  <rect x="666.0" y="194.0" width="12.0" height="12.0" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="682" y="204" text-anchor="start" font-size="10" fill="#2D3748">light</text>
+  <line x1="560.0" y1="138.0" x2="668.0" y2="194.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="530" y="158" text-anchor="end" font-size="10" fill="#C53030">origin</text>
+  <text x="20" y="226" text-anchor="start" font-size="11" fill="#2D3748">tmin 0; tmax the distance from the origin to the light, times (1 - 1e-4): a bulb at the light is not an occluder.</text>
+</svg></div>
+<div class="fig"><!-- diagram:l129-lights -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l129-lights" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">ChooseShadowedLights(lights, point, 2): the largest intensity / distance squared get the rays</text>
+  <rect x="20" y="40" width="140" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="90.0" y="61.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">light 0</text>
+  <text x="180" y="62" text-anchor="start" font-size="11" fill="#2D3748">1 at distance 1</text>
+  <text x="360" y="62" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">score 1</text>
+  <text x="480" y="62" text-anchor="start" font-size="11" fill="#2D3748">second: traced</text>
+  <rect x="20" y="84" width="140" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="90.0" y="105.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">light 1</text>
+  <text x="180" y="106" text-anchor="start" font-size="11" fill="#2D3748">10 at distance 5</text>
+  <text x="360" y="106" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">score 0.4</text>
+  <text x="480" y="106" text-anchor="start" font-size="11" fill="#2D3748">third: not traced</text>
+  <rect x="20" y="128" width="140" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="90.0" y="149.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">light 2</text>
+  <text x="180" y="150" text-anchor="start" font-size="11" fill="#2D3748">4 at distance 1</text>
+  <text x="360" y="150" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">score 4</text>
+  <text x="480" y="150" text-anchor="start" font-size="11" fill="#2D3748">first: traced</text>
+  <text x="20" y="184" text-anchor="start" font-size="11" fill="#2D3748">Returned: 2, 0. Equal scores keep index order; a light at the point itself scores the most.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>MakeShadowRay</code>: work out the way from the point to the light, the light less the point. If its dot product with
+   the normal is below <code>0.0f</code>, negate the normal.</li>
+<li>Make a <code>ShadowRay</code>. Its origin is <code>OffsetRayOrigin()</code> of the point and that normal.</li>
+<li>Work out the way from the origin to the light, and its length with <code>std::sqrt</code>.</li>
+<li>If the length is above <code>0.0f</code>, the direction is the way divided by its length; otherwise it is the normal.</li>
+<li>Set the ray's <code>tmin</code> to <code>0.0f</code>, and its <code>tmax</code> to the length times one less a ten-thousandth (<code>1.0f</code> less
+   <code>0.0001f</code>), worked out in float.</li>
+<li>Return the ray.</li>
+<li><code>ChooseShadowedLights</code>: make an empty list of pairs, each a score and a light's index (a <code>std::pair</code> of a <code>float</code>
+   and a <code>uint32_t</code>).</li>
+<li>For each light, by index: work out its squared distance to the point. Its score is its intensity divided by that
+   when it is above <code>0.0f</code>, and infinity (<code>std::numeric_limits</code>) otherwise. Add the score and the index to the list.</li>
+<li>Sort the list with <code>std::stable_sort</code>, a pair going first when its score is the larger.</li>
+<li>Return the indices of the first pairs of the list, as many as the budget, or all of them when there are fewer.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>The ray</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the normal is negated when it points away from the light, its dot product with <code>light − p</code> below 0; a light in the <span class="no-term">surface</span>'s plane, a dot product of exactly 0, is not behind it</strong></td><td style="padding:4px 8px">the header: "its origin offset to the light's side of the <span class="no-term">surface</span> (the normal flipped when the light is behind it)". Offset the other way, the origin is on the wrong side and the ray meets the <span class="no-term">surface</span> at once. The test lights a <span class="no-term">surface</span> from behind and expects the origin below it and the direction down; a light in the plane, and the origin above. Never flipping, and flipping for a light in the plane, are each caught (<a href="renders/129/mutations.out"><code>renders/mutations.out</code></a>, "ray: never flipped", "ray: flipped for a light in the plane").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the origin is <code>OffsetRayOrigin(p, n)</code>, with that normal</strong></td><td style="padding:4px 8px">the header: "its origin offset". The test expects the origin at 65,538 for a point at 65,536, and the traced test expects no ray to meet the floor it starts on. The point itself as the origin is caught ("ray: origin not offset").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the direction is from the origin to the light, normalised, and the distance its length</strong></td><td style="padding:4px 8px">the header: "its direction, from that origin to the light, normalised". The test expects, at 65,536, the direction's z exactly 1 and a <code>tmax</code> of 8 times (1 − 1e-4), and, for a light 6 across and 10 up from <code>p</code>, the direction (0.6, 0, 0.8) of 6 across and 8 up from the origin. The direction from <code>p</code>, the direction from <code>p</code> with the distance from the origin, and a direction not normalised are each caught ("ray: direction from p", "ray: direction from p, distance from the origin", "ray: direction not normalised").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a light at the origin itself gives the normal as the direction and a <code>tmax</code> of 0</strong></td><td style="padding:4px 8px">the header: "or the normal if the light is at the origin". A ray query's direction must not hold a NaN (VUID-RuntimeSpirv-OpRayQueryInitializeKHR-06351). The test puts the light exactly at the offset origin. Dividing by the distance anyway is caught ("ray: no normal at distance 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>tmin</code> is 0</strong></td><td style="padding:4px 8px">the header: "tmin 0"; the offset already <span class="no-term">moved</span> the origin off the <span class="no-term">surface</span> (Step 8). The test expects 0. A <code>tmin</code> of 0.001 is caught ("ray: tmin 0.001").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>tmax</code> is the distance times <code>(1.0f - 1e-4f)</code>, in float</strong></td><td style="padding:4px 8px">the header: "tmax the distance times (1 - 1e-4), just short of the light, so geometry at the light itself does not count". The test compares it exactly with <code>8.0f * (1.0f - 1e-4f)</code> and <code>10.0f * (1.0f - 1e-4f)</code>. The whole distance is caught ("ray: tmax the whole distance").</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>The lights</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each light scores its intensity over its squared distance to the point</strong></td><td style="padding:4px 8px">the header: "those with the largest intensity / distance squared". With three lights and two rays, the test expects intensity 4 at distance 1 and 1 at distance 1 (indices 2, 0), not 10 at distance 5 (score 0.4). The distance not squared is caught ("lights: distance not squared").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a squared distance of 0 scores <code>+infinity</code>, whatever the intensity</strong></td><td style="padding:4px 8px">the header: "A light at the point itself counts as the largest, whatever its intensity". The test puts a light of intensity 0 at the point beside one of 100, and expects it alone for a budget of 1. A score of 0 there is caught ("lights: at the point scores 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>largest score first, and equal scores in index order, on every platform</strong></td><td style="padding:4px 8px">the header: "largest first, equal ones in index order". The test expects 0, 1 of three equal lights, and all forty of forty equal lights in index order. Smallest first is caught ("lights: smallest first"), and so is <code>std::sort</code> in place of <code>std::stable_sort</code>, on the course's machine ("lights: unstable sort").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the result is the first <code>budget</code> indices, or all of them when there are fewer lights</strong></td><td style="padding:4px 8px">the header: "the indices of those with the largest" score, when "only budget rays can be afforded". A budget of 0 is an empty list, shadows switched off; a budget of 8 for two lights is both, largest first, as the tests expect. The budget ignored, and one index past it, are each caught ("lights: budget ignored", "lights: one past the budget").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>9 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A shadow ray points at the light and stops just short of it</span></li><li><span class="no-term">The direction and the distance are taken from the offset origin</span></li><li><span class="no-term">A light behind the <span class="no-term">surface</span> gets its origin on the light&#x27;s side</span></li><li><span class="no-term">The shadowed lights are those that contribute most</span></li><li><span class="no-term">Equal contributions go to the lower index</span></li><li><span class="no-term">A budget larger than the lights shadows them all, largest first</span></li><li><span class="no-term">A budget of zero shadows nothing</span></li><li><span class="no-term">A light at the point itself counts as the largest, without dividing by zero</span></li><li><span class="no-term">Shadow rays made at 65,536 find the occluder above, and not the floor they start on</span></li></ul><p>The last test traces 64 of your rays on the GPU, from one float step under a floor at 65,536. It first checks each ray on the CPU, every number finite, <code>tmin</code> at least 0 and no larger than <code>tmax</code>, and traces nothing if one is not. It needs a GPU with ray queries; elsewhere it is skipped, and says why.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::sqrt</code> gives the length. <code>std::numeric_limits&lt;float&gt;::infinity()</code> is the score for a light at the point. A
+<code>std::vector</code> of <code>std::pair&lt;float, uint32_t&gt;</code>, score and index, sorted by <code>std::stable_sort</code> with a comparison that
+puts the larger score first, gives the order. The trap is the direction: take it from the offset origin, not from <code>p</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>MakeShadowRay(p, n, light):
+    if dot(n, light - p) &lt; 0: n = -n                  (lit from behind)
+    origin = OffsetRayOrigin(p, n)
+    d = light - origin; distance = length of d
+    direction = d / distance if distance &gt; 0, else n
+    return { origin, direction, tmin = 0,
+             tmax = distance * (1.0f - 1e-4f) }
+
+ChooseShadowedLights(lights, point, budget):
+    scored = empty list of (score, index)
+    for each light i:
+        d2 = the squared distance from point to its position
+        score = intensity / d2 if d2 &gt; 0, else +infinity
+        add (score, i)
+    stable sort scored, the larger score first
+    return the indices of the first min(budget, count) entries</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/ShadowRays.cpp</code></p><pre><code>ShadowRay MakeShadowRay(Vec3 p, Vec3 n, Vec3 light) noexcept
+{
+    const Vec3 toLight{light[0] - p[0], light[1] - p[1], light[2] - p[2]};
+    if (n[0] * toLight[0] + n[1] * toLight[1] + n[2] * toLight[2] &lt; 0.0f) n = {-n[0], -n[1], -n[2]};   // lit from behind
+    ShadowRay ray;
+    ray.origin = OffsetRayOrigin(p, n);
+    const Vec3 d{light[0] - ray.origin[0], light[1] - ray.origin[1], light[2] - ray.origin[2]};
+    const float distance = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    ray.direction = distance &gt; 0.0f ? Vec3{d[0] / distance, d[1] / distance, d[2] / distance} : n;
+    ray.tmin = 0.0f;
+    ray.tmax = distance * (1.0f - 1e-4f);
+    return ray;
+}
+
+std::vector&lt;uint32_t&gt; ChooseShadowedLights(const std::vector&lt;LightCandidate&gt;&amp; lights, Vec3 point, uint32_t budget)
+{
+    std::vector&lt;std::pair&lt;float, uint32_t&gt;&gt; scored;               // intensity / distance², and the light's index
+    for (uint32_t i = 0; i &lt; lights.size(); ++i)
+    {
+        const Vec3&amp; q = lights[i].position;
+        const float d2 = (q[0] - point[0]) * (q[0] - point[0]) + (q[1] - point[1]) * (q[1] - point[1]) +
+                         (q[2] - point[2]) * (q[2] - point[2]);
+        scored.push_back({d2 &gt; 0.0f ? lights[i].intensity / d2 : std::numeric_limits&lt;float&gt;::infinity(), i});
+    }
+    std::stable_sort(scored.begin(), scored.end(), [](const auto&amp; a, const auto&amp; b) { return a.first &gt; b.first; });
+    std::vector&lt;uint32_t&gt; chosen;
+    for (uint32_t k = 0; k &lt; scored.size() &amp;&amp; k &lt; budget; ++k) chosen.push_back(scored[k].second);
+    return chosen;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>17 of 17 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 129 · Traced shadow integration
+
+  17 of 17 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A shadow ray points at the light and stops just short of it</span></li><li><span class="no-term">The direction and the distance are taken from the offset origin</span></li><li><span class="no-term">A light behind the <span class="no-term">surface</span> gets its origin on the light&#x27;s side</span></li><li><span class="no-term">The shadowed lights are those that contribute most</span></li><li><span class="no-term">Equal contributions go to the lower index</span></li><li><span class="no-term">A budget larger than the lights shadows them all, largest first</span></li><li><span class="no-term">A budget of zero shadows nothing</span></li><li><span class="no-term">A light at the point itself counts as the largest, without dividing by zero</span></li><li><span class="no-term">Shadow rays made at 65,536 find the occluder above, and not the floor they start on</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 129)
+TestEngine.bat 129
+REM this lesson and every one before it
+TestEngine.bat 129 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Near the origin, the offset is a small fixed amount</td><td>Step 8</td><td>near zero</td></tr>
+<tr><td>Far away, the offset is float steps: 256 per unit of the normal</td><td>Step 8</td><td>far away</td></tr>
+<tr><td>A negative coordinate <span class="no-term">moves</span> the way the normal points</td><td>Step 8</td><td>the sign</td></tr>
+<tr><td>The offset point is on the normal&#x27;s side, at every magnitude</td><td>Step 8</td><td>every magnitude</td></tr>
+<tr><td>Rays from the offset origin never hit their own triangle</td><td>Step 8</td><td>Step 2's rays</td></tr>
+<tr><td>The offset&#x27;s lift grows with the coordinate</td><td>Step 9</td><td>the lift</td></tr>
+<tr><td>Steps that cross a power of two lift further</td><td>Step 9</td><td>across a power</td></tr>
+<tr><td>The largest magnitude keeps the lift under the contact distance</td><td>Step 9</td><td>how far</td></tr>
+<tr><td>A shadow ray points at the light and stops just short of it</td><td>Step 10</td><td>the ray</td></tr>
+<tr><td>The direction and the distance are taken from the offset origin</td><td>Step 10</td><td>from the origin</td></tr>
+<tr><td>A light behind the <span class="no-term">surface</span> gets its origin on the light&#x27;s side</td><td>Step 10</td><td>lit from behind</td></tr>
+<tr><td>The shadowed lights are those that contribute most</td><td>Step 10</td><td>the lights</td></tr>
+<tr><td>Equal contributions go to the lower index</td><td>Step 10</td><td>ties</td></tr>
+<tr><td>A budget larger than the lights shadows them all, largest first</td><td>Step 10</td><td>a large budget</td></tr>
+<tr><td>A budget of zero shadows nothing</td><td>Step 10</td><td>no budget</td></tr>
+<tr><td>A light at the point itself counts as the largest, without dividing by zero</td><td>Step 10</td><td>at the point</td></tr>
+<tr><td>Shadow rays made at 65,536 find the occluder above, and not the floor they start on</td><td>Step 10</td><td>traced</td></tr>
+</table>
+<p><strong>Done when</strong> all 17 pass, and <code>TestEngine.bat 129 upto</code> passes too. The last traces your rays on the GPU, and needs a
+GPU with ray queries; elsewhere it is skipped, and says why.</p>
+<p>Of 34 small changes to the reference implementation's code for this lesson, 32 were caught by these tests
+(<a href="renders/129/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/129/mutations.out"><code>renders/mutations.out</code></a>). The two that passed are the two the rules say are checked only by
+reading them: the steps added to the bits as an <code>int32_t</code> (Step 8), and where <code>LargestMagnitudeFor</code>'s doubling stops
+(Step 9).</p>
+<div class="box"><span class="box-title">At work</span><p>Large worlds keep positions in double, or in a coarse cell and a float within it, and render relative to the camera, so
+what the GPU sees stays near the origin; Step 5 measured why. The offset is then the guard against the rounding that is
+left, and its lift is checked against the world's contact distances. When a scene has many more lights than rays, the
+choice is made per pixel or per tile. A choice that changes from frame to frame while nothing <span class="no-term">moves</span> makes the shadows
+flicker; one made, as here, from the lights and the point alone, ties broken by index, gives the same lights every
+frame.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="130-traced-reflections.html">Lesson 130</a> is traced reflections.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M19-importance-sampling-revisited.html"><span class="arrow">←</span> M19. Importance sampling, revisited</a>
+<a href="130-traced-reflections.html" class="next">130. Traced reflections <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

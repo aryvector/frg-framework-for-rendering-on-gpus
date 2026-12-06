@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 3 catalogue — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Dispatch sizing</a>
+<a href="#sec1">Recording helpers</a>
+<a href="#sec2">Queue families</a>
+<a href="#sec3">CommandPoolBuilder</a>
+<a href="#sec4">Fences and semaphores</a>
+<a href="#sec5">SubmitBuilder</a>
+<a href="#sec6">CommandPoolSet</a>
+<a href="#sec7">Render graph: order and lifetimes</a>
+<a href="#sec8">Render graph: barriers</a>
+<a href="#sec9">Sparse textures</a>
+<a href="#sec10">Streaming</a>
+<a href="#sec11">Robustness</a>
+<a href="#sec12">External memory</a>
+<a href="#sec13">Timestamps</a>
+<a href="#sec14">Queries</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 3 · Catalogue</span></div>
+<div class="eyebrow">Part 3 · Compute, async, and memory in earnest · Catalogue</div>
+<h1><span class="emoji">🧰</span>What your engine can do after Part 3</h1>
+<div class="box teal"><span class="box-title">Nothing to write here</span>
+<p>Every component Part 3 added to the engine, with what it is for and an example of using it — a page to come back to when you
+need one. The examples are real code: each one is compiled against the engine's headers whenever the course is checked, so none of
+them can show a call that does not exist.</p></div>
+
+<h2 id="sec0">Dispatch sizing</h2>
+<p class="catalogue-where"><a href="../lessons/55-compute-pipelines.html">Lesson 55</a> · <code>Pipelines/Compute.hpp</code></p>
+<p>How many workgroups a problem needs — rounded up, never short — and whether the device allows them and their shared memory, checked before the dispatch rather than discovered as missing pixels.</p>
+<pre><code>const DispatchSize local{16u, 16u, 1u};                   // the shader&#x27;s local_size
+const DispatchSize groups = DispatchFor({1920u, 1080u, 1u}, local);   // 120 x 68 x 1
+for (const std::string&amp; problem : ValidateDispatch(groups, local, limits))
+    LogError() &lt;&lt; LogCategoryName{&quot;Compute&quot;} &lt;&lt; problem &lt;&lt; End();
+if (SharedMemoryFits(16u * 16u * sizeof(float), limits))
+    vkCmdDispatch(cmd, groups.x, groups.y, groups.z);</code></pre>
+
+<h2 id="sec1">Recording helpers</h2>
+<p class="catalogue-where"><a href="../lessons/55-compute-pipelines.html">Lesson 55</a> · <code>Commands/Recording.hpp</code></p>
+<p>One vkCmd... command each, with the sizes, counts and layouts that are easy to get wrong checked first: push constants sized from their type, buffer fills and small updates, clears, a blit and a resolve. Given, not written.</p>
+<pre><code>struct Push { float time; uint32_t frame; };   // 8 bytes: sizeof(T) is the size pushed
+RecordPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, Push{0.5f, 12u});
+RecordFillBuffer(cmd, counters, 0u, VK_WHOLE_SIZE, 0u);   // every counter back to 0
+VkClearColorValue black{};
+// target is in TRANSFER_DST_OPTIMAL; any other layout is asserted, nothing recorded
+RecordClearColorImage(cmd, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, black);</code></pre>
+
+<h2 id="sec2">Queue families</h2>
+<p class="catalogue-where"><a href="../lessons/59-multi-queue-submission.html">Lesson 59</a> · <code>Devices/Queues.hpp</code></p>
+<p>Which family runs what: graphics and present together, compute on a dedicated family when there is one, uploads on a transfer family — and whether a resource must change ownership to move between them.</p>
+<pre><code>const auto graphics = FindGraphicsFamily(families);
+const auto compute = FindAsyncComputeFamily(families);   // falls back to graphics
+const auto transfer = FindTransferFamily(families);
+const bool transferOwnership = graphics &amp;&amp; compute &amp;&amp;
+    NeedsOwnershipTransfer(*compute, *graphics, VK_SHARING_MODE_EXCLUSIVE);</code></pre>
+
+<h2 id="sec3">CommandPoolBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/59-multi-queue-submission.html">Lesson 59</a> · <code>Commands/Command.hpp</code></p>
+<p>Command pools described by what they allow — buffers reset one at a time, short-lived buffers, protected work — and primary or secondary buffers from them, begun with the usage they need.</p>
+<pre><code>auto pool = CommandPoolBuilder()
+                .SetQueueFamily(graphicsFamily)
+                .SetTransient(true)     // short-lived buffers
+                .Build(device);
+if (!pool) return pool.GetError();
+auto buffers = pool-&gt;AllocatePrimary(2u);
+if (!buffers) return buffers.GetError();
+CommandBuffer cmd((*buffers)[0]);
+Result&lt;void&gt; begun = cmd.Begin(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
+if (!begun) return begun;
+// ... record ...
+return cmd.End();</code></pre>
+
+<h2 id="sec4">Fences and semaphores</h2>
+<p class="catalogue-where"><a href="../lessons/59-multi-queue-submission.html">Lesson 59</a> · <code>Sync/Sync.hpp</code></p>
+<p>A fence the CPU waits on — created signalled, so the first frame&#x27;s wait returns at once — and semaphores the GPU waits on: binary, or a timeline counting up with a value for every step.</p>
+<pre><code>auto frameDone = FenceBuilder().SetSignalled(true).Build(device);
+if (!frameDone) return frameDone.GetError();
+auto imageReady = SemaphoreBuilder().Build(device);
+if (!imageReady) return imageReady.GetError();
+auto computeDone = SemaphoreBuilder().SetTimeline(0u).Build(device);
+if (!computeDone) return computeDone.GetError();
+return frameDone-&gt;Wait();</code></pre>
+
+<h2 id="sec5">SubmitBuilder</h2>
+<p class="catalogue-where"><a href="../lessons/59-multi-queue-submission.html">Lesson 59</a> · <code>Sync/Sync.hpp</code></p>
+<p>One submission as what it waits for, runs and signals — each wait blocking only the stages that need it, timeline values where they apply — so a frame&#x27;s dependencies read as a list rather than three arrays.</p>
+<pre><code>return SubmitBuilder()
+    .AddWait(imageReady, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT)
+    .AddWait(computeDone, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, frameNumber)
+    .AddCommandBuffer(frameCommands)
+    .AddSignal(renderDone, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT)
+    .Submit(graphics, frameFence);</code></pre>
+
+<h2 id="sec6">CommandPoolSet</h2>
+<p class="catalogue-where"><a href="../lessons/60-command-pools-per-thread.html">Lesson 60</a> · <code>Commands/CommandPoolSet.hpp</code></p>
+<p>One command pool per recording thread per frame in flight, because a pool must never be used by two threads at once — and a check that a recording plan honours that.</p>
+<pre><code>const CommandPoolSet pools(4u, 2u);                  // 4 threads, 2 frames: 8 pools
+const uint32_t mine = pools.IndexFor(2u, 1u);        // thread 2, frame 1
+const std::vector&lt;PlannedRecording&gt; plan{{0u, 0u, pools.IndexFor(0u, 0u)},
+                                         {1u, 0u, pools.IndexFor(1u, 0u)}};
+for (const std::string&amp; problem : ValidateRecordingPlan(plan))
+    LogError() &lt;&lt; LogCategoryName{&quot;Recording&quot;} &lt;&lt; problem &lt;&lt; End();</code></pre>
+
+<h2 id="sec7">Render graph: order and lifetimes</h2>
+<p class="catalogue-where"><a href="../lessons/65-the-render-graph-part-one.html">Lesson 65</a> · <code>FrameGraph/RenderGraph.hpp</code></p>
+<p>Passes declare what they read and write; the graph finds an order that respects every dependency, and when each resource is first and last used — so two resources never alive at once can share memory.</p>
+<pre><code>enum : uint32_t { GBuffer, Lighting, Bloom, Final };      // resources
+const std::vector&lt;PassDescription&gt; passes{
+    {&quot;geometry&quot;, {{GBuffer, Access::Write}}},
+    {&quot;lighting&quot;, {{GBuffer, Access::Read}, {Lighting, Access::Write}}},
+    {&quot;bloom&quot;,    {{Lighting, Access::Read}, {Bloom, Access::Write}}},
+    {&quot;compose&quot;,  {{Lighting, Access::Read}, {Bloom, Access::Read},
+                  {Final, Access::Write}}}};
+const std::vector&lt;uint32_t&gt; order = TopologicalOrder(passes);
+const auto lives = ResourceLifetimes(passes, order);
+// the G-buffer is dead before bloom is born: they can share memory
+const bool share = lives[GBuffer] &amp;&amp; lives[Bloom]
+                &amp;&amp; CanAlias(*lives[GBuffer], *lives[Bloom]);</code></pre>
+
+<h2 id="sec8">Render graph: barriers</h2>
+<p class="catalogue-where"><a href="../lessons/66-the-render-graph-part-two.html">Lesson 66</a> · <code>FrameGraph/RenderGraph.hpp</code></p>
+<p>The barrier between two uses of a resource, worked out from what each use is — stages, access and layout — and no barrier at all where none is needed, such as two reads.</p>
+<pre><code>if (const auto b = BarrierFor(Usage::ColourAttachment, Usage::SampledTexture)) {
+    VkImageMemoryBarrier2 barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    barrier.srcStageMask = b-&gt;srcStage;   barrier.srcAccessMask = b-&gt;srcAccess;
+    barrier.dstStageMask = b-&gt;dstStage;   barrier.dstAccessMask = b-&gt;dstAccess;
+    barrier.oldLayout = b-&gt;oldLayout;     barrier.newLayout = b-&gt;newLayout;
+    barrier.image = lighting;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};
+    VkDependencyInfo dependency{};
+    dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.imageMemoryBarrierCount = 1u;
+    dependency.pImageMemoryBarriers = &amp;barrier;
+    vkCmdPipelineBarrier2(cmd, &amp;dependency);
+}</code></pre>
+
+<h2 id="sec9">Sparse textures</h2>
+<p class="catalogue-where"><a href="../lessons/73-sparse-resources.html">Lesson 73</a> · <code>GpuMemory/Sparse.hpp</code></p>
+<p>An image at its full size from the start, memory bound to it one tile at a time: the device&#x27;s tiles and page, each tile&#x27;s bind with the last one cut at the level&#x27;s edge, and a check of the binds the validation layer misses.</p>
+<pre><code>// The device&#x27;s tiles and page, for a 1000 x 600 image of 10 levels.
+Result&lt;SparseImageLayout&gt; layout = QuerySparseLayout(device, image, {1000u, 600u}, 10u);
+if (!layout) return layout.GetError();
+const VkExtent2D tiles = TilesInLevel(*layout, 0u);   // 8 x 5 at 128 x 128
+const TileCoord last{tiles.width - 1u, tiles.height - 1u, 0u};
+const std::vector&lt;TileBinding&gt; plan = {{{0u, 0u, 0u}, 0u}, {last, layout-&gt;pageBytes}};
+for (const std::string&amp; problem :
+     ValidateTileBindings(*layout, plan, memoryBytes, false))   // what the layer misses
+    LogError() &lt;&lt; LogCategoryName{&quot;Sparse&quot;} &lt;&lt; problem &lt;&lt; End();
+const VkSparseImageMemoryBind binds[2] = {
+    MakeTileBind(*layout, {0u, 0u, 0u}, memory, 0u),
+    MakeTileBind(*layout, last, memory, layout-&gt;pageBytes)};   // cut at the edge
+return BindSparse(device, image, binds, {});</code></pre>
+
+<h2 id="sec10">Streaming</h2>
+<p class="catalogue-where"><a href="../lessons/74-the-streaming-allocator.html">Lesson 74</a> · <code>GpuMemory/Streaming.hpp</code></p>
+<p>A memory budget for streamed resources: what to evict to make room (least recently used first, never anything a frame in flight still uses), a load refused before it evicts anything when it cannot fit, and the level worth loading for the size a texture is seen on screen.</p>
+<pre><code>const uint64_t budget = 512ull &lt;&lt; 20;
+const uint32_t level = DesiredMip(180u, 2048u, 12u);   // 180 pixels: level 3
+const uint64_t needed = (2048ull &gt;&gt; level) * (2048ull &gt;&gt; level) * 4u;
+const EvictionPlan plan = ChooseEvictions(resident, budget, needed, frame, 2u);
+if (!plan.fits)
+    return 0u;   // refused: nothing was evicted for it</code></pre>
+
+<h2 id="sec11">Robustness</h2>
+<p class="catalogue-where"><a href="../lessons/78-robustness-and-null-descriptors.html">Lesson 78</a> · <code>Descriptors/Robustness.hpp</code></p>
+<p>Reads past the end of a descriptor&#x27;s range as 0 and writes there dropped, asked of the device only when it has them; and descriptors written with no resource on purpose, checked before Vulkan sees them.</p>
+<pre><code>RobustnessRequest request;
+request.bufferAccess2 = true;    // brings robustBufferAccess with it
+request.nullDescriptor = true;   // empty slots on purpose
+Result&lt;RobustnessPlan&gt; plan = PlanRobustness(QueryRobustness(physical), request);
+if (!plan) return plan.GetError();   // &quot;the device lacks nullDescriptor&quot;
+ApplyRobustness(builder, *plan, chain);   // chain lives until Build returns
+const VkDescriptorBufferInfo empty = NullBufferInfo();   // offset 0, VK_WHOLE_SIZE
+VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+write.descriptorCount = 1u;
+write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+write.pBufferInfo = &amp;empty;
+const auto problems =
+    ValidateNullDescriptors(std::span(&amp;write, 1u), plan-&gt;nullDescriptor);
+for (const std::string&amp; problem : problems)
+    LogError() &lt;&lt; LogCategoryName{&quot;Robustness&quot;} &lt;&lt; problem &lt;&lt; End();</code></pre>
+
+<h2 id="sec12">External memory</h2>
+<p class="catalogue-where"><a href="../lessons/79-external-memory-and-semaphores.html">Lesson 79</a> · <code>GpuMemory/ExternalMemory.hpp</code></p>
+<p>Memory one device exports as a file descriptor and another, in this process or another, imports: the size, type and identifiers travel with the handle, and the import is checked before Vulkan sees it.</p>
+<pre><code>// from: made with VkExternalMemoryBufferCreateInfo naming OPAQUE_FD
+Result&lt;ExportableMemory&gt; memory = AllocateExportable(
+    exporter, from, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, false);
+if (!memory) return memory.GetError();
+vkBindBufferMemory(exporter.Handle(), from, memory-&gt;memory, 0u);
+Result&lt;ExportedMemory&gt; exported = ExportMemoryFd(exporter, *memory);
+if (!exported) return exported.GetError();
+// fd, size, type and identifiers go to the importer together
+return ImportMemoryFd(importer, *exported, toTypes);   // exported-&gt;fd is now -1</code></pre>
+
+<h2 id="sec13">Timestamps</h2>
+<p class="catalogue-where"><a href="../lessons/80-timestamp-queries.html">Lesson 80</a> · <code>Profiling/Timestamps.hpp</code></p>
+<p>GPU time from timestamp queries: a timer of regions written around work in a command buffer, read back without waiting, ticks to nanoseconds across a wrap, and a smoothed estimate that does not jump every frame.</p>
+<pre><code>auto props = QueryTimestampProperties(device.PhysicalHandle(),
+                                      device.GraphicsQueue().FamilyIndex());
+if (!props) return 0.0;   // this queue writes no timestamps
+auto timer = GpuTimer::Create(device, 1u, *props);   // one region: 2 queries
+if (!timer) return 0.0;
+timer-&gt;Reset(cmd);
+timer-&gt;Begin(cmd, 0u);   // TOP_OF_PIPE
+// ... the shadow pass ...
+timer-&gt;End(cmd, 0u);     // BOTTOM_OF_PIPE
+// after the submission has run: nullopt for a region not yet written
+auto times = timer-&gt;Read();
+if (!times || !(*times)[0]) return lastEstimate.value_or(0.0);
+return SmoothedEstimate(lastEstimate, *(*times)[0], 0.1);</code></pre>
+
+<h2 id="sec14">Queries</h2>
+<p class="catalogue-where"><a href="../lessons/81-occlusion-and-pipeline-statistics-queries.html">Lesson 81</a> · <code>Profiling/Queries.hpp</code></p>
+<p>Occlusion queries that count the samples a draw passed, and pipeline statistics queries that count each stage&#x27;s work; read without waiting, and occlusion culling&#x27;s decision from last frame&#x27;s answers.</p>
+<pre><code>// last frame: occlusion.Begin(cmd, object), the bounding box, occlusion.End
+auto answers = occlusion.Read();   // no wait: nullopt where there is no answer yet
+if (!answers) return 0u;
+const auto&amp; samples = (*answers)[object];
+const bool draw = IsVisible(samples ? std::optional((*samples)[0]) : std::nullopt);
+// statistics: values in the order of their bits
+const VkQueryPipelineStatisticFlags asked =
+    VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT |
+    VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
+auto stats = statistics.Read();
+if (!draw || !stats || !(*stats)[0]) return 0u;
+return (*(*stats)[0])[*StatisticIndex(asked,
+    VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT)];   // value 1</code></pre>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M12-linear-systems.html"><span class="arrow">←</span> M12. Linear systems</a>
+<a href="../lessons/82-indirect-command-buffers.html" class="next">82. Engine: Indirect command buffers <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

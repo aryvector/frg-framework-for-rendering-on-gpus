@@ -1,0 +1,13 @@
+#version 450
+// Lesson 91's test: the cone test on the GPU, for each meshlet record uploaded from C++: kept 1, culled 0.
+layout(local_size_x = 64) in;
+struct MeshletGpu { uint vertexOffset; uint vertexCount; uint triangleOffset; uint triangleCount; vec4 cone; };
+layout(std430, set = 0, binding = 0) readonly buffer Meshlets { MeshletGpu meshlets[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Kept { uint kept[]; };
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(meshlets.length())) return;
+    const vec4 cone = meshlets[i].cone;   // the axis in xyz, the cutoff in w
+    kept[i] = dot(cone.xyz, vec3(0.0, 0.0, 1.0)) > cone.w ? 0u : 1u;
+}

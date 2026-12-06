@@ -1,0 +1,639 @@
+lesson: 16
+title: Mapped memory: coherent or not
+emoji: 🧽
+kind: Engine
+time: about two and a half hours, in one or two sittings: the warm-up and Steps 1 to 8 (caches, atoms, the order of a round trip), then Steps 9 to 14 (the code). Step 8 is a good place to stop.
+
+# Warm-up
+
+One fixit from Lesson 15, about fifteen minutes. A colleague's loader returns a fence and still lets the GPU's copy read
+memory that has been given back: before you run it, find the line where its staging buffer is destroyed.
+
+@fixit 01d
+
+# Before you start
+
+@outcome
+Lesson 15 wrote bytes through a mapped pointer and the GPU saw them. On the course's machine that always works, because
+its memory is coherent: the hardware keeps the CPU's view and the GPU's view of it the same. Some GPUs also offer mapped
+memory that is not coherent, and there the CPU's writes and the GPU's writes reach each other only when asked. This
+lesson adds the asking: `Flush` and `Invalidate` on the allocator and on `Buffer`, in the whole atoms Vulkan works in,
+and an allocator that never lets two allocations in such memory share an atom.
+
+**Time:** about two and a half hours, in one or two sittings: the warm-up and Steps 1 to 8 (caches, atoms, the order
+of a round trip), then Steps 9 to 14 (the code). Step 8 is a good place to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two copies of the same bytes {background}
+
+A CPU does not write straight to memory. It writes into its cache, a small fast copy of the bytes it has used lately,
+and the cache writes them out to memory later, when it needs the room. Reading is the same: once some bytes are in the
+cache, the CPU reads the cache's copy, not the memory. The GPU reads and writes the memory. So a mapped buffer can have
+its bytes in two places at once, and they can differ:
+
+@figure caches
+
+Lesson 11, Step 5 named the property that settles this. In memory with `VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`, the
+hardware keeps the two in step: no flush or invalidate is needed for the CPU's writes to reach the GPU, or the GPU's the
+CPU (the GPU's work still has to be ordered, Step 4). In
+host-visible memory without that bit, nothing does, and the program must say when, with two calls:
+
+- To {{flush|flush|flush,flushes,flushed,flushing|To push the CPU's writes to mapped memory that is not coherent out of its cache to the memory itself, with vkFlushMappedMemoryRanges, so that the GPU can see them.}} a range is to push the CPU's writes to it out to the memory, with `vkFlushMappedMemoryRanges`.
+  It comes after the CPU writes and before the submit of the work that reads them.
+- To {{invalidate|invalidate-mapped|invalidate,invalidates,invalidated,invalidating|To throw away the CPU's cached copy of a range of mapped memory that is not coherent, with vkInvalidateMappedMemoryRanges, so that its next read fetches what the GPU wrote.}} a range is to throw away the cache's copy of it, with `vkInvalidateMappedMemoryRanges`, so that the
+  CPU's next read fetches the memory. It comes after the GPU writes and before the CPU reads.
+
+Forgetting either is not an error Vulkan reports. The GPU reads old bytes, or the CPU does, and nothing says so.
+
+## Step 2 · Atoms {background}
+
+Hardware keeps memory in step in runs of several bytes, not byte by byte: a cache holds runs of bytes, called its lines
+(64 bytes each on the course's machine's CPU, as its `/sys/devices/system/cpu` reports), not single bytes. Vulkan
+gives the program the unit as one number in the device's limits, `nonCoherentAtomSize`, a power of two. Flushes and
+invalidates work in {{atoms|atom|atom,atoms|A run of nonCoherentAtomSize bytes, starting at a multiple of it: the unit in which mapped memory that is not coherent is flushed and invalidated.}} of that many bytes, so a `VkMappedMemoryRange`
+must start on an atom (`VUID-VkMappedMemoryRange-offset-00687`), and its size must be a whole number of atoms, unless
+the range ends at the end of the memory (`VUID-VkMappedMemoryRange-size-01390`). A size of `VK_WHOLE_SIZE` means "from
+the offset to the end of the mapping"; FRG maps each block whole (Lesson 11, Steps 5 and 14), so that is the end of the
+block.
+
+So a range a program wants is widened to whole atoms before it goes to Vulkan: the offset rounded down to its atom, the
+end rounded up to its atom.
+
+@figure atoms
+
+Measured on the course's machine, lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), with a small program of raw
+Vulkan calls and the validation layer (SDK 1.4.357) on; it prints the first 120 characters of each report. The atom is
+64 bytes. A flush at offset 3 and one of 70 bytes are both reported by the layer, which says what is wrong with each,
+the offset or the size. Both still return 0, which is `VK_SUCCESS`. That is because this program's messenger returns
+`VK_FALSE`: the layer reports the call and then passes it on to the driver, which takes a range that breaks the rule.
+(The tests' messenger returns `VK_TRUE`, which stops such a call in the layer.) A range of 128 bytes from 0 passes:
+
+@terminal renders/make.out 1-7
+
+## Step 3 · Two allocations in one atom {background}
+
+Widening a range flushes or invalidates bytes the program did not ask for. That is harmless only if those bytes belong
+to the same allocation. Lesson 11's allocator packs allocations as tightly as their alignment allows, so in memory that
+is not coherent, two of them can share an atom, and then invalidating one destroys the other's work:
+
+@figure shared
+
+Nothing reports this, and it depends on timing: whether the cache had written B's bytes out before the invalidate. So
+the allocator prevents it. In host-visible memory that is not coherent, every allocation starts on an atom: its
+alignment is the larger of the alignment it asked for and the atom. Both are powers of two (Vulkan requires it of both),
+so the larger is a multiple of the smaller, and one number serves both rules. An allocation's end needs no rule of its
+own: the next allocation starts on an atom, so widening the first one's end reaches only the padding before it.
+
+## Step 4 · The order of a round trip {background}
+
+Flush and invalidate are the CPU's half. The GPU's half is the submit and, for its writes, a barrier: a command
+recorded between two pieces of work that makes the first one's writes visible to what comes after it (Lesson 26 teaches
+them). In time order:
+
+@figure order
+
+- **Flush before the submit.** A submit makes the CPU's writes to mapped memory visible to the work it submits, but in
+  memory that is not coherent only the writes that have been flushed (the Vulkan specification's "host write ordering
+  guarantees").
+- **A barrier after the GPU's writes, then the fence.** A fence tells the CPU the work has run, not that its writes are
+  visible to the CPU. The Vulkan 1.4.357 specification says so in its section on fences: "Signaling a fence and waiting on the host
+  does not guarantee that the results of memory accesses will be visible to the host". What does make them visible is a
+  chain of three: a memory barrier from the writes' stage to `VK_PIPELINE_STAGE_2_HOST_BIT`, with
+  `VK_ACCESS_2_HOST_READ_BIT`, recorded after the writes; then the fence and the CPU's wait on it; then, in memory that
+  is not coherent, the invalidate.
+  Barriers are Lesson 26's subject; this lesson's last test records one, and so does Lesson 15's read-back test.
+- **Invalidate after the wait, never before.** Invalidated early, the cache is free to fetch the bytes again while the
+  GPU is still writing them, and the read sees the old ones.
+
+On coherent memory the flush and the invalidate are not needed, but the barrier is: it is about the GPU's caches and the
+order of its work, not the CPU's cache.
+
+## Step 5 · What this machine can show, and what it cannot {background}
+
+The course's GPU has one memory type, and it is coherent (Lesson 10, Step 33; measured again in Step 2's output):
+
+@terminal renders/make.out 2-2
+
+So on this machine `IsCoherent` is true for every allocation, `Flush` and `Invalidate` return at once without calling
+Vulkan, and the atom never raises an allocation's alignment. The tests therefore check what can be checked here, and say
+so in their file's header:
+
+- the arithmetic, without a GPU: ranges widened to atoms, and the alignment rule, for coherent and non-coherent
+  property flags alike;
+- the bounds: a flush past an allocation's or a buffer's end, of an allocation the allocator does not hold (a default
+  one, or one from another allocator), or of a moved-from buffer, is refused;
+- the ranges `MakeMappedRange` builds, flushed and invalidated for real with raw Vulkan on a mapped block, and passed by
+  the validation layer, with an unaligned range as the control the layer must report (without the layer installed,
+  that test has nothing to check against, and returns without checking);
+- a whole round trip, write, flush, copy, barrier, wait, invalidate, read, with the right bytes at the end.
+
+What none of them can show here is a missing flush losing data, because on coherent memory nothing is lost. Nor can
+they show that `Allocate` raises the alignment, or that a buffer's bounds are checked apart from its allocation's: on
+this machine the atom changes no alignment, and a buffer's allocation is exactly the buffer's size (Lesson 15, Step 14
+measured every size from 1 to 1024 bytes). None of this was
+measured on a GPU with non-coherent memory; the course's machine has none.
+
+## Step 6 · Who flushes: the allocator, and the buffer through it {background}
+
+To flush an allocation, four things are needed: the `VkDeviceMemory` of its block, the block's size (a range may end
+there), whether the block's memory type is coherent, and the device's atom size. The allocator has all four, so
+`Flush`, `Invalidate` and `IsCoherent` are the allocator's. To answer `IsCoherent` without asking Vulkan each time,
+each block keeps its memory type's property flags, which `Allocate` already looks up when it makes the block. An allocation records its block's index, so the allocator finds the block, and checks
+that the block's memory is the allocation's: an allocation from another allocator, or a default `Allocation{}`, is
+refused, never flushed against a block that is not its own.
+
+The offset and size a caller passes are inside the allocation: offset 0 is its first byte. Three things follow:
+
+- The allocator adds the allocation's offset in its block before building the range.
+- `VK_WHOLE_SIZE` means the rest of the allocation, and the allocator works that size out itself.
+- It never hands `VK_WHOLE_SIZE` on to Vulkan, because to Vulkan it means the rest of the block, and the block holds
+  other allocations after this one.
+
+`Buffer::Flush` and `Buffer::Invalidate` pass the buffer's own allocation to its allocator, so code that has a `Buffer`
+never sees an `Allocation`. They check the range against the buffer's size first: the allocation can be larger than
+the buffer (Lesson 15, Step 14), and bytes past the buffer's end are not the buffer's to flush. `Buffer::Write` does not flush: a caller often writes several pieces and then flushes once,
+and a flush inside every `Write` would be one Vulkan call each. `Buffer.hpp` says so in `Write`'s comment.
+
+## Step 7 · The edges of a range {background}
+
+Widening a range is two roundings, and the cases that go wrong are at the edges:
+
+- **The last atom of the memory may be short.** FRG's blocks of 64 MiB are a whole number of 64-byte atoms, but
+  a block need not be: a large allocation gets a block of exactly its own size (Lesson 11, Step 14). Rounded up, the end of
+  a range in the last atom would pass the memory's end, which Vulkan forbids. So the rounded end is cut back to the
+  memory's end, which `VUID-VkMappedMemoryRange-size-01390` allows.
+- **The end must not be computed by adding.** `offset + size` can pass the memory's end, or wrap round past the largest
+  64-bit number and look small (Lesson 11, Step 10). So the end is the memory's end whenever `size > memorySize -
+  offset`, and the sum only otherwise, where it cannot overflow. Rounding the end up is the same: adding `atom - 1`
+  first can wrap too, so the step up to the next atom is compared with what is left of the memory before it is added.
+- **An offset at or past the memory's end** has nothing of the memory in range: the size is 0, whatever size was
+  asked, `VK_WHOLE_SIZE` too. Past the end, such a range is not valid Vulkan (`VUID-VkMappedMemoryRange-size-00685` and
+  `-00686` want the range inside the mapping); exactly at the end, it holds no byte. Either way there is nothing to hand
+  on, and `Flush` checks its bounds first, so it never builds one.
+- **`VK_WHOLE_SIZE` stays `VK_WHOLE_SIZE`**, with the offset rounded down: "from here to the end of the mapping". That
+  is legal because FRG maps each block whole (Lesson 11, Steps 5 and 14), so the mapping ends where the memory does
+  (`VUID-VkMappedMemoryRange-size-01389`).
+- **An atom of 0 or 1** changes nothing: 1 is used for both, so no division by 0 can happen.
+
+# Part 2 · Where the code goes
+
+## Step 8 · Two files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/GpuMemory/MemoryAllocator.cpp` (yours, from Lesson 11) | `MappedAlignment`, `MakeMappedRange`, the atom rule in `Allocate`, `IsCoherent`, `Flush`, `Invalidate` | 9, 10, 11, 12 |
+| `frg/src/Resources/Buffer.cpp` (yours, from Lesson 15) | `Buffer::Flush` and `Buffer::Invalidate` | 13 |
+
+`MemoryAllocator.hpp` and `Buffer.hpp` already declare all of it. Run `TestEngine.bat 16` (Linux: `./TestEngine.sh 16`)
+before writing anything. All ten wait, each for the first function it needs (the first test is shown here), and
+the functions to write come after the results:
+
+@terminal sim/step-0.txt 3-6
+
+@terminal sim/step-0.txt 26-42
+
+Seven functions, and not eight: `Allocate` is not on the list, because you wrote it in Lesson 11 and it links. Step 11
+changes it all the same, in two ways, and no waiting test will point you to either: Step 11 is your reminder. No test
+on this machine can see the new alignment (Step 5). The flags the block now keeps are first read by Step 12's
+`IsCoherent`: a block that does not keep them fails "The allocator says whether an allocation's memory is coherent" at
+Step 12 (measured with the reference engine without that one line, renders/mutations.out, "allocate: the block's flags
+not kept": that test alone fails).
+
+Six of the ten tests run on your GPU. Four of those also fail on a validation-layer error: three on any error during
+the test, and the one that checks `MakeMappedRange`'s ranges on any error during those ranges (its control range is
+meant to be reported). Without a Vulkan device the six are reported as skipped, never as passed.
+
+# Part 3 · Build it
+
+## Step 9 · The alignment rule {quick} `VkDeviceSize MappedAlignment(VkDeviceSize alignment, VkMemoryPropertyFlags properties, VkDeviceSize atomSize) noexcept;`
+
+@job
+`MappedAlignment(alignment, properties, atomSize)` says what alignment an allocation needs in memory with these property
+flags: the alignment it asked for, or, in memory that is host-visible and not coherent, the larger of that and the
+atom (Step 3). It is a free function of three numbers, in your `MemoryAllocator.cpp` from Lesson 11, and it cannot
+fail.
+
+@idea
+1. **Two questions of the flags.** Can the CPU map this memory (`HOST_VISIBLE`), and does the hardware keep it in step
+   (`HOST_COHERENT`)? Only "yes, then no" needs atoms. Coherent memory is never flushed, and memory the CPU cannot map
+   has no CPU cache to keep in step, so in both an atom's alignment would only waste bytes.
+2. **Then the larger of the two numbers.** Both are powers of two (Step 3), so the larger is a multiple of the smaller:
+   an offset aligned to it obeys the allocation's own alignment and starts on an atom. One number serves both rules.
+3. **Three numbers in, one out, on purpose.** It needs no device and no allocator, so the test checks it without a
+   GPU, on property flags this machine does not have: the only way to test the non-coherent case here.
+
+@plan
+1. In `MemoryAllocator.cpp`, `MappedAlignment`: find whether the property flags include
+   `VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT`, and whether they include `VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`.
+2. If they are host visible and not coherent, return the larger of the alignment and the atom size.
+3. Otherwise return the alignment as it is.
+
+@rules
+host-visible and not coherent: the larger of the alignment and the atom | the header's rule (Step 3: no two allocations in one atom). The test asks for 16 in host-visible memory with atoms of 64 and expects 64, and for 256 in host-visible cached memory and expects 256: the atom alone, not the larger, fails it (renders/mutations.out).
+anything else: the alignment, as it is | the header's rule. The test asks for 16 in host-visible coherent memory and in device-local memory, each with atoms of 64, and expects 16 from both: the atom given to either fails it (renders/mutations.out).
+
+@checks
+
+@hint
+The two bits are `VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT` and `VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`: test each one in
+`properties` with `&`. `std::max` gives the larger of two numbers of the same type.
+
+@pseudo
+hostVisible = properties has HOST_VISIBLE
+coherent    = properties has HOST_COHERENT
+if hostVisible and not coherent: return max(alignment, atomSize)
+return alignment
+
+@mine
+
+@seen One more: the alignment rule, on property flags with and without `HOST_COHERENT`. No allocation uses it yet: that is Step 11.
+
+## Step 10 · Widening a range to atoms {think} `VkMappedMemoryRange MakeMappedRange(VkDeviceMemory memory, VkDeviceSize memorySize, VkDeviceSize offset, VkDeviceSize size, VkDeviceSize atomSize) noexcept;`
+
+@job
+`MakeMappedRange` builds the `VkMappedMemoryRange` that flushes or invalidates `size` bytes at `offset` of `memory`, a
+memory `memorySize` bytes long and mapped whole, widened to whole atoms of `atomSize` bytes: the offset rounded down to
+its atom, the end rounded up to its atom, and never past the memory's end. It is a free function in
+`MemoryAllocator.cpp`, and it calls no Vulkan function: it only fills in the structure, which Step 12 then hands on.
+
+@idea
+Two roundings, and Step 7's edges are the whole difficulty. The figure is the order.
+
+1. **An atom safe to divide by.** An atom of 0 is taken as 1: 1 means no rounding at all, which is all an atom of 0
+   could mean, and dividing by 0 would crash.
+2. **The offset, down to its atom.** Integer division drops the remainder, so the offset divided by the atom, times
+   the atom, is the start of the atom the first byte is in. Vulkan wants the offset on an atom
+   (`VUID-VkMappedMemoryRange-offset-00687`), and this works for an atom of any size, not only a power of two.
+3. **Two cases with no end to work out.** An offset at or past the memory's end has nothing of the memory in range:
+   the size is 0, whatever was asked, `VK_WHOLE_SIZE` too. It is asked first, because the memory's size minus such an
+   offset would wrap round to a huge number. Then `VK_WHOLE_SIZE` stays `VK_WHOLE_SIZE`, "to the end of the mapping",
+   which is legal because FRG maps each block whole (Step 7); rounded as a number, it would overflow.
+4. **The end, without a sum that could pass the memory's end.** If the size asked is more than what is left after the
+   offset, the end is the memory's end. Only otherwise is it the offset plus the size, which then cannot pass the end or
+   wrap round.
+5. **The end, up to its atom, never past the memory's end.** How far the end is into its atom is the remainder of the
+   end divided by the atom; 0 means it is on one, and it stays. Otherwise the step up to the next atom is compared with
+   what is left of the memory before it is added: when it would pass the end, the end is the memory's end, which
+   Vulkan allows (Step 7's short last atom, `VUID-VkMappedMemoryRange-size-01390`).
+6. **The size, from where the range now starts.** The rounded end minus the rounded-down offset: the range now
+   starts earlier than asked.
+
+@figure mapped_range
+
+@plan
+1. In `MemoryAllocator.cpp`, `MakeMappedRange`: take the atom as the atom size given, or `1u` when that is 0.
+2. Start from a zeroed `VkMappedMemoryRange` with its `sType` and the memory given. Set its offset to the offset
+   rounded down to a multiple of the atom.
+3. If the offset is at or past the memory's size, set the size to `0u` and return the range.
+4. If the size asked is `VK_WHOLE_SIZE`, make that the range's size and return the range.
+5. Work out the end: the memory's size when the size asked is more than what is left after the offset; otherwise the
+   offset plus the size.
+6. Round the end up: when it is not on an atom, find the step up to the next atom; if that step is more than what is
+   left of the memory after the end, the rounded end is the memory's size, otherwise the end plus the step.
+7. Set the range's size to the rounded end minus the range's offset, and return the range.
+
+@rules
+the range has its `sType`, the memory given, and a null `pNext` | Vulkan wants this `sType` and a null `pNext` (`VUID-VkMappedMemoryRange-sType-sType`, `-pNext-pNext`). The first test reads all three.
+an atom of 0 is taken as 1 | a division by 0 would crash the program. "Atoms of one byte change nothing" asks for both, and expects the range unchanged.
+the offset is rounded down to its atom | the header's rule (`VUID-VkMappedMemoryRange-offset-00687`). The test expects offset 100, in atoms of 64, to become 64.
+an offset at or past the memory's size gives a size of 0, whatever the size asked, `VK_WHOLE_SIZE` too; this comes before the `VK_WHOLE_SIZE` case | the header's rule: past the memory's end there is no range (Step 7). The test asks for `VK_WHOLE_SIZE` from offset 5000 of 4096 bytes and expects a size of 0. Past the end such a range is not valid Vulkan (`VUID-VkMappedMemoryRange-size-00685` and `-00686` want it inside the mapping), and at the end it holds no byte, so Step 12 never builds one.
+then `VK_WHOLE_SIZE` stays `VK_WHOLE_SIZE`, with the offset rounded down | the header's rule: from an offset inside the memory it is legal, because the block is mapped whole (`VUID-VkMappedMemoryRange-size-01389`). The test asks for it from offset 100 and expects offset 64 and `VK_WHOLE_SIZE`.
+the end is never past the memory's end, and no sum is formed that could pass it | the header's rule (Step 7). The test asks for 1000 bytes at 4090 of 4096 and expects the range to end at 4096: that half is tested. No test asks for a size whose sum with the offset wraps past 2^64, so a sum followed by a check against the memory's size goes unseen: run on all eleven of the arithmetic tests' calls, it gives the same ranges, and only a wrapping size, 2^64 - 51 at offset 100 of 4096, tells them apart (it then ends at 64, not 4096; renders/sumclamp.out). That half is checked only by reading it.
+an end inside an atom [[moves]] up to that atom's end, but never past the memory's size | the size must be whole atoms unless the range ends at the memory's end (`VUID-VkMappedMemoryRange-size-01390`). Step 7's short last atom: the test asks for 40 bytes at 4050 in a memory of 4090 bytes, whose last atom (from 4032) is 58 bytes long, and expects offset 4032 and an end at 4090.
+the step up is compared with what is left of the memory before it is added | the header's rule: the usual way to round up, adding the atom less one and then rounding down, wraps round near 2^64. The test asks for 5 bytes at 2^64 - 11 in a memory of 2^64 - 2 bytes, and expects the range to end at the memory's size.
+an end already on an atom stays where it is | there is nothing to round: the test's range of 64 bytes at 128 comes back unchanged, and 96 bytes at 4000 of 4096, which end on the memory's end, become offset 3968 and size 128.
+the size is the rounded end minus the rounded-down offset | the range now starts earlier than asked, so its size is measured from where it starts: offset 100 and size 50 become offset 64 and size 128. Measuring the size from the offset asked, not the rounded-down one, and then rounding it up to whole atoms, happens to give the same answer there, and for one byte at 70; it is caught at the short last atom, where 40 bytes at 4050 of 4090 then end at 4096, past the memory (renders/mutations.out, "range: the size rounded up from the offset asked").
+
+@checks One of them, the ranges against the validation layer, runs on your GPU and flushes and invalidates each range
+for real. It needs the layer installed: without it there is nothing to check against, and the test returns without
+checking anything, and is reported as passing, though it checked nothing (read in `TestMain.cpp`, which counts a test
+as skipped only when the test recorded itself as skipped: `FRG_REQUIRE_GPU` does, this test's plain `return` does not;
+not run).
+
+@hint
+The `sType` is `VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE`; value-initialise the range (`{}`) and `pNext` is null. Write
+the two cases with no end as early returns, in the figure's order. `end % atom` is how far the end is into its atom: 0
+means it is on one.
+
+@pseudo
+atom = atomSize, or 1 if atomSize is 0
+range = zeroed VkMappedMemoryRange, sType set, memory = memory
+range.offset = offset / atom * atom          (down to its atom)
+if offset >= memorySize: range.size = 0; return range
+if size == VK_WHOLE_SIZE: range.size = VK_WHOLE_SIZE; return range
+end = memorySize if size > memorySize - offset, else offset + size
+roundedEnd = end
+rest = end % atom
+if rest != 0:
+    if atom - rest > memorySize - end: roundedEnd = memorySize
+    else: roundedEnd = end + (atom - rest)
+range.size = roundedEnd - range.offset
+return range
+
+@mine
+
+@seen Five: the three on atoms, the alignment rule, and the ranges against the validation layer. The validation test needs no other function of this lesson: it flushes and invalidates with raw Vulkan.
+
+## Step 11 · Allocations that start on an atom {quick} `Result<Allocation> Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage);`
+
+@job
+Lesson 11's `Allocate`, already in your `MemoryAllocator.cpp`, changed in two ways. Once the memory type is chosen,
+the alignment becomes what Step 9's `MappedAlignment` says for that type, so that in memory that is not coherent every
+allocation starts on an atom (Step 3). And a new block keeps its memory type's property flags in its `properties`,
+where Step 12's `IsCoherent` will read them. Everything else stays as Lesson 11 wrote it. The two changes touch four
+places: where the memory type's flags are read, where the alignment is set, where the new block is filled in, and where
+the new block is mapped, which now reads the same flags.
+
+@idea
+1. **The memory type, chosen as before.** Lesson 11's `Allocate` tries the usage's preferences in turn with
+   `FindMemoryType` ([Lesson 10](lesson:10#step-33)), which gives the index of a memory type with the flags asked for,
+   or an error.
+2. **Its flags, asked for once, here.** `vkGetPhysicalDeviceMemoryProperties` gives every memory type's property flags.
+   They are needed three times now: for the alignment, for the new block, and for the decision to map it. So the call
+   Lesson 11 made when it mapped a new block [[moves]] up to here, and is made once: the flags describe the GPU, and never
+   change.
+3. **The alignment, final before any block is searched.** `MappedAlignment` (Step 9) gives the alignment for those
+   flags and the device's atom, `nonCoherentAtomSize`, one of the limits in what `Properties()`
+   ([Lesson 10](lesson:10#step-28)) returns. It must be final before the first `Take`, because the alignment decides
+   which free range fits (Lesson 11, Step 10). Changed in place, every caller of `Allocate`, `Buffer::Create` among
+   them, gets atom-aligned memory without knowing that atoms exist.
+4. **The new block keeps the flags,** in its `properties`, beside its `memoryTypeIndex`. Step 12's `IsCoherent` reads
+   them there, so it asks Vulkan nothing, and a `Flush` on coherent memory costs a few comparisons.
+
+@plan
+1. In `MemoryAllocator.cpp`, `Allocate`, right after the memory type is chosen: call
+   `vkGetPhysicalDeviceMemoryProperties` for the device's physical device (`PhysicalHandle()`), and take the chosen
+   type's property flags.
+2. Replace the alignment with what `MappedAlignment` gives for it, those flags and the device's `nonCoherentAtomSize`.
+   This comes before any block is searched.
+3. Where the new block is filled in, beside its `memoryTypeIndex`, store the flags in its `properties`.
+4. Where the new block is mapped, decide from those same flags whether it is host visible, and take out Lesson 11's
+   own call to `vkGetPhysicalDeviceMemoryProperties` there.
+5. Leave everything else as Lesson 11 wrote it.
+
+@rules
+the alignment becomes `MappedAlignment`'s answer for the chosen type's flags and the device's atom, before any block is searched | the header: starting every allocation in such memory on an atom "keeps atoms unshared" (Step 3), and the alignment decides which free range fits. On the course's machine the atom never changes an alignment (Step 5), so leaving the change out goes unseen (renders/mutations.out): checked only by reading it, and not checked on a GPU with non-coherent memory either, since there is none here.
+the new block keeps the chosen type's property flags in its `properties` | the header: `IsCoherent` reads "the block's properties, kept when it was allocated: no Vulkan call". A block that does not keep them fails Step 12's coherence test, and only that test (renders/mutations.out, "allocate: the block's flags not kept").
+
+@checks Nothing new passes here, and the two halves of this step differ. The alignment change is one no test on this
+machine can see at all (Step 5): that is the change What you see now speaks of. The flags the block keeps are seen,
+one step later: Step 12's `IsCoherent` reads them, and its coherence test expects true for a `HostVisible` allocation on
+this machine, which a block whose `properties` were never set (0) cannot give. (Measured: renders/mutations.out, the
+reference engine without the line that keeps the flags: that test alone fails.)
+
+@hint
+`device_->Properties()` returns the `VkPhysicalDeviceProperties` the device read when it was made; the atom is in its
+`limits`. `alignment` is a by-value parameter, so it can be reassigned in place. Move Lesson 11's `vkGetPhysicalDeviceMemoryProperties` call rather than adding a second one; the flags
+of type `T` are `memoryTypes[T].propertyFlags`.
+
+@pseudo
+Lesson 11's Allocate, with these lines new or moved:
+
+after the memory type is chosen, before any block is searched:
+    types = vkGetPhysicalDeviceMemoryProperties(the physical device)
+    properties = types.memoryTypes[type].propertyFlags
+    alignment = MappedAlignment(alignment, properties,
+                    device_->Properties().limits.nonCoherentAtomSize)
+where the new block is filled in, beside its memoryTypeIndex:
+    block.properties = properties
+where the new block is mapped:
+    if properties has HOST_VISIBLE: map it, as before
+
+@mine
+
+@seen That is expected: on this machine no test can see this change (Step 5).
+
+## Step 12 · The allocator flushes and invalidates {think} `bool IsCoherent(const Allocation& allocation) const noexcept;   Result<void> Flush(const Allocation& allocation, VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;   Result<void> Invalidate(const Allocation& allocation, VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;`
+
+@job
+Three members of the allocator. `IsCoherent(allocation)` says whether the allocation's memory is coherent, and is false
+for an allocation this allocator does not hold. `Flush(allocation, offset, size)` makes the CPU's writes to that range
+of the allocation visible to the GPU; `Invalidate` makes the GPU's writes to it visible to the CPU. `offset` and `size`
+are inside the allocation, and a `size` of `VK_WHOLE_SIZE` means the rest of it. Both refuse, as `InvalidArgument`, an
+allocation that is not this allocator's, one that is not mapped, and a range past its end. Both succeed without a
+Vulkan call when there is nothing to do.
+
+@idea
+Step 6 is the plan, and the figure is its order.
+
+1. **Is this allocation one of mine?** All three ask it first. The block index alone cannot say: another allocator's
+   block 0 is not this one's block 0. So the allocator must have a device, the index must be inside its list of
+   blocks, the allocation must have memory, and that block's memory must be the allocation's. A default `Allocation{}`
+   fails, and so does one from another allocator: `IsCoherent` answers false, `Flush` and `Invalidate` refuse.
+2. **`IsCoherent` reads the block's flags,** the ones Step 11 kept: `HOST_COHERENT` or not, with no Vulkan call.
+3. **Mapped, and inside the allocation.** Memory the CPU cannot see has no CPU cache to keep in step, so an allocation
+   that is not mapped is refused. Then the range is checked against the allocation as Lesson 15's `Write` checks its
+   own (Lesson 15, Step 15): the offset first, then the size against what is left, never their sum. A flush past the
+   allocation would reach into the next one's bytes.
+4. **`VK_WHOLE_SIZE`, worked out here.** It means the rest of the allocation. Handed on as it is, Vulkan would read
+   it as the rest of the block, with other allocations in it.
+5. **Two cases with nothing to do.** Coherent memory, and 0 bytes: success, and no Vulkan call. Code can then call
+   `Flush` everywhere it should, and pay for it only on GPUs that need it.
+6. **Only then, Vulkan.** The range [[moves]] into the block's coordinates (the allocation starts its own offset into the
+   block), `MakeMappedRange` (Step 10) widens it to atoms and gives back the `VkMappedMemoryRange`, and one call hands
+   it on: `vkFlushMappedMemoryRanges` or `vkInvalidateMappedMemoryRanges`, under `FRG_CHECK`. The two calls can fail
+   (out of memory, among others), and `FRG_CHECK` ([Lesson 10](lesson:10#step-6)) returns any negative result as
+   `VulkanCallFailed`, and a validation error during the call as `ValidationFailed`. `Flush` and `Invalidate` differ in that last
+   call only, so one helper does both, and a fix to one cannot be forgotten in the other.
+
+@figure sync
+
+@plan
+1. In `MemoryAllocator.cpp`, `IsCoherent`: if the allocator has no device, or the allocation's block index is not
+   inside the list of blocks, or the allocation has no memory, or that block's memory is not the allocation's, return
+   false. Otherwise return whether the block's properties include `VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`.
+2. In an unnamed namespace, a helper that takes the device, the block's memory and size, whether the memory is
+   coherent, the allocation, the offset, the size, and whether to flush or to invalidate. Items 3 to 6 of this list
+   are its body.
+3. If the allocation has no mapped pointer, return an `ErrorCode::InvalidArgument` error saying it is not mapped, so
+   there is nothing to flush or invalidate.
+4. If the offset is past the allocation's size, or the size is not `VK_WHOLE_SIZE` and is more than what is left after
+   the offset, return an `ErrorCode::InvalidArgument` error saying the range runs past the allocation's end.
+5. Work out the bytes: what is left after the offset for `VK_WHOLE_SIZE`, otherwise the size. If that is 0, or the
+   memory is coherent, return success.
+6. Build the range with `MakeMappedRange`: the block's memory and size, the allocation's offset plus the offset, the
+   bytes, and the device's `nonCoherentAtomSize`. Hand it to `vkFlushMappedMemoryRanges` to flush, or to
+   `vkInvalidateMappedMemoryRanges` to invalidate, under `FRG_CHECK`. Return success.
+7. `Flush` and `Invalidate`: the same ownership check as `IsCoherent`; failing it, return an
+   `ErrorCode::InvalidArgument` error saying the allocation is not one of this allocator's. Otherwise return the
+   helper's answer for the allocation's block, with `IsCoherent` of the allocation, flushing or invalidating.
+
+@rules
+== Whose allocation it is, and IsCoherent
+an allocation is this allocator's only when the allocator has a device, the block index is inside its blocks, the allocation has memory, and that block's memory is the allocation's; any other is refused as `InvalidArgument`, and is not coherent | the header's rule: a default `Allocation{}`, or one from another allocator, must be refused, not flushed against whichever block has its index. "The allocator flushes and invalidates only what it holds" passes both, the second with a block index (0) that is valid in this allocator too, and reads the code `InvalidArgument`: comparing the block index alone fails it (renders/mutations.out).
+`IsCoherent` is whether the block's flags include `VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`, with no Vulkan call | the header's rule. "The allocator says whether an allocation's memory is coherent" expects true for a `HostVisible` allocation on a GPU that has coherent host-visible memory, as this one has, and false for a default `Allocation`.
+== The helper, behind Flush and Invalidate
+an allocation that is not mapped is `InvalidArgument` | the header's rule: memory the CPU cannot see has no CPU cache to keep in step. On this machine every allocation is mapped (Step 5), so no test can reach it (renders/mutations.out): checked only by reading it.
+a range past the allocation's end is `InvalidArgument`: the offset first, then the size against what is left, never their sum | the header's rule; a flush past the allocation would reach into the next one's bytes. The test expects a flush of 301 bytes of a 300-byte allocation, and an invalidate from offset 301, to be refused (it reads no code or text). No test asks for a range near 2^64, so a sum in place of the two comparisons goes unseen (renders/mutations.out): that half is checked only by reading it.
+`VK_WHOLE_SIZE` is worked out here as the rest of the allocation | the header's rule: to Vulkan it would mean the rest of the block, with other allocations in it. On coherent memory no range is built, so handing it on goes unseen here (renders/mutations.out): checked only by reading it.
+coherent memory, or nothing to flush: success, and no Vulkan call | the header's rule. The tests see the success; that no Vulkan call is made, they cannot: a flush of coherent memory is allowed, and does nothing (renders/mutations.out). Checked only by reading it.
+otherwise exactly one call, of `MakeMappedRange` over the block at the allocation's offset plus the offset, in atoms of `nonCoherentAtomSize`, its failure returned as `FRG_CHECK` returns it | the header's rule; the range is in the block's memory, and the block's size is the memory's end, where a range may stop (Step 7). On this machine the calls are never made (coherent memory), so this path is checked only by reading it.
+
+@checks
+
+@hint
+`IsCoherent`, `Flush` and `Invalidate` are `const`, and `device_` is a `const Device*`: the helper takes a
+`const Device&`. Give the helper everything it needs as parameters: the device, the block's memory and size, whether the memory is
+coherent, the allocation, the offset and size, and a `bool` that says flush or invalidate. `Flush` can fill the helper's
+`coherent` with `IsCoherent(allocation)`. The `Device` gives the atom as
+`device.Properties().limits.nonCoherentAtomSize`, and the `VkDevice` as `device.Handle()`.
+
+@pseudo
+the ownership check: device_ is set, allocation.blockIndex is inside
+    blocks_, allocation.memory is set, and
+    blocks_[allocation.blockIndex].memory == allocation.memory
+
+IsCoherent(allocation):
+    if the ownership check fails: return false
+    return the block's properties has HOST_COHERENT
+
+SyncMapped(device, memory, blockSize, coherent,     (unnamed namespace)
+           allocation, offset, size, flush):
+    if allocation.mapped is null:
+        return Error(InvalidArgument, "the allocation is not mapped: ...")
+    if offset > allocation.size or
+       (size != VK_WHOLE_SIZE and size > allocation.size - offset):
+        return Error(InvalidArgument,
+                     "the range runs past the allocation's end")
+    bytes = allocation.size - offset if size is VK_WHOLE_SIZE, else size
+    if bytes == 0 or coherent: return success        (no Vulkan call)
+    range = MakeMappedRange(memory, blockSize,
+                            allocation.offset + offset, bytes, atom)
+    if flush: FRG_CHECK(vkFlushMappedMemoryRanges(device, 1, &range))
+    else:     FRG_CHECK(vkInvalidateMappedMemoryRanges(... the same))
+    return success
+
+Flush(allocation, offset, size):
+    if the ownership check fails:
+        return Error(InvalidArgument,
+                     "the allocation is not one of this allocator's")
+    block = blocks_[allocation.blockIndex]
+    return SyncMapped(*device_, block.memory, block.size,
+                      IsCoherent(allocation), allocation,
+                      offset, size, true)
+Invalidate: the same, with false
+
+@mine
+
+@seen Seven: the allocator's coherence, and the flushes and invalidates of what it holds and what it does not.
+
+## Step 13 · The buffer flushes and invalidates {quick} `Result<void> Flush(VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;   Result<void> Invalidate(VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;`
+
+@job
+`Buffer::Flush(offset, size)` and `Buffer::Invalidate`, in your `Buffer.cpp` from Lesson 15, flush or invalidate a
+range of the buffer, by handing the buffer's own allocation to its allocator. Offsets count from the buffer's first
+byte, and `VK_WHOLE_SIZE` means the rest of the buffer. They refuse, as `InvalidArgument`, a buffer that owns no memory
+and a range past the buffer's end.
+
+@idea
+1. **No memory, no flush.** A moved-from buffer has no allocator (Lesson 15, Step 14): it is refused, rather than a
+   null pointer followed.
+2. **The buffer's own bounds.** The allocation can be larger than the buffer (Step 6): on some GPUs the memory a buffer
+   needs is more than the buffer, say 1024 bytes for 1000; not on this one (Lesson 15, Step 14). Bytes past the buffer's end are not the buffer's to flush. So the buffer checks the range against its
+   own size, as `Write` does, before the allocator checks it against the allocation's.
+3. **`VK_WHOLE_SIZE`, turned into the rest of the buffer** before the allocator sees it, which would read it as the
+   rest of the allocation, past the buffer's end.
+4. **Then the allocator does the work** (Step 12). The buffer hands it its own allocation and the offset as it is,
+   because the buffer is bound at the start of its allocation (Lesson 15, Step 14), and returns its answer, success or
+   the error. `Invalidate` is the same with the allocator's `Invalidate`. Both are `const`: flushing changes no member
+   of the buffer, so a `const Buffer&` can be flushed, as it can be read.
+
+@plan
+1. In `Buffer.cpp`, `Buffer::Flush`: if the buffer has no allocator, return an `ErrorCode::InvalidArgument` error
+   saying the buffer owns no memory.
+2. If the offset is past the buffer's size, or the size is not `VK_WHOLE_SIZE` and is more than what is left after the
+   offset, return an `ErrorCode::InvalidArgument` error saying the range runs past the buffer's end.
+3. Return what the allocator's `Flush` returns for the buffer's allocation, the offset as it is, and the size: what is
+   left of the buffer after the offset for `VK_WHOLE_SIZE`, the size given otherwise.
+4. `Buffer::Invalidate`: the same, with the allocator's `Invalidate`.
+
+@rules
+no allocator: `InvalidArgument`, "this buffer owns no memory" | a moved-from buffer has a null allocator pointer (Lesson 15, Step 14); without the check, the call follows it and the program crashes (renders/mutations.out). "A buffer that owns no memory cannot be flushed" moves a buffer away, expects `InvalidArgument` when it flushes the empty one and a refusal (no code read) when it invalidates it, and a successful flush of the buffer it moved to.
+the range is checked against the buffer's size, before the allocator sees it | the header's rule: "checked against Size(), not the allocation, which can be larger". On this machine the two sizes are always equal (Step 5), so the allocator's own check refuses the same ranges, and leaving the buffer's out goes unseen (renders/mutations.out): checked only by reading it. The test expects a flush of 3 bytes at 998 of 1000, and an invalidate from 1001, to be refused (no code read), and the whole buffer, 5 bytes at 3, 3 at 997, and 0 at 1000 to succeed.
+`VK_WHOLE_SIZE` means up to the buffer's size | the header's rule: handed on as it is, it would mean the rest of the allocation, past the buffer's end. On this machine the two ends are the same, so this goes unseen (renders/mutations.out): checked only by reading it.
+`Invalidate` calls the allocator's `Invalidate` | the header's rule. On coherent memory both do nothing, so an `Invalidate` that flushed goes unseen here (renders/mutations.out): checked only by reading it.
+
+@checks
+
+@hint
+`allocator_`, `allocation_` and `size_` are the members Lesson 15 gave the buffer. The allocator's `Flush` and
+`Invalidate` return a `Result<void>`, so the buffer can return theirs as it is.
+
+@pseudo
+Flush(offset, size):
+    if allocator_ is null:
+        return Error(InvalidArgument, "this buffer owns no memory")
+    if offset > size_ or
+       (size != VK_WHOLE_SIZE and size > size_ - offset):
+        return Error(InvalidArgument,
+                     "the range runs past the buffer's end")
+    bytes = size_ - offset if size is VK_WHOLE_SIZE, else size
+    return allocator_->Flush(allocation_, offset, bytes)
+Invalidate: the same, with allocator_->Invalidate
+
+@mine
+
+@seen All 10 pass.
+
+# Run the tests
+
+## Step 14 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 16)
+TestEngine.bat 16
+REM this lesson and every one before it
+TestEngine.bat 16 upto
+```
+
+@tests
+A range is widened to whole atoms | the offset rounded down, the end rounded up
+A range at the end of the memory stops there | the rounded end cut back to the memory's end
+Atoms of one byte change nothing | an atom of 1, or 0, rounds nothing
+The alignment rule gives the atom to non-coherent memory only | the larger of the alignment and the atom, only there
+The allocator says whether an allocation's memory is coherent | the block's memory type, `HOST_COHERENT`
+The allocator flushes and invalidates only what it holds | the block's memory against the allocation's
+Flush and Invalidate accept a buffer's own range, and refuse any other | the buffer's size: the offset first, then what is left
+A buffer that owns no memory cannot be flushed | a null `allocator_` is `InvalidArgument`
+The ranges MakeMappedRange builds pass the validation layer | the layer's two atom VUIDs, and the control it must report
+What the CPU writes and flushes, the GPU reads | flush before the submit, invalidate after the wait
+
+**Done when** all 10 pass, and `TestEngine.bat 16 upto` passes too. Six of them run on your GPU: without a Vulkan
+device they are reported as skipped, so check the summary says 10 passing.
+
+@box At work
+A missing flush is a bug that passes on one GPU and fails on another: on coherent memory forgetting it costs nothing,
+so it can ship unnoticed, and appear only on hardware with memory that is not coherent, where it shows as old or
+half-written data, sometimes, depending on what the cache did. Engines therefore call `Flush` after every write the GPU
+is to see and `Invalidate` before every read of what it wrote, coherent or not, and let a coherent memory type make
+those calls free, as `IsCoherent` does here. A review of upload code asks two questions of every mapped write: where is
+it flushed, and is the flush before the submit?
+@end
+
+# Going deeper
+
+@details Why Allocate does not round the size up to an atom
+It could: then each allocation would also end on an atom. It is not needed for the rule of
+Step 3, because the next allocation starts on an atom whatever the size of this one, so the bytes between this
+allocation's end and the next atom are padding that no one else owns. Rounding the size as well would only make the
+padding part of the allocation, and change what `Allocation::size` reports.
+@end
+
+@details What changes on a GPU with non-coherent memory
+`Allocate` raises alignments in that memory, so slightly more of each block goes to padding. `Flush` and `Invalidate`
+reach Vulkan, and their cost is the cache work, which grows with the range: flush what was written, not the whole
+buffer, when only part of it changed. `HostVisible` asks only for coherent memory (Lesson 11, Step 5), so the place
+this matters first is `HostCached`, whose second choice is cached memory that is not coherent, and `DeviceLocal`,
+whose last choice is any memory type at all.
+@end
+
+# Where this shows up next
+
+- [Lesson 26](lesson:26) brings barriers, the GPU's half of Step 4, with images and their layouts.
+- [Lesson 68](lesson:68) is barriers in full: stages, access masks, and what each one orders.

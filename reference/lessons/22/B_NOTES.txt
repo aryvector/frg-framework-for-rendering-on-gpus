@@ -1,0 +1,81 @@
+B_NOTES for Lesson 22 "Primitive assembly and topology" (conversion to the third-edition step shape, 11 November 2026)
+
+Steps converted: 8, 9, 10, 11, 12, 13 (all six build steps). Each is now @job, @idea, [@figure], @rules, @checks,
+@hint, @pseudo, @mine, @seen, in that order. Steps 1 to 7 and 14 untouched; nothing outside Part 3 changed (diffed
+against the old file with Part 3 cut out: identical). Step numbers, titles, kinds, signatures, @terminal lines, @figure
+names: identical (diffed). The "Lessons from the first review" section of the brief was applied to every step.
+
+Checks run
+- python3 lessonkit/lesson.py lessons/22 /home/you/gpud-course: builds (one pseudocode line was 77 characters at
+  first; rewrapped). Every rules row renders (37 in source, 37 <tr> on the page).
+- tools/check_api_names.py: nothing flagged for this page (the flags it prints are for Lessons 11 and 21).
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp`, #include, include lists.
+- Read the built Part 3 as text, step by step, against answer/src/Pipelines/*.cpp and frg/tests/Test22Topology.cpp.
+- Compiled (g++ -std=c++20 -Wall, scratch file): IndexRun{size_t, size_t} in braces gives a -Wnarrowing warning,
+  not an error, with g++; the course's CMake has no -Werror. The hint says so, and that MSVC was not checked.
+
+Facts moved (old @write/@why -> new parts)
+- Every old @why reason is kept, in the matching rule: specification's counts, compare before subtracting, no division
+  by 0, `default` unlike Lesson 21 Step 8 (with "g++ -Wall warns ... checked here"), empty past the end, i % 2, the fan's
+  0 last, vertices as positions in the draw, the order is the geometry shader's, neighbours from the strip, opposite named
+  once, nothing for a patch, first/last rule, a point i both ways, adjacency's own vertices, UINT8_EXT, the index type
+  decides, k up to the size, size_t k, no empty runs, restart != 0, strips and fans only, Validate not the setter, the
+  fix in the message, the words "primitive restart".
+- The old @write's exact formulas and strings are now in @rules (so the tests can be passed from the rules alone) and in
+  @pseudo: all counts, all vertex lists, the six strip-with-adjacency cases, both provoking rules per topology, the three
+  restart values, the five restart topologies, the Validate message.
+
+Deleted (as the brief asks)
+- Step 8 @write item 1, "PrimitiveAssembly.cpp starts with #include <Rasterizer/PrimitiveAssembly.hpp>": the job names
+  the new file frg/src/Rasterizer/PrimitiveAssembly.cpp instead.
+- Step 13 @write item 1, "#include <Rasterizer/PrimitiveAssembly.hpp> beside the other includes".
+
+Claims added, and their evidence
+- Step 8 rule: no test passes an unknown topology to PrimitiveCount (the MAX_ENUM case goes to VerticesPerPrimitive
+  only): Test22Topology.cpp, "Each topology reads its own number of vertices". Said "checked only by reading it".
+- Step 12 rule: no test makes a stream of 2^32 indices: said "checked only by reading it".
+- Step 12 job: the GPU test widens its 16-bit indices to uint32_t before SplitAtRestart: the test body,
+  `std::vector<uint32_t> stream(indices16.begin(), indices16.end())`.
+- Step 11 idea: the first rule is the first vertex of the primitive drawn; the last rule is its highest-numbered vertex.
+  Derived from the answer's ten formulas and checked case by case (for the adjacency topologies the drawn primitive is
+  positions 1-2 of a line, 0-2-4 of a triangle). This replaces the old "the first vertex PrimitiveVertices lists",
+  which is not true for the line topologies with adjacency (their first listed vertex, 4i or i, is a neighbour; the
+  provoking one is 4i + 1 or i + 1).
+- Step 10 rule: the first of several shares its edge from 2 to 4 with triangle 1, whose far vertex is v + 6: from the
+  answer's case and the figure's triangle numbering.
+- Each "the test asks / checks / expects" was rechecked against the test bodies (positions, values, what is compared).
+
+Things I thought worth a look
+- Old Step 11 @why said the first rule "picks the first vertex PrimitiveVertices lists"; for the line topologies with
+  adjacency that is a neighbour. The new text does not say it. The @tests row of Step 14 is now corrected too (REVIEW_B
+  finding 1, below).
+
+Names to allow-list: none (the checker flags nothing on this page).
+
+REVIEW_B (11 November 2026): every finding applied. Backup before these edits:
+/tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/lesson22.prereview.md
+1. E, @tests row "The provoking vertex is the first by default": now the reviewer's wording, "the first vertex of the
+   point, line or triangle drawn: i + 1 for a fan, not the shared vertex 0; 4i + 1 and i + 1 for the two line
+   topologies with adjacency, not the neighbour they list first" (the coordinator gave me this row). Fixed.
+2. E, Step 11 @idea: the last vertex listed is named only for the point, line and triangle lists, the line strip and a
+   strip's even triangle; the strip's odd triangle, the fan and every adjacency topology (whose list ends with a
+   neighbour) are named as the exceptions. Checked against the answer's last-rule numbers and PrimitiveVertices' lists
+   for every topology. Fixed.
+3. G, Step 8 rule: the triangle strip with adjacency's compare is "checked only by reading it" (the tests ask n = 4, 5,
+   7, 10; for 4 and 5, (n - 4) / 2 is 0 either way), and the reason now lists every too-few case the test asks
+   (Test22Topology.cpp, "Too few vertices ...": 10 CHECKs, the patch one belonging to the next rule). Fixed.
+4. S, @tests row "With the last-vertex mode ...": "i + 2 for strips and fans, which for a strip's odd triangle and a fan
+   is not the last vertex listed". The reviewer addressed this one to the maintainer; I applied it because the
+   coordinator asked for every finding to be applied and gave me the provoking-vertex rows. Fixed.
+5. S, Step 12 @hint: "the conversion in braces is narrowing, which the C++ standard makes ill-formed: g++ only warns
+   (-Wnarrowing, on by default; checked here), and what MSVC says was not checked here. The casts say the narrowing is
+   meant." Fixed (same in Lesson 23 Step 13).
+6. S, Step 4 (background): "Vulkan's rule is the first vertex of the point, line or triangle drawn, by the
+   specification's numbering", matching the glossary entry on the line above. A background step, changed because the
+   coordinator asked for every finding. Fixed.
+7. S, Step 11: the "the GPU agrees" row is folded into the first-rule row's reason; 36 rules now, all rendered. Fixed.
+8. S, @checks notes: Step 11 "Two of these draw on the GPU; on a machine without one they are skipped, and say so."
+   Step 12 "One of these draws on the GPU; ..." (FRG_REQUIRE_GPU in the strip, fan and restart tests; Step 14's "Done
+   when" says the same). Fixed.
+Rechecked after the edits: page builds; rules 36 in source, 36 rendered; no pseudocode line over 76; check_api_names
+flags nothing on this page; the forbidden-forms grep is empty; each changed sentence read on the built page.

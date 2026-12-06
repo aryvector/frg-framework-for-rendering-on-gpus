@@ -1,0 +1,86 @@
+REVIEW1 of Lesson 02 "What a shader actually is" (independent reviewer, 7 November 2026)
+
+SUMMARY: The three build steps reproduce exactly: the check outputs match sim/ and the pictures match
+lessons/images byte for byte. The numbers hold: the RTX 4090 figures, 120 million decisions a second, the mean of
+0.501, the coverage figure's 24 cells, and the lavapipe subgroup size of 8. Four statements are false or point to the
+wrong place: Lesson 06 does not have subgroupSize, not every course shader is #version 450, the "At work" box sends a
+SPIR-V failure to the driver's compiler, and Step 5 never gives the reason Step 2 promises. 3 E, 1 G, 5 S.
+
+What I ran
+- shadertool --check shader-specs/lesson02.spec --verbose on shaders/step-8, 9 and 10.frag. The outputs equal
+  sim/step-N.txt, apart from the first line "[shadertool] wrote .frg_check.png (256x256)", which sim/ and the page
+  leave out. The rendered .frg_check.png is byte-identical to lessons/images/02-step-{8,9,10}.png. The exit codes are
+  1, 1 and 0.
+- The spec's checks against the page's @tests table: pixel (128,128) and (4,4) within 4, mean 0.45 to 0.55, forbids
+  OpBranchConditional. Read ShaderCheck.cpp: the mean is the RGB average, so 255/3/255 = 0.333 and 510/3/255 = 0.667
+  are what the page shows. The colour target is VK_FORMAT_R8G8B8A8_UNORM.
+- vulkaninfo: subgroupSize = 8, min and max 8 (lavapipe).
+- The coverage figure (old/00.svg): an edge test of all 77 cell centres against the polygon 34,146 140,18 232,128.
+  24 are inside and exactly those 24 are shaded.
+- Rendered the page's figures (route, coverage, lockstep, compile_path) with playwright in light and dark: no text
+  overlaps text.
+- Cross-references checked in lesson.md and SYLLABUS.md: 03, 06, 07, 10, 11 to 16, 12, 13 (spills), 17, 20, 21
+  (shaderc), 47, 75 (buffer device address).
+- grep of #version 460 across lessons/*.html.
+- verify_fixits.sh 02a (this lesson's own fixit, Lesson 04's warm-up): ok, and broken.txt and fixed.txt are identical to before.
+
+Findings
+
+1. E  lesson.md:134 ("`VkPhysicalDeviceSubgroupProperties::subgroupSize` (Lesson 06's description of each GPU keeps it as `subgroupSize`)")
+   Lesson 06's page never mentions subgroupSize: 0 matches in lessons/06-device-and-features.html and none in
+   06/lesson.md. The field is declared in DeviceDescription (PhysicalDevice.hpp:69, a header Lesson 06 designs), but
+   Lesson 10, Step 27 ("DescribePhysicalDevice") is where it is filled from Vulkan. A learner who looks in Lesson 06
+   will not find it. Fix: "(the engine's DeviceDescription keeps it as subgroupSize; Lesson 10 fills it from Vulkan)".
+
+2. E  lesson.md:59 ("`#version 450` | ... every shader in this course starts with it")
+   27 lesson pages use #version 460, for example 08 (gl_DrawID needs it) and 115 to 120 (ray tracing). Fix:
+   "every shader in these first lessons starts with it; later ones use 460 when a feature needs it".
+
+3. E  lesson.md:263-267 (At work: "the check on the compiled SPIR-V tests what the compiler produced. When a test fails, knowing which of the two failed says whether to look at the driver's shader compiler or at everything after it.")
+   The SPIR-V check reads what glslang, the GLSL-to-SPIR-V compiler on the CPU (Step 6, item 2), produced. The
+   driver's compiler (Step 6, item 3) is not involved in it. A failed SPIR-V check therefore points at the shader
+   source or the front-end compiler. Pixel checks that fail while the SPIR-V check passes point at the driver,
+   including its own shader compiler, and everything after it. The sentence as written sends the learner to the wrong
+   component. Fix: "...says whether to look at the shader and its translation to SPIR-V, or at the driver (its
+   compiler included) and everything after it".
+
+4. G  lesson.md:65 ("a few more along the edges, for a reason Step 5 gives") vs lesson.md:147-149
+   Step 5 says quads exist "so the hardware can tell how fast a value changes". It never says that a quad on a
+   triangle's edge runs the shader for its pixels outside the triangle too, which is the "few more" Step 2 promised.
+   The learner has to make that link alone. Fix: add to Step 5: "A quad on the triangle's edge runs all four, even for
+   pixels outside the triangle, whose results are thrown away: those are the extra runs from Step 2. Lesson 07
+   returns to them."
+
+5. S  lesson.md:110 ("This is the idea Chapter 3, The execution model (Lessons 11 to 16), is built on")
+   Per SYLLABUS.md, Lessons 11, 15 and 16 are engine lessons (allocator, buffers and staging, mapped memory). Only 12
+   to 14 are about lockstep, occupancy and optimisation. Fix: "the idea Lessons 12 to 14 (in Chapter 3) are built on".
+
+6. S  lesson.md:147 ("One more grouping, for fragment shaders only")
+   Quads also exist for compute (subgroup quad operations and compute derivatives). For a first lesson, "a grouping
+   that matters most for fragment shaders" is accurate and no harder to read.
+
+7. S  lesson.md:236 ("GLSL 4.50 would turn a plain `255` into a float for you")
+   That is true here only because the other operand is a float vec4. The same learner meets `128 / 255 == 0` in fixit
+   02a two lessons later, and this sentence, read alone, says the opposite. Fix: "here GLSL would turn a plain 255 into
+   a float, because it is dividing a float vec4; an int divided by an int stays an int, which fixit 02a is about".
+
+8. S  lessonkit/lesson.py:207 (the @labels paragraph: "the checks shadertool reports, both from a real run") and Steps 8 to 10
+   The real run prints a "Why this matters" and a "Hint" block under each FAILED line (sim/step-8.txt lines 7 to 16),
+   and its first line is "[shadertool] wrote .frg_check.png (256x256)". The page shows neither, and its count line
+   reads "1 of 4 checks passing." where the tool prints "1 of 4 passing.". Step 7 promises "prints each check that
+   fails with why it matters and a hint", so the learner's screen will not match the page. Fix: say "(the Why and Hint
+   lines are left out here)" once, or show them on the first failing step.
+
+9. S  lesson.md:83 (Step 3's example: `gl_FragCoord.x / 800.0`, "for a picture 800 pixels wide")
+   A learner who tries it with shadertool gets 256 pixels under the spec, or 1280 under the tool's default --size, so
+   red tops out at 0.32 or overflows past x = 800. Fix: one clause, "(any fixed number only fits one size; Lesson 04
+   divides by the real size)".
+
+Fixit 02a (this lesson's own fixit, Lesson 04's warm-up)
+- broken.txt shows rgb(255, 0, 0) at (32, 32) and fixed passes, exactly as the page says. The answer and hint 2 are
+  right: int/int truncation, and one .0 is enough. No error.
+- S: fixit/02a-*/fixit.txt says "vulkan: no", but FixIt.sh:17 defines that field as "whether it links Vulkan and runs
+  on your GPU", and this fixit renders on the GPU through shadertool. The same is true of 03a and 04a. Either the
+  field's comment or these values should change.
+- S: the broken output ends "Add --verbose to see the checks that passed.", which a FixIt user cannot do. FixIt could
+  pass --verbose, or drop that line.

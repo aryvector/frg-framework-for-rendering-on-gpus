@@ -1,0 +1,115 @@
+//@@ step 18
+#version 460
+#extension GL_EXT_ray_query : require
+
+// The bounce: at every pixel of the view, the light the courtyard sends back to its point, one bounce of it. A few rays
+// leave the point in cosine-weighted directions; a ray that meets nothing brings the sky's light, a ray that meets a
+// surface brings the sunlight that surface reflects, if the sun is seen from where it hit. Their mean is a fair
+// estimate, and noisy: the filter takes the noise out.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint padding;
+} scene;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT courtyard;
+layout(set = 0, binding = 2, std430) readonly buffer Triangles { vec4 triangle[]; };   // xyz the normal, w the surface
+layout(set = 0, binding = 4, rgba32f) uniform readonly image2D position;
+layout(set = 0, binding = 5, rgba16f) uniform readonly image2D normal;
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D bounce;
+
+const float kPi  = 3.14159265358979;
+const vec3  kSun = vec3(1.8, 1.7, 1.5);      // the sun's light on a surface facing it, over pi
+const vec3  kSky = vec3(0.16, 0.22, 0.34);   // the sky's light, every direction the same
+const vec3  kAlbedo[5] = vec3[5](vec3(0.58, 0.56, 0.52), vec3(0.80, 0.12, 0.10), vec3(0.80, 0.80, 0.78),
+                                 vec3(0.80, 0.80, 0.78), vec3(0.15, 0.28, 0.80));
+
+// Lesson 139's generator, in GLSL.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// Lesson 129's OffsetRayOrigin, in GLSL.
+vec3 OffsetRayOrigin(vec3 p, vec3 n)
+{
+    const ivec3 of = ivec3(256.0 * n);
+    const vec3  stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                                    p.z < 0.0 ? -of.z : of.z));
+    return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+                abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+                abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+
+// Lesson 135's cosine-weighted direction about n, from two numbers.
+vec3 CosineAround(vec3 n, inout uint rng)
+{
+    const float r = NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), s = sqrt(r);
+    const vec3  t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    const vec3  b = cross(n, t);
+    return normalize(t * cos(phi) * s + b * sin(phi) * s + n * sqrt(1.0 - r));
+}
+
+bool SeesSun(vec3 p, vec3 n)
+{
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, courtyard, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF,
+                          OffsetRayOrigin(p, n), 0.0, scene.toSun.xyz, 100.0);
+    while (rayQueryProceedEXT(q)) {}
+    return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+// The light that comes back along one ray from p: the sky's, or the sunlit surface's it meets.
+vec3 Incoming(vec3 p, vec3 n, vec3 d)
+{
+    const vec3 o = OffsetRayOrigin(p, n);
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, courtyard, gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, d, 100.0);
+    while (rayQueryProceedEXT(q)) {}
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+        return kSky;
+    const vec4 record = triangle[rayQueryGetIntersectionPrimitiveIndexEXT(q, true)];
+    const vec3 hit    = o + d * rayQueryGetIntersectionTEXT(q, true);
+    vec3       nHit   = record.xyz;
+    if (dot(nHit, d) > 0.0)
+        nHit = -nHit;   // the back of a wall: the side the ray came from
+    const float sun = max(dot(nHit, scene.toSun.xyz), 0.0);
+    if (sun <= 0.0 || !SeesSun(hit, nHit))
+        return vec3(0.0);
+    return kAlbedo[int(record.w + 0.5)] * kSun * sun;
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= int(scene.view) || pixel.y >= int(scene.view))
+        return;
+    const vec4 p = imageLoad(position, pixel);
+    vec3 sum = vec3(0.0);
+    if (p.w >= 0.0)
+    {
+        const vec3 n   = imageLoad(normal, pixel).xyz;
+        uint       rng = PixelRng(uint(pixel.x), uint(pixel.y), scene.view, scene.frame);
+        for (uint s = 0u; s < scene.samples; ++s)
+            sum += Incoming(p.xyz, n, CosineAround(n, rng));
+        sum /= float(scene.samples);
+    }
+    imageStore(bounce, pixel, vec4(sum, 1.0));
+}
+//@@ end

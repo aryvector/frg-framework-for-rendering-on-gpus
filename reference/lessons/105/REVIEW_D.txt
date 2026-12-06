@@ -1,0 +1,112 @@
+REVIEW_D of Lesson 105 "Coverage and sample masks" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound, and the data change does what it says. layers.bin differs from the old file only in its index
+buffer, (4, 5, 6, 0, 1, 2, 1, 3, 2) for (0, 1, 2, 1, 3, 2, 4, 5, 6): the foliage first. With it, no depth test and
+depth writes off both fail 2 of 6, the plane drawn first passes with and without the test, and the shader's
+gl_PrimitiveID > 0 is the plane. layers.vert moved into answer/ and the reference app, and is gone from apps/lesson105.
+The black-clear rule is right, and it agrees with what Lesson 97 now has (d97_change.txt items 1 to 4: 97 clears only
+its albedo to white; layers.vert is the learner's in 97, Step 9, and the same position). Every Part 1 number the
+reorder changed (5268, 554, 4724, 4255, 4152) is on the page from make.out, which I re-ran (identical). A learner who
+has done the earlier lessons could write main.cpp and both shaders from the job, idea, figures and rules, with one gap
+that stops stage 4 (finding 1).
+Verdict: fix finding 1 before it counts as done; the rest is wording.
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/105 /home/you/gpud-course --out /tmp/work-0/rvD/105.html
+    wrote /tmp/work-0/rvD/105.html   (7 lines differ from the course's page: the navigation links)
+  grep -c '"frg/\|frg/include/frg' on it: 0. sim/chunks.json: 0. sim step 8: "6 of 6 passing." "All five stages passed
+  for lesson 105."; step 7 stops at stage 3, "No .comp, .task, .mesh, .frag or ray tracing shader in apps/lesson105."
+- check_api_names.py: nothing flagged on this page. check_prose.py: "prose rules on 178 pages: 0 faults".
+  term_links.py: albedo, layout(s), view(s), viewport, scissor all in their sense; "layers" is wrapped where it is a file.
+- Playwright, every held part pressed and held, the course's page:
+    390 px:  {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures cropped at both widths (scratchpad rv/shots/105-*-figN.png); frame reads "foliage, then plane".
+- layers.bin decoded, new and backup: 128 bytes, 7 vertices, 9 indices; positions identical; indices
+  (4, 5, 6, 0, 1, 2, 1, 3, 2) and (0, 1, 2, 1, 3, 2, 4, 5, 6).
+- renders/make.sh re-run: make.out and words.out identical to the lesson's ("SAME105", "SAMEW105"). It also rewrites
+  renders/105-*.png in the lesson's own folder; my run left all five byte-identical to the backup renders.preD (cmp).
+- 554 checked: 5822 - 5268. The resolved frame has 532 pixels of the pure leaf colour (105-right.png); the rest of the
+  554 are consistent with the plane's diagonal, where two plane fragments share a pixel. The page's reason holds.
+- The alphas the rule quotes, at the pixel centres: (28.5, 18.5) 0.757, (23.5, 18.5) 0.506, (27.5, 14.5) 0.241 (x 4 =
+  0.965), (21.5, 11.5) 0, (31.5, 31.5) 1. The band colours: 0.75 leaf + 0.25 plane = 44.6, 165.75, 89.25 -> 45 166 89.
+- A scratch course of my own (reference engine and reference_apps over a copy of the course), FRG_NO_RECORD=1 nice -n 10
+  ./RunApps.sh 105:
+    the depth image's transition through VK_IMAGE_ASPECT_COLOR_BIT:
+      [4/5] running your app
+        Your app ran with validation errors:
+        The picture may be right on this machine. An app with validation
+        errors is not, and the next device may show it.
+        Full output in apps/lesson105/build/run.log
+      run.log: 1 UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect
+    the resolve not checked with ResolveProblems (the loop removed):
+      6 of 6 passing. All five stages passed for lesson 105.
+  (scratchpad rv/v105.out.)
+- Re-read against the page: variants.out (every row of Step 5's table and the line ranges the rules cite: 62-118,
+  189-206, 207-216, 217-265, 266-314, 335-344, 345-403, 404-413, 414-424, 425-435, 436-445, 446-510).
+- The registry: VUID-VkImageCreateInfo-samples-02258, VUID-VkRenderingInfo-multisampledRenderToSingleSampled-06857 (the
+  quoted words are its text), VUID-vkCmdDrawIndexed-multisampledRenderToSingleSampled-07285 (colour) and -07286
+  (depth), VUID-VkShaderModuleCreateInfo-pCode-08740, VUID-vkQueueSubmit2-commandBuffer-03878. There is no
+  VUID-VkRenderingInfo-multisampledRenderToSingleSampled-07286 (finding 3).
+- Answer against reference app, markers removed: main.cpp, layers.vert and shader.frag the same.
+- Lesson 97 (being edited as I reviewed, lesson.md 18:58): its reference app clears only the albedo to white (line 140),
+  enables geometryShader and pipelineStatisticsQuery (74-75), writes vec4(inPos.xy, inPos.z, 1.0) in layers.vert, and
+  its Step 7 now has the rule "the depth image's barriers ... through VK_IMAGE_ASPECT_DEPTH_BIT".
+- Cross-references looked up: Lesson 21 Steps 12, 17 and 18; Lesson 26 Step 16 (SetSamples); Lesson 44 Step 6; Lesson
+  45 Steps 6, 11, 13, 14, 15; Lesson 95 Step 1 (geometryShader); Lesson 97 Steps 7, 8 (the statistics quote) and 9.
+- Portability: nothing depends on subgroups (item Q does not apply). The checks depend on the count of samples kept,
+  not their positions, and each checked alpha x 4 is at least 0.46 from a rounding edge.
+
+Findings
+
+1. [G] The depth image's transition needs VK_IMAGE_ASPECT_DEPTH_BIT, and no rule says so. Step 7's rule says only "the
+   depth image to DEPTH_ATTACHMENT_OPTIMAL", and the pseudocode "depth: UNDEFINED -> DEPTH_ATTACHMENT_OPTIMAL". The
+   image rule's "its depth aspect" is the view's (SetAspect), not the barrier's. The learner writes this transition
+   anew (the pseudocode keeps only "the instance, the pool, Take and Fail" of Lesson 97's app). Measured above: through
+   the colour aspect, stage 4 stops on "Your app ran with validation errors:" with nothing listed under it, since
+   RunApps lists VUID names and the layer's message is UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect. That is
+   the hardest failure in the course to read. d97_change.txt item 5 names this rule for 105.
+   Fix: in Step 7's "The frame" group, "the depth image's transition through VK_IMAGE_ASPECT_DEPTH_BIT | a depth-only
+   format has no colour aspect (Lesson 26, Step 5). Measured: through the colour aspect, stage 4 stops on 'Your app ran
+   with validation errors:' with nothing under it; run.log holds UNASSIGNED-CoreValidation-DrawState-InvalidImageAspect."
+   Add the variant to variants.py, the aspect to the pseudocode line, and a line to the README.
+
+2. [S] Not dictated (item B). Step 3's @terminal (make.out lines 1-11) prints line 2: "1. as the lesson writes it: the
+   plane keeps gl_SampleMaskIn, the foliage (1 << n) - 1", the answer's line, outside any held part. The writer moved
+   the same expression into words in Step 1 and in the spec's hint. Fix: measure105.cpp's title for case 1, e.g. "the
+   foliage, the mask of its lowest n bits", and re-run make.sh.
+
+3. [S] Step 5's table, the depth image at one sample: "`VUID-VkRenderingInfo-multisampledRenderToSingleSampled-06857`,
+   and `-07286`". Read on, "-07286" is VkRenderingInfo's, which does not exist; the layer's is
+   VUID-vkCmdDrawIndexed-multisampledRenderToSingleSampled-07286 (variants.out line 432). Step 7's depth image rule
+   says "on that VUID and on `-07286`", after the VkRenderingInfo name, the same way. Fix: name it in full both times.
+
+4. [S] Step 7, CullMode::None: "the builder's default culls back faces, counter-clockwise in front (Lesson 21, Step
+   17)". Step 17 is the setters; the defaults (back faces culled, counter-clockwise front faces) are stated in Lesson
+   21, Step 12 (line 509 of its lesson.md). Fix: "(Lesson 21, Step 12)".
+
+5. [S] Item J. The README's "What the checks depend on" has no line for CullMode::None, which a check reads (measured
+   0 of 6, every checked pixel black), nor for the depth aspect of finding 1; its "Reading a failure" has no row for
+   "every checked pixel black: back faces culled". Fix: add both, in the page's words.
+
+6. [S] The README's "What the checks cannot see" opens "Measured on the course's GPU, each passes every stage there",
+   and lists "The resolve not checked with ResolveProblems". No run in variants.out measures that one. It is true (my
+   run above: 6 of 6). Fix: add the variant to variants.py and re-run, so the claim has its line.
+
+7. [S] The route figure labels Step 8 "the two shaders"; the step's title is still "The sample mask" (titles kept, as
+   the brief says). A learner matching figure to heading sees two names. Fix: the route's label "the sample mask", or
+   "the sample mask (two shaders)".
+
+8. [S] Step 7, the "kept" rule's reason: "as Lesson 97, Step 7: RunApps starts the app with --out, fails stage 4 on any
+   exit code but 0 ...". Lesson 97, Step 7 gives that reason as "as Lesson 95, Step 7" and does not spell it out. The
+   sentence is true; the pointer sends the learner one lesson further back than it says. Fix: "(Lesson 95, Step 7, as
+   Lesson 97 keeps it)".
+
+Not findings, for the record
+- Lesson 97's change (d97_change.txt) against 105: item 1, the white clear, is the albedo's only, and 105 says so in the
+  rule, the hint, Step 5 and the README; item 2, 105's "the same shader as your Lesson 97 layers.vert" is true; items 3
+  and 4 do not reach 105; item 5 is finding 1. The "taken out" list (G-buffer targets, visibility buffer, sets, second
+  passes, queries, grid, counts) matches 97's app as it stands; if 97 gains more, the list only lengthens.
+- No later lesson copies Lesson 105's app or layers.bin (grep of every lesson.md and README); fixit 105a's numbers are
+  the shader's, unchanged.

@@ -1,0 +1,106 @@
+D_NOTES, Lesson 150 "ReSTIR for indirect light" (job D, 11-12 November 2026)
+
+Backups before the first edit: /tmp/work-0/d150152153154/d150/ (lesson.md.preD, diagrams.py.preD, README.md.preD,
+expected.spec.preD, answer.preD/, sim.preD/, renders.preD/, reference_apps_lesson150.preD/); the given shader:
+/tmp/work-0/d150152153154/d150/given/gi.comp. Scratch course with the reference engine: /tmp/work-0/d150152153154/course.
+
+Steps: the old Step 7 ("copy gi.comp", @write/@why) and Step 8 (the app) are gone. New Part 3, in the D shape:
+  Step 7 The app (think, main.cpp, 6 rules in three groups); Step 8 One bounce, and one visibility ray (think,
+  shader.comp, 13 rules in five groups, every band no reuse for now); Step 9 Last frame (think, 3 rules); Step 10 The
+  neighbours, and the Jacobian (think, 4 rules); Run it 9 -> 11. App first, so that each shader step is judged by stages
+  3 to 5 at once (as Lessons 136 and 148). Route figure redrawn; a new figure "frame" (one frame's two passes and the
+  three parts, after Lesson 148's). No other lesson cites Lesson 150's steps (grep of lessons/*/lesson.md, the course's
+  fixit/ and practice/: Lesson 151's warm-up cites fixit 150a only; the fixit names no step).
+
+Shader moved: gi.comp was answer/shader.comp byte for byte (diff). Now under //@@ step 8, with the temporal block and
+its flag under //@@ step 9 and the Jacobian, the spatial block and their flags under //@@ step 10. To mark them, the one
+line "const bool temporal = ..., spatial = ..., jacobian = ...;" became two lines (temporal; spatial and jacobian) in
+the answer and the reference app; the SPIR-V is byte-identical to gi.comp's (glslangValidator -V, cmp). Deleted from
+the course's apps/lesson150/ (now README.md and expected.spec only). /tmp/bundle/reference_apps/lesson150/ = the answer
+without markers (appsim.at_step), both files; main.cpp's header comment says "shader.comp, the learner's", in both.
+None stays given.
+
+expected.spec (measured gap, rule "tolerance from measured spread over streams"): NEW renders/streams.sh and streams.out
+(measure150.cpp's "streams" mode, after Lesson 148's): 100 frame offsets of the reference's PCG, 100 seeds of another
+generator (lowbias32), and the reference's picture rounded down and up to 8 bits (the specification, fundamentals.adoc
+"convertFloatToUint(r,b) returns one of the two ... closest", "should round to nearest"). The first run, with the old
+ranges, is kept as renders/streams-first.out: band C's mean (0.146 0.156) failed in 5 of the 200 correct streams (sd
+0.0022); rounding up moved band B's mean to 0.1533, past 0.153, and band A's to 0.1536 (0.6 sd from 0.154). Ranges now
+(every bound >= 7.2 sd of the 200 from their mean, with the rounding shift; streams.out lines 232-240):
+  A mean 0.146 0.154 -> 0.145 0.159; B mean 0.149 0.153 -> 0.147 0.155; C mean 0.146 0.156 -> 0.133 0.169;
+  D mean 0.128 0.139 -> 0.127 0.140; C spread 0.07 0.10 -> 0.066 0.104. B and D spreads unchanged.
+  Consequence: band C's mean no longer sees a missing Jacobian (0.1346); band C's spread does (0.0502 against 0.066,
+  36 sd of D's spread). The C-mean hint no longer names 0.135 (rule S: no answer lines in hints; unchanged otherwise).
+  NEW eighth check (rule D, a mistake that passed): "region 64 0 96 128 mean 0.089 0.098", "The dim half of the panel is
+  over the left": the panel's halves swapped passed all 7 (every band mirrored, same mean and spread). Streams: 0.0928
+  to 0.0945, sd 0.00031, 7.9 sd rounded; the swap gives 0.2081 (variants.out 957-977). Header comment updated. Backup:
+  d150/expected.spec.preD.
+Measured: the reference passes 8 of 8; every old failing variant still fails (counts now of 8; "band C without J" now
+7 of 8, spread only; "miss not counted" 5 of 8, B mean, D mean, B left).
+
+App change (rule D, a mistake that passed): the reservoirs are filled with the word 31 before frame 0
+(vkCmdFillBuffer, a barrier from ALL_TRANSFER's transfer write to the compute stage's storage reads and writes; the
+buffer gains TRANSFER_DST usage), exactly as Lesson 148's answer and README now do. The temporal combine at frame 0
+passed 8 of 8 before; with the fill it reads reservoirs that count 31 and weigh almost nothing: bands B to D about 0.05,
+1 of 8 (variants.out 484-566). Without the fill a correct app passes and the picture is byte-identical (scratch run,
+0 of 32,768 pixels differ; variants.out 567-576, 8 of 8); without the fill the frame-0 mistake passes again (577-586).
+In the answer, the reference app (equal without markers) and the README; Step 7 has a rule for it, Step 9's frame-0
+rule now cites the failure.
+
+Measurements (FRG_NO_RECORD=1, nice -n 10, one GPU job at a time):
+- measure150.cpp and make.sh read shader.comp from the folder given (the reference app); make.sh takes COURSE SHADERS
+  and says in its first lines it needs the maintainer's files. Re-run: make.out differs from the old only in line 1
+  ("the reference app's shader.comp"), lines 8 and 14 ("as written"), and a NEW case 7, lines 45-51 (the history's
+  count not capped: bands C and D, 7,681 and 6,546 pixels changed; C spread 0.0957, D mean 0.1307). words.out empty as
+  before; both pictures byte-identical (cmp).
+- variants.py: every file from the reference app; GIVEN no longer has gi.comp; first lines say it needs the maintainer's
+  files. Re-run whole on the 8-check spec and the app with the fill (variants.out, 1083 lines). New variants: Offer adding 1 to the count (0 of
+  8), cap left out (8 of 8), temporal combine at frame 0 (1 of 8, with the fill), the fill left out (8 of 8), the fill left
+  out and the frame-0 combine (8 of 8), visibility ray to the full distance (1 of 8), floor
+  point not offset (2 of 8), J from this pixel's point (7 of 8), neighbours from any band (4 of 8), pixel itself as a
+  neighbour (8 of 8), seed without the pass (8 of 8), seed without the frame (6 of 8), weight = target (0 of 8), halves
+  swapped (7 of 8), panel at y = 0 (0 of 8), #version 450 (stage 3, "'rayQueryEXT' : undeclared identifier").
+- Shipped: python3 /tmp/bundle/tools/ship_lessons.py 150.
+
+Background steps: Step 1's Res block labelled as the contract; Step 3 "the reference app's shader.comp", and a new
+paragraph with two terminals from streams.out and the reasons for the ranges; Step 4 retitled "... four mistakes, and a
+cap", with make.out 45-51 and why the cap binds only in bands C and D; Step 5's table from the new variants.out (23
+rows) and a paragraph on the swap check and the four passing changes; Step 6 the files and the contract block. Outcome
+and time updated (three hours, four steps).
+
+README (apps/lesson150/README.md): rewritten for D: no given shader, the contract block, both files as requirements in
+words, the failure table (17 rows from variants.out), "What the checks cannot see" (four, measured), the streams sentence.
+
+appsim re-run (old sim predated the module layout; run again after the fill, the same results): step 0 stage 2; step 7 stage 3 ("No .comp ... shader"); step 8
+stage 5, 5 of 8 (B spread 0.0864, D mean 0.1498, D spread 0.0863 fail); step 9 stage 5, 5 of 8 (C spread 0.0642, D mean
+0.1506, D spread 0.0642 fail); step 10 all five stages, 8 of 8. Every @seen and @checks note checked against
+step-K.txt. sim/chunks.json and the built page: no '"frg/', no 'frg/include/frg'. Images 150-step-8/9/10.png written by
+appsim.
+
+Checks: lesson.py builds; bash lessonkit/build.sh 150: prose 0 faults, names flagged 0, signatures all found. Term links
+read; wrong senses wrapped ([[layout]] of a struct, [[moves]]/[[moved]] x5); the rest in their sense. grep of lesson.md:
+no @write, @why, gi.comp, "copy", "frg/" forms, include lists. Screenshots, 12 held parts opened, 390 and 1280 px,
+overflow 0, no broken images, no script errors: /tmp/work-0/d150152153154/shots/150-390.png, 150-1280.png, and
+150-1280-figNN.png (the figures scroll inside their box at 390 px, as the course's CSS intends).
+
+Could not verify here: Windows/MSVC; another GPU. A GPU that rounds down or up was simulated by rounding in the shader
+(streams.out C), not run. The Run-it step says the Windows run of 10 November predates the ranges, the new check, the
+move of the shader and the module layout's include lines.
+
+For the maintainer:
+- tools/api_names_allow.txt lines 335-336 give the reason for "Res" as "the GLSL struct in apps/lesson150/gi.comp";
+  gi.comp is gone (the struct is now the contract in the README and the learner's shader.comp). Not mine to edit.
+- Four changes pass and are said so (rules and README): the cap (binds in C and D, 14,227 pixels change, all checks
+  pass; a check on it would sit about 4 sd from the reference, not robust), the fill left out (a correct shader never
+  reads it), the pixel itself as a neighbour, the seed without the pass.
+- Lessons reached: none copies this app (grep of lessons/*/lesson.md and apps/*/README.md for lesson150).
+- Independent review (maintainer rule 6) is the maintainer's to schedule.
+
+Item U (coordinator, 12 November): the stage-4 sentence now reads "stage 4 fails on any code but 0, and on any
+"Validation Error" or "SYNC-HAZARD" line in the log (warnings pass), which reaches the log only when the instance enables
+the layer" (RunApps.sh lines 200-215 checked). The README has no such sentence. Page rebuilt.
+run_reference_apps.sh /home/you/gpud-course 150 152 153 154 (12 November): 4 of 4 reference apps passing, all five stages each.
+
+12 November (maintainer): REVIEW_D findings 1 and 2 said plainly on the page and README (ray and band-A reuse pass; no check added: the proposed spread range is not measured over streams), 3 applied (memory contents undefined). 4 to 6 not applied (wording only).
+
+12 November, later (maintainer): findings 3 to 6 applied (columns named, caption "When it keeps a point", README frame-0 sentence).

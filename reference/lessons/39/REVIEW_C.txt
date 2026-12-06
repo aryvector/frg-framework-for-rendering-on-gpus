@@ -1,0 +1,116 @@
+REVIEW_C of Lesson 39 "A microfacet BRDF" (independent reviewer, 11 November 2026)
+SUMMARY: builds, the answer passes 6 of 6, variants.out and questions.out reproduce byte for byte, the mistake list
+matches the runs, the questions take the right answers and refuse the slips. Five errors and two gaps:
+- both new region checks are narrower than the brief's "few levels" (one under a level);
+- the page's and the spec's "no pixel shows by more than 8" is false for two of the three mistakes it names;
+- two questions are answered on the page above them;
+- "each one left out or wrong moves it by 14 or more" is false for k;
+- the page does not say the ranges were measured on one GPU, though the notes say it does.
+Sturdier checks were measured that close "N not normalised", "k not squared" and "F of N · V" with wide margins.
+"No floor", "N · V not clamped" and "no 1 - F" stay gaps: I confirm that no sturdy check sees them.
+
+What I ran
+- lesson.py build -> /tmp/work-0/rvC/39.html (differs from the course page only in the navigation links).
+- FRG_NO_RECORD=1 ./shadertool.sh --file /tmp/bundle/lessons/39/shaders/step-11.frag --check shader-specs/lesson39.spec --verbose
+    ok The highlight comes from the facets / ok The highlight's edge falls as the facets say / ok The diffuse is the
+    light let in / ok The highlight's mean, (168, 103) to (177, 112), is 0.3693 within 0.006 / ok The lit side's
+    mean, (176, 120) to (186, 132), is 0.1361 within 0.003 / ok Schlick's term is a pow / 6 of 6 passing.
+- turn/variants.py re-run -> /tmp/work-0/rvC/39-variants.out: identical to turn/variants.out.
+- turn/questions.py re-run (scratch copy) -> /tmp/work-0/rvC/39-q.out: identical.
+- check_api_names.py: 0 flagged. Playwright: 390 px scrollWidth 390, 1280 px 1280; six figures looked at.
+  Questions typed: Q1 12.43 Right; 1.99, 39.06 Not yet. Q2 0.56 Right; 0.068, 0.87, 1.76 Not yet. Q3 0.245 Right;
+  0.08, 0.175, 0.02, 1.96 Not yet. Q4 0.312 Right; 1, 0.128, 0.581 Not yet. Q5 10.27 Right; 3.21, 0.097 Not yet.
+- The narrow checks, measured (/tmp/work-0/rvC/w/e39.py; core mean, levels from 0.3693; lit-side mean, from 0.1361):
+    answer                                  core +0.01   lit -0.01
+    store rounds down / up                  core -0.48 / +0.52   lit -0.52 / +0.48
+    sample moved 1/16 px (two ways)         core -0.08 / -0.02   lit -0.00 / -0.10
+    sample moved 1/4 px                     core -0.41   lit +0.01
+    16-bit intermediates (stress)           core +0.05   lit -0.00
+    G1 as a function, d as 1-(1-a²)c², mix(F0,1,x^5); F of L.H; cosV floor 1e-4; k by pow(): all core +0.01, lit -0.01
+    MISTAKES: N not normalised core -4.57; k not squared +5.10; F of N.V +3.84; no 1 - F core +1.69, lit +1.59
+- Scene and pixel searches (/tmp/work-0/rvC/w/s39.py, p39.py, p39b.py, q39.py, b39.py). Trial specs
+  /tmp/work-0/rvC/w/t39.spec and t39low.spec, run with shadertool --check on the answer, three correct
+  alternatives, the answer shifted ±1/4 px four ways, rounding down and up, and all 21 variants (c39.py, output below
+  in finding 1).
+
+Findings
+
+1. E (spec checks 4 and 5; Step 11's bullets; @tests) Both region ranges are narrower than the brief's rule allows,
+   "never a range narrower than a few levels". Core: 0.3693 ± 0.006, ±1.53 levels. Lit side: 0.1361 ± 0.003, ±0.77
+   of a level.
+   Evidence: as in Lesson 38, the arithmetic moves neither mean (16-bit intermediates move them 0.05 at most).
+   A store that rounds down or up moves each about 0.5. Vulkan says only "should round to nearest"
+   (fundamentals.adoc). 1/16 px of snapping moves them up to 0.10. The realistic worst is about 0.6 of a level:
+   inside ±0.77 by 0.15, and inside ±1.53. "The whole diffuse, no 1 - F" fails the core only by 0.0006 (0.3759
+   against 0.3753), 0.15 of a level. No real GPU was tried.
+   Sturdier checks, measured (correct alternatives, ±1/4 px shifts and both rounding modes all pass; the
+   mistakes fail):
+     a) pixel 165 78 rgb 63 35 28 tol 8 (upper rim, sphere, light 4 2 0). F of N.V draws (22, 16, 14): 41 off,
+        and at least 38 off under every shift. The answer moves at most 2 under the shifts.
+     b) region 169 104 175 110 mean 0.4142 0.4378 (the answer 0.4260 ± 3 levels). N not normalised 0.4020
+        (-6.1 levels), k not squared 0.4505 (+6.2). Both stay 3.1 or more levels outside the range after the
+        answer's own spread (1.39 levels, shifts and rounding included).
+     c) a second spec, lesson T39, geometry sphere-low, light 4 2 0: pixel 170 107 rgb 141 119 114 tol 8. N not
+        normalised draws (58, 38, 32): 82 off, at least 78 under the shifts. This is Lesson 09's reason for the
+        low-poly sphere (09, Step 4). The answer's spread there is 2.
+     Trial runs ([t39.spec: pixel a, region b] [t39low: pixel c]): answer [ok ok][ok]; three correct
+     alternatives [ok ok][ok]; rounding down/up [ok ok][ok]; shifted ±1/4 px: the image checks pass (shadertool
+     adds one validation FAIL, because the shift is emulated with interpolateAtOffset without sampleRateShading);
+     F of N.V [FAIL ok][ok]; N not normalised [ok FAIL][FAIL]; k not squared [ok FAIL][ok]. Every other variant
+     fails at least one (no G, G(V), G(L), k = a/2, k = r²/8, no 4cc, cos cos, π for 4, a = r, D without π,
+     d not squared, a for a², specular x albedo: region b fails; diffuse without π and no F on the specular: pixel
+     a too). The whole diffuse, no floor, N.V unclamped: pass all three (below).
+   Fix: replace check 4 with (a) and (b), add the sphere-low spec (c), and drop check 5 (finding 6). Or widen
+   check 4 to about ±3 levels (0.3575 0.3811). That still fails N unnormalised (-4.6) and k (+5.1), and (a) then
+   catches N.V (+3.8). Update the counts, the whys, Step 11's bullets and @tests.
+
+2. E (Step 11's fifth bullet "the highlight's core ... sees three mistakes no pixel shows by more than 8"; spec
+   check 4 why "Three mistakes stay within 8 at every pixel") False for two of the three (variants.out):
+   N not normalised "most off anywhere 11, pixels more than 8 off: 6"; F of N.V "most off anywhere 52, pixels more
+   than 8 off: 389" (the answer's own bullet says so). Only k not squared stays within 8 (most off 8). Fix: "none
+   of the three pixels the checks read" (as the answer says), or reword per finding 1.
+
+3. E (Step 11's first bullet) "the top of the highlight, pixel (172, 107), where D, G and the division all count:
+   each one left out or wrong moves it by 14 or more". k is part of G, and k not squared moves that pixel by 8 only
+   ((149, 127, 122) against (141, 120, 114)). Fix: "each one left out moves it by 14 or more", or name k as the
+   exception.
+
+4. E (Step 10, Q1 and Q3) Answered on the page above. Q1 "What is D for a facet facing N exactly": Step 2's terminal
+   (make.out line 5) "roughness 0.40 ... peak D(1) = 12.43"; Step 9's table "D ... 12.43 facing N exactly"; Step 9's
+   bullet "D is 12.43 facing N". Q3 "What is k for roughness 0.4?": Step 9's table "k ... 0.245". Fix: take 12.43
+   and 0.245 out of Step 9's table and bullet ("1 / (π a²) facing N", "Karis's, from the roughness"). For Q1, ask
+   another roughness that Step 2 does not print (0.5: a = 0.25, D = 1 / (π 0.0625) = 5.093; a = roughness gives
+   1.273, no π 16.0), or say that Step 2 printed it and turn it into "why 1 / (π a²)".
+
+5. G (the page, against the notes) The notes say of the two narrow ranges "the whys and the page say so". The
+   spec whys do. The page does not: Step 7's only GPU sentence is about the tolerance of 8, and the answer's
+   bullets (k not squared, no 1 - F, F of N.V, N not normalised) give means without saying they were measured on
+   one GPU or that the range is narrow. Fix: say it where the checks are named, as Lesson 38's answer does, if any
+   narrow check stays.
+
+6. G (accepted gap: the whole diffuse, no 1 - F) I agree that no sturdy check sees it. F is about 0.04 here, so it
+   is a 4 per cent change of the diffuse. Searched: sphere and sphere-low, lights (4, 2, 0), (3, 1, -3),
+   (4, 0.5, -1), (-3, 1, -3) (p39b.py): the largest box-mean gap outside the answer's own spread is 1.77 levels,
+   and the largest sturdy pixel difference is 8 (tol 8 cannot use it). The lit-side check (±0.77 of a level)
+   catches it here, and finding 1 applies to it. Fix: per the rule, drop check 5 and say on the page that this
+   mistake passes ("no pixel more than 4 off, 1.6 levels over the lit side"), or widen it to about one level
+   (0.1322 0.1400, the mistake 0.1423 still out by 0.6 of a level) and say why it is narrow.
+
+7. G (accepted gaps: no floor on the division, N · V not clamped) I agree, measured. Both differ only where
+   dot(N, V) <= 0, a band at the silhouette. On the fine sphere that is one lit pixel, (188, 142). On sphere-low
+   (b39.py) it is 126 band pixels, 40 of them lit, none with its 3x3 neighbourhood inside the band
+   (/tmp/work-0/rvC/w/band39.png): a check there would rest on edge coverage. Elsewhere the floor cannot matter:
+   where cosL is 0 the colour is times cosL, so 0 and NaN both draw black here. The page's reasons are true.
+   Note: in that band a correct shader that floors cosV at 1e-4 instead of 0 draws a different colour (28 levels
+   off on sphere-low, light (3, 0.5, -3)), so a band check would also fail correct shaders.
+
+Checked and right (no finding): every count and rgb of the answer's list against variants.out (no G 2/6 (172, 151,
+145), rim (255, 233, 227) / (52, 29, 23); G(V) 4/6 (155, 133, 128); G(L) 4/6 (156, 135, 129); k = a/2 4/6
+(160, 139, 133); r²/8 3/6 (169, 148, 142); k not squared 5/6 0.3893; no 4cc 3/6 (188, 167, 161); cos cos 2/6 white;
+π for 4 3/6 (167, 145, 139); a = r 2/6 (64, 42, 37); D without π 2/6; d not squared and a for a² 2/6 (51, 30, 24);
+diffuse without π 1/6 (189, 107, 85); no 1 - F 4/6 0.1423; F of N.V 5/6 389 pixels, 0.3843; no F 1/6; spec x albedo
+2/6 (95, 53, 42); N not normalised 5/6 (134, 113, 107) 0.3514; no floor and cosV unclamped 6/6). Step 5 and Step 6
+numbers against make.out. Q2 D at 0.95 0.5602, not squared 0.0676, a = r 0.870; Q4 0.31201; Q5 10.27. Lesson 09 Step 4
+(fine sphere's shortest 0.9988), Lesson 35's Step 6 (0.971 to 1.000) and kLight 2.0, Lesson 38's Step 5 and Going
+deeper, Karis 2013 (the k remap, "hotness", "much too dark"). Kept: the old Steps 9-11's @why and @seen facts are in
+Step 9 and the answer (the rim pixel in "no G"). Nothing dictated outside held parts.

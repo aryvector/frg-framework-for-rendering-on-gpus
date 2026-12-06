@@ -1,0 +1,107 @@
+REVIEW_B of Lesson 72 "Testing: stress and hazards" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 to 11 are in the new shape, in the right order, with no include lists, no stale module paths, no @write
+or @why, and pseudocode within 76 characters that follows the answer's order. Every rule I checked against the answer,
+the subject, the eleven planted bugs, Judge.cpp, judge.txt, matrix.txt, make.out, words.out and sim/ is true, with the
+exceptions below. A learner who reads only the job, idea and rules can write tests that catch every bug and pass in
+both worlds, with one gap (finding 3). Two sentences in "The idea" are false (findings 1 and 2). The rest are
+suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/72 /home/you/gpud-course --out /tmp/work-0/rv/72.html
+  (built), and read Part 3 of the page as text (/tmp/work-0/rv/r72_113/72.txt).
+- diff of /tmp/work-0/b26/lesson72.orig.md against lesson.md: only Part 3 changed; every old @why row is in a rule.
+- awk over every @pseudo block: no line over 76 characters. grep: no @write, @why, frg/include/frg, `frg/X.hpp`, src/X.cpp.
+- tools/check_api_names.py on a mirror (/tmp/work-0/rv/r72_113/mirror) holding this page under its course name
+  (lessons/72-testing-stress-and-hazards.html): 0 flagged.
+- Read: answer/MyTests.cpp; testing/72-stress-and-hazards/{judge.txt, MyTests.cpp, subject/PrefixSum.hpp,
+  subject/PrefixSum.cpp}; diffs of planted/01..11.cpp against the subject; tools/judge/Judge.cpp (whole);
+  frg/tests/GpuSupport.hpp, GpuDevice.hpp, GpuKit.hpp; frg/include/Core/Result.hpp; reference ImmediateSubmit
+  (refimpl.cpp 6072); renders/make.out, words.out, narrow.txt, matrix.txt, measure72.cpp (Scan); sim/summary.json,
+  step-0/8/10/11.txt; Lessons 26, 52 (Step 1), 53 (Step 1), 54 (Step 6) for the cross-references.
+- Compiled (g++ -std=c++20, frg/third_party/doctest.h) the writer's dt.cpp: it fails with "Expression Too Complex
+  Please Rewrite As Binary Comparison!", as Step 8's hint says.
+- Spec source check: "few implicit guarantees ... explicitly specified" is in vkdocs-1.3.275 chapters/synchronization.adoc:11.
+
+Findings
+
+1. E, Step 8, The idea. "And a sweep that stops at the first wrong count, or only counts them, hides whether one count is
+   wrong or all of them". Half of this is false: a sweep that only counts the wrong counts knows exactly whether one is
+   wrong or all of them; what it hides is WHICH. Evidence: Lesson 54, Step 6, which this step cites in its rules: "one
+   CHECK of a count alone would say how many, and not which"; and Step 8's own rule: "the count says whether it is one
+   count or all of them". The idea contradicts the rule below it.
+   Fix: "And a sweep that stops at the first wrong count hides whether one count is wrong or all of them, and one that
+   only counts them hides which: keep going, count, and name the first."
+
+2. E, Step 9, The idea. "This test turns both of Step 8's choices round. One object, ... And the input changes between
+   runs". Step 8's input also changes from count to count (Values(count, count): a new seed, a new list, every count),
+   so the second "choice" is not turned round; and Step 8's idea names its two choices as "its own object" and "keep
+   going, count, and name the first", neither of which is the input. Only the object choice is reversed.
+   Fix: "This test turns Step 8's main choice round: one object for every run, so the second run meets what the first
+   left. And it changes the input between runs, because a mistake that mixes the old input with the new gives the right
+   answer whenever the two are the same."
+
+3. G, Step 11, The rules, "the refusals in a second test::Run, after the sums are read". The rule is right, but its reason
+   (the sums checked are only the two recordings') is not why the judge needs it. The judge needs the refusals to be
+   given a real command buffer in the recording state: bugs 10 and 11 record the refused counts (planted/10.cpp drops the
+   count-0 check; 11.cpp clamps the count), so a test that asks for the refusal with VK_NULL_HANDLE (natural, since
+   "nothing is recorded" for a refusal) passes on the correct code and, on bugs 10 and 11, calls vkCmdBindDescriptorSets
+   on a null handle, which the loader's trampoline dereferences: a crash. Judge.cpp counts a bug as caught only when a
+   test reports FAILED (RunTests/[4/4] loop: `o.status == "FAILED"`), so both bugs go NOT CAUGHT. (By reading the code;
+   not run here.) No rule says the command buffer must be a real one.
+   Fix: add to the rule's reason: "and a real command buffer, recording: a bug that records a refused count anyway then
+   records into it and the CHECK fails; with no command buffer it would crash, and the judge counts a crash as no catch."
+
+4. S, Step 8, The rules: two rules say "first" ("`FRG_REQUIRE_GPU()` first" and "a `ValidationWatch` made first"). The
+   answer makes the watch after FRG_REQUIRE_GPU and before the kit. Fix: "a `ValidationWatch` made before the kit".
+
+5. S, Step 8, The rules, FRG_REQUIRE_GPU row: "a test with no `needs:` line in judge.txt" is the page's first mention of
+   needs: lines (Step 7 says only that judge.txt holds two worlds and eleven bugs). Fix: "judge.txt's `needs:` lines name
+   the two tests that need the layer (Steps 10 and 11); any other test that skips is a problem ...".
+
+6. S, Step 8, The rules, "every count from 1 to 193, then 4096 | ... 4096 is the capacity: 64 full groups, the most Run
+   takes." The capacity is a choice the test makes in the next row (Create(*kit, 4096u)); PrefixSum itself has no
+   maximum (the header: "up to capacity values (at least 1)"). Fix: "4096 is the capacity this test gives each
+   PrefixSum (the next rule): 64 full groups, the most its Run takes."
+
+7. S, Step 10, The rules, watch row: "`tests/GpuDevice.hpp` says so". The learner's path is frg/tests/GpuDevice.hpp
+   (Lesson 52, Step 1 writes `frg/tests/GpuSupport.hpp`). Fix: `frg/tests/GpuDevice.hpp`.
+
+8. S, Step 9, What the tests check: no note, though the judge still counts 2 problems after Step 9 (sim/step-9.txt: "Not
+   yet: 2 problem(s) on the correct code, 5 bug(s) not caught"), and Step 9's "What you see now" shows only this step's
+   test lines, so the 2 problems are not visible there. A learner may think the new test caused them. Fix: repeat
+   Step 8's note: "The 2 problems are still Steps 10 and 11's empty tests, passing without the layer."
+
+9. S, Step 11, The idea: "only a test that does so asks the barrier at the end of a recording to do its job". That barrier
+   has two jobs (header: to the host's reads, and to the compute stage for a second recording); every Run asks for the
+   host half. Bug 06 keeps the host half and is clean once a submission (make.out lines 36-38). Fix: "asks the compute
+   half of the barrier at the end of a recording, the half that orders a second recording after the first, to do its
+   job".
+
+10. S, Step 9, The rules, 100 runs: "On this GPU, Step 2's runs differed only where a run left something behind for the
+    next (bug 04)". make.out reports per case how many runs were right and the first wrong one; it does not say whether
+    bug 03's wrong sums differed between runs (0 of 50 right, "at most 991 of 1000 sums wrong": measure72.cpp keeps the
+    maximum). Old text, kept; reads wider than the measurement. Fix: "Step 2's runs went from right to wrong only where
+    a run left something behind (bug 04)".
+
+11. S, Steps 8 to 11, the title rows: "the judge looks the tests up by title". Judge.cpp looks titles up only for
+    judge.txt's needs:/lacks: lines (conditions map, and "MyTests.cpp has no test named" only for those); Steps 8 and
+    9's tests, renamed, would still be run and judged. True for Steps 10 and 11 (and their rows say exactly that).
+    Fix, Step 8: "the judge reports each test by its title and finds the two that need the layer by theirs (Step 10);
+    keep them all as shipped, as MyTests.cpp's first lines ask".
+
+12. S, B_NOTES.txt (not on the page): the note that lesson.py's @checks says "The judge plants bugs in a copy of the
+    engine" is stale; the built page now says "in copies of the code your tests test". The other note stands: lesson.py's
+    part-order check does not run under "Part 3 · Write the tests"; I checked the order by hand: job, idea, rules,
+    checks, hint, pseudo, mine, seen in every step 8 to 11.
+
+Checked and true (no finding): every rule's numbers (193 = 3 x 64 + 1; 4096 = 64 x 64; 194 counts; 4097 refused with
+InvalidArgument by Run; Run({}) a success with no sums; bug 09's Record refusal; seeds 1 to 4); MakeKit's three
+parameters and their order; ValidationLayerAvailable in FRG::Test; FRG_REQUIRE_GPU_SUPPORT records the reason, printed
+after "right to skip:"; the judge's messages quoted ("a test must fail, never crash", "passed where there is nothing for
+it to check", "MyTests.cpp has no test named"); a SYNC-HAZARD counts as a validation error (GpuDevice.hpp comment on
+MakeGpu); hazards are reported at record time (words.out: vkCmdDispatch()); bug coverage per test against matrix.txt
+(04 also fails Step 11's, 03 and 05 also Step 10's, 07 only Step 9's); @checks notes against sim/step-8.txt and
+step-10.txt; test::Run submits and waits (GpuKit.hpp, ImmediateSubmit); Write takes a span; Read returns
+std::vector<uint32_t>; the doctest "Expression Too Complex" trap; the cross-references Lesson 53 Step 1, Lesson 54
+Step 6, Lesson 52 Step 1, Lesson 26 (synchronization validation off by default).

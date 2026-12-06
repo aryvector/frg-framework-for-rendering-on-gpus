@@ -1,0 +1,68 @@
+REVIEW_B of Lesson 118 "AS memory management" (independent reviewer, 11 November 2026)
+
+SUMMARY: Steps 8 and 9 are sufficient: every number, sentence and order the tests compare is a rule, the VUIDs check
+out, the old reasons are all kept, and the new "check" figure says what each part does without giving code. 2 E (a
+mutation cited for what it does not measure; a number the test does not check), 1 G (pseudocode truncates the exact
+sentences), 3 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/118 /home/you/gpud-course --out
+  /tmp/work-0/rv114123/118.html (built clean); read Part 3 as text, the three figures included.
+- Read: lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/118.lesson.md (diffed: outside Part 3 only Step 7's path
+  changed), frg/include/RayTracing/AsMemory.hpp, frg/tests/Test118AsMemory.cpp (all 16 test bodies, the child-process
+  helper), answer/src/RayTracing/AsMemory.cpp, sim/summary.json, sim/final.txt, renders/make.out, mutations.out,
+  mutations.py (each mutation's replaced text).
+- validusage.json 1.3.275: VUID-VkAccelerationStructureCreateInfoKHR-offset-03734, VUID-vkCmdBuildAccelerationStructuresKHR-
+  scratchData-03704, -pInfos-03710: as quoted.
+- tools/check_api_names.py logic on my built page (scratch root with the course's tools/ and frg/): nothing flagged.
+
+Findings
+
+1. E · Step 9, rule "every rule is asked; the pairs come after every build's own sentences": "Asking the pairs inside
+   the first loop puts them in the wrong place (renders/mutations.out)." The mutation of that name does not do that.
+   mutations.py line 35 replaces the pair loop's header with
+       for (size_t j = i + 1; j < n && i == 0u; ++j)
+   so only the pairs of build 0 are asked, still after the first loop; it fails "A shared-scratch plan used for a batched
+   build is reported" and "Every problem is said..." because "scratch regions 1 and 2 ..." is missing, not misplaced.
+   The claim itself (pairs asked inside the per-build loop would come out interleaved, and the every-problem test would
+   fail) is true by reading the test, but it was not measured. Fix: either "Asking the pairs inside the first loop would
+   put them between the builds' sentences, and the test of every problem expects them after (checked by reading the
+   test)", or cite the mutation for what it measured: "Asking only the pairs of build 0 fails two tests
+   (renders/mutations.out)". Report to the maintainer that mutation 35's name does not match its change.
+
+2. E · Step 8, rule "every region is aligned, not only the first": "At an alignment of 128 the test expects 0, 1,024
+   and 4,096, and 4,596 in all." "Scratch regions follow the device's alignment" checks scratchOffsets[1] == 1024,
+   scratchOffsets[2] == 4096 and scratchBytes == 4596; it does not check scratchOffsets[0] at 128. Fix: "At an alignment
+   of 128 the test expects the second and third regions at 1,024 and 4,096, and 4,596 in all."
+
+3. G · Step 9, @pseudo: four of the exact sentences are cut with "...": "structure I is at AT, not a ...", "runs past
+   the storage buffer's ...", "scratch I is at SAT, not a ...", "runs past the scratch buffer's ...". The tests compare
+   whole lists of these. The rules carry them in full, but the held pseudocode is where a stuck learner copies from.
+   Fix: give each sentence whole on continuation lines, e.g.
+       at % 256 != 0 ->
+           "structure I is at AT, not a multiple of 256"
+       end > storageBytes ->
+           "structure I, bytes AT to END, runs past the storage
+            buffer's STORAGE"
+   with STORAGE (and SCRATCH, ALIGN) named, all within 76 characters.
+
+4. S · Step 8, rule "an alignment of 0 is taken as 1": "The test plans with 0 and expects the regions end to end, 1,000
+   and 1,001 bytes in". Two different plans are meant (kThree: the second region at 1,000 and 4,500 in all; sizes 1,001
+   and 500: the second at 1,001), but it reads as one plan with two offsets. Fix: "The test plans its three builds at 0
+   and expects the second region at 1,000 and 4,500 in all, and two builds of 1,001 and 500 bytes and expects the second
+   at 1,001; both plans must also validate clean (Step 9)."
+
+5. S · Step 9, @checks note and Step 6: the GPU test runs on the course's GPU (sim/final.txt: 16 of 16 on llvmpipe), so
+   "skipped" is the case elsewhere. True as written; "it runs on the course's GPU" would tell the learner to expect it to
+   pass here.
+
+6. S · For the maintainer, not the page (the writer's notes say the same): the test "Ranges that only meet share no
+   byte" says in its text "Structure 0 ending at 320 and structure 1 starting at 320", while its code uses two 256-byte
+   structures meeting at 256 and scratch meeting at 64. The page quotes the code, correctly. The test's text should be
+   brought in line.
+
+Checked and true (no finding): the offsets 0/512/1536, 1666 for both recordings, 0/1000/4000 and 4500, three zeros and
+3000, updateScratch never counted, the empty plan; every sentence of Step 9 word for word against the header and the
+tests; ">=" failing the clean plans (mutation "validate: end >="); the counts sentence alone; "checked only by reading it"
+on the division and on the within-part order (no test tells them apart: confirmed by reading the six tests). Every old
+@why reason is kept in a rule. No include list, old path, @write or @why left; parts in order.

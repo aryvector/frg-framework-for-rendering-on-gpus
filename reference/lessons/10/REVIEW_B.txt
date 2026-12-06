@@ -1,0 +1,186 @@
+REVIEW_B of Lesson 10 "Errors and the command line" (independent reviewer, 11 November 2026)
+
+SUMMARY: 23 build steps (12 to 34) reviewed against the answer, the three test files, the headers, sim/, renders/,
+validusage.json and the spec sources. Sufficiency holds: every exact thing a test checks (codes, texts, counts, log
+levels and categories, orders) is in a rule. 5 errors (false statements: one about what a test checks, four wrong
+examples or counts in the prose), 2 gaps (a pseudocode line the answer does not match, a test described inexactly),
+16 suggestions. The maintainer's change (a flag's variable reads a boolean's words) is on the page in Step 18's rule
+and pseudocode. sim/ was regenerated at 13:05 and already carries it: "Compare with mine" for Step 18 shows the
+`case ArgumentType::Flag:` line, and every step's "What you see now" count is unchanged (3, 11, 13, 19, 20, 20, 20, 20,
+26, 37, 40, 41, 41, 45, 52, 53, 53, 53, 53, 54, 61, 64, 65). Neither lags.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/10 /home/you/gpud-course --out /tmp/work-0/rv/10.html,
+  twice (13:02, then 13:07 after sim/ was regenerated at 13:05). Both built. I read Part 3 as text extracted from the
+  page (/tmp/work-0/rv/10.txt), and checked that course.css overrides the rules table's inline nowrap
+  (table.rules td:first-child { white-space:normal !important }).
+- sim/summary.json, step by step: the tests new at each step, compared with each step's @rules and @checks.
+- Read in full: lesson.md, B_NOTES.txt, /tmp/work-0/backupB/10.lesson.md (Part 3, for kept facts; Part 1 and 2
+  differ only in the seven paths of Step 11), answer/ (Result.hpp members via chunks, Result.cpp, Arguments.cpp,
+  Extensions.cpp, Instance.cpp, PhysicalDevice.cpp, Device.cpp), Test10Result.cpp, Test10Arguments.cpp,
+  Test10Creation.cpp, Core/Result.hpp, Core/Arguments.hpp, Devices/Instance.hpp, Devices/Device.hpp, parts of Core/Log.hpp,
+  Core/VkNames.hpp, Devices/FeatureChain.hpp, Devices/PhysicalDevice.hpp, diagrams.py (the six figures in Part 3).
+- validusage.json (api 1.3.275): VUID-VkDebugUtilsMessengerCallbackDataEXT-pMessage-parameter,
+  VUID-vkDestroyInstance-instance-parameter, VUID-vkDestroyDevice-device-parameter,
+  VUID-vkDestroyDebugUtilsMessengerEXT-messenger-parameter, VUID-vkDestroyDebugUtilsMessengerEXT-instance-parameter,
+  VUID-VkDeviceCreateInfo-sType-unique, VUID-VkDeviceQueueCreateInfo-pQueuePriorities-00383: all exist and say what the
+  page says. Spec sources: VK_TRUE "reserved for use in layer development" (VK_EXT_debug_utils.adoc:622); memory-type
+  order (memory.adoc:655); transfer optional for graphics/compute families (devsandqueues.adoc:1408); vkDeviceWaitIdle
+  before vkDestroyDevice (devsandqueues.adoc:2967). vk_platform.h: VKAPI_CALL __stdcall on _WIN32, VKAPI_ATTR
+  aapcs-vfp on 32-bit ARM Android, both empty elsewhere.
+- One check program, g++ 13.3, -std=c++20 (/tmp/work-0/rv/chk/sizes.cpp): sizeof(VkPhysicalDeviceProperties) 824;
+  Vulkan11Features 12 fields; Vulkan12Features sizeof 208, fields 16..204, 47 fields; Vulkan13Features 15 fields;
+  bufferDeviceAddressCaptureReplay is field 39, vulkanMemoryModel 41; the FindMemoryType message with both numbers at
+  0xffffffff is 75 characters. A second file (expl.cpp): g++ 13.3 gives "'explicit' outside class declaration" and
+  "default argument given for parameter 1 of 'void A::f(int)' [-fpermissive]".
+- nm -D /lib/x86_64-linux-gnu/libvulkan.so.1: 250 exported vk functions, none containing DebugUtils (the page's claim).
+- renders/make.out (exit 0 after --help and after --outt -h, exit 1 after each mistake; "vkCreateDebugUtilsMessengerEXT:
+  found, 0"), renders/mutations.out (transfer from its own bit, and viewportIndexFromVertex from the index alone: both
+  MISSED, 65 of 65).
+- Cross-references looked up: Lesson 01 Step 6 (explicit operator bool, "handle + 1 ... do not compile") and Step 8;
+  Lesson 01's BufferDeleter holding its device (deleters carry state); Lesson 05 Steps 1, 9, 17, 18; Lesson 06 Steps 5,
+  10, 11, 12, 13, 14, and its answer's `deviceLocalBytes >> 30` (PhysicalDevice.cpp:77); Lesson 15's fence wait
+  mapping a lost device to DeviceLostDuringWait (lesson.md:331).
+- cd /home/you/gpud-course && python3 tools/check_api_names.py: 0 mentions flagged.
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp` forms, src/X.cpp without a module, or include lists;
+  23 build steps, 23 @pseudo; the parts are in order in every step.
+- 25 FRG_REQUIRE_GPU tests in Test10Creation.cpp (the page's "Twenty-five").
+
+Findings
+
+1. E · Step 23, rule "every name, in Vulkan's order". The reason says "the test compares your lists with the loader's,
+   name for name, and the counts". The test ("The loader's extensions and layers are listed as Vulkan lists them") checks
+   the extension list's size equals the loader's count and that each loader extension is somewhere in yours (std::find:
+   the order is not checked), and checks the layer list's size only, no names. Fix: "the test checks that your
+   extension list has the loader's count and every one of its names (in any order), and that your layer list has the
+   loader's count". Keep "in Vulkan's order" as the rule, with "checked only by reading it" for the order.
+
+2. E · Step 19, rule "a value is written as it would be typed". The reason gives "`--frames=1`, not `--frames=1.000000`"
+   as the example for "a `double` as its shortest text". `frames` is declared with `1`, an int: an Int32, stored as an
+   int64_t and written with std::to_string, so it can never print 1.000000. The example belongs to a double option:
+   std::to_string(0.5) is "0.500000". Fix: "`--scale=0.5`, not `--scale=0.500000`" (or any double option), and keep
+   the rule.
+
+3. E · Step 29, The idea: "three of them are not one Vulkan field but several, and must be checked as all of them".
+   Only two are: descriptorIndexing (seven Vulkan 1.2 fields, AllDescriptorIndexing) and viewportIndexFromVertex (two,
+   shaderOutputViewportIndex and shaderOutputLayer). timelineSemaphores is one field under another name
+   (timelineSemaphore). Evidence: answer Device.cpp Lacking, lines 88-96; the step's own rules. Fix: "two of them are
+   not one Vulkan field but several, and must be checked as all of them; one has a different name in Vulkan."
+
+4. E · Step 19, The idea: "a flag says something only when it differs from silence". False for a flag on by default
+   and left on: Describe writes `--name` for it (answer Arguments.cpp:375, `if (on) add("--" + spec.name)`, whatever the
+   default), though silence would give the same value. The rules of the same step state the behaviour correctly. Fix:
+   "a flag is written when it is on, and as --no-name when it is off though declared on".
+
+5. E · Step 29, The job: the example text of Lacking, `"multiview, shaderFloat16"`, is one the code cannot produce. The
+   pairs are checked in a fixed order (the step's pseudocode says "in this order"; the answer's lines 88-96), with
+   shaderFloat16 before multiview, so the text is "shaderFloat16, multiview". Fix: use that order, or another pair that
+   follows it ("timelineSemaphores, multiview", as the answer's comment has).
+
+6. G · Step 21, pseudocode of GetList: "GetList(name): not declared: {}; not a List: ...". The answer calls Find first
+   (Arguments.cpp:746), which is where the "there is no option named NAME" assertion comes from; the pseudocode never
+   calls Find, so a learner following it returns {} silently for an undeclared name, against the step's own rule ("an
+   undeclared name: AssertionFailed(..., once, from the private Find"). No test calls GetList on an undeclared name, so
+   it passes, but the held part does not match the answer. Fix: "GetList(name): v = Find(name, type); not declared:
+   {} (Find has said so); not a List: ...; else *v, or an empty list".
+
+7. G · Step 25, rule on LoaderTooOld: "The test asks for 9.9 at least and checks the code". The test sets both the
+   minimum and the desired version to 9.9 (Test10Creation.cpp: SetMinimumApiVersion(9.9).SetDesiredApiVersion(9.9)). A
+   learner who reads "9.9 at least" with the default desired 1.4 would, by the rule just above, expect InvalidArgument,
+   not LoaderTooOld. Fix: "The test asks for 9.9 as both the desired and the minimum version, so only the loader can be
+   to blame, and checks the code".
+
+8. S · Not dictated (check 4). Some rules are the code rather than a requirement: Step 34's first rule
+   ("`Device::WaitIdle` is `FRG_CHECK(vkDeviceWaitIdle(...))`, ... each then success") with the next rule "`return
+   {};`" is the whole function; Step 25's rule "`info.pNext = LinkExtensionStructs(desc.extensionStructs, validating ?
+   &messengerInfo : nullptr)`" is a line of C++, and its rule "the lasting messenger, when validating: the create info's
+   pNext set to null, vkCreateDebugUtilsMessengerEXT looked up ..., the messenger created ..., kept in out.messenger_"
+   lists the calls in order; Step 28's "each accessor returns its member: `device_.Get()`, `physical_`, ..."; Step 31's
+   "`VkDeviceCreateInfo`: ... `pNext = LinkExtensionStructs(yours, chain.Head())`". Fix: say the requirement ("the
+   instance's pNext is your structures in your order, then, when validating, the messenger's create info as the
+   tail"; "the lasting messenger is made after the call from the same create info, unchained"; "each wait fails the way
+   FRG_CHECK fails a call, and succeeds otherwise") and leave the lines to the pseudocode.
+
+9. S · Step 18, rule "a `Flag` reads the same words" (the maintainer's added rule): its example `FRG_VALIDATION=1` names
+   a variable that exists nowhere in the course (grep of the course and every lesson.md: only this line). Read as a
+   fact, a learner may set it and expect validation to change. Fix: "a flag declared with SetEnvironment("FRG_VALIDATE"),
+   say: =1 turns it on, =off off", or use the test's own FRG_TEST_VALIDATE. (The maintainer's text, not the writer's.)
+
+10. S · Step 15, hint: "A loop from the last frame down to the first is `for (size_t i = frames_.size() - 1; i-- > 0;)`,
+    after the last one is written." The loop visits the second-last frame down to the first; the sentence reads at
+    first as if it visited the last one. Fix: "After the last frame is written, `for (size_t i = frames_.size() - 1;
+    i-- > 0;)` visits each earlier one, from the second-last down to the first."
+
+11. S · Step 15, The job: "one line per frame, outermost first, for an error with frames" leaves out the error's own
+    line at the end (the rules and Step 4's output have it). Fix: "... one line per frame, outermost first, then the
+    error's own line".
+
+12. S · Step 25, hint: "Each extension function pointer is `reinterpret_cast` from `vkGetInstanceProcAddr` to its
+    `PFN_` type." vkEnumerateInstanceVersion is looked up the same way (answer Instance.cpp:86) and is a core Vulkan 1.1
+    function, not an extension's. Fix: "Each function looked up by name is `reinterpret_cast` ...
+    (`PFN_vkEnumerateInstanceVersion`, `PFN_vkCreateDebugUtilsMessengerEXT`)".
+
+13. S · Step 17, rule on SetShortName: "or a letter another option has". The answer refuses a letter any spec already
+    has, the option being changed included (Arguments.cpp:163, any_of over all specs_), so `.SetShortName('o')` twice
+    on one option is "declared twice" too. Untested. Fix: "a letter any option already has".
+
+14. S · Step 20, rule "a name no option has, but `no-` and a flag's name: that flag off; with `=value`, `--NAME takes no
+    value`": NAME here is the flag's name without "no-" (answer: `"--" + flag->name`; the pseudocode says "--FLAG").
+    Fix: "with =value, `--FLAG takes no value`, the flag's own name".
+
+15. S · Step 20, pseudocode: setFlag and assign are described after the walk, though the answer defines them (as
+    lambdas) before it, and their call sites do not say what happens to the reason they return. Fix: move the two
+    definitions above "for each word, in turn", and write the calls as "setFlag(flag, off) (a reason: fail(it))",
+    "assign (a reason: fail(it))".
+
+16. S · Step 20 (no test): the long-name lookup and the "did you mean" search skip positionals (answer byLongName and
+    unknown, lines 448 and 461), so `--input x` with a positional `input` is "unknown option --input". No rule says so;
+    a learner who finds any spec by name would accept it. Fix: add "positionals have no long name: `--NAME` never finds
+    one, and none is suggested | a positional is given by position (Step 22's usage line); checked only by reading it".
+    Likewise Step 18: no rule says what a List reaching ParseValue gives (only through SetEnvironment; the answer's
+    `default:` is "WHO expects a value, got \"TEXT\""); one line "any other type: `WHO expects a value, got "TEXT"`,
+    checked only by reading it" would make the pseudocode match the answer's switch.
+
+17. S · Step 24, The idea: "The messenger's deleter has the opposite problem". It is not the opposite of capturing
+    nothing; it is a second constraint (a function the loader does not export). Fix: "The messenger's deleter has a
+    problem of its own:".
+
+18. S · Step 13, The job: "Asking for the one that is not there is a bug, not a failure: the header's warning says the
+    program ends." The header's warning is on Value; on GetError it says "Undefined if HasValue is true". For Result<T>,
+    std::get<Error> throws std::bad_variant_access as well, as the step's first rule says. Fix: "... a bug: std::get
+    throws, nothing catches it, and the program ends (the header's warning on Value)".
+
+19. S · Step 12, hint: the one thing the compiler trips a learner on here is that `operator bool` has no return type
+    outside the class (Lesson 01, Step 6, rule "operator bool has no return type, outside the class too"). The
+    pseudocode shows it but nothing says it. Fix: add "Outside the class, `operator bool` has no return type and no
+    `explicit` (Lesson 01, Step 6)."
+
+20. S · Step 17, rule on Last's scratch spec: the old reason's second half, "Writing into a harmless scratch object keeps
+    the builder usable without touching a real option", is gone. Fix: append it to the rule's reason.
+
+21. S · Steps 24, 28, 29, 30, 31: rules quote tests ("The test checks that the first request points at the second",
+    "The tests read each back", ...) that start passing only at Step 26 or Step 32, while those steps' "What the tests
+    check" lists show none or one. The @seen notes explain it, but only after the code is written. Fix: a @checks note
+    on Step 31 (and 28): "The other device tests these rules name make their device through Build: they start passing
+    at Step 32."
+
+22. S · Rules phrased as descriptions, not requirements (the brief's "rephrased as requirements"): Step 14 "pointer-like
+    access", Step 13 "the `const &` versions exist", Step 22 "generated, never written by hand", Step 12 "`noexcept`".
+    Fix: "operator-> and operator* exist so that ...", "Help builds every line from the declarations", "every one is
+    noexcept, as the header declares it".
+
+23. S · Step 35, @tests row for "The command line wins over the environment, the environment over the default": its
+    note ("Step 8's order; a variable set but empty counts as not set") does not mention the check the maintainer added
+    (a flag's variable reads 1, off and maybe). The maintainer's area; noted so the row can say "; a flag's variable
+    takes a boolean's words".
+
+24. S · B_NOTES.txt (not shipped) is stale on one point: "THINGS THAT LOOK WRONG" says ParseValue has no Flag case and
+    any value of a flag's variable fails; the maintainer has since added the case, the header comment, the test and the
+    Step 18 rule. Worth updating so the next reader does not reopen it.
+
+Checked and found right (no finding): every rule's exact text against the answer, character for character (the error
+and assertion messages of Steps 17, 18, 20, 21, 25, 31, 32, 33; the Info lines of Steps 20, 25, 31, 32; the help's
+spacing, column and wrapping, Step 22); every "the test ..." sentence not listed above, against the test bodies; the
+VUIDs and spec sentences; the measured numbers (824, 208/204/47, 12, 15, fields 39 and 40, 75 characters, 705,032,704,
+25 GPU tests); every cross-reference; the pseudocode's order and strings in Steps 12 to 34 except findings 6 and 15;
+no fact of the old Part 3 lost except the half-reason in finding 20.

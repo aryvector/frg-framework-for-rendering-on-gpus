@@ -1,0 +1,104 @@
+REVIEW_C of Lesson 35 "Why Blinn-Phong is not physical" (independent reviewer, 11 November 2026)
+
+SUMMARY: The shader passes 4 of 4, the variants re-run identically, and all four checks pass a correct shader on any
+conformant GPU (no texture; the arithmetic is well inside Vulkan's precision). I rendered the two gaps myself: in the
+lesson's scene neither changes a pixel (0 of 65536 each). I found a scene where the missing max inside the pow does
+show, and I show that the missing max on the cosine cannot show in any scene. Errors: three of the five questions are
+answered on the page above them, one worked product is off in its third decimal, and a spec comment points to the
+wrong step. One gap: "black either way" is stated as general but rests on the course's GPU. Two suggestions.
+
+WHAT I RAN (lavapipe, FRG_NO_RECORD=1, nice)
+- ./shadertool.sh --file /tmp/bundle/lessons/35/shaders/step-12.frag --check shader-specs/lesson35.spec --verbose
+    Lesson 35 · Why Blinn-Phong is not physical ... 4 of 4 passing.
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/35-variants.out (in turn/): identical to
+  turn/variants.out (one Pillow DeprecationWarning on stderr aside). Every mistake the page lists is there with the
+  page's counts and colours (plain lobe 148 / 56; outside the cosine white / 118; no / pi 187; factor on the diffuse
+  96; tinted (128, 72, 56); H not normalised all white; no max in the pow, no max on the cosine: 0 pixels differ).
+- My own renders of the answer and the two gaps (probe/v35/run.sh), all 256 x 256:
+    sphere, light (4, 2, 0), the spec's scene: no max in pow 0 pixels differ; no max on cosine 0.
+    sphere-low (4, 2, 0): 0 and 0.  sphere-low (-4, 2, -3): 0 and 0.  sphere (0, 2, -4): 0 and 0.
+    sphere-low (0, 2, -4): no max in pow 10 pixels differ, max 3; cosine 0.
+    scan of 12 more lights on sphere and sphere-low (scan.sh): the sphere never differs. sphere-low with the light
+    at (2, 2, -5): 5 pixels differ, 3 by more than 6, up to 14. At (187, 126) the answer is (14, 8, 6) and the
+    mistake (0, 0, 0). Light (0, -4, -4): 8 differ, max 10.
+  At (187, 126) a flags shader shows N . V < 0, N . L > 0 and N . H < 0. That pixel is on the silhouette (its right
+  neighbour is background): the blended normal there faces away from the camera although the triangle is front-
+  facing. So the power of a negative number lands in a lit pixel, and on lavapipe it comes out black.
+- Facing counts in the spec's scene (light (4, 2, 0)): sphere, 2 visible pixels with N . V < 0, 1 of them lit, 0 with
+  N . H < 0 and N . L > 0; sphere-low, 126, 40 and 0.
+- Page built (same as the course page but the bottom navigation); check_api_names 0; Playwright 390 / 1280 with
+  every held part open: no sideways scroll; the four figures looked at (route, rule, lobe, whole). The lobe figure's
+  peaks are 1 / 1 plain and 0.64 / 5.41 normalised, as Step 4 says.
+- Practice declarations + answer == shaders/step-12.frag: True. SPIR-V: 2 FMax and 1 Pow (OpExtInst).
+- Arithmetic with python3: (32 + 8) / (8 pi) = 1.59155; 0.5 / pi x 2 x 0.73 x 255 = 59.25; 136 / (8 pi) = 5.41127,
+  x 0.1875 = 1.01461; 0.5 + 0.3 x 1.046 = 0.8138; 0.5 + 0.3 x 0.657 = 0.6971; 1 / 0.42 = 2.381. Exact plain lobe
+  8 pi (s + 2^(-s/2)) / ((s + 2)(s + 4)): derived again by substituting c = cos(theta / 2), giving 2.8603 at s = 1
+  and 0.6571 at s = 32, as in make.out; 8 pi / 9 = 2.7925; (s+2)(s+4) / (8 pi s) -> (s + 6) / (8 pi). M5 ("Solid
+  angles") has the cosine over the hemisphere = pi.
+
+PORTABILITY, CHECK BY CHECK (does a correct shader pass on any conformant GPU?)
+- (172, 105), (159, 108), (185, 125), tolerance 8: yes. No texture. normalize and pow are within a few ULP
+  (spirvenv.adoc: pow inherits exp2(y log2 x), and with x near 1, log2's absolute error 2^-21 x 32 is 1.5e-5).
+  The answer's 3x3 ranges at the three pixels are 8, 20 and 4 (at most 10 levels a pixel), pixel centres are exact,
+  and the UNORM store may take either neighbouring integer (fundamentals.adoc): 1 level at most.
+- GLSL.Pow: yes (shadertool compiles with glslang).
+
+FINDINGS
+
+1. E  Q1 (1.59, "The factor"): the page prints the answer above it, twice. Step 10's table, right above the
+   question, row (s + 8) / (8 pi): "1.59 at s = 32". Step 4: "0.64 at s = 8, 1.59 at s = 32, 5.41 at s = 128".
+   Rule: "A question must not be answered on the page above it." Fix: remove the value from the table row ("grows
+   with s"), and either drop s = 32 from Step 4's list or ask Q1 for another s (s = 64: 2.865; s = 16: 0.955).
+
+2. E  Q3 (1.015, tol 0.005, "The factor at work"): the page prints an accepted answer above it. Step 4: "Even Step
+   3's sum, straight down, is a little less at s = 128 than at s = 8 (1.014 against 1.075)". Step 3's terminal,
+   make.out line 13: "128 0.187 0.049 1.014 0.266". 1.014 is inside the tolerance. Fix: ask for s = 64 from 0.358 (x
+   72 / (8 pi) = 1.0256; but make.out line 12 prints 1.027, so that needs the same care), or ask for the plain lobe's
+   share (0.1875 / 0.657 = 0.285), which is not printed.
+
+3. E  Q4 (0.814, tol 0.005, "Diffuse and specular together"): the page answers it above. Step 6: "kAlbedo's red,
+   0.5, plus kSpecular, 0.3, times the lobe's 1.046 at s = 32, is 0.81". That is the question's own sum, and 0.81 is
+   inside the tolerance. Fix: in Step 6 say "stays below 1" without the number, or ask Q4 with another kSpecular
+   (0.4: 0.918) or another albedo.
+
+4. E  Q3's worked answer: "At s = 32 the same work gives `0.657 x 1.59 = 1.046`." 0.657 x 1.59 = 1.0446, which is
+   1.045 to three places. 1.046 needs the factor unrounded (0.6571 x 1.5915 = 1.0458). Fix: "0.657 x 1.592 = 1.046"
+   or "0.657 x 1.59 = 1.045, 1.046 unrounded".
+
+5. E  shader-specs/lesson35.spec, header comment line 5: "with the constants of Lesson 35, Step 9". The constants
+   moved to Step 12's practice in this conversion (lesson.md.preC's Step 9 held them); Step 10's table lists them
+   too. Fix: "(Lesson 35, Step 12)".
+
+6. G  "Black either way" is general on the page, but for the pow it rests on the course's GPU. Step 8: "Where the
+   light does not fall, the right model is black, and without either `max` it is black there too." Step 12's
+   answer: "where the light does not fall the model is black either way". Without the max inside the pow, a pixel
+   facing away from H takes pow of a negative number, which is undefined (GLSL: "Results are undefined if x < 0").
+   On lavapipe that comes out as NaN and is stored as 0. NaN times cosL's 0 is still NaN, and Vulkan's float-to-UNORM
+   conversion ("first clamping f to [0, 1]") says nothing about NaN. The rule for undefined behaviour says such a
+   result is described "on the course's GPU", never as general.
+   The reason given, "Where the light falls and the camera sees, N is within 90 degrees of both L and V", is true of
+   the sphere's real normal but not quite of the blended N. Two visible pixels of this very scene have N . V < 0 (no
+   lit one has N . H < 0, so the conclusion holds here).
+   Fix: Step 8, "... and without either max it is black there too, on the course's GPU (the pow's result there is
+   undefined)". Step 12, the same. Optionally one sentence on the scene that shows it (measured above): "On the
+   low-poly sphere lit from (2, 2, -5), the blended normal at the silhouette faces away from the camera where the
+   light still falls, and there, on the course's GPU, the missing max turns a pixel of 14 in red black."
+   It is not offered as a check: a silhouette pixel, an undefined result, 14 levels.
+   The max on the cosine cannot be seen in any scene of this model. With the max in the pow, f >= 0, so wherever
+   cos L < 0 the colour f x kLight x cos L is <= 0 and the store clamps it to 0, the same as the max. So the page's
+   "checked by reading your code" is the only way for that one. The page could say "in any picture of this one
+   light" rather than "of this picture".
+
+7. S  Not dictated: Step 1, outside any held part, prints `pow(max(0.0, dot(N, H)), 32.0)`. That is the answer's
+   lobe line (`pow(max(dot(N, H), 0.0), kShininess)`) with 32 for kShininess, and the max that no check can see. The
+   notes leave it as "Lesson 09's line". It is Lesson 09's line, but it is also this answer's. Fix: in Step 1, "Lesson
+   09's highlight is the cosine between N and H, never below 0, to the power 32".
+
+8. S  Step 12's practice: "the top of the highlight: the factor, and nothing more". It is unclear what "nothing
+   more" excludes. The check also fails the factor without its pi and the facets' factor (both too bright). Fix: "the
+   factor, exactly: too little or too much shows here".
+
+NOT FOUND WRONG: every number of Steps 1 to 8 against make.out (sums, peaks, the 81.7 degrees, the cosines 0.64 /
+0.42 / 0.73, "35 or more off"); Q2 and Q5 (not printed above, wrong answers outside); the cross-references (Lesson
+09 Steps 3 and 7, M5, Lessons 38 and 39, Lessons 134 on); the Done-when count, four; "Kept": every @why reason of the
+old Steps 10 to 12 (the 126, 49, 57 and 35 differences) is in Step 10, the questions or the answer's list.

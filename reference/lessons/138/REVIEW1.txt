@@ -1,0 +1,103 @@
+REVIEW1 of Lesson 138 "Accumulation buffers" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce and match the page; the answer is the reference; 20 of 20 mutations caught as stated.
+But three plausible mistakes pass every test (the height ignored, ExpectedNoise's infinity branch left out, FramesToReach's
+"at least 1" left out), and two "Why" rows cite a test as the proof of a rule that test cannot see. The page's claim that
+weight 1 gives the frame "unless the old value is NaN" is false in floating point. The "key" flowchart draws the reset
+going into the second check, which the code never does. sigma means two different things in Step 1 and Step 6.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course on a copy of renders/ and answer/ (scratch /tmp/work-0/rev138/L):
+  make.out identical to the bundle's; words.out empty.
+- A copy of renders/mutations.py with five extra mutations (/tmp/work-0/rev138/mut138x.py, ONLY= each, -O0):
+    valid: the height ignored        MISSED 15 of 15 passing
+    noise: no infinity branch        MISSED 15 of 15 passing
+    frames: no at-least-1            MISSED 15 of 15 passing
+    accumulate: lerp form            MISSED (a*(1-w) + x*w: equivalent for finite values; not a mistake)
+    next: weight in float            MISSED (float(spp)/float(samples+spp): equivalent here; not a mistake)
+  and "unchanged 15 of 15 passing" (the 11 tests and TestCraft's 4).
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 137a and 138a: both "ok", broken.txt unchanged.
+- python/numpy: (0.9/0.03)^2/4 = 225.00000000000006; 0.9/sqrt(900) = 0.030000000000000002; (0.298 x 255)^2/4 = 1443.62;
+  0.149 sqrt(0.2/1.8) = 0.04967; float32: 1e30 + (0.5 - 1e30) x 1 = 0.0, 3.3e7 + (0.1 - 3.3e7) = 0.0.
+- Vulkan 1.3.275 spec, fundamentals.adoc "Conversion From Floating-Point to Normalized Fixed-Point" (1766-1781): it
+  clamps to [0, 1] and says nothing of NaN.
+- Test138Accumulation.cpp, Test138Spirv.hpp (the GLSL), GpuKit.hpp (Run waits on a fence; HostVisible is coherent),
+  answer/src/Accumulation.cpp against refimpl.cpp's section (same code, other names), Accumulation.hpp.
+- sim/step-0, 8, 9, 10 read against the page's "What you see now" (0, 4, 8, 11 of 11).
+- Figures (route, noise, key) rendered with playwright and looked at.
+- Lessons 136, 139, 147, 151 lesson.md read for the cross-references.
+
+Findings
+
+1. E  lesson.md 92-95 (Step 4) and 170 (Step 9 why). "weight 1 gives old + (frame - old) x 1, which is the frame, unless
+   the old value is NaN" and "weight 1 gives the sample": in floating point a + (x - a) is x only when a is not much
+   larger than x. Garbage of 1e30 gives 1e30 + (0.5 - 1e30) = 0, an infinity gives NaN (inf - inf). Fix: "which is the
+   frame only while the old value is ordinary: NaN stays NaN, infinity becomes NaN, and a huge old value swallows the
+   frame (1e30 + (0.5 - 1e30) is 0 in float)", and in Step 9's row "weight 1 gives the sample when the history holds an
+   ordinary value; a reset assigns instead". Also Test138's "The first frame replaces whatever the buffer held" says
+   "The first frame's weight is 1, so none of it survives": true of the app that assigns on a reset, not of Accumulate;
+   reword its why text the same way.
+
+2. E  lesson.md 187 (Step 10 why). "at least 1 | the test 'The frames a target noise costs'": that test's one-frame case,
+   FramesToReach(0.298, 4, 0.5), has (0.596)^2 / 4 = 0.089, whose ceiling is already 1; without the "at least 1"
+   (mutation "frames: no at-least-1") every test passes. Only a sigma of 0 (or an infinite target) gives 0. Fix: add
+   CHECK(FramesToReach(0.0, 4u, 0.01) == 1u) to that test (say why in its text) and make the why row say what the
+   check is.
+
+3. E  lesson.md 171 (Step 9 why). "infinity with no frames | ... the test 'The noise after N frames ...'": that test's
+   CHECK(isinf(ExpectedNoise(0.298, 4, 0))) passes without the branch, since 0.298 / sqrt(0) is already +infinity
+   (mutation "noise: no infinity branch" MISSED). Only sigma 0 tells: 0 / 0 is NaN. And the header's "or no samples" is
+   checked nowhere. Fix: add CHECK(std::isinf(ExpectedNoise(0.0, 4u, 0u))) and CHECK(std::isinf(ExpectedNoise(0.298,
+   0u, 5u))) and say in the why row that sigma 0 is the case that needs the branch.
+
+4. G  Test138 "Anything that changes the picture throws the average away" changes the width only; a key that ignores
+   extent.height passes every test (mutation "valid: the height ignored" MISSED), though the header and the page say
+   "every field". Fix: add a key with only the height changed (1920 x 720), CHECK_FALSE.
+
+5. G  Accumulation.hpp: what NextAccumulationFrame does with samplesPerFrame 0 (the first frame's weight is 0 / 0, NaN)
+   and what FramesToReach does with samplesPerFrame 0 or targetNoise <= 0 (division by 0, then uint64_t(ceil(inf)),
+   undefined behaviour in C++) is not said. Fix: state the preconditions in the header (samplesPerFrame at least 1,
+   targetNoise above 0), and in Step 6.
+
+6. E  diagrams.py key(), drawn in Steps 3 and 8. The first check's reset box joins into the second check
+   ("!AccumulationStillValid(key, now)"), so the chart says a reset frame is then tested for validity; the code is
+   `state.frames == 0 || !AccumulationStillValid(state.key, now)`, which never evaluates the second after the first is
+   true. The chart also writes `key` for `state.key`. Fix: one check box with the condition as the code writes it, both
+   cases in the words under it, its reset joining at the weight.
+
+7. E  lesson.md 44-47 (Step 1) and 115-118 (Step 6). sigma is one sample's spread in "sigma / sqrt(N x s)" and "sigma /
+   sqrt(frames x samples a frame)", and one frame's spread in "sigma x sqrt(alpha / (2 - alpha))" (the header calls it
+   sigmaPerFrame; Step 2 uses it with 0.149, one frame's). A reader plugging 0.298 into the floor gets 0.0993 for the
+   0.0497 the page measures. Fix: name them: "one sample's spread" and "one frame's spread".
+
+8. G  lesson.md 151 and 153 (Step 8 why). The rows cite "The first frame replaces whatever the buffer held" and "A
+   frame with more samples counts for more" as the proof, but both stay waiting after Step 8 (sim/step-8.txt: they need
+   Accumulate); the learner cannot see them pass until Step 9. Fix: add "(it runs once Step 9's Accumulate exists)".
+
+9. G  lesson.md 178-190 (Step 10). FramesToReach has the step's logic (the ceiling, at least 1, the step back while one
+   fewer reaches the target within 1e-12) and no figure; the page rule asks for a diagram where there is logic. Fix: a
+   flowchart, the conditions as the code writes them, and the 225 example under it.
+
+10. S diagrams.py noise(). At 64 frames the 8-bit point (0.0195) is drawn over the 32-bit one (0.0187), and at 8 frames
+   the moving (0.0549) over the running (0.0525): the markers overlap. Fix: nudge the amber markers sideways a few pixels
+   (or draw them hollow) and say in the note which is which.
+
+11. S lesson.md 93-94 (Step 4). "on the course's GPU the 8-bit frame image showed NaN as 1, white": the specification's
+   float-to-unorm conversion (fundamentals, 1766-1781) clamps to [0, 1] and does not say what a NaN becomes; say that
+   another GPU may show it differently (black is common), so a learner on another GPU is not puzzled.
+
+12. S lesson.md 53 (Step 2). "the right half with never less than 0.2" lacks its noun. Fix: "the right half with
+   weights never less than 0.2".
+
+13. S lesson.md 115 (Step 6). "infinite with no frames" omits "or no samples", which the header promises. Fix: add it.
+
+Test-process safety: the GPU test waits on each submit (GpuKit Run), uses coherent host-visible memory, reads only within
+4,096 floats, makes no hazard and no layer error; a wrong weight gives a failed CHECK, NaN comparisons are written
+`!(... <= 1e-5)`. A learner's FramesToReach that counts up from 1 while the noise is above the target would loop for
+ever on a target of 0, but no test passes 0. No finding.
+
+Checked and right (no finding): every number in Steps 1 to 5 against make.out (8th/32nd frames, resets, 0.5003, 0.6671,
+0.1484, 0.0999, NaN -> 1.0000, 0.6469/0.6704, 0.0195/0.0137/0.0137/0.0047, 0.3407); @terminal 1-14, 15-22, 23-38, 61-68,
+39-60, sim/step-0 3-28 ("11 wait"); Step 8 to 10's code against answer and header; the 11 test titles of Step 11;
+"Of 20 ... all 20" against mutations.out (20 lines after "unchanged"); Lesson 136's floor and law, 147 (reprojection),
+151 (denoiser), 139 (random numbers); the warm-up (65/64 and 2/1 are (n+1)/n); fixit 137a; fixit 138a (its hint 1 points
+at Step 6, whose weight rule it uses; broken 0.3625 and 3.0000 recomputed).

@@ -1,0 +1,369 @@
+lesson: 8
+title: Built-ins you use daily
+emoji: 🎛️
+kind: Shader
+time: about an hour and a half: ten minutes of warm-up, forty of reading with pictures, two short edits, then Step 10, a shader of your own.
+
+# Warm-up
+
+One fixit from Lesson 06, about ten minutes. It is someone else's code: work out by hand what their check computes
+before you open a hint.
+
+@fixit 06a
+
+# Before you start
+
+@outcome
+A debug [[view]] of the cube that tells its twelve triangles apart: one colour for each face, from `gl_PrimitiveID`, and
+the second triangle of each face darker. The six checks in `shader-specs/lesson08.spec` passing.
+
+**Time:** about an hour and a half: ten minutes of warm-up, forty of reading with pictures, two short edits, then Step 10, a shader of your own.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · What each stage is told {background}
+
+A shader's inputs are usually yours: positions and colours you put in buffers. A few come from the GPU, without being
+asked for, because only the GPU knows them: which vertex this is, which triangle, which side of it you see. Those are
+the built-ins (Lesson 02) you have met one by one, and a few you have not:
+
+| Stage | Built-in | Type | What it is | Where |
+|---|---|---|---|---|
+| vertex, in | `gl_VertexIndex` | `int` | which vertex | Lesson 03, and Step 2 |
+| vertex, in | `gl_InstanceIndex` | `int` | which copy, when one draw draws several | Step 2 |
+| vertex, out | `gl_Position` | `vec4` | where the vertex is, in clip space | Lessons 03 and 07 |
+| fragment, in | `gl_FragCoord` | `vec4` | where the pixel is; `z` its depth, `w` its `1 / w` | Lessons 02, 04 and 07 |
+| fragment, in | `gl_PrimitiveID` | `int` | which triangle of the draw (of the copy) | Step 3 |
+| fragment, in | `gl_FrontFacing` | `bool` | whether you see the triangle's front | Step 4 |
+| fragment, in | `gl_HelperInvocation` | `bool` | whether this is a helper | Lesson 07, Step 5, and Step 5 here |
+
+A built-in needs no declaration: `gl_PrimitiveID` simply exists in every fragment shader. What it can cost is a
+feature, and Step 3 has one that does.
+
+## Step 2 · Which vertex, and which copy {background}
+
+A draw call says how many vertices, how many copies of them (`instanceCount`), and where to start counting each:
+four numbers for `vkCmdDraw` (`vertexCount`, `instanceCount`, `firstVertex`, `firstInstance`), five for
+`vkCmdDrawIndexed`, which reads its vertices through an index buffer (`indexCount`, `instanceCount`, `firstIndex`,
+`vertexOffset`, `firstInstance`). Vulkan counts from the start values, not from zero:
+
+| Built-in | Non-indexed draw | Indexed draw |
+|---|---|---|
+| `gl_VertexIndex` | `firstVertex`, then one more for each vertex | the value read from the index buffer, plus `vertexOffset` |
+| `gl_InstanceIndex` | `firstInstance`, then one more for each copy | the same |
+
+That second row is a difference from OpenGL, whose `gl_InstanceID` starts at 0 whatever the first copy is; code ported from one to the other can be off by exactly `firstInstance`.
+
+This vertex shader draws a small triangle for each copy, four side by side, with the copy's number as a grey:
+
+```
+// inst.vert
+#version 450
+
+layout(location = 0) out vec3 v_color;
+
+vec2 corners[3] = vec2[](vec2(0.0, -0.2), vec2(0.2, 0.2), vec2(-0.2, 0.2));
+
+void main()
+{
+    // four copies side by side: instance 0 at the left
+    float x = -0.75 + 0.5 * float(gl_InstanceIndex % 4);
+    gl_Position = vec4(corners[gl_VertexIndex] + vec2(x, 0.0), 0.0, 1.0);
+    // the instance number, as a grey: instance 0 is 1/20, instance 19 white
+    v_color = vec3(float(gl_InstanceIndex + 1) / 20.0);
+}
+```
+
+`shadertool --indirect-table FILE` draws with the four numbers on each line of a file, in the order
+`vertexCount instanceCount firstVertex firstInstance`. Two runs, each with a file of one line: `3 4 0 0`, then
+`3 4 0 16`, with a fragment shader that writes `v_color`. (Both lines in one file would be two draws into one picture,
+the second on top of the first, because `gl_InstanceIndex % 4` puts copy 16 where copy 0 was.)
+
+@image 08-first0.png,08-first16.png Left, firstInstance 0: greys 13, 26, 38 and 51 (copies 0 to 3). Right, firstInstance 16: greys 217, 230, 242 and 255 (copies 16 to 19).
+
+The same four copies, the same shader; only the draw's `firstInstance` changed, and `gl_InstanceIndex` changed with
+it. These draws come from a buffer on the GPU (an indirect draw), and there a `firstInstance` other than 0 needs the
+`drawIndirectFirstInstance` feature, which `shadertool` turns on when the device offers it and `multiDrawIndirect`.
+
+## Step 3 · Which triangle {background}
+
+`gl_PrimitiveID` is the number of the triangle the pixel belongs to, counted within the draw: the first triangle is 0.
+In an instanced draw it starts again at 0 for every copy: Step 2's four copies, drawn with a fragment shader that
+writes `float(gl_PrimitiveID + 1) / 4.0` as a grey, come out the same grey, 64, all four, because each copy's one
+triangle is triangle 0 (a quarter of 255 is 63.75, stored as 64).
+`shadertool`'s cube is six faces of two triangles each, drawn face by face, so triangles 0 and 1 are face 0, 2 and 3
+face 1, and so on: the face is `gl_PrimitiveID / 2`. Face 0 is the front (+z), 3 the right (+x) and 4 the top (+y).
+`shadertool`'s camera circles the cube as time passes; at time 1.9635 it has turned an eighth of a turn, and all three
+of those faces show. Colouring each triangle by its number is the quickest way to see a mesh's triangles, and it is what
+this lesson's task builds:
+
+@image 08-faces.png The finished task at time 1.9635: face 0 red, face 3 yellow, face 4 cyan, each with its second triangle darker.
+
+One cost: in a fragment shader, `gl_PrimitiveID` needs the device's `geometryShader` feature. `glslangValidator`
+compiles a shader that reads it with `OpCapability Geometry`, and Vulkan only accepts that capability when
+`geometryShader` is turned on. Desktop GPUs have it; many phone GPUs do not, so on them this debug [[view]] needs another
+way to number triangles. `shadertool` turns the feature on when the device has it.
+
+## Step 4 · Which side {background}
+
+A triangle has two sides. Which one you see is decided on the screen: the order its three corners come in, clockwise
+or counter-clockwise, is its winding, and the pipeline says which winding is the front (`shadertool` uses
+counter-clockwise). `gl_FrontFacing` is `true` when you see the front:
+
+@figure winding
+
+```
+// face.frag
+#version 450
+layout(location = 0) out vec4 out_color;
+void main()
+{
+    // green where the triangle's front faces you, red where its back does
+    out_color = gl_FrontFacing ? vec4(0.2, 0.8, 0.3, 1.0) : vec4(0.9, 0.2, 0.2, 1.0);
+}
+```
+
+@image 08-face.png,08-face-mirror.png Left, the cube: every face you see is a front, green. Right, the same cube through a vertex shader that negates x: the same faces, now red.
+
+The right-hand picture used `shadertool`'s own vertex shader (`shadertool --dump-defaults DIR` writes it out) with one
+change, `vec4(-in_pos.x, in_pos.y, in_pos.z, 1.0)`. A mirror flips the order of every triangle's corners on the screen,
+so every front becomes a back. Real scenes do this with a negative scale, and a shader that shades backs differently
+then shades the whole object as its back. The fix is on the CPU: a transform whose determinant is negative mirrors,
+so flip the front face for that object: a second pipeline built with Lesson 21's `SetFrontFace`, or the front
+face set at draw time as dynamic state (Lesson 100).
+
+(`shadertool` culls no faces. The cube's back faces are hidden only by the depth test, which is why none shows red.)
+
+## Step 5 · The rest, in one place {background}
+
+A few more built-ins, each taught where it is needed:
+
+| Built-in | What it is | Needs | Where |
+|---|---|---|---|
+| `gl_PointSize`, `gl_PointCoord` | the size of a point being drawn, and where in it this pixel is | | Lesson 23 |
+| `gl_ViewportIndex`, `gl_Layer` | which viewport, or which [[layer]] of a layered image, to draw into | read in a fragment shader: `multiViewport` for the first, `geometryShader` for the second | Lesson 18 |
+| `gl_SampleID`, `gl_SamplePosition`, `gl_SampleMaskIn`, `gl_SampleMask` | the samples inside a pixel, with multisampling | the first two: `sampleRateShading` | Lesson 45 |
+| `gl_BaseInstance`, `gl_DrawID` | the draw's `firstInstance`, and which draw of a multi-draw | `shaderDrawParameters`, and `#version 460` | not used in this course: Lessons 82 and 83 tell the draws of a multi-draw apart by their `firstInstance`, which arrives as `gl_InstanceIndex` and needs neither |
+
+One warning about the sample row: a fragment shader that reads `gl_SampleID` or `gl_SamplePosition` runs once per
+sample, not once per pixel (Vulkan treats it as sample shading with a minimum of 1.0). With four samples, that is four
+times the fragment shaders.
+
+And the promised one from Lesson 07, Step 5: `gl_HelperInvocation` is `true` in a helper, the run for a pixel outside
+the triangle whose colour is thrown away. A shader can use it to skip work whose result only ever becomes that colour.
+It must not skip work a derivative uses: the helper's value is exactly what its neighbours subtract, and a skipped one
+leaves them nothing (and an `if` on it is control flow the triangle's pixels do not all take, Lesson 07, Step 6).
+
+# Part 2 · Where the code goes
+
+## Step 6 · The task {background}
+
+**Draw `shadertool`'s cube so that each face has its own colour and the two triangles of a face can be told apart.
+The face is `gl_PrimitiveID / 2`; its colour, in face order, red, green, blue, yellow, cyan, magenta; a face's first
+triangle at full strength, its second at 0.6.** The checks draw the cube (`geometry cube` in the spec), 256 by 256,
+with `shadertool`'s own vertex shader, at time 1.9635, and read one pixel in each of the six triangles that show.
+
+Your fragment shader declares only its output. To look at it yourself, say which geometry: without `--geometry cube`,
+`shadertool` draws one triangle over the whole picture, `gl_PrimitiveID` is 0 everywhere, and the picture is plain red.
+
+```
+shadertool.bat --file yours.frag --geometry cube --time 1.9635 --headless --out cube.png --size 256 256
+shadertool.bat --file yours.frag --check shader-specs/lesson08.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, here and below.)
+
+In a window (no `--headless`), the camera keeps circling, and the other faces come round too:
+
+```
+shadertool.bat --file yours.frag --geometry cube
+```
+
+# Part 3 · Build it
+
+## Step 7 · One colour for each face {quick}
+
+@write
+1. `#version 450` on the first line, as in every shader since Lesson 02, Step 8. Then declare `layout(location = 0) out vec4 out_color;`.
+2. In `main`, the face: `int face = gl_PrimitiveID / 2;`.
+3. The palette, six colours in face order: `vec3 palette[6] = vec3[](vec3(1.0, 0.0, 0.0), ...);` with red, green,
+   blue, yellow, cyan and magenta.
+4. `out_color = vec4(palette[face], 1.0);`.
+
+@why
+`gl_PrimitiveID / 2` | both numbers are `int`, so `/` divides and drops the remainder: triangles 0 and 1 give 0, 2 and 3 give 1. One face, one number.
+an array, indexed by the face | a lookup says "face N has colour N" in one line; a chain of `if`s would say it six times, with six chances to get one wrong.
+no inputs declared | the face comes from a built-in, so the shader needs nothing from the vertex shader. `shadertool`'s vertex shader writes outputs this shader does not read, which is allowed.
+
+@seen Three of six pass: each face has its colour, but the second triangles are not darker yet.
+
+@mine
+
+## Step 8 · The second triangle, darker {think}
+
+@write
+1. Which triangle of its face this is: `int second = gl_PrimitiveID % 2;`, 0 for the first and 1 for the second.
+2. Its strength: `float strength = 1.0 - 0.4 * float(second);`, 1.0 for the first and 0.6 for the second.
+3. Multiply: `out_color = vec4(palette[face] * strength, 1.0);`.
+
+@why
+`% 2` | the remainder after dividing by 2: 0 for even triangles, 1 for odd ones. With `/ 2` above, the two together split the number into "which face" and "which of its two".
+`float(second)` | GLSL 4.50 would convert the `int` by itself here, and `0.4 * second` compiles; OpenGL ES's GLSL, and so WebGL, has no such conversion and refuses it. Written out, it compiles everywhere and says a conversion is meant.
+`1.0 - 0.4 * ...` | arithmetic in place of an `if`: 1.0 when `second` is 0, 0.6 when it is 1. Either way is correct here; this one reads as the rule it is.
+`palette[face] * strength` | a `vec3` times a `float` scales all three components: red stays red, only darker. 0.6 of 255 is 153, the number the checks expect.
+`palette[face]` with a face from 0 to 5 | GLSL does not check array bounds: `palette[8]`, from a face number that forgot the `/ 2`, is undefined, and the software GPU here happened to return magenta (measured: with `int face = gl_PrimitiveID;`, the check pixel in triangle 8 is rgb(255, 0, 255)).
+
+@seen All six pass.
+
+@mine
+
+# Run the checks
+
+## Step 9 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson08.spec --verbose
+```
+
+@tests
+The front face's first triangle is full red | pixel (67, 177), inside triangle 0, is rgb(255, 0, 0) within 6
+The front face's second triangle is darker red | pixel (98, 101), inside triangle 1, is rgb(153, 0, 0) within 6
+The right face's first triangle is full yellow | pixel (187, 166), inside triangle 6, is rgb(255, 255, 0) within 6
+The right face's second triangle is darker yellow | pixel (159, 119), inside triangle 7, is rgb(153, 153, 0) within 6
+The top face's first triangle is full cyan | pixel (115, 67), inside triangle 8, is rgb(0, 255, 255) within 6
+The top face's second triangle is darker cyan | pixel (161, 67), inside triangle 9, is rgb(0, 153, 153) within 6
+
+**Done when** all six pass. Three faces never show to these checks (1, 2 and 5), so a palette with green and blue
+swapped still passes: the order there is on you.
+
+@box At work
+Built-ins make good driver tests, because each one's right answer can be worked out in advance and drawn as a picture.
+Step 2's is the classic: draw with a `firstInstance` other than 0 and read back the copies' greys, which must start at
+`firstInstance`, not at 0. A colour per `gl_PrimitiveID`, as in this task, is the fastest way to see whether a mesh's
+triangles arrive in the order you sent them; and a mirrored transform with `gl_FrontFacing` is how you check that a
+driver flips the winding with it.
+@end
+
+# Your turn
+
+## Step 10 · A chequered ball, with no lines given {think}
+
+Everything this needs is on this page or in Lesson 04: Step 3's triangle numbers and two triangles to a face, Steps 7
+and 8's `/`, `%` and arithmetic in place of an `if`, and Lesson 04's `mix` (Step 5 there). Nothing new, but a new mesh.
+No lines are given: the checks tell you what is wrong, a hint is there if you are stuck, and the answer after it.
+
+@practice
+**Paint `shadertool`'s low sphere as a chequerboard of its tiles, from `gl_PrimitiveID` alone.** The mesh is
+`geometry sphere-low`, numbered like this (it is `shadertool`'s own, made ring by ring):
+
+- 6 rings, from the top pole (+y) down, ring 0 first;
+- 12 tiles round each ring, sector 0 first, starting at +x and going round towards +z;
+- each tile two triangles, one after the other, as each face of the cube is (Step 3). So ring 0 is triangles 0 to
+  23, ring 1 is 24 to 47, and so on: 144 in all.
+
+The rules:
+
+- A tile is white, rgb(1.0, 1.0, 1.0), when its ring number plus its sector number is even, and red,
+  rgb(0.9, 0.2, 0.2), when it is odd. Ring 0, sector 0 is white, and every step round or down changes the colour.
+- Both triangles of a tile have the tile's colour.
+- The colour comes from `gl_PrimitiveID` and nothing else: like Step 7's shader, this one declares only its output.
+- No `if`.
+
+The checks draw the sphere 256 by 256 at time 1.9635, as this lesson's own checks draw the cube: the camera is an eighth
+of a turn round, looking at the middle of sector 1, a little from above. They try:
+
+- **a white tile and a red one**, side by side round ring 1, and a second red one, below the white one, in ring 2;
+- **the second triangle** of the white tile and of the red one, as well as the first;
+- **a tile next to the pole**: a tile of ring 0 has its two top corners at the pole, one point, and its first
+  triangle uses both, so it has no area and never shows. It is numbered all the same: Vulkan counts every triangle a
+  draw lists, in the order the index buffer lists them, whether or not it covers a pixel, the same on every GPU;
+- **the two halves**: sectors 0 and 2 sit either side of sector 1, with the same colours ring by ring, so the left and
+  right halves of the picture are equally bright. The checks compare each half's mean brightness, not pixel with pixel:
+  an edge placed a fraction of a pixel differently on another GPU would flip single pixels.
+
+@image 08-ball.png What the checks expect, as the answer draws it on the course's GPU: rings 0 to 4 show, with sectors 11 to 3 in rings 1 to 3, 0 to 2 in ring 4, and 10 to 4 round the pole.
+
+Run, from the course folder, and to look at it yourself:
+
+```
+shadertool.bat --file ball.frag --check shader-specs/lesson08-ball.spec --verbose
+shadertool.bat --file ball.frag --geometry sphere-low --time 1.9635 --headless --out ball.png --size 256 256
+```
+
+**Done when** all 11 checks pass. They look at six pixels, each well inside its triangle (Going deeper says why), at
+how bright each half of the picture is and the whole, and inside the compiled shader for `gl_PrimitiveID` and for
+no branch. Each check that fails says what is usually behind it. The pixels were chosen on the course's software GPU,
+lavapipe, and not tried on a hardware GPU.
+@hint
+Work from the triangle out, one number at a time. The cube's face was the triangle's number divided by 2, because a face
+is two triangles: a tile is the same. Then the tiles are counted like the words on a page, 12 to a line: which line is
+a tile on, and how far along it? Step 8 split one number into "which" and "which of" with `/` and `%`. A chequerboard
+changes colour at every step across and at every step down: what number goes up by one at each of those steps? Its
+evenness, 0 or 1, is the colour, and Step 8 turned a 0 or 1 into a strength with arithmetic, not an `if`.
+@answer
+The tile is the triangle's number divided by 2, in whole numbers, as the cube's face was. Its ring is how many whole
+rings of 12 come before it, `/ 12`, and its sector what is left over, `% 12`. One step round adds 1 to the sector, one
+step down adds 1 to the ring, so their sum goes up by one at every step, and its evenness is the chequer. Turned into a
+float, it is exactly 0 or 1, and `mix` takes it from white to red with no branch:
+
+```
+#version 450
+
+layout(location = 0) out vec4 out_color;
+
+void main()
+{
+    int tile = gl_PrimitiveID / 2;              // two triangles to a tile, as two to a face on the cube
+    int ring = tile / 12;                       // twelve tiles to a ring, counted from the top
+    int sector = tile % 12;                     // which of the twelve, around the ring
+    float odd = float((ring + sector) % 2);     // 0 or 1, changing at every step across or down
+    vec3 white = vec3(1.0, 1.0, 1.0);           // ring 0, sector 0, and every tile an even number of steps from it
+    vec3 red = vec3(0.9, 0.2, 0.2);             // the tiles in between
+    out_color = vec4(mix(white, red, odd), 1.0);
+}
+```
+
+The mistakes the checks were measured against, each made in this answer alone (the maintainer's
+`turn/variants.py` and `turn/variants.out`, not in your copy):
+
+- **no `/ 2`**, the triangle's number taken as the tile's: the two triangles of a tile differ, and the pattern is
+  lost (7 of 11 pass). **`gl_PrimitiveID % 2`** as the colour does the same: every tile half white, half red (7 of 11).
+- **the sector alone** gives stripes from pole to pole, **the ring alone** bands round the sphere (8 and 6 of 11).
+- **13 to a ring**, from the 13 vertices round each ring of the mesh (the first and last are at the same place, the
+  seam): 8 of 11. **`/ 6` and `% 6`**, the six rings mistaken for the row length: 7 of 11.
+- **the ring or the sector from the triangle's number**, `gl_PrimitiveID / 12` or `% 12`, not the tile's: 7 and 9 of
+  11.
+- **floats with the halves kept**, `float(gl_PrimitiveID) / 2.0`: every second triangle's sum has a half in it, 0.5 or
+  1.5. At 0.5 the triangle is pink, half way from white to red (pixel (124, 100) is rgb(242, 153, 153)); at 1.5 `mix`
+  goes past red and leaves no green at all (pixel (121, 139) is rgb(217, 0, 0)). 5 of 11 pass.
+- **an `if`** around the colour fails only the branch-free check (10 of 11). **A `?:`** may or may not: that is the
+  compiler's choice, glslang's, which `shadertool` runs, not the GPU's. glslang 15.1.0, the version here, writes a
+  branch when a side is built in place, as in `odd > 0.5 ? vec4(red, 1.0) : vec4(white, 1.0)` (10 of 11), and a choice
+  with no branch, `OpSelect`, between two plain variables, as in `vec4(odd > 0.5 ? red : white, 1.0)`, which passes
+  all 11 (Lesson 12, Step 5 shows the plain case). Another glslang version may choose differently.
+- **the colours swapped**: red where white belongs (5 of 11).
+@end
+
+# Going deeper
+
+@details Why a check pixel sits well inside its triangle
+Each check pixel was chosen with every pixel within three of it the same colour in the picture `shadertool` drew here,
+on Mesa's software GPU, lavapipe (llvmpipe, Mesa 25.2.8, Vulkan 1.4.318), with validation layer 1.4.357; nothing on this page was drawn on a hardware GPU. Another GPU may place an edge a pixel differently; a check on the
+edge itself would then fail for the wrong reason. A test that reads pixels back reads them away from edges, or it tests
+the rasteriser instead of the shader.
+@end
+
+@details gl_PrimitiveID in a buffer of triangle data
+The number does more than colour a debug [[view]]: it can index a buffer with one entry per triangle, a material number,
+say. A visibility buffer (Lesson 95) stores, for every pixel, which triangle covered it, and shades later from that.
+@end
+
+# Where this shows up next
+
+- [Lesson 09](lesson:9) builds lighting from the surface's normal and `dot`.
+- [Lesson 12](lesson:12) is what an `if` on a value like `gl_FrontFacing` costs when neighbouring pixels disagree.
+- [Lesson 21](lesson:21) writes the pipeline builder's `SetCullMode` and `SetFrontFace`.

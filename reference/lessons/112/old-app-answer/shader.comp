@@ -1,0 +1,27 @@
+//@@ step 9
+#version 450
+// Lesson 112: whether a GPU-driven frame drew the right objects, each once. One invocation for each object: its
+// appearances in the instance list the GPU's culling produced, counted, against the flag a trusted reference gives it;
+// one pixel of a 32 x 1 report for each object. Counts do not depend on the list's order.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D report;
+layout(std430, set = 0, binding = 1) readonly buffer Frame {
+    uint objectCount; uint listSize; uint pad0, pad1;
+    uint data[];                                                 // objectCount expected flags, then listSize object ids
+};
+
+void main()
+{
+    const uint o = gl_GlobalInvocationID.x;
+    if (gl_GlobalInvocationID.y != 0u || o >= objectCount) return;
+    const uint expected = data[o];
+    uint count = 0u;
+    for (uint i = 0u; i < listSize; ++i)                         // every appearance, not only the first
+        if (data[objectCount + i] == o) ++count;
+    vec4 colour = vec4(0.0, 0.8, 0.0, 1.0);                      // the count is the expected flag
+    if (expected == 1u && count == 0u) colour = vec4(0.9, 0.0, 0.0, 1.0);          // missing
+    else if (expected == 0u && count == 1u) colour = vec4(0.9, 0.8, 0.0, 1.0);     // drawn though culled
+    else if (count > 1u) colour = vec4(0.8, 0.0, 0.8, 1.0);                        // drawn more than once
+    imageStore(report, ivec2(o, 0), colour);
+}
+//@@ end

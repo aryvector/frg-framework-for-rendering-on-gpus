@@ -1,0 +1,188 @@
+
+Lesson 59 · Multi-queue submission
+
+  FAILED   A timeline counts, is raised from the host, and a wait that runs out is not an error
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55f1f2dd00f0 has 1 leaked
+             objects that have not been destroyed.
+VkSemaphore
+             0x40000000004
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             A timeline semaphore is a counter the CPU and GPU can both raise
+             and wait on - one object instead of a fence and a semaphore per
+             frame. "Not there yet" is its normal answer to a short wait.
+
+           Hint
+             A wrong starting value means initialValue never reached
+             VkSemaphoreTypeCreateInfo. A Signal that does not show in Value
+             means vkSignalSemaphore was not called. An Error-level log line
+             for a short wait means VK_TIMEOUT was treated as a failure: it is
+             ErrorCode::Timeout, logged by no one.
+
+  FAILED   A host signal that does not raise the timeline is refused before Vulkan sees it
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55f1f2eec470 has 1 leaked
+             objects that have not been destroyed.
+VkSemaphore
+             0x40000000004
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Vulkan requires a host signal to be greater than the timeline's
+             value. The course's driver, given 5 or 7 for a timeline at 7, lost
+             the device, and the next call on that device, a read of its value,
+             failed too (Lesson 59 measured it with a messenger that lets the
+             call through; the tests' messenger stops it).
+
+           Hint
+             Signal reads Value first and refuses a value not above it with
+             ErrorCode::InvalidArgument, without calling vkSignalSemaphore. A
+             VulkanCallFailed here, with the layer's report of
+             VUID-VkSemaphoreSignalInfo-value-03258, means the call was made.
+
+  FAILED   The GPU raises a timeline through SubmitBuilder, and the CPU waits for exactly that value
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55f1f2c39d50 has 1 leaked
+             objects that have not been destroyed.
+VkSemaphore
+             0x40000000004
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Frame pacing with timelines: submit, have the GPU raise the
+             counter to the frame's number, and wait for that number before
+             reusing the frame's resources.
+
+           Hint
+             A wait that times out means the signal never reached
+             vkQueueSubmit2: AddSignal's semaphore, stage and value go into a
+             VkSemaphoreSubmitInfo in pSignalSemaphoreInfos. Stale data after
+             the wait means the value signalled was not the one waited for.
+
+  FAILED   A GPU wait holds work back until the host raises the timeline
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55f1f45dd2a0 has 1 leaked
+             objects that have not been destroyed.
+VkSemaphore
+             0x40000000004
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Waits are how one queue's work waits for another's - or for the
+             CPU. Work that runs before its wait is satisfied reads data that
+             is not there yet.
+
+           Hint
+             Work that ran before the host signalled means AddWait never
+             reached pWaitSemaphoreInfos, or with the wrong value. Work that
+             never runs means the wait's value is higher than any signal.
+
+  FAILED   A command buffer's state follows its life, and a step it does not have is refused
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55f1f48f7750 has 1 leaked
+             objects that have not been destroyed.
+VkSemaphore
+             0x70000000007
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Vulkan never says what state a buffer is in, and the course's
+             driver accepted each forbidden step Lesson 59 measured, when the
+             layer let the call through. The engine keeps the state, so it can
+             refuse Begin and Reset while the GPU may be reading the buffer,
+             and a Begin of a one-time buffer that has run.
+
+           Hint
+             A state that does not move means Begin, End, Reset, MarkSubmitted
+             or MarkComplete did not set it. A Begin or Reset accepted while
+             pending means the lifecycle was not asked first. Executable, not
+             Invalid, after a one-time buffer completed means MarkComplete
+             ignored the usage Begin was given.
+
+
+craft
+
+
+  36 of 41 passing.
+  For file, line and expression detail:  ./TestEngine.sh 59 verbose
+
+14:26:48.747  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:48.748  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:48.762  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:26:48.762  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:48.762  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:48.767  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55f1f2dd00f0 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5470
+                                         VkSemaphore 0x40000000004
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+14:26:48.787  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:48.788  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:48.799  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:26:48.799  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:48.799  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:48.802  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55f1f2eec470 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5470
+                                         VkSemaphore 0x40000000004
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+14:26:48.820  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:48.821  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:48.832  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:26:48.833  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:48.833  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:48.836  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55f1f2c39d50 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5470
+                                         VkSemaphore 0x40000000004
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+14:26:49.021  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:49.021  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:49.031  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:26:49.031  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:49.031  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+14:26:49.053  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:49.054  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:49.064  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:26:49.084  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:49.084  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:49.094  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+14:26:49.113  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+14:26:49.114  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+14:26:49.123  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837

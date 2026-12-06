@@ -1,0 +1,99 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68b · Barriers, stages, access masks: a painter's pipeline
+
+  FAILED   The first stroke is drawn from the buffer
+           pixel (264, 173) is rgb(242, 232, 213), expected rgb(36, 65, 139)
+           within 3
+
+           Why this matters
+             Pixel (264, 173) is the middle of stroke 0, the blue one, which no
+             other stroke crosses there: its colour reaches the pixel only
+             through the vertices the compute shader wrote, read by the vertex
+             input at the stride and offsets of Vertex. A vertex read at the
+             wrong stride or offset, or triangles that face away and are
+             culled, leave it another colour or the canvas.
+
+           Hint
+             Vertex binding 0, stride 32; attributes at 0, 8 and 16; vertex 2i
+             on the stroke's left, 2i + 1 on its right.
+
+  FAILED   The second stroke is drawn too
+           pixel (242, 296) is rgb(242, 232, 213), expected rgb(157, 30, 46)
+           within 3
+
+           Why this matters
+             Pixel (242, 296) is the middle of stroke 1, the red one, alone
+             there. Each stroke is its own draw, from vertex 2 x 48 x 1 of the
+             bound buffer: a draw from the wrong first vertex, or a strip
+             started one vertex late, whose triangles all face away, leaves it
+             the canvas.
+
+           Hint
+             vkCmdDraw(cb, 2 x sections, 1, 2 x sections x stroke, 0).
+
+  FAILED   The ribbon has no gaps
+           pixel (137, 284) is rgb(242, 232, 213), expected rgb(188, 133, 37)
+           within 3
+
+           Why this matters
+             Pixel (137, 284) is in stroke 2, the ochre one, in triangle 47 of
+             its strip: vertices 47, 48 and 49. Drawn as a triangle list, the
+             same vertices make triangles of 45 to 47 and 48 to 50, every other
+             one facing away; no triangle covers this pixel, and it is the
+             canvas.
+
+           Hint
+             SetTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP).
+
+  FAILED   The last stroke is the thinnest
+           pixel (406, 412) is rgb(242, 232, 213), expected rgb(31, 29, 27)
+           within 3
+
+           Why this matters
+             Pixel (406, 412) is the middle of stroke 4, the near-black one,
+             half width 0.025: about 26 pixels across at its middle. Its paint,
+             23211F, comes from the colour attribute at offset 16 of each
+             vertex.
+
+           Hint
+             Attribute 2: VK_FORMAT_R32G32B32A32_SFLOAT at offsetof(Vertex,
+             colour).
+
+  FAILED   A later stroke covers an earlier one
+           pixel (94, 152) is rgb(242, 232, 213), expected rgb(195, 138, 39)
+           within 3
+
+           Why this matters
+             Pixel (94, 152) is where stroke 2, ochre, crosses stroke 0, blue.
+             Within one rendering, draws are drawn in the order recorded:
+             stroke 2 is drawn after stroke 0, so the ochre is on top. Drawn
+             the other way round, the pixel is blue.
+
+           Hint
+             Draw the strokes in the order 0 to 4 (and 4 to 0 only with
+             --reverse).
+
+  FAILED   The green stroke is over the ochre one
+           pixel (242, 416) is rgb(242, 232, 213), expected rgb(43, 130, 103)
+           within 3
+
+           Why this matters
+             Pixel (242, 416) is where stroke 3, green, crosses stroke 2,
+             ochre, near their lower ends: stroke 3 is drawn later, so the
+             green is on top.
+
+           Hint
+             The same order as above: each stroke over the ones before it.
+
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

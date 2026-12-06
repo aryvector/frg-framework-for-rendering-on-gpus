@@ -1,0 +1,32 @@
+Mistake: one sample a pixel throughout, drawn straight into the target, nothing resolved
+Topic: Lesson 45
+--- a/Source/Meadow.cpp
++++ b/Source/Meadow.cpp
+@@ -123,11 +123,11 @@
+ Result<void> Meadow::MakeSamples()
+ {
+     const std::array<VkFormat, 2> formats{TargetFormat(), kDepthFormat};
+-    if (auto chosen = Rasterizer::ChooseSampleCount(Device().PhysicalHandle(), formats, VK_SAMPLE_COUNT_4_BIT)
++    if (auto chosen = Rasterizer::ChooseSampleCount(Device().PhysicalHandle(), formats, VK_SAMPLE_COUNT_1_BIT)
+                           .MoveInto(samples_);
+         !chosen)
+         return chosen;
+-    if (samples_ != VK_SAMPLE_COUNT_4_BIT)
++    if (samples_ != VK_SAMPLE_COUNT_1_BIT)
+         return Failed(ErrorCode::NotSupported, "this GPU cannot draw the target's format and D32_SFLOAT with 4 samples");
+     if (auto made = Resources::ImageBuilder()
+                         .SetExtent(TargetWidth(), TargetHeight())
+@@ -328,8 +328,11 @@
+                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+     Resources::TransitionImage(cb, depth_->Handle(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                                VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+-    const VkRenderingAttachmentInfo colour =
+-        Rasterizer::MakeResolvingColorAttachment(colour_->View(), frame.Target().View(), VkClearColorValue{});
++    VkRenderingAttachmentInfo colour{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
++    colour.imageView   = frame.Target().View();
++    colour.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++    colour.loadOp      = VK_ATTACHMENT_LOAD_OP_CLEAR;
++    colour.storeOp     = VK_ATTACHMENT_STORE_OP_STORE;
+     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+     depth.imageView               = depth_->View();
+     depth.imageLayout             = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;

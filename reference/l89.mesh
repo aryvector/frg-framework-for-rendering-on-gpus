@@ -1,0 +1,30 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+// One workgroup, one meshlet. Five meshlets launched as a 3 x 2 grid of
+// workgroups: six groups, so one has no work and must emit nothing.
+layout(local_size_x = 1) in;
+layout(triangles, max_vertices = 4, max_primitives = 2) out;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+layout(location = 0) flat out uint vMeshlet[];
+
+const uint kMeshlets = 5u;
+
+void main() {
+  // Linearise with the X count the draw was launched with.
+  uint id = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x;
+  if (id >= kMeshlets) { SetMeshOutputsEXT(0u, 0u); return; }
+
+  SetMeshOutputsEXT(4u, 2u);
+  uint col = id % 3u, row = id / 3u;
+  vec2 lo = vec2(-1.0) + vec2(col, row) * vec2(2.0 / 3.0, 1.0);
+  vec2 hi = lo + vec2(2.0 / 3.0, 1.0);
+  vec2 margin = 12.0 / pc.res * 2.0;          // twelve pixels, in NDC: needs the push constant
+  lo += margin; hi -= margin;
+  gl_MeshVerticesEXT[0].gl_Position = vec4(lo.x, lo.y, 0.0, 1.0);
+  gl_MeshVerticesEXT[1].gl_Position = vec4(hi.x, lo.y, 0.0, 1.0);
+  gl_MeshVerticesEXT[2].gl_Position = vec4(hi.x, hi.y, 0.0, 1.0);
+  gl_MeshVerticesEXT[3].gl_Position = vec4(lo.x, hi.y, 0.0, 1.0);
+  for (uint i = 0u; i < 4u; ++i) vMeshlet[i] = id;
+  gl_PrimitiveTriangleIndicesEXT[0] = uvec3(0u, 1u, 2u);
+  gl_PrimitiveTriangleIndicesEXT[1] = uvec3(0u, 2u, 3u);
+}

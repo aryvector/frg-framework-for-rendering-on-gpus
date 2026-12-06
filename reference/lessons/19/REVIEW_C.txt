@@ -1,0 +1,192 @@
+REVIEW_C of Lesson 19 "Subgroup operations" (independent reviewer, 2026-11-11)
+
+SUMMARY: Builds; the answer passes 5 of 5; variants.out re-runs byte-identical; all six @question answers and
+tolerances are right. But the central claim of the notes, that the five passing mistakes cannot be caught with the
+spec grammar, is false: three spec lines in the existing grammar catch all five on the course's GPU (measured 8 of 8
+for the answer, each of the five fails at least one). The page also says dividing by 8.0 "is right on this GPU": it is
+not; on lavapipe its picture is byte-identical to dividing by gl_SubgroupSize, wrong at the same 1,264 pixels. 2 E,
+5 G, 5 S.
+
+WHAT I RAN (lavapipe, llvmpipe LLVM 20.1.2, 256 bits; all with FRG_NO_RECORD=1, nice -n 10)
+- ./shadertool.sh --info:  "subgroup size       : 8"  "subgroup ops        : basic vote arithmetic ballot shuffle
+  shuffle_relative clustered quad"
+- ./shadertool.sh --file /tmp/bundle/lessons/19/shaders/step-10.frag --check shader-specs/lesson19.spec --verbose:
+  "ok The averaged ramp matches the ramp / ok And at the other end / ok Overall brightness is unchanged by the
+  averaging / ok The sum is a subgroup reduction / ok The shader is branch-free / 5 of 5 passing."
+- python3 turn/variants.py /home/you/gpud-course > /tmp/work-0/rvC/19-variants.out; diff against
+  turn/variants.out: IDENTICAL.
+- lesson.py build to /tmp/work-0/rvC/19.html: built; identical to lessons/19-subgroups.html apart from the bottom
+  navigation. Course page at 390 px: scrollWidth 390 (no sideways scroll), every <details> opened; 1280 px fine.
+  (The --out copy in /tmp/work-0/rvC has no ../assets/course.css, so it scrolls sideways there: not a page fault.)
+- tools/check_api_names.py: "mentions flagged: 0".
+- Every @answer code block against its file: step-10.frag IDENTICAL.
+- My own measurements, scratch: /tmp/work-0/-home-you/594f69a9-4ab1-54bf-8af5-b556711ed724/scratchpad/l19/
+  (cmp.py, spread.py, pick.py, quad.py, prop.spec). Renders of the answer and each passing mistake at 320 by 200 with
+  --headless --out, compared in PIL:
+    part-full pixels: 1272  Counter({6: 318, 7: 273, 4: 216, 5: 200, 3: 117, 2: 108, 1: 40})
+    the_mean_worked_out_x_drawn  differ 49791 (in part-full 779), max channel diff 2, >8 levels: 0
+    d8                           differ  1264 (in part-full 1264), max channel diff 223, >8 levels: 927
+    dsize                        differ  1264 (in part-full 1264), max channel diff 223, >8 levels: 927
+    running_totals               differ 41955 (in part-full 598), max channel diff 2, >8 levels: 0
+    clusters_of_4_lanes          differ 57835 (in part-full 1007), max channel diff 191, >8 levels: 571 (all part-full)
+    cmp d8.png dsize.png: identical files ("d8==dsize"); cmp ramp.png x_drawn.png: identical.
+  Brightness spread (ShaderCheck's region formula) over every aligned 2x2 quad whose lanes are all in full subgroups
+  (15,682 quads): answer max 0.00000; x drawn > 0.0001 in 6,367; running totals in 3,820; clustered and dsize never.
+- SPIR-V (glslangValidator -V --target-env vulkan1.3, spirv-dis):
+    answer:      OpGroupNonUniformFAdd %float %uint_3 Reduce %29 / ... Reduce %float_1
+    dsize:       adds "OpDecorate %gl_SubgroupSize BuiltIn SubgroupSize"
+    running:     ... InclusiveScan %29 / ... InclusiveScan %float_1
+    clustered:   ... Reduce ... Reduce ... and "%38 = OpGroupNonUniformFAdd %float %uint_3 ClusteredReduce %36 %uint_4",
+                 plus "OpCapability GroupNonUniformClustered"
+    x drawn, d8: identical to the answer's two Reduce adds.
+- The proposed spec (lesson19.spec plus the three lines in finding 1), every variant in turn/variants/:
+    answer: 8 of 8 | clusters_of_4_lanes: 7 of 8 (FAILED: A pixel in a part-full subgroup matches the ramp)
+    divided_by_8_0: 7 of 8 (FAILED: A pixel in a part-full subgroup ...)
+    divided_by_gl_subgroupsize: 6 of 8 (FAILED: A pixel in a part-full subgroup ...; The count does not read the
+      subgroup's width) | running_totals: 7 of 8 (FAILED: Every pixel of one quad gets the same mean)
+    the_mean_worked_out_x_drawn: 7 of 8 (FAILED: Every pixel of one quad gets the same mean)
+    no_subgroup_add: 6 of 8 | the_sum_left_undivided: 5 of 8 | divided_by_32_0: 4 of 8 | ternary: 7 of 8
+    the_given_declarations_with_the_answer_main: 8 of 8.
+- Questions recomputed (python3): 80.5/320 = 0.2515625; 2*328/320 = 2.05 (left edges 2.0375); 2.05/8*255 = 65.34;
+  ramp 64.15; 7/8 = 0.875; (0.9375+0.875+0.0625)/3 = 0.625; lane of (165,101) from ids.png row 101 = 3.
+
+FINDINGS
+
+1. G  The checks cannot tell the five passing mistakes from the answer, and the notes' reason is wrong: the grammar can.
+   Where: notes "No check can be added for them with the spec grammar"; page Step 5 ("no check on colour can tell an
+   averaged picture from a plain one"), Step 10's "the case the checks cannot see", Step 11's Done when.
+   Why they pass: the course GPU's subgroup is 8 lanes, a 4x2 block (Step 3); the answer draws, at each pixel, the mean
+   of x over its block's active lanes, which in a full block is within 2 levels of the ramp (measured max 2). The five
+   mistakes differ from it in two ways only, and the five checks read neither:
+     (a) in part-full subgroups (1,272 pixels, along the lavapipe clip lines), where the count matters: /8.0 and
+         /gl_SubgroupSize (identical pictures here, 1,264 pixels differ, up to 223 levels), clustered /4.0 (571 pixels
+         by more than 8 levels, up to 191). The two checked pixels are in full subgroups and 1,264 pixels move the
+         mean brightness by 0.0004.
+     (b) inside a full subgroup, where the answer gives every lane the same value and these give each lane its own:
+         x drawn (49,791 pixels differ, by 1 or 2 levels) and running totals (41,955 pixels, 1 or 2 levels). A pixel
+         check with tol 8 cannot see 2 levels, and neither can a mean.
+   What the grammar has (ShaderCheck.cpp, ParseSpecFile and CheckImage; README.md lags: it lists neither `region` nor
+   BuiltIn.SubgroupSize): `region X0 Y0 X1 Y1 mean|spread LOW HIGH` (spread = standard deviation of brightness over
+   the rectangle), and `requires/forbids BuiltIn.SubgroupSize` (BuiltInTable has it, 36). What it does not have: any
+   operand of an instruction (CheckSpirv counts opcodes, GLSL.std.450 calls and BuiltIn decorations only), and a count
+   (requires is "> 0"). So the GroupOperation check the brief asks about (Reduce vs InclusiveScan vs ClusteredReduce)
+   is indeed not expressible; it would catch running totals and clusters only, and not x drawn, /8 or
+   /gl_SubgroupSize, so it is not the check to want.
+   Proposed lines (measured above: answer 8 of 8, each of the five fails at least one):
+     pixel 256 53 rgb 204 102 51 tol 8
+     title A pixel in a part-full subgroup matches the ramp
+     why On the course's GPU pixel (256, 53) is the only active lane of its subgroup (it lies on one of Step 4's red
+         lines). Divided by the lanes that took part, its mean is its own x; divided by 8, by gl_SubgroupSize or by a
+         cluster's 4, it is an eighth or a quarter of that. On another GPU this pixel may be in a full subgroup, and then
+         the check passes either way.
+     hint Count the lanes that took part, subgroupAdd(1.0); a number written in, or the subgroup's width, counts lanes
+         that did not.
+     (measured at (256, 53): answer and ramp rgb(204, 102, 51); /8 and /gl_SubgroupSize rgb(26, 13, 229); clusters
+      rgb(51, 26, 204). The answer passes it on any GPU whose subgroup is a few neighbouring pixels, the assumption the
+      two existing pixel checks already make.)
+
+     forbids BuiltIn.SubgroupSize
+     title The count does not read the subgroup's width
+     why gl_SubgroupSize is how many lanes the subgroup has, active or not; the mean needs how many took part. glslang
+         declares the built-in only for a shader that reads it.
+     hint Count the lanes that took part, subgroupAdd(1.0).
+     (GPU-independent; catches /gl_SubgroupSize on every GPU. Risk: a learner who reads gl_SubgroupSize for some other
+      reason fails it; the task needs no gl_SubgroupSize, so say so in the task.)
+
+     region 76 100 78 102 spread 0 0.0001
+     title Every pixel of one quad gets the same mean
+     why A quad's four pixels are in one subgroup (GLSL's KHR_shader_subgroup: with a subgroup of 4 or more, each quad
+         is one of the groups of four used for derivatives), so they share one sum and one count, and so one colour.
+     hint Draw the mean, not x, and use subgroupAdd, which gives every lane the same total, not a running total.
+     (measured spread: answer 0.0, x drawn 0.00065, running 0.00057 at this quad.) Caveat, measured: it rests on one
+     level of brightness, because this ramp's brightness, (r+g+b)/765, rises only 0.4 of a level per column (red and
+     blue cancel). Another GPU's rounding could hide x drawn there. A sturdier form is a second spec, as
+     lesson33-sphere.spec is for Lesson 33 (README: "a lesson whose mistakes show only on another mesh has a second
+     spec for it"), drawn narrow so each column is 8 levels: `render size 32 200 time 0.0 geometry quad` with
+     `region 12 100 14 102 spread 0 0.0001` measured: answer pass (0.0), x drawn fail (0.0026), running totals fail
+     (0.0011). On any GPU the answer passes a quad check unless the quad is split by a clipped-triangle edge there.
+   Then: Before you start "The five checks", Step 7, Step 10's bullets and Done when, Step 11's @tests and Done when,
+   the route figure "5 of 5", the sim, and Step 5's "Five of the wrong ones pass here" all change. If the maintainer
+   decides against new checks, the notes' reason must be corrected (see 2 and 3).
+
+2. E  "Dividing by 8 is right on this GPU": it is wrong here, at the same pixels as gl_SubgroupSize.
+   Where: Step 5 bullet "**Dividing by 8** is right on this GPU, whose subgroups are 8 wide"; Step 10 answer bullet
+   "divided by 8.0: all five pass, because this GPU's subgroups are 8 wide"; Step 10 task "A count that is wrong only
+   there, or right only on a GPU whose subgroups are 8 lanes wide, passes here"; notes "/8 is right on this 8-wide GPU".
+   Evidence: d8.png and dsize.png (320 by 200, --headless --out) are byte-identical; both differ from the answer at the
+   1,264 part-full pixels, by up to 223 levels; variants.out itself shows both with mean brightness 0.4163, not the
+   answer's 0.4167. Step 5's own table says it ("only on a GPU whose subgroups are that wide, and only where they are
+   full"), so the page contradicts itself.
+   Fix: "Dividing by 8 is wrong here too, in every part-full subgroup: on this GPU it draws exactly what dividing by
+   gl_SubgroupSize draws (measured: the two pictures are identical), and on a GPU of 32 lanes it is wrong everywhere."
+   Same in the answer bullet and the task sentence.
+
+3. E  Clustered and running totals are said to differ only where the checks cannot see; measured otherwise.
+   Where: Step 5 "unused.frag, running.frag and clustered.frag average nothing the checks can see ... no check on
+   colour can tell an averaged picture from a plain one"; answer bullet "clusters of 4 lanes ... all five pass, for the
+   same reasons"; notes "/gl_SubgroupSize, running and clustered differ only in part-full subgroups or in an operand".
+   Evidence: clustered /4.0 is wrong by more than 8 levels at 571 part-full pixels (up to 191; at (256, 53) rgb(51, 26,
+   204) for rgb(204, 102, 51)): its count is written in, so it has the /8 fault as well as the cluster fault. Running
+   totals differ from the answer at 41,955 pixels, 41,357 of them in full subgroups. A quad's brightness spread does
+   tell x drawn and running totals from the answer (finding 1).
+   Fix: say what was measured: clustered is wrong at 571 part-full pixels the checks do not read, and is otherwise
+   within 2 levels; running totals and x drawn are within 2 levels everywhere, which a pixel check with tolerance 8
+   and a mean cannot see.
+
+4. G  Three questions are answered on the page before they are asked.
+   Where: Q2 (0.2516) is in Step 8's table ("0.2516 at pixel 80") and in Step 1's figure ("lane 0 x = 0.2516"); Q3
+   (2.05) is printed in Step 1's figure ("... = 2.05", "gets 2.05"), and its worked answer even says "the total Step 1's
+   figure shows"; Q4 (65) is one multiplication from the figure's "The mean, 2.05 / 8 = 0.256".
+   Evidence: screenshot of Step 1's figure, and lesson.md lines of Step 8's table. Pilot 09's Step 7 gives no question's
+   number.
+   Fix: ask Q2 and Q3 about another block (for example columns 200 to 203: x = 200.5/320 = 0.6266, sum 2 x (200.5+
+   201.5+202.5+203.5)/320 = 2 x 808/320 = 5.05, mean 0.63125, red 0.63125 x 255 = 160.97, so 161; measured here: the block
+   is one subgroup of 8 active lanes and the answer stores rgb(161, 80, 94) at (200, 100)), or drop the numbers from the
+   Step 8 table.
+
+5. G  Two of the answer's five lines are dictated outside the held parts.
+   Where: Step 7 "The ramp: `x = gl_FragCoord.x / pc.u_resolution.x`, and the colour `vec4(x, x * 0.5, 1.0 - x, 1.0)`"
+   (kept from the old page); Part 3 then opens "From here this lesson gives no lines". Step 5's ternary.frag text gives
+   `lanes > 0.0 ? sum / lanes : x` with the answer's own variable names, and Step 11's Done when gives the count line
+   "the count you divide by is `subgroupAdd(1.0)`".
+   Fix: Step 7 in words, as the @practice already has it ("x is the pixel's gl_FragCoord.x over the picture's width ...
+   the colour is (x, x / 2, 1 − x)"). Step 5's table naming subgroupAdd(1.0) is the lesson's teaching and can stay.
+
+6. G  "Along the triangle's edges" contradicts Step 4.
+   Where: Step 8 table "1 to 7 along the triangle's edges"; Step 10 "the subgroups along the triangle's edges with
+   fewer than 8 active lanes, 1,272 pixels"; Step 11 "only the subgroups along a triangle's edges"; partfull figure
+   "Lanes 6 and 7 are pixels across the triangle's edge". Step 4 measured that the 1,272 lie along two lines that "are
+   not edges of the triangle shadertool draws" (they fit the driver's clipped pieces).
+   Fix: "along the edges of the triangles the GPU rasterises: here the pieces the driver cut shadertool's triangle into
+   (Step 4)".
+
+7. G  The notes' claims must match the measurements (lessons from the first review: notes are checked too).
+   Where: C_NOTES "/8 is right on this 8-wide GPU", "running and clustered differ only in part-full subgroups or in an
+   operand", "No check can be added for them with the spec grammar". All three are contradicted above (findings 1-3).
+
+8. S  shader-specs/README.md lags the grammar: it does not list `region ... mean|spread`, `monotonic ... from/to`,
+   `light`, `methods`, `compute`/`dispatch`, `cubemap`, nor that BuiltIn.SubgroupSize, SubgroupLocalInvocationId,
+   HelperInvocation etc. exist. A writer reading only the README concludes a spread check is impossible. For the
+   maintainer.
+
+9. S  The spec's `render ... subgroups` option does nothing: ShaderCheck sets spec.subgroups, main.cpp copies it to
+   o.subgroups (line 2906), and nothing reads o.subgroups (grep over shadertool/src); --help calls it "enable subgroup
+   extensions". Harmless (Vulkan 1.3 has them), but a reader of the spec is told something false. For the maintainer.
+
+10. S  Step 5 "only an operand of it ... tells them apart": for clustered the module also declares
+   `OpCapability GroupNonUniformClustered` (spirv-dis above), which a check could read if ShaderCheck read
+   capabilities. Optional: "an operand of it, and for clusters a capability, neither of which the check reads".
+
+11. S  Practice task: if `forbids BuiltIn.SubgroupSize` is added, the task should say the count must not read
+   gl_SubgroupSize (it now says only "must be right on any GPU").
+
+12. S  The groups figure (Step 3) ends "Only 'a few neighbouring pixels' is safe to assume." Some GPUs pack quads of
+   other triangles into one wave; "safe" is stronger than anything measured here. "is all this lesson assumes" would be
+   exact.
+
+Checked and right: every question's answer and tolerance (Q1 3 vs 5, 2, 7; Q2 0.2516 vs 0.25; Q3 2.05 vs 2.0375 and
+1.025; Q4 65 vs 64, 66; Q5 0.875 vs 1.143; Q6 0.625 vs 1.0 and 0.417, measured 0.6238), every worked answer's
+arithmetic, every number in Step 10's bullets against variants.out, make.out line ranges, cross-references (Lesson 02
+Step 5, Lesson 07 Step 5, Lesson 12 divergence, Lesson 18 Step 2, Lesson 20 Step 5 now shows the ternary over two
+expressions as a branch and between variables as OpSelect), the old Part 3's @why facts (all present), figures route,
+add, groups, partfull (looked at, words only).

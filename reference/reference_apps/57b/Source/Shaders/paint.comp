@@ -1,0 +1,50 @@
+#version 450
+// The picture: a sunset over three ranges of hills, 470 x 250; one invocation a pixel.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+
+// A whole number to another that looks unrelated to it (the PCG hash of Jarzynski and Olano, 2020).
+uint Hash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+// The top of hill range k, as a fraction of the height, at x (a fraction of the width).
+float Ridge(int k, float x)
+{
+    const float base[3] = float[3](0.58, 0.70, 0.84);
+    const float height[3] = float[3](0.07, 0.06, 0.05);
+    const float waves[3] = float[3](9.0, 13.0, 7.0);
+    return base[k] - height[k] * (sin(x * waves[k] + float(k)) + 0.5 * sin(x * waves[k] * 2.3 + 1.7 * float(k)));
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(picture);
+    if (p.x >= size.x || p.y >= size.y)
+        return;
+    const float x = (float(p.x) + 0.5) / float(size.x);
+    const float y = (float(p.y) + 0.5) / float(size.y);
+
+    // The sky: deep blue at the top to orange at the horizon; the sun, and its glow.
+    vec3 colour = mix(vec3(0.10, 0.12, 0.36), vec3(1.0, 0.56, 0.26), pow(clamp(y / 0.66, 0.0, 1.0), 1.6));
+    const vec2 fromSun = vec2((x - 0.68) * float(size.x) / float(size.y), y - 0.50);
+    const float d = length(fromSun);
+    colour += vec3(1.0, 0.62, 0.30) * 0.55 * exp(-d / 0.12);
+    if (d < 0.085)
+        colour = vec3(1.0, 0.96, 0.80);
+
+    // The hills, far to near, each darker than the one behind it.
+    const vec3 hill[3] = vec3[3](vec3(0.55, 0.30, 0.42), vec3(0.30, 0.15, 0.30), vec3(0.11, 0.06, 0.15));
+    for (int k = 0; k < 3; ++k)
+        if (y > Ridge(k, x))
+            colour = hill[k];
+
+    // A little grain: up to 3 levels either way, so that no colour is one flat number.
+    colour += (float(Hash(uint(p.x) + 4096u * uint(p.y)) & 255u) / 255.0 - 0.5) * (6.0 / 255.0);
+    imageStore(picture, p, vec4(colour, 1.0));
+}

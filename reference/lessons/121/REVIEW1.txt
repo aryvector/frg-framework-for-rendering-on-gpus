@@ -1,0 +1,68 @@
+REVIEW1 of Lesson 121 "Closest hit and any hit" (independent reviewer, 7 November 2026)
+
+SUMMARY: The given shaders, make.out (21 lines), variants.out (five variants, five rows), the reference app, the README
+and the spec agree with the page, and the warm-up 120a and the lesson's own 121a are right. The faults are in how the
+stripes are explained. The text and the figure call the cut "every other band" and "four bands across, every other one
+cut". In fact there are eight bands an eighth wide, four of them cut, and the figure does not draw them. The page
+also does not say that an any-hit shader may run more than once for a candidate, which is why this one may only
+decide from the candidate. Step 7's order of work matters, because RunApps checks another file when shader.rahit is
+missing, and the page does not say so. 0 E, 3 G, 4 S.
+
+What I ran
+- Read lesson.md, the built page (text, and the figures flow, weights and route), apps/lesson121 (README.md,
+  expected.spec and the four shaders), reference_apps/lesson121/main.cpp against answer/main.cpp (identical apart from
+  the markers), and a diff against reference_apps/lesson120/main.cpp. Also renders/make.out, words.out, variants.py,
+  variants.out, and sim/ (step-0, step-7, step-8, final).
+- Every number against make.out and variants.out: 123 kept of 276, 153 cut, the three unchanged-stripe cases at 276
+  with 153 unlike, 123 recoloured, and the stage and count of each row.
+- AccelerationInputs.hpp:34 (TriangleMeshDesc::opaque{true}), for Step 3.
+- The 1.3.275 spec sources: raytraversal.adoc:598-640 (an opaque candidate is confirmed without shader code;
+  OpIgnoreIntersectionKHR drops the candidate; "This operation may be executed multiple times for the same
+  intersection candidate unless VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR was specified").
+- Lesson 117's lesson.md, Step 1 (candidates of a ray query), for Step 1's cross-reference.
+- RunApps.sh:137-163, for which shader stage 3 checks when shader.rahit is missing.
+- Rendered flow, weights and route with playwright. Nothing is drawn over text.
+- verify_fixits.sh 120a (the warm-up) and then 121a (the lesson's own): both ok, broken.txt byte-identical before and
+  after. 121a's three lines checked by hand against FromHit.
+
+Findings
+
+1. G  diagrams.py weights() and lesson.md:41-42 and 119 (Step 1, Step 7 why). The stripes are the logic of the lesson's
+   any-hit shader, and no figure draws them. The figure's words, "four bands across, every other one cut", say there
+   are four bands, two of them cut. fract(bary.x * 4.0) < 0.5 cuts bary.x in [0, 1/8), [1/4, 3/8), [1/2, 5/8) and
+   [3/4, 7/8). That is eight bands an eighth wide, parallel to the edge from vertex 0 to vertex 2 (bary.x is 0 there and
+   1 at vertex 1), of which four are cut. Step 7's why is right ("runs from 0 to 1 four times ... the half below 0.5 is
+   cut"). Fix: draw the bands on the figure's triangle, the cut ones marked, and use the same words in Step 1 and the
+   figure: "eight bands across the triangle, each an eighth of the way from the edge 0-2 to vertex 1; the four where
+   fract(bary.x x 4) < 0.5 are cut".
+
+2. G  lesson.md:33-36 (Step 1) does not say that an any-hit shader may be called more than once for the same candidate,
+   or in any order along the ray. raytraversal.adoc: "This operation may be executed multiple times for the same
+   intersection candidate unless VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR was specified for the intersected
+   geometry." It is the reason cut.rahit's decision depends on the candidate alone, and the first thing that breaks an
+   any-hit shader that counts or accumulates. Fix: one sentence and the quote in Step 1, and a why row in Step 7.
+
+3. G  lesson.md:109-121 (Step 7). The order of Steps 7 and 8 is chosen because of RunApps (UPDATE-PLAN, Lesson 121
+   row). With no shader.rahit, RunApps.sh:137-146 takes the first *.rgen, the given gen.rgen, and stage 3 checks it as
+   the any-hit stage: cut.rahit exists, so the guard at :156-159 does not stop it. The page does not tell a learner who
+   does Step 8 first, or who forgets the copy, what that error means. Fix: one sentence in Step 7, measured. Run
+   RunApps 121 on a scratch course with main.cpp and no shader.rahit, and paste what stage 3 says.
+
+4. S  lesson.md:130-137 (Step 8 items 1-5): "Copy your Lesson 120 app", then the new stages and table, but never "take
+   out shadow.rmiss and its group, the two-record miss region, missAt and hitAt". Items 4 and 5 imply it. Fix: say so in
+   item 1.
+
+5. S  apps/lesson121/README.md, "Yours" item 4: "as Lesson 119's tests lay it out". The learner never reads Lesson 119's
+   tests for this; Lesson 119's Step 2 describes the same layout. Fix: "one record a region, each at the base
+   alignment, as Lesson 119's Step 2 measured it".
+
+6. S  lesson.md:62 (the opaque-ray image caption): "The geometry left opaque, and terminateRayEXT, gave the same frame."
+   make.out shows identical sample pixels and 153 unlike for all three. "The same frame" means the same pixels, which
+   make.out does not show: it counts unlike pixels against the frame as given, not against each other. Fix: "gave
+   the same 276 pixels drawn and the same sample colours".
+
+7. S  apps/lesson121/hit.rchit and the warm-up 121a say "the hardware's barycentrics". On the course's GPU, a CPU
+   implementation (lavapipe), there is no ray tracing hardware. Fix: "the barycentrics Vulkan reports". Change 121a's
+   page and Weights.hpp comment with it.
+
+Test-process safety: not applicable. RunApps runs the app in a process of its own, and no engine test changed.

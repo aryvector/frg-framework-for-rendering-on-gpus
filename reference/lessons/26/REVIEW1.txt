@@ -1,0 +1,51 @@
+REVIEW1 of Lesson 26 "Images, samplers and layouts" (independent reviewer, 7 November 2026)
+SUMMARY: The measurements are cited correctly (every @terminal range of make.out and sim/step-0 says what the text says; 1364 = 1024+256+64+16+4; 2304 -> 3072 and 44800 -> 45056 at 1024; four InvalidImageLayout errors for levels 1-4), the barrier table on the page, in the answer and in the tests agree row for row, all twelve VUIDs exist with the meaning given, the code on the page is the answer's, and every per-step count (3/7/9/11/13/15/16/20/21/23/27/28/29), the 62 + 4 = 66 functions and the 9 GPU tests are right. Fixits 25a (warm-up) and 26a (own) verify. One quotation from the specification is not the specification's wording. Three things the header and the page promise are untested (two of them by the page's own admission; one, the view for depth/storage images, silently).
+
+What I ran
+- Read lesson.md, the built page (text extracted), Image.hpp, Sampler.hpp, Test26Images.cpp, tests/GpuKit.hpp, GpuCanvas.hpp, GpuDevice.hpp (the synchronization-validation switch), answer/src/{Image,Sampler,Device}.cpp, refimpl.cpp "Lesson 26" section and Image::Create, make.out, sim/step-0 and step-12..24.
+- Checked every @terminal range (make.out 1-9, 3-9, 10-12, 13-18, 19-24, 25-26, 27-30, 31-34, 35-39, 40-41, 42-78, 79-92, 93-94; sim/step-0 3-12, 64-71) and recounted step-0's list: Device.cpp 2 + Image.cpp 39 + Sampler.cpp 21 = 62.
+- validusage.json 1.3.275: VUID-VkImageMemoryBarrier2-newLayout-01198, VkImageViewCreateInfo image-04441, imageViewType-04973, viewType-01004, VkSamplerCreateInfo anisotropyEnable-01070/01071, unnormalizedCoordinates-01072..01077: all exist and say what the page says.
+- Sparse clone of Vulkan-Docs v1.3.275 (chapters/): checked the four quotations (fundamentals.adoc 197-200, synchronization.adoc 391-400, features.adoc 137-139, samplers.adoc 191-193) and the object-lifetime claim of Step 19's Why (fundamentals.adoc 398: "objects can be destroyed or freed in any order").
+- @tests rows = FRG_TEST titles (29 = 29, identical, same order); FRG_REQUIRE_GPU() count 9.
+- Cross-references looked up: Lessons 06 (SetViewportIndexFromVertex), 11 (granularity not respected, line 448), 15, 16 Step 4 (the host-read chain), 18 Step 3 (shaderOutputLayer row), 28, 29, 30, 31, 36 (lines 155-165, 207-222, 491-537: both COLOR_ATTACHMENT_OUTPUT rows measured), 37 (the frame-ring render target, lines 75-91), 45, 59, 65, 66, 68.
+- Three one-at-a-time mutations of refimpl.cpp at -O0 (scratch /tmp/work-0/mut/run.py, m26.json); unchanged code passes 29 of 29.
+- Rendered the seven figures (playwright/chromium).
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 26a (and 25a for Lesson 25's review): both ok. NOTE: the script rewrote /tmp/bundle/fixits/26a/broken.txt and fixed.txt with different "Reference.cpp:NNNN" line numbers (the reference engine has changed since they were made); I restored the bundle's previous copies byte for byte, so nothing of mine is left there. See finding 7.
+
+Mutation results (unchanged: 29 of 29)
+  SetExtent: depth 0 not refused                                    MISSED 29
+  UsageAllowsView without DEPTH_STENCIL_ATTACHMENT, STORAGE, TRANSIENT_ATTACHMENT   MISSED 29
+  Image::Create allocates the requirements, not ImageMemoryShape's shape            MISSED 29 (the page says so, Step 9 and Step 19's Why)
+
+Findings
+
+1. E  lesson.md:64-65 (Step 2): 'Vulkan's specification says that "in the absence of explicit synchronization or implicit ordering guarantees, action commands may overlap execution or execute out of order"'. Those words are not in the 1.3.275 specification. The sentence is fundamentals.adoc 197-200: "When not enforced by an explicit dependency or implicit ordering guarantees, action commands may overlap execution or execute out of order, and may not see the side effects of each other's memory accesses." A paraphrase in quotation marks, attributed to the specification, breaks the course's rule that quoted spec sentences are exact.
+   Fix: quote it as it is: "When not enforced by an explicit dependency or implicit ordering guarantees, action commands may overlap execution or execute out of order".
+
+2. G  Test26Images.cpp:410-430 and Image.hpp:166 ("SetExtent ... 0 anywhere is a bug"), lesson.md:390 ("an extent with a 0 in it"). The depth argument is never given 0: a SetExtent that checks only width and height passes all 29.
+   Fix: add .SetExtent(8u, 8u, 0u) to the chain and expect five assertions (or a separate CHECK on desc.depth staying 1).
+
+3. G  Test26Images.cpp:536-566. UsageAllowsView is tested only with SAMPLED (view), INPUT_ATTACHMENT (view) and copy-only (no view). Leaving DEPTH_STENCIL_ATTACHMENT, STORAGE and TRANSIENT_ATTACHMENT out of it passes all 29, and the result is a depth buffer or a storage image with View() null: the very images Step 19's figure ("sampled, storage, an attachment") and Step 19's What you write list. A learner meets it only in a later lesson, far from the cause.
+   Fix: in "An image is made with its memory and its view", also build a depth image (FindSupportedDepthFormat, DEPTH_STENCIL_ATTACHMENT only) and a STORAGE-only image and CHECK View() != VK_NULL_HANDLE for both (the depth one also exercises the DEPTH aspect through SetFormat).
+
+4. S  lesson.md:286-288 (Step 11): "It cannot list what nothing calls yet, so four more come in the steps too: Image::Create and Sampler::Create, which only the builders call, and the image's two deleters, which only UniqueHandle calls." But Sampler::SamplerDeleter::operator() is on the list (sim/step-0.txt:118), and it too is called only by UniqueHandle. The difference is that Image has a destructor of its own in Image.cpp (so its deleters are reached only from code not yet written), while Sampler's destructor is the header's, which the tests instantiate. A learner comparing the sentence with the list sees a contradiction.
+   Fix: "... and the image's two deleters, which only Image's own destructor and moves, in the Image.cpp you have not written yet, reach (the sampler's deleter is listed: the Sampler's destructor comes from the header)."
+
+5. S  Image.hpp:239 "@brief The aspect mask a format implies: colour, depth, or depth and stencil." Omits stencil alone, which the function returns for S8_UINT (Step 12, the test at Test26Images.cpp:135).
+   Fix: "colour, depth, stencil, or depth and stencil."
+
+6. S  lesson.md:149-151 (Step 4) "the frame-ring lessons record it that way". It is Lesson 37 (lines 75-91 measure exactly this), and Lesson 36 for the depth image; naming them lets the learner find it.
+   Fix: "Lesson 37 measures it, and records it that way."
+
+7. S  Fixit 26a as shown on Lesson 27's page (warm-up) and in /tmp/bundle/fixits/26a/broken.txt, fixed.txt: the log lines end in "Reference.cpp:3866", "Reference.cpp:4129" ... A learner's run prints their own files (Instance.cpp, Device.cpp ...), and the line numbers are already stale: re-running verify_fixits.sh today gives Reference.cpp:5322, 5593, 5571, 5632, 5234 (only those differ). The page shows output the learner will never see in that form.
+   Fix: strip the file:line column from the shown output, or say on the page that the log's source locations are the maintainer's engine's; regenerate the files after the reference engine changes.
+
+8. S  Fixit 26a title "Every thumbnail is right, and the layer objects" (page.md:2, fixit.txt). "the layer objects" reads first as a noun phrase ("the objects of the layer"); the verb is easy to miss, especially for the course's reader.
+   Fix: "Every thumbnail is right, and the validation layer still complains" (or "... and the layer objects to it").
+
+9. S  Figure "granularity" (diagrams.py:84; page figure 5): the red note "page 1 is shared: not allowed" is drawn across the dashed page lines at pages 4 and 5; it sits over the grid, not in a clear area. Figure "views" is shown twice (Steps 7 and 17), identical; harmless, but the second could be the step's own logic (the order of the checks with the 7-layer case) or omitted.
+   Fix: move the note below the top row (y + 44) or end the grid lines at the row.
+
+10. S lesson.md:192-195 (Step 6) and lesson.md:247-249 (Step 9) are honest that RecordHostReadBarrier and Image::Create's use of ImageMemoryShape cannot be seen by any test here; the second is confirmed by the mutation above. A CPU-side check is possible for the latter without a GPU of another kind: the test could make the image with a MemoryAllocator whose block already holds a buffer and compare the image's allocation offset with a 1024-byte page via a fake limits path. If that is not wanted, the page is right as it is; I record it only so the gap is a decision, not an accident.
+
+Checked and found right (no finding): the outcome (66 functions, two features, 9 of 29 GPU tests); Step 1's numbers; Step 2's two hazards and "the layout change is itself a write"; Step 3's table against ComputeBarrierMasks and both table tests; Step 4's spec quotes about load/store operations (synchronization.adoc 391-400, exact), the READ_AFTER_WRITE and the LATE_FRAGMENT_TESTS hazard (make.out 34 names vkCmdEndRendering), the UNDEFINED-twice hazard; Step 5's four errors at submit and the aspect error at record; Step 6's barrier against Lesson 16 Step 4 and the hand-made barrier in the TransitionImage test; Step 7's 04441 and "returned 0"; Step 8's layer pictures; Step 9's pages; Step 10's three samplers; Step 12's 1000 -> 10 levels; Step 13's "8 rows each instead of 64 pairs" and the 01198 reasoning (UNDEFINED to UNDEFINED is no transition); Steps 14-24 What you write against the answer (including the assertion text, the Debug lines and the error messages); every Why's "the test ..." against the test file; Step 19's "Vulkan does not require it" (fundamentals.adoc 398); Step 21's quotation (features.adoc 137-139, ellipsis correct); Step 23's "between 1.0 and maxSamplerAnisotropy, inclusive" (samplers.adoc 191-193); the upload, halves, views and create figures against the code. Fixit 25a (warm-up): its clicks match Lesson 25's make.out; broken.txt and the answer are right. Fixit 26a (own): broken.txt shows the one WRITE_AFTER_WRITE at the second barrier with all 4096 pixels right, as @output says; TransitionImage fixes it; the answer's explanation of both halves is correct.

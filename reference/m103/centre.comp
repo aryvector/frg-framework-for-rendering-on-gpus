@@ -1,0 +1,21 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D coverage;
+layout(std430, set = 0, binding = 1) readonly buffer Triangles { vec2 v[]; };
+// Does triangle (a, b, c) overlap the pixel square [p, p + 1]? Separating axis
+// test: they are apart exactly when some axis separates them, and for a triangle
+// against an axis-aligned square the candidates are the triangle's three edge
+// normals and the square's two sides.
+bool Overlaps(vec2 a, vec2 b, vec2 c, vec2 p) {    // what ordinary rasterisation does: the centre only
+  vec2 q = p + 0.5;
+  float d0 = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+  float d1 = (c.x - b.x) * (q.y - b.y) - (c.y - b.y) * (q.x - b.x);
+  float d2 = (a.x - c.x) * (q.y - c.y) - (a.y - c.y) * (q.x - c.x);
+  return (d0 >= 0.0 && d1 >= 0.0 && d2 >= 0.0) || (d0 <= 0.0 && d1 <= 0.0 && d2 <= 0.0);
+}
+void main() {
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+  bool hit = false;
+  for (int t = 0; t + 2 < v.length(); t += 3) hit = hit || Overlaps(v[t], v[t + 1], v[t + 2], vec2(px));
+  imageStore(coverage, px, hit ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0));
+}

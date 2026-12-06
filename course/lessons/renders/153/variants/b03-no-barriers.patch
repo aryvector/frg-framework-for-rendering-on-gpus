@@ -1,0 +1,41 @@
+Mistake: no barrier() anywhere in upscale.comp
+Topic: Lesson 57
+--- a/Source/Shaders/upscale.comp
++++ b/Source/Shaders/upscale.comp
+@@ -26,7 +26,6 @@
+         const int x = clamp(int(i + k % 4u) - 1, 0, 63), y = clamp(int(row + k / 4u) - 1, 0, 63);
+         inputs[i * 16u + k] = float16_t(low[y * 64 + x]);
+     }
+-    barrier();
+     // 2. Layer 1 and the ReLU: element e = i + 64 j of the 64 x 16 hidden layer, as halves.
+     for (uint e = i; e < 1024u; e += 64u)
+     {
+@@ -36,7 +35,6 @@
+             sum += float(inputs[r * 16u + k]) * float(w1[k * 16u + column]);
+         hidden[e] = float16_t(max(sum, 0.0));
+     }
+-    barrier();
+     // 3. Layer 2: element e of the 64 x 16 outputs.
+     for (uint e = i; e < 1024u; e += 64u)
+     {
+@@ -46,7 +44,6 @@
+             sum += float(hidden[r * 16u + k]) * float(w2[k * 16u + column]);
+         outputs[e] = sum;
+     }
+-    barrier();
+     // 4. Invocation i's block: kept, and compared with the truth, and the nearest pixel's with it.
+     vec2 error = vec2(0.0);
+     for (uint s = 0u; s < 16u; ++s)
+@@ -58,12 +55,10 @@
+     }
+     // 5. The row's errors, added up by a tree: 64 to 32 to ... to 1, a barrier after every step.
+     tree[i] = error;
+-    barrier();
+     for (uint stride = 32u; stride > 0u; stride /= 2u)
+     {
+         if (i < stride)
+             tree[i] += tree[i + stride];
+-        barrier();
+     }
+     if (i == 0u)
+         rowError[row] = tree[0];

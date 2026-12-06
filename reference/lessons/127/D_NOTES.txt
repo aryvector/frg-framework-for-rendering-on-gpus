@@ -1,0 +1,79 @@
+D_NOTES, Lesson 127 "When inline beats a pipeline" (job D, 11 November 2026)
+
+Steps. Old Part 3: Step 7 "The shader" (quick, copy inline.comp), Step 8 "The app" (think), Step 9 Run it. New, app
+first: Step 7 "The app" (think, main.cpp, 5 rules in two groups), Step 8 "The camera's query, and the branch" (think,
+shader.comp, 9 rules in three groups), Step 9 "The shadow, as a function" (quick, 5 rules), Step 10 Run it. Part 1 and
+2 keep their numbers. No other lesson cites Lesson 127's Steps 7 to 9 (grep); fixit 127a cites Step 1 only; Lesson 128's
+warm-up shows 127a.
+
+Shader moved. apps/lesson127/inline.comp deleted from the course (now README.md and expected.spec). Backup:
+/tmp/work-0/d127/given/inline.comp. It is the app's shader, not a reference to compare with, so it does not stay
+given; the pipeline's seven shaders in renders/shaders are that reference and stay where they were. The answer's
+shader.comp (steps 8 and 9, one "step 8 until 9" stand-in) is byte for byte the given file at its last step (diff), and
+reference_apps/lesson127 equals the answer without markers. main.cpp unchanged but for its marker (step 8 -> 7).
+Backups in /tmp/work-0/d127/: lesson.md, diagrams.py, README.md, expected.spec, answer, sim, renders,
+reference_apps_lesson127 (.preD).
+
+Tried and undone: the instances stored backdrop first (so that a place in the top level is not a custom index). Not
+needed: reading the instance's own index removes the custom-index read, and stage 3's check "It asks which instance was
+hit" already stops it (variants.out 135-149). The scene is as before.
+
+expected.spec changes (measured; backup /tmp/work-0/d127/expected.spec.preD):
+- New check: region 31 5 59 31 spread 0.0 0.002, "The lit backdrop is one even grey" (a lit area with two pixels of
+  margin from every shadow and arrow edge, all 153 in the reference). The shadow query from tmin 0, which passed 6 of 6
+  before, now fails it: spread 0.1115, 6 of 7 (variants.out 94-113); make.out case 4: 260 pixels unlike, 66 of them in
+  the region.
+- Check 3, (40, 37), unchanged, but measured to catch a new mistake: the camera's query ended at its first hit drew 94
+  pixels of the second arrow as backdrop, (40, 37) rgb(153, 153, 153), 6 of 7 (make.out case 3; variants 114-134). Its
+  why now says so.
+- Hints and one why rewritten without code ("geom == 1u", "(q, true)", "rayQueryInitializeEXT, twice"). Counts 6 -> 7.
+
+Measurements: measure127.cpp and make.sh read the inline shader from the reference app folder given (first lines say
+they need the maintainer's files); three cases added (3: camera first hit, 4: shadow tmin 0, 5: shadow without its
+first-hit flag), each against the inline frame as written; a timing file of "-" skips the timings. Run with "-":
+make.out lines 1-10 identical to the old, words.out identical, the three pictures byte-identical. timing.out was NOT
+re-measured (llvmpipe timings change from run to run, and the page's numbers come from it): it is the file of 8
+November (its mtime), and the page now says so, with the inline shader compiling to the same 1,027 words today.
+variants.py: from the reference app; variants.out (210 lines): unchanged 7/7; branch for 0 3/7; custom indices 0 5/7;
+shadow without first-hit 7/7; shadow tmin 0 6/7; camera first hit 6/7; instance id stage 3; no shadow query 6/7
+((15, 30) 153); the branch on the geometry index first 5/7 ((40, 20) red); pipeline without set layout stage 4, code 139
+after VUID-VkComputePipelineCreateInfo-layout-07988. Shipped with ship_lessons.py 127.
+
+appsim: step 0 stage 2; step 7 stopped at stage 3 ("No .comp ... shader"); step 8 stage 5, 6 of 7 ((15, 30) lit); step 9
+all five stages, 7 of 7. (A first run lost steps 0 and 7 to the compiler being killed, "Killed signal terminated
+program cc1plus", memory pressure from other jobs; re-run whole, the result above.) chunks.json and the built page: no
+'"frg/'. 127-step-8.png and 127-step-9.png are the new sim's.
+
+Page: Step 1 says the learner writes the shader, gives the contract (labelled), and no longer names InShadow; Step 2
+"the reference app's"; Step 3 the timing note; Step 4 has make.out 11-19 and their reading, with the specification's
+closest-hit sentence (raytraversal.adoc 645-647); Step 5's table has the 10 measured rows. Figure mapping(): its right
+column was code ("geom == 0u ? head : shaft", "inst == 2u", "InShadow(p)", "main()"), now words; route() renumbered.
+README rewritten (contract, both files in words, failure table, the one mistake that passes).
+
+Checks: build.sh 127: built; 0 faults of every kind; "mentions flagged: 0"; signatures all found; term links read
+([[moved]] twice, [[layout]] twice added); the rest in their sense. grep clean. Playwright, all 9 held parts: 390 and
+1280 px, overflow 0, no errors (shots/127-390.png, 127-1280.png). Reference app through RunApps with the shipped
+README and spec: 7 of 7.
+
+Could not verify here: Windows/MSVC, another GPU; real-GPU timings (the page says so). The Windows run predates the
+changes (said in Run it).
+
+For the maintainer: lesson.py now lists region checks (the coordinator's fix); rebuilt, Step 8's list names "The lit
+backdrop is one even grey" (9 checks), and its note says only what still fails. Lesson 130 starts from this app; it replaces the scene, so
+nothing here reaches it.
+
+FIX ROUND (11 November, answers REVIEW_D.txt; the coordinator's decision 2)
+1 [E] README "shaft (indices 3 to 8)" -> "Lesson 114's seven vertices, two geometries, the head (indices 0, 1, 2) and
+  then the shaft (3, 4, 5 and 5, 4, 6)", the page's words.
+2 [S] Not taken: storing the backdrop first. Stage 3's custom-index check stops the common form of the mistake (the
+  index read in place of the custom index, measured, variants.out 135-149); the page already says the place and the
+  custom index agree here and that stage 3 is what checks it; and the decision gave no change of scene for 127.
+3 [S] Taken: the shadow query's tmax rule now says nothing lies beyond the light, so no check sees a longer ray.
+  Measured: measure127.cpp case 6, tmax 100: 0 pixels unlike (make.out lines 20-22; lines 1-19 unchanged, words.out
+  unchanged; run with the timing file "-", so timing.out is still the file of 8 November). Step 4 shows lines 11-22 and
+  says so; its title is now "a branch on the wrong index, and the two queries changed" (nothing cites Step 4's title).
+4 [S] Taken: Step 3 says the timed shader is "the same shader, byte for byte".
+5 [S] Taken: "on this GPU" in Step 4, the Step 5 table row and Step 9's tmin rule; "on the course's GPU" in the
+  README's tmin row.
+No spec change, so variants.py and appsim were not re-run (variants.out and sim/ as before). Rebuilt with build.sh 127:
+0 faults, 0 flagged names, signatures all found, term links in their sense. Shipped: make.out, measure127.cpp.

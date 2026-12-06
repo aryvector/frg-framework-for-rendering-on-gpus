@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>24. Engine: Clipping, depth clamp and the viewport — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 24: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 24 · Clipping, depth clamp and the viewport</p>
+<p class="rail-sub">Part 1 · Chapter 5 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">From gl_Position to a pixel</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The view volume</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Clipping comes before the divide</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Off the sides</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The viewport transform</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Depth clamp</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Planes of your own</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Three more features, and three files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Three rows and three setters</span><span class="count">3/18</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Depth clamp in MissingDeviceFeatures</span><span class="count">5/18</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">The view volume, and clamping</span><span class="count">8/18</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">The viewport transform</span><span class="count">12/18</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind think"></span><span class="n">13</span><span class="t">Clipping a polygon</span><span class="count">16/18</span></a></li>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">A viewport's own rules</span><span class="count">18/18</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-15"><button type="button" class="tick" aria-label="Mark step 15 done"></button><a href="#step-15"><span class="kind quick"></span><span class="n">15</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 24 · Part 1 · Chapter 5 · Session 3</span></div>
+<div class="eyebrow">Part 1 · Chapter 5 · Engine</div>
+<h1><span class="emoji">✂️</span>Engine: Clipping, depth clamp and the viewport</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 23, about fifteen minutes. A colleague's nightly line test has started failing on a new GPU:
+before you change anything, find what the check demands of a line, and what the specification promises.</p>
+<div id="fixit-23a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 23a: The line test fails the new GPU</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>CheckLine</code>, in <code>LineCheck.hpp</code>, is the line check of the driver team's nightly suite: it compares the
+pixels a GPU drew in Bresenham mode with the reference, your <code>BresenhamLine</code>. The suite has started failing on a new
+GPU. <code>main.cpp</code> gives the check two lines such a GPU draws (the course's GPU drew them, Lesson 23, Step 4) and one line
+with a pixel two rows out of place. It builds on your Lesson 23, so FixIt runs it only once <code>TestEngine.bat 23</code> has
+passed. Fix <code>LineCheck.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 23a - The line test fails the new GPU
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+the GPU's line from (5, 11) to (4, 1)    check says wrong, expected right
+    drew (5, 6), which the reference does not
+    left out (4, 6), which the reference has
+the GPU's line from (3, 15) to (12, 5)   check says wrong, expected right
+    drew (8, 10), which the reference does not
+    left out (7, 10), which the reference has
+a line with a pixel two rows out         check says wrong, expected wrong
+    drew (5, 6), which the reference does not
+    left out (5, 4), which the reference has
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The check calls both of the GPU's lines wrong, each for one pixel at a tie, and calls the broken line wrong too. Two of
+the three verdicts are mistakes: a nightly suite like this one fails a correct GPU every night, and the team learns to
+ignore its line results, the broken line's among them.</p><p>Run it from the course folder: <code>FixIt.bat 23a</code>. The code is in <code>fixit/23a-the-line-test-fails-the-new-gpu</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 23, Step 4: what does the specification require of a GPU's Bresenham line, and what does it only describe as
+the ideal? Compare that with what <code>CheckLine</code> demands.</p></details><details><summary>Hint 2: what it means</summary><p>The specification lets a GPU draw a line other than the diamond-exit rule's, within limits: each pixel within one unit
+of the rule's, a count within one, never two in one column of an x-major line (one row of a y-major one). At a tie the
+course's GPU sometimes takes the other pixel, which those limits allow. <code>CheckLine</code> demands equality. Your Lesson 23
+already has a check of the limits.</p></details><details><summary>Answer</summary><pre><code>inline std::vector&lt;std::string&gt; CheckLine(FRG::Rasterizer::Pixel from, FRG::Rasterizer::Pixel to, std::span&lt;const FRG::Rasterizer::Pixel&gt; drawn)
+{
+    return FRG::Rasterizer::CheckBresenhamLine(from, to, drawn);
+}
+</code></pre>
+<p><code>CheckBresenhamLine</code> (Lesson 23, Step 14) checks what the specification requires, not what one GPU happens to draw: it
+passes both of the GPU's lines and still names the broken one's pixel. A reference rule tells you what the ideal is; a
+test of hardware checks the tolerance the specification gives it.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 24 · Clipping, depth clamp and the viewport
+
+  18 of 18 passing.</code></pre></div>
+<p>What happens to <code>gl_Position</code> between the vertex shader and the pixels: clipping, the divide by w, and the viewport
+transform to pixels and depth. Then depth clamp, a viewport turned upside down, and planes of your own. Your FRG gains
+three more Vulkan 1.0 features and six functions that write the specification's rules out; the GPU's pictures are
+checked against them.</p>
+<p><strong>Time:</strong> about two hours: fifteen minutes of warm-up, forty-five of reading and pictures, then six steps, each
+checked.</p>
+<div class="fig"><!-- diagram:l24-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l24-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">clip, divide, map</text>
+  <line x1="161" y1="47" x2="171" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-route)"/>
+  <rect x="172" y="22" width="124" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="234.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9 and 10</text>
+  <text x="234.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">three features</text>
+  <line x1="297" y1="47" x2="307" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-route)"/>
+  <rect x="308" y="22" width="118" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="367.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 11 and 12</text>
+  <text x="367.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">planes, viewport</text>
+  <line x1="427" y1="47" x2="437" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-route)"/>
+  <rect x="438" y="22" width="108" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="492.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 13</text>
+  <text x="492.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">clipping</text>
+  <line x1="547" y1="47" x2="557" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-route)"/>
+  <rect x="558" y="22" width="110" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="613.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 14</text>
+  <text x="613.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">viewport rules</text>
+  <line x1="669" y1="47" x2="679" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-route)"/>
+  <rect x="680" y="22" width="70" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="715.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 15</text>
+  <text x="715.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">all pass</text>
+</svg></div>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · From gl_Position to a pixel">
+<h3><span class="num">Step 1</span>From gl_Position to a pixel</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 03, Step 2: a vertex shader writes its position to <code>gl_Position</code> in clip space, and after a division by w,
+Vulkan shows what lands in a box. Three fixed steps, which no shader of yours runs, take the four numbers to a place on
+the screen:</p>
+<div class="fig"><!-- diagram:l24-stages -->
+<svg viewBox="0 0 760 110" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l24-stages" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">what happens to gl_Position between the vertex shader and the pixels</text>
+  <rect x="10" y="44" width="136" height="52" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="78.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">clip coordinates</text>
+  <text x="78.0" y="82.3" text-anchor="middle" font-size="12" fill="#2D3748">(x, y, z, w)</text>
+  <line x1="147" y1="70" x2="158" y2="70" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-stages)"/>
+  <rect x="160" y="44" width="136" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="228.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">clipping</text>
+  <text x="228.0" y="82.3" text-anchor="middle" font-size="12" fill="#652B19">to the view volume</text>
+  <line x1="297" y1="70" x2="308" y2="70" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-stages)"/>
+  <rect x="310" y="44" width="136" height="52" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="378.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">divide by w</text>
+  <text x="378.0" y="82.3" text-anchor="middle" font-size="12" fill="#1A365D">normalised device</text>
+  <line x1="447" y1="70" x2="458" y2="70" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-stages)"/>
+  <rect x="460" y="44" width="136" height="52" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="528.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">viewport</text>
+  <text x="528.0" y="82.3" text-anchor="middle" font-size="12" fill="#1A365D">transform</text>
+  <line x1="597" y1="70" x2="608" y2="70" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-stages)"/>
+  <rect x="610" y="44" width="136" height="52" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="678.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">framebuffer</text>
+  <text x="678.0" y="82.3" text-anchor="middle" font-size="12" fill="#1C4532">pixels, depth</text>
+</svg></div>
+<p>The four numbers are
+<dfn id="term-clip-coordinates" data-forms="clip coordinates" data-def="The four numbers (x, y, z, w) a vertex shader writes to gl_Position: the space in which primitives are clipped, before the divide by w.">clip coordinates</dfn>:
+x, y, z and w. Where do they come from? A vertex shader usually multiplies each position by a <strong>matrix</strong>, a 4 by 4
+grid of numbers. A camera's is two matrices multiplied: its <span class="no-term">view</span> matrix (where the camera is and where it looks)
+and its <strong>projection</strong> (how it sees). A perspective projection puts a point's distance in front of the camera into w
+(Lesson 83, Step 19 builds both with glm, projection times <span class="no-term">view</span>). Dividing by w then makes far things small: x = 1 with w = 2
+lands at 0.5, with w = 4 at 0.25, nearer the middle ("Why w", under Going deeper).</p>
+<p>Dividing x, y and z by w gives
+<dfn id="term-ndc" data-forms="normalised device coordinates" data-def="Clip coordinates divided by w: x and y from -1 to 1 across the viewport, z from 0 to 1, where the viewport transform turns them into pixels and depth.">normalised device coordinates</dfn>:
+x and y from -1 to 1 across the picture, z from 0 to 1, whatever the window's size.</p>
+<p>The <strong>viewport transform</strong> then maps them onto a rectangle of pixels, and z onto a depth (Step 5).</p>
+<p><strong>One vertex, by numbers:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>x</th>
+<th>y</th>
+<th>z</th>
+<th>w</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gl_Position</code>: clip coordinates</td>
+<td>1</td>
+<td>-1</td>
+<td>1</td>
+<td>2</td>
+</tr>
+<tr>
+<td>divided by w: normalised device coordinates</td>
+<td>0.5</td>
+<td>-0.5</td>
+<td>0.5</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>y = -0.5 is a quarter of the way down: y runs down (Lesson 03, Step 2). Step 5 takes this vertex on to a pixel. Before
+the divide comes <strong>clipping</strong>, which cuts away what lies outside the box (Steps 2 and 3); this vertex is inside.</p>
+<p>Every picture of <code>#</code> and <code>.</code> on this page was drawn by the course's GPU on a <strong>canvas</strong> of 16 by 16 pixels: <code>#</code> is a
+pixel drawn, <code>.</code> one left black. That GPU is Mesa's lavapipe (a GPU in software), here on Windows 11 as
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>; what the pictures show rests on it alone, and no hardware GPU was tried.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The view volume</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The view volume">
+<h3><span class="num">Step 2</span>The view volume</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A position is inside the
+<dfn id="term-view-volume" data-forms="view volume" data-def="The region of clip space that can be seen: -w &lt;= x &lt;= w, -w &lt;= y &lt;= w, 0 &lt;= z &lt;= w. Primitives are clipped to it.">view volume</dfn>
+when -w &lt;= x &lt;= w, -w &lt;= y &lt;= w and 0 &lt;= z &lt;= w.</p>
+<div class="fig"><!-- diagram:l24-volume -->
+<svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l24-volume" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the view volume in clip coordinates, seen from the side: x against w, and z against w</text>
+  <text x="30" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">-w &lt;= x &lt;= w (y the same)</text>
+  <line x1="30.0" y1="240.0" x2="350.0" y2="240.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <line x1="190.0" y1="240.0" x2="190.0" y2="74.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <polygon points="190,240 60,90 320,90" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5" opacity="0.8"/>
+  <text x="196" y="70" text-anchor="start" font-size="11" fill="#718096">w</text>
+  <text x="346" y="234" text-anchor="end" font-size="11" fill="#718096">x</text>
+  <text x="60" y="84" text-anchor="middle" font-size="11" fill="#2B6CB0">x = -w</text>
+  <text x="320" y="84" text-anchor="middle" font-size="11" fill="#2B6CB0">x = w</text>
+  <text x="198" y="234" text-anchor="start" font-size="10" fill="#718096">0</text>
+  <text x="420" y="52" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">0 &lt;= z &lt;= w</text>
+  <line x1="420.0" y1="240.0" x2="740.0" y2="240.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <line x1="460.0" y1="240.0" x2="460.0" y2="74.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <polygon points="460,240 460,90 720,90" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5" opacity="0.8"/>
+  <text x="466" y="70" text-anchor="start" font-size="11" fill="#718096">w</text>
+  <text x="736" y="234" text-anchor="end" font-size="11" fill="#718096">z</text>
+  <text x="454" y="84" text-anchor="end" font-size="11" fill="#2B6CB0">z = 0</text>
+  <text x="720" y="84" text-anchor="middle" font-size="11" fill="#2B6CB0">z = w</text>
+  <text x="468" y="234" text-anchor="start" font-size="10" fill="#718096">0</text>
+  <text x="20" y="272" text-anchor="start" font-size="11" fill="#2D3748">Blue: inside, drawn up to w = 1. Below the axis, w &lt; 0: nothing there is inside.</text>
+</svg></div>
+<p>Each of the six inequalities (two in each of the three) is one <strong>plane</strong>: x = -w is the left plane, x = w the right, y = -w the top,
+y = w the bottom. z = 0 is the <strong>near plane</strong>, nearest the camera, and z = w the <strong>far plane</strong>. A position exactly on a
+plane is inside.</p>
+<p><strong>Four positions, by numbers:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Position (x, y, z, w)</th>
+<th>-w &lt;= x &lt;= w</th>
+<th>-w &lt;= y &lt;= w</th>
+<th>0 &lt;= z &lt;= w</th>
+<th>Inside?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(1, -1, 1, 2), Step 1's</td>
+<td>-2 &lt;= 1 &lt;= 2</td>
+<td>-2 &lt;= -1 &lt;= 2</td>
+<td>0 &lt;= 1 &lt;= 2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>(3, 0, 0.5, 2)</td>
+<td>3 is above 2</td>
+<td>yes</td>
+<td>yes</td>
+<td>no: right of the picture</td>
+</tr>
+<tr>
+<td>(0, 0, -0.1, 1)</td>
+<td>yes</td>
+<td>yes</td>
+<td>-0.1 is below 0</td>
+<td>no: nearer than the near plane</td>
+</tr>
+<tr>
+<td>(0, 0, 0.5, -1)</td>
+<td>-w is 1, w is -1: no x between</td>
+<td>no</td>
+<td>0.5 is above w</td>
+<td>no: behind the viewer</td>
+</tr>
+</tbody>
+</table>
+<p>The last row is what a point behind a perspective camera looks like; Step 3 meets one.</p>
+<details><summary>Deeper: OpenGL&#x27;s depth range in Vulkan</summary><p>OpenGL's z starts at -w, not 0, so a projection made for OpenGL puts part of what it means to show in front of
+Vulkan's near plane. A pipeline can ask for OpenGL's range with <code>VK_EXT_depth_clip_control</code>, so that the depth of matrices made for OpenGL
+works unchanged. The course's GPU offers it (line 201 of this lesson's measurements, <a href="renders/24/make.out"><code>renders/make.out</code></a>); FRG does not
+use it. Such matrices' y still runs up, which needs Step 5's flipped viewport.</p></details>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Clipping comes before the divide</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Clipping comes before the divide">
+<h3><span class="num">Step 3</span>Clipping comes before the divide</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A triangle whose third vertex is (0, 2, -0.5, -1): w is -1, behind the viewer. The other two are (-0.5, -0.5, 0.5, 1)
+and (0.5, -0.5, 0.5, 1). The course's GPU:</p>
+<pre><code>== a triangle with a vertex behind the eye: (-0.5, -0.5, 0.5, 1), (0.5, -0.5, 0.5, 1), (0, 2, -0.5, -1)
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . # # # # # # # # # . . . . 
+  . . . # # # # # # # # # # . . . 
+  . . . # # # # # # # # # # . . . 
+  . . # # # # # # # # # # # . . . 
+  . . # # # # # # # # # # # # . . 
+  . . # # # # # # # # # # # # . . 
+  . # # # # # # # # # # # # # . . 
+  . # # # # # # # # # # # # # # . 
+  . # # # # # # # # # # # # # # . 
+  # # # # # # # # # # # # # # # . 
+  # # # # # # # # # # # # # # # # </code></pre>
+<p>It runs from row 4 down to the bottom, widening as it goes. Divide first and see what goes wrong: follow the edge
+from the second vertex to the third, s of the way along, each point divided by its own w:</p>
+<table>
+<thead>
+<tr>
+<th>s</th>
+<th>y</th>
+<th>w</th>
+<th>y / w</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, the second vertex</td>
+<td>-0.5</td>
+<td>1</td>
+<td>-0.5</td>
+</tr>
+<tr>
+<td>1/3</td>
+<td>0.333</td>
+<td>0.333</td>
+<td>1: the bottom edge of the picture</td>
+</tr>
+<tr>
+<td>0.45</td>
+<td>0.625</td>
+<td>0.1</td>
+<td>6.25</td>
+</tr>
+<tr>
+<td>0.5</td>
+<td>0.75</td>
+<td>0</td>
+<td>none: a division by 0</td>
+</tr>
+<tr>
+<td>1, the third vertex</td>
+<td>2</td>
+<td>-1</td>
+<td>-2: above the picture, so the triangle would point up</td>
+</tr>
+</tbody>
+</table>
+<p>As w nears 0, y / w runs off downwards without end, and comes back from above: no edge between the divided ends is
+the true one.</p>
+<p><strong>Clipping</strong> is done before the divide, where an edge is still a straight line in x, y, z and w. Where an edge crosses
+a plane, a new vertex is made on it, in all four coordinates; the shader's other outputs (a colour) are mixed the same
+way. This edge leaves the volume at s = 1/3, w still 1/3: the picture's bottom-right corner.</p>
+<p>The near plane cuts the same way. A triangle whose third vertex, at the bottom (y = 0.8), has z = -0.6:</p>
+<pre><code>== a triangle crossing the near plane: (-0.8, -0.8, 0.5, 1), (0.8, -0.8, 0.5, 1), (0, 0.8, -0.6, 1)
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . # # # # # # # # # # # # . . 
+  . . . # # # # # # # # # # . . . 
+  . . . # # # # # # # # # # . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . </code></pre>
+<p>The part where z is below 0 is gone: a straight new edge along z = 0. Step 13 writes the clipper; a test compares
+its polygons with the GPU's pictures of these triangles, away from their edges.</p>
+<details><summary>Deeper: the specification&#x27;s words for the new vertex</summary><p>The specification (Vulkan-Docs 1.4.357, the version this page cites throughout, "Primitive Clipping") gives the new
+point of a clipped line segment as P = t P1 + (1 - t) P2, and clips a polygon one half-space at a time with the same t.
+Step 13 writes the same point as a + t (b - a): its t runs from a to b, which is the specification's rule with t and
+1 - t swapped.</p></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Off the sides</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Off the sides">
+<h3><span class="num">Step 4</span>Off the sides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>One vertex at (-100, -1), fifty picture widths to the left (the picture is 2 wide, from -1 to 1), the others at
+(1, -1) and (-1, 1):</p>
+<pre><code>== one vertex at (-100, -1), the others at (1, -1) and (-1, 1)
+  # # # # # # # # # # # # # # # . 
+  # # # # # # # # # # # # # # . . 
+  # # # # # # # # # # # # # . . . 
+  # # # # # # # # # # # # . . . . 
+  # # # # # # # # # # # . . . . . 
+  # # # # # # # # # # . . . . . . 
+  # # # # # # # # # . . . . . . . 
+  # # # # # # # # . . . . . . . . 
+  # # # # # # # . . . . . . . . . 
+  # # # # # # . . . . . . . . . . 
+  # # # # # . . . . . . . . . . . 
+  # # # # . . . . . . . . . . . . 
+  # # # . . . . . . . . . . . . . 
+  # # . . . . . . . . . . . . . . 
+  # . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . </code></pre>
+<p>Inside the canvas it is exactly the triangle's own shape there, its upper-left half: the long edge from (-100, -1) to
+(-1, 1) meets the canvas only at its bottom-left corner. The specification defines what is covered, not how a GPU gets
+there.</p>
+<p>What a program can get wrong is the viewport itself (Step 5): its corners must stay within the device's
+<code>viewportBoundsRange</code>, and its size within <code>maxViewportDimensions</code>. The course's GPU's:</p>
+<pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits)
+  maxViewportDimensions 16384 by 16384, viewportBoundsRange -32768 to 32768, subPixelPrecisionBits 8
+  maxClipDistances 8, maxCullDistances 8, maxCombinedClipAndCullDistances 8</code></pre>
+<p>Step 14 checks a viewport against those rules.</p>
+<details><summary>Deeper: guard-band clipping</summary><p>A GPU may rasterise a primitive that runs off the sides without making new vertices, and let the edge of the picture do
+the cutting; this is often called guard-band clipping. The pixels covered are the clipped triangle's either way. Which
+way the course's GPU does it cannot be seen from its pictures, and was not measured.</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The viewport transform</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The viewport transform">
+<h3><span class="num">Step 5</span>The viewport transform</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 18, Step 1 called the rectangle of pixels that the -1 to 1 square is mapped onto the viewport. A <code>VkViewport</code> is
+six numbers: <code>x</code> and <code>y</code>, its top-left corner; <code>width</code> and <code>height</code>; and <code>minDepth</code> and <code>maxDepth</code>, the range that z is
+mapped onto.</p>
+<div class="fig"><!-- diagram:l24-viewport -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l24-viewport" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the viewport transform: x_f = (width / 2) x_d + (x + width / 2), and y the same</text>
+  <rect x="60" y="60" width="140" height="140" fill="#EDF2F7" stroke="#718096"/>
+  <text x="60" y="52" text-anchor="start" font-size="11" fill="#2D3748">(-1, -1)</text>
+  <text x="200" y="216" text-anchor="end" font-size="11" fill="#2D3748">(1, 1)</text>
+  <text x="130.0" y="134.0" text-anchor="middle" font-size="12" fill="#2D3748">NDC</text>
+  <line x1="220" y1="130.0" x2="290" y2="130.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l24-viewport)"/>
+  <rect x="320" y="60" width="240" height="140" fill="#C6F6D5" stroke="#2F855A"/>
+  <text x="320" y="52" text-anchor="start" font-size="11" fill="#2D3748">(x, y)</text>
+  <text x="560" y="216" text-anchor="end" font-size="11" fill="#2D3748">(x + width, y + height)</text>
+  <text x="440.0" y="134.0" text-anchor="middle" font-size="12" fill="#2D3748">pixels</text>
+  <text x="590" y="80" text-anchor="start" font-size="12" fill="#2D3748">y down: -1 is the top</text>
+  <text x="590" y="98" text-anchor="start" font-size="12" fill="#2D3748">row, as in an image.</text>
+</svg></div>
+<p>From normalised device coordinates (x_d, y_d, z_d) to the framebuffer, the picture being drawn:</p>
+<ul>
+<li>x_f = (width / 2) x_d + x + width / 2</li>
+<li>y_f = (height / 2) y_d + y + height / 2</li>
+<li>z_f = minDepth + (maxDepth - minDepth) z_d</li>
+</ul>
+<p>Step 1's vertex, through a viewport at (0, 0), 16 by 16, depth 0 to 1: x_f = 8 × 0.5 + 0 + 8 = 12, y_f = 8 × (-0.5) +
+0 + 8 = 4, z_f = 0.5. Pixel 12 of 16 across, 4 down, at depth 0.5.</p>
+<p>A <strong>depth image</strong> holds one number per pixel: the z_f of what was drawn there (Lesson 21, Step 19's depth test reads
+it). Two triangles whose depth runs from -0.5 at the left edge to 1.5 at the right, read back along row 8 (0.500 is the
+clear value: nothing drawn):</p>
+<pre><code>== two triangles over the canvas, depth -0.5 at the left edge to 1.5 at the right, depth clamp off
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+== the same, read from the depth buffer (0.500 is the clear value: nothing drawn there)
+  depth, row 8: 0.500 0.500 0.500 0.500 0.062 0.188 0.312 0.438
+               0.562 0.688 0.812 0.938 0.500 0.500 0.500 0.500</code></pre>
+<p>Columns 0 to 3 and 12 to 15 are clipped by the near and far planes. A depth range of 0.25 to 0.75 squeezes the same
+depths into it:</p>
+<pre><code>== viewport depth range 0.25 to 0.75, clamp off
+  depth, row 8: 0.500 0.500 0.500 0.500 0.281 0.344 0.406 0.469
+               0.531 0.594 0.656 0.719 0.500 0.500 0.500 0.500</code></pre>
+<p><code>minDepth</code> may be larger than <code>maxDepth</code>: a range from 1 to 0 turns the depths round (Step 6 shows one).</p>
+<p>A negative height turns the picture over. With y at the bottom edge (y = 16) and a height of -16, Step 1's vertex,
+y_d = -0.5, lands at (-8) × (-0.5) + 16 - 8 = 12: 4 rows from the bottom. A triangle in the top half, with the usual viewport and with the flipped one:</p>
+<pre><code>== a triangle with y from -1 to 0, the usual viewport (y 0, height 16)
+  # # # # # # # # # # # # # # # . 
+  # # # # # # # # # # # # # . . . 
+  # # # # # # # # # # # . . . . . 
+  # # # # # # # # # . . . . . . . 
+  # # # # # # # . . . . . . . . . 
+  # # # # # . . . . . . . . . . . 
+  # # # . . . . . . . . . . . . . 
+  # . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+== the same triangle, viewport y 16, height -16
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  # . . . . . . . . . . . . . . . 
+  # # # . . . . . . . . . . . . . 
+  # # # # # . . . . . . . . . . . 
+  # # # # # # # . . . . . . . . . 
+  # # # # # # # # # . . . . . . . 
+  # # # # # # # # # # # . . . . . 
+  # # # # # # # # # # # # # . . . 
+  # # # # # # # # # # # # # # # . </code></pre>
+<p>So projection matrices made for OpenGL, whose y runs up, draw unchanged. Negative heights are allowed since Vulkan 1.1;
+FRG runs on 1.3 or later.</p>
+<details><summary>Deeper: a depth range from 1 to 0 is not reversed depth</summary><p>Reversed depth (Lesson 43) needs the projection itself to put near at 1. Turning only the viewport's range round turns
+the stored values round without making them any more precise, because z_d has already been rounded to a float by the
+time the viewport maps it.</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Depth clamp</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Depth clamp">
+<h3><span class="num">Step 6</span>Depth clamp</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> A shadow map is a depth image drawn from a light's point of <span class="no-term">view</span>: a <span class="no-term">surface</span> farther from the light
+than the depth stored there is in shadow (Lesson 25 meets them again, with depth bias). An object between the light and
+the near plane would be clipped away and cast no shadow at all.</p>
+<p>With
+<dfn id="term-depth-clamp" data-forms="depth clamp" data-def="A pipeline setting that turns off clipping at the near and far planes and instead clamps each fragment&#x27;s depth to the viewport&#x27;s depth range.">depth clamp</dfn>
+on, nothing is cut at the near or far plane (the side planes still cut), and the depth of each fragment (each pixel
+it covers, Lesson 02) is clamped to the viewport's depth range instead. Lesson 21, Step 17's
+<code>GraphicsPipelineBuilder::SetDepthClamp</code> turns it on in a pipeline. Step 5's ramp:</p>
+<div class="fig"><!-- diagram:l24-clamp -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l24-clamp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">depth along a ramp from -0.5 to 1.5: clipped where it leaves [0, 1], or clamped to it</text>
+  <line x1="40.0" y1="220.0" x2="340.0" y2="220.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <line x1="40.0" y1="270.0" x2="40.0" y2="70.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <line x1="40.0" y1="120.0" x2="340.0" y2="120.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="34" y="224" text-anchor="end" font-size="10" fill="#718096">0</text>
+  <text x="34" y="124" text-anchor="end" font-size="10" fill="#718096">1</text>
+  <path d="M115.0,220 L265.0,120" fill="none" stroke="#2B6CB0" stroke-width="3"/>
+  <path d="M40,270.0 L115.0,220" fill="none" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M265.0,120 L340,70.0" fill="none" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="40" y="46" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">depth clamp off: cut at the near and far planes</text>
+  <text x="190.0" y="292.0" text-anchor="middle" font-size="10" fill="#718096">left edge → right edge of the canvas</text>
+  <line x1="420.0" y1="220.0" x2="720.0" y2="220.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <line x1="420.0" y1="270.0" x2="420.0" y2="70.0" stroke="#A0AEC0" stroke-width="1.5"/>
+  <line x1="420.0" y1="120.0" x2="720.0" y2="120.0" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="414" y="224" text-anchor="end" font-size="10" fill="#718096">0</text>
+  <text x="414" y="124" text-anchor="end" font-size="10" fill="#718096">1</text>
+  <path d="M420,220 L495.0,220 L645.0,120 L720,120" fill="none" stroke="#2B6CB0" stroke-width="3"/>
+  <path d="M420,270.0 L495.0,220" fill="none" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M645.0,120 L720,70.0" fill="none" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="420" y="46" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">depth clamp on: flattened to 0 and 1</text>
+  <text x="570.0" y="292.0" text-anchor="middle" font-size="10" fill="#718096">left edge → right edge of the canvas</text>
+  <text x="20" y="322" text-anchor="start" font-size="11" fill="#2D3748">Red, dashed: the ramp outside [0, 1]. Clipped, those parts are gone; clamped, they are drawn, flat at the near or far depth.</text>
+</svg></div>
+<pre><code>== the same, depth clamp on
+  depth, row 8: 0.000 0.000 0.000 0.000 0.062 0.188 0.312 0.438
+               0.562 0.688 0.812 0.938 1.000 1.000 1.000 1.000</code></pre>
+<pre><code>== viewport depth range 0.25 to 0.75, clamp on
+  depth, row 8: 0.250 0.250 0.250 0.250 0.281 0.344 0.406 0.469
+               0.531 0.594 0.656 0.719 0.750 0.750 0.750 0.750</code></pre>
+<p>The cut columns are drawn, at the near or far depth. The clamp runs from the smaller of <code>minDepth</code> and <code>maxDepth</code> to
+the larger, so a range from 1 to 0 clamps too:</p>
+<pre><code>== viewport depth range 1 to 0 (minDepth 1, maxDepth 0), clamp on
+  depth, row 8: 1.000 1.000 1.000 1.000 0.938 0.812 0.688 0.562
+               0.438 0.312 0.188 0.062 0.000 0.000 0.000 0.000</code></pre>
+<p>Step 3's triangle across the near plane, with depth clamp on, is drawn whole:</p>
+<pre><code>== the same, depth clamp on
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . # # # # # # # # # # # # . . 
+  . . . # # # # # # # # # # . . . 
+  . . . # # # # # # # # # # . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . # # # # # # # # . . . . 
+  . . . . . # # # # # # . . . . . 
+  . . . . . # # # # # # . . . . . 
+  . . . . . . # # # # . . . . . . 
+  . . . . . . # # # # . . . . . . 
+  . . . . . . . # # . . . . . . . 
+  . . . . . . . # # . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . </code></pre>
+<details><summary>Deeper: clipping and clamping apart</summary><p>Depth clipping and depth clamping can be set apart with <code>VK_EXT_depth_clip_enable</code>, which the course's GPU offers
+(line 202 of the measurements) and FRG does not use.</p></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Planes of your own</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Planes of your own">
+<h3><span class="num">Step 7</span>Planes of your own</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A <strong>clip distance</strong> is a plane of your own. A vertex shader writes a number to <code>gl_ClipDistance[0]</code> at each vertex; it
+is mixed across the primitive like any output, and the part where it is below 0 is clipped away. The canvas covered,
+the distance x + 0.25 at each vertex:</p>
+<pre><code>== gl_ClipDistance[0] = x + 0.25 at each vertex (-0.75 at the left, 1.25 at the right)
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # 
+  . . . . . . # # # # # # # # # # </code></pre>
+<p>Columns 0 to 5, left of x = -0.25, are gone.</p>
+<p>A <strong>cull distance</strong>, <code>gl_CullDistance[0]</code>, never cuts. A primitive is thrown away whole when its cull distance is
+below 0 at every vertex, and kept whole otherwise. Two triangles, the left one -1 at all three vertices, the right one
+-1 at two and 1 at one:</p>
+<pre><code>== gl_CullDistance[0]: -1 at every vertex of the left triangle; -1, 1, -1 at the right one's
+  . . . . . . . . # # # # # # # # 
+  . . . . . . . . # # # # # # # . 
+  . . . . . . . . # # # # # # # . 
+  . . . . . . . . # # # # # # . . 
+  . . . . . . . . # # # # # # . . 
+  . . . . . . . . # # # # # . . . 
+  . . . . . . . . # # # # # . . . 
+  . . . . . . . . # # # # . . . . 
+  . . . . . . . . # # # # . . . . 
+  . . . . . . . . # # # . . . . . 
+  . . . . . . . . # # # . . . . . 
+  . . . . . . . . # # . . . . . . 
+  . . . . . . . . # # . . . . . . 
+  . . . . . . . . # . . . . . . . 
+  . . . . . . . . # . . . . . . . 
+  . . . . . . . . . . . . . . . . </code></pre>
+<p>Written as a clip distance instead, the same values cut the right triangle down to its corner where the distance is
+above 0:</p>
+<pre><code>== the same two triangles as gl_ClipDistance[0]
+  . . . . . . . . . . . . # # # # 
+  . . . . . . . . . . . . # # # . 
+  . . . . . . . . . . . . # # # . 
+  . . . . . . . . . . . . # # . . 
+  . . . . . . . . . . . . # # . . 
+  . . . . . . . . . . . . # . . . 
+  . . . . . . . . . . . . # . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . 
+  . . . . . . . . . . . . . . . . </code></pre>
+<p>Clip distances cut a model open; cull distances throw away what a cheap test says cannot be seen.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Three more features, and three files</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Three more features, and three files">
+<h3><span class="num">Step 8</span>Three more features, and three files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Depth clamp needs the device's <code>depthClamp</code> feature, and the two distances <code>shaderClipDistance</code> and
+<code>shaderCullDistance</code>: Vulkan 1.0 features, like Lesson 23's three, off unless the device is made with them.</p>
+<p>A messenger is the object the validation layer calls with each report (Lesson 10, Step 9). FRG's own logs the
+report and lets the call go on, as in an app. The tests add one of their own that answers <code>VK_TRUE</code>, which stops the
+call in the layer. Here is what happens without the features on the course's GPU, with the tests' messenger switched
+off. Depth clamp's pipeline is made by hand, past <code>Build</code>; the two shaders go through <code>Build</code>:</p>
+<pre><code>== depth clamp on a device without depthClamp, created by hand
+  created: a pipeline
+  validation: VUID-VkPipelineRasterizationStateCreateInfo-depthClampEnable-00782
+== gl_ClipDistance on a device without shaderClipDistance, through Build
+  created: a pipeline
+  validation: VUID-VkShaderModuleCreateInfo-pCode-08740
+== gl_CullDistance on a device without shaderCullDistance, through Build
+  created: a pipeline
+  validation: VUID-VkShaderModuleCreateInfo-pCode-08740
+== FRG's Build of depth clamp on that device
+  the device lacks what the pipeline needs:
+    depth clamp needs the depthClamp feature: DeviceBuilder::SetDepthClamp(true)</code></pre>
+<p>The course's GPU made each pipeline; with a rule broken, the specification does not say what a driver does. The
+validation layer (Lesson 10, Step 5: it checks every call against the specification's rules; 1.4.357) names each rule
+broken: depth clamp's, and the distances' (<code>pCode-08740</code>: the shader uses a SPIR-V capability the device has not
+enabled). This lesson makes <code>Build</code> refuse depth clamp, with the fix in the message (the last three lines).</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Devices/Device.cpp</code> (yours, from Lesson 23)</td>
+<td>three setters, and three rows in Lesson 23's table</td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>frg/src/Pipelines/GraphicsPipelineBuilder.cpp</code> (yours, from Lesson 23)</td>
+<td>one more rule in <code>MissingDeviceFeatures</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>frg/src/Rasterizer/Clipping.cpp</code> (new)</td>
+<td>the six functions of <code>Clipping.hpp</code></td>
+<td>11 to 14</td>
+</tr>
+</tbody>
+</table>
+<p>The new file starts the way <code>frg/src/README.md</code> shows: its module's <code>Pch.hpp</code>, its header, and the definitions inside
+<code>namespace FRG::Rasterizer { ... }</code>. It needs no <code>using namespace</code> line: <code>ClipPosition</code>, <code>FramebufferPosition</code> and the
+plane bits (<code>ClipPlane::MinusX</code> and the rest) are the <span class="no-term">Rasterizer</span> module's own, and <code>VkViewport</code> is Vulkan's.</p>
+<p>Run <code>TestEngine.bat 24</code> before writing anything. Sixteen tests wait for the nine new functions; the first three:</p>
+<pre><code>Lesson 24 · Clipping, depth clamp and the viewport
+
+<span class="waiting">  waiting   The device builder records the three features for clipping and depth clamp</span>
+            for DeviceBuilder::SetDepthClamp(bool), in src/Devices/Device.cpp
+<span class="waiting">  waiting   gl_ClipDistance cuts a triangle where the clip distance, mixed across the triangle, falls below 0</span>
+            for DeviceBuilder::SetDepthClamp(bool), in src/Devices/Device.cpp
+<span class="waiting">  waiting   gl_CullDistance discards a triangle only when it is negative at every vertex</span>
+            for DeviceBuilder::SetDepthClamp(bool), in src/Devices/Device.cpp</code></pre>
+<p>Two fail rather than wait: Lesson 23's <code>MissingDeviceFeatures</code> and <code>Build</code> are yours already, and neither knows depth
+clamp. The second shows the tests' messenger at work: the layer's report stops the call, and no pipeline is made:</p>
+<pre><code><span class="failed">  FAILED   Build refuses depth clamp on a device without depthClamp</span>
+           named
+             got: false
+             the error is VulkanCallFailed: vkCreateGraphicsPipelines
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkCreateGraphicsPipelines():
+             pCreateInfos[0].pRasterizationState-&gt;depthClampEnable is VK_TRUE,
+             but the depthClamp feature was not enabled.
+The Vulkan spec
+             states: If the depthClamp feature is not enabled, depthClampEnable
+             must be VK_FALSE
+             (https://docs.vulkan.org/spec/latest/chapters/primsrast.html#VUID-
+             VkPipelineRasterizationStateCreateInfo-depthClampEnable-00782)</code></pre>
+<p>The end of the run counts them, and lists the nine functions:</p>
+<pre><code>  0 of 18 passing.  16 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 24 needs 9 functions.
+
+  src/Devices/Device.cpp
+    DeviceBuilder::SetDepthClamp(bool)
+    DeviceBuilder::SetShaderClipDistance(bool)
+    DeviceBuilder::SetShaderCullDistance(bool)
+
+  src/Rasterizer/Clipping.cpp
+    ClampDepth(float, VkViewport const&amp;)
+    ClipPolygon(std::span&lt;ClipPosition const&gt;, bool)
+    FlippedViewport(float, float, float, float)
+    OutsidePlanes(ClipPosition const&amp;, bool)
+    ToFramebuffer(ClipPosition const&amp;, VkViewport const&amp;)
+    ViewportProblems(VkViewport const&amp;, VkPhysicalDeviceLimits const&amp;)
+
+Write these, then run  TestEngine.bat 24  again.</code></pre>
+<p>Eleven of the tests need no GPU; seven need one, and five of those draw.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Three rows and three setters</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Three rows and three setters">
+<h3><span class="num">Step 9</span>Three rows and three setters</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>DeviceBuilder&amp; SetDepthClamp(bool enabled);   DeviceBuilder&amp; SetShaderClipDistance(bool enabled);   DeviceBuilder&amp; SetShaderCullDistance(bool enabled);</code></div>
+<p>Three setters on Lesson 06's <code>DeviceBuilder</code>, the same shape as Lesson 23, Step 9's, and three rows in a table, both in
+your <code>frg/src/Devices/Device.cpp</code>.</p>
+<p>The table is Lesson 23, Step 10's: Vulkan 1.0's features, one row each. A row names its feature three times: as a field
+of FRG's <code>DeviceFeatures</code>, as a field of Vulkan's <code>VkPhysicalDeviceFeatures</code> (each through a pointer to a member: which
+field, of any such object), and as text for a message. Four small functions, in my code <code>Lacking10</code>, <code>Wanted10</code>,
+<code>AnyWanted10</code> and <code>Report10</code>, walk the rows: for each, <code>Create</code> refuses a GPU that lacks it, turns it on, and reports it
+in <code>EnabledFeatures</code>. A feature with a row reaches the device; one without a row does not. Lesson 23's table:</p>
+<pre><code>struct Feature10
+{
+    bool DeviceFeatures::*want;                                 // a pointer to a member: which field, of any DeviceFeatures
+    VkBool32 VkPhysicalDeviceFeatures::*vulkan;
+    const char* name;
+};
+constexpr Feature10 kFeatures10[] = {
+    {&amp;DeviceFeatures::fillModeNonSolid, &amp;VkPhysicalDeviceFeatures::fillModeNonSolid, &quot;fillModeNonSolid&quot;},
+    {&amp;DeviceFeatures::wideLines, &amp;VkPhysicalDeviceFeatures::wideLines, &quot;wideLines&quot;},
+    {&amp;DeviceFeatures::largePoints, &amp;VkPhysicalDeviceFeatures::largePoints, &quot;largePoints&quot;},
+};
+</code></pre>
+<p>The trace makes a device on the course's GPU. <code>instance</code> is an <code>Instance</code> made as Lesson 10, Step 25 makes one, with the
+validation layer on and FRG's own messenger.</p>
+<pre><code>DeviceBuilder builder;                       // builder.Desc().features: depthClamp, shaderClipDistance and
+                                             // shaderCullDistance all false
+builder.SetPresentRequired(false);           // no window here: Build need not find a queue that presents
+builder.SetDepthClamp(true).SetShaderClipDistance(true);
+                                             // depthClamp true, shaderClipDistance true, shaderCullDistance false
+Result&lt;Device&gt; made = builder.Build(instance);
+                                             // a device, made with depthClamp and shaderClipDistance turned on
+const DeviceFeatures&amp; enabled = made.Value().EnabledFeatures();
+                                             // enabled: depthClamp true, shaderClipDistance true,
+                                             // shaderCullDistance false
+</code></pre>
+<p><strong>The contract.</strong> Each setter stores the flag it is given in its own field of the description's features, and returns
+the builder. Each new row makes <code>Create</code> check, turn on and report its feature, as the first three rows do.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A <code>SetShaderCullDistance</code> that writes <code>shaderClipDistance</code>. After the trace's first two lines and <code>builder.SetShaderCullDistance(true);</code>, what are the three fields?</p><details><summary>The answer</summary><p><code>depthClamp</code> true, <code>shaderClipDistance</code> true, <code>shaderCullDistance</code> false: the cull feature is never asked for. In the tests, a pipeline with the cull-distance shader then stops at its shader module: the layer reports <code>pCode-08740</code>.</p></details></li><li><p>The setters written, but the <code>depthClamp</code> row left out. Is the device made with depth clamp? What is <code>enabled.depthClamp</code>, and what does <code>Build</code> do with a pipeline that asks for depth clamp?</p><details><summary>The answer</summary><p>No, and false: nothing turned the feature on, and <code>EnabledFeatures</code> reports only what was. At this point <code>Build</code> does not know depth clamp yet (Step 10 teaches it), so it hands Vulkan the pipeline: the layer reports <code>VUID-VkPipelineRasterizationStateCreateInfo-depthClampEnable-00782</code>, and in the tests their messenger stops <code>vkCreateGraphicsPipelines</code>. After Step 10, <code>Build</code> refuses it first, with Step 10's message, whose fix is already made: the missing row is what is wrong.</p></details></li><li><p>The <code>shaderClipDistance</code> row left out. Where does a pipeline with the clip-distance shader stop, in the tests?</p><details><summary>The answer</summary><p>At the shader module: the layer reports <code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>, the tests' messenger stops the call, and <code>Build</code> fails with <code>vkCreateShaderModule</code>. It cannot be refused earlier: whether a shader writes <code>gl_ClipDistance</code> is in its SPIR-V, which <code>Build</code> does not read.</p></details></li></ol></div>
+<p><strong>Also required.</strong>
+- Store <code>false</code> too: no test turns a feature off again (a <code>SetDepthClamp</code> that can only turn it on passes every test,
+  <a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>), so this is checked only by reading your code.
+- Spell each row's name as Vulkan's field is: the course's GPU has all three features, so no test sees it.</p>
+<p><strong>Write</strong> the three setters, and the three rows at the end of <code>kFeatures10</code>.</p>
+<details><summary>Need a reminder? A pointer to a member</summary><p><code>&amp;DeviceFeatures::wideLines</code> names a field without naming an object. Given an object <code>f</code>, <code>f.*want</code> is that field of
+<code>f</code>: with <code>want</code> holding <code>&amp;DeviceFeatures::wideLines</code>, <code>f.*want</code> is <code>f.wideLines</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Lesson 23's setters are each two lines. Which two?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A row names its feature three ways. The compiler checks two of them for you. Which one does it not check?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Devices/Device.cpp</code></p><pre><code>DeviceBuilder&amp; DeviceBuilder::SetDepthClamp(bool enabled)
+{
+    desc_.features.depthClamp = enabled;
+    return *this;
+}
+
+DeviceBuilder&amp; DeviceBuilder::SetShaderClipDistance(bool enabled)
+{
+    desc_.features.shaderClipDistance = enabled;
+    return *this;
+}
+
+DeviceBuilder&amp; DeviceBuilder::SetShaderCullDistance(bool enabled)
+{
+    desc_.features.shaderCullDistance = enabled;
+    return *this;
+}
+constexpr Feature10 kFeatures10[] = {
+    {&amp;DeviceFeatures::fillModeNonSolid, &amp;VkPhysicalDeviceFeatures::fillModeNonSolid, "fillModeNonSolid"},
+    {&amp;DeviceFeatures::wideLines, &amp;VkPhysicalDeviceFeatures::wideLines, "wideLines"},
+    {&amp;DeviceFeatures::largePoints, &amp;VkPhysicalDeviceFeatures::largePoints, "largePoints"},
+    {&amp;DeviceFeatures::depthClamp, &amp;VkPhysicalDeviceFeatures::depthClamp, "depthClamp"},                       // Lesson 24
+    {&amp;DeviceFeatures::shaderClipDistance, &amp;VkPhysicalDeviceFeatures::shaderClipDistance, "shaderClipDistance"},
+    {&amp;DeviceFeatures::shaderCullDistance, &amp;VkPhysicalDeviceFeatures::shaderCullDistance, "shaderCullDistance"},
+};</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The device builder records the three features for clipping and depth clamp</span>
+<span class="ok">  ok        gl_ClipDistance cuts a triangle where the clip distance, mixed across the triangle, falls below 0</span>
+<span class="ok">  ok        gl_CullDistance discards a triangle only when it is negative at every vertex</span></code></pre><p>Three: the setters, and the two distance tests, which draw now that the features reach the device. The two that failed before still fail: they are Step 10's.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Depth clamp in MissingDeviceFeatures</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Depth clamp in MissingDeviceFeatures">
+<h3><span class="num">Step 10</span>Depth clamp in MissingDeviceFeatures</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;std::string&gt; MissingDeviceFeatures(const GraphicsPipelineDesc&amp; desc, const Devices::DeviceFeatures&amp; enabled);</code></div>
+<p><code>MissingDeviceFeatures</code> (Lesson 23, Step 11) reads a pipeline description and the features a device has enabled, and
+returns one message for each feature the description needs that the device lacks. Lesson 23's <code>Build</code> calls it before
+any Vulkan call, and refuses whatever it names, every message in one <code>FeatureUnsupported</code> error. So one more rule here
+is one more refusal there, and <code>Build</code> stays as it is.</p>
+<p>There are two <code>SetDepthClamp</code>s. Step 9's, on <code>DeviceBuilder</code>, lets a device do depth clamp. Lesson 21, Step 17's, on
+<code>GraphicsPipelineBuilder</code>, asks a pipeline to: it sets <code>depthClampEnable</code> in the description's <code>rasterization</code>, a
+<code>VkBool32</code> (true when not 0).</p>
+<pre><code>GraphicsPipelineBuilder clamped;                // a new description: depth clamp off
+clamped.SetDepthClamp(true);                    // clamped's description: depthClampEnable VK_TRUE
+DeviceFeatures without;                         // the defaults: depthClamp false
+DeviceFeatures with;                            // the defaults: depthClamp false
+with.depthClamp = true;                         // with: depthClamp true
+std::vector&lt;std::string&gt; missing = MissingDeviceFeatures(clamped.Desc(), without);
+                                                // missing: one message, &quot;depth clamp needs the depthClamp
+                                                // feature: DeviceBuilder::SetDepthClamp(true)&quot;
+std::vector&lt;std::string&gt; fine = MissingDeviceFeatures(clamped.Desc(), with);
+                                                // fine: empty
+</code></pre>
+<p><strong>The contract.</strong> <code>depthClampEnable</code> on and the enabled features without <code>depthClamp</code>: one more message, naming
+<code>depthClamp</code> and <code>SetDepthClamp</code>. Otherwise the new rule adds nothing.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The description</th>
+<th>The features</th>
+<th>What comes back</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a new one, depth clamp off</td>
+<td><code>without</code></td>
+<td>an empty list</td>
+</tr>
+<tr>
+<td>depth clamp on, and polygon mode LINE (Lesson 23)</td>
+<td><code>without</code></td>
+<td>two messages: Lesson 23's for <code>fillModeNonSolid</code>, then depth clamp's</td>
+</tr>
+<tr>
+<td><code>clamped</code>, through <code>Build</code> on a device made without <code>depthClamp</code></td>
+<td>its <code>EnabledFeatures()</code></td>
+<td>an error, <code>FeatureUnsupported</code>, whose detail holds the message; no pipeline</td>
+</tr>
+</tbody>
+</table>
+<p>The messages come in the order the rules are written; no test depends on that order.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A rule that asks only whether the description has depth clamp on. What is <code>fine</code> in the trace?</p><details><summary>The answer</summary><p>The message: depth clamp refused on a device that has the feature.</p></details></li><li><p>Why is there no rule here for a shader that writes <code>gl_ClipDistance</code>?</p><details><summary>The answer</summary><p>This function sees only the description, not the shader's SPIR-V (Step 9's last question).</p></details></li></ol></div>
+<p><strong>Write</strong> the rule, at the end of <code>MissingDeviceFeatures</code>, before its return.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Lesson 23's rule for polygon mode is above it in the same function. What does it ask of the description, and what of
+<code>enabled</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/GraphicsPipelineBuilder.cpp</code></p><pre><code>std::vector&lt;std::string&gt; MissingDeviceFeatures(const GraphicsPipelineDesc&amp; desc, const DeviceFeatures&amp; enabled)
+{
+    std::vector&lt;std::string&gt; missing;
+    const VkPolygonMode mode = desc.rasterization.polygonMode;
+    if ((mode == VK_POLYGON_MODE_LINE || mode == VK_POLYGON_MODE_POINT) &amp;&amp; !enabled.fillModeNonSolid)
+        missing.push_back(std::string("polygon mode ") + (mode == VK_POLYGON_MODE_LINE ? "LINE" : "POINT") +
+                          " needs the fillModeNonSolid feature: DeviceBuilder::SetFillModeNonSolid(true)");
+    // A width given as dynamic state is set at draw time, with vkCmdSetLineWidth: the pipeline's own is not used.
+    const bool dynamicWidth = std::find(desc.dynamicStates.begin(), desc.dynamicStates.end(), VK_DYNAMIC_STATE_LINE_WIDTH) !=
+                              desc.dynamicStates.end();
+    if (desc.rasterization.lineWidth != 1.0f &amp;&amp; !dynamicWidth &amp;&amp; !enabled.wideLines)
+    {
+        char width[32];
+        std::snprintf(width, sizeof width, "%g", static_cast&lt;double&gt;(desc.rasterization.lineWidth));
+        missing.push_back(std::string("a line width of ") + width + " needs the wideLines feature: DeviceBuilder::SetWideLines(true)");
+    }
+    if (desc.rasterization.depthClampEnable &amp;&amp; !enabled.depthClamp)          // Lesson 24
+        missing.push_back("depth clamp needs the depthClamp feature: DeviceBuilder::SetDepthClamp(true)");
+    return missing;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        MissingDeviceFeatures names depthClamp for a pipeline with depth clamp</span>
+<span class="ok">  ok        Build refuses depth clamp on a device without depthClamp</span></code></pre><p>Five: the feature tests.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · The view volume, and clamping</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · The view volume, and clamping">
+<h3><span class="num">Step 11</span>The view volume, and clamping</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>uint32_t OutsidePlanes(const ClipPosition&amp; p, bool depthClip = true) noexcept;   float ClampDepth(float depth, const VkViewport&amp; viewport) noexcept;</code></div>
+<p><code>OutsidePlanes</code> is Step 2's table as a function: one bit for each plane a clip position is outside. <code>ClampDepth</code> is
+Step 6's clamp. Both go in the new <code>frg/src/Rasterizer/Clipping.cpp</code>, and neither can fail.</p>
+<p>The bits are <code>ClipPlane::MinusX</code>, <code>PlusX</code>, <code>MinusY</code>, <code>PlusY</code>, <code>Near</code> and <code>Far</code>, <code>uint32_t</code> constants in <code>Clipping.hpp</code>,
+one bit each, combined with <code>|</code>. <code>depthClip</code> false means depth clamp is on (Step 6): then only the four side planes
+count. A clip position is a <code>ClipPosition</code>: x, y, z and w. Step 2's four rows are the first examples: 0, <code>PlusX</code>,
+<code>Near</code>, and for the point behind the viewer every bit but <code>Near</code>.</p>
+<pre><code>uint32_t corner = OutsidePlanes(ClipPosition{2.f, 2.f, 2.f, 1.f});
+                                              // corner: PlusX | PlusY | Far
+uint32_t nearer = OutsidePlanes(ClipPosition{0.f, 0.f, -0.1f, 1.f}, false);
+                                              // nearer: 0: with depthClip false there is no near plane
+VkViewport range{0.f, 0.f, 16.f, 16.f, 0.25f, 0.75f};
+                                              // range: depth 0.25 to 0.75
+float low = ClampDepth(0.1f, range);          // low: 0.25
+</code></pre>
+<p><strong>The contract.</strong> <code>OutsidePlanes</code> sets one bit for each of Step 2's six inequalities the position breaks, strictly
+beyond, with w as it is; with <code>depthClip</code> false, never <code>Near</code> or <code>Far</code>. <code>ClampDepth</code> holds
+the depth between the smaller and the larger of <code>minDepth</code> and <code>maxDepth</code>.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>The result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OutsidePlanes</code> of (1, -1, 1, 1)</td>
+<td>0: on three planes at once</td>
+</tr>
+<tr>
+<td><code>OutsidePlanes</code> of (0, 0, 0, 1)</td>
+<td>0: on the near plane</td>
+</tr>
+<tr>
+<td><code>OutsidePlanes</code> of (0, 0, 1.5, 2)</td>
+<td>0: the far plane is z = w, here 2, not z = 1</td>
+</tr>
+<tr>
+<td><code>OutsidePlanes</code> of (0, 0, 2.5, 2)</td>
+<td><code>Far</code></td>
+</tr>
+<tr>
+<td><code>OutsidePlanes</code> of (-1.5, 0, 5, 1), <code>depthClip</code> false</td>
+<td><code>MinusX</code>: the side planes still count</td>
+</tr>
+<tr>
+<td><code>ClampDepth</code> of 0.5 and of 0.9, through <code>range</code></td>
+<td>0.5, and 0.75</td>
+</tr>
+<tr>
+<td><code>ClampDepth</code> of -0.2, of 1.3 and of 0.3, depth range 1 to 0</td>
+<td>0, 1 and 0.3</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose near test is "z at most 0". What does it give for (0, 0, 0, 1)?</p><details><summary>The answer</summary><p><code>Near</code>, where it should be 0.</p></details></li><li><p>A version that compares x with the size of w, |w|, rather than with w. Which x bits does it give the position behind the viewer, (0, 0, 0.5, -1)?</p><details><summary>The answer</summary><p>Neither: 0 lies between -1 and 1, so the point behind the viewer passes the x planes, as it would once divided. With w as it is, it is outside both.</p></details></li><li><p>A <code>ClampDepth</code> whose lower bound is <code>minDepth</code> as it is, and whose upper bound is the larger of the two. Depth range 1 to 0: what does 0.3 give?</p><details><summary>The answer</summary><p>1: both bounds are 1. 0.3 is inside the range and should stay.</p></details></li></ol></div>
+<p><strong>Also required.</strong> <code>noexcept</code> again on both definitions, and no <code>= true</code> on <code>depthClip</code> (Lesson 01, Step 4: a
+definition repeats no default argument).</p>
+<p><strong>Write</strong> <code>OutsidePlanes</code> and <code>ClampDepth</code>, in the new file.</p>
+<details><summary>Need a reminder? Bits and |=</summary><p><code>ClipPlane::PlusX</code> is <code>1u &lt;&lt; 1</code>, the number 2: one bit set. <code>a | b</code> has every bit of either, so <code>PlusX | Far</code> is
+2 + 32 = 34; <code>bits |= PlusX</code> sets that bit in <code>bits</code>. <code>(bits &amp; PlusX) != 0u</code> asks whether it is set.</p></details>
+<details><summary>Need a reminder? std::clamp, std::min and std::max</summary><p><code>std::clamp(v, lo, hi)</code> gives <code>lo</code> if <code>v</code> is below it, <code>hi</code> if above, else <code>v</code>; it requires <code>lo</code> not above <code>hi</code>, and
+with them the wrong way round its behaviour is undefined. <code>std::min(a, b)</code> and <code>std::max(a, b)</code> give the smaller and the
+larger. All three come from <code>&lt;algorithm&gt;</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Each of Step 2's inequalities has two sides. For each side, what is compared with what, and which comparison makes "on
+the plane" count as inside?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which two of the six tests are the ones <code>depthClip</code> turns off?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p><code>std::clamp</code> needs its lower bound first. Which of <code>minDepth</code> and <code>maxDepth</code> is lower?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Clipping.cpp</code></p><pre><code>uint32_t OutsidePlanes(const ClipPosition&amp; p, bool depthClip) noexcept
+{
+    uint32_t outside = 0u;
+    if (p.x &lt; -p.w) outside |= ClipPlane::MinusX;
+    if (p.x &gt; p.w)  outside |= ClipPlane::PlusX;
+    if (p.y &lt; -p.w) outside |= ClipPlane::MinusY;
+    if (p.y &gt; p.w)  outside |= ClipPlane::PlusY;
+    if (depthClip)                                              // depth clamp on: no near or far plane
+    {
+        if (p.z &lt; 0.0f) outside |= ClipPlane::Near;
+        if (p.z &gt; p.w)  outside |= ClipPlane::Far;
+    }
+    return outside;
+}
+
+float ClampDepth(float depth, const VkViewport&amp; viewport) noexcept
+{
+    const float low = std::min(viewport.minDepth, viewport.maxDepth);    // the range may run either way
+    const float high = std::max(viewport.minDepth, viewport.maxDepth);
+    return std::clamp(depth, low, high);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        OutsidePlanes names each plane of the view volume a position is outside</span>
+<span class="ok">  ok        A position with w below 0 is outside the view volume, and depth clamp drops only near and far</span>
+<span class="ok">  ok        ClampDepth clamps to the viewport's depth range, whichever way it runs</span></code></pre><p>Eight: the plane and clamp tests.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · The viewport transform</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · The viewport transform">
+<h3><span class="num">Step 12</span>The viewport transform</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>FramebufferPosition ToFramebuffer(const ClipPosition&amp; p, const VkViewport&amp; viewport) noexcept;   VkViewport FlippedViewport(float width, float height, float minDepth = 0.0f, float maxDepth = 1.0f) noexcept;</code></div>
+<p><code>ToFramebuffer</code> takes a clip position through the last two of Step 1's three steps: the divide by w, then Step 5's
+formulas, to x and y in pixels and a depth. <code>FlippedViewport</code> makes Step 5's upside-down viewport. Both are arithmetic,
+and cannot fail. A <code>FramebufferPosition</code> is x, y and z.</p>
+<pre><code>VkViewport canvas{0.f, 0.f, 16.f, 16.f, 0.f, 1.f};      // canvas: corner (0, 0), 16 by 16, depth 0 to 1
+FramebufferPosition p = ToFramebuffer(ClipPosition{1.f, -1.f, 1.f, 2.f}, canvas);
+                                                        // p: x 12, y 4, z 0.5 (Step 1's vertex)
+VkViewport flipped = FlippedViewport(16.f, 16.f);       // flipped: corner (0, 16), 16 by -16, depth 0 to 1
+FramebufferPosition q = ToFramebuffer(ClipPosition{1.f, -1.f, 1.f, 2.f}, flipped);
+                                                        // q: x 12, y 12, z 0.5: row 4 from the bottom
+</code></pre>
+<p><strong>The contract.</strong> <code>ToFramebuffer</code> divides x, y and z by w, then applies Step 5's three formulas, with no clamp.
+<code>FlippedViewport</code> is x 0, y <code>height</code>, the width, the height negated, and the depth range as given.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>The result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(1, 1, 1, 1) through a viewport at (100, 50), 200 by 100, depth 0.25 to 0.75</td>
+<td>x 300, y 150, z 0.75</td>
+</tr>
+<tr>
+<td>(-2, -2, 0, 2) through <code>canvas</code></td>
+<td>x 0, y 0, z 0: the top-left corner</td>
+</tr>
+<tr>
+<td>(0, 0, 1, 2) through <code>canvas</code></td>
+<td>z 0.5: z is divided by w too</td>
+</tr>
+<tr>
+<td>(0, 0, 0.25, 1) through depth range 1 to 0</td>
+<td>z 0.75</td>
+</tr>
+<tr>
+<td>(0, -1, 0.5, 1) and (0, 1, 0.5, 1) through <code>flipped</code></td>
+<td>y 16, the bottom edge; y 0, the top</td>
+</tr>
+<tr>
+<td><code>FlippedViewport(800, 600, 0.1, 0.9)</code></td>
+<td>x 0, y 600, 800 by -600, depth 0.1 to 0.9</td>
+</tr>
+</tbody>
+</table>
+<details><summary>Deeper: the one position clipping lets through with w = 0</summary><p>The header says <code>ToFramebuffer</code> is meant only for positions clipping kept, with w above 0. One position slips through:
+(0, 0, 0, 0) passes every plane of <code>OutsidePlanes</code>, each comparison being 0 against 0, and the divide gives NaN ("not a
+number"). What a GPU does with such a point was not measured; the GPU test of Step 13 clips first, then transforms.</p></details>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that takes the viewport's x as its centre: x_f = (width / 2) x_d + x. Through <code>canvas</code>, what x does (0, 0, 0.5, 1) get?</p><details><summary>The answer</summary><p>0, where it should be 8: the picture <span class="no-term">moves</span> half a canvas to the left.</p></details></li><li><p>A <code>FlippedViewport</code> with y = 0 and the height negated. Where does y_d = 1 land through it, on a 16 by 16 canvas?</p><details><summary>The answer</summary><p>At y = -16, and y_d = -1 at 0: the whole picture lands above the window.</p></details></li><li><p>A version that clamps the depth it returns with <code>ClampDepth</code>. Which test sees it?</p><details><summary>The answer</summary><p>None (<a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>): the one test that gives it a depth outside the range, the GPU depth test with depth clamp on, clamps the result itself. So "no clamp" is checked only by reading your code.</p></details></li></ol></div>
+<p><strong>Also required.</strong>
+- Write the halves as <code>0.5f</code> (or <code>/ 2</code>): <code>0.5</code> is a <code>double</code>, and a <code>double</code> inside the braces of
+  <code>FramebufferPosition{...}</code> is a narrowing conversion. MSVC 19.51 stops with an error: <code>error C2397: conversion from
+  'double' to 'float' requires a narrowing conversion</code>.
+- No default arguments on <code>FlippedViewport</code>'s definition.</p>
+<p><strong>Write</strong> <code>ToFramebuffer</code> and <code>FlippedViewport</code>.</p>
+<details><summary>Need a reminder? Braces for a struct</summary><p><code>VkViewport{0.f, 16.f, 16.f, -16.f, 0.f, 1.f}</code> fills the fields in their order: x, y, width, height, minDepth,
+maxDepth. <code>FramebufferPosition{a, b, c}</code> fills x, y and z the same way.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Step 5 gives three formulas in normalised device coordinates. What must happen to the clip position before any of them?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>For <code>FlippedViewport</code>: with a negative height, which edge of the picture must y name?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Clipping.cpp</code></p><pre><code>FramebufferPosition ToFramebuffer(const ClipPosition&amp; p, const VkViewport&amp; viewport) noexcept
+{
+    const float xd = p.x / p.w, yd = p.y / p.w, zd = p.z / p.w;        // normalised device coordinates
+    return FramebufferPosition{viewport.width * 0.5f * xd + viewport.x + viewport.width * 0.5f,
+                               viewport.height * 0.5f * yd + viewport.y + viewport.height * 0.5f,
+                               (viewport.maxDepth - viewport.minDepth) * zd + viewport.minDepth};
+}
+
+VkViewport FlippedViewport(float width, float height, float minDepth, float maxDepth) noexcept
+{
+    return VkViewport{0.0f, height, width, -height, minDepth, maxDepth};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        ToFramebuffer divides by w, then maps -1 to 1 onto the viewport's pixels and depth range</span>
+<span class="ok">  ok        FlippedViewport starts at the bottom edge and has a negative height</span>
+<span class="ok">  ok        A flipped viewport draws the picture upside down</span>
+<span class="ok">  ok        The depth stored is the viewport transform's, cut or clamped as the view volume says</span></code></pre><p>Twelve: the transform tests, and two on the GPU: the flipped picture, and every depth the GPU stores along the ramp, under three depth ranges, with depth clamp off and on, as <code>ToFramebuffer</code>, <code>OutsidePlanes</code> and <code>ClampDepth</code> say.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Clipping a polygon</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · Clipping a polygon">
+<h3><span class="num">Step 13</span>Clipping a polygon</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;ClipPosition&gt; ClipPolygon(std::span&lt;const ClipPosition&gt; polygon, bool depthClip = true);</code></div>
+<p><code>ClipPolygon</code> is Step 3's cut, written out. A <strong>polygon</strong> is a closed shape given by its vertices in order, each joined
+to the next and the last to the first. A <strong>convex</strong> one has no corner pointing inwards: every
+triangle is convex, an arrowhead is not. It returns the part inside the
+view volume, its vertices in order.</p>
+<h3>A plane as a distance</h3>
+<p>Write each plane's inside as a <strong>distance</strong> d of 0 or more, d being a sum of x, y, z and w:</p>
+<table>
+<thead>
+<tr>
+<th>Plane</th>
+<th>Inside when</th>
+<th>d</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>left</td>
+<td>-w &lt;= x</td>
+<td>w + x</td>
+</tr>
+<tr>
+<td>right</td>
+<td>x &lt;= w</td>
+<td>w - x</td>
+</tr>
+<tr>
+<td>top, bottom</td>
+<td>-w &lt;= y, y &lt;= w</td>
+<td>w + y, w - y</td>
+</tr>
+<tr>
+<td>near</td>
+<td>0 &lt;= z</td>
+<td>z</td>
+</tr>
+<tr>
+<td>far</td>
+<td>z &lt;= w</td>
+<td>w - z</td>
+</tr>
+</tbody>
+</table>
+<p>An OpenGL clipper's near plane is w + z (its z starts at -w): wrong for Vulkan.</p>
+<h3>One edge, one plane, by numbers</h3>
+<p>The edge from a = (0, 0, 0.5, 1) to b = (3, 0, 0.5, 1), and the right plane: d(a) = 1, d(b) = 1 - 3 = -2. d changes
+evenly along the edge, so it is 0 at t = d(a) / (d(a) - d(b)) = 1/3 of the way. The new vertex is a + t (b - a) =
+(1, 0, 0.5, 1), on the plane x = w. w is mixed too: from (0, 0, 0.5, 1) to (4, 0, 0.5, 3), t is 1/2, and the new
+vertex is (2, 0, 0.5, 2).</p>
+<div class="fig"><!-- diagram:l24-cut -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l24-cut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a plane cuts an edge where its distance d is 0</text>
+  <text x="40" y="50" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the edge from a to b, and the plane x = w</text>
+  <line x1="140.0" y1="70.0" x2="140.0" y2="230.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="140" y="246" text-anchor="middle" font-size="11" fill="#2B6CB0">x = w = 1</text>
+  <line x1="40" y1="150" x2="140" y2="150" stroke="#2F855A" stroke-width="3"/>
+  <line x1="140" y1="150" x2="340" y2="150" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <circle cx="40" cy="150" r="4" fill="#2D3748"/>
+  <text x="40" y="136" text-anchor="start" font-size="11" fill="#2D3748">a (0, 0, 0.5, 1)</text>
+  <text x="40" y="172" text-anchor="start" font-size="11" fill="#718096">d(a) = 1</text>
+  <circle cx="140" cy="150" r="4" fill="#2D3748"/>
+  <text x="140" y="172" text-anchor="middle" font-size="11" fill="#2D3748">new (1, 0, 0.5, 1)</text>
+  <text x="140" y="188" text-anchor="middle" font-size="11" fill="#718096">d = 0, t = 1/3</text>
+  <circle cx="340" cy="150" r="4" fill="#2D3748"/>
+  <text x="340" y="136" text-anchor="end" font-size="11" fill="#2D3748">b (3, 0, 0.5, 1)</text>
+  <text x="340" y="172" text-anchor="end" font-size="11" fill="#718096">d(b) = -2</text>
+  <text x="440" y="50" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Step 3&#x27;s triangle and the near plane z = 0</text>
+  <rect x="440" y="50" width="240" height="240" fill="none" stroke="#A0AEC0"/>
+  <polygon points="464.0,74.0 656.0,74.0 612.3,161.2 507.7,161.2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <polygon points="612.3,161.2 560.0,266.0 507.7,161.2" fill="none" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <circle cx="464.0" cy="74.0" r="3.5" fill="#2D3748"/>
+  <text x="458.0" y="68.0" text-anchor="end" font-size="11" fill="#2D3748">z 0.5</text>
+  <circle cx="656.0" cy="74.0" r="3.5" fill="#2D3748"/>
+  <text x="662.0" y="68.0" text-anchor="start" font-size="11" fill="#2D3748">z 0.5</text>
+  <circle cx="612.3" cy="161.2" r="3.5" fill="#2D3748"/>
+  <text x="618.32" y="165.24" text-anchor="start" font-size="11" fill="#2D3748">z 0</text>
+  <circle cx="507.7" cy="161.2" r="3.5" fill="#2D3748"/>
+  <text x="501.68" y="165.24" text-anchor="end" font-size="11" fill="#2D3748">z 0</text>
+  <circle cx="560.0" cy="266.0" r="3.5" fill="#2D3748"/>
+  <text x="566.0" y="270.0" text-anchor="start" font-size="11" fill="#2D3748">z -0.6</text>
+  <text x="20" y="318" text-anchor="start" font-size="11" fill="#2D3748">Blue: kept. Red, dashed: cut away. Each new vertex is where d is 0 on its edge.</text>
+</svg></div>
+<h3>The function</h3>
+<p>One plane at a time: what is left after one plane is still convex and in order, so the next plane takes it the same
+way (Sutherland and Hodgman's method).</p>
+<pre><code>std::vector&lt;ClipPosition&gt; triangle{{-0.8f, -0.8f, 0.5f, 1.f}, {0.8f, -0.8f, 0.5f, 1.f}, {0.f, 0.8f, -0.6f, 1.f}};
+                                        // Step 3's triangle across the near plane
+std::vector&lt;ClipPosition&gt; cut = ClipPolygon(triangle);
+                                        // cut: 4 vertices, in order: (-0.8, -0.8, 0.5, 1), (0.8, -0.8, 0.5, 1),
+                                        // (0.436, -0.073, 0, 1), (-0.436, -0.073, 0, 1)
+std::vector&lt;ClipPosition&gt; whole = ClipPolygon(triangle, false);
+                                        // whole: the 3 vertices as they were: no near plane
+</code></pre>
+<p><strong>The contract.</strong> Returns the polygon's part inside the view volume, its vertices in order: the vertices inside (on a
+plane counts), and a new vertex wherever an edge crosses a plane, at a + t (b - a). Empty when nothing is inside; with
+<code>depthClip</code> false, only the four side planes cut.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>The polygon (x, y, z, w)</th>
+<th>What <code>ClipPolygon</code> returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(-0.5, -0.5, 0.5, 1), (0.5, -0.5, 0.5, 1), (0, 0.5, 0.5, 1): inside</td>
+<td>the same 3, in order</td>
+</tr>
+<tr>
+<td>(2, 2, 0.5, 1), (3, 2, 0.5, 1), (2, 3, 0.5, 1): outside</td>
+<td>an empty list</td>
+</tr>
+<tr>
+<td>(0, 0), (1, 0), (2, 0.5), (0, 0.5), z 0.5, w 1: (1, 0) is on x = w</td>
+<td>(0, 0), (1, 0), (1, 0.5), (0, 0.5)</td>
+</tr>
+<tr>
+<td>(0, 0, 0.5, 1), (3, 0, 0.5, 1), (0, 0.5, 0.5, 1) and (0, 0, 0.5, 1), (4, 0, 0.5, 3), (0, 0.5, 0.5, 1)</td>
+<td>among them the two new vertices worked out above</td>
+</tr>
+<tr>
+<td>(0, 0, 0.5, 1), (0, -3, 0.5, 1), (0.5, 0, 0.5, 1)</td>
+<td>among them (0, -1, 0.5, 1), on y = -w</td>
+</tr>
+<tr>
+<td>(0, 0, 0.5, 2), (0.5, 0, 3, 2), (0, 0.5, 0.5, 2)</td>
+<td>among them (0.3, 0, 2, 2), on z = w</td>
+</tr>
+<tr>
+<td>Step 3's triangle with a vertex behind the viewer</td>
+<td>4 to 6 vertices, every w above 0: the two in front, and the picture's two lower corners</td>
+</tr>
+</tbody>
+</table>
+<p>Worked exactly, each lower corner comes once: 4 vertices. My code gives 6, each corner twice, a few hundred-millionths
+apart. Each corner is made by a side plane's pass; in floats it comes out a hair inside the bottom plane, y = w, not on
+it, so at the bottom plane's pass the edge from it strictly crosses, and the strict test of the By-hand questions below
+makes it again. Your code
+may round otherwise: 4, 5 or 6 are all right. The test asks only that every vertex has w above 0 and lies in the view
+volume, to within a float's rounding.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose near plane is OpenGL's, w + z. What does <code>cut</code> hold in the trace?</p><details><summary>The answer</summary><p>The 3 vertices as they were: w + z is 0.4 at the third vertex, inside. Nothing is cut where Vulkan cuts.</p></details></li><li><p>A version that walks the edges from each vertex to the next, but never the edge from the last back to the first. What does <code>cut</code> hold?</p><details><summary>The answer</summary><p>3 vertices: (-0.8, -0.8), (0.8, -0.8) and (0.436, -0.073). The cut on the closing edge, at (-0.436, -0.073), is never made.</p></details></li><li><p>A version that adds an edge's new vertex before the edge's first vertex, a. What does <code>cut</code> hold?</p><details><summary>The answer</summary><p>The same 4 vertices out of order: (-0.8, -0.8), (0.436, -0.073), (0.8, -0.8), (-0.436, -0.073). Drawn in that order, two of its edges cross.</p></details></li><li><p>A version that counts an edge as crossing when one end has d of 0 or more and the other not. What does it return for the polygon with (1, 0) on the plane?</p><details><summary>The answer</summary><p>5 vertices: (1, 0) twice. The edge from (1, 0), where d is 0, to (2, 0.5) "crosses", with t = 0, at (1, 0) itself. Crossing needs one end strictly inside and the other strictly outside.</p></details></li><li><p>A version that keeps a vertex only when d is above 0. The same polygon?</p><details><summary>The answer</summary><p>3 vertices, (0, 0), (1, 0.5) and (0, 0.5): the corner (1, 0), on the plane, is lost.</p></details></li><li><p>A version that mixes x, y and z but keeps w from a. The edge from (0, 0, 0.5, 1) to (4, 0, 0.5, 3)?</p><details><summary>The answer</summary><p>(2, 0, 0.5, 1), where x - w is 1: not on the plane at all.</p></details></li><li><p>A version with t = d(b) / (d(b) - d(a)). The edge from (0, 0, 0.5, 1) to (3, 0, 0.5, 1)?</p><details><summary>The answer</summary><p>t = 2/3, and the new vertex (2, 0, 0.5, 1): outside the plane it was meant to lie on.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Not <code>noexcept</code>: it makes a new <code>std::vector</code>. No <code>= true</code> on the definition.</p>
+<p><strong>Write</strong> <code>ClipPolygon</code>.</p>
+<details><summary>Need a reminder? std::span</summary><p>A <code>std::span&lt;const ClipPosition&gt;</code> is a <span class="no-term">view</span> of a run of <code>ClipPosition</code>s that someone else owns: a pointer and a count,
+nothing copied. A <code>std::vector&lt;ClipPosition&gt;</code> turns into one by itself. <code>polygon.size()</code> and <code>polygon[i]</code> work as a
+vector's do, and <code>std::vector&lt;ClipPosition&gt; v(polygon.begin(), polygon.end())</code> copies it.</p></details>
+<details><summary>Need a reminder? The next index, round to the first</summary><p><code>(i + 1) % n</code> is <code>i + 1</code> for every <code>i</code> below <code>n - 1</code>, and 0 for the last, since <code>n % n</code> is 0.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The function makes six passes, or four. What does each pass start from, and what does it hand to the next?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Six planes, one loop over them. What small function would let the loop ask any plane for a distance by its number?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>For one edge from a to b: when is a kept, and when is a new vertex made? In which order do they go into the result?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p>Changing a vector while walking it goes wrong. Where does each pass put what it makes?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Clipping.cpp</code></p><pre><code>namespace
+{
+// The signed distance of p from one plane of the view volume: 0 or more is inside it.
+float Distance(const ClipPosition&amp; p, int plane) noexcept
+{
+    switch (plane)
+    {
+    case 0: return p.w + p.x;                                   // -w &lt;= x
+    case 1: return p.w - p.x;                                   //  x &lt;= w
+    case 2: return p.w + p.y;
+    case 3: return p.w - p.y;
+    case 4: return p.z;                                         //  0 &lt;= z
+    default: return p.w - p.z;                                  //  z &lt;= w
+    }
+}
+} // namespace
+
+std::vector&lt;ClipPosition&gt; ClipPolygon(std::span&lt;const ClipPosition&gt; polygon, bool depthClip)
+{
+    std::vector&lt;ClipPosition&gt; in(polygon.begin(), polygon.end());
+    const int planes = depthClip ? 6 : 4;
+    for (int plane = 0; plane &lt; planes &amp;&amp; !in.empty(); ++plane)
+    {
+        std::vector&lt;ClipPosition&gt; out;
+        for (size_t i = 0; i &lt; in.size(); ++i)
+        {
+            const ClipPosition&amp; a = in[i];
+            const ClipPosition&amp; b = in[(i + 1) % in.size()];        // the edge from a to the next vertex, the last to the first
+            const float da = Distance(a, plane), db = Distance(b, plane);
+            if (da &gt;= 0.0f)
+                out.push_back(a);
+            if ((da &gt; 0.0f &amp;&amp; db &lt; 0.0f) || (da &lt; 0.0f &amp;&amp; db &gt; 0.0f))   // the edge crosses the plane: a new vertex on it
+            {
+                const float t = da / (da - db);
+                out.push_back(ClipPosition{a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z), a.w + t * (b.w - a.w)});
+            }
+        }
+        in = std::move(out);
+    }
+    return in;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 18 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        ClipPolygon keeps what is inside, and cuts what crosses a plane, with new vertices on the plane</span>
+<span class="ok">  ok        A new vertex lies on the plane and on the edge it cut</span>
+<span class="ok">  ok        A triangle with a vertex behind the eye is clipped to the part in front</span>
+<span class="ok">  ok        The GPU covers the pixels ClipPolygon's polygon covers</span></code></pre><p>Sixteen: the clipping tests, and the GPU test. Four triangles, among them Step 3's, clipped by <code>ClipPolygon</code> and taken through <code>ToFramebuffer</code>: every pixel centre 0.01 or more from an edge is lit on the GPU exactly when it is inside the polygon.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · A viewport's own rules</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-14" data-title="Step 14 · A viewport&#x27;s own rules">
+<h3><span class="num">Step 14</span>A viewport's own rules</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;std::string&gt; ViewportProblems(const VkViewport&amp; viewport, const VkPhysicalDeviceLimits&amp; limits);</code></div>
+<p><code>ViewportProblems</code> checks a viewport against <code>VkViewport</code>'s valid usage and the device's limits (Step 4), one message
+per rule broken, each naming the rule's VUID (Lesson 03, Step 6: the specification's name for one rule). It neither
+logs nor refuses: that is the caller's choice. In the trace, <code>limits</code> is made up: <code>maxViewportDimensions</code> 4096 by
+4096, <code>viewportBoundsRange</code> -8192 to 8191.</p>
+<pre><code>std::vector&lt;std::string&gt; fine = ViewportProblems(VkViewport{0.f, 0.f, 1920.f, 1080.f, 0.f, 1.f}, limits);
+                                             // fine: empty
+std::vector&lt;std::string&gt; wide = ViewportProblems(VkViewport{0.f, 0.f, 5000.f, 1080.f, 0.f, 1.f}, limits);
+                                             // wide: one message, ending &quot;(VUID-VkViewport-width-01771)&quot;
+</code></pre>
+<p><strong>The contract.</strong> One message for each rule below that the viewport breaks, each ending with its VUID; the words are
+yours. An empty list when it breaks none.</p>
+<table>
+<thead>
+<tr>
+<th>The rule</th>
+<th>Its VUID</th>
+<th>A viewport (x, y, width, height, minDepth, maxDepth) that breaks it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the width more than 0</td>
+<td><code>VUID-VkViewport-width-01770</code></td>
+<td>(0, 0, 0, 1080, 0, 1), and a width that is NaN</td>
+</tr>
+<tr>
+<td>the width at most <code>maxViewportDimensions[0]</code></td>
+<td><code>width-01771</code></td>
+<td>(0, 0, 5000, 1080, 0, 1)</td>
+</tr>
+<tr>
+<td>the height's size at most <code>maxViewportDimensions[1]</code></td>
+<td><code>height-01773</code></td>
+<td>(0, 0, 100, -5000, 0, 1)</td>
+</tr>
+<tr>
+<td>x at least <code>viewportBoundsRange[0]</code></td>
+<td><code>x-01774</code></td>
+<td>(-9000, 0, 100, 100, 0, 1)</td>
+</tr>
+<tr>
+<td>x + width at most <code>viewportBoundsRange[1]</code></td>
+<td><code>x-01232</code></td>
+<td>(8100, 0, 100, 100, 0, 1)</td>
+</tr>
+<tr>
+<td>y at least the low bound</td>
+<td><code>y-01775</code></td>
+<td>(0, -9000, 100, 100, 0, 1)</td>
+</tr>
+<tr>
+<td>y at most the high bound</td>
+<td><code>y-01776</code></td>
+<td>(0, 9000, 100, -100, 0, 1)</td>
+</tr>
+<tr>
+<td>y + height at least the low bound</td>
+<td><code>y-01777</code></td>
+<td>(0, -5000, 100, -4000, 0, 1)</td>
+</tr>
+<tr>
+<td>y + height at most the high bound</td>
+<td><code>y-01233</code></td>
+<td>(0, 8100, 100, 100, 0, 1)</td>
+</tr>
+<tr>
+<td><code>minDepth</code> from 0 to 1</td>
+<td><code>minDepth-01234</code></td>
+<td><code>minDepth</code> -0.5, and 1.5</td>
+</tr>
+<tr>
+<td><code>maxDepth</code> from 0 to 1</td>
+<td><code>maxDepth-01235</code></td>
+<td><code>maxDepth</code> 1.5, and -0.5</td>
+</tr>
+</tbody>
+</table>
+<p>With a negative height (Step 5), either y or y + height can be the lower edge. Depth outside 0 to 1 needs
+<code>VK_EXT_depth_range_unrestricted</code>, which FRG does not enable. Further cases, each an empty list: depth 1 to 0;
+<code>FlippedViewport(1920, 1080)</code>; and, on the course's GPU's limits, that and the 16 by 16 canvas.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The width check written as "the width is at most 0". What does a NaN width give?</p><details><summary>The answer</summary><p>No message. Every comparison with a NaN is false (Lesson 06, Step 15), so "at most 0" is false and the NaN slips through. Asked as "is the width more than 0?", the answer is no, and it is reported.</p></details></li><li><p>A version that also refuses a negative height. What does <code>FlippedViewport(1920, 1080)</code> give?</p><details><summary>The answer</summary><p>A message, for a valid viewport (Step 5).</p></details></li><li><p>A version that writes each check after the first as an <code>else if</code>. What does (0, 0, 0, 1080, -0.5, 1) give?</p><details><summary>The answer</summary><p>Only 01770: the width's message. Its <code>minDepth</code> -0.5 is never reported.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Nothing about a height of 0: no rule of the versions FRG runs on forbids it, and refusing it passes
+every test (<a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>), so that is checked only by reading your code.</p>
+<p><strong>Write</strong> <code>ViewportProblems</code>.</p>
+<details><summary>Deeper: the one rule about the height&#x27;s sign</summary><p><code>VUID-VkViewport-apiVersion-07917</code> limits the height's sign, but only on Vulkan 1.0 with neither <code>VK_KHR_maintenance1</code>
+nor <code>VK_AMD_negative_viewport_height</code> enabled: none of the versions FRG runs on.</p></details>
+<details><summary>Need a reminder? static_cast and std::fabs</summary><p><code>maxViewportDimensions</code> is two <code>uint32_t</code>s and <code>viewportBoundsRange</code> two <code>float</code>s: <code>static_cast&lt;float&gt;(n)</code> turns a
+<code>uint32_t</code> into a <code>float</code>. <code>std::fabs(h)</code>, from <code>&lt;cmath&gt;</code>, is the size of <code>h</code>: <code>std::fabs(-5000.f)</code> is 5000.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Eleven rules, and a viewport can break several at once. What does that say about how the checks are joined?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The width rule must report a NaN. Which way round must its question be asked?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Clipping.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ViewportProblems(const VkViewport&amp; v, const VkPhysicalDeviceLimits&amp; limits)
+{
+    std::vector&lt;std::string&gt; problems;
+    const float maxW = static_cast&lt;float&gt;(limits.maxViewportDimensions[0]);
+    const float maxH = static_cast&lt;float&gt;(limits.maxViewportDimensions[1]);
+    const float lo = limits.viewportBoundsRange[0], hi = limits.viewportBoundsRange[1];
+    if (!(v.width &gt; 0.0f)) problems.push_back("the width must be more than 0 (VUID-VkViewport-width-01770)");
+    if (v.width &gt; maxW) problems.push_back("the width is more than maxViewportDimensions[0] (VUID-VkViewport-width-01771)");
+    if (std::fabs(v.height) &gt; maxH) problems.push_back("the height is more than maxViewportDimensions[1] (VUID-VkViewport-height-01773)");
+    if (v.x &lt; lo) problems.push_back("x is below viewportBoundsRange[0] (VUID-VkViewport-x-01774)");
+    if (v.x + v.width &gt; hi) problems.push_back("x + width is above viewportBoundsRange[1] (VUID-VkViewport-x-01232)");
+    if (v.y &lt; lo) problems.push_back("y is below viewportBoundsRange[0] (VUID-VkViewport-y-01775)");
+    if (v.y &gt; hi) problems.push_back("y is above viewportBoundsRange[1] (VUID-VkViewport-y-01776)");
+    if (v.y + v.height &lt; lo) problems.push_back("y + height is below viewportBoundsRange[0] (VUID-VkViewport-y-01777)");
+    if (v.y + v.height &gt; hi) problems.push_back("y + height is above viewportBoundsRange[1] (VUID-VkViewport-y-01233)");
+    if (v.minDepth &lt; 0.0f || v.minDepth &gt; 1.0f) problems.push_back("minDepth is outside 0 to 1 (VUID-VkViewport-minDepth-01234)");
+    if (v.maxDepth &lt; 0.0f || v.maxDepth &gt; 1.0f) problems.push_back("maxDepth is outside 0 to 1 (VUID-VkViewport-maxDepth-01235)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>18 of 18 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 24 · Clipping, depth clamp and the viewport
+
+  18 of 18 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">ViewportProblems names each rule a viewport breaks</span></li><li><span class="no-term">A flipped viewport and the course&#x27;s GPU&#x27;s own limits are valid</span></li></ul><p>All 18, among them <code>FlippedViewport</code> and a viewport of the canvas's size checked against the GPU's own limits.</p></div>
+<div class="step-next"><a href="#step-15">Next: Step 15 · Run the tests</a><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-15" data-title="Step 15 · Run the tests">
+<h3><span class="num">Step 15</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson
+TestEngine.bat 24
+REM this lesson and every one before it
+TestEngine.bat 24 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The device builder records the three features for clipping and depth clamp</td><td>Step 9</td><td>the three setters</td></tr>
+<tr><td>gl_ClipDistance cuts a triangle where the clip distance, mixed across the triangle, falls below 0</td><td>Step 9</td><td>the <code>shaderClipDistance</code> row</td></tr>
+<tr><td>gl_CullDistance discards a triangle only when it is negative at every vertex</td><td>Step 9</td><td>the <code>shaderCullDistance</code> row</td></tr>
+<tr><td>MissingDeviceFeatures names depthClamp for a pipeline with depth clamp</td><td>Step 10</td><td>the new rule</td></tr>
+<tr><td>Build refuses depth clamp on a device without depthClamp</td><td>Step 10</td><td>the new rule, through Lesson 23's <code>Build</code></td></tr>
+<tr><td>OutsidePlanes names each plane of the view volume a position is outside</td><td>Step 11</td><td>one bit per plane</td></tr>
+<tr><td>A position with w below 0 is outside the view volume, and depth clamp drops only near and far</td><td>Step 11</td><td>w as it is; <code>depthClip</code></td></tr>
+<tr><td>ClampDepth clamps to the viewport&#x27;s depth range, whichever way it runs</td><td>Step 11</td><td><code>std::min</code>, <code>std::max</code></td></tr>
+<tr><td>ToFramebuffer divides by w, then maps -1 to 1 onto the viewport&#x27;s pixels and depth range</td><td>Step 12</td><td>the formulas</td></tr>
+<tr><td>FlippedViewport starts at the bottom edge and has a negative height</td><td>Step 12</td><td><code>y = height</code></td></tr>
+<tr><td>A flipped viewport draws the picture upside down</td><td>Step 12</td><td>the GPU agrees with <code>FlippedViewport</code></td></tr>
+<tr><td>The depth stored is the viewport transform&#x27;s, cut or clamped as the view volume says</td><td>Step 12</td><td>the GPU agrees with Steps 11 and 12</td></tr>
+<tr><td>ClipPolygon keeps what is inside, and cuts what crosses a plane, with new vertices on the plane</td><td>Step 13</td><td>one plane at a time</td></tr>
+<tr><td>A new vertex lies on the plane and on the edge it cut</td><td>Step 13</td><td><code>t = d(a) / (d(a) - d(b))</code>, in all four coordinates</td></tr>
+<tr><td>A triangle with a vertex behind the eye is clipped to the part in front</td><td>Step 13</td><td>clipped before the divide</td></tr>
+<tr><td>The GPU covers the pixels ClipPolygon&#x27;s polygon covers</td><td>Step 13</td><td>the GPU agrees with <code>ClipPolygon</code></td></tr>
+<tr><td>ViewportProblems names each rule a viewport breaks</td><td>Step 14</td><td>one message per rule</td></tr>
+<tr><td>A flipped viewport and the course&#x27;s GPU&#x27;s own limits are valid</td><td>Step 14</td><td>no rule against a negative height</td></tr>
+</table>
+<p><strong>Done when</strong> all 18 pass, and <code>TestEngine.bat 24 upto</code> too. Without a GPU, the seven that need one are skipped, and
+say so. The GPU test of <code>ClipPolygon</code> skips pixel centres within 0.01 of a pixel of an edge: there the GPU's snapping of
+vertices to 1/256 of a pixel (<code>subPixelPrecisionBits</code> 8, Step 4) and its rule for a centre on an edge decide, both
+Lesson 25's.</p>
+<details><summary>Deeper: how the tests themselves were tested</summary><p>Of 38 small changes to the reference engine's code for this lesson, each a mistake a learner could make (the near plane at
+z &lt;= 0, a NaN width let through, a negative height refused, the closing edge left out, a feature's row left out ...),
+35 are caught by these tests (<a href="renders/24/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>). The 3 that pass are the ones the steps
+call "checked only by reading". Two of the 35, a distance feature's row left out, are caught only through the
+validation layer's report: with layer 1.4.357 they are caught (<a href="renders/24/mutations-rows.out"><code>renders/mutations-rows.out</code></a>), and with no layer they
+pass (<a href="renders/24/mutations-nolayer.out"><code>renders/mutations-nolayer.out</code></a>). All of it ran on lavapipe; no hardware GPU was tried.</p></details>
+<div class="box"><span class="box-title">At work</span><p>A clipper has awkward cases that a test with friendly triangles never meets: a vertex behind the eye, an edge exactly
+on a plane, w close to 0, a triangle with all three vertices outside but its middle on the screen. The habit this
+lesson's tests show is the one that finds them: write the specification's rule as a reference, draw the awkward case,
+and compare every pixel, leaving out only what the specification leaves to the GPU. The same goes for depth: read the
+depth image back and compare numbers, because a picture of depth hides errors smaller than a colour step, and those are
+the ones that turn into z-fighting: two <span class="no-term">surfaces</span> at nearly the same depth, each
+winning the depth test at some pixels (Lesson 25, Step 6).</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-15">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why w, and what the divide does</summary><p>A perspective projection puts a vertex's distance from the viewer into w. Dividing x and y by it is what makes far
+things small; dividing z by it is what gives depth its uneven precision, fine near the viewer and coarse far away. Clip
+coordinates are the last place where everything is still linear: a straight edge is a straight line in x, y, z and w
+together, so cutting it there with a plane is exact. After the divide, an edge through w = 0 is not a line segment any
+more, but two pieces running off to opposite infinities, and no rule in normalised device coordinates can put it back
+together.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li>Lesson 25 is the rule for a pixel centre exactly on a triangle's edge, which this lesson's GPU test leaves out,
+  sample locations, and depth bias.</li>
+<li>Lesson 43 is the depth precision Step 5 mentions, and reversed depth.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../reviews/recall-1b.html"><span class="arrow">←</span> Part 1 · Surprise recall</a>
+<a href="25-rasterisation-rules-sample-locations-and-depth-bias.html" class="next">25. Engine: Rasterisation rules, sample locations and depth bias <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

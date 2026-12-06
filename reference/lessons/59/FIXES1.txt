@@ -1,0 +1,58 @@
+FIXES1 of Lesson 59 "Multi-queue submission", answering REVIEW1 (8 November 2026)
+
+All 13 findings fixed; none rejected.
+
+Files changed
+- course: frg/tests/Test59Lifecycle.cpp, frg/include/frg/Queues.hpp (one quotation), frg/include/frg/Command.hpp
+  (CommandBuffer::Begin @brief), fixit/59a-*/main.cpp (a comment); HEADERS.md/Frg.hpp regenerated, test titles synced.
+- bundle: lessons/59/lesson.md, diagrams.py (engine_buffer), renders/mutations.py and mutations.out, sim/ (rerun);
+  fixits/59a/broken.txt, fixed.txt (rewritten by verify_fixits.sh).
+
+1. E misquote: "become undefined" -> "are undefined" in lesson.md Step 3, Queues.hpp (NeedsOwnershipTransfer
+   @details) and the test's why. Checked against Vulkan-Docs v1.3.275 chapters/resources.adoc (line 9672-9673: "taking
+   ownership in this way has the effect that the contents of the image subresource or buffer range are undefined").
+2. E test-process safety: the three GPU tests that can reach a FRG_ASSERT of the learner's (MarkSubmitted, MarkComplete,
+   AddWait) now hold an ExpectAssertions for the whole test and end with CHECK_MESSAGE(expect.Count() == 0, the
+   assert's message): an assert fails that test instead of aborting the run. Before each Mark call the expected state
+   is REQUIRE'd (Executable before submit, Pending before MarkComplete), so a wrong state stops the test with its name.
+   "A submission lists ..." holds its ExpectAssertions from the start (a wrong AddWait assert on two different
+   semaphores is counted, CHECK'd 0 before the twice-case). The page says so at Step 16 @seen.
+   Measured: mutation "buffer: complete always invalid" was "26 of 35 passing" with one FAILED line (9 tests lost to the
+   abort); now "34 of 35 passing", one FAILED line, every test accounted for.
+3. E "Each of 35 ... caught": mutations.py now tells CAUGHT (a failing test, the run complete: passing + FAILED lines =
+   all tests) from CRASHED (tests missing from the count) and MISSED. Rerun of all 40 (35 + 5 below), JOBS=1:
+   40 CAUGHT, 0 CRASHED, 0 MISSED ("unchanged 35 of 35"). Page: "Each of 40 small changes ... caught by a test that
+   failed: none of them crashed the run (the maintainer's renders/mutations.py ... not in your copy)".
+4. E Step 16 @seen: "one holds its buffer pending with a timeline, and both submit with SubmitBuilder".
+5. E Step 18 @why: "(Step 7)" for "one signal, waited on once" (Step 7 line 123 says it).
+6. G five missed mistakes now caught, each a new mutation in mutations.py, each CAUGHT:
+   (a) "families: present alone qualifies": test "Graphics and present are one question" gains a device whose family 0
+       presents with COMPUTE only, before the graphics one; expects family 1.
+   (b) "submit info: pNext lost", (c) "submit info: flags lost", (e) "submit: signal stages lost": "A submission lists
+       ..." adds AddFlags(PROTECTED) and AddExtensionStruct(&extra) (a VkBaseOutStructure, since LinkExtensionStructs
+       writes pNext into it) and CHECKs sType, pNext, flags and the signal's stageMask (ALL_GRAPHICS, distinct from the
+       waits').
+   (d) "pool info: pNext lost": "A command pool's switches" adds a structure and CHECKs pNext.
+7. S Step 5: "a value of a timeline semaphore, a counter that the host raises only after the case (Step 7 explains
+   timelines)".
+8. S Step 7: "The fill writes 19, so a word of 19 means it ran" (measure59.cpp line 477: Fill(..., 19u, ...)).
+9. S Command.hpp Begin @brief: "Refused, with InvalidArgument, in every other state: for Executable and Invalid the
+   message says to Reset first (Begin never resets); for Recording and Pending, that only an initial one can begin."
+   Figure engine_buffer: Begin box "refused from every other state" with both messages; MarkComplete box gains "from
+   anything else: FRG_ASSERT, state unchanged". Rendered in chromium and looked at.
+10. S Step 13 @why: "a few fields".
+11. S Step 13 @seen: "(TestEngine 59 upto runs those)".
+12. S fixit 59a main.cpp: a comment above cb.MarkSubmitted(): marked before the check of `sent` so that this program
+   shows the assert; your own code marks only after the submission succeeds, as Command.hpp says. (broken.txt names
+   Reference.cpp lines only, so no line moved on the page.) verify_fixits.sh 59a: ok (broken: not passing; fixed: PASS).
+13. Fixit 58a's answer: fixed with Lesson 58 (its FIXES1, finding 9); this page rebuilt after it.
+
+What I ran
+- python3 mutations.py (ONLY='-'): unchanged 35 of 35; then all 40 with JOBS=1: 40 CAUGHT (renders/mutations.out).
+- simulate.py every, rm cache/fullref.syms, simulate.py run ... 59: steps 0/11/12/13/14/15/16/17/18 = 3, 9, 11, 11,
+  13, 20, 21, 24, 31 of 31 (unchanged from before); final 31 of 31; upto exit 0. step-0.txt still 118 lines, so the
+  page's range 68-118 holds.
+- python3 tools/sync_test_titles.py, tools/make_headers_md.py.
+- bash build.sh 59: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures all found, no flagged names;
+  term links read, each in its sense ("moved" in step 14 is a C++ move: right).
+- bash verify_fixits.sh ... 59a: ok.

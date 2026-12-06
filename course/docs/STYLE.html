@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House style — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">1. Naming</a>
+<a href="#sec1">2. Formatting</a>
+<a href="#sec2">3. Comments</a>
+<a href="#sec3">4. Object orientation, and where to stop</a>
+<a href="#sec4">5. Error handling</a>
+<a href="#sec5">6. Testing</a>
+<a href="#sec6">How a lesson is written</a>
+<a href="#sec7" class="sub">The scenario must be a story a beginner can follow</a>
+<a href="#sec8" class="sub">Build the idea up, do not state its conclusions</a>
+<a href="#sec9" class="sub">Every number is explained where it appears</a>
+<a href="#sec10" class="sub">No one-line summaries standing in for explanation</a>
+<a href="#sec11" class="sub">It should read like someone explaining, not like notes</a>
+<a href="#sec12" class="sub">Say it once, and open the box first</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Documentation</span></div>
+<div class="eyebrow">Docs</div>
+<h1>House style</h1>
+<p>Every header, source file and test in the engine track follows this. It is short
+on purpose: a style guide nobody finishes reading is a style guide nobody applies.</p>
+<p>If you disagree with something here, change it here first, then change the code.
+A rule that lives only in your head is not a rule.</p>
+<hr />
+<h2 id="sec0">1. Naming</h2>
+<table>
+<thead>
+<tr>
+<th>Thing</th>
+<th>Convention</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Types (class, struct, enum)</td>
+<td><code>PascalCase</code></td>
+<td><code>MemoryAllocator</code>, <code>DeviceVerdict</code></td>
+</tr>
+<tr>
+<td>Methods and free functions</td>
+<td><code>PascalCase()</code></td>
+<td><code>ScoreDevice()</code>, <code>FindMemoryType()</code></td>
+</tr>
+<tr>
+<td>Local variables and parameters</td>
+<td><code>camelCase</code></td>
+<td><code>familyIndex</code>, <code>handleType</code></td>
+</tr>
+<tr>
+<td>Private data members</td>
+<td><code>camelCase_</code></td>
+<td><code>instance_</code>, <code>familyIndex_</code></td>
+</tr>
+<tr>
+<td>Public data members (plain structs)</td>
+<td><code>camelCase</code></td>
+<td><code>BufferDesc::usage</code>, <code>DeviceDesc::queueFamilyIndex</code></td>
+</tr>
+<tr>
+<td>Constants and <code>constexpr</code></td>
+<td><code>kPascalCase</code></td>
+<td><code>kApiFloor</code>, <code>kMaxRayTypes</code></td>
+</tr>
+<tr>
+<td>Enum values (<code>enum class</code>)</td>
+<td><code>PascalCase</code></td>
+<td><code>LogLevel::Warning</code></td>
+</tr>
+<tr>
+<td>Namespaces</td>
+<td>lowercase, short</td>
+<td><code>frg</code></td>
+</tr>
+<tr>
+<td>Macros (engine only)</td>
+<td><code>FRG_UPPER_SNAKE</code></td>
+<td><code>FRG_ASSERT</code>, <code>FRG_TRY</code></td>
+</tr>
+<tr>
+<td>File names</td>
+<td>match the primary type, in its module's folder</td>
+<td><code>include/Devices/Instance.hpp</code>, <code>src/Devices/Instance.cpp</code></td>
+</tr>
+</tbody>
+</table>
+<p>The trailing underscore on private members is the one rule people push back on.
+It earns its place: inside a method, <code>instance_</code> versus <code>instance</code> instantly tells
+you whether you are touching object state or a local, with no scrolling and no IDE.
+It also frees the clean name for constructor parameters, as <code>Queue</code> does in <code>Device.hpp</code>,
+<code>Queue(VkQueue handle, uint32_t familyIndex) noexcept : handle_{handle}, familyIndex_{familyIndex} {}</code>,
+without <code>this-&gt;</code> games.</p>
+<h2 id="sec1">2. Formatting</h2>
+<ul>
+<li>Braces on their own line (Allman) for functions, classes and any block of more
+  than one line. A one-line body stays on its line: <code>if (!ok) return Err(...);</code>.</li>
+<li>4-space indent. No tabs.</li>
+<li>About 120 columns. Break when it helps reading, not because a counter says so.</li>
+<li>One blank line between functions.</li>
+<li><code>#pragma once</code>, never include guards.</li>
+<li>Includes, in a <code>.cpp</code>: its module's <code>"Pch.hpp"</code> first (the standard library
+  headers that module uses), then the file's own header, then the other engine
+  headers it needs, as <code>&lt;Module/Header.hpp&gt;</code>, then third-party ones.</li>
+<li>Includes, in a header: exactly what its own declarations need, and nothing an
+  implementation needs: engine headers, Vulkan, the standard library, each group
+  together.</li>
+</ul>
+<h2 id="sec2">3. Comments</h2>
+<p>Three kinds, and they have different jobs.</p>
+<p><strong>File banner.</strong> Every file opens with one. What this file is for, and any context
+a reader needs that is not obvious from the code. This is where you explain <em>why</em>
+the file exists, not what it contains.</p>
+<p><strong>Declaration comments.</strong> Above every public declaration in a header. State the
+contract: what it does, what it requires of the caller, what it guarantees, and
+how it fails. Use <code>///</code> for a line or two, and a <code>/** */</code> block with <code>@brief</code> for more, so
+tooling (Doxygen) can pick it up. From <code>Devices/PhysicalDevice.hpp</code>:</p>
+<pre><code class="language-cpp">/**
+ * @brief   Judges one device.
+ * @details Rejection always explains itself: &quot;no suitable GPU found&quot; with no
+ *          reason is among the least actionable errors an application can emit.
+ *          Scoring, for suitable devices only: discrete beats integrated beats
+ *          the rest, and device-local memory breaks ties within a type.
+ *
+ * @par What must hold
+ * A device that fails a requirement is not suitable, is not scored, and its rejectReason says why. The checks come
+ * in this order, and the reason names the first that fails: the API version (a Vulkan version, at least the floor),
+ * the required extensions, the subgroup operations, then a queue family meeting every demand simultaneously. That
+ * last one is the bug this exists to prevent. A suitable device has the first such family in @c queueFamily, and a
+ * score.
+ */
+[[nodiscard]] DeviceVerdict ScoreDevice(const DeviceDescription&amp; device,
+                                        const DeviceRequirements&amp; requirements);
+</code></pre>
+<p><strong>Implementation comments.</strong> Inside function bodies, using <code>//</code>. Only for things
+the code cannot say itself: why this order, why this looks wrong but isn't, which
+spec paragraph forced this. Never restate the line below you.</p>
+<pre><code class="language-cpp">// Not SPIR-V: refused here, before a driver can crash on it (found 28 September, by Lesson 21's tests).
+</code></pre>
+<p>A comment that repeats the code is worse than no comment, because it becomes a
+lie the first time someone edits one and not the other.</p>
+<h2 id="sec3">4. Object orientation, and where to stop</h2>
+<p>Use classes for <strong>lifetime and invariants</strong>. A <code>Buffer</code> that cannot exist without
+valid memory bound to it is a class doing its job.</p>
+<p>Do not use classes for <strong>grouping loose data that the GPU will read</strong>. That is a
+layout decision, and the GPU's needs win.</p>
+<p>Concrete rules:</p>
+<ul>
+<li>No <code>virtual</code> unless two implementations exist <em>today</em>. Speculative interfaces
+  age badly. Mark classes <code>final</code> by default; remove it when you need to.</li>
+<li>Never <code>virtual</code> in a path that runs per-draw or per-frame.</li>
+<li>Rule of five, or rule of zero. Nothing in between. If you write a destructor,
+  you have decided what copying and moving mean; say so explicitly, even if the
+  answer is <code>= delete</code>.</li>
+<li>Resource types are non-copyable. Two objects owning one <code>VkBuffer</code> means two
+  destroy calls on one handle.</li>
+<li>Movable where it buys something (returning from a factory). Moved-from objects
+  must be safely destructible, which means nulling the source handles.</li>
+<li>Prefer handles or indices into flat arrays over pointer graphs for anything
+  you traverse often.</li>
+</ul>
+<h2 id="sec4">5. Error handling</h2>
+<p>The engine does not throw. Anything that can fail returns a <code>Result</code>: the value,
+or the reason there is none (Lesson 10). An object that needs Vulkan to exist is
+made by a function that returns <code>Result&lt;T&gt;</code> (<code>Instance::Create</code>, a builder's
+<code>Build</code>), so a half-made object is never handed out.</p>
+<p>A broken promise by the caller (a null handle passed where one is required, an
+index out of range) is a bug in the program, not a failure to report: <code>FRG_ASSERT</code>
+stops there, with the reason.</p>
+<p>Every <code>VkResult</code> is checked. No "this one can't fail". Inside the engine, Lesson 10's
+macros make that one line: <code>FRG_CHECK(vkCall(...))</code> turns a failed call into an error
+returned from the function, and <code>FRG_TRY(auto x, Make())</code> passes on the error of a
+<code>Result</code>. The macros live in <code>frg/src/Core/Macros.hpp</code>, which an app never sees. An app
+writes <code>Core::Call("vkCall", [&amp;] { return vkCall(...); })</code>, which returns a
+<code>Result&lt;void&gt;</code>, and passes on an error with <code>if (!x) return x.GetError();</code>.</p>
+<h2 id="sec5">6. Testing</h2>
+<p>Public behaviour is tested. Private helpers are tested through the public surface.</p>
+<p>A test names one property. If you cannot name the property in the test title,
+you do not yet know what you are testing.</p>
+<p>Prefer pure functions for anything with real logic in it. A function that takes
+facts and returns a decision can be tested on a laptop with no GPU, in
+microseconds, with fabricated inputs that would be difficult to produce on real
+hardware. This is the single highest-leverage design decision in the library and
+most Vulkan code does not make it.</p>
+<h2 id="sec6">How a lesson is written</h2>
+<p>The engine style above is about code. This is about the prose, and it exists
+because the first draft of the course failed at it: pages that told an
+experienced engineer which decisions had been made, instead of teaching anyone
+the thing. The rules below are what changed.</p>
+<h3 id="sec7">The scenario must be a story a beginner can follow</h3>
+<p>The opening scenario is not a teaser and not a war story. It is the reason the
+lesson exists, told so that someone who has never met the topic understands what
+is about to go wrong and why they should care.</p>
+<ul>
+<li>Start where the reader already lives: ordinary C++, a game they have played, a
+  bug anyone could hit. Not inside the failure of a system they have not built yet.</li>
+<li>Explain the thing before it breaks. A scenario that opens on a validation error
+  assumes the reader knows what was supposed to happen.</li>
+<li>Say what the reader would reasonably expect, then show what actually happens.
+  The gap between those two is the lesson.</li>
+</ul>
+<p>Bad, and the reason this section exists: <em>"A validation error at shutdown: a
+buffer destroyed twice. You find the call site and it looks fine."</em> — the reader
+does not yet know what a handle is, what destroys it, or why anything would
+destroy it twice.</p>
+<h3 id="sec8">Build the idea up, do not state its conclusions</h3>
+<p>Every explanation earns its conclusions in this order: what the thing is; how it
+generally works; what goes wrong if you do the obvious thing; why the fix works;
+what it costs. A sentence like <em>"one template is one place to be correct"</em> is the
+last line of that chain, and on its own it teaches nothing.</p>
+<ul>
+<li>Show the naive version first, in code, and let it fail.</li>
+<li>Then the fix, and say plainly what is better and what is worse about it.</li>
+<li>Prefer a worked example to an assertion. If you write that something is slow,
+  wrong or subtle, show the case.</li>
+</ul>
+<h3 id="sec9">Every number is explained where it appears</h3>
+<p>If a number appears — 32 lanes, 64 bytes, 256 vertices, 16 bytes of alignment —
+the same paragraph says where it comes from, who decides it, whether it differs
+by device, and how the reader finds theirs. A number the reader cannot account
+for is a number they will mistrust or, worse, hardcode.</p>
+<h3 id="sec10">No one-line summaries standing in for explanation</h3>
+<p>Each thing the reader implements gets a real explanation: what it is for, what
+would happen without it, and what a reader might wrongly assume. "In one line:
+an empty wrapper that owns nothing" was in the first draft of every lesson, 139
+times over, and it described the shape of the code rather than its purpose.</p>
+<h3 id="sec11">It should read like someone explaining, not like notes</h3>
+<p>Full sentences, in an order that carries the reader. Tables and lists are for
+things that are genuinely parallel — a comparison, a set of options — not a way
+to avoid writing the connective tissue between ideas.</p>
+<h3 id="sec12">Say it once, and open the box first</h3>
+<p>Added 27 November, after the pages had grown to say one fact up to six times and
+still left the thing itself a black box. Lesson 01 is the first page written this
+way; the others follow.</p>
+<ul>
+<li><strong>Explain once.</strong> Every new word is defined and every "why" is given, once,
+  where it is needed. Saying a thing twice is not explaining it more fully.</li>
+<li><strong>Open the box before building.</strong> What the thing is for, where it sits, then
+  one example followed through with numbers.</li>
+<li><strong>One new word at a time</strong>, with its own sentence and a small example.</li>
+<li><strong>Show before telling.</strong> A picture, a table or a trace first, sentences after.</li>
+<li><strong>Never dictate the code.</strong> A step that asks for code gives a <em>trace</em> (code
+  that calls the function, with the state after each line), the contract, any
+  further cases, and questions to work by hand. It shows the function from
+  outside; how it works inside is for the learner to find.</li>
+<li><strong>Details that are true but not needed</strong> to write the code go in a closed box.</li>
+</ul>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

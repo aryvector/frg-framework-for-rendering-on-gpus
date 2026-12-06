@@ -1,0 +1,188 @@
+REVIEW_D of Lesson 153 "Cooperative matrices from a shader" (independent reviewer, 12 November 2026)
+
+SUMMARY
+The conversion is sound. The two shaders are out of apps/lesson153, which now holds only README.md and expected.spec.
+reference_apps/lesson153 and the answer agree file for file once the markers are stripped. The reference app passes all
+five stages here, 6 of 6. The page's Linux checker lines work exactly as written: I ran them and they print
+"PASSED, portable path only". Every VUID and spec quote I looked up is right. The variants.out line numbers the page
+cites are right. The rules are enough to write all three files.
+
+The faults are about what was run and what was not, and about one false reason:
+- E: "460 is what the other shader needs" is false. coopmat.comp at #version 450 compiles and passes stage 3, 3 of 3
+  (finding 1).
+- G: the cooperative path's numbers on the RX 9070 XT are credited to the 10 November run with the checker "as
+  shipped now". The only record of those numbers is the 27 September run, made with the older checker. It gives
+  2.4e-7 where the page says 2.38e-7 (finding 2).
+- G: one sentence predicts a result on a GPU that was never run, without saying so (finding 3).
+- G: the learner runs Windows, and nothing tells them where to see whether their own coopmat.comp ran and passed on
+  their GPU (finding 4).
+- G: the answer's shaders still ship, unheld, in tools/verify/coopmat, and Step 12 points the learner to them
+  (finding 5).
+- G: ToHalf's rounding, which the lesson teaches, passes every check. A measured region check catches it
+  (finding 6).
+- Smaller points: findings 7 to 9.
+Counts: E 1, G 6, S 2.
+
+What I ran
+- Page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/153 /home/you/gpud-course --out /tmp/work-0/rvD/153.html
+    wrote /tmp/work-0/rvD/153.html
+  With link tags removed, it is identical to the course's lessons/153-cooperative-matrices.html (diff: 0 lines). No '"frg/'
+  and no 'frg/include/frg' anywhere in it (grep -c: 0).
+- check_api_names.py: "mentions flagged: 0". tools/term_links.py on the page: every link is in the right sense
+  (logs = the engine's log, extensions = device extensions, family = queue family).
+- Playwright at 390 px, all 15 held parts pressed and held: {"opened":15,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}.
+  Figures cropped at 390 px (/tmp/work-0/rvD153154/shots/153-390-fig*.png). Each scrolls sideways inside its own box,
+  which item H accepts.
+- answer/ with markers stripped (appsim.split and at_step) against /tmp/bundle/reference_apps/lesson153: main.cpp,
+  portable.comp and coopmat.comp all EQUAL. Course apps/lesson153: README.md and expected.spec only.
+  tools/verify/coopmat/{portable,coopmat}.comp against the reference app: identical (diff prints nothing).
+- The reference app on my own scratch course (/tmp/work-0/rvD153154/course, built as run_reference_apps.sh builds it),
+  under flock, nice -n 10, FRG_NO_RECORD=1:
+    FRG_NO_RECORD=1 flock /tmp/work-0/runapps.lock nice -n 10 ./RunApps.sh 153
+      6 of 6 passing.
+      All five stages passed for lesson 153.
+  out.png md5 537f859e... is the same as the course's lessons/images/153-step-11.png.
+- The Linux checker lines of Step 12, exactly as written, run from the scratch course with the reference's shaders in
+  apps/lesson153 (script /tmp/work-0/rvD153154/linux153.sh, output linux153.out); rc=0:
+      validation layer: on
+      device: llvmpipe (LLVM 20.1.2, 256 bits) (Vulkan 1.4), subgroup size 8
+      cooperative matrices, 16 x 16 x 16, fp16 x fp16 -> fp32, subgroup scope: not available (no VK_KHR_cooperative_matrix)
+      portable path   : largest difference from the CPU 2.38e-07; layout columns wrong in 0 of 98304 values: PASS
+      image from the portable path: v153.raw
+      validation errors: 0
+      PASSED, portable path only: this device cannot run the cooperative path
+  The lines work as written, and nothing is written into the course. The Windows line (tools\verify\coopmat\VerifyCoopMat.bat)
+  could not be run here. Read: it changes to its own folder, finds the compiler through ..\..\..\frg\FindCompiler.bat
+  (present), compiles portable.comp and coopmat.comp from that folder, builds and runs. So the page's sentence "with
+  the shaders in its own folder ... which are the reference's" is true.
+- coopmat.comp at #version 450: glslangValidator -V --target-env vulkan1.3 compiled it (rc=0), and
+  shadertool.sh cm450.comp --check apps/lesson153/expected.spec --methods-only printed "3 of 3 passing" (finding 1).
+- ToHalf truncating (variants.py's own edit) through RunApps on the scratch course: "All five stages passed". The mean
+  of each 64-pixel band of out.png (python, PIL):
+      reference   0.501584 0.505560 0.501214 0.501663
+      truncating  0.501345 0.505560 0.501225 0.501439      1,106 pixels differ, by at most 1
+  A numpy model of the same arithmetic (/tmp/work-0/rvD153154/half.py) gives exactly these means. A scratch spec with
+  one more check, region 0 0 64 128 mean 0.5015 0.5017 (/tmp/work-0/rvD153154/tight153.spec), through
+  shadertool.sh --check-image: reference "7 of 7 passing"; truncating "FAILED The halves are rounded to nearest ... mean
+  brightness 0.5013 ... 6 of 7 passing" (finding 6).
+- VUIDs in validusage.json: 06434, 08985, 02785, 08987, 03878, 06331, 08740: present, and the quoted text matches.
+  Spec 1.3.275 fundamentals.adoc 1166-1173 ("Valid Usage for Structure Pointer Chains"): the pNext quote matches.
+- Cross-references read: Lesson 05 Step 7 (the include form), 06 Step 15 (SetPhysicalDevice), 10 Steps 26, 27 and 30, 19
+  (part-full), 55 Step 12 (SetSpecialization, AddStageFlags), 62 line 56 (full subgroups from SPIR-V 1.6), 115 (the loader
+  exports no extension function). docs/STATUS.md lines 48-57, 97-105, 135-141 and 550-553 (the Windows runs).
+- variants.out lines the page cites (11-26, 27-42, 43-59, 60-70, 188-203, 204-213, 214-223, 224-239, 240-251, 252-261,
+  262-271): each is the variant it is cited for.
+- sim/summary.json: 0 stage 2; 7, 8 and 9 stage 3 with no shader; 10 stage 3 with 0 of 3; 11 and final 6 of 6. The @seen and
+  @checks notes agree with step-K.txt.
+- check_prose.py reports "its top line does not begin 'Lesson 15 · Part N · Week N'" for every three-digit lesson. That is
+  the tool's two-digit pattern, not this page.
+
+Findings
+
+1. E  Step 10, rule 1 (lesson.md line 473): "At #version 450 it compiled and all six passed too ...; 460 is what the other
+   shader needs". Also README, "What the checks cannot see": "460 is what coopmat.comp needs".
+   Evidence: coopmat.comp with only "#version 460" changed to "#version 450" compiles with glslangValidator
+   (vulkan1.3, rc=0). Through RunApps' stage-3 path, "shadertool.sh ... --check expected.spec --methods-only", it prints
+   "3 of 3 passing". Neither shader needs 460. Step 11's rule 1 requires `#version 460` and gives no reason for the
+   version.
+   Fix: say what was measured: both shaders compile at 450 too (portable.comp ran 6 of 6, coopmat.comp passed stage 3,
+   3 of 3), and 460 is only the course's choice for new shaders. Or drop the version from the rules' reasons. Change
+   the README sentence to match.
+
+2. G  Step 4, third bullet (line 143), Step 3's last sentence (line 128), Step 12's "Done when" (line 578), and README "What
+   was run where": "It has run on one GPU, an AMD Radeon RX 9070 XT, through this checker as shipped now (VerifyWindows
+   test 21, 10 November): `... supported`, then `ALL PASSED, cooperative path included`, 1.04e-7 from the CPU, every
+   [[layout]] value exact, 2.38e-7 from the portable path."
+   Evidence: docs/STATUS.md records the following.
+   - 8 November (line 53): "ALL PASSED, cooperative path included" (validation errors: 0). No numbers.
+   - 10 November (line 103): "the cooperative-matrix check, its cooperative path included". No numbers.
+   - The numbers appear only for 27 September (lines 550-553: "1.04e-7 from the CPU, every layout value exact, 2.4e-7
+     from the portable path"). That run used the checker of that day (build124, renamed on 7 November). The stage
+     check (cooperativeMatrixSupportedStages) was added on 8 November (FIXES1, finding 7).
+   - "2.38e-7 from the portable path" is printed nowhere for that GPU. 2.38e-7 is lavapipe's portable-to-CPU figure
+     (make.out, and my run above).
+   - No coopmat_report.txt exists anywhere on this machine (find /).
+   So the page joins a date and a checker version to numbers from another run, against maintainer rule 3. Step 3's "On
+   the RX 9070 XT the result was exact" also says more than was measured: the sums were 1.04e-7 from the CPU's, and the
+   layout values were exact. Whether that GPU ran one subgroup or two per workgroup was never recorded.
+   Fix: "On 27 September, with the checker of that day (before the stage check): supported; ALL PASSED, cooperative path
+   included; 1.04e-7 from the CPU, every layout value exact, 2.4e-7 from the portable path (docs/STATUS.md). On 8 and
+   10 November, with this checker as shipped now: ALL PASSED, cooperative path included; its numbers were not
+   recorded." In Step 3: "On the RX 9070 XT every layout value was exact and the sums 1.04e-7 from the CPU's; how many
+   subgroups a workgroup ran there was not recorded." Make the same change in the README.
+
+3. G  Step 5, last paragraph (lines 189-194): "On a GPU that lists the shape, the first fails the app's own check". The
+   README says the same under "What the checks cannot see".
+   Evidence: B loaded column-major in coopmat.comp has never run anywhere. Lavapipe never loads the file, and the RX 9070
+   XT runs used the reference's shaders. The sentence is a sound prediction: a column-major load of row-major B reads
+   B transposed, and "B read transposed" in portable.comp put 98,304 of 98,304 layout values wrong (make.out 11-26).
+   But it is stated as an outcome, in the paragraph that is meant to say what this GPU cannot show. Everything else
+   about the cooperative path does say what was run: the outcome, Steps 4 and 11, and Step 11's rules.
+   Fix: "On a GPU that lists the shape, the first would fail the app's own check: it reads B transposed, which in
+   portable.comp put every layout value wrong (Step 5's first row). That has not been run."
+
+4. G  Step 12 and the README. The learner runs Windows. Nothing tells them how to see whether their own coopmat.comp ran
+   on their GPU, and whether it passed.
+   Evidence:
+   - RunApps prints nothing of the app's log when the app passes (Lesson 154, Step 11, says so for its own checks).
+   - The lines that settle it are "cooperative matrices, ... subgroup scope: supported" and "cooperative path: largest
+     difference ... - PASS". They are in apps\lesson153\build\run.log (RunApps.bat line 188).
+   - The only lines on the page that run the checker on the learner's shaders are for Linux. On Windows,
+     VerifyCoopMat.bat runs the reference's shaders.
+   - So on the RX 9070 XT, "All five stages passed" looks the same whether coopmat.comp ran or not.
+   This is the one place where the learner's GPU can do what the course's cannot.
+   Fix: in Step 12's "Done when" and in the README's "Running it": "On your GPU, open apps\lesson153\build\run.log.
+   'subgroup scope: supported', then 'cooperative path: ... PASS', means your coopmat.comp ran and was right.
+   'not available' means it was not run."
+
+5. G  Step 12 (lines 564-567) and the shipped folder tools/verify/coopmat. portable.comp and coopmat.comp there are
+   identical to the answer of Steps 10 and 11 (diff). build153.cpp holds Step 8's device questions in raw Vulkan
+   (properties, shapes, stages, features). All of it is outside any press-and-hold, and the page names the folder:
+   "with the shaders in its own folder, tools/verify/coopmat, which are the reference's".
+   Evidence: the D brief says "the learner writes ... EVERY shader of the app" and "the reference code held behind
+   press-and-hold". The writer's notes give this to the maintainer, so it is not hidden, but it is not settled.
+   Fix (maintainer): make VerifyCoopMat.bat compile apps\lesson153\portable.comp and coopmat.comp (the learner's) when
+   they exist, and say so when they do not; keep the reference shaders in the maintainer bundle. That also gives the
+   learner a Windows way to run the checker on their own shaders (finding 4). Until then, Step 12 should not call the
+   folder's shaders the reference's without saying they are the answer to Steps 10 and 11.
+
+6. G  ToHalf's rounding (Step 2, Step 7's rule 2) is taught, and no check sees it left out. Step 7's rule and the README
+   say "checked only by reading it". A measured check catches it.
+   Evidence (What I ran): the truncating ToHalf moves band 0's mean from 0.501584 to 0.501345 and band 3's from
+   0.501663 to 0.501439. `region 0 0 64 128 mean 0.5015 0.5017` passes the reference (7 of 7) and fails the truncation
+   (6 of 7, "mean brightness 0.5013").
+   Why it holds on any GPU:
+   - The picture is made on the CPU (lround) from C.
+   - C is within 2.4e-7 of the CPU's double on the portable path and 1.04e-7 on the cooperative one (27 September).
+   - A pixel's byte can change only within about 6e-5 of a half level, so a correct app's band mean moves by about
+     1e-6 at most. That is my estimate, not measured on another GPU. The bounds sit 8.4e-5 below 0.501584 and 1.16e-4
+     above it.
+   - The input has no randomness.
+   The existing region check's 0.49 to 0.51 cannot see it.
+   Fix (maintainer, a spec change): add that check, or narrow the blur region's range to 0.5015 to 0.5017 with a why
+   that names the rounding. Then move "ToHalf truncating" in Step 5's table to "stage 5, 6 of 7", and update the
+   README's failure table and its "Four changes pass" list, Step 7's rule, and the counts (6 to 7). appsim and
+   variants.py would need re-running.
+
+7. G  tools/verify/coopmat/README.md (shipped, read by the learner): "(Lesson 153's Step 8 has the lines, run in a copy of
+   this folder)". The lines are now in Step 12; Step 8 is "Asking the device first". The writer's notes treat the
+   folder as outside their files, but the page sends the learner there.
+   Fix: "Step 12".
+
+8. S  Step 4, third bullet: "NVIDIA and Intel GPUs list shapes of their own and have not run it". The "At work" box says
+   "Which vendors' drivers offer it today was not checked here." The first sentence says as a fact what the second says
+   was not checked.
+   Fix: "No NVIDIA or Intel GPU has run it."
+
+9. S  Step 12's Linux lines: if the learner has not written coopmat.comp yet, the second line's cp fails, the "&& cd" does
+   not run, and the next four lines run in the course folder, failing on files that are not there. Nothing breaks, but
+   the messages are puzzling.
+   Fix (optional): one sentence, "both shaders must exist first".
+
+The task's own questions
+- Every sentence about the cooperative path, checked against what was run. Outcome: "compiled and checked here, but not
+  run": true. Step 4: "was not run here": true. Steps 5, 11 and 12: true, except finding 3's prediction, stated as a
+  result. Step 3's "the result was exact" and Step 4's date, checker and numbers are finding 2. The README makes the
+  same three claims.
+- The Linux checker lines work as written: run, output pasted above. The Windows line could not be run here. What it
+  runs, read in the .bat, is what the page says it runs.

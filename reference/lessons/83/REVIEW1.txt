@@ -1,0 +1,104 @@
+REVIEW1 of Lesson 83 "Draw indirect and multi-draw" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the variants table, the expected.spec probes, the shaders and the warm-up (fixit 82a) are
+right, and fixit 83a works. But the app's fallback for a GPU without multiDrawIndirect can never run: the call is
+checked as a draw of 4 before the fallback, so on such a GPU the app exits with Lesson 82's 02718 problem. Step 7
+also sends the learner to Lesson 77's app for an image read-back and a host barrier that app does not have, and gives
+the first hand-written dynamic rendering of the apps in half a line. RunApps cannot tell an indirect call from four
+vkCmdDraw.
+
+What I ran
+- Read /tmp/bundle/lessons/83/lesson.md, the built page lessons/83-draw-indirect-and-multi-draw.html (as text; its 4
+  figures and images/83-step-8.png rendered and viewed; no horizontal scroll at 390 px), apps/lesson83/{README.md,
+  expected.spec}, answer/{main.cpp, shader.vert, shader.frag} (the same as /tmp/bundle/reference_apps/lesson83 apart from
+  the step markers), renders/{make.out, measure83.cpp, variants.py, variants.out}, sim/step-{0,7,8}.txt, final.txt,
+  summary.json.
+- Checked every number in Steps 2-4 against make.out 1-32 and the variants table in Step 5 against variants.out:
+  unchanged 6 of 6; firstVertex 0, 4 of 6 (far corner and draw three fail); vertexCount 3, 3 of 6; every firstInstance 0,
+  2 of 6; a branch, stopped at stage 3 with "OpBitwiseAnd does not appear in the compiled shader" (and a second failure,
+  OpBranchConditional 3 times). The page agrees with all of it.
+- Worked out each probe in expected.spec from the pool's coordinates (pixel centre to NDC, minus the quadrant's
+  centre). (96, 51) is covered by the quad's second triangle and by the pool triangle. (77, 51) and (77, 115) are covered
+  only by the second triangle. (32, 96) is inside draw 2's triangle. The "why" texts are right, and so is the README's
+  table of failing checks.
+- Cross-references looked up: Lesson 82 Step 1, Step 3 and Step 7's @why; Lesson 82 Step 4 (commands written on the
+  GPU); Lesson 78 Step 5 ("A device asked for a feature it lacks is not made"); Lesson 77's reference app
+  (/tmp/bundle/reference_apps/lesson77/main.cpp).
+- Fixit 83a (this lesson's own, Lesson 84's warm-up) through a read-only copy of verify_fixits.sh: "ok". Its broken
+  output is identical to the bundle's broken.txt. Fixit 82a (the warm-up) was verified for Lesson 82: "ok".
+
+Findings
+
+1. E  answer/main.cpp 69-71 and 105-108; lesson.md 126-128 (Step 7 "What you write" 3), 132-133 (item 5: "vkCmdDrawIndirect
+   of 4, or, without multiDrawIndirect, four of 1") and 141 (@why "one call, or four ... the picture is the same").
+   What is wrong: the fallback can never run. ValidateIndirectDraw is called with drawCount 4 whatever the limits say. On
+   a GPU without multiDrawIndirect, Lesson 82's answer returns "4 draws without the multiDrawIndirect feature
+   (VUID-vkCmdDrawIndirect-drawCount-02718)" and "4 draws, above maxDrawIndirectCount, 1" (the spec makes the limit 1
+   then: features.adoc 456-458). Fail() then exits before the "four of 1" branch. The page promises a path that the code
+   makes unreachable, and no run here can show it.
+   Fix: check the call that is actually recorded. With multiDrawIndirect: ValidateIndirectDraw(size, usage, 0, 4, 16, 16,
+   limits). Without it: ValidateIndirectDraw(size, usage, k * 16, 1, 16, 16, limits) for each k. Say in item 3 that
+   the check is of the call as it will be made. Add a variant to variants.py that forces limits.multiDrawIndirect =
+   false, so the fallback is run once here.
+
+2. E  lesson.md 120-122 (Step 7 item 1: "Keep the instance, the allocator, the pool and the read-back") and 133-134 (item
+   5: "the copy and the host barrier, as Lesson 77's"); README.md 17 and 28 ("Lesson 77's app: ... the read-back").
+   What is wrong: Lesson 77's app (reference_apps/lesson77/main.cpp) has no image, no vkCmdCopyImageToBuffer and no
+   RecordHostReadBarrier. Its "read-back" is output.Invalidate() of a storage buffer after a COMPUTE_SHADER to HOST
+   vkCmdPipelineBarrier, and its pixels are built on the CPU (lines 86-132). Its allocator is
+   AllocatorBuilder().SetDeviceAddresses(true), on a device made with SetBufferDeviceAddress(true). Once "the buffers by
+   address" are taken out, that allocator does not belong either. The answer uses MemoryAllocator::Create(device). Lesson
+   76's app is the latest one that copies an image to a buffer with RecordHostReadBarrier.
+   Fix: name Lesson 76 for the image copy and the host barrier, or spell them out (TransitionImage to
+   TRANSFER_SRC_OPTIMAL, vkCmdCopyImageToBuffer, RecordHostReadBarrier(COPY, TRANSFER_WRITE), Invalidate). Say "the
+   allocator, made with MemoryAllocator::Create (no device addresses)". Change the README to match.
+
+3. G  lesson.md 132-133 (Step 7 item 5: "vkCmdBeginRendering, cleared to black; the pipeline, the viewport and scissor").
+   What is missing: this is the first app in the course that records rendering by hand. Of the reference apps before 83,
+   none calls vkCmdBeginRendering or any vkCmdDraw* (grep of /tmp/bundle/reference_apps/lesson56-77); they are
+   compute apps. The
+   VkRenderingAttachmentInfo (view, layout, CLEAR, STORE, clear colour with alpha 1) and VkRenderingInfo (renderArea,
+   layerCount 1, one attachment) appear only in "Compare with mine". There is no diagram, no @why for the opaque clear
+   colour, and no pointer to where the learner met them (the engine tests use them; Lesson 21 discusses dynamic
+   rendering's formats). For this learner that is an unexplained jump inside a {think} step.
+   Fix: break item 5 into concrete lines (members and their values), add a @why for the clear alpha 1 (the answer's own
+   comment: "opaque, so the picture shows in any viewer") and for setting the viewport and scissor (the builder makes
+   them dynamic), and point to the lesson that taught vkCmdBeginRendering.
+
+4. G  RunApps does not check that the app draws indirectly. The four squares come out the same from four vkCmdDraw(cb,
+   count, 1, firstVertex, i). An app that never calls ValidateIndirectDraw or FirstInstanceViolations also passes all
+   six image checks. The page says plainly what it does not check about the vertex shader (lesson.md 98-99), but not
+   this.
+   Fix: say it in the same sentence ("nor that the draws came from one vkCmdDrawIndirect"), or have the app log
+   "four draws from one call" and the harness require that line (the answer already logs it at main.cpp 121).
+
+5. G  The app cannot run on a GPU without drawIndirectFirstInstance: FirstInstanceViolations reports commands 1 to 3
+   and the app exits (main.cpp 72-74). The page says the features are asked for "as the GPU has them" but never says
+   the app needs the second one. maintainer rule 7 asks for what cannot be verified here to be said plainly.
+   Fix: one sentence in Step 7 or Step 9: "on a GPU without drawIndirectFirstInstance the app stops with the commands
+   it would break; the course's GPU has it (make.out 2)".
+
+6. E  lesson.md 140 (Step 7 @why: "Lesson 82, Step 3: the layer cannot see a first instance once it is in the buffer").
+   What is wrong: the layer's GPU-assisted validation does see it. Lesson 82 REVIEW1 finding 1 has the run: with
+   VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT, measure82 case 4 printed
+   "VUID-VkDrawIndirectCommand-firstInstance-00501".
+   Fix: "the layer's default checks cannot see ...", matching whatever Lesson 82 says after its fix.
+
+7. S  Figure "picture" (diagrams.py 67-81): it says "where RunApps looks" but marks none of the six probe points on the
+   drawing. They are listed as text beside it, and the quadrants are flat boxes, not the shapes. The two quad probes,
+   (96, 51) and (77, 51), are the point of Step 5's table (which half of the quad is missing), and they are not shown.
+   Fix: draw the triangle and the two halves of the quad in their quadrants (or put images/83-step-8.png there) and mark
+   each probe with a dot and its label.
+
+8. S  Figure "pool" (diagrams.py 23-45): the four draw rows are not linked to the ranges they name (v0-v2, v3-v8), so the
+   point of the step, that a command points at a range, is only written in the rows, not drawn.
+   Fix: a bracket or arrow from each draw row to its range of vertex boxes.
+
+9. S  Step 3 (lesson.md 65): "firstIndex 0 read the triangle's indices plus 3, half the quad, 351". "the triangle's
+   indices plus 3" can be read as "three more indices". It is indices 0 1 2 0 1 2 with 3 added to each: vertices 3, 4, 5
+   twice (as the "indexed" figure says).
+   Fix: "firstIndex 0 read 0 1 2 0 1 2, the triangle's indices and then the quad's first three, each plus 3: vertices 3, 4,
+   5 twice, half the quad, 351".
+
+10. S  Fixit 83a (this lesson's own): main.cpp line 1 calls it "Three meshes, one pool." Its title is "The third mesh
+   reads past the pool". The same mismatch is in 81a and 82a.

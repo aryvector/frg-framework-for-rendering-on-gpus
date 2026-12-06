@@ -1,0 +1,217 @@
+
+Lesson 47 · Pipeline caching
+
+  FAILED   Create makes an empty cache, which holds its header
+           watch.New() == (FRG::Test::ValidationLayerAvailable() ? 1u : 0u)
+             got: 2 == 1
+             validation errors other than the one asked for
+
+           Why this matters
+             An empty cache is where every program starts, the first time:
+             pipelines built through it fill it, if the driver keeps anything
+             (the course's GPU keeps nothing: 32 bytes, the header alone).
+
+           Hint
+             A null Handle() means Create did not call vkCreatePipelineCache
+             with MakePipelineCacheCreateInfo({}, flags), or did not keep the
+             handle; no validation error for EXTERNALLY_SYNCHRONIZED, that the
+             flags never reached Vulkan; another validation error at the end,
+             that CacheDeleter does not destroy the cache.
+
+  FAILED   A saved cache carries this device's identity
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x559ecff08520 has 1 leaked
+             objects that have not been destroyed.
+VkPipelineCache
+             0x30000000003
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             A cache is valid only for the driver and GPU that wrote it. Its
+             header says which - and that is what lets a loader say "saved by
+             another driver version" instead of stuttering mysteriously.
+
+           Hint
+             A header that does not match this device means SaveToFile wrote
+             something other than vkGetPipelineCacheData's bytes: the first 32
+             are the header Vulkan itself wrote.
+
+  FAILED   A cache that cannot be written is an error, logged once
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x559ecf978a50 has 1 leaked
+             objects that have not been destroyed.
+VkPipelineCache
+             0x30000000003
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             A folder that does not exist, or one the program may not write to:
+             the next run starts empty, and the person reading the log should
+             know why, once.
+
+           Hint
+             A success here means SaveToFile did not check that the file opened
+             and the bytes were written; two Error records, that SaveToFile
+             logged it twice (in fail and again before returning, say).
+
+  FAILED   A missing or foreign cache file only warns, and starts empty
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x559ece432210 has 2 leaked
+             objects that have not been destroyed.
+VkPipelineCache
+             0x30000000003, VkPipelineCache 0x40000000004
+The Vulkan spec
+             states: All child objects created on device that can be destroyed
+             or freed must have been destroyed or freed prior to destroying
+             device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             The first run of every program has no cache file, and a driver
+             update can make every old one foreign. Neither may stop the
+             program - it runs a little slower once, that is all.
+
+           Hint
+             An error returned here means FromFile propagated a missing file or
+             a rejected blob: log a Warning, and create an empty cache instead.
+
+  FAILED   A rejected cache file's warning says why
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x559ece432210 has 8 leaked
+             objects that have not been destroyed.
+VkPipelineCache
+             0x30000000003, VkPipelineCache 0x50000000005, VkPipelineCache
+             0x40000000004, VkPipelineCache 0x70000000007, VkPipelineCache
+             0x60000000006, VkPipelineCache 0xa000000000a, VkPipelineCache
+             0x80000000008, VkPipelineCache 0x90000000009
+The Vulkan spec
+             states: All child objects created on device that can be destroyed
+             or freed must have been destroyed or freed prior to destroying
+             device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             "Starting empty" alone leaves the reader to guess; the reason says
+             what to do: nothing on a first run, nothing after a driver update,
+             and look at the file when it is not a cache at all.
+
+           Hint
+             One sentence a verdict: WrongUuid is another driver version;
+             WrongVendor and WrongDevice another GPU; the rest (TooSmall,
+             BadHeaderSize, BadVersion) not a pipeline cache this driver can
+             read. The path in every line is std::filesystem::absolute(path),
+             so a relative one says which folder. A file that is there but does
+             not open says "could not be read", not "does not exist yet" (not
+             tested: see Lesson 47, Step 12).
+
+  FAILED   A cache is saved, loaded, and used again
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x559ecf097310 has 2 leaked
+             objects that have not been destroyed.
+VkPipelineCache
+             0x30000000003, VkPipelineCache 0x80000000008
+The Vulkan spec
+             states: All child objects created on device that can be destroyed
+             or freed must have been destroyed or freed prior to destroying
+             device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             On a driver that keeps its compiled pipelines in the cache, saving
+             it at shutdown and loading it at start-up is how the second run of
+             a program skips that work. The whole path, end to end, through
+             both SetCache.
+
+           Hint
+             No file, or an empty one, means SaveToFile did not ask
+             vkGetPipelineCacheData twice - size, then data. A failed load, or
+             a Warning, means FromFile refused the file it just saved: compare
+             HeaderOf with the header SaveToFile wrote. A pipeline that does
+             not build, that SetCache does not reach the description. (Whether
+             the bytes reach vkCreatePipelineCache cannot be tested on the
+             course's GPU: every cache there holds 32 bytes.)
+
+
+craft
+
+
+  13 of 19 passing.
+  For file, line and expression detail:  ./TestEngine.sh 47 verbose
+
+18:45:47.154  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.155  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.168  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.171  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ece401570 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+18:45:47.188  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.188  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.198  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.200  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ecff08520 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+18:45:47.216  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.216  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.225  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.227  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ecf978a50 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+18:45:47.243  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.244  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.252  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.254  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ece432210 has 2 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003, VkPipelineCache 0x40000000004
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+18:45:47.270  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.270  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.278  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.279  INFO     Pipeline          Pipeline cache saved: /tmp/frg_test47_saved.cache (32 bytes)  refimpl.cpp:6774
+18:45:47.281  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ece432210 has 8 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003, VkPipelineCache 0x50000000005, VkPipelineCache 0x40000000004, VkPipelineCache 0x70000000007, VkPipelineCache 0x60000000006, VkPipelineCache 0xa000000000a, VkPipelineCache 0x80000000008, VkPipelineCache 0x90000000009
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+18:45:47.297  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.297  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.306  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.308  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ece4f7a50 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+18:45:47.324  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+18:45:47.325  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+18:45:47.333  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+18:45:47.334  INFO     GraphicsPipeline  Pipeline built: 2 stages, 1 colour attachment (0.7 ms)      refimpl.cpp:6663
+18:45:47.334  INFO     Pipeline          Pipeline cache saved: /tmp/frg_test47.cache (32 bytes)      refimpl.cpp:6774
+18:45:47.334  INFO     GraphicsPipeline  Pipeline built: 2 stages, 1 colour attachment (0.3 ms)      refimpl.cpp:6663
+18:45:47.338  ERROR    Validation        vkDestroyDevice(): VkDevice 0x559ecf097310 has 2 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkPipelineCache 0x30000000003, VkPipelineCache 0x80000000008
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)

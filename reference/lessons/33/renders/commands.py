@@ -1,0 +1,41 @@
+"""Lesson 33, Step 13: every shadertool.bat line on the page, typed as it stands at a command prompt in a course-shaped
+folder, with the answer saved there as yours.frag: its exit code, and what it printed or drew.
+Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`.
+Not in your copy: it reads the lesson's page and the answer, and imports the maintainer's tools.
+    python3 commands.py COURSE > commands.out      (COURSE: a scratch copy of the course; yours.frag is written there)"""
+import re, subprocess, sys
+from pathlib import Path
+from PIL import Image, ImageChops
+sys.path.insert(0, 'C:/home/you/frgtools')
+from wintools import bat_env
+
+C = Path(sys.argv[1]).resolve()
+H = Path(__file__).resolve().parent
+# The agent's environment sets NoDefaultCurrentDirectoryInExePath; a learner's prompt does not, and without it a
+# command prompt finds shadertool.bat in the folder it is in.
+ENV = {k: v for k, v in bat_env({'FRG_NO_RECORD': '1'}).items() if k.upper() != 'NODEFAULTCURRENTDIRECTORYINEXEPATH'}
+LINES = [l for l in (H.parent / 'lesson.md').read_text().splitlines() if l.startswith('shadertool.bat ')]
+(C / 'yours.frag').write_text((H.parent / 'shaders' / 'step-12.frag').read_text())
+for f in ('low.png', 'sphere.png'):
+    (C / f).unlink(missing_ok=True)
+print(f'== the page\'s shadertool.bat lines: {len(LINES)}, each typed into cmd in the course folder, yours.frag the answer')
+NOLAYER = ERRORS = 0   # runs that said they ran without the validation layer; runs that reported validation errors
+for line in LINES:
+    # one string, so cmd reads the line as typed, unquoted
+    r = subprocess.run('cmd /q /c ' + line, cwd=C, capture_output=True, text=True, encoding='utf-8',
+                       errors='replace', env=ENV)
+    out = r.stdout + r.stderr
+    print(f'> {line}')
+    heading = next((l.strip() for l in out.splitlines() if l.startswith('Lesson ')), None)
+    passing = re.search(r'(\d+) of (\d+) passing', out)
+    if heading: print(f'  {heading}')
+    if passing: print(f'  {passing.group(0)}')
+    print(f'  exit code {r.returncode}')
+    NOLAYER += 'validation layers not installed' in out
+    ERRORS += 'validation error(s) were reported' in out
+ref = Image.open(C / 'lessons' / 'images' / '33-sphere-tbn.png').convert('RGB')
+for f in ('low.png', 'sphere.png'):
+    im = Image.open(C / f).convert('RGB')
+    print(f'  {f}: {im.size[0]} x {im.size[1]}' + ('' if f == 'low.png' else
+          f'; the same picture as Step 7\'s first sphere: {"yes" if ImageChops.difference(im, ref).getbbox() is None else "no"}'))
+print(f'  runs without the validation layer: {NOLAYER}; runs that reported validation errors: {ERRORS}')

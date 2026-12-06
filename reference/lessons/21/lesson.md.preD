@@ -1,0 +1,1913 @@
+lesson: 21
+title: Shaders and the pipeline builder
+emoji: 🧱
+kind: Engine
+time: about four and three-quarter hours, in three sittings: the warm-up and Steps 1 to 11 (what a pipeline is made of, then shader code), Steps 12 to 20 (the description, the assembly and the setters), Steps 21 to 27 (the checks, the hash, Build, compute, and a buffer that binds itself). Steps 11 and 20 are good places to stop.
+
+# Warm-up
+
+One fixit from Lesson 17, about fifteen minutes. A colleague's stage check passes all three of their tests and is
+still wrong: before you write a test, read their loop and say whose list it walks.
+
+@fixit 17b
+
+# Before you start
+
+@outcome
+The framework's pipeline builder. Shader code comes from a GLSL file compiled while the program runs, from a `.spv`
+file, or from SPIR-V words already in memory. A description holds every fixed choice a draw makes, set one setting at a
+time, and is checked before anything is created. Then it is turned into the structures Vulkan reads and built into a
+pipeline the GPU draws with; a compute pipeline's description comes next, and last, a buffer that binds itself to a
+draw as its vertices or its indices. Fifteen of the 50 tests need a GPU, and eleven of those draw and judge the picture.
+
+**Time:** about four and three-quarter hours, in three sittings: the warm-up and Steps 1 to 11 (what a pipeline is
+made of, then shader code), Steps 12 to 20 (the description, the assembly and the setters), Steps 21 to 27 (the checks,
+the hash, Build, compute, and a buffer that binds itself). Steps 11 and 20 are good places to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · One object for every fixed choice of a draw {background}
+
+A draw call says how many vertices to draw, and nothing else. Everything about how they are drawn comes from the
+{{pipeline|pipeline|pipeline,pipelines|One Vulkan object holding every fixed choice of a draw: its shader stages, how vertices are read and assembled, rasterisation, multisampling, the depth and stencil tests, blending, the attachments' formats and the layout of what the shaders read. Made once, then bound before drawing.}}
+bound before it: which shaders run, how vertices are read and assembled into triangles, which faces are culled, how
+many samples a pixel has, the depth and stencil tests, how colours are blended, and the formats of the images drawn
+into. One call, `vkCreateGraphicsPipelines`, reads all of it from one structure and the structures it points at:
+
+@figure createinfo
+
+The pipeline is made once, before any draw, because making it is when the driver turns the SPIR-V into the GPU's own
+instructions (Lesson 02, Step 6): it compiles the shaders for exactly these settings. So a setting baked into the
+pipeline cannot change while drawing; another setting is another pipeline. The exceptions are the settings listed as
+dynamic state, which are given at draw time instead. This builder lists two by default, the viewport and the scissor,
+because the size of the window is not known when a pipeline is made.
+
+On the course's GPU a two-stage pipeline from SPIR-V took about a millisecond to build, measured by the tests' own log
+(each test's pipelines log a line like this one):
+
+@terminal sim/final.txt 20-20
+
+Built from GLSL files, the same call took far longer, because `Build` compiled both shaders first:
+
+@terminal sim/final.txt 83-85
+
+A hardware GPU's driver does more work at this point, and was not measured here. Lesson 47 is about keeping that work
+between runs.
+
+## Step 2 · Structures that point at each other {background}
+
+Every arrow in Step 1's figure is a pointer, and Vulkan reads through them only during the call. Until then, each
+structure, and each array it points at, must still be where it was. So the builder keeps two things apart:
+
+@figure descassembly
+
+`GraphicsPipelineDesc`, the description, is plain data: vectors of stages, bindings and attachments, numbers, and
+three of Vulkan's own state structures held by value (rasterisation, multisample, depth and stencil). It has no
+pointer into itself, so it can be copied, kept and grown. The setters write only it.
+
+`GraphicsPipelineAssembly` holds the pointer-linked structures, made from a description by
+`AssembleGraphicsPipeline` just before the call. It is neither copyable nor movable: every structure in it points at
+others in it, and a copy's pointers would still aim into the original. The tests make sure of it before any test runs,
+with a `static_assert`:
+
+```
+static_assert(!std::is_copy_constructible_v<GraphicsPipelineAssembly> && !std::is_move_constructible_v<GraphicsPipelineAssembly>,
+              "the assembly's structures point at each other: a copy's pointers would aim into the original");
+```
+
+The three state structures are Vulkan's own, not copies of their fields, so that `SetRasterizationState`,
+`SetMultisampleState` and `SetDepthStencilState` can replace one whole, `pNext` included. The first two are extended
+that way: a structure such as conservative rasterisation, or sample [[locations]], chains onto the state it extends with no
+setter of its own. (Nothing in Vulkan extends the depth and stencil state; it is held the same way for the override.)
+One field is not taken from a multisample state of yours: its `pSampleMask`. The mask is the description's own, set
+with `SetSampleMask`, and the assembly always points at that one (Steps 13 and 18).
+
+## Step 3 · Where a shader's code comes from {background}
+
+A stage names its code in one of three ways, and `Build` turns each into a module, the object Vulkan wants:
+
+@figure sources
+
+- **A file**, the usual way. Its name says its stage, by glslang's convention: `.vert`, `.frag`, `.comp` and so on,
+  looking past a final `.spv`, so `lit.frag.spv` is a fragment shader too. A `.spv` file is read and checked; any
+  other file is GLSL, compiled there and then. Lesson 02 said that from this lesson your framework can compile shaders
+  while it runs: edit the file, run again, and the change is there.
+- **SPIR-V words in memory.** The tests use these, compiled ahead of time into `Test21Spirv.hpp`, so the pipeline
+  tests need no compiler.
+- **A module of yours**, made with `ShaderModule::Create` and kept, so many pipelines can share it. `Build` uses it as
+  it is and never destroys it.
+
+The compiler is shaderc, a library that comes with the Vulkan SDK. On Linux it is the `libshaderc-dev` package
+(Fedora: `libshaderc-devel`), which the setup guide installs; `TestEngine.sh` links it when it finds it. On Windows,
+`TestEngine.bat` links the SDK's when it builds with Visual Studio's compiler, `cl`. Built with `g++` on Windows it does
+not, and one test, "The shader compiler is available", fails to say so; that case was not tried here. Without shaderc
+everything else still builds, and `.spv` files still load.
+
+## Step 4 · What Vulkan does with a wrong description {background}
+
+A description can be wrong in ways the compiler cannot see: an attribute that reads a binding never added, two
+attributes on one location, a depth test with no depth attachment to test against, a pipeline with no colour
+attachment drawn into one. Vulkan's rules say what must be true, and breaking one is undefined: the driver may do
+anything. Here is what actually happened on the course's GPU, lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), with
+the validation layer on (the Vulkan SDK's layer, version 1.4.357), when each of those four was created without the
+builder's checks. The program that measured it is the course authors' own, built against a finished framework; it is
+not one of your files. It gets its device the way the GPU tests do (`frg/tests/GpuDevice.hpp`), so two messengers hear
+the layer: FRG's own, which answers every report with `VK_FALSE` (the layer reports, and the call goes on), and the
+tests' own, which answers `VK_TRUE` (the layer reports, and then stops the call, so no driver is handed it;
+[Lesson 108](lesson:108#step-3), Step 3, measures both):
+
+@terminal renders/make.out 1-34
+
+Three things to read there:
+
+- The first two were **stopped by the validation layer**: it printed the rule's number (its VUID) and a sentence, and,
+  because the tests' messenger answered `VK_TRUE`, it did not pass the call on: `vkCreateGraphicsPipelines` returned
+  `VK_ERROR_VALIDATION_FAILED`, with no pipeline. That refusal is the layer's own, and only happens while the layer is
+  on and a messenger asks for it. Vulkan itself promises nothing for a description that breaks its rules. With FRG's
+  own messenger alone the layer reports and the call still goes to the driver; with the layer off, as in a program
+  shipped to players, it goes there unchecked. What this driver does then was not measured here.
+- The depth test with no depth attachment was created (`VK_SUCCESS`), raised **no message at all**, and the
+  [[surface]] drawn last covered the nearer one. This one is not undefined: the specification (Vulkan-Docs 1.4.357)
+  says "If there is no depth attachment then the depth test is skipped", and that with no depth attachment "no value is
+  written". Nothing here breaks a rule, so the layer had nothing to report, and nothing was stopped: the picture is the
+  driver's. It looks like a depth buffer bug and is a pipeline bug.
+- The pipeline with no colour attachment was created too, with no message. Only at the draw did the layer report
+  Vulkan's rule (`VUID-vkCmdDraw-colorAttachmentCount-06179`): unless the `dynamicRenderingUnusedAttachments` feature
+  is on (the framework does not turn it on), a draw's attachment count must match the pipeline's. The tests' messenger
+  answered `VK_TRUE`, so the layer left that draw out of the command buffer, and the pixel kept the clear colour. What
+  this driver draws when such a draw reaches it was not measured here.
+
+So the builder checks what it can before anything is created, in `Validate`. It needs no device, so it runs in a
+test with no GPU, and its message names the missing piece, every time, whether the layer is on or not. For the depth
+test it is the only check there is; for the colour attachment, the only one before the first draw. It catches a
+missing colour attachment only when there is no depth or stencil format either: a depth-only pipeline is allowed
+(Step 21), so one drawn into a rendering that has a colour attachment passes `Validate`. There only the draw's rule above,
+`VUID-vkCmdDraw-colorAttachmentCount-06179`, is left to report it: it compares the two counts, 0 and 1, as in the run
+above (that case itself was not run).
+
+## Step 5 · The rules Validate keeps {background}
+
+| Rule | Why it is checked |
+|---|---|
+| a vertex stage (or a mesh stage), and a fragment stage whenever there is a colour attachment | a graphics pipeline without a vertex or mesh stage is invalid (`VUID-VkGraphicsPipelineCreateInfo-stage-02096`). A colour attachment needs a fragment shader to write it. A depth-only pass (a shadow map) needs none: the depth test and write work without one |
+| each stage with exactly one source | a stage with no code cannot be built. Through the builder the count is 0 or 1: each `AddShader` gives exactly one source, and a stage added twice never reaches `Validate` (`AddStage` refuses the second, Step 14). The rule counts all three sources anyway, so it holds for any description. |
+| tessellation shaders and patch control points together, or neither | tessellation stages need the number of control points in a patch; points given without them would be ignored, which is a mistake in the description |
+| a colour attachment, or a depth or stencil format | a pipeline with none of them would write nothing: a mistake |
+| a depth format whenever the depth test is on; a stencil format whenever the stencil test is | Step 4: the depth test is otherwise silently off |
+| every attribute's binding added; no two attributes at one location | Step 4: only the validation layer says so, and only when it is on |
+| push constants within 128 bytes | below |
+| `SetLayout` given, and no set layouts or push-constant ranges added | a [[layout]] of yours is used as it is, so ranges added beside it would be silently ignored |
+| no DERIVATIVE flag without a base pipeline | Vulkan forbids it (`VUID-VkGraphicsPipelineCreateInfo-flags-07984`); `SetBasePipeline` adds the flag itself |
+
+Vulkan does not refuse a pipeline with no colour attachment: a pass that writes only depth, a shadow map, has none.
+This builder refuses one, because in every pipeline this course builds a missing colour attachment is a forgotten call,
+and Step 4 showed that nothing else says so before the first draw. A depth-only pipeline would need that rule relaxed.
+
+**The 128 bytes.** How much push-constant memory a device has is its `maxPushConstantsSize`. Vulkan 1.0 to 1.3
+guarantee at least 128 bytes, and Vulkan 1.4 raised the floor to 256. The course's GPU has 256 (the second line of
+Step 4's output). FRG asks for Vulkan 1.4 but accepts a device of 1.3, and `Validate` has no device to ask for its own
+limit, so it checks the floor every device the framework accepts meets: a range past 128 works on the machine you wrote
+it on and fails on one that has only the 128.
+
+## Step 6 · A number for a whole description {background}
+
+An engine with many materials builds many pipelines, and two materials often need the same one. `Hash` makes one
+64-bit number of the whole description: the same for two builders that describe the same pipeline, and almost always
+different when any setting differs, so a pipeline already built can be found by it. "Almost": 64 bits cannot tell every
+description apart, so a table that must never hand out the wrong pipeline compares the descriptions too when it finds a
+match. Two rules make it trustworthy:
+
+@figure hashing
+
+The same goes for the bindings, the stages, the push-constant ranges and the dynamic states: the order they were added in is not part of the pipeline,
+so they are sorted before they are mixed. What the hash cannot see is a structure on a `pNext` chain, yours from
+`AddExtensionStruct` or one chained onto a state: it knows nothing of its contents. `DescribePipeline` is the other
+summary: the words the log uses, "2 stages, 1 colour attachment, depth test LESS", so a
+log line says what was built without anyone naming it.
+
+# Part 2 · Where the code goes
+
+## Step 7 · Four new files, and one of yours {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Shaders/ShaderModule.cpp` (new) | stages and their names, compiling GLSL, loading code, `ShaderModule` | 8 to 11 |
+| `frg/src/Shaders/PipelineVariants.cpp` (new) | `Specialization::Info`, the one function of that file this lesson needs; Lesson 99 writes the rest | 12 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (new) | blend modes, the description, the assembly, every setter, the checks, the hash, `Build`, the compute description | 12 to 22, 24, 25 |
+| `frg/src/Pipelines/Pipeline.cpp` (new) | `Pipeline`: its deleters and accessors; Lesson 47 adds the cache | 23 |
+| `frg/src/Resources/Buffer.cpp` (yours, from Lesson 15) | `Buffer::BindAsVertexBuffer` and `BindAsIndexBuffer` | 26 |
+
+`ShaderModule.hpp`, `GraphicsPipelineBuilder.hpp`, `Pipeline.hpp`, `PipelineVariants.hpp` and `Buffer.hpp` declare all
+of it. Run `TestEngine.bat 21` (Linux: `./TestEngine.sh 21`) before writing anything. All 50 wait, each for the first
+function it needs, and the functions to write come after the results:
+
+@terminal sim/step-0.txt 8-13
+
+@terminal sim/step-0.txt 111-119
+
+The list goes on: it has 90 functions, the first three shown here. It cannot list what nothing calls yet, so these
+come in the steps too: `ShaderModule::Create(const Device&, const ShaderCode&)`, the `FromFile` that takes no stage,
+`AddColorAttachment` with a blend state of your own, and two private [[helpers]], `AddStage` and `LastStage`. Fourteen
+tests need a GPU, ten of them to draw; the other 34 need none.
+
+# Part 3 · Build it
+
+## Step 8 · Stages and their names {quick} `VkShaderStageFlagBits ToVulkan(ShaderStage stage) noexcept;   std::string_view NameOf(ShaderStage stage) noexcept;   std::optional<ShaderStage> StageFromExtension(const std::filesystem::path& path);`
+
+@job
+Three small functions that start a new file, `frg/src/Shaders/ShaderModule.cpp`. `ToVulkan` turns one of FRG's
+fourteen `ShaderStage` values into the Vulkan stage bit a pipeline needs. `NameOf` turns it into the name a person
+reads in a message: "Fragment", "Tessellation control". `StageFromExtension` reads a file's name and says which stage
+it is, or that it names none. None of them can fail, and none of them calls Vulkan.
+
+@idea
+1. **A category for the whole file.** Every function after these three logs, and a free function has no class to take
+   its log category from. `FRG_LOG_CATEGORY_FILE` ([Lesson 05](lesson:5#step-5), Step 5), written once at the top of
+   the namespace, gives every function in the file the category `Shader`.
+2. **A table, written as a `switch`.** `ToVulkan` and `NameOf` answer one question per stage, so each is a `switch`
+   with one case for each of the fourteen stages, and no `default`. With warnings on, the compiler then names any stage
+   a `switch` leaves out (one added to the enum later, say); a `default` would silence that warning. C++ still wants a
+   `return` after the `switch`, though no stage reaches it.
+3. **Names for people.** `NameOf` gives the words that go into messages: "Fragment shader compiled" (Step 9), "the
+   Vertex shader has 0 sources" (Step 21). So they are words, "Tessellation control", not the enum's spelling.
+4. **Look past a final `.spv`.** A file can carry two [[extensions]], `lit.frag.spv`, and the stage is in the inner one
+   (Step 3). So when the last extension is `.spv`, take the stem, the name without it, and read the stem's extension.
+5. **Look it up, or say none.** Fourteen [[extensions]], glslang's convention, one per stage. A name whose extension is not
+   among them (`common.glsl`), or that has none left (`shader.spv`, whose stem is `shader`), names no stage: say so, with
+   an empty `std::optional`. A guess would compile it as the wrong stage.
+
+@plan
+1. At the top of `ShaderModule.cpp`, inside the namespace `FRG::Shaders`, write `FRG_LOG_CATEGORY_FILE` with the name
+   `Shader`.
+2. `ToVulkan`: a `switch` on the stage, one case for each of the fourteen, each returning that stage's bit (the bits are
+   in the rules). After the `switch`, return `VK_SHADER_STAGE_VERTEX_BIT`.
+3. `NameOf`: the same shape, each case returning the stage's name; after the `switch`, return `"Unknown"`.
+4. `StageFromExtension`: if the path's extension is `.spv`, work with its stem from here on; otherwise with the path.
+5. Keep a table of fourteen pairs, an extension and its stage. Compare the extension of what you are working with
+   against each; return the stage of the one that matches.
+6. If none matches, return `std::nullopt`.
+
+@rules
+the file's log category is `Shader` | the GLSL test of Step 10 checks that its one log record's category is `Shader`.
+the bits: `Vertex`, `Fragment`, `Compute` and `Geometry` their `VK_SHADER_STAGE_..._BIT`; `TessControl` `VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT`, `TessEval` `..._TESSELLATION_EVALUATION_BIT`; `Task` and `Mesh` the `_EXT` bits; the six ray tracing stages the `_KHR` bits, `RayGeneration` being `VK_SHADER_STAGE_RAYGEN_BIT_KHR` | they are Vulkan's names for the stages. The test checks five: the vertex bit, the tessellation evaluation bit, `VK_SHADER_STAGE_MESH_BIT_EXT`, `VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR` and `VK_SHADER_STAGE_CALLABLE_BIT_KHR`; the other nine are checked only by reading them.
+the names, exactly: `"Vertex"`, `"Fragment"`, `"Compute"`, `"Geometry"`, `"Tessellation control"`, `"Tessellation evaluation"`, `"Task"`, `"Mesh"`, `"Ray generation"`, `"Any-hit"`, `"Closest-hit"`, `"Miss"`, `"Intersection"`, `"Callable"` | messages are built from them, and tests look for those messages (Steps 9, 10 and 21). The test of this step checks three names, two of them more than one word; the others are checked only by reading them.
+the fourteen [[extensions]], glslang's convention: `.vert`, `.frag`, `.comp`, `.geom`, `.tesc`, `.tese`, `.task`, `.mesh`, `.rgen`, `.rahit`, `.rchit`, `.rmiss`, `.rint`, `.rcall` | the header lists them; the test checks `.vert`, `.frag` (as `lit.frag.spv`), `.comp`, `.mesh`, `.rmiss` (a miss shader) and `.rchit` (a closest-hit one). The other eight are checked only by reading them.
+a final `.spv` is looked past: when the extension is `.spv`, the stage is read from the stem | `lit.frag.spv` is a fragment shader, compiled ahead of time; its own extension says only that it is SPIR-V. The test checks `lit.frag.spv`.
+any other name gives `std::nullopt` | `common.glsl` could be any stage: saying "none" lets the caller ask for the stage. The test checks `common.glsl`, and `shader.spv`, whose stem has no extension.
+
+@checks
+
+@hint
+`path.extension()` is the last extension with its dot (`".spv"`), and `path.stem()` the name without it: the stem of
+`lit.frag.spv` is `lit.frag`, whose own extension is `.frag`. A `static` array of pairs, extension and stage, walked by
+a loop, keeps the fourteen in one place; compare each with `named.extension().string()`. With g++, `-Wall` turns on the
+warning that names a stage a `switch` leaves out ("enumeration value 'Compute' not handled in switch [-Wswitch]",
+checked here on a small file). On Linux, `CXX="g++ -Wall" ./TestEngine.sh 21` builds with it, and `TestEngine.sh`
+gathers each file's compiler output into `build/build.log`. What `cl` on Windows says about it was not checked here.
+
+@pseudo
+ToVulkan(stage):
+    switch on stage, one case per stage: return its VK_SHADER_STAGE_ bit
+    after the switch: return VK_SHADER_STAGE_VERTEX_BIT  (never reached)
+
+NameOf(stage):
+    switch on stage, one case per stage: return its name
+    after the switch: return "Unknown"
+
+StageFromExtension(path):
+    named = path.stem() if path.extension() is ".spv", else path
+    table = { ".vert" Vertex, ".frag" Fragment, ... ".rcall" Callable }
+    for each (text, stage) in table:
+        if named.extension().string() == text: return stage
+    return nullopt                  (common.glsl, shader.spv)
+
+@mine
+
+@seen Two: the names and bits of the stages, and the [[extensions]].
+
+## Step 9 · Compiling GLSL {think} `bool ShaderCompilerAvailable() noexcept;   Result<ShaderCode> CompileGlsl(std::string_view source, ShaderStage stage, const std::filesystem::path& name, std::span<const ShaderDefine> defines = {});`
+
+@job
+`ShaderCompilerAvailable` says whether this build has shaderc, the GLSL compiler of Step 3. `CompileGlsl` compiles GLSL
+source text for one stage into SPIR-V words and returns a `ShaderCode`: the words, the stage, the name as its source,
+marked compiled, and how long it took. `name` is normally the file's full path: the compiler's messages say it, and
+`#include` looks beside it. It logs one record either way. It fails with `ShaderCompileFailed`, carrying the compiler's
+messages, or, in a build without shaderc, with `NotSupported`.
+
+@idea
+1. **A build without the compiler still builds.** shaderc is a library a build may lack (Step 3). So its header and
+   every line that names it sit inside one `#if` on `FRG_HAS_SHADERC`, and the `#else` returns an error that says what
+   to do instead. `ShaderCompilerAvailable` is how a program asks first.
+2. **Options, then one call.** A `shaderc::CompileOptions` holds the choices and a `shaderc::Compiler` compiles with
+   them: the stage's own kind (GLSL's built-in names and rules differ by stage), the target (Vulkan 1.3, FRG's floor:
+   SPIR-V every device the framework accepts can take), debug information (a frame debugger can then show the GLSL
+   beside the SPIR-V), each define as a macro, and an includer.
+3. **An includer of your own.** shaderc resolves `#include` only through an object you give it: it asks for each
+   included file, and holds your answer until it hands it back through `ReleaseInclude`. So the answer lives on the
+   heap, in shaderc's hands in between (the figure). `#include "x"` is looked for beside the file that asks for it,
+   which is what it means in C and GLSL.
+4. **The full path as the label.** The name you pass is written in every message, so pass the file's full path: an
+   error then reads "C:/dev/demo/shaders/lit.frag:4: error: ...", which an editor turns into a link to the line.
+5. **One record either way.** A failure: the compiler's messages, logged once at Error and returned in a
+   `ShaderCompileFailed` error. A success: the words in a `ShaderCode`, and one Info line saying what, where, how big and
+   how long, the stage named by `NameOf` (Step 8, the stage's words). Three small [[helpers]] do the counting, and Step 10
+   uses them too: `Grouped` (a comma before each group of three digits), `MillisecondsSince`, and `Absolute` (the path
+   in full, without "." or "..").
+
+@figure includer
+
+@plan
+1. `ShaderCompilerAvailable`: return `true` when `FRG_HAS_SHADERC` is defined and not 0, `false` otherwise.
+2. In an unnamed namespace, three [[helpers]]: `Grouped` (a number's digits, with a comma before each group of three),
+   `MillisecondsSince` (the milliseconds from a start time to now), and `Absolute` (the path made absolute with
+   `std::filesystem::absolute` and an error code, the path as given if that fails, then `lexically_normal()`).
+3. In the same namespace, under the same condition on `FRG_HAS_SHADERC`: `KindOf`, a `switch` from each of the fourteen stages to shaderc's kind for
+   it; and the includer, a class derived from shaderc's includer interface.
+4. The includer's `GetInclude`: for a relative include, the file is the requesting file's folder joined with the name;
+   otherwise the name as given. Make a holder on the heap for a name, a content and the result. If the file opens, the
+   name is its full path and the content the file. If not, the name stays empty and the content is `"cannot open "`
+   followed by the full path.
+5. Point the result at the holder's two strings and their sizes, put the holder in the result's user data, and return
+   the result: shaderc owns the holder now.
+6. The includer's `ReleaseInclude`: delete the holder found in the result's user data.
+7. `CompileGlsl`, when the build has shaderc: note the start time. Make the options: the target `shaderc_target_env_vulkan` with
+   `shaderc_env_version_vulkan_1_3`, debug information, each define as a macro, a new includer. The label is the
+   name's `generic_string()`.
+8. Compile the source with the stage's kind, the label and the entry point `"main"`.
+9. If the status is not success: take the messages and remove their trailing newlines; log at Error the stage's name,
+   `" shader failed to compile: "`, the label, a newline and the messages; return a `ShaderCompileFailed` error carrying
+   the messages.
+10. Otherwise fill a `ShaderCode` with the words, the stage, the name as its source, compiled set and the milliseconds;
+    log the Info line (its words are in the rules) and return the code.
+11. When the build has no shaderc: log and return a `NotSupported` error saying that the file needs shaderc, which this build does not
+    have, and to load a `.spv` instead.
+
+@rules
+shaderc's header, `<shaderc/shaderc.hpp>`, is included only under `#if defined(FRG_HAS_SHADERC) && FRG_HAS_SHADERC`, and every line that names shaderc is under the same `#if` | a build without shaderc must still build (the header: `ShaderCompilerAvailable` is true only with shaderc), and `.spv` files work without it. The course's build has shaderc, and no build without it was made here: checked only by reading it.
+`ShaderCompilerAvailable` is `true` under that `#if`, and `false` otherwise | the header; the test "The shader compiler is available" fails in a build without shaderc, and its description says why.
+each stage is compiled as its own kind: `shaderc_vertex_shader` for `Vertex`, `shaderc_fragment_shader` for `Fragment`, and one case for each of the other twelve (`shaderc_compute_shader`, `shaderc_geometry_shader`, `shaderc_tess_control_shader`, `shaderc_tess_evaluation_shader`, `shaderc_task_shader`, `shaderc_mesh_shader`, `shaderc_raygen_shader`, `shaderc_anyhit_shader`, `shaderc_closesthit_shader`, `shaderc_miss_shader`, `shaderc_intersection_shader`, `shaderc_callable_shader`) | shaderc compiles for the kind it is told. The tests compile only vertex and fragment shaders (the GPU test of Step 24 draws with a compiled pair), so the other twelve cases are checked only by reading them.
+the target is Vulkan 1.3 (`shaderc_target_env_vulkan`, `shaderc_env_version_vulkan_1_3`), with debug information | the header says both: 1.3 is the oldest Vulkan the framework accepts. The tests' shaders compile and draw the same for an older target and without debug information, so both are checked only by reading them.
+each define becomes a macro definition, its name and its value | the test's shader stops with `#error` unless `VARIANT` is defined: it must fail with no defines, and compile with `VARIANT` as `0.5`.
+an includer is set, and opens `#include "x"` in the folder of the file that asks for it, `#include <x>` as given | the header: an include is resolved relative to the folder of the name given; without an includer shaderc cannot resolve `#include` at all. The test includes `colour.glsl` from beside the shader, in a folder that is not the one the tests run in.
+a file the includer cannot open is answered with an empty name, and `"cannot open "` and its path as the content; the answer lives on the heap until `ReleaseInclude` deletes it | shaderc's own rules: an empty name is how it is told the file was not found, and it reads the answer's strings until it calls `ReleaseInclude`. No test includes a missing file: checked only by reading it.
+the label is `name.generic_string()`, and the entry point `"main"` | the label appears in every message the compiler writes; `generic_string` writes `/` between folders on every system. The test checks the error's detail holds the full path followed by `:4:`.
+a failure is `ShaderCompileFailed`, its detail the compiler's messages with their trailing newlines removed | the header; a caller can tell "your GLSL is wrong" from "the file is missing". The test checks the code, and the full path with `:4:` and the misspelt `normalise` in the detail. The trailing newlines are checked only by reading it.
+a failure is logged once, at Error: the stage's name, `" shader failed to compile: "`, the label, a newline, then the messages; the error is returned, not logged again | the header's "What to log". The test checks there is exactly one record, at Error, starting with "Fragment shader failed to compile: " and the full path.
+a success is logged once, at Info: `Fragment shader compiled: /tmp/frg_test21.frag (704 bytes of SPIR-V, 210.6 ms)`, the stage's name, the label, the bytes (four a word) with a comma every three digits (`1,540`), and the milliseconds to one decimal | the header's "What to log"; the line is from the simulation's run (`sim/final.txt`, line 84). The test checks there is one record, at Info, in category `Shader`, starting with "Fragment shader compiled: ", the full path and " (", and holding " bytes of SPIR-V, ".
+the `ShaderCode` returned holds the words, the stage, the name as its source, compiled set, and the milliseconds | the test checks the first word is the magic number, the stage, compiled, and that the source is the full path (`LoadShaderCode` passes it, Step 10).
+`Absolute(path)` is `std::filesystem::absolute(path, ec)` with an `std::error_code`, the path as given when that fails, then `lexically_normal()` | every message names the path a person can open, without "." or "..". The tests compare paths with `std::filesystem::absolute(path).lexically_normal()`; their paths hold no "." or "..", so leaving out `lexically_normal()` is checked only by reading it.
+without shaderc: `NotSupported`, `"compiling " + name + " needs shaderc, which this build does not have: load a .spv instead"`, logged at Error | the header; the message says what to do instead. Not built here (the first rule): checked only by reading it.
+
+@checks
+
+@hint
+A `shaderc::CompileOptions` takes the target, the debug information, the defines and the includer through its
+`SetTargetEnvironment(env, version)`, `SetGenerateDebugInfo()`, `AddMacroDefinition(name, value)` and
+`SetIncluder(includer)`; a `shaderc::Compiler`'s `CompileGlslToSpv(text, size, kind, name, entry, options)` compiles,
+and its result has `shaderc::SpvCompilationResult::GetCompilationStatus()`, `GetErrorMessage()`, and `cbegin` and
+`cend` over the words. The includer derives from `shaderc::CompileOptions::IncluderInterface`; a struct holding the
+name, the content and the `shaderc_include_result` is what it makes on the heap and passes as the result's
+`user_data`. A path does not join text with `+`: `name.generic_string()` is the string to build messages from. In the
+`#else` branch, `(void)source;` and the like stop the compiler warning about parameters it no longer uses.
+
+@pseudo
+ShaderCompilerAvailable: true under the #if, false otherwise
+
+in an unnamed namespace:
+    Grouped(n): n's digits, with a comma before each group of three
+    MillisecondsSince(start);  Absolute(path)
+    under the #if: KindOf(stage), a switch;  the class FileIncluder
+
+FileIncluder::GetInclude(requested, type, requesting):
+    wanted = requesting's folder / requested    if type is relative
+             requested                          otherwise
+    held = new Held
+    if wanted opens: held.name = Absolute(wanted), held.content = the file
+    else:            held.name = "",
+                     held.content = "cannot open " + Absolute(wanted)
+    held.result = { name and its size, content and its size,
+                    user_data = held }
+    return &held.result                (shaderc owns it now)
+FileIncluder::ReleaseInclude(result):
+    delete result.user_data, as a Held
+
+CompileGlsl(source, stage, name, defines):     under the #if
+    start = now
+    options: Vulkan 1.3, debug info, each define, a new FileIncluder
+    label = name.generic_string()
+    result = CompileGlslToSpv(source, KindOf(stage), label, "main",
+                              options)
+    if result is not a success:
+        messages = its error message, trailing newlines removed
+        log Error: NameOf(stage) + " shader failed to compile: "
+                   + label + "\n" + messages
+        return Error(ShaderCompileFailed, messages)
+    code = { the words, stage, source = name, compiled = true,
+             milliseconds since start }
+    log Info: NameOf(stage) + " shader compiled: " + label + " ("
+              + Grouped(4 * words) + " bytes of SPIR-V, "
+              + milliseconds to 1 decimal + " ms)"
+    return code
+without shaderc (the #else of the #if):
+    log and return Error(NotSupported, "compiling " + name
+        + " needs shaderc, which this build does not have:"
+        + " load a .spv instead")
+
+@mine
+
+@seen Three: the compiler is available. The tests that compile do it through `LoadShaderCode`, next.
+
+## Step 10 · Loading a shader's code {think} `Result<ShaderCode> LoadShaderCode(const std::filesystem::path& path, ShaderStage stage, std::span<const ShaderDefine> defines = {});   Result<ShaderCode> LoadShaderCode(const std::filesystem::path& path, std::span<const ShaderDefine> defines = {});`
+
+@job
+`LoadShaderCode` reads a shader file into a `ShaderCode`. A `.spv` file is SPIR-V already: it is read, checked and
+copied into words. Any other file is GLSL, and goes to Step 9's `CompileGlsl` with its defines. The first form is given
+the stage; the second takes it from the extension (Step 8) and refuses a name that names none. It fails with
+`FileNotFound`, `InvalidSpirv`, `InvalidArgument` or the compiler's own error, and each failure is logged once.
+
+@idea
+1. **The full path, first.** `Absolute` (Step 9) gives the path in full. It is made before anything is asked, so every
+   message names the whole path: "shadow.frag not found" is no help when three folders have one.
+2. **Open it, or say which file is missing.** A file that does not open is `FileNotFound`, naming that full path.
+3. **The name says source or SPIR-V.** Anything but `.spv` is GLSL. `CompileGlsl` (Step 9) compiles it and gives back
+   the code, or its own error, already logged: that is returned as it is, so one mistake is one record in the log.
+4. **Two cheap checks for SPIR-V.** SPIR-V is a list of 32-bit words whose first is the magic number 0x07230203
+   ([Lesson 17](lesson:17#step-2), Step 2). So: a whole number of 4-byte words, and at least one, checked before the
+   first word is read, because a file of fewer than four bytes has no first word; then the magic number. A text file
+   that only claims to be `.spv` fails one of them.
+5. **Bytes into words, by copying.** The file's bytes sit in a string with no promise of 4-byte alignment. Copying them
+   into the vector of words gives aligned words; reading them through a cast would be undefined.
+6. **The second form asks the name.** `StageFromExtension` (Step 8) gives the stage, or none. None is refused, and the
+   message asks for the stage; otherwise the second form is the first, with that stage.
+
+@figure loadcode
+
+@plan
+1. Note the start time, and make the full path with `Absolute`. Make a small helper, a lambda, that makes an error
+   from a code and a message, logs it at Error and returns it.
+2. Open the full path as binary. If it does not open, return the helper's `FileNotFound` error: the full path followed
+   by `" (no such file)"`.
+3. Read the whole file into a string of bytes.
+4. If the full path's extension is not `.spv`, return what `CompileGlsl` returns for the bytes, the stage, the full
+   path and the defines, and log nothing here.
+5. If the bytes are empty, or their count is not a multiple of 4, return the helper's `InvalidSpirv` error (its words
+   are in the rules).
+6. Size the words to the byte count divided by 4, and copy the bytes into them with `std::memcpy`.
+7. If the first word is not `0x07230203`, return the helper's `InvalidSpirv` error, the word printed with `"0x%08X"`.
+8. Fill the code: the stage, the full path as its source, compiled not set, the milliseconds. Log the Info line, and
+   return the code.
+9. The second form: ask `StageFromExtension`. If it names none, log and return an `InvalidArgument` error (its words are
+   in the rules); otherwise return the first form with that stage and the defines.
+
+@rules
+the path is made absolute first, with Step 9's `Absolute`, and every message names it as `generic_string()` | the header: "The path is made absolute, so every message names the file in full". The test checks that the missing file's error holds the whole path it looked for.
+every error this function makes itself is logged once, at Error | the header's "What to log". The missing-file test checks exactly one record was logged.
+a file that does not open: `FileNotFound`, `full + " (no such file)"` | the header; the test checks the code and the path.
+an extension other than `.spv`: `CompileGlsl(bytes, stage, full, defines)`'s result, returned as it is | the header: anything else is compiled as GLSL, and "a compile logs as CompileGlsl says". Logging its failure again here would log one failure twice: the compile-error test expects one record.
+a `.spv` that is empty, or not a whole number of 4-byte words: `InvalidSpirv`, `full + ": 5 bytes is not a whole number of 4-byte words"`, with the real count, comma-grouped | the header ("its size a multiple of 4"); SPIR-V is 32-bit words. The test gives a 5-byte file and looks for "5 bytes is not a whole number of 4-byte words".
+then a first word other than `0x07230203`: `InvalidSpirv`, `full + ": not SPIR-V (its first word is 0x64696F76, not 0x07230203)"`, the word printed with `"0x%08X"` | the header. The test gives a 16-byte text file, whose size passes and whose first word does not, and looks for "not SPIR-V". For a file that starts "void main", the bytes `v`, `o`, `i`, `d` are 76, 6F, 69, 64; read as one little-endian word, the last byte comes first, and it prints as `0x64696F76`: letters in the word tell a person they have a text file. The printed word itself is checked only by reading it.
+the bytes reach the words through `std::memcpy`, never a cast | C++: reading a `char` buffer as `uint32_t` through a cast is undefined (the buffer's alignment, and the aliasing rule). No test looks for a cast: checked only by reading it.
+a `.spv` loaded: the full path as its source, compiled not set, the milliseconds; one record at Info, `NameOf(stage) + " shader loaded: " + full`, then the size, as in this line from a test run: `Fragment shader loaded: /tmp/frg_test21_push.frag.spv (504 bytes of SPIR-V)` | the header's "What to log". The test writes compiled SPIR-V to a `.frag.spv` and checks the words are the same, compiled is not set, the stage is Fragment, and the one record starts "Fragment shader loaded: ".
+the second form, when the extension names no stage: `InvalidArgument`, `Absolute(path) + ": the extension names no shader stage (.vert, .frag, .comp, ...): give the stage"`, logged at Error | the header; asking for the stage is the fix, and the message says so. The test checks the code and "names no shader stage"; that it is logged is checked only by reading it.
+
+@checks Without shaderc, four of these ("GLSL compiles ...", "A compile error ...", "Defines reach ..." and "A .spv file is loaded, not compiled") return at once and are counted as passing, having checked nothing; Step 9's test is the one that fails and says the compiler is missing. (Read from the tests' source; no build without shaderc was run here.)
+
+@hint
+`std::ifstream` with `std::ios::binary`, read into a `std::string` through two `std::istreambuf_iterator<char>`s.
+`full.extension()` decides GLSL or SPIR-V. A lambda `fail(code, why)` that makes the `Error`, logs it and returns it
+keeps each refusal to one line. A path does not join text with `+`: build each message from `full.generic_string()`.
+Resize the words to `bytes.size() / 4` before the `memcpy`; `std::snprintf` with `"0x%08X"` prints a word.
+
+@pseudo
+LoadShaderCode(path, stage, defines):
+    start = now;  full = Absolute(path)
+    fail(code, why): log Error(code, why) at Error; return it
+    open full as binary; not open:
+        return fail(FileNotFound, full + " (no such file)")
+    bytes = the whole file
+    if full's extension is not ".spv":
+        return CompileGlsl(bytes, stage, full, defines)
+    if bytes is empty or its size % 4 != 0:
+        return fail(InvalidSpirv, full + ": " + Grouped(size)
+                    + " bytes is not a whole number of 4-byte words")
+    code.spirv = size / 4 words;  memcpy the bytes into them
+    if code.spirv[0] != 0x07230203:
+        return fail(InvalidSpirv, full + ": not SPIR-V (its first word"
+                    + " is " + the word as "0x%08X" + ", not 0x07230203)")
+    code: stage, source = full, compiled = false, milliseconds
+    log Info: NameOf(stage) + " shader loaded: " + full + " ("
+              + Grouped(size) + " bytes of SPIR-V)"
+    return code
+
+LoadShaderCode(path, defines):
+    stage = StageFromExtension(path)
+    none: log and return Error(InvalidArgument, Absolute(path)
+          + ": the extension names no shader stage (.vert, .frag,"
+          + " .comp, ...): give the stage")
+    return LoadShaderCode(path, stage, defines)
+
+@mine
+
+@seen Ten: every shader-code test. Compiling, the compile error, the defines and the include, the `.spv`, and the three refusals.
+
+## Step 11 · The shader module {quick} `static Core::Result<ShaderModule> Create(const Devices::Device& device, std::span<const uint32_t> spirv, ShaderStage stage);   static Core::Result<ShaderModule> Create(const Devices::Device& device, const ShaderCode& code);   static Core::Result<ShaderModule> FromFile(const Devices::Device& device, const std::filesystem::path& path, ShaderStage stage);   static Core::Result<ShaderModule> FromFile(const Devices::Device& device, const std::filesystem::path& path);`
+
+@job
+A `ShaderModule` owns one `VkShaderModule`, the object Vulkan builds pipelines from, and keeps its stage and a copy of
+its words. `Create` makes one from SPIR-V words in memory, or from a `ShaderCode`; `FromFile` first loads a file with
+Step 10, the stage given or taken from the extension. `Create` refuses words that are not SPIR-V, as `InvalidSpirv`,
+before the driver sees them. `Handle`, `Stage` and `Spirv` give back what it holds, and its deleter destroys it.
+
+@idea
+1. **Refuse what is not SPIR-V, before the driver sees it.** A driver given words that are not SPIR-V may crash rather
+   than refuse. Two cheap checks: at least the five words of SPIR-V's header, then the magic number first
+   ([Lesson 17](lesson:17#step-2), Step 2). The count comes first, so an empty list is never read.
+2. **Bytes, not words.** `vkCreateShaderModule` is told the code's size in bytes; FRG counts words. Four times the
+   count is the one conversion that, forgotten, makes the driver read a quarter of the shader.
+3. **Owned, as Lesson 15's objects are.** The handle goes into a `UniqueHandle` ([Lesson 01](lesson:1#step-5), Step 5,
+   which destroys it through its deleter) whose deleter knows the device: the module then destroys itself, and moving
+   it moves the ownership.
+4. **Keep what you were given.** The driver's copy of the code cannot be read back, and reflection (Lesson 17) reads
+   the words later; `AddShader(module)` (Step 14) takes the stage from the module. So the module keeps a copy of both.
+5. **The rest are a call or two.** `Create` from a `ShaderCode` is the first `Create` with its words and stage.
+   `FromFile` asks `LoadShaderCode` (Step 10), which gives the code or an error already logged, and returns that error
+   as it is.
+
+@plan
+1. The deleter: if the handle and the owner device are both set, destroy the module with `vkDestroyShaderModule`.
+2. `Create` from words: if there are fewer than 5 words, or the first is not `0x07230203`, make an `InvalidSpirv` error
+   (its words are in the rules), log it at Error and return it.
+3. Fill a `VkShaderModuleCreateInfo` with the size in bytes, four times the word count, and the words; call
+   `vkCreateShaderModule`. If its result is negative, log and return a `VulkanCallFailed` error naming
+   `vkCreateShaderModule` with the result.
+4. Make a module (its constructor is private, and `Create` may call it): the handle held with a deleter that knows the
+   device, the stage, and a copy of the words. Return it.
+5. `Create` from a `ShaderCode`: the first `Create`, with the code's words and stage.
+6. Each `FromFile`: ask `LoadShaderCode`, with the stage or without. If that fails, return its error as it is;
+   otherwise return `Create` of the code.
+7. `Handle`, `Stage` and `Spirv` give back the handle, the stage and the words.
+
+@rules
+fewer than 5 words: `InvalidSpirv`, `"these words are not SPIR-V: 3 words: fewer than SPIR-V's 5-word header"`, with the real count | the header: refused before the driver sees them. The GPU test of Step 24 gives 3 words and checks the code and "3 words".
+at least 5 words, and a first word other than `0x07230203`: `InvalidSpirv`, `"these words are not SPIR-V: the first word is 0xDEADBEEF, not the magic number 0x07230203"`, the word printed with `"0x%08X"` | the header. The same GPU test hands it `0xDEADBEEF` and five zeros, and expects a refusal.
+the size given to Vulkan is `spirv.size() * 4`, in bytes | the specification (Vulkan-Docs 1.4.357): `codeSize` "is the size, in bytes, of the code". Every GPU test draws with modules made this way.
+a negative result from `vkCreateShaderModule` is `VulkanCallFailed`, naming `vkCreateShaderModule` with the result, logged | Lesson 15's rule: which call failed, and with what result. No test makes the driver refuse a module: checked only by reading it.
+the module keeps the words and the stage it was given | the header ("retained so reflection can run later"). The test checks the handle is not null, the stage, and that `Spirv()` has as many words as were given.
+the deleter destroys the module with `vkDestroyShaderModule` on its owner device, and only when that owner is set | `vkDestroyShaderModule` needs a valid device (`VUID-vkDestroyShaderModule-device-parameter`): a deleter made without one has none to give. No test destroys a module through a deleter without a device: checked only by reading it.
+`FromFile` returns `LoadShaderCode`'s error as it is | the load logged its own failure (Step 10); logging it again here would log it twice. No test loads a bad file through `FromFile`: checked only by reading it.
+
+@checks On a machine without a GPU this test is skipped, and the run says so.
+
+@hint
+The constructor is private, so `Create` makes one with `ShaderModule module;` and fills its members: `module_` is a
+`UniqueHandle<VkShaderModule, ModuleDeleter>` built from the handle and `ModuleDeleter{device.Handle()}` (Lesson 01).
+The structure is `VkShaderModuleCreateInfo`; `std::to_string(spirv.size())` puts the count into the message.
+`ShaderModule.hpp` only declares `Device`, so `device.Handle()` needs `Devices/Device.hpp`, where it is defined.
+`Spirv()` can return the kept vector as a `std::span`.
+
+@pseudo
+ModuleDeleter(handle):
+    if handle and owner: vkDestroyShaderModule(owner, handle)
+
+Create(device, spirv, stage):
+    if spirv has fewer than 5 words:
+        why = count + " words: fewer than SPIR-V's 5-word header"
+    else if spirv[0] != 0x07230203:
+        why = "the first word is " + the word as "0x%08X"
+              + ", not the magic number 0x07230203"
+    if either: log and return
+               Error(InvalidSpirv, "these words are not SPIR-V: " + why)
+    info = { sType, codeSize = spirv.size() * 4, pCode = spirv.data() }
+    r = vkCreateShaderModule(device, &info, &handle)
+    if r < 0: log and return
+              Error(VulkanCallFailed, "vkCreateShaderModule", r)
+    module: module_ = { handle, ModuleDeleter{device} },
+            stage_ = stage, spirv_ = a copy of the words
+    return module
+
+Create(device, code) = Create(device, code.spirv, code.stage)
+FromFile(device, path, stage):
+    code = LoadShaderCode(path, stage);  on failure: return its error
+    return Create(device, code)
+FromFile(device, path): the same, with LoadShaderCode(path)
+Handle, Stage, Spirv = module_.Get(), stage_, spirv_
+
+@mine
+
+@seen Eleven: a shader module knows its stage and its words. It is the first test here that needs a GPU.
+
+## Step 12 · The description {quick} `VkSpecializationInfo Info() const noexcept;   VkPipelineColorBlendAttachmentState BlendStateFor(BlendMode mode) noexcept;   GraphicsPipelineDesc();   GraphicsPipelineBuilder& Reset();`
+
+@job
+Four small pieces the setters and the assembly build on, in two new files. `Specialization::Info`, in
+`frg/src/Shaders/PipelineVariants.cpp`, describes a stage's specialization constants the way Vulkan reads them.
+It is the one function of `Shaders/PipelineVariants.hpp` this lesson needs; Lesson 99 writes the rest. The other
+three start `frg/src/Pipelines/GraphicsPipelineBuilder.cpp`, inside `namespace FRG::Pipelines`: `BlendStateFor` turns a
+`BlendMode` into one attachment's blend state, the `GraphicsPipelineDesc` constructor gives the three Vulkan states held
+by value (Step 2) their defaults, and `Reset` makes the builder's description new again.
+
+@idea
+1. **`Info` points, it does not copy.** A `Specialization` holds its map entries and its values in two vectors;
+   Vulkan's `VkSpecializationInfo` is two counts and two pointers into them. So the info is good for as long as the
+   `Specialization` lives, which is why the header asks the caller to keep it alive until `Build` returns. Its size is
+   in bytes: each value is a `VkBool32`, four bytes, so the count of values would tell Vulkan a quarter of the data.
+2. **A blend mode is a choice of factors.** Every blend is "source times a factor, plus destination times a factor",
+   once for colour and once for alpha. Each of the four modes is one choice of the four factors, with blending on or
+   off. All four write all four channels: a write mask of 0 is a silent "draw nothing", so the mask is changed only on
+   purpose, with `SetColorWriteMask` (Step 15).
+3. **Defaults that are valid.** Vulkan's zero is not a safe default: a zero-filled state has no `sType`, and a line
+   width of 0, which is invalid. So the description's constructor gives the three states their `sType`, and the values
+   most draws want: back faces culled, the depth comparison `LESS`.
+4. **Reset is a new description.** Assigning a new `GraphicsPipelineDesc` clears every container and every field at
+   once, and cannot forget a field added to the description later.
+
+@plan
+1. In `PipelineVariants.cpp`, inside the namespace `FRG::Shaders`, `Specialization::Info`: return a `VkSpecializationInfo`
+   with the number of entries, the entries' data, the values' size in bytes (their count times the size of a
+   `VkBool32`) and the values' data.
+2. In `GraphicsPipelineBuilder.cpp`, `BlendStateFor`: start from a value-initialised blend state; set its write mask to
+   all four channels, and both blend operations to `VK_BLEND_OP_ADD`.
+3. Then a `switch` on the mode sets blending on or off and the four factors, as the rules give them. Return the state.
+4. The `GraphicsPipelineDesc` constructor: give each of the three states its `sType`, then the defaults in the rules;
+   both stencil faces get the same three values.
+5. `Reset`: assign a new description to the builder's, and return the builder.
+
+@rules
+`Info` gives the entry count, the entries' data, the values' size in bytes, and the values' data | it points, it does not copy (the header: keep the `Specialization` alive until `Build` returns). The test of Step 16 calls `Info()` on one entry and one value, and checks the entry count is 1, the size 4 and the data pointer the values'; through the assembly it checks the entries' and the values' pointers too.
+every mode writes all four channels (R, G, B and A in `colorWriteMask`), with both blend operations `VK_BLEND_OP_ADD` | the header: "Every mode writes all four channels". The GPU tests clear to alpha 1, and the colour test compares the mask only with `BlendStateFor`'s own, so a mask that leaves out A alone is checked only by reading it.
+`Opaque`: blending off; both source factors `ONE`, both destination factors `ZERO` | the header: blending off, so the shader's colour replaces what was there. The colour test checks blending is off; the GPU test of Step 24 draws red at alpha 0.5 through it over blue, and expects red 255 and blue 0.
+`AlphaBlend`: on; colour `SRC_ALPHA` and `ONE_MINUS_SRC_ALPHA`; alpha `ONE` and `ONE_MINUS_SRC_ALPHA` | the header: source alpha over one-minus-source-alpha; the stored alpha accumulates coverage. The colour test checks the source colour factor is `SRC_ALPHA`; the GPU test draws red at alpha 0.5 over blue and expects red and blue each within 1 of `0x80`, and green 0.
+`Additive`: on; all four factors `ONE` | the header: one plus one. The colour test checks blending is on and the destination colour factor is `ONE`.
+`PremultipliedAlpha`: on; both source factors `ONE`, both destination factors `ONE_MINUS_SRC_ALPHA` | the header: one over one-minus-source-alpha, for a colour already multiplied by its alpha. The colour test checks the source colour factor is `ONE`.
+the constructor gives each of the three states its `sType`. Rasterisation: fill, back faces culled, counter-clockwise front faces, `lineWidth = 1`. Multisample: one sample, `minSampleShading = 1`. Depth and stencil: the depth test off, depth writes on, `VK_COMPARE_OP_LESS`, `maxDepthBounds = 1`; both faces' compare and write masks `0xFF`, their compare op `ALWAYS` | the header's comments on `GraphicsPipelineDesc` give these. Vulkan needs the `sType`s (`VUID-VkPipelineRasterizationStateCreateInfo-sType-sType`, and its siblings) and a line width of 1 without the `wideLines` feature (`VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00749`); every GPU test builds with them, under the validation layer. The Reset test reads the rasterisation `sType`, the line width and the depth test back. The hash test of Step 22 changes settings away from these defaults one at a time (no culling, clockwise, lines, a width of 2, 4 samples, depth writes off, masks of `0x0F`, among others) and expects each change to change the hash: a default equal to the changed value would fail it. `minSampleShading`, `maxDepthBounds` and the faces' compare op are checked only by reading them.
+`Reset` assigns a new `GraphicsPipelineDesc`, and returns the builder | the header: it discards all state. The test checks a reset builder has no colour attachments, vertex bindings or push-constant ranges, its defaults are back, and its hash equals a new builder's (Step 22).
+
+@checks Every builder uses the constructor, so all the setter tests from Step 14 on rely on it; `BlendStateFor` is first read back by Step 15's colour test, `Info` by Step 16's, and `Reset` by Step 22's.
+
+@hint
+`VkPipelineColorBlendAttachmentState` has `blendEnable`, the six factors and operations, and `colorWriteMask`
+(`VK_COLOR_COMPONENT_R_BIT` and its three siblings). Start from a value-initialised state, `{}`, set what every mode
+shares, then `switch` on the mode. In the constructor the two stencil faces are `depthStencil.front` and
+`depthStencil.back`, both a `VkStencilOpState`: a loop over their two addresses sets them alike.
+
+@pseudo
+Specialization::Info():
+    return { mapEntryCount = entries.size(),
+             pMapEntries = entries.data(),
+             dataSize = data.size() * sizeof(VkBool32),
+             pData = data.data() }
+
+BlendStateFor(mode):
+    blend = {};  colorWriteMask = R | G | B | A;  both ops ADD
+    Opaque:             off; src factors ONE, dst factors ZERO
+    AlphaBlend:         on;  colour: SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+                             alpha:  ONE,       ONE_MINUS_SRC_ALPHA
+    Additive:           on;  all four factors ONE
+    PremultipliedAlpha: on;  src factors ONE,
+                             dst factors ONE_MINUS_SRC_ALPHA
+    return blend
+
+GraphicsPipelineDesc():
+    rasterization: sType; FILL, cull BACK, front COUNTER_CLOCKWISE,
+                   lineWidth 1
+    multisample:   sType; 1 sample, minSampleShading 1
+    depthStencil:  sType; depth write on, compare LESS,
+                   maxDepthBounds 1
+                   front and back: compare and write masks 0xFF,
+                                   compareOp ALWAYS
+
+Reset():  desc_ = a new GraphicsPipelineDesc;  return *this
+
+@mine
+
+@seen Still eleven. The tests that use these also need the setters of Steps 14 to 20.
+
+## Step 13 · The assembly {think} `void AssembleGraphicsPipeline(const GraphicsPipelineDesc& desc, std::span<const VkShaderModule> modules, VkPipelineLayout layout, GraphicsPipelineAssembly& out);`
+
+@job
+`AssembleGraphicsPipeline` fills a `GraphicsPipelineAssembly` from a description: every structure that
+`vkCreateGraphicsPipelines` reads (Step 1's figure), each one pointing into the description or into the assembly
+itself. It is given one module per stage, or fewer (the tests often give none), and the pipeline layout. It creates
+nothing and cannot fail; `Build` calls it just before the one Vulkan call (Step 24).
+
+@idea
+1. **Every line is a pointer.** This is Step 2 made real. Most fields of the structures point somewhere, and the
+   question at each is: will what it points at still be there when Vulkan reads it? Into the description: yes, the
+   description outlives the call. Into the assembly's own vectors: only if they never grow after the first pointer into
+   them is taken.
+2. **The stages, and their constants.** One stage structure per stage, in the description's order: its bit from
+   `ToVulkan` (Step 8, the stage's Vulkan bit), its module (none when fewer modules were given), its entry point's
+   characters, which live in the description. A stage with constants points at its own slot of `specializations`,
+   filled by `Info()` (Step 12, counts and pointers): so that vector is sized to one slot per stage before the first
+   stage is made, and never grows (the figure).
+3. **The fixed-function states.** Vertex input points at the description's two arrays. Input assembly, tessellation
+   (only when there are control points), and the viewport counts (the rectangles are dynamic state, given when
+   drawing). The three Vulkan states are copied whole, `pNext` and all; then the multisample state is pointed at the
+   description's own sample mask.
+4. **Colour, and dynamic state.** One blend state and one format per attachment, in the assembly's own vectors,
+   cleared first; the logic op and the four constants. The dynamic states point at the description's list, or there is
+   no dynamic state at all when the list is empty.
+5. **Rendering, then the create-info.** Dynamic rendering takes the attachments' formats from a
+   `VkPipelineRenderingCreateInfo`, chained first; your structures follow it, linked by `LinkExtensionStructs`
+   ([Lesson 06](lesson:6#step-14), Step 14, which links the list and gives back its first structure, or null). Last,
+   the create-info points at all of it, adds the DERIVATIVE flag exactly when there is a base pipeline, and says "no
+   index" for the base.
+
+@figure specslots
+
+@plan
+1. Clear the assembly's stages. Size its specializations to one empty slot per stage of the description, before any
+   stage is made.
+2. For each stage, in order: a stage create-info with the stage's flags, `ToVulkan` of its stage, the module at the
+   same index (or `VK_NULL_HANDLE` when there are fewer modules than stages), and its entry point's characters. If it
+   has a specialization, put that specialization's `Info()` in the stage's slot and point the stage at the slot. Append
+   it to the stages.
+3. Vertex input: the counts and data of the description's bindings and attributes. Input assembly: the topology, and
+   restart as `VK_TRUE` or `VK_FALSE`. Tessellation: the patch control points. Viewport: the viewport count and the
+   scissor count, both the description's viewport count.
+4. Copy the rasterisation, multisample and depth-stencil states whole from the description; then point the multisample
+   state's sample mask at the description's mask.
+5. Clear the blend states and the colour formats, and append each attachment's blend state and format. Colour blend:
+   the logic op on or off, the op, the attachments' count and data, the four constants.
+6. Dynamic: the count and data of the description's dynamic states.
+7. Rendering: chained to what `LinkExtensionStructs` gives for the description's structures; the [[view]] mask, the colour
+   formats, the depth and stencil formats.
+8. The create-info: chained to the rendering structure; the description's flags, with
+   `VK_PIPELINE_CREATE_DERIVATIVE_BIT` added when there is a base pipeline; the stages; a pointer to each state, except
+   that the tessellation state is null when there are no control points and the dynamic state null when there are no
+   dynamic states; the [[layout]]; the base pipeline, and the base index `-1`.
+
+@rules
+`out.specializations` is sized to one slot per stage, with `assign`, before the first stage is made; a stage with a specialization gets its `Info()` in its slot, and its `pSpecializationInfo` points at that slot | each stage points at its slot; a `push_back` that grew the vector would move every slot and leave the earlier stages pointing at freed memory (Step 2, and the figure). The test specializes the vertex stage and the fragment stage, and checks that both pointers aim into `out.specializations`.
+a stage without a specialization has `pSpecializationInfo` null | the test checks the vertex stage's is null when only the fragment stage has constants.
+one `VkPipelineShaderStageCreateInfo` per stage, in the description's order: its flags, `ToVulkan(stage)`, the module at its index, or `VK_NULL_HANDLE` when there are fewer modules than stages, and `pName` the entry point's characters | the header: one stage per stage, with the matching handle. Most tests assemble with no modules, or with made-up handles (two tests pass `FakeModule(1)` and `FakeModule(2)`, and one checks the second arrives); a pipeline is only created by `Build`, which always passes one per stage. The entry point's characters must outlive the call: the description does. The test checks the name `"fs"` arrives.
+`out.stages`, `out.blendAttachments` and `out.colorFormats` are cleared before they are filled | an assembly describes one pipeline: what an earlier fill left in it is not part of this one. Every test assembles into a new assembly, so this is checked only by reading it.
+vertex input: the counts and data of the description's bindings and attributes | the arrays stay in the description (the header: the assembly points into it). The test checks the binding's input rate and the attribute's format arrive.
+input assembly: the topology, and `primitiveRestartEnable` `VK_TRUE` or `VK_FALSE` from the flag | the test checks both.
+`pTessellationState` is null when `patchControlPoints` is 0, and otherwise points at a state holding it | the header: tessellation state only when there are control points. The test checks the pointer is null, then present with 3 points.
+viewport state: `viewportCount` and `scissorCount` both the description's viewport count, and no rectangles | the header: the counts from `viewportCount`, their values dynamic. The test sets 4 and checks both counts.
+the three states are copied whole from the description, and then the multisample state's `pSampleMask` points at the description's `sampleMask` | the header: a state of your own arrives `pNext` and all, and the mask is the description's. The test chains conservative rasterisation and checks it is still there; it reads the mask back through `pSampleMask`. It is set after the copy, so a mask in a state of your own is replaced: Step 18's test gives a state whose mask points elsewhere, then `SetSampleMask`, and reads the description's mask.
+colour blending: one blend state and one format per attachment, in order; `logicOpEnable` (`VK_TRUE` or `VK_FALSE`), `logicOp`, the attachments' count and pointer, and the four constants | the test reads both attachments' blend states, the logic op and the fourth constant back.
+`pDynamicState` is null when there are no dynamic states, and otherwise points at a state with the count and data of the description's list | the header: a dynamic state only when there are dynamic states. Step 20's test adds two states, one of them there already, and counts three. No setter empties the list, so the null case is checked only by reading it.
+rendering: a `VkPipelineRenderingCreateInfo` whose `pNext` is what `LinkExtensionStructs` gives for your structures, with the [[view]] mask, the colour formats, and the depth and stencil formats; the create-info's `pNext` points at it | the header: chained first, your structures after it. Dynamic rendering takes the attachments' formats from it: a pipeline must say what it draws into. The test checks the create-info's `pNext` is the rendering structure and the rendering structure's `pNext` your structure.
+the create-info's flags are the description's, plus `VK_PIPELINE_CREATE_DERIVATIVE_BIT` when there is a base pipeline | the header: a base pipeline with the DERIVATIVE flag. Vulkan reads a base pipeline only with the flag, and the flag with no base is invalid (`VUID-VkGraphicsPipelineCreateInfo-flags-07984`), so the assembly adds it exactly when there is a base, and Step 21's checks refuse the flag given by hand without one. The test checks both flags arrive together.
+`basePipelineHandle` is the base, and `basePipelineIndex` is `-1` | the base is given as a handle, not as the index of another pipeline in the same call; -1 says "no index". The test checks -1.
+the create-info has the stages' count and pointer, a pointer to each state, and the [[layout]] | the test checks the [[layout]] it passed arrives.
+
+@checks The first test that reads the assembly is the colour test, at Step 15; the others follow in Steps 16 to 20, one for each group of setters.
+
+@hint
+Every structure needs its `sType` (`VK_STRUCTURE_TYPE_PIPELINE_..._STATE_CREATE_INFO`, and so on); set each to `{}`
+first. `LinkExtensionStructs` is declared in `Devices/FeatureChain.hpp`: it links the list and returns the first
+structure, or null. The builder's header only declares `Specialization`, so calling its `Info()` needs
+`Shaders/PipelineVariants.hpp`, where it is defined. Counts are `uint32_t`: `static_cast` the sizes.
+
+@pseudo
+clear out.stages
+out.specializations = one empty slot per stage  (before any pointer)
+for each stage i of desc.stages:
+    s = { sType, its flags, ToVulkan(its stage),
+          module = modules[i] if i < modules.size(), else null,
+          pName = its entryPoint.c_str() }
+    if it has a specialization:
+        out.specializations[i] = specialization->Info()
+        s.pSpecializationInfo = &out.specializations[i]
+    append s to out.stages
+vertexInput:   the counts and data() of the bindings and attributes
+inputAssembly: topology;  restart VK_TRUE or VK_FALSE
+tessellation:  patchControlPoints
+viewport:      viewportCount = scissorCount = desc.viewportCount
+rasterization, multisample, depthStencil = desc's, whole
+out.multisample.pSampleMask = &desc.sampleMask       (after the copy)
+clear blendAttachments and colorFormats
+for each colour attachment: append its blend state, and its format
+colorBlend: logic op on or off, the op, the attachments, 4 constants
+dynamic:    count and data() of desc.dynamicStates
+rendering:  pNext = LinkExtensionStructs(desc.extensionStructs),
+            viewMask, colour formats, depth and stencil formats
+info:       pNext = &out.rendering
+            flags = desc.flags, | DERIVATIVE if there is a base
+            the stages; &each state, except:
+                pTessellationState null if patchControlPoints is 0
+                pDynamicState null if there are no dynamic states
+            layout;  basePipelineHandle = desc.basePipeline;
+            basePipelineIndex = -1
+
+@mine
+
+@seen Still eleven: the tests that read the assembly need the setters that fill the description.
+
+## Step 14 · Shaders into the description {think} `GraphicsPipelineBuilder& AddShader(const std::filesystem::path& file);   GraphicsPipelineBuilder& AddShader(std::span<const uint32_t> spirv, Shaders::ShaderStage stage);   GraphicsPipelineBuilder& AddShader(VkShaderModule module, Shaders::ShaderStage stage);   GraphicsPipelineBuilder& SetEntryPoint(std::string name);   GraphicsPipelineBuilder& SetSpecialization(Shaders::ShaderStage stage, const Shaders::Specialization& specialization);`
+
+@job
+The first setters. `AddShader` adds one stage to the description, its code given one of Step 3's three ways: a file
+(the stage from its extension, or given, with defines), SPIR-V words (a `ShaderCode` counts as words), or a module of
+yours (a handle, or a `ShaderModule`). `SetEntryPoint` names the entry function of the shader added last;
+`SetSpecialization` gives one stage its constants; `SetPatchControlPoints` sets the size of a tessellation patch. Two
+private [[helpers]] do the shared work: `AddStage` adds a stage unless one of its kind is there, and `LastStage` finds the
+last one. A misuse is an assertion, after which the call changes nothing; every setter returns the builder.
+
+@idea
+1. **Nothing is loaded yet.** A stage is only data until `Build` (Step 24): a path, words or a handle. So a description
+   can be made and checked with no device and no compiler.
+2. **Six ways in, one way to add.** Every `AddShader` fills one `ShaderStageDesc` (the builder's header: a field for
+   each source, the defines, the entry point, the specialization pointer and the flags) and hands it to `AddStage`,
+   which keeps "one stage of each kind" in one place.
+3. **A mistake is a bug, so it is asserted.** A stage added twice, a path that names no stage (`StageFromExtension`,
+   Step 8, gives none), a setter with no stage to set: each is a mistake in the calling code. So each is a `FRG_ASSERT`
+   ([Lesson 05](lesson:5#step-18), Step 18), which logs it at Critical and calls the handler. In the tests the handler
+   counts it and returns, so the code after the assertion must still refuse (the figure).
+4. **The entry point of the last shader.** `SetEntryPoint` changes the stage added last, found by `LastStage`, so
+   `AddShader(...).SetEntryPoint("vs_main")` reads as one phrase, the way the command line's options do (Lesson 10).
+5. **Constants belong to a stage.** `SetSpecialization` names the stage it is for, and keeps a pointer to the caller's
+   object: the constants are often a table of [[variants]] (Lesson 99), and the header asks the caller to keep them
+   alive until `Build` returns.
+
+@figure asserts
+
+@plan
+1. `LastStage`: assert that there is a stage (the message is in the rules); return the last stage, or null when there
+   is none.
+2. `AddStage`: if a stage of the same kind is there, assert (message in the rules) and return the builder, adding
+   nothing. Otherwise append the stage and return the builder.
+3. `AddShader` from a path alone: ask `StageFromExtension`, and assert that it found one (message in the rules). If it
+   did, return `AddShader` with the path and that stage; otherwise return the builder unchanged.
+4. `AddShader` from a path and a stage: a stage description holding the stage, the path as given and the defines,
+   handed to `AddStage`.
+5. From words: a stage description holding the stage and a copy of the words. From a `ShaderCode`: the words form,
+   with the code's words and stage. From a handle: one holding the stage and the handle. From a `ShaderModule`: the
+   handle form, with its handle and its stage.
+6. `SetEntryPoint`: ask `LastStage`, naming `SetEntryPoint`; if it gives a stage, set that stage's entry point.
+7. `SetSpecialization`: walk the stages from the last back to the first; at the first of the kind asked for, keep a
+   pointer to the caller's specialization and return the builder. If there is none, assert (message in the rules).
+8. `SetPatchControlPoints`: store the number. Every setter returns the builder.
+
+@rules
+`AddStage` refuses a stage whose kind is already there: an assertion with `"a Fragment shader was added twice"` (the stage's `NameOf`), and nothing is added | the header (`AddStage` refuses a stage added twice): a pipeline has at most one shader of each stage. The test adds `x.frag` and then `y.frag`, and checks one stage was kept.
+`AddShader(file)` takes the stage from `StageFromExtension`; when there is none, an assertion with the file and `": the extension names no shader stage: give the stage"`, and nothing is added | the header: one that names none is a bug. The same test then adds `common.glsl`, and counts two assertions in all, with one stage.
+a file is only recorded: its stage, its path exactly as given, and its defines | the header: loaded, or compiled, when the pipeline is built; the path is made absolute only then, by `LoadShaderCode` (Step 10). The test adds `"a/b.vert"`, a file that does not exist, and compares the path with `std::filesystem::path("a/b.vert")`. The GPU test of Step 24 compiles a file that stops with `#error` without the define `GREEN`, so the defines must be kept.
+words are copied into the stage; `AddShader(code)` is the words form with the code's words and stage, empty words included | the caller's span may point at a temporary; the description must outlive it. An empty `ShaderCode`, left by a `LoadShaderCode` whose error was ignored, is still added, and Step 21 reports its 0 sources: the test of Step 21 checks it. The test of this step checks the words arrive.
+a module is recorded as its handle and its stage; `AddShader(const ShaderModule&)` is the handle form with its handle and stage | the header: yours, by its stage, used as it is and never destroyed. The test checks a made-up handle is recorded as given.
+a new stage's entry point is `"main"`, and `SetEntryPoint(name)` changes the last stage's | the header: "SetEntryPoint changes the shader added LAST". The test sets it on the vertex stage and checks the next stage still has `"main"`.
+`LastStage(what)` asserts there is a stage, with `what + " called before any shader was added"`, and gives null when there is none; `SetEntryPoint` then changes nothing | the test calls `SetEntryPoint` on an empty builder, counts a third assertion, and checks there are still no stages.
+`SetSpecialization(stage, specialization)` finds the stage of that kind, looking from the last stage back, and keeps a pointer to the caller's object | the header: the constants for the last stage of that kind; keep them alive until `Build` returns. `AddStage` keeps one stage of each kind, so looking from the end or the start finds the same one. Step 16's test gives the fragment stage constants and finds them through the assembly.
+no stage of that kind: an assertion with `"SetSpecialization for a Fragment stage the pipeline does not have"`, and nothing changes | the test gives constants for a fragment stage to a builder with only a vertex stage, counts a fourth assertion, and checks the vertex stage got none.
+`SetPatchControlPoints(points)` stores them | Step 16's test sets 3 points and reads them back through the assembly.
+
+@checks
+
+@hint
+`FRG_ASSERT(condition, message)` is Lesson 05, Step 18's; the message can be a `std::string` built on the spot. Each
+`AddShader` fills one `ShaderStageDesc` and hands it to `AddStage` by value, moved. `NameOf` returns a
+`std::string_view`, which `+` cannot join to text: wrap it, `std::string(NameOf(stage))`, and use
+`file.generic_string()` for a path. `SetSpecialization` can walk `desc_.stages` from `rbegin()` to `rend()`. Every
+setter ends with `return *this;`.
+
+@pseudo
+LastStage(what):
+    FRG_ASSERT(stages not empty,
+               what + " called before any shader was added")
+    return &the last stage, or null if there is none
+
+AddStage(stage):
+    if a stage of the same kind is there:
+        FRG_ASSERT(the kinds differ,          (false here: it fires)
+                   "a " + NameOf(kind) + " shader was added twice")
+        return *this                          (nothing added)
+    append stage;  return *this
+
+AddShader(file):
+    stage = StageFromExtension(file)
+    FRG_ASSERT(stage found, file + ": the extension names no shader"
+                            + " stage: give the stage")
+    found: return AddShader(file, stage);  else: return *this
+AddShader(file, stage, defines): AddStage({ stage, file, defines })
+AddShader(code):                 AddShader(code.spirv, code.stage)
+AddShader(spirv, stage):         AddStage({ stage, a copy of spirv })
+AddShader(ShaderModule m):       AddShader(m.Handle(), m.Stage())
+AddShader(handle, stage):        AddStage({ stage, module = handle })
+
+SetEntryPoint(name):
+    last = LastStage("SetEntryPoint");  if last: last.entryPoint = name
+SetSpecialization(stage, spec):
+    from the last stage back to the first:
+        the first of that kind: its specialization = &spec; return
+    none: FRG_ASSERT(false, "SetSpecialization for a " + NameOf(stage)
+                            + " stage the pipeline does not have")
+SetPatchControlPoints(points): store them
+every setter returns *this
+
+@mine
+
+@seen Twelve: shaders come from a path, code or a module, one per stage.
+
+## Step 15 · Colour {quick} `GraphicsPipelineBuilder& AddColorAttachment(VkFormat format, BlendMode blend = BlendMode::Opaque);   GraphicsPipelineBuilder& SetColorFormat(VkFormat format);   GraphicsPipelineBuilder& SetColorWriteMask(uint32_t attachment, VkColorComponentFlags mask);   GraphicsPipelineBuilder& SetBlendConstants(float r, float g, float b, float a);`
+
+@job
+The colour setters. `AddColorAttachment` adds one colour attachment, its format and its blend state, from a `BlendMode`
+(Step 12) or from a `VkPipelineColorBlendAttachmentState` of your own. `SetColorFormat` makes it exactly one attachment
+of that format, opaque. `SetColorWriteMask` and `SetBlendEquation` change one attachment, named by its index.
+`SetLogicOp`, `SetBlendConstants` and `SetViewMask` store what they are given.
+
+@idea
+1. **Attachments are numbered as they are added.** `AddColorAttachment` appends one: its format, and its blend state,
+   from a mode through `BlendStateFor` (Step 12, the state that mode stands for) or a state of yours as it is.
+2. **One target, in one call.** `SetColorFormat` says "this pipeline draws into one image of this format": it replaces
+   whatever was added with exactly one opaque attachment.
+3. **An index can be wrong.** Naming attachment 1 of a pipeline that has only attachment 0 would write past the end of
+   the vector. That is a bug in the calling code, so it is asserted; and because the tests carry on after an assertion
+   (Step 14's figure), the setter also checks the range itself before it writes.
+4. **An equation asks for blending.** An equation is only used with blending on, so `SetBlendEquation` turns blending on
+   with its six values. The rest store what they are given; the [[view]] mask says which [[layers]] of the attachments a
+   draw renders into (Vulkan calls that multiview), and is part of dynamic rendering's description of the attachments,
+   which is why it is set beside their formats.
+
+@plan
+1. `AddColorAttachment` with a mode: return the other form, with `BlendStateFor` of the mode.
+2. `AddColorAttachment` with a blend state: append an attachment of the format and that state.
+3. `SetColorFormat`: replace the attachments with exactly one, of the format, with `BlendStateFor` of
+   `BlendMode::Opaque`.
+4. `SetColorWriteMask`: assert that the index is below the number of attachments (message in the rules); if it is, set
+   that attachment's write mask.
+5. `SetBlendEquation`: the same assertion, naming `SetBlendEquation`. If the index is out of range, return the builder;
+   otherwise turn that attachment's blending on and set its six factors and operations.
+6. `SetLogicOp`, `SetBlendConstants` and `SetViewMask`: store what they are given. Every setter returns the builder.
+
+@rules
+`AddColorAttachment(format, blend)` is the other form with `BlendStateFor(blend)`, and the other form appends an attachment of the format and the state | attachments are numbered in the order they are added. The test adds an alpha-blended and an additive attachment and reads both back.
+`SetColorFormat(format)` replaces every attachment with one of `format`, `Opaque` | the header: one colour attachment, replacing any added. The test adds a second attachment and checks one is left.
+`SetColorWriteMask(i, mask)` sets attachment `i`'s `colorWriteMask` | the test sets attachment 1's to R alone and reads it back.
+`SetColorWriteMask(i, mask)` and `SetBlendEquation(i, ...)` assert that attachment `i` was added, with `"SetColorWriteMask for attachment 1, which was not added"` (and the same words for `SetBlendEquation`), and change nothing when it was not | an index past the end would write outside the vector: a bug in the caller, reported and ignored. The test names attachment 1 of a pipeline that has only attachment 0, in both setters, counts two assertions, and checks attachment 0 is unchanged.
+`SetBlendEquation` sets the six factors and operations, and turns blending on | the test sets attachment 0's colour operation to `MAX` and reads it back. Its attachment 0 is alpha-blended already, so leaving blending as it was passes: turning it on is checked only by reading it.
+`SetLogicOp(enabled, op)`, `SetBlendConstants(r, g, b, a)` and `SetViewMask(mask)` store what they are given | the test reads back the logic op `XOR`, on, and the fourth constant, 0.4; the [[view]] mask is read back by Step 20's test.
+
+@checks
+
+@hint
+`desc_.colorAttachments` is a `std::vector<ColorAttachmentDesc>`: `assign(1, ...)` replaces what it holds with one.
+`std::to_string` puts the index into the message. The four constants are `desc_.blendConstants[0]` to `[3]`.
+
+@pseudo
+AddColorAttachment(format, mode):
+    return AddColorAttachment(format, BlendStateFor(mode))
+AddColorAttachment(format, blend):  append { format, blend }
+SetColorFormat(format):
+    colorAttachments = exactly one { format, BlendStateFor(Opaque) }
+SetColorWriteMask(i, mask):
+    FRG_ASSERT(i < count, "SetColorWriteMask for attachment " + i
+                          + ", which was not added")
+    if i < count: attachment i's colorWriteMask = mask
+SetBlendEquation(i, srcColor, dstColor, colorOp,
+                    srcAlpha, dstAlpha, alphaOp):
+    the same assertion, naming SetBlendEquation
+    if i >= count: return *this
+    attachment i: blendEnable = VK_TRUE, and the six values
+SetLogicOp, SetBlendConstants, SetViewMask: store what they are given
+every setter returns *this
+
+@mine
+
+@seen Thirteen: the colour setters, read back through the assembly.
+
+## Step 16 · Vertex input, assembly and viewports {think} `GraphicsPipelineBuilder& AddVertexBinding(uint32_t binding, uint32_t stride, VkVertexInputRate rate = VK_VERTEX_INPUT_RATE_VERTEX);   GraphicsPipelineBuilder& AddVertexAttribute(uint32_t location, uint32_t binding, VkFormat format, uint32_t offset);   GraphicsPipelineBuilder& AddVertexLayoutFromReflection(const Shaders::ReflectionResult& reflection, uint32_t binding, uint32_t stride);`
+
+@job
+How vertices reach the vertex shader, and three small settings beside it. `AddVertexBinding` describes one vertex
+buffer: its binding number, the stride from one vertex to the next, and whether it advances per vertex or per instance.
+`AddVertexAttribute` describes one shader input: its location, the binding it reads, its format and its offset inside
+a vertex. `AddVertexLayoutFromReflection` writes both from a vertex shader's reflection (Lesson 17). `SetTopology`,
+`SetPrimitiveRestart` and `SetViewportCount` store how vertices form primitives, whether a strip may restart, and how
+many viewports there are.
+
+@idea
+1. **A binding steps through a buffer.** One binding is a buffer read in steps: its number, the stride from one vertex
+   to the next, and whether it steps per vertex or per instance.
+2. **An attribute is one input inside a step.** Its location (the shader's `layout(location = N)`), the binding it
+   reads, its format, and its offset inside the vertex.
+3. **Reflection knows the inputs, not the buffer.** `ReflectSpirv` ([Lesson 17](lesson:17#step-14), Step 14) gives
+   each input's location and component count, sorted by location; it cannot know where the buffer puts them. The
+   header's assumption fills the gap: float inputs, packed tightly in location order, each starting where the one
+   before ended (the figure). Any other [[layout]] is written attribute by attribute.
+4. **Three settings beside them.** The topology, primitive restart and the viewport count are stored as given; the
+   assembly reads them (Step 13), and Lesson 18 used several viewports.
+
+@figure vertexlayout
+
+@plan
+1. `AddVertexBinding`: append a binding description of the number, the stride and the rate.
+2. `AddVertexAttribute`: append an attribute description of the location, the binding, the format and the offset.
+3. `AddVertexLayoutFromReflection`: add one binding of the stride, per vertex, with `AddVertexBinding`; start an offset
+   at `0`.
+4. For each of the reflection's inputs, in the order given: keep its component count between 1 and 4; add an attribute
+   at its location, on that binding, with the format of that many 32-bit floats, at the offset; then move the offset on
+   by 4 bytes for each component.
+5. `SetTopology`, `SetPrimitiveRestart` and `SetViewportCount`: store what they are given. Every setter returns the
+   builder.
+
+@rules
+`AddVertexBinding(binding, stride, rate)` appends a `VkVertexInputBindingDescription` of the three; the rate is per vertex unless given | the test adds binding 0 with stride 32, per instance, and reads the count and the rate back through the assembly; the GPU tests of Step 24 draw from 12-byte vertices bound this way.
+`AddVertexAttribute(location, binding, format, offset)` appends a `VkVertexInputAttributeDescription` of the four | the test reads the format back; the GPU test "Vertex input reaches the vertex shader" draws a triangle into the top-left corner from it and checks that corner is blue and the bottom-right one black.
+`AddVertexLayoutFromReflection(reflection, binding, stride)` adds one binding of the stride, per vertex | the header: one binding of the stride. The usual vertex buffer is one array of interleaved vertices.
+then, for each reflected input in the order given, an attribute at the input's location, on that binding, at an offset that is the sum of the widths before it, with the format its component count names: 1 `VK_FORMAT_R32_SFLOAT`, 2 `R32G32_SFLOAT`, 3 `R32G32B32_SFLOAT`, 4 `R32G32B32A32_SFLOAT` | the header: float inputs, packed tightly in location order. Lesson 17, Step 14 sorted the inputs by location: walking them in that order puts location 0 at offset 0. The GPU test of Step 24 reads a `vec2` and a `vec3` from 20-byte vertices and checks the corner is the blue of the second input, read from offset 8.
+each input is 4 bytes a component | a 32-bit float is four bytes: a `vec3` takes 12. The same GPU test's offset of 8 is two floats.
+the component count is kept between 1 and 4 before it picks the format | a damaged reflection must not index past the table. No test gives one, so this is checked only by reading it.
+`SetTopology(topology)`, `SetPrimitiveRestart(enabled)` and `SetViewportCount(count)` store what they are given | the test sets a line strip, restart on and 4 viewports, and reads all three back through the assembly.
+
+@checks
+
+@hint
+The format table can be a `static` array of five `VkFormat`s indexed by the component count, `VK_FORMAT_UNDEFINED` at 0;
+`std::min` and `std::max` keep the count in range. Each of `reflection.inputs` is a `ReflectedIoVariable`, with a
+`location` and a `componentCount`. The builder's header only declares `ReflectionResult`, so reading its members needs
+`Shaders/SpirvReflection.hpp`, where it is defined.
+
+@pseudo
+AddVertexBinding(binding, stride, rate):
+    append { binding, stride, inputRate = rate }
+AddVertexAttribute(location, binding, format, offset):
+    append { location, binding, format, offset }
+
+AddVertexLayoutFromReflection(reflection, binding, stride):
+    formats = { UNDEFINED, R32_SFLOAT, R32G32_SFLOAT,
+                R32G32B32_SFLOAT, R32G32B32A32_SFLOAT }
+    AddVertexBinding(binding, stride)
+    offset = 0
+    for each input of reflection.inputs:        (in location order)
+        n = input.componentCount, kept between 1 and 4
+        AddVertexAttribute(input.location, binding, formats[n], offset)
+        offset += 4 * n
+
+SetTopology, SetPrimitiveRestart, SetViewportCount: store them
+every setter returns *this
+
+@mine
+
+@seen Fourteen: stages, vertex input, assembly, tessellation and viewports, read back through the assembly, specialization constants included.
+
+## Step 17 · Rasterisation {quick} `GraphicsPipelineBuilder& SetPolygonMode(PolygonMode mode);   GraphicsPipelineBuilder& SetCullMode(CullMode mode);   GraphicsPipelineBuilder& SetFrontFace(FrontFace face);   GraphicsPipelineBuilder& SetDepthBias(float constantFactor, float slopeFactor, float clamp = 0.0f);`
+
+@job
+The rasterisation setters, each writing a field of the description's `VkPipelineRasterizationStateCreateInfo`:
+`SetPolygonMode`, `SetCullMode` and `SetFrontFace` from FRG's own enums; `SetLineWidth`; `SetDepthBias`, either turned
+on or off, or given its three factors; `SetDepthClamp` and `SetRasterizerDiscard`. `SetRasterizationState` replaces the
+whole state with one of yours.
+
+@idea
+1. **FRG's own enums, translated in one place.** `CullMode::Back` reads better than a bit, and cannot be given a polygon
+   mode by mistake; each setter is the one place that knows Vulkan's value.
+2. **Culling and the front face go together.** Culling removes back faces, and the front face decides which winding is
+   the front. A mirror turns every front into a back, which is why [Lesson 08](lesson:8)'s mirrored cube needs the
+   other front face.
+3. **Booleans as `VkBool32`.** Vulkan's booleans are 32-bit numbers, so a `bool` is stored as `VK_TRUE` or `VK_FALSE`.
+4. **Giving the factors asks for a bias.** `SetDepthBias` with factors turns the bias on; the plain `SetDepthBias(false)`
+   turns it off again.
+5. **Anything else: your own state.** `SetRasterizationState` takes Vulkan's structure whole, `pNext` included (Step 2),
+   for what the setters do not cover.
+
+@plan
+1. `SetPolygonMode`: Line as `VK_POLYGON_MODE_LINE`, Point as `VK_POLYGON_MODE_POINT`, otherwise `VK_POLYGON_MODE_FILL`.
+2. `SetCullMode`: a `switch` over the four modes, each to its Vulkan cull mode.
+3. `SetFrontFace`: Clockwise as `VK_FRONT_FACE_CLOCKWISE`, otherwise `VK_FRONT_FACE_COUNTER_CLOCKWISE`.
+4. `SetLineWidth`: the width. `SetDepthClamp`, `SetRasterizerDiscard` and `SetDepthBias` with a flag: their field,
+   `VK_TRUE` or `VK_FALSE`.
+5. `SetDepthBias` with factors: the bias on, and the three factors.
+6. `SetRasterizationState`: replace the description's rasterisation state with the one given. Every setter returns the
+   builder.
+
+@rules
+`SetPolygonMode`: `Line` is `VK_POLYGON_MODE_LINE`, `Point` `VK_POLYGON_MODE_POINT`, `Fill` `VK_POLYGON_MODE_FILL` | the header: fill, lines or points. The test sets `Line` and reads it back.
+`SetCullMode`: `None` is `VK_CULL_MODE_NONE`, `Front` `VK_CULL_MODE_FRONT_BIT`, `Back` `VK_CULL_MODE_BACK_BIT`, `FrontAndBack` `VK_CULL_MODE_FRONT_AND_BACK` | Lesson 08 said you would write `SetCullMode` and `SetFrontFace` here. The test sets `Front` and reads it back.
+`SetFrontFace`: `Clockwise` is `VK_FRONT_FACE_CLOCKWISE`, `CounterClockwise` `VK_FRONT_FACE_COUNTER_CLOCKWISE` | the header: which winding counts as the front, for culling. The test reads `Clockwise` back; the GPU test of Step 24 draws one triangle, clockwise on screen, with back faces culled, and checks it is culled with counter-clockwise front faces and drawn with clockwise ones.
+`SetLineWidth(width)`, `SetDepthClamp(enabled)` and `SetRasterizerDiscard(enabled)` each write their field, a `bool` as `VK_TRUE` or `VK_FALSE` | the test sets a width of 2, clamping and discard on, and reads all three back.
+`SetDepthBias(constant, slope, clamp)` turns the bias on and sets the three factors; `SetDepthBias(enabled)` sets the flag alone | the header: the factors form "turns it on". The test reads back 1.25, 1.75, 0.5 and the bias on; then it gives factors followed by `SetDepthBias(false)`, and expects the bias off.
+`SetRasterizationState(state)` replaces the description's rasterisation state whole, `pNext` included | the header. The test of Step 19 calls `SetCullMode(CullMode::Back)`, then gives a state of its own with no culling and conservative rasterisation chained, and finds both of the state's in the assembly.
+
+@checks
+
+@hint
+`enabled ? VK_TRUE : VK_FALSE` turns a `bool` into a `VkBool32`. A `switch` fits `CullMode`'s four values; for two
+or three values a conditional expression is enough.
+
+@pseudo
+SetPolygonMode(mode): LINE for Line, POINT for Point, else FILL
+SetCullMode(mode):    switch: NONE, FRONT_BIT, BACK_BIT, FRONT_AND_BACK
+SetFrontFace(face):   CLOCKWISE for Clockwise, else COUNTER_CLOCKWISE
+SetLineWidth(width):  lineWidth = width
+SetDepthBias(enabled):           depthBiasEnable = VK_TRUE or VK_FALSE
+SetDepthBias(constant, slope, clamp):
+    depthBiasEnable = VK_TRUE, and the three factors
+SetDepthClamp, SetRasterizerDiscard: their field, VK_TRUE or VK_FALSE
+SetRasterizationState(state): desc_.rasterization = state
+every setter returns *this
+
+@mine
+
+@seen Fifteen: the rasterisation setters, read back through the assembly.
+
+## Step 18 · Multisampling {quick} `GraphicsPipelineBuilder& SetSampleCount(VkSampleCountFlagBits samples);   GraphicsPipelineBuilder& SetSampleShading(bool enabled, float minSampleShading = 1.0f);   GraphicsPipelineBuilder& SetSampleMask(uint32_t mask);`
+
+@job
+The multisample setters: how many samples a pixel has, whether the fragment shader runs per sample and for at least
+what fraction of them, which samples may be written (the sample mask), alpha to coverage and alpha to one.
+`SetMultisampleState` replaces the whole state with one of yours.
+
+@idea
+1. **Fields of one state.** Every setter but one writes a field of the description's
+   `VkPipelineMultisampleStateCreateInfo`.
+2. **The mask is the exception.** Vulkan takes the sample mask through a pointer, and a pointer has to aim at something
+   that lives as long as the description. So the mask is the description's own field, `sampleMask`, and the assembly
+   points at it (Step 13).
+3. **A state of yours cannot bring its mask.** `SetMultisampleState` copies the whole state, `pSampleMask` too, but the
+   assembly sets that pointer afterwards: give the mask with `SetSampleMask`. The header says so.
+4. **Stored now, used later.** Multisampling needs images with several samples, which [Lesson 45](lesson:45) makes and
+   resolves; here each value only has to reach the create-info.
+
+@plan
+1. `SetSampleCount`: the multisample state's sample count.
+2. `SetSampleShading`: sample shading on or off, and the minimum fraction.
+3. `SetSampleMask`: the description's own mask, not a field of the state.
+4. `SetAlphaToCoverage` and `SetAlphaToOne`: their field, `VK_TRUE` or `VK_FALSE`.
+5. `SetMultisampleState`: replace the description's multisample state with the one given. Every setter returns the
+   builder.
+
+@rules
+`SetSampleCount(samples)` writes `rasterizationSamples` | the test sets 4 and reads it back.
+`SetSampleShading(enabled, minimum)` writes `sampleShadingEnable` and `minSampleShading` | the test sets it on with 0.5 and reads both back.
+`SetAlphaToCoverage(enabled)` and `SetAlphaToOne(enabled)` write their field, as `VK_TRUE` or `VK_FALSE` | the test turns both on and reads them back.
+`SetSampleMask(mask)` writes the description's `sampleMask`, not the state | the header: the mask is `sampleMask`, set by `SetSampleMask`. Step 13 points at the description's field. The test sets `0x5` and reads it through `pSampleMask`.
+`SetMultisampleState(state)` replaces the description's multisample state whole, `pNext` included, and its `pSampleMask` is not used | the header: "Its pSampleMask is not used". The test gives a state of 2 samples whose `pSampleMask` points at `0x1`, then `SetSampleMask(0x3)`, and reads 2 samples and `0x3`; Step 20's test reads back the 4 samples of a whole state of its own. Because the test gives the mask after the state, a `SetMultisampleState` that also copied the state's mask into `sampleMask` would pass it: that part is checked only by reading it.
+
+@checks
+
+@hint
+`VkSampleMask` is a `uint32_t` with one bit per sample, so `0xFFFFFFFF`, the default, lets every sample be written.
+Each setter is one or two assignments.
+
+@pseudo
+SetSampleCount(samples):              rasterizationSamples = samples
+SetSampleShading(enabled, minimum):   sampleShadingEnable, minSampleShading
+SetSampleMask(mask):                  desc_.sampleMask = mask
+SetAlphaToCoverage, SetAlphaToOne:    their field, VK_TRUE or VK_FALSE
+SetMultisampleState(state):           desc_.multisample = state
+every setter returns *this
+
+@mine
+
+@seen Sixteen: the multisample setters.
+
+## Step 19 · Depth and stencil {think} `GraphicsPipelineBuilder& SetDepthTest(bool enabled, VkCompareOp compare = VK_COMPARE_OP_LESS);   GraphicsPipelineBuilder& SetStencilOps(const VkStencilOpState& front, const VkStencilOpState& back);   GraphicsPipelineBuilder& SetStencilMasks(uint32_t compareMask, uint32_t writeMask, uint32_t reference);`
+
+@job
+The depth and stencil setters. `SetDepthTest` turns the depth test on or off with its comparison; `SetDepthWrite`
+decides whether depth is written; `SetDepthBoundsTest` sets the bounds test and its range. `SetStencilTest` turns the
+stencil test on or off; `SetStencilOps` gives each face its operations, and `SetStencilMasks` both faces' masks and
+reference. `SetDepthFormat` and `SetStencilFormat` give the formats of the attachments drawn into, and
+`SetDepthStencilState` replaces the whole state with one of yours.
+
+@idea
+1. **The tests, and their formats.** The depth test with its comparison, depth writes, the bounds test, the stencil
+   test: fields of the depth-stencil state. The formats sit beside them because a test with no attachment to test
+   against is silently off (Step 4); dynamic rendering takes them from the description (Step 13).
+2. **One structure, two questions.** Vulkan's `VkStencilOpState` holds what to do (the operations) and with which masks.
+   The builder answers them with two calls, which may come in either order. So `SetStencilOps` takes only the
+   operations from the faces it is given, and keeps each face's masks as an earlier `SetStencilMasks` left them (the
+   figure).
+3. **Masks for both faces.** `SetStencilMasks` sets the three on both faces, which usually share them; a pipeline that
+   needs them apart gives its whole state.
+
+@figure stencilops
+
+@plan
+1. `SetDepthTest`: the depth test on or off, and the comparison. `SetDepthWrite`: depth writes on or off.
+   `SetDepthBoundsTest`: the flag and both bounds. `SetStencilTest`: the stencil test on or off.
+2. `SetDepthFormat` and `SetStencilFormat`: the description's depth and stencil formats.
+3. `SetStencilOps`: for each face, take the face given, copy into it the compare mask, the write mask and the reference
+   that the description's face has now, and store the result as the description's face.
+4. `SetStencilMasks`: on both faces, set the compare mask, the write mask and the reference.
+5. `SetDepthStencilState`: replace the description's depth-stencil state with the one given. Every setter returns the
+   builder.
+
+@rules
+`SetDepthTest(enabled, compare)` writes `depthTestEnable` and `depthCompareOp`; the comparison is `LESS` unless given | the test sets it on with `GREATER` and reads both back. The GPU test of Step 24 draws a near red and then a far green with `LESS`, depth writes and a depth format, and expects the red kept.
+`SetDepthWrite(enabled)` writes `depthWriteEnable` | the test turns it off and reads it back.
+`SetDepthBoundsTest(enabled, min, max)` writes the flag and both bounds | the test sets it on with 0.25 and 0.75 and reads all three back.
+`SetDepthFormat(format)` and `SetStencilFormat(format)` write the description's depth and stencil formats | the pipeline must know the depth image's format to draw into it (dynamic rendering again); Step 4 showed the test is silently off without one. Step 20's test reads `D32_SFLOAT` and `S8_UINT` back through the rendering structure.
+`SetStencilTest(enabled)` writes `stencilTestEnable` | the test turns it on and reads it back.
+`SetStencilOps(front, back)` takes each face's operations from the face given, and keeps that face's `compareMask`, `writeMask` and `reference` as they were | the operations and the masks are two separate questions, set by two calls in either order; copying the face whole would undo the earlier call. The test sets the masks first (`0x0F`, `0xF0`, 7), then faces whose masks are 0, and checks the front's compare mask, the back's write mask and the back's reference survive, and that the operations arrived (front: pass `REPLACE`, compare `EQUAL`; back: pass `INVERT`).
+`SetStencilMasks(compare, write, reference)` sets the three on both faces | the header: "for both faces". The test of `SetStencilOps` reads the front's compare mask and the back's write mask and reference.
+`SetDepthStencilState(state)` replaces the description's depth-stencil state whole | the header: the whole state at once. The test gives a state whose comparison is `ALWAYS` and reads it back.
+
+@checks
+
+@hint
+The faces are `desc_.depthStencil.front` and `desc_.depthStencil.back`. A lambda `keepMasks(ops, was)` that takes `ops`
+by value, copies `was`'s three masks into it and returns it does one face in one line; a loop over the two faces'
+addresses sets the masks on both.
+
+@pseudo
+SetDepthTest(enabled, compare):  depthTestEnable, depthCompareOp
+SetDepthWrite(enabled):          depthWriteEnable
+SetDepthFormat(format):          desc_.depthFormat = format
+SetDepthBoundsTest(enabled, min, max):
+    depthBoundsTestEnable, minDepthBounds, maxDepthBounds
+SetStencilTest(enabled):         stencilTestEnable
+
+SetStencilOps(front, back):
+    keepMasks(ops, was): ops' compareMask, writeMask, reference
+                         = was's;  return ops
+    depthStencil.front = keepMasks(front, depthStencil.front)
+    depthStencil.back  = keepMasks(back,  depthStencil.back)
+SetStencilMasks(compare, write, reference):
+    for front and back: the three
+SetStencilFormat(format):        desc_.stencilFormat = format
+SetDepthStencilState(state):     desc_.depthStencil = state
+every setter returns *this
+
+@mine
+
+@seen Eighteen: the depth and stencil setters, and a state of your own replacing the builder's.
+
+## Step 20 · The layout, and the rest {think} `GraphicsPipelineBuilder& AddPushConstantRange(VkShaderStageFlags stages, uint32_t offset, uint32_t size);   GraphicsPipelineBuilder& AddLayoutFromReflection(const Shaders::ReflectionResult& reflection);   GraphicsPipelineBuilder& AddDynamicState(VkDynamicState state);`
+
+@job
+The last setters. `AddPushConstantRange` adds one push-constant range; `AddLayoutFromReflection` adds the range a
+reflected shader's push block needs (Lesson 17), shared with another stage when that stage declared the same block;
+`SetLayout` gives a pipeline layout of yours instead. `AddDynamicState` adds a setting given at draw time, once.
+`AddFlags` adds create flags, `SetBasePipeline` names the pipeline this one derives from, `SetDebugName` the name a
+debugger shows, and `AddExtensionStruct` a structure of yours for the create-info's chain.
+
+@idea
+1. **Ranges become the [[layout]].** `Build` makes the pipeline layout from the push-constant ranges and the set layouts
+   (Step 24); `AddPushConstantRange` appends one range.
+2. **One push block, one range, every stage that reads it.** A vertex and a fragment shader that declare the same push
+   block read the same bytes. Reflection (Lesson 17) gives a stage's push-block size, and the stage. Reflecting a second
+   stage must therefore widen the range already there, adding its stage, not add a second range at offset 0. Set
+   [[layouts]] are not reflected here: they need a device to create, which a builder does not have ([Lesson 30](lesson:30)
+   makes them).
+3. **A dynamic state once.** Vulkan refuses a state listed twice, and the viewport and the scissor are in the list
+   already.
+4. **Flags are added to.** Flags from two places (yours, a feature's) must both arrive, so they are ORed in, never
+   replaced. A base pipeline is only stored: the assembly adds the DERIVATIVE flag itself (Step 13).
+5. **Your structures, through the helper.** `AppendExtensionStruct` ([Lesson 06](lesson:6#step-14), Step 14) adds a
+   structure to the list, refusing null, a structure twice and a repeated type.
+
+@plan
+1. `AddPushConstantRange`: append a range of the stages, the offset and the size.
+2. `AddLayoutFromReflection`: if the reflection's push-block size is 0, return the builder. Otherwise take the stage's
+   bit with `ToVulkan`. If a range at offset 0 has that size, add the bit to its stages and return the builder; if none
+   has, add a range of that bit, offset 0 and that size.
+3. `AddDynamicState`: append the state only when the list does not hold it yet (`std::find` says).
+4. `AddFlags`: OR the flags into the description's.
+5. `AddExtensionStruct`: `AppendExtensionStruct` with the description's list and the structure.
+6. `SetLayout`, `SetBasePipeline` and `SetDebugName`: store what they are given. Every setter returns the builder.
+
+@rules
+`AddPushConstantRange(stages, offset, size)` appends a `VkPushConstantRange` of the three | `Build` makes the [[layout]] from these (Step 24); Step 24's test "A pipeline built from SPIR-V draws what its shaders say" pushes 16 bytes to the fragment stage through a range added this way, and expects no validation message.
+`AddLayoutFromReflection(reflection)` adds nothing when the push-block size is 0; otherwise a range already at offset 0 of that size gains the stage's bit, `ToVulkan(reflection.stage)`, and when there is none, a range of that stage, offset 0 and that size is added | the header: push-constant ranges from reflection, merged across stages. A push into a range that covers two stages must name both (`VUID-vkCmdPushConstants-offset-01796`), and two ranges for one stage are refused (`VUID-VkPipelineLayoutCreateInfo-pPushConstantRanges-00292`), which is what reflecting the same stage twice would make without the merge. The test reflects a fragment shader with a 16-byte block and expects one range of 16 bytes for the fragment stage, then reflects the same block as a vertex shader's and expects that one range to name both stages. Adding nothing for a stage with no push block is checked only by reading it: no test reflects such a stage and builds with it, and the tests pass without that check (measured).
+`AddDynamicState(state)` adds the state only when it is not listed yet | Vulkan refuses a state listed twice (`VUID-VkPipelineDynamicStateCreateInfo-pDynamicStates-01442`, 1.4.357: "Each element of `pDynamicStates` must be unique"); the header: viewport and scissor are there already. The test adds two, one of them already there, and expects three.
+`AddFlags(flags)` ORs them into the description's flags | the header: "ORed into what is there". The test adds one flag to a builder with none, so a setter that replaced them would pass it: checked only by reading it.
+`SetBasePipeline(base)` stores it, and adds no flag itself | the assembly adds DERIVATIVE when there is a base (Step 13); the test reads the base handle back, and expects exactly the flag it added and DERIVATIVE.
+`SetLayout(layout)` stores it | Step 21's test gives one together with a push range and expects "would be ignored"; the GPU test of Step 24 checks `Build` uses it.
+`SetDebugName(name)` stores it | the test reads `"sky"` back; `Build` names the pipeline with it (Step 24).
+`AddExtensionStruct(structure)` is `AppendExtensionStruct` with the description's list | the header names it. The test adds a robustness structure and finds it chained after the rendering structure.
+
+@checks
+
+@hint
+`std::find` over `desc_.dynamicStates` says whether a state is listed. `ToVulkan` gives a `VkShaderStageFlagBits`,
+which `|=` adds to a range's `stageFlags`; walk the ranges by reference to change one in place.
+`AppendExtensionStruct` is declared in `Devices/FeatureChain.hpp`, beside `LinkExtensionStructs`.
+
+@pseudo
+AddPushConstantRange(stages, offset, size):
+    append { stages, offset, size }
+AddLayoutFromReflection(reflection):
+    if reflection.pushConstantSize == 0: return *this
+    bit = ToVulkan(reflection.stage)
+    for each range in desc_.pushConstants:
+        if range.offset == 0 and range.size == pushConstantSize:
+            range.stageFlags |= bit;  return *this
+    return AddPushConstantRange(bit, 0, pushConstantSize)
+SetLayout(layout):      store it
+AddDynamicState(state): append it only if it is not listed
+AddFlags(flags):        desc_.flags |= flags
+AddExtensionStruct(s):  AppendExtensionStruct(desc_.extensionStructs, s)
+SetBasePipeline(base), SetDebugName(name): store them
+every setter returns *this
+
+@mine
+
+@seen Twenty: rendering formats, your structures, flags, the base pipeline and the [[layout]]; and the remaining setters, reflection's push range among them.
+
+## Step 21 · The checks {think} `std::vector<std::string> Validate() const;`
+
+@job
+`Validate` checks the description against Step 5's rules and returns one message for each problem it finds, or nothing
+when the description is ready to build. It needs no device and creates nothing, so it runs in a test with no GPU. Each
+message names the piece that is wrong, in words a person, and the tests, can find. The header's comment for `Validate`
+also lists a rule for primitive restart (only with a strip or a fan): that rule is [Lesson 22](lesson:22)'s ("One more
+rule for Validate", its Step 13), and no test of this lesson looks for it.
+
+@idea
+1. **Step 5's table, row by row.** Each row becomes one question about the description alone: a stage of a kind, a
+   count, a format, a number.
+2. **Every problem, not the first.** Each problem adds a message to a list, and the list is returned: a person fixes
+   them all in one go rather than running three times.
+3. **A message names its own problem, and nothing else.** The tests search the messages for words. A message that
+   mentions "depth" when nothing is wrong with depth fails a test, so each message names only its own piece.
+4. **Two questions that need care.** A stage's sources are counted over all three (a `bool` adds as 0 or 1), so the
+   count is right even for a description made some other way. And the push-constant end is summed in 64 bits: offset
+   plus size in 32 bits can wrap round past the largest number and look small, the same wrap round as
+   [Lesson 15](lesson:15#step-2), Step 2's.
+
+@plan
+1. Start an empty list of messages. A small helper says whether the description has a stage of a given kind.
+2. No vertex stage and no mesh stage: a message. No fragment stage while there is a colour attachment: a message.
+3. For each stage, count its sources (a path that is not empty, words that are not empty, a module that is not null);
+   if the count is not 1, a message with the stage's name and the count.
+4. A tessellation stage with no patch control points: a message; control points with neither tessellation stage: a
+   message. `VK_PIPELINE_CREATE_DERIVATIVE_BIT` in the flags with no base pipeline: a message.
+5. No colour attachment and no depth or stencil format; the depth test on with no depth format; the stencil test on
+   with no stencil format: a message each.
+6. Each attribute whose binding was not added, and each pair of attributes at one location: a message each, with the
+   numbers.
+7. Each push-constant range whose end, summed in 64 bits, is past `128`: a message with the end. A [[layout]] of yours
+   together with set layouts or push-constant ranges: a message.
+8. Return the list. The exact words of every message are in the rules.
+
+@rules
+every problem is collected in a `std::vector<std::string>`, and the vector is returned | the header: one message per problem, empty when ready. The empty builder's test expects at least two messages: no vertex stage, and nothing to write.
+no vertex stage and no mesh stage: `"no vertex shader stage was set"` | the header ("or a mesh stage"): a mesh shader makes its own geometry and stands in for the vertex stage (the pipelines of Lesson 89); Vulkan accepts either (`VUID-VkGraphicsPipelineCreateInfo-stage-02096`). A mesh and fragment pair with a colour attachment must give no message.
+no fragment stage while there is a colour attachment: `"no fragment shader stage was set"` | a colour attachment with no fragment shader to write it is a mistake. A depth-only pipeline (a vertex stage, a depth format, no colour attachment) is valid without one: a shadow pass. The test checks the depth-only pipeline gives no message, and a vertex stage with a colour attachment gives this one.
+each stage has exactly one source, counted over all three (a file that is not empty, words that are not empty, a module that is not null); otherwise `"the Vertex shader has 0 sources: give exactly one"`, with the stage's name and the real count | the header. Through the builder a stage can only have 0 sources, and 0 is a real mistake: `AddShader("", stage)`, empty words, `AddShader(VK_NULL_HANDLE, stage)`, or `AddShader(code)` with the empty `ShaderCode` left by a `LoadShaderCode` whose error was ignored. The test adds an empty `ShaderCode` and expects "the Vertex shader has 0 sources", then empty words and expects "0 sources".
+a tessellation stage (`TessControl` or `TessEval`) with no patch control points: `"tessellation shaders without patch control points"`; patch control points with neither: `"patch control points without tessellation shaders"` | the header: together, or neither. The test adds `t.tesc` and `t.tese` and looks for "without patch control points", then sets 3 points alone and looks for "without tessellation shaders".
+the DERIVATIVE flag in the flags with no base pipeline: `"the DERIVATIVE flag was given with no base pipeline: SetBasePipeline adds the flag itself"` | the header; Vulkan forbids it (`VUID-VkGraphicsPipelineCreateInfo-flags-07984`), and `SetBasePipeline` is the way to ask for a derivative. The test adds the flag by hand and looks for "no base pipeline".
+no colour attachment and no depth or stencil format: `"no colour attachment was added, and no depth or stencil format was set: the pipeline would write nothing"` | the header: a pipeline that writes nothing is a mistake. The tests look for "colour" (or "color") among an empty builder's messages, and for this exact message with a vertex stage alone.
+the depth test on with no depth format: `"depth testing is on but no depth format was set"`; the stencil test on with no stencil format: `"stencil testing is on but no stencil format was set"` | the header; Step 4: the depth test is otherwise silently off. The tests look for "depth" when the format is missing, for none when `D32_SFLOAT` is given, and for "no stencil format".
+each attribute whose binding was not added: `"vertex attribute at location 0 refers to binding 7, which was not added"`, with the real numbers | the header; Step 4: only the validation layer says so, and only when it is on. The test looks for "binding 7".
+each pair of attributes at one location, across all bindings: `"two vertex attributes share location 0"` | the header; Vulkan wants every attribute's location distinct, across all bindings (`VUID-VkPipelineVertexInputStateCreateInfo-pVertexAttributeDescriptions-00617`). The test looks for "location 0".
+each push-constant range whose offset plus size, summed in 64 bits, is more than 128: `"a push-constant range ends at byte 256, beyond the 128 every device guarantees"`, with the real end | the header: within the 128 bytes every device guarantees. An offset near 4 billion plus a size could wrap round in 32 bits and look small. The test gives offset `0xFFFFFFF0` and size `0x20`, which a 32-bit sum makes 16, and a range of 256 bytes, and looks for "push" each time.
+a range ending at exactly 128 is allowed | Step 5: 128 is the guarantee itself. The test with exactly 128 bytes expects no message containing "push".
+a [[layout]] of yours together with set layouts or push-constant ranges: `"SetLayout was given, so the descriptor set layouts and push-constant ranges added would be ignored"` | the header: they would be ignored. The test looks for "would be ignored".
+a message names only its own problem | the tests search for "colour", "depth", "push", "binding 7", "location 0", "0 sources", "no stencil format", "without patch control points", "without tessellation shaders", "would be ignored" and "no base pipeline". The two success tests build on a description with no shaders, so the stage messages are there too: they must not contain "depth" or "push". The tests' complete description, two shaders by path and one colour attachment, must give no message at all.
+
+@checks
+
+@hint
+A lambda `has(stage)` built on `std::any_of` answers "is there a stage of this kind?" for every rule that asks. A
+`bool` converts to 0 or 1: `int(!s.file.empty()) + int(!s.spirv.empty()) + int(s.module != VK_NULL_HANDLE)` counts the
+sources. `uint64_t(range.offset) + range.size` is the sum in 64 bits; `std::to_string` puts every number in its message.
+
+@pseudo
+problems = an empty list
+has(kind) = any stage of that kind
+if not has(Vertex) and not has(Mesh):
+    add "no vertex shader stage was set"
+if not has(Fragment) and there is a colour attachment:
+    add "no fragment shader stage was set"
+for each stage:
+    sources = (file not empty) + (spirv not empty) + (module not null)
+    if sources != 1:
+        add "the " + NameOf(stage) + " shader has " + sources
+            + " sources: give exactly one"
+tess = has(TessControl) or has(TessEval)
+if tess and patchControlPoints == 0:
+    add "tessellation shaders without patch control points"
+if not tess and patchControlPoints != 0:
+    add "patch control points without tessellation shaders"
+if DERIVATIVE is in flags and there is no base pipeline:
+    add "the DERIVATIVE flag was given with no base pipeline:"
+        + " SetBasePipeline adds the flag itself"
+if there is no colour attachment, and depthFormat and stencilFormat
+        are UNDEFINED:
+    add "no colour attachment was added, and no depth or stencil format"
+        + " was set: the pipeline would write nothing"
+if the depth test is on and depthFormat is UNDEFINED:
+    add "depth testing is on but no depth format was set"
+if the stencil test is on and stencilFormat is UNDEFINED:
+    add "stencil testing is on but no stencil format was set"
+for each attribute whose binding is not among the bindings:
+    add "vertex attribute at location " + L + " refers to binding " + B
+        + ", which was not added"
+for each pair i < j of attributes at one location L:
+    add "two vertex attributes share location " + L
+for each push range whose end = uint64(offset) + size is above 128:
+    add "a push-constant range ends at byte " + end
+        + ", beyond the 128 every device guarantees"
+if a layout was given and set layouts or push ranges were added:
+    add "SetLayout was given, so the descriptor set layouts and"
+        + " push-constant ranges added would be ignored"
+return problems
+
+@mine
+
+@seen Thirty-two: the twelve tests of the checks. Reset's test also needs the hash, next.
+
+## Step 22 · The log line and the hash {think} `std::string DescribePipeline(const GraphicsPipelineDesc& desc);   uint64_t Hash() const noexcept;`
+
+@job
+`DescribePipeline` turns a description into the words the log uses: "2 stages, 1 colour attachment, depth test LESS".
+`Hash` turns the whole description into one 64-bit number: the same for two builders that describe the same pipeline,
+and almost always different when any setting differs, so that a pipeline already built can be found by it (Step 6).
+
+@idea
+1. **The log line counts, then adds what applies.** The stages and the colour attachments, always; the depth test with
+   its comparison, the stencil test and multisampling, only when they are on.
+2. **The order added is not the pipeline.** Two builders that add the same stages, bindings, attributes, push ranges or
+   dynamic states in another order describe one pipeline: so each list is sorted before it is mixed (Step 6's figure).
+   Attachment 0 is not attachment 1, nor set 0 set 1: those keep their order.
+3. **Fields by name, never bytes.** A structure's padding is uninitialised, so two equal descriptions could differ in
+   bytes nobody set: each field is mixed on its own. Floats by their bits, handles as numbers, text and words through a
+   byte hash.
+4. **Leave nothing out.** A field missing from the hash is a pipeline found by mistake, with no error anywhere. Only
+   what changes nothing drawn is left out: the debug name and the cache. A structure on a `pNext` chain cannot be seen,
+   and the states' `flags` are not mixed (the rules say why that is safe in this course).
+5. **Two well-known mixers.** FNV-1a turns bytes into a number; a combine step mixes one finished number into the
+   running hash so that the same values in another order give another hash. Neither is cryptographic: this is a key,
+   not a signature.
+
+@plan
+1. In an unnamed namespace: the name of each comparison (`"LESS"` and the others); a counter that writes
+   `"1 stage"` or `"2 stages"`; `Mix`, the combine step; `Bits`, a float's bits; `BytesHash`, FNV-1a over bytes; and a
+   handle as a number.
+2. `DescribePipeline`: the stage count and the colour attachment count, joined by `", "`; then, each only when it
+   applies, the depth test with its comparison's name, the stencil test, and the sample count followed by
+   `"x multisampled"`.
+3. `Hash`: start at `0xCBF29CE484222325`. Take pointers to the stages, sort them by stage, and mix each stage's fields,
+   its specialization's entries and data included (the rules list them).
+4. Make the bindings, the attributes and the push ranges into tuples of their fields; sort each list; mix every field.
+5. Mix every other field by name: the fixed-function fields, each attachment in order, the logic op, the constants, the
+   formats, the [[view]] mask, the flags, the [[layout]], the base pipeline, each set layout in order; then the dynamic states,
+   sorted. Return the hash.
+
+@rules
+`DescribePipeline`: the stage count and the colour attachment count, `"1 stage"` or `"2 stages"`, `"1 colour attachment"` or `"2 colour attachments"`, joined by `", "` | the header: what the log says a pipeline is. The test expects `"2 stages, 1 colour attachment"` for a complete description, and `"2 colour attachments"` with two.
+then, in this order and only when they apply: `", depth test LESS"` (the comparison's name: `NEVER`, `LESS`, `EQUAL`, `LESS_OR_EQUAL`, `GREATER`, `NOT_EQUAL`, `GREATER_OR_EQUAL`, `ALWAYS`), `", stencil test"`, and `", 4x multisampled"` (the sample count, when more than 1) | the test compares two more strings exactly: `"2 stages, 1 colour attachment, depth test LESS"` and `"2 stages, 2 colour attachments, stencil test, 4x multisampled"`. The other comparisons' names are checked only by reading them.
+the stages are taken in order of stage, and the bindings, the attributes and the push ranges sorted, before they are mixed | the header's "What must hold": the order of the setter calls does not leak into the hash. The test adds two stages, two push ranges, two vertex bindings and two attributes, each in both orders, and expects one value for each pair.
+each stage mixes its stage, its file's path (`generic_string`), its words, its module, its entry point, its flags, each define's name and value; then whether it has a specialization, and if it has, each map entry's `constantID`, `offset` and `size`, and its data's bytes | the header: each field explicitly, a stage's flags and specialization constants included. Lesson 99 builds [[variants]] of one pipeline that differ only in their constants; hashed the same, a table would hand every [[variant]] the first one built. The test changes a shader's path, the entry point, and one constant's value, and expects another hash each time.
+every other field is mixed by name: the topology, restart, patch points and viewport count; each rasterisation field; each multisample field and the sample mask; each depth-stencil field but `flags`, and each face's seven; each colour attachment, in order, its format and its blend state's eight fields; the logic op, the four constants, the depth and stencil formats, the [[view]] mask, the flags, the [[layout]] and the base pipeline; each set layout, in order; and the dynamic states, sorted | the header's warning: never the raw bytes of the state structures, whose padding is uninitialised. The test changes culling, a blend constant and a shader's path, then 36 more setters, from the topology to the entry point, each once from the same complete description, and names any setter whose change left the hash as it was; it adds two dynamic states in both orders and expects one hash. No test can make the padding differ on purpose: mixing raw bytes is checked only by reading it. The three states' `flags` are not mixed. The rasterisation and multisample ones have no bits to set (in `vulkan_core.h` they are a plain `VkFlags`); the depth-stencil one has two, `VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT` and its stencil sibling, from an extension no lesson of this course uses. Given through `SetDepthStencilState`, they would not change the hash.
+floats are mixed by their bits, `std::bit_cast<uint32_t>` | the same value stored twice has the same bits; a float converted to an integer would make 0.25 and 0.75 the same 0. (`-0.0f` and `0.0f` compare equal and have different bits, so they hash apart: a harmless miss.) Every float the hash test changes also differs before the point, or comes with a flag that changes, so a truncating mix would pass it: checked only by reading it.
+the debug name and the cache are left out; a structure on a `pNext` chain is not seen | the header: structures on a `pNext` chain are not seen. They change nothing drawn; no test sets the name or the cache and compares hashes, so mixing them in would not be caught either.
+the hash starts at `0xCBF29CE484222325`; values are mixed with the combine step `hash ^= value + 0x9E3779B97F4A7C15 + (hash << 6) + (hash >> 2)`; bytes are first hashed with FNV-1a (start at `0xCBF29CE484222325`; for each byte XOR it in and multiply by `0x100000001B3`) | the tests compare hashes only with each other, so these constants are my choice, not theirs: any good mixer passes.
+
+@checks
+
+@hint
+`std::tuple` compares field by field, so `std::sort` sorts a vector of them with no comparison of your own; the stages
+can be sorted as a vector of pointers with a lambda comparing `->stage`. A braced list in a range-`for` must hold one
+type: write `for (uint64_t v : {uint64_t(d.topology), uint64_t(r.cullMode), ...})`, each cast, or the compiler cannot
+deduce it. A helper taking `const void*` turns a handle into a number through `reinterpret_cast<uintptr_t>`.
+
+@pseudo
+in an unnamed namespace:
+    CompareName(op): "NEVER", "LESS", "EQUAL", "LESS_OR_EQUAL",
+                     "GREATER", "NOT_EQUAL", "GREATER_OR_EQUAL";
+                     "ALWAYS" for any other
+    Count(n, one, many): n + " " + (one if n == 1 else many)
+    Mix(hash, value): hash ^= value + 0x9E3779B97F4A7C15
+                              + (hash << 6) + (hash >> 2)
+    Bits(f): std::bit_cast<uint32_t>(f)
+    BytesHash(data, size): h = 0xCBF29CE484222325
+        for each byte: h ^= byte;  h *= 0x100000001B3
+    HandleBits(handle): the handle as a number
+
+DescribePipeline(desc):
+    text = Count(stages, "stage", "stages") + ", "
+           + Count(attachments, "colour attachment",
+                   "colour attachments")
+    if depth test:       text += ", depth test " + CompareName(op)
+    if stencil test:     text += ", stencil test"
+    if samples > 1:      text += ", " + samples + "x multisampled"
+    return text
+
+Hash():
+    h = 0xCBF29CE484222325
+    for each stage, sorted by stage:
+        Mix its stage, BytesHash(path), BytesHash(words), module,
+            BytesHash(entry point), flags, each define's name, value
+        Mix whether it is specialized; if it is: each entry's
+            constantID, offset, size, then BytesHash(its data)
+    bindings, attributes, push ranges: as tuples, sorted, each field
+    every other field by name (floats through Bits, handles through
+        HandleBits); attachments and set layouts in order
+    the dynamic states, sorted
+    return h
+
+@mine
+
+@seen Thirty-five: the log line, the hash, and Reset, whose test compares the hash of a reset builder with a new one's.
+
+## Step 23 · The pipeline object {quick} `VkPipeline Handle() const noexcept;   VkPipelineLayout Layout() const noexcept;   VkPipelineBindPoint BindPoint() const noexcept;   void Bind(VkCommandBuffer commandBuffer) const noexcept;`
+
+@job
+A `Pipeline` owns one `VkPipeline` and its pipeline layout, and knows its bind point. Its file is new,
+`frg/src/Pipelines/Pipeline.cpp`: the two deleters that `UniqueHandle` calls, three accessors, and `Bind`, which binds
+the pipeline into a command buffer. `Build` fills it, in the next step.
+
+@idea
+1. **Two handles, two deleters, one rule.** The pipeline and its [[layout]] are each held in a `UniqueHandle`
+   ([Lesson 01](lesson:1#step-5), Step 5, which calls its deleter when it lets the handle go), and each deleter
+   destroys only when it knows the device.
+2. **A [[layout]] of yours.** A pipeline either owns its [[layout]] or holds one of yours, and the difference is only
+   whether the [[layout]]'s deleter knows a device. A [[layout]] of yours (`SetLayout`) goes in with a deleter that knows none:
+   it is never destroyed here, and `Layout()` can still return it.
+3. **The bind point kept.** One `Pipeline` type serves graphics, compute and, later, ray tracing; `Bind` binds at the
+   point the pipeline was built for.
+
+@plan
+1. The pipeline's deleter: if the handle and the owner device are both set, destroy it with `vkDestroyPipeline`.
+2. The [[layout]]'s deleter: if the handle and the owner are both set, destroy it with `vkDestroyPipelineLayout`.
+3. `Handle`, `Layout` and `BindPoint`: the pipeline held, the [[layout]] held, and the bind point.
+4. `Bind`: record `vkCmdBindPipeline` into the command buffer, with the bind point held and the pipeline.
+
+@rules
+`PipelineDeleter` destroys the pipeline with `vkDestroyPipeline` on its owner device, and only when that owner is set | `vkDestroyPipeline` needs a valid device (`VUID-vkDestroyPipeline-device-parameter`). Every pipeline `Build` makes has its device, so a deleter without one is never used here: checked only by reading it.
+`LayoutDeleter` destroys the [[layout]] with `vkDestroyPipelineLayout` on its owner device, and only when that owner is set | a [[layout]] of yours is held by the pipeline so `Layout()` can return it, but is yours to destroy: a deleter with no device destroys nothing. Its GPU test destroys the pipeline, then the [[layout]] itself, and expects no validation message: a [[layout]] destroyed already is no longer a valid handle (`VUID-vkDestroyPipelineLayout-pipelineLayout-parameter`), and a pipeline that destroyed yours fails that test (Step 24's rules).
+`Handle()`, `Layout()` and `BindPoint()` give back the pipeline, the [[layout]] and the bind point held | the GPU tests check a built pipeline's handle and [[layout]] are not null and its bind point is graphics, and that a [[layout]] of yours comes back as given.
+`Bind(commandBuffer)` binds the pipeline into that command buffer at the bind point the pipeline keeps (`vkCmdBindPipeline`) | Vulkan ties the bind point to the pipeline's kind (`VUID-vkCmdBindPipeline-pipelineBindPoint-00779`, 1.4.357: at the compute point, "pipeline must be a compute pipeline"). Every GPU test that draws binds through it; all of them are graphics pipelines, so binding at the graphics point whatever the pipeline is would pass them: the bind point kept is checked only by reading it.
+
+@checks
+
+@hint
+The two deleters are declared inside `Pipeline` in `Pipelines/Pipeline.hpp`, each with a `VkDevice owner`, so their
+definitions are named `Pipeline::PipelineDeleter::operator()` and `Pipeline::LayoutDeleter::operator()`.
+
+@pseudo
+PipelineDeleter(handle):
+    if handle and owner: vkDestroyPipeline(owner, handle)
+LayoutDeleter(handle):
+    if handle and owner: vkDestroyPipelineLayout(owner, handle)
+                         (no owner: the layout was yours)
+Handle() = pipeline_.Get()   Layout() = layout_.Get()
+BindPoint() = bindPoint_
+Bind(cb): vkCmdBindPipeline(cb, bindPoint_, pipeline_.Get())
+
+@mine
+
+@seen Still thirty-five: the GPU tests build pipelines, next.
+
+## Step 24 · Build {think} `Core::Result<Pipeline> Build(const Devices::Device& device) const;`
+
+@job
+`Build` turns the description into a `Pipeline` the GPU can draw with, or into one error that says what stopped it. It
+is the only function of the builder that creates anything: the shader modules it needs, the pipeline layout unless you
+gave one, and the pipeline. The modules it made are gone when it returns; a module of yours, and a [[layout]] of yours,
+are left as they were. Every failure comes back with "Could not build the pipeline" added, and is logged exactly once.
+The header's "What must hold" also checks the device's features (`MissingDeviceFeatures`): [Lesson 23](lesson:23)
+writes that function and adds the check to `Build` (its Step 11); no test of this lesson needs it.
+
+@idea
+1. **Cheap checks first.** `Validate` (Step 21) gives the list of problems. Any problem stops `Build` before anything is
+   created, because Step 4 showed a broken description can become a pipeline without a word: the depth test's did,
+   with the validation layer on.
+2. **A module for each stage.** A module of yours, as it is. Words through `ShaderModule::Create` (Step 11: a module,
+   or an error). A file through `LoadShaderCode` (Step 10: the code, or an error), then `Create`. A failure there was
+   logged where it happened, so `Build` adds only its context, with `Error::Context` ([Lesson 10](lesson:10#step-15),
+   Step 15, which adds a line saying what was being done).
+3. **What Build made, Build destroys.** The modules made here are kept in a vector that is destroyed when `Build`
+   returns: a pipeline keeps what it needs from them. A [[layout]] of yours is held without an owner (Step 23); otherwise
+   one is made from the set layouts and push ranges, and owned.
+4. **The assembly, for exactly one call.** A local `GraphicsPipelineAssembly`, filled by `AssembleGraphicsPipeline`
+   (Step 13), lives exactly as long as the one `vkCreateGraphicsPipelines` that reads it (Step 2).
+5. **Named, logged, returned.** The device's `SetObjectName` ([Lesson 15](lesson:15#step-11), Step 11, which does
+   nothing for an empty name) gives the pipeline its debug name; one Info line, from `DescribePipeline` (Step 22), says
+   what was built and how long it took.
+
+@figure build
+
+@plan
+1. Note the start time. Make a helper, a lambda, that adds the context `"Could not build the pipeline"` to an error,
+   logs it at Error and returns it.
+2. Ask `Validate`. If it found anything, return the helper's `InvalidArgument` error:
+   `"the pipeline description is not valid:"`, then each problem on a line of its own.
+3. For each stage: a module of yours goes into the list of handles as it is. Otherwise make one, from the words with
+   `ShaderModule::Create`, or from the file with `LoadShaderCode` (with the stage and its defines) and then `Create`.
+4. If that fails, add the context to its error and return it, without logging it. Otherwise put its handle in the list,
+   and move the module into a vector of the modules made here.
+5. The pipeline's bind point is graphics. With a [[layout]] of yours, hold it with a deleter that has no device. Otherwise
+   make one with `vkCreatePipelineLayout` from the set layouts and the push ranges; a negative result is the helper's
+   `VulkanCallFailed` error naming the call; hold the [[layout]] with a deleter that has the device.
+6. Fill a local assembly with `AssembleGraphicsPipeline`, from the description, the list of handles and the [[layout]].
+   Call `vkCreateGraphicsPipelines` with the description's cache, one create-info, and the assembly's; a negative
+   result is the helper's `VulkanCallFailed` error naming the call.
+7. Hold the pipeline with a deleter that has the device, and name it with the device's `SetObjectName` and the
+   description's debug name.
+8. Log the Info line with `DescribePipeline` and the time, and return the pipeline. The modules made here are destroyed
+   as `Build` returns.
+
+@rules
+`Validate()` first; any problem: `InvalidArgument`, `"the pipeline description is not valid:"` and each problem on a line of its own after it (`"\n  "` before each), nothing created | the header's "What must hold". The GPU test builds one with no vertex stage and expects a refusal.
+each failure of `Build`'s own (the description, a Vulkan call) gets the context `"Could not build the pipeline"` and is logged at Error, once | the header's "What to log": the error from below says what went wrong, and "Could not build the pipeline" says what it stopped.
+each stage gets a module: a module of yours as it is; words made into one by `ShaderModule::Create`; a file loaded, or compiled, by `LoadShaderCode` with the stage and its defines, and then made into one | the header. The GPU tests build from words, from two modules of yours (one made from words, one from a `.spv` file), and from GLSL files, one with the define `GREEN`, whose shader stops with `#error` without it.
+a stage's code that fails: its own error, with `"Could not build the pipeline"` added, returned without logging it again | the header: logged once, where it happened. The GPU test compiles a broken file through `Build`, and checks the error is still `ShaderCompileFailed` and that there is exactly one Error record.
+the modules made here are destroyed when `Build` returns | the header; the specification (Vulkan-Docs 1.4.357), under `vkDestroyShaderModule`: "A shader module can be destroyed while pipelines created using its shaders are still in use." The GPU tests check that no validation message is raised, and a module still alive when the device is destroyed breaks `VUID-vkDestroyDevice-device-05137` (every child object destroyed first). Leaving the modules alive fails ten GPU tests (`renders/mutations.out`, "24 build: the modules made are never destroyed"); that run kept only which tests failed, not the layer's words.
+a [[layout]] of yours is held with a deleter that has no device; otherwise the [[layout]] is made with `vkCreatePipelineLayout` from the set layouts and push-constant ranges, and held with a deleter that has the device | the header: `Build` makes the [[layout]] unless `SetLayout` gave one. The test "A pipeline built from SPIR-V draws what its shaders say" pushes 16 bytes through a range of the made [[layout]] and expects no validation message. The test of a [[layout]] of yours checks `Layout()` returns it, destroys the pipeline and then the [[layout]] itself, and expects no validation message: a [[layout]] destroyed already is no longer a valid handle (`VUID-vkDestroyPipelineLayout-pipelineLayout-parameter`). A `Build` that gives your [[layout]] a deleter with the device fails that test (`renders/mutations.out`, "24 build: your layout destroyed too"; the run kept only which test failed).
+a refused `vkCreatePipelineLayout` or `vkCreateGraphicsPipelines` (a negative result) is `VulkanCallFailed`, naming the call with its result | the header: checked by hand, so that `Build` can log it. No test makes the driver refuse: checked only by reading it.
+the assembly is a local, filled by `AssembleGraphicsPipeline` from the description, the modules and the [[layout]]; one `vkCreateGraphicsPipelines` call creates the one pipeline from it, through the description's cache | the header: it must outlive the call that reads it. The description's cache is null until Lesson 47 gives the builder one: Vulkan accepts none.
+the `Pipeline`'s bind point is graphics, and its pipeline is held with a deleter that has the device | the GPU tests check the bind point and the handle.
+the pipeline is named with the description's debug name, through the device's `SetObjectName` | a frame capture then shows "sky" rather than a number. Vulkan keeps the name where only a tool such as a frame debugger reads it, so a `Build` that never names the pipeline passes every test here: checked only by reading it.
+success is logged once, at Info: `"Pipeline built: " + DescribePipeline(desc_) + " (1.4 ms)"`, the time to one decimal | the header's "What to log"; the line of Step 1, from a test run (`sim/final.txt`, line 20). No test reads it: checked only by reading it.
+
+@checks All twelve need a GPU: on a machine without one they are skipped, and the run says so. The GLSL test also needs shaderc; a build without it says so in the test's output and runs nothing more (read from the test's source; no build without shaderc was run here).
+
+@hint
+`Error::Context` (Lesson 10, Step 15) adds the frame; a lambda `fail(e)` that adds it, logs and returns keeps `Build`'s
+own failures to one line each. A helper in an unnamed namespace, `ModuleFor(device, stage)`, can make the module from
+words or from the file. Keep the modules made in a `std::vector<ShaderModule>`, taking each one's handle before you
+move it in. `Pipeline`'s members are private, and `GraphicsPipelineBuilder` is its friend. `SetObjectName` wants the
+handle as a number, `reinterpret_cast<uint64_t>(handle)` (`SetObjectName` is Lesson 15, Step 11's; the cast is the one
+its Step 14's hint explains). The builder's header only declares `Device`, so `Build` needs `Devices/Device.hpp`.
+
+@pseudo
+ModuleFor(device, stage):                       (unnamed namespace)
+    words: return ShaderModule::Create(device, words, stage)
+    code = LoadShaderCode(file, stage, defines)
+    on failure: return its error
+    return ShaderModule::Create(device, code)
+
+Build(device):
+    start = now
+    fail(e): e.Context("Could not build the pipeline");
+             log e at Error;  return e
+    problems = Validate()
+    if any: return fail(Error(InvalidArgument,
+            "the pipeline description is not valid:"
+            + "\n  " + each problem))
+    made = no modules;  modules = no handles
+    for each stage:
+        a module of yours: append it to modules;  next stage
+        module = ModuleFor(device, stage)
+        on failure: add "Could not build the pipeline" to its error;
+                    return it                         (not logged again)
+        append module's handle to modules;  move module into made
+    pipeline.bindPoint_ = GRAPHICS
+    if desc_.layout: pipeline.layout_ = { it, LayoutDeleter{} }
+    else: vkCreatePipelineLayout(set layouts, push ranges)
+          on failure: return fail(Error(VulkanCallFailed,
+                                        "vkCreatePipelineLayout", r))
+          pipeline.layout_ = { it, LayoutDeleter{device} }
+    assembly (a local);  AssembleGraphicsPipeline(desc_, modules,
+                                                  layout, assembly)
+    r = vkCreateGraphicsPipelines(device, desc_.cache, 1,
+                                  &assembly.info, &handle)
+    on failure: return fail(Error(VulkanCallFailed,
+                                  "vkCreateGraphicsPipelines", r))
+    pipeline.pipeline_ = { handle, PipelineDeleter{device} }
+    name it (PIPELINE, desc_.debugName)
+    log Info: "Pipeline built: " + DescribePipeline(desc_) + " (N ms)"
+    return pipeline                (made's modules are destroyed here)
+
+@mine
+
+@seen Forty-seven: every pipeline the GPU tests build draws what it should, a depth-only one among them. Shaders from SPIR-V, from a `.spv` file, from a module and from GLSL compiled while the test ran, a define included; vertex input given and reflected; culling, the depth test, blending, a specialization constant; a [[layout]] of yours, used and left for you to destroy; and the two refusals, with SPIR-V too short for its header among them.
+
+## Step 25 · The compute description {quick} `VkComputePipelineCreateInfo MakeComputePipelineCreateInfo(const ComputePipelineDesc& desc, VkShaderModule module, VkPipelineLayout layout);`
+
+@job
+The beginning of compute pipelines: `MakeComputePipelineCreateInfo` turns a `ComputePipelineDesc`, a module and a
+[[layout]] into the `VkComputePipelineCreateInfo` that `vkCreateComputePipelines` reads. Five of `ComputePipelineBuilder`'s
+setters fill that description: `SetShader` (from a file), `SetEntryPoint`, `AddPushConstantRange`, `AddFlags` and
+`AddExtensionStruct`. [Lesson 55](lesson:55) writes the rest and builds them: the other ways to give the shader, the
+[[layout]] from reflection, and `Build`.
+
+@idea
+1. **One stage and a [[layout]].** A compute pipeline has no vertex input, rasterisation or blending: no assembly of
+   pointer-linked structures, and the create-info holds its one stage by value.
+2. **It still points.** At the entry point's characters, which live in the description, and at your structures, linked
+   by `LinkExtensionStructs` ([Lesson 06](lesson:6#step-14), Step 14, the first structure of the list, or null). So the
+   description must outlive the create-info; the header says so.
+3. **Five setters, the graphics builder's again.** `SetShader` from a file replaces the one shader, whatever it came
+   from; the others work as the graphics builder's (Step 20).
+
+@plan
+1. `MakeComputePipelineCreateInfo`: a create-info with its `sType`, chained to what `LinkExtensionStructs` gives for the
+   description's structures, and the description's flags.
+2. Its stage: its own `sType`, the shader's flags, `VK_SHADER_STAGE_COMPUTE_BIT`, the module, and the entry point's
+   characters. Then the [[layout]], and the base index `-1`. Return it.
+3. `SetShader` from a file: replace the shader with a new stage description of the compute stage, the file and the
+   defines.
+4. `SetEntryPoint`: the shader's entry point. `AddPushConstantRange`, `AddFlags` and `AddExtensionStruct`: as the
+   graphics builder's. Every setter returns the builder.
+
+@rules
+the create-info: its `sType`, `pNext` what `LinkExtensionStructs` gives for your structures, and the description's flags; its stage with its own `sType`, the shader's flags, `VK_SHADER_STAGE_COMPUTE_BIT`, the module and `pName` the entry point's characters; the [[layout]] | the header: your structures chained into `pNext`; it points into the description, so the description must outlive it. The test checks the stage bit, the module, the entry point `"cs"`, the flags and that `pNext` is your structure.
+`basePipelineIndex` is `-1` | -1 says "no index", as in Step 13. Vulkan reads the index only with the DERIVATIVE flag, which the test does not give: checked only by reading it.
+`SetShader(file, defines)` replaces the shader with a new stage: the compute stage, the file and the defines | the header: each `SetShader` replaces the shader. The test checks the stage is `Compute` and the file is recorded.
+`SetEntryPoint(name)` writes the shader's entry point | the test reads `"cs"` back through the create-info.
+`AddPushConstantRange`, `AddFlags` and `AddExtensionStruct` work as the graphics builder's (Step 20) | the test reads the flags and your structure back through the create-info; the push range it adds is not read back, so that setter is checked only by reading it here.
+
+@checks
+
+@hint
+`VkComputePipelineCreateInfo` holds its stage as a member, `info.stage`, a `VkPipelineShaderStageCreateInfo` that needs
+its own `sType`. `LinkExtensionStructs` and `AppendExtensionStruct` are the same [[helpers]] as the graphics builder's.
+
+@pseudo
+MakeComputePipelineCreateInfo(desc, module, layout):
+    info = { sType, pNext = LinkExtensionStructs(desc.extensionStructs),
+             flags = desc.flags }
+    info.stage = { sType, flags = desc.shader.flags, COMPUTE_BIT,
+                   module, pName = desc.shader.entryPoint.c_str() }
+    info.layout = layout;  info.basePipelineIndex = -1
+    return info
+
+SetShader(file, defines):
+    desc_.shader = a new stage: Compute, file, defines
+SetEntryPoint(name):  desc_.shader.entryPoint = name
+AddPushConstantRange: append { stages, offset, size }
+AddFlags:             desc_.flags |= flags
+AddExtensionStruct:   AppendExtensionStruct(desc_.extensionStructs, s)
+every setter returns *this
+
+@mine
+
+@seen Forty-eight: a compute pipeline's description and its create-info. The last two tests wait for the buffer, next.
+
+## Step 26 · A buffer binds itself {quick} `void BindAsVertexBuffer(VkCommandBuffer commandBuffer, uint32_t binding = 0u, VkDeviceSize offset = 0u) const;   void BindAsIndexBuffer(VkCommandBuffer commandBuffer, VkIndexType type, VkDeviceSize offset = 0u) const;`
+
+@job
+Two small members of [Lesson 15](lesson:15)'s `Buffer`, added to your `frg/src/Resources/Buffer.cpp`, inside
+`namespace FRG::Resources`, so that a draw binds its vertices and its indices in one line each.
+`BindAsVertexBuffer` records the buffer as vertex binding `binding`, its vertices starting `offset` bytes in.
+`BindAsIndexBuffer` records it as the index buffer, its indices of `type` starting `offset` bytes in. Neither returns
+anything. Binding a buffer that was made without that usage is a bug in the calling code: an assertion, and nothing
+is recorded.
+
+@idea
+1. **The buffer knows its handle and its usage.** A `Buffer` keeps its handle, and the usage flags it was made with
+   (`Usage()`, [Lesson 15](lesson:15#step-15), Step 15, gives them back): Vulkan cannot be asked for a buffer's usage
+   afterwards, so the buffer remembers it.
+2. **Vulkan requires the usage.** A buffer bound as a vertex buffer must have been made with
+   `VK_BUFFER_USAGE_VERTEX_BUFFER_BIT`, and one bound as an index buffer with `VK_BUFFER_USAGE_INDEX_BUFFER_BIT` (the
+   VUIDs are in the rules). The validation layer says so only when it is on; the buffer can say so every time, at the
+   line that made the mistake.
+3. **A bug, so an assertion, with words the tests read.** A missing usage is a mistake in the calling code, not a
+   failure of the GPU. So it is an assertion: `AssertionFailed` ([Lesson 05](lesson:5#step-18), Step 18) logs it at
+   Critical and calls the handler. Its condition text says what was missing, "vertex buffer usage", and the tests read
+   that text. `FRG_ASSERT` would not do here: it records the text of the condition it is given, an expression.
+4. **Then return, before any command.** In the tests the handler returns (Step 14's figure), so the function must
+   return too: nothing invalid is recorded.
+5. **One command each.** `vkCmdBindVertexBuffers` binds a run of bindings at once, from arrays of buffers and offsets:
+   here a run of one, this buffer at the binding given. `vkCmdBindIndexBuffer` takes one buffer, an offset in bytes and
+   the type of its indices (the figure).
+
+@figure bindbuffer
+
+@plan
+1. `BindAsVertexBuffer`: if the buffer's usage lacks `VK_BUFFER_USAGE_VERTEX_BUFFER_BIT`, call `AssertionFailed` with
+   the condition `"vertex buffer usage"` and a message saying what was bound, then return.
+2. Otherwise record `vkCmdBindVertexBuffers` into the command buffer: the first binding is the one given, one buffer
+   (this buffer's handle, from a local variable), and the offset given.
+3. `BindAsIndexBuffer`: if the usage lacks `VK_BUFFER_USAGE_INDEX_BUFFER_BIT`, call `AssertionFailed` with the
+   condition `"index buffer usage"` and a message, then return.
+4. Otherwise record `vkCmdBindIndexBuffer` into the command buffer, with this buffer's handle, the offset and the type.
+
+@rules
+a buffer made without `VK_BUFFER_USAGE_VERTEX_BUFFER_BIT`, bound as a vertex buffer: an assertion whose condition is `"vertex buffer usage"`, and nothing recorded | the header's "What must hold"; Vulkan requires the usage (`VUID-vkCmdBindVertexBuffers-pBuffers-00627`, 1.4.357: "All elements of pBuffers must have been created with the `VK_BUFFER_USAGE_VERTEX_BUFFER_BIT` flag"). The test binds a storage buffer, checks the first assertion's condition is "vertex buffer usage", and that the validation layer says nothing: a command recorded anyway would be its message.
+a buffer made without `VK_BUFFER_USAGE_INDEX_BUFFER_BIT`, bound as an index buffer: an assertion whose condition is `"index buffer usage"`, and nothing recorded | the header; `VUID-vkCmdBindIndexBuffer-buffer-08784`, in 1.4.357's words: the buffer "must have been created with the `VK_BUFFER_USAGE_INDEX_BUFFER_BIT` usage flag set". The test checks that exactly two assertions fired, the second with "index buffer usage".
+a vertex buffer is bound as one buffer at the binding given, starting at the offset given | the header. The draw test binds at binding 0 with offset 0, the defaults, so a wrong binding or a lost offset passes it: both are checked only by reading them.
+an index buffer is bound with the offset given, in bytes, and the type given | the header. The draw test's indices are 16-bit, `3, 3, 0, 1, 2, 0`, bound 4 bytes in: the draw reads `0, 1, 2`, the top-left triangle. It checks that corner is the triangle's green and the bottom-right corner black.
+
+@checks Both tests need a GPU: on a machine without one they are skipped, and the run says so.
+
+@hint
+The usage is the member `usage_`, or `Usage()`; a bit is missing when the usage ANDed with it is `0u`.
+`FRG_ASSERT(condition, message)` records the text of its condition as written (`#condition` in the macro, Lesson 05,
+Step 18): the tests read "vertex buffer usage", so call `AssertionFailed("vertex buffer usage", message)` yourself,
+which is what `FRG_ASSERT` calls. `vkCmdBindVertexBuffers` wants pointers to arrays: the address of a local `VkBuffer`
+holding `buffer_.Get()`, and the address of the offset, with a count of `1u`.
+
+@pseudo
+BindAsVertexBuffer(cb, binding, offset):
+    if usage lacks VERTEX_BUFFER_BIT:
+        AssertionFailed("vertex buffer usage",
+                        "a buffer made without ... as a vertex buffer")
+        return                                (nothing recorded)
+    handle = this buffer's VkBuffer
+    vkCmdBindVertexBuffers(cb, binding, 1, &handle, &offset)
+
+BindAsIndexBuffer(cb, type, offset):
+    if usage lacks INDEX_BUFFER_BIT:
+        AssertionFailed("index buffer usage",
+                        "a buffer made without ... as an index buffer")
+        return
+    vkCmdBindIndexBuffer(cb, this buffer's VkBuffer, offset, type)
+
+@mine
+
+@seen All 50 pass.
+
+# Run the tests
+
+## Step 27 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 21)
+TestEngine.bat 21
+REM this lesson and every one before it
+TestEngine.bat 21 upto
+```
+
+@tests
+Every stage has a name and a Vulkan stage bit | two switches, fourteen cases
+A file's extension names its stage, looking past .spv | the stem of a `.spv`
+The shader compiler is available | `FRG_HAS_SHADERC`
+GLSL compiles to SPIR-V, and the log says what and where | Vulkan 1.3, one Info line
+A compile error names the file and line, and is logged once | the full path as the name
+Defines reach the preprocessor, and #include is found beside the file | `AddMacroDefinition`, the includer
+A .spv file is loaded, not compiled | the extension decides
+A .spv that is not SPIR-V is refused, saying why | whole words, then the magic number
+A missing file is named in full | `Absolute` first
+With no stage given, an extension that names none is refused | `InvalidArgument`
+A shader module knows its stage and its words | the words and the stage kept
+Shaders come from a path, code or a module, one per stage | `AddStage`, `LastStage`
+Colour setters land in the create-info | `BlendStateFor`, `SetColorFormat` replaces
+Stages, vertex input, assembly, tessellation and viewports land in the create-info | the arrays pointed at
+Rasterisation setters land in the create-info | each field of the state
+Multisample setters land in the create-info | the mask pointed at
+Depth and stencil setters land in the create-info | `SetStencilOps` keeps the masks
+A state of your own replaces the builder's, pNext and all | copied whole
+Rendering formats, your structures, flags, base pipeline and [[layout]] land in the create-info | rendering first in `pNext`
+The remaining graphics setters land in the description | one range from reflection
+An empty builder reports what it is missing | every problem collected
+A pipeline without shader stages is rejected | vertex or mesh, and fragment
+A pipeline with no colour attachment is rejected | the message says colour
+A depth-only pipeline is accepted, and a colour attachment still needs a fragment stage | the two rules of what a pipeline writes
+Depth testing without a depth format is rejected | the test and the format together
+Depth testing with a depth format is accepted | nothing else said about depth
+A vertex attribute referring to an absent binding is rejected | each binding looked up
+Two attributes at the same location are rejected | every pair compared
+A push-constant range beyond the guaranteed minimum is rejected | the sum against 128
+A push-constant range within the guarantee is accepted | 128 itself allowed
+Reset clears everything so one builder can make several pipelines | a new description
+A complete description validates cleanly | no message when nothing is wrong
+The new rules are checked before anything is created | stencil, tessellation, your [[layout]], mesh
+The log describes a pipeline by what it is made of | counts, then what applies
+The hash sees every kind of state | every field mixed
+A pipeline built from SPIR-V draws what its shaders say | the push range in the [[layout]]
+A [[layout]] of yours is used as it is, and left for you to destroy | `LayoutDeleter` with no device
+Vertex input reaches the vertex shader | stride, format and offset
+A vertex [[layout]] reflected from the shader places every input where it is | packed in location order
+Culling removes exactly the faces it should | the cull mode and the front face
+The depth test keeps the nearer [[surface]], whatever is drawn last | test, write and format
+A depth-only pipeline writes depth, and a later draw is tested against it | no colour attachment, no fragment stage
+Blending mixes colours as its mode says | `BlendStateFor(AlphaBlend)`
+A specialization constant reaches the fragment shader | `Info()` in the stage
+Shader modules made from SPIR-V words and from a .spv file both draw | `codeSize` in bytes
+Bad SPIR-V, and a pipeline with no vertex stage, are refused before the driver sees them | the magic number, `Validate`
+A GLSL file is compiled while the program runs, and draws | the path kept until `Build`
+A compute pipeline's description and create-info | the entry point pointed at
+A buffer binds itself as the vertex buffer and the index buffer of a draw | one buffer, the offset in bytes
+Binding a buffer made without that usage is a bug, and records nothing | the usage kept, then `AssertionFailed`
+
+**Done when** all 50 pass, and `TestEngine.bat 21 upto` passes too. Fifteen need a GPU; on a machine without one they
+are skipped, and say so.
+
+`renders/mutations.py` makes 140 small changes to the reference engine's code for this lesson, each one breaking one
+rule of one step, and `renders/mutations.out` says, for each, which test caught it. These tests caught 120. The other
+20 pass every test: they are the rules the steps call "checked only by reading it", among them `Build` never naming the
+pipeline (Step 24), a lost vertex binding or offset (Step 26), and a shader compiled for Vulkan 1.0 or without debug
+information (Step 9).
+
+@box At work
+Pipelines are where an engine's state machine meets the driver's compiler, and most engines grow the same three
+habits around them. Every pipeline is described in one place and built through one function, so validation, naming
+and logging happen to all of them. Descriptions are hashed, and a table from hash to pipeline means a material asks for
+a pipeline rather than building one. And pipelines are built ahead of time, during loading, because building one on the
+first frame that needs it is the stutter players notice. A bug report that says "the glass is opaque" usually ends at
+a blend state; one that says "everything vanished" at a front face. The tests in this lesson are those two reports,
+written down.
+@end
+
+# Going deeper
+
+@details Why the description holds three of Vulkan's structures and not their fields
+The rasterisation, multisample and depth-stencil states have more fields than the builder has setters, and Vulkan
+extends two of them through `pNext` (conservative rasterisation, line rasterisation modes and depth clip enable on the
+rasterisation state; sample [[locations]] on the multisample state). Holding the
+structures means a setter writes one field and `Set...State` replaces the whole, so an engine can use an extension the
+builder never heard of without changing the builder. The price is that `Hash` must name the fields it knows; an
+extension structure chained onto a state is not in the hash, and two pipelines that differ only in one would hash the
+same.
+@end
+
+@details What this lesson does not write
+`GraphicsPipelineBuilder::AddDescriptorSetLayout` (both forms) is Lesson 30's, where set layouts are made; `SetCache`
+is Lesson 47's. The compute builder's other `SetShader` forms, `AddDescriptorSetLayout`, `AddLayoutFromReflection`,
+`AddStageFlags`, `SetSpecialization`, `SetLayout`, `SetCache`, `SetDebugName`, `Reset` and `Build` are Lesson 55's.
+`Specialization::Info` is the only function of `PipelineVariants.cpp` written here; Lesson 99 writes the rest.
+@end
+
+# Where this shows up next
+
+- [Lesson 26](lesson:26) makes images, which this lesson's tests had to make by hand: the attachments a pipeline draws
+  into.
+- [Lesson 30](lesson:30) makes descriptor set layouts from reflection, and adds them to the builder.
+- [Lesson 47](lesson:47) keeps the driver's compiling between runs, with a pipeline cache.
+- [Lesson 55](lesson:55) builds and dispatches compute pipelines.
+- [Lesson 99](lesson:99) builds variants of one pipeline with specialization constants.

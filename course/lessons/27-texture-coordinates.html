@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>27. Texture coordinates and addressing — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 27: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 27 · Texture coordinates and addressing</p>
+<p class="rail-sub">Part 2 · Chapter 1 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A coordinate is a fraction of the image</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Texel centres, and the edge of the picture</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Where (0, 0) is</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Past the edge: five address modes</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Choosing per axis</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Reading a texel by number</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">% with a negative number</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Seams and atlases</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind basics"></span><span class="n">10</span><span class="t">The wrap, whole</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Your shader</span><span class="count">16/16</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 27 · Part 2 · Chapter 1 · Session 2</span></div>
+<div class="eyebrow">Part 2 · Chapter 1 · Shader</div>
+<h1><span class="emoji">🧭</span>Shader: Texture coordinates and addressing</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 26, about fifteen minutes. A colleague's thumbnail bake gives back every pixel and still makes the
+validation layer object: before you change anything, read their barrier's source half against Lesson 26's table.</p>
+<div id="fixit-26a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 26a: Every thumbnail is right, and the validation layer still complains</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's thumbnail bake, in <code>ThumbnailBake.hpp</code>, uploads a texture's pixels into an image and copies them back out
+for the asset browser. "The thumbnails come out right on every machine, so the barriers must be right." Their
+<code>ChangeLayout</code> gives every barrier the layouts and nothing else in its source half. <code>main.cpp</code> bakes one 64 by 64
+texture on your Lesson 26 engine with synchronization validation on, and passes only when every pixel comes back and
+the layer reports nothing. It prints your engine's log without the time and the file and line of each record, so your
+run reads like the one below. It builds on your Lesson 26, so FixIt runs it only once <code>TestEngine.bat 26</code> has passed.
+Fix <code>ThumbnailBake.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 26a - Every thumbnail is right, and the validation layer still complains
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on
+INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0
+INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0
+INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off
+ERROR    Validation        vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage 0x60000000006[texture], which was previously written by vkCmdCopyBufferToImage. 
+No sufficient synchronization is present to ensure that a layout transition does not conflict with a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_COPY_BIT.
+Hint: Ensure that srcStageMask includes VK_PIPELINE_STAGE_2_COPY_BIT and srcAccessMask includes VK_ACCESS_2_TRANSFER_WRITE_BIT. The source side of the barrier protects layout transition writes from previous accesses, and the destination side cannot introduce this specific hazard.
+pImageMemoryBarriers[0]: {
+  srcStageMask = VkPipelineStageFlags2(0),
+  srcAccessMask = VkAccessFlags2(0),
+  dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+  dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
+}
+
+
+thumbnail: 4096 of 4096 pixels as uploaded
+validation errors during the bake: 1
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every one of the 4096 pixels comes back as uploaded, and the validation layer reports one error during the bake: a
+write after write at the second barrier, between the copy into the image and the layout change.</p><p>Run it from the course folder: <code>FixIt.bat 26a</code>. The code is in <code>fixit/26a-every-thumbnail-is-right-and-the-layer-objects</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 26, Step 2: three barriers between a copy in and a copy out, all of which gave back every texel. Which of them
+did synchronization validation call a hazard, and what did their source halves say?</p></details><details><summary>Hint 2: what it means</summary><p>A layout change is itself a write to the image. With NONE as its source stage and access, the barrier does not wait
+for the copy before it, and does not make the copy's writes available, so nothing orders the layout change's write
+after the copy's: write after write. The first barrier, out of <code>UNDEFINED</code>, is fine with NONE, because nothing came
+before it. The source half has to say what the old layout was last used for, which is Lesson 26's table, and your
+<code>TransitionImage</code> already records it.</p></details><details><summary>Answer</summary><pre><code>inline void ChangeLayout(VkCommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to)
+{
+    FRG::Resources::TransitionImage(cb, image, VK_IMAGE_ASPECT_COLOR_BIT, from, to);
+}
+</code></pre>
+<p>with <code>#include &lt;Resources/Image.hpp&gt;</code> at the top. <code>TransitionImage</code> (Lesson 26, Step 14) takes both halves from
+<code>ComputeBarrierMasks</code> (Step 13): out of <code>TRANSFER_DST_OPTIMAL</code>, the source half is the TRANSFER stage and its
+TRANSFER_WRITE, so the copy finishes and its writes are made available before the layout changes; into
+<code>TRANSFER_SRC_OPTIMAL</code>, the destination half is the TRANSFER stage and TRANSFER_READ, so the copy out waits. The
+colleague's destination half, ALL_COMMANDS with MEMORY_READ and MEMORY_WRITE, was wide enough: a barrier that holds
+back too much is slow, not wrong. Theirs waited for too little before it. The thumbnails were right because the course's
+GPU happened to finish the copy first; a GPU that overlaps the two may give half a texture, on one machine and not
+another.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/27-step-12.png" width="240" height="240" alt="The finished picture"></figure><pre><code>Lesson 27 · Texture coordinates and addressing
+<span class="ok">  ok       The middle copy starts with the texture's first texel</span>
+<span class="ok">  ok       The middle copy ends with the texture's last texel</span>
+<span class="ok">  ok       Just left of the middle, across repeats: the last column comes before the first</span>
+<span class="ok">  ok       Just right of the middle, the first column comes again</span>
+<span class="ok">  ok       At the far left, a whole copy to the left, the first column again</span>
+<span class="ok">  ok       Just above the middle, down mirrors: the first row again</span>
+<span class="ok">  ok       At the top, the last row: the copy above is upside down</span>
+<span class="ok">  ok       Just below the middle, the last row again</span>
+<span class="ok">  ok       At the bottom, the first row: the copy below ends where the texture starts</span>
+<span class="ok">  ok       The far corner has both rules at once</span>
+<span class="ok">  ok       Every texel is read by number</span>
+<span class="ok">  ok       Not sampled with texture()</span>
+<span class="ok">  ok       Nor with textureLod()</span>
+<span class="ok">  ok       Nor gathered with textureGather()</span>
+<span class="ok">  ok       No % on signed integers</span>
+<span class="ok">  ok       No signed remainder either</span>
+  16 of 16 passing.</code></pre></div>
+<p>A texture coordinate is a fraction of the image, and the GPU turns it into a texel number with one <code>floor</code>. This lesson
+measures where (0, 0) is, what each of the five address modes does with a coordinate outside 0 to 1, and two places
+where addressing bites inside it: the edge of a picture read by a full-screen pass, and the edge of an atlas. Then you
+do the GPU's job by hand, with no lines given: a shader that reads every texel by number and wraps it as a sampler with
+<code>REPEAT</code> across and <code>MIRRORED_REPEAT</code> down would, pixel for pixel, and scrolls, until the sixteen checks in
+<code>shader-specs/lesson27.spec</code> and the four in <code>shader-specs/lesson27-far.spec</code> pass.</p>
+<p><strong>Time:</strong> about an hour and a half: fifteen minutes of warm-up, forty of reading with measurements, then six questions
+and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l27-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="170" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="95.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="95.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">coordinates, measured</text>
+  <line x1="182" y1="47" x2="196" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-route)"/>
+  <rect x="198" y="22" width="110" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="253.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="253.0" y="59.3" text-anchor="middle" font-size="12" fill="#2D3748">the task</text>
+  <line x1="310" y1="47" x2="324" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-route)"/>
+  <rect x="326" y="22" width="270" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="461.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 10 to 12</text>
+  <text x="461.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">the wrap, six numbers, your shader</text>
+  <line x1="598" y1="47" x2="612" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-route)"/>
+  <rect x="614" y="22" width="136" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="682.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="682.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">16 and 4 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A coordinate is a fraction of the image">
+<h3><span class="num">Step 1</span>A coordinate is a fraction of the image</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Four words from earlier lessons come first, because every line of this one uses them.</p>
+<ul>
+<li>An <em>image</em> is Vulkan's object for a picture: a grid of texels, with a width, a height and a format that says what
+  one texel's bytes mean. It has no memory of its own: device memory is bound to it (Lesson 26, Step 1).</li>
+<li>A <em>texel</em> is one element of an image, as a pixel is one element of the screen (Lesson 26, Step 1). An image 8 wide
+  and 8 high has 64 texels, numbered by column i, from 0 at the left, and row j, from 0 at the top.</li>
+<li>A <em>sampler</em> is a small object that says how a shader reads an image: which filter, and what happens past the edge
+  (Lesson 26, Step 10). It holds no image data.</li>
+<li>A <em>texture</em> is an image a shader reads, through a sampler (Lesson 07, Step 4 said this lesson starts them). In GLSL
+  it is <code>uniform sampler2D u_tex</code>, and <code>texture(u_tex, uv)</code> reads it at <code>uv</code>.</li>
+</ul>
+<p>A shader asks for a texel with a coordinate from 0 to 1 on each axis, whatever the image's size: <code>uv = (0.5, 0.5)</code> is
+the middle of an 8 by 8 image and of a 4096 by 4096 one. Swap a texture for a bigger one and no coordinate changes,
+which is the whole point. The code calls the two numbers <code>uv</code>; Vulkan's specification calls them (s, t), and so does
+this lesson where the difference matters.</p>
+<p>To find the texel, the GPU multiplies by the size. With <em>nearest filtering</em> the sampler then takes the one texel the
+coordinate lies in, which is a floor (<code>floor(x)</code>, the whole number at or below x, Lesson 07, Step 2): on an image 8
+texels wide, the column is <code>floor(s * 8)</code>, so s = 0.3 gives 2.4 and column 2. Texel i therefore covers s from i/8 up
+to (i + 1)/8, and its
+<dfn id="term-texel-centre" data-forms="texel centre|texel centres|centre of a texel" data-def="The middle of a texel in texture coordinates: (i + 0.5) / size on each axis, where a linear filter reads that texel alone.">texel centre</dfn>
+is at (i + 0.5)/8:</p>
+<div class="fig"><!-- diagram:l27-coords -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-coords" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one row of an 8-texel image: s runs from 0 to 1 across it, and nearest reads the texel floor(s x 8)</text>
+  <rect x="60.0" y="52.0" width="80.0" height="40.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="100.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="140.0" y="52.0" width="80.0" height="40.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="180.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="220.0" y="52.0" width="80.0" height="40.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="260.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="300.0" y="52.0" width="80.0" height="40.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="340.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="380.0" y="52.0" width="80.0" height="40.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="420.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="460.0" y="52.0" width="80.0" height="40.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="500.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="540.0" y="52.0" width="80.0" height="40.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="580.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="620.0" y="52.0" width="80.0" height="40.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="660.0" y="76.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <line x1="60.0" y1="92.0" x2="60.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="60.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">0/8</text>
+  <text x="60.0" y="134" text-anchor="middle" font-size="10" fill="#718096">0</text>
+  <line x1="140.0" y1="92.0" x2="140.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="140.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">1/8</text>
+  <text x="140.0" y="134" text-anchor="middle" font-size="10" fill="#718096">1</text>
+  <line x1="220.0" y1="92.0" x2="220.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="220.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">2/8</text>
+  <text x="220.0" y="134" text-anchor="middle" font-size="10" fill="#718096">2</text>
+  <line x1="300.0" y1="92.0" x2="300.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="300.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">3/8</text>
+  <text x="300.0" y="134" text-anchor="middle" font-size="10" fill="#718096">3</text>
+  <line x1="380.0" y1="92.0" x2="380.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="380.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">4/8</text>
+  <text x="380.0" y="134" text-anchor="middle" font-size="10" fill="#718096">4</text>
+  <line x1="460.0" y1="92.0" x2="460.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="460.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">5/8</text>
+  <text x="460.0" y="134" text-anchor="middle" font-size="10" fill="#718096">5</text>
+  <line x1="540.0" y1="92.0" x2="540.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="540.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">6/8</text>
+  <text x="540.0" y="134" text-anchor="middle" font-size="10" fill="#718096">6</text>
+  <line x1="620.0" y1="92.0" x2="620.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="620.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">7/8</text>
+  <text x="620.0" y="134" text-anchor="middle" font-size="10" fill="#718096">7</text>
+  <line x1="700.0" y1="92.0" x2="700.0" y2="104.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="700.0" y="118" text-anchor="middle" font-size="11" fill="#2D3748">8/8</text>
+  <text x="700.0" y="134" text-anchor="middle" font-size="10" fill="#718096">8</text>
+  <text x="34" y="118" text-anchor="end" font-size="11" fill="#2D3748">s</text>
+  <text x="34" y="134" text-anchor="end" font-size="10" fill="#718096">s x 8</text>
+  <line x1="340.0" y1="44.0" x2="340.0" y2="52.0" stroke="#C53030" stroke-width="1.5"/>
+  <text x="340.0" y="40" text-anchor="middle" font-size="10" fill="#C53030">the centre of texel 3: s = 3.5/8</text>
+  <text x="20" y="168" text-anchor="start" font-size="12" fill="#2D3748">Texel i covers s from i/8 up to (i + 1)/8, and its centre is at (i + 0.5)/8. A coordinate exactly on an</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">edge belongs to the texel to its right: s = 3/8 gives floor(3.0), which is 3.</text>
+</svg></div>
+<p>Every measurement in this lesson uses one texture, <code>shader-specs/texels.png</code>, 8 by 8, made so that a colour says which
+texel it came from: the texel in column i, row j is rgb(16 + 32 i, 16 + 32 j, 96). Red counts columns and green counts
+rows, so texel (3, 0) is rgb(112, 16, 96). Each measurement was made with <code>shadertool</code> on the course's software GPU,
+Mesa's lavapipe on Windows 11, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code> (Lesson 02, Step 5), and is in
+<code>lessons/renders/27/make.out</code>. Sampled with nearest filtering at s = 0/8, 1/8, ... 8/8 exactly, the edges themselves:</p>
+<pre><code>== nearest at the edges between texels: s = k / 8 exactly, t = 0.5 / 8; column read
+  repeat  k=0: 0  k=1: 1  k=2: 2  k=3: 3  k=4: 4  k=5: 5  k=6: 6  k=7: 7  k=8: 0
+  clamp   k=0: 0  k=1: 1  k=2: 2  k=3: 3  k=4: 4  k=5: 5  k=6: 6  k=7: 7  k=8: 7</code></pre>
+<p>At s = 8/8, the right edge of the image, there is no texel on the right, and the two runs differ: that is the address
+mode, Step 4.</p>
+<details><summary>Deeper: a coordinate aimed at an edge</summary><p>These coordinates were exact fractions, worked out in the shader. A coordinate that comes from a vertex is blended
+across a triangle in floating point (Lesson 03, Step 4), so a value meant to be exactly 3/8 may arrive a hair below it,
+and land in texel 2 on one GPU and texel 3 on another. That is practical advice rather than a rule of Vulkan's: code
+that must read one exact texel does not aim at an edge; it aims at a centre, or reads by number (Step 6).</p></details>
+<details><summary>Deeper: how the measurements were made</summary><p>Three of the maintainer's scripts (not in your copy) made every number on this page: <code>measure27.py</code>, whose output is
+<code>make.out</code>; <code>claims.py</code>, whose output is <code>claims.out</code>; and <code>turn/variants.py</code>, behind Step 12's counts. Every picture
+<code>measure27.py</code> and <code>turn/variants.py</code> read was drawn with <code>shadertool --strict</code>, which fails on any message from the
+validation layer (Step 6), or with <code>--check</code>, which then adds a failed check of its own. No run had a message. The last line of
+<code>make.out</code> and of <code>turn/variants.out</code> names the layer that ran: 1.4.357. <code>claims.py</code> draws nothing: it asks
+<code>vulkaninfo</code>, reads <code>shadertool</code>'s source and compiles the answer.</p></details>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Texel centres, and the edge of the picture</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Texel centres, and the edge of the picture">
+<h3><span class="num">Step 2</span>Texel centres, and the edge of the picture</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><em>Linear filtering</em>, a sampler's other filter, does not take one texel: it reads the two nearest centres on each axis
+and blends them by distance (Lesson 28 is filtering in full). At a centre it reads that texel alone; at an edge between
+two texels it reads the two either side, half and half. On the red channel of row 0:</p>
+<pre><code>== linear, row 0: s at a centre, (i + 0.5) / 8, or at an edge, i / 8; the red read
+  centre of column 0: red 16   (column 0 is 16)
+  edge 1/8, between 0 and 1: red 32   (16 and 48: halfway is 32)
+  centre of column 3: red 112   (column 3 is 112)
+  edge 4/8, between 3 and 4: red 128   (112 and 144: halfway is 128)</code></pre>
+<p>Now take s = 0, the left edge of the image. The texel to its right is column 0; the texel to its left is column -1,
+which does not exist, so the address mode decides what it is. Step 4 has all five; two are enough here. <em>Repeat</em> makes
+column -1 the far side's column 7; <em>clamp to edge</em> makes it column 0 again:</p>
+<div class="fig"><!-- diagram:l27-seam -->
+<svg viewBox="0 0 760 196" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-seam" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">linear filtering at s = 0 reads a texel either side of it: the address mode says which</text>
+  <text x="190" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">REPEAT: column -1 is column 7</text>
+  <rect x="80.0" y="60.0" width="60.0" height="40.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="110.0" y="84.0" text-anchor="middle" font-size="11" fill="#FFFFFF">col 7</text>
+  <rect x="140.0" y="60.0" width="60.0" height="40.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="170.0" y="84.0" text-anchor="middle" font-size="11" fill="#FFFFFF">col 0</text>
+  <rect x="200.0" y="60.0" width="60.0" height="40.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="230.0" y="84.0" text-anchor="middle" font-size="11" fill="#FFFFFF">col 1</text>
+  <line x1="140.0" y1="52.0" x2="140.0" y2="108.0" stroke="#C53030" stroke-width="1.5"/>
+  <text x="140" y="124" text-anchor="middle" font-size="11" fill="#C53030">s = 0: half of each</text>
+  <text x="190" y="146" text-anchor="middle" font-size="12" fill="#2D3748">red read: (240 + 16) / 2 = 128</text>
+  <text x="570" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">CLAMP_TO_EDGE: column -1 is column 0</text>
+  <rect x="460.0" y="60.0" width="60.0" height="40.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="490.0" y="84.0" text-anchor="middle" font-size="11" fill="#FFFFFF">col 0</text>
+  <rect x="520.0" y="60.0" width="60.0" height="40.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="550.0" y="84.0" text-anchor="middle" font-size="11" fill="#FFFFFF">col 0</text>
+  <rect x="580.0" y="60.0" width="60.0" height="40.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="610.0" y="84.0" text-anchor="middle" font-size="11" fill="#FFFFFF">col 1</text>
+  <line x1="520.0" y1="52.0" x2="520.0" y2="108.0" stroke="#C53030" stroke-width="1.5"/>
+  <text x="520" y="124" text-anchor="middle" font-size="11" fill="#C53030">s = 0: half of each</text>
+  <text x="570" y="146" text-anchor="middle" font-size="12" fill="#2D3748">red read: (16 + 16) / 2 = 16</text>
+  <text x="20" y="176" text-anchor="start" font-size="12" fill="#2D3748">Measured: 128 with repeat, 16 with clamp. Column -1 is read at every s below 0.5/8, the first centre:</text>
+  <text x="20" y="192" text-anchor="start" font-size="12" fill="#2D3748">with repeat, the whole band from s = 0 to 0.5/8 blends in the opposite edge.</text>
+</svg></div>
+<pre><code>  s = 0 exactly, repeat: red 128
+  s = 0 exactly, clamp : red 16</code></pre>
+<p>Column -1 is read not only at s = 0 but at every s below the first texel's centre, 0.5/8: at s = 0.25/8 it takes a
+quarter of the blend. This is how addressing bites inside 0 to 1. A <em>full-screen pass</em> is one draw that covers the whole
+picture and reads, at each pixel, a picture an earlier draw made. Sampled at pixel centres, with the picture and the
+texture the same size, it never goes left of the first texel's centre, where linear reads column 0 alone. A blur that
+reads one pixel to the left, a distortion or an enlarged copy does go left of it, and there linear blends in column -1. So
+a sampler for reading an earlier pass's picture is set to clamp to edge.</p>
+<details><summary>Deeper: how finely the blend is weighted</summary><p>The blend's weights are kept to the device's <code>subTexelPrecisionBits</code>, 8 on the course's GPU (<code>vulkaninfo</code>, kept in
+<code>lessons/renders/27/claims.out</code>). Vulkan's specification: "Sub-texel values calculated during image sampling will snap
+to these <span class="no-term">locations</span> when generating the filtered results." 2^8 = 256 steps between two centres.</p></details>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Where (0, 0) is</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Where (0, 0) is">
+<h3><span class="num">Step 3</span>Where (0, 0) is</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The first texel in an image's memory is texel (0, 0). A PNG stores its top row first, and <code>shadertool</code> copies it in as
+it is stored, so texel row 0 is the top of the picture as it was painted. In <code>shadertool</code>'s full-screen mode, <code>v_uv</code>
+runs from (0, 0) at the top-left corner of the picture to (1, 1) at the bottom right (its vertex shader,
+<code>default_quad.vert</code>, writes it so: <code>shadertool --dump-defaults DIR</code> writes that file out).
+Drawn with <code>texture(u_tex, v_uv)</code>, and again with t turned round, <code>1.0 - v_uv.y</code>:</p>
+<pre><code>== where (0, 0) is: uv = v_uv, 80 x 80, 10 pixels a texel; the texel (column,row) read
+  top-left pixel     (5, 5): texel 0,0
+  top-right pixel    (75, 5): texel 7,0
+  bottom-left pixel  (5, 75): texel 0,7
+  the same with uv.y = 1 - uv.y (a coordinate made for a bottom-left origin):
+  top-left pixel     (5, 5): texel 0,7
+  bottom-left pixel  (5, 75): texel 0,0</code></pre>
+<p>So t = 0 reads the first row in memory, which here is the top of the picture. OpenGL, too, reads the first row in
+memory at t = 0, but calls that row the bottom of the picture. So an OpenGL program loads a picture bottom row first,
+and coordinates made for OpenGL have t = 0 at the bottom. glTF, a common file format for 3D models, has it the Vulkan
+way round.</p>
+<div class="fig"><!-- diagram:l27-origin -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-origin" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the same coordinate, two conventions: which row of the picture is t = 0?</text>
+  <text x="190" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Vulkan and glTF: t = 0 at the top</text>
+  <rect x="70.0" y="60.0" width="30.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="85.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="100.0" y="60.0" width="30.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="115.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="130.0" y="60.0" width="30.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="145.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="160.0" y="60.0" width="30.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="175.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="190.0" y="60.0" width="30.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="205.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="220.0" y="60.0" width="30.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="235.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="250.0" y="60.0" width="30.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="265.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="280.0" y="60.0" width="30.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="295.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="70.0" y="86.0" width="30.0" height="26.0" fill="rgb(16,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="85.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="100.0" y="86.0" width="30.0" height="26.0" fill="rgb(48,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="115.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="130.0" y="86.0" width="30.0" height="26.0" fill="rgb(80,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="145.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="160.0" y="86.0" width="30.0" height="26.0" fill="rgb(112,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="175.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="190.0" y="86.0" width="30.0" height="26.0" fill="rgb(144,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="205.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="220.0" y="86.0" width="30.0" height="26.0" fill="rgb(176,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="235.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="250.0" y="86.0" width="30.0" height="26.0" fill="rgb(208,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="265.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="280.0" y="86.0" width="30.0" height="26.0" fill="rgb(240,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="295.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="70.0" y="112.0" width="30.0" height="26.0" fill="rgb(16,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="85.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="100.0" y="112.0" width="30.0" height="26.0" fill="rgb(48,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="115.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="130.0" y="112.0" width="30.0" height="26.0" fill="rgb(80,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="145.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="160.0" y="112.0" width="30.0" height="26.0" fill="rgb(112,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="175.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="190.0" y="112.0" width="30.0" height="26.0" fill="rgb(144,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="205.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="220.0" y="112.0" width="30.0" height="26.0" fill="rgb(176,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="235.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="250.0" y="112.0" width="30.0" height="26.0" fill="rgb(208,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="265.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="280.0" y="112.0" width="30.0" height="26.0" fill="rgb(240,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="295.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="70.0" y="138.0" width="30.0" height="26.0" fill="rgb(16,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="85.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="100.0" y="138.0" width="30.0" height="26.0" fill="rgb(48,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="115.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="130.0" y="138.0" width="30.0" height="26.0" fill="rgb(80,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="145.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="160.0" y="138.0" width="30.0" height="26.0" fill="rgb(112,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="175.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="190.0" y="138.0" width="30.0" height="26.0" fill="rgb(144,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="205.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="220.0" y="138.0" width="30.0" height="26.0" fill="rgb(176,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="235.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="250.0" y="138.0" width="30.0" height="26.0" fill="rgb(208,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="265.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="280.0" y="138.0" width="30.0" height="26.0" fill="rgb(240,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="295.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <circle cx="70" cy="60" r="5" fill="#C53030"/>
+  <text x="62" y="64" text-anchor="end" font-size="11" fill="#C53030">(0, 0)</text>
+  <text x="190" y="186" text-anchor="middle" font-size="11" fill="#2D3748">the picture&#x27;s top row is the first in memory</text>
+  <text x="570" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">OpenGL: t = 0 at the bottom</text>
+  <rect x="450.0" y="60.0" width="30.0" height="26.0" fill="rgb(16,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="465.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="480.0" y="60.0" width="30.0" height="26.0" fill="rgb(48,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="495.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="510.0" y="60.0" width="30.0" height="26.0" fill="rgb(80,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="525.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="540.0" y="60.0" width="30.0" height="26.0" fill="rgb(112,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="555.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="570.0" y="60.0" width="30.0" height="26.0" fill="rgb(144,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="585.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="600.0" y="60.0" width="30.0" height="26.0" fill="rgb(176,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="630.0" y="60.0" width="30.0" height="26.0" fill="rgb(208,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="645.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="660.0" y="60.0" width="30.0" height="26.0" fill="rgb(240,112,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="675.0" y="77.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="450.0" y="86.0" width="30.0" height="26.0" fill="rgb(16,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="465.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="480.0" y="86.0" width="30.0" height="26.0" fill="rgb(48,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="495.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="510.0" y="86.0" width="30.0" height="26.0" fill="rgb(80,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="525.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="540.0" y="86.0" width="30.0" height="26.0" fill="rgb(112,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="555.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="570.0" y="86.0" width="30.0" height="26.0" fill="rgb(144,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="585.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="600.0" y="86.0" width="30.0" height="26.0" fill="rgb(176,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="630.0" y="86.0" width="30.0" height="26.0" fill="rgb(208,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="645.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="660.0" y="86.0" width="30.0" height="26.0" fill="rgb(240,80,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="675.0" y="103.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="450.0" y="112.0" width="30.0" height="26.0" fill="rgb(16,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="465.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="480.0" y="112.0" width="30.0" height="26.0" fill="rgb(48,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="495.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="510.0" y="112.0" width="30.0" height="26.0" fill="rgb(80,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="525.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="540.0" y="112.0" width="30.0" height="26.0" fill="rgb(112,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="555.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="570.0" y="112.0" width="30.0" height="26.0" fill="rgb(144,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="585.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="600.0" y="112.0" width="30.0" height="26.0" fill="rgb(176,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="630.0" y="112.0" width="30.0" height="26.0" fill="rgb(208,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="645.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="660.0" y="112.0" width="30.0" height="26.0" fill="rgb(240,48,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="675.0" y="129.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="450.0" y="138.0" width="30.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="465.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="480.0" y="138.0" width="30.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="495.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="510.0" y="138.0" width="30.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="525.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="540.0" y="138.0" width="30.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="555.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="570.0" y="138.0" width="30.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="585.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="600.0" y="138.0" width="30.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="630.0" y="138.0" width="30.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="645.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <rect x="660.0" y="138.0" width="30.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="675.0" y="155.0" text-anchor="middle" font-size="11" fill="#FFFFFF"></text>
+  <circle cx="450" cy="164" r="5" fill="#C53030"/>
+  <text x="442" y="168" text-anchor="end" font-size="11" fill="#C53030">(0, 0)</text>
+  <text x="570" y="186" text-anchor="middle" font-size="11" fill="#2D3748">the picture&#x27;s bottom row is the first in memory</text>
+</svg></div>
+<p>A model whose coordinates were made for one convention, drawn with the other, has its texture upside down, though its
+shape is right. The fix is t = 1 − t, once, where the model is loaded, not in a shader: <code>1.0 - uv.y</code> in a shader makes
+this model right and every model made the other way wrong, while whoever loads the file knows its convention, so every
+shader after the loader sees one, Vulkan's.</p>
+<details><summary>Deeper: what OpenGL and glTF say</summary><p>OpenGL's reference page for <code>glTexImage2D</code>: "The first element corresponds to the lower left corner of the texture
+image." The glTF 2.0 specification: "The origin of the texture coordinates (0, 0) corresponds to the upper left corner
+of a texture image."</p></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Past the edge: five address modes</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Past the edge: five address modes">
+<h3><span class="num">Step 4</span>Past the edge: five address modes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A coordinate outside 0 to 1 is not an error. The sampler's
+<dfn id="term-address-mode" data-forms="address mode|address modes|wrap mode" data-def="What a sampler does with a texel number outside the image, set per axis: repeat, mirror, clamp to the edge texel, or return a border colour.">address mode</dfn>,
+one per axis (U across, V down, W in depth for a 3D image), says which texel it means. Vulkan's specification applies
+it to the texel number i, after the floor, with the image's size n:</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>i becomes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REPEAT</code></td>
+<td>i mod n</td>
+</tr>
+<tr>
+<td><code>MIRRORED_REPEAT</code></td>
+<td>(n - 1) - mirror((i mod 2n) - n)</td>
+</tr>
+<tr>
+<td><code>CLAMP_TO_EDGE</code></td>
+<td>clamp(i, 0, n - 1)</td>
+</tr>
+<tr>
+<td><code>CLAMP_TO_BORDER</code></td>
+<td>clamp(i, -1, n), and -1 or n is the border colour</td>
+</tr>
+<tr>
+<td><code>MIRROR_<wbr>CLAMP_<wbr>TO_<wbr>EDGE</code></td>
+<td>clamp(mirror(i), 0, n - 1)</td>
+</tr>
+</tbody>
+</table>
+<p>Two words in it are new.</p>
+<ul>
+<li>i mod n is the remainder of i divided by n, Lesson 07, Step 2's <code>mod</code> on whole numbers. Here it is a
+  mathematician's mod: always 0 to n - 1, even for a negative i. -1 mod 8 is 7, because -1 = 8 × (-1) + 7.</li>
+<li>mirror(a) is a for a of 0 or more, and -(1 + a) below: -1 becomes 0, -2 becomes 1, and so on, the texels counted
+  back from the edge.</li>
+</ul>
+<p><code>clamp(x, lo, hi)</code> is Lesson 03, Step 8's: x held between lo and hi. Drawn from s = -1 to 2, 24 texel widths, with each
+mode on both axes, the column read every 10 pixels:</p>
+<pre><code>== the five modes: s from -1 to 2 across 240 pixels; the column read every 10 pixels
+  repeat       0 1 2 3 4 5 6 7 | 0 1 2 3 4 5 6 7 | 0 1 2 3 4 5 6 7
+  mirror       7 6 5 4 3 2 1 0 | 0 1 2 3 4 5 6 7 | 7 6 5 4 3 2 1 0
+  clamp        0 0 0 0 0 0 0 0 | 0 1 2 3 4 5 6 7 | 7 7 7 7 7 7 7 7
+  border       - - - - - - - - | 0 1 2 3 4 5 6 7 | - - - - - - - -
+  mirrorclamp  7 6 5 4 3 2 1 0 | 0 1 2 3 4 5 6 7 | 7 7 7 7 7 7 7 7</code></pre>
+<div class="fig"><!-- diagram:l27-modes -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-modes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the texel column read for i = -8 to 15 (s from -1 to 2), measured on the course&#x27;s GPU</text>
+  <text x="201.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-8</text>
+  <text x="224.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-7</text>
+  <text x="247.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-6</text>
+  <text x="270.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-5</text>
+  <text x="293.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-4</text>
+  <text x="316.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-3</text>
+  <text x="339.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-2</text>
+  <text x="362.5" y="46" text-anchor="middle" font-size="9" fill="#718096">-1</text>
+  <text x="385.5" y="46" text-anchor="middle" font-size="9" fill="#718096">0</text>
+  <text x="408.5" y="46" text-anchor="middle" font-size="9" fill="#718096">1</text>
+  <text x="431.5" y="46" text-anchor="middle" font-size="9" fill="#718096">2</text>
+  <text x="454.5" y="46" text-anchor="middle" font-size="9" fill="#718096">3</text>
+  <text x="477.5" y="46" text-anchor="middle" font-size="9" fill="#718096">4</text>
+  <text x="500.5" y="46" text-anchor="middle" font-size="9" fill="#718096">5</text>
+  <text x="523.5" y="46" text-anchor="middle" font-size="9" fill="#718096">6</text>
+  <text x="546.5" y="46" text-anchor="middle" font-size="9" fill="#718096">7</text>
+  <text x="569.5" y="46" text-anchor="middle" font-size="9" fill="#718096">8</text>
+  <text x="592.5" y="46" text-anchor="middle" font-size="9" fill="#718096">9</text>
+  <text x="615.5" y="46" text-anchor="middle" font-size="9" fill="#718096">10</text>
+  <text x="638.5" y="46" text-anchor="middle" font-size="9" fill="#718096">11</text>
+  <text x="661.5" y="46" text-anchor="middle" font-size="9" fill="#718096">12</text>
+  <text x="684.5" y="46" text-anchor="middle" font-size="9" fill="#718096">13</text>
+  <text x="707.5" y="46" text-anchor="middle" font-size="9" fill="#718096">14</text>
+  <text x="730.5" y="46" text-anchor="middle" font-size="9" fill="#718096">15</text>
+  <text x="180" y="71" text-anchor="end" font-size="11" fill="#2D3748">REPEAT</text>
+  <rect x="190.0" y="54.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="201.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="213.0" y="54.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="224.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="236.0" y="54.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="247.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="259.0" y="54.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="270.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="282.0" y="54.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="293.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="305.0" y="54.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="316.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="328.0" y="54.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="339.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="351.0" y="54.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="362.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="374.0" y="54.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="385.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="397.0" y="54.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="408.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="420.0" y="54.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="431.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="443.0" y="54.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="454.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="466.0" y="54.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="477.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="489.0" y="54.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="500.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="512.0" y="54.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="523.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="535.0" y="54.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="546.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="558.0" y="54.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="569.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="581.0" y="54.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="592.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="604.0" y="54.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="627.0" y="54.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="638.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="650.0" y="54.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="661.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="673.0" y="54.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="684.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="696.0" y="54.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="707.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="719.0" y="54.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="730.5" y="71.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <text x="180" y="109" text-anchor="end" font-size="11" fill="#2D3748">MIRRORED_REPEAT</text>
+  <rect x="190.0" y="92.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="201.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="213.0" y="92.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="224.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="236.0" y="92.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="247.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="259.0" y="92.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="270.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="282.0" y="92.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="293.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="305.0" y="92.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="316.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="328.0" y="92.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="339.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="351.0" y="92.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="362.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="374.0" y="92.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="385.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="397.0" y="92.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="408.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="420.0" y="92.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="431.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="443.0" y="92.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="454.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="466.0" y="92.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="477.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="489.0" y="92.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="500.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="512.0" y="92.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="523.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="535.0" y="92.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="546.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="558.0" y="92.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="569.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="581.0" y="92.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="592.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="604.0" y="92.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="627.0" y="92.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="638.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="650.0" y="92.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="661.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="673.0" y="92.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="684.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="696.0" y="92.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="707.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="719.0" y="92.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="730.5" y="109.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <text x="180" y="147" text-anchor="end" font-size="11" fill="#2D3748">CLAMP_TO_EDGE</text>
+  <rect x="190.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="201.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="213.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="224.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="236.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="247.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="259.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="270.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="282.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="293.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="305.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="316.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="328.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="339.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="351.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="362.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="374.0" y="130.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="385.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="397.0" y="130.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="408.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="420.0" y="130.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="431.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="443.0" y="130.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="454.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="466.0" y="130.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="477.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="489.0" y="130.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="500.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="512.0" y="130.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="523.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="535.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="546.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="558.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="569.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="581.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="592.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="604.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="627.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="638.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="650.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="661.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="673.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="684.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="696.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="707.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="719.0" y="130.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="730.5" y="147.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <text x="180" y="185" text-anchor="end" font-size="11" fill="#2D3748">CLAMP_TO_BORDER</text>
+  <rect x="190.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="201.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="213.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="224.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="236.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="247.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="259.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="270.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="282.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="293.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="305.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="316.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="328.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="339.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="351.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="362.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="374.0" y="168.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="385.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="397.0" y="168.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="408.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="420.0" y="168.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="431.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="443.0" y="168.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="454.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="466.0" y="168.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="477.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="489.0" y="168.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="500.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="512.0" y="168.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="523.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="535.0" y="168.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="546.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="558.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="569.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="581.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="592.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="604.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="627.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="638.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="650.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="661.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="673.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="684.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="696.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="707.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <rect x="719.0" y="168.0" width="23.0" height="26.0" fill="#1A202C" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="730.5" y="185.0" text-anchor="middle" font-size="11" fill="#FFFFFF">B</text>
+  <text x="180" y="223" text-anchor="end" font-size="11" fill="#2D3748">MIRROR_CLAMP_TO_EDGE</text>
+  <rect x="190.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="201.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="213.0" y="206.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="224.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="236.0" y="206.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="247.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="259.0" y="206.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="270.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="282.0" y="206.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="293.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="305.0" y="206.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="316.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="328.0" y="206.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="339.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="351.0" y="206.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="362.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="374.0" y="206.0" width="23.0" height="26.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="385.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="397.0" y="206.0" width="23.0" height="26.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="408.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="420.0" y="206.0" width="23.0" height="26.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="431.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="443.0" y="206.0" width="23.0" height="26.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="454.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="466.0" y="206.0" width="23.0" height="26.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="477.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="489.0" y="206.0" width="23.0" height="26.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="500.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="512.0" y="206.0" width="23.0" height="26.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="523.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="535.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="546.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="558.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="569.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="581.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="592.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="604.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="615.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="627.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="638.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="650.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="661.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="673.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="684.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="696.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="707.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="719.0" y="206.0" width="23.0" height="26.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="730.5" y="223.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <line x1="374.0" y1="50.0" x2="374.0" y2="236.0" stroke="#2D3748" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="558.0" y1="50.0" x2="558.0" y2="236.0" stroke="#2D3748" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="282" y="262" text-anchor="middle" font-size="11" fill="#718096">s below 0</text>
+  <text x="466" y="262" text-anchor="middle" font-size="11" fill="#718096">s from 0 to 1: the image</text>
+  <text x="650" y="262" text-anchor="middle" font-size="11" fill="#718096">s above 1</text>
+  <text x="20" y="288" text-anchor="start" font-size="12" fill="#2D3748">B is the border colour (opaque black here). Every row equals the specification&#x27;s formula for that mode.</text>
+</svg></div>
+<p>Repeat tiles the image. Mirrored repeat tiles it turned round every other time, so neighbouring copies meet edge to
+the same edge, and a texture that does not tile cleanly shows no seam (it shows a <span class="no-term">reflection</span> instead). Clamp to edge
+holds the outermost texel, which is what anything that must not wrap wants: a decal (a picture stuck onto a <span class="no-term">surface</span>,
+like a sticker), a gradient ramp (a strip of colours a shader picks one from by a number from 0 to 1), a picture on a
+sign. Clamp to border returns a fixed colour. Mirror clamp to edge mirrors once and then clamps. The framework's
+<code>AddressMode</code> (Lesson 26, Step 22) has the first four.</p>
+<p>A clamp-to-edge texture where repeat was meant smears its edge row across the rest of the <span class="no-term">surface</span>: it reads as a
+stretching bug, not an addressing one. This lesson's task (Step 9) drawn with clamp to edge on both axes shows
+exactly that:</p>
+<figure class="render"><img src="images/27-clamp.png" width="240" height="240" alt="The task&#x27;s nine copies, clamped on both axes: the middle copy is right, and outside it the edge texels are smeared to the picture&#x27;s edges."><figcaption>The task's nine copies, clamped on both axes: the middle copy is right, and outside it the edge texels are smeared to the picture's edges.</figcaption></figure>
+<details><summary>Deeper: the border colours, and why the framework has four modes</summary><p>Clamp to border's colour is chosen from six: transparent black, opaque black or opaque white, each as floats or as
+integers. An extension (Lesson 05, Step 3: an optional piece of Vulkan asked for by name), <code>VK_EXT_custom_border_color</code>,
+allows any colour. Mirror clamp to edge is core since Vulkan 1.2, but behind the <code>samplerMirrorClampToEdge</code> feature, an
+optional ability the program must switch on when it makes the device, or the older extension
+<code>VK_KHR_sampler_mirror_clamp_to_edge</code> (VUID-VkSamplerCreateInfo-addressModeU-01079); so the framework's <code>AddressMode</code>
+leaves it out.</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Choosing per axis</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Choosing per axis">
+<h3><span class="num">Step 5</span>Choosing per axis</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The three axes are independent: a sampler can repeat across and clamp down. Your framework sets them with
+<code>SamplerBuilder::SetAddressModes(u, v, w)</code>, or all three with <code>SetAddressMode</code> (the builder Lesson 26, Step 22
+writes). A few common pairs:</p>
+<table>
+<thead>
+<tr>
+<th>Texture</th>
+<th>U</th>
+<th>V</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a brick wall</td>
+<td>repeat</td>
+<td>repeat</td>
+<td>tiles in both directions</td>
+</tr>
+<tr>
+<td>a <span class="no-term">fence</span>, a strip of road</td>
+<td>repeat</td>
+<td>clamp to edge</td>
+<td>tiles along its length, must not wrap across</td>
+</tr>
+<tr>
+<td>a decal, a label</td>
+<td>clamp to edge, or to border</td>
+<td>the same</td>
+<td>one copy, nothing beyond it</td>
+</tr>
+<tr>
+<td>a mirrored floor pattern</td>
+<td>mirrored repeat</td>
+<td>mirrored repeat</td>
+<td>each tile meets its neighbour edge to edge</td>
+</tr>
+</tbody>
+</table>
+<details><summary>Deeper: the border colour of a shadow map</summary><p>A sampler that compares (a shadow map's: Lesson 26, Step 10's comparison, the field <code>compareEnable</code> of <code>SamplerDesc</code>
+in <code>Resources/Sampler.hpp</code>) compares each lookup against a reference value instead of returning the texel. With clamp to border, a lookup outside the map compares against the
+border's value, so the border decides whether everything outside the shadow map is lit or in shadow. <code>SamplerDesc</code>'s
+border starts at transparent black.</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Reading a texel by number</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Reading a texel by number">
+<h3><span class="num">Step 6</span>Reading a texel by number</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>texelFetch(u_tex, ivec2(i, j), 0)</code> reads texel (i, j) of mip level 0: integer coordinates, no filter, and no address
+mode, because nothing about it goes through the sampler. An <code>ivec2</code> holds two <code>int</code>s (Lesson 14, Step 8). Mip level 0
+is the image's full-size picture; an image can also hold halved copies, its mip levels (Lesson 26, Step 1), which
+Lesson 29 reads. <code>textureSize(u_tex, 0)</code> gives the size of level 0 in texels, here:</p>
+<pre><code>== textureSize(u_tex, 0): (8, 8)</code></pre>
+<p>With no address mode, a number outside the image is yours to prevent. Vulkan's specification calls such a number out
+of bounds, and says an application must not read there; this lesson calls the texel it names an <em>invalid texel</em>. The
+course's GPU, asked for columns -1 and 8 anyway:</p>
+<pre><code>== texelFetch outside the image (Vulkan 1.3: an invalid texel, value undefined); RGBA:
+  shadertool exit 0 (--strict: non-zero on any validation error)
+  c = -1: (0, 0, 0, 0)
+  c =  0: (16, 16, 96, 255)
+  c =  7: (240, 16, 96, 255)
+  c =  8: (0, 0, 0, 0)</code></pre>
+<p>Zeros, and the validation layer said nothing: the layer of Lesson 10, Step 5, which checks every call against the
+specification's rules (<code>shadertool --strict</code>, which fails on any message it reports, exited 0). Its silence shows
+nothing here: a texel number the shader works out is in no call. Vulkan does not promise those zeros either: on another GPU, the same read may return another texture's texels, or anything at all. So every
+<code>texelFetch</code> in this lesson's task is given a number already inside the image.</p>
+<details><summary>Deeper: what Vulkan says, and when the zeros are promised</summary><p>Vulkan-Docs 1.4.357, "Shader Out-of-Bounds Memory Access": "Applications must not execute operations that would
+access out of bounds memory <span class="no-term">locations</span> unless some form of bounds checking is enabled or behavior is otherwise
+explicitly defined". The older text, Vulkan 1.3.275, called the texel such a number names an invalid texel, and said
+"The value returned by a read of an invalid texel is undefined, unless that read operation is from a buffer resource
+and the robustBufferAccess feature is enabled."</p>
+<p>Vulkan promises zeros only when robust image access is enabled: for the whole device, by its <code>robustImageAccess</code> or
+<code>robustImageAccess2</code> feature, or for one pipeline, by <code>VkPipelineRobustnessCreateInfo</code>. Then, Vulkan-Docs 1.4.357
+says, "fetches from images outside of the checked dimensions will return zero values". The course's GPU has both
+features (<code>vulkaninfo</code>), and no line of <code>shadertool</code>'s source names any robustness, both kept in
+<code>lessons/renders/27/claims.out</code>: the zeros above are this GPU's own choice.</p></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · % with a negative number</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · % with a negative number">
+<h3><span class="num">Step 7</span>% with a negative number</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Wrapping by hand needs i mod n for a negative i: column -1 must become column 7. GLSL's <code>%</code> (Lesson 08, Step 2: the
+remainder after dividing, <code>5 % 4</code> is 1) does not promise that. GLSL 4.50, section 5.9, on <code>%</code>: "If both operands are
+non-negative, then the remainder is non-negative. Results are undefined if one or both operands are negative."
+Vulkan says the same of the instruction it compiles to (Deeper, below). What the course's compiler and GPU give anyway:</p>
+<pre><code>== % and mod of a negative number at run time (from gl_FragCoord, so not folded)
+  i = -1:  i % 8 = 7   mod(float(i), 8.0) = 7
+== i from -9 to 9: i % 8 on the course's compiler and GPU, and the lesson's Repeat
+  i         -9  -8  -7  -6  -5  -4  -3  -2  -1   0   1   2   3   4   5   6   7   8   9
+  i % 8      7   0   1   2   3   4   5   6   7   0   1   2   3   4   5   6   7   0   1
+  Repeat     7   0   1   2   3   4   5   6   7   0   1   2   3   4   5   6   7   0   1</code></pre>
+<pre><code>== what glslang makes of i % 8 and mod(float(i), 8.0) (spirv-dis of the -1 % 8 shader)
+  %24 = OpSMod %int %22 %int_8
+  %30 = OpFMod %float %28 %float_8</code></pre>
+<p>glslang, the GLSL compiler of Lesson 02, makes <code>OpSMod</code> of a <code>%</code> on <code>int</code>: the SPIR-V instruction for a signed
+remainder (SPIR-V is the compiled form of a shader, Lesson 02, Step 6). On the course's GPU, -1 % 8 came out as 7,
+the answer wanted, so on this GPU no picture can show a signed <code>%</code>. That is one GPU's answer to a question the
+specifications leave open: on another, the same shader may give -1, or anything. So no <code>%</code> in this lesson's shader is
+ever handed a negative number, and every <code>%</code> in it is on unsigned values. A check can still see a signed <code>%</code> in the
+compiled shader: a <code>%</code> on <code>int</code> becomes <code>OpSMod</code> even when both its numbers are 0 or more, so the rule a check can test
+is "no <code>OpSMod</code>".</p>
+<details><summary>Need a reminder? uint</summary><p>GLSL's <code>uint</code> is a 32-bit whole number with no sign: 0 to 4,294,967,295, written with a <code>u</code> (<code>5u</code>). Since neither
+side of a <code>%</code> between two <code>uint</code>s can be negative, that <code>%</code> is defined on every GPU; glslang compiles it to <code>OpUMod</code>.</p></details>
+<p>The rule for i mod n, in words, for a texel number i and a size n:</p>
+<ul>
+<li>take r, the remainder of |i| (the distance of i from 0, <code>abs(i)</code> in GLSL) divided by n, worked on unsigned values:
+  both are 0 or more, so the remainder is defined on every GPU;</li>
+<li>for an i of 0 or more, i mod n is r;</li>
+<li>for a negative i, it is counted back from n: n - r, except that a remainder of 0 stays 0.</li>
+</ul>
+<p>Worked for n = 8: -1 gives r = 1 and 8 - 1 = 7; -8 gives r = 0, and stays 0; -9 gives r = 1 and 7, as -1 does. The
+row "Repeat" in the measurement above is this rule: the same as the plain <code>%</code> on this GPU, and defined on every GPU.</p>
+<p>The lesson wraps texel numbers as integers, not with the float <code>mod</code> of Lesson 07, Step 2: integer arithmetic on
+whole numbers is exact, and Vulkan allows the float <code>mod</code> to be approximate (Deeper).</p>
+<details><summary>Deeper: Vulkan on OpSMod, and on the float mod</summary><p>Vulkan-Docs 1.4.357: if "either operand to <code>OpSRem</code> and <code>OpSMod</code> instructions is negative the result is poison", a
+value that means nothing, unless the device enables the <code>maintenance8</code> feature, which <code>shadertool</code> does not. <code>OpSRem</code> is
+SPIR-V's other signed remainder. Vulkan 1.3.275 called the same result undefined.</p>
+<p>The float <code>mod(x, y)</code> is x - y × floor(x / y), never negative for a positive y in exact arithmetic. glslang makes
+<code>OpFMod</code> of it (make.out above). Vulkan-Docs 1.4.357's precision table gives <code>OpFMod</code> as "Inherited from x - y × floor(x/y)",
+and adds: "The OpFRem and OpFMod instructions use cheap approximations of remainder, and the error can be large due to
+the discontinuity in trunc() and floor(). This can produce mathematically unexpected results in some cases, such as
+FMod(x,x) computing x rather than 0, and can also cause the result to have a different sign than the infinitely
+precise result." GLSL 4.60.8 has the same note on <code>mod</code> (section 8.3); GLSL 4.50, this shader's version, has none.</p>
+<p>The passages quoted on this page are in <code>lessons/renders/27/quotes.excerpt.txt</code>.</p></details>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Seams and atlases</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Seams and atlases">
+<h3><span class="num">Step 8</span>Seams and atlases</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>An <dfn id="term-atlas" data-forms="atlas|atlases|texture atlas" data-def="One texture holding many smaller images side by side, each addressed by its own rectangle of coordinates.">atlas</dfn>
+puts several images into one texture, each addressed by its own rectangle of coordinates: a scale and an offset. With
+linear filtering, a sample at one image's edge reads its neighbour's texels as well (the edge at 4/8 in Step 2 gave red 128, half column 3
+and half column 4):</p>
+<div class="fig"><!-- diagram:l27-atlas -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-atlas" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">an atlas: two 4-texel images side by side in one 8-texel texture</text>
+  <rect x="80.0" y="44.0" width="75.0" height="40.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="117.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">0</text>
+  <rect x="155.0" y="44.0" width="75.0" height="40.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="192.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">1</text>
+  <rect x="230.0" y="44.0" width="75.0" height="40.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="267.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">2</text>
+  <rect x="305.0" y="44.0" width="75.0" height="40.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="342.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">3</text>
+  <rect x="380.0" y="44.0" width="75.0" height="40.0" fill="rgb(144,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="417.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">4</text>
+  <rect x="455.0" y="44.0" width="75.0" height="40.0" fill="rgb(176,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="492.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">5</text>
+  <rect x="530.0" y="44.0" width="75.0" height="40.0" fill="rgb(208,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="567.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">6</text>
+  <rect x="605.0" y="44.0" width="75.0" height="40.0" fill="rgb(240,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="642.5" y="68.0" text-anchor="middle" font-size="11" fill="#FFFFFF">7</text>
+  <rect x="80.0" y="40" width="300.0" height="48" fill="none" stroke="#2B6CB0" stroke-width="2.5"/>
+  <rect x="380.0" y="40" width="300.0" height="48" fill="none" stroke="#2F855A" stroke-width="2.5"/>
+  <text x="230" y="104" text-anchor="middle" font-size="11" fill="#2B6CB0">image A: s from 0 to 4/8</text>
+  <text x="530" y="104" text-anchor="middle" font-size="11" fill="#2F855A">image B: s from 4/8 to 1</text>
+  <line x1="380.0" y1="36.0" x2="380.0" y2="92.0" stroke="#C53030" stroke-width="1.5"/>
+  <text x="380" y="122" text-anchor="middle" font-size="11" fill="#C53030">s = 4/8, A&#x27;s right edge: linear reads columns 3 and 4, red 128 (measured)</text>
+  <line x1="342.5" y1="30.0" x2="342.5" y2="44.0" stroke="#2D3748" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="342.5" y1="84.0" x2="342.5" y2="96.0" stroke="#2D3748" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="20" y="152" text-anchor="start" font-size="12" fill="#2D3748">At s = 3.5/8 (dashed), the centre of A&#x27;s last texel, linear reads column 3 alone; nearer the edge, some of 4.</text>
+  <text x="20" y="170" text-anchor="start" font-size="12" fill="#2D3748">Keeping A&#x27;s coordinates between 0.5/8 and 3.5/8, half a texel in from each edge, keeps B out.</text>
+  <text x="20" y="188" text-anchor="start" font-size="12" fill="#2D3748">Address modes cannot help: they act at the texture&#x27;s edges, and this edge is inside it.</text>
+</svg></div>
+<p>The usual fixes are content decisions, not shader ones: the figure's inset of half a texel, and a border of repeated
+edge texels around each image, wider when mipmaps (Lesson 29) shrink the images into
+each other. Where the images are all one size, an image with several array layers (Lesson 18, Step 5: several
+same-sized pictures held in one image; Lesson 26, Step 8 makes one) puts one image in each <span class="no-term">layer</span>. A <span class="no-term">layer</span> has
+no neighbours to bleed into: its edges are its own, and the address mode applies to them.</p>
+<details><summary>Deeper: seams, where the coordinates are cut</summary><p>Texture coordinates are made by people, not worked out: an artist cuts the model's <span class="no-term">surface</span> along chosen edges and
+lays it flat in the image. Along a cut, two triangles that meet in the model are apart in the image, so a corner on
+the cut needs two coordinates, and one vertex with one position becomes two vertices. A cube with a separate square of
+the texture on each face has 6 faces of 4 corners: 24 vertices for 8 positions. Lesson 33 shows what else differs
+across such a cut.</p></details>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The task</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The task">
+<h3><span class="num">Step 9</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw the texture three times across and three times down, as a sampler with <code>REPEAT</code> across and <code>MIRRORED_REPEAT</code>
+down would draw it, but read every texel yourself with <code>texelFetch</code>; and let the picture scroll by <code>u_time</code>.</strong> The
+coordinate is <code>v_uv</code> × 3 − 1 − <code>u_time</code> on both axes: at time 0 it runs from -1 to 2, so the middle third of the
+picture is the texture once, and every second it <span class="no-term">moves</span> one copy on:</p>
+<div class="fig"><!-- diagram:l27-task -->
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-task" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">uv from -1 to 2: nine copies of the texture, wrapped as REPEAT across and MIRRORED_REPEAT down</text>
+  <rect x="230" y="36" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="261.0" y="63.5" text-anchor="middle" font-size="11" fill="#2D3748">upside</text>
+  <text x="261.0" y="78.5" text-anchor="middle" font-size="11" fill="#2D3748">down</text>
+  <rect x="296" y="36" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="327.0" y="63.5" text-anchor="middle" font-size="11" fill="#2D3748">upside</text>
+  <text x="327.0" y="78.5" text-anchor="middle" font-size="11" fill="#2D3748">down</text>
+  <rect x="362" y="36" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="393.0" y="63.5" text-anchor="middle" font-size="11" fill="#2D3748">upside</text>
+  <text x="393.0" y="78.5" text-anchor="middle" font-size="11" fill="#2D3748">down</text>
+  <rect x="230" y="102" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="261.0" y="129.5" text-anchor="middle" font-size="11" fill="#2D3748">as it</text>
+  <text x="261.0" y="144.5" text-anchor="middle" font-size="11" fill="#2D3748">is</text>
+  <rect x="296" y="102" width="62" height="62" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="327.0" y="129.5" text-anchor="middle" font-size="11" fill="#1A365D">as it</text>
+  <text x="327.0" y="144.5" text-anchor="middle" font-size="11" fill="#1A365D">is</text>
+  <rect x="362" y="102" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="393.0" y="129.5" text-anchor="middle" font-size="11" fill="#2D3748">as it</text>
+  <text x="393.0" y="144.5" text-anchor="middle" font-size="11" fill="#2D3748">is</text>
+  <rect x="230" y="168" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="261.0" y="195.5" text-anchor="middle" font-size="11" fill="#2D3748">upside</text>
+  <text x="261.0" y="210.5" text-anchor="middle" font-size="11" fill="#2D3748">down</text>
+  <rect x="296" y="168" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="327.0" y="195.5" text-anchor="middle" font-size="11" fill="#2D3748">upside</text>
+  <text x="327.0" y="210.5" text-anchor="middle" font-size="11" fill="#2D3748">down</text>
+  <rect x="362" y="168" width="62" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="393.0" y="195.5" text-anchor="middle" font-size="11" fill="#2D3748">upside</text>
+  <text x="393.0" y="210.5" text-anchor="middle" font-size="11" fill="#2D3748">down</text>
+  <line x1="200" y1="135.0" x2="224" y2="135.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-task)"/>
+  <text x="196" y="139.0" text-anchor="end" font-size="11" fill="#2D3748">across: each copy the same</text>
+  <text x="436" y="73.0" text-anchor="start" font-size="11" fill="#2D3748">above: mirrored</text>
+  <text x="436" y="139.0" text-anchor="start" font-size="11" fill="#2D3748">the texture, once (blue)</text>
+  <text x="436" y="205.0" text-anchor="start" font-size="11" fill="#2D3748">below: mirrored</text>
+  <text x="20" y="250" text-anchor="start" font-size="12" fill="#2D3748">Each copy is 80 by 80 pixels, each texel 10 by 10. Every texel read with texelFetch, wrapped by your code.</text>
+</svg></div>
+<p>There are two sets of checks, both drawn at 240 by 240. The first, <code>shader-specs/lesson27.spec</code>, draws at time 0 with
+<code>texels.png</code>, 8 by 8. The second, <code>shader-specs/lesson27-far.spec</code>, draws
+three copies on, at time 3, with <code>texels-6x4.png</code>: 6 texels wide and 4 high, with the same colour rule. There the texel
+numbers run as far as -24, which the first set never reaches. The colours both expect are what the GPU's own sampler
+gives with <code>REPEAT</code> across and <code>MIRRORED_REPEAT</code> down. The sampler the checks bind clamps instead, so a shader that
+reads through it draws another picture. Step 12 lists what the checks test.</p>
+<p>Start a file of your own with the declarations this lesson's measurements used:</p>
+<pre><code>#version 450
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+</code></pre>
+<p><code>v_uv</code> is <code>shadertool</code>'s coordinate at location 0 (Step 3). <code>u_tex</code> is the texture <code>shadertool</code> binds at set 0,
+binding 0: a descriptor (Lesson 17, Step 7: a small record that tells a shader where one resource is, found by a set
+number and a binding number), which Lessons 30 and 31 build. <code>u_time</code> comes in Lesson 04, Step 1's push-constant block,
+the small block of numbers <code>shadertool</code> hands to each draw. The shader finds each member by the byte it starts at, not
+by its name, so it declares the members in order up to the last one it reads, here <code>u_time</code>; the one after it,
+<code>u_frame</code>, could be left out. This block keeps it, as Lesson 04 does, so every shader starts from the same block. The
+names are yours to choose; the members' types and order are <code>shadertool</code>'s.</p>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The wrap, whole</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the wrap whole, asks you to work it with numbers first, then asks for
+the shader. A hint and the answer wait behind each question and the task.</p>
+
+<div class="bite" id="step-10" data-title="Step 10 · The wrap, whole">
+<h3><span class="num">Step 10</span>The wrap, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 1, 4, 6 and 7 each gave one piece. Put together, one pixel of the task's picture takes four <span class="no-term">moves</span> on each
+axis, the block's lines in order: the coordinate, the texel number, the wrap and the fetch. Only the wrap differs
+between the axes, so it has a line for each:</p>
+<pre><code>uv      = v_uv × 3 − 1 − u_time                the coordinate (Step 9)
+i       = floor(uv × n)                        the texel number it lies in, before any wrap
+across:   i mod n                              repeat
+down:     (n − 1) − mirror((i mod 2n) − n)     mirrored repeat
+colour  = the texel at the two wrapped numbers, read by number
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this task</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>v_uv</code></td>
+<td>the coordinate <code>shadertool</code> sends in its full-screen mode</td>
+<td>0 to 1, (0, 0) at the top left (Step 3)</td>
+</tr>
+<tr>
+<td><code>u_time</code></td>
+<td>the time, in seconds, from the push constants</td>
+<td>0 for the first checks, 3 for the second</td>
+</tr>
+<tr>
+<td>uv</td>
+<td>the coordinate the picture is drawn with</td>
+<td>at time 0, nine copies, the middle one 0 to 1 (Step 9's figure)</td>
+</tr>
+<tr>
+<td>n</td>
+<td>the texture's size on that axis</td>
+<td>8 by 8 for the first checks, 6 by 4 for the second</td>
+</tr>
+<tr>
+<td>i</td>
+<td>a texel number before wrapping</td>
+<td>−8 to 15 at time 0</td>
+</tr>
+<tr>
+<td>i mod n</td>
+<td>the mathematician's mod: 0 to n − 1, for a negative i too</td>
+<td>−1 mod 8 is 7</td>
+</tr>
+<tr>
+<td>mirror(a)</td>
+<td>a for a of 0 or more, −(1 + a) below: counted back from the edge</td>
+<td>mirror(−1) is 0, mirror(−8) is 7</td>
+</tr>
+</tbody>
+</table>
+<p>What each part does to the picture:</p>
+<ul>
+<li><strong><code>× 3 − 1</code></strong> makes three copies each way. Without it, <code>v_uv</code> would draw the texture once and no wrap would ever
+  happen.</li>
+<li><strong><code>− u_time</code></strong> scrolls the picture one whole copy a second, on both axes. A shift of one copy leaves repeat's picture as it was and turns mirrored repeat's upside down, because mirrored repeat comes
+  round again only every two copies; so at time 3 the middle of the picture is upside down against time 0. The scroll
+  also takes the texel numbers as far from 0 as the time goes, which is where a wrap that is right only near the middle
+  copy goes wrong.</li>
+<li><strong><code>× n</code></strong> turns a fraction of the image into texels (Step 1). The size comes from the texture, the width for the
+  column and the height for the row, so the shader is right for any texture. On <code>texels.png</code>, 8 by 8, a hard-coded 8
+  or the two sizes swapped draw the right picture: that is why the second checks use a texture 6 by 4.</li>
+<li><strong><code>floor</code></strong> is Step 1's rule: texel i covers i/n up to (i + 1)/n. The left and top copies have negative coordinates,
+  and there <code>floor</code> and a conversion to <code>int</code> differ: <code>int()</code> rounds towards zero (Lesson 14, Step 8), so −0.45 becomes
+  0, not −1, and every texel of those copies is read one texel late.</li>
+<li><strong>i mod n, across</strong>, is repeat (Step 4), on the texel number after the floor, as Vulkan's specification does it, and
+  as integers (Step 7). It must give 0 to n − 1 for any negative i, however far from 0: Step 7's rule. A remainder of 0
+  stays 0: −8 is column 0, not 8, which is outside the image.</li>
+<li><strong>mirrored repeat, down</strong>, is Step 4's formula, in three parts, drawn below the list: i mod 2n, because a mirrored
+  image repeats every two copies, 16 texels here: the same repeat, with 2n. Less n, so the copy to mirror is the
+  negative half. mirror counts back from the edge. And (n − 1) less that turns the result round, so that i from 0 to
+  7, the middle copy, gives i itself: the middle copy is the texture as it is, and the two above and below are its
+  mirror images.</li>
+<li><strong>Each axis on its own</strong> (Step 5): across has one rule and down the other, and a pixel in a corner copy takes both.</li>
+<li><strong>Read by number</strong>: <code>texelFetch</code> has no address mode (Step 6), so the wrap is yours and nothing else's, and it must
+  hand <code>texelFetch</code> numbers inside the image. With both wraps right, every number is inside, and nothing needs a clamp
+  at the end: a clamp there would only hide a mistake in a wrap, where without one the mistake reads an invalid texel
+  and a check sees a wrong colour.</li>
+</ul>
+<p>Mirrored repeat, part by part, for n = 8:</p>
+<div class="fig"><!-- diagram:l27-mirror -->
+<svg viewBox="0 0 760 322" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l27-mirror" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="560" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="300.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">mirrored repeat of a texel number i</text>
+  <text x="300.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">n is the size: 8 here</text>
+  <line x1="300.0" y1="62" x2="300.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-mirror)"/>
+  <rect x="20" y="96" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">first: i mod 2n, less n</text>
+  <text x="300.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">i mod 16 is 0 to 15; less 8, it is -8 to 7</text>
+  <line x1="300.0" y1="144" x2="300.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-mirror)"/>
+  <rect x="20" y="178" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">then: mirror it</text>
+  <text x="300.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">-8 to -1 give 7 down to 0; 0 to 7 stay 0 to 7</text>
+  <line x1="300.0" y1="226" x2="300.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l27-mirror)"/>
+  <rect x="20" y="260" width="560" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="300.0" y="280.3" text-anchor="middle" font-size="12" fill="#1C4532">last: n - 1, less that</text>
+  <text x="300.0" y="296.3" text-anchor="middle" font-size="12" fill="#1C4532">i from 0 to 7 gives i itself; 8 to 15, and -8 to -1, give 7 down to 0</text>
+</svg></div>
+<details><summary>Deeper: the one int no wrap here can take</summary><p>−2147483648, the lowest <code>int</code>, has no <code>abs</code> that is an <code>int</code>: 2147483648 is one more than the largest. No texel number
+comes near it.</p></details>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Work it with numbers</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Work it with numbers">
+<h3><span class="num">Step 11</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper first. The picture is
+240 by 240 (Step 9), pixel x's centre is at x + 0.5, so <code>v_uv</code> there is (x + 0.5) / 240, and uv is <code>v_uv</code> × 3 − 1 −
+<code>u_time</code>. The first four questions are in the second checks' scene: time 3, and <code>texels-6x4.png</code>, 6 texels wide and 4
+high.</p>
+<div class="practice frg-question" data-answer="5" data-tol="0.1"><div class="practice-q"><p><strong>A column three copies on.</strong> At time 3, on the texture 6 wide, which texel column does pixel (233, 229) read, across,
+where the rule is repeat?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First uv: (233.5 / 240) × 3 − 1 − 3. Then times the width, then the floor, then Step 7's rule for a negative number.</p></div><div class="frg-full"><p>uv = 2.91875 − 4 = −1.08125; × 6 = −6.4875; floor = −7. Repeat: |−7| = 7, the remainder of 7 divided by 6 is 1, and
+counted back, 6 − 1 = 5: column 5, red 16 + 32 × 5 = 176, the second checks' pixel "On a texture 6 by 4, columns wrap
+by the width and rows by the height". With <code>int()</code> in place of <code>floor</code>, −6.4875 becomes −6 and the column is 0.
+Without counting back, 1. With a hard-coded 8, uv × 8 = −8.65, floor −9, and −9 mod 8 is column 7, outside a texture
+6 wide. With the two sizes swapped, the column wraps by 4: 1 (and the row, −5, by 6: row 4, outside a texture 4 high,
+so the pixel is black). A wrap that adds n once gives −1, outside the image.</p></div></details></div>
+<div class="practice frg-question" data-answer="0" data-tol="0.1"><div class="practice-q"><p><strong>Four copies to the left.</strong> At time 3, on the same texture, which column does pixel (6, 229) read?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The same <span class="no-term">moves</span>: (6.5 / 240) × 3 − 1 − 3, times 6, floor, then i mod 6. Watch the remainder.</p></div><div class="frg-full"><p>uv = −3.91875; × 6 = −23.5125; floor = −24. The remainder of 24 divided by 6 is 0, and a remainder of 0 stays 0:
+column 0, the second checks' pixel "Four copies to the left, column −24 is column 0". Three wrong answers meet here.
+A wrap that adds n once gives −24 + 6 = −18, outside the image. A rule that counts back from n without first asking
+whether the remainder is 0 gives 6 − 0 = 6, one past the last column. And <code>int()</code> gives −23, whose remainder is 5,
+counted back to column 1. (A hard-coded 8 and a picture without the scroll also give column 0 here, but not the
+right row, so this pixel still catches both: a hard-coded 8 reads row 6, outside the image, and without the scroll the
+row is 0.)</p></div></details></div>
+<div class="practice frg-question" data-answer="1" data-tol="0.1"><div class="practice-q"><p><strong>The middle of the picture, three copies on.</strong> At time 3, on the texture 4 high, which texel row does pixel
+(125, 125) read, down, where the rule is mirrored repeat?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>(125.5 / 240) × 3 − 1 − 3, times the height, then the floor: the row before wrapping. Then Step 10's three parts:
+mod 2n, less n; mirror; n − 1 less that.</p></div><div class="frg-full"><p>uv = −2.43125; × 4 = −9.725; floor = −10. −10 mod 8 = 6, less 4 is a = 2; mirror(2) = 2; (4 − 1) − 2 = 1. Row 1,
+green 48: the second checks' pixel "Three copies on, the middle of the picture is upside down", rgb(112, 48, 96). At
+time 0 the same pixel reads row 2: three copies is an odd number, so the copy here is upside down, 3 − 2 = 1. Row 2 is
+also what repeat gives (−10 mod 4), what the mirror without its turn round gives, and what a shader without the
+scroll gives; <code>int()</code> gives −9 and row 0; a mirror written for one copy each side gives 9, outside the image.</p></div></details></div>
+<div class="practice frg-question" data-answer="16" data-tol="1"><div class="practice-q"><p><strong>The top of the picture, three copies on.</strong> What green, from 0 to 255, does pixel (233, 9) store at time 3?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>(9.5 / 240) × 3 − 1 − 3, times 4, floor: the row. Its mirrored repeat, then the colour rule: green is 16 + 32 × row.</p></div><div class="frg-full"><p>uv = −3.88125; × 4 = −15.525; floor = −16. −16 mod 8 = 0, less 4 is a = −4; mirror(−4) = −(1 − 4) = 3;
+3 − 3 = 0. Row 0, green 16: the second checks' pixel "Four copies up, row −16 is row 0", rgb(176, 16, 96). A mirror
+written for one copy each side gives −(1 − 16) = 15, outside the image: black, green 0. <code>int()</code> gives −15 and row 1,
+green 48. The mirror not turned round gives row 3, green 112, and so do the two sizes swapped.</p></div></details></div>
+<div class="practice frg-question" data-answer="7" data-tol="0.1"><div class="practice-q"><p><strong>Further still.</strong> What is i mod 8 for i = −17, the way the wrap must work it?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>−17 = 8 × (−3) + 7. Or: the remainder of 17 divided by 8, then counted back from 8.</p></div><div class="frg-full"><p>The remainder of 17 divided by 8 is 1, and 8 − 1 = 7. A wrap written as "i + n for a negative i" gives −9 there,
+outside the image; a remainder that keeps the sign, as C's does, gives −1; the remainder of |i| alone gives 1. Step
+13 shows the wrap "i + n" measured: it passes all of the first checks, where no texel number is below −8, and fails
+all of the second.</p></div></details></div>
+<div class="practice frg-question" data-answer="7" data-tol="0.1"><div class="practice-q"><p><strong>And the mirror, further out.</strong> What is the mirrored repeat of i = 24, with n = 8?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>24 mod 16, less 8; mirror; 7 less that.</p></div><div class="frg-full"><p>24 mod 16 = 8, less 8 is 0; mirror(0) = 0; 7 − 0 = 7: row 24 is the last row, as row 8 is, two copies on. A mirror
+written for one copy each side only ("−(1 + i) below 0, 2n − 1 − i from n up") gives 2 × 8 − 1 − 24 = −9, outside
+the image (Step 13). Repeat would give 0. (Clamping happens to give 7 here too; at 25 it gives 7 again, where the
+mirror gives 6.)</p></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Your shader</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Your shader">
+<h3><span class="num">Step 12</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw the texture three times across and three times down, wrapped as <code>REPEAT</code> across and <code>MIRRORED_REPEAT</code> down,
+reading every texel yourself with <code>texelFetch</code>, and scrolling by <code>u_time</code>.</strong> Step 10's wrap, whole. Start from Step 9's
+declarations; the rest is yours: the two wraps, and <code>main</code>. The rules:</p>
+<ul>
+<li>the coordinate is <code>v_uv</code> × 3 − 1 − <code>u_time</code> on each axis;</li>
+<li>the size comes from <code>textureSize(u_tex, 0)</code>, the width for the column and the height for the row;</li>
+<li>the texel number is the floor of the coordinate times the size, wrapped after the floor, as a whole number;</li>
+<li>across is repeat, down is mirrored repeat, by the specification's formulas (Step 4), each right for every texel
+  number, however far from 0;</li>
+<li>every <code>%</code> is on unsigned values (Step 7);</li>
+<li>every texel is read with <code>texelFetch</code>, at numbers already inside the image; nothing reads through the sampler:
+  not <code>texture()</code>, nor <code>textureLod()</code> (<code>texture()</code> at a mip level you choose), nor <code>textureGather()</code> (the four texels a
+  linear filter would blend, one channel of each), nor <code>textureProj()</code> (<code>texture()</code> with the coordinate first divided
+  by its last component).</li>
+</ul><figure class="render"><img src="images/27-wrap.png" width="240" height="240" alt="What the first checks expect, as the answer draws it on the course&#x27;s GPU at time 0: nine copies of texels.png, each 80 by 80 pixels; across, each copy as it is; above and below the middle row, upside down."><figcaption>What the first checks expect, as the answer draws it on the course's GPU at time 0: nine copies of texels.png, each 80 by 80 pixels; across, each copy as it is; above and below the middle row, upside down.</figcaption></figure><p>The checks test the places where a wrap goes wrong, each at one pixel well inside a texel, or in the compiled
+shader. At time 0, on <code>texels.png</code>:</p>
+<ul>
+<li><strong>the middle copy's first and last texel</strong>;</li>
+<li><strong>one texel past each edge</strong>: column −1 and column 8 across, row −1 and row 8 down;</li>
+<li><strong>a whole copy away</strong>: column −8 and row −8;</li>
+<li><strong>the bottom row</strong>, row 15;</li>
+<li><strong>the far corner</strong>, column 15 and row −8;</li>
+<li><strong>in the SPIR-V</strong>: a texel fetch; none of the instructions <code>texture()</code>, <code>textureLod()</code> and <code>textureGather()</code>
+  become; and no signed <code>%</code> (<code>OpSMod</code> or <code>OpSRem</code>, Step 7).</li>
+</ul>
+<p>At time 3, on <code>texels-6x4.png</code>:</p>
+<ul>
+<li><strong>four copies to the left and four up</strong>: column −24 and row −16;</li>
+<li><strong>a column and a row on a texture 6 by 4</strong>;</li>
+<li><strong>the middle of the picture</strong>.</li>
+</ul>
+<p>Step 13 runs both sets. <strong>Done when</strong> all sixteen of the first and all four of the second pass, and the one thing Step
+13 lists, which no check can see, holds for your shader.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Work it as Step 11 did, in the same order: the coordinate, the texel number from the floor, then each axis's wrap on
+its own, then the fetch. Write Step 7's rule first, on its own, since the mirror needs it too, with twice the size.
+The mirror is three small parts, each a line you can test by hand against Step 10's figure: try i = −8, −1, 3, 8 and
+15 with n = 8, and you should get 7, 0, 3, 7 and 0. If a check fails, its title says which pixel, and Step 11's worked
+answers say which mistake gives which wrong colour there.</p></div><div class="frg-full"><pre><code>// i mod n, from 0 to n - 1 for any i. Every % is on uint: GLSL leaves % undefined when an operand is negative.
+int Repeat(int i, int n)
+{
+    int r = int(uint(abs(i)) % uint(n));              // |i| mod n, on unsigned values: defined for every texel number
+    return (i &lt; 0 &amp;&amp; r != 0) ? n - r : r;             // counted back from the end for a negative i: -1 is n - 1
+}
+
+// Vulkan's mirrored repeat: (n - 1) - mirror((i mod 2n) - n), where mirror(a) is a for a &gt;= 0 and -(1 + a) below.
+int MirroredRepeat(int i, int n)
+{
+    int a = Repeat(i, 2 * n) - n;                     // -n to n - 1
+    int mirrored = a &gt;= 0 ? a : -(1 + a);             // 0 to n - 1, twice: n - 1 down to 0, then 0 up to n - 1
+    return (n - 1) - mirrored;
+}
+
+void main()
+{
+    vec2 uv = v_uv * 3.0 - 1.0 - pc.u_time;           // -1 to 2 at time 0, scrolling one copy a second
+    ivec2 size = textureSize(u_tex, 0);               // 8 by 8 for the first checks' texture, 6 by 4 for the second
+    ivec2 t = ivec2(floor(uv * vec2(size)));          // the texel the coordinate lies in
+    t.x = Repeat(t.x, size.x);                        // across: repeat
+    t.y = MirroredRepeat(t.y, size.y);                // down: mirrored repeat
+    out_color = texelFetch(u_tex, t, 0);
+}
+</code></pre>
+<p>Why it is written so. <code>Repeat</code> is Step 7's rule: <code>uint(abs(i))</code> is |i| as an unsigned number, so its <code>%</code> is an
+<code>OpUMod</code>, defined for every texel number. <code>MirroredRepeat</code> is the specification's formula as written, one line for
+each of its parts, so each line can be checked against one term of it, and it uses <code>Repeat</code> for its i mod 2n, so the
+one rule that must be safe for a negative i is written once and checked once. The size is asked of the texture, and
+each axis has its own. There is no clamp at the end, because both numbers are inside the image already. The two
+ternaries (Lesson 12, Step 5) become small branches: glslang makes two <code>OpBranchConditional</code> of them and no <code>OpSelect</code>
+(measured below); nothing here needs to be branch-free, and the checks do not ask. This answer and the GPU's own
+sampler, set to <code>REPEAT</code> across and <code>MIRRORED_REPEAT</code> down and read with <code>texture()</code>, were compared pixel by pixel at
+time 0 on <code>texels.png</code>:</p><pre><code>== branches in the answer's SPIR-V (step-12.frag): OpBranchConditional 2, OpSelect 0
+== the answer against texture() with REPEAT across, MIRRORED_REPEAT down, 240 x 240
+  pixels that differ: 0 of 57600</code></pre><p>and at time 3 on <code>texels-6x4.png</code>, with the same result, 0 of 57,600 pixels different (the maintainer's
+<code>turn/variants.out</code>).</p>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's <code>turn/variants.py</code>
+and <code>turn/variants.out</code>, not in your copy). The first count is of the sixteen first checks, the second of the four
+second ones:</p>
+<ul>
+<li><strong><code>int()</code> in place of <code>floor</code></strong>: 12 of 16 and 0 of 4. The left and top copies are a texel late: at time 0 pixel
+  (75, 85) reads column 0, rgb(16, 16, 96), and the top row reads row 6, rgb(16, 208, 96).</li>
+<li><strong>clamped, not wrapped</strong>, on both axes: 11 of 16 and 0 of 4. The edge texels smear out to the picture's edges,
+  Step 4's picture.</li>
+<li><strong>repeat down as well</strong>: 11 of 16 and 3 of 4; <strong>mirrored repeat across as well</strong>: 12 of 16 and 3 of 4, pixel
+  (5, 85) reads column 7; <strong>the two rules swapped</strong>: 8 of 16 and 3 of 4.</li>
+<li><strong><code>Repeat</code> counting back without asking whether the remainder is 0</strong>: 15 of 16 and 2 of 4. Column −8 becomes 8,
+  outside the image, and pixel (5, 85) is black, rgb(0, 0, 0): the course's GPU's zeros for an invalid texel.</li>
+<li><strong>the remainder of |i|, not counted back</strong>: 14 of 16 and 0 of 4. Column −1 becomes 1, red 48, where it should be
+  240.</li>
+<li><strong>mirror(a) as <code>abs(a)</code></strong>, one texel off below 0: 11 of 16 and 1 of 4. The middle copy reads row −1 at its top,
+  outside the image: pixel (85, 85) is black.</li>
+<li><strong>the mirror not turned round</strong>, <code>mirrored</code> returned as it is: 6 of 16 and 0 of 4. The middle copy itself is
+  upside down.</li>
+<li><strong>the scroll left out</strong>: 16 of 16 and 0 of 4. At time 0 the picture is the answer's; at time 3 it is the time-0
+  picture, and pixel (125, 125) reads row 2, green 80, where it should be row 1.</li>
+<li><strong>a <code>%</code> on <code>int</code></strong>, whether <code>abs(i) % n</code>, a plain <code>i % n</code> or <code>((i % n) + n) % n</code>: 15 of 16 and 4 of 4 each. Every
+  pixel is the answer's, because this GPU's signed <code>%</code> happens to wrap correctly (Step 7); only the check for no
+  <code>OpSMod</code> fails.</li>
+<li><strong><code>uint(i) % uint(n)</code>, with no <code>abs</code></strong>: 16 of 16 and 0 of 4. A negative i becomes 2^32 + i, and that is right only
+  when n divides 2^32, as 8 and 16 do: on the texture 6 wide every pixel is wrong.</li>
+<li><strong>wrap A, "i + n for a negative i"</strong>, and <strong>wrap B, a mirror for one copy each side</strong>: 16 of 16 and 0 of 4 each:
+  right from −8 to 15, the only texel numbers the first checks have, and outside the image further out.</li>
+<li><strong>a hard-coded 8</strong>: 16 of 16 and 0 of 4; <strong>the two sizes swapped</strong>: 16 of 16 and 0 of 4. On an 8 by 8 texture
+  neither changes a pixel.</li>
+<li><strong>the texture sampled with <code>texture()</code></strong>: 9 of 16 and 0 of 4. The bound sampler clamps, so the picture is the
+  clamped one, and two checks of the SPIR-V fail. <strong><code>textureGather()</code></strong>: 4 of 16 and 0 of 4.</li>
+</ul>
+<p>And one passes all sixteen and all four, measured, drawing exactly the answer's picture in both scenes, and is still
+wrong: <strong>the coordinate wrapped in floats before the floor</strong> (<code>fract</code> across, <code>1.0 - abs(mod(uv.y, 2.0) - 1.0)</code> down).
+At every pixel centre of both pictures it gives the same texel as the answer. Where the coordinate down is exactly an
+odd whole number (−1, 1, −3 ...), the second gives exactly 1.0, texel n, outside the image, and the float <code>mod</code> may be
+approximate (Step 7). No pixel centre of these pictures lies on such a line: (x + 0.5) × 3 / 240 is (2x + 1) / 160,
+never a whole number for a whole x. So no check here sees it; it shows only where a coordinate lands exactly on a line
+between copies.</p></div></details></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Run the checks</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-13" data-title="Step 13 · Run the checks">
+<h3><span class="num">Step 13</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson27.spec --verbose
+shadertool.bat --file yours.frag --check shader-specs/lesson27-far.spec --verbose
+</code></pre>
+<p>The first set:</p>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The middle copy starts with the texture&#x27;s first texel</td><td>Step 12</td><td>pixel (85, 85) is texel (0, 0), rgb(16, 16, 96)</td></tr>
+<tr><td>The middle copy ends with the texture&#x27;s last texel</td><td>Step 12</td><td>pixel (155, 155) is texel (7, 7), rgb(240, 240, 96)</td></tr>
+<tr><td>Just left of the middle, across repeats: the last column comes before the first</td><td>Step 12</td><td>pixel (75, 85): column -1 is 7</td></tr>
+<tr><td>Just right of the middle, the first column comes again</td><td>Step 12</td><td>pixel (165, 85): column 8 is 0</td></tr>
+<tr><td>At the far left, a whole copy to the left, the first column again</td><td>Step 12</td><td>pixel (5, 85): column -8 is 0, where mirroring would give 7</td></tr>
+<tr><td>Just above the middle, down mirrors: the first row again</td><td>Step 12</td><td>pixel (85, 75): row -1 is 0, where repeat would give 7</td></tr>
+<tr><td>At the top, the last row: the copy above is upside down</td><td>Step 12</td><td>pixel (85, 5): row -8 is 7, where clamping and repeat give 0</td></tr>
+<tr><td>Just below the middle, the last row again</td><td>Step 12</td><td>pixel (85, 165): row 8 is 7</td></tr>
+<tr><td>At the bottom, the first row: the copy below ends where the texture starts</td><td>Step 12</td><td>pixel (85, 235): row 15 is 0, where clamping and repeat give 7</td></tr>
+<tr><td>The far corner has both rules at once</td><td>Step 12</td><td>pixel (235, 5): column 15 is 7 and row -8 is 7</td></tr>
+<tr><td>Every texel is read by number</td><td>Step 12</td><td><code>OpImageFetch</code> in the SPIR-V</td></tr>
+<tr><td>Not sampled with texture()</td><td>Step 12</td><td>no <code>OpImageSampleImplicitLod</code></td></tr>
+<tr><td>Nor with textureLod()</td><td>Step 12</td><td>no <code>OpImageSampleExplicitLod</code></td></tr>
+<tr><td>Nor gathered with textureGather()</td><td>Step 12</td><td>no <code>OpImageGather</code></td></tr>
+<tr><td>No % on signed integers</td><td>Step 12</td><td>no <code>OpSMod</code>, the instruction a <code>%</code> on <code>int</code> becomes (Step 7)</td></tr>
+<tr><td>No signed remainder either</td><td>Step 12</td><td>no <code>OpSRem</code>, SPIR-V's other signed remainder</td></tr>
+</table>
+<p>The second set, at time 3 on <code>texels-6x4.png</code>, reads the four pixels of Step 11's first four questions. Two wraps the
+first set cannot tell from the answer, A and B, are right from −8 to 15 and wrong further out (A below −n, B below −n
+and from 2n up); the second set catches both:</p>
+<pre><code>== two wraps that go wrong further out (n = 8): the checks, and i = -17 and 24
+  A: Repeat as  i &lt; 0 ? i + n : i % n
+  B: MirroredRepeat as  i &lt; 0 ? -(1 + i) : (i &gt;= n ? 2 * n - 1 - i : i)
+  each as the only change to shaders/step-12.frag, against shader-specs/lesson27.spec and lesson27-far.spec:
+  A  16 of 16 passing     0 of 4 passing
+  B  16 of 16 passing     0 of 4 passing
+  i                              -17   24
+  Repeat, the lesson's             7    0
+  A                               -9    0
+  MirroredRepeat, the lesson's     0    7
+  B                               16   -9</code></pre>
+<p>One thing no check here sees, so it is checked by you: nothing in your shader reads through the sampler. The checks
+look for the instructions <code>texture()</code>, <code>textureLod()</code> and <code>textureGather()</code> become; <code>textureProj()</code> (Step 12) also reads
+through the sampler, and its instruction is not one <code>shadertool</code>'s
+checks can name.</p>
+<div class="box"><span class="box-title">At work</span><p>A driver test of samplers is this lesson's task turned round: draw with every address mode, at coordinates chosen to
+land on every rule (inside, just past each edge, whole copies away, negative), and compare with the specification's
+formulas computed on the CPU. The coordinates are chosen at texel centres, because a coordinate aimed at an edge can
+arrive a hair to either side (Step 1), and a test that aims at an edge can fail on correct hardware. The border colours
+are tested too, each of the six built-in values, for integer formats as well as float ones. And the axes are tested
+apart, each with a different mode: a GPU that mixes up U and V passes every test that uses the same mode on both.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Unnormalized coordinates</summary><p>A sampler created with <code>unnormalizedCoordinates</code> takes texel positions, 0 to the size, instead of 0 to 1. Vulkan
+allows that only for simple sampling, and Lesson 26's <code>ValidateSampler</code> checks each of its six rules (Step 22 there):
+the same filter both ways; mipmapping nearest, and both LODs 0, which together mean no mipmaps; U and V clamped to the
+edge or the border; no anisotropy; no comparison (Lesson 26, Step 10 says what mipmapping, the LOD range, anisotropy
+and comparison are). It suits reading a picture pixel for pixel where filtering is still
+wanted, which <code>texelFetch</code> cannot do.</p></details>
+<details><summary>Cube maps ignore the address mode</summary><p>A cube map is six square images looked up by a direction, not a coordinate. Vulkan's specification says: "Cube images
+ignore the wrap modes specified in the sampler." Nearest filtering within a level clamps to the edge of the face;
+linear filtering at a face's edge reads the neighbouring face. Lesson 40 samples one.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="28-samplers-and-filtering.html">Lesson 28</a> is filtering: what happens between the texels a coordinate lands between, which Step 2 only
+  touched.</li>
+<li><a href="29-mipmaps-and-lod-selection.html">Lesson 29</a> is mipmaps: the image shrinks level by level, which is why Step 8's border must be wider when
+  an atlas has them.</li>
+<li><a href="33-tangent-space.html">Lesson 33</a> puts the cut edges of Step 8 to work, where two vertices share a position and differ in
+  coordinates.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="26-images-and-layouts.html"><span class="arrow">←</span> 26. Engine: Images, samplers and layouts</a>
+<a href="28-samplers-and-filtering.html" class="next">28. Samplers and filtering <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

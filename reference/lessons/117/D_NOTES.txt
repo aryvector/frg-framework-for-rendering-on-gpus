@@ -1,0 +1,106 @@
+D_NOTES, Lesson 117 "When build cost dominates" (job D, 11 November 2026)
+
+Backups (before the first edit): /tmp/work-0/d115116117/117/ lesson.md.preD, diagrams.py.preD, README.md.preD,
+expected.spec.preD, answer.preD/, sim.preD/, renders.preD/, reference_apps.preD/.
+
+STEPS
+Step 7 "The app" (10 rules in three groups) and Step 8 "The count" (quick, 5 rules) converted; numbers, titles and kinds
+unchanged (fixit 117a cites "Lesson 117, Step 7" for the red byte read back: still Step 7's rule). Figures: loop (Step 8).
+Step 7 has no figure: its logic is a list of choices, not an order. No other lesson cites Steps 7 to 9 (grep).
+No shader was given, so nothing moved.
+
+ANSWER CHANGE (item O, portability), in answer/main.cpp and /tmp/bundle/reference_apps/lesson117/main.cpp (equal without
+markers, diff):
+  the panel's geometry gets VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR, ORed into the flags triangles() returns.
+Why: the checks count candidates exactly ((31, 31) is 3 x 60), and the specification lets the step that hands a candidate
+over "be executed multiple times for the same intersection candidate unless VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_
+BIT_KHR was specified for the intersected geometry" (raytraversal.adoc, "Triangle and Generated Intersection
+Candidates", 1.3.275; the sentence follows the ray query paragraph, so it covers ray queries). Without the flag a correct
+app could fail the checks on another GPU. Measured here: with the flag 4 of 4; without it 4 of 4 as well (this GPU hands
+each candidate over once): the page says so and that it is checked only by reading it.
+renders/measure117.cpp sets the same flag (and says so in its first lines); make.sh re-run: make.out identical to the
+old but for its first line's wording ("no duplicate candidates"), words.out identical, the three pictures byte-identical.
+Lessons this reaches: none copies 117's app (grep of lessons/*/lesson.md and apps/*/README.md: Lesson 118 uses
+fixit 117a as its warm-up, Lesson 121 only cites the count). Fixit 117a is about the red byte's rounding, unchanged.
+
+BACKGROUND STEPS
+Step 1: "Your DescribeTriangles sets no such flag, so on another GPU one triangle could be counted twice" became: the app
+sets the flag itself (Step 7); without it another GPU could hand one triangle over twice and a correct count fail there.
+Step 2: the panel is "flagged against duplicates as the app's is". Step 5: one more failing row measured, and a
+paragraph naming the six changes that pass. Step 6: the contract named (Lesson 115's four lines), and in the README.
+
+SPEC: no check added. Hint changed (item S): "while (rayQueryProceedEXT(q)) { ... }." was a line of the answer; now
+"Count inside the loop that proceeds the query, until it returns false." No count changes.
+
+MEASURED (renders/variants.py, re-run whole; 11 entries, 7 new):
+  without NO_DUPLICATE on the panel: 4 of 4
+  the type asked of the committed intersection, against the candidate triangle constant: 4 of 4. Why, measured:
+    renders/constants.sh compiles constants.comp and reads the folded constants from the SPIR-V: committed none 0,
+    committed triangle 1, candidate triangle 0, candidate AABB 1 (constants.out). Nothing is committed, so the committed
+    type is "none", 0, equal to the candidate triangle constant.
+  the same against the committed triangle constant: 1 of 4, every count 0
+  every candidate counted, its type not tested: 4 of 4 (every candidate here is a triangle)
+  the panels' depths left out, all at z 0: 4 of 4 (a ray straight down crosses each panel whatever its depth)
+  both levels built with ALLOW_UPDATE: 4 of 4; rays through the pixels' corners: 4 of 4
+The old four re-run: 4 of 4; 1 of 4; 1 of 4; 2 of 4. renders/edges.py, edges.out (new): every checked pixel at least
+0.85 px from any edge. The log line, from the reference app's run.log: "the frame's candidates: 3072, for 4096 rays; the
+panel's build reads 2 triangles".
+
+TECHNIQUE (item T): counting candidates on non-opaque geometry; the opaque flag, the opaque build, confirming and
+terminating, and the committed type each fail checks, measured.
+
+FACTS kept, moved, dropped
+Every old @why reason is a rule's reason (opaque false, flags 0, plus 30 over 60 with the specification's rounding
+sentence, the total in the log, gl_RayFlagsNoneEXT, false for the candidate, nothing confirmed, 60 a candidate and the
+clamp at 255). Every old @write item is in the pseudocode with its exact strings. Include lists: none.
+
+README (apps/lesson117/README.md): the contract block, the flag, the failure table with the new row, and "What the checks
+cannot see".
+
+CHECKS RUN
+- appsim re-run: step 0 stage 2; step 7 stage 3; step 8 all five stages, 4 of 4. Old sim: sim.preD in my folder.
+  '"frg/' in chunks.json: 0 (was 1). @seen notes checked against step-K.txt. 117-step-8.png re-drawn by the sim.
+- build.sh 117: 0 faults, 0 flagged names (a bare `Move` was flagged first: now `Move(x, y, z)`), signatures all found.
+  Term links read, all in their sense. grep: no @write, @why, frg/ forms, include list. Built page: no '"frg/'.
+- Step 7's rules table was 893 px at its minimum (the flag's name in both columns): the rule now says it short, the hint
+  in full. Playwright, 6 held parts opened: 390 and 1280 px, overflow 0, no errors (/tmp/work-0/d115116117/shots/117-*).
+- Shipped: ship_lessons.py 117 (make.out, measure117.cpp, variants.py and .out, constants.*, edges.*).
+
+COULD NOT VERIFY HERE
+Windows and MSVC; another GPU, in particular one that hands a candidate over twice without the flag. Run it says the
+Windows run of 10 November predates the include lines and the flag.
+
+FOR THE MAINTAINER
+- The answer change above (one flag), made per item O; please confirm.
+- Independent review (item N): for the maintainer to schedule.
+
+FIX ROUND (11 November, answers REVIEW_D.txt; decisions of the coordinator)
+Backups before this round: /tmp/work-0/d115116117/117/lesson.md.preFix, README.md.preFix.
+1 [G] (decision 4) The opaque floor adopted: a fourth record, the same panel at Move(0, 0, -0.5), custom index 3, flags
+  VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR, in answer/main.cpp and reference_apps/lesson117 (equal). Measured
+  (variants.out): the reference 4 of 4 and the log line unchanged, "the frame's candidates: 3072, for 4096 rays"; the
+  slip (the committed type against the candidate constant) 3 of 4, (31, 31) 120 where 180 is due (lines 123 to 141);
+  the same slip without the floor 4 of 4 (lines 320 to 329); the floor not forced opaque 1 of 4, each
+  checked count one higher and (31, 31) 255 (lines 272 to 309); no floor 4 of 4. The page says that which pixels the
+  slip spoils depends on the GPU's traversal order. A rule with its reason for the floor and its flag (Step 7), the
+  job and idea, the pseudocode, Step 5's intro, table and paragraphs, Step 8's rule and hint, the README.
+  Found on the way, measured: with the floor, "the panels' depths left out" no longer passes (1 of 4, lines 189 to
+  225). Dropping z puts the floor in the panels' plane; a triangle is a candidate only while t < tmax strictly, and a
+  committed hit sets tmax to its t (raytraversal.adoc, the candidate condition and "Ray Closest Hit Determination",
+  checked), so once the floor is committed the panels met after it are no candidates. The rule and the README say so;
+  it left the "passes" list. Which pixels come out short depends on the walk's order.
+  Also measured, the committed type against the committed triangle: still 1 of 4, but no longer "every count 0":
+  (31, 31) 60, since a candidate now counts after the floor is committed. Row and rule corrected.
+  (31, 31) lies exactly on the floor's diagonal (renders/edges.py, edges.out, the floor's section): it matters only to
+  an app whose floor is not opaque (two candidates there); the correct app never counts the floor.
+2 [G] (decision 2) The records' address checked: a rule in Step 7 (VUID 03715; the 4-byte vertex and index rules
+  checked only by reading), the pseudocode, the README; measured: 4 bytes on, the app's message, exit code 1 (lines 246
+  to 258); without the check, VUID 03715 and a crash, exit code 139 (lines 259 to 271). Step 5's table has both rows.
+3 [S] done: Step 1 says the flag's own definition speaks only of the any-hit shader, and that the traversal chapter's
+  sentence covers ray query candidates (definition quoted from resources.adoc 7133-7137, checked).
+4 [S] done: the loop figure's label column is headed "the four calls, in order (not by height)" (looked at, 1280 px).
+variants.py re-run whole (16 sections; three new: the floor not forced opaque, no floor, the slip without the floor);
+every "lines A to B" refilled. Shipped with ship_lessons.py 117.
+appsim (fix round): step 0 stage 2; step 7 stage 3; step 8 all five stages, 4 of 4. run_reference_apps.sh 115 116 117:
+"lesson 117: all five stages passed", 3 of 3. build.sh: 0 faults, 0 flagged names (a bare `Move` fixed again); term
+links read. Playwright, 6 held parts: 390 and 1280 px, overflow 0, no errors (shots/117fix-*).

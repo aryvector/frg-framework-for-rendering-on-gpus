@@ -1,0 +1,124 @@
+REVIEW_D of Lesson 62 "Subgroups as a technique" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. A learner who has done Lessons 57 and 58 can write main.cpp and shader.comp from the job,
+idea, figures and rules alone, and pass all five stages.
+
+Every rule I checked is true of the answer, expected.spec, RunApps, the specification and the measurements. Every run
+I repeated came out as variants.out says, and the passes that are mistakes are named:
+- the barrier inside the if is called undefined behaviour;
+- every invocation writing the total is called a data race;
+- the place from the local index and the size written in as 8 are said to be right only on this GPU.
+
+The new row, the shared array of sums sized 8, is not a real overflow on a GPU with larger subgroups. With subgroups
+of 16, 32, 64 or 128 a group of 64 has 4, 2, 1 or 1 of them, so 8 entries are enough. It overflows only where the
+subgroups are narrower than 8. The page's second clause says that, but its first clause says the opposite (finding 1).
+It also says neither that the learner's GPU is unaffected nor what a write past the array is.
+
+A correct app passes on the learner's AMD, whose subgroups are 32 or 64 wide:
+- 64 is a multiple of both, so the subgroups are full and the place is the one Vulkan promises;
+- the totals array of 64 holds any count;
+- every value a check reads is exact.
+Verdict: fix finding 1. The rest is for the maintainer.
+
+What I ran
+- I built the page:
+    python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/62 /home/you/gpud-course --out /tmp/work-0/rvD/62.html
+    wrote /tmp/work-0/rvD/62.html
+  It differs from the course's lessons/62-subgroups-as-a-technique.html only in navigation links and the no-term
+  spans around check names. The "barrier" link in "The subgroups' totals are shared with a barrier" is gone.
+- My scratch course, /tmp/work-0/rvD/r575862/course: the reference engine, and reference_apps/common and lesson62.
+  answer/ with its markers removed equals reference_apps/lesson62.
+- renders/variants.py, re-run there for five variants (/tmp/work-0/rvD/r575862/my_v62.out):
+    the reference app, unchanged          8 of 8 passing.
+    the place from gl_LocalInvocationID   8 of 8 passing.
+    the barrier inside the if             8 of 8 passing.
+    no extension line                     stage 3: "ERROR: apps/lesson62/shader.comp:17: 'gl_SubgroupID' : required
+                                          extension not requested: GL_KHR_shader_subgroup_basic"
+    the totals array of 8                 8 of 8 passing.
+  All match variants.out (lines 1-10, 114-123, 154-163, 164-175, 176-185).
+- variants.out: every line range the page cites is the variant it names. These are 1-10, 11-48, 49-86, 87-96,
+  97-113, 114-123, 124-143, 144-153, 154-163, 164-175 and 176-185.
+  make.out was read whole; lines 1-4, 5-8, 9-11, 12-16, 17, 19-20 and 21-23 are as quoted.
+- The arithmetic:
+  - 15 = 1 + 2 + 3 + 1 + 2 + 3 + 1 + 2.
+  - 16 = the elected values at places 0, 8, ... 56: 1 + 3 + 2 + 1 + 3 + 2 + 1 + 3.
+  - 31 = 15 + 16, the first two subgroups.
+  - The subgroup counts of a group of 64: 64 / w for w = 1, 2, 4 ... 64, and 1 for w = 128. So 8 entries are enough
+    for w >= 8, and too few for w = 1, 2 or 4.
+- The specification (1.3.275 sources):
+  - interfaces.adoc 4350 to 4380, for SubgroupLocalInvocationId: full subgroups with SPIR-V 1.6 and a local x that is
+    a multiple of SubgroupSize, "There is no direct relationship ...", the index formula, and "unreliable".
+  - 4423 to 4487, for SubgroupSize: "must: be uniform with command scope" in compute dispatches, and "The maximum
+    number of invocations ... is 128".
+  - memorymodel.adoc 99 ("is still considered to be a write") and 987 to 997 (the data race, "Applications must:
+    ensure"). All quoted rightly.
+  - features.adoc 209: robustBufferAccess bounds-checks "accesses to buffers" only. It does not cover shared memory,
+    which bears on finding 1.
+- The course checks:
+  - check_api_names.py (real course): "mentions flagged: 0".
+  - check_prose.py: "0 faults".
+  - term_links.py on my build: every link is in the right sense.
+  - No '"frg/' on the page; no @write, @why or "copy it".
+- Playwright, all 9 held parts opened, 390 and 1280 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}.
+  The figures were cropped and read (/tmp/work-0/rvD/r575862/fig-62-*). two_levels and barriers are in words and
+  show whole at 390 px.
+- Lessons that build on this one: Lesson 63 copies 62's main.cpp and reuses its value and place. Neither changed.
+
+Findings
+
+1. [E] Step 6, the paragraph under the table: "The size written in as 8 is right only where the subgroups are 8 wide
+   (Step 1), and so is the array of sums sized 8: a GPU with narrower subgroups has more than 8 of them in a group of
+   64, and their sums would go past the array's end."
+   What is wrong: the clause "and so is the array of sums sized 8" says the array is right only where subgroups are
+   8 wide. That is false. An array of 8 is right wherever a group of 64 has at most 8 subgroups: subgroups 8, 16, 32,
+   64 or 128 wide. The same sentence's next clause, and Step 9's rule ("an array of 8 passes here, where there are 8
+   subgroups"), say the true thing, so the page contradicts itself.
+   What the page does not say:
+   - On every GPU Step 1 names, subgroups are 8 wide or more: Intel 8, 16 or 32; AMD 32 or 64; NVIDIA 32. So this
+     mistake shows on none of them, the learner's AMD included. It needs a GPU with subgroups of 1, 2 or 4, which
+     Vulkan allows ("any power of two up to 128", Step 1).
+   - "Would go past the array's end" is an out-of-bounds write to shared memory. No robustness feature covers it
+     (robustBufferAccess is "accesses to buffers", features.adoc 209), so it is undefined behaviour. It can write
+     over another shared variable, here nothing, or be lost.
+   The README's line, "too small where a group of 64 has more", is right but leaves out the same two points.
+   Fix: "The size written in as 8 is right only where the subgroups are 8 wide (Step 1). The array of sums sized 8 is
+   right wherever they are 8 wide or wider, every GPU Step 1 names among them, the learner's AMD too. It is wrong only
+   on a GPU with subgroups narrower than 8, which Vulkan allows: there a group of 64 has 16 to 64 of them, and their
+   sums are written past the array's end, undefined behaviour. 64 is enough on any GPU." Put the same in the README's
+   last bullet. Step 9's rule may add "too small only for subgroups narrower than 8".
+
+2. [G] renders/make.sh as shipped (lessons/renders/62/make.sh) needs the maintainer's files. Its second half compiles
+   "${MAINTAINERS}/reference_apps/lesson$n/shader.comp", and with "set -eu" it stops on the unset variable after the
+   first half. Its first lines say only "Lesson 62's measurement, in plain Vulkan".
+   That breaks item K: a shipped measurement script that needs maintainer files says so in its first lines.
+   variants.py says so; make.sh does not. The page's Step 1 also calls make.sh what printed make.out, and lines 19 to
+   23, which Steps 2 and 3 quote, come from that maintainer-only half.
+   Fix: a second comment line in make.sh, for example "Lines 19 to 23 (the two lessons' shaders) need the
+   maintainer's reference apps: MAINTAINERS=..."; the ship rewrite then keeps it.
+
+3. [G] Tolerance 0 on n / 255.0 stored to UNORM rests on rounding to nearest, which Vulkan says implementations
+   "should" do (fundamentals.adoc 1774 to 1777). It passed on both GPUs run. Same item as Lesson 58's finding 4, for
+   the maintainer.
+
+4. [S] README "What the checks cannot see", first paragraph: "would be wrong on a GPU whose subgroups are 16, 32 or
+   64 wide". It is also wrong on 4-wide ones. True as far as it goes. Fix: "on any GPU whose subgroups are not 8
+   wide: 16, 32 or 64 on the GPUs Step 1 names".
+
+Not findings (checked and right)
+- Every pass that is a mistake is named for what it is:
+  - the barrier inside if (subgroupElect()) is "undefined behaviour" (Step 6's table, Step 9's rule, README);
+  - every invocation writing the total is "a data race" (Step 6, Step 9's rule, README);
+  - the place from gl_LocalInvocationID is "right only where the two happen to agree" (Step 2, Step 6, Step 9's rule,
+    README). The mapping is implementation-dependent, not undefined, so that wording is right.
+- Portability of the correct app:
+  - SubgroupSize is uniform across a compute dispatch (interfaces.adoc 4449);
+  - 64 is a multiple of every size up to 64;
+  - the SPIR-V is 1.6 (make.out line 20), so the subgroups are full there;
+  - the 128-wide case is named in Step 2 ("unreliable");
+  - the Windows run is said not to have printed its width.
+- The techniques taught each have a failing check:
+  - one subgroup's sum alone, 5 of 8;
+  - counted as 32 wide, 5 of 8;
+  - no barrier, stage 3;
+  - running totals without the subgroups before, 7 of 8.

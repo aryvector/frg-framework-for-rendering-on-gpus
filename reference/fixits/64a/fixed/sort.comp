@@ -1,0 +1,54 @@
+#version 450
+#extension GL_KHR_shader_subgroup_ballot : require
+// fixit 64a - the colleague's shader. Fix this one; leave fixit.spec as it is.
+// "One group sorts its 64 keys, 0 to 6: three stable splits, one for each bit. Row 0: the keys; row 1: sorted;
+// row 2: where each came from. Each as a grey of n + 1."
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+shared uint keyAt[64];                                           // the keys, in their current order
+shared uint fromAt[64];                                          // the place each came from
+shared uint zeros[64];                                           // each subgroup's count of keys whose bit is 0
+
+uint Key(uint place, uint group) { return (place * 11u + group * 5u) % 7u; }
+
+vec4 Grey(uint n) { return vec4(vec3(float(n + 1u) / 255.0), 1.0); }
+
+void main()
+{
+    const uint group = gl_WorkGroupID.x;
+    const uint place = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;   // Lesson 62's place
+    const uint column = group * 64u + place;
+    keyAt[place] = Key(place, group);
+    fromAt[place] = place;
+    imageStore(outImage, ivec2(int(column), 0), Grey(Key(place, group)));
+
+    for (uint b = 0u; b < 3u; ++b)                               // the lowest bit first: the last pass, by the highest, decides
+    {
+        const uint key = keyAt[place];
+        const uint from = fromAt[place];
+        const bool zero = ((key >> b) & 1u) == 0u;
+        const uvec4 mask = subgroupBallot(zero);
+        const uint zerosInSubgroupBefore = subgroupBallotExclusiveBitCount(mask);
+        if (subgroupElect())
+            zeros[gl_SubgroupID] = subgroupBallotBitCount(mask);
+        barrier();                                               // every count written, and every key read, before any moves
+
+        uint zerosBefore = zerosInSubgroupBefore;                // the zeros before this place, in the whole group
+        uint allZeros = 0u;
+        for (uint k = 0u; k < gl_NumSubgroups; ++k)
+        {
+            if (k < gl_SubgroupID)
+                zerosBefore += zeros[k];
+            allZeros += zeros[k];
+        }
+        // A stable split: the zeros first, in order; then the ones, in order. The ones before this place are the
+        // places before it that are not zeros.
+        const uint to = zero ? zerosBefore : allZeros + (place - zerosBefore);
+        keyAt[to] = key;
+        fromAt[to] = from;
+        barrier();                                               // every key moved before the next pass reads
+    }
+    imageStore(outImage, ivec2(int(column), 1), Grey(keyAt[place]));
+    imageStore(outImage, ivec2(int(column), 2), Grey(fromAt[place]));
+}

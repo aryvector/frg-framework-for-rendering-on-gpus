@@ -1,0 +1,32 @@
+//@@ step 15
+#version 450
+
+// One group: the prefix sum of the rows' totals, over the map's total. Row r is drawn with the chance of its total.
+layout(local_size_x = 128) in;
+
+layout(set = 0, binding = 3, std430) buffer Marginal
+{
+    float rowTotal[128];   // each row's weights added up (rows.comp)
+    float cdf[128];        // their prefix sum over the map's total
+    float total;           // the map's total
+} marginal;
+
+shared float running[128];
+
+void main()
+{
+    const uint row = gl_LocalInvocationID.x;
+    running[row] = marginal.rowTotal[row];
+    barrier();
+    for (uint distance = 1u; distance < 128u; distance <<= 1)
+    {
+        const float add = row >= distance ? running[row - distance] : 0.0;
+        barrier();
+        running[row] += add;
+        barrier();
+    }
+    const float total = running[127];
+    marginal.cdf[row] = running[row] / total;
+    if (row == 0u)
+        marginal.total = total;
+}

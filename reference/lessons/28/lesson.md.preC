@@ -1,0 +1,337 @@
+lesson: 28
+title: Samplers and filtering
+emoji: 🔬
+kind: Shader
+time: about an hour and a quarter: ten minutes of warm-up, forty-five of reading with measurements, then two edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 27, about ten minutes. A colleague's blue icon has a greyish line down both sides: before you
+open a hint, work out which two texel centres a linear sample reads at the icon's right edge, and at its left.
+
+@fixit 27a
+
+# Before you start
+
+@outcome
+What a sampler's filter does with the texels around a coordinate: nearest takes one, linear blends four, and which of
+the sampler's filters applies depends on whether the texture is drawn larger or smaller than it is. Measured on the
+course's GPU: the half texel every hand-written filter must subtract, how close a filter written by hand comes to the
+GPU's (within one level of 255), and a floor drawn to the horizon with five samplers, where minification goes wrong
+and anisotropic filtering puts it partly right. Then you write linear filtering by hand, with the thirteen checks in
+`shader-specs/lesson28.spec` passing.
+
+**Time:** about an hour and a quarter: ten minutes of warm-up, forty-five of reading with measurements, then two
+edits, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Two filters, one picture {background}
+
+Lesson 27 measured what a sampler does with a coordinate outside the image. Its filter decides what it does inside:
+which texels a coordinate reads, and how they are combined. `texels.png` (Lesson 27, Step 1: texel (i, j) is
+rgb(16 + 32 i, 16 + 32 j, 96)) drawn over 256 by 256 pixels, 32 pixels to a texel, with nearest filtering and with
+linear:
+
+@image 28-nearest.png,28-linear.png texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone.
+
+Along one row, the red channel (which counts columns):
+
+@terminal renders/make.out 1-4
+
+Nearest keeps each texel's red for 32 pixels and jumps 32 levels at once. Linear climbs one level a pixel, and is
+flat only in the first 16 pixels and the last 16: half a texel at each end, where there is nothing further out to
+blend with (Step 4 says why). (The row above shows 240 one pixel early, at pixel 239: its exact red is 239.5, which
+the GPU rounds up, Step 5.) A {{filter|texture-filter|filter,filters,filtering|What a sampler does with the texels around a coordinate: nearest takes the one the coordinate lies in, linear blends the nearest centres by distance.}}
+is a choice of picture, not of quality: nearest is right for pixel art, and for anything whose texels are numbers
+rather than colours, such as material [[ids]]; linear for anything meant to look smooth.
+
+## Step 2 · Where a texel's colour lives {background}
+
+A texel is a small square, and its colour belongs to its centre (Lesson 27, Step 1: the centre of texel i is at
+(i + 0.5) / size). Linear filtering blends the centres either side of the coordinate. So the position that matters is
+measured from centres, not from the image's corner: Vulkan's specification takes the coordinate times the size, u,
+and works from u - 0.5:
+
+@figure centres
+
+In the specification's words, the two texels are i0 = floor(u - shift) and i1 = i0 + 1, and the weight of the second
+is α = frac(u - shift), "where shift = 0.5" for an ordinary image. On each axis, the same.
+
+## Step 3 · Four texels, three mixes {background}
+
+In two dimensions there are four centres around the coordinate, and each gets a weight from both axes. The
+specification: the weights are "(1 - α)" for i0 and "α" for i1 across, "(1 - β)" and "β" down, and the result is the
+sum of each texel times its two weights. Written as three mixes, the same arithmetic:
+
+@figure four
+
+Blending across first and then down, or down first and then across, gives the same result: each texel's share is
+the product of its two weights either way. And each colour channel is blended on its own, which is why the checks can
+read red for the blend across and green for the blend down.
+
+## Step 4 · The edges, and the address mode {background}
+
+Within half a texel of the image's edge, one of the two centres is outside the image: at the left edge, p = u - 0.5 is
+below 0, so i0 is -1. That texel is the address mode's (Lesson 27, Step 4), which the sampler applies to i0 and i1
+alike. With clamp to edge, column -1 is column 0, so both texels are column 0, and the colour is flat to the edge:
+Step 1's first 16 pixels. With repeat, column -1 would be column 7, the far side, blended in (Lesson 27, Step 2
+measured it). A filter written by hand has to do the same: give each of the four texel numbers to the address mode
+before it fetches, and this lesson's checks use clamp to edge.
+
+## Step 5 · The GPU's own arithmetic {background}
+
+Written by hand, four `texelFetch` and three `mix`, against the GPU's linear filter, at three sizes:
+
+@terminal renders/make.out 5-8
+
+Never more than one level apart, out of 255. At 256 by 256 the reason is plain: there, more than half a texel from the
+edges (pixels 16 to 239), the exact red at pixel x is x + 0.5 (red climbs one level a pixel, from 16.5 at pixel 16),
+so every such pixel lies exactly halfway between two levels, and the last bit of rounding decides. The GPU rounded each one up (Step 1's row: 17 at pixel 16, 49 at 48); the
+filter by hand, in floating point, landed a hair below half at 14,239 of them. At other sizes the GPU also keeps its
+weights to `subTexelPrecisionBits`, 8 on the course's GPU: "sub-texel values calculated during image sampling will
+snap to these [[locations]]", 2^8 = 256 of them between two centres, where the filter by hand keeps its weights in full
+floating point. So on this GPU a filter by hand matches the GPU's to within a level, not exactly, and the checks allow
+1. Vulkan allows as few as 4 bits (its required minimum for `subTexelPrecisionBits`). On `texels.png`, whose
+neighbouring texels differ by 32 levels, the two could then be up to 2 levels apart, and more on a texture with
+sharper steps (black beside white differ by 255); that cannot be measured here.
+
+## Step 6 · The half texel, missed {background}
+
+The usual mistake in a filter by hand is to work from u, not u - 0.5. Against the GPU:
+
+@terminal renders/make.out 9-13
+
+@image 28-noshift.png The same blend without the half: the picture is half a texel, 16 pixels, out of place; away from the edges every colour is 16 levels too high (15 or 16 after rounding), less within a texel of the left and right edges.
+
+Every pixel shows the colour from 16 pixels, half a texel, further on. Seen alone, the picture looks fine: smooth, the
+right colours in the right order. That is what makes it a bug that ships: it shows only beside something drawn right,
+such as a line in a texture that should meet a line in the geometry, and is half a texel off instead.
+
+## Step 7 · Magnified and minified {background}
+
+Close up, one texel covers many pixels: the texture is magnified. Far away, one pixel covers many texels: minified.
+The GPU tells them apart by λ, the level of detail, from how fast the coordinate changes between neighbouring pixels
+(Lesson 07, Step 4's derivatives; Lesson 29 works λ out). The specification: "If λ is less than or equal to zero, the
+texture is said to be magnified, and the filter mode within a mip level is selected by the magFilter in the sampler.
+If λ is greater than zero, the texture is said to be minified, and the filter mode within a mip level is selected by
+the minFilter":
+
+@figure magmin
+
+So a sampler has two filters, `magFilter` and `minFilter` (Lesson 26's `SetMagFilter` and `SetMinFilter`), and a third
+setting, the mipmap mode, for how it chooses between mip levels when minified. A floor drawn to the horizon has both
+cases in one picture: near the bottom of the picture a texel covers several pixels, near the horizon many texels share
+a pixel. The shader below works the floor out per pixel, and draws it with `checks.png` (in `shader-specs/`), a
+checkerboard of 4-texel squares. With nearest for both, linear for both, and nearest only for magnification (mipmaps
+on, linear between them):
+
+@image 28-floor-nearest.png,28-floor-linear-nomips.png,28-floor-magnearest.png The floor with three samplers: nearest without mipmaps (left), linear without mipmaps (middle), and nearest when magnified with linear and mipmaps when minified (right).
+
+@details The floor's shader, to draw these yourself
+```
+#version 450
+// A floor to the horizon, worked out per pixel in a full-screen quad: the lower part of the picture is near and the
+// texture magnified, the part near the horizon is far and the texture minified, many texels to a pixel.
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+void main()
+{
+    vec2 p = v_uv * 2.0 - 1.0;                     // -1 to 1 across, and down from the top
+    float below = p.y + 0.1;                       // how far below the horizon, a little above the middle
+    float depth = 1.0 / max(below, 0.02);          // how far away the floor is at this pixel
+    vec2 uv = vec2(p.x * depth, depth) * 0.25;     // the floor's own coordinates: a quarter of a copy per unit
+    vec4 floorColour = texture(u_tex, uv);
+    out_color = below > 0.0 ? floorColour : vec4(0.35, 0.55, 0.85, 1.0);
+}
+```
+
+Saved as `floor.frag`, drawn with each sampler (on Linux, `./shadertool.sh`):
+
+```
+shadertool.bat --file floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter nearest --no-mips
+shadertool.bat --file floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter linear --no-mips
+shadertool.bat --file floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --mag-filter nearest --min-filter linear --mip-filter linear
+shadertool.bat --file floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter linear
+shadertool.bat --file floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter linear --anisotropy 16
+```
+@end
+
+Near the bottom, nearest keeps the squares' edges hard and linear softens them (the right-hand picture is nearest
+there). Near the horizon, the left and middle pictures break up into noise and stripes that are not in the texture.
+
+## Step 8 · Too many texels to a pixel {background}
+
+The noise near the horizon is aliasing. A pixel there covers dozens of texels, light and dark:
+
+@figure footprint
+
+and a filter of one texel, or of four, reads a few of them and ignores the rest: which few changes from pixel to pixel, so the pixels come
+out light or dark at random, where the texels they cover average to grey. Linear filtering does not help: four texels
+are still far fewer than the pixel covers. The brightness spread (the standard deviation of the pixels' brightness)
+in eight rows near the horizon and in the bottom 32 rows, for the five samplers:
+
+@terminal renders/make.out 14-20
+
+Without mipmaps, the far rows scatter about as much as the near ones (100 and 100 with nearest, 74 and 83 with linear): noise. The cure is to read from a copy of
+the texture already averaged down to about one texel a pixel, which is what mip levels are, and Lesson 29 is: with
+them (the third row), the far rows are a flat grey, a spread of 0. Flat grey is right for a checkerboard seen from
+far enough, but it comes too early: the floor is grey long before the squares are too small to see.
+
+## Step 9 · Anisotropic filtering {background}
+
+Too early, because a floor seen at a glancing angle is squeezed one way and not the other: a pixel near the horizon
+covers many texels along the depth of the floor and few across. A mip level is the same size both ways, so the GPU
+picks the one for the squeezed direction and blurs the other with it. Anisotropic filtering reads several samples along
+the squeezed direction from a sharper level; the specification leaves the method to the GPU ("the particular scheme
+for anisotropic texture filtering is implementation-dependent"). With up to 16 samples, against the same floor with
+mipmaps alone:
+
+@image 28-floor-trilinear.png,28-floor-anisotropy16.png The floor with mipmaps (left) and with anisotropic filtering of up to 16 samples as well (right): the squares last closer to the horizon.
+
+The far rows' spread goes from 0 to 6.5 (Step 8's measurement): the squares last a little closer to the horizon. It is
+a device feature with a limit, which Lesson 26 built into the engine: `samplerAnisotropy` (Step 21 there),
+`maxSamplerAnisotropy` (16 on the course's GPU), `MissingSamplerSupport` naming what is missing (Step 23), and
+`SamplerBuilder::Build` refusing it (Step 24). It costs
+texture reads, so it is a setting, not a default.
+
+Two more kinds of sampler change what a sample is, not how sharp. Neither is used in this lesson; each needs more
+than a setting.
+
+**Comparison.** A sampler with `compareEnable` (Lesson 26's `SamplerDesc`) compares each texel with a value the shader
+gives and filters the answers: in the specification's words, "the result is 1.0 if the comparison evaluates to true,
+and 0.0 otherwise", which is how a shadow map's edge is softened by hardware. It works on an image of a depth format,
+read with a comparison instruction (`sampler2DShadow` in GLSL, an `OpImage*Dref*` instruction in SPIR-V).
+
+**Minimum and maximum.** A sampler can take the minimum or the maximum of the texels instead of their weighted
+average: `VkSamplerReductionModeCreateInfo`, in `SamplerDesc::extensionStructs`, with "a component-wise minimum or
+maximum, respectively, of the components of the set of texels with non-zero weights". It needs Vulkan 1.2's
+`samplerFilterMinmax` feature (VUID-VkSamplerCreateInfo-pNext-06726), and a format whose features include
+`VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_MINMAX_BIT`. The engine has no setter for the feature: a Vulkan 1.2 features
+structure of your own, given to `DeviceBuilder::AddExtensionStruct`, turns it on (Lesson 10, Step 30 merges it into the
+engine's).
+
+# Part 2 · Where the code goes
+
+## Step 10 · The task {background}
+
+**Draw `texels.png` once over the picture with linear filtering and clamp to edge, reading the four texels yourself
+with `texelFetch`.** The checks draw 256 by 256, read the colour at nine pixels, and expect what the GPU's own linear
+filter gives there, within 1 (Step 5). The sampler they bind is nearest, so a shader that samples with it draws 64
+flat squares instead. In the SPIR-V they look for a texel fetch and a size query (`textureSize`), and for neither of
+the instructions `texture()` and `textureLod()` become.
+
+Start a file of your own with the declarations of Lesson 27:
+
+```
+#version 450
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+```
+
+and run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson28.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.)
+
+# Part 3 · Build it
+
+## Step 11 · One texel, from the centres {quick}
+
+@write
+1. In `main`: `ivec2 size = textureSize(u_tex, 0);`.
+2. `vec2 p = v_uv * vec2(size) - 0.5;`, the position in texels, measured from centres.
+3. `vec2 base = floor(p);` and `vec2 f = p - base;`.
+4. `ivec2 i0 = clamp(ivec2(base), ivec2(0), size - 1);`.
+5. `out_color = texelFetch(u_tex, i0, 0);`.
+
+@why
+`- 0.5` | Step 2: colours belong to centres, so the position is measured from them. Step 6 measured what leaving it out does: 16 levels out away from the edges, every colour taken from half a texel further on.
+`floor`, then the fraction | `base` is the centre up and to the left of p, and `f`, from 0 to 1 on each axis, how far p is past it: the weights of the next step. `floor`, not `int()`, because p is negative within half a texel of the left and top edges, and `int()` rounds towards zero (Lesson 27, Step 10).
+the clamp | Step 4: clamp to edge is the address mode of this task, and a number outside the image must not be fetched (Lesson 27, Step 6). Within half a texel of the left edge `base` is -1, and the clamp makes it column 0.
+one texel for now | it shows that `i0` is the centre up and to the left of p: the picture is Step 1's nearest one [[moved]] half a texel down and to the right, because each texel now starts at its own centre (texel 1 at pixel 48, not 32), so texel 0 is 48 pixels wide and texel 7 only 16. The corner checks, where all four texels are the same one, already pass.
+
+@seen Six of thirteen: the two corners, where all four texels are one texel, and the four checks of the SPIR-V. The edge checks still fail, on their other channel, which has yet to be blended. The squares are 16 pixels down and to the right of Step 1's nearest picture: the first row and column 48 pixels wide, the last 16.
+
+@mine
+
+## Step 12 · Four texels, three mixes {think}
+
+@write
+1. After `i0`: `ivec2 i1 = clamp(ivec2(base) + 1, ivec2(0), size - 1);`.
+2. The four texels: `topLeft` at `(i0.x, i0.y)`, `topRight` at `(i1.x, i0.y)`, `bottomLeft` at `(i0.x, i1.y)`,
+   `bottomRight` at `(i1.x, i1.y)`, each with `texelFetch(u_tex, ..., 0)`.
+3. `vec4 top = mix(topLeft, topRight, f.x);` and `vec4 bottom = mix(bottomLeft, bottomRight, f.x);`.
+4. `out_color = mix(top, bottom, f.y);`.
+
+@why
+`i1` clamped too | Step 4: past the centre of the last column, `base + 1` is column 8, outside the image. The upper end of the clamp is `size - 1`, the last texel.
+four by name | each name says which corner it is, so a swapped x or y is visible in the line that has it, not only in a wrong picture.
+`mix` with `f.x`, then `f.y` | Step 3: `mix(a, b, t)` is a times (1 - t) plus b times t, the specification's two weights. Across with the x weight, then down with the y weight; a mix down with `f.x` would blend rows by the wrong axis's distance, and the checks of pixels (40, 210) and (210, 40), where the two weights differ, find it.
+four `texelFetch`, not a sampler | the bound sampler is nearest: the blend is yours, and it matches the GPU's to within a level (Step 5).
+
+@seen All thirteen pass, and the picture is Step 1's linear one, to within one level (Step 5).
+
+@mine
+
+# Run the checks
+
+## Step 13 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson28.spec --verbose
+```
+
+@tests
+Inside the image, both channels are blended | pixel (100, 100): 100.5 in both channels, rounded to 101
+Near the left, far down | pixel (40, 210): red 41, green 211; weights 0.77 across, 0.08 down
+Near the right, high up | pixel (210, 40): the axes the other way round
+The first half texel holds the edge colour | pixel (5, 100): red 16, clamped
+So does the last | pixel (250, 100): red 240, clamped
+The top edge too | pixel (100, 5): green 16
+And the bottom | pixel (100, 250): green 240
+The top-left corner is the first texel | pixel (3, 3): texel (0, 0)
+The bottom-right corner is the last | pixel (252, 252): texel (7, 7)
+The texels are read by number | `OpImageFetch` in the SPIR-V
+The shader asks the texture its size | `OpImageQuerySizeLod`
+No filtered sample is used | no `OpImageSampleImplicitLod`
+Not even an explicit-level sample | no `OpImageSampleExplicitLod`
+
+**Done when** all thirteen pass, and the size comes from `textureSize` with `size.x` across and `size.y` down. That
+second part is checked by you: the checks' texture is square, 8 by 8, so swapped axes, or a hard-coded 8, pass them
+here and are wrong for the next texture.
+
+@box At work
+A driver's filtering tests compare its samples with a reference computed from the specification's formulas, as
+Step 5 did, and they allow a tolerance, because the specification allows one: weights kept to
+`subTexelPrecisionBits`, and rounding of its own. Choosing that tolerance is the work. Too tight, and correct
+hardware fails on every value that lies halfway between two levels, as most of Step 5's 256 by 256 picture does; too
+loose, and a half-texel shift, 16 levels here, could hide inside it. The coordinates are chosen so that a mistake
+cannot hide: points where the two weights differ, so that a swapped axis shows, and the edges, where the address mode
+decides.
+@end
+
+# Going deeper
+
+@details Why 0.5, and not a rounding
+A texel is a sample of a picture taken at its centre. Reading back between samples means guessing what the picture
+was between them, and linear filtering guesses a straight line from one centre to the next. Measuring from the corner
+instead would put each sample half a texel from where it was taken. The same half appears in `gl_FragCoord`, whose
+x for the first pixel is 0.5 (Lesson 04, Step 6): a pixel, like a texel, is a sample at its centre.
+@end
+
+# Where this shows up next
+
+- [Lesson 29](lesson:29) is mipmaps: the averaged-down copies that Step 8's horizon needs, and how the GPU works out λ.
+- [Lessons 30](lesson:30) and [31](lesson:31) hand a shader a real sampler and image through descriptors, where
+  `shadertool` has been handing them so far: Lesson 30 the set layouts and sets, Lesson 31 the writes and a texture
+  sampled through them.

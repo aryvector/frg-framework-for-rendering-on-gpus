@@ -1,0 +1,143 @@
+REVIEW1 of Lesson 54 "Testing: sweeps and edge cases" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the counts (212 formats, 6784 images, 21624 regions), the per-step judge outputs, the VUID
+quotes and the cross-references all check out, and fixits 53a (warm-up) and 54a (own) do what their pages say. The
+serious fault is in the reference GPU test (Step 11): on a plan whose totalBytes is short (planted bugs 03 and 05) it
+reads past the end of its own std::vector and of the mapped buffer (AddressSanitizer: heap-buffer-overflow at
+MyTests.cpp:217), and it hands the driver copies that run past both buffers. Other faults: the test table says the
+levels test catches "bugs 03, 05" when it also catches 01 and 02 (the judge names only the first failing test), which
+also means the 07978 check of Step 8 is never enforced by the judge; Step 11's "one of each block size" leaves out
+4 bytes; the axes figure says depth and stencil formats are left out of the sweep when only the 3 combined ones are;
+the answer's own GPU test does what Step 6 says not to do (a CHECK inside the loop); Step 3's "a few milliseconds"
+is an -O1 measurement, not the tests' time. 6 E, 4 G, 2 S.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 502 lines), testing/54-sweeps-and-edge-cases/ (subject/PlanUpload.hpp
+  and .cpp, MyTests.cpp as shipped, judge.txt, planted/01..05.cpp diffed against subject: each is the one change
+  judge.txt names), answer/MyTests.cpp, renders/make.out, make.sh, measure54.cpp, narrow.sh, narrow.txt,
+  narrow-MyTests.cpp (diffed against the answer: one format, one size, one layer, made >= 1), sim/step-0,8..11, final,
+  summary.json, tools/judge/Judge.cpp (how a bug is reported as caught).
+- Checked every @terminal range: make.out 1-2, 15-20, 3-14; narrow.txt 14-22; sim/step-0.txt 6-22. All match the text.
+- Recomputed: 21624 regions = 212 x 2 layers x (2+4+4+5+8+8+10+10 regions over the 8 sizes, one level and the chain);
+  212 = the table's 215 less the 3 combined depth-stencil formats; the D16 13 x 7 layout (182, pad 2, 36, 6, pad 2, 2;
+  totalBytes 230 = ImageBytes 226 + 4).
+- VUID-vkCmdCopyBufferToImage-dstImage-07975 and -07978 against validusage.json (1.3.275): the quoted words are exact
+  (07975's condition also excludes multi-planar formats; the format table has none, so the shortened paraphrase is
+  harmless).
+- A course copy with the reference engine, the answer as MyTests.cpp, ./JudgeTests.sh 54 (my judge.sh, the same set-up
+  as narrow.sh): PASS, and every bug caught as sim/final.txt shows. Then read each bug binary's own results
+  (build/bin/0N-this.txt) to see every test that fails on each bug, not only the first.
+- Rebuilt the answer's MyTests.cpp with -fsanitize=address, linked against planted bug 05, ran the GPU test: see 1.
+- Timed the judge's own good binary (built -g, no -O) per test, three runs: see 6.
+- Rendered the page with playwright (chromium), light and dark; screenshotted all 6 SVGs; a script compared every pair
+  of <text> boxes in each SVG for overlap and for text outside the SVG: none.
+- verify_fixits (a copy that writes its logs to my scratch folder, not the bundle) for 53a and 54a, one at a time:
+  both "broken: not passing; fixed: PASS"; the broken runs match the bundle's broken.txt line for line.
+- Cross-references looked up: Lesson 06 (llvmpipe, the CPU device), 26 Step 12 (AspectFromFormat), 48 Step 11
+  (MakeBufferImageCopy), 50 Steps 1 and 4, 51 Steps 2, 6 and 9, 52's title, 53 Step 4, 55's title, 72's title (the next
+  testing lesson: testing/ holds 52, 53, 54, 72, 113).
+- tools/check_api_names.py: nothing flagged on this page.
+
+Findings
+
+1. E  answer/MyTests.cpp:194-219 (Step 11, the GPU test; page "Compare with mine" of Step 11), lesson.md:182-189
+   The buffers and the byte vector are plan->totalBytes long, but each level's comparison length is the test's own
+   LevelBytes(...) x layers, starting at the plan's offset. When the plan is short (bug 05 counts one layer; bug 03
+   counts texels), memcmp reads past both. Evidence: built with -fsanitize=address against planted/05.cpp,
+   "ERROR: AddressSanitizer: heap-buffer-overflow ... READ of size 182 ... MyTests.cpp:217 ... 0 bytes after 113-byte
+   region ... allocated ... MyTests.cpp:196". Before that, the same run gave the driver copies past both buffers: the
+   layer reports VUID-vkCmdCopyBufferToImage-pRegions-00171 ("trying to copy 182 bytes plus 0 offset ... exceeds the
+   VkBuffer total size of 113 bytes") and VUID-vkCmdCopyImageToBuffer-pRegions-00183, and then passes the calls on, so
+   lavapipe writes past the out buffer into whatever follows it in the 64 MiB block. It did not crash here, but it is
+   undefined behaviour in the test process, and the judge counts a bug as caught only by a FAILED test, never a
+   CRASHED one (Judge.cpp:332-336): a learner whose only catching test is this one could see "NOT CAUGHT", or a crash,
+   depending on the heap. (It is caught today only because tests 2 and 3 fail first.)
+   Fix: before recording, check the plan against the test's own arithmetic and skip the copy if it does not fit: for
+   each region, at + LevelBytes x layers <= totalBytes and a non-zero extent, else FAIL_CHECK(name, level) and
+   continue to the next format. Add that line to Step 11's "What you write" with its reason ("a wrong plan must fail
+   the test, not overrun the buffers it describes").
+
+2. E  lesson.md:217-221 (@tests, the "What it checks" column), page Step 12 table
+   "PlanUpload's levels follow one another ... | the bytes; bugs 03, 05" and "keeps every region ... | bugs 01, 02"
+   read as which test catches which bug. In fact the levels test also fails on bug 01 ("691 problems; the first:
+   VK_FORMAT_R4G4_UNORM_PACK8 3 x 5 ... level 1 at 16, not 15") and bug 02 ("27 problems ... D16_UNORM 3 x 5 ... level
+   1 at 30, not 32"), and the GPU test fails on bugs 02, 03, 04 and 05 (build/bin/0N-this.txt of my run). The judge
+   prints only the first failing test in file order (Judge.cpp:330-337: "if (o.status == "FAILED" && caught.empty())").
+   Fix: head the column "first caught by" or list every test that fails, and say once (Step 7 or 12) that the judge
+   names the first test that fails on a bug, not all of them.
+
+3. G  lesson.md:123-125 and 131 (Step 8: "07978 by hand"), judge.txt
+   Because of 2, a learner who leaves the 07978 check out of the rules test still gets PASS: bug 02 is then caught by
+   the levels test (27 problems). Nothing the judge runs requires the check the page spends a Why row on. Any plan
+   that breaks 07978 also starts a level somewhere other than where the levels test computes it, so no planted bug can
+   separate the two. Fix: say so in Step 8's Why row: "the levels test catches bug 02 too, from the other side; the
+   07978 check is what names the rule in the message".
+
+4. E  lesson.md:199 (Step 11 Why, "one format per kind") and answer/MyTests.cpp:174 (the hint: "One format per block
+   size and kind (1, 2, 3, 8, 12 and 16 bytes ...)")
+   "the GPU needs one of each block size and kind": the sample has no 4-byte format (and no 6-byte one), though 4 bytes
+   is the commonest texel size; and on the course's GPU the only 3-byte format is refused (make.out line 6), so no
+   3-byte copy reaches a GPU here at all. Fix: add R8G8B8A8_UNORM (or R32_UINT) to the sample and the count ("at least 4
+   of 11"), and say in Step 11 that llvmpipe makes no 3-byte image, so the 3-byte case is checked by the CPU sweep only.
+
+5. E  diagrams.py:28 (figure "axes", Step 1)
+   The formats box says "all in the table but / depth + stencil ones". That reads as "no depth or stencil format",
+   but D16_UNORM, X8_D24_UNORM_PACK32, D32_SFLOAT and S8_UINT are swept, and two of the bugs (02) live there; only the
+   three combined formats are left out (212 = 215 - 3; Step 8's own words are "but those with both depth and stencil").
+   Fix: "all 215 in the table but the 3 / combined depth-stencil ones".
+
+6. E  lesson.md:56-63 (Step 3) with renders/make.sh:7
+   "6784 images, 21624 regions, every one checked ... in a few milliseconds" with make.out "8.8 ms", but the
+   measurement is built -O1 and counts only CopyRegionProblems; the tests are built by JudgeTests with
+   "-std=c++20 -g" and no -O. Timed here (2 cores, load average 11, so rough): the rules test 133 to 256 ms, the levels
+   and extents tests about 45 to 50 ms each above an empty run of 30 ms. The conclusion ("nothing here is worth leaving
+   out for time") holds; the number shown is not what the learner's tests take. Fix: say "8.8 ms built with -O1; the
+   tests, built without optimisation, take a few tenths of a second for all three sweeps", or measure the test binary.
+
+7. E  answer/MyTests.cpp:213-219 against lesson.md:86-91 (Step 6)
+   Step 6 says "A CHECK inside the loop would print a line for every failing case"; the answer's GPU test does exactly
+   that, CHECK_MESSAGE per level inside the format loop. On bug 05 it printed 30 "the bytes that came back are not the
+   ones that went in" failures, plus the validation summary (05-this.txt). Fix: count and keep the first by name, as the
+   three CPU tests do, or say in Step 11 why the GPU test may print each (at most 9 x 4 = 36 lines).
+
+8. G  answer/MyTests.cpp:194-210, lesson.md:186-189; refimpl.cpp:5619-5621
+   The test writes `in` with memcpy and reads `out` after the fence, with no Flush and no Invalidate. MemoryUsage::
+   HostCached's second preference is HOST_VISIBLE | HOST_CACHED without HOST_COHERENT, so on a GPU whose cached type is
+   not coherent the comparison can read stale bytes and correct code fails. Lesson 53's review found the same. Fix: call
+   out.Invalidate() after test::Run (Buffer::Invalidate exists since Lesson 16) and in.Flush() after the memcpy, and say
+   why in a Why row; or state the assumption on the page, as GpuKit.hpp's Words() comment does.
+
+9. G  subject/PlanUpload.hpp:9-10 (the header promises the aspect "with the format's aspect (AspectFromFormat)") and
+   every layer; answer tests
+   No CPU test checks imageSubresource.aspectMask, baseArrayLayer, bufferRowLength or bufferImageHeight
+   (CopyRegionProblems checks none of them: refimpl.cpp:8252 on). A PlanUpload that left the aspect COLOR for D16 would
+   be caught only by the GPU sample, and only on a device that can make D16 or S8 images. No planted bug tests it, so
+   this is a gap of the lesson's own tests rather than of the judge. Fix: add "its aspectMask AspectFromFormat(format)
+   and baseArrayLayer 0" to Step 10's checks (one line in the answer), or say that the GPU sample is what covers it.
+
+10. G  renders/measure54.cpp:76-80 against make.out 3-14 and lesson.md:193-196
+    The measurement prints "made" and "9 of 10 made" for a format CheckImageSupport accepts; it never makes an image or
+    copies. The page's lead-in ("asked with CheckImageSupport as the test asks") is honest, but the output's own words,
+    shown in a terminal block, say "made". Fix: print "can be made" / "left out", or make and copy each, as the test does.
+
+11. S  diagrams.py:59 (figure "sample_flow")
+    The figure says "left out: asked first (Lesson 52)"; the page's Why row for the same decision cites Lesson 50
+    (CheckImageSupport is Lesson 50, Step 11). Lesson 52 is "Testing: ask before you test", which skips rather than
+    leaves out. Fix: "(Lesson 50's CheckImageSupport)".
+
+12. S  page rail (step map): "8 ... 2/5", "9 ... 4/5", "10 ... 5/5", "11 ... 5/5"
+    For a testing lesson the rail's count is planted bugs caught; nothing on the page says so, and 5 is also the
+    summary's "total". A learner can read "2/5" as two of five tests (there are four). Fix: label it "bugs 2/5" in
+    testing lessons.
+
+FIXIT 53a (warm-up)
+- verify_fixits: broken not passing, fixed PASS. My broken run's text equals the bundle's broken.txt (timestamps aside),
+  and the page's @output and both hints agree with it. (Its content was reviewed in Lesson 53's REVIEW1.)
+
+FIXIT 54a (this lesson's own, the warm-up of Lesson 55)
+- verify_fixits: broken not passing, fixed PASS ("bug 01, caught ... It counts a compressed level's bytes in texels").
+  broken.txt shows what page.md says ("bug 01: NOT CAUGHT"). The subject is Lesson 54's PlanUpload (comment line only
+  differs); the planted bug is Lesson 54's bug 03.
+- The answer is right: for every non-depth format each level's bytes are whole blocks, a multiple of the block size,
+  so no padding is ever added and totalBytes equals ImageBytes; for D16 and S8 padding is added, as hint 2 says ("may").
+- No finding.

@@ -1,0 +1,106 @@
+REVIEW_C of Lesson 03 "GLSL fluency" (independent reviewer, 2026-11-11)
+
+SUMMARY: Step 10 ("A triangle of your own, both stages") works as described. The solution passes 9 of 9 with
+--vert, variants.out reproduces exactly, and every colour, weight, area and count on the page is right. I found
+1 error (the "lesson L03" line, the same as in Lesson 02's report), 1 gap (a GPU-specific result stated as general)
+and 4 suggestions, among them one spec hint that misses a measured cause and one ambiguous sentence. The writer asked
+about flat on the vertex output only. It is acceptable as the page says it, apart from the wording of its last
+sentence (finding 4). No check can catch it without a shadertool change.
+
+What I ran
+- Solution against its spec (scratch folder, FRG_NO_RECORD=1):
+  shadertool.sh --file turn/corners.frag --vert turn/corners.vert --check shader-specs/lesson03-corners.spec --verbose
+    ok (all 9 titles) ... "9 of 9 passing."
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/03-variants.out (in turn/): identical to
+  turn/variants.out (diff empty). Every mistake on the page is in it, with the count the page gives: upside down 4/9,
+  /128 3/9, /256 3/9, flat both 4/9, flat fragment 4/9, flat vertex 9/9, two locations 3/10 with
+  VUID-RuntimeSpirv-OpEntryPoint-08743, colour order 6/9, w = 0 3/9, gl_FragCoord 8/9, pixels in shader 9/9.
+- Fresh render --headless --size 256 256 --out compared with lessons/images/03-corners.png using cmp: identical.
+- python3, barycentric weights at pixel centres for A(128,32), B(224,224), C(32,160):
+    (128,44)  0.9229 0.0411 0.0359 -> (235,10,9)     (212,214) 0.0354 0.9224 0.0422 -> (9,235,11)
+    (44,158)  0.0354 0.0474 0.9172 -> (9,12,234)     (128,138) 0.3354 0.3349 0.3297 -> (86,85,84)
+    (174,128) 0.4938 0.4953 0.0109 -> (126,126,3)    (200,64) and (64,224): outside
+  These equal the render and the spec exactly. Shoelace area 15,360, and 15,360 / 65,536 = 0.234375; a third of that
+  is 0.078125. Pixel centres covered: 15,392, the same as the measured lit count. The upside-down triangle at
+  (200,64) gives weights -> (39,204,12), the same as the measured pixel. Corners: 32/128 - 1 = -0.75,
+  224/128 - 1 = 0.75, 160/128 - 1 = 0.25.
+- glslangValidator + spirv-dis on variants/flat_in_the_vertex_shader_only.vert: "OpDecorate %v_color Flat" is
+  present, so the qualifier reaches the vertex SPIR-V and the fragment input decides.
+- validusage.json: 08743 reads "... must have all Location slots and Component words declared in the preceding shader
+  stage's OpEntryPoint with Output". The only VUIDs that mention Flat are 04670, 06201, 06202 and 04744. None asks
+  that a vertex output's interpolation decoration match the fragment input's, which agrees with "no validation
+  message".
+- shadertool source: --check uses o.vert (load_shaders, main.cpp 937); the quad draw is vkCmdDraw(cmd, 3, ...)
+  (1351); cull is NONE (847); clear is (0,0,0,1) (1267); the viewport is positive-height (1296), so y = -1 is the top;
+  the method checks read methodSpirv = sp.fs (2991); the tenth check is titled "The shader runs without validation
+  errors" (3040) and is added only when g_validation_errors > 0.
+- Progress test with FRG_PROGRESS_DIR=/tmp/work-0/rvC/prog3: lesson03.spec with shaders/step-8.frag gives 5 of 5
+  and shader-03.json {"status":"pass","firstPassed":"...14:39:23"}. Then the w = 0 variant against
+  lesson03-corners.spec gives 3 of 9, and shader-03.json becomes {"status":"fail","firstPassed":"...14:39:23",
+  "passed":3,"failed":6}.
+- corners.frag without --vert against lesson03-corners.spec: "1 of 10 passing" with VUID-RuntimeSpirv-OpEntryPoint-08743
+  (see finding 6).
+- Page built: lesson.py ... --out /tmp/work-0/rvC/03.html. It differs from the course page only in the bottom nav.
+  Playwright at 390 px and 1280 px, both hold buttons of Step 10 held: hint and full answer shown, scrollWidth 390 at
+  390 and 1280 at 1280. The only wider elements are the 600 px figures inside div.fig (overflow-x auto), as in
+  pilot 04. The route figure was looked at: 5 boxes, no overlap, the first box reads "two stages, a wire". Term links
+  in Step 10 at run time: "validation layer" goes to Lesson 10's term, and "locations" to Lesson 03's location term.
+  Both are used in their own sense.
+- Diff with lesson.md.preC: only the time lines changed and Step 10 was added. Steps 1 to 9 are unchanged, so nothing
+  of Part 3 was lost.
+
+Findings
+
+1. E - spec line "lesson L03": a Step 10 run overwrites Lesson 03's record. This is the same cause as finding 3 in
+   02/REVIEW_C.txt, and it also affects lessons 04, 07 and 08.
+   Evidence: measured above. After passing lesson03.spec, one failing run of the triangle turns Lesson 03 red
+   ("broken") in assets/status.js. A passing triangle alone records Lesson 03 as passed. The record also snapshots
+   only the fragment shader (r.files = {o.frag}), so the learner's corners.vert is not in it.
+   Fix (maintainer decision): "lesson T03 Your turn: a triangle of your own". Tested on 02's spec: the header still
+   reads "Lesson 0N · ...", and nothing is recorded.
+
+2. G - Step 10 answer, "the wire at two locations": "The triangle is black". This is stated as general, but it is
+   this GPU's result.
+   What: the fragment input at location 0 is never written. Its value is undefined, and lavapipe happens to give 0.
+   Step 6 of the same page is careful about the same thing ("whatever the third happened to be (here 0)").
+   maintainer rule 7 asks that what holds only here be said so.
+   Fix: "... The triangle is drawn with a value nobody wrote: black here, on the course's GPU (another GPU may show
+   anything), and the tenth check fails: ..."
+
+3. S - spec, check "pixel 174 128" hint: it misses a measured cause.
+   What: "If this pixel is black, the right edge is in the wrong place; if it is grey or one colour, the blend is not
+   coming from the corners."
+   Evidence: "colours in the other order" fails this check with (3, 126, 126), cyan. That is neither black, grey nor
+   one colour, so the hint says nothing to that learner. The three corner hints do name the order.
+   Fix: add "Another half-and-half mix (cyan, magenta) means the colours are not in the order of the positions."
+
+4. S - Step 10 answer, "flat on the vertex shader's output alone" (the writer's question).
+   Acceptable as said: it passes all 9, the page says so, and it says why ("In Vulkan the fragment shader's input
+   decides (Step 5)"). The task already implies the default ("is blended on the way (Step 4)"), so the learner has no
+   reason to write flat.
+   No check can catch it today: the picture is identical (0 pixels differ), no VUID applies (see What I ran), and
+   method checks read only the fragment SPIR-V. A check would need shadertool to run requires/forbids on --vert
+   (for example "forbids Decoration.Flat" on the vertex stage; a maintainer item).
+   Wording: the bullet ends "Write the two sides alike anyway." It comes right after the bullet saying flat on both
+   sides fails 4 of 9. A learner can read it as "put flat on the fragment side too", which breaks the triangle.
+   Fix: "Take it out anyway: the vertex file would claim something the picture does not do, and Step 5 asks that the
+   two sides say the same."
+
+5. S - Step 10 answer, "pixels divided by 256": "A triangle half the size, in the bottom-right quarter." This is true
+   (lit x 144 to 239, y 145 to 239), but "half the size" can be read as half the area. It is a quarter of the area
+   (3,856 lit pixels against 15,392).
+   Fix: "half as wide and half as tall".
+
+6. S - Done when. Nothing is wrong. One addition would help the learner: if they forget --vert, shadertool's own
+   quad vertex shader runs. Measured (corners.frag alone, --check lesson03-corners.spec): "1 of 10 passing". The
+   validation check, all 7 pixel checks and the mean fail; only the FragCoord check passes. The layer reports
+   VUID-RuntimeSpirv-OpEntryPoint-08743. A short note after the command, "both files, every run: without --vert,
+   shadertool uses its own vertex shader, and 9 of the 10 checks fail", would save a confusing first run.
+
+Checked and found right (no finding): every number in the task (corners, colours, 256 by 256, y down, (256, 256)
+the bottom-right corner) and the answer's arithmetic. "Done when": 3 corners, centre, edge, 2 outside, mean and
+FragCoord make 9. The "tenth check" sentence is right, and so is Step 6 as the place where the usual cause is shown.
+The cross-references (Steps 1 to 6) say what the page says they say. Every spec title, why and hint is true for the
+solution and for the measured variants, apart from finding 3. Nothing is dictated outside @hint/@answer. The task
+alone is enough: the checks need nothing it does not state (w = 1 is Step 1's; any matching location works). The time
+lines agree with each other.

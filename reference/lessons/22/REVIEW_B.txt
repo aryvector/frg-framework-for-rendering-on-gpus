@@ -1,0 +1,106 @@
+REVIEW_B of Lesson 22 "Primitive assembly and topology" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds; six build steps in the right shape and order; every rule checked against the answer, the tests, the
+header, the specification and validusage.json. 2 E (both about which vertex is "listed": the corrected Step 14 test-table
+row is still wrong, and one sentence of Step 11's idea), 1 G (a compare no test reaches, not marked), 5 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/22 /home/you/gpud-course --out /tmp/work-0/rv/22.html:
+  builds; read Part 3 of the page as text (/tmp/work-0/rv/22.rv.txt), step by step.
+- Source against the backup /tmp/work-0/backupB/22.lesson.md: outside Part 3 the only changes are Step 7's two
+  module paths and the corrected Step 14 row; every old @write/@why fact is still on the page (listed by step below).
+- Every rule against answer/src/Pipelines/{PrimitiveAssembly,GraphicsPipelineBuilder}.cpp, frg/tests/Test22Topology.cpp
+  (every CHECK of every test), include/Rasterizer/PrimitiveAssembly.hpp, sim/summary.json (new tests per step:
+  8:4, 9:+3, 10:+1, 11:+5, 12:+6, 13:+1) and sim/step-9.txt, step-12.txt.
+- Specification: chapters/drawing.adoc, every topology's equation, count and both provoking-vertex rules (lines
+  380-720), including the six strip-with-adjacency cases: all match the rules and the pseudocode.
+- validusage.json: VUID-VkPipelineInputAssemblyStateCreateInfo-topology-00429, -00430, -06252, -06253: texts match.
+- g++ -std=c++20 -Wall on a scratch file (/tmp/work-0/rv/s22/n.cpp): IndexRun{size_t, size_t} gives two -Wnarrowing
+  warnings (also without -Wall), not an error; a switch over the 11 topologies without default gives "enumeration value
+  'VK_PRIMITIVE_TOPOLOGY_MAX_ENUM' not handled in switch [-Wswitch]"; VK_INDEX_TYPE_UINT8_EXT is 1000265000 and
+  VK_HEADER_VERSION is 275 in /usr/include/vulkan/vulkan_core.h.
+- renders/make.out 37-56 (the fan: top green, vertex 1), renders/mutations.out (10 of 10 caught).
+- Cross-references: Lesson 21 Step 8 (ToVulkan/NameOf switch with no default), Lesson 21 Step 21 (Validate),
+  GraphicsPipelineBuilder.hpp (desc_.topology, desc_.primitiveRestart).
+- tools/check_api_names.py: nothing flagged for this page. grep of lesson.md: no @write, @why, frg/include/frg,
+  "frg/X.hpp", #include, include lists. Every pseudocode line is at most 76 characters.
+
+Findings
+
+1. E · Step 14 (Run the tests), @tests row "The provoking vertex is the first by default" (the row corrected after the
+   conversion). It now reads: "the primitive's first vertex by the specification's numbering, not always the first one
+   listed: a fan's is i + 1, lines with adjacency 4i + 1". Three things are wrong:
+   a) The fan is given as an example of "not the first one listed", but i + 1 IS the first vertex listed: the
+      specification's equation is p_i = {v_(i+1), v_(i+2), v_0} (drawing.adoc, Triangle Fans), PrimitiveVertices returns
+      {i + 1, i + 2, 0} (Step 9, test "A fan's triangles all end at its first vertex"), and Step 11's idea uses
+      "listed" in exactly that sense ("The first rule takes the first vertex of the primitive drawn, as listed"). The
+      fan's point is that the provoking vertex is not the shared vertex 0, which is a different claim.
+   b) "the primitive's first vertex by the specification's numbering" is false for the line list and line strip with
+      adjacency: the specification numbers their primitive p_i = {v_4i, v_4i+1, v_4i+2, v_4i+3} (and {v_i, ...}), whose
+      first vertex is v_4i (v_i), while the provoking vertex is v_4i+1 (v_i+1). The row then cites 4i + 1 against its own
+      first clause.
+   c) "lines with adjacency 4i + 1": 4i + 1 is only the line list with adjacency; the line strip with adjacency is i + 1
+      (the test's own hint: "with adjacency 4i + 1, i + 1, 6i and 2i").
+   Evidence: Test22Topology.cpp, "The provoking vertex is the first by default" (fan 5u,1u -> 2u; kLinesAdj 8u,1u -> 5u;
+   kLineStripAdj 5u,0u -> 1u); drawing.adoc lines 470-560. Fix: "the first vertex of the point, line or triangle drawn:
+   i + 1 for a fan, not the shared vertex 0; 4i + 1 and i + 1 for the two line topologies with adjacency, not the
+   neighbour they list first". (The glossary entry of Step 4 already says "the first vertex of the point, line or
+   triangle drawn", and Step 11's rules use "the first vertex of the primitive drawn": the row should use the same words.)
+   Note for the caller: the instruction said the old row "the first vertex listed" was wrong "for fans and adjacency";
+   it was wrong for the two line topologies with adjacency only (for a fan the first listed vertex, i + 1, is the
+   provoking one). The writer's B_NOTES say the same.
+
+2. E · Step 11, @idea, sentence 4: "The last rule takes the newest, the highest-numbered vertex of the primitive drawn:
+   for a list or a line strip that is the last vertex listed, but not for a strip's odd triangle ... or a fan's ...".
+   "A list" includes the lists with adjacency (Step 10 calls them "the two lists"), and for them, and for the line strip
+   with adjacency, the last vertex listed is a neighbour: line list with adjacency lists 4i + 3, the rule is 4i + 2;
+   triangle list with adjacency lists 6i + 5, the rule is 6i + 4; line strip with adjacency lists i + 3, the rule is
+   i + 2 (answer, ProvokingVertexOf; test "With the last-vertex mode ...": kLinesAdj 8u,0u -> 2u, kTrianglesAdj 12u,0u
+   -> 4u, kLineStripAdj 5u,0u -> 2u). The triangle strip with adjacency is not covered either (last listed 2i - 2 or
+   2i + 3, rule 2i + 4). The sentence's conclusion ("write each topology's two answers as numbers") is right; the
+   example is false as worded. Fix: "for the point, line and triangle lists and the line strip, that is the last vertex
+   listed; not for a strip's odd triangle {i, i + 2, i + 1}, a fan's {i + 1, i + 2, 0}, or any topology with adjacency,
+   whose list ends with a neighbour".
+
+3. G · Step 8, @rules row 3 ("too few vertices make 0 primitives: compare before subtracting"). No test reaches the
+   compare for the triangle strip with adjacency: the tests ask PrimitiveCount(kStripAdj, n) only for n = 4, 5, 7 and 10
+   (both 4 and 5 give 0 with or without the compare, since (5 - 4) / 2 is 0), and no other test uses that topology with
+   fewer than 4 vertices. A learner who writes (n - 4) / 2 without the compare passes every test, and PrimitiveCount
+   (kStripAdj, 3) is then 2,147,483,647. The other subtractions are reached (line strip 0 and 1, strip 1 and 2, fan 0,
+   line strip with adjacency 2). The brief asks a path no test exercises to say "checked only by reading it". Fix: add
+   to the reason "No test asks for a triangle strip with adjacency of fewer than 4 vertices: that compare is checked
+   only by reading it." The same reason also lists only "strips of one and two vertices, and a fan and a line strip of
+   none"; the test asks for more (line strip 1, line strip with adjacency 2, strip with adjacency 4 and 5, triangle
+   list 2): not false, but "and expects no primitives from any of them" reads as the complete list.
+
+4. S · Step 14 @tests row "With the last-vertex mode it is the last vertex, as OpenGL had it | i + 2 for strips and fans,
+   not the last vertex listed". For a strip's even triangle {i, i + 1, i + 2}, i + 2 is the last vertex listed. Fix:
+   "i + 2 for strips and fans, which for a strip's odd triangle and a fan is not the last vertex listed". (@tests is not
+   the writer's to change: for the maintainer.)
+
+5. S · Step 12, @hint: "with the two size_ts as they are, braces refuse a narrowing conversion (the C++ standard makes it
+   ill-formed; g++ warns with -Wnarrowing, checked here; ...)". "Refuse" contradicts the parenthesis: g++ compiles it,
+   with a warning that is on by default (checked: two -Wnarrowing warnings with and without -Wall), and the course's
+   CMake has no -Werror (B_NOTES). A learner on Linux who writes it without the casts sees it build and may think the
+   hint wrong. Fix: "with the two size_ts as they are, the conversion in braces is narrowing, which the C++ standard
+   makes ill-formed: g++ only warns (-Wnarrowing, on by default; checked here), and what MSVC says was not checked here.
+   The casts say the narrowing is meant." The same sentence is in Lesson 23 Step 13's hint.
+
+6. S · Step 4 (background, not part of the conversion): "Vulkan's rule is the first vertex of the primitive, by the
+   specification's numbering" has the same imprecision as finding 1 for the line topologies with adjacency (Step 5
+   introduces them later). Its examples (strip, fan) are right. Optional: "the first vertex of the point, line or
+   triangle drawn, by the specification's numbering", as the glossary entry on the same line says.
+
+7. S · Step 11, @rules row 6 ("the GPU agrees | the two GPU tests check it ..."): it is a statement of what the tests
+   check, not something the code must obey; the code cannot do anything for it beyond the rows above. Optional: fold it
+   into the reason of the first-rule row ("The two GPU tests also check the GPU agrees: ...").
+
+8. S · Step 11, @checks has no note, though two of the five tests that start passing at this step (and one of Step 12's
+   six) draw on the GPU and are skipped without one. Step 14 says so; Lesson 23 puts such notes in @checks. Optional:
+   "@checks Two of these draw on the GPU; on a machine without one they are skipped, and say so."
+
+Not findings (checked and right): every count, vertex list and provoking vertex in the rules and pseudocode, the six
+strip-with-adjacency cases and the figure's worked triangle {2, 5, 6, 8, 4, 0}; every "the test asks / checks / expects"
+sentence of Steps 8 to 13 (each against the CHECK lines); the Validate message, its place, and "Lesson 21, Step 21";
+the UINT8_EXT reason; size_t and the restart != 0 rule; the old reasons all kept. The "Compare with mine" and
+terminal blocks still label files src/PrimitiveAssembly.cpp (sim/ predates the module layout): known, regenerated later.

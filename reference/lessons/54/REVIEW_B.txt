@@ -1,0 +1,108 @@
+REVIEW_B of Lesson 54 "Testing: sweeps and edge cases" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8-11 are complete and in order, and every check the judge needs is stated as a rule. Four faults need
+fixing:
+- E1: the reason given for the ImageDesc aspect rule is false.
+- G1: Step 10 says the thin sizes are where bug 04 shows, but 3 x 5 and 13 x 7 show it too, and Step 12's table
+  (the 13 x 7 GPU test fails on bug 04) contradicts it.
+- G2: Step 11 lists the recorded commands in order inside @rules.
+- S1: the transfer-layout wording.
+The rest are small. 1 E, 2 G, 4 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/54 /home/you/gpud-course --out /tmp/work-0/rv/54.html
+  (built; Part 3 read as text, /tmp/work-0/rv/54.txt).
+- The names check (tools/check_api_names.py through the writer's wrapper, pointed at my build): 0 flagged.
+- A script over lesson.md: no pseudocode line is over 76 characters. grep: no @write, @why, frg/include/frg, `frg/X.hpp`
+  or include lists (the one "include" hit, line 264, is the English "floor of 1 included").
+- A diff against /tmp/work-0/backupB/54.lesson.md: nothing outside Part 3 changed. Every old fact is still on the
+  page, including the "run here: bug 02 is then named by the levels test" note, word for word.
+- VUIDs 00177, 00186, 01396, 01397, 07975 and 07978 looked up in validusage.json. "considered to be tightly packed
+  according to the imageExtent" is in vkdocs-1.3.275/chapters/copies.adoc:746.
+- Read: answer/MyTests.cpp; subject/PlanUpload.hpp and .cpp; planted/01-05 (diffed); judge.txt; renders/make.out;
+  sim/summary.json. In refimpl.cpp: Image::Create and ImageUsageAllowsView (lines 5938-5970), MakeBufferImageCopy
+  (7773), CopyRegionProblems (8341). Headers: Formats/FormatTable.hpp, Compressed.hpp, FormatSupport.hpp,
+  Resources/Image.hpp, ImageView.hpp; tools/judge/Judge.cpp (RunTests keeps the log's order); frg/tests/GpuKit.hpp.
+- Cross-references checked: Lesson 51 Steps 8 and 9; Lesson 48 Step 9; Lesson 49 (FormatTable.hpp given); Lesson 50
+  Steps 1 and 4; Lesson 16 Step 13; Lesson 15 Step 2 (the two comparisons); Lesson 26 Steps 12, 14 and 15.
+- Did not run TestEngine, JudgeTests or the simulator.
+
+Findings
+
+1. E. Step 8, rule "each image's ImageDesc has ... usage TRANSFER_SRC and TRANSFER_DST, and aspect
+   AspectFromFormat(format) | ... and the view made with the image takes its aspect from aspect (ImageDesc)." No view
+   is made with these images. Image::Create makes a view only "if the usage allows a view" (Resources/Image.hpp, What to
+   write). In refimpl.cpp, ImageUsageAllowsView is true only for SAMPLED, STORAGE and the attachment usages, never for
+   TRANSFER_SRC or TRANSFER_DST alone. Vulkan agrees: an image view needs one of the view usages
+   (VUID-VkImageViewCreateInfo-image-04441: "image must have been created with a usage value containing at least one of
+   the usages defined in the valid image usage list for image views"). So for every image of
+   this lesson `aspect` reaches no view.
+   The field is read by MakeBufferImageCopy ("The aspect is the image's (ImageDesc::aspect)", ImageView.hpp:76).
+   PlanUpload calls it and then overwrites aspectMask with AspectFromFormat. No test reads desc.aspect: Steps 10 and 11
+   compare with AspectFromFormat(format), and TransitionImage is given its own aspect. B_NOTES lists this reason as a
+   fact the writer added.
+   Fix: drop the view clause. Say instead that the aspect makes the description the image's own: MakeBufferImageCopy
+   (Lesson 48) reads ImageDesc::aspect, and a D16_UNORM image described as COLOR would be wrong for any code that does.
+   Add that no test reads it ("checked only by reading it"). Or drop the aspect from the rule and keep it only in the
+   pseudocode, as the answer has it.
+
+2. G. Step 10, the idea and the rule on bug 04 make the thin sizes the edge where it shows. The idea: "The edge is the
+   thin sizes of the sweep: on a square image both sides reach 1 together, and a halving with no floor never shows".
+   The rule: "64 x 1 and 256 x 4 are in Step 2's list for this". But bug 04 (planted/04.cpp: imageExtent =
+   {w >> level, h >> level, 1}) breaks every non-square size of the sweep, at its last level:
+   - 3 x 5: 3 levels; level 2 is 0 x 1.
+   - 13 x 7: 4 levels; level 3 is 1 x 0.
+   - 1 x 64: level 1 is 0 x 32.
+   Step 12's table says the GPU test, whose only image is 13 x 7, fails on bug 04. A reader who took Step 10 at its word
+   would find that table impossible.
+   Fix: "on a square image both sides reach 1 together, so a halving with no floor never shows; on any other, the
+   shorter side runs out first. On 256 by 4 that is from level 3 on (the figure); even 13 x 7 and 3 x 5 have a last
+   level of no rows. 64 x 1 and 256 x 4 are in the list to show it at its plainest."
+
+3. G. Step 11, rule "in one test::Run: the image from UNDEFINED to TRANSFER_DST_OPTIMAL; vkCmdCopyBufferToImage with
+   the plan's regions; to TRANSFER_SRC_OPTIMAL; vkCmdCopyImageToBuffer with the same regions; then RecordHostReadBarrier
+   for the copy's writes". This is the five recorded commands in order, outside the held parts: what check 4 of the
+   brief forbids ("no step ... lists the calls in order"). The pseudocode carries the same list. The nearby buffer rule
+   ("an input buffer, host-visible, TRANSFER_SRC, of totalBytes, filled ..., then flushed; an output buffer ...") reads
+   as a recipe too, but each item there is a requirement with a reason, so it may stay.
+   Fix: state requirements instead. "each copy finds its image in a layout it allows (01396, 01397), and the copy out
+   reads what the copy in wrote: a transition between them, not only before; the CPU reads only after a host read
+   barrier for the copy's writes (Lesson 26, Step 15) and the fence; the image's old contents do not matter, so its
+   first layout may be UNDEFINED". Leave the order to the pseudocode and the figure.
+
+4. S. Step 11, the same rule's reason: "each copy needs its image in a transfer layout (01396, 01397)". Both VUIDs also
+   allow VK_IMAGE_LAYOUT_GENERAL and VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR (validusage.json: "dstImageLayout must be
+   VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, or VK_IMAGE_LAYOUT_GENERAL"). Fix:
+   "TRANSFER_DST_OPTIMAL for the copy in and TRANSFER_SRC_OPTIMAL for the copy out (or GENERAL, which these VUIDs also
+   allow, and which is slower)".
+
+5. S. Step 9, rule "the alignment is 4 for a format with a depth or stencil component ... | ... A depth or stencil
+   format's block size divides 4 (D16_UNORM 2, S8_UINT 1, the others 4), so 4 keeps both." 07975 does not apply to a
+   depth/stencil format at all: "If dstImage does not have either a depth/stencil format or a multi-planar format, then
+   ... bufferOffset must be a multiple of the texel block size". So "keeps both" suggests two rules where one applies.
+   Fix: "07975 is not a rule for depth or stencil formats; 07978 is, and since their block sizes divide 4 (...), an
+   offset that keeps 07978 is a multiple of the block too".
+
+6. S. Step 8, rule "the test needs no GPU: no FRG_REQUIRE_GPU(), no kit". Adding them would not fail anything: the judge
+   has one world with a GPU, so the test still runs. Phrase it as "needs no GPU: it need not ask for one or make a kit
+   (Step 3: the plans are arithmetic on the CPU), and without them it runs on a machine with no GPU too". This also
+   gives the learner the real benefit.
+
+7. S. Step 11 @job: "Eleven formats, one of each kind and common block size". The rule then lists two of each for some
+   sizes: R8_UNORM and S8_UINT are both 1 byte; R8G8_UNORM and D16_UNORM are both 2; R16G16B16A16_UNORM and
+   BC1_RGB_UNORM_BLOCK are both 8; R32G32B32A32_UINT and BC7_UNORM_BLOCK are both 16. The rule's reason makes the
+   intent clear ("one of each kind ... and of the commonest block sizes"). The job could say "one of each common block
+   size, and one of each kind" to match.
+
+Checked and found true:
+- 212 formats (215 in the table less the 3 combined) x 8 x 2 x 2 = 6784 (make.out line 1).
+- Bug 01 is caught by CopyRegionProblems (07975) for the 3, 6, 8, 12, 16, 24 and 32-byte formats. Bug 02 is caught by
+  07978 by hand, and by Step 9 from the other side.
+- Bugs 03 and 05 make totalBytes short: texels x blockBytes / 16 is less than the bytes of whole blocks, and one layer
+  is less than six.
+- D16 13 x 7: 182 -> 184, 226 -> 228, 230 = 226 + 4 (make.out 16-21).
+- CopyRegionProblems skips 07975 for depth and stencil (refimpl 8372-8377).
+- The overflow-free check matches Lesson 15, Step 2.
+- R8G8B8_UNORM refused on llvmpipe (make.out line 6; Lesson 50, Step 1); 10 of 11 made.
+- The judge names the first test in log order (Judge.cpp RunTests returns a vector in the log's order).
+- Every hint's name and type is in the headers.

@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>144. Engine: Low-discrepancy sequences — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 144: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 144 · Low-discrepancy sequences</p>
+<p class="rail-sub">Part 6 · Chapter 2 · Session 6</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Random points clump</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The Sobol sequence</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: the error, by the number of points</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">One set for every pixel is one error</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured on the GPU: four bands, four mistakes</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">Bits reversed</span><span class="count">1/9</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Dimension 1</span><span class="count">3/9</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">The scramble</span><span class="count">6/9</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Stratified?</span><span class="count">9/9</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 144 · Part 6 · Chapter 2 · Session 6</span></div>
+<div class="eyebrow">Part 6 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🔢</span>Engine: Low-discrepancy sequences</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 143, about ten minutes. A colleague's refraction gets every ray going into the glass right and
+sends the one coming out at 20 degrees back in, at the right angle. Before you open a hint, say which way the outward normal points
+for a ray inside the glass.</p>
+<div id="fixit-143a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 143a: The light leaves the glass backwards</strong><span class="fixit-who">a colleague's refraction</span></div>
+<p>A colleague's <code>Refract.hpp</code> bends a direction through a surface by Snell's law, as Lesson 143's glass does, given the
+surface's outward normal, the way their intersection code returns it. <code>main.cpp</code> sends four rays through the top face of
+a block of glass, index 1.5, outward normal +y: two going in from the air above, two coming out from the glass below, one
+of them past the critical angle. It needs no engine. Fix <code>Refract.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 143a · The light leaves the glass backwards
+
+[1/3] building
+[2/3] running
+
+going in, 30 degrees    leaves on the far side at 19.5 degrees, Snell's 19.5
+going in, 60 degrees    leaves on the far side at 35.3 degrees, Snell's 35.3
+coming out, 20 degrees  turns back at 30.9 degrees, Snell's 30.9
+  &lt;- wrong
+coming out, 50 degrees  past the critical angle: reflects totally
+FAIL: 1 of the 4 rays wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Both rays going in are right, and the ray past the critical angle reflects totally, as it should. The ray coming out at
+20 degrees has the right angle, 30.9, but turns back into the glass.</p><p>Run it from the course folder: <code>FixIt.bat 143a</code> on Windows, <code>./FixIt.sh 143a</code> on Linux. The code is in <code>fixit/143a-the-light-leaves-the-glass-backwards</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 143, Step 12: at the ball, <code>glass.comp</code> turns the outward normal round when the ray is inside the glass,
+<code>n = inside ? -outward : outward</code>, before it uses it. Which way does the outward normal point for a ray that is inside
+the glass?</p></details><details><summary>Hint 2: what it means</summary><p>For a ray coming out, the outward normal points the way the ray goes, so <code>cosi = -Dot(d, n)</code> is negative, -0.940 at 20
+degrees. Squared in <code>sint2</code>, its sign does not matter, which is why the critical angle came out right. In the direction it
+does: <code>d x 1.5 + n x (1.5 cosi - cost)</code> has the y of <code>d x 1.5</code> cancelled and <code>-cost</code> left, going down. Turn the normal
+round when the ray comes from inside, so it is on the ray's side, as <code>glass.comp</code>'s <code>n</code> is.</p></details><details><summary>Answer</summary><pre><code>    // The normal on d's side: coming from inside, the outward normal points the way d goes, and is turned round.
+    const Vec facing = Dot(d, n) &gt; 0.0 ? n * -1.0 : n;
+    const double cosi = -Dot(d, facing);
+    const double sint2 = eta * eta * (1.0 - cosi * cosi);
+    if (sint2 &gt;= 1.0) return false;
+    const double cost = std::sqrt(1.0 - sint2);
+    out = d * eta + facing * (eta * cosi - cost);
+</code></pre>
+<p>All four rays are now right: the one coming out at 20 degrees leaves on the far side at 30.9 degrees, Snell's angle.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 144 · Low-discrepancy sequences
+
+  9 of 9 passing.</code></pre></div>
+<p>Points that cover the square more evenly than chance: the <strong>Sobol sequence</strong>, whose first 2^k points put exactly one
+point in every cell of every grid of 2^k cells, and <strong>Owen scrambling</strong>, which gives every pixel its own such set
+without losing that. Measured first: the error of the quarter disc's area from 16 to 4,096 points, random against
+scrambled Sobol, and on the course's GPU the framework's functions in GLSL, in four bands, every pixel predicted on the
+CPU, with four mistakes. Then <code>LowDiscrepancy.cpp</code>, in four steps.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l144-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">even points, measured</text>
+  <line x1="161" y1="47" x2="169" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-route)"/>
+  <rect x="170" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="205.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="205.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">one file</text>
+  <line x1="241" y1="47" x2="249" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-route)"/>
+  <rect x="250" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="300.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">bits reversed</text>
+  <line x1="351" y1="47" x2="359" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-route)"/>
+  <rect x="360" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="410.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="410.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">dimension 1</text>
+  <line x1="461" y1="47" x2="469" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-route)"/>
+  <rect x="470" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="520.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="520.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the scramble</text>
+  <line x1="571" y1="47" x2="579" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-route)"/>
+  <rect x="580" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="630.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="630.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">stratified?</text>
+  <line x1="681" y1="47" x2="689" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-route)"/>
+  <rect x="690" y="22" width="60" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="720.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
+  <text x="720.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Random points clump">
+<h3><span class="num">Step 1</span>Random points clump</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Every estimate since Lesson 135 averages a function at random points. Its error is one sample's spread, sigma, over the square
+root of N, Lesson 136's law, and the reason is easy to see: 16 random points in a square leave gaps in some places and clumps in others.</p>
+<p>The test this lesson uses is the simplest there is: the area of the <strong>quarter disc</strong> <code>x^2 + y^2 &lt; 1</code> in the unit
+square, pi / 4 = 0.7854, estimated as the share of the points that fall inside it.</p>
+<div class="fig"><!-- diagram:l144-points -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-points" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20.0" y="50.0" width="200.0" height="200.0" rx="0" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <line x1="70.0" y1="50.0" x2="70.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="20.0" y1="100.0" x2="220.0" y2="100.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="120.0" y1="50.0" x2="120.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="20.0" y1="150.0" x2="220.0" y2="150.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="170.0" y1="50.0" x2="170.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="20.0" y1="200.0" x2="220.0" y2="200.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M220.0,250.0 L219.7,239.5 L218.9,229.1 L217.5,218.7 L215.6,208.4 L213.2,198.2 L210.2,188.2 L206.7,178.3 L202.7,168.7 L198.2,159.2 L193.2,150.0 L187.7,141.1 L181.8,132.4 L175.4,124.1 L168.6,116.2 L161.4,108.6 L153.8,101.4 L145.9,94.6 L137.6,88.2 L128.9,82.3 L120.0,76.8 L110.8,71.8 L101.3,67.3 L91.7,63.3 L81.8,59.8 L71.8,56.8 L61.6,54.4 L51.3,52.5 L40.9,51.1 L30.5,50.3 L20.0,50.0" fill="none" stroke="#B7791F" stroke-width="2"/>
+  <rect x="116.9" y="116.7" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="156.6" y="167.2" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="109.7" y="223.5" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="212.5" y="156.7" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="121.2" y="208.3" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="175.9" y="235.8" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="107.7" y="89.2" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="178.0" y="56.5" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="138.9" y="228.0" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="39.5" y="164.6" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="195.2" y="210.1" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="144.4" y="75.8" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="96.3" y="226.9" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="100.3" y="217.1" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="64.7" y="174.5" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="104.2" y="156.1" width="6.0" height="6.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="20" y="26" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">16 random</text>
+  <text x="20" y="42" text-anchor="start" font-size="11" fill="#718096">clumps, and empty cells</text>
+  <rect x="270.0" y="50.0" width="200.0" height="200.0" rx="0" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <line x1="320.0" y1="50.0" x2="320.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="270.0" y1="100.0" x2="470.0" y2="100.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="370.0" y1="50.0" x2="370.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="270.0" y1="150.0" x2="470.0" y2="150.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="420.0" y1="50.0" x2="420.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="270.0" y1="200.0" x2="470.0" y2="200.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M470.0,250.0 L469.7,239.5 L468.9,229.1 L467.5,218.7 L465.6,208.4 L463.2,198.2 L460.2,188.2 L456.7,178.3 L452.7,168.7 L448.2,159.2 L443.2,150.0 L437.7,141.1 L431.8,132.4 L425.4,124.1 L418.6,116.2 L411.4,108.6 L403.8,101.4 L395.9,94.6 L387.6,88.2 L378.9,82.3 L370.0,76.8 L360.8,71.8 L351.3,67.3 L341.7,63.3 L331.8,59.8 L321.8,56.8 L311.6,54.4 L301.3,52.5 L290.9,51.1 L280.5,50.3 L270.0,50.0" fill="none" stroke="#B7791F" stroke-width="2"/>
+  <rect x="267.0" y="247.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="367.0" y="147.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="317.0" y="97.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="417.0" y="197.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="292.0" y="122.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="392.0" y="222.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="342.0" y="172.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="442.0" y="72.0" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="279.5" y="59.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="379.5" y="159.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="329.5" y="209.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="429.5" y="109.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="304.5" y="184.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="404.5" y="84.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="354.5" y="134.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="454.5" y="234.5" width="6.0" height="6.0" rx="3" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="270" y="26" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the first 16 Sobol points</text>
+  <text x="270" y="42" text-anchor="start" font-size="11" fill="#718096">one in every cell</text>
+  <rect x="520.0" y="50.0" width="200.0" height="200.0" rx="0" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <line x1="570.0" y1="50.0" x2="570.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="520.0" y1="100.0" x2="720.0" y2="100.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="620.0" y1="50.0" x2="620.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="520.0" y1="150.0" x2="720.0" y2="150.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="670.0" y1="50.0" x2="670.0" y2="250.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="520.0" y1="200.0" x2="720.0" y2="200.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M720.0,250.0 L719.7,239.5 L718.9,229.1 L717.5,218.7 L715.6,208.4 L713.2,198.2 L710.2,188.2 L706.7,178.3 L702.7,168.7 L698.2,159.2 L693.2,150.0 L687.7,141.1 L681.8,132.4 L675.4,124.1 L668.6,116.2 L661.4,108.6 L653.8,101.4 L645.9,94.6 L637.6,88.2 L628.9,82.3 L620.0,76.8 L610.8,71.8 L601.3,67.3 L591.7,63.3 L581.8,59.8 L571.8,56.8 L561.6,54.4 L551.3,52.5 L540.9,51.1 L530.5,50.3 L520.0,50.0" fill="none" stroke="#B7791F" stroke-width="2"/>
+  <rect x="558.2" y="230.0" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="629.7" y="105.3" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="602.3" y="52.9" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="691.1" y="193.5" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="519.2" y="125.0" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="645.7" y="200.4" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="580.8" y="170.2" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="699.6" y="81.8" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="550.8" y="86.3" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="624.2" y="148.8" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="610.0" y="219.0" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="670.7" y="147.0" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="534.9" y="175.8" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="659.2" y="71.2" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="573.0" y="111.5" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="713.4" y="238.1" width="6.0" height="6.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="520" y="26" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">16 scrambled Sobol points</text>
+  <text x="520" y="42" text-anchor="start" font-size="11" fill="#718096">still one in every cell</text>
+  <text x="20" y="290" text-anchor="start" font-size="12" fill="#2D3748">The amber curve is the quarter disc. Of the 4 x 4 cells the random points leave 5 empty, 1 with 3 points</text>
+  <text x="20" y="310" text-anchor="start" font-size="12" fill="#2D3748">and 3 with 2; both Sobol sets put one point in each cell, and in each cell of the 16 x 1 to 1 x 16 grids too.</text>
+</svg></div>
+<p>Lesson 139's 16 random points for pixel (0, 0) leave 5 of the 4 x 4 cells empty and put 3 points in one of them.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The Sobol sequence</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The Sobol sequence">
+<h3><span class="num">Step 2</span>The Sobol sequence</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The Sobol sequence places its points so that this cannot happen. Its first 2^k points are <strong>stratified</strong>: in every grid
+of 2^k equal rectangles, <code>2^a</code> columns by <code>2^(k - a)</code> rows, each cell holds exactly one point. For 16 points that is five
+grids at once, 16 x 1, 8 x 2, 4 x 4, 2 x 8 and 1 x 16. Each new point lands in a cell of the finer grids that the ones
+before it left empty.</p>
+<ul>
+<li><strong>Dimension 0</strong> is the index with its bits reversed, read as a fraction: 1 is binary 1, reversed 0.1, one half; 2 is
+  10, reversed 0.01, a quarter; 3 is 11, reversed 0.11, three quarters. This is the <strong>van der Corput</strong> sequence.</li>
+<li><strong>Dimension 1</strong> XORs together one <strong>direction number</strong> for each set bit of the index. The first is one half, <code>1u &lt;&lt; 31</code>
+  as a fraction; each next one is the last XORed with itself shifted right by one: 0.1, 0.11, 0.101, 0.1111 in binary.
+  It gives 0, 1/2, 3/4, 1/4, 5/8, 1/8 and on.</li>
+</ul>
+<p>Both are 32 bits of a fraction, an unsigned integer over 2^32, made a float from their top 24 bits by Lesson 139's
+<code>ToUnitFloat</code>.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the error, by the number of points</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: the error, by the number of points">
+<h3><span class="num">Step 3</span>Measured: the error, by the number of points</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>On the CPU, for 4,096 pixels, each pixel's own random points and its own scrambled Sobol points (Step 4), the quarter
+disc's area at 16 to 4,096 points, root mean square off pi / 4 (<a href="renders/144/measure144.cpp"><code>renders/measure144.cpp</code></a>, run by <a href="renders/144/make.sh"><code>renders/make.sh</code></a>;
+everything it printed is in <a href="renders/144/make.out"><code>renders/make.out</code></a>):</p>
+<pre><code>on the CPU, over 4,096 pixels: the quarter disc's area, root mean square off pi / 4
+    16 points: random 0.1049, scrambled Sobol 0.0575; unscrambled 0.8125 everywhere
+    64 points: random 0.0518, scrambled Sobol 0.0191; unscrambled 0.8125 everywhere
+   256 points: random 0.0259, scrambled Sobol 0.0068; unscrambled 0.7930 everywhere
+  1024 points: random 0.0131, scrambled Sobol 0.0025; unscrambled 0.7871 everywhere
+  4096 points: random 0.0065, scrambled Sobol 0.0009; unscrambled 0.7849 everywhere</code></pre>
+<div class="fig"><!-- diagram:l144-error -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-error" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <line x1="90.0" y1="250.0" x2="650.0" y2="250.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="90.0" y1="250.0" x2="90.0" y2="40.0" stroke="#718096" stroke-width="1.5"/>
+  <line x1="90.0" y1="250.0" x2="90.0" y2="254.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="90.0" y="266" text-anchor="middle" font-size="10" fill="#718096">16</text>
+  <line x1="230.0" y1="250.0" x2="230.0" y2="254.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="266" text-anchor="middle" font-size="10" fill="#718096">64</text>
+  <line x1="370.0" y1="250.0" x2="370.0" y2="254.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="370.00000000000006" y="266" text-anchor="middle" font-size="10" fill="#718096">256</text>
+  <line x1="510.0" y1="250.0" x2="510.0" y2="254.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="510.0000000000001" y="266" text-anchor="middle" font-size="10" fill="#718096">1024</text>
+  <line x1="650.0" y1="250.0" x2="650.0" y2="254.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="650.0" y="266" text-anchor="middle" font-size="10" fill="#718096">4096</text>
+  <line x1="86.0" y1="225.7" x2="90.0" y2="225.7" stroke="#718096" stroke-width="1.5"/>
+  <text x="82" y="229.70528761822527" text-anchor="end" font-size="10" fill="#718096">0.001</text>
+  <line x1="86.0" y1="145.0" x2="90.0" y2="145.0" stroke="#718096" stroke-width="1.5"/>
+  <text x="82" y="148.99999999999997" text-anchor="end" font-size="10" fill="#718096">0.01</text>
+  <line x1="86.0" y1="64.3" x2="90.0" y2="64.3" stroke="#718096" stroke-width="1.5"/>
+  <text x="82" y="68.29471238177467" text-anchor="end" font-size="10" fill="#718096">0.1</text>
+  <path d="M90.0,62.6 L230.0,87.3 L370.0,111.6 L510.0,135.5 L650.0,160.1" fill="none" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="86.0" y="58.6" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="226.0" y="83.3" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="366.0" y="107.6" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="506.0" y="131.5" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <rect x="646.0" y="156.1" width="8.0" height="8.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <path d="M90.0,83.7 L230.0,122.3 L370.0,158.5 L510.0,193.6 L650.0,229.4" fill="none" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="86.0" y="79.7" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="226.0" y="118.3" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="366.0" y="154.5" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="506.0" y="189.6" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="646.0" y="225.4" width="8.0" height="8.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="500.0000000000001" y="121.53558635473962" text-anchor="start" font-size="11" fill="#C53030">random: half as far for four times the points</text>
+  <text x="100" y="216" text-anchor="start" font-size="11" fill="#2F855A">scrambled Sobol: about 2.8 times less</text>
+  <text x="100" y="230" text-anchor="start" font-size="11" fill="#2F855A">for four times the points</text>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the quarter disc&#x27;s area, root mean square off pi / 4 over 4,096 pixels, by the points a pixel</text>
+  <text x="20" y="290" text-anchor="start" font-size="12" fill="#2D3748">Both axes are logarithmic: equal steps are equal ratios. At 4,096 points scrambled Sobol is 7 times closer.</text>
+</svg></div>
+<p>Random points halved their error for every four times the points: 0.1049, 0.0518, 0.0259, 0.0131, 0.0065, Lesson 136's
+square root. Scrambled Sobol points cut theirs by about 2.8 times for every four times: 0.0575, 0.0191, 0.0068, 0.0025,
+0.0009, close to <code>N^(-3/4)</code>, the rate stratified points are known to give a function with one smooth edge in it
+(D. P. Mitchell, "Consequences of stratified sampling in graphics", SIGGRAPH 1996, pages 277-280: pixels with "smooth
+areas delimited by a few edges" showed a variance falling as N^(-3/2), an error as N^(-3/4)). At 16 points
+Sobol was 1.8 times closer; at 4,096, 7 times.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · One set for every pixel is one error</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · One set for every pixel is one error">
+<h3><span class="num">Step 4</span>One set for every pixel is one error</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Unscrambled, the Sobol points are the same in every pixel: the first 16 put 13 inside the quarter disc, 0.8125, in every
+pixel, where the answer is 0.7854. There is no noise left to average away: the error has become a pattern, the same in
+every pixel. Each pixel needs its own points, just as stratified.</p>
+<p><strong>Owen scrambling</strong> does that. Picture the fraction's bits as a tree: the top bit chooses a half, the next a quarter
+within it, and so on. Owen's scramble flips, at random, whether each node's two branches are swapped, and every point
+under a node <span class="no-term">moves</span> alike, so a set with one point in every half, quarter and eighth still has one. Burley, "Practical
+Hash-based Owen Scrambling" (Journal of Computer Graphics Techniques 9(4), 2020), does it with a hash:</p>
+<div class="fig"><!-- diagram:l144-scramble -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-scramble" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="150" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="85.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the fraction</text>
+  <text x="85.0" y="60.3" text-anchor="middle" font-size="12" fill="#2D3748">top bit first</text>
+  <line x1="160" y1="48" x2="186" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-scramble)"/>
+  <rect x="188" y="20" width="150" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="263.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ReverseBits</text>
+  <text x="263.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">top bit now bit 0</text>
+  <line x1="338" y1="48" x2="364" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-scramble)"/>
+  <rect x="366" y="20" width="200" height="56" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="466.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the seed added, then</text>
+  <text x="466.0" y="60.3" text-anchor="middle" font-size="12" fill="#652B19">four mixes by even numbers</text>
+  <line x1="566" y1="48" x2="592" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-scramble)"/>
+  <rect x="594" y="20" width="156" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="672.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ReverseBits</text>
+  <text x="672.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">back again</text>
+  <text x="10" y="110" text-anchor="start" font-size="12" fill="#2D3748">Adding and multiplying carry only upwards, towards higher bits, and an even constant puts nothing of a bit</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">into that bit: whether a bit of the permuted value flips depends only on the seed and the bits below it.</text>
+  <text x="10" y="150" text-anchor="start" font-size="12" fill="#2D3748">Reversed, below is above: whether a bit of the fraction flips depends only on the fraction&#x27;s bits above it.</text>
+  <text x="10" y="180" text-anchor="start" font-size="12" fill="#2D3748">Two points in the same half, quarter or eighth agree in their top bits, so they are moved alike: they land</text>
+  <text x="10" y="200" text-anchor="start" font-size="12" fill="#2D3748">in one half, quarter or eighth again. Two points in different strata differ in a top bit, and still do after.</text>
+  <text x="10" y="220" text-anchor="start" font-size="12" fill="#2D3748">So every stratum keeps one point: the set stays stratified, and each seed gives a new one.</text>
+</svg></div>
+<p>The four constants (Step 6) are Burley's, from the Laine-Karras permutation; what matters is that every one is even. The seed
+chooses the scramble: a different seed for every pixel and dimension, <code>PcgHash(2 * index + 1)</code> for x and <code>PcgHash(2 *
+index + 2)</code> for y.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured on the GPU: four bands, four mistakes</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured on the GPU: four bands, four mistakes">
+<h3><span class="num">Step 5</span>Measured on the GPU: four bands, four mistakes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><a href="renders/144/shaders/sobol.comp"><code>renders/shaders/sobol.comp</code></a>: the framework's functions in GLSL, <code>bitfieldReverse</code> for <code>ReverseBits</code>, each pixel of a 256 by
+128 image estimating the quarter disc from its points in four bands of 64 columns: A, 16 random; B, the first 16 Sobol
+points, unscrambled; C, 16 scrambled; D, 64 random. The points are integer arithmetic and one exact conversion to
+float; the inside test, <code>x * x + y * y &lt; 1</code>, is in float, and the CPU does it the same way, two roundings and no fused
+multiply-add; the 8-bit store, which Vulkan lets round to either of the two nearest steps, rounds to the nearest here. So
+the framework's own functions on the CPU predict each pixel. On a GPU that fused the inside test, rounded one of its two products or its sum the
+other way (Vulkan 1.4.357's SPIR-V appendix leaves the rounding direction to the implementation unless the shader
+declares <code>RoundingModeRTE</code>, and <code>sobol.comp</code> does not), or rounded the store the other way, a pixel could move by one
+step; no other GPU was run here.</p>
+<pre><code>on the GPU: sobol.comp, 256 x 128, bands of 64 columns
+1. as given
+    A, 16 random: mean 0.7873, spread 0.1028, off pi / 4 by 0.1028
+    B, 16 Sobol:  mean 0.8118, spread 0.0000, off pi / 4 by 0.0264
+    C, scrambled: mean 0.7851, spread 0.0579, off pi / 4 by 0.0579
+    D, 64 random: mean 0.7852, spread 0.0515, off pi / 4 by 0.0515
+    pixels not as the CPU predicts: 0 of 32768; (64, 0) 207, (128, 0) 207
+    layer: nothing</code></pre>
+<figure class="render"><img src="images/144-given.png" width="512" height="256" alt="Bands A to D, left to right: 16 random, 16 Sobol unscrambled, 16 scrambled, 64 random."><figcaption>Bands A to D, left to right: 16 random, 16 Sobol unscrambled, 16 scrambled, 64 random.</figcaption></figure>
+<p>All 32,768 pixels were what the CPU predicted. Band B was 207 of 255 in every pixel, 13 / 16 to the nearest step, no
+spread and wrong by 0.0264 everywhere. Band C spread by 0.0579 where band A's 16 random points spread by 0.1028, and band
+D needed 64 random points to come out about as close, 0.0515: C's 16 did the work of about 50.</p>
+<pre><code>2. the same seeds for every pixel
+    A, 16 random: mean 0.7873, spread 0.1028, off pi / 4 by 0.1028
+    B, 16 Sobol:  mean 0.8118, spread 0.0000, off pi / 4 by 0.0264
+    C, scrambled: mean 0.8118, spread 0.0000, off pi / 4 by 0.0264
+    D, 64 random: mean 0.7852, spread 0.0515, off pi / 4 by 0.0515
+    pixels not as the CPU predicts: 4696 of 32768; (64, 0) 207, (128, 0) 207
+    layer: nothing
+3. the scramble's first bit reversal missing
+    A, 16 random: mean 0.7873, spread 0.1028, off pi / 4 by 0.1028
+    B, 16 Sobol:  mean 0.8118, spread 0.0000, off pi / 4 by 0.0264
+    C, scrambled: mean 0.7841, spread 0.4115, off pi / 4 by 0.4115
+    D, 64 random: mean 0.7852, spread 0.0515, off pi / 4 by 0.0515
+    pixels not as the CPU predicts: 8192 of 32768; (64, 0) 207, (128, 0) 0
+    layer: nothing
+4. dimension 1 with v &gt;&gt;= 1
+    A, 16 random: mean 0.7873, spread 0.1028, off pi / 4 by 0.1028
+    B, 16 Sobol:  mean 0.7490, spread 0.0000, off pi / 4 by 0.0364
+    C, scrambled: mean 0.7847, spread 0.1435, off pi / 4 by 0.1435
+    D, 64 random: mean 0.7852, spread 0.0515, off pi / 4 by 0.0515
+    pixels not as the CPU predicts: 15405 of 32768; (64, 0) 191, (128, 0) 143
+    layer: nothing
+5. an odd constant in the permutation
+    A, 16 random: mean 0.7873, spread 0.1028, off pi / 4 by 0.1028
+    B, 16 Sobol:  mean 0.8118, spread 0.0000, off pi / 4 by 0.0264
+    C, scrambled: mean 1.0000, spread 0.0000, off pi / 4 by 0.2146
+    D, 64 random: mean 0.7852, spread 0.0515, off pi / 4 by 0.0515
+    pixels not as the CPU predicts: 8192 of 32768; (64, 0) 207, (128, 0) 255
+    layer: nothing</code></pre>
+<table>
+<thead>
+<tr>
+<th>The change</th>
+<th>Band C</th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the same seeds for every pixel</td>
+<td>0.8118, spread 0</td>
+<td>one scramble for all: one set again, 13 of 16 inside</td>
+</tr>
+<tr>
+<td>the scramble's first bit reversal missing</td>
+<td>spread 0.4115, pixels 0 or 1</td>
+<td>the 16 points collapse onto one</td>
+</tr>
+<tr>
+<td>dimension 1 with <code>v &gt;&gt;= 1</code></td>
+<td>spread 0.1435</td>
+<td>dimension 1 is a plain reversal too: unscrambled, x equals y; scrambled, 4 points in each of only 4 cells of the 4 x 4 grid: worse than random</td>
+</tr>
+<tr>
+<td>an odd constant in the permutation</td>
+<td>1.0000 everywhere</td>
+<td>the scramble no longer one-to-one: every point inside</td>
+</tr>
+</tbody>
+</table>
+<p>In the changed runs the CPU still predicts with the unchanged functions, so "pixels not as the CPU predicts" counts the
+pixels each change <span class="no-term">moved</span>, of 32,768. Bands A and D do not use the changed functions. Cases 3 and 5 <span class="no-term">moved</span> all 8,192
+pixels of band C. Case 2 <span class="no-term">moved</span> 4,696 of band C's 8,192; the others already had the value the shared seeds give, 207.
+Case 4 <span class="no-term">moved</span> all 8,192 of band B, 191 where 207 was predicted, and 7,213 of band C.</p>
+<ul>
+<li><strong>The same seeds</strong>: band C became one fixed set, like band B: every pixel the same value.</li>
+<li><strong>No first reversal</strong>: 16 points differ only in their top 4 bits; below those all 16 are 0. Adding the seed and the
+  permutation change a bit only by the bits below it, so the low 28 bits come out the same for all 16, whatever the
+  seed. The reversal at the end then makes those 28 shared bits the fraction's top 28: all 16 land on one point, inside
+  the quarter disc or not. Band C came out 0 or 1 a pixel.</li>
+<li><strong><code>v &gt;&gt;= 1</code></strong>: each direction number is then a single bit, and dimension 1 is the bit reversal again, the same as
+  dimension 0. Unscrambled, every point is on the diagonal: band B 191 of 255. Scrambled, x and y get different seeds
+  and differ, but the two dimensions are stratified alike: the 4 points in one quarter of x are the 4 in one quarter
+  of y, so the 16 points crowd 4 to a cell in 4 of the 16 cells of the 4 x 4 grid (<a href="renders/144/bandc_v1.py"><code>renders/bandc_v1.py</code></a>,
+  <a href="renders/144/bandc_v1.out"><code>renders/bandc_v1.out</code></a>, three pixels' seeds on the CPU): band C spread 0.1435.</li>
+<li><strong>An odd constant</strong>: bit 0 of <code>x * odd</code> is bit 0 of <code>x</code>, so <code>x ^ (x * odd)</code> always has bit 0 clear, and every
+  result is shared by at least two values, <code>x</code> and <code>x + 2^31</code>: 0 and 2^31 both give 0. Of all 2^32 inputs only
+  158,987,689 different results came out (<a href="renders/144/odd.c"><code>renders/odd.c</code></a>, <a href="renders/144/odd.out"><code>renders/odd.out</code></a>, every input tried on the CPU). The even steps after it keep bit 0 clear, and the reversal at the end
+  makes bit 0 the fraction's top bit: every coordinate is below one half, so <code>x^2 + y^2</code> is below one half too, inside
+  the quarter disc: 1 in every pixel.</li>
+</ul>
+<p>The validation layer, 1.4.357 with its default checks (synchronization validation not turned on), reported no error to
+the measuring program's messenger, which collects errors only and lets each call go on, in any of the five runs, on
+lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318): each case's last line is <code>layer: nothing</code>.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
+<h3><span class="num">Step 6</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<ul>
+<li><strong>ReverseBits</strong>: the 32 bits end to end; bit 0 becomes bit 31.</li>
+<li><strong>Dimension 0</strong>: <code>ReverseBits(i)</code>.</li>
+<li><strong>Dimension 1</strong>: <code>result</code> 0, <code>v</code> <code>1u &lt;&lt; 31</code>; for each bit of <code>i</code>, lowest first: set, <code>result ^= v</code>; then <code>v ^= v &gt;&gt; 1</code>.</li>
+<li><strong>The scramble</strong>: reverse; <code>x += seed</code>, then <code>x ^= x * c</code> for <code>c</code> 0x6c50b47c, 0xb82f1e52, 0xc7afe638 and 0x8d22f6e6 in turn,
+  wrapping in 32 bits; reverse back.</li>
+<li><strong>A scrambled point</strong>: both dimensions scrambled, each with its own seed, made floats by <code>ToUnitFloat</code>.</li>
+<li><strong>Stratified</strong>: a count that is a power of two, 2^k, and for every <code>a</code> from 0 to <code>k</code>, the grid of <code>2^a</code> columns by
+  <code>2^(k - a)</code> rows with one point in every cell.</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/PathTracing/LowDiscrepancy.cpp</code> (new)</td>
+<td>the bits reversed; dimension 1; the scramble; the stratification test</td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p><code>PathTracing/LowDiscrepancy.hpp</code> is given, with <code>Point2</code>. The new file's definitions go inside
+<code>namespace FRG::PathTracing</code>, the module's namespace. It uses <code>ToUnitFloat</code> from <a href="139-random-numbers-per-pixel.html">Lesson 139</a>'s
+<code>PathTracing/Random.hpp</code>, in the same module, so it needs no <code>using namespace</code> line. Run <code>TestEngine.bat 144</code> (Linux:
+<code>./TestEngine.sh 144</code>) before writing anything. No test passes; 9 wait:</p>
+<pre><code>Lesson 144 · Low-discrepancy sequences
+
+<span class="waiting">  waiting   Bits reversed, end to end</span>
+            for ReverseBits(unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   The first points of the Sobol sequence</span>
+            for SobolDimension0(unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   Every power-of-two prefix is stratified</span>
+            for SobolDimension0(unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   Owen scrambling keeps the strata</span>
+            for OwenScramble(unsigned int, unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   Owen scrambling is one-to-one</span>
+            for OwenScramble(unsigned int, unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   A scrambled point is each dimension scrambled with its own seed</span>
+            for ScrambledSobol(unsigned int, unsigned int, unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   Unscrambled, every pixel makes the same error</span>
+            for SobolDimension0(unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   At 256 points, scrambled Sobol errs less than half as much as random</span>
+            for ScrambledSobol(unsigned int, unsigned int, unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+<span class="waiting">  waiting   The GPU's Sobol points are bit for bit what your functions predict</span>
+            for SobolDimension0(unsigned int), in src/PathTracing/LowDiscrepancy.cpp
+
+  0 of 9 passing.  9 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Bits reversed</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Bits reversed">
+<h3><span class="num">Step 8</span>Bits reversed</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>uint32_t ReverseBits(uint32_t x) noexcept;   uint32_t SobolDimension0(uint32_t i) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>ReverseBits</code> returns <code>x</code> with its 32 bits in the opposite order: bit 0 becomes bit 31, bit 1 bit 30, and bit 31 bit 0.
+<code>SobolDimension0</code> is the Sobol sequence's first dimension at index <code>i</code>, as the 32 bits of a fraction: the index
+reversed, the van der Corput sequence of Step 2. Neither can fail. Both go in the new <code>LowDiscrepancy.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Not one bit at a time.</strong> A loop that <span class="no-term">moves</span> each of the 32 bits to its place gives the same result, and the
+   test's own note allows it; it just takes 32 rounds. Swapping groups takes five.</li>
+<li><strong>Swap neighbours, then wider and wider groups.</strong> First swap each pair of neighbouring bits, then each pair of
+   neighbouring 2-bit groups, then of 4-bit groups, then of bytes, and last the two 16-bit halves. Each swap reverses
+   the order inside groups twice as wide as the last, so after all five the whole word is reversed, and none of the five
+   can be left out.</li>
+<li><strong>A mask picks every other group.</strong> One swap takes the groups a mask selects and <span class="no-term">moves</span> them up by the group's
+   width, <span class="no-term">moves</span> the others down by it, and puts the two together with OR. <code>x</code> is a <code>uint32_t</code>, as the header has
+   it, so a right shift brings in zeros and no bit is copied where it does not belong. The halves need no mask: a
+   16-bit shift each way pushes the rest out of the word.</li>
+<li><strong>Dimension 0 is the reversal.</strong> Read as a fraction, the reversed index puts index 1 at one half, 2 at a quarter and
+   3 at three quarters: each new point lands in the largest gap the ones before it left (Step 2). <code>ReverseBits</code>, just
+   written, is all it needs.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>Make the new file <code>LowDiscrepancy.cpp</code> in the sources' PathTracing folder, its definitions inside the module's
+   namespace (Step 7).</li>
+<li><code>ReverseBits</code>, the first swap: shift <code>x</code> right by one and keep the bits the mask <code>0x55555555u</code> selects; take the bits
+   that mask selects from <code>x</code> and shift them left by one; OR the two together into <code>x</code>.</li>
+<li>The same three times more, each with its own shift and mask: <code>2u</code> and <code>0x33333333u</code>, <code>4u</code> and <code>0x0F0F0F0Fu</code>, <code>8u</code>
+   and <code>0x00FF00FFu</code>.</li>
+<li>Return the halves swapped: <code>x</code> shifted right by <code>16u</code>, ORed with <code>x</code> shifted left by <code>16u</code>.</li>
+<li><code>SobolDimension0</code>: return <code>ReverseBits</code> of the index.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the 32 bits end to end: bit k becomes bit 31 - k</strong></td><td style="padding:4px 8px">the header's definition. The test "Bits reversed, end to end" expects 1 to give 0x80000000, 0xF to give 0xF0000000, 0x12345678 to give 0x1E6A2C48, and 0xDEADBEEF reversed twice to come back.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>all five swaps, the halves included, in any order</strong></td><td style="padding:4px 8px">each swap reverses the order at one width only (station 2). Without the halves each 16-bit half is reversed on its own, and 1 becomes 0x00008000, not 0x80000000: caught, seven tests failing (<a href="renders/144/mutations.out"><code>renders/mutations.out</code></a>, "reverse: halves not swapped"); without the swap of single bits, five ("reverse: no swap of single bits").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SobolDimension0(i)</code> is <code>ReverseBits(i)</code></strong></td><td style="padding:4px 8px">the header's definition, Step 2's van der Corput sequence, 0, 1/2, 1/4, 3/4, 1/8 and on. The test "The first points of the Sobol sequence" compares the first 8 with those fractions exactly; the index itself in its place is caught ("dimension 0: the index itself"). The GPU's <code>bitfieldReverse</code> is the same function: the GPU test (it passes at Step 11) compares the two.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">a definition whose exception specification differs from its declaration's does not compile: without it, the code does not build ("reverse: noexcept left off (does not build)"). Arithmetic on integers cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Bits reversed, end to end</span></li></ul><p>The test "The first points of the Sobol sequence" checks dimension 1 as well, so it passes at Step 9.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Each swap takes the groups a mask selects, <span class="no-term">moves</span> them up by the group's width, <span class="no-term">moves</span> the others down by it, and puts
+the two together with <code>|</code>. The masks select every other group: 0x55555555 single bits, 0x33333333 pairs, 0x0F0F0F0F
+nibbles, 0x00FF00FF bytes. The halves need no mask: a 16-bit shift each way pushes the rest out of the word.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ReverseBits(x):
+    swap neighbouring bits:
+        x = ((x &gt;&gt; 1) &amp; 0x55555555) | ((x &amp; 0x55555555) &lt;&lt; 1)
+    swap pairs:    the same with 2 and 0x33333333
+    swap nibbles:  the same with 4 and 0x0F0F0F0F
+    swap bytes:    the same with 8 and 0x00FF00FF
+    swap halves:   return (x &gt;&gt; 16) | (x &lt;&lt; 16)
+
+SobolDimension0(i):  return ReverseBits(i)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/LowDiscrepancy.cpp</code></p><pre><code>uint32_t ReverseBits(uint32_t x) noexcept
+{
+    x = ((x &gt;&gt; 1u) &amp; 0x55555555u) | ((x &amp; 0x55555555u) &lt;&lt; 1u);    // swap neighbouring bits
+    x = ((x &gt;&gt; 2u) &amp; 0x33333333u) | ((x &amp; 0x33333333u) &lt;&lt; 2u);    // pairs
+    x = ((x &gt;&gt; 4u) &amp; 0x0F0F0F0Fu) | ((x &amp; 0x0F0F0F0Fu) &lt;&lt; 4u);    // nibbles
+    x = ((x &gt;&gt; 8u) &amp; 0x00FF00FFu) | ((x &amp; 0x00FF00FFu) &lt;&lt; 8u);    // bytes
+    return (x &gt;&gt; 16u) | (x &lt;&lt; 16u);                                // halves
+}
+
+uint32_t SobolDimension0(uint32_t i) noexcept
+{
+    return ReverseBits(i);                                         // the van der Corput sequence
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 9 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Bits reversed, end to end</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Dimension 1</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Dimension 1">
+<h3><span class="num">Step 9</span>Dimension 1</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>uint32_t SobolDimension1(uint32_t i) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>SobolDimension1</code> is the Sobol sequence's second dimension at index <code>i</code>, as the 32 bits of a fraction: 0, 1/2, 3/4,
+1/4, 5/8, 1/8 and on (Step 2). It is the XOR of one direction number for each bit of <code>i</code> that is set. It cannot fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One direction number for each bit, lowest bit first.</strong> The header's "What must hold": the XOR of direction number
+   k over the set bits k of <code>i</code>, bit 0 the lowest. So walk through <code>i</code>'s bits from bit 0, holding the current direction
+   number, which starts at one half, the fraction with only its top bit set (Step 2).</li>
+<li><strong>A set bit XORs it in.</strong> Two direction numbers that share a bit must cancel there: index 3 has bits 0 and 1 set, and
+   one half, 0.1 in binary, XOR three quarters, 0.11, is a quarter, 0.01. OR would keep the shared bit.</li>
+<li><strong>The next direction number, at every bit.</strong> The current one XORed with itself shifted right by one (Step 2), made
+   every time round, set bit or not: direction number k belongs to bit k, whether or not that bit is set.</li>
+<li><strong>The stop: <code>i</code> shifted every time round.</strong> The walk ends when no set bits are left, when <code>i</code> reaches 0, and it gets
+   there only because <code>i</code> is shifted right on every pass. <code>i</code> is a copy, so shifting it changes nothing for the caller.</li>
+<li><strong>Unscrambled, one set for every pixel.</strong> With dimension 0 (Step 8) and dimension 1 made floats by <code>ToUnitFloat</code>
+   (<a href="139-random-numbers-per-pixel.html">Lesson 139</a>, a float in [0, 1)), the first 16 points put 13 inside the quarter disc, 0.8125 against
+   0.7854, in every pixel that uses them (Step 4). The test "Unscrambled, every pixel makes the same error" expects
+   exactly that; nothing more is written for it, and Step 10's scramble is what fixes it.</li>
+</ol>
+<p>The figure is the loop, and index 6 through it.</p>
+<div class="fig"><!-- diagram:l144-dim1 -->
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-dim1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="170" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="95.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">start</text>
+  <text x="95.0" y="57.3" text-anchor="middle" font-size="12" fill="#2D3748">result 0, v one half</text>
+  <line x1="180" y1="45" x2="208" y2="45" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <rect x="210" y="20" width="170" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="295.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">is i 0 yet?</text>
+  <text x="295.0" y="57.3" text-anchor="middle" font-size="12" fill="#652B19">no set bits left</text>
+  <line x1="380" y1="45" x2="588" y2="45" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <text x="484" y="38" text-anchor="middle" font-size="11" fill="#718096">yes</text>
+  <rect x="590" y="20" width="160" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="670.0" y="41.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">done</text>
+  <text x="670.0" y="57.3" text-anchor="middle" font-size="12" fill="#1C4532">return the result</text>
+  <line x1="295" y1="70" x2="295" y2="106" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <text x="303" y="92" text-anchor="start" font-size="11" fill="#718096">no</text>
+  <rect x="130" y="108" width="330" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="295.0" y="129.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">i&#x27;s lowest bit set?</text>
+  <text x="295.0" y="145.3" text-anchor="middle" font-size="12" fill="#1A365D">then XOR v into the result</text>
+  <line x1="460" y1="133" x2="488" y2="133" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <rect x="490" y="108" width="260" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="620.0" y="129.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">always, set or not</text>
+  <text x="620.0" y="145.3" text-anchor="middle" font-size="12" fill="#44337A">i shifted right, the next v made</text>
+  <path d="M620,108 C620,84 400,84 382,62" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <text x="10" y="186" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Index 6 is binary 110: three rounds, lowest bit first. Fractions in binary.</text>
+  <rect x="10" y="198" width="180" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="100.0" y="222.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">bit 0 of 6: 0</text>
+  <text x="100.0" y="237.0" text-anchor="middle" font-size="11" fill="#1C4532">result stays 0</text>
+  <text x="100.0" y="252.0" text-anchor="middle" font-size="11" fill="#1C4532">v: 0.1 to 0.11</text>
+  <line x1="190" y1="233" x2="198" y2="233" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <rect x="200" y="198" width="180" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="290.0" y="222.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">bit 1: 1</text>
+  <text x="290.0" y="237.0" text-anchor="middle" font-size="11" fill="#1C4532">result 0 XOR 0.11 = 0.11</text>
+  <text x="290.0" y="252.0" text-anchor="middle" font-size="11" fill="#1C4532">v: 0.11 to 0.101</text>
+  <line x1="380" y1="233" x2="388" y2="233" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <rect x="390" y="198" width="180" height="70" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="480.0" y="222.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">bit 2: 1</text>
+  <text x="480.0" y="237.0" text-anchor="middle" font-size="11" fill="#1C4532">result 0.11 XOR 0.101 = 0.011</text>
+  <text x="480.0" y="252.0" text-anchor="middle" font-size="11" fill="#1C4532">v: 0.101 to 0.1111</text>
+  <line x1="570" y1="233" x2="578" y2="233" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-dim1)"/>
+  <rect x="580" y="198" width="170" height="70" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="665.0" y="222.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">i is 0: done</text>
+  <text x="665.0" y="237.0" text-anchor="middle" font-size="11" fill="#2D3748">0.011 in binary,</text>
+  <text x="665.0" y="252.0" text-anchor="middle" font-size="11" fill="#2D3748">3/8</text>
+  <text x="10" y="296" text-anchor="start" font-size="12" fill="#2D3748">v changes at every bit, set or not. The check at the top ends the loop only because i is shifted</text>
+  <text x="10" y="316" text-anchor="start" font-size="12" fill="#2D3748">every time round: without that shift, i is never 0, and the loop never ends.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>SobolDimension1</code>: start the result at <code>0u</code>, and the direction number, a <code>uint32_t</code>, at one half, <code>0x80000000u</code>.</li>
+<li>Loop while the index is not <code>0u</code>. Inside: if the index's lowest bit is set, XOR the direction number into the result.</li>
+<li>Every time round, set bit or not: shift the index right by one, and replace the direction number with itself XORed
+   with itself shifted right by one.</li>
+<li>When the index has reached <code>0u</code>, return the result.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the result starts at 0, the direction number at one half, <code>1u &lt;&lt; 31</code></strong></td><td style="padding:4px 8px">the header's "What must hold": v_0 = 1 &lt;&lt; 31. Started at <code>1u &lt;&lt; 30</code>, a quarter, it is caught, six tests failing (<a href="renders/144/mutations.out"><code>renders/mutations.out</code></a>, "dimension 1: v starts at 1 &lt;&lt; 30").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the direction number is a <code>uint32_t</code>, unsigned</strong></td><td style="padding:4px 8px"><code>1 &lt;&lt; 31</code> without the <code>u</code> is an <code>int</code>, the most negative one, and a right shift of a negative <code>int</code> brings in ones, not zeros. Measured with g++ 13 -std=c++20 here (<a href="renders/144/shift.cpp"><code>renders/shift.cpp</code></a>, <a href="renders/144/shift.out"><code>renders/shift.out</code></a>): with <code>auto v = 1 &lt;&lt; 31</code>, the second direction number, <code>v ^ (v &gt;&gt; 1)</code>, came out 0x40000000 instead of 0xc0000000, and <code>SobolDimension1(3)</code> 0xc0000000, three quarters, where the test "The first points of the Sobol sequence" wants a quarter. An <code>int</code> direction number is caught, six tests failing ("dimension 1: v an int (1 &lt;&lt; 31)"). Stored in a <code>uint32_t</code>, even <code>1 &lt;&lt; 31</code> becomes 0x80000000 and gives the quarter; <code>1u &lt;&lt; 31</code> is right either way.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the bits of <code>i</code> are taken lowest first</strong></td><td style="padding:4px 8px">the header: "bit 0 the lowest". Bit 0 brings in the first direction number, bit 1 the second, and so on; taken highest first, bit 31 would bring in the first, and that is caught ("dimension 1: bits taken highest first").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a set bit XORs the direction number into the result, never ORs it</strong></td><td style="padding:4px 8px">the header's XOR: two direction numbers that share a bit must cancel there, and the test "The first points of the Sobol sequence" wants 3 to give 1/4, 0.1 XOR 0.11 in binary. OR is caught, six tests failing ("dimension 1: OR, not XOR").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the next direction number is <code>v ^ (v &gt;&gt; 1)</code>, made at every bit, set or not</strong></td><td style="padding:4px 8px">the header: v_(k+1) = v_k ^ (v_k &gt;&gt; 1). Step 5: with <code>v &gt;&gt;= 1</code> instead, dimension 1 was a plain bit reversal, the same as dimension 0, and every point fell on the diagonal. The test expects 0, 1/2, 3/4, 1/4, 5/8, 1/8, 3/8, 7/8 for the first 8, exactly; <code>v &gt;&gt;= 1</code> is caught ("dimension 1: v &gt;&gt;= 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>i</code> is shifted right by one every time round, and the loop ends when it reaches 0</strong></td><td style="padding:4px 8px">left out, the loop never ends, and no test can fail. Measured twice on Linux, each run killed once its tests had run for 60 seconds. In Step 9's own state (<a href="renders/144/hang9.py"><code>renders/hang9.py</code></a>, <a href="renders/144/hang9.out"><code>renders/hang9.out</code></a>), three functions are still missing, so TestEngine runs each test in a process of its own and prints the results only when every one has ended: <code>./TestEngine.sh 144</code> printed <code>building...</code> and nothing more. With every function written, the test program built with g++ at -O0 and run directly, not test by test (<a href="renders/144/hang.py"><code>renders/hang.py</code></a>, <a href="renders/144/hang.out"><code>renders/hang.out</code></a>), it printed the lesson's title line and nothing more. A loop that never ends and does nothing a program can see is undefined in C++, so with optimisation a compiler may do something else; not measured.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">as Step 8's: a definition whose exception specification differs from its declaration's does not compile. Arithmetic on integers cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The first points of the Sobol sequence</span></li><li><span class="no-term">Unscrambled, every pixel makes the same error</span></li></ul><p>A loop that never ends hangs the run: if <code>TestEngine.bat 144</code> (Linux: <code>./TestEngine.sh 144</code>) prints its building line (<code>building...</code> on Linux, <code>building with</code> and the compiler's name on Windows) and then nothing (once every function is written, the lesson's title and then nothing), look first at the shift of <code>i</code>. Measured only on Linux (Step 9's rule).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>for</code> loop can carry both changes, <code>i</code> shifted and <code>v</code> made new, in its third part, with <code>i != 0</code> as its
+condition; <code>i &amp; 1</code> is the lowest bit. Since <code>i</code> is a copy, shifting it changes nothing for the caller. Give <code>v</code> the
+type <code>uint32_t</code> and write <code>1u &lt;&lt; 31</code>: the rules have what <code>auto</code> and a plain <code>1</code> do.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>result = 0, v = 1u &lt;&lt; 31 (uint32, one half)
+while i is not 0:
+    if the lowest bit of i is set: result = result XOR v
+    i = i &gt;&gt; 1
+    v = v XOR (v &gt;&gt; 1)
+return result</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/LowDiscrepancy.cpp</code></p><pre><code>uint32_t SobolDimension1(uint32_t i) noexcept
+{
+    uint32_t result = 0u, v = 1u &lt;&lt; 31u;
+    for (; i != 0u; i &gt;&gt;= 1u, v ^= v &gt;&gt; 1u)                        // each bit of i, lowest first
+        if (i &amp; 1u) result ^= v;
+    return result;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 9 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The first points of the Sobol sequence</span>
+<span class="ok">  ok        Unscrambled, every pixel makes the same error</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The scramble</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The scramble">
+<h3><span class="num">Step 10</span>The scramble</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>uint32_t OwenScramble(uint32_t x, uint32_t seed) noexcept;   Point2 ScrambledSobol(uint32_t i, uint32_t seedX, uint32_t seedY) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>OwenScramble</code> scrambles a 32-bit fraction <code>x</code> the way Owen's scramble does (Step 4), with a hash, as Burley's paper
+does it: the <code>seed</code> chooses which scramble, and the result is the scrambled fraction. <code>ScrambledSobol</code> gives point <code>i</code>
+of a 2D Sobol set scrambled for one pixel: each dimension scrambled with its own seed, <code>seedX</code> and <code>seedY</code>, and made a
+float by Lesson 139's <code>ToUnitFloat</code>. Neither can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>What Owen's scramble may do.</strong> It may flip a bit of the fraction only according to the seed and the bits above
+   it, so that points sharing a stratum, which share their top bits, <span class="no-term">move</span> alike and still share one (Step 4).</li>
+<li><strong>What integer arithmetic does.</strong> A carry only reaches upwards, and so does a product with an even number: in the
+   value times an even constant, each bit comes only from the bits below it. So after adding the seed, or XORing in the
+   value times an even constant, whether a bit flipped depends only on the seed and the bits below it. That is the
+   wrong way round for a fraction.</li>
+<li><strong>Turn the fraction over, mix, turn it back.</strong> <code>ReverseBits</code> (Step 8) makes the fraction's top bit bit 0, so "below"
+   is now "above". Mix with arithmetic that only reaches upwards: add the seed, then four times XOR in the value times
+   one of Burley's constants. Then <code>ReverseBits</code> again, to turn it back. The figure is that sandwich.</li>
+<li><strong>Every constant even.</strong> An even constant puts nothing of a bit into that same bit, so XORing in the value times it
+   can be undone from bit 0 upwards: the scramble stays one-to-one. With an odd one, bit 0 of the value and of the
+   product are equal, the XOR always clears bit 0, and every result is shared by at least two values (Step 5).</li>
+<li><strong>32 bits, wrapping.</strong> The header says so, as GLSL's <code>uint</code> does. Wider arithmetic would give the same low 32 bits,
+   since everything here carries only upwards; <code>uint32_t</code> is simply the plain way.</li>
+<li><strong>A point: two dimensions, two seeds.</strong> <code>SobolDimension0</code> (Step 8) and <code>SobolDimension1</code> (Step 9) give the two
+   fractions; each is scrambled with its own seed, so x and y are scrambled differently; <code>ToUnitFloat</code>
+   (<a href="139-random-numbers-per-pixel.html">Lesson 139</a>, in <code>Random.hpp</code>) makes each a float in [0, 1).</li>
+</ol>
+<div class="fig"><!-- diagram:l144-scramble -->
+<svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-scramble-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="20" width="150" height="56" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="85.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the fraction</text>
+  <text x="85.0" y="60.3" text-anchor="middle" font-size="12" fill="#2D3748">top bit first</text>
+  <line x1="160" y1="48" x2="186" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-scramble-2)"/>
+  <rect x="188" y="20" width="150" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="263.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ReverseBits</text>
+  <text x="263.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">top bit now bit 0</text>
+  <line x1="338" y1="48" x2="364" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-scramble-2)"/>
+  <rect x="366" y="20" width="200" height="56" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="466.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the seed added, then</text>
+  <text x="466.0" y="60.3" text-anchor="middle" font-size="12" fill="#652B19">four mixes by even numbers</text>
+  <line x1="566" y1="48" x2="592" y2="48" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-scramble-2)"/>
+  <rect x="594" y="20" width="156" height="56" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="672.0" y="44.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ReverseBits</text>
+  <text x="672.0" y="60.3" text-anchor="middle" font-size="12" fill="#1A365D">back again</text>
+  <text x="10" y="110" text-anchor="start" font-size="12" fill="#2D3748">Adding and multiplying carry only upwards, towards higher bits, and an even constant puts nothing of a bit</text>
+  <text x="10" y="130" text-anchor="start" font-size="12" fill="#2D3748">into that bit: whether a bit of the permuted value flips depends only on the seed and the bits below it.</text>
+  <text x="10" y="150" text-anchor="start" font-size="12" fill="#2D3748">Reversed, below is above: whether a bit of the fraction flips depends only on the fraction&#x27;s bits above it.</text>
+  <text x="10" y="180" text-anchor="start" font-size="12" fill="#2D3748">Two points in the same half, quarter or eighth agree in their top bits, so they are moved alike: they land</text>
+  <text x="10" y="200" text-anchor="start" font-size="12" fill="#2D3748">in one half, quarter or eighth again. Two points in different strata differ in a top bit, and still do after.</text>
+  <text x="10" y="220" text-anchor="start" font-size="12" fill="#2D3748">So every stratum keeps one point: the set stays stratified, and each seed gives a new one.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>OwenScramble</code>: reverse the fraction's bits with <code>ReverseBits</code>.</li>
+<li>Add the seed to it, in <code>uint32_t</code>, wrapping.</li>
+<li>Four times, in this order, XOR the value with the value times a constant: <code>0x6c50b47cu</code>, then <code>0xb82f1e52u</code>, then
+   <code>0xc7afe638u</code>, then <code>0x8d22f6e6u</code>.</li>
+<li>Return the value reversed back with <code>ReverseBits</code>.</li>
+<li><code>ScrambledSobol</code>: x is <code>ToUnitFloat</code> of <code>OwenScramble</code> of <code>SobolDimension0</code> of the index, with the x seed; y is the
+   same with <code>SobolDimension1</code> and the y seed. Return the two as a <code>Point2</code>, x first.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>reverse; add the seed; XOR in <code>x</code> times 0x6c50b47c, then 0xb82f1e52, then 0xc7afe638, then 0x8d22f6e6; reverse back</strong></td><td style="padding:4px 8px">the header's "What must hold", Burley's constants, from the Laine-Karras permutation (Step 4), in that order: the GPU test (it passes at Step 11) compares the shader's numbers with yours, bit for bit. Two constants swapped is caught by that test alone (<a href="renders/144/mutations.out"><code>renders/mutations.out</code></a>, "scramble: two constants swapped": only the GPU test failed), so without a Vulkan device, where the GPU test is skipped, the order of the constants is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the reversal first</strong></td><td style="padding:4px 8px">the permutation flips a bit according to the bits below it; reversed, those are the fraction's bits above it. Step 5: without it, the 16 points of a pixel collapsed onto one, and band C came out 0 or 1. Without either reversal, the strata test (Step 11), the 256-point test and the GPU test failed ("scramble: no reversal first", "scramble: no reversal after").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every constant even</strong></td><td style="padding:4px 8px">an even constant puts nothing of a bit into that same bit, so each bit still depends only on the bits below it, and the scramble stays one-to-one. Step 5: with one odd constant, band C was 1 everywhere. The test "Owen scrambling is one-to-one" scrambles 65,536 fractions <code>i &lt;&lt; 16</code> with seed 99 and expects no two alike, counted by Lesson 139's <code>CountRepeatedSeeds</code>; the odd constant is caught ("scramble: an odd constant").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the seed is added, before the multiplications</strong></td><td style="padding:4px 8px">the header's order. The seed chooses the scramble; adding carries only upwards, so it keeps the strata too, and every seed gives a different set: the strata test (Step 11) wants seeds 11, 22 and seeds 33, 44 to give different sets, and the seed not added at all is caught ("scramble: the seed not added"). XORed in after the multiplications instead, only the GPU test failed ("scramble: the seed XORed after"), so without a Vulkan device, where the GPU test is skipped, the order is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>uint32_t</code> arithmetic, every product and sum wrapping at 2^32</strong></td><td style="padding:4px 8px">the header's "all wrapping in 32 bits", as GLSL's <code>uint</code> does. Wider arithmetic gives the same low 32 bits, since adding, multiplying and XOR only carry upwards and <code>ReverseBits</code> takes a <code>uint32_t</code>: the whole permutation in 64 bits passes every test ("scramble: in 64 bits (passes)"), so this is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ScrambledSobol(i, seedX, seedY)</code> is x <code>ToUnitFloat(OwenScramble(SobolDimension0(i), seedX))</code>, y <code>ToUnitFloat(OwenScramble(SobolDimension1(i), seedY))</code></strong></td><td style="padding:4px 8px">the header's definition. The test "A scrambled point is each dimension scrambled with its own seed" compares both coordinates of the first 16 points, with seeds 11 and 22, exactly. One seed for both would scramble x and y alike, where the shader gives each its own: caught ("point: one seed for both"), and so is dimension 0 used twice ("point: dimension 0 twice").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>fractions that share their top bits still share them, scrambled</strong></td><td style="padding:4px 8px">the header's "What must hold"; Step 4: that is what keeps a stratified set stratified. The strata test scrambles 256 fractions that differ in their top 8 bits, each with lower bits of 0 and with three other lower parts, and expects the top 8 bits to come out the same for all four; then that 16 and 256 scrambled Sobol points are still stratified, which needs Step 11. The rules above pass it; without the first reversal it fails.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the scramble beats random points</strong></td><td style="padding:4px 8px">the test "At 256 points, scrambled Sobol errs less than half as much as random" scrambles 256 points for each of 64 pixels, with the seeds <code>PcgHash(2 * pixel + 1)</code> and <code>PcgHash(2 * pixel + 2)</code> of Step 4, and expects a root mean square error under 0.012, random points' above 0.017, and the first less than half the second. Nothing more is written for it: the rules above pass it, and an odd constant fails it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both <code>noexcept</code>, as the header declares them</strong></td><td style="padding:4px 8px">as Step 8's: a definition whose exception specification differs from its declaration's does not compile. Arithmetic on integers cannot throw.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Owen scrambling is one-to-one</span></li><li><span class="no-term">A scrambled point is each dimension scrambled with its own seed</span></li><li><span class="no-term">At 256 points, scrambled Sobol errs less than half as much as random</span></li></ul><p>The strata test, "Owen scrambling keeps the strata", and the GPU test, "The GPU's Sobol points are bit for bit what your functions predict", also ask Step 11's <code>IsStratified</code>, so they pass there. The GPU test is the only one that checks the order of the constants and that the seed is added first: a mistake there shows only at Step 11.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>ReverseBits</code> is Step 8's; <code>ToUnitFloat</code> is Lesson 139's, in <code>Random.hpp</code>. <code>x ^= x * c</code> is one of the four mixes.
+<code>Point2</code> is <code>std::array&lt;float, 2&gt;</code>, so the point is two floats in braces, x first.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>OwenScramble(x, seed):
+    x = ReverseBits(x)
+    x = x + seed                           (uint32, wrapping)
+    x = x XOR (x * 0x6c50b47c)
+    x = x XOR (x * 0xb82f1e52)
+    x = x XOR (x * 0xc7afe638)
+    x = x XOR (x * 0x8d22f6e6)
+    return ReverseBits(x)
+
+ScrambledSobol(i, seedX, seedY):
+    return { ToUnitFloat(OwenScramble(SobolDimension0(i), seedX)),
+             ToUnitFloat(OwenScramble(SobolDimension1(i), seedY)) }</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/LowDiscrepancy.cpp</code></p><pre><code>uint32_t OwenScramble(uint32_t x, uint32_t seed) noexcept
+{
+    x = ReverseBits(x);                                            // the fraction's top bit is now bit 0
+    x += seed;                                                     // the Laine-Karras permutation: even constants only
+    x ^= x * 0x6c50b47cu;
+    x ^= x * 0xb82f1e52u;
+    x ^= x * 0xc7afe638u;
+    x ^= x * 0x8d22f6e6u;
+    return ReverseBits(x);
+}
+
+Point2 ScrambledSobol(uint32_t i, uint32_t seedX, uint32_t seedY) noexcept
+{
+    return {ToUnitFloat(OwenScramble(SobolDimension0(i), seedX)), ToUnitFloat(OwenScramble(SobolDimension1(i), seedY))};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 9 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Owen scrambling is one-to-one</span>
+<span class="ok">  ok        A scrambled point is each dimension scrambled with its own seed</span>
+<span class="ok">  ok        At 256 points, scrambled Sobol errs less than half as much as random</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Stratified?</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Stratified?">
+<h3><span class="num">Step 11</span>Stratified?</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool IsStratified(std::span&lt;const Point2&gt; points);</code></div>
+<p class="part-of-step">The job</p><p><code>IsStratified</code> says whether a set of points in the unit square is stratified (Step 2): their count is a power of two,
+2^k, and for every <code>a</code> from 0 to k, the grid of 2^a columns by 2^(k - a) rows has exactly one point in every cell. Any
+other count, 0 included, is not stratified: <code>false</code>. It reads the points and leaves them as they were.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Only a power of two can be stratified.</strong> The header: any other count is <code>false</code>. A count n is a power of two
+   exactly when n AND n - 1 is 0, but that is true of 0 as well, and with no points the set of cells used holds 0, as many
+   as the points: every grid would pass. No points needs a check of its own.</li>
+<li><strong>k, the power.</strong> How many times 1 must be doubled to reach n: 16 points give k = 4, five grids.</li>
+<li><strong>Every grid, from all rows to all columns.</strong> For each <code>a</code> from 0 to k, k included, the grid of 2^a columns by
+   2^(k - a) rows: 1 column of n rows first, n columns of 1 row last. Every one of them must pass.</li>
+<li><strong>A point's cell: its column and its row.</strong> The column is x times the number of columns, rounded down; the row is y
+   times the number of rows, rounded down. A power of two times a float is exact, so no rounding <span class="no-term">moves</span> a point into
+   the next cell. That holds in <code>float</code> and in <code>double</code>; the answer works in <code>double</code> by choice.</li>
+<li><strong>n points in n cells, one each, exactly when no two share.</strong> Put every point's cell into a set, which keeps each
+   cell once; if the set ends up with other than n cells (it can only be fewer), two points shared one,
+   and the answer is <code>false</code>.</li>
+<li><strong>Every grid passed: <code>true</code>.</strong> Only after the last grid, never sooner.</li>
+</ol>
+<p>The figure is the decision.</p>
+<div class="fig"><!-- diagram:l144-stratified -->
+<svg viewBox="0 0 760 584" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l144-stratified" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="36.0" text-anchor="middle" font-size="14" font-weight="600" fill="#2D3748">IsStratified(points)</text>
+  <line x1="235.0" y1="48" x2="235.0" y2="80" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <rect x="20" y="82" width="430" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="104.0" text-anchor="middle" font-size="14" font-weight="600" fill="#652B19">no points, or not a power of two?</text>
+  <text x="235.0" y="122.0" text-anchor="middle" font-size="14" fill="#652B19">n is 0, or n &amp; (n - 1) is not 0</text>
+  <line x1="235.0" y1="134" x2="235.0" y2="166" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <text x="243.0" y="155.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="91.0" width="260" height="34" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="620.0" y="113.0" text-anchor="middle" font-size="14" fill="#742A2A">false</text>
+  <line x1="450" y1="108.0" x2="488" y2="108.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <text x="466.0" y="102.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="168" width="430" height="52" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="190.0" text-anchor="middle" font-size="14" fill="#1A365D">k: n is 2^k; the grids, for a from 0 to k:</text>
+  <text x="235.0" y="208.0" text-anchor="middle" font-size="14" fill="#1A365D">2^a columns by 2^(k - a) rows</text>
+  <line x1="235.0" y1="220" x2="235.0" y2="252" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <rect x="20" y="254" width="430" height="52" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="276.0" text-anchor="middle" font-size="14" fill="#1A365D">the next grid: each point&#x27;s cell, its column</text>
+  <text x="235.0" y="294.0" text-anchor="middle" font-size="14" fill="#1A365D">and its row, into a set that keeps each once</text>
+  <line x1="235.0" y1="306" x2="235.0" y2="338" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <rect x="20" y="340" width="430" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="362.0" text-anchor="middle" font-size="14" font-weight="600" fill="#652B19">fewer cells than points?</text>
+  <text x="235.0" y="380.0" text-anchor="middle" font-size="14" fill="#652B19">two points shared a cell</text>
+  <line x1="235.0" y1="392" x2="235.0" y2="424" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <text x="243.0" y="413.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="349.0" width="260" height="34" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="620.0" y="371.0" text-anchor="middle" font-size="14" fill="#742A2A">false</text>
+  <line x1="450" y1="366.0" x2="488" y2="366.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <text x="466.0" y="360.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="426" width="430" height="52" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="448.0" text-anchor="middle" font-size="14" font-weight="600" fill="#652B19">a grid left?</text>
+  <text x="235.0" y="466.0" text-anchor="middle" font-size="14" fill="#652B19">a not yet past k</text>
+  <line x1="235.0" y1="478" x2="235.0" y2="510" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <text x="243.0" y="499.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="435.0" width="260" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="620.0" y="457.0" text-anchor="middle" font-size="14" fill="#652B19">on to the next grid</text>
+  <line x1="450" y1="452.0" x2="488" y2="452.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+  <text x="466.0" y="446.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="512" width="430" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="534.0" text-anchor="middle" font-size="14" fill="#1C4532">every grid passed: true</text>
+  <text x="380.0" y="572" text-anchor="middle" font-size="12" fill="#2D3748">16 points: five grids, 1 x 16 up to 16 x 1. A regular 4 x 4 of points passes the 4 x 4 grid, fails the 16 x 1.</text>
+  <path d="M620.0,435.0 L620.0,237.0 L420,237.0 L420,252" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l144-stratified)"/>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>IsStratified</code>: take the number of points. If it is <code>0u</code>, or not a power of two, return <code>false</code>.</li>
+<li>Find k: how many times <code>1u</code> must be doubled to reach the number of points.</li>
+<li>For each <code>a</code> from <code>0u</code> to k, k included, make an empty <code>std::set</code> of <code>uint64_t</code>.</li>
+<li>For each point, work out its column, x times 2 to the power <code>a</code>, rounded down, and its row, y times 2 to the power k
+   minus <code>a</code>, rounded down; put the two into the set as one number, the column, as a <code>uint64_t</code>, in the top 32 bits and
+   the row in the low 32.</li>
+<li>After the points, if the set does not hold as many cells as there are points (it can only hold fewer), return
+   <code>false</code>.</li>
+<li>When every grid has passed, return <code>true</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a count that is not a power of two is <code>false</code>, 0 included</strong></td><td style="padding:4px 8px">the header's definition. <code>n &amp; (n - 1)</code> is 0 for every power of two, and for 0 as well: with no points the set of cells used holds 0, as many as the points, so every grid passes and without a check of its own an empty set would come out stratified. The test "Every power-of-two prefix is stratified" passes 12 Sobol points, and none at all, and expects <code>false</code> for both; any count let through is caught (<a href="renders/144/mutations.out"><code>renders/mutations.out</code></a>, "stratified: any count"), and so is no points let through ("stratified: no points").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every grid, for <code>a</code> from 0 to k, k itself included</strong></td><td style="padding:4px 8px">the header: "for every a from 0 to k". The last grid, 2^k columns by 1 row, is the one the test's nearly-Sobol set fails: 16 Sobol points with one <span class="no-term">moved</span> into the sixteenth-wide column of another point in its own eighth-wide column. A regular 4 by 4 grid of points passes the square grid and fails every other one, where only 4 columns or 4 rows are used: the test expects <code>false</code> for it. Squares only is caught ("stratified: squares only"), and so is the last grid skipped ("stratified: the last grid skipped").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>columns from x, 2^a of them; rows from y, 2^(k - a)</strong></td><td style="padding:4px 8px">the header's grids, from all rows to all columns. With 2^a rows as well as 2^a columns, three tests failed ("stratified: rows from a").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a point's column is the floor of x × 2^a, its row the floor of y × 2^(k - a)</strong></td><td style="padding:4px 8px">a cell of the grid holds the points from its left edge up to, not including, its right edge: rounded down. A power of two times a float is exact, so each point's cell is its own: no rounding <span class="no-term">moves</span> it into the next. Rounded to the nearest instead is caught ("stratified: cells rounded, not floored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the column a <code>uint64_t</code> before it is shifted by 32</strong></td><td style="padding:4px 8px">shifting a 32-bit value by 32 or more is undefined in C++; on x86 the count is taken modulo 32, so it shifts by 0. Measured with g++ 13 at -O0 (<a href="renders/144/shift32.cpp"><code>renders/shift32.cpp</code></a>, <a href="renders/144/shift32.out"><code>renders/shift32.out</code></a>): from a <code>uint32_t</code> column the 4 by 4 grid's 16 cells became 4 keys, from a <code>uint64_t</code> one 16. No mutation of the answer was run for this.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>fewer cells than points means two shared one: <code>false</code></strong></td><td style="padding:4px 8px">the header's "exactly one point in each cell": n points in n cells, one each, exactly when no two share; four points at one place are <code>false</code> in the test. A shared cell let through is caught ("stratified: a shared cell not noticed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>after every grid has passed: <code>true</code></strong></td><td style="padding:4px 8px">the test expects <code>true</code> for 16 and 256 Sobol points, and <code>false</code> for 16 of Lesson 139's random ones. <code>true</code> returned after the first grid is caught ("stratified: true after the first grid").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>not <code>noexcept</code>, as the header declares it</strong></td><td style="padding:4px 8px">as Step 8's: a definition whose exception specification differs from its declaration's does not compile, and that holds this way round too: with <code>noexcept</code> added, the code does not build ("stratified: noexcept added (does not build)"). The set of cells takes memory, which can run out.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Every power-of-two prefix is stratified</span></li><li><span class="no-term">Owen scrambling keeps the strata</span></li><li><span class="no-term">The GPU&#x27;s Sobol points are bit for bit what your functions predict</span></li></ul><p>The GPU test runs a compute shader; without a Vulkan device it is reported as skipped. It compares 16,640 points, bit for bit, with your functions, and asks <code>IsStratified</code> of the GPU's own 256 points for one pixel. If it says that some of the 16,640 points differ ("... of 16,640 points differ"), the fault is in Steps 8 to 10 (OwenScramble's constants, the seed's place), not in <code>IsStratified</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>std::set&lt;uint64_t&gt;</code> keeps each value once; one number a cell, <code>column &lt;&lt; 32 | row</code> with <code>column</code> a <code>uint64_t</code>, is enough,
+every column and row being below 2^32. k is how many times 1 must be doubled to reach n. <code>double(1u &lt;&lt; a)</code> is 2^a.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>n = the number of points
+if n is 0, or n &amp; (n - 1) is not 0: return false
+k = the power of two: 2^k == n
+for a from 0 to k, k included:
+    cells = an empty set
+    for each point p:
+        column = floor(double(p[0]) * 2^a)
+        row    = floor(double(p[1]) * 2^(k - a))
+        insert (column &lt;&lt; 32) | row into cells
+    if cells holds other than n: return false   (fewer: two shared one)
+return true</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/PathTracing/LowDiscrepancy.cpp</code></p><pre><code>bool IsStratified(std::span&lt;const Point2&gt; points)
+{
+    const size_t n = points.size();
+    if (n == 0u || (n &amp; (n - 1u)) != 0u) return false;             // not a power of two
+    uint32_t k = 0u;
+    while ((size_t(1) &lt;&lt; k) &lt; n) ++k;
+    for (uint32_t a = 0u; a &lt;= k; ++a)                             // 2^a columns by 2^(k - a) rows
+    {
+        std::set&lt;uint64_t&gt; cells;
+        for (const Point2&amp; p : points)
+        {
+            const uint64_t column = uint64_t(double(p[0]) * double(1u &lt;&lt; a));
+            const uint64_t row = uint64_t(double(p[1]) * double(1u &lt;&lt; (k - a)));
+            cells.insert(column &lt;&lt; 32u | row);
+        }
+        if (cells.size() != n) return false;                       // two points shared a cell
+    }
+    return true;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>9 of 9 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 144 · Low-discrepancy sequences
+
+  9 of 9 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Every power-of-two prefix is stratified</span></li><li><span class="no-term">Owen scrambling keeps the strata</span></li><li><span class="no-term">The GPU&#x27;s Sobol points are bit for bit what your functions predict</span></li></ul></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 144)
+TestEngine.bat 144
+REM this lesson and every one before it
+TestEngine.bat 144 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Bits reversed, end to end</td><td>Step 8</td><td>end to end</td></tr>
+<tr><td>The first points of the Sobol sequence</td><td>Step 9</td><td>the first points</td></tr>
+<tr><td>Every power-of-two prefix is stratified</td><td>Step 11</td><td>stratified</td></tr>
+<tr><td>Owen scrambling keeps the strata</td><td>Step 11</td><td>the strata</td></tr>
+<tr><td>Owen scrambling is one-to-one</td><td>Step 10</td><td>one-to-one</td></tr>
+<tr><td>A scrambled point is each dimension scrambled with its own seed</td><td>Step 10</td><td>its own seed</td></tr>
+<tr><td>Unscrambled, every pixel makes the same error</td><td>Step 9</td><td>the same error</td></tr>
+<tr><td>At 256 points, scrambled Sobol errs less than half as much as random</td><td>Step 10</td><td>at 256 points</td></tr>
+<tr><td>The GPU&#x27;s Sobol points are bit for bit what your functions predict</td><td>Step 11</td><td>on the GPU</td></tr>
+</table>
+<p><strong>Done when</strong> all 9 pass, and <code>TestEngine.bat 144 upto</code> passes too. The last test runs a compute shader on the GPU.</p>
+<p>Of 27 small changes to the reference implementation's code for this lesson, 24 were caught by these tests, 2, a
+<code>noexcept</code> left off and one added, were refused by the compiler, and 1, the scramble worked out in 64 bits, passed them all, as it should: it gives the same bits
+(the maintainer's <a href="renders/144/mutations.py"><code>renders/mutations.py</code></a> and <a href="renders/144/mutations.out"><code>renders/mutations.out</code></a>). One more, <code>SobolDimension1</code>'s loop never shifting
+<code>i</code>, does not fail a test: it hangs the run (Step 9, <a href="renders/144/hang9.out"><code>renders/hang9.out</code></a> and <a href="renders/144/hang.out"><code>renders/hang.out</code></a>).</p>
+<div class="box"><span class="box-title">At work</span><p>Production path tracers draw their samples from scrambled low-discrepancy sequences for exactly this: about the cost of
+random numbers and less noise. Each bounce uses further dimensions, beyond the two built here, and the
+scrambling is what keeps one pixel's pattern from showing in the next.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="145-reservoir-storage.html">Lesson 145</a> is reservoir storage.</li>
+<li><a href="148-temporal-and-spatial-reuse.html">Lesson 148</a>'s App B takes each pixel's 16 neighbours from the first 16 points of this lesson's scrambled
+  Sobol set, each pixel with seeds of its own.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="143-refraction-and-caustics.html"><span class="arrow">←</span> 143. Refraction, total internal reflection and caustics</a>
+<a href="../reviews/chapter-6-2.html" class="next">Part 6 · Chapter 2 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

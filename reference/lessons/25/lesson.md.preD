@@ -1,0 +1,946 @@
+lesson: 25
+title: Rasterisation rules, sample locations and depth bias
+emoji: 🔺
+kind: Engine
+time: about two and a half hours: fifteen minutes of warm-up, an hour of reading and pictures, then eight steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 24, about fifteen minutes. A colleague's tile binner loses the ground when the camera looks down:
+before you change anything, find which of the three triangles has a vertex behind the eye, and what the binner does
+with it.
+
+@fixit 24a
+
+# Before you start
+
+@outcome
+Which samples a triangle covers, exactly: positions snapped to the subpixel grid, the edge function that tells a
+sample's side of an edge in whole numbers, and the rule for a sample exactly on an edge. Where the samples of a pixel
+are when there are several. Then depth bias: why two [[surfaces]] in one plane fight, and what Vulkan adds to one of them
+so that it wins. Your FRG gains one more Vulkan 1.0 feature and ten functions that write the specification's rules
+out. Seven of the 19 tests need a GPU, and six of those check the rules against what it draws and stores.
+
+**Time:** about two and a half hours: fifteen minutes of warm-up, an hour of reading and pictures, then eight steps,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Which samples a triangle covers {background}
+
+Lesson 24 ended with a triangle in framebuffer coordinates. The rule for which pixels it lights is called point
+sampling: a pixel is drawn when its sample point lies inside the triangle. With one sample a pixel, that point is the
+pixel's centre, (x + 0.5, y + 0.5). Lesson 24's GPU test left out every centre within 0.01 of an edge, because what
+happens there is a rule of its own. This lesson is that rule.
+
+A triangle whose three edges run through rows of centres, (2.5, 2.5), (10.5, 2.5), (2.5, 10.5), on the course's GPU:
+
+@terminal renders/make.out 4-20
+
+@figure coverage
+
+Row 2 is the top edge, column 2 the left edge, and the long edge from (10.5, 2.5) to (2.5, 10.5) runs through the centre
+of every pixel it crosses. The GPU lit the centres on the top and left edges, and none on the long one. Steps 2 to 4
+are why: the positions the GPU works with, the arithmetic that says which side of an edge a centre is on, and the rule
+for a centre exactly on one.
+
+## Step 2 · The subpixel grid {background}
+
+A GPU does not keep a vertex's framebuffer position as a float. It keeps x and y on a grid of
+{{subpixel precision|subpixel-precision|subpixel precision|The number of bits of a framebuffer position a GPU keeps below the pixel (VkPhysicalDeviceLimits::subPixelPrecisionBits): with 8, positions are rounded to steps of 1/256 of a pixel before rasterisation.}}:
+`VkPhysicalDeviceLimits::subPixelPrecisionBits` bits below the pixel. The specification gives only the number of bits,
+not how a position is brought onto the grid; the course's GPU rounds to the nearest step, as the measurement below shows. Vulkan asks for at least 4 bits (sixteenths of
+a pixel); its Roadmap 2026 profile asks for 8 (`VP_KHR_roadmap_2026`, in the profiles of the 1.4.357 registry the course
+installs: `VP_KHR_roadmap.json`; the 2022 and 2024 profiles set no number). The course's GPU has 8:
+
+@terminal renders/make.out 1-3
+
+The course's GPU is lavapipe: Mesa's Vulkan 1.4.318 driver, llvmpipe, which rasterises on the CPU. Every "on the
+course's GPU" on this page is a run on it, with validation layer 1.4.357 (the last line of the measurements).
+
+@figure snap
+
+A triangle whose left edge is put a hair right of column 2's centres, on the course's GPU:
+
+@terminal renders/make.out 123-128
+
+2.501 is 640.256 steps of 1/256: it rounds to 640, which is 2.5 exactly, so the centres are on the edge again, and lit.
+2.503 rounds to 641, a step to the right of them, and they are outside. A position exactly half-way between two steps,
+2.5 + 1/512, went to 640: the lower step, which is also the even one. This measurement cannot tell "to even" from
+"down", and the specification says neither. FRG's `SnapToSubpixel` (Step 13) rounds a half-way value to the even
+step: it agrees with the course's GPU here, and is a choice, not a measured rule.
+
+The grid is what makes the rest exact. With x and y as whole numbers of steps, the question "is this sample on that
+edge?" has a yes or no answer, with no rounding in it.
+
+## Step 3 · The edge function {background}
+
+For an edge from a to b, and a sample p, all three on the grid:
+
+E(a, b, p) = (b.x - a.x)(p.y - a.y) - (b.y - a.y)(p.x - a.x)
+
+It is twice the signed area of the triangle a, b, p. It is 0 when p is on the line through a and b, and its sign says
+which side p is on. With y running down the screen, as it does in framebuffer coordinates, E is positive when a, b, p
+run clockwise on the screen.
+
+@figure edge
+
+A triangle a, b, c is clockwise when E(a, b, c) > 0. Then a sample is inside it or on it when the edge function of each of its
+three edges, a to b, b to c and c to a, is 0 or more; it is strictly inside when all three are above 0, and on an edge
+when one or two are 0. A counter-clockwise triangle is turned round first (b and c swapped), so one test does for both
+windings. A triangle whose E(a, b, c) is 0 has no area, and covers nothing.
+
+With the coordinates whole numbers of 1/256 steps, the course's GPU's whole `viewportBoundsRange`, -32768 to 32768
+(Lesson 24's measurements), is a span of 65536 pixels, 2^24 steps; each difference is then at most 2^24, each product
+at most 2^48, and their difference at most 2^49: exact in 64-bit integers, where a float would round them. FRG's `ClassifySample` does exactly this
+for the triangle of Step 1 (+ inside, e on an edge):
+
+@terminal renders/make.out 21-37
+
+21 centres inside, 24 on an edge. The GPU lit the 21, and 15 of the 24.
+
+## Step 4 · A sample on an edge {background}
+
+The specification's whole rule for a sample on an edge is one sentence: "if two polygons lie on either side of a common
+edge (with identical endpoints) on which a sample point lies, then exactly one of the polygons must result in a covered
+sample for that fragment during rasterization" (Vulkan 1.4.357). Not zero, which would leave a crack; not two, which would draw the sample twice, and twice is visible when the
+two are blended. Step 1's triangle and the other half of its square, sharing the long edge:
+
+@terminal renders/make.out 55-71
+
+@terminal renders/make.out 72-88
+
+Each centre on the long edge went to the second triangle, and the square is covered once everywhere. Eight triangles
+round a point that is itself a pixel centre, their corners on pixel centres too:
+
+@terminal renders/make.out 89-105
+
+Every centre inside the fan once, none twice. The 53 dots round its border are of two kinds. 37 are outside it. The
+other 16 lie exactly on its outer edges: column 15 from row 1 to row 8 on its right edge (x = 15.5), row 15 from column
+8 to column 14 on its bottom edge (y = 15.5), and its top corner, (8.5, 0.5). No triangle keeps the 15 on the right and
+bottom edges, because they are on right and bottom edges. The top corner is on two edges of each of the two triangles
+that meet there, and in each one of the two runs down: (8.5, 0.5) to (8.5, 8.5) in one, (8.5, 0.5) to (15.5, 1.5) in the
+other. The centres on its left edge (column 0 from row 8 to row 14, x = 0.5) and at its corner
+(1.5, 1.5) are lit. That is the rule below at work. The specification does not say which of the two triangles gets a
+sample; one rule that meets it is the
+{{top-left rule|top-left-rule|top-left rule|A sample exactly on a triangle's edge is covered only if the edge is a top edge (level, with the triangle below it) or a left edge (with the triangle to its right). Two triangles sharing an edge see it from opposite sides, so exactly one covers the sample.}}:
+a sample on an edge is covered only if that edge is a top edge or a left edge of the triangle. For a triangle whose
+vertices run clockwise on the screen, a top edge is level and runs to the right, with the triangle below it; a left
+edge runs up the screen, with the triangle to its right. Two clockwise triangles sharing an edge have it in opposite
+directions, so it is top or left for exactly one of them.
+
+@figure topleft
+
+Direct3D's documentation describes the same rule for its triangles
+([Rasterization Rules](https://learn.microsoft.com/en-us/windows/desktop/direct3d11/d3d10-graphics-programming-guide-rasterizer-stage-rules)). The course's GPU follows it: the vertex order does not change the
+picture,
+
+@terminal renders/make.out 38-54
+
+and over 1000 random triangles with vertices on the half-pixel grid, where 1844 centres fell exactly on an edge, it lit
+every centre the top-left rule covers and no other:
+
+@terminal renders/make.out 129-132
+
+Read the measurement as two facts. Every centre strictly inside was lit and every one outside was not, with no exception
+among the 510156 such centres of the two runs: that is the specification's rule, and every GPU must do it. Which centres on an edge were lit
+matches the top-left rule exactly: that is this GPU's choice, and another Vulkan GPU may settle them another way, as
+long as two triangles sharing an edge cover each centre on it once. The tests check the first fact against every GPU,
+and the second only as "exactly once".
+
+A triangle of no area, with all three vertices on one line of centres, draws nothing:
+
+@terminal renders/make.out 106-122
+
+## Step 5 · Sample locations {background}
+
+With several samples a pixel, the pixel is not tested at its centre but at each sample's place in it, and a triangle
+covers the samples it covers: a pixel on an edge can be a quarter covered, or half. That is multisampling, which Lesson
+45 builds into the framework; here only where the samples are matters. When `standardSampleLocations` is true (Step 2's
+measurement: true on the course's GPU), they are at fixed places, given in a table in the specification, sample 0 first.
+(0, 0) is the pixel's top-left corner and (1, 1) its bottom-right:
+
+@figure samples
+
+The tests draw into an image of 4 samples a pixel and average them into the 16 by 16 canvas: a pixel then shows 0, 64,
+128, 191 or 255 for 0 to 4 samples covered. A rectangle whose right edge steps across pixel (5, 5) in sixteenths of a
+pixel:
+
+@terminal renders/make.out 133-151
+
+The count steps up just after 0.125, 0.375, 0.625 and 0.875: the x of the four samples. At exactly t = 0.125 the edge
+runs through sample 2, and the sample is not covered: a right edge, not top or left. The count is what the top-left rule
+gives at the table's [[locations]], at every step. Upright and level edges find the samples' x and y; they cannot say which
+x goes with which y. A slanting edge can, x + 2y = 15 + 3t:
+
+@terminal renders/make.out 188-205
+
+The samples' x + 2y are 0.625, 1.375, 1.625 and 2.375, for samples 0, 2, 1 and 3; the steps come just after 3t passes
+each. The level and the x + y sweeps were measured too, and agree:
+
+@details The level and the x + y sweeps
+@terminal renders/make.out 152-169
+@terminal renders/make.out 170-187
+@end
+
+## Step 6 · Two surfaces in one plane {background}
+
+A decal (a poster on a wall, a road marking on a road) is drawn in the same plane as the [[surface]] under it. Both pass
+through the depth test with `VK_COMPARE_OP_LESS`: the decal wins a pixel only where its depth is less than the wall's
+already there. A wall over the canvas, then a decal over part of it, in the same plane, on the course's GPU (d: the
+decal won; w: the wall stayed):
+
+@terminal renders/make.out 224-241
+
+The decal won 26 of the 45 centres it covers, in no pattern a program could predict:
+{{z-fighting|z-fighting|z-fighting|Two surfaces at the same depth, each winning the depth test at some pixels and losing at others, because their depths differ only by rounding: a speckle that changes as the camera moves.}}.
+The two are the same plane, but not the same triangles: the decal's vertices are other points of the plane, each depth
+rounded to a float, and each triangle's depth is interpolated from its own vertices. The measured differences:
+
+@terminal renders/make.out 263-266
+
+@figure decal
+
+Here none came out above the wall. From that, `VK_COMPARE_OP_LESS_OR_EQUAL` would have drawn this decal whole on this
+GPU (reasoned from the numbers, not drawn); Vulkan promises nothing about which way the two roundings go, so that would
+be luck, not a fix. The fix is to move the decal
+towards the viewer by a little more than the rounding:
+{{depth bias|depth-bias|depth bias|A value Vulkan adds to the depth of every fragment of a triangle, set in the pipeline: depthBiasConstantFactor times the depth format's smallest step, plus depthBiasSlopeFactor times the triangle's depth slope, optionally clamped.}}.
+The same decal with `SetDepthBias(-1.0f, 0.0f)`, a constant factor of -1:
+
+@terminal renders/make.out 242-262
+
+All 45. The other usual use is shadow maps, where a [[surface]] compares its depth with the depth it stored itself, seen
+from the light, and fights with itself the same way; this course traces its shadows instead (Lesson 129), so it builds
+no shadow map.
+
+## Step 7 · What depth bias adds {background}
+
+Vulkan adds o to the depth of every fragment of a triangle:
+
+o = dbclamp(m x depthBiasSlopeFactor + r x depthBiasConstantFactor)
+
+m is the triangle's depth slope (Step 8). r is the smallest difference in depth the depth image keeps apart, so the
+constant factor counts in steps of the image. For a fixed-point format of n bits it is the same at every depth: the GPU's choice, at most 2 x 2^-n (required to be exactly
+2^-n only when `VK_EXT_depth_bias_control`'s `depthBiasExact` asks for it; FRG's function returns 2^-n). For
+`D32_SFLOAT` it depends on the depth, because a float's steps do: r = 2^(e - n), where e is the exponent of the
+triangle's largest depth and n "the number of bits in the floating-point mantissa". FRG takes n as 23, the bits
+stored; a GPU that counts the hidden bit too, 24, would apply half that r. A flat triangle at depth z, constant factor
+1, on the course's GPU:
+
+@terminal renders/make.out 206-213
+
+@figure rfloat
+
+Each halving of the depth halves r, as FRG's `MinimumResolvableDifference` (Step 18) says in the last column. At
+depth 0 the GPU added nothing: a float 0 has no exponent to take, and the function returns 0 there too. r comes from
+the triangle's largest depth, not the pixel's: a triangle from 0.25 at the left of the canvas to 0.75 at the right gets
+2^-24 everywhere, even where its depth is 0.265625, whose own step would be 2^-25:
+
+@terminal renders/make.out 219-223
+
+Other constant factors at depth 0.5:
+
+@terminal renders/make.out 214-218
+
+A factor of 0.5 changed nothing. Half of 2^-24 added to 0.5 is exactly half-way between two floats, and rounds back to
+0.5: a bias smaller than one step of the image may be lost in it.
+
+For the fixed-point formats the course's GPU is less tidy. The same table, at a depth that is a whole number of the
+format's steps:
+
+@terminal renders/make.out 267-272
+
+Large factors shift the depth one step each. Small ones land on whole steps, up to about one more than the factor:
+0.25 and 0.5 add 1, factors 1, 1.5 and 2 all add 2, 3 and 4 both add 4; and -1 takes it 2 down on D16
+but 1 down on D24. The specification lets a GPU use an r of up to twice 2^-n for a fixed-point format; what this GPU does
+fits no single r, and why was not found out here. So the lesson's GPU tests read the bias back from a `D32_SFLOAT` depth
+image, where the course's GPU matches the formula exactly; on a fixed-point image, a factor of a few is the safe way to
+be sure of a step.
+
+## Step 8 · The slope {background}
+
+A constant may not be enough for a [[surface]] seen at a slant. There, depth changes fast across a pixel, so a small
+difference in where two triangles' depths are computed becomes a large difference in depth: that is reasoning, not a
+measurement (on this GPU a constant of -1 was enough for the decal of Step 6). The slope factor scales m, how fast the
+triangle's depth changes per pixel at its steepest:
+
+m = sqrt((dz/dx)^2 + (dz/dy)^2), or, as Vulkan allows, max(|dz/dx|, |dz/dy|)
+
+@figure slope
+
+A triangle pair whose depth runs 0.125 + x / 32 + y / 64 across the canvas, on the course's GPU:
+
+@terminal renders/make.out 273-280
+
+The GPU added 0.03125 for a slope factor of 1: the larger part, not the length (0.0349). The last column is
+FRG's `DepthBias` (Step 18) with the larger part; it agrees on every line, the clamp's three lines among them. A clamp
+above 0 is a ceiling, below 0 a floor, and a floor below a positive bias does nothing. Because the specification
+allows either form of m, FRG's `MaxDepthSlope` has both, and the GPU tests accept either.
+
+The GPU test of the decal puts its corners on the grid of sixteenths of a pixel, the coarsest grid Vulkan allows (Step
+2), so that no GPU's snapping shifts them and the decal's plane is the wall's on every GPU. Its first decal had corners
+off that grid: (3.3, 2.7), (13.1, 4.9) and (6.2, 12.6). On the learner's AMD Radeon RX 9070 XT (9 November) that decal
+came out 0.030011 in front of the wall, where `DepthBias` gives 0.030000; the test allows a difference of 10^-5. That
+GPU is not here: the number is the one that run reported, and it was not repeated. What snapping would do was worked out
+here, in `renders/snapdecal.py`, under stated assumptions: the corners snapped to steps of 1/256 of a pixel, their
+depths left as given, the depth taken at pixel (5, 3)'s centre from the plane through the snapped corners, the bias of
+-1 and -1 with the larger part of the slope and r = 2^-24:
+
+@terminal renders/snapdecal.out 1-3
+
+With the slope taken from the snapped corners too, 0.0300109, near the 0.030011 reported: a GPU that computes depth
+from the snapped corners tilts the decal's plane a little. That run did not print the GPU's `subPixelPrecisionBits`,
+and which pixel it reported is not kept, so this fits one number; it does not measure the GPU's grid. The course's GPU keeps the decal's
+depth to within two steps of 2^-24 of the wall's (Step 6) with 8 bits of subpixel precision (Step 2), so it does not
+take that decal's depth from snapped corners.
+
+## Step 9 · The clamp's feature {background}
+
+A clamp other than 0 needs the device's `depthBiasClamp` feature. Without it, on the course's GPU, the same pipeline
+made by hand twice: first as the tests make their calls, with the tests' own messenger, which stops in the validation
+layer every call the layer reports as an error; then with that messenger switched off, so that the driver is handed the call:
+
+@terminal renders/make.out 281-290
+
+Under the tests' messenger nothing is made: the validation layer (1.4.357, the last line of the measurements) names
+the rule broken, `VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754`, and the call returns -1000011001,
+`VK_ERROR_VALIDATION_FAILED`. Handed the call, the driver creates the pipeline, and only the layer names the rule,
+heard this time through FRG's own messenger, whose callback returns `VK_FALSE` and so lets the call go on: without the
+layer, nothing would name it. The part after them is what FRG's `Build` says once Step 12 is written: it refuses,
+before Vulkan sees the pipeline, with the setter in the message,
+as it refuses Lesson 23's polygon mode and line width and Lesson 24's depth clamp. A clamp given as dynamic state, set
+with `vkCmdSetDepthBias` when drawing, is not the pipeline's: the rule then is that call's
+(`VUID-vkCmdSetDepthBias-depthBiasClamp-00790`), which `Build` cannot see.
+
+# Part 2 · Where the code goes
+
+## Step 10 · One feature, and three files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Devices/Device.cpp` (yours, from Lesson 24) | a setter, and a row in Lesson 23's table | 11 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 24) | one more rule in `MissingDeviceFeatures` | 12 |
+| `frg/src/Rasterizer/Rasterization.cpp` (new) | the ten functions of `Rasterization.hpp`, inside `namespace FRG::Rasterizer` | 13 to 18 |
+
+Run `TestEngine.bat 25` (Linux: `./TestEngine.sh 25`) before writing anything. Seventeen tests wait for the eleven new
+functions:
+
+@terminal sim/step-0.txt 3-8
+
+Two fail rather than wait, because Lesson 24's `MissingDeviceFeatures` and Lesson 23's `Build` are yours already, and
+neither knows the clamp:
+
+@terminal sim/step-0.txt 9-15
+
+@terminal sim/step-0.txt 32-37
+
+Your `Build` hands the pipeline to Vulkan, the validation layer reports it, and the tests' messenger stops the call
+(Step 9): `Build` gets a failed result, `VulkanCallFailed`, and the test counts the layer's error.
+
+@terminal sim/step-0.txt 85-93
+
+Twelve of the tests need no GPU; seven need one, and six of those draw.
+
+# Part 3 · Build it
+
+## Step 11 · A row and a setter {quick} `DeviceBuilder& SetDepthBiasClamp(bool enabled);`
+
+@job
+One more setter on Lesson 06's `DeviceBuilder`, in your `frg/src/Devices/Device.cpp` (inside `namespace FRG::Devices`):
+`SetDepthBiasClamp` records whether the device is to be made with Vulkan 1.0's `depthBiasClamp` feature (Step 9), and
+returns the builder. Then one more row in Lesson 23's table of Vulkan 1.0 features, `kFeatures10`, in the same file, so
+that the device really gets the feature and `EnabledFeatures` reports it. Neither can fail.
+
+@idea
+1. **The setter only records.** The builder keeps a description of the device it will make. Its `features`, a
+   `DeviceFeatures`, has a `depthBiasClamp` flag that starts off, as every Vulkan 1.0 feature does: a device asks only for what it
+   uses. The setter writes the caller's flag there and gives back the builder itself, so that calls chain, exactly as
+   Lesson 24's three setters do ([Lesson 24](lesson:24#step-9), Step 9).
+2. **The row is what reaches the device.** Lesson 23 ([Lesson 23](lesson:23#step-10), Step 10) made `kFeatures10`, one
+   row a feature: where the feature lives in `DeviceFeatures`, where in Vulkan's `VkPhysicalDeviceFeatures`, and its
+   name. Four [[helpers]] there walk the rows: `Lacking10` gives the names of what was asked for and the GPU lacks,
+   `Wanted10` gives Vulkan's structure with exactly what was asked for switched on, `AnyWanted10` says whether anything
+   was asked for, and `Report10` fills what `EnabledFeatures` gives back. So a new feature is one row, and not a line
+   more in `Create`.
+3. **Without the row, the flag never reaches Vulkan.** `Create` first copies what was asked for into what
+   `EnabledFeatures` reports, and `Report10` then corrects only the features that have a row (Lesson 23, Step 10). With
+   no row, the device is made without the feature, yet `EnabledFeatures` still says it is on. So `MissingDeviceFeatures`
+   (Step 12) finds nothing missing, `Build` hands the pipeline to Vulkan, the validation layer reports
+   `VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754`, and the tests' messenger stops the call (Step 9).
+
+@plan
+1. In `Device.cpp`, `DeviceBuilder::SetDepthBiasClamp`: copy the flag it is given into the `depthBiasClamp` field of
+   the description's features; return the builder.
+2. In the same file, at the end of `kFeatures10`, add one row: the `depthBiasClamp` member of `DeviceFeatures`, the
+   `depthBiasClamp` member of `VkPhysicalDeviceFeatures`, and the name `"depthBiasClamp"`, written as the rows already
+   there are.
+3. Nothing else changes: `Lacking10`, `Wanted10`, `AnyWanted10` and `Report10` pick the new row up as they are.
+
+@rules
+the setter stores the flag it is given in the description's `depthBiasClamp` | the header: off by default, on when asked. The test checks that a new builder has it off, turns it on, and reads the description back. A setter that sets nothing fails that test and the two GPU tests that clamp a bias (renders/mutations.out).
+one row in `kFeatures10` pairs `DeviceFeatures::depthBiasClamp` with `VkPhysicalDeviceFeatures::depthBiasClamp` | the header of `Device::Create`: the device has the features asked for, Vulkan 1.0's enabled through a `VkPhysicalDeviceFeatures2` in the chain. The clamp test first needs `Build` to make the pipeline, and stops at "Build failed" otherwise. With the row left out, `EnabledFeatures` still says the feature is on (station 3), so before Step 12 and after it alike `Build` hands the pipeline to Vulkan, the layer reports `VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754`, the tests' messenger stops the call, and the test stops at "Build failed: vkCreateGraphicsPipelines" (renders/rowleftout-step-12.txt; renders/rowleftout-step-18.txt has the layer's message in its log). It draws with a clamp of 0.01 under the validation layer and fails on any error it reports, and unless the bias, 0.03125 unclamped on the course's GPU (Step 8), comes out as the clamp, 0.01, to within 1e-6. The row left out, or a row that enables Vulkan's `depthClamp` in its place, fails it and Step 18's GPU bias test (renders/mutations.out).
+the row's name is "depthBiasClamp" | a GPU that lacks a feature asked for is refused as `FeatureUnsupported` (the header of `Device::Create`), and the refusal names the feature by this name, so the reader knows which. The course's GPU offers the feature (Step 2's measurement, line 3), so no test sees the name: checked only by reading it (a misspelt name passes, renders/mutations.out).
+
+@checks The clamp test reads its depth from a `D32_SFLOAT` depth image: on a GPU that cannot draw into one, it is reported as skipped, with that reason.
+
+@hint
+Lesson 24, Step 9 is the pattern, for one feature: one assignment, then `return *this;`, and a row written as the rows
+already in `kFeatures10` are. The feature's field has the same name in `DeviceFeatures` as in
+`VkPhysicalDeviceFeatures`.
+
+@pseudo
+SetDepthBiasClamp(enabled): desc_.features.depthBiasClamp = enabled
+                            return *this
+
+kFeatures10, after Lesson 24's rows, one more:
+    &DeviceFeatures::depthBiasClamp,
+    &VkPhysicalDeviceFeatures::depthBiasClamp, "depthBiasClamp"
+
+@mine
+
+@seen Two: the setter, and the GPU test that clamps a bias of 0.03125 to 0.01 with no validation error, now that the
+feature reaches the device. The two that failed before still fail: they are Step 12's.
+
+## Step 12 · The clamp in MissingDeviceFeatures {quick} `std::vector<std::string> MissingDeviceFeatures(const GraphicsPipelineDesc& desc, const Devices::DeviceFeatures& enabled);`
+
+@job
+One more rule in `MissingDeviceFeatures`, in your `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (Lesson 23's
+function, with Lesson 24's rule): a pipeline whose depth bias has a clamp other than 0, on a device that has not enabled
+`depthBiasClamp`, gets one message naming the clamp, the feature and the setter that turns it on. `Build`, which has
+called this function since Lesson 23, turns that message into a refusal without a line changed. It cannot fail.
+
+@idea
+1. **The specification's rule, condition by condition.** `VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754` has
+   four conditions and one requirement. The first condition, that the pipeline has [[pre-rasterization]] shader state,
+   is true of every pipeline `Build` makes. The other three are questions the code asks: the bias is on, the bias is not
+   dynamic state, and the device lacks the feature; the fourth question is whether the requirement, a clamp of 0.0, is
+   broken. Leave any one out, and a valid pipeline is refused.
+2. **"Not 0", not "above 0".** The rule says the clamp must be 0.0. A negative clamp, a floor (Step 8), needs the feature
+   as much as a ceiling does, and so does NaN, which is not equal to 0.
+3. **Dynamic state wins.** With `VK_DYNAMIC_STATE_DEPTH_BIAS`, the pipeline's clamp is never used: the clamp comes from
+   `vkCmdSetDepthBias` when drawing, and the specification checks it there (`VUID-vkCmdSetDepthBias-depthBiasClamp-00790`,
+   Step 9), where `Build` cannot see it. This is the shape of Lesson 23's line-width rule
+   ([Lesson 23](lesson:23#step-11), Step 11), a few lines above in the same function: a value in the pipeline that
+   counts only when it is not given at draw time. That rule's `std::find` over the dynamic states is the one to copy.
+4. **Say which setting, and which setter.** The message names the clamp's value, the feature, and
+   `DeviceBuilder::SetDepthBiasClamp(true)`: the reader sees what asked for the feature and what turns it on.
+5. **`Build` needs nothing new.** Since Lesson 23, `Build` turns a list from this function that is not empty into one
+   `FeatureUnsupported` error with every message in it, before any Vulkan call. One new rule here, and `Build` refuses
+   the clamp on every GPU the same way, with no validation error.
+
+@plan
+1. In `GraphicsPipelineBuilder.cpp`, in `MissingDeviceFeatures`, after Lesson 24's depth-clamp rule and before the
+   `return`: find out whether `VK_DYNAMIC_STATE_DEPTH_BIAS` is among the description's dynamic states, as the
+   line-width rule does for its own state.
+2. If the description's [[rasterization]] state has depth bias on, its clamp is not `0.0f`, the bias is not dynamic, and
+   the enabled features lack `depthBiasClamp`: print the clamp with `"%g"` into a small character array.
+3. Add one message to the list: `"a depth bias clamp of "`, the printed clamp, then
+   `" needs the depthBiasClamp feature: DeviceBuilder::SetDepthBiasClamp(true)"`.
+4. Leave `Build` as it is.
+
+@rules
+the bias on, a clamp other than 0, `VK_DYNAMIC_STATE_DEPTH_BIAS` not among the dynamic states, and a device without `depthBiasClamp`: one message, "a depth bias clamp of 0.01 needs the depthBiasClamp feature: DeviceBuilder::SetDepthBiasClamp(true)", with the clamp's value in place of 0.01 | `VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754`, and the header of `MissingDeviceFeatures`: one message naming the setting and the setter. The course's GPU creates such a pipeline when it is handed one, and only the validation layer objects (Step 9's measurement, with the tests' messenger switched off; under the tests the layer's report stops the call, and nothing is made). The test looks for "depthBiasClamp", "SetDepthBiasClamp" and "0.01" in the list; the value left out of the message fails it (renders/mutations.out). Printing the value with "%f" (0.010000, which holds "0.01") passes, so the "%g" is checked only by reading it.
+`!= 0.0f`, not `> 0.0f` | the rule is "must be 0.0": a negative clamp needs the feature as much as a ceiling, and so does NaN, which is not 0. The test gives -0.01 and NaN, and expects the message for both; `> 0` fails it (renders/mutations.out).
+only with depth bias on | the specification's rule is about a pipeline that uses depth bias; a clamp left over in a pipeline with the bias off is never used. The test turns the bias off after setting a clamp (`SetDepthBias(false)`) and expects nothing; the clamp checked with the bias off fails it (renders/mutations.out).
+not for dynamic state | with `VK_DYNAMIC_STATE_DEPTH_BIAS` the pipeline's clamp is ignored, and the one given to `vkCmdSetDepthBias` is checked there (`VUID-vkCmdSetDepthBias-depthBiasClamp-00790`), as the header says. The test adds the dynamic state and expects nothing; the dynamic state not looked at fails it (renders/mutations.out).
+nothing on a device with the feature, or for a clamp of 0 | the specification's rule asks for neither. The test expects an empty list for both; the device's feature not looked at, or a clamp of 0 named too, fails it (renders/mutations.out).
+`Build`, on a device without the feature, refuses the pipeline as `FeatureUnsupported`, "SetDepthBiasClamp" in its detail, and creates nothing | the header of `Build`: a pipeline that needs what the device lacks is `FeatureUnsupported`, every message in one error, and nothing is created. The `Build` test checks the code, the setter's name in the detail, and that the validation layer said nothing. The rule left out fails it as well as the `MissingDeviceFeatures` test (renders/mutations.out).
+
+@checks
+
+@hint
+Lesson 23's line-width rule, a few lines above in the same function, is the pattern: `std::find` over
+`desc.dynamicStates` says whether the state is dynamic, and `std::snprintf` with "%g" into a small `char` array prints
+the value (`"%g"` takes a `double`). The fields are in `desc.rasterization`, which `SetDepthBias(constant, slope,
+clamp)` fills, turning the bias on.
+
+@pseudo
+MissingDeviceFeatures(desc, enabled), as it is, then before its return:
+    dynamicBias = VK_DYNAMIC_STATE_DEPTH_BIAS is in desc.dynamicStates
+    if desc.rasterization.depthBiasEnable
+       and desc.rasterization.depthBiasClamp != 0
+       and not dynamicBias and not enabled.depthBiasClamp:
+        clamp = desc.rasterization.depthBiasClamp, printed with "%g"
+        add "a depth bias clamp of " + clamp + " needs the "
+            + "depthBiasClamp feature: "
+            + "DeviceBuilder::SetDepthBiasClamp(true)"
+    return missing
+
+@mine
+
+@seen Four: the feature tests. `Build` refuses the clamp without being touched, because it already calls this function.
+
+## Step 13 · The grid and the edge function {quick} `SubpixelPosition SnapToSubpixel(float x, float y, uint32_t bits) noexcept;   int64_t EdgeFunction(SubpixelPosition a, SubpixelPosition b, SubpixelPosition p) noexcept;`
+
+@job
+`SnapToSubpixel` brings a framebuffer position onto the subpixel grid of Step 2: x and y as whole numbers of steps of
+1 / 2^`bits` of a pixel, each rounded to the nearest step. `EdgeFunction` is Step 3's E(a, b, p) for three positions on
+that grid, in whole numbers: 0 exactly when p is on the line through a and b, and its sign saying which side. Both go
+in a new file, `frg/src/Rasterizer/Rasterization.cpp`, which Steps 14 to 18 fill too. Neither can fail.
+
+@idea
+1. **A new file, in its module.** `Rasterization.cpp` starts with its module's `Pch.hpp` (the standard library the
+   [[Rasterizer]] module uses) and its header, and puts every function of Steps 13 to 18 inside
+   `namespace FRG::Rasterizer`, where the header declares them. It needs no `using namespace` line: everything it uses
+   is its own module's (`FramebufferPosition` comes from Lesson 24's `Clipping.hpp`, in the same module) or Vulkan's.
+2. **Snap: a whole number of steps.** A coordinate times 2^bits is a number of steps of 1/2^bits of a pixel; rounded to
+   the nearest whole number, it is the point of the grid the GPU keeps (Step 2). From here on, every question about an
+   edge is asked in whole numbers, with no rounding in the answer.
+3. **Half-way goes to the even step.** `std::llrint` rounds to the nearest whole number, and a value exactly half-way to
+   the even one (the default rounding mode), and gives a `long long`. That agrees with Step 2's one measured half-way
+   value (640.5 became 640); `std::llround`, which takes half-way away from 0, would not. The multiply in `double` is a
+   choice: 2^bits is a power of two, so the product is exact in a float too, and a float version passes this lesson's
+   tests (renders/mutations.out, "13 snap: a float scale (passes)"); in `double`, the product and `std::llrint`'s
+   argument are the same type, and nothing is converted in between.
+4. **The edge function: subtract, then multiply.** Step 3's formula on whole numbers. Each difference is small and
+   exact; the two products are the only large numbers, and in `int64_t` they fit: on the course's GPU a difference is at
+   most 2^24 steps and a product at most 2^48 (Step 3). In a float they would round, and 0 would no longer mean
+   "exactly on the edge". `SubpixelPosition`'s fields are already `int64_t`, so the arithmetic is 64-bit with nothing
+   more to write.
+
+@plan
+1. Make `frg/src/Rasterizer/Rasterization.cpp`: the module's `Pch.hpp`, then `Rasterizer/Rasterization.hpp`, then
+   the namespace `FRG::Rasterizer`, left open to the end of the file (Steps 14 to 18 add to it).
+2. `SnapToSubpixel`: work out 2 to the power of the bits as a `double` (`std::ldexp` does it); multiply x by it, in
+   `double`, and round the product with `std::llrint`; the same for y. Return the two whole numbers as a
+   `SubpixelPosition`.
+3. `EdgeFunction`: Step 3's formula on the three positions' fields: the two differences from a, multiplied crosswise,
+   the second product taken from the first. Return it.
+
+@rules
+inside `namespace FRG::Rasterizer` | the header declares them there. Outside it, without a `using namespace FRG::Rasterizer;` line, g++ stops at once: `error: 'SubpixelPosition' does not name a type`. With that line, this step's two functions compile without a word, but as new functions of the global namespace, not the header's: the header's stay unwritten, so the tests that need them go on waiting (reasoned from the link, not run). The compiler first objects in Step 14, at the first call from one of these functions to another, in the helper: `error: call of overloaded 'SnapToSubpixel(const float&, const float&, uint32_t&)' is ambiguous` (each case compiled here with g++ 13.3, the answer's code [[moved]] outside the namespace; MSVC's wording was not checked).
+each coordinate times 2^`bits`, rounded to the nearest whole number | the header; Step 2: the course's GPU rounds to the nearest step. The test expects (2.5, 10.5) at 8 bits to be (640, 2688), 2.501 to be 640 and 2.503 641, -0.001 to be 0, (-1, -0.25) to be (-256, -64), 2.5 at 4 bits 40, and 20000 to be 5120000. Truncated instead of rounded, or always at 8 bits, it fails (renders/mutations.out).
+a value half-way between two steps goes to the even one | the header's note on `SnapToSubpixel`. The test of 640.5 and 641.5, which expects 640 and 642, pins it; `std::llround` fails it (renders/mutations.out).
+E(a, b, p) = (b.x - a.x)(p.y - a.y) - (b.y - a.y)(p.x - a.x), in `int64_t` | the header: exact, and positive when a, b, p run clockwise on the screen. The test expects 65536 for a = (0, 0), b = (256, 0), p = (0, 256), below an edge running right; -65536 above it, or with the edge turned round; 0 on the line, beyond b too; and the exact value for coordinates of -2^23 and 2^23 steps, where a difference is 2^24 and a product 2^48. The two products the other way round (the sign turned), or the arithmetic in float, fail it (renders/mutations.out).
+`noexcept`, as the header declares every function of Steps 13 to 18 | a definition without it does not match its declaration, and g++ stops: `error: declaration of 'int64_t FRG::Rasterizer::EdgeFunction(SubpixelPosition, SubpixelPosition, SubpixelPosition)' has a different exception specifier` (compiled here). Nothing in them can throw: arithmetic on numbers that fit, and static tables.
+
+@checks
+
+@hint
+`std::ldexp(1.0, int(bits))` is 2^bits as a `double`. `std::llrint` rounds in the current rounding mode, which is to
+the nearest, half-way to even, unless a program changes it. `SubpixelPosition`'s two fields are `int64_t`, so the
+edge function's subtractions and products are 64-bit with nothing more to write.
+
+@pseudo
+namespace FRG::Rasterizer { ... } round the whole file (Steps 13 to 18)
+
+SnapToSubpixel(x, y, bits):
+    scale = 2^bits, as a double
+    return { llrint(x * scale), llrint(y * scale) }   (in double)
+
+EdgeFunction(a, b, p):
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+
+@mine
+
+@seen Six: the snapping and edge-function tests.
+
+## Step 14 · Inside, outside, on an edge {think} `SampleCoverage ClassifySample(const std::array<FramebufferPosition, 3>& triangle, float x, float y, uint32_t bits = 8u) noexcept;`
+
+@job
+`ClassifySample` says where a sample lies against a triangle, as the GPU sees them: `Inside` when it is strictly inside
+every edge, `OnEdge` when it is exactly on at least one edge and inside the others, `Outside` otherwise. The triangle
+may come in either winding; one of no area covers nothing. The answer is for the grid of `bits` (8 unless the caller
+says), so the vertices and the sample are both snapped first. It cannot fail.
+
+@idea
+1. **Everything onto the grid.** The three vertices are snapped with the caller's bits by `SnapToSubpixel` (Step 13,
+   which gives a `SubpixelPosition` in whole steps), and so is the sample: the GPU tests snapped positions (Step 2), and
+   a sample measured on another grid than its edges could be a fraction of a step off. A pixel centre or a standard
+   sample location is on the grid already; a caller may pass any point.
+2. **Turn the triangle clockwise.** `EdgeFunction` (Step 13) of the three vertices themselves is twice the triangle's
+   area, with a sign. Below 0, the triangle runs counter-clockwise, and swapping vertices 1 and 2 turns it round: then
+   one sign test does for both windings. Exactly 0, and the triangle has no area and covers nothing.
+3. **A helper for both.** Step 15 needs the same snapped, clockwise vertices, so stations 1 and 2 (for the vertices) go
+   in a helper of their own, in an unnamed namespace in this file: it fills three snapped positions and says whether
+   there is any area.
+4. **Three edge functions decide.** For the edges v0 to v1, v1 to v2 and v2 to v0: any one below 0, and the sample is
+   outside; all above 0, inside; 0 with none below, on an edge (Step 3).
+
+@plan
+1. In an unnamed namespace, a helper that takes the triangle, the bits, and three `SubpixelPosition`s to fill: snap each
+   vertex with `SnapToSubpixel` and the bits.
+2. In the helper: take `EdgeFunction` of the three snapped vertices; if it is below 0, swap the second and the third.
+   Return whether it was other than 0.
+3. `ClassifySample`: call the helper; if there is no area, return `Outside`.
+4. Snap the sample with the same bits.
+5. For each of the three edges, each vertex to the next and the last to the first: take `EdgeFunction` of the edge and
+   the sample. Below 0: return `Outside` at once. Exactly 0: remember that the sample is on an edge.
+6. After the three: `OnEdge` if one was 0, `Inside` otherwise.
+
+@rules
+the vertices and the sample snapped with the caller's bits, the sample rounded as a vertex is | the header: snapped to the grid of `bits` first. The test puts an edge at 2.501, on the centres to a GPU with 8 bits, and one at 2.503, which is not; one at 2.52, on them with 4 bits and not with 8; and a sample 0.4 of a step either side of Step 1's left edge, which rounds onto it (639.6 and 640.4 steps both round to 640). The sample floored or rounded up, or the vertices always snapped at 8 bits, fails it (renders/mutations.out).
+either winding gives the same answer: when E(v0, v1, v2) is below 0, v1 and v2 are swapped | the header: "either winding". The test classifies Step 1's triangle in both orders and expects the same answers; left unturned, three tests fail (renders/mutations.out).
+no area is `Outside`, for every sample | the header: a triangle of no area covers nothing. The test gives three vertices on one line and samples on that line; not refused, it fails (renders/mutations.out).
+any edge function below 0 is `Outside`; none below and at least one exactly 0 is `OnEdge`; all above 0 is `Inside` | the header's three answers. For Step 1's triangle the test expects every centre's answer, 21 inside and 24 on an edge; `OnEdge` never given fails it (renders/mutations.out).
+the GPU must agree | the specification's rule for every GPU: a centre inside is covered, one outside is not. 400 random triangles, half with vertices on the GPU's own grid (at most 1/256) and half on the half-pixel grid, classified with the GPU's `subPixelPrecisionBits`: every centre called `Inside` must be lit, and every one called `Outside` must not; centres `OnEdge` are the GPU's choice and not compared. The test also expects some centre to fall on an edge, so that the half-pixel triangles did their job. A triangle left unturned fails it (renders/mutations.out).
+
+@checks
+
+@hint
+The helper, in an unnamed namespace, can take the triangle and `bits` and fill a `std::array<SubpixelPosition, 3>`
+given by reference, returning whether there is any area; `std::swap` turns the triangle round. `(i + 1) % 3` is the
+next vertex, the last one's being the first.
+
+@pseudo
+SnappedClockwise(triangle, bits, v):     (unnamed namespace)
+    each v[i] = SnapToSubpixel(triangle[i].x, triangle[i].y, bits)
+    area = EdgeFunction(v[0], v[1], v[2])
+    if area < 0: swap v[1] and v[2]
+    return area != 0
+
+ClassifySample(triangle, x, y, bits):
+    if not SnappedClockwise(triangle, bits, v): return Outside
+    p = SnapToSubpixel(x, y, bits)
+    onEdge = false
+    for each i = 0, 1, 2:
+        e = EdgeFunction(v[i], v[(i + 1) % 3], p)
+        if e < 0: return Outside
+        if e == 0: onEdge = true
+    return OnEdge if onEdge, else Inside
+
+@mine
+
+@seen Eight: the classification test, and the GPU test: 400 random triangles, where every centre `ClassifySample` calls
+`Inside` is lit and every one it calls `Outside` is not.
+
+## Step 15 · The top-left rule {think} `bool IsTopLeftEdge(SubpixelPosition from, SubpixelPosition to) noexcept;   bool TopLeftCovers(const std::array<FramebufferPosition, 3>& triangle, float x, float y, uint32_t bits = 8u) noexcept;`
+
+@job
+`IsTopLeftEdge` says whether the edge from `from` to `to`, of a clockwise triangle, is a top edge or a left edge (Step
+4). `TopLeftCovers` says whether a triangle covers a sample under the top-left rule: a sample inside is covered, one
+outside is not, and one exactly on an edge is covered only when it is on top or left edges alone. The triangle may come
+in either winding, and the grid is the caller's `bits`, as for `ClassifySample`. Neither can fail.
+
+@idea
+1. **Only the edge's direction.** Two clockwise triangles that share an edge have it in opposite directions (Step 4).
+   So a rule that looks only at which way an edge runs gives a sample on it to exactly one of them: no crack, and
+   nothing drawn twice.
+2. **Which directions.** With y running down, an edge of a clockwise triangle that runs up the screen has the triangle
+   on its right: a left edge. A level edge that runs to the right has the triangle below it: a top edge. Every other
+   direction is neither. In numbers, going from `from` to `to`: y falls, or y stays and x grows.
+3. **Step 14, with one change.** `TopLeftCovers` takes the snapped, clockwise vertices from Step 14's helper (or "no
+   area", and then nothing is covered) and snaps the sample the same way. Then an edge function below 0 is not covered,
+   and one of exactly 0 is covered only on a top or left edge. A sample at a vertex is on two edges, and both must be
+   top or left. The figure is the decision for one sample.
+
+@figure covers
+
+@plan
+1. `IsTopLeftEdge`: dx and dy from the first position to the second, in whole steps; return true when dy is below 0,
+   or when dy is 0 and dx is above 0.
+2. `TopLeftCovers`: call Step 14's helper with the triangle and the bits; if there is no area, return false. Snap the
+   sample with the same bits.
+3. For each of the three edges, as in Step 14, take its edge function with the sample. If it is below 0, or exactly 0
+   on an edge that `IsTopLeftEdge` says is neither top nor left, return false at once.
+4. After the three, return true.
+
+@rules
+`IsTopLeftEdge`: true for an edge that runs up the screen or level to the right, false for every other direction | the header. The test gives six edges: level to the right, straight up, and up a little to the right are true; level to the left, straight down, and down a little to the left are false. A level edge to the left counted as top, or "down" taken for "up" as if y ran up the screen, fails it (renders/mutations.out).
+`TopLeftCovers` uses Step 14's snapped, turned vertices, and snaps the sample the same way | the header: either winding, on the caller's grid. The test checks both windings of Step 1's triangle; that the edge at 2.52 covers the centre at 2.5 with 4 bits, where it snaps onto it as a left edge, and not with 8; and that a sample 0.4 of a step left of the left edge rounds onto it and is covered. The sample floored fails it (renders/mutations.out).
+no area: not covered; an edge function below 0: not covered; 0 on an edge that is not top or left: not covered; otherwise covered | the header: "covered only if every edge it is on is a top or left edge". Step 1's triangle has centres at its three corners: (2.5, 2.5), on its top and left edges, is covered; (10.5, 2.5) and (2.5, 10.5), each on the long edge too, are not. The test expects exactly the 36 centres inside it or on its top and left edges, none on the long one. Returning true at the first top or left edge fails it and the GPU test; covering a sample on any edge fails it (renders/mutations.out).
+two triangles sharing an edge cover each centre on it once | what Vulkan asks of every GPU (Step 4). The test counts over every centre of the canvas: the square's two halves cover each centre inside the square once and none outside, and the fan of eight covers every centre once.
+the GPU must agree | the GPU test draws each triangle adding 0.125, so a pixel's value counts the triangles that covered it, and expects each count to be what `TopLeftCovers` says: 1 inside the square and 0 outside it, 1 everywhere for the fan. Those counts are what any rule that meets Vulkan's must give, so a GPU with another rule for edges passes too.
+
+@checks
+
+@hint
+Step 14's helper gives the snapped, clockwise vertices and says whether there is any area. The loop over the three
+edges is Step 14's, with one condition for "not covered": below 0, or 0 and not a top or left edge.
+
+@pseudo
+IsTopLeftEdge(from, to):
+    dx, dy = to.x - from.x, to.y - from.y
+    return dy < 0 or (dy == 0 and dx > 0)
+
+TopLeftCovers(triangle, x, y, bits):
+    if not SnappedClockwise(triangle, bits, v): return false
+    p = SnapToSubpixel(x, y, bits)
+    for each i = 0, 1, 2:
+        e = EdgeFunction(v[i], v[(i + 1) % 3], p)
+        if e < 0, or e == 0 and not IsTopLeftEdge(v[i], v[(i + 1) % 3]):
+            return false
+    return true
+
+@mine
+
+@seen Eleven: the top-left tests, and the GPU's, each centre covered once, as `TopLeftCovers` says. The GPU test draws
+its own shapes, not Step 4's pictures: a square from (2, 2) to (10, 10) cut along its diagonal x + y = 12, which runs
+through centres while the square's sides run between them; and eight triangles round (8, 8) covering the whole canvas,
+whose four edges to the corners run through centres.
+
+## Step 16 · The standard sample locations {quick} `std::span<const SampleLocation> StandardSampleLocations(VkSampleCountFlagBits samples) noexcept;`
+
+@job
+`StandardSampleLocations` returns where the samples of a pixel are, for 1, 2, 4, 8 or 16 samples a pixel: the
+specification's table "Standard Sample [[Locations]]" (in its Multisampling section), sample 0 first, each as a
+`SampleLocation` from (0, 0), the pixel's top-left corner, to (1, 1), its bottom-right (Step 5). For anything else it
+returns an empty span. It cannot fail.
+
+@idea
+1. **Data, not logic.** Five tables copied from the specification, and a choice between them by the sample count.
+2. **The order is the numbering.** Sample i is row i: `gl_SampleID` (Lesson 45) and a sample mask name samples by that
+   index. Two rows swapped leave the pixel's set of places the same, and rename two samples.
+3. **Tables that outlive the call.** A `std::span` only points at its elements; it does not own them. So the tables are
+   `static constexpr` arrays: they live as long as the program, are filled in when it is compiled, and cost nothing
+   when the function is called. A local array would be gone when the function returns, and the span would point at
+   nothing.
+4. **None is an empty span.** 32 and 64 samples have no standard [[locations]] ("do not have standard sample [[locations]]"),
+   and a value that is not one count is no count at all. An empty span says "none" without a value set aside to mean
+   it.
+
+@plan
+1. `StandardSampleLocations`: five arrays of `SampleLocation`, static and constexpr, for 1, 2, 4, 8 and 16 samples, each
+   the specification's table in its order, x then y in each entry. Copy them with care (the pseudocode has them too).
+2. A `switch` on the count: `VK_SAMPLE_COUNT_1_BIT` gives the first array, and so on to `VK_SAMPLE_COUNT_16_BIT`.
+3. Anything else, the `default`: an empty span.
+
+@rules
+the five tables, in the specification's order, sample i its i-th row | the header: "sample 0 first, from the specification's table". The CPU test checks every entry of every table against the specification's, and that every entry of the 2- to 16-sample tables is in the pixel, from 0 up to but not including 1, and none repeats. Two entries of the 4-sample table swapped fail it, and no other test (renders/mutations.out).
+an empty span for `VK_SAMPLE_COUNT_32_BIT`, `VK_SAMPLE_COUNT_64_BIT`, and anything that is not one count | the header; the specification gives 32 and 64 no standard [[locations]], and a GPU with them may put them anywhere. The test expects empty for 32, 64 and the value 3; the 1-sample table given for them fails it (renders/mutations.out).
+the GPU must agree | the specification: a GPU whose `standardSampleLocations` is true puts its samples at these places. With 4 samples a pixel, the GPU test sweeps edges across pixel (5, 5), upright, level and at two slants, and expects the number of samples covered at each step to be the number of the table's [[locations]] that `ClassifySample` puts inside. Counts cannot tell which sample is which, so the order is checked by the CPU test alone. The sweeps are chosen so that no edge runs exactly through a sample, and the test stops at once, failed, if `ClassifySample` says one does.
+
+@checks The GPU test is reported as skipped, with its reason, on a GPU whose `standardSampleLocations` is false or that cannot draw 4 samples a pixel.
+
+@hint
+`std::span<const SampleLocation>` is made from a C array by returning the array; `return {};` is the empty span. A
+`switch` on `samples`, with `VK_SAMPLE_COUNT_1_BIT` and the other four as its cases, and a `default`, needs no other
+test. `SampleLocation` is two floats, x then y, so each entry can be written in braces.
+
+@pseudo
+k1  = (0.5, 0.5)
+k2  = (0.75, 0.75), (0.25, 0.25)
+k4  = (0.375, 0.125), (0.875, 0.375), (0.125, 0.625), (0.625, 0.875)
+k8  = (0.5625, 0.3125), (0.4375, 0.6875), (0.8125, 0.5625),
+      (0.3125, 0.1875), (0.1875, 0.8125), (0.0625, 0.4375),
+      (0.6875, 0.9375), (0.9375, 0.0625)
+k16 = (0.5625, 0.5625), (0.4375, 0.3125), (0.3125, 0.625),
+      (0.75, 0.4375), (0.1875, 0.375), (0.625, 0.8125),
+      (0.8125, 0.6875), (0.6875, 0.1875), (0.375, 0.875),
+      (0.5, 0.0625), (0.25, 0.125), (0.125, 0.75), (0.0, 0.5),
+      (0.9375, 0.25), (0.875, 0.9375), (0.0625, 0.0)
+      (each a static constexpr array of SampleLocation, x then y)
+
+StandardSampleLocations(samples):
+    1 -> k1   2 -> k2   4 -> k4   8 -> k8   16 -> k16
+    anything else -> an empty span
+
+@mine
+
+@seen Thirteen: the table, and the GPU's samples, found by four sweeps across a pixel of a 4-sample image.
+
+## Step 17 · The depth slope {think} `std::optional<DepthSlope> DepthSlopeOf(const std::array<FramebufferPosition, 3>& triangle) noexcept;   float MaxDepthSlope(const DepthSlope& slope, bool approximate = false) noexcept;`
+
+@job
+`DepthSlopeOf` finds how fast depth changes across a triangle: dz/dx and dz/dy of the plane through its three
+framebuffer positions, in depth per pixel. A triangle of no area has no plane, and gets nothing back. `MaxDepthSlope`
+turns a slope into the m that depth bias scales (Step 8): its length, or, with `approximate`, the larger of its two
+parts. Neither can fail.
+
+@idea
+1. **A plane through three points.** Through vertex 0, the plane is z - z0 = a (x - x0) + b (y - y0), and a and b are
+   dz/dx and dz/dy. Vertices 1 and 2 each give one equation in a and b.
+2. **Two equations, two unknowns: Cramer's rule.** With the edges from vertex 0, (x1, y1, z1) and (x2, y2, z2), the
+   equations are z1 = a x1 + b y1 and z2 = a x2 + b y2. The number Cramer's rule divides by, x1 y2 - x2 y1, is Step 3's
+   edge function of the three vertices again: twice the signed area. At 0 there is no area and no plane, so nothing
+   comes back, and there is no division by 0.
+3. **In double, until the result.** A large triangle's edges are long and its depth changes small, and a float product
+   of the two keeps only 24 bits. That is a margin, not a measured need: a float version passes this lesson's tests
+   (renders/mutations.out, "17 slope: in float (passes)").
+4. **Two forms of m.** `MaxDepthSlope` gives the slope's length, or, asked to approximate, the larger of its two parts'
+   sizes: Vulkan allows either (Step 8), and a test that compares with a GPU must accept both. Step 8's figure shows
+   them.
+
+@plan
+1. `DepthSlopeOf`: in `double`, the edges from vertex 0 to vertex 1 and to vertex 2, each as an x, a y and a z
+   difference.
+2. The determinant: the first edge's x times the second's y, minus the second's x times the first's y. If it is 0,
+   return `std::nullopt`.
+3. Otherwise dz/dx and dz/dy by Cramer's rule (the hint has both fractions), each turned into a `float`, as a
+   `DepthSlope`.
+4. `MaxDepthSlope`: asked to approximate, return the larger of the two parts' sizes (`std::fabs`, `std::max`);
+   otherwise the square root of the sum of their squares, worked in `double`, as a `float`.
+
+@rules
+dz/dx and dz/dy of the plane through the three vertices, by Cramer's rule | the header. The test expects 1/32 and 1/64 for the first of Step 8's two slope triangles, to within 1e-7; the same for the other half of the plane, and for the other winding (which turns the determinant and both numerators round); and 0 and -0.05 for a triangle whose depth falls from 0.9 to 0.4 down the screen. dz/dx and dz/dy swapped fail it (renders/mutations.out).
+a triangle of no area gives `std::nullopt` | the header: "nothing for a triangle of no area, which has no plane". The test gives three points on one line; a slope of 0 given for it fails it (renders/mutations.out).
+`MaxDepthSlope`: sqrt(dz/dx^2 + dz/dy^2); with `approximate`, max(|dz/dx|, |dz/dy|) | the header, and the specification, which allows either (Step 8). The test expects 5/32 for (3/32, 4/32) and 0.5 for (-0.3, -0.4), each to within 1e-7; exactly 4/32 and 0.5 approximated, for (3/32, 4/32) and (-0.5, 0.25); and 0 for no slope. `approximate` ignored fails it; the sum of the two sizes, a form Vulkan does not allow, fails it and both GPU depth bias tests (renders/mutations.out).
+
+@checks
+
+@hint
+Cramer's rule for the two equations: det = x1 y2 - x2 y1, dz/dx = (z1 y2 - z2 y1) / det, dz/dy = (x1 z2 - x2 z1) /
+det. `double(triangle[1].x) - triangle[0].x` makes the subtraction a `double` one. `std::optional<DepthSlope>` takes a
+`DepthSlope` or `std::nullopt` in a `return`. `std::sqrt`, `std::fabs` and `std::max` do the rest.
+
+@pseudo
+DepthSlopeOf(triangle):         (all in double)
+    x1, y1, z1 = vertex 1 minus vertex 0
+    x2, y2, z2 = vertex 2 minus vertex 0
+    det = x1 * y2 - x2 * y1
+    if det == 0: return nothing
+    return DepthSlope { (z1 * y2 - z2 * y1) / det,
+                        (x1 * z2 - x2 * z1) / det }, each as a float
+
+MaxDepthSlope(slope, approximate):
+    if approximate: return max(|slope.dzdx|, |slope.dzdy|)
+    return sqrt(dzdx * dzdx + dzdy * dzdy), in double, as a float
+
+@mine
+
+@seen Fifteen: the slope tests.
+
+## Step 18 · r, and the bias {quick} `float MinimumResolvableDifference(VkFormat format, float maxDepth) noexcept;   float DepthBias(float maxSlope, float r, float constantFactor, float slopeFactor, float clamp) noexcept;`
+
+@job
+`MinimumResolvableDifference` is Step 7's r for a depth format: the smallest difference in depth it keeps apart, which
+the constant factor counts in. For a float format it depends on `maxDepth`, the triangle's largest depth; for a format
+with no depth it is 0. `DepthBias` is Step 7's o: the slope part and the constant part added, then clamped as the
+specification's dbclamp says. Neither can fail.
+
+@idea
+1. **r for a fixed-point format: one step.** A depth format of n bits keeps 2^-n apart, the same at every depth: n is
+   16 for the two D16 formats and 24 for the two D24 formats (a stencil's 8 bits are not depth). Vulkan lets a GPU use
+   up to twice that (Step 7); 2^-n is the exact value, and the one FRG returns.
+2. **r for a float format: one step at the largest depth's exponent.** 2^(e - 23), with e the exponent of the
+   triangle's largest depth: 1 <= |maxDepth| / 2^e < 2. `std::ilogb` gives exactly that e (-1 for 0.5 and 0.9, -2 for
+   0.25). `std::frexp` counts from 0.5 instead, one more, and would double r.
+3. **No exponent, no r.** 0, infinity and NaN have no exponent to take: `std::ilogb` returns numbers at the ends of an
+   `int` for them (with GCC and glibc on Linux, as measured here, `INT_MIN` for 0 and NaN and `INT_MAX` for infinity),
+   and taking 23 from `INT_MIN` overflows. A denormal's r would round to 0 anyway: its e is -127 or below, and 2^-150 is
+   below the smallest float there is, 2^-149. `std::isnormal` is false for all four, so one check gives 0 for them;
+   Step 7 measured the GPU adding nothing at depth 0.
+4. **The bias: add, then clamp.** o is the slope part plus the constant part (Step 7). The clamp has three cases: above
+   0 it is a ceiling, below 0 a floor, and 0 means no clamp at all, not a clamp to 0. NaN fails both comparisons and so
+   falls through to no clamp, as the specification says. Step 7's figure is r against depth.
+
+@plan
+1. `MinimumResolvableDifference`: a `switch` on the format. `VK_FORMAT_D16_UNORM` and `VK_FORMAT_D16_UNORM_S8_UINT`:
+   return 2 to the power -16 (`std::ldexp` of `1.0f` and `-16`).
+2. `VK_FORMAT_X8_D24_UNORM_PACK32` and `VK_FORMAT_D24_UNORM_S8_UINT`: 2 to the power -24.
+3. `VK_FORMAT_D32_SFLOAT` and `VK_FORMAT_D32_SFLOAT_S8_UINT`: if the largest depth is not a normal number
+   (`std::isnormal`), return `0.0f`; otherwise 2 to the power of its exponent (`std::ilogb`) minus 23.
+4. Every other format, the `default`: `0.0f`.
+5. `DepthBias`: the slope times the slope factor, plus r times the constant factor.
+6. If the clamp is above 0, return the smaller of that sum and the clamp; if it is below 0, the larger; otherwise the
+   sum as it is.
+
+@rules
+`VK_FORMAT_D16_UNORM`, `VK_FORMAT_D16_UNORM_S8_UINT`: 2^-16; `VK_FORMAT_X8_D24_UNORM_PACK32`, `VK_FORMAT_D24_UNORM_S8_UINT`: 2^-24, at every depth | the header. The stencil bits do not count. The test checks each of the four, at depths from 0 to 0.9; 2^-32 for `D24_UNORM_S8_UINT`, or `D16_UNORM_S8_UINT` left out, fails it (renders/mutations.out).
+`VK_FORMAT_D32_SFLOAT`, `VK_FORMAT_D32_SFLOAT_S8_UINT`: 2^(e - 23), e from `std::ilogb(maxDepth)` | the header; the specification's "the number of bits in the floating-point mantissa", taken as the 23 stored (Step 7). The test expects 2^-24 for 0.5 and 0.9, 2^-25 for 0.25, 2^-27 for 0.0625 and 2^-23 for 1. `std::frexp`'s exponent fails it and the GPU bias test; so does 2^(e - 24), the hidden bit counted: the course's GPU applies the r of 23 bits (renders/mutations.out).
+a `maxDepth` that is not a normal number gives 0 | the header: 0, infinity and NaN have no exponent to take. The test gives all three; `maxDepth == 0` in place of the check fails it (renders/mutations.out).
+any other format gives 0 | the header: a format with no depth has nothing to bias. The test asks for `VK_FORMAT_R8G8B8A8_UNORM`; 2^-24 given for it fails it (renders/mutations.out).
+`DepthBias`: maxSlope x slopeFactor + r x constantFactor, added before any clamp | the header; Step 7's o. The test compares exactly: r and -2r for constant factors 1 and -2, 0.0625 for slope 0.03125 and factor 2, 0.03125 + 100 r for a constant factor of 100 with a slope factor of 1; and 0.01 for a ceiling of 0.01 on the whole sum, the constant's part too. A clamp on the slope part alone fails it and the GPU bias test (renders/mutations.out).
+the clamp: above 0, at most `clamp`; below 0, at least `clamp`; 0 or NaN, none | the header and the specification's dbclamp. The test expects 0.01 for a ceiling of 0.01, -0.01 for a floor of -0.01, a floor below a positive bias and a ceiling above a negative one to change nothing, and a NaN clamp to change nothing. A floor or a ceiling not applied, or a clamp of 0 taken as a ceiling, fails it (renders/mutations.out).
+the GPU must agree | the specification's formula. Into a `D32_SFLOAT` depth image: a constant factor of 100 at depths 0.5, 0.9, 0.25 and 0.125, and on a ramp from 0.25 to 0.75 at three pixels, whose r comes from 0.75, each to within half an r; and, on Step 8's slope triangles, seven cases of (constant, slope factor, clamp), (0, 1, 0), (0, -2, 0), (100, 1, 0), (0, 1, 0.01), (100, 1, 0.01), (0, -1, -0.01) and (0, 1, -0.01), against `DepthBias` with either form of m, to within 1e-6. The decal test draws a wall and a decal in its plane (Steps 6 and 8) with `VK_COMPARE_OP_LESS` and a bias of -1 constant and -1 slope, and expects the decal at every centre `ClassifySample` calls `Inside` (more than 30 of them), its depth in front of the wall's by `DepthBias`'s value, with either form of m and r from the decal's largest depth, to within 1e-5.
+
+@checks Two of these tests, the GPU's bias and the decal, read their depth from a `D32_SFLOAT` depth image: on a GPU that cannot draw into one, they are reported as skipped, with that reason.
+
+@hint
+`std::ldexp(1.0f, n)` is 2^n as a `float`. `std::isnormal` is false for 0, a denormal, infinity and NaN. Write the
+format cases as a `switch` with two labels on each return, and a `default`. For the clamp, `std::min` and `std::max`.
+
+@pseudo
+MinimumResolvableDifference(format, maxDepth):
+    D16_UNORM, D16_UNORM_S8_UINT:            2^-16
+    X8_D24_UNORM_PACK32, D24_UNORM_S8_UINT:  2^-24
+    D32_SFLOAT, D32_SFLOAT_S8_UINT:
+        maxDepth not a normal number:        0
+        otherwise:                           2^(ilogb(maxDepth) - 23)
+    any other format:                        0
+
+DepthBias(maxSlope, r, constantFactor, slopeFactor, clamp):
+    bias = maxSlope * slopeFactor + r * constantFactor
+    if clamp > 0: return min(bias, clamp)
+    if clamp < 0: return max(bias, clamp)
+    return bias                 (a clamp of 0, or NaN: none)
+
+@mine
+
+@seen All 19: the bias tests, the GPU test of the biases of Steps 7 and 8 against `DepthBias` (a constant of 100 at four
+depths and on the ramp, and the slope and clamp cases), and the decal, which now
+wins at every centre it covers, by the bias `DepthBias` computes.
+
+# Run the tests
+
+## Step 19 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 25)
+TestEngine.bat 25
+REM this lesson and every one before it
+TestEngine.bat 25 upto
+```
+
+@tests
+The device builder records depthBiasClamp | the setter
+A depth bias clamp reaches the device, and holds the bias at the clamp | the row in the table
+MissingDeviceFeatures names depthBiasClamp for a depth bias clamp other than 0 | the new rule: `!= 0`, not dynamic
+Build refuses a depth bias clamp on a device without depthBiasClamp | the new rule, through Lesson 23's `Build`
+SnapToSubpixel rounds a position to the nearest step of the subpixel grid | `std::llrint`, in `double`
+EdgeFunction is 0 on the line, and its sign tells the side | whole numbers, `int64_t`
+ClassifySample finds each centre inside, outside or exactly on an edge | snapped, turned clockwise, area 0
+The GPU lights every centre inside a triangle and none outside | the GPU agrees with `ClassifySample`
+IsTopLeftEdge: a level edge running right is a top edge, an edge running up is a left edge | `dy < 0`, or level and running right
+TopLeftCovers settles each centre on a shared edge for exactly one of the two triangles | every edge the sample is on
+The GPU covers each centre on a shared edge exactly once | the GPU agrees with `TopLeftCovers`'s counts
+StandardSampleLocations holds the specification's table | the five tables
+With 4 samples, the GPU's samples are where the table says | the GPU agrees with the 4-sample table
+DepthSlopeOf finds how fast depth changes across a triangle | Cramer's rule, in `double`
+MaxDepthSlope is the slope's length, or the larger of its two parts | both forms of m
+MinimumResolvableDifference: 2^-n for a fixed-point format, 2^(e - 23) for a float one | `std::ilogb`, not `std::frexp`
+DepthBias scales the slope and r, adds them, then clamps | dbclamp's three cases
+The GPU adds the depth bias DepthBias computes | the GPU agrees with Steps 17 and 18
+A depth bias lets a decal win over the wall it lies on | depth bias, used for what it is for
+
+**Done when** all 19 pass, and `TestEngine.bat 25 upto` passes too. Seven need a GPU; on a machine without one they
+are skipped, and say so. Three skip on a GPU that cannot draw into a `D32_SFLOAT` depth image, and one on a GPU without
+the standard sample [[locations]], each with its reason.
+
+`renders/mutations.py` makes 46 small changes to the reference implementation's code for this lesson, each aimed at
+a rule of Steps 11 to 18 (a sample floored instead of rounded, `!std::isnormal` written as `== 0`, a floor clamp left
+out, among them), and runs these tests on each; `renders/mutations.out` says which test caught it. 42 were caught. The
+four that pass are the ones the steps say no test can tell apart: the snap's scale and the slope's arithmetic in
+`float` instead of `double` (Steps 13 and 17), the feature's name in the row (Step 11), and the clamp printed with "%f"
+(Step 12).
+
+@box At work
+A rasteriser's rules are where "it looks right" and "it is right" part company. The habit this lesson's tests show is
+to split every claim about a GPU in two: what the specification requires of every GPU (every centre inside is lit, a
+shared edge is covered once, the samples are where the table says), which a test can demand; and what this GPU chose
+where the specification leaves a choice (which triangle gets a centre on an edge, which form of m, how a fixed-point
+bias rounds), which a test must accept in every allowed form or it fails a correct GPU. A test that demands one allowed
+choice fails a correct GPU; the colleague's line check of fixit 23a was one. Decals and z-fighting are the everyday case:
+the depth of two [[surfaces]] in one plane differs by rounding, which no GPU promises to make go your way, so give one of
+them a bias, and choose the factors by measuring, as Step 6 did.
+@end
+
+# Going deeper
+
+@details Why whole numbers
+With floats, "is this centre exactly on the edge?" depends on the order of the multiplications, and two triangles that
+share an edge could each compute the edge function with a different rounding: a centre could fall outside both, a
+crack, or inside both. On the grid of Step 2 the edge function is exact, so the two triangles get exactly opposite
+values for every sample, and the top-left rule (or any rule like it) settles a 0 once. This is why the grid exists, and
+why it is a limit of the device: more bits are finer positions, but larger products to keep exact.
+@end
+
+@details What a GPU does with all those samples
+Testing every sample of every pixel one by one would be slow. The edge functions are linear: along a row, each changes
+by the same amount per pixel, so one addition per edge moves to the next sample, and many samples can be tested at once.
+That is the method of Pineda's paper "A Parallel Algorithm for Polygon Rasterization" (SIGGRAPH 1988). How a particular
+GPU walks a triangle (in tiles, in what order) is not documented here and was not measured: the rules say which
+samples must be covered, not how a GPU gets there, and the course's GPU is a CPU rasteriser.
+@end
+
+# Where this shows up next
+
+- Lesson 26 is images: the ones this lesson's tests draw into by hand, with their layouts.
+- Lesson 43 is depth precision and reversed depth: why a float depth image's steps are where Step 7's figure puts them.
+- Lesson 45 is multisampling and resolve: the 4-sample image of Step 5, built into the framework, and `gl_SampleID`.

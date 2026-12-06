@@ -1,0 +1,148 @@
+REVIEW1 of Lesson 21 "Shaders and the pipeline builder" (independent reviewer, 7 November 2026)
+
+SUMMARY: The lesson's measurements, VUIDs, test titles, counts and step-by-step "What you see now" all check out
+against make.out, sim/ and validusage.json, and the answer compiles against the current headers. Four statements are
+false (a log line quoted "from a test run" that no run printed; "has 2 sources: gave it twice", a case the builder
+makes impossible and that Step 5 itself rules out; "three headers declare all of it", missing PipelineVariants.hpp;
+"the tests assemble without any modules"). The tests are thin for a builder this size: 13 of 13 plausible mistakes I
+put into refimpl.cpp pass all 45 tests, several of them mistakes the page itself warns about.
+
+What I ran
+- Read lesson.md (802 lines), the built page lessons/21-pipeline-builder.html (text extracted, every code block compared
+  with answer/src: all code lines come from the answer; no leftover markup), answer/src/*.cpp, the headers
+  GraphicsPipelineBuilder.hpp, ShaderModule.hpp, Pipeline.hpp, PipelineVariants.hpp, Test21Pipeline.cpp (all 45 tests).
+- renders/make.out against measure21.cpp (what each case builds, with which device and attachments).
+- sim/summary.json: diffed the passing set step by step; every @seen count and every "which tests pass now" sentence
+  matches (2, 3, 10, 11, 11, 11, 12, 13, 14, 15, 16, 18, 20, 31, 34, 34, 44, 45). @terminal ranges (final.txt 15, 66-68;
+  step-0.txt 3-8, 96-104) show what the text says; step-0 lists exactly 86 functions, the first three as stated.
+- The @tests table against the test names: 45 rows, identical, in order. GPU tests: 11 (FRG_REQUIRE_GPU), 9 of them
+  draw: matches the outcome, Step 7 and "Done when".
+- All four VUIDs (stage-02096, flags-07984, pPushConstantRanges-00292, vkCmdDraw-colorAttachmentCount-06179) looked up
+  in /usr/share/vulkan/registry/validusage.json: exist, and the paraphrases match. vk.xml: nothing extends
+  VkPipelineDepthStencilStateCreateInfo (Step 2 is right); the rasterisation and multisample extenders named in
+  "Going deeper" exist. Spec prose (not in the 1.3.275 registry) checked in a newer Vulkan-Docs source found on this
+  machine (/tmp/work-0/l27/vkdocs, commit b94f8bd2 of 30 October 2026): "If there is no depth attachment then the
+  depth test is skipped" (fragops.adoc 1842) backs Step 4's third bullet.
+- Every cross-reference looked up: Lesson 01, 02 Step 6, 05 Step 18 (FRG_ASSERT), 06 Step 14, 08 (line 267 promises
+  SetCullMode/SetFrontFace), 10 Step 17 (Set changes the last option), 11 Step 6 (the "dangling" figure), 15 Step 2 and
+  Step 11, 17 Steps 2, 14 and 15; 18, 26, 30, 45, 47, 55 Step 12, 89, 99. TestBonus.cpp does add attributes in
+  two orders. docs/LINUX-SETUP.md installs libshaderc-dev; TestEngine.sh honours CXX and writes build/build.log;
+  TestEngine.bat links shaderc_shared.lib only with cl. All true, with the exceptions in the findings.
+- g++ -fsyntax-only -Wall -Wextra of each answer file against the course's current headers (several headers changed
+  after the sims, 5 to 7 November): no errors.
+- Rendered the page with playwright/chromium, screenshotted all 7 figures and ran a text-overlap check (none found);
+  looked at each figure against the code.
+- 13 mutations of refimpl.cpp, one at a time, each with ./TestEngine.sh 21 in a copy of frg/ (script
+  /tmp/work-0/revtools/mut.py, list /tmp/work-0/rev21/m21.py, output /tmp/work-0/rev21/mut21.out). Unchanged:
+  45 of 45. Every mutation: MISSED, 45 of 45 (finding 6).
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 17b and 21a (results in finding 12).
+
+Findings
+
+1. E  lesson.md line 258 (Step 9, "What you write" 6). The page quotes, "as in this line from a test run":
+   `Fragment shader compiled: /tmp/frg_test21.frag (704 bytes of SPIR-V, 84.3 ms)`. No run printed 84.3 ms:
+   sim/final.txt
+   line 67 has 84.2 ms, the step runs 81.4 ms, upto.txt 72.3 ms (grep 'frg_test21.frag (704' sim/*.txt). A number
+   presented as pasted output was retyped. Fix: 84.2 ms, or show it with @terminal sim/final.txt 67-67.
+
+2. E  lesson.md line 585 (Step 21, @why "the counts in the messages"): ""has 0 sources" and "has 2 sources" are
+   different mistakes: one forgot the code, one gave it twice." Two sources cannot happen through the builder: every
+   AddShader overload sets exactly one of file, spirv and module, AddStage refuses a second stage of a kind, and
+   desc_ is private (Desc() is const or a move-out). Step 5, line 139, says so itself: "A stage added twice never reaches
+   Validate". A learner who tries to make the "two sources" message appear cannot. Only 0 is reachable: AddShader("",
+   stage), AddShader(std::span<const uint32_t>{}, stage), AddShader(VK_NULL_HANDLE, stage), or AddShader(code) with the
+   empty ShaderCode of a failed load. Fix: say the count guards a description assembled by other means; give the four
+   ways to get 0, which is the mistake a learner can really make (a failed LoadShaderCode whose error was ignored).
+   Also see finding 6: the rule has no test.
+
+3. E  lesson.md line 185 (Step 7): "ShaderModule.hpp, GraphicsPipelineBuilder.hpp and Pipeline.hpp declare all of it."
+   The table above it lists PipelineVariants.cpp, whose Specialization::Info is declared in PipelineVariants.hpp
+   (PipelineVariants.hpp line 93), not in any of the three. Fix: "..., Pipeline.hpp and PipelineVariants.hpp declare
+   all of it".
+
+4. E  lesson.md line 392 (Step 13, @why "`modules[i]` or null"): "the tests assemble without any modules". Two of the
+   eight assembly tests pass modules (fake handles): "Stages, vertex input, ..." (Test21Pipeline.cpp 459-461,
+   FakeModule(1), FakeModule(2), and it checks pStages[1].module == FakeModule(2)) and "Rasterisation setters ..."
+   (500-502). Fix: "most tests assemble with no modules, or with made-up handles, to check the states alone; ...".
+
+5. G  lesson.md lines 82-85 (Step 2) and 504-516 (Step 18): SetMultisampleState is said to "replace one whole, pNext
+   included", but AssembleGraphicsPipeline (answer line 138; Step 13 item 3) always overwrites pSampleMask with
+   &desc.sampleMask. A VkPipelineMultisampleStateCreateInfo of yours with its own pSampleMask loses it silently, and its
+   mask becomes SetSampleMask's (0xFFFFFFFF by default). Neither the page nor the header (line 247, "the whole
+   multisample state at once") says so, and no test covers it. Fix: say it in Step 18's @why ("a pSampleMask in a state
+   of your own is replaced: give the mask with SetSampleMask"), or make SetMultisampleState copy *state.pSampleMask into
+   desc_.sampleMask when it is not null, and test it.
+
+6. G  Test21Pipeline.cpp: 13 of 13 mutations of refimpl.cpp pass all 45 tests (mut21.out). Each is a mistake a
+   learner can make, several of them ones the page warns about, so "Compare with mine" is the only thing that would
+   catch them:
+   a. Step 13 @why line 391 warns that push_back into out.specializations "would move every slot and leave the earlier
+      stages pointing at freed memory". Mutation: clear(), then push_back(Info()) and point at back(): MISSED. The only
+      test with a specialization puts it on the fragment stage, the last one, whose pointer a later push_back never
+      moves. Fix: a test that specializes the vertex stage (stage 0) and the fragment stage, and checks
+      pStages[0].pSpecializationInfo->pData.
+   b. Validate's source-count rule removed: MISSED. Fix: CHECK(contains(GraphicsPipelineBuilder().AddShader(
+      std::span<const uint32_t>{}, ShaderStage::Vertex)...Validate(), "0 sources")) in "The new rules ...".
+   c. AddLayoutFromReflection never merges (Step 20 @why line 552 explains the merge and VUID-...-00292): MISSED. The
+      test reflects one stage once. Fix: reflect k_push_frag twice (or a vertex and a fragment shader with the same
+      16-byte block) and expect one range whose stageFlags has both.
+   d. Build gives a layout of yours an owner (destroyed twice): MISSED. No GPU test uses SetLayout, though the header
+      (line 290) and Step 23-24 promise it is never destroyed. Fix: a GPU test that builds with SetLayout, destroys the
+      Pipeline, then uses or destroys the layout itself, under ValidationWatch.
+   e. Hash: topology not mixed, depth state not mixed, dynamic states not sorted, bindings not sorted: all MISSED. Step
+      22 @why line 622 says "Any other field left out is a pipeline found by mistake", but the test changes only
+      culling,
+      a blend constant and a shader path (plus stage and push-range order). Attributes in two orders are only in the
+      optional bonus tests (TestBonus.cpp 96-108, one binding); bindings in two orders, nowhere. Fix: a table-driven
+      test that changes each setter once from Complete() and
+      expects a different hash, and builds the bindings and the dynamic states in two orders.
+   f. ShaderModule::Create's "fewer than SPIR-V's 5-word header" branch (Step 11 item 2) removed: MISSED. Fix: Create
+      from 3 words, expect InvalidSpirv and "3 words".
+   g. Validate's push-range sum done in 32 bits (Step 21 @why line 587): MISSED. Fix: AddPushConstantRange(VERTEX,
+      0xFFFFFFF0u, 0x20u) must be refused.
+   h. Build passes no defines to LoadShaderCode: MISSED. Fix: the GPU GLSL test adds a file that #errors without a
+      define and builds it with AddShader(path, stage, defines).
+   i. Build never names the pipeline (Step 24 @why line 678): MISSED. Fix: hard to observe without a debugger;
+      at least say on the page that no test checks it.
+   j. SetSpecialization's assertion for a stage the pipeline lacks (Step 14 item 7) removed: MISSED. Fix: add it to
+      the ExpectAssertions block of "Shaders come from a path, ...".
+   Also untested and stated: SetColorWriteMask and SetBlendEquation with an attachment out of range (Step 15), and
+   LastStage's assertion (SetEntryPoint before any shader, Step 14).
+
+7. S  lesson.md lines 127-129 (Step 4, fourth bullet): VUID-vkCmdDraw-colorAttachmentCount-06179 begins "If the
+   dynamicRenderingUnusedAttachments feature is not enabled and ..." (validusage.json). The page gives the rule
+   without its condition. On the course's device the feature is off, so the rule does apply, but a learner who meets
+   VK_EXT_dynamic_rendering_unused_attachments later will find the page said more than Vulkan does. Fix: "...says that,
+   unless the dynamicRenderingUnusedAttachments feature is on, a draw's ...".
+
+8. S  lesson.md line 514 (Step 18, @why): "multisampling needs images with several samples, which Lesson 26 makes and
+   Lesson 45 resolves". Lesson 26 gives ImageBuilder::SetSamples (Image.hpp line 173) but makes no multisampled
+   image; its own "next" (lesson 26 line 657) says "Lesson 45 is images with several samples a pixel, and resolving
+   them". Fix: "which Lesson 45 makes and resolves".
+
+9. S  lesson.md line 587 (Step 21, @why "the sum in 64 bits"): cites Lesson 15, Step 2, which is about a 64-bit
+   offset + count (and itself sends the reader to Lesson 11, Step 10). The idea carries over, but the learner looking
+   it up finds 64 bits where this step says 32. Fix: "(the same wrap round as Lesson 15, Step 2, there in 64 bits)".
+
+10. S  diagrams.py build(): the flow has no exit for a stage whose code fails (a compile error, bad SPIR-V), which is
+    the one failure Step 24's @why spends most words on ("logged once, where it happened"). Fix: a red side box off
+    "a module for each stage": "its error, with the context added; logged where it happened, not again".
+
+11. S  lesson.md line 668 (Step 24 item 7): the example time "(0.8 ms)" appears in no run (the runs show 0.3 to 0.7,
+    1.3, 1.7 ms). It is written as a format example, not as output, so it is not a breach; using 0.7 ms (final.txt line
+    15) would avoid the question.
+
+12. Fixits. Warm-up 17b: page.md, broken.txt and fixed.txt agree (broken: every test passes on both, "Not yet";
+    fixed: the answer's test fails only its second CHECK on their code, "PASS"); hint 1's reference (Lesson 17, Step 15:
+    the consumer's inputs drive the loop) is right; QuickInterface walks the producer's outputs, as hint 2 says.
+    Own fixit 21a: broken.txt shows what @output says (glass gets stone's pipeline, 2 built, expected 3); the fixed
+    KeyOf = builder.Hash() gives 3 pipelines and stone/brick share; hint 1's "Lesson 21, Step 22 says what happens when
+    a field is left out of a hash" is true (line 622). verify_fixits.sh, 17b and 21a: ok for both (broken: not
+    passing; fixed: PASS); broken.txt and fixed.txt regenerated byte for byte the same.
+    S: Step 6 (line 162-163) says a table that must never hand out the wrong pipeline "compares the descriptions too
+    when it finds a match"; 21a's answer keys on Hash() alone and its closing paragraph does not mention it. Fix: one
+    sentence in the answer ("a table that must never be wrong would also compare the descriptions on a match, Step 6").
+
+Figures (route, createinfo, descassembly, sources, hashing, vertexlayout, build): legible, nothing drawn over text,
+labels in place; createinfo, descassembly (its "Lesson 11, Step 6" is the dangling-pointer figure there), hashing and
+vertexlayout (vec2 at 0, vec3 at 8, stride 20, as the GPU test) agree with the code. Only finding 10.

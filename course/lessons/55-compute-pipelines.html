@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>55. Engine: Compute pipelines — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 55: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 55 · Compute pipelines</p>
+<p class="rail-sub">Part 3 · Chapter 1 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A pipeline with one stage</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Groups and invocations</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: rounding down, rounding up</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The rounding that wraps</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the device allows</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Measured: passing a limit</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">A size from the device</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Two files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Rounding a problem into workgroups</span><span class="count">5/22</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">The device's limits</span><span class="count">6/22</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Checking a dispatch</span><span class="count">12/22</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">The rest of the builder's setters</span><span class="count">15/22</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind think"></span><span class="n">13</span><span class="t">Build</span><span class="count">22/22</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 55 · Part 3 · Chapter 1 · Session 1</span></div>
+<div class="eyebrow">Part 3 · Chapter 1 · Engine</div>
+<h1><span class="emoji">🧮</span>Engine: Compute pipelines</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 54, about ten minutes. A colleague's sweep passes on a planted bug: before you open a hint, write
+down which formats their <code>continue</code> leaves out, and whether <code>PlanUpload</code> counts those formats' bytes differently.</p>
+<div id="fixit-54a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 54a: Their sweep leaves some out</strong><span class="fixit-who">a colleague's tests</span></div>
+<p>A colleague's <code>MyTests.cpp</code> sweeps Lesson 54's <code>PlanUpload</code> over every format of the table and three sizes, checking
+that each image's <code>totalBytes</code> is Lesson 51's <code>ImageBytes</code>. It passes. FixIt judges it as <code>JudgeTests</code> judged yours: on
+the correct <code>PlanUpload</code> and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once
+<code>TestEngine 51</code> has passed. Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 54a · Their sweep leaves some out
+
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct PlanUpload, in each world
+
+this GPU, as it is:
+<span class="ok">  ok        PlanUpload's levels follow one another, and the total is ImageBytes</span>
+
+[4/4] your tests on each planted bug
+
+  bug 01: NOT CAUGHT in any world
+
+  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The sweep passes on the correct code, and on the planted bug too.</p><p>Run it from the course folder: <code>FixIt.bat 54a</code> on Windows, <code>./FixIt.sh 54a</code> on Linux. The code is in <code>fixit/54a-their-sweep-leaves-some-out</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 54, Step 1: an axis is only swept if every value the code treats differently is on it. Which formats does their
+<code>continue</code> leave out, and which of those does <code>PlanUpload</code> count differently?</p></details><details><summary>Hint 2: what it means</summary><p><code>f.blockExtent.width &gt; 1u</code> is true for every compressed format, so the sweep never plans one, and the bug, which counts
+a compressed level's bytes in texels instead of whole blocks, is never run. The depth and stencil formats are a different
+matter: their levels may be padded to 4 bytes, so their total can be more than <code>ImageBytes</code>, and leaving them out of
+this check is right, with the reason said.</p></details><details><summary>Answer</summary><pre><code>        if (depthOrStencil) continue;   // their levels may be padded to 4 bytes: their total is ImageBytes plus that
+</code></pre>
+<p>in place of their <code>continue</code>. The compressed formats are back in the sweep, and the planted bug fails it with the first
+compressed image it plans.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 55 · Compute pipelines
+
+  22 of 22 passing.</code></pre></div>
+<p>Work that is not drawing: a pipeline of one shader, run as a grid of workgroups. How a problem's size becomes a number
+of groups, why the count must round up and how the textbook rounding wraps near 2³², what the device allows a dispatch
+and a group, and who tells you when a limit is passed. Measured on the course's GPU: its limits, a dispatch rounded down
+and rounded up, with and without a bounds check, and each limit passed with the validation layer and without it. The
+framework gains <code>Compute.hpp</code>'s four functions (the rounding, the device's limits, and the checks) and the rest of Lesson
+21's <code>ComputePipelineBuilder</code>: every way of giving it a shader, its setters, and <code>Build</code>. 22 tests, 9 of which need a
+GPU.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each
+checked.</p>
+<div class="fig"><!-- diagram:l55-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 7</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">compute, measured</text>
+  <line x1="161" y1="47" x2="169" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-route)"/>
+  <rect x="170" y="22" width="84" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="212.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 8</text>
+  <text x="212.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the files</text>
+  <line x1="255" y1="47" x2="263" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-route)"/>
+  <rect x="264" y="22" width="92" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="310.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="310.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">rounding</text>
+  <line x1="357" y1="47" x2="365" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-route)"/>
+  <rect x="366" y="22" width="92" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="412.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="412.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the limits</text>
+  <line x1="459" y1="47" x2="467" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-route)"/>
+  <rect x="468" y="22" width="92" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="514.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 11</text>
+  <text x="514.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the checks</text>
+  <line x1="561" y1="47" x2="569" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-route)"/>
+  <rect x="570" y="22" width="92" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="616.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 12</text>
+  <text x="616.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the setters</text>
+  <line x1="663" y1="47" x2="671" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-route)"/>
+  <rect x="672" y="22" width="70" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="707.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="707.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">Build</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A pipeline with one stage">
+<h3><span class="num">Step 1</span>A pipeline with one stage</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 21's graphics pipeline is mostly state for fixed-function hardware: how vertices are read, how triangles become
+pixels, how depth is tested and colours blended, which attachments are drawn into. A compute pipeline has none of it.
+It is one shader and the <span class="no-term">layout</span> of what that shader can reach:</p>
+<div class="fig"><!-- diagram:l55-one-stage -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-one-stage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="190" y="20" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">a graphics pipeline (Lesson 21)</text>
+  <text x="570" y="20" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">a compute pipeline</text>
+  <rect x="30" y="34" width="150" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="105.0" y="52.5" text-anchor="middle" font-size="11" fill="#2D3748">vertex input</text>
+  <text x="105.0" y="67.5" text-anchor="middle" font-size="11" fill="#2D3748">and topology</text>
+  <rect x="200" y="34" width="150" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="275.0" y="52.5" text-anchor="middle" font-size="11" fill="#2D3748">vertex shader</text>
+  <text x="275.0" y="67.5" text-anchor="middle" font-size="11" fill="#2D3748">(and others)</text>
+  <rect x="30" y="88" width="150" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="105.0" y="106.5" text-anchor="middle" font-size="11" fill="#2D3748">rasterisation</text>
+  <text x="105.0" y="121.5" text-anchor="middle" font-size="11" fill="#2D3748">and multisampling</text>
+  <rect x="200" y="88" width="150" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="275.0" y="114.0" text-anchor="middle" font-size="11" fill="#2D3748">fragment shader</text>
+  <rect x="30" y="142" width="150" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="105.0" y="160.5" text-anchor="middle" font-size="11" fill="#2D3748">depth, stencil</text>
+  <text x="105.0" y="175.5" text-anchor="middle" font-size="11" fill="#2D3748">and blending</text>
+  <rect x="200" y="142" width="150" height="44" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="275.0" y="168.0" text-anchor="middle" font-size="11" fill="#2D3748">attachment formats</text>
+  <rect x="30" y="196" width="320" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="190.0" y="213.0" text-anchor="middle" font-size="11" fill="#1A365D">the layout: set layouts and push-constant ranges</text>
+  <rect x="450" y="70" width="240" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="570.0" y="91.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">one compute shader</text>
+  <text x="570.0" y="107.3" text-anchor="middle" font-size="12" fill="#1C4532">its entry point, its specialization</text>
+  <rect x="450" y="196" width="240" height="26" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="570.0" y="213.0" text-anchor="middle" font-size="11" fill="#1A365D">the layout: the same kind</text>
+  <text x="570" y="152" text-anchor="middle" font-size="11" fill="#718096">nothing else: no fixed-function</text>
+  <text x="570" y="168" text-anchor="middle" font-size="11" fill="#718096">hardware to configure</text>
+</svg></div>
+<p>Its description, <code>ComputePipelineDesc</code>, is given in <code>GraphicsPipelineBuilder.hpp</code>, and <a href="21-pipeline-builder.html#step-25">Lesson 21</a>, Step 25 wrote
+<code>MakeComputePipelineCreateInfo</code>, which turns that description into a <code>VkComputePipelineCreateInfo</code>: one stage, always <code>VK_SHADER_STAGE_COMPUTE_BIT</code>, its module, its
+entry point, its flags; the <span class="no-term">layout</span>; your structures in <code>pNext</code>. What it did not write is everything this lesson needs to
+run one: the other ways to give the shader, the <span class="no-term">layout</span>, <code>Build</code>, and what a dispatch must fit inside. A compute
+pipeline is the same <code>Pipeline</code> type as a graphics one, bound with the same <code>Bind</code>, at the other bind point,
+<code>VK_PIPELINE_BIND_POINT_COMPUTE</code>.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Groups and invocations</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Groups and invocations">
+<h3><span class="num">Step 2</span>Groups and invocations</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A compute shader runs as a grid. The shader says how large one workgroup is, <code>layout(local_size_x = 64) in;</code>, and
+<code>vkCmdDispatch(commandBuffer, x, y, z)</code> says how many workgroups: "a global workgroup consisting of groupCountX ×
+groupCountY × groupCountZ local workgroups is assembled", in the specification's words. Every invocation runs <code>main()</code>
+once, and knows where it is:</p>
+<div class="fig"><!-- diagram:l55-grid -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-grid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="27.0" y="27.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="31.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="31.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="31.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="31.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="91.0" y="27.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="95.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="95.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="95.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="95.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="155.0" y="27.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="159.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="31.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="159.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="45.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="159.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="59.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="159.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="73.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="27.0" y="91.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="31.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="31.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="31.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="31.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="45.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="59.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="73.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="91.0" y="91.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="95.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="95.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="137.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="95.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="95.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="109.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="123.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="137.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="155.0" y="91.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="159.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="95.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="159.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="109.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="159.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="123.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="159.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="173.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="187.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="201.0" y="137.0" width="12.0" height="12.0" rx="2" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="30" y="176" text-anchor="start" font-size="12" fill="#2D3748">vkCmdDispatch(cb, 3, 2, 1): 3 x 2 groups</text>
+  <text x="30" y="194" text-anchor="start" font-size="12" fill="#2D3748">local_size_x = 4, local_size_y = 4: 16 invocations a group</text>
+  <text x="30" y="212" text-anchor="start" font-size="12" fill="#2D3748">96 invocations in all, each running main() once</text>
+  <text x="330" y="44" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the amber invocation:</text>
+  <text x="330" y="74" text-anchor="start" font-size="12" fill="#2D3748">gl_WorkGroupID</text>
+  <text x="500" y="74" text-anchor="start" font-size="12" fill="#2D3748">(1, 1, 0)</text>
+  <text x="580" y="74" text-anchor="start" font-size="12" fill="#718096">which group</text>
+  <text x="330" y="104" text-anchor="start" font-size="12" fill="#2D3748">gl_LocalInvocationID</text>
+  <text x="500" y="104" text-anchor="start" font-size="12" fill="#2D3748">(2, 1, 0)</text>
+  <text x="580" y="104" text-anchor="start" font-size="12" fill="#718096">where in its group</text>
+  <text x="330" y="134" text-anchor="start" font-size="12" fill="#2D3748">gl_WorkGroupSize</text>
+  <text x="500" y="134" text-anchor="start" font-size="12" fill="#2D3748">(4, 4, 1)</text>
+  <text x="580" y="134" text-anchor="start" font-size="12" fill="#718096">the local size</text>
+  <text x="330" y="164" text-anchor="start" font-size="12" fill="#2D3748">gl_GlobalInvocationID</text>
+  <text x="500" y="164" text-anchor="start" font-size="12" fill="#2D3748">(6, 5, 0)</text>
+  <text x="580" y="164" text-anchor="start" font-size="12" fill="#718096">group x size + local</text>
+  <text x="330" y="210" text-anchor="start" font-size="12" fill="#2D3748">(1, 1, 0) x (4, 4, 1) + (2, 1, 0) = (6, 5, 0)</text>
+</svg></div>
+<p>So a problem of so many items, pixels or particles, becomes two numbers: the local size, fixed in the shader, and the
+group count, worked out for each dispatch from the problem's size. Lesson 56 is the dispatch model from the shader's
+side; this lesson is the arithmetic, and the checks the framework gives a program to make before it records one.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: rounding down, rounding up</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: rounding down, rounding up">
+<h3><span class="num">Step 3</span>Measured: rounding down, rounding up</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>1000 items at 64 a group is 15.6 groups. A dispatch takes whole groups, so the count is 15 or 16. A compute shader that
+writes <code>i + 1</code> into word <code>i</code> of a buffer of 1100 words, <code>i</code> its <code>gl_GlobalInvocationID.x</code>, dispatched both ways:</p>
+<pre><code>1000 items, 64 to a group, in a buffer of 1100 words:
+  rounded down, 1000 / 64           15 groups:  960 of the 1000 written,  0 words past them
+  rounded up, no bounds check       16 groups: 1000 of the 1000 written, 24 words past them
+  rounded up, with the bounds check 16 groups: 1000 of the 1000 written,  0 words past them</code></pre>
+<div class="fig"><!-- diagram:l55-rounding -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-rounding" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="41" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">15 groups</text>
+  <rect x="130.0" y="24.0" width="545.5" height="24.0" rx="3" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="130.0" y="24.0" width="523.6" height="24.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="653.6" y="24.0" width="21.8" height="24.0" rx="3" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="130" y="64" text-anchor="start" font-size="11" fill="#718096">rounded down: 40 items never run</text>
+  <text x="20" y="97" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">16 groups</text>
+  <rect x="130.0" y="80.0" width="545.5" height="24.0" rx="3" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="130.0" y="80.0" width="545.5" height="24.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="675.5" y="80.0" width="13.1" height="24.0" rx="3" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="130" y="120" text-anchor="start" font-size="11" fill="#718096">rounded up, no bounds check: 24 words past the end written</text>
+  <text x="20" y="153" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">16 groups</text>
+  <rect x="130.0" y="136.0" width="545.5" height="24.0" rx="3" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="130.0" y="136.0" width="545.5" height="24.0" rx="3" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="130" y="176" text-anchor="start" font-size="11" fill="#718096">rounded up, with the bounds check: exactly the 1000</text>
+  <line x1="675.5" y1="14.0" x2="675.5" y2="190.0" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="669.4545454545454" y="200" text-anchor="end" font-size="11" fill="#718096">item 1000, the end of the problem: the buffer goes on past it</text>
+</svg></div>
+<p>Rounded down, 40 items are never run, and nothing says so: the last 40 words are whatever was there before. Rounded up,
+every item runs, and so do 24 invocations past the end of the problem, which write the 24 words after it: words the
+dispatch was never meant to touch, in a real program another object's. So the count rounds up, and the shader has a bounds check: <code>if (i &gt;= count) return;</code>, the count given to it in
+a push constant. The two go together. The rounding is the framework's (Step 9); the check is the shader's, and a shader
+without one is a bug no count can fix.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The rounding that wraps</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · The rounding that wraps">
+<h3><span class="num">Step 4</span>The rounding that wraps</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The usual way to round up is <code>(n + local - 1) / local</code>. It adds before it divides, and a <code>uint32_t</code> sum past 2³² − 1
+wraps to a small number. Near the top of the range, on the CPU:</p>
+<pre><code>4294967295 items, 64 to a group:
+  (n + 63) / 64          = 0
+  n / 64 + (n % 64 != 0) = 67108864</code></pre>
+<p>4,294,967,295 items at 64 a group: the sum wraps to 62, and 62 / 64 is 0 groups, a dispatch that does nothing. Dividing
+first and adding one for a remainder, <code>n / local + (n % local != 0)</code>, never adds past <code>n</code>, and gives 67,108,864. No real
+image is that large, but a count read from a file or worked out from other counts can be anything, and the wrong
+rounding fails without a word. FRG's <code>DispatchFor</code> divides first.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the device allows</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the device allows">
+<h3><span class="num">Step 5</span>What the device allows</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A dispatch must fit four limits of <code>VkPhysicalDeviceLimits</code>: the groups on each axis, <code>maxComputeWorkGroupCount</code>; the
+local size on each axis, <code>maxComputeWorkGroupSize</code>; the invocations of one group, all three sizes multiplied,
+<code>maxComputeWorkGroupInvocations</code>; and the shared memory one group declares, <code>maxComputeSharedMemorySize</code>. The course's
+GPU:</p>
+<pre><code>the compute limits of llvmpipe (LLVM 20.1.2, 256 bits):
+  maxComputeWorkGroupCount       65535, 65535, 65535
+  maxComputeWorkGroupSize        1024, 1024, 1024
+  maxComputeWorkGroupInvocations 1024
+  maxComputeSharedMemorySize     32768 bytes</code></pre>
+<p>Every device has at least the specification's minimums ("Required Limits"): 65535 groups on each axis; a local size of
+128, 128 and 64; 128 invocations a group in core Vulkan, 256 from Vulkan 1.4 (and the Roadmap 2022 profile), whose
+local size is 256, 256 and 64; 16384 bytes of shared memory, 32768 under the Roadmap 2026 profile. The framework accepts a
+Vulkan 1.3 device (<a href="06-device-and-features.html">Lesson 06</a>), so the core numbers are all it can count on. The product is a limit of its own: 32 by 32
+by 1 is inside every per-axis limit of a device whose <code>maxComputeWorkGroupInvocations</code> is 256, and is 1024 invocations.
+A shader written against the minimums runs everywhere; one written against this GPU's 1024 may not.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Measured: passing a limit</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Measured: passing a limit">
+<h3><span class="num">Step 6</span>Measured: passing a limit</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Each limit passed in turn on the course's GPU, with the validation layer (1.4.357, the course's), which quotes the rule
+it found broken:</p>
+<pre><code>with the validation layer:
+  vkCmdDispatch of 65536 groups (x), recorded: VUID-vkCmdDispatch-groupCountX-00386
+  a pipeline of 1025 x 1 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-x-06429
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 1 x 1025 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-y-06430
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 1 x 1 x 1025 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-z-06431
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 1024 x 2 = 2048 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 32772 bytes of shared memory:
+    the layer: VUID-RuntimeSpirv-Workgroup-06530
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 32768 bytes of shared memory, the limit:
+    the layer: nothing
+    vkCreateComputePipelines: VK_SUCCESS</code></pre>
+<pre><code>what the specification states, as the validation layer quotes it:
+  VUID-vkCmdDispatch-groupCountX-00386:
+    groupCountX must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupCount[0]
+  VUID-RuntimeSpirv-x-06432:
+    In compute shaders using the GLCompute Execution Model the product of x size, y size,
+    and z size in LocalSize or LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupInvocations
+  VUID-RuntimeSpirv-x-06429:
+    In compute shaders using the GLCompute Execution Model the x size in LocalSize or
+    LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupSize[0]
+  VUID-RuntimeSpirv-y-06430:
+    In compute shaders using the GLCompute Execution Model the y size in LocalSize or
+    LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupSize[1]
+  VUID-RuntimeSpirv-z-06431:
+    In compute shaders using the GLCompute Execution Model the z size in LocalSize or
+    LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupSize[2]
+  VUID-RuntimeSpirv-Workgroup-06530:
+    The sum of size in bytes for variables and padding in the Workgroup Storage Class in the
+    GLCompute Execution Model must be less than or equal to maxComputeSharedMemorySize</code></pre>
+<p>The layer finds each one: a group count when the dispatch is recorded (the command buffer here was never submitted); a
+group size, the product and the shared memory when the pipeline is made. At exactly the shared memory limit it says
+nothing, and a test of this lesson finds the same for a group count at its limit.</p>
+<p>The program above keeps only each message's VUID and the specification's words. The layer's whole message says more:
+it names the call, the value and the limit. The same program, printing each message whole (renders/whole.out, layer
+1.4.357, this program's messenger): the dispatch, the 1025 x 1 pipeline's size on x, and the shared memory. Each message
+then goes on to quote the specification, as above.</p>
+<pre><code>  vkCmdDispatch of 65536 groups (x), recorded:
+      VUID-vkCmdDispatch-groupCountX-00386:
+        vkCmdDispatch(): groupCountX (65536) exceeds device limit
+        maxComputeWorkGroupCount[0] (65535).</code></pre>
+<pre><code>      VUID-RuntimeSpirv-x-06429:
+        vkCreateComputePipelines(): pCreateInfos[0].stage shader
+        [VK_SHADER_STAGE_COMPUTE_BIT] LocalSize X (1025) exceeds device limit
+        maxComputeWorkGroupSize[0] (1024).</code></pre>
+<pre><code>      VUID-RuntimeSpirv-Workgroup-06530:
+        vkCreateComputePipelines(): pCreateInfos[0].stage shader
+        [VK_SHADER_STAGE_COMPUTE_BIT] uses 32772 bytes of shared memory, which is more than
+        maxComputeSharedMemorySize (32768).</code></pre>
+<p>Each pipeline above still says <code>VK_SUCCESS</code> because this program's messenger lets a reported call go on to the driver
+(it returns <code>VK_FALSE</code>). The tests' messenger returns <code>VK_TRUE</code>, which makes the layer stop the call. Run that way, the
+same program got <code>VK_ERROR_VALIDATION_FAILED</code> from <code>vkCreateComputePipelines</code> for each of the five pipelines past a
+limit, and <code>VK_SUCCESS</code> for the one at the limit (renders/stop.out, layer 1.4.357):</p>
+<pre><code>  a pipeline of 1025 x 1 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-x-06429
+    vkCreateComputePipelines: VK_ERROR_VALIDATION_FAILED</code></pre>
+<p>Then two of the six pipelines without the
+layer: the 1025 x 1 one, past both the size of x and the invocations of a group at once, and the one of 32772 bytes
+of shared memory:</p>
+<pre><code>without the validation layer:
+  a pipeline of 1025 x 1 invocations:
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 32772 bytes of shared memory:
+    vkCreateComputePipelines: VK_SUCCESS</code></pre>
+<p>The driver returned <code>VK_SUCCESS</code> for both. A pipeline or a dispatch past a limit is not an error Vulkan reports; it is
+invalid usage, and what a driver does with it is undefined. A dispatch of too many groups was never submitted here, with the layer or
+without: undefined means that running it would show only what this one driver happens to do. So the framework gives the checks (Steps 10 and 11), for a program to
+call before it records a dispatch or builds a pipeline, with messages that name the axis, the number, the limit and the
+rule. Nothing in FRG calls them for you: <code>Build</code> (Step 13) does not, and FRG records no dispatch of its own; the apps of
+later lessons (<a href="56-the-dispatch-model.html">Lesson 56</a> is the first) call them before they dispatch.</p>
+<div class="fig"><!-- diagram:l55-who-reports -->
+<svg viewBox="0 0 760 262" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-who-reports" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the limit</text>
+  <text x="300" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">with the validation layer</text>
+  <text x="560" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">without it</text>
+  <rect x="20" y="34" width="250" height="42" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">group count, each axis</text>
+  <rect x="290" y="34" width="250" height="42" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="415.0" y="51.5" text-anchor="middle" font-size="11" fill="#652B19">when the dispatch is recorded:</text>
+  <text x="415.0" y="66.5" text-anchor="middle" font-size="11" fill="#652B19">00386 to 00388</text>
+  <rect x="560" y="34" width="180" height="42" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="650.0" y="59.0" text-anchor="middle" font-size="11" fill="#2D3748">not measured</text>
+  <rect x="20" y="86" width="250" height="42" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="111.3" text-anchor="middle" font-size="12" fill="#1A365D">group size, each axis</text>
+  <rect x="290" y="86" width="250" height="42" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="415.0" y="103.5" text-anchor="middle" font-size="11" fill="#652B19">when the pipeline is made:</text>
+  <text x="415.0" y="118.5" text-anchor="middle" font-size="11" fill="#652B19">06429 to 06431</text>
+  <rect x="560" y="86" width="180" height="42" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="650.0" y="103.5" text-anchor="middle" font-size="11" fill="#742A2A">nothing: VK_SUCCESS</text>
+  <text x="650.0" y="118.5" text-anchor="middle" font-size="11" fill="#742A2A">(the 1025 x 1 pipeline)</text>
+  <rect x="20" y="138" width="250" height="42" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="163.3" text-anchor="middle" font-size="12" fill="#1A365D">invocations a group</text>
+  <rect x="290" y="138" width="250" height="42" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="415.0" y="163.0" text-anchor="middle" font-size="11" fill="#652B19">when the pipeline is made: 06432</text>
+  <rect x="560" y="138" width="180" height="42" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="650.0" y="155.5" text-anchor="middle" font-size="11" fill="#742A2A">nothing: VK_SUCCESS</text>
+  <text x="650.0" y="170.5" text-anchor="middle" font-size="11" fill="#742A2A">(the same pipeline)</text>
+  <rect x="20" y="190" width="250" height="42" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="145.0" y="215.3" text-anchor="middle" font-size="12" fill="#1A365D">shared memory</text>
+  <rect x="290" y="190" width="250" height="42" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="415.0" y="215.0" text-anchor="middle" font-size="11" fill="#652B19">when the pipeline is made: 06530</text>
+  <rect x="560" y="190" width="180" height="42" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="650.0" y="207.5" text-anchor="middle" font-size="11" fill="#742A2A">nothing: VK_SUCCESS</text>
+  <text x="650.0" y="222.5" text-anchor="middle" font-size="11" fill="#742A2A">(32772 bytes)</text>
+  <text x="380" y="252" text-anchor="middle" font-size="12" fill="#2D3748">so the framework gives the checks, for an app to call first: Steps 10 and 11</text>
+</svg></div>
+<div class="step-next"><a href="#step-7">Next: Step 7 · A size from the device</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · A size from the device">
+<h3><span class="num">Step 7</span>A size from the device</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A local size in the shader is fixed when the shader is compiled. To let the device choose it, the shader gives it as a
+specialization constant, <code>layout(local_size_x_id = 0) in;</code>, and the pipeline sets constant 0 when it is built, through
+Lesson 21's <code>Specialization</code>. How glslang writes that size depends on the Vulkan version it compiles for:</p>
+<pre><code>sized.comp, --target-env vulkan1.2:
+  OpExecutionMode %main LocalSize 1 1 1
+  OpDecorate %gl_WorkGroupSize BuiltIn WorkgroupSize
+sized.comp, --target-env vulkan1.3:
+  OpExecutionModeId %main LocalSizeId %7 %8 %9</code></pre>
+<p>For Vulkan 1.2 it is <code>LocalSize</code> and a <code>WorkgroupSize</code> built-in; for 1.3 it is <code>LocalSizeId</code>, and of that the
+specification says: "If Execution Mode LocalSizeId is used, maintenance4 must be enabled"
+(VUID-RuntimeSpirv-LocalSizeId-06434). FRG's <code>CompileGlsl</code> compiles for Vulkan 1.3, and the framework does not enable
+<code>maintenance4</code>. A pipeline whose size comes from <code>local_size_x_id</code>, compiled for Vulkan 1.3 and made on a device
+without <code>maintenance4</code>, under the validation layer (1.4.357) and this program's messenger (it returns <code>VK_FALSE</code>); then
+the rule, as the layer quotes it:</p>
+<pre><code>with the validation layer, maintenance4 not enabled:
+  a pipeline of 64 x 1 invocations, its size from local_size_x_id:
+    the layer: VUID-RuntimeSpirv-LocalSizeId-06434</code></pre>
+<pre><code>  VUID-RuntimeSpirv-LocalSizeId-06434:
+    If Execution Mode LocalSizeId is used, maintenance4 must be enabled</code></pre>
+<p>The layer reports it when the shader module is made, before there is a pipeline. Its whole message (renders/whole.out,
+the same run):</p>
+<pre><code>      VUID-RuntimeSpirv-LocalSizeId-06434:
+        vkCreateShaderModule(): shader [VK_SHADER_STAGE_COMPUTE_BIT] OpExecutionMode
+        LocalSizeId is used but maintenance4 feature was not enabled.</code></pre>
+<p>Under the tests' messenger (it returns <code>VK_TRUE</code>) the layer stops that call, so no module is made, and the pipeline is
+then given a null module: a second error, 08771, "module must be a valid VkShaderModule" (renders/stop.out, layer
+1.4.357; its whole message is renders/whole.out, lines 263 to 266):</p>
+<pre><code>with the validation layer, maintenance4 not enabled:
+  a pipeline of 64 x 1 invocations, its size from local_size_x_id:
+    the layer: VUID-RuntimeSpirv-LocalSizeId-06434, VUID-VkPipelineShaderStageCreateInfo-stage-08771</code></pre>
+<p>So in FRG, under the tests' messenger, it is the module that fails: <code>ShaderModule::Create</code>, inside <code>Build</code>, gets the
+refusal and returns <code>VulkanCallFailed</code>. That is read from the code, not run: no test builds this pipeline without
+<code>maintenance4</code>.</p>
+<p>Enable <code>maintenance4</code> as <a href="47-pipeline-caching.html#step-7">Lesson 47</a>, Step 7 enabled <code>pipelineCreationCacheControl</code>: set it in a
+<code>VkPhysicalDeviceVulkan13Features</code> of your own and give that to <code>DeviceBuilder::AddExtensionStruct</code>
+(<a href="06-device-and-features.html">Lesson 06</a>). Then the layer is quiet; the test "A workgroup size from a specialization constant needs
+maintenance4, and works with it" does exactly that. A size from a plain <code>local_size_x = 64</code> needs nothing.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Two files</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Two files">
+<h3><span class="num">Step 8</span>Two files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Pipelines/Compute.cpp</code> (new)</td>
+<td><code>DispatchFor</code>, <code>QueryComputeLimits</code>, <code>ValidateDispatch</code>, <code>SharedMemoryFits</code></td>
+<td>9 to 11</td>
+</tr>
+<tr>
+<td><code>frg/src/Pipelines/GraphicsPipelineBuilder.cpp</code> (yours, from Lesson 21)</td>
+<td>the rest of <code>ComputePipelineBuilder</code>, after Lesson 21's part of it</td>
+<td>12, 13</td>
+</tr>
+</tbody>
+</table>
+<p>Both files belong to the <span class="no-term">Pipelines</span> module, so every function of this lesson goes inside its namespace,
+<code>FRG::Pipelines</code> (frg/src/README.md: every <code>.cpp</code> puts its definitions in its module's namespace, and names the other
+modules it uses with <code>using namespace</code> lines above it). <code>Compute.cpp</code> starts as that README shows: the module's
+<code>Pch.hpp</code>, then its own header, <code>Pipelines/Compute.hpp</code>. Its four functions use nothing of another module, so it needs
+no <code>using</code> line. <code>GraphicsPipelineBuilder.cpp</code> already has at its top everything Steps 12 and 13 use: the headers and the
+<code>using</code> lines for <code>FRG::Core</code>, <code>FRG::Devices</code> and <code>FRG::Shaders</code> from Lesson 21, the set layout's header and the line
+for <code>FRG::Descriptors</code> from <a href="30-descriptors.html">Lesson 30</a>, and <code>Pipelines/Pipeline.hpp</code>, for <code>PipelineCache</code>, from
+<a href="47-pipeline-caching.html">Lesson 47</a>.</p>
+<p><code>Compute.hpp</code> is given, with <code>ComputeLimits</code> and <code>DispatchSize</code>. Run <code>TestEngine.bat 55</code> (Linux: <code>./TestEngine.sh
+55</code>) before writing anything. All 22 tests wait, for nineteen functions, each named with the file it goes in:</p>
+<pre><code>  0 of 22 passing.  22 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 55 needs 19 functions.
+
+  src/Pipelines/Compute.cpp
+    DispatchFor(DispatchSize, DispatchSize)
+    QueryComputeLimits(VkPhysicalDevice_T*)
+    SharedMemoryFits(unsigned int, ComputeLimits const&amp;)
+    ValidateDispatch(DispatchSize, DispatchSize, ComputeLimits const&amp;)
+
+  src/Pipelines/GraphicsPipelineBuilder.cpp
+    ComputePipelineBuilder::AddDescriptorSetLayout(DescriptorSetLayout const&amp;)
+    ComputePipelineBuilder::AddDescriptorSetLayout(VkDescriptorSetLayout_T*)
+    ComputePipelineBuilder::AddLayoutFromReflection(ReflectionResult const&amp;)
+    ComputePipelineBuilder::AddStageFlags(unsigned int)
+    ComputePipelineBuilder::Build(Device const&amp;) const
+    ComputePipelineBuilder::Reset()
+    ComputePipelineBuilder::SetCache(PipelineCache const&amp;)
+    ComputePipelineBuilder::SetCache(VkPipelineCache_T*)
+    ComputePipelineBuilder::SetDebugName(std::string)
+    ComputePipelineBuilder::SetLayout(VkPipelineLayout_T*)
+    ComputePipelineBuilder::SetShader(ShaderCode const&amp;)
+    ComputePipelineBuilder::SetShader(ShaderModule const&amp;)
+    ComputePipelineBuilder::SetShader(VkShaderModule_T*)
+    ComputePipelineBuilder::SetShader(std::span&lt;unsigned int const&gt;)
+    ComputePipelineBuilder::SetSpecialization(Specialization const&amp;)
+
+Write these, then run  ./TestEngine.sh 55  again.</code></pre>
+<p>Thirteen of the tests need no GPU; nine need one.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Rounding a problem into workgroups</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · Rounding a problem into workgroups">
+<h3><span class="num">Step 9</span>Rounding a problem into workgroups</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>DispatchSize DispatchFor(DispatchSize problem, DispatchSize localSize) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Given a problem of so many items on each axis, and the local size of one workgroup, return the number of workgroups to
+dispatch on each axis: enough to cover every item (Step 3). It cannot fail; a local size of 0 on an axis gives 0 groups
+on that axis. It goes in <code>frg/src/Pipelines/Compute.cpp</code>, a new file.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One axis at a time.</strong> The three axes have their own sizes (a picture is rarely square), so the same small sum is
+   worked once for each axis, on that axis's two numbers: its items and its local size. One helper for one axis, used
+   three times, keeps the three identical. The three answers make the <code>DispatchSize</code> returned.</li>
+<li><strong>A local size of 0 first.</strong> The division and its remainder both divide by the local size, and a division by 0
+   stops the program. No work per group means no groups: that axis gets 0, and the other axes their usual counts. (A
+   <code>DispatchSize</code> left at its defaults is 1 on each axis, so a 0 comes from a size worked out wrong, or copied from
+   something that held 0.)</li>
+<li><strong>Round up, never down.</strong> Rounded down, the tail of the problem is never run, and nothing says so: Step 3 lost 40 of
+   1000 items. Rounded up, a few invocations run past the end of the problem, and the shader's bounds check stops them.</li>
+<li><strong>Divide first, then add one for a remainder.</strong> The textbook rounding of Step 4 adds before it divides, and near
+   2³² the sum wraps to a small number: 0 groups. Dividing first never makes a number larger than the items: the
+   quotient, and one more when the division left something over.</li>
+<li><strong>Nothing can fail.</strong> Once 0 is handled this is arithmetic on two numbers. The header declares <code>DispatchFor</code>
+   <code>noexcept</code>, and the definition must say so too: a definition whose exception specification differs from the
+   declaration's does not compile.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new <code>Compute.cpp</code>, inside the module's namespace, <code>FRG::Pipelines</code>: write a small helper, a lambda, that takes
+   a number of items and a local size, both <code>uint32_t</code>, and gives a number of groups.</li>
+<li>In the helper: if the local size is <code>0u</code>, give <code>0u</code>.</li>
+<li>Otherwise give the items divided by the local size, plus <code>1u</code> when the remainder of that division is not <code>0u</code>.</li>
+<li>Return a <code>DispatchSize</code> made of the helper's answer for x (the problem's x and the local size's x), then for y, then
+   for z.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every axis rounds up: the items divided by the local size, and one more when something is left over</strong></td><td style="padding:4px 8px">the header's "What must hold": "Every axis is rounded up"; Step 3: rounded down, the tail is never run and nothing says so. The tests expect 32 groups for 250 items at 8 a group, on x and on y; 16 for 1000 at 64; 1 for 1 item at 8; and exactly 32 for 256 at 8. Rounding down is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>never by adding first</strong></td><td style="padding:4px 8px">the header's "What must hold": the textbook rounding "wraps for a problem within local of 2^32 and gives 0 groups" (Step 4). The test expects 67,108,864 groups for 4,294,967,295 items at 64 a group, and for 2³² − 63 items (the first count to wrap) too; 4,294,967,295 for as many items at 1 a group. The textbook rounding is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each axis from its own two numbers</strong></td><td style="padding:4px 8px">the test asks the same question of y and of z alone, with 67,108,864 expected on each. Y worked out with x's local size, and z always 1, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a local size of 0 gives 0 groups on that axis, and the other axes their usual counts</strong></td><td style="padding:4px 8px">the header's warning: "the tests expect a count of zero rather than a crash". The test expects x 0 and y 32 for a local size of 0 x 8, and z 0 for a local size of 8 x 8 x 0. One group for a local size of 0 is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An exact multiple needs exactly that many groups</span></li><li><span class="no-term">A remainder rounds up, never down</span></li><li><span class="no-term">One item still needs one group</span></li><li><span class="no-term">Rounding up does not overflow near the top of the range</span></li><li><span class="no-term">A local size of zero does not divide by zero</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>One small lambda that rounds one axis, called three times, keeps the three axes identical. Check for a local size of 0
+before you divide or take a remainder: both divide by it. <code>DispatchSize</code> is three <code>uint32_t</code>s, <code>x</code>, <code>y</code> and <code>z</code>, so
+the result can be made with braces.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>groups(items, local):
+    if local == 0: return 0
+    return items / local, plus 1 if items % local != 0
+
+return { groups(problem.x, localSize.x),
+         groups(problem.y, localSize.y),
+         groups(problem.z, localSize.z) }</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/Compute.cpp</code></p><pre><code>DispatchSize DispatchFor(DispatchSize problem, DispatchSize localSize) noexcept
+{
+    // Divide, then add one for a remainder: (n + local - 1) / local would wrap for n within local of 2^32.
+    auto groups = [](uint32_t items, uint32_t local) -&gt; uint32_t
+    {
+        if (local == 0u)
+            return 0u;                                          // no work per group: no groups
+        return items / local + (items % local != 0u ? 1u : 0u);
+    };
+    return DispatchSize{groups(problem.x, localSize.x), groups(problem.y, localSize.y), groups(problem.z, localSize.z)};
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 22 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An exact multiple needs exactly that many groups</span>
+<span class="ok">  ok        A remainder rounds up, never down</span>
+<span class="ok">  ok        One item still needs one group</span>
+<span class="ok">  ok        Rounding up does not overflow near the top of the range</span>
+<span class="ok">  ok        A local size of zero does not divide by zero</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The device's limits</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The device&#x27;s limits">
+<h3><span class="num">Step 10</span>The device's limits</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>ComputeLimits QueryComputeLimits(VkPhysicalDevice physical) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Read a physical device's four compute limits (Step 5) into a <code>ComputeLimits</code>: the most groups a dispatch may have on
+each axis, the largest local size on each axis, the most invocations one group may have, and the most shared memory one
+group may declare. It cannot fail. In <code>Compute.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One call reads them all.</strong> <code>vkGetPhysicalDeviceProperties</code> fills a <code>VkPhysicalDeviceProperties</code> for the physical
+   device; its <code>limits</code> member, a <code>VkPhysicalDeviceLimits</code>, holds the four compute limits of Step 5. A physical
+   device's properties are always there to read, so nothing can fail: the header declares the function <code>noexcept</code>, and
+   it returns the limits themselves, not a <code>Result</code>.</li>
+<li><strong>Copied into the framework's own small struct.</strong> <code>ComputeLimits</code> (given, in <code>Compute.hpp</code>) holds those four limits
+   and nothing else of the device: exactly what Step 11's checks need. That is why the tests can hand the checks
+   made-up numbers, with no GPU, and an app can hand them the device's.</li>
+<li><strong>Per axis, each from its own.</strong> Two of the limits are three numbers each: the group count and the local size, on x,
+   y and z. Each axis of the result comes from the same axis of the device's, because the axes differ: the
+   specification's minimum local size is 128, 128 and 64, and a device's z is often smaller than its x and y. One loop
+   over the three axes copies both.</li>
+<li><strong>Then the two single numbers.</strong> The most invocations a group may have, and the most shared memory it may declare,
+   each one number.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Compute.cpp</code>: make a value-initialised <code>VkPhysicalDeviceProperties</code> and fill it with
+   <code>vkGetPhysicalDeviceProperties</code> for the physical device given.</li>
+<li>Make a <code>ComputeLimits</code>. For each axis, <code>0</code> to <code>2</code>: copy the device limits' <code>maxComputeWorkGroupCount</code> of that axis
+   into <code>maxWorkGroupCount</code> of the same axis, and its <code>maxComputeWorkGroupSize</code> of that axis into <code>maxWorkGroupSize</code> of
+   the same axis.</li>
+<li>Copy <code>maxComputeWorkGroupInvocations</code> into <code>maxWorkGroupInvocations</code>, and <code>maxComputeSharedMemorySize</code> into
+   <code>maxSharedMemorySize</code>.</li>
+<li>Return the <code>ComputeLimits</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>maxWorkGroupCount</code> and <code>maxWorkGroupSize</code> are the device's <code>maxComputeWorkGroupCount</code> and <code>maxComputeWorkGroupSize</code></strong></td><td style="padding:4px 8px">the header: "from vkGetPhysicalDeviceProperties: maxComputeWorkGroupCount, maxComputeWorkGroupSize, ...". The test compares every field, on every axis, with what <code>vkGetPhysicalDeviceProperties</code> itself reports, and checks each is at least the specification's minimum. The count read from the size's field is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each axis from the same axis of the device's</strong></td><td style="padding:4px 8px">the axes have their own limits, and a device's z is often smaller. The course's GPU cannot show it: its local size limit is 1024 on all three axes and its group count limit 65535 on all three (Step 5), so x's size copied to all three axes, and x's count copied to all three, each pass every test here (renders/mutations.out). On a GPU whose axes differ (a z size of 64, an x count of 2³¹ − 1) the test would catch each; that was not run here. Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>maxWorkGroupInvocations</code> is <code>maxComputeWorkGroupInvocations</code>, and <code>maxSharedMemorySize</code> is <code>maxComputeSharedMemorySize</code></strong></td><td style="padding:4px 8px">the header; the same test compares both with the device's, and each with the specification's minimum: 128 invocations, 16384 bytes. Either one left at 0 is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">QueryComputeLimits reads the device&#x27;s limits, at least the specification&#x27;s minimums</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>vkGetPhysicalDeviceProperties</code> fills a <code>VkPhysicalDeviceProperties</code>; the limits are its <code>limits</code> member. The two
+per-axis fields of <code>ComputeLimits</code> are plain arrays of three, so one loop over the axes sets both.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>properties = vkGetPhysicalDeviceProperties(physical)
+l = properties.limits
+for each axis 0, 1, 2:
+    maxWorkGroupCount[axis] = l.maxComputeWorkGroupCount[axis]
+    maxWorkGroupSize[axis]  = l.maxComputeWorkGroupSize[axis]
+maxWorkGroupInvocations = l.maxComputeWorkGroupInvocations
+maxSharedMemorySize     = l.maxComputeSharedMemorySize
+return the four</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/Compute.cpp</code></p><pre><code>ComputeLimits QueryComputeLimits(VkPhysicalDevice physical) noexcept
+{
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical, &amp;properties);
+    const VkPhysicalDeviceLimits&amp; l = properties.limits;
+    ComputeLimits limits;
+    for (int axis = 0; axis &lt; 3; ++axis)
+    {
+        limits.maxWorkGroupCount[axis] = l.maxComputeWorkGroupCount[axis];
+        limits.maxWorkGroupSize[axis] = l.maxComputeWorkGroupSize[axis];
+    }
+    limits.maxWorkGroupInvocations = l.maxComputeWorkGroupInvocations;
+    limits.maxSharedMemorySize = l.maxComputeSharedMemorySize;
+    return limits;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 22 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        QueryComputeLimits reads the device's limits, at least the specification's minimums</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Checking a dispatch</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Checking a dispatch">
+<h3><span class="num">Step 11</span>Checking a dispatch</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateDispatch(DispatchSize groups, DispatchSize localSize, const ComputeLimits&amp; limits);   bool SharedMemoryFits(uint32_t bytesPerGroup, const ComputeLimits&amp; limits) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateDispatch</code> says why a dispatch does not fit the device: every limit of Step 5 that its group count or its local
+size passes, one message each, naming the axis, the value, the limit and the rule; an empty list when it fits.
+<code>SharedMemoryFits</code> says whether the shared memory one group declares fits the device's limit. Without the validation
+layer nothing else says either (Step 6). In <code>Compute.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Three kinds of limit.</strong> The group count on each axis, the local size on each axis, and the product of the three
+   local sizes, which is a limit of its own: 32 x 32 x 1 passes every per-axis check of a device whose invocation limit
+   is 256, and is 1024 invocations (Step 5). The header calls the product "the one people miss".</li>
+<li><strong>Every problem, collected.</strong> A dispatch can break three rules at once. A list of all of them means one run shows
+   every fix; returning at the first would show one fix a run. So nothing returns early: each problem adds a message to
+   the list, and the list is returned at the end, empty when the dispatch fits.</li>
+<li><strong>In a fixed order.</strong> The group counts, x, y, z; then the local sizes, x, y, z; then the product. The figure is that
+   order.</li>
+<li><strong>At the limit fits.</strong> Each of the specification's rules says "less than or equal to", so only a value above its
+   limit is a problem. That is also where the validation layer objects (Step 6): quiet at a limit, an error one above.</li>
+<li><strong>Messages that say what to change.</strong> The layer's message names the value and the limit too, but only while the
+   layer is on (Step 6). <code>ValidateDispatch</code> says the same without it: each message names the axis, the value, the
+   limit, by its Vulkan name and index, and the rule's VUID, so a search finds the rule: for the counts
+   <code>VUID-vkCmdDispatch-groupCountX-00386</code>, <code>-groupCountY-00387</code> and <code>-groupCountZ-00388</code>; for the sizes
+   <code>VUID-RuntimeSpirv-x-06429</code>, <code>-y-06430</code> and <code>-z-06431</code>; for the product <code>VUID-RuntimeSpirv-x-06432</code>. The header's
+   comment gives the three kinds of message word for word.</li>
+<li><strong>The product in 64 bits.</strong> Three <code>uint32_t</code> sizes multiplied in 32 bits wrap past 2³² − 1: 65536 x 65536 x 1 is
+   2³², which wraps to 0, and 0 passes every limit. Make the first factor a <code>uint64_t</code>, and every multiplication after
+   it is in 64 bits.</li>
+<li><strong>Shared memory: one comparison.</strong> <code>SharedMemoryFits</code> compares the bytes one group declares with the limit, "less
+   than or equal to" again (VUID-RuntimeSpirv-Workgroup-06530). A comparison cannot fail: the header declares it
+   <code>noexcept</code>.</li>
+</ol>
+<div class="fig"><!-- diagram:l55-validate -->
+<svg viewBox="0 0 760 412" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-validate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="360" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="200.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">ValidateDispatch(groups, localSize, limits)</text>
+  <line x1="200.0" y1="46" x2="200.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <rect x="20" y="80" width="360" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="200.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a group count above its axis&#x27;s limit?</text>
+  <text x="200.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">x, then y, then z</text>
+  <line x1="200.0" y1="128" x2="200.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <text x="208.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="72.0" width="300" height="64" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="600.0" y="92.3" text-anchor="middle" font-size="12" fill="#742A2A">a message for each axis above</text>
+  <text x="600.0" y="108.3" text-anchor="middle" font-size="12" fill="#742A2A">its limit: the axis, the count,</text>
+  <text x="600.0" y="124.3" text-anchor="middle" font-size="12" fill="#742A2A">the limit and the rule</text>
+  <line x1="380" y1="104.0" x2="448" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <text x="411.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M600.0,136.0 L600.0,145.0 L350,145.0 L350,160" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <rect x="20" y="162" width="360" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="200.0" y="182.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a local size above its axis&#x27;s limit?</text>
+  <text x="200.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">x, then y, then z</text>
+  <line x1="200.0" y1="210" x2="200.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <text x="208.0" y="231.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="154.0" width="300" height="64" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="600.0" y="174.3" text-anchor="middle" font-size="12" fill="#742A2A">a message for each axis above</text>
+  <text x="600.0" y="190.3" text-anchor="middle" font-size="12" fill="#742A2A">its limit: the axis, the size,</text>
+  <text x="600.0" y="206.3" text-anchor="middle" font-size="12" fill="#742A2A">the limit and the rule</text>
+  <line x1="380" y1="186.0" x2="448" y2="186.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <text x="411.0" y="180.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M600.0,218.0 L600.0,227.0 L350,227.0 L350,242" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <rect x="20" y="244" width="360" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="200.0" y="264.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">more invocations than a group may have?</text>
+  <text x="200.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">the three sizes multiplied, in 64 bits</text>
+  <line x1="200.0" y1="292" x2="200.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <text x="208.0" y="313.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="450" y="244.0" width="300" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="600.0" y="264.3" text-anchor="middle" font-size="12" fill="#742A2A">a message: the sizes, their</text>
+  <text x="600.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">product, the limit and the rule</text>
+  <line x1="380" y1="268.0" x2="448" y2="268.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <text x="411.0" y="262.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M600.0,292.0 L600.0,350.0 L382,350.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-validate)"/>
+  <rect x="20" y="326" width="360" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="200.0" y="346.3" text-anchor="middle" font-size="12" fill="#1C4532">every message, in that order:</text>
+  <text x="200.0" y="362.3" text-anchor="middle" font-size="12" fill="#1C4532">none means the dispatch fits</text>
+  <text x="380.0" y="400" text-anchor="middle" font-size="12" fill="#2D3748">At its limit a value fits; nothing returns early.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Compute.cpp</code>, <code>ValidateDispatch</code>: start an empty list of messages.</li>
+<li>For each axis in turn, x, y, z (index <code>0</code> to <code>2</code>): if the group count on that axis is more than the limits'
+   <code>maxWorkGroupCount</code> of that axis, add a message made of <code>"group count "</code>, the axis's letter, a space, the count,
+   <code>" is more than maxComputeWorkGroupCount["</code>, the index, <code>"], "</code>, the limit, <code>" (VUID-vkCmdDispatch-"</code>, the axis's
+   ending and <code>")"</code>. The endings: <code>"groupCountX-00386"</code>, <code>"groupCountY-00387"</code>, <code>"groupCountZ-00388"</code>.</li>
+<li>Then for each axis in turn: if the local size on that axis is more than <code>maxWorkGroupSize</code> of that axis, add
+   <code>"local size "</code>, the letter, a space, the size, <code>" is more than maxComputeWorkGroupSize["</code>, the index, <code>"], "</code>, the
+   limit, <code>" (VUID-RuntimeSpirv-"</code>, the axis's ending and <code>")"</code>. The endings: <code>"x-06429"</code>, <code>"y-06430"</code>, <code>"z-06431"</code>.</li>
+<li>Then multiply the three local sizes as 64-bit numbers. If the product is more than <code>maxWorkGroupInvocations</code>, add
+   <code>"local size "</code>, the x size, <code>" x "</code>, the y size, <code>" x "</code>, the z size, <code>" is "</code>, the product,
+   <code>" invocations, more than maxComputeWorkGroupInvocations, "</code>, the limit and <code>" (VUID-RuntimeSpirv-x-06432)"</code>.</li>
+<li>Return the list. Every number is written in decimal, with <code>std::to_string</code>.</li>
+<li><code>SharedMemoryFits</code>: return whether the bytes given are at most the limits' <code>maxSharedMemorySize</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the messages come in this order: the group counts, x, y, z; then the local sizes, x, y, z; then the product</strong></td><td style="padding:4px 8px">the test of three violations (70000 groups on x and on y, a local size of 32 x 32 x 1 against 64 invocations) expects three messages, beginning <code>group count x</code>, <code>group count y</code> and <code>local size 32 x 32 x 1</code>. The product's message put first is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every problem, not the first</strong></td><td style="padding:4px 8px">the header: "One message per violation, so a caller sees all of them at once"; the test with three violations expects all three. Returning before the product once any message was given is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a value at its limit fits; only one above it is a problem</strong></td><td style="padding:4px 8px">"less than or equal to", in each rule's words. The test expects no message for 65535 groups on every axis, for a local size of 1024 x 1 x 1, or for 16 x 1 x 64 against a z limit of 64; and a GPU test records a dispatch of the device's own limit, and of one more, on each axis, and expects <code>ValidateDispatch</code> and the validation layer to agree on each. A count at its limit refused, and a product at its limit refused, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a group count above its axis's limit: <code>group count x 70000 is more than maxComputeWorkGroupCount[0], 65535 (VUID-vkCmdDispatch-groupCountX-00386)</code>, with <code>groupCountY-00387</code> for y and <code>groupCountZ-00388</code> for z</strong></td><td style="padding:4px 8px">the header gives the form. The test compares the message for x whole; for y it looks for <code>group count y 65536</code>, <code>maxComputeWorkGroupCount[1], 65535</code> and <code>groupCountY-00387</code>; for z, <code>group count z 70000</code> and <code>groupCountZ-00388</code>. Y's VUID written as x's, and the count written where the limit goes, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a local size above its axis's limit: <code>local size x 1025 is more than maxComputeWorkGroupSize[0], 1024 (VUID-RuntimeSpirv-x-06429)</code>, with <code>y-06430</code> for y and <code>z-06431</code> for z</strong></td><td style="padding:4px 8px">the header gives the form. The test looks for the x and y messages whole, and, for z, <code>local size z 65 is more than maxComputeWorkGroupSize[2], 64</code> and <code>z-06431</code>. Y's VUID written as x's, and the sizes not checked at all, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each axis against its own limit</strong></td><td style="padding:4px 8px">the header: "Each axis against maxWorkGroupCount, each local size against maxWorkGroupSize". The test gives limits of 65535, 100 and 10 groups: 200 groups on x is no problem, 200 on y and 11 on z are, each naming its own limit; and a z size of 65 against a z limit of 64. Every count held to x's limit, and every size held to x's, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the product of the three local sizes, in 64 bits, above <code>maxWorkGroupInvocations</code>: <code>local size 32 x 32 x 1 is 1024 invocations, more than maxComputeWorkGroupInvocations, 256 (VUID-RuntimeSpirv-x-06432)</code></strong></td><td style="padding:4px 8px">the header: "the product of the local sizes against maxWorkGroupInvocations". The test compares the message whole, expects nothing at a limit of 1024, and, with every per-axis size limit at 2³² − 1, expects 65536 x 65536 x 1 to say <code>is 4294967296 invocations</code>. The product in 32 bits, the product not checked, and its VUID written as 06429 are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SharedMemoryFits</code> is the bytes at most <code>maxSharedMemorySize</code></strong></td><td style="padding:4px 8px">the header; VUID-RuntimeSpirv-Workgroup-06530 says "less than or equal to". The test expects 16384 and 32768 bytes to fit a limit of 32768, and 32769 and 49152 not to. Refusing at the limit is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A dispatch within every limit produces no messages</span></li><li><span class="no-term">Too many groups on one axis is reported, with the numbers and the rule</span></li><li><span class="no-term">Each axis is checked against its own limit</span></li><li><span class="no-term">The invocation product is a separate limit</span></li><li><span class="no-term">Several violations are all reported</span></li><li><span class="no-term">Shared memory is checked against its own limit</span></li></ul><p>The test that compares <code>ValidateDispatch</code> with the validation layer, "ValidateDispatch refuses what the validation layer objects to", builds a pipeline to record its dispatches with, so it passes once Step 13 is written.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Three small arrays of text (the axis names, the count VUIDs, the size VUIDs) and two of numbers (the three counts, the
+three sizes) turn six checks into two loops. Make the product from <code>uint64_t(localSize.x)</code>, so that every multiplication
+after it is in 64 bits. <code>std::to_string</code> takes a <code>uint64_t</code> as well as a <code>uint32_t</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>ValidateDispatch(groups, localSize, limits):
+    axis = &quot;x&quot;, &quot;y&quot;, &quot;z&quot;
+    countVuid = &quot;groupCountX-00386&quot;, &quot;groupCountY-00387&quot;,
+                &quot;groupCountZ-00388&quot;
+    sizeVuid  = &quot;x-06429&quot;, &quot;y-06430&quot;, &quot;z-06431&quot;
+    problems = empty
+    for each axis i:
+        if count[i] &gt; limits.maxWorkGroupCount[i]:
+            &quot;group count x 70000 is more than maxComputeWorkGroupCount[0],
+             65535 (VUID-vkCmdDispatch-groupCountX-00386)&quot;
+    for each axis i:
+        if size[i] &gt; limits.maxWorkGroupSize[i]:
+            &quot;local size x 1025 is more than maxComputeWorkGroupSize[0],
+             1024 (VUID-RuntimeSpirv-x-06429)&quot;
+    invocations = x * y * z of localSize, in 64 bits
+    if invocations &gt; limits.maxWorkGroupInvocations:
+        &quot;local size 32 x 32 x 1 is 1024 invocations, more than
+         maxComputeWorkGroupInvocations, 256 (VUID-RuntimeSpirv-x-06432)&quot;
+    return problems
+
+SharedMemoryFits(bytes, limits) = bytes &lt;= limits.maxSharedMemorySize</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/Compute.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateDispatch(DispatchSize groups, DispatchSize localSize, const ComputeLimits&amp; limits)
+{
+    static const char* const kAxis[3] = {"x", "y", "z"};
+    static const char* const kCountVuid[3] = {"groupCountX-00386", "groupCountY-00387", "groupCountZ-00388"};
+    static const char* const kSizeVuid[3] = {"x-06429", "y-06430", "z-06431"};
+    const uint32_t count[3] = {groups.x, groups.y, groups.z};
+    const uint32_t size[3] = {localSize.x, localSize.y, localSize.z};
+    std::vector&lt;std::string&gt; problems;                          // every one, not the first
+    for (int i = 0; i &lt; 3; ++i)
+        if (count[i] &gt; limits.maxWorkGroupCount[i])
+            problems.push_back(std::string("group count ") + kAxis[i] + " " + std::to_string(count[i]) +
+                               " is more than maxComputeWorkGroupCount[" + std::to_string(i) + "], " +
+                               std::to_string(limits.maxWorkGroupCount[i]) + " (VUID-vkCmdDispatch-" + kCountVuid[i] + ")");
+    for (int i = 0; i &lt; 3; ++i)
+        if (size[i] &gt; limits.maxWorkGroupSize[i])
+            problems.push_back(std::string("local size ") + kAxis[i] + " " + std::to_string(size[i]) +
+                               " is more than maxComputeWorkGroupSize[" + std::to_string(i) + "], " +
+                               std::to_string(limits.maxWorkGroupSize[i]) + " (VUID-RuntimeSpirv-" + kSizeVuid[i] + ")");
+    const uint64_t invocations = uint64_t(localSize.x) * localSize.y * localSize.z;   // in 64 bits: 65536 x 65536 is 2^32
+    if (invocations &gt; limits.maxWorkGroupInvocations)
+        problems.push_back("local size " + std::to_string(localSize.x) + " x " + std::to_string(localSize.y) + " x " +
+                           std::to_string(localSize.z) + " is " + std::to_string(invocations) +
+                           " invocations, more than maxComputeWorkGroupInvocations, " +
+                           std::to_string(limits.maxWorkGroupInvocations) + " (VUID-RuntimeSpirv-x-06432)");
+    return problems;
+}
+
+bool SharedMemoryFits(uint32_t bytesPerGroup, const ComputeLimits&amp; limits) noexcept
+{
+    return bytesPerGroup &lt;= limits.maxSharedMemorySize;        // at the limit fits (VUID-RuntimeSpirv-Workgroup-06530)
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 22 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A dispatch within every limit produces no messages</span>
+<span class="ok">  ok        Too many groups on one axis is reported, with the numbers and the rule</span>
+<span class="ok">  ok        Each axis is checked against its own limit</span>
+<span class="ok">  ok        The invocation product is a separate limit</span>
+<span class="ok">  ok        Several violations are all reported</span>
+<span class="ok">  ok        Shared memory is checked against its own limit</span></code></pre></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · The rest of the builder's setters</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · The rest of the builder&#x27;s setters">
+<h3><span class="num">Step 12</span>The rest of the builder's setters</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>ComputePipelineBuilder&amp; SetShader(std::span&lt;const uint32_t&gt; spirv);   ComputePipelineBuilder&amp; SetShader(const Shaders::ShaderCode&amp; code);   ComputePipelineBuilder&amp; SetShader(VkShaderModule module);   ComputePipelineBuilder&amp; SetShader(const Shaders::ShaderModule&amp; module);   ComputePipelineBuilder&amp; SetSpecialization(const Shaders::Specialization&amp; specialization);   ComputePipelineBuilder&amp; AddStageFlags(VkPipelineShaderStageCreateFlags flags);   ComputePipelineBuilder&amp; AddDescriptorSetLayout(VkDescriptorSetLayout layout);   ComputePipelineBuilder&amp; AddDescriptorSetLayout(const Descriptors::DescriptorSetLayout&amp; layout);   ComputePipelineBuilder&amp; AddLayoutFromReflection(const Shaders::ReflectionResult&amp; reflection);   ComputePipelineBuilder&amp; SetLayout(VkPipelineLayout layout);   ComputePipelineBuilder&amp; SetCache(VkPipelineCache cache);   ComputePipelineBuilder&amp; SetCache(const PipelineCache&amp; cache);   ComputePipelineBuilder&amp; SetDebugName(std::string name);   ComputePipelineBuilder&amp; Reset();</code></div>
+<p class="part-of-step">The job</p><p>The setters of <code>ComputePipelineBuilder</code> that Lesson 21 did not write, each filling its <code>ComputePipelineDesc</code>: three more
+ways to give the one shader (SPIR-V words, a <code>ShaderCode</code>, a module of yours, as a handle or a <code>ShaderModule</code>), its
+specialization and stage flags, the <span class="no-term">layout</span>'s pieces (set layouts, push-constant ranges from reflection, or a whole
+<span class="no-term">layout</span> of yours), a pipeline cache, a name, and <code>Reset</code>. Each returns the builder. They go in
+<code>frg/src/Pipelines/GraphicsPipelineBuilder.cpp</code>, after Lesson 21's compute setters.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One shader, replaced whole.</strong> A compute pipeline has one shader, so a <code>SetShader</code> does not add a stage, as the
+   graphics builder's <code>AddShader</code> does: it puts a fresh <code>ShaderStageDesc</code> in place of the old one. Nothing of an earlier
+   shader is left behind for <code>Build</code> to find. That matters because <code>Build</code> (Step 13) tries a module before words or a
+   file: a module left from an earlier call would win over words given later.</li>
+<li><strong>Fresh means compute, and first.</strong> A <code>ShaderStageDesc</code> made fresh is of stage <code>ShaderStage::Vertex</code>, its default,
+   so each <code>SetShader</code> sets the stage to <code>ShaderStage::Compute</code> after replacing it. Replacing also resets what belongs
+   to the shader: its entry point, its specialization and its stage flags. So those are set after <code>SetShader</code>, as the
+   header says; Lesson 21's <code>SetShader</code> from a file (<a href="21-pipeline-builder.html#step-25">Lesson 21</a>, Step 25) already works this way.</li>
+<li><strong>What each form keeps.</strong> Words are copied into the shader's <code>spirv</code>. A <code>ShaderCode</code>, what <code>LoadShaderCode</code> or
+   <code>CompileGlsl</code> gives (<a href="21-pipeline-builder.html#step-10">Lesson 21</a>, Steps 10 and 9: the code, or an error), has its <code>spirv</code> copied
+   the same way. A <code>VkShaderModule</code> is kept in <code>module</code> as it is: yours,
+   used by <code>Build</code> and never destroyed, so one module can serve many pipelines. The <code>ShaderModule</code> form is the handle
+   form, given the module's <code>Handle()</code>.</li>
+<li><strong>A pointer, flags, a list.</strong> <code>SetSpecialization</code> keeps a pointer to your <code>Specialization</code>: Lesson 21's
+   <code>ShaderStageDesc</code> holds a pointer, so the data must live until <code>Build</code> returns, as the header says. <code>AddStageFlags</code>
+   adds its bits to those already there. <code>AddDescriptorSetLayout</code> appends to the set layouts, and Vulkan numbers the
+   sets by their place in that list: the first added is set 0. Its <code>DescriptorSetLayout</code> form calls the handle form
+   with <code>Handle()</code>, as <a href="30-descriptors.html#step-16">Lesson 30</a>, Step 16 wrote the graphics builder's.</li>
+<li><strong>Push constants from reflection.</strong> <code>ReflectSpirv</code> (<a href="17-spirv-reflection.html#step-14">Lesson 17</a>, Step 14) gives a
+   <code>ReflectionResult</code>, whose <code>pushConstantSize</code> is the bytes of the shader's push block, 0 when it has none. A compute
+   pipeline has one stage, so the range is the compute stage's, from offset 0, and <code>AddPushConstantRange</code> (Lesson 21,
+   Step 25) adds it. A range of 0 bytes is invalid (VUID-VkPushConstantRange-size-00296), so a shader with no push block
+   adds nothing.</li>
+<li><strong>One field each, and Reset.</strong> <code>SetLayout</code>, both <code>SetCache</code>s and <code>SetDebugName</code> store one field each; the
+   <code>PipelineCache</code> form stores the cache's <code>Handle()</code> (<a href="47-pipeline-caching.html#step-10">Lesson 47</a>, Step 10, which gives the
+   <code>VkPipelineCache</code>), as <a href="47-pipeline-caching.html#step-13">Lesson 47</a>, Step 13 did for the graphics builder. <code>Reset</code> puts back a default <code>ComputePipelineDesc</code>, whose shader is of stage <code>ShaderStage::Compute</code> already,
+   so one builder can make many pipelines. Every setter returns the builder, so the calls chain.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>GraphicsPipelineBuilder.cpp</code>, after Lesson 21's compute setters. <code>SetShader</code> from words: replace the
+   description's shader with a new <code>ShaderStageDesc</code>, set its stage to <code>ShaderStage::Compute</code>, and copy the words into
+   its <code>spirv</code>.</li>
+<li><code>SetShader</code> from a <code>ShaderCode</code>: the same, copying the code's <code>spirv</code>. <code>SetShader</code> from a <code>VkShaderModule</code>: the
+   same, keeping the handle in the shader's <code>module</code>.</li>
+<li><code>SetShader</code> from a <code>ShaderModule</code>: return what the handle form gives for the module's <code>Handle()</code>.</li>
+<li><code>SetSpecialization</code>: store the address of the specialization given in the shader's <code>specialization</code>.
+   <code>AddStageFlags</code>: OR the flags given into the shader's <code>flags</code>.</li>
+<li><code>AddDescriptorSetLayout</code> of a handle: append it to the description's <code>setLayouts</code>. Of a <code>DescriptorSetLayout</code>:
+   return what the handle form gives for its <code>Handle()</code>.</li>
+<li><code>AddLayoutFromReflection</code>: if the reflection's <code>pushConstantSize</code> is <code>0u</code>, change nothing. Otherwise call
+   <code>AddPushConstantRange</code> with <code>VK_SHADER_STAGE_COMPUTE_BIT</code>, offset <code>0u</code> and that size.</li>
+<li><code>SetLayout</code>, <code>SetCache</code> of a handle and <code>SetDebugName</code>: store what was given in the description's <code>layout</code>, <code>cache</code>
+   and <code>debugName</code> (move the name in). <code>SetCache</code> of a <code>PipelineCache</code>: return what the handle form gives for its
+   <code>Handle()</code>.</li>
+<li><code>Reset</code>: make the description a default <code>ComputePipelineDesc</code>.</li>
+<li>Every setter returns the builder itself.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each <code>SetShader</code> that takes words, code or a handle replaces the shader with a fresh <code>ShaderStageDesc</code> before storing what it was given</strong></td><td style="padding:4px 8px">the header: "Each SetShader replaces the shader". A module left behind would win over the words given later (Step 13 tries the module first). The test gives a module and then words, and expects no module; a file and then a module, and expects no file. Words, code and a module that each keep the earlier shader are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the shader's stage is <code>ShaderStage::Compute</code></strong></td><td style="padding:4px 8px">a fresh <code>ShaderStageDesc</code> is of stage <code>ShaderStage::Vertex</code>. The test reads the stage after <code>SetShader</code> with words. The stage left at Vertex is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>so <code>SetShader</code> comes first: it resets the entry point, the specialization and the stage flags</strong></td><td style="padding:4px 8px">the header: "Each SetShader replaces the shader, and with it the entry point, the specialization and the stage flags: call it first, then those." So <code>SetShader(words).SetSpecialization(s)</code> keeps the specialization, and <code>SetSpecialization(s).SetShader(words)</code> loses it. The test sets all three, then gives words, and expects the entry point <code>main</code>, no specialization and no flags. Words that keep the specialization are caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>words are copied into <code>spirv</code>; a <code>ShaderCode</code>'s <code>spirv</code> is copied into <code>spirv</code>; a <code>VkShaderModule</code> is kept in <code>module</code></strong></td><td style="padding:4px 8px">the header: "Code from LoadShaderCode or CompileGlsl: its SPIR-V is kept, as words are." The test checks each: the words' count, the code's words, the handle. The code's words not kept is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SetShader(const ShaderModule&amp;)</code> is the handle form with the module's <code>Handle()</code></strong></td><td style="padding:4px 8px">a module kept as a handle is yours: <code>Build</code> uses it and never destroys it. The test of Step 13 builds with a <code>ShaderModule</code> and runs the pipeline. That form ignoring its module is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SetSpecialization</code> keeps a pointer to it</strong></td><td style="padding:4px 8px">the header: "Keep specialization alive until Build returns". The test checks the pointer is the address of its own <code>Specialization</code>. A <code>SetSpecialization</code> that stores nothing is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>AddStageFlags</code> adds to the flags</strong></td><td style="padding:4px 8px">the test adds two flags and expects both, in the description and in <code>MakeComputePipelineCreateInfo</code>'s stage. Flags that replace those there are caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>AddDescriptorSetLayout</code> appends to <code>setLayouts</code>; the <code>DescriptorSetLayout</code> form calls the handle form with <code>Handle()</code></strong></td><td style="padding:4px 8px">the specification numbers the sets by their place in <code>pSetLayouts</code>. The description test reads a handle back; the GPU tests give the set layout as a <code>DescriptorSetLayout</code> and run the pipeline through it. A set layout that is never stored is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>AddLayoutFromReflection</code> adds one push-constant range, stage <code>VK_SHADER_STAGE_COMPUTE_BIT</code>, offset 0, of <code>pushConstantSize</code> bytes, and nothing when that size is 0</strong></td><td style="padding:4px 8px">the header: "Push-constant ranges from reflection". A range of 0 bytes is invalid (VUID-VkPushConstantRange-size-00296). The test reflects a shader with 4 bytes and expects one range of the compute stage and 4 bytes, and one with no push block and expects no range. The reflection ignored, and an empty range added, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>SetLayout</code>, both <code>SetCache</code>s and <code>SetDebugName</code> each store one field; the <code>PipelineCache</code> form stores its <code>Handle()</code></strong></td><td style="padding:4px 8px">the test reads each back: the <span class="no-term">layout</span>, the name, the cache handle, and a real cache's handle. Each of the four ignoring what it was given is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Reset</code> makes the description a default <code>ComputePipelineDesc</code></strong></td><td style="padding:4px 8px">the test expects the push ranges and the set layouts empty, the <span class="no-term">layout</span> and the cache null, no name, no flags, no specialization, and the stage <code>ShaderStage::Compute</code>. A <code>Reset</code> that does nothing is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The remaining compute setters land in the description, and Reset clears them</span></li><li><span class="no-term">Each SetShader replaces the shader, and keeps what it was given</span></li><li><span class="no-term">A compute builder takes a real pipeline cache</span></li></ul><p><code>SetShader(const ShaderModule&amp;)</code> is checked by building with it, at Step 13: "A compute pipeline builds from each way of giving its shader".</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A default <code>ShaderStageDesc{}</code> is of stage <code>ShaderStage::Vertex</code>: after replacing the shader, set the stage. A span's
+words go into the vector with <code>assign</code> from its <code>begin()</code> to its <code>end()</code>. <code>AddPushConstantRange</code> (Lesson 21) adds a
+range, so <code>AddLayoutFromReflection</code> can call it. <code>SetDebugName</code> takes its <code>std::string</code> by value: move it in.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>SetShader(words):  shader = ShaderStageDesc{}; stage = Compute
+                   shader.spirv = a copy of the words
+SetShader(code):   shader = ShaderStageDesc{}; stage = Compute
+                   shader.spirv = code.spirv
+SetShader(module): shader = ShaderStageDesc{}; stage = Compute
+                   shader.module = module          (yours: kept as is)
+SetShader(ShaderModule m) = SetShader(m.Handle())
+
+SetSpecialization(s): shader.specialization = &amp;s
+AddStageFlags(f):     shader.flags |= f
+AddDescriptorSetLayout(handle): setLayouts += handle
+AddDescriptorSetLayout(DescriptorSetLayout l) = the handle form, l.Handle()
+AddLayoutFromReflection(r):
+    if r.pushConstantSize == 0: nothing
+    else: AddPushConstantRange(COMPUTE, 0, r.pushConstantSize)
+SetLayout(l): layout = l       SetCache(c): cache = c
+SetCache(PipelineCache c) = SetCache(c.Handle())
+SetDebugName(n): debugName = n, moved in
+Reset: desc_ = ComputePipelineDesc{}
+every setter returns *this</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/GraphicsPipelineBuilder.cpp</code></p><pre><code>// Each form starts the shader afresh, as Lesson 21's SetShader(file) does: one shader, whatever it came from.
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetShader(std::span&lt;const uint32_t&gt; spirv)
+{
+    desc_.shader = ShaderStageDesc{};
+    desc_.shader.stage = ShaderStage::Compute;
+    desc_.shader.spirv.assign(spirv.begin(), spirv.end());
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetShader(const ShaderCode&amp; code)
+{
+    desc_.shader = ShaderStageDesc{};
+    desc_.shader.stage = ShaderStage::Compute;
+    desc_.shader.spirv = code.spirv;
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetShader(VkShaderModule module)
+{
+    desc_.shader = ShaderStageDesc{};
+    desc_.shader.stage = ShaderStage::Compute;
+    desc_.shader.module = module;                               // yours: used as it is, never destroyed here
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetShader(const ShaderModule&amp; module)
+{
+    return SetShader(module.Handle());
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetSpecialization(const Specialization&amp; specialization)
+{
+    desc_.shader.specialization = &amp;specialization;              // a pointer: yours, alive until Build returns
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::AddStageFlags(VkPipelineShaderStageCreateFlags flags)
+{
+    desc_.shader.flags |= flags;
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::AddDescriptorSetLayout(VkDescriptorSetLayout layout)
+{
+    desc_.setLayouts.push_back(layout);                         // in set order: the first added is set 0
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::AddDescriptorSetLayout(const DescriptorSetLayout&amp; layout)
+{
+    return AddDescriptorSetLayout(layout.Handle());
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::AddLayoutFromReflection(const ReflectionResult&amp; reflection)
+{
+    if (reflection.pushConstantSize == 0u)
+        return *this;                                           // the shader has no push block
+    return AddPushConstantRange(VK_SHADER_STAGE_COMPUTE_BIT, 0u, reflection.pushConstantSize);
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetLayout(VkPipelineLayout layout)
+{
+    desc_.layout = layout;                                      // yours: Build uses it and never destroys it
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetCache(VkPipelineCache cache)
+{
+    desc_.cache = cache;
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetCache(const PipelineCache&amp; cache)
+{
+    return SetCache(cache.Handle());
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::SetDebugName(std::string name)
+{
+    desc_.debugName = std::move(name);
+    return *this;
+}
+
+ComputePipelineBuilder&amp; ComputePipelineBuilder::Reset()
+{
+    desc_ = ComputePipelineDesc{};                              // its shader's stage is compute again
+    return *this;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 22 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The remaining compute setters land in the description, and Reset clears them</span>
+<span class="ok">  ok        Each SetShader replaces the shader, and keeps what it was given</span>
+<span class="ok">  ok        A compute builder takes a real pipeline cache</span></code></pre></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Build</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · Build">
+<h3><span class="num">Step 13</span>Build</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;Pipeline&gt; Build(const Devices::Device&amp; device) const;</code></div>
+<p class="part-of-step">The job</p><p>Make the compute pipeline the description says: the shader module, made here from the words or the file unless one
+was given; the pipeline <span class="no-term">layout</span>, made here from the set layouts and push-constant ranges unless one was given; and
+the pipeline, through the cache if one was set, named, and logged in one line saying what it was built from and how
+long it took. It fails with <code>InvalidArgument</code> when there is no shader at all, and with the error of whatever Vulkan call
+or shader load failed. In <code>GraphicsPipelineBuilder.cpp</code>, after Step 12's setters.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The module: yours, or made here.</strong> A module you gave (Step 12 kept its handle) is used as it is. With no module,
+   no words and no file there is nothing to build: the caller's mistake, refused with <code>InvalidArgument</code> before the
+   driver is handed a null module. With words or a file, <code>ModuleFor</code> (<a href="21-pipeline-builder.html#step-24">Lesson 21</a>, Step 24, a
+   helper in this same file) gives a <code>ShaderModule</code>, or an error: words through <code>ShaderModule::Create</code> (Lesson 21, Step 11: a module, or an error), a file
+   through <code>LoadShaderCode</code> (Lesson 21, Step 10: a <code>.spv</code> as it is, GLSL compiled), then <code>ShaderModule::Create</code>. That error was logged where it happened, so <code>Build</code> adds only its context,
+   with <code>Error::Context</code> (<a href="10-error-handling.html#step-15">Lesson 10</a>, Step 15, which adds a line saying what was being done).</li>
+<li><strong>Who owns which module.</strong> A module of yours is never destroyed here: the same module may build the next pipeline.
+   A module made here is needed only until the pipeline exists ("A shader module can be destroyed while pipelines
+   created using its shaders are still in use", in the specification's words), so it is kept in a <code>std::optional</code>
+   declared in <code>Build</code>, which destroys it when <code>Build</code> returns, and is empty when the module was yours.</li>
+<li><strong>The pipeline object, at the compute bind point.</strong> <code>Pipeline</code>'s bind point is graphics by default. A compute
+   pipeline bound there binds nothing at the compute point, and the dispatch has no pipeline. <code>ComputePipelineBuilder</code>
+   is a friend of <code>Pipeline</code> (<a href="21-pipeline-builder.html#step-23">Lesson 21</a>, Step 23, whose members hold the bind point, the <span class="no-term">layout</span>
+   and the handle), so <code>Build</code> sets the bind point, and later the <span class="no-term">layout</span> and the handle, itself.</li>
+<li><strong>The <span class="no-term">layout</span>: yours, or made here and owned.</strong> A <span class="no-term">layout</span> of yours goes into the pipeline with a
+   <code>LayoutDeleter</code> (Lesson 21, Step 23, which destroys the <span class="no-term">layout</span> only when it has a device) that has no device, so
+   the pipeline never destroys it. Otherwise <code>vkCreatePipelineLayout</code> makes one
+   from the set layouts and the push-constant ranges, and a <code>LayoutDeleter</code> with the device destroys it with the
+   pipeline. This is Lesson 21's graphics <code>Build</code> again (Step 24).</li>
+<li><strong>The create info, and what it points at.</strong> <code>MakeComputePipelineCreateInfo</code> (<a href="21-pipeline-builder.html#step-25">Lesson 21</a>, Step
+   25) gives the create info: the one stage, its entry point, its stage flags, your structures. A specialization
+   reaches Vulkan through a pointer, the stage's <code>pSpecializationInfo</code>, to a <code>VkSpecializationInfo</code> that the
+   <code>Specialization</code>'s <code>Info()</code> (<a href="21-pipeline-builder.html#step-12">Lesson 21</a>, Step 12) gives. Vulkan reads it during <code>vkCreateComputePipelines</code>, so it is declared in <code>Build</code>
+   itself, where it outlives that call, not in a smaller block that ends before it.</li>
+<li><strong>Through the cache, named, logged.</strong> <code>vkCreateComputePipelines</code> is given the description's cache: a pipeline built
+   through a cache leaves its code there for the next run (<a href="47-pipeline-caching.html">Lesson 47</a>). The device's <code>SetObjectName</code>
+   (<a href="15-buffers-and-staging.html#step-11">Lesson 15</a>, Step 11, which does nothing for an empty name) names the pipeline. One Info line in
+   the builder's category says what the shader came from and how long the build took: what a slow start or a wrong
+   shader is found by, as the graphics builder's "Pipeline built" line is. A failure of <code>Build</code>'s own (no shader, a
+   Vulkan call refused) gets the context "Could not build the compute pipeline" and is logged once, at Error, as the
+   graphics builder's are with "Could not build the pipeline". The figure is the order.</li>
+</ol>
+<div class="fig"><!-- diagram:l55-build -->
+<svg viewBox="0 0 760 536" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l55-build" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="420" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="230.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">ComputePipelineBuilder::Build(device)</text>
+  <line x1="230.0" y1="46" x2="230.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <rect x="20" y="80" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no module given?</text>
+  <text x="230.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">then one is made here</text>
+  <line x1="230.0" y1="128" x2="230.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <text x="238.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="72.0" width="260" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="92.3" text-anchor="middle" font-size="12" fill="#2D3748">from the words, or the file</text>
+  <text x="620.0" y="108.3" text-anchor="middle" font-size="12" fill="#2D3748">(Lesson 21&#x27;s ModuleFor); neither</text>
+  <text x="620.0" y="124.3" text-anchor="middle" font-size="12" fill="#2D3748">of them: InvalidArgument</text>
+  <line x1="440" y1="104.0" x2="488" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <text x="461.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M620.0,136.0 L620.0,178.0 L442,178.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <rect x="20" y="162" width="420" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">the pipeline object, marked compute (its default is graphics)</text>
+  <line x1="230.0" y1="194" x2="230.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <rect x="20" y="228" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="230.0" y="248.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no layout given?</text>
+  <text x="230.0" y="264.3" text-anchor="middle" font-size="12" fill="#652B19">then one is made here</text>
+  <line x1="230.0" y1="276" x2="230.0" y2="308" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <text x="238.0" y="297.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="490" y="220.0" width="260" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="620.0" y="240.3" text-anchor="middle" font-size="12" fill="#2D3748">from the set layouts and the</text>
+  <text x="620.0" y="256.3" text-anchor="middle" font-size="12" fill="#2D3748">push-constant ranges, and</text>
+  <text x="620.0" y="272.3" text-anchor="middle" font-size="12" fill="#2D3748">owned by the pipeline</text>
+  <line x1="440" y1="252.0" x2="488" y2="252.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <text x="461.0" y="246.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M620.0,284.0 L620.0,334.0 L442,334.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <rect x="20" y="310" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="330.3" text-anchor="middle" font-size="12" fill="#1A365D">the create-info, as Lesson 21 wrote it, pointing</text>
+  <text x="230.0" y="346.3" text-anchor="middle" font-size="12" fill="#1A365D">at the specialization if there is one</text>
+  <line x1="230.0" y1="358" x2="230.0" y2="390" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <rect x="20" y="392" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="230.0" y="412.3" text-anchor="middle" font-size="12" fill="#1A365D">make the pipeline, through the cache if one was set;</text>
+  <text x="230.0" y="428.3" text-anchor="middle" font-size="12" fill="#1A365D">give it its name</text>
+  <line x1="230.0" y1="440" x2="230.0" y2="472" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l55-build)"/>
+  <rect x="20" y="474" width="420" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="230.0" y="494.3" text-anchor="middle" font-size="12" fill="#1C4532">one Info line: what it was built from, and how long</text>
+  <text x="230.0" y="510.3" text-anchor="middle" font-size="12" fill="#1C4532">it took; a module made here is destroyed on the way out</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Note the start time with <code>std::chrono::steady_clock</code>. Make a helper, a lambda, that adds the context
+   <code>"Could not build the compute pipeline"</code> to an error, logs it with <code>LogError()</code> in the builder's category, and
+   returns it.</li>
+<li>Start from the shader's module, and the text <code>"a shader module"</code> for the log line. If there is no module: with no
+   words and no file, return the helper's error of <code>ErrorCode::InvalidArgument</code> with
+   <code>"the compute pipeline has no shader: SetShader with a file, SPIR-V or a module"</code>.</li>
+<li>Otherwise call <code>ModuleFor</code> with the device and the shader (Lesson 21's helper; if you made the module inline there,
+   move that code into a helper first). If it fails, add the same context to its error and return it, without logging
+   it. If it works, the log text becomes <code>"SPIR-V, "</code>, the number of words and <code>" words"</code>, or for a file its path as
+   given to <code>SetShader</code>, with <code>string()</code>; move the module into a <code>std::optional</code> declared in <code>Build</code>, and use its handle.</li>
+<li>Make a <code>Pipeline</code>, and set its bind point to <code>VK_PIPELINE_BIND_POINT_COMPUTE</code>.</li>
+<li>With a <span class="no-term">layout</span> of yours, put it in the pipeline's <span class="no-term">layout</span> holder with a <code>LayoutDeleter</code> that has no device.
+   Otherwise call <code>vkCreatePipelineLayout</code> with the set layouts and the push-constant ranges; on a negative result,
+   return the helper's error of <code>ErrorCode::VulkanCallFailed</code> naming <code>"vkCreatePipelineLayout"</code> with the result; else
+   hold the new <span class="no-term">layout</span> with a <code>LayoutDeleter</code> that has the device.</li>
+<li>Make the create info with <code>MakeComputePipelineCreateInfo</code>, from the description, the module and the <span class="no-term">layout</span>.
+   Declare a <code>VkSpecializationInfo</code> here, in <code>Build</code>'s own body. If the shader has a specialization, fill it from the
+   specialization's <code>Info()</code> and point the create info's stage at it.</li>
+<li>Call <code>vkCreateComputePipelines</code> with the device, the description's cache and the one create info. On a negative
+   result, return the helper's error of <code>ErrorCode::VulkanCallFailed</code> naming <code>"vkCreateComputePipelines"</code> with the
+   result.</li>
+<li>Hold the new pipeline with a <code>PipelineDeleter</code> that has the device, and name it with the device's <code>SetObjectName</code>
+   and the description's debug name.</li>
+<li>Log one line with <code>LogInfo()</code> in the builder's category: <code>"Compute pipeline built: "</code>, the log text, and the time in
+   milliseconds to one decimal, in brackets after a space (<code>" (0.6 ms)"</code>, say). Return the pipeline; a module made here is
+   destroyed as <code>Build</code> returns.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a module of yours is used as it is; otherwise the words or the file become a module (<code>ModuleFor</code>)</strong></td><td style="padding:4px 8px">the header: "The module (made here from the file or the SPIR-V, unless one was given, and destroyed here)". The test builds from a <code>ShaderCode</code>, a <code>ShaderModule</code>, a <code>VkShaderModule</code> and a <code>.spv</code> file, and each pipeline must write the shader's values. A module of yours ignored is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a module of yours is never destroyed</strong></td><td style="padding:4px 8px">the header: only a module made here is "destroyed here". The test builds again with the same module after the first <code>Build</code>, inside a check for validation errors. A module of yours destroyed by <code>Build</code> is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a module made here is destroyed when <code>Build</code> returns</strong></td><td style="padding:4px 8px">the header ("destroyed here"); the specification allows it while the pipeline lives. A module made here and never destroyed is caught: exactly the five tests that check for validation errors once their device is destroyed fail, while the test that compares with the layer, which also builds from words but does not make that check, passes (renders/mutations.out). What catches it is the layer's report when the test's device is destroyed; under layer 1.4.357, kept whole in renders/leak.out (that mutation run alone, with its full output), the first failing test's report reads <code>vkDestroyDevice(): VkDevice 0x55edd5137560 has 3 leaked objects that have not been destroyed.</code> then <code>VkShaderModule 0x110000000011, VkShaderModule 0x90000000009, VkShaderModule 0xe000000000e.</code>, citing VUID-vkDestroyDevice-device-05137 ("All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device"). The handle values differ from run to run.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no module, no words and no file is <code>InvalidArgument</code>, logged once at Error</strong></td><td style="padding:4px 8px">the header: "No shader is InvalidArgument", and a failure is logged once. The test expects the code and exactly one Error record. The refusal returned without being logged is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the bind point is <code>VK_PIPELINE_BIND_POINT_COMPUTE</code></strong></td><td style="padding:4px 8px"><code>Pipeline</code>'s default is graphics; bound there, a compute pipeline binds nothing at the compute point, and the dispatch has no pipeline. The test reads <code>BindPoint()</code>, and four tests run a pipeline. The graphics bind point is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <span class="no-term">layout</span> of yours is held with a <code>LayoutDeleter</code> that has no device, so the pipeline never destroys it; otherwise <code>vkCreatePipelineLayout</code> makes one from the set layouts and the push-constant ranges, owned by the pipeline</strong></td><td style="padding:4px 8px">the header: "the <span class="no-term">layout</span>, yours or made from the set layouts and push-constant ranges". The test builds twice with a <span class="no-term">layout</span> of its own, expects <code>Layout()</code> to be it each time, destroys it itself afterwards, and fails on any validation error, a <span class="no-term">layout</span> destroyed twice among them; and the push constant another test pushes reaches the shader only if the range is in the <span class="no-term">layout</span>. A <span class="no-term">layout</span> of yours destroyed, a <span class="no-term">layout</span> of yours ignored, and the push ranges left out of a <span class="no-term">layout</span> made here, are each caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with a specialization, the stage's <code>pSpecializationInfo</code> points at a <code>VkSpecializationInfo</code> made from its <code>Info()</code>, alive until <code>vkCreateComputePipelines</code> returns</strong></td><td style="padding:4px 8px">the header: the create info "with the specialization"; the specification: <code>pSpecializationInfo</code> "must be a valid pointer to a valid VkSpecializationInfo structure" (VUID-VkPipelineShaderStageCreateInfo-pSpecializationInfo-parameter). The tests give constant 0 as 3 and expect <code>i * 3 + 100</code> in the buffer (the shader's default is 1), and give a local size of 32 through it and expect exactly the first 128 words written. The specialization left out is caught (renders/mutations.out). That it lives long enough is checked only by reading it: a pointer to memory that has gone may still read right.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>vkCreateComputePipelines</code> is given the description's cache</strong></td><td style="padding:4px 8px">the header: "through the cache if one was set". On the course's GPU a pipeline built through a cache and one built without are the same, and its cache keeps nothing (<a href="47-pipeline-caching.html#step-2">Lesson 47</a>, Step 2), so a <code>Build</code> that passes no cache passes every test here (renders/mutations.out). Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a refused <code>vkCreatePipelineLayout</code> or <code>vkCreateComputePipelines</code> (a negative result) is <code>VulkanCallFailed</code>, naming the call, logged once at Error</strong></td><td style="padding:4px 8px">the header: a failure is logged once. No test makes either call fail: a refused <code>vkCreateComputePipelines</code> returned without being logged passes every test (renders/mutations.out). For <code>vkCreatePipelineLayout</code> no mutation was run; no test makes it fail either. So this is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a shader that fails to load or compile is not logged again</strong></td><td style="padding:4px 8px">the header: a failure is logged once, and it was, where it failed (<code>LoadShaderCode</code>, <code>CompileGlsl</code> or <code>ShaderModule::Create</code>); <code>Build</code> adds its context and returns it. No test of this lesson gives a shader that fails: one logged again passes every test (renders/mutations.out), so this is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>on success, one line at Info, in the builder's category, "ComputePipeline": <code>Compute pipeline built: SPIR-V, 211 words (0.6 ms)</code> (a line of the simulation's run; the time differs from run to run); for a file, its path in place of <code>SPIR-V, 211 words</code>: the path as given to <code>SetShader</code>, its <code>string()</code>, which the test compares exactly; for a module of yours, <code>a shader module</code></strong></td><td style="padding:4px 8px">the header: it "Logs "Compute pipeline built: shaders/blur.comp (1.2 ms)" at Info (the file, or "SPIR-V, 812 words", or "a shader module")". The test looks for an Info record beginning with each of the three forms (with the count of 32-bit words, not of bytes); for the SPIR-V one it also expects the category "ComputePipeline" and <code>" ms)"</code> in it. A module logged as words, a file logged as words, no line, bytes in place of words, and the line at Debug, are each caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">ValidateDispatch refuses what the validation layer objects to</span></li><li><span class="no-term">A compute pipeline built by the engine dispatches, and writes what its shader says</span></li><li><span class="no-term">A compute pipeline builds from each way of giving its shader</span></li><li><span class="no-term">A specialization constant and a push constant both reach a compute shader</span></li><li><span class="no-term">RecordPushConstants pushes a typed value, its size from its type</span></li><li><span class="no-term">A workgroup size from a specialization constant needs maintenance4, and works with it</span></li><li><span class="no-term">Build says what it built, and refuses a pipeline with no shader</span></li></ul><p>Six of the tests that start passing here fail on any validation error, so a <span class="no-term">layout</span> or a module destroyed by mistake shows as an error, not only as a wrong value; five of them run the pipeline and read what it wrote. One of them checks a function you do not write: <code>RecordPushConstants</code>, given whole in <code>Commands/Recording.hpp</code>. It records <code>vkCmdPushConstants</code> with <code>sizeof(T)</code> as the size, so the size always matches the value pushed. A pointer or a span (it would push the address), a type that is not trivially copyable, one that is not a whole number of 4-byte words, or one over 128 bytes, does not compile. An offset that is not a multiple of 4, or bytes past 128 (the least push-constant room any Vulkan device has; a Vulkan 1.4 device has at least 256), is an assertion, and nothing is recorded. The push-constant range stays yours to add: <code>AddPushConstantRange</code> (Lesson 21).</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>ComputePipelineBuilder</code> is a friend of <code>Pipeline</code>, so <code>Build</code> sets its <code>bindPoint_</code>, <code>layout_</code> and <code>pipeline_</code>
+directly, as Lesson 21's graphics <code>Build</code> does. <code>LayoutDeleter{}</code> has no device and destroys nothing;
+<code>LayoutDeleter{device.Handle()}</code> destroys. <code>SetObjectName</code> takes the handle as <code>reinterpret_cast&lt;uint64_t&gt;(handle)</code>. Log as Lesson 21's <code>Build</code> does, <code>LogInfo() &lt;&lt; LogCategory() &lt;&lt; ... &lt;&lt; End()</code>:
+<code>LogCategory()</code> is the builder's own: the header writes it out, returning "ComputePipeline". A
+lambda that adds the context, logs and returns an error serves every failure of <code>Build</code>'s own. The time is
+<code>std::chrono::steady_clock</code> read at the start and at the end; <code>"%.1f"</code> gives one decimal.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>start = now
+fail(e): e.Context(&quot;Could not build the compute pipeline&quot;);
+         log e at Error; return e
+
+module = desc_.shader.module;  what = &quot;a shader module&quot;
+if module is null:
+    if no words and no file:
+        return fail(Error(InvalidArgument, &quot;the compute pipeline has
+                    no shader: SetShader with a file, SPIR-V or a module&quot;))
+    m = ModuleFor(device, desc_.shader)
+    on failure: add the context and return it      (not logged again)
+    what = &quot;SPIR-V, N words&quot;, or the file&#x27;s path
+    keep m in a std::optional (destroyed when Build returns)
+    module = m&#x27;s handle
+
+pipeline: bindPoint_ = COMPUTE
+if desc_.layout: pipeline.layout_ = it, with an empty LayoutDeleter
+else: layout = vkCreatePipelineLayout(set layouts, push ranges)
+      on failure: return fail(Error(VulkanCallFailed, ...))
+      pipeline.layout_ = it, with LayoutDeleter{device}
+
+info = MakeComputePipelineCreateInfo(desc_, module, layout)
+specialization = a VkSpecializationInfo, declared here
+if desc_.shader.specialization:
+    specialization = its Info()
+    info.stage.pSpecializationInfo = &amp;specialization
+handle = vkCreateComputePipelines(device, desc_.cache, 1, &amp;info)
+on failure: return fail(Error(VulkanCallFailed, ...))
+pipeline.pipeline_ = handle; name it with desc_.debugName
+log at Info: &quot;Compute pipeline built: &quot; + what + &quot; (0.6 ms)&quot;
+return pipeline</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Pipelines/GraphicsPipelineBuilder.cpp</code></p><pre><code>Result&lt;Pipeline&gt; ComputePipelineBuilder::Build(const Device&amp; device) const
+{
+    const auto start = std::chrono::steady_clock::now();
+    const auto fail = [](Error e)
+    {
+        e.Context("Could not build the compute pipeline");
+        LogError() &lt;&lt; LogCategory() &lt;&lt; e &lt;&lt; End();
+        return e;
+    };
+    const ShaderStageDesc&amp; s = desc_.shader;
+
+    // The module: yours as it is, or one made here from the words or the file and destroyed when Build returns.
+    std::optional&lt;ShaderModule&gt; made;
+    VkShaderModule module = s.module;
+    std::string what = "a shader module";                       // what the log line says the shader came from
+    if (module == VK_NULL_HANDLE)
+    {
+        if (s.spirv.empty() &amp;&amp; s.file.empty())
+            return fail(Error(ErrorCode::InvalidArgument, "the compute pipeline has no shader: SetShader with a file, SPIR-V or a module"));
+        Result&lt;ShaderModule&gt; m = ModuleFor(device, s);
+        if (!m)
+        {
+            // Logged already, where it happened (LoadShaderCode, CompileGlsl or Create): the context only.
+            Error e = m.GetError();
+            e.Context("Could not build the compute pipeline");
+            return e;
+        }
+        what = s.spirv.empty() ? s.file.string() : "SPIR-V, " + std::to_string(s.spirv.size()) + " words";
+        module = m-&gt;Handle();
+        made.emplace(std::move(*m));
+    }
+
+    Pipeline pipeline;
+    pipeline.bindPoint_ = VK_PIPELINE_BIND_POINT_COMPUTE;       // Pipeline's default is graphics
+    VkPipelineLayout layout = desc_.layout;
+    if (layout != VK_NULL_HANDLE)
+        pipeline.layout_ = UniqueHandle&lt;VkPipelineLayout, Pipeline::LayoutDeleter&gt;(layout, Pipeline::LayoutDeleter{});   // yours
+    else
+    {
+        VkPipelineLayoutCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        info.setLayoutCount = static_cast&lt;uint32_t&gt;(desc_.setLayouts.size());
+        info.pSetLayouts = desc_.setLayouts.data();
+        info.pushConstantRangeCount = static_cast&lt;uint32_t&gt;(desc_.pushConstants.size());
+        info.pPushConstantRanges = desc_.pushConstants.data();
+        if (const VkResult r = vkCreatePipelineLayout(device.Handle(), &amp;info, nullptr, &amp;layout); r &lt; 0)
+            return fail(Error(ErrorCode::VulkanCallFailed, "vkCreatePipelineLayout", r));
+        pipeline.layout_ = UniqueHandle&lt;VkPipelineLayout, Pipeline::LayoutDeleter&gt;(layout, Pipeline::LayoutDeleter{device.Handle()});
+    }
+
+    VkComputePipelineCreateInfo info = MakeComputePipelineCreateInfo(desc_, module, layout);   // Lesson 21, Step 25
+    VkSpecializationInfo specialization{};                      // here, so that it outlives the call below
+    if (s.specialization != nullptr)
+    {
+        specialization = s.specialization-&gt;Info();
+        info.stage.pSpecializationInfo = &amp;specialization;
+    }
+    VkPipeline handle = VK_NULL_HANDLE;
+    if (const VkResult r = vkCreateComputePipelines(device.Handle(), desc_.cache, 1u, &amp;info, nullptr, &amp;handle); r &lt; 0)
+        return fail(Error(ErrorCode::VulkanCallFailed, "vkCreateComputePipelines", r));
+    pipeline.pipeline_ = UniqueHandle&lt;VkPipeline, Pipeline::PipelineDeleter&gt;(handle, Pipeline::PipelineDeleter{device.Handle()});
+    device.SetObjectName(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast&lt;uint64_t&gt;(handle), desc_.debugName);
+
+    char took[32];
+    std::snprintf(took, sizeof took, " (%.1f ms)",
+                  std::chrono::duration&lt;double, std::milli&gt;(std::chrono::steady_clock::now() - start).count());
+    LogInfo() &lt;&lt; LogCategory() &lt;&lt; "Compute pipeline built: " &lt;&lt; what &lt;&lt; took &lt;&lt; End();
+    return pipeline;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>22 of 22 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 55 · Compute pipelines
+
+  22 of 22 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">ValidateDispatch refuses what the validation layer objects to</span></li><li><span class="no-term">A compute pipeline built by the engine dispatches, and writes what its shader says</span></li><li><span class="no-term">A compute pipeline builds from each way of giving its shader</span></li><li><span class="no-term">A specialization constant and a push constant both reach a compute shader</span></li><li><span class="no-term">RecordPushConstants pushes a typed value, its size from its type</span></li><li><span class="no-term">A workgroup size from a specialization constant needs maintenance4, and works with it</span></li><li><span class="no-term">Build says what it built, and refuses a pipeline with no shader</span></li></ul></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · Run the tests</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-14" data-title="Step 14 · Run the tests">
+<h3><span class="num">Step 14</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 55)
+TestEngine.bat 55
+REM this lesson and every one before it
+TestEngine.bat 55 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>An exact multiple needs exactly that many groups</td><td>Step 9</td><td>the easy case</td></tr>
+<tr><td>A remainder rounds up, never down</td><td>Step 9</td><td>Step 3's rounding</td></tr>
+<tr><td>One item still needs one group</td><td>Step 9</td><td>the smallest problem</td></tr>
+<tr><td>Rounding up does not overflow near the top of the range</td><td>Step 9</td><td>Step 4's wrap, on every axis</td></tr>
+<tr><td>A local size of zero does not divide by zero</td><td>Step 9</td><td>0 groups</td></tr>
+<tr><td>QueryComputeLimits reads the device&#x27;s limits, at least the specification&#x27;s minimums</td><td>Step 10</td><td>against the device</td></tr>
+<tr><td>A dispatch within every limit produces no messages</td><td>Step 11</td><td>the limits themselves pass</td></tr>
+<tr><td>Too many groups on one axis is reported, with the numbers and the rule</td><td>Step 11</td><td>the whole message</td></tr>
+<tr><td>Each axis is checked against its own limit</td><td>Step 11</td><td>y and z, counts and sizes</td></tr>
+<tr><td>The invocation product is a separate limit</td><td>Step 11</td><td>the product, in 64 bits</td></tr>
+<tr><td>Several violations are all reported</td><td>Step 11</td><td>all, in order</td></tr>
+<tr><td>Shared memory is checked against its own limit</td><td>Step 11</td><td>at the limit, a byte over</td></tr>
+<tr><td>ValidateDispatch refuses what the validation layer objects to</td><td>Step 13</td><td>against Vulkan's checks</td></tr>
+<tr><td>The remaining compute setters land in the description, and Reset clears them</td><td>Step 12</td><td>every setter</td></tr>
+<tr><td>Each SetShader replaces the shader, and keeps what it was given</td><td>Step 12</td><td>the four forms</td></tr>
+<tr><td>A compute builder takes a real pipeline cache</td><td>Step 12</td><td><code>SetCache</code> with a cache</td></tr>
+<tr><td>A compute pipeline built by the engine dispatches, and writes what its shader says</td><td>Step 13</td><td><code>Build</code> on the GPU</td></tr>
+<tr><td>A compute pipeline builds from each way of giving its shader</td><td>Step 13</td><td>words, code, modules, a file</td></tr>
+<tr><td>A specialization constant and a push constant both reach a compute shader</td><td>Step 13</td><td>both reach the shader</td></tr>
+<tr><td>RecordPushConstants pushes a typed value, its size from its type</td><td>Step 13</td><td>given: your Build makes the pipeline it pushes to</td></tr>
+<tr><td>A workgroup size from a specialization constant needs maintenance4, and works with it</td><td>Step 13</td><td>Step 7, on the GPU</td></tr>
+<tr><td>Build says what it built, and refuses a pipeline with no shader</td><td>Step 13</td><td>the log, and the refusal</td></tr>
+</table>
+<p><strong>Done when</strong> all 22 pass, and <code>TestEngine.bat 55 upto</code> passes too. Nine need a GPU; on a machine without one they are
+skipped, and say so. The validation-layer test is skipped when the layer is not installed, and the <code>maintenance4</code> one on
+a device without it.</p>
+<div class="box"><span class="box-title">At work</span><p>A compute dispatch in a renderer is worked out every frame: the size of a post-process pass from the render resolution,
+which changes when the window does; a culling pass from the number of objects, which changes as they come and go. The
+rounding runs each time, and the checks are cheapest where the size is decided. The rule to keep: write shaders against
+the specification's minimums unless the device was asked first (<code>QueryComputeLimits</code>, Step 10), and when it was, choose
+the size from what it answered.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="56-the-dispatch-model.html">Lesson 56</a> is the dispatch model from the shader's side: the built-ins, and which invocation does what.</li>
+<li><a href="57-workgroups-and-shared-memory.html">Lesson 57</a> is workgroups and shared memory: memory a workgroup shares, as much as Step 5's
+  <code>maxComputeSharedMemorySize</code> allows (at least 16384 bytes on every device).</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../catalogues/part-2.html"><span class="arrow">←</span> Part 2 catalogue</a>
+<a href="56-the-dispatch-model.html" class="next">56. The dispatch model <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

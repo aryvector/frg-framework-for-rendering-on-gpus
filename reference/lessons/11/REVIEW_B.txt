@@ -1,0 +1,106 @@
+REVIEW_B of Lesson 11 "The memory allocator" (independent reviewer, 2026-11-11)
+SUMMARY: no false rule found; every number and test comparison quoted in Part 3 checks out against the answer, the tests and renders/. 0 E, 6 G, 8 S. The gaps: a compiler stumble the hint leaves out, a figure box that gives a code line, rules that cite tests not yet passing at that step, and old paths in Step 8's terminal output (the sim/ files are older than the module layout).
+
+What I ran
+- Read /tmp/work-0/b_template.txt (including "Lessons from the first review", re-read after it changed at 13:07),
+  lesson.md (12:54), B_NOTES.txt, the backup /tmp/work-0/backupB/11.lesson.md (Part 3 compared row by row),
+  answer/src/GpuMemory/MemoryAllocator.cpp, frg/tests/Test11Allocator.cpp (every test body),
+  frg/include/GpuMemory/MemoryAllocator.hpp, Core/Log.hpp, Core/Result.hpp, Devices/Device.hpp, Devices/FeatureChain.hpp.
+- sim/ files read (none regenerated yet when last checked, 13:17 UTC): summary.json 2026-11-08 02:19:22, step-0.txt
+  2026-11-08 02:18:54, chunks.json 2026-11-08 02:18:19. chunks.json matches the answer's //@@ step markers for every
+  step (whitespace-normalised). summary.json's 23 names equal the 23 FRG_TEST titles of the current test file.
+- Built the page: lesson.py ... --out /tmp/work-0/rv/11.html (byte-identical to the course's
+  lessons/11-memory-allocator.html), and read Part 3 as text.
+- Every VUID on the page looked up in /usr/share/vulkan/registry/validusage.json: all 10 exist with the text the page
+  gives (01035, 03339, 00678, 00682, 00689, 05137, 04101, vkFreeMemory-device-parameter, vkFreeMemory-memory-parameter
+  "If memory is not VK_NULL_HANDLE").
+- Cross-references read: Lesson 05 Step 18 (AssertionFailed), Lesson 06 Step 14 (AppendExtensionStruct,
+  LinkExtensionStructs), Lesson 10 Step 33 (FindMemoryType).
+- Small compiles with g++ 13.3 -std=c++20 (scratch /tmp/work-0/rv/b11): begin() + size_t warns under
+  -Wsign-conversion (confirmed); `flags &= ~VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT` warns under -Wsign-conversion and
+  both forms leave 0x1 from 0x3 (confirmed); a lambda returning std::nullopt and an A is an error "inconsistent types"
+  (confirmed); "no memory type suits " + const char* is an error "invalid operands" (finding 1); void* + 3 compiles
+  with a warning [-Wpointer-arith] (finding 7).
+- Re-ran renders/layout.sh against the course (it compiles refimpl.cpp): identical to renders/layout.out except line 6,
+  the heap size (8412139520 now, 8412463104 then), which the page does not cite.
+- Worked by hand: the 200-cycle test with a merge on one side only (2 ranges after-only, 3 before-only), the 2^64 - 9
+  wrap (15 + 2^64 - 9 = 6 mod 2^64), the trim test's third allocation (fits in the block still alive).
+- python3 tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. G  Step 14, hint. The rule writes the message as `"no memory type suits " + the usage's name`, and the pseudocode
+   as `"no memory type suits " + UsageName(usage)`. With UsageName returning const char*, as the hint proposes, that is
+   a pointer plus a pointer: g++ 13.3 refuses it ("invalid operands of types 'const char [22]' and 'const char*' to
+   binary 'operator+'", compiled here). The old @write said `std::string("no memory type suits ") + UsageName(usage)`;
+   the page now says it only in "Compare with mine". The brief: compiler stumbles go in the hint.
+   Fix: add to the hint: "a string literal plus a const char* does not compile: start with
+   std::string("no memory type suits ")".
+
+2. G  Step 14, @figure allocate (diagrams.py line 127). The end box is the code line `return *carve(slot);`, and the
+   checks show `size == 0`, `!typeIndex`, `carve(index)` as code. The brief's new rule (added 13:07): a figure's boxes
+   say what each part does in words; the lines belong to the held parts. `!typeIndex` and `carve` are also names the
+   learner meets only in the hint.
+   Fix: end box "into the slot, an empty one or the end; then the allocation at offset 0 of the new block"; checks in
+   words only.
+
+3. G  Step 13, rules and @seen. Two rules describe the move test and the assignment test ("The move test moves an
+   allocator holding one block twice...", "The test of assignment does it, through a second name..."), and the trim
+   test, as if they judged this step. They pass only at Step 15 (summary.json: both new at step 15), because they call
+   Allocate and Free. The kept @seen says "The rest need Allocate", which is half of it: after Step 14 they still wait,
+   for Free. A learner who reads the rules expects them to pass now.
+   Fix: an "@checks" note: "The move, assignment and trim tests check this step's code too, but they also allocate and
+   free: they pass at Step 15."
+
+4. G  Step 14, rules. Five of the rules cite tests that pass only at Step 15 (share a block, the real buffer, larger than
+   a block, device addresses, trim), while @checks lists two. The @seen explains it ("The other GPU tests give their
+   allocations back, which is the next step"), but at the end of the page, after the rules. Fix: the same kind of
+   @checks note as finding 3, so the two notes say one thing.
+
+5. G  Step 8, terminal output. The @terminal lines from sim/step-0.txt (2026-11-08 02:18:54) say "in
+   src/MemoryAllocator.cpp"; the table above them and Step 9's job say frg/src/GpuMemory/MemoryAllocator.cpp. This is the
+   pre-module sim/; it disagrees with the prose until sim/ is regenerated. Check after regeneration that line ranges
+   3-6 and 52-55 still select the same lines.
+
+6. G  Provenance of renders. renders/mutations.out (2026-11-08 02:09) is older than renders/mutations.py (2026-11-11
+   12:12), and layout.out (2026-11-08 02:13) older than layout.cpp (11:47) and layout.sh (11:51). I re-ran layout.sh: same
+   result (finding list above). I did not re-run mutations.py (it runs TestEngine). The page cites mutations.out three
+   times (memoryTypeIndex type 0 passes; erasing the slot fails; the destructor-first SIGABRT, finding 8). Fix: re-run
+   mutations.py once on the module layout so the cited file is the script's output.
+
+7. S  Step 14, hint: "A void* cannot be moved on by an offset". Standard C++ does not allow it, but g++ accepts it as an
+   extension with only a warning ([-Wpointer-arith], compiled here), so on Linux the learner's code compiles. Fix:
+   "standard C++ does not allow arithmetic on a void* (g++ accepts it with a warning; MSVC refuses it, not checked
+   here): cast to char* first".
+
+8. S  Step 13, rule on move assignment: "the test of assignment crashed with SIGABRT on code written that way". B_NOTES
+   cites renders/mutations.out for it, but mutations.out says only "CRASHED"; the signal is in REVIEW1.txt line 28 (an
+   earlier review's run). Fix: cite "measured: renders/mutations.out, CRASHED" or have mutations.py print the signal.
+
+9. S  Step 14, rule "the slot is the first block with no memory, or the end": "The trim test allocates again after a
+   trim; it would pass with the block at the end too". True, but the reason is stronger: its 100-byte allocation fits in
+   the block still alive (1 MiB less 900 KiB, from offset 921600), so no new block is made at all and the slot path is
+   never reached by any test. Fix: say that.
+
+10. S Step 11, rule "both sides, every time": "It passes a test that frees in reverse order, the last range taken
+   first ... The 200-cycle test catches it another way". The 200-cycle test does free in reverse order (b, then a), so
+   the two sentences read as a contradiction until the alignment remark. Fix: "It passes a test that frees touching
+   ranges in reverse order ...; the 200-cycle test also frees in reverse order, but aligning its second range leaves a
+   free gap after the first that only a merge with the range before closes."
+
+11. S Dictation outside the held parts. Some rules are the code line itself: Step 13 "move assignment starts with
+   `MemoryAllocator old(std::move(*this));`"; Step 12 "`Build` is `MemoryAllocator::Create(device, desc_)`",
+   "`AddExtensionStruct` is `AppendExtensionStruct(desc_.extensionStructs, structure)`"; Step 15 the TrimEmptyBlocks
+   rule is its loop body in order. Fix: state the requirement ("the old blocks are moved into a local allocator first,
+   whose destructor frees them") and leave the line to the hint or pseudocode.
+
+12. S Step 9, job: "This step writes its start and its three questions." "Its start" for the constructor is vague for
+   a learner. Fix: "its constructor and its three counts".
+
+13. S Step 14, @figure allocate, and Step 10's text: the figure's check `carve(index)` names a lambda that only the
+   hint introduces; with finding 2's change it goes.
+
+14. S B_NOTES.txt says "Possibly wrong: None found"; with the brief's new rule ("when a test cannot catch a mistake the
+   page warns about ... report it in B_NOTES"), the three mutations.out MISSED lines (defaulted move constructor, memory
+   not compared in Free, every block type 0) and the slot-reuse path (finding 9) belong in the notes for the
+   maintainer, who may add test cases.

@@ -1,0 +1,137 @@
+REVIEW1 of Lesson 62 "Subgroups as a technique" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, counts, table rows, figures and answer code agree with make.out, variants.out, the sims and
+the reference app, and fixits 61a and 62a verify. But four things are wrong. Step 9 and README.md say the ballot extension
+is "for subgroupElect", and it is not. Step 5 explains the no-barrier sums as "each another group's sum", which is a
+coincidence: measured, each is the group's own first subgroup plus the seven totals the group before it left. Step 6 says
+that every invocation writing the same total "is not" a mistake, while the Vulkan memory model calls it a data race the
+application must avoid. Two hints on the learner's screen name Lesson 58's `running[lx]`. Gaps: a barrier inside
+`if (subgroupElect())` passes every check, and fixit 62a's answer passes with no barrier at all.
+
+What I ran
+- Read lesson.md, the built page (text and HTML), measure62.cpp, make.sh, make.out (16 lines), variants.py/.out (7
+  variants, counted), sim/step-0/8/9/10 and summary.json, answer/ (diffed with reference_apps/lesson62: identical once
+  the //@@ markers are removed), apps/lesson62/README.md and expected.spec, diagrams.py.
+- Checked every number on the page by hand: the 15, 17, 16, 15 of one subgroup; 31 for two 8-wide subgroups; 16 and 15 for
+  the elected-only sums; 224 = 256 - 4 x 8; 127 = 22 + 42 + 63; the 20 barriers of Lesson 58 (1 + 6 + 1 + 12) and its 5
+  barrier() calls (reference_apps/lesson58/shader.comp); 16 at (63, 1) for subgroup 7 of group 0.
+- The spec quotes against the Khronos man page for SubgroupLocalInvocationId (1.3-extensions): both quotes word for word;
+  the full-subgroups condition is paraphrased correctly.
+- RunApps' compile target: LoadShaderCode is shaderc with Vulkan 1.3 (ShaderModule.hpp, refimpl.cpp line 4224);
+  shadertool uses glslangValidator --target-env vulkan1.3. So "SPIR-V 1.6, as RunApps compiles them" holds.
+- measure62.cpp copied to /tmp/work-0/rev62/m.cpp, with mode 6 (no barrier) also writing totals[0..7] out; run 3 times.
+- glslangValidator + spirv-dis of the answer shader with and without `#extension GL_KHR_shader_subgroup_ballot`.
+- shadertool (on a scratch copy of the course) with apps/lesson62/expected.spec: the answer 10/10; a barrier inside
+  `if (subgroupElect())` 10/10; `shared uint totals[8]` 10/10.
+- Fixit 62a's fixed scan.comp without its barrier() through shadertool with fixit.spec: 5 of 5.
+- verify_fixits (a copy that writes into my scratch, not the bundle) for 61a and 62a: both "broken: not passing; fixed:
+  PASS"; the new broken outputs match broken.txt apart from timestamps and handles.
+- check_api_names.py on the scratch course: 0 flagged.
+- The four figures rendered with playwright (1.5x), with a text-overlap and viewBox check: none overlap, none outside.
+
+Findings
+
+1. E - lesson.md line 163-164 (Step 9, What you write 1); apps/lesson62/README.md "What you may reuse"; also the
+   comment in fixit 62a's scan.comp. "`GL_KHR_shader_subgroup_ballot` (for `subgroupElect`)" is false. subgroupElect
+   belongs to GL_KHR_shader_subgroup_basic, which Lesson 19's own table says ("Basic | GL_KHR_shader_subgroup_basic |
+   ... subgroupElect() ..."), and GL_KHR_shader_subgroup_arithmetic turns basic on.
+   Evidence: the answer shader, with the ballot line removed, compiles with glslangValidator --target-env vulkan1.3. Its
+   SPIR-V has `OpGroupNonUniformElect` and `OpSourceExtension "GL_KHR_shader_subgroup_basic"`, and the capabilities are
+   the same as with the line (Shader, GroupNonUniform, GroupNonUniformArithmetic).
+   Fix: drop the ballot extension from Step 9, the answer, the reference app and README. Or keep it with a true reason
+   (there is none in this shader). Say that subgroupElect comes with basic, which arithmetic includes (Lesson 19).
+
+2. E - lesson.md line 105 (Step 5): "Groups 1, 2 and 3 got 129, 127 and 128: each another group's sum". Only the numbers
+   coincide. With measure62's no-barrier mode also writing out what totals[0..7] held when invocation 0 read them (3 runs,
+   all the same):
+     group 0 totals: 15 16 17 15 16 17 15 16
+     group 1 totals: 17 16 17 15 16 17 15 16
+     group 2 totals: 16 15 16 17 15 16 17 15
+     group 3 totals: 15 17 15 16 17 15 16 17
+   Each group's totals[0] is its own first subgroup's sum (17, 16, 15). Totals 1 to 7 are what the group run before it left:
+   129 = 17 + 112 (group 0's), 127 = 16 + 111 (group 1's), 128 = 15 + 113 (group 2's). Group 0's 127 is 15 + 112 left
+   by the previous dispatch, whose group 0 or 3 had the same values. The "What fits" sentence after it is right. The
+   phrase "each another group's sum" is not, and it describes a different mechanism.
+   Fix: "Groups 1, 2 and 3 got 129, 127 and 128: each its own first subgroup's total, written before the place-0
+   invocation read, plus the seven totals the group run before it had left (17 + 112, 16 + 111, 15 + 113)". Keep this
+   only if the measurement prints it: add the totals print to measure62.cpp (my copy: /tmp/work-0/rev62/m.cpp) and
+   cite those lines.
+
+3. E - lesson.md lines 126 and 129 (Step 6 table and the sentence after it), and Step 9's why ("one write a subgroup:
+   every invocation has the same sum (Step 6), and one is enough"). "Every invocation writing the total is not one [a
+   mistake]: they all write the same value". The Vulkan memory model says otherwise. Two writes to one location with no
+   location-ordering between them are a data race, even when both write the same value: a write "is still considered to
+   be a write" when it stores the value already there. And "Applications must ensure that no data races occur during
+   the execution of their application" (docs.vulkan.org, Appendix B, Memory Model; the 1.3 html chapter could not be
+   fetched here). The 8 invocations of one subgroup writing totals[gl_SubgroupID] in one instruction have no ordering
+   between them. Note: these words come from the latest Vulkan spec, not 1.3.275; that should be checked against the
+   installed version's text before quoting.
+   Fix: "It passes here, and it is still a data race, which Vulkan's memory model forbids even for equal values:
+   subgroupElect makes it one write, which is why it is there."
+
+4. E - apps/lesson62/expected.spec: the hints of "The running total starts with the first value" ("running[lx] starts as
+   v") and "Each group's running total starts again" ("running[] is per group") name Lesson 58's shared array and `lx`.
+   This lesson's shader has no running[] or lx. The learner sees both hints at Step 9 (sim/step-9.txt), where they are
+   the only guidance for the failing row.
+   Fix: "subgroupInclusiveAdd counts its own value: place 0's total is its own v." and "Each group's totals are its
+   own: group 1 starts again from its own values." Then re-run appsim for Step 9 and variants.py.
+
+5. G - Step 9 / Step 10, and expected.spec. A barrier() inside `if (subgroupElect())` passes every check. Measured with
+   shadertool and lesson62's expected.spec: 10 of 10 (`if (subgroupElect()) { totals[gl_SubgroupID] = sum; barrier(); }`).
+   Lesson 57, Step 3 taught that every invocation must reach the same barrier. But "When subgroupElect(): totals[...] =
+   sum. Then barrier()." does not say "outside the if", and the method check only counts OpControlBarrier.
+   Fix: in Step 9 write "Then, after the if, where every invocation reaches it, barrier() (Lesson 57, Step 3)". Add a
+   why row: "the barrier outside the if | a barrier only one invocation of each subgroup reaches is undefined; here it
+   passes every check (measured), so the page has to say it."
+
+6. G - fixit 62a (fixit/62a-*/fixit.spec, this lesson's own fixit, Lesson 63's warm-up). The answer's barrier() can be
+   left out and the fixit still passes. Measured: /tmp/bundle/fixits/62a/fixed/scan.comp with its barrier() line
+   removed, through shadertool with fixit.spec: "5 of 5 passing". On lavapipe each subgroup runs to the end without a
+   barrier, so subgroup k reads totals[0..k-1] that earlier subgroups have already written. The colleague's claim was
+   "no barrier", and the page's last line says a group "needs one barrier, for the totals", but nothing checks it.
+   Fix: add `requires OpControlBarrier` (title, why, hint) to fixit.spec, then re-run verify_fixits 62a.
+
+7. E (minor) - fixit 62a page.md: "FixIt runs it with shadertool, as Lesson 62's app runs its shader". Lesson 62's app
+   runs its shader with the learner's engine (LoadShaderCode, ComputePipelineBuilder: reference_apps/lesson62/main.cpp).
+   shadertool only checks its methods at RunApps' stage 3.
+   Fix: "FixIt runs it with shadertool, compiled for Vulkan 1.3 as Lesson 62's shader is".
+
+8. S - fixit 62a page.md @output: "The first total is right, 6." Column 2 is the third place's total, and a learner
+   reading "the first total" looks at column 0. Fix: "Column 2's total, 6, is right".
+
+9. G - Step 9's "What you see now" (lesson.md line 181, @seen empty): the page shows four failing row-1 checks with no
+   sentence saying they are expected because row 1 is Step 10's. Other steps say what the learner should expect (Step 8:
+   "stage 3 waits for the shader").
+   Fix: "@seen Row 0 passes, all four of its checks; row 1's four fail: nothing writes row 1 until Step 10."
+
+10. S - lesson.md line 65 (Step 3): "(line 16: twice in this lesson's shader ...)". The page shows no line numbers, and
+    that line is the second line of Step 2's box. Likewise "Line 4 above". Fix: "(the second line of Step 2's output:
+    twice ...)" and "The fourth line above".
+
+11. S - figure `subgroups` (shown in Step 1) says "Here the two agreed for all 64 (Step 2)", a forward reference to a
+    step not yet read. Fix: say "line 4 above" there, or move the figure to Step 2.
+
+12. S - lesson.md line 60 (Step 2): "A group of 64 is a multiple of every subgroup size up to 64." Vulkan allows a
+    subgroupSize of up to 128 (Lesson 63, Step 1 says so for the ballot). With 128-wide subgroups, x = 64 is not a
+    multiple, full subgroups are not enabled, and the index the page relies on is, in the spec's words, "unreliable".
+    Fix: add "Vulkan allows up to 128; a group of 64 on such a GPU would not have full subgroups."
+
+13. S - apps/lesson62/README.md "What the checks cannot see": "A shader that takes their size for granted ... can pass
+    here ...: the page measures both." The page measures sizes counted as 32 wide, which fails here (Step 6). It does
+    not measure a size of 8 written in, which is the one that would pass. Fix: "A shader that writes in 8 for the size
+    would pass here; one that writes in 32 fails here and would pass on a GPU of 32 (the page measures that one)."
+
+14. S - lesson.md line 40 (Step 1): "Other GPUs have 32 or 64". Common sizes also include 16 (and 4 on some mobile GPUs).
+    Fix: "Many GPUs have 32 or 64; others 16, or 4".
+
+15. S - Course rule 4/7: the page cites renders/measure62.cpp, make.sh, make.out, variants.py and variants.out. These are
+    in the maintainer bundle, and the course does not ship them (find in the course: none). The learner cannot open what
+    the page tells them to. This holds course-wide (57 and 58 do the same), so it may be a decided convention. If not,
+    say "(the course's measurement, not shipped)" or ship them.
+
+Not a problem (checked): every @terminal range quotes the lines it names; variants.out supports every table row
+(stages and failing pixels); answer = reference app = the code on the page; summary.json counts (0: stage 2, 8: stage 3,
+9: 4 of 8, 10: 8 of 8) match the page; the barrier figure's 20 boxes and "1 + 6 ... 1 + 2 x 6" are right; the
+cross-references hold: Lesson 19 met subgroups, Lesson 57 measured subgroups of 8 (its line 76) and stale shared memory
+(its Step 5), Lesson 57 Step 7 has ReflectSpirv, and Lesson 61 Step 2 is the fixit's hint. Shader lesson: no engine
+test-process concerns.

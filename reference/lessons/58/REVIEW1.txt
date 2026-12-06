@@ -1,0 +1,125 @@
+REVIEW1 of Lesson 58 "Reductions and prefix sums" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the variants table and the reference answer agree with their evidence, line for line. Found:
+two checks' "why" texts in expected.spec that tell the learner the wrong cause (one of them is the very mistake Step 3
+measures), a barrier inside the `if` and a missing first barrier of the prefix sum that both pass every check with no
+word on the page, three errors in the TRANSFER_DST row and @why, a warm-up hint pointing at the wrong step of Lesson 57
+and a warm-up answer that rests on unwritten shared memory reading 0, a fixit 58a answer that over-claims, a 2-pixel-high
+picture, a "0/None" in the step rail, and the page not saying that the Why/Hint paragraphs are cut from RunApps' output.
+
+What I ran
+- Read lesson.md, the built page (lessons/58-reductions.html, as text and in chromium), diagrams.py, renders/make.out,
+  make.sh, measure58.cpp, variants.py, variants.out (11 "==" blocks counted), sim/*.txt, summary.json, answer/*,
+  reference_apps/lesson58, apps/lesson58/README.md and expected.spec; Lessons 53, 56, 57, 62 lesson.md for every
+  cross-reference.
+- Diffed reference_apps/lesson57/main.cpp against lesson58/main.cpp (Step 8's "What you write" matches the diff).
+- validusage.json: VUID-vkCmdClearColorImage-image-00002, -imageLayout-01394, VUID-VkImageMemoryBarrier2-oldLayout-01213.
+- A plain-Vulkan program (scratch /tmp/work-0/rev58/vt/t.cpp, layer 1.3.275): an image without TRANSFER_DST usage,
+  the two TransitionImage barriers and the clear, as the reference app records them.
+- shadertool --check apps/lesson58/expected.spec on the reference shader (10 of 10) and on four mutations
+  (/tmp/work-0/rev58/mut).
+- python model of the tree and the scan (/tmp/work-0/rev58/sim.py): every single lost step, early stops, exclusive sum.
+- bash verify_fixits.sh for 57a and 58a: both "broken: not passing; fixed: PASS"; broken.txt unchanged by the rerun.
+- Rendered all four figures and the three pictures with playwright (no overlapping text, nothing outside a viewBox).
+
+Findings
+
+1. E  apps/lesson58/expected.spec, check "The first group sums to 127", its "why".
+   It says "A grey of 64 means every value was read as 1; of 32 or 16, a step of the tree was lost." Both halves are
+   wrong. (a) 64 is exactly what the missing loop barrier gives (make.out line 4, variants.out line 19), so the learner
+   who makes Step 3's mistake is told "every value was read as 1". (b) Losing any one step of the tree gives 63 or 64 for
+   group 0, never 32 or 16 (python model: lose 32 -> 63, 16 -> 64, 8 -> 63, 4 -> 64, 2 -> 63, 1 -> 64; starting at 16,
+   fixit 58a's bug, 63). Fix: "64 or 63 here: either the loop's barrier is missing (Step 3 measures 64, 63, 65, 64) or a
+   step of the tree was lost (starting at 16 gives 63). Every value read as 1 would also give 64."
+
+2. E  apps/lesson58/expected.spec, check "The running total adds every value before it", its "why".
+   "A 5 means the sum skipped a value; a 3 means the rounds stopped early, or read what this round had already
+   written." At x = 2, stopping after the first round (d = 1) gives 5 (2 + 3), not 3; 3 is no round at all, or an
+   exclusive sum (1 + 2); reading this round's own writes in order gives 7, not 3 (model). Fix: "5 is 2 + 3: only the
+   first round ran, or the value at distance 2 was never added. 3 is the value alone, or an exclusive sum (1 + 2)."
+
+3. G  lesson.md Step 3 (lines 60-70), Step 9 @why (line 177), Step 6 table (lines 113-125): a barrier inside the `if`
+   passes every check. Mutation: `if (lx < stride) { partial[lx] += partial[lx + stride]; barrier(); }` gives
+   "10 of 10 passing" with shadertool against expected.spec, three runs. The page makes this the key decision of the
+   tree (Step 3: "The barrier goes after the if, not inside it") and never says that the checks cannot see it; a learner
+   who gets it wrong is told "All five stages passed". Fix: add the row to Step 6's table ("the barrier inside the if |
+   passes, 8 of 8 | none: undefined behaviour that lavapipe happens to run") and a sentence to README's "What the checks
+   cannot see"; it belongs beside "Two rows pass that are still mistakes" (line 127), which then becomes three.
+
+4. G  lesson.md Step 10 write 2 (line 190): the barrier after `running[lx] = v` is also invisible to the checks.
+   Mutation: removing it gives 10 of 10. Step 10's @why gives no reason for that barrier at all (the @why has rows for
+   the two in the loop only). Fix: a @why row ("the barrier before the loop | round 1 reads the value one place to the
+   left: all written first; the checks cannot see it missing on this GPU") and the same note in the table or README.
+
+5. E  lesson.md Step 6 table, row "the image without TRANSFER_DST usage" (line 123).
+   "two validation errors: vkCmdClearColorImage and the layout change to TRANSFER_DST_OPTIMAL both need the usage".
+   Run with layer 1.3.275 (vt/t.cpp): three errors, of two VUIDs: VUID-VkImageMemoryBarrier2-oldLayout-01213 on the
+   barrier INTO TRANSFER_DST_OPTIMAL, VUID-vkCmdClearColorImage-image-00002 on the clear, and 01213 again on the barrier
+   OUT of it (the VUID's words: "oldLayout or newLayout is VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL"). RunApps lists each VUID
+   once (variants.out lines 172-173), which is where "two" came from. Fix: "validation errors of two kinds: the clear,
+   and both layout changes into and out of TRANSFER_DST_OPTIMAL, need the usage".
+
+6. E  lesson.md Step 8 @why, row TRANSFER_DST (line 158): "Vulkan requires the usage and the layout for it."
+   The usage yes (00002); the layout no: VUID-vkCmdClearColorImage-imageLayout-01394 reads "imageLayout must be
+   VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL". A clear in GENERAL
+   is valid and saves one transition. Fix: "requires the usage, and TRANSFER_DST_OPTIMAL or GENERAL; TRANSFER_DST_OPTIMAL
+   is the layout made for a transfer's writes". README's "with the image in TRANSFER_DST_OPTIMAL" can stay as a choice.
+
+7. E  Warm-up (fixit 57a) hint 1, shown on this page (page.md @hint1; page text "Lesson 57, Step 5: of the loads into
+   the tile, which one does only the last invocation of each group make").
+   Lesson 57's Step 5 is "What shared memory holds before it is written" and has no loads into the tile; the halo loads
+   are Step 2 (the tile, and its halo) and Step 11 (The halos), and the symptom itself is Step 6 ("A missing right halo
+   shows at every group's last column, 63, 127 and 191"). The warm-up intro on this page (line 10) asks the same
+   question. Fix: "Lesson 57, Step 2 and Step 11".
+
+8. E  Warm-up (fixit 57a) answer and hint 2: "tile[65] is not written, and the last column of each group reads no
+   white from it"; "Leave that load out and the white never arrives."
+   An unwritten tile[65] holds whatever shared memory held. Lesson 57, Step 5 measured exactly that: an unwritten shared
+   array read 1065353216, the float 1.0, white, left by an earlier blur in the same device. The fixit passes only because
+   shadertool runs it in a new device where lavapipe's shared memory reads 0. The report it reproduces says "identically
+   on every machine and every run", which this cause does not guarantee. Fix: say it plainly in the answer: "reads what
+   shared memory held, 0 in shadertool's new device; on a GPU that leaves an earlier group's values it could read white,
+   and the column would not be black: Lesson 57, Step 5."
+
+9. E  fixit 58a answer (page.md @answer): "`gl_WorkGroupSize.x / 2u` ... so the first stride follows the group if it
+   changes again". `shared uint partial[64];` does not follow it (a group of 128 writes partial[64..127], out of
+   bounds), and the halving loop is right only for a power-of-two size (48: strides 24, 12, 6, 3, 1 lose values). Fix:
+   "`shared uint partial[gl_WorkGroupSize.x];` as well, and the size a power of two", or drop "follows the group".
+
+10. G  Pictures (page lines 104, 648, 716 of the HTML): images/58-step-9.png and 58-step-10.png are 256 x 2 and shown
+   at their own size, `width="256" height="2"`: a 2-pixel line (screenshot /tmp/work-0/rev58/fig-render-2.png). The
+   learner cannot see a sum or a running total in it. Fix: show it scaled (for instance 4x wide and 32x tall with
+   image-rendering: pixelated, or a strip of the first 70 columns), with a caption naming row 0 and row 1.
+
+11. E  Step rail, step 8 (HTML line 30): `<span class="count">0/None</span>`. summary.json step 8 has "total": null, and
+   lessonkit/kit.py prints it. The same "0/None" is on 48 pages (56, 57, 58, 102, 103, ...). Fix in lesson.py: no count
+   when total is None (or "stage 2 of 5").
+
+12. G  LABELS_APP (the paragraph after @labels, page line 90) says What you see now is "what RunApps says at that point,
+   stage by stage", but app_lines() cuts every "Why this matters" and "Hint" paragraph (compare sim/step-9.txt lines
+   22-63 with the page's step 9). LABELS_SHADER says so; LABELS_APP does not, so the learner's screen does not match the
+   page and nothing says why. Fix: add LABELS_SHADER's sentence ("under each failing check a Why this matters and a
+   Hint, which the page leaves out") to LABELS_APP.
+
+13. S  Step 2 figure "tree" and line 47 "The first 8 of group 0's values": the figure runs strides 4, 2, 1 over 8 values;
+   the shader's first step over those 8 adds entries 32 to 39, not 4 to 7. Say "a tree over 8 values (group 0's first
+   8); the shader does the same over 64 with strides 32 to 1". The figure also has no arrows from partner to
+   receiver; with them the "stride places to their right" reads at a glance (same for figure "scan": an arrow from
+   i - d to i).
+
+14. S  Step 4 line 75: "where each of many results goes ... the sum of the counts before it" is an exclusive prefix sum,
+   two sentences after the inclusive one is defined. Add "(the inclusive sum minus its own count)".
+
+15. S  Figure "route": "Step 8 the program", "Step 9 the reduction"; the steps are titled "The app" and "The sum".
+   Figure "rounds": `: 0` where the code has `0u`.
+
+16. S  Lines 36, 111 ("renders/make.out, lines 10 to 17", "renders/variants.py, renders/variants.out"): the learner's
+   course has no renders/ folder; the reference names a file they cannot open (course-wide, 106 pages). Either ship the
+   measurement files or say "(the maintainer's measurement)".
+
+Checked and right: make.out lines 1-6, 7-9, 18-19 as cited; every sum (127, 128, 129, 127) and the 22/21/21 counts;
+"line 4 above"; 252 unwritten pixels; every row of the variants table against variants.out except finding 5; the
+reference app's diff from Lesson 57's; the answer's step markers; sim step-0/8/9/10 and the counts 4/8, 8/8; cross-
+references Lesson 57 Step 3, Lesson 56 Step 9, Lesson 53 Step 4, Lesson 62 (subgroupAdd, Step 3); fixit 58a's sums 63,
+65, 64, 63 (worked by hand) and its hint 1 reference (Lesson 58 Step 2).
+   verify_fixits.sh, run here 8 November: 57a ok, 58a ok (broken: not passing; fixed: PASS).

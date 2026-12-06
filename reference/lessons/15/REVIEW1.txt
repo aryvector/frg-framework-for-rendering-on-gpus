@@ -1,0 +1,140 @@
+REVIEW1 of Lesson 15 "Buffers and staging" (independent reviewer, 7 November 2026)
+
+SUMMARY: The answer matches every "What you write", all 24 tests and the per-step counts agree with sim, every VUID is
+quoted correctly, and both fixits verify. Two errors (a wrong "the one result that is truly an error", and the wait
+figure colouring an error outcome as success), seven gaps (two learner mistakes that pass every test, an untested
+mapping, a naming test counted as passed when it checked nothing, a 0-byte contract that Write breaks, StageUpload's
+missing usage check, and measurements on the page with no file behind them) and nine suggestions.
+
+What I ran
+- Read answer/src/{Buffer,Command,Sync,Device}.cpp against Steps 9-18, the headers (Buffer.hpp, Command.hpp, Sync.hpp,
+  Device.hpp, Result.hpp) and frg/tests/Test15Buffer.cpp. 24 FRG_TESTs; 12 call FRG_REQUIRE_GPU; 9 of those end in
+  FRG_CHECK_NO_VALIDATION_ERRORS (fence, queue, pool, ImmediateSubmit, buffer made, GPU sees, StageUpload, address, moves):
+  "Twelve ... nine" is right. Titles in @tests match the file. Per-step new passes from sim/summary.json: 8, +3, +0, +3,
+  +1, +0, +3, +4, +1, +1 = 24, matching every @seen.
+- VUIDs against validusage.json: vkCmdCopyBuffer-dstBuffer-00120, -srcBuffer-00118, VkBufferCreateInfo-sharingMode-00914
+  ("must be greater than 1"), -01419 (unique), VkBufferDeviceAddressInfo-buffer-02601, vkCmdFillBuffer-dstOffset-00025:
+  all exist and say what the page says. vk.xml: vkWaitForFences successcodes VK_SUCCESS,VK_TIMEOUT; errorcodes
+  OUT_OF_HOST_MEMORY, OUT_OF_DEVICE_MEMORY, DEVICE_LOST.
+- A raw-Vulkan probe (scratch rev15/probe/p.cpp): vkGetDeviceProcAddr("vkSetDebugUtilsObjectNameEXT") is null on an
+  instance without VK_EXT_debug_utils and a function with it (Steps 7 and 11 are right); requirements.size == size for
+  every size 1 to 1024 (TRANSFER_DST|STORAGE usage); one memory type, flags 0xf.
+- Engine mutations, one at a time, in a scratch copy of frg/ with the reference headers and refimpl.cpp as
+  src/Reference.cpp, ./TestEngine.sh 15 (baseline 24/24):
+    M1 Buffer moves that copy and do not empty the source (as defaulted moves would): 17/24; the moves test reports
+       "18446744073709549056 bytes in use" after the first block, which is exactly the moves figure's number.
+    M2 move assignment without the this != &other check: 24/24.
+    M3 Write's bounds as one sum, offset + data.size() > size_: crash (signal 11) in "A buffer is made...", 16/24, 7 not
+       run; caught, as that test's hint says.
+    M4 Fence::Wait mapping VK_ERROR_DEVICE_LOST to VulkanCallFailed: 24/24.
+    M6 Queue::Submit dropping the fence: the queue test fails after its 5 s wait, then the pool test hangs (killed by my
+       outer timeout after 240 s), as Step 16's last @why row says.
+    M7 Device::SetObjectName removed, everything else written: 12 tests wait "for Device::SetObjectName(...)" and the list
+       says "lesson 15 needs 1 function": Step 8's claim is true.
+- name.cpp's output (make.out lines 2-4) is what Step 7 shows.
+- Cross-references looked up: L01 (UniqueHandle), L06 (Device.cpp, Step 14's AppendExtensionStruct/LinkExtensionStructs,
+  scoring), L10 Steps 9, 25, 33 and the DeviceLostDuringWait row, L11 Steps 4, 5, 6, 10, 11, 14, L16, L26, L36, L37, L59
+  (Step 12 MakeFenceCreateInfo and the other create-infos, Step 14 CommandPoolBuilder, Step 16 CommandBuffer), L60, L75.
+  DeviceBuilder's synchronization2 default is true (Device.hpp line 29).
+- tools/check_api_names.py: 0 flagged.
+- Figures: 10 SVGs rendered from the page with playwright; checked against diagrams.py.
+- Fixits, with a copy of verify_fixits.sh writing to scratch (not to the bundle): 11b (warm-up) ok, broken output
+  identical to fixits/11b/broken.txt; 15a (this lesson's own) ok, broken output identical apart from timestamps.
+
+Findings
+
+1. E  lesson.md line 259 (Step 12 @why "the device lost, logged"): "it is the one result of a wait that is truly an error."
+   vkWaitForFences can also return VK_ERROR_OUT_OF_HOST_MEMORY and VK_ERROR_OUT_OF_DEVICE_MEMORY (vk.xml errorcodes); the
+   code itself, and Step 12's "What you write" item 4, log those too, as VulkanCallFailed.
+   Fix: "it is the one result after which nothing will work again; the out-of-memory results are errors too, logged as
+   VulkanCallFailed."
+
+2. E  diagrams.py wait() (shown in Steps 5 and 12): the last node, "anything else: VulkanCallFailed, logged", is the flow's
+   'end' node and is drawn green, the colour the same figure uses for "success". An error outcome reads as a good one.
+   Fix: draw it as a red exit (or give flow()'s end node a colour argument), like the DEVICE_LOST branch.
+
+3. G  lesson.md line 319 (Step 14 @why "this != &other") and Test15Buffer.cpp 490-525.
+   Removing the self-assignment check passes all 24 (M2). The page explains exactly what goes wrong without it, but no test
+   assigns a buffer to itself, so a learner who skips it is told nothing.
+   Fix: in the moves test, `Buffer& alias = target; target = std::move(alias);` then CHECK the handle, Size() and
+   liveAllocations are unchanged.
+
+4. G  lesson.md lines 246-249 and 259 (Step 12): DeviceLostDuringWait.
+   Mapping VK_ERROR_DEVICE_LOST to VulkanCallFailed passes all 24 (M4); nothing can make a device lost here.
+   Fix: say so plainly on the page (rule 7): "No test can lose a device, so this mapping is checked only by reading."
+
+5. G  Test15Buffer.cpp line 537, lesson.md line 342 (Step 15 @seen) and 452-453 (Done when).
+   Without the validation layer the naming test returns early and is reported as passed: 24 of 24 with SetObjectName never
+   checked. Done when warns only that tests are skipped without a device ("check the summary says 24 passing"), which in
+   this case it will.
+   Fix: report it as skipped (as FRG_REQUIRE_GPU does) when the layer is missing; and in Done when: "without the
+   validation layer, the naming test is skipped too".
+
+6. G  lesson.md lines 62 and 180 (Steps 2 and 9: a 0-byte write is Direct "whatever the memory ... refusing it would make
+   every caller special-case empty data") against Step 15's Write (answer Buffer.cpp 231-232).
+   Write refuses every write, including one of 0 bytes, to a buffer that is not host visible. A caller that does what
+   ChooseUploadPath says (Direct) and calls Write gets InvalidArgument on any GPU whose device-local memory the CPU cannot
+   see. lavapipe has only host-visible memory, so no test can show it.
+   Fix: in Write, return success for empty data before the host-visible check (the bounds still first, as in Step 9), or
+   say in Step 9 that Direct for 0 bytes means "nothing to do", not "call Write".
+
+7. G  Step 17 / Buffer.hpp StageUpload; lesson.md lines 42-44 and 456-458 (Step 1, At work).
+   StageUpload does not check that the destination has TRANSFER_DST usage, though the Buffer keeps usage_ and the page
+   names a copy into a buffer without it as the most common upload bug (VUID-vkCmdCopyBuffer-dstBuffer-00120). It records
+   the invalid copy; only the layer, if on, says so; no test covers it.
+   Fix: refuse it in StageUpload with InvalidArgument ("the destination was made without TRANSFER_DST"), and add one CHECK
+   to the StageUpload test; or say on the page why StageUpload leaves it to the layer.
+
+8. G  Evidence missing from the bundle (rule 3).
+   (a) diagrams.py moves(): "Measured, the allocator then reports 18,446,744,073,709,549,056 bytes in use". True (M1
+       reproduces it exactly), but no file in renders/ records the run.
+   (b) lesson.md line 315: "On the course's machine the two are always equal (measured at 1 to 1024 bytes)". True for the
+       usage I tried (probe above), but no measurement file.
+   (c) Step 8's claim that SetObjectName appears in the list once its callers are written: true (M7), but no sim file
+       shows it, because the sim writes Step 11 before Steps 12-14.
+   (d) /tmp/bundle/fixits/15a/page.md @output: "compiled with g++ here, it comes out 4 bytes before the buffer's start":
+       no run in the bundle.
+   Also: an Engine lesson with no renders/mutations.py/.out at all, so no record of which mistakes the tests catch.
+   Fix: add renders/measure15.cpp (sizes and the double free), a sim step for (c) or a softer sentence, and a
+   mutations.py with M1-M7 above.
+
+9. S  lesson.md lines 42-44 (Step 1): a device-local buffer without TRANSFER_DST "has no way in".
+   A shader can write it as a storage buffer. Fix: "has no way in for an upload".
+
+10. S lesson.md line 340 (Step 15 @why "no flush after the copy"): "the memory here is coherent".
+    "Here" is the course's machine and HostVisible memory; Write is also called on DeviceLocal and HostCached buffers,
+    which on other GPUs may be host-visible but not coherent (Lesson 11, Step 5's table lists "host-visible and cached"
+    without coherent). Fix: "HostVisible memory is coherent (Lesson 11, Step 5), and on the course's machine all memory
+    is; for memory that is not, Write needs a Flush after it: Lesson 16."
+
+11. S lesson.md line 305 (Step 14 item 5) and answer Buffer.cpp 159-160: the Debug line names desc.memory, the memory asked
+    for, so on the course's machine a buffer asked for as device-local logs "device local" while IsHostVisible() is true.
+    Step 1 says code should ask the buffer, never the usage it requested. Fix: log what was asked and what was got, or add
+    ", host visible" when the mapping exists.
+
+12. S lesson.md line 206 (Step 10 @why): the quotation "may result in lower performance access" is not in the local
+    registry (validusage.json, vk.xml), so it cannot be checked here. It is, as far as I know, the specification's
+    "Resource Sharing Mode" text. Fix: name the section.
+
+13. S lesson.md line 408 (Step 18 @why) and Buffer.hpp: "some drivers answer with a number that points nowhere".
+    Not measured here, and the course's driver is the only one run. Fix (rule 7): "(reported for some drivers; not seen
+    on the course's machine)", or drop it.
+
+14. S Page, Step 8: the text discusses "the list of functions to write [that] comes after the results" and what is not on
+    it, but the terminal blocks show only sim/step-0.txt lines 3-6 and 54; the list (lines 57-104) is not shown.
+    Fix: add line 57, "Not implemented yet: lesson 15 needs 39 functions.", and one or two of its lines.
+
+15. S diagrams.py immediate(): the end node says "fence.Wait(): the work has run; then return, and free" but leaves out
+    the second half of Step 16 item 6: if the submit had failed with ValidationFailed, that error is what is returned.
+    Fix: "fence.Wait(); return the submit's ValidationFailed if it had one, else the wait's result".
+
+16. S diagrams.py submit(): the "waiting" label is at y=96, 28 px below its dashed bar (y 52-68) and beside the arrow
+    from Queue::Submit, so it reads as labelling the arrow. Fix: put it inside or just under the bar (y about 64).
+
+17. S /tmp/bundle/fixits/15a/page.md (shown with this lesson as its own fixit): the broken output's log lines end in
+    "Reference.cpp:3844" and so on. A learner's run names their own files and lines. Fix: one sentence under @output, or
+    run the fixit against the answer's file layout.
+    Also, from M6: a run that hangs on a dropped fence and is interrupted is reported as "the test crashed ... Run the same
+    lesson under AddressSanitizer", which would mislead; Step 16's @why says to expect a hang, and could add "stop it with
+    Ctrl+C; the 'crashed' message that follows is the interruption, not a memory error" (if Ctrl+C gives the same report
+    as the SIGTERM I sent; not checked).

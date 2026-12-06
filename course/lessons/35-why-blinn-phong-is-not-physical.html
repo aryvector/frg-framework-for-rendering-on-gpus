@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>35. Why Blinn-Phong is not physical — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 35: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 35 · Why Blinn-Phong is not physical</p>
+<p class="rail-sub">Part 2 · Chapter 2 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Shinier, and duller</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Send back no more than arrives</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Blinn–Phong's lobe, measured</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The factor</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The highlight, weighted by the light's cosine</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">What the factor does not mend</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The model, written as a BRDF</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">The checks, measured</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind basics"></span><span class="n">10</span><span class="t">The model, whole</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Your shader</span><span class="count">4/4</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 35 · Part 2 · Chapter 2 · Session 5</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Shader</div>
+<h1><span class="emoji">⚖️</span>Shader: Why Blinn-Phong is not physical</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 34, about ten minutes. A colleague's brick walls stand out on the front of a cube and smear on
+its side: before you open a hint, write down what T, B and N are on each face.</p>
+<div id="fixit-34a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 34a: The side wall smears</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's brick shader, <code>wall.frag</code>, is Lesson 34's march in 32 steps, with one change: "V goes into tangent
+space with the same matrix the normal map uses: one matrix for the frame, both ways." On the front wall the bricks
+stand out as they should; the side wall smears into streaks. The checks draw Lesson 34's cube with <code>height.png</code> and
+expect, at six pixels on its two faces, what the 512-step march gives. Fix <code>wall.frag</code>.</p><pre><code>Fixit 34a - The side wall smears
+
+[1/2] checking wall.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 34 · The side wall smears
+
+<span class="failed">  FAILED   The side face's bricks, raised the right way</span>
+           pixel (194, 132) is rgb(151, 97, 76), expected rgb(178, 114, 89)
+           within 6
+
+           Why this matters
+             On the side (+x) face. Without relief this pixel is 51 in red,
+             with one step 72; with V turned by mat3(T, B, N), 151.
+
+           Hint
+             The front face is right and the side face is not: what is
+             different about the frame on the side face?
+
+<span class="failed">  FAILED   The side face's mortar, where V is turned the right way</span>
+           pixel (205, 99) is rgb(178, 115, 89), expected rgb(45, 29, 22)
+           within 6
+
+           Why this matters
+             On the side face the matrix of T, B and N is not symmetric, so
+             mat3(T, B, N) * V is not the transpose's answer: a brick appears
+             here (178 in red). On the front face the two agree.
+
+           Hint
+             Lesson 34, Step 4: on which face do the two ways round agree, and
+             why there?
+
+<span class="failed">  FAILED   The side face's bricks, where V must be in tangent space</span>
+           pixel (206, 76) is rgb(160, 103, 80), expected rgb(178, 115, 89)
+           within 6
+
+           Why this matters
+             On the side face, high up. With V left as it is, in the world (Vt
+             = V), this pixel is mortar (45 in red). On the front face the
+             frame is +x, +y, +z and V is the same in both: only a face turned
+             another way shows it.
+
+           Hint
+             Deleting the matrix is not the cure: V must still be put in the
+             surface's own terms.
+
+
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\34a-the-side-wall-smears\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>The three checks on the front face pass. The three on the side face fail: bricks' tops where the ray should find them
+come out darker, and a brick is drawn where the mortar should show.</p><p>Run it from the course folder: <code>FixIt.bat 34a</code>. The code is in <code>fixit/34a-the-side-wall-smears</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 34, Step 4: <code>mat3(T, B, N) * tn</code> turns a direction out of tangent space. Which way does V need to go?</p></details><details><summary>Hint 2: what it means</summary><p><code>mat3(T, B, N)</code> has T, B and N as its columns: times a vector of tangent space it gives a direction in the world,
+which is what Lesson 33 needed for the map's normal. V starts in the world, and the march needs how much of it lies
+along T, along B and along N: the transpose, whose rows are T, B and N, three dot products. On the front face T, B and
+N are +x, +y and +z, the matrix is the identity and its own transpose, so the colleague's shader is right there by
+accident. On the side face T is -z, B +y and N +x: the dot products give (-V.z, V.y, V.x), the matrix (V.z, V.y, -V.x).
+Its z, the part of V out of the surface, comes out negative, the clamp holds it at 0.05, and the shift is twenty times
+Vt.xy where Vt.xy / Vt.z, about one and a half to three times, is right: some seven to fourteen times too long, and the wrong way
+across: the streaks.</p></details><details><summary>Answer</summary><pre><code>    vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, N));    // the same direction in tangent space
+</code></pre>
+<p><code>transpose(mat3(T, B, N)) * V</code> is the same thing written as a matrix: T, B and N are of length 1 and square to one
+another, so the transpose is the inverse, and turns back what the matrix turns. Deleting the matrix, <code>Vt = V</code>, is not
+a cure: on the side face V in the world is not V in tangent space, and the sixth check fails.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/35-step-12.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 35 · Why Blinn-Phong is not physical
+<span class="ok">  ok       The highlight carries the normalised energy</span>
+<span class="ok">  ok       The highlight fades with the light's cosine</span>
+<span class="ok">  ok       The diffuse part is albedo over pi</span>
+<span class="ok">  ok       The lobe is a pow</span>
+  4 of 4 passing.</code></pre></div>
+<p>What a <span class="no-term">reflection</span> model must keep to: send back no more light than arrives, summed over every direction it can leave
+in. How to measure that for a model, by adding it up over the hemisphere; what Lesson 09's Blinn–Phong gets wrong
+(its highlight loses energy as it gets shinier, and makes some when it is broad); the factor that mends most of it,
+and what it does not mend. Measured: the sums, and the sphere drawn each way. Then you work the model with numbers, and
+write it as a BRDF with no lines given: the four checks in <code>shader-specs/lesson35.spec</code> passing.</p>
+<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, forty of reading with measurements, then five questions
+and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l35-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l35-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="14" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="89.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="89.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">the rule, measured</text>
+  <line x1="166" y1="47" x2="180" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-route)"/>
+  <rect x="182" y="22" width="120" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="242.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="242.0" y="59.3" text-anchor="middle" font-size="12" fill="#2D3748">the task</text>
+  <line x1="304" y1="47" x2="318" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-route)"/>
+  <rect x="320" y="22" width="240" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="440.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 10 to 12</text>
+  <text x="440.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">maths, numbers, your shader</text>
+  <line x1="562" y1="47" x2="576" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-route)"/>
+  <rect x="578" y="22" width="168" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="662.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="662.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">4 of 4 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Shinier, and duller">
+<h3><span class="num">Step 1</span>Shinier, and duller</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 09 lit a sphere with Blinn–Phong. At each pixel it used four directions, each of length 1: <code>N</code>, straight out of
+the <span class="no-term">surface</span>; <code>L</code>, towards the light; <code>V</code>, towards the camera; and <code>H</code>, the <em>halfway vector</em>, <code>L + V</code> made length 1
+again (Lesson 09, Step 3). Its highlight is the cosine between <code>N</code> and <code>H</code>, never below 0, raised to a power, the
+<em>shininess</em> s, 32 there, and it is added to the rest of the colour:</p>
+<pre><code>float specular = pow(max(0.0, dot(N, H)), 32.0);
+out_color = vec4((ambient + diffuse) * material + vec3(specular), 1.0);
+</code></pre>
+<p>The larger s, the faster the highlight falls off away from <code>H</code>, so the smaller and shinier the spot (Lesson 09, Step
+3's table). Its peak is 1 whatever s is, because 1 to any power is 1. So raising s makes the highlight smaller and no
+brighter. The sphere with the light to its right, with s = 8 and s = 128:</p>
+<figure class="render"><div class="row"><img src="images/35-plain-8.png" width="256" height="256" alt="The highlight without the factor (weighted by the light&#x27;s cosine, as this lesson&#x27;s model does, Step 5): with s = 8 (left) a broad, soft glow; with s = 128 (right) a small spot, no brighter than the glow was."><img src="images/35-plain-128.png" width="256" height="256" alt="The highlight without the factor (weighted by the light&#x27;s cosine, as this lesson&#x27;s model does, Step 5): with s = 8 (left) a broad, soft glow; with s = 128 (right) a small spot, no brighter than the glow was."></div><figcaption>The highlight without the factor (weighted by the light's cosine, as this lesson's model does, Step 5): with s = 8 (left) a broad, soft glow; with s = 128 (right) a small spot, no brighter than the glow was.</figcaption></figure>
+<p>The highlight alone, summed over the picture, for s = 8, 32 and 128, without the factor ("plain") and with a factor
+this lesson comes to in Step 4 ("normalised"). A channel stores at most 255, and a brighter value is cut to 255: so
+each picture is drawn at a scale where no pixel reaches 255, and its sum divided by that scale.</p>
+<pre><code>== the highlight alone, kSpecular * lobe * kLight * cosL, scaled so no pixel clips:
+   the red summed over the picture, divided by that scale, and its peak
+  plain      s =   8  scale 1.0  sum    98162  (1.00 of s = 8)  peak 0.40
+  plain      s =  32  scale 1.0  sum    33477  (0.34 of s = 8)  peak 0.38
+  plain      s = 128  scale 1.0  sum     9142  (0.09 of s = 8)  peak 0.37
+  normalised s =   8  scale 0.2  sum    61740  (1.00 of s = 8)  peak 0.25
+  normalised s =  32  scale 0.2  sum    52890  (0.86 of s = 8)  peak 0.61
+  normalised s = 128  scale 0.2  sum    49480  (0.80 of s = 8)  peak 2.00</code></pre>
+<p>Plain, the light in the highlight falls to a third at s = 32 and to 0.09 at s = 128, while its peak stays at about
+0.4. A shinier <span class="no-term">surface</span> sends back less light. That is what an artist who makes a material shinier then has to make up
+for, by hand, with a brighter highlight colour.</p>
+<p>Each measurement on this page was made with <code>shadertool</code> on the course's software GPU, Mesa's lavapipe on Windows 11,
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code> (Lesson 02, Step 5). The outputs it shows are in <code>lessons/renders/35/make.out</code>.</p>
+<details><summary>Deeper: how the measurements were made</summary><p>Three of the maintainer's scripts (not in your copy) made the numbers on this page: <code>measure35.py</code>, whose output is
+<code>make.out</code>; <code>turn/questions.py</code>, which works Step 11's answers; and <code>turn/variants.py</code>, which makes each mistake of
+Step 12's list in the answer and runs the checks on it. A fourth, <code>commands.py</code>, types Step 13's command as printed;
+its output is <code>commands.out</code>. Each script that runs <code>shadertool</code> records that every run had the validation layer
+(Lesson 10, Step 5: the layer that checks every call against Vulkan's rules). A render with <code>--strict</code> exits with an
+error on any validation error; a run with <code>--check</code> counts a validation error as one more failing check, so its total
+would not read "of 4". Every render was made with <code>--strict</code> and exited without an error, every total reads "of 4",
+and Step 13's command reported no validation error. <code>make.out</code>'s sections "the validation layer of the runs above"
+and "the GPU (shadertool --info)" name the layer, 1.4.357, and the GPU.</p></details>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Send back no more than arrives</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Send back no more than arrives">
+<h3><span class="num">Step 2</span>Send back no more than arrives</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A model of <span class="no-term">reflection</span> is a
+<dfn id="term-brdf" data-forms="BRDF|BRDFs" data-def="A reflection model as a function f(L, V): of the light arriving from direction L, how much leaves towards direction V, per unit of solid angle.">BRDF</dfn>:
+of the light that arrives from L, how much leaves towards V. Two words come first, because the rule below needs
+them. A <em>solid angle</em> measures a set of directions by the area they cover on a sphere of radius 1 round the point.
+The <em>hemisphere</em> is every direction above the <span class="no-term">surface</span>: half that sphere, a solid angle of 2π
+(<a href="../math-weekends/M5-solid-angles.html">Maths day M5</a>). A shader uses the BRDF once per light:</p>
+<div class="fig"><!-- diagram:l35-rule -->
+<svg viewBox="0 0 760 192" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l35-rule" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a BRDF: of the light arriving from L, how much leaves towards V, per unit of solid angle</text>
+  <rect x="20" y="46" width="210" height="64" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="125.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the light arriving</text>
+  <text x="125.0" y="82.3" text-anchor="middle" font-size="12" fill="#652B19">kLight: per unit of area,</text>
+  <text x="125.0" y="98.3" text-anchor="middle" font-size="12" fill="#652B19">facing the light square on</text>
+  <rect x="275" y="46" width="210" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">on this surface</text>
+  <text x="380.0" y="82.3" text-anchor="middle" font-size="12" fill="#1A365D">times cos(angle to L):</text>
+  <text x="380.0" y="98.3" text-anchor="middle" font-size="12" fill="#1A365D">it is spread out</text>
+  <rect x="530" y="46" width="210" height="64" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="635.0" y="66.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">leaving towards V</text>
+  <text x="635.0" y="82.3" text-anchor="middle" font-size="12" fill="#1C4532">times f(L, V),</text>
+  <text x="635.0" y="98.3" text-anchor="middle" font-size="12" fill="#1C4532">the BRDF</text>
+  <line x1="231" y1="78" x2="273" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-rule)"/>
+  <line x1="486" y1="78" x2="528" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-rule)"/>
+  <rect x="20" y="126" width="720" height="52" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="148.3" text-anchor="middle" font-size="12" fill="#2D3748">colour = f × kLight × cos(angle to L), never below 0</text>
+  <text x="380.0" y="164.3" text-anchor="middle" font-size="12" fill="#2D3748">the BRDF, times the light arriving, once</text>
+</svg></div>
+<p>The rule: f times the cosine towards V, summed over every V of the hemisphere, comes to at most 1. More would send
+back more light than arrived. M5 gives the sum for f = 1: the cosine over the hemisphere adds up to π. The sums on
+this page cut the hemisphere into 2,000 rings by 4,000 slices, each weighted by its solid angle:</p>
+<pre><code>== the solid angle of the hemisphere, and the cosine over it, summed over the cells
+  sum of d omega:           6.28319   (2 pi = 6.28319)
+  sum of cos(theta) d omega: 3.14159   (pi = 3.14159)
+  Lambert, f = albedo / pi: reflects 1.00000 of the light, times the albedo</code></pre>
+<p>Lambert's BRDF is a constant, the same towards every V, and that constant is
+<dfn id="term-albedo" data-forms="albedo" data-def="The fraction of the light arriving that a surface sends back, over every direction together: for Lambert, the constant f times pi.">albedo</dfn>
+/ π: summed with the cosine, it sends back exactly the albedo. A <span class="no-term">surface</span> of albedo (0.5, 0.28, 0.22) sends back half
+of the red that arrives. Lesson 09's <code>(ambient + diffuse) * material</code> multiplies the material by the cosine and leaves
+the π out, which is the same as a light π times brighter: harmless while nothing else is measured against it.</p>
+<p>The rule's cosine, towards V, is not the shader's <code>cosL</code>, which is towards L: Lambert's cosine, how spread out the
+light arriving is (Lesson 09, Step 2).</p>
+<details><summary>Deeper: why the rule has a cosine towards V</summary><p>Light leaving at a slant leaves from more <span class="no-term">surface</span> for the same beam, as light arriving at a slant is spread over
+more. So the cosine towards V turns light per unit of solid angle into light per unit of the <span class="no-term">surface</span>'s area, which
+is what the rule compares with the light arriving. M5's sine is a third thing: it is in the sum because the rings near
+the pole are small.</p></details>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Blinn–Phong's lobe, measured</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Blinn–Phong&#x27;s lobe, measured">
+<h3><span class="num">Step 3</span>Blinn–Phong's lobe, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The highlight as a BRDF is <code>pow(dot(N, H), s)</code>. Drawn against the angle between N and H, it is 1 at 0 degrees and
+falls towards 0: a BRDF's shape drawn this way is called its <em>lobe</em> (the figure below). Summed the same way, with
+the light straight down onto the <span class="no-term">surface</span> (0 degrees from the normal) and at 60 degrees from the normal:</p>
+<pre><code>== Blinn-Phong's lobe, f = pow(dot(N, H), s): reflected, light at 0 and 60 degrees
+     s     plain          times (s + 8) / (8 pi)
+          0 deg   60 deg    0 deg   60 deg
+     1   2.860    2.342    1.024    0.839
+     8   1.689    0.731    1.075    0.465
+    16   1.117    0.388    1.067    0.370
+    32   0.657    0.196    1.046    0.312
+    64   0.358    0.098    1.027    0.281
+   128   0.187    0.049    1.014    0.266
+   256   0.096    0.025    1.008    0.258</code></pre>
+<p>Read the "plain" columns. At s = 1 the lobe sends back 2.86 times the light that arrives: it makes light. At s = 16
+about 1.1, and from there down: 0.66 at s = 32, 0.096 at s = 256. The width the exponent controls is also, without
+anyone asking, how much light the highlight <span class="no-term">reflects</span>.</p>
+<div class="fig"><!-- diagram:l35-lobe -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l35-lobe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the lobe against the angle between N and H, plain (left) and times (s + 8) / (8 pi) (right)</text>
+  <text x="50" y="50" text-anchor="start" font-size="11" fill="#2D3748">plain: the peak is 1 for every s</text>
+  <line x1="50.0" y1="240.0" x2="330.0" y2="240.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="50.0" y1="240.0" x2="50.0" y2="70.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="50" y="258" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <text x="330" y="258" text-anchor="middle" font-size="11" fill="#2D3748">90 degrees</text>
+  <text x="44" y="74" text-anchor="end" font-size="11" fill="#2D3748">1</text>
+  <polyline points="50.0,70.0 53.1,70.2 56.2,70.8 59.3,71.9 62.4,73.3 65.6,75.1 68.7,77.3 71.8,79.9 74.9,82.8 78.0,86.0 81.1,89.6 84.2,93.4 87.3,97.5 90.4,101.9 93.6,106.4 96.7,111.2 99.8,116.1 102.9,121.1 106.0,126.2 109.1,131.4 112.2,136.6 115.3,141.9 118.4,147.2 121.6,152.4 124.7,157.5 127.8,162.6 130.9,167.6 134.0,172.5 137.1,177.2 140.2,181.8 143.3,186.2 146.4,190.5 149.6,194.5 152.7,198.4 155.8,202.1 158.9,205.5 162.0,208.8 165.1,211.9 168.2,214.7 171.3,217.4 174.4,219.8 177.6,222.1 180.7,224.2 183.8,226.1 186.9,227.8 190.0,229.4 193.1,230.8 196.2,232.0 199.3,233.2 202.4,234.2 205.6,235.0 208.7,235.8 211.8,236.5 214.9,237.1 218.0,237.6 221.1,238.0 224.2,238.4 227.3,238.7 230.4,238.9 233.6,239.2 236.7,239.3 239.8,239.5 242.9,239.6 246.0,239.7 249.1,239.8 252.2,239.8 255.3,239.9 258.4,239.9 261.6,239.9 264.7,240.0 267.8,240.0 270.9,240.0 274.0,240.0 277.1,240.0 280.2,240.0 283.3,240.0 286.4,240.0 289.6,240.0 292.7,240.0 295.8,240.0 298.9,240.0 302.0,240.0 305.1,240.0 308.2,240.0 311.3,240.0 314.4,240.0 317.6,240.0 320.7,240.0 323.8,240.0 326.9,240.0 330.0,240.0" fill="none" stroke="#2B6CB0" stroke-width="2"/>
+  <polyline points="50.0,70.0 53.1,73.3 56.2,82.8 59.3,97.4 62.4,115.6 65.6,135.6 68.7,155.8 71.8,174.8 74.9,191.4 78.0,205.2 81.1,216.0 84.2,224.2 87.3,229.9 90.4,233.9 93.6,236.4 96.7,238.0 99.8,238.9 102.9,239.4 106.0,239.7 109.1,239.9 112.2,239.9 115.3,240.0 118.4,240.0 121.6,240.0 124.7,240.0 127.8,240.0 130.9,240.0 134.0,240.0 137.1,240.0 140.2,240.0 143.3,240.0 146.4,240.0 149.6,240.0 152.7,240.0 155.8,240.0 158.9,240.0 162.0,240.0 165.1,240.0 168.2,240.0 171.3,240.0 174.4,240.0 177.6,240.0 180.7,240.0 183.8,240.0 186.9,240.0 190.0,240.0 193.1,240.0 196.2,240.0 199.3,240.0 202.4,240.0 205.6,240.0 208.7,240.0 211.8,240.0 214.9,240.0 218.0,240.0 221.1,240.0 224.2,240.0 227.3,240.0 230.4,240.0 233.6,240.0 236.7,240.0 239.8,240.0 242.9,240.0 246.0,240.0 249.1,240.0 252.2,240.0 255.3,240.0 258.4,240.0 261.6,240.0 264.7,240.0 267.8,240.0 270.9,240.0 274.0,240.0 277.1,240.0 280.2,240.0 283.3,240.0 286.4,240.0 289.6,240.0 292.7,240.0 295.8,240.0 298.9,240.0 302.0,240.0 305.1,240.0 308.2,240.0 311.3,240.0 314.4,240.0 317.6,240.0 320.7,240.0 323.8,240.0 326.9,240.0 330.0,240.0" fill="none" stroke="#C53030" stroke-width="2"/>
+  <text x="131.13615478776921" y="155.0" text-anchor="start" font-size="11" fill="#2B6CB0">s = 8</text>
+  <text x="80.79881134119037" y="180.5" text-anchor="start" font-size="11" fill="#C53030">s = 128</text>
+  <text x="420" y="50" text-anchor="start" font-size="11" fill="#2D3748">normalised: the peak grows with s</text>
+  <line x1="420.0" y1="240.0" x2="700.0" y2="240.0" stroke="#2D3748" stroke-width="1.5"/>
+  <line x1="420.0" y1="240.0" x2="420.0" y2="70.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="420" y="258" text-anchor="middle" font-size="11" fill="#2D3748">0</text>
+  <text x="700" y="258" text-anchor="middle" font-size="11" fill="#2D3748">90 degrees</text>
+  <text x="414" y="74" text-anchor="end" font-size="11" fill="#2D3748">6</text>
+  <polyline points="420.0,222.0 423.1,222.0 426.2,222.1 429.3,222.2 432.4,222.3 435.6,222.5 438.7,222.7 441.8,223.0 444.9,223.3 448.0,223.7 451.1,224.0 454.2,224.4 457.3,224.9 460.4,225.3 463.6,225.8 466.7,226.3 469.8,226.9 472.9,227.4 476.0,227.9 479.1,228.5 482.2,229.0 485.3,229.6 488.4,230.1 491.6,230.7 494.7,231.2 497.8,231.8 500.9,232.3 504.0,232.8 507.1,233.3 510.2,233.8 513.3,234.3 516.4,234.7 519.6,235.2 522.7,235.6 525.8,236.0 528.9,236.3 532.0,236.7 535.1,237.0 538.2,237.3 541.3,237.6 544.4,237.9 547.6,238.1 550.7,238.3 553.8,238.5 556.9,238.7 560.0,238.9 563.1,239.0 566.2,239.2 569.3,239.3 572.4,239.4 575.6,239.5 578.7,239.6 581.8,239.6 584.9,239.7 588.0,239.7 591.1,239.8 594.2,239.8 597.3,239.9 600.4,239.9 603.6,239.9 606.7,239.9 609.8,239.9 612.9,240.0 616.0,240.0 619.1,240.0 622.2,240.0 625.3,240.0 628.4,240.0 631.6,240.0 634.7,240.0 637.8,240.0 640.9,240.0 644.0,240.0 647.1,240.0 650.2,240.0 653.3,240.0 656.4,240.0 659.6,240.0 662.7,240.0 665.8,240.0 668.9,240.0 672.0,240.0 675.1,240.0 678.2,240.0 681.3,240.0 684.4,240.0 687.6,240.0 690.7,240.0 693.8,240.0 696.9,240.0 700.0,240.0" fill="none" stroke="#2B6CB0" stroke-width="2"/>
+  <polyline points="420.0,86.7 423.1,89.6 426.2,98.2 429.3,111.4 432.4,127.8 435.6,145.9 438.7,164.1 441.8,181.2 444.9,196.2 448.0,208.6 451.1,218.4 454.2,225.7 457.3,230.9 460.4,234.5 463.6,236.8 466.7,238.2 469.8,239.0 472.9,239.5 476.0,239.8 479.1,239.9 482.2,239.9 485.3,240.0 488.4,240.0 491.6,240.0 494.7,240.0 497.8,240.0 500.9,240.0 504.0,240.0 507.1,240.0 510.2,240.0 513.3,240.0 516.4,240.0 519.6,240.0 522.7,240.0 525.8,240.0 528.9,240.0 532.0,240.0 535.1,240.0 538.2,240.0 541.3,240.0 544.4,240.0 547.6,240.0 550.7,240.0 553.8,240.0 556.9,240.0 560.0,240.0 563.1,240.0 566.2,240.0 569.3,240.0 572.4,240.0 575.6,240.0 578.7,240.0 581.8,240.0 584.9,240.0 588.0,240.0 591.1,240.0 594.2,240.0 597.3,240.0 600.4,240.0 603.6,240.0 606.7,240.0 609.8,240.0 612.9,240.0 616.0,240.0 619.1,240.0 622.2,240.0 625.3,240.0 628.4,240.0 631.6,240.0 634.7,240.0 637.8,240.0 640.9,240.0 644.0,240.0 647.1,240.0 650.2,240.0 653.3,240.0 656.4,240.0 659.6,240.0 662.7,240.0 665.8,240.0 668.9,240.0 672.0,240.0 675.1,240.0 678.2,240.0 681.3,240.0 684.4,240.0 687.6,240.0 690.7,240.0 693.8,240.0 696.9,240.0 700.0,240.0" fill="none" stroke="#C53030" stroke-width="2"/>
+  <text x="480" y="214" text-anchor="start" font-size="11" fill="#2B6CB0">s = 8</text>
+  <text x="444" y="96.68073815480747" text-anchor="start" font-size="11" fill="#C53030">s = 128</text>
+  <text x="20" y="284" text-anchor="start" font-size="12" fill="#2D3748">Narrower and no taller, the plain lobe reflects less as s grows; the factor makes the narrow lobe taller.</text>
+</svg></div>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The factor</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · The factor">
+<h3><span class="num">Step 4</span>The factor</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Multiplied by (s + 8) / (8π), the lobe is taller the narrower it is: 0.64 at s = 8, 1.59 at s = 32, 5.41 at s = 128.
+The two right-hand columns of Step 3's output: with the light straight down it sends back 1.008 to 1.075 of what
+arrives for every s in the table. The factor is an approximation: close to 1, not exactly 1, and a little more than 1.
+Where the factor comes from, and why it errs on the side of more, is in Going deeper.</p>
+<p>On the sphere (Step 1's "normalised" lines), the light in the highlight at s = 128 is now 0.80 of s = 8's, while its
+peak climbs from 0.25 to 2.00: the narrow highlight is the bright one.</p>
+<figure class="render"><div class="row"><img src="images/35-normalised-8.png" width="256" height="256" alt="The normalised highlight: with s = 8 (left) broad and dim; with s = 128 (right) small and bright white."><img src="images/35-normalised-128.png" width="256" height="256" alt="The normalised highlight: with s = 8 (left) broad and dim; with s = 128 (right) small and bright white."></div><figcaption>The normalised highlight: with s = 8 (left) broad and dim; with s = 128 (right) small and bright white.</figcaption></figure>
+<details><summary>Deeper: why the sphere&#x27;s 0.80 is not 1</summary><p>The picture is not the sum the factor is made for. Step 3 adds up, at one point of the <span class="no-term">surface</span>, the light leaving
+towards every direction of its hemisphere; the picture adds up, over the sphere's points, the light leaving each one
+towards a single camera. The factor brings the first close to 1, and says nothing exact about the second. Nor is the
+slant of the light the reason: with the light <span class="no-term">moved</span> to the camera, so that it falls square on where the highlight
+is, s = 128 keeps less of s = 8's light, not more:</p><pre><code>   the normalised highlight again, with the light at the camera, (0, 1.2, 3.5):
+  normalised s =   8  scale 0.2  sum   202480  (1.00 of s = 8)  peak 0.37
+  normalised s =  32  scale 0.2  sum   157120  (0.78 of s = 8)  peak 0.96
+  normalised s = 128  scale 0.2  sum   142355  (0.70 of s = 8)  peak 3.22</code></pre><p>Even Step 3's sum, straight down, is a little less at s = 128 than at s = 8 (1.014 against 1.075).</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The highlight, weighted by the light's cosine</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The highlight, weighted by the light&#x27;s cosine">
+<h3><span class="num">Step 5</span>The highlight, weighted by the light's cosine</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The BRDF is multiplied by the light arriving, <code>kLight * cosL</code>, once, diffuse and specular together (Step 2's figure).
+Lesson 09 added its highlight outside that, as if the light arrived square on wherever the highlight is. With the light
+to the right of the sphere, nearly square to the <span class="no-term">view</span>, the highlight sits near the edge of the lit side, where the
+cosine is well below 1. The light and the camera, seen from the sphere's centre, are 81.7 degrees apart:</p>
+<pre><code>== light (4, 2, 0) and camera (0, 1.2, 3.5), seen from the centre: 81.7 degrees apart</code></pre>
+<figure class="render"><div class="row"><img src="images/35-right.png" width="256" height="256" alt="The sphere lit by the lesson&#x27;s model: left, the highlight weighted by the cosine; right, added outside it, larger and brighter, reaching towards the dark side."><img src="images/35-no-cosL.png" width="256" height="256" alt="The sphere lit by the lesson&#x27;s model: left, the highlight weighted by the cosine; right, added outside it, larger and brighter, reaching towards the dark side."></div><figcaption>The sphere lit by the lesson's model: left, the highlight weighted by the cosine; right, added outside it, larger and brighter, reaching towards the dark side.</figcaption></figure>
+<p>Outside the cosine, the highlight is too bright everywhere the light falls at a slant, and it reaches past where the
+diffuse light fades. Inside, it fades with the diffuse light, as light arriving at a slant is spread over more <span class="no-term">surface</span>.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · What the factor does not mend</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · What the factor does not mend">
+<h3><span class="num">Step 6</span>What the factor does not mend</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Four things, each the subject of a later lesson.</p>
+<ul>
+<li>With the light at 60 degrees from the normal, the normalised lobe sends back only 0.26 to 0.84 (Step 3's last
+  column), and less the shinier it is: 0.312, 0.266 and 0.258 at s = 32, 128 and 256. What it lacks is a division by
+  the cosines to L and to V, which Lesson 39's model has (the Deeper box below measures it).</li>
+<li>Real shiny <span class="no-term">surfaces</span> send back more towards a glancing light, not less: that is Fresnel's reflectance, Lesson 38.</li>
+<li>The diffuse part and the specular part are each sized on their own. Nothing in the model stops their sum from
+  passing 1: here kAlbedo's red, 0.5, plus kSpecular, 0.3, times the lobe's 1.046 at s = 32, is 0.81, below 1 because
+  the constants were chosen so. Lesson 38 splits the light between the two.</li>
+<li>The lobe's shape, a cosine to a power, is chosen because it looks right, not derived from what a <span class="no-term">surface</span> is made of.
+  Lesson 39 builds one from the <span class="no-term">surface</span>'s tiny facets.</li>
+</ul>
+<details><summary>Deeper: the division, measured</summary><p>The same <code>pow</code> as a distribution of facets, with its factor (s + 2) / (2π) in place of (s + 8) / (8π), divided by 4
+times the cosine to L times the cosine to V, as Lesson 39's model is (its other two terms left out), sends back 1.000
+straight down and, at 60 degrees, 0.971, 0.999 and 1.000 at s = 32, 128 and 256 (the columns: s, then 0 and 60
+degrees):</p><pre><code>== the lobe as facets, (s + 2) / (2 pi) pow(dot(N, H), s), over 4 cos(to L) cos(to V)
+   (Lesson 39's form, less its other two terms): reflected, light at 0 and 60 degrees
+    32   1.000    0.971
+   128   1.000    0.999
+   256   1.000    1.000</code></pre></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The model, written as a BRDF</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · The model, written as a BRDF">
+<h3><span class="num">Step 7</span>The model, written as a BRDF</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Put together: the BRDF is Lambert's plus the normalised lobe, times the light arriving once.</p>
+<pre><code>f      = albedo / π  +  kSpecular × (s + 8) / (8π) × max(0, N · H)^s
+colour = f × kLight × max(0, N · L)
+</code></pre>
+<p>Written this way, three things that are easy to get wrong are easy to see: the cosine on both parts (Step 5), the
+factor on the lobe only, and the π in the diffuse because it is part of the BRDF. Step 8 shows what getting each wrong
+does, and Step 10 takes the model apart symbol by symbol.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The checks, measured</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · The checks, measured">
+<h3><span class="num">Step 8</span>The checks, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The checks draw the sphere 256 by 256 with the light at (4, 2, 0), and read three pixels: the top of the highlight,
+the pixel where the light arrives most slanted of the three (the smallest cosine, 0.42), and a pixel of almost only
+diffuse light (there the whole model is at most 2 from the diffuse light alone: the line under the table). At each,
+the lesson's model, how far each wrong model is from it, in its channel furthest off, and the cosine to the light:</p>
+<pre><code>== the pixels the checks read: the right rgb; each wrong model's largest difference
+  pixel        right rgb            plain  no cosL  no / pi   on all      L09
+  (172, 105)  (204, 181, 175)        57       80       63       31       80
+  (159, 108)  (69, 54, 50)           13       49       72       20       72
+  (185, 125)  (61, 35, 28)            1        0      126       35       34
+  at (185, 125), the diffuse light alone against the right model: off by at most 2
+== the cosine to the light, cosL, at those three pixels (red / 255)
+  (172, 105)  0.64
+  (159, 108)  0.42
+  (185, 125)  0.73</code></pre>
+<p>"plain" is the lobe without the factor; "no cosL" the highlight added outside the cosine; "no / pi" the diffuse
+without the division; "on all" the factor on the diffuse as well; "L09" Lesson 09's model with this lesson's colour
+and without its ambient. Every wrong model is 35 or more off at one pixel at least. Another GPU may round a channel
+differently from lavapipe; the tolerance of 8 allows for that. Run through the checks:</p>
+<pre><code>== lesson35.spec on the right model, and on each wrong one
+  right          4 of 4 passing
+  plain lobe     2 of 4 passing
+  no cosL        2 of 4 passing
+  no / pi        1 of 4 passing
+  factor on all  1 of 4 passing
+  Lesson 09      1 of 4 passing</code></pre>
+<p>Two mistakes this picture cannot show at all: the <code>max</code> left out inside the <code>pow</code>, and the <code>max</code> left out of <code>cosL</code>.
+Each leaves every pixel as it is:</p>
+<pre><code>== without the max inside the pow, or on cosL: pixels that differ from the right model
+  no max in pow  0 of 65536 pixels; the checks: 4 of 4 passing
+  no max on cosL 0 of 65536 pixels; the checks: 4 of 4 passing</code></pre>
+<p>So no check can see either, and both are checked by reading your code. Step 10 says what each <code>max</code> is for.</p>
+<details><summary>Deeper: why no pixel shows them</summary><p>Where the light falls and the camera sees, N is within 90 degrees of both L and V almost everywhere, so of H, halfway
+between them: dot(N, H) is above 0 there, and the <code>max</code> inside the <code>pow</code> changes nothing. Where dot(N, H) is below 0,
+the <code>pow</code> without its <code>max</code> has no defined value (Step 10): lavapipe draws those pixels black with the <code>max</code> and
+without it, which says nothing about another GPU. The <code>max</code> on the cosine cannot show in any picture of this model:
+with the <code>max</code> inside the <code>pow</code>, the BRDF f is never negative, so where the cosine is negative the colour is 0 or less,
+and the picture stores a colour below 0 as 0, the same 0 the <code>max</code> gives. Lesson 09 caught the <code>pow</code> with a check on
+the side facing away, which its ambient light keeps from black; this model has no ambient light.</p></details>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The task</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The task">
+<h3><span class="num">Step 9</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Light the sphere with Lambert's BRDF plus the normalised Blinn–Phong lobe, times the light arriving.</strong> Part 3 puts
+the model together, has you work it with numbers, and then leaves the shader to you. The checks draw <code>shadertool</code>'s
+sphere at time 0 with <code>--light 4 2 0</code>, read the three pixels of Step 8 within 8 in each channel, and look for a <code>pow</code>
+in the compiled shader. Step 13 has the command that runs them.</p>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The model, whole</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the model whole, asks you to work it with numbers first, then asks for
+the shader, and the checks say whether it does what the maths says. A hint and the answer wait behind each question
+and the task.</p>
+
+<div class="bite" id="step-10" data-title="Step 10 · The model, whole">
+<h3><span class="num">Step 10</span>The model, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Step 7's two lines, for one pixel, with the four directions of Step 1, each made unit length. Every symbol:</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>N</code></td>
+<td>out of the <span class="no-term">surface</span></td>
+<td>the blended normal, normalised</td>
+</tr>
+<tr>
+<td><code>L</code></td>
+<td>towards the light</td>
+<td>the light's position, (4, 2, 0) for the checks, minus the point</td>
+</tr>
+<tr>
+<td><code>V</code></td>
+<td>towards the camera</td>
+<td>the camera's position, (0, 1.2, 3.5), minus the point</td>
+</tr>
+<tr>
+<td><code>H</code></td>
+<td>halfway between <code>L</code> and <code>V</code></td>
+<td><code>L + V</code>, made unit length (Lesson 09, Step 3)</td>
+</tr>
+<tr>
+<td><code>albedo</code></td>
+<td>the diffuse reflectance: how much of the light the colour sends back</td>
+<td><code>kAlbedo</code>, (0.5, 0.28, 0.22)</td>
+</tr>
+<tr>
+<td><code>kSpecular</code></td>
+<td>the specular reflectance, for white light</td>
+<td>0.3</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>the shininess, the lobe's exponent</td>
+<td><code>kShininess</code>, 32</td>
+</tr>
+<tr>
+<td><code>(s + 8) / (8π)</code></td>
+<td>the factor that makes the lobe send back about 1, whatever its width (Step 4)</td>
+<td>grows with s</td>
+</tr>
+<tr>
+<td><code>kLight</code></td>
+<td>the light's irradiance, square on: how much arrives per unit of area</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>max(0, N · L)</code></td>
+<td>the cosine to the light: how spread out the light arriving is</td>
+<td>0 where the <span class="no-term">surface</span> faces away</td>
+</tr>
+</tbody>
+</table>
+<div class="fig"><!-- diagram:l35-whole -->
+<svg viewBox="0 0 760 420" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l35-whole" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="560" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="300.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">N, L, V and H</text>
+  <text x="300.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">each made unit length, as in Lesson 09</text>
+  <line x1="300.0" y1="62" x2="300.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-whole)"/>
+  <rect x="20" y="96" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">the diffuse part</text>
+  <text x="300.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">the albedo over π: the same towards every V</text>
+  <line x1="300.0" y1="144" x2="300.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-whole)"/>
+  <rect x="20" y="178" width="560" height="64" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="300.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">the specular part</text>
+  <text x="300.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">kSpecular, times the factor (s + 8) / (8π), times the cosine</text>
+  <text x="300.0" y="230.3" text-anchor="middle" font-size="12" fill="#652B19">from N to H, never below 0, to the power s: white</text>
+  <line x1="300.0" y1="242" x2="300.0" y2="274" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-whole)"/>
+  <rect x="20" y="276" width="560" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="300.0" y="296.3" text-anchor="middle" font-size="12" fill="#1A365D">f, the BRDF</text>
+  <text x="300.0" y="312.3" text-anchor="middle" font-size="12" fill="#1A365D">the two parts added</text>
+  <line x1="300.0" y1="324" x2="300.0" y2="356" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l35-whole)"/>
+  <rect x="20" y="358" width="560" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="300.0" y="378.3" text-anchor="middle" font-size="12" fill="#1C4532">the colour</text>
+  <text x="300.0" y="394.3" text-anchor="middle" font-size="12" fill="#1C4532">f times the light arriving: kLight times the cosine to L, never below 0</text>
+</svg></div>
+<p>Each part, and what it is for:</p>
+<ul>
+<li><strong><code>albedo / π</code></strong>: Lambert's BRDF, which sends back exactly the albedo (Step 2).</li>
+<li><strong><code>max(0, N · L)</code></strong>: a <span class="no-term">surface</span> facing away from the light receives none. A negative cosine would subtract light from
+  whatever else lights it, a second light or an ambient term.</li>
+<li><strong><code>f × kLight × cos</code>, with the lobe inside <code>f</code></strong>: Step 2's figure, the BRDF times the light arriving, once, for
+  the diffuse and the highlight alike (Step 5).</li>
+<li><strong><code>kSpecular ×</code> the lobe, the same in all three channels</strong>: the light is white and so is the highlight, not tinted by
+  the albedo. 0.3 keeps the two parts' sum below 1 (Step 6).</li>
+<li><strong><code>max(0, N · H)</code> inside the power</strong>: <code>pow</code> of a negative number is undefined in GLSL (Lesson 09, Step 7):
+  where N faces away from H the lobe must be 0, not whatever the device makes of it.</li>
+<li><strong><code>(s + 8) / (8π)</code></strong>: Step 4's factor, on the lobe only: the diffuse part is right as it is (Step 2).</li>
+<li><strong>A constant</strong>: s is a constant here, so the factor is one too. A material with its own s per pixel would work the
+  factor out per pixel.</li>
+</ul>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Work it with numbers</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Work it with numbers">
+<h3><span class="num">Step 11</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="2.23" data-tol="0.01"><div class="practice-q"><p><strong>The factor, for a shinier <span class="no-term">surface</span>.</strong> Step 4 gave the factor at s = 8, 32 and 128. What is <code>(s + 8) / (8π)</code> for
+s = 48? Two decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>8π</code> is about 25.13.</p></div><div class="frg-full"><p><code>56 / 25.13 = 2.23</code>. At s = 48 the lobe is 2.23 times as tall as the plain one, and as wide: the factor changes how
+bright the highlight is, never its shape. Without its π it would be 7, and with the facets' factor of Step 6,
+<code>(s + 2) / (2π)</code>, 7.96. What the plain lobe does to the picture is in Step 8's table; what those two factors do, in
+Step 12's list of mistakes.</p></div></details></div>
+<div class="practice frg-question" data-answer="59" data-tol="1"><div class="practice-q"><p><strong>The diffuse part alone.</strong> At pixel (185, 125), almost only diffuse light, the cosine to the light is 0.73. With
+albedo red 0.5 and <code>kLight</code> 2, what red does the diffuse part alone store, from 0 to 255?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>albedo / π × kLight × cos</code>, for red, then times 255.</p></div><div class="frg-full"><p><code>0.5 / π = 0.159</code>, <code>× 2 × 0.73 = 0.232</code>, <code>× 255 = 59.3</code>, stored as 59. Measured, the model with its specular part taken
+out stores exactly 59 there; the check reads 61, the other 2 the highlight's faint edge (Step 8). Without the division
+by π it is 186; with the factor on the diffuse too, 1.59 times as much, 94. Step 8's table has what each does to the
+pixel the check reads.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.034" data-tol="0.005"><div class="practice-q"><p><strong>The factor at work.</strong> By Going deeper's exact form, which Step 3's sums match to four places, the plain lobe at
+s = 48, straight down, sends back 0.464 of the light. What does it send back multiplied by its factor?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The factor for s = 48 is the first question's answer. Multiply.</p></div><div class="frg-full"><p><code>0.464 × 2.228 = 1.034</code>: a little more than 1, as Step 4 said the factor errs, between s = 32's 1.046 and s = 64's
+1.027 in Step 3's table. At s = 32 the same work gives <code>0.657 × 1.592 = 1.046</code> (with the factor rounded to 1.59,
+1.045). Plain, the s = 48 lobe sends back about 0.7 of what the s = 32 one does (0.464 against 0.657); normalised,
+the two are within about 1 per cent.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.918" data-tol="0.005"><div class="practice-q"><p><strong>Diffuse and specular together.</strong> Straight down, the normalised lobe at s = 32 sends back 1.046 of the light. With
+albedo red 0.5, and <code>kSpecular</code> raised from this lesson's 0.3 to 0.4, how much of the red arriving would the whole
+model send back?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The two parts of <code>f</code> are added, and each sends back its own share: the albedo, and <code>kSpecular</code> times what the lobe
+sends back.</p></div><div class="frg-full"><p><code>0.5 + 0.4 × 1.046 = 0.918</code>: still below 1, but nothing in the model keeps it there. <code>kSpecular</code> above
+<code>0.5 / 1.046 = 0.478</code> would pass 1 with this albedo, and a white albedo, 1, passes it with any highlight at all: the
+model makes light. With the plain lobe it would be <code>0.5 + 0.4 × 0.657 = 0.763</code>: the highlight's share lost.</p></div></details></div>
+<div class="practice frg-question" data-answer="2.38" data-tol="0.03"><div class="practice-q"><p><strong>The highlight outside the cosine.</strong> At pixel (159, 108) the light arrives at a slant: the cosine to it is 0.42. How
+many times brighter is the highlight's part there if it is added outside the cosine, as Lesson 09 added it, than
+inside?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Inside, the highlight is multiplied by the cosine; outside, it is not. Divide one by the other.</p></div><div class="frg-full"><p><code>1 / 0.42 = 2.38</code>. Step 8's table, column "no cosL", has what that does to the pixels the checks read.</p></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Your shader</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Your shader">
+<h3><span class="num">Step 12</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Light the sphere with Step 10's model.</strong> Start a file with the declarations and the constants this lesson's
+measurements used:</p>
+<pre><code>#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const vec3  kAlbedo    = vec3(0.5, 0.28, 0.22);   // the diffuse reflectance: how much of the light the colour sends back
+const float kSpecular  = 0.3;                     // the specular reflectance, for white light
+const float kShininess = 32.0;
+const float kLight     = 2.0;                     // the light's irradiance, square on: how much arrives per unit of area
+const float kPi        = 3.14159265;
+</code></pre>
+<p>The light here is a point at <code>u_light</code>, with no fall-off with distance: L is worked out per pixel from that position.
+<code>kLight</code> is 2 so that the diffuse part, divided by π, is not too dark. Then write <code>main</code> yourself, and run Step 13's
+command.</p>
+<p>The checks test the cases where this model goes wrong, each at one pixel or in the compiled shader:</p>
+<ul>
+<li><strong>the top of the highlight</strong>: the factor, exactly: too little or too much shows here;</li>
+<li><strong>a pixel where the light arrives at a slant</strong>, the cosine 0.42: the highlight fades with the cosine;</li>
+<li><strong>a pixel of almost only diffuse light</strong>: the albedo over π, with no factor on it;</li>
+<li><strong>the compiled shader</strong>: the lobe is a <code>pow</code>.</li>
+</ul>
+<p><strong>Done when</strong> all four pass, with the <code>max</code> inside the power and the <code>max</code> on the cosine: no check can see either
+(Step 8), so keep both.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Write the four directions first, each made unit length: N from the blended normal; L and V as "there minus here"; H
+from L and V. Then the cosine to the light, the lobe and its factor, each on its own line; then <code>f</code>, the two parts
+added; the colour last, <code>f</code> times the light arriving. If the top of the highlight is too dark, look at the factor; if
+it is too bright, at where the cosine multiplies; if the diffuse pixel is off, at the π. Each check's hint names the
+piece to look at.</p></div><div class="frg-full"><pre><code>void main()
+{
+    vec3 N = normalize(v_normal);
+    vec3 L = normalize(pc.u_light.xyz - v_world);
+    vec3 V = normalize(pc.u_camera.xyz - v_world);
+    vec3 H = normalize(L + V);
+    float cosL = max(dot(N, L), 0.0);              // how square the light falls: Lambert's cosine
+    float lobe = pow(max(dot(N, H), 0.0), kShininess);   // Blinn-Phong's highlight, peak 1
+    float norm = (kShininess + 8.0) / (8.0 * kPi);       // what makes the lobe reflect about 1, whatever its width
+    vec3 f = kAlbedo / kPi + vec3(kSpecular * norm * lobe);   // the specular part of the BRDF beside the diffuse
+    out_color = vec4(f * kLight * cosL, 1.0);      // the BRDF times the light arriving
+}
+</code></pre>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's <code>turn/variants.py</code>
+and <code>turn/variants.out</code>, not in your copy). Five are Step 8's wrong models, and each passes as many of the four as
+Step 8 counted: the plain lobe, the highlight outside the cosine, no division by π, the factor on the diffuse too,
+and Lesson 09's model. Six more:</p>
+<ul>
+<li><strong>The factor <code>(s + 2) / (2π)</code></strong>, the facets' factor of Step 6 without its division, and <strong>the factor without its
+  π</strong>, <code>(s + 8) / 8</code>: two of four each, the top of the highlight white.</li>
+<li><strong>The highlight tinted by the albedo</strong>: two of four, the top of the highlight rgb(128, 72, 56), a dull red, not a
+  white spot.</li>
+<li><strong>H not normalised</strong>: one of four. At these three pixels <code>L + V</code> is longer than 1, so <code>N · H</code> passes 1 and its 32nd
+  power floods all three white.</li>
+<li><strong>No <code>max</code> inside the <code>pow</code></strong>, and <strong>no <code>max</code> on the cosine</strong>: both pass all four, and change no pixel (Step 8).
+  They are still wrong, for the reasons of Step 10.</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Run the checks</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-13" data-title="Step 13 · Run the checks">
+<h3><span class="num">Step 13</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson35.spec --verbose
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The highlight carries the normalised energy</td><td>Step 12</td><td>pixel (172, 105): 204 in red</td></tr>
+<tr><td>The highlight fades with the light&#x27;s cosine</td><td>Step 12</td><td>pixel (159, 108): 69</td></tr>
+<tr><td>The diffuse part is albedo over pi</td><td>Step 12</td><td>pixel (185, 125): 61</td></tr>
+<tr><td>The lobe is a pow</td><td>Step 12</td><td><code>GLSL.Pow</code></td></tr>
+</table>
+<div class="box"><span class="box-title">At work</span><p>A <span class="no-term">reflection</span> model is tested the way Steps 3 and 4 tested this one: send light in from a direction, add up what
+comes back over every direction, and check that it is no more than came in, and how close to it a <span class="no-term">surface</span> that should
+lose nothing comes. A renderer's tests do that for every material, at many angles and many settings, because a model
+that makes energy shows most plainly when light bounces many times, as in Lessons 134 onwards, where each bounce
+multiplies the excess.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Where the 8 comes from</summary><p>With the light straight down, the plain lobe's sum has an exact form, 8π (s + 2^(-s/2)) / ((s + 2)(s + 4)), which
+the sums of this lesson match to four places:</p><pre><code>== the plain lobe, straight down: summed; exact, 8pi (s + 2^(-s/2)) / ((s+2)(s+4));
+   and the fit 8 pi / (s + 8), whose reciprocal is the factor
+  s =   1  summed 2.8603  exact 2.8603  fit 2.7925
+  s =   8  summed 1.6886  exact 1.6886  fit 1.5708
+  s =  32  summed 0.6571  exact 0.6571  fit 0.6283
+  s = 128  summed 0.1875  exact 0.1875  fit 0.1848</code></pre><p>Its reciprocal, the exact factor, is (s + 2)(s + 4) / (8π (s + 2^(-s/2))), close to (s + 6) / (8π) for large s. The
+factor in use, (s + 8) / (8π), is the reciprocal of the simpler fit 8π / (s + 8): 2.79 at s = 1 against the exact 2.86,
+0.63 at s = 32 against 0.66. A fit below the exact sum makes a factor above the exact one, which is why the normalised
+column of Step 3 sits a little above 1. Why 8, then: it is the smallest whole number that keeps the fit below the exact
+sum for every s, checked from 0.01 to 256:</p><pre><code>== for which whole c does the fit 8 pi / (s + c) stay below the exact sum?
+   (s from 0.01 to 256)
+  c = 6: above it for s from 0.01 to 256.00
+  c = 7: above it for s from 0.01 to 6.63
+  c = 8: below it everywhere
+  the factor times the exact sum, the normalised lobe straight down, over the same s:
+  1.0003 (s = 0.01) to 1.0752 (s = 8.76)</code></pre><p>The last two lines are the normalised lobe straight down, the factor times the exact sum, over the same s. So,
+straight down, the factor never sends back less than the light that arrives, and at most 7.5% more. And all of it
+is for light straight down: at a slant the lobe needs the division of Step 6.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="38-energy-conservation-and-fresnel.html">Lesson 38</a> shows how shiny <span class="no-term">surfaces</span> <span class="no-term">reflect</span> more towards a glancing light, and splits the light
+  between the diffuse and the specular parts so that their sum stays at about 1. Its sums over the hemisphere, worked
+  as Step 2 here works them for a white albedo and s = 8, give 1.003 with the light square on and below 1 at every
+  slant, where this lesson's model sends back 1.32.</li>
+<li><a href="39-a-microfacet-brdf.html">Lesson 39</a> replaces the lobe with one built from the <span class="no-term">surface</span>'s facets.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../reviews/recall-2a.html"><span class="arrow">←</span> Part 2 · Surprise recall</a>
+<a href="36-the-swapchain.html" class="next">36. Engine: The swapchain <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

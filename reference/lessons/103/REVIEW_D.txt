@@ -1,0 +1,97 @@
+REVIEW_D of Lesson 103 "Conservative rasterisation" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound, and both data changes hold. triangles.bin differs from the old file only in the needle's
+second and third corners, swapped, so its area is now negative (-16.2) and the other two positive (148.75 and 4.0);
+the measurements of Lessons 103 and 104 that read the file come out identical (I re-ran both). The red clear is in the
+answer, the reference app, the page (Steps 4, 5, 7, 8), the README and the spec's whys, all saying the same. Fixit 103a
+uses its own copy of the ordinary triangle and is untouched by either change. A learner who has done the earlier lessons
+could write main.cpp and shader.comp from the job, idea, figures and rules and pass all five stages.
+One rule this lesson teaches has no check that fails without it: a touch counted in the box test passes all eight,
+measured, and one more black pixel catches it (finding 1). Lesson 107, which copies this app, was being changed while I
+reviewed (finding 3). The rest is small.
+Verdict: settle finding 1 (the check, or a plain sentence that no check sees it) before it counts as done.
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/103 /home/you/gpud-course --out /tmp/work-0/rvD/103.html
+    wrote /tmp/work-0/rvD/103.html   (7 lines differ from the course's page: the navigation links)
+  grep -c '"frg/\|frg/include/frg' on it: 0. sim/chunks.json: 0.
+- check_api_names.py: nothing flagged on this page. check_prose.py: "prose rules on 178 pages: 0 faults".
+  term_links.py: every link in its sense (layout is an image layout in both places, view an image view).
+- Playwright, every held part pressed and held, the course's page:
+    390 px:  {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures cropped at both widths (scratchpad rv/shots/103-*-figN.png).
+- triangles.bin decoded, new and backup (72 bytes each):
+    new: [2.0, 3.0, 29.0, 5.6, 29.0, 5.0, 4.0, 12.0, 14.0, 12.5, 6.5, 27.0, 17.0, 14.0, 30.3, 28.4, 18.2, 15.6]
+    old: [2.0, 3.0, 29.0, 5.0, 29.0, 5.6, ...the other 12 the same]
+    area signs, new: -16.2, 148.75, 4.0; old: 16.2, 148.75, 4.0
+- renders/make.sh of Lesson 103 and of Lesson 104 (which reads apps/lesson103/triangles.bin), into my scratch folder:
+  make.out and words.out identical to each lesson's own (diff: no output, "SAME103", "SAMEW103", "SAME104", "SAMEW104").
+  Note: Lesson 103's make.sh writes renders/coverage.txt in the lesson's own folder; my run rewrote it byte-identical
+  (cmp against a copy taken first).
+- A scratch course of my own (the reference engine and reference_apps laid over a copy of the course), FRG_NO_RECORD=1
+  nice -n 10 ./RunApps.sh 103:
+    the reference app:                                  8 of 8 passing. All five stages passed for lesson 103.
+    the box test with < and > (a touch counted there only): 8 of 8 passing. All five stages passed for lesson 103.
+  The two pictures (apps/lesson103/build/out.png) differ at exactly five pixels, each black in the reference and white
+  with the strict box: (1, 2), (3, 11), (14, 12), (16, 13), (6, 27). A float32 CPU copy of the shader gives the same
+  five pixel-triangle pairs (the needle at (1, 2), the ordinary triangle at (3, 11), (14, 12) and (6, 27), the spike at
+  (16, 13)).
+- Re-read against the page: variants.out (every row of Step 5's table and the line ranges the rules cite: 218-263,
+  264-273, 274-320, 321-330, 331-340, 341-351); sim/summary.json and step-0/7/8.txt (the @seen note matches).
+- The registry: VUID-vkCmdClearColorImage-image-00002 (the quoted words are its text), VUID-VkImageMemoryBarrier2-
+  oldLayout-01213, VUID-vkQueueSubmit2-commandBuffer-03878.
+- The rule "(-dy, dx) points into a triangle whose area is positive, toward its third corner": dot(c - a, (-dy, dx)) is
+  Cross(b - a, c - a), so it holds.
+- Portability of the checks: every checked pixel's margin is large next to float rounding. (4, 18)'s corner (5, 18) is
+  exactly on the ordinary triangle's edge in float too: q - e0 = (-1.5, -9), the normal (15, -2.5), dot 0 exactly,
+  with or without a fused multiply-add. (22, 5) is cut by 0.022 of a pixel, (25, 5) by 0.31. Nothing depends on
+  subgroups (item Q does not apply).
+- Cross-references looked up: Lesson 10 Step 27, Lesson 11 Step 5, Lesson 15 Step 15, Lesson 31 Step 11, Lesson 56
+  Steps 8 and 9, Lesson 57 Step 9, Lesson 58 Step 8; Lesson 104 (its Step 3 and the needle's corner (2, 3), unchanged by
+  the swap, which keeps the first vertex).
+- Fixit 103a (Lesson 104's warm-up): its main.cpp uses (4, 12), (14, 12.5), (6.5, 27), the ordinary triangle, and its
+  mirror; neither change reaches it. Its hint "Lesson 103, Step 8" still names the overlap step.
+
+Findings
+
+1. [G] The rule "outside the box at 'at most' and 'at least' | a touch is no overlap" has no check. Measured above: the
+   box test with < and > passes 8 of 8, and draws five pixels white that only touch a triangle at a corner, every one
+   of which Step 2's clipping leaves black. The reason it passes, in one sentence: the one touched square the checks
+   read, (4, 18), touches along the ordinary triangle's slanted edge, which only the edge test can separate; a square
+   touched at a triangle's corner from outside its box is separated only by the box, and no check reads one. The page
+   says nothing of this; Step 5's two touch rows ("< in the edge test", "< and > in the box and the edge test") both
+   fail at (4, 18) through the edge test.
+   Item D (b), a pixel check on the current scene: (1, 2), whose corner is the needle's first corner, (2, 3) (Lesson
+   104, Step 3 and fixit 104a use the same pixel). The reference writes it black; the strict box writes it white
+   (out.png of both runs above). Its separation is exact in float: the needle's smallest x, 2.0, against the square's
+   right side, 2.0.
+   Fix: add "pixel 1 2 rgb 0 0 0 tol 0", titled like "A square a triangle touches only at its corner is not covered",
+   with its why and hint; re-run variants.py (the reference, and the strict box failing it alone, and the other rows'
+   counts out of 9) and appsim; the page's counts become 9 (Steps 4, 5, 8's @checks note, Step 9, README). Or, if the
+   spec stays, say in the box rule and the README that the box's strictness is checked only by reading it, with the
+   measured five pixels.
+
+2. [S] Kept (item 4): the old @why of "any triangle" said "`||` evaluates `Overlaps` only while no triangle has covered
+   the pixel yet". The new rule keeps the rest of it but drops this; the pseudocode says "covered = covered or
+   Overlaps(...)". Fix: add it to the rule's reason or to the hint.
+
+3. [S] Lesson 107 (item L), in flux as I reviewed. Its lesson.md (11 November 10:26, not yet converted) says, Step 7:
+   "The image, 8 by 4, RGBA8, storage and transfer source" and "The command buffer as Lesson 103's". Lesson 103's
+   command buffer now has the clear to red, which needs transfer-destination usage: that combination stops at stage 4
+   on VUID-vkCmdClearColorImage-image-00002 (measured in this lesson's variants.out, lines 341 to 351). During my
+   review (18:55) /tmp/bundle/reference_apps/lesson107/main.cpp gained the clear and TRANSFER_DST usage, and
+   apps/lesson107's expected.spec and draws.bin changed. The writer's dep107.out (Lesson 107's reference app with the
+   clear kept, 9 of 9) predates that change. Fix: when 107's conversion lands, check that its page says the image's
+   usages include transfer destination if the clear stays, and re-run its reference app.
+
+4. [S] Fixit 103a's first hint: "Lesson 103, Step 8: what is `s` for, in the line that turns each edge's normal
+   inward?" Under job D the learner wrote Step 8 without dictated names; `s` is a name from the held pseudocode and
+   code. Fix: "what does the sign of the triangle's area do, in the line that turns each edge's normal inward?"
+
+5. [S] For the maintainer (not this lesson's files): frg/tests/Test104ConservativeRasterization.cpp line 30 says
+   "Lesson 103's triangles" over kNeedle {2, 3, 29, 5, 29, 5.6}, and fixit 104a's main.cpp line 13 has the same order;
+   triangles.bin now holds the needle as (2, 3), (29, 5.6), (29, 5). The same triangle the other way round: every count
+   of 104 is unchanged (measured above) and 104a's model is winding-free (it projects on each axis), so nothing fails.
+   A comment "the needle wound as the other two, which Lesson 103's file now winds the other way" would keep them true.

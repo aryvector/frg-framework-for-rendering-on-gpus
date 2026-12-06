@@ -1,0 +1,26 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+// One colour ray a pixel, from a camera standing on the flat, 1.6 above it, looking towards the sunset.
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+struct Ray { vec3 colour; uint depth; };   // what every ray brings back; depth: how many surfaces it left before
+layout(location = 0) rayPayloadEXT Ray ray;
+
+const vec3  kEye      = vec3(0.0, 3001.6, 0.0);
+const vec3  kForward  = normalize(vec3(0.0, -0.12, -1.0));
+const float kTanHalf  = 0.36397023;   // tan 20 degrees: a 40-degree field of view, top to bottom
+
+void main()
+{
+    const vec2 q     = (vec2(gl_LaunchIDEXT.xy) + 0.5) / vec2(gl_LaunchSizeEXT.xy) * 2.0 - 1.0;
+    const vec3 right = normalize(cross(kForward, vec3(0.0, 1.0, 0.0)));
+    const vec3 up    = cross(right, kForward);
+    const float aspect = float(gl_LaunchSizeEXT.x) / float(gl_LaunchSizeEXT.y);
+    const vec3 direction = normalize(kForward + (q.x * aspect * right - q.y * up) * kTanHalf);
+    ray.colour = vec3(0.0);
+    ray.depth  = 0u;
+    traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 0, 2, 0, kEye, 0.0, direction, 10000.0, 0);
+    imageStore(picture, ivec2(gl_LaunchIDEXT.xy), vec4(ray.colour, 1.0));
+}

@@ -1,0 +1,76 @@
+REVIEW_B of Lesson 109 "The validation layer's other tools" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, names clean, no old paths or include lists, parts in the right order (the lesson's own "Part 2 ·
+Build it", Steps 8 and 9). 0 E, 1 G (Step 9: an old reason dropped, though B_NOTES says it was kept), 7 S. Every
+test-checked value is a rule, and every rule I checked against the answer, the tests, the header, the measurements and
+the specification holds; the pseudocode follows the answer's order with every exact string the tests read.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/109 /home/you/gpud-course --out
+  /tmp/work-0/rv104110/109.html -> "wrote"; turned into text (/tmp/work-0/rv104110/109.txt) and read Steps 8 and 9
+  top to bottom. Rules holding " | " in their reasons ("a | b") render as one row each: the builder splits on the first.
+- check_api_names.py on the built page (scratch root /tmp/work-0/rv104110/root): "mentions flagged: 0".
+- grep of lesson.md for @write, @why, frg/include/frg, `frg/X, src/X.cpp without a module, #include, "includes (":
+  nothing. Code spans with a space at an end: lines 238 (`[ `, ` ]`, background) and 394 (`(): `), findings 7 and 8.
+- diff against /tmp/work-0/backupB/109.lesson.md: outside Steps 8 and 9 only the Step 7 table's path changed.
+  Each old @why row of Steps 8 and 9 looked for in the new rules: all there but one (finding 1).
+- Read: lesson.md (all), B_NOTES.txt, the answer (answer/src/Debug/LayerTools.cpp), the header Debug/LayerTools.hpp,
+  Core/UniqueHandle.hpp (the destructor's note), Devices/Instance.hpp (DebugCallback is (MessageSeverity, const char*)),
+  frg/tests/Test109LayerTools.cpp (all 7 tests and ToolGpu, Heard, ListsSync), sim/summary.json (Step 8: 4 tests;
+  Step 9: 3), renders/mutations.out (30, 1 MISSED, "tool: sync anywhere", as the page says), diagrams.py (plan,
+  message: words, not code).
+- Spec sources: initialization.adoc:55-70 (vkGetInstanceProcAddr's table, "any other case, not covered above" -> NULL),
+  VK_EXT_debug_utils.adoc:621-622 (the VK_FALSE sentences): as quoted.
+
+Findings
+
+1. G  Step 9, @rules: the old reason "made after the instance | a messenger is made on an instance, so a listener does
+      not hear what the layer says while the instance is being made, the status message among it (Step 6). The
+      synchronization test reads that one through Lesson 10's messenger." is nowhere on the page (grep "being made",
+      "after the instance": no match in Part 2). B_NOTES.txt lists "made after the instance" among the facts kept. It is
+      the reason the synchronization test (Step 8) hears the status message through `InstanceBuilder::SetDebugCallback`
+      (ToolGpu in the test) and not through a LayerListener, and a learner who tries to read the status message with
+      the listener they just built would hear nothing and not know why. The old row "a listener, not Lesson 10's
+      messenger" also said "A second messenger on the same instance gets the same messages, with their IDs, and
+      changes nothing for anyone else"; the last clause is gone too (the idea keeps the rest).
+      Fix: a rule, "the listener is made on an instance that exists | a messenger is made on an instance, so a listener
+      does not hear what the layer says while the instance is being made, the status message among it (Step 6): the
+      synchronization test reads that one through Lesson 10's messenger. A second messenger gets the same messages,
+      with their IDs, and changes nothing for the first."
+
+2. S  Step 8, @idea (lesson.md:300-301): "layer 1.3.275 turned debug printf off with GPU-assisted validation, and then
+      crashed when a shader printed (Step 5)". Step 5 measured "the process was killed by signal 11", and Step 7 says
+      "the process then crashed"; nothing measured shows the crash was in the layer (the backtrace in renders/ is of
+      Step 10's other crash). Fix: "...and then the process crashed when a shader printed (Step 5)".
+
+3. S  Step 8, @job (lesson.md:294): "`RequestLayerTools` puts that text into `VK_KHRONOS_VALIDATION_ENABLES` for the
+      next instance made in the process". It stays for every instance made until it is cleared, which is the very
+      reason for the rule "an empty plan removes the variable". Fix: "...for the instances made after it, until an empty
+      plan clears it".
+
+4. S  Step 9, @rules (lesson.md:383): "the test asks for warnings, sends a warning, an info message and another warning,
+      and expects the two warnings only." The test sends a fourth, after the move, and expects three messages
+      (REQUIRE(got.size() == 3u)). Fix: "the test asks for warnings and sends warnings and an info message: it expects
+      every warning heard, three, and the info message not among them."
+
+5. S  Step 9, @rules (lesson.md:394): "then, when the words start with "vk" and hold "(): ", everything up to and
+      including it goes, and then the spaces at the front". Coming after the two layout rows, "then" can be read as
+      applying to 1.4.357's words too; in the answer it is 1.3.275's branch only (1.4.357's words are returned as they
+      are). No test tells the two apart. Fix: "then, in 1.3.275's layout only, when the words start ...".
+
+6. S  Step 9, @checks: "If the printf test reads fewer than four prints". It requires exactly four
+      (REQUIRE_MESSAGE(printed.size() == 4u, ...)); five, from a listener heard twice for instance, fails the same way.
+      Fix: "If the printf test reads other than four prints".
+
+7. S  Step 9, @rules (lesson.md:394): "a shader's own words that happen to hold `(): ` are left as they are". The exact
+      string's trailing space sits at the edge of a code span (the builder kept it, <code>(): </code>, but a reader
+      cannot tell it from the gap after the span). The brief's rule: an exact string with its quotes inside the span. Fix: `"(): "`.
+
+8. S  Step 6 (background, not converted; lesson.md:238): "The [[ID]] is in the text too, between `[ ` and ` ]`." The same
+      kind of span, a lone bracket with a space at its edge. The builder kept the spaces (the HTML has
+      <code>[ </code>), but a reader cannot tell them from the gap around the span. Fix: "between "[ " and " ]"" in
+      plain quotes, or "between square brackets, a space inside each".
+
+Note for the maintainer, not counted: the header's comment on LayerListener::Create (Debug/LayerTools.hpp:91) says
+"of every type"; the answer and the page's rule ask for general, validation and performance only (not
+DEVICE_ADDRESS_BINDING).

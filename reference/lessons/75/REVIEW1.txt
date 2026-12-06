@@ -1,0 +1,94 @@
+REVIEW1 of Lesson 75 "Buffer device address" (independent reviewer, 8 November 2026)
+
+SUMMARY: The measurements, the VUID words (words.out against validusage.json), the variants table (six runs, each row
+matching variants.out), the sims and the reference app hold. RunApps 75 with the reference engine and the reference app
+passes 5 of 5 here. The fixits are right. But Step 7 changes Lesson 71's dispatch without a word, and keeping the line
+the learner copies crashes the app with code 139. The page scrolls sideways at phone width. One cross-reference
+(Lesson 66, "the binding") is wrong. One sentence says the layer "refused" a shader module that it only reported. One
+check's "why" in expected.spec describes a measurement that did not happen.
+
+What I ran
+- A scratch course with the reference engine (as run_reference_apps.sh assembles it, /tmp/work-0/rev73/sc/course),
+  the reference app in apps/lesson75: RunApps.sh 75: "5 of 5 passing. All five stages passed for lesson 75." (exit 0).
+- The same, with the one line a learner copies from Lesson 71 kept: `FRG::Pipelines::DispatchFor({W * local.x, 1, 1}, local)`:
+  "[4/5] running your app ... Segmentation fault ... Your app exited with code 139."
+- verify_fixits.sh 74a (the warm-up) and 75a (this lesson's own): both ok; broken.txt and fixed.txt byte-identical to
+  the bundle's; put back.
+- measure75.cpp read against make.out (Follow, Vec3, Offset, Mistake, Dangling); words.out against validusage.json.
+- Cross-references read: Lessons 11 (SetDeviceAddresses, Step 12), 15 (DeviceAddress, Step 18), 16 (Flush on
+  coherent memory, line 117), 31 (write type against the layout), 66 (barriers), 71 (the app and its dispatch), 114.
+- The page at 390 px with playwright: document scrollWidth 456. I hid elements one at a time to find the one
+  responsible (finding 2).
+- tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. G - lesson.md 142-143 (Step 7 write 5) and 145-152 (why): "the dispatch DispatchFor({W, 1, 1}, local)".
+   What is wrong: Lesson 71's app, which Step 7 tells the learner to copy, dispatches `DispatchFor({W * local.x, 1,
+   1}, local)`: 8 groups, one per column (reference_apps/lesson71/main.cpp 66). Lesson 75's shader has one invocation
+   per column. The page writes the new line with no why row and no word that it changed. Keeping Lesson 71's line
+   launches 64 invocations for 8 objects. Invocations 8 to 63 read past the table, follow whatever is there as an
+   address, and the app dies with code 139 (run above). README.md 47-50 says a crash here is stage 4 "with no line
+   number". The shader has no bound check either.
+   Fix: a why row "one invocation for each column, not Lesson 71's one group for each: the table has 8 objects, and an
+   invocation past it follows garbage as an address". Optionally `if (i >= 8u) return;` in the shader, with its own
+   why.
+
+2. E - built page 75-buffer-device-address.html, Step 4's paragraph (lesson.md 91-92).
+   What is wrong: at 390 px the page scrolls sideways (document scrollWidth 456). The cause is the unbreakable
+   "-VkBufferDeviceAddressInfo-buffer-02601," after the VUID term link. Hiding that one paragraph brings scrollWidth to
+   390. The Lesson 72 review counted a sideways-scrolling page as an error.
+   Fix: let long VUIDs break (wrap them in <code> with overflow-wrap:anywhere, or set the page's p to overflow-wrap:
+   anywhere), and rebuild.
+
+3. E - lesson.md 43-44 (Step 1): "What a descriptor carried goes with it: its size, the type Lesson 31 checked a write
+   against, and the binding Lesson 66 derived a barrier from."
+   What is wrong: Lesson 66 ("The render graph, part two") derives barriers from each pass's declared use of a
+   resource (its Step 1: "each usage to its stages, accesses and layout"). Its lesson.md never mentions a descriptor
+   or a binding (grep: none). A buffer reached by address can still be declared to the render graph, so the claim
+   that an address loses what Lesson 66 used is also doubtful.
+   Fix: name what an address really loses for synchronisation, if the course wants the point. For example, the
+   validation layer's synchronization checks track descriptor-bound resources and cannot see reads through an
+   address. That needs a measurement before it is stated. Otherwise drop the Lesson 66 clause.
+
+4. E - lesson.md 146 (Step 7 why, shaderInt64): "without the feature, the layer refused the shader module (Step 5)".
+   What is wrong: the layer does not refuse. It reported VUID-VkShaderModuleCreateInfo-pCode-08740 and the app ran on
+   (variants.out 80-89: "Your app ran with validation errors"). A learner may think the module was not created.
+   Fix: "without the feature, the layer reported the shader module (08740, Step 5)".
+
+5. E - apps/lesson75/expected.spec 17 (check "Object 2 shows material 2: blue", why): "Lesson 75 measured an object
+   table read with the wrong stride: each object then reads another's address."
+   What is wrong: the only measurement of a wrong object stride is the variant "the shader's Object without its two
+   uints", and that app crashed (code 139, variants.out 11-25). It does not show what each object read. With a stride
+   of 8, the odd objects read the padding (0) as an address and the even ones read another object's address, so
+   "each object" is not right either.
+   Fix: "Lesson 75 measured an object table read with a stride of 8 where the app writes 16: the app crashed, because
+   objects read another's padding as an address."
+
+6. S - lesson.md 151 (Step 7 why, Flush): "on the course's GPU the memory is coherent, and the flush says so anyway".
+   What is wrong: "says so" is unclear. Lesson 16 (line 117) says that on this machine IsCoherent is true and "Flush
+   and Invalidate return at once without calling" Vulkan.
+   Fix: "on the course's GPU the memory is coherent and Flush returns at once (Lesson 16); on a GPU whose mapped
+   memory is not coherent, it is what makes the GPU see the writes".
+
+7. S - lesson.md 53, 62, 75, 89: the terminal blocks show make.out's numbered sections out of order: 1, then 4 and 5
+   (Step 2), then 2 and 3 (Step 3), then 6 to 9. A learner who follows the numbers looks for 2 and 3 in Step 2.
+   Fix: renumber measure75.cpp's cases in the page's order (1, 2, 3 = pointer, offset 8, offset 4; then the vec3
+   cases), and regenerate make.out.
+
+8. S - lesson.md 64 (Step 2): "the shader read half the address and 4 bytes of padding as an address".
+   What is wrong: at offset 4, measure75.cpp 427-428 writes the address into bytes 4-11 of a zeroed 16-byte push. The
+   shader reads bytes 8-15: the address's upper half as its lower half, and four zero bytes, beyond what was written,
+   as its upper half. Those last four bytes are not padding in the packed C struct, which has none.
+   Fix: "the shader read the address's upper half, and the 4 zero bytes after it, as an address".
+
+9. S - answer/main.cpp 98 and reference_apps/lesson75/main.cpp: "// Cleared first: a column no group wrote is black,
+   which no verdict is."
+   What is wrong: this is Lesson 71's comment. Lesson 75 has no verdicts, and its columns are written by invocations,
+   not groups.
+   Fix: "Cleared first: a column no invocation wrote is black, which no material is."
+
+10. S - lesson.md 161-162 (Step 8 write 1, "groups of 8") has no why row. Neither does the choice of
+    `gl_GlobalInvocationID.x` (finding 1's reason belongs here too).
+    Fix: "groups of 8 | the 8 columns in one group; with Step 7's DispatchFor({W, 1, 1}, local), one invocation per
+    object".

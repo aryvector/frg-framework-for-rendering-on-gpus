@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M17. Ray–geometry intersection, derived — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · A ray and a plane</a>
+<a href="#sec1">Part two · A ray and a sphere — and a subtraction that loses everything</a>
+<a href="#sec2">Part three · A ray and a triangle</a>
+<a href="#sec3">Part four · A ray and a box — and 0 × ∞</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M17 · Part 5 · Chapter 1 · Maths day</span></div>
+<div class="eyebrow">Part 5 · Chapter 1 · Maths day</div>
+<h1><span class="emoji">&#128208;</span>Ray–geometry intersection, derived</h1>
+<div class="box"><span class="box-title">How to use the day</span>
+<p>Four shapes: a plane, a sphere, a triangle, a box. For each, the derivation — every intersection is an equation for
+t — and then what float32, the precision a GPU computes in, does to it. Every number below was measured in float32
+against float64.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Chapter 1 of Part 5 built acceleration structures: the hardware finds which triangles a ray might hit. But every ray
+tracer ends in the same small calculation — where exactly does this ray meet this shape? — and Lesson 122 wrote one by
+hand for a sphere. Today derives the four that matter, and measures where the obvious version of each goes wrong.</p></div>
+
+<h2 id="sec0">Part one · A ray and a plane</h2>
+<p>A ray is every point <code>o + t d</code> for t ≥ 0: an origin, a direction, and a distance along it. A plane is every point x with
+<code>n · x = k</code>. Where the ray is on the plane, both hold:</p>
+<pre><code>n · (o + t d) = k
+t = (k − n · o) / (n · d)</code></pre>
+<p>Every intersection works this way: substitute the ray into the shape's equation and solve for t. If <code>n · d = 0</code> the ray runs
+parallel to the plane and there is no single answer. A negative t means the plane is behind the ray's origin.</p>
+
+<h2 id="sec1">Part two · A ray and a sphere — and a subtraction that loses everything</h2>
+<p>A sphere is every point at distance r from its centre c: <code>|x − c|² = r²</code>. Substitute the ray, write <code>oc = o − c</code>, and
+with d of unit length:</p>
+<pre><code>t² + 2 (oc · d) t + (oc · oc − r²) = 0
+b = oc · d
+t = −b ± √(b² − (oc · oc − r²))</code></pre>
+<p>The quantity under the root is the discriminant: negative, a miss; positive, two hits, and the smaller is the nearer. Now
+start the ray far away, at distance D. Both <code>b²</code> and <code>oc · oc</code> are about D², and the discriminant is their small
+difference. Subtracting two nearly equal large floats keeps only the digits where they differ — <em>catastrophic
+cancellation</em> (maths day M11).</p>
+<p>Pythagoras gives the same quantity without the subtraction. The ray's closest point to the centre is <code>o − b d</code>; the vector
+from the centre to it, <code>oc − b d</code>, has length h, and <code>h² = oc · oc − b²</code>. So the discriminant is
+<code>r² − |oc − b d|²</code>: small numbers only.</p>
+<svg viewBox="0 0 460 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <circle cx="330" cy="95" r="62" fill="none" stroke="currentColor" stroke-opacity="0.7"/>
+  <circle cx="330" cy="95" r="3" fill="currentColor"/>
+  <text x="340" y="90" font-size="12" fill="currentColor">c</text>
+  <line x1="20" y1="120" x2="440" y2="120" stroke="currentColor"/>
+  <circle cx="20" cy="120" r="3" fill="currentColor"/>
+  <text x="14" y="140" font-size="12" fill="currentColor">o</text>
+  <line x1="330" y1="95" x2="330" y2="120" stroke="#d9480f" stroke-width="2"/>
+  <text x="338" y="112" font-size="12" fill="#d9480f">h</text>
+  <line x1="20" y1="120" x2="330" y2="95" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+  <text x="150" y="98" font-size="12" fill="currentColor" opacity="0.8">oc: long</text>
+  <text x="150" y="140" font-size="12" fill="currentColor" opacity="0.8">b: nearly as long</text>
+  <text x="20" y="190" font-size="12" fill="currentColor">discriminant = r² − h²: small numbers only</text>
+</svg>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Distance</th><th style="padding:6px 8px">Textbook: error in t</th><th style="padding:6px 8px">Closest approach: error in t</th></tr>
+<tr><td style="padding:5px 8px">10</td><td style="padding:5px 8px">1.4 × 10⁻⁷</td><td style="padding:5px 8px">2.6 × 10⁻⁸</td></tr>
+<tr><td style="padding:5px 8px">100</td><td style="padding:5px 8px">1.7 × 10⁻⁶</td><td style="padding:5px 8px">1.9 × 10⁻⁸</td></tr>
+<tr><td style="padding:5px 8px">1,000</td><td style="padding:5px 8px">1.1 × 10⁻⁵</td><td style="padding:5px 8px">1.5 × 10⁻⁸</td></tr>
+<tr><td style="padding:5px 8px">10,000</td><td style="padding:5px 8px"><strong>7.4 × 10⁻⁵</strong> — 0.74 radii</td><td style="padding:5px 8px">2.4 × 10⁻⁸</td></tr>
+</table>
+<p>Median relative errors over 50,000 rays that all hit, float32 against float64. At 10,000 radii the textbook form put the hit point
+three quarters of a radius from where it is. The closest-approach form stayed at float precision throughout — this is the fix
+published by Haines, Günther and Akenine-Möller in <em>Ray Tracing Gems</em> (2019).</p>
+
+<h2 id="sec2">Part three · A ray and a triangle</h2>
+<p>A point on the triangle ABC is <code>(1 − u − v) A + u B + v C</code> with u, v ≥ 0 and u + v ≤ 1 — its barycentric coordinates. Set it
+equal to the ray, with <code>e1 = B − A</code>, <code>e2 = C − A</code>, <code>s = o − A</code>:</p>
+<pre><code>o + t d = A + u e1 + v e2
+−t d + u e1 + v e2 = s          three equations, three unknowns: t, u, v</code></pre>
+<p>A 3 × 3 linear system (maths day M12). Cramer's rule solves it with scalar triple products, and rearranged so the shared cross
+products are computed once, it is the Möller–Trumbore algorithm:</p>
+<pre><code>p = d × e2      det = e1 · p        u = (s · p) / det
+q = s × e1                          v = (d · q) / det      t = (e2 · q) / det</code></pre>
+<p>A hit needs u ≥ 0, v ≥ 0, u + v ≤ 1 and t &gt; 0. On an edge shared by two triangles, one of those tests is at its boundary for
+both — and float rounding can fail it for both. Measured: over a 64 × 64 grid of triangles, 1,000,000 random rays from above, <strong>2
+rays per million crossed the mesh and hit no triangle</strong>, at coordinates near 1 and near 1,000 alike.</p>
+
+<h2 id="sec3">Part four · A ray and a box — and 0 × ∞</h2>
+<p>An axis-aligned box is the overlap of three slabs, each the space between two parallel planes. For each axis, Part one's plane
+formula gives the t at which the ray enters and leaves that slab; the ray is inside the box where it is inside all three:</p>
+<pre><code>tNear = (lo − o) / d,  tFar = (hi − o) / d      per axis, swapped if tNear &gt; tFar
+near = max of the three tNear;  far = min of the three tFar;  hit if near ≤ far</code></pre>
+<p>A ray parallel to an axis has <code>d = 0</code> there, and <code>1 / d = ∞</code> — fine, IEEE arithmetic makes that slab's interval
+±∞. But a ray whose origin lies exactly on a face has <code>lo − o = 0</code>, and <code>0 × ∞</code> is NaN. What happens next depends on
+how max and min are written. Measured for a ray lying exactly in a face of the unit box:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">How max and min are written</th><th style="padding:6px 8px">Result</th></tr>
+<tr><td style="padding:5px 8px">NaN-propagating max and min</td><td style="padding:5px 8px">miss: every comparison with NaN is false</td></tr>
+<tr><td style="padding:5px 8px">IEEE fmin and fmax, which drop a NaN</td><td style="padding:5px 8px">miss: the NaN is dropped, and its partner, −∞, wins</td></tr>
+<tr><td style="padding:5px 8px">As comparisons: tMin = tNear &gt; tMin ? tNear : tMin</td><td style="padding:5px 8px"><strong>hit</strong> at t = 5: a NaN compares false and leaves the interval alone</td></tr>
+</table>
+<p>The box is closed, so the ray touching its face is a hit. The comparison form — the one pbrt uses — gets that right for free.</p>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. A ray from (0, 0, 0) along (0, 0, 1) meets the plane z = 5 at what t? And the plane with normal (0, 0, 1) and k = −2?</div><details><summary>Show answer</summary><p>t = (5 − 0) / 1 = 5; and t = −2, behind the origin: no hit for a ray that starts at t = 0.</p></details><div class="practice-q">2. What does n · d = 0 mean for a ray and a plane?</div><details><summary>Show answer</summary><p>The ray runs parallel to the plane: it never meets it, or lies in it.</p></details><div class="practice-q">3. In the sphere formula, what does a negative discriminant mean, and what do two positive roots mean?</div><details><summary>Show answer</summary><p>A negative discriminant: the ray misses. Two roots: it enters and leaves; the smaller positive one is the visible hit.</p></details><div class="practice-q">4. Why is r² − |oc − b d|² more accurate than b² − (oc · oc − r²) far from the sphere?</div><details><summary>Show answer</summary><p>It never subtracts two large, nearly equal numbers: |oc − b d| is the small distance from the centre to the ray, computed directly.</p></details><div class="practice-q">5. What are u and v in Möller–Trumbore, and when is the hit inside the triangle?</div><details><summary>Show answer</summary><p>Barycentric coordinates: the weights of B and C. Inside when u ≥ 0, v ≥ 0 and u + v ≤ 1.</p></details><div class="practice-q">6. Where does NaN come from in the slab test?</div><details><summary>Show answer</summary><p>0 × ∞: an origin exactly on a slab's plane, and a direction parallel to that axis, so (lo − o) is 0 and 1 / d is infinite.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Derive the intersection of a ray with an infinite cylinder of radius r around the z axis, and say where it needs the same care as the sphere.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>The cylinder is every point whose x and y lie on a circle: x² + y² = r². Substitute the ray's x and y, and only those.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p>With the ray's x and y parts, o' = (o.x, o.y) and d' = (d.x, d.y):</p>
+<pre><code>|o' + t d'|² = r²
+(d'·d') t² + 2 (o'·d') t + (o'·o' − r²) = 0
+a = d'·d',  b = o'·d',  c = o'·o' − r²
+t = (−b ± √(b² − a c)) / a</code></pre>
+<p><strong>Two new cases:</strong> <code>a = 0</code> when the ray runs parallel to the axis — it is inside the cylinder for every t, or never.
+And the same cancellation as the sphere when the ray starts far away: b² and a·c are both huge. The fix is the same idea —
+compute the discriminant from the closest approach in the xy plane, <code>r² − |o' − (o'·d'/a) d'|²</code> times a.</p></div></details><div class="practice-q">H2. <strong>Debug.</strong> In a space game, distant planets' shading shimmers from frame to frame, and their silhouettes crawl. Near ones are fine. The intersection is the textbook quadratic, in float. What is happening?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Distance is what differs between near and far. What two quantities does the textbook discriminant subtract, and how big are they for a planet 10,000 radii away?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p><strong>Catastrophic cancellation in the discriminant.</strong> b² and oc·oc are both about the distance squared; their difference, the part that
+matters, is about r². Subtracting two nearly equal large floats keeps only their last few digits. Measured here: at 10,000 radii
+the hit distance was off by 7.4 × 10⁻⁵ of itself — 0.74 radii — against 2.4 × 10⁻⁸ with the closest-approach form. The hit point jumps
+around as the camera moves, and so does its shading.</p>
+<pre><code>vec3  oc   = o - c;
+float b    = dot(oc, d);
+vec3  perp = oc - b * d;                  // centre to the ray's closest point
+float disc = r * r - dot(perp, perp);     // small numbers only
+float t    = -b - sqrt(disc);</code></pre>
+<p><strong>Also:</strong> render relative to the camera (Lesson 129) — it removes the large numbers altogether.</p></div></details><div class="practice-q">H3. <strong>Judgement.</strong> Two rays in a million fell through the cracks between triangles. Does that matter?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Turn the rate into pixels: how many rays does a 1080p frame trace against a mesh that fills the screen? Then ask what one wrong ray does in each effect.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p><strong>It depends on what one lost ray costs.</strong> A 1080p frame has about two million pixels: at two per million, about four rays per frame
+fall through — a few pixels flickering along edges.</p>
+<ul>
+<li><strong>Primary visibility:</strong> a background pixel showing through a solid object, for a frame — a sparkle, rarely noticed.</li>
+<li><strong>Shadows:</strong> a lit pixel inside a shadow — the same.</li>
+<li><strong>Path tracing (Part 6):</strong> a ray escaping a closed room reaches the sky and carries its light back in — a bright firefly that
+accumulation spreads and keeps.</li>
+</ul>
+<p><strong>What decides it:</strong> hardware intersectors are designed to be watertight — Woop, Benthin and Wald's algorithm
+(2013) is the published method. Software intersectors in path tracers should be too; for shadows and primary rays in a rasteriser-first
+renderer, Möller–Trumbore's speed usually wins.</p></div></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> rays as equations in t, ray–plane, ray–sphere and the discriminant, catastrophic cancellation and the closest-approach form, barycentric coordinates and Cramer's rule, Möller–Trumbore and watertightness, slabs, IEEE infinities and NaN, measuring float32 against float64.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-5-1.html"><span class="arrow">←</span> Part 5 · Chapter 1 review</a>
+<a href="../lessons/119-the-ray-tracing-pipeline-builder.html" class="next">119. Engine: The ray tracing pipeline builder <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

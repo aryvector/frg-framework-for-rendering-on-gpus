@@ -1,0 +1,78 @@
+REVIEW_B of Lesson 60 "Command pools per thread" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 (Steps 8 to 10) is sufficient, true and not dictated. Every exact thing a test checks is a rule, every
+VUID quoted is right, the pseudocode follows the answer, no old fact was lost. No E findings. One G (the Part 2 terminal
+still prints the pre-module path) and six S findings (one misleading sentence in Step 9's idea, one ungrammatical
+reason, a file the learner does not have cited as evidence, a test gap the page already admits).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/60 /home/you/gpud-course --out /tmp/work-0/rv6066/60.html
+  (built with no complaint). Read Part 3 as text (/tmp/work-0/rv6066/60.txt) and looked at both Part 3 figures as
+  screenshots (chromium, /tmp/work-0/rv6066/p60-fig4.png, p60-fig5.png).
+- The name checker, tools/check_api_names.py, run on the review pages (a copy pointed at /tmp/work-0/rv6066/*.html):
+  0 flagged.
+- diff /tmp/work-0/backupB/60.lesson.md lesson.md: only Part 3 and the Part 2 table's path changed.
+- Compared sim/chunks.json with the answer's //@@ step blocks: identical for Steps 8, 9, 10.
+- Read Test60Pools.cpp test by test against every rule; Commands/CommandPoolSet.hpp; Commands/Command.hpp
+  (CommandPoolDesc flags start with RESET_COMMAND_BUFFER, line 31); renders/mutations.out and mutations.py (12 changes,
+  10 CAUGHT, 2 MISSED, 0 crashed: matches the Run step; "18 of 18" there is with TestCraft's 4 tests linked in).
+- VUIDs looked up in /usr/share/vulkan/registry/validusage.json: vkQueueSubmit2-commandBuffer-03878 and -03874,
+  vkBeginCommandBuffer-commandBuffer-00050, vkResetCommandBuffer-commandBuffer-00046,
+  vkResetCommandPool-commandPool-00040: all exist, and every quoted text matches.
+- Cross-references looked up: Lesson 10 Step 13 (std::move(result).Value()), Lesson 59 Steps 1, 14, 16, Lesson 15
+  Step 13 (CommandPool::Reset), FrameRing::SlotFor in Presentation/FrameRing.hpp.
+- Worked the five-entry plan by hand: neighbours only gives 1 message (pair 1-2), every pair gives 2, reporting one
+  thread in one slot gives 3. All as the rules say.
+- sim/ timestamps checked at the start and at 13:27 UTC: not regenerated (step-0.txt 2026-11-08 07:44:30 UTC).
+
+Findings
+
+1. G · Part 2 (Step 7), the terminal sim/step-0.txt 3-38 and the table disagree on the file's path.
+   What: the table says `frg/src/Commands/CommandPoolSet.cpp`; the terminal printed under it says "in
+   src/CommandPoolSet.cpp" eight times and lists "src/CommandPoolSet.cpp".
+   Evidence: /tmp/work-0/rv6066/60.txt lines 217 and 231-248; sim/step-0.txt is dated 2026-11-08 07:44:30 UTC, from
+   before the module layout, and had not been regenerated when I finished (13:27 UTC).
+   Fix: regenerate sim/ in the module layout (planned); check that step-0.txt then says src/Commands/CommandPoolSet.cpp.
+
+2. S · Step 9, The idea: "The pools are all alike; what makes them right is how they are made and where each one sits."
+   What: if every pool is alike (same family, same flags), none can sit in the wrong place: "IndexFor's order" asks only
+   that every index 0 to Count() - 1 holds a real pool. Read as written, a learner may think each pool must be built for
+   its (thread, frame) and write two nested loops computing IndexFor, looking for a difference that is not there.
+   Evidence: the answer makes them in one loop, i from 0 to Count() - 1; the header says nothing distinguishes them.
+   Fix: "The pools are all alike, so no pool has a place of its own: what IndexFor needs is that every index it can
+   return, 0 to Count() - 1, holds a real, separate pool. One loop over those indices makes them in IndexFor's order;
+   no loop over threads and frames is needed."
+
+3. S · Step 10, rule 1, its reason: "pools made for another set would be indexed past their end, or the wrong frame's
+   reset."
+   What: the second half has no verb that fits; it reads as "the wrong frame's [something] reset". The old text said
+   "or reset the wrong frame's".
+   Fix: "pools made for another set would be indexed past their end, or the wrong frame's pools would be reset."
+
+4. S · Step 8, rule 1 (also used in the same way in Lessons 61, 65, 66): "(renders/mutations.out, "plan: neighbours
+   only")".
+   What: the Run step says renders/mutations.out is "the maintainer's ..., not in your copy". A rule's evidence the
+   learner cannot open reads like a broken reference.
+   Fix: "(measured by the maintainer's run of small changes, "plan: neighbours only")", or say once in Part 2 that
+   these names refer to the maintainer's run.
+
+5. S · Step 8, rule 6 (a pair gives at most one message) and B_NOTES: an untested mistake.
+   What: no test gives a pair on one pool whose threads and slots both differ, so a ValidateRecordingPlan that pushes
+   both messages for such a pair passes all 14 tests. The page says "checked only by reading it", correctly.
+   Fix (maintainer, tests): add to "A plan with a cross-thread conflict is reported" a plan {0, 0, 2}, {1, 1, 2} that
+   must give exactly 1 message containing "two threads".
+
+6. S · Step 9, rule 1: "The two other GPU tests require set.Count() pools before they index them, so a set of the
+   wrong size fails there, with the counts."
+   What: the same sentence is repeated almost word for word in the step's @seen note directly below it ("The two GPU
+   tests that index the pools first require set.Count() of them..."). Not wrong, but it is the third time on the
+   step's page the learner reads it.
+   Fix: keep it in the @seen note (it is verified) and end the rule after "...each able to hand out a primary buffer."
+
+7. S · Step 10, rule 2: "with a thread's pool left unreset, the layer reports that begin as
+   VUID-vkBeginCommandBuffer-commandBuffer-00050".
+   What: true by the VUID's text and the test's own hint, and the mutation "reset: thread 0 only" is CAUGHT; but
+   mutations.out records only which test failed, not that 00050 was the report. Lessons from the first review: a claim
+   about behaviour cites a measurement.
+   Fix: either say "Vulkan requires such a buffer to be initial to be begun (00050), and the test fails on any
+   validation error" (the rule, not the observed report), or record the failure line of that mutation run.

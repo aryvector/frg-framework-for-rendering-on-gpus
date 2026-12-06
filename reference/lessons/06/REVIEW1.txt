@@ -1,0 +1,95 @@
+REVIEW1 of Lesson 06 "Device selection and feature chaining" (independent reviewer, 7 November 2026)
+
+SUMMARY: Correct as written. The answer builds and passes 34 of 34 (84 of 84 with "upto"), every code block matches answer/, every count
+and "Passes after" entry matches sim/, every cross-reference checks out (Lessons 01, 05, 10, 19, 36, 42), the VUID and registry claims
+are exact, and the two compiler messages the page quotes were reproduced word for word. The warm-up fixits 03a and 04a, and this
+lesson's own fixit 06a, all verify. The weakness is the tests: 9 plausible mistakes pass all 34. These include the version-variant
+guard Step 10 puts first, the compute requirement, the NaN rule Step 15 explains, and the memory unit. As a result, several "What it
+proves" entries claim more than is checked. No E findings.
+
+What I ran
+- /tmp/work-0/rev06/frg = the course's frg/ with Lesson 01, 05 and 06 answers: ./TestEngine.sh 6 upto gives "84 of 84 passing";
+  build.log has 0 warnings.
+- Compared every <pre> of lessons/06-device-and-features.html with answer/: all match. Counted sim steps: 1, 2, 7, 15, 19, 26, 27, 29,
+  34, all as on the page. The step-0 checklist has 43 entries ("needs 43 functions" is right). Flags has eleven bodies (4 + 2 + 5),
+  as Step 7 says.
+- Step 4's warning: compiled with the course's unimplemented Flags.hpp. A file holding only #include <Devices/PhysicalDevice.hpp> gives 1
+  warning ("inline function 'constexpr FRG::Core::Flags<EnumT> frg::operator|(Flags<EnumT>, Flags<EnumT>) [with EnumT = SubgroupOp]' used but
+  never defined"). One that includes only Instance.hpp gives 0. True as stated.
+- Step 9's quoted g++ 13.3 error: removed the three mixed operators and compiled `ops | SubgroupOp::Ballot`. Got exactly "no match for
+  'operator|' (operand types are 'FRG::Devices::SubgroupOps' {aka 'FRG::Core::Flags<FRG::Devices::SubgroupOp>'} and 'FRG::Devices::SubgroupOp')" and "template argument
+  deduction/substitution failed".
+- validusage.json: VUID-VkDeviceCreateInfo-pNext-06532 lists VkPhysicalDeviceMaintenance4Features (Step 6 is right);
+  VUID-VkDeviceCreateInfo-sType-unique. vk.xml: VkDevicePrivateDataCreateInfo and VkDeviceDeviceMemoryReportCreateInfoEXT are
+  allowduplicate; no allowduplicate structure extends VkPhysicalDeviceFeatures2 (the Going deeper claim is right). Device.hpp:
+  dynamicRendering{true} (Step 6's "on by default" is right).
+- Compiled Step 6's DeviceBuilder snippet against the headers: OK.
+- 11 mutations of answer/ (/tmp/work-0/rev06/mut.py).
+- Rendered the 5 figures; checked the bits table and the score flow against the code.
+- bash /tmp/bundle/verify_fixits.sh ... 03a 04a 06a: all "ok"; broken.txt and fixed.txt came out identical to the bundle's. For 03a
+  I also ran the two claims in its answer: frag `flat in float` with the shipped vertex shader gives 4 of 4; vert `flat out int` with
+  frag `in float` gives "VUID-RuntimeSpirv-OpEntryPoint-07754 ... Type mismatch on Location 0", so both claims are true.
+
+Findings
+
+1. G  Test06Device.cpp; Step 10 (lesson.md 211-221) and the @tests rows on lines 362 and 380. Mutation N3 (ScoreDevice without the
+   IsVulkan check) passes all 34. So does N5 (CanChainVulkan12Features without IsVulkan; the same holds for 13). Only
+   CanChainVulkan11Features has a variant case. Step 10 puts IsVulkan first and gives it a why-row, and Lesson 05 built IsVulkan for
+   this. Fix: one ScoreDevice case with ApiVersion(1,3,0,1), expecting not suitable and a reason containing "variant". Add
+   CHECK_FALSE(CanChainVulkan12Features(ApiVersion(1,3,0,1))) and the same for 13.
+
+2. G  Step 10 item 2 (line 217). N1 (queueCount ignored) and N2 (needsCompute ignored) both pass. No test has a family with
+   queueCount 0, and none sets needsCompute. The header promises "a queue family meeting every demand simultaneously". Fix: in "The
+   chosen queue family satisfies every requirement at once", add a family {true,true,true,true,0} first (it must be skipped), and a
+   needsCompute=true case where only a later family has compute.
+
+3. G  "First family" is untested. N11 (no break, so the LAST suitable family is chosen) passes, because the split-family test has only
+   one suitable family. Step 10 says "the first queue family". Fix: two suitable families; expect index 0.
+
+4. G  Weights. N4 (VirtualGpu weighted 2,000,000, above discrete) passes. N8 (memory in MiB, >> 20, so 8 GiB adds 8,192 points) also
+   passes: the 64 GiB-vs-1 GiB test still orders correctly at that scale. Step 10's why (line 228) and the Going deeper rest on the
+   weights and the unit, and the @tests row "Memory breaks ties but never overturns device type | weights far apart" claims it.
+   Fix: add the virtual and other types to the ordering test (discrete > integrated > virtual > cpu > other). Add a 1,024 GiB
+   integrated device that must still lose to a 0 GiB discrete one (fails at >>20, passes at >>30).
+
+5. G  SetQueuePriority (Step 15, why-row "!(p >= 0.0f && p <= 1.0f) | written this way round, a NaN fails too"). N6, written as
+   `if (priority < 0.0f || priority > 1.0f)`, lets NaN through and passes. The @tests row on line 391 says "the priority check". Fix:
+   SetQueuePriority(std::numeric_limits<float>::quiet_NaN()) must assert, and the priority must stay 1.0.
+
+6. G  DescribeRejections. N7 (every line just "name: ", no reason) passes. The test only finds the two names. The @tests row on line
+   372 says "one line each", and Step 11 says "name: reason, or name: suitable, each ending in \n". Fix: check the exact text for one
+   rejected and one suitable device, e.g. "alpha: Vulkan 1.0, below the 1.3 required\nbeta: suitable\n".
+
+7. G  "Every rejection explains itself | a reason at every return" (line 362). Only the version and extension returns are tested. A
+   ScoreDevice with an empty reason at the subgroup or queue-family return passes. Fix: in that test, check that the reason is
+   non-empty for each of the five ways to fail.
+
+8. S  lesson.md line 163 (Step 7). The second @terminal stops at "Not implemented yet: lesson 06 needs 43 functions." and the list
+   itself is not shown. Lesson 05's matching step shows the list's start and says "It begins:". Fix: extend the range to 76-82 (the
+   src/Device.cpp group), or add "followed by the 43, grouped by file".
+
+9. S  lesson.md line 316 (Step 14). The one-line AddExtensionStruct needs `#include <Devices/FeatureChain.hpp>` in Instance.cpp, where
+   AppendExtensionStruct is declared (FeatureChain.hpp line 113). Instance.hpp does not include it. Fix: add "(include
+   frg/FeatureChain.hpp)".
+
+10. S Maintainer: answer/include/frg/Flags.hpp has "Design discussion: lessons/06-device-and-features.html#flags". The shipped header
+    has "#step-4", and the page has id="step-4" and no "flags" id. The answer copy is stale; the code itself is the same.
+
+11. S Fixit 04a (warm-up). The page's answer has the comment "// one unit is now the bar's height, on both axes" (page.md line 26), but
+    fixed/light.frag has "// now one unit is the bar's height, on both axes". It is harmless, but maintainer rule 2 wants page code
+    taken from the file. Fix: copy the file's line.
+
+12. S Fixit 06a (this lesson's own, Lesson 08's warm-up). main.cpp line 1 says "Two machines' worth of GPUs". The page says "On a machine
+    with two GPUs", and the code has one list of two GPUs. Fix the comment: "Two GPUs on one machine, and what the renderer's shaders
+    need of them."
+
+Mutations of answer/ (one at a time, ./TestEngine.sh 6):
+  N1 queueCount ignored: 34/34 PASS      N2 needsCompute ignored: 34/34 PASS     N3 no IsVulkan in ScoreDevice: 34/34 PASS
+  N4 virtual above discrete: 34/34 PASS  N5 gate 12 without IsVulkan: 34/34 PASS N6 NaN priority accepted: 34/34 PASS
+  N7 summary without reasons: 34/34 PASS N8 memory in MiB: 34/34 PASS           N11 last family chosen: 34/34 PASS
+  Caught: N9 Reset without unlinking, N10 subgroup check removed.
+
+Warm-up fixits 03a and 04a, and own fixit 06a: verified (above). Hint arithmetic checked: 03a "a quarter of the triangle" (the region
+where the first vertex's weight is above 0.5 has half the side, so a quarter of the area); 04a "38 pixels sideways and 19 down"
+(0.3 x 128, 0.3 x 64). The lesson references (Lesson 03 Steps 4 and 5, Lesson 04 Step 4, Lesson 06 Step 8) say what the hints say they
+do. No E findings.

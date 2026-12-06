@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M12. Linear systems — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · What solving actually means</a>
+<a href="#sec1" class="sub">Condition number</a>
+<a href="#sec2">Part two · Why you should not invert the matrix</a>
+<a href="#sec3">Part three · Least squares, which is what you actually have</a>
+<a href="#sec4">Part four · Where this shows up in a renderer</a>
+<a href="#sec5">Problems</a>
+<a href="#sec6">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M12 · Part 3 · Chapter 4 · Maths day</span></div>
+<div class="eyebrow">Part 3 · Chapter 4 · Maths day</div>
+<h1><span class="emoji">&#129518;</span>Linear systems</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts. The last maths day of Part 3, and the one that ties M1's matrices to M11's precision — because a linear system is where the two meet and where both can betray you at once.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>You fit a plane to a set of points and it comes out sideways. The points are nearly coplanar, the maths is textbook, and the code is right.</p>
+<p>The system you solved was almost singular, and "almost" is the whole subject.</p></div>
+
+<h2 id="sec0">Part one · What solving actually means</h2>
+<p>A linear system is <code>Ax = b</code>: given a transformation and a result, find the input. M1 called <code>A</code> a map; this asks you to run it backwards.</p>
+<p>When <code>A</code> is invertible there is exactly one answer. When it is singular there are none or infinitely many — and M1's rank is what decides which.</p>
+<p>What nobody tells you at that point is that <strong>the useful question is not whether A is invertible</strong>. In floating point almost nothing is exactly singular. The question is how close it is, because that decides how much your answer can be trusted.</p>
+<svg viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="20" font-size="12" fill="#4A5568">two lines, two systems — the geometry of conditioning</text>
+  <g stroke="#CBD5E0" stroke-width="0.8">
+    <line x1="40" y1="150" x2="250" y2="150"/><line x1="40" y1="40" x2="40" y2="150"/></g>
+  <line x1="50" y1="140" x2="240" y2="50" stroke="#2B6CB0" stroke-width="2"/>
+  <line x1="50" y1="55" x2="240" y2="135" stroke="#2F855A" stroke-width="2"/>
+  <circle cx="145" cy="95" r="4" fill="#2D3748"/>
+  <text x="145" y="172" text-anchor="middle" font-size="12" fill="#2F855A">well conditioned</text>
+  <text x="145" y="188" text-anchor="middle" font-size="11" fill="#718096">crossing is sharp</text>
+  <g stroke="#CBD5E0" stroke-width="0.8">
+    <line x1="380" y1="150" x2="590" y2="150"/><line x1="380" y1="40" x2="380" y2="150"/></g>
+  <line x1="390" y1="138" x2="580" y2="58" stroke="#2B6CB0" stroke-width="2"/>
+  <line x1="390" y1="132" x2="580" y2="48" stroke="#C53030" stroke-width="2"/>
+  <ellipse cx="500" cy="88" rx="58" ry="14" fill="#FED7D7" fill-opacity="0.6" stroke="#C53030" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="485" y="172" text-anchor="middle" font-size="12" fill="#C53030">ill conditioned</text>
+  <text x="485" y="188" text-anchor="middle" font-size="11" fill="#718096">crossing is anywhere in here</text>
+</svg>
+<h3 id="sec1">Condition number</h3>
+<p>The condition number of <code>A</code> says how much a small change in <code>b</code> can change <code>x</code>. A condition number of 10 means an input error can be amplified ten times; a condition number of 10⁷ in float32 means <strong>your answer has no correct digits at all</strong>, because float32 only had seven.</p>
+<p>That is the arithmetic worth carrying: <em>digits of precision minus log₁₀(condition number) is roughly what you have left.</em> It turns "is this reliable" from a feeling into a subtraction.</p>
+
+<h2 id="sec2">Part two · Why you should not invert the matrix</h2>
+<p>The obvious way to solve <code>Ax = b</code> is <code>x = A⁻¹b</code>. Do not.</p>
+<p>Computing an inverse does more arithmetic than solving directly, so it accumulates more error — M11's point, applied to a matrix. It also fails less informatively: a near-singular matrix produces an inverse full of enormous numbers rather than a clear signal.</p>
+<p><strong>Gaussian elimination with partial pivoting</strong> solves directly and is what every library does. Pivoting — swapping rows so the largest element is the one you divide by — is not an optimisation; it is the difference between a usable answer and a meaningless one, because dividing by a tiny pivot amplifies everything that follows.</p>
+<p>In graphics the exception is a <code>4x4</code> transform inverted once and applied to a million vertices. There the inverse is reused enough to pay for itself, and the matrices are well conditioned by construction. <strong>Knowing why the rule has an exception is better than knowing either.</strong></p>
+
+<h2 id="sec3">Part three · Least squares, which is what you actually have</h2>
+<p>Fitting a plane to a hundred points is a system with a hundred equations and three unknowns. It has no exact solution, and asking for one is the wrong question.</p>
+<p>Least squares asks instead for the <code>x</code> minimising <code>|Ax − b|²</code> — the answer that is least wrong overall. The classic route is the normal equations, <code>AᵀA x = Aᵀb</code>, which is compact and <strong>squares the condition number</strong>.</p>
+<p>That is a serious cost. A system with a condition number of 10³, comfortably solvable in float32, becomes 10⁶ and marginal. Doing it in float32 on a GPU is how a plane fit comes out sideways.</p>
+<p>The better route is QR decomposition, which solves the same problem without squaring anything. It is more arithmetic and it keeps your digits, which is almost always the trade you want.</p>
+
+<h2 id="sec4">Part four · Where this shows up in a renderer</h2>
+<p><strong>Fitting.</strong> Planes to point clouds, spheres to meshes, tangent frames from UV derivatives — all least squares, and all capable of being ill conditioned when the input is degenerate.</p>
+<p><strong>Inverse transforms.</strong> Unprojecting a depth value needs the inverse projection matrix. A reverse-Z projection with an infinite far plane is well conditioned; a conventional one with a far-to-near ratio of 10⁶ is not, which is Lesson 43's precision argument arriving from the linear algebra side.</p>
+<p><strong>Skinning and IK.</strong> Solving for joint angles is a nonlinear system solved by repeated linear ones, and near a singular configuration — a fully extended limb — the condition number explodes. That is why IK solvers jitter at full extension and why they damp the system deliberately.</p>
+<p><strong>Denoising.</strong> Part 6 fits a local linear model per pixel, which is least squares per pixel with almost no data. Regularisation is the answer there, and it is the same idea as damping an IK solver.</p>
+
+<h2 id="sec5">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. What does the condition number tell you?</div><details><summary>Show answer</summary><p>How much a small change in b can change x. It is the amplification factor for input error — and since your inputs are floating point, some error always exists.</p></details><div class="practice-q">2. Float32 has seven digits. What does a condition number of 10⁷ leave you?</div><details><summary>Show answer</summary><p>Nothing. Digits of precision minus log₁₀ of the condition number is roughly what remains, so 7 − 7 = 0 correct digits. That subtraction turns 'is this reliable' from a feeling into arithmetic.</p></details><div class="practice-q">3. Why solve rather than invert?</div><details><summary>Show answer</summary><p>An inverse does more arithmetic, so it accumulates more error, and it fails less informatively — a near-singular matrix gives an inverse full of enormous numbers rather than a clear signal. Gaussian elimination with partial pivoting solves directly.</p></details><div class="practice-q">4. What does partial pivoting do and why is it not an optimisation?</div><details><summary>Show answer</summary><p>It swaps rows so the largest available element is the one you divide by. Dividing by a tiny pivot amplifies everything that follows, so pivoting is the difference between a usable answer and a meaningless one.</p></details><div class="practice-q">5. When is inverting a matrix the right call?</div><details><summary>Show answer</summary><p>When the inverse is reused enough to pay for itself and the matrix is well conditioned by construction — a 4x4 transform inverted once and applied to a million vertices. Knowing why the rule has an exception is better than knowing either alone.</p></details><div class="practice-q">6. A hundred points, three unknowns. What are you actually solving?</div><details><summary>Show answer</summary><p>A least-squares problem. There is no exact solution and asking for one is the wrong question; you want the x minimising |Ax − b|², the answer that is least wrong overall.</p></details><div class="practice-q">7. What do the normal equations cost you?</div><details><summary>Show answer</summary><p>They square the condition number. A system at 10³ — comfortable in float32 — becomes 10⁶ and marginal. That is how a plane fit in float32 on a GPU comes out sideways.</p></details><div class="practice-q">8. What is the better route and what does it cost?</div><details><summary>Show answer</summary><p>QR decomposition, which solves the same least-squares problem without squaring anything. More arithmetic, and it keeps your digits — almost always the trade you want.</p></details><div class="practice-q">9. Why do IK solvers jitter at full extension?</div><details><summary>Show answer</summary><p>A fully extended limb is near a singular configuration, so the condition number explodes and tiny input changes produce large joint-angle changes. Solvers damp the system deliberately to trade exactness for stability.</p></details><div class="practice-q">10. How does this connect to Lesson 43's reverse-Z?</div><details><summary>Show answer</summary><p>Unprojecting needs the inverse projection matrix, and a conventional projection with a far-to-near ratio of 10⁶ is ill conditioned. Reverse-Z with an infinite far plane is well conditioned — the same precision argument arriving from linear algebra rather than from the depth buffer.</p></details></div>
+<h2 id="sec6">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Build a 3x3 system with a known solution, compute its condition number, then perturb b by one part in a million and measure how much x moves.</div><details><summary>Show answer</summary><p>The ratio should be close to the condition number, which is what makes it a useful prediction rather than a definition. Repeat with a nearly singular matrix and watch the perturbation dominate the answer entirely.</p><p>Having seen the prediction hold once, the subtraction in Part one becomes something you trust.</p></details><div class="practice-q">H2. <strong>Code.</strong> Fit a plane to a hundred nearly-coplanar points via normal equations in float32 and via QR in float64. Compare the normals.</div><details><summary>Show answer</summary><p>The float32 normal equations will be visibly wrong, and the degree of wrongness depends on how nearly coplanar the points are. Sweep that — from clearly non-planar to almost exactly planar — and find where float32 stops being usable.</p><p>That threshold is the number to remember, because 'the points were nearly degenerate' is the explanation for most fitting failures you will meet.</p></details><div class="practice-q">H3. <strong>Code.</strong> Take a projection matrix with near 0.1 and far 10000, compute its condition number, then do the same for a reverse-Z infinite-far projection.</div><details><summary>Show answer</summary><p>The conventional one will be orders of magnitude worse. This is Lesson 43's argument derived rather than asserted, and it is a satisfying way to see that a rendering trick and a linear algebra property are the same fact.</p></details><div class="practice-q">H4. <strong>Judgement.</strong> A denoiser fits a local linear model per pixel from a 5x5 neighbourhood. Most neighbourhoods are nearly flat. What goes wrong and what would you do?</div><details><summary>Show answer</summary><p>A flat neighbourhood gives a nearly singular system — there is no gradient to fit — so the solved coefficients are enormous and arbitrary, and the denoiser produces bright and dark speckles exactly where the image was smoothest.</p><p>The fix is regularisation: add a small multiple of the identity before solving, which biases the answer towards zero gradient when the data does not support any. It is the same move as damping an IK solver, and both are admitting that when the data cannot determine an answer, a stable wrong one beats an unstable right one.</p></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> conditioning and what it costs in digits, why to solve rather than invert, partial pivoting, least squares, normal equations squaring the condition number, QR, regularisation as damping.<br><strong>Callback:</strong> M1 defined rank; this is what nearly-singular means in practice. M11's error growth applies to every step of an elimination. Lesson 43's reverse-Z is a conditioning argument.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-3-4.html"><span class="arrow">←</span> Part 3 · Chapter 4 review</a>
+<a href="../catalogues/part-3.html" class="next">Part 3 catalogue <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

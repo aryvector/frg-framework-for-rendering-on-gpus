@@ -1,0 +1,84 @@
+REVIEW_B of Lesson 101 "Shader objects and pipeline libraries" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 7 to 10 are sufficient and true against Test101ShaderObjects.cpp, the answer and ShaderObjects.hpp:
+every count, part name, VUID number and error code the tests check is a rule; every VUID and specification quotation
+on the page checks out in the 1.3.275 registry and sources; the untested paths are labelled, mostly. No error; 5 gaps
+(a figure that is the code, a misleading sentence about the pNext pointer, an untested path not labelled, a compile
+stumble not in the hint, a stated Vulkan rule without its VUID), 4 suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/101 /home/you/gpud-course --out /tmp/work-0/rv/101.html
+  (built; byte for byte the page in the course); read as text; the figures library, create_pair and states
+  screenshot with chromium and looked at.
+- Read lesson.md, B_NOTES.txt, the backup (outside Part 3 only the Step 6 table path changed, to
+  frg/src/Shaders/ShaderObjects.cpp, as tools/modules.py says), the answer, ShaderObjects.hpp,
+  Test101ShaderObjects.cpp, sim/summary.json (1 new at Step 7, 2 at 8, 1 at 9, 2 at 10), renders/make.out (lines
+  15-65), renders/mutations.out and mutations.py (23 caught, 7 missed, as the page says).
+- validusage.json: vkCreateShadersEXT-pCreateInfos-08409; vkDestroyShaderEXT-shader-parameter ("shader must be a valid
+  VkShaderEXT handle"); vkCmdDraw-None-08635, 08639, 08628, 08633, 08640, 04879, 08632, 08634, 08650, 08655, 08651 to
+  08654, 08657, 08659, 04914, 08685 to 08687, 08689, 08690, rasterizerDiscardEnable-09418 (its full text: the layer
+  reported it with blending off, make.out line 59); GraphicsPipelineCreateInfo-flags-06609; and, for finding 4 and 8,
+  vkCmdDraw-None-08601, 08878, 08879, vkCmdSetDepthClampEnableEXT-depthClamp-07449 and -None-09423,
+  vkCmdSetAlphaToOneEnableEXT-alphaToOne-07607.
+- Spec sources: initialization.adoc 125-134 (vkGetDeviceProcAddr table, "any other case ... NULL"); shaders.adoc 93-95
+  (the clean-up sentence) and 526-529 (LINK_STAGE "linked to all other shaders created in the same vkCreateShadersEXT
+  call"): as quoted.
+- check_api_names.py: 0 flagged. grep: no @write, @why, stale paths, include list; the one code span with quotes,
+  `"main"`, has no edge space.
+
+Findings
+
+1. G · Step 9, @figure create_pair (diagrams.py, kept unchanged). It is CreatePair and Bind field by field: "stage
+   VERTEX, nextStage FRAGMENT, the vertex SPIR-V, "main", set layouts, push constant ranges", "vkCreateShadersEXT(device,
+   2, info, ...)", "flags LINK_STAGE on both ... flags 0 on both", and the five stages with "pair.vertex",
+   "pair.fragment" and three "VK_NULL_HANDLE". The brief: a figure's boxes say what each part does, in words. Fix: boxes
+   such as "the vertex shader: told the fragment shader follows it, and the layout's push constants and sets", "the
+   fragment shader: nothing follows it", "one creation call for both, linked or not; on failure, what was made is
+   destroyed", and for Bind "the pair in its two stages; tessellation and geometry bound to nothing".
+
+2. G · Step 7, @idea. "keep a pointer to the last `pNext` filled, and move it along as each structure is added". The
+   pointer is to the pNext to be filled next, the empty one at the end of the chain (the hint says it right: it starts at
+   the address of the VkPhysicalDeviceFeatures2's pNext, and moves to each new structure's own pNext). "The last pNext
+   filled" reads as the one already holding a structure, and writing through it would unhook the chain. Fix: "keep a
+   pointer to the empty pNext at the end of the chain, and move it along as each structure is hung there".
+
+3. G · Step 7, rule "with neither extension, return before vkGetPhysicalDeviceFeatures2, everything false | there is
+   nothing to ask; the test expects each feature false without its extension." The course's GPU has both extensions, so
+   the test's else branches never run here and no mutation covers the early return; the two neighbouring rules say
+   "checked only by reading it" for the same reason, this one does not. Fix: append "On the course's GPU, which has both,
+   this path is checked only by reading it."
+
+4. G · Step 9, rule "both get the push constant ranges and the set layouts given | vkCmdPushConstants still takes a
+   pipeline layout, and its ranges must match the shaders' ...". Stated as Vulkan's rule without its VUID; and the rule
+   that makes the two shaders get the SAME ranges and layouts, which is the requirement the rule states, has one of its
+   own. Fix: cite VUID-vkCmdDraw-None-08601 (a push constant set "with a VkPipelineLayout that is compatible for push
+   constants, with ... the VkDescriptorSetLayout array used to create the current VkShaderEXT") and add
+   VUID-vkCmdDraw-None-08878 / 08879 ("All bound graphics shader objects must have been created with identical or
+   identically defined push constant ranges" / "... arrays of descriptor set layouts") as the reason both get the same.
+
+5. G · Step 9, @hint. "`Device::EnabledFeatures()` is in `Device.hpp`". ShaderObjects.hpp only declares `class Device;`,
+   so calling `device.Handle()` or `device.EnabledFeatures()` in ShaderObjects.cpp without including the Device header
+   is an incomplete-type error; the answer includes <Devices/Device.hpp> for exactly this. The brief puts such compiler
+   stumbles in the hint; this one names the file without the module path or the reason. Fix: "ShaderObjects.hpp only
+   declares `class Device`: include <Devices/Device.hpp> to call `Handle()` and `EnabledFeatures()`."
+
+6. S · Step 10, rule "depth clamp off only when Load found the device made with depthClamp, alpha to one off only with
+   alphaToOne | ... so on it the command would do nothing a draw needs." Setting both to VK_FALSE on any device made with
+   shaderObject is valid (VUID-vkCmdSetDepthClampEnableEXT-depthClamp-07449 and -alphaToOne-07607 forbid only VK_TRUE
+   without the feature; -None-09423 is met by shaderObject), so the condition is the engine's choice, not Vulkan's. As
+   written a learner may think the unconditional call is an error. Fix: append "Set unconditionally, VK_FALSE would also
+   be valid (07449, 07607); the engine records only what a draw on this device needs."
+
+7. S · Step 10, @figure states: "vertex input / whatever is bound (04914)". 04914 asks for vkCmdSetVertexInputEXT when a
+   vertex shader object is bound, with or without vertex buffers; "whatever is bound" can read as "whatever shader is
+   bound". Fix: "vertex input / with no vertex buffers too (04914)".
+
+8. S · Step 9, rule "`Destroy` destroys each shader of the pair that is not null | here a null handle is not allowed:
+   vkDestroyShaderEXT requires "shader must be a valid VkShaderEXT handle" (VUID-vkDestroyShaderEXT-shader-parameter),
+   unlike vkDestroyFence." True of the 1.3.275 registry installed here (checked); the brief's general rule says the
+   opposite for vkDestroyX, so the page should scope the claim, since a learner may hold a newer SDK. Fix: "(in the
+   1.3.275 registry this course checks)".
+
+9. S · Step 7, rule "`fastLinking` is ... asked only with that extension | Step 4: whether a link can be made while
+   drawing, or belongs in loading." Fine; but "the feature and the property are both true" could name them
+   (`graphicsPipelineLibrary` and `graphicsPipelineLibraryFastLinking`) so the mistake it warns of is concrete.

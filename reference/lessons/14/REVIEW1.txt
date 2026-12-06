@@ -1,0 +1,62 @@
+REVIEW1 of Lesson 14 "Shader optimisation" (independent reviewer, 7 November 2026)
+
+SUMMARY: Every number on the page traces to make.out and the machine-code and picture claims re-run identically; the
+checks catch the plausible mistakes (clamping, the missing - 0.5, a swapped index, round, no guard). One error (the
+route figure says "8 of 8" for nine checks) and five suggestions.
+
+What I ran
+- Machine code, as make.sh does (GALLIVM_DEBUG=asm, fs_variant_whole): slow 472 instructions/5 jumps, skip_exp 472/5,
+  skip_all 457/7, near4 1155/9, mul 472/5; slow and mul the same code after normalising; div3 vdivps 1, div8 vdivps 0
+  (counted only inside the shader's own arithmetic; the whole function also has 2 vdivps in slow etc., lavapipe's own).
+  All as make.out.
+- SPIR-V: slow 1 OpBranchConditional, 0 OpSelectionMerge, 1 OpLoopMerge; skip_exp and skip_all 2 / 1 / 1, as Going
+  deeper says.
+- shaders/step-7.frag is identical to renders/slow.frag; step-8.frag to near4.frag; slow.frag passes 9/9.
+- Mutations of step-8.frag against lesson14.spec: clamp instead of continue 2/9 (seven fail, as the @why says); no
+  "- 0.5" 7/9; round instead of floor 7/9; index x*8+y 5/9; guard removed 5/9; > 8 instead of > 7 7/9; ivec2(grid)
+  (truncation) 9/9, and harmless here because cells below 0 are skipped anyway; size written in as vec2(320, 200) 9/9, as
+  Done when says.
+- Timings not re-run (shared machine). Every timing claim checked against make.out: half 88-102 (about half of 189-199),
+  noexp 177-197 (no clear change), nocos 70-75 (60-65 % gone), dots 37-41, skip_all 66-69 (about three times), near4
+  11-14 (189.16/13.80 = 13.7, 198.84/10.82 = 18.4: "14 to 18"), mul 183-193; 7,614/64,000 = 11.9 %; 10 pixels for near4.
+  Amdahl bound 189/41 = 4.6 to 199/37 = 5.4, "about five times". exp(-6.4) = 1/601, half a level 1/510; exp(-12.5) =
+  3.7e-6; exp(-2) = 0.135.
+- Cross-references: L12 Step 4 and Step 5, L13 Step 5, L13's falloff, L20, L26 ("Images, samplers and layouts"), L80
+  ("Timestamp queries").
+- Figures rendered from the page (5 SVGs) and compared with diagrams.py and make.out.
+- Fixit 12a (warm-up): reviewed with Lesson 12 (its own lesson): fixed shader 6/6, the swapped-colours alternative 6/6,
+  hints correct (step(x, 0.4) is 1 where 0.4 >= x).
+
+Findings
+
+1. E  diagrams.py route(), box "Step 9 / 8 of 8, and --bench".
+   The lesson has nine checks (spec, @tests, outcome "The nine checks", sim "9 of 9 passing").
+   Fix: '9 of 9, and --bench'.
+
+2. S  lesson.md lines 244-245 (At work) and 262-263 (How the times were made).
+   "the size of the variation between runs: here, 189 to 199 ms for one shader" and "three runs of each shader". The same
+   shader measured 181.49 ms in the fourth run the page shows (Step 1's terminal, make.out line 4, quoted again in Step 7's
+   @seen), and mul, which is the same machine code, 182.81 to 192.83. The variation the page itself shows is 181 to 199.
+   Fix: "here, 181 to 199 ms over the four runs of one shader on this page"; and "three runs of each shader, plus the one
+   shown in Steps 1 and 8".
+
+3. S  lesson.md line 179 (Step 7 @seen): "the median was 181 ms in the run above".
+   The run is six steps above, in Step 1. Fix: "in Step 1's run".
+
+4. S  diagrams.py edge(), the notes "corner (3, 0): cells 3 and 4, rows 0 and 1" and "corner (-1, 0): cell -1 has no
+   light".
+   "cells 3 and 4" means columns; the rows are not labelled in the drawing at all, so "rows 0 and 1" has nothing to point
+   at. Fix: "columns 3 and 4, rows 0 and 1", and label the two rows 0 and 1 at the left of each panel as grid() does.
+
+5. S  lesson.md line 200 (Step 8 @why "floor(grid)").
+   ivec2(grid), which truncates towards zero, passes all nine checks and draws the same picture, only because the
+   continue skips the cells it gets wrong (-0.3 truncates to 0, not -1). A learner who writes it, or later drops the guard,
+   is not told why floor is the right one.
+   Fix: add "ivec2(grid) alone would round -0.3 up to 0; here the guard hides it, but the corner would be wrong for the
+   left and top edge pixels."
+
+6. S  lesson.md lines 93-95 (Step 3): "Vulkan allows a driver to rearrange floating-point arithmetic, and gives division
+   some error to spare (2.5 ULP ...)".
+   Neither statement can be checked against the local registry (validusage.json and vk.xml do not carry the precision
+   table). I believe both are right (Vulkan's "Precision and Operation of SPIR-V Instructions": x / y 2.5 ULP), but the page
+   gives no source. Fix: name the specification section.

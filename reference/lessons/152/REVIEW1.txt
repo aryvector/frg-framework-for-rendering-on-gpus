@@ -1,0 +1,127 @@
+REVIEW1 of Lesson 152 "Spatiotemporal filtering" (independent reviewer, 7 November 2026)
+SUMMARY: the numbers on the page match make.out and variants.out line for line, and the answer matches the reference app and
+the given shader. The faults: one sentence of the lesson's own fixit (152a) contradicts Step 4, one hint in expected.spec
+names the wrong cause for a measured mistake, one claim of expected.spec was never measured, Step 3 uses passes 0 to 3 and a
+number (0.120) before the page has shown them, and two plausible app mistakes (the barrier left out, frames counted from 1)
+were never run. The rest are wording and completeness suggestions.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course into scratch (16 s): output identical to renders/make.out; the two PNGs
+  unchanged (md5 c7ef7cac..., 1f2deae6...); words.out empty.
+- diff of apps/lesson152/svgf.comp against answer/shader.comp (only the //@@ markers differ) and against
+  /tmp/bundle/reference_apps/lesson152/shader.comp (identical); diff of reference_apps/lesson148/main.cpp against
+  reference_apps/lesson152/main.cpp (the names, the buffer, the dispatch function: exactly Step 8's three items);
+  answer/main.cpp against reference_apps/lesson152/main.cpp (markers only).
+- Every number of Steps 3, 4, 5 and 7 against make.out lines 1-41 and variants.out (all match; 0.1584 / 0.1459 = 1.0857,
+  8.6%). The window: spec regions 32 89 44 101 = band columns 32 to 43, rows 89 to 100.
+- bash /tmp/bundle/verify_fixits.sh ... 151a and ... 152a: both "broken: not passing; fixed: PASS"; broken.txt unchanged.
+  151a's arithmetic checked by hand: corner (11/16)^2 x 0.5 = 0.2363, edge 11/16 x 0.5 = 0.3438, one in (15/16)^2 x 0.5 =
+  0.4395, gap 4 centre (15/16)^2 x 0.5, gap 4 (8,0) 11/16 x 15/16 x 0.5 = 0.3223. 152a's: 0.032, 0.0096, 4.8 - 2 = 2.8,
+  4.8 - 4 = 0.8, 0.09 - 0.3 < 0.
+- Cross-references looked up: Lesson 146 (floor, box, 32 lights, exact mean 0.2586, exact spread 0.0768), 147 (reprojection),
+  148 (the reservoir app, binding 2, 8-byte push constants, a barrier after every dispatch; its Step 4: no barrier passes on
+  this GPU), 151 (one frame, DepthWeight, Step 5 "band C 0.094", Step 10 "sum / weights"), 153 (cooperative matrices).
+- The page's figures screenshotted from the built page with playwright (route, accumulate, guide, dispatches) and the two
+  pictures: legible, nothing over text.
+- Hand computation of the 20% floor: weights after 8 frames 0.1024 x 5, 0.128, 0.16, 0.2; sum of squares 0.1344, effective
+  count 7.44; 0.120 / sqrt(7.44) = 0.0440 against the measured 0.0438 (sqrt(8) gives 0.0424).
+- Test-process safety: no engine tests; RunApps runs the app in its own process with a 300 s timeout (RunApps.sh 54, 179).
+
+Findings
+
+1. E  /tmp/bundle/fixits/152a/page.md, last paragraph (lesson 152's own fixit, shown as Lesson 153's warm-up): "In Lesson
+   152's Step 4 the same mistake made the variance 0, the guide refused every tap, and bands C and D came out as noisy as no
+   filter at all." Step 4 says "the guide refused nearly every tap" and "nearly band A's 0.0438"; make.out lines 33-34: C
+   0.0426, D 0.0431 against A 0.0438, spreads 0.0879/0.0874 against A's 0.0883. And the variance is 0 only "where a pixel's
+   estimates are all below 1". Fix: "made the variance 0 wherever a pixel's estimates were all below 1: the guide refused
+   nearly every tap, and bands C and D came out nearly as noisy as band A, which has no spatial filter (0.0426 and 0.0431 off,
+   against 0.0438)".
+
+2. E  apps/lesson152/expected.spec line 31 (hint of "Guided by depth alone, the shadow blurs"): "Near 0.150: this band is
+   guided by variance too". The measured "sum not divided by the weights" mistake gives band B 0.1476 there (variants.out),
+   which is "near 0.150", so the learner with that mistake is sent to the wrong cause. Fix: add "Far below, with band C
+   about 0.110 and band D's shadow near 0: the sum is not divided by the weights."
+
+3. G  apps/lesson152/expected.spec line 35 (why of "Guided by variance, it does not"): "A lit tap differs from this shadowed
+   pixel by more than 4 standard deviations of its noise: its weight is small." Never measured: make.out has no noise or
+   difference figures. sqrt(var_p) is the scatter of one estimate (about 0.12 a pixel on average, make.out line 25), so in
+   the first pass 4 sqrt(var_p) is likely larger than the lit-minus-shadow difference; only after the variance has shrunk
+   pass by pass (sum w^2 / (sum w)^2 = 0.0748 for a full 5 x 5 pass) can the claim hold. Fix: measure, in the shadow window
+   of band C, the mean of 4 sqrt(var_p) for each pass and the mean lit-minus-shadow difference of the taps that cross the
+   edge (a case added at the end of make.out so no @terminal range moves), and write the why from those numbers.
+
+4. G  lesson.md line 63 (Step 3): "0.0438 off the exact values a pixel, against one frame's 0.120". The cited range
+   make.out 1-11 holds no 0.120; it is make.out line 25 (case 4, each frame replacing the last, band A 0.1200), shown only in
+   Step 4. The accumulate figure also says "noisy: 0.120 off" in Step 1 with no source. Fix: say where it comes from: "one
+   frame's 0.120 (case 4 in Step 4, each frame replacing the last)".
+
+5. G  lesson.md lines 56-57 (Step 3): "8 frames of pass 0, then pass 1, five of pass 2 and pass 3" is the first time the page
+   names the shader's passes, and nothing before Step 8's figure says what each one does. The same word "pass" is also the
+   a-trous iteration: Step 5 line 116 "Told 4 passes, pass 3 reads the image the fourth pass wrote". Fix: in Step 3 say what
+   each is (pass 0 renders one estimate and accumulates it; pass 1 copies the mean and prefilters the variance over 3 x 3;
+   pass 2 is one a-trous iteration; pass 3 writes the picture) and in Step 5 write "pass 3, the output, reads the image
+   that the fourth a-trous iteration wrote".
+
+6. G  Steps 5 and 8: no "barrier left out" variant. Lesson 148 measured that leaving the barriers out passes on this GPU
+   (148 lesson.md lines 112-118, 140). Here the same mistake is likely to pass too, and the page does not say so: Step 8's
+   why "a barrier after every dispatch | each frame reads the history the last wrote ..." gives no evidence and no warning
+   that RunApps cannot see it. Fix: run the variant (main.cpp without vkCmdPipelineBarrier2 in the dispatch function) through
+   variants.py, add its row to Step 5's table, and say in Step 8 that the picture cannot show it and why the barrier is still
+   required. Name the barrier's masks in "What you write" (shader write -> shader read | write: pass 0 also writes what the
+   last frame read).
+
+7. G  Plausible mistake not tried: pass 0 given the frames 1 to 8 (or the same value every frame). With no value 0 the
+   history is never started (svgf.comp lines 98-101 read kLength, kMean, kSquare, which nothing has written); a device-local
+   buffer's contents are undefined. Fix: run the variant "frames 1 to 8" through variants.py; add the row; say in Step 8's why
+   that value 0 is what starts the history and that the buffer is never cleared.
+
+8. G  lesson.md lines 170-175 (Step 8, a "think" step): the why table has no reason for pass 1's value 0 (unused by the
+   shader), and the parity rule that makes 5 right (svgf.comp line 143) is only in the figure. Fix: add "value 5 | pass 3
+   reads pong after an odd number of iterations, ping after an even number; 5 is odd: the fifth iteration wrote pong" and
+   "pass 1, value 0 | the shader does not read it there".
+
+9. G  apps/lesson152/expected.spec lines 36, 41, 61: the hints do not cover values the measured mistakes produce. "And
+   five" (line 61) has no word for 0.1408 / 0.1422 (no accumulation, one frame) or 0.0031 (not divided); "Five variance-guided
+   passes keep the shadow too" (line 41) none for 0.1652 or 0.0114; "Guided by variance" (line 36) none for 0.0872.
+   Fix: add the measured values to each hint.
+
+10. S  expected.spec line 50 and Step 3: "about one estimate's 0.120 over the square root of 8". With the 20% floor the 8
+    frames count as 7.44 (sum of squared weights 0.1344): 0.120 / sqrt(7.44) = 0.0440, the measured 0.0438; sqrt(8) gives
+    0.0424. Fix: say so, and say in Step 1 that the floor costs a little here, where nothing moves, and is there for motion.
+
+11. S  lesson.md lines 39-41 (Step 1): "the variance of the pixel's estimates ... so how much of any difference between this
+    pixel and its neighbour could be noise". The variance is that of one estimate; the mean of 8 frames has about 1/7.44 of
+    it, and the guide uses the larger figure (as SVGF does), so it forgives more than the mean's noise. Fix: one sentence
+    saying which noise the guide uses and that the factor 4 and this choice make it lenient on purpose.
+
+12. S  lesson.md line 94 (Step 4, "Not carried"): "the variance stays that of the pixel's estimates before any pass" - it
+    stays the variance pass 1 prefiltered over 3 x 3, and pass 1 is itself a "pass". Fix: "stays the prefiltered variance of
+    the estimates, as it was before the first a-trous iteration".
+
+13. S  lesson.md line 49 (Step 2): "A neighbour whose mean differs from this pixel's" - from the second iteration on, c_p and
+    c_q are values of the image the iteration reads, not means. Fix: "whose value ... (the mean in the first iteration, what
+    the last iteration made after it)".
+
+14. S  diagrams.py line 46 (guide figure) and svgf.comp line 7: the formula without "+ 1e-4", while Step 2 and the code have
+    it. Fix: add it to the figure.
+
+15. S  diagrams.py line 28-30 (accumulate figure): the arrow from the per-frame box to "variance" reads as though the variance
+    were formed every frame; it is formed in pass 1, after the last frame (svgf.comp lines 109-120). Fix: label the arrow
+    "after the last frame, pass 1".
+
+16. S  lesson.md line 145 (Step 7) shows the guide figure a second time; accumulate()'s docstring says "Steps 1 and 7", and
+    two of Step 7's six why lines are about accumulation. Fix: show accumulate in Step 7 too, or correct the docstring.
+
+17. S  lesson.md lines 187-192 (At work): the list of what the lesson leaves out omits SVGF's normal weight, its albedo
+    demodulation and its spatial variance estimate for histories shorter than four frames; the paper's title is
+    "Spatiotemporal Variance-Guided Filtering: Real-Time Reconstruction for Path-Traced Global Illumination". Fix: add them.
+
+18. S  lesson.md line 89 table: "as noisy as band A" while the bullet below says "nearly band A's". Fix: "nearly as noisy".
+
+19. S  /home/you/gpud-course/lessons/images/152-four-bands.png (22,108 bytes, 26 September) is referenced by no page,
+    lesson.md or tool (grep of the course and lessonkit). Fix: remove it, or leave it to the owner if images are pruned
+    course-wide.
+
+20. S  The C-band check's upper bound 0.1535 (expected.spec line 33) is 0.0012 below the "not carried" mistake's 0.1547 and
+    0.0034 above the answer's 0.1501: right on this GPU, untested elsewhere. Fix: say on the page that the bounds were set on
+    the course's GPU only and have not been tried on another GPU.

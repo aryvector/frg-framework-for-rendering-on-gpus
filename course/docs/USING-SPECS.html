@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the shader specs work — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">The loop</a>
+<a href="#sec1">What you get back</a>
+<a href="#sec2">The two kinds of check</a>
+<a href="#sec3">What your shader is given</a>
+<a href="#sec4">Seeing it rather than checking it</a>
+<a href="#sec5">Reading a spec</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Documentation</span></div>
+<div class="eyebrow">Docs</div>
+<h1>How the shader specs work</h1>
+<p>A shader lesson tells you what to produce. The spec checks whether you did.</p>
+<h2 id="sec0">The loop</h2>
+<pre><code>shadertool.bat --file myshader.frag --check shader-specs/lesson04.spec
+</code></pre>
+<p>Write, run, read the failures, fix, run again.</p>
+<p>Paths inside a spec resolve against the spec file, so the command works from
+anywhere: the course root, <code>shader-specs/</code>, or your own scratch folder.</p>
+<h2 id="sec1">What you get back</h2>
+<pre><code>[shadertool] wrote .frg_check.png (256x256)
+
+Lesson 04 · Colour from maths
+
+  FAILED   The right edge reaches full red
+           pixel (253, 128) is rgb(240, 0, 0), expected rgb(255, 0, 0) within
+           10
+
+           Why this matters
+             Dividing by resolution should give very nearly 1.0 at the far
+             edge.
+
+           Hint
+             gl_FragCoord.x at the last column is 255.5, not 256. Think about
+             what that does to your ratio.
+
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+</code></pre>
+<p>That is a real run, of a shader that divides by 1.05 times the width. One failure at
+a time is the intended way to read it: each check names a single property, so start
+with the top one.</p>
+<p><code>--verbose</code> also lists the checks that passed, which is useful when you want to
+see what you have already satisfied rather than only what remains.</p>
+<h2 id="sec2">The two kinds of check</h2>
+<p><strong>Image checks</strong> render your shader offscreen at a fixed time and inspect the
+pixels. Reproducible, and they need a Vulkan device.</p>
+<p><strong>Method checks</strong> read the compiled SPIR-V and require or forbid particular
+instructions. They need no GPU at all, so they still work over SSH or on a
+machine with no driver: there, shadertool says it could not render, skips the
+image checks, and runs these.</p>
+<p>The second kind exists because output alone is not enough. Lesson 29 asks you to
+work out the mip level yourself and give it to <code>textureLod</code>. A shader that calls
+<code>texture()</code> instead lets the GPU work the level out from the same derivatives, and
+it passes every pixel check even with your own level wrong: measured, 14 of 16 checks
+pass, and the two that fail are <code>requires OpImageSampleExplicitLod</code> and
+<code>forbids OpImageSampleImplicitLod</code>. They are the only thing that catches it.</p>
+<h2 id="sec3">What your shader is given</h2>
+<p>Every shadertool shader can use this block. It is bound automatically.</p>
+<pre><code class="language-glsl">layout(push_constant) uniform PC {
+    mat4  u_mvp;         // mesh modes; identity for a fullscreen quad
+    vec4  u_camera;      // xyz = camera world position
+    vec4  u_light;       // xyz = light world position
+    vec2  u_resolution;  // framebuffer size in pixels
+    vec2  u_mouse;       // cursor position, pixels, origin top-left
+    float u_time;        // seconds, fixed during a check
+    int   u_frame;       // frame counter
+} pc;
+</code></pre>
+<p>In quad mode you also get <code>layout(location = 0) in vec2 v_uv</code>. In mesh modes you
+get <code>v_uv</code>, plus <code>v_normal</code> at location 1 and <code>v_world</code> at location 2.</p>
+<p>When a spec declares a texture, it is bound for you:</p>
+<pre><code class="language-glsl">layout(set = 0, binding = 0) uniform sampler2D u_tex;
+</code></pre>
+<p>Run <code>shadertool.bat --dump-defaults defaults</code> to see the exact vertex shaders in use.</p>
+<h2 id="sec4">Seeing it rather than checking it</h2>
+<p>While working, run it in a window:</p>
+<pre><code>shadertool.bat --file myshader.frag
+</code></pre>
+<p><code>R</code> reloads, <code>S</code> screenshots, <code>Space</code> pauses time, <code>Esc</code> quits. The shader
+hot-reloads when you save, and a compile error prints with line numbers while
+the previous shader keeps running, so a typo never costs you the session.</p>
+<p>Note that a check renders at its own size and a fixed time, so a shader that
+looks right in the window can still fail. When that happens, render at the
+spec's settings and look at the image:</p>
+<pre><code>shadertool.bat --file myshader.frag --headless --size 256 256 --time 0 --out mine.png
+</code></pre>
+<h2 id="sec5">Reading a spec</h2>
+<p>They are plain text and worth opening. <code>shader-specs/README.md</code> documents the
+keywords. Writing one yourself is a genuinely useful exercise: take a shader you
+already have, work out what would have to be true of its output, and write it
+down. Turning "it looks right" into something a machine can check is most of
+what test engineering is.</p>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

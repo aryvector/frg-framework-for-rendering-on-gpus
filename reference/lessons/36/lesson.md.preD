@@ -1,0 +1,1367 @@
+lesson: 36
+title: The swapchain
+emoji: 🔁
+kind: Engine
+time: about three hours: ten minutes of warm-up, an hour of reading with measurements, then ten steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 35, about ten minutes. A colleague's ball gets brighter all over as it gets shinier: before you
+open a hint, say which part of the BRDF the factor (s + 8) / (8π) was worked out for.
+
+@fixit 35a
+
+# Before you start
+
+@outcome
+How a program shows what it draws: a {{swapchain|swapchain|swapchain,swapchains|A set of images that the program and the presentation engine pass back and forth: the program borrows one, draws into it, and hands it back to be shown.}} of
+images, borrowed from the {{presentation engine|presentation-engine|presentation engine|What takes a finished image from the program and puts it on the screen: the window system, the compositor and the display, as Vulkan sees them.}}, drawn into and handed back, frame after frame. The
+choices made before it exists (format, present mode, image count, size) against what the
+{{surface|surface|surface,surfaces|The window as Vulkan sees it: what a swapchain presents to. It belongs to the instance, and the platform makes it.}} offers;
+the two {{semaphores|semaphore|semaphore,semaphores|A signal from one piece of GPU work to another: one submission or present signals it, another waits on it. The CPU cannot wait on a binary semaphore; it waits on a fence.}} and the fence of each frame, and which belong to a frame slot and which to an image; and the
+three barriers a frame needs, each measured wrong under synchronization validation, which finds two of the three. Your FRG gains 51 functions in
+`Swapchain.cpp`, `Sync.cpp` and `Device.cpp` (47 the tests list, and 4 they reach through others), and two helpers
+of `Swapchain.cpp`'s own; 8 of the 25 tests need a GPU, and 7 of those a surface.
+
+**Time:** about three hours: ten minutes of warm-up, an hour of reading with measurements, then ten steps, each
+checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A frame, borrowed and handed back {background}
+
+Every lesson so far drew into an image the program made itself and read back. A window is different: the images it
+shows belong to a swapchain, and the program has them only between two calls.
+
+@figure loop
+
+`vkAcquireNextImageKHR` returns the index of an image the program may draw into next. It returns as soon as it knows
+which image, not when the image is free: the presentation engine may still be reading it, to put the last frame on
+the screen. So the acquire also signals a semaphore once the presentation engine has finished with it, and the
+frame's submit waits on that semaphore at the stage where it first writes the image (Step 5 shows which stage, and
+why only there). The submit signals a second semaphore when the frame is
+drawn, and `vkQueuePresentKHR` waits on that one before the presentation engine reads the image. A fence, signalled
+by the submit too, is what the CPU waits on: these semaphores (binary ones; Lesson 59 has another kind) order GPU
+work against GPU work, and the CPU cannot wait on them.
+
+The rest of Part 1 measures each piece on the course's GPU, through the swapchain code you are about to write, and
+each of the frame's three barriers wrong.
+
+## Step 2 · What the surface offers {background}
+
+A window becomes a surface through a platform call: `vkCreateWin32SurfaceKHR` with a window's handle on Windows. The
+course's machine has no screen, so its tests use `VK_EXT_headless_surface`, a surface with nowhere to show, that
+behaves as one in every call this lesson makes. What it reports:
+
+@terminal renders/make.out 1-9
+
+Each line is something the swapchain must respect:
+
+| Reported | Here | What it means |
+|---|---|---|
+| `minImageCount`, `maxImageCount` | 4 and 0 | at least 4 images; a maximum of 0 means no maximum at all |
+| `currentExtent` | 0xFFFFFFFF x 0xFFFFFFFF | the special value that says "you choose the size", within the min and max below it |
+| `supportedUsageFlags` | 0x8009f | TRANSFER_SRC, TRANSFER_DST, SAMPLED, STORAGE, COLOR_ATTACHMENT, INPUT_ATTACHMENT, and 0x80000, ATTACHMENT_FEEDBACK_LOOP_BIT_EXT |
+| `supportedCompositeAlpha` | 0x3 | OPAQUE and PRE_MULTIPLIED: how the window's alpha mixes with what is behind it |
+| `currentTransform` | 0x1 | IDENTITY: the screen is not rotated |
+| formats | two, both SRGB_NONLINEAR | no `_SRGB` format among them |
+| present modes | MAILBOX, FIFO | see Step 3 |
+
+The specification on `currentExtent` (Vulkan 1.4.357, `VkSurfaceCapabilitiesKHR` in the chapter on window system
+integration, `chapters/VK_KHR_surface/wsi.adoc` of the Vulkan-Docs sources at tag v1.4.357): "the current width and
+height of the surface, or the special value (0xFFFFFFFF, 0xFFFFFFFF) indicating that the surface size will be
+determined by the extent of a swapchain targeting the surface." For headless surfaces the same chapter says
+`currentExtent` "is the reserved value (0xFFFFFFFF, 0xFFFFFFFF)", and the surface above reports just that. The
+registry's `vk.xml` installed here has only a one-line comment on the member, "Current image width and height for the
+surface, (0, 0) if undefined", which disagrees with the specification: go by the specification.
+A surface with a size of its own reports it there, and the swapchain must have that size. Not measured here: a real
+window, whose values the course's machine cannot show; the swapchain reads them the same way.
+
+## Step 3 · The choices, against the offer {background}
+
+Four choices are made before the swapchain exists, each from what the surface offers:
+
+| Choice | The rule | Why |
+|---|---|---|
+| format and colour space | yours if offered; else yours in another colour space; else an `_SRGB` one; else the first listed | every surface offers at least one, and drawing in the wrong colour space beats not drawing |
+| present mode | the first of yours that is offered; else FIFO | FIFO is the one mode the specification requires every surface to support |
+| image count | yours, raised to the minimum, lowered to the maximum unless the maximum is 0 | 0 is "no limit"; a plain clamp makes it "at most 0" |
+| extent | the surface's `currentExtent`, unless it is 0xFFFFFFFF; then yours, within min and max | a surface that has decided must be obeyed |
+
+The three present modes in play: FIFO [[queues]] finished images and shows one per refresh of the screen, so the program
+waits when the [[queue]] is full and nothing tears. MAILBOX shows one per refresh too, but a newer image replaces the one
+waiting, so the program does not wait for the screen to take each image (it can still wait in the acquire when every
+image is taken). IMMEDIATE shows an image at once, even halfway through a refresh,
+and the picture can tear. The swapchain, asked for what this surface has, and then for what it lacks:
+
+@terminal renders/make.out 10-17
+
+The first swapchain got the format asked for, FIFO (the default), and 4 images where the default asks for
+3: the surface's minimum wins. The second asked for `B8G8R8A8_SRGB`, which is not offered, and got
+`R8G8B8A8_UNORM`: no `_SRGB` format is offered either, so the first listed. It asked for IMMEDIATE, then MAILBOX, and
+got MAILBOX; and for 2 images, and got 4. Each fallback is a warning in the log, not an error: the swapchain works, and
+the log says what it is.
+
+## Step 4 · Two semaphores and a fence: who owns which {background}
+
+A frame's work is still on the GPU when the CPU starts the next one; that overlap is the point of having more than one
+frame in flight. So a frame's command buffer, semaphores and fence cannot be one set reused every frame. The swapchain
+keeps two kinds of thing:
+
+@figure owners
+
+A {{frame slot|frame-slot|frame slot,frame slots|One of the sets of CPU-side things a frame in flight needs (a command buffer, a semaphore, a fence), used in turn, so that the CPU can record the next frame while the GPU still runs the last.}} (two here) holds what the CPU records and waits on: a command pool and buffer, the image-available
+semaphore the acquire signals, and a fence. Frame k uses slot k mod 2, as long as every frame ends: the slot [[moves]] on in `EndFrame`. Before reusing a slot the CPU waits on its
+fence, which the slot's last submit signals: once it has, the command buffer that submit ran, and the
+image-available semaphore it waited on, are free again.
+
+The render-finished semaphore belongs to the image, not the slot. The specification gives no way to know when a
+present has finished waiting on its semaphore: no fence is signalled by a present in core Vulkan
+(`VK_EXT_swapchain_maintenance1`, and its later KHR version, add one). What [the Vulkan guide](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html) says is known: "Acquiring the image index from
+vkAcquireNextImageKHR and then waiting on its semaphore or fence guarantees that the previous presentation operation
+that used the just-acquired image index has completed", and, the guide goes on, that includes the present's wait on
+its semaphores, so they can be used again. So a semaphore kept per image is signalled again only after
+its image came back, which is safe. A semaphore kept per slot is signalled again whenever the slot comes round, while
+the present that waited on it may still be pending, unless the image it was last presented with has come back by
+then (been acquired again, and that acquire's semaphore waited on).
+
+That last case is what every run here produced. The same frame loop written by hand, twelve frames, two slots, a
+swapchain asked for 4 images, once with the semaphore per slot and once per image:
+
+@terminal renders/make.out 25-30
+
+Every acquire returned image 0, so the image each semaphore was last presented with had always come back, and the two
+ways cannot be told apart here. The guide says the validation layer reports the per-slot mistake "Since Vulkan SDK 1.4.313", as
+`VUID-vkQueueSubmit-pSignalSemaphores-00067`, or with the message "your VkSemaphore is being signaled by VkQueue, but
+it may still be in use by VkSwapchainKHR"; that VUID is `vkQueueSubmit`'s, and FRG's `vkQueueSubmit2` may be
+reported under its own. The layer these measurements ran under, as the loader reports it:
+
+@terminal renders/make.out 31-31
+
+It is newer than 1.4.313, so it has that check, and it reported nothing: with image 0 back at every acquire, a
+semaphore kept per slot is never signalled while a present still waits on it. So the mistake cannot be shown here: the
+rule is the specification's, not measured. On a real window, with images coming back in the presentation engine's own
+order, it is what keeps a present from losing its semaphore. Lesson 37 works out frame by frame when a per-slot
+semaphore is reused too early.
+
+One more order, inside `BeginFrame`: wait on the slot's fence, acquire, and only then reset the fence. An acquire can
+fail (the window was resized, Step 8); if the fence was already reset, no submit follows to signal it, and the next
+`BeginFrame` on that slot waits on it for ever. Not measured either: the headless surface never fails an acquire.
+
+## Step 5 · The first barrier: after the presentation engine {background}
+
+An acquired image is in `PRESENT_SRC_KHR` if it was presented before, or in `UNDEFINED` the first time. Either way the
+frame [[moves]] it to `COLOR_ATTACHMENT_OPTIMAL` from `UNDEFINED`, which says its old contents do not matter: it is
+about to be cleared. But
+a layout change writes the image, and the presentation engine may still be reading it:
+
+@figure chain
+
+The submit waits on the acquire's semaphore at COLOR_ATTACHMENT_OUTPUT: that stage, and every stage after it, wait.
+A barrier whose source half is COLOR_ATTACHMENT_OUTPUT starts after that stage, so after the wait, and its layout
+change after the presentation engine's read. `TransitionImage`'s row for `UNDEFINED` (Lesson 26, Step 3) names no source stage at
+all, and a barrier that waits for nothing can run before the semaphore's wait. The swapchain's frame loop, built again
+with that one barrier's source half changed to `TransitionImage`'s (NONE), synchronization validation on, under the
+validation layer of SDK 1.4.357 (the layer's own words for the hazard, up to its hint):
+
+@terminal renders/make.out 32-40
+
+(The `0x...` numbers are handles; the command buffer's and the queue's changed from one run to the next, and yours will differ.) The barrier "writes to
+VkImage": a layout change is a write. The image "was previously accessed by
+vkAcquireNextImageKHR": the presentation engine's read, which the acquire's semaphore guards. The submit waits on that
+semaphore at COLOR_ATTACHMENT_OUTPUT ("defines the destination stage mask as ..."), "but layout transition does not
+synchronize with these stages": a barrier whose source half is NONE does not start after that stage, so nothing puts
+its write after the read. With COLOR_ATTACHMENT_OUTPUT in its source half, it does.
+
+The run stops at that first frame. The submit was made (this program's messenger, like the surface tests', returns
+VK_FALSE: a reported call still goes on), but the layer reported an error during it, so `FRG_CHECK`
+(Lesson 10) turned it into `Error{ValidationFailed}` and `EndFrame` returned before presenting, and before [[moving]] on
+to the next slot. An image never presented is never handed back. The same program, going on after each failure, and
+printing each frame as it happens:
+
+@terminal renders/make.out 55-68
+
+Each frame stayed on slot 0, and took a new image: the one before was still the program's. From the second frame the
+layer also reported 07783 at the acquire; its own words for it, in renders/make.messages.txt, are "Application has
+already previously acquired 1 image from swapchain. Only 1 is available to be acquired using a timeout of UINT64_MAX
+(given the swapchain has 4, and VkSurfaceCapabilitiesKHR::minImageCount is 4)". This surface has 4 images and a minimum of 4, so the presentation engine
+may need all 4: while the program holds one unpresented, nothing promises that an acquire with no time limit
+(`UINT64_MAX`) will ever return. On the fifth frame, holding all four, it did not. That is why every other run of
+this lesson stops at its first failure.
+
+@details Why the quotation names pAcquireInfo
+The layer's quotation names `pAcquireInfo`, which `vkAcquireNextImageKHR` does not have: the registry installed here,
+1.4.357, still words this VUID with the parameter of `vkAcquireNextImage2KHR`. For the call the swapchain makes, read
+its own `swapchain` and `timeout` parameters.
+@end
+
+The swapchain's own barriers, eight frames:
+
+@terminal renders/make.out 18-21
+
+Nothing reported, the slots taking turns, and the swapchain's 4 images counted from Vulkan: (slot, image) is (0,0),
+(1,0), (0,0), and so on.
+
+## Step 6 · The depth image, shared by every frame {background}
+
+The swapchain has one depth image, the swapchain's size, and every frame uses it. Two frames are in
+flight at once, so frame 1 is recorded and submitted while frame 0 may still be writing depth:
+
+@figure depth
+
+The depth barrier also starts from `UNDEFINED`, because each frame clears depth. As Lesson 26, Step 4 said,
+`UNDEFINED` as the source "names nothing to wait for", which is right only when nothing earlier still uses the image,
+and here frame 0 does. So the barrier names frame 0's writes in its source half, by hand: EARLY_ and
+LATE_FRAGMENT_TESTS, where depth is written (the store at the end of rendering is at the late one, Lesson 26 Step 4),
+and `DEPTH_STENCIL_ATTACHMENT_WRITE`. With its source half NONE instead (layer 1.4.357 again):
+
+@terminal renders/make.out 41-50
+
+Frame 0 passed; frame 1's layout change was found writing after frame 0's depth write, the store at the end of its
+rendering ("previously written at the end of the render pass instance ... by the attachment storeOp", at
+LATE_FRAGMENT_TESTS), with nothing ordering the two. The colour image needs no
+such thing: each frame's colour barrier is already ordered after the presentation engine, which had the image last.
+
+## Step 7 · The last barrier: before the present {background}
+
+The present reads the image in `PRESENT_SRC_KHR`, so the frame's last command [[moves]] it there. That layout change
+must come before the present's read, and the present waits only on the render-finished semaphore, which the submit
+signals at ALL_COMMANDS:
+
+@figure present
+
+A semaphore's signal waits for the work before it, in the stages it names. The layout change belongs to the barrier:
+it happens after the barrier's source half and before its destination half. With the destination half NONE, nothing
+after the barrier is ordered after the change, the signal included. Lesson 26's table names COLOR_ATTACHMENT_OUTPUT
+as the destination stage for `PRESENT_SRC_KHR` for this reason, and sends the reader here for the measurement. The swapchain
+built with that row's destination stage NONE instead, synchronization validation on, under the layer of SDK 1.4.357:
+
+@terminal renders/make.out 51-54
+
+Nothing reported, and `EndFrame` succeeded every time. The same program again, under the older validation layer of SDK
+1.3.275, the system's own, loaded by its full path (renders/make1275.sh; that layer has no
+`syncval_shader_accesses_heuristic` setting, so the words after its version are the program's, not the layer's):
+
+@terminal renders/make.1.3.275.out 31-31
+
+@terminal renders/make.1.3.275.out 57-67
+
+Layer 1.3.275 reported a present-after-write hazard at each of the eight presents ("prior_usage:
+SYNC_IMAGE_LAYOUT_TRANSITION, write_barriers: 0": the layout change, with nothing ordering it before the present's
+read); layer 1.4.357 reports none. The two layers disagree about this barrier, and this machine cannot say which one
+the specification sides with. So the mistake cannot be shown for certain here: the reason for the table's stage is the
+reasoning above, which the older layer agrees with. With the table's COLOR_ATTACHMENT_OUTPUT, the stage the frame's
+writes were made at and one inside the semaphore's ALL_COMMANDS however it is read, neither layer reported anything
+(the frames of Step 5 under 1.4.357; lines 18 to 21 of renders/make.1.3.275.out under 1.3.275). So `EndFrame` records
+this barrier with `TransitionImage`, as it is. One more thing this run shows: `EndFrame` reads the present's `VkResult`
+itself, without `FRG_CHECK`, so a message from the layer at the present would be the only sign of a mistake there.
+
+## Step 8 · When the surface changes {background}
+
+A window resized, or [[moved]] to another screen, no longer fits its swapchain, and a swapchain cannot be resized: it is
+replaced. Vulkan says so through two results:
+
+@figure recreate
+
+`VK_ERROR_OUT_OF_DATE_KHR` from the acquire means there is no image to draw this frame: recreate, and skip it.
+`VK_SUBOPTIMAL_KHR` means the image is usable, but no longer the best fit: draw the frame, and recreate afterwards.
+The present can say either. From the acquire, `BeginFrame` returns `VK_ERROR_OUT_OF_DATE_KHR` as
+`Error{NotSupported}` and `VK_SUBOPTIMAL_KHR` as success; from the present, `EndFrame` returns both as
+`Error{NotSupported}`. The caller recreates: the swapchain does not do it on its own, because only the caller knows the
+window's new size. A minimised window can report a size of 0 x 0 (not measured: there is no window here), and no
+swapchain can be that size: `PlanSwapchain` returns `Error{WindowMinimized}`, which the caller waits
+out.
+
+`Recreate(newExtent)` waits for the device to go idle (Step 18 says why that is the usual way, not a guaranteed one),
+then builds a new swapchain with the old one passed as
+`oldSwapchain`, so the driver may reuse what it can, and destroys the old one. The frame slots are kept: they do not
+depend on the size. On this surface, after the eight frames above:
+
+@terminal renders/make.out 22-24
+
+Not measured: an out-of-date swapchain. The headless surface has no window to resize and never reports one; the tests
+handle it all the same, recreating at the same size if it happens on a real window.
+
+# Part 2 · Where the code goes
+
+## Step 9 · Three files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Presentation/Swapchain.cpp` (new) | the choices, the builder, the plan and create-info, the surface, the swapchain, its frame loop, and its handle and images | 10 to 19 |
+| `frg/src/Sync/Sync.cpp` (Lesson 15's) | `Semaphore` and two of `SemaphoreBuilder`'s functions, after the fences | 14 |
+| `frg/src/Devices/Device.cpp` (yours) | `DeviceBuilder::SetSurface` | 14 |
+
+`frg/include/Presentation/Swapchain.hpp` declares everything; its comments say what each function does. Each file puts
+its code inside its module's namespace, as `frg/src/README.md` shows: `Swapchain.cpp` inside `namespace
+FRG::Presentation`, after `FRG_LOG_CATEGORY_FILE(Swapchain)`; the semaphores inside `FRG::Sync`; `SetSurface` inside
+`FRG::Devices`. Above the namespace, a `using namespace` line for each other module a file names: `Swapchain.cpp`
+names Core's results and log, Devices' device and instance, GpuMemory's allocator, Resources' images, Commands' pools
+and Sync's fences and semaphores. Run `TestEngine.bat 36` (Linux: `./TestEngine.sh 36`) before writing anything. All
+25 tests wait (the first two shown), and the list of what to write follows:
+
+@terminal sim/step-0.txt 3-8
+
+@terminal sim/step-0.txt 59-66
+
+The list goes on with 38 more in `Swapchain.cpp` and 6 in `Sync.cpp`: 47 functions. Four more have no test of their own and are reached through others, so they are not in it: `Swapchain::Create`, the private `Swapchain::Build` it shares with `Recreate`, the swapchain's deleter, and
+`Semaphore::Create(const Device&, const SemaphoreDesc&)`. Steps 14 and 15 write them.
+
+# Part 3 · Build it
+
+## Step 10 · The choices {think} `VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& available, VkFormat wanted) noexcept;   VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& available, VkFormat wanted, VkColorSpaceKHR colorSpace) noexcept;   VkPresentModeKHR ChoosePresentMode(const std::vector<VkPresentModeKHR>& available, VkPresentModeKHR wanted) noexcept;   VkPresentModeKHR ChoosePresentMode(const std::vector<VkPresentModeKHR>& available, std::span<const VkPresentModeKHR> preferences) noexcept;   uint32_t ChooseImageCount(const SurfaceCapabilities& capabilities, uint32_t wanted) noexcept;   VkExtent2D ChooseExtent(const SurfaceCapabilities& capabilities, VkExtent2D wanted) noexcept;   VkCompositeAlphaFlagBitsKHR ChooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported, VkCompositeAlphaFlagBitsKHR wanted) noexcept;`
+
+@job
+Seven small choices, each picking, from what the surface offers, the thing nearest to what was asked for: a surface
+format (by format alone, or by format and colour space), a present mode (one wanted, or a list of preferences), an
+image count, an extent, and a composite alpha mode. Each always has an answer, never an error, and none needs a GPU: the
+offer arrives as plain data, a list or a `SurfaceCapabilities`, which a test can fill by hand. They open the new file,
+`frg/src/Presentation/Swapchain.cpp`.
+
+@idea
+1. **Every choice is "yours if offered, else the next best".** Step 3's table is the design, and the work is in the
+   order of "next best". Each function takes the offer as plain data, so none needs a GPU, and each always answers:
+   what is truly impossible (no format at all, no alpha mode at all) is refused once, later, by `PlanSwapchain`
+   (Step 12). That is why they are `noexcept` and return a value, not a `Result`.
+2. **The format: four levels, each through the whole list.** Your format in the ordinary colour space
+   (`SRGB_NONLINEAR`); your format in any colour space; an `_SRGB` format, because the GPU then encodes linear colour
+   for the screen as it writes (Lesson 46 is gamma); the first one listed. Each level is looked for in the whole list
+   before the next is tried: one pass that stops at the first match of any level would take a weak match early in the
+   list over a strong one later. An empty list has no first entry, and reading it is undefined behaviour: the header
+   gives `VK_FORMAT_UNDEFINED` for it. The figure is this order.
+3. **Your colour space, exactly.** HDR10 is the same format as an ordinary 10-bit one, in another colour space. So the
+   second overload looks for the exact pair first, and otherwise answers as the first overload does.
+4. **The present mode: yours, in your order, else FIFO.** FIFO is the one mode the specification requires every
+   surface to support, so it is the answer whenever nothing you asked for is offered. With a list of preferences, your
+   order decides, not the order the surface lists them in.
+5. **Two numbers that a plain clamp gets wrong.** A maximum image count of 0 means "no maximum" (Step 2's surface
+   reports it), so the count is lowered to the maximum only when there is one: `std::min(6, 0)` is 0, and
+   `std::clamp(6, 4, 0)` is undefined. A current extent of 0xFFFFFFFF means "you choose" (Step 2); any other value is
+   the surface's own size, used exactly. When you choose, each side is clamped between its minimum and maximum on its
+   own.
+6. **Composite alpha: yours, else a fixed order.** OPAQUE, PRE_MULTIPLIED, POST_MULTIPLIED, INHERIT: the first the
+   surface supports. With nothing supported at all the function must still answer, and answers OPAQUE;
+   `PlanSwapchain` refuses that surface before it asks (Step 12).
+
+@figure choose_format
+
+@plan
+1. In `Swapchain.cpp`, inside the module's namespace, start with the file's log category: `FRG_LOG_CATEGORY_FILE`
+   with the name [[Swapchain]].
+2. `ChooseSurfaceFormat` with a format alone: if the list is empty, return `VK_FORMAT_UNDEFINED` in
+   `VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`. Then three loops over the whole list, each returning the first entry it
+   matches: the wanted format in `VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`; the wanted format in any colour space;
+   `VK_FORMAT_B8G8R8A8_SRGB` or `VK_FORMAT_R8G8B8A8_SRGB`. If none matched, return the list's first entry.
+3. `ChooseSurfaceFormat` with a colour space: one loop returning the entry with both the wanted format and the wanted
+   colour space; if there is none, return what the first overload chooses for the wanted format.
+4. `ChoosePresentMode` with one mode: return it if the list holds it, otherwise `VK_PRESENT_MODE_FIFO_KHR`.
+5. `ChoosePresentMode` with preferences: for each preference, in its order, return it if the surface's list holds it;
+   after them all, `VK_PRESENT_MODE_FIFO_KHR`.
+6. `ChooseImageCount`: the larger of the wanted count and the surface's minimum; then, only if the surface's maximum
+   is not `0u`, the smaller of that and the maximum.
+7. `ChooseExtent`: if the current extent's width is not `0xFFFFFFFFu`, return the current extent as it is. Otherwise
+   clamp the wanted width between the minimum and maximum widths, and the wanted height between the minimum and
+   maximum heights, and return the two.
+8. `ChooseCompositeAlpha`: if the supported set has the wanted bit, return it. Otherwise return the first the set has
+   of `VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR`, `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR`,
+   `VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR` and `VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR`, in that order; if it has
+   none, `VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR`.
+
+@rules
+the format, in this order: `wanted` in `VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`; `wanted` in any colour space; `VK_FORMAT_B8G8R8A8_SRGB` or `VK_FORMAT_R8G8B8A8_SRGB`; the first listed | the header's order: each level is a weaker match. "An SRGB format is preferred over a UNORM one at equal preference" lists `B8G8R8A8_UNORM` before `B8G8R8A8_SRGB` and asks for a format neither is: it expects the `_SRGB` one, and fails without that level (renders/mutations.out). Two more ask for `B8G8R8A8_SRGB`: listed second, it is chosen; not listed, of a surface with only `R8G8B8A8_UNORM`, that one is.
+each level looked for through the whole list before the next | otherwise an early weak match beats a later strong one. No test's list has a weaker match before a stronger one: one pass for every level passes them all (renders/mutations.out). Checked only by reading it.
+an empty list gives `VK_FORMAT_UNDEFINED` in `VK_COLOR_SPACE_SRGB_NONLINEAR_KHR` | the header's rule: an empty list has no first entry to return. `PlanSwapchain` refuses a surface with no formats before it asks (Step 12), so no test reaches this case, and leaving the check out passes them all (renders/mutations.out): checked only by reading it.
+the overload with a colour space: the entry with exactly that format and that colour space; if there is none, the choice above | the header's rule: HDR10 needs its own colour space. The test's surface lists `A2B10G10R10_UNORM_PACK32` twice, once in `HDR10_ST2084`, asks for the pair and expects `VK_COLOR_SPACE_HDR10_ST2084_EXT`; with the colour space not compared, it gets the first of the two, and fails.
+one present mode: it, if offered; else `VK_PRESENT_MODE_FIFO_KHR`, not an error | the header's rule: FIFO is the only mode guaranteed to exist. The test asks for MAILBOX of a surface with only FIFO, and expects FIFO; of a surface with FIFO and MAILBOX, MAILBOX.
+a list of present modes: the first of the list that is offered, in the list's order | the header's rule: the first of your preferences. No test lists two preferences that are both offered, so the surface's order instead of yours passes them all (renders/mutations.out): checked only by reading it.
+a list of which none is offered: `VK_PRESENT_MODE_FIFO_KHR` | the header's rule. The test prefers MAILBOX alone of a surface with FIFO and IMMEDIATE, and expects FIFO; it prefers MAILBOX, then IMMEDIATE, and expects IMMEDIATE.
+the image count: `wanted` raised to `minImageCount`, then lowered to `maxImageCount` only when that is not 0 | the header's rule: a maximum of 0 means no limit. The test asks for 6 with a maximum of 0 and expects 6, and with a maximum of 3 expects 3; with a minimum of 2, 1 becomes 2 and 3 stays 3. Lowered to a maximum of 0, every swapchain on the headless surface (maximum 0, Step 2) is asked for 0 images: measured, "A swapchain is made to fit the surface" fails as well, and the frames test never ended, so the mutation run stopped it after 900 seconds (renders/mutations.out).
+the extent: `currentExtent` exactly, unless its width is 0xFFFFFFFF; then `wanted`, each side clamped on its own between `minImageExtent` and `maxImageExtent` | the header's rule: a surface that reports its size has decided it. The test's surface says 1280 x 720 and gets it when 800 x 600 is asked for. Only 0xFFFFFFFF hands the choice back: asked for 320 x 240 within 640 x 480 to 1920 x 1080, the test expects a width of 640; 4000 x 4000, a height of 1080; 1280 x 720, a width of 1280.
+composite alpha: `wanted` if `supported` has it; else the first that `supported` has of OPAQUE, PRE_MULTIPLIED, POST_MULTIPLIED, INHERIT | the header's rule. The test's surface supports INHERIT and POST_MULTIPLIED and is asked for OPAQUE: it expects POST_MULTIPLIED. Asked for INHERIT of OPAQUE and INHERIT, it expects INHERIT, which a function that skips "wanted" and walks the order gets wrong (OPAQUE).
+
+@checks The overload with a colour space and the one with a list are tested at Step 12, by tests that also call `PlanSwapchain`: "A colour space of your own is honoured when the surface offers it" and "Present modes are tried in your order; FIFO is always there".
+
+@hint
+The format is three range-`for` loops over `available`, each returning at its match, then the first entry; the
+colour-space overload is one loop of its own, then a call to the first. `std::max`,
+`std::min` and `std::clamp` do the count and the sizes; the trap is a clamp or a minimum against a maximum of 0. A
+`VkCompositeAlphaFlagsKHR` is a set of bits: `supported & wanted` asks whether one is in it, and the fixed order can be
+a braced list that a range-`for` walks.
+
+@pseudo
+ChooseSurfaceFormat(available, wanted):
+    if available is empty: return { UNDEFINED, SRGB_NONLINEAR }
+    first entry with format == wanted and colour space SRGB_NONLINEAR
+    else first entry with format == wanted
+    else first entry with format B8G8R8A8_SRGB or R8G8B8A8_SRGB
+    else available's first entry
+        (each "first entry" a loop of its own over the whole list)
+
+ChooseSurfaceFormat(available, wanted, colorSpace):
+    first entry with format == wanted and colour space == colorSpace
+    else ChooseSurfaceFormat(available, wanted)
+
+ChoosePresentMode(available, wanted):
+    wanted if available has it, else FIFO
+ChoosePresentMode(available, preferences):
+    for each mode in preferences, in order:
+        if available has it: return it
+    return FIFO
+
+ChooseImageCount(caps, wanted):
+    count = max(wanted, caps.minImageCount)
+    if caps.maxImageCount != 0: count = min(count, caps.maxImageCount)
+    return count
+
+ChooseExtent(caps, wanted):
+    if caps.currentExtent.width != 0xFFFFFFFF: return caps.currentExtent
+    width  = clamp(wanted.width,  min width,  max width)
+    height = clamp(wanted.height, min height, max height)
+    return { width, height }
+
+ChooseCompositeAlpha(supported, wanted):
+    if supported has wanted: return wanted
+    for a in OPAQUE, PRE_MULTIPLIED, POST_MULTIPLIED, INHERIT:
+        if supported has a: return a
+    return OPAQUE
+
+@mine
+
+@seen Nine: every choice, alone.
+
+## Step 11 · The builder {quick} `SwapchainBuilder& SetExtent(uint32_t width, uint32_t height);   SwapchainBuilder& SetFormat(VkFormat format, VkColorSpaceKHR colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);   SwapchainBuilder& AddPresentMode(VkPresentModeKHR mode);   SwapchainBuilder& SetImageCount(uint32_t count);   SwapchainBuilder& SetFramesInFlight(uint32_t frames);   SwapchainBuilder& SetDepth(bool enabled);   SwapchainBuilder& AddDepthFormat(VkFormat format);   SwapchainBuilder& AddUsage(VkImageUsageFlags usage);   SwapchainBuilder& SetCompositeAlpha(VkCompositeAlphaFlagBitsKHR alpha);   SwapchainBuilder& SetPreTransform(VkSurfaceTransformFlagBitsKHR transform);   SwapchainBuilder& SetClipped(bool clipped);   SwapchainBuilder& SetArrayLayers(uint32_t layers);   SwapchainBuilder& AddFlags(VkSwapchainCreateFlagsKHR flags);   SwapchainBuilder& AddQueueFamily(uint32_t index);   SwapchainBuilder& AddExtensionStruct(void* structure);   SwapchainBuilder& SetDebugName(std::string name);`
+
+@job
+The `SwapchainBuilder`'s setters, each filling a field of the builder's `SwapchainDesc` and returning the builder, so
+that calls chain. Three of them refuse a 0, and one a queue family named twice, with an assertion
+and no change. `Build` comes in Step 15.
+
+@idea
+1. **Most setters store, and return the builder.** Each puts its value in its own field of the builder's
+   `SwapchainDesc` and changes nothing else; returning the builder itself is what lets calls chain on one line, as the
+   instance builder's setters do ([Lesson 05, Step 19](lesson:5#step-19)).
+2. **Two lists start with defaults, and your first entry replaces them.** The present modes start as FIFO and the
+   depth formats as three formats. Your first `AddPresentMode` must clear the list, not join it: joined, FIFO would
+   stay first, ahead of your MAILBOX, and the plan would always choose it. So the builder keeps one flag per list,
+   false at first, that says whether it has cleared it. The figure is that.
+3. **Usage and flags are added to, never replaced.** The swapchain's images are always drawn into, so their usage
+   starts as COLOR_ATTACHMENT, and what you add (TRANSFER_SRC for a screenshot) joins it, bit by bit.
+4. **Families and structures are appended.** A queue family named twice is a bug in the caller: Vulkan requires the
+   families of a shared swapchain to be unique (`VUID-VkSwapchainCreateInfoKHR-imageSharingMode-01428`). Your
+   structures go on the list with `AppendExtensionStruct` ([Lesson 06, Step 14](lesson:6#step-14)), which refuses a
+   null structure, the same structure twice, or a second of a type Vulkan allows only once.
+5. **A zero is a bug, found where it is written.** 0 images, 0 frames in flight or 0 array layers can only be a
+   mistake in the code that calls the setter. `AssertionFailed` ([Lesson 05, Step 18](lesson:5#step-18)) reports it,
+   and the setter returns without storing, so the builder keeps a working value.
+
+@figure defaults
+
+@plan
+1. In `Swapchain.cpp`, each plain setter (`SetExtent`, `SetFormat`, `SetDepth`, `SetCompositeAlpha`,
+   `SetPreTransform`, `SetClipped`, `SetDebugName`) stores its value in its field of the description, the name moved
+   in, and returns the builder.
+2. `AddPresentMode`: if `presentModesSet_` is false, empty the description's present modes and set the flag; then
+   append the mode. `AddDepthFormat` the same, with `depthFormatsSet_` and the depth formats.
+3. `AddUsage` and `AddFlags`: OR the bits into the description's usage, or flags.
+4. `SetImageCount`, `SetFramesInFlight` and `SetArrayLayers`: given `0u`, call `AssertionFailed` with
+   `"count > 0"` and `"a swapchain of 0 images"`, `"frames > 0"` and `"0 frames in flight"`, or `"layers > 0"` and
+   `"a swapchain of 0 array layers"`, and return the builder without storing; otherwise store the value.
+5. `AddQueueFamily`: if the family is already in the list (`std::find`), call `AssertionFailed` with
+   `"unique queue family"` and "queue family N named twice", N the family's number (`std::to_string`), and return
+   without adding it; otherwise append it.
+6. `AddExtensionStruct`: hand the description's structure list and the structure to `AppendExtensionStruct`.
+7. Every setter returns the builder.
+
+@rules
+each setter stores its value in its own field and returns the builder | the tests read the fields back from `Desc()`: `SetDepth(false)`, `SetCompositeAlpha(PRE_MULTIPLIED)`, `AddFlags(MUTABLE_FORMAT)` and `SetDebugName("main")` directly ("The remaining swapchain and semaphore setters land in the description" fails with `SetDepth` storing nothing); the format, the count of 3, `SetClipped(false)`, the transform and 2 array layers through the plan and the create-info of Steps 12 and 13; the extent through the swapchain of Step 15. `SetFramesInFlight`'s value no test reads back: storing nothing passes them all (renders/mutations.out), so that one is checked only by reading it.
+the first `AddPresentMode` replaces the default list, later ones append, in order; the same for `AddDepthFormat` | the header's rule ("the first call replaces the default"). The builder test adds MAILBOX and expects exactly MAILBOX, and adds D16 and D32 and expects exactly those, in that order; with the default joined, it fails, and so does the plan's preference test of Step 12.
+`AddUsage` and `AddFlags` add bits | the header: usage is ORed with COLOR_ATTACHMENT. The create-info test adds TRANSFER_SRC and expects both bits, and fails when `AddUsage` replaces.
+`AddExtensionStruct` appends with `AppendExtensionStruct`; `AddQueueFamily` appends | the create-info test adds a structure that it expects as the create-info's `pNext` (Step 13), and fails when the structure is dropped; it names families 0 and 2 and expects them shared.
+`SetImageCount(0)`, `SetFramesInFlight(0)`, `SetArrayLayers(0)`: an assertion each, and nothing stored | the header: "0 is a bug". The builder test counts the assertions (it does not read their text) and expects the default count, 3, still there; storing the 0 after the assertion fails it.
+a family already listed: an assertion, and the list stays | the header: "the same family twice is a bug", and Vulkan requires the shared families to be unique (`VUID-VkSwapchainCreateInfoKHR-imageSharingMode-01428`). With the three zeros, the test expects four assertions in all, and gets three when a second family is accepted.
+
+@checks The setters test ("The remaining swapchain and semaphore setters land in the description") also reads `SemaphoreBuilder`, which is Step 14's: it passes there.
+
+@hint
+Two members of the builder, `presentModesSet_` and `depthFormatsSet_`, start false: the first add clears the list and
+sets its flag. `std::find` looks for the family; `std::to_string` makes N.
+
+@pseudo
+each Set...(value): store in its field of desc_; return *this
+SetDebugName(name): move the name in
+
+AddPresentMode(mode):
+    if not presentModesSet_: empty desc_.presentModes; flag it set
+    append mode;  return *this
+AddDepthFormat(format): the same, with depthFormatsSet_
+AddUsage(u): imageUsage |= u     AddFlags(f): flags |= f
+AddExtensionStruct(s): AppendExtensionStruct(desc_.extensionStructs, s)
+
+SetImageCount(0):     AssertionFailed("count > 0",
+                          "a swapchain of 0 images"); return *this
+SetFramesInFlight(0): AssertionFailed("frames > 0",
+                          "0 frames in flight"); return *this
+SetArrayLayers(0):    AssertionFailed("layers > 0",
+                          "a swapchain of 0 array layers"); return *this
+AddQueueFamily(i):
+    if i is listed: AssertionFailed("unique queue family",
+                        "queue family " + i + " named twice"); return *this
+    append i; return *this
+
+@mine
+
+@seen Ten: the builder's defaults replaced, its zeros refused.
+
+## Step 12 · The plan {think} `Result<SwapchainPlan> PlanSwapchain(const SurfaceCapabilities& capabilities, const SwapchainDesc& desc);   std::string DescribeSwapchain(const SwapchainPlan& plan);`
+
+@job
+`PlanSwapchain` makes every choice a swapchain needs, against what the surface offers: format and colour space,
+present mode, image count, extent, transform and composite alpha, with Step 10's functions, and notes which choices
+fell back. It refuses what cannot be made: a minimised window with its own code, everything else as `NotSupported`,
+saying what is missing. `DescribeSwapchain` turns a plan into the one line the log prints. Neither needs a GPU.
+
+@idea
+1. **A function of two structures.** What the surface reported and what was asked for: so a test can hand it any
+   surface, a rotated screen, HDR10, a minimum of 2 images, none of which the course's GPU has.
+2. **Refuse first what leaves nothing to choose from.** With no formats at all there is no format to choose:
+   `NotSupported`, before anything else (and before Step 10's format choice would answer `VK_FORMAT_UNDEFINED`).
+3. **Make the choices, and note the fallbacks.** Step 10's colour-space `ChooseSurfaceFormat` with the format and
+   colour space asked for, its list `ChoosePresentMode` with the modes asked for, `ChooseImageCount` and
+   `ChooseExtent`. A fallback is not an error, but the plan says so in two flags, so that the swapchain can log a
+   warning (Step 15; Step 3's output has two).
+4. **Then check the result against the surface, each refusal naming what is missing.** A side of 0 means the window
+   is minimised: a code of its own, `WindowMinimized`, because the render loop waits that out and tries again; every
+   other refusal is final, `NotSupported`. Usage the surface lacks (named bit by bit, so a bug report says
+   "STORAGE"), a transform it does not support, no composite alpha mode, more array layers than it allows. The figure
+   is this order.
+5. **The log line.** `DescribeSwapchain` gives the line Step 15 logs: names, not numbers, so that someone reading a bug
+   report sees `VK_FORMAT_B8G8R8A8_SRGB`, not 50. `NameOf` (`Core/VkNames.hpp`, given; Lesson 05, Step 16 uses it to
+   stream these values) gives a name, or an empty `std::string_view` for a value it does not know; then the line
+   gives the type and the number instead.
+
+@figure plan
+
+@plan
+1. In `Swapchain.cpp`, in an unnamed namespace, a helper `UsageNames` that turns usage bits into words: walk the pairs
+   of `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` and `"TRANSFER_SRC"`, then TRANSFER_DST, SAMPLED, STORAGE, COLOR_ATTACHMENT and
+   INPUT_ATTACHMENT the same way, in that order. For each bit present, add its name, after `" | "` if a name came
+   before, and clear the bit. If any bit is left, add what is left in hexadecimal (`std::snprintf` with `"0x%X"`), the
+   same way.
+2. `PlanSwapchain`: if the surface's list of formats is empty, return an `ErrorCode::NotSupported` error,
+   `"the surface offers no formats"`.
+3. Choose the format with the colour-space `ChooseSurfaceFormat`, given the description's preferred format and colour
+   space. Set the plan's `formatFellBack` when the chosen format or colour space differs from those.
+4. Choose the present mode with the list `ChoosePresentMode`, given the description's present modes. Set
+   `presentModeFellBack` when that list is not empty and the chosen mode is not its first.
+5. The image count from `ChooseImageCount` with the description's preferred count; the extent from `ChooseExtent` with
+   its preferred extent.
+6. If either side of the extent is `0u`, return `ErrorCode::WindowMinimized` with "the window is minimised (W x H):
+   wait until it has a size", the real width and height in place of W and H.
+7. Work out the usage the description asks for that the surface's supported usage lacks. If there is any, return
+   `ErrorCode::NotSupported` with `"the surface cannot be used as "` followed by `UsageNames` of it.
+8. The transform: the surface's current one when the description's is `VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR`,
+   otherwise the description's. If the surface's supported transforms lack it, return `ErrorCode::NotSupported` with
+   "the surface does not support the transform " followed by the transform in `"0x%X"` form.
+9. If the surface supports no composite alpha mode (its set is `0u`), return `ErrorCode::NotSupported` with
+   `"the surface supports no composite alpha mode"`; otherwise choose with `ChooseCompositeAlpha`.
+10. If the description asks for more array layers than the surface's maximum, return `ErrorCode::NotSupported` with
+    "N array layers asked for; the surface allows M", the real numbers in place of N and M.
+11. Return the plan.
+12. `DescribeSwapchain`: the width, `" x "`, the height, `", "`, the format's name from `NameOf` (or `"VkFormat("`,
+    its number, `")"` when the name is empty), `", "`, the present mode's the same way with `"VkPresentModeKHR("`,
+    `", "`, the image count, and `" image"` when it is 1, otherwise `" images"`.
+
+@rules
+no formats: `Error(ErrorCode::NotSupported, "the surface offers no formats")`, checked first | the header: no format is refused. The test plans on a surface that lists none and expects a refusal; without the check that plan succeeds, with `VK_FORMAT_UNDEFINED`, and the test fails.
+the format from the colour-space overload of `ChooseSurfaceFormat`; `formatFellBack` true when the format or the colour space differs from those asked for | the plan's comment: "the exact format and colour space were not offered". The test asks for `R16G16B16A16_SFLOAT` in `EXTENDED_SRGB_LINEAR` of a surface without it, and expects `formatFellBack` and the colour space `SRGB_NONLINEAR`; a fallback never flagged fails it.
+the present mode from the list overload of `ChoosePresentMode`; `presentModeFellBack` true when the list is not empty and the mode is not its first | the plan's comment: "the first preference was not offered". The test asks for MAILBOX then IMMEDIATE of a surface with IMMEDIATE, and expects IMMEDIATE and `presentModeFellBack`; with the default list, FIFO, no fallback.
+the image count and the extent from `ChooseImageCount` and `ChooseExtent` | the header: every choice made against the surface. The test asks for 3 images and expects 3, and expects the surface's width of 1280; the extent asked for (none: 0 x 0) used as it is fails it, as a minimised window.
+a side of the extent 0: `Error(ErrorCode::WindowMinimized, ...)`, with the real numbers | the header: minimised is its own code, so the render loop waits and tries again; every other refusal is final. The test gives a surface of 0 x 0 and expects `WindowMinimized`, not `NotSupported`.
+usage asked for that the surface lacks: `Error(ErrorCode::NotSupported, "the surface cannot be used as " + the missing bits' names)` | the header: "naming the usage it lacks". The test asks for STORAGE and TRANSFER_SRC of a surface with TRANSFER_SRC and expects exactly "the surface cannot be used as STORAGE"; naming every bit asked for fails it. TRANSFER_SRC alone is planned. Two bits missing, and a bit without a name, are in no test: how those read is checked only by reading it.
+the transform: `desc.preTransform`, or the surface's `currentTransform` when it is `VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR` (the default); one the surface does not support is `NotSupported` | the header (`SwapchainDesc`: the default means the surface's current transform). A phone held sideways reports ROTATE_90; presenting with IDENTITY would make the compositor rotate every frame. The test's surface reports ROTATE_90 and expects it in the plan, and fails with IDENTITY in its place; ROTATE_180, unsupported, is refused.
+no composite alpha mode supported: `Error(ErrorCode::NotSupported, "the surface supports no composite alpha mode")`; otherwise `ChooseCompositeAlpha` | the header names this refusal; Step 10's choice always answers, so the impossible case is refused here, once. The test expects that detail exactly, and OPAQUE in an ordinary plan.
+more array layers than `maxImageArrayLayers`: `NotSupported` | the header: "has too few array layers". The test asks for 2 of a surface that allows 1, and expects a refusal.
+`DescribeSwapchain`: `"1280 x 720, VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 3 images"`; a value `NameOf` has no name for as `VkFormat(N)` or `VkPresentModeKHR(N)`; "1 image" for one | the header's example line. The test expects that line exactly, and `"1280 x 720, VkFormat(1234567), VkPresentModeKHR(99), 1 image"` for a plan of unnamed values and one image: a missing number, or "1 images", fails it.
+
+@checks
+
+@hint
+`NameOf` (`Core/VkNames.hpp`) gives an empty `std::string_view` for a value it does not know. The usage names fit a
+small helper in an unnamed namespace that walks a table of (bit, name) pairs, clearing each bit it names, so that what
+is left is written with `std::snprintf` and `"0x%X"`. `desc.imageUsage & ~capabilities.supportedUsage` is the usage
+the surface lacks.
+
+@pseudo
+PlanSwapchain(caps, desc):
+    if caps.formats is empty:
+        return Error(NotSupported, "the surface offers no formats")
+    plan.format = ChooseSurfaceFormat(caps.formats,
+                      desc.preferredFormat, desc.preferredColorSpace)
+    plan.formatFellBack = format or colour space not the ones asked
+    plan.presentMode = ChoosePresentMode(caps.presentModes,
+                                         desc.presentModes)
+    plan.presentModeFellBack = list not empty and mode != its first
+    plan.imageCount = ChooseImageCount(caps, desc.preferredImageCount)
+    plan.extent = ChooseExtent(caps, desc.preferredExtent)
+    if a side of plan.extent is 0:
+        return Error(WindowMinimized, "the window is minimised ("
+                     + W + " x " + H + "): wait until it has a size")
+    missing = desc.imageUsage without caps.supportedUsage
+    if missing: return Error(NotSupported,
+                    "the surface cannot be used as " + UsageNames(missing))
+    plan.transform = caps.currentTransform if desc.preTransform is
+                     MAX_ENUM, else desc.preTransform
+    if caps.supportedTransforms lacks it: return Error(NotSupported,
+        "the surface does not support the transform " + "0x%X" of it)
+    if caps.supportedCompositeAlpha is 0: return Error(NotSupported,
+        "the surface supports no composite alpha mode")
+    plan.compositeAlpha = ChooseCompositeAlpha(supported, desc's)
+    if desc.arrayLayers > caps.maxImageArrayLayers:
+        return Error(NotSupported, N + " array layers asked for;"
+                     + " the surface allows " + M)
+    return plan
+
+UsageNames(bits):     (unnamed namespace)
+    the names of TRANSFER_SRC, TRANSFER_DST, SAMPLED, STORAGE,
+    COLOR_ATTACHMENT, INPUT_ATTACHMENT among bits, joined by " | ",
+    then anything left as "0x%X", joined the same way
+
+DescribeSwapchain(plan):
+    W + " x " + H + ", " + format's name or "VkFormat(" + N + ")"
+    + ", " + mode's name or "VkPresentModeKHR(" + N + ")"
+    + ", " + count + (" image" if count is 1, else " images")
+
+@mine
+
+@seen Fifteen: the plan, its fallbacks, its refusals and its log line.
+
+## Step 13 · The create-info {quick} `VkSwapchainCreateInfoKHR MakeSwapchainCreateInfo(const SwapchainDesc& desc, const SwapchainPlan& plan, VkSurfaceKHR surface, VkSwapchainKHR oldSwapchain) noexcept;`
+
+@job
+Turn a description and its plan into the `VkSwapchainCreateInfoKHR` that `vkCreateSwapchainKHR` takes, for a given
+surface, replacing a given old swapchain (or none). A translation field by field, with one decision in it: whether the
+images are shared between queue families. It cannot fail.
+
+@idea
+1. **A translation that cannot fail.** The plan holds every choice made against the surface (Step 12); the description
+   holds the settings that needed no choosing. Each field of the create-info comes from one or the other, and the
+   figure shows which. A function of its own, so a test checks the fields without a GPU.
+2. **Your structures in front.** `LinkExtensionStructs` ([Lesson 06, Step 14](lesson:6#step-14)) links the
+   description's structures one to the next and returns the head of the chain, or null for none: that is `pNext`.
+3. **One decision: sharing.** As for buffers and images (Lessons 15 and 26): two or more queue families share the
+   images concurrently, with no ownership transfers; one family, or none, owns them exclusively. Shared, the
+   create-info points at the description's own list of families, so the description must outlive the create call (the
+   header says so).
+4. **The surface and the old swapchain are the caller's.** A swapchain being replaced is passed to its replacement,
+   so the driver can hand resources over. Step 15's `Build` passes what it is given: nothing from `Create`, the
+   current swapchain from `Recreate` (Step 18).
+
+@figure create_info
+
+@plan
+1. In `Swapchain.cpp`, `MakeSwapchainCreateInfo`: start from a value-initialised `VkSwapchainCreateInfoKHR` whose
+   `sType` is `VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR`.
+2. Its `pNext`: what `LinkExtensionStructs` returns for the description's structures. Its flags, array layers and
+   usage: the description's. Its surface: the one given.
+3. From the plan: the minimum image count (the plan's count), the format and the colour space, the extent, the
+   transform, the composite alpha and the present mode.
+4. If the description lists two or more queue families: `VK_SHARING_MODE_CONCURRENT`, with their count (as a
+   `uint32_t`) and a pointer to the description's own list; otherwise `VK_SHARING_MODE_EXCLUSIVE`.
+5. Clipped: `VK_TRUE` when the description's clipped flag is set, else `VK_FALSE`. The old swapchain: the one given.
+6. Return it.
+
+@rules
+from the plan: the image count as `minImageCount`, the format and colour space, the extent, the transform, the composite alpha and the present mode | the plan is what the surface allows. The test plans 3 images of `B8G8R8A8_SRGB` on a 1280 x 720 surface rotated 90 degrees, and expects 3, that format in `SRGB_NONLINEAR`, a height of 720, ROTATE_90 and FIFO in their fields; a transform not taken from the plan fails it.
+from the description: `pNext` the chain of its structures, its flags, array layers and usage, and `clipped` as `VK_TRUE` or `VK_FALSE` | the header: "your structures in pNext". The test chains a `VkSwapchainPresentModesCreateInfoEXT` and expects it as `pNext`; it expects 1 array layer, COLOR_ATTACHMENT with TRANSFER_SRC, and `VK_FALSE` for `SetClipped(false)`, which a create-info that always says `VK_TRUE` fails.
+`surface` and `oldSwapchain` are the arguments | the header: "replacing oldSwapchain if there is one". The test fills the create-info from a made-up surface handle and old swapchain and expects each back where Vulkan reads it, and a null `oldSwapchain` when none is given; a create-info that drops the old swapchain fails it.
+two or more `queueFamilies`: `VK_SHARING_MODE_CONCURRENT`, with their count and the description's list; otherwise `VK_SHARING_MODE_EXCLUSIVE`, with none | the header: "sharing as for buffers". Vulkan allows CONCURRENT only with more than one family (`VUID-VkSwapchainCreateInfoKHR-imageSharingMode-01278`). The test adds families 0 and 2 and expects `CONCURRENT` with a count of 2; with one family, `EXCLUSIVE`, which CONCURRENT for one family fails.
+
+@checks
+
+@hint
+Value-initialise the structure (`{}`) and set its `sType`, `VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR`.
+`LinkExtensionStructs` (Lesson 06) returns the head of the chain. The family count is a `size_t` to cast to `uint32_t`.
+
+@pseudo
+info = zeroed VkSwapchainCreateInfoKHR, sType set
+info.pNext = LinkExtensionStructs(desc.extensionStructs)
+info.flags = desc.flags;  info.surface = surface
+info.minImageCount = plan.imageCount
+info.imageFormat, imageColorSpace = plan.format's two
+info.imageExtent = plan.extent
+info.imageArrayLayers = desc.arrayLayers
+info.imageUsage = desc.imageUsage
+if desc.queueFamilies has 2 or more:
+    CONCURRENT; count and pointer = the list
+else:
+    EXCLUSIVE
+info.preTransform, compositeAlpha, presentMode = the plan's
+info.clipped = VK_TRUE if desc.clipped else VK_FALSE
+info.oldSwapchain = oldSwapchain
+return info
+
+@mine
+
+@seen Sixteen: the create-info is the plan, on your surface.
+
+## Step 14 · The surface, the semaphores and SetSurface {quick} `static Core::Result<Surface> Adopt(const Devices::Instance& instance, VkSurfaceKHR surface);   VkSurfaceKHR Handle() const noexcept;   static Core::Result<Semaphore> Create(const Devices::Device& device);   static Core::Result<Semaphore> Create(const Devices::Device& device, const SemaphoreDesc& desc);   VkSemaphore Handle() const noexcept;   bool IsTimeline() const noexcept;   SemaphoreBuilder& SetDebugName(std::string name);   Core::Result<Semaphore> Build(const Devices::Device& device) const;   DeviceBuilder& SetSurface(VkSurfaceKHR surface);`
+
+@job
+Two small owners, a builder's two functions and a setter, in three files. In `Swapchain.cpp`, a `Surface` that adopts a surface the platform
+made and destroys it with its instance. In `Sync.cpp`, after Lesson 15's fences, a `Semaphore` that owns one
+`VkSemaphore` (binary here; the description can ask for a timeline), and the `SemaphoreBuilder`'s name setter and
+`Build`. In `Device.cpp`, `DeviceBuilder::SetSurface`, which tells the device builder which surface it must be able to
+present to.
+
+@idea
+1. **The owner pattern, twice.** Each owner keeps its handle in a `UniqueHandle` ([Lesson 01](lesson:1)), with a
+   small deleter struct that holds the owner's handle and destroys the object, and the handle is given to it the
+   moment the object exists, as for Lesson 15's fences.
+2. **A surface is adopted, not made.** FRG links no window library (`Swapchain.hpp`'s note): the platform makes the
+   surface (a window's on Windows, a headless one here), and `Adopt` takes ownership of it. A null surface leaves
+   nothing to own: an error, `InvalidArgument`.
+3. **A surface belongs to the instance.** It is the instance's child, not the device's: `vkDestroySurfaceKHR` takes
+   the instance, and it must go before the instance does, and after every swapchain made for it. The figure is that
+   order.
+4. **A semaphore's create-info can carry one structure more.** Binary by default, the frame loop's kind. For a
+   timeline, a `VkSemaphoreTypeCreateInfo` goes in front of your structures; it must still exist when
+   `vkCreateSemaphore` reads it, which is the one place in this step where it matters where a variable is declared.
+   `LinkExtensionStructs` (Lesson 06, Step 14) gives the head of your chain. `Device::SetObjectName`
+   ([Lesson 15, Step 11](lesson:15#step-11)) names it, and does nothing for an empty name.
+5. **The device builder learns the surface.** `SetSurface` only stores it. Lesson 10's `Build` already hands it to
+   `DescribePhysicalDevice` ([Lesson 10, Step 27](lesson:10#step-27)), which asks each queue family whether it can
+   present to it; presenting is required by default (`SetPresentRequired`, Lesson 06), and the family chosen must both
+   draw and present ([Lesson 06, Step 10](lesson:6#step-10)). So with the surface set, a GPU without such a family is
+   rejected.
+
+@figure lifetimes
+
+@plan
+1. In `Swapchain.cpp`, the surface's deleter: if it has both a handle and an instance, call `vkDestroySurfaceKHR` with
+   them.
+2. `Surface::Adopt`: if the surface given is `VK_NULL_HANDLE`, return an `ErrorCode::InvalidArgument` error,
+   `"Surface::Adopt was given a null surface"`. Otherwise make a `Surface` whose `UniqueHandle` holds the surface and a
+   deleter holding the instance's handle, and return it. `Surface::Handle` returns the held handle.
+3. In `Sync.cpp`, after the fences, the semaphore's deleter: if it has both a handle and a device, call
+   `vkDestroySemaphore`.
+4. `Semaphore::Create` with a device alone: call the other `Create` with a default `SemaphoreDesc`.
+5. `Semaphore::Create` with a description: get the head of the description's structures from
+   `LinkExtensionStructs`. Declare a value-initialised `VkSemaphoreTypeCreateInfo` and a `VkSemaphoreCreateInfo`
+   (sType `VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO`, `pNext` your chain) side by side. If the description asks for a
+   timeline, fill the type structure (sType `VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO`, `pNext` your chain,
+   `VK_SEMAPHORE_TYPE_TIMELINE`, the initial value) and point the create-info at it.
+6. Call `vkCreateSemaphore`. On a negative result, make an `ErrorCode::VulkanCallFailed` error naming
+   `"vkCreateSemaphore"` with the result, log it at Error, and return it.
+7. Otherwise make the `Semaphore`: the handle with a deleter holding the device's handle, whether it is a timeline,
+   and the device's handle; name it with `SetObjectName` (`VK_OBJECT_TYPE_SEMAPHORE`, the description's name); return
+   it. `Handle()` and `IsTimeline()` return their members.
+8. `SemaphoreBuilder::SetDebugName` moves the name into its description and returns the builder; `Build` is
+   `Semaphore::Create` with the device and its description.
+9. In `Device.cpp`, `DeviceBuilder::SetSurface` stores the surface in `surface_` and returns the builder.
+
+@rules
+the surface's deleter calls `vkDestroySurfaceKHR` with its instance, when it has both an instance and a handle | the surface must be destroyed before its instance (`VUID-vkDestroyInstance-instance-00629`), and `vkDestroySurfaceKHR` needs a valid instance (`VUID-vkDestroySurfaceKHR-instance-parameter`). The surface test makes and destroys the whole rig, surface before instance, watching the layer: a deleter that destroys nothing leaves the surface alive as the instance goes: layer 1.4.357 reports 00629, and all seven surface tests fail (renders/mutations.out).
+`Adopt` of a null surface: `Error(ErrorCode::InvalidArgument, "Surface::Adopt was given a null surface")`; otherwise a `Surface` owning it, whose `Handle()` returns it | the header: "Error{InvalidArgument} for a null one". The test adopts `VK_NULL_HANDLE` and expects `InvalidArgument`, and adopts its own surface (headless here, a window's on Windows) and expects the handle back.
+the semaphore's deleter calls `vkDestroySemaphore` with its device, when it has both | every semaphore must be destroyed before its device (`VUID-vkDestroyDevice-device-05137`); a deleter that destroys nothing leaves them alive as the device goes: layer 1.4.357 reports 05137, and all eight GPU tests fail (renders/mutations.out).
+`Create(device, desc)`: a `VkSemaphoreCreateInfo` whose `pNext` is the chain of `desc.extensionStructs`; with `desc.timeline`, a `VkSemaphoreTypeCreateInfo` (TIMELINE, `desc.initialValue`) in front of that chain | the header's rule. No test passes a structure or makes a timeline here (Lesson 59 writes timeline semaphores): leaving your structures out passes every test (renders/mutations.out), and where the timeline structure is declared (the hint) is checked only by reading it.
+a failed `vkCreateSemaphore` is logged and returned as `VulkanCallFailed`, naming `vkCreateSemaphore` | the header: "a failure is logged and returned". No test makes the call fail, and returning it unlogged passes them all (renders/mutations.out): checked only by reading it.
+`IsTimeline()` says what was asked for | the tests make binary semaphores both ways and expect `IsTimeline()` false; a semaphore that says it is a timeline fails them.
+`SemaphoreBuilder::SetDebugName` stores the name in its description; `Build` is `Semaphore::Create(device, desc_)` | the setters test reads "present" back from `Desc()`, and fails when nothing is stored; the builder test builds one named "image available" and expects a binary semaphore, with no validation error.
+`SetSurface` stores the surface in the builder's `surface_`, and returns the builder | Lesson 10's `Build` reads `surface_` to keep only a GPU, and a queue family, that can present to it (the fifth station). Every surface test builds its device with it: with nothing stored, all seven surface tests fail (renders/mutations.out).
+
+@checks Two of the three need a GPU, and the surface test a surface as well: a window on Windows, `VK_EXT_headless_surface` elsewhere; without one it is skipped, and says so. The setters test needs neither.
+
+@hint
+Declare the `VkSemaphoreTypeCreateInfo` at the function's own level, next to the `VkSemaphoreCreateInfo`, not inside
+the `if (desc.timeline)`: a variable declared inside the braces is gone at the closing brace, and `info.pNext` would
+point at it when `vkCreateSemaphore` reads it. `SetObjectName` takes the handle as `reinterpret_cast<uint64_t>(handle)`
+(Lesson 15). `UniqueHandle` takes the handle and a deleter holding the owner's handle.
+
+@pseudo
+Surface deleter(handle): if handle and owner:
+                             vkDestroySurfaceKHR(owner, handle)
+Surface::Adopt(instance, surface):
+    if surface is null: return Error(InvalidArgument,
+                            "Surface::Adopt was given a null surface")
+    return a Surface owning surface, deleter owner = instance.Handle()
+Surface::Handle = the owned handle
+
+(Sync.cpp)
+Semaphore deleter(handle): if handle and owner:
+                               vkDestroySemaphore(owner, handle)
+Create(device) = Create(device, SemaphoreDesc{})
+Create(device, desc):
+    yours = LinkExtensionStructs(desc.extensionStructs)
+    type = zeroed VkSemaphoreTypeCreateInfo     (both at this level)
+    info = { sType, pNext = yours }
+    if desc.timeline:
+        type = { sType, pNext = yours, TIMELINE, desc.initialValue }
+        info.pNext = &type
+    result = vkCreateSemaphore(device, &info, ...)
+    if result < 0:
+        log and return Error(VulkanCallFailed, "vkCreateSemaphore",
+                             result)
+    keep: the handle, timeline_ = desc.timeline, device_
+    name it (SEMAPHORE, desc.debugName); return it
+Handle = the handle;   IsTimeline = timeline_
+SemaphoreBuilder: SetDebugName stores, returns *this;
+                  Build = Semaphore::Create(device, desc_)
+
+(Device.cpp)
+SetSurface(surface): surface_ = surface; return *this
+
+@mine
+
+@seen Nineteen: a surface adopted, binary semaphores made both ways, and the setters' values stored.
+
+## Step 15 · The swapchain, made {think} `static Core::Result<Swapchain> Create(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const Surface& surface, const SwapchainDesc& desc);   ~Swapchain();   VkFormat ColorFormat() const noexcept;   VkFormat DepthFormat() const noexcept;   VkExtent2D Extent() const noexcept;   uint32_t ImageCount() const noexcept;   Result<void> Build(VkExtent2D extent, VkSwapchainKHR old);   Core::Result<Swapchain> Build(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const Surface& surface) const;`
+
+@job
+`Create` makes a swapchain ready to draw frames with: the swapchain itself, made from Steps 12 and 13's plan and
+create-info against the surface as it is now; a view of each of its images, with a render-finished semaphore for each;
+a depth image the swapchain's size, if asked for; and the frame slots of Step 4. It does that through the private
+`Build`, which `Recreate` (Step 18) calls again for a new size. It logs what it made, and each fallback. The destructor
+waits until the GPU has finished with it; four accessors say what was made. `SwapchainBuilder::Build` is `Create` with
+the builder's description.
+
+It is the longest step of the lesson, so take it in three parts, in this order:
+1. **The small pieces**: the helper that reads the surface, the swapchain's deleter, the destructor and the four
+   accessors (station 1 below; items 1 and 2 of "What to write").
+2. **`Build`, up to the images**: the plan, its warnings, the swapchain, and its images with their semaphores
+   (stations 2 to 4; items 3 to 8).
+3. **`Build` to its end, then `Create`**: the depth image, the slots, the log line; then `Create` and
+   `SwapchainBuilder::Build` (stations 5 to 8; items 9 to 12). The step's test can pass only once all three are there.
+
+@idea
+1. **One `Build` for `Create` and `Recreate`.** Both make the same things against the surface as it is at that
+   moment; only the old swapchain differs (none, or the current one). So `Build` reads the surface afresh each time:
+   that is what picks up a window's new size. A small helper reads the capabilities, the formats and the present modes
+   into a `SurfaceCapabilities`. The figure is `Build` in order.
+2. **The plan, then the warnings.** `PlanSwapchain` (Step 12), with the given extent in place of the description's
+   when it has two sides. A minimised window is not a failure: returned as it is, unlogged. Each fallback the plan
+   noted is a warning, so the log says what the swapchain really is (Step 3's output).
+3. **The swapchain, replacing the old one.** `MakeSwapchainCreateInfo` (Step 13) and `vkCreateSwapchainKHR`. What
+   was made for the old swapchain (its images' views, its depth image, its render-finished semaphores) is let go
+   first: it was made for it, at its size. Then the new handle replaces the old one, which destroys the old swapchain.
+4. **Its images, each wrapped, each with a semaphore.** The swapchain owns its images, so they are wrapped, not made:
+   `Image::Wrap` ([Lesson 26, Step 20](lesson:26#step-20)) gives an image with a view, whose destructor leaves the
+   image alone, or an error it has logged. One render-finished semaphore for each image Vulkan made
+   (`Semaphore::Create`, Step 14): the count asked for is a minimum, and the driver may make more.
+5. **The depth image, if asked for.** `Device::FindSupportedFormat` ([Lesson 10, Step 33](lesson:10#step-33)) gives
+   the first of the description's depth formats the GPU can render depth into, or `NotSupported`, unlogged.
+   `Image::Create` ([Lesson 26, Step 19](lesson:26#step-19)) makes it, the swapchain's size, or gives an error it (or
+   the allocator) has logged.
+6. **The slots, made once.** A slot holds nothing of the swapchain's size, so a `Recreate` keeps its slots, and the
+   frames go on counting. Each: a command pool (`CommandPool::Create`, [Lesson 15, Step 13](lesson:15#step-13)), a
+   primary command buffer from it (`AllocatePrimary`, whose error is `FRG_CHECK`'s, unlogged), an image-available
+   semaphore, and a fence made signalled (`Fence::Create`, [Lesson 15, Step 12](lesson:15#step-12)), so that the first
+   `BeginFrame` on each slot does not wait for a submit that never happened.
+7. **Each failure logged once, where it is found.** An error a callee has logged is returned with a frame added
+   (`Context`, [Lesson 10, Step 15](lesson:10#step-15)); one nothing has logged yet is logged here at Error, and
+   returned. A small lambda inside `Build` does the second.
+8. **Last, one Info line**, with the image count Vulkan made, not the one asked for.
+
+@figure build
+
+@plan
+1. In `Swapchain.cpp`, in an unnamed namespace, `ReadCapabilities` of a GPU and a surface: call
+   `vkGetPhysicalDeviceSurfaceCapabilitiesKHR` and copy each member into a `SurfaceCapabilities` (the supported usage
+   flags into its supported usage); then `vkGetPhysicalDeviceSurfaceFormatsKHR` and
+   `vkGetPhysicalDeviceSurfacePresentModesKHR`, each twice, for the count and then the list. Return it.
+2. The swapchain's deleter: if it has both a handle and a device, `vkDestroySwapchainKHR`. The destructor: if there is
+   a device and a swapchain, wait for the device to go idle and ignore the result. The four accessors return the colour
+   format, the depth format, the extent, and the number of images.
+3. `Build`, given an extent and an old swapchain: define a lambda that logs an error at Error and returns it. Read the
+   capabilities of the device's GPU and the surface. Copy the description; if neither side of the given extent is
+   `0u`, it becomes the copy's preferred extent.
+4. Plan with `PlanSwapchain`. If it fails with `ErrorCode::WindowMinimized`, return that error as it is; any other
+   failure, through the lambda.
+5. If the plan's present mode fell back, log a Warning: "Present mode", the first mode asked for, "is not offered:
+   using", the mode chosen, each streamed as the value. If its format fell back, the same with "Format", the format
+   asked for and the format chosen.
+6. Make the create-info with `MakeSwapchainCreateInfo` (the copy, the plan, the surface, the old swapchain) and call
+   `vkCreateSwapchainKHR`. On a negative result, return an `ErrorCode::VulkanCallFailed` error naming
+   `"vkCreateSwapchainKHR"`, through the lambda. Name the new swapchain with `SetObjectName`
+   (`VK_OBJECT_TYPE_SWAPCHAIN_KHR`, the description's name).
+7. Clear the images, the depth image and the render-finished semaphores; then give `swapchain_` a new `UniqueHandle`
+   of the new handle, with a deleter holding the device's handle. Keep the plan's extent and format.
+8. Get the images with `vkGetSwapchainImagesKHR` (count, then list). For each: `Image::Wrap` it with an `ImageDesc`
+   of the extent, the format, the description's usage with `VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT`, the colour aspect
+   and the array layers; then `Semaphore::Create` its render-finished semaphore. On either failure, return the error
+   with a frame added (`Context`).
+9. Set the depth format to `VK_FORMAT_UNDEFINED`. If the description asks for depth: `FindSupportedFormat` with its
+   depth formats, `VK_IMAGE_TILING_OPTIMAL` and `VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT` (a failure through
+   the lambda); then `Image::Create` with the extent, that format, `VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT` and
+   the depth aspect (a failure with a frame added).
+10. While there are fewer slots than the description's frames in flight (at least 1): a command pool on the graphics
+    queue's family with `VK_COMMAND_POOL_CREATE_TRANSIENT_BIT`, a primary command buffer from it (a failure through
+    the lambda), a semaphore, and a fence made signalled (the others with a frame added); add the slot.
+11. Copy the plan, set its image count to the number of images made, and log at Info "Swapchain recreated: " when
+    there was an old swapchain, else "Swapchain created: ", followed by `DescribeSwapchain` of it. Return success.
+12. `Create`: make a `Swapchain`, give it the device, the allocator, the surface's handle and the description, call
+    `Build` with the description's extent and `VK_NULL_HANDLE`, and return its error, or the swapchain.
+    `SwapchainBuilder::Build` returns `Swapchain::Create` with its description.
+
+@rules
+== the plan and the swapchain
+each `Build` reads the surface's capabilities, formats and present modes afresh | the header: the plan is for "the surface's capabilities as they are now"; a window's new size arrives that way. This surface reports the same each time: capabilities read once and kept pass every test (renders/mutations.out), so this is checked only by reading it.
+the given extent becomes the preferred extent when neither side of it is 0 | that is how `Recreate`'s size reaches the plan: the Recreate test expects 96 x 72, and fails when the extent is ignored. A 0 side keeping the description's size is in no test: checked only by reading it.
+a plan's `WindowMinimized` is returned unlogged; any other refusal is logged at Error, once | the header: minimised is not a failure; every other failure is logged once, where it is found. No test minimises a window or reads the log: logging `WindowMinimized` too passes every test (renders/mutations.out). Checked only by reading it.
+a Warning for each fallback: `Present mode VK_PRESENT_MODE_MAILBOX_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR`, the first mode asked for and the mode got; `Format VK_FORMAT_... is not offered: using VK_FORMAT_...`, the format asked for and the format got | the header's What to log; `LogMessage` streams a `VkFormat` and a `VkPresentModeKHR` by name (Lesson 05, Step 16), and Step 3's output has both lines. No test reads the log: without the warning every test passes (renders/mutations.out). Checked only by reading it.
+the swapchain from `MakeSwapchainCreateInfo` with the old swapchain given, none from `Create`; a negative `vkCreateSwapchainKHR` is `VulkanCallFailed`, logged; named from `desc.debugName` | the header's rule. Passing the old swapchain lets the driver hand resources over (Step 13). Passing none instead passes every test here (renders/mutations.out); no test makes the call fail or reads the name: all three are checked only by reading it.
+the images from `vkGetSwapchainImagesKHR`, each wrapped by `Image::Wrap` with the swapchain's extent and format, the description's usage with COLOR_ATTACHMENT, the colour aspect and the array layers | the header: "each of its images is wrapped with a view". `Wrap`, not `Create`: the swapchain owns its images, and destroying one is invalid (`VUID-vkDestroyImage-image-04882`). Wrapped in another format, each view's format differs from its image's, which layer 1.4.357 reports as `VUID-VkImageViewCreateInfo-image-12397` (an image made without MUTABLE_FORMAT), and six GPU tests fail (renders/mutations.out).
+one render-finished semaphore for each image Vulkan made | the header: each image "has a render-finished semaphore of its own". The test checks the count against the surface's minimum, but this surface is asked for 4 and Vulkan makes 4 (Step 3's output), so semaphores counted from the plan pass every test too (renders/mutations.out). Checked only by reading it.
+with `desc.enableDepth`, a depth image in the first of `desc.depthFormats` the device supports as a depth attachment, with optimal tiling, the swapchain's size; without it, `DepthFormat()` is `VK_FORMAT_UNDEFINED` | the header's rule. The test expects a depth format, and fails when no depth image is made.
+every failure is returned, and logged once, where it is found | the header's rule. No test makes one fail; renders/logonce.out makes each fail on purpose, on the headless surface: one Error record each. With `Build` logging again what a callee has logged (and `Image::Create` too, its failed allocation's error), a failed fence leaves two (`Fence::Create`'s and the swapchain's), and a failed allocation of the depth image three (the allocator's, `Image::Create`'s and the swapchain's).
+== the slots, the log line and the end
+the slots, made once: while there are fewer than `framesInFlight` (at least 1), one more, holding a command pool on the graphics queue's family made `TRANSIENT`, a primary command buffer, an image-available semaphore and a fence made signalled | the header: "made once", and "Recreate ... keeps the slots". This surface cannot tell: slots made again at every `Build` pass every test (renders/mutations.out), so that is checked only by reading it. A fence made unsignalled is not among the mutations: nothing would ever signal it, and `BeginFrame` waits on it with no time limit (`Fence::Wait`'s default), so the run would never end. Checked only by reading it.
+last, an Info line, `Swapchain created: ` or `Swapchain recreated: `, and `DescribeSwapchain` of the plan with the image count Vulkan made | the header's What to log: the log says what was made, not what was asked (Step 3's output has 4 images where 3 were asked for). No test reads the log: the count from the plan passes every test (renders/mutations.out). Checked only by reading it.
+the swapchain's deleter calls `vkDestroySwapchainKHR` with its device, when it has both | a swapchain is the device's child, and must be destroyed before the device (`VUID-vkDestroyDevice-device-05137`) and before its surface (`VUID-vkDestroySurfaceKHR-surface-01266`). A deleter that destroys nothing leaves it alive as the tests' device goes first: layer 1.4.357 reports 05137, and six surface tests fail (renders/mutations.out).
+the destructor waits for the device to go idle, when it has a device and a swapchain | the header: destroying a semaphore or fence a frame in flight still uses is an error (`VUID-vkDestroySemaphore-semaphore-05149`, `VUID-vkDestroyFence-fence-01120`); a moved-from swapchain has no handle, and does not wait. For the render-finished semaphores this is the usual way rather than a guaranteed one, as Step 18 says. Every test that draws waits for the device itself before its swapchain goes, so the wait left out passes them all (renders/mutations.out): checked only by reading it.
+
+@checks This test needs a GPU and a surface, and fails on any validation error reported while it runs.
+
+@hint
+Two [[helpers]] fit an unnamed namespace: one that reads the capabilities (`vkGetPhysicalDeviceSurfaceCapabilitiesKHR`,
+then `vkGetPhysicalDeviceSurfaceFormatsKHR` and `...PresentModesKHR`, each twice, for the count then the list), and,
+inside `Build`, a lambda that logs an error and returns it, for the errors nothing has logged yet. `Device::FindSupportedFormat` takes the formats, the tiling
+and `VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT`. The members to clear are `images_`, `depthImage_` (an
+`std::optional`) and `renderFinished_`; assigning a new `UniqueHandle` to `swapchain_` destroys the old swapchain.
+`SetObjectName` takes `reinterpret_cast<uint64_t>(handle)`.
+
+@pseudo
+Build(extent, old):
+    fail = log the error at Error, return it    (for what nothing logged)
+    pass = return the error with a frame added (Context), not logged:
+           the function that failed has logged it
+    caps = ReadCapabilities(physical device, surface_)
+    desc = a copy of desc_
+    if neither side of extent is 0: desc.preferredExtent = extent
+    plan = PlanSwapchain(caps, desc)
+    if it failed: WindowMinimized -> return it; else -> fail(it)
+    if plan.presentModeFellBack: Warning "Present mode " + first asked
+        + " is not offered: using " + plan.presentMode
+    if plan.formatFellBack: Warning "Format " + desc.preferredFormat
+        + " is not offered: using " + plan.format.format
+    info = MakeSwapchainCreateInfo(desc, plan, surface_, old)
+    handle = vkCreateSwapchainKHR(info)
+    on failure: fail(Error(VulkanCallFailed, "vkCreateSwapchainKHR",
+                           result))
+    name it (SWAPCHAIN_KHR, desc.debugName)
+    clear images_, depthImage_, renderFinished_
+    swapchain_ = handle        (this destroys the old swapchain)
+    extent_, colorFormat_ = the plan's
+    for each image of vkGetSwapchainImagesKHR (count, then list):
+        images_ += Image::Wrap(image, { extent_, colorFormat_,
+                       desc.imageUsage | COLOR_ATTACHMENT, COLOR aspect,
+                       desc.arrayLayers })          on failure: pass
+        renderFinished_ += Semaphore::Create()     on failure: pass
+    depthFormat_ = UNDEFINED
+    if desc.enableDepth:
+        depthFormat_ = FindSupportedFormat(desc.depthFormats, OPTIMAL,
+                           DEPTH_STENCIL_ATTACHMENT)   on failure: fail
+        depthImage_ = Image::Create({ extent_, depthFormat_,
+                           DEPTH_STENCIL_ATTACHMENT usage, DEPTH aspect })
+                                                       on failure: pass
+    while frames_.size() < max(1, desc.framesInFlight):
+        pool = CommandPool on the graphics family, TRANSIENT
+                                                       on failure: pass
+        cb = pool.AllocatePrimary()                    on failure: fail
+        frames_ += { pool, cb, a Semaphore, a Fence made signalled }
+            (the Semaphore and the Fence, on failure: pass)
+    made = plan, with made.imageCount = images_.size()
+    Info ("Swapchain recreated: " if old else "Swapchain created: ")
+         + DescribeSwapchain(made)
+    return success
+
+Create(device, allocator, surface, desc):
+    sc = a Swapchain: device_, allocator_, surface_ = surface.Handle(),
+         desc_ = desc
+    sc.Build(desc.preferredExtent, VK_NULL_HANDLE); on failure: return it
+    return sc
+SwapchainBuilder::Build = Swapchain::Create(device, allocator, surface,
+                                            desc_)
+deleter(handle): if handle and owner: vkDestroySwapchainKHR(...)
+~Swapchain: if device_ and a swapchain: device_->WaitIdle(), ignored
+ColorFormat, DepthFormat, Extent = their members
+ImageCount = images_.size()
+
+@mine
+
+@seen Twenty: a swapchain made on the headless surface (a window on Windows), its count and extent as the surface allows, with a depth image.
+
+## Step 16 · BeginFrame {think} `Result<FrameContext> BeginFrame();`
+
+@job
+Begin one frame: an image borrowed from the presentation engine and ready to draw into, a depth image ready too, and a
+command buffer recording, in a slot the GPU has finished with. Return a `FrameContext`, everything the caller needs to
+record the frame. An out-of-date swapchain is a result the caller
+[[handles]] (recreate, skip the frame), not a failure.
+
+@idea
+1. **Wait until the slot is free.** The slot's fence is signalled by the slot's last submit; `Fence::Wait` (Lesson 15,
+   Step 12) returns once the GPU has run it, or an error. Then the slot's command buffer, and the image-available
+   semaphore that submit waited on, are free again (Step 4).
+2. **Borrow an image.** `vkAcquireNextImageKHR` gives an image's index now, and signals the slot's image-available
+   semaphore once the presentation engine has finished reading the image; `EndFrame`'s submit waits on it (Step 17).
+   No fence: the CPU has already waited, on the slot's. No time limit: the frame cannot go on without an image. That is safe only while every frame is presented:
+   Step 5 measured an acquire that never returned once the program held all four images unpresented.
+3. **Two results are not failures.** Out of date: no image this frame; the caller recreates and skips it, so it gets
+   `NotSupported` back, unlogged. Suboptimal: the image is usable; the frame goes on, and the caller recreates
+   afterwards (Step 8).
+4. **Only then reset.** The fence is reset after the acquire, not before: an acquire that fails is followed by no
+   submit, and a fence reset before it would never be signalled again (Step 4). Then `Reset` on the slot's whole
+   command pool (Lesson 15, Step 13), and the command buffer begun for one submit.
+5. **Two barriers, each Lesson 26's with its source half by hand.** `MakeImageBarrier` ([Lesson 26,
+   Step 14](lesson:26#step-14)) returns a whole barrier from the table: right in its destination half, but its
+   `UNDEFINED` row names nothing in the source half, and each image here has something to wait for. Colour: the stage
+   the submit waits on the acquire's semaphore at, COLOR_ATTACHMENT_OUTPUT (Step 5). Depth: the frame before's depth
+   writes, at the fragment tests (Step 6), with the aspect from `AspectFromFormat` ([Lesson 26,
+   Step 12](lesson:26#step-12)), which includes stencil for a format that has it. Both in one command.
+6. **Hand the frame over.** A `FrameContext` of the slot's command buffer, the acquired image and its view, the depth
+   image and view (or none), the extent, and both indices. The slot does not move here: `EndFrame` [[moves]] it on.
+   The figure is this order.
+
+@figure begin
+
+@plan
+1. In `Swapchain.cpp`, `BeginFrame`: take the slot at `frameIndex_`. Wait on its fence; on failure, return the error.
+2. Call `vkAcquireNextImageKHR` with the device, the swapchain, `UINT64_MAX`, the slot's image-available semaphore and
+   no fence.
+3. If it returned `VK_ERROR_OUT_OF_DATE_KHR`, return an `ErrorCode::NotSupported` error, "the swapchain is out of date:
+   Recreate, and skip this frame", carrying the result, without logging it. Any other negative result: an
+   `ErrorCode::VulkanCallFailed` error naming `"vkAcquireNextImageKHR"`, logged at Error, returned.
+4. Reset the slot's fence, then its command pool, each returning its error on failure. Begin the command buffer with
+   `VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT`, under `FRG_CHECK`.
+5. The colour barrier: `MakeImageBarrier` of the acquired image, colour aspect, from `VK_IMAGE_LAYOUT_UNDEFINED` to
+   `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`; then set its source stage to
+   `VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT`.
+6. If there is a depth image: its aspect from `AspectFromFormat` of the depth format; `MakeImageBarrier` of it, from
+   `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL` when the aspect has stencil, else
+   `VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL`; then set its source stages to
+   `VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT` and `VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT`, and its source
+   access to `VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT`.
+7. Record the one or two barriers with one `vkCmdPipelineBarrier2`, in a `VkDependencyInfo`.
+8. Return a `FrameContext`: the slot's command buffer, the acquired image and its view, the depth image and its view
+   (or `VK_NULL_HANDLE` for both), the extent, the image's index and the slot's index.
+
+@rules
+== in this order
+the slot's fence is waited on first, its error returned | the header: "This slot's fence is waited on before the slot is used". Without the wait, the slot is used again while its last frame may still be running: layer 1.4.357 reports the image-available semaphore given to the acquire with a wait still pending (`VUID-vkAcquireNextImageKHR-semaphore-01779`) and the fence reset while its submit has not finished (`VUID-vkResetFences-pFences-01123`), and four frame tests fail (renders/mutations.out).
+the acquire signals the slot's image-available semaphore, with no fence and no time limit (`UINT64_MAX`) | `EndFrame`'s submit waits on that semaphore (the header), and a wait on a binary semaphore must have a signal to wait for (`VUID-vkQueueSubmit2-semaphore-03873`). No mutation is run for it: a submit waiting on a semaphore nothing signals is invalid, and what the GPU does then is not defined. Checked only by reading it.
+`VK_ERROR_OUT_OF_DATE_KHR`: `Error(ErrorCode::NotSupported, "the swapchain is out of date: Recreate, and skip this frame", result)`, not logged | the header: "Error{NotSupported}, recreate and skip the frame". The tests' frame loop recreates on `NotSupported`, but the headless surface never returns it (Step 8): treated as a failure, every test still passes (renders/mutations.out). Checked only by reading it.
+`VK_SUBOPTIMAL_KHR` is success: the frame goes on | the header: "VK_SUBOPTIMAL_KHR gives the frame". No acquire here returns it, and treating it as a failure passes every test (renders/mutations.out): checked only by reading it.
+only after the acquire: the fence reset, the slot's command pool reset, and the command buffer begun for one submit | the header: reset first, an acquire that fails leaves the fence unsignalled for good. The headless surface never fails an acquire, so the fence reset before it passes every test (renders/mutations.out): checked only by reading it.
+== the barriers
+the colour barrier: `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL`, its source stage `VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT`, no source access | the header's rule: the stage `EndFrame`'s submit waits on the acquire's semaphore at, so the change waits for the presentation engine's read (Step 5). The barriers test runs under synchronization validation, and fails with the source half NONE (renders/mutations.out; Step 5 shows the layer's message).
+the depth barrier: `UNDEFINED` to its attachment layout, its source stages EARLY_ and LATE_FRAGMENT_TESTS, its source access `VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT` | the header's rule: one depth image serves every frame in flight, and the frame before may still be writing it (Step 6). With the access left out, layer 1.4.357 reports a write-after-write hazard at `vkQueueSubmit2`, as in Step 6, and the barriers test fails (renders/mutations.out).
+the depth aspect from `AspectFromFormat`, and `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` when it has stencil, else `DEPTH_ATTACHMENT_OPTIMAL` | the header (`FrameContext`): a format with stencil has two aspects, and the barrier must cover both. The course's GPU gives `D32_SFLOAT` (Step 5's output names it), so the stencil path never runs here: an aspect of depth alone passes every test (renders/mutations.out). Checked only by reading it.
+the destination halves as `MakeImageBarrier` gives them | the header: "Destination halves as ComputeBarrierMasks gives them": the attachment's stage and accesses, so the frame's drawing waits for the layout change. With the colour barrier's destination half NONE, layer 1.4.357 reports a write-after-write hazard at `vkCmdBeginRendering`: its clear "was previously written during an image layout transition", with nothing ordering the two; the barriers test fails (renders/mutations.out).
+== the frame
+the `FrameContext`: the slot's command buffer, the image and view of the acquired index, the depth image and view (or `VK_NULL_HANDLE` for both), the extent, the image index and the slot's index | the tests draw into the view, copy from the image, and read the slot's index and command buffer back to see the slots take turns; the barriers test expects a depth image, and fails without it in the context.
+
+@checks
+
+@hint
+`f.inFlight.Wait()`, `f.inFlight.Reset()` and `f.commandPool.Reset()` are Lesson 15's, each a `Result` to check. The
+barriers are a `VkImageMemoryBarrier2` array of two, of which the first one or two are used, given to a
+`VkDependencyInfo`. `MakeImageBarrier` returns a whole barrier; change the field after it returns.
+
+@pseudo
+f = frames_[frameIndex_]
+f.inFlight.Wait();  on failure: return its error
+result = vkAcquireNextImageKHR(device, swapchain, UINT64_MAX,
+                               f.imageAvailable, no fence, &index)
+if result is OUT_OF_DATE:
+    return Error(NotSupported,
+        "the swapchain is out of date: Recreate, and skip this frame",
+        result)                                        (not logged)
+if result < 0:
+    log and return Error(VulkanCallFailed, "vkAcquireNextImageKHR",
+                         result)
+f.inFlight.Reset();     on failure: return its error
+f.commandPool.Reset();  on failure: return its error
+FRG_CHECK(vkBeginCommandBuffer(f.commandBuffer, ONE_TIME_SUBMIT))
+barrier[0] = MakeImageBarrier(images_[index], COLOR,
+                              UNDEFINED, COLOR_ATTACHMENT_OPTIMAL)
+barrier[0].srcStageMask = COLOR_ATTACHMENT_OUTPUT
+if there is a depth image:
+    aspect = AspectFromFormat(depthFormat_)
+    barrier[1] = MakeImageBarrier(depth image, aspect, UNDEFINED,
+        DEPTH_STENCIL_ATTACHMENT_OPTIMAL if aspect has STENCIL
+        else DEPTH_ATTACHMENT_OPTIMAL)
+    barrier[1].srcStageMask = EARLY_ | LATE_FRAGMENT_TESTS
+    barrier[1].srcAccessMask = DEPTH_STENCIL_ATTACHMENT_WRITE
+vkCmdPipelineBarrier2(f.commandBuffer, { the 1 or 2 barriers })
+return FrameContext { f.commandBuffer, image and view of index,
+                      depth image and view or null, extent_,
+                      imageIndex = index, frameIndex = frameIndex_ }
+    (SUBOPTIMAL arrives here too: a success)
+
+@mine
+
+@seen Still twenty: a frame is begun but never ended, so the frame tests still wait, for `EndFrame`.
+
+## Step 17 · EndFrame {think} `Result<void> EndFrame(const FrameContext& frame);`
+
+@job
+Finish the frame `BeginFrame` started: its work on the GPU, and its image handed back to be shown once that work is
+done, each waiting for the one before (Step 1), with the next slot ready for the next frame. A
+present that says the swapchain no longer fits is a result the caller [[handles]]; a failed submit returns before anything
+is presented.
+
+@idea
+1. **The slot the frame was begun on.** The context carries its index: `frames_` at the frame's slot index.
+2. **The image to where the presentation engine reads it.** `TransitionImage` (Lesson 26, Step 14) records the
+   barrier to `PRESENT_SRC_KHR` from `COLOR_ATTACHMENT_OPTIMAL`, as Lesson 26's table has it: its destination stage,
+   COLOR_ATTACHMENT_OUTPUT, lies inside the render-finished semaphore's signal, so the change is done before the
+   present reads (Step 7). Then the recording ends.
+3. **Two semaphores, and which one each step uses.** The submit waits on the slot's image-available semaphore, at
+   COLOR_ATTACHMENT_OUTPUT, where the frame first writes the image (Step 5); it signals the image's render-finished
+   semaphore when everything recorded is done; the present waits on that same render-finished one. Wait per slot,
+   signal per image (Step 4).
+4. **The submit, with the slot's fence.** `Queue::Submit` ([Lesson 15, Step 16](lesson:15#step-16)) hands the work
+   to the graphics queue and names the fence to signal: the fence the next `BeginFrame` on this slot waits for. A
+   failed submit returns at once: nothing is presented, and the slot stays (Step 5 measured what follows).
+5. **The present, read by hand.** `vkQueuePresentKHR`'s result is read here, not through `FRG_CHECK`, because two of
+   its results need their own answers: out of date and suboptimal both mean "recreate", returned as `NotSupported`
+   carrying the result; at the present the frame is already done, so even suboptimal waits for the next frame.
+6. **The slot [[moves]] on, whatever the present said.** The submit was made, and the slot's fence will be signalled:
+   staying would make the next `BeginFrame` wait for this frame for nothing. The figure is this order.
+
+@figure end
+
+@plan
+1. In `Swapchain.cpp`, `EndFrame`: take the slot at the frame's slot index.
+2. Record `TransitionImage` of the frame's colour image, colour aspect, from `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`
+   to `VK_IMAGE_LAYOUT_PRESENT_SRC_KHR`; end the command buffer under `FRG_CHECK`.
+3. Take the render-finished semaphore of the frame's image index.
+4. Fill two `VkSemaphoreSubmitInfo`: the wait, the slot's image-available semaphore at
+   `VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT`; the signal, that render-finished semaphore at
+   `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT`. A `VkCommandBufferSubmitInfo` of the frame's command buffer. One
+   `VkSubmitInfo2` of the three.
+5. Submit it with the graphics queue's `Submit` and the slot's fence; on failure, return the error.
+6. Copy the swapchain's handle into a local. Fill a `VkPresentInfoKHR`: one wait semaphore, the render-finished one;
+   one swapchain, the local; the frame's image index. Call `vkQueuePresentKHR` on the graphics queue.
+7. Move the slot on: `frameIndex_` to the next slot, wrapping round the number of slots.
+8. If the present returned `VK_ERROR_OUT_OF_DATE_KHR` or `VK_SUBOPTIMAL_KHR`, return an `ErrorCode::NotSupported`
+   error, "the swapchain no longer matches the surface: Recreate", carrying the result. Any other negative result: an
+   `ErrorCode::VulkanCallFailed` error naming `"vkQueuePresentKHR"`, logged at Error, returned. Otherwise success.
+
+@rules
+the colour image goes to `PRESENT_SRC_KHR` with `TransitionImage`, from `COLOR_ATTACHMENT_OPTIMAL`, before the recording ends | the header's rule; the present requires that layout (`VUID-VkPresentInfoKHR-pImageIndices-01430`). Without the move, layer 1.4.357 reports 01430 at the present, and four frame tests fail (renders/mutations.out). With the move but its destination stage NONE, layer 1.4.357 reports nothing (Step 7): that the stage must be inside the semaphore's signal is the specification's reasoning, checked only by reading it.
+the submit waits on the slot's image-available semaphore at `COLOR_ATTACHMENT_OUTPUT` | the header's rule: the first write to the image, the barrier of Step 16, is at that stage, and earlier stages, vertex work, need not wait for the presentation engine. Waited at BOTTOM_OF_PIPE instead, the colour barrier is no longer after the wait: layer 1.4.357 reports Step 5's write-after-read hazard at `vkQueueSubmit2`, and the barriers test fails (renders/mutations.out).
+it signals the render-finished semaphore of the frame's image, `renderFinished_[frame.imageIndex]`, at `ALL_COMMANDS` | the header's rule: wait per slot, signal per image (Step 4). The test runs twelve frames and checks the slots take turns; it cannot see which render-finished semaphore a frame signals: every acquire here returns image 0 (Step 4's output), so one per slot passes too (renders/mutations.out). Checked only by reading it.
+the submission signals the slot's fence; a failed submit is returned at once, before the present and before the slot [[moves]] | the header: the submission "signals the slot's fence", which the next `BeginFrame` on the slot waits for. No submit fails here: a failed submit not returned passes every test (renders/mutations.out), and Step 5 measured what follows one (`ValidationFailed`, an image never presented). The fence left out is not among the mutations: the next `BeginFrame` on that slot would wait for ever. Both checked only by reading it.
+the present waits on that render-finished semaphore | the header: "the present waits on that semaphore", so it does not read the image before the frame is drawn. A present that waits on nothing leaves the semaphore signalled, so the next submit signals it again: layer 1.4.357 reports `VUID-vkQueueSubmit2-semaphore-03868`, and, in the barriers test, where synchronization validation is on, a present-after-write hazard at `vkQueuePresentKHR` (nothing orders the present after the frame's layout change); four frame tests fail (renders/mutations.out).
+the slot [[moves]] on, whatever the present returned | the header: "the next frame is the next slot's, whatever the present returns". The slots test checks, over twelve frames, that two frames in a row never share a slot and that more than one command buffer is used, and fails when the slot never [[moves]]. That it [[moves]] on after a failed present no test sees: no present fails here (renders/mutations.out). Checked only by reading it.
+`VK_ERROR_OUT_OF_DATE_KHR` or `VK_SUBOPTIMAL_KHR` from the present: `Error(ErrorCode::NotSupported, "the swapchain no longer matches the surface: Recreate", result)` | the header's rule; the result is carried in the error, so the caller can tell the two apart. The headless surface returns neither (Step 8): suboptimal as success passes every test (renders/mutations.out). Checked only by reading it.
+
+@checks These three tests need a GPU and a surface, and fail on any validation error reported while they run; the barriers test turns on synchronization validation.
+
+@hint
+Two `VkSemaphoreSubmitInfo` (the wait and the signal) and one `VkCommandBufferSubmitInfo`, each with its `sType`, go
+into the `VkSubmitInfo2`. `VkPresentInfoKHR` takes arrays: `pSwapchains` needs the address of a `VkSwapchainKHR`, so
+copy the handle into a local first; `pImageIndices` can be the address of the frame's own `imageIndex`.
+
+@pseudo
+f = frames_[frame.frameIndex]
+TransitionImage(frame.commandBuffer, frame.colorImage, COLOR,
+                COLOR_ATTACHMENT_OPTIMAL, PRESENT_SRC_KHR)
+FRG_CHECK(vkEndCommandBuffer(frame.commandBuffer))
+renderFinished = renderFinished_[frame.imageIndex]
+submit = { wait:    f.imageAvailable at COLOR_ATTACHMENT_OUTPUT,
+           command buffer: frame.commandBuffer,
+           signal:  renderFinished at ALL_COMMANDS }
+graphics queue.Submit(submit, f.inFlight);  on failure: return it
+swapchain = the handle, in a local
+result = vkQueuePresentKHR(graphics queue, { wait renderFinished,
+             1 swapchain: &swapchain, &frame.imageIndex })
+frameIndex_ = (frameIndex_ + 1) % frames_.size()
+if result is OUT_OF_DATE or SUBOPTIMAL:
+    return Error(NotSupported,
+        "the swapchain no longer matches the surface: Recreate", result)
+if result < 0:
+    log and return Error(VulkanCallFailed, "vkQueuePresentKHR", result)
+return success
+
+@mine
+
+@seen Twenty-three: frames acquired, drawn and presented, the image holding the green drawn; the slots in turn; and
+the frame's barriers clean under synchronization validation.
+
+## Step 18 · Recreate {quick} `Result<void> Recreate(VkExtent2D newExtent);`
+
+@job
+Replace the swapchain with one for a new size: wait until nothing of the old one is in use, then build again with the
+current swapchain as the one to replace. The frame slots stay. It returns `Build`'s answer, `WindowMinimized`
+included.
+
+@idea
+1. **`Build` already does the work.** Step 15's `Build` reads the surface afresh, plans for the new size, and replaces
+   the old swapchain. `Recreate` only has to make that safe to call.
+2. **Nothing of the old swapchain may still be in use.** `Build` destroys the old images' views, the old depth image
+   and the old semaphores, so the frames in flight must be finished first: `Device::WaitIdle`
+   ([Lesson 10, Step 34](lesson:10#step-34)) returns once the device has run everything it was given, or an error. On
+   the course's GPU, the test's own run (three frames, `Recreate(96 x 72)`, three frames) with the reference engine as
+   it is, then with its wait taken out, under the validation layer of SDK 1.4.357:
+
+@terminal renders/recreate.out
+
+@plan
+1. In `Swapchain.cpp`, `Recreate`: wait for the device to go idle with `WaitIdle`; on failure, return its error.
+2. Return what `Build` returns, given the new extent and the current swapchain's handle (`Get()`).
+
+@rules
+wait for the device to be idle first, its error returned | the old images, depth image and semaphores are destroyed inside `Build`; frames in flight may still use them, and Vulkan requires their work to have finished first (`VUID-vkDestroySwapchainKHR-swapchain-01282` for the swapchain's images, `VUID-vkDestroyImage-image-01000` for the depth image, `VUID-vkDestroySemaphore-semaphore-05149`). Waiting for the whole device is the usual way, but not one the specification guarantees for the render-finished semaphores: the guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", because idle is defined by fences and a present signals none; "In practice, applications do this because there is no better alternative." The present fence of Going deeper is the exact way. Measured (the output above, layer 1.4.357): without the wait, every call still succeeds, and the layer reports the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282) destroyed while work that uses them may still run; the test fails on that.
+then `Build(newExtent, the current swapchain)` | Step 13's `oldSwapchain`. The test recreates at 96 x 72 after three frames, expects that size on the headless surface (a real window keeps its own), and runs three more frames, watching the layer.
+
+@checks This test needs a GPU and a surface, and fails on any validation error reported while it runs.
+
+@hint
+`device_->WaitIdle()` returns a `Result`; `swapchain_.Get()` is the current handle.
+
+@pseudo
+device_->WaitIdle();  on failure: return its error
+return Build(newExtent, swapchain_.Get())
+
+@mine
+
+@seen Twenty-four: every test but Step 19's, which waits for the handle and the images.
+
+## Step 19 · The swapchain's handle and images {quick} `VkSwapchainKHR Handle() const noexcept;   std::span<const Resources::Image> Images() const noexcept;`
+
+@job
+Two accessors, for code that acquires and presents on its own: `Handle()` returns the `VkSwapchainKHR` itself, and
+`Images()` the swapchain's images, wrapped, in the order Vulkan numbers them. The framework of
+[Lesson 37](lesson:37) runs its frames this way, with its own calls to `vkAcquireNextImageKHR` and
+`vkQueuePresentKHR`. Neither function can fail.
+
+@idea
+1. **Why the swapchain hands these out at all.** `BeginFrame` and `EndFrame` (Steps 16 and 17) are one way to run a
+   frame: two slots, and their own barriers. The framework keeps one frame in flight and records its frames its own
+   way, so it acquires and presents itself, and needs what those two calls take: the swapchain's handle, and the
+   images an acquire's index numbers.
+2. **The handle: the one the swapchain owns now.** `swapchain_` is a `UniqueHandle` (Lesson 01); its `Get()` gives
+   the raw handle and keeps ownership. After a `Recreate` (Step 18) it is the new swapchain's.
+3. **The images: the vector, seen through a span.** `images_` holds the wrapped images (Step 15) in the order
+   `vkGetSwapchainImagesKHR` returned them, which is the order an acquire's index counts in: image i is the one index
+   i names. A `std::span` is a [[view]] onto the vector, not a copy, so nothing is made and nothing can fail. The price,
+   which the header states: `Recreate` replaces the images, and a span taken before it then points at images that are
+   gone.
+
+@plan
+1. In `Swapchain.cpp`, `Swapchain::Handle`: return the handle the swapchain's `UniqueHandle` holds, with its `Get()`.
+2. `Swapchain::Images`: return the images vector; it becomes a span of constant images on its own.
+
+@rules
+`Handle()` is the swapchain the object owns now | the header's rule. "The swapchain hands out its handle and its images, for code that acquires and presents itself" asks Vulkan for the images of the handle it returns, and compares them with `Images()`: a null handle, or another one, fails it.
+`Images()` are the wrapped images, in `vkGetSwapchainImagesKHR`'s order, one for each | the header: "image i is the one vkAcquireNextImageKHR's index i names". The test checks the count against Vulkan's and against `ImageCount()`, and each image: the same `VkImage` as Vulkan's i-th, a view, the swapchain's colour format, and borrowed (`IsBorrowed()`, [Lesson 26, Step 19](lesson:26#step-19): a wrapped image is borrowed, because the swapchain owns it).
+
+@checks This test needs a GPU and a surface, and fails on any validation error reported while it runs.
+
+@hint
+`swapchain_.Get()` is the handle. A `std::vector<Resources::Image>` becomes a `std::span<const Resources::Image>` by
+itself: return the member.
+
+@pseudo
+Handle() = swapchain_.Get()
+Images() = images_        (a span over the vector: nothing copied)
+
+@mine
+
+@seen All 25.
+
+# Run the tests
+
+## Step 20 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 36)
+TestEngine.bat 36
+REM this lesson and every one before it
+TestEngine.bat 36 upto
+```
+
+@tests
+The wanted format is chosen when offered | the first loop
+An unavailable format falls back rather than failing | the first listed
+FIFO is the fallback for any present mode | `ChoosePresentMode`
+Image count is raised to the surface minimum | `std::max`
+A maximum of zero means no limit, not no images | 0 is no maximum
+A surface that dictates its extent is obeyed | the sentinel
+A surface with no opinion lets you choose, within limits | each side clamped
+An SRGB format is preferred over a UNORM one at equal preference | the third loop
+A colour space of your own is honoured when the surface offers it | HDR10, and `formatFellBack`
+Present modes are tried in your order; FIFO is always there | the preference list
+Composite alpha falls back in a fixed order | `ChooseCompositeAlpha`
+A plan makes every choice, and the log describes it | `PlanSwapchain`, `DescribeSwapchain`
+A minimised window is its own error, to wait out | `WindowMinimized`
+What the surface cannot do is named | usage, transform, [[layers]], alpha, no formats
+The create-info is the plan, on your surface, replacing the old swapchain | `MakeSwapchainCreateInfo`
+The swapchain builder replaces defaults when you give your own | the flags, the asserts
+A surface is adopted and destroyed with its instance; binary semaphores are made | `Adopt`, `Semaphore::Create`
+A swapchain is made to fit the surface | `Create`, `Build`
+Frames are acquired, drawn and presented - and the image holds what was drawn | `BeginFrame`, `EndFrame`
+Each frame in flight uses its own command buffer, in turn | the slots
+The frame's barriers wait for the presentation engine and for the frame before | Steps 5 and 6, under synchronization validation
+Recreate gives a swapchain of the new size, and frames go on | `Recreate`
+The remaining swapchain and semaphore setters land in the description | the setters
+SemaphoreBuilder builds a binary semaphore | `SemaphoreBuilder::Build`
+The swapchain hands out its handle and its images, for code that acquires and presents itself | `Handle`, `Images`
+
+**Done when** all 25 pass, and `TestEngine.bat 36 upto` passes too. Eight need a GPU, and seven of those a surface: a
+window on Windows (the tests open a small one), `VK_EXT_headless_surface` elsewhere; without one they are skipped,
+and say so. Some of the contract no test here can see, so it is checked by reading your code: the render-finished
+semaphore per image, not per slot (Step 17); the fence reset after the acquire, not before (Step 16); the wait in the
+destructor (Step 15); semaphores counted from the images Vulkan made (Step 15); and what `BeginFrame` and `EndFrame`
+do with `VK_ERROR_OUT_OF_DATE_KHR` and `VK_SUBOPTIMAL_KHR`, the slot [[moving]] on whatever the present returns
+(Steps 16 and 17). Each of these, changed in the reference engine, still passes all 25 on the course's machine
+(renders/mutations.out). Not verified here: the tests on Windows with a real window, where the surface reports its own
+size and the presentation engine chooses the images' order; this machine has no display, and every surface test here
+ran on the headless surface.
+
+@box At work
+A renderer's frame loop is this lesson's, with more in the frame: the same acquire, an image-available semaphore and
+a fence per slot, a render-finished semaphore per image, the same three barriers. What changes at work is what is measured. Debug builds
+usually run with the validation layer, and its synchronization part belongs in the build that tests the renderer,
+because Steps 5 and 6 show what it finds that nothing else does: no Vulkan call returned an error, and the layer's
+messages, which `FRG_CHECK` turned into `ValidationFailed` at the submit, were the only sign. Step 7 shows its limit:
+a barrier the reasoning calls short, which the layer of SDK 1.4.357 did not report. And swapchain
+recreation is tested by resizing a real window in a loop, because the headless surface used here never goes out of
+date.
+@end
+
+# Going deeper
+
+@details Present fences, and present modes changed without recreating
+`VK_EXT_swapchain_maintenance1` (and its later KHR version) adds a fence to `vkQueuePresentKHR`
+(`VkSwapchainPresentFenceInfoEXT`), signalled when the present has finished with its semaphores: with it, the
+render-finished semaphore can be kept per slot after all, and freed exactly. The same extension lets a swapchain made
+with several present modes (`VkSwapchainPresentModesCreateInfoEXT`, the structure the create-info test chains) switch
+between them at a present, without recreating. FRG uses neither. `AddExtensionStruct` chains the
+create-time structure; the present fence and the mode chosen at each present go on `VkPresentInfoKHR`, which
+`EndFrame` builds itself, so a renderer using them changes `EndFrame`. The device must also enable the extension and
+its `swapchainMaintenance1` feature, and the instance `VK_EXT_surface_maintenance1`, which vk.xml lists among the
+extension's dependencies (with `VK_KHR_swapchain` and `VK_KHR_get_physical_device_properties2`); it in turn depends
+on `VK_KHR_get_surface_capabilities2`, also an instance extension.
+@end
+
+@details Why the default is 3 images and 2 frames in flight
+With FIFO, one image is on the screen and one waits for the next refresh; a third lets the program draw while both
+are taken, so the GPU does not wait for the screen. Two frames in flight let the CPU record frame k + 1 while the GPU
+draws frame k; a third would let the CPU run further ahead, and make what is shown one frame older still. The
+swapchain asks for 3 and 2, and the surface may raise the 3 (here, to 4).
+@end
+
+# Where this shows up next
+
+- [Lesson 37](lesson:37) is frame pacing: when each slot's things are really free, a ring of per-frame buffers, and
+  the frame at which a render-finished semaphore kept per slot would be signalled too early. It also writes the
+  Framework module, whose frames acquire and present with this swapchain's `Handle()` and `Images()`.
+- [Lesson 46](lesson:46) is gamma and colour spaces: what an `_SRGB` swapchain format does on write.

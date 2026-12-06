@@ -1,0 +1,728 @@
+lesson: 24
+title: Clipping, depth clamp and the viewport
+emoji: ✂️
+kind: Engine
+time: about two hours: fifteen minutes of warm-up, forty-five of reading and pictures, then six steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 23, about fifteen minutes. A colleague's nightly line test has started failing on a new GPU:
+before you change anything, find what the check demands of a line, and what the specification promises.
+
+@fixit 23a
+
+# Before you start
+
+@outcome
+What happens to `gl_Position` between the vertex shader and the pixels: clipping to the view volume, the divide by w,
+and the viewport transform to pixels and depth; why clipping comes before the divide; depth clamp, a viewport turned
+upside down, and planes of your own with `gl_ClipDistance` and `gl_CullDistance`. Your FRG gains three more Vulkan
+1.0 features, and six functions that write the specification's rules out, one of them a polygon clipper the GPU's
+pictures are checked against. Seven of the 18 tests need a GPU, and five of those draw.
+
+**Time:** about two hours: fifteen minutes of warm-up, forty-five of reading and pictures, then six steps, each
+checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · From gl_Position to a pixel {background}
+
+A vertex shader writes `gl_Position` in
+{{clip coordinates|clip-coordinates|clip coordinates|The four numbers (x, y, z, w) a vertex shader writes to gl_Position: the space in which primitives are clipped, before the divide by w.}}:
+four numbers, x, y, z and w. Three fixed steps turn them into a place on the screen:
+
+@figure stages
+
+Dividing by w gives
+{{normalised device coordinates|ndc|normalised device coordinates|Clip coordinates divided by w: x and y from -1 to 1 across the viewport, z from 0 to 1, where the viewport transform turns them into pixels and depth.}},
+x and y from -1 to 1 and z from 0 to 1, whatever the window's size. The viewport (Lesson 18)
+then says where they land: which rectangle of pixels, and which range of depth. This lesson writes each step out, and
+checks the GPU's pictures and stored depth against them.
+
+## Step 2 · The view volume {background}
+
+A position is inside the
+{{view volume|view-volume|view volume|The region of clip space that can be seen: -w <= x <= w, -w <= y <= w, 0 <= z <= w. Primitives are clipped to it.}}
+when -w <= x <= w, -w <= y <= w and 0 <= z <= w. Dividing by w, which is positive there (apart from one degenerate
+point, w = 0 with x = y = z = 0, which Step 12 comes back to), gives x and y in [-1, 1] and z in [0, 1]: the box the
+viewport maps onto the screen.
+
+@figure volume
+
+A point with w below 0 is never inside: -w is then larger than w, so no x lies between them. That is what a point
+behind the viewer looks like after a perspective projection, and Step 3 shows why it matters.
+
+Vulkan's z runs from 0, where OpenGL's runs from -w. A pipeline can ask for OpenGL's range with
+`VK_EXT_depth_clip_control` (the course's GPU offers it, line 201 of this lesson's measurements; FRG does not use it), so that the depth of matrices made
+for OpenGL works unchanged; their y still runs up, which needs Step 5's flipped viewport.
+
+## Step 3 · Clipping comes before the divide {background}
+
+A primitive partly outside the view volume is cut to the part inside, one plane at a time: the vertices inside a plane
+are kept, and where an edge crosses it a new vertex is made. The specification (Vulkan-Docs 1.4.357, the version
+this page cites throughout, in its "Primitive Clipping" section) gives the new point of a clipped edge as
+P = t P1 + (1 - t) P2, a point of the edge itself, in all four coordinates; the vertex shader's other outputs are mixed
+with the same t, so colours and texture coordinates stay right on the cut. (Step 13's code writes the same point as
+a + t (b - a): its t runs the other way, from a to b, which is the specification's rule with t and 1 - t swapped.)
+
+It is done in clip coordinates, before the divide, and a vertex behind the viewer shows why. The third vertex here is
+(0, 2, -0.5, -1): w is -1. Divided by w first, it would land at (0, -2, 0.5), above the screen, and the triangle would
+point up. On the course's GPU:
+
+@terminal renders/make.out 138-154
+
+It runs from row 4 down to the bottom of the screen, widening as it goes. Along the edges to the third vertex, w falls from 1 to -1; where
+it nears 0, the divided position runs off towards infinity, downwards. Clipped while w is still positive, the triangle
+is cut before that, and what is left is the part in front of the viewer: what a camera would see of a triangle that
+passes beside and behind it. Dividing first would have drawn something that is not there.
+
+The near plane cuts the same way. A triangle whose third vertex, at the bottom of the screen (y = 0.8), has z = -0.6,
+nearer than the near plane:
+
+@terminal renders/make.out 155-171
+
+The lower part, where z falls below 0, is gone, and the cut is straight: a new edge along z = 0. Step 13 writes the
+clipper, and a test checks its polygons against the GPU's pictures of these triangles, pixel by pixel away from the
+edges.
+
+## Step 4 · Off the sides {background}
+
+A triangle that runs far off the side of the screen is cut by the side planes the same way, in principle. One vertex at
+(-100, -1), about fifty screen widths to the left (the screen is 2 wide, from -1 to 1), the others at (1, -1) and
+(-1, 1):
+
+@terminal renders/make.out 70-86
+
+Inside the canvas it is exactly the triangle's own shape: the top edge, y = -1, from the far vertex to (1, -1); the
+diagonal from (1, -1) to (-1, 1); and the long edge from (-100, -1) to (-1, 1), which lies left of the canvas and meets
+it only at its bottom-left corner. What is left is the upper-left half. How a GPU gets there for the side planes is its own affair:
+the specification defines the result, not the method. A GPU may rasterise a primitive that runs off the sides without
+making new vertices and let the screen's edge do the cutting (this is often called guard-band clipping); the pixels
+covered are the clipped triangle's either way. Which way the course's GPU does it cannot be seen here, and was not
+measured. What a program can
+get wrong is the viewport itself: its corners must stay within the device's `viewportBoundsRange` and its size within
+`maxViewportDimensions` (line 2 of this lesson's measurements):
+
+@terminal renders/make.out 1-3
+
+## Step 5 · The viewport transform {background}
+
+After the divide, the viewport maps -1 to 1 onto its pixels: x_f = (width / 2) x_d + x + width / 2, y_f the same with
+height, and z_f = minDepth + (maxDepth - minDepth) z_d. Its x and y are its top-left corner; y runs down, as the rows
+of an image do.
+
+@figure viewport
+
+Two triangles across the canvas whose depth runs from -0.5 at the left edge to 1.5 at the right, drawn into a depth
+image of floats and read back along one row (0.500 is what the image was cleared to, so it means nothing was drawn):
+
+@terminal renders/make.out 4-23
+
+Columns 0 to 3 and 12 to 15 are gone, clipped by the near and far planes; columns 4 to 11 hold the depth of their
+centres: 0.062 to 0.938 as printed, which are 0.0625 and 0.9375, the depths of those columns' centres. A depth range of 0.25 to 0.75 squeezes the same depths into it:
+
+@terminal renders/make.out 27-29
+
+`minDepth` may be larger than `maxDepth`: a range from 1 to 0 turns the depths round (Step 6 shows one). It is not
+reversed depth, though. Reversed depth (Lesson 43) needs the projection itself to put near at 1; flipping only the
+viewport's range turns the values round without making them any more precise, because z_d has already been rounded by
+the time the viewport maps it.
+
+A negative height turns the picture over: with y at the bottom edge (y = 16) and a height of -16, y_d = -1 lands at
+the bottom.
+A triangle in the top half, with the usual viewport and with the flipped one:
+
+@terminal renders/make.out 36-69
+
+That is the usual way to draw with matrices made for OpenGL, whose y runs up, without changing them; negative heights
+are allowed since Vulkan 1.1, and FRG runs on 1.3 or later. `FlippedViewport` (Step 12) makes one.
+
+## Step 6 · Depth clamp {background}
+
+With
+{{depth clamp|depth-clamp|depth clamp|A pipeline setting that turns off clipping at the near and far planes and instead clamps each fragment's depth to the viewport's depth range.}}
+on (`SetDepthClamp`, Lesson 21), the near and far planes no longer clip: the primitive is drawn whole, and each
+fragment's depth is clamped to the viewport's range instead. The same ramp:
+
+@figure clamp
+
+@terminal renders/make.out 24-26
+
+@terminal renders/make.out 30-32
+
+The columns that were cut are drawn, at the near or far depth. The range clamped to is the smaller of `minDepth` and
+`maxDepth` to the larger, so it works for a reversed range too:
+
+@terminal renders/make.out 33-35
+
+The triangle that crossed the near plane, with depth clamp on, is drawn whole:
+
+@terminal renders/make.out 172-188
+
+Shadow maps are the usual reason: an object between the light and the near plane still casts its shadow, flattened
+onto the near depth, rather than vanishing. Depth clamp needs the device's `depthClamp` feature. Depth clipping and
+clamping can be set apart with `VK_EXT_depth_clip_enable`, which the course's GPU offers (line 202 of the measurements) and FRG does not use.
+
+## Step 7 · Planes of your own {background}
+
+A vertex shader can add planes to the view volume: each element of `gl_ClipDistance` it writes is a distance, mixed
+across the primitive like any output, and the part where it is negative is clipped away. The canvas covered, the
+distance x + 0.25 at each vertex:
+
+@terminal renders/make.out 87-103
+
+Columns 0 to 5, left of x = -0.25, are gone. A cull distance, `gl_CullDistance`, never cuts: a primitive is discarded
+whole when its cull distance is negative at every vertex, and kept whole otherwise. Two triangles, the left negative at
+all three vertices, the right at two:
+
+@terminal renders/make.out 104-137
+
+The left triangle is gone, the right one drawn whole; written as a clip distance instead, the same values cut the right
+one down to its corner where the distance is positive. Clip distances cut a model open to show its inside; cull
+distances throw away what a cheap test says cannot be seen. They need the device's `shaderClipDistance` and
+`shaderCullDistance` features.
+
+# Part 2 · Where the code goes
+
+## Step 8 · Three more features, and three files {background}
+
+The three features are Vulkan 1.0's, like Lesson 23's. Here is what happens without them on the course's GPU. For
+this measurement the tests' call-stopping messenger is switched off (the end of this step says what it does), so that
+the driver is handed the calls; depth clamp's pipeline is made by hand, since FRG's `Build` refuses it, and the two
+shaders go through `Build`:
+
+@terminal renders/make.out 189-200
+
+Each pipeline is created. The validation layer (1.4.357, the last line of this lesson's measurements) names the
+rule broken, and its report reaches only FRG's own messenger, which logs it and answers `VK_FALSE`, so the call goes
+on to the driver. The rules: depth clamp's in the pipeline, the two
+distances' in the shader (`VUID-VkShaderModuleCreateInfo-pCode-08740`, a SPIR-V capability the device does not
+enable). FRG's `Build` refuses depth clamp, as it refuses Lesson 23's polygon mode and line width, with the fix in the
+message. It does not refuse the distances: whether a shader writes `gl_ClipDistance` is in its SPIR-V, which `Build`
+does not read.
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Devices/Device.cpp` (yours, from Lesson 23) | three setters, and three rows in Lesson 23's table | 9 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 23) | one more rule in `MissingDeviceFeatures` | 10 |
+| `frg/src/Rasterizer/Clipping.cpp` (new) | the six functions of `Clipping.hpp` | 11 to 14 |
+
+The new file starts the way `frg/src/README.md` shows: its module's `Pch.hpp`, its header, and the definitions of
+Steps 11 to 14 inside `namespace FRG::Rasterizer { ... }`, the namespace `Clipping.hpp` declares them in. Defined
+outside it, they do not compile: the names they use are the namespace's, and g++ stops at the first one with
+"error: 'ClipPosition' does not name a type" (checked here, on a copy of the answer with the namespace taken out;
+MSVC's wording was not checked). It
+needs no `using namespace` line: `ClipPosition`, `FramebufferPosition` and the plane bits (`ClipPlane::MinusX` and the rest) are
+the [[Rasterizer]] module's own, and `VkViewport` is Vulkan's.
+
+Run `TestEngine.bat 24` (Linux: `./TestEngine.sh 24`) before writing anything. Sixteen tests wait for the nine new
+functions; the first three of the sixteen:
+
+@terminal sim/step-0.txt 3-10
+
+Two fail rather than wait, because Lesson 23's `MissingDeviceFeatures` and `Build` are yours already, and neither knows
+depth clamp. The first of the two:
+
+@terminal sim/step-0.txt 11-15
+
+and the second, where `Build` hands Vulkan the pipeline: the validation layer reports it, and
+`vkCreateGraphicsPipelines` returns an error with no pipeline made. That is the tests' doing: their `GpuDevice.hpp`
+adds a messenger of its own whose answer to every error the layer reports is `VK_TRUE`, which tells the layer to skip
+the call, so that a driver is not handed a call the layer has found invalid. It works only where the validation layer
+and `VK_EXT_debug_utils` are present; the measurement above switched it off:
+
+@terminal sim/step-0.txt 25-39
+
+The end of the run counts them, and lists the nine functions:
+
+@terminal sim/step-0.txt 75-93
+
+Eleven of the tests need no GPU; seven need one, and five of those draw.
+
+# Part 3 · Build it
+
+## Step 9 · Three rows and three setters {quick} `DeviceBuilder& SetDepthClamp(bool enabled);   DeviceBuilder& SetShaderClipDistance(bool enabled);   DeviceBuilder& SetShaderCullDistance(bool enabled);`
+
+@job
+Three setters on Lesson 06's `DeviceBuilder`, in your `frg/src/Devices/Device.cpp`: `SetDepthClamp`,
+`SetShaderClipDistance` and `SetShaderCullDistance`. Each records whether the device is to be made with that Vulkan 1.0
+feature (Steps 6 and 7), and returns the builder so that calls chain. Then three rows in Lesson 23's table of Vulkan 1.0
+features, `kFeatures10`, in the same file, so that the device really gets them and `EnabledFeatures` reports them.
+
+@idea
+1. **The setters, as in Lesson 23.** [Lesson 23](lesson:23#step-9)'s three setters again: each stores the flag it is
+   given in its field of the builder's description, `desc_.features`, and returns the builder. The three fields,
+   `depthClamp`, `shaderClipDistance` and `shaderCullDistance`, are in `DeviceFeatures` already (`Device.hpp`, given),
+   and start `false`. A setter only records.
+2. **One row each, and `Create` needs nothing more.** [Lesson 23](lesson:23#step-10), Step 10 wrote Vulkan 1.0's
+   features as a table, `kFeatures10`, so that this step could be small. Its four [[helpers]] walk the rows: `Lacking10`
+   names the ones the GPU lacks, `Wanted10` turns on the ones asked for, `AnyWanted10` says whether the structure is
+   chained, and `Report10` fills `EnabledFeatures`. A new row is checked, enabled and reported without another line in
+   `Create`.
+3. **A row names one feature twice.** As a field of FRG's `DeviceFeatures` and as a field of Vulkan's
+   `VkPhysicalDeviceFeatures`, with pointers to members, and then the name a refusal uses. Each of the three has the
+   same field name in both.
+4. **Without its row, a feature never reaches the device.** The setter records it, and then nothing turns it on: the
+   distance tests meet `VUID-VkShaderModuleCreateInfo-pCode-08740` at the shader (Step 8), where the tests' messenger
+   stops the call, so they stop at "Build failed: vkCreateShaderModule"; and a pipeline with depth clamp is refused by
+   `Build` (Step 10), because `EnabledFeatures` says the device lacks it (`renders/mutations-rows.out`, each row left
+   out in turn, validation layer 1.4.357).
+5. **Two `SetDepthClamp`s.** The device's feature is `depthClamp`: this builder's setter lets the device do it. A
+   pipeline's use of it is `depthClampEnable`: Lesson 21's `GraphicsPipelineBuilder::SetDepthClamp` asks a pipeline to.
+   The header says which is which.
+
+@plan
+1. In `Device.cpp`, `SetDepthClamp`: store the flag it is given in the `depthClamp` field of the description's
+   features; return the builder itself.
+2. `SetShaderClipDistance` and `SetShaderCullDistance`: the same, into `shaderClipDistance` and `shaderCullDistance`.
+3. At the end of `kFeatures10`, after Lesson 23's three rows, one row each for `depthClamp`, `shaderClipDistance` and
+   `shaderCullDistance`, written as Lesson 23's rows are: the `DeviceFeatures` field, the `VkPhysicalDeviceFeatures`
+   field of the same name, and the name as text.
+
+@rules
+each setter writes its own field of the description's features: `depthClamp`, `shaderClipDistance`, `shaderCullDistance`, storing the flag as given | the header names one feature per setter. The test turns all three on and reads each field back; `SetShaderCullDistance` writing `shaderClipDistance` is caught twice, by that test and by the cull-distance test. No test turns one off again: a `SetDepthClamp` that can only turn the feature on passes every test (measured), so that half is checked only by reading it.
+each returns the builder itself | the test turns the three on in one chain; a `SetDepthClamp` that returns another builder is caught.
+one row per feature in `kFeatures10`: the `DeviceFeatures` field, the `VkPhysicalDeviceFeatures` field, and the name, spelled as Vulkan's field is | the header's "What must hold" for `Create`: the device has the features asked for, Vulkan 1.0's through Lesson 23's structure, which turns on only what the rows name. Each row left out is caught, one at a time: the `depthClamp` row by the depth test of Step 12, where `Build` refuses the pipeline, the other two by their drawing tests, where the validation layer (1.4.357) reports the shader module (`pCode-08740`) and the tests' messenger stops its creation (`renders/mutations.out`; the three runs in full, `renders/mutations-rows.out`). Without the validation layer the two distance rows are not caught: run with no layer, both pass all 18 tests (`renders/mutations-nolayer.out`). The name is what the refusal says when a GPU lacks a feature; the course's GPU has all three, so the name is checked only by reading it. No test depends on where the rows go: their order is only the order of the names in that message.
+
+@checks
+
+@hint
+Lesson 23, Step 9's three setters are the pattern: one assignment, then `return *this;`. A row of `kFeatures10` is
+two pointers to members and a string, written as Lesson 23's three rows are; each of the new features has the same
+field name in `DeviceFeatures` as in `VkPhysicalDeviceFeatures`.
+
+@pseudo
+SetDepthClamp(enabled):         desc_.features.depthClamp = enabled
+SetShaderClipDistance(enabled): desc_.features.shaderClipDistance = enabled
+SetShaderCullDistance(enabled): desc_.features.shaderCullDistance = enabled
+each returns *this
+
+kFeatures10, after Lesson 23's three rows, one row each:
+    &DeviceFeatures::depthClamp, &VkPhysicalDeviceFeatures::depthClamp,
+        "depthClamp"
+    the same for shaderClipDistance, and for shaderCullDistance
+
+@mine
+
+@seen Three: the setters, and the two distance tests, which draw with no validation error now that the features reach
+the device. The two that failed before still fail: they are Step 10's.
+
+## Step 10 · Depth clamp in MissingDeviceFeatures {quick} `std::vector<std::string> MissingDeviceFeatures(const GraphicsPipelineDesc& desc, const Devices::DeviceFeatures& enabled);`
+
+@job
+One more rule in Lesson 23's `MissingDeviceFeatures`, in your `frg/src/Pipelines/GraphicsPipelineBuilder.cpp`: a
+pipeline description that asks for depth clamp, given a device that has not enabled `depthClamp`, gets one message
+naming the feature and the setter that turns it on. Through Lesson 23's `Build`, unchanged, that message becomes a
+refusal.
+
+@idea
+1. **A rule in the function made for rules.** `MissingDeviceFeatures` ([Lesson 23](lesson:23#step-11)) returns one
+   message for each feature a description needs that the device lacks. Lesson 23's `Build` already asks it before any
+   Vulkan call, and refuses whatever it names, every message in one `FeatureUnsupported` error. So a new rule here is a
+   new refusal there, and `Build` stays as it is.
+2. **Where a pipeline setting meets a device feature.** The pipeline asks for depth clamp with `depthClampEnable`,
+   which Lesson 21's `SetDepthClamp` fills in the description's rasterization state (a `VkBool32`, true when not 0).
+   The device must have been made with `depthClamp` (Step 9), and the enabled features the function is given say
+   whether it was.
+3. **After Lesson 23's two rules.** The messages come in the order the rules are written; no test depends on that order.
+4. **Not the distances.** Whether a shader writes `gl_ClipDistance` is in its SPIR-V, which this function cannot see;
+   the validation layer names those (Step 8).
+
+@plan
+1. In `GraphicsPipelineBuilder.cpp`, `MissingDeviceFeatures`, after Lesson 23's two rules and before the return: if the
+   description's rasterization state has `depthClampEnable` on and the enabled features lack `depthClamp`, add
+   `"depth clamp needs the depthClamp feature: DeviceBuilder::SetDepthClamp(true)"`.
+2. Nothing in `Build`: Lesson 23's check there already turns the message into a refusal.
+
+@rules
+`depthClampEnable` on a device without `depthClamp` adds "depth clamp needs the depthClamp feature: DeviceBuilder::SetDepthClamp(true)" | `VUID-VkPipelineRasterizationStateCreateInfo-depthClampEnable-00782`; the header lists it among `MissingDeviceFeatures`' rules. The course's GPU creates such a pipeline when it is handed one, and only the validation layer objects (Step 8's measurement, with the tests' messenger switched off; under the tests the layer's report stops the call); refused here, it fails the same way on every GPU, with the setter that fixes it in the message. The test looks for "depthClamp" and "SetDepthClamp" in the list. The rule left out, and the message without the setter, are each caught.
+no message when the device has the feature, or when the pipeline does not ask for depth clamp | the header: empty when the device can draw the description. The test expects an empty list for both; refusing depth clamp even on a device with the feature is caught.
+`Build` refuses it through Lesson 23's check, unchanged: `FeatureUnsupported`, before any Vulkan call | the header's "What must hold" for `Build`. The `Build` test, on a device made without `depthClamp`, expects that code and "SetDepthClamp" in the detail, and no validation error, since no pipeline is created. A `Build` that does not refuse depth clamp is caught.
+
+@checks
+
+@hint
+Lesson 23's rule for `fillModeNonSolid`, above it in the same function, is the pattern: a condition on the
+description and on `enabled`, then `push_back` of the message. The field is in `desc.rasterization`, the
+`VkPipelineRasterizationStateCreateInfo` that Lesson 21's `SetDepthClamp` fills; it is a `VkBool32`, true when not 0.
+
+@pseudo
+MissingDeviceFeatures(desc, enabled), Lesson 23's, then before its return:
+    if desc.rasterization.depthClampEnable and not enabled.depthClamp:
+        add "depth clamp needs the depthClamp feature: "
+            + "DeviceBuilder::SetDepthClamp(true)"
+    return missing
+
+@mine
+
+@seen Five: the feature tests.
+
+## Step 11 · The view volume, and clamping {quick} `uint32_t OutsidePlanes(const ClipPosition& p, bool depthClip = true) noexcept;   float ClampDepth(float depth, const VkViewport& viewport) noexcept;`
+
+@job
+`OutsidePlanes` says which planes of the view volume (Step 2) a clip position is outside, one bit each (`ClipPlane::MinusX` and the rest), and
+returns 0 when it is inside all of them. With `depthClip` false (depth clamp on, Step 6) the near and far planes are
+not tested. `ClampDepth` holds a depth inside a viewport's depth range, as depth clamp does. Both go in a new file,
+`frg/src/Rasterizer/Clipping.cpp`, which Steps 12 to 14 fill too. Neither can fail.
+
+@idea
+1. **Six inequalities, one bit each.** The view volume is -w <= x <= w, -w <= y <= w and 0 <= z <= w (Step 2). Each
+   inequality compares one coordinate with w or with 0, and each one broken is one bit: `ClipPlane::MinusX` and the
+   other five are `uint32_t` constants in `Clipping.hpp`, combined with `|`. A clipper needs to know which planes cut,
+   and a test can name the plane a position is outside.
+2. **On a plane is inside.** The inequalities include their boundaries, so "outside" means strictly beyond: below or
+   above, never equal.
+3. **w as it is.** Never divided, and never made positive. A point behind the viewer has w below 0, where -w is larger
+   than w: no x lies between them, so it is outside both x planes at once, which is the truth (Step 2). Divided first,
+   it would turn inside out and look inside.
+4. **Far is z = w.** Vulkan's z runs from 0 to w, where OpenGL's runs from -w (Step 2): the far plane is z = w, not
+   z = 1.
+5. **Depth clamp has no near or far plane.** With depth clamp on (Step 6) only the four side planes count. The caller
+   says which with `depthClip`, so the function needs no pipeline.
+6. **A depth range may run either way.** Step 5's warning: `minDepth` may be the larger of the two, and the
+   specification clamps to the smaller and the larger. `std::clamp` given its bounds the wrong way round is undefined
+   behaviour, so put them in order first.
+
+@plan
+1. In the new `Clipping.cpp`, `OutsidePlanes`: start with no bits set.
+2. x below minus w adds `ClipPlane::MinusX`; x above w adds `ClipPlane::PlusX`. y the same, with `ClipPlane::MinusY`
+   and `ClipPlane::PlusY`.
+3. Only when `depthClip` is true: z below 0 adds `ClipPlane::Near`, and z above w adds `ClipPlane::Far`. Return the bits.
+4. `ClampDepth`: the lower bound is the smaller of the viewport's `minDepth` and `maxDepth` (`std::min`), the upper the
+   larger (`std::max`); return the depth clamped between them with `std::clamp`.
+
+@rules
+x against -w and w: below -w is `MinusX`, above w `PlusX`; y the same, with `MinusY` and `PlusY`; one bit per plane | the view volume (Step 2), and the header: one bit for each plane the position is outside. The test expects each of the six alone, and `PlusX | PlusY | Far` for (2, 2, 2, 1); `MinusY` and `PlusY` swapped is caught. (Which way `MinusY` is on the screen depends on the viewport: above with a positive height, below with a flipped one.)
+z against 0 and w: below 0 is `Near`, above w `Far` | Vulkan's z runs from 0 to w (Step 2). The test expects (0, 0, 1.5, 2) inside and (0, 0, 2.5, 2) beyond `Far`; the far plane at z = 1 is caught.
+outside means strictly beyond: below and above, never equal | the volume's inequalities include their boundaries. The test expects 0 for (1, -1, 1, 1), on three planes at once, and for (0, 0, 0, 1), on the near plane; the near plane written as z at most 0 is caught.
+compared with w as it is | Step 2: a point behind the viewer (w below 0) is outside. The test gives (0, 0, 0.5, -1) and expects both `MinusX` and `PlusX`; comparing with the size of w is caught.
+`depthClip` false: no `Near` and no `Far`, the four side planes as before | Step 6, and the header. The test expects 0 for z = -0.1 and for z = 5, and still `MinusX` for x = -1.5; `depthClip` ignored is caught.
+`ClampDepth` clamps to the smaller of `minDepth` and `maxDepth` below and the larger above | the specification clamps to min(n, f) and max(n, f), n and f being the two (Step 6 measures a range from 1 to 0). The test compares exactly: with 0.25 to 0.75, 0.1 gives 0.25, 0.5 stays and 0.9 gives 0.75; with 1 to 0, -0.2 gives 0, 1.3 gives 1 and 0.3 stays. `minDepth` taken as the lower bound as it is, is caught, by this test and by the GPU depth test of Step 12.
+
+@checks
+
+@hint
+`ClipPlane::MinusX` and the other five are `uint32_t` constants in `Clipping.hpp`, combined with `|=`. `std::clamp`
+does the clamping, but only when its lower bound is not above its upper one: given 1 and 0 as they are, its
+behaviour is undefined. `std::min` and `std::max` of the two give the bounds the right way round.
+
+@pseudo
+namespace FRG::Rasterizer { ... } round the whole file (Steps 11 to 14)
+
+OutsidePlanes(p, depthClip):
+    outside = 0
+    if p.x < -p.w: add MinusX       if p.x > p.w: add PlusX
+    if p.y < -p.w: add MinusY       if p.y > p.w: add PlusY
+    if depthClip:
+        if p.z < 0:   add Near
+        if p.z > p.w: add Far
+    return outside
+
+ClampDepth(depth, viewport):
+    low  = min(viewport.minDepth, viewport.maxDepth)
+    high = max(viewport.minDepth, viewport.maxDepth)
+    return depth clamped to low .. high
+
+@mine
+
+@seen Eight: the plane and clamp tests.
+
+## Step 12 · The viewport transform {quick} `FramebufferPosition ToFramebuffer(const ClipPosition& p, const VkViewport& viewport) noexcept;   VkViewport FlippedViewport(float width, float height, float minDepth = 0.0f, float maxDepth = 1.0f) noexcept;`
+
+@job
+`ToFramebuffer` takes a clip position through the last two of Step 1's three steps: the divide by w, then Step 5's
+viewport transform, to x and y in pixels and a depth. `FlippedViewport` makes the viewport that turns the picture over
+(Step 5): `width` by `height` pixels, y running up, with the depth range given. Both are arithmetic and cannot fail;
+`ToFramebuffer` is meant only for positions that clipping kept.
+
+@idea
+1. **Divide by w, all three.** Normalised device coordinates are clip coordinates divided by w (Step 1): x, y and z.
+2. **A viewport's x and y are its top-left corner.** Its centre is then x + width / 2, and the transform scales x_d by
+   half the width around that centre: x_f = (width / 2) x_d + x + width / 2, and y_f the same with y and height. Step
+   5's figure shows the corner.
+3. **Depth: into the range, with no clamp.** z_f = minDepth + (maxDepth - minDepth) z_d. A range from 1 to 0 turns depth
+   round. Clamping is `ClampDepth`'s (Step 11), and only with depth clamp on.
+4. **A negative height needs no special case.** With y at the bottom edge and a height of -16, the centre is still the
+   middle of the picture, and y_d = -1 lands at the bottom. So `FlippedViewport` puts y at the bottom edge, y = height,
+   and negates the height; with y = 0 the picture would land above the window.
+5. **Only for what clipping kept.** The header says so: dividing by w is right only for positions whose w is above 0.
+   One degenerate case slips through: a position with w exactly 0 at x = y = z = 0 passes every plane (each comparison
+   is then 0 against 0), and the divide gives NaN. What a GPU does with such a point was not measured here, and these
+   functions leave it to the caller. The GPU test of Step 13 clips first, then transforms.
+
+@plan
+1. `ToFramebuffer`: divide the position's x, y and z by its w.
+2. Return a `FramebufferPosition`. Its x is half the viewport's width times the divided x, plus the viewport's x, plus
+   half its width; its y the same with the viewport's y and height; its z is the viewport's `minDepth` plus the
+   difference `maxDepth` minus `minDepth` times the divided z.
+3. `FlippedViewport`: return a `VkViewport` with x `0.0f`, y the height it was given, the width, the height negated,
+   and the depth range as given.
+
+@rules
+x, y and z are each divided by w first | Step 1. z too: the test expects (0, 0, 1, 2) at depth 0.5; a z left undivided is caught.
+x_f = (width / 2) x_d + x + width / 2, and y_f the same with y and height | Step 5, the specification's formula: the viewport's x and y are its top-left corner, not its centre. The test expects (1, 1, 1, 1) through a viewport at (100, 50), 200 by 100, to land at (300, 150), and (-2, -2, 0, 2) through the 16 by 16 canvas at (0, 0), all to within 1e-5. The viewport's x taken as its centre is caught.
+z_f = minDepth + (maxDepth - minDepth) z_d, with no clamp | Step 5, the specification's formula. A range from 1 to 0 turns depth round: the test expects z_d = 0.25 to give 0.75 then. The one test that gives it a depth outside the range, the GPU depth test with depth clamp on, clamps the result itself with `ClampDepth`, so with the depth clamped inside `ToFramebuffer` every test still passes (measured). The "no clamp" is checked only by reading it.
+`FlippedViewport` is x = 0, y = `height`, width = `width`, height = `-height`, and the depth range as given | Step 5: with a negative height, y must name the bottom edge. The test compares all six fields, for 16 by 16 with the default range 0 to 1, and y, height and range for 800 by 600 with 0.1 to 0.9; it checks that y_d = -1 lands at y = 16, the bottom edge, and 1 at y = 0, the top edge. With y = 0 instead, that test and the GPU's flipped-picture test are both caught; the height not negated is caught too.
+
+@checks Two of these draw. The flipped-picture test draws a triangle in the top half with the usual viewport and with
+`FlippedViewport`, and expects every pixel of one to equal the pixel in the mirrored row of the other. The depth test
+draws Step 5's ramp under three depth ranges, with depth clamp off and on, and expects each pixel of row 8 to be drawn
+exactly where `OutsidePlanes` says it is inside, holding `ClampDepth` of `ToFramebuffer`'s depth to within 1e-4, and
+to keep the clear value, 0.5, where it is cut. If it stops at "Build failed:" with "depth clamp needs the depthClamp
+feature" in its message, Step 9's `depthClamp` row is missing: the device never got the feature.
+
+@hint
+A `VkViewport`'s fields are, in order, x, y, width, height, minDepth and maxDepth, so it can be made with braces;
+`FramebufferPosition` likewise has x, y and z. Write the half as `0.5f` (or `/ 2`): `0.5` is a `double`, and a `double` inside the braces of `FramebufferPosition{...}` is a narrowing conversion, which GCC warns about ("narrowing conversion ... from 'double' to 'float'"; MSVC's wording was not checked here).
+
+@pseudo
+ToFramebuffer(p, viewport):
+    xd, yd, zd = p.x / p.w, p.y / p.w, p.z / p.w
+    return { width / 2 * xd + viewport.x + width / 2,
+             height / 2 * yd + viewport.y + height / 2,
+             (maxDepth - minDepth) * zd + minDepth }
+    (width, height, minDepth and maxDepth being the viewport's)
+
+FlippedViewport(width, height, minDepth, maxDepth):
+    return VkViewport { x = 0, y = height, width, height = -height,
+                        minDepth, maxDepth }
+
+@mine
+
+@seen Twelve: the transform tests, and two on the GPU: the flipped picture, and every depth the GPU stores along the
+ramp, under three depth ranges, with depth clamp off and on, as `ToFramebuffer`, `OutsidePlanes` and `ClampDepth` say.
+
+## Step 13 · Clipping a polygon {think} `std::vector<ClipPosition> ClipPolygon(std::span<const ClipPosition> polygon, bool depthClip = true);`
+
+@job
+`ClipPolygon` takes a convex polygon in clip coordinates, its vertices in order, and returns the part of it inside the
+view volume (Step 3), its vertices in order: the vertices that were inside, and a new vertex wherever an edge crosses a
+plane. Nothing inside gives an empty list. With `depthClip` false (depth clamp on), only the four side planes cut. It
+returns a new `std::vector`, so it is not `noexcept`.
+
+@idea
+1. **One plane at a time.** Six planes at once is hard; one plane is easy. The polygon left after one plane is still
+   convex and in order, so the next plane can take it the same way: Sutherland and Hodgman's rule, and the
+   specification's "one half-space at a time" (Step 3).
+2. **A plane as a distance.** Write the inside of each plane as d(P) of 0 or more, where d is linear in x, y, z and w:
+   w + x for -w <= x, w - x for x <= w, w + y and w - y the same, z for the near plane, w - z for the far one. Vulkan's
+   near plane is z = 0: a clipper written for OpenGL uses w + z, and clips Vulkan's near geometry at the wrong place.
+3. **Near and far last.** As planes 4 and 5, so that with `depthClip` false the loop runs four passes and leaves out
+   exactly those two, with no other test.
+4. **Walk every edge.** Each edge runs from a vertex a to the next one, b, and the last vertex's edge back to the first:
+   without that closing edge, one side of the polygon is never cut.
+5. **Two questions for each edge.** Is its start, a, inside (d(a) of 0 or more)? Then keep a, first. Does the edge
+   cross the plane, one end strictly inside and the other strictly outside? Then add a new vertex where d is 0. Because
+   d is linear along the edge, that is t = d(a) / (d(a) - d(b)) of the way from a to b, the point a + t (b - a) in all
+   four coordinates, w included (Step 3). An edge that only touches the plane at a vertex does not cross it: counting
+   it would add a second copy of the same point.
+6. **A new list for each pass.** Changing a vector while walking it goes wrong: each pass builds its result in a new
+   one and then moves it into the one the next pass reads. When nothing is left, there is nothing more to cut.
+
+The figure is that walk:
+
+@figure clipping
+
+@plan
+1. In `Clipping.cpp`, above `ClipPolygon`, in an unnamed namespace: `Distance`, taking a position and a plane number
+   from 0 to 5 and returning that plane's distance, as station 2 lists them.
+2. `ClipPolygon`: copy the polygon's vertices into a list. Six planes when `depthClip` is true, else four.
+3. For each plane, while the list is not empty: start a new, empty list. For each vertex a of the list, with b the
+   vertex after it (the first, after the last), take both distances. If a's is 0 or more, add a. Then, if one distance
+   is above 0 and the other below 0, add the point t of the way from a to b, in x, y, z and w, t being a's distance
+   divided by a's distance minus b's.
+4. Move the new list into the old one. After the last plane, return it.
+
+@rules
+the distances: w + x for -w <= x, w - x for x <= w, w + y and w - y the same, z for the near plane, w - z for the far; 0 or more is inside | the view volume (Step 2): a plane is "d(P) >= 0" for a d linear in x, y, z and w. The near plane written as OpenGL's, w + z, is caught by the first clipping test and by the GPU test.
+near and far are planes 4 and 5, left out when `depthClip` is false | the header: with depth clamp, only the side planes cut. The test expects Step 3's triangle across the near plane to come back with 4 vertices, two of them with z = 0, and with its 3 when `depthClip` is false; `depthClip` ignored is caught.
+each edge runs from a vertex a to the next, b, and the last vertex's edge back to the first | the polygon's last side is an edge too. Without it, the closing edge is never cut, and that is caught by the first clipping test and the GPU test.
+a is kept when d(a) >= 0, before the edge's new vertex, if it has one | a vertex exactly on a plane is inside it, and is kept as it is; keeping only d(a) above 0 is caught. Kept first, then the new vertex, the vertices stay in order: the test compares a triangle wholly inside with what comes back, vertex by vertex in order, and the touching polygon below in order too. The new vertex added before a is caught, by the GPU test alone (measured).
+an edge crosses only when one end is strictly inside and the other strictly outside: (da > 0 and db < 0) or (da < 0 and db > 0) | an edge that only touches the plane at a vertex does not cross it. With "one end at 0 or more and the other not" as the crossing test, the edge from a vertex on the plane to one outside would make a new vertex at t = 0, a second copy of the same point. The test clips (0, 0), (1, 0), (2, 0.5), (0, 0.5), with z = 0.5 and w = 1, whose (1, 0) is on the plane x = w, and expects exactly (0, 0), (1, 0), (1, 0.5), (0, 0.5); the looser crossing test is caught.
+the new vertex is a + t (b - a), t = da / (da - db), in all four coordinates | Step 3's rule: the new vertex is a point of the edge in clip space, w included. The test expects (1, 0, 0.5, 1) a third of the way from (0, 0) to (3, 0); w = 2 half way along an edge from w = 1 to w = 3; y = -1 on the plane y = -w; and z = w = 2 on the far plane. A w kept from a is caught by three tests; t measured from b instead of a is caught too.
+
+@checks The GPU test clips four triangles, among them Step 3's two, with `ClipPolygon`, takes them through Step 12's
+`ToFramebuffer`, and expects every pixel centre at least 0.01 of a pixel from every edge to be lit on the GPU exactly
+when it is inside the polygon, and each triangle to light something. Run the tests says why centres that close to an
+edge are left out.
+
+@hint
+A small function in an unnamed namespace, `Distance(p, plane)` with a `switch` over the plane's number 0 to 5, keeps
+the loop short. Each pass builds its result in a new `std::vector<ClipPosition>` and then moves it into the one the
+next pass reads: changing a vector while walking it goes wrong. `(i + 1) % in.size()` is the index of the next vertex,
+the last one's being the first.
+
+@pseudo
+Distance(p, plane):    (unnamed namespace; 0 or more is inside)
+    0: w + x    1: w - x    2: w + y    3: w - y    4: z    5: w - z
+
+ClipPolygon(polygon, depthClip):
+    in = a copy of the polygon's vertices
+    planes = 6 if depthClip, else 4
+    for each plane from 0 to planes - 1, while in is not empty:
+        out = empty
+        for each i of in:
+            a = in[i];  b = in[(i + 1) % size of in]
+            da, db = Distance(a, plane), Distance(b, plane)
+            if da >= 0: add a
+            if (da > 0 and db < 0) or (da < 0 and db > 0):
+                t = da / (da - db)
+                add a + t (b - a), in x, y, z and w
+        in = out, moved
+    return in
+
+@mine
+
+@seen Sixteen: the clipping tests, and the GPU test. Four triangles, among them Step 3's, clipped by `ClipPolygon` and
+taken through `ToFramebuffer`: every pixel centre 0.01 or more from an edge is lit on the GPU exactly when it is
+inside the polygon.
+
+## Step 14 · A viewport's own rules {quick} `std::vector<std::string> ViewportProblems(const VkViewport& viewport, const VkPhysicalDeviceLimits& limits);`
+
+@job
+`ViewportProblems` checks a viewport against Vulkan's rules for one (`VkViewport`'s valid usage) and the device's
+limits, and returns one message for each rule it breaks, naming the rule's VUID; an empty list when the viewport is
+valid. It neither logs nor refuses: what to do about a bad viewport is the caller's choice.
+
+@idea
+1. **One check per rule, each on its own.** Each of the specification's rules that applies is one check (the two depth
+   rules two comparisons each), eleven in all. A viewport can break several at once, so no check is an `else` of
+   another. Each message says what is wrong and ends with the rule's VUID: the words are yours, the number lets a
+   reader find the rule.
+2. **A width that is not a number must be reported.** NaN fails every comparison, so "the width is at most 0" is false
+   for it, and it would slip through. Ask "is the width more than 0?" and report when the answer is no.
+3. **The height's size, not its sign.** A negative height is allowed (Step 5), so the rule limits the height's size.
+4. **Either y edge can be the lower.** With a negative height, y is the bottom edge and y + height the top, so each of
+   the two is checked against both bounds of `viewportBoundsRange`.
+5. **Depth from 0 to 1.** Vulkan allows depth outside it only with `VK_EXT_depth_range_unrestricted`, which FRG does not
+   enable.
+6. **Nothing about a height of 0, or a negative one.** The one rule about the height's sign,
+   `VUID-VkViewport-apiVersion-07917`, applies only to Vulkan 1.0 with neither `VK_KHR_maintenance1` nor
+   `VK_AMD_negative_viewport_height` enabled: none of the versions FRG runs on.
+
+@plan
+1. `ViewportProblems`: an empty list; the limits' two maximum viewport dimensions as `float` (they are `uint32_t`), and
+   the two ends of `viewportBoundsRange`.
+2. Eleven checks, each on its own, each adding a message that says what is wrong and ends with its VUID in brackets:
+   the width not more than 0 (01770); the width above the first maximum dimension (01771); the height's absolute value
+   above the second (01773).
+3. x below the low bound (01774); x plus the width above the high bound (01232).
+4. y below the low bound (01775); y above the high bound (01776); y plus the height below the low bound (01777); y plus
+   the height above the high bound (01233).
+5. `minDepth` below 0 or above 1 (01234); `maxDepth` below 0 or above 1 (01235). Return the list.
+
+@rules
+one message per rule broken, its VUID in it, for example "the width must be more than 0 (VUID-VkViewport-width-01770)" | the header: one message per rule, naming its VUID. The test gives one bad viewport for each rule and looks for that rule's number ("01770" and so on) in the list: the words are yours, the numbers are not.
+a width not more than 0 is `VUID-VkViewport-width-01770`, a width that is not a number included | the specification: the width must be greater than 0, which a NaN is not. The test gives a width of 0 and a NaN width, and expects 01770 for both; written as "at most 0", the NaN gets through, and that is caught.
+a width above `maxViewportDimensions[0]` is `VUID-VkViewport-width-01771` | the test gives 5000 against a made-up maximum of 4096; the check left out is caught.
+the height's absolute value above `maxViewportDimensions[1]` is `VUID-VkViewport-height-01773` | a negative height is allowed (Step 5), so only its size is limited: the test gives a height of -5000 against 4096, and comparing the height as it is, is caught.
+x below `viewportBoundsRange[0]` is `VUID-VkViewport-x-01774`; x + width above `viewportBoundsRange[1]` is `VUID-VkViewport-x-01232` | the viewport's corners must stay within the device's `viewportBoundsRange` (Step 4). The test reaches each; x + width not checked is caught.
+y below the low bound is `VUID-VkViewport-y-01775`, y above the high one `y-01776`; y + height below the low bound is `y-01777`, above the high one `y-01233` | with a negative height, y is the bottom edge and y + height the top, so either can be the lower corner, and each is checked against both bounds. The test reaches 01776 with y = 9000 and a negative height, and 01777 with y + height = -9000; leaving out the check of y + height against the low bound is caught.
+`minDepth` below 0 or above 1 is `VUID-VkViewport-minDepth-01234`; `maxDepth` the same is `VUID-VkViewport-maxDepth-01235` | the specification, without `VK_EXT_depth_range_unrestricted`. The test gives each of the two -0.5 and 1.5, so both ends of both are checked; `minDepth` above 1 not refused, and `maxDepth` below 0 not refused, are each caught.
+no message for a valid viewport, a flipped one or one with a reversed depth range included, and no rule for a height of 0 | station 6. The test expects an empty list for 1920 by 1080, for depth 1 to 0, and for the flipped viewport of a 1920 by 1080 window, all on made-up limits, so on a machine without a GPU too; and, on the GPU's own limits, for `FlippedViewport(1920, 1080)` and the 16 by 16 canvas. Refusing a negative height is caught by both tests. No test gives a height of 0: refusing it passes every test (measured), so that half is checked only by reading it.
+
+@checks
+
+@hint
+`maxViewportDimensions` is two `uint32_t`s and `viewportBoundsRange` two `float`s: turn the first into `float` once, at
+the top, with `static_cast`. `std::fabs` gives the height's size. Each check is its own `if`, never an `else if`.
+For the width, `!(v.width > 0.0f)` reports a NaN; `v.width <= 0.0f` does not.
+
+@pseudo
+ViewportProblems(v, limits):
+    problems = empty
+    maxW, maxH = limits.maxViewportDimensions[0] and [1], as float
+    lo, hi     = limits.viewportBoundsRange[0] and [1]
+    each its own check, each adding a message ending in its VUID:
+    not (v.width > 0)                    VUID-VkViewport-width-01770
+    v.width > maxW                       VUID-VkViewport-width-01771
+    |v.height| > maxH                    VUID-VkViewport-height-01773
+    v.x < lo                             VUID-VkViewport-x-01774
+    v.x + v.width > hi                   VUID-VkViewport-x-01232
+    v.y < lo                             VUID-VkViewport-y-01775
+    v.y > hi                             VUID-VkViewport-y-01776
+    v.y + v.height < lo                  VUID-VkViewport-y-01777
+    v.y + v.height > hi                  VUID-VkViewport-y-01233
+    v.minDepth < 0 or v.minDepth > 1     VUID-VkViewport-minDepth-01234
+    v.maxDepth < 0 or v.maxDepth > 1     VUID-VkViewport-maxDepth-01235
+    a message says what is wrong, then the VUID in brackets:
+        "the width must be more than 0 (VUID-VkViewport-width-01770)"
+    return problems
+
+@mine
+
+@seen All 18, among them `FlippedViewport` and a viewport of the canvas's size checked against the GPU's own limits.
+
+# Run the tests
+
+## Step 15 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 24)
+TestEngine.bat 24
+REM this lesson and every one before it
+TestEngine.bat 24 upto
+```
+
+@tests
+The device builder records the three features for clipping and depth clamp | the three setters
+gl_ClipDistance cuts a triangle where the clip distance, mixed across the triangle, falls below 0 | the `shaderClipDistance` row
+gl_CullDistance discards a triangle only when it is negative at every vertex | the `shaderCullDistance` row
+MissingDeviceFeatures names depthClamp for a pipeline with depth clamp | the new rule
+Build refuses depth clamp on a device without depthClamp | the new rule, through Lesson 23's `Build`
+OutsidePlanes names each plane of the view volume a position is outside | one bit per plane
+A position with w below 0 is outside the view volume, and depth clamp drops only near and far | w as it is; `depthClip`
+ClampDepth clamps to the viewport's depth range, whichever way it runs | `std::min`, `std::max`
+ToFramebuffer divides by w, then maps -1 to 1 onto the viewport's pixels and depth range | the formulas
+FlippedViewport starts at the bottom edge and has a negative height | `y = height`
+A flipped viewport draws the picture upside down | the GPU agrees with `FlippedViewport`
+The depth stored is the viewport transform's, cut or clamped as the view volume says | the GPU agrees with Steps 11 and 12
+ClipPolygon keeps what is inside, and cuts what crosses a plane, with new vertices on the plane | one plane at a time
+A new vertex lies on the plane and on the edge it cut | `t = d(a) / (d(a) - d(b))`, in all four coordinates
+A triangle with a vertex behind the eye is clipped to the part in front | clipped before the divide
+The GPU covers the pixels ClipPolygon's polygon covers | the GPU agrees with `ClipPolygon`
+ViewportProblems names each rule a viewport breaks | one message per rule
+A flipped viewport and the course's GPU's own limits are valid | no rule against a negative height
+
+**Done when** all 18 pass, and `TestEngine.bat 24 upto` passes too. Seven need a GPU; on a machine without one they
+are skipped, and say so. The GPU test of `ClipPolygon` skips pixel centres within 0.01 of a pixel of an edge: there
+the GPU's snapping of the vertices to 1/256 of a pixel (`subPixelPrecisionBits` 8, line 2 of Step 4's measurements)
+and its rule for a centre exactly on an edge decide, both Lesson 25's, so the test would otherwise fail a correct GPU.
+
+Of 38 small changes to the reference code for this lesson, each a mistake a learner could make (the near plane at
+z <= 0, a NaN width let through, a negative height refused, the closing edge left out, a feature's row left out ...),
+35 are caught by these tests (`renders/mutations.py`, `renders/mutations.out`). The 3 that pass are the rules the steps
+call "checked only by reading it". Two of the 35, a distance feature's row left out, are caught only through the
+validation layer's report: run again with layer 1.4.357 they are caught (`renders/mutations-rows.out`), and with no
+layer they pass (`renders/mutations-nolayer.out`). All of it ran on lavapipe (llvmpipe, a software GPU).
+
+@box At work
+A clipper has awkward cases that a test with friendly triangles never meets: a vertex behind the eye, an edge
+exactly on a plane, w close to 0, a triangle with all three vertices outside but its middle on the screen.
+The habit this lesson's tests show is the one that finds them: write the specification's rule as a reference, draw the
+awkward case, and compare every pixel, leaving out only what the specification leaves to the GPU. The same goes for
+depth: read the depth image back and compare numbers, because a picture of depth hides errors smaller than a colour
+step, and those are the ones that turn into z-fighting.
+@end
+
+# Going deeper
+
+@details Why w, and what the divide does
+A perspective projection puts a vertex's distance from the viewer into w. Dividing x and y by it is what makes far
+things small; dividing z by it is what gives depth its uneven precision, fine near the viewer and coarse far away. Clip
+coordinates are the last place where everything is still linear: a straight edge is a straight line in x, y, z and w
+together, so cutting it there with a plane is exact. After the divide, an edge through w = 0 is not a line segment any
+more, but two pieces running off to opposite infinities, and no rule in normalised device coordinates can put it back
+together.
+@end
+
+# Where this shows up next
+
+- Lesson 25 is the rule for a pixel centre exactly on a triangle's edge, which this lesson's GPU test leaves out,
+  sample locations, and depth bias.
+- Lesson 43 is the depth precision Step 5 mentions, and reversed depth.

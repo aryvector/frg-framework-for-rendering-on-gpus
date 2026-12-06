@@ -1,0 +1,65 @@
+REVIEW1 of Lesson 146 "ReSTIR for direct light" (independent reviewer, 7 November 2026)
+SUMMARY: every number in the text and both tables matches make.out and variants.out, and the pixel figure's numbers
+are right; the findings are missing reasons in Steps 7 and 8 (power normalisation, the kept-target guard, the custom
+index, the 1 pushed, the corner order), two app mistakes that nothing measured (corners out of order, a row-major
+transform), a word ("weight") used for two different things, and the same unmeasured figure data as elsewhere.
+
+What I ran
+- A Python check of the pixel figure (/tmp/work-0/rev146): for the floor point (0.203, 0, 0.492), every light's c_k
+  share, power share and a segment-box test against x [-0.5, 0.5], y [0.25, 0.55], z [-0.35, 0.35]: the eight rows,
+  their shares and the four "hidden by the box" flags all as drawn; the point is pixel (38, 95) of a band, inside the
+  shadow window (224, 89)-(236, 101) of band D.
+- The lights table: power 0.0900 to 1.4033, 15.1348 in all; heights 1.2 to 2.487.
+- variants.out read row by row against Step 5's table and the README.
+- verify_fixits.sh 146a: ok, broken.txt unchanged (fixit 145a, the warm-up, verified with Lesson 145).
+- The figures rendered and looked at; expected.spec's ranges against make.out.
+
+Findings
+
+1. G  lesson.md 142-149, Step 7 @why: Step 4 measures "power sampling not normalised" (band B 0.0170) but no @why row
+   names the code that prevents it, `* totalPower / kLights[k].w`; nor the guard `if (keptTarget > 0.0)` (Lesson 145's
+   "0 when nothing was kept": with no light above the point every candidate has target 0 and W would divide by 0),
+   nor `OffsetRayOrigin` (the shadow ray starting off the floor). Fix: three rows, the first citing Step 4's 0.0170.
+
+2. G  lesson.md 164-172, Step 8: "the box, custom index 1" has no reason, and restir.comp never reads the custom index,
+   so no check can see it; "the push constants 1 and 4" and the plan's 1 bounce have no reason either (maxBounces is
+   declared and never read). Fix: two @why rows: custom index 1 keeps each instance's number unique for the lessons
+   that read it (or say plainly that this shader does not read it), and 1 is the unused maxBounces, kept so the range
+   stays Lesson 135's 8 bytes.
+
+3. G  lesson.md 162-163, Step 8 item 2: "24 corners, four a face ... indices 4f + 0, 1, 2, 0, 2, 3" does not say the
+   four corners must go round the face in order; listed in reading order ((-1,-1), (1,-1), (-1,1), (1,1)) the two
+   triangles leave a quarter of each face open. Nothing measured shows what RunApps says then. Fix: "in order round the
+   face", a @why row, and a variant in variants.py with the corners of every face in reading order, its row in Step
+   5's table.
+
+4. G  lesson.md 170: "column-major | ... the move in the last column, 0.4 its 14th entry" is a reason with no
+   measurement of the mistake it guards against (the matrix written row-major, 0.4 as the 8th entry). Fix: a variant
+   with the row-major transform through RunApps, and its row in Step 5's table.
+
+5. S  diagrams.py bands() lines 25-26, and README.md's table heading "Its weight": "weight 32 x c_k x V" and "weight c_k x
+   V / p_k" use "weight" for the sample's estimate, while two steps later "weight" is RIS's w = p_hat / p. A learner
+   reads band A's "weight" as a resampling weight. Fix: "counts 32 x c_k x V", "counts c_k x V / p_k", and in the
+   README "What one sample counts".
+
+6. G  diagrams.py pixel() lines 97-100 (the rows) are typed in; no recorded run prints them. My check reproduces all of
+   them, so they are right; compute them in diagrams.py from restir.comp's light table (as my check does), so they
+   stay right.
+
+7. S  lesson.md 58-59: "at the point in the figure, the light with the largest c_k is behind the box": say which point
+   it is in the image, pixel (38, 95) of a band, inside the shadow window, so the learner can find it in 146-given.png.
+
+8. S  answer/main.cpp 182 (reference_apps/lesson146/main.cpp 181): "as Lesson 115's app makes them" while the page says
+   Lesson 135's app. Fix: "as Lesson 135's app makes them".
+
+9. S  fixit 146a page.md 12: "Every light is chosen exactly as often as it should be, 10.1%, 20.0%, 29.9% and 40.0%":
+   10.1 and 29.9 are not exact. Fix: "as often as it should be, to within the noise of 400,000 choices".
+
+10. S lesson.md 89-90: "found only because 8,192 pixels average a band's noise down to about 0.001": say which: band C's
+   spread 0.1180 over the square root of 8,192 is 0.0013; that is the number the 2% (0.005) is measured against.
+
+Checked and right (no finding): 3.3 and 2.3 times (0.1943 / 0.0586 = 3.32, 0.1343 / 0.0586 = 2.29); "to within 0.0015";
+the exact values' band spread 0.0768 (measure146.cpp 865); the 64-ray errors; 0.2586 / 32 = 0.0081; 0.2586 / 15.13 =
+0.0171; 2% and 1% (1.019, 1.0135); every row of Step 5's table against variants.out; the box's extent from the
+transform; the 14th entry 0.4; Contribution = albedo / pi x I x cos / d^2; Lesson 140's shadow ray stopping short
+(140 answer line 66-68); Lessons 147 and 148; fixit 146a's 0.74 arithmetic and broken.txt.

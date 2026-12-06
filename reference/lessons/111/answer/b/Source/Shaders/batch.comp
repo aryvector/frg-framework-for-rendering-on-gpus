@@ -1,0 +1,112 @@
+//@@ step 12
+#version 450
+//@@ step 12 until 13
+// The batching: one invocation a toy. Invocations 0 to 11 each write one draw command, for the pair of material and
+// shape that is their number: where its run of the sorted list starts, and how many toys it holds.
+//@@ step 13
+// The batching: one invocation a toy. Every kept toy works out its rank, the number of kept toys that come before it
+// in the order material, then shape, then number, and writes its number at that slot of the sorted list: no two toys
+// share a slot, and no atomics, so the list is the same every frame. Invocations 0 to 11 each also write one draw
+// command, for the pair of material and shape that is their number: its run of the sorted list.
+//@@ step 12
+layout(local_size_x = 64) in;
+
+struct Toy
+{
+    vec3  centre;
+    float radius;
+    uint  material;
+    uint  shape;
+    float tint;
+    uint  unused;
+};
+
+struct Shape
+{
+    uint indexCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint unused;
+};
+
+struct Command   // VkDrawIndexedIndirectCommand: 20 bytes
+{
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint firstInstance;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Toys
+{
+    Toy toys[256];
+};
+
+layout(std430, set = 0, binding = 1) readonly buffer Shapes
+{
+    Shape shapes[4];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer Visible
+{
+    uint visible[256];
+};
+
+//@@ step 13
+layout(std430, set = 0, binding = 3) writeonly buffer Sorted
+{
+    uint sorted[256];
+};
+
+//@@ step 12
+layout(std430, set = 0, binding = 4) writeonly buffer Commands
+{
+    Command commands[12];
+};
+
+// The key: the material in the high part, the shape in the low, so that each material's runs come together.
+uint Key(uint t)
+{
+    return toys[t].material * 4u + toys[t].shape;
+}
+
+void main()
+{
+    const uint t = gl_GlobalInvocationID.x;
+    if (t >= 256u)
+        return;
+
+    if (t < 12u)
+    {
+        // Command t: the kept toys of key t start after every kept toy of a smaller key, and are as many as have key t.
+        uint before = 0u, count = 0u;
+        for (uint k = 0u; k < 256u; ++k)
+        {
+            if (visible[k] == 0u)
+                continue;
+            const uint key = Key(k);
+            if (key < t) before += 1u;
+            else if (key == t) count += 1u;
+        }
+        const Shape s = shapes[t % 4u];
+        commands[t] = Command(s.indexCount, count, s.firstIndex, s.vertexOffset, before);
+    }
+
+//@@ step 13
+    if (visible[t] == 0u)
+        return;
+    const uint key = Key(t);
+    uint rank = 0u;
+    for (uint k = 0u; k < 256u; ++k)
+    {
+        if (visible[k] == 0u)
+            continue;
+        const uint other = Key(k);
+        if (other < key || (other == key && k < t))
+            rank += 1u;
+    }
+    sorted[rank] = t;
+//@@ step 12
+}
+//@@ end

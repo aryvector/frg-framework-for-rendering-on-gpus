@@ -1,0 +1,880 @@
+lesson: 32
+title: Push descriptors, dynamic offsets and descriptor copies
+emoji: 📌
+kind: Engine
+time: about two and a half hours: ten minutes of warm-up, forty-five of reading with measurements, then seven steps, each checked.
+
+# Warm-up
+
+One fixit from Lesson 31, about ten minutes. A colleague's frames each fill their buffer, and the validation layer
+objects twice a frame: before you open a hint, say in what order a frame's set must be written, recorded and
+submitted.
+
+@fixit 31a
+
+# Before you start
+
+@outcome
+Three ways to hand a shader its buffers other than a set written for every use: one set bound at many dynamic offsets
+into one buffer, descriptors pushed straight into the command buffer with no set at all, and descriptors copied from
+one set into another. Measured on the course's GPU: each one working, through `fill.comp`, and each one's rules broken,
+reported by the validation layer alone, or in two cases by nothing. Your FRG gains 11 functions in a new file,
+`DescriptorCommands.cpp`, with checks of the rules a test can run without a GPU; 5 of the 12 tests need a GPU.
+
+**Time:** about two and a half hours: ten minutes of warm-up, forty-five of reading with measurements, then seven
+steps, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Four ways to give a shader a buffer {background}
+
+Lessons 30 and 31 gave a shader its buffer through a set: allocated from a pool, written, bound. That is one set per
+combination of resources, and a renderer that draws a thousand objects, each with its own slice of per-object data,
+would make and write a thousand sets. Vulkan has three other ways:
+
+@figure three
+
+Each changes where the buffer is named. A dynamic offset keeps one set and [[moves]] its range along a buffer at every
+bind. A push descriptor has no set: the descriptors are recorded into the command buffer itself. A copy fills a new
+set from one already written. The next seven steps measure each, and their rules.
+
+## Step 2 · One set, many slices: dynamic offsets {background}
+
+A binding of type `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC` (or `UNIFORM_BUFFER_DYNAMIC`) is written like a plain
+storage buffer, with a buffer, an offset and a range. Each `vkCmdBindDescriptorSets` then adds an offset of its own.
+The specification: "The effective offset used for dynamic uniform and storage buffer bindings is the sum of the
+relative offset taken from pDynamicOffsets, and the base address of the buffer plus base offset in the descriptor
+set. The range of the dynamic uniform and storage buffer bindings is the buffer range as specified in the descriptor
+set." On the course's GPU, one set written once with offset 0 and range 1024, bound twice, before two dispatches of
+`fill.comp`:
+
+@terminal renders/make.out 30-32
+
+@figure slices
+
+The two slices at 2048 and 6144 bytes were filled, the first 1024 bytes were not: the set's own offset of 0 was never
+used alone. One set, written once, served two dispatches with two different slices, and a thousand objects would take
+the same one set.
+
+## Step 3 · How many offsets, and in what order {background}
+
+`vkCmdBindDescriptorSets` takes one offset for each dynamic descriptor of the sets it binds, and the specification
+says which goes where: "pDynamicOffsets includes one element for each array element in each dynamic descriptor type
+binding in each set. Values are taken from pDynamicOffsets in an order such that all entries for set N come before set
+N+1; within a set, entries are ordered by the binding numbers in the descriptor set layouts; and within a binding
+array, elements are in order." The same set, bound with no offset at all:
+
+@terminal renders/make.out 33-34
+
+Reported at the bind, by the validation layer: VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359, the count "must
+be equal to the total number of dynamic descriptors". The order is by binding number, not by the order the bindings
+were added to the set layout, and the two can differ. A set layout built from one shader's reflection (Lesson 30, Step
+15) adds its bindings in number order, because Lesson 17 sorts what it reflects (Step 14). But two stages merged add
+the first stage's bindings, then the second stage's new ones; and a set layout built by hand adds them in the order
+written. The set layout Step 11's test uses is such a one, declared binding 5 first:
+
+@figure order
+
+## Step 4 · Where a slice may start, and end {background}
+
+An offset must be a multiple of the device's alignment for its type: `minUniformBufferOffsetAlignment` for a dynamic
+uniform buffer (VUID 01971), `minStorageBufferOffsetAlignment` for a dynamic storage buffer (01972). And the slice must
+end inside the buffer: "the sum of the effective offset and the range of the binding must be less than or equal to the
+size of the buffer" (01979). On the course's GPU, an offset of 8, and an offset of 7680 with the range of 1024 in a
+buffer of 8192 bytes:
+
+@terminal renders/make.out 1-4
+
+@terminal renders/make.out 35-38
+
+Both reported at the bind, by the layer alone. Both alignments are 16 on the course's GPU, and the specification allows
+any power of two up to 256 ("256" is the largest a device may require), so slices of a buffer are laid out at a stride
+of their size rounded up to the alignment: 64-byte slices with an alignment of 256 are 256 bytes apart, 1024-byte ones
+1024. FRG's `DynamicStride` does that arithmetic. The limits on how many dynamic buffers a pipeline layout may
+hold, across all its sets ("the maximum number of dynamic uniform buffers that can be included in a pipeline layout"),
+are the other numbers above: at least 8 dynamic uniform buffers and 4 dynamic storage buffers on every device, 500,000
+on this one.
+
+One more rule catches a set written the way Lesson 31's examples write one, with a range of `VK_WHOLE_SIZE`: "if the
+range was set with VK_WHOLE_SIZE then pDynamicOffsets which corresponds to the descriptor binding must be 0"
+(VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715). A whole buffer has no room to move along. On the course's GPU:
+
+@terminal renders/make.out 39-40
+
+A dynamic binding is written with the size of one slice as its range, never `VK_WHOLE_SIZE`.
+
+## Step 5 · Descriptors in the command buffer: push descriptors {background}
+
+The specification: "Push descriptors are a small bank of descriptors whose storage is internally managed by the
+command buffer rather than being written into a descriptor set and later bound to a command buffer." The same
+`VkWriteDescriptorSet` list as Lesson 31's, given to `vkCmdPushDescriptorSetKHR` with a pipeline layout and a set
+number, where "the dstSet member is ignored":
+
+@figure push
+
+It is a device extension's command, `VK_KHR_push_descriptor`, which Vulkan 1.4 made part of the core. FRG asks for
+Vulkan 1.4 and accepts 1.3 when that is all the loader offers; the second line of the output below is the version the
+course's loader offers, and the third is the validation layer whose words this page quotes. Either way FRG finds the
+extension's name, `vkCmdPushDescriptorSetKHR`, at run time with `vkGetDeviceProcAddr`, on a device made with the
+extension: one code path for a 1.3 device and a 1.4 one, with no need for the loader to export an extension's command
+as a function to link against (`vkGetDeviceProcAddr` is the way the specification gives for any command).
+On the course's GPU, a device made with the extension, its limit, the command found, then `fill.comp` with its buffer
+pushed at offset 1024:
+
+@terminal renders/make.out 5-14
+
+Filled, with no pool, no set and no `vkUpdateDescriptorSets`. "When a command buffer begins recording, all push
+descriptors are undefined": a command buffer pushes what its draws need before them. And "Push descriptors do not use
+dynamic offsets. Instead, the corresponding non-dynamic descriptor types can be used and the offset member of
+VkDescriptorBufferInfo can be changed each time the descriptor is written": to give the next draw another slice, push
+again with another offset.
+
+**The push's own two rules.** It takes at least one write: `descriptorWriteCount` "must be greater than 0", an
+implicit rule with a VUID ending in `arraylength`. Pushed with none:
+
+@terminal renders/make.out 15-17
+
+And `set` must be the number of the pipeline layout's push set layout: "less than
+VkPipelineLayoutCreateInfo::setLayoutCount" (VUID-vkCmdPushDescriptorSet-set-00364: the 1.4 specification names the
+rules of the core command; the 1.3 specification named them after the extension's, VUID-vkCmdPushDescriptorSetKHR-set-00364) and "the unique set number in
+the pipeline layout that uses a descriptor set layout that was created with
+VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT" (00365; the 1.4 name of the flag that FRG and the 1.3 specification
+call `VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR`). On the course's GPU, a push at set 1 of a pipeline
+layout that has one set, then a dispatch, ten runs of each case, each run a process of its own. First under the tests'
+messenger, which this program keeps as every test of the course does: its callback returns `VK_TRUE` for every error
+the layer reports, and the layer then does not pass the call on ([Lesson 31](lesson:31#step-3), Step 3). Then let
+through, that messenger removed. Last, let through again, the same push with no dispatch after it, so that a crash
+cannot come from the dispatch:
+
+@terminal renders/make.out 73-84
+
+The validation layer (1.4.357) reported the push (00364, by its 1.4 name) and, where there was one, the dispatch, whose
+shader reads a set 0 that nothing was bound or pushed to (VUID-vkCmdDispatch-None-08600). Under the tests' messenger
+the queue went idle in every run. Let through, the process died, `SIGSEGV`, in every run: with the dispatch, always
+after `vkQueueSubmit` had returned and before `vkQueueWaitIdle` did; with no dispatch, once before `vkQueueSubmit` returned
+and nine times after it. So the push alone, let through, was enough. Breaking a rule has undefined behaviour:
+the validation layer may report it, the driver need not, and a crash is one of the things undefined behaviour allows.
+`PushDescriptors` is given the pipeline layout as a handle, which says nothing of its sets, so this rule is the
+caller's to keep.
+
+## Step 6 · The rules of a push set layout {background}
+
+A set layout for pushing is made with `VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR`, and rules come with
+it. On the course's GPU, four of them broken:
+
+@terminal renders/make.out 18-29
+
+Every one reported by the validation layer (1.4.357), and none made: each call returned -1000011001,
+`VK_ERROR_VALIDATION_FAILED`. That is the tests' messenger at work (Step 5): the layer did not pass the calls on. The
+same four let through, that messenger removed, in a process of their own:
+
+@terminal renders/make.out 55-67
+
+Reported again, then handed to the driver, which made every one (results 0). On the course's GPU nothing but the
+validation layer stands between these mistakes and a set, set layout or pipeline layout that breaks the rules. Here
+are the eight rules of a push set layout in one table: the four just measured, and four more, not measured, that keep
+other types and flags out of it. "FRG checks it" means `ValidatePushDescriptorLayout` (Step 13) reports it before Vulkan
+sees the set layout.
+
+| The rule | VUID | Measured here (layer 1.4.357) | FRG checks it |
+|---|---|---|---|
+| no set is allocated from a push set layout | VkDescriptorSetAllocateInfo-pSetLayouts-00308 | reported; let through, the set was made | no: a rule of allocation, not of the set layout |
+| no dynamic buffer in it (why Step 5 pushes again with a new offset instead) | VkDescriptorSetLayoutCreateInfo-flags-00280 | reported; let through, made | yes |
+| at most `maxPushDescriptors` descriptors in all (32 on the course's GPU, the specification's minimum) | VkDescriptorSetLayoutCreateInfo-flags-00281 | reported; let through, made | yes |
+| at most one push set layout in a pipeline layout | VkPipelineLayoutCreateInfo-pSetLayouts-00293 | reported; let through, made | no: a rule of the pipeline layout |
+| no inline uniform block | VkDescriptorSetLayoutCreateInfo-flags-02208 | not measured | yes |
+| no mutable descriptor | VkDescriptorSetLayoutCreateInfo-flags-04591 | not measured | yes |
+| not also `VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT` | VkDescriptorSetLayoutCreateInfo-flags-04590 | not measured | yes |
+| no binding flagged update-after-bind, update-unused-while-pending or variable-count (three of the four flags of Lesson 42's bindless table) | VkDescriptorSetLayoutBindingFlagsCreateInfo-flags-03003 | not measured | yes |
+
+Each VUID in the table starts with `VUID-`, left out to keep the column narrow. Vulkan 1.4 has one rule more,
+VUID-VkDescriptorSetLayoutCreateInfo-flags-10354: "If flags contains VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
+and the VK_KHR_push_descriptor extension is not enabled, pushDescriptor must be enabled" (1.4's feature for the same
+thing). It asks nothing of a device made with the extension, which is the device FRG pushes on (Step 14). And which
+extensions and features a device has is not in a set layout's description, so `ValidatePushDescriptorLayout` leaves the
+rule out: its header lists it under "Not checked".
+
+## Step 7 · Copying descriptors {background}
+
+`vkUpdateDescriptorSets` takes copies as well as writes: its last two parameters, which Lesson 31's `Update` passed as
+0 and null. A `VkCopyDescriptorSet` names a source set, binding and element, a destination set, binding and element,
+and a count. On the course's GPU, set A written with a buffer, its binding 0 copied into set B, which was never
+written, then `fill.comp` through set B:
+
+@terminal renders/make.out 41-45
+
+@figure copy
+
+Set B now points at A's buffer, at A's range: `fill.comp` wrote words 1024 to 1279, which are bytes 4096 to 5119,
+the range A was written with. A copy carries the descriptor itself, the buffer and the range, not which set or
+binding it came from. The rule the copy keeps is that "The type of dstBinding within dstSet must be equal to the type
+of srcBinding within srcSet": copied into a set whose binding 0 is a dynamic storage buffer,
+
+@terminal renders/make.out 46-47
+
+reported by the layer, VUID-VkCopyDescriptorSet-dstBinding-02632. And a binding with immutable samplers keeps them
+against a copy as against a write ("dstSet must not have been allocated with a [[layout]] that included immutable
+samplers for dstBinding", for a `SAMPLER` binding):
+
+@terminal renders/make.out 53-54
+
+A copy is also a write to the destination set, with the warm-up's rule: "If the dstSet member of any element of
+pDescriptorWrites or pDescriptorCopies is bound, accessed, or modified by any command that was recorded to a command
+buffer which is currently in the recording or executable state, ... that command buffer becomes invalid." Set B bound
+in a command buffer, then copied into, then that command buffer submitted:
+
+@terminal renders/make.out 50-52
+
+A copy is how a renderer can build many sets that share most of their descriptors: write one, copy it into the
+others, and write only what differs, before recording the commands that bind them.
+
+## Step 8 · A copy onto itself {background}
+
+A copy's source and destination may be the same set, with one rule:
+VUID-VkCopyDescriptorSet-srcSet-00349, "If srcSet is equal to dstSet, then the source and destination ranges of
+descriptors must not overlap". Set A's binding 0 copied onto itself breaks it:
+
+@terminal renders/make.out 48-49
+
+Nothing. The same copy let through, the tests' messenger removed, as in Step 6:
+
+@terminal renders/make.out 68-69
+
+Nothing again: the validation layer installed here (1.4.357) did not report it either way; another layer may. So
+this is a rule only a check of FRG's own can catch here: FRG's `ValidateDescriptorCopy` (Step 15)
+reports it, and its test checks that it does.
+
+The same holds for a copy from a binding declared with a count of 0. The specification has a rule for it since an
+update newer than the 1.4.357 installed here (the 1.4.367 specification has it), VUID-VkCopyDescriptorSet-srcBinding-12533,
+and 12534 for the destination; neither the 1.4.357 nor the 1.3.275 specification has them. Set A's binding 0 of count 0 copied into set B, each run in a process of its own, so that whatever
+the driver did with it could touch no other measurement:
+
+@terminal renders/make.out 70-72
+
+Nothing, in every run: the validation layer installed here (1.4.357) did not report it, and lavapipe took the copy
+without a word.
+
+# Part 2 · Where the code goes
+
+## Step 9 · One new file {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/src/Descriptors/DescriptorCommands.cpp` (new) | dynamic offsets, then push descriptors, then copies | 10 to 16 |
+
+`frg/include/Descriptors/DescriptorCommands.hpp` declares them, and its comments say what each checks. Everything in the
+file goes inside `namespace FRG::Descriptors`. A test that pushes makes its device with
+`DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)`: FRG needs no setter of its own
+for an extension with no features to turn on. Run `TestEngine.bat 32` (Linux: `./TestEngine.sh 32`) before writing
+anything. All 12 tests wait (the first two shown):
+
+@terminal sim/step-0.txt 3-8
+
+@terminal sim/step-0.txt 33-48
+
+# Part 3 · Build it
+
+## Step 10 · Dynamic buffers counted {quick} `bool IsDynamicBuffer(VkDescriptorType type) noexcept;   uint32_t CountDynamicOffsets(const std::vector<DescriptorBinding>& bindings) noexcept;   VkDeviceSize DynamicStride(VkDeviceSize size, VkDeviceSize alignment) noexcept;`
+
+@job
+Three small answers about dynamic buffers, none of which needs a GPU or can fail. `IsDynamicBuffer` says whether a
+descriptor type takes an offset each time its set is bound. `CountDynamicOffsets` says how many offsets a bind of a set
+with these bindings takes. `DynamicStride` says how far apart two slices of one buffer must start, given a slice's size
+and the device's alignment. They open the new file, `frg/src/Descriptors/DescriptorCommands.cpp`.
+
+@idea
+1. **Two dynamic types.** Only `UNIFORM_BUFFER_DYNAMIC` and `STORAGE_BUFFER_DYNAMIC` take an offset at a bind
+   (Step 2); the plain uniform and storage buffers, and every other type, take none.
+2. **An offset per element.** A bind takes one offset for each array element of each dynamic binding (Step 3), so the
+   count adds up each dynamic binding's count, not 1 a binding. The bindings are `DescriptorBinding`s, as a set layout
+   keeps them (its `Bindings()`, [Lesson 30](lesson:30#step-14), Step 14).
+3. **Rounding up with a mask.** A slice starts at a multiple of the alignment (Step 4), and Vulkan makes both
+   alignments powers of two, so rounding up needs no division: add one less than the alignment, then clear every bit
+   below the alignment's own bit, which one less than the alignment has set.
+4. **The alignment that means none.** The header allows 0 or 1 for "no alignment". 1 rounds nothing. For 0 the mask
+   goes wrong: one less than 0 wraps round to all ones in an unsigned number, its complement is 0, and every size
+   would become 0. Both give the size back as it is.
+
+@plan
+1. `IsDynamicBuffer`: true when the type is `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC` or
+   `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC`, false for any other.
+2. `CountDynamicOffsets`: start at `0u`; for each binding whose type `IsDynamicBuffer` calls dynamic, add the binding's
+   count. Return the sum.
+3. `DynamicStride`: an alignment of `0u` or `1u` gives the size back. Otherwise add one less than the alignment to the
+   size, then keep only the bits that the complement of one less than the alignment keeps. Return that.
+
+@rules
+`IsDynamicBuffer` is true for `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC` and `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC`, false for every other type | Step 2: the plain uniform and storage buffers take no offset at a bind. The test asks of five types: the two dynamic ones, the plain uniform and storage buffers, and a combined image [[sampler]].
+`CountDynamicOffsets` adds each dynamic binding's count, not 1 a binding | Step 3: "one element for each array element". The test has a dynamic binding of 1, a dynamic one of 3 and a combined image [[sampler]] of 8, and expects 4; no bindings, and two plain buffers, give 0.
+`DynamicStride` rounds the size up to the next multiple of the alignment | Step 4: a slice starts at a multiple of the alignment. The test asks for 64 at 256 (256), 256 at 256 (256), 257 at 256 (512) and 0 at 256 (0).
+an alignment of 0 or 1 gives the size back unchanged | the header: the alignment is "a power of two, or 0 or 1 for none". The test passes 100 with each and expects 100.
+
+@checks
+
+@hint
+`IsDynamicBuffer` is one `||` of two comparisons; `CountDynamicOffsets` is a range-`for` over the bindings. In the stride, test for
+0 and 1 before the mask is used; `VkDeviceSize` is a 64-bit unsigned number, so `alignment - 1` of 0 does wrap round,
+it does not go negative.
+
+@pseudo
+IsDynamicBuffer(type):
+    type is UNIFORM_BUFFER_DYNAMIC or STORAGE_BUFFER_DYNAMIC
+
+CountDynamicOffsets(bindings):
+    count = 0
+    for each binding b: if IsDynamicBuffer(b.type): count += b.count
+    return count
+
+DynamicStride(size, alignment):
+    if alignment is 0 or 1: return size
+    return (size + alignment - 1) & ~(alignment - 1)
+
+@mine
+
+@seen Three: the type test, the count of offsets, and the stride.
+
+## Step 11 · The offsets checked {think} `std::vector<std::string> ValidateDynamicOffsets(const std::vector<DescriptorBinding>& bindings, std::span<const uint32_t> offsets, const VkPhysicalDeviceLimits& limits);`
+
+@job
+Check a list of dynamic offsets, as `vkCmdBindDescriptorSets` would take them for one set of these bindings, against
+the device's two alignment limits, before anything is recorded. The result is one message per problem, each naming its
+VUID; empty means the offsets fit. It reports a wrong number of offsets, and an offset that is not a multiple of its
+binding's alignment. Where a slice ends it does not check, and cannot.
+
+@idea
+1. **The count first, and alone.** `CountDynamicOffsets` (Step 10) gives how many offsets a bind of these bindings
+   takes. With any other number, which offset belongs to which binding is unknown: there is no pairing to judge, so the
+   check reports the count and stops. Going on would also read past the end of a list that is too short.
+2. **The pairing is by binding number.** Vulkan gives the offsets to the dynamic bindings in order of binding number,
+   then element by element within an array (Step 3), whatever order the bindings were declared in; Step 3's figure has
+   a set layout declared out of order. So the dynamic bindings (`IsDynamicBuffer`, Step 10) are gathered and sorted by
+   number. Pointers to the caller's bindings are enough to read them in that order, and copy none of their immutable
+   samplers.
+3. **One running index.** Walking the sorted bindings, each element takes the next offset of the list: the index [[moves]]
+   once per element, not once per binding.
+4. **Each offset by its own type's alignment.** A dynamic uniform buffer's offset must be a multiple of
+   `minUniformBufferOffsetAlignment` (01971), a dynamic storage buffer's of `minStorageBufferOffsetAlignment` (01972),
+   and the two may differ. An alignment of 1 asks for nothing; one of 0 is not a real limit, and a remainder by 0 would
+   be a division by zero, which C++ leaves undefined: both are skipped.
+5. **What it cannot see.** Where a slice ends (01979) and the rule for a range of `VK_WHOLE_SIZE` (06715) need the
+   buffer's size and the range the set was written with, which the bindings do not hold: those are left to the
+   validation layer (Step 4).
+
+@figure validate_offsets
+
+@plan
+1. Ask `CountDynamicOffsets` for the number needed. If the list holds another number, add the count message and return
+   the list at once.
+2. Collect pointers to the bindings whose type `IsDynamicBuffer` calls dynamic, and sort them by binding number with
+   `std::sort`.
+3. Keep one index into the offsets, starting at `0u`.
+4. For each sorted binding, its alignment is `minUniformBufferOffsetAlignment` for a dynamic uniform buffer and
+   `minStorageBufferOffsetAlignment` otherwise. For each of its elements, in order: when the alignment is above `1u`
+   and the offset at the index is not a multiple of it, add the alignment message, with 01971 for a uniform buffer and
+   01972 for a storage buffer; then move the index on by one.
+5. Return the list. The exact words of both messages are in the rules.
+
+@rules
+the count first, and alone: with a number of offsets other than `CountDynamicOffsets(bindings)`, one message, `dynamic offsets: N given, M needed, one per dynamic descriptor (VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)`, and nothing else | the header (00359). With the wrong number, which offset belongs to which binding is unknown. The test gives one offset for two, and none, and expects 00359 each time, and "1 given, 2 needed" for the first. Going on would read past the end of a list that is too short, which is undefined behaviour. Measured with the `return` after the count message taken out (renders/mutations.out): the test crashed, `CRASHED`, and the crash ended the run at 3 of 12 passing. The test does not count the messages, so it catches the missing stop only through that crash, which undefined behaviour does not promise.
+the offsets go to the dynamic bindings sorted by binding number, and within a binding to its elements in order | the header; Step 3. The test declares binding 5 (two elements, storage) before binding 0 (uniform), with alignments of 256 for uniform and 64 for storage. Its first list, 256, 64, 128, is in number order: 256 for binding 0, then 64 and 128 for binding 5's two elements, all valid. Its second list, 64, 128, 256, is in declared order; read by number, 64 goes to binding 0, which needs a multiple of 256, and the test expects a message with "binding 0" and 01971.
+each offset against its own binding's alignment: `minUniformBufferOffsetAlignment` for a dynamic uniform buffer, reported with `VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01971`; `minStorageBufferOffsetAlignment` for a dynamic storage buffer, with `...-pDynamicOffsets-01972` | the header. The two alignments may differ: the test uses 256 and 64, and an offset of 64 is right for the storage buffer and wrong for the uniform one; it expects 01971 and not 01972. An offset of 32 for the storage buffer gets 01972.
+a misaligned offset's message says where it is: `dynamic offset I (binding B, element E) is V, not a multiple of A (VUID-...)`, I being its place in the list | the caller can find the offset in the list and the binding in the set layout. The test reads "binding 0" and the VUID's number.
+the end of a slice is not checked | the header's "Not checked": 01979 and 06715 need the buffer's size and the written range, which the bindings do not know.
+
+@checks
+
+@hint
+Step 10's `CountDynamicOffsets` gives the number needed, and `IsDynamicBuffer` picks the bindings to sort. `std::sort`
+with a lambda comparing `binding` sorts a `std::vector<const DescriptorBinding*>`. One running index into `offsets`,
+advanced once per element (not once per binding), does the pairing; `std::to_string` turns the numbers into text.
+
+@pseudo
+problems = empty list
+needed = CountDynamicOffsets(bindings)
+if offsets.size() != needed:
+    add "dynamic offsets: " + offsets.size() + " given, " + needed
+        + " needed, one per dynamic descriptor"
+        + " (VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)"
+    return problems
+dynamic = pointers to the bindings for which IsDynamicBuffer(type)
+sort dynamic by binding number
+next = 0
+for each b in dynamic:
+    uniform = b.type is UNIFORM_BUFFER_DYNAMIC
+    alignment = limits.minUniformBufferOffsetAlignment if uniform,
+                else limits.minStorageBufferOffsetAlignment
+    for element = 0 to b.count - 1, next += 1 after each:
+        if alignment > 1 and offsets[next] % alignment != 0:
+            add "dynamic offset " + next + " (binding " + b.binding
+                + ", element " + element + ") is " + offsets[next]
+                + ", not a multiple of " + alignment + " (VUID-"
+                + "vkCmdBindDescriptorSets-pDynamicOffsets-01971)"
+                (01972 in place of 01971 when not uniform)
+return problems
+
+@mine
+
+@seen Five: the number and alignment of the offsets, and their order.
+
+## Step 12 · A set bound with its offsets {quick} `void BindDescriptorSet(VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint, VkPipelineLayout layout, uint32_t setIndex, VkDescriptorSet set, std::span<const uint32_t> dynamicOffsets = std::span<const uint32_t>()) noexcept;`
+
+@job
+Record the bind of one descriptor set, at index `setIndex` of a pipeline layout, with its dynamic offsets. A set
+without dynamic buffers is bound with none, the default. Nothing is returned, and nothing can fail here: a mistake shows
+later, as a validation message at the bind or as the wrong memory written.
+
+@idea
+1. **One set, one plain line.** `vkCmdBindDescriptorSets` binds any number of sets in a row; the common case is one, so
+   this makes a call site one plain line. Binding sets 0 to 2 together is one `vkCmdBindDescriptorSets` by hand.
+2. **The index the caller names.** The set goes to the number given, `firstSet` in Vulkan's words, which matters as
+   soon as a pipeline layout has more than one set.
+3. **The offsets as given.** Each bind adds its own offsets to the written one: Step 2's figure, one set written once at
+   offset 0 landing on a different slice at each bind. A set without dynamic buffers is bound with none, the header's
+   default: an empty span, whose data Vulkan does not read with a count of 0.
+4. **No check here.** The bind is in the middle of recording, once per draw; Step 11's check is the caller's, once, in a
+   test or a debug build.
+
+@plan
+1. Call `vkCmdBindDescriptorSets` with the command buffer, the bind point, the pipeline layout, the set index as the
+   first set, a count of `1u` and the address of the set, then the number of offsets (cast to 32 bits) and their data.
+
+@rules
+one `vkCmdBindDescriptorSets` of one set, with `setIndex` as its `firstSet` | the set goes to the index the caller names. The GPU test's pipeline layout has the same set layout twice, and `fill1.comp` (`fill.comp` reading set 1) reads the set at index 1. A decoy set, pointing at a buffer of its own, is bound at 0 and 1 first: bound at 1, the test's set replaces it and fills the two slices; bound at 0, the decoy stays at 1 and its buffer is filled instead, which the test checks. Two sets of one set layout make the wrong index valid Vulkan, so the test fails plainly instead of leaving the driver a set it never got.
+the offsets are passed on as given: their number and their data | Step 2: each bind adds its own offset to the written one. The test binds at offsets of one stride and of two strides, checks both slices filled and the first slice, at offset 0, untouched, and fails on any validation error.
+
+@checks It needs a GPU, and fails on any validation error reported while it runs, where the layer is installed.
+
+@hint
+`vkCmdBindDescriptorSets` takes a count of sets and a pointer to them: one set is a count of 1 and the address of the
+`set` parameter. The span's `size()` is a `size_t`, and the offset count a `uint32_t`: a `static_cast` says so.
+
+@pseudo
+vkCmdBindDescriptorSets(commandBuffer, bindPoint, layout,
+                        firstSet = setIndex, 1 set, &set,
+                        dynamicOffsets.size(), dynamicOffsets.data())
+
+@mine
+
+@seen Six: one set bound at index 1 at two dynamic offsets filled two slices, and left the start of the buffer alone.
+
+## Step 13 · The push limit, and a push set layout's rules {think} `uint32_t MaxPushDescriptors(const Devices::Device& device);   std::vector<std::string> ValidatePushDescriptorLayout(const DescriptorSetLayoutDesc& desc, uint32_t maxPushDescriptors);`
+
+@job
+Two functions for push set layouts. `MaxPushDescriptors` reads from the device the most descriptors a push set layout
+may hold, and answers 0 when the physical device does not offer `VK_KHR_push_descriptor`. `ValidatePushDescriptorLayout`
+checks a set layout's description against the rules of Step 6 that the description alone shows, and its count against
+that limit, before Vulkan sees it: one message per rule broken, empty when it keeps them all. The two share no code:
+stations 1 and 2 are the first, 3 to 5 the second, and the rules come in the same two groups. Between the two
+functions is a good place to pause.
+
+@idea
+1. **Is the extension there?** The limit is not in `VkPhysicalDeviceLimits`: it belongs to `VK_KHR_push_descriptor`, in
+   a structure of the extension's, and Vulkan allows a structure in a `pNext` chain only where it is supported. So the
+   first question is whether the physical device lists the extension: `vkEnumerateDeviceExtensionProperties` answers,
+   on the device's physical handle (`PhysicalHandle`, [Lesson 10](lesson:10#step-28), Step 28). Without it the answer is
+   0: no push set layout with a descriptor in it fits.
+2. **The limit, through a chained structure.** `vkGetPhysicalDeviceProperties2` fills every structure chained to its
+   `pNext`: a push-descriptor properties structure chained there comes back holding the limit. The figure is this
+   function's one branch.
+3. **The rules a description shows.** Step 6's rules that the set layout's description alone can show: the flag that
+   makes it a push set layout, a flag it may not have, the types and binding flags it may not hold, and its total count
+   against the limit. Each is independent, with a message of its own.
+4. **A total that cannot wrap.** Many 32-bit counts can add up past 2^32 and wrap round to a small total that looks
+   valid: the total is added up in 64 bits.
+5. **A check of its own.** Lesson 30's `ValidateDescriptorSetLayout` checks every set layout; these rules need
+   `maxPushDescriptors`, which only a device knows, so they are a function of their own, given the limit by the caller.
+   Step 6's 00308 is a rule of allocation and 00293 of the pipeline layout: neither is in a set layout's description.
+
+@figure max_push
+
+@plan
+1. `MaxPushDescriptors`: ask `vkEnumerateDeviceExtensionProperties` for the physical device's extensions, with no
+   layer name, once for the count and once for the list. If none of them is named
+   `VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME` (compared with `std::strcmp`), return `0u`.
+2. Otherwise make a `VkPhysicalDevicePushDescriptorPropertiesKHR` and a `VkPhysicalDeviceProperties2`, each with its
+   `sType`; chain the first to the second's `pNext`; call `vkGetPhysicalDeviceProperties2`; return the first's
+   `maxPushDescriptors`.
+3. `ValidatePushDescriptorLayout`: start an empty list. Without `VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR`
+   in the description's flags, add the "lacks" message; with `VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT`,
+   add the 04590 message.
+4. For each binding: add its count to a 64-bit total. A dynamic buffer (`IsDynamicBuffer`), an inline uniform block or
+   a mutable descriptor: add the "cannot hold" message that names which. A binding flag among update-after-bind,
+   update-unused-while-pending and variable-count: add the 03003 message.
+5. A total above the limit: add the 00281 message. Return the list. The exact words are in the rules.
+
+@rules
+== `MaxPushDescriptors`: the limit
+`MaxPushDescriptors` first looks for `VK_KHR_push_descriptor` in the physical device's extensions, and answers 0 without it | the header. Each structure in a `pNext` chain "must be defined at runtime by" a supported core version, an enabled extension, or "a supported device extension in the case of physical-device-level functionality", so where the physical device does not list `VK_KHR_push_descriptor` the structure is not chained at all. Not measured: the course's GPU lists the extension, so the 0 is never seen here. The test makes its device with the extension, so a missing check passes it: checked only by reading it.
+the limit is `maxPushDescriptors` of a `VkPhysicalDevicePushDescriptorPropertiesKHR` chained to the `pNext` of the `VkPhysicalDeviceProperties2` given to `vkGetPhysicalDeviceProperties2` | the header. The test reads it on a device with the extension and expects at least 32, the specification's minimum.
+== `ValidatePushDescriptorLayout`: the rules
+without `VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR` in the description's flags: `the set layout lacks VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR: add it with AddFlags` | the header: otherwise it is not a push set layout at all, and the message says how to mend it. The test's plain set layout gets that message: it looks for `PUSH_DESCRIPTOR_BIT`.
+with `VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT` in the description's flags: `a push set layout cannot also have VK_DESCRIPTOR_SET_LAYOUT_CREATE_HOST_ONLY_POOL_BIT_EXT (VUID-VkDescriptorSetLayoutCreateInfo-flags-04590)` | 04590 (Step 6). The test's set layout has one storage buffer and both flags, and expects exactly one message, 04590.
+a binding that is a dynamic buffer, an inline uniform block or a mutable descriptor: `binding N is a dynamic buffer (VUID-VkDescriptorSetLayoutCreateInfo-flags-00280), which a push set layout cannot hold`, with `an inline uniform block (VUID-...-flags-02208)` or `a mutable descriptor (VUID-...-flags-04591)` in its place for the other two | Step 6: dynamic buffers (00280), inline uniform blocks (02208) and mutable descriptors (04591), one message each, naming the binding. The test has a dynamic uniform buffer at binding 0 and expects 00280 and "binding 0"; and an inline uniform block at binding 2 and a mutable descriptor at binding 3, for which it expects "binding 2 is an inline uniform block" with 02208, "binding 3 is a mutable descriptor" with 04591, and no 00280.
+a binding flagged `VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT`, `VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT` or `VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT`: `binding N has an update-after-bind, update-unused-while-pending or variable-count flag, which a push set layout cannot have (VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-flags-03003)`; any other binding flag, nothing | 03003: a push set layout cannot be a bindless table. The test flags binding 0 update-after-bind (reported) and binding 1 partially bound, which 03003 does not name, and expects exactly one message (it counts them), containing "binding 0 has an update-after-bind" and 03003.
+the counts of all bindings, added up, above `maxPushDescriptors`: `the set layout holds T descriptors, and a push set layout at most M (VUID-VkDescriptorSetLayoutCreateInfo-flags-00281)` | 00281 counts "the total number of elements of all bindings": the test has 1 and 31, valid with a limit of 32 and too many with a limit of 31.
+the total is added up in 64 bits | many 32-bit counts can add up past 2^32 and wrap round to a small total that looks valid. No test has counts that large: checked only by reading it.
+
+@checks The limit's test needs a GPU, and makes its device with the extension.
+
+@hint
+`vkEnumerateDeviceExtensionProperties` on `device.PhysicalHandle()`, with no layer name, is called twice: once for the
+count, once for the list. `std::strcmp` compares an `extensionName` with `VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME`. Both
+structures need their `sType`; a 0 from the test means the push structure never reached the call, or its `sType` is
+wrong. In the check, test each flag with `&`.
+
+@pseudo
+MaxPushDescriptors(device):
+    extensions = vkEnumerateDeviceExtensionProperties(physical device)
+                 (twice: the count, then the list)
+    if no extensionName equals VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME:
+        return 0
+    push = { sType = ..._PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR }
+    properties = { sType = ..._PHYSICAL_DEVICE_PROPERTIES_2,
+                   pNext = &push }
+    vkGetPhysicalDeviceProperties2(physical device, &properties)
+    return push.maxPushDescriptors
+
+ValidatePushDescriptorLayout(desc, maxPushDescriptors):
+    V = "VUID-VkDescriptorSetLayoutCreateInfo-flags-"
+    if desc.flags lacks PUSH_DESCRIPTOR_BIT_KHR:
+        add "the set layout lacks " + the flag's full name
+            + ": add it with AddFlags"
+    if desc.flags has HOST_ONLY_POOL_BIT_EXT:
+        add "a push set layout cannot also have " + its full name
+            + " (" + V + "04590)"
+    total = 0                                       (64 bits)
+    for each binding b in desc.bindings:
+        total += b.count
+        what = "a dynamic buffer (" + V + "00280)"   if dynamic,
+               "an inline uniform block (" + V + "02208)"
+                                         if INLINE_UNIFORM_BLOCK,
+               "a mutable descriptor (" + V + "04591)" if MUTABLE_EXT,
+               else none
+        if what: add "binding " + b.binding + " is " + what
+                     + ", which a push set layout cannot hold"
+        if b.flags has UPDATE_AFTER_BIND, UPDATE_UNUSED_WHILE_PENDING
+           or VARIABLE_DESCRIPTOR_COUNT:
+            add "binding " + b.binding + " has an update-after-bind,"
+                + " update-unused-while-pending or variable-count"
+                + " flag, which a push set layout cannot have (VUID-"
+                + "VkDescriptorSetLayoutBindingFlagsCreateInfo-flags-03003)"
+    if total > maxPushDescriptors:
+        add "the set layout holds " + total + " descriptors, and a"
+            + " push set layout at most " + maxPushDescriptors
+            + " (" + V + "00281)"
+    return the messages
+
+@mine
+
+@seen Eight: a push set layout's rules, and the limit read from a device with the extension.
+
+## Step 14 · The push {think} `Core::Result<void> PushDescriptors(const Devices::Device& device, VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint, VkPipelineLayout layout, uint32_t set, const DescriptorWriter& writer);`
+
+@job
+Record a writer's descriptors straight into a command buffer, as the descriptors of set number `set` of a pipeline
+layout, with no set allocated or written (Step 5). It refuses with `FeatureUnsupported` on a device made without
+`VK_KHR_push_descriptor`, and with `InvalidArgument` when the writer holds no writes, logging each. On success it
+returns an empty `Result<void>`: the push is recorded, and takes effect when the command buffer runs. One thing differs
+from a set: in a binding with immutable samplers, "the immutable samplers are pushed, rather than the samplers in
+pDescriptorWrites", so Lesson 31's check, which reports a write of type `SAMPLER` there (02752), is not the judge of a
+push.
+
+@idea
+1. **Can this device push?** The push command belongs to an extension, so it is not a function to link against:
+   `vkGetDeviceProcAddr`, on the device's `Handle` ([Lesson 10](lesson:10#step-28), Step 28), gives it by its name.
+   On the course's GPU it gives null on a device made without the extension, which the test checks. Calling null would
+   crash, so this question comes first: a device that cannot push cannot push an empty writer either. Why not Lesson
+   10's `DeviceFunctions` ([Lesson 10](lesson:10#step-38), Step 38), which asks for every extension function once? It
+   has no member for this command. It is generated from the Vulkan registry, and the 1.4.357 registry lists
+   `vkCmdPushDescriptorSetKHR` as another name (an alias) of Vulkan 1.4's core `vkCmdPushDescriptorSet`; the generator
+   leaves out aliases and core commands. So the lookup is made here, a call into the loader at every push; a renderer
+   that pushes thousands of times a frame would keep the pointer instead.
+2. **The writes are Lesson 31's.** `MakeWrites` ([Lesson 31](lesson:31#step-11), Step 11) gives the very list
+   `Update` hands to `vkUpdateDescriptorSets`, so one writer can fill a set or be pushed. For a push "the dstSet member
+   is ignored": a null set says so in the code. The list points into the writer, which lives through the call.
+3. **Anything to push?** A push takes at least one write (Step 5): an empty list is refused, and nothing is recorded.
+4. **A refusal is logged, then returned.** Each refusal is an `Error` ([Lesson 10](lesson:10#step-4), Step 4: a code
+   for the program and a detail for the person), here a detail that says how to mend it. It is logged at Error before
+   it is returned, so that the log says why a draw had nothing pushed even where the caller drops the error. The error
+   goes into the log as Lesson 10 streams one (`operator<<`, [Lesson 10](lesson:10#step-16), Step 16, writes its
+   `ToString()`), into Lesson 05's `LogError` with a category name (`LogCategoryName`, [Lesson 05](lesson:5#step-14),
+   Step 14).
+5. **The caller's set number.** The push goes to the bind point, pipeline layout and set number the caller gives. The
+   pipeline layout is a handle here, which says nothing of its sets, so the rules about the set number (00364, 00365,
+   Step 5) are the caller's to keep. The figure is the order of the questions.
+
+@figure push_steps
+
+@plan
+1. Ask `vkGetDeviceProcAddr` for `"vkCmdPushDescriptorSetKHR"` on the device's `Handle()`, and cast what it gives to
+   `PFN_vkCmdPushDescriptorSetKHR`.
+2. If that is null: make an `Error` of `ErrorCode::FeatureUnsupported` with the detail the first rule gives, log it at
+   Error under the category name `"DescriptorWriter"`, and return it.
+3. Make the writes with the writer's `MakeWrites`, for a null set.
+4. If there are none: make an `Error` of `ErrorCode::InvalidArgument` with the detail the fourth rule gives, log it the
+   same way, and return it.
+5. Call the push with the command buffer, the bind point, the pipeline layout, the set number, the number of writes and
+   their data. Return success.
+
+@rules
+a null pointer is `ErrorCode::FeatureUnsupported`, with the detail `vkCmdPushDescriptorSetKHR is not available: the device was made without VK_KHR_push_descriptor (DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))` | the header. Calling a null pointer would crash. On the course's GPU, a device made without the extension gives null from `vkGetDeviceProcAddr` for this name: the test makes such a device and expects `FeatureUnsupported`, with `VK_KHR_push_descriptor` and `AddRequiredExtension` in the detail. Not checked on a hardware GPU: the 1.4.357 specification's table for `vkGetDeviceProcAddr` gives a pointer for a "requested core version device-level dispatchable command" and null for "any other case, not covered above", and does not say plainly which of the two an extension's other name of a core command is, so a Vulkan 1.4 driver might give a pointer.
+the pointer is asked about before the writes | a device without the extension cannot push at all, empty writer or not: the test "A push on a device without the extension is refused, naming it" pushes an empty writer on such a device and expects `FeatureUnsupported`.
+the writes are the writer's `MakeWrites` list, for a null set | the same `VkWriteDescriptorSet` list `Update` uses (Lesson 31, Step 13), so one writer can fill a set or push: the test pushes `fill.comp`'s buffer and expects it filled, with no validation error.
+no writes is `ErrorCode::InvalidArgument`, with the detail `the writer holds no writes, and a push needs at least one (VUID-vkCmdPushDescriptorSet-descriptorWriteCount-arraylength)`, and nothing is recorded | the header; Step 5: a push takes at least one write. The test pushes an empty writer into the command buffer before the real push, and expects `InvalidArgument` with `arraylength` in the detail. A push of no writes recorded anyway would be reported by the validation layer (Step 5's output), and the test fails on any validation error: so "nothing recorded" is checked only where the layer is installed. (The detail names the VUID as the 1.4 specification does; the 1.3 specification named the same rule after the extension's command, `VUID-vkCmdPushDescriptorSetKHR-descriptorWriteCount-arraylength`.)
+each refusal is logged at Error, under the category name `DescriptorWriter`, before it is returned | the header: "FeatureUnsupported, logged", "InvalidArgument, logged". No test reads the log: checked only by reading it.
+the push takes the caller's bind point, pipeline layout and set number, and every write | the push goes to the set number the caller names, and that number is not tested: no test pushes to any set but 0, so a push always to set 0 passes. Only one set layout of a pipeline layout may be a push set layout (Step 6), so a push to any other number breaks 00365, and a broken rule is undefined behaviour: on the course's GPU a push at set 1 of a pipeline layout with one set, let through to the driver, killed the process in every run of Step 5, with a dispatch after it and with none. In a full run, every function written, a crash in one test ends the run of every test after it (only while some functions are missing does TestEngine run each test in a process of its own). The set number is checked only by reading it.
+
+@checks Both tests need a GPU, and the push test fails on any validation error reported while it runs, where the layer is installed. A wrong set number still passes: no test pushes to any set but 0, and the rules say why.
+
+@hint
+`vkGetDeviceProcAddr` returns a generic function pointer: `reinterpret_cast` it to `PFN_vkCmdPushDescriptorSetKHR`.
+The file has no log category of its own, so the log line is `LogError() << LogCategoryName{"DescriptorWriter"} << error
+<< End()` (Lesson 05's log, and Lesson 10, Step 16's `<<` for the error). The list `MakeWrites` returns points into the writer's own storage: keep it in a variable
+until the push has been recorded. Success is `return {};`.
+
+@pseudo
+push = vkGetDeviceProcAddr(device.Handle(), "vkCmdPushDescriptorSetKHR")
+       cast to PFN_vkCmdPushDescriptorSetKHR
+if push is null:
+    error = Error(FeatureUnsupported,
+        "vkCmdPushDescriptorSetKHR is not available: "
+        + "the device was made without VK_KHR_push_descriptor "
+        + "(DeviceBuilder::AddRequiredExtension("
+        + "VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))")
+    log it at Error, category "DescriptorWriter"; return error
+writes = writer.MakeWrites(VK_NULL_HANDLE)     (dstSet is ignored)
+if writes is empty:
+    error = Error(InvalidArgument,
+        "the writer holds no writes, and a push needs at least one "
+        + "(VUID-vkCmdPushDescriptorSet-"
+        + "descriptorWriteCount-arraylength)")
+    log it the same way; return error
+push(commandBuffer, bindPoint, layout, set,
+     writes.size(), writes.data())
+return success
+
+@mine
+
+@seen Ten: an empty push refused, a buffer pushed and filled by `fill.comp`, and the push refused on a device without the extension.
+
+## Step 15 · A copy checked {think} `std::vector<std::string> ValidateDescriptorCopy(const std::vector<DescriptorBinding>& src, const std::vector<DescriptorBinding>& dst, const DescriptorCopy& copy, bool sameSet);`
+
+@job
+Check one copy against the bindings of the source and destination set layouts, before Vulkan sees it; `sameSet` says
+whether the copy's source and destination are one set. The result is one message per problem, each with its VUID where
+Vulkan has one; empty means the copy fits. Step 8 measured what the validation layer says of two of its rules.
+
+@idea
+1. **The two bindings, found.** A small search finds a binding by number in a list of `DescriptorBinding`s (a set
+   layout's `Bindings()`, [Lesson 30](lesson:30#step-14), Step 14), or finds nothing; it serves both sides.
+2. **Is there anything to compare?** A source or destination binding that is not there, or holds no descriptors, and a
+   copy of no descriptors: each is reported, every one that applies, and then the check stops, because there is no
+   count or type left to compare against.
+3. **The ranges, in 64 bits.** Each range must stay inside its binding: element plus count, summed in 64 bits so that
+   an element near 2^32 cannot wrap round to a small number that fits. FRG copies inside one binding, as Lesson 31
+   writes inside one, though Vulkan carries a copy on into "all applicable consecutive bindings" as it does a write:
+   one copy, one binding, so the copy says what it changes.
+4. **Types, and immutable samplers.** The two types must be equal (Step 7), and a `SAMPLER` destination with immutable
+   samplers may not be copied into (02753), as Lesson 31's check says of a write (02752).
+5. **The one rule that needs `sameSet`.** Within one set and one binding, two ranges of the same length, one starting
+   at a and one at b, overlap when each starts before the other ends. Two sets never overlap, and two bindings of one
+   set hold different descriptors whatever their element numbers. The figure is the whole order.
+
+@figure validate_copy
+
+@plan
+1. Start an empty list. Find the source binding in `src`, and the destination binding in `dst`, by number.
+2. Source not found: add the 00345 message; found with a count of `0u`: the 12533 message. The same for the
+   destination (00347, 12534). A copy count of `0u`: add the message of no descriptors.
+3. If any of those applied, return the list.
+4. The source element plus the count, summed in 64 bits, above the source binding's count: add the 00346 message. The
+   same for the destination (00348).
+5. Types that differ: add the 02632 message. A destination of type `VK_DESCRIPTOR_TYPE_SAMPLER` with immutable samplers:
+   add the 02753 message.
+6. If `sameSet`, the two binding numbers are equal and the two ranges overlap: add the 00349 message.
+7. Return the list. The exact words of every message are in the rules.
+
+@rules
+a source binding not in `src`: `the source set layout has no binding N (VUID-VkCopyDescriptorSet-srcBinding-00345)`; found, with a count of 0: `source binding N has no descriptors (VUID-VkCopyDescriptorSet-srcBinding-12533)` | the header: there is nothing to copy from. The test copies from binding 3 of a set layout of bindings 0 and 1 (00345), and from a binding of count 0 (12533).
+the same for the destination: `the destination set layout has no binding N (VUID-VkCopyDescriptorSet-dstBinding-00347)`, and `destination binding N has no descriptors (VUID-VkCopyDescriptorSet-dstBinding-12534)` | the header. The test copies to binding 7 (00347), and into a binding of count 0 (12534). 12533 and 12534 are in the 1.4.367 specification, and in neither the 1.4.357 nor the 1.3.275 installed here (Step 8).
+a copy whose own count is 0: `a copy of no descriptors`, with no VUID | the header: FRG's own rule. Vulkan has no rule against a copy of 0 descriptors, which does nothing; a copy of nothing is almost always a mistake (a count left at 0). The test looks for "no descriptors".
+after any of those three, stop, with each of them that applies reported | a copy from or to a binding that is not there has no count or type to compare. The test checks each case on its own, so a check that stops at the first of two is not caught: checked only by reading it.
+a range past its binding: `the copy reads elements F to L of source binding N, which has C (VUID-VkCopyDescriptorSet-srcArrayElement-00346)` when the source element plus the count is above the source binding's count; `the copy writes elements F to L of destination binding N, which has C (VUID-VkCopyDescriptorSet-dstArrayElement-00348)` for the destination | the header: FRG copies within one binding. The test reads elements 3 and 4 of a binding of 4 (00346), writes elements 1 and 2 of a binding of 2 (00348), and copies elements 2 and 3 of 4 into 0 and 1 of 2 (no message).
+the sums are made in 64 bits | an element near 2^32 plus a count wraps round in 32 bits to a small number that fits. No test copies that far: checked only by reading it.
+different types: `source binding S and destination binding D are of different types (VUID-VkCopyDescriptorSet-dstBinding-02632)` | Step 7: the types must be equal, and the layer reports it too. The test copies a uniform buffer into a dynamic storage buffer.
+a `SAMPLER` destination with immutable samplers: `destination binding N has immutable samplers, which a copy may not replace (VUID-VkCopyDescriptorSet-dstBinding-02753)` | Step 7. The test copies into such a binding (reported), out of one (fine), and into a combined image sampler with immutable samplers (fine: the rule is for `SAMPLER` only).
+with `sameSet`, on the same binding, overlapping ranges: `within one set, the copy's source and destination elements overlap (VUID-VkCopyDescriptorSet-srcSet-00349)` | Step 8. The test copies elements 0 and 1 onto 1 and 2 of one set (reported), onto 2 and 3 (apart, fine), and the same between two sets (fine). Two bindings of one set hold different descriptors, whatever their element numbers: the test copies binding 0, element 0 onto binding 1, element 0 of one set, and expects nothing.
+what is not checked | the header's "Not checked": the rules the bindings do not show, the set layouts' and pools' update-after-bind and host-only flags (01918, 04885, 01920, 04887) and mutable descriptors (04612, 04613, 04614); and inline uniform blocks (02223, 02224, 02225), which the course does not use.
+
+@checks
+
+@hint
+A small lambda that finds a binding by number, returning a pointer or `nullptr`, serves both sides. Widen before adding:
+`uint64_t(copy.srcElement) + copy.count`. Two ranges of length n starting at a and b overlap when `a < b + n` and
+`b < a + n`. The trap is to return at the first early message: report the source, the destination and the count, and
+only then stop.
+
+@pseudo
+C = "VUID-VkCopyDescriptorSet-"
+find(bindings, number) = the binding with that number, or null
+from = find(src, copy.srcBinding);  to = find(dst, copy.dstBinding)
+if from is null:
+    add "the source set layout has no binding " + srcBinding
+        + " (" + C + "srcBinding-00345)"
+else if from.count == 0:
+    add "source binding " + srcBinding + " has no descriptors ("
+        + C + "srcBinding-12533)"
+the same for to: "the destination set layout has no binding ..."
+    (dstBinding-00347), "destination binding ... has no descriptors"
+    (dstBinding-12534)
+if copy.count == 0: add "a copy of no descriptors"
+if any of the above: return the messages
+if srcElement + count > from.count:                 (64 bits)
+    add "the copy reads elements " + srcElement + " to "
+        + (srcElement + count - 1) + " of source binding "
+        + srcBinding + ", which has " + from.count
+        + " (" + C + "srcArrayElement-00346)"
+if dstElement + count > to.count:
+    the same with "writes", "destination binding", to.count
+    and dstArrayElement-00348
+if from.type != to.type:
+    add "source binding " + srcBinding + " and destination binding "
+        + dstBinding + " are of different types ("
+        + C + "dstBinding-02632)"
+if to.type is SAMPLER and to has immutable samplers:
+    add "destination binding " + dstBinding + " has immutable"
+        + " samplers, which a copy may not replace ("
+        + C + "dstBinding-02753)"
+if sameSet and srcBinding == dstBinding
+   and srcElement < dstElement + count
+   and dstElement < srcElement + count:
+    add "within one set, the copy's source and destination elements"
+        + " overlap (" + C + "srcSet-00349)"
+return the messages
+
+@mine
+
+@seen Eleven: a copy's rules that its bindings show, the overlap within one set included.
+
+## Step 16 · The copy {quick} `VkCopyDescriptorSet MakeDescriptorCopy(VkDescriptorSet src, VkDescriptorSet dst, const DescriptorCopy& copy) noexcept;   void CopyDescriptors(const Devices::Device& device, VkDescriptorSet src, VkDescriptorSet dst, std::span<const DescriptorCopy> copies);`
+
+@job
+`MakeDescriptorCopy` turns one of FRG's copies into the `VkCopyDescriptorSet` Vulkan reads, from set `src` to set
+`dst`. `CopyDescriptors` applies a list of copies from one set to another. Neither checks anything (that is Step 15)
+or can fail; `CopyDescriptors` returns nothing.
+
+@idea
+1. **A translation, field by field.** `DescriptorCopy`'s five numbers go into the `VkCopyDescriptorSet` fields of the
+   same meaning, with the two sets and the structure's `sType`. The danger is only mechanical: all five are
+   `uint32_t`, side by side in `DescriptorCopy` and in two runs in Vulkan's structure, and FRG's names are shorter than
+   Vulkan's, so crossing any two still compiles.
+2. **The same call as the writes.** Copies are applied by `vkUpdateDescriptorSets`, Lesson 31's call for writes; giving
+   it no writes keeps the call a copy and nothing else. Vulkan does the writes first, then the copies: a set that needs
+   both is written with Lesson 31's `Update`, then copied into.
+3. **One call for the whole list.** Every copy goes to the driver in one call, in the list's order, as Lesson 31's
+   `Update` gives all its writes at once.
+4. **Made now, not recorded.** `vkUpdateDescriptorSets` is not recorded into a command buffer: the copy is made when it
+   is called, which is why Step 7's rule about a set already bound applies to it. Step 7's figure is what a copy does.
+
+@plan
+1. `MakeDescriptorCopy`: a value-initialised `VkCopyDescriptorSet` with the `sType` `VK_STRUCTURE_TYPE_COPY_DESCRIPTOR_SET`;
+   the source set, binding and element; the destination set, binding and element; the count. Return it.
+2. `CopyDescriptors`: make one `VkCopyDescriptorSet` per copy with `MakeDescriptorCopy`, in the list's order, into a
+   vector.
+3. Call `vkUpdateDescriptorSets` with the device's `Handle()`, `0u` writes and `nullptr`, then the number of copies and
+   their data.
+
+@rules
+each field from its own: `srcElement` into `srcArrayElement`, `dstElement` into `dstArrayElement`, `count` into `descriptorCount`, the two bindings into `srcBinding` and `dstBinding`, the two handles into `srcSet` and `dstSet`, and `sType` `VK_STRUCTURE_TYPE_COPY_DESCRIPTOR_SET` | FRG's names are shorter; the structure's are Vulkan's. All five numbers are `uint32_t`, so crossing any two compiles: the test makes a copy of five different numbers, 1 to 5, and reads each back from its own field, with the `sType` and the two set handles.
+every copy of the list in one `vkUpdateDescriptorSets`, in the list's order | the header: every copy "in one vkUpdateDescriptorSets". The test copies one descriptor, so one call per copy, or another order, passes it: checked only by reading it.
+judged by the shader | the GPU test writes set A, copies its binding 0 into set B, and runs `fill.comp` through B: A's buffer filled means the descriptor itself went across. Any validation error fails it.
+
+@checks The test needs a GPU, its first part too: without one, `MakeDescriptorCopy`'s fields are not checked either.
+
+@hint
+Value-initialise the structure (`{}`), so that `pNext` is null. A `std::vector<VkCopyDescriptorSet>`, reserved to the
+span's size, takes one `MakeDescriptorCopy` per copy; its `size()` and `data()` go to `vkUpdateDescriptorSets` after
+`device.Handle()`, `0` and `nullptr`.
+
+@pseudo
+MakeDescriptorCopy(src, dst, copy):
+    c = zeroed VkCopyDescriptorSet, sType = COPY_DESCRIPTOR_SET
+    c.srcSet = src;  c.srcBinding = copy.srcBinding
+    c.srcArrayElement = copy.srcElement
+    c.dstSet = dst;  c.dstBinding = copy.dstBinding
+    c.dstArrayElement = copy.dstElement
+    c.descriptorCount = copy.count
+    return c
+
+CopyDescriptors(device, src, dst, copies):
+    made = MakeDescriptorCopy(src, dst, c) for each copy c, in order
+    vkUpdateDescriptorSets(device.Handle(), 0 writes, null,
+                           made.size(), made.data())
+
+@mine
+
+@seen All 12: a copy carried set A's descriptor into set B, and `fill.comp` through B filled A's buffer.
+
+# Run the tests
+
+## Step 17 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 32)
+TestEngine.bat 32
+REM this lesson and every one before it
+TestEngine.bat 32 upto
+```
+
+@tests
+Only the two dynamic buffer types take dynamic offsets | `IsDynamicBuffer`
+A dynamic array binding takes one offset per element | `CountDynamicOffsets`
+A stride is the size rounded up to the alignment | the mask
+Dynamic offsets are checked for their number and their alignment | 00359, 01971, 01972
+Dynamic offsets go to the bindings in order of binding number | sorted by number
+One set bound at two dynamic offsets fills two slices of one buffer | `BindDescriptorSet`
+A push set layout's rules are checked before Vulkan sees it | the flag, 04590, 00280, 02208, 04591, 03003, 00281
+The push descriptor limit is read from the device | `MaxPushDescriptors`
+Pushed descriptors reach the shader with no set at all | `PushDescriptors`, and the empty push
+A push on a device without the extension is refused, naming it | the null pointer
+A copy's rules are checked before Vulkan sees it | 00345, 12533, 00347, 12534, 00346, 00348, 02632, 02753, 00349, and FRG's own "a copy of no descriptors"
+A copy carries what one set says into another | `CopyDescriptors`
+
+**Done when** all 12 pass, and `TestEngine.bat 32 upto` passes too. Five need a GPU; on a machine without one they
+are skipped, and say so. Three of them watch the validation layer, where it is installed, and fail on any validation
+error.
+
+@box At work
+Each of the three is a trade. Dynamic offsets keep one set and one buffer for many objects, at the price of an
+alignment rule that wastes up to 255 bytes per slice on a device that asks for 256. Push descriptors need no pools and
+no set lifetimes, for a small number of descriptors per draw, at the price of an extension check and a limit as low as
+32. Copies build sets from sets already written. The habit that goes with all three: check the rules in a function a
+test can run, because this lesson measured two rules (00349, and a copy from a binding of count 0) that the
+validation layer installed here (1.4.357) did not report at all.
+@end
+
+# Going deeper
+
+@details Push descriptor templates
+`vkCmdPushDescriptorSetWithTemplateKHR` pushes a whole set from a block of the program's own memory, by a template
+(`vkCreateDescriptorUpdateTemplate` with `VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_PUSH_DESCRIPTORS_KHR`) that says where in
+the block each binding's info is: no `VkWriteDescriptorSet` list is built per draw. It is the same idea as Lesson 31's
+update templates, for pushes. FRG does not use it.
+@end
+
+@details Dynamic offsets and push constants
+Per-object data has reached a shader three ways so far: a slice of a buffer through a dynamic offset (this
+lesson), a push descriptor pointing at the slice, pushed again with another offset for the next draw (Step 5), and
+push constants, a few bytes recorded straight into the command buffer with `vkCmdPushConstants`. Push constants are the smallest and need no buffer at
+all, but hold `maxPushConstantsSize` bytes (128 at least, 256 on the course's GPU, Lesson 30, Step 6).
+@end
+
+# Where this shows up next
+
+- [Lesson 41](lesson:41) hands out a bindless table's slots, and [Lesson 42](lesson:42) builds the table: one set
+  with thousands of slots, written a slot at a time, which needs neither offsets nor pushes.

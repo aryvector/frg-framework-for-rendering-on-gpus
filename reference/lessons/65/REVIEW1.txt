@@ -1,0 +1,125 @@
+REVIEW1 of Lesson 65 "The render graph, part one" (independent reviewer, 7 November 2026)
+
+SUMMARY: The graph's printed edges, order, needed passes, lifetimes and slots follow from the answer by hand. The measured
+aliasing cases, the VUID quote (word for word in validusage.json), the 16 test titles, the sims, the mutation count (21)
+and fixits 64a and 65a check out. One error, in both the page and the header: Step 2 says that because edges point only
+forward, "a pass is never moved ahead of one declared before it". The lesson's own measured order moves gbuffer ahead of
+shadow, and debug ahead of ao and shadow. The ResourceLifetimes header says "pass index", where the lesson insists on
+positions. Three rules the page teaches pass the tests when broken (measured as mutations of refimpl, 16 of 16 each): the
+tie rule of AssignMemorySlots, "out first, then in" in PassesNeeded, and the reason for a sort at all, since the declared
+order also passes. A nullopt from ResourceLifetimes is never checked. The page gives the wrong reason why std::sort is not
+caught.
+
+What I ran
+- Read lesson.md, the built page, the header RenderGraph.hpp, Test65Graph.cpp (16 tests), answer/src/RenderGraph.cpp,
+  refimpl.cpp's render graph code, measure65.cpp (every case and its barriers), graph65.cpp, make.sh, make.out (38
+  lines), words.out, mutations.py/.out (21 mutations, counted: 4 + 2 + 3 + 5 + 3 + 4), sim/ (step-0 to 12),
+  diagrams.py.
+- By hand: DependenciesOf for the six passes; Kahn's walk with the answer's "last ready" rule (gbuffer, debug, ao,
+  shadow, lighting, tonemap); PassesNeeded's walk back; the lifetimes over the needed passes and the six resources' slots
+  (0, 1, 2, 3, 2, 0). Step 12's why ("taken by id ... resource 3 would need a third slot") for test 16's lifetimes. The
+  three equivalent mutations named on the page.
+- VUID-vkCmdCopyImage-pRegions-00124 in /usr/share/vulkan/registry/validusage.json: the quote is exact.
+- Three more mutations of refimpl.cpp, -O0, with TestMain + TestCraft + Test65Graph, run with -ts=L65 (my script
+  /tmp/work-0/rev65/mut/mut.py, output mut.out):
+    slots: ties by descending id (comparator first, then a > b)   16 of 16 passing
+    needed: in first, then out (reads added before Write removed)  16 of 16 passing
+    order: the declared order (TopologicalOrder returns 0..n-1)    16 of 16 passing
+- verify_fixits (scratch copy, not writing into the bundle) for 64a (the warm-up) and 65a (this lesson's): both ok;
+  65a's broken output identical to broken.txt.
+- check_api_names.py: 0 flagged. The seven figures rendered (playwright): no overlaps, nothing outside the viewBox.
+
+Findings
+
+1. E - lesson.md lines 67-68 (Step 2): "The header's note on TopologicalOrder says what that costs: a pass is never moved
+   ahead of one declared before it". Also RenderGraph.hpp lines 72-73: "at the cost of never reordering a pass before
+   one it was declared after". Both are contradicted by the lesson's own measurement (make.out line 27): "gbuffer, debug,
+   ao, shadow, lighting, tonemap". gbuffer (declared 1) runs before shadow (0); debug (4) runs before ao (2) and shadow
+   (0). What the design really costs: of two passes that touch one resource, one of them writing it, the one declared
+   first always runs first. A pass can never be made to run before an earlier-declared pass it conflicts with, so the
+   declaration order is part of the meaning: a reader declared before its writer reads the old value.
+   Fix (page and header): "the cost: of two passes that share a resource, one writing it, the one declared first always
+   runs first; passes that share nothing can still be reordered, as Step 3's order shows."
+
+2. E - RenderGraph.hpp lines 107-109: ResourceLifetimes' @brief "The first and last pass index, in execution order, that
+   touches each resource". The lesson (Step 5: "positions in the order, not the passes' numbers") and the test (message
+   "Positions in the order, not pass indices") say the opposite of "pass index". Also, that doc block (with its @return)
+   sits above `struct Lifetime`, so it documents the struct, not the function after it.
+   Fix: "@brief The first and last position in @p order at which a pass touches each resource (positions, not pass
+   indices)". Move the block to just above ResourceLifetimes and give Lifetime its own one-line brief.
+
+3. G - Test65Graph.cpp, AssignMemorySlots. The header's "by id for a tie", and Step 12's why for `stable_sort`, are never
+   exercised: no test has two resources with the same first use (test 15's firsts are 0, 2, 4, 1; test 16's 0, 2, 5, 3).
+   Measured: a comparator that breaks ties by descending id passes 16 of 16. The frame of graph65.cpp has such a tie
+   (albedo and depth, both first used at 1).
+   Fix: add a case with a tie, e.g. lifetimes {0,1}, {0,1}, {2,3}: slots 0, 1, 0, and with the first two swapped in id the
+   slots follow the ids. Add the mutation to mutations.py.
+
+4. E - lesson.md lines 307-311 (after the tests table): "std::sort for std::stable_sort, which libstdc++ keeps stable for
+   so few". It is not caught because no test has a tie at all (finding 3). With no ties, any sort gives the same order,
+   stable or not. The libstdc++ detail is beside the point and cannot be checked for MSVC here.
+   Fix: after finding 3's test exists, remove this mutation from the "not caught" list. Until then: "std::sort for
+   std::stable_sort, since no test has two resources first used at the same position".
+
+5. G - Test65Graph.cpp, PassesNeeded. Step 10's why "out first, then in | a pass that both reads a resource and writes it
+   with a second use still needs what was there before it" is not tested. No test has a pass with two uses of one
+   resource. Measured: reads added before the Write is removed passes 16 of 16.
+   Fix: add {"blend", {{0, Read}, {0, Write}}} after a writer of 0, outputs {0}: both needed. Add it to mutations.py.
+
+6. G - Step 9 why / Step 3. A TopologicalOrder that returns the declared order passes every test (measured 16 of 16).
+   It is a right answer, since by design the declared order keeps every edge (Step 2 says so). The page never says why it
+   is still worth writing Kahn's algorithm. A learner who notices this has no reason given for the step's main decision.
+   Fix: a why row: "why sort at all | the declared order is always valid here (Step 2); a sort finds the others, e.g.
+   passes with no edge between them that may run side by side, which Lesson 66 and later lessons use". Name the lesson
+   only after checking it does so. Or say plainly that the declared order would pass, and why the lesson writes Kahn's.
+
+7. G - Test65Graph.cpp, ResourceLifetimes. The header's "nullopt for ids nothing touches" and Step 11's why ("an id no pass
+   touches stays empty, as the header says") are not checked. Test 8 only REQUIREs has_value() for touched ids, and
+   accepts size() >= 3. An implementation that fills every entry with Lifetime{0, 0} passes test 8. AssignMemorySlots
+   would then give untouched ids a slot, which is exactly what make.out line 37 shows must not happen ("debug view
+   touched by no needed pass: no slot").
+   Fix: with Simple() and the order {1u} (gbuffer alone): the size is exactly 3; [1] is {0, 0}; CHECK_FALSE on [0] and
+   [2].has_value(), since shadow's 0 and lighting's 2 are touched by no pass in that order.
+
+8. G - Step 5 and Step 12. AssignMemorySlots treats a resource the frame keeps (Step 1: "the one the frame keeps") like any
+   other, so a kept output whose last pass is not the frame's last would give its memory to a later resource. In this
+   frame nothing shows, because `final` is written by the last pass. Lesson 98 measured exactly this mistake (its Step 3,
+   "an output dead at its last write"; Test98FramePlan "An output lives to the end of the frame"). Lesson 65 neither
+   warns nor points ahead.
+   Fix: one sentence in Step 5: "A resource the frame keeps lives past the last pass, to whoever reads it after the
+   frame; here `final` is written last, so its life already ends there. Lesson 98 plans that case."
+
+9. S - lesson.md line 269 (Step 12 why): "`stable_sort` | a tie keeps the ids' order, the header's rule: the same
+   lifetimes always give the same slots." Any deterministic sort gives the same slots for the same lifetimes. What
+   stable_sort buys is the header's particular tie order, by id. Fix: "a tie keeps the ids' order, the header's rule: a
+   result the tests, and the next lesson, can predict".
+
+10. S - Test65Graph.cpp lines 250-252 (test 16's messages): "resource 1 starts at pass 2", "first used at pass 3", "at
+    pass 5". These are positions in the order; the lesson insists they are not pass numbers. Fix: "position" for "pass".
+
+11. S - figure `kahn`: the decision box reads "ready is empty / every pass is in the order", with yes going to "return
+    the order". The second line looks like part of the condition. Fix: "ready is empty?" in the box, and the second line
+    as a note on the yes branch: "every pass is in the order (no loop: Step 2)".
+
+12. S - figure `frame` (Step 1) draws debug dashed and grey. Nothing in Step 1 says why; Step 4 does. Fix: a legend
+    line, "dashed: a pass Step 4 finds the frame does not need", or a plain box in Step 1.
+
+13. S - lesson.md lines 142-154 (Step 6): "lines 4 to 8", "lines 9 to 12", "lines 13 to 17", "lines 18 and 19". The page
+    shows no line numbers. Fix: name the cases by their headings in the output ("A's life, then B's", "alive at once",
+    "one pass", "the synchronization check").
+
+14. S - ResourceLifetimes with no uses at all (`passes` empty, or no uses) returns one entry, for id 0, though no id
+    exists. The header says "One entry per resource id". Harmless; say "largest + 1 entries, and one when there are none",
+    or return empty when nothing is used.
+
+15. S - as in Lessons 62 to 64: the page cites renders/measure65.cpp, graph65.cpp, make.sh, make.out, mutations.py/.out,
+    which the course does not ship. Course-wide; noted only.
+
+Not a problem (checked): make.out 1-19 and the page's reading of each case. B's UNDEFINED barrier has srcStage
+ALL_TRANSFER, which covers A's copy out (measure65.cpp Barrier()). The synchronization validation feature is on
+(VkValidationFeaturesEXT, line 121). The 16 @tests titles match the test file in order and wording, and every "passes
+after" step matches the sims (6, 10, 13, 14, 16). The answer matches Steps 8 to 12 and passes; the three equivalent
+mutations are equivalent as stated (">", last-only slot check). Lesson 66 (edges into barriers) and Lesson 94 (slots of
+different sizes) are as described. Fixit 65a: broken.txt shows opaque NOT needed, as page.md says; the ReadWrite answer
+passes; its hints point to Lesson 65 Step 4, which has the rule. Test-process safety: none of the 16 tests touches a GPU
+or the validation layer.

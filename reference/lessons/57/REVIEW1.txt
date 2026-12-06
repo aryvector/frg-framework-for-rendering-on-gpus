@@ -1,0 +1,113 @@
+REVIEW1 of Lesson 57 "Workgroups and shared memory" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the barrier's SPIR-V constants, the shaderZeroInitializeWorkgroupMemory quote, the variants
+table, the per-step RunApps outputs and the figures all check out, and fixits 56a (warm-up) and 57a (own) pass as
+shipped. The serious fault is in fixit 57a, this lesson's own: its answer (leave out the right-halo load) makes the
+shader read a shared-memory entry that nothing wrote, which Step 5 of this very lesson measures to be whatever was
+there before, yet the bug report it is meant to explain says "identically on every machine and every run", and the
+spec's reason says the sample is "missing rather than merely wrong". A wrong load (tile[65] = Source(p.x)) gives the
+reported picture deterministically and passes the same spec (run here, 5 of 5); the page's answer passes here only
+because llvmpipe happened to read 0, and on the learner's own GPU it may not. The lesson's own model of unwritten
+shared memory ("keeps what an earlier run left") also does not fit its Step 6 row: probed here, tile[65] read 0 right
+after three blurs that wrote 1.0 there. Smaller: the step map's "0/None"; fixit 57a says FixIt runs the shader "as
+Lesson 57's app runs it" (the app uses the engine); a forward reference from Step 5 to Step 6. 3 E, 3 G, 2 S.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 453 lines), apps/lesson57/README.md and expected.spec, answer/main.cpp
+  and shader.comp, renders/make.out (72 lines), make.sh, measure57.cpp, barrier.comp, variants.py, variants.out,
+  sim/step-0, 9..11, final, summary.json.
+- Every @terminal range against make.out: 2-2, 69-72, 1-24, 31-33, 25-30; sim/step-0.txt 1-5. The text's line references
+  (35 to 58; line 61) match.
+- The barrier: Scope Workgroup = 2; AcquireRelease 0x8 | WorkgroupMemory 0x100 = 0x108 = 264. shaderZeroInitialize-
+  WorkgroupMemory's description: Vulkan-Docs chapters/features.adoc:5455-5458, quoted exactly.
+- Checks recomputed: column 15 (14, 15 black; 16 white) 85; 63 (62, 63 black; 64 white) 85; 64 (63 black; 64, 65 white)
+  170; the subgroup argument of Step 4 (15, 31, 47 are the last of subgroups 1, 3, 5, and 16, 32, 48 are white; the
+  other subgroup ends, 7, 23, 39, 55, have black right neighbours).
+- Variants table against variants.out: every row (5 of 5; stage 3; 5 of 5; 4 of 5 at 63; 3 of 5 at x = 8 and 15;
+  1 of 5; 0 of 5) matches.
+- A probe: measure57.cpp with k_unwritten changed to declare tile[66] and read tile[lx + 2], printing tile[64] and
+  tile[65] of each group after the five blurs (scratch m57/m57.cpp; the rest unchanged). Output: "the first 4 of group 0:
+  1065353216 1065353216 1065353216 1065353216" (tile[2..5], the blurs' 1.0) and "tile[64], tile[65] of groups 0..3:
+  0 0 | 0 0 | 0 0 | 0 0", though the correct, no-barrier and no-left-halo blurs had written tile[65] = 1.0 in groups
+  0 to 2.
+- Fixit 57a with one line changed to the deterministic bug "tile[65] = Source(p.x)", checked by shadertool.sh against
+  the fixit's own fixit.spec (scratch f57/): "5 of 5 passing".
+- Rendered the page with playwright, light and dark; screenshotted all 5 SVGs; text-overlap script: none. The tile
+  figure (tile[0] column 63 by invocation 0, tile[65] column 128 by 63), the subgroup timeline (15 reads tile[17] before
+  subgroup 2 writes), the halo picture and the group-size flow (4 x 64 x 1) match the code and the measurement.
+- verify_fixits (a scratch copy) for 56a and 57a: both "broken: not passing; fixed: PASS"; my broken runs equal the
+  bundle's broken.txt.
+- Cross-references: Lesson 55 (maxComputeSharedMemorySize, DispatchFor, ValidateDispatch), 56 (the app this one
+  extends; 8 by 8), 17 (ReflectSpirv sets localSizeX/Y/Z: lesson 17 Step 12 and Test17Reflection.cpp:458), 21
+  (LoadShaderCode), 58 (Where next).
+- tools/check_api_names.py: nothing flagged.
+
+Findings
+
+1. E  fixit 57a: /tmp/bundle/fixits/57a/page.md (@hint2 and @answer), fixed/blur.comp, and fixit/57a-*/fixit.spec (the
+   "why" of "The last column of each group reads zero": "that one white sample is missing rather than merely wrong")
+   The answer removes the right-halo load, so column 63 reads tile[65], which no invocation wrote. What that holds is
+   undefined: this lesson's Step 5 says "Shared memory starts with whatever was there" and measures earlier blurs'
+   1.0s in it. On another GPU, or after other work, the answer's shader can draw grey or white at column 63, so it
+   contradicts the report it is meant to explain ("always exactly black ... identically on every machine and every
+   run, so it is not a race"), and on the learner's own GPU FixIt with the page's answer is not sure to pass. A wrong
+   load explains the report exactly: with "tile[65] = Source(p.x)" (the halo loads its own column, black) the picture
+   is deterministic everywhere, and it passes the same fixit.spec here, "5 of 5 passing". Hint 2's second half ("leave
+   out the left halo as well, and the picture is the same") and the answer's "Taking out both halo loads passes the
+   checks too" rest on the same undefined read.
+   Fix: make the answer a wrong load, not a missing one ("tile[65] = Source(p.x); // the halo loads the group's last
+   column, not the one after it"), and turn the point round: "a load left out reads whatever shared memory held (Step
+   5), which would not be identical on every machine; a load of the wrong column is". Change the spec's why to
+   "the one white sample is replaced by a black one", and hint 2's left-halo remark to a wrong left load
+   (tile[0] = Source(p.x), column 64 itself, white: that one does show, 255 for 170) or drop it.
+
+2. G  lesson.md:71-78 (Step 4), 92-95 (Step 5), 106-108 (Step 6), 184-186 (Step 10's What you see now)
+   The page's model is that shared memory keeps what an earlier run left (Step 4: "Later runs are right because
+   shared memory keeps what an earlier run left (Step 5 measures it)"). Its own Step 6 table does not fit it: the rows
+   run in one device in order (measure57.cpp:359-366), so by the "no right halo" row three blurs had written tile[65] =
+   1.0 in groups 0 to 2, and under that model the row would have been right; it read 0 (make.out 29). My probe after the
+   five rows: tile[2..5] hold the blurs' 1.0, but tile[64] and tile[65] read 0 in every group. Step 10's What you see
+   now then states as fact "the halo entries are never written, so the last column of each group reads 0". Fix: say what
+   is known: what unwritten shared memory holds is undefined; on llvmpipe it held earlier values in some entries (Step
+   5) and 0 in others (Step 6); Step 10's sentence "reads 0 here (an unwritten entry holds no promised value: Step 5)";
+   and in Step 4, "what fits the measurement" for the explanation.
+
+3. E  page step map (rail) for Step 9: "9 The app, with the shader's group size 0/None"
+   The generator prints Python's None for a step where RunApps stopped before the checks (summary.json "total": null).
+   The same on 48 pages (reported with Lesson 56). Fix in the generator.
+
+4. E  fixit 57a page.md:9-10 ("FixIt runs the shader with shadertool, as Lesson 57's app runs it")
+   Lesson 57's app runs its shader through the learner's engine (RunApps), and apps/lesson56/README.md, which Lesson 57's
+   app extends, explains why the apps do not use shadertool. Fix: "FixIt runs the shader with shadertool, over the same
+   256 by 64 picture as Lesson 57's app".
+
+5. G  lesson.md:121-129 (Step 7 table, "no left halo | passes, 5 of 5 | none: Step 6") and apps/lesson57/README.md ("a
+   missing left halo does not show at all with these stripes")
+   True on the course's GPU in a new process; with an undefined unwritten entry (see 1 and 2) another GPU can show it.
+   Fix: "passes here, 5 of 5: the entry never written read 0 on the course's GPU" and the same qualifier in the README.
+
+6. G  lesson.md:86-95 (Step 5) against lesson.md:97-100 (Step 6)
+   Step 5 measures "run in the same device after the blurs of Step 6": the learner reads it before Step 6, which says
+   which blurs those are and in what device. Fix: put the shared-memory read after Step 6, or say in Step 5 "after five
+   blurs of one row (Step 6 lists them)".
+
+7. S  lesson.md:71-73 (Step 4)
+   "The whole program run a second time ... did not do the same: the first device again went wrong twice, the busy one
+   not at all." The first device did do the same (runs 1 and 2 at 15, 31, 47, lines 38-39). Fix: "did not do all the
+   same: the first device again went wrong in its first two runs; the busy one, not at all".
+
+8. S  lesson.md:60-61 (Step 3)
+   The SPIR-V rule is quoted from rust-gpu's documentation, and the quote leaves out the condition the same page puts
+   before it: "When Execution is Workgroup or larger, behavior is undefined unless ..." (rust-gpu.github.io/rust-gpu/api/
+   spirv_std/arch/fn.control_barrier.html, fetched here; the SPIR-V specification's own page was not reachable from
+   this machine). The condition holds for barrier(), whose Execution is Workgroup, so nothing is wrong; but a learner
+   reading "Execution" cannot tell what it names. Fix: quote the whole sentence, and add "Execution is the first operand,
+   here 2, Workgroup".
+
+FIXIT 56a (warm-up): reviewed with Lesson 56 (REVIEW1 of 56): verified; its page has the same "as Lesson 56's app
+runs its shader" wording as finding 4.
+
+FIXIT 57a (this lesson's own, the warm-up of Lesson 58)
+- verify_fixits: broken not passing ("column 63 is 85, not 0, and so is 127", as page.md's @output says), fixed PASS
+  (5 of 5). fixed/blur.comp differs from the shipped one only in the two right-halo lines.
+- Finding 1 (the answer reads unwritten shared memory) and finding 4 (shadertool wording).

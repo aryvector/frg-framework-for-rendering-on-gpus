@@ -1,0 +1,166 @@
+REVIEW_D of Lesson 57 "Workgroups and shared memory" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The new picture works, and I measured it myself. The answer passes 8 of 8. Each named mistake fails at the pixel the
+page names, with the colour it names. The six old checks are unchanged. Every page sentence, figure and README line
+about the picture describes the two halves, and so do the step pictures appsim made. The return before the barrier is
+named as undefined behaviour in Step 3, in Step 7's table and paragraph, in Step 10's rule and in the README. It is
+never called just "passes". A correct app has no dependency between groups, and every value a check reads is exact
+for a correct app, so it passes on any GPU.
+Two real errors remain:
+- Step 11's rule gives a false reason for writing the halos before the barrier (finding 1). It is measured: halos
+  written after the barrier pass 8 of 8, and that is correct code, not luck.
+- Fixit 57a, the warm-up of Lesson 58, still calls its blur "Lesson 57's blur" and its picture "the same 256 by 64
+  picture as Lesson 57's app". Neither is true now (finding 2).
+The rest is wording.
+Verdict: fix findings 1 and 2. A learner can write main.cpp and shader.comp from the job, idea, figures and rules
+alone, and pass all five stages.
+
+What I ran
+- I built the page:
+    python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/57 /home/you/gpud-course --out /tmp/work-0/rvD/57.html
+    wrote /tmp/work-0/rvD/57.html
+  It differs from the course's lessons/57-workgroups-and-shared-memory.html only in navigation links and in the new
+  no-term spans around check names. The "barrier" link in the check title "There is a barrier between writing and
+  reading the tile" is gone.
+- My own scratch course, /tmp/work-0/rvD/r575862/course, set up as run_reference_apps.sh does it: the course's
+  files, the reference headers, refimpl.cpp, reference_apps/common, and reference_apps/lesson57.
+  The reference app:
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 57
+      8 of 8 passing.
+      All five stages passed for lesson 57.
+  answer/ with its //@@ markers removed equals /tmp/bundle/reference_apps/lesson57 (diff: empty, both files).
+- The writer's renders/variants.py, re-run on my scratch course for seven variants (ONLY=...). Results in
+  /tmp/work-0/rvD/r575862/my_v57.out. Each one matches variants.out and the page's table:
+    no left halo                    pixel (64, 16) is rgb(0, 0, 0), expected rgb(85, 85, 85)          7 of 8
+    no right halo                   pixel (63, 32) is rgb(0, 0, 0), expected rgb(85, 85, 85)          7 of 8
+    the same stripes in every row   pixel (64, 16) is rgb(170, 170, 170), expected rgb(85, 85, 85)    7 of 8
+    no test for outside             pixel (0, 32) is rgb(255, 255, 255), expected rgb(170, 170, 170)
+                                    pixel (255, 32) is rgb(85, 85, 85), expected rgb(0, 0, 0)        6 of 8
+    only x < 0 counts as outside    pixel (255, 32) is rgb(85, 85, 85), expected rgb(0, 0, 0)        7 of 8
+    only x >= the width             pixel (0, 32) is rgb(255, 255, 255), expected rgb(170, 170, 170)  7 of 8
+    the return before the barrier   8 of 8 passing.
+- Three variants of my own (/tmp/work-0/rvD/r575862/v57b.py, my_v57b.out):
+    halos written after the barrier          8 of 8 passing                                    (finding 1)
+    left halo from row 0, not its own row    pixel (64, 32) is rgb(255, 255, 255), expected 170    7 of 8
+    top half as y <= height / 2              1 of 8: all seven checks of row 32 fail, (64, 16) passes
+  The "in its own row" rule is therefore checked: a halo from the wrong half fails (64, 32).
+- Arithmetic of every new number. Top half: the stripe is x / 8 + 1, so columns 56 to 63 are white, and 64 to 71
+  are black. Then (64, 16) = (1 + 0 + 0) / 3 = 85. With one stripe order in every row it is (0 + 1 + 1) / 3 = 170.
+  (0, 32) = (0 + 1 + 1) / 3 = 170, or 255 when -1 / 8 = 0 is taken for a white stripe. (255, 32) = 0, or 85 when
+  256 / 8 = 32 is taken for a white stripe. Columns 127 and 191 are white in the top half (stripes 16 and 24).
+- The Step 10 and Step 11 pictures (lessons/images/57-step-10.png, -11.png) were read pixel by pixel.
+    step 10, row 32: 63, 127, 191 are 0; 64, 128, 192 are 170.  row 16: (64, 16) 0.
+    step 11: (64, 16) 85, (63, 32) 85, (0, 32) 170, (255, 32) 0.
+  So both pictures are the new ones.
+- variants.out: every line range the page cites (11-31, 32-53, 54-73, 74-103, 104-178, 179-263, 264-358, 369-378,
+  379-400, 401-410) begins and ends at the variant it names.
+- renders/early_return.py, re-run on my scratch course (/tmp/work-0/rvD/r575862/my_er57.out), equals
+  early_return.out:
+    the return after the barrier, 250 x 64: RunApps reached "[5/5] checking what it drew"; validation errors in the log: 0
+    the return before the barrier, 250 x 64: RunApps reached "[5/5] checking what it drew"; validation errors in the log: 0
+    pixels that differ between the two pictures: 0 of 16000
+- make.out was read whole. Lines 2, 1-24, 25-30, 31-33 and 69-72 are as the page quotes them. Its one row is the
+  bottom half's stripes, as Step 6 says.
+- Step 3 quotes the SPIR-V rule for OpControlBarrier (through rust-gpu's documentation, a pre-D citation). As I
+  recall, GLSL 4.50 gives the same rule for compute shaders: barrier() only in uniform control flow. That is from
+  memory: no GLSL specification is on this machine, so it is not checked here. The page does not rely on it.
+- The course checks:
+    check_api_names.py (real course):         "engine names indexed: 2030 public, 3 private only; mentions flagged: 0"
+    check_prose.py:                           "prose rules on 178 pages: 0 faults"
+    term_links.py (my build, copied into my scratch course): every link read. All are in the right sense.
+    grep of the built page for '"frg/' and 'frg/include/frg': 0. In lesson.md and README.md, no @write, @why or
+    "copy it".
+- Playwright, with every held part pressed and held (9), at 390 and 1280 px:
+    {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}  (both widths)
+  Each figure was cropped and read: /tmp/work-0/rvD/r575862/fig-57-{390,1280}-figNN.png. The halos figure scrolls
+  sideways inside its own box at 390 px, which item H accepts. group_size shows whole.
+- Lessons that build on this one: I grepped every lesson.md, apps/*/README.md, fixit and practice page for
+  "Lesson 57" and "lesson57".
+  - Lesson 58 copies 57's main.cpp, which did not change, and writes its own shader. Its README line 38 ("Everything
+    Lesson 57's README lists for the app still holds") is still true.
+  - Lessons 62, 63 and 71 cite Steps 3, 4 and 5 or "in your app since Lesson 57": all unchanged and still true.
+  - Fixit 57a is the one place that describes 57's picture (finding 2).
+- Cross-references looked up: Lesson 17 Step 14 (ReflectSpirv), 21 Step 10 (LoadShaderCode), 55 Steps 11 and 12,
+  56 Steps 3, 8, 9 and 10 (56's app uses SetShader of a path, answer line 62).
+
+Findings
+
+1. [E] Step 11, the rule "both before the [[barrier]] | the [[barrier]] is what makes them visible to the invocations
+   that read them". The @idea says the same: "the [[barrier]] that already waits for the 64 own entries makes the two
+   halos visible too".
+   What is wrong: each halo entry is read only by the invocation that writes it. Entry 0 is read only as tile[lx]
+   with lx = 0. Entry 65 is read only as tile[lx + 2] with lx = 63. The page's own tile figure says so: "Invocation 0
+   reads tile[0], invocation 63 tile[65]." A write and a later read by the same invocation are ordered by program
+   order, so no barrier is needed for them. The reason taught is false.
+   Evidence, measured: my variant "halos written after the barrier" (the two halo loads moved after barrier()), on my
+   scratch course: "8 of 8 passing. All five stages passed". This is not luck on this GPU: there is no race to win.
+   The old page had the same @why row, so the error is carried over, not new.
+   Fix: keep the rule, and give it a true reason. For example: "here each halo is read only by the invocation that
+   loads it (Step 2's figure), so for this blur the order changes nothing (measured: after the barrier, 8 of 8). In a
+   wider blur another invocation reads it, and then the barrier is what makes it visible. Writing the whole tile
+   before the barrier keeps 'write, wait, read' true for every entry." Change the @idea sentence the same way. Or drop
+   "both before the barrier" as a rule, since no check needs it.
+
+2. [E] Fixit 57a, the warm-up of Lesson 58 (/tmp/bundle/fixits/57a/page.md and the course's
+   fixit/57a-every-64th-column-is-black/).
+   What is wrong:
+   - page.md: "`blur.comp` is Lesson 57's blur, correct as given" and "over the same 256 by 64 picture as Lesson 57's
+     app".
+   - blur.comp line 2: "Lesson 57's blur, correct as given".
+   None of these is true now. Lesson 57's blur has Source(x, y), with the stripes black then white in rows 0 to 31.
+   The fixit's blur has Source(x), white then black in every row, which is the old picture.
+   A learner who has just written Lesson 57 opens this fixit straight after it and sees a different function and a
+   different picture, under a sentence that says they are the same.
+   The fixit itself still works for its own blur:
+   - its spec reads only row 32;
+   - the answer's "black in these stripes" and the hints' references (Lesson 57, Steps 2, 5 and 6) are still true;
+   - the files are dated 6 and 8 November, before this change.
+   Changing the fixit's blur to the two-half one would not do: in the top half the off-by-one load makes column 63
+   (1 + 1 + 1) / 3 = 255, not black. That contradicts the bug report's "every 64th column is black".
+   Fix (the maintainer's, since it is Lesson 58's warm-up): change the words, not the blur.
+   - page.md: "`blur.comp` is Lesson 57's blur, with the stripes of its bottom half (white then black) in every row,
+     correct as given" and "over a 256 by 64 picture, Lesson 57's size".
+   - blur.comp line 2: "Lesson 57's blur, with its bottom half's stripes in every row, correct as given".
+   The writer reported this in D_NOTES and left it, as the brief told them to. It must be settled before 57 ships.
+
+3. [S] Step 10's @seen: "the last column of each group read 0 here where column 64's white belongs".
+   What is wrong: only group 0's last column reads column 64. Columns 127 and 191 read 128 and 192. Column 255 reads
+   column 256, which is outside the picture, so its 0 is right.
+   Evidence, measured: in 57-step-10.png, row 32, columns 63, 127 and 191 are 0, and column 255 is 0, as it should be.
+   Fix: "the last column of groups 0, 1 and 2 read 0 here where the next group's first column, white, belongs".
+
+4. [S] Step 11's @job says "The result is the finished picture, and all eight checks". Step 10's generated list
+   says "8 of the assignment's checks ... start passing" and names two method checks among them. Step 11's names two
+   more. So the assignment has ten checks, and "all eight" means the picture's eight.
+   Fix: "all eight of the picture's checks", as Lesson 62's Step 10 says ("all eight of its checks"). The same wording
+   is in Lesson 58's Step 10 @job.
+
+5. [S] Step 9, the rule "the pipeline from that `ShaderCode` ... | a path would compile the file a second time, which
+   Lesson 56's form did".
+   What is wrong: it reads as if Lesson 56 compiled twice. It compiled once: SetShader(folder / "shader.comp"),
+   Lesson 56's answer line 62.
+   Fix: "a path, Lesson 56's form, would compile the file a second time".
+
+6. [G] expected.spec's hints, which RunApps prints when a check fails, still give answer lines. For example:
+   - "imageStore(outImage, p, vec4(vec3(blurred), 1.0))" for "The result reaches the image";
+   - "Invocation lx writes tile[lx + 1]";
+   - "tile[lx], tile[lx + 1] and tile[lx + 2] are the three samples".
+   Under D, the lines are held back on the page and in the README, but a first failed run shows them. This was there
+   before D, and the brief forbids spec changes without need, so it is not the writer's to fix.
+   For the maintainer: decide whether a spec hint may name a line. The imageStore hint could be words ("imageStore of
+   the blur, in red, green and blue, alpha 1"). The same holds for Lessons 58 and 62 ("running[lx] starts as v",
+   "The column is the group's index").
+
+Not findings (checked and right)
+- The return before the barrier is named as undefined behaviour in every place:
+  - Step 3: "Undefined behaviour that this GPU happens to run right";
+  - Step 7's paragraph;
+  - Step 10's rule, "Checked only by reading it";
+  - the README: "the behaviour is undefined".
+  Its measurement at 250 wide is stated as this GPU's, and Step 12 says the new checks have not been run on Windows.
+- The halo checks resting on unwritten shared memory: they are said to rest on it ("as long as the entry nobody
+  writes does not happen to hold white") in Step 6, the README, and the spec's why at (64, 16).
+- Portability of the correct app: no group reads another group's memory, and every tile entry a group reads is
+  written before its barrier, by that group. Every check value is a third, two thirds, 0 or 1 of exact inputs.
+  85.0 and 170.0 round to 85 and 170 with tolerance 4. Subgroup size and timing play no part.

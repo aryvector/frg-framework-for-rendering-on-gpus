@@ -1,0 +1,84 @@
+FIXES1 of Lesson 58 "Reductions and prefix sums", answering REVIEW1 (8 November 2026)
+
+Every finding fixed (16 of 16; findings 7 and 8 by the Lesson 57 fixer in fixit 57a, checked here; finding 11 by the
+Lesson 57 fixer in lessonkit/lesson.py, checked here). None rejected.
+
+Files changed
+- course apps/lesson58/expected.spec (two "why" texts), apps/lesson58/README.md ("What the checks cannot see").
+- bundle lessons/58/lesson.md, diagrams.py, renders/measure58.cpp, make.out, words.out (new, empty), variants.py,
+  variants.out, sim/ (rerun); fixits/58a/page.md, fixits/58a/fixed/sum.comp (comment only), broken.txt/fixed.txt
+  (rewritten by verify_fixits.sh); lessonkit/lesson.py (render_figure, LABELS_APP; shared, see 10 and 12).
+
+1. E expected.spec "The first group sums to 127": why now says "A 64 or a 63 here: the loop's barrier is missing (the
+   course's GPU then gives 64), or a step of the tree was lost (a loop that starts at 16 gives 63). Every value read as
+   1 would also give 64." Checked with a Python model of the tree (scratchpad f58/model.py): lose stride 32/16/8/4/2/1
+   -> 63/64/63/64/63/64; start at 16 -> 63; all ones -> 64. The 64 with no loop barrier: make.out line 4 and
+   variants.out ("no barrier in the reduction loop", pixel (0, 0) 64).
+2. E expected.spec "The running total adds every value before it": why now "A 5 is 3 + 2: only the first round ran, or
+   the round at d = 2 was left out. A 3 is the value alone, or an exclusive sum, 1 + 2." Model: x = 2 full 6, only
+   d = 1 5, no d = 2 5, no rounds 3, exclusive 3.
+3. G barrier inside the if: measured two ways. measure58.cpp has a new mode 7 (the barrier inside the if, only the
+   adders reach it): make.out line 7 and 17, "sums 127, 128, 129, 127, all five runs" in both devices. variants.py has
+   a new variant "reduction: the barrier inside the if": "8 of 8 passing", all five stages. Page: Step 3 now says it
+   is undefined behaviour (Lesson 57 Step 3's SPIR-V quote) that this GPU runs right, shows make.out 7-7, and says the
+   checks cannot catch it here; Step 6 table has the row; the paragraph under the table is now "Four rows pass that are
+   still mistakes"; Step 9 @why says the same at the barrier's row; README's "What the checks cannot see" lists it.
+4. G the barrier before the prefix sum's loop: measure58.cpp mode 8, make.out lines 9 and 19 "wrong of 256: 0, all
+   five runs"; variants.py "prefix: no barrier before its loop": 8 of 8 passing. Step 4 now explains that barrier
+   (round 1 reads the value one place to the left) and its measured line (terminal 8-11); Step 6 table row; Step 10
+   @why row "the barrier before the loop"; README lists it.
+5. E TRANSFER_DST row: now "three validation errors, of two VUIDs, which RunApps names once each:
+   vkCmdClearColorImage (image-00002), and both layout changes, into and out of TRANSFER_DST_OPTIMAL (oldLayout-01213),
+   need the usage". Measured: variants.py now lists every validation error of run.log under RunApps' output;
+   variants.out: "3 validation errors: ...01213, its newLayout TRANSFER_DST_OPTIMAL / ...image-00002 / ...01213, its
+   oldLayout TRANSFER_DST_OPTIMAL".
+6. E Step 8 @why TRANSFER_DST: "Vulkan requires the usage (image-00002), and the image in TRANSFER_DST_OPTIMAL or
+   GENERAL (imageLayout-01394). GENERAL would save a transition; TRANSFER_DST_OPTIMAL is the layout meant for a
+   transfer's destination, as README.md suggests." 01394's words checked in validusage.json 1.3.275.
+7. E 57a hint 1: already changed by the Lesson 57 fixer (06:23 today) to "Lesson 57, Step 2: of the loads into the tile,
+   which one does only the last invocation ...". Checked: Lesson 57 Step 2 is "The tile, and its halo". This page's
+   warm-up intro (which load only the last invocation makes) still matches the reworked fixit.
+8. E 57a answer/hint 2: the Lesson 57 fixer changed the bug itself to the deterministic `tile[65] = Source(p.x)`, and
+   hint 2 / the answer now say a left-out load reads whatever shared memory held (Lesson 57, Step 5). Read and checked.
+9. E fixit 58a answer: no longer says the stride "follows the group". It now says gl_WorkGroupSize.x / 2u is 32 here;
+   that neither it nor 32u makes the shader right for any size: partial[] has 64 entries (128 writes past it), and
+   halving reaches every entry only for a power of two ("a group of 48 halves to 24, 12, 6, 3 and 1, and leaves entry
+   2 out: 48 where 96 belongs": Python model, entries after stride 3 [16, 32, 48]); for another size, declare
+   `shared uint partial[gl_WorkGroupSize.x];` (compiled with glslangValidator -V, local_size_x 128: ok) and keep a power
+   of two. fixed/sum.comp's comment "whatever its size" became "from half the declared group: 32 here".
+   bash verify_fixits.sh /home/you/gpud-course 58a: "ok 58a broken: not passing; fixed: PASS".
+10. G 256 x 2 pictures: lessonkit/lesson.py has render_figure(): a render under 16 pixels high is drawn enlarged (at
+   most 512 wide, at least 48 high, image-rendering pixelated from course.css), with a caption "The 256 by 2 picture,
+   enlarged: each pixel is drawn 2 wide and 24 high, row 0 at the top." Used for app steps, shader steps and both
+   outcome boxes. Steps 9 and 10 @seen now name what row 0 and row 1 show (values read from the PNGs: row 0 127, 128,
+   129, 127 then 0; row 1 at step 10 1, 3, 6, 7 ... 127 at 63, 2 at 64, max 129, all 256 written). Looked at in
+   chromium (playwright screenshots): the strip is visible, the sums' light mark at the left end. Note for the owner:
+   this changes 15 other small renders (Lessons 62, 63, 64, 68, 70, 71, 75, 76, 77, 107, 111, 112) when their
+   pages are next built.
+11. E "0/None": fixed in lesson.py by the Lesson 57 fixer (rail shows "stage 3/5", LABELS_APP_STAGE explains it). This
+   page now: step 8 "stage 3/5", 9 "4/8", 10 "8/8".
+12. G LABELS_APP now ends "Your screen shows a little more: under each failing check a Why this matters and a Hint, and
+   the timestamped lines of your app's own log, which the page leaves out." (app_lines() drops exactly those.)
+13. S Step 2 text now "a tree over 8 values, group 0's first 8, with strides 4, 2 and 1; the shader does the same over
+   64, with strides 32 down to 1". Figures tree and scan have an arrow from each partner (stride to the right / d to the
+   left) to the entry that adds it; rows spaced to fit them; rendered and looked at.
+14. S Step 4: "(an exclusive prefix sum, the inclusive one minus its own count)".
+15. S route: "Step 8 the app", "Step 9 the sum"; rounds: ": 0u".
+16. S "renders/make.out" / "renders/variants.*" on this page now say they are the maintainer's measurement, not in the
+   learner's copy. Course-wide (about 106 pages) this is for the owner to decide: ship renders/ or reword everywhere.
+
+Also: make.out line 1 was 87 characters; shortened ("prefix sums of group 0: 1 3 6 ... 127"); every line now at most
+86. The @terminal ranges moved with the two new modes: 1-6 (unchanged), 7-7 (new), 8-11 (was 7-9), 22-23 (was 18-19);
+"lines 12 to 21" (was 10 to 17).
+
+What I ran
+- bash make.sh > make.out 2> words.out, three times: md5 362e0d57... identical, words.out empty, all lines <= 86.
+- run_reference_apps.sh /home/you/gpud-course 58: all five stages passed (scratch /tmp/tmp.dUB0TNJ199/course);
+  variants.py on it three times (13 variants): identical (md5 f8421ac6...), every line <= 86.
+- python3 appsim.py /home/you/gpud-course 58 ../lessons/58/answer ../lessons/58/sim: step 0 stage 2, step 8 stage 3,
+  step 9 4 of 8, step 10 all five stages 8 of 8 (as before; step-9.txt carries the new why).
+- bash verify_fixits.sh ... 58a: ok.
+- bash build.sh 58: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures: all found, no bare names;
+  term links: VUIDs -> vuid, layout -> image-layout (both right).
+
+FINAL PASS 8 Nov (coordinator): "The 64 writes of one pixel are not a mistake" was false: by the 1.3.275 memory model (appendices/memorymodel.adoc, Data Race) 64 unordered writes to one location are a data race, which "Applications must ensure" never occur, whatever the values. Step 6 table row, the paragraph (now five rows that pass and are mistakes, the spec quoted) and apps/lesson58/README.md corrected. The reference shader writes from one invocation (if (lx == 0u)). Page rebuilt.

@@ -1,0 +1,57 @@
+REVIEW1 of Lesson 90 "Mesh and task shaders" (independent reviewer, 7 November 2026)
+
+SUMMARY: the measurements, the variants table and the app check out, but the warm-up (fixit 89a) cannot pass, one
+measured case is described without the condition that made it fail, and the app step leaves Lesson 83's feature
+structure in place under the same name the new one takes.
+
+What I ran
+- Read lesson.md, the built page, renders/{measure90.cpp,make.sh,make.out,variants.py,variants.out}, sim/*,
+  answer/{main.cpp,shader.task,shader.mesh} against /tmp/bundle/reference_apps/lesson90 (same but for the //@@ markers),
+  apps/lesson90/{README.md,expected.spec,shader.mesh}, diagrams.py, fixits 89a and 90a.
+- diff of Lesson 83's answer main.cpp against Lesson 90's, for Step 7's "copy and change".
+- Checked the culling by hand: centres -0.75, -0.25, 0.25, 0.75; distance to [-0.5, 0.5] 0.25 or 0; survivors 5, 6, 9, 10.
+- Lessons 57, 83, 85, 86, 89 looked up for every cross-reference.
+- Spec 1.3.275 (VK_NV_mesh_shader/mesh.adoc, limits.adoc) on OpEmitMeshTasksEXT and the payload.
+- verify_fixits.sh 89a (FAILED: the fixed version does not pass; see Lesson 89 REVIEW1 finding 1) and 90a (ok, broken.txt
+  unchanged).
+- The figures rendered with playwright and looked at (route, task, grid).
+
+Findings
+
+1. E  lesson.md:69-70 (Step 3) and lesson.md:156 (Step 8 why "one invocation sets the count")
+   "with every invocation setting it to 0, 9 and 10 were drawn and 5 and 6 lost, every run". The measured case
+   (make.out:27, measure90.cpp:267-283, WHAT 4) is "the count set to 0 by every invocation, no barrier after it": both
+   changes at once. With the barrier after it, every invocation writing 0 before anyone counts is harmless, so the why
+   ("set by every invocation, it was set again after some had counted") states a reason the measurement does not
+   separate. Fix: measure every invocation setting 0 with the barrier kept, and say what each case shows; the why then
+   gives the real reason (with every invocation setting it, the barrier after it is all that stands between a count and
+   a later 0, and its absence lost two meshlets every run).
+
+2. E  Warm-up, lesson.md:9-13 (@fixit 89a)
+   The warm-up cannot pass for any learner: its fixed version fails with the reference engine (Lesson 89 REVIEW1, finding
+   1). Fix there; recheck the warm-up text ("leaves hundreds of them undrawn": broken output 332).
+
+3. G  lesson.md:119-127 (Step 7, What you write)
+   Item 1 says to take out "the commands, their checks and their buffer"; Lesson 83's main.cpp also has
+   `#include <Commands/IndirectCommands.hpp>`, `<cstring>`, `static VkPhysicalDeviceFeatures2 features` with multiDrawIndirect
+   and drawIndirectFirstInstance, `FRG::Commands::IndirectLimits limits` from QueryIndirectLimits, the multi-draw branch and a closing
+   log line about draws. Item 3 then adds `static VkPhysicalDeviceMeshShaderFeaturesEXT features`: a learner who follows the
+   list keeps the old `features` and gets a redefinition. Fix: name each of them in item 1 and item 3 (the probe's limits
+   become QueryMeshSupport's support; the log line says one task workgroup and maintenance4).
+
+4. S  lesson.md:44 "a [[barrier]]"
+   GLSL's barrier() and shared memory were taught in Lesson 57 ("Workgroups and shared memory"); the page does not say so.
+   Fix: "a barrier() (Lesson 57)".
+
+5. S  lesson.md:133 (Step 7 why "the stages checked first")
+   "Lesson 89, Step 3: the layer reported a wrong combination only when the pipeline was made." Lesson 89, Step 3 showed
+   more than that: a task shader without a mesh shader crashed the course's GPU inside the pipeline's creation. That is the
+   reason to check first. Fix: say so (after Lesson 89's finding 5 puts the call in make.out).
+
+6. S  apps/lesson90/expected.spec "Meshlet 9 survives and is drawn" why
+   When the mesh shader takes its slot as its meshlet, meshlets 5, 6, 9 and 10 all fail, and the learner reads under 9
+   only "The barrier's check..." (variants.out:38-46). Fix: the why says it is the barrier's check when 5 and 6 are drawn,
+   and the slot's when they are not.
+
+7. S  fixits/90a/page.md @hint1 "Lesson 90, Step 2: mesh workgroup k reads slot k"
+   That rule is Step 1's (lesson.md:39); Step 2 measures the mistake. Fix: "Steps 1 and 2".

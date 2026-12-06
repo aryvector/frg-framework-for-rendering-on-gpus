@@ -1,0 +1,84 @@
+REVIEW_B of Lesson 106 "Scene update and dirty tracking" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, names clean, no old paths or include lists, parts in the right order. 1 E (Step 7: a measurement
+described as something it was not), 2 G (Step 7 cites two tests that cannot pass until Step 8 and its note leaves them
+out; Step 9 calls an empty list sound for vkCmdCopyBuffer, which needs at least one region), 4 S. Every test-checked
+value is a rule; every rule I checked is true of the answer and the tests; the pseudocode follows the answer's order,
+with every exact sentence the tests compare.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/106 /home/you/gpud-course --out
+  /tmp/work-0/rv104110/106.html -> "wrote"; turned into text (/tmp/work-0/rv104110/106.txt) and read Part 3 top to
+  bottom.
+- check_api_names.py on the built page (scratch root /tmp/work-0/rv104110/root): "mentions flagged: 0".
+- grep of lesson.md for @write, @why, frg/include/frg, `frg/X, src/X.cpp without a module, #include, "includes (":
+  nothing; no code span with a leading or trailing space. Outside Part 3 the only change from
+  /tmp/work-0/backupB/106.lesson.md is the Step 6 table's path.
+- Read: lesson.md, B_NOTES.txt, REVIEW1.txt/FIXES1.txt, the answer (answer/src/GpuDriven/SceneUpdate.cpp), the
+  header GpuDriven/SceneUpdate.hpp, frg/tests/Test106SceneUpdate.cpp (all 18 tests, kObject = 64), sim/summary.json
+  (Step 7: marking only; Step 8: 11 more; Step 9: the last 6), renders/mutations.out (23 changes, all caught) and
+  renders/mutations.py (how "sanitize" runs are judged: a run whose tests FAIL is reported by its test lines, so the
+  two "sanitize slot unchecked" lines do not show UBSan's words), diagrams.py (slots, ranges).
+- A small check of my own (/tmp/work-0/rv104110/shift.cpp, g++ -O2 -fsanitize=address,undefined): a uint32_t shifted
+  by a runtime 32 prints "runtime error: shift exponent 32 is too large for 32-bit type 'unsigned int'" and carries on,
+  and without the sanitizer gives bit 0: Step 10's "reports such a shift by name (UBSan)" and "a shift by 32 came out
+  as a shift by 0" both hold on this machine.
+- validusage.json (1.3.275), every VUID of VkBufferCopy and vkCmdCopyBuffer: 01988 ("The size must be greater than
+  0"), 00116 (size <= dstBuffer's size minus dstOffset), 00117, and regionCount-arraylength (finding 3).
+
+Findings
+
+1. E  Step 7, @rules (lesson.md:129): "`MarkDirty` of an object at or past `objectCount` returns false and changes
+      nothing | ... measured with the check left out, `TestEngine`'s sanitize mode stopped at the write
+      (`renders/mutations.out`)." The measurement is not of the check left out. The mutation "mark: sanitize no range
+      check" (renders/mutations.py:15) changes `object >= objectCount_` to `object > objectCount_`: the check kept, one
+      too loose, a write exactly one past the end, which is what Step 10 says ("One, a write one past the tracker's
+      array"). With the check gone, the test's object 10 of 10 writes at the same place, so the result would likely be
+      the same, but that was not what was run.
+      Fix: "measured with `>` in place of `>=`, a write one past the end, `TestEngine`'s sanitize mode stopped at the
+      write (`renders/mutations.out`, "mark: sanitize no range check")."
+
+2. G  Step 7, @rules rows "stale is a bit, not a count" (lesson.md:132: "The test marks one object twice and expects one
+      range of one object's size") and "a mark after an upload sets the bits again" (lesson.md:133: "The test uploads
+      slot 0, marks the object again, ..."). Both tests call TakeUploads, so neither passes until Step 8
+      (sim/summary.json: "Marking twice uploads once" and "A change after a slot uploaded makes it stale again" are new
+      at Step 8). The @checks note (lesson.md:136) names the three such tests that wait for Step 8 (refusal, 32 slots,
+      a slot that does not exist) and not these two. A learner who finishes Step 7 sees "1 of 18 passing" while two
+      rules of the step say "the test expects ..."; the note reads as the full list of what waits.
+      Fix: the note: "The refusal test, the 32-slot test, the test of a slot that does not exist, "Marking twice uploads
+      once" and "A change after a slot uploaded makes it stale again" also call Step 8's `TakeUploads`, so they wait
+      for it, though most of what they check is this step's."
+
+3. G  Step 9, @job (lesson.md:221): "`ValidateRanges` says every way a list of ranges cannot be handed to one
+      `vkCmdCopyBuffer` ... and an empty list when the ranges are sound." An empty list of ranges cannot be handed to
+      vkCmdCopyBuffer at all: VUID-vkCmdCopyBuffer-regionCount-arraylength, "regionCount must be greater than 0"
+      (validusage.json, 1.3.275). ValidateRanges({}) returns no problem, which is right for this engine (a frame where
+      nothing moved copies nothing), and the GPU test records the copy only `if (!regions.empty())`
+      (Test106SceneUpdate.cpp, the GPU test). The page never says that the caller must skip the copy then; Step 2's
+      own measurement did ("Each frame copies its slot's ranges with one vkCmdCopyBuffer").
+      Fix: add to the job, or as a rule with its reason: "No ranges is no problem, and no copy: vkCmdCopyBuffer needs at
+      least one region (VUID-vkCmdCopyBuffer-regionCount-arraylength), so record it only when there is a range, as the
+      GPU test does. No test hands an empty list to the GPU." (The header's @brief says the same "every way"; for the
+      maintainer.)
+
+4. S  Step 7, @rules rows on lesson.md:128 and 130: "The marking test expects an object never marked to be stale in
+      no slot" and "...and its neighbours stale in none". The test (Test106SceneUpdate.cpp:70-75) checks object 3 in
+      slot 0 before the mark, object 2 in slot 0 and object 4 in slot 1: one slot each. Fix: "expects object 3 not
+      stale in slot 0 before the mark, and after it object 2 not stale in slot 0 and object 4 not stale in slot 1."
+
+5. S  Step 8, @rules (lesson.md:186): "a stale object joins the last range when there is one and the clean objects
+      between, `object - lastStale - 1`, number at most `maxGap`". "number" is a verb here, and the sentence reads first
+      as "the clean objects between ... number" (a noun). For a learner who reads quickly it is the hardest sentence of
+      the step. Fix: "a stale object joins the last range when there is one, and when the clean objects between them,
+      `object - lastStale - 1` of them, are at most `maxGap`".
+
+6. S  Step 9, @rules (lesson.md:234): "if its end is past `bufferSize`". The answer computes the end as
+      `r.offset + r.size`, which wraps for a range near 2^64 and is then not "past"; B_NOTES.txt says so as a test gap.
+      The page says nothing. Fix: add to the rule's reason "(a range near 2^64 would wrap its end round; ranges here
+      come from TakeUploads, and no test has one: checked only by reading it)", or, for the maintainer, a test case
+      and `r.size > bufferSize || r.offset > bufferSize - r.size`.
+
+7. S  Step 8, @idea: "Walking in order makes every range start after the one before ends, which is what one copy
+      command needs (Step 4)." Step 4 says the rule against two destination regions sharing bytes is in 1.4.368, not
+      in the course's 1.3.275 registry. "Needs" is true of the current specification; say which. Fix: "...which the
+      current specification asks of one copy command (Step 4)".

@@ -1,0 +1,70 @@
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+// The emulated path. One group a row of 64 low-resolution pixels, one invocation a pixel. The row's 64 x 16 inputs,
+// then its hidden layer, live in shared memory: each product reads rows that other invocations wrote.
+// Then each invocation's block is compared with the truth, and a tree in shared memory adds the row's errors up.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Low { float low[]; };            // 64 x 64
+layout(set = 0, binding = 1, std430) readonly buffer Truth { float truth[]; };        // 256 x 256
+layout(set = 0, binding = 2, std430) readonly buffer Layer1 { float16_t w1[]; };      // 16 x 16
+layout(set = 0, binding = 3, std430) readonly buffer Layer2 { float16_t w2[]; };      // 16 x 16
+layout(set = 0, binding = 4, std430) writeonly buffer Upscaled { float up[]; };       // 4,096 rows of 16
+layout(set = 0, binding = 5, std430) writeonly buffer Errors { vec2 rowError[]; };    // 64: network, nearest
+
+shared float16_t inputs[64 * 16];   // A: row i is pixel i's 4 x 4 neighbourhood
+shared float16_t hidden[64 * 16];   // after layer 1 and the ReLU
+shared float     outputs[64 * 16];  // after layer 2: row i is pixel i's 4 x 4 block
+shared vec2      tree[64];
+
+void main()
+{
+    const uint i = gl_LocalInvocationID.x, row = gl_WorkGroupID.x;
+    // 1. Each invocation gathers its own pixel's neighbourhood, offsets -1 to 2, clamped at the edges.
+    for (uint k = 0u; k < 16u; ++k)
+    {
+        const int x = clamp(int(i + k % 4u) - 1, 0, 63), y = clamp(int(row + k / 4u) - 1, 0, 63);
+        inputs[i * 16u + k] = float16_t(low[y * 64 + x]);
+    }
+    barrier();
+    // 2. Layer 1 and the ReLU: element e = i + 64 j of the 64 x 16 hidden layer, as halves.
+    for (uint e = i; e < 1024u; e += 64u)
+    {
+        const uint r = e / 16u, column = e % 16u;
+        float sum = 0.0;
+        for (uint k = 0u; k < 16u; ++k)
+            sum += float(inputs[r * 16u + k]) * float(w1[k * 16u + column]);
+        hidden[e] = float16_t(max(sum, 0.0));
+    }
+    barrier();
+    // 3. Layer 2: element e of the 64 x 16 outputs.
+    for (uint e = i; e < 1024u; e += 64u)
+    {
+        const uint r = e / 16u, column = e % 16u;
+        float sum = 0.0;
+        for (uint k = 0u; k < 16u; ++k)
+            sum += float(hidden[r * 16u + k]) * float(w2[k * 16u + column]);
+        outputs[e] = sum;
+    }
+    barrier();
+    // 4. Invocation i's block: kept, and compared with the truth, and the nearest pixel's with it.
+    vec2 error = vec2(0.0);
+    for (uint s = 0u; s < 16u; ++s)
+    {
+        const float v = outputs[i * 16u + s];
+        up[(row * 64u + i) * 16u + s] = v;
+        const float t = truth[(row * 4u + s / 4u) * 256u + i * 4u + s % 4u];
+        error += vec2((v - t) * (v - t), (low[row * 64u + i] - t) * (low[row * 64u + i] - t));
+    }
+    // 5. The row's errors, added up by a tree: 64 to 32 to ... to 1, a barrier after every step.
+    tree[i] = error;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride /= 2u)
+    {
+        if (i < stride)
+            tree[i] += tree[i + stride];
+        barrier();
+    }
+    if (i == 0u)
+        rowError[row] = tree[0];
+}

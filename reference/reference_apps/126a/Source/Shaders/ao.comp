@@ -1,0 +1,95 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+// Pebbles: one invocation a pixel. A ray query finds what the pixel sees; sixteen short ones ask how much of the sky
+// above that point is open. The count of open rays is this frame's layer of the ambient-occlusion buffer.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, r32ui) uniform writeonly uimage2D layer;   // this frame's layer
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+layout(push_constant) uniform Push
+{
+    uint frame;    // this frame's number
+    uint layers;   // how many layers hold an answer
+} push;
+
+// The camera: a pinhole at kEye looking at kLookAt.
+const vec3  kEye     = vec3(0.0, 2.7, 3.3);
+const vec3  kLookAt  = vec3(0.0, 0.2, 0.05);
+const float kTanHalf = 0.42;   // the tangent of half the angle of view, top to bottom
+
+const uint  kFloor   = 0u;     // the floor's custom index; the stones' is 1
+const uint  kSamples = 16u;    // occlusion rays a pixel
+const float kTmin    = 0.001;  // an occlusion ray starts past the surface it leaves
+const float kRadius  = 0.5;    // occlusion is of what is near
+
+// The "lowbias32" integer hash: three xor-shifts and two multiplies.
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+// i's 32 bits reversed, read as a fraction: the van der Corput sequence.
+float Radical(uint i) { return float(bitfieldReverse(i)) * 2.3283064365386963e-10; }
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(layer);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    // 1. What does this pixel see? The closest hit.
+    const vec3  forward   = normalize(kLookAt - kEye);
+    const vec3  right     = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up        = cross(right, forward);
+    const vec2  screen    = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
+    const float aspect    = float(size.x) / float(size.y);
+    const vec3  direction = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+
+    rayQueryEXT eyeRay;
+    rayQueryInitializeEXT(eyeRay, scene, gl_RayFlagsOpaqueEXT, 0xFF, kEye, 0.001, direction, 100.0);
+    while (rayQueryProceedEXT(eyeRay)) {}
+    if (rayQueryGetIntersectionTypeEXT(eyeRay, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+    {
+        imageStore(layer, pixel, uvec4(kSamples));   // nothing there: all open
+        return;
+    }
+    const float t   = rayQueryGetIntersectionTEXT(eyeRay, true);
+    const vec3  hit = kEye + t * direction;
+    // The normal: the floor's is up; a stone's points away from its centre, the fourth column of its transform.
+    vec3 normal = vec3(0.0, 1.0, 0.0);
+    if (rayQueryGetIntersectionInstanceCustomIndexEXT(eyeRay, true) != int(kFloor))
+        normal = normalize(hit - rayQueryGetIntersectionObjectToWorldEXT(eyeRay, true)[3]);
+
+    // 2. Two directions across the normal, so that a direction about +z can be turned to be about the normal.
+    const float sign    = normal.z >= 0.0 ? 1.0 : -1.0;
+    const float a       = -1.0 / (sign + normal.z);
+    const float b       = normal.x * normal.y * a;
+    const vec3  tangent = vec3(1.0 + sign * normal.x * normal.x * a, sign * b, -sign * normal.x);
+    const vec3  other   = vec3(b, sign + normal.y * normal.y * a, -normal.y);
+
+    // 3. Sixteen rays, cosine-weighted, stratified, turned by this pixel's and this frame's rotation.
+    const uint x = uint(pixel.x), y = uint(pixel.y), f = push.frame;
+    const vec2 rotate = vec2(Hash(x * 1973u + y * 9277u + f * 26699u), Hash(x * 26699u + y * 3181u + f * 1973u)) *
+                        2.3283064365386963e-10;
+    uint open = 0u;
+    for (uint i = 0u; i < kSamples; ++i)
+    {
+        const vec2  u   = fract(vec2((float(i) + 0.5) / float(kSamples), Radical(i)) + rotate);
+        const float r   = sqrt(u.x);
+        const float phi = 6.2831853 * u.y;
+        const vec3  d   = r * cos(phi) * tangent + r * sin(phi) * other + sqrt(1.0 - u.x) * normal;
+        rayQueryEXT occlusionRay;
+        rayQueryInitializeEXT(occlusionRay, scene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, hit,
+                              kTmin, d, kRadius);
+        while (rayQueryProceedEXT(occlusionRay)) {}
+        if (rayQueryGetIntersectionTypeEXT(occlusionRay, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+            ++open;
+    }
+    imageStore(layer, pixel, uvec4(open));
+}

@@ -1,0 +1,11 @@
+//@@ step 11
+#version 450
+// The colour the vertex shader gave, opaque.
+layout(location = 0) in vec3 colour;
+layout(location = 0) out vec4 result;
+
+void main()
+{
+    result = vec4(colour, 1.0);
+}
+//@@ end

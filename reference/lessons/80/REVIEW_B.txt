@@ -1,0 +1,58 @@
+REVIEW_B of Lesson 80 "Timestamp queries" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 (Steps 7 to 11) is correct and sufficient: every number, code, string, assertion count and order the
+14 tests check is a rule, each rule is true of the answer, the header and Test80Timestamps.cpp, every VUID matches
+validusage.json, every MISSED mutation is stated as checked only by reading, and the pseudocode follows the answer
+line for line. One E, small: the deleter rule's example "a timer moved from" is false as written. Two S findings on
+Step 11's wording.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/80 /home/you/gpud-course --out
+  /tmp/work-0/rv7881/80.html: builds. Read Part 3 as text.
+- Read lesson.md, B_NOTES.txt, the backup's old Part 3, answer src/Profiling/Timestamps.cpp,
+  include/Profiling/Timestamps.hpp, include/Core/UniqueHandle.hpp (move and destructor contracts), Core/Log.hpp
+  (FRG_ASSERT), Test80Timestamps.cpp (all 14 bodies, MakeTimer, RunChecked, CanTime), sim/summary.json,
+  renders/make.out, mutations.out, mutations.py, diagrams.py.
+- validusage.json: vkCmdWriteTimestamp2-timestampValidBits-03863, VkQueryPoolCreateInfo-queryCount-02763,
+  vkCmdWriteTimestamp2-query-04903, -None-03864, -synchronization2-03858, vkDestroyQueryPool-device-parameter and
+  -queryPool-parameter: all exist with the words quoted.
+- queries.adoc 1158-1200 and 1276-1284 (WAIT_BIT, VK_NOT_READY, the availability value).
+- Arithmetic of every test value by hand: 4207474416 -> 111043540 in 32 bits is 198536420 (the figure's -4096430876 + 2^32
+  also); (2^36 - 1 - 100) -> 50 in 36 bits is 151; 0 -> 0xF0000000 is 4026531840; (2^64 - 1 - 9) -> 5 is 15; 400 x 2.5 =
+  1000; 10 + 0.1 x 10 = 11.
+- Mutation counts: 28 changes, 22 CAUGHT, 6 MISSED, as "Run the tests" says; "create: one query a region" fails four
+  tests, as Step 9 says.
+- check_api_names.py: 0 flagged. Pseudocode <= 76; no @write/@why, stale paths or include lists.
+
+Findings
+
+1. E, Step 9, rule "the deleter calls vkDestroyQueryPool only when it has both a device and a pool": its reason says
+   "a deleter with no device (a timer moved from, or never made) must not call Vulkan".
+   What is wrong: a timer moved from is not such a case. PoolDeleter is a struct holding a VkDevice; moving the
+   UniqueHandle moves (copies) the deleter, so the moved-from deleter still holds the device, and the moved-from
+   UniqueHandle holds no pool, so its destructor does not call the deleter at all ("Call the deleter only when a
+   handle is actually held", UniqueHandle.hpp; "Takes ownership from other, leaving it empty"). The only way the guard
+   matters is a deleter default-made and then given a pool, a UniqueHandle made with a pool and no PoolDeleter. Lesson
+   81's same rule says "(default-made)" and is right. (The brief's own "Lessons from the first review" says "a
+   default-made or moved-from deleter"; for a deleter that is a plain struct, "moved-from" does not apply.)
+   Fix: "a deleter with no device (default-made: a UniqueHandle given a pool but no PoolDeleter) must not call Vulkan".
+
+2. S, Step 11, idea: "each new sample moves the average part of the way towards itself, alpha of the way, so old
+   samples fade but never weigh nothing". With alpha 1, which the tests use and the rules describe ("1 replaces it (no
+   smoothing)"), the old samples weigh exactly nothing. The two sentences contradict for alpha = 1.
+   Fix: "... so, for an alpha below 1, old samples fade but never weigh nothing".
+
+3. S, Step 11, rule "a region exactly as long as the frame is no problem, and the problems come in the order of the
+   regions": the reason cites only the test of plausible timings, which checks the boundary. The order is checked by
+   the test of a region of no time ("bad" at position 0, "empty" at position 1).
+   Fix: add "and the test of no time reads "bad: ..." first and "empty: ..." second".
+
+Checked and found right (no finding): Step 7 (masks before and after, the 64-bit 1, the written-out full mask, the
+period as a double, every test value); Step 8 (the two error strings, the test comparing both numbers with Vulkan's,
+03863's words, the three MISSED mutations stated as checked only on another GPU; the @checks note on the five tests
+CanTime skips is true of the test code); Step 9 (0 regions InvalidArgument with 02763; 2 x regions queries of
+TIMESTAMP; Regions() and Handle() read back; the stages and their reasons from Steps 1 and 4; the assert counts 1, 2,
+2 and the layer watching; "props not kept" and "end: at top of pipe" stated as MISSED); Step 10 (one read of all
+queries, 64-bit, with availability, no WAIT, stride 16, words 4k to 4k + 3, VK_NOT_READY an answer, a time only with
+both available, one entry a region; the RunChecked @checks note); Step 11 (both strings compared whole, the boundary,
+5, 11 and 20). Every old @why reason is kept, the include item deleted.

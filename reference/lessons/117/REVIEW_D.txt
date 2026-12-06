@@ -1,0 +1,111 @@
+REVIEW_D of Lesson 117 "When build cost dominates" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The two steps are converted well. Step 7 is the app, with 10 rules in three groups. Step 8 is the count, with 5
+rules. Every rule I checked is true of the answer, expected.spec, RunApps.sh, the headers, the registry and the
+measurements. The cross-references to Lesson 116's Step 7 and Lesson 115's Steps 6 and 10 are right. Fixit 117a's
+"Lesson 117, Step 7" is still the rule it means. A learner who has done Lesson 116 could write both files from the
+jobs, ideas, figures and rules and pass all five stages.
+
+The coordinator asked about VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR. The specification's words cover ray
+queries, and with the flag the four checks, and even the logged total, are portable (below).
+
+One accidental pass can be made visible by a cheap scene change: the committed type compared with the candidate
+constant. I measured it (finding 1). The rest are small.
+
+Verdict: finding 1 is a measured proposal for the maintainer. Finding 2 should be settled; findings 3 and 4 are
+small.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/117 /home/you/gpud-course --out /tmp/work-0/rvD/117.html
+    wrote /tmp/work-0/rvD/117.html
+  It equals the course's lessons/117-when-build-cost-dominates.html except for the navigation links (7 lines). There
+  is no '"frg/' and no 'frg/include/frg' (grep: 0).
+- check_api_names.py: "mentions flagged: 0". term_links.py: 6 links, all in their sense.
+- Playwright, all held parts pressed and held:
+    390 px:  {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":6,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+- The reference app (with the flag) on my scratch course (/tmp/work-0/rv115/course, reference engine, today's
+  RunApps.sh):
+    4 of 4 passing.   All five stages passed for lesson 117.
+    run.log: "the frame's candidates: 3072, for 4096 rays; the panel's build reads 2 triangles"
+  answer/ split by appsim's split(): step 7 equals reference_apps/lesson117/main.cpp, and step 8 equals its
+  shader.comp. sim: step 7 stops at stage 3, step 8 reaches stage 5 with 4 of 4; '"frg/' in chunks.json: 0.
+- Re-ran renders/constants.sh and edges.py: both identical to the shipped .out (committed none 0, committed triangle 1,
+  candidate triangle 0, candidate AABB 1).
+- Arithmetic: 1,160 + 2 x 560 + 3 x 264 = 3,072. 1,160 + 560 + 264 = 1,984. 3,072 / 4,096 = 0.75.
+  1920 x 1080 x 0.75 = 1,555,200.
+- The spec sentences, in the 1.3.275 chapters: "may be executed multiple times ... unless
+  VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR was specified" (raytraversal.adoc 637-639); "There is no ordering
+  guarantee" (222); "Opaque geometries continue..." (398); the UNORM conversion (fundamentals.adoc 1766-1778: clamped
+  to [0, 1], then one of the two nearest values).
+- Finding 1's measurement: /tmp/work-0/rv115/t117/.
+
+The duplicate-candidate flag: specification and portability
+- The sentence the page quotes ends the section "Triangle and Generated Intersection Candidates". It comes right after
+  the ray-query paragraph, outside any ifdef, so it governs the operation that hands a triangle candidate to
+  rayQueryProceedEXT. With the flag on the panel's geometry, that operation may not run twice for one candidate, so a
+  count cannot come out too high on a conformant GPU. The writer's reading is right.
+- The other ways a count could differ elsewhere, checked:
+  - Watertightness is only a "should" (raytraversal.adoc 248), so a ray exactly on a shared edge could be hit twice or
+    missed. Every checked pixel is at least 0.85 px from any edge (edges.out).
+  - I also checked every one of the 4,096 rays for the logged total. No pixel centre lies on a panel's border or
+    diagonal. Centres sit at odd multiples of 1/64. The borders are x = -0.8, -0.5, -0.2, 0.2, 0.5, 0.8 and y = -0.65,
+    -0.35, 0.35, 0.65. The diagonals are x + y = -0.15 and 0.45, and x + y can only be a multiple of 1/32. The nearest
+    centre is about 0.1 px from an edge, far above float error. So the total of 3,072 is portable as well.
+  - Rounding: tol 3 absorbs either UNORM rounding. No candidate lies beyond tMax.
+  - Order does not change a count that confirms nothing.
+  Conclusion: with the flag, a correct app passes the four checks on any conformant GPU. Without it, it might not,
+  and the page says so ("checked only by reading it").
+
+Findings
+
+1. G (item D (c)). Step 5's paragraph and Step 8's rule: "Asked of the committed one and compared with the candidate
+   constant, it passed by accident".
+   What: it passes because nothing is ever committed, so the committed type stays "none", 0, the candidate triangle's
+   value. A scene where something is committed shows it. I added one opaque floor below the panels: a fourth instance
+   of the same panel BLAS with flags VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR, at Move(0, 0, -0.5), custom index 3.
+   The traversal commits it by itself, so the correct shader's count is unchanged: the panels lie closer (t 0.4, 0.7,
+   1.0 against 1.5), and they are still handed over whatever the order.
+   Results (RunApps through the reference engine; the app is t117/app/main.cpp):
+     the floor added, as written:     4 of 4 passing; log "the frame's candidates: 3072, for 4096 rays"  (t117/a_ref.out)
+     the floor, and the slip:         3 of 4: "pixel (31, 31) is rgb(120, 120, 120), expected rgb(180, 180, 180)"
+                                      (t117/b_committed.out)
+   Limits: which pixels the slip spoils depends on the traversal order. On another GPU it may show elsewhere, or not
+   at the checked pixels. A correct app passes everywhere. The floor is outside (31, 55), at y -0.73, so the black
+   check is unchanged.
+   Fix (maintainer's decision): adopt the floor. That changes the README's scene, the answer and the reference app,
+   Steps 2, 5 and 7 (four instances, one forced opaque, a flag new to the learner that needs a rule with its reason),
+   appsim, and the page's "passes" paragraph. Or keep the page's honest sentence. No later lesson copies this app.
+   Lesson 121 cites only the count, which does not change.
+   Not tried: "every candidate counted, its type not tested". Only an AABB geometry could show it, and ray queries
+   hand over no other kind. The course has not taught AABBs here, and the page says why it passes.
+
+2. G. Step 7, the panel's buffers (the same as Lesson 115, finding 3).
+   What: the instance records' address must be aligned to 16 bytes (VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03715),
+   and the vertices' and indices' to 4. No rule says so. The app relies on the allocator's placement, which the
+   specification does not promise for this usage.
+   Fix: a rule, "checked only by reading it".
+
+3. S. Step 1 or Step 7's rule on the flag.
+   What: the flag's own definition (resources.adoc 7133-7137) speaks only of the any-hit shader: "the
+   implementation must only call the any-hit shader a single time for each primitive in this geometry". A learner who
+   looks the flag up will not see ray queries there, and may doubt the rule.
+   Fix: one clause: "its own definition speaks of the any-hit shader; the traversal chapter's sentence, quoted above,
+   covers the candidates a ray query is handed".
+
+4. S. Figure "loop" (Steps 1 and 8), looked at in the browser (/tmp/work-0/rv115/shots/117-1280-fig01.png).
+   What: the four labels on the right are evenly spaced, while the panels are not. So "count 2" sits between z 0.6
+   and z 0.3, "count 3" is level with the z 0.3 panel, and "false" sits between z 0.3 and z 0. A reader who matches
+   label to panel by height gets it one off. A list of the four calls is meant, but nothing says so.
+   Fix: either align each "true" label with its panel and put "false" below the last one, or head the column "the
+   four calls, in order".
+
+Mistakes that pass (point 5), checked
+- The flag left out: this GPU hands each candidate over once anyway (lines 113-122). The page says so, and that it is
+  checked only by reading it.
+- Type not tested: every candidate is a triangle (above).
+- Depths: a vertical ray crosses each panel at any z.
+- ALLOW_UPDATE: no effect on the picture.
+- Corner rays: Lesson 115 has the check.
+- I agree with each reason, and each is measured (variants.out sections at lines 113, 123, 170, 180, 190, 200).

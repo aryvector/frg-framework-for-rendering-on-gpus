@@ -1,0 +1,77 @@
+FIXES1 of Lesson 139 "Random numbers per pixel" (for REVIEW1, 19 findings: 19 fixed, 0 rejected)
+
+What changed, in short: renders/measure139.cpp measures more (the old seeds' groups, the 256 x 128 repeats, band D's
+spread over 64 blocks on the CPU, band B's neighbour correlation in every case, a new GPU variant "the frame XORed in,
+not hashed", and how far a hashed frame moves a pixel); make.out regenerated (identical over 3 runs, md5
+92ca2852ac49bca3084f82546698fd4c, words.out empty, every line at most 86 characters); Test139Random.cpp has a bound-checked
+histogram, an exact 1 - 2^-24 check, a one-seed check and a new last test "No seeds, no repeats" (11 tests);
+mutations 16 of 16 caught; lesson.md, Random.hpp, diagrams.py, the 138a and 139a fixit pages, and fixit 139a's main.cpp
+comment reworded.
+
+1. "99,397 pixels share a seed" (lesson.md, Random.hpp): measure139.cpp now prints, per resolution, the pixels that
+   share their seed with another and the largest group (make.out 2 and 4: 195555, at most 6; 1495703, at most 7).
+   Step 3 says "99,397 pixels, 4.8%, got a seed an earlier pixel already had, and 195,555, 9.4%, share their seed with
+   another pixel, up to six pixels one seed"; Step 4 "a seed that 4.8% of a 1080p frame repeats"; Random.hpp @details
+   the same. make_headers_md.py run.
+2. "which 256 by 128 does not show": make.out 5 now prints "256 x 128, the image below: repeated seeds, the old 154";
+   the table says "154 in this image, too few to move a band".
+3. "the CPU's numbers exactly": the make.out line now reads "band A against the CPU's PixelRng, in 8 bits: 8192 of
+   8192 equal"; Step 3 says "came out as the CPU's numbers rounded to the image's 8 bits ... The lesson's GPU test
+   compares all 32 bits, of 36,864 words." The Step 3 intro says the image is 8 bits a pixel.
+4. "the frame hashed ... far apart": new GPU case "5. the frame XORed in, not hashed" (make.out 46-54): band B's
+   neighbour correlation 1.000, against 0.013 as given; a new table row in Step 4 and a paragraph explaining i ^ f; new
+   make.out 73 "frames 1 to 4096: a pixel gets frame 0's stream of one 6905 or more away (frame 1915)" (the nearest
+   i ^ d to i over all i is 2^k - (d - 2^k), checked by brute force over 2^22 indices for frame 1915: 6905). The Step 10
+   why row now gives both measurements.
+5. The frame term of 134 and 138: Step 1 and Random.hpp now say "(134's measurements and 138 XORed in the sample's or the
+   frame's index * 26699 too)" (checked: lessons/134/renders/shaders/pathtrace.comp 65, 138/renders/shaders/
+   accumulate.comp 43; Lesson 134's page shows no seed formula).
+6. Unchecked bins[]: the test now draws u, writes bins[u * 64] only for u in [0, 1), counts the rest and
+   CHECK_MESSAGE(outside == 0, ...). New mutation "float: scaled by 2^-23" (values up to 2): CAUGHT 13 of 15, failing
+   "A float in [0, 1), never 1" and "The numbers are evenly spread", with no write past the vector.
+7. Empty span: Random.hpp says "0 for none or one seed"; "The old seed ..." checks one seed gives 0; a new test "No seeds,
+   no repeats", last in the file, checks the empty span. Mutation "repeats: to size minus one" (was MISSED): CAUGHT,
+   "CRASHED No seeds, no repeats". mutations.py now counts a CRASHED line as caught (a crash ends the run on Linux, so it
+   prints no FAILED line of its own for later tests). Step 10's What you write says "a loop that starts at element 1",
+   a new why row explains the wrap; Step 6 says "no seeds, or one, have none"; Step 11 lists the test, "Done when all 11
+   pass", Step 7 "11 wait" with sim/step-0.txt 3-28.
+   FOR THE OWNER: this test is placed last because the plausible mistake crashes rather than fails. In "TestEngine 139"
+   nothing of this lesson runs after it. In "139 upto", doctest orders by file name, and files sorting after
+   Test139Random.cpp (Test14*.cpp ... Test99*.cpp, lessons 14 to 99) would not run after such a crash; the single-lesson
+   run, which "Done when" asks for first, shows the crash by name before that. The alternative was to leave the latent
+   crash untested.
+8. "all four right" without a criterion: make.out 6-8 (shown in Step 4) measure band D's spread in float on the CPU over
+   64 blocks of 64 x 128 pixels: PixelRng mean 0.1664, deviation 0.0019, 0.1622 to 0.1708; the old generator 0.1666,
+   0.0018, 0.1615 to 0.1708, its image's own block 0.1708 (the GPU's 0.1708). The table says "all four within chance"
+   and the text says what was measured.
+9. "the five largest" / "the three largest bit patterns": /tmp/bundle/fixits/139a/page.md "five near the top" and "The
+   three patterns from 0xFFFFFF80 up"; fixit/139a-one-past-the-end/main.cpp's comment the same (rewrapped to 120);
+   lessons/140/lesson.md's warm-up "for the three bit patterns it tries from 0xFFFFFF80 up" (Lesson 140's file, changed
+   because this finding proves its sentence wrong). verify_fixits.sh 139a: ok, broken.txt unchanged.
+10. 138a's run 3: /tmp/bundle/fixits/138a/page.md @output adds "and the run of frames of 4, 4, 16 and 8 samples comes out
+   0.3625 where it is 0.3500" (broken.txt line 6); the warm-up says the average "gets wrong every run whose frames differ
+   in samples". verify_fixits.sh 138a: ok, broken.txt unchanged.
+11. Route: "a pixel's stream" (box 130 wide, the first box 160); rendered and looked at.
+12. Stream figure: the permutation box reads "xorshift by 4 + the top 4 bits," / "x 277803737, xorshift by 22"; rendered.
+13. Bands figure: band D's box adds "mean 0.5, spread 0.167"; rendered.
+14. Why "+ 4u": "so the top 4 bits survive the XOR, tell how far it shifted, and the XOR can be undone".
+15. Step 2: "the state shifted right by (4 + its own top 4 bits)".
+16. Outcome: "four bands, one testing a single number's spread and three a kind of independence each, against the old
+   generator and four mistakes"; Step 4's title "and four mistakes"; the bands caption "Band A checks one number's
+   spread; in B, C and D a spread or mean that is off names the independence that failed", and "in the image's 8 bits".
+17. Code spans with " x ": Steps 1, 2, 6 use * in code (`x * 9781`, `state * 747796405 + 2891336453`, `u * n`,
+   `(bits >> 8) * 2^-24`, `(y * width + x)`); Random.hpp's "Hash(x x 9781 ...)" also.
+18. Approx: CHECK(ToUnitFloat(0xFFFFFFFFu) == 0.99999994f) (the float literal is 1 - 2^-24 exactly); the why row says
+   "gives exactly 0.99999994, 1 - 2^-24". Mutation runs show "float: bits over 2^32" still CAUGHT.
+19. "within 0.0011": "within 0.001" (largest as-given deviation 0.0009, make.out 14).
+
+What I ran
+- renders/make.sh /home/you/gpud-course, 3 times: identical (md5 above); words.out empty; no line over 86.
+- mutations.py (all, -O0): unchanged 15 of 15 passing (11 tests and TestCraft's 4); 16 of 16 CAUGHT
+  (renders/mutations.out; mutations.err empty).
+- simulate.py every, then rm cache/fullref.syms and simulate.py run ... 139: step 0: 0 of 11, step 8: 1 of 11, step 9:
+  4 of 11, step 10: 11 of 11, final 11 of 11, upto exit 0.
+- python3 tools/sync_test_titles.py (79 lessons written), python3 tools/make_headers_md.py (84 headers).
+- bash lessonkit/build.sh 139: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures: all found, no
+  bare names; the two term links ("shaders") are in the term's sense. Looked at the rebuilt page's Steps 2, 10, 11.
+- verify_fixits.sh 138a and 139a: ok.

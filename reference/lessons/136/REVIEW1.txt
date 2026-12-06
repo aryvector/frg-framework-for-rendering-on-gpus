@@ -1,0 +1,63 @@
+REVIEW1 of Lesson 136 "Monte Carlo estimation" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce and the arithmetic holds (1/3, sqrt(4/45) = 0.2981, the four predicted spreads, every
+"within 2%", N/(N-1) factors, 16,777,216); fixits 135a and 136a pass. Faults: one of the five mistakes the page measures
+(the seed without its constant) passes RunApps and the page does not say so; RunApps hints misdiagnose the 16-sample,
+N - 1 and divide-by-4 variants; a few sentences are ambiguous or skip a reason.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course on a copy of renders/ (scratch /tmp/work-0/rev136/L): make.out
+  identical to the bundle's; words.out empty.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 135a and 136a: both "ok", broken.txt unchanged.
+- Hand checks: E[c^2] = 1/3, E[c^4] = 1/5, sd = 0.2981; 0.2981/2, /4, /8, /16 = 0.1491, 0.0745, 0.0373, 0.0186;
+  measured/predicted 0.989, 0.987, 1.005, 1.016 (all within 2%); 4/3 x 0.3342 = 0.4456 (0.4454); 16/15 x 0.3340 = 0.3563;
+  64/63 and 256/255 give 0.3383 and 0.3345, inside 0.32-0.35; 0.1475 x 4/3 = 0.1967 (0.1961). Hash(0) = 0; Hash is a
+  bijection (xorshifts and odd multiplies are invertible), so only 0 maps to 0; x*9781 ^ y*6271 < 2^22 for x < 256,
+  y < 128, never 0x9E3779B9.
+- The seed-without-constant row of make.out (case 6) against expected.spec's ranges: band 1 0.3343 / 0.1508, band 2
+  0.3329 / 0.0738, band 3 0.3331 / 0.0374, band 4 0.3329 / 0.0189: every value inside its check.
+- variants.out read: every row of the Step 5 table and of README.md matched.
+- Figures (route, sqrtn, seed) rendered with playwright and looked at.
+- Lesson 135 and 139 lesson.md read for the cross-references.
+
+Findings
+
+1. G  lesson.md 85 and 94-96 (Step 4) and 99-114 (Step 5). The seed without its constant is one of the page's five
+   mistakes, but Step 5's table leaves it out, and by make.out case 6 every band's mean and spread stays inside its check:
+   RunApps would pass it, 8 of 8, with pixel (0, 0) black. The page does not say that RunApps cannot see it. Fix: run the
+   variant through RunApps (variants.py), add the row ("passes, 8 of 8: one black pixel of 8,192 moves no band past its
+   check") and say why in a sentence; keep README's "Reading a failure" in step.
+
+2. G  apps/lesson136/expected.spec hints, as printed in renders/variants.out: for "16 samples pushed, not 4" band 1's
+   spread 0.0741 gets "No spread at all: every pixel is drawing the same random numbers" and bands 2 to 4 get "The same
+   spread as the band before"; for "the sum divided by N - 1" band 1's spread 0.1961 gets "No spread at all"; for "divided
+   by 4 whatever N" band 2's spread 0.0592 gets "The same spread as the band before". None of these describe the case.
+   Fix: hints that name what each measured spread means (all four about half their checks: samples pushed 16, not 4; too
+   wide where the mean is too high too: fix the mean first), then rerun variants.py and paste the new variants.out.
+
+3. S  lesson.md 90-91 (Step 4). "every 4-sample pixel is 4/3 too bright" reads as "too bright by 4/3"; and the 64-sample
+   band is skipped ("at 16 samples 16/15, 0.356; at 256, too little to fail"), so a reader may think 64 fails. Fix: "4/3
+   as bright, 0.444; at 16 samples 16/15 as bright, 0.356; at 64 and 256, 0.3383 and 0.3345, too little to fail".
+
+4. S  lesson.md 18-19 (outcome). "one sample is cos² θ" holds for uniform directions only; the outcome never says the
+   directions are uniform. Fix: "and one uniform sample is cos² θ".
+
+5. S  lesson.md 95 (Step 4). "The hash sends 0, and only 0, to 0" is stated without the reason. Fix: "each of its five
+   steps can be undone (a shift-xor, or a multiply by an odd number), so no two inputs give the same output, and only 0
+   gives 0".
+
+6. G  lesson.md 75 and 87 (make.out lines 9, 16, ..., "pixel (0, 0) 41; (1, 0) 136") are not explained on the page:
+   the red byte of two pixels, 0 to 255. Step 4 relies on them ("pixel (0, 0) black", the same 41 in both pixels when
+   the pixel is left out of the seed). Fix: one sentence in Step 3, and point at the 41/41 pair in Step 4.
+
+7. S  diagrams.py sqrtn(): the first measured point sits on the y axis line and its label 0.1475 crowds the axis; there
+   is no y axis label. Fix: start the x axis a little left of 4 samples (or offset x0) and add "spread" at the y axis.
+
+8. S  lesson.md 106-107 (Step 5): "the plan at the most a band takes" without the reason in Step 5 itself (it comes in
+   Step 8's table). Fine as is; but Step 8's why row says maxRaysPerFrame "is the frame's worst case if every band took
+   256", where the frame really traces 1 + (4+16+64+256)/4 = 86 rays a pixel on average; say the real figure so the
+   reader sees how loose the bound is: 86 x 32,768 = 2,818,048 rays (camera rays included).
+
+Checked and right (no finding): every number in Steps 1 to 5 against make.out and variants.out; @terminal 1-10, 11-45
+and sim/step-0 1-5; the Step 5 counts (8, 1, 5, 5, 2, 4 of 8); Lesson 135 (its floor and sky; Step 4's table row used by
+fixit 135a), 137 (importance sampling), 139 (random numbers); the warm-up sentence (2 pi); fixit 136a's page against
+this lesson's Step 4 (its hint 1: N - 1); README; figures legible.

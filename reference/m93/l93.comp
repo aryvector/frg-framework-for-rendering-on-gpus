@@ -1,0 +1,36 @@
+#version 450
+layout(local_size_x = 64) in;
+struct DrawCommand { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
+layout(set = 0, binding = 0) writeonly buffer Commands  { DrawCommand cmds[]; };
+layout(set = 0, binding = 1) buffer Count               { uint drawCount; };
+layout(set = 0, binding = 2) writeonly buffer Instances { uint instances[]; };
+const uint  kMeshes = 3u;
+const uint  kFirstVertex[3] = uint[3](0u, 3u, 9u);
+const uint  kVertexCount[3] = uint[3](3u, 6u, 6u);
+const float kRadius = 0.15;
+const vec2  kRegionMin = vec2(-0.5), kRegionMax = vec2(0.5);
+shared uint count[3];
+shared uint cursor[3];
+vec2 ObjectCentre(uint i) { return vec2(-0.875 + 0.25 * float(i % 8u), -0.875 + 0.25 * float(i / 8u)); }
+uint MeshOf(uint i) { return i % 3u; }
+void main() {
+  uint i = gl_LocalInvocationIndex;
+  if (i < kMeshes) count[i] = 0u;
+  barrier();
+  vec2 c = ObjectCentre(i);
+  bool visible = distance(c, clamp(c, kRegionMin, kRegionMax)) <= kRadius;
+  uint mesh = MeshOf(i);
+  if (visible) atomicAdd(count[mesh], 1u);
+  barrier();
+  if (i == 0u) {
+    uint run = 0u;
+    for (uint m = 0u; m < kMeshes; ++m) {
+      cmds[m] = DrawCommand(kVertexCount[m], count[m], kFirstVertex[m], run);
+      cursor[m] = run;
+      run += count[m];
+    }
+    drawCount = kMeshes;
+  }
+  barrier();
+  if (visible) instances[atomicAdd(cursor[mesh], 1u)] = i;
+}

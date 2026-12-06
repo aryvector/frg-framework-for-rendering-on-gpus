@@ -1,0 +1,117 @@
+"""Lesson 39's figures."""
+from pathlib import Path
+import math
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import Svg, flow  # noqa: E402
+
+INK, SOFT, RED, BLUE, GREEN = '#2D3748', '#718096', '#C53030', '#2B6CB0', '#2F855A'
+
+
+def route():
+    s = Svg(760, 92, 'l39-route')
+    s.box(10, 22, 200, 50, ['Steps 1 to 7', 'facets, measured'], 'purple', 11, bold_first=True)
+    s.arrow(211, 47, 223, 47)
+    s.box(224, 22, 110, 50, ['Step 8', 'the task'], 'grey', 11, bold_first=True)
+    s.arrow(335, 47, 347, 47)
+    s.box(348, 22, 140, 50, ['Step 9', 'cosines, F, diffuse'], 'blue', 11, bold_first=True)
+    s.arrow(489, 47, 501, 47)
+    s.box(502, 22, 110, 50, ['Step 10', 'D'], 'blue', 11, bold_first=True)
+    s.arrow(613, 47, 625, 47)
+    s.box(626, 22, 124, 50, ['Steps 11, 12', 'G, checks'], 'green', 11, bold_first=True)
+    return s.html()
+
+
+def facets():
+    """Step 1: a rough surface as tiny mirrors; only those facing H send L to V."""
+    s = Svg(760, 300, 'l39-facets')
+    s.text(20, 22, 'a rough surface, close up: tiny flat mirrors, each facing its own way', 13, INK, bold=True)
+    # the directions, drawn once: L and V 60 degrees either side of H, H 15 degrees right of straight up
+    ox, oy = 220, 120
+    def ray(deg, length, label, col):
+        r = math.radians(deg)
+        x, y = ox + length * math.cos(r), oy - length * math.sin(r)
+        s.arrow(ox, oy, x, y)
+        right = math.cos(r) >= 0
+        s.text(x + (6 if right else -6), y - 2, label, 12, col, 'start' if right else 'end')
+    ray(135, 70, 'L, to the light', INK)
+    ray(15, 70, 'V, to the eye', INK)
+    ray(75, 74, 'H', BLUE)
+    # the surface: segments 40 wide, rising and falling by hand-picked amounts; those falling 11 to the right lie at
+    # right angles to H (11 / 40 is tan 15 degrees, near enough), and are drawn blue with their normals
+    dys = [-18, 11, -8, 20, 11, -25, 0, 11, -14, 18, -12, 11, -16, 6, 11, -10]
+    pts = [(60, 210)]
+    for dy in dys:
+        pts.append((pts[-1][0] + 40, pts[-1][1] + dy))
+    hdeg = 75
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+        normal = math.degrees(math.atan2(-(y2 - y1), x2 - x1)) + 90   # the facet's normal, degrees from the right, up positive
+        facing = abs(normal - hdeg) < 1
+        if facing:
+            s.parts.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{BLUE}" stroke-width="4"/>')
+            mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+            r = math.radians(normal)
+            s.arrow(mx, my, mx + 44 * math.cos(r), my - 44 * math.sin(r))
+        else:
+            s.line(x1, y1, x2, y2, col=INK)
+    s.text(20, 262, 'Each facet is a mirror: it sends the light from L to V only if its normal is H, half-way between them: the blue', 12, INK)
+    s.text(20, 282, 'ones, their normals drawn. D says how densely the facets face H; G how many of those are reached.', 12, INK)
+    return s.html()
+
+
+def shadowing():
+    """Step 4: part of a facet facing the light, in the shadow of the ridge before it; part of one facing the eye, hidden."""
+    s = Svg(760, 250, 'l39-shadowing')
+    s.text(20, 22, 'at a glancing angle, facets block one another: from the light (shadowing) and from the eye (masking)', 13, INK, bold=True)
+    base, top = 150, 100
+    pts = [(100 + 60 * i, base if i % 2 == 0 else top) for i in range(11)]
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+        s.line(x1, y1, x2, y2, col=INK)
+    k = 0.414   # how steeply the light, and the eye's line of sight, fall: down 0.414 for every 1 across
+    # the light, from the upper left, grazing the peak at (160, 100); past it, the shadow's edge, on the slope 220 -> 280
+    s.arrow(40, top - k * 120, 160, top)
+    s.parts.append(f'<line x1="160" y1="100" x2="240.3" y2="133.2" stroke="{SOFT}" stroke-width="1.5" stroke-dasharray="5 4"/>')
+    s.parts.append(f'<line x1="220" y1="150" x2="240.3" y2="133.2" stroke="{RED}" stroke-width="4"/>')
+    s.text(40, top - k * 120 - 8, 'light at a slant', 11, INK)
+    s.text(70, 180, 'faces the light, but in the shadow', 11, RED)
+    s.text(70, 196, 'of the ridge before it', 11, RED)
+    # the eye, from the upper right, its sight grazing the peak at (640, 100); past it, hidden, on the slope 520 -> 580
+    s.arrow(740, top - k * 100, 640, top)
+    s.parts.append(f'<line x1="640" y1="100" x2="560" y2="133.3" stroke="{SOFT}" stroke-width="1.5" stroke-dasharray="5 4"/>')
+    s.parts.append(f'<line x1="560" y1="133.3" x2="580" y2="150" stroke="{RED}" stroke-width="4"/>')
+    s.text(740, top - k * 100 - 8, 'eye at a slant', 11, INK, 'end')
+    s.text(740, 180, 'faces the eye, but hidden', 11, RED, 'end')
+    s.text(740, 196, 'behind the ridge before it', 11, RED, 'end')
+    s.text(20, 232, 'G is the share of the facets facing H that both the light and the eye reach: near 1 square on, falling at a slant.', 12, INK)
+    return s.html()
+
+
+def terms():
+    """Step 3: the three terms and the division."""
+    return flow('l39-terms', [
+        ('start', ['the specular part of the BRDF', 'in the form renderers call Cook and Torrance\'s']),
+        ('do', ['D(H): GGX, how densely the facets face H', '`a^2 / (pi (cosH^2 (a^2 - 1) + 1)^2)`', 'a = roughness squared']),
+        ('do', ['G(L, V): Smith, the share of them reached', '`G1(cosL) * G1(cosV)`', 'by the light and by the eye']),
+        ('do', ['F(H, V): Schlick, Lesson 38', 'what each of them reflects']),
+        ('end', ['`D G F / (4 cosL cosV)`', 'the 4 cos cos turns the facets\' density', 'into the surface\'s BRDF']),
+    ], main_w=500, side_w=150, size=12)
+
+
+def d_flow():
+    """Step 10: D and F, without G."""
+    return flow('l39-d-flow', [
+        ('start', ['cosL, cosV, cosH, F', 'from Step 9']),
+        ('do', ['`a = kRoughness * kRoughness`', 'GGX\'s alpha']),
+        ('do', ['`d = cosH * cosH * (a * a - 1.0) + 1.0;  D = a * a / (kPi * d * d)`', 'how densely the facets face H']),
+        ('end', ['`vec3 f = (1.0 - F) * kAlbedo / kPi + vec3(D * F / max(4.0 * cosL * cosV, 0.001))`', 'the facets as mirrors, before any is shadowed']),
+    ], main_w=720, side_w=20, size=12)
+
+
+def g_flow():
+    """Step 11: G."""
+    return flow('l39-g-flow', [
+        ('start', ['D and F, from Step 10', 'too bright where the light or the eye is at a slant']),
+        ('do', ['`k = (kRoughness + 1.0) * (kRoughness + 1.0) / 8.0`', 'Schlick\'s form of Smith\'s term, for a light']),
+        ('do', ['`G = cosV / (cosV * (1.0 - k) + k) * (cosL / (cosL * (1.0 - k) + k))`', 'one factor for the eye, one for the light']),
+        ('end', ['`vec3 f = (1.0 - F) * kAlbedo / kPi + vec3(D * G * F / max(4.0 * cosL * cosV, 0.001))`', 'Cook and Torrance\'s specular, with the diffuse']),
+    ], main_w=720, side_w=20, size=12)

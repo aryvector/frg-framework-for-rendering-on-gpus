@@ -1,0 +1,204 @@
+REVIEW_B of Lesson 21 "Shaders and the pipeline builder" (independent reviewer, 2026-11-11)
+
+SUMMARY: The page builds and every rule I checked is true of the answer, the tests, the headers and the registry. One
+error (finding 1): the pseudocode of Steps 21 and 22 cuts five strings that the tests compare. Six gaps (findings 2
+to 7): a rule that depends on a helper defined only in a held part; header promises for Lessons 22 and 23 that the
+page never mentions; a misleading automatic @checks line on Step 13; stale src/ labels from sim/; two false sentences
+(Step 24's job, Step 25's idea). I also list 13 suggestions (findings 8 to 20). Sufficiency holds for all 18 steps:
+apart from findings 1 and 2, every exact thing a test checks is stated in a rule.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/21 /home/you/gpud-course --out /tmp/work-0/rv/21.html
+  (built; byte-identical to the course's lessons/21-pipeline-builder.html). Read the page as text (/tmp/work-0/rv/21.txt),
+  Steps 8 to 25 top to bottom.
+- cd /home/you/gpud-course && python3 tools/check_api_names.py: "mentions flagged: 0".
+- I read every test body in frg/tests/Test21Pipeline.cpp and mapped each one to the step where it first passes
+  (sim/summary.json, the new names at each step). I checked every "the test checks ..." sentence against the body.
+- I read the answer (answer/src/Shaders/ShaderModule.cpp, PipelineVariants.cpp,
+  answer/src/Pipelines/GraphicsPipelineBuilder.cpp, Pipeline.cpp) and checked each rule and each pseudocode against it.
+- A script compared each sim/chunks.json chunk with the answer's //@@ step blocks: all 19 chunks have the same code.
+  Only their file labels are old (finding 5).
+- Headers read: Shaders/ShaderModule.hpp, Shaders/PipelineVariants.hpp (Specialization),
+  Pipelines/GraphicsPipelineBuilder.hpp, Pipelines/Pipeline.hpp, Core/UniqueHandle.hpp, Devices/FeatureChain.hpp, and
+  frg/tests/GpuSupport.hpp and TestSupport.hpp (FRG_REQUIRE_GPU, ValidationWatch, ExpectAssertions).
+- I looked up all 13 VUIDs on the page in /usr/share/vulkan/registry/validusage.json. All exist, and each says what the
+  page says. I found the quoted sentence "A shader module can be destroyed while pipelines created using its shaders are
+  still in use." in chapters/shaders.adoc, line 1373.
+- sim/final.txt lines 15, 57, 72, 73 and 74, and sim/step-0.txt lines 3-8 and 98-106 are the lines the page cites.
+  renders/mutations.out has 18 mutations, all CAUGHT, "assembly: specializations pushed back" among them; that line is
+  the measurement the specslots figure cites, and mutations.py line 15 does what the figure says.
+- Cross-references I looked up: Lesson 01, Step 5 (the destructor calls the deleter only when handle_ != HandleT{});
+  Lesson 05, Steps 5 and 18; Lesson 06, Step 14; Lesson 08 (line 267, "Lesson 21 writes ... SetCullMode and
+  SetFrontFace"); Lesson 10, Step 15; Lesson 15, Steps 2, 11 and 14; Lesson 17, Steps 2, 9 and 14; Lesson 18 (viewport
+  arrays); Lesson 22, line 168, and Lesson 23, line 209 (for G2).
+- A syntax-only compile (g++ -std=c++20 -fsyntax-only) against the headers: AddShader(VK_NULL_HANDLE, stage),
+  AddShader("", stage) and AddShader(std::span<const uint32_t>{}, stage) all compile. These are Step 21's three ways to
+  get a stage with 0 sources.
+- Compared with the backup /tmp/work-0/backupB/21.lesson.md: every heading and every @seen, @terminal and @tests line
+  is unchanged; the text from "# Run the tests" on is identical; every old @why reason is present on the page (moved
+  is fine).
+- A grep of lesson.md: no @write, no @why, no frg/include/frg, no "frg/X.hpp", no include list. The parts are in the
+  right order (lesson.py accepts them).
+- sim/ times, checked at 13:13 UTC: chunks.json 2026-11-08 03:56:20, step-0.txt 2026-11-08 03:58:54, final.txt
+  2026-11-08 04:03:21, summary.json 2026-11-08 04:03:35. sim/ was not regenerated while I worked.
+
+Findings
+
+1. E · Steps 21 and 22 · The pseudocode cuts strings that the tests compare.
+   What is wrong: in Step 21 these lines end in "...", and each cut removes the very words the test searches for:
+     "tessellation shaders without patch ..."   the test looks for "without patch control points" (Test21Pipeline.cpp:855)
+     "patch control points without ..."         the test looks for "without tessellation shaders" (:856)
+     "stencil testing is on but ..."            the test looks for "no stencil format" (:854)
+     "SetLayout was ..."                        the test looks for "would be ignored" (:857)
+   In Step 22, Count(attachments, "colour attachment", "...attachments") leaves out the plural. The test compares the
+   whole string "2 stages, 2 colour attachments, stencil test, 4x multisampled" (:877-878).
+   Why it matters: the review brief (item 3) asks that the pseudocode carry every exact string the tests read. A
+   learner who is stuck and copies from the pseudocode gets a failing test.
+   Fix: write each string in full, broken with + across lines of 76 characters or fewer:
+       if tess and no patch points:
+           "tessellation shaders without patch control points"
+       ...
+       if layout given and (set layouts or push ranges):
+           "SetLayout was given, so the descriptor set layouts and"
+           + " push-constant ranges added would be ignored"
+   and, in Step 22: Count(attachments, "colour attachment", "colour attachments").
+
+2. G · Steps 9 and 10 · No rule says what Absolute is; only the held parts do.
+   What is wrong: Step 10's first rule says "the path is made absolute first, with Step 9's Absolute". No rule and no
+   job defines Absolute: "std::filesystem::absolute with an std::error_code (the path as it was if that fails), then
+   lexically_normal()" is only in Step 9's hint and pseudocode.
+   The evidence: the tests compare the result with std::filesystem::absolute(path).lexically_normal() (lines 277, 297 and
+   368). In practice they would pass without lexically_normal(), because the current directory has no "..". That is my
+   reasoning; I did not measure it.
+   Fix: add a Step 9 rule: "Absolute(path) is std::filesystem::absolute(path, ec), the path as given when that fails, then
+   lexically_normal() | every message names the path a person can open, without "." or ".."; the tests compare with
+   absolute(path).lexically_normal()". Then Step 10's rule can rely on it.
+
+3. G · Steps 21 and 24 · The header describes more than this lesson writes, and the page never says so.
+   What is wrong: Pipelines/GraphicsPipelineBuilder.hpp says what Validate checks (lines 305-306): "Primitive restart
+   only with a strip or a fan (Lesson 22 ...)". It says what Build does (lines 331-332): "Then MissingDeviceFeatures
+   against the device's enabled features (Lesson 23): anything missing is FeatureUnsupported". Lesson 21's answer does
+   neither. Lesson 22 adds the rule (its line 168, "one more rule in Validate"), and Lesson 23 adds
+   MissingDeviceFeatures (its line 209).
+   Why it matters: Step 7 says the four headers "declare all of it". A learner who reads the header's "What to write" for
+   Build will try to call MissingDeviceFeatures, which nothing defines yet. The page's "What this lesson does not write"
+   does not list either one. The writer saw this (B_NOTES, item 1) and left it.
+   Fix: add one sentence to Step 21 (as a rule, or in the idea): "the header also lists a primitive-restart rule: that
+   is Lesson 22's". Add one to Step 24: "the header's MissingDeviceFeatures check is Lesson 23's; skip it here". Add
+   both to @details "What this lesson does not write".
+
+4. G · Step 13 (and Step 12) · The automatic @checks line points at the wrong step.
+   What is wrong: Step 13's "What the tests check" reads "No test passes on this step alone: the tests that use it also
+   need Step 14." The only test new at Step 14, "Shaders come from a path, code or a module, one per stage" (lines
+   401-432), never calls AssembleGraphicsPipeline. The first test that reads the assembly is the colour test, new at
+   Step 15 (sim/summary.json). The line is not false, but a learner who finishes Step 14 will expect the assembly to
+   have been tested. The @seen ("the setters that fill the description") is right; the @checks line contradicts it.
+   lesson.py writes this line, so the writer cannot change it. The writer can add a note after "@checks".
+   Fix: "@checks The first test that reads the assembly is the colour test, at Step 15; the others follow in Steps 16
+   to 20." Step 12 could have a similar note: its pieces are first tested at Steps 14 (the constructor), 15
+   (BlendStateFor), 16 (Info) and 22 (Reset).
+
+5. G · Steps 7 and 12 · The terminal output and the code labels disagree with the prose: sim/ is from before the module
+   layout.
+   What is wrong: Step 7's table and Step 8's job name frg/src/Shaders/ShaderModule.cpp. Step 7's terminal
+   (sim/step-0.txt, 2026-11-08 03:58:54 UTC) prints "for NameOf(ShaderStage), in src/ShaderModule.cpp" and lists
+   "src/GraphicsPipelineBuilder.cpp". Step 12's job names frg/src/Shaders/PipelineVariants.cpp and
+   frg/src/Pipelines/GraphicsPipelineBuilder.cpp. Its "Compare with mine" (sim/chunks.json, 2026-11-08 03:56:20 UTC)
+   labels the two blocks "src/PipelineVariants.cpp" and "src/GraphicsPipelineBuilder.cpp". sim/ was not regenerated
+   during this review (checked at 13:13 UTC). The code in every chunk is identical to the answer; only the labels are
+   old.
+   Fix: none in lesson.md. This should clear when sim/ is regenerated. After regenerating, check Step 7's terminal lines
+   3-8 and 98-106: the same line numbers may then cover different lines.
+
+6. G · Step 24 · A false sentence in The job.
+   What is wrong: The job says "It is the only function here that creates anything". ShaderModule::Create (Step 11)
+   creates a VkShaderModule, and Build calls it. A learner who has just written Step 11 will be puzzled.
+   Fix: "It is the only function of the builder that creates anything".
+
+7. G · Step 25 · A false sentence in The idea.
+   What is wrong: The idea says the create-info "points only at the entry point's name and at your chain of structures,
+   both in the description." The structures are the caller's. The description holds only pointers to them
+   (std::vector<void*> extensionStructs, GraphicsPipelineBuilder.hpp line 360), and LinkExtensionStructs rewrites the
+   structures' own pNext (FeatureChain.hpp, line 118). Only the entry point's characters are in the description.
+   Fix: "...points only at the entry point's name, which is in the description, and at your structures, which you keep
+   alive."
+
+8. S · Step 24, the hint · The cross-reference for the cast points at the wrong step.
+   What is wrong: "SetObjectName wants the handle as a number: reinterpret_cast<uint64_t>(handle) (Lesson 15, Step 11)."
+   Lesson 15's Step 11 writes SetObjectName(uint64_t), but the advice to cast is in its Step 14's hint (Lesson 15, line
+   459). Step 11 says nothing about the cast (I grepped lines 270-309).
+   Fix: "(SetObjectName is Lesson 15, Step 11's; the cast is the one in its Step 14)".
+
+9. S · Step 10, The idea · "Lesson 17, Step 2's two cheap checks" claims too much.
+   What is wrong: Lesson 17's Step 2 describes SPIR-V (32-bit words; the magic number first) but makes no checks. The
+   check "fewer than 5 words" is Lesson 17, Step 9's rule (line 222).
+   Fix: "the two facts of Lesson 17, Step 2 give two cheap checks: whole 32-bit words, and the magic number first".
+   Step 11's idea ("(Lesson 17, Step 2)" after the five-word header and the magic number) is fine as it is.
+
+10. S · Step 24, The idea · "logged by the function that found it (Steps 10 and 11)" leaves out Step 9.
+    What is wrong: a compile error is logged by CompileGlsl, which is Step 9's. Fix: "(Steps 9 to 11)".
+
+11. S · Steps 14, 18, 19 and 20 · The pseudocode is not in the answer's order.
+    The functions are independent, so this changes nothing, but the brief asks for the answer's order.
+    - Step 14: the answer writes AddShader(code) (line 226) before AddShader(spirv) (231), and AddShader(const
+      ShaderModule&) (239) before AddShader(handle, stage) (244). The pseudocode has spirv before code, and handle
+      before ShaderModule.
+    - Step 18: the answer writes SetSampleMask (493) before SetAlphaToCoverage and SetAlphaToOne.
+    - Step 19: the answer writes SetDepthFormat right after SetDepthWrite (532), and SetStencilFormat after
+      SetStencilMasks (579).
+    - Step 20: the answer's order is AddPushConstantRange, AddLayoutFromReflection, SetLayout, AddDynamicState, AddFlags,
+      AddExtensionStruct, SetBasePipeline, SetDebugName.
+    Fix: reorder the pseudocode lines.
+
+12. S · Steps 23 and 24 · Some rules dictate whole calls.
+    What is wrong: outside the held parts, these rules give the exact calls with their arguments:
+      "AssembleGraphicsPipeline(desc_, modules, layout, assembly)"
+      "vkCreateGraphicsPipelines(device, desc_.cache, 1, &assembly.info, nullptr, &handle)"
+      "device.SetObjectName(VK_OBJECT_TYPE_PIPELINE, handle, desc_.debugName)"
+      Step 23's "vkCmdBindPipeline(commandBuffer, bindPoint_, pipeline_.Get())"
+    That is item 4 of the review, "not dictated".
+    Fix: say each in words ("one pipeline, created through the description's cache, which is null until Lesson 47";
+    "named with the debug name"; "Bind binds with the bind point kept"). Leave the full calls in the pseudocode, where
+    they already are.
+
+13. S · Step 12 · "GraphicsPipelineDesc is declared with these in its comments" overstates.
+    The header's comments (lines 84-87) give: fill, back faces culled, counter-clockwise, width 1; one sample; depth
+    test off, write on, LESS; stencil masks 0xFF. They do not give minSampleShading 1, maxDepthBounds 1 or compareOp
+    ALWAYS. The sentence came from the old text. Fix: "declared with most of these in its comments".
+
+14. S · Step 14 · Say that the path is kept exactly as given.
+    The rule reads "a file is only recorded: its stage, its path and its defines". The test compares st[0].file ==
+    std::filesystem::path("a/b.vert") (line 414), so the path must stay as given. Step 10's Absolute is a nearby
+    temptation, and it would fail this test. Fix: "its path exactly as given (not made absolute: that happens when Build
+    loads it)".
+
+15. S · Step 9 · The stage's shaderc kind is only in the hint.
+    The rules never say that the compile passes the stage's own kind. A KindOf that maps a stage wrongly would fail the
+    fragment tests. Fix: a rule "the shader kind is the stage's (shaderc_vertex_shader for Vertex ... one case per
+    stage, as in Step 8's switches) | shaderc compiles for the kind it is told; a wrong one is a compile error".
+
+16. S · Step 9, The job · "It logs one line either way."
+    A failure is one record, but several lines: the rule's own text is the label, a newline, then the messages.
+    Fix: "It logs one record either way."
+
+17. S · Step 21, The job · "one message for each rule it breaks".
+    The rules give one message per problem: each bad attribute, each pair that shares a location, each range too long,
+    each stage with the wrong number of sources. Fix: "one message for each problem it finds".
+
+18. S · Step 22, the hint · "std::bit_cast is in <bit>" points at an include the module already has.
+    frg/src/Pipelines/Pch.hpp already includes <bit> (line 12). By the brief's rule on includes, drop it, or say "<bit>,
+    which the module's Pch.hpp already includes". For the same reason, Steps 13 and 16 give hints for the forward-declared
+    Specialization and ReflectionResult, but Steps 11 and 24 give none for Device, which ShaderModule.hpp (line 25) and
+    GraphicsPipelineBuilder.hpp (line 30) also only forward-declare. The answer includes Devices/Device.hpp in both files.
+    Lesson 05's general rule covers it, so this one is optional.
+
+19. S · Step 10, @checks · Without shaderc, four of this step's tests pass having checked nothing.
+    "GLSL compiles ...", "A compile error ...", "Defines reach ..." and "A .spv file is loaded, not compiled" each begin
+    with if (!ShaderCompilerAvailable()) return; (lines 269, 291, 310, 325). Step 24's @checks note says the same of its
+    GLSL test; Step 10 should too. Fix: "@checks Without shaderc, four of these return at once and pass having checked
+    nothing; Step 9's test is the one that says the compiler is missing."
+
+20. S · Step 14's figure (asserts) · "So each setter asserts, and then guards the same condition itself" reads as if
+    every setter asserts.
+    Only six functions do: AddStage, AddShader(file), LastStage, SetSpecialization, SetColorWriteMask and
+    SetBlendEquation. Fix: "So each setter that asserts also guards the same condition itself".

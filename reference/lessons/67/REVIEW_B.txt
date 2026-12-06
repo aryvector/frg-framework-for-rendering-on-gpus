@@ -1,0 +1,87 @@
+REVIEW_B of Lesson 67 "Render passes and subpasses" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds; all 17 tests are passable from job, idea and rules alone; every quoted VUID and spec sentence checked
+true. 2 E (a false claim about what a test compares; a false cross-reference in Step 9's idea), 4 G (two slips the hint
+warns about that no test catches, unmarked; two "only" halves of rules that no test catches, unmarked; an unmeasured
+reserve), 4 S. The Part 2 terminal still shows the old path (sim/ not regenerated).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/67 /home/you/gpud-course --out
+  /tmp/work-0/rv6774/67.html (built, no complaint); converted it to text and read Part 3 top to bottom.
+- Read lesson.md, B_NOTES.txt, the backup /tmp/work-0/backupB/67.lesson.md (diffed Parts 1-2 and the end: only the
+  Step 6 path changed), answer/src/FrameGraph/RenderPass.cpp, include/FrameGraph/RenderPass.hpp, RenderGraph.hpp,
+  Core/Log.hpp, tests/Test67RenderPass.cpp (every test body), sim/summary.json, renders/mutations.py and .out.
+- sim/chunks.json compared with the answer's //@@ step blocks: identical for Steps 7 to 11.
+- validusage.json (api 1.3.275): 03084, 03088, 03089, 02897, 02685, 03103, vkDestroyRenderPass/-Framebuffer device and
+  handle VUIDs: all exist with the quoted words. Spec renderpass.adoc 4597-4599 (VkMemoryBarrier2 in pNext: masks
+  ignored) and 5546-5552 (STORE_OP_DONT_CARE uses COLOR_ATTACHMENT_WRITE): quoted correctly.
+- Cross-references: Lesson 26 Step 12 is AspectFromFormat; Lesson 66 Steps 2 and 3 say what is cited; Lesson 65 has
+  DependenciesOf; Lesson 05 teaches FRG_LOG_CATEGORY_FILE; Lesson 01 is UniqueHandle.
+- tools/check_api_names.py: 0 flagged.
+- Times of sim/: step-0.txt 2026-11-08 08:47:34, summary.json 08:48:13, chunks.json 08:45:08 (UTC); unchanged at
+  13:34 UTC today.
+
+Findings
+
+1. E, Step 8, rule "two dependencies with the same src and dst become one". Its reason says "The test of two
+   attachments between the same two subpasses expects one dependency, both masks in each field." The test
+   (Test67RenderPass.cpp 189-195) checks deps.size()==1, srcStage, srcAccess, dstStage and byRegion; it does not check
+   dstAccess. "in each field" is false. Fix: "expects one dependency, with both attachments' bits in its source stage,
+   source access and destination stage".
+
+2. E, Step 9, The idea: "Each check is one sentence of Step 5's last paragraph". Step 5's last paragraph names an input
+   read with no dependency, an access its stages cannot do, an attachment that is not there, a depth format used as
+   colour, a dependency backwards. It does not name the feedback loop (an attachment both colour and input) or a depth
+   reference to a format with no depth aspect, both checks of this step. Fix: "Most checks are a sentence of Step 5's
+   last paragraph; two more are the plain shape of a subpass: a depth reference needs a depth format, and an
+   attachment cannot be both colour and input in one subpass (no feedback loops here)."
+
+3. G, Step 9, the hint names "Two easy slips: `>` where "not below" means `>=`, and stopping at the first writer." No
+   test catches either. The only range test puts index 5 in a 2-attachment pass (test 258-260): `>` reports it too.
+   No test calls ValidateRenderPass on a description where two earlier subpasses write the attachment an input reads
+   (the 3-subpass case at 301-311 has one writer of A). mutations.out has no mutation of either. The rules do not say
+   "checked only by reading it". With `>`, index N also reads desc.attachments[N] out of bounds. Fix: in the index rule,
+   "No test uses an index equal to the count, so `>=` against `>` is checked only by reading it"; in the writer rule,
+   "No test has two earlier writers, so 'the latest' is checked only by reading it". Note for the maintainer: a test
+   case with colour index 2 of 2, and one with 0 and 1 both writing A and 2 reading it with a dependency from 0 only.
+
+4. G, Step 8, rules "the store's masks are added to the last use only" and "none to external for DONT_CARE or NONE".
+   (a) "only": adding the store's masks at every use changes no tested value (in every test, the earlier uses of a
+   stored attachment are colour or depth uses, whose masks already contain the store's; the one input use before the
+   last is in the NONE case). The rule marks only the "counts as writing" half as read-only. (b) "NONE": the NONE test
+   (123-127) checks only 0->1's dstAccess; attachment B is STORE, so a 1->EXTERNAL exists anyway and an extra merge
+   from A would not be seen; mutations.out has only "after for DONT_CARE too". Fix: add "checked only by reading it" to
+   both halves, and list both as test candidates in B_NOTES.
+
+5. G, Step 10, rule "`storage.barriers` reserved for every dependency". The page gives evidence for the references'
+   reserve only ("no reserve" in mutations.py removes st.references.reserve). Nothing measured the barriers' reserve
+   (no mutation), and the rule neither cites a test nor says "checked only by reading it". Fix: run a mutation without
+   the barriers' reserve and cite its result, or mark the rule as not measured.
+
+6. S, Part 2, Step 6 terminal (sim/step-0.txt 3-56, 2026-11-08 08:47:34): every "waiting" line says "in
+   src/RenderPass.cpp" and the "Not implemented yet" list "src/RenderPass.cpp", while the table above it and Step 7's
+   job say frg/src/FrameGraph/RenderPass.cpp. Not the writer's (sim/ is pre-module-layout); regenerate sim/ before
+   shipping. sim/chunks.json keys are also "src/RenderPass.cpp" (not shown on the page).
+
+7. S, Step 7 and Step 11, "Compare with mine": FRG_LOG_CATEGORY_FILE(RenderPass) sits above the //@@ step 7 marker
+   (answer line 9), so no "Compare with mine" shows it, though Step 7's job and pseudocode ask for it. Move the line
+   inside the step 7 block, or say in the hint where it goes in mine.
+
+8. S, Step 11, rules: the second and third rows read as the call sequence ("calls ValidateRenderPass first ...; then
+   MakeRenderPassCreateInfo into a local RenderPassStorage, and vkCreateRenderPass2 ..."). "Validate first" is a tested
+   requirement and should stay; the rest could be said as a requirement ("the create info's storage lives only for the
+   call: vkCreateRenderPass2 keeps nothing") and leave the order to the pseudocode.
+
+9. S, Step 7, The idea: "each pair ... needs exactly one answer" and "the dependency rules are by use, one answer for
+   each attachment and subpass" say the same thing twice in two sentences. Also its source line 180 is ~190 characters
+   (renders fine; only the source wraps oddly). Fix: "That is also why the answer is an enum, AttachmentUse, and not
+   three bools: one answer, never two."
+
+10. S, Step 11 pseudocode: the error's detail is written "the render pass is not valid:" + each problem, each on a new
+    line; the answer puts "\n  " (newline and two spaces) before each. No test reads it; say "each on a new line,
+    indented two spaces" or leave as is knowingly.
+
+Checked and true (no finding): every number, mask, string and order the 17 tests compare is stated in a rule of the
+step that makes them pass; the Step 7 @seen 12/3/1 split matches step-0.txt (the first unwritten function each test
+calls); Step 10's "no reserve" evidence matches mutations.out; the deleter rules match the VUIDs; the @checks note of
+Step 11 and its @seen do not contradict.

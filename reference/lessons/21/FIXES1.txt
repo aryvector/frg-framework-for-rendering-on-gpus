@@ -1,0 +1,101 @@
+FIXES1 for Lesson 21 "Shaders and the pipeline builder", answering REVIEW1 (7 November 2026). All 12 findings fixed;
+none rejected.
+
+Files changed: lesson.md, diagrams.py, renders/mutations.py and renders/mutations.out (new), sim/ (re-simulated),
+course frg/tests/Test21Pipeline.cpp, course frg/include/frg/GraphicsPipelineBuilder.hpp (comments only; HEADERS.md
+regenerated), fixit page /tmp/bundle/fixits/21a/page.md. No engine code changed: refimpl.cpp and answer/src untouched.
+
+1. E (84.3 ms retyped). Step 9 item 6 now quotes a line of the new simulation exactly, sim/final.txt line 73:
+   "Fragment shader compiled: /tmp/frg_test21.frag (704 bytes of SPIR-V, 104.7 ms)". Step 1's GLSL range moved to
+   final.txt 72-74 (vert compiled, frag compiled, pipeline built); 15-15 is still a SPIR-V pipeline, now 0.6 ms, so
+   Step 1 says "under a millisecond" (as Lesson 47 line 45 already says of it).
+
+2. E ("has 2 sources" unreachable). Step 5's row and Step 21's @why rewritten: through the builder a stage has 0 or 1
+   sources; the four ways to get 0 are listed (AddShader("", stage), empty words, VK_NULL_HANDLE, the empty ShaderCode a
+   LoadShaderCode whose error was ignored leaves); the count stays because the rule counts all three sources, for a
+   description assembled another way. The four calls compile (g++ -fsyntax-only against the course headers). The rule
+   now has a test: "The new rules are checked before anything is created" adds an empty ShaderCode and empty words
+   and expects "the Vertex shader has 0 sources" / "0 sources" (mutation "validate: no source-count rule": CAUGHT).
+
+3. E (three headers). Step 7: "ShaderModule.hpp, GraphicsPipelineBuilder.hpp, Pipeline.hpp and PipelineVariants.hpp".
+
+4. E ("without any modules"). Step 13 @why: most tests assemble with no modules or with made-up handles (two pass
+   FakeModule(1) and FakeModule(2), one checks the second arrives).
+
+5. G (SetMultisampleState and pSampleMask). Kept the behaviour and made the claim true: Step 2 now says pSampleMask is
+   the one field not taken from a state of yours; Step 13 @why and a new Step 18 @why row say a mask in your state is
+   replaced, give it with SetSampleMask. Header: GraphicsPipelineDesc's comment and SetMultisampleState's comment say
+   so (python3 tools/make_headers_md.py: 84 headers written). Test: "Multisample setters land in the create-info" gives
+   a state with pSampleMask -> 0x1 and SetSampleMask(0x3), expects 0x3 (mutation "multisample: your state's mask kept":
+   CAUGHT). The step-18 placement is right: SetMultisampleState is written in Step 18 (answer marker), and the
+   simulation still has this test passing at Step 18.
+
+6. G (13 of 13 mutations missed). Tests added to Test21Pipeline.cpp, one per gap:
+   a. "Stages, vertex input, ..." specializes the vertex and the fragment stage and checks both pSpecializationInfo
+      point into assembly.specializations (equality with an element's address, so no comparison of unrelated pointers),
+      and each pData.
+   b. source count: see 2.
+   c. "The remaining graphics setters ..." reflects k_push_frag, then the same result with stage = Vertex, and expects
+      one range with VERTEX|FRAGMENT.
+   d. New GPU test "A layout of yours is used as it is, and left for you to destroy" (vkCreatePipelineLayout, SetLayout,
+      Layout() == yours, the Pipeline destroyed, then vkDestroyPipelineLayout under ValidationWatch). It draws nothing,
+      so the page's counts are now 46 tests, 12 GPU, 9 draw, 34 without a GPU (outcome, Step 7, Step 24 @seen, Step 25
+      @seen "All 46", @tests row added, Done when).
+   e. "The hash sees every kind of state": 36 more setters, each changed once from Complete(), each must change the hash
+      (named in the failure message); bindings, attributes and dynamic states each added in two orders must not. (A first
+      draft also used AddDescriptorSetLayout; removed, it is Lesson 30's and would have made the test wait.) Step 22's
+      @why rows now describe this and no longer point at the bonus tests.
+   f. "Bad SPIR-V ..." creates a module from 3 words starting with the magic number, expects InvalidSpirv and "3 words".
+   g. "A push-constant range beyond the guaranteed minimum is rejected": found while fixing it that its old
+      CHECK_FALSE(Validate().empty()) passed on Minimal()'s missing shaders alone. Now it looks for "push" in the
+      messages, for 256 and for offset 0xFFFFFFF0 + 0x20. The same trivially-true check was in the two attribute tests
+      (absent binding, shared location): they now look for "binding 7" and "location 0", Step 21's own message words,
+      and Step 21's @why lists them.
+   h. "A GLSL file is compiled ..." builds a file that #errors without GREEN, with AddShader(path, Fragment,
+      {{"GREEN", "1.0"}}), and checks the pixel is green.
+   i. Naming: not testable here (Vulkan keeps the name for tools); Step 24's @why says no test checks it, and the
+      mutation sentence in Step 26 says it is the one change not tried.
+   j. "Shaders come from a path ..." adds SetEntryPoint before any shader (LastStage's assertion) and SetSpecialization
+      for an absent stage; "Colour setters ..." adds SetColorWriteMask and SetBlendEquation on attachment 1 of one.
+      Step 14's and Step 15's @why say what the tests count.
+   Test descriptions updated to match each addition.
+   Checked: renders/mutations.py (new, 18 mutations: the reviewer's 13 except naming, plus LastStage, both colour
+   asserts, the multisample mask and the two attribute rules), run in full: "unchanged 46 of 46 passing", 18 of 18
+   CAUGHT (renders/mutations.out). The four hash mutations were run again after the AddDescriptorSetLayout line was
+   removed: same four lines, CAUGHT. Step 26 now says "Of 18 small changes ... all 18 were caught".
+   Simulation rerun (simulate.py every, cache/fullref.syms removed, simulate.py run 21): every step passes the same
+   tests as before, one more at Step 24; counts 2, 3, 10, 11, 11, 11, 12, 13, 14, 15, 16, 18, 20, 31, 34, 34, 45, 46,
+   matching each @seen. step-0 now lists 88 functions (AddShader(path, stage, defines) and AddShader(const ShaderCode&)
+   are now called by tests, so they left Step 7's "cannot list" sentence); Step 7's ranges are step-0 3-8 and 98-106.
+
+7. S (VUID-...-06179 condition). Step 4: "unless the dynamicRenderingUnusedAttachments feature is on (the engine does
+   not turn it on)".
+
+8. S (Lesson 26). Step 18: "which Lesson 45 makes and resolves".
+
+9. S (Lesson 15 in 64 bits). Step 21: "(the same wrap round as Lesson 15, Step 2, there in 64 bits)", and the row says
+   what the new test gives.
+
+10. S (build figure). diagrams.py build(): a red exit after "a module for each stage": "!module / a stage's code failed:
+    a compile error, bad SPIR-V" -> "its error, with "Could not build the pipeline" added; logged where it happened, not
+    again". Rendered with playwright/chromium and looked at; no text overlaps or leaves the frame (and build.sh's
+    check_diagrams: 0 collisions).
+
+11. S (0.8 ms). Step 24 item 7 now gives "(0.6 ms)", "as Step 1's line from a test run" (final.txt line 15).
+
+12. Fixits. 21a page.md: a closing paragraph saying a 64-bit hash can rarely collide and a table that must never be wrong
+    would also compare descriptions on a match (Lesson 21, Step 6). 17b: nothing to change. verify_fixits: see the end.
+
+Also fixed while here (not in the review): term links of the wrong sense on this page, found in build.sh's list:
+"layout" (pipeline layouts, linked to image layout), "view" (view mask), "layers", "surface" (the nearer surface),
+"helpers", "locations" (sample locations), "extensions" (file extensions), wrapped [[...]]; two @write items rewrapped
+so no inline code crosses a line (a [[word]] after such a span showed its brackets).
+
+Page: bash /tmp/bundle/lessonkit/build.sh 21: 0 navigation faults, 0 diagram collisions, 0 prose faults, no bare names
+flagged, headers up to date, signatures: all found; no "[[" left in the HTML; no image-layout, helper-invocation,
+image-view, layer, surface, location or extension link left on the page.
+
+Fixits: bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 17b 21a 22a 23a: 21a, 22a, 23a ok (broken: not
+passing; fixed: PASS), broken.txt and fixed.txt byte for byte as before. 17b failed in that run only because the
+machine killed cc1plus (out of memory: "g++: fatal error: Killed signal terminated program cc1plus"), which overwrote
+its broken.txt and fixed.txt; rerun alone: ok, and both files byte for byte as before the first run.

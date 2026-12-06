@@ -1,0 +1,53 @@
+#version 450
+// The picture: four rings of 64 lanterns, one ring a group, one lantern a lane, lane 0 at the top and the lanes going
+// round clockwise. A lantern is green when its lane read nothing wrong, and red, brighter the more it read wrong. Inside
+// the lanterns, a band of two greys shows which subgroup each lane ran in; in the middle, the group's count: green for
+// none, red for some; the control's middle is gold when it counted every read, purple when it did not.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Record
+{
+    uint wrong[256];
+    uint subgroup[256];
+    uint total[4];
+} record;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D picture;
+
+const uint  kLanes   = 64u;
+const uint  kTrials  = 200u;
+const uint  kControl = 3u;
+const float kPi      = 3.14159265;
+
+vec3 Hex(uint rgb)   // a colour as stored bytes: the picture is UNORM and stores them as they are
+{
+    return vec3((rgb >> 16) & 255u, (rgb >> 8) & 255u, rgb & 255u) / 255.0;
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const uint group = uint(p.y / 256) * 2u + uint(p.x / 256);
+    const vec2 d = vec2(p % 256) + 0.5 - vec2(128.0);   // from the ring's centre, y down
+    const float r = length(d);
+    const float turn = fract(atan(d.x, -d.y) / (2.0 * kPi) + 1.0);   // 0 at the top, growing clockwise
+    const uint lane = min(uint(turn * float(kLanes)), kLanes - 1u);
+    const uint index = group * kLanes + lane;
+
+    vec3 colour = Hex(0x141A2Eu);   // the night
+    if (r >= 64.0 && r < 110.0 && fract(turn * float(kLanes)) > 0.08)
+    {
+        const uint wrong = record.wrong[index];
+        colour = wrong == 0u ? Hex(0x3CC88Cu) : mix(Hex(0x803020u), Hex(0xFF3B30u), float(min(wrong, kTrials)) / float(kTrials));
+    }
+    else if (r >= 52.0 && r < 60.0)
+        colour = record.subgroup[index] % 2u == 0u ? Hex(0x8A93A8u) : Hex(0x4A5268u);
+    else if (r < 44.0)
+    {
+        const uint total = record.total[group];
+        if (group == kControl)
+            colour = total == kLanes * kTrials ? Hex(0xF2C14Eu) : Hex(0x9B4DCAu);
+        else
+            colour = total == 0u ? Hex(0x3CC88Cu) : Hex(0xFF3B30u);
+    }
+    imageStore(picture, p, vec4(colour, 1.0));
+}

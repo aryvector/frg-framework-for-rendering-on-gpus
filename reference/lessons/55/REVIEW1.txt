@@ -1,0 +1,110 @@
+REVIEW1 of Lesson 55 "Compute pipelines" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, every VUID quote (exact against validusage.json 1.3.275), the specification's minimums
+(against the Vulkan-Docs limits table), the per-step counts (5, 6, 12, 15, 21 of 21, and "upto" passing) and the
+answer all check out, and fixits 54a (warm-up) and 55a (own) do what their pages say. No error in what the learner
+builds. The faults are in what the page claims around it: "Where this shows up next" says Lesson 57 is where
+SharedMemoryFits matters, and no lesson after this one uses it; the two mutations the tests cannot catch on this GPU
+(every axis read from x; Build ignoring the cache) are not said on the page; SetShader silently drops a specialization,
+stage flags or an entry point set before it, and neither the page nor the header says the order matters; Step 9's
+reason for "0 for a local size of 0" names a struct left at 0, but DispatchSize's default is 1. 2 E, 4 G, 4 S.
+
+What I ran
+- Read lesson.md, the built page (text extracted, 640 lines), Compute.hpp, GraphicsPipelineBuilder.hpp (the compute
+  builder and ShaderStageDesc), Test55Compute.cpp (all 600 lines), Test55Spirv.hpp, answer/src/Compute.cpp and
+  GraphicsPipelineBuilder.cpp (with the //@@ markers), renders/make.out, make.sh, measure55.cpp, sized.comp,
+  mutations.out, sim/step-0,9..13, upto.txt, summary.json.
+- Every @terminal range against make.out: 6-9, 10-12, 1-5, 13-32, 36-58, 61-65, 66-70, 33-35, 59-60; sim/step-0.txt
+  48-76. All match the text around them.
+- VUIDs 00386, 00387, 00388, 06429, 06430, 06431, 06432, 06530 and LocalSizeId-06434 in validusage.json: the page's and
+  the header's words are exact. The "global workgroup ... is assembled" sentence: Vulkan-Docs chapters/dispatch.adoc:33-35.
+  Required limits: chapters/limits.adoc:6965-6971 (16384 / 32768 Roadmap 2026; 65535 x 3; 128 core / 256 Roadmap 2022
+  and 1.4; 128,128,64 / 256,256,64).
+- Arithmetic: 4294967295 + 63 wraps to 62; 1000 = 15 x 64 + 40; 16 x 64 - 1000 = 24.
+- shaderc (the engine's compiler, refimpl.cpp:4224 sets Vulkan 1.3) on renders/sized.comp: "OpExecutionModeId %main
+  LocalSizeId %7 %8 %9", the same as glslangValidator's line 70, so Step 7 holds for CompileGlsl too.
+- Tests: 21 titles, 8 FRG_REQUIRE_GPU (lines 189, 312, 420, 438, 473, 514, 540, 575): "Thirteen ... need no GPU" holds.
+  The @tests table's titles and steps match the file and the sim.
+- Cross-references: Lesson 06 (1.3 required; Vulkan13Features merged, line 140-144), 21 Steps 24 and 25 (ModuleFor,
+  MakeComputePipelineCreateInfo, SetShader(file), SetEntryPoint), 30 Step 16 and 47 Step 13 (handle forms), 47 Step 7
+  (pipelineCreationCacheControl the same way), 52's title, 56 and 57 (Where next).
+- Rendered the page with playwright, light and dark; screenshotted all 7 SVGs; text-overlap script: none. The grid
+  figure's amber cell is group (1,1), local (2,1), as labelled.
+- verify_fixits (a scratch copy of the script) for 54a and 55a: both "broken: not passing; fixed: PASS"; my broken runs
+  equal the bundle's broken.txt (timestamps aside).
+- tools/check_api_names.py: nothing flagged.
+
+Findings
+
+1. E  lesson.md:338 (Where this shows up next)
+   "Lesson 57 is workgroups and shared memory, where SharedMemoryFits and the minimums of Step 5 matter." Lesson 57
+   never uses SharedMemoryFits: grep of every lesson.md and app README finds it only in Lesson 55; Lesson 57's app checks
+   ValidateDispatch, and its tile is 264 bytes. Fix: "where shared memory is used (its 16384-byte minimum, Step 5)" or
+   name the lesson that really calls SharedMemoryFits, if any is planned.
+
+2. G  mutations.out line 1, against the page (nowhere said)
+   Two mutations survive every test, and the bundle says why: "limits: size of x for all cannot be caught on this GPU:
+   its maxComputeWorkGroupSize is 1024 on every axis", and "build: the cache not passed cannot be: a pipeline built
+   through a cache and without one are the same on it". maintainer rule 7 asks the page to say plainly what cannot be
+   verified here. Fix: one sentence in Step 10's Why ("on the course's GPU all three sizes are 1024, so a
+   QueryComputeLimits that read x for all three passes the test here; on most GPUs z is 64") and one in Step 13's
+   (desc_.cache: "no test here can tell; it is checked by reading").
+
+3. G  GraphicsPipelineBuilder.hpp:375 ("Each SetShader replaces the shader"), lesson.md:234 and 246, answer
+   GraphicsPipelineBuilder.cpp step 12
+   Each SetShader does desc_.shader = ShaderStageDesc{}, and ShaderStageDesc holds entryPoint, specialization and flags
+   (GraphicsPipelineBuilder.hpp:53-55). So ComputePipelineBuilder().SetSpecialization(s).SetShader(words) builds with no
+   specialization, and AddStageFlags or SetEntryPoint before SetShader is lost, silently. Every test calls SetShader
+   first (Test55Compute.cpp:521, 556), so nothing shows it. The Why row says "a module left behind by an earlier call
+   would win", which is the reason for clearing spirv/module/file, not for clearing the rest. Fix: either keep
+   entryPoint, specialization and flags across SetShader (and say so), or say in the header and in Step 12's Why that
+   SetShader must come first, and add a test line (SetSpecialization then SetShader) that pins the chosen behaviour.
+
+4. G  Test55Compute.cpp:350-384 (setters) and 569-598 (log), header lines 389 and 402-403
+   No test gives AddLayoutFromReflection a shader with no push block: a version that always adds a range, even of size
+   0, passes, and the pipeline layout it makes later is invalid (VkPushConstantRange size must be greater than 0). The
+   log test checks only the words form ("SPIR-V, N words"); "the file's path" for a file and "a shader module" for a
+   module are promised by the header and Step 13 and checked by nothing. Fix: one CHECK with k_fill_comp's reflection
+   (no push block) that pushConstants stays empty; and in test 569 one Build from a module, checking "a shader module".
+
+5. G  Test55Compute.cpp:306-346 (ValidateDispatch refuses what the validation layer objects to)
+   The test adds a MemorySink and removes it with Log::ClearSinks() at the end, but a REQUIRE(cb) failure inside the
+   loop leaves the sink in place for every later test of the same process (TestEngine 55 upto), whose log then goes to
+   memory: their failures print no log lines. Small, but it is a test-process side effect of the kind item 6 of the
+   review brief asks about. Fix: use the Quiet struct defined at line 58, as test 569 does (its destructor restores the
+   log on any exit).
+
+6. E  lesson.md:177 (Step 9 Why, "0 for a local size of 0")
+   "no work per group means no groups: a struct left at 0 gives an empty dispatch". DispatchSize's members default to 1
+   (Compute.hpp:38-40), so a struct left at its defaults is a local size of 1, not 0; the test's own why says "An
+   uninitialised struct". Fix: "a size worked out as 0 (a division gone wrong, a field never set from the shader) gives an
+   empty dispatch, not a division by zero".
+
+7. S  lesson.md:331 (At work)
+   "unless the device was asked first (Lesson 52)". Lesson 52 is "Testing: ask before you test", about tests skipping;
+   the device's limits are asked with this lesson's QueryComputeLimits (and formats with Lesson 50's calls). Fix:
+   "(QueryComputeLimits, Step 10)".
+
+8. S  lesson.md:42 (Step 1)
+   "Lesson 21, Step 25 wrote its description, ComputePipelineDesc": the learner did not write ComputePipelineDesc, it is
+   given in the header; Step 25 wrote MakeComputePipelineCreateInfo and three setters. Fix: "Lesson 21, Step 25 wrote
+   MakeComputePipelineCreateInfo, which turns the given ComputePipelineDesc into ...".
+
+9. S  diagrams.py, figure "who_reports" (Step 6)
+   The row "group count, each axis" says "when the dispatch is recorded: 00386"; for y and z it is 00387 and 00388, and
+   the row below for sizes says only 06429. Fix: "00386 to 00388" and "06429 to 06431".
+
+10. S lesson.md:111 and 118 (Step 6)
+    "Then the same pipelines without the layer" is followed by two of the six; the figure's "without it" column marks
+    "invocations a group" and "group size" as "nothing: VK_SUCCESS", which rests on the one 1025 x 1 pipeline (past both
+    limits at once). True, but say "the 1025 x 1 pipeline, past both".
+
+FIXIT 54a (warm-up): reviewed with Lesson 54 (REVIEW1 of 54): verified, no finding.
+
+FIXIT 55a (this lesson's own, the warm-up of Lesson 56)
+- verify_fixits: broken not passing, fixed PASS. My broken run equals the bundle's broken.txt: "GroupsFor(100, 75): 12 x
+  9 groups ... 6912 brightened once, 0 more than once, 588 never ... column 95 and row 71 ... FAIL". The page's @output
+  says the same: 96 x 72 = 6912, 7500 - 6912 = 588, the last 4 columns (100 - 96) and 3 rows (75 - 72).
+- The fixed run: "13 x 10 groups ... 104 x 80 invocations ... 7500 brightened once ... PASS"; the answer's "4 columns
+  and 5 rows past the picture" is 104 - 100 and 80 - 75.
+- Hint 1 (Lesson 55, Step 3) and hint 2 point at the right lesson and step. No finding.

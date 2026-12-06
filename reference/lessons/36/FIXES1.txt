@@ -1,0 +1,98 @@
+FIXES1 of Lesson 36 "The swapchain" (answering REVIEW1, 8 November 2026)
+
+All 9 findings fixed; none rejected.
+
+New maintainer evidence: renders/mutations.py (this lesson had none) and renders/mutations.out, 16 one-change
+mutations of refimpl.cpp, each run with ./TestEngine.sh 36 in a copy of the course (the script's header says which
+are expected MISSED and why). Result, mutations.out:
+  unchanged                                    24 of 24 passing
+  end: render-finished per slot                MISSED 24 of 24
+  begin: fence reset before the acquire        MISSED 24 of 24
+  destructor: no WaitIdle                      MISSED 24 of 24
+  build: render-finished from the plan count   MISSED 24 of 24
+  build: logged count from the plan            MISSED 24 of 24
+  end: SUBOPTIMAL as success                   MISSED 24 of 24
+  begin: OUT_OF_DATE as a failure              MISSED 24 of 24
+  end: slot kept after a failed present        MISSED 24 of 24
+  recreate: no WaitIdle                        CAUGHT 23 of 24 (Recreate gives a swapchain of the new size ...)
+  begin: depth barrier without its access      CAUGHT 23 of 24 (The frame's barriers wait ...)
+  plan: no composite alpha accepted            CAUGHT 23 of 24 (What the surface cannot do is named)      new check
+  describe: no number for a nameless format    CAUGHT 23 of 24 (A plan makes every choice ...)            new check
+  describe: no number for a nameless mode      CAUGHT 23 of 24 (A plan makes every choice ...)            new check
+  describe: "1 images"                         CAUGHT 23 of 24 (A plan makes every choice ...)            new check
+  adopt: a null surface accepted               CAUGHT 23 of 24 (A surface is adopted ...)                 new check
+  create-info: one family CONCURRENT           CAUGHT 23 of 24 (The create-info is the plan ...)          new check
+(The depth-barrier line first came out "BUILD FAILED" under the machine's load; re-run alone with ONLY: CAUGHT, as
+the reviewer found. The OUT_OF_DATE mutation was added after the first pass and run with ONLY.)
+
+1. G  VUID 07783's quotation names pAcquireInfo
+   Checked validusage.json 1.3.275: VUID-vkAcquireNextImageKHR-surface-07783 does read "the swapchain member of
+   pAcquireInfo, the timeout member of pAcquireInfo"; 07784 (vkAcquireNextImage2KHR) has the other wording. Step 5,
+   after the output: "(The layer's quotation names `pAcquireInfo`, which `vkAcquireNextImageKHR` does not have: the
+   registry of this version, 1.3.275, words this VUID with the parameter of `vkAcquireNextImage2KHR`. For the call the
+   engine makes, read its own `swapchain` and `timeout` parameters.)"
+
+2. G  four decisions no test sees
+   Confirmed by the mutations above (all MISSED, 24 of 24). Each why row now says so, with the reason:
+   - Step 15 "the count from Vulkan": no test can tell Vulkan's count from the plan's (this surface is asked for 4
+     and Vulkan makes 4, Step 3's output, make.out:11); semaphores counted from the plan, or a log line with the
+     plan's count, pass too.
+   - Step 15 "a destructor that waits": every test that draws waits for idle itself before its swapchain goes
+     (Test36Swapchain.cpp:490, 511, 539, 560).
+   - Step 16 "wait, acquire, reset": the headless surface never fails an acquire.
+   - Step 17 "wait per slot, signal per image": every acquire returns image 0 (Step 4's output, make.out:26, 29), so
+     one per slot passes too.
+   Done when lists them, with what BeginFrame/EndFrame do with OUT_OF_DATE and SUBOPTIMAL and the slot moving on
+   (finding 3), as "checked by reading your code", and says each, changed in the reference, still passes all 24.
+
+3. G  header contract with no test
+   frg/tests/Test36Swapchain.cpp, checks added inside existing tests (no title changed, still 24 tests):
+   - "What the surface cannot do is named": supportedCompositeAlpha 0 -> NotSupported, "the surface supports no
+     composite alpha mode".
+   - "A plan makes every choice, and the log describes it": a plan with VkFormat 1234567, present mode 99 and 1 image
+     -> "1280 x 720, VkFormat(1234567), VkPresentModeKHR(99), 1 image".
+   - "The create-info is the plan, on your surface, replacing the old swapchain": one queue family -> EXCLUSIVE, and
+     a null old swapchain passed through.
+   - "A surface is adopted and destroyed with its instance; ...": Surface::Adopt(instance, VK_NULL_HANDLE) ->
+     InvalidArgument.
+   Each catches its mutation (above); the reference passes 24 of 24. What still cannot be tested here (EndFrame's
+   OUT_OF_DATE / SUBOPTIMAL mapping, BeginFrame's OUT_OF_DATE, the slot after a failed present) is named on the page:
+   Step 17's two why rows and Done when. simulate.py re-run for 36 (below).
+
+4. G  the specification quotation on currentExtent
+   Checked against the specification's reference page for VkSurfaceCapabilitiesKHR (Vulkan 1.3 with extensions,
+   registry.khronos.org/vulkan/specs/1.3-extensions/man/html/VkSurfaceCapabilitiesKHR.html, fetched 8 November
+   2026): word for word. Step 2 now names that source and says the installed 1.3.275 registry holds no member
+   descriptions to check it against.
+
+5. S  "or in no layout yet the first time" -> "or in `UNDEFINED` the first time".
+
+6. S  Step 17 "the slot moves on regardless" now begins "whatever the present returns (a failed submit has already
+   returned, Step 5)", and adds "No test sees it: no present fails here."
+
+7. S  Step 1: the submit "waits on that semaphore at the stage where it first writes the image (Step 5 shows which
+   stage, and why only there)".
+
+8. S  Going deeper: "and the instance `VK_EXT_surface_maintenance1`, which vk.xml lists among the extension's
+   dependencies (with `VK_KHR_swapchain` and `VK_KHR_get_physical_device_properties2`); it in turn depends on
+   `VK_KHR_get_surface_capabilities2`, also an instance extension." Checked in vk.xml 1.3.275 (lines 20561, 20545,
+   18409: both instance extensions).
+
+9. S  refimpl.cpp section headers renamed: "Lesson 30: descriptor set layouts and the descriptor allocator" (Lesson
+   30's answer, DescriptorSetLayout.cpp, has those functions), "Lesson 31: writing descriptors" (Lesson 31's answer
+   has DescriptorWriter), "Lesson 36: the surface and the swapchain". Comments only; no tool parses these headers
+   (grepped lessonkit and engine_reference). Other stale headers exist (e.g. "Lesson 30: the bindless table", which
+   Lesson 42 teaches; "Lesson 31: the rest of synchronisation"); not mine to renumber, left for the course owner.
+
+Also: "moving" in the new Done when wrapped [[moving]] (was linked to the C++ move term).
+
+Checks run
+- mutations.py (above); reference 24 of 24 with the new checks.
+- simulate.py every, then run 36: steps 10..18 = 9, 10, 15, 16, 19, 20, 20, 23, 24 of 24 (as every @seen says);
+  final 24 of 24, upto exit 0; step-0.txt identical, so the Step 9 ranges stand.
+- verify_fixits.sh 36a: broken: not passing; fixed: PASS.
+- build.sh 36: 0 navigation faults, 0 texts outside their frame, 0 text collisions, 0 prose faults, mentions
+  flagged: 0, signatures: all found, test titles up to date; term links read (moved-from -> move is the C++ sense,
+  kept); Done when read in the built page.
+
+Left for the course owner: the stale refimpl.cpp headers named in finding 9 that are not Lesson 36's or 37's.

@@ -1,0 +1,154 @@
+B_NOTES, Lesson 30 "Descriptors in practice": conversion to the third-edition step shape (11 November 2026).
+
+Steps converted: 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 (all ten build steps). Each step is now
+@job, @idea, [@figure], @rules, @checks, @hint, @pseudo, @mine, @seen, in that order (@seen moved after @mine, as
+in the model, Lesson 15). Step numbers, titles, kinds and signatures unchanged; Parts 1 and 2 unchanged (diffed);
+@tests, @terminal, @outcome, @fixit, @box, @details unchanged.
+
+Checks run
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/30 /home/you/gpud-course: builds ("wrote
+  lessons/30-descriptors.html"); every pseudocode line within 76 characters.
+- tools/check_api_names.py: "mentions flagged: 0". Nothing to allow-list.
+- Read-only page checks: tools/check_diagrams.py (0 outside frame, 0 collisions), tools/check_prose.py (0 faults),
+  lessonkit/check_sigs.py (signatures: all found), tools/term_links.py: two links in a wrong sense found and fixed
+  with [[ ]] or rewording ("a string view" in Step 11's hint -> [[view]]; "one set of this layout" in Step 18's idea
+  -> "this set layout"). I did not run build.sh: it writes shared files (navigation, terms, site index).
+- grep: no @write, no @why, no frg/include/frg, no `frg/X.hpp` form, no include list.
+- Every rule re-read against answer/src/Descriptors/DescriptorSetLayout.cpp, answer/src/Pipelines/
+  GraphicsPipelineBuilder.cpp and frg/tests/Test30Descriptors.cpp (the test bodies, not the titles).
+
+Facts moved (from the old @write/@why into @rules/@hint/@pseudo): every old @why row is kept as a rule's reason,
+including the VUIDs (00302, 00279, 00282, 03004, 03000, 09227, 00313), the 7-sets/4-pools, 6-sets/2-pools, 3-rounds/
+3-pools (8 without the counts) numbers, the two specification quotations of Step 16, the Lesson 10 Step 17 and
+Lesson 21 Steps 8 and 13 references, the 64 / 32,768 / 20 / 10 / 256 numbers.
+
+Facts added, each checked
+- Step 12: VUID-VkDescriptorSetLayoutBindingFlagsCreateInfo-bindingCount-03002 ("If bindingCount is not zero,
+  bindingCount must equal VkDescriptorSetLayoutCreateInfo::bindingCount"), validusage.json 1.3.275. It backs the old
+  "the create-info's, or 0".
+- Step 12: LinkExtensionStructs returns the first structure, or nullptr for none: FeatureChain.hpp doc ("returns the
+  first, or @p tail if there are none", tail defaulting to nullptr).
+- Steps 14 and 18: the deleter guards, with VUID-vkDestroyDescriptorSetLayout-device-parameter / -descriptorSetLayout-
+  parameter and VUID-vkDestroyDescriptorPool-device-parameter / -descriptorPool-parameter (validusage.json: the handle
+  ones say "If ... is not VK_NULL_HANDLE"), as the review of Lesson 15 asked.
+- Step 18: the quotation "When a pool is destroyed, all descriptor sets allocated from the pool are implicitly freed
+  and become invalid." (/tmp/work-0/vkdocs-1.3.275/chapters/descriptorsets.adoc 2821-2822).
+- Step 18: the Device must stay where it is while the allocator lives: DescriptorAllocator keeps `const Device*
+  device_` (DescriptorSetLayout.hpp 200), as Lesson 15 says of CommandPool.
+- Step 19: flags 0, VUID-vkResetDescriptorPool-flags-zerobitmask (validusage.json).
+- Step 19: "the pools are kept, not destroyed": the test expects PoolCount() 3 after the third reset (line 492).
+- Hints (compiler stumbles), each checked here:
+  * Step 18: operator[] on a const std::map does not compile (g++ 13 and clang, a two-line file in the scratchpad).
+  * Step 18: LogCategory() is not in scope in DescriptorAllocator's members; Log.hpp 51-52 is quoted ("code with
+    neither macro in scope writes LogCategoryName{"Name"} itself"). DescriptorAllocator has no FRG_LOG_CATEGORY.
+  * Step 16: GraphicsPipelineBuilder.hpp line 33 only forward-declares `class DescriptorSetLayout;`, so Handle() needs
+    <Descriptors/DescriptorSetLayout.hpp> in the .cpp. The old @write item "add #include ..." became this hint (an
+    include that is a real lesson: an incomplete type), not an include list.
+  * Step 15: DescriptorSetLayout.hpp line 27 only forward-declares `struct ReflectionResult;`, so reading its members
+    needs <Shaders/SpirvReflection.hpp>. Same reasoning.
+  * Step 14: reinterpret_cast<uint64_t> for SetObjectName (old @why row), and the friend declaration that lets Build
+    set layout_ and bindings_ (DescriptorSetLayout.hpp 144).
+- "No test reads the log" (Steps 14, 18): Test30Descriptors.cpp has no log sink; ExpectAssertions (TestSupport.hpp)
+  only counts assertions. "No test makes it fail: checked only by reading it" for vkCreateDescriptorSetLayout,
+  vkCreateDescriptorPool, vkAllocateDescriptorSets; and for the clearing of out's vectors in Step 12 (each test fills
+  a new assembly).
+- Step 11: the assertion texts are a rule, and the rule says the test counts them only (ExpectAssertions .Count() == 2;
+  FIXES1 notes refimpl uses other texts and passes).
+- Step 17: "the sizes keep the order in which their types were first set" (the test reads sizes[0] as STORAGE_IMAGE,
+  line 374).
+- @checks notes: which tests need a GPU (FRG_REQUIRE_GPU: 8 tests) and which watch the validation layer (7; the
+  pipeline-builder test does not), counted in the test file.
+
+Removed
+- Step 10 old item 1, the include list (Pch.hpp, the file's own header, Device, FeatureChain, Log, SpirvReflection,
+  <algorithm>, <string>, <utility>): Lesson 05 says how includes work, and frg/src/Descriptors/Pch.hpp already has
+  <algorithm>, <map>, <string>, <utility>, <vector>.
+- A hint I drafted, then dropped as false: that `anyFlags ? &out.flagsInfo : yours` needs a cast. A conditional between
+  T* and void* has the composite type void* and compiles without one (g++ and clang, checked). The answer's
+  static_cast<void*> is harmless; the hint now says only to value-initialise the structures.
+
+Changed outside Part 3, with evidence
+- Step 20, "Done when": "fails on any message" -> "fails on any validation error it reports". ValidationWatch
+  (frg/tests/GpuSupport.hpp 96-100) counts ValidationErrorsOnThisThread(), and Log.hpp's header comment says only
+  messages "at error severity" are counted; FRG_CHECK_NO_VALIDATION_ERRORS compares that count with 0.
+
+Possibly wrong, not changed (not mine to change: answer and tests are fixed)
+- MakeDescriptorPoolSizes skips an entry whose per-set count is 0, but not a product of 0: a DescriptorPoolDesc with
+  setsPerPool 0 and a non-zero per-set count gives a VkDescriptorPoolSize of 0 (VUID 00302). Unreachable through the
+  allocator (Create refuses setsPerPool 0) and through the builder (SetSetsPerPool(0) asserts and keeps 256), so only a
+  direct caller of MakeDescriptorPoolSizes can meet it; no test does. The page's rule states only what the code does
+  ("an entry whose per-set count is 0 is left out").
+- The Debug line casts pools_.size() to uint64_t; Log.hpp has operator<< for both unsigned long and unsigned long long,
+  so the cast is not needed. Harmless; the page says nothing about it.
+
+Names to allow-list: none (check_api_names flagged nothing).
+
+Second pass (the template's two added lines)
+- Figures in words: diagrams.py allocate() (Step 18) had code in its boxes (`Allocate(layout)`, `count > budget[type]`,
+  `currentPool_ == pools_.size()`, the Vulkan call names). Now: "one set needs more of a type than a whole pool holds",
+  "no pool left with room: every pool passed over, or none yet", "a new pool, made with the budget the allocator counts
+  against", "Vulkan allocates the set from the current pool". Rendered (playwright) and looked at; check_diagrams:
+  0 outside frame, 0 collisions. chain() and merge() name structures and bindings only: unchanged.
+- Mistakes the page warns about that no test can catch, each now "checked only by reading it" in its rule. For the
+  maintainer, who may add a test case:
+  1. Step 12: out.bindings / out.bindingFlags not cleared before filling (every test fills a new assembly).
+  2. Step 13: a pair declared twice reported twice (the test looks for the text, never counts the messages).
+  3. Step 14: the Error log line of Build; a failed vkCreateDescriptorSetLayout; the debug name (set to "fill",
+     never read back).
+  4. Step 15: two stages giving one binding number two types (no test; the first stage's type is kept).
+  5. Step 18: what a new pool is made with (maxSets, sizes, flags, extension chain): lavapipe keeps neither budget
+     (Step 5) and no test makes a pool with flags or structures; the Debug line "Descriptor pool K created: S sets";
+     the Error log lines; failed vkCreateDescriptorPool / vkAllocateDescriptorSets.
+  Of these, 2, 4 and the pool's flags/chain in 5 could be tested without a GPU or with the existing kit.
+
+Third pass: REVIEW_B.txt, finding by finding (scratch in /tmp/work-0/b09)
+1  E  FIXED. Step 17's rule now gives 09227's condition: 0 allowed only when the NV descriptorPoolOverallocation
+      feature is on AND the pool has VK_DESCRIPTOR_POOL_CREATE_ALLOW_OVERALLOCATION_SETS_BIT_NV (validusage.json
+      1.3.275 text, as the review quotes).
+2  G  FIXED. Step 13's job: "Five checks", each named with its VUID, the sampler on a type that takes none marked "no
+      VUID: Vulkan ignores them".
+3  G  FIXED. Steps 11 and 17: "The test calls it once ...: two calls keeping both is checked only by reading it". For
+      the maintainer: a second AddFlags call in "A set layout builder declares ..." and in "Pools are sized per set
+      ..." would catch an AddFlags that assigns.
+4  G  FIXED. Step 18 has the rule "DescriptorAllocatorBuilder::Build(device) is DescriptorAllocator::Create(device,
+      desc_)", with its reason; the four allocator tests of Steps 18 and 19 make their allocators with the builder
+      (Test30Descriptors.cpp lines 398, 442, 462, 486).
+5  G  NOT FIXED, as the coordinator said: sim/ is being regenerated by the maintainer (step-0.txt still prints
+      src/DescriptorSetLayout.cpp and src/GraphicsPipelineBuilder.cpp).
+6  G  FIXED, by measuring two and marking one worked out:
+      - renders/measure30b.cpp + renders/make30b.sh (built against the reference engine as make.sh builds
+        measure30.cpp; run twice, outputs identical) -> renders/make30b.out:
+          one pool of maxSets 2 and 2 storage buffers: seven one-buffer sets asked for, results 0, 0, 0, 0, 0, 0, 0;
+          validation: nothing
+          one pool of maxSets 10 and 10 storage buffers: six two-buffer sets (12 buffers) asked for, results 0 x 6;
+          validation: nothing
+        These are the pools the tests' allocators describe (SetSetsPerPool 2 / 10, 1 storage buffer a set). Step 18's
+        two rules now cite them ("measured ... (renders/make30b.out)"); "counting sets alone, 6 sets fit in a pool of
+        10" is marked "worked out".
+      - Step 19's 8 is now "would be 8 (worked out, not run: ...)", with the working.
+      For the maintainer: make30b.* are not yet in the shipped lessons/renders/30/ (ship_renders.py is shared, not
+      mine); the page cites the file as plain text, so the build does not need it, but it should be shipped.
+7  S  FIXED. "one flags entry per binding, 0 for the plain ones | ... 0 or the create-info's (03002): here, always the
+      create-info's."
+8  S  FIXED. "The test adds binding 5 and then binding 2, twice: with the variable count on binding 5 it expects no
+      message; on binding 2, 'not the highest-numbered'."
+9  S  FIXED. Step 14's hint: DescriptorSetLayout.hpp only declares the name Device (line 26), so device.Handle() here and
+      in Step 18 needs <Devices/Device.hpp> in the .cpp.
+10 S  FIXED. Step 14's idea no longer lists calls: "After that, Step 12's assembly is all Vulkan needs, and it can live
+      on the stack, because vkCreateDescriptorSetLayout copies what it reads".
+11 S  FIXED. Step 15's @checks note: the fill.comp test "watches the validation layer, as Step 14's do".
+12 S  FIXED. Step 16's idea: "the overload for the engine's object passes its handle to the raw one, so the list is
+      appended to in one place."
+13 S  FIXED. allocate(): the new-pool box says "a failure logged, returned" (the 270px box would not hold "logged and
+      returned" in svgkit's width check). Rebuilt; check_diagrams 0/0.
+14 S  NOT CHANGED, as the review allows ("No change is required"). Steps 16 and 19 are two- and four-line functions;
+      each of their rules is a requirement a test or a VUID stands behind (the order of setLayouts; flags 0, 00313; the
+      counts, 3 pools not 8; the pools kept, 3 after the third reset), and the idea of Step 19 is the one thought. Taking
+      them out would leave rules a learner needs to pass the tests unsaid, which the brief forbids.
+15 S  FIXED with 2: the job now says "the rules of Steps 7 and 8, which no driver need enforce, and ... one mistake no
+      rule covers".
+Checks after the fixes: lesson.py builds both pages; check_api_names flags 10 names, all on lessons/__tmp55.html and
+__tmp59.html (other writers' temporary pages, not mine), none on 30 or 31; check_diagrams 0/0; check_sigs all found;
+check_prose crashes on another writer's lessons/__tmp51.html, so its rules were run on pages 30 and 31 alone (the
+module's RULES and page_rules): no faults; term_links: no link in a wrong sense in Steps 10 to 19; grep: no @write,
+@why, stale path or include list.

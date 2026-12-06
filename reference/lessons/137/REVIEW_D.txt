@@ -1,0 +1,121 @@
+REVIEW_D of Lesson 137 "Importance sampling in practice" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. The shader moved out of the course's folder; Steps 7 to 9 follow the D shape; Step 9 is the
+technique, and it has a check that fails without it (the lobe half's spread: 0.0618, 3 of 4, appsim step 8). The rules
+are true of the answer, the spec, RunApps.sh and the measurements. Every formula on the page I worked out again
+(below). The reference app passes all five stages, 4 of 4.
+
+The question the task asked: does a correct app still pass on other GPUs? Yes. I ran the correct app through its stage
+5 checks with three streams (the reference's, another seed constant, Lesson 139's PCG), each rounded to the nearest,
+down and up: 9 runs, 4 of 4 every time. The tightest margins are the lobe half's mean: 0.2433 rounded down against
+the lower end 0.240, and 0.2472 rounded up against the upper end 0.249. The lobe half is 62 or 63 of 255 in every run,
+and the check accepts 61.2 to 63.5. The writer's other side is confirmed too: rounded down, the lobe pdf normalised
+with n and the cosine term left out both pass, 4 of 4. A measured way to make them fail on every rounding is in
+finding 1; it is a design change for the maintainer.
+
+Two things need fixing. The reason the page and README give for the u-for-1-u draw is wrong, measured (finding 2). The
+requested rewording of the stage-3 titles is in finding 3.
+Verdict: findings 2 and 3 should be settled before the lesson counts as done. Finding 1 is the maintainer's decision.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/137 /home/you/gpud-course --out /tmp/work-0/rvD/137.html
+    wrote /tmp/work-0/rvD/137.html
+  It is the same as the course's page except for the bottom navigation (diff). It has no '"frg/' and no
+  'frg/include/frg'. check_api_names.py: "mentions flagged: 0". term_links.py: every link in its sense (BRDF, push
+  constants, barrier, queue, family, command pool, pipeline, extensions, logged).
+- Playwright, every held part opened, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}. The five
+  figures scroll inside their own box at 390 px (/tmp/work-0/rvD/w3/shots/137-*-figNN.png).
+- Scratch course /tmp/work-0/rvD/w3/course (reference engine, as run_reference_apps.sh assembles it):
+    MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 137
+      4 of 4 passing.
+      All five stages passed for lesson 137.
+- The correct app over streams and roundings, through the built app and shadertool --check-image
+  (/tmp/work-0/rvD/w3/v137/mk.py, matrix.out). The columns are cosine mean, cosine spread, lobe mean, lobe spread:
+    == ref-near:        4 of 4   0.2461 0.0618 0.2470 0.0003
+    == ref-down:        4 of 4   0.2441 0.0618 0.2433 0.0008
+    == ref-up:          4 of 4   0.2480 0.0618 0.2472 0.0008
+    == c85EBCA6B-near:  4 of 4   0.2468 0.0614 0.2470 0.0003
+    == c85EBCA6B-down:  4 of 4   0.2449 0.0614 0.2433 0.0008
+    == c85EBCA6B-up:    4 of 4   0.2488 0.0614 0.2472 0.0008
+    == pcg7-near:       4 of 4   0.2464 0.0609 0.2470 0.0003
+    == pcg7-down:       4 of 4   0.2445 0.0609 0.2433 0.0008
+    == pcg7-up:         4 of 4   0.2484 0.0609 0.2472 0.0008
+  rc 0 and 0 validation errors in every run.
+- The two mistakes the page says pass on a rounding-down GPU (mistakes.out), as lobe mean:
+    lobe pdf with n:     near 0.2509 FAIL (3 of 4), down 0.2472 ok (4 of 4), up 0.2511 FAIL (3 of 4)
+    cosine term left out: near 0.2510 FAIL (3 of 4), down 0.2471 ok (4 of 4), up 0.2510 FAIL (3 of 4)
+- u = 0 in the lobe's draw (/tmp/work-0/rvD/w3/p0/u0.c, u0.out; v137/u.out): lobe draws whose number is exactly 0,
+  over the 4,194,304 lobe draws of a frame, for eight seed constants:
+    0x9E3779B9 0, 0x85EBCA6B 1, 0xC2B2AE35 1, 0x27D4EB2F 0, 0x165667B1 0, 0xD3A2646C 0, 0xFD7046C5 1, 0xB55A4F09 0
+  Through the app with the constant 0x85EBCA6B:
+    == u-c85 (u for 1 - u):                4 of 4 passing
+    == u-noguard-c85 (and no pdf guard):   3 of 4 passing; lobe spread 0.0059 FAIL (one pixel white)
+    == noguard-c85 (1 - u, no guard):      4 of 4 passing
+- The arithmetic, again: cos^66 at half its peak at 8.29 degrees; 1 - cos(15 deg)^67 = 0.902; 16 x sin^2(15 deg) = 1.07;
+  the cosine-weighted sample 8.25 c^65 with spread 0.985; the lobe sample 0.2538 c^2 with spread 0.00735; their ratio
+  134; 8.25 / 2 = 4.1 (17 times); 65 / (2 pi) = 10.3; 0.25 x 66 / 65 x 65 / 66 = 0.25; 8.25 / 34 = 0.2426;
+  (2^-24)^(1/65) = 0.774; sqrt(2^-24) = 2^-12; 0.00046 x 255 = 0.12.
+- Every make.out, variants.out and streams.out range the page cites, against its section header; sim step-0/7/8/9.txt
+  against every @checks and @seen note: all agree.
+
+Findings
+
+1. [G] On a GPU that rounds colours down, two of the lobe half's mistakes pass, and the scene can be changed so that
+   they fail on every rounding (measured, one stream).
+   Where: Step 4's last paragraph, README "What the checks cannot see", expected.spec's lobe-half mean check.
+   What: the page is honest that no range separates them at reflectance 0.25. Both mistakes are about 1.6% too bright,
+   which here is one 8-bit step (62.8 to 63.8 of 255). At a reflectance of 0.75 the same 1.6% is about three steps.
+   Evidence (v137/rho075.out, kRho 0.75 in the reference shader, one stream; the lobe half's mean):
+     right:       near 0.7388, down 0.7369, up 0.7408
+     pdf with n:  near 0.7503, down 0.7485, up 0.7524
+     no cosine:   near 0.7493, down 0.7487, up 0.7526
+   So a range such as 0.733 to 0.745 passes the right shader on every rounding and fails both mistakes on every
+   rounding. The cost: the cosine half then clamps at 1 in some pixels (mean 0.7296 against the exact 0.7388, spread
+   0.168), so its two checks need new ranges and a new streams study; and Steps 1 to 5's numbers all change. Steps 1 to
+   4 would need redoing, so this is a measured option for the maintainer, not a fix I would ask the writer to make now.
+   If it is not taken, nothing on the page needs to change. One related point outside this lesson: Lesson 141, line
+   128, says "Lesson 137 caught it at exponent 64, where it is 65 / 64, 1.6%". That is true only on a GPU that rounds
+   to the nearest.
+
+2. [E] The reason given for the u-for-1-u draw passing is wrong, and the README joins two changes that fail together.
+   Where: Step 5 ("Two never act here: a u of exactly 0 ... comes once in 2^24 draws, and the guard would skip that
+   direction anyway"); Step 9's rule ("with u in place of 1 - u all four passed too (lines 141 to 150), since a u of
+   exactly 0 comes once in 2^24 draws"); README ("The lobe's draw from u, not 1 - u, and the pdf guard left out: a u of
+   exactly 0 comes once in 2^24 draws, and no pdf of these draws is 0").
+   What: a frame makes 2^22 lobe draws, so a u of exactly 0 is expected 0.25 times a frame. It happened in 3 of the 8
+   streams I counted, though not in the reference's. With u for 1 - u, it passes on such a stream only because the
+   guard skips that draw (4 of 4, constant 0x85EBCA6B). The skipped sample would have brought 0 anyway, since cos(theta)
+   is 0 there. With u for 1 - u and no guard, the same stream fails: 0 / 0 makes one pixel white, and the lobe half's
+   spread is 0.0059, 3 of 4. What NaN stores as is up to the GPU, so elsewhere it may pass. That failure then shows the
+   hint "Noisy like the left half: the directions are not drawn from the lobe", which is not the cause.
+   Fix: Step 9's rule: "Measured: with u in place of 1 - u all four passed too (lines 141 to 150). The reference's
+   stream never draws a u of exactly 0, but a frame makes 2^22 lobe draws, so about one stream in four does: then the
+   guard skips that direction, whose sample would be 0. Without the guard as well, such a stream gave one white pixel
+   and failed the lobe half's spread (measured, 3 of 4)." Step 5 and the README the same way: two changes, each passing
+   on its own, which together fail on some streams.
+
+3. [E] The stage-3 titles claim more than their checks can test (the writer's note; requested wording).
+   - `requires GLSL.Pow`, "The lobe's directions come from pow(u, 1 / (n + 1))". It passes with the draw by exp2 and
+     log2 (variants.out 161-170) and at Step 8, before any lobe draw exists (sim step-8.txt: only the spread check
+     fails). Exact rewording:
+       title The shader uses pow
+       why The lobe's draw is cos(theta) = u^(1/(n+1)), a power, and so are the BRDF's and the pdf's cos^n. This check sees only that pow is called somewhere; whether the directions come from the lobe is what the lobe half's spread check sees.
+       hint No pow anywhere: draw cos(theta) as a power of a uniform number, and write the lobe's cos^n with pow.
+   - `requires OpRayQueryInitializeKHR`, "Every sample traces its bounce ray": the same as Lesson 136's (its REVIEW_D,
+     finding 4). Exact rewording:
+       title The shader traces with a ray query
+       why As in Lessons 135 and 136: the incoming light is what a ray finds. This check sees only that a ray query is started; the camera ray's query meets it too, so it cannot tell whether each sample traces its bounce ray.
+       hint No ray query at all: the camera ray finds the floor point, and each sample's bounce ray, traced from it, finds the sky only if it escapes.
+   Both titles are quoted on the page (Step 8's rules and @checks note, Step 9's rule on `pow`) and listed by @checks:
+   change the quotes and re-run appsim. Lesson 141's stage-3 check "Directions come from the lobe" (its line 276) has
+   the same fault: not mine, for the maintainer.
+
+4. [S] Step 3: "Over the 200 streams the cosine half's mean and spread stayed 16 and 33 standard deviations inside their
+   checks". That is for rounding to the nearest. Rounded down, the cosine mean is 0.2441 (0.2449 with another constant),
+   about 12 sd from 0.238. That is still safe; "(12 rounded down)" would complete it.
+
+Checked and true (no finding): the move (course apps/lesson137 holds README.md and expected.spec only; answer/ without
+markers equals reference_apps/lesson137); the README's 8 failure rows against variants.out; the contract block; Step
+9's "the step that teaches the technique" (the lobe spread check fails without it); the Windows sentence; no include
+list, no @write or @why, no "copy" of a shader.

@@ -1,0 +1,137 @@
+REVIEW_D of Lesson 58 "Reductions and prefix sums" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound, and the rules are true of the answer, expected.spec, RunApps and the registry. A learner who
+has done Lessons 56 and 57 can write main.cpp and shader.comp from the job, idea, figures and rules alone, and pass
+all five stages.
+
+Every measurement I repeated came out as variants.out says. The corrected GENERAL-clear rule is right:
+- cleared in GENERAL with no barrier after it, the run stops on SYNC-HAZARD-WRITE-AFTER-WRITE;
+- with a GENERAL-to-GENERAL barrier after it, my own run passes 8 of 8.
+So a clear in GENERAL saves a layout change, never the barrier.
+
+A correct app passes on a GPU that runs workgroups at the same time:
+- each group writes only its own pixel of row 0 and its own 64 pixels of row 1;
+- a group's shared arrays are its own, and every read of them is ordered after the write it needs by a barrier that
+  every invocation reaches;
+- the clear is ordered before the dispatch by the TRANSFER_DST_OPTIMAL to GENERAL transition, whose masks are
+  TRANSFER / TRANSFER_WRITE to ALL_COMMANDS / MEMORY_READ|WRITE (refimpl.cpp line 297 and line 310).
+
+How the six mistakes that pass are named:
+- two are called data races: the 64 writes of one pixel, and the groups counted for both rows;
+- one is called undefined behaviour: the tree's barrier inside the if;
+- the missing clear is called unpromised memory, which is right;
+- two are put down only to "this GPU's schedule": the prefix sum's barrier before the loop and its barrier after the
+  write. Both are data races under the definition the page itself quotes in Step 6 (finding 1). The brief's item O
+  asks for them to be named as such.
+Verdict: fix finding 1. The rest is small.
+
+What I ran
+- I built the page:
+    python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/58 /home/you/gpud-course --out /tmp/work-0/rvD/58.html
+    wrote /tmp/work-0/rvD/58.html
+  It differs from the course's lessons/58-reductions.html only in navigation links and the no-term spans around
+  check names. The "Barriers" link in the check title "Barriers separate the steps" is gone.
+- My scratch course, /tmp/work-0/rvD/r575862/course: the course, the reference headers, refimpl.cpp, and
+  reference_apps/common and lesson58. answer/ with its markers removed equals reference_apps/lesson58 (diff empty).
+- renders/variants.py, re-run on my scratch course for eight variants (/tmp/work-0/rvD/r575862/my_v58.out):
+    the reference app, unchanged         8 of 8 passing.
+    no barrier in the reduction loop     (0, 0) 64, (1, 0) 63, (3, 0) 64                      5 of 8
+    prefix: no barrier before its loop   8 of 8 passing.
+    prefix: no barrier after the read    pixel (63, 1) is rgb(255, 255, 255), expected 127     7 of 8
+    prefix: no barrier after the write   8 of 8 passing.
+    no clear                             8 of 8 passing.
+    the groups counted for 256 x 2       8 of 8 passing.
+    the clear in GENERAL, one transition before it   stage 4: SYNC-HAZARD-WRITE-AFTER-WRITE
+  All match variants.out and the page's table.
+- One variant of my own (/tmp/work-0/rvD/r575862/v58b.py, my_v58b.out): the clear in GENERAL, then
+  TransitionImage(GENERAL, GENERAL) before the dispatch: "8 of 8 passing", no validation message. That measures the
+  rule "a clear in GENERAL saves no barrier": the barrier, not the layout, is what the hazard needs.
+- The registry (validusage.json), text checked:
+  - VUID-vkCmdClearColorImage-image-00002 and -imageLayout-01394, both quoted word for word;
+  - VkImageMemoryBarrier2-oldLayout-01213 ("oldLayout or newLayout is VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL", so both
+    changes need the usage, as the table says);
+  - VkDescriptorImageInfo-imageLayout-00344, vkCmdDispatch-None-08114, VkImageMemoryBarrier2-oldLayout-01197 and
+    vkQueueSubmit2-commandBuffer-03878.
+  All exist and say what the page says.
+- The memory model (1.3.275 appendices/memorymodel.adoc, lines 987 to 997): "at least one of X and Y is a write" and
+  "Applications must: ensure that no data races occur". Both are quoted rightly.
+- variants.out: every line range the page cites is the variant it names. These are 11-49, 50-59, 60-69, 70-87,
+  88-97, 98-122, 123-132, 133-160, 161-187, 188-202, 203-212, 213-228, 229-238, 239-251, 252-267 and 268-286.
+  make.out lines 1-11 and 22-23 are as quoted.
+- The arithmetic:
+  - group sums 127, 128, 129, 127 (63 values in 21 cycles of 1, 2, 3 is 126, plus the 64th);
+  - a loop from 16 sums 32 values, 60 + 1 + 2 = 63;
+  - prefix (2, 1) = 1 + 2 + 3 = 6, and (64, 1) = group 1's first value, 2.
+- The course checks: check_api_names.py (real course) "mentions flagged: 0"; check_prose.py "0 faults".
+  term_links.py on my build: every link is in the right sense ("barrier" in "saves no barrier" is a pipeline
+  barrier, which is right). No '"frg/' on the page; no @write, @why or "copy it".
+- Playwright, all 9 held parts opened, 390 and 1280 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}.
+  The figures were cropped and read (/tmp/work-0/rvD/r575862/fig-58-*). The tree and scan figures scroll inside
+  their own boxes at 390 px. rounds and submission show whole, in words, and give no line of the answer.
+- Lessons that build on this one: 62, 86, 102 and 103 copy 58's main.cpp, which did not change. Fixit 57a is this
+  lesson's warm-up: see Lesson 57's REVIEW_D, finding 2. Its page says "the same 256 by 64 picture as Lesson 57's
+  app", which is no longer true.
+
+Findings
+
+1. [E] Step 4 (last paragraph), Step 6 (the table and the paragraph under it), Step 10's rules, and README "What the
+   checks cannot see". The prefix sum without its barrier before the loop, and without its barrier after the write.
+   What is wrong: both are described by schedule alone. The table says "none: Step 4, on this GPU", Step 4 says "on
+   another GPU's schedule that can happen", and Step 6 says "how it happens to schedule". Step 10's rules say "checked
+   only by reading it", and the README lists them with no reason.
+   Both are data races, and so undefined behaviour, not just risky timing. Without the barrier before the loop,
+   invocation lx reads running[lx - 1] while invocation lx - 1 writes it, with nothing ordering the two. Without the
+   barrier after the write, round k + 1 reads running[lx - 2d] while round k's write of it may be pending. That is
+   the memory model's data race, which the page quotes four lines later for the 64 writes: "at least one of X and Y
+   is a write". The brief's item O says such a case must be named as such.
+   On this page the 64 writes and the 256 x 2 count are called "a data race", and the barrier inside the if
+   "undefined behaviour". These two, the same kind of fault, are not.
+   Evidence, measured: both pass 8 of 8 on my scratch course, as on the writer's. The reason "this GPU's schedule" is
+   true of why they pass, but it is not what they are.
+   Fix:
+   - Step 6, the two table cells: "none: a data race (below), which this GPU's schedule hides".
+   - Step 4: "Those two are still needed: without them a read and another invocation's write of the same entry have
+     nothing ordering them, a data race (Step 6), and on another GPU's schedule the read can come first."
+   - Step 6's paragraph: say "the prefix sum's quiet barriers ... are data races, which this GPU happens to schedule
+     right".
+   - Step 10's two rules: add "a data race" to "checked only by reading it".
+   - README: name each of the six with what it is: "undefined behaviour" for the tree's barrier, "a data race" for
+     the two prefix barriers, the 64 writes and the 256 x 2 count, and "memory Vulkan does not promise" for the clear.
+     That is the form Lesson 57's README uses.
+
+2. [S] Step 10's @job: "The result is the finished picture, and all eight checks." Step 9's generated list counts the
+   two method checks among "the assignment's checks", so there are ten.
+   Fix: "all eight of the picture's checks", as Lesson 62 says. Lesson 57's REVIEW_D, finding 4, is the same.
+
+3. [S] Step 8's rule on the transition after the clear ends "a clear in GENERAL saves no barrier". That is true and
+   now measured both ways. The learner may still read it as "GENERAL is wrong".
+   Fix: add the measured other half: "cleared in GENERAL with a barrier after it (a GENERAL to GENERAL transition),
+   it passes: the barrier is what the shader's writes need, whatever the layout". Its evidence is my run,
+   /tmp/work-0/rvD/r575862/my_v58b.out, which the writer would add to variants.py.
+
+4. [G] Every check reads an exact number (tolerance 0) of n / 255.0 stored to R8G8B8A8_UNORM. Vulkan's conversion
+   (1.3.275 fundamentals.adoc, 1774 to 1777) returns "one of the two unsigned binary integer values ... which are
+   closest". It says "Implementations should: round to nearest", and must only when the value is an integer.
+   f x 255 for f = float(127) / 255.0 is not exactly 127 in float arithmetic, and GLSL's division is not exact. So an
+   implementation that rounds otherwise could store 126 for a correct app's 127.
+   Tolerance 1 is not the answer: (1, 0) must tell 128 from 127.
+   It passed on both GPUs run (llvmpipe here, and the AMD on Windows, 10 November, with this spec), so the learner's
+   GPU rounds to nearest. Not an E.
+   For the maintainer: a sentence where the page says "the checks expect exactly 127, 128 and 127, with a tolerance
+   of 0" would be enough. For example: "exact because Vulkan's conversion to 8 bits rounds to nearest on both GPUs
+   measured; Vulkan says it should, not must". The same holds for Lesson 62.
+
+5. [G] One of expected.spec's hints, which RunApps prints on a failure, is a line of the answer: "running[lx] starts
+   as v" (check "The running total starts with the first value"). The others are in words. This is the same item as
+   Lesson 57's finding 6, for the maintainer.
+
+Not findings (checked and right)
+- The tree's barrier inside the if is named "undefined behaviour" in Step 3, in Step 6's table, in Step 9's rule
+  ("checked only by reading it") and, through the page, in the README.
+- The 64 writes of one pixel and the groups counted for 256 x 2 are named data races in Step 6, in Step 8's rule
+  (256 x 2), in Step 9's rule (64 writes) and in the README. Neither is called just a pass.
+- The techniques taught each have a failing check: the tree without its barrier 5 of 8, the prefix without its
+  barrier after the read 7 of 8 (both re-measured).
+- The "kept" test: every old @why reason is in a rule's reason, and every old @write item is in the pseudocode with
+  its exact strings. The old claim "GENERAL would save a transition" is replaced, rightly.

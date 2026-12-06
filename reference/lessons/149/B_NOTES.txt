@@ -1,0 +1,75 @@
+B_NOTES of Lesson 149 "Reservoir validation" (11 November 2026, batch b24)
+
+Converted: Steps 8 to 10 (all three build steps), in the order @job, @idea, @figure, @rules, @checks, @hint, @pseudo,
+@mine, @seen (@seen moved after @mine; no note). Step numbers, titles, kinds and signatures unchanged. Everything
+outside Part 3 is byte for byte as before (compared with /tmp/work-0/b24/lesson149.orig.md).
+
+Checks run
+- lesson.py lessons/149 ... --out /tmp/work-0/b24/149.html: builds.
+- check_api_names.py logic on the page: 0 flagged; course-wide: 0 flagged.
+- term_links.py logic: no link in Part 3.
+- grep: no @write, @why, frg/include/frg, `frg/X.hpp`, include lists.
+- Every rule checked against answer/src/PathTracing/ReservoirValidation.cpp, frg/tests/Test149ReservoirValidation.cpp
+  and renders/mutations.out. The rounding numbers recomputed in Python (same operations as the answer): three renders
+  of 0.8: standard error 7.85e-17, bias 1.11e-16, z 1.414; three of 987,654.3: standard error 8.23e-11, tiny 9.88e-7;
+  (3 x 0.05 / 0.001)^2 = 22500.000000000007, ceiling 22501; (3 x 0.0022 / 0.0008)^2 = 68.0625.
+- The reworded estimate figure rendered (playwright) and looked at.
+
+Changed, moved
+- Step 8: the include list removed; path frg/src/PathTracing/ReservoirValidation.cpp. Every old @why row is in a rule.
+  New rules from the tests and mutations: weightSum tested for negative (only "A reservoir with several problems counts
+  once" catches its omission: that test's sum is -1); "W > 0, not W != 0" (mutations "light out of range for W != 0",
+  "no count for W != 0"); `checked`; the GPU test's exact counts (notFinite 256 = two kinds, 128 each other, bad 768,
+  firstBad 1).
+- Step 9: every old @why row kept. New: renders set in every case; no renders and one render each leave the standard
+  error infinite (mutations "no renders, no infinity", "one render, no infinity"); mean and bias are set before the
+  one-render return, which no test reads: said as "checked only by reading it".
+- Step 10: every old @why row kept. New: the relative 1e-12 allowance does not step over a real fraction (the 69 case
+  of the test); the 32-bit guard's reason adds that converting an out-of-range double to uint32_t is undefined in C++
+  ([conv.fpint]); the mutation without the guard is CAUGHT in mutations.out.
+- diagrams.py, estimate(): four boxes held formulas written as assignments ("bias = mean - exact", "standardError =
+  spread / sqrt(renders)", "z = bias / standardError", "significant = |z| > threshold"); reworded in words (rule of
+  11 November: no code in figures). Original kept at /tmp/work-0/b24/diagrams149.orig.py.
+
+Could not verify here: nothing beyond what the old text already said (the AMD 0 / 0 result, kept as it was).
+
+Test gaps (for the maintainer)
+- No test reads mean or bias for a single render (both set in the answer).
+- The GPU test does not call words.Invalidate() before reading, as Lesson 145's GPU test does (host-visible memory need
+  not be coherent, Lesson 16). Not mine to change (tests are fixed); worth a look.
+- The GPU test's own description says "count 128 of each fault", while it expects notFinite 256 (the NaN W and the
+  infinite sum are both notFinite). The page states 256.
+
+Names to allow-list: none.
+
+Fix round after REVIEW_B (11 November 2026)
+Page built into the course with lesson.py (no --out); names check 0 flagged; term links checked; pseudocode widths
+76 or fewer; the estimate figure rendered and looked at.
+1. E fixed. countOverCap applies whatever W is (answer line 20, the header, the rules figure, the pseudocode). Idea:
+   "the light index, and a count of 0, are only questioned while W is above 0. A count past the cap is a fault whatever
+   W is." Rule 5: "the light, and a count of 0, are questioned only while W > 0". Rule 6: "for every reservoir,
+   whatever its W", with the header's condition as the reason, and "checked only by reading it: every over-cap
+   reservoir in the tests has W 0.5". The @tests row for "Each problem is found, and counted" now says "the light and a
+   count of 0 only while W > 0".
+2. G (Invalidate): a test change, listed below. The page claims nothing about coherence for this test.
+3. S fixed. Step 9 idea: "The first two, when the answer is no, end the function; the third decides how z is made."
+4. S fixed in the figure: "standardError within 1e-12 x the larger of 1 and |mean|". Step 3 (background) keeps its
+   loose "within 1e-12 of the mean's size": background steps are not changed in this pass; rule 6 of Step 9 states the
+   formula exactly.
+5. S fixed. Step 10 rule 3: "the test failed here, built with GCC at -O0 (renders/mutations.out); since the conversion
+   is undefined, another compiler may do anything, so the check is required, not only tested." (-O0 is mutations.py's
+   FLAGS.)
+6. S fixed. "the count" for the real-valued square is now "`needed`, the count on paper" in rules 3 and 4 and the hint.
+7. S fixed. Rule 5: "a spread of about 0.001 (Lesson 146 measured 0.0013)" (146/lesson.md line 90).
+8. S fixed. Rule 2: "a signed square, ratio x |ratio|, fails the test".
+9. S fixed. Hint: "the minimum of 2".
+
+FOR THE MAINTAINER (test changes; tests are not mine to change)
+- Test149ReservoirValidation.cpp, "Each problem is found, and counted": add a case with an over-cap count and W 0,
+    const std::vector<GpuReservoir> capNoWeight{{1u, 1.0f, 999u, 0.0f}};
+    CHECK(ValidateReservoirs(capNoWeight, 32u, 160u).countOverCap == 1u);
+  Today `W > 0 && count > countCap` passes all 8 tests: every over-cap case has W 0.5.
+- Test149ReservoirValidation.cpp, "Faults the GPU itself makes are found": after FRG::Test::Run(...) and before
+  `const auto* r = static_cast<const GpuReservoir*>(words.MappedData());`, add
+    REQUIRE(words.Invalidate());                             // host-visible memory need not be coherent (Lesson 16)
+  as Test145Reservoir.cpp does.

@@ -1,0 +1,100 @@
+FIXES1 for Lesson 30 "Descriptors in practice", answering REVIEW1 (7 November 2026). Fixed 8 November.
+
+1. E  Step 16 taught that a set layout must outlive the pipeline layout. FIXED. The Why "the handle, not the object" now:
+   the caller keeps the set layout alive until Build has made the pipeline layout from it; after that the pipeline
+   layout does not need it, quoting 1.3.275 fundamentals.adoc 330-332 ("a VkDescriptorSetLayout object passed as a
+   parameter to create another object is not further accessed by that object after the duration of the command it is
+   passed into"); the sets made from it still do (326-329: "those descriptor sets must not be updated with
+   vkUpdateDescriptorSets after the descriptor set layout has been destroyed"). Both found word for word in
+   /tmp/work-0/rev26/vdgit (v1.3.275). The 1.4-only sentence is gone.
+
+2. E  03004 quoted with 09379's words. FIXED by quoting 03004's own words (Step 8): "the binding with a variable count must
+   be the highest-numbered, "all other elements of VkDescriptorSetLayoutCreateInfo::pBindings must have a smaller value
+   of binding" (VUID-...-pBindingFlags-03004)". Checked in validusage.json 1.3.275 (both VUIDs printed). The engine's
+   message keeps 03004, which is now the VUID whose words the page shows.
+
+3. E  07990 quoted in 1.4 words. FIXED: Step 3, "a descriptor slot in layout must match the descriptor type" (validusage.json
+   1.3.275, and the words fixit 30a's broken.txt prints).
+
+4. E  Lessons 41 and 42 promised to deal with the reflected count of 0. FIXED by saying it here and promising only what
+   41/42 contain:
+   - Step 7: a runtime array's binding "is given its real size by hand instead (Lesson 42 builds its table's set layout
+     that way, with AddBinding and the table's capacity)" (Lesson 42 Step 10 item 4: AddBinding(0u, COMBINED_IMAGE_SAMPLER,
+     ALL, capacity)).
+   - Step 15 Why "the count as reflected": "A runtime array's 0 is kept as it is (Step 7): a set layout with it is valid,
+     but no shader may use that binding, so a bindless table's binding is given its capacity with AddBinding instead
+     (Lesson 42 builds its table that way)."
+   - Where this shows up next: "Lesson 41 hands out the slots of a bindless table, and Lesson 42 is the table itself: the
+     binding flags of Step 8, a binding given its capacity by hand, and the variable-count Allocate of Step 9." (Lesson 41:
+     BindlessIndexAllocator; Lesson 42: RequiredBindingFlags, UPDATE_AFTER_BIND_POOL, Allocate(layout, capacity).)
+
+5. G  "last added" passed the rules test. FIXED. Test30Descriptors.cpp, "A set layout's rules are checked before Vulkan
+   sees it": binding 5 (variable count) added before binding 2 must get no message; binding 2 (variable count) added after
+   binding 5 must get "not the highest-numbered". The test's description says "the highest-numbered binding" (it said
+   "the last binding"). Step 13 Why says what the test does. Mutation "rules: variable count on the last added": CAUGHT.
+
+6. G  A dropped reflected count passed. FIXED. "A binding two stages declare becomes one binding with both stages": albedo
+   has count 3, and CHECK_MESSAGE(d.bindings[1].count == 3u). Step 15 Why and the @tests row say so. Mutation
+   "reflection: the reflected count dropped": CAUGHT.
+
+7. G  0-count pool entries passed. FIXED. "Pools are sized per set ...": .SetDescriptorsPerSet(VK_DESCRIPTOR_TYPE_SAMPLER,
+   0u) added, sizes must still be 2. Step 17 gets the Why "a count of 0 left out" and its "defaults replaced" Why now says
+   the test names three types, one with 0, and expects two sizes. Mutation "pool sizes: 0-count entries kept": CAUGHT.
+
+8. G  SetSetsPerPool(0) storing 0 passed, and Create took setsPerPool 0. FIXED both.
+   - Test: the builder after SetSetsPerPool(0u) must still have 256 (CHECK_MESSAGE); mutation "SetSetsPerPool(0): asserts,
+     then stores 0": CAUGHT.
+   - Engine: DescriptorAllocator::Create refuses setsPerPool 0 with InvalidArgument "a descriptor pool of 0 sets:
+     setsPerPool must be above 0", logged once under DescriptorAllocator; in answer/src/DescriptorSetLayout.cpp and the
+     same in refimpl.cpp; header doc of Create: "@return InvalidArgument for a @p desc with setsPerPool 0: such a pool
+     would hold nothing." (make_headers_md.py run).
+   - Test: in "The allocator hands out more sets than one pool holds", Create with setsPerPool 0 must fail with
+     InvalidArgument; mutation "Create: 0 sets per pool taken": CAUGHT.
+   - Page: Step 17 Why "0 sets is a bug" now gives VUID ...-descriptorPoolOverallocation-09227 (maxSets > 0, unless the
+     NV over-allocation feature is on), says every budget would be 0, what the builder does and what the test checks;
+     Step 18 What you write 3 has the refusal; new Why "0 sets refused in Create" (the misleading SetDescriptorsPerSet
+     message and the pool of 0 sets per set the review worked out); @tests row "sets counted; 0 sets per pool refused".
+
+9. S  Step 18's signature line lacked PoolDeleter. FIXED: `void operator()(VkDescriptorPool handle) const noexcept;` added;
+   the step lines now name all 27 (26 in sim/step-0.txt's list plus Last). check_sigs: "signatures: all found".
+
+10. S Step 9 named Lesson 41 for the variable-count Allocate. FIXED: "belongs to Lesson 42 (its Step 9), with the bindless
+   table."
+
+11. S Fixit 30a's log carried times and Reference.cpp lines. FIXED as 26a was: fixit/30a-.../main.cpp adds the same
+   PlainSink (level, category, message; no time, no file:line) with FRG::Core::Log::AddSink, and #include <Core/Log.hpp>,
+   <memory>, <string>; fixits/30a/page.md gets 26a's sentence ("It prints your engine's log without the time and the file
+   and line of each record, so your run reads like the one below."). verify_fixits.sh 30a run twice: ok both times,
+   broken.txt and fixed.txt byte-identical between the runs (md5 b9b28cae... / 7ebae7ff...), no time or Reference.cpp in
+   either. Lesson 31's page (where 30a is the warm-up) rebuilt: clean.
+
+12. S "1 immutable samplers for 2". FIXED in the answer, refimpl, the test and Step 13's What you write together: the
+   message is now "binding 0 needs one immutable sampler per descriptor, and has 1 for 2
+   (VUID-VkDescriptorSetLayoutBinding-descriptorType-00282)", grammatical for any numbers; the test looks for "has 1 for 2".
+   Mutation "rules: samplers not counted": CAUGHT.
+
+13. S The "path" figure's label read as part of the heading. FIXED: diagrams.py path(), the label moved to (300, 106),
+   beside the dashed line's bend, above the heading's row. Rendered (playwright) and looked at; build: 0 collisions.
+
+14. S refimpl's Lesson 30 code was not the page's. FIXED for Lesson 30's functions: refimpl.cpp's Allocate(layout) is now the
+   answer's (counted, one new pool when the next set does not fit, the driver's negative result returned, no retry loop),
+   with a comment saying so; its DescriptorTypeName names the answer's eight types; Create and the 00282 message as above.
+   Checked: mutations.py unchanged run 20 of 20; and, since other lessons run on refimpl, Lessons 31, 32 and 42's tests on
+   the changed refimpl (a copy of mutations.py with ONLY='-'): 18/18, 12/12, 10/10.
+   LEFT FOR THE OWNER: refimpl's Allocate(layout, variableCount) (Lesson 42's) still has the retry loop, while Lesson 42's
+   answer is "a copy of Lesson 30's" with the chained count; that is Lesson 42's section, so I did not change it.
+
+Runs:
+- renders/mutations.py (new for this lesson, Lesson 10's pattern): unchanged 20 of 20; 6 mutations, 6 CAUGHT
+  (renders/mutations.out). The page has no mutation sentence to update.
+- lessonkit simulate.py every + run 30: step 0 0/20 (26 functions listed), 10: 7, 11: 8, 12: 9, 13: 10, 14: 12, 15: 14,
+  16: 15, 17: 16, 18: 19, 19: 20; final 20 of 20, upto exit 0. The @terminal ranges into sim/step-0.txt (3-8, 49-81)
+  still hold.
+- renders/make.sh not rerun: measure30.cpp uses none of the changed functions (no DescriptorAllocator, no
+  DescriptorSetLayoutBuilder), so make.out cannot change.
+- bash lessonkit/build.sh 30 (and 31): no bare names, signatures: all found, 0 navigation faults, 0 diagram collisions,
+  0 prose faults; term links read, each in the term's sense.
+- Note for the owner: progress/results/engine-30.json (3 November) is in the course; it is not from this review or fix.
+- Also for the owner (not a review finding, not changed): refimpl's DescriptorSetLayoutBuilder::Last asserts with
+  ("!bindings.empty()", "... called before any binding was added") where the answer's Step 11 writes ("a binding added
+  first", "... called before any AddBinding"); the tests count the assertion only, so both pass.

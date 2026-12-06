@@ -1,0 +1,74 @@
+#version 450
+// One lap's work on the baton, one invocation a point. Compiled three times, each with one of the defines:
+//   TRACE  the trail's positions;
+//   ECHO   the echo's positions and colours;
+//   TINT   the trail's colours, from the trail's positions.
+// Each declares only the parts of the baton it uses, so each pipeline touches only those.
+layout(local_size_x = 64) in;
+
+const uint kPoints = 512u;   // points of one curve
+
+layout(push_constant) uniform Push
+{
+    uint lap;
+    uint laps;
+} push;
+
+#if defined(TRACE)
+layout(set = 0, binding = 0, std430) writeonly buffer TrailPositions { vec2 trailPositions[kPoints]; };
+#elif defined(ECHO)
+layout(set = 0, binding = 1, std430) writeonly buffer EchoPositions { vec2 echoPositions[kPoints]; };
+layout(set = 0, binding = 3, std430) writeonly buffer EchoColours { vec4 echoColours[kPoints]; };
+#elif defined(TINT)
+layout(set = 0, binding = 0, std430) readonly buffer TrailPositions { vec2 trailPositions[kPoints]; };
+layout(set = 0, binding = 2, std430) writeonly buffer TrailColours { vec4 trailColours[kPoints]; };
+#endif
+
+const float kTau = 6.28318530718;
+
+// Point t (0 to 1) of a curve, 0 to 1 across the canvas from the top left: a rosette of six loops around the middle,
+// `size` across from the middle to its outer edge, turned by `turn` radians.
+vec2 Curve(float t, float size, float turn)
+{
+    const float a = kTau * t;
+    const vec2  q = 0.75 * vec2(cos(a), sin(a)) + 0.25 * vec2(cos(7.0 * a), sin(7.0 * a));
+    const float c = cos(turn), s = sin(turn);
+    return vec2(0.5) + size * vec2(c * q.x - s * q.y, s * q.x + c * q.y);
+}
+
+// Lap j's rosette is the j-th ring from the outside.
+float LapSize(uint lap)
+{
+    return 0.42 * (1.0 - 0.13 * float(lap));
+}
+
+// Each lap's colour, as the bytes the canvas stores.
+vec3 LapColour(uint lap)
+{
+    const vec3 colours[6] = vec3[6](vec3(255, 107, 107), vec3(255, 200, 87), vec3(123, 224, 173),
+                                    vec3(78, 168, 222), vec3(157, 121, 242), vec3(242, 138, 192));
+    return colours[lap % 6u] / 255.0;
+}
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= kPoints)
+        return;
+    const float t = float(i) / float(kPoints - 1u);
+#if defined(TRACE)
+    trailPositions[i] = Curve(t, LapSize(push.lap), 0.0);
+#elif defined(ECHO)
+    // The echo: the same rosette turned by half a loop, dim.
+    echoPositions[i] = Curve(t, LapSize(push.lap), kTau / 12.0);
+    echoColours[i]   = vec4(LapColour(push.lap) * 0.35, 1.0);
+#elif defined(TINT)
+    // Bright where the curve moves fast: the distance between the points either side, written by other invocations,
+    // over the fastest a rosette of this size moves (2.5 x size x 2 pi a turn), dim in the tight loops.
+    const vec2  before = trailPositions[max(i, 1u) - 1u];
+    const vec2  after  = trailPositions[min(i + 1u, kPoints - 1u)];
+    const float speed  = length(after - before) * float(kPoints - 1u) * 0.5;
+    const float bright = clamp(speed / (2.5 * kTau * LapSize(push.lap)), 0.25, 1.0);
+    trailColours[i]    = vec4(LapColour(push.lap) * bright, 1.0);
+#endif
+}

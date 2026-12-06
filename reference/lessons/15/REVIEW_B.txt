@@ -1,0 +1,167 @@
+REVIEW_B of Lesson 15 "Buffers and staging" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, names clean, clean of old paths and include lists. 4 E (false statements: one in Step 9, two in
+Step 10, one in Step 12), 4 G (a rule the tests need that is missing, one test-checked fact no rule states, two claims
+with no measurement behind them), 13 S. The pseudocode follows the answer's order everywhere; no line is over 76.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/15 /home/you/gpud-course --out /tmp/work-0/rv/15.html
+  -> "wrote"; byte-identical (cmp) to /home/you/gpud-course/lessons/15-buffers-and-staging.html. Turned into text
+  (/tmp/work-0/rv/15.txt) and read Part 3 top to bottom.
+- cd /home/you/gpud-course && python3 tools/check_api_names.py -> 1 mention flagged, in lessons/11 only; none in 15.
+- grep of lesson.md for @write, @why, frg/include/frg, `frg/X, src/X.cpp without a module, Pch, #include, include
+  lists: nothing. The built page labels every file in the module layout (src/Resources/, src/Device/, src/Commands/).
+- Read: lesson.md; the answer (answer/src/{Resources/Buffer,Commands/Sync,Commands/Command,Device/Device}.cpp);
+  frg/tests/Test15Buffer.cpp (all 630 lines, with today's direct SetObjectName calls, lines 585-603) and
+  TestSupport.hpp (ExpectAssertions), GpuDevice.hpp (StopReportedCalls, ReportedNames); headers Resources/Buffer.hpp,
+  Sync/Sync.hpp, Commands/Command.hpp, Devices/Device.hpp, Core/Log.hpp, Core/Result.hpp (FRG_CHECK),
+  Core/UniqueHandle.hpp; sim/summary.json, step-0/11/13/15.txt; renders/make.out, make.sh, measure15.cpp (header),
+  mutations.out, mutations.py; diagrams.py (choose, wait, immediate, create, moves, staging, routes, submit, route);
+  FIXES1.txt; the old text /tmp/work-0/backupB/15.lesson.md (Part 3 compared row by row).
+- Every VUID on the page against /usr/share/vulkan/registry/validusage.json (1.3.275): dstBuffer-00120,
+  srcBuffer-00118, sharingMode-00914, sharingMode-01419, VkBufferDeviceAddressInfo-buffer-02601: all as the page says.
+  Also looked up vkDestroyFence/Buffer/CommandPool, vkSetDebugUtilsObjectNameEXT, VkDebugUtilsObjectNameInfoEXT,
+  vkQueueSubmit2, vkFreeCommandBuffers, VkBufferCopy, VkBufferCreateInfo-size.
+- Spec sources /tmp/work-0/vkdocs-1.3.275/chapters: resources.adoc 9626 "== Resource Sharing Mode", note at 9643-9647
+  ("may: result in lower performance access to the buffer or image than VK_SHARING_MODE_EXCLUSIVE"): quote correct.
+  devsandqueues.adoc 1402-1411 (transfer commands allowed on any graphics or compute queue): Step 16's rule correct.
+  VK_EXT_debug_utils.adoc 103-104 ("If pObjectName is either NULL or an empty string, then any previously set name is
+  removed."): supports Step 11's "an empty one would wipe a name".
+- nm -D of the installed libvulkan.so.1: no vkSetDebugUtilsObjectName* exported (vkQueueSubmit2 and
+  vkGetBufferDeviceAddress are): Step 11's "an extension's functions are not exported by the loader" holds here.
+- Cross-references checked in the lessons named: 05 (builder setters, Steps 19-20), 06 Step 14 (AppendExtensionStruct,
+  LinkExtensionStructs), 06 Step 8 table (Device.cpp new in 06), 10 Steps 9, 25, 33 and DeviceLostDuringWait, 11
+  Steps 5, 6, 10, 14, 59 Step 12 (MakeFenceCreateInfo), 60 (the pool reset measured slower), 16, 26, 36, 37, 75.
+  All as the page says.
+
+Findings
+
+1. E  Step 9, @rules "the fit test must not overflow": "a test writes at an offset near 2^64 to catch exactly that."
+      False for this step's tests. The overflow test (Test15Buffer.cpp:64-66) asks for byteCount = UINT64_MAX - 8 at
+      offset 16, a count near 2^64 at a small offset ("offset + byteCount wrapped round to 7"). The write at an
+      offset near 2^64 is Step 15's Write test (line 408, offset UINT64_MAX - 4).
+      Fix: "a test asks for nearly 2^64 bytes at offset 16, whose sum wraps round to 7, to catch exactly that."
+
+2. E  Step 10, @rules "a size of 0 is a bug ...": "The test reads the assertion." False. The builder test
+      (Test15Buffer.cpp:131-134) only counts: CHECK(expect.Count() == 2) and the list's size; ExpectAssertions
+      (TestSupport.hpp:84-102) keeps the AssertionInfo records but the test never reads their condition or message.
+      Fix: "The test counts the assertions: one for SetSize(0), one for the repeated family, two in all, and checks the
+      family was not added." (That is also the exact thing the test checks, so it belongs in the rule.)
+
+3. E  Step 10, @hint: "For the assertions, the test calls AssertionFailed with exactly the two strings above". False
+      twice: the test does not call AssertionFailed (your setters do), and it does not check the strings (finding 2).
+      Fix: "Call AssertionFailed (Lesson 05, Step 18) with the two strings above, N being the family's number; FRG_ASSERT
+      calls it for you, but then still return without storing. The test counts the calls, it does not read them."
+
+4. E  Step 12, @rules first row: "an empty UniqueHandle holds a null handle; destroying that, or destroying with no
+      device, is invalid." Destroying a null handle is valid: VUID-vkDestroyFence-fence-parameter is "If fence is not
+      VK_NULL_HANDLE, fence must be a valid VkFence handle" (likewise vkDestroyBuffer, vkDestroyCommandPool), and the
+      engine's own Core/UniqueHandle.hpp:60-63 says "Invoking a Vulkan destroy function on a null handle is permitted by
+      the spec, but the guard also covers moved-from objects, where the deleter itself may be in a moved-from state."
+      What is invalid is a null device (VUID-vkDestroyFence-device-parameter: device must be a valid VkDevice).
+      Fix: "| a deleter with no device (default-made, or moved from) must not call Vulkan: vkDestroyFence needs a valid
+      device (VUID-vkDestroyFence-device-parameter). A null handle would be allowed, but there is nothing to destroy."
+      The same reason serves Steps 13 and 14 ("as for the fence").
+
+5. G  Step 16, @rules "it submits on device.GraphicsQueue()": nothing on the page says the pool passed to
+      ImmediateSubmit must be made for that queue's family. It must: VUID-vkQueueSubmit2-commandBuffer-03878 "must have
+      been allocated from a VkCommandPool that was created for the same queue family queue belongs to". The tests make
+      their pool on GraphicsQueue().FamilyIndex() (Test15Buffer.cpp:189), so they never show the mistake; a learner (or
+      a later lesson) passing a transfer-family pool gets a validation error at submit.
+      Fix: add to the rule's reason: "so the pool you pass must be made for the graphics queue's family
+      (VUID-vkQueueSubmit2-commandBuffer-03878); the tests make it so."
+
+6. G  Step 12, @rules: no rule covers FenceBuilder, and a test checks it exactly: "FenceBuilder keeps the name and the
+      structures it is given" reads Desc().debugName == "frame fence" and Desc().extensionStructs[0] == &exportInfo
+      (Test15Buffer.cpp:613-618). The job says only "FenceBuilder collects a FenceDesc and builds."
+      Fix: a row "the builder's setters store into its FenceDesc; AddExtensionStruct appends with AppendExtensionStruct
+      (Lesson 06); Build is Fence::Create with it | the test reads the description back: the name, and your structure
+      as its first entry."
+
+7. G  Step 11, @rules "an empty name or a null handle does nothing": two claims are new and unmeasured. "a null handle
+      is no object, and the layer reports naming it": the registry supports it
+      (VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588: objectHandle must not be VK_NULL_HANDLE), but no run shows the
+      layer reporting it, and the test's expectation of exactly 4 reports depends on it. "an empty one would wipe a
+      name": the spec supports it (VK_EXT_debug_utils.adoc 103-104), but no run shows the test failing without the
+      check. renders/mutations.py (changed 11 November 12:12) has no mutation for either, and renders/mutations.out is
+      from 9 November, before today's test change, so it does not cover the new test lines at all.
+      Fix: cite the VUID and the spec sentence in the row; add two mutations ("naming: a null handle not ignored",
+      "naming: an empty name not ignored") to mutations.py, rerun it, and quote the result (expected: the naming test
+      FAILED with "expected the layer to report each bad fill once ... it reported 5" and "an empty name replaced the
+      buffer's name"). Rerun the whole of mutations.py too, so mutations.out matches today's test file.
+
+8. G  Step 16, @rules "after ValidationFailed, wait, then return the error": the rule depends on Submit returning
+      FRG_CHECK's result (only FRG_CHECK makes ValidationFailed, Core/Result.hpp:266-275), but no rule says Submit uses
+      FRG_CHECK; only the held pseudocode does. A Submit that returns VulkanCallFailed for every non-success (as the
+      header's "a thin wrapper" allows) makes that rule unreachable. And no test exercises the path: no test makes a
+      submit fail validation, and GpuDevice.hpp:25-41's StopReportedCalls asks the layer to stop every reported call in
+      the GPU tests. Fix: add to the first Step 16 rule "and returns what FRG_CHECK makes of it: VulkanCallFailed, or
+      ValidationFailed when the layer objected but the call went through"; and end the ValidationFailed row, as Step
+      12's device-lost row does, with "No test makes a submit fail validation, so this is checked only by reading it."
+
+9. S  Step 9, @hint: "Six questions, each answered with an early return." There are five questions (the pseudocode's
+      five ifs) and a final answer, Staging. Fix: "Five questions, each answered with an early return, then Staging."
+
+10. S Step 11, "What the tests check" (filled by lesson.py): "the tests that use it also need Step 12", then What you see
+      now: "The test that reads a name back also needs a buffer's handle: Step 15." Both true (the fence tests of Step
+      12 call it with an empty name; the naming test passes at 15, sim/summary.json), but side by side a learner can
+      read them as a contradiction. Fix: a note after @checks: "The fence tests (Step 12) call it with an empty name;
+      the test that reads a name back, and calls it directly with a null handle and an empty name, passes at Step 15."
+
+11. S Step 14, @job "logs what it got" and the log rule: the line logs the memory ASKED FOR (desc.memory, answer
+      Buffer.cpp:156) and whether the allocation came back mapped (what was got). The rule's "the memory" does not say
+      which; the old text's "The log shows both" is gone. Fix: job "logs what was asked for and what it got"; rule "...
+      with MEMORY the memory asked for (`device local`, `host visible`, `host cached`), then whether it came back
+      mapped: the two can differ (Step 1)".
+
+12. S Step 16, @checks note: "if Queue::Submit drops the fence, this wait never ends". In the tests section "this wait"
+      has no antecedent (it was a row of ImmediateSubmit's @why before). Fix: "ImmediateSubmit's wait never ends".
+
+13. S Not dictated: Step 16's @idea, "allocate, begin, record, end, submit with a fence, wait, free", and Step 14's
+      @job, "makes a VkBuffer, asks it what memory it needs, takes a range ..., binds the two, names the buffer, and
+      logs", list the calls in order outside the held parts. Both repeat Part 1 (Steps 3 and 4, and the create and
+      immediate figures), so they teach nothing new there and pre-empt the learner's own ordering. As Lesson 15 is the
+      model for the other conversions, decide the rule: suggest the idea says "the order is the life of one command
+      buffer, Step 4 and the figure" and spends its words on the two hard parts, which it already does.
+
+14. S Kept: facts of the old text dropped without a new home: Step 15's span reason ("a pointer and a length that
+      cannot disagree; and std::byte, which says raw memory, not numbers or text"); Step 16's "one structure per command
+      buffer, with room for the semaphores of later lessons" for vkQueueSubmit2; Step 14's measurement qualifier "with
+      each usage the tests use" (make.out section 2: six usages); Step 18's "the test arranges all three and gets a
+      non-zero address". None is needed to pass a test; each is a reason the learner loses. Fix: put them back as
+      reasons in the matching rows.
+
+15. S Step 14 (and Step 11): converting a handle for SetObjectName needs reinterpret_cast<uint64_t>(handle) (answer
+      Buffer.cpp:154, Sync.cpp:34, Command.cpp:128); with 64-bit handles VkBuffer is a pointer type and static_cast is
+      ill-formed. Nothing outside "Compare with mine" says so. Fix: Step 14's hint: "the handle goes to SetObjectName as
+      reinterpret_cast<uint64_t>(handle): non-dispatchable handles are pointers on 64-bit systems."
+
+16. S Step 13, @idea: "the three public functions become one line each". AllocatePrimary() takes the vector's one
+      element and passes a failure on (answer Command.cpp:154-161), and the pseudocode omits that failure check
+      ("AllocatePrimary() = AllocateBuffers(..., PRIMARY, 1), its one element"). Fix: "one or two lines each"; pseudocode
+      "..., its one element (on failure: return its error)".
+
+17. S Step 10, @rules "the result points into desc": "pQueueFamilyIndices and pNext point at the description's own
+      vectors". pNext points at the first structure the vector lists (and LinkExtensionStructs writes the structures'
+      own pNext), not into the vector. Fix: "pQueueFamilyIndices points into desc's family list, and pNext at the
+      structures it lists, so both must outlive the create info".
+
+18. S Cite the VUIDs the page states as facts without one: Step 17 "a copy region of size 0 is invalid"
+      (VUID-VkBufferCopy-size-01988) and "a buffer of 0 bytes is invalid Vulkan", also Step 10's "no buffer can have 0
+      bytes" (VUID-VkBufferCreateInfo-size-00912). Both checked in validusage.json.
+
+19. S Part 2 says the list "goes on, file by file, to all 41 functions" (true: sim/step-0.txt:57). Buffer::Create and
+      Buffer::BufferDeleter::operator() are never on it, at any step (grep of sim/*.txt: absent), because no test calls
+      them directly; Step 14 asks for Create. A learner who writes Build but not Create gets a link failure, not a
+      waiting test (what TestEngine prints then was not measured here). Fix: one sentence in Step 14's job or @checks
+      note, after measuring what TestEngine prints.
+
+20. S Outside the page (shared, not the writer's): Devices/Device.hpp:158-167 documents SetObjectName as doing nothing
+      "when name is empty, or when the instance was made without VK_EXT_debug_utils"; it does not mention the null
+      handle, which today's test now requires (Test15Buffer.cpp:589, 596-597). Fix in the header and HEADERS.md: "when
+      name is empty or handle is 0 (VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588), or when ...".
+
+21. S Step 12, @rules: the out-of-memory results (VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_OUT_OF_DEVICE_MEMORY), which
+      FIXES1 finding 1 added to the text, now survive only in the wait figure ("anything else (out of memory)"). The
+      row says "any other failure VulkanCallFailed". Fine as is; if the figure is ever dropped, the fact goes with it.
+      Suggest "any other failure (out of memory, host or device) VulkanCallFailed, logged".

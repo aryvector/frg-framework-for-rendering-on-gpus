@@ -1,0 +1,96 @@
+REVIEW1 of Lesson 143 "Refraction, total internal reflection and caustics" (independent reviewer, 7 November 2026)
+SUMMARY: every number in the text, both tables and the Done-when line matches a real run (make.out reproduced
+byte for byte, variants.out, run.log); the findings are in the figures (one false sentence, curves without their
+colours, hard-coded path numbers), three ambiguous sentences, two missing reasons in Step 8, and one check RunApps
+cannot make (the furnace count in the log).
+
+What I ran
+- renders/make.sh on a scratch copy: make.out identical to the shipped one (diff empty), words.out empty.
+- A Python tracer of the shader's likeliest branch (/tmp/work-0/rev143/trace.py) for pixels (193, 92), (43, 61),
+  (177, 88), (208, 95).
+- variants.py, unchanged reference app, on a scratch course: 4 of 4; run.log has "rays at most: 536870912" and
+  "the uniform half: 0 of 16384 pixels not 153".
+- verify_fixits.sh 142a and 143a: both ok, broken.txt unchanged.
+- Fresnel at 45 degrees going in: F 0.05024, 1 - (F^2 + (1-F)^2) = 0.0954; head on 0.0400.
+- validusage.json: VUID-vkCmdDispatch-maintenance4-08602 present.
+- The figures rendered with chromium and looked at; the page's text extracted from the built HTML.
+- Every row of both tables against make.out / variants.out; lesson 135 and 142 sources for the cross-references.
+
+Findings
+
+1. E  diagrams.py choice(), line 126: "which add up to less than 1, and light disappears at every surface." False at a
+   surface that reflects totally: F = 1 gives F^2 + 0 = 1, nothing lost; the page itself says so (lesson.md 109: "A
+   surface that reflects totally, F 1, loses nothing."). The figure contradicts the text it sits in (Steps 2 and 7).
+   Fix: "... and light disappears at every surface that both reflects and refracts."
+
+2. E  diagrams.py curve(), lines 80-88: the two curves are drawn with Svg.path, which has no colour argument (svgkit
+   line 68: stroke #4A5568), so both are the same grey, while their labels are blue ("going in") and red ("coming
+   out"): the colours point to nothing. The blue label at X(50)..X(77), Y(0.16) is crossed by the going-in curve
+   (rendered: the curve runs through "rising to 1"). Fix: draw each curve with its own stroke colour (a raw <path>
+   part in diagrams.py, svgkit untouched) and put the blue label where the curve is not (above-left of it).
+
+3. G  diagrams.py paths(), lines 97-100 and 109: every number is typed in (42.9, 0.048, 76.6, 27.0, y 0.347, 48.1,
+   0.054, 60.8, 29.7, y -0.138, "about 0.9"); no recorded run prints them (make.out does not). My trace reproduces
+   all of them (weights 0.9061 and 0.8942), so they are right today, but the rule is that shown numbers come from a
+   run. Fix: compute them in diagrams.py with the shader's own arithmetic (camera, slab test, Fresnel), as the
+   curve is computed.
+
+4. S  diagrams.py paths(), line 100: "y -0.138: 0.1, or 0.6". Pixel (43, 61) is in the uniform half, where the sky is
+   0.6 whichever way the ray goes; 0.1 is what the same ray would see in the split half (pixel (171, 61)). A learner
+   reads "0.1, or 0.6" as uncertainty. Fix: "y -0.138: the sky, 0.6" and say in the caption that the same ray in the
+   split half would see 0.1.
+
+5. S  lesson.md 88: "A ray through the chevron enters the front face going down". Not every ray of the chevron's
+   rectangle does: pixel (208, 95) enters through the x = 0.5 face at 60.1 degrees (trace). The faces are also never
+   named: "front", "side", "back" are, for this camera, z = +0.5, x = -0.5 and z = -0.5. Fix: "The ray through pixel
+   (193, 92), in the middle of the chevron, enters the front face (z = 0.5, the one nearest the camera) ...", and name
+   the side face for (43, 61), x = -0.5.
+
+6. S  lesson.md 107-108: "at the front face, at 45 degrees, 1 - (0.950^2 + 0.050^2), 9.5% of it". The camera's rays
+   meet the front face at 42.9 to 48.3 degrees in the chevron (trace), none of them is said to be at 45. Fix: "at a
+   surface met at 45 degrees, as in Step 1's figure, ..." so the 45 is clearly the figure's example.
+
+7. S  lesson.md 71-72: "its distance over one path's spread divided by 16, the square root of 256, plus half a step of
+   8-bit colour" can be grouped two ways. measure143.cpp line 616: |v - exact| / (spread / sqrt(256) + 0.5 / 255).
+   Fix: give the formula: "|GPU - exact| / (one path's spread / 16 + 0.5 / 255), 16 being the square root of 256".
+
+8. S  lesson.md 79-80: "with branches weighing 2.9e-09 in all dropped" sits in a sentence about the uniform half; the
+   figure is g_dropped summed over all 32,768 pixels of both halves, in units of one pixel (measure143.cpp 557-561,
+   657). Fix: "branches lighter than 1e-12, 2.9e-09 in all over the 32,768 pixels, dropped".
+
+9. E  lesson.md 185, Step 8 item 3: "the allocator with one storage image". Item 2 has just called the memory
+   allocator "the allocator" (AllocatorBuilder()); here the descriptor allocator is meant (answer line 67:
+   DescriptorAllocatorBuilder ... SetDescriptorsPerSet(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1), Lesson 135's second
+   SetDescriptorsPerSet for VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR removed). Fix: "the descriptor allocator
+   with one storage image only: Lesson 135's acceleration-structure count taken out", and the layout's binding 1.
+
+10. G lesson.md 186 and 189-194: two decisions without a reason. (a) "the push constants 1 and 256": the 1 is
+   maxBounces, which glass.comp declares but never reads (its loop is k < 64u); the README says "unused here", the page
+   does not. (b) item 2 removes "device addresses" (SetBufferDeviceAddress, SetDeviceAddresses): no @why says they
+   served only the acceleration structures' buffers. Fix: two @why rows.
+
+11. S lesson.md 192: "the plan's most, 536,870,912 tests ... is logged". The app logs "rays at most: 536870912"
+   (main.cpp 81; measured in run.log). The page never shows the log, so the learner cannot match "tests" to "rays at
+   most". Fix: quote the log line; show the two run.log lines (pasted from a real run) under Step 9's Done when.
+
+12. G lesson.md 208-209, Done when: the furnace count is checked by nothing: RunApps reads the PNG, not run.log, so an
+   app that counts the wrong pixels (all 256 columns, or the alpha byte) or logs nothing passes all five stages.
+   Fix: measure one such variant (the count over the whole frame) with variants.py, add its row to Step 5's table,
+   and say plainly that the log line is the learner's own check, which RunApps does not make.
+
+13. G lesson.md 190: "a device asked for ray queries it does not use would refuse to run on hardware without them."
+   Cannot happen here (lavapipe has them), and nothing on the page says that keeping them still passes every stage.
+   Fix: say plainly that on the course's GPU keeping them passes, and that the refusal on other hardware was not run
+   here.
+
+14. S answer/main.cpp line 59 (and reference_apps/lesson143/main.cpp 58): "as Lesson 115's app makes them" while the
+   page and the file's own head say it is Lesson 135's app; Lesson 115's set also had the TLAS at binding 1. Fix: "as
+   Lesson 135's app makes them, without binding 1".
+
+15. S diagrams.py paths() docstring "Steps 2 and 4" and the figure's use (Steps 3 and 8) differ. Fix the docstring.
+
+Checked and right (no finding): Snell and Fresnel formulas in Step 1 (r_s, r_p, refracted direction with n on the
+incoming side), 41.8 degrees, 0.04 head on, both tables of Steps 4 and 5 row by row, the 16-path paragraph (16384 -
+16373 = 11 pixels, worst 11.2, chevron 0.7594), 536,870,912 = 256 x 128 x 256 x 64, the warm-up's wording against
+fixit 142a, Lesson 135 having a floor, Lesson 142's furnace box, the 143a fixit page (cosi -0.940, 30.9 degrees, the
+y cancelling to -cost) against its code and broken.txt.

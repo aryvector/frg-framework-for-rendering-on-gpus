@@ -1,0 +1,70 @@
+FIXES1 for Lesson 18 "Viewport arrays", answering REVIEW1 (8 November 2026). 10 findings: 10 fixed, 0 rejected.
+
+1. E  route says "11 of 11".
+   diagrams.py route(): '14 of 14' (the spec now has fourteen checks, finding 2). Built page: route box reads
+   "Step 9 · 14 of 14".
+
+2. G  nothing checked that the fragment shader reads gl_ViewportIndex.
+   - shadertool/src/ShaderCheck.cpp: a spec can now name a built-in, "requires BuiltIn.ViewportIndex": BuiltInTable()
+     (15 BuiltIn enumerants, numbers checked against spirv.core.grammar.json), encoded at kBuiltInBase 0x20000;
+     CheckSpirv counts OpDecorate %id BuiltIn X and OpMemberDecorate %s m BuiltIn X. ShaderCheck.hpp comments updated.
+     Rebuilt shadertool (cmake --build); g++ -Wall -Wextra -fsyntax-only on ShaderCheck.cpp: no warnings.
+   - shader-specs/lesson18.spec: new check before the texture check, "The fragment shader reads gl_ViewportIndex"
+     (why/hint); check 2's "why" no longer claims the pixels prove the shader knows its viewport.
+   - shader-specs/README.md: rows for `requires GLSL.Name` (existing, undocumented) and `requires BuiltIn.Name`.
+   - renders/fragcoord.frag (colour by gl_FragCoord.x, Step 8's disc) added to make.sh: "FAILED The fragment shader
+     reads gl_ViewportIndex / 13 of 14" (make.out 30-32), shown on the page under Step 7's why; Step 7 why row
+     "gl_ViewportIndex, not where the pixel is"; Step 6, outcome, Step 8 @seen, Done when: fourteen; @tests row added.
+   - shadersim.py rerun: step 7 10 of 14, step 8 14 of 14 (shaders/step-8.frag, the answer, passes the new check).
+     Images 18-step-7.png and 18-step-8.png unchanged (md5 identical before and after).
+
+3. G  the spec renders one size, so a hard-coded viewport size passes.
+   The spec format has one render line (ShaderCheck.cpp parses one `render` keyword into one width/height), so a
+   second size cannot be added. Measured instead: renders/fixedsize.frag (vec2(160.0, 200.0)) passes 14 of 14
+   (make.out 33-34); Step 8's why row now says the size is not varied, that this shader passes, and why reading the
+   size is still right; the terminal block is shown under the row table.
+
+4. G  who turns on multiViewport.
+   Step 3's last paragraph: shadertool turns on multiViewport whenever the GPU has it (main.cpp:571), and the two
+   output features when the spec asks for two viewports (main.cpp:541-545, 2905); "the feature its read needs is
+   already on".
+
+5. S  the glslang error line ended at "Possible extensions include:".
+   make.sh prints the ERROR line and the two after it, folded at 80 columns (fold -s, deterministic): make.out 10-14
+   now ends with GL_ARB_shader_viewport_layer_array and GL_NV_viewport_array2. A sentence under the block says what
+   the last shader shows, that the lines are wrapped, and that the first extension is the course's. The capability
+   lines are printed without the repeated "OpCapability" so every line is at most 86 characters (they were 95).
+
+6. S  "writes either" read as both capabilities.
+   Two rows: writes gl_ViewportIndex: ShaderViewportIndex; writes gl_Layer: ShaderLayer. The second is now measured:
+   new renders/vertex_writes_layer.vert, "capabilities Shader ShaderLayer" (make.out 7).
+
+7. S  "glslang's choice" only on the Layer row.
+   On both fragment rows, and a paragraph under the table with the capabilities SPIR-V allows for each built-in
+   (checked against spirv.core.grammar.json: ViewportIndex [MultiViewport, ShaderViewportIndex,
+   ShaderViewportIndexLayerEXT, MeshShadingNV, MeshShadingEXT], Layer [Geometry, ShaderLayer, ...the same three]).
+
+8. S  "What you see now" leaves out Why/Hint without saying so.
+   Already covered by the shared labels paragraph as it now stands in lessonkit/lesson.py (LABELS_SHADER: "under each
+   failing check a Why this matters and a Hint, which the page leaves out"); checked in the rebuilt page's text.
+   No change to lesson.md needed.
+
+9. S  fixit 16a hint 2 "an atom short".
+   /tmp/bundle/fixits/16a/page.md: "the range can end before the last byte asked for, by up to an atom less one
+   byte" (for offset 100, size 50: 22 bytes short, as the answer says). verify_fixits.sh 16a: ok.
+
+10. S fixit 18a @output empty.
+   /tmp/bundle/fixits/18a/page.md @output: one check fails, (240, 40) on the right upright line is blue; its crossing
+   line at (300, 100) passes (spec checked: pixel 300 100 "And its crossing line"). verify_fixits.sh 18a: ok.
+
+Checks run
+- bash renders/make.sh /home/you/gpud-course three times: md5 identical (b09cb505...), words.out empty, no line
+  over 86 characters; @terminal ranges moved: 4-9 -> 4-14, 10-24 -> 15-29; new 30-32 and 33-34.
+- python3 lessonkit/shadersim.py /home/you/gpud-course 18 ../lessons/18: 10 of 14, 14 of 14.
+- bash lessonkit/build.sh 18: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 names flagged,
+  "signatures: all found"; term links read: "views" (an editor's four views), "layout" (a layout of viewports) and
+  "extensions" (GLSL extensions) were linked in the wrong sense and are wrapped [[ ]]. Screenshots of Steps 3 and 7.
+- verify_fixits.sh 16a and 18a: ok.
+
+For the course owner: shadertool's ShaderCheck gained a feature (BuiltIn names); shipped as source, so a learner's
+first shadertool build includes it. No other spec uses it.

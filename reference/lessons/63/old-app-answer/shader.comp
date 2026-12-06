@@ -1,0 +1,56 @@
+//@@ step 9
+#version 450
+//@@ end
+//@@ step 10
+#extension GL_KHR_shader_subgroup_ballot : require
+//@@ end
+//@@ step 9
+#extension GL_KHR_shader_subgroup_clustered : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+// Lesson 63: three things a subgroup does besides adding everything up, on Lesson 58's values. Row 0: the places whose
+// value is 3, packed in order at the start of each group's 64 columns (stream compaction, with a ballot). Row 1: each
+// value's cluster of 4, summed. Row 2: each value's neighbour's, swapped in pairs with a shuffle.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+//@@ end
+//@@ step 10
+shared uint kept[64];                                            // how many each subgroup keeps
+
+//@@ end
+//@@ step 9
+uint Value(uint place, uint group) { return 1u + (place + group) % 3u; }
+
+vec4 Grey(uint n) { return vec4(vec3(float(n) / 255.0), 1.0); }
+
+void main()
+{
+    const uint group = gl_WorkGroupID.x;
+    const uint place = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;   // Lesson 62's place
+    const uint v = Value(place, group);
+    const uint column = group * 64u;
+
+//@@ end
+//@@ step 10
+    // Row 0: which invocations keep their value, as a mask every invocation of the subgroup holds.
+    const bool keep = v == 3u;
+    const uvec4 mask = subgroupBallot(keep);
+    const uint slotInSubgroup = subgroupBallotExclusiveBitCount(mask);   // kept invocations before this one
+    if (subgroupElect())
+        kept[gl_SubgroupID] = subgroupBallotBitCount(mask);
+    barrier();                                                   // every subgroup's count written before any is read
+    uint before = 0u;                                            // kept by the subgroups before this one
+    for (uint k = 0u; k < gl_SubgroupID; ++k)
+        before += kept[k];
+    if (keep)
+        imageStore(outImage, ivec2(int(column + before + slotInSubgroup), 0), Grey(place + 1u));   // which place: + 1, so 0 is none
+
+//@@ end
+//@@ step 9
+    // Row 1: the sum of the 4 values of this value's cluster, places 4k to 4k + 3.
+    imageStore(outImage, ivec2(int(column + place), 1), Grey(subgroupClusteredAdd(v, 4u)));
+
+    // Row 2: the value of the neighbour in its pair, places 2k and 2k + 1 swapped.
+    imageStore(outImage, ivec2(int(column + place), 2), Grey(subgroupShuffleXor(v, 1u)));
+}
+//@@ end

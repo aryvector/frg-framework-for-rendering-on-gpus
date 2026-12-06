@@ -1,0 +1,56 @@
+//@@ step 9
+#version 450
+// Inspector: one invocation an object. Cull it against the window, then make one instanced command a mesh in three
+// phases: count, prefix sum, place.
+layout(local_size_x = 64) in;
+
+struct Object { vec2 centre; float radius; uint mesh; };
+struct Command { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
+layout(std430, set = 0, binding = 0) readonly buffer Objects { Object objects[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Draws {
+    uint commandCount; uint listSize; uint objectCount; uint pad;
+    Command cmd[8];
+    uint instances[];
+};
+layout(push_constant) uniform Region { vec2 lo; vec2 hi; uint mistake; } region;
+
+const uint kMeshes = 5u;
+const uint kVertexCount[kMeshes] = uint[kMeshes](9u, 12u, 15u, 18u, 24u);
+const uint kFirstVertex[kMeshes] = uint[kMeshes](0u, 9u, 21u, 36u, 54u);
+const uint kCount = 1u, kLate = 2u;   // the mistakes
+
+shared uint counts[kMeshes];
+shared uint cursor[kMeshes];
+
+void main()
+{
+    const uint i = gl_LocalInvocationIndex;
+    if (i < kMeshes) counts[i] = 0u;
+    barrier();
+
+    // Lesson 85's test: the bounds, a circle, against the nearest point of the window.
+    const Object o = objects[i];
+    const bool visible = distance(o.centre, clamp(o.centre, region.lo, region.hi)) <= o.radius;
+    if (visible) atomicAdd(counts[o.mesh], 1u);
+    barrier();
+
+    if (i == 0u)
+    {
+        uint run = 0u;
+        for (uint m = 0u; m < kMeshes; ++m)
+        {
+            const uint first = region.mistake == kLate ? run + counts[m] : run;
+            const uint count = region.mistake == kCount && m == 1u ? counts[m] + 1u : counts[m];
+            cmd[m] = Command(kVertexCount[m], count, kFirstVertex[m], first);
+            cursor[m] = first;
+            run += counts[m];
+        }
+        commandCount = kMeshes;
+        listSize = run;
+        objectCount = 64u;
+    }
+    barrier();
+
+    if (visible) instances[atomicAdd(cursor[o.mesh], 1u)] = i;
+}
+//@@ end

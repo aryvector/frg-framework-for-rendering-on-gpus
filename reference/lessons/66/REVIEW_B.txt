@@ -1,0 +1,75 @@
+REVIEW_B of Lesson 66 "The render graph, part two" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 (Steps 7 to 10) is sufficient and true against the 14 tests: every row of the table, every usage pair,
+every BarrierIsOverbroad case is a rule with the test's own values; the pseudocode follows the answer. No E findings.
+Two G (one rule reads as Vulkan's fact when it is the engine's simplification; the Part 2 terminal's pre-module path)
+and five S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/66 /home/you/gpud-course --out /tmp/work-0/rv6066/66.html
+  (built with no complaint); read Part 3 as text (/tmp/work-0/rv6066/66.txt); looked at the new figure overbroad as a
+  screenshot (/tmp/work-0/rv6066/p66-fig6.png): words only, no code.
+- check_api_names.py on the review pages: 0 flagged.
+- diff against /tmp/work-0/backupB/66.lesson.md: only Part 3 and the Part 2 table's path changed; every old @why row
+  is a rule, with its reason.
+- sim/chunks.json against the answer's //@@ blocks: identical for Steps 7 to 10. sim/summary.json: Step 7 +5, 8 +3,
+  9 +2, 10 +4, as the @seen notes say.
+- Test66Barriers.cpp read case by case: all eight rows compared field by field with ==; every NeedsBarrier pair, every
+  BarrierFor field, every overbroad case match the rules.
+- renders/make.out cases 1 to 13 (case 3 WRITE_AFTER_WRITE, cases 1 and 5 READ_AFTER_WRITE, case 9 WRITE_AFTER_READ,
+  as the rules cite); renders/mutations.out (37 changes, 37 CAUGHT; "needs: same usage, none" fails the write-after-write
+  test as cited); renders/spec275.txt ("VK_ACCESS_2_SHADER_WRITE_BIT is equivalent to
+  VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT", so "under another name" is right).
+- The -Wall claim: a scoped enum with a missing case, compiled with g++ -std=c++20 -Wall and clang++ -std=c++20 -Wall
+  (/tmp/work-0/rv6066/sw.cpp): both warn "enumeration value 'C' not handled in switch [-Wswitch]".
+- vk.xml, syncstage VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, and synchronization.adoc lines 656-668 of the 1.3.275 sources.
+- sim/ timestamps at start and end: not regenerated (step-0.txt 2026-11-08 08:09:02 UTC).
+
+Findings
+
+1. G · Step 10, rule "otherwise a mask covers when it has every required bit": "A required bit the table never gives (a
+   vertex shader stage, a uniform read) is covered only by itself, or, for a stage, by ALL_COMMANDS".
+   What: in Vulkan, ALL_GRAPHICS does stand for the vertex shader stage (and vertex input, tessellation, geometry,
+   ...). The rule says it as a plain fact, and a learner will take it as Vulkan's; it is the engine's choice (the
+   header: "The meta flags stand only for bits the usage table gives"). Part 1, Step 5 says "of the table's", but the
+   rule, read alone, does not.
+   Evidence: vk.xml's syncstage VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT lists VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT among
+   its equivalents; synchronization.adoc lines 656-668 (1.3.275) the same for the old flag.
+   Fix: "... is covered only by itself, or, for a stage, by ALL_COMMANDS: this function counts a wide bit only for the
+   table's own bits. (In Vulkan, ALL_GRAPHICS does include the vertex shader stage; a barrier that uses it for one is
+   then not reported as overbroad.) No test gives one: checked only by reading it."
+
+2. G · Part 2 (Step 6), the terminal sim/step-0.txt 3-43 says "in src/RenderGraph.cpp"; the table above it says
+   `frg/src/FrameGraph/RenderGraph.cpp`.
+   Evidence: sim/step-0.txt dated 2026-11-08 08:09:02 UTC, not regenerated when I finished (13:27 UTC).
+   Fix: regenerate sim/ in the module layout.
+
+3. S · Step 7, the Present rule: "`BOTTOM_OF_PIPE` in a destination half is `NONE` by the specification."
+   What: flatter than Step 4, which shows the specification's two texts pulling different ways (its note on presenting
+   recommends BOTTOM_OF_PIPE; its synchronization chapter makes it NONE in the second scope) and layer 1.3.275 reporting
+   nothing for it. Read alone, the rule contradicts Step 4's "the specification's two texts pull different ways".
+   Fix: "... `BOTTOM_OF_PIPE` in a destination half is `NONE` by the synchronization chapter (Step 4; the note on
+   presenting says otherwise, and the layer here reported nothing). The test wants COLOR_ATTACHMENT_OUTPUT exactly, ..."
+
+4. S · Step 7, rule "a switch with no default | GCC and Clang, with -Wall, warn ...".
+   What: verified here for g++ and clang++. The course runs on Windows too (TestEngine.bat), and nothing on the page
+   says what MSVC does. maintainer rule 7: what cannot be verified here, the page says so.
+   Fix: add "(MSVC was not tried here.)"
+
+5. S · Step 10, the figure overbroad: the "yes" box of "are all four masks the same as required?" says "not overbroad:
+   it is the barrier required".
+   What: with other layouts (the test's `relaid` case, the old layout UNDEFINED) the masks are the same and the
+   barrier is not the required one; it is another barrier. The rules say so ("a barrier with other layouts is another
+   barrier"); the figure's words do not.
+   Fix: "not overbroad: its masks are the required ones".
+
+6. S · Step 10, The idea: "some bits stand for others without containing them, `ALL_COMMANDS & FRAGMENT_SHADER` is 0,
+   so a plain mask test says `ALL_COMMANDS` lacks the stage it stands for."
+   What: two sentences joined by commas; the middle clause reads as part of a list.
+   Fix: "some bits stand for others without containing them: `ALL_COMMANDS & FRAGMENT_SHADER` is 0, so a plain mask
+   test says `ALL_COMMANDS` lacks the stage it stands for."
+
+7. S · Step 10, untested paths the page admits ("checked only by reading it"): SHADER_WRITE alone counted as
+   differing; a required bit outside the table. For the maintainer: a case `shaderWrite.srcAccess =
+   VK_ACCESS_2_SHADER_WRITE_BIT` alone, against StorageWrite then SampledTexture, expecting overbroad, would pin the
+   first. Also Step 8's rule citing renders/mutations.out ("needs: same usage, none"): see Lesson 60 finding 4.

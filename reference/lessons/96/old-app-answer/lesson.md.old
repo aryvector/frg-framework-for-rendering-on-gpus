@@ -1,0 +1,391 @@
+lesson: 96
+title: Deferred texturing
+emoji: 🧵
+kind: Shader
+time: about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then three steps and a run.
+
+# Warm-up
+
+One fixit from Lesson 95, about ten minutes. A colleague's CPU copy of the rebuild puts every point it rebuilds at the
+floor's near edge. Before you open a hint, say what the three weights add up to after each is divided by its vertex's
+w.
+
+@fixit 95a
+
+# Before you start
+
+@outcome
+Lesson 95's visibility buffer, with a real texture: a floor of sixteen tiles and a narrow one, each with its own texture coordinates,
+textured in the resolve with a mipmapped checker. Measured first, on the course's GPU: the floor drawn forward, then
+resolved with the rates of change of the pixel's own triangle, with the hardware's rates, with level 0 forced, and with
+each rate left out. Then you write all of it: `main.cpp`, the first pass from a new camera, and the resolve.
+
+**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then three steps and
+a run.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Which level of the texture {background}
+
+A texture with a mip chain has a level for each size, each the one before averaged down by 2. Which level a sample
+reads is set by how fast its coordinate changes from one pixel to the next: one texel a pixel, level 0; 64 texels a
+pixel, level 6, the 1 by 1 average. `texture(tex, uv)` finds that rate itself. The GPU shades pixels in 2 by 2 blocks,
+and takes the rate as a pixel's `uv` less its neighbour's in the block; drawn forward, the block is always one
+triangle's, the rasterizer adding pixels past the triangle's edge to fill it.
+
+In a resolve pass the block is four pixels of the screen. At a tile edge, two can be one tile's, `u` near 1, and two the
+next tile's, `u` starting again at 0: the rate says a whole tile in one pixel, and the sampler takes the coarsest level,
+6, the 1 by 1 average of the whole checker.
+
+@figure block
+
+The resolve knows each pixel's triangle. `textureGrad` takes, with the coordinate, the two rates it is given: the
+coordinate one pixel to the right and one pixel down, from the same triangle, less the coordinate here.
+
+## Step 2 · Measured: the rates, five ways {background}
+
+Sixteen tiles, 0.6 wide and 0.7 deep, and in front of them a narrow seventeenth, 0.03 wide and 0.4 deep, each its own
+four vertices and its own coordinates from 0 to 1; a 64 by 64 checker of red and green cells with one blue cell (texels
+8 to 15 across, 0 to 7 down, so that the checker is not the same turned about its diagonal), its 7 levels, sampled
+linearly between texels and between levels; 256 by 192. Drawn forward, then as a visibility buffer resolved five ways (`renders/measure96.cpp`, run by `renders/make.sh`; everything it printed is in
+`renders/make.out`):
+
+@terminal renders/make.out 1-27
+
+With the rates of the pixel's own triangle, not one of the 9932 floor pixels was more than 8 off the forward frame.
+With the hardware's, 793 were, and every one of them in a 2 by 2 block of more than one tile: the seams. Level 0 forced
+had no seams, and 6412 pixels wrong, the distance among them: far away many texels fall in one pixel, and only a coarser
+level averages them. 875 of those are in blocks of more than one tile too, but only because the far floor is wrong
+everywhere, edges and all; no rate is taken, so no block can spoil one. With the vertical rate left out, 5766 wrong,
+the level too fine everywhere the floor recedes. With the horizontal rate left out, 148 wrong: the sampler follows the
+larger of the two rates, and on the sixteen tiles that is the vertical one at every one of their 9778 pixels, the
+horizontal rate at most 0.794 of the vertical; on the narrow tile it is the horizontal, about 10 times the vertical,
+because its whole width of coordinates is crossed in about 3.5 pixels (worked out from the camera and the tiles:
+`renders/rates.py`, `renders/rates.out`). And the hardware's rates of the rebuilt coordinate, `dFdx` and `dFdy` passed
+to `textureGrad`, put 797 pixels wrong, all in blocks of more than one tile: seams again, from the same 2 by 2 blocks,
+though not the same pixels as `texture()`'s 793 (Step 3 shows two edges where they differ).
+
+## Step 3 · Measured: the app's pictures {background}
+
+The app: the same floor; `RunApps` checks the floor's left edge, two tile edges, the inside of a tile, the distance, the
+sky, the narrow tile, the blue cell and one of the resolve's edge marks (Step 9). The reference app's resolve changed one way at a time, built once and run directly, with the colour at each of
+those pixels (`renders/shots.py`, `renders/shots.out`):
+
+@terminal renders/shots.out 1-24
+
+Every checked pixel of a seam is olive with the hardware's rates, 124 128 4, the average of the whole checker, its blue
+cell included; the floor's left edge too, where the block
+holds a pixel of sky that never made a coordinate. `dFdx` and `dFdy` into `textureGrad` made only the second tile edge
+olive, and left the floor's left edge and the edge running the other way right: rates of the same blocks, but not the
+same result at every pixel. In the distance, level 0 gives bright green, 21 234 0, where the average is olive. The
+narrow tile is olive, 128 128 0, but red with level 0 or with the horizontal rate left out.
+
+## Step 4 · Measured: the app's mistakes {background}
+
+The finished app changed one way at a time, through `RunApps` with the reference engine (`renders/variants.py`,
+`renders/variants.out`):
+
+| The change | Where `RunApps` stops | What it shows |
+|---|---|---|
+| none | passes, 9 of 9 | |
+| `texture(tex, here)` | stage 3, 1 of 3 | no explicit-level sample, and an implicit one |
+| `textureLod(tex, here, 0.0)` | stage 5, 6 of 9 | the second tile edge, the distance and the narrow tile |
+| the vertical rate left out | stage 5, 7 of 9 | the second tile edge and the distance |
+| the horizontal rate left out | stage 5, 8 of 9 | the narrow tile red, rgb(255, 0, 0) |
+| `dFdx` and `dFdy` into `textureGrad` | stage 5, 8 of 9 | the second tile edge |
+| `vis.vert` with Lesson 95's camera | stage 5, 5 of 9 | the second tile edge, the distance, the narrow tile and the edge mark |
+| no barrier on the level above before each blit | stage 4 | `SYNC-HAZARD-READ-AFTER-WRITE` |
+| the blits `VK_FILTER_NEAREST` | stage 5, 8 of 9 | the narrow tile green, rgb(0, 255, 0) |
+| the checker sampled `ClampToEdge`, not `Repeat` | stage 5, 8 of 9 | the second tile edge red |
+| one barrier at the end, every level from `TRANSFER_SRC_OPTIMAL` | stage 4 | `SYNC-HAZARD-WRITE-AFTER-WRITE` |
+| `CornerUV` with u and v the other way round | stage 5, 8 of 9 | the blue cell red |
+| `CornerUV` of the corner's place in the triangle, not of its vertex | stage 5, 7 of 9 | the second tile edge and the edge running the other way |
+| the frame drawn forward in one pass, with `texture()`; `shader.frag` in the folder, unused | stage 5, 8 of 9 | no edge mark: (127, 92) the checker's colour |
+| the resolve without its edge marks | stage 5, 8 of 9 | the same |
+
+Every mistake measured here fails something, and three of them because of the scene's two additions. The horizontal
+rate left out changes nothing on the sixteen tiles, where it is never the larger (Step 2); the narrow tile, where it is,
+goes red at (127, 158). The blits filtered nearest: a blit to half the size makes each texel from the four above it,
+and while the checker's cells are 8, 4 and 2 texels wide those four are one colour, so levels 1 to 3 come out the same
+either way; only levels 4 to 6 differ, level 4 made from level 3, whose cells are 1 texel, and 5 and 6 from it. On the
+sixteen tiles the 504 pixels that differ ask for levels 3.07 to 3.55, and the check in the distance asks for 2.95, so
+nothing checked there changes; the narrow tile asks for 4.29 at (127, 158), where with linear blits every texel is the
+same olive and with nearest blits one pure colour, green here (`renders/blits.py`, `renders/blits.out`: 626 pixels more
+than 8 apart, 122 of them on the narrow tile). And u and v swapped:
+without its blue cell the checker would be the same picture turned about its diagonal, and the swap would pass; the
+blue cell comes out red. The check named "A second tile edge is sharp too" fails for two mistakes that make no seam,
+level 0 forced and the vertical rate left out: at that pixel the level is too fine, which shows at the edge too. Its
+message says so.
+
+The last two rows are the visibility buffer itself, as in Lesson 95: the resolve also paints white a pixel whose
+right-hand neighbour holds another triangle's [[id]], which only the [[ids]] know, and the check at (127, 92) reads one
+such mark, where two tiles meet. Without it, a frame drawn forward, with `texture()` and the hardware's rates, would pass
+every other check: drawn forward, a 2 by 2 block is always one triangle's, so there are no seams to see.
+
+## Step 5 · What the app does {background}
+
+Lesson 95's app, with the checker read from `checker.png`, its full mip chain made by blits, each level from the one
+before; a sampler that repeats, linear between texels and between levels; and the checker at binding 3. The first pass
+is Lesson 95's through a new camera, pitched down at the floor; the resolve is Lesson 95's rebuild made a function,
+called three times, and it marks the [[ids]]' edges in white as Lesson 95's does. The floor is sixteen tiles and a
+narrow seventeenth in front of them, whose sampling level follows its horizontal rate, and the checker has one blue
+cell, so that it is not the same picture turned about its diagonal. All five files are yours.
+
+# Part 2 · Where the code goes
+
+## Step 6 · Five files of yours {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `apps/lesson96/main.cpp` (new) | Lesson 95's app, the checker and its levels | 7 |
+| `apps/lesson96/vis.vert` (new) | the first pass: the new camera | 8 |
+| `apps/lesson96/vis.frag` (new) | the first pass: your Lesson 95 one | 8 |
+| `apps/lesson96/fullscreen.vert` (new) | the second pass: your Lesson 95 one | 9 |
+| `apps/lesson96/shader.frag` (new) | the resolve | 9 |
+
+Given: `README.md` (the assignment), `expected.spec` (the checks), `tiles.bin`, `checker.png`, and
+`apps/common/ReadPng.hpp` and `WritePng.hpp`. Run `RunApps.bat 96` (Linux: `./RunApps.sh 96`) before writing anything:
+
+@terminal sim/step-0.txt 1-5
+
+# Part 3 · Build it
+
+## Step 7 · The checker and its levels {think}
+
+@job
+`main.cpp`, new, from your Lesson 95 app: the same two passes over a new floor, `tiles.bin`, into a 256 by 192 frame,
+and one thing more, a texture for the rebuild to sample. The checker is read from `checker.png`, put into an image with
+its whole chain of mip levels, each level made from the one before, and given to the rebuild at binding 3 with a sampler
+that filters between texels and between levels. Until there are shaders `RunApps` stops before it runs the app, so for
+now the file only has to build. A failure on the way is logged, saying what failed, and ends the program with another
+code than 0. `main.cpp` includes the engine headers whose names it uses (`<Module/X.hpp>`, Lesson 05, Step 7),
+`../common/ReadPng.hpp` and `../common/WritePng.hpp`, and the standard headers it uses, since an app has no `Pch.hpp`.
+
+@idea
+Far away, many texels fall in one pixel, and only a coarser level, already averaged, gives their colour (Step 2: level
+0 alone put 6412 pixels wrong). So the texture needs every level, and the GPU can make them: a blit copies one level
+into the next at half the size, filtering as it goes. The order is the whole problem. A blit reads level k - 1 and
+writes level k, so level k - 1 must be written, and in the layout a copy reads from, before its blit starts; and at the
+end the levels are in two layouts, every one but the last having been a blit's source. The engine's `TransitionImage`
+[[moves]] every level of an image at once, so this needs a barrier of its own, over the levels it names. The figure is the
+upload, which runs in a submission of its own, before the frame's.
+
+@figure upload
+
+@rules
+== From your Lesson 95 app
+the names: the log category `Lesson96`, the program `lesson96` with the title "Deferred texturing", the application name `lesson96` | the log and `--help` then say which lesson's app this is. No check reads them.
+the frame and the [[id]] target 256 by 192; `tiles.bin` in place of `floor.bin`, in the same format (68 vertices, 34 triangles: sixteen tiles of 0.6 by 0.7 and a narrow seventeenth, 0.03 by 0.4, in front of them), "Could not read tiles.bin" | the checks read a 256 by 192 picture of these tiles. Each tile is its own four vertices, so a tile's corners are vertices 4t to 4t + 3 (the rebuild's `CornerUV`, Step 9).
+kept as they are: the device with `geometryShader`, the buffers, the [[id]] target and its sampler, the two pipelines, the two passes with the hand-over between them, the read-back and `--out` | the first pass still writes `gl_PrimitiveID` plus 1 (Lesson 95, Step 1). The tiles never overlap either, so there is still no depth test.
+== The checker
+`checker.png` from the app's folder, with `frgapp::ReadPng`; false is a failure, "Could not read checker.png"; its bytes in a host-visible buffer with transfer-source usage | 64 by 64 texels, four bytes each, rows top to bottom: what the copy into level 0 reads.
+the texture: the checker's size, `VK_FORMAT_R8G8B8A8_UNORM`, the full mip chain (`SetFullMipChain`), sampled, transfer-destination and transfer-source usages; "Creating the texture" | sampled by the rebuild; the copy and every blit write it, and every blit reads it. 64 by 64 has 7 levels, 64 down to 1.
+the count of levels the upload walks: the largest of the width and height, its base-2 logarithm rounded down, plus 1 | the same 7 that `SetFullMipChain` gave the image (Lesson 26, Step 12's `MipLevelCount`): a barrier or blit past the image's last level is outside it.
+its sampler: linear between texels (`Filter::Linear`) and between levels (`MipmapMode::Linear`), repeating (`AddressMode::Repeat`), its levels from 0 to the count (`SetLodRange`); "Creating the texture sampler" | the level a rate of change asks for is seldom a whole number, and the sampler blends the two nearest; the checker is the same in every tile. These are the builder's defaults but for the level range (Lesson 26, Step 22), whose default has no top: set, they say what the sampler is for. Measured: clamped to the edge in place of repeating, the second tile edge came out red, stage 5, 8 of 9 (`renders/variants.out`, lines 270 to 293): at a coordinate near 0 or 1, the linear filter blends with the texel across the tile's edge, which repeating takes from the other side of the checker.
+binding 3 of the set: a combined image sampler for the fragment stage, the texture's view with that sampler, in `SHADER_READ_ONLY_OPTIMAL`; the descriptor allocator with room for 2 combined image samplers | the README's contract: the checker at binding 3, beside Lesson 95's three.
+== Its levels
+`LevelBarrier`, in the file's unnamed namespace: one `VkImageMemoryBarrier` of the colour aspect over the levels from `base` to `base + count - 1`, layer 0, with the layouts, accesses and stages it is given, and no change of queue family; recorded with `vkCmdPipelineBarrier` | `TransitionImage` records the barrier `MakeImageBarrier` describes, "the barrier that [[moves]] every mip level and array layer" of the image (`Image.hpp`); the chain needs one level at a time.
+the upload, its own `ImmediateSubmit` before the frame's, "Uploading the texture failed" on failure: every level from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`; the staging buffer copied into level 0 | the frame's submission samples the texture, so its levels must all be made first.
+for each level k from 1 to the last: level k - 1 from `TRANSFER_DST_OPTIMAL` to `TRANSFER_SRC_OPTIMAL`, the transfer's write before the transfer's read; then one `vkCmdBlitImage` from all of level k - 1 into all of level k, half its width and its height, never below 1, filtered `VK_FILTER_LINEAR` | the blit reads level k - 1, so its writes must be done, and the layout the blit names its source in must be the level's. Measured: without that barrier, stage 4 stops on `SYNC-HAZARD-READ-AFTER-WRITE` (lines 234 to 244). Linear: each texel of level k is the average of the four above it in level k - 1. Filtered nearest, levels 1 to 3 come out the same either way, and levels 4 to 6 one pure colour: measured, the narrow tile at (127, 158), which asks for level 4.29, came out green, rgb(0, 255, 0), 8 of 9 (Step 4; lines 245 to 269; `renders/blits.out`).
+then two barriers into `SHADER_READ_ONLY_OPTIMAL`, for the fragment shader's reads: levels 0 to the last but one from `TRANSFER_SRC_OPTIMAL`, the last level from `TRANSFER_DST_OPTIMAL` | each level but the last was a blit's source; the last was only written. Measured: one barrier for every level from `TRANSFER_SRC_OPTIMAL`, stage 4 stops on `SYNC-HAZARD-WRITE-AFTER-WRITE` (lines 294 to 304).
+
+@checks `RunApps` stops at stage 3 after this step: there is no shader in the folder yet. The app first runs at Step 9.
+
+@hint
+`frgapp::ReadPng(path, picture)` fills a `frgapp::Picture` (`width`, `height`, `rgba`). `ImageBuilder::SetFullMipChain`
+after `SetExtent` (Lesson 26, Step 16); `SamplerBuilder`'s `SetFilter`, `SetMipmapMode`, `SetAddressMode` and
+`SetLodRange` (Lesson 26, Step 22). `vkCmdCopyBufferToImage` with one `VkBufferImageCopy` of level 0; `vkCmdBlitImage`
+with one `VkImageBlit`, whose `srcOffsets[1]` and `dstOffsets[1]` are the far corners, z 1. The trap: keep the level's
+width and height in signed integers, `int32_t`, the type of a blit's offsets, and halve them after each blit.
+
+@pseudo
+from your Lesson 95 app: rename to Lesson96 / "lesson96",
+    Arguments("lesson96", "Deferred texturing"); W = 256, H = 192
+    tiles.bin in place of floor.bin: "Could not read tiles.bin"
+checker: ReadPng(folder / "checker.png"); false:
+    Fail("Could not read checker.png")
+staging = host-visible buffer of checker.rgba, TRANSFER_SRC
+texture = ImageBuilder: checker's width x height, R8G8B8A8_UNORM,
+    SetFullMipChain(), SAMPLED | TRANSFER_DST | TRANSFER_SRC
+    "Creating the texture"
+levels = floor(log2(max(width, height))) + 1
+texSampler = SamplerBuilder: Filter Linear, MipmapMode Linear,
+    AddressMode Repeat, SetLodRange(0, levels)
+the layout: binding 3 COMBINED_IMAGE_SAMPLER, FRAGMENT, as well
+the allocator: 2 COMBINED_IMAGE_SAMPLER a set, 2 STORAGE_BUFFER
+the writer: WriteImage(3, texture.View(), texSampler.Handle(),
+    SHADER_READ_ONLY_OPTIMAL, COMBINED_IMAGE_SAMPLER), as well
+
+LevelBarrier(cb, image, base, count, from, to, srcAccess, dstAccess,
+             srcStage, dstStage): one VkImageMemoryBarrier, colour,
+    levels base .. base + count - 1, layer 0; queue families IGNORED
+    vkCmdPipelineBarrier(srcStage, dstStage, that one barrier)
+
+before the frame's submission, ImmediateSubmit, recording:
+    LevelBarrier(all levels, UNDEFINED -> TRANSFER_DST, 0 ->
+        TRANSFER_WRITE, TOP_OF_PIPE -> TRANSFER)
+    vkCmdCopyBufferToImage(staging -> level 0, TRANSFER_DST)
+    w, h = the checker's width and height, int32_t
+    for level from 1 to levels - 1:
+        LevelBarrier(level - 1, 1, TRANSFER_DST -> TRANSFER_SRC,
+            TRANSFER_WRITE -> TRANSFER_READ, TRANSFER -> TRANSFER)
+        blit level - 1, (w, h) -> level, (max(w / 2, 1), max(h / 2, 1)),
+            VK_FILTER_LINEAR
+        w = max(w / 2, 1); h = max(h / 2, 1)
+    LevelBarrier(0, levels - 1, TRANSFER_SRC -> SHADER_READ_ONLY,
+        TRANSFER_READ -> SHADER_READ, TRANSFER -> FRAGMENT_SHADER)
+    LevelBarrier(levels - 1, 1, TRANSFER_DST -> SHADER_READ_ONLY,
+        TRANSFER_WRITE -> SHADER_READ, TRANSFER -> FRAGMENT_SHADER)
+on failure: Fail("Uploading the texture failed")
+then the frame's submission, as in Lesson 95
+
+@mine
+
+@seen Stages 1 and 2 pass: your engine and your app build. Stage 3 finds no shader in the folder yet; Step 8 writes the
+first two.
+
+## Step 8 · The first pass, from a new camera {quick}
+
+@job
+`vis.vert` and `vis.frag`, new, beside `main.cpp`: Lesson 95's first pass, through this lesson's camera. The camera is
+1.2 above the floor and pitched down to look at it, so the vertex shader turns each point before it projects it. The
+fragment shader is your Lesson 95 `vis.frag` as it is: the triangle's number plus 1 into the `R32_UINT` target.
+
+@idea
+A camera that looks down is the Lesson 95 camera turned about its x axis: the point is taken relative to the eye, then
+its y and z are rotated by the pitch, and only then divided by depth. The rebuild in Step 9 projects the corners it
+fetches with this same function, so both files must hold it exactly, constants and all.
+
+@rules
+== vis.vert
+`#version 450`; the file `vis.vert`, beside `main.cpp`; in, a `vec3` at location 0 | the app loads it by that name, and its pipeline's one attribute is three floats (Lesson 95, Step 8). Stage 3 does not check it.
+the camera, `Project`, from the point p: v = p less (0, 1.2, 0); y = c times v.y plus s times v.z, and z = c times v.z less s times v.y, with s = 0.4327 and c = 0.9015; the clip position (v.x, -y, 0.5 times z, z) | the README's camera, pitched down by about 25.6 degrees: s and c are the sine and cosine of the pitch, exactly these two numbers, which the checks were measured with. Then as Lesson 95's: -y because Vulkan's y points down the screen, w the depth, z half of it. Measured: Lesson 95's camera here, with the resolve's this lesson's, stage 5 passed 5 of 9, the second tile edge, the distance and the edge mark black, the narrow tile white (lines 170 to 233).
+`gl_Position` = `Project` of the input | where the rasterizer places each tile, and so which pixels each [[id]] covers.
+== vis.frag
+your Lesson 95 `vis.frag`, unchanged: `#version 450`; out, a `uint` at location 0; `gl_PrimitiveID` as a `uint`, plus 1 | the rebuild takes the 1 off (Lesson 95, Step 3): 0 is still "nothing here".
+
+@checks Stage 3 checks the fragment shaders' methods, and with no `shader.frag` yet it checks `vis.frag`: the spec's checks are the resolve's, so two of its three fail (What you see now).
+
+@hint
+A rotation about the x axis mixes y and z only, and x stays as it is. Copy nothing but `vis.frag` from Lesson 95: the
+camera is new.
+
+@pseudo
+vis.vert:
+    #version 450
+    in: location 0, vec3 inPos
+    Project(p): v = p - (0.0, 1.2, 0.0); s = 0.4327; c = 0.9015
+                y = c * v.y + s * v.z; z = -s * v.y + c * v.z
+                return (v.x, -y, 0.5 * z, z)
+    main: gl_Position = Project(inPos)
+
+vis.frag: your Lesson 95 vis.frag
+
+@mine
+
+@seen Stage 3 checks `vis.frag`, the only fragment shader in the folder, against the resolve's checks: it reads no [[id]]
+with `texelFetch` and samples nothing, so two of three fail (the third, no implicit-level sample, holds), and the app
+does not run yet. Step 9 writes `shader.frag`, which stage 3 then checks.
+
+## Step 9 · The resolve {think}
+
+@job
+`fullscreen.vert` and `shader.frag`, new, beside `main.cpp`. `fullscreen.vert` is your Lesson 95 one, unchanged. The
+resolve rebuilds each pixel as Lesson 95's did, but what it rebuilds is the tile's texture coordinate, and it samples
+the checker there with rates of change of its own: the coordinate one pixel to the right and one pixel down, worked out
+from this pixel's triangle, whatever triangle those pixels show. Last, as Lesson 95's rebuild does, it paints white a
+pixel whose right-hand neighbour holds another triangle's [[id]]. Its declarations are the README's contract: the
+[[ids]] at binding 0, the positions at 1, the indices at 2, the checker at 3.
+
+@idea
+Lesson 95's rebuild gives a value of the triangle at one screen position. Made a function of the position, it gives the
+value anywhere on the triangle's plane, even outside the triangle: so the rebuild run at the pixel's centre, one pixel
+to the right and one pixel down, all with this pixel's triangle, gives two rates of change that no neighbour can spoil
+(Step 1's figure). The sampler then takes its level from the larger of the two, as it would have from the hardware's.
+The figure is the resolve.
+
+@figure rates
+
+@rules
+== fullscreen.vert
+your Lesson 95 `fullscreen.vert`, unchanged | the same triangle over the screen: every pixel runs the resolve once.
+== shader.frag: the contract
+`#version 450`; the file `shader.frag`, beside `main.cpp`; the README's four declarations; out, a `vec4` at location 0 | stage 3 checks `shader.frag`, and the app loads it by that name. The bindings are Step 7's set.
+the camera, the same as `vis.vert`'s, written again here | the resolve must land each corner where the first pass put it: measured, with the two cameras unlike, 5 of 9 (Step 8).
+each corner's texture coordinate from its vertex index i: corner = i modulo 4, u = corner's bit 0, v = corner's bit 1 | each tile is its own four vertices, in the order (0, 0), (1, 0), (0, 1), (1, 1) of its coordinates. Measured: the coordinate from the corner's place in the triangle, 0, 1 or 2, in place of its vertex index, stage 5 passed 7 of 9, two tile edges wrong (`renders/variants.out`, lines 325 to 357). With u and v the other way round, the check at (138, 143) found the blue cell red, 8 of 9 (lines 305 to 324): `checker.png` has one blue cell so that it is not the same picture turned about its diagonal, and without it the swap passed every check.
+== shader.frag: the resolve
+the [[id]] with `texelFetch` at the pixel's integer coordinates, level 0; 0: opaque black, and stop | Lesson 95's rule; stage 3's check "The resolve reads the [[id]] with texelFetch" looks for `OpImageFetch`. The check at (4, 4) expects rgb(0, 0, 0).
+the triangle, its three corners on the screen and their clip w, as Lesson 95's rebuild | the same reconstruction.
+`UVAt`, a function of a screen position: Lesson 95's weights of that position in the screen triangle, corrected for perspective, times the corners' texture coordinates, added | one rebuild, used three times: the same maths in one place.
+`here` = `UVAt` at `gl_FragCoord.xy`; the horizontal rate, `UVAt` at one pixel to the right, (1, 0) further, less `here`; the vertical rate, `UVAt` at one pixel down, (0, 1) further, less `here`; all three with this pixel's triangle | Step 2: rates over the screen's blocks put 793 pixels wrong, every one at a tile edge; from the pixel's own triangle, none. `dFdx` and `dFdy` of `here` are the hardware's rates again: measured, the second tile edge olive, 8 of 9 (Step 4).
+the colour: `textureGrad` of the checker at `here` with the two rates, as it is, its alpha too | stage 3 requires `OpImageSampleExplicitLod`, which `textureGrad` compiles to, and forbids `OpImageSampleImplicitLod`, which `texture` does: measured, `texture` stops stage 3, 1 of 3 (Step 4). `textureLod` at level 0 has no seams and gets the distance and the narrow tile wrong, 6 of 9; the vertical rate left out, 7 of 9.
+both rates | the sampler's level follows the larger rate. On the sixteen tiles that is the vertical one at every pixel (Step 2); on the narrow tile it is the horizontal, about 10 times the vertical at (127, 158), which asks for level 4.29, and 0.93 with the vertical rate alone (`renders/rates.out`). Measured: the horizontal rate left out, (127, 158) came out red, rgb(255, 0, 0), 8 of 9 (lines 121 to 145).
+== shader.frag: the edges
+last, Lesson 95's edge mark: the [[id]] one texel to the right, read only when that texel is inside the target; when it is neither 0 nor this pixel's own [[id]], the colour is white, (1, 1, 1, 1) | what only the [[ids]] know, and what a frame drawn forward cannot draw. The check "An edge between two triangles is marked" reads (127, 92), where two tiles meet at the screen's middle, x 0 on the floor, both centres half a pixel from that edge (`renders/edges.out`: 468 white pixels, the same 468 the app drew). Measured: without the marks, (127, 92) the checker's colour, 8 of 9 (lines 381 to 403); a frame drawn forward with `texture()`, the resolve's files unused, the same (lines 358 to 380). The seams' checks are not on a mark: the reference app passes all nine with it.
+
+@checks Stage 3's three checks pass once this file is there; the nine picture checks start passing at once, since each reads a pixel of the frame, which needs both passes.
+
+@hint
+A GLSL function can take arrays: `vec2 s[3]` as a parameter. Lesson 95's weights and its correction are the body of
+`UVAt`, with `gl_FragCoord.xy` replaced by its argument. `textureGrad(sampler, coordinate, ddx, ddy)`. The trap:
+`CornerUV` of the vertex's index, not of the corner's place 0, 1 or 2 in the triangle.
+
+@pseudo
+fullscreen.vert: your Lesson 95 fullscreen.vert
+
+shader.frag:
+    #version 450; the README's four declarations; out vec4 o
+    Project(p): the same as vis.vert's
+    CornerUV(i): corner = i % 4; return (float(corner & 1),
+                                         float(corner >> 1))
+    UVAt(px, s[3], c[3], uv[3]):
+        the weights of px in s, as Lesson 95's rebuild
+        divided by (c[0].w, c[1].w, c[2].w), then by their sum
+        return w.x * uv[0] + w.y * uv[1] + w.z * uv[2]
+    main:
+        id = texelFetch(visBuffer, ivec2(gl_FragCoord.xy), 0).r
+        if id is 0: o = (0, 0, 0, 1); return
+        tri = id - 1u; res = vec2(textureSize(visBuffer, 0))
+        for k in 0, 1, 2:
+            vi = indices[3 * tri + k]
+            c[k] = Project(positions[vi].xyz)
+            s[k] = (c[k].xy / c[k].w * 0.5 + 0.5) * res
+            uv[k] = CornerUV(vi)
+        here = UVAt(gl_FragCoord.xy, s, c, uv)
+        ddx = UVAt(gl_FragCoord.xy + (1, 0), s, c, uv) - here
+        ddy = UVAt(gl_FragCoord.xy + (0, 1), s, c, uv) - here
+        o = textureGrad(tex, here, ddx, ddy)
+        the edge mark, as Lesson 95's rebuild: white where the texel to
+            the right (inside the target) is neither 0 nor id
+
+@mine
+
+@seen
+
+# Run it
+
+## Step 10 · Run it {quick}
+
+```
+RunApps.bat 96           # Linux: ./RunApps.sh 96
+```
+
+**Done when** all five stages pass. `RunApps` was run here on Linux, with the course's GPU: the reference app passed all
+five stages, 9 of 9 (11 November). `RunApps.bat` was run on Windows, with an AMD Radeon RX 9070 XT, on 10 November, and
+passed; that run predates the engine's headers [[moving]] into module folders and the [[move]] of `vis.vert`, `vis.frag` and
+`fullscreen.vert` out of the folder (the learner now writes them), the narrow tile, the blue cell and the edge marks with
+their checks, so it has not been repeated on Windows.
+
+@box At work
+A renderer that textures in a resolve pass takes every sample's rates from the triangle, as this one does. A
+`texture()` call that slips into such a pass is a seam waiting for the right [[view]]; a check like stage 3's, no
+implicit-level sample in the resolve, finds it before any picture does.
+@end
+
+# Where this shows up next
+
+- [Lesson 97](lesson:97) is bandwidth compared with a G-buffer.

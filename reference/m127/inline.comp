@@ -1,0 +1,40 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 124's scene, traced inline: the ray generation, hit and miss shaders of the pipeline
+// become one compute shader, and the binding table becomes the switch at the bottom.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+bool InShadow(vec3 p) {                                   // ray type 1: anything between p and the light?
+  vec3 toLight = vec3(0.8, 0.6, 2.0) - p;
+  rayQueryEXT s;
+  rayQueryInitializeEXT(s, scene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, p, 0.001, normalize(toLight), length(toLight));
+  while (rayQueryProceedEXT(s)) {}
+  return rayQueryGetIntersectionTypeEXT(s, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+}
+void main() {
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy); ivec2 size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  vec2 p = (vec2(px) + 0.5) / vec2(size) * 2.0 - 1.0;
+  const float k = 0.57735027;
+  vec3 origin = vec3(0.0, 0.0, 2.0), dir = normalize(vec3(p.x * k, -p.y * k, -1.0));
+  rayQueryEXT q;                                          // ray type 0, the camera: the closest hit
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.001, dir, 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  vec3 colour;
+  if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+    float up = dir.y * 0.5 + 0.5;                         // the miss shader
+    colour = mix(vec3(0.85, 0.75, 0.6), vec3(0.2, 0.35, 0.7), up);
+  } else {
+    // what the binding table chose, chosen here: instance, then geometry
+    uint inst = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true);
+    uint geom = rayQueryGetIntersectionGeometryIndexEXT(q, true);
+    if (inst == 2u) {                                     // the backdrop's hit shader
+      vec3 hit = origin + dir * rayQueryGetIntersectionTEXT(q, true);
+      colour = vec3(0.6) * (InShadow(hit) ? 0.35 : 1.0);
+    } else {
+      colour = geom == 0u ? vec3(0.9, 0.2, 0.2) : vec3(0.9, 0.8, 0.2);   // head, shaft
+    }
+  }
+  imageStore(frame, px, vec4(colour, 1.0));
+}

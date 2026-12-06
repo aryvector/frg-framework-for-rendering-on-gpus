@@ -1,0 +1,146 @@
+REVIEW_B of Lesson 30 "Descriptors in practice" (independent reviewer, 2026-11-11)
+
+SUMMARY: The ten build steps are in the new shape, in the right order of parts, and they are sound. Every rule
+checked against the answer, the tests, the header and the registry is true, except one VUID paraphrase (finding 1).
+The exact strings, codes and numbers the tests read are all stated in rules, and the pseudocode follows the answer.
+The changed "Done when" line is correct. Open items: 1 E (a VUID exception stated wrongly, old text). 5 G: "Four
+rules" contradicts Step 8's count; AddFlags's "two calls keep both" is untested and not marked; no rule for
+DescriptorAllocatorBuilder::Build; the Step 9 terminal still shows the old src/ paths because sim/ is from 8
+November; and three numbers in Steps 18 and 19 that were worked out, not measured. 9 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/30 /home/you/gpud-course --out /tmp/work-0/rv/30.html:
+  "wrote /tmp/work-0/rv/30.html". Rendered with playwright, every held part opened, to /tmp/work-0/rv/30.txt.
+  Read Part 3 as the learner sees it.
+- Diffed against /tmp/work-0/backupB/30.lesson.md. Outside Part 3, the only changes are the two module paths in
+  Step 9's table and the "Done when" line. Read the old @write/@why of Steps 10 to 19 against the new parts.
+- Read frg/tests/Test30Descriptors.cpp (all 20 test bodies), include/Descriptors/DescriptorSetLayout.hpp,
+  Pipelines/GraphicsPipelineBuilder.hpp (line 33: forward declaration), Core/Log.hpp (lines 9-19, 51-52, 190-205),
+  Devices/Instance.hpp (LogLevelFor), tests/GpuSupport.hpp (ValidationWatch, FRG_CHECK_NO_VALIDATION_ERRORS),
+  answer/src/Descriptors/DescriptorSetLayout.cpp, answer/src/Pipelines/GraphicsPipelineBuilder.cpp.
+- sim/summary.json: listed the tests that are new at each step (10:7, 11:1, 12:1, 13:1, 14:2, 15:2, 16:1, 17:1,
+  18:3, 19:1). sim/chunks.json, compared step by step with answer/ //@@ blocks, whitespace ignored: all ten the same.
+- Looked up all 15 VUIDs on the page in /usr/share/vulkan/registry/validusage.json (1.3.275): all are present. Their
+  texts were compared with what the page says (finding 1).
+- Checked the specification quotations in /tmp/work-0/vkdocs-1.3.275/chapters: fundamentals.adoc 326-332 (both of
+  Step 16's) and descriptorsets.adoc 2821-2822 (Step 18's). All are verbatim.
+- renders/make.out and renders/mutations.out, against every measurement the steps cite (Step 5's "validation:
+  nothing" for both budgets; binding 0 twice made, 00279 from the layer).
+- Cross-references opened: Lesson 05 Step 18 (AssertionFailed); Lesson 06 Step 14 (AppendExtensionStruct,
+  LinkExtensionStructs); Lesson 10 Step 17 (the Set-before-Add assertion); Lesson 15 Steps 11 and 13 (SetObjectName;
+  the command pool's Device pointer, line 388); Lesson 17 Steps 13 and 14; Lesson 21 Steps 8, 13 and 24. All are right.
+- Compiled small checks with g++ 13 and clang (/tmp/work-0/rv/chk):
+  * operator[] on a const std::map: error. The Step 18 hint is right.
+  * string_view + literal: no operator+. The Step 11 hint is right.
+- tools/check_api_names.py: "mentions flagged: 0".
+- grep of lesson.md: no @write, no @why, no frg/include/frg, no `frg/X.hpp`, no include list, no src/X.cpp without
+  its module. Every pseudocode line is 76 characters or fewer. In every step the parts come in the order job, idea,
+  [figure], rules, checks, hint, pseudo, mine, seen.
+- The changed "Done when" ("fails on any validation error it reports") is CORRECT. ValidationWatch counts
+  ValidationErrorsOnThisThread() (GpuSupport.hpp 96-100), and FRG_CHECK_NO_VALIDATION_ERRORS fails when that count
+  is not 0. Log.hpp 17-18 says only messages "at error severity" are counted, and LogLevelFor maps Warning to Warning
+  and Error to Error. A warning does not fail a test, so the old "fails on any message" was false. The new wording
+  matches the @checks notes of Steps 14 and 18. There are 8 GPU tests (FRG_REQUIRE_GPU), and 7 of them make a
+  ValidationWatch. The pipeline-builder test does not. All counts are right.
+- sim/ times, checked at the start and again at 13:17 UTC: step-0.txt 2026-11-08 04:36:12, summary.json 2026-11-08
+  04:39:06, chunks.json 2026-11-08 04:31:27. They were not regenerated while I worked (finding 5).
+
+Findings
+
+1. E, Step 17, rule "SetSetsPerPool(0)". It says Vulkan requires maxSets > 0 "unless an NVIDIA feature for
+   over-allocation is on". That exception is stated wrongly. validusage.json,
+   VUID-VkDescriptorPoolCreateInfo-descriptorPoolOverallocation-09227: "If the descriptorPoolOverallocation feature
+   is not enabled, or flags does not have VK_DESCRIPTOR_POOL_CREATE_ALLOW_OVERALLOCATION_SETS_BIT_NV set, maxSets
+   must be greater than 0". So maxSets 0 is allowed only when the feature is on AND the pool's flags have that bit.
+   With the feature on and no flag, 0 is still invalid. (Old text, kept.) Fix: "unless the NV
+   descriptorPoolOverallocation feature is on and the pool is made with
+   VK_DESCRIPTOR_POOL_CREATE_ALLOW_OVERALLOCATION_SETS_BIT_NV".
+
+2. G, Step 13, @job, against Step 8. The job says "Four rules: a binding number used twice; immutable samplers on a
+   type that takes none, or not one per descriptor; a variable count ...; an update-after-bind binding ...". Step 8
+   says "The engine checks the binding numbers of Step 7 and the four rules above". Step 8's four are 03004, 03000,
+   00282 and the sampler on a type that takes none, which makes five checks with the binding numbers. Step 8 says
+   "four of them are found only by the validation layer". The job's four group the two sampler rules into one.
+   A learner who counts (and the page invites counting) finds four in one place, five in the other, and five
+   messages in Step 13's rules. Fix: in the job, "Five checks, from Steps 7 and 8: ..." with each sampler rule named
+   on its own, or drop the number.
+
+3. G, Steps 11 and 17, the AddFlags rules. Both rules say flags are ORed in, "so two calls keep both" (Step 11) and
+   "as every builder in the engine" (Step 17). Each test calls AddFlags once (Test30Descriptors.cpp lines 128 and
+   371) and compares the result with that one flag. An AddFlags that assigns (`desc_.flags = flags`) passes both
+   tests. The brief: "When a test cannot catch a mistake the page warns about, say so plainly". Fix: add "The test
+   calls it once: two calls keeping both is checked only by reading it" to both rules. Note for the maintainer: a
+   second AddFlags call in each test would catch it.
+
+4. G, Step 18, no rule for DescriptorAllocatorBuilder::Build. All three allocator tests and the Step 19 test make
+   their allocator with DescriptorAllocatorBuilder(...).Build(device). Build is in the step's signature, and only
+   the @job says what it does ("Build is Create with the builder's description"). The Lesson 15 review asked that
+   every small function a test calls gets a rule. Fix: add the rule "`Build(device)` is `DescriptorAllocator::Create(
+   device, desc_)` | one place checks a description: the builder's goes through the same refusal of 0 sets (the
+   builder's own assertion keeps 0 out, Step 17). Every allocator test but one is made this way."
+
+5. G, Step 9 (Part 2), the terminal and the prose disagree on paths. The table and Step 10's job say
+   frg/src/Descriptors/DescriptorSetLayout.cpp and frg/src/Pipelines/GraphicsPipelineBuilder.cpp. The two
+   @terminal blocks (sim/step-0.txt 3-8 and 49-81) print "in src/DescriptorSetLayout.cpp", "src/DescriptorSetLayout.cpp"
+   and "src/GraphicsPipelineBuilder.cpp". This is the old layout: sim/step-0.txt is dated 2026-11-08 04:36:12 UTC
+   and was not regenerated while I worked (checked again at 13:17 UTC). It is not the writer's to fix (the brief
+   says sim/ is regenerated later). It must be regenerated before the page ships. A learner told to make
+   Descriptors/DescriptorSetLayout.cpp would otherwise see "src/DescriptorSetLayout.cpp" on the screen the page
+   shows. Fix: regenerate sim/ in the module layout and rebuild. If it cannot be regenerated, add a line to Step 9
+   saying the listing names files without their module folder.
+
+6. G, Step 18, measured versus worked out. Two rules state as fact what this driver would do with an allocator that
+   counts nothing or counts sets only:
+   - "an allocator that waits for the driver to refuse opens one pool on this GPU and puts all 7 sets in it"
+   - "counting sets alone gives 1, with 12 buffers handed out of 10"
+   Step 19's rule gives "with the counts left as they were, there are 8" in the same way. renders/make.out measured
+   3 sets from a pool of maxSets 2, and 2 one-buffer sets from a pool of 1 buffer. Neither 7 sets in one pool nor
+   12 of 10 buffers was run, and mutations.out has no such mutation. The arithmetic is right (I worked through all
+   three, including 8 with currentPool_ reset or not). But the brief says "a claim about behaviour cites a
+   measurement ... or is not made". (Old text, kept.) Fix: say "would, by Step 5's measurement", or add these
+   mutations to renders/mutations.py and cite mutations.out.
+
+7. S, Step 12, rule "flags for every binding, or for none". "Or for none" can be read as "with no flags, set the
+   structure's bindingCount to 0". The answer never does that: with no flags the structure is simply not chained,
+   and its bindingCount is always the number of bindings. Fix: "one flags entry per binding, 0 for the plain ones (the
+   structure's bindingCount must be 0 or the create-info's, 03002: always the create-info's here)".
+
+8. S, Step 13, rule on the variable count. "The test adds them in that order both ways" is hard to parse. Both cases
+   add binding 5 first and then binding 2. What changes is which one carries the flag (test lines 195-198). Fix:
+   "The test adds binding 5 and then binding 2, twice: the variable count on binding 5 gets no message; on binding
+   2, 'not the highest-numbered'."
+
+9. S, Step 14, hint. Steps 15 and 16 warn that a header only forward-declares a name (ReflectionResult;
+   DescriptorSetLayout), so reading its members needs that header in the .cpp. Step 14 meets the same trap first,
+   and says nothing. DescriptorSetLayout.hpp line 26 only declares `class Device;`, so `device.Handle()` and
+   `device.SetObjectName` in Build, and `device_->Handle()` in Step 18, do not compile without <Devices/Device.hpp>.
+   The include list that named it was removed (correctly), so the learner is now left to the Lesson 05 rule. Fix:
+   one sentence in the Step 14 hint, in the form Step 15's takes.
+
+10. S, Step 14, @idea. "After that it is Step 12's assembly and one create call" is the order of calls, which the
+    brief keeps out of the job and the idea. Fix: "After that, Step 12's assembly is all Vulkan needs, and it can
+    live on the stack, because vkCreateDescriptorSetLayout copies what it reads."
+
+11. S, Step 15, @checks note. It says the fill.comp reflection test needs a GPU, but not that it also watches the
+    validation layer (test line 301). Step 16's note calls the pipeline-builder test "the one GPU test of the lesson
+    that does not watch the validation layer", so the learner can work it out. Steps 14 and 18 say it outright. Fix:
+    add "; it watches the validation layer, as Step 14's do."
+
+12. S, Step 16, @idea. "and the engine's overload is the raw one, given its object's handle: one place stores" is
+    cryptic. Fix: "and the overload for the engine's object passes its handle to the raw one, so the list is
+    appended to in one place."
+
+13. S, Step 18, figure `allocate`. The new-pool box ends "a failure returned" and the next box "a failure is logged
+    and returned". Both failures are logged (the rule: "every failure of Create and Allocate is logged once").
+    Fix: "a failure logged and returned" in the new-pool box too.
+
+14. S, Steps 11, 16, 17 and 19, how close the rules come to dictation. For small functions the rules read as the
+    code. Step 19's four rules are its four pseudocode lines: reset every pool with flags 0, the counts to 0,
+    currentPool_ to 0, the pools kept. Step 16's three rules are its three lines. This is probably unavoidable for a
+    four-line function, and every rule carries a real reason. But Step 19's @idea already says the two pictures must
+    be reset together. A rule set that keeps what (both pictures empty, every pool, the pools kept) and drops how
+    (std::fill, clear) would leave more to the learner. No change is required; it is noted because the brief asks.
+
+15. S, Step 13, @job. "Check a description against the rules of Step 8, which Vulkan leaves to the program" includes
+    the sampler on a type that takes none. Step 8 says that one is not a Vulkan rule at all: it "breaks no VUID, it is
+    ignored". Fix: "the rules of Steps 7 and 8, which no driver need enforce, and one mistake no rule covers".

@@ -1,0 +1,276 @@
+//@@ step 10
+#version 460
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+
+layout(push_constant) uniform Push
+{
+    uint samples;   // paths a pixel
+    uint seed;      // mixed into every pixel's random numbers
+} push;
+
+const float kPi = 3.14159265358979;
+
+// The camera: at kEye, looking at kLookAt, the top of the picture up; kTanHalf the tangent of half the angle of view,
+// top to bottom.
+const vec3  kEye     = vec3(0.0, 2.4, 4.4);
+const vec3  kLookAt  = vec3(0.0, 0.55, 0.0);
+const float kTanHalf = 0.40;
+
+// The glass ball: index 1.5, and its reflectance square on, ((n - 1) / (n + 1))^2 (Lesson 38).
+const vec3  kBallAt     = vec3(0.0, 0.9, 0.0);
+const float kBallRadius = 0.6;
+//@@ step 12
+const float kGlass      = 1.5;
+//@@ step 13
+const float kF0         = 0.04;
+//@@ step 10
+
+// The light: a ball.
+const vec3  kLightAt     = vec3(-1.3, 3.3, -1.0);
+const float kLightRadius = 0.8;
+const vec3  kLightLight  = vec3(19.0, 16.0, 11.8);
+
+// The floor, y = 0: tiles of kTile, two colours. Above it all, a dim sky.
+const float kTile  = 0.5;
+const vec3  kTileA = vec3(0.80, 0.78, 0.74);
+const vec3  kTileB = vec3(0.40, 0.44, 0.52);
+const vec3  kSky   = vec3(0.050, 0.060, 0.090);
+
+//@@ step 11
+const float kNudge        = 1e-4;   // a new ray starts this far off the surface it leaves
+const int   kMostSurfaces = 12;     // a guard: no path is longer
+//@@ step 10
+
+// What a ray can meet.
+const int kNothing = 0, kFloor = 1, kBall = 2, kLight = 3;
+
+//@@ step 11
+// Lesson 139's PCG, in GLSL.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+
+//@@ step 10
+// Where a ray from o along d (length 1) meets a sphere: the nearer root ahead of it, or, from inside, the farther;
+// -1 for nowhere.
+float Sphere(vec3 o, vec3 d, vec3 centre, float radius, bool inside)
+{
+    const vec3  oc   = o - centre;
+    const float b    = dot(oc, d);
+    const float disc = b * b - (dot(oc, oc) - radius * radius);
+    if (disc < 0.0)
+        return -1.0;
+    const float root = sqrt(disc);
+    const float t    = inside ? -b + root : -b - root;
+    return t > 0.0 ? t : -1.0;
+}
+
+// The first thing a ray meets: kNothing, kFloor, kBall or kLight, and how far. Inside the glass, only the ball's far
+// side can be met.
+int Trace(vec3 o, vec3 d, bool inside, out float t)
+{
+    t = Sphere(o, d, kBallAt, kBallRadius, inside);
+    int what = t > 0.0 ? kBall : kNothing;
+    if (inside)
+        return what;
+    if (d.y < 0.0)
+    {
+        const float floorT = -o.y / d.y;
+        if (what == kNothing || floorT < t)
+        {
+            t    = floorT;
+            what = kFloor;
+        }
+    }
+    const float lightT = Sphere(o, d, kLightAt, kLightRadius, false);
+    if (lightT > 0.0 && (what == kNothing || lightT < t))
+    {
+        t    = lightT;
+        what = kLight;
+    }
+    return what;
+}
+
+vec3 Tile(vec3 p)
+{
+    const ivec2 cell = ivec2(floor(p.xz / kTile));
+    return ((cell.x + cell.y) & 1) == 0 ? kTileA : kTileB;
+}
+
+//@@ step 11
+// The light's pdf of a direction that meets it at the squared distance d2, where its normal makes the angle theta'
+// with the way back: a point uniform over its area, 1 / (4 pi r^2), in solid angle (Lesson 140).
+float PdfLight(float d2, float cosLight)
+{
+    return cosLight <= 0.0 ? 0.0 : d2 / (cosLight * 4.0 * kPi * kLightRadius * kLightRadius);
+}
+
+// Next event estimation at the floor, weighed by the balance heuristic: a point uniform over the light; if the glass
+// ball stands in the way, nothing (the light through the glass is found by the floor's own directions).
+vec3 FromLight(vec3 p, vec3 n, vec3 albedo, inout uint rng)
+{
+    const float z = 1.0 - 2.0 * NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), s2 = sqrt(max(0.0, 1.0 - z * z));
+    const vec3  outward = vec3(s2 * cos(phi), z, s2 * sin(phi));
+    const vec3  toLight = kLightAt + kLightRadius * outward - p;
+    const float d2 = dot(toLight, toLight);
+    const vec3  w  = toLight / sqrt(d2);
+    const float cosTheta = dot(n, w), cosLight = dot(outward, -w);
+    if (cosTheta <= 0.0 || cosLight <= 0.0)
+        return vec3(0.0);
+    const float glassT = Sphere(p + n * kNudge, w, kBallAt, kBallRadius, false);
+    if (glassT > 0.0 && glassT * glassT < d2)
+        return vec3(0.0);
+    const float pdfLight = PdfLight(d2, cosLight);
+    const float pdfFloor = cosTheta / kPi;
+    return albedo / kPi * kLightLight * cosTheta / (pdfLight + pdfFloor);
+}
+
+//@@ step 13
+// Schlick's Fresnel (Lesson 38) for glass met at cos(i), its refracted ray at cos(t): taken at the angle on the air
+// side, which is i going in and t coming out.
+float Fresnel(float cosi, float cost, bool inside)
+{
+    const float c = inside ? cost : cosi;
+    return kF0 + (1.0 - kF0) * pow(1.0 - c, 5.0);
+}
+
+//@@ step 10
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    const vec3  forward = normalize(kLookAt - kEye);
+    const vec3  right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up      = cross(right, forward);
+    const float aspect  = float(size.x) / float(size.y);
+
+//@@ step 10 until 11
+    // For now one ray through the centre of the pixel, and what it meets drawn flat: the light, the floor's tile at
+    // a quarter of its colour, the ball a dark grey, or the sky.
+    const vec2 screen = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
+    const vec3 d      = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+    float t;
+    const int what = Trace(kEye, d, false, t);
+    vec3 shown = kSky;
+    if (what == kLight)
+        shown = kLightLight;
+    else if (what == kFloor)
+        shown = 0.25 * Tile(kEye + t * d);
+    else if (what == kBall)
+        shown = vec3(0.1);
+    imageStore(picture, pixel, vec4(1.0 - exp(-shown), 1.0));
+//@@ step 11
+    uint rng = PixelRng(uint(pixel.x), uint(pixel.y), uint(size.x), PcgHash(push.seed));
+    vec3 sum = vec3(0.0);
+    for (uint s = 0u; s < push.samples; ++s)
+    {
+        // The camera's ray through a random point of the pixel.
+        const vec2 screen = (vec2(pixel) + vec2(NextFloat(rng), NextFloat(rng))) / vec2(size) * 2.0 - 1.0;
+        vec3  d = normalize(forward + screen.x * aspect * kTanHalf * right - screen.y * kTanHalf * up);
+        vec3  o = kEye;
+        vec3  radiance = vec3(0.0), throughput = vec3(1.0);
+        bool  inside   = false;   // in the glass
+        bool  sharp    = true;    // the last bounce was the camera's or the glass's: a light met counts in full
+        float pdfFloor = 0.0;     // else the floor's pdf of the direction it chose
+        for (int k = 0; k < kMostSurfaces; ++k)
+        {
+            float t;
+            const int what = Trace(o, d, inside, t);
+            if (what == kNothing)
+            {
+                radiance += throughput * kSky;
+                break;
+            }
+            const vec3 p = o + t * d;
+            if (what == kLight)
+            {
+                if (sharp)
+                    radiance += throughput * kLightLight;
+                else
+                {
+                    const float pdfLight = PdfLight(t * t, dot(normalize(p - kLightAt), -d));
+                    radiance += throughput * kLightLight * pdfFloor / (pdfFloor + pdfLight);
+                }
+                break;
+            }
+            if (what == kFloor)
+            {
+                const vec3 n = vec3(0.0, 1.0, 0.0);
+                const vec3 albedo = Tile(p);
+                radiance += throughput * FromLight(p, n, albedo, rng);
+                // The floor's own direction, cosine-weighted (Lesson 141): its pdf cos / pi, its weight the albedo.
+                const float u = NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), r = sqrt(u);
+                d = AboutNormal(vec3(r * cos(phi), r * sin(phi), sqrt(1.0 - u)), n);
+                pdfFloor = dot(n, d) / kPi;
+                throughput *= albedo;
+                o = p + n * kNudge;
+                sharp = false;
+                continue;
+            }
+//@@ step 11 until 12
+            break;   // for now the glass ball is black: a path that meets it ends
+//@@ step 12
+            // The glass: the normal on the ray's side, the index ratio, and Snell's law.
+            const vec3  outward = (p - kBallAt) / kBallRadius;
+            const vec3  n       = inside ? -outward : outward;
+            const float cosi    = -dot(d, n);
+            const float eta     = inside ? kGlass : 1.0 / kGlass;
+            const float sint2   = eta * eta * (1.0 - cosi * cosi);
+            float cost = 0.0, F = 1.0;   // no refracted ray: total internal reflection
+            if (sint2 < 1.0)
+            {
+                cost = sqrt(1.0 - sint2);
+//@@ step 12 until 13
+                F    = 0.0;   // for now: a path refracts wherever a refracted ray exists
+//@@ step 13
+                F    = Fresnel(cosi, cost, inside);
+//@@ step 12
+            }
+            if (NextFloat(rng) < F)
+            {
+                d = d + 2.0 * cosi * n;
+                o = p + n * kNudge;
+            }
+            else
+            {
+                d = normalize(eta * d + (eta * cosi - cost) * n);
+                o = p - n * kNudge;
+                inside = !inside;
+            }
+            sharp = true;
+//@@ step 11
+        }
+        sum += radiance;
+    }
+    const vec3 light = sum / float(push.samples);
+    imageStore(picture, pixel, vec4(1.0 - exp(-light), 1.0));
+//@@ step 10
+}

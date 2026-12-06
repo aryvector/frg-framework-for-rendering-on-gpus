@@ -1,0 +1,44 @@
+//@@ step 9
+#version 450
+// Lesson 111: the visible objects sorted by material, then mesh, stably, on the GPU. One invocation for each object:
+// its rank is the visible objects with a smaller key, and those with the same key and a smaller index; it writes itself
+// at its rank, row 0 its key's colour, row 1 its id. Slots past the visible objects are written black.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D order;
+layout(std430, set = 0, binding = 1) readonly buffer Objects {
+    uint count; uint pad0, pad1, pad2;
+    uvec4 objects[];                                             // visible (0 or 1), material, mesh, unused
+};
+
+// Meshes 0, 1, 16 and 17 as 0 to 3, for the colour.
+uint MeshIndex(uint mesh) { return mesh < 16u ? mesh : mesh - 14u; }
+
+// Material in the high bits, mesh in the low: 8 bits, room for mesh 17 and more.
+uint Key(uint o) { return (objects[o].y << 8) | objects[o].z; }
+
+void main()
+{
+    const uint o = gl_GlobalInvocationID.x;
+    if (gl_GlobalInvocationID.y != 0u || o >= 32u) return;      // the invocations along x only, one for each slot
+    uint visibleCount = 0u;
+    for (uint k = 0u; k < count; ++k) visibleCount += objects[k].x;
+    if (o >= visibleCount)                                       // a slot no visible object takes: black, both rows
+    {
+        imageStore(order, ivec2(o, 0), vec4(0.0, 0.0, 0.0, 1.0));
+        imageStore(order, ivec2(o, 1), vec4(0.0, 0.0, 0.0, 1.0));
+    }
+    if (o >= count || objects[o].x == 0u) return;               // a culled object takes no slot
+    const uint key = Key(o);
+    uint rank = 0u;
+    for (uint k = 0u; k < count; ++k)
+    {
+        if (objects[k].x == 0u) continue;                        // culled objects are not counted
+        const uint other = Key(k);
+        if (other < key || (other == key && k < o)) ++rank;      // ties broken by index: stable, and one slot each
+    }
+    const vec3 base[3] = vec3[3](vec3(1.0, 0.3, 0.3), vec3(0.3, 1.0, 0.3), vec3(0.3, 0.3, 1.0));
+    const float shade = 0.4 + 0.2 * float(MeshIndex(objects[o].z));
+    imageStore(order, ivec2(rank, 0), vec4(base[objects[o].y] * shade, 1.0));
+    imageStore(order, ivec2(rank, 1), vec4(vec3(float(o * 8u) / 255.0), 1.0));
+}
+//@@ end

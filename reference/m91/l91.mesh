@@ -1,0 +1,27 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+layout(local_size_x = 1) in;
+layout(triangles, max_vertices = 16, max_primitives = 8) out;
+struct MeshletGpu { uint vertexOffset; uint vertexCount; uint triangleOffset; uint triangleCount; vec4 cone; };
+layout(std430, set = 0, binding = 0) readonly buffer Meshlets  { MeshletGpu meshlets[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Positions { vec4 positions[]; };
+layout(std430, set = 0, binding = 2) readonly buffer MVerts    { uint meshletVertices[]; };
+layout(std430, set = 0, binding = 3) readonly buffer MTris     { uint meshletTriangles[]; };
+struct Payload { uint meshlets[32]; };
+taskPayloadSharedEXT Payload payload;
+layout(location = 0) flat out uint vMeshlet[];
+void main() {
+    uint id = payload.meshlets[gl_WorkGroupID.x];
+    MeshletGpu m = meshlets[id];
+    SetMeshOutputsEXT(m.vertexCount, m.triangleCount);
+    for (uint v = 0u; v < m.vertexCount; ++v) {
+        vec3 p = positions[meshletVertices[m.vertexOffset + v]].xyz;
+        gl_MeshVerticesEXT[v].gl_Position = vec4(p.xy, 0.5, 1.0);
+        vMeshlet[v] = id;
+    }
+    for (uint t = 0u; t < m.triangleCount; ++t) {
+        uint packed = meshletTriangles[m.triangleOffset + t];
+        gl_PrimitiveTriangleIndicesEXT[t] =
+            uvec3(packed & 0xFFu, (packed >> 8u) & 0xFFu, (packed >> 16u) & 0xFFu);
+    }
+}

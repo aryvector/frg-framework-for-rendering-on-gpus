@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>16. Engine: Mapped memory: coherent or not — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 16: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 16 · Mapped memory: coherent or not</p>
+<p class="rail-sub">Part 1 · Chapter 3 · Session 6</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Two copies of the same bytes</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Atoms</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Two allocations in one atom</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The order of a round trip</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What this machine can show, and what it cannot</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Three ways to count a byte</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Sums near the top</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Two files</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The alignment rule</span><span class="count">1/10</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Widening a range to atoms</span><span class="count">5/10</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Allocations that start on an atom</span><span class="count">5/10</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">The allocator flushes and invalidates</span><span class="count">7/10</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">The buffer flushes and invalidates</span><span class="count">10/10</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 16 · Part 1 · Chapter 3 · Session 6</span></div>
+<div class="eyebrow">Part 1 · Chapter 3 · Engine</div>
+<h1><span class="emoji">🧽</span>Engine: Mapped memory: coherent or not</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 15, about fifteen minutes. A colleague's loader returns a fence and still lets the GPU's copy read
+memory that has been given back: before you run it, find the line where its staging buffer is destroyed.</p>
+<div id="fixit-01d"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 01d: The loader waits on the fence</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's start-up loader, <code>UploadMesh</code> in <code>MeshUpload.hpp</code>, uploads a mesh through a staging buffer and returns a
+fence. Their comment says the caller waits on that fence before drawing, "so the upload is always finished in time".
+<code>main.cpp</code> uploads 32 MiB and checks one rule before it waits: the staging buffer the
+copy reads must still exist until the fence says the copy has run. It counts the allocator's live allocations to see.
+It builds on your Lesson 15, so FixIt runs it only once <code>TestEngine 15</code> has passed. Fix <code>MeshUpload.hpp</code>; leave
+<code>main.cpp</code> and <code>UploadCheck.hpp</code> as they are.</p><pre><code>Fixit 01d - The loader waits on the fence
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+16:01:26.345  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5574
+16:01:26.347  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5876
+16:01:26.373  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5853
+16:01:26.373  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5916
+16:01:26.429  ERROR    Validation        vkDestroyBuffer(): can't be called on VkBuffer 0x50000000005[staging] that is currently in use by VkCommandBuffer 0x24c7fd4e120  Reference.cpp:5483
+                                         The Vulkan spec states: All submitted commands that refer to buffer, either directly or via a VkBufferView, must have completed execution (https://docs.vulkan.org/spec/latest/chapters/resources.html#VUID-vkDestroyBuffer-buffer-00922)
+live allocations: 1 before the upload, 1 after it returned; the copy has run
+ERROR: the validation layer reported errors
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>This run is on lavapipe, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, with the SDK 1.4.357 validation layer. The copy had
+already run by the time <code>main.cpp</code> asked, so its own check could not see the mistake; the count, 1 before and 1 after,
+still shows that the staging buffer's memory went back. The validation layer caught the mistake at the moment it happened:
+<code>vkDestroyBuffer</code> on a buffer still in use by a command buffer (<code>VUID-vkDestroyBuffer-buffer-00922</code>). FRG's own
+messenger returns <code>VK_FALSE</code>, so the layer only reports: the buffer is destroyed all the same. On a slower device the
+copy may still be running when <code>main.cpp</code> asks, and then its own line says so too; no other device was run here.</p><p>Run it from the course folder: <code>FixIt.bat 01d</code>. The code is in <code>fixit/01d-the-loader-waits</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 15, Step 6 says how long a staging buffer must live, and why <code>StageUpload</code> returns it instead of destroying it.
+In <code>UploadMesh</code>, find the line where <code>staging</code> is destroyed. Nothing in the file says "destroy": look for where its
+scope ends.</p></details><details><summary>Hint 2: what it means</summary><p><code>staging</code> is a local <code>FRG::Resources::Buffer</code>, so its destructor runs at <code>return done;</code>, and it gives its memory back to the
+allocator there: the count after the call is the same as before. Nothing guarantees that the copy has run at that moment:
+the fence has not been waited on, so the GPU may not have read those bytes yet. Waiting on the fence afterwards does not help, because the buffer was gone
+before the wait began. <code>UploadMesh</code> has to hand the staging buffer to its caller with the fence, so the caller can keep
+it until the wait. <code>UploadCheck.hpp</code> says what it accepts: a <code>FRG::Sync::Fence</code>, or a struct with a member named <code>fence</code>.</p></details><details><summary>Answer</summary><p>Return both, in one struct:</p>
+<pre><code>struct PendingUpload final
+{
+    FRG::Sync::Fence  fence;      // signalled when the copy has run
+    FRG::Resources::Buffer staging;    // the copy reads it until then
+};
+
+inline FRG::Core::Result&lt;PendingUpload&gt; UploadMesh(const FRG::Devices::Device&amp; device, FRG::GpuMemory::MemoryAllocator&amp; allocator, FRG::Commands::CommandPool&amp; pool,
+                                             FRG::Resources::Buffer&amp; destination, std::span&lt;const std::byte&gt; bytes)
+{
+    // ... the body as it was, up to the submit ...
+    return PendingUpload{std::move(done), std::move(staging)};
+}
+</code></pre>
+<p>Now the live count goes from 1 before the call (the mesh) to 2 after it (the mesh and the staging buffer), as the fixed
+run prints, and the staging buffer lives as
+long as the caller keeps the <code>PendingUpload</code>: past the wait, as <code>main.cpp</code> does. Both members are moved, because a
+<code>FRG::Resources::Buffer</code> and a <code>FRG::Sync::Fence</code> own Vulkan objects and cannot be copied. The command buffer from <code>AllocatePrimary</code> is
+not freed here either; the pool frees it when the pool is destroyed, so it is not part of this bug.</p>
+<p>A fix that works but misses the point: waiting on the fence inside <code>UploadMesh</code> before returning keeps the staging
+buffer alive long enough, but every upload then stalls the CPU until the GPU has finished, which is what returning a
+fence was meant to avoid.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 16 · Mapped memory: coherent or not
+
+  10 of 10 passing.</code></pre></div>
+<p>Lesson 15 wrote bytes through a mapped pointer and the GPU saw them. On the course's machine that needed no flush, because
+its memory is coherent. Some GPUs also offer mapped memory that is not coherent, where the CPU's writes and the GPU's
+reach each other only when the program asks. This lesson adds the asking: <code>Flush</code> and <code>Invalidate</code>, on the allocator
+and on <code>Buffer</code>, and an allocator that keeps two allocations in such memory from getting in each other's way.</p>
+<p><strong>Time:</strong> about two and a half hours, in one or two sittings: the warm-up and Steps 1 to 8 (caches, atoms, the order
+of a round trip), then Steps 9 to 14 (the code). Step 8 is a good place to stop.</p>
+<div class="fig"><!-- diagram:l16-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l16-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="190" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="105.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="105.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">caches, atoms, two files</text>
+  <line x1="201" y1="47" x2="215" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-route)"/>
+  <rect x="216" y="22" width="190" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="311.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 9 to 11</text>
+  <text x="311.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the arithmetic, Allocate</text>
+  <line x1="407" y1="47" x2="421" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-route)"/>
+  <rect x="422" y="22" width="190" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="517.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Steps 12 and 13</text>
+  <text x="517.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">Flush and Invalidate</text>
+  <line x1="613" y1="47" x2="627" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-route)"/>
+  <rect x="628" y="22" width="122" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="689.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 14</text>
+  <text x="689.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">10 of 10</text>
+</svg></div>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Two copies of the same bytes">
+<h3><span class="num">Step 1</span>Two copies of the same bytes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>What it is for.</strong> Every upload and read-back through a mapped pointer, such as Lesson 15's <code>Buffer::Write</code>.
+A GPU offers its memory as a few <em>memory types</em>, each with a set of property flags (<a href="11-memory-allocator.html#step-5">Lesson 11, Step 5</a>).
+Host-visible memory is memory the CPU can <em>map</em>: <code>vkMapMemory</code> gives the CPU a pointer to it. FRG's allocator takes
+memory in large <em>blocks</em> and carves each into allocations (<a href="11-memory-allocator.html#step-1">Lesson 11, Step 1</a>), and it maps each
+block once, when it is made. Lesson 11 named a second property, <em>coherent</em>: the hardware keeps the CPU's <span class="no-term">view</span> of
+those bytes the same as the memory, with no call from the program (the GPU's side needs more: Step 4). This lesson
+is about host-visible memory without that property.</p>
+<p><strong>Where it sits.</strong> A CPU does not write straight to memory. It writes into its <em>cache</em>: a small, fast copy, inside the
+CPU, of the bytes it has used lately, which it writes out to memory later. Once bytes are in the cache, the CPU also
+reads the cache's copy. The GPU reads and writes the memory itself. So one mapped byte can be in two places at once.</p>
+<p><strong>One value, by numbers.</strong> One value in mapped memory that is not coherent, 0 everywhere at first.</p>
+<table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>In the CPU's cache</th>
+<th>In memory</th>
+<th>What the other side reads now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the CPU writes 7</td>
+<td>7</td>
+<td>0</td>
+<td>the GPU reads 0: the 7 has not left the cache</td>
+</tr>
+<tr>
+<td>the program flushes the value</td>
+<td>7</td>
+<td>7</td>
+<td>the GPU reads 7</td>
+</tr>
+<tr>
+<td>the GPU writes 9</td>
+<td>7</td>
+<td>9</td>
+<td>the CPU reads 7, its own old copy</td>
+</tr>
+<tr>
+<td>the program invalidates the value</td>
+<td>nothing</td>
+<td>9</td>
+<td>the CPU reads 9, fetched from memory</td>
+</tr>
+</tbody>
+</table>
+<p>Two words, one for each half of the table:</p>
+<ul>
+<li>To <dfn id="term-flush" data-forms="flush|flushes|flushed|flushing" data-def="To push the CPU&#x27;s writes to mapped memory that is not coherent out of its cache to the memory itself, with vkFlushMappedMemoryRanges, so that the GPU can see them.">flush</dfn>
+  a range is to push the CPU's writes to it out to memory, with <code>vkFlushMappedMemoryRanges</code>: the second row.</li>
+<li>To <dfn id="term-invalidate-mapped" data-forms="invalidate|invalidates|invalidated|invalidating" data-def="To throw away the CPU&#x27;s cached copy of a range of mapped memory that is not coherent, with vkInvalidateMappedMemoryRanges, so that its next read fetches what the GPU wrote.">invalidate</dfn>
+  a range is to throw away the cache's copy of it, with <code>vkInvalidateMappedMemoryRanges</code>, so that the CPU's next read
+  fetches the memory: the last row.</li>
+</ul>
+<div class="fig"><!-- diagram:l16-caches -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l16-caches" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one mapped buffer, and the two places its bytes can be</text>
+  <rect x="20" y="40" width="170" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="105.0" y="61.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">the CPU</text>
+  <text x="105.0" y="76.5" text-anchor="middle" font-size="11" fill="#2D3748">writes and reads</text>
+  <rect x="20" y="120" width="170" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="105.0" y="141.5" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">the CPU&#x27;s cache</text>
+  <text x="105.0" y="156.5" text-anchor="middle" font-size="11" fill="#652B19">a copy of some bytes</text>
+  <rect x="20" y="220" width="170" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="105.0" y="241.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">the memory</text>
+  <text x="105.0" y="256.5" text-anchor="middle" font-size="11" fill="#1A365D">what the GPU reads</text>
+  <rect x="560" y="220" width="180" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="650.0" y="241.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">the GPU</text>
+  <text x="650.0" y="256.5" text-anchor="middle" font-size="11" fill="#44337A">reads and writes memory</text>
+  <line x1="105" y1="91" x2="105" y2="118" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-caches)"/>
+  <line x1="191" y1="245" x2="558" y2="245" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-caches)"/>
+  <line x1="558" y1="255" x2="191" y2="255" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-caches)"/>
+  <line x1="70" y1="171" x2="70" y2="218" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-caches)"/>
+  <text x="78" y="200" text-anchor="start" font-size="12" font-weight="600" fill="#1C4532">Flush</text>
+  <path d="M 140 218 L 140 171" fill="none" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ah-l16-caches)"/>
+  <text x="148" y="200" text-anchor="start" font-size="12" font-weight="600" fill="#742A2A">Invalidate</text>
+  <text x="240" y="130" text-anchor="start" font-size="12" fill="#1C4532">coherent memory: the hardware keeps cache and memory in step</text>
+  <text x="240" y="152" text-anchor="start" font-size="12" fill="#742A2A">memory that is not coherent: the program does, with Flush and Invalidate</text>
+</svg></div>
+<p>In memory without <code>VK_MEMORY_PROPERTY_HOST_COHERENT_BIT</code>, a forgotten call is not an error Vulkan reports: one side
+reads old bytes. The table is a model, and Steps 1 to 4 come from the specification, not from a run: this machine's
+memory is coherent (Step 5).</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Atoms</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Atoms">
+<h3><span class="num">Step 2</span>Atoms</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Hardware keeps memory in step in runs of bytes, not byte by byte (the course's machine's CPU caches 64 at a time: the
+first line of the run in this step's Deeper box). Vulkan gives the unit as one of the device's limits, <code>nonCoherentAtomSize</code>, a power of
+two: 64 on the course's GPU. An
+<dfn id="term-atom" data-forms="atom|atoms" data-def="A run of nonCoherentAtomSize bytes, starting at a multiple of it: the unit in which mapped memory that is not coherent is flushed and invalidated.">atom</dfn>
+is a run of that many bytes that starts at a multiple of it: bytes 0 to 63, 64 to 127, and so on.</p>
+<p>A flush or an invalidate is told what to work on by a <code>VkMappedMemoryRange</code>: a memory, an offset in it, and a size.
+Two rules apply to it:</p>
+<ul>
+<li>its offset is a multiple of the atom (<code>VUID-VkMappedMemoryRange-offset-00687</code>);</li>
+<li>its size is a whole number of atoms, unless the range ends at the end of the memory
+  (<code>VUID-VkMappedMemoryRange-size-01390</code>).</li>
+</ul>
+<p>A size of <code>VK_WHOLE_SIZE</code> means "to the end of the mapping": the end of the block, since FRG maps blocks whole.</p>
+<p><strong>One range, by numbers.</strong> A program wants bytes 100 to 149 flushed. That breaks both rules:</p>
+<div class="fig"><!-- diagram:l16-atoms -->
+<svg viewBox="0 0 760 194" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l16-atoms" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">Flush(offset 100, size 50), bytes 100 to 149, in atoms of 64 bytes (the course&#x27;s GPU reports 64)</text>
+  <rect x="150.0" y="40.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="150.0" y="82" text-anchor="middle" font-size="11" fill="#4A5568">0</text>
+  <rect x="295.0" y="40.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="295.0" y="82" text-anchor="middle" font-size="11" fill="#4A5568">64</text>
+  <rect x="440.0" y="40.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="440.0" y="82" text-anchor="middle" font-size="11" fill="#4A5568">128</text>
+  <rect x="585.0" y="40.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="585.0" y="82" text-anchor="middle" font-size="11" fill="#4A5568">192</text>
+  <text x="730" y="82" text-anchor="middle" font-size="11" fill="#4A5568">256</text>
+  <rect x="376.6" y="44.0" width="113.3" height="18.0" rx="2" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="140" y="58" text-anchor="end" font-size="12" font-weight="600" fill="#2D3748">asked for</text>
+  <rect x="150.0" y="110.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="150.0" y="152" text-anchor="middle" font-size="11" fill="#4A5568">0</text>
+  <rect x="295.0" y="110.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="295.0" y="152" text-anchor="middle" font-size="11" fill="#4A5568">64</text>
+  <rect x="440.0" y="110.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="440.0" y="152" text-anchor="middle" font-size="11" fill="#4A5568">128</text>
+  <rect x="585.0" y="110.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="585.0" y="152" text-anchor="middle" font-size="11" fill="#4A5568">192</text>
+  <text x="730" y="152" text-anchor="middle" font-size="11" fill="#4A5568">256</text>
+  <rect x="295.0" y="114.0" width="290.0" height="18.0" rx="2" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="140" y="128" text-anchor="end" font-size="12" font-weight="600" fill="#2D3748">handed over</text>
+  <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">Offset 100 is rounded down to 64; the end, 150, up to 192: offset 64, size 128, bytes 64 to 191.</text>
+</svg></div>
+<details><summary>Deeper: what the validation layer says about a range that is not widened</summary><p>Measured on the course's machine, Windows 11 with Mesa's lavapipe (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a software
+GPU), by a small program of raw Vulkan calls (<a href="renders/16/atoms.cpp"><code>renders/atoms.cpp</code></a>) with the validation layer on. <code>make.py</code> prints the
+CPU's cache line, as Windows reports it; then the program prints the layer's version, the GPU's Vulkan version, the
+first 120 characters of each report, and each call's result:</p><pre><code>CPU cache line: 64 bytes (GetLogicalProcessorInformation, level-1 data cache)
+VK_LAYER_KHRONOS_validation 1.4.357
+llvmpipe (LLVM 21.1.7, 256 bits): Vulkan 1.4.318, nonCoherentAtomSize 64
+memory type 0: DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED
+  layer: vkFlushMappedMemoryRanges(): pMemoryRanges[0].offset (3) is not a multiple of VkPhysicalDeviceLimits::nonCoherentAtomSiz...
+flush offset 3, size 64: 0
+  layer: vkFlushMappedMemoryRanges(): pMemoryRanges[0].size (70) is not a multiple of VkPhysicalDeviceLimits::nonCoherentAtomSize...
+flush offset 0, size 70: 0
+flush offset 0, size 128: 0</code></pre><p>Offset 3 and size 70 are each reported, and the report says which rule. Both calls still return 0, which is
+<code>VK_SUCCESS</code>: this program's messenger returns <code>VK_FALSE</code>, so the layer passes the call on to the driver after
+reporting it. (The tests' messenger returns <code>VK_TRUE</code>, which stops such a call in the layer.)</p></details>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Two allocations in one atom</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Two allocations in one atom">
+<h3><span class="num">Step 3</span>Two allocations in one atom</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 11's allocator packs allocations as tightly as their alignment allows: each starts at the next multiple of its
+alignment (<a href="11-memory-allocator.html#step-3">Lesson 11, Step 3</a>). Two allocations of 100 bytes with alignment 16 land at 0 and 112:</p>
+<div class="fig"><!-- diagram:l16-shared -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l16-shared" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">two allocations of 100 bytes, alignment 16, packed as Lesson 11 packs them</text>
+  <rect x="150.0" y="58.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="150.0" y="100" text-anchor="middle" font-size="11" fill="#4A5568">0</text>
+  <rect x="295.0" y="58.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="295.0" y="100" text-anchor="middle" font-size="11" fill="#4A5568">64</text>
+  <rect x="440.0" y="58.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="440.0" y="100" text-anchor="middle" font-size="11" fill="#4A5568">128</text>
+  <rect x="585.0" y="58.0" width="145.0" height="26.0" rx="1" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="585.0" y="100" text-anchor="middle" font-size="11" fill="#4A5568">192</text>
+  <text x="730" y="100" text-anchor="middle" font-size="11" fill="#4A5568">256</text>
+  <rect x="150.0" y="62.0" width="226.6" height="18.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="403.8" y="62.0" width="226.6" height="18.0" rx="2" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="140" y="76" text-anchor="end" font-size="12" font-weight="600" fill="#2D3748">memory</text>
+  <text x="263.28125" y="50" text-anchor="middle" font-size="11" fill="#2A4365">A: bytes 0 to 99</text>
+  <text x="517.03125" y="50" text-anchor="middle" font-size="11" fill="#44337A">B: bytes 112 to 211</text>
+  <path d="M 295.0 54 L 440.0 54 L 440.0 86 L 295.0 86 Z" fill="none" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="367.5" y="118" text-anchor="middle" font-size="11" fill="#742A2A">one atom, bytes 64 to 127, holds bytes of both</text>
+  <text x="20" y="150" text-anchor="start" font-size="12" fill="#2D3748">1. The CPU writes B&#x27;s first bytes, into its cache. Not flushed yet: B&#x27;s owner flushes before its submit.</text>
+  <text x="20" y="172" text-anchor="start" font-size="12" fill="#2D3748">2. A&#x27;s owner invalidates A, to read what the GPU wrote: offset 0, size 100, widened to bytes 0 to 127.</text>
+  <text x="20" y="194" text-anchor="start" font-size="12" font-weight="600" fill="#742A2A">3. Bytes 112 to 127 are B&#x27;s. The cache&#x27;s copy of them is thrown away: B&#x27;s write may be lost.</text>
+</svg></div>
+<p>Widening one range then reaches bytes of the other. Nothing reports it, and whether data is lost depends on what the
+cache did. The specification: "If a range of
+non-coherent memory is written by the host and then invalidated without first being flushed, its contents are
+undefined" (Vulkan 1.4.357, chapter "Memory Allocation"). So the allocator prevents it: in
+host-visible memory that is not coherent, an allocation's alignment is the larger of the one it asked for and the atom.
+Both are powers of two (Vulkan requires it of both), so the larger is a multiple of the smaller, and obeys both. B then
+starts at 128. The end needs no rule: the next allocation starts on an atom, so widening an end reaches only padding.</p>
+<details><summary>Deeper: the specification&#x27;s own form of the rule</summary><p>The chapter "Memory Allocation" (Vulkan 1.4.357), on host access to mapped memory: "If the device memory was allocated
+without the VK_MEMORY_PROPERTY_HOST_COHERENT_BIT set, these guarantees must be made for an extended range: the
+application must round down the start of the range to the nearest multiple of
+VkPhysicalDeviceLimits::nonCoherentAtomSize, and round the end of the range up to the nearest multiple of
+VkPhysicalDeviceLimits::nonCoherentAtomSize."</p></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The order of a round trip</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · The order of a round trip">
+<h3><span class="num">Step 4</span>The order of a round trip</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 15's read-back is the whole trip: the CPU writes a buffer, the GPU copies it into a second one, the CPU reads the
+second. Two words from Lesson 15, Step 4: a <em>submit</em> hands a command buffer, a list of commands written down for the
+GPU, to a queue, which runs it; a <em>fence</em> is a flag the GPU sets when that work has finished, and the CPU can wait on
+it. One word is new here. A <em>barrier</em> is a command recorded between two pieces of work that makes the first one's
+writes visible to what comes after it. <a href="26-images-and-layouts.html">Lesson 26</a> teaches barriers; this lesson needs only one. It names
+two things: a <em>stage</em>, a part of the GPU's work (here the copy; <code>HOST</code> stands for the CPU), and an <em>access</em>, the kind
+of use (here the CPU's reads).</p>
+<div class="fig"><!-- diagram:l16-order -->
+<svg viewBox="0 0 760 120" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l16-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">one round trip, CPU to GPU and back, in time order</text>
+  <rect x="20" y="40" width="113" height="62" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="76.5" y="60.0" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">write</text>
+  <text x="76.5" y="75.0" text-anchor="middle" font-size="11" fill="#2D3748">through the</text>
+  <text x="76.5" y="90.0" text-anchor="middle" font-size="11" fill="#2D3748">mapped pointer</text>
+  <line x1="134" y1="71" x2="142" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-order)"/>
+  <rect x="143" y="40" width="113" height="62" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="199.5" y="60.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Flush</text>
+  <text x="199.5" y="75.0" text-anchor="middle" font-size="11" fill="#1C4532">the bytes</text>
+  <text x="199.5" y="90.0" text-anchor="middle" font-size="11" fill="#1C4532">written</text>
+  <line x1="257" y1="71" x2="265" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-order)"/>
+  <rect x="266" y="40" width="113" height="62" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="322.5" y="60.0" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">submit</text>
+  <text x="322.5" y="75.0" text-anchor="middle" font-size="11" fill="#44337A">the copy;</text>
+  <text x="322.5" y="90.0" text-anchor="middle" font-size="11" fill="#44337A">the GPU runs it</text>
+  <line x1="380" y1="71" x2="388" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-order)"/>
+  <rect x="389" y="40" width="113" height="62" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="445.5" y="60.0" text-anchor="middle" font-size="11" font-weight="600" fill="#652B19">barrier</text>
+  <text x="445.5" y="75.0" text-anchor="middle" font-size="11" fill="#652B19">the copy&#x27;s writes</text>
+  <text x="445.5" y="90.0" text-anchor="middle" font-size="11" fill="#652B19">to the host</text>
+  <line x1="503" y1="71" x2="511" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-order)"/>
+  <rect x="512" y="40" width="113" height="62" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="568.5" y="60.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">fence</text>
+  <text x="568.5" y="75.0" text-anchor="middle" font-size="11" fill="#1A365D">Wait: the</text>
+  <text x="568.5" y="90.0" text-anchor="middle" font-size="11" fill="#1A365D">copy has run</text>
+  <line x1="626" y1="71" x2="634" y2="71" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l16-order)"/>
+  <rect x="635" y="40" width="113" height="62" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="691.5" y="60.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Invalidate</text>
+  <text x="691.5" y="75.0" text-anchor="middle" font-size="11" fill="#1C4532">then read</text>
+  <text x="691.5" y="90.0" text-anchor="middle" font-size="11" fill="#1C4532">the result</text>
+</svg></div>
+<ul>
+<li><strong>Flush before the submit.</strong> A submit makes the CPU's writes visible to the work it submits, but in memory that is
+  not coherent only the writes that have been flushed.</li>
+<li><strong>A barrier after the GPU's writes, then the fence.</strong> A fence says the work has run, not that its writes are visible
+  to the CPU. What makes them visible is a chain of three: a memory barrier from the writes' stage to
+  <code>VK_PIPELINE_STAGE_2_HOST_BIT</code>, with <code>VK_ACCESS_2_HOST_READ_BIT</code>, recorded after the writes; then the fence and the
+  CPU's wait on it; then, in memory that is not coherent, the invalidate. This lesson's last test records that barrier,
+  and so does Lesson 15's read-back test.</li>
+<li><strong>Invalidate after the wait, never before.</strong> The invalidate makes visible only GPU writes that have already reached
+  memory; invalidated early, the cache may fetch the bytes again while the GPU is still writing them.</li>
+</ul>
+<p>On coherent memory the flush and the invalidate are not needed, but the barrier is: it is about the GPU's caches and the
+order of its work, not the CPU's cache.</p>
+<details><summary>Deeper: where the specification says so</summary><p>All from Vulkan 1.4.357.
+- Flush before the submit. "Synchronization and Cache Control": "If a memory object does not have the
+  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT property, then vkFlushMappedMemoryRanges must be called in order to guarantee
+  that writes to the memory object from the host are made available to the host domain". Its section "Host Write
+  Ordering Guarantees" says a submit covers "all host writes to mappable device memory that are available to the host
+  memory domain".
+- The fence alone is not enough. The same chapter, a note on fences: "Signaling a fence and waiting on the host does
+  not guarantee that the results of memory accesses will be visible to the host".
+- Invalidate after the wait. "Memory Allocation": "vkInvalidateMappedMemoryRanges guarantees that device writes to the
+  memory ranges described by pMemoryRanges, which have been made available to the host memory domain using the
+  VK_ACCESS_HOST_WRITE_BIT and VK_ACCESS_HOST_READ_BIT access types, are made visible to the host"; and the
+  application must "guarantee that any previously submitted command that writes to this range has completed before
+  the host reads from or writes to that range".</p></details>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What this machine can show, and what it cannot</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What this machine can show, and what it cannot">
+<h3><span class="num">Step 5</span>What this machine can show, and what it cannot</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The course's GPU has one memory type (<a href="11-memory-allocator.html#step-14">Lesson 11, Step 14</a> met it: type 0, the only one), with four
+properties at once: device-local, host-visible, coherent and cached. The program in Step 2's Deeper box printed it:</p>
+<pre><code>memory type 0: DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED</code></pre>
+<p>So here <code>IsCoherent</code> is true for every allocation, <code>Flush</code> and <code>Invalidate</code> return at once without calling Vulkan, and
+the atom never raises an alignment. The tests check the arithmetic (on flags this machine has and has not), the
+refusals, the ranges under the validation layer, and a whole round trip. No test can show a missing flush losing data,
+or <code>Allocate</code> raising an alignment.</p>
+<p>The page's traces go one step further, and say so where they do. Their file puts a stand-in in front of
+<code>vkGetPhysicalDeviceMemoryProperties</code>: once a trace sets <code>pretend.notCoherent = true</code>, it reports memory type 0 without
+<code>HOST_COHERENT</code>. The allocator then behaves as on a GPU whose memory is not coherent: it raises alignments, and it calls
+<code>vkFlushMappedMemoryRanges</code> and <code>vkInvalidateMappedMemoryRanges</code>, which two more stand-ins count in <code>calls.flushes</code>
+and <code>calls.invalidates</code>, keeping the last range in <code>calls.last</code>. The memory is still coherent, so this shows the calls and their ranges, not a lost byte.
+Nothing here was run on a GPU whose memory is not coherent.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Three ways to count a byte</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Three ways to count a byte">
+<h3><span class="num">Step 6</span>Three ways to count a byte</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Where it sits.</strong> A flush passes through three levels, and each counts bytes from its own start:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Written in</th>
+<th>Offset 0 is</th>
+<th>Its range must stay inside</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the buffer</td>
+<td><code>Buffer::Flush</code>, Step 13</td>
+<td>the buffer's first byte</td>
+<td>the buffer's size</td>
+</tr>
+<tr>
+<td>the allocation</td>
+<td><code>MemoryAllocator::Flush</code>, Step 12</td>
+<td>the allocation's first byte</td>
+<td>the allocation's size</td>
+</tr>
+<tr>
+<td>the block</td>
+<td><code>MakeMappedRange</code>, Step 10, then Vulkan</td>
+<td>the block's first byte</td>
+<td>the block's size</td>
+</tr>
+</tbody>
+</table>
+<p>The allocator does the work because it has what a flush needs: the block's <code>VkDeviceMemory</code> and size, whether its
+memory type is coherent, and the device's atom. The buffer checks its own bounds and forwards.</p>
+<p><strong>One flush, by numbers.</strong> In memory reported as not coherent (Step 5), 100 bytes are allocated, then a 1000-byte
+buffer, whose allocation starts at 128 in the block: a buffer here needs an alignment of 64
+(<a href="15-buffers-and-staging.html#step-3">Lesson 15, Step 3</a>), and 100 rounded up to it is 128, with the atom rule or without. Then
+<code>buffer.Flush(3u, 5u)</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Offset</th>
+<th>Size</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the buffer</td>
+<td>3</td>
+<td>5</td>
+<td>bytes 3 to 7 of the buffer</td>
+</tr>
+<tr>
+<td>the allocation</td>
+<td>3</td>
+<td>5</td>
+<td>a buffer is bound at the start of its allocation (Lesson 15, Step 14)</td>
+</tr>
+<tr>
+<td>the block</td>
+<td>131</td>
+<td>5</td>
+<td>the allocation's own offset, 128, added</td>
+</tr>
+<tr>
+<td>handed to Vulkan</td>
+<td>128</td>
+<td>64</td>
+<td>widened to the atom of bytes 128 to 191</td>
+</tr>
+</tbody>
+</table>
+<p><code>VK_WHOLE_SIZE</code> means "the rest of me", so each level turns it into a number before handing it down. Handed down as it
+is, it would mean more: the rest of the allocation, which can be larger than the buffer, or the rest of the block,
+which holds other allocations. In the same trace <code>buffer.Flush()</code> hands Vulkan offset 128, size 1024: block bytes 128
+to 1127, widened to bytes 128 to 1151.</p>
+<p><code>Buffer::Write</code> does not flush: a caller often writes several pieces, then flushes once (<code>Buffer.hpp</code>, <code>Write</code>'s comment).</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Sums near the top</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Sums near the top">
+<h3><span class="num">Step 7</span>Sums near the top</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A <code>VkDeviceSize</code> holds 0 to 2^64 - 1. A sum past that does not fail: it wraps round and starts again from 0, and the
+result looks small. <a href="11-memory-allocator.html#step-10">Lesson 11, Step 10</a> met this in <code>Take</code>. A range's end is such a sum:</p>
+<pre><code>VkDeviceSize offset = 100u;             // where the range starts, in a memory of 4096 bytes
+VkDeviceSize size = UINT64_MAX - 50u;   // 2^64 - 51: a size passed by mistake
+VkDeviceSize end = offset + size;       // 49: the sum went past 2^64 - 1 and wrapped round
+bool tooBig = size &gt; 4096u - offset;    // true: compared with what is left, 3996, nothing wraps
+</code></pre>
+<p><code>UINT64_MAX</code> is 2^64 - 1. An end of 49 for a range that starts at 100 is nonsense. Asking whether the size is more
+than what is left cannot wrap, because the offset is inside the memory.</p>
+<p>Rounding up has the same trap. The usual way to round up to a multiple of 64 is to add 63, then round down; near the
+top that sum wraps too: 2^64 - 6, plus 63, is 57, which rounds down to 0.</p>
+<p>And the last atom can be short. A large allocation gets a block of exactly its own size
+(<a href="11-memory-allocator.html#step-14">Lesson 11, Step 14</a>). In a block of 4090 bytes the last atom starts at 4032 and holds 58 bytes; an
+end inside it, rounded up to 4096, would pass the memory's end. That is why Step 2's second rule lets a range that
+ends at the memory's end have a size that is not whole atoms.</p>
+<details><summary>Need a reminder? Unsigned numbers</summary><p><code>VkDeviceSize</code> is <code>uint64_t</code>: it has no negative numbers. Its sums and differences are taken modulo 2^64: with
+<code>VkDeviceSize x = 0u;</code>, <code>x - 1u</code> is 2^64 - 1.</p></details>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Two files</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Two files">
+<h3><span class="num">Step 8</span>Two files</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/GpuMemory/MemoryAllocator.cpp</code> (yours, from Lesson 11)</td>
+<td><code>MappedAlignment</code>, <code>MakeMappedRange</code>, the atom rule in <code>Allocate</code>, <code>IsCoherent</code>, <code>Flush</code>, <code>Invalidate</code></td>
+<td>9, 10, 11, 12</td>
+</tr>
+<tr>
+<td><code>frg/src/Resources/Buffer.cpp</code> (yours, from Lesson 15)</td>
+<td><code>Buffer::Flush</code> and <code>Buffer::Invalidate</code></td>
+<td>13</td>
+</tr>
+</tbody>
+</table>
+<p><code>MemoryAllocator.hpp</code> and <code>Buffer.hpp</code> already declare all of it. Run <code>TestEngine.bat 16</code> before writing anything.
+All ten wait, each for the first function it needs (the first test is shown here), and the functions to write come
+after the results:</p>
+<pre><code>Lesson 16 · Mapped memory: coherent or not
+
+<span class="waiting">  waiting   A range is widened to whole atoms</span>
+            for MakeMappedRange(VkDeviceMemory_T*, unsigned long long, unsigned long long, unsigned long long, unsigned long long), in src/GpuMemory/MemoryAllocator.cpp</code></pre>
+<pre><code>  0 of 10 passing.  10 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 16 needs 7 functions.
+
+  src/GpuMemory/MemoryAllocator.cpp
+    MakeMappedRange(VkDeviceMemory_T*, unsigned long long, unsigned long long, unsigned long long, unsigned long long)
+    MappedAlignment(unsigned long long, unsigned int, unsigned long long)
+    MemoryAllocator::Flush(Allocation const&amp;, unsigned long long, unsigned long long) const
+    MemoryAllocator::Invalidate(Allocation const&amp;, unsigned long long, unsigned long long) const
+    MemoryAllocator::IsCoherent(Allocation const&amp;) const
+
+  src/Resources/Buffer.cpp
+    Buffer::Flush(unsigned long long, unsigned long long) const
+    Buffer::Invalidate(unsigned long long, unsigned long long) const
+
+Write these, then run  TestEngine.bat 16  again.</code></pre>
+<p>Seven functions, and not eight: <code>Allocate</code> is not on the list, because you wrote it in Lesson 11 and it links. Step 11
+changes it all the same, and no waiting test points you to it: Step 11 is your reminder.</p>
+<p>Four of the six tests that run on your GPU also fail on a validation-layer error (Step 14 says what happens with no
+GPU).</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The alignment rule</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The alignment rule">
+<h3><span class="num">Step 9</span>The alignment rule</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkDeviceSize MappedAlignment(VkDeviceSize alignment, VkMemoryPropertyFlags properties, VkDeviceSize atomSize) noexcept;</code></div>
+<p>Step 3's rule, as a function of three numbers: the alignment asked for, a memory type's property flags, and the atom.
+It needs no device, so the test checks it on flags this machine does not have.</p>
+<pre><code>const VkMemoryPropertyFlags visible = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;     // the CPU can map it
+const VkMemoryPropertyFlags coherent = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;   // kept in step by the hardware
+const VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;       // the CPU's cache keeps a copy
+
+VkDeviceSize a = MappedAlignment(16u, visible, 64u);             // 64: visible, not coherent
+VkDeviceSize b = MappedAlignment(256u, visible | cached, 64u);   // 256: already a multiple of 64
+VkDeviceSize c = MappedAlignment(16u, visible | coherent, 64u);  // 16: coherent memory needs no flush
+VkDeviceSize d = MappedAlignment(16u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 64u);
+                                                                 // 16: the CPU cannot map it
+</code></pre>
+<p><strong>The contract.</strong> In memory whose flags include <code>HOST_VISIBLE</code> and not <code>HOST_COHERENT</code>, returns the larger of
+<code>alignment</code> and <code>atomSize</code>. In any other memory, returns <code>alignment</code> as it is.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that returns the atom itself in host-visible memory that is not coherent. Which line of the trace changes?</p><details><summary>The answer</summary><p><code>b</code>: 64, where 256 was asked for. An allocation that needs 256 would be placed where it is not allowed to be.</p></details></li><li><p>A version that gives the atom to all host-visible memory. Which line changes?</p><details><summary>The answer</summary><p><code>c</code>: 64. Up to 48 bytes of padding would be spent on every allocation for nothing.</p></details></li><li><p>Why not give the atom to device-local memory as well, to be safe?</p><details><summary>The answer</summary><p>Memory the CPU cannot map has no copy in the CPU's cache to keep in step: the atom would only waste bytes.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>MappedAlignment</code>.</p>
+<details><summary>Need a reminder? One bit of a set of flags, and std::max</summary><p><code>(usage &amp; VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0u</code> is true when that bit is set in <code>usage</code>. <code>std::max(x, y)</code> returns
+the larger of two values of the same type, from <code>&lt;algorithm&gt;</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The rule asks two questions of the flags. Which, and which pair of answers is the only one that needs atoms?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Why is the larger of two powers of two always a multiple of the smaller?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>VkDeviceSize MappedAlignment(VkDeviceSize alignment, VkMemoryPropertyFlags properties, VkDeviceSize atomSize) noexcept
+{
+    const bool hostVisible = (properties &amp; VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0u;
+    const bool coherent = (properties &amp; VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0u;
+    return hostVisible &amp;&amp; !coherent ? std::max(alignment, atomSize) : alignment;   // both powers of two
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The alignment rule gives the atom to non-coherent memory only</span></code></pre><p>One more: the alignment rule, on property flags with and without <code>HOST_COHERENT</code>. No allocation uses it yet: that is Step 11.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Widening a range to atoms</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Widening a range to atoms">
+<h3><span class="num">Step 10</span>Widening a range to atoms</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>VkMappedMemoryRange MakeMappedRange(VkDeviceMemory memory, VkDeviceSize memorySize, VkDeviceSize offset, VkDeviceSize size, VkDeviceSize atomSize) noexcept;</code></div>
+<p>Step 2's widening, with Step 7's edges, as a function. It fills in a <code>VkMappedMemoryRange</code> and calls nothing: Step 12
+hands it to Vulkan. The trace's first line makes a handle out of a number: on a 64-bit build a <code>VkDeviceMemory</code> is a
+pointer.</p>
+<pre><code>VkDeviceMemory memory = reinterpret_cast&lt;VkDeviceMemory&gt;(uintptr_t{0x1234u});
+                                     // a made-up handle: MakeMappedRange only copies it
+VkMappedMemoryRange r = MakeMappedRange(memory, 4096u, 200u, 10u, 64u);
+                                     // r: offset 192, size 64 (bytes 192 to 255),
+                                     //    sType VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
+                                     //    pNext null, memory 0x1234
+</code></pre>
+<p><strong>The contract.</strong> Returns a range of <code>memory</code>, with its <code>sType</code> and a null <code>pNext</code>, from <code>offset</code> rounded down to an
+atom to the end rounded up to one, never past <code>memorySize</code>. The further cases hold the edges.</p>
+<p>Further cases. The first column is <code>memorySize</code>; the atom is 64 except in the last row but one. An offset at or past
+<code>memorySize</code> gives size 0, whatever the size asked; from inside the memory, <code>VK_WHOLE_SIZE</code> stays <code>VK_WHOLE_SIZE</code>; an
+atom of 0 is taken as 1.</p>
+<table>
+<thead>
+<tr>
+<th>Memory</th>
+<th>Offset</th>
+<th>Size asked</th>
+<th>Range offset</th>
+<th>Range size</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4096</td>
+<td>100</td>
+<td>50</td>
+<td>64</td>
+<td>128</td>
+<td>Step 2's range</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>128</td>
+<td>64</td>
+<td>128</td>
+<td>64</td>
+<td>already whole atoms: unchanged</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>70</td>
+<td>1</td>
+<td>64</td>
+<td>64</td>
+<td>one byte is a whole atom</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>4000</td>
+<td>96</td>
+<td>3968</td>
+<td>128</td>
+<td>the end is the memory's end, and on an atom</td>
+</tr>
+<tr>
+<td>4090</td>
+<td>4050</td>
+<td>40</td>
+<td>4032</td>
+<td>58</td>
+<td>Step 7's short last atom: it ends at 4090</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>4090</td>
+<td>1000</td>
+<td>4032</td>
+<td>64</td>
+<td>asked to run past the end: stops at 4096</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>100</td>
+<td><code>VK_WHOLE_SIZE</code></td>
+<td>64</td>
+<td><code>VK_WHOLE_SIZE</code></td>
+<td>to the end of the mapping</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>5000</td>
+<td><code>VK_WHOLE_SIZE</code></td>
+<td>4992</td>
+<td>0</td>
+<td>starts past the end: nothing in range</td>
+</tr>
+<tr>
+<td>2^64 - 2</td>
+<td>2^64 - 11</td>
+<td>5</td>
+<td>2^64 - 64</td>
+<td>62</td>
+<td>near the top: it ends at the memory's end</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>101</td>
+<td>7, atom 1 or 0</td>
+<td>101</td>
+<td>7</td>
+<td>no rounding at all</td>
+</tr>
+<tr>
+<td>4096</td>
+<td>100</td>
+<td>2^64 - 51</td>
+<td>64</td>
+<td>4032</td>
+<td>Step 7's size passed by mistake: stops at 4096</td>
+</tr>
+</tbody>
+</table>
+<details><summary>Deeper: which of these ranges Vulkan accepts</summary><p>A range that starts past the end is not valid Vulkan (<code>VUID-VkMappedMemoryRange-size-00685</code> and <code>-00686</code> want a range
+inside the mapping), and Step 12 never hands one on. <code>VK_WHOLE_SIZE</code> from an offset inside the memory is valid, because
+the mapping ends where the memory does (<code>VUID-VkMappedMemoryRange-size-01389</code>).</p></details>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that asks about <code>VK_WHOLE_SIZE</code> before it asks whether the offset is past the end. The row from 5000?</p><details><summary>The answer</summary><p>Offset 4992, size <code>VK_WHOLE_SIZE</code>: a range that starts past the memory, where the size should be 0.</p></details></li><li><p>A version that rounds the end up without comparing with the memory's end. The row of 4090 bytes?</p><details><summary>The answer</summary><p>Offset 4032, size 64: it ends at 4096, 6 bytes past the memory, which Vulkan forbids.</p></details></li><li><p>A version that rounds the end up by adding 63 and rounding down (Step 7). The row near the top?</p><details><summary>The answer</summary><p>The end, 2^64 - 6, plus 63 wraps to 57, which rounds down to 0. The range's offset plus its size comes out 0, not 2^64 - 2: an end before its start.</p></details></li><li><p>A version that forms <code>offset + size</code> first, then cuts it back to <code>memorySize</code> when it is larger. Which row tells it apart?</p><details><summary>The answer</summary><p>Only the last: the sum wraps to 49, and the range comes out offset 64, size 0, where it should end at 4096. Every other row comes out right. No test asks for such a size, so the tests pass that version, and "never past <code>memorySize</code>" for a size near 2^64 is checked only by reading your code.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>MakeMappedRange</code>.</p>
+<details><summary>Need a reminder? Integer division and the remainder</summary><p><code>150 / 64</code> is 2: on whole numbers, division drops the remainder. <code>150 % 64</code> is 22: the remainder itself.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Two cases have no end to work out at all. Which, and which must be asked first? Rows 7 and 8 decide.</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>How do you find the end without forming a sum that could pass the memory's end? Step 7's trace compares something first.</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p><code>end % atom</code> says how far into its atom the end is. What is the step up to the next atom, and what must it be compared
+with before it is added?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p>The offset has <span class="no-term">moved</span> down. From where is the size measured now?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>VkMappedMemoryRange MakeMappedRange(VkDeviceMemory memory, VkDeviceSize memorySize, VkDeviceSize offset,
+                                    VkDeviceSize size, VkDeviceSize atomSize) noexcept
+{
+    const VkDeviceSize atom = atomSize &gt; 0u ? atomSize : 1u;
+    VkMappedMemoryRange range{};
+    range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+    range.memory = memory;
+    range.offset = offset / atom * atom;                        // down to the atom the first byte is in
+    if (offset &gt;= memorySize)
+    {
+        range.size = 0u;                                        // nothing of the memory is in range: not for Vulkan
+        return range;
+    }
+    if (size == VK_WHOLE_SIZE)
+    {
+        range.size = VK_WHOLE_SIZE;                             // from there to the end of the mapping
+        return range;
+    }
+    // The end, kept inside the memory without adding offset and size where that could pass it.
+    const VkDeviceSize end = size &gt; memorySize - offset ? memorySize : offset + size;
+    // Up to the end of its atom, unless that passes the memory's end: then the memory's end (a short last atom).
+    VkDeviceSize roundedEnd = end;
+    if (const VkDeviceSize rest = end % atom; rest != 0u)
+        roundedEnd = atom - rest &gt; memorySize - end ? memorySize : end + (atom - rest);
+    range.size = roundedEnd - range.offset;
+    return range;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A range is widened to whole atoms</span>
+<span class="ok">  ok        A range at the end of the memory stops there</span>
+<span class="ok">  ok        Atoms of one byte change nothing</span>
+<span class="ok">  ok        The ranges MakeMappedRange builds pass the validation layer</span></code></pre><p>Five: the three on atoms, the alignment rule, and the ranges against the validation layer, which flushes each range with raw Vulkan. Without the layer installed that test checks nothing and still counts as passing (read in the code: that test returns early, Test16Mapped.cpp, without recording itself as skipped, which is what <code>TestMain.cpp</code> counts; not run here without the layer).</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Allocations that start on an atom</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Allocations that start on an atom">
+<h3><span class="num">Step 11</span>Allocations that start on an atom</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Result&lt;Allocation&gt; Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage);</code></div>
+<p>Lesson 11's <code>Allocate</code> chooses a memory type with <code>FindMemoryType</code> (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>), asks each
+block of that type to <code>Take</code> the size at the alignment (<a href="11-memory-allocator.html#step-10">Lesson 11, Step 10</a>), and makes a new
+block, mapped if host-visible, when none has room. Two things change; the contract names them.</p>
+<p>Here <code>allocator</code> is a Lesson 11 allocator on the course's GPU, <code>pretend</code> is Step 5's stand-in, and <code>HostCached</code> is the
+usage that accepts cached memory that is not coherent (<a href="11-memory-allocator.html#step-5">Lesson 11, Step 5</a>).</p>
+<pre><code>pretend.notCoherent = true;          // memory type 0 is now reported without HOST_COHERENT
+auto a = allocator.Allocate(100u, 16u, ~0u, MemoryUsage::HostCached);
+                                     // a: offset 0, in a new block
+auto b = allocator.Allocate(100u, 16u, ~0u, MemoryUsage::HostCached);
+                                     // b: offset 128, the next atom; not 112
+</code></pre>
+<p><strong>The contract.</strong> The alignment is what <code>MappedAlignment</code> (Step 9) gives for the chosen type's flags and the device's
+atom. Every new block keeps those flags in <code>properties</code> (the header's <code>Block</code> has it), for Step 12's <code>IsCoherent</code>.</p>
+<p>On the real memory, which is coherent, the same two allocations land at 0 and 112: the atom changes nothing there.</p>
+<details><summary>Need a reminder? Result, and ~0u</summary><p><code>Allocate</code> returns a <code>Result&lt;Allocation&gt;</code> (Lesson 10): an <code>Allocation</code> or an error. <code>if (a)</code> asks which, <code>*a</code> is the
+<code>Allocation</code> and <code>a-&gt;offset</code> one of its members. <code>~0u</code> is a <code>uint32_t</code> with every bit set: as <code>typeBits</code>, every memory
+type is allowed.</p></details>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>In a second new allocator, again reported as not coherent: 100 bytes, then <code>Allocate(10u, 4u, ~0u, MemoryUsage::HostCached)</code>. Where does the second start? And without the atom rule?</p><details><summary>The answer</summary><p>128: the larger of 4 and the atom, 64. Without the rule, 100, which is already a multiple of 4.</p></details></li><li><p>A version that leaves the alignment as it was. What does the trace show, and which test sees it?</p><details><summary>The answer</summary><p><code>b</code> at 112, sharing the atom of bytes 64 to 127 with <code>a</code>: Step 3's figure. No test sees it (Step 5).</p></details></li><li><p>A version whose new blocks never keep their flags. Which test sees it, and when?</p><details><summary>The answer</summary><p>"The allocator says whether an allocation's memory is coherent", at Step 12: <code>IsCoherent</code> reads a <code>properties</code> of 0 and says false for a <code>HostVisible</code> allocation on this machine.</p></details></li></ol></div>
+<p><strong>Also required.</strong> The new alignment is set before the first block is searched: the alignment decides which free range
+fits (Lesson 11, Step 10). No test can see the order, so it is checked only by reading your code.</p>
+<p><strong>Write</strong> the two changes in <code>Allocate</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which Vulkan call gives every memory type's property flags? Lesson 11's <code>Allocate</code> already makes it, later, where it
+maps a new block. Can it move up, so that one call serves all three uses?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The atom is one of the device's limits. Which accessor from Lesson 10, Step 28 gives you the device's properties?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>Result&lt;Allocation&gt; MemoryAllocator::Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage)
+{
+    if (size == 0u)
+    {
+        AssertionFailed("size &gt; 0", "an allocation of 0 bytes");
+        return Error(ErrorCode::InvalidArgument, "an allocation of 0 bytes");
+    }
+
+    // 1. The memory type: the usage's preferences in order, through FindMemoryType (Lesson 10).
+    std::optional&lt;uint32_t&gt; typeIndex;
+    for (VkMemoryPropertyFlags wanted : Preferences(usage))
+    {
+        if (const Result&lt;uint32_t&gt; found = device_-&gt;FindMemoryType(typeBits, wanted))
+        {
+            typeIndex = *found;
+            break;
+        }
+    }
+    if (!typeIndex)
+    {
+        Error error(ErrorCode::NotSupported, std::string("no memory type suits ") + UsageName(usage));
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+
+    // Lesson 16: in host-visible memory that is not coherent, every allocation starts on an atom, so that no two
+    // allocations share one and each can be flushed and invalidated on its own.
+    // The memory types are asked for here now, once: the alignment needs them, the new block keeps the chosen type's
+    // flags (for IsCoherent), and step 4 below uses the same answer.
+    VkPhysicalDeviceMemoryProperties types{};
+    vkGetPhysicalDeviceMemoryProperties(device_-&gt;PhysicalHandle(), &amp;types);
+    const VkMemoryPropertyFlags properties = types.memoryTypes[*typeIndex].propertyFlags;
+    alignment = MappedAlignment(alignment, properties, device_-&gt;Properties().limits.nonCoherentAtomSize);
+
+    // 2. A range in a block of that type, if one has room once aligned.
+    const auto carve = [&amp;](uint32_t index) -&gt; std::optional&lt;Allocation&gt; {
+        Block&amp; block = blocks_[index];
+        const std::optional&lt;VkDeviceSize&gt; offset = block.ranges.Take(size, alignment);
+        if (!offset)
+            return std::nullopt;
+        ++block.liveCount;
+        Allocation allocation;
+        allocation.memory = block.memory;
+        allocation.offset = *offset;
+        allocation.size = size;
+        allocation.blockIndex = index;
+        allocation.mapped = block.mapped ? static_cast&lt;char*&gt;(block.mapped) + *offset : nullptr;
+        return allocation;
+    };
+    for (uint32_t index = 0; index &lt; blocks_.size(); ++index)
+        if (blocks_[index].memory &amp;&amp; blocks_[index].memoryTypeIndex == *typeIndex)
+            if (std::optional&lt;Allocation&gt; allocation = carve(index))
+                return *allocation;
+
+    // 3. None has room: a new block, the block size or, for a larger allocation, its own size.
+    const VkDeviceSize blockSize = std::max(desc_.blockSize, size);
+    if (size &gt; desc_.blockSize)
+        LogWarning() &lt;&lt; LogCategory() &lt;&lt; "an allocation of " &lt;&lt; static_cast&lt;uint64_t&gt;(size)
+                     &lt;&lt; " bytes is larger than a block (" &lt;&lt; static_cast&lt;uint64_t&gt;(desc_.blockSize)
+                     &lt;&lt; "): it gets a block of its own" &lt;&lt; End();
+    // Everything that can throw comes before vkAllocateMemory, so a bad_alloc cannot leave memory no one holds.
+    uint32_t slot = static_cast&lt;uint32_t&gt;(blocks_.size());      // an empty slot if TrimEmptyBlocks left one, else the end
+    for (uint32_t index = 0; index &lt; blocks_.size(); ++index)
+        if (!blocks_[index].memory)
+        {
+            slot = index;
+            break;
+        }
+    if (slot == blocks_.size())
+        blocks_.reserve(blocks_.size() + 1u);                   // so the push_back below cannot throw
+    Block block;
+    block.size = blockSize;
+    block.memoryTypeIndex = *typeIndex;
+    block.properties = properties;                              // Lesson 16: what IsCoherent reads
+    block.ranges = FreeList(blockSize);
+    VkMemoryAllocateFlagsInfo flags{};                          // lives until vkAllocateMemory returns
+    const VkMemoryAllocateInfo info = MakeMemoryAllocateInfo(desc_, blockSize, *typeIndex, flags);
+    if (const VkResult result = vkAllocateMemory(device_-&gt;Handle(), &amp;info, nullptr, &amp;block.memory); result &lt; 0)
+    {
+        Error error(ErrorCode::OutOfMemory, "vkAllocateMemory", result);
+        LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+        return error;
+    }
+
+    // 4. Host-visible memory is mapped once, now, for the block's whole life.
+    if (properties &amp; VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
+    {
+        if (const VkResult result = vkMapMemory(device_-&gt;Handle(), block.memory, 0, VK_WHOLE_SIZE, 0, &amp;block.mapped); result &lt; 0)
+        {
+            vkFreeMemory(device_-&gt;Handle(), block.memory, nullptr);
+            Error error(ErrorCode::VulkanCallFailed, "vkMapMemory", result);
+            LogError() &lt;&lt; LogCategory() &lt;&lt; error &lt;&lt; End();
+            return error;
+        }
+    }
+
+    // 5. Into the slot found above, so no other block's index changes.
+    if (slot == blocks_.size())
+        blocks_.push_back(std::move(block));
+    else
+        blocks_[slot] = std::move(block);
+    LogDebug() &lt;&lt; LogCategory() &lt;&lt; "new block: " &lt;&lt; static_cast&lt;uint64_t&gt;(blockSize) &lt;&lt; " bytes, memory type "
+               &lt;&lt; *typeIndex &lt;&lt; ", " &lt;&lt; UsageName(usage) &lt;&lt; End();
+    return *carve(slot);                                        // offset 0 is aligned to anything, and the block is big enough
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 10 passing.</strong> No new test passes at this step.</p><p>That is expected (Step 5); the flags the blocks keep are first read by Step 12.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · The allocator flushes and invalidates</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · The allocator flushes and invalidates">
+<h3><span class="num">Step 12</span>The allocator flushes and invalidates</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>bool IsCoherent(const Allocation&amp; allocation) const noexcept;   Result&lt;void&gt; Flush(const Allocation&amp; allocation, VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;   Result&lt;void&gt; Invalidate(const Allocation&amp; allocation, VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;</code></div>
+<p>Step 6's middle level: the question every flush asks first, then the flush itself. Lesson 11's <code>Allocation</code> carries its
+block's <code>memory</code>, its <code>offset</code> in the block, its <code>size</code>, its <code>mapped</code> pointer (null if not mapped) and its <code>blockIndex</code>.
+<code>HostVisible</code> asks for host-visible, coherent memory (<a href="11-memory-allocator.html#step-5">Lesson 11, Step 5</a>).</p>
+<pre><code>auto a = allocator.Allocate(300u, 16u, ~0u, MemoryUsage::HostVisible);
+                                            // a: 300 bytes of coherent, mapped memory
+bool coherent = allocator.IsCoherent(*a);   // true: its block kept HOST_COHERENT
+Result&lt;void&gt; f = allocator.Flush(*a);       // success; calls.flushes 0: nothing to do
+Result&lt;void&gt; g = allocator.Flush(*a, 0u, 301u);
+                                            // InvalidArgument: one byte past the end
+Result&lt;void&gt; h = allocator.Invalidate(*a, 301u);
+                                            // InvalidArgument: it starts past the end
+Result&lt;void&gt; i = allocator.Flush(Allocation{});
+                                            // InvalidArgument: not this allocator's
+bool none = allocator.IsCoherent(Allocation{});
+                                            // false, for the same reason
+</code></pre>
+<p><strong>The contract.</strong> <code>IsCoherent</code> is true only for this allocator's allocations in <code>HOST_COHERENT</code> memory. <code>Flush</code> and
+<code>Invalidate</code> refuse (<code>InvalidArgument</code>) what is not theirs, not mapped or past the end; else one call, if a byte needs it.</p>
+<p>The same calls on memory reported as not coherent (Step 5), where Vulkan is called:</p>
+<pre><code>pretend.notCoherent = true;
+auto a = allocator.Allocate(100u, 16u, ~0u, MemoryUsage::HostCached);
+                                            // a: offset 0
+auto b = allocator.Allocate(100u, 16u, ~0u, MemoryUsage::HostCached);
+                                            // b: offset 128 (Step 11)
+bool coherent = allocator.IsCoherent(*b);   // false
+Result&lt;void&gt; f = allocator.Flush(*b, 10u, 20u);
+                                            // success; calls.flushes 1, with the range
+                                            // offset 128, size 64: b's bytes 10 to 29 are
+                                            // block bytes 138 to 157, widened
+Result&lt;void&gt; w = allocator.Invalidate(*b);  // success; calls.invalidates 1, with the range
+                                            // offset 128, size 128: all of b, block bytes
+                                            // 128 to 227, widened to 128 to 255
+Result&lt;void&gt; z = allocator.Flush(*b, 100u, 0u);
+                                            // success; calls.flushes still 1: no byte
+</code></pre>
+<p>Further cases, on the first trace's <code>a</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allocator.Flush(*a, 0u, 300u)</code></td>
+<td>success: it ends exactly at the end</td>
+</tr>
+<tr>
+<td><code>allocator.Flush(*a, 300u, 0u)</code></td>
+<td>success: no byte, at the end</td>
+</tr>
+<tr>
+<td><code>allocator.Invalidate(*a, 10u, 20u)</code></td>
+<td>success</td>
+</tr>
+<tr>
+<td><code>allocator.Invalidate(Allocation{})</code></td>
+<td><code>InvalidArgument</code>, as the trace's <code>Flush</code></td>
+</tr>
+<tr>
+<td><code>Flush</code>, <code>Invalidate</code> or <code>IsCoherent</code> of an allocation from a second allocator, whose <code>blockIndex</code> is 0 as <code>a</code>'s is</td>
+<td><code>InvalidArgument</code>, <code>InvalidArgument</code>, false: its memory is not this allocator's block 0's</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that takes an allocation as this allocator's when its block index is inside the list of blocks. The second allocator's allocation: what does <code>Flush</code> return?</p><details><summary>The answer</summary><p>Success. It is taken for one of this allocator's, and the flush goes to this allocator's block 0, at the other allocation's offset: someone else's bytes. In the trace's run of that version, <code>IsCoherent</code> (still right) calls it not coherent, so <code>Flush</code> even makes the Vulkan call, on the wrong block.</p></details></li><li><p>A version that checks the range as one sum: is <code>offset + size</code> more than the allocation's size? <code>allocator.Flush(*a, 10u, 2^64 - 6)</code>?</p><details><summary>The answer</summary><p>Accepted: 10 plus 2^64 - 6 wraps to 4, which fits (Step 7). No test asks for such a size: checked only by reading your code.</p></details></li><li><p>In the second trace, a version that hands <code>VK_WHOLE_SIZE</code> on to <code>MakeMappedRange</code> as it is. What range does <code>Invalidate(*b)</code> give Vulkan?</p><details><summary>The answer</summary><p>Offset 128, size <code>VK_WHOLE_SIZE</code>: to the end of the block, over every allocation after <code>b</code> (Step 6).</p></details></li><li><p>A version that also flushes coherent memory. What changes in the first trace?</p><details><summary>The answer</summary><p><code>calls.flushes</code> is 1, not 0. The result is still success: flushing coherent memory is allowed (the validation layer, on in the trace, objects to nothing), so no test sees it.</p></details></li></ol></div>
+<p><strong>Also required.</strong> An allocation that is not mapped is <code>InvalidArgument</code>: on this machine every allocation is mapped,
+so no test or trace reaches it. The Vulkan call goes under <code>FRG_CHECK</code> (<a href="10-error-handling.html#step-6">Lesson 10, Step 6</a>), which
+returns a negative result as <code>VulkanCallFailed</code> and a validation error during the call as <code>ValidationFailed</code>.</p>
+<p><strong>Write</strong> <code>IsCoherent</code>, <code>Flush</code> and <code>Invalidate</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The block index alone cannot say whose an allocation is: the second allocator's is 0 too. What else does an
+<code>Allocation</code> carry that its block also has? And what must be true before you may even look at <code>blocks_[index]</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A caller's offset 10 is inside the allocation. Where is it in the block? (Step 6's second table.)</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>In what order do the remaining questions go: mapped, inside, nothing to do? Which of them needs the size worked out
+from <code>VK_WHOLE_SIZE</code> first?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 4"><p class="part-of-step">Question 4</p><p><code>Flush</code> and <code>Invalidate</code> differ in one Vulkan call. How can one function of yours do both? Put it in an unnamed
+namespace, <code>namespace { ... }</code>, so only this file sees it. The members are <code>const</code>, so the device it gets is a
+<code>const Device&amp;</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>bool MemoryAllocator::IsCoherent(const Allocation&amp; allocation) const noexcept
+{
+    if (!device_ || allocation.blockIndex &gt;= blocks_.size() || !allocation.memory
+        || blocks_[allocation.blockIndex].memory != allocation.memory)
+        return false;                                           // not one of this allocator's
+    return (blocks_[allocation.blockIndex].properties &amp; VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0u;   // no Vulkan call
+}
+
+namespace
+{
+// Flush and Invalidate differ only in the Vulkan call at the end, so one function does both: the range checked against
+// the allocation, nothing done on coherent memory or for no bytes, else the range widened to atoms and handed to Vulkan.
+Result&lt;void&gt; SyncMapped(const Device&amp; device, VkDeviceMemory memory, VkDeviceSize blockSize, bool coherent,
+                        const Allocation&amp; allocation, VkDeviceSize offset, VkDeviceSize size, bool flush)
+{
+    if (!allocation.mapped)
+        return Error(ErrorCode::InvalidArgument, "the allocation is not mapped: there is nothing to flush or invalidate");
+    if (offset &gt; allocation.size || (size != VK_WHOLE_SIZE &amp;&amp; size &gt; allocation.size - offset))
+        return Error(ErrorCode::InvalidArgument, "the range runs past the allocation's end");
+    const VkDeviceSize bytes = size == VK_WHOLE_SIZE ? allocation.size - offset : size;
+    if (bytes == 0u || coherent)
+        return {};                                              // nothing to do, and no Vulkan call
+    const VkMappedMemoryRange range = MakeMappedRange(memory, blockSize, allocation.offset + offset, bytes,
+                                                      device.Properties().limits.nonCoherentAtomSize);
+    if (flush)
+        FRG_CHECK(vkFlushMappedMemoryRanges(device.Handle(), 1u, &amp;range));
+    else
+        FRG_CHECK(vkInvalidateMappedMemoryRanges(device.Handle(), 1u, &amp;range));
+    return {};
+}
+} // namespace
+
+Result&lt;void&gt; MemoryAllocator::Flush(const Allocation&amp; allocation, VkDeviceSize offset, VkDeviceSize size) const
+{
+    if (!device_ || allocation.blockIndex &gt;= blocks_.size() || !allocation.memory
+        || blocks_[allocation.blockIndex].memory != allocation.memory)
+        return Error(ErrorCode::InvalidArgument, "the allocation is not one of this allocator's");
+    const Block&amp; block = blocks_[allocation.blockIndex];
+    return SyncMapped(*device_, block.memory, block.size, IsCoherent(allocation), allocation, offset, size, true);
+}
+
+Result&lt;void&gt; MemoryAllocator::Invalidate(const Allocation&amp; allocation, VkDeviceSize offset, VkDeviceSize size) const
+{
+    if (!device_ || allocation.blockIndex &gt;= blocks_.size() || !allocation.memory
+        || blocks_[allocation.blockIndex].memory != allocation.memory)
+        return Error(ErrorCode::InvalidArgument, "the allocation is not one of this allocator's");
+    const Block&amp; block = blocks_[allocation.blockIndex];
+    return SyncMapped(*device_, block.memory, block.size, IsCoherent(allocation), allocation, offset, size, false);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The allocator says whether an allocation's memory is coherent</span>
+<span class="ok">  ok        The allocator flushes and invalidates only what it holds</span></code></pre><p>Seven: the allocator's coherence, and the flushes and invalidates of what it holds and what it does not.</p></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · The buffer flushes and invalidates</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · The buffer flushes and invalidates">
+<h3><span class="num">Step 13</span>The buffer flushes and invalidates</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Result&lt;void&gt; Flush(VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;   Result&lt;void&gt; Invalidate(VkDeviceSize offset = 0u, VkDeviceSize size = VK_WHOLE_SIZE) const;</code></div>
+<p>Step 6's top level: code that has a <code>Buffer</code> flushes it without seeing an <code>Allocation</code>. Lesson 15 gave the buffer the
+members this needs: <code>allocator_</code> (null once moved from, <a href="15-buffers-and-staging.html#step-14">Lesson 15, Step 14</a>), <code>allocation_</code> and
+<code>size_</code>. Here <code>buffer</code> is a 1000-byte <code>HostVisible</code> buffer, made with Lesson 15's <code>BufferBuilder</code>.</p>
+<pre><code>Result&lt;void&gt; f = buffer.Flush();             // success: the whole buffer
+Result&lt;void&gt; g = buffer.Flush(1000u, 0u);    // success: no byte, at the end
+Result&lt;void&gt; h = buffer.Flush(998u, 3u);     // InvalidArgument: one byte past the end
+Result&lt;void&gt; i = buffer.Invalidate(1001u);   // InvalidArgument: it starts past the end
+Buffer moved = std::move(buffer);            // buffer owns nothing now
+Result&lt;void&gt; j = buffer.Flush();             // InvalidArgument: no memory to flush
+Result&lt;void&gt; k = moved.Flush();              // success
+</code></pre>
+<p><strong>The contract.</strong> Both refuse, as <code>InvalidArgument</code>, a buffer that owns no memory and a range past the buffer's end.
+Otherwise they return what the allocator's call returns for the buffer's allocation, with <code>VK_WHOLE_SIZE</code> made a number.</p>
+<p>Further cases:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>buffer.Invalidate(997u, 3u)</code></td>
+<td>success: it ends exactly at the end</td>
+</tr>
+<tr>
+<td><code>buffer.Invalidate()</code></td>
+<td>success: the whole buffer</td>
+</tr>
+<tr>
+<td><code>buffer.Flush(3u, 5u)</code>, on memory reported as not coherent</td>
+<td>Step 6's second table</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version with no check for a missing allocator. <code>buffer.Flush()</code> on the moved-from buffer?</p><details><summary>The answer</summary><p>It follows a null pointer, and the test program crashes: the test is reported <code>CRASHED</code> with <code>SIGSEGV - Segmentation violation signal</code>, the test framework's name for an access violation (renders/mutations.out, "buffer: no allocator not refused").</p></details></li><li><p>On a GPU where a 1000-byte buffer needs 1024 bytes of memory, a version that leaves the bounds to the allocator. <code>buffer.Flush(998u, 3u)</code>?</p><details><summary>The answer</summary><p>Accepted: the range is inside the 1024-byte allocation, though it runs past the buffer. On this machine the two sizes are equal (Lesson 15, Step 14), so no test or trace can see it; this answer is reasoned, not run.</p></details></li></ol></div>
+<p><strong>Also required.</strong> <code>Invalidate</code> calls the allocator's <code>Invalidate</code>. That, and the contract's <code>VK_WHOLE_SIZE</code>, cannot be
+seen on this machine: checked only by reading your code.</p>
+<p><strong>Write</strong> <code>Buffer::Flush</code> and <code>Buffer::Invalidate</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Two refusals come before the allocator is asked. Which, and against which size is the range checked?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Does the allocator want the buffer's offset, or something else? (Step 6's second table.)</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Resources/Buffer.cpp</code></p><pre><code>Result&lt;void&gt; Buffer::Flush(VkDeviceSize offset, VkDeviceSize size) const
+{
+    if (!allocator_)
+        return Error(ErrorCode::InvalidArgument, "this buffer owns no memory");   // moved from
+    // The buffer's bounds, not the allocation's: the allocation can be larger than the buffer (Lesson 15, Step 14).
+    if (offset &gt; size_ || (size != VK_WHOLE_SIZE &amp;&amp; size &gt; size_ - offset))
+        return Error(ErrorCode::InvalidArgument, "the range runs past the buffer's end");
+    return allocator_-&gt;Flush(allocation_, offset, size == VK_WHOLE_SIZE ? size_ - offset : size);
+}
+
+Result&lt;void&gt; Buffer::Invalidate(VkDeviceSize offset, VkDeviceSize size) const
+{
+    if (!allocator_)
+        return Error(ErrorCode::InvalidArgument, "this buffer owns no memory");
+    if (offset &gt; size_ || (size != VK_WHOLE_SIZE &amp;&amp; size &gt; size_ - offset))
+        return Error(ErrorCode::InvalidArgument, "the range runs past the buffer's end");
+    return allocator_-&gt;Invalidate(allocation_, offset, size == VK_WHOLE_SIZE ? size_ - offset : size);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 10 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 16 · Mapped memory: coherent or not
+
+  10 of 10 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Flush and Invalidate accept a buffer&#x27;s own range, and refuse any other</span></li><li><span class="no-term">A buffer that owns no memory cannot be flushed</span></li><li><span class="no-term">What the CPU writes and flushes, the GPU reads</span></li></ul><p>All 10 pass.</p></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · Run the tests</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-14" data-title="Step 14 · Run the tests">
+<h3><span class="num">Step 14</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson
+TestEngine.bat 16
+REM this lesson and every one before it
+TestEngine.bat 16 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A range is widened to whole atoms</td><td>Step 10</td><td>the offset rounded down, the end rounded up</td></tr>
+<tr><td>A range at the end of the memory stops there</td><td>Step 10</td><td>the rounded end cut back to the memory's end</td></tr>
+<tr><td>Atoms of one byte change nothing</td><td>Step 10</td><td>an atom of 1, or 0, rounds nothing</td></tr>
+<tr><td>The alignment rule gives the atom to non-coherent memory only</td><td>Step 9</td><td>the larger of the alignment and the atom, only there</td></tr>
+<tr><td>The allocator says whether an allocation&#x27;s memory is coherent</td><td>Step 12</td><td>the block's memory type, <code>HOST_COHERENT</code></td></tr>
+<tr><td>The allocator flushes and invalidates only what it holds</td><td>Step 12</td><td>the block's memory against the allocation's</td></tr>
+<tr><td>Flush and Invalidate accept a buffer&#x27;s own range, and refuse any other</td><td>Step 13</td><td>the buffer's size: the offset first, then what is left</td></tr>
+<tr><td>A buffer that owns no memory cannot be flushed</td><td>Step 13</td><td>a null <code>allocator_</code> is <code>InvalidArgument</code></td></tr>
+<tr><td>The ranges MakeMappedRange builds pass the validation layer</td><td>Step 10</td><td>the layer's two atom VUIDs, and the control it must report</td></tr>
+<tr><td>What the CPU writes and flushes, the GPU reads</td><td>Step 13</td><td>flush before the submit, invalidate after the wait</td></tr>
+</table>
+<p><strong>Done when</strong> all 10 pass, and <code>TestEngine.bat 16 upto</code> passes too. Six of them run on your GPU: without a Vulkan
+device they are reported as skipped, so check the summary says 10 passing.</p>
+<div class="box"><span class="box-title">At work</span><p>A missing flush is a bug that passes on one GPU and fails on another: on coherent memory forgetting it costs nothing,
+so it can ship unnoticed, and appear only on hardware with memory that is not coherent, where the specification no
+longer guarantees the GPU sees the bytes: a flush "must be called in order to guarantee that writes to the memory object
+from the host are made available" (Step 4). Then the GPU reads old or half-written data, sometimes, depending on what
+the cache did (not run here: Step 5). Engines therefore call <code>Flush</code> after every write the GPU
+is to see and <code>Invalidate</code> before every read of what it wrote, coherent or not, and let a coherent memory type make
+those calls free, as <code>IsCoherent</code> does here. A review of upload code asks two questions of every mapped write: where is
+it flushed, and is the flush before the submit?</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why Allocate does not round the size up to an atom</summary><p>It could: then each allocation would also end on an atom. It is not needed for the rule of
+Step 3, because the next allocation starts on an atom whatever the size of this one, so the bytes between this
+allocation's end and the next atom are padding that no one else owns. Rounding the size as well would only make the
+padding part of the allocation, and change what <code>Allocation::size</code> reports.</p></details>
+<details><summary>What changes on a GPU with non-coherent memory</summary><p><code>Allocate</code> raises alignments in that memory, so slightly more of each block goes to padding. <code>Flush</code> and <code>Invalidate</code>
+reach Vulkan, and their cost is the cache work, which is expected to grow with the range (not measured here: this
+machine has no such memory): flush what was written, not the whole buffer, when only part of it changed. <code>HostVisible</code> asks only for coherent memory (Lesson 11, Step 5), so the place
+this matters first is <code>HostCached</code>, whose second choice is cached memory that is not coherent, and <code>DeviceLocal</code>,
+whose last choice is any memory type at all.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="26-images-and-layouts.html">Lesson 26</a> brings barriers, the GPU's half of Step 4, with images and their layouts.</li>
+<li><a href="68-barriers-stages-access-masks.html">Lesson 68</a> is barriers in full: stages, access masks, and what each one orders.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="15-buffers-and-staging.html"><span class="arrow">←</span> 15. Engine: Buffers and staging</a>
+<a href="../reviews/chapter-1-3.html" class="next">Part 1 · Chapter 3 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

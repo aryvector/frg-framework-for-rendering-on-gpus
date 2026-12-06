@@ -1,0 +1,19 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// One ray per pixel of a 64 x 64 view, straight down the z axis, orthographic over [-1, 1]: the custom index of the
+// instance it hits, plus one, or 0 for a miss. One invocation for each pixel, along x: 4096 of them.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout(std430, set = 0, binding = 1) writeonly buffer Out { uint hit[]; };
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    const vec2 xy = (vec2(i % 64u, i / 64u) + 0.5) / 64.0 * 2.0 - 1.0;
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, vec3(xy.x, -xy.y, 1.0), 0.001, vec3(0.0, 0.0, -1.0), 10.0);
+    while (rayQueryProceedEXT(q)) {}
+    uint v = 0u;
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT)
+        v = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)) + 1u;
+    hit[i] = v;
+}

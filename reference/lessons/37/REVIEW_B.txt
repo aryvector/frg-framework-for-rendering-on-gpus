@@ -1,0 +1,64 @@
+REVIEW_B of Lesson 37 "Frame pacing and resource rings" (independent reviewer, 2026-11-11)
+
+SUMMARY: 0 E, 2 G, 4 S. Steps 8 to 10 are sufficient, true to the answer, the header and Test37FrameRing.cpp, and not
+dictated; the two "checked only by reading it" claims hold (re-measured). One rule leans on a test that only starts
+passing a step later, without saying so.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/37 /home/you/gpud-course --out /tmp/work-0/rv/37.html
+  (built), page text extracted with playwright (/tmp/work-0/rv/37.rvB.txt), every figure screenshotted
+  (/tmp/work-0/rv/f37_*.png) and looked at.
+- Read: lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/37.lesson.md (diffed), answer FrameRing.hpp, the header,
+  Test37FrameRing.cpp, sim/summary.json, step-0/8/9.txt, chunks.json, renders/measure37.cpp, TestCraft.cpp lines 64-71,
+  Swapchain.hpp FrameContext, refimpl.cpp frameIndex_ (line 6824).
+- A replica of the three FrameToWaitFor/SlotFor tests' checks, g++ -std=c++20 (/tmp/work-0/rv/l37/t.cpp), with
+  mutations: subtract every time: 0 failing checks; filler 7 instead of 0: 0; cast before the modulo: 1 (long-run test);
+  hasPrevious written only when true: 1. So both "checked only by reading it" rules are right, and the
+  "written on every call" rule is caught by the two-slot test.
+- python3: 5,000,000,002 mod 3 = 1; (uint32_t)5,000,000,002 = 705,032,706, mod 3 = 0. Both as the page says.
+- python3 tools/check_api_names.py: 0 flagged.
+- grep of lesson.md: no @write, @why, frg/include/frg, "frg/X.hpp", include lists. Step headings unchanged.
+- sim/ files: all dated 2026-11-08 06:34 to 06:40 (before the module layout). The page's terminal (Step 7, step-0.txt
+  20-34) names "FrameRing.hpp, at YOUR IMPLEMENTATION GOES HERE" with no folder, so it does not disagree with the
+  prose's frg/include/Presentation/FrameRing.hpp. chunks.json labels the file include/frg/FrameRing.hpp, but the page does
+  not print that label.
+
+Findings
+
+1. G, Step 8, rule "the cast to uint32_t comes after the modulo". The reason cites the long-run test ("The long-run
+   test asks three slots for frame 5,000,000,002 ..."), but that test also calls FrameToWaitFor, so it passes only at
+   Step 9 (sim/summary.json: step 8 ok = the two cycling tests only). A learner who casts before the modulo sees Step 8
+   end with "2 of 7" as the page promises, and then meets the failure in Step 9, among the FrameToWaitFor tests, where
+   nothing points back at SlotFor. Fix: add to the reason "That test passes only from Step 9, since it asks
+   FrameToWaitFor too: if it alone fails there, look at this cast first." and in Step 9's rule "the frame stays 64
+   bits" say that the same test checks SlotFor's cast.
+
+2. G, Step 9, rule "with none: hasPrevious false, and the number returned is 0", and the "subtraction" rule: both are
+   true and say "checked only by reading it" (measured above). B_NOTES proposes the test case
+   CHECK(ring.FrameToWaitFor(1u, has) == 0u) with two slots; that catches both mutations. Report it to the maintainer
+   as a test to add (not a page fault). Listed so it is not lost.
+
+3. S, Step 8, rule 1 "frame k takes slot k mod slots_ | frame k takes slot k mod the slot count ...": the reason
+   repeats the rule. Give the reason: the slots are taken in turn, so the frame one full ring back is the slot's last
+   user (Step 1), which is what Step 9 relies on.
+
+4. S, Step 9, rule "hasPrevious is written on every call ... | it is an output, not something to add to": "add to" is
+   the wrong picture for a bool and can be misread. Say "it is an output: a value left from the last call must never
+   survive, so both true and false are written".
+
+5. S, Step 9, The idea writes "frame k − slots" and the rules "frame - slots_" and "slots − 1": three spellings of
+   the same count in one step. Use "the slot count" in prose and `slots_` in code-like text throughout.
+
+6. S, Step 10, rule "RecordWait adds the time ... keeps the larger": the reason gives only the test's numbers. Keep the
+   why next to it ("the worst is the one stall a mean of hundreds of frames hides", which is now only in the next
+   rule), or merge the two rules, so the rule with the requirement also carries its reason.
+
+Checked and right (no finding): every rule's test numbers against Test37FrameRing.cpp (0-3 with two slots; 0, 2, 3, 7
+with three; frames 0, 1, 2 / 2 / 1; 4 -> 2; 5 -> 4 and 1 -> 0 with one slot; huge - 3; 1000/3000/200000 -> 3, 68000,
+200000; zeros before any sample); "a 2 written in place of slots_ fails it" (both FrameRing{3}.IsFirstUseOfSlot(2) and
+FrameRing{1}.IsFirstUseOfSlot(1) change); members and their starting values (header); "constexpr and const noexcept
+repeated" (C++ requires every declaration of a constexpr function to be constexpr); Step 10's claim that Step 4's
+program timed each fence wait, and each BeginFrame, with steady_clock and RecordWait (measure37.cpp 170-176, 318-324);
+"Step 3's targets take the swapchain's frameIndex" (measure37.cpp 291) and EndFrame's "(frameIndex_ + 1) % frames"
+(refimpl.cpp 6824); TestCraft's static_assert(FrameRing{2u}.Slots() == 2u). Pseudocode matches the answer's order and
+has no line over 76. All old @why reasons are kept. Figures say what, in words; none gives the code.

@@ -1,0 +1,83 @@
+FIXES1 of Lesson 62 "Subgroups as a technique", answering REVIEW1 (8 November 2026)
+
+All 15 findings fixed; none rejected.
+
+Files changed
+- course: apps/lesson62/README.md, apps/lesson62/expected.spec (four hints), fixit/62a-*/scan.comp (ballot line),
+  fixit/62a-*/fixit.spec (new barrier check), tools/api_names_allow.txt (two SPIR-V built-in names),
+  lessons/62-subgroups-as-a-technique.html and lessons/images/62-step-9/10.png (rebuilt).
+- bundle: lessons/62/lesson.md, diagrams.py, renders/measure62.cpp, make.sh, make.out, words.out (new, empty),
+  variants.py, variants.out, sim/ (rerun); reference_apps/lesson62/shader.comp and answer/shader.comp (ballot line);
+  fixits/62a/page.md, fixed/scan.comp (ballot line), broken.txt/fixed.txt (rewritten by verify_fixits.sh).
+
+1. E ballot "for subgroupElect": the `#extension GL_KHR_shader_subgroup_ballot` line removed from the reference app,
+   the answer (still identical to it without markers: diff), fixit 62a's scan.comp (course) and fixed/scan.comp,
+   and measure62.cpp. README "What you may reuse" now: arithmetic, which turns on basic, which has subgroupElect
+   (Lesson 19's table, its line 57). Step 9 write 1 says the same; a new Step 3 paragraph shows it measured: make.sh
+   now prints the compiled reference shader's extensions, capabilities and OpGroupNonUniformElect count (make.out
+   21-23: "GL_KHR_shader_subgroup_arithmetic GL_KHR_shader_subgroup_basic", "Shader GroupNonUniform
+   GroupNonUniformArithmetic", "OpGroupNonUniformElect 1"). New @why row "only the arithmetic extension".
+2. E Step 5 "each another group's sum": measure62.cpp mode 6 now writes the totals[0..7] its place-0 invocation read
+   (inside its summing loop); make.out 13-16 print them (same as the reviewer's). Step 5 now shows 12-16 and says:
+   only totals[0] is the group's own (15, 17, 16, 15); totals 1-7 are what the group that ran before it left (129 =
+   17 + 112, 127 = 16 + 111, 128 = 15 + 113); group 0's 112 matches what the previous dispatch left (its groups 0
+   and 3 had those totals), so its 127 is right by luck; "what fits" is the first subgroup running to its end first.
+   Sums checked by hand from Value().
+3. E data race: checked in the 1.3.275 text (Vulkan-Docs tag v1.3.275, appendices/memorymodel.adoc: agents include
+   "each shader invocation"; Data Race definition; the Note "A write whose value is the same ... still considered to
+   be a write"; "Applications must: ensure that no data races occur"). Step 6 table row now "none: a data race
+   (below) that this GPU happens to run right"; the paragraph under the table explains it with those two quotes and
+   names the source; Step 9 @why subgroupElect row: "every invocation writing it would be a data race, even with the
+   same sum (Step 6)". README lists it.
+   For the owner: Lesson 58's page (Step 6, last line) still says "The 64 writes of one pixel are not a mistake, only
+   63 more than needed"; by the same text that is a data race too (64 invocations, one image location, no ordering).
+   Not changed here (another lesson's own claim).
+4. E hints: "subgroupInclusiveAdd counts its own value: place 0's total is its own v." and "Each group's totals are
+   its own: group 1 starts again from its own values." Also "as well as the local index" -> "as well as the place"
+   (this lesson's values are by place), and the barrier hint now says "after the if ..., where every invocation
+   reaches it". appsim rerun (step-9.txt carries the new hints); variants rerun.
+5. G barrier inside the if: variants.py new variant "the barrier inside the if": 8 of 8 passing, all five stages.
+   Step 9 write 4: "Then, after the if, where every invocation reaches it, barrier() (Lesson 57, Step 3)"; new @why
+   row "the barrier outside the if"; Step 6 table row "undefined behaviour that this GPU happens to run right"; the
+   paragraph under it; README lists it. Lesson 57 Step 3 checked: it quotes the SPIR-V rule.
+6. G fixit 62a: fixit.spec has `requires OpControlBarrier` (title, why, hint). Measured with a scratch copy of
+   verify_fixits.sh whose fixed scan.comp had no barrier(): "5 of 6 passing", only the barrier check fails (so the
+   why's "A shader without it can still draw the right totals on this GPU" is measured). Real run:
+   bash verify_fixits.sh /home/you/gpud-course 62a -> "ok 62a broken: not passing; fixed: PASS"; broken.txt now
+   2 of 6, with the barrier check failing too.
+7. E fixit page: "FixIt runs it with shadertool, compiled for Vulkan 1.3 as Lesson 62's shader is, and checks it
+   against fixit.spec: four running totals, and two instructions the compiled shader must have." (shadertool.cpp
+   line 574: glslangValidator -V --target-env vulkan1.3.)
+8. S @output: "Column 2's total, 6, is right. ..." plus a sentence for the new barrier failure in broken.txt.
+9. G Step 9 @seen: row 0 passes all four; row 1's four fail and are meant to, nothing writes row 1 until Step 10.
+   Step 10 @seen also written. Pixel values read from the new PNGs (row 0: 127 128 129 127; row 1 at step 10: 256
+   written, 1 3 6 7 ..., 127 at 63, 2 at 64, max 129).
+10. S "(line 16: ...)" -> "(the second line of Step 2's output: ...)"; "Line 4 above" -> "The fourth line of Step 1's
+   output".
+11. S figure subgroups: "(Step 2)" -> "(line 4 of the output above)"; also "another GPU's subgroups may be 16, 32 or 64
+   wide, or hold other places". Rendered with playwright and looked at; no overlaps, nothing outside.
+12. S Step 2 now: "Vulkan allows 128 too (Step 1): on a GPU of 128-wide subgroups a group of 64 would not have full
+   subgroups, and the index would be, in the specification's word, "unreliable"." Both checked in 1.3.275
+   interfaces.adoc (SubgroupSize: "The maximum number ... per subgroup is 128"; SubgroupLocalInvocationId note:
+   "unreliable"). The Step 2 quotes now name the 1.3.275 text as their source (checked word for word there).
+13. S README: "A shader that writes in 8 for the size would pass here ...; one that writes in 32 fails here ..." Made
+   true by measuring: variants.py new variant "the size written in as 8" (place and count): 8 of 8 passing; Step 6
+   table row added; "Four rows pass that are still mistakes"; README lists the four.
+14. S Step 1: Vulkan's range quoted from 1.3.275 (any power of two up to 128), and the vendor sizes attributed to Faith
+   Ekstrand, "Does subgroup/wave size matter?" (2020): Intel 8, 16 or 32; AMD 32 or 64; NVIDIA 32 (fetched today);
+   "None of those GPUs was here to measure."
+15. S renders/: Steps 1 and 6 now say "the maintainer's measurement ... not in your copy", as Lesson 58's fixer did.
+   Course-wide (ship renders/ or reword everywhere) remains the owner's decision.
+
+What I ran
+- bash make.sh > make.out 2> words.out, 3 times: md5 98c8d37e... identical; words.out empty; all lines <= 86.
+  @terminal ranges moved: 15-16 -> 19-20, 13-13 -> 17-17, 12-12 -> 12-16; new 21-23.
+- run_reference_apps.sh /home/you/gpud-course 62: all five stages passed. variants.py 3 times (9 variants):
+  md5 4d3576a4... identical, all lines <= 86.
+- python3 appsim.py /home/you/gpud-course 62 ../lessons/62/answer ../lessons/62/sim: step 0 stage 2, step 8
+  stage 3, step 9 4 of 8, step 10 8 of 8 (as before).
+- verify_fixits.sh 62a: ok (above).
+- bash build.sh 62: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures: all found, 0 names
+  flagged (SubgroupSize and SubgroupLocalInvocationId added to api_names_allow.txt as SPIR-V built-ins). Term links
+  read: "locations" in the memory-model quote linked to the interface-location term, wrapped [[locations]]; the
+  rest in their sense. Steps 3, 5, 6, 9, 10 and the figures looked at in chromium.

@@ -1,0 +1,74 @@
+Lesson 17 · SPIR-V reflection: B conversion notes (11 November)
+
+Steps converted: 9, 10, 11, 12, 13, 14, 15 (all of Part 3). Background steps 1 to 8 and Step 16 untouched. Built:
+lessons/17-spirv-reflection.html. check_api_names: nothing flagged for this page. Pseudocode <= 76. No @write,
+@why, include list or stale path left.
+
+Moved, not changed
+- Old @why rows are rules, reasons kept; old @write is the pseudocode; exact strings kept: "fewer than five words: too
+  short for a SPIR-V header", "the first word is not the SPIR-V magic number 0x07230203", "an instruction with a word
+  count of 0, at word N", "an instruction runs past the end of the module, at word N", "location N: an input with no
+  output writing it", "location N: the output is A wide, the input B".
+- Step 11's paragraph before its figure ("Step 5's figure showed the idea; this one has every case...") is folded into
+  @idea, and @figure factsall follows @idea. Other figures (split, sizes, kinds, reflect) moved after @idea.
+- Step 12's three helpers (HasDecoration, Decoration, MemberValue) are a rule of Step 12, as the answer's step markers
+  put them there.
+- @mine before @seen; @seen notes word for word. Kept facts: "0 passes every test too, measured", "without it every
+  test still passes (measured)" (BuiltIn), glslang's DescriptorSet 0 (renders/make.out last lines, checked), VUIDs
+  04915, 06677, 08743, the SPV_KHR_storage_buffer_storage_class history.
+- Bare stage names (`Vertex`, `Compute`, ...) are written `ShaderStage::X` (check_api_names flagged the bare ones).
+
+Added, with the evidence
+- Rules quote what Test17Reflection.cpp compares: the short-module, zero-count and past-end tests only check "not ok"
+  (no code), only the magic-number test reads InvalidSpirv; no test reads SplitSpirv's or ValidateStageInterface's
+  text beyond "location N"; the stage test reads `main` only for the compute shader; the compute push block is
+  `{ uint add; }` (Test17Modules.hpp line 19). Paths no test reaches marked "checked only by reading it": the
+  execution models other than 0, 4, 5; an array with a missing length in SpirvSizeOf.
+- Hint, compiler stumble: SpirvInstruction{opcode, span} with a uint32_t opcode is a narrowing error in braces, so
+  static_cast<uint16_t>. ReadSpirvString's `at` is a reference, so it needs a variable.
+- Step 15 rule: problems come in the order of the consumer's inputs (the "Every input is checked" test indexes
+  problems[0..2] as locations 1, 2, 3).
+
+Not verified here
+- MSVC's wording (already said on the page, Step 8).
+
+Possibly wrong, not changed
+- None found.
+
+Names to allow-list: none.
+
+== Round 2: REVIEW_B findings (11 November) ==
+Correction to round 1: "Hint, compiler stumble: ... narrowing error in braces" was not checked with g++; the reviewer
+did, and g++ 13.3 only warns. Fixed below (1).
+1 E  fixed: Step 9 hint: narrowing in braces is ill-formed C++; g++ only warns (-Wnarrowing, the reviewer's compile),
+     MSVC refuses it (not checked here); cast the opcode, and the count for tidiness.
+2 G  fixed: diagrams.py split(), kinds(), reflect(): every check and box in words (no `module.size() < 5`, no loop
+     lines); widths checked by svgkit, rendered and looked at.
+3 G  fixed: Step 11's rules give word positions and minimum lengths as facts of the format ("word 1 is the id it
+     names, the name is the string from word 2; kept in names by that id"), not as assignments.
+4 G  terminal paths: not fixed, as directed (sim/ is being regenerated; then check ranges 3-6 and 80-94).
+     Test hint: fixed, frg/tests/Test17Reflection.cpp, hint string only ("A module not starting with the SPIR-V magic
+     number is rejected"):
+       was: "0x07230203, in the very first word, checked before anything else; the error is ErrorCode::InvalidSpirv."
+       now: "0x07230203, in the very first word, checked once the module is known to hold five words; the error is
+             ErrorCode::InvalidSpirv."
+     g++ -fsyntax-only passes. Original in /tmp/work-0/b04/Test17Reflection.cpp.orig.
+5 S  fixed: Step 13 rule says Sampled 0 is not allowed in Vulkan (VUID-StandaloneSpirv-OpTypeImage-04657, checked in
+     validusage.json) and that "anything but 1 is storage" passes every test (renders/mutations.out line 24,
+     "Sampled 0 taken as storage (passes) MISSED").
+6 S  fixed: OpTypeImage with fewer than 6 operands is MAX_ENUM, checked only by reading it.
+7 S  fixed: Step 12's too-few-operands case and Step 14's non-pointer variable type say "checked only by reading it".
+8 S  fixed: Step 12's first rule states the need (lookups by id that may find nothing; "has it" vs "its value"); the
+     helper names and signatures moved to the hint.
+9 S  fixed: "Vulkan forbids a Location on a built-in (VUID-StandaloneSpirv-Location-04915)".
+10 S fixed: "The hand-made test module has a sampler with no DescriptorSet, and expects set 0."
+11 S fixed with 2: the fourth check of kinds is "a sampled image, a sampler or an acceleration structure?".
+12 S partly: Step 10's hint no longer gives the loop header (words instead); Step 14's std::tie is now in words. The
+     FRG_TRY line stays in Step 14's hint: the macro's form is the thing to learn there, and it is held.
+13 S fixed: the semicolon after SetStage(facts, w[1]) in Step 11's pseudocode is gone.
+
+For the maintainer: mistakes no test catches
+- Sampled 0 taken as storage (mutations.out MISSED; harmless, Vulkan forbids Sampled 0).
+- Execution models other than 0, 4, 5; an OpTypeImage with fewer than 6 operands; a short type in SpirvSizeOf; an
+  array with a missing length in SpirvSizeOf; a variable whose type is not a pointer; the BuiltIn check (old text:
+  "without it every test still passes (measured)"); the push block's "largest" (old text: the last passes too).

@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>65. Engine: The render graph, part one — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 65: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 65 · The render graph, part one</p>
+<p class="rail-sub">Part 3 · Chapter 2 · Session 6</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A frame as passes</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">When one pass must wait for another</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">An order</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Passes the frame does not need</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Lifetimes, and memory shared in turn</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Measured: two images in one block of memory</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">Edges</span><span class="count">6/16</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">An order, and checking one</span><span class="count">10/16</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Passes needed</span><span class="count">13/16</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Lifetimes</span><span class="count">14/16</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Memory slots</span><span class="count">16/16</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 65 · Part 3 · Chapter 2 · Session 6</span></div>
+<div class="eyebrow">Part 3 · Chapter 2 · Engine</div>
+<h1><span class="emoji">🕸️</span>Engine: The render graph, part one</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 64, about ten minutes. A colleague's radix sort puts the 4s straight after the 0s: before you
+open a hint, say which bit the first of the three splits must take, and why.</p>
+<div id="fixit-64a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 64a: The fours come before the ones</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>sort.comp</code> is Lesson 64's radix sort for one group: 64 keys from 0 to 6, three stable splits, one for
+each bit, row 1 the keys sorted. The zeros come first, as they should, and then the order goes wrong: 4s, 2s, 6s, 1s.
+FixIt runs the shader with shadertool and checks four columns against <code>fixit.spec</code>, and that the shader takes its
+places from the ballot's bit counts: five checks. Fix <code>sort.comp</code>; leave
+<code>fixit.spec</code> as it is.</p><pre><code>Fixit 64a · The fours come before the ones
+
+[1/2] checking sort.comp with shadertool
+
+
+Lesson 64 · The fours come before the ones
+
+<span class="failed">  FAILED   The ones follow the zeros</span>
+           pixel (10, 1) is rgb(5, 5, 5), expected rgb(2, 2, 2) within 0
+
+           Why this matters
+             The nine 1s are columns 10 to 18: a grey of 2. A 5 here is a key
+             4, the next key by its bits read backwards.
+
+           Hint
+             Which pass decides the order last, and so has the last word on it?
+
+<span class="failed">  FAILED   The fours are in the middle</span>
+           pixel (37, 1) is rgb(2, 2, 2), expected rgb(5, 5, 5) within 0
+
+           Why this matters
+             Columns 37 to 45 hold the nine 4s: a grey of 5.
+
+           Hint
+             The same rule as the 1s.
+
+<span class="failed">  FAILED   The largest key is last</span>
+           pixel (63, 1) is rgb(4, 4, 4), expected rgb(7, 7, 7) within 0
+
+           Why this matters
+             The nine 6s are columns 55 to 63: a grey of 7.
+
+           Hint
+             The highest bit matters most to the order, so its pass must be the
+             one whose order stands: the last.
+
+
+  2 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/64a-the-fours-come-before-the-ones/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Column 10 holds a 4 where a 1 belongs, column 37 a 1 where a 4 belongs, column 63 a 3 where a 6 belongs. The keys are
+in order of their bits read backwards: 0, 4, 2, 6, 1, 5, 3.</p><p>Run it from the course folder: <code>FixIt.bat 64a</code> on Windows, <code>./FixIt.sh 64a</code> on Linux. The code is in <code>fixit/64a-the-fours-come-before-the-ones</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 64, Step 2: in which order must the passes take the bits, and what carries the earlier passes' order through
+a later one?</p></details><details><summary>Hint 2: what it means</summary><p>Each pass orders the keys by its own bit, and keeps the earlier order only among keys equal in that bit. So the last
+pass has the last word, and the last pass here splits by bit 0: the keys end up ordered by bit 0 first, then bit 1,
+then bit 2. The bit that matters most to the order, bit 2, must be split by last.</p></details><details><summary>Answer</summary><pre><code>    for (uint b = 0u; b &lt; 3u; ++b)                               // the lowest bit first: the last pass, by the highest, decides
+</code></pre>
+<p>and <code>((key &gt;&gt; b) &amp; 1u)</code> in the pass. A least-significant-digit radix sort takes the lowest digit first; the stable
+splits are what keep each lower digit's order inside the higher one's.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 65 · The render graph, part one
+
+  16 of 16 passing.</code></pre></div>
+<p>A frame described as passes, each saying which resources it reads and which it writes, and what the framework can work
+out from that alone: which pass must wait for which, an order that keeps every wait, which passes the frame does not need,
+how long each resource lives, and which resources can share one block of memory. Measured first, on the course's GPU:
+two images bound to one block of memory, used one after the other, at the same time, and in one pass. The framework
+gains six functions, in <code>RenderGraph.cpp</code>. 16 tests, none of which needs a GPU.</p>
+<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, fifty of reading with measurements, then five steps, each
+checked.</p>
+<div class="fig"><!-- diagram:l65-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="128" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="74.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="74.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">a graph, measured</text>
+  <line x1="139" y1="47" x2="147" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="148" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="183.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="183.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="219" y1="47" x2="227" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="228" y="22" width="82" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="269.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 8</text>
+  <text x="269.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">edges</text>
+  <line x1="311" y1="47" x2="319" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="320" y="22" width="82" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="361.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="361.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">an order</text>
+  <line x1="403" y1="47" x2="411" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="412" y="22" width="82" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="453.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="453.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">needed</text>
+  <line x1="495" y1="47" x2="503" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="504" y="22" width="82" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="545.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 11</text>
+  <text x="545.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">lifetimes</text>
+  <line x1="587" y1="47" x2="595" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="596" y="22" width="82" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="637.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 12</text>
+  <text x="637.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">slots</text>
+  <line x1="679" y1="47" x2="687" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-route)"/>
+  <rect x="688" y="22" width="62" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="719.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 13</text>
+  <text x="719.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A frame as passes">
+<h3><span class="num">Step 1</span>A frame as passes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A pass is one piece of a frame's work: a shadow map drawn, a G-buffer filled (the images that hold, for each pixel, what is seen there: here its colour, <code>albedo</code>, and its <code>depth</code>), the lighting worked out from them. Each
+pass says what it touches. A <code>PassDescription</code> is a name and a list of <code>ResourceUse</code>: a resource's <span class="no-term">id</span> and an <code>Access</code>,
+<code>Read</code>, <code>Write</code> or <code>ReadWrite</code>. A resource is any image or buffer a pass reads or writes, named here by a number. The
+frame this lesson follows, six passes and seven resources, as <a href="renders/65/graph65.cpp"><code>renders/graph65.cpp</code></a> writes it:</p>
+<pre><code>    const std::vector&lt;PassDescription&gt; passes = {
+        {&quot;shadow&quot;,   {{0u, Access::Write}}},
+        {&quot;gbuffer&quot;,  {{1u, Access::Write}, {2u, Access::Write}}},
+        {&quot;ao&quot;,       {{2u, Access::Read}, {3u, Access::Write}}},
+        {&quot;lighting&quot;, {{0u, Access::Read}, {1u, Access::Read}, {3u, Access::Read}, {4u, Access::Write}}},
+        {&quot;debug&quot;,    {{2u, Access::Read}, {5u, Access::Write}}},
+        {&quot;tonemap&quot;,  {{4u, Access::Read}, {6u, Access::Write}}},
+    };
+</code></pre>
+<p>Drawn, with the names <code>graph65.cpp</code> prints for the resources. The pass <code>ao</code> is ambient occlusion: from the depth, how
+much of the light around it reaches each point.</p>
+<div class="fig"><!-- diagram:l65-frame -->
+<svg viewBox="0 0 760 322" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-frame" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">six passes; an arrow is a resource one pass writes and a later pass reads</text>
+  <rect x="20" y="40" width="110" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="75.0" y="62.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">shadow</text>
+  <rect x="20" y="170" width="110" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="75.0" y="192.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">gbuffer</text>
+  <rect x="250" y="170" width="110" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="305.0" y="192.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ao</text>
+  <rect x="250" y="250" width="110" height="36" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="305.0" y="272.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">debug</text>
+  <rect x="470" y="100" width="110" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="525.0" y="122.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">lighting</text>
+  <rect x="630" y="100" width="110" height="36" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="685.0" y="122.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">tonemap</text>
+  <line x1="130" y1="58.0" x2="468" y2="118.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="250" y="69.17647058823529" text-anchor="start" font-size="11" fill="#718096">shadow map (0)</text>
+  <line x1="130" y1="188.0" x2="468" y2="118.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="270" y="147.1764705882353" text-anchor="start" font-size="11" fill="#718096">albedo (1)</text>
+  <line x1="130" y1="188.0" x2="248" y2="188.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="160" y="204.0" text-anchor="start" font-size="11" fill="#718096">depth (2)</text>
+  <line x1="360" y1="188.0" x2="468" y2="118.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="400" y="184.54545454545456" text-anchor="start" font-size="11" fill="#718096">ao (3)</text>
+  <path d="M75.0,206 L75.0,268.0 L248,268.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="150" y="284" text-anchor="start" font-size="11" fill="#718096">depth (2)</text>
+  <text x="368" y="272" text-anchor="start" font-size="11" fill="#718096">writes debug view (5)</text>
+  <line x1="580" y1="118.0" x2="628" y2="118.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="586" y="110.0" text-anchor="start" font-size="11" fill="#718096">lit (4)</text>
+  <line x1="685.0" y1="136" x2="685.0" y2="168" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-frame)"/>
+  <text x="685.0" y="184" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">final (6)</text>
+  <text x="685.0" y="200" text-anchor="middle" font-size="11" fill="#718096">kept: presented</text>
+  <text x="20" y="312" text-anchor="start" font-size="11" fill="#718096">dashed and grey: debug, a pass the frame does not need, which Step 4 finds</text>
+</svg></div>
+<p>Nobody wrote the arrows. Each one is there because one pass writes a resource that a later pass reads. That is the
+idea a render graph rests on, and every function of this lesson follows from it. Resource 6, <code>final</code>, is the picture
+the frame presents: the one the frame keeps.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · When one pass must wait for another</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · When one pass must wait for another">
+<h3><span class="num">Step 2</span>When one pass must wait for another</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Two passes that touch one resource must keep their order when at least one of them writes it. When both only read,
+nothing changes between them, so they may run in either order, or at the same time:</p>
+<div class="fig"><!-- diagram:l65-hazards -->
+<svg viewBox="0 0 760 236" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-hazards" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">two passes, one resource: the earlier pass&#x27;s use, then the later one&#x27;s</text>
+  <rect x="20" y="36" width="90" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="65.0" y="57.3" text-anchor="middle" font-size="12" fill="#652B19">write</text>
+  <line x1="114" y1="53" x2="146" y2="53" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-hazards)"/>
+  <rect x="150" y="36" width="90" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="195.0" y="57.3" text-anchor="middle" font-size="12" fill="#1A365D">read</text>
+  <rect x="262" y="36" width="110" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="317.0" y="57.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">an edge</text>
+  <text x="388" y="58" text-anchor="start" font-size="12" fill="#2D3748">the reader needs what was written</text>
+  <rect x="20" y="84" width="90" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="65.0" y="105.3" text-anchor="middle" font-size="12" fill="#1A365D">read</text>
+  <line x1="114" y1="101" x2="146" y2="101" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-hazards)"/>
+  <rect x="150" y="84" width="90" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="195.0" y="105.3" text-anchor="middle" font-size="12" fill="#652B19">write</text>
+  <rect x="262" y="84" width="110" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="317.0" y="105.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">an edge</text>
+  <text x="388" y="106" text-anchor="start" font-size="12" fill="#2D3748">the writer must not overwrite what is still being read</text>
+  <rect x="20" y="132" width="90" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="65.0" y="153.3" text-anchor="middle" font-size="12" fill="#652B19">write</text>
+  <line x1="114" y1="149" x2="146" y2="149" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-hazards)"/>
+  <rect x="150" y="132" width="90" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="195.0" y="153.3" text-anchor="middle" font-size="12" fill="#652B19">write</text>
+  <rect x="262" y="132" width="110" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="317.0" y="153.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">an edge</text>
+  <text x="388" y="154" text-anchor="start" font-size="12" fill="#2D3748">the later value must be the one left</text>
+  <rect x="20" y="180" width="90" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="65.0" y="201.3" text-anchor="middle" font-size="12" fill="#1A365D">read</text>
+  <line x1="114" y1="197" x2="146" y2="197" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ah-l65-hazards)"/>
+  <rect x="150" y="180" width="90" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="195.0" y="201.3" text-anchor="middle" font-size="12" fill="#1A365D">read</text>
+  <rect x="262" y="180" width="110" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="317.0" y="201.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">no edge</text>
+  <text x="388" y="202" text-anchor="start" font-size="12" fill="#2D3748">nothing changes: any order, or both at once</text>
+</svg></div>
+<p><code>DependenciesOf(passes, p)</code> lists the passes that <code>p</code> must wait for, and looks only at passes declared before <code>p</code>. So
+an edge always points from an earlier pass to a later one: the edges cannot form a loop, and the order the passes were
+declared in keeps every edge. The header's note on <code>TopologicalOrder</code> says what that costs: of two passes that share a
+resource, one of them writing it, the one declared first always runs first. Passes that share nothing can still be
+reordered, as Step 3's order shows: <code>gbuffer</code> before <code>shadow</code>, <code>debug</code> before <code>ao</code>. The cost is rarely felt, since a
+pass is declared earlier because it runs earlier.</p>
+<p>For the frame of Step 1 (printed by <a href="renders/65/graph65.cpp"><code>renders/graph65.cpp</code></a> through the answer's <code>RenderGraph.cpp</code>, the code of Steps 8
+to 12; <a href="renders/65/make.sh"><code>renders/make.sh</code></a> ran it and printed <a href="renders/65/make.out"><code>renders/make.out</code></a>, this from line 20; every line shown from that file in
+Steps 2 to 5 is the answer's output):</p>
+<pre><code>each pass, and the passes it depends on:
+    shadow    nothing
+    gbuffer   nothing
+    ao        gbuffer
+    lighting  shadow, gbuffer, ao
+    debug     gbuffer
+    tonemap   lighting</code></pre>
+<p><code>ao</code> and <code>debug</code> both read <code>depth</code>, and neither depends on the other: read after read is no edge. Both depend on
+<code>gbuffer</code>, which wrote it.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · An order</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · An order">
+<h3><span class="num">Step 3</span>An order</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Any list of the passes in which each pass comes after every pass it depends on will do: a topological order. Kahn's
+algorithm makes one. Count, for each pass, the dependencies it is waiting for; the passes waiting for none are ready.
+Take a ready pass, put it next in the order, and take one off the count of each pass that waits for it; a pass whose
+count reaches 0 is ready too.</p>
+<div class="fig"><!-- diagram:l65-kahn -->
+<svg viewBox="0 0 760 372" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-kahn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="440" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="240.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">for each pass: how many of its dependencies have not run</text>
+  <text x="240.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">and, for each pass, the passes waiting for it</text>
+  <line x1="240.0" y1="62" x2="240.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-kahn)"/>
+  <rect x="20" y="96" width="440" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">ready: every pass waiting for nothing</text>
+  <line x1="240.0" y1="128" x2="240.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-kahn)"/>
+  <rect x="20" y="162" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="182.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">ready is empty?</text>
+  <text x="240.0" y="198.3" text-anchor="middle" font-size="12" fill="#652B19">asked each time round</text>
+  <line x1="240.0" y1="210" x2="240.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-kahn)"/>
+  <text x="248.0" y="231.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="550" y="162.0" width="200" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="650.0" y="182.3" text-anchor="middle" font-size="12" fill="#1C4532">return the order: every</text>
+  <text x="650.0" y="198.3" text-anchor="middle" font-size="12" fill="#1C4532">pass is in it (no loop: Step 2)</text>
+  <line x1="460" y1="186.0" x2="548" y2="186.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-kahn)"/>
+  <text x="501.0" y="180.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="244" width="440" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="240.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">take a ready pass; it is next in the order</text>
+  <line x1="240.0" y1="276" x2="240.0" y2="308" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-kahn)"/>
+  <rect x="20" y="310" width="440" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="240.0" y="330.3" text-anchor="middle" font-size="12" fill="#652B19">each pass waiting for it: one fewer to wait for</text>
+  <text x="240.0" y="346.3" text-anchor="middle" font-size="12" fill="#652B19">at 0, it is ready too; then the check again</text>
+  <path d="M20,334 L8,334 L8,186 L18,186" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l65-kahn)"/>
+</svg></div>
+<p>There is usually more than one right order. The one the answer's <code>TopologicalOrder</code> makes, and the order as declared,
+are both valid; <code>lighting</code> before <code>ao</code> is not:</p>
+<pre><code>TopologicalOrder: gbuffer, debug, ao, shadow, lighting, tonemap; OrderIsValid: yes
+the order as declared, OrderIsValid: yes
+lighting before ao, OrderIsValid: no</code></pre>
+<p>The answer takes the last ready pass first: <code>gbuffer</code> before <code>shadow</code>, then <code>debug</code> and <code>ao</code>, which <code>gbuffer</code> made
+ready. That is why the tests check an order with <code>OrderIsValid</code>, and do not compare it with one list: a test that
+demanded one order would fail a right answer.</p>
+<p>The order as declared is always one of the valid ones here (Step 2), so a <code>TopologicalOrder</code> that returned 0, 1, 2 ...
+would pass every test too (measured: renders/mutations.out, "9 order: the order as declared (passes)"). So here Kahn's algorithm gives
+nothing that the tests or later framework code use. It is written to learn the general way to order a graph, the one
+an engine needs once its passes are not declared in an order that already works.
+Later, only fixit 65a (Lesson 66's warm-up) calls <code>TopologicalOrder</code>, and the catalogue after this part shows it in an
+example; no later lesson's framework code does.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Passes the frame does not need</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Passes the frame does not need">
+<h3><span class="num">Step 4</span>Passes the frame does not need</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A pass is needed when it writes a resource whose value something needed later uses, or that the frame keeps. So the
+walk goes from the last pass back, with a set: the resources whose value is still needed, at first only <code>final</code>.</p>
+<ul>
+<li>A pass that writes (<code>Write</code> or <code>ReadWrite</code>) a resource in the set is needed.</li>
+<li>A needed pass takes out of the set what it writes with <code>Write</code>: the value before it is overwritten, so no pass before
+  it is needed for that.</li>
+<li>A needed pass puts into the set what it reads (<code>Read</code> or <code>ReadWrite</code>): the value before it is used.</li>
+<li>A pass that is not needed changes nothing in the set.</li>
+</ul>
+<div class="fig"><!-- diagram:l65-needed -->
+<svg viewBox="0 0 760 316" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-needed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">from the last pass back; the set: the resources whose value is still needed, final at first</text>
+  <rect x="20" y="34" width="100" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="54.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">tonemap</text>
+  <text x="132" y="55" text-anchor="start" font-size="12" fill="#2D3748">writes final (6): needed</text>
+  <text x="380" y="55" text-anchor="start" font-size="12" fill="#718096">final out, lit (4) in</text>
+  <text x="540" y="55" text-anchor="start" font-size="12" fill="#2D3748">{ lit }</text>
+  <rect x="20" y="76" width="100" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="70.0" y="96.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">debug</text>
+  <text x="132" y="97" text-anchor="start" font-size="12" fill="#718096">writes debug view (5): not in the set</text>
+  <text x="380" y="97" text-anchor="start" font-size="12" fill="#718096">nothing changes</text>
+  <text x="540" y="97" text-anchor="start" font-size="12" fill="#2D3748">{ lit }</text>
+  <rect x="20" y="118" width="100" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="138.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">lighting</text>
+  <text x="132" y="139" text-anchor="start" font-size="12" fill="#2D3748">writes lit: needed</text>
+  <text x="380" y="139" text-anchor="start" font-size="12" fill="#718096">lit out; 0, 1, 3 in</text>
+  <text x="540" y="139" text-anchor="start" font-size="12" fill="#2D3748">{ shadow map, albedo, ao }</text>
+  <rect x="20" y="160" width="100" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="180.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ao</text>
+  <text x="132" y="181" text-anchor="start" font-size="12" fill="#2D3748">writes ao: needed</text>
+  <text x="380" y="181" text-anchor="start" font-size="12" fill="#718096">ao out, depth (2) in</text>
+  <text x="540" y="181" text-anchor="start" font-size="12" fill="#2D3748">{ shadow map, albedo, depth }</text>
+  <rect x="20" y="202" width="100" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="222.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">gbuffer</text>
+  <text x="132" y="223" text-anchor="start" font-size="12" fill="#2D3748">writes albedo and depth: needed</text>
+  <text x="380" y="223" text-anchor="start" font-size="12" fill="#718096">both out</text>
+  <text x="540" y="223" text-anchor="start" font-size="12" fill="#2D3748">{ shadow map }</text>
+  <rect x="20" y="244" width="100" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="70.0" y="264.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">shadow</text>
+  <text x="132" y="265" text-anchor="start" font-size="12" fill="#2D3748">writes shadow map: needed</text>
+  <text x="380" y="265" text-anchor="start" font-size="12" fill="#718096">it out</text>
+  <text x="540" y="265" text-anchor="start" font-size="12" fill="#2D3748">{ }</text>
+  <text x="20" y="306" text-anchor="start" font-size="12" fill="#2D3748">A pass that is not needed changes nothing: it will not run, so what it reads is not read.</text>
+</svg></div>
+<p>The answer's <code>PassesNeeded</code>, asked for <code>final</code> (<a href="renders/65/make.out"><code>renders/make.out</code></a>, line 30):</p>
+<pre><code>PassesNeeded for final: shadow, gbuffer, ao, lighting, tonemap; not needed: debug</code></pre>
+<p><code>debug</code> is not needed: it writes <code>debug view</code>, which nothing reads. A debug <span class="no-term">view</span> left in a frame is a whole pass of
+work each frame for nothing on screen, and the graph can drop it without being told. <code>ReadWrite</code> is the case of a
+blend onto what is there: it reads the earlier value, so the pass that wrote that value stays needed.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Lifetimes, and memory shared in turn</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Lifetimes, and memory shared in turn">
+<h3><span class="num">Step 5</span>Lifetimes, and memory shared in turn</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Over an order, a resource lives from the first position in the order that touches it to the last: positions in the
+order, not the passes' numbers. Two resources whose lives do not overlap can use the same memory, one after the
+other. <code>CanAlias</code>, given in the header, says they cannot when they meet at one position, too: that pass reads one and
+writes the other. <code>AssignMemorySlots</code> gives each resource a slot: it takes the resources by their first use, and puts
+each in the lowest-numbered slot whose resources it can alias with, all of them, or in a new slot. Over the needed
+passes of Step 4, in the order declared, the answer's <code>ResourceLifetimes</code> and <code>AssignMemorySlots</code> give:</p>
+<pre><code>over the needed passes, in declared order, each resource's life and slot:
+    shadow map  positions 0 to 3   slot 0
+    albedo      positions 1 to 3   slot 1
+    depth       positions 1 to 2   slot 2
+    ao          positions 2 to 3   slot 3
+    lit         positions 3 to 4   slot 2
+    debug view  touched by no needed pass: no slot
+    final       positions 4 to 4   slot 0</code></pre>
+<div class="fig"><!-- diagram:l65-slots -->
+<svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-slots" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">positions in the order of the needed passes; a bar: a resource&#x27;s life; its colour: its slot</text>
+  <text x="196.0" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">0: shadow</text>
+  <line x1="140.0" y1="52.0" x2="140.0" y2="236.0" stroke="#CBD5E0" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="308.0" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">1: gbuffer</text>
+  <line x1="252.0" y1="52.0" x2="252.0" y2="236.0" stroke="#CBD5E0" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="420.0" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">2: ao</text>
+  <line x1="364.0" y1="52.0" x2="364.0" y2="236.0" stroke="#CBD5E0" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="532.0" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">3: lighting</text>
+  <line x1="476.0" y1="52.0" x2="476.0" y2="236.0" stroke="#CBD5E0" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="644.0" y="44" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">4: tonemap</text>
+  <line x1="588.0" y1="52.0" x2="588.0" y2="236.0" stroke="#CBD5E0" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="700.0" y1="52.0" x2="700.0" y2="236.0" stroke="#CBD5E0" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="20" y="76" text-anchor="start" font-size="12" fill="#2D3748">shadow map</text>
+  <rect x="144" y="60" width="440" height="22" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="364.0" y="75.0" text-anchor="middle" font-size="11" fill="#1A365D">slot 0</text>
+  <text x="20" y="105" text-anchor="start" font-size="12" fill="#2D3748">albedo</text>
+  <rect x="256" y="89" width="328" height="22" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="420.0" y="104.0" text-anchor="middle" font-size="11" fill="#1C4532">slot 1</text>
+  <text x="20" y="134" text-anchor="start" font-size="12" fill="#2D3748">depth</text>
+  <rect x="256" y="118" width="216" height="22" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="364.0" y="133.0" text-anchor="middle" font-size="11" fill="#652B19">slot 2</text>
+  <text x="20" y="163" text-anchor="start" font-size="12" fill="#2D3748">ao</text>
+  <rect x="368" y="147" width="216" height="22" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="476.0" y="162.0" text-anchor="middle" font-size="11" fill="#44337A">slot 3</text>
+  <text x="20" y="192" text-anchor="start" font-size="12" fill="#2D3748">lit</text>
+  <rect x="480" y="176" width="216" height="22" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="588.0" y="191.0" text-anchor="middle" font-size="11" fill="#652B19">slot 2</text>
+  <text x="20" y="221" text-anchor="start" font-size="12" fill="#2D3748">final</text>
+  <rect x="592" y="205" width="104" height="22" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="644.0" y="220.0" text-anchor="middle" font-size="11" fill="#1A365D">slot 0</text>
+  <text x="20" y="258" text-anchor="start" font-size="12" fill="#2D3748">Four slots for six resources: at position 3 four are alive at once, so no plan uses fewer.</text>
+  <text x="20" y="276" text-anchor="start" font-size="12" fill="#2D3748">Lit takes depth&#x27;s slot, which is free from position 3; final takes the shadow map&#x27;s, free from 4.</text>
+</svg></div>
+<p>Six resources in four slots. Taken by first use, the slots are never more than the most resources alive at one
+position, here four at position 3, and no plan can use fewer than that. A slot here is one image's memory, as if
+every resource were the same size; Lesson 94 plans slots for targets of different sizes.</p>
+<p>A resource the frame keeps lives past the last pass, to whoever reads it after the frame. Here <code>final</code> is written by
+the last pass, so its life ends there anyway, and nothing shows. A kept resource written earlier would give its memory
+to a later one by these rules: Lesson 98 measures exactly that (its Step 3), and plans outputs to live to the end (its Step 8).</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Measured: two images in one block of memory</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Measured: two images in one block of memory">
+<h3><span class="num">Step 6</span>Measured: two images in one block of memory</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>What sharing one block of memory does, in plain Vulkan: two 16 × 16 RGBA8 images, A and B, both bound at offset 0 of
+one block, with the validation layer's synchronization validation turned on: the part of the layer that reports a
+missing barrier, off unless asked for; this program asks, with <code>VkValidationFeaturesEXT</code> (<a href="renders/65/measure65.cpp"><code>renders/measure65.cpp</code></a>, run
+by <a href="renders/65/make.sh"><code>renders/make.sh</code></a>, the maintainer's measurement: validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU;
+Vulkan 1.4.318), heard through the program's own messenger, which takes errors only and lets the reported call go on):</p>
+<pre><code>two 16 x 16 RGBA8 images, A and B, bound at offset 0 of one memory block:
+    their sizes: 1024 and 1024 bytes
+    the layer: nothing
+A's life, then B's: A cleared red and read, then B cleared blue and read:
+    the layer: nothing
+    A, read at the end of its life:              rgba(255, 0, 0, 255)
+    B, read at the end of its life:              rgba(0, 0, 255, 255)
+    A, read again after B was written:           rgba(0, 0, 255, 255)
+A and B alive at once: A cleared red, B cleared blue, then each read:
+    the layer: nothing
+    A, which was cleared red:                    rgba(0, 0, 255, 255)
+    B, which was cleared blue:                   rgba(0, 0, 255, 255)
+one pass that reads A and writes B, B being A moved down a row (A's row r: 16r + 15):
+    the layer: nothing
+    B's row 1, which should be A's row 0, 15:    rgba(15, 0, 0, 255)
+    B's row 8, which should be A's row 7, 127:   rgba(127, 0, 0, 255)
+    B's row 15, which should be A's row 14, 239: rgba(239, 0, 0, 255)
+the synchronization check at work: A cleared, then copied out, with no barrier:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE</code></pre>
+<div class="fig"><!-- diagram:l65-one-block -->
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l65-one-block" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">A and B, two 16 x 16 images, both at offset 0 of one 1024-byte block</text>
+  <text x="20" y="62" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">in turn</text>
+  <rect x="122" y="40" width="206" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="225.0" y="61.0" text-anchor="middle" font-size="11" fill="#1A365D">A: clear red, read</text>
+  <rect x="332" y="40" width="206" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="435.0" y="61.0" text-anchor="middle" font-size="11" fill="#1C4532">B: clear blue, read</text>
+  <text x="560" y="62" text-anchor="start" font-size="12" fill="#2D3748">right: A red, B blue</text>
+  <text x="20" y="116" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">at once</text>
+  <rect x="122" y="94" width="101" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="172.5" y="115.0" text-anchor="middle" font-size="11" fill="#1A365D">A: clear red</text>
+  <rect x="227" y="94" width="101" height="34" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="277.5" y="115.0" text-anchor="middle" font-size="11" fill="#1C4532">B: clear blue</text>
+  <rect x="332" y="94" width="206" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="435.0" y="115.0" text-anchor="middle" font-size="11" fill="#2D3748">read A and B</text>
+  <text x="560" y="116" text-anchor="start" font-size="12" fill="#2D3748">A reads blue: wrong</text>
+  <text x="20" y="170" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">in one pass</text>
+  <rect x="122" y="148" width="101" height="34" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="172.5" y="169.0" text-anchor="middle" font-size="11" fill="#1A365D">A: rows written</text>
+  <rect x="227" y="148" width="311" height="34" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="382.5" y="169.0" text-anchor="middle" font-size="11" fill="#652B19">a copy reading A, writing B</text>
+  <text x="560" y="170" text-anchor="start" font-size="12" fill="#2D3748">right here; forbidden</text>
+  <text x="20" y="204" text-anchor="start" font-size="12" fill="#2D3748">The layer reported nothing in any of the three.</text>
+</svg></div>
+<ul>
+<li><strong>In turn</strong> ("A's life, then B's"): right. A read red at the end of its life, B blue at the end of its own. A read again, after
+  B was written, gives blue: A's bytes are B's now, and A, past its last use, has no value of its own. Between A's
+  last use, a copy out of it, and B's first, B's change of layout from <code>UNDEFINED</code> was a barrier whose source stage,
+  every transfer, takes in that copy: B's clear waited for it. Which barrier each edge needs is Lesson 66's subject.</li>
+<li><strong>At once</strong> ("alive at once"): A was cleared red and read blue, because B's clear, which ran after A's here, wrote over the same bytes. The
+  validation layer (1.4.357) said nothing, its synchronization checks included. Two resources alive at the same time in one
+  slot give a wrong picture and no error.</li>
+<li><strong>In one pass</strong> ("one pass"): one copy reading A and writing B, B being A <span class="no-term">moved</span> down one row. The three rows read
+  were right here, and the layer (1.4.357) said nothing. The specification forbids it, in the words the 1.4.357 validation layer carries for
+  VUID-vkCmdCopyImage-pRegions-00124: "The union of all source regions, and the union of all destination regions,
+  specified by the elements of pRegions, must not overlap in memory". This driver's copy coped; nothing promises that
+  another's will. That is why <code>CanAlias</code> counts two lives that meet at one pass as an overlap.</li>
+<li><strong>The checks at work</strong> ("the synchronization check"): A cleared, then copied out with no barrier between, a missing barrier on
+  one image, reported by layer 1.4.357 as <code>SYNC-HAZARD-READ-AFTER-WRITE</code>. The silence above was not the checks being off: what they did
+  not see was two images sharing their bytes.</li>
+</ul>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One file">
+<h3><span class="num">Step 7</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/FrameGraph/RenderGraph.cpp</code> (new)</td>
+<td><code>DependenciesOf</code>, <code>TopologicalOrder</code>, <code>OrderIsValid</code>, <code>PassesNeeded</code>, <code>ResourceLifetimes</code>, <code>AssignMemorySlots</code></td>
+<td>8 to 12</td>
+</tr>
+</tbody>
+</table>
+<p>The file belongs to the FrameGraph module, so every function of this lesson goes inside its namespace,
+<code>FRG::FrameGraph</code> (frg/src/README.md: every <code>.cpp</code> puts its definitions in its module's namespace, and names the other
+modules it uses with <code>using namespace</code> lines above it). <code>RenderGraph.cpp</code> starts as that README shows: the module's
+<code>Pch.hpp</code>, then its own header, <code>FrameGraph/RenderGraph.hpp</code>. Its six functions use nothing of another module, so it
+needs no <code>using</code> line.</p>
+<p><code>RenderGraph.hpp</code> is given, with <code>Access</code>, <code>ResourceUse</code>, <code>PassDescription</code>, <code>Lifetime</code> and <code>CanAlias</code>, and the
+declarations of part two, which Lesson 66 writes. Run <code>TestEngine.bat 65</code> (Linux: <code>./TestEngine.sh 65</code>) before writing
+anything. Two tests pass already, the ones of <code>CanAlias</code>; fourteen wait, for six functions:</p>
+<pre><code>Lesson 65 · The render graph, part one
+
+<span class="waiting">  waiting   A pass that reads what another wrote depends on it</span>
+            for DependenciesOf(std::vector&lt;PassDescription&gt; const&amp;, unsigned int), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A pass with no shared resources depends on nothing</span>
+            for DependenciesOf(std::vector&lt;PassDescription&gt; const&amp;, unsigned int), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Read after read is not a dependency</span>
+            for DependenciesOf(std::vector&lt;PassDescription&gt; const&amp;, unsigned int), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Write after read is a dependency</span>
+            for DependenciesOf(std::vector&lt;PassDescription&gt; const&amp;, unsigned int), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   The order satisfies every dependency</span>
+            for TopologicalOrder(std::vector&lt;PassDescription&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   An invalid order is rejected</span>
+            for OrderIsValid(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Edges always point forward, so the graph cannot cycle</span>
+            for DependenciesOf(std::vector&lt;PassDescription&gt; const&amp;, unsigned int), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Lifetimes span first to last use in execution order</span>
+            for ResourceLifetimes(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="ok">  ok        Resources with disjoint lifetimes may share memory</span>
+<span class="ok">  ok        Lifetimes touching at one pass may not share memory</span>
+<span class="waiting">  waiting   An order must name every pass exactly once</span>
+            for OrderIsValid(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A pass whose result nothing uses is not needed</span>
+            for PassesNeeded(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A write that a later write covers is not needed</span>
+            for PassesNeeded(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A pass that reads and writes keeps what came before it</span>
+            for PassesNeeded(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   Resources that never live at once share a memory slot</span>
+            for AssignMemorySlots(std::vector&lt;std::optional&lt;Lifetime&gt;&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+<span class="waiting">  waiting   A resource that touches another at one pass gets another slot</span>
+            for AssignMemorySlots(std::vector&lt;std::optional&lt;Lifetime&gt;&gt; const&amp;), in src/FrameGraph/RenderGraph.cpp
+
+  2 of 16 passing.  14 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 65 needs 6 functions.
+
+  src/FrameGraph/RenderGraph.cpp
+    AssignMemorySlots(std::vector&lt;std::optional&lt;Lifetime&gt;&gt; const&amp;)
+    DependenciesOf(std::vector&lt;PassDescription&gt; const&amp;, unsigned int)
+    OrderIsValid(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;)
+    PassesNeeded(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;)
+    ResourceLifetimes(std::vector&lt;PassDescription&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;)
+    TopologicalOrder(std::vector&lt;PassDescription&gt; const&amp;)</code></pre>
+<p>None of the 16 tests needs a GPU.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Edges</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Edges">
+<h3><span class="num">Step 8</span>Edges</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;uint32_t&gt; DependenciesOf(const std::vector&lt;PassDescription&gt;&amp; passes, uint32_t pass);</code></div>
+<p class="part-of-step">The job</p><p>Given the frame's passes and one of them, <code>pass</code>, list the passes it must wait for: the earlier passes it shares a
+resource with, where at least one of the two writes that resource. The result is their indices, ascending. It goes in
+the new file <code>RenderGraph.cpp</code>. Nothing can fail: it compares the passes' lists of uses.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Only the passes declared before this one.</strong> Nobody declares an edge: it is found, from what the passes touch
+   (Step 1). Looking only at earlier passes is the decision that keeps the rest of the lesson simple: every edge then
+   points from an earlier pass to a later one, so the edges can never close a loop, and the order the passes were
+   declared in keeps every edge (Step 2). Looking at later passes too would make two passes that each touch what the
+   other writes wait for each other: a loop no order can run.</li>
+<li><strong>One question for each earlier pass: do the two clash?</strong> They clash when some use of <code>pass</code> and some use of the
+   earlier pass name the same resource, and at least one of those two uses writes it: Step 2's rule, and Step 2's figure is its picture. Read and read is
+   no clash: nothing changes between two reads, so both may run at once, and an edge there would make them wait for
+   nothing.</li>
+<li><strong>"Writes", said once.</strong> <code>Write</code> and <code>ReadWrite</code> both change the resource. A small helper that answers "does this
+   access write?" keeps every comparison from forgetting <code>ReadWrite</code>, and Step 10 asks the same question.</li>
+<li><strong>Each earlier pass once.</strong> Two passes can share several resources, but the edge is between the passes. So the
+   answer for one earlier pass is kept in a flag while every pair of uses is looked at, and the pass goes into the list
+   after that, once.</li>
+<li><strong>Ascending, for nothing.</strong> The earlier passes are visited from 0 upwards, so the list comes out in ascending order,
+   as the header promises.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new <code>RenderGraph.cpp</code>, inside <code>FRG::FrameGraph</code>, in an unnamed namespace: a helper, <code>Writes</code>, that takes an
+   <code>Access</code> and returns true for anything but <code>Access::Read</code>.</li>
+<li>In <code>DependenciesOf</code>, start an empty list of pass indices.</li>
+<li>For each earlier pass, from <code>0u</code> up to but not including <code>pass</code>: set a flag to false. For every use of <code>pass</code> and
+   every use of the earlier pass: if the two name the same resource, and <code>Writes</code> is true for either of the two
+   accesses, set the flag.</li>
+<li>After looking at every pair, if the flag is set, add the earlier pass's index to the list.</li>
+<li>Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>only passes before <code>pass</code> are looked at, indices 0 to <code>pass</code> − 1</strong></td><td style="padding:4px 8px">the header (the note on <code>TopologicalOrder</code>): "Dependencies are derived only from <em>earlier</em> passes, so every edge points forward". The test "Edges always point forward, so the graph cannot cycle" gives two passes that each read what the other writes: the first must depend on nothing, the second on the first (it passes at Step 9, once <code>TopologicalOrder</code> exists). Looking at later passes too fails it and three other tests (renders/mutations.out, "8 deps: later passes too").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an edge when a use of each names one resource and at least one of the two writes it</strong></td><td style="padding:4px 8px">the header's "What must hold". Seven of the 16 tests use a frame of three passes, the three-pass frame: <code>shadow</code> writes 0, <code>gbuffer</code> writes 1, <code>lighting</code> reads 0 and 1 and writes 2. Read after write: "A pass that reads what another wrote depends on it" (<code>lighting</code> depends on <code>shadow</code> and <code>gbuffer</code>). Write after read: "Write after read is a dependency" (a <code>writer</code> after a <code>reader</code>), the hazard people forget because nothing is "produced". Counting only <code>pass</code>'s write, or only the earlier pass's, is caught by one of the two (renders/mutations.out). Write after write is an edge by the same words, and no test gives two writers of one resource to <code>DependenciesOf</code> or <code>OrderIsValid</code>, so it is checked only by reading it: an edge only when exactly one of the two writes passes every test (renders/mutations.out, "8 deps: write after write no edge (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>read and read is no edge</strong></td><td style="padding:4px 8px">the header: "Read-after-read is not a dependency, and counting one serialises a graph that had no reason to be serial". The test gives two passes that read resource 0 and expects no dependency; making it an edge is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Write</code> and <code>ReadWrite</code> both write</strong></td><td style="padding:4px 8px"><code>ReadWrite</code> changes the resource too; the header names both as writes ("writes (Write or ReadWrite)", on <code>PassesNeeded</code>). No test of this step gives a <code>ReadWrite</code>, so here it is checked only by reading it: counting only <code>Write</code> as a write passes every test (renders/mutations.out, "8 deps: ReadWrite not a write (passes)"). Step 10's tests give one.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each earlier pass at most once, however many resources the two share</strong></td><td style="padding:4px 8px">an edge is between passes. In the forward-edge test the second pass shares two resources with the first, and exactly one dependency is expected; adding the pass once for each shared resource is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>ascending</strong></td><td style="padding:4px 8px">the header: "Indices into passes, ascending". The test reads <code>lighting</code>'s as 0, then 1; descending is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A pass that reads what another wrote depends on it</span></li><li><span class="no-term">A pass with no shared resources depends on nothing</span></li><li><span class="no-term">Read after read is not a dependency</span></li><li><span class="no-term">Write after read is a dependency</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A small function in an unnamed namespace, <code>Writes(access)</code>, true for anything but <code>Access::Read</code>, says "writes" once.
+For each earlier pass, two loops over the two lists of uses, and a <code>bool</code> that records whether any pair of uses makes
+an edge; push the earlier pass after the loops, so it is pushed once.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Writes(access) = access is not Read          (Write and ReadWrite)
+
+DependenciesOf(passes, pass):
+    dependencies = empty
+    for each earlier from 0 while earlier &lt; pass:
+        edge = false
+        for each use a of passes[pass], each use b of passes[earlier]:
+            if a.resource == b.resource and
+               (Writes(a.access) or Writes(b.access)):
+                edge = true
+        if edge: append earlier
+    return dependencies                      (ascending)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>namespace
+{
+bool Writes(Access access) noexcept
+{
+    return access != Access::Read;                               // Write and ReadWrite
+}
+} // namespace
+
+std::vector&lt;uint32_t&gt; DependenciesOf(const std::vector&lt;PassDescription&gt;&amp; passes, uint32_t pass)
+{
+    std::vector&lt;uint32_t&gt; dependencies;
+    for (uint32_t earlier = 0; earlier &lt; pass; ++earlier)        // only earlier passes: every edge points forward
+    {
+        bool edge = false;
+        for (const ResourceUse&amp; mine : passes[pass].uses)
+            for (const ResourceUse&amp; theirs : passes[earlier].uses)
+                if (mine.resource == theirs.resource &amp;&amp; (Writes(mine.access) || Writes(theirs.access)))
+                    edge = true;                                 // one resource, and at least one write
+        if (edge)
+            dependencies.push_back(earlier);
+    }
+    return dependencies;                                         // ascending, as they were found
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A pass that reads what another wrote depends on it</span>
+<span class="ok">  ok        A pass with no shared resources depends on nothing</span>
+<span class="ok">  ok        Read after read is not a dependency</span>
+<span class="ok">  ok        Write after read is a dependency</span></code></pre><p>Six pass now: the four of <code>DependenciesOf</code> alone, and the two of <code>CanAlias</code>. "Edges always point forward" waits for <code>TopologicalOrder</code> as well.</p></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · An order, and checking one</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · An order, and checking one">
+<h3><span class="num">Step 9</span>An order, and checking one</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;uint32_t&gt; TopologicalOrder(const std::vector&lt;PassDescription&gt;&amp; passes);   bool OrderIsValid(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; order);</code></div>
+<p class="part-of-step">The job</p><p><code>TopologicalOrder</code> returns an order to run the passes in: every pass once, each after every pass it depends on.
+<code>OrderIsValid</code> says whether a given order is one: that it names every pass exactly once, and that each pass comes after
+all its dependencies. Both use Step 8's <code>DependenciesOf</code>; neither can fail. They share a step because the tests of the order check it by
+calling <code>OrderIsValid</code>: neither can be seen to work without the other.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Who waits for whom.</strong> <code>DependenciesOf</code> (Step 8) gives, for one pass, the earlier passes it must wait for,
+   ascending. Asked of every pass, it gives the two things Kahn's algorithm (Step 3) needs: for each pass, how many
+   passes it is still waiting for, and the reverse, for each pass the passes that wait for it. The reverse lists are
+   what let a pass, once placed, tell the passes after it.</li>
+<li><strong>The ready list.</strong> A pass waiting for nothing can run now. The list starts with every such pass.</li>
+<li><strong>Take one, release others.</strong> Take a ready pass, put it next in the order, and take one off the count of every pass
+   that waits for it; a count that reaches 0 makes that pass ready. This is Step 3 and its figure. Which ready pass is
+   taken first does not matter: every choice gives a valid order. The answer takes the last one added, which costs
+   nothing to take from a vector.</li>
+<li><strong>No check for a loop.</strong> In a general graph, passes caught in a loop never become ready, and the order comes out
+   short. Step 8's edges all point forward, so there is no loop: every pass becomes ready, and the order has them all
+   (the header's note on <code>TopologicalOrder</code>).</li>
+<li><strong>Why not simply the order as declared.</strong> It is always valid here (Step 2), and returning it passes every test
+   (measured: renders/mutations.out, "9 order: the order as declared (passes)"). So Kahn's algorithm gives nothing here
+   that the tests or later framework code use: it is written to learn the general way to order a graph, the one an
+   engine needs once its passes are not declared in an order that already works (Step 3).</li>
+<li><strong><code>OrderIsValid</code>, first: is it a list of the passes at all?</strong> As many entries as passes, each the index of a pass
+   (below the number of passes), none twice. Only then does every pass have exactly one position, and comparing
+   positions means something. The index is checked before it is used as an index, so a bad entry never reaches past
+   the end of a vector.</li>
+<li><strong>Then: every dependency strictly before its pass.</strong> With each pass's position noted, ask <code>DependenciesOf</code> (Step 8)
+   for each pass's dependencies and compare positions. A dependency at the pass's own position or after it breaks the
+   order.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>TopologicalOrder</code>, make two vectors with one entry for each pass: the passes that wait for it (a list, empty),
+   and how many passes it waits for (<code>0u</code>).</li>
+<li>For each pass, call <code>DependenciesOf</code> with the passes and that pass. For each dependency it returns: add the pass to
+   that dependency's list, and add one to the pass's count.</li>
+<li>Make a ready list holding every pass whose count is <code>0u</code>, and an empty order.</li>
+<li>While the ready list is not empty: take its last pass off it and add that pass to the order. For each pass in the
+   taken pass's list, take one off its count; if the count is now <code>0u</code>, add it to the ready list.</li>
+<li>Return the order.</li>
+<li>In <code>OrderIsValid</code>: if the order's length is not the number of passes, return <code>false</code>.</li>
+<li>Make, for each pass, a flag "seen" (false) and a position (<code>0u</code>). Walk the order by index: if an entry is not below
+   the number of passes, or names a pass already seen, return <code>false</code>; otherwise mark that pass seen, and record the
+   index as its position.</li>
+<li>For each pass, and each dependency <code>DependenciesOf</code> gives for it: if the dependency's position is at or after the
+   pass's, return <code>false</code>.</li>
+<li>Return <code>true</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>TopologicalOrder</code> returns every pass, once, each after all its dependencies</strong></td><td style="padding:4px 8px">the header's "What must hold". The tests "The order satisfies every dependency" (the three-pass frame of Step 8) and "Edges always point forward" ask for an order of the right size and require <code>OrderIsValid</code> true for it: any valid order passes, since there is usually more than one (Step 3), and a test that demanded one sequence would fail a right answer. So they rely on your <code>OrderIsValid</code> being right: the next rules. Making every pass ready at once, or turning the edges round, is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>OrderIsValid</code>: false when the order's length is not the number of passes</strong></td><td style="padding:4px 8px">the header: "as many entries as passes". An order that leaves a pass out keeps every edge it names, and never runs that pass. The test "An order must name every pass exactly once" gives <code>{0, 1}</code>, <code>{0, 2}</code> and <code>{0, 0, 1, 2}</code> for the three-pass frame; not checking the length is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>false when an entry is not below the number of passes, or names a pass already named</strong></td><td style="padding:4px 8px">the header: "each an index below that, none twice". One that names a pass twice runs it twice. The same test gives <code>{0, 1, 7}</code>, <code>{0, 1, 1}</code> and <code>{1, 1, 2}</code>, the last the right size, with <code>shadow</code> never named; allowing repeats is caught (renders/mutations.out). The index check is checked only by reading it. Without it, <code>{0, 1, 7}</code> uses 7 as an index past the end of <code>seen</code> and <code>position</code>: undefined behaviour, which no test can be trusted to catch. And a check that skipped the 7 where it should refuse the order passes every test (renders/mutations.out, "9 valid: an entry out of range skipped (passes)"): <code>lighting</code>, never placed, stays at position 0, not after its dependencies, so <code>{0, 1, 7}</code> is refused anyway.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then false when a dependency's position is at or after its pass's (<code>&gt;=</code>)</strong></td><td style="padding:4px 8px">the header: "each of its dependencies comes before it". The test "An invalid order is rejected" gives <code>{2, 0, 1}</code>, <code>lighting</code> first; not checking the dependencies is caught (renders/mutations.out). A pass is never its own dependency, so <code>&gt;</code> would pass the tests too ("9 valid: &gt; for &gt;= (passes)"): <code>&gt;=</code> says the rule.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise true</strong></td><td style="padding:4px 8px">the header says "True only when" both hold, which is the refusing half; the tests give the other half. <code>{1, 0, 2}</code> is valid for the three-pass frame: <code>gbuffer</code> and <code>shadow</code> share nothing, and may swap. Refusing an order that passed every check is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The order satisfies every dependency</span></li><li><span class="no-term">An invalid order is rejected</span></li><li><span class="no-term">Edges always point forward, so the graph cannot cycle</span></li><li><span class="no-term">An order must name every pass exactly once</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two vectors, one entry for each pass: the passes that depend on it (a <code>std::vector&lt;std::vector&lt;uint32_t&gt;&gt;</code>), and how
+many dependencies it still waits for. A <code>std::vector&lt;uint32_t&gt;</code> used from its back (<code>back</code>, <code>pop_back</code>) is a ready list
+that costs nothing to take from. In <code>OrderIsValid</code>, check that an entry is below <code>passes.size()</code> before you use it as
+an index into <code>seen</code> or <code>position</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>TopologicalOrder(passes):
+    after[p]      = empty list, for each pass p
+    waitingFor[p] = 0, for each pass p
+    for each pass p, each d of DependenciesOf(passes, p):
+        append p to after[d]; waitingFor[p] += 1
+    ready = every p with waitingFor[p] == 0
+    order = empty
+    while ready is not empty:
+        p = take the last of ready
+        append p to order
+        for each next of after[p]:
+            waitingFor[next] -= 1
+            if it is now 0: append next to ready
+    return order
+
+OrderIsValid(passes, order):
+    if order.size() != passes.size(): false
+    seen[p] = false, position[p] = 0, for each pass p
+    for each index i of order:
+        if order[i] &gt;= passes.size() or seen[order[i]]: false
+        seen[order[i]] = true; position[order[i]] = i
+    for each pass p, each d of DependenciesOf(passes, p):
+        if position[d] &gt;= position[p]: false
+    true</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>std::vector&lt;uint32_t&gt; TopologicalOrder(const std::vector&lt;PassDescription&gt;&amp; passes)
+{
+    const uint32_t count = static_cast&lt;uint32_t&gt;(passes.size());
+    std::vector&lt;std::vector&lt;uint32_t&gt;&gt; after(count);             // after[d]: the passes that depend on d
+    std::vector&lt;uint32_t&gt; waitingFor(count, 0u);                 // how many of a pass's dependencies have not run
+    for (uint32_t pass = 0; pass &lt; count; ++pass)
+        for (uint32_t d : DependenciesOf(passes, pass))
+        {
+            after[d].push_back(pass);
+            ++waitingFor[pass];
+        }
+    std::vector&lt;uint32_t&gt; ready, order;
+    for (uint32_t pass = 0; pass &lt; count; ++pass)
+        if (waitingFor[pass] == 0u)
+            ready.push_back(pass);
+    while (!ready.empty())                                       // Kahn's algorithm
+    {
+        const uint32_t pass = ready.back();
+        ready.pop_back();
+        order.push_back(pass);
+        for (uint32_t next : after[pass])
+            if (--waitingFor[next] == 0u)
+                ready.push_back(next);
+    }
+    return order;                                                // every pass: the graph has no cycle (the header)
+}
+
+bool OrderIsValid(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; order)
+{
+    if (order.size() != passes.size())                           // every pass, once
+        return false;
+    std::vector&lt;uint32_t&gt; position(passes.size(), 0u);
+    std::vector&lt;bool&gt; seen(passes.size(), false);
+    for (uint32_t i = 0; i &lt; order.size(); ++i)
+    {
+        if (order[i] &gt;= passes.size() || seen[order[i]])
+            return false;
+        seen[order[i]] = true;
+        position[order[i]] = i;
+    }
+    for (uint32_t pass = 0; pass &lt; passes.size(); ++pass)
+        for (uint32_t d : DependenciesOf(passes, pass))
+            if (position[d] &gt;= position[pass])                   // a dependency at or after the pass
+                return false;
+    return true;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The order satisfies every dependency</span>
+<span class="ok">  ok        An invalid order is rejected</span>
+<span class="ok">  ok        Edges always point forward, so the graph cannot cycle</span>
+<span class="ok">  ok        An order must name every pass exactly once</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Passes needed</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Passes needed">
+<h3><span class="num">Step 10</span>Passes needed</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;bool&gt; PassesNeeded(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; outputs);</code></div>
+<p class="part-of-step">The job</p><p>Given the passes and <code>outputs</code>, the resources the frame keeps (the picture it presents, say), say for each pass whether
+it is needed: whether anything it writes reaches what the frame keeps, directly or through later passes. The result has
+one <code>bool</code> for each pass, in the passes' order.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>One answer for each pass, "no" at first.</strong> A pass is not needed until the walk finds a reason.</li>
+<li><strong>From the last pass back.</strong> A pass is needed for what the passes after it use, so those are decided first. The walk
+   keeps a set: the resources whose value is still needed. It starts as <code>outputs</code>, what the frame keeps (Step 4); with
+   nothing kept, nothing is needed.</li>
+<li><strong>Needed: it writes something in the set.</strong> With <code>Write</code> or <code>ReadWrite</code> alike: a <code>ReadWrite</code> changes the resource,
+   so a needed value can come from it. The <code>Writes</code> helper of Step 8 answers it.</li>
+<li><strong>A pass not needed changes nothing.</strong> It will not run, so what it reads is not read, and what it writes is not
+   written: the set stays as it is, and the walk <span class="no-term">moves</span> on.</li>
+<li><strong>A needed pass, first: out goes what it overwrites.</strong> A resource it uses with <code>Write</code> loses its earlier value at
+   this pass, so no pass before it is needed for that value.</li>
+<li><strong>Then: in goes what it reads.</strong> A resource it uses with <code>Read</code> or <code>ReadWrite</code> needs the value it had before this
+   pass. Out first, then in: a pass that reads a resource with one use and writes it with another still needs what was
+   there before it, and doing the "in" last is what keeps it. Step 4's figure is this walk over Step 1's frame.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>PassesNeeded</code>, make the answer, <code>false</code> for each pass, and the set, a copy of the outputs.</li>
+<li>Walk the passes from the last back to the first.</li>
+<li>For the pass at hand: if none of its uses both writes (<code>Writes</code>, from Step 8) and names a resource in the set, go on
+   to the pass before it.</li>
+<li>Otherwise mark it needed. Then, for each of its uses with <code>Access::Write</code>, take that resource out of the set.</li>
+<li>Then, for each of its uses with <code>Access::Read</code> or <code>Access::ReadWrite</code>, put that resource into the set, if it is not
+   there already.</li>
+<li>Return the answer.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one entry for each pass, false until a pass is found needed</strong></td><td style="padding:4px 8px">the header: "One entry per pass". The tests compare the whole vector, <code>{false, true}</code> and so on; marking every pass needed is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>from the last pass back, the set starting as <code>outputs</code></strong></td><td style="padding:4px 8px">the header: "judged from the last back, with the set of resources whose value is still needed, outputs at first". With <code>outputs</code> empty nothing is needed: the test expects <code>{false, false}</code>. Walking from the first pass forward is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a pass is needed when one of its uses writes (<code>Write</code> or <code>ReadWrite</code>) a resource in the set</strong></td><td style="padding:4px 8px">the header. The test with <code>opaque</code> (writes 0) then <code>transparent</code> (<code>ReadWrite</code> 0), keeping 0, expects both needed; counting only <code>Write</code> is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a needed pass first takes out of the set each resource it uses with <code>Write</code></strong></td><td style="padding:4px 8px">the header: "what they held before it is overwritten". The test with <code>clear</code> then <code>draw</code>, both writing 0, keeping 0, expects <code>{false, true}</code>; leaving the resource in is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then puts in each resource it uses with <code>Read</code> or <code>ReadWrite</code></strong></td><td style="padding:4px 8px">the header: "what they hold before it is used"; after a <code>ReadWrite</code>, it was used, so it stays. In the test "A pass that reads and writes keeps what came before it", the case <code>counted</code> (<code>accumulate</code> uses 0 <code>ReadWrite</code> and writes 1, keeping 1) expects <code>clear</code> needed too. Putting in nothing, or only what is used with <code>Read</code>, is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>out first, then in</strong></td><td style="padding:4px 8px">the header's order, "takes ... out of the set" and then "puts in": a pass that reads a resource and writes it with a second use still needs what was there before it. In the same test, the case <code>blended</code> gives <code>blend</code> a <code>Read</code> of 0 and a <code>Write</code> of 0: in first, then out, would lose 0 and drop <code>opaque</code>; caught (renders/mutations.out, "10 needed: in first, then out").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a pass not needed changes nothing</strong></td><td style="padding:4px 8px">the header: "A pass that is not needed changes nothing". In the test "A pass whose result nothing uses is not needed", an added <code>debug</code> pass reads 1 and writes 3. Keeping 3, <code>debug</code> and <code>gbuffer</code> are needed and <code>lighting</code> is not: if <code>lighting</code> still put 0 into the set, <code>shadow</code> would be needed too, and the test expects <code>{false, true, false, true}</code>. A pass not needed that still changes the set is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A pass whose result nothing uses is not needed</span></li><li><span class="no-term">A write that a later write covers is not needed</span></li><li><span class="no-term">A pass that reads and writes keeps what came before it</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The set can be a <code>std::vector&lt;uint32_t&gt;</code> copied from <code>outputs</code>; a small lambda with <code>std::find</code> asks whether a resource
+is in it. Taking one out takes two calls, <code>live.erase(std::remove(...), live.end())</code>: <code>std::remove</code> shifts the others forward and
+returns where they end, and <code>erase</code> cuts off what is left after them. Counting down with an
+unsigned index has a trap: <code>i &gt;= 0</code> is always true. <code>for (size_t i = passes.size(); i-- &gt; 0;)</code> stops after 0.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>needed = false for each pass
+live   = a copy of outputs
+for each pass i, from the last back to 0:
+    if no use of i writes (Write or ReadWrite) a resource in live:
+        next pass                           (it changes nothing)
+    needed[i] = true
+    for each use of i with Write: take its resource out of live
+    for each use of i with Read or ReadWrite:
+        put its resource into live, if not there already
+return needed</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>std::vector&lt;bool&gt; PassesNeeded(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; outputs)
+{
+    std::vector&lt;bool&gt; needed(passes.size(), false);
+    std::vector&lt;uint32_t&gt; live(outputs.begin(), outputs.end()); // resources whose current value is still needed
+    auto isLive = [&amp;](uint32_t resource) { return std::find(live.begin(), live.end(), resource) != live.end(); };
+    for (size_t i = passes.size(); i-- &gt; 0;)                     // from the last pass back
+    {
+        bool need = false;
+        for (const ResourceUse&amp; use : passes[i].uses)
+            if (Writes(use.access) &amp;&amp; isLive(use.resource))
+                need = true;
+        if (!need)
+            continue;                                            // not needed: it changes nothing
+        needed[i] = true;
+        for (const ResourceUse&amp; use : passes[i].uses)            // overwritten here: the value before is not needed
+            if (use.access == Access::Write)
+                live.erase(std::remove(live.begin(), live.end(), use.resource), live.end());
+        for (const ResourceUse&amp; use : passes[i].uses)            // read here: the value before is needed
+            if (use.access != Access::Write &amp;&amp; !isLive(use.resource))
+                live.push_back(use.resource);
+    }
+    return needed;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A pass whose result nothing uses is not needed</span>
+<span class="ok">  ok        A write that a later write covers is not needed</span>
+<span class="ok">  ok        A pass that reads and writes keeps what came before it</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Lifetimes</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Lifetimes">
+<h3><span class="num">Step 11</span>Lifetimes</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;std::optional&lt;Lifetime&gt;&gt; ResourceLifetimes(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; order);</code></div>
+<p class="part-of-step">The job</p><p>Over an order, say how long each resource lives: the first and the last position in the order at which a pass touches
+it, as a <code>Lifetime</code>. The result has one entry for each resource <span class="no-term">id</span>, up to the largest any pass uses; an <span class="no-term">id</span> that
+no pass in the order touches has none (<code>std::nullopt</code>).</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>How many entries: from the passes, not the order.</strong> The header asks for one entry for each <span class="no-term">id</span> up to the
+   largest any pass in <code>passes</code> uses, whether the order runs that pass or not. So a first walk over every use of every
+   pass finds the largest <span class="no-term">id</span>; every entry starts empty. When no pass uses any resource, the largest is taken as 0,
+   which gives the header's single empty entry.</li>
+<li><strong>Walk the order, position by position.</strong> A life is measured along the order the frame runs in (Step 5): position 0
+   is the first pass the order names, whatever its number. So the walk goes over the order, and looks up the pass each
+   position names.</li>
+<li><strong>First sight: both ends.</strong> The first time a resource is seen, its life begins and ends at this position.</li>
+<li><strong>Each later sight: only the end <span class="no-term">moves</span>.</strong> Positions only grow, so the start is already right.</li>
+<li><strong>Untouched stays empty.</strong> An <span class="no-term">id</span> no pass of the order touches keeps its empty entry, so Step 12 gives it no slot.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ResourceLifetimes</code>, find the largest resource <span class="no-term">id</span> over every use of every pass in the passes, starting from
+   <code>0u</code>.</li>
+<li>Make the answer: one more entry than that <span class="no-term">id</span>, each an empty <code>std::optional&lt;Lifetime&gt;</code>.</li>
+<li>For each position of the order, from <code>0u</code>, and each use of the pass the order names there: if that resource's entry
+   is empty, set it to a <code>Lifetime</code> whose first and last are both this position; otherwise set only its last to this
+   position.</li>
+<li>Return the answer.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one entry for each <span class="no-term">id</span> from 0 to the largest any pass in <code>passes</code> uses</strong></td><td style="padding:4px 8px">the header: "One entry per resource <span class="no-term">id</span>, up to the largest <span class="no-term">id</span> any pass in passes uses". The test with the order <code>{1}</code> requires exactly 3 entries for the three-pass frame (Step 8), whose passes use 0, 1 and 2: the largest is found over all the passes, not only those in the order. Finding it over the order's passes only is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>when no pass uses any resource, a single entry, empty</strong></td><td style="padding:4px 8px">the header says so. No test gives such passes: checked only by reading it (renders/mutations.out, "11 lifetimes: no entry when no pass uses one (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an <span class="no-term">id</span> no pass of the order touches stays empty</strong></td><td style="padding:4px 8px">the header: "nullopt for an <span class="no-term">id</span> no pass in order touches". The order <code>{1}</code> runs <code>gbuffer</code> alone: entries 0 and 2 must be empty; giving every <span class="no-term">id</span> a life is caught (renders/mutations.out, "11 lifetimes: every <span class="no-term">id</span> gets one").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>positions, not pass numbers</strong></td><td style="padding:4px 8px">the header: "positions in the order, not pass indices". With the order <code>{1, 0, 2}</code>, resource 0 (<code>shadow</code>'s, pass 0) must start at position 1, and resource 1 at 0; pass numbers are caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first touch sets both ends; a later touch sets only <code>last</code></strong></td><td style="padding:4px 8px">the header: the first and the last position. In the order <code>{0, 1, 2}</code> resource 0 must be <code>{0, 2}</code> and resource 2 <code>{2, 2}</code>. An end that never <span class="no-term">moves</span>, and a start that <span class="no-term">moves</span> too, are each caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Lifetimes span first to last use in execution order</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::max</code> over every use's resource gives the largest <span class="no-term">id</span>; a vector of <code>largest + 1</code> <code>std::optional&lt;Lifetime&gt;</code> starts
+all empty. <code>lifetime-&gt;last</code> reaches into an optional that has a value.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>largest = the largest resource id any use of any pass names (0 if none)
+lifetimes = largest + 1 entries, all empty
+for each position in order:
+    for each use of passes[order[position]]:
+        if lifetimes[use.resource] is empty:
+            lifetimes[use.resource] = Lifetime{position, position}
+        else:
+            lifetimes[use.resource].last = position
+return lifetimes</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>std::vector&lt;std::optional&lt;Lifetime&gt;&gt; ResourceLifetimes(const std::vector&lt;PassDescription&gt;&amp; passes,
+                                                       const std::vector&lt;uint32_t&gt;&amp; order)
+{
+    uint32_t largest = 0u;
+    for (const PassDescription&amp; pass : passes)
+        for (const ResourceUse&amp; use : pass.uses)
+            largest = std::max(largest, use.resource);
+    std::vector&lt;std::optional&lt;Lifetime&gt;&gt; lifetimes(largest + 1u);
+    for (uint32_t position = 0; position &lt; order.size(); ++position)    // positions in the order, not pass indices
+        for (const ResourceUse&amp; use : passes[order[position]].uses)
+        {
+            std::optional&lt;Lifetime&gt;&amp; lifetime = lifetimes[use.resource];
+            if (!lifetime)
+                lifetime = Lifetime{position, position};
+            else
+                lifetime-&gt;last = position;
+        }
+    return lifetimes;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>14 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Lifetimes span first to last use in execution order</span></code></pre></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Memory slots</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Memory slots">
+<h3><span class="num">Step 12</span>Memory slots</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::optional&lt;uint32_t&gt;&gt; AssignMemorySlots(const std::vector&lt;std::optional&lt;Lifetime&gt;&gt;&amp; lifetimes);</code></div>
+<p class="part-of-step">The job</p><p>Given each resource's lifetime (Step 11's result), give each resource a memory slot, so that resources in one slot
+never live at the same time. The result has one entry for each entry of <code>lifetimes</code>: its slot number, or empty for a
+resource with no lifetime.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Only resources that live.</strong> An empty lifetime (Step 11: no pass of the order touches it) needs no memory: its
+   entry stays empty, and it takes no part in the placing.</li>
+<li><strong>Taken by first use.</strong> The resources are placed in the order their lives start (the <code>first</code> of Step 11's
+   <code>Lifetime</code>), and a tie keeps the <span class="no-term">ids</span>' order, lower first. Taken that way, the slots are never more than the most
+   resources alive at one position (Step 5), and no plan can use fewer. A sort that keeps ties in their order, a stable
+   sort, gives the tie rule for nothing.</li>
+<li><strong>The lowest slot that fits.</strong> A slot fits a resource when the resource can share memory with every resource already
+   in it: one alive beside any of them would share its bytes while both are in use (Step 6, "at once"). <code>CanAlias</code>,
+   given in the header, says whether two lifetimes may share: true only when one ends strictly before the other
+   starts. Lives that meet at one position overlap, because at that position one pass reads one and writes the other
+   (Step 6, "in one pass").</li>
+<li><strong>None fits: a new slot.</strong> It is numbered next, after the slots already open, so slots are numbered 0, 1, 2 ... in
+   the order they open.</li>
+<li><strong>Write it down twice.</strong> The resource's entry gets the slot's number, and the slot's list gets the resource, for the
+   resources after it to be checked against. Step 5's figure is this placing for Step 1's frame.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>AssignMemorySlots</code>, collect the <span class="no-term">ids</span> whose lifetime is not empty, in <span class="no-term">id</span> order.</li>
+<li>Sort them by their lifetime's first position with <code>std::stable_sort</code>, so that a tie keeps the <span class="no-term">ids</span>' order.</li>
+<li>Make the answer, one empty entry for each entry of the lifetimes, and an empty list of slots, each slot a list of
+   resource <span class="no-term">ids</span>.</li>
+<li>For each <span class="no-term">id</span> in the sorted order: look through the slots from slot <code>0u</code> for the first in which <code>CanAlias</code> holds
+   between this resource's lifetime and the lifetime of every resource already in it.</li>
+<li>If none fits, open a new, empty slot at the end of the list, and take that one.</li>
+<li>Add the <span class="no-term">id</span> to that slot's list, and set the <span class="no-term">id</span>'s entry in the answer to the slot's number.</li>
+<li>Return the answer.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one entry for each entry of <code>lifetimes</code>; empty where the lifetime is empty</strong></td><td style="padding:4px 8px">the header: "One entry per resource: its slot, or nullopt for a resource nothing touches". The first slot test gives five entries, the last empty, and expects five entries back, the last empty; giving a resource with no life slot 0 is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the resources are taken by their first use</strong></td><td style="padding:4px 8px">the header: "placed in order of first use"; Step 5: the fewest slots possible. Taken by <span class="no-term">id</span>, the second slot test's resource 2, first used at position 5, would take slot 0, and resource 3, alive from position 3, would need a third slot. The test expects resource 3 in slot 0 and resource 2 in slot 1; taking them by <span class="no-term">id</span> is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a tie in first use is taken by <span class="no-term">id</span>, lower first</strong></td><td style="padding:4px 8px">the header: "and of <span class="no-term">id</span> for a tie": a result the tests can predict. The test gives two resources both first used at position 0 and expects slots <code>{0, 1, 0}</code>; higher <span class="no-term">id</span> first is caught (renders/mutations.out). <code>std::stable_sort</code> keeps that order; <code>std::sort</code> kept it too, with libstdc++, which sorts so few by insertion (renders/mutations.out, "12 slots: std::sort for std::stable_sort (passes)"), and nothing promises it will. MSVC's <code>std::sort</code> was not tried here.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each goes in the lowest-numbered slot whose resources it can all alias with</strong></td><td style="padding:4px 8px">the header; Step 6, at once: a resource alive with any one of them would share its bytes while both are in use. The first slot test, by first use: A takes slot 0; D meets A at position 1, so it opens slot 1; B and C then fit slot 0. Checking a slot's first resource only, or opening a new slot for every resource, is caught (renders/mutations.out). Checking its last resource only passes every test ("(passes)"), and is no mistake while the resources come by first use: a slot's resources then end in turn, so the last one ends latest.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>"can alias" is <code>CanAlias</code>, strictly</strong></td><td style="padding:4px 8px">the header: "Touching at a single pass is an overlap"; Step 6, in one pass. The second test's resource 1 starts at position 2, where resource 0 ends, and must not join it in slot 0; letting touching lives share is caught (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no slot fits: a new one, numbered next</strong></td><td style="padding:4px 8px">the header: "into a new slot, numbered next". The tests read the numbers: D of the first test must be in slot 1. Putting a resource that fits nowhere in slot 0 is caught (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Resources that never live at once share a memory slot</span></li><li><span class="no-term">A resource that touches another at one pass gets another slot</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Collect the <span class="no-term">ids</span> that have a lifetime into a vector, then <code>std::stable_sort</code> it with a comparison of their <code>first</code>.
+Keep, for each slot, the list of resources in it (a <code>std::vector&lt;std::vector&lt;uint32_t&gt;&gt;</code>): a slot fits when
+<code>CanAlias</code> holds against every one of them. <code>emplace_back()</code> opens a new, empty slot.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>resources = every id r whose lifetime is not empty
+stable-sort resources by lifetimes[r].first
+slotOf = one empty entry for each entry of lifetimes
+slots  = empty list of slots, each a list of resources
+for each r of resources:
+    slot = the lowest slot whose every resource other
+           has CanAlias(lifetime of r, lifetime of other)
+    if there is none: open a new slot at the end; slot = it
+    append r to slots[slot]; slotOf[r] = slot
+return slotOf</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/FrameGraph/RenderGraph.cpp</code></p><pre><code>std::vector&lt;std::optional&lt;uint32_t&gt;&gt; AssignMemorySlots(const std::vector&lt;std::optional&lt;Lifetime&gt;&gt;&amp; lifetimes)
+{
+    std::vector&lt;uint32_t&gt; resources;
+    for (uint32_t r = 0; r &lt; lifetimes.size(); ++r)
+        if (lifetimes[r])
+            resources.push_back(r);
+    std::stable_sort(resources.begin(), resources.end(),        // by first use; by id for a tie
+                     [&amp;](uint32_t a, uint32_t b) { return lifetimes[a]-&gt;first &lt; lifetimes[b]-&gt;first; });
+    std::vector&lt;std::optional&lt;uint32_t&gt;&gt; slotOf(lifetimes.size());
+    std::vector&lt;std::vector&lt;uint32_t&gt;&gt; slots;                    // the resources in each slot
+    for (uint32_t r : resources)
+    {
+        uint32_t slot = 0u;
+        for (; slot &lt; slots.size(); ++slot)                      // the lowest slot it fits
+        {
+            bool fits = true;
+            for (uint32_t other : slots[slot])
+                fits = fits &amp;&amp; CanAlias(*lifetimes[r], *lifetimes[other]);
+            if (fits)
+                break;
+        }
+        if (slot == slots.size())
+            slots.emplace_back();                                // none: a new one
+        slots[slot].push_back(r);
+        slotOf[r] = slot;
+    }
+    return slotOf;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 16 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 65 · The render graph, part one
+
+  16 of 16 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Resources that never live at once share a memory slot</span></li><li><span class="no-term">A resource that touches another at one pass gets another slot</span></li></ul></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Run the tests</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-13" data-title="Step 13 · Run the tests">
+<h3><span class="num">Step 13</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 65)
+TestEngine.bat 65
+REM this lesson and every one before it
+TestEngine.bat 65 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A pass that reads what another wrote depends on it</td><td>Step 8</td><td>read after write</td></tr>
+<tr><td>A pass with no shared resources depends on nothing</td><td>Step 8</td><td>no false edge</td></tr>
+<tr><td>Read after read is not a dependency</td><td>Step 8</td><td>two reads</td></tr>
+<tr><td>Write after read is a dependency</td><td>Step 8</td><td>the edge nothing is produced for</td></tr>
+<tr><td>The order satisfies every dependency</td><td>Step 9</td><td>checked with <code>OrderIsValid</code></td></tr>
+<tr><td>An invalid order is rejected</td><td>Step 9</td><td>the check checks</td></tr>
+<tr><td>Edges always point forward, so the graph cannot cycle</td><td>Step 9</td><td>no loop by design</td></tr>
+<tr><td>Lifetimes span first to last use in execution order</td><td>Step 11</td><td>positions, not passes; an <span class="no-term">id</span> not touched has none</td></tr>
+<tr><td>Resources with disjoint lifetimes may share memory</td><td>before you start</td><td>given</td></tr>
+<tr><td>Lifetimes touching at one pass may not share memory</td><td>before you start</td><td>given</td></tr>
+<tr><td>An order must name every pass exactly once</td><td>Step 9</td><td>every pass, once</td></tr>
+<tr><td>A pass whose result nothing uses is not needed</td><td>Step 10</td><td>the debug pass</td></tr>
+<tr><td>A write that a later write covers is not needed</td><td>Step 10</td><td><code>Write</code> ends the need</td></tr>
+<tr><td>A pass that reads and writes keeps what came before it</td><td>Step 10</td><td><code>ReadWrite</code> keeps it, and so do a <code>Read</code> and a <code>Write</code></td></tr>
+<tr><td>Resources that never live at once share a memory slot</td><td>Step 12</td><td>four in two; a tie by <span class="no-term">id</span></td></tr>
+<tr><td>A resource that touches another at one pass gets another slot</td><td>Step 12</td><td>by first use, strictly</td></tr>
+</table>
+<p><strong>Done when</strong> all 16 pass, and <code>TestEngine.bat 65 upto</code> passes too. None needs a GPU.</p>
+<p>The maintainer made 40 small changes to the reference implementation's code for this lesson, one at a time, and ran
+these tests on each. That code has the same logic as "my code" in Steps 8 to 12, in shorter names, except its
+<code>TopologicalOrder</code>, which is written another way: <a href="renders/65/mutations.py"><code>renders/mutations.py</code></a> first puts the answer's <code>TopologicalOrder</code>
+in its place, so every change was made to the functions this page writes (<a href="renders/65/mutations.py"><code>renders/mutations.py</code></a>; its output, <a href="renders/65/mutations.out"><code>renders/mutations.out</code></a>, 20 tests in each run: the 16 here and
+the 4 of TestCraft.cpp, linked into every run). Each of the 32 changes that breaks a rule the tests can see was caught
+by at least one test. The 8 marked "(passes)" were not, and are not meant to be: each gives results these tests accept.
+Four break a rule no test here reaches, so the page calls it "checked only by reading it": <code>ReadWrite</code> not counted as
+a write in <code>DependenciesOf</code>, and write after write not counted as an edge (both Step 8), no entry at all when no pass uses a resource (Step 11), and <code>std::sort</code> for
+<code>std::stable_sort</code> (Step 12; libstdc++ sorts so few by insertion, which keeps ties in order; MSVC's <code>std::sort</code> was not
+tried here). Four give the same answers here: <code>&gt;</code> for <code>&gt;=</code> in <code>OrderIsValid</code>, since a pass is never its own
+dependency; an entry out of range skipped by <code>OrderIsValid</code>, since the one such order the tests give is refused for its
+missing pass (Step 9); a slot checked against its last resource only, since resources taken by first use end in turn in their
+slot; and <code>TopologicalOrder</code> returning the order as declared, which is always valid here (Step 3).</p>
+<div class="box"><span class="box-title">At work</span><p>Engines that build each frame from passes this way often call the graph a frame graph or a render graph. Each pass
+declares what it reads and writes, and from that the engine orders the passes, drops what nothing uses, and lets
+short-lived targets share memory. The habit worth taking from this lesson is Step 6's: memory shared between two
+targets is a fact no validation message reported here, so the plan itself has to be right, and checked by tests like
+these.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="66-the-render-graph-part-two.html">Lesson 66</a> turns each edge into the barrier it needs: stages, access masks and layouts, derived from
+  what each pass does with a resource.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="64-wave-level-algorithms.html"><span class="arrow">←</span> 64. Wave-level algorithms</a>
+<a href="../reviews/chapter-3-2.html" class="next">Part 3 · Chapter 2 review <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

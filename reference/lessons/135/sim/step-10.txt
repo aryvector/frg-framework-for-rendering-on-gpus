@@ -1,0 +1,135 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/furnace.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 135a · The rendering equation: a furnace test
+
+  FAILED   The furnace's walls bring back their light times the bounces plus one
+           pixel (20, 20) is rgb(28, 33, 38), expected rgb(140, 166, 191)
+           within 2
+
+           Why this matters
+             Every surface of the furnace gives off E = (0.11, 0.13, 0.15) and
+             its walls reflect all they receive, so a path of 4 bounces
+             collects E five times: once where the camera's ray lands and once
+             after each bounce, 5 E = (0.55, 0.65, 0.75). A loop that stops one
+             bounce early collects 4 E: (112, 133, 153) (measured, Lesson 135,
+             Step 6).
+
+           Hint
+             The loop runs for bounce = 0 up to and including maxBounces; it
+             adds the emission at every surface, and leaves after adding it at
+             the last.
+
+  FAILED   No seam between the furnace and FurnaceRadiance
+           region (5, 226) to (120, 250): spread 0.2601, expected between
+           0.0000 and 0.0030
+
+           Why this matters
+             The 12 rows at the bottom of the left half are painted with
+             FurnaceRadiance(E, 1, 4), Lesson 134's closed form, worked out on
+             the CPU and pushed; the rows above them are the GPU's paths. Where
+             both are right they are one colour and this band, half of each,
+             has no spread. A loop with a bounce too few or too many, or the
+             CPU's answer asked for the wrong bounces, draws a line across it:
+             spread 0.065 for both (measured, Lesson 135, Step 6).
+
+           Hint
+             push.furnace is FurnaceRadiance(kEmission, (1, 1, 1), maxBounces):
+             the same E and the same bounce count as the shader's.
+
+  FAILED   The white band vanishes in the furnace
+           region (100, 50) to (150, 72): mean brightness 0.1294, expected
+           between 0.6450 and 0.6550
+
+           Why this matters
+             The ball's top band is white, its directions cosine-weighted: f =
+             1 / pi, pdf = cos(theta) / pi, so f x cos(theta) / pdf is exactly
+             1 and every path from it brings back 5 E, the walls' colour,
+             brightness 0.650. Without the cosine term the weight is 1 /
+             cos(theta), far above 1; with f the albedo alone, not over pi,
+             every bounce is pi times too bright. Either way the band is white,
+             brightness 1 (measured, Lesson 135, Step 6).
+
+           Hint
+             f is the albedo over pi; the cosine is dot(w, n); pdf is dot(w, n)
+             over pi; the weight is f x cos(theta) / pdf.
+
+  FAILED   The coated band conserves energy: it vanishes too
+           region (50, 96) to (200, 118): mean brightness 0.1294, expected
+           between 0.6450 and 0.6550
+
+           Why this matters
+             This band is white under a clear coat (Lesson 38): the coat
+             reflects F, Schlick's share, and lets 1 - F through to the white
+             beneath. Chosen with probability F and 1 - F, each is weighted by
+             its share over its probability, 1, and the band is the walls'
+             colour. With the white's f left at 1 / pi, not (1 - F) / pi, the
+             band reflects F + 1 = more than it receives, and comes out
+             brighter at the rim: 0.676. The mirror weighted F, not F over the
+             probability of choosing it, comes out darker: 0.626 (measured,
+             Lesson 135, Step 6).
+
+           Hint
+             The diffuse f under the coat is (1 - F) / pi, and its pdf (1 - F)
+             x cos(theta) / pi: the probability of choosing the white, times
+             the cosine-weighted density.
+
+  FAILED   The grey band reflects half: E plus half of four E
+           region (90, 145) to (160, 165): mean brightness 0.1294, expected
+           between 0.3850 and 0.3950
+
+           Why this matters
+             The third band has an albedo of 0.5. Its pixels collect E where
+             the camera's ray lands, and then half of what each of the four
+             bounces brings: E + 0.5 x 4 E = 3 E = (0.33, 0.39, 0.45),
+             brightness 0.390. The throughput multiplied before the emission is
+             added gives 0.259; the emission added without the throughput,
+             0.650 (measured, Lesson 135, Step 6).
+
+           Hint
+             f = 0.5 / pi on this band; each surface adds throughput x E, and
+             only then is the throughput multiplied by the bounce's weight.
+
+  FAILED   Uniform directions: right on average
+           region (100, 188) to (150, 198): mean brightness 0.1294, expected
+           between 0.6350 and 0.6650
+
+           Why this matters
+             The bottom band is white with directions uniform over the
+             hemisphere: pdf = 1 / (2 pi), so each sample's weight is (1 / pi)
+             x cos(theta) x 2 pi = 2 cos(theta), on average 1. Its pixels
+             average the walls' 0.650. A pdf of 1 / pi halves the weight and
+             the band comes out dark: 0.390, the grey band's (measured, Lesson
+             135, Step 6).
+
+           Hint
+             The hemisphere is 2 pi of solid angle: the uniform pdf is 1 / (2
+             pi).
+
+  FAILED   Uniform directions: grainy
+           region (100, 188) to (150, 198): spread 0.0000, expected between
+           0.0200 and 1.0000
+
+           Why this matters
+             The weight 2 cos(theta) is 0 at the horizon and 2 straight up, so
+             each path brings back a different amount and the band is grainy,
+             0.035 here at 64 paths a pixel. Weighted by the albedo alone, as
+             if the directions were cosine-weighted, every path brings back the
+             same, and the band has no grain, spread 0.0001 (measured, Lesson
+             135, Step 6): right here only because the furnace is the same in
+             every direction.
+
+           Hint
+             The weight is f x cos(theta) / pdf for every way of choosing; only
+             the cosine-weighted pdf cancels the cosine.
+
+
+  2 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

@@ -1,0 +1,109 @@
+REVIEW_C of Lesson 33 "Tangent space and normal mapping" (independent reviewer, 11 November 2026)
+
+SUMMARY: The shader, both specs, the 12 measured mistakes and the six questions' arithmetic all hold when re-run; the
+page builds clean with no sideways scroll. Every check of both specs passes a correct shader under every change of
+texture level and derivative I could simulate, so it should pass on another GPU; the strip's margin is thin, and a
+sturdier region was found and measured. Three errors: two questions whose answers the page prints above them, and a
+spec comment that points to the wrong step. Four suggestions.
+
+WHAT I RAN (lavapipe, FRG_NO_RECORD=1, nice)
+- ./shadertool.sh --file /tmp/bundle/lessons/33/shaders/step-12.frag --check shader-specs/lesson33.spec --verbose
+    Lesson 33 · Tangent space and normal mapping ... 7 of 7 passing.
+- the same with shader-specs/lesson33-sphere.spec
+    Lesson 33 · Tangent space and normal mapping, on the low-poly sphere ... 5 of 5 passing.
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/33-variants.out (run in turn/): identical to
+  turn/variants.out (apart from one Pillow DeprecationWarning on stderr). Every mistake the page names is there with
+  the counts and reds the page gives. I also checked "every pixel of the strip 7 to 9 darker" from the PNGs: 7 to 9.
+- Page: python3 lesson.py ... --out /tmp/work-0/rvC/33.html; it matches lessons/33-tangent-space.html except for the
+  bottom navigation. check_api_names: 0 flagged. Playwright on the course page at 390 and 1280 px with every held part
+  open: scrollWidth 390 / 1280, nothing wider. All seven figures looked at (decode, frame, solve, hand, mirror,
+  whole, route). The numbers in them (203/255 = 0.796 and so on, Cramer's rule, the mirror's -95) are right.
+- Practice declarations + answer == shaders/step-12.frag (whitespace aside): True.
+- SPIR-V (glslangValidator -V | spirv-dis): 1 OpSelect, 0 OpBranchConditional: the page's "? : compiles to OpSelect"
+  holds.
+- Questions recomputed with python3: Q1 -0.41176 (page -0.412, tol 0.005), Q2 47.5, Q3 0 (x 95/47.5 = 2), Q4 dP/dv
+  (0, 0, 95)/47.5 = (0, 0, 2), N x T = (0, 0, -1), dot -2; Q5 det -47.5, x -2; Q6 n = (0.0196, 0.8353, -0.5529) / 1.0019,
+  z -0.5519. Every wrong answer in turn/questions.out falls outside its tolerance.
+- PORTABILITY probes (/tmp/work-0/rvC/probe/, evalspec.py evaluates a spec's pixels and regions on a render):
+  - textureQueryLod at the check pixels: sphere-low -1.59, -1.75, -1.28, -1.94 and -1.94 to -1.97 over the strip
+    (magnified: the top level always); the plane 0.41 to 1.0 (minified, a blend of levels).
+  - the answer with texture(u_tex, v_uv, bias) for bias -1, -0.5, +0.5, +1, with textureLod 0, with dFdxCoarse/Fine:
+      sphere spec: every value unchanged (strip 0.4408 each time);
+      plane spec: at most 1 off, at bias +1.
+  - no Gram-Schmidt at every bias: strip 0.4218 (fails each time); no normalize at the end at every bias: (152, 113)
+    224 (fails each time).
+  - three frames written another correct way (sign() for the handedness; T normalized before the Gram-Schmidt step;
+    dP/du from inverse(mat2(duvdx, duvdy))): 5 of 5 and 7 of 7, the strip 0.4408.
+  - 3x3 neighbourhood range (red) of the answer at the sphere pixels: 4, 1, 0, 3; at the plane pixels 11, 21, 39, 9, 2
+    (gradients of at most 20 levels a pixel; pixel centres are exact, so no correct GPU moves them by 6).
+
+PORTABILITY, CHECK BY CHECK (does a correct shader pass on any conformant GPU?)
+- lesson33.spec, the five pixels: yes. The plane is minified (lambda 0.4 to 1.0), but the map is smooth enough that
+  shifting lambda by a whole level moves no pixel by more than 1. dP/du solved from both derivatives is the same for
+  coarse and fine derivatives (on a flat triangle P is linear in uv). OpDPdx and OpDPdy: yes, because shadertool
+  compiles with glslang, not with the driver.
+- lesson33-sphere.spec, the four pixels: yes. They are magnified by 1.3 levels or more (level choice cannot matter),
+  their 3x3 ranges are 4 or less, and tolerance is 6.
+- the strip, 0.432 to 0.450: probably yes, but with a thin margin. It does not depend on the texture level or the
+  derivative mode (measured above). What is left is arithmetic: Vulkan lets the float-to-UNORM store take either
+  neighbouring integer ("one of the two ... closest", fundamentals.adoc), and lets bilinear weights be as coarse as
+  1/16. Both are well under the margin, which is -0.0088 / +0.0092 of mean brightness: about 2.2 levels of the
+  average of r, g, b, or about 3.6 levels of red at every pixel of the strip. See finding 4 for a sturdier region.
+
+FINDINGS
+
+1. E  Step 11, question "dP/du, solved" (answer 0): the page prints the answer above it.
+   Where: Step 10's table, row dP/du, dP/dv, column "On this plane": "(2, 0, 0) and (0, 0, 2)". The question's steps
+   are, as it says, "the plane's own", so the z asked for is the 0 printed in that row.
+   Rule: "A question must not be answered on the page above it (a table or figure that prints the number)."
+   Fix: in the table write "along x, and along z" with no numbers (or "each 2 units per unit of uv"), and let the
+   question's worked answer carry (2, 0, 0); or ask for the x component, 2, and leave the table's numbers out.
+
+2. E  Step 11, question "Which way N x T points" (answer -2): the page prints the answer above it.
+   Where: Step 10's bullet "Its sign, from dP/dv": "the dot product itself is the length of dP/dv times a cosine,
+   -2 on this plane, because v covers 1 over 2 units of z."
+   Fix: drop "-2 on this plane" from the bullet (the worked answer already says it), e.g. "the dot product itself is
+   the length of dP/dv times a cosine, so it is not 1 on its own".
+
+3. E  shader-specs/lesson33.spec, header comment (line 4): "Lambert in the plane's orange, (0.9, 0.5, 0.3) times
+   (0.08 + diffuse) (Lesson 33, Step 9)". Step 9 no longer states the light (the declarations moved out of it in this
+   conversion; lesson.md.preC's Step 9 held Light()). The light is stated in Step 2 and given in Step 12's practice.
+   Fix: "(Lesson 33, Steps 2 and 12)".
+
+4. S  The strip check is the thinnest check of the two specs (see PORTABILITY). Measured options:
+   - The upper bound guards nothing by itself. The two mistakes above it, the matrix transposed (0.4546) and the
+     handedness as a length (0.5171), already fail two and three other checks of the sphere. It could go to 0.47.
+     The lower bound cannot move: 0.432 is already about halfway to the mistake's 0.4218.
+   - A sturdier region, measured: the low-poly sphere with the light at the camera, `light 0 1.2 3.5`.
+     region 161 132 165 136: answer 0.0976; with texture bias +-0.5 and with coarse derivatives 0.0976; without the
+     final normalize 0.0975; no Gram-Schmidt 0.1685. That is 18 levels of mean brightness apart, against 4.9 for the
+     current strip; over the whole picture, 2168 pixels differ by more than 6, by up to 32 (354 and 10 now). It needs
+     its own spec (one light per spec), e.g. lesson33-light.spec as `lesson T33`, with a range of about 0.08 to 0.125,
+     or the sphere spec moved to that light with its four pixels re-picked. (Lights scanned: (3,4,2), (-3,4,2),
+     (0,4,3), (3,0,3), (0,-3,3), (-3,0,3), (4,1,1), (0,1.2,3.5), (1,-1,4); (1,-1,4) also works: 16.4 levels.)
+
+5. S  Step 9: "The checks cannot see four mistakes (Step 7): a second spec ... where all four show." Of the twelve
+   mistakes the answer measures, seven pass all seven of lesson33.spec: the four of Step 7, plus T from dFdx alone,
+   the matrix transposed, and no normalize at the end (turn/variants.out). Step 13's Done when names five kinds.
+   Fix: "The checks cannot see four mistakes of Step 7, nor three more the answer lists".
+
+6. S  Not dictated, but uneven. The spec hints were rewritten so that none prints mat3(T, B, N) or dFdx(v_world)
+   (C_NOTES), yet Part 1 still prints them outside any held part. Step 4: "`mat3(T, B, N) * tn` is ...", which is the
+   answer's line `vec3 n = normalize(mat3(T, B, N) * tn);` without the normalize (Step 4 adds "The result is
+   normalized once more"). Step 5: "`dFdx(v_world)` and the coordinate by `dFdx(v_uv)`". These are pieces, not whole
+   lines, and they explain GLSL, so this may be acceptable. The maintainer should decide whether it is.
+
+7. S  Step 11, question "The far side, turned", worked answer: "the far side is dark, 112 in red at pixel (127, 120)".
+   The texel of the question is column 32, row 16. Pixel (127, 120) is at uv (0.50, 0.30), which is texel row 19.2
+   (make.out line 27). The pixel shows the same side, not that texel. Fix: "the far side, which the check reads at
+   pixel (127, 120), is dark, 112 in red".
+
+8. S  Step 13: "about 2 levels each way of the 0.441 ... a missing Gram-Schmidt darkens it by about 5". Say what the
+   levels are of: "levels of mean brightness (each about 1.6 of red here)". As written it reads as levels of red,
+   while the strip's pixels are 7 to 9 darker in red.
+
+NOT FOUND WRONG: Part 1 numbers against make.out; every cross-reference (Lesson 07 Steps 4 and 5, Lesson 09 Step 5,
+Lesson 27 Step 8 and its u_tex at binding 0, Lesson 32's fixit, Lesson 34); the sphere's 97 vertices a ring
+(make_sphere, 96 sectors); sphere-low = 6 rings, 12 sectors, Lesson 09's spec's geometry; the Done-when counts;
+"Kept": every @why reason of the old Steps 10 to 12 is in Step 10's bullets (the one about glslang keeping an unused
+read is gone, and is not needed any more).

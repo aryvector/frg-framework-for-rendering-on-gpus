@@ -1,0 +1,57 @@
+//@@ step 10
+#version 450
+// The light meter: the sum of log(luminance) over the picture, in two levels of the same tree. Level 0: one group a
+// tile of 32 x 32 pixels, each invocation 2 x 2 of them; the group's sum goes to tiles[group]. Level 1: one group, one
+// invocation a tile; the sum of the 256 tiles, over the picture's pixels, is the mean.
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D hdr;
+layout(std430, set = 0, binding = 1) buffer Tiles { float sum[]; } tiles;        // each tile's sum of log(luminance)
+layout(std430, set = 0, binding = 2) buffer Mean { float logMean; } mean;       // the picture's mean of it
+layout(push_constant) uniform Level { uint level; } meter;
+
+shared float part[256];
+
+float LogLuminance(ivec2 p)
+{
+    const vec3 light = imageLoad(hdr, p).rgb;
+    return log(1.0e-4 + dot(light, vec3(0.2126, 0.7152, 0.0722)));
+}
+
+void main()
+{
+    const uint lane = gl_LocalInvocationID.x;
+    const uint group = gl_WorkGroupID.x;
+
+    float value;
+    if (meter.level == 0u)
+    {
+        const ivec2 tile = ivec2(group % 16u, group / 16u) * 32;
+        const ivec2 p = tile + ivec2(lane % 16u, lane / 16u) * 2;
+        value = LogLuminance(p) + LogLuminance(p + ivec2(1, 0)) + LogLuminance(p + ivec2(0, 1)) +
+                LogLuminance(p + ivec2(1, 1));
+    }
+    else
+        value = tiles.sum[lane];
+    part[lane] = value;
+    barrier();
+
+    // The tree: each round, the lower half adds the upper half to itself, and every invocation waits for the round.
+    for (uint stride = 128u; stride > 0u; stride >>= 1u)
+    {
+        if (lane < stride)
+            part[lane] += part[lane + stride];
+#ifndef DROP_TREE_BARRIER
+        barrier();
+#endif
+    }
+
+    if (lane == 0u)
+    {
+        if (meter.level == 0u)
+            tiles.sum[group] = part[0];
+        else
+            mean.logMean = part[0] / (512.0 * 512.0);
+    }
+}
+//@@ end

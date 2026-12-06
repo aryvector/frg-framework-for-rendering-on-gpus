@@ -1,0 +1,234 @@
+REVIEW1 of Lesson 17 "SPIR-V reflection" (independent reviewer, 7 November 2026)
+
+SUMMARY: The facts that can be measured hold. make.sh re-run gives make.out byte for byte; the three modules of
+Test17Modules.hpp recompile from their GLSL comments to the same words; every opcode, decoration, storage class and
+execution-model number on the page is right; BufferBlock really is "lastVersion 1.3" in the grammar and glslang really
+writes it for --target-env vulkan1.0; the 32 test titles match @tests exactly, and the per-step counts 7, 10, 14, 18,
+20, 27, 32 match sim/summary.json test by test. The weak points: (1) the page says nothing reports a stage-interface
+mismatch, but the installed validation layer reports both of the page's examples by VUID; (2) the tests leave a lot
+of what the page and header promise unchecked: 24 of 31 single mutations of the answer pass all 32 (6 of them
+harmless), among them a SpirvSizeOf written exactly as the @write prints its array and matrix cases, which then crashes on an array of
+itself, and a runtime-array count that Lesson 30 relies on; (3) one sentence in Step 14 says the opposite of the
+sentence before it. Fixits 15a (warm-up), 17a and 17b (this lesson's own) are correct. 3 E, 11 G, 8 S.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course: output identical to renders/make.out (diff empty).
+- The three GLSL sources in Test17Modules.hpp's comments, compiled with glslangValidator 15.1 -V --target-env
+  vulkan1.3: kCompute, kFragment and kVertex are word-for-word the arrays in the header. spirv-dis --raw-id of
+  kVertex and kFragment: gl_PerVertex's members are BuiltIn and its variable %27 has no Location; gl_VertexIndex is a
+  BuiltIn Input with no Location; the fragment's inputs are declared in location order (uv 0, tint 1); picture is
+  OpTypeImage ... 2 Rgba8.
+- spirv.core.grammar.json: BufferBlock {version 1.0, lastVersion 1.3}; StorageBuffer {value 12, version 1.3,
+  SPV_KHR_storage_buffer_storage_class}. glslangValidator --target-env vulkan1.0 on a buffer block: "OpDecorate %Out
+  BufferBlock".
+- validusage.json: VUID-StandaloneSpirv-Location-04915, -OpTypeImage-04657, -OpTypeImage-06214,
+  VUID-RuntimeSpirv-OpEntryPoint-08743, VUID-RuntimeSpirv-maintenance4-06817, VUID-VkGraphicsPipelineCreateInfo-
+  layout-07987/07988/07990.
+- A raw Vulkan program (scratch rev17/iface/p.cpp) creating graphics pipelines on lavapipe with layer 1.3.275:
+  vec3 out -> vec4 in: "VUID-RuntimeSpirv-OpEntryPoint-08743 ... declared input at
+  Location 0 Component 3 but it is not an Output declared in VK_SHADER_STAGE_VERTEX_BIT" (pipeline still created, VK_SUCCESS); an input at location 1 with no output: 08743 again; an unread output at
+  location 2: silent; vec4 out -> vec3 in: VUID-RuntimeSpirv-maintenance4-06817 without the maintenance4 feature,
+  silent with it.
+- sim/step-0.txt lines 3-6 and 70-84 against Step 8; summary.json per step against every @seen; the 32 FRG_TEST
+  titles of Test17Reflection.cpp against @tests (diff empty); no FRG_REQUIRE_GPU in the file.
+- Built the reference (course headers + bundle overlays + refimpl.cpp, -O0, weakened with objcopy) with TestMain.cpp
+  and Test17Reflection.cpp, and the answer's SpirvReflection.cpp linked over it: "32 of 32 passing". Then 31 single
+  mutations of the answer, one at a time (scratch rev17/mut/mut.py, mut.out). Caught (7): BuiltIn check only, bindings
+  unsorted, ReadSpirvString with fixit 17a's `if (byte > 0)`, depth limit 100000 (a crash), Buffer Dim ignored,
+  vector size x4, BufferBlock ignored. Passing all 32 (24): the 18 in findings 3 to 11 and 14, and 6 harmless
+  ones: the BuiltIn check dropped (as Step 14 says), the last push block instead of the largest, Sampled 0 taken as
+  storage (VUID-StandaloneSpirv-OpTypeImage-04657 forbids 0 anyway), SplitSpirv's message without its word number,
+  an unknown execution model setting Vertex, and Block kept as 0 (finding 18).
+- A program calling the mutant "array element size asked at depth 0" on an array whose element is itself:
+  Segmentation fault (exit 139).
+- Cross-references read in their lesson.md: 02 Step 6, 03 Step 3, 04 Step 1 (push constants), 15 Step 2, 20, 21
+  Steps 16 and 20, 30 Step 7, 41, 42, 55 Step 12, 75, 125; TestBonus.cpp calls ReflectSpecConstants.
+- bash verify_fixits.sh for 15a, 17a and 17b, one at a time: all three "ok"; broken.txt and fixed.txt identical to
+  the bundle's except times and Reference.cpp line numbers. Read each page against main.cpp and the fixed files.
+- tools/check_api_names.py (0 flagged), check_prose.py and check_diagrams.py (nothing for this page). Screenshots of
+  all 13 SVGs with playwright; at 390 px the page has no horizontal scroll.
+
+Findings
+
+1. E  lesson.md:41-43 (Step 1, "and nothing reports it"), with :378 (Step 15 why, "the width compared") and the test
+   text Test17Reflection.cpp:463-464 ("shows up as garbage colours rather than as an error")
+   Step 1 extends "nothing reports it" from the C++/GLSL push block to "everything a shader expects from outside: the
+   inputs the stage before it writes, the buffers and images it reads". For those, the validation layer does report
+   it. Both of Step 15's own examples are Validation Errors on this machine: vec3 written, vec4 read gives
+   VUID-RuntimeSpirv-OpEntryPoint-08743 ("must have all Location slots and Component words declared in the preceding
+   shader stage's OpEntryPoint with Output"), and so does an input with no output. A layout whose descriptor type or
+   push range does not match the shader is VUID-VkGraphicsPipelineCreateInfo-layout-07990 / 07987. What is true:
+   pipeline creation still returns VK_SUCCESS, the layer is off in release builds, and the C++ struct against the
+   GLSL block (the drift figure) is reported by nothing.
+   Fix: in Step 1, keep "nothing reports it" for the C++ struct and say that for stage interfaces and layouts the
+   validation layer reports a mismatch when it is on, by VUID (08743, 07990), and reflection gives the engine the
+   same answer with the layer off and before any pipeline exists. In Step 15's why: "compile on both sides, and the
+   pipeline is created; only the validation layer, when on, says VUID 08743; without it the fourth component is
+   undefined". Adjust the test's "why" text to match.
+
+
+2. E  lesson.md:355 (Step 14 why, "built-ins skipped": "SPIR-V forbids a Location on a built-in, so either check alone
+   would do")
+   The sentence before says the gl_PerVertex block's variable has no BuiltIn decoration of its own and that "no
+   Location" is the check that skips it. "Either check alone would do" then reads as "the BuiltIn check alone would
+   do", which is false: mutation "BuiltIn check only" fails "Built-ins such as gl_Position are not reported as
+   outputs" (31/32). It is only true for a built-in that is a variable of its own (gl_VertexIndex in kVertex,
+   gl_GlobalInvocationID in kCompute), because of VUID-StandaloneSpirv-Location-04915.
+   Fix: "For a built-in that is a variable of its own (gl_VertexIndex), either check would skip it, since SPIR-V forbids
+   a Location on a built-in (VUID-StandaloneSpirv-Location-04915); for the gl_PerVertex block only the Location check
+   does. No test needs the BuiltIn check."
+
+
+3. E  lesson.md:283-288 (Step 12 @write) against the answer
+   The @write prints the recursive calls without the depth: `SpirvSizeOf(facts, o[0]) * o[1]`,
+   `(matrixStride != 0 ? matrixStride : SpirvSizeOf(facts, o[0])) * o[1]`, `Decoration(facts, typeId, 6,
+   SpirvSizeOf(facts, o[0]))`, `offset + SpirvSizeOf(facts, o[m], stride)`; only a sentence above says "Every size it
+   asks for is asked with depth + 1". The answer passes `0u, depth + 1u` in every call. A learner who types the array
+   and matrix lines as printed gets a function that passes all 32 tests (mutations 28 and 29) and overflows the
+   stack on an array of itself (segfault, exit 139): the very crash Step 12's second "why" says the depth prevents.
+   Fix: write each call as the code has it, `SpirvSizeOf(facts, o[0], 0, depth + 1)`, and test it (finding 6).
+
+
+4. G  Test17Reflection.cpp (no test) against SpirvReflection.hpp:36 and :175-176, lesson.md:347-348 and :356
+   A runtime array of resources is never tested: neither its count of 0 nor the unwrapping. Mutation "runtime array:
+   count 1" and mutation "runtime array not unwrapped" (type MAX_ENUM) both pass 32/32. The header promises 0 for
+   "a runtime (unbounded) array", and Lesson 30 Step 7 builds on it ("reflects with a count of 0 (Lesson 17,
+   Step 14)").
+   Fix: a fourth real module (or hand-made words) with `layout(set = 0, binding = 2) uniform sampler2D all[];`
+   (GL_EXT_nonuniform_qualifier) and expect count 0 and COMBINED_IMAGE_SAMPLER.
+
+
+5. G  lesson.md:262-263 (Step 11 why, "the length checked in every case") against the tests
+   Only OpName, OpDecorate and OpVariable are given too few words. Shortening the check of OpExecutionMode (3 instead
+   of 6), OpMemberDecorate (4 instead of 5), OpEntryPoint (2 instead of 4) or OpConstant (3 instead of 4) passes
+   32/32 (mutations 12 to 15); each reads past the instruction, and may read past the module at its end.
+   Fix: add the short forms to "An instruction too short for its operands is skipped", placed last in the module so a
+   read past them leaves the vector (catchable under -fsanitize=address, or by putting the instruction at the end and
+   checking the result is unchanged).
+
+
+6. G  Test17Reflection.cpp:262-272 ("A type that contains itself...") and the size tests
+   The deepest type any test sizes is three levels (array -> vec3 -> float). A depth limit of 2 instead of 32 passes
+   32/32 (mutation 19), and so do the array and matrix cases with the depth reset (finding 3), because only a vector
+   and a struct of themselves are tried.
+   Fix: add an array of itself and a matrix whose column is itself (expect 0), and one real nested type more than
+   three deep, e.g. struct { S s[2]; } with S { vec3 v[2]; float f; }, with its exact size.
+
+
+7. G  Step 15 (lesson.md:372-373, 378-379) against the five stage tests
+   Three plausible mistakes pass 32/32: the width message without its location (mutation 9: "A problem report names
+   the location" only checks the "no output" message); `output < input` instead of `!=`, which accepts a wider output,
+   the maintenance4 rule Step 7 says this check does not use (mutation 10); and checking only the first input
+   (mutation 25: every test has a single input, or the bad one first).
+   Fix: one test with inputs {0 ok, 1 vec4 read from vec3, 2 missing, 3 vec2 read from vec4}: expect exactly three
+   problems, naming locations 1, 2 and 3.
+
+
+8. G  lesson.md:347 and :357 (Step 14, "set from DescriptorSet (34, 0 without one)")
+   No test has a resource without DescriptorSet: a default of 7 passes 32/32 (mutation 2).
+   Fix: a hand-made module, or Test17Modules' fragment shader with one more `layout(binding = 2) uniform sampler s;`.
+
+
+9. G  lesson.md:350 and :359 ("inputs and outputs by location"; "the tests can index them")
+   The fragment module declares uv (0) before tint (1), so not sorting inputs and outputs passes 32/32 (mutation 3).
+   Only the bindings' sort is tested (compute declares binding 1 before 0, and that mutation is caught).
+   Fix: declare tint before uv in the fragment GLSL (regenerate the words), so the module order is 1, 0.
+
+
+10. G  lesson.md:256 and :347-348 (the two "1 if missing" defaults)
+   LocalSizeId with a missing constant read as 0, and an array of resources whose length constant is missing counted
+   as 0, both pass 32/32 (mutations 8 and 5). The page gives a reason for 1 in each case; nothing checks it.
+   Fix: in the LocalSizeId test, leave out the third constant and expect {16, 8, 1}; one hand-made array resource with
+   no length constant, expecting count 1.
+
+
+11. G  GatherSpirvFacts keeps 5341 (lesson.md:255, header :128) but no test sees it
+   Dropping `|| opcode == 5341` passes 32/32 (mutation 24): the acceleration-structure test of SpirvDescriptorType
+   writes its facts by hand. Lesson 125's ray-query modules would then reflect their TLAS with type MAX_ENUM.
+   Fix: one hand-made instruction `OpTypeAccelerationStructureKHR %9` in the short-instruction or names test, and
+   expect facts.types[9].opcode == 5341.
+
+
+12. G  lesson.md:172-174 (Step 8's terminal block) and every "What you see now" (rule 7)
+   The output is Linux's: the function list says `unsigned long&` and `std::span<unsigned int const>`, and ends "run
+   ./TestEngine.sh 17". On Windows size_t is not unsigned long and MSVC prints parameter types in its own words (not
+   checked here), and the learner runs TestEngine.bat. The page does not say the output is from Linux. Lesson 41 does
+   ("output from Linux; MSVC prints the parameter types in its own words").
+   Fix: add the same sentence after Step 8's block.
+
+
+13. G  Step 11 is labelled {think} but has no figure of its own (lesson.md:231-270)
+   The labels paragraph promises think-it-through steps "a picture of the logic". Step 11's picture is Step 5's
+   "facts" figure, six steps earlier, and that figure leaves out OpExecutionModeId (331), OpSpecConstant (50),
+   MatrixStride (OpMemberDecorate 7), 5341, and the after-the-loop LocalSizeId lookup, which are exactly Step 11's
+   decisions.
+   Fix: show the facts figure again in Step 11 with those rows added and a last box "after the loop: localSize from
+   constants, 1 if missing".
+
+
+14. G  SpirvReflection.hpp:173-174 and lesson.md:343 ("1 for a scalar")
+   No input or output in the three modules is a scalar, so a count of 4 (or anything) for a non-vector passes 32/32
+   (mutation 27). ValidateStageInterface then compares wrong widths for every float or int varying.
+   Fix: add `layout(location = 2) in float fade;` to the fragment GLSL (regenerate) and expect componentCount 1.
+
+
+15. S  lesson.md:356 (Step 14 why, "0 stands for unbounded (Lesson 41, bindless descriptor indexing)")
+   Lesson 41 is the BindlessIndexAllocator and never mentions a runtime array; `sampler2D textures[]` and
+   VARIABLE_DESCRIPTOR_COUNT are Lesson 42's ("The bindless table", Steps 2 and 9). Lesson 30 Step 7 cites "Lessons
+   41 and 42".
+   Fix: "(Lessons 41 and 42, bindless)".
+
+
+16. S  lesson.md:458-459 ("takes ... their vertex inputs' locations and formats from ReflectSpirv")
+   Reflection gives a location and a component count, not a format; Lesson 21 Step 16 makes a float format from the
+   count and says so ("floats only | a reflected input says how many components it has, not whether the buffer holds
+   floats or bytes").
+   Fix: "their vertex inputs' locations and widths (from which Lesson 21 picks float formats)".
+
+
+17. S  lesson.md:154-155 (Step 7, "With Vulkan 1.3's maintenance4, an output wider than its input is allowed too")
+   Only when the maintenance4 feature is enabled on the device: VUID-RuntimeSpirv-maintenance4-06817 "If
+   maintenance4 is not enabled, any OpTypeVector output interface variables must not have a higher Component Count";
+   the layer flags vec4 -> vec3 without the feature and is silent with it. The header says "with maintenance4" too.
+   Fix: "when the maintenance4 feature (core in Vulkan 1.3) is enabled".
+
+
+18. S  lesson.md:262 (Step 11 why, "a decoration with no literal kept as 1")
+   The reason given ("A presence check is how later steps read it, so the value 1 only has to be there") is a reason
+   for keeping some entry, not for 1: keeping 0 passes 32/32 (mutation 16) and is equally correct. The learner may
+   wonder why 1.
+   Fix: "kept, with 1 as its value (any value would do: later steps only ask whether it is there)".
+
+
+19. S  diagrams.py kinds() (Step 13 figure, last box)
+   "anything else: not a descriptor (VK_DESCRIPTOR_TYPE_MAX_ENUM)" is drawn green, the colour the course keeps for a
+   good state, while the same outcome three boxes up ("not a descriptor") is grey.
+   Fix: draw the last box grey too.
+
+
+20. S  diagrams.py stream() (Step 2 figure)
+   An instruction is drawn as its first word plus one undivided block, so "count 6" cannot be counted on the picture
+   (the header boxes, by contrast, are one word each, as the title says).
+   Fix: draw each word of an instruction as its own cell, the first one darker.
+
+
+21. S  diagrams.py drift() (Step 1 figure)
+   The lines are written with aligned columns ("mat4 viewProj    bytes 0 to 63"), but they are centred in a
+   proportional font, so the byte ranges do not line up and the extra spaces vanish.
+   Fix: left-align them in the monospace font, or split name and bytes into two columns.
+
+
+22. S  SpirvReflection.hpp:180-183 ("Not handled") and the At work box (lesson.md:437-439)
+   One more limit is not listed: a module with several OpEntryPoints (the stage and name of the last one win, and
+   every module-level variable is reflected whatever entry point uses it).
+   Fix: add "one entry point per module" to the header's list and the box.
+
+Fixits
+- 15a (warm-up): broken prints "8 bytes at offset 18446744073709551612, far past the end  FitsIn says true  expected
+  false", as @output says; the fixed FitsIn passes; hint 1's Lesson 15 Step 2 does give the two-comparison rule.
+- 17a (warm-up of Lesson 19): broken prints `%0 %11 %19 %26 %33` for "main" and the right ids for "lit"; the compute
+  words in main.cpp are kCompute's words 16 to 24; hint 2's "its 0 is the fourth byte" holds (0x0074696c); fixed
+  passes.
+- 17b (warm-up of Lesson 21): as shipped MyTest passes on both; the answer test fails on theirs only at its second
+  CHECK (one problem, location 3) and passes on yours, as the answer says.
+No findings against the three fixits.

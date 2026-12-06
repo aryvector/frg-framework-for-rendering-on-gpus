@@ -1,0 +1,78 @@
+B_NOTES of Lesson 144 "Low-discrepancy sequences" (conversion to the step shape, 11 November 2026)
+
+Steps converted: 8 (bits reversed), 9 (dimension 1), 10 (the scramble), 11 (stratified?). Nothing outside Part 3 of
+lesson.md changed. Built with --out into /tmp/work-0/b23/144.html. Checks: lesson.py builds; check_api_names 0
+flagged; term_links: "moves" and "moved" wrapped in new text; background steps' links identical before and after; no
+@write, @why, include list or "frg/" include form left.
+
+diagrams.py changed
+- scramble(): the box "x += seed, then / x ^= x * even, four times" is now "the seed added, then / four mixes by even
+  numbers" (words; the text under the boxes, unchanged, explains it). Rendered and looked at
+  (/tmp/work-0/b23/fig-l144-scramble.png). Used by Step 4 and Step 10.
+
+Removed
+- Step 8 @write item 1, the include list (frg/LowDiscrepancy.hpp, frg/Random.hpp, <cstddef>, <cstdint>, <set>, <span>).
+  The Step 10 hint says ToUnitFloat is Lesson 139's, in Random.hpp (where it is declared), not as an include list.
+
+Moved (every old @why row kept)
+- Step 8: five swaps, the halves (0x00008000), ReverseBits(i) and bitfieldReverse.
+- Step 9: lowest bit first, v ^= v >> 1 (the diagonal), XOR not OR (3 -> 1/4), i >>= 1 every time (hang.out: title
+  line, then nothing for 60 s). "If TestEngine.sh 144 never finishes, look here first" is now the @checks note.
+- Step 10: reverse first (0 or 1), uint32_t, even constants (1 everywhere), += seed (11, 22 against 33, 44), a seed for
+  each dimension.
+- Step 11: every grid, a up to k, fewer cells than points, "or 0", double(p[0]) * 2^a exact.
+
+Added, with the evidence
+- Which tests failed for each named mistake: renders/mutations.out with renders/mutations.py's search strings ("v starts
+  at 1 << 30" and "OR, not XOR" six tests each; "halves not swapped" seven, "no swap of single bits" five; "the seed
+  XORed after" only the GPU test; "rows from a" is 2^a rows as well as 2^a columns, three tests).
+- Rules for tests that start passing at a step and had no why row, read in Test144LowDiscrepancy.cpp: "Unscrambled,
+  every pixel makes the same error" (exactly 0.8125, Step 9); "At 256 points ..." (64 pixels, seeds PcgHash(2 pixel + 1)
+  and + 2, under 0.012, above 0.017, less than half, Step 10); the strata test's top-8-bits check (256 tops, lower bits
+  0, 1, 0x7777 and 0x00FFFFFF), placed at Step 10 with a note that it passes at Step 11.
+- @checks note, Step 11: the GPU test's 16,640 points (64 x 256 + 256, its own message) and its IsStratified of the GPU's
+  256 points for pixel 0.
+
+Not changed, noted
+- refimpl.cpp's Lesson 144 section differs from the answer in names and layout (r, sx, sy, cx, cy; several statements a
+  line). FIXES1 of 144 (item 14) chose to keep it; 16 of 18 mutation search strings are not in the answer file. Same code
+  as far as read, so the mutation results stand.
+- IsStratified computes double(1u << a): for 2^32 points or more, 1u << 32 is undefined. No caller comes near it; not on
+  the page.
+
+Names to allow-list: none.
+Not done here: the independent review (maintainer rule 6).
+
+FIX ROUND (REVIEW_B, 11 November 2026). Built into the course; check_api_names 0 flagged; term_links clean.
+- G1 fixed: the seed-order rule says that without a Vulkan device, where the GPU test is skipped, the order is checked
+  only by reading it.
+- G2 fixed: two new figures in diagrams.py, both words, rendered and looked at:
+  dim1() for Step 9 (the loop: start, "is i 0 yet?", the set-bit XOR, "always: i shifted right, the next v made", the
+  way back; and index 6 = binary 110 through it, v 0.1, 0.11, 0.101, 0.1111, result 0.011 = 3/8, which is the test's
+  d1[6] = 0.375); stratified() for Step 11 (a flow chart: no points or not a power of two -> false; k and the grids;
+  each grid's cells into a set; fewer cells than points -> false; a grid left -> back; every grid passed -> true).
+  /tmp/work-0/b23/fig-l144-dim1.png, fig-l144-stratified.png.
+- S4 fixed: a rule that the direction number is unsigned, with the evidence, measured here with g++ -std=c++20
+  (/tmp/work-0/b23/shift.cpp): auto v = 1 << 31 gives a second direction number of 0x40000000 instead of 0xc0000000,
+  and SobolDimension1(3) 0xc0000000 (3/4) where the test wants 1/4; uint32_t v = 1 << 31 works. The rule, hint and
+  pseudocode now write 1u << 31.
+- S5 fixed: the hang was measured with g++ -O0, running the test program directly; an endless loop without side effects
+  is undefined in C++, so an optimised build may do something else (not measured). The @checks note names
+  TestEngine.bat 144 (Linux: ./TestEngine.sh 144) and says the measurement was on Linux only.
+- S6 fixed: the uint32_t rule for OwenScramble no longer claims the GPU test would catch wider arithmetic: it is
+  consistency with GLSL's uint and the other functions (adding, multiplying and XOR only carry upwards).
+- S7 fixed: "into the sixteenth-wide column of another point in its own eighth-wide column".
+- S8 fixed: the cell rule says float would be exact too; double is the answer's choice.
+- S9 fixed: no semicolon in Step 9's pseudocode.
+- S10: PcgHash(2 * pixel + 1) now uses *. The whole-function rule for OwenScramble is kept: a published, bit-checked
+  hash, as in Lesson 139 (the reviewer noted it as a specification).
+
+FOR THE MAINTAINER (nothing changed):
+- G3, the header PathTracing/LowDiscrepancy.hpp: its "@par What to write" paragraphs for SobolDimension1 and
+  OwenScramble dictate both functions line by line, which the learner reads before Step 7. The coordinator keeps the
+  header; the change would be to remove those two paragraphs (or move them to the answer).
+- A CPU test that catches the seed order without a GPU, words computed here by compiling the answer's
+  LowDiscrepancy.cpp and Random.cpp with g++ (/tmp/work-0/b23/owen/main.cpp):
+  OwenScramble(0x00000000u, 99u) == 0xec2f687au, OwenScramble(0x80000000u, 99u) == 0x2fa48abdu,
+  OwenScramble(0x12345678u, 99u) == 0xfc8976b5u, OwenScramble(0xFFFFFFFFu, 99u) == 0x54077946u.
+  With the seed XORed after the mixes the same four come out 0xc6000000, 0x606de0ec, 0xd0be9d07, 0x1b0ba7e7.

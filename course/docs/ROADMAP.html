@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why the parts are ordered this way — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part 1 · Vertex to pixel</a>
+<a href="#sec1">Part 2 · Materials and the frame</a>
+<a href="#sec2">Part 3 · Compute, async, and memory in earnest</a>
+<a href="#sec3">Part 4 · GPU-driven rendering</a>
+<a href="#sec4">Part 5 · Ray tracing</a>
+<a href="#sec5">Part 6 · Path tracing and what comes after</a>
+<a href="#sec6">Beyond six parts</a>
+<a href="#sec7">About the headers, and a promise I broke</a>
+<a href="#sec8">All six parts are written</a>
+<a href="#sec9">The high end, and where it sits</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Documentation</span></div>
+<div class="eyebrow">Docs</div>
+<h1>Why the parts are ordered this way</h1>
+<p>All six parts are written. This page was the plan for them, and is kept as the
+reasoning behind each part.</p>
+<p>Each part is four or five chapters of four to eight sessions, one lesson each, and
+after each of its first four chapters a maths day; the pace is yours. A part is a body
+of material, not a month: Part 1 is 25 numbered lessons, Part 2 29, Part 3 27, Part 4
+32, Part 5 20 and Part 6 21, each with four maths days. Part 6 reached twenty-one
+because a topic you asked for had fallen out of the plan (the last section). If a
+topic is being squeezed to fit, the part gets longer. The syllabus marks 76 lessons
+shader and GPU work, 72 engine, 5 testing and 1 integration.</p>
+<hr />
+<h2 id="sec0">Part 1 · Vertex to pixel</h2>
+<p><strong>Ends with:</strong> you can write shaders without looking things up, predict roughly
+how the GPU will execute them, and you own a small Vulkan library.</p>
+<p>Shader track: what a shader is, GLSL fluency, colour from maths, interpolation
+and derivatives, built-ins, lighting from scratch, SIMT execution, occupancy and
+registers, optimisation, viewport arrays, subgroups, reading assembly.</p>
+<p>Engine track: UniqueHandle, instance and version negotiation, device selection
+and feature chaining, error handling, the memory allocator, buffers and staging,
+mapped memory, SPIR-V reflection, the pipeline builder, and four lessons on
+rasterisation: primitive assembly, lines and points, clipping and the viewport, and
+the rasterisation rules.</p>
+<p>Maths: vector spaces, dot products and projections, probability and Monte Carlo,
+signals and sampling.</p>
+<hr />
+<h2 id="sec1">Part 2 · Materials and the frame</h2>
+<p>The last of the foundations. Everything after this assumes it.</p>
+<ul>
+<li><strong>Textures and sampling.</strong> Descriptors in practice. Mipmaps and LOD selection,
+  where Part 1's Nyquist day pays off. Anisotropic filtering.</li>
+<li><strong>Surfaces.</strong> Tangent space and normal mapping. Why Blinn-Phong is not
+  physical. Energy conservation, Fresnel, a microfacet BRDF.</li>
+<li><strong>Frames.</strong> Swapchain, frame pacing, per-frame resource rings. Depth precision
+  and reverse-Z.</li>
+<li><strong>Bindless.</strong> Descriptor indexing and the shift away from per-draw descriptor
+  sets. This is what makes everything in Parts 4 and 5 practical.</li>
+</ul>
+<p><strong>Engine track.</strong> Implement <code>Image</code>, <code>Sampler</code>, <code>DescriptorSetLayout</code>,
+<code>DescriptorWriter</code>, <code>Swapchain</code> and <code>Sync</code> — all of which already have headers
+you were given in Part 1. Extend <code>GraphicsPipelineBuilder</code> for descriptor set
+layouts. Add a bindless descriptor table.</p>
+<p><em>Its headers include:</em> <code>Descriptors/BindlessTable.hpp</code>.</p>
+<hr />
+<h2 id="sec2">Part 3 · Compute, async, and memory in earnest</h2>
+<ul>
+<li><strong>The dispatch model.</strong> Workgroups, shared memory, reductions and prefix sums.
+  Part 1's occupancy lesson becomes something you tune rather than recite.</li>
+<li><strong>Subgroups properly.</strong> Ballot, shuffle, clustered reductions. Wave-level
+  programming as a technique rather than a curiosity.</li>
+<li><strong>Synchronisation.</strong> Barriers, pipeline stages, access masks. Async compute on
+  a second queue, and the hazards it introduces, found deliberately.</li>
+<li><strong>Memory in anger.</strong> Sparse and virtually-allocated resources. Buffer device
+  address. Residency and streaming.</li>
+</ul>
+<p><strong>Engine track.</strong> Multi-queue submission and per-queue command pools, extending
+<code>Command</code> and <code>Device</code>. A streaming budget that decides what to evict to make
+room, which mip level is worth loading, and what can never fit. Sparse binding.</p>
+<p><em>Its headers include:</em> <code>FrameGraph/RenderGraph.hpp</code>, <code>GpuMemory/Sparse.hpp</code>, <code>GpuMemory/Streaming.hpp</code>.</p>
+<hr />
+<h2 id="sec3">Part 4 · GPU-driven rendering</h2>
+<p>Where the CPU stops deciding what to draw.</p>
+<ul>
+<li><strong>Indirect everything.</strong> Draw indirect, multi-draw indirect count.
+  Compute-based frustum and occlusion culling with a hierarchical depth buffer.</li>
+<li><strong>Mesh and task shaders.</strong> The replacement for the vertex pipeline.
+  Meshlet generation, culling in the task stage, and what it costs when it loses
+  to the fixed-function path.</li>
+<li><strong>Visibility buffer.</strong> Deferred materials without a fat G-buffer. Why it wins
+  on bandwidth and where it hurts.</li>
+<li><strong>Rasterisation you can control.</strong> Variable rate shading. Conservative
+  rasterisation, and the coverage questions it answers that ordinary
+  rasterisation cannot.</li>
+</ul>
+<p><strong>Engine track.</strong> A scene representation that is flat arrays and indices rather
+than a pointer graph, which is the data-oriented argument from Lesson 11 applied
+at scale. Indirect command generation on the GPU. A meshlet pipeline alongside
+the existing <code>GraphicsPipelineBuilder</code>.</p>
+<p><em>Its headers include:</em> <code>GpuDriven/GpuScene.hpp</code>, <code>Commands/IndirectCommands.hpp</code>, <code>MeshShading/MeshPipeline.hpp</code>.</p>
+<hr />
+<h2 id="sec4">Part 5 · Ray tracing</h2>
+<ul>
+<li><strong>Acceleration structures.</strong> BLAS and TLAS. Build, update, compaction. Why the
+  build cost dominates dynamic scenes and what to do about it.</li>
+<li><strong>The ray tracing pipeline.</strong> Ray generation, closest hit, any hit, miss,
+  intersection. The shader binding table, which is the part everyone gets wrong.</li>
+<li><strong>Ray queries.</strong> Inline ray tracing from a fragment or compute shader, and when
+  that beats a full pipeline.</li>
+<li><strong>Hybrid.</strong> Rasterised primary visibility with traced shadows, reflections and
+  ambient occlusion. Where the seams show.</li>
+</ul>
+<p><strong>Engine track.</strong> Acceleration structure build, update and compaction. Shader
+binding table construction, which is fiddly enough to deserve a builder of its
+own. A ray tracing pipeline builder that shares the validation approach from
+Lesson 21.</p>
+<p><em>Its headers include:</em> <code>RayTracing/AccelerationInputs.hpp</code>, <code>RayTracing/ShaderBindingTable.hpp</code>,
+<code>RayTracing/RtPipelineBuilder.hpp</code>.</p>
+<hr />
+<h2 id="sec5">Part 6 · Path tracing and what comes after</h2>
+<ul>
+<li><strong>The rendering equation, properly.</strong> Term by term, then Monte Carlo
+  estimation. Importance sampling, multiple importance sampling, next event
+  estimation. Part 1's probability day arrives with a job to do.</li>
+<li><strong>Making it converge.</strong> Russian roulette. Low-discrepancy sequences. ReSTIR
+  for direct and then indirect lighting.</li>
+<li><strong>Denoising.</strong> Spatiotemporal filtering. Temporal reprojection and its failure
+  modes. Where learned denoisers fit.</li>
+<li><strong>Cooperative matrix.</strong> Tensor-core style matrix instructions from a shader,
+  which is the same hardware machine learning uses, reached through Vulkan.</li>
+</ul>
+<p><strong>Engine track.</strong> A path tracer living inside FRG rather than beside it. A
+denoiser pass. A cooperative-matrix experiment.</p>
+<p><em>Its headers include:</em> <code>PathTracing/PathTracer.hpp</code>, <code>PathTracing/Denoiser.hpp</code>.</p>
+<hr />
+<h2 id="sec6">Beyond six parts</h2>
+<p>At that point the useful direction depends on where you have ended up. Real
+candidates, all of which are a part each:</p>
+<ul>
+<li><strong>Validation and conformance engineering.</strong> Golden images with tolerance,
+  hunting implementation-defined behaviour on purpose, cross-vendor differences,
+  building the kind of suite your employer ships. Closest of anything here to
+  your day job, and deliberately left until you have enough surface to test.</li>
+<li><strong>Tile-based and mobile GPUs.</strong> Different enough to be a separate subject:
+  render passes that actually matter, bandwidth as the only currency,
+  framebuffer fetch, pixel local storage.</li>
+<li><strong>Driver-side.</strong> What a shader compiler does between SPIR-V and ISA. Register
+  allocation, scheduling, why two vendors disagree about the same shader.</li>
+<li><strong>Neural rendering.</strong> Inference in the frame. Neural radiance caching,
+  upscaling, and what the hardware actually provides.</li>
+</ul>
+<hr />
+<h2 id="sec7">About the headers, and a promise I broke</h2>
+<p>The first version of this page promised: <em>"What I will not do is revise a header you have already implemented against."</em>
+On 28 September I broke that promise, and you should know exactly how.</p>
+<p>Until then the reference engine implemented only what the tests called, and the tests never created a Vulkan object — so the
+object layer had never been written by anyone. Writing it, for the reference apps, found headers that <strong>could not be
+implemented as declared</strong>. Each change below fixes one of those; none was made for taste. If you implemented one of these
+classes against the old header, this is what to change:</p>
+<table>
+<thead>
+<tr>
+<th>Header</th>
+<th>What changed</th>
+<th>Why</th>
+<th>What an existing implementation must do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MemoryAllocator.hpp</code></td>
+<td>a real destructor and moves</td>
+<td>its blocks are raw <code>VkDeviceMemory</code>; defaulted, it could never free them, and validation reports each at device destruction</td>
+<td>free every block in <code>~MemoryAllocator()</code>; leave a moved-from allocator with no blocks</td>
+</tr>
+<tr>
+<td><code>Buffer.hpp</code>, <code>Image.hpp</code></td>
+<td>real destructors and moves; <code>Buffer::device_</code>, <code>Image::borrowed_</code></td>
+<td>defaulted, they could never return their memory, and a defaulted move freed it twice; the deleter's copy of the device is private to <code>UniqueHandle</code></td>
+<td>return the allocation in the destructor; empty the source in the moves; record the device and the borrowed flag</td>
+</tr>
+<tr>
+<td><code>Buffer.hpp</code></td>
+<td><code>usage_</code>; <code>DeviceAddress</code> refuses a buffer made without <code>SHADER_DEVICE_ADDRESS</code></td>
+<td>Vulkan cannot be asked for a buffer's usage, and asking for the address of a buffer made without it is invalid (<code>VUID-VkBufferDeviceAddressInfo-buffer-02601</code>) — the reference engine did it until Lesson 15's tests caught it</td>
+<td>keep <code>desc.usage</code> at creation, carry it through the moves, check it before <code>vkGetBufferDeviceAddress</code></td>
+</tr>
+<tr>
+<td><code>ShaderModule.hpp</code></td>
+<td>contract: <code>Create</code> from words <strong>refuses words that are not SPIR-V</strong> (fewer than five words, or no magic number)</td>
+<td>the reference passed them to the driver, which the layer reports as invalid (<code>VUID-VkShaderModuleCreateInfo-pCode-08737</code>) and a driver may crash on — found by Lesson 21's tests</td>
+<td>two comparisons before <code>vkCreateShaderModule</code>, returning <code>InvalidSpirv</code></td>
+</tr>
+<tr>
+<td><code>Image.hpp</code></td>
+<td>contract: <code>Create</code> and <code>Wrap</code> make a view <strong>only when the usage allows one</strong>; <code>View()</code> is null otherwise</td>
+<td>a transfer-only image cannot have a view (<code>VUID-VkImageViewCreateInfo-image-04441</code>); the reference made one regardless until Lesson 26's tests caught it</td>
+<td>skip <code>vkCreateImageView</code> unless the usage includes sampled, storage or an attachment use</td>
+</tr>
+<tr>
+<td><code>DescriptorSetLayout.hpp</code></td>
+<td><code>DescriptorAllocator</code> counts what each pool has handed out (<code>setsInPool_</code>, <code>usedInPool_</code>) and gains <code>PoolCount()</code></td>
+<td>it opened a new pool only when the driver refused; lavapipe refuses nothing — measured, it gave out four sets from a pool of <code>maxSets</code> 2 — so every set came from one pool, invalid, reported by nothing</td>
+<td>count sets and descriptors per pool; open a new one when the next set would not fit; reset the counts with the pools</td>
+</tr>
+<tr>
+<td>nine object-layer headers</td>
+<td>comments only: a <code>///&lt;</code> on 64 setters and accessors that had none</td>
+<td>the object-layer guard: every public function named on a page or commented where declared</td>
+<td>nothing - no declaration changed</td>
+</tr>
+<tr>
+<td><code>Instance.hpp</code></td>
+<td><code>callback_</code>, <strong>declared first</strong></td>
+<td>the messenger's user data needs storage that outlives it — and outlives the messenger and the instance too: declared last, it was freed before them, and a messenger never destroyed made <code>vkDestroyInstance</code> call a freed callback (found by a mutation run)</td>
+<td>keep a given <code>debugCallback</code> there; nothing to change in your code — the order is the header's</td>
+</tr>
+<tr>
+<td><code>Instance.hpp</code></td>
+<td>contract: when validating, <strong>also chain a <code>VkDebugUtilsMessengerCreateInfoEXT</code> into <code>vkCreateInstance</code>'s <code>pNext</code></strong></td>
+<td>a device never destroyed is reported only inside <code>vkDestroyInstance</code>, after the lasting messenger is gone: measured, that leak counted zero errors; with the chained create info it is reported</td>
+<td>chain one after your own structures, from the same settings as the lasting messenger</td>
+</tr>
+<tr>
+<td><code>Device.hpp</code></td>
+<td><code>properties_</code>; <code>DeviceFeatures::descriptorIndexing</code> and <code>SetDescriptorIndexing</code>; your Vulkan 1.1/1.2/1.3 feature structures merged, not refused</td>
+<td><code>Properties()</code> returned a reference to nothing; a bindless table's features, <code>vulkanMemoryModel</code> and <code>maintenance4</code> could not be enabled at all</td>
+<td>store the properties; merge a caller's 1.1/1.2/1.3 structure into your own</td>
+</tr>
+<tr>
+<td><code>Result.hpp</code></td>
+<td><code>ErrorCode::Timeout</code></td>
+<td>a wait's timeout is neither success nor an error, and no code existed for it</td>
+<td>return it from <code>Fence::Wait</code> and the timeline waits, unlogged</td>
+</tr>
+<tr>
+<td><code>Sync.hpp</code>, <code>Pipeline.hpp</code></td>
+<td><code>device_</code> in <code>Fence</code>, <code>Semaphore</code>, <code>TimelineSemaphore</code>, <code>PipelineCache</code></td>
+<td>waiting, signalling and saving need the device; the deleter's copy is private</td>
+<td>record it at creation</td>
+</tr>
+<tr>
+<td><code>BindlessTable.hpp</code></td>
+<td><code>Layout()</code>, <code>layout_</code>, <code>device_</code></td>
+<td>without its layout no pipeline could use the table, and a set may not be updated once its layout is gone</td>
+<td>own the layout; expose it</td>
+</tr>
+<tr>
+<td><code>Swapchain.hpp</code></td>
+<td><code>Create</code> and <code>SwapchainBuilder::Build</code> take a <code>MemoryAllocator&amp;</code>; a real destructor; the depth image optional; frame slots own a <code>CommandPool</code>; <code>allocator_</code>, <code>surface_</code>, <code>desc_</code> and a private <code>Build</code></td>
+<td>the depth image needs an allocator; <code>Swapchain</code> could not be constructed (<code>Image</code> has no public default); the raw pools were never destroyed; <code>Recreate</code> needs the surface and the description</td>
+<td>pass the allocator; wait for the device in the destructor; share one build path between <code>Create</code> and <code>Recreate</code></td>
+</tr>
+<tr>
+<td><code>GraphicsPipelineBuilder.hpp</code></td>
+<td><code>ShaderStageDesc::specialization</code> and <code>flags</code>; <code>SetSpecialization</code> on both builders; <code>AddStageFlags</code>; the assembly keeps <code>specializations</code></td>
+<td>Lesson 99's specialization constants and Lesson 153's workgroup size could not reach a pipeline</td>
+<td>point each stage's <code>pSpecializationInfo</code> at its specialization</td>
+</tr>
+</tbody>
+</table>
+<p>Contracts corrected in the same week, with no change of signature: <code>SpirvReflection.hpp</code> (what <code>ReflectSpirv</code> must extract),
+<code>Swapchain.hpp</code> (reset the frame's fence after a successful acquire, not before), the reflection builders (what they can
+make without a device). The engine's headers now cover all six parts.</p>
+<p>Changed since, in November: every header moved into its module's folder (<code>include/&lt;Module&gt;/X.hpp</code>, included as
+<code>&lt;Module/X.hpp&gt;</code>), so every include changed; <code>ExternalMemory.hpp</code> gained Windows sharing for Lesson 79
+(<code>ExportMemoryWin32</code>, <code>ImportMemoryWin32</code>, <code>ExportedMemory::win32Handle</code>, and a handle type for <code>AllocateExportable</code>,
+OPAQUE_FD by default); <code>LayerTools.hpp</code> gained <code>LayerListener</code> for Lesson 109, which hands on each layer message's ID.</p>
+<h2 id="sec8">All six parts are written</h2>
+<p>Every part now exists, written against what the parts before it made hard. The request that shaped the later parts still
+stands: tell me what ran long and what clicked instantly, and the lessons get revised against that rather than against my
+imagination. A hint too vague wastes an hour; one too revealing steals the exercise — I cannot tell which I have written
+until you fail a test and read one.</p>
+<h2 id="sec9">The high end, and where it sits</h2>
+<p>You asked about the advanced material specifically, so here is where each piece
+lands and why it is not earlier.</p>
+<p><strong>Ray tracing</strong> is Part 5 rather than Part 2 because a path tracer you do not
+understand is a black box that produces noise. The rendering equation, Monte
+Carlo estimation and importance sampling have to come before the path tracer
+(they are Part 6's first chapter), and those rest on the probability day in Part 1. Hardware ray tracing on top of that is mostly
+API surface, and it is the understanding underneath that is scarce.</p>
+<p><strong>Conservative rasterisation</strong> is Part 4, Lesson 103, in the chapter on controlling
+rasterisation. Its real uses — voxelisation for global illumination, coverage
+queries, collision detection — all need you to already have the thing being
+voxelised or tested, which by then you do. (An earlier draft of this page put it
+in Part 6; the syllabus moved it and this page was not updated until later.)</p>
+<p><strong>Mesh and task shaders</strong> are Part 4, Lessons 89 to 92, after the culling work
+of chapter 1. They replace the vertex pipeline, so the exercise is only meaningful
+once you have felt what the vertex pipeline costs — and Lesson 92 measures when
+they lose to it.</p>
+<p><strong>Total internal reflection</strong>, with refraction and caustics, is <strong>Lesson 143</strong>, in
+Part 6 chapter 2, with next event estimation (Lesson 140). An earlier draft of this page put it
+in Part 5 chapter 3; that chapter became ray queries, and the topic fell out of the
+plan without anyone deciding it should, until the roadmap was checked against
+the syllabus. It sits where it does because caustics are exactly where a path
+tracer's light sampling struggles: light that reaches a surface only through
+glass or water cannot be found by aiming at the light. Snell's law, the critical
+angle, Fresnel at a dielectric boundary, and why a path tracer renders the
+caustic a rasteriser cannot. Adding it renumbered the lessons after it; nothing
+already written referred to them.</p>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

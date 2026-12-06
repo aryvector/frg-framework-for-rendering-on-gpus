@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>29. Mipmaps and LOD selection — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 29: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 29 · Mipmaps and LOD selection</p>
+<p class="rail-sub">Part 2 · Chapter 1 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Smaller copies, made in advance</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">How fast the coordinate moves</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">The GPU's λ, measured</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Which level each pixel reads</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Between two levels</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Bias, and the range of levels</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">The level by hand</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Derivatives need neighbours</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind basics"></span><span class="n">10</span><span class="t">The level, whole</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Your shader</span><span class="count">16/16</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind quick"></span><span class="n">13</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 29 · Part 2 · Chapter 1 · Session 4</span></div>
+<div class="eyebrow">Part 2 · Chapter 1 · Shader</div>
+<h1><span class="emoji">🪜</span>Shader: Mipmaps and LOD selection</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 28, about ten minutes. A colleague's half-size copy reads one texel of every four instead of
+their average: before you open a hint, work out where the centre of the copy's first pixel is, in texels of the
+original.</p>
+<div id="fixit-28a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 28a: The half-size copy keeps one texel in four</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's half-size copy, <code>half.frag</code>, is the first step of a bloom chain: each pixel of the copy should be the
+average of the 2 by 2 texels of the original under it, made with one linear sample. "Texel centres are at + 0.5, so I
+add half a texel to land on one." The checks copy <code>texels.png</code> (Lesson 27's texture, 8 by 8) to 4 by 4 and read four of
+the pixels. Fix <code>half.frag</code>; keep the one <code>texture()</code> call.</p><pre><code>Fixit 28a - The half-size copy keeps one texel in four
+
+[1/2] checking half.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 28 · The half-size copy keeps one texel in four
+
+<span class="failed">  FAILED   The first pixel is the average of texels (0, 0) to (1, 1)</span>
+           pixel (0, 0) is rgb(48, 48, 96), expected rgb(32, 32, 96) within 1
+
+           Why this matters
+             Columns 0 and 1 have red 16 and 48, rows 0 and 1 green 16 and 48:
+             the average is rgb(32, 32, 96).
+
+<span class="failed">  FAILED   The last pixel of the first row averages columns 6 and 7</span>
+           pixel (3, 0) is rgb(240, 48, 96), expected rgb(224, 32, 96) within
+           1
+
+           Why this matters
+             Red 208 and 240 average to 224.
+
+<span class="failed">  FAILED   Inside, columns 2 and 3, rows 4 and 5</span>
+           pixel (1, 2) is rgb(112, 176, 96), expected rgb(96, 160, 96)
+           within 1
+
+           Why this matters
+             Red (80 + 112) / 2 = 96, green (144 + 176) / 2 = 160.
+
+<span class="failed">  FAILED   The last pixel averages the last four texels</span>
+           pixel (3, 3) is rgb(240, 240, 96), expected rgb(224, 224, 96)
+           within 1
+
+           Why this matters
+             Columns and rows 6 and 7: rgb(224, 224, 96).
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\28a-the-half-size-copy-keeps-one-texel-in-four\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Every pixel is exactly one texel of the original, the lower-right one of its 2 by 2: pixel (0, 0) is texel (1, 1),
+rgb(48, 48, 96), where the average is rgb(32, 32, 96).</p><p>Run it from the course folder: <code>FixIt.bat 28a</code>. The code is in <code>fixit/28a-the-half-size-copy-keeps-one-texel-in-four</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 28, Steps 2 and 3: a linear sample reads the four texel centres around it. Where is the centre of pixel (0, 0)
+of the copy, in texels of the original, and which four centres are around it there?</p></details><details><summary>Hint 2: what it means</summary><p>The copy's pixel (0, 0) covers the original's texels 0 and 1 on each axis, and its centre, <code>v_uv</code> = (1/8, 1/8), is
+exactly the corner where those four texels meet: in texels, the position 1, and from centres, 1 - 0.5 = 0.5, so a
+quarter of each. Adding half a texel moves the sample to texel (1, 1)'s own centre, where linear filtering reads that
+texel alone.</p></details><details><summary>Answer</summary><pre><code>void main()
+{
+    // This pixel's centre is the corner where four of the original's texels meet: one linear sample there is their
+    // average, a quarter each (Lesson 28, Steps 2 and 3).
+    out_color = texture(u_tex, v_uv);
+}
+</code></pre>
+<p>The half texel belongs inside the filter, not in the coordinate: the sampler already measures from texel centres
+(Lesson 28, Step 2). A coordinate given to it is a position in the picture, and at half size each pixel's centre lands
+on a corner of four texels, so one sample averages them. That is how a mip level is made from the one before it
+(Lesson 29), and how a bloom chain halves a picture.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/29-step-12.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 29 · Mipmaps and LOD selection
+<span class="ok">  ok       Close up, level 0</span>
+<span class="ok">  ok       At the right, a little way off</span>
+<span class="ok">  ok       Further off, between levels 1 and 2</span>
+<span class="ok">  ok       Near the horizon, on the left</span>
+<span class="ok">  ok       On the left, a little way off</span>
+<span class="ok">  ok       Further off, at the left edge</span>
+<span class="ok">  ok       The light square beside it</span>
+<span class="ok">  ok       At the horizon, the average</span>
+<span class="ok">  ok       Just above the horizon, the sky</span>
+<span class="ok">  ok       The level is given, not left to the GPU</span>
+<span class="ok">  ok       The GPU does not choose the level</span>
+<span class="ok">  ok       Nor is the GPU asked for it</span>
+<span class="ok">  ok       The change across is measured</span>
+<span class="ok">  ok       And the change down</span>
+<span class="ok">  ok       Lambda is a log2</span>
+<span class="ok">  ok       No if: the sample and its derivatives run for every pixel</span>
+  16 of 16 passing.</code></pre></div>
+<p>Why a texture needs smaller copies of itself, how the GPU decides which copy to read at each pixel, and what that
+decision looks like on a floor that runs to the horizon. Then you make the decision yourself, from the shader's own
+derivatives, until the sixteen checks in <code>shader-specs/lesson29.spec</code> and the one in <code>shader-specs/lesson29-wide.spec</code>
+pass.</p>
+<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, forty-five of reading with measurements, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l29-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l29-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="200" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="110.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 8</text>
+  <text x="110.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">levels and lambda, measured</text>
+  <line x1="212" y1="47" x2="226" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-route)"/>
+  <rect x="228" y="22" width="100" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="278.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Step 9</text>
+  <text x="278.0" y="59.3" text-anchor="middle" font-size="12" fill="#2D3748">the task</text>
+  <line x1="330" y1="47" x2="344" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-route)"/>
+  <rect x="346" y="22" width="260" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="476.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 10 to 12</text>
+  <text x="476.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">lambda, six numbers, your shader</text>
+  <line x1="608" y1="47" x2="622" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-route)"/>
+  <rect x="624" y="22" width="126" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="687.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 13</text>
+  <text x="687.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">16 and 1 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Smaller copies, made in advance">
+<h3><span class="num">Step 1</span>Smaller copies, made in advance</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Five words from earlier lessons come first, because every step of this one uses them.</p>
+<ul>
+<li>A <em>texel</em> is one element of an image, as a pixel is one element of the screen (Lesson 26, Step 1). A <em>texture</em> is an
+  image a shader reads: <code>texture(u_tex, uv)</code> reads it at a coordinate <code>uv</code> from 0 to 1 on each axis, whatever the
+  image's size (Lesson 27, Step 1).</li>
+<li>A <em>filter</em> is what is done with the texels around a coordinate: <em>nearest</em> takes the one texel the coordinate lies
+  in, <em>linear</em> blends the four nearest texel centres by distance (Lesson 28, Steps 1 and 3). A texel's centre is its
+  middle, (i + 0.5) / size on each axis (Lesson 27, Step 1).</li>
+<li>An image's <em>mip levels</em> are its full picture, level 0, and its halvings, each half the width and height of the one
+  before, down to 1 by 1. A 16 by 16 image has five: 16, 8, 4, 2 and 1 texels a side (Lesson 26, Step 1).</li>
+<li>A <em>sampler</em> is the small object that says how a shader reads an image: which filter, how mip levels blend, what
+  happens past the edge. It holds no image data (Lesson 26, Step 10).</li>
+<li>A <em>derivative</em> is how much a value changes from one pixel to its neighbour: <code>dFdx</code> across, <code>dFdy</code> down. Fragment
+  shaders run in <em>quads</em>, 2 by 2 neighbouring pixels at the same instruction, and each derivative is a subtraction
+  within the quad: if <code>v</code> is 0.30 at one pixel and 0.34 at the next one across, <code>dFdx(v)</code> is 0.04 there (Lesson 07,
+  Step 4).</li>
+</ul>
+<p>In this lesson "level" always means a mip level. A channel's 0 to 255, which Lesson 28 also called levels, is counted
+here in <em>brightness steps</em>: the two greys of a checkerboard, 230 and 30, are 200 steps apart.</p>
+<p><strong>What the levels are for.</strong> Lesson 28's floor is <code>checks.png</code>, a checkerboard 64 texels a side in squares of 4 texels,
+laid on the ground and seen to the horizon. Lesson 28, Step 8 left it in noise near the horizon: a pixel there covers
+dozens of texels, and a filter reads one of them or four. Averaging all of them at every pixel, every frame, would
+cost dozens of reads a sample. The cure is to average once, in advance: each texel of a mip level is the average of
+four of the level before. A pixel that spans 4 texels of level 0 reads one texel of level 2, which is already the
+average of those 4 by 4.</p>
+<p><strong>How they are made.</strong> <code>shadertool</code> builds the levels when it loads a texture. Each is a <em>blit</em> of the one before: a
+copy from one image to another, made by the GPU (<code>vkCmdBlitImage</code>), that may change the size and filters as it goes
+(Lesson 48 records them).
+At half the size, each new texel's centre lies on the corner of four old ones, so one linear sample there is their
+average: the fixit you just did. <code>checks.png</code>, level by level, along the first row of each level:</p>
+<pre><code>== the mip chain shadertool built for checks.png: each level, read with textureLod at an integer level
+   (nearest within the level), along the first row of the level; levels have 64, 32, ... 1 texels a side
+  level 0 (64 x 64): 230 230 230 230  30  30  30  30 230 230 230 230  30  30  30  30
+  level 1 (32 x 32): 230 230  30  30 230 230  30  30 230 230  30  30 230 230  30  30
+  level 2 (16 x 16): 230  30 230  30 230  30 230  30 230  30 230  30 230  30 230  30
+  level 3 ( 8 x  8): 130 130 130 130 130 130 130 130
+  level 4 ( 4 x  4): 130 130 130 130
+  level 5 ( 2 x  2): 130 130
+  level 6 ( 1 x  1): 130</code></pre>
+<div class="fig"><!-- diagram:l29-chain -->
+<svg viewBox="0 0 760 272" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l29-chain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">the mip chain of checks.png: each level half the size, each texel the average of four below</text>
+  <rect x="20.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="50.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="50.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="58.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="58.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="66.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="66.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="74.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="74.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="82.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="82.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="90.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="90.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="98.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="98.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="106.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="106.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="114.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="114.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="122.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="122.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="130.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="130.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="138.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="138.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="146.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="146.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="154.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="154.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="28.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="36.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="44.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="52.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="60.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="68.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="76.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="84.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="92.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="100.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="108.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="116.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="124.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="132.00" y="162.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="140.00" y="162.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="20.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="28.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="36.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="44.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="52.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="60.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="68.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="76.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="84.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="92.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="100.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="108.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="116.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="124.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="132.00" y="170.00" width="8.00" height="8.00" fill="rgb(30,30,30)"/>
+  <rect x="140.00" y="170.00" width="8.00" height="8.00" fill="rgb(230,230,230)"/>
+  <rect x="20" y="50" width="128" height="128" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="84.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 0</text>
+  <text x="84.0" y="214" text-anchor="middle" font-size="10" fill="#718096">64 x 64</text>
+  <rect x="182.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="50.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="50.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="54.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="54.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="58.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="58.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="62.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="62.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="66.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="66.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="70.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="70.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="74.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="74.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="78.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="78.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="82.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="82.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="86.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="86.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="90.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="90.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="94.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="94.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="98.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="98.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="102.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="102.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="186.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="190.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="194.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="198.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="202.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="206.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="210.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="214.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="218.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="222.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="226.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="230.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="234.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="238.00" y="106.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="242.00" y="106.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="182.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="186.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="190.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="194.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="198.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="202.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="206.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="210.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="214.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="218.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="222.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="226.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="230.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="234.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="238.00" y="110.00" width="4.00" height="4.00" fill="rgb(30,30,30)"/>
+  <rect x="242.00" y="110.00" width="4.00" height="4.00" fill="rgb(230,230,230)"/>
+  <rect x="182" y="50" width="64" height="64" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="214.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 1</text>
+  <text x="214.0" y="214" text-anchor="middle" font-size="10" fill="#718096">32 x 32</text>
+  <rect x="280.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="50.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="50.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="52.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="52.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="54.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="54.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="56.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="56.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="58.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="58.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="60.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="60.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="62.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="62.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="64.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="64.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="66.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="66.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="68.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="68.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="70.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="70.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="72.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="72.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="74.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="74.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="76.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="76.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="282.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="284.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="286.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="288.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="290.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="292.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="294.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="296.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="298.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="300.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="302.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="304.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="306.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="308.00" y="78.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="310.00" y="78.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="280.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="282.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="284.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="286.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="288.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="290.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="292.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="294.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="296.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="298.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="300.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="302.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="304.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="306.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="308.00" y="80.00" width="2.00" height="2.00" fill="rgb(30,30,30)"/>
+  <rect x="310.00" y="80.00" width="2.00" height="2.00" fill="rgb(230,230,230)"/>
+  <rect x="280" y="50" width="32" height="32" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="296.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 2</text>
+  <text x="296.0" y="214" text-anchor="middle" font-size="10" fill="#718096">16 x 16</text>
+  <rect x="352" y="50" width="16" height="16" fill="rgb(130,130,130)"/>
+  <rect x="352" y="50" width="16" height="16" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="360.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 3</text>
+  <text x="360.0" y="214" text-anchor="middle" font-size="10" fill="#718096">8 x 8</text>
+  <rect x="408" y="50" width="8" height="8" fill="rgb(130,130,130)"/>
+  <rect x="408" y="50" width="8" height="8" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="412.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 4</text>
+  <text x="412.0" y="214" text-anchor="middle" font-size="10" fill="#718096">4 x 4</text>
+  <rect x="456" y="50" width="4" height="4" fill="rgb(130,130,130)"/>
+  <rect x="456" y="50" width="4" height="4" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="458.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 5</text>
+  <text x="458.0" y="214" text-anchor="middle" font-size="10" fill="#718096">2 x 2</text>
+  <rect x="500" y="50" width="2" height="2" fill="rgb(130,130,130)"/>
+  <rect x="500" y="50" width="2" height="2" fill="none" stroke="#2D3748" stroke-width="1"/>
+  <text x="501.0" y="198" text-anchor="middle" font-size="11" fill="#2D3748">level 6</text>
+  <text x="501.0" y="214" text-anchor="middle" font-size="10" fill="#718096">1 x 1</text>
+  <text x="20" y="244" text-anchor="start" font-size="12" fill="#2D3748">Levels 0 to 2: a square is 4, 2, then 1 texel wide, and the 16 by 16 squares remain.</text>
+  <text x="20" y="262" text-anchor="start" font-size="12" fill="#2D3748">From level 3 every texel covers light and dark alike: an even grey, 130, the average of 230 and 30.</text>
+</svg></div>
+<p>Seven levels for 64 by 64, as <code>MipLevelCount</code> (Lesson 26, Step 12) gives.</p>
+<p>Every measurement in this lesson is from the course's software GPU, Mesa's lavapipe on Windows 11,
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code> (Lesson 02, Step 5); no hardware GPU was
+measured.</p>
+<details><summary>Deeper: what the levels cost, building them yourself, and how the measurements were made</summary><p>The levels cost a third more memory than level 0 alone: each level is a quarter of the one before, and
+1 + 1/4 + 1/16 + ... comes to 4/3.</p>
+<p>A blit reads one level and writes the next, so between the blit that writes level k and the one that reads it there
+must be a barrier (Lesson 26, Step 2: a command that makes the second command wait for the first), one level at a time:
+the range form of <code>TransitionImage</code> (Lesson 26, Step 14), which <span class="no-term">moves</span> one level. <code>shadertool</code> does it so, in
+<code>shadertool/src/shadertool.cpp</code>; Lesson 48's <code>RecordMipChain</code> records the whole chain.</p>
+<p>The pictures and numbers of Steps 1 to 7 (<code>lessons/renders/29/make.out</code>) were drawn by the maintainer's measuring
+script (not in your copy) with <code>shadertool --strict</code>, with validation layer 1.4.357 loaded. The validation layer
+(Lesson 10, Step 5) checks every call against the specification's rules; <code>--strict</code> makes <code>shadertool</code> fail on any
+validation error, and no run failed. <code>make.out</code>'s last lines record the layer, and that <code>shadertool</code> loaded it in all 18
+renders. The GPU reports Vulkan 1.4.318 (<code>lessons/renders/29/claims.out</code>).</p></details>
+<div class="step-next"><a href="#step-2">Next: Step 2 · How fast the coordinate moves</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · How fast the coordinate moves">
+<h3><span class="num">Step 2</span>How fast the coordinate moves</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Which level is right at a pixel depends on how many texels of level 0 lie between it and its neighbour. That count is
+a derivative of the position in texels. Vulkan's specification (Vulkan-Docs 1.4.357, the version quoted all through
+this lesson) turns the derivatives into a level in these stages, when filtering is not anisotropic (anisotropic
+filtering, Lesson 28, Step 9, reads several samples along the direction a <span class="no-term">surface</span> is squeezed; Going deeper has its
+λ):</p>
+<div class="fig"><!-- diagram:l29-spec-lambda -->
+<svg viewBox="0 0 760 568" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l29-spec-lambda" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="500" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="270.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the derivatives of the coordinate in the quad</text>
+  <text x="270.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">∂s/∂x, ∂t/∂x across; ∂s/∂y, ∂t/∂y down</text>
+  <line x1="270.0" y1="62" x2="270.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-spec-lambda)"/>
+  <rect x="20" y="96" width="500" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="270.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">scaled by level 0&#x27;s size</text>
+  <text x="270.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">m_ux = |∂s/∂x| × w_base, m_vx = |∂t/∂x| × h_base, the same for y</text>
+  <line x1="270.0" y1="144" x2="270.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-spec-lambda)"/>
+  <rect x="20" y="178" width="500" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="270.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">one scale factor per direction</text>
+  <text x="270.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">ρ_x from m_ux and m_vx, ρ_y from m_uy and m_vy (Step 3: how)</text>
+  <line x1="270.0" y1="226" x2="270.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-spec-lambda)"/>
+  <rect x="20" y="260" width="500" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="270.0" y="280.3" text-anchor="middle" font-size="12" fill="#1A365D">ρ_max = the larger of ρ_x and ρ_y</text>
+  <text x="270.0" y="296.3" text-anchor="middle" font-size="12" fill="#1A365D">texels of level 0 per pixel, in the faster direction</text>
+  <line x1="270.0" y1="308" x2="270.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-spec-lambda)"/>
+  <rect x="20" y="342" width="500" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="270.0" y="362.3" text-anchor="middle" font-size="12" fill="#1A365D">λ_base = log2(ρ_max)</text>
+  <text x="270.0" y="378.3" text-anchor="middle" font-size="12" fill="#1A365D">one level each time ρ doubles</text>
+  <line x1="270.0" y1="390" x2="270.0" y2="422" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-spec-lambda)"/>
+  <rect x="20" y="424" width="500" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="270.0" y="444.3" text-anchor="middle" font-size="12" fill="#1A365D">plus the biases, then clamped to minLod and maxLod</text>
+  <text x="270.0" y="460.3" text-anchor="middle" font-size="12" fill="#1A365D">Step 6</text>
+  <line x1="270.0" y1="472" x2="270.0" y2="504" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l29-spec-lambda)"/>
+  <rect x="20" y="506" width="500" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="270.0" y="526.3" text-anchor="middle" font-size="12" fill="#1C4532">the level, or the two levels, read</text>
+  <text x="270.0" y="542.3" text-anchor="middle" font-size="12" fill="#1C4532">clamped into the chain (Step 4), blended or not (Step 5)</text>
+</svg></div>
+<p>The figure's names, one at a time:</p>
+<ul>
+<li><em>s</em> and <em>t</em> are the specification's names for the two numbers of <code>uv</code> (Lesson 27, Step 1), and ∂s/∂x is its name
+  for <code>dFdx</code> of s. Multiplied by level 0's width, w_base, it is m_ux: how many texels of level 0 s <span class="no-term">moves</span> to the
+  next pixel across.</li>
+<li><em>ρ</em> (rho) is a <em>scale factor</em>: texels of level 0 per pixel, one for each direction, ρ_x across and ρ_y down. ρ_max is
+  the larger of the two.</li>
+<li><em>λ</em> (lambda) is the <em>level of detail</em>, Lesson 28, Step 7's word: here λ = log2(ρ_max). log2 x is the power of 2 that
+  gives x: log2 4 = 2, because 2 × 2 = 4.</li>
+</ul>
+<p>So λ is 0 at one texel a pixel, 1 at two and 2 at four: one level more each time the texels a pixel covers double, in
+the direction where they cover more. At 0 and below the texture is magnified (Lesson 28, Step 7: one texel covers at
+least a pixel), and level 0 is read.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · The GPU's λ, measured</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · The GPU&#x27;s λ, measured">
+<h3><span class="num">Step 3</span>The GPU's λ, measured</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The specification lets a GPU approximate each scale factor: ρ_x may be any function that rises with each of m_ux and
+m_vx, without jumps, between the larger of the two and √2 times their sum, and the same for ρ_y. So two GPUs may choose different levels at the same pixel.</p>
+<p><code>textureQueryLod(u_tex, uv)</code> asks the GPU what it would choose. It returns two numbers: <code>.x</code> is the level it reads
+(Step 4), and <code>.y</code> is its λ, including any bias (a number added to λ, Step 6); this step's runs give none. On
+the floor's rows 124 to 255, against the formula worked out in a shader two ways, with the length of each change,
+√(m_ux² + m_vx²), and with its larger component in place of the length:</p>
+<pre><code>== lambda on the floor: the GPU's (textureQueryLod) against the specification's, worked out with the length of
+   each change of the texel position, and with its larger component in place of its length; 256 x 256, rows 124 to 255
+  GPU lambda from -3.11 (at the bottom) to 4.93 (at row 124)
+  GPU - by length: at most 0.011 (one step of this read-back is 0.0005)
+  GPU - by max:    at most 0.50</code></pre>
+<p>The course's GPU uses the lengths: the two agree to 0.011 of a level, less than one of the 64 steps (0.016) this GPU
+snaps the blend between two levels to (the Deeper box below). The larger component would be up to half a level lower,
+the most where a change points diagonally: a change of (1, 1) has length √2 and larger component 1, and log2 √2 is 0.5.
+Another GPU may use the larger component, or another formula the specification allows, so this lesson's checks, which
+expect the course's GPU's choice, are this GPU's answer, not Vulkan's only one.</p>
+<details><summary>Deeper: the precision, and the order of textureQueryLod&#x27;s two numbers</summary><p>The specification: "The LOD must be computed with mipmapPrecisionBits of accuracy", and the fraction that blends two
+levels (Step 5) is "quantized to the number of mipmap precision bits". <code>vulkaninfo</code> gives <code>mipmapPrecisionBits</code> 6 on
+the course's GPU (<code>lessons/renders/29/claims.out</code>): 2^6 = 64 steps to a level. Vulkan 1.4 asks for at least 6; a
+device of Vulkan 1.3 or earlier may have 4. No bound ties a GPU's λ to the length formula: the scale-factor bounds
+above let it be up to half a level below it (the larger component, at least the length / √2) and up to a whole level
+above it (√2 times the sum, at most 2 times the length).</p>
+<p>Vulkan-Docs 1.4.357 gives <code>OpImageQueryLod</code>'s result, the instruction <code>textureQueryLod</code> compiles to (Step 12), as
+"(λ', d_l - level_base)", λ first, as 1.3.275 did with "(λ', d_l)". From Vulkan-Docs 1.4.359 on it reads
+"(d_l - level_base, λ')": the order GLSL 4.50 gives ("the mipmap array(s) that would be accessed in the x component",
+"the computed level of detail relative to the base level in the y component"), and the order measured here.</p></details>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Which level each pixel reads</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Which level each pixel reads">
+<h3><span class="num">Step 4</span>Which level each pixel reads</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>textureQueryLod</code>'s <code>.x</code> is the level actually read: λ clamped into the chain, 0 to 6 here (with the linear mipmap
+mode used here; nearest rounds it, Step 5). Coloured by level, red for
+0, then orange, yellow, green, blue, violet and grey for 6, blended between:</p>
+<figure class="render"><img src="images/29-floor-levels.png" width="256" height="256" alt="The level each pixel of the floor reads: level 0 (red) over most of the floor, where the texture is magnified, then each level in a band, ever thinner, towards the horizon."><figcaption>The level each pixel of the floor reads: level 0 (red) over most of the floor, where the texture is magnified, then each level in a band, ever thinner, towards the horizon.</figcaption></figure>
+<pre><code>== which mip level each pixel reads (textureQueryLod(...).x, the level accessed), as a colour per level:
+  at column 128, row:     250   200   170   160   150   140   132   126   120   116
+  level:                 0.00  0.00  0.00  0.00  0.69  1.63  2.70  3.89  5.93  2.64</code></pre>
+<p>The numbers are down the middle column, 128. Most of the floor is magnified and reads level 0. The bands of the
+other levels get thinner towards the horizon, because the floor's distance grows faster and faster there.</p>
+<p>One line breaks the order: just under the horizon, a thin yellow-green line where the level drops back to about 2.6
+(row 116 above). In those three rows, 115 to 117, the floor's code holds the distance at 50 (Step 8 says why), so the
+coordinate does not change down the picture at all: the change down is 0, and λ comes from the change across alone,
+which is small.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Between two levels</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Between two levels">
+<h3><span class="num">Step 5</span>Between two levels</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A λ of 1.3 is between levels 1 and 2. The sampler's <em>mipmap mode</em> (Lesson 28, Step 7) decides what is read there:
+linear reads both levels and blends them, nearest reads the nearer one. <code>SamplerBuilder</code> sets it with <code>SetMipmapMode</code>
+(Lesson 26, Step 22), linear unless told otherwise.</p>
+<div class="fig"><!-- diagram:l29-blend -->
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l29-blend" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">between levels: lambda 1.3 reads level 1 and level 2, and blends them, 70% and 30%</text>
+  <line x1="60.0" y1="60.0" x2="60.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="60.0" y="94" text-anchor="middle" font-size="11" fill="#2D3748">level 0</text>
+  <line x1="220.0" y1="60.0" x2="220.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="220.0" y="94" text-anchor="middle" font-size="11" fill="#2D3748">level 1</text>
+  <line x1="380.0" y1="60.0" x2="380.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="380.0" y="94" text-anchor="middle" font-size="11" fill="#2D3748">level 2</text>
+  <line x1="540.0" y1="60.0" x2="540.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="540.0" y="94" text-anchor="middle" font-size="11" fill="#2D3748">level 3</text>
+  <line x1="700.0" y1="60.0" x2="700.0" y2="76.0" stroke="#2D3748" stroke-width="1.5"/>
+  <text x="700.0" y="94" text-anchor="middle" font-size="11" fill="#2D3748">level 4</text>
+  <line x1="60.0" y1="68.0" x2="700.0" y2="68.0" stroke="#2D3748" stroke-width="1.5"/>
+  <circle cx="268.0" cy="68" r="6" fill="#C53030"/>
+  <text x="268.0" y="50" text-anchor="middle" font-size="11" fill="#C53030">lambda = 1.3</text>
+  <text x="20" y="126" text-anchor="start" font-size="12" fill="#2D3748">mipmapMode LINEAR: a sample from level 1 and one from level 2, each filtered within its level,</text>
+  <text x="20" y="144" text-anchor="start" font-size="12" fill="#2D3748">then 0.7 of the first and 0.3 of the second. NEAREST: level 1 alone, the nearer one, so the level jumps</text>
+  <text x="20" y="162" text-anchor="start" font-size="12" fill="#2D3748">where lambda crosses 1.5, 2.5 and so on, and a line shows there on a floor.</text>
+</svg></div>
+<p>On the floor, with nearest and with linear, and the brightness spread of two bands of rows. A pixel's brightness is the
+mean of its red, green and blue; the spread is the <em>standard deviation</em> of the brightness (Lesson 28, Step 8: how far the pixels scatter from their mean; 100 for a checkerboard of 230 and 30,
+0 for an even grey). The far band, rows 130 to 137, is where levels 2 and 3 meet; the near band, rows 142 to 154, is
+nearer the camera:</p>
+<figure class="render"><div class="row"><img src="images/29-floor-mip-nearest.png" width="256" height="256" alt="The floor with mipmap mode nearest (left) and linear (right). On the left, a line across the floor where the level read jumps from 2, still squares, to 3, all grey."><img src="images/29-floor-mip-linear.png" width="256" height="256" alt="The floor with mipmap mode nearest (left) and linear (right). On the left, a line across the floor where the level read jumps from 2, still squares, to 3, all grey."></div><figcaption>The floor with mipmap mode nearest (left) and linear (right). On the left, a line across the floor where the level read jumps from 2, still squares, to 3, all grey.</figcaption></figure>
+<pre><code>== the same floor with mipmap mode nearest (one level a pixel) and linear (two levels blended), and with a bias of
+   -1 and +1 given to texture(); brightness spread of rows 130 to 137 (lambda 2.1 to 3.5) and of rows 142 to 154 (lambda 0.3 to 1.9)
+  mip-nearest  rows 130-137   13.9   rows 142-154   60.3
+  mip-linear   rows 130-137   10.9   rows 142-154   59.6</code></pre>
+<p>In the far band, nearest scatters more (13.9 against 10.9): the line in the left picture is where it jumps from level
+2 to level 3, which linear blends into each other across the band. In the near band the two are almost equal (60.3
+and 59.6), because levels 0, 1 and 2 all still hold the squares. The jump on the left is the seam a <span class="no-term">moving</span> camera
+makes crawl: each frame, the line where λ crosses 2.5 sits somewhere else on the floor. Linear
+hides it, at the cost of two samples instead of one.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Bias, and the range of levels</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Bias, and the range of levels">
+<h3><span class="num">Step 6</span>Bias, and the range of levels</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>λ can be <span class="no-term">moved</span> before the level is chosen. A <em>bias</em> is a number added to it: the sampler's own and one the shader
+gives (<code>texture(u_tex, uv, bias)</code>), the two added together. Then λ is clamped to the sampler's range of levels, from
+its <code>minLod</code> to its <code>maxLod</code>. A bias of -1 reads a level sharper than λ asks for; +1, a
+level blurrier:</p>
+<figure class="render"><div class="row"><img src="images/29-floor-bias-minus1.png" width="256" height="256" alt="The floor with a bias of -1 (left): squares closer to the horizon, and the noise back near it. With +1 (right): grey much earlier, and the middle distance softer; the nearest squares, where λ is below -1, still read level 0 and do not change."><img src="images/29-floor-bias-plus1.png" width="256" height="256" alt="The floor with a bias of -1 (left): squares closer to the horizon, and the noise back near it. With +1 (right): grey much earlier, and the middle distance softer; the nearest squares, where λ is below -1, still read level 0 and do not change."></div><figcaption>The floor with a bias of -1 (left): squares closer to the horizon, and the noise back near it. With +1 (right): grey much earlier, and the middle distance softer; the nearest squares, where λ is below -1, still read level 0 and do not change.</figcaption></figure>
+<pre><code>  bias-minus1  rows 130-137   40.2   rows 142-154   77.3
+  bias-plus1   rows 130-137    0.0   rows 142-154   33.0</code></pre>
+<p>With -1 both bands scatter much more (40.2 and 77.3). With +1 the far band is flat grey, a spread of 0.0: its λ of 2.1
+and more becomes 3.1 and more, and from level 3 on every texel is 130 (Step 1).</p>
+<details><summary>Deeper: the specification&#x27;s formula, and what bias and minLod are used for</summary><p>The specification, in its LOD operation: "λ' = λ_base + clamp(sampler.bias + shaderOp.bias, -maxSamplerLodBias,
+maxSamplerLodBias)", then λ' clamped to <code>minLod</code> and <code>maxLod</code>. <code>maxSamplerLodBias</code> is 16 on the course's GPU
+(<code>claims.out</code>). The sampler's own bias, <code>mipLodBias</code>, may be at most that far from 0, either way, to begin with: "The
+absolute value of mipLodBias must be less than or equal to VkPhysicalDeviceLimits::maxSamplerLodBias"
+(VUID-VkSamplerCreateInfo-mipLodBias-01069; a VUID is the specification's name for one rule, Lesson 03, Step 6).
+<code>SamplerBuilder</code> sets the bias with <code>SetLodBias</code> and the range with <code>SetLodRange</code> (Lesson 26, Step 22).</p>
+<p>A negative bias, within that limit, brings back what mipmaps took away, the noise included. It suits a texture that looks too soft, and it
+is how temporal upscalers ask for sharper textures: they move each pixel's sample a little every frame and combine the
+frames. AMD's FidelityFX FSR 2 README: "Applying a negative mipmap biasing will typically generate an upscaled image
+with better texture detail", with the bias "mipBias = log2(renderResolution/displayResolution) - 1.0".</p>
+<p><code>minLod</code> keeps the large levels from being read before they have been loaded: streamed textures arrive smallest level
+first, and the lowest level allowed comes down as the larger ones arrive (Lesson 76 does this, in the shader). A
+sampler's <code>minLod</code> is shared by every texture sampled with it, so a renderer streaming many textures gives the limit to
+each texture instead: to its image view, with the extension <code>VK_EXT_image_view_min_lod</code>, or in the shader, with a
+clamp operand on the sample that the feature <code>shaderResourceMinLod</code> allows. This course uses neither.</p></details>
+<div class="step-next"><a href="#step-7">Next: Step 7 · The level by hand</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · The level by hand">
+<h3><span class="num">Step 7</span>The level by hand</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>texture()</code> works λ out by itself. <code>textureLod(u_tex, uv, lambda)</code> takes λ from the shader instead (the
+specification's λ_base becomes the shader's number), and from there everything is as for <code>texture()</code>: the sampler's
+bias and range still apply, then the levels are picked and blended. So a shader can work λ out itself, with <code>dFdx</code> and
+<code>dFdy</code>, and give it to <code>textureLod</code>. On the floor, against <code>texture()</code>:</p>
+<pre><code>== the floor drawn with textureLod and that lambda, against texture() with the GPU's own, 256 x 256
+  3909 of 65536 pixels differ, by at most 4 in a channel, all in rows 132 to 167</code></pre>
+<p>Never more than 4 brightness steps apart, and only in the middle distance: where λ differs by up to 0.011, the blend
+of two levels differs a little. At the nine pixels the checks read, the two pictures differ by at most 1 here.</p>
+<p>One thing the first set cannot see: on this floor, the change down the picture is the larger of the two at almost every
+pixel,</p>
+<pre><code>== on the floor (every pixel where isFloor is true: rows 115 to 255), where the change across is the larger
+  floor pixels: 36096, rows 115 to 255
+  the change across larger: 1760; of those, 768 where the change down is 0 (rows 115 to 117, where FloorUv holds the distance), and 992 in rows 242 to 255</code></pre>
+<p>and the exceptions are where the checks do not look: Step 4's three rows under the horizon, and the bottom rows, where
+the texture is magnified and every choice reads level 0. So a λ from <code>dFdy</code> alone, with <code>dFdx</code> left out, passes all of
+the first set of checks. It is wrong for a <span class="no-term">surface</span> seen from the side, a wall going away to the left, where the
+change across is the larger. The task's second set of checks makes the change across the larger on this same floor
+(Step 9), and catches it there.</p>
+<details><summary>Deeper: what another GPU may draw at the six pixels where two levels blend</summary><p>Vulkan lets a GPU do two things that shift the blend of two levels: snap λ's fraction to as few as 4 bits (Step 3's
+Deeper box: a Vulkan 1.3 device may have 4), and round the stored 8-bit value up or down. Emulated in the answer's
+shader on the course's GPU, with the two levels blended by hand, they put pixels (232, 144) and (52, 134) 4 brightness
+steps from what <code>texture()</code> draws here. So the checks centre those six pixels, and the second set's one, (128, 160),
+which also blends two levels, on the range a correct shader can draw, within 5; no emulated case is more than 3 from
+the centres (the maintainer's <code>turn/snap.py</code> and <code>turn/snap.out</code>,
+not in your copy).</p></details>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Derivatives need neighbours</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Derivatives need neighbours">
+<h3><span class="num">Step 8</span>Derivatives need neighbours</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>λ comes from derivatives, and a derivative is a subtraction within the quad (Step 1). Lesson 07, Step 6 gave the
+rule: <code>dFdx</code> and <code>dFdy</code> must run where every pixel of the triangle takes the same path, because inside an <code>if</code> that some
+pixels skip, the neighbour may not have computed the value. A <code>texture()</code> call takes derivatives behind the scenes, so
+inside such an <code>if</code> its result is undefined.</p>
+<p>That is why this lesson's floor works out its coordinate and its sample for every pixel, sky included, with no <code>if</code> at
+all, and picks the colour at the end. Above the horizon there is no floor, and in the three rows just under it the
+real distance is more than 50, rising steeply, to over 400 in row 115, so the floor's code holds it at 50 in both
+places: every quad has numbers to take derivatives of, and the price is Step 4's thin line. <code>textureLod</code>, given a λ worked out outside the <code>if</code>, can be called anywhere, as can
+<code>textureGrad</code>, which is given the derivatives (Lesson 07, Step 6's Deeper box).</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The task</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-9" data-title="Step 9 · The task">
+<h3><span class="num">Step 9</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw Lesson 28's floor with <code>textureLod</code>, giving it a λ you work out from <code>dFdx</code> and <code>dFdy</code>.</strong> The first set of
+checks, <code>shader-specs/lesson29.spec</code>, draws 256 by 256 with <code>checks.png</code> and its levels, and reads pixels from close
+up to the sky and the compiled shader.</p>
+<p>The second set, <code>shader-specs/lesson29-wide.spec</code>, draws the same floor with <code>checks-256x4.png</code>: the same two greys in
+squares of 4 texels, but 256 texels across and 4 down. The position in texels is the coordinate times the texture's
+size, so on this texture it <span class="no-term">moves</span> much further across than down from pixel to pixel, and the change across, not the
+change down, decides the level.</p>
+<p>Start your file with the lines below. The first four are Lesson 27, Step 9's declarations, each a word from earlier:</p>
+<ul>
+<li>a <em>location</em> is the number that connects one stage's output to the next stage's input (Lesson 03, Step 3): <code>v_uv</code>
+  is <code>shadertool</code>'s coordinate, arriving at location 0, and <code>out_color</code> is this shader's output at location 0, the
+  pixel's colour;</li>
+<li><code>u_tex</code> is the texture, found through a <em>descriptor</em>, a small record that tells a shader where one resource is, by a
+  set number and a binding number (Lesson 17, Step 7): here set 0, binding 0, where <code>shadertool</code> binds it.</li>
+</ul>
+<p>In Lesson 27 they end with the <em>push-constant block</em> of Lesson 04, Step 1: a small block of data handed to each draw
+directly. The shader finds each member by the byte it starts at, so it declares the members in order up to the last
+one it reads, and may leave out those after. This one reads none, so the whole block is left out here, and the checks
+pass with it or without it (<code>claims.out</code>). Then the floor's coordinate, given as a function:</p>
+<pre><code>#version 450
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+
+// The floor of Lesson 28, as a function: the floor's own coordinate at this pixel, with the texture repeated a quarter
+// of a copy per unit of distance. Above the horizon, and in the last rows below it, the distance is held at 50 (the sky
+// is drawn over the part above): every pixel has a coordinate, so every quad has derivatives.
+vec2 FloorUv()
+{
+    vec2 p = v_uv * 2.0 - 1.0;                     // -1 to 1 across, and down from the top
+    float below = p.y + 0.1;                       // how far below the horizon, a little above the middle
+    float depth = 1.0 / max(below, 0.02);          // how far away the floor is at this pixel
+    return vec2(p.x * depth, depth) * 0.25;
+}
+</code></pre>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The level, whole</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives the choice of level whole, asks you to work it with numbers first, then
+asks for the shader, and the checks say whether it chooses as the GPU does. A hint and the answer wait behind each
+question and the task.</p>
+
+<div class="bite" id="step-10" data-title="Step 10 · The level, whole">
+<h3><span class="num">Step 10</span>The level, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 2, 3 and 7 each gave one piece. Put together, the level a pixel reads, on a texture whose level 0 is w by h
+texels, is:</p>
+<pre><code>x = uv × (w, h)                 the position, in texels of level 0
+across = x one pixel across − x     down = x one pixel down − x
+ρ = the larger of length(across) and length(down)
+λ = log2 ρ                      the level of detail
+colour = the texture read at λ: clamped into the chain, two levels blended
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>On this floor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>uv</td>
+<td>the floor's own coordinate at this pixel, from <code>FloorUv</code></td>
+<td>a quarter of a copy per unit of distance</td>
+</tr>
+<tr>
+<td>w, h</td>
+<td>level 0's size, asked of the texture itself with <code>textureSize(u_tex, 0)</code> (Lesson 27, Step 6)</td>
+<td>64 by 64 for <code>checks.png</code></td>
+</tr>
+<tr>
+<td>across, down</td>
+<td>how far the position <span class="no-term">moves</span> to the neighbouring pixel: <code>dFdx</code> and <code>dFdy</code></td>
+<td>each a 2D change, in texels</td>
+</tr>
+<tr>
+<td>ρ</td>
+<td>the larger of the two lengths (<code>length</code>, Lesson 04, Step 5): ρ_max as the course's GPU works it (Step 3)</td>
+<td>under 1 close up, dozens near the horizon, 144 to 204 in rows 118 and 119</td>
+</tr>
+<tr>
+<td>λ</td>
+<td>log2 ρ</td>
+<td>about −3 at the bottom, rising to 7.7 in rows 118 and 119; 2.6 in rows 115 to 117 (Step 4)</td>
+</tr>
+</tbody>
+</table>
+<p>What each part does to the picture:</p>
+<ul>
+<li><strong>Texels of level 0, not uv.</strong> The specification scales the derivatives by level 0's size (Step 2). <code>uv</code> <span class="no-term">moves</span>
+  64 times less than the position in texels on <code>checks.png</code>, so a λ from <code>uv</code>'s derivatives is too low.</li>
+<li><strong>A length for each change.</strong> Near the sides of the picture the change down is diagonal: going down a pixel <span class="no-term">moves</span>
+  the coordinate across as well, because the coordinate across is the distance times how far out the pixel is. The
+  course's GPU takes the length of each change (Step 3).</li>
+<li><strong>The larger of the two.</strong> The level must suit the direction the coordinate <span class="no-term">moves</span> fastest, or a pixel steps over
+  texels it never reads (on this floor, mostly the change down, Step 7). Chosen for the slower direction, the level is
+  too sharp and the noise comes back.</li>
+<li><strong>Read at λ with <code>textureLod</code></strong> (Step 7): below 0 is level 0, above 6 is level 6, and between two levels both are
+  blended. The sampler does all of that, so nothing needs a clamp of its own.</li>
+<li><strong>The sky, chosen at the end</strong> (Step 8). The horizon is in two places, <code>FloorUv</code>'s <code>below</code> and the choice of sky, and
+  both use the same 0.1, so the sky ends exactly where the floor's <code>below</code> rises above 0.</li>
+</ul>
+<details><summary>Deeper: where log2 is undefined</summary><p>GLSL 4.50 says of <code>log2</code> "Results are undefined if x &lt;= 0", and ρ is 0 only where neither change <span class="no-term">moves</span> the
+coordinate at all. On this floor that never happens: even in Step 4's rows, where the change down is 0, the coordinate
+still changes across. A shader for any <span class="no-term">surface</span> takes the log of the larger of ρ and a small number, such as 1e-6;
+on this floor that draws the same picture (the answer's held list).</p></details>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Work it with numbers</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Work it with numbers">
+<h3><span class="num">Step 11</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+before you look at a hint.</p>
+<div class="practice frg-question" data-answer="2" data-tol="0.05"><div class="practice-q"><p><strong>Four texels a pixel.</strong> The position <span class="no-term">moves</span> 4 texels of level 0 to the next pixel down, and 1 to the next across.
+What is λ?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The larger of the two, then the log in base 2: how many times do you double 1 to reach it?</p></div><div class="frg-full"><p>ρ = max(1, 4) = 4, and λ = log2 4 = 2: level 2, whose texels are 4 of level 0's wide, one a pixel. With ρ itself as
+the level (no <code>log2</code>), the sampler reads level 4: much too blurry. With the smaller change, λ = log2 1 = 0, level 0:
+each pixel reads one texel and skips three.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.5" data-tol="0.02"><div class="practice-q"><p><strong>A diagonal change.</strong> The change across is (1, 0) texels and the change down is (2, 2). What is λ, with the length
+of each?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The length of (2, 2) is √(2² + 2²). Then the larger of the two lengths, then log2.</p></div><div class="frg-full"><p>length(across) = 1, length(down) = √8 = 2.828; ρ = 2.828 and λ = log2 2.828 = 1.5. The larger component of each,
+max(2, 2) = 2, gives λ = 1.0: half a level lower, the most the two can differ (Step 3). The two lengths added, 3.828,
+give 1.94. On the floor, the larger component fails six of the checks, and the sum six too (measured, in the answer
+below).</p></div></details></div>
+<div class="practice frg-question" data-answer="6" data-tol="0.05"><div class="practice-q"><p><strong>uv in place of texels.</strong> On <code>checks.png</code>, 64 texels a side, how many levels lower is a λ worked out from <code>uv</code>'s
+derivatives than from the position in texels?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Every change of <code>uv</code> is 64 times smaller than the same change in texels. What does log2 do to a factor of 64?</p></div><div class="frg-full"><p>log2(ρ / 64) = log2 ρ − log2 64 = λ − 6. Six levels lower: near the horizon, where the GPU's λ is 3.9 to 7.7 (rows 126
+to 118, measured), it becomes −2.1 to 1.7, and the sampler reads level 0 nearly everywhere. Only at the pixels of rows
+118 to 121 where λ is above 6 is six less still above 0. Measured on the floor, it fails the same seven checks as level
+0 everywhere, and its picture is level 0's but for 657 pixels in those four rows.</p></div></details></div>
+<div class="practice frg-question" data-answer="1.78" data-tol="0.03"><div class="practice-q"><p><strong>A pixel of the floor, off the middle.</strong> At pixel (64, 140), work λ out from <code>FloorUv</code> as the GPU does in a 2 by 2
+quad: the position at this pixel, at the next pixel down (row 141) and at the next across (column 65).</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The position in texels is 64 × 0.25 × (p.x × depth, depth) = 16 × (p.x × depth, depth), with depth = 1 / (p.y + 0.1),
+p.x = (column + 0.5) / 256 × 2 − 1 and p.y = (row + 0.5) / 256 × 2 − 1. Work it at the three pixels, take the two
+changes, and their lengths.</p></div><div class="frg-full"><p>At (64, 140): p.x = −0.49609, p.y = 0.09766, depth = 1 / 0.19766 = 5.0593, so the position is (−40.158, 80.949). One
+row down, depth = 1 / 0.20547 = 4.8669, position (−38.631, 77.871). One column across, p.x = −0.48828, position
+(−39.526, 80.949). The change down is (1.527, −3.078), length 3.436; the change across is (0.632, 0), length 0.632.
+ρ = 3.436 and λ = log2 3.436 = 1.78: levels 1 and 2, blended. The GPU's own, measured at this pixel, is 1.78. The
+change down is diagonal here, so the larger component, 3.078, gives 1.62, a sixth of a level too low. This is also the
+question behind the fixit you will meet in Lesson 30: chosen for the change across, the slower one, λ = log2 0.632 =
+−0.66, level 0, and a pixel that steps more than 3 texels down reads one and skips the rest; that is the noise. From
+<code>uv</code>'s derivatives: −4.22. Without <code>log2</code>: 3.44. The two lengths added: 2.02.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.63" data-tol="0.01"><div class="practice-q"><p><strong>Between two levels.</strong> With λ = 1.63, the sampler (linear between levels) blends two levels. What share of the blend
+comes from the higher-numbered, blurrier one, level 2?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>λ is 1 plus a fraction. Step 5's figure: the fraction is the share of the higher level.</p></div><div class="frg-full"><p>λ = 1.63 lies between levels 1 and 2, and the blend is 0.37 of level 1 and 0.63 of level 2, the fraction of λ. With
+mipmap mode nearest, the sampler would read level 2 alone, since 1.63 is nearer 2 (Step 5's seam). A λ 0.5 too low,
+1.13, would blend 0.87 of level 1; the brightness of a square at the checks' pixels shows the difference.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.0023" data-tol="0.0004"><div class="practice-q"><p><strong>Where the sky stops.</strong> <code>FloorUv</code>'s <code>below</code> is p.y + 0.1, with p.y = (row + 0.5) / 256 × 2 − 1. What is <code>below</code> at
+row 115?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The pixel's centre is half a row in: row 115's centre is at 115.5.</p></div><div class="frg-full"><p>p.y = 115.5 / 128 − 1 = −0.09766, and below = 0.00234: just above 0, so row 115 is the first row of floor. Row 114
+gives −0.00547, the last row of sky: the check "Just above the horizon, the sky", rgb(89, 140, 217), reads it. The
+usual slip is the row's top edge in place of its centre, 115 / 128 − 1 + 0.1 = −0.0016, which would make row 115 sky.
+With the horizon in the middle (no 0.1) every row down to 127 is sky, and pixel (128, 126), the check "At the
+horizon, the average", is blue instead of grey; with no sky at all, row 114 is floor, grey 130.</p></div></details></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Your shader</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Your shader">
+<h3><span class="num">Step 12</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Step 9's task, with Step 10's level.</strong> Start a file with Step 9's lines, the declarations and <code>FloorUv</code> (given, and not the answer). Then write <code>main</code>. The rules:</p>
+<ul>
+<li>the coordinate comes from <code>FloorUv()</code>, and the sample and its λ are worked out for every pixel, sky included;</li>
+<li>the position in texels is the coordinate times <code>textureSize(u_tex, 0)</code>;</li>
+<li>its changes are taken with the plain <code>dFdx</code> and <code>dFdy</code>. The checks read the shader as SPIR-V, the form a shader is
+  compiled to for Vulkan, a list of instructions (Lesson 17, Step 2), and <code>dFdxFine</code> and <code>dFdxCoarse</code> are other
+  instructions there, not the one they look for;</li>
+<li>ρ is the larger of the two changes' lengths, and λ is <code>log2</code> of it (the GLSL call: <code>log(ρ) / log(2.0)</code> is the same
+  number, but not the call the checks look for);</li>
+<li>the floor is read with <code>textureLod</code> at that λ; not with <code>texture()</code>, <code>textureGrad()</code> or a λ from <code>textureQueryLod</code>,
+  which would each hand the choice back to the GPU;</li>
+<li>above the horizon, where <code>v_uv.y × 2 − 1 + 0.1</code> is not above 0, the colour is the sky's, (0.35, 0.55, 0.85), chosen
+  after the sample;</li>
+<li>no <code>if</code> (Step 8): the checks look for no conditional branch in the compiled shader (<code>OpBranchConditional</code>, Lesson
+  12, Step 5).</li>
+</ul><figure class="render"><img src="images/29-lambda.png" width="256" height="256" alt="What the first checks expect, as the answer draws it on the course&#x27;s GPU: the floor of checks.png to the horizon, its squares blending to an even grey with distance, and the sky&#x27;s blue above."><figcaption>What the first checks expect, as the answer draws it on the course's GPU: the floor of checks.png to the horizon, its squares blending to an even grey with distance, and the sky's blue above.</figcaption></figure><p>Step 13 runs both sets: its table lists the first set's checks, and the line after it the second's. Each pixel is read against what a correct shader draws there:
+within 3, within 5 at the six of the first set where two levels blend and at the second set's one (Step 7's Deeper box
+says why 5), and the sky within 2. <strong>Done when</strong> all sixteen of the first set and the one of the second pass.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Work it in Step 10's order, one line each: the position in texels, its change across, its change down, ρ, λ, then
+the sample at λ. Then the sky, chosen at the end with the same 0.1 as <code>FloorUv</code>. If the far floor comes out as noise
+or as stripes, λ is too low: look at what you took the derivatives of, and which of the two you kept.</p></div><div class="frg-full"><pre><code>void main()
+{
+    vec2 uv = FloorUv();
+    vec2 texels = uv * vec2(textureSize(u_tex, 0));    // the position in texels of level 0
+    vec2 dx = dFdx(texels);                            // how far it moves to the next pixel across
+    vec2 dy = dFdy(texels);                            // and to the next pixel down
+    float rho = max(length(dx), length(dy));           // texels per pixel, the larger of the two
+    float lambda = log2(rho);                          // the level of detail: 0 at one texel a pixel
+    vec4 floorColour = textureLod(u_tex, uv, lambda);
+    bool isFloor = v_uv.y * 2.0 - 1.0 + 0.1 &gt; 0.0;     // below the horizon
+    out_color = isFloor ? floorColour : vec4(0.35, 0.55, 0.85, 1.0);
+}
+</code></pre>
+<p>Why it is written so. Each line is one row of Step 10's formula, in its order. Everything above <code>isFloor</code> runs for
+every pixel, and the sky is chosen last with a <code>?:</code> (Lesson 12, Step 5) of two values already worked out, which
+compiles to an <code>OpSelect</code>, not a branch (<code>claims.out</code>). Step 7 compared this arithmetic with <code>texture()</code>.</p>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's <code>turn/variants.py</code>
+and <code>turn/variants.out</code>, not in your copy). The first count is of the sixteen first checks, the second of the one on
+the texture 256 by 4:</p>
+<ul>
+<li><strong>level 0 everywhere</strong>, <code>textureLod</code> at 0: 9 of 16 and 0 of 1. Every check from a little way off to the horizon
+  fails: at (128, 126) the grey is 30, a dark square, where it should be 130.</li>
+<li><strong>derivatives of <code>uv</code></strong>, not of the position in texels: 9 of 16 and 0 of 1, the same seven checks (Step 11's third
+  question).</li>
+<li><strong>the smaller of the two lengths</strong>, or <strong>the change across alone</strong>: 9 of 16 each, the same picture: the far floor
+  is noise, and (128, 126) is 45. On the texture 256 by 4, where the change across is the larger, the smaller fails
+  (0 of 1) and the change across alone passes (1 of 1).</li>
+<li><strong>the change down alone</strong>, <code>length(dy)</code>: 16 of 16 and 0 of 1. On <code>checks.png</code> the picture is the answer's, pixel for
+  pixel (Step 7); on the texture 256 by 4, pixel (128, 160) is 230, a sharp square, where the answer gives 215.</li>
+<li><strong>the larger component, not the length</strong>: 10 of 16 and 1 of 1. The six checks between close up and the horizon
+  fail: at (232, 144), 40 where the answer gives 59.</li>
+<li><strong>the two lengths added</strong>: 10 of 16 and 1 of 1, the same six checks, the other way: too blurry, (232, 144) is 71.</li>
+<li><strong>ρ itself, no <code>log2</code></strong>: 9 of 16 and 0 of 1, the six checks and the check for <code>log2</code>.</li>
+<li><strong><code>log(rho) / log(2.0)</code></strong>: 15 of 16 and 1 of 1. The same picture, pixel for pixel; only the check for the <code>log2</code>
+  call fails.</li>
+<li><strong><code>dFdxFine</code> and <code>dFdyFine</code></strong>: 14 of 16 and 1 of 1. The same picture on this GPU; the two checks for the plain
+  derivatives fail.</li>
+<li><strong><code>texture()</code></strong>, the GPU choosing: 14 of 16, its two checks. <strong><code>textureGrad</code></strong> with <code>uv</code>'s derivatives and no λ of
+  your own: 15 of 16, only the check for <code>log2</code> fails, and on this GPU its picture is the answer's, pixel for pixel
+  (0 of 65,536 pixels differ). <strong>λ from <code>textureQueryLod</code></strong>: 14 of 16. Each 1 of 1 on the second set.</li>
+<li><strong>an <code>if</code> around the derivatives and the sample</strong>, the sky in its <code>else</code>: 15 of 16 and 1 of 1. On the course's GPU
+  the picture is right; only the check for no conditional branch fails. Step 8 says why it is still wrong.</li>
+<li><strong>no sky</strong>: 15 of 16, row 114 is grey 130. <strong>The horizon in the middle</strong>, without the 0.1: 15 of 16, (128, 126) is
+  sky. Each 1 of 1 on the second set.</li>
+</ul>
+<p>And one passes both sets, measured, and is not a mistake: <strong><code>log2(max(rho, 1e-6))</code></strong>, the same picture here, and safe
+on a <span class="no-term">surface</span> where ρ can be 0.</p></div></details></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Run the checks</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-13" data-title="Step 13 · Run the checks">
+<h3><span class="num">Step 13</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson29.spec --verbose
+shadertool.bat --file yours.frag --check shader-specs/lesson29-wide.spec --verbose
+</code></pre>
+<p>The first set:</p>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Close up, level 0</td><td>Step 12</td><td>pixel (128, 240): λ below 0, so any choice reads level 0</td></tr>
+<tr><td>At the right, a little way off</td><td>Step 12</td><td>pixel (248, 158): between levels 0 and 1; the change down is diagonal, so a larger component in place of a length shows</td></tr>
+<tr><td>Further off, between levels 1 and 2</td><td>Step 12</td><td>pixel (232, 144)</td></tr>
+<tr><td>Near the horizon, on the left</td><td>Step 12</td><td>pixel (52, 134): λ about 2.6, so how much of level 3's grey is in the blend shows</td></tr>
+<tr><td>On the left, a little way off</td><td>Step 12</td><td>pixel (36, 156), a dark square: the change down is diagonal, so a larger component in place of a length shows</td></tr>
+<tr><td>Further off, at the left edge</td><td>Step 12</td><td>pixel (16, 146), a dark square</td></tr>
+<tr><td>The light square beside it</td><td>Step 12</td><td>pixel (8, 146)</td></tr>
+<tr><td>At the horizon, the average</td><td>Step 12</td><td>pixel (128, 126): levels 3 and above, grey 130</td></tr>
+<tr><td>Just above the horizon, the sky</td><td>Step 12</td><td>pixel (128, 114), the last row above the horizon: rgb(89, 140, 217), the sky's blue</td></tr>
+<tr><td>The level is given, not left to the GPU</td><td>Step 12</td><td><code>OpImageSampleExplicitLod</code></td></tr>
+<tr><td>The GPU does not choose the level</td><td>Step 12</td><td>no <code>OpImageSampleImplicitLod</code></td></tr>
+<tr><td>Nor is the GPU asked for it</td><td>Step 12</td><td>no <code>OpImageQueryLod</code></td></tr>
+<tr><td>The change across is measured</td><td>Step 12</td><td><code>OpDPdx</code></td></tr>
+<tr><td>And the change down</td><td>Step 12</td><td><code>OpDPdy</code></td></tr>
+<tr><td>Lambda is a log2</td><td>Step 12</td><td><code>GLSL.Log2</code></td></tr>
+<tr><td>No if: the sample and its derivatives run for every pixel</td><td>Step 12</td><td>no <code>OpBranchConditional</code>; the answer's <code>?:</code> between two values already worked out is an <code>OpSelect</code></td></tr>
+</table>
+<p>The second set reads one pixel, (128, 160), on <code>checks-256x4.png</code> (Step 9): grey 216.</p>
+<div class="box"><span class="box-title">At work</span><p>Mipmap selection is where two correct GPUs differ in what they draw, so a test of it compares with a tolerance, or
+reads λ itself with <code>textureQueryLod</code> and checks it against Step 3's bounds. Test scenes put a <span class="no-term">surface</span> at a glancing angle, because there the two
+scale factors differ most and the approximations part ways; and they test the bias and the LOD range on their own,
+because a GPU that ignores <code>minLod</code> draws a perfect picture until a streamed texture is only half loaded.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Anisotropic filtering and λ</summary><p>With anisotropic filtering on (Lesson 28, Step 9), the specification divides by η, the ratio of the two scale factors
+(at most <code>maxAnisotropy</code>): λ = log2(ρ_max / η). A floor squeezed four times one way reads a level two sharper than
+without, and takes about four samples along the squeezed direction to make up for it: the specification's N = ⌈η⌉,
+which a GPU may round up, and "The particular scheme for anisotropic texture filtering is implementation-dependent". That is Lesson 28, Step 9's
+floor, where the squares lasted closer to the horizon.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="30-descriptors.html">Lesson 30</a> builds the engine's descriptor set layouts and the pools sets are allocated from: how a
+  shader is told what resources it will be given.</li>
+<li><a href="31-descriptor-writes.html">Lesson 31</a> writes buffers, images and samplers into those sets, which is how a texture reaches a shader
+  in the engine; <code>shadertool</code> has done it for these lessons.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="28-samplers-and-filtering.html"><span class="arrow">←</span> 28. Samplers and filtering</a>
+<a href="30-descriptors.html" class="next">30. Engine: Descriptors in practice <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

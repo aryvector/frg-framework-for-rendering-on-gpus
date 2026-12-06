@@ -1,0 +1,128 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/surface.rchit
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 121b · Closest hit and any hit: a golf ball on the green
+
+  FAILED   Between the dimples, the ball is round, not cut into faces
+           pixel (248, 332) is rgb(158, 184, 214), expected rgb(182, 185,
+           185) within 4
+
+           Why this matters
+             Here the ray hits the middle of a triangle, between dimples. Its
+             three corners' normals blended by the hit's weights turn smoothly
+             from triangle to triangle; the triangle's own flat normal, from
+             the cross product of its edges, is the same over the whole face,
+             and this pixel comes out darker.
+
+           Hint
+             n = normalize(normal0 x (1 - bary.x - bary.y) + normal1 x bary.x +
+             normal2 x bary.y).
+
+  FAILED   Each corner's normal has its own weight
+           pixel (284, 300) is rgb(158, 184, 214), expected rgb(196, 198,
+           196) within 4
+
+           Why this matters
+             bary.x and bary.y are the weights of the triangle's corners 1 and
+             2; corner 0's is what is left. Given to the wrong corners, the
+             normals and the texture coordinates are blended wrongly, and the
+             ball's light and its dimples break up along the triangles.
+
+           Hint
+             w = (1 - bary.x - bary.y, bary.x, bary.y), for corners 0, 1 and 2.
+
+  FAILED   The normal is turned into the world
+           pixel (332, 280) is rgb(158, 184, 214), expected rgb(191, 193,
+           192) within 4
+
+           Why this matters
+             The ball's vertices are in its own space, and its instance is
+             tipped 30 degrees and turned 20: a normal used as the vertex
+             buffer gives it points the wrong way in the world, and the ball is
+             lit from the wrong side.
+
+           Hint
+             mat3(gl_ObjectToWorldEXT) turns the normal and the two edge
+             directions into the world.
+
+  FAILED   A dimple's upper wall, turned from the sun
+           pixel (317, 277) is rgb(158, 184, 214), expected rgb(152, 157,
+           162) within 4
+
+           Why this matters
+             The sun is above and to the left: in a cup, the upper and left
+             walls face down and right, away from it. Only a tangent frame that
+             follows the surface, with B the way v grows, tilts the map's
+             normal that way.
+
+           Hint
+             shading = normalize(T x m.x + B x m.y + N x m.z), where m is the
+             dimple's normal in tangent space.
+
+  FAILED   The same dimple's lower wall, facing the sun
+           pixel (317, 302) is rgb(158, 184, 214), expected rgb(221, 220,
+           216) within 4
+
+           Why this matters
+             The lower wall of the cup faces up, towards the sun, and is the
+             brightest part of the dimple. With B the wrong way, or the map's
+             normal used as if it were in the world, the two walls swap or both
+             go flat.
+
+           Hint
+             The frame: T is dP/du made square to N; B is cross(N, T), turned
+             round where it points against dP/dv.
+
+  FAILED   A dimple low on the ball, its wall turned right away from the sun
+           pixel (208, 336) is rgb(158, 184, 214), expected rgb(113, 123,
+           134) within 4
+
+           Why this matters
+             In this dimple, on the ball's lower left, the wall tilts so far
+             from the sun that only the sky lights it: kBallColour times
+             kSkyLight. Each of T, B and the map's x and y must be the right
+             one: with B the wrong way, the map's y the other way, or u and v
+             swapped in the frame, the tilt points elsewhere and the wall
+             catches the sun.
+
+           Hint
+             T from dP/du, B from cross(N, T) turned the way dP/dv points; the
+             map's x along T and its y along B.
+
+  FAILED   The ball's shadow on the green
+           pixel (268, 400) is rgb(158, 184, 214), expected rgb(45, 81, 40)
+           within 3
+
+           Why this matters
+             This point of the green has the ball between it and the sun: its
+             shadow ray meets the ball, no miss shader runs, and the 0 the
+             closest-hit shader set before tracing stays.
+
+           Hint
+             sunSeen = 0.0 before the shadow ray; the shadow ray skips
+             closest-hit shaders, and its miss shader is the second record of
+             the miss region, miss index 1.
+
+  FAILED   The green in the sun
+           pixel (40, 440) is rgb(158, 184, 214), expected rgb(81, 133, 59)
+           within 3
+
+           Why this matters
+             Nothing stands between this point and the sun: the shadow ray
+             meets nothing, the shadow miss shader sets the payload to 1, and
+             the green gets the sun's light.
+
+           Hint
+             The shadow ray: miss index 1, payload location 1, and shadow.rmiss
+             writes 1.0 into it.
+
+
+  0 of 8 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

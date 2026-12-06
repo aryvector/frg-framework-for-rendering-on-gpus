@@ -1,0 +1,81 @@
+REVIEW1 of Lesson 88 "The GPU scene representation" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements and the answer agree and all 18 listed mutations are caught; but the header's design text
+says C++ and GLSL agree for vec2, vec4 and mat4 (the lesson's own measurement shows they do not), CompareLayout says
+"element 0 is read right" when it is not (the lesson's own fixit shows it), Step 3 miscounts the structs that differed,
+the record figure says record 3 was never read (it was, in part), vec4 and the empty struct are untested, and one test
+indexes without a REQUIRE. 5 E, 4 G, 3 S.
+
+What I ran
+- Read lesson.md, the built page, answer/src/GpuScene.cpp (code identical to refimpl.cpp 1336-1410), GpuScene.hpp,
+  Test88Scene.cpp (14 FRG_TEST, 2 with FRG_REQUIRE_GPU), renders/measure88.cpp, make.out, mutations.py, mutations.out
+  (18 mutation lines + "unchanged"), sim/*.
+- Recomputed the unpadded read by hand: element 1's material at 96+88 = 184 = C++ record 2's byte 0, transform[0] =
+  1.0; element 1's translation from C++ record 1 bytes 52 and 56 = (-0.5, 0); element 2 from 192 = record 2 + 8, its
+  translation (0, 1), its material at 280 = record 3 + 4 = 0: make.out 49-52 agree.
+- ONLY='-'-style run of mutations.py from a scratch copy with three more mutations (/tmp/work-0/rev88/mut_extra.py):
+  "vec4 aligned to 4" MISSED 18 of 18, "vec4 12 bytes" MISSED 18 of 18, "std430 starts at 1" MISSED 18 of 18.
+- Rendered the six figures (/tmp/work-0/rev88/f-*.png).
+- verify_fixits.sh for 87a (warm-up) and 88a (own fixit): both "ok", outputs identical to the shipped ones.
+
+Findings
+
+1. E  GpuScene.hpp 8-9 (@details, the header this lesson designs): "For scalars, vec2, vec4 and mat4 they agree; a vec3
+   is 12 bytes and aligns to 16 in GLSL". C++ float[2], float[4] and float[16] align to 4; GLSL vec2 to 8, vec4 and
+   mat4 to 16 (the header's own @par lists them). make.out 15: "a float, then a mat4: members at 0, 16", where C++ puts
+   a float[16] at 4. Fix: "They agree on sizes; GLSL aligns a vec2 to 8 and a vec3, vec4 and mat4 to 16, where a C++
+   float array aligns to 4; and a vec3 is 12 bytes ..." Then make_headers_md.py.
+
+2. E  answer 70-76 / refimpl, GpuScene.hpp 87-89, lesson.md 155-156: the size message always says "element 0 is read
+   right", also when a member's offset differs, and then element 0 is not read right. Fixit 88a's broken.txt shows it:
+   "member 1: C++ puts it at 12 ..." then "C++ steps by 28 bytes, the shader by 32: element 0 is read right, ..." and
+   then "particle 0, as the shader reads it: ... (wrong)". The same holds for the offset-mismatch test's case (two
+   vec3s at 0 and 12). Fix: say "element 0 is read right" only when every offset both have agrees; otherwise "element 0
+   from its own place, its members as above, element 1 from 4 bytes off, ...". Header, answer, refimpl, a CHECK in the
+   offset test, a mutation; rerun the sim, the mutations and fixit 88a (whose broken.txt Lesson 89's page shows).
+
+3. E  lesson.md 66 (Step 3): "One struct differed: the three scalars, whose element 1 was at 16, not 12." Two of the
+   seven differed: case 1 (float, uint, int) and case 6 (three uints), make.out 25 and 35 against 3 and 18
+   (measure88.cpp 499, 504). Fix: "Two structs differed, both of three scalars (cases 1 and 6): element 1 at 16".
+
+4. E  diagrams.py 78 (figure "record"): "length() 368 / 96 = 3: record 3 never read". The figure labels C++'s records
+   "record 0..3"; C++ record 3 starts at byte 276 and element 2 runs from 192 to 287, so element 2's last 12 bytes are
+   record 3's first (its material, at 280, read record 3's transform[1], 0: make.out 51). What was never read is
+   element 3. Fix: "element 3 never read; record 3 only as element 2's last 12 bytes"; and lesson.md 81 "the fourth was
+   never read" -> "the shader's fourth element was never read".
+
+5. E  lesson.md 202-203 (At work box): "every such struct is checked, as ObjectRecord is here, with static_assert on its
+   size and offsets against what the shader declares". ObjectRecord has a static_assert on its size only
+   (GpuScene.hpp 122); its offsets are checked by a test through CompareLayout (Test88Scene.cpp, "The engine's
+   ObjectRecord matches its GLSL declaration"). Fix: say so.
+
+6. G  Test88Scene.cpp 152-160 ("A mat4 is 64 bytes aligned to 16"): l.members[1] with no REQUIRE on the member count.
+   A LayoutStruct that never pushes its members (a plausible slip: computing offsets and size only) makes this read
+   past an empty vector, a crash that ends the whole run on Linux. Fix: REQUIRE(l.members.size() == 2u) first.
+
+7. G  The empty struct: the header promises "An empty struct has size 0 and alignment 4 (std430) or 16 (std140)", and
+   no test calls LayoutStruct({}); mutation "std430 starts at 1" (alignment 1 for an empty struct) MISSED. And the zero
+   guard of RecordsInBuffer is checked inside a test whose title is about whole records; without the guard the run
+   ends in SIGFPE (integer division by 0), named only by that unrelated title. Fix: a test of its own, "An empty
+   struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it", calling LayoutStruct({}) under both rules
+   and RecordsInBuffer on it; so a crash there names the cause, as Lesson 22's "nothing divides by 0" test does.
+
+8. G  vec4 is never tested: no test, CPU or GPU, has a Vec4 member (the GPU probe's big struct is Float, Vec3, Float,
+   Vec3, Mat4, Uint, Vec2, Int). Mutations "vec4 aligned to 4" and "vec4 12 bytes" MISSED. vec2 is checked only by the
+   GPU test, so on a machine without a GPU not at all. Fix: measure a float then a vec2 and a float then a vec4 (std430
+   and std140) in measure88.cpp, and add a CPU test of both from those numbers; add the two mutations.
+
+9. G  lesson.md 116-127 (Step 7): "What you write" gives vec2 8 and 8 and vec4 16 and 16 with no reason and no
+   measurement in Step 2 (only vec3 and mat4 are measured). Fix: from the measurement of finding 8, a why row.
+
+10. S lesson.md 81 (Step 4): "the fourth was never read" (see 4).
+
+11. S lesson.md 55 (Step 2): "Scalars were 4 bytes each, as in C++" is from case 1, which make.out titles only
+   "scalars". Fix: make.out's title "scalars: a float, a uint, an int" (the test's why already says so).
+
+12. S Test88Scene.cpp 174-177 ("Under std430 three scalars ..."): its why says "Every other struct it measured was the
+   same under both", true only if "three scalars" covers both measured scalar structs; after finding 3, say "the two
+   structs of three scalars".
+
+Not applicable or clean: the GPU tests use fixed shaders and record their own buffers; no synchronization hazard, no
+layer crash, the shader reads only length() records. The 18 listed mutations are all caught (mutations.out: 18 CAUGHT).
+87a and 88a match their pages; 88a's answer fixes it. Lesson 89 link and title right.

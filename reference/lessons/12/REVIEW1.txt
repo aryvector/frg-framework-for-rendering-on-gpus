@@ -1,0 +1,73 @@
+REVIEW1 of Lesson 12 "SIMT execution" (independent reviewer, 7 November 2026)
+
+SUMMARY: No false statement found: every measurement, count, check value, cross-reference and both fixits hold up when
+re-run. Two gaps in the checks (a width written into the shader passes all 8; undefined reversed smoothstep edges pass
+all 8 on lavapipe) and five small suggestions.
+
+What I ran
+- shadertool --info, and again with LP_NATIVE_VECTOR_WIDTH=512 and =128: "llvmpipe (LLVM 20.1.2, 256 bits)", subgroup
+  size 8; 512 bits / 16; 128 bits / 4. /proc/cpuinfo has avx512f, bw, cd, dq, vl, ifma, vbmi. Matches Step 1.
+- glslangValidator -V --target-env vulkan1.3 on renders/if.frag + spirv-dis: lines 55-57 are exactly Step 5's excerpt
+  (%30 OpFOrdLessThan, OpSelectionMerge %32 None, OpBranchConditional %30 %31 %35).
+- renders/ternary.frag edited to "x < 0.5 ? red : blue * 0.5": 1 OpSelectionMerge + 1 OpBranchConditional, as Step 9 says.
+- make.out timings against the Step 3 table (0.48-0.54, 4.99-5.11, 9.36-9.63, 9.40-9.51): all match; "nearly twice" holds
+  (net of startup about 2.0x). Not re-timed (machine shared).
+- shaders/step-7.frag and step-8.frag rendered at 320x200: identical to lessons/images/12-step-7.png and 12-step-8.png
+  (PIL difference bbox None); pixel values (160,100)=(156,60,159), (135,100)=(226,60,89), (185,100)=(87,60,228).
+- Hand check of the spec values: t at 135.5/320 = 0.150, at 160.5/320 = 0.508, at 185.5/320 = 0.861; red 225.7, 156, 87.
+- Mutations of step-8.frag against shader-specs/lesson12.spec: ternary 5/8 (the three band checks fail, as Step 9 says);
+  divide by 256.0 5/8; divide by u_resolution.y 5/8; linear clamp((x-0.35)/0.3) 6/8; an if around t 6/8 (both branch
+  checks fail); divide by 320.0 8/8; 1.0 - smoothstep(0.65, 0.35, x) 8/8; (x-0.5)/width 8/8.
+- shadertool's RowMonotonic code (ShaderCheck.cpp 360-389): tolerance is 1 level, as the @tests row says.
+- Cross-references looked up: L02 Step 5 (shape, table: Nvidia 32, AMD GCN 64, RDNA 32 or 64), L02 Step 8 (#version 450),
+  L04 Step 1 (u_resolution at the 97th byte), L04 Step 3 (smoothstep undefined if edges not ordered), L07 Steps 4 and 6,
+  L13 outcome, L19 (subgroupMax in Step 2's table; Step 3 measures 4x2 subgroups, as the groups figure draws), L20 Step 4
+  (confirms the coherent if jumps via kortestb/je, consistent with Step 3).
+- Figures rendered from the page with playwright (5 SVGs); no text overlaps; checked against diagrams.py.
+- Fixit 10a (warm-up): compiled main.cpp with g++ 13 -Wall: output identical to broken.txt, warning
+  "main.cpp:16:8: ... [-Wdangling-else]"; fixed/Check.hpp gives PASS; the "braces alone" variant gives
+  "'else' without a previous 'if'", as the answer says. Lesson 10 Step 6 does say FRG_CHECK is in do/while(false).
+- Fixit 12a (this lesson's own, Lesson 14's warm-up): fixed/sign.frag 6/6; the alternative mix(cool, warm, step(x, 0.4))
+  also 6/6, as the answer says; pixel centres 127.5/320 = 0.398, 128.5/320 = 0.402.
+
+Findings
+
+1. G  shader-specs/lesson12.spec (render size 320 200), lesson.md line 143-144 (Step 6).
+   A shader that writes the width in, gl_FragCoord.x / 320.0, passes all 8 checks (run above). Step 6 says the picture is
+   not square "on purpose" so that a wrong divisor is caught; that is true for 256 and for the height, but a learner who
+   hard-codes 320 is told nothing. Lesson 14's Done when warns about exactly this; Lessons 12 and 13 do not.
+   Fix: add one sentence to Done when ("dividing by 320.0 also passes, because the checks draw at 320 wide; it draws the
+   band in the wrong place at any other size"), or render a second size if shadertool's spec format allows it.
+
+2. G  lesson.md line 186 (Step 8 @why "0.35 below 0.65") and the spec's monotonic check.
+   1.0 - smoothstep(0.65, 0.35, x) (edges reversed, which the page itself calls undefined) passes all 8 on lavapipe, which
+   happens to return the mirrored curve. The checks cannot catch undefined behaviour that a driver resolves kindly.
+   Fix: say so in the @why row: "lavapipe happens to draw the mirrored curve, so the checks pass; another driver need not".
+
+3. S  Page, Step 7 "What you see now" (from sim/step-7.txt).
+   The run is the --verbose run the page tells the learner to type, but the "Why this matters" and "Hint" blocks under
+   each FAILED line (sim/step-7.txt lines 7-38) are left out without saying so. Rule 3 of the maintainer rules: outputs pasted from a
+   real run. The learner's own run prints 30 more lines than the page shows.
+   Fix: show them, or add "(each FAILED line's explanation and hint left out)".
+
+4. S  lesson.md lines 47-50 (Step 1).
+   "this machine's CPU has 512-bit vector instructions" reads, to a learner, as their own machine. On a CPU without AVX2
+   lavapipe defaults to 128 bits and a subgroup of 4 (the LP_NATIVE_VECTOR_WIDTH=128 run shows the value), and the LLVM
+   version in the quoted line will differ.
+   Fix: "the machine this course was measured on"; add "on yours, --info may print another width and size".
+
+5. S  /tmp/bundle/fixits/10a/page.md, @hint2.
+   The warning is quoted as "main.cpp:16:8: warning: ...", but FixIt.sh compiles "$DIR"/*.cpp from the course root, so the
+   line in build/fixit.log reads "fixit/10a-staging-off-uploads-nothing/main.cpp:16:8: warning: suggest explicit braces to
+   avoid ambiguous 'else' [-Wdangling-else]" (reproduced with the same relative path). A learner searching the log for the
+   quoted text finds it, but it is not the line as written.
+   Fix: quote the full line.
+
+6. S  /tmp/bundle/fixits/10a/page.md (as this lesson's warm-up).
+   The story uses "staging buffer", "mapped memory" and "resident", which the course teaches in Lessons 11 and 15; at
+   Lesson 12 they are unexplained. They do not matter to the bug.
+   Fix: one clause: "(the three functions only record their names; what staging is comes in Lesson 15)".
+
+7. S  diagrams.py masks(), the caption at y=218.
+   The caption's top (about y=207) sits 7 px under the last row of boxes (bottom y=200): legible, but cramped compared
+   with the other figures. Fix: make the Svg 240 high and put the caption at y=228.

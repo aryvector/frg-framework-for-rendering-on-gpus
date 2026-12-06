@@ -1,0 +1,28 @@
+//@@ step 17
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+// Neon: one camera ray a pixel, ray type 0: record offset 0 and stride 2, the plan's two ray types.
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D picture;
+
+layout(location = 0) rayPayloadEXT vec3 colour;
+
+const vec3  kEye    = vec3(0.0, 1.1, 4.2);
+const vec3  kLookAt = vec3(0.0, 0.8, -2.5);
+const float kTan    = 0.42;   // the tangent of half the vertical angle of view
+
+void main()
+{
+    const ivec2 pixel   = ivec2(gl_LaunchIDEXT.xy);
+    const vec2  size    = vec2(gl_LaunchSizeEXT.xy);
+    const vec2  screen  = (vec2(pixel) + 0.5) / size * 2.0 - 1.0;
+    const vec3  forward = normalize(kLookAt - kEye);
+    const vec3  right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3  up      = cross(right, forward);
+    const vec3  dir     = normalize(forward + screen.x * kTan * size.x / size.y * right - screen.y * kTan * up);
+
+    traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 0, 2, 0, kEye, 0.001, dir, 100.0, 0);
+    imageStore(picture, pixel, vec4(colour, 1.0));
+}
+//@@ end

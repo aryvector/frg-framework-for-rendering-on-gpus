@@ -1,0 +1,51 @@
+//@@ step 9
+#version 450
+// Lesson 58: each group's 64 values summed (row 0, one pixel a group) and added up as it goes (row 1, one pixel each).
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+
+shared uint partial[64];                                         // the reduction's partial sums
+//@@ end
+//@@ step 10
+shared uint running[64];                                         // the prefix sum's running totals
+//@@ end
+//@@ step 9
+
+// The values: 1, 2 or 3, by the invocation and its group.
+uint Value(uint lx, uint group) { return 1u + (lx + group) % 3u; }
+
+void main()
+{
+    const uint lx = gl_LocalInvocationID.x;
+    const uint group = gl_WorkGroupID.x;
+    const uint v = Value(lx, group);
+
+    // The reduction: half the invocations add their partner's sum to their own, then half of those, down to one.
+    partial[lx] = v;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride /= 2u)
+    {
+        if (lx < stride)
+            partial[lx] += partial[lx + stride];
+        barrier();                                               // every invocation, whether it added or not
+    }
+    if (lx == 0u)
+        imageStore(outImage, ivec2(int(group), 0), vec4(vec3(float(partial[0]) / 255.0), 1.0));
+
+//@@ end
+//@@ step 10
+    // The inclusive prefix sum: at distance d = 1, 2, 4 ... 32, each adds the running total d places to its left.
+    running[lx] = v;
+    barrier();
+    for (uint d = 1u; d < 64u; d *= 2u)
+    {
+        const uint left = lx >= d ? running[lx - d] : 0u;
+        barrier();                                               // every read of this round before any write
+        running[lx] += left;
+        barrier();                                               // every write before the next round reads
+    }
+    imageStore(outImage, ivec2(gl_GlobalInvocationID.x, 1), vec4(vec3(float(running[lx]) / 255.0), 1.0));
+//@@ end
+//@@ step 9
+}
+//@@ end

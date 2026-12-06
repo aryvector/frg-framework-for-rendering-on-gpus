@@ -1,0 +1,104 @@
+REVIEW1 of Lesson 118 "AS memory management" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements and the answer are right, the 16 test titles match, and 22 of 22 listed mutations are caught.
+But two plausible mistakes pass every test, a plausible mistake kills the whole test run, several tests index vectors
+before checking their size, one quotation is cut short, Step 1 says something Lesson 11's allocator makes untrue and
+mixes the two rules, and one claim (one-at-a-time sharing is right) was never measured.
+
+What I ran
+- Read lesson.md, the built page, AsMemory.hpp, answer/src/AsMemory.cpp (same code as refimpl.cpp's Lesson 118 section
+  but for the helper's name, AsRoundUp there), Test118AsMemory.cpp, renders/make.out, words.out, measure118.cpp,
+  mutations.out, sim/*.
+- Recounted: 320 + 208 + 152 = 680; 768 + 152 = 920; 41,368 + 41,256 + 41,184 = 123,808; offsets 41,368 and 82,624;
+  mutations.out has 22 mutation lines, all CAUGHT. The 16 @tests titles equal the FRG_TEST titles (diffed).
+- validusage.json for VUID-VkAccelerationStructureCreateInfoKHR-offset-03734, ...-scratchData-03704, ...-pInfos-03710.
+  Spec 1.3.275 limits.adoc 2911-2915 (the alignment "must be a power of two") and 5262 (at most 256);
+  accelstructures.adoc 338-346 (scratch synchronized with READ | WRITE).
+- Compared renders/118-right.png and 118-endtoend.png byte for byte: identical (supports "pixel for pixel"; make.out
+  itself shows only counts).
+- Mutations with a copy of renders/mutations.py in /tmp/work-0/rev118 (ONLY=..., -O0):
+    validate: scratch unchecked one at a time       MISSED 20 of 20 passing
+    validate: scratch end unchecked one at a time   MISSED 20 of 20 passing
+    plan: zero alignment divides                    CAUGHT 5 of 20 passing, and the run's output (kept in
+      /tmp/work-0/rev118/out_plan_zero_alignment_divides.txt): "CRASHED ... SIGFPE", "14 not run: the run stopped at
+      the crash", and the generic advice "It usually means memory was written where it should not have been".
+- Rendered diagrams.py (route, storage, scratch) and looked at each.
+- Compiled and ran fixits 117a (warm-up) and 118a (own) broken and fixed: FAIL / PASS as their .txt files say.
+
+Findings
+
+1. G  Test118AsMemory.cpp: no test gives ValidateAsPlan a OneAtATime plan whose scratch is too small or misaligned. A
+   learner who reasons "one at a time, the region is shared, nothing to check" and checks scratch only when batched
+   passes all 16 (both mutations above MISSED). The header promises both checks for every build. Fix: a test with a
+   OneAtATime plan, scratchBytes too small and a scratch offset off the alignment, expecting both sentences; add both
+   mutations to mutations.py and mutations.out.
+
+2. G  Test118AsMemory.cpp line 82-94 (An alignment of 0 is taken as 1): a learner who divides by the alignment unguarded
+   kills the whole run with SIGFPE (14 tests not run), and the runner's generic crash text speaks of memory written out
+   of place, which is wrong for a division by zero. Fix: run that test's PlanAsMemory and ValidateAsPlan calls with
+   alignment 0 in a child process (as Test78Robustness.cpp and Test79ExternalMemory.cpp do with fork), and report a
+   SIGFPE there as the test's failure with its own message.
+
+3. G  Test118AsMemory.cpp lines 66-67, 87, 92, 160-161: p.scratchOffsets[1], [2] and p.structureOffsets[1] are read
+   with no REQUIRE on the vectors' sizes. A plan that forgets to push scratch offsets (a plausible slip in one branch)
+   reads element 1 of an empty vector. Measured with the mutation "plan: batched scratch offsets not pushed"
+   (push_back(scratch) removed in the Batched branch): "CRASHED Scratch regions follow the device's alignment, SIGSEGV",
+   "2 of 20 passing. 16 not run: the run stopped at the crash" (/tmp/work-0/rev118/
+   out_plan_batched_scratch_offsets_not_pushed.txt). Fix: REQUIRE the size before each indexing, as the other tests
+   do; add that mutation to mutations.py.
+
+4. G  Test118AsMemory.cpp lines 326-346 (On the GPU): the overlapping-scratch build that killed the measurement process
+   is prevented only by the learner's own ValidateAsPlan (REQUIRE(...empty())). A plan that shares scratch when batched
+   together with a check that misses scratch overlap (two mistakes, one in each step) would make the test record the
+   very build that crashed with signal 11, inside the shared test process. Fix: the test checks, with its own code, that
+   the plan's batched scratch regions are disjoint and its structure offsets are multiples of 256 before it builds.
+
+5. E  lesson.md lines 39-41 (Step 1): the quotation of VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704 stops
+   at "any other element of pInfos"; validusage.json continues ", which is accessed by this command". Fix: quote the
+   whole sentence.
+
+6. E  lesson.md lines 34-36 (Step 1): "A scene has hundreds of bottom levels, and one allocation for each wastes memory
+   and allocations." The course's buffers are not one allocation each: Lesson 11's allocator (MemoryAllocator.hpp
+   lines 3-5) sub-allocates them from large blocks. Fix: say what one buffer each does cost here: a VkBuffer, a
+   memory-requirements alignment and an allocator range each, and an address range each to keep; and that one buffer
+   holds them all. (Nothing was measured of the waste; the page must not give a number.)
+
+7. E  lesson.md lines 35-43 (Step 1): "A structure can live anywhere in a buffer, at the offset given when it is created,
+   by two rules:" and the second rule is about scratch, not about where a structure lives. Fix: "Two rules decide where
+   things can go: one for structures, one for scratch".
+
+8. E/G  lesson.md lines 42-43 and 77-79 (Steps 1 and 4): "Builds recorded one at a time, with a barrier between, ...
+   can share one region" and "Recorded one at a time with a barrier between, the same region would be right." Never
+   measured; and the barrier is not named. The spec (accelstructures.adoc 338-346) says scratch accesses must be
+   synchronized with the build stage and "(VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+   VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR)": the next build writes the region too, so the barrier's second
+   scope must include WRITE. Fix: measure it (a fourth case in measure118.cpp, its own process: one region at 0, three
+   commands, that barrier between, the picture and the layer's verdict) and name the barrier on the page.
+
+9. G  lesson.md Step 8 / Step 5: the plan's scratch offsets are relative to an aligned base, and the page never says
+   that the scratch buffer must be scratchBytes + the alignment so its address can be rounded up (as the GPU test does,
+   line 331-332, and Lessons 115-117's apps). A learner placing offsets into an unaligned buffer gets the misaligned
+   scratch of Lesson 114 Step 5 anyway. Fix: one sentence in Step 5 and a @why line.
+
+10. G  lesson.md Step 6 lines 91-93: "With the layer on, a misplaced structure is reported; a shared scratch region was
+    not, and ended the process." Read in a section about the tests, this says the test can end the process. The test
+    builds only a plan that passes ValidateAsPlan (and, after finding 4, the test's own check). Fix: say so.
+
+11. S  AsMemory.hpp AsSizes::updateScratch is carried but never used by the plan; the page does not say why. Fix: one
+    sentence in Step 5: the plan is for builds; an update's scratch is planned the same way with updateScratch.
+
+12. S  lesson.md line 68-69 (Step 3) "the picture was the same, pixel for pixel": true (the two PNGs are identical), but
+    make.out shows only the counts. Fix: measure118.cpp prints whether the two frames are equal, word for word.
+
+13. S  diagrams.py scratch(): the coloured regions carry no names or offsets, and the shared row is three thin stripes
+    with no legend saying which build is which. Fix: label each region (arrow, square, triangle with its offset) and
+    the shared row "all three at 0".
+
+14. S  lesson.md line 198-199 (At work): "Compacted structures, Lesson 116's, are copied into a buffer of their own" can be
+    read as one buffer each. Fix: "into one buffer kept for compacted structures".
+
+15. S  fixit 118a page.md @answer uses a mask, `(at + 255u) & ~uint64_t(255u)`, while Lesson 118 Step 8's @why argues
+    for a division. Both are right for 256; the page does not say why the mask is fine here. Fix: "256 is a power of
+    two, so the mask is exact; for an alignment read from the device, Lesson 118 divides".
+
+Fixit 117a (warm-up) and 118a (own): broken.txt / fixed/ / page.md agree; hints point at Lesson 117 Step 7 and Lesson
+118 Step 8, which teach that.

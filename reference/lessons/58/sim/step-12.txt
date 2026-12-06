@@ -1,0 +1,82 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/brightest.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 58a · Reductions and prefix sums: the brightest star
+
+  FAILED   The ring is round the brightest star
+           pixel (484, 155) is rgb(76, 86, 106), expected rgb(255, 195, 0)
+           within 2
+
+           Why this matters
+             The brightest star, brightness 16383, is at (482, 141) of the sky,
+             (496, 155) on the target; this pixel is 12 to its left, on the
+             gold ring. The ring is drawn round whatever pixel the result's key
+             names, so it is here only if the reduction found the largest key
+             of all 234256.
+
+           Hint
+             The key is the brightness shifted up 18 bits, or'd with the
+             pixel's index y * 484 + x. The tree keeps the larger key at each
+             step; one invocation a group then raises the result with
+             atomicMax.
+
+  FAILED   No ring round the next brightest
+           pixel (99, 366) is rgb(76, 86, 106), expected rgb(36, 53, 88)
+           within 2
+
+           Why this matters
+             The decoy, brightness 15000, is at (97, 352) of the sky; this
+             pixel is 12 to its left, where a ring would be if the result named
+             the decoy. A reduction that misses the brightest finds the decoy
+             instead, and this pixel turns gold. Its colour here is the Milky
+             Way's, brightness 624.
+
+           Hint
+             A group's tree must take every key of its 256, and the result must
+             take every group's best: atomicMax, never a plain store, which
+             keeps whichever group wrote last.
+
+  FAILED   The last column of groups is covered
+           pixel (496, 155) is rgb(76, 86, 106), expected rgb(255, 230, 179)
+           within 2
+
+           Why this matters
+             This is the brightest star's own pixel, (482, 141) of the sky. 484
+             is not a multiple of 16: 30 groups reach column 479, so a row
+             needs 31, and the last of them has four columns of the sky and
+             twelve columns of invocations with none. Rounded down, the paint
+             shader never writes this column, and the reduction never sees the
+             brightest star.
+
+           Hint
+             Lesson 55's DispatchFor rounds up: 484 / 16 is 31 groups each way.
+             The invocations past the edge must still reach the reduction's
+             barriers; they bring the key 0.
+
+  FAILED   The GPU's brightest is the CPU's
+           pixel (5, 5) is rgb(76, 86, 106), expected rgb(46, 158, 91) within
+           1
+
+           Why this matters
+             The frame round the sky is the verdict of frame 1's check: green
+             when the key frame 0's reduction left in the result equals the key
+             the CPU found by a plain loop over the same sky, red when it does
+             not, grey before any check. Integers: the two must be equal,
+             exactly.
+
+           Hint
+             Frame k, from 1, reads the result before it records anything: the
+             frame before wrote it, and the framework has waited for its fence.
+             Invalidate, then read the one key through the mapping, and compare
+             it with the CPU's with ==.
+
+
+  0 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

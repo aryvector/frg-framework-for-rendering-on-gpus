@@ -1,0 +1,80 @@
+REVIEW_B of Lesson 144 "Low-discrepancy sequences" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 to 11 are true to the answer, the header, the tests and the measurements; every mutation count a
+rule quotes matches mutations.out and hang.out. No E. Gaps: one mistake (the seed XORed after the mixes) is caught only
+by the GPU test, which is skipped without a device, and the page does not say so; Steps 9 and 11 have real logic and
+no figure; the header itself dictates two of the functions. Several suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/144 /home/you/gpud-course --out
+  /tmp/work-0/rv134144/144.html: built, no complaint. Read Part 3 as text top to bottom.
+- check_api_names (copy pointed at my built page): nothing flagged for 144.
+- Playwright screenshot of the changed figure scramble (/tmp/work-0/rv134144/fig-l144-scramble.png): words only.
+- Read lesson.md, B_NOTES.txt, the backup (diffed: every old @why reason is on the page), the answer
+  (answer/src/PathTracing/LowDiscrepancy.cpp), PathTracing/LowDiscrepancy.hpp, every test body of
+  Test144LowDiscrepancy.cpp including the GPU test (16,640 points = 64 x 256 + 256; IsStratified of pixel 0's 256),
+  sim/summary.json (Steps 8 to 11: 1, 3, 6, 9 tests), renders/mutations.py, mutations.out, hang.py, hang.out.
+- By hand: 1 with halves unswapped is 0x00008000; 0.1 XOR 0.11 = 0.01 (3 -> 1/4); the five swaps flip one bit each of
+  the bit index, so they commute ("in any order" is true); x ^ (x x even) is one-to-one bit by bit from the bottom.
+- /tmp/work-0/rv134144/shift.cpp, g++ -std=c++20: 1 << 31 in a uint32_t against an auto (finding 4).
+- grep of lesson.md: no @write, @why, old path, include list, stale sentence; pseudocode lines at most 76.
+
+Findings
+
+1. G, Step 10, rule "the seed is added, before the multiplications ... XORed in after the multiplications instead, only
+   the GPU test failed." True (mutations.out, "scramble: the seed XORed after"), but the page does not draw the
+   consequence: on a machine without a Vulkan device the GPU test is skipped (Step 11's @checks says so), and then no
+   test catches this mistake. Fix: add "without a GPU, no test catches it: checked only by reading it", and in
+   B_NOTES suggest a CPU test case (OwenScramble of a few fixed values against known words).
+
+2. G, Steps 9 and 11, no figure. Step 9 is a loop whose exit is the one danger (the rule and the @checks note are about
+   a hang); Step 11 has an early exit for the count, a loop over k + 1 grids, an inner loop, and an exit per grid. The
+   learner's standing request (the maintainer rules: "a diagram where there is logic to picture") and the brief both point at
+   these. Fix: a flowchart for IsStratified in words (count a power of two? / for each grid: cells of all points /
+   fewer than n? false / all grids passed: true), and for SobolDimension1 a worked table of i = 3 (bits 1, 1;
+   v = 0.1, 0.11; result 0.01), in the style of 134's loop figure.
+
+3. G, header (not the lesson's to change, report for the maintainer): LowDiscrepancy.hpp has "@par What to write" for
+   SobolDimension1 ("result = 0, v = 1 << 31. For each bit of i, lowest first: if it is set, result ^= v; then
+   v ^= v >> 1.") and for OwenScramble (every line). The learner reads the given header before Step 7, so Steps 9 and
+   10 are dictated there whatever the page does. Fix: move those paragraphs out of the header (to the answer or the
+   lesson's held parts), or say in B_NOTES that the header contradicts the new step shape.
+
+4. S, Step 9, The rules and hint: "the direction number at `1 << 31`". `1 << 31` is an int; in C++20 it is
+   INT_MIN, and stored in a uint32_t it is 0x80000000, so a typed `uint32_t v = 1 << 31` works; but `auto v = 1 << 31`
+   is a negative int, and `v >> 1` then shifts in ones. It is the same trap as Lesson 139's auto literal.
+   Measured with g++ -std=c++20 (/tmp/work-0/rv134144/shift.cpp): the second direction number, v ^ (v >> 1), came
+   out 0xc0000000 with uint32_t v and 0x40000000 with auto v. Fix: write `1u << 31` in the rule and the pseudocode, and say in the hint why the u matters.
+
+5. S, Step 9, rule and @checks note on the hang: measured with g++ at -O0 running the test binary directly (hang.py
+   line 22, 36), not through TestEngine. A loop with no side effects that never ends is undefined behaviour in C++
+   ([intro.progress]), so an optimising compiler may not hang. Also the note names only `TestEngine.sh 144`. Fix:
+   "measured with g++ at -O0 ...; with optimisation the compiler may do something else"; "if TestEngine.bat 144
+   (Linux: ./TestEngine.sh 144) prints its title and then nothing".
+
+6. S, Step 10, rule "`uint32_t` arithmetic, every product and sum wrapping at 2^32 | ... the GPU test compares them bit
+   for bit". For OwenScramble the reason does not hold as stated: it only adds, multiplies and XORs, whose low 32 bits
+   depend only on the low 32 bits of their operands, and ReverseBits takes a uint32_t, so wider arithmetic gives the
+   same result and the GPU test would not fail. (Contrast Lesson 139's PcgHash, whose right shifts do see the high
+   bits.) Not run. Fix: give the reason as consistency with GLSL's uint and the other functions, not as something the
+   GPU test catches.
+
+7. S, Step 11, rule "every grid ...": "16 Sobol points with one moved into the column of another point in its own
+   eighth-wide column" leaves "the column" unsized; the test's comment says "into the sixteenth-wide column of another
+   point in its own eighth-wide column" (it sets x equal to the other point's). Fix: "into the sixteenth-wide column of
+   another point in its own eighth-wide column".
+
+8. S, Step 11, rule "a point's column is the floor of double(x) x 2^a ... | a power of two times a float is exact":
+   the reason is true of float as well (a float times a power of two is exact in float too, short of overflow), so
+   it does not say why double. Fix: say that float would do as well and double is the answer's choice, or give
+   double's real reason if there is one.
+
+9. S, Steps 9 pseudocode: "result = 0;  v = 1 << 31" uses a semicolon; the brief says none.
+
+10. S, Step 10, rule "reverse; add the seed; XOR in x times 0x6c50b47c, then ...; reverse back" (criterion 4): the
+    whole function in one rule, in order. As in Lesson 139 the constants are a published, bit-checked hash, so this is
+    a specification; noted because it repeats the pseudocode line for line. Also `PcgHash(2 x pixel + 1)` in the
+    "beats random points" rule uses "x" for times inside a code span; write *.
+
+No other findings: every rule's numbers and test names were compared with the test bodies, every "N tests failed"
+with mutations.out, the @checks notes with sim/summary.json, and the hints with the answer.

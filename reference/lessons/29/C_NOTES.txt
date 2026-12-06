@@ -1,0 +1,111 @@
+JOB C notes, Lesson 29 "Mipmaps and LOD selection" (11 November 2026)
+Shape: Work it out (as Lesson 09). Originals kept beside: lesson.md.preC, diagrams.py.preC, lesson29.spec.preC,
+shaders.preC/, sim.preC/, images.preC/ (the old 29-step-10.png and 29-step-11.png, moved out of the course).
+
+WHAT CHANGED
+- Part 3 "Build it" (Steps 10 and 11) became "Part 3 · Work it out":
+  Step 10 · The level, whole {background}: the position in texels, its two changes, ρ, λ, the read, as maths; a
+    symbol table; bullets carrying every old @why reason (texels of level 0 not uv, a length each, the larger of the
+    two, log2 and its undefined x <= 0 with the 1e-6 guard, textureLod clamps by itself, derivatives for every pixel,
+    the horizon's 0.1 in two places). lambda_flow() figure here, rewritten in words (it held code lines).
+  Step 11 · Work it with numbers {think}: six @question blocks.
+  Step 12 · Your shader {think}: @practice (FloorUv and declarations named as given, rules, edge cases, @image
+    29-lambda.png, command, Done when), @hint, @answer = shaders/step-12.frag's main (substring checked), reasons,
+    measured mistakes.
+  Step 13 · Run the checks (was 12).
+- shaders/step-11.frag is now step-12.frag (unchanged text); step-10.frag removed (in shaders.preC). sim re-run:
+  step 12 15 of 15, final 15 of 15.
+- Step 9 says what Part 3 does; header time and Before you start updated; route() Steps 1 to 8 / Step 9 /
+  Steps 10 to 12 / Step 13 "15 of 15 checks". "moves" wrapped [[...]] in Part 3 (C++ move term).
+
+NUMBERS AND RUNS
+- Questions: turn/questions.py -> questions.out (finite differences of FloorUv over the 2 by 2 quad: every check
+  pixel is a quad's top-left, so a forward difference is what the GPU takes).
+- Variants: turn/variants.py -> variants.out (17 runs and two whole-picture comparisons).
+- 3,909 of 65,536 differ, by at most 4 (answer against texture()): variants.out, same as make.out.
+- 29-lambda.png: shadertool --headless 256 256 --texture checks.png --filter linear; identical to the check image.
+
+QUESTIONS: answer, tolerance, wrong answers excluded
+1. ρ = 4: λ = 2, tol 0.05. Wrong: 4 (no log2), 0 (the smaller change).
+2. dx (1, 0), dy (2, 2): 1.5, tol 0.02. Wrong: 1.0 (larger component), 1.94 (lengths added), 0 (smaller), 2.5.
+3. uv instead of texels: 6 levels, tol 0.05. Wrong: 64 (no log).
+4. λ at (128, 140): 1.62, tol 0.03 (takes the GPU's 1.63, make.out row 140). Wrong: -0.66 (across/smaller),
+   -4.38 (uv), 3.08 (no log2), 1.89 (sum), 1.736 (a backward difference, rows 139 and 140; the question names row 141).
+5. share of level 2 at λ 1.63: 0.63, tol 0.01. Wrong: 0.37, 1.63.
+6. first floor row: 115, tol 0.1. Wrong: 114, 128 (no 0.1).
+Checked on the built page with Playwright: answers "Right.", every wrong answer above "Not yet".
+
+MISTAKES MEASURED (variants.out)
+  level 0 everywhere 8/15; derivatives of uv 8/15 (level 0's picture but for 657 pixels in rows 118 to 121); the
+  smaller length 8/15 and the change across alone 8/15 (identical pictures); the larger component 9/15; lengths
+  added 9/15; ρ with no log2 8/15; log(rho)/log(2.0) 14/15 (same picture); dFdxFine/dFdyFine 13/15 (same picture);
+  texture() 13/15; textureGrad with uv's derivatives and no λ 14/15 (same picture); λ from textureQueryLod 13/15;
+  no sky 14/15; the horizon in the middle 14/15.
+  PASS 15/15: the change down alone (identical picture; the page has said so since before), and log2(max(rho, 1e-6)),
+  which is not a mistake (identical picture).
+Gap (first round): SUPERSEDED (REVIEW_C finding 3): a texture 256 by 4 on the same floor catches it. See FIX ROUND.
+A textureGrad that keeps an unused λ (computed but not passed) would pass everything (I first wrote that variant by
+accident: with "+ 0.0 * lambda" it kept the log2 alive, 15/15). Not a usual mistake; not on the page.
+
+FOR THE MAINTAINER
+- fixits/29a/page.md, hint 1, and Lesson 30's built page quote "Lesson 29, Step 11: of the two derivatives, which one
+  decides the level". Step 11 is now "Work it with numbers"; its question 4's worked answer covers exactly that (and
+  says the fixit comes in Lesson 30), and Step 10 says it in prose. The hint still lands on the right material, but
+  "Lesson 29, Steps 10 and 11" would be more exact. I did not change the fixit (not my lesson's file).
+- Independent review (maintainer rule 6) still owed: I could not start a separate agent.
+- Checks run: build, check_api_names 0 flagged, check_prose 0, check_diagrams 0, term_links read, Playwright 390 and
+  1280 with held parts opened.
+
+
+FIX ROUND (REVIEW_C.txt, 11 November), with the coordinator's decisions. Backups: beforeR/ (lesson.md, diagrams.py,
+lesson29.spec, measure29.py, make.out, questions.*, fixit29a-page.md).
+1 E (fixit 29a hint) - fixed in /tmp/bundle/fixits/29a/page.md: "Lesson 29, Step 10 (the larger of the two), and Step
+  11's first and fourth questions: ...". Lesson 30 rebuilt; its page carries the new text. (The course's
+  fixit/29a-the-far-floor-sparkles/ has no copy of the hint; its fixit.spec names no step.)
+2 E (λ range) - fixed, measured myself: turn/lambda_range.py -> lambda_range.out (the GPU's textureQueryLod(...).y
+  read back in 16 bits): largest 7.67 at (1, 119); rows 118-119 7.17 to 7.67, 120-121 5.94 to 6.44, 122 up to 5.58,
+  124 up to 4.92, 126 3.88 to 4.38; rows 115-117 2.64; smallest -3.12. Step 10's table: "about -3 at the bottom,
+  rising to 7.7 in rows 118 and 119 ...; 2.6 in rows 115 to 117". Q3's worked answer: "3.9 to 7.7 (rows 126 to 118)
+  ... -2.1 to 1.7 ... only in rows 118 to 121 is six less still above 0", which matches variants.out (657 pixels in
+  rows 118 to 121).
+3 G (change down alone passes) - fixed: shader-specs/checks-256x4.png (turn/make_textures.py; bbox None against the
+  reviewer's) and lesson29-wide.spec, `lesson T29`, pixel (128, 160) grey 215 tol 3. Measured: answer 1/1 (215);
+  change down alone 16/16 and 0/1 (230). Every variant's count on it is in variants.out.
+4 G (no if unchecked) - fixed: `forbids OpBranchConditional` in lesson29.spec (16 checks). Measured: answer 16/16
+  (spirv-dis: 1 OpSelect, 0 OpBranchConditional); an if around the derivatives and the sample, the sky in its else:
+  15/16, the new check failing, pixels the answer's.
+5 E (Q4 and Q6 answered above) - fixed:
+  Q4 now λ at (64, 140), off the middle column: 1.78, tol 0.03 (the GPU's own there is 1.78, lambda_range.out);
+     refuses 1.62 (larger component: the diagonal change down makes this question test the length), -0.66
+     (across), -4.22 (uv), 3.44 (no log2), 2.02 (sum). Every step of its worked answer re-run (questions.py).
+  Q6 now `below` at row 115: 0.0023, tol 0.0004; refuses -0.0016 (the row's top, not its centre), -0.0055 (row
+     114), 0.0102 (row 116).
+  Q5 no longer says "the GPU's own at that pixel" (it was Q4's old pixel). Checked on the built page.
+6 E (renders/ ships the answer) - fixed: renders/.noship measure29.py, lod.frag, make.sh; ship_lessons.py 29.
+7 S (Step 3's terminal header printed the λ expression) - taken: measure29.py prints "the specification's, worked out
+  with the length of each change ...". make.sh re-run: only make.out lines 10-11 changed (diff checked); the five
+  pictures it writes came out the same size as before.
+8 S (two dark squares and a light one) - taken.
+Also: every main-spec hint rewritten without answer lines; Step 7's last paragraph points at the second set; Step 9
+names the no-if check and the second set, with two commands. Counts: outcome, Step 9, Step 12, the answer's mistake
+list (two counts each), Step 13 (@tests +1 row, Done when), route "16 and 1 checks". sim re-run: step 12 16 of 16.
+No mistake now passes both specs; log2(max(rho, 1e-6)) passes both and is not a mistake.
+
+PORTABILITY FIX (12 November; /tmp/work-0/portability/AUDIT.txt and specs/)
+- lesson29.spec: the six pixels where two levels blend now carry the audit's lines, tol 5: (248,158) 197, (232,144)
+  60, (52,134) 157, (36,156) 55, (16,146) 57, (8,146) 202. lesson29-wide.spec: (128,160) 216 tol 5. Check lines
+  are identical to the audit's specs (diff with comments stripped). Comment lines rewritten: the blended pixels are
+  centred on a correct shader's range; why tol 5 (LOD fraction snapped to 4 bits, store rounded up). Backups:
+  beforeR/lesson29.spec.beforeP, lesson29-wide.spec.beforeP.
+- turn/variants.py re-run with MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1: variants.out byte-identical to the one
+  before (beforeR/variants.out.beforeP): every count and pixel the same, 18 runs.
+- sim re-run: step 12 16 of 16. Page rebuilt; check_api_names: 0 flagged.
+- Page: Step 7 (why 3 here and 5 there, and that this GPU's two pictures differ by at most 1 at the checked pixels:
+  variants.out answer vs texture() rows), Step 9 (twice), Step 12's practice, Step 13's Done when (216 within 5;
+  texture() gives 215 here), and the answer's list ("where the answer gives 215").
+- /tmp/bundle/l29_ok.frag: unchanged (its main is the answer's); 16 of 16 on lesson29.spec, 1 of 1 on 29-wide.
+  spec_checks.txt gained 29w, and 27f and 28s for the other two second specs (29 checks). /tmp/bundle/l27_ok.frag was
+  the old Lesson 27 answer (15 of 16, 0 of 4 on the new specs); replaced with the new answer: 16 of 16, 4 of 4.
+- verify_specs.sh itself aborts before running any check: verify_specs.cpp opens frg/include/frg, which the course no
+  longer has (the engine moved to frg/include/<Module>). Not mine to change; the runs above were made with shadertool
+  directly.

@@ -1,0 +1,76 @@
+FIXES1 of Lesson 83 "Draw indirect and multi-draw" (answers REVIEW1.txt, 8 November 2026)
+
+All 10 findings fixed; none rejected.
+
+1. E the fallback could never run. FIXED, made reachable and run.
+   answer/main.cpp and reference_apps/lesson83/main.cpp (identical apart from the step markers): the call is checked as
+   it will be made: with multiDrawIndirect one ValidateIndirectDraw of 4 at offset 0; without it one of 1 at offset 16 k
+   for each command. The log line says "four draws from one call" or "from four calls". renders/variants.py has two new
+   variants that set the limits as a GPU without each feature has them (multiDrawIndirect false with
+   maxDrawIndirectCount 1; drawIndirectFirstInstance false). variants.out: the first passes 6 of 6 and the app logged
+   "four draws from four calls, 64 bytes of commands"; the second stops at stage 4, exit code 1, naming commands 1, 2
+   and 3. lesson.md Step 7 "What you write" 3 (a, b, c) and 5e, the @why rows "the call checked as it will be made" and
+   "one call, or four", and two rows in Step 5's table. README.md says the call is checked as it will be made and drawn
+   as four of 1 without multiDrawIndirect.
+   (A first run of the variants failed to build: the new commands-size variable was called bytes and clashed with the
+   read-back's bytes further down. Renamed commandBytes; the variants and the app simulation were run again.)
+
+2. E Lesson 77's app has no image read-back. FIXED.
+   Step 7 item 1 keeps from Lesson 77's app only the instance, the command pool, Take and Fail, and says its device and
+   allocator were made for buffers by address; item 2 makes the allocator with MemoryAllocator::Create(device) (no device
+   addresses); items 4, 5f and 6 spell out the read-back buffer (TRANSFER_DST, HostCached), TransitionImage to
+   TRANSFER_SRC_OPTIMAL, vkCmdCopyImageToBuffer, RecordHostReadBarrier(COPY, TRANSFER_WRITE) and Invalidate, and name
+   Lesson 76's app as the one that copies its image the same way (checked: reference_apps/lesson76/main.cpp 161-168).
+   README.md's reuse list: Lesson 77's app for the instance, pool, Take and Fail; Lesson 76's for the image copy.
+
+3. G the first hand-written rendering, in half a line. FIXED.
+   Step 7 item 5 is now a. to f.: every member of VkRenderingAttachmentInfo and VkRenderingInfo with its value, the
+   viewport and scissor values, and the draw. New @why rows: CLEAR to (0, 0, 0, 1) (alpha 1: the answer's own reason),
+   STORE, the viewport and scissor (GraphicsPipelineBuilder's default dynamicStates, GraphicsPipelineBuilder.hpp 98),
+   and "the rendering by hand" pointing to Lesson 45, Step 15 (a VkRenderingAttachmentInfo field by field) and
+   Lesson 67, Step 1 (load and store). Checked: no reference app before 83 calls vkCmdBeginRendering or vkCmdDraw*.
+   New figure "submit" (diagrams.py), the submission top to bottom with the one-call / four-calls branch; rendered and
+   looked at.
+
+4. G RunApps cannot tell an indirect call from four vkCmdDraw. FIXED (said plainly).
+   Step 5: "Nor does it check that the draws came from one vkCmdDrawIndirect: four vkCmdDraw would make the same
+   picture. The app logs which it did ... in apps/lesson83/build/run.log." variants.py prints that log line for every
+   variant that runs.
+
+5. G the app needs drawIndirectFirstInstance. FIXED, and run.
+   @why row "drawIndirectFirstInstance needed" (the app stops naming the commands; the course's GPU has it, make.out line
+   2) and the Step 5 table row from the new variant.
+
+6. E "the layer cannot see a first instance". FIXED: Step 7 @why now reads "Lesson 82, Step 2: the layer's default
+   checks cannot see a first instance once it is in the buffer (its GPU-assisted validation, off by default, reported
+   it ...)", matching Lesson 82 after its fix (Lesson 82 make.out case 4b).
+
+7. S figure "picture" marked no probes. FIXED: diagrams.py picture() draws the four shapes from the shader's numbers
+   (pool positions +- 0.4 around quadrant centres +- 0.5, NDC to pixels), the quad's two halves, and a dot and letter for
+   each of the six probes of expected.spec, listed beside it. Checked against images/83-step-8.png: (32, 55) blue
+   (triangle apex down), (75, 10) and (118, 55) magenta, and the six probe colours.
+
+8. S figure "pool" did not link draws to ranges. FIXED: a bracket under each range (v0-v2, v3-v8), its name above the
+   vertices, and an arrow from each draw's box to its range. Rendered and looked at.
+
+9. S Step 3's "the triangle's indices plus 3". FIXED with the reviewer's wording: "firstIndex 0 read 0 1 2 0 1 2, the
+   triangle's indices and then the quad's first three, each plus 3: vertices 3, 4, 5 twice, half the quad, 351".
+
+10. S fixit 83a's main.cpp title. FIXED: "The third mesh reads past the pool." (line rewrapped to stay narrow);
+    verify_fixits 83a: ok. (82a and 84a fixed the same way in their lessons.)
+
+What was run
+- variants.py on a scratch course set up as run_reference_apps.sh sets it up (reference engine of today, course
+  headers, reference_apps/common), all 7 variants, written to renders/variants.out: unchanged 6 of 6 (logged "four
+  draws from one call"); firstVertex 0, 4 of 6; vertexCount 3, 3 of 6; every firstInstance 0, 2 of 6 (as before); a GPU
+  without multiDrawIndirect, 6 of 6 and "four draws from four calls"; a GPU without drawIndirectFirstInstance, stage 4,
+  exit code 1, commands 1, 2, 3 named; the branch, stage 3 (as before). variants.py now takes the time of day and the
+  reference engine's line numbers out of what it prints, so the file does not change from run to run.
+- appsim.py 83 (the answer): step 0 stopped at stage 2, step 7 at stage 3, step 8 all five stages, 6 of 6;
+  lessons/images/83-step-8.png rewritten.
+- reference_apps/lesson83/main.cpp is the answer without its step markers (diff: none).
+- verify_fixits.sh 82a (the warm-up, now with the indexed VUIDs) and 83a: both ok.
+- build.sh 83: signatures all found, 0 navigation faults, 0 texts outside, 0 collisions (the new submit figure was
+  first 4 px too short; enlarged), 0 prose faults, mentions flagged 0. Term links read (logged x2, command pool,
+  pipeline, host-visible, flushed, shaders, view, viewport, scissor): all in the term's sense. Figures pool, picture and
+  submit screenshotted light and dark; no horizontal scroll at 390 px.

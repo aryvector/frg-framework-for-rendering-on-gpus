@@ -1,0 +1,188 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/resolve.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 95a · The visibility buffer: a table of marbles
+
+  FAILED   The first triangle of the first object is drawn
+           pixel (25, 354) is rgb(172, 163, 151), expected rgb(101, 67, 40)
+           within 3
+
+           Why this matters
+             This pixel is on the table's first triangle: object 0, triangle 0,
+             the number 0. The first pass writes the number plus 1, so that 0
+             can mean nothing is here; written without the 1, this triangle
+             writes 0 and the second pass draws the night over it. It is the
+             wood, rgb(101, 67, 40).
+
+           Hint
+             Which pass adds the 1, and which takes it off?
+
+  FAILED   The weights are corrected for perspective
+           pixel (148, 449) is rgb(172, 163, 151), expected rgb(101, 67, 40)
+           within 3
+
+           Why this matters
+             The table is two triangles that run from under the camera to the
+             far edge. A pixel's weights among a triangle's corners on the
+             screen are right for the screen, not for the table: each is
+             divided by its corner's w, and the three made to add up to 1
+             again. This pixel is on a dark board, rgb(101, 67, 40); with the
+             weights as the screen gives them, the boards stretch towards the
+             camera and it lands on a light one.
+
+           Hint
+             Divide the screen's weights by each corner's clip-space w, then
+             all three by their sum.
+
+  FAILED   The 1 is taken off: the table's second triangle
+           pixel (347, 329) is rgb(172, 163, 151), expected rgb(133, 94, 58)
+           within 3
+
+           Why this matters
+             This pixel is on the table's second triangle, triangle 1: rgb(133,
+             94, 58). The second pass takes the 1 off the id before it splits
+             it. With the 1 left on, it rebuilds triangle 2 here, the sphere's
+             first, with the table's matrix: the weights fall far outside that
+             triangle, and the colour is whatever they point at.
+
+           Hint
+             The object and the triangle come out of the id less 1.
+
+  FAILED   The table wears the wood, many times over
+           pixel (34, 463) is rgb(172, 163, 151), expected rgb(101, 67, 40)
+           within 3
+
+           Why this matters
+             A dark board near the camera: rgb(101, 67, 40). The table's
+             material is the wood, at the place the allocator gave it, and its
+             texture coordinate is multiplied by the object's uvScale, 5.5, so
+             the texture's two boards repeat across the table. With the
+             material's number, 0, used as its place, the table shows the
+             missing material, magenta and black; without uvScale it is two
+             boards by two.
+
+           Hint
+             An object's material is the place its texture was given. The
+             coordinate sampled is the pixel's uv times the object's uvScale.
+
+  FAILED   A marble wears its own material
+           pixel (144, 205) is rgb(198, 188, 174), expected rgb(243, 208, 55)
+           within 4
+
+           Why this matters
+             This pixel is on a marble of material 3, the sun: rgb(243, 208,
+             55). The object comes out of the id's upper 24 bits, and it
+             carries the place of its material in the table of textures. The
+             place is what the allocator gave: the missing material took place
+             0, so material 3 is at place 4. An object given its material's
+             number shows the texture before its own.
+
+           Hint
+             Each object's material is the place kept when its texture was
+             added. The object is the id less 1, shifted right by 8.
+
+  FAILED   A marble's pixel is rebuilt from its own triangle
+           pixel (441, 300) is rgb(187, 177, 163), expected rgb(224, 220,
+           210) within 4
+
+           Why this matters
+             This pixel is on a white stripe of the large marble at the right:
+             rgb(224, 220, 210). The id's lower 8 bits are the triangle's
+             number in the scene's buffers, which the mesh shader wrote: the
+             meshlet's first triangle plus the triangle's place in the meshlet.
+             With the place in the meshlet alone, or with the 1 left on the id,
+             the corners fetched are another triangle's, the pixel's weights
+             fall outside it, and on a curved marble the texture coordinate
+             they give is somewhere else.
+
+           Hint
+             The mesh shader writes gl_PrimitiveID for every triangle: the
+             object shifted left by 8, joined with the triangle's number in the
+             buffers. The second pass takes the 1 off first.
+
+  FAILED   The nearer marble hides the farther
+           pixel (409, 293) is rgb(197, 187, 172), expected rgb(222, 30, 40)
+           within 4
+
+           Why this matters
+             Here a small marble stands behind the large one, and it is drawn
+             after it. This pixel is the large marble's red stripe, rgb(222,
+             30, 40): the first pass tests depth, and a triangle drawn later
+             does not cover a nearer one. Without the test the small marble
+             shows through.
+
+           Hint
+             A depth target, cleared to 1.0; depth test LESS, depth written.
+
+  FAILED   The last meshlet is launched
+           pixel (276, 113) is rgb(159, 151, 139), expected rgb(10, 20, 14)
+           within 4
+
+           Why this matters
+             This pixel is on the last marble, at the back, near the pole it
+             turns to the camera: rgb(10, 20, 14). Those triangles are the
+             sphere's last 18, the marble's seventh meshlet and the scene's
+             92nd. A launch one workgroup short leaves a hole here, and the
+             table shows through it.
+
+           Hint
+             One mesh workgroup for each meshlet: the launch is the number of
+             meshlets.
+
+  FAILED   A meshlet writes only its own triangles
+           pixel (266, 203) is rgb(172, 163, 151), expected rgb(133, 94, 58)
+           within 3
+
+           Why this matters
+             A light board in the middle of the table: rgb(133, 94, 58). The
+             table is one meshlet of 2 triangles. A mesh shader that writes 32
+             triangles for every meshlet draws 30 more here, the top of the
+             sphere with the table's matrix, lying at the table's centre.
+
+           Hint
+             SetMeshOutputsEXT is told the meshlet's own count of triangles,
+             and three times that for the vertices; the loop runs to that
+             count.
+
+  FAILED   An object is outlined on every side
+           pixel (61, 174) is rgb(159, 151, 139), expected rgb(45, 6, 8)
+           within 4
+
+           Why this matters
+             This pixel is just inside the left edge of a marble: its red,
+             darkened to a quarter, rgb(45, 6, 8). A pixel is on the outline
+             when the object 2 pixels to its right, to its left, below or above
+             is not its own. Looking only to the right leaves it bright. If it
+             is dark and not red, the pixel took its neighbour's texture: the
+             index into the table of textures must be qualified nonuniformEXT.
+
+           Hint
+             Four places, two pixels away each way, each clamped into the
+             target; objects are compared, not whole ids.
+
+  FAILED   No outline runs along the picture's edge
+           pixel (510, 303) is rgb(172, 163, 151), expected rgb(101, 67, 40)
+           within 3
+
+           Why this matters
+             This pixel is on the table, one pixel from the right edge of the
+             picture: rgb(101, 67, 40). Two pixels further right there is no
+             texel, and what a read of it returns is not defined. Each place
+             the outline looks at is clamped into the target first; without
+             that, on the course's GPU, the read gives 0, "nothing here", and a
+             dark line runs down the frame.
+
+           Hint
+             clamp() each place between (0, 0) and the size less 1 before
+             texelFetch.
+
+
+  1 of 12 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

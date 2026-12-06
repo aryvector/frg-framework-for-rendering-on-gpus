@@ -1,0 +1,60 @@
+REVIEW1 of Lesson 107 "Debugging work the CPU never issued" (independent reviewer, 7 November 2026)
+SUMMARY: every claim about draws.bin, the report and the four mistakes checks out against make.out and the decoded
+file, and the measurements reproduce; but "Where this shows up next" skips the lessons that build on this one, two
+plausible mistakes (a verdict that is never red, ids read past the list) pass every check, expected.spec cites the
+wrong step, and Step 1 describes the invocations wrongly.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course: make.out identical to the bundle's.
+- run_reference_apps.sh: lesson 107, all five stages passed.
+- draws.bin decoded (python): 8 commands, list 20, 64 objects; each command's slots and ids, which bear out every
+  sentence of Step 2 and of expected.spec.
+- RunApps on the reference app with one change each (/tmp/work-0/revtools/appmut.py):
+  row 0 never red (`if (p.y == 0u && false)`): "8 of 8 passing ... All five stages passed";
+  ids read to the range's end, not the list's (`const uint end = cmd[c].w + cmd[c].y;`): "8 of 8 passing".
+- The engine's instance extensions (refimpl.cpp Instance::Create: PlanExtensions(EnumerateInstanceExtensions()),
+  vkEnumerateInstanceExtensionProperties(nullptr, ...)), and vulkaninfo: VK_EXT_validation_features is listed under
+  VK_LAYER_KHRONOS_validation only. Step 4's claim holds.
+- verify_fixits.sh 106a and 107a: "broken: not passing; fixed: PASS"; broken.txt unchanged.
+- Figures rendered (/tmp/work-0/rev107/figs.png): legible; the report figure's assert (as written = CPU) holds.
+
+Findings
+
+1. E lesson.md:182 "Where this shows up next" names only Lesson 110. The next lesson is 108 (the page's own footer:
+   "108. Engine: Device lost, device fault and debug labels"); Lesson 109 takes up debug printf and cites this lesson
+   twice (109 lesson.md:90 "Lesson 107, Step 4 used it the same way", :121 "InstanceBuilder checks extensions against
+   what the loader lists (Lesson 107, Step 4)"); Lesson 111 copies this app and its rules (111 lesson.md:71, 74, 96,
+   109-127). Lesson 110 does not mention 107. Fix: 108 next, then 109 and 111 with what they take from here.
+
+2. G No check sees row 0 red: the two row-0 checks, (3, 0) and (5, 0), both expect green, so a verdict that is never
+   red passes 8 of 8 (measured). Fix: a check that a failing command's verdict is red, e.g. (1, 0) (command 1 overlaps
+   command 7; make.out line 9, "GRRGRGRR").
+
+3. G The @why "read only inside the list" (lesson.md:156) is checked by nothing: reading the ids to the range's end
+   passes 8 of 8 (measured). Command 4's ids are reported fine either way here, whatever lies past the 224-byte buffer
+   on this GPU. Fix: say plainly that RunApps cannot see it, measured, and add the run to variants.py.
+
+4. E apps/lesson107/expected.spec header: "Measured (Lesson 107, Step 3): the report matches the rules worked out on the
+   CPU, command for command." That is Step 2 (lesson.md:44-52); Step 3 is the four mistakes. Fix: Step 2.
+
+5. E lesson.md:34-35 (Step 1) "three rules, one invocation for each rule of each command": the shader runs one
+   invocation for each pixel of the 8 by 4 report, four rows (the verdict and three rules), and each invocation works
+   out all three rules (answer/shader.comp:48). Fix: "one invocation for each pixel: a column a command, a row the
+   verdict or a rule".
+
+6. S lesson.md:119-120 (Step 7, write 2) "shorter than 144 bytes, log and exit": 144 bytes are the header and the eight
+   commands (16 + 8 x 16); the shader also reads listSize ids after them (draws.bin is 224 bytes). A file cut after
+   the commands passes this check and the shader reads past the buffer. Fix: also require 144 + 4 x listSize bytes, or
+   say why the check stops at 144.
+
+7. S lesson.md:117-118 (Step 7, write 1): `<algorithm>` was there for Lesson 103's std::find, which this app no longer
+   has; the list says to take out the extension's line and `frg/PhysicalDevice.hpp` but not `<algorithm>` (the answer
+   drops it). Fix: name it.
+
+Checked and found right (no finding): Step 2 (five commands fail: 1 and 7 share 5 and 6, 2 and 4 share 18 and 19, 4
+runs to 21, 6 names 70; 2 ends at 20, 3 is empty at 25); Step 3 (each mistake's pixels against make.out 13-32; the
+ids against 20 flag 0, 2, 4, 5 and 6, four wrongly); Step 4 (five printf lines; the extension is the layer's); the
+Step 5 table against variants.out; the write lists against the answer; Lesson 93's "one indirect draw" (93
+lesson.md:59, vkCmdDrawIndirectCount); fixit 106a and fixit 107a (Lesson 108's warm-up; the triangles 0-9, quads
+10-20, diamonds 21-31 follow Lesson 93's counts 10, 21, 32). Test-process safety: not applicable (the app runs in its
+own process).

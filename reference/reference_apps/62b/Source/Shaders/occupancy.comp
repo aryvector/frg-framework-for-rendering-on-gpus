@@ -1,0 +1,52 @@
+#version 450
+#extension GL_KHR_shader_subgroup_arithmetic : require
+// Occupancy: one lane a cell of a 512 x 448 field, full or empty. Each subgroup adds up its full cells in one
+// operation, and one lane of it adds that sum to its tile's count: one atomic a subgroup, not one a cell.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(std430, set = 0, binding = 0) buffer Counts
+{
+    uint count[];   // one a tile, 8 x 7 tiles of 64 x 64 cells, row after row
+} counts;
+layout(push_constant) uniform Field
+{
+    uint seed;      // which field
+} field;
+
+const int kTile = 64;
+
+uint Hash(uvec3 v)
+{
+    uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u ^ v.z * 0xcb1ab31fu;
+    h ^= h >> 16; h *= 0x7feb352du;
+    h ^= h >> 15; h *= 0x846ca68bu;
+    h ^= h >> 16;
+    return h;
+}
+
+// How likely a cell is to be full, out of 65536: a little everywhere, a lot near three warm spots. Whole numbers only.
+uint Chance(ivec2 cell)
+{
+    const ivec3 spots[3] = ivec3[3](ivec3(120, 140, 150), ivec3(390, 110, 110), ivec3(300, 340, 170));   // x, y, radius
+    uint chance = 2048u;
+    for (int i = 0; i < 3; ++i)
+    {
+        const ivec2 d = cell - spots[i].xy;
+        const int inside = spots[i].z * spots[i].z - (d.x * d.x + d.y * d.y);
+        if (inside > 0)
+            chance += uint(inside * 256 / (spots[i].z * spots[i].z)) * 240u;
+    }
+    return min(chance, 65535u);
+}
+
+void main()
+{
+    const ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    const uint full = (Hash(uvec3(cell, field.seed)) & 0xFFFFu) < Chance(cell) ? 1u : 0u;
+    const uint sum = subgroupAdd(full);
+    if (subgroupElect())
+    {
+        const uint tile = uint(cell.y / kTile) * 8u + uint(cell.x / kTile);
+        atomicAdd(counts.count[tile], sum);
+    }
+}

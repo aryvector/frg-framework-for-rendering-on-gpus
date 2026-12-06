@@ -1,0 +1,96 @@
+FIXES1 of Lesson 67 "Render passes and subpasses" (answers REVIEW1.txt, 8 November 2026)
+
+All 15 findings fixed; none rejected. Files changed: lesson.md, diagrams.py (structure), renders/measure67.cpp,
+renders/make.sh, renders/make.out, renders/words.out, renders/mutations.py, renders/mutations.out, sim/ (re-simulated),
+answer/src/RenderPass.cpp and the same code in engine_reference/refimpl.cpp (ValidateRenderPass's format check), the
+course's frg/include/frg/RenderPass.hpp (ValidateRenderPass doc; make_headers_md.py run), frg/tests/Test67RenderPass.cpp
+(no title changed: 17 tests, as before), NEW fixits/67a/variants.txt and fixits/67a/variants/ (finding 10).
+
+1. E  A depth-format input attachment refused. Fixed: ValidateRenderPass reports a depth format for a colour reference
+   only; an input reference may be either (answer and refimpl: check(what, a, AttachmentUse), the colour message only
+   for AttachmentUse::Colour). Header: "an input reference may be to either ... VUID-VkSubpassDescription2-
+   pInputAttachments-02897 asks only for a format that can be a colour or a depth/stencil attachment" (text checked in
+   validusage.json). Step 5's last paragraph says a depth input is no mistake, the usual deferred case, with the VUID;
+   Step 9 item 2 "An input reference may be to either"; a new Why "an input of either format" (Step 10 gives it its depth
+   aspect). Test "A depth reference must be to a depth format, and colour to a colour one": the store test's
+   description (D32 at 0 as depth in subpass 0, input in subpass 1), its dependencies derived, ValidateRenderPass must
+   be empty; why and hint say an input takes either. Mutation 'validate: a depth input refused' (the old rule): CAUGHT.
+
+2. E  Step 7's @seen. Fixed from sim/step-7.txt: "Of the sixteen waiting, twelve wait for DeriveDependencies ...; three
+   for ValidateRenderPass; one for RenderPass::Create" (counted: 12, 3, 1).
+
+3. E  Step 4 named the stores as the prior write. Fixed: "nothing has ordered it after the render pass's last writes to
+   them: the stores, and the change of each to its final layout, which comes after the store. The layer names the change
+   of layout, SYNC_IMAGE_LAYOUT_TRANSITION from vkCmdEndRenderPass2". words.out now keeps every hazard message (see 8):
+   case 5's two READ-AFTER-WRITE are for two different images (A and B), each prior_usage SYNC_IMAGE_LAYOUT_TRANSITION,
+   command vkCmdEndRenderPass2, so "for each" is now backed.
+
+4. E  "as line 13 shows". Fixed: "as case 3 shows".
+
+5. G  Step 9 without the exact messages. Fixed: Step 9 items 2-5 give every message in full, in the engine's words
+   (checked against refimpl and each string the tests look for): "subpass s: colour attachment a: there are only N
+   attachments" (input/depth likewise), "subpass s: depth attachment a has a format with no depth aspect", "subpass s:
+   colour attachment a has a depth format", "subpass s: attachment a is both colour and input: a feedback loop, which
+   this engine does not support", "dependency k: from subpass src to the earlier subpass dst
+   (VUID-VkSubpassDependency2-srcSubpass-03084)", "dependency k: a source access its stages cannot do
+   (VUID-VkSubpassDependency2-srcAccessMask-03088)", "... a destination access its stages cannot do
+   (VUID-VkSubpassDependency2-dstAccessMask-03089)", "subpass s reads attachment a, which subpass w wrote: A dependency
+   between subpasses w and s must exist but one is not specified". "One past the attachments" is now "an index not
+   below N, the number of attachments". A Why row says the tests look for these words and the full VUID names.
+
+6. G  Depth reference layout, aspect, loadOp and initialLayout untested. Fixed: the create-info test gains a render pass
+   with a depth attachment (LOAD, initialLayout DEPTH_STENCIL_ATTACHMENT_OPTIMAL, final TRANSFER_SRC_OPTIMAL) tested in
+   subpass 0 and read as input in subpass 1; it checks both attachments' loadOp, the depth one's initial and final
+   layouts, the depth reference's attachment, layout and DEPTH aspect, the colour reference's COLOR aspect, and the
+   depth input's DEPTH aspect. Mutations added, all CAUGHT: 'create info: depth reference layout COLOR', 'aspect always
+   COLOR', 'load op always CLEAR', 'initialLayout from final' (19 of 21: the create-info test, and the GPU test).
+
+7. E  Subpass 0's colour arrow pointed into the subpass. Fixed: s.arrow(248, 65, 172, 65). Rendered from the built page
+   and looked at: the arrow now points from subpass 0 to attachment A.
+
+8. G  "five errors" unexplained. Fixed in measure67 and on the page. measure67's Said prints how many of each kind, in
+   the order the kinds were printed ("the layer's errors in all: 5: 2, 2 and 1 of the 3 kinds above, in order"), and
+   OnMessage writes every layer message (not only the first of a kind) to words.out. The page: "five errors of three
+   kinds": the missing dependency twice at vkCmdBeginRenderPass2 (once for A as subpass 0's colour, once for A as
+   subpass 1's input, which the layer words "between subpasses 1 and 0"), subpass 1 racing subpass 0's write of A twice
+   (the change of A's layout at vkCmdNextSubpass2, and A's store at vkCmdEndRenderPass2), and the read once. All from
+   words.out. The three counts lines are one line each, as before, so no @terminal range moved.
+
+9. G  Case 6's write-after-write unexplained. Fixed, one sentence in Step 4: "Its write-after-write is Step 3's: A's
+   store against A's change of layout at the start of subpass 1. The pipeline bound reads no input, so, as with no draws
+   in Step 3, nothing orders the store after that change." words.out: vkCmdEndRenderPass2, subpass 1, attachment 0,
+   during store, prior_usage SYNC_IMAGE_LAYOUT_TRANSITION.
+
+10. G Fixit 67a's "passes too, measured" had no evidence. Fixed: fixits/67a/variants.txt, with the two variant
+    Deferred.hpp files and the script in fixits/67a/variants/. 'hand' (destination FRAGMENT_SHADER|COLOR_ATTACHMENT_OUTPUT,
+    INPUT_ATTACHMENT_READ|COLOR_ATTACHMENT_WRITE): "the lit picture at (8, 8): rgba(0, 0, 255, 255); validation errors:
+    0 / PASS", exit 0. 'stage' (FRAGMENT_SHADER and INPUT_ATTACHMENT_READ only, as hint 2 warns): SYNC-HAZARD-WRITE-
+    AFTER-WRITE during store with storeOp DONT_CARE, "validation errors: 1 / FAIL", exit 1. Both run against the
+    reference engine as changed today. verify_fixits.sh 66a: ok; 67a: ok.
+
+11. G Empty lastUse. Fixed: Step 8 item 4 "When stored and some subpass uses a (lastUse holds a value)", and a Why row
+    ("*lastUse on an empty std::optional is undefined behaviour"). Test "Subpasses that share nothing need no dependency"
+    gains a third attachment, stored, that no subpass uses: still no dependency. Mutation 'derive: after for an unused
+    attachment' (a dependency from subpass 0 for it, written without undefined behaviour): CAUGHT.
+
+12. S "On another" -> "On another GPU".
+
+13. S Step 1 now lists the stores "STORE, kept; DONT_CARE, not kept; NONE, not touched".
+
+14. S Step 5 gains: "None into the render pass, from VK_SUBPASS_EXTERNAL: here every attachment starts in UNDEFINED and
+    nothing before the render pass touches it. An attachment loaded with LOAD after other work would need one, and this
+    engine does not derive it." (DeriveDependencies indeed derives none: refimpl.)
+
+15. S vulkaninfo evidence. Fixed: make.sh appends case 12, vulkaninfo's deviceName and its line
+    "VK_KHR_dynamic_rendering_local_read : extension revision 1" (make.out 52-54); the @box cites "renders/make.out,
+    case 12". Also shortened case 9's title, which was 87 characters (now 84).
+
+What I ran
+- bash make.sh three times: identical (md5 0a7f64caa4123f9c367d2e0411caea68), every line at most 86; @terminal ranges
+  1-15, 16-20, 21-35, 36-51 checked against the new make.out (only lines 9, 23, 29, 40 changed text; 52-54 added).
+- python3 mutations.py COURSE (41 mutations): unchanged 21 of 21; 41 of 41 CAUGHT. The page says 41.
+- simulate.py every, then run 67: step 7: 1 of 17, 8: 9, 9: 14, 10: 15, 11: 17; final 17 of 17; upto exit 0.
+- bash build.sh 67: no names flagged, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults;
+  term links read, all in their sense.
+- The figures screenshotted from the built page and looked at (structure).
+- verify_fixits.sh 67a 68a 69a: all ok.

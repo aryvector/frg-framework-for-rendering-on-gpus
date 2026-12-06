@@ -1,0 +1,93 @@
+REVIEW_B of Lesson 23 "Lines, points and polygon mode" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds; seven build steps in the right shape and order; every rule checked against the answer, the tests, the
+headers, the measurements, the specification and validusage.json. No test-breaking gap: from the job, idea, figure and
+rules alone every test can be passed. 1 E (Step 14 says one message per limit; the code gives one per break), 1 G, 6 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/23 /home/you/gpud-course --out /tmp/work-0/rv/23.html:
+  builds; read Part 3 of the page as text (/tmp/work-0/rv/23.rv.txt), step by step, figures included.
+- Source against the backup /tmp/work-0/backupB/23.lesson.md: outside Part 3 only Step 8's three module paths
+  changed; every old @write/@why fact of Steps 9 to 15 is still on the page.
+- Every rule against answer/src/{Devices/Device.cpp, Pipelines/GraphicsPipelineBuilder.cpp, Rasterizer/LinesAndPoints.cpp},
+  frg/tests/Test23Lines.cpp (every CHECK of every test), include/Rasterizer/LinesAndPoints.hpp,
+  include/Devices/FeatureChain.hpp (Add(ChainNode*)), sim/summary.json (new per step: 9:1, 10:+5, 11:+2, 12:+4,
+  13:+4, 14:+3, 15:+4) and sim/step-9.txt (the six failures the Step 9 @seen describes).
+- validusage.json: VUID-VkDeviceCreateInfo-pNext-00373, -sType-unique, VUID-VkPipelineRasterizationStateCreateInfo-
+  polygonMode-01507, VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00749, VUID-vkCmdSetLineWidth-lineWidth-00788,
+  VUID-VkGraphicsPipelineCreateInfo-stippledLineEnable-02767: all exist and say what the rules say.
+- Specification: devsandqueues.adoc 1768-1769 (the VK_ERROR_FEATURE_NOT_PRESENT sentence, quoted correctly);
+  primsrast.adoc 2830-2836 (vkCmdSetLineWidth: the pipeline's lineWidth only when not dynamic), 3119-3137 (the
+  deviation limits, "corresponding fragment", the continuity rule, the width "rounding ... to the nearest integer").
+- The tie direction worked by hand from the (-e, -e^2) shift: x-major, positive slope -> larger y; negative -> smaller y;
+  y-major -> smaller x. Matches the rules and the answer.
+- A scratch program (/tmp/work-0/rv/s22/f.cpp): 11 * (13.0f / 22) prints 6.49999952. The narrowing warnings: see
+  Lesson 22's review (same g++ behaviour: a warning, on by default, not an error).
+- renders/make.out 166-171 (400 lines, 14 differ, all at ties, 400 within limits), exact_grid.out (2,401 lines, 0
+  different, both e), mutations.out (13 changes, 12 caught, the missed one "fillModeNonSolid not checked").
+- Cross-references: Lesson 06 Step 15 (feature setters, SetFeatures), Lesson 10 Steps 29 to 31 (Step 30 is Wanted and
+  Merge), Lesson 10's "can cost performance", Lesson 21 Step 4 ("It needs no device"), Lesson 24 Step 9 ("three rows in
+  Lesson 23's table ... kFeatures10").
+- tools/check_api_names.py: nothing flagged for this page. grep: no @write, @why, frg/include/frg, "frg/X.hpp",
+  #include, include lists. Every pseudocode line is at most 76 characters.
+
+Findings
+
+1. E · Step 14, @job ("returns one message for each limit broken") and @rules row 4 ("one message per limit broken").
+   The answer, and the pseudocode on the same step, give one message per break, not per limit: one "two pixels in
+   column N" for every pair of drawn pixels sharing a column (answer: the i, j loop pushes inside it), and one "pixel
+   (X, Y) is more than one unit ..." for every pixel too far. A line with three pixels too far gets three messages for
+   one limit; three pixels in one column get three messages. The tests only look for words (Has), so they pass either
+   way, but the job and the rule are false of the code they describe, and the learner reading "one message per limit"
+   then the pseudocode "for each pair ...: add" meets a contradiction. (The header's comment says "One message per rule
+   broken" too: not the writer's.) Fix, job: "returns a message for each break it finds: one if the count is off, one
+   for each pair of pixels in one column, one for each pixel too far". Rule row 4: "a message for each break, naming the
+   pixel, column or count | ...".
+
+2. G · Step 15, @checks note: "they need VK_EXT_line_rasterization (the stipple test its stippledBresenhamLines too)".
+   Both GPU tests skip unless the GPU offers the extension's bresenhamLines feature
+   (FRG_REQUIRE_GPU_SUPPORT(offered.bresenhamLines, ...) in the width test; offered.bresenhamLines &&
+   offered.stippledBresenhamLines in the stipple test), and LineRasterizationOffered returns all-false without the
+   extension. Step 14's note names the feature ("VK_EXT_line_rasterization's bresenhamLines"); Step 15's drops it, so a
+   learner with the extension but without bresenhamLines would not expect the skip. Fix: "they need
+   VK_EXT_line_rasterization's bresenhamLines (the stipple test its stippledBresenhamLines too)".
+
+3. S · Step 13, @hint: "braces refuse a narrowing conversion (the C++ standard makes it ill-formed; g++ warns with
+   -Wnarrowing, ...)". As in Lesson 22 Step 12: g++ compiles it with a warning on by default, so "refuse" is not what a
+   Linux learner sees. Fix: "the conversion in braces is narrowing, which the C++ standard makes ill-formed: g++ only
+   warns (-Wnarrowing, on by default; checked here); what MSVC says was not checked here."
+
+4. S · Step 14, @rules row 6: "from (5, 11) to (4, 1) the course's GPU drew (5, 6) ... The test checks that line is
+   accepted, and draws sixty more on the GPU." These are two tests: "CheckBresenhamLine accepts ..." builds that line
+   by hand (no GPU), and "The GPU's Bresenham lines ..." draws sixty lines from (7, 7). "Sixty more" reads as if the
+   first were drawn by a test on the GPU. Fix: "A checker test accepts that line, built by hand as the GPU drew it; a GPU
+   test draws sixty others, from (7, 7) to every border pixel."
+
+5. S · Step 13, @rules row 3: "the shifted line enters the lower diamond when the slope is positive". "Lower" here is
+   lower on the screen, the larger y (y runs down, LinesAndPoints.hpp: pixel (x, y) covers [y, y + 1)); a reader can
+   take "lower" as the smaller y, the opposite of the rule's "the larger y" in the same row. Fix: "enters the diamond
+   below on the screen, the larger y, when the slope is positive".
+
+6. S · Step 9, @rules row 1, reason: "by name, as the other features: as Lesson 06's feature setters do (Step 15: ...),
+   a caller asks ...". The old @why label ("by name, as the other features") is fused onto the reason, giving "as ...:
+   as ...". Fix: "the features are named as Lesson 06's setters name them (Step 15: ...): a caller asks for "wide
+   lines", not for a field of a Vulkan structure, and SetFeatures sets them all at once."
+
+7. S · Step 13, @hint: "std::llabs gives the size of an int64_t": "size" can be read as sizeof. Fix: "the absolute value
+   of an int64_t".
+
+8. S · Step 13, @rules row 1, reason, last clause: "two lines joined end to end share no pixel and together have as many
+   as their columns" is the test "Two lines joined end to end share no pixel" (also new at this step), not one of the
+   line-count checks the sentence lists before it; and the first test also checks line[2] == (2, 2) and the last pixel
+   (14, 8) (the rounding of row 2). Not false; optional: name the joined-lines test separately ("A second test joins
+   (0, 0)-(7, 3) and (7, 3)-(15, 5): no shared pixel, 15 in all").
+
+Not findings (checked and right): the three setters and the three tests' exact checks; the table design, offsets
+(robustBufferAccess to just past inheritedQueries, number 54), the label "Vulkan 1.0 (0 is robustBufferAccess)", the
+pNext refusal message word for word and its "checked only by reading it" for 1.1 and 1.3, "|| merged10" and
+VUID-01507, Report10 after the merge; both MissingDeviceFeatures messages, "%g", the dynamic-width exception, the Build
+message and its place; PointCovers' order and every example point; the integer rounding, floor, tie and int64_t rows
+(the negative-numerator and int64_t rows correctly say "checked only by reading it"); the three CheckBresenhamLine
+messages and their test inputs; BresenhamWidth's rounding, the 1.6 / 2.6 / 0.2 cases, the stipple bit and factor
+range. The Step 9 and Step 10 @seen counts agree with sim/summary.json. The "Compare with mine" and terminal blocks
+still label files src/X.cpp (sim/ predates the module layout): known, regenerated later.

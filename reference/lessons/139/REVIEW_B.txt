@@ -1,0 +1,64 @@
+REVIEW_B of Lesson 139 "Random numbers per pixel" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8 to 10 are true to the answer, the header, the tests and the measurements; the hint's measured literal
+trap was reproduced exactly (2442273762). No E. One gap: code spans that use "x" for times next to the variable x.
+Suggestions: a figure for CountRepeatedSeeds, a "no other is lost" that the measurement does not quite show, an idea
+sentence that reads against its own rule, and a rule that is stricter than the tests.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/139 /home/you/gpud-course --out
+  /tmp/work-0/rv134144/139.html: built, no complaint. Read Part 3 as text top to bottom.
+- check_api_names (copy pointed at my built page): nothing flagged for 139.
+- Playwright screenshots of the figures stream (changed) and bands (/tmp/work-0/rv134144/fig-l139-*.png).
+- /tmp/work-0/rv134144/lit.cpp, g++ -std=c++20 -O1: PcgHash with auto and unsuffixed constants gives 2442273762;
+  with uint32_t and u, 129708002; PcgHash(1) 2831084092; PcgHash(203 ^ PcgHash(5)) 2903713529. All as the page says.
+- Read lesson.md, B_NOTES.txt, the backup (diffed: every old @why reason is on the page), the answer
+  (answer/src/PathTracing/Random.cpp), PathTracing/Random.hpp, every test body of Test139Random.cpp,
+  sim/summary.json (Step 8: 1 test; Step 9: 4; Step 10: 11), renders/mutations.py and mutations.out, make.out line 73.
+- Arithmetic: (state >> 28) + 4 is 4 to 19; 3 x 4,096 x 3 = 36,864 words; 3,840 x 2,160 = 8,294,400, n^2 / 2 =
+  3.44 x 10^13, "34 million million"; pixel i in frame f equals frame 0's pixel i ^ H(f) ^ H(0).
+- grep of lesson.md: no @write, @why, old path, include list, stale sentence; pseudocode lines at most 76.
+
+Findings
+
+1. G, Step 10, The rules: `PcgHash((y x width + x) ^ PcgHash(frame))` and "the index `y x width + x`" are code spans in
+   which "x" is both "times" and the parameter x: "y x width + x" reads as three variables. Part 1 Step 6 writes the
+   same formula with * (`PcgHash((y * width + x) ^ PcgHash(frame))`), and so do the pseudocode and the header's
+   brief. The same notation in Step 8's rules (`state = input x 747796405 + 2891336453`, `... ^ state) x 277803737`)
+   and Step 9's (`(bits >> 8) x 2^-24`) is less ambiguous but still unlike Part 1 Step 6. Fix: * inside code spans,
+   as Part 1 does.
+
+2. S, Step 10, @checks note: "it is the last test of the lesson on purpose, so no other is lost". In the mutation run
+   the crash left "10 of 15 passing" (mutations.out, "repeats: to size minus one"): the binary also held TestCraft's 4
+   tests, and those were not counted as passing. Within the lesson, the 10 others did pass, which is what Step 11 says
+   ("no test of this lesson is left to lose"). Fix: "so no other test of this lesson is lost", as Step 11 words it.
+
+3. S, Step 10, The idea: "hashing the frame first makes that value jump about from frame to frame, so each frame gets
+   new streams, not the old ones swapped between neighbours". The rule below says, correctly, that frame f gives pixel
+   i "the frame-0 stream of pixel i ^ PcgHash(f) ^ PcgHash(0)" (6,905 or more away): old streams, swapped between
+   distant pixels, not new ones (new only where that index falls outside the image). The two sentences can read as a
+   contradiction. Fix: "so each frame's streams are not its neighbours' old ones: the stream a pixel gets was, in
+   frame 0, a pixel thousands away, or none in the image".
+
+4. S, Step 10, rule "the comparing loop starts at element 1": stated as a requirement, but a loop `i + 1 < size()` from
+   0 is equally right and passes every test; what the test needs is that the loop does not run on an empty span. Fix:
+   "the loop must not run when there are no seeds: starting at element 1 and comparing with the one before is the
+   simple way; ...".
+
+5. S, Step 10, figure: the step has real logic (copy, sort, a loop comparing neighbours, a count) and its only figure,
+   bands, pictures how the GPU bands test the streams, not the code's logic. The learner asked for "a diagram where
+   there is logic to picture". Fix (optional, brief allows it): a small figure of a sorted run "3 5 5 5 8 9 9" with
+   arrows to the one before and the count 3.
+
+6. S, Steps 8 and 9, The rules (criterion 4): the rules give PcgHash's three lines and NextUint's step and permutation
+   in order. These are a published hash whose every bit a test checks, so the formula is the specification; noted only
+   because it is the same text as the pseudocode. The header (Random.hpp lines 31 to 33 and 57 to 58) also prints both
+   formulas, so a learner has them regardless.
+
+7. S, Step 10, rule "the outer PcgHash too": the measurement it cites ("seeding with the index unhashed showed no
+   correlation between neighbours either") is the test's own note (Test139Random.cpp, "Measured, for the record"); no
+   renders/ file holds it. Fix: name it as the test note's measurement, as the rule nearly does, or cite a renders/
+   file if one exists.
+
+No other findings: every rule's numbers and test names were compared with the test bodies, every mutation result with
+mutations.out (each "failed" claim matches the FAILED lines), the hints with the answer and the compiler.

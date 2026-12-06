@@ -1,0 +1,103 @@
+REVIEW_B of Lesson 55 "Compute pipelines" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds clean; the rules cover every exact thing the 21 tests compare, the VUIDs and quotations check out, and the
+pseudocode follows the answer. Four errors (two sentences mangled in the move from @why, one garbled hint, one rule that
+says the log test checks more than it does), three gaps (LogCategory() dropped from the text; an untestable mistake on
+QueryComputeLimits's counts not mentioned; two Build rules no test checks, not marked "checked only by reading it"), and
+suggestions. The Part 2 terminal still names src/Compute.cpp and src/GraphicsPipelineBuilder.cpp (sim/ is from
+8 November).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/55 /home/you/gpud-course --out
+  /tmp/work-0/rv515559/55.html: built, no faults; identical (cmp) to the course's lessons/55-compute-pipelines.html.
+- Read the page's text top to bottom; screenshots of validate_flow and build_flow (playwright): they render, words only.
+- Read lesson.md, B_NOTES.txt, the backup's old Part 3 (row by row), answer/src/Pipelines/Compute.cpp and
+  GraphicsPipelineBuilder.cpp (steps 12, 13 and ModuleFor), Pipelines/Compute.hpp, GraphicsPipelineBuilder.hpp
+  (ShaderStageDesc, ComputePipelineDesc, the SetShader comment, FRG_LOG_CATEGORY(ComputePipeline)), Pipeline.hpp
+  (friend, LayoutDeleter), Lesson 21's Pipeline.cpp LayoutDeleter, frg/tests/Test55Compute.cpp (all 21 bodies),
+  RawCompute.hpp (k_fill_comp is 211 words), sim/summary.json (new tests per step), sim/step-0.txt, sim/step-13.txt,
+  renders/make.out lines 1-12, renders/mutations.out.
+- sim/chunks.json against the answer's //@@ blocks: identical for Steps 9 to 13.
+- validusage.json: vkCmdDispatch-groupCountX/Y/Z-00386/7/8, RuntimeSpirv-x-06429, y-06430, z-06431, x-06432,
+  Workgroup-06530 (all "less than or equal to"), VkPushConstantRange-size-00296 ("must be greater than 0"),
+  RuntimeSpirv-LocalSizeId-06434. Spec shaders.adoc:1373, "A shader module can be destroyed while pipelines created using
+  its shaders are still in use": matches.
+- Cross-references: Lesson 21 Step 24 (ModuleFor) and Step 25 (MakeComputePipelineCreateInfo); Lesson 21's compute
+  SetShader(file) resets the whole ShaderStageDesc; Lessons 30 Step 16 and 47 Step 13 (object form calls the handle
+  form); Lesson 47 Step 2 (cache keeps nothing); Lesson 15 Step 11 (SetObjectName ignores an empty name); Lesson 21's
+  graphics Build ("Could not build the pipeline", "Pipeline built: "). All as stated.
+- grep of lesson.md: no @write, @why, old paths or include list; parts in order.
+- sim/ times (unchanged from start to end of the review): step-0.txt 2026-11-08 07:22:14 UTC, chunks.json 07:17:06,
+  summary.json 07:23:40.
+
+Findings
+
+1. E · Step 10, rules, second row: "all three axes, each from its own | not on the course's GPU, whose local size limit
+   is 1024 on all three axes ...". The reason begins with "not", so it reads as "each axis from its own: not on the
+   course's GPU", a contradiction. The old row was "all three axes | Step 5: ... a device's z is often smaller ... Not on
+   the course's GPU, whose ..."; the split left the "Not" sentence without its subject. Fix: "the course's GPU cannot
+   show it: its local size limit is 1024 on all three axes (Step 5), so a QueryComputeLimits that read x's size for all
+   three passes every test here (measured ...); on a GPU whose z is 64 it fails. Write it per axis; this is checked only
+   by reading it."
+
+2. E · Step 11, rules, group-count row: "The numbers in the message come from Step 6: the layer names the rule; a message
+   that also names the axis, the value and the limit says what to change." The numbers do not come from Step 6. The old
+   row was "the numbers in the message | Step 6: the layer names the rule; ...", i.e. WHY the numbers are in the message.
+   Fix: "Why the numbers are in it: the layer (Step 6) names only the rule; a message that also names the axis, the
+   value and the limit says what to change."
+
+3. E · Step 11, hint: "Three small arrays, of the axis names, the count VUIDs and the size VUIDs, and two of the three
+   counts and the three sizes, turn six checks into two loops." "two of the three counts" reads as two of the counts. The
+   answer has five arrays: the names, the count VUIDs, the size VUIDs, the three counts, the three sizes. Fix: "Three
+   small arrays of text (the axis names, the count VUIDs, the size VUIDs) and two of numbers (the three counts, the three
+   sizes) turn six checks into two loops."
+
+4. E · Step 13, rules, the log line: "The test looks for a record that begins with each of the three forms ..., at Info,
+   in the category ComputePipeline, ending ` ms)`." Test55 "Build says what it built": only the SPIR-V record is checked
+   for the category (line->category == "ComputePipeline") and it checks that " ms)" occurs (find != npos), not that it
+   ends the line; for the module and the file it checks level Info and the beginning only. The brief: say exactly what
+   a test checks. Fix: "The test looks for an Info record beginning with each of the three forms (the count of 32-bit
+   words, not of bytes); for the SPIR-V one it also expects the category ComputePipeline and ' ms)' in it."
+
+5. G · Step 13: LogCategory() was dropped. The old @write said the fail lambda logs "at Error under LogCategory()"; the
+   new rule says "in the builder's category (ComputePipeline)", the pseudocode "log e at Error", and neither the hint nor
+   the rules say how a line gets that category. The test compares it. Fix: in the hint, "LogInfo() << LogCategory() <<
+   ...: LogCategory() is the builder's, from the header's FRG_LOG_CATEGORY(ComputePipeline), as in Lesson 21's Build."
+
+6. G · Step 10: a QueryComputeLimits that read x's GROUP COUNT for all three axes also passes every test here: the
+   course's GPU reports 65535, 65535, 65535 (renders/make.out line 2), the same as the 65535 minimum the test checks, and
+   the layer-comparison test reads the same limits. The rule "maxWorkGroupCount[i] is maxComputeWorkGroupCount[i] ... The
+   test compares every field with what vkGetPhysicalDeviceProperties itself reports" implies it would be caught. Not in
+   mutations.out (only "count from size" and "size of x for all"). Fix: say it in the per-axis rule with the size case
+   ("both per-axis limits are the same on all three axes here: 65535 groups, 1024 invocations; checked only by reading
+   it"), and the maintainer may measure it.
+
+7. G · Step 13: two rules no test exercises, without "checked only by reading it": (a) "every error Build returns has
+   the context 'Could not build the compute pipeline'": the no-shader test reads only Code() and the count of Error
+   records; (b) "the pipeline is named with desc_.debugName": no Lesson 55 test sets a name and reads it from the layer.
+   Neither is in mutations.out. Fix: add "checked only by reading it" to both, and list them in B_NOTES for the
+   maintainer.
+
+8. S · Step 13, rule "a module made here is destroyed when Build returns": whether a leaked module is caught (the layer
+   reports undestroyed objects at vkDestroyDevice, inside the tests' ValidationWatch) is not measured; mutations.out has
+   no "module not destroyed" case. Either measure it and cite it, or add "checked only by reading it".
+
+9. S · Step 13, figure build_flow: The idea says "The figure is the order", but the figure puts "mark it compute" after
+   "make the pipeline", while the answer and the pseudocode set bindPoint_ first, before the layout. Not observable;
+   move "mark it compute" into a box before the layout question, or drop "The figure is the order".
+
+10. S · Step 11, figure validate_flow: each per-axis question has one "yes" leading to "a message", though up to three
+    messages can come from one question (x, then y, then z). "a message for each axis above its limit" says it.
+
+11. S · Step 12, rules, first row: "each of the three new SetShaders" while the signature line lists four new SetShader
+    overloads (the ShaderModule one delegates). Write "each of the three SetShaders that take words, code or a handle
+    (the ShaderModule one calls the handle form)".
+
+12. S · Step 11, The idea: "The product needs more than 32 bits." Strictly it can need more; "The product can pass 32
+    bits." Step 11 rules, local-size row: "and for z for `local size z 65 ...`" has a doubled "for"; "and, for z,
+    `local size z 65 ...`".
+
+13. S · Part 2: the terminal (sim/step-0.txt lines 48-76) groups the 19 functions under "src/Compute.cpp" and
+    "src/GraphicsPipelineBuilder.cpp", while the table above and the prose ("each named with the file it goes in") give
+    frg/src/Pipelines/Compute.cpp and frg/src/Pipelines/GraphicsPipelineBuilder.cpp. Cause: sim/ predates the module
+    layout (step-0.txt 2026-11-08 07:22:14 UTC); not regenerated during this review.

@@ -1,0 +1,136 @@
+1. Two fills of the same buffer, no barrier between them
+  core checks only
+    the layer: nothing
+  with synchronization validation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+2. A shader writing at index 100 i of a buffer of 16 words
+  core checks only
+    the layer: nothing
+  with GPU-assisted validation
+    error VUID-vkCmdDispatch-None-08613
+      Descriptor size is 64 and highest byte accessed was 403; Global invocation ID
+      (x, y, z) = (1, 0, 0 )
+3. A shader calling debugPrintfEXT
+  core checks only
+    the layer: nothing
+  with debug printf
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 0 wrote 0
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 1 wrote 7
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 2 wrote 14
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 3 wrote 21
+4. A memory allocation of 256 bytes
+  core checks only
+    the layer: nothing
+  with best practices
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_debug_utils
+    warning UNASSIGNED-BestPractices-vkCreateInstance-deprecated-extension
+      deprecated extension VK_EXT_validation_features; deprecated by
+      VK_EXT_layer_settings
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_validation_features
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 64; current threshold is 262144 bytes
+    warning UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation
+      The required size of the allocation is 64; Current threshold is 1048576 bytes.
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 256; current threshold is 262144 bytes
+5. GPU-assisted validation and debug printf asked for together
+  both, the instance and the device made
+    error VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968
+    error UNASSIGNED-DEBUG-PRINTF: vkCreateDevice(): Setup Error. Detail: (Debug
+      Printf cannot be enabled when gpu assisted validation is enabled. Debug Printf
+      disabled.)
+    vkCreateInstance and vkCreateDevice: VK_SUCCESS
+6. No VkValidationFeaturesEXT, nor its extension: the tools named in the environment
+   variable VK_KHRONOS_VALIDATION_ENABLES, set before the instance is made
+  VK_EXT_validation_features listed by the loader: no; by the layer: yes
+  synchronization validation and best practices; the two fills, then the allocation
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_debug_utils
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 64; current threshold is 262144 bytes
+    warning UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation
+      The required size of the allocation is 64; Current threshold is 1048576 bytes.
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 256; current threshold is 262144 bytes
+  debug printf; the shader that prints
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 0 wrote 0
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 1 wrote 7
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 2 wrote 14
+    info WARNING-DEBUG-PRINTF: vkQueueSubmit(): invocation 3 wrote 21
+  the same two, named the other way round; the same work
+    warning UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging
+      enable extension VK_EXT_debug_utils
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 64; current threshold is 262144 bytes
+    warning UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation
+      The required size of the allocation is 64; Current threshold is 1048576 bytes.
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+    warning UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation
+      a VkDeviceMemory of size 256; current threshold is 262144 bytes
+  synchronization validation named twice; the two fills
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+  GPU-assisted validation; the shader that writes past the end
+    error VUID-vkCmdDispatch-None-08613
+      Descriptor size is 64 and highest byte accessed was 403; Global invocation ID
+      (x, y, z) = (1, 0, 0 )
+  the same, the descriptor's range 64 bytes of a buffer of 2048: no write leaves it
+    the layer: nothing
+  synchronization validation in VK_LAYER_ENABLES, the manifest's name; the two fills
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+  both names set: VK_LAYER_ENABLES synchronization validation,
+  VK_KHRONOS_VALIDATION_ENABLES debug printf
+  the shader that prints, then the two fills
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+      usage: SYNC_COPY_TRANSFER_WRITE, prior_usage: SYNC_COPY_TRANSFER_WRITE,
+      write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1, reset_no: 1
+7. Three messages whole, as the callback's pMessage holds them, broken at a space here
+  synchronization validation, debug printf and best practices
+    Validation Error: [ SYNC-HAZARD-WRITE-AFTER-WRITE ] Object 0: handle =
+    0x60000000006, type = VK_OBJECT_TYPE_BUFFER; | MessageID = 0x5c0ec5d6 |
+    vkCmdFillBuffer():  Hazard WRITE_AFTER_WRITE for dstBuffer VkBuffer
+    0x60000000006[]. Access info (usage: SYNC_COPY_TRANSFER_WRITE, prior_usage:
+    SYNC_COPY_TRANSFER_WRITE, write_barriers: 0, command: vkCmdFillBuffer, seq_no: 1,
+    reset_no: 1).
+
+    Validation Information: [ WARNING-DEBUG-PRINTF ] | MessageID = 0x76589099 |
+    vkQueueSubmit():  invocation 2 wrote 14
+
+    Validation Performance Warning: [
+    UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation ] | MessageID =
+    0xdc18ad6b | vkAllocateMemory():  Allocating a VkDeviceMemory of size 256. This is
+    a very small allocation (current threshold is 262144 bytes). You should make large
+    allocations and sub-allocate from one large VkDeviceMemory.
+
+8. The layer's status message at vkCreateInstance: the tools it turned on
+  nothing in the environment
+    Current Enables: None.
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES
+    Current Enables: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION.
+  debug printf in VK_KHRONOS_VALIDATION_ENABLES
+    Current Enables: VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT.
+9. GPU-assisted validation and debug printf asked for together, the shader that prints
+  both in the environment variable
+    error UNASSIGNED-DEBUG-PRINTF: vkCreateDevice(): Setup Error. Detail: (Debug
+      Printf cannot be enabled when gpu assisted validation is enabled. Debug Printf
+      disabled.)
+    the process was killed by signal 11
+10. The warnings about the layer's own settings, whole: GPU-assisted validation, debug printf, the variable
+  GPU-assisted validation in the structure, the instance and the device made
+    the layer: nothing
+  debug printf in the structure, the instance and the device made
+    the layer: nothing
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES, the instance and the device made
+    the layer: nothing

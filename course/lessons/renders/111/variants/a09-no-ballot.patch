@@ -1,0 +1,25 @@
+Mistake: the zeros counted with subgroupExclusiveAdd and subgroupAdd, not a ballot
+Topic: Lesson 64
+--- a/Source/Shaders/sort.comp
++++ b/Source/Shaders/sort.comp
+@@ -1,5 +1,6 @@
+ #version 450
+ #extension GL_KHR_shader_subgroup_ballot : require
++#extension GL_KHR_shader_subgroup_arithmetic : require
+ // The sort: one group of 256, one invocation an ember. Each invocation first moves its ember to this frame and makes
+ // its depth into a key, far small and near large; then sixteen passes of Lesson 64's wave sort, bit 0 first, each a
+ // stable split: the keys whose bit is 0 first, then those whose bit is 1, each set in the order it had. Sorted, the
+@@ -69,10 +70,10 @@
+         const uint key = keyAt[place];
+         const uint ember = emberAt[place];
+         const bool zero = ((key >> b) & 1u) == 0u;
+-        const uvec4 mask = subgroupBallot(zero);
+-        const uint zerosInSubgroupBefore = subgroupBallotExclusiveBitCount(mask);
++        const uint zerosInSubgroupBefore = subgroupExclusiveAdd(zero ? 1u : 0u);
++        const uint zerosInSubgroup = subgroupAdd(zero ? 1u : 0u);
+         if (subgroupElect())
+-            zeros[gl_SubgroupID] = subgroupBallotBitCount(mask);
++            zeros[gl_SubgroupID] = zerosInSubgroup;
+         barrier();   // every key read and every count written before any key moves
+ 
+         uint zerosBefore = zerosInSubgroupBefore;

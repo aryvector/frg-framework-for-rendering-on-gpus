@@ -1,0 +1,57 @@
+FIXES1 of Lesson 148 "Temporal and spatial reuse" (for REVIEW1, 8 November 2026)
+
+Measurements first (renders/measure148.cpp, my edits only): a Different() line comparing each band's pixels with case
+1's picture; new cases 7 (one result part, previous = current = part 1), 8 (last frame's results read from the part this
+frame writes: fixit 148a's mistake), 9 (the history's count not capped), 10 (no barrier after any dispatch, with
+synchronization validation on, VK_EXT_validation_features enabled) and 11 (as given with synchronization validation on,
+the control), each in its own child process. make.sh run 3 times: make.out md5 3c28fa38b934... identical x3, words.out
+empty x3, no line over 86; lines 1-38 identical to the old make.out.
+renders/variants.py: 4 variants added (the same four changes in the app); the whole file rerun once on a scratch course
+with the reference engine (/tmp/work-0/sc/course) after the spec hints changed; variants.out replaced (reference
+unchanged block identical; all 4 new ones pass 8 of 8).
+
+1. E "two result parts ... so no pixel overwrites what a neighbour or the next frame still needs": measured, case 7:
+   one part gives 0 different pixels in every band; RunApps passes. Step 1 now has a paragraph on the three parts: who
+   writes and reads each, that one part gives the same picture here and why, and that two are what a renderer needs
+   when one dispatch reads other pixels' last results while writing its own, and what Lesson 145's ReservoirPlan
+   counts by default (Reservoir.hpp, buffers{2u}). The figure's caption says the same. README item 2 notes it.
+   (I first thought reprojection alone would need two parts; it does not when reads and writes are in different
+   dispatches, so the page names the real condition.)
+2. G fixit 148a's mistake unmeasured, hint "check which buffer is last frame's" with a claimed symptom: measured, case 8:
+   C 7,312 and D 7,328 pixels different, C 0.1178 off the exact (against 0.1057), spread 0.1392; RunApps passes 8 of 8.
+   The spec hint no longer claims that symptom; Step 4 and Step 5 tables and a bullet say what it does and that the
+   checks allow it; README row added. The check's range was NOT tightened (see "for the owner").
+3. G barriers unmeasured; WRITE in the destination unexplained: measured, cases 10/11 (same picture to the last pixel,
+   layer silent both ways) and RunApps (passes). Step 4 bullet says plainly this machine cannot show the bug and why the
+   barriers are still required; Step 8 why rows: the read-after-write reason, and a new row for SHADER_STORAGE_WRITE in
+   the destination (part 0 rewritten by the next pass 0, the frame image by every pass 1: write after write).
+4. E "bands C and D had nothing to reuse": now "no last frame to reuse ... (band D still had its neighbours)".
+5. G the cap: Step 2 now says band C never reaches 160 (64 at most) and band D does (up to 32, 160, 672 by frames 0, 1,
+   2, capped from frame 3); measured, case 9: no cap leaves C with 0 different pixels and changes 6,700 of D's,
+   0.0945 off against 0.0938. Step 7 why row cites it; Step 4/5 tables have it, with what the cap is for (a changing
+   scene) said plainly as not shown by a still scene.
+6. S bias sentence: Step 3 now says when this combine is biased (a neighbour's target zero for a light this pixel's is
+   not) and why that cannot happen here (every light at 1.2 to 2.5 above every surface at 0 or 0.55, facing up); the
+   spec's comment says the same.
+7. G hints on failures they do not describe: expected.spec hints extended so each measured failure is named: "Without
+   reuse" (about 0.30: no shadow ray), "Temporal" (about 0.8: target missing), "Both together" (0.85 or 0.8), "Eight
+   candidates" (less: or no shadow ray), the three spread checks (far noisier 0.35 to 0.42: weights wrong; less, 0.10 /
+   0.07 / 0.06: no shadow ray). Numbers taken from variants.out. variants.out rerun shows them.
+8. S frame() figure: redrawn with data arrows: last frame's part read by pass 0 (own pixel), part 0 written by pass 0 and
+   read by pass 1 (with neighbours), this frame's part written by pass 1; the barrier on the pass arrow.
+9. S PlanPathTracer: Step 8 item 4 now says groups 32 x 16 as in Lesson 146, the samples argument 4 -> 1 changes only
+   the rays counted, and the "rays at most" log line is left out.
+10. S reuse() figure: D now "both: up to 32, 160 and 672 by frames 0, 1 and 2; last frame's capped at 160".
+11. S `previous`, `current` why row: now cites Step 1 and case 8 / case 7.
+Also: Step 4 retitled "Measured: three mistakes, and five changes that do not show"; Step 7 why for "a copy" says what
+RunApps checks (OpRayQueryInitializeKHR in the SPIR-V).
+
+Checks run: make.sh x3 (identical); variants.py full rerun; bash lessonkit/build.sh 148: signatures all found, 0
+navigation faults, 0 diagram collisions, 0 prose faults, no bare-name warnings; term links read (all in sense). Figures
+rendered with playwright and looked at (/tmp/work-0/rev148/new0-1.png). Fixit 148a verified (ok); its hint "Lesson
+148, Step 1: frame f writes part 1 + f % 2 and reads the other" still matches Step 1. Reference app and shader
+unchanged, so sim/ needed no rerun.
+
+For the owner: fixit 148a's mistake passes RunApps (band C's spread 0.1392 inside 0.115 to 0.145). Tightening that
+range would catch it on this GPU, but the margin to the right answer (0.1299) is about 0.005 and its spread over seeds
+and GPUs is not measured, so I left the range and said on the page that the checks allow it.

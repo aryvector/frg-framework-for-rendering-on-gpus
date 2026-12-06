@@ -1,0 +1,142 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/rates.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 102a · Variable rate shading: a street under a lamp
+
+  FAILED   In the lamp's pool, every pixel is shaded on its own (1 x 1)
+           pixel (338, 208) is rgb(8, 8, 13), expected rgb(243, 205, 159)
+           within 3
+
+           Why this matters
+             Pixel (338, 208) is on a stone near the middle of the pool, where
+             the beam is bright: its tile's code is 0, 1 x 1, and the pixel
+             takes the stone's grain at its own centre, +1 there, 243, 205,
+             159. Shaded 2 x 1 the grain would be +0.5 (208, 176, 136); 2 x 2,
+             0 (186, 157, 122).
+
+           Hint
+             A tile whose brightest point gets at least 0.30 of the lamp's
+             light is 0, 1 x 1. In the fragment shader, a code of 0 makes a
+             fragment area of 1 x 1: the pixel's own centre.
+
+  FAILED   At the edge of the light, two pixels across share one shading (2 x 1)
+           pixel (472, 181) is rgb(8, 8, 13), expected rgb(61, 55, 52) within
+           3
+
+           Why this matters
+             Pixel (472, 181) is on a stone in a tile at the edge of the pool,
+             whose brightest point gets between 0.04 and 0.30 of the light: 2 x
+             1, code 4. Its fragment area's centre is on a whole number across,
+             where the grain is 0, and on a pixel's centre down, where it is -1
+             on this row: the grain is -0.5, and the pixel 61, 55, 52. At 1 x 1
+             the grain here is 0 (71, 64, 60); at 2 x 2, 0 (72, 65, 61); at 1 x
+             2, the width and the height swapped, +0.5 (82, 74, 69).
+
+           Hint
+             2 x 1 is a width of 2 and a height of 1: (log2(2) << 2) | log2(1),
+             which is 4. The emulation reads the width from bits 2 and 3 of the
+             code and the height from bits 0 and 1.
+
+  FAILED   In the dark, each 2 x 2 area is shaded once
+           pixel (142, 6) is rgb(8, 8, 13), expected rgb(27, 28, 36) within 2
+
+           Why this matters
+             Pixel (142, 6) is on a stone far from the lamp, lit by the
+             moonlight alone, in a tile at 2 x 2, code 5. The centre of its
+             fragment area is on whole numbers both ways, where the grain is 0:
+             27, 28, 36. At 1 x 1 the grain makes it 35, 36, 47; at 2 x 1, 31,
+             32, 42.
+
+           Hint
+             Light below 0.04 of the lamp's: (1 << 2) | 1, which is 5. The
+             fragment area's centre is (floor(position / size) + 0.5) x size.
+
+  FAILED   A tile the light only touches is decided by its brightest point
+           pixel (464, 268) is rgb(8, 8, 13), expected rgb(103, 92, 84)
+           within 3
+
+           Why this matters
+             Tile (58, 33), pixels 464 to 471 across and 264 to 271 down, is on
+             the right edge of the pool: its corner nearest the lamp gets more
+             than 0.30 of the light, its centre less. The beam never rises as u
+             grows, so the tile's brightest point is the one nearest the lamp,
+             and it decides: 1 x 1, and pixel (464, 268) is 103, 92, 84.
+             Decided by the tile's centre, the tile is 2 x 1 and the pixel 88,
+             78, 73.
+
+           Hint
+             The point of the tile nearest the lamp: clamp the lamp's foot to
+             the tile's square, from tile x 8 to tile x 8 + 8, then measure u
+             from there.
+
+  FAILED   The stone's normal is unit length (Lesson 09)
+           pixel (385, 357) is rgb(8, 8, 13), expected rgb(51, 44, 37) within
+           3
+
+           Why this matters
+             Pixel (385, 357) is on the slope of a dark stone that faces the
+             lamp (N . L is 0.93), away from its glint: (N . H) to the 32nd is
+             0.06, and the pixel 51, 44, 37. Without normalize, the dome's
+             normal, (2 x 6 x local / 14^2, 1), is 1.19 long there, and its N .
+             H to the 32nd is 17: the pixel turns white. A dot product is a
+             cosine only of two unit vectors (Lesson 09, Step 7).
+
+           Hint
+             N = normalize(vec3(2.0 * kDome * local / (kStone * kStone), 1.0)),
+             and L and H normalized too.
+
+  FAILED   The highlight is Blinn's, with the halfway vector (Lesson 09)
+           pixel (166, 300) is rgb(8, 8, 13), expected rgb(195, 167, 135)
+           within 3
+
+           Why this matters
+             Pixel (166, 300) is on a stone at the left of the pool, at the
+             edge of its glint ((N . H) to the 32nd is 0.66): 195, 167, 135.
+             The highlight is pow(max(N . H, 0), 32) with H halfway between the
+             light and the camera; Phong's reflected vector in its place gives
+             a smaller glint, and this pixel 163, 139, 115.
+
+           Hint
+             H = normalize(L + V), V = (0, 0, 1): the camera looks straight
+             down.
+
+  FAILED   The highlight is the lamp's colour, added after the stone's (Lesson 09)
+           pixel (257, 239) is rgb(8, 8, 13), expected rgb(192, 163, 122)
+           within 3
+
+           Why this matters
+             Pixel (257, 239) is in a glint near the lamp: 192, 163, 122. The
+             highlight is the light itself, reflected: it is added to the lit
+             stone, (moonlight + N . L x light) x albedo, and not tinted by the
+             albedo. Multiplied by the albedo it is 121, 100, 75.
+
+           Hint
+             colour = (moon + max(N . L, 0) x light) x albedo + pow(max(N . H,
+             0), 32) x light x 0.5.
+
+  FAILED   The beam comes from its 1D image, u from 0 to 1 (Lesson 48)
+           pixel (298, 224) is rgb(8, 8, 13), expected rgb(204, 175, 131)
+           within 3
+
+           Why this matters
+             Pixel (298, 224) is on the mortar 3.8 pixels from the point under
+             the lamp: u is 0.018, where the beam is at its brightest, and the
+             pixel 204, 175, 131. A 1D image is read at a coordinate from 0 to
+             1 across its 256 texels; read at u x 256, every point is past the
+             last texel, clamped to it, and the beam there is 0: the pixel is
+             11, 11, 16.
+
+           Hint
+             textureLod(beam, distance(p, lamp.foot) / lamp.radius, 0.0).r, in
+             the fragment shader and in the decision alike.
+
+
+  1 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

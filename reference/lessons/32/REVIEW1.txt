@@ -1,0 +1,56 @@
+REVIEW1 of Lesson 32 "Push descriptors, dynamic offsets and descriptor copies" (independent reviewer, 7 November 2026)
+SUMMARY: The measurements reproduce (make.sh re-run: make.out identical), every @terminal range says what the text says, What you write matches answer/src, the 12 test titles, the 5 GPU tests, the 3 with a validation watch, the 11 functions and the per-step counts (3/5/6/8/10/11/12) are right, every "the test ..." in a Why is what Test32PushDescriptors.cpp does, every quotation but one is the installed specification's, and fixits 31a (warm-up) and 32a (own) verify. But the 00365 quotation names a flag that does not exist in the installed Vulkan; 12533 and 12534 are Vulkan 1.4 VUIDs that the course's layer does not know (measured: silent), which the page does not say; Lesson 41 is cited for binding flags and slot-at-a-time writes it does not have; Steps 14 and 15 are "think" steps with no figure; and three behaviours the page describes are untested (four mutations of the reference pass 12 of 12).
+
+What I ran
+- Read lesson.md, the built page (text extracted, 741 lines), DescriptorCommands.hpp, Test32PushDescriptors.cpp (all 362 lines), answer/src/DescriptorCommands.cpp, refimpl.cpp "Lesson 32" section (7212-7400), renders/{measure32.cpp, make.sh}, make.out, sim/step-0 and step-10..16, diagrams.py.
+- bash renders/make.sh /home/you/gpud-course (once, to scratch): identical to renders/make.out.
+- @terminal ranges: make.out 22-24, 25-26, 1-5, 27-30, 31-32, 6-11, 12-13, 14-21, 33-37, 38-39, 45-46, 42-44, 40-41; sim/step-0.txt 3-8, 33-48. Step 2's slices (words 512-767 = bytes 2048-3071, 1536-1791 = 6144-7167), Step 7's (words 1024-1279 = bytes 4096-5119, measure32.cpp:241), the 8192-byte buffer and 7680 (measure32.cpp:190-220), "the second line of Step 4's output" (1.3.275) and "the first line" (extension enabled): all right. 500,000 and the minimums 8 and 4 (limits.adoc), maxPushDescriptors minimum 32 (limits.adoc:5078), alignments at most 256: right. The engine asks for 1.4 and accepts 1.3 (ApiVersion.hpp:67-68, refimpl Instance::Create): right.
+- Per-step counts against sim/step-10..16: 3, 5, 6, 8, 10, 11, 12. FRG_TEST 12 = @tests 12, same order; FRG_REQUIRE_GPU 5; ValidationWatch 3.
+- validusage.json 1.3.275: 00359, 01971, 01972, 01979, 06715, 00364, 00365, descriptorWriteCount-arraylength, 00308, 00280, 00281, 02208, 04590, 04591, 03003, 00293, 00345, 00346, 00347, 00348, 00349, 02632, 02753 and the header's not-checked list (01918, 04885, 01920, 04887, 04612-04614, 02223-02225); 12533, 12534 and flags-10354 NOT FOUND (all three in 1.4.367). Quotations searched in Vulkan-Docs 1.3.275 and 1.4.367. vk.xml 1.3.275: every vk*/Vk*/VK_ name of lesson.md (one missing, finding 1).
+- Extra measurement (reference engine, scratch /tmp/work-0/rev31/mut/extra32.cpp): a copy from a binding declared with a count of 0 (12533's case) into a valid binding: validation layer: nothing; without the layer: nothing.
+- Mutations of refimpl.cpp, one at a time, -O0, against Test32PushDescriptors (scratch /tmp/work-0/rev31/mut, m32.json, mut32.out); unchanged: 12 of 12:
+    ValidateDynamicOffsets: every element reads offsets[0]               caught 11
+    ValidateDynamicOffsets: not sorted                                    caught 11
+    MakeDescriptorCopy: srcArrayElement = copy.dstElement                MISSED 12
+    MakeDescriptorCopy: dstBinding = copy.srcBinding                     MISSED 12
+    ValidateDescriptorCopy: overlap without srcBinding == dstBinding     MISSED 12
+    BindDescriptorSet: set index always 0                                MISSED 12
+    PushDescriptors: set number always 0                                 MISSED 12
+- Cross-references looked up: Lessons 17 Step 14 (sort), 30 Steps 6 (maxPushConstantsSize 256), 15 (AddFromReflection merging), 31 Steps 11, 13 and its Going deeper (update templates), 41 and 42 (outline, Steps 2, 9, 11); push constants first taught in Lesson 04.
+- Rendered the seven figures (playwright, 2x) and read each.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 32a: ok; 31a: ok (during Lesson 31's review). Each run rewrote the bundle's broken.txt/fixed.txt (times and Reference.cpp line numbers only); I restored the previous copies byte for byte. Fixit 32a's @output numbers (0, 1, 2001, 4001) and hint 2's reading of which slice each object reads and writes worked through against main.cpp:77-140 and ObjectPass.hpp: right.
+
+Findings
+
+1. E  lesson.md:143-145 (Step 5): 00365 quoted as "the unique set number in the pipeline layout that uses a descriptor set layout that was created with VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT". The installed validusage.json (1.3.275) says "..._PUSH_DESCRIPTOR_BIT_KHR"; the name without _KHR is Vulkan 1.4's (1.4.367 commonvalidity/push_descriptor_set_common.adoc:14) and is not in the installed vk.xml nor in tools/api_names_allow.txt. Step 6 and Step 13 of the same page use the _KHR name, so the learner sees two names for one flag, one of which their headers do not have.
+   Fix: "... created with VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR".
+
+2. G  lesson.md:364-366 (Step 15 What you write: 12533, 12534), lesson.md:429 (@tests), DescriptorCopy header (DescriptorCommands.hpp:118-119), Test32PushDescriptors.cpp:309-311. VUID-VkCopyDescriptorSet-srcBinding-12533 and dstBinding-12534 are not in the installed registry (1.3.275); they are in 1.4.367 (descriptorsets.adoc:4012-4024). Measured: a copy from a binding of count 0 is reported by nothing on the course's machine (layer silent). The page says, rightly, for 00349 that only the engine's check reports it (Step 8, Step 15 Why "the check the layer missed"), and says nothing of the same for these two; a learner who searches the installed specification for 12533 finds nothing.
+   Fix: in Step 15's Why: "count 0 | 12533 and 12534 are in Vulkan 1.4's specification, not the 1.3.275 installed here, and the layer installed here says nothing for a copy from a binding of count 0 (measured): the check is again the only report." Add that line to make.out with the measurement (a copy from a count-0 binding).
+
+3. E  lesson.md:165-166 (Step 6: "update-after-bind, update-unused-while-pending or variable-count (VUID-...-03003, the flags of bindless tables, Lessons 41 and 42)") and lesson.md:463-464 ("Lessons 41 and 42 are bindless tables: one set with thousands of slots, written a slot at a time"). Lesson 41 is the slot allocator (BindlessIndexAllocator; all 8 tests without a GPU); it has none of the binding flags and writes no descriptors (grep of 41/lesson.md: no UPDATE_AFTER_BIND, VARIABLE, vkUpdateDescriptorSets). The flags are Lesson 42's Step 2, the slot-at-a-time write Lesson 42's Step 11.
+   Fix: "(..., the flags of Lesson 42's bindless table)"; "Lesson 41 hands out a bindless table's slots and Lesson 42 builds the table: one set with thousands of slots, written a slot at a time, ...".
+
+4. G  lesson.md:394-395 (Step 16 What you write: srcBinding, srcArrayElement, dstBinding, dstArrayElement from the copy) and :400 (Why: "The test reads back the set handles and the count"). The only copy the tests make is DescriptorCopy{0, 0, 0, 0, 1}: MakeDescriptorCopy with source and destination elements swapped, or dstBinding taken from srcBinding, passes 12 of 12 (mutations above). Those are the fields a learner is most likely to cross.
+   Fix: in "A copy carries what one set says into another", also CHECK the four fields of MakeDescriptorCopy(*a, *b, DescriptorCopy{1u, 2u, 3u, 4u, 5u}) (a pure call, no GPU needed), or add that to the copy-rules test.
+
+5. G  lesson.md:374-376 (What you write 15.5: "If sameSet, the two bindings are one, and the ranges ... overlap") and the test's own hint (Test32PushDescriptors.cpp:302: "Overlap only within one set, and only on the same binding"). Every overlap case in the test copies binding 0 to binding 0; dropping "the two bindings are one" passes 12 of 12 (mutation above), and would report a copy from binding 0 element 0 to binding 1 element 0 of one set.
+   Fix: add CHECK(ValidateDescriptorCopy(c, c, DescriptorCopy{0u, 0u, 1u, 0u, 1u}, true).empty()) with c two bindings of one type.
+
+6. G  lesson.md:333-389 (Steps 14 and 15, both {think}): no figure in either, while the page's legend promises "think it through steps ... get a picture of the logic". Step 15 has the most branching of the lesson (missing binding, count 0, empty copy, return; then ranges, types, samplers, overlap); Step 14 has an order that matters (pointer, then writes, then push) and its Why "the pointer first" depends on it. diagrams.py has 7 figures, none for these steps.
+   Fix: a decision figure for ValidateDescriptorCopy like "validate_offsets", and a three-box figure for PushDescriptors (null pointer -> FeatureUnsupported; no writes -> InvalidArgument; push).
+
+7. S  lesson.md:281-290 (Step 12) and 333-344 (Step 14): BindDescriptorSet's setIndex and PushDescriptors' set are never anything but 0 in the tests; passing 0 always passes 12 of 12 (mutations above).
+   Fix: one GPU test with the set at index 1 (a pipeline layout of two set layouts), or say in the Why that the set number is untested.
+
+8. S  lesson.md:258-259 (Step 11 What you write): the message "1 dynamic offsets for 2 dynamic descriptors" (answer/src:43) is ungrammatical for 1.
+   Fix: "dynamic offsets: 1 given, 2 needed (VUID ...)" or a singular form.
+
+9. S  lesson.md:120-121, 126 (Step 5): "(the second line of Step 4's output)", "(the first line of Step 4's output)": Step 4 shows three terminal blocks; the lines meant are in its first (make.out 1-5). The loader and extension lines are also not about Step 4's subject, which makes the back-reference harder to find.
+   Fix: show make.out 1-3 here in Step 5 instead, or "the first block of Step 4's output".
+
+10. S  The warm-up (fixit 31a) shows broken.txt with "Reference.cpp:3840" etc.; the current reference engine prints Reference.cpp:5234 at the same place (re-run). The learner, on their own engine, sees their own file names, so nothing they read is wrong, but the shown run is not reproducible as it stands.
+    Fix: re-run verify_fixits.sh when the reference engine changes, or strip the "Reference.cpp:N" column from fixit outputs.
+
+11. S  diagrams.py "route": the arrows between boxes are a few pixels long, the heads on the next box's border (rendered /tmp/work-0/rev32/figs/fig00.png).
+    Fix: wider gaps.

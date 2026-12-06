@@ -1,0 +1,37 @@
+"""Lesson 39, Steps 8, 11 and 12: every shadertool.bat line on the page, typed as it stands at a command prompt in a
+course-shaped folder, with the answer saved there as yours.frag: its exit code, and what it printed.
+Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe; the last lines name the GPU.
+Not in your copy: it reads the lesson's page and the answer, and imports the maintainer's tools.
+    python3 commands.py COURSE > commands.out      (COURSE: a scratch copy of the course; yours.frag is written there)"""
+import re, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, 'C:/home/you/frgtools')
+from wintools import bat_env
+
+C = Path(sys.argv[1]).resolve()
+H = Path(__file__).resolve().parent
+# The agent's environment sets NoDefaultCurrentDirectoryInExePath; a learner's prompt does not, and without it a
+# command prompt finds shadertool.bat in the folder it is in.
+ENV = {k: v for k, v in bat_env({'FRG_NO_RECORD': '1'}).items() if k.upper() != 'NODEFAULTCURRENTDIRECTORYINEXEPATH'}
+LINES = [l for l in (H.parent / 'lesson.md').read_text(encoding='utf-8').splitlines() if l.startswith('shadertool.bat ')]
+(C / 'yours.frag').write_text((H.parent / 'shaders' / 'step-11.frag').read_text())
+print(f'== the page\'s shadertool.bat lines: {len(LINES)}, each typed into cmd in the course folder, yours.frag the answer')
+NOLAYER = ERRORS = 0   # runs that said they ran without the validation layer; runs that reported validation errors
+for line in LINES:
+    # one string, so cmd reads the line as typed, unquoted
+    r = subprocess.run('cmd /q /c ' + line, cwd=C, capture_output=True, text=True, encoding='utf-8',
+                       errors='replace', env=ENV)
+    out = r.stdout + r.stderr
+    print(f'> {line}')
+    for l in out.splitlines():
+        if l.startswith('Lesson ') or re.match(r'\s+(ok|FAILED)\s', l) or 'passing' in l:
+            print(f'  {l.strip()}')
+    print(f'  exit code {r.returncode}')
+    NOLAYER += 'validation layers not installed' in out
+    ERRORS += 'validation error' in out
+print(f'  runs without the validation layer: {NOLAYER}; runs that reported validation errors: {ERRORS}')
+info = subprocess.run(['cmd', '/c', str(C / 'shadertool.bat'), '--info'], cwd=C, capture_output=True, text=True,
+                      encoding='utf-8', errors='replace', env=ENV).stdout.splitlines()
+print('== the GPU (shadertool --info)')
+for key in ('device ', 'api version'):
+    print('  ' + next(l.strip() for l in info if l.startswith(key)))

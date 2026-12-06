@@ -1,0 +1,157 @@
+REVIEW1 of Lesson 05 "The log and the instance" (independent reviewer, 7 November 2026)
+
+SUMMARY: The answer builds and passes 38 of 38 (and 50 of 50 with "upto") against today's headers and tests. Every "Compare with mine"
+block matches answer/ exactly, every step count and every "Passes after" entry matches sim/, and every figure is right and legible.
+Problems: 4 errors (a checklist claim the pasted output contradicts, a false description of Lesson 06, a header comment the answer
+breaks while the page never says how to write that code, and a "what it proves" column that claims things the tests do not check),
+and 12 test gaps found by mutation. The worst gap: the exact bug Step 9 warns against (comparing the packed word) passes all 38 tests.
+
+What I ran
+- Copied frg/ to /tmp/work-0/rev05/frg, put in answer/ (and Lesson 01's UniqueHandle.hpp), ran ./TestEngine.sh 5 upto: "50 of 50 passing".
+  Then ./TestEngine.sh 5: 38 of 38.
+- Compiled answer/src/*.cpp with g++ 13.3 -std=c++20 -Wall -Wextra -O2: no warnings. Compiled the page's illustrative snippets
+  (Steps 1, 4, 5, 19, Going deeper): they compile (Step 1's VkApplicationInfo only warns under -Wextra).
+- Compared every <pre> block of lessons/05-instance.html (via playwright) with answer/: all "Compare with mine" blocks match.
+- Counted sim/step-*.txt: 2, 4, 5, 12, 16, 16, 16, 16, 28, 29, 31, 32, 35, 38 match the page; checklist in step-0.txt has 62 entries
+  ("needs 62 functions" is right).
+- 22 one-at-a-time mutations of answer/ (script /tmp/work-0/rev05/mut/run.py, results below).
+- validusage.json: VUID-VkInstanceCreateInfo-sType-unique; vk.xml allowduplicate on VkDebugUtilsMessengerCreateInfoEXT (Step 20 is right).
+- Rendered all 9 figures light and dark (playwright); checked each against the code.
+- bash /tmp/bundle/verify_fixits.sh ... 05a (this lesson's own fixit): "ok 05a broken: not passing; fixed: PASS"; broken.txt and
+  fixed.txt came out byte-identical to the ones in the bundle. Rebuilt their code with a test that reads missingOptional[0]:
+  "Segmentation fault", exit 139, so the page's "(signal 11)" is true.
+- tools/check_api_names.py: 0 flagged.
+- Looked up: Lesson 01 Step 5 (destructor rule), Lesson 01 Step 4 ("YOUR IMPLEMENTATION GOES HERE"), Lesson 06 (whole), Lesson 10
+  Steps 6, 24 and 27.
+
+Findings
+
+1. E  lesson.md line 175 (Step 7). "A few functions are called only by the engine's own code (the LogMessage constructor, Enabled,
+   Log::Dispatch, the sinks' Write), so they are not on it". The checklist this step shows has, at sim/step-0.txt line 144,
+   "MemorySink::Write  (the linker reports it missing as the vtable for MemorySink)". So one sink's Write IS on the list. A learner who
+   reads this sentence and then the list sees a contradiction.
+   Fix: "(the LogMessage constructor, Enabled, Log::Dispatch, ConsoleSink::Write and FileSink::Write)". Optionally add that
+   MemorySink::Write shows up because the tests make a MemorySink.
+
+2. E  lesson.md line 589 (Where this shows up next), and line 40 (Step 1 table). "Lesson 06 reads each GPU's version and compares it
+   with ApiVersion, and logs why each GPU was accepted or refused." Lesson 06 does neither: it works on a hand-filled DeviceDescription
+   ("Lesson 10 fills the description from Vulkan; the tests fill it by hand", 06/lesson.md Step 1), and it logs nothing
+   (DescribeRejections returns a string). Reading properties is Lesson 10 Step 27 (DescribePhysicalDevice); logging is Lesson 10.
+   The table on line 40 ("its properties, per device (Lesson 06)") has the same problem in a smaller way.
+   Fix line 589: "Lesson 06 compares each GPU's version with ApiVersion, and keeps a reason for every GPU it refuses; Lesson 10 reads
+   the version from the GPU and logs those reasons." Fix line 40: "(Lesson 06 compares it; Lesson 10 reads it)".
+
+3. E/G  Steps 17 and 18 (lesson.md lines 407, 433) and frg/include/frg/Log.hpp ("struct LogCategoryName ... Made by LogCategory(),
+   never by hand."). The answer's LogValidationMessage and AssertionFailed both write LogCategoryName{"Validation"} and
+   LogCategoryName{"Assert"}, which builds the struct by hand. That is exactly what the header says never to do. The page only says
+   "category Validation" and "category Assert". Step 5 also says LogCategory exists only where one of the two macros is in scope,
+   and Log.cpp has neither. A learner who follows the page has nothing to write that the page has taught. The likely attempt,
+   LogCategory("Validation"), does not compile in Log.cpp.
+   Fix: either put FRG_LOG_CATEGORY_FILE(Log) at the top of Log.cpp and write LogCategory("Validation") / LogCategory("Assert") in the
+   answer and on the page, or change the header comment and say on the page that Log.cpp, which declares no category of its own,
+   builds the name directly: LogCategoryName{"Validation"}.
+
+4. E  Step 21 "What it proves" column (lesson.md lines 515, 548, 549). Three entries claim more than the tests check:
+   - "A version compares by major and minor only | patch and variant take no part": the test does not check variant at all. Its
+     patch check (1.3.275 == 1.3.0) goes through operator==, not <=>. See finding 5.
+   - "A file sink writes the formatted lines | open once, write, flush": the test calls Log::Reset() and destroys the sink before it
+     reads the file, so the destructor flushes. Flushing is not tested (mutation M8 passes), and neither is append (M7 passes).
+   - "Messages from many threads arrive whole | the mutex in Dispatch": every test sink is a MemorySink, which has its own mutex, and
+     each record is built in its own thread's LogMessage. So removing Dispatch's lock_guard still passes (M6).
+   Fix: either strengthen the tests (findings 5, 9, 10), or word the column as what is really proven.
+
+5. G  Test05Instance.cpp "A version compares by major and minor only" (Step 9, the lesson's main "think" step). Mutation M1, operator<=>
+   written as `return Packed() <=> other.Packed();`, passes all 38 tests. That is the exact mistake Step 9's why-table names ("not the
+   packed word"). The three CHECKs pass for it: 1.3 < 1.4 and 2.0 > 1.9 hold for packed words too, and the third CHECK uses ==.
+   Fix: add CHECK_FALSE(ApiVersion{1u,3u,275u} > ApiVersion{1u,3u,0u}); CHECK((ApiVersion{1u,3u,275u} <=> ApiVersion{1u,3u,0u}) == 0);
+   and a variant case, e.g. CHECK_FALSE(ApiVersion{1u,3u,0u,1u} > ApiVersion{1u,4u}).
+
+6. G  Test05Instance.cpp "Clearing the patch field leaves everything else alone". Mutation M2, WithoutPatch as
+   `return ApiVersion{Major(), Minor(), 0u};`, drops the variant and passes. The test's own hint suggests that code: "Build a new
+   ApiVersion from this one's fields with zero for patch". The title promises "everything else alone".
+   Fix: test a variant-1 version: CHECK(ApiVersion(1u,3u,7u,1u).WithoutPatch().Variant() == 1u). Fix the hint to say "keep every bit
+   but the low 12" (the page already says this).
+
+7. G  Test05Instance.cpp, planning (Step 10's "skip what is planned | ... and reported missing once"). Mutation M3 (the required loop
+   checks only plan.enable, so a missing required name listed twice is reported twice) passes. So does M4 (the optional loop does
+   not check missingRequired, so a name in both lists that is missing lands in missingRequired AND missingOptional).
+   Fix: in "A name is never enabled twice", add PlanExtensions({}, {"X","X"}, {"X"}): missingRequired == {"X"}, missingOptional empty.
+
+8. G  Test05Log.cpp, "A long category and a long message keep their words". Mutation M5, Padded with `>` where the answer has `>=`,
+   passes. With `>`, a category exactly 18 characters long (or a message exactly 60) gets no separating spaces, and runs into the next
+   column. That breaks the header's "A text as wide as its column or wider is kept whole and followed by two spaces".
+   Fix: add a record whose category is exactly 18 characters, and check that two spaces follow it.
+
+9. G  Console and fallback are untested. M11 (ConsoleSink writes to stdout) and M12 (Dispatch with no sinks writes nothing) both pass.
+   The test "Every sink receives every message; clearing leaves the console" sets the level to Off, so "leaves the console" is never
+   seen. Fix: capture stderr (or redirect it with freopen to a temp file) around one message with no sinks, and check the line.
+
+10. G FileSink: M7 (open without std::ios::app) and M8 (no std::flush) pass, because the test deletes the file first and closes the sink
+    before reading. Step 13 gives a reason for each choice. Fix: write one line, read the file while the sink is still open (that
+    checks flush), then make a second FileSink on the same path, write again, and expect two lines (that checks append).
+
+11. G LogValidationMessage: M10 (count only level == Error, so Critical is not counted) passes; the header says "at LogLevel::Error or
+    above". Fix: one LogValidationMessage(LogLevel::Critical, ...) in the thread test, and check that the count rises.
+
+12. G AssertionFailed: M18 (the handler called while g_assertMutex is held) passes, because no test's handler asserts again or calls
+    SetAssertHandler. Step 18's why-row rests on that case. Fix: a handler that calls SetAssertHandler (or asserts once more, with a
+    guard); with the bug it deadlocks, which the run's timeout would report.
+
+13. G AddExtensionStruct's assertion text is a hidden requirement. The test requires the repeated-type message to contain
+    "VK_STRUCTURE_TYPE" and the null message to contain "null" (Test05Instance.cpp, fired[0]/fired[1]). The page says only
+    `AssertionFailed("structure != nullptr", ...)` and "saying which type" (lines 486, 490-491). A learner who writes "type 1000247000
+    may appear only once" fails with no idea why. Fix: give both messages on the page, or say which words the test looks for. (The
+    answer's "a structure of type VK_STRUCTURE_TYPE 1000247000" also reads like a name with something missing. S: print the number as
+    "sType 1000247000", and put the words "VK_STRUCTURE_TYPE" and "null" in the requirement.)
+
+14. G Windows-only code is not verified, and the page does not say so (maintainer rule 7). localtime_s (Step 14), the IsDebuggerPresent
+    declaration and __debugbreak (Step 18) were never compiled here (no MSVC). Also, Step 18's "Compare with mine" leaves out the
+    `#ifdef _WIN32 extern "C" __declspec(dllimport) int __stdcall IsDebuggerPresent(); #endif` lines: in answer/src/Log.cpp they sit at
+    the top of the file, outside the //@@ step 18 block. A learner who copies the block gets "IsDebuggerPresent was not declared" on
+    Windows. Fix: show those lines in Step 18's @mine (it already names <csignal>), and add one sentence: "The Windows branches were
+    not compiled here."
+
+15. G Step 16 (lesson.md 386-392) uses NameOf(VkResult) etc. from frg/VkNames.hpp but never says to include it in Log.cpp. Step 20 does
+    say so for Instance.cpp. Fix: add "Include frg/VkNames.hpp in Log.cpp" to Step 16's What you write.
+
+16. S lesson.md line 301 (Step 12 @seen). "every log test writes a message" is not quite true: four log tests (the format tests and
+    NameOf) already passed at Step 11. Fix: "every log test still waiting writes a message".
+
+17. S lesson.md line 355. "the category may arrive with the first <<, so only at the end is it known". If it came with the first <<, it
+    would be known after the first <<. The point is that it may come with any <<. Fix: "the category can be streamed anywhere in the
+    message, so only at End is it certain which category, and so which level, applies".
+
+18. S lesson.md line 375. "the shortest text for a float is shorter than for the same value as a double" is not always true: 0.5f and
+    1.0f give the same text either way. Fix: "is often shorter: 0.1f is "0.1", but the same value as a double is
+    "0.10000000149011612"".
+
+19. S lesson.md line 347 (Step 14). LogMessage's copy constructor is deleted and it has no move constructor (Log.hpp). So
+    `return LogMessage(level, where);` compiles only through C++17's guaranteed elision, and the natural variant
+    `LogMessage m(level, where); return m;` does not compile. Add a why-row: "returned as a temporary: LogMessage cannot be copied or
+    moved, and a temporary returned directly is built in the caller's place".
+
+20. S Step 5 / Log.hpp. FRG_LOG_CATEGORY ends with `private:`, so anything declared after it, until the next access specifier, becomes
+    private. The page's example puts it first, which is safe, but nothing says why it must come before `public:`. One sentence would
+    stop a confusing "is private within this context" error.
+
+21. S diagrams.py line 49 (figure "columns"). "a text that fills it is followed by two spaces". The rule is "as wide as the column or
+    wider" (the header's words). "Fills it" can be read as "exactly as wide". Fix: "a text as wide as its column, or wider, is
+    followed by two spaces".
+
+22. S Step 18 why-row "calling the handler while holding it would deadlock". With std::mutex, locking twice on one thread is undefined
+    behaviour that usually shows as a deadlock. Optional: "would lock the same std::mutex twice on one thread: undefined, and in
+    practice a hang".
+
+Mutations of answer/ (one at a time, ./TestEngine.sh 5), the survivors listed above:
+  M1 <=> on the packed word: 38/38 PASS          M2 WithoutPatch drops variant: 38/38 PASS
+  M3 missing-required dedupe: 38/38 PASS         M4 optional skip ignores missingRequired: 38/38 PASS
+  M5 Padded > not >=: 38/38 PASS                 M6 Dispatch without its lock: 38/38 PASS
+  M7 FileSink truncates: 38/38 PASS              M8 FileSink no flush: 38/38 PASS
+  M10 only Error counted: 38/38 PASS             M11 console to stdout: 38/38 PASS
+  M12 no console fallback: 38/38 PASS            M18 handler called under the lock: 38/38 PASS
+  M13 UTC instead of local time: 38/38 PASS (not testable deterministically; noted only)
+  Caught: M15 full path (2 fail), M16 12-hour clock, M17 no Assert category, M19 same pointer twice, M20 null appended.
+  Equivalent, so not findings: M14 (Off check in Enabled), M21, M22.
+
+Fixit 05a (this lesson's own; Lesson 07's warm-up): page, broken output, fixed file and answer all agree. Verified as above. The
+answer's three CHECK line numbers (14, 15, 17) match fixed.txt. No findings.

@@ -1,0 +1,99 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/hedge.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 105b · Coverage and sample masks: a meadow path
+
+  FAILED   The left hedge loses a blade's thin tip
+           pixel (53, 125) is rgb(107, 180, 58), expected rgb(156, 193, 238)
+           within 3
+
+           Why this matters
+             At (53, 125) a blade's tip is thinner than a pixel: the filtered
+             alpha there is below 0.5, so the cut-out discards it and the pixel
+             is sky, (156, 193, 238). Its mirror on the right keeps a share of
+             it.
+
+           Hint
+             The cut-out's test is alpha below 0.5.
+
+  FAILED   The right hedge keeps a share of the same tip
+           pixel (458, 125) is rgb(107, 180, 58), expected rgb(144, 190, 193)
+           within 6
+
+           Why this matters
+             At (458, 125), the mirror of (53, 125), the tip's alpha is below
+             0.5 but not 0: alpha to coverage keeps some of the four samples
+             for the grass, and the sky the rest, averaged (144, 190, 193) on
+             the reference. Cut out, it is all sky.
+
+           Hint
+             Four samples a pixel, alpha to coverage on for the right hedge,
+             and the alpha written with the colour.
+
+  FAILED   The far end of the cut-out hedge has gone
+           region (212, 240) to (232, 254): mean brightness 0.8186, expected
+           between 0.8700 and 0.9200
+
+           Why this matters
+             Far down the path each pixel covers many texels, and the GPU reads
+             small levels, each texel the mean of four of the level above:
+             there the alpha is the share of blades, about 0.3, below 0.5
+             everywhere, and the cut-out discards it all. The box is sky, mean
+             0.891 on the reference. With one level only, single texels
+             survive: blades and gaps in noise, mean 0.819.
+
+           Hint
+             All 8 levels, each texel the mean of the four above it, channel by
+             channel; a sampler with linear mipmaps.
+
+  FAILED   The far end of the right hedge fades instead of vanishing
+           region (280, 240) to (300, 254): mean brightness 0.8186, expected
+           between 0.7000 and 0.8000
+
+           Why this matters
+             The same small levels, alpha about 0.3: alpha to coverage keeps
+             about that share of the samples for the grass, so the far hedge is
+             a haze between grass and sky, mean 0.760 on the reference. With
+             alpha to coverage off it is drawn opaque, dark grass, 0.354.
+
+           Hint
+             vkCmdSetAlphaToCoverageEnableEXT with VK_TRUE before the right
+             hedge's draw.
+
+  FAILED   The far end of the right hedge is a smooth haze, not noise
+           region (280, 240) to (300, 254): spread 0.1875, expected between
+           0.0000 and 0.1100
+
+           Why this matters
+             Read from small levels, neighbouring pixels see nearly the same
+             alpha and keep nearly as many samples: the spread is 0.072 on the
+             reference. Sampled from one level, each pixel sees a blade or a
+             gap: 0.168.
+
+           Hint
+             The mipmapped grass, sampled with texture(): the level is the
+             GPU's choice.
+
+  FAILED   The middle of the right hedge is smooth too
+           region (282, 200) to (332, 250): spread 0.1395, expected between
+           0.0000 and 0.0900
+
+           Why this matters
+             From x 282 to 332 the hedge reads small levels; its blades blur
+             into a soft band, spread 0.056 on the reference. With one level,
+             0.132; drawn opaque, with alpha to coverage off, the band is
+             blades over dark gaps, 0.210.
+
+           Hint
+             The mipmapped grass, and alpha to coverage for the right hedge.
+
+
+  3 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

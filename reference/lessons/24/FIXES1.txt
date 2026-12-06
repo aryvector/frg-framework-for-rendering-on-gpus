@@ -1,0 +1,90 @@
+FIXES1 for Lesson 24 "Clipping, depth clamp and the viewport" (answers REVIEW1.txt, 8 November 2026)
+
+New evidence kept in the bundle: renders/mutations.py (19 one-at-a-time changes to the reference engine's Lesson 24
+code, the reviewer's twelve among them, run with ./TestEngine.sh 24 in a copy of the course) and renders/mutations.out:
+"unchanged 18 of 18 passing", and all 19 CAUGHT, including the four the review found surviving (near z <= 0, NaN
+width, minDepth > 1 / maxDepth < 0, negative height refused). The page now says so at "Done when" ("Of 19 small
+changes ... all 19 were caught").
+
+1. G  The near plane's boundary z = 0 was never tested.
+   FIXED: frg/tests/Test24Clipping.cpp, OutsidePlanes test: CHECK(OutsidePlanes(ClipPosition{0.f, 0.f, 0.f, 1.f}) == 0u)
+   with the comment "z = 0 is on the near plane: inside".
+   Checked: mutation "near: z <= 0 counts as outside" CAUGHT 17 of 18 (OutsidePlanes test fails).
+
+2. G  No test gave a NaN width, so the `!(width > 0)` row was unchecked.
+   FIXED (test, keeping the Why row, which is now true): CHECK(Has(ViewportProblems(VkViewport{0.f, 0.f, std::nanf(""),
+   1080.f, 0.f, 1.f}, limits), "01770")).
+   Checked: mutation "viewport: v.width <= 0 (NaN passes)" CAUGHT 17 of 18.
+
+3. G  minDepth tested only below 0, maxDepth only above 1.
+   FIXED: two more checks, {0, 0, 100, 100, 1.5, 1} expecting "01234" and {0, 0, 100, 100, 0, -0.5} expecting "01235".
+   Checked: "viewport: minDepth > 1 not refused" CAUGHT 17 of 18; "viewport: maxDepth < 0 not refused" CAUGHT 17 of 18.
+
+4. G  Only the GPU test showed that a negative height is accepted.
+   FIXED: the CPU test now checks CHECK(ViewportProblems(VkViewport{0.f, 1080.f, 1920.f, -1080.f, 0.f, 1.f},
+   limits).empty()), the viewport FlippedViewport(1920, 1080) makes, written out so that the test still needs only
+   ViewportProblems (the per-test runner links each test with the functions it calls). The page's Step 14 Why row
+   `std::fabs(height)` now says: "The test gives it the flipped viewport of a 1920 by 1080 window and expects no
+   message, on a machine without a GPU too."
+   Checked: "viewport: negative height refused" CAUGHT 16 of 18: the CPU test ViewportProblems names each rule ...
+   fails as well as the GPU test.
+
+5. S  Step 8 announced 16 waiting and 2 failing and showed 3 and 1.
+   FIXED: "Sixteen tests wait for the nine new functions; the first three of the sixteen:" (sim/step-0.txt 3-10);
+   "The first of the two:" (11-15), "and the second:" (25-29, the Build test's FAILED block, newly shown), then "The
+   end of the run counts them, and lists the nine functions:" (65-81). Ranges checked against the new sim/step-0.txt.
+
+6. S  Step 2 "w, which is positive there" disagreed with Step 12 and the header.
+   FIXED: "Dividing by w, which is positive there (apart from one degenerate point, w = 0 with x = y = z = 0, which
+   Step 12 comes back to), gives ...".
+
+7. S  Step 12 "A GPU guards against it" was neither measured nor cited.
+   FIXED: "What a GPU does with such a point was not measured here, and these functions leave it to the caller."
+
+8. S  Done when: the 0.01 band was under-explained.
+   FIXED: "The GPU test of ClipPolygon skips pixel centres within 0.01 of a pixel of an edge: there the GPU's snapping
+   of the vertices to 1/256 of a pixel (subPixelPrecisionBits 8, line 2 of Step 4's measurements) and its rule for a
+   centre exactly on an edge decide, both Lesson 25's ...". make.out line 2 checked: "... subPixelPrecisionBits 8".
+
+9. S  The far vertex's y (-1) was on no line of the page.
+   FIXED: renders/measure24.cpp's title is now "one vertex at (-100, -1), the others at (1, -1) and (-1, 1)"; make.sh
+   run 3 times: make.out identical (md5 07b8ae73140fab0f16630a56a5804249 all three, words.out empty); the only
+   difference from the old make.out is line 70, the title; no @terminal range moved (200 lines as before). Step 4's text
+   now gives the vertex as (-100, -1) and the other two, and says why the picture is the upper-left half: the top edge
+   y = -1, the diagonal from (1, -1) to (-1, 1), and the long edge from (-100, -1) to (-1, 1), which lies left of the
+   canvas and meets it only at its bottom-left corner (worked by hand: for x >= -1 that edge exists only at x = -1).
+
+10. S Figure "viewport": formula split over three lines; caption said the same thing twice.
+   FIXED in diagrams.py: the depth formula on one line under the figure ("Depth: z_f = minDepth + (maxDepth - minDepth)
+   z_d."), the right-hand note keeps only "y down: -1 is the top row, as in an image.", caption "With y at the bottom
+   edge and a negative height, the picture is turned over (measured below)." (the figure sits in Step 5, above that
+   measurement, so "(Step 5)" would have pointed at itself). Rendered with playwright/chromium and looked at; build.sh:
+   0 text collisions.
+
+11. S Step 11 did not say that Clipping.cpp's functions go inside namespace frg.
+   FIXED: item 1 now ends "then `namespace frg {`, which holds every function of Steps 11 to 14 and closes at the end of
+   the file. Outside it, the functions would be new ones of the same names, and every test that needs them would still
+   be waiting." (answer/src/Clipping.cpp lines 8 and 114 have it.)
+
+12. S Step 3 presented a paraphrase as the specification's rule.
+   FIXED: "The specification gives the new point of a clipped edge as P = t P1 + (1 - t) P2 ...". Checked against
+   Vulkan-Docs v1.3.275 chapters/vertexpostproc.adoc ("Clipping Shader Outputs": "The value of t ... for a clipped point
+   P"; "polygon clipping proceeds by clipping against one half-space at a time").
+
+13. E fixit/23a-the-line-test-fails-the-new-gpu/main.cpp line 1 had the title the wrong way round.
+   FIXED: it reads "// fixit 23a - "The line test fails the new GPU." Run it, ...".
+   Checked: bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 23a: "ok 23a broken: not passing; fixed: PASS".
+
+Also run: bash /tmp/bundle/lessonkit/build.sh 24: no "bare" for this page (one I had introduced, "Clipping" in item 11,
+reworded), signatures: all found, 0 navigation faults, 0 text collisions, 0 prose faults; term links read through.
+The step simulation was rerun (simulate.py every, then run 24): see the last section.
+
+Left for the course owner: make.out has lines longer than 86 characters (up to 103: line 2's limits, and the long
+titles of lines 4, 21, 104, 138, 155) that were there before this review and that no finding touches; the line I changed
+is 65 characters.
+
+Step simulation, after the test changes: cd /tmp/bundle/lessonkit && python3 simulate.py every /home/you/gpud-course
+&& rm -f cache/fullref.syms && python3 simulate.py run /home/you/gpud-course 24 ../lessons/24/answer ../lessons/24/sim .
+Result: step 0: 0 of 18, 9: 3, 10: 5, 11: 8, 12: 12, 13: 16, 14: 18; final 18 of 18; upto exit 0. Every step-K.txt is
+the same as before apart from the log's times (the per-step counts on the page stand); step-0.txt lines 3-10, 11-15,
+25-29 and 65-81 say what Step 8 now introduces them as. build.sh 24 rerun after it: clean as above.

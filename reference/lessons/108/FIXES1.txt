@@ -1,0 +1,79 @@
+FIXES1 for Lesson 108 "Device lost, device fault and debug labels" (answers REVIEW1.txt, 7 November 2026)
+
+Evidence re-made (renders/):
+- measure108.cpp: the messenger prints label colours, and its comment now says the layer lists labels innermost first
+  (measured); new case 4 (a dispatch with no pipeline bound in the command buffer "frame 12", inside "frame" with a
+  colour and "upload", after the point label "here"); new case 5 (a submit with an already signalled fence inside the
+  queue label "submit 7", and again after it ended: one fence for each submit, because the first try with one fence
+  submitted twice ended the process with std::future_error "Promise already satisfied"); case 9 (a name given with
+  VK_OBJECT_TYPE_UNKNOWN); case 10 (the six commands from vkGetInstanceProcAddr on instances with and without the
+  extension, with and without the layer, and vkGetDeviceProcAddr for the naming command). Old cases 4, 5, 6 are now 6,
+  7, 8. bash make.sh run 3 times: make.out md5 87feb670..., words.out empty, identical; every line <= 86 characters.
+- Test108: two new tests ("DebugUtils loads only from an instance made with VK_EXT_debug_utils"; "A command buffer's
+  labels and the queue's are in the layer's reports about them", a messenger of the test's own reading the label
+  fields); more checks in tests 1, 2 and 5.
+- mutations.py: 11 added (the reviewer's). Full run: 27 mutations, 24 CAUGHT, 3 MISSED (renders/mutations.out).
+
+Per finding
+1  E  Fixed. Step 1 cites Lesson 15 (Step 11, Device::SetObjectName; Buffer, Fence, CommandPool pass debugName) and says
+      this lesson adds the rest of VK_EXT_debug_utils, labels. Step 2 cites Lesson 15 Step 7's named-probe measurement.
+      Step 5 shows vkGetDeviceProcAddr finding the naming command (make.out 73) and says Lesson 15 looks it up that way.
+      @why rows reconciled: "from the instance" (Load has an instance, no device; both lookups work) and "Name returns
+      its result" (Lesson 15's SetObjectName returns nothing for a different caller, a buffer being made).
+2  E  Fixed by measuring: cases 4 and 5 (make.out 21-43) show the layer listing the command buffer's labels (with the
+      colour and the point label) and the command buffer's name when the report's object is the command buffer, and the
+      queue label while open and not after it ended when the objects include the queue. Step 3 says exactly when labels
+      appear and why case 2 (object: the buffer alone) showed neither the labels nor "frame 12".
+3  E  Fixed: "from then on, the calls that can report it may return VK_ERROR_DEVICE_LOST, and the work in flight is
+      gone" (the reviewer's wording).
+4  E  Fixed. Step 8 @why: Where gives the regions open after the last command buffer the engine followed, where the queue
+      had been told to be; new row "not where the GPU was" (frames in flight; a GPU-written marker needed; no device lost
+      here). Step 5 bullet says the same. The figure for Step 8 (new "queue") says it; Step 1's figure no longer has it.
+5  G  Fixed. New GPU test under the layer: Begin with a colour, Insert, a dispatch with no pipeline (08606) -> labels
+      "upload", "frame", "here" and frame's colour {1, 0.5, 0, 1} read through a messenger of the test's own;
+      BeginQueue, a submit with a signalled fence (00063) -> queue label "submit 7"; EndQueue, the same -> none.
+      Mutations "begin: colour ignored", "insert: never called", "queue: begin never called", "queue: end never called":
+      all CAUGHT. Insert, BeginQueue and EndQueue are now among the 13 functions the step-0 run asks for.
+6  E  Fixed. (a) New test "DebugUtils loads only from an instance made with VK_EXT_debug_utils" (an engine instance
+      without validation; FeatureUnsupported): "load: no check" now CAUGHT. (b) Test 1 starts a ValidationWatch before
+      Name and requires no error from it: "name: the type ignored" now CAUGHT. Measured: make.out 56-66 (02587, 02590)
+      and 67-72. The sentence is rewritten: the three missed are now "fault: extension never found", "fault: features
+      without the extension" (both: no extension on this GPU) and "name: result dropped" (the call returned VK_SUCCESS
+      every time here, even for VK_OBJECT_TYPE_UNKNOWN, make.out 66).
+7  G  Fixed: Submit({end, begin "post"}) -> one problem and Where() == "post"; a region on the last page and a fault at
+      0xFFFF'FFFF'FFFF'FF00; a size-0 region at 0x20018, strictly inside the fault's range (at the fault's own address,
+      0x20010, the unmutated wrap gives 0x2000F and the mutation would not be caught: checked by reasoning and by the
+      run); three regions overlapping, two named in order, the empty one not; a loop over all seven address types with
+      exact lines. All seven reviewer mutations added: "break after an unmatched end", "end by address + size (wraps)",
+      "size 0 not excluded", "only the first region named", "execute named as read" CAUGHT; "name: result dropped" and
+      "features without the extension" MISSED, said on the page (see 6).
+8  E  Fixed. Step 9 "What you write" gives each line as a template with an example: "device fault: <description>",
+      "<type> 0x<lower> to 0x<upper>, in '<name>', '<name>'" / ", in no known buffer", the type names and the unknown one,
+      "0x%llx" lower case, "vendor fault: <description>, code 0x<code>, data 0x<data>".
+9  S  Fixed: "it is reported and skipped, and the events after it ... still count; it is not kept as a debt that would
+      cancel the next begin", with the test that checks it.
+10 S  Fixed. Step 5 bullet and At work: the engine asks for VK_EXT_debug_utils only when it validates; a release build
+      that wants labels must add it itself (InstanceBuilder::AddOptionalExtension), which the loader allows without the
+      layer (measured, make.out 72: 6 of 6 found).
+11 S  Fixed. diagrams.py: "labels" (Step 1) shows only the three command buffers and what is open after each; a new
+      "queue" figure (Step 8) adds the 01912 line and what Where() gives. Rendered and looked at.
+12 S  Partly wrong, fixed in substance. The review says non-dispatchable handles are 64-bit integers "here"; on this
+      64-bit build every handle is a pointer (vulkan_core.h:30-31, 54-56: VK_USE_64_BIT_PTR_DEFINES). The @why now says
+      so, that on 32-bit builds the non-dispatchable ones are uint64_t, that uint64_t(handle) works for both, and gives
+      Name(device, VK_OBJECT_TYPE_COMMAND_BUFFER, uint64_t(cmd), "frame 12"). Checked: g++ -Wall -Wextra compiles
+      uint64_t(cmd) and uint64_t(buffer) without a warning.
+13 S  Fixed: "No later lesson builds on Diagnostics.hpp yet" (grep of later lesson.md, apps and tests: no use).
+14 S  Fixed: fixit 108a page.md "the three command buffers of Lesson 108's labels figure".
+15 S  Fixed: measure108.cpp's comment; Step 3 says the layer lists innermost first and QueueLabels keeps outermost first;
+      Step 8 has an "outermost first" @why row; the test does not depend on the layer's order (said in Step 10).
+
+Checks run after the changes
+- ONLY='-' mutations.py: 12 of 12 passing (8 lesson tests + TestCraft's 4); full run as above.
+- simulate.py every, then run 108: step 0: 0 of 8, step 7: 3 of 8, step 8: 5 of 8, step 9: 8 of 8; upto exit 0. Step 6's
+  terminal range is now sim/step-0.txt 3-22 and says "All 8 tests"; "Four need a GPU, and two of them the validation
+  layer" (tests 1, 2, 3 and 8; 1 and 3 need the layer).
+- answer == refimpl (no engine code changed in this lesson).
+- verify_fixits.sh 108a: ok.
+- build.sh 108: no bare names, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults, test
+  titles up to date; every term link read and in the term's sense. Page screenshots looked at.
+- Lesson 109's page (which shows fixit 108a) was rebuilt after these changes.

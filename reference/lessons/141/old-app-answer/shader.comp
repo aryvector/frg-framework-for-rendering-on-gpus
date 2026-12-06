@@ -1,0 +1,78 @@
+//@@ step 8
+#version 460
+#extension GL_EXT_ray_query : require
+// Lesson 141, multiple importance sampling. A glossy floor, a Phong lobe of exponent n around the normal, reflectance 0.5,
+// under a distant disc light of angular radius thetaMax around the zenith, seen from straight above. Every pixel's exact
+// value is rho x L_e x (1 - cos(thetaMax)^(n + 2)).
+//   Top row:    a small sun, 5 degrees, L_e = 40, over a broad lobe, n = 4:      exact 0.4523. The light is the sharp part.
+//   Bottom row: a large light, 60 degrees, L_e = 1, over a sharp lobe, n = 256:   exact 0.5.    The BRDF is the sharp part.
+// Columns: BRDF sampling (32 samples), light sampling (32), MIS: 16 pairs, one sample of each, balance heuristic.
+// All three trace 32 rays a pixel.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(push_constant) uniform PC { uint maxBounces; uint samples; } pc;     // samples: pairs of rays
+
+const float kPi = 3.14159265358979;
+const float kRho = 0.5;
+
+uint PcgHash(uint v) { const uint s = v * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint NextUint(inout uint s) { s = s * 747796405u + 2891336453u; const uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float NextFloat(inout uint s) { return float(NextUint(s) >> 8u) * (1.0 / 16777216.0); }
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+vec3 OffsetRayOrigin(vec3 p, vec3 n) {
+  ivec3 of = ivec3(256.0 * n);
+  vec3 pi = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y, p.z < 0.0 ? -of.z : of.z));
+  return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : pi.x,
+              abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : pi.y,
+              abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : pi.z);
+}
+vec3 Around(float c, float phi) { const float s = sqrt(max(0.0, 1.0 - c * c)); return vec3(cos(phi) * s, c, sin(phi) * s); }
+
+struct Setting { float n; float cosMax; float emission; };
+
+float Brdf(Setting k, float mu) { return kRho * (k.n + 2.0) / (2.0 * kPi) * pow(mu, k.n); }
+float PdfBrdf(Setting k, float mu) { return (k.n + 1.0) / (2.0 * kPi) * pow(mu, k.n); }                  // Lesson 137's lobe
+float PdfLight(Setting k, float mu) { return mu >= k.cosMax ? 1.0 / (2.0 * kPi * (1.0 - k.cosMax)) : 0.0; } // uniform in the cone
+
+// What the light sends along w, if the ray from the floor escapes to the sky: L_e inside the cone, 0 outside.
+float Incoming(Setting k, vec3 p, vec3 w) {
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, p, 0.0, w, 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) return 0.0;
+  return w.y >= k.cosMax ? k.emission : 0.0;
+}
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const uint column = uint(px.x) / 128u;                                     // 0 BRDF, 1 light, 2 MIS
+  const Setting k = px.y < 128 ? Setting(4.0, cos(radians(5.0)), 40.0) : Setting(256.0, cos(radians(60.0)), 1.0);
+  const vec3 eye = vec3((float(px.x % 128) + 0.5) / 128.0 * 2.0 - 1.0, 2.0, (float(px.y % 128) + 0.5) / 128.0 * 2.0 - 1.0);
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, eye, 0.0, vec3(0, -1, 0), 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) { imageStore(frame, px, vec4(1, 0, 1, 1)); return; }
+  const vec3 p = OffsetRayOrigin(eye + vec3(0, -1, 0) * rayQueryGetIntersectionTEXT(q, true), vec3(0, 1, 0));
+  uint state = PixelRng(uint(px.x), uint(px.y), uint(size.x), 0u);
+  float sum = 0.0;
+  for (uint i = 0u; i < pc.samples; ++i) {
+    // Each pair is two rays. BRDF and light sampling spend both on their own strategy; MIS spends one on each.
+    const bool firstFromLobe = column != 1u, secondFromLobe = column == 0u;
+    const vec3 w1 = firstFromLobe ? Around(pow(1.0 - NextFloat(state), 1.0 / (k.n + 1.0)), 2.0 * kPi * NextFloat(state))
+                                  : Around(k.cosMax + (1.0 - k.cosMax) * NextFloat(state), 2.0 * kPi * NextFloat(state));
+    const vec3 w2 = secondFromLobe ? Around(pow(1.0 - NextFloat(state), 1.0 / (k.n + 1.0)), 2.0 * kPi * NextFloat(state))
+                                   : Around(k.cosMax + (1.0 - k.cosMax) * NextFloat(state), 2.0 * kPi * NextFloat(state));
+    const float g1 = Brdf(k, w1.y) * Incoming(k, p, w1) * w1.y;              // f x L_i x cos, for each direction
+    const float g2 = Brdf(k, w2.y) * Incoming(k, p, w2) * w2.y;
+    if (column == 0u)      sum += 0.5 * (g1 / PdfBrdf(k, w1.y) + g2 / PdfBrdf(k, w2.y));
+    else if (column == 1u) sum += 0.5 * (g1 / PdfLight(k, w1.y) + g2 / PdfLight(k, w2.y));
+//@@ step 9
+    else                   // the balance heuristic: each sample over the sum of both strategies' pdfs for its direction
+      sum += g1 / (PdfBrdf(k, w1.y) + PdfLight(k, w1.y)) + g2 / (PdfBrdf(k, w2.y) + PdfLight(k, w2.y));
+//@@ step 8
+  }
+  imageStore(frame, px, vec4(vec3(sum / float(pc.samples)), 1.0));
+}
+//@@ end

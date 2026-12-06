@@ -1,0 +1,129 @@
+REVIEW_D of Lesson 136 "Monte Carlo estimation" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. The shader moved out of the course's folder; Steps 7 to 9 follow the D shape; every rule I
+checked is true of the answer, expected.spec, RunApps.sh, the registry and the measurements. The reference app passes
+all five stages, 9 of 9, on my own scratch course. Every line range the page cites holds what the page says, except
+one off-by-one (finding 6). A learner could write both files from the jobs, ideas, figures and rules. The one gap is
+that no text outside a held part gives a usable hash (finding 5).
+
+The new "Pixel (0, 0) is not black" check, which the task asked about. Its formula is right. I counted all 2^32
+starting states of this generator, and a correct pixel (0, 0) comes out black for 81,500 of them (1.90e-5) when the
+GPU rounds to the nearest, and for 326,193 (7.59e-5) when it rounds down. No seed that follows the page's rules can make
+this more likely: a seed formula fixes one starting state at (0, 0), which fails every run or never, and for this
+generator every non-zero starting state is equally likely to be one of the black ones (measured: the 2^20 smallest
+starting states give 26, where chance gives 19.9 ± 4.5). The chance cannot be lowered either: "any red from 1 to 255"
+is already the loosest a pixel check can be. So I find the check acceptable in size. What is not acceptable is that
+the rare learner it fails is then told something false: the hint says "this pixel's random state is stuck at 0", and
+the why, the README and one page sentence give only the round-to-nearest chance (finding 1).
+
+There are also the requested rewording of the stage-3 title (finding 4) and four small points.
+Verdict: findings 1, 4 and 5 should be settled before the lesson counts as done. The rest are small.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/136 /home/you/gpud-course --out /tmp/work-0/rvD/136.html
+    wrote /tmp/work-0/rvD/136.html
+  It is the same as the course's lessons/136-monte-carlo-estimation.html except for the bottom navigation (diff). It has
+  no '"frg/' and no 'frg/include/frg' (grep: 0).
+- check_api_names.py: "engine names indexed: 2030 public, 3 private only; mentions flagged: 0". term_links.py on the
+  page: every link is in its right sense (albedo, push constants, barrier, queue, family, command pool, pipeline,
+  extensions, logged, and "reflected", which is Lesson 17's shader reflection, as meant).
+- Playwright, every held part pressed and held, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}.
+  Figures at 390 and 1280 px (/tmp/work-0/rvD/w3/shots/136-*-figNN.png): all five are 760 units wide and scroll
+  sideways inside their own box at 390 px (brief item H). The seed figure's boxes are in words.
+- A scratch course of my own, assembled as run_reference_apps.sh does it (/tmp/work-0/rvD/w3/course):
+    MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 136
+      9 of 9 passing.
+      All five stages passed for lesson 136.
+- The correct app with other streams and roundings, through the app and shadertool's image check (stage 5), with
+  /tmp/work-0/rvD/w3/bin/runvar.sh; the shaders are in /tmp/work-0/rvD/w3/v136, the results in matrix.out there.
+  "down" and "up" are floor or ceil of v x 255, over 255, before imageStore:
+    == ref-near: 9 of 9 passing ... band 1 mean 0.3342 ... pixel(0,0) (41, 41, 41)
+    == ref-down: 9 of 9 passing ... band 1 mean 0.3322 ... pixel(0,0) (40, 40, 40)
+    == ref-up:   9 of 9 passing ... band 1 mean 0.3362 ... pixel(0,0) (41, 41, 41)
+    == c85EBCA6B-near / -down / -up: 9 of 9 passing each; band 1 mean 0.3322 / 0.3303 / 0.3342; pixel (0, 0) 149, 149, 150
+  The validation layer was silent in every run (0 "Validation Error" lines).
+- Pixel (0, 0), counted for every starting state (/tmp/work-0/rvD/w3/p0/enum.c, enum.out). On the CPU it does what the
+  shader does: Random is s = Hash(s), then c = float(s >> 8) / 2^24; each sample draws c and then phi; the sample is
+  c x c; the pixel is the sum over 4. It reproduces the reference's pixel (s0 = Hash(0x9E3779B9) = 0x01fce552 gives
+  40.563, so 41 to the nearest and 40 rounded down, as measured):
+    all 2^32 starting states: black rounded to nearest 81501 (1.9e-05), rounded down 326194 (7.59e-05)
+    starting states below 2^20: black rounded to nearest 27 (2.57e-05), rounded down 87 (8.3e-05)
+  Both counts include the state 0, the stuck one. Without it there are 81,500 and 326,193. The formula checks out: four
+  uniform c with c1^2 + ... + c4^2 below 4/510 is a quarter-orthant of a 4-ball, (pi^2 / 2) r^4 / 16, which is 1.897e-5.
+  With 4/255 for rounding down it is 7.59e-5.
+- The registry and the specification: VUID-vkQueueSubmit2-commandBuffer-03878 and VUID-vkCmdDispatch-maintenance4-08602
+  exist and say what the page says. The barrier quote is synchronization.adoc lines 6265 to 6267, word for word.
+  convertFloatToUint "returns one of the two ... closest" and "should round to nearest" (fundamentals.adoc 1774-1777).
+- The measurements, re-read: make.out 1-45; streams.out 207-211 and 233-243; every variants.out range the rules cite,
+  against its section header; sim/summary.json and step-0/7/8/9.txt against every @checks and @seen note (all agree).
+  The numbers I worked out again: 0.298 = sqrt(4/45); 16,777,216 = 32,768 x 256 x 2; 2,818,048 = 8,192 x 340 + 32,768;
+  255 x 9781 = 2,494,155 and 127 x 6271 = 796,417, both below 2^22.
+- The shaders use no subgroup operations, so subgroup width (brief item Q) does not apply.
+
+Findings
+
+1. [E] Pixel (0, 0): a correct app that fails is told the wrong cause, and the round-down chance is missing in three
+   places.
+   Where: expected.spec, the hint and the why of "Pixel (0, 0) is not black"; the README; Step 5's paragraph.
+   What: the check fails a correct shader about 1.9 times in 100,000, or 7.6 on a GPU that rounds down (measured
+   above). That learner then reads "Black: this pixel's random state is stuck at 0", which is false for them, and has no
+   way to see what to do. The why says "about 2 times in 100,000" and nothing of rounding down. The README's failure
+   table maps "pixel (0, 0) black" only to the missing constant, and nowhere says a correct shader can do it. Step 5
+   says the pixel "rounds to black only if its four cos(theta)^2 add up to less than 2/255", which is the rule for
+   rounding to the nearest; rounding down, the bound is 4/255.
+   Evidence: enum.out above. The spec text is pasted at variants.out lines 357 to 368.
+   Fix (exact text):
+   - hint: "Black: this pixel's random state is stuck at 0. Every pixel's seed must stay off 0, whatever its x and y.
+     If yours cannot be 0 at (0, 0) and the pixel is still black, your stream is one of the rare ones (about 2 in
+     100,000, or 8 on a GPU that rounds down) whose four directions all lie near the horizon: change your seed's
+     constant."
+   - why: replace "about 2 times in 100,000" with "about 2 times in 100,000 (8 on a GPU that rounds colours down)".
+   - Step 5: "add up to less than 2/255 (4/255 on a GPU that rounds down): a chance of ...".
+   - README, after the failure table or in the streams paragraph: "A correct shader's pixel (0, 0) comes out black for
+     about 2 streams in 100,000 (8 on a GPU that rounds down). If your seed cannot be 0 and that pixel is black, change
+     the seed's constant."
+   Changing the hint and why changes no count (rule S). The why and hint are printed in variants.out and sim/step-*.txt
+   only for a failing check, and no step's @seen quotes them.
+
+2. [S] Step 3: "Pixel (0, 0), the last line, came out from 6 to 192". The terminal 233-243 ends with the chance line
+   (243); the pixel's range is the line before it (242). Fix: "the line before the last".
+
+3. [S] Step 3: "no band's mean or spread came within 8 standard deviations of either end". This is for rounding to the
+   nearest. On a GPU that rounds down, every mean moves 0.002 lower, so band 1's mean is (0.3333 - 0.0020 - 0.32) /
+   0.00158 = 7.2 sd from 0.32. With another stream and rounding down I measured 0.3303. That is still safe; the page
+   could say "8 (7 on a GPU that rounds down)".
+
+4. [E] The stage-3 title claims more than its check can test (the writer's own note). "Every sample traces its bounce
+   ray" is `requires OpRayQueryInitializeKHR`. The camera ray's query satisfies it alone, and with the bounce ray left
+   out all nine checks pass (variants.out 735-744). The page says so in Step 8's rules, but RunApps prints the title as
+   a passed check of the bounce ray. Exact rewording for expected.spec:
+     title The shader traces with a ray query
+     why As in Lesson 135: the incoming light is what a ray finds. This check sees only that a ray query is started; the camera ray's query meets it too, so it cannot tell whether each sample traces its bounce ray.
+     hint No ray query at all: the camera ray finds the floor point, and each sample's bounce ray, traced from it, finds the sky only if it escapes.
+   The same title is in Lesson 137's spec (its REVIEW_D, finding 3) and in Lesson 132's (apps/lesson132/expected.spec
+   and README.md: not mine, for the maintainer). The title is quoted in Step 8's rules ("Stage 3's one check, "Every
+   sample traces its bounce ray", ...") and listed by @checks, so change the quote with it and re-run appsim.
+
+5. [G] No hash a learner can write without opening a held part (point 1, sufficiency). Step 8's rule is "the hash:
+   one-to-one on 32 bits, such as the lowbias32 of Lesson 126's reference app". Lesson 126's page names lowbias32 only
+   in its hint ("three xor-shifts and two multiplies") and gives the constants only in its held code. Lesson 136's
+   own constants are in its held pseudocode (lines 298-299). Step 4 explains why such a mix is one-to-one, but a learner
+   who invents constants can make a weak mix whose streams correlate. Nothing measured says what such a mix does to the
+   spread checks. Fix: give the published mix as a fact in the rule: "lowbias32 (C. Wellons): xor with the value
+   shifted right 16, multiply by 0x7feb352d, xor with it shifted right 15, multiply by 0x846ca68b, xor with it shifted
+   right 16". That is a public hash, the contract the checks were measured with, not the answer's own line. Or say in
+   the rule where a learner can read it.
+
+6. [S] Step 8's rule for the state passed by value cites "lines 745 to 806". variants.out has 805 lines. Fix: 745 to
+   805.
+
+7. [S] Step 8's rule on the seed ends: "The reference's seed is the hash of the pixel's x times 9781, its y times 6271
+   and the constant 0x9E3779B9, joined by exclusive or (Step 4)." That is the answer's line in words, inside @rules. It
+   is fine as an example, since the learner needs one, but a learner reads it as the line to type. Fix: "(Step 4 gives
+   the reference's seed as an example)".
+
+Checked and true (no finding): the move (course apps/lesson136 holds README.md and expected.spec only; answer/ without
+markers equals reference_apps/lesson136); Step 4's argument that the hash sends only 0 to 0; the 17-row table against
+variants.out; the plan's counts; the README's 13 failure rows against variants.out; the Windows sentence (predates
+the change); no include list, no @write or @why, no "copy" of a shader.

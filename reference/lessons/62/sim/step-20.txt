@@ -1,0 +1,107 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/occupancy.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 62b · Subgroups as a technique: a heat map of occupancy
+
+  FAILED   A quiet tile has its count
+           pixel (32, 32) is rgb(14, 16, 24), expected rgb(80, 38, 111)
+           within 2
+
+           Why this matters
+             Tile 0 has 709 full cells of 4096: t = 709 / 4096 = 0.173, between
+             the ramp's first two stops. A brighter colour means its count is
+             too high (each lane adding, or counts left from the frame before);
+             a darker one, too low (a subgroup's running total in place of its
+             sum).
+
+           Hint
+             Start every count at 0 each frame (vkCmdFillBuffer), with a
+             barrier before the dispatch; each subgroup adds subgroupAdd's sum,
+             once.
+
+  FAILED   The fullest tile has its count
+           pixel (288, 352) is rgb(14, 16, 24), expected rgb(247, 213, 124)
+           within 2
+
+           Why this matters
+             Tile 44, which holds the middle of the warm spot at (300, 340),
+             has 3828 full cells of 4096: t = 0.935, between the last two
+             stops.
+
+           Hint
+             The tile of a cell is (y / 64) x 8 + x / 64; a group of 8 x 8
+             never spans two tiles, so a subgroup's cells are all in one.
+
+  FAILED   The diamonds' edges are smoothed by 4 samples
+           pixel (46, 18) is rgb(14, 16, 24), expected rgb(53, 28, 75) within
+           8
+
+           Why this matters
+             Pixel (46, 18) lies on the edge of tile 0's diamond: its middle is
+             on the line, and with the standard sample locations (Lesson 25) 2
+             of its 4 samples are inside. A GPU whose standardSampleLocations
+             is false may cover 1 or 3, and this check may then fail. Resolved
+             by averaging, the pixel is half the diamond and half the
+             background: 58, 29, 82 on this GPU, which averages an _SRGB
+             image's samples as light; 47, 27, 68 where the stored numbers are
+             averaged (measured with UNORM images: Lesson 62, Step 7, run g05).
+             Vulkan says an implementation "should" convert sRGB samples to
+             linear before averaging, so both are allowed, and both are within
+             this check, each 7 from its middle. Drawn with one sample a pixel,
+             the sample is at the pixel's middle, on the line: this GPU counts
+             it outside, and the pixel is the background, 14, 16, 24.
+
+           Hint
+             ChooseSampleCount of the image's format, 4 wanted; the image and
+             the pipeline both of 4 samples; MakeResolvingColorAttachment into
+             a single-sample image, mode AVERAGE.
+
+  FAILED   The bar shows the ramp's second stop at a quarter
+           pixel (144, 480) is rgb(14, 16, 24), expected rgb(94, 42, 126)
+           within 2
+
+           Why this matters
+             The bar's column 144 is t = (144 - 32) / 448 = 0.25, the second
+             stop, 5E2A7E: 94, 42, 126. Brighter means stored sRGB values were
+             given to the shader as light and encoded again; darker, that light
+             was stored without the curve.
+
+           Hint
+             Decode each stop on the CPU (SrgbToLinear, each channel); the
+             _SRGB image encodes. Exactly one of each.
+
+  FAILED   The middle of the bar is the third stop
+           pixel (256, 480) is rgb(14, 16, 24), expected rgb(194, 59, 91)
+           within 2
+
+           Why this matters
+             Column 256 is t = 0.5, the third stop, C23B5B: 194, 59, 91.
+
+           Hint
+             The piece is int(t x 4), at most 3; the fraction past it mixes the
+             two stops around t.
+
+  FAILED   Between two stops the ramp is mixed in light
+           pixel (312, 480) is rgb(14, 16, 24), expected rgb(220, 112, 78)
+           within 2
+
+           Why this matters
+             Column 312 is t = 0.625, halfway from the third stop to the
+             fourth. Mixed in light and stored with the curve it is 220, 112,
+             78; mixed as stored numbers, 218, 102, 76: right at every stop and
+             wrong between them (Lesson 46, Step 4).
+
+           Hint
+             mix() the stops while they are light; the _SRGB image encodes the
+             result once.
+
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

@@ -1,0 +1,27 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+// A texture's footprint shrinks with distance. Choose the smallest mip that
+// still covers it, exactly as the streaming allocator does on the CPU.
+uint DesiredMip(float footprintPixels, float baseSize, uint mipLevels) {
+  uint mip = 0u; float size = baseSize;
+  while (mip + 1u < mipLevels && (size * 0.5) >= footprintPixels) {
+    size *= 0.5; mip += 1u;
+  }
+  return mip;
+}
+void main(){
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (p.x >= int(pc.res.x) || p.y >= int(pc.res.y)) { return; }
+
+  // Distance rises to the right; footprint falls as 1/distance.
+  float distance   = 1.0 + float(p.x) * 0.5;
+  float footprint  = 2048.0 / distance;
+  uint  mip        = DesiredMip(footprint, 2048.0, 12u);
+
+  // Bytes for that mip, as a fraction of mip 0. Halving twice per level.
+  float share = 1.0 / float(1u << (2u * mip));
+
+  imageStore(outImage, p, vec4(float(mip) / 11.0, share, 0.0, 1.0));
+}

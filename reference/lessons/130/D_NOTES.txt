@@ -1,0 +1,98 @@
+D_NOTES, Lesson 130 "Traced reflections" (job D, 11 November 2026)
+
+Steps. Old Part 3: Step 7 "The shader" (quick, copy reflect.comp), Step 8 "The app" (think), Step 9 Run it. New, app
+first: Step 7 "The app" (think, main.cpp, 5 rules in two groups), Step 8 "Trace, and the camera" (think, shader.comp:
+the one query function and the camera, 11 rules in four groups), Step 9 "The mirror ray, and Fresnel" (think, 7 rules
+in two groups: the port of Lesson 129's OffsetRayOrigin, reflect, Fresnel), Step 10 Run it. Part 1 and 2 keep their
+numbers. No other lesson cites Steps 7 to 9 (grep); fixit 130a cites Step 2 only (Lesson 131's warm-up).
+
+Shader moved. apps/lesson130/reflect.comp deleted from the course (now README.md and expected.spec). Backup:
+/tmp/work-0/d130/given/reflect.comp. Not a reference: it is the app's shader. The answer's shader.comp is the given
+one without its four mistake switches (#ifndef READ_ALWAYS, #ifdef WRONG_WAY / ON_SURFACE / NO_FRESNEL): measured, the
+frame byte for byte the given one's (x130 harness, cmp), and make.out lines 1-23 identical in every number. Steps 8 and
+9, one "step 8 until 9" stand-in (the floor's own grey). reference_apps/lesson130 = answer without markers; backups in
+/tmp/work-0/d130/ (lesson.md, diagrams.py, README.md, expected.spec, answer, sim, renders, reference_apps_lesson130,
+all .preD).
+
+Scene change (item D c), measured: the two instances stored arrow first (custom index 1), then the floor (0). With the
+old order the instance's own index passed (x130 harness and make.out case 7: unlike 0); now it fails, 1 of 7
+(variants.out 237-302); stored floor first, 7 of 7 (303-312). The frame is the same either way (make.out case 14). No
+later lesson starts from Lesson 130's app (grep of lessons and READMEs for "Lesson 130's", "lesson130").
+
+expected.spec change, a measured gap: "requires OpBitcast" ("The reflection ray starts at the offset origin") passed
+with no offset origin at all, since the custom index's int-to-uint conversion compiles to OpBitcast too (glslang +
+spirv-dis: 3 OpBitcast without the port, 5 with it; a RunApps variant without the port passed 7 of 7). Replaced by
+"requires OpIAdd", the port's integer add, the only OpIAdd in the shader (the opcode diff of the two). Measured: the
+reference passes; without the port, with the port written but not called (glslang drops the uncalled function), and
+from the hit point with tmin 0, stage 3 stops on that check (variants.out 422-441, 323-342, 50-69). Its why says what
+it does and does not see. Hints rewritten without code. Backup /tmp/work-0/d130/expected.spec.preD. Count unchanged
+(7 picture checks, 3 method checks). Consequence on the page: "from the hit point, tmin 0" now stops at stage 3, not
+stage 5 as before (the 4,409-pixel picture is still make.out's, Step 4).
+
+Measurements: measure130.cpp and make.sh read shader.comp from the reference app folder given (first lines say they
+need the maintainer's files); cases by text replacement on the clean shader; the scene stored arrow first; nine cases
+added (6 instance id, 7 the same floor first, 8 both queries first-hit, 9 the same floor first, 10 the hit point with
+tmin 0.001 and no offset, 11 floor-sees-floor shown as sky, 12 no clamp on the sky's weight, 13 no max on the cosine,
+14 as written floor first). Re-run: lines 1-23 differ from the old only in "the reference app's shader.comp" / "as
+written"; words.out identical; the four pictures byte-identical. Cases 7 to 14: 0 pixels unlike. variants.py from the
+reference app: variants.out (441 lines): unchanged 7/7; reflect(-dir) 4/7; hit point tmin 0 stage 3; constant F 6/7;
+values read with no hit: code 139 in 5 runs of 5; flat arrow 6/7; custom indices 0 2/7; instance id 1/7; same floor
+first 7/7; both first-hit 7/7; tmin 0.001 with the port uncalled stage 3; the port without its rule near zero 7/7;
+camera rows not flipped 2/7; pipeline without set layout stage 4, code 139 after
+VUID-VkComputePipelineCreateInfo-layout-07988; no port in the file stage 3. Shipped with ship_lessons.py 130.
+
+Mistakes that pass, said on the page and in the README: both queries ended at their first hit (this GPU found the
+closest first, either order); the offset's rule near zero (only z moves, z is -0.6); the floor-sees-floor colour (no
+ray meets the floor, make.out line 3 and case 11); the clamp and the max are guards that change nothing here (cases
+12, 13). The offset origin itself is seen only by stage 3: the picture of a start at the hit point with tmin 0.001 is
+the same (case 10).
+
+appsim: step 0 stage 2; step 7 stopped at stage 3 ("No .comp ... shader"); step 8 stopped at stage 3, 1 of 3 (GLSL.Reflect
+and OpIAdd missing, as the @checks and @seen notes say); step 9 all five stages, 7 of 7. chunks.json and the page: no
+'"frg/'. lessons/images/130-step-8.png (the old final frame) is no longer produced: moved to
+/tmp/work-0/d130/130-step-8.png.stale; 130-step-9.png is the new sim's.
+
+Page: Step 1 says the learner writes the shader and gives the contract (labelled); the old "`reflect(dir, n)`", the
+"OffsetRayOrigin(hit, n)" call and "Trace" became words (Step 1), and Step 2's `mix(vec3(0.1), seen, F)` became words;
+Step 4 adds make.out 24-59; Step 5's table has the 15 measured rows. New figure trace() (Step 8, a 600-wide flowchart in
+words); route() renumbered; mirror and fresnel shown again in Step 9. README rewritten.
+
+Checks: build.sh 130: built; 0 faults; "mentions flagged: 0"; signatures all found; term links read and fixed
+("reflection" linked to SPIR-V reflection three times, "moves" three times, "views", "layout" twice, "moved"). grep
+clean. Playwright, all 9 held parts: 390 and 1280 px, overflow 0, no errors (shots/130-390.png, 130-1280.png; trace()
+at 390 px scrolls inside its box, item H, shots/f130-0.png). Reference app through RunApps with the shipped README and
+spec: 7 of 7.
+
+Could not verify here: Windows/MSVC, another GPU (whether its traversal returns the closest hit first, and what reading
+a committed hit's values with none does there). The Windows run predates the changes (said in Run it).
+
+For the maintainer: "requires OpIAdd" is a heuristic: a learner's other integer adds would satisfy it too (none in this
+shader's shape), and a port written with subtraction only would not. It was measured on the reference and four mistakes
+only. Other lessons with "requires OpBitcast" may have the same gap (Lesson 129's checks were not looked at: not mine).
+
+FIX ROUND (11 November, answers REVIEW_D.txt; the coordinator's decisions 2 and 3)
+Backups: /tmp/work-0/d130/*.preR (lesson.md, README.md, expected.spec, measure130.cpp, variants.out).
+1 [E] "requires OpIAdd" -> "requires OpConvertFToS" (shadertool now knows it, the coordinator's rebuild; my scratch
+  course's shadertool replaced with the rebuilt one). Measured with renders/ports.sh -> ports.out (new; it needs the
+  maintainer's files, said in its first lines): the reference and six ports written other ways (both of the reviewer's
+  subtraction ports, his uint_add and sign_mul, and my scalar_int and mix_sub) pass 3 of 3 and draw the reference's
+  frame, 0 pixels unlike; the two shaders with no port in use (the reviewer's noport_call and noport_file) fail it. One
+  port fails it while drawing the same frame: uint_steps, which truncates 256 times |n| to an unsigned integer
+  (OpConvertFToU). So the rule now says the count is a signed integer, as Lesson 129's int32_t, and the page and the
+  README say that an unsigned count stops at stage 3. The add/subtract form is a rule: "added for a positive
+  coordinate and subtracted for a negative one (or, the same, a negative number of steps added)". OpConvertFToS
+  appears once in the reference shader and in no shader without the port (the reviewer's opcode counts).
+  variants.out re-run whole (447 lines): every result as before (the stage-3 stops now name OpConvertFToS); line
+  ranges renumbered on the page. appsim: step 0 stage 2; step 7 stage 3; step 8 stage 3, 1 of 3 (GLSL.Reflect and
+  OpConvertFToS missing; @checks and @seen notes updated); step 9 all five stages, 7 of 7.
+2 [E] README shaft indices: the page's words.
+3 [S] Taken: Step 8's @checks note names the pixels of Step 8's picture to look at first when Step 9 runs.
+4 [S] Taken: Step 5 and the README name the same set: two mistakes that pass and three parts that change nothing.
+5 [S] Taken: the README's crash row says "on the course's GPU ... another GPU may pass it".
+6 [S] Checked now: the SPV_KHR_ray_query extension text (github.khronos.org/SPIRV-Registry/extensions/KHR/
+  SPV_KHR_ray_query.html) has "If Intersection is RayQueryCommittedIntersectionKHR, behavior is undefined if there is no
+  current committed intersection" for OpRayQueryGetIntersectionTKHR, ...InstanceCustomIndexKHR and
+  ...GeometryIndexKHR. The page's quote is that sentence's end: true. No change.
+Shipped (ship_lessons.py 130): measure130.cpp (a "files" mode), ports.sh, ports.out, ports/*.comp, variants.out.
+Rebuilt: build.sh 130: 0 faults, 0 flagged names, signatures all found; term links in their sense; all 9 held parts
+open at 390 and 1280 px, overflow 0, no errors.

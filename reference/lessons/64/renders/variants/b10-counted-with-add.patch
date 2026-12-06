@@ -1,0 +1,25 @@
+Mistake: no ballot: the zeros counted with subgroupExclusiveAdd and subgroupAdd
+Topic: Lesson 63
+--- a/Source/Shaders/bars.comp
++++ b/Source/Shaders/bars.comp
+@@ -1,5 +1,6 @@
+ #version 450
+ #extension GL_KHR_shader_subgroup_ballot : require
++#extension GL_KHR_shader_subgroup_arithmetic : require
+ // The sort: one group of 256, one invocation a place. Eight passes, bit 0 first, each a stable split: the keys whose
+ // bit is 0 first, then those whose bit is 1, each set in the order it had. Where a key goes is a count, taken with a
+ // ballot in each subgroup and added up over the subgroups through shared memory. After each pass every invocation
+@@ -62,10 +63,10 @@
+         const uint key = keyAt[place];
+         const uint from = fromAt[place];
+         const bool zero = ((key >> b) & 1u) == 0u;
+-        const uvec4 mask = subgroupBallot(zero);
+-        const uint zerosInSubgroupBefore = subgroupBallotExclusiveBitCount(mask);
++        const uint zerosInSubgroupBefore = subgroupExclusiveAdd(zero ? 1u : 0u);
++        const uint zerosInSubgroup = subgroupAdd(zero ? 1u : 0u);
+         if (subgroupElect())
+-            zeros[gl_SubgroupID] = subgroupBallotBitCount(mask);
++            zeros[gl_SubgroupID] = zerosInSubgroup;
+         barrier();   // every key read and every count written before any key moves
+ 
+         uint zerosBefore = zerosInSubgroupBefore;

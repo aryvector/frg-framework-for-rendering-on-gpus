@@ -1,0 +1,127 @@
+REVIEW_D of Lesson 154 "Capstone integration" (independent reviewer, 12 November 2026)
+
+SUMMARY
+The conversion is sound. capstone.comp is gone from apps/lesson154, which now holds README.md and expected.spec. The
+answer, with its markers stripped, equals reference_apps/lesson154 (main.cpp and shader.comp). The reference app passes
+all five stages here, 8 of 8. Its run.log lines 8 to 17 equal renders/app-checks.out. Every number I checked against
+make.out, streams.out and variants.out is right. The cross-references I looked up are right. A learner can write both
+files from the jobs, ideas, figures and rules.
+
+The question asked: can a correct app on another GPU exceed the app's own limits, 0.5% for check 1 and 0.03% for
+check 2? For an app that follows the page's rules, no.
+- Check 1: over the 20 references, the mean is +0.001% and the standard deviation 0.040%. 0.5% is 12.4 standard
+  deviations away.
+- Check 2: the mean is -0.0001% and the standard deviation 0.0015%. 0.03% is 20 standard deviations away.
+- The GPU's own arithmetic cannot move either check by anything near that (details under "The task's question" below).
+
+But check 2's margin rests on one rule: the references with and without roulette (modes 1 and 3) draw the same random
+numbers. I measured a correct renderer that seeds them apart. It came to -0.0154% to -0.0278% on four seeds, the worst
+0.0022% from failing. The page gives that rule a different reason, so a learner who varies it does not know that
+check 2 depends on it (finding 1).
+
+There are two further errors of fact or link (findings 2 and 3) and two small points (findings 4 and 5).
+Counts: E 0, G 3, S 2.
+
+What I ran
+- Page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/154 /home/you/gpud-course --out /tmp/work-0/rvD/154.html
+    wrote /tmp/work-0/rvD/154.html
+  With link tags removed, it is identical to the course's lessons/154-the-capstone.html. There is no '"frg/' and no
+  'frg/include/frg' in it. check_api_names.py: "mentions flagged: 0".
+- Playwright at 390 px, all 12 held parts pressed and held: {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}.
+  Figures cropped at 390 px (/tmp/work-0/rvD153154/shots/154-390-fig*.png): they scroll sideways inside their own box
+  (item H).
+- tools/term_links.py lessons/154-the-capstone.html: "surface" and "surfaces" link to the glossary's window surface
+  (finding 2). The other links are in the right sense.
+- answer/ against reference_apps/lesson154, markers stripped with appsim.split and at_step: main.cpp EQUAL, shader.comp
+  EQUAL.
+- The reference app on my own scratch course (/tmp/work-0/rvD153154/course, the reference engine laid in as
+  run_reference_apps.sh does it), run under flock /tmp/work-0/runapps.lock, nice -n 10, FRG_NO_RECORD=1:
+      8 of 8 passing.
+      All five stages passed for lesson 154.
+  sed -n 8,17p run.log | diff - renders/app-checks.out: no difference.
+- From streams.out, the 20 references' check values, computed with Python's statistics module:
+      check 1: mean +0.0012%, sd 0.0404%, -0.075% to +0.063%; the 0.5% bound is 12.4 sd from the mean
+      check 2: mean -0.0001%, sd 0.0015%, -0.0039% to +0.0021%; the 0.03% bound is 20.1 sd from the mean
+- What the GPU computes: glslangValidator, then spirv-dis, on reference_apps/lesson154/shader.comp. The extended
+  instructions it uses are Cos, Sin, Exp, Pow, Sqrt, Normalize, Length, Cross, FAbs, FMax, FMin, FMix, FSign, UMin. There
+  is no Tan: tan(radians(25.0)) is folded when the shader is compiled.
+- The shader changed on the scratch course and run through RunApps 154, with the app's check-2 percentage printed to 4
+  decimals (only the printf changed; scripts /tmp/work-0/rvD153154/v154/run.py and run2.py, results.txt and
+  results2.txt). Each run passed 8 of 8.
+      unchanged                                          check 2 +0.0001%
+      references seeded apart: mode 3 at value + 200,000   -0.0191%   (2 decimals: -0.02%, as make.out line 71)
+                               + 300,000, + 400,000        -0.01%, -0.01% (2 decimals)
+                               + 500,000                   -0.0278%
+                               + 600,000                   -0.0245%
+                               + 700,000                   -0.0154%
+      roulette from the first bounce, both references at + 100,000 / 130,000 / 140,000 / 150,000:
+                                                           +0.0066%, +0.0035%, -0.0028%, -0.0007%
+                               (and + 110,000, + 120,000 at 2 decimals: +0.00%, -0.00%)
+      check 1 over all 15 runs: -0.05% to +0.05%
+  Since mode 1 keeps + 100,000 in every "apart" run, the four 4-decimal values share mode 1's own noise. Their spread,
+  about 0.005%, is mode 3's.
+- Spec 1.3.275 synchronization.adoc lines 7550-7556: the host-write quote of Step 7's rules matches.
+- Cross-references read: Lesson 147 lines 40-41 and 310 (the eyes and the line they look along), 146 Step 6 (the
+  lights) and apps/lesson146/README.md (the same table), 152 Steps 9 and 10, 151 (the normal weight), 142 line 118
+  (roulette after a few bounces), 115 (the loader). The variants.out ranges the page cites (11-29, 30-46, 47-93, 94-103,
+  104-120, 121-136, 137-146, 147-167, 168-177, 178-187, 188-197, 198-214, 215-227) are each the variant cited.
+- sim/summary.json: steps 7 and 8 stop at stage 3; step 9 stage 5, 7 of 8 (the denoised spread fails at 0.1140); steps 10
+  and final 8 of 8. The @seen and @checks notes agree with step-K.txt.
+
+Findings
+
+1. G  Step 9, rule "pass 0 with mode 0: the path for frame `value`; with mode 1 or 3: for frame `value` + 100,000 ..."
+   (lesson.md line 414), and README "Yours", shader item 4. The reason given is only "so that check 3 compares
+   independent renders".
+   Check 2's 0.03% holds only because modes 1 and 3 draw the same numbers, so that each pair of paths is the same path up
+   to the first roulette draw. Steps 3, 4 and 8 say this, but the seed rule, where the learner makes the choice, does
+   not.
+   Evidence (What I ran): with mode 3 seeded apart, a renderer correct in every other way gave -0.0191%, -0.0278%,
+   -0.0245% and -0.0154%, against a limit of 0.03%. Rounded to the app's two decimals, all four print as -0.02% or
+   -0.03%, so a learner would see "-0.03%" and a pass. Over other numbers (another GPU does not change them, but a
+   learner's seed does), such an app would fail by chance. Step 4 says this in general ("a tolerance of 0.03% would
+   then be too close to tell"), but nothing ties it to the rule.
+   Roulette's own draw placement is far less sensitive. Played from the first bounce, with the numbers shared, the
+   results were +0.0066% to -0.0028%.
+   Fix: give the rule both reasons: "modes 1 and 3 the same value + 100,000: check 2's 0.03% needs the two references
+   to draw the same numbers until roulette's first draw; seeded apart, check 2 came to -0.0154% to -0.0278% (four
+   runs), at the edge of its tolerance". Say the same in the roulette rule ("the next u" drawn only in mode 1, where the
+   rule says) and in the README's shader item 4.
+
+2. G  Term links. "surface" and "surfaces" link to the glossary's "The window as Vulkan sees it: what a swapchain
+   presents to" (Lesson 36). That happens in Step 1 ("counts the surfaces a path may reach"), Step 2 ("one surface and no
+   bounce"), Step 3 ("up to 8 surfaces"), Step 7 ("the shader as surfaces"), Step 8 ("at the first surface"), Step 9 ("at
+   every surface it reaches") and Step 10 ("on the same surface"). Only two of the occurrences are wrapped as [[surface]].
+   Fix: wrap the first mention in each step as [[surface]] or [[surfaces]], and re-run term_links.py.
+
+3. G  Step 4, roulette bullet (line 134): "roulette is played on few paths here (Step 3: 655 of 16,384 in a frame)". 655 is
+   how many paths roulette ended (make.out line 67: "ended by roulette 655"). Roulette is played, at bounce 1 and on,
+   by every path that reaches a second surface: 16,384 - 14,787 (escaped at the first bounce) = 1,597, since 0 camera
+   rays missed.
+   Fix: "roulette is played on few paths here (Step 3: 1,597 of 16,384 in a frame reach a second surface, and it ends
+   655)".
+
+4. S  expected.spec, the denoised spread's hint: "About 0.114: the depth weight expects no change of depth ...". At Step 9
+   the learner's run fails this check at 0.1140 (sim/step-9.txt), with the passes only copying, so the hint points them
+   at a weight they have not written yet. Step 9's @checks note explains it, but the RunApps output contradicts it.
+   Fix: "About 0.114: the passes do not filter yet (8 frames as they are), or the depth weight expects no change of
+   depth ...". A hint changes no count.
+
+5. S  Step 9 idea (line 391): "Roulette is the one place where a path may stop early". Paths also stop when a bounce
+   escapes, and in this scene that is how most stop: 14,787 of 16,384 at the first bounce (make.out line 67). Item M.
+   Fix: "Roulette is the one place where the shader chooses to stop a path that is still hitting things".
+
+The task's question: can a correct app on another GPU exceed 0.5% or 0.03%?
+- Check 1, 0.5%: no. Its spread is the random numbers' (sd 0.040% over 20 references, 12.4 sd to the bound). The GPU's
+  arithmetic adds almost nothing, for these reasons:
+  - The camera's tan is folded when the shader is compiled.
+  - Check 1 runs with maxBounces 1, so no sin or cos is used.
+  - normalize and division are within a few ulp.
+  - A ray query can disagree with the CPU's slab test only for rays within float precision of an edge.
+  This part is my reasoning from the SPIR-V, not a run on another GPU.
+- Check 2, 0.03%: no for an app that follows Step 9's seed rule. Both references run the same code with the same numbers
+  on the same GPU, so a precision difference falls on both alike, and what is left is the noise after the first
+  roulette draw (sd 0.0015%, 20 sd). Yes, plausibly, for a renderer correct in every other way that seeds mode 3 apart
+  from mode 1: -0.0278% measured once in four. That is finding 1.
+- Not measured anywhere: the reference app has not run with the judged checks on any GPU but lavapipe (Step 11 says the
+  Windows run predates them).

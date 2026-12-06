@@ -1,0 +1,194 @@
+1. Two fills of the same buffer, no barrier between them
+  core checks only
+    the layer: nothing
+  with synchronization validation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+2. A shader writing at index 100 i of a buffer of 16 words
+  core checks only
+    the layer: nothing
+  with GPU-assisted validation
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)
+3. A shader calling debugPrintfEXT
+  core checks only
+    the layer: nothing
+  with debug printf
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 0
+      wrote 0
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 1
+      wrote 7
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2
+      wrote 14
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
+      wrote 21
+4. A memory allocation of 256 bytes
+  core checks only
+    the layer: nothing
+  with best practices
+    warning BestPractices-vkBindBufferMemory-small-dedicated-allocation
+5. GPU-assisted validation and debug printf asked for together
+  both, the instance and the device made
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    vkCreateInstance and vkCreateDevice: VK_SUCCESS
+6. No VkValidationFeaturesEXT, nor its extension: the tools named in the environment
+   variable VK_KHRONOS_VALIDATION_ENABLES, set before the instance is made
+  VK_EXT_validation_features listed by the loader: no; by the layer: yes
+  synchronization validation and best practices; the two fills, then the allocation
+    warning VALIDATION-SETTINGS
+    warning BestPractices-vkBindBufferMemory-small-dedicated-allocation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  debug printf; the shader that prints
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 0
+      wrote 0
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 1
+      wrote 7
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2
+      wrote 14
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
+      wrote 21
+  the same two, named the other way round; the same work
+    warning VALIDATION-SETTINGS
+    warning BestPractices-vkBindBufferMemory-small-dedicated-allocation
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  synchronization validation named twice; the two fills
+    warning VALIDATION-SETTINGS
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  GPU-assisted validation; the shader that writes past the end
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)
+  the same, the descriptor's range 64 bytes of a buffer of 2048: no write leaves it
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 2048 bytes, 64 bytes were bound, and the highest out of bounds access
+      was at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 2048 bytes, 64 bytes were bound, and the highest out of bounds access
+      was at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 2048 bytes, 64 bytes were bound, and the highest out of bounds access
+      was at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)
+  synchronization validation in VK_LAYER_ENABLES, the manifest's name; the two fills
+    warning VALIDATION-SETTINGS
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+  both names set: VK_LAYER_ENABLES synchronization validation,
+  VK_KHRONOS_VALIDATION_ENABLES debug printf
+  the shader that prints, then the two fills
+    warning VALIDATION-SETTINGS
+    error SYNC-HAZARD-WRITE-AFTER-WRITE
+7. Three messages whole, as the callback's pMessage holds them, broken at a space here
+  synchronization validation, debug printf and best practices
+    vkCmdFillBuffer(): WRITE_AFTER_WRITE hazard detected. vkCmdFillBuffer writes to
+    dstBuffer VkBuffer 0x90000000009, which was previously written by another
+    vkCmdFillBuffer command. \nNo sufficient synchronization is present to ensure that
+    a write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT does not
+    conflict with a prior write of the same type at the same stage.\nBuffer access
+    region: {\n  offset = 0\n  size = 64\n}\n
+
+    vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2 wrote 14
+
+8. The layer's status message at vkCreateInstance: the tools it turned on
+  nothing in the environment
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  - Stateless
+    Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n
+
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES
+    warning VALIDATION-SETTINGS
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  -
+    Synchronization\n  - Stateless Parameter\n  - Object lifetime\n  - Thread Safety\n
+     - Handle Wrapping\n
+
+  debug printf in VK_KHRONOS_VALIDATION_ENABLES
+    warning VALIDATION-SETTINGS
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  - Stateless
+    Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n  - Debug
+    Printf\n
+
+    warning WARNING-Setting-Limit-Adjusted
+9. GPU-assisted validation and debug printf asked for together, the shader that prints
+  both in the environment variable
+    warning VALIDATION-SETTINGS
+    warning WARNING-Setting-Limit-Adjusted
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 0
+      wrote 0
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 1
+      wrote 7
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2
+      wrote 14
+    info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
+      wrote 21
+10. The warnings about the layer's own settings, whole: GPU-assisted validation, debug printf, the variable
+  GPU-assisted validation in the structure, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): Both GPU Assisted Validation and Normal Core Check Validation
+    are enabled, this is not recommend as it  will be very slow. Once all errors in
+    Core Check are solved, please disable, then only use GPU-AV for best performance.
+
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tForcing
+    shaderInt64 to VK_TRUE\n\tForcing shaderInt16 to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModel to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModelDeviceScope to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::scalarBlockLayout to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::storageBuffer8BitAccess to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::shaderInt8 to
+    VK_TRUE\n\tAdding a VkPhysicalDevice16BitStorageFeatures to pNext with
+    storageBuffer16BitAccess set to VK_TRUE\n
+
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tRay Tracing
+    validation option was enabled, but neither the rayTracingPipeline nor the rayQuery
+    feature are supported. [Disabling gpuav_validate_trace_ray]\n\tMesh Shading
+    validation option was enabled, but the meshShader feature is not supported.
+    [Disabling gpuav_mesh_shading]\n
+
+  debug printf in the structure, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): DebugPrintf logs to the Information message severity, enabling
+    Information level logging otherwise the message will not be seen.
+
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tForcing
+    shaderInt64 to VK_TRUE\n\tForcing shaderInt16 to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModel to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModelDeviceScope to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::scalarBlockLayout to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::storageBuffer8BitAccess to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::shaderInt8 to
+    VK_TRUE\n\tAdding a VkPhysicalDevice16BitStorageFeatures to pNext with
+    storageBuffer16BitAccess set to VK_TRUE\n
+
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): Application is using deprecated "enables" (VK_LAYER_ENABLES)
+    layer settings.\nDeprecated settings and new settings cannot be mixed, and
+    deprecated ones take precedence. Consider only using the new settings:\n 
+    Deprecated: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT | New:
+    "validate_sync" (VK_LAYER_VALIDATE_SYNC=1)\n
+

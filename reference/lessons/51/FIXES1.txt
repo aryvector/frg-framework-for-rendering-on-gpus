@@ -1,0 +1,70 @@
+FIXES1 of Lesson 51 "Compressed formats" (fixer, 8 November 2026), answering REVIEW1.txt finding by finding.
+All 18 findings fixed; none rejected (S16 in part, with the reason given).
+
+1. E  "half of them three-colour": measured and printed. renders/measure51.cpp makes the blocks once in a lambda and
+   counts color0 <= color1: make.out line 18 now reads "== 64 random BC1 blocks (an image of 32 x 32), 44 of them
+   three-colour," (line 19 "   sampled by texelFetch beside DecodeBc1Block"; same 38 lines, every range unchanged).
+   lesson.md Step 5: "44 of them three-colour (every odd one is made so, and 12 of the even ones are by chance)".
+   Test51Compressed.cpp's hint: "64 random blocks, 44 of them three-colour"; its generator line carries the comment
+   "the odd ones three-colour; 12 of the even ones are by chance"; measure51.cpp's comment fixed.
+2. E  "make its mip chain by blits": Step 10 why row now: the three features are what it takes to sample a texture,
+   filtered, and to blit from it; none makes a compressed image a blit's destination (BLIT_DST), which no compressed
+   format's table asks for and the course's GPU does not give, so a compressed texture's mip levels are encoded
+   offline and copied whole. Checked: formats.adoc mandatory BC, ETC and ASTC tables (every row empty past the first
+   three columns; BLIT_DST is column 7); vulkaninfo --show-formats: the BC group's features have no BLIT_DST;
+   validusage.json VUID-vkCmdBlitImage-dstImage-02000.
+3. E  "the registry has no family field": Step 10 why row now says the course's FormatInfo keeps only whether a format
+   is compressed, not vk.xml's compressed= attribute, so the name decides, and that vk.xml's attribute gives the same
+   counts. Checked in vk.xml: BC 16, ETC2 6, EAC 4, ASTC LDR 28 (ASTC HDR 14, PVRTC 8).
+4. E  Step 6's "keep every rule for any format": now "for a colour format its regions keep every rule of offset,
+   extent, row length and image height. The bufferOffset is the caller's: a sum of whole levels' bytes, as Step 2
+   counts them, keeps 07975, and a sum that counts the small levels in texels does not." (MakeBufferImageCopy in
+   refimpl.cpp: offset (0,0,0), rowLength and imageHeight 0, extent MipExtent, aspect image.aspect.)
+5. E  the plain "family" in Step 10's seen note is now [[family]]. build.sh's term-link list no longer shows it.
+6. G  new checks in Test51Compressed.cpp "CopyRegionProblems keeps a copy to whole blocks": ASTC 8 x 5 on 16 x 15,
+   Region(0, 0, 8, 5) none; bufferImageHeight 5 none; bufferImageHeight 8 only 09107. New mutations in
+   renders/mutations.py, "copy: height by width" and "copy: image height by width": both CAUGHT, 13 of 14 (the reviewer
+   measured both MISSED before).
+7. G  new checks in "ImageBytes adds every level of every layer": D32_SFLOAT 16 x 16 = 1024 and S8_UINT 16 x 16 = 256
+   (hint text says depth alone or stencil alone is counted like any other format). New mutation "image: depth or
+   stencil refused" (depth || stencil): CAUGHT, 13 of 14.
+8. G  new check: CopyRegionProblems of G8_B8R8_2PLANE_420_UNORM is empty. New mutation "copy: unknown format not
+   checked" (the null check removed, so f is dereferenced): CAUGHT, 2 of 14 (the crash ends the run).
+9. G  renders/mutations.out regenerated with the current mutations.py and tests (47 mutations, the NOTE line first):
+   45 CAUGHT; MISSED only "has: any format enough" and "has: linear tiling", which Step 10 explains. "bytes: 32-bit
+   product", "copy: offset y by width", "pack: codes not masked" and "decode: mode by >=" are CAUGHT, 13 of 14 each.
+   The run was done in two parts (the first was stopped when the machine ran short of memory, after 8 mutations;
+   the other 39 were run with ONLY=...); both parts print the same unchanged line, 14 of 14, and every mutation name
+   appears once. The page has no mutation sentence to update.
+10. G VUID linked ahead to Lesson 113: the term is now taught in Lesson 03 (Step 6), the first page where the learner
+    meets a VUID (the validation layer's message about triangle.frag), and Lesson 113 Step 1 uses it as an ordinary
+    word. Lesson 03 is earlier than Lesson 06, the first lesson whose prose names a VUID. make_terms.py --check: 117
+    taught, 0 taught twice. Lessons 03 and 113 rebuilt (0 faults; new "ID" links wrapped [[ID]]). This lesson's VUID
+    mentions now link to Lesson 03, Step 6.
+11. G Step 10 has a figure: has_family (diagrams.py), the loop with its early "return false", "another format left?"
+    back to the next format, and "return true". Rendered and looked at (playwright), in the built page too.
+12. S Step 1: "about 36 times smaller at 12 by 12: 35.71 for this picture, whose 1000 is not a multiple of 12", and that
+    the ratio column is level 0's (whole chain 3199588 / 90160 = 35.49). The column heading in measure51.cpp is now
+    "level 0 ratio" (make.out line 2).
+13. S bc1_layout figure: the codes are separated by " · ". Rendered and looked at.
+14. S Step 8 why row: "blocks times bytes can pass 4 GiB, a 2D image too: the test's 32768 x 32768 of
+    R32G32B32A32_SFLOAT is 16 GiB, 2 to the 34; a uint32_t product would wrap without a word (to 0, here)".
+15. S the test's why text: "The course's GPU decodes to 8 bits; each GPU rounds its own way".
+16. S decode_flow now uses the full width (main_w 720). copy_flow is left as it is: its side boxes (the null check and
+    the bufferOffset check) already reach the right edge (x 550 to 750), and the assert in svgkit.flow needs 40 px
+    between a check and its side box, so the main column cannot widen further.
+17. S fixit 51a page.md answer: "lays out the chain of one layer in any colour format of the format table, not only
+    BC1. Not of a combined depth-stencil format, whose two aspects are copied apart (Lesson 49, Step 7), nor of a format
+    the table has not, for which FindFormat gives null."
+18. S fixits 50a and 51a re-run with verify_fixits.sh (alone on the machine; a first run was killed for memory and its
+    outputs replaced): "ok 50a / ok 51a broken: not passing; fixed: PASS". broken.txt now cites Reference.cpp:5327,
+    5598, 5576 (and 5637, 5239 for 51a); pages 51 (shows 50a) and 52 (shows 51a) rebuilt and show them. NOTE: those
+    line numbers are where the log calls sit in refimpl.cpp, so they change whenever refimpl.cpp changes above them;
+    every fixit page that shows an engine log (46, 48, 49 and 50 show others) goes stale the same way, and should be
+    re-run with verify_fixits.sh whenever the bundle is regenerated.
+
+Runs: make.sh 3 times, md5 identical (86a2e297...), stderr empty, lines <= 86; mutations.py ONLY='-': 14 of 14
+passing; simulate.py every + run 51: steps 0/8/9/10/11 = 0/2/4/7/10 of 10, final 10 of 10, upto exit 0 (as on the
+rail; sim/step-0.txt 26-41 unchanged); build.sh 51: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0
+flagged, signatures all found, every term link read and in its sense. The engine (answer and refimpl.cpp) was not
+changed.

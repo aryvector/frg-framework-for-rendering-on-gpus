@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 2 · Chapter 5 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 2 · Chapter 5 review</span></div>
+<div class="eyebrow">Part 2 · Chapter 5 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 5 review — Images and formats</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The seven fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/48-image-types-in-use.html#fixit-47a">48. Engine: Image types in use</a>.</p>
+<div id="fixit-47a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 47a: Every start is a first start</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>CacheFile.hpp</code> loads a program's pipeline cache at start-up: "a stale cache only costs time, so delete it
+before the engine sees it". <code>LoadCache</code> reads the file's 32-byte header into its own <code>SavedHeader</code>, compares it with
+this device's, removes a file that does not match, and then loads with your <code>PipelineCache::FromFile</code>. <code>main.cpp</code> starts
+your Lesson 47 engine twice over one file, as a program run twice would: each start calls <code>LoadCache</code>, and the first
+shutdown saves with <code>SaveToFile</code>. It passes when the file is still there after the second start's <code>LoadCache</code>, the
+second start loads it (the Info line "Pipeline cache loaded", and no Warning), and the validation layer reports nothing.
+It builds on your Lesson 47, so FixIt runs it only once <code>TestEngine 47</code> has passed. Fix <code>CacheFile.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 47a · Every start is a first start
+
+[1/3] building
+[2/3] running
+
+12:12:51.235  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
+12:12:51.236  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
+12:12:51.247  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+-- the first start, and its shutdown
+  the engine: Warning Pipeline cache /tmp/fixit47a.cache does not exist yet: starting empty
+  the engine: Info    Pipeline cache saved: /tmp/fixit47a.cache (32 bytes)
+after the first shutdown, the file is there: yes
+-- the second start
+  the engine: Warning Pipeline cache /tmp/fixit47a.cache does not exist yet: starting empty
+after the second start's LoadCache, the file is still there: no
+the second start loaded the saved cache (an Info line "Pipeline cache loaded"): no
+warnings at the second start: 1
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The first shutdown saves the file, and the second start removes it: the engine then says it "does not exist yet",
+exactly as at the first start. The cache this program saved, on this GPU, with this driver, is judged stale.</p><p>Run it from the course folder: <code>FixIt.bat 47a</code> on Windows, <code>./FixIt.sh 47a</code> on Linux. The code is in <code>fixit/47a-every-start-is-a-first-start</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 47, Step 3: in what order are the five fields of a cache's header? Compare it with <code>SavedHeader</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>SavedHeader</code> puts <code>headerVersion</code> first, so the copy reads the blob's first four bytes, the header's size 32, as the
+version, and the next four, version 1, as the size. 1 is not 32, so every file is stale, on every GPU. The engine's own
+<code>InspectCache</code> (Lesson 47, Step 9) reads the fields in the header's order and would have said <code>Usable</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>struct SavedHeader
+{
+    uint32_t headerSize;
+    uint32_t headerVersion;
+    uint32_t vendorId;
+    uint32_t deviceId;
+    uint8_t  uuid[16];
+};
+</code></pre>
+<p>The fields in the header's own order: size, version, vendor, device, UUID. A better fix still is to drop <code>IsStale</code> and
+the removal: <code>FromFile</code> already judges the file with <code>InspectCache</code>, starts empty when it is foreign, and says why in
+its Warning, which the removal hid ("does not exist yet" where it would have said "was saved by another driver
+version").</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/49-formats-and-their-rules.html#fixit-48a">49. Engine: Formats and their rules</a>.</p>
+<div id="fixit-48a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 48a: All the fog is in the bottom slice</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Volume.hpp</code> fills a 3D image of fog "a slice at a time, as an array is a layer at a time": <code>SliceCopies</code>
+gives one copy region for each slice of level 0, each from its own part of a buffer that holds the slices one after
+another, with your Lesson 48 <code>MakeBufferImageCopy</code>. <code>main.cpp</code> makes a fog volume of 4 by 4 texels and 4 slices, one
+density a slice (10 at the bottom, then 70, 130 and 190), clears it to 0, fills it with <code>SliceCopies</code>' regions, copies
+the whole of it back and reads each slice. It passes when every slice holds its own density and the validation layer
+reports nothing. It builds on your Lesson 48, so FixIt runs it only once <code>TestEngine 48</code> has passed. Fix <code>Volume.hpp</code>;
+leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 48a · All the fog is in the bottom slice
+
+[1/3] building
+[2/3] running
+
+02:25:47.172  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:25:47.173  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:25:47.184  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:25:47.184  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+                                         The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 2 layers are being requested).  Reference.cpp:5469
+                                         The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+                                         The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 3 layers are being requested).  Reference.cpp:5469
+                                         The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+                                         The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
+02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 4 layers are being requested).  Reference.cpp:5469
+                                         The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
+slice 0: texel 0 is 190 (the slice's density is  10), 16 of its 16 texels wrong
+slice 1: texel 0 is   0 (the slice's density is  70), 16 of its 16 texels wrong
+slice 2: texel 0 is   0 (the slice's density is 130), 16 of its 16 texels wrong
+slice 3: texel 0 is   0 (the slice's density is 190), 16 of its 16 texels wrong
+validation errors: 6
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The bottom slice holds 190, the top slice's density, and the three above it hold 0: everything landed in one slice,
+the last copy over the others. The layer reports six errors, two for each of the regions 1, 2 and 3.</p><p>Run it from the course folder: <code>FixIt.bat 48a</code> on Windows, <code>./FixIt.sh 48a</code> on Linux. The code is in <code>fixit/48a-all-the-fog-is-in-the-bottom-slice</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 48, Step 7: how many layers does a 3D image have, and which field of a copy region says where in depth it
+starts?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>MakeBufferImageCopy(volume, 0u, z, 1u, ...)</code> asks for layer z, and a 3D image has one layer: its slices are depth, so
+a region names a slice with <code>imageOffset.z</code>, and its <code>imageSubresource</code> is always layer 0, one layer
+(VUID-vkCmdCopyBufferToImage-dstImage-07983: "If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions,
+imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1"). What the course's GPU did with
+layers that do not exist, writing them all to the first slice, is not something to count on: another GPU may do
+something else.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        VkBufferImageCopy region = FRG::Resources::MakeBufferImageCopy(volume, 0u, 0u, 1u, z * sliceBytes);   // the image's one layer
+        region.imageOffset.z = static_cast&lt;int32_t&gt;(z);                                              // slice z, from its bytes
+        region.imageExtent.depth = 1u;                                                               // one slice a region
+</code></pre>
+<p>Or no loop at all: one region, <code>MakeBufferImageCopy(volume, 0u, 0u, 1u)</code>, copies every slice of the level, from a
+buffer holding them one after another, as Lesson 48, Step 7 says.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/50-format-support-ask-before-you-use.html#fixit-49a">50. Engine: Format support: ask before you use</a>.</p>
+<div id="fixit-49a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 49a: The red warning light shows blue</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Readback.hpp</code> turns a pixel read back from the GPU into numbers: "a pixel read back is its components as
+numbers". <code>PixelAt</code> takes one texel's bytes apart with your Lesson 49 <code>ExtractComponents</code> and turns each component into
+a number from 0 to 1, red first. <code>main.cpp</code> clears a 1 by 1 image to the red of a warning light, (1, 0.1, 0.05, 1),
+once in <code>R8G8B8A8_UNORM</code> and once in <code>B8G8R8A8_UNORM</code>, the format most swapchains use, copies each out and reads it
+with <code>PixelAt</code>. It passes when both read as that red, to one step of 255, and the validation layer reports nothing. It
+builds on your Lesson 49, so FixIt runs it only once <code>TestEngine 49</code> has passed. Fix <code>Readback.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 49a · The red warning light shows blue
+
+[1/3] building
+[2/3] running
+
+02:26:26.200  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:26:26.201  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:26:26.213  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:26:26.213  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+R8G8B8A8_UNORM  bytes 255  26  13 255: red 1.000, green 0.102, blue 0.051, alpha 1.000
+  the warning red
+B8G8R8A8_UNORM  bytes  13  26 255 255: red 0.051, green 0.102, blue 1.000, alpha 1.000
+  not the warning red
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The R8G8B8A8 image reads as the warning red. The B8G8R8A8 one holds the same colour, and reads as blue: red 0.051 and
+blue 1.000, swapped.</p><p>Run it from the course folder: <code>FixIt.bat 49a</code> on Windows, <code>./FixIt.sh 49a</code> on Linux. The code is in <code>fixit/49a-the-red-warning-light-shows-blue</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 49, Step 2: in a format that is not packed, which component is in the lowest address? And in what order does
+<code>ExtractComponents</code> give them?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>ExtractComponents</code> gives the components in the order of the format's name, so for B8G8R8A8 its first is blue.
+<code>PixelAt</code> puts the first into <code>red</code> whatever its name is. Lesson 49's <code>DecodeTexel</code> puts each component into the slot
+of its own name (Step 12), and converts it by its kind as well: an SRGB or SNORM image would be read wrongly by
+<code>PixelAt</code> too.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline Pixel PixelAt(VkFormat format, std::span&lt;const std::byte&gt; texel)
+{
+    const FRG::Core::Result&lt;FRG::Formats::TexelValue&gt; t = FRG::Formats::DecodeTexel(format, texel);
+    if (!t)
+        return Pixel{};   // a format DecodeTexel refuses (t.GetError() says why): opaque black
+    return Pixel{t-&gt;rgba[0], t-&gt;rgba[1], t-&gt;rgba[2], t-&gt;rgba[3]};
+}
+</code></pre>
+<p>Or keep <code>ExtractComponents</code> and place each value by <code>f.components[i].name</code>; but then every kind of component needs
+its own conversion, which is what <code>DecodeTexel</code> already is.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/51-compressed-formats.html#fixit-50a">51. Engine: Compressed formats</a>.</p>
+<div id="fixit-50a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 50a: Shadows are off on every machine</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>ShadowFormat.hpp</code> picks the depth format of a shadow map: "the first of D32_SFLOAT, X8_D24_UNORM_PACK32
+and D16_UNORM that the device can draw depth into, sample, and compare in a shader". None means the renderer turns
+shadows off, and the bug report says shadows are off on every machine. <code>main.cpp</code> asks your Lesson 50
+<code>QueryFormatFeatures</code> which of the three has all three features, asks <code>ShadowFormat</code> for its choice, and passes when
+the two agree and <code>CheckImageSupport</code> allows a 2048 by 2048 shadow map of it. It builds on your Lesson 50, so FixIt
+runs it only once <code>TestEngine 50</code> has passed. Fix <code>ShadowFormat.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 50a · Shadows are off on every machine
+
+[1/3] building
+[2/3] running
+
+02:27:05.404  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:27:05.404  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:27:05.415  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+D32_SFLOAT           has all a shadow map needs
+X8_D24_UNORM_PACK32  has all a shadow map needs
+D16_UNORM            has all a shadow map needs
+ShadowFormat chose: nothing, so shadows are off
+the first with all it needs: VK_FORMAT_D32_SFLOAT
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>All three formats have everything a shadow map needs, by <code>QueryFormatFeatures</code>, yet <code>ShadowFormat</code> chose nothing:
+"ShadowFormat chose: nothing, so shadows are off".</p><p>Run it from the course folder: <code>FixIt.bat 50a</code> on Windows, <code>./FixIt.sh 50a</code> on Linux. The code is in <code>fixit/50a-shadows-are-off-on-every-machine</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 50, Step 3: which call does <code>ShadowFormat</code> ask, and how many bits does its answer hold? Which bit is
+<code>SAMPLED_IMAGE_DEPTH_COMPARISON</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>vkGetPhysicalDeviceFormatProperties</code> answers in Vulkan 1.0's 32-bit <code>VkFormatFeatureFlags</code>.
+<code>VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT</code> is bit 33, so no 1.0 answer can hold it: the 32-bit
+<code>properties.optimalTilingFeatures</code>, widened to 64 bits for the <code>&amp;</code>, has bit 33 zero, and <code>(properties.optimalTilingFeatures
+&amp; need) == need</code> is false for every format. The 64-bit answer is your <code>QueryFormatFeatures</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline VkFormat ShadowFormat(VkPhysicalDevice physical)
+{
+    const VkFormatFeatureFlags2 need = VK_FORMAT_FEATURE_2_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT |
+                                       VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT;
+    for (VkFormat format : {VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D16_UNORM})
+        if ((FRG::Formats::QueryFormatFeatures(physical, format).optimal &amp; need) == need)   // the 64-bit answer: bit 33 is in it
+            return format;
+    return VK_FORMAT_UNDEFINED;
+}
+</code></pre>
+<p>with <code>#include &lt;Formats/FormatSupport.hpp&gt;</code> at the top. Dropping the comparison bit from <code>need</code> would pass here too, and
+would choose a format that cannot be compared on a device where one lacks it.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/52-testing-ask-before-you-test.html#fixit-51a">52. Testing: ask before you test</a>.</p>
+<div id="fixit-51a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 51a: The last mip level is garbage</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>ChainLayout.hpp</code> lays out a BC1 texture's mip chain in one buffer, "each level right after the one
+before": <code>Bc1ChainLayout</code> gives each level's copy region at its offset, and the bytes of the whole chain, at "half a
+byte a texel". <code>main.cpp</code> fills a BC1 texture of 16 by 16, with its 5 levels, from a texture file whose levels a tool
+wrote one after another, 128, 32, 8, 8 and 8 bytes, using those regions. It copies each level back out to where the
+file has it, and passes when every level comes back as the file holds it, the chain is the size your Lesson 51
+<code>ImageBytes</code> says, and the validation layer reports nothing. It builds on your Lesson 51, so FixIt runs it only once
+<code>TestEngine 51</code> has passed. Fix <code>ChainLayout.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 51a · The last mip level is garbage
+
+[1/3] building
+[2/3] running
+
+12:15:46.861  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
+12:15:46.862  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
+12:15:46.874  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+12:15:46.874  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
+12:15:46.877  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[4].bufferOffset (170) must be a multiple texel block size (8) for VK_FORMAT_BC1_RGBA_UNORM_BLOCK.  Reference.cpp:5470
+                                         The Vulkan spec states: If dstImage does not have either a depth/stencil format or a multi-planar format, then for each element of pRegions, bufferOffset must be a multiple of the texel block size (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07975)
+Bc1ChainLayout: 170 bytes; ImageBytes: 184
+level 0: the file has it at   0, Bc1ChainLayout at   0: as the file holds it
+level 1: the file has it at 128, Bc1ChainLayout at 128: as the file holds it
+level 2: the file has it at 160, Bc1ChainLayout at 160: as the file holds it
+level 3: the file has it at 168, Bc1ChainLayout at 168: as the file holds it
+level 4: the file has it at 176, Bc1ChainLayout at 170: not the file's bytes
+validation errors: 1
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Levels 0 to 3 come back as the file holds them. Level 4 does not: the file has it at 176 and <code>Bc1ChainLayout</code> at 170.
+The chain is 170 bytes by the layout and 184 by <code>ImageBytes</code>, and the validation layer reports
+VUID-vkCmdCopyBufferToImage-dstImage-07975: 170 "must be a multiple of" the block's 8 bytes.</p><p>Run it from the course folder: <code>FixIt.bat 51a</code> on Windows, <code>./FixIt.sh 51a</code> on Linux. The code is in <code>fixit/51a-the-last-mip-level-is-garbage</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 51, Step 2: how many bytes is a level of 2 by 2 in BC1? And of 1 by 1?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Half a byte a texel is right only for whole blocks. Level 3, 2 by 2, is one block, 8 bytes, not 2; level 4 is 8 bytes,
+not 0. Every level after a short one starts too early. Your Lesson 51 <code>LevelBytes</code> counts whole blocks.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline ChainLayout Bc1ChainLayout(const FRG::Resources::ImageDesc&amp; image)
+{
+    ChainLayout out;
+    const FRG::Formats::FormatInfo&amp; format = *FRG::Formats::FindFormat(image.format);
+    for (uint32_t level = 0; level &lt; image.mipLevels; ++level)
+    {
+        out.regions.push_back(FRG::Resources::MakeBufferImageCopy(image, level, 0u, 1u, out.bytes));
+        out.bytes += FRG::Formats::LevelBytes(format, FRG::Resources::MipExtent(FRG::Resources::ExtentOf(image), level));   // whole blocks, even for 2 x 2
+    }
+    return out;
+}
+</code></pre>
+<p>with <code>#include &lt;Formats/Compressed.hpp&gt;</code> at the top. The function then lays out the chain of one layer in any colour
+format of the format table, not only BC1. Not of a combined depth-stencil format, whose two aspects are copied apart
+(Lesson 49, Step 7), nor of a format the table has not, for which <code>FindFormat</code> gives null.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/53-testing-checking-results.html#fixit-52a">53. Testing: checking results</a>.</p>
+<div id="fixit-52a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 52a: Their anisotropy test never runs</strong><span class="fixit-who">a colleague's tests</span></div>
+<p>A colleague's <code>MyTests.cpp</code> holds two tests of Lesson 52's <code>PlanTexture</code>, both of anisotropic filtering, and neither
+ever fails: one passes, and the other is skipped on every GPU. FixIt judges them as <code>JudgeTests</code> judged yours: on the correct <code>PlanTexture</code> and on two planted bugs, on
+this GPU and on one without <code>samplerAnisotropy</code>. It builds on your Lesson 51, so FixIt runs it only once
+<code>TestEngine 51</code> has passed. Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 52a · Their anisotropy test never runs
+
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct PlanTexture, in each world
+
+this GPU, as it is:
+  skipped   PlanTexture keeps anisotropy within the device's limit
+            -&gt; skipped ("this GPU has no samplerAnisotropy") on a device that has what
+            it needs: here it checks nothing
+<span class="ok">  ok        PlanTexture turns anisotropy off on a device made without samplerAnisotropy</span>
+
+a GPU without anisotropic filtering:
+  skipped   PlanTexture keeps anisotropy within the device's limit
+            right to skip: this GPU has no samplerAnisotropy
+<span class="ok">  ok        PlanTexture turns anisotropy off on a device made without samplerAnisotropy</span>
+
+[4/4] your tests on each planted bug
+
+  bug 01: NOT CAUGHT in any world
+  bug 02, caught in the world "this" by:
+    PlanTexture turns anisotropy off on a device made without samplerAnisotropy
+    It uses anisotropic filtering whether or not the device was created with
+    samplerAnisotropy.
+
+  Note: "PlanTexture keeps anisotropy within the device's limit" ran in no world here,
+  so nothing has checked it yet.
+  Not yet: 1 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The first test is skipped on this GPU, which has <code>samplerAnisotropy</code>, and ran in no world at all; bug 01 goes through.</p><p>Run it from the course folder: <code>FixIt.bat 52a</code> on Windows, <code>./FixIt.sh 52a</code> on Linux. The code is in <code>fixit/52a-their-anisotropy-test-never-runs</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 52, Step 2: which two questions are there about a feature? Which one does their skip ask, and of which device?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>kit-&gt;gpu.device.EnabledFeatures()</code> says what this device was made with, and <code>MakeKit()</code> makes it without
+<code>samplerAnisotropy</code>, so the answer is false on every GPU and the test always skips. Ask the GPU instead
+(<code>vkGetPhysicalDeviceFeatures</code>), and when it has the feature, make the kit that turns it on, as Lesson 52, Step 11 does.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        VkPhysicalDeviceFeatures has{};   // what the GPU has: a device made without the feature still has a GPU with it
+        vkGetPhysicalDeviceFeatures(FRG::Test::MakeKit()-&gt;gpu.device.PhysicalHandle(), &amp;has);
+        FRG_REQUIRE_GPU_SUPPORT(has.samplerAnisotropy, &quot;this GPU has no samplerAnisotropy&quot;);
+        auto kit = FRG::Test::MakeKit([](DeviceBuilder&amp; b) { b.SetSamplerAnisotropy(true); });
+</code></pre>
+<p>in place of their first two lines in the block. The test then runs on this GPU and catches bug 01, a <code>PlanTexture</code>
+that does not clamp anisotropy to the device's limit; on the GPU without the feature it is still skipped, rightly.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/54-testing-sweeps-and-edge-cases.html#fixit-53a">54. Testing: sweeps and edge cases</a>.</p>
+<div id="fixit-53a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 53a: Their tolerance is one percent</strong><span class="fixit-who">a colleague's tests</span></div>
+<p>A colleague's <code>MyTests.cpp</code> tests Lesson 53's <code>MeanOnGpu</code> against the exact mean of 256 values, with a tolerance of one
+percent "so the test is not flaky". It passes. FixIt judges it as <code>JudgeTests</code> judged yours: on the correct
+<code>ImageStats</code> and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once <code>TestEngine 51</code> has passed.
+Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 53a · Their tolerance is one percent
+
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct ImageStats, in each world
+
+this GPU, as it is:
+<span class="ok">  ok        MeanOnGpu is as close as a sum in order can be</span>
+
+[4/4] your tests on each planted bug
+
+  bug 01: NOT CAUGHT in any world
+
+  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The test passes on the correct code, and on the planted bug too.</p><p>Run it from the course folder: <code>FixIt.bat 53a</code> on Windows, <code>./FixIt.sh 53a</code> on Linux. The code is in <code>fixit/53a-their-tolerance-is-one-percent</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 53, Step 4: what bound does a sum of n floats in order keep to? How large is it for 256 values from 0 to 8,
+next to one percent?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The bound is (n - 1) × 2u times the mean of |x|, plus the division's 2.5 ULP: about 3.1e-5 of the mean at 256 values
+(each add may round either way, so up to 2u, u = 2^-24). One percent is about 325 times that, and the planted bug, a
+mean divided by 255 instead of 256, is 0.39 percent off: inside one percent, far outside the bound.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        double exact = 0.0, sizes = 0.0;
+        for (float x : values)
+        {
+            exact += x;
+            sizes += std::abs(double(x));
+        }
+        const double n = double(values.size());
+        exact /= n;
+        const double u = 0x1p-24;   // a sum in order, each add at most 2u, then the division's 2.5 ULP (Lesson 53, Step 4)
+        const double bound = (n - 1.0) * 2.0 * u * sizes / n + 2.5 * 2.0 * u * std::abs(exact);
+</code></pre>
+<p>and the check <code>std::abs(double(*mean) - exact) &lt;= bound</code>. The bound is not a guess: it is what the shader's arithmetic
+can do, so the test is no more flaky than the arithmetic, and the planted bug fails it.</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/10-error-handling.html#fixit-08a">10. Engine: Errors and the command line</a>.</p>
+<div id="fixit-08a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 08a: The top of the box never lights up</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A debug view of <code>shadertool</code>'s cube: everything grey, except the top face, which should be orange so that it can be
+found at a glance. Drawn at time 1.9635, when the front, the right and the top all show, the picture has no orange
+anywhere. The fixit's spec checks two points on the top face and one on the front. Find out why, and fix the shader.</p><pre><code>Fixit 08a - The top of the box never lights up
+
+[1/2] checking highlight.frag with shadertool
+
+
+Lesson 08 · The top of the box never lights up
+
+<span class="failed">  FAILED   The top face is orange where its first triangle is</span>
+           pixel (115, 67) is rgb(128, 128, 128), expected rgb(255, 153, 26)
+           within 6
+
+           Why this matters
+             The top is face 4 of shadertool's cube. This point is inside one
+             of its two triangles.
+
+<span class="failed">  FAILED   The top face is orange where its second triangle is</span>
+           pixel (161, 67) is rgb(128, 128, 128), expected rgb(255, 153, 26)
+           within 6
+
+           Why this matters
+             A face is two triangles, and both are the face: the highlight must
+             cover the whole square, not half of it.
+
+
+  1 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\08a-the-top-never-lights-up\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 08a</code>. The code is in <code>fixit/08a-the-top-never-lights-up</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>What does <code>gl_PrimitiveID</code> count: faces, or something smaller? Lesson 08, Step 3 says how the cube is drawn.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>gl_PrimitiveID</code> numbers triangles, and the cube is drawn face by face, two triangles to a face: triangles 0 and 1 are
+face 0, 2 and 3 face 1, and so on. Triangle 4 is the first triangle of face 2, the left face (-x), which does not show
+at this time, so nothing on the screen is orange. The top, face 4, is triangles 8 and 9.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Turn the triangle's number into its face's number before comparing, as Lesson 08, Step 7 does:</p>
+<pre><code>bool top = gl_PrimitiveID / 2 == kTopFace;   // two triangles to a face
+</code></pre>
+<p><code>/</code> on two <code>int</code>s drops the remainder, so triangles 8 and 9 both give 4. Writing <code>gl_PrimitiveID == 8</code> instead passes
+the first check and fails the second: half the square orange, cut along its diagonal, because a face is two triangles
+and that picks one of them.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/54-testing-sweeps-and-edge-cases.html"><span class="arrow">←</span> 54. Testing: sweeps and edge cases</a>
+<a href="../practice/frame-debugger.html" class="next">Practice: find it in the frame debugger <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

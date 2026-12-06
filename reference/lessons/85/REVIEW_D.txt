@@ -1,0 +1,147 @@
+REVIEW_D of Lesson 85 "Compute frustum culling" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is careful. The move of shader.vert and shader.frag is complete: the course's apps/lesson85 holds only
+README.md and expected.spec; answer/ without its markers equals reference_apps/lesson85 (all four files); no page,
+README, fixit or later lesson names apps/lesson85/shader.vert or .frag; the pages say "given" only of the README, the
+spec and WritePng.hpp. The sentences that depend on Lesson 83's change (Step 7's idea, Step 8's rendering rule) are
+true of the changed 83 app. Every rule I checked is true of the answer, the spec, RunApps.sh, the headers and the
+registry, and a learner could write all four files from the jobs, ideas, figures and rules and pass all five stages.
+
+The serious findings are the ones the brief asked about. Two of the page's reasons for the passing mistakes are
+false: "No picture can show the first three" and "only a region that differs across the diagonal would show it".
+I measured a pixel that shows the count and a colour that shows the swapped centre, each with the reference app
+still passing (findings 2 and 3). Rule T is not met, and the page does not say so: an app that culls on the CPU and
+draws each kept object with vkCmdDraw passes 7 of 7 (finding 1). The writer's "a second frame would show it" for the
+missing fill is false of this still scene: measured, two frames without the fill pass 7 of 7 (finding 4).
+Verdict: settle findings 1 to 4 before it counts as done. Findings 2 and 3 change expected.spec and the README, so the
+maintainer must say yes first.
+
+What I ran (scratch course /tmp/work-0/rvD/r858690/course: the course with the reference engine laid over it, as
+run_reference_apps.sh builds it; my runner /tmp/work-0/rvD/r858690/rv.py with the variants in variants_defs.py;
+every run nice -n 10, FRG_NO_RECORD=1, MESA_SHADER_CACHE_DISABLE=true; outputs v85.out, v85b.out in that folder)
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/85 /home/you/gpud-course --out /tmp/work-0/rvD/85.html
+    wrote /tmp/work-0/rvD/85.html      (equal to the course's page but for navigation links: diff, 7 lines)
+  '"frg/' and 'frg/include/frg' on it: 0. sim/chunks.json: 0.
+- check_api_names.py: "engine names indexed: 2030 public, 3 private only; mentions flagged: 0".
+  check_prose.py: "prose rules on 178 pages: 0 faults". term_links.py: 31 links read, every sense right ("layout"
+  of the colour attachment is the image layout; "descriptor" and "command buffer" right).
+- Playwright, every held part pressed and held, 390 and 1280 px (/tmp/work-0/rvD/r858690/probe.js):
+    390 px:  {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":6}
+  Figures at 390 px scroll inside their own box (SVG 600 wide in 352): accepted (item H). Screenshots
+  /tmp/work-0/rvD/r858690/shots/85-390-figNN.png, 85-1280-figNN.png. Read: route, frame, tests, picture: right.
+- The reference app: RunApps.sh 85: "7 of 7 passing. All five stages passed for lesson 85."
+- diff of answer/ (markers removed) against reference_apps/lesson85: main.cpp, shader.comp, shader.vert, shader.frag same.
+- sim/: step 0 stage 2; 7 and 8 stage 3 ("No .comp ... shader"); 9 stage 4 ("FileNotFound: apps/lesson85/shader.vert");
+  10 all five, 7 of 7. Every @checks and @seen note matches.
+- VUIDs looked up in validusage.json, each says what the page quotes: vkCmdDrawIndirectCount-None-04445,
+  -buffer-02709, -countBuffer-02715, -countBuffer-02717; VkDrawIndirectCommand-firstInstance-00501;
+  vkCmdDrawIndirect-drawCount-02718; vkCmdFillBuffer-dstBuffer-00029; VkWriteDescriptorSet-descriptorType-00331;
+  VkComputePipelineCreateInfo-layout-07988; vkQueueSubmit2-commandBuffer-03878.
+- Cross-references looked up: Lesson 82 Steps 1, 3, 4, 7, 9; Lesson 83 Step 4 ("a count of 9 drew 4") and its changed
+  app (instanceCount 0, fills on the GPU, FirstInstanceViolations still on the CPU's commands); Lesson 56 Step 8 (one
+  queue family, 0); Lesson 55 Steps 9 to 12; Lesson 21 Step 10; Lesson 17 Step 14; Lesson 06 Step 15; Lesson 78
+  (robustness). All right. Devices/Device.hpp: extensionStructs "Each must live until Create returns".
+- variants.out line ranges the page cites (263-279, 280-289, 290-299, 300-309, 310-319, 320-329, 330-339): each starts
+  and ends at its variant.
+- My variants (each a change of the reference app; "+ count" = the count's 4 bytes copied over pixel (0, 0) after the
+  picture, the count TRANSFER_SRC, a barrier, and one check "pixel 0 0 rgb 32 0 0 tol 0" added to the spec):
+    + count                                   8 of 8; (0,0) = (32, 0, 0); no SYNC-HAZARD, no Validation Error
+    + count, every object a slot              7 of 8; "pixel (0, 0) is rgb(64, 0, 0), expected rgb(32, 0, 0)"
+    + count, no fill                          8 of 8; (0,0) = (32, 0, 0) (the new memory held 0)
+    + count, a frame before (cull only)       8 of 8; (0,0) = (32, 0, 0); no hazard
+    + count, a frame before, no fill          7 of 8; "pixel (0, 0) is rgb(64, 0, 0)"
+    a frame before, no fill, the spec as is   7 of 7 (the picture is right a second frame too)
+    CPU culling, vkCmdDraw per kept object    7 of 7; no SYNC-HAZARD, no Validation Error
+    + count, CPU culling, the dispatch kept   8 of 8 (the shader still counted 32)
+    + count, CPU culling, no dispatch         7 of 8; (0,0) = (0, 0, 0)
+    colour by cell (vertex shader: red (col*32+16)/255, green (row*32+16)/255, blue 1; flat to the fragment shader;
+    the four white checks become (56,56) 112 112 255, (24,56) 48 112 255, (104,56) 208 112 255, (56,72) 112 144 255):
+      reference                               7 of 7
+      the vertex shader's centre swapped      4 of 7; "pixel (24, 56) is rgb(112, 48, 255), expected rgb(48, 112, 255)",
+                                              (104, 56) and (56, 72) likewise
+      the slot as the first instance          3 of 7 (as now)
+    drawIndirectFirstInstance not enabled     7 of 7 (reproduces the page). Run again by hand with
+      VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT: rc 0, no message; I could not establish that
+      GPU-assisted validation was active, so it proves nothing either way.
+
+Findings
+
+1. [E] Rule T, Step 5 and the README: the technique can be left out and pass, and the page does not say so.
+   Where: Step 5's last paragraphs; "What the checks cannot see" in the README.
+   What: an app that culls on the CPU (the README gives ObjectCentre, the radius and the region) and records one
+   vkCmdDraw(3, 1, 0, i) for each kept object passes 7 of 7 with no validation message (v85.out "cpu"). The lesson
+   teaches culling on the GPU, and no check fails without it. D_NOTES says so ("No small change makes only the GPU
+   path work"), but the page and the README do not (maintainer rule 7).
+   Evidence: above. Every number of the scene is a formula the CPU can work out, so no picture can make the GPU path
+   the only one. The closest is the count pixel of finding 2: it fails a CPU-culling app that has no GPU count (7 of 8,
+   (0,0) black), but passes one that still runs the culling shader and then draws its own list (8 of 8). So it shows
+   that the GPU counted 32, not that the draw used the count.
+   Fix: say it on the page (Step 5) and in the README, measured: "Culling on the CPU and drawing each kept object
+   yourself draws the same picture, 7 of 7: the scene is a formula the CPU can work out. RunApps checks that the
+   shader counts (stage 3) [and, with finding 2, that the GPU's count is 32]; it cannot check that the draw read it."
+   A full fix would need the picture to depend on gl_DrawID (for example, the vertex shader reading its command back
+   at gl_DrawID). That needs shaderDrawParameters and a second binding. I did not measure it.
+
+2. [E] "No picture can show the first three" (Step 5, line 181), and the count rows. A pixel can show the count.
+   What: the writer's proposal, measured. The app copies the count's 4 bytes over pixel (0, 0) after the picture
+   (count TRANSFER_SRC; a barrier from COMPUTE_SHADER|COPY writes to COPY read and write; vkCmdCopyBuffer of 4 bytes
+   into the read-back at offset 0). Then:
+   - the reference passes 8 of 8, with no hazard;
+   - every object given a slot fails, 7 of 8: (0, 0) is (64, 0, 0) where (32, 0, 0) is expected;
+   - the missing fill still passes in one frame, since the new memory held 0;
+   - the missing fill fails, 7 of 8, (0, 0) = 64, when the frame is preceded by a cull-only frame (finding 4).
+   So "every object a slot" stops passing, and so would "no fill" with a second frame. The sentence "No picture can
+   show the first three" is false for the second, and for the first with two frames. Alpha at (0, 0) is 0, and
+   RunApps reads only red, green and blue (shadertool --check-image). The count is little-endian on every GPU the
+   learner can have.
+   Fix (needs the maintainer's yes: spec, README, answer, reference app, appsim, page counts): add the copy and the
+   check (title "The count is the number of objects kept"), and optionally a cull-only frame first. Otherwise, at
+   least correct the sentence: "No check here reads the count; a pixel holding it would show the second (measured:
+   64 for 32)".
+
+3. [E] The swapped centre: "only a region that differs across the diagonal would show it" (Step 5, line 180-181;
+   Step 10's rule; D_NOTES (c)). A colour shows it, with the region, the grid and Steps 2 to 4 unchanged.
+   What: colour each object by its cell, computed from the object's number apart from ObjectCentre:
+   red (col*32+16)/255, green (row*32+16)/255, blue 1, passed flat to the fragment shader. With this, the reference
+   passes 7 of 7, the swapped centre fails 4 of 7 ("pixel (24, 56) is rgb(112, 48, 255), expected rgb(48, 112, 255)"),
+   and the slot as the first instance still fails 3 of 7. The checks of the culled objects stay black. The values are
+   exact k/255. Step 2's measurement coloured by number too (red = number + 1). Lesson 90 colours its meshlets this
+   way, so the idea is already in the course.
+   Fix (maintainer's yes): the colour, the four white checks' values, the fragment shader's input; the rule and
+   Step 10's job say so. Otherwise, correct the sentence: a colour that says which object it is would show it.
+
+4. [G] The missing fill: "One frame cannot show it" and D_NOTES' "A second frame would show it".
+   Where: Step 8's rule for vkCmdFillBuffer ("One frame cannot show it ... fixit 85a, is a second frame"); D_NOTES.
+   What: in this still scene a second frame does not change the picture. Measured: a cull-only frame first and no fill
+   passes 7 of 7 (v85.out "two_nofill_nocount"). Step 3 says the same in words ("The picture stayed right here, because
+   the objects did not move"). The rule's "One frame cannot show it" reads as if two could. Fixit 85a shows it because
+   its objects move.
+   Fix: "No picture of this still scene shows it, one frame or more (measured: two frames, 7 of 7); objects that move
+   do (fixit 85a), and so does the count (finding 2)." Correct D_NOTES.
+
+5. [G] Step 7, the rule for AddExtensionStruct: one thing the builder needs is not stated.
+   What: Device.hpp (Create): "A merged structure (that one, or Vulkan 1.1, 1.2 or 1.3 features) whose pNext is not
+   null is InvalidArgument". A learner who chains the 1.2 structure into the VkPhysicalDeviceFeatures2's pNext, the
+   usual Vulkan habit (and the probe does exactly that for has12), gets InvalidArgument from Build. The rule says
+   "both structures given to AddExtensionStruct". It does not say that each must have a null pNext.
+   Fix: add to the rule "each with its pNext null: the builder merges both into its own chain, and refuses one that
+   carries a chain (Device.hpp, Create)".
+
+6. [G] drawIndirectFirstInstance: "the layer does not read commands the GPU wrote" is true of the core layer.
+   GPU-assisted validation exists to read GPU-written commands, but RunApps does not turn it on. My one try with it
+   (by hand, VK_LAYER_ENABLES=...GPU_ASSISTED_EXT) printed nothing, and I could not confirm it was active.
+   Fix: none needed. Optionally: "RunApps runs only core and synchronization validation, which do not read commands
+   the GPU wrote".
+
+7. [G] Later lessons: none copies this app (grep of apps/*/README.md). Lesson 93 uses the grid, the region and the
+   radius only (its own measurement), so findings 2 and 3 would not reach it. Lesson 112 cites "Lesson 85's culling
+   test", unchanged.
+
+Checked and right (no finding): the move of the two shaders is complete (course folder, README, pages, reference app,
+later lessons, lessons/images: 85-step-8.png gone, 85-step-10.png present); the Windows sentence says the run
+predates the change; no include lists; no answer lines outside held parts (the corners, 0.08, the struct and
+ObjectCentre are rules or the labelled contract); every exact string a check reads is a rule; the README and the page
+agree on every number; the spec's hints no longer print answer lines (S); old facts all kept (diff with lesson.md.preD).
+Portability: the correct app uses no subgroup operation (passes at subgroups of 4); the slots' order is not relied on;
+0.3-style rounding does not arise (white and black only). Nothing found that would fail a correct app on Windows.

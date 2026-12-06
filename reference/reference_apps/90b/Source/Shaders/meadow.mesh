@@ -1,0 +1,169 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// The mesh shader: one workgroup makes 16 blades of grass of one plot, out of nothing but the plot's number; the first
+// workgroup of a plot also makes its square of ground and its cell of the map.
+layout(local_size_x = 1) in;
+layout(triangles, max_vertices = 120, max_primitives = 84) out;
+
+layout(set = 0, binding = 0) uniform Scene
+{
+    mat4  viewProjection;
+    vec4  eye;
+    vec2  windDirection;
+    float windStrength;
+    float time;
+} scene;
+
+struct Payload
+{
+    uint plot;
+    uint lod;
+};
+taskPayloadSharedEXT Payload payload;
+
+layout(location = 0) out vec3 vColour[];
+
+// ---- The field (given in the README; the same block in meadow.task and meadow.mesh) ----
+const uint  kFieldWidth = 320u;   // plots from west (x = -80) to east (x = 80)
+const uint  kFieldDepth = 256u;   // plots from north (z = -128) to south (z = 0), where the camera stands
+const float kPlotSide   = 0.5;    // metres
+const uint  kPlots      = kFieldWidth * kFieldDepth;   // 81 920
+
+// The corner of plot n nearest the north-west, on the ground (x, z): plots are numbered row by row, the north row first.
+vec2 PlotCorner(uint n)
+{
+    return vec2(-80.0, -128.0) + kPlotSide * vec2(n % kFieldWidth, n / kFieldWidth);
+}
+
+const vec3 kHaze   = vec3(0.62, 0.78, 0.92);   // the sky's colour: what is far away fades into it
+const vec3 kGround = vec3(0.08, 0.17, 0.05);
+const vec3 kRoot   = vec3(0.07, 0.22, 0.05);   // a blade at the ground
+const vec3 kTip    = vec3(0.45, 0.68, 0.20);   // and at its tip
+const vec3 kLodColour[4] = vec3[4](vec3(1.00, 0.93, 0.40), vec3(0.45, 0.85, 0.35), vec3(0.14, 0.50, 0.26),
+                                   vec3(0.10, 0.22, 0.20));   // the map's colour for each level of detail
+
+// A number from 0 to 1, always the same for the same n: an integer hash.
+float Random(uint n)
+{
+    n ^= n >> 16; n *= 0x7FEB352Du; n ^= n >> 15; n *= 0x846CA68Bu; n ^= n >> 16;
+    return float(n & 0xFFFFFFu) / 16777216.0;
+}
+// ---- end of the field ----
+
+uint gVertices;    // how many vertices are written so far
+uint gTriangles;   // how many triangles
+
+// How much of the haze a point has taken on at its distance from the camera, from 0 to 1.
+float Haze(vec3 p)
+{
+    float away = distance(p, scene.eye.xyz);
+    return 1.0 - exp(-0.00035 * away * away);
+}
+
+// One vertex in the world, in a colour that fades into the haze.
+void Vertex(vec3 p, vec3 colour)
+{
+    gl_MeshVerticesEXT[gVertices].gl_Position = scene.viewProjection * vec4(p, 1.0);
+    vColour[gVertices] = mix(colour, kHaze, Haze(p));
+    ++gVertices;
+}
+
+// One vertex of the map: already in clip space, at depth 0, in front of everything.
+void Corner(vec2 clip, vec3 colour)
+{
+    gl_MeshVerticesEXT[gVertices].gl_Position = vec4(clip, 0.0, 1.0);
+    vColour[gVertices] = colour;
+    ++gVertices;
+}
+
+void Triangle(uint a, uint b, uint c)
+{
+    gl_PrimitiveTriangleIndicesEXT[gTriangles] = uvec3(a, b, c);
+    ++gTriangles;
+}
+
+// The gust at a place on the ground, from 0 to 1: a wave 12 m long that travels with the wind, half a wave a second.
+float Gust(vec2 place)
+{
+    return 0.5 + 0.5 * sin(dot(scene.windDirection, place) * (6.2831853 / 12.0) - scene.time * 3.14159265);
+}
+
+// Blade k of the plot: a strip of `pieces` pieces that narrows to a point, bent the way the wind blows.
+void Blade(uint k, vec2 corner, uint pieces, float widen)
+{
+    uint  seed   = (payload.plot * 64u + k) * 4u;
+    vec2  place  = corner + kPlotSide * vec2(Random(seed), Random(seed + 1u));
+    float height = 0.28 + 0.30 * Random(seed + 2u);
+    float shade  = 0.80 + 0.40 * Random(seed + 3u);
+    float gust   = Gust(place);
+    float lean   = height * (0.15 + 0.75 * scene.windStrength * gust);
+    vec3  root   = vec3(place.x, 0.0, place.y);
+    vec3  bend   = vec3(scene.windDirection.x, 0.0, scene.windDirection.y) * lean;
+    // The blade's width lies across the line from the camera, so every blade shows its face.
+    vec2  across = normalize(place - scene.eye.xz).yx * vec2(1.0, -1.0);
+    vec3  side   = vec3(across.x, 0.0, across.y) * 0.011 * widen;
+    vec3  tip    = kTip * shade * (0.75 + 0.65 * scene.windStrength * gust);
+
+    uint first = gVertices;
+    for (uint s = 0u; s < pieces; ++s)
+    {
+        float t = float(s) / float(pieces);
+        vec3  p = root + vec3(0.0, height * t, 0.0) + bend * t * t;
+        vec3  c = mix(kRoot, tip, t);
+        Vertex(p - side * (1.0 - 0.6 * t), c);
+        Vertex(p + side * (1.0 - 0.6 * t), c);
+    }
+    Vertex(root + vec3(0.0, height, 0.0) + bend, tip);
+    for (uint s = 0u; s + 1u < pieces; ++s)
+    {
+        uint a = first + 2u * s;
+        Triangle(a, a + 1u, a + 2u);
+        Triangle(a + 1u, a + 3u, a + 2u);
+    }
+    uint last = first + 2u * (pieces - 1u);
+    Triangle(last, last + 1u, last + 2u);
+}
+
+void main()
+{
+    uint lod    = payload.lod;
+    bool first  = gl_WorkGroupID.x == 0u;   // the plot's first workgroup also makes its ground and its cell
+    uint column = payload.plot % kFieldWidth, row = payload.plot / kFieldWidth;
+    bool onMap  = first && column % 2u == 0u && row % 2u == 0u;   // the map shows every second plot, each way
+    uint blades = lod == 3u ? 0u : 16u;
+    uint pieces = 3u - min(lod, 2u);   // 3, 2 or 1 pieces a blade: 7, 5 or 3 vertices, and 5, 3 or 1 triangles
+
+    SetMeshOutputsEXT(blades * (2u * pieces + 1u) + (first ? 4u : 0u) + (onMap ? 4u : 0u),
+                      blades * (2u * pieces - 1u) + (first ? 2u : 0u) + (onMap ? 2u : 0u));
+    gVertices  = 0u;
+    gTriangles = 0u;
+
+    vec2 corner = PlotCorner(payload.plot);
+    for (uint b = 0u; b < blades; ++b)
+        Blade(gl_WorkGroupID.x * 16u + b, corner, pieces, 1.0 + 0.8 * float(lod));
+
+    if (first)
+    {
+        uint g = gVertices;
+        Vertex(vec3(corner.x, 0.0, corner.y), kGround);
+        Vertex(vec3(corner.x, 0.0, corner.y + kPlotSide), kGround);
+        Vertex(vec3(corner.x + kPlotSide, 0.0, corner.y + kPlotSide), kGround);
+        Vertex(vec3(corner.x + kPlotSide, 0.0, corner.y), kGround);
+        Triangle(g, g + 1u, g + 2u);
+        Triangle(g, g + 2u, g + 3u);
+    }
+    if (onMap)
+    {
+        // The map: one pixel for every second plot, from (16, 16) of a 512 x 512 picture, north at the top.
+        vec2 at   = (vec2(16.0) + vec2(column / 2u, row / 2u)) / 256.0 - 1.0;
+        vec2 size = vec2(1.0 / 256.0);
+        uint m = gVertices;
+        Corner(at, kLodColour[lod]);
+        Corner(vec2(at.x, at.y + size.y), kLodColour[lod]);
+        Corner(at + size, kLodColour[lod]);
+        Corner(vec2(at.x + size.x, at.y), kLodColour[lod]);
+        Triangle(m, m + 1u, m + 2u);
+        Triangle(m, m + 2u, m + 3u);
+    }
+}

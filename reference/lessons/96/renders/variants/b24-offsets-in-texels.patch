@@ -1,0 +1,20 @@
+Mistake: each level's offset counted at 4 bytes a texel, as for R8G8B8A8
+Topic: Lesson 51
+--- a/Source/Mosaic.cpp
++++ b/Source/Mosaic.cpp
+@@ -237,12 +237,14 @@
+     std::vector<std::byte>         bytes;
+     std::vector<VkBufferImageCopy> regions;
+     std::vector<uint32_t>          level = PaintAtlas();
++    VkDeviceSize                   offset = 0u;
+     for (uint32_t k = 0u, size = kAtlasSize; k < kLevels; ++k, size /= 2u)
+     {
+         const std::vector<std::byte> blocks = EncodeBc1(level, size);
+         if (blocks.size() != Formats::LevelBytes(bc1, {size, size, 1u}))
+             return Failed(ErrorCode::InvalidArgument, "level " + std::to_string(k) + " is not a whole level of blocks");
+-        regions.push_back(Resources::MakeBufferImageCopy(builder.Desc(), k, 0u, 1u, bytes.size()));
++        regions.push_back(Resources::MakeBufferImageCopy(builder.Desc(), k, 0u, 1u, offset));
++        offset += VkDeviceSize{size} * size * 4u;
+         bytes.insert(bytes.end(), blocks.begin(), blocks.end());
+         level = NextLevel(level, size);
+     }

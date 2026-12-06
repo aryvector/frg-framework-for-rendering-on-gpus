@@ -1,0 +1,68 @@
+//@@ step 15
+#version 460
+#extension GL_EXT_mesh_shader : require
+
+// The task shader: one workgroup a plot of the field. It decides whether the plot is in the view and how much detail
+// it is worth at its distance; then it launches the mesh workgroups that make it.
+layout(local_size_x = 1) in;
+
+layout(set = 0, binding = 0) uniform Scene
+{
+    mat4  viewProjection;
+    vec4  eye;
+    vec2  windDirection;
+    float windStrength;
+    float time;
+} scene;
+
+struct Payload
+{
+    uint plot;   // which plot the mesh workgroups make
+    uint lod;    // its level of detail: 0 the finest; 3 the ground alone
+};
+taskPayloadSharedEXT Payload payload;
+
+// ---- The field (given in the README; the same block in meadow.task and meadow.mesh) ----
+const uint  kFieldWidth = 320u;   // plots from west (x = -80) to east (x = 80)
+const uint  kFieldDepth = 256u;   // plots from north (z = -128) to south (z = 0), where the camera stands
+const float kPlotSide   = 0.5;    // metres
+const uint  kPlots      = kFieldWidth * kFieldDepth;   // 81 920
+
+// The corner of plot n nearest the north-west, on the ground (x, z): plots are numbered row by row, the north row first.
+vec2 PlotCorner(uint n)
+{
+    return vec2(-80.0, -128.0) + kPlotSide * vec2(n % kFieldWidth, n / kFieldWidth);
+}
+// ---- end of the field ----
+
+// Whether a sphere (xyz its centre, w its radius) reaches into the view: App A's test, with this app's matrix.
+bool InView(vec4 bound)
+{
+    mat4 rows = transpose(scene.viewProjection);
+    vec4 sides[4] = vec4[4](rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1]);
+    for (int k = 0; k < 4; ++k)
+        if (dot(sides[k], vec4(bound.xyz, 1.0)) < -bound.w * length(sides[k].xyz))
+            return false;
+    return true;
+}
+
+void main()
+{
+    // The launch has two rows: this workgroup's number comes from its place in both.
+    uint plot   = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x;
+    uint groups = 0u;
+    if (plot < kPlots)
+    {
+        vec2 middle = PlotCorner(plot) + 0.5 * kPlotSide;
+        if (InView(vec4(middle.x, 0.3, middle.y, 1.0)))   // a sphere round the plot and its grass
+        {
+            float away = distance(middle, scene.eye.xz);
+            uint  lod  = away < 8.0 ? 0u : away < 24.0 ? 1u : away < 56.0 ? 2u : 3u;
+            payload.plot = plot;
+            payload.lod  = lod;
+            groups = lod == 3u ? 1u : 4u >> lod;   // 4, 2 or 1 workgroups of 16 blades; or 1 for the ground alone
+        }
+    }
+    EmitMeshTasksEXT(groups, 1u, 1u);
+}
+//@@ end

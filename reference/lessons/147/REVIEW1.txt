@@ -1,0 +1,97 @@
+REVIEW1 of Lesson 147 "Reprojection and its failures" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce exactly and every number on the page matches make.out / variants.out; the warm-up
+fixit (146a) and the lesson's own fixit (147a) verify. But three explanations are not true of the measurements (the
+camera "towards" the target, every truncated pixel's neighbour "more than 1% apart", "reject by depth and normal, as
+here"), the 16-pixel disagreement is explained without its breakdown being measured, and the barrier, the one piece of
+synchronisation the learner writes, is never measured. 16 findings: 4 E, 6 G, 6 S.
+
+What I ran
+- renders/make.sh (copied to /tmp/work-0/rev147/mk, paths to 134/55 made absolute): make.out identical to the kept
+  make.out (diff empty), no line over 86 characters, words.out empty.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 146a and 147a: both ok; broken.txt unchanged by the rerun.
+- Every number of Steps 3 to 5 checked against make.out lines 1-32 and variants.out (all match); 3,537/16,384 = 0.2159,
+  (3,537 + 4)/16,384 = 0.2161, 12,496 + 351 + 3,537 = 16,384.
+- Lessons looked up: 115, 134 (CameraRay, Step 8), 138 (running average), 146 (box x -0.5..0.5, y 0.25..0.55,
+  z -0.35..0.35; its app's push {1, 4}, PlanPathTracer({W, H}, 4, 1)), 148, 151 (denoiser). All titles/claims right.
+- Diff of answer/main.cpp against 146's answer (only the history, binding 2, plan, two passes and barrier differ).
+- A CPU model of the floor in numpy (/tmp/work-0/rev147/trunc.py): where int(old) and floor(old + 0.5) differ, and
+  how many of those differ in depth by more than 1%.
+- Figures: the built page's SVGs screenshotted with playwright (/tmp/work-0/rev147/fig*.png).
+
+Findings
+
+1. E lesson.md:39 "from (0.3, 1.6, 2.2) in frame 1, both towards (0, 0.2, 0)". The shader (answer/shader.comp,
+   Forward()) has both frames look along the line from the midpoint (0, 1.6, 2.2) to the target; neither eye looks at
+   (0, 0.2, 0) (6.6 degrees off for each). The shader's own comment says "looking the same way". Lesson 154 Step 1 then
+   calls its camera, which does look at the target from (0.3, 1.6, 2.2), "Lesson 147's". Fix: "both looking the same
+   way: along the line from (0, 1.6, 2.2), halfway between them, to (0, 0.2, 0)".
+
+2. E lesson.md:95-96 "otherwise it is the neighbour, whose depth on the sloping floor differs by more than 1%"; the same
+   in diagrams.py rounding() ("On the sloping floor a neighbour's depth differs by more than 1%"). This says every
+   rounded-up pixel is disoccluded. Measured: valid only fell from 12,482 to 10,564, and disoccluded rose by 1,982;
+   in a CPU floor model the fetched pixel moved for 7,004 of 12,847 on-screen floor pixels, and only 801 of those
+   changed depth by more than 1%. Most neighbours pass the 1% test (and then show a checker error: right half 0.0349
+   against 0.0265). Fix: measure in measure147 how many pixels fetched another pixel and how many of those came out
+   disoccluded; reword to "where the floor's distance changes fast enough between neighbours, more than 1%".
+
+3. G lesson.md:80-85 (table) and 95-96. Truncation also changed off-screen, 3,537 to 3,473 (make.out 28): int() rounds
+   towards 0, so a position between -1 and 0 lands on pixel 0, on the image. The page never says why that column
+   changed. Fix: add it to the table and the bullet.
+
+4. E lesson.md:72-73 "for 16 pixels the nearest pixel saw another surface than the point itself does". Not measured:
+   measure147 prints the two sets of counts and the agreement only. From the counts, at least 14 are GPU disoccluded
+   where the CPU says valid (365 - 351); the remaining 2 can be GPU valid where the CPU says disoccluded (for those the
+   nearest pixel saw the same surface while the exact line of sight is blocked: the opposite of the sentence) or
+   off-screen swaps. Fix: print the disagreement by kind in measure147 (case 1) and state what was measured.
+
+5. S lesson.md:58-59 "the distances here are about 3". From frame 0's eye the visible floor runs from 1.9 (bottom row)
+   to 13.1 (top corners). And the reason given (floating point differs by more than 0.000001) argues for a tolerance
+   larger than 0.000001, not for one in proportion to the distance; Step 4's "absolute" mistake differs from the right
+   answer in size as well as in kind, and the why at line 145 ("a tolerance in proportion to the distance; Step 4:
+   absolute, 8 valid") presents it as evidence for proportion. Fix: give the true range; measure an absolute tolerance
+   of a sensible size (0.03, 1% of a distance of 3) and say what it does; reword the why.
+
+6. G lesson.md:164-165, 171 (the barrier). No variant or measurement removes it. On lavapipe the two dispatches very
+   likely run one after the other anyway, so a learner who leaves it out passes every check; the page says only that
+   "the reads may run before the writes land". Fix: measure the reference app without the barrier through RunApps,
+   and say plainly what this GPU does and that it proves nothing about another GPU.
+
+7. G lesson.md:164 "push {0, 1} ... push {1, 1}". The second word is never explained. The shader declares
+   `uint samples` and never reads it; Lesson 146's app pushed {1, 4} (maxBounces, samples). A learner does not know
+   whether 1 matters. Fix: say the second word is unused here, kept so the 8-byte range of Lesson 146 stays.
+
+8. S lesson.md:174 why "16 x 16 groups | the shader returns for pixels past 127; each pass covers 128 x 128
+   invocations." The first half is why a larger dispatch (Lesson 146's 32 x 16) would do no harm, not why 16 x 16.
+   Fix: lead with the reason: one invocation for each of frame 0's or frame 1's 128 x 128 pixels, 8 x 8 a group.
+
+9. G lesson.md:112 "the history not written into the set | stage 4 | VUID-vkCmdDispatch-None-08114". variants.out
+   190: after the error "Your app exited with code 139" - the app crashed. The learner will see a crash code first; the
+   page does not say the app crashes, nor why (the GPU used a descriptor that was never written). Fix: say so in the
+   row.
+
+10. G apps/lesson147/expected.spec "Floor the box hid is disoccluded": its hint covers only grey ("the depth test is
+   missing"). With the box's transform left out the window is white (variants.out 209, 1.0000) and the same hint is
+   printed, wrongly. Page line 113 "the hidden floor white" does not say why white. Fix: find out (measure) why it is
+   white and add a hint sentence for white.
+
+11. E lesson.md:193 At work: "reject history by depth and normal, as here". This lesson rejects by depth only; the
+   shader has no normal test. Fix: "by depth, as here, and by normal".
+
+12. S lesson.md:115-116 "on the course's GPU the history's memory read as 0". Not measured directly: inferred from the
+   left half 0.2159 = 3,537 / 16,384 (every pixel not off-screen disoccluded). Never-written contents are undefined;
+   a NaN there would make the comparison false and class the pixel valid. Fix: say what was measured (every pixel not
+   off-screen came out disoccluded) and that the contents are undefined, or read the history back to show it.
+
+13. S diagrams.py tests(): no branch for a camera ray that hits nothing (the shader classes it off-screen, white) or
+   for the history's -1 (frame 0 saw nothing: disoccluded, the why row `h.y < 0.0`); the down arrow to the depth test
+   leaves the Project box, not the "outside 0 to 127?" box, and no branch is labelled yes/no. Fix: draw the decision
+   from the "outside?" box with labelled branches, and the two -1 cases.
+
+14. S diagrams.py passes(): the barrier, the one thing between the passes that Step 8 asks for, is only in the caption.
+   Fix: draw it between the two dispatches.
+
+15. S lesson.md:142 why "a copy | RunApps checks the methods of the stage in shader.comp: a ray query". "the methods of
+   the stage" is unclear to a learner. Fix: "RunApps compiles shader.comp and checks that its SPIR-V contains a ray
+   query (OpRayQueryInitializeKHR), for each frame's camera ray".
+
+16. S diagrams.py rounding() docstring says "Steps 4 and 7"; the figure is used in Step 4 only. Fix the docstring.

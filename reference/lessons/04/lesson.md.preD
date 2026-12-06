@@ -1,0 +1,348 @@
+lesson: 4
+title: Colour from maths
+emoji: 🎭
+kind: Shader
+time: about an hour and a half: ten minutes of warm-up, forty of reading with pictures, three short edits, then Step 12, a shader of your own.
+
+# Warm-up
+
+One fixit from Lesson 02, about ten minutes. Work out the cause before you open a hint.
+
+@fixit 02a
+
+# Before you start
+
+@outcome
+A ramp across the picture, black at the left edge to full red at the right, exact at both ends, with no `if`, and the
+six checks in `shader-specs/lesson04.spec` passing.
+
+**Time:** about an hour and a half: ten minutes of warm-up, forty of reading with pictures, three short edits, then Step 12, a shader of your own.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A position, turned into a number {background}
+
+A fragment shader knows one thing for certain: where its pixel is, `gl_FragCoord.xy`. Everything this lesson draws
+comes from that position and arithmetic alone: no triangles of its own, no textures.
+
+Pixel positions are awkward to reason about (0 to 256 here, 0 to 1920 on a monitor), so the first move is always the
+same: divide by the size of the picture, to get a coordinate from 0 to 1 on each axis, whatever the size.
+
+The size comes from `shadertool`, which hands every shader a small block of numbers with each draw: the picture's size,
+the time, the mouse and more. A block like that is a {{push constant|push-constant|push constants|A small block of data an application hands to a draw call directly, without a buffer; every Vulkan device accepts at least 128 bytes of it.}}
+block: data handed to a draw directly, without a buffer. Your shader declares it, member for member as `shadertool`
+writes it:
+
+```
+#version 450
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;          // the camera's transform (in this lesson's drawing mode, it does nothing)
+    vec4  u_camera;
+    vec4  u_light;
+    vec2  u_resolution;   // the picture's size, in pixels
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / pc.u_resolution;   // 0 to 1 across the picture, (0, 0) at the top left
+    out_color = vec4(uv, 0.0, 1.0);
+}
+```
+
+@image 04-uv.png Red grows to the right with uv.x, green downwards with uv.y, and yellow where both are high.
+
+Why declare members you do not use? The block is a run of bytes, and each member's place in it is fixed by everything
+declared before it. `u_resolution` is the 97th byte onwards only because a `mat4` (64 bytes) and two `vec4`s (16 each)
+come first. Leave them out and your `u_resolution` reads the first bytes of the camera's transform instead.
+
+## Step 2 · A circle, from a distance {background}
+
+A filled circle (a disc) is every point less than its radius away from its centre. So to draw one, each pixel asks how
+far it is from the centre, and picks its colour:
+
+```
+vec2 uv = gl_FragCoord.xy / pc.u_resolution;
+float dist = distance(uv, vec2(0.5, 0.5));     // how far this pixel is from the centre
+if (dist < 0.2)
+    out_color = vec4(1.0, 0.0, 0.0, 1.0);      // inside: red
+else
+    out_color = vec4(0.0, 0.0, 0.0, 1.0);      // outside: black
+```
+
+@image 04-hard.png,04-hard-zoom.png The circle, and its right edge magnified: every pixel is fully red or fully black, so the edge is a staircase.
+
+Each pixel is decided on its own, from its own position, and no pixel knows the others exist. That is the whole way of
+thinking in this lesson: not "draw a shape", but "for this one pixel, what colour?", asked for every pixel: 65,536 times
+for this 256 by 256 picture, about two million times for a full-HD screen.
+
+## Step 3 · A soft edge, with smoothstep {background}
+
+The staircase is there because each pixel is all in or all out. A pixel the edge passes through is partly inside,
+and a pixel shaded part-way between red and black reads to the eye as a smooth edge.
+{{smoothstep|smoothstep|smoothstep()|A built-in that is 0 below its first edge, 1 above its second, and rises smoothly between them.}} gives exactly
+that: `smoothstep(e0, e1, x)` is 0 when `x` is below `e0`, 1 above `e1`, and rises smoothly between them.
+
+```
+float inside = 1.0 - smoothstep(0.195, 0.205, dist);   // 1 inside, 0 outside, a soft edge between
+out_color = vec4(inside, 0.0, 0.0, 1.0);
+```
+
+@image 04-smooth.png,04-smooth-zoom.png The same circle with a soft edge, and the same magnified spot: the edge pixels are part red.
+
+The band from 0.195 to 0.205 is a hundredth of the picture, about two and a half pixels at this size. A fixed band
+like that is only right for one picture size; Lesson 07 shows how a shader measures one pixel's width, so the edge stays
+soft at any size. (The first edge must be below the second: `smoothstep` is undefined otherwise.)
+
+## Step 4 · Pieces add up {background}
+
+One shape is a number from 0 to 1 per pixel. Two shapes are two numbers, and colours are added like any other values:
+
+```
+float red  = 1.0 - smoothstep(0.19, 0.21, distance(uv, vec2(0.4, 0.5)));
+float blue = 1.0 - smoothstep(0.19, 0.21, distance(uv, vec2(0.6, 0.5)));
+vec3 color = red * vec3(1.0, 0.2, 0.2) + blue * vec3(0.2, 0.2, 1.0);
+out_color = vec4(color, 1.0);
+```
+
+@image 04-two.png Where the circles overlap, the colours add: (1.2, 0.4, 1.2), stored as (1, 0.4, 1) because the picture holds 0 to 1.
+
+One thing this picture gets for free: it is square. On a picture wider than it is tall, `uv` still runs 0 to 1 on both
+axes, so a "circle" in `uv` is stretched sideways. The fix is to measure distances in units that are the same on both
+axes, from a centre given in those units too:
+
+```
+float aspect = pc.u_resolution.x / pc.u_resolution.y;   // 2 for a 2:1 picture
+uv.x *= aspect;                                         // one unit is the height, both ways
+float dist = distance(uv, vec2(0.5 * aspect, 0.5));     // the centre, in the same units
+```
+
+Stretching `uv.x` alone is not enough: the centre `vec2(0.5, 0.5)` is still in the old units, so on a picture twice as
+wide as it is tall the circle is drawn a quarter of the way across instead of in the middle. Measured on a 128 by 64
+picture against checks for a circle of radius 19 in its middle: the stretch alone passes 1 of 4, the three lines
+above pass 4 of 4. That run, and the measurements in Steps 6, 9 and 10, are in `lessons/renders/04/make.out`, made by
+`make.sh` beside it on the course's software GPU (lavapipe), with validation layer 1.4.357 loaded (a checking layer Vulkan can load between a program and the driver; Lesson 10
+explains it).
+
+## Step 5 · The built-ins worth knowing today {background}
+
+GLSL has these, for every float and vector type. Each says in one word what you mean, and the driver's compiler knows
+them:
+
+| Built-in | What it gives |
+|---|---|
+| `length(v)` | how long a vector is |
+| `distance(a, b)` | `length(a - b)` |
+| `dot(a, b)` | the dot product; Lesson 09 builds lighting on it |
+| `normalize(v)` | `v` scaled to length 1 |
+| `clamp(x, lo, hi)` | `x`, kept between `lo` and `hi` |
+| `mix(a, b, t)` | `a * (1 - t) + b * t`: from `a` at `t = 0` to `b` at `t = 1` |
+| `step(edge, x)` | 0 if `x` is below `edge`, 1 otherwise: a hard edge |
+| `smoothstep(e0, e1, x)` | 0 below `e0`, 1 above `e1`, smooth between: a soft edge |
+
+`step`, `smoothstep`, `clamp` and `mix` do what an `if` would, without one. That matters because of Lesson 02, Step 5:
+a branch that sends neighbouring pixels different ways makes their group run both sides.
+
+## Step 6 · Where the first and last pixels are {background}
+
+`gl_FragCoord` gives the centre of each pixel, not its left edge. In a row 256 pixels wide the first centre is at 0.5
+and the last at 255.5, so dividing by the width gives 0.002 at one end and 0.998 at the other: never 0, never 1. At 256
+pixels each end is 1/512 of the range short, half of one colour level, too small to see. At four pixels wide each end
+is an eighth of the range short (0.125 instead of 0, 0.875 instead of 1):
+
+@figure edges
+
+To make the first pixel exactly 0 and the last exactly 1, map the first centre to 0 and the last to 1:
+`(x - 0.5) / (width - 1)`. Rendering the next steps' shaders four pixels wide,
+
+```
+shadertool.bat --file yours.frag --headless --out ramp.png --size 4 4
+```
+
+and reading the red values out of the PNG it writes (any image viewer that shows pixel values will do) gives exactly
+what the picture says:
+
+| Formula | Red in the four pixels |
+|---|---|
+| `x / width` | 32, 96, 159, 223 |
+| `(x - 0.5) / (width - 1)` | 0, 85, 170, 255 |
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, here and below.)
+
+It matters wherever a coordinate looks something up: a gradient that must start at its first colour and end at its
+last, a table of four values that must be read at exactly its four entries.
+
+# Part 2 · Where the code goes
+
+## Step 7 · The task {background}
+
+**A ramp across the picture: black at the left edge, full red at the right, red only ever increasing, green and blue
+zero. No `if`, and at least one built-in.** Make it exact at the ends, as in Step 6. No check can tell at 256 pixels
+(the difference is less than one level), so this one is on you, and Step 6's four-pixel table is how you can see it.
+
+Copy the push-constant block from Step 1 into your shader exactly; `u_resolution.x` is the width. Run:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson04.spec --verbose
+```
+
+# Part 3 · Build it
+
+## Step 8 · A ramp from the position {quick}
+
+@write
+1. Declare the output and the push-constant block from Step 1.
+2. In `main`: `float t = gl_FragCoord.x / pc.u_resolution.x;`.
+3. Write it into red: `out_color = vec4(t, 0.0, 0.0, 1.0);`.
+
+@why
+dividing by the width | it makes the ramp the same at any picture size: 0 at the left, nearly 1 at the right.
+`.x` only | the ramp runs left to right, so only the horizontal position matters; every row is the same.
+green and blue 0 | a pure red ramp, as the task asks; the mean-brightness check would notice a colour in all three channels.
+
+@seen A ramp, and the image checks pass: their tolerance of 10 levels does not notice the half level at each end. The built-in check fails, as it should: there is no built-in yet.
+
+@mine
+
+## Step 9 · Exact at both ends {think}
+
+@write
+1. Replace the division with the mapping from Step 6:
+   `float t = (gl_FragCoord.x - 0.5) / (pc.u_resolution.x - 1.0);`.
+
+@why
+`- 0.5` | [[moves]] the first pixel's centre, 0.5, to 0.
+`/ (width - 1.0)` | the last centre, `width - 0.5`, minus 0.5 is `width - 1`, so dividing by that makes it exactly 1.
+`1.0`, not `1` | `- 1` would work as well: the width is a `float`, and GLSL turns the `int` into a `float` before subtracting (measured: the same four reds, 0, 85, 170, 255). `1.0` says so on the page. Fixit 02a's trap was different: an `int` divided by an `int`, which stays an `int`.
+
+@seen The same picture and the same checks: at 256 pixels the change is half a level at each end. The four-pixel table in Step 6 is where it shows: 0, 85, 170, 255 instead of 32, 96, 159, 223.
+
+@mine
+
+## Step 10 · Keep it in range, with a built-in {quick}
+
+`t` is between 0 and 1 for every pixel centre in the picture, so on this picture the clamp changes nothing. It is here
+because the task asks for a built-in, and `clamp` is the one that belongs: a value computed from a position is the
+kind that gets reused (as a table index, a blend weight), and wherever it goes next it must stay between 0 and 1.
+
+@write
+1. Write `clamp(t, 0.0, 1.0)` into red: `out_color = vec4(clamp(t, 0.0, 1.0), 0.0, 0.0, 1.0);`.
+
+@why
+`clamp`, not an `if` | it keeps the value in range with no branch, and the compiled code shows it as `OpExtInst`, which the check looks for.
+clamped where it is used | `t` itself stays as computed, so the unclamped value is still there to test while debugging: `out_color = vec4(t - 1.0, 0.0, 0.0, 1.0);` shows red only where `t` went over 1 (on this picture, measured, it is black everywhere).
+
+@seen All six pass.
+
+@mine `smoothstep(0.0, 1.0, t)` would also pass every check, and draws a ramp that eases in and out: it starts and ends more gently than a straight line.
+
+# Run the checks
+
+## Step 11 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson04.spec --verbose
+```
+
+@tests
+The left edge is black | pixel (2, 128) is rgb(0, 0, 0) within 10
+The right edge reaches full red | pixel (253, 128) is rgb(255, 0, 0) within 10
+Red increases left to right along the middle row | along row 128, red never drops by more than one level from one pixel to the next
+Overall brightness is in the expected range | the picture's mean brightness is between 0.15 and 0.45: a ramp in one channel of three averages about a sixth
+The shader uses a GLSL built-in | the compiled SPIR-V has an `OpExtInst`
+The shader is branch-free | the compiled SPIR-V has no `OpBranchConditional`
+
+**Done when** all six pass, and your shader rendered four pixels wide gives the reds 0, 85, 170, 255 (Step 6). No
+check can see that difference, so this last part is yours to check:
+
+```
+shadertool.bat --file yours.frag --headless --out ramp.png --size 4 4
+```
+
+@box At work
+Step 6 is a testing lesson as much as a shader one. At 256 pixels the half-pixel error is half a colour level and no
+check with a tolerance can see it; at four pixels it is 32 levels and obvious. When a bug is smaller than a test's
+tolerance, change the test's size or input until the bug is larger than the tolerance, rather than tightening the
+tolerance until honest rounding fails too.
+@end
+
+# Your turn
+
+## Step 12 · A ring, with no lines given {think}
+
+Everything this needs is in Steps 1 to 5; nothing new. No lines are given: the checks tell you what is wrong, a hint
+is there if you are stuck, and the answer after it.
+
+@practice
+**Draw a white ring on black.** Its middle is the circle of radius 0.3 around the centre of the picture, measured in
+`uv` as in Step 1; it is 0.04 wide, from 0.28 to 0.32. Both edges are soft, as Step 3's: each a band 0.005 either side
+of its radius, 0.275 to 0.285 for the inner edge and 0.315 to 0.325 for the outer. White means all three channels.
+No `if`.
+
+@image 04-ring.png What the checks expect, as the answer draws it on the course's GPU: a ring, black inside and outside, its two edges soft.
+
+Start a new file with Step 1's declarations and run:
+
+```
+shadertool.bat --file ring.frag --check shader-specs/lesson04-ring.spec --verbose
+```
+
+**Done when** all 13 checks pass. They look at the centre, at four points on the ring and just inside and outside it,
+at a pixel inside each soft edge, at whether the picture mirrors left to right, at how much of it is lit, and inside
+the compiled shader for a `smoothstep` and for no branch. Each check that fails says what is usually behind it.
+@hint
+A ring is where two things are true at once: the pixel is outside the inner circle, and inside the outer one. Step 3
+gives you "inside a circle" as a number from 0 to 1, and `1.0 -` that number is "outside". Two such numbers, each 0
+or 1 away from the edges: which arithmetic gives 1 only when both are 1?
+@answer
+Multiply them. Outside the inner circle times inside the outer one is 1 only on the ring, 0 wherever either is 0, and
+in between across each soft edge:
+
+```
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / pc.u_resolution;              // 0 to 1 across the picture, as in Step 1
+    float d = distance(uv, vec2(0.5, 0.5));                    // how far from the centre
+    float outsideInner = smoothstep(0.275, 0.285, d);          // 0 inside the inner circle, 1 beyond it
+    float insideOuter = 1.0 - smoothstep(0.315, 0.325, d);     // 1 inside the outer circle, 0 beyond it
+    float ring = outsideInner * insideOuter;                   // both at once: on the ring
+    out_color = vec4(vec3(ring), 1.0);
+}
+```
+
+Measured with the checks and validation layer 1.4.357, on the course's software GPU (the maintainer's `turn/variants.py` and `turn/variants.out`,
+not in your copy): adding
+the two instead lights everything (outside the inner circle, or inside the outer, is every pixel) and fails six checks, the centre among
+them. `step` in place of `smoothstep` fails the two soft-edge
+checks and the `smoothstep` one; an `if` around the colour, the soft edges and the branch-free check.
+@end
+
+# Going deeper
+
+@details Why smoothstep curves
+`smoothstep(e0, e1, x)` first finds where `x` is between the edges, `t = clamp((x - e0) / (e1 - e0), 0, 1)`, then
+returns `t * t * (3 - 2 * t)`. That curve is 0 and flat at `t = 0`, 1 and flat at `t = 1`, so a soft edge made with it
+has no visible corner where it starts or stops. A straight `clamp` ramp has those corners.
+@end
+
+@details Push constants and the 128 bytes
+Every Vulkan device accepts at least 128 bytes of push constants (`maxPushConstantsSize` is at least 128), and many
+accept more: Vulkan 1.4 raised the floor to 256. The block your shader declares is 120 bytes: 64 for the `mat4`, 16 for each `vec4`, 8 for each `vec2` and
+4 each for the `float` and the `int`. `shadertool` pushes 128 bytes: the block, then 8 bytes of padding. Lesson 21 is where your own engine's pipeline builder declares a range like this.
+@end
+
+# Where this shows up next
+
+- [Lesson 05](lesson:5) is the engine again: the log and the Vulkan instance.
+- [Lesson 07](lesson:7) measures how wide one pixel is from inside a shader, which keeps Step 3's soft edge right at any size.
+- [Lesson 09](lesson:9) builds lighting from `dot`.

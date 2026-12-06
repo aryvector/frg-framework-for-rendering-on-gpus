@@ -1,0 +1,111 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bead.rint
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 122a · Intersection shaders: a strand of DNA
+
+  FAILED   The backdrop where no bead is
+           pixel (20, 20) is rgb(26, 31, 46), expected rgb(69, 80, 101)
+           within 4
+
+           Why this matters
+             A ray that enters no box is never handed to the intersection
+             shader and ends in the miss shader. The helix stands in front of
+             the camera only if its instance's transform is given column by
+             column, as AsInstanceDesc keeps it: given row by row, its move is
+             lost and the helix stands around the camera.
+
+           Hint
+             MakeInstance takes the 16 floats of glm's matrix as they lie,
+             column by column.
+
+  FAILED   A bead's lit front
+           pixel (465, 141) is rgb(26, 31, 46), expected rgb(225, 170, 92)
+           within 4
+
+           Why this matters
+             This orange bead faces the light here. Its colour depends on the
+             point reported being the nearer root, on the normal at that point
+             being written, turned into the world and made of length 1.
+
+           Hint
+             t = (-b - sqrt(disc)) / a; the normal (o + t d) / r; in the
+             closest hit, normalize(mat3(gl_ObjectToWorldEXT) x normal).
+
+  FAILED   The highlight: a white spot, Blinn's size
+           region (583, 157) to (596, 170): mean brightness 0.1346, expected
+           between 0.8400 and 0.9100
+
+           Why this matters
+             Blinn-Phong adds a white highlight, pow(max(0, N.H), 32), where
+             the bead's normal points halfway between the light and the camera.
+             H must be made of length 1, V must point towards the camera, and
+             the highlight is added, not multiplied by the bead's colour.
+
+           Hint
+             H = normalize(L + V), V = -normalize(gl_WorldRayDirectionEXT);
+             colour = (ambient + diffuse) x material + specular.
+
+  FAILED   A bead's side turned from the light: ambient only
+           pixel (80, 203) is rgb(26, 31, 46), expected rgb(39, 58, 82)
+           within 4
+
+           Why this matters
+             Where the normal turns away from the light, N.L is negative: light
+             cannot be, so the diffuse term is cut off at 0 and only the
+             ambient, a tenth of the bead's colour, is left. The same for the
+             highlight: pow of a negative number is undefined.
+
+           Hint
+             max(0.0, dot(N, L)), and max(0.0, dot(N, H)) inside the pow.
+
+  FAILED   A bead's edge, at the edge of its box
+           pixel (180, 183) is rgb(26, 31, 46), expected rgb(82, 60, 29)
+           within 4
+
+           Why this matters
+             The intersection shader runs only for rays that enter a box: a box
+             smaller than its bead cuts the bead down to what is seen through
+             the box. Each box is the bead's centre less and plus its radius on
+             x, y and z.
+
+           Hint
+             The box: centre - r and centre + r on each axis, in the helix's
+             own space.
+
+  FAILED   The last bead
+           pixel (567, 154) is rgb(26, 31, 46), expected rgb(82, 77, 33)
+           within 4
+
+           Why this matters
+             The bottom level builds as many boxes as the range's
+             primitiveCount says, whatever the buffer holds: one too few, and
+             the last bead, the yellow base at the top of the helix, is never
+             there.
+
+           Hint
+             primitiveCount is the number of boxes, 80.
+
+  FAILED   A ray through a box that misses its bead
+           pixel (277, 237) is rgb(26, 31, 46), expected rgb(103, 146, 200)
+           within 4
+
+           Why this matters
+             A ray can enter a box and pass the bead inside it by: then b
+             squared less ac is negative, and the shader must report nothing.
+             The square root of a negative number is undefined, and this GPU
+             reported the distance it gave as a hit, a dark patch over the bead
+             behind.
+
+           Hint
+             if (disc < 0.0) return; before the square root.
+
+
+  0 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

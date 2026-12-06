@@ -1,0 +1,99 @@
+Lesson 28 · Samplers and filtering
+
+  FAILED   Inside the image, both channels are blended
+           pixel (100, 100) is rgb(80, 80, 96), expected rgb(101, 101, 96)
+           within 1
+
+           Why this matters
+             Pixel 100's centre is at texel position 100.5 / 32 = 3.14 across
+             and down; less half a texel, 2.64: texels 2 and 3 on each axis,
+             with 0.64 of the second. Red is 16 + 32 x 2.64 = 100.5, and the
+             GPU rounds that up to 101; green the same, down.
+
+           Hint
+             p = uv * vec2(size) - 0.5; the four texels are floor(p) and
+             floor(p) + 1 on each axis, the weights fract(p).
+
+  FAILED   Near the left, far down
+           pixel (40, 210) is rgb(16, 208, 96), expected rgb(41, 211, 96)
+           within 1
+
+           Why this matters
+             Here p is 0.77 past a centre across and 0.08 down: red 40.5, green
+             210.5. A blend of red alone, or of green alone, passes one of
+             these two channels and fails the other; so does a weight from the
+             wrong axis, because the two weights differ here.
+
+           Hint
+             Blend across with the x weight, then down with the y weight: four
+             texels, three mixes.
+
+  FAILED   Near the right, high up
+           pixel (210, 40) is rgb(208, 16, 96), expected rgb(211, 41, 96)
+           within 1
+
+           Why this matters
+             The same with the axes the other way round, 0.08 across and 0.77
+             down: x and y each have their own texel numbers and their own
+             weight, and a swap of either shows here.
+
+           Hint
+             If red and green come out wrong together, an x and a y are
+             swapped: in a texel number, a weight, or which texel is top-right
+             and which bottom-left.
+
+  FAILED   The first half texel holds the edge colour
+           pixel (5, 100) is rgb(16, 80, 96), expected rgb(16, 101, 96)
+           within 1
+
+           Why this matters
+             Within half a texel of the left edge, the left-hand centre is
+             column -1. Clamp to edge makes it column 0, so both texels are
+             column 0, and red is 16 all the way to the edge.
+
+           Hint
+             Clamp both texel numbers into 0 to size - 1 before texelFetch: a
+             number outside the image must not be fetched (Lesson 27, Step 6).
+
+  FAILED   So does the last
+           pixel (250, 100) is rgb(240, 80, 96), expected rgb(240, 101, 96)
+           within 1
+
+           Why this matters
+             Past the centre of the last column, the right-hand texel would be
+             column 8: clamped, it is column 7, and red stays 240.
+
+           Hint
+             The second texel, floor(p) + 1, needs the clamp as much as the
+             first.
+
+  FAILED   The top edge too
+           pixel (100, 5) is rgb(80, 16, 96), expected rgb(101, 16, 96)
+           within 1
+
+           Why this matters
+             Rows are clamped as columns are: green is 16 above the centre of
+             row 0.
+
+           Hint
+             Clamp the y of both texel numbers as well as the x.
+
+  FAILED   And the bottom
+           pixel (100, 250) is rgb(80, 240, 96), expected rgb(101, 240, 96)
+           within 1
+
+           Why this matters
+             Below the centre of row 7, green stays 240.
+
+           Hint
+             The same clamp, at the other end.
+
+  ok       The top-left corner is the first texel
+  ok       The bottom-right corner is the last
+  ok       The texels are read by number
+  ok       The shader asks the texture its size
+  ok       No filtered sample is used
+  ok       Not even an explicit-level sample
+
+  6 of 13 passing.
+

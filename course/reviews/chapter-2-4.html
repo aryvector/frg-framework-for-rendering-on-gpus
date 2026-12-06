@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 2 · Chapter 4 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">Questions answered with a number</a>
+<a href="#sec2">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 2 · Chapter 4 review</span></div>
+<div class="eyebrow">Part 2 · Chapter 4 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 4 review — Depth and order</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The six fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">Questions answered with a number</a>: The questions answered with a number from its shader lessons. Type your answer and press Check before you hold for a hint.</li><li><a href="#sec2">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/42-the-bindless-table.html#fixit-41a">42. Engine: The bindless table</a>.</p>
+<div id="fixit-41a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 41a: The texture of the frame after</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's texture streamer, <code>Streamer.hpp</code>, gives each texture a slot of one table with your Lesson 41
+<code>BindlessIndexAllocator</code>, and gives the slot back when the texture goes: "A texture is given back after its draw is
+submitted, so one frame of waiting is plenty." <code>main.cpp</code> runs 16 frames with a <code>FrameRing</code> of 2 slots, with no window
+and the validation layer on: each frame waits for its slot's fence, loads one texture, records some GPU work and then
+a draw (here, a copy of what the texture's slot holds into the frame's own result), submits, unloads the texture and
+ends the frame. It passes when every frame drew its own texture and the layer reports nothing. It builds on your
+Lesson 41, so FixIt runs it only once <code>TestEngine 41</code> has passed. Fix <code>Streamer.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 41a · The texture of the frame after
+
+[1/3] building
+[2/3] running
+
+12:10:40.446  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
+12:10:40.447  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
+12:10:40.461  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+12:10:40.461  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
+the table slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+the texture each frame's draw read:      1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15
+
+frames that drew their own texture: 1 of 16
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Every texture got slot 0, and every frame but the last drew the texture of the frame after it (15 of 16 wrong in the
+run shown; how many varies from run to run). The validation layer reported nothing.</p><p>Run it from the course folder: <code>FixIt.bat 41a</code> on Windows, <code>./FixIt.sh 41a</code> on Linux. The code is in <code>fixit/41a-the-texture-of-the-frame-after</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 41, Steps 3 and 4: from which frame does the wait count, and how many frames can still be reading a slot when
+it is given back?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Submitted is not finished. Texture k's slot is given back at the end of frame k, while frame k's draw has only been
+submitted: with 2 frames in flight it may run while the CPU records frame k + 1. Deferred by 1, the slot is free at
+frame k + 1, which takes it at once and writes texture k + 1 into it before frame k's draw has read it. A slot given
+back in frame N is safe from frame N + 2, the first frame that waits for frame N's fence: as many frames as the ring
+has slots. The layer is silent because the early write is the CPU's, through mapped memory (Lesson 41, Step 3).</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    // A slot given back waits as many frames as are in flight: submitted is not finished.
+    FRG::Descriptors::BindlessIndexAllocator slots{capacity, ring.Slots()};
+</code></pre>
+<p>The deferral is the ring's slot count, taken from the ring so that it stays right when someone changes the number of
+frames in flight. Writing 2 would pass here; with a ring of 3 slots it would hand a slot given back in frame N out
+again at frame N + 2, which waits only for frame N − 1's fence (Lesson 37, Step 1).</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/43-depth-precision.html#fixit-42a">43. Depth precision and reverse-Z</a>.</p>
+<div id="fixit-42a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 42a: The table is full of nothing</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague sizes the bindless table in <code>TextureTable.hpp</code> for exactly the textures that are live: "A removed
+texture's slot is free again for the one that replaces it, so the table holds what is live." <code>main.cpp</code> keeps 4
+textures in a table made by <code>MakeTextureTable</code>, with 2 frames in flight, and for 8 frames replaces one every frame:
+<code>Remove</code> the oldest, <code>Add</code> the new one, <code>EndFrame</code>. It passes when every <code>Add</code> succeeds, 4 textures are in the table at
+the end, and the validation layer reports nothing. It builds on your Lesson 42, so FixIt runs it only once
+<code>TestEngine 42</code> has passed. Fix <code>TextureTable.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 42a · The table is full of nothing
+
+[1/3] building
+[2/3] running
+
+02:23:43.732  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:23:43.733  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:23:43.746  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:23:43.746  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+02:23:43.747  ERROR    Bindless          OutOfMemory: the bindless table is full: 4 slots, 3 in use and 1 removed and waiting for the frames in flight  (Reference.cpp:6857)  Reference.cpp:6858
+the table: 4 slots
+frame 0: no slot for the new texture: 3 in the table, 1 removed and waiting
+
+every Add succeeded: no; textures in the table: 3
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The table has 4 slots, and the first frame's <code>Add</code> already fails: 3 textures in the table and 1 removed and waiting,
+and your <code>Add</code> logs that the table is full. The layer reports nothing.</p><p>Run it from the course folder: <code>FixIt.bat 42a</code> on Windows, <code>./FixIt.sh 42a</code> on Linux. The code is in <code>fixit/42a-the-table-is-full-of-nothing</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 41, Step 5: how many slots does a table need when textures are replaced every frame and a removed slot waits?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A removed slot is not free at once: it waits as many frames as are in flight (Lesson 41, Steps 2 and 4), so the
+texture that replaces it needs another slot. Every frame removes 1 more, and each waits 2 frames, so up to 2 slots are
+waiting at any moment beside the 4 in use: the table needs 4 + 1 × 2 = 6.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    // A removed texture's slot waits framesInFlight frames (Lesson 41), and every frame removes replacedPerFrame more.
+    return FRG::Descriptors::BindlessTable::Create(device, live + replacedPerFrame * framesInFlight, framesInFlight);
+</code></pre>
+<p>The live textures, plus the ones replaced in each frame times the frames they wait: Lesson 41, Step 5 measured the
+same rule with 100 live and 5 replaced per frame. With 6 slots the run shows 2 waiting from frame 1 on, and the slots
+come round in turn.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/44-transparency-and-sort-order.html#fixit-43a">44. Transparency and sort order</a>.</p>
+<div id="fixit-43a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 43a: Reverse-Z in one line</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>depth.frag</code> draws Lesson 43's picture, and reverses depth for the right half in one line: "standard
+depth, then 1 - z: near at 1, far at 0". The numbers are right, 1 at the near plane and 0 at the far one, yet the
+right half looks exactly like the left. The checks draw Lesson 43's picture and expect, at three pixels, what the
+lesson's shader gives. Fix <code>depth.frag</code>.</p><pre><code>Fixit 43a · Reverse-Z in one line
+
+[1/2] checking depth.frag with shadertool
+
+
+Lesson 43 · Reverse-Z in one line
+
+<span class="failed">  FAILED   Reversed, a separation of 1e-6 is told apart</span>
+           pixel (456, 180) is rgb(0, 0, 0), expected rgb(255, 255, 255)
+           within 8
+
+           Why this matters
+             Reversed depth puts the far plane at 0, where floats are close
+             together, and tells these two surfaces apart, by at least 10 float
+             steps. 1 - z, taken after standard depth was rounded near 1,
+             cannot.
+
+           Hint
+             Lesson 43, Step 5: where must the small numbers come from?
+
+
+  3 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/43a-reverse-z-in-one-line/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: the right half is black where the lesson's is white, at a separation of about 1e-6 at 136 units.
+The other three pass.</p><p>Run it from the course folder: <code>FixIt.bat 43a</code> on Windows, <code>./FixIt.sh 43a</code> on Linux. The code is in <code>fixit/43a-reverse-z-in-one-line</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 43, Step 5: is 1 - z computed from a depth that has already been rounded?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>z is standard depth, rounded to a float32 near 1, where neighbouring floats are about 6e-8 apart. Two surfaces whose
+standard depths rounded to the same float give the same 1 - z: the subtraction is exact, and the difference was lost
+before it. Reversed depth helps only when the projection itself produces the small numbers, <code>a + b / d</code> with <code>a</code> and
+<code>b</code> chosen for 1 at the near plane and 0 at the far one.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    float a = reversed ? -kNear / (kFar - kNear) : kFar / (kFar - kNear);              // reversed: 1 at the near plane,
+    float b = reversed ? kFar * kNear / (kFar - kNear) : -kFar * kNear / (kFar - kNear);   // 0 at the far one
+    precise float z1 = a + b / d;
+    precise float z2 = a + b / d2;
+</code></pre>
+<p>and the <code>if (reversed)</code> block removed. Lesson 43, Step 5 drew the colleague's version: the right half is the left
+half again.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/45-multisampling-and-resolve.html#fixit-44a">45. Engine: Multisampling and resolve</a>.</p>
+<div id="fixit-44a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 44a: The panel is darker than designed</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>ui.frag</code> puts a menu over a sky, the way a renderer puts a user interface over a game: the menu, a white
+panel at alpha 0.6 with an opaque orange button on it, is drawn with over into a transparent layer of its own, and the
+layer then goes over the sky with "the usual alpha blend, the UI's colour by its alpha": <code>mix(scene, ui.rgb, ui.a)</code>.
+The white panel should be a light wash over the sky; it comes out a dull grey-blue. The checks draw the picture 256 by 256 and expect, at
+three pixels, the colours of the menu put over the sky correctly. Fix <code>ui.frag</code>.</p><pre><code>Fixit 44a · The panel is darker than designed
+
+[1/2] checking ui.frag with shadertool
+
+
+Lesson 44 · The panel is darker than designed
+
+<span class="failed">  FAILED   The panel lightens the sky behind it</span>
+           pixel (50, 80) is rgb(112, 133, 173), expected rgb(173, 194, 235)
+           within 8
+
+           Why this matters
+             A white panel at alpha 0.6 over the sky: 0.6 of white and 0.4 of
+             the sky, 173 194 235. Put over with the layer's colour multiplied
+             by its alpha a second time, it is 112 133 173: a dull grey-blue,
+             darker than designed.
+
+           Hint
+             Lesson 44, Step 4: what is in a layer drawn with over, straight
+             colour or premultiplied?
+
+
+  2 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/44a-the-panel-is-darker-than-designed/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: on the panel the pixel is 112 133 173 where 173 194 235 is expected, 0.6 of white and 0.4 of the sky
+51 102 204. The button and the sky outside the menu pass.</p><p>Run it from the course folder: <code>FixIt.bat 44a</code> on Windows, <code>./FixIt.sh 44a</code> on Linux. The code is in <code>fixit/44a-the-panel-is-darker-than-designed</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 44, Steps 4 and 5: what does a layer drawn with over hold, and which blend mode puts it over the scene?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>mix(scene, ui.rgb, ui.a)</code> is <code>ui.rgb × ui.a + scene × (1 - ui.a)</code>, Lesson 21's <code>AlphaBlend</code>. It expects straight
+colour, but the layer holds premultiplied colour: on the panel <code>ui.rgb</code> is already 0.6, white times its alpha, and
+<code>mix</code> multiplies it by 0.6 again, 0.36 of white where 0.6 belongs. The button passes because its alpha is 1, and
+multiplying by 1 twice changes nothing.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    vec4 scene = kSky;
+    out_color = vec4(Over(ui, scene).rgb, 1.0);
+</code></pre>
+<p>The layer goes over the scene as it is, with the same premultiplied over that drew it: Lesson 21's
+<code>PremultipliedAlpha</code> in a renderer. Lesson 44, Step 4 measured the same mistake: 32 48 96 where 32 64 128 belongs.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/46-gamma-and-colour.html#fixit-45a">46. Gamma and colour spaces</a>.</p>
+<div id="fixit-45a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 45a: The window is there and the sky is gone</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>Frame.hpp</code> gives the two attachments of a frame drawn in two renderings into one 4-sample target: the
+sky first, then a window over it, each resolved into the picture: "every rendering into a multisampled target is a
+resolving one, and <code>MakeResolvingColorAttachment</code> does all of it". <code>main.cpp</code> draws one 16 by 16 frame with them on your
+Lesson 45 engine: the first rendering clears the target to the sky, the second clears a window, pixels 4 to 11 across
+and down, inside it; then it reads the picture back. It passes when the window is in the middle and the sky all round
+it, the first rendering keeps its samples for the second (<code>storeOp</code> <code>STORE</code>), the second starts from them (<code>loadOp</code>
+<code>LOAD</code>), and the validation layer reports nothing. It builds on your Lesson 45, so FixIt runs it only once
+<code>TestEngine 45</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 45a · The window is there and the sky is gone
+
+[1/3] building
+[2/3] running
+
+02:24:26.448  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:24:26.449  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:24:26.460  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+02:24:26.460  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+the window, pixel (8, 8): 230 230 153 (the window's colour is 230 230 153)
+the sky, pixel (1, 1): 0 0 0 (the sky's colour is 51 102 204)
+pixels wrong: 192 of the 192 round the window, 0 of the 64 in it
+the first rendering keeps its samples (storeOp STORE): no
+the second rendering starts from them (loadOp LOAD): no
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The window is right; pixel (1, 1) is black, 0 0 0, where the sky belongs, and all 192 pixels round the window are
+wrong. Neither rendering's attachment is as the frame needs, and the layer reports nothing.</p><p>Run it from the course folder: <code>FixIt.bat 45a</code> on Windows, <code>./FixIt.sh 45a</code> on Linux. The code is in <code>fixit/45a-the-window-is-there-and-the-sky-is-gone</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 45, Steps 6 and 15: what do <code>loadOp CLEAR</code> and <code>storeOp DONT_CARE</code> do to the samples at the start and at the end
+of each rendering?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>MakeResolvingColorAttachment</code> is for a rendering that is the target's whole life: it clears the samples, resolves them,
+and lets them go. The window's rendering clears them again, to the clear value 0, so only the window is in the picture.
+A frame in two renderings needs the first to keep its samples (<code>storeOp STORE</code>) and the second to start from them
+(<code>loadOp LOAD</code>). Loading samples that were stored with <code>DONT_CARE</code> reads what the specification leaves undefined: it may
+show the sky on one GPU and not on another, which is why <code>main.cpp</code> checks the fields as well as the picture.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline VkRenderingAttachmentInfo SkyAttachment(VkImageView samples, VkImageView picture, VkClearColorValue sky)
+{
+    VkRenderingAttachmentInfo a = FRG::Rasterizer::MakeResolvingColorAttachment(samples, picture, sky);
+    a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    a.resolveMode = VK_RESOLVE_MODE_NONE;
+    a.resolveImageView = VK_NULL_HANDLE;
+    return a;
+}
+
+inline VkRenderingAttachmentInfo WindowAttachment(VkImageView samples, VkImageView picture)
+{
+    VkRenderingAttachmentInfo a = FRG::Rasterizer::MakeResolvingColorAttachment(samples, picture, VkClearColorValue{});
+    a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    return a;
+}
+</code></pre>
+<p>The first rendering keeps its samples and resolves nothing: the picture is made once, by the last rendering. Resolving
+in the first as well would not be wrong, only work that the second overwrites.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/47-pipeline-caching.html#fixit-46a">47. Engine: Pipeline caching</a>.</p>
+<div id="fixit-46a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 46a: The fade is dark, and so are its ends</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's <code>fade.frag</code> fades across the picture from the designer's sunset orange to their sky blue, and follows
+Lesson 46: "a fade mixes light, not numbers", so it decodes the two colours and mixes them. The designer says the middle
+is too dark, and that the ends are not their colours either. The checks draw the fade 256 by 64 and expect, at three
+pixels near the left end, in the middle and near the right end, the fade mixed as light and stored correctly. Fix
+<code>fade.frag</code>.</p><pre><code>Fixit 46a · The fade is dark, and so are its ends
+
+[1/2] checking fade.frag with shadertool
+
+
+Lesson 46 · The fade is dark, and so are its ends
+
+<span class="failed">  FAILED   The left end is the sunset the designer picked</span>
+           pixel (2, 32) is rgb(253, 67, 10), expected rgb(254, 140, 56)
+           within 4
+
+           Why this matters
+             Near the left end the fade is almost all sunset: the numbers 1.0
+             0.55 0.2, which are 255 140 51 stored. Light written out as if it
+             were a number comes out 253 67 10, much darker.
+
+           Hint
+             Lesson 46, Step 1: what is a stored number, and what is light?
+
+<span class="failed">  FAILED   Half way, half the light of each</span>
+           pixel (128, 32) is rgb(131, 55, 93), expected rgb(190, 128, 163)
+           within 4
+
+           Why this matters
+             Mixed as light and encoded, the middle is 190 128 163. Written as
+             light it is 131 55 93.
+
+           Hint
+             Lesson 46, Step 9: what is done to the mix before it goes into
+             out_color?
+
+<span class="failed">  FAILED   The right end is the sky the designer picked</span>
+           pixel (253, 32) is rgb(11, 44, 175), expected rgb(58, 115, 216)
+           within 4
+
+           Why this matters
+             Near the right end the fade is almost all sky: 0.2 0.45 0.85,
+             stored 51 115 217. Written as light it is 11 44 175.
+
+           Hint
+             The same fix as the left end.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/46a-the-fade-is-dark-and-so-are-its-ends/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>All three checks fail: near the left end 253 67 10 where 254 140 56 is expected, in the middle 131 55 93 where 190 128
+163 is, near the right end 11 44 175 where 58 115 216 is.</p><p>Run it from the course folder: <code>FixIt.bat 46a</code> on Windows, <code>./FixIt.sh 46a</code> on Linux. The code is in <code>fixit/46a-the-fade-is-dark-and-so-are-its-ends</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 46, Steps 1 and 9: the colours were decoded into light. What does <code>shadertool</code>'s <code>_UNORM</code> image do with the
+light written into it?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The mix is light, and an <code>_UNORM</code> image stores the number written as it is: the middle's green is light 0.217, and
+written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is almost one
+colour alone, the colour went through <code>Decode</code> and never came back: the designer's 0.55 green is written as its light,
+0.263, stored 67. The mix needs encoding once more on the way out.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    out_color = vec4(Encode(light), 1.0);                       // the image is _UNORM: the number for that light
+</code></pre>
+<p>Decode, mix, encode: the two colours become light, the light is mixed, and the mix becomes a number again. Lesson 46,
+Steps 9 and 11 are the same three steps.</p>
+<p><code>pow(light, vec3(1.0 / 2.2))</code> in place of <code>Encode</code> passes these three checks too: on this fade, measured over the whole
+picture, it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4. It is still the shortcut,
+not the curve: Lesson 46, Step 2, shows it 8 above at light 1/255, far darker than anything in this fade, whose darkest
+channel is the number 0.2, light 0.033.</p></div></details>
+</div>
+
+<h2 id="sec1">Questions answered with a number</h2>
+<p>Every question of each of these lessons is here, in the order the lesson asks them, so a question or hint that refers to another ("the last question", "the first question", "the same pixel") means the same one here, in its lesson's group. A step a question names is a step of its lesson, linked in the group's heading.</p>
+<h3>From <a href="../lessons/43-depth-precision.html">43. Depth precision and reverse-Z</a></h3>
+<p class="review-from">The lesson's six questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="0.9501" data-tol="0.0005"><div class="practice-q"><p><strong>Standard depth at 2 units.</strong> With n = 0.1 and f = 1000, what is the standard depth of a <span class="no-term">surface</span> 2 units away?
+Four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Work out <code>a</code> and <code>b</code> for the standard half first, then <code>a + b / 2</code>.</p></div><div class="frg-full"><p><code>a = 1000 / 999.9 = 1.0001</code>, <code>b = -100 / 999.9 = -0.10001</code>, and <code>a + b / 2 = 1.0001 - 0.050005 = 0.9501</code>: 2 units,
+a five-hundredth of the way to the far plane, already has 95 per cent of the range below it. A linear depth,
+<code>(d - n) / (f - n)</code>, would give 0.0019 here; that is the mistake the first check catches, at a pixel far away where
+the linear depth tells the two <span class="no-term">surfaces</span> apart and the projection's cannot.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.0499" data-tol="0.0005"><div class="practice-q"><p><strong>Reversed depth at 2 units.</strong> The same <span class="no-term">surface</span>, with the reversed half's constants. Four decimals.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The reversed constants are in Step 9's table. Then <code>a + b / 2</code> again.</p></div><div class="frg-full"><p><code>a = -0.1 / 999.9 = -0.00010001</code>, <code>b = 100 / 999.9 = 0.10001</code>, and <code>a + b / 2 = -0.00010001 + 0.050005 = 0.0499</code>. It
+is <code>1 - 0.9501</code>: in exact arithmetic reversed depth is standard depth turned round, which is why Step 5's <code>1 - z</code>
+looks right on paper. The difference is only in where float32 rounds: 0.0499 is a small number, where floats are close
+together, and <code>1 - 0.9501</code> is worked out from a 0.9501 already rounded where they are far apart.</p></div></details></div>
+<div class="practice frg-question" data-answer="15101" data-tol="100"><div class="practice-q"><p><strong>How many depths, from 100 units to the far plane.</strong> Standard depth at 100 units is 0.9990999 (Step 1's table) and
+at the far plane, 1000 units, it is 1. Between 1/2 and 1 float32 has 2^23 values, evenly spaced. About how many
+different standard depths are there for every distance from 100 to 1000? Type the number without a comma.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First the gap between neighbouring float32 values between 1/2 and 1: half a unit shared by 2^23 values. Then how many
+such gaps fit between 0.9990999 and 1.</p></div><div class="frg-full"><p>The gap is <code>0.5 / 2^23 = 2^-24 = 0.0000000596</code>, and <code>(1 - 0.9990999) / 2^-24 = 0.0009001 × 16777216 = 15101</code>
+gaps, so about 15101 values. Counted, over all 28,442,625 float32 distances from 100 to 1000 (measured as Step 3
+measures): 15102 different standard depths: 15101 gaps, and one value more than there are gaps. Nine hundred units share them:
+that is why the first check's pixel, far away on the left, gets the same depth for both <span class="no-term">surfaces</span>. A 24-bit buffer gets
+15102 too, and so does <code>1 - z</code>, one value for each value of z it was made from; reversed depth gets 24,060,815.
+Taking the gap as 2^-23, the gap from 1 to the next float up, gives 7,551, half as many.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.0238" data-tol="0.001"><div class="practice-q"><p><strong>The step at 200 units.</strong> How fast standard depth changes with distance at 200 units is <code>f n / ((f − n) d²)</code> per
+unit, the size of the slope of <code>a + b / d</code> (Going deeper has why). Neighbouring float32 values there are 2^-24 apart,
+as in the last question. How far must a <span class="no-term">surface</span> be <span class="no-term">moved</span>, in units, for its depth to change by one float32 step?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Work out the slope at d = 200 first. Then: how many units of distance make one gap of depth?</p></div><div class="frg-full"><p>The slope is <code>100 / (999.9 × 40,000) = 0.0000025</code> per unit, and <code>0.0000000596 / 0.0000025 = 0.0238</code> units. Measured
+as Step 3 measures, over every float32 distance from 200 to 202, the average step is 0.0241. With the slope's <code>d²</code>
+the step grows as the square of the distance: at 500 it is 0.15, Step 3's figure. Taking the gap as 2^-23 gives
+0.0477, twice as much; leaving out the square gives 0.00012, two hundred times too small.</p></div></details></div>
+<div class="practice frg-question" data-answer="28" data-tol="0.5"><div class="practice-q"><p><strong>The black band along the bottom.</strong> In float32, <code>1 + eps</code> rounds to exactly 1 when eps is below 2^-24 (Step 4), and
+then d2 is d and no depth could tell them apart. The picture has 256 rows, row 0 at the top, and the pixel in row r has
+<code>y = (r + 0.5) / 256</code>. How many rows along the bottom are black in both halves?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Find the row where <code>10^(-8 + 7 × (1 - y))</code> falls below 2^-24, about 5.96e-8, that is where <code>-8 + 7 × (1 - y)</code> falls
+below <code>log10(2^-24) = -7.2247</code>. Then count the rows from there to row 255.</p></div><div class="frg-full"><p><code>-8 + 7 × (1 - y) &lt; -7.2247</code> gives <code>1 - y &lt; 0.11076</code>, <code>y &gt; 0.88924</code>, <code>r + 0.5 &gt; 227.64</code>: rows 228 to 255, 28 rows.
+Measured in the lesson's picture: every pixel of rows 228 to 255 is black in both halves, and row 227, where eps is
+6.016e-8, just above 2^-24, has white pixels in both (44 and 246). The second check reads row 180, eps 1.2e-6, 48 rows
+above the band, where reversed depth keeps the two depths at least 10 float steps apart (Step 7 says why so far up). Taking the edge as 2^-23, the gap from 1 to the next
+float up, gives 39 rows, a wider band than the picture has: here 1 + eps rounds to the nearest float, and it is nearer 1
+than 1 + 2^-23 only while eps is below half the gap, 2^-24. (By the same arithmetic, 39 is what a GPU that rounds
+towards zero would draw: Step 4 says why Vulkan allows it. None was measured.)</p></div></details></div>
+<div class="practice frg-question" data-answer="661" data-tol="5"><div class="practice-q"><p><strong>Where the first check is.</strong> Pixel (244, 216) of the 512 by 256 picture: what distance d is its column, in units?
+Use the pixel's centre, x = 244.5 / 512.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>It is in the left half, so <code>u = 2x</code>. Then <code>d = 0.1 × 10,000^u</code>, since f / n is 10,000.</p></div><div class="frg-full"><p><code>x = 0.4775</code>, <code>u = 0.9551</code>, and <code>d = 0.1 × 10,000^0.9551 = 661</code>. Where all four pixels are, worked out the same way:</p><pre><code>== the distance and the separation at the check pixels (pixel centres)
+  (244, 216)  standard: d =   661.2 m, eps = 1.2e-07
+  (456, 180)  reversed: d =   135.8 m, eps = 1.2e-06
+  ( 40,  60)  standard: d =     0.4 m, eps = 2.2e-03
+  ( 40, 180)  standard: d =     0.4 m, eps = 1.2e-06</code></pre><p>At 661 units the separation of 1.2e-7 is 0.00008 units, and Step 3's steps say standard depth there needs far more:
+the pixel is black. Using the pixel's corner, 244 / 512, gives 649; leaving out the doubling, <code>u = x</code>, gives 8.1;
+a straight axis, <code>n + (f − n) u</code>, gives 955.</p></div></details></div>
+<h3>From <a href="../lessons/44-transparency-and-sort-order.html">44. Transparency and sort order</a></h3>
+<p class="review-from">The lesson's five questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="0.298" data-tol="0.005"><div class="practice-q"><p><strong>Where a check reads.</strong> Pixel (128, 51), the check "Over black, a half-covering disc halves its colour", in the left
+panel. Its centre is at <code>v_uv = (128.5 / 512, 51.5 / 256)</code>. How far is its <code>p</code> from the near disc's centre, (0, −0.3)?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>First <code>p</code>: across, the panel's own fraction, <code>128.5 / 256</code>, then <code>× 2 - 1</code>; down, the same with <code>51.5 / 256</code>. Then the
+distance, the square root of the two differences squared, added.</p></div><div class="frg-full"><p><code>p = (0.0039, -0.5977)</code>, the difference from (0, −0.3) is (0.0039, −0.2977), and its length is 0.298: inside the near
+disc, radius 0.45. From the far and the mid disc's centres it is 0.85, outside both: blue alone, as
+the check says. With y pointing up, <code>p.y</code> would be +0.598 and the distance 0.898: outside every disc, and the pixel is
+black; measured, that picture fails three checks. Without the <code>× 2 - 1</code>, <code>p</code> would run 0 to 1 and the distance would be
+0.709, outside the disc too.</p></div></details></div>
+<div class="practice frg-question" data-answer="63.75" data-tol="1"><div class="practice-q"><p><strong>Red under blue.</strong> In the left panel, at <code>p = (−0.15, −0.05)</code>, halfway between the red and the blue disc's centres,
+only those two cover the pixel. What red does the picture store there, out of 255, before rounding?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Red goes over black first, then blue over that. Premultiply each first. Green is not there, so it is (0, 0, 0, 0).</p></div><div class="frg-full"><p>Red premultiplied is (0.5, 0, 0, 0.5); over black, <code>(0.5, 0, 0, 0.5) + (0, 0, 0, 1) × 0.5 = (0.5, 0, 0, 1)</code>. Green
+adds nothing. Blue, (0, 0, 0.5, 0.5), over that: red <code>0 + 0.5 × 0.5 = 0.25</code>, times 255 is 63.75. Measured, pixel
+(108, 121) is rgb(64, 0, 128). Drawn the other way round, red over blue, red would be 127.5 and blue 63.75: the
+mistake the first check and the one where only red and green overlap catch. Not premultiplied, red over black adds
+its full 1, and blue over it leaves 127.5.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.875" data-tol="0.005"><div class="practice-q"><p><strong>A <span class="no-term">layer</span> of three.</strong> If all three discs went into a transparent <span class="no-term">layer</span>, far, then mid, then near, what would the
+<span class="no-term">layer</span>'s alpha be where all three overlap?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Alpha follows the same rule as the colour: <code>src.a + dst.a × (1 - src.a)</code>, starting from 0.</p></div><div class="frg-full"><p>Red into the empty <span class="no-term">layer</span>: <code>0.5 + 0 × 0.5 = 0.5</code>. Green over it: <code>0.5 + 0.5 × 0.5 = 0.75</code>, the two-disc <span class="no-term">layer</span> of
+Step 4. Blue over that: <code>0.5 + 0.75 × 0.5 = 0.875</code>. It is <code>1 - 0.5 × 0.5 × 0.5</code>: each disc lets through half of what
+is behind it, so an eighth of the background still shows, the red's eighth of Step 2 again. Adding the alphas, 1.5, is
+more than the whole pixel; multiplying them, 0.125, is how much shows through, not how much is covered.</p></div></details></div>
+<div class="practice frg-question" data-answer="63.75" data-tol="1"><div class="practice-q"><p><strong>The <span class="no-term">layer</span> put over with the straight formula.</strong> In the right panel, where blue is alone, the <span class="no-term">layer</span> holds
+(0, 0, 0.5) with alpha 0.5: premultiplied, whichever formula drew it (Step 4). Put over black with <code>AlphaBlend</code>'s
+straight formula, <code>rgb = src.rgb × src.a + dst.rgb × (1 - src.a)</code>, what blue does the picture store, out of 255,
+before rounding?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The straight formula multiplies <code>src.rgb</code> by <code>src.a</code>. Here <code>src.rgb</code> is already 0.5, blue times its alpha.</p></div><div class="frg-full"><p><code>0.5 × 0.5 + 0 × 0.5 = 0.25</code>, times 255 is 63.75: half of what the left panel shows there, 127.5. The <span class="no-term">layer</span>'s
+colour was multiplied by its alpha twice. Measured, with the <span class="no-term">layer</span> premultiplied once more when it is put over,
+pixel (384, 51) is rgb(0, 0, 64), and so is <code>AlphaBlend</code>'s arithmetic throughout; the answer gives rgb(0, 0, 128). The
+checks catch it where green and blue overlap, (422, 115), and where all three do, (384, 128).</p></div></details></div>
+<div class="practice frg-question" data-answer="115.2" data-tol="1"><div class="practice-q"><p><strong>How wide a disc is.</strong> In the picture, how many pixels across is each disc?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>A panel is 256 pixels across, and <code>p</code> runs from -1 to 1 across it. The disc is twice its radius across.</p></div><div class="frg-full"><p>One unit of <code>p</code> is <code>256 / 2 = 128</code> pixels, so the diameter, <code>2 × 0.45 = 0.9</code>, is <code>0.9 × 128 = 115.2</code> pixels. Measured
+in the lesson's picture: 116 pixels across the blue disc's middle row, and 115 down its middle column. The radius alone
+is 57.6; taking <code>p</code> to run 0 to 1 across the panel, 256 pixels to a unit, gives 230.4, a disc that would fill most of
+the panel.</p></div></details></div>
+<h3>From <a href="../lessons/46-gamma-and-colour.html">46. Gamma and colour spaces</a></h3>
+<p class="review-from">The lesson's five questions, in the order it asks them.</p>
+<div class="practice frg-question" data-answer="123.6" data-tol="0.5"><div class="practice-q"><p><strong>Light 0.2, encoded.</strong> What number does the curve store for light 0.2, out of 255, before rounding? One decimal.</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>0.2 is above 0.0031308, so it is the power part: <code>1.055 × 0.2^(1/2.4) - 0.055</code>, then times 255.</p></div><div class="frg-full"><p><code>0.2^(1/2.4) = e^(ln 0.2 / 2.4) = e^-0.6706 = 0.51140</code>, <code>× 1.055 = 0.53953</code>, <code>- 0.055 = 0.48453</code>, and <code>× 255 = 123.6</code>:
+stored 124. A fifth of the light takes almost half the numbers. The 2.2 shortcut gives <code>0.2^(1/2.2) × 255 = 122.7</code>,
+close here; Step 2 measured where it is far off, near black. Without the scale and the offset, <code>0.2^(1/2.4) × 255</code>
+is 130.4; written unencoded, 0.2 is stored as 51.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.2633" data-tol="0.003"><div class="practice-q"><p><strong>A stored 0.55, as light.</strong> The designer of the fade in fixit 46a, Lesson 47's warm-up, picked a green of 0.55,
+as stored. How much light is that?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>0.55 is above 0.04045, so it is the power part of <code>decode</code>: <code>((0.55 + 0.055) / 1.055)^2.4</code>.</p></div><div class="frg-full"><p><code>(0.55 + 0.055) / 1.055 = 0.5735</code>, and <code>0.5735^2.4 = e^(2.4 × ln 0.5735) = e^-1.3344 = 0.2633</code>. A stored 0.55 is only
+about a quarter of the light, not 55 per cent: mixed as a number, it would count more than twice its share. That is
+why <code>decode</code> comes first, and why leaving it out matters for every number between 0 and 1: <code>kGreen</code>'s blue, 0.2, is
+light 0.033, and mixed as a number it would count six times its share. The shortcut, <code>0.55^2.2</code>, gives 0.2684, outside the tolerance; taken as light, unencoded, it would
+be 0.55.</p></div></details></div>
+<div class="practice frg-question" data-answer="2" data-tol="0.5"><div class="practice-q"><p><strong>How much of the ramp is the straight line.</strong> Band 0 is light <code>x</code> encoded, with <code>x = (column + 0.5) / 512</code> at a
+pixel's centre. How many columns of it does the straight part of the curve draw?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The line is for light up to 0.0031308. Which columns have <code>(column + 0.5) / 512</code> that small?</p></div><div class="frg-full"><p><code>(column + 0.5) / 512 ≤ 0.0031308</code> gives <code>column + 0.5 ≤ 1.603</code>: columns 0 and 1, two of the 512. That is why the
+check for the line reads column 0, where the line stores <code>12.92 × 0.00098 × 255 = 3.2</code>, stored 3, and the power part
+alone 1; at column 1 the two round to the same number, 10. Taking the decoding edge 0.04045 for encoding instead gives
+21 columns: the two edges are the same point of the curve, one in light and one in stored numbers.</p></div></details></div>
+<div class="practice frg-question" data-answer="22.5" data-tol="0.6"><div class="practice-q"><p><strong>Band 2's blue, a quarter of the way across.</strong> Where <code>x = 0.25</code>, what blue does band 2 store, out of 255, before
+rounding? <code>kRed</code> is (1, 0, 0) and <code>kGreen</code> (0, 1, 0.2).</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Decode the two blues first: 0, and the stored 0.2. Mix them with <code>x</code>. Then encode the mix.</p></div><div class="frg-full"><p><code>decode(0) = 0</code>, and <code>decode(0.2) = ((0.2 + 0.055) / 1.055)^2.4 = 0.2417^2.4 = 0.0331</code>. The mix is
+<code>0 × 0.75 + 0.0331 × 0.25 = 0.00828</code> of the light, above the join, so <code>encode(0.00828) = 1.055 × 0.00828^(1/2.4) -
+0.055 = 1.055 × 0.13568 - 0.055 = 0.0881</code>, and <code>× 255 = 22.5</code>: stored 22 or 23. Measured, pixel (128, 160), where
+<code>x</code> is 0.2510, stores 23. Without <code>decode</code> the mix is <code>0.2 × 0.25 = 0.05</code>, encoded 63.2: almost three times as blue,
+the mistake the check on band 2's middle catches, where it gives 89 and 35 is right. Mixed as numbers, band 3, it is
+<code>0.05 × 255 = 12.75</code>; mixed as light and not encoded again, 2.1; the middle's blue, <code>x = 0.5</code>, is 34.7.</p></div></details></div>
+<div class="practice frg-question" data-answer="222.7" data-tol="1"><div class="practice-q"><p><strong>Encoded twice.</strong> A shader encodes light 0.5, 0.7354, and writes it into an <code>_SRGB</code> image, which encodes it again on
+the way in (Step 5). What number is stored, out of 255, before rounding?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Encode 0.7354 as if it were light: the power part again.</p></div><div class="frg-full"><p><code>0.7354^(1/2.4) = e^(ln 0.7354 / 2.4) = e^-0.1281 = 0.8798</code>, <code>× 1.055 = 0.9282</code>, <code>- 0.055 = 0.8732</code>, <code>× 255 =
+222.7</code>: stored 223 where 188 is right. Encoded twice, everything is lighter and greyer, the washed-out look of the box
+at the end of this lesson. Measured, a shader that encodes the light a second time before writing it gives rgb(223,
+223, 223) at the middle of the ramp, and fails five of the eight checks.</p></div></details></div>
+
+<h2 id="sec2">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/23-lines-points-and-polygon-mode.html#fixit-22a">23. Engine: Lines, points and polygon mode</a>.</p>
+<div id="fixit-22a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 22a: The terrain has one long strip</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>StripMesh</code>, in <code>StripMesh.hpp</code>, joins many triangle strips into one index buffer, ending each strip with
+the restart index so that one indexed draw, with primitive restart on, draws them all. Terrain has more than 65,536
+vertices, so the buffer holds 32-bit indices. <code>main.cpp</code> joins three rows of terrain and asks your Lesson 22 code what a
+GPU would make of it: <code>SplitAtRestart</code> cuts it where the GPU would, and <code>PrimitiveVertices</code> lists each strip's
+triangles. It builds on your Lesson 22, so FixIt runs it only once <code>TestEngine.bat 22</code> has passed. Fix <code>StripMesh.hpp</code>;
+leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 22a - The terrain has one long strip
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+15 indices; primitive restart cuts them into 1 strip(s), expected 3
+  a strip of 15 indices: 13 triangles
+    triangle 2 reads vertex 65535: the mesh has 13
+    triangle 3 reads vertex 65535: the mesh has 13
+    triangle 4 reads vertex 65535: the mesh has 13
+    triangle 7 reads vertex 65535: the mesh has 13
+    triangle 8 reads vertex 65535: the mesh has 13
+    triangle 9 reads vertex 65535: the mesh has 13
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>One strip instead of three, and six triangles that read vertex 65,535 of a 13-vertex mesh. On a GPU that is long
+spikes from each row's end out to whatever vertex 65,535 holds, or a read past the end of the vertex buffer. Each of
+the six touches a row's last vertex or the next row's first: they are the triangles the restart was meant to stop.</p><p>Run it from the course folder: <code>FixIt.bat 22a</code>. The code is in <code>fixit/22a-the-terrain-has-one-long-strip</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 22, Step 6: which value is the restart index depends on something. Look at what <code>StripMesh</code> says its indices
+are, and what it pushes between strips.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The restart index is the largest value the index type can hold: 0xFFFF for 16-bit indices, 0xFFFFFFFF for 32-bit.
+Among 32-bit indices 0xFFFF is an ordinary vertex number, 65,535, so the GPU reads it as one and the strips never end.
+Your <code>RestartIndex</code> already knows the value for each type.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    static inline const uint32_t kRestart = FRG::Rasterizer::RestartIndex(kIndexType);   // the index type's own: 0xFFFFFFFF
+</code></pre>
+<p>The restart value now comes from the same <code>kIndexType</code> the draw uses, so the day the terrain shrinks to 16-bit indices
+the two cannot disagree. (<code>static constexpr</code> no longer works here: <code>RestartIndex</code> is defined in your <code>.cpp</code>, so its
+value is known only when the program runs; <code>static inline const</code> keeps one copy of it for every file that includes the
+header.)</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/47-pipeline-caching.html"><span class="arrow">←</span> 47. Engine: Pipeline caching</a>
+<a href="../math-weekends/M8-floating-point.html" class="next">M8. Floating-point precision <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

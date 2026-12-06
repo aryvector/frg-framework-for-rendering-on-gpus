@@ -1,0 +1,118 @@
+D_NOTES, Lesson 125 "Ray queries from a fragment shader" (job D, 11 November 2026)
+
+Backups before the first edit: /tmp/work-0/d125/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+answer.preD/, sim.preD/, renders.preD/, reference_apps_lesson125.preD/); the three given shaders: /tmp/work-0/d125/given/.
+Scratch: /tmp/work-0/d121122125/.
+
+Steps: the old Step 7 ("copy backdrop.frag") and Step 8 (the app, one step of 7 dictated items) are gone. New Part 3:
+  Step 7 The device and the structures (think, main.cpp first half, 9 rules in four groups);
+  Step 8 The frame, the two pipelines and the draws (think, main.cpp second half, 9 rules in three groups);
+  Step 9 The query (think, shader.frag); Step 10 The two raster shaders (quick, scene.vert and arrow.frag);
+  Run it 9 -> 11. Route figure follows. appsim: step 0 stage 2; 7 and 8 stage 3 (no shader in the folder; the spec has
+  no "methods" line); 9 stage 4 (FileNotFound scene.vert); 10 all five stages, 10 of 10.
+  No other lesson cites Lesson 125's Steps 7 to 9 (grep of lessons and fixits).
+
+Shaders moved (none stays given; none is a reference to compare with):
+  backdrop.frag was answer/shader.frag byte for byte (diff) and carried four measurement macros (#ifdef NO_LOOP,
+  NO_CONFIRM, RAY_FLAGS, ORIGIN). Under D the learner reads the answer as "my code", so the answer's shader.frag is now the
+  same shader without the macros; measured identical frame (0 pixels differ, clean against macro version, RunApps 7 of 7
+  on the old spec). The measurements now replace the text instead of defining a macro.
+  scene.vert, arrow.frag -> answer/ under //@@ step 10, unchanged (cmp). shader.frag under //@@ step 9.
+  Deleted from the course's apps/lesson125/ (now README.md and expected.spec only).
+  /tmp/bundle/reference_apps/lesson125/ holds all four files, each the answer without its markers.
+  main.cpp: markers split into step 7 (to the set) and step 8 (the camera functions, the backdrop's buffers, the frame,
+  the pipelines, the draws, the PNG); the backdrop's buffers and the frame moved after the set, so step 8 is one block.
+
+Scene change (brief items D and T), made and measured:
+  Why: "rayQueryProceedEXT called once" passed 7 of 7 because no ray met more than one candidate (old make.out: "the
+  most candidates one ray met 1"); the loop is the technique, so a check had to fail without it. And "tmax 100" passed,
+  because nothing lay beyond the light.
+  The change: the arrow's bottom level gets a third geometry, "the panes", not opaque, never drawn, both out of the
+  camera's view: 8 vertices appended to the arrow's vertex buffer (now 15) and one index buffer of 4 triangles.
+    near pane, object (-0.17..-0.13, 0.29..0.33, 0.5), world (-0.04..0.04, 0.93..1.01, 1.0), between the shaft and the
+      light; its solid half (fract(x * 10) >= 0.5) behind a cut stripe of the shaft.
+    far pane, object (-0.045..-0.015, 0.845..0.875, 1.25), world (0.21..0.27, 2.04..2.10, 2.5), beyond the light (z 2),
+      all solid.
+  Measured (make.out): the correct frame gains 45 shadowed pixels (1,174, was 1,129); 45 rays handed two candidates, the
+  most 2 (was 1); without the panes, one call draws the loop's frame exactly (cases 8, 9). The far pane changes 0 pixels
+  of the correct frame; with tmax 100 it shadows 169.
+  expected.spec: three checks added, all measured: (45, 65) rgb 54 54 54 (fails with one call, the panes left out, or the
+  stripes decided in world space); (41, 65) rgb 54 54 54 (catches one call only on a GPU that hands the near pane first;
+  this GPU hands the shaft first, said so in the why and on the page); (90, 100) rgb 153 153 153 (fails with tmax 100).
+  Seven checks became ten. Header comment's numbers updated. Hints that printed answer lines rewritten (item S): the
+  solid stripe's, the lit backdrop's, the three methods' hints. Backup: /tmp/work-0/d125/expected.spec.preD.
+  Lessons the scene reaches: Lesson 126 copies Lesson 115's app and takes only "the build lambda ... as Lesson 125's"
+  (a list of geometries and counts): unchanged by a third geometry. Lesson 128 uses its own copies of the shaders in
+  renders/shaders and its own measurement: not reached. Fixit 125a (Lesson 126's warm-up) is a CPU copy of the stripe
+  test: not reached by the scene; see "for the maintainer" for one stale word.
+
+Measurements:
+- renders/measure125.cpp, make.sh: shaders from the folder given (the reference app), first lines say it needs the
+  maintainer's files; the panes in the scene; text replacements in place of macros; cases added: 5b tmax 100, 8 without
+  the panes, the count without the panes, 9 one call without the panes against case 8. Re-run: cases 2-7 and 10 give the
+  old results plus the pane's 45 where it should (never confirmed 185 lost = 140 + 45; opaque 123 more = 168 - 45). Pictures
+  regenerated (right, noconfirm, opaque) and two new (once, tmax), copied to lessons/images/.
+- renders/variants.py: every app file from the reference app; first lines say it needs the maintainer's files. 21 runs
+  (variants.out, 429 lines; the last two, culling and the arrow's identity model, run with ONLY= and appended, as the
+  pilot did). Results in Step 5's table. Passes: tmin 0 (no surface under the origin: the backdrop is not in the top
+  level; checked only by reading it), the barrier at the compute stage and no barrier at all (see below), culling left at
+  the builder's default (every triangle winds as the builder's front; not a check's rule, said so).
+- The barrier: the old page said "the barrier is wrong ... the structure was ready anyway". Checked against the
+  specification (synchronization.adoc, 1.3.275): a fence signal's first access scope "includes all memory access
+  performed by the device"; ImmediateSubmit waits on its fence (refimpl.cpp ImmediateSubmit: Submit with a fence, then
+  fence->Wait()); and "Host Write Ordering Guarantees": a queue submission's second access scope "includes all memory
+  access performed by the device", with the memory-dependency rule that available writes are made visible to it. So in
+  this app the build's barrier is not what makes the draw see the structure, on any conformant GPU; measured with no
+  barrier at all: 10 of 10, synchronization validation silent. The page now says this, and that the stages matter when a
+  build and its readers share one command buffer (Lesson 128, which builds and queries in one command buffer).
+- Mesa shader cache / subgroup sizes: no shader here uses subgroups; item Q does not apply.
+
+Background steps: Step 1 says the learner writes the three shaders and gives the contract block, labelled; Step 2
+describes the panes and the new counts; Step 3's numbers follow (185, 123); Step 4 rewritten: one call and tmax (with
+pictures), then the opaque shaft, vertex-only visibility and the feature; Step 5 table from the new variants, and the
+three passing rows explained. The side figure redrawn with the panes, each bar on the ray it stops; the loop figure's
+green box says "the shaft, a pane".
+
+README: rewritten for D: no given shaders, the contract block, the scene numbers (15 vertices, the three index lists),
+the shaders as requirements in words, the failure table from variants.out, "What the checks cannot see" (tmin, the
+barrier, the candidate order for (41, 65), culling).
+
+Checks: build.sh 125: built, 0 navigation faults, 0 diagram faults, prose 0 faults, 0 flagged names, signatures all
+found; term links read, wrong senses fixed ("stripes moved" twice, "side view", "module layout"). grep: no @write,
+@why, "frg/ or frg/include/frg on the page, no include list, no "copy" of a shader. Screenshots:
+/tmp/work-0/d121122125/shots/125-1280*.png (12 held parts opened, overflow 0, no errors) and, at 390 px (the full page crashed the headless browser at that height, so each
+Part 3 step was taken alone), 125-390-step-7.png to step-11.png and 125-390-figNN.png (12 held parts opened, overflow 0,
+no errors).
+appsim re-run: step 0 stage 2; 7 and 8 stage 3; 9 stage 4 (FileNotFound scene.vert); 10 all five stages, 10 of 10. @seen
+notes checked against step-K.txt; chunks.json has no '"frg/'; stale 125-step-8.png moved to /tmp/work-0/d125/.
+run_reference_apps.sh 121 122 125: "3 of 3 reference apps passing". Shipped: ship_lessons.py 125.
+
+Could not verify here: Windows/MSVC; another GPU; the order another GPU hands candidates in (the (41, 65) check). The
+Run-it step says the Windows run predates the scene change, the move of the shaders and the module layout's includes.
+
+For the maintainer:
+- (Settled in the fix round, below.) Fixit 125a, page.md hint 1: "in which space does `backdrop.frag` work out ..." There is no
+  backdrop.frag any more; the learner's file is shader.frag ("the backdrop's shader"). One word; it is shown on Lesson
+  126's page, so I did not change it.
+- Independent review (maintainer rule 6) is the maintainer's to schedule.
+
+FIX ROUND (11 November, answers REVIEW_D.txt; coordinator's decision 4)
+Finding 1 [E]: Step 5 now says "Four of the changes pass", culling first (Step 8 explains it).
+Finding 2 [E]: fixit 125a's hint 1: "in which space does the backdrop's shader, `shader.frag`, work out where the ray
+crossed the shaft?" (backup /tmp/work-0/d125/fixit125a.preD/). verify_fixits.sh: ok, broken.txt and fixed.txt
+identical to before. Lesson 126's page rebuilt.
+Finding 3 [S], done: the rule and the README say the head is the first three indices of the arrow's full index buffer
+(the answer's geometry(arrowIndices, 3u, true)); the shaft's and the panes' have their own; the full index buffer's rule
+says the head's geometry reads it too, with build input usage (as the answer: input | INDEX_BUFFER).
+Finding 4 [S], done: "handed a candidate, and 45 of them a second"; and why 45: a ray flagged to stop at its first hit
+ends at a confirmed candidate. (The reviewer's model count of 81 rays crossing both is not cited: not measured here.)
+Finding 5 [S], done as decided: Step 10's rule drops the version; measured, both raster shaders compile at #version 450
+(renders/glsl.sh, glsl.out, new: exit code 0 each), and the page cites it.
+Finding 6 [S], done: Step 9's rule says the extension's names exist only at 460, "with the #extension line kept"; the
+README row too.
+Finding 7 [S], done: the barrier rule cites the memory model's sentence ("vkQueueSubmit performs a memory domain
+operation from host to device, and a visibility operation with source scope of the device domain and destination scope
+of all agents and references on the device", memorymodel.adoc line 836) in place of the Host Write Ordering one, and says
+your ImmediateSubmit waits for its fence (Lesson 15, Step 16).
+No check, answer or count changed: appsim and variants not re-run. Shipped (ship_lessons.py 125: glsl.sh, glsl.out);
+build.sh 125: 0 faults, 0 flagged names. Playwright at 390 px: 12 held parts opened, overflow 0, no errors.

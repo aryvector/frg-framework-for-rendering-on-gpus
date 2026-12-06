@@ -1,0 +1,144 @@
+REVIEW1 of Lesson 109 "The validation layer's other tools" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the test sample messages (kHazard, kPrintf and kBest equal make.out case 7 exactly), VUIDs
+08613 / 06936 / 02968, the manifest's VK_LAYER_ENABLES, the SYNC claim, the step outputs, the mutation count (12 / 11)
+and fixits 108a and 109a check out. But on layer 1.3.275 VK_LAYER_ENABLES, which RunApps sets for every app, overrides
+the engine's VK_KHRONOS_VALIDATION_ENABLES, and the page never says so. I measured this three ways. The header documents
+the last bar, which is the opposite of the code and tests. GPU-assisted validation through the environment is offered
+but never shown. The dedicated-allocation threshold is misstated, and "invocations 2 and 3 wrote past the end" is
+unmeasured. Four plausible mistakes pass all tests.
+Counts: 4 E (finding 1 counted as E), 2 G, 6 S.
+
+What I ran
+- Environment variable precedence, with a fill-twice program under layer 1.3.275 (/tmp/work-0/rev109/exp/e.cpp):
+  - VK_LAYER_ENABLES=SYNC with VK_KHRONOS_VALIDATION_ENABLES=BEST_PRACTICES: only SYNC-HAZARD-WRITE-AFTER-WRITE, no
+    best-practices warning at all.
+  - VK_LAYER_ENABLES=BEST_PRACTICES with VK_KHRONOS_VALIDATION_ENABLES=SYNC: only best-practices warnings, no hazard.
+  - VK_KHRONOS_VALIDATION_ENABLES=SYNC alone: the hazard.
+- measure109.cpp with two cases added (/tmp/work-0/rev109/exp/m.cpp):
+  - X: VK_KHRONOS_VALIDATION_ENABLES=..._GPU_ASSISTED_EXT with kPastTheEnd gives VUID-vkCmdDispatch-None-08613,
+    "Descriptor size is 64 and highest byte accessed was 403; Global invocation ID (x, y, z) = (1, 0, 0 )".
+  - Y: VK_LAYER_ENABLES=SYNC with VK_KHRONOS_VALIDATION_ENABLES=DEBUG_PRINTF, running kPrints and then two fills:
+    the hazard, and no printf message at all.
+- The best-practices messages whole for one 64-byte buffer: the specialuse warning names VK_EXT_debug_utils; the
+  dedicated-allocation message ends "(Current threshold is 1048576 bytes.)".
+- A script joining make.out:65-70, 72-73 and 75-79 and comparing them with Test109's kHazard, kPrintf and kBest: all
+  three identical.
+- validusage.json for 08612, 08613, 06935, 06936, 02967 and 02968. vk.xml for VK_EXT_validation_features
+  (deprecatedby="VK_EXT_layer_settings", specialuse="debugging"). The layer manifest: setting "enables", env
+  VK_LAYER_ENABLES.
+- strings of libVkLayer_khronos_validation.so: no message ID holds "SYNC" except at its start (confirms :231-233). There
+  is also an ID "UNASSIGNED-Debug-Printf".
+- 5 extra mutations, compiled against refimpl.cpp with the 109 tests at -O0, one at a time
+  (/tmp/work-0/rev109/m109.py, results in /tmp/work-0/rev109/m109.out).
+- verify_fixits.sh for 109a (and 108a, the warm-up): both ok. broken.txt and fixed.txt were regenerated identical to the
+  shipped ones.
+- Figures rendered from the built page (/tmp/work-0/rev109/109-*.png): no text past its box. tools/check_api_names.py:
+  0 flagged.
+
+Findings
+
+1. E/G  lesson.md:122-124, 136-140, 176, 238-239; LayerTools.hpp:10-11, 53-54. VK_LAYER_ENABLES wins over
+   VK_KHRONOS_VALIDATION_ENABLES in layer 1.3.275. When both are set, only VK_LAYER_ENABLES's value is used (see "What
+   I ran").
+   RunApps.sh:178 and RunApps.bat:178 set VK_LAYER_ENABLES for every app. So RequestLayerTools inside any app run by
+   RunApps is silently ignored: it neither merges nor reports.
+   A learner whose shell has VK_LAYER_ENABLES set fails test 5 with "printf messages heard: 0" and gets no hint why.
+   The page presents the two names as equivalent ("Both were read by layer 1.3.275"), and Step 7's promise that the
+   engine controls the tools does not hold.
+   Fix:
+   - Measure the precedence in measure109 and show it.
+   - Have RequestLayerTools either set VK_LAYER_ENABLES (the manifest's name), or report when VK_LAYER_ENABLES is
+     already set, with a problem saying that it overrides the engine's variable.
+   - Add a test with VK_LAYER_ENABLES set.
+
+2. E  LayerTools.hpp:67-68. "the words a shader printed ...: what follows the last "| "". This contradicts:
+   - Step 9 "What you write" (:193: the first "| " after "MessageID = ");
+   - the @why (:201: "from the last bar, a shader that printed `a | b` would give back only `b`");
+   - the answer (find after the id) and Test109:200 ("a | b").
+   The header is the contract the learner codes against.
+   Fix: "what follows the first "| " after "MessageID = "".
+
+3. G  lesson.md:112-124 (Step 6). GPU-assisted validation through the environment variable is never shown on the page.
+   Step 6 measures synchronization validation, best practices and printf ("each tool did what it did in Steps 2, 4 and
+   5"), yet the engine offers GpuAssisted that way and no test uses it. In my added case X it works, giving the same
+   08613 report.
+   Rule 3 wants the shown output from a real run.
+   Fix: add case X to measure109, and one sentence.
+
+4. E  lesson.md:100-101. "a third warning, small-dedicated-allocation ... Each is far under the threshold its message
+   names, 262144 bytes".
+   The dedicated-allocation message names a different threshold: "(Current threshold is 1048576 bytes.)" in my run. Only
+   the two small-allocation messages name 262144. As written, "each" takes in the third warning.
+   Fix: "The two allocations are far under the 262144 bytes their message names; the bind's warning has its own
+   threshold, 1048576".
+
+5. E  lesson.md:70-71. "Invocations 2 and 3 wrote past the end too; there was one report."
+   That they wrote was not measured. On this GPU, Lesson 78 measured a write past a descriptor's range being dropped,
+   even without robustness (78/lesson.md:63-64).
+   Fix: "Invocations 2 and 3 tried to write past the end too".
+
+6. G  More learner mistakes that pass all tests (mine, each 9 of 9):
+   (a) PrintfText strips up to "(): " without the starts_with("vk") check, so @why :202's reason is untested.
+   (b) MessageId returns the rest of the text when " ]" is missing; @write :190 says it is empty.
+   (c) The GPU-assisted name misspelled in LayerToolEnables: no test spells GPU_ASSISTED, and no GPU test uses it.
+   (d) RequestLayerTools sets the variable and then refuses; the header :55 promises "nothing is set then".
+   Fix:
+   - CHECK(PrintfText("x [ WARNING-DEBUG-PRINTF ] | MessageID = 0x1 | f(): g") == "f(): g");
+   - CHECK(MessageId("[ abc").empty());
+   - a LayerToolEnables check of a plan holding GpuAssisted;
+   - after the refused RequestLayerTools in test 2, CHECK(std::getenv("VK_KHRONOS_VALIDATION_ENABLES") == nullptr).
+
+7. S  lesson.md:97-99 (Step 5). measure109 prints each ID once a case (g_seen). VK_EXT_debug_utils and
+   VK_EXT_validation_features are both specialuse="debugging" in vk.xml, so the one "specialuse-extension-debugging"
+   line may stand for two warnings.
+   The page says "an extension meant only for debugging" without naming it (my run: VK_EXT_debug_utils).
+   "(Step 6 shows which is which: without that extension, only the first is left.)" is hard to follow.
+   Fix: print the extension each warning names, and say "the first names VK_EXT_debug_utils, the second
+   VK_EXT_validation_features".
+
+8. S  lesson.md:174 (@why). "the order the tools were asked in, or asking twice, changes nothing the layer does".
+   This was not measured.
+   Fix: measure it (two orders of the same variable), or say that it is assumed.
+
+9. S  Step 9 / ToolOf.
+   - Layer 1.3.275's library also holds the ID "UNASSIGNED-Debug-Printf", in mixed case. `find("DEBUG-PRINTF")` misses
+     it, so the header's "DEBUG-PRINTF printf" rule does not cover every printf ID.
+   - "UNASSIGNED-DEBUG-PRINTF" is the tool's setup error (Step 5, case 5). ToolOf calls it DebugPrintf, so a reader that
+     keeps every DebugPrintf message's PrintfText, as Test109:289-290 does, would return "Setup Error. Detail: ..." as if
+     the shader had printed it.
+   Fix: take printed text only from WARNING-DEBUG-PRINTF (or INFO severity), and say so.
+
+10. S  lesson.md:226-228. "GPU-assisted validation and best practices are measured ... but not tested: the first would
+    need a shader written to go wrong". Test109Spirv.hpp is already generated from GLSL, and kPastTheEnd is three
+    lines, so the reason is weak.
+    Fix: add the test (it needs case X's environment request), or give the real reason.
+
+11. S  fixit 109a page.md:6 and main.cpp:2. "two messages as layer 1.3.275 wrote them in Lesson 109". Lesson 109
+    recorded only invocation 2's message whole (make.out:72-73). Invocations 0 and 3 appear only as what follows the
+    last bar (make.out:19-22), so their whole texts are rebuilt.
+    Fixed Printf.hpp also still strips "(): " without Lesson 109's starts_with("vk") check. That is harmless for its
+    four cases, but it differs from PrintfText.
+    Fix: "two messages in the form layer 1.3.275 wrote in Lesson 109", or use invocation 2's recorded message.
+
+12. S  lesson.md:76, 99, 101 are single source lines of 150 to 190 characters, unlike the rest of the file's 120-column
+    wrap. This is cosmetic only; the built page is unaffected.
+
+Checked and correct
+- make.out:1-7, 8-14, 15-22, 23-40, 41-62 and 63-79 say what the text says: the access info fields; byte 403 of 64;
+  invocation (1, 0, 0); INFO severity; four prints; two specialuse/deprecated warnings; the 64 and 256 allocations and
+  the bind warning between them; 02968 and "Debug Printf disabled"; VK_SUCCESS; loader "no", layer "yes"; the env cases.
+- The 08613 text ("If the robustBufferAccess feature is not enabled, and any VkShaderEXT bound to a stage ...") and the
+  06936 text match validusage.json 1.3.275. The 02968 words are exact.
+- VK_EXT_validation_features is deprecated by VK_EXT_layer_settings (vk.xml:20171). The manifest's "enables" setting
+  has env VK_LAYER_ENABLES. RunApps sets it.
+- Test109's kHazard, kPrintf and kBest equal make.out case 7 joined at its breaks.
+- Lesson 26 (sync validation in its tests), Lesson 68 (barriers), Lesson 78 (robustBufferAccess), Lesson 107 Step 4
+  (printf, and InstanceBuilder asking the loader), Lesson 108 Step 2 (the fill at offset 2) and Lesson 10's messenger
+  passing only the message text (Instance.hpp:28) are as cited.
+- _putenv_s removes a variable given an empty value; MSVC has no setenv. Said plainly as not run here.
+- sim/step-0.txt 3-16 is correct, and the step outputs match sim/step-8/9. "Two need a GPU and the validation layer" is
+  right (tests 4 and 5).
+- mutations.out: 12 mutations, 11 CAUGHT, 1 MISSED ("sync anywhere"), and the reason given holds (strings scan).
+- Fixit 108a (the warm-up): broken fails as described, fixed passes.
+- Fixit 109a: broken reads only "b" of "a | b", fixed passes, the hints match Lesson 109 Step 9.

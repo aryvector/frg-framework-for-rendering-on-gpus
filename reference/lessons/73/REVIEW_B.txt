@@ -1,0 +1,79 @@
+REVIEW_B of Lesson 73 "Sparse resources" (independent reviewer, 2026-11-11)
+
+SUMMARY: builds; all 19 tests are passable from job, idea and rules alone; numbers, VUIDs and quotes check out. 1 E (a
+false "exactly" in Step 11's idea), 4 G (a VUID B_NOTES could not confirm does apply; three halves of rules no test
+catches, unmarked), 4 S. The Part 2 terminal still shows the old path (sim/ not regenerated).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/73 /home/you/gpud-course --out
+  /tmp/work-0/rv6774/73.html (built); read Part 3 as text top to bottom.
+- Read lesson.md, B_NOTES.txt, backup /tmp/work-0/backupB/73.lesson.md (Parts 1-2 and the end identical but for the
+  Step 8 path; every old @why row is in a rule), answer/src/GpuMemory/Sparse.cpp, include/GpuMemory/Sparse.hpp,
+  ImageView.hpp (MipExtent takes a VkExtent3D), tests/Test73Sparse.cpp (every body), sim/summary.json, diagrams.py
+  (bind_flow and rules: words only), renders/make.out, mutations.py, .out.
+- sim/chunks.json equals the answer's step blocks 9 to 13.
+- validusage.json (1.3.275): 01722, 01105, VUID-vkCmdCopyBufferToImage-imageSubresource-07971, both
+  bindCount-arraylength VUIDs, VUID-vkDestroyFence-fence-01120: present, words as used.
+- Spec sparsemem.adoc 1367-1368 ("not automatically ordered against command buffer execution, even within a single
+  queue"), 1741-1742 ("Within a batch ... more than once"), 1377-1378 (mip tail only with the opaque bind), and
+  1735-1737 (see finding 2).
+- Cross-references: Lesson 48 Step 9 is MipExtent; Lesson 15 Step 5 is VK_TIMEOUT as "not yet", ErrorCode::Timeout.
+- make.out: R16G16B16A16_SFLOAT tile 128 x 64 (line 12), "sparse requirements: 1" (16), 9a/9b/9c/9h as cited.
+- tools/check_api_names.py: 0 flagged.
+- Times of sim/: step-0.txt 2026-11-08 10:34:14, summary.json 10:35:37, chunks.json 10:29:39 (UTC); unchanged at 13:34.
+
+Findings
+
+1. E, Step 11, The idea: "These are exactly the rules the layer let through in Step 7, with the rule of Step 5 that the
+   engine adds". The function also checks a level past the last (01722) and a level in the tail, which Step 7 never
+   measured, and its "does not fit" line covers 9f, which the layer did report (01101). The sentence then goes on to
+   put the level check first, so the page contradicts itself. Fix: "Most of these are the rules the layer let through
+   in Step 7 (its figure lists them), with the rule of Step 5 the engine adds; two more come first, the level: one that
+   does not exist (01722) and one in the tail, which is bound whole (Step 3)."
+
+2. G, Step 13, rule "after VK_TIMEOUT, vkQueueWaitIdle ...; then, on every path, the fence destroyed": the reason "a
+   fence still in use must not be destroyed" is stated as Vulkan's rule with no VUID. B_NOTES says the writer could not
+   confirm that vkQueueBindSparse is a queue submission command. The spec says it is: sparsemem.adoc 1735-1737,
+   "vkQueueBindSparse is a <<devsandqueues-submission,queue submission command>>, with each batch defined by an element
+   of pBindInfo". So VUID-vkDestroyFence-fence-01120 applies: "All queue submission commands that refer to fence must
+   have completed execution". Fix: cite it, with the sparsemem.adoc sentence as the link.
+
+3. G, Step 11, two halves of rules no test catches, not marked:
+   (a) rule "a tile at or past TilesInLevel ...; the next checks still run": in the only test (253-259) the three
+       bindings each break one rule, so a `continue` after the outside line passes it too (REQUIRE size 3). No
+       mutation.
+   (b) rule on aliasing: "in a level that exists and is not in the tail" for the earlier binding: no test has an
+       earlier binding in a bad level on the same page. B_NOTES lists it as "checked only by reading it", but the page
+       does not say so.
+   Fix: add "checked only by reading it" to both, as the page already does for pageBytes 0 and a tile of no size.
+
+4. G, Step 13, rules "after VK_TIMEOUT, vkQueueWaitIdle" and "on every path, the fence destroyed": only the "no fence
+   given" mutation reaches the timeout path, where the fence was never submitted, so leaving out the vkQueueWaitIdle,
+   or destroying the fence before the wait, is caught by no test (no mutation measured either). Fix: "checked only by
+   reading it" in both reasons.
+
+5. G (small), Step 9, rule "TileCount ... in 64 bits ... the product is taken in uint64_t": no test has a product near
+   2^32; the 32-bit product passes every test. Fix: "checked only by reading it".
+
+6. S, Part 2, Step 8 terminal (sim/step-0.txt 3-44, 2026-11-08 10:34:14): every line says "in src/Sparse.cpp"; the table
+   and Step 9's job say frg/src/GpuMemory/Sparse.cpp. sim/ predates the module layout; regenerate before shipping.
+
+7. S, Steps 9 and 11, "Compare with mine": Name and SameTile are above the //@@ step 9 marker (answer lines 7-18), so no
+   step shows them; Step 11's hint and pseudocode ask for them. As B_NOTES says: move them inside the step 11 block.
+
+8. S, Steps 12 and 13: no rule says whether the errors are logged. The answer logs none (Sparse.cpp has no log
+   category), unlike Lessons 67 and 69, whose rules say "logged". No test reads a log here, so it is not needed to
+   pass, but a learner following the engine's habit will log them and then wonder. Fix: one rule each, "not logged:
+   the caller decides" (or whatever the maintainer intends), with Lesson 15 Step 5's "logged by no one" for Timeout.
+
+9. S, Step 13, rules: rows 2 to 7 read as the call sequence (the family query, one VkBindSparseInfo, a fence,
+   vkQueueBindSparse, vkWaitForFences, vkQueueWaitIdle, destroy, then the results), and the figure gives the same
+   order. The order that matters (wait before destroy; results decided after the fence is gone) is a real
+   requirement; the rest is the pseudocode's. Consider saying the requirements ("done when it returns"; "the fence is
+   never destroyed in use"; "a failed bind is reported before the wait's result") and leaving the call order to the
+   held parts.
+
+Checked and true (no finding): every value the tests compare (8 x 5, 4 x 3, 2 x 2, 1 x 1, 63, 56, (128, 256), (128,
+128), 104 x 88, 116 x 44 at 384, 56 and 2 pages, the line counts and words of ValidateTileBindings, 0xFFFFFFFFFFFF0000
+wrapping to 0) is in a rule; the five MISSED mutations are the ones the rules and Step 14 call "checked only by reading
+it"; the @checks notes of Steps 12 and 13 agree with summary.json and the @seen counts.

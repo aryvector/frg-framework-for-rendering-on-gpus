@@ -1,0 +1,116 @@
+REVIEW_D of Lesson 95 "The visibility buffer" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move of the shaders is complete and correct. The course's apps/lesson95 holds only README.md, expected.spec and
+floor.bin. reference_apps/lesson95 holds all five files, each equal to answer/ without its markers. The two given
+shaders are backed up in /tmp/work-0/d95/given. No other lesson, README, fixit or practice item names Lesson 95's
+shaders or its Steps 7 to 11. The new Steps 7 to 10 are sufficient: from the job, idea, figures and rules alone, a
+learner can write all five files and pass all five stages. Every rule I checked is true of the answer, the spec,
+RunApps.sh, the headers and the registry.
+
+Rule T, the main question, measured: a forward app that keeps the rebuild's shader.frag in the folder, unused, passes
+all five stages, 6 of 6. The page says this is possible (Step 4) but had not measured it. I also measured a small
+change that makes only a real visibility buffer pass. The rebuild marks a pixel white when its right-hand neighbour
+holds another triangle's id. Then a check at (48, 84) passes the reference app and fails the forward app (finding 1).
+That change adds a feature, so it is for the maintainer to decide.
+There is one wrong reason (finding 2), one claim cited to a run that never checked the picture (finding 3), and two
+small points.
+Verdict: settle findings 1 to 3 before the lesson counts as done. Finding 1 needs the maintainer's yes.
+
+What I ran (my scratch: /tmp/work-0/rvD/r959697; scratch course assembled as run_reference_apps.sh does; every run
+FRG_NO_RECORD=1, nice -n 10, one RunApps at a time)
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/95 /home/you/gpud-course --out
+  /tmp/work-0/rvD/r959697/95.html: "wrote ...". It differs from the course's page only in the bottom navigation
+  (5 diff lines). '"frg/' 0 times, 'frg/include/frg' 0 times.
+- check_api_names.py: nothing for this page (its two flags are Lessons 86 and 90). check_prose.py: "prose rules on
+  178 pages: 0 faults". term_links.py on the page: every link is in the right sense (terms95.txt).
+- Playwright, 390 px, all 12 held parts pressed and held: {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}.
+  Figures at 390 and 1280 px (shots/95-*-figNN.png): rebuild and passes are flowcharts in words, readable at 390.
+- The reference app, through RunApps:  6 of 6 passing.  All five stages passed for lesson 95.
+- answer/ without markers against reference_apps/lesson95: all five files the same. Given copies against the answer:
+  vis.vert differs only in comments; fullscreen.vert is now three lines at #version 450 (was one line at 460), the same
+  triangle.
+- The forward cheat (exp95/: main.cpp draws the floor forward into the frame with fwd.vert and fwd.frag, frame cleared;
+  vis.vert, vis.frag, fullscreen.vert and the reference shader.frag are left in the folder, unused):
+    6 of 6 passing.   All five stages passed for lesson 95.
+- The edge experiment (exp95edge/: the reference shader.frag plus five lines that turn a pixel white when the id at
+  (x + 1, y) is not 0 and not its own; spec95edge: the spec plus "pixel 48 84 rgb 255 255 255 tol 4"):
+    reference with the edges:  7 of 7 passing.  All five stages passed.
+    white pixels in the frame: 142; predicted from floor.bin and the camera by exact rasterisation (ids95.py): 142,
+    the same 142 pixels.
+    the forward cheat, against spec95edge:
+      FAILED   EXPERIMENT a triangle edge the ids know
+               pixel (48, 84) is rgb(51, 76, 140), expected rgb(255, 255, 255)
+      6 of 7 passing.
+  (48, 84) is in triangle 0 and (49, 84) in triangle 1. Their centres are 0.54 px and 0.40 px from that edge, well
+  above any GPU's sub-pixel step (Vulkan's minimum subPixelPrecisionBits is 4, 1/16 px).
+- No hand-over (exp95nohand/): stage 4 "SYNC-HAZARD-READ-AFTER-WRITE". Its out.png checked with
+  shadertool.sh --check-image: "6 of 6 passing".
+- glslangValidator: GLSL's cross on two vec2: "ERROR: c2.frag:3: 'cross' : no matching overloaded function found".
+  A user function float cross(vec2, vec2) compiles (rc 0).
+- Re-read: make.out 1-23, r32ui.out, variants.out at every range the page cites (228-257, 258-307, 308-317, 318-337,
+  338-358, 359-368) and every table row's FAILED lines; sim/summary.json and step-0/7/8/9/10.txt against every
+  @checks and @seen note (all true).
+- VUIDs in validusage.json: vkCmdDraw-magFilter-04553, VkShaderModuleCreateInfo-pCode-08740,
+  VkWriteDescriptorSet-descriptorType-00337, VkGraphicsPipelineCreateInfo-layout-07988,
+  VkDescriptorImageInfo-imageLayout-00344, vkQueueSubmit2-commandBuffer-03878: each says what the page says.
+- Cross-references looked up: Lesson 05 Step 7, 06 Step 6 (AddExtensionStruct), 11 Step 5 (HostVisible coherent),
+  21, 26 Steps 14 and 22 (SamplerBuilder's setters are in Step 22; its defaults are linear, Sampler.hpp lines 34-36),
+  30, 31, 56 Step 8, 75 Step 3, 83 Steps 7 and 8, 94 Steps 2, 3 and 8: true, except finding 2. Lesson 83's app
+  (answer/main.cpp) has the probe, the four commands and their buffer that Step 7 takes out.
+- The checked pixels, worked out from the camera (my script): each lies 2.3 px or more from a checker border, except
+  (96, 68), which is 0.47 px from one. The rebuild and the rasterizer agree far closer than that.
+- Not applicable: no shader of this lesson uses subgroups, so item Q (LP_NATIVE_VECTOR_WIDTH) has nothing to test.
+
+Findings
+
+1. [G] Rule T: a forward app passes every stage; a small, measured change makes only the visibility buffer pass.
+   Where: Step 4's last paragraph, Step 10, README "What the checks cannot see", expected.spec.
+   Why it passes: stage 3 reads only shader.frag, and the picture is the same either way. A visibility buffer draws the
+   same frame as forward shading; on this floor they differ in 8 edge pixels only (make.out line 4). I measured the
+   cheat (What I ran): it passed 6 of 6. The page's sentence "That much is yours to keep honest" is true, but it had
+   not been measured.
+   The change: the visibility buffer knows, at every pixel, which triangle is there, and a forward pass does not. Let
+   the rebuild draw a pixel white when its right-hand neighbour shows another triangle (not the sky). Add one check
+   at (48, 84), white. Measured: the reference with that change passes 7 of 7, and its 142 white pixels are exactly
+   the ones the geometry predicts. The forward cheat fails (48, 84), rgb(51, 76, 140). None of the six existing checks
+   is on such an edge, so all still pass.
+   The texelFetch of the neighbour must stay inside the target (x + 1 < width), or it reads out of bounds, which is
+   undefined. That becomes a rule with its reason.
+   Fix (needs the maintainer's yes: it adds a feature to the rebuild): a rule in Step 10, its pseudocode, a step-4 row
+   ("the frame shaded forward, shader.frag unused: passes without the edge check; fails (48, 84) with it"), the
+   README, the spec, appsim, and the figure's last box. Nothing inherits 95's shader.frag: Lessons 96 and 97 write their
+   own resolves. Lesson 96 has the same opening (its finding 5).
+   If it is not taken, at least write the measurement into Step 4: "measured: an app that drew the floor forward and
+   kept an unused shader.frag passed all five stages".
+
+2. [E] Step 8, rule "the render area, the viewport and the scissor": its reason says "The viewport and scissor are
+   dynamic state, set after the pipeline is bound (Lesson 83, Step 8)". Lesson 83, Step 8 says the opposite. They may
+   be set at any point of the command buffer before the draw, since this pipeline's state is dynamic and its bind does
+   not undo them. Measured there: "both set before the rendering begins and before the pipeline is bound: all seven
+   pass". The pseudocode's order (Bind, then viewport) is fine. The reason states a constraint that does not exist.
+   Fix: "dynamic state: set before the draw, at any point of the command buffer (Lesson 83, Step 8)".
+
+3. [S] Step 8: the idea says "(Step 4: the hand-over left out drew the right picture, and synchronization validation
+   said so)", and the hand-over rule says "and the picture was right (Step 4)". Step 4's run stops at stage 4
+   (variants.out 204-214), so no picture was checked there. The claim is true. I measured it: that variant's out.png
+   passes all 6 picture checks (shadertool --check-image). And Lesson 94, Step 3 measured the same for its own app.
+   Fix: cite Lesson 94, Step 3, or add this measurement to renders/ and cite it.
+
+4. [S] Step 10 hint: the pseudocode's cross(a, b) is not GLSL's. GLSL's cross takes only vec3. Called on two vec2s it
+   fails to compile with "'cross' : no matching overloaded function found" (measured); a function of one's own on
+   vec2 compiles. The pseudocode's note defines it, but a learner reads "cross" and reaches for the built-in. Fix: add
+   to the hint "GLSL's cross is for vec3 only: write the 2D one yourself (a function on two vec2s compiles)".
+
+5. [S] Kept: the old README's "What you should see" ("The floor from above its near edge, the checker shrinking into
+   the distance, the sky black") is gone from the new README. Lesson 97's README kept its own. Fix: put it back.
+
+Checked and true (no finding): the move (point 6 of the brief); every rule of Steps 7 to 10 against the answer and
+RunApps.sh. That covers stage 3 picking shader.frag first and, before it exists, vis.frag (step-9.txt), the
+FileNotFound-free stops of Steps 7 and 8, and the contract block, which is identical to the answer's declarations and
+labelled as the contract. Every number: 160 by 120, 54 indices, the camera, the checker constants, the four expected
+colours, the full-screen corners. The full-screen triangle is a back face to the builder's default (area -8 in
+framebuffer coordinates, front face counter-clockwise), as measured. The undefined behaviour is named as undefined:
+the read past the index buffer, and DONT_CARE's contents. The pseudocode keeps every exact string. The figures give
+no lines. The Windows sentence says that run predates the move. The spec's two changed hints print no answer line.
+Kept: every old @write fact and @why reason is in a rule, hint or pseudocode.

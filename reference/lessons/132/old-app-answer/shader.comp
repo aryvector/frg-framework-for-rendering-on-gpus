@@ -1,0 +1,62 @@
+//@@ step 8
+#version 460
+#extension GL_EXT_ray_query : require
+// A low-poly sphere shaded with smooth normals, and a small sphere casting a real shadow on it. Shadow rays are traced
+// against the flat triangles the smooth normals pretend are round; each starts from Hanika's shifted, offset origin.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 2, std430) readonly buffer Positions { vec4 position[]; };
+layout(set = 0, binding = 3, std430) readonly buffer Normals { vec4 normal[]; };
+layout(set = 0, binding = 4, std430) readonly buffer Indices { uint index[]; };
+const vec3 L = normalize(vec3(1.0, -0.25, 0.2));       // a directional light from the side: the terminator crosses the face
+//@@ step 9
+vec3 OffsetRayOrigin(vec3 p, vec3 n) {                                                   // Lesson 129's, in GLSL
+  ivec3 of = ivec3(256.0 * n);
+  vec3 stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                          p.z < 0.0 ? -of.z : of.z));
+  return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+              abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+              abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+bool Blocked(vec3 o, vec3 d) {
+  rayQueryEXT s;
+  rayQueryInitializeEXT(s, scene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, o, 0.0, d, 100.0);
+  while (rayQueryProceedEXT(s)) {}
+  return rayQueryGetIntersectionTypeEXT(s, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+}
+//@@ step 8
+void main() {
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(px, ivec2(128)))) return;
+  vec2 q2 = (vec2(px) + 0.5) / 128.0 * 2.0 - 1.0;
+  vec3 eye = vec3(0.0, -3.6, 0.5), fwd = normalize(-eye), right = normalize(cross(fwd, vec3(0, 0, 1))), up = cross(right, fwd);
+  vec3 dir = normalize(fwd + (q2.x * right - q2.y * up) * 0.57735027);
+  vec3 bg = vec3(0.12, 0.13, 0.16), albedo = vec3(0.85, 0.8, 0.75), ambient = 0.04 * albedo;
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, eye, 0.001, dir, 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionTriangleEXT) { imageStore(frame, px, vec4(bg, 1)); return; }
+  uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
+  vec2 b = rayQueryGetIntersectionBarycentricsEXT(q, true);
+  float w0 = 1.0 - b.x - b.y;
+  uint i0 = index[3u * prim], i1 = index[3u * prim + 1u], i2 = index[3u * prim + 2u];
+  vec3 A = position[i0].xyz, B = position[i1].xyz, C = position[i2].xyz;
+  vec3 nA = normal[i0].xyz, nB = normal[i1].xyz, nC = normal[i2].xyz;
+  vec3 p = w0 * A + b.x * B + b.y * C;                                               // on the flat triangle
+  vec3 ns = normalize(w0 * nA + b.x * nB + b.y * nC);                                  // the smooth normal
+  float lit = max(dot(ns, L), 0.0);
+//@@ step 9
+  if (lit > 0.0) {
+    vec3 ng = normalize(cross(B - A, C - A)); if (dot(ng, ns) < 0.0) ng = -ng;         // the flat one, outward
+    // Hanika: move p towards the curved surface the vertex normals describe: for each vertex, the
+    // point projected onto that vertex's tangent plane if p lies below it, blended by barycentrics
+    vec3 tA = p - A, tB = p - B, tC = p - C;
+    tA -= min(dot(tA, nA), 0.0) * nA; tB -= min(dot(tB, nB), 0.0) * nB; tC -= min(dot(tC, nC), 0.0) * nC;
+    vec3 o = OffsetRayOrigin(w0 * (A + tA) + b.x * (B + tB) + b.y * (C + tC), ng);
+    if (Blocked(o, L)) lit = 0.0;
+  }
+//@@ step 8
+  imageStore(frame, px, vec4(albedo * lit + ambient, 1));
+}
+//@@ end

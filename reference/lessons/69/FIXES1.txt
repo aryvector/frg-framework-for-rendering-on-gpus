@@ -1,0 +1,79 @@
+FIXES1 of Lesson 69 "Events and split barriers" (answers REVIEW1.txt, 8 November 2026)
+
+All 9 findings fixed; none rejected. Files changed: lesson.md, diagrams.py (plan), renders/mutations.py,
+renders/mutations.out, NEW renders/hang.out (finding 1's measurement), sim/ (re-simulated), answer/src/Events.cpp and
+the same code in engine_reference/refimpl.cpp (PlanSplits), the course's frg/include/frg/Events.hpp (SplitPoint and
+PlanSplits docs; make_headers_md.py run), frg/tests/Test69Events.cpp (one new test, 14 now; sync_test_titles.py run),
+fixit 68a's page.md (finding 9). measure69.cpp and make.out are unchanged, so no @terminal range of make.out moved.
+
+1. E  The GPU test hung for ever on a RecordSetEvent that records nothing. Fixed in the test, not the engine (the test
+   process must not be put at risk; the engine's ImmediateSubmit stays as Lesson 15 teaches it). Test69Events.cpp has
+   RunBounded: it records into a buffer of the kit's pool, submits with a Fence, and waits with Fence::Wait(5 s)
+   (Lesson 15's Wait maps VK_TIMEOUT to ErrorCode::Timeout). On Timeout the GPU is still running commands that use
+   everything the test made, so nothing may be destroyed: the test prints, in the plain reporter's form,
+   "FAILED   <its title>" and why ("the commands were still running after 5 seconds. A wait for an event that nothing
+   set waits for ever (Lesson 69, Step 4): does RecordSetEvent record vkCmdSetEvent2, with this event and this
+   dependency info? ... the run stops here, and the tests after this one did not run."), flushes, and std::_Exit(1),
+   as measure69 leaves its processes. (TestMain's own crash path does the same: it names the test and the run ends.)
+   No hazard or layer misuse is added to the test process: the reference passes with the layer silent (watch.New() == 0).
+   The test's hint says a run ending after five seconds means a wait for an event nothing set. Step 12 says so too.
+   Measured (renders/hang.out): the reference with RecordSetEvent's body emptied, built against the new tests,
+   "FrgTests -r=plain -ts=L69": the FAILED line and message, exit status 1, real 0m5.285s. Before the fix the same
+   mutation was still hung after 240 s (REVIEW1). Mutation 'set: nothing recorded' added to mutations.py: CAUGHT ("no
+   summary: the run stopped, exit 1", the FAILED line); mutations.py now says so instead of '?' when a run ends early.
+
+2. G  SplitPoint::writer on write-after-read edges. Fixed by documenting, not renaming (only Lesson 69 uses it): the
+   header says writer is the earlier pass of the edge, usually a writer, only a reader on a write-after-read edge, and
+   reader the later one, which may write; Step 6 says "its set after the earlier pass and its wait before the later";
+   Step 11 has a Why "writer may only read". Test "Every edge is planned, on every resource it shares" gains a
+   write-after-read edge (r reads 5, then w writes 5): edges[0].writer is r. Checked that Lesson 65's DependenciesOf
+   gives such edges (refimpl: an edge when either access writes).
+
+3. G  Resource order untested. Fixed: in the same test, u reads 5 then 4 (declared descending), both written by w; the
+   plan must list resource 4 before 5. Mutation 'split: resources unsorted' (the reviewer's): now CAUGHT (17 of 18).
+
+4. G  The unreported write-after-write in Step 3's case 4. Fixed: "X's write after W's is a write-after-write as well,
+   which nothing orders either, and layer 1.3.275 did not report it: one error in all here (renders/words.out), the
+   read. The layer is not a proof." Checked: make.out case 4 has no "errors in all" line (one error); words.out's one
+   entry for it is the read-after-write.
+
+5. G  PlanSplits ignored passes between that touch the resource. Fixed in the engine, as the review's "better still":
+   split now needs a pass between the two in the order AND no pass between that uses the resource (answer and refimpl,
+   identical logic: room = position[reader] > position[writer] + 1, then false if any order[k] between uses it). Step 6
+   says what the plan decides and what it does not (barriers are Lesson 66's BarrierFor of the two sides; a resource used
+   between has that pass's own edges, whose barriers say its layout); Step 11 item 3 and a Why "no pass between that uses
+   it". Header doc likewise. New test "Work between that touches the resource keeps the barrier whole" (a writes 0,
+   b reads 0, c writes 0: a->c not split; with b on resource 1 only: split). This changed one existing expectation:
+   in Four() with order b, a, c, d the edge a->d on 0 has c between, which reads 0, so it is no longer split ("Every edge
+   is planned": CHECK_FALSE, message says why); the plan figure's third edge now reads "c, between, reads 0: one
+   barrier, before d" (grey) and its caption names both reasons. Mutation 'split: work between ignored': CAUGHT.
+
+6. S  VUID 03832 for the reset. Fixed in Step 5: the VUID quoted (validusage.json text), and why the recommended reset
+   after the wait satisfies it (the reset at the stage of the work after the wait: COMPUTE_SHADER in measure69,
+   COPY in the GPU test; that work waits for the wait, the reset for that work).
+
+7. S  VUID 03941 for DEVICE_ONLY. Fixed in Step 8's Why: "brings its own rule, VUID-vkSetEvent-event-03941: "event must
+   not have been created with VK_EVENT_CREATE_DEVICE_ONLY_BIT"" (validusage.json text).
+
+8. S  Unsigned wrap for an invalid order. Fixed in the engine: positions compared with ">", so an edge whose passes
+   are the wrong way round is never split; Step 6 and the header say the order must be valid (OrderIsValid); Step 11
+   has a Why for ">". Test "A barrier with work between its two passes can be split" checks the order c, b, a, d gives
+   a->c no split. Mutation 'split: wraps when out of order' (the old subtraction): CAUGHT.
+
+9. S  Fixit 68a's "line 8" and "The picture was right". Fixed in fixits/68a/page.md: "case 3", "B was right before and
+   after". verify_fixits.sh 68a: ok. 69a: ok, unchanged.
+
+What I ran
+- python3 mutations.py COURSE (22 mutations): unchanged 18 of 18; 21 CAUGHT, 1 MISSED (event: not device-only, as the
+  page has said all along). The page: "Of 22 small changes ..., 21 were caught", and the new sentence on the hang.
+- The hang measurement above (renders/hang.out).
+- simulate.py every, then run 69: step 0: 0 of 14, 8: 1, 9: 4, 10: 9, 11: 14; final 14 of 14; upto exit 0. @terminal
+  sim/step-0.txt now 3-49; @seen of Steps 9-11 filled from the simulation.
+- bash build.sh 69: no names flagged, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults;
+  term links read, all in their sense. The plan figure screenshotted from the built page and looked at.
+- verify_fixits.sh 67a 68a 69a: all ok.
+
+Left for the course owner: when a test's commands never finish, the run ends (std::_Exit) after the FAILED message, so
+an "upto" run stops at Lesson 69 and records no result for the lessons after it in that run. That is the only safe
+choice found (nothing the GPU still uses can be freed, and a host vkSetEvent on a device-only event is forbidden), but
+it is a policy the owner may want for every GPU test that can wait on the learner's synchronization.

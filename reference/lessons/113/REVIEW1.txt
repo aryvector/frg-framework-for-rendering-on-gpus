@@ -1,0 +1,120 @@
+REVIEW1 of Lesson 113 "Testing: from the spec to a test" (independent reviewer, 7 November 2026)
+SUMMARY: 6 errors (E), 8 gaps (G), 10 suggestions (S). Every run reproduces what the page shows: the measurements, the judge, the fixit, the matrix, the narrow test and the registry wording all match. What is wrong is in the explanations. The Step 10 2^63 reasoning has bad arithmetic. The Step 4 figure says "a whole stride more". The intro promises pretend devices. Step 1 and Step 7 promise more than the tests deliver: there is no allowed side for 09439, and a run cannot see firstQuery. Two reviewer mutants from that last point pass the reference tests.
+
+What I ran (scratch: /tmp/work-0/rev113)
+- bash /tmp/bundle/verify_judges.sh /home/you/gpud-course 113 (once): "ok 113 shipped: not passing; answer: PASS". The regenerated judge/shipped.txt and judge/answer.txt are byte-identical to the earlier copies.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 113a (once): "ok 113a broken: not passing; fixed: PASS". broken.txt and fixed.txt are byte-identical to the earlier copies.
+- bash renders/make.sh again: make.out and words.out are byte-identical to the shipped ones.
+- python: the Step 1 table against validusage.json 1.3.275, with tags stripped: all 9 rows are word for word. VUID-vkCmdWriteTimestamp2-None-03864 and vkCmdCopyQueryPoolResults-None-09402 exist with the meaning the page gives.
+- Compared answer/MyTests.cpp, step by step, with the 4 "Compare with mine" blocks in the HTML: all exact.
+- Checked by hand: the @terminal ranges (make.out 1-30, 31-53, 54-62, 63-93; narrow.txt 14-34; sim/step-0 6-26) against the text; FAILS in diagrams.py against matrix.txt (identical); the @tests lists against judge/answer.txt (identical); the What-you-see-now blocks against sim/step-9..12.
+- Re-derived every number in Step 2's and Step 10's cases: the ends 96, 96, 48, 24, 24, 48, 120, and each broken case giving exactly one problem.
+- Reviewer mutants of QueryCopy.cpp (/tmp/work-0/rev113/mut/10..16.cpp), judged with the reference tests on a course copy (course.sh), result in mut/mut-answer.txt:
+    10 QueryCopyEnd without its overflow guard           caught (edges, by the QueryCopyEnd == max check only)
+    11 PARTIAL refused on every pool type                  NOT CAUGHT
+    12 RecordQueryCopy passes firstQuery 0                 NOT CAUGHT
+    13 00819 with > instead of >=                          caught (each rule)
+    14 firstQuery + queryCount summed in 32 bits           NOT CAUGHT (expected; noted only)
+    15 32-bit stride not checked against 4                 NOT CAUGHT
+    16 RecordQueryCopy passes poolQueries - firstQuery     NOT CAUGHT
+- The reference test binary run with the layer disabled (VK_LOADER_LAYERS_DISABLE=~all~): 64 assertions, so Step 11's test skipped. Run with no driver (VK_ICD_FILENAMES=/nonexistent): 34 assertions, so both GPU tests skipped. Step 13's "elsewhere they skip" holds.
+- CPU probe of the subject (/tmp/work-0/rev113/cpu/t.cpp, t2.cpp): queryCount 0, firstQuery past the pool, overflow, an occlusion pool with PARTIAL, 32-bit stride 22.
+- Rendered the 5 figures with playwright (fig0..4.png). At 390 px the page has no horizontal scroll (scrollWidth 390).
+- tools/check_api_names.py: 0 flagged.
+- Web: the 1.3 man pages of vkCmdCopyQueryPoolResults and vkGetQueryPoolResults (registry.khronos.org). I could not fetch the spec chapter section "#queries-operation-memorylayout" itself: docs.vulkan.org is not on this session's allowlist.
+
+Findings
+
+1. E  lesson.md:231 (Step 10, Why "2^63"); answer/MyTests.cpp:150 (the same case).
+   What is wrong: "three strides of it wrap round to a small number in 64 bits; a check that wraps allows a copy past any buffer" is false for 2^63. 8 + 3*2^63 + 16 mod 2^64 = 2^63 + 24 = 9223372036854775832, which is not small. A wrapping check still refuses this copy with 00824 as its only problem.
+   Evidence: python; mutant 10 (no overflow guard) gives "end 9223372036854775832, 1 problem(s)" for stride 2^63. The reference catches mutant 10 only through CHECK(QueryCopyEnd(huge) == ~0), never through the "a buffer the results do not fit" loop.
+   Fix: use stride ~VkDeviceSize(7) = 2^64 - 8 (a multiple of 8). Wrapped, its end is 8 + 3*(2^64-8) + 16 = 0 mod 2^64. On mutant 10 it gives "end 0, 0 problem(s)"; on the correct subject, "end 2^64-1, 1 problem (00824)" (probe t2.cpp). Then the Why is true and both checks catch a wrap. Change Step 10 item 4, the Why row and the code comment to match.
+
+2. E  diagrams.py:77 and :79 (figure "line", Step 4).
+   What is wrong: the red box from 96 to 104 is labelled "the layer's whole stride more", and the text says "The layer asks for a whole stride more." The layer asks for 8 bytes more (104 against 96), not a stride (24) more. It counts a whole stride for the last query in place of that query's 16-byte result. The page text at lesson.md:96-97 says this correctly.
+   Fix: label "the layer's 8 bytes more", and "The layer counts a whole stride for the last query, not its 16 bytes: 8 bytes more."
+
+3. E  The HTML intro paragraph (the "Each step is small..." labels block), generated by /tmp/bundle/lessonkit/lesson.py:225.
+   What is wrong: "it runs them on the correct code and on planted bugs, on this GPU and on pretend smaller ones." judge.txt for 113 names one world, "this"; there are no pretend devices. The same boilerplate is false on the pages of 53, 54 and 72, which also have one world each (grep -c '^world:' testing/*/judge.txt).
+   Fix: in lessonkit, write that clause only when judge.txt has more than one world. Otherwise: "on this GPU".
+
+4. E  lesson.md:59 ("Each rule gives two tests. ... The other sits on the allowed side of its edge") and lesson.md:143 ("each edge, allowed: the allowed side of every rule").
+   What is wrong: 09439 has no allowed-side case. Its allowed side is PARTIAL on a non-timestamp (occlusion) pool, and the reference tests use timestamp pools only.
+   Evidence: mutant 11, which refuses PARTIAL on every pool type, is NOT CAUGHT. The probe gives an occlusion copy with k64|PARTIAL "end 96, 0 problem(s)" on the correct subject.
+   Fix: add the Step 10 edge "PARTIAL on an occlusion pool" (type VK_QUERY_TYPE_OCCLUSION, flags k64 | PARTIAL; no problem; end 96) with a Why row ("09439 is for timestamp pools only"). Optionally plant it as a bug. It needs no GPU, so Step 11 is unaffected.
+
+5. E  lesson.md:148-149 (Step 7, "a run: ... A recording that does not do what was checked shows.") and lesson.md:123-125 (Step 5).
+   What is wrong: the claim is too wide. Step 12's run copies first 0, count 4: the whole pool. So a RecordQueryCopy that passes the wrong firstQuery or queryCount writes the same bytes.
+   Evidence: mutant 12 (firstQuery passed as 0) and mutant 16 (count passed as poolQueries - firstQuery) are both NOT CAUGHT.
+   Fix: either narrow the words ("wrong flags, offset or stride shows"), or add a third copy to Step 12 that tells queries apart: firstQuery 1, queryCount 2. Check each copied value against vkGetQueryPoolResults of query firstQuery + i, which Lessons 80 and 81 already teach, and keep the 0xAB scan. The scan catches 16, which writes a third result at bytes 56-71. The value comparison catches 12.
+
+6. E  testing/113-from-the-spec-to-a-test/subject/QueryCopy.cpp:53 (00824 check).
+   What is wrong: with queryCount 0 and dstOffset past the buffer, QueryCopy reports 00824 as well as 00819. The probe gives "count 0, offset 136 of 128: 2 problem(s)". The header's own rule (QueryCopy.hpp:14, "the buffer holds, from dstOffset, the result of each query") is kept when there are no queries. The page says so too: lesson.md:230, "no queries need no storage". So the subject breaks its documented rule in one corner. No test reaches it, so nothing on the page changes.
+   Fix: `if (copy.queryCount != 0u && QueryCopyEnd(copy) > copy.bufferSize)`. Then regenerate planted/ with plant.py: every search string still occurs once.
+
+7. G  lesson.md:215 (Step 10 item 1, "Step 3's edges") and lesson.md:228 (Why "one query, stride 0").
+   What is wrong: "one query, stride 0, a buffer of 24 bytes" is not one of Step 3's edges. Step 3 measured "firstQuery 3, queryCount 1, stride 0" in 128 bytes. Also, "23 bytes is short, which the layer did not see": the layer was measured at 16 bytes (make.out:61-62), never at 23.
+   Fix: say "Step 3's edges, and one more", and "Step 4 measured 16 bytes passing the layer; 23 would pass its count of 8 too (not measured)". Or add a 23-byte case to measure113.cpp.
+
+8. G  lesson.md:55-57 (Step 1, "The command has more rules ... Those depend on what the GPU did before the copy").
+   What is wrong: 00826 ("bound completely and contiguously to a single VkDeviceMemory object") depends on what the host did, not the GPU. 07429 ("must not be active") is a fact about the command buffer being recorded. The sentence also leaves out the rules that no argument shows: render pass (-renderpass), video coding scope (-videocoding), the pool's queue (-commandBuffer-cmdpool) and commonparent.
+   Fix: "Those depend on the command buffer, the buffer's memory, or what earlier commands did, none of which QueryCopy's arguments carry."
+
+9. G  lesson.md:96-100 (Step 4) and lesson.md:51 (the table).
+   What is wrong: "the result of query i is written at dstOffset + i * stride" reads as the specification's own sentence, but it is the page's reading. The specification says "stride is the stride in bytes between results for individual queries". 00824 ends "as described here", which in validusage.json is a link to #queries-operation-memorylayout; the page never says "here" is a link, nor what it points to. The reading itself is fair. Neither man page gives a size formula: vkCmdCopyQueryPoolResults says "The required size of the backing memory for dstBuffer is determined as described above for vkGetQueryPoolResults", and vkGetQueryPoolResults gives none either. So "gives no formula" stands, as far as I could check. I could not fetch the linked section itself (see What I ran).
+   Fix: quote the stride sentence; say "here" links to the memory layout section, which gives no formula either; write "The course reads this as: query i at dstOffset + i * stride, so the copy ends at 96". "The specification's words decide" (Step 13 box) is fine once the reading is marked as one.
+
+10. G  No planted bug guards several checks that the page asks for and explains. A learner can leave out any of these and still get PASS:
+    - Step 10 item 3 (QueryResultBytes);
+    - Step 10 item 4 (one byte short, and the overflow);
+    - Step 11's VUID comparison and "exactly one error" (bug 05 is already caught by Step 9);
+    - Step 12's 0xAB scan (bug 09 is caught by the availability check).
+    Evidence: the matrix (each of 02, 03, 05 and 09 is caught by a check that is not one of these) and the mutant runs.
+    Fix: plant mutant 10 (no overflow guard). After finding 1's change it fails both the one-problem check and the end check. Consider a recording bug that writes outside the results, for the 0xAB scan. Mutant 16 does that once Step 12 has a firstQuery-1 copy (finding 5).
+
+11. G  lesson.md:190 and :204 (Step 9: the 00822 case and Why "two cases for 00823").
+    What is wrong: the Why argues that "the offset and the stride are each a separate place to forget" the alignment. 00822 gets only the offset case.
+    Evidence: mutant 15 (no 32-bit stride check) is NOT CAUGHT.
+    Fix: add "32-bit values, stride 22" (k32, offset 8). The probe gives one problem, 00822, end 82. By the layer's own count, 8 + 4*22 = 96 <= 128, so the layer should report only 00822. Measure it in measure113.cpp before Step 11 uses it.
+
+12. G  Missing Why rows (the rule is a reason per decision):
+    - Step 10 item 3: why QueryResultBytes is tested on its own, and why those four flag sets (lesson.md:219).
+    - Step 11 item 2: why the buffer must have the case's own size and usage. The layer reads the real buffer, so a buffer that differs from the QueryCopy makes the two describe different copies (lesson.md:242).
+    - Step 12 item 1: why timestampValidBits is checked, and why that skip is GPU support, not failure (lesson.md:265).
+
+13. G  lesson.md:265-269 (Step 12, What you write).
+    What is wrong: it asks for "the graphics queue's timestampValidBits" without naming how to get it: vkGetPhysicalDeviceQueueFamilyProperties on kit->gpu.device.PhysicalHandle(), index kit->gpu.device.GraphicsQueue().FamilyIndex(). It also gives no pointer to Lesson 80 (lesson.md:46 and :152 there), which uses it. The barrier to the host is in the engine as RecordHostReadBarrier (Lesson 26, Step 15; frg/include/frg/Image.hpp:268). The reference writes it out by hand, and the page does not say why.
+    Fix: name the calls and cite Lesson 80. Either use RecordHostReadBarrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT), or say why not. Cite "Lesson 26, Step 15" rather than "Lesson 26".
+
+14. G  /tmp/bundle/lessons/112/lesson.md:195-197; the 112 HTML.
+    What is wrong: Lesson 112's "Where this shows up next" still says "Lesson 114 is acceleration structure basics", with 113 now between them. The course convention (51 points to 52, 71 to 72) is that the lesson before a testing lesson points to it.
+    Fix: point to Lesson 113 in 112's page.
+
+15. S  lesson.md:136-137 (Step 6). Bug 02 does more than "refuse too much". Like the layer, it also allows too little: one query, stride 0, in 16 to 23 bytes, which Step 10's 23-byte case catches. And "Bug 05 refuses the short buffer, only with the offset's VUID" reads oddly. Suggest "refuses the short buffer, but names the offset's rule, 00819".
+
+16. S  lesson.md:229 (Why "32-bit at offset 4 | ... the edge of 00822 and 00823 at once"). 00823 does not apply to a 32-bit copy. Suggest: "aligned for 32-bit values; 00823 does not apply without VK_QUERY_RESULT_64_BIT, so a check that always asked for 8 would refuse it".
+
+17. S  lesson.md:226 (Why "a buffer of exactly 96 | Step 4: the layer refused it"). The 96-byte refusal is in Step 3's output (make.out:40-43); Step 4 shows 103 and 104. Write "Steps 3 and 4".
+
+18. S  judge.txt:16 and plant.py (bug 08). Bug 08 also records every accepted copy twice, which is why Step 12 passes on it. The description "records the copy before it checks it" is true but leaves that out. Suggest "...so a copy it refuses is recorded all the same, and one it accepts is recorded twice".
+
+19. S  diagrams.py:12 (figure "route"). "Steps 1 to 7: the rules, measured": Steps 6 and 7 are a judged narrow test and the plan of four tests. Suggest "the rules, measured, and what a test must catch".
+
+20. S  diagrams.py:73 (figure "line"). "the results: bytes 8 to 95" covers three gaps that no result fills (24-31, 48-55, 72-79). Suggest "the copy, from byte 8 to the end of the last result, 96".
+
+21. S  lesson.md:122 (Step 5, "The timestamps are not the same from run to run"). No output on the page shows this: make.out prints "not 0" on purpose, so that it stays stable. Phrase it from the specification (a timestamp is a counter's value at the time it was written), or show two runs' raw values in an unstable output kept apart. Relatedly, Step 12's "value != 0" could also reject the untouched 0xABAB... pattern, so that an unwritten value is caught too. A 32-bit truncated timestamp is 0 with chance 2^-32 per query, a negligible flake.
+
+22. S  QueryCopy.cpp:19-21 and QueryCopy.hpp:55. An overflowing copy returns the largest VkDeviceSize, so a bufferSize of 2^64-1 accepts it. The probe gives "stride 2^63, buffer 2^64-1: 0 problem(s)". This cannot happen in practice (maxBufferSize), but the header could say "past any buffer a device can make".
+
+23. S  renders/measure113.cpp:334 (make.out:63). The section header "copied into a buffer of 128 bytes of 0xAB" is shown on the page, yet the second run (make.out:79) uses 64 bytes. Suggest "into a buffer of 0xAB bytes".
+
+24. S  lesson.md:40 ("nine rules that a check can see before recording, for occlusion and timestamp pools"). 09443 (WITH_STATUS_BIT_KHR together with WITH_AVAILABILITY_BIT) can also be seen in the arguments once VK_KHR_video_queue is enabled. Suggest adding "without the video extensions". Steps 9-12 have no figure. Step 11's two-watch order (refused, then silent; recorded directly, then exactly one error naming the same VUID) is logic a small picture would carry; Lesson 72's build steps have none either, so this is optional.
+
+Checked and right (no finding)
+- The subject keeps every rule as its header documents them: 09436; 09437 summed in 64 bits; 09438; 09439, timestamp only; 00819; 00822 and 00823; 00824 by the spec's arithmetic, with an exact overflow guard; 00825. The order follows the list. queryCount 0 ends at dstOffset. firstQuery past the pool gives 09436 and also 09437 when the sum is over the pool (true by the words).
+- Each planted bug is one change, and judge.txt describes it truly. 08's wording is incomplete (finding 18).
+- Layer 1.3.275 counts 00824 as dstOffset + queryCount * stride: make.out:23, 27, 35, 42, 50, 57; 103 refused, 104 allowed, one query with stride 0 in 16 bytes allowed. Step 13 states plainly that other versions are unknown and that Windows was not run.
+- The narrow text matches narrow.txt (01, 03, 04 and 07 caught; 02, 05, 06, 08 and 09 missed). The matrix text and figure match matrix.txt. The @tests lists match judge/answer.txt.
+- Cross-lesson claims: 80 and 81 use vkGetQueryPoolResults; 84 copies into a predicate with vkCmdCopyQueryPoolResults; 54 Step 6 is "Report the case, not only the count"; 109 Step 9 reads the ID between "[ " and " ]"; 26 (Step 15) has the HOST/HOST_READ barrier; 114 is "Acceleration structure basics" and its warm-up is 113a.
+- Fixit 113a: the page, broken.txt, fixed.txt and fixed/MyTests.cpp agree. Hint 2's 4 + 3*24 + 16 = 92 > 91 is right. With 128 bytes the only problem is 00823; on bug 01 there is none, so the fixed test fails, as the answer says. Its subject/ and planted/01.cpp are identical to the lesson's.
+- Flakiness: the validation count and the last error are per thread, and core checks report on the recording thread. Step 11's direct.New() == 1 stops a stale last error from an earlier case from passing. Step 11 sends each VUID at most 4 times per process, under the layer's duplicate limit. Step 12's only nondeterminism is the timestamp values, and the test does not depend on them.

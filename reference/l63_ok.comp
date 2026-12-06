@@ -1,0 +1,30 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D outImage;
+layout(push_constant) uniform PC { mat4 m; vec4 cam; vec4 li; vec2 res; vec2 mo; float t; int f; } pc;
+void main(){
+  uint lane = gl_SubgroupInvocationID;
+  bool keep = (lane % 2u) == 0u;
+
+  // RED — how many lanes passed, as a fraction. Half, on any wave width.
+  uvec4 mask  = subgroupBallot(keep);
+  uint  total = subgroupBallotBitCount(mask);
+  float share = float(total) / float(gl_SubgroupSize);
+
+  // GREEN — each passing lane's slot among the passers. Lane 0 is first,
+  // so its exclusive count is 0. An inclusive count would make it 1.
+  uint  slot = subgroupBallotExclusiveBitCount(mask);
+  float mine = keep ? float(slot) / float(total) : 1.0;
+
+  // BLUE — read a neighbour's value across the lane boundary. Odd lanes hold
+  // 1.0, even lanes 0.0, so XOR-1 makes every lane see the opposite.
+  float own      = (lane % 2u == 0u) ? 0.0 : 1.0;
+  float neighbour = subgroupShuffleXor(own, 1u);
+
+  if (subgroupElect() && gl_SubgroupID == 0u) {
+    imageStore(outImage, ivec2(int(gl_WorkGroupID.x), 0), vec4(share, mine, neighbour, 1.0));
+  }
+}

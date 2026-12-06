@@ -1,0 +1,70 @@
+"""Lesson 121's figures."""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import Svg  # noqa: E402
+
+INK, SOFT = '#2D3748', '#718096'
+
+
+def route():
+    s = Svg(760, 92, 'l121-route')
+    boxes = [(120, ['Steps 1 to 5', 'measured'], 'purple'), (70, ['Step 6', 'the files'], 'grey'),
+             (80, ['Step 7', 'the app'], 'blue'), (90, ['Step 8', 'the any hit'], 'green'), (110, ['Step 9', 'camera, sky'], 'green'),
+             (110, ['Step 10', 'the closest hit'], 'green'), (70, ['Step 11', 'run it'], 'grey')]
+    x = 10
+    for k, (w, text, col) in enumerate(boxes):
+        if k:
+            s.arrow(x - 9, 47, x - 1, 47)
+        s.box(x, 22, w, 50, text, col, 11, bold_first=True)
+        x += w + 10
+    return s.html()
+
+
+def flow():
+    """Steps 1 and 3: what happens to a candidate on non-opaque geometry, and what each of the any-hit shader's choices does."""
+    s = Svg(760, 250, 'l121-flow')
+    s.text(20, 18, 'a ray meets a triangle that is not opaque: the any-hit shader decides what the hit is', 12, INK, bold=True)
+    s.box(20, 50, 160, 50, ['a candidate', 'the ray crosses a triangle'], 'grey', 11, bold_first=True)
+    s.box(240, 50, 160, 50, ['the any-hit shader', 'runs for it'], 'amber', 11, bold_first=True)
+    s.arrow(182, 75, 238, 75)
+    outs = [(30, 'ignoreIntersectionEXT', 'not a hit: traversal goes on behind it', 'green'),
+            (98, 'returns', 'a hit, kept if the nearest; traversal goes on', 'blue'),
+            (166, 'terminateRayEXT', 'a hit, and traversal ends at once', 'red')]
+    for y, call, what, col in outs:
+        s.box(460, y, 280, 52, [call, what], col, 11, bold_first=True)
+        s.path(f'M 402 75 C 430 75, 430 {y + 26}, 458 {y + 26}')
+    s.text(20, 150, 'Opaque geometry, or a ray flagged opaque, never runs it:', 11, INK, bold=True)
+    s.text(20, 168, 'every candidate is a hit.', 11, INK)
+    s.text(20, 200, 'The closest hit, once traversal ends, runs the', 11, INK)
+    s.text(20, 218, 'closest-hit shader; none runs the miss shader.', 11, INK)
+    return s.html()
+
+
+def weights():
+    """Steps 1 and 4: a triangle's barycentric weights, the two Vulkan reports and the one the shader works out."""
+    s = Svg(760, 240, 'l121-weights')
+    s.text(20, 18, 'the hit attributes: bary.x and bary.y, the weights of vertices 1 and 2; vertex 0\'s is what is left', 12, INK, bold=True)
+    pts = [(80, 210), (300, 210), (190, 50)]
+    cols = ['#E63333', '#33CC33', '#3366E6']
+    s.parts.append(f'<polygon points="{pts[0][0]},{pts[0][1]} {pts[1][0]},{pts[1][1]} {pts[2][0]},{pts[2][1]}" fill="#EDF2F7" stroke="#4A5568" stroke-width="1.5"/>')
+    # The cut bands: bary.x is constant along lines parallel to the edge from vertex 0 to vertex 2, 0 there and 1 at
+    # vertex 1. Each band joins the point w of the way from vertex 0 to 1 and the point w of the way from vertex 2 to 1.
+    def at(a, b, w):
+        return (a[0] + w * (b[0] - a[0]), a[1] + w * (b[1] - a[1]))
+    for k in range(4):
+        w1, w2 = k / 4, k / 4 + 1 / 8
+        quad = [at(pts[0], pts[1], w1), at(pts[2], pts[1], w1), at(pts[2], pts[1], w2), at(pts[0], pts[1], w2)]
+        s.parts.append('<polygon points="' + ' '.join(f'{x:.1f},{y:.1f}' for x, y in quad)
+                       + '" fill="#A0AEC0" fill-opacity="0.55" stroke="none"/>')
+    for k, (x, y) in enumerate(pts):
+        s.parts.append(f'<circle cx="{x}" cy="{y}" r="7" fill="{cols[k]}"/>')
+        s.text(x + (-22 if k == 0 else 12), y + (4 if k < 2 else -4), f'vertex {k}', 11, INK, 'end' if k == 0 else 'start')
+    s.text(124, 132, 'bary.x = 0', 10, SOFT, 'end')
+    s.text(380, 70, 'w = (1 - bary.x - bary.y, bary.x, bary.y)', 11, INK, bold=True)
+    s.text(380, 92, 'vertices 0, 1, 2: the three add up to 1', 11, SOFT)
+    s.text(380, 126, 'colour = w: red at vertex 0, green at 1, blue at 2', 11, INK, bold=True)
+    s.text(380, 148, 'and mixed in between', 11, SOFT)
+    s.text(380, 182, 'the stripes: fract(bary.x x 4) below 0.5 ignored', 11, INK, bold=True)
+    s.text(380, 204, 'eight bands, each an eighth of bary.x; the four shaded are cut', 11, SOFT)
+    return s.html()

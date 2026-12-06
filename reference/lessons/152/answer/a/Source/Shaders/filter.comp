@@ -1,0 +1,171 @@
+//@@ step 12
+#version 460
+
+//@@ step 12 until 13
+// One a-trous pass, Lesson 151's, guided by depth and normal: from plain ping into plain pong when the iteration is
+// even, from pong into ping when it is odd. Each image holds the colour; its alpha is for the variance, Step 13's.
+//@@ step 13
+// One a-trous pass, Lesson 151's, guided by depth and normal and, in the second filter, by the noise each pixel reports
+// too: from ping into pong when the iteration is even, from pong into ping when it is odd, in the filter's own pair.
+// Each image holds the colour and, in alpha, its variance.
+//@@ step 12
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 6, r32f) uniform readonly image2D depth;
+layout(set = 0, binding = 7, rg16_snorm) uniform readonly image2D normal;
+layout(set = 0, binding = 13, rgba16f) uniform image2D plainPing;   // Lesson 151's filter: depth and normal alone
+layout(set = 0, binding = 14, rgba16f) uniform image2D plainPong;
+//@@ step 13
+layout(set = 0, binding = 15, rgba16f) uniform image2D ping;        // guided by the noise too
+layout(set = 0, binding = 16, rgba16f) uniform image2D pong;
+//@@ step 12
+
+layout(push_constant) uniform FilterPass
+{
+    uint iteration;
+//@@ step 12 until 13
+    uint gap;   // the plan's step width: 1, 2, 4, 8, 16
+//@@ step 13
+    uint gap;       // the plan's step width: 1, 2, 4, 8, 16
+    uint byNoise;   // 0: Lesson 151's filter; 1: guided by the noise too
+//@@ step 12
+} pass;
+
+const float kB3[5] = float[5](1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+const float kSigmaNormal = 128.0;
+//@@ step 13
+const float kSigmaBrightness = 4.0;
+//@@ step 12
+
+// Lesson 97's octahedral decoding.
+vec3 OctDecode(vec2 e)
+{
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0)
+        n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
+// Lesson 151's guides, sigmaDepth 1.
+float DepthWeight(float depthP, float depthQ, float depthGradient, float pixelDistance)
+{
+    return exp(-abs(depthP - depthQ) / max(abs(depthGradient) * pixelDistance, 1e-4));
+}
+float NormalWeight(vec3 nP, vec3 nQ) { return pow(max(dot(nP, nQ), 0.0), kSigmaNormal); }
+//@@ step 13
+
+// The new guide: a difference of brightness this pixel's noise does not explain.
+float BrightnessWeight(float bP, float bQ, float variance)
+{
+    return exp(-abs(bP - bQ) / (kSigmaBrightness * sqrt(max(variance, 0.0)) + 1e-4));
+}
+
+float Brightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+//@@ step 12
+
+//@@ step 12 until 13
+// The pair: even iterations read ping and write pong.
+vec4 Read(ivec2 at) { return pass.iteration % 2u == 0u ? imageLoad(plainPing, at) : imageLoad(plainPong, at); }
+void Write(ivec2 at, vec4 v)
+{
+    if (pass.iteration % 2u == 0u)
+        imageStore(plainPong, at, v);
+    else
+        imageStore(plainPing, at, v);
+}
+//@@ step 13
+// The pair this filter takes turns with: even iterations read its ping and write its pong.
+vec4 Read(ivec2 at)
+{
+    const bool even = pass.iteration % 2u == 0u;
+    if (pass.byNoise != 0u)
+        return even ? imageLoad(ping, at) : imageLoad(pong, at);
+    return even ? imageLoad(plainPing, at) : imageLoad(plainPong, at);
+}
+void Write(ivec2 at, vec4 v)
+{
+    const bool even = pass.iteration % 2u == 0u;
+    if (pass.byNoise != 0u && even)
+        imageStore(pong, at, v);
+    else if (pass.byNoise != 0u)
+        imageStore(ping, at, v);
+    else if (even)
+        imageStore(plainPong, at, v);
+    else
+        imageStore(plainPing, at, v);
+}
+//@@ step 12
+
+// How much depth changes from one pixel to the next on this surface: across and down, each the smaller of the two
+// sides' changes, so that a neighbour on another surface does not count as a slope.
+float DepthGradient(ivec2 at, int size, float z)
+{
+    float across = 1e30, down = 1e30;
+    for (int s = -1; s <= 1; s += 2)
+    {
+        const ivec2 a = at + ivec2(s, 0), b = at + ivec2(0, s);
+        if (a.x >= 0 && a.x < size)
+            across = min(across, abs(imageLoad(depth, a).x - z));
+        if (b.y >= 0 && b.y < size)
+            down = min(down, abs(imageLoad(depth, b).x - z));
+    }
+    return max(across, down);
+}
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const int   size  = imageSize(depth).x;
+    if (pixel.x >= size || pixel.y >= size)
+        return;
+    const vec4  centre = Read(pixel);
+    const float zP = imageLoad(depth, pixel).x;
+    if (zP <= 0.0)
+    {
+        Write(pixel, centre);   // the sky: nothing to filter
+        return;
+    }
+    const vec3  nP = OctDecode(imageLoad(normal, pixel).xy);
+    const float gradient = DepthGradient(pixel, size, zP);
+//@@ step 13
+    const float bP = Brightness(centre.rgb);
+//@@ step 12
+
+    vec3  sum = vec3(0.0);
+//@@ step 12 until 13
+    float weights = 0.0;
+//@@ step 13
+    float weights = 0.0, varianceSum = 0.0;
+//@@ step 12
+    for (int dy = -2; dy <= 2; ++dy)
+        for (int dx = -2; dx <= 2; ++dx)
+        {
+            const ivec2 q = pixel + ivec2(dx, dy) * int(pass.gap);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(size))))
+                continue;
+            const vec4  tap = Read(q);
+            const float zQ  = imageLoad(depth, q).x;
+            if (zQ <= 0.0)
+                continue;   // the sky
+            float w = kB3[dx + 2] * kB3[dy + 2] *
+                      DepthWeight(zP, zQ, gradient, length(vec2(dx, dy)) * float(pass.gap)) *
+                      NormalWeight(nP, OctDecode(imageLoad(normal, q).xy));
+//@@ step 13
+            if (pass.byNoise != 0u)
+                w *= BrightnessWeight(bP, Brightness(tap.rgb), centre.a);
+//@@ step 12
+            sum += w * tap.rgb;
+//@@ step 13
+            varianceSum += w * w * tap.a;
+//@@ step 12
+            weights += w;
+        }
+//@@ step 12 until 13
+    // The weights do not sum to 1 once taps are skipped or weighed down: divide by those used.
+    Write(pixel, vec4(sum / weights, 0.0));
+//@@ step 13
+    // The weights do not sum to 1 once taps are skipped or weighed down: divide by those used. The variance of the
+    // weighted mean is the sum of the squared weights times the variances, over the square of the weights' sum.
+    Write(pixel, vec4(sum / weights, varianceSum / (weights * weights)));
+//@@ step 12
+}

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 4 · Chapter 5 review — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Debug and Test: this chapter's fixits</a>
+<a href="#sec1">From further back</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 4 · Chapter 5 review</span></div>
+<div class="eyebrow">Part 4 · Chapter 5 · Review</div>
+<h1><span class="emoji">🔁</span>Chapter 5 review — Making it verifiable</h1>
+<div class="box teal"><span class="box-title">How to use this page</span>
+<p>This page brings back what the chapter asked of you:</p>
+<ul><li><a href="#sec0">Debug and Test: this chapter's fixits</a>: The seven fixits this chapter's warm-ups gave you. One you skipped in a warm-up, or found hard, is the one to do now; one you solved easily you can pass over.</li><li><a href="#sec1">From further back</a>: One fixit from further back.</li></ul>
+<p>Each fixit says how to run it. Work out what is wrong before you look: here a fixit's hints open with press-and-hold, one after the other, hint 1, then hint 2, then the answer. Every item links to the lesson it comes from. When you have been through them, mark the page complete with the button under its title.</p></div>
+
+<h2 id="sec0">Debug and Test: this chapter's fixits</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/107-debugging-work-the-cpu-never-issued.html#fixit-106a">107. Debugging work the CPU never issued</a>.</p>
+<div id="fixit-106a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 106a: The last object stays behind</strong><span class="fixit-who">a colleague's range merge</span></div>
+<p>A colleague's <code>Ranges.hpp</code> merges changed records into copy ranges for a streaming system: "the engine's <code>TakeUploads</code>
+without the bits: a list of changed records in, copy ranges out, a gap of up to <code>maxGap</code> clean records copied over".
+<code>main.cpp</code> has ten records of 16 bytes on the CPU, a source and a copy; records 3, 5 and 6 change in the source, and the
+colleague's ranges, merged across one clean record, copy them. It passes when the copy matches the source. It needs no
+engine. Fix <code>Ranges.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 106a · The last object stays behind
+
+[1/3] building
+[2/3] running
+
+range: bytes 48 to 96, records 3 to 5
+record 6: not copied
+FAIL: 1 changed record never reached the copy
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>One range, records 3 to 5; record 6 was never copied.</p><p>Run it from the course folder: <code>FixIt.bat 106a</code> on Windows, <code>./FixIt.sh 106a</code> on Linux. The code is in <code>fixit/106a-the-last-object-stays-behind</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 106, Step 8: when a stale object joins the last range, where does the range end?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Merging 5 into a range that held 3 added one record's size, reaching to 4: the clean record in the gap took the place
+of 5. Merging 6 added one more, reaching to 5. Each merge across a gap falls one record short for every clean record it
+skipped. The range must reach the end of the record that joins it, whatever lay between.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>            out.back().size = (uint64_t(r) + 1u) * recordSize - out.back().offset;   // to the end of this record
+</code></pre>
+<p>The size worked out from the record's end, not added to. With <code>maxGap</code> 0 the two are the same, which is why a test with
+no gaps passes either way.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/108-device-lost-device-fault-and-debug-labels.html#fixit-107a">108. Engine: Device lost, device fault and debug labels</a>.</p>
+<div id="fixit-107a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 107a: Every draw overlaps the next</strong><span class="fixit-who">a colleague's overlap rule</span></div>
+<p>A colleague's <code>Overlap.hpp</code> is a CPU copy of Lesson 107's overlap rule, for a test of a culling pass's output: "two
+commands overlap when each one's range reaches the other's". On commands that sit side by side in the instance list,
+every one is flagged. <code>main.cpp</code> takes the three commands Lesson 93's generation made, triangles in slots 0 to 9, quads in
+10 to 20, diamonds in 21 to 31, and one pair that does share slots, and asks the colleague's <code>Overlap</code> of each pair. It
+passes when it answers as the slots do. It needs no engine. Fix <code>Overlap.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 107a · Every draw overlaps the next
+
+[1/3] building
+[2/3] running
+
+triangles and quads              slots  0 to  9 and 10 to 20: overlap   &lt;- wrong
+quads and diamonds               slots 10 to 20 and 21 to 31: overlap   &lt;- wrong
+triangles and diamonds           slots  0 to  9 and 21 to 31: apart
+two commands over slots 5 and 6  slots  4 to  6 and  5 to  6: overlap
+FAIL: 2 of 4 pairs answered wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The triangles and the quads overlap, it says, and the quads and the diamonds: two pairs that share no slot.</p><p>Run it from the course folder: <code>FixIt.bat 107a</code> on Windows, <code>./FixIt.sh 107a</code> on Linux. The code is in <code>fixit/107a-every-draw-overlaps-the-next</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 107, Step 8: in the overlap test, is the comparison <code>&lt;</code> or <code>&lt;=</code>, and what is <code>firstInstance + instanceCount</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>firstInstance + instanceCount</code> is the slot after the last one drawn: the triangles' 10 is the quads' first, not the
+triangles' last. With <code>&lt;=</code>, a range that ends where the next begins counts as reaching it, and every command a culling
+pass lays down after another is flagged. Strictly less: each start before the other's end.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    return a.firstInstance &lt; b.firstInstance + b.instanceCount &amp;&amp; b.firstInstance &lt; a.firstInstance + a.instanceCount;
+</code></pre>
+<p>Both comparisons strict, since both ends are one past the last slot. The same reason makes the range rule <code>&lt;=</code>: a range
+whose end equals the list's size ends at the slot after the list's last, so it still lies inside the list.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/109-the-validation-layers-other-tools.html#fixit-108a">109. Engine: The validation layer&#x27;s other tools</a>.</p>
+<div id="fixit-108a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 108a: A region split across command buffers</strong><span class="fixit-who">a colleague's label check</span></div>
+<p>A colleague's <code>Labels.hpp</code> checks debug labels for a crash report, as Lesson 108's <code>QueueLabels</code> does: an end with no
+region open is a mistake, and what is open is where the queue is. <code>main.cpp</code> submits the three command buffers of
+Lesson 108's labels figure to one queue, a region begun in one and ended in the next, then a fourth that ends a region
+with none open. It
+needs no engine. Fix <code>Labels.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 108a · A region split across command buffers
+
+[1/3] building
+[2/3] running
+
+command buffer 1: ends with none open 0 (should be 0); open "frame &gt; shadows" (should be "frame &gt; shadows")
+command buffer 2: ends with none open 1 (should be 0); open "lighting" (should be "frame &gt; lighting")  &lt;- wrong
+command buffer 3: ends with none open 2 (should be 0); open "" (should be "")  &lt;- wrong
+command buffer 4: ends with none open 1 (should be 1); open "" (should be "")
+FAIL: 2 of 4 command buffers judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The first and the fourth are judged right. The second's end of "shadows" is called a mistake, and "frame" is lost from
+where the queue is; the third's two ends are both called mistakes.</p><p>Run it from the course folder: <code>FixIt.bat 108a</code> on Windows, <code>./FixIt.sh 108a</code> on Linux. The code is in <code>fixit/108a-a-region-split-across-command-buffers</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 108, Step 3: over what does the specification say begins and ends must balance: a command buffer, or a queue?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>"When viewed from the linear series of submissions to a single queue, the calls ... must be matched and balanced": a
+region may begin in one command buffer and end in a later one. The colleague keeps a fresh list of open regions for each
+command buffer, so an end in the next one finds nothing open, and what the previous one left open is forgotten. One
+list for the queue, kept from one submission to the next, is what the rule describes.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    int Submit(const std::vector&lt;Event&gt;&amp; events)
+    {
+        int wrong = 0;
+        for (const Event&amp; e : events)   // one stack for the queue: a region may end in a later command buffer
+        {
+            if (e.begin) open_.push_back(e.name);
+            else if (open_.empty()) ++wrong;
+            else open_.pop_back();
+        }
+        return wrong;
+    }
+</code></pre>
+<p>All four are judged right, and the fourth's end is still the one mistake.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/110-measuring-what-the-cpu-stopped-doing.html#fixit-109a">110. Engine: Measuring what the CPU stopped doing</a>.</p>
+<div id="fixit-109a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 109a: Half of what the shader printed</strong><span class="fixit-who">a colleague's printf reader</span></div>
+<p>A colleague's <code>Printf.hpp</code> reads the words a shader printed out of the layer's debug printf message, as Lesson 109's
+<code>PrintfText</code> does. <code>main.cpp</code> gives it two messages in the form layer 1.3.275 wrote in Lesson 109, for what
+invocations 0 and 3 printed there, a third in that form, and a fourth in which the shader itself printed a bar, <code>a | b</code>.
+It needs no engine. Fix <code>Printf.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 109a · Half of what the shader printed
+
+[1/3] building
+[2/3] running
+
+printed "invocation 0 wrote 0", read "invocation 0 wrote 0"
+printed "invocation 3 wrote 21", read "invocation 3 wrote 21"
+printed "tile (2, 5) light 7", read "tile (2, 5) light 7"
+printed "a | b", read "b"  &lt;- wrong
+FAIL: 1 of 4 messages read wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The first three are read right. Of the fourth, only <code>b</code> comes back: the shader printed <code>a | b</code>.</p><p>Run it from the course folder: <code>FixIt.bat 109a</code> on Windows, <code>./FixIt.sh 109a</code> on Linux. The code is in <code>fixit/109a-half-of-what-the-shader-printed</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 109, Step 9: which bar does <code>PrintfText</code> start from, and why not the last one in the message?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The message is the layer's text, then the shader's: "... | MessageID = 0x76589099 | vkQueueSubmit():  a | b". The
+colleague starts after the last "| ", which is the shader's own when it printed one. The layer's last bar is the one
+after the message ID: find "MessageID = " first, and the first "| " after it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    const size_t id = message.find(&quot;MessageID = &quot;);   // the shader's words follow the bar after the ID
+    if (id == std::string_view::npos) return {};
+    const size_t bar = message.find(&quot;| &quot;, id);
+    if (bar == std::string_view::npos) return {};
+</code></pre>
+<p>All four are read right. Lesson 109's test checks the same case: a message whose printed text holds a bar.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/111-gpu-sorting-and-batching-after-culling.html#fixit-110a">111. GPU sorting and batching after culling</a>.</p>
+<div id="fixit-110a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 110a: The first material is never bound</strong><span class="fixit-who">a colleague's command estimate</span></div>
+<p>A colleague's <code>Recorder.hpp</code> records a CPU-driven frame for a tool that estimates a frame's commands: "the engine's
+<code>RecordCpuDriven</code>, with one variable fewer: the bound material starts at 0, so a change from it is all there is to
+check". A frame whose first objects are of material 0 draws them with no pipeline bound. <code>main.cpp</code> takes six visible
+objects, sorted, two of each of materials 0, 1 and 2, records them with the colleague's <code>Record</code> and with your Lesson
+110 <code>RecordCpuDriven</code>, and checks that every draw has a material bound before it. It passes when the two recordings
+agree. It builds on your Lesson 110, so FixIt runs it only once <code>TestEngine 110</code> has passed. Fix <code>Recorder.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 110a · The first material is never bound
+
+[1/3] building
+[2/3] running
+
+the colleague's recording: 16 commands, 2 pipeline binds
+RecordCpuDriven:           18 commands, 3 pipeline binds
+draws the colleague records before any pipeline is bound: 2
+FAIL: the recordings differ
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The colleague records 16 commands and 2 pipeline binds, <code>RecordCpuDriven</code> 18 and 3; two draws come before any pipeline
+is bound.</p><p>Run it from the course folder: <code>FixIt.bat 110a</code> on Windows, <code>./FixIt.sh 110a</code> on Linux. The code is in <code>fixit/110a-the-first-material-is-never-bound</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 110, Step 8: what is bound before the first object is recorded?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Nothing is bound when a frame's recording starts. <code>bound</code> set to 0 says material 0 is bound already, so the first
+objects, which are material 0's, skip the bind, and their draws run with whatever the command buffer has: here, no
+pipeline at all. A flag that says whether anything is bound yet makes the first object bind, whatever its material.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    bool anyBound = false;                                       // nothing is bound before the first object
+    uint32_t bound = 0u;
+    for (const FRG::Profiling::ObjectDraw&amp; o : visible)
+    {
+        if (!anyBound || o.material != bound)
+        {
+            ...
+            bound = o.material;
+            anyBound = true;
+        }
+</code></pre>
+<p>The count is then one bind higher, and right. On the GPU the colleague's frame would be worse than miscounted: a draw
+with no pipeline bound is invalid.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/112-verifying-gpu-driven-results.html#fixit-111a">112. Verifying GPU-driven results</a>.</p>
+<div id="fixit-111a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 111a: Every object one slot late</strong><span class="fixit-who">a colleague's rank</span></div>
+<p>A colleague's <code>Rank.hpp</code> is a CPU copy of Lesson 111's rank, for a test that predicts the sorted list: "the objects that
+come before me: smaller keys, and equal keys up to my own index". Every object lands one slot late, and slot 0 is empty.
+<code>main.cpp</code> has six objects, five visible, of two materials and two meshes, ranks each visible one with the colleague's
+<code>Rank</code>, and compares the list that makes with a stable sort of the same objects. It passes when the two lists agree. It
+needs no engine. Fix <code>Rank.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 111a · Every object one slot late
+
+[1/3] building
+[2/3] running
+
+slots by the colleague's ranks: - 5 1 3 0 4
+slots by a stable sort:         5 1 3 0 4 -
+FAIL: the lists differ
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The colleague's list starts with an empty slot, and every object is one slot after the stable sort's.</p><p>Run it from the course folder: <code>FixIt.bat 111a</code> on Windows, <code>./FixIt.sh 111a</code> on Linux. The code is in <code>fixit/111a-every-object-one-slot-late</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 111, Step 1: which objects does a rank count?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>A rank counts the objects that come before this one. With <code>k &lt;= o</code>, the object also counts itself (its key is equal to
+its own, and its index is not smaller), so every rank is one too many: slot 0 is never written, and the last object lands
+one past the end of the visible ones. Strictly smaller indices only.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        if (Key(objects[k]) &lt; Key(objects[o]) || (Key(objects[k]) == Key(objects[o]) &amp;&amp; k &lt; o)) ++rank;
+</code></pre>
+<p><code>k &lt; o</code>: the objects before this one, never itself. On the GPU the colleague's version would also write one slot past
+the visible objects, over a slot that should be black.</p></div></details>
+</div>
+<p class="review-from">From the warm-up of <a href="../lessons/113-testing-from-the-spec-to-a-test.html#fixit-112a">113. Testing: from the spec to a test</a>.</p>
+<div id="fixit-112a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 112a: The doubled object passes</strong><span class="fixit-who">a colleague's verdict</span></div>
+<p>A colleague's <code>Verdict.hpp</code> is a CPU copy of Lesson 112's check, for a test that predicts the report: "each object's
+appearances in the list, against the reference's flag". An object drawn twice comes out fine. <code>main.cpp</code> has six
+objects, four visible, and a list of five in its own order, with one of each fault: object 1 missing, object 2 drawn
+though culled, object 4 twice. It writes the colleague's verdict for each object next to the one Lesson 112's report
+gives, and passes when the two agree. It needs no engine. Fix <code>Verdict.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 112a · The doubled object passes
+
+[1/3] building
+[2/3] running
+
+G fine, R missing, Y drawn though culled, M drawn more than once
+the colleague's verdicts: GRYGGG
+Lesson 112's report:      GRYGMG
+FAIL: the verdicts differ
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Object 4's verdict is G where the report says M; the missing and the culled objects are right.</p><p>Run it from the course folder: <code>FixIt.bat 112a</code> on Windows, <code>./FixIt.sh 112a</code> on Linux. The code is in <code>fixit/112a-the-doubled-object-passes</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 112, Step 3: which mistake passed an object drawn twice?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The loop stops at the first appearance: <code>break</code> leaves <code>count</code> at 1 whatever follows, so <code>count &gt; 1</code> can never be true
+and the magenta verdict is never given. That is Step 3's "whether each object was drawn, not how many times". Every
+appearance has to be counted.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        if (id == o) ++count;
+</code></pre>
+<p>No <code>break</code>: the whole list read, every appearance counted. The missing and the culled verdicts were right before: with the
+<code>break</code>, a count is still 0 or 1, which is all those two read.</p></div></details>
+</div>
+
+<h2 id="sec1">From further back</h2>
+<p class="review-from">From the warm-up of <a href="../lessons/31-descriptor-writes.html#fixit-30a">31. Engine: Descriptor writing and update</a>.</p>
+<div id="fixit-30a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 30a: Every particle moves, and the layer objects</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's particle step gives its compute shader one set: the positions at binding 0, and the step's parameters
+at binding 1. Their <code>MakeParticleLayout</code>, in <code>ParticleSets.hpp</code>, writes the set layout by hand: "The parameters are
+small and only read, so they are a uniform buffer." Every particle moves as it should. <code>main.cpp</code> moves 1000
+particles one step on your Lesson 30 engine with the validation layer on, writing each descriptor as the type its
+binding has in the set layout, and passes only when every particle has moved and the layer reports nothing. It prints
+your engine's log without the time and the file and line of each record, so your run reads like the one below. It builds
+on your Lesson 30, so FixIt runs it only once <code>TestEngine.bat 30</code> has passed. Fix <code>ParticleSets.hpp</code>; leave <code>main.cpp</code> as
+it is.</p><pre><code>Fixit 30a - Every particle moves, and the layer objects
+
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+[1/3] building
+[2/3] running
+
+INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on
+INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0
+INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0
+INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off
+ERROR    Validation        vkCreateComputePipelines(): pCreateInfos[0].stage shader [VK_SHADER_STAGE_COMPUTE_BIT] uses descriptor [Set 0, Binding 1, variable "params"] which has a VkDescriptorType mismatch.
+  VkDescriptorSetLayoutBinding::descriptorType is VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+  Possible VkDescriptorType for the SPIR-V variable are: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER or VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC
+Info on SPIR-V mapping for each type:
+ - VK_DESCRIPTOR_TYPE_STORAGE_BUFFER is an OpTypeStruct as StorageBuffer
+Full list of mappings can be found at https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-resources-storage-class-correspondence
+(VkDescriptorSetLayout from VkPipelineLayoutCreateInfo::pSetLayouts[0]).
+The Vulkan spec states: If a resource variable is declared in a shader, layout is not VK_NULL_HANDLE, and the descriptor type is not VK_DESCRIPTOR_TYPE_MUTABLE_EXT, the corresponding descriptor set in layout must match the descriptor type (https://docs.vulkan.org/spec/latest/chapters/pipelines.html#VUID-VkComputePipelineCreateInfo-layout-07990)
+
+particles: 1000 of 1000 moved by the step
+validation errors: 1
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>All 1000 particles move by the step, and the validation layer reports one error, when the pipeline is made:
+VUID-VkComputePipelineCreateInfo-layout-07990, set 0 binding 1 is a uniform buffer in the set layout and a storage
+buffer in the shader.</p><p>Run it from the course folder: <code>FixIt.bat 30a</code>. The code is in <code>fixit/30a-every-particle-moves-and-the-layer-objects</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 30, Step 3: a set layout that disagrees with its shader. Read the shader's declarations at the top of
+<code>main.cpp</code>, binding by binding, against the colleague's <code>AddBinding</code> lines.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The shader declares binding 1 as <code>readonly buffer Params</code>: a storage buffer that the shader only reads, not a uniform
+buffer. The set layout says uniform buffer, so the pipeline is made for a set it does not match (VUID 07990). That the
+particles still move on the course's GPU is no promise for any other. Lesson 30, Step 7: the colleague's function is
+already given the shader's words.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline FRG::Core::Result&lt;FRG::Descriptors::DescriptorSetLayout&gt; MakeParticleLayout(const FRG::Devices::Device&amp; device, std::span&lt;const uint32_t&gt; shader)
+{
+    auto reflected = FRG::Shaders::ReflectSpirv(shader);
+    if (!reflected)
+        return reflected.GetError();
+    return FRG::Descriptors::DescriptorSetLayoutBuilder().AddFromReflection(*reflected, 0u).SetDebugName(&quot;particles&quot;).Build(device);
+}
+</code></pre>
+<p>The set layout made from the shader (Lesson 30, Step 15) says what the shader says: binding 1 a storage buffer, as
+<code>readonly buffer</code> declares it. Changing <code>UNIFORM_BUFFER</code> to <code>STORAGE_BUFFER</code> by hand passes too, until the next time
+someone changes the shader and not the C++, which is how a set layout comes to say uniform buffer for a binding
+the shader declares as a <code>buffer</code>.</p></div></details>
+</div>
+
+<div class="bottom-nav">
+<a href="../lessons/113-testing-from-the-spec-to-a-test.html"><span class="arrow">←</span> 113. Testing: from the spec to a test</a>
+<a href="../catalogues/part-4.html" class="next">Part 4 catalogue <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

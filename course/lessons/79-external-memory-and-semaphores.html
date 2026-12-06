@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>79. Engine: External memory and semaphores — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 79: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 79 · External memory and semaphores</p>
+<p class="rail-sub">Part 3 · Chapter 4 · Session 6</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">One allocation, two owners</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: what the device says it can share</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: exported, imported, in one process and two</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: imports that break a rule</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Semaphores, and what this GPU cannot show</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">What the device shares</span><span class="count">3/16</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The rules of an import</span><span class="count">10/16</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">Export</span><span class="count">12/16</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Import</span><span class="count">15/16</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">Windows: an NT handle</span><span class="count">16/16</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 79 · Part 3 · Chapter 4 · Session 6</span></div>
+<div class="eyebrow">Part 3 · Chapter 4 · Engine</div>
+<h1><span class="emoji">🔗</span>Engine: External memory and semaphores</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 78, about ten minutes. A colleague's table of material slots leaves two of them empty, and both
+are reported, by your check and by the layer. Before you open a hint, say what the offset and the range of a buffer
+<span class="no-term">descriptor</span> with no buffer must be.</p>
+<div id="fixit-78a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 78a: The empty slots are refused</strong><span class="fixit-who">a colleague's slot table</span></div>
+<p>A colleague's <code>Slots.hpp</code> keeps four material slots, each a storage buffer descriptor of one material's 256 bytes, and
+leaves a slot empty by giving it no buffer. <code>main.cpp</code> makes a device with the <code>nullDescriptor</code> feature through your
+Lesson 78 <code>PlanRobustness</code> and <code>ApplyRobustness</code>, fills slots 0 and 2 and leaves 1 and 3 empty, checks the four
+descriptors with your <code>ValidateNullDescriptors</code>, and runs a shader that reads each slot's first word. It passes when
+the slots read 10, 0, 30 and 0, nothing is reported, and the validation layer says nothing. It builds on your Lesson
+78, so FixIt runs it only once <code>TestEngine 78</code> has passed. Fix <code>Slots.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 78a · The empty slots are refused
+
+[1/3] building
+[2/3] running
+
+ValidateNullDescriptors: write 0, element 1: no buffer, so offset 0 and range VK_WHOLE_SIZE, not 0 and 256 (VUID-VkDescriptorBufferInfo-buffer-02999)
+ValidateNullDescriptors: write 0, element 3: no buffer, so offset 0 and range VK_WHOLE_SIZE, not 0 and 256 (VUID-VkDescriptorBufferInfo-buffer-02999)
+12:29:39.819  ERROR    Validation        vkUpdateDescriptorSets(): pDescriptorWrites[0].pBufferInfo[1].buffer is VK_NULL_HANDLE, but offset (0) is not zero and range (256) is not VK_WHOLE_SIZE when descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER.  Reference.cpp:5470
+                                         The Vulkan spec states: If buffer is VK_NULL_HANDLE, offset must be zero and range must be VK_WHOLE_SIZE (https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html#VUID-VkDescriptorBufferInfo-buffer-02999)
+12:29:39.819  ERROR    Validation        vkUpdateDescriptorSets(): pDescriptorWrites[0].pBufferInfo[3].buffer is VK_NULL_HANDLE, but offset (0) is not zero and range (256) is not VK_WHOLE_SIZE when descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER.  Reference.cpp:5470
+                                         The Vulkan spec states: If buffer is VK_NULL_HANDLE, offset must be zero and range must be VK_WHOLE_SIZE (https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html#VUID-VkDescriptorBufferInfo-buffer-02999)
+slot 0: read 10
+slot 1 (empty): read 0
+slot 2: read 30
+slot 3 (empty): read 0
+FAIL: 2 slots reported by ValidateNullDescriptors; the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every slot reads what it should, the empty ones 0. And yet both empty slots are reported twice, by your check and by
+the layer, with the same VUID. The layer's sentence names both of the rule's conditions whenever either fails: "offset
+(0) is not zero and range (256) is not VK_WHOLE_SIZE". Here only the range is wrong; the offset is 0, as it must be.
+Each layer line ends in the file and line of the engine that logged it, Lesson 10's messenger; this run used the
+validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU) and the course's own reference engine, <code>Reference.cpp</code>, so on your machine it names your own file and line instead.</p><p>Run it from the course folder: <code>FixIt.bat 78a</code>. The code is in <code>fixit/78a-the-empty-slots-are-refused</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 78, Step 4: with the feature on, what must the offset and the range of a buffer descriptor with no buffer be?
+Then look at what an empty <code>Slot</code> holds.</p></details><details><summary>Hint 2: what it means</summary><p>A <code>Slot</code> starts with a range of 256, a material's size, and an empty slot keeps it. A descriptor with no buffer must
+be offset 0 and <code>VK_WHOLE_SIZE</code>: there is no buffer for a range to be in. The reads came out right on the course's
+GPU, which is no promise for another: the descriptor is invalid.</p></details><details><summary>Answer</summary><pre><code>        if (slots[k].buffer == VK_NULL_HANDLE)
+            infos[k] = FRG::Descriptors::NullBufferInfo();   // no buffer: offset 0 and VK_WHOLE_SIZE
+        else
+            infos[k] = {slots[k].buffer, slots[k].offset, slots[k].range};
+</code></pre>
+<p>An empty slot's descriptor is <code>NullBufferInfo()</code>, the one form Vulkan allows for a buffer of <code>VK_NULL_HANDLE</code>, whatever
+the slot held before. Its reads are 0 because the descriptor is null, not because a range was cut short.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 79 · External memory and semaphores
+
+  16 of 16 passing.</code></pre></div>
+<p>One allocation of GPU memory with two owners: a device that exports it as a file <span class="no-term">descriptor</span>, and another device, in
+this process or another, that imports it and reads and writes the same bytes. Measured first, on the course's GPU:
+what it says it can share, memory crossing between two devices and between two processes, what each rule of an import
+does when it is broken, and what it says of semaphores. Then <code>ExternalMemory.cpp</code>: what the device shares, the rules
+of an import as a check, an export that carries what the importer needs, and an import that takes the <span class="no-term">descriptor</span>;
+then the same on Windows, through an NT handle, which an import does not take.</p>
+<p><strong>Time:</strong> about two and a quarter hours: ten minutes of warm-up, thirty-five of reading with measurements, then five
+steps, each tested.</p>
+<div class="fig"><!-- diagram:l79-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l79-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="8" y="22" width="130" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="73.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="73.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">sharing, measured</text>
+  <line x1="139" y1="47" x2="145" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="146" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="181.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="181.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="217" y1="47" x2="223" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="224" y="22" width="95" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="271.5" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="271.5" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">what it shares</text>
+  <line x1="320" y1="47" x2="326" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="327" y="22" width="85" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="369.5" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="369.5" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the rules</text>
+  <line x1="413" y1="47" x2="419" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="420" y="22" width="75" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="457.5" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="457.5" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">export</text>
+  <line x1="496" y1="47" x2="502" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="503" y="22" width="75" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="540.5" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="540.5" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">import</text>
+  <line x1="579" y1="47" x2="585" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="586" y="22" width="90" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="631.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 11</text>
+  <text x="631.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">Windows</text>
+  <line x1="677" y1="47" x2="683" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-route)"/>
+  <rect x="684" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="719.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
+  <text x="719.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · One allocation, two owners">
+<h3><span class="num">Step 1</span>One allocation, two owners</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>So far every <code>VkDeviceMemory</code> belonged to one device. A video decoder in another process, a second GPU, a compositor:
+each has its own device, and copying every frame through the CPU costs time and memory. Vulkan lets one
+device export an allocation as a handle, and another import that handle as its own <code>VkDeviceMemory</code>: the same bytes,
+two owners. On Linux the handle is a POSIX file <span class="no-term">descriptor</span>, <code>VK_KHR_external_memory_fd</code>; its <code>OPAQUE_FD</code> kind, in the
+specification's words, "specifies a POSIX file <span class="no-term">descriptor</span> handle that has only limited valid usage outside of Vulkan
+and other compatible APIs".</p>
+<div class="fig"><!-- diagram:l79-share -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l79-share" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the exporting process</text>
+  <text x="430" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the importing process</text>
+  <rect x="20" y="30" width="310" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="175.0" y="46.3" text-anchor="middle" font-size="12" fill="#1A365D">its device: a buffer made for OPAQUE_FD,</text>
+  <text x="175.0" y="62.3" text-anchor="middle" font-size="12" fill="#1A365D">memory allocated for export</text>
+  <rect x="20" y="82" width="310" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="175.0" y="106.3" text-anchor="middle" font-size="12" fill="#1A365D">vkGetMemoryFdKHR: a file descriptor</text>
+  <rect x="430" y="30" width="310" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="585.0" y="54.3" text-anchor="middle" font-size="12" fill="#1C4532">its own instance and device</text>
+  <rect x="430" y="82" width="310" height="40" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="585.0" y="98.3" text-anchor="middle" font-size="12" fill="#1C4532">vkAllocateMemory with</text>
+  <text x="585.0" y="114.3" text-anchor="middle" font-size="12" fill="#1C4532">VkImportMemoryFdInfoKHR: the same memory</text>
+  <line x1="175" y1="70" x2="175" y2="81" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-share)"/>
+  <line x1="585" y1="70" x2="585" y2="81" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-share)"/>
+  <line x1="331" y1="102" x2="429" y2="102" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-share)"/>
+  <text x="380" y="96" text-anchor="middle" font-size="11" fill="#2D3748">the fd</text>
+  <rect x="20" y="140" width="720" height="44" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="380.0" y="158.3" text-anchor="middle" font-size="12" fill="#652B19">one allocation, 1024 bytes: the exporter wrote the values 1 to 256, the importer read them;</text>
+  <text x="380.0" y="174.3" text-anchor="middle" font-size="12" fill="#652B19">the importer wrote 1000 into word 1, the exporter read it: every access the CPU&#x27;s, mapped</text>
+  <line x1="175" y1="123" x2="175" y2="139" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-share)"/>
+  <line x1="585" y1="123" x2="585" y2="139" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-share)"/>
+  <text x="20" y="210" text-anchor="start" font-size="12" fill="#2D3748">here the fd crossed by fork(): the child process starts with the parent&#x27;s descriptors</text>
+  <text x="20" y="230" text-anchor="start" font-size="12" fill="#2D3748">the exporter read word 1 after waitpid() saw the child end: CPU accesses, ordered on the CPU</text>
+</svg></div>
+<p>Two kinds of object take part: the memory, which holds the bytes, and a semaphore or a fence, which could order the
+work of the two devices on it. Each must be asked about first: whether this device can export it, and import it,
+through this kind of handle.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: what the device says it can share</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: what the device says it can share">
+<h3><span class="num">Step 2</span>Measured: what the device says it can share</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The course's GPU, asked through Vulkan 1.1's queries, on a device made without any external extension (the
+maintainer's measurement, <a href="renders/79/measure79.cpp"><code>renders/measure79.cpp</code></a>, run by <a href="renders/79/make.sh"><code>renders/make.sh</code></a>; its own lines are in
+<a href="renders/79/make.out"><code>renders/make.out</code></a>, and the layer's reports, whole, in <a href="renders/79/words.out"><code>renders/words.out</code></a>). The course's GPU is lavapipe (llvmpipe, a
+software GPU; Vulkan 1.4.318). The program runs with the validation layer 1.4.357 and listens to errors only; unlike
+the tests, whose messenger stops a call the layer reports, its messenger lets such a call go on, so that what the GPU
+then does can be seen:</p>
+<pre><code>1. what the device says it can share:
+    deviceUUID 6d65736132352e322e382d3075627500
+    driverUUID 6c6c766d706970655555494400000000
+    a storage buffer, OPAQUE_FD: exportable importable
+    a storage buffer, DMA_BUF: importable
+    a storage buffer, OPAQUE_WIN32: none
+    an RGBA8 image, OPAQUE_FD: exportable importable (VK_SUCCESS)
+    a binary semaphore, OPAQUE_FD: features 0
+    a binary semaphore, SYNC_FD: features 0
+    a binary semaphore, OPAQUE_WIN32: features 0
+    a timeline semaphore, OPAQUE_FD: features 0
+    a timeline semaphore, SYNC_FD: features 0
+    a timeline semaphore, OPAQUE_WIN32: features 0
+    a fence, OPAQUE_FD: features 0
+    a fence, SYNC_FD: features 0
+    a fence, OPAQUE_WIN32: features 0
+    VK_KHR_external_semaphore: listed; VK_KHR_external_semaphore_fd: not listed
+    VK_KHR_external_fence: listed; VK_KHR_external_fence_fd: not listed</code></pre>
+<p>A storage buffer's memory and an image's can be exported and imported as <code>OPAQUE_FD</code>. <code>DMA_BUF</code>, the Linux kernel's
+buffer sharing, only imported; Windows' <code>OPAQUE_WIN32</code>, nothing. And no semaphore, binary or timeline, through
+<code>OPAQUE_FD</code>, <code>SYNC_FD</code> or <code>OPAQUE_WIN32</code>, and no fence through any of the three: the device lists
+<code>VK_KHR_external_semaphore</code> and <code>VK_KHR_external_fence</code>, which only ask, and neither <code>_fd</code> extension, which would
+export and import. On this GPU nothing that orders GPU work can cross to another device through those <span class="no-term">handles</span>; the
+other handle types were not asked. The two identifiers matter in Step 4.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: exported, imported, in one process and two</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: exported, imported, in one process and two">
+<h3><span class="num">Step 3</span>Measured: exported, imported, in one process and two</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>1024 bytes of host-visible memory, allocated with <code>VkExportMemoryAllocateInfo</code> for a buffer made with
+<code>VkExternalMemoryBufferCreateInfo</code>, both naming <code>OPAQUE_FD</code>; the values 1 to 256 written into its 256 words;
+<code>vkGetMemoryFdKHR</code>. Then a second device imports the <span class="no-term">descriptor</span> with <code>VkImportMemoryFdInfoKHR</code> in <code>vkAllocateMemory</code>,
+binds it to a buffer of its own, reads two words and writes 1000 into word 1. Every read and write here is the CPU's,
+through <code>vkMapMemory</code>: no shader touches the memory. First in the same process, then in a child process with its own
+instance and device:</p>
+<pre><code>2. exported by one device, imported by another, in one process:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+  a second device in this process imports it:
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    read through the import: word 0 1, word 255 256
+    word 1, read by the first device after the second wrote it: 1000
+    the layer: nothing
+3. exported by one process, imported by another:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+  another process, with its own instance and device, imports it:
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    read through the import: word 0 1, word 255 256
+    word 1, read by the exporting process after the other wrote it: 1000
+    the other process's layer: nothing
+    the layer: nothing</code></pre>
+<p>Both times the importer read what the exporter wrote, and the exporter read the importer's 1000: one allocation. The
+layer (1.4.357) reported no error in either process. In the second, the exporter read word 1 after <code>waitpid</code> said the child had
+ended: CPU reads and writes, ordered on the CPU, as any two processes order theirs. A semaphore orders queue work, not
+the CPU's accesses, so it would not have been needed here; it is needed once the two sides' GPU queues read or write
+the memory, which this measurement did not do. The child got the <span class="no-term">descriptor</span> by <code>fork()</code>, which copies a process's
+<span class="no-term">descriptors</span>; an unrelated process receives it over a Unix socket, the <code>OPAQUE_FD</code> kind being, in the specification's
+words, "transportable over a socket using an SCM_RIGHTS control message". That was not measured here.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: imports that break a rule</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: imports that break a rule">
+<h3><span class="num">Step 4</span>Measured: imports that break a rule</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The same export, then an import that breaks a rule, or tests one, each time:</p>
+<pre><code>imports that break a rule:
+4. half the size:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the import, 512 bytes, memory type 0: VK_SUCCESS
+    the layer: VUID-vkBindBufferMemory-None-10741
+    read through the import: word 0 1, word 255 256
+5. vkGetMemoryFdPropertiesKHR asked which memory types the file descriptor allows:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the layer: VUID-vkGetMemoryFdPropertiesKHR-handleType-00674
+    vkGetMemoryFdPropertiesKHR VK_SUCCESS, memoryTypeBits 0x1
+6. the buffer made without VkExternalMemoryBufferCreateInfo:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the layer: VUID-vkBindBufferMemory-memory-02985
+    read through the import: word 0 1, word 255 256
+7. the file descriptor imported twice:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    read through the import: word 0 1, word 255 256
+  the same file descriptor imported again:
+    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
+    the layer: nothing
+8. the exporter's memory freed before the import:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the exporter's buffer and memory destroyed and freed
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    read through the import: word 0 1, word 255 256
+    the layer: nothing
+9. a file descriptor that is not memory, a pipe's, with the exporter's size and type:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
+    the pipe's descriptor after the failed import: still open, the caller's
+    the layer: nothing
+10. a file descriptor number that is closed, with the exporter's size and type:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
+    the layer: nothing</code></pre>
+<ul>
+<li><strong>Half the size.</strong> <code>vkAllocateMemory</code> succeeded, and the layer (1.4.357) reported nothing about the import itself;
+  only the bind failed its check, the buffer being larger than the memory (<code>VUID-vkBindBufferMemory-None-10741</code>, a
+  number of the 1.4.357 registry). The program let the bind go on, and word 255, past the 512 bytes, still read 256:
+  a read past the memory that was mapped, which Vulkan leaves undefined. It came out right only because lavapipe
+  happened to map the whole export; do not count on it.
+  Under the tests the messenger stops the bind the layer reports instead (Step 10). The rule broken is VUID
+  01742: for an <code>OPAQUE_FD</code> made by Vulkan, the allocation size and the memory type "must match those specified when
+  the payload being imported was created". The importing device's layer, in its own instance, never saw the export.</li>
+<li><strong>Asking the <span class="no-term">descriptor</span> its memory types.</strong> <code>vkGetMemoryFdPropertiesKHR</code> is not for this kind: "handleType must not
+  be VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT" (VUID 00674). The program let the call go on, and the course's GPU
+  answered all the same, <code>VK_SUCCESS</code> and <code>memoryTypeBits</code> 0x1, against the rule, which says not to ask. So the memory type is not to be learnt from the
+  <span class="no-term">descriptor</span>: it must come from the exporter.</li>
+<li><strong>A buffer not made for it.</strong> The import succeeded and the bind was reported (VUID 02985): the importing buffer
+  must name the handle type too.</li>
+<li><strong>The same <span class="no-term">descriptor</span> twice.</strong> The second import failed with <code>VK_ERROR_INVALID_EXTERNAL_HANDLE</code>. A successful import
+  "transfers ownership of the file <span class="no-term">descriptor</span> from the application to the Vulkan implementation", and "The application
+  must not perform any operations on the file <span class="no-term">descriptor</span> after a successful import" (the page for
+  <code>VkImportMemoryFdInfoKHR</code>).</li>
+<li><strong>The exporter's memory freed first.</strong> The import still worked and read the exporter's words: the <span class="no-term">descriptor</span> kept
+  the memory.</li>
+<li><strong>A <span class="no-term">descriptor</span> that is no memory.</strong> A pipe's, then a number just closed, each with the exporter's size and type,
+  so that every rule above is kept: <code>vkAllocateMemory</code> failed with <code>VK_ERROR_INVALID_EXTERNAL_HANDLE</code>, the layer
+  reported no error, and the pipe's <span class="no-term">descriptor</span> was still open afterwards, still the caller's. (The tests log
+  every message the messenger receives, warnings too: there, the driver itself, lavapipe, sent one warning, whose text
+  is only the result's name, <code>VK_ERROR_INVALID_EXTERNAL_HANDLE</code>. It comes with or without the layer
+  (<a href="renders/79/pipe/pipewarn.out"><code>renders/pipe/pipewarn.out</code></a>), and FRG's log files it under "Validation" all the same.)</li>
+</ul>
+<p>And one rule no single process can check: the two identifiers. The specification's compatibility table for
+<code>OPAQUE_FD</code>: <code>driverUUID</code> "Must match", <code>deviceUUID</code> "Must match"; for <code>DMA_BUF</code>, "No restriction" for both. (That
+table is on the specification's page for <code>VkExternalMemoryHandleTypeFlagBits</code>, read on 8 November 2026 in the
+Vulkan 1.3 registry.) The course has one GPU and one driver, so a mismatch was not measured.</p>
+<div class="fig"><!-- diagram:l79-travels -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l79-travels" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">ExportedMemory: the handle, and what an importer cannot learn from it</text>
+  <rect x="20" y="30" width="210" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="125.0" y="50.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">fd</text>
+  <rect x="240" y="30" width="500" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="490.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">a reference to the memory; taken by the first import that succeeds</text>
+  <rect x="20" y="68" width="210" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="125.0" y="88.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">handleType</text>
+  <rect x="240" y="68" width="500" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="490.0" y="88.3" text-anchor="middle" font-size="12" fill="#2D3748">OPAQUE_FD: what kind of handle the fd is</text>
+  <rect x="20" y="106" width="210" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="125.0" y="126.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">allocationSize</text>
+  <rect x="240" y="106" width="500" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="490.0" y="126.3" text-anchor="middle" font-size="12" fill="#2D3748">the import must use it (01742); half of it was accepted, and wrong</text>
+  <rect x="20" y="144" width="210" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="125.0" y="164.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">memoryTypeIndex</text>
+  <rect x="240" y="144" width="500" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="490.0" y="164.3" text-anchor="middle" font-size="12" fill="#2D3748">the import must use it (01742); the fd cannot be asked (00674)</text>
+  <rect x="20" y="182" width="210" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="125.0" y="202.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">ids: deviceUUID, driverUUID</text>
+  <rect x="240" y="182" width="500" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="490.0" y="202.3" text-anchor="middle" font-size="12" fill="#2D3748">for OPAQUE_FD both &quot;Must match&quot; the importer&#x27;s</text>
+</svg></div>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Semaphores, and what this GPU cannot show</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Semaphores, and what this GPU cannot show">
+<h3><span class="num">Step 5</span>Semaphores, and what this GPU cannot show</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A semaphore exported the same way would let one device's queue wait for work another device's queue signalled: the
+order two GPUs need once both use the memory on their queues, which Step 3's CPU reads and writes did not. The course's
+GPU exports none (Step 2), so none of that was measured here, and this lesson's code only asks:
+<code>QueryExternalSemaphoreSupport</code> says, for a handle type, what Step 2 printed for a binary semaphore. Without it, two processes order their
+work on the CPU, as Step 3's did: one waits until the other says it is done, and only then submits its own.</p>
+<p>So the framework decides five things:</p>
+<ul>
+<li><strong>Ask first.</strong> Each kind of object, each handle type, as Step 2 did.</li>
+<li><strong>The export carries what the import needs.</strong> Size, memory type and the identifiers go with the <span class="no-term">descriptor</span>: Step 4
+  found the type is not to be asked of it and a wrong size goes unnoticed, and the identifiers are the compatibility
+  table's rule, which only the two sides together can check.</li>
+<li><strong>Check before Vulkan.</strong> Step 4's wrong size was accepted by <code>vkAllocateMemory</code>: the framework checks the rules first,
+  and refuses with every problem named.</li>
+<li><strong>The <span class="no-term">descriptor</span> changes hands once.</strong> After a successful import it is Vulkan's, and the framework marks it gone; after
+  a refusal or a failed import it is still the caller's.</li>
+<li><strong>Each system its own handle.</strong> Windows shares the same memory through an NT handle (<code>VK_KHR_external_memory_win32</code>,
+  <code>OPAQUE_WIN32</code>), held to the same rules for the identifiers, the size and the type. Its ownership is the other way
+  round: "Importing memory object payloads from Windows <span class="no-term">handles</span> does not transfer ownership of the handle to the
+  Vulkan implementation." The caller closes it with <code>CloseHandle</code>, after an import too.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/GpuMemory/ExternalMemory.cpp</code> (new)</td>
+<td>what the device shares; the rules of an import; export; import; the same through an NT handle</td>
+<td>7 to 11</td>
+</tr>
+</tbody>
+</table>
+<p>The file starts as frg/src/README.md shows: the module's <code>Pch.hpp</code>, then its own header, <code>GpuMemory/ExternalMemory.hpp</code>,
+and <code>Devices/Device.hpp</code> for the <code>Device</code> its functions take. Its functions go inside the module's namespace,
+<code>FRG::GpuMemory</code>, with a <code>using namespace</code> line above it for each other module they use: <code>FRG::Core</code> (for <code>Result</code> and
+<code>Error</code>) and <code>FRG::Devices</code> (for <code>Device</code>). Step 11 adds the Windows headers, for Windows only.</p>
+<p><code>ExternalMemory.hpp</code> is given, with <code>ExternalSupport</code>, <code>DeviceIds</code>, <code>ExportedMemory</code>, <code>MemoryImport</code> and
+<code>ExportableMemory</code>. Run <code>TestEngine.bat 79</code> (Linux: <code>./TestEngine.sh 79</code>) before writing anything. All 16 tests wait:</p>
+<pre><code>Lesson 79 · External memory and semaphores
+
+<span class="waiting">  waiting   A buffer's sharing is what Vulkan reports for it</span>
+            for QueryExternalBufferSupport(VkPhysicalDevice_T*, unsigned int, VkExternalMemoryHandleTypeFlagBits), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   A semaphore's sharing is what Vulkan reports for it</span>
+            for QueryExternalSemaphoreSupport(VkPhysicalDevice_T*, VkExternalSemaphoreHandleTypeFlagBits), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   The identifiers are the device's deviceUUID and driverUUID</span>
+            for QueryDeviceIds(VkPhysicalDevice_T*), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   An import that matches its export has no problem</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   A different device or driver is reported, for OPAQUE_FD</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   A size or a memory type other than the exporter's is reported</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   A buffer not made for the handle type is reported</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   No file descriptor is reported</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   DMA_BUF is not held to the identifiers, the size or the type</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   An OPAQUE_WIN32 import is held to the same rules, and needs a handle, not a file descriptor</span>
+            for ValidateMemoryImport(ExportedMemory const&amp;, MemoryImport const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   On a device made without VK_KHR_external_memory_win32, an NT handle is not exported</span>
+            for ExportMemoryWin32(Device const&amp;, ExportableMemory const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   A device made without the extension cannot export</span>
+            for ExportMemoryFd(Device const&amp;, ExportableMemory const&amp;), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   Memory exported by one device is read and written by another</span>
+            for QueryExternalBufferSupport(VkPhysicalDevice_T*, unsigned int, VkExternalMemoryHandleTypeFlagBits), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   An import the check refuses imports nothing, and the fd stays the caller's</span>
+            for QueryExternalBufferSupport(VkPhysicalDevice_T*, unsigned int, VkExternalMemoryHandleTypeFlagBits), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   An import Vulkan refuses imports nothing, and the fd stays the caller's</span>
+            for QueryExternalBufferSupport(VkPhysicalDevice_T*, unsigned int, VkExternalMemoryHandleTypeFlagBits), in src/GpuMemory/ExternalMemory.cpp
+<span class="waiting">  waiting   Exportable memory is of a type the buffer allows, with what was asked for</span>
+            for QueryExternalBufferSupport(VkPhysicalDevice_T*, unsigned int, VkExternalMemoryHandleTypeFlagBits), in src/GpuMemory/ExternalMemory.cpp
+
+  0 of 16 passing.  16 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · What the device shares</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · What the device shares">
+<h3><span class="num">Step 7</span>What the device shares</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>ExternalSupport QueryExternalBufferSupport(VkPhysicalDevice physical, VkBufferUsageFlags usage, VkExternalMemoryHandleTypeFlagBits handleType);   ExternalSupport QueryExternalSemaphoreSupport(VkPhysicalDevice physical, VkExternalSemaphoreHandleTypeFlagBits handleType);   DeviceIds QueryDeviceIds(VkPhysicalDevice physical);</code></div>
+<p class="part-of-step">The job</p><p>The three questions a program asks before it shares anything (Step 2). <code>QueryExternalBufferSupport</code>: can the memory of
+a buffer made for <code>usage</code> be exported, and imported, through <code>handleType</code>, and must it then be a dedicated
+allocation? <code>QueryExternalSemaphoreSupport</code>: can a semaphore be exported, and imported, through its <code>handleType</code>?
+<code>QueryDeviceIds</code>: the device's <code>deviceUUID</code> and <code>driverUUID</code>, the two identifiers Step 4's compatibility table compares.
+They go in the new <code>ExternalMemory.cpp</code>, in <code>frg/src/GpuMemory/</code>. None can fail: a device that shares nothing says so.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Asked of the GPU itself, with no extension.</strong> These are Vulkan 1.1's questions to a physical device, part of the
+   core since 1.1: Step 2 asked them on a device made without any external extension, and the tests do the same, the
+   validation layer watching. The caller passes the <code>VkPhysicalDevice</code>, as <code>Device::PhysicalHandle()</code>
+   (<a href="10-error-handling.html#step-28">Lesson 10</a>, Step 28) gives it.</li>
+<li><strong>The buffer's question names its usage.</strong> What a device can share of a buffer's memory may depend on what the
+   buffer is for, so the question carries the usage beside the handle type, in a <code>VkPhysicalDeviceExternalBufferInfo</code>.
+   The answer comes back in a <code>VkExternalBufferProperties</code> that the function makes and Vulkan fills.</li>
+<li><strong>Every structure says what it is, the answer too.</strong> Vulkan reads a structure's <code>sType</code> to know which structure it
+   was handed, the ones it only writes into as well; one left at zero is a different structure to it.</li>
+<li><strong>Bits into three answers.</strong> Vulkan answers with a set of bits, <code>externalMemoryFeatures</code>. <code>ExternalSupport</code> holds
+   three <code>bool</code>s, one for each bit that matters: exportable, importable, dedicated only. Each is "is that bit set".</li>
+<li><strong>The semaphore: the same question, two bits.</strong> Its own pair of structures and its own query. The "dedicated" bit
+   is memory's alone (a semaphore has no allocation), so <code>dedicatedOnly</code> is always false.</li>
+<li><strong>The identifiers ride in a chain.</strong> <code>VkPhysicalDeviceIDProperties</code> is not asked for on its own: it goes in the
+   <code>pNext</code> chain (<a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5) of a <code>VkPhysicalDeviceProperties2</code>, and one call fills both.
+   Then each identifier's 16 bytes are copied into the framework's <code>DeviceIds</code>. A C array cannot be assigned to a
+   <code>std::array</code>, so the copy goes element by element.</li>
+<li><strong>Nothing to fail.</strong> All three Vulkan queries return nothing: a device that shares nothing answers with its bits
+   clear. So the functions return plain values, not a <code>Result</code>.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ExternalMemory.cpp</code>, <code>QueryExternalBufferSupport</code>: fill a <code>VkPhysicalDeviceExternalBufferInfo</code> with its
+   <code>sType</code>, the usage and the handle type given, and make an empty <code>VkExternalBufferProperties</code> with its <code>sType</code>.</li>
+<li>Call <code>vkGetPhysicalDeviceExternalBufferProperties</code> with the physical device and the two structures.</li>
+<li>Read the answer's <code>externalMemoryFeatures</code> and return an <code>ExternalSupport</code>: exportable when
+   <code>VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT</code> is set in it, importable when <code>VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT</code>
+   is, dedicated only when <code>VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT</code> is.</li>
+<li><code>QueryExternalSemaphoreSupport</code>: the same with a <code>VkPhysicalDeviceExternalSemaphoreInfo</code> (its <code>sType</code> and the
+   handle type), a <code>VkExternalSemaphoreProperties</code> and <code>vkGetPhysicalDeviceExternalSemaphoreProperties</code>. Return the
+   exportable and importable bits of its <code>externalSemaphoreFeatures</code>, and dedicated only false.</li>
+<li><code>QueryDeviceIds</code>: make a <code>VkPhysicalDeviceIDProperties</code> with its <code>sType</code>, and a <code>VkPhysicalDeviceProperties2</code> with
+   its <code>sType</code> whose <code>pNext</code> points to the first. Call <code>vkGetPhysicalDeviceProperties2</code>.</li>
+<li>Copy each of the <code>VK_UUID_SIZE</code> bytes of <code>deviceUUID</code> into the result's <code>device</code> array, and each of <code>driverUUID</code>
+   into its <code>driver</code> array. Return the result.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a buffer's answer is the <code>EXPORTABLE</code>, <code>IMPORTABLE</code> and <code>DEDICATED_ONLY</code> bits of the <code>externalMemoryFeatures</code> Vulkan gives for that usage and handle type</strong></td><td style="padding:4px 8px">the header: the answer is what the physical device says of the memory of a buffer of that usage, shared through that handle type. The test asks Vulkan the same questions itself, for two usages and three handle types (<code>OPAQUE_FD</code>, <code>DMA_BUF</code>, <code>OPAQUE_WIN32</code>), and compares each of the three answers. The export bit read for the import one is caught (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "buffer: export bit as import").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the usage given is in the question</strong></td><td style="padding:4px 8px">the specification: without a <code>VkBufferUsageFlags2CreateInfo</code> in the chain, <code>usage</code> must not be 0 (<code>VUID-VkPhysicalDeviceExternalBufferInfo-None-09500</code>); and what a device shares can depend on what the buffer is for. Asked without the usage, the layer (1.4.357) reports "pExternalBufferInfo-&gt;usage is zero" under that VUID and, under the tests, the tests' messenger stops the query: every answer comes back clear, so the test fails, and the four tests that share memory are skipped, the GPU now seeming unable to share (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "buffer: usage not asked"; that run's whole output is <a href="renders/79/keep/buffer_usage_not_asked.txt"><code>renders/keep/buffer_usage_not_asked.txt</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>dedicatedOnly</code> is read from its bit</strong></td><td style="padding:4px 8px">the header's <code>ExternalSupport</code>: "memory only: an export or import must be a dedicated allocation" (Step 9 acts on it). The test compares it with Vulkan's bit, but the course's GPU never sets that bit, so never reading it passes every test here (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "buffer: dedicated never (passes)"): checked only on a GPU that says it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a semaphore's answer is the <code>EXPORTABLE</code> and <code>IMPORTABLE</code> bits of its <code>externalSemaphoreFeatures</code>, with <code>dedicatedOnly</code> false</strong></td><td style="padding:4px 8px">the header: "dedicatedOnly is always false". The test compares both bits for <code>OPAQUE_FD</code> and <code>SYNC_FD</code>, and expects <code>dedicatedOnly</code> false. A semaphore said always exportable is caught ("semaphore: always exportable").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>QueryDeviceIds</code> copies all 16 bytes of <code>deviceUUID</code> into <code>device</code>, and of <code>driverUUID</code> into <code>driver</code></strong></td><td style="padding:4px 8px">the header names each field's source, and for <code>OPAQUE_FD</code> both identifiers "Must match" (Step 4). The test compares each array with Vulkan's, byte for byte: the driver's identifier copied from the device's, and only half of each copied, are both caught ("<span class="no-term">ids</span>: driver from device", "<span class="no-term">ids</span>: half copied").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every structure has its own <code>sType</code>, the answer's too</strong></td><td style="padding:4px 8px">the specification: each structure's <code>sType</code> must name it (<code>VUID-VkExternalBufferProperties-sType-sType</code> for the buffer's answer). An answer without its <code>sType</code> is caught: the layer (1.4.357) reports "pExternalBufferProperties-&gt;sType must be VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES" and, under the tests, the tests' messenger stops the query, so every answer comes back clear and the test fails ("buffer: sType of the answer left out"; the run's whole output is <a href="renders/79/keep/buffer_sType_of_the_answer_left_out.txt"><code>renders/keep/buffer_sType_of_the_answer_left_out.txt</code></a>).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A buffer&#x27;s sharing is what Vulkan reports for it</span></li><li><span class="no-term">A semaphore&#x27;s sharing is what Vulkan reports for it</span></li><li><span class="no-term">The identifiers are the device&#x27;s deviceUUID and driverUUID</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The buffer: a <code>VkPhysicalDeviceExternalBufferInfo</code> in, a <code>VkExternalBufferProperties</code> out,
+<code>vkGetPhysicalDeviceExternalBufferProperties</code>. The semaphore: <code>VkPhysicalDeviceExternalSemaphoreInfo</code>,
+<code>VkExternalSemaphoreProperties</code>, <code>vkGetPhysicalDeviceExternalSemaphoreProperties</code>. The identifiers: a
+<code>VkPhysicalDeviceIDProperties</code> in the <code>pNext</code> of a <code>VkPhysicalDeviceProperties2</code>, <code>vkGetPhysicalDeviceProperties2</code>.
+Every one of these structures, the ones Vulkan fills too, needs its <code>sType</code>. A bit is set when <code>(f &amp; BIT) != 0u</code>.
+A C array cannot be assigned to a <code>std::array</code>: copy it element by element.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>QueryExternalBufferSupport(physical, usage, handleType):
+    info = VkPhysicalDeviceExternalBufferInfo: sType, usage, handleType
+    properties = VkExternalBufferProperties, sType set
+    vkGetPhysicalDeviceExternalBufferProperties(physical, &amp;info,
+                                                &amp;properties)
+    f = properties.externalMemoryProperties.externalMemoryFeatures
+    return { exportable    = the EXPORTABLE bit of f,
+             importable    = the IMPORTABLE bit of f,
+             dedicatedOnly = the DEDICATED_ONLY bit of f }
+
+QueryExternalSemaphoreSupport(physical, handleType):
+    info = VkPhysicalDeviceExternalSemaphoreInfo: sType, handleType
+    properties = VkExternalSemaphoreProperties, sType set
+    vkGetPhysicalDeviceExternalSemaphoreProperties(physical, &amp;info,
+                                                   &amp;properties)
+    f = properties.externalSemaphoreFeatures
+    return { the EXPORTABLE bit, the IMPORTABLE bit, false }
+
+QueryDeviceIds(physical):
+    id = VkPhysicalDeviceIDProperties, sType set
+    properties = VkPhysicalDeviceProperties2, sType, pNext = &amp;id
+    vkGetPhysicalDeviceProperties2(physical, &amp;properties)
+    for k from 0 to VK_UUID_SIZE - 1:
+        ids.device[k] = id.deviceUUID[k]
+        ids.driver[k] = id.driverUUID[k]
+    return ids</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/ExternalMemory.cpp</code></p><pre><code>ExternalSupport QueryExternalBufferSupport(VkPhysicalDevice physical, VkBufferUsageFlags usage,
+                                           VkExternalMemoryHandleTypeFlagBits handleType)
+{
+    VkPhysicalDeviceExternalBufferInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO;
+    info.usage = usage;
+    info.handleType = handleType;
+    VkExternalBufferProperties properties{};
+    properties.sType = VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES;
+    vkGetPhysicalDeviceExternalBufferProperties(physical, &amp;info, &amp;properties);
+    const VkExternalMemoryFeatureFlags f = properties.externalMemoryProperties.externalMemoryFeatures;
+    return {(f &amp; VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) != 0u, (f &amp; VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) != 0u,
+            (f &amp; VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT) != 0u};
+}
+
+ExternalSupport QueryExternalSemaphoreSupport(VkPhysicalDevice physical, VkExternalSemaphoreHandleTypeFlagBits handleType)
+{
+    VkPhysicalDeviceExternalSemaphoreInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO;
+    info.handleType = handleType;
+    VkExternalSemaphoreProperties properties{};
+    properties.sType = VK_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_PROPERTIES;
+    vkGetPhysicalDeviceExternalSemaphoreProperties(physical, &amp;info, &amp;properties);
+    const VkExternalSemaphoreFeatureFlags f = properties.externalSemaphoreFeatures;
+    return {(f &amp; VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT) != 0u, (f &amp; VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT) != 0u,
+            false};
+}
+
+DeviceIds QueryDeviceIds(VkPhysicalDevice physical)
+{
+    VkPhysicalDeviceIDProperties id{};
+    id.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES;
+    VkPhysicalDeviceProperties2 properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties.pNext = &amp;id;
+    vkGetPhysicalDeviceProperties2(physical, &amp;properties);
+    DeviceIds ids;
+    for (uint32_t k = 0; k &lt; VK_UUID_SIZE; ++k)
+    {
+        ids.device[k] = id.deviceUUID[k];
+        ids.driver[k] = id.driverUUID[k];
+    }
+    return ids;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A buffer's sharing is what Vulkan reports for it</span>
+<span class="ok">  ok        A semaphore's sharing is what Vulkan reports for it</span>
+<span class="ok">  ok        The identifiers are the device's deviceUUID and driverUUID</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The rules of an import</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · The rules of an import">
+<h3><span class="num">Step 8</span>The rules of an import</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateMemoryImport(const ExportedMemory&amp; exported, const MemoryImport&amp; import);</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateMemoryImport</code> compares an export (<code>ExportedMemory</code>: the handle, and what travelled with it) with an import
+someone is about to make (<code>MemoryImport</code>: the size and memory type it will allocate with, the importing device's
+identifiers, and the handle types of the buffer it will bind the memory to), and lists every rule of Steps 4 and 5 the
+import would break. An empty list means none. It touches no Vulkan object and cannot fail; Steps 10 and 11 call it
+before any import.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Only fields are read.</strong> Two plain structures are compared: no Vulkan object, no Windows call. So the function
+   cannot fail, and it runs on every system, its Windows rules too. A Windows handle is only compared with null, never
+   used: the test hands it a made-up one.</li>
+<li><strong>The handle type decides which rules apply.</strong> The specification's compatibility table (Step 4 quotes its
+   <code>OPAQUE_FD</code> row) holds the opaque <span class="no-term">handles</span>, <code>OPAQUE_FD</code> and Windows' <code>OPAQUE_WIN32</code> and <code>OPAQUE_WIN32_KMT</code>, to the
+   exporter's identifiers, and VUIDs 01742 (<code>OPAQUE_FD</code>) and 01743 (the two Windows types) hold them to its size and
+   memory type. <code>DMA_BUF</code> has "No restriction": a dma-buf comes from other drivers too. So the first thing worked out
+   is whether the type is one of the two Windows ones: that says where the handle travels, and which VUID to cite.</li>
+<li><strong>Is there a handle at all?</strong> An NT handle travels in <code>win32Handle</code>, and <code>fd</code> means nothing to it: a Windows export
+   leaves <code>fd</code> at -1. Every other type travels in <code>fd</code>. None there means none was exported, or, for a file
+   <span class="no-term">descriptor</span>, an import has taken it: Step 4 measured a second import of one failing.</li>
+<li><strong>The opaque rules.</strong> For the three opaque types: the two identifiers, then the size, then the memory type, each
+   against the exporter's. Equal, not "no larger": the rule says "must match", and a size larger than the exporter's
+   is as wrong as half of it.</li>
+<li><strong>The buffer's rule, for every type.</strong> The buffer the memory will be bound to must have been made for the handle
+   type: its <code>bufferHandleTypes</code> must hold the exported type. Step 4 measured the bind of a buffer not made for it
+   being reported.</li>
+<li><strong>Every problem, in a fixed order.</strong> Each question adds its problem and the next is still asked: a program learns
+   all it must change in one go. The order is the order of the questions above.</li>
+</ol>
+<p>Step 4's last figure is what each field of an <code>OPAQUE_FD</code> export is for; a Windows export carries its handle in
+<code>win32Handle</code> instead (Step 11).</p>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ExternalMemory.cpp</code>, <code>ValidateMemoryImport</code>: start an empty list of problems, and work out whether the
+   exported handle type is <code>VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT</code> or
+   <code>VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT</code> (the Windows types).</li>
+<li>For a Windows type whose <code>win32Handle</code> is null, add <code>"no handle: none was exported, or it was closed"</code>. For any
+   other type whose <code>fd</code> is below <code>0</code>, add <code>"no file descriptor: none was exported, or an import has taken it"</code>.</li>
+<li>If the type is a Windows one or <code>VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT</code>, take the VUID number <code>"01743"</code> for
+   the Windows types and <code>"01742"</code> for the other, and make the checks of items 4 to 6, in that order.</li>
+<li>If the import's device identifier differs from the exporter's, add
+   <code>"the deviceUUIDs differ: an opaque handle crosses only to the same device"</code>; if the driver identifiers differ, add
+   <code>"the driverUUIDs differ: an opaque handle crosses only to the same driver build"</code>.</li>
+<li>If the import's allocation size is not the exporter's, add a problem made of <code>"an allocation size of "</code>, the
+   import's size, <code>", not the exporter's "</code>, the exporter's size, <code>" (VUID-VkMemoryAllocateInfo-allocationSize-"</code>, the
+   VUID number and <code>")"</code>.</li>
+<li>If the import's memory type is not the exporter's, add one made of <code>"memory type "</code>, the import's type,
+   <code>", not the exporter's "</code>, the exporter's type, and the same VUID ending as item 5.</li>
+<li>For every type: if the import's <code>bufferHandleTypes</code> do not hold the exported type, add
+   <code>"the buffer was not made for this handle type (VUID-vkBindBufferMemory-memory-02985)"</code>.</li>
+<li>Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the missing handle, by type: for <code>OPAQUE_WIN32</code> and <code>OPAQUE_WIN32_KMT</code> a null <code>win32Handle</code> is the problem <code>no handle: none was exported, or it was closed</code>; for every other type an <code>fd</code> below 0 is <code>no file descriptor: none was exported, or an import has taken it</code></strong></td><td style="padding:4px 8px">the header: "for OPAQUE_WIN32 and OPAQUE_WIN32_KMT a null win32Handle, for every other type an fd below 0". The tests look for <code>no file descriptor</code> and <code>no handle</code>, and expect a Windows export with <code>fd</code> -1 and a handle to have no problem. Each half left out is caught, and so are the Windows types treated as any other (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "check: fd not checked", "check: win32 handle not checked", "check: win32 types as others").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for <code>OPAQUE_FD</code>, <code>OPAQUE_WIN32</code> and <code>OPAQUE_WIN32_KMT</code> only: a <code>device</code> array other than the exporter's is a problem naming <code>deviceUUID</code>, and a <code>driver</code> array, one naming <code>driverUUID</code></strong></td><td style="padding:4px 8px">the header, from the compatibility table: <code>OPAQUE_FD</code> and the two Windows types, each in a row of its own, "Must match" for both; <code>DMA_BUF</code> has "No restriction" (Step 4). The tests change one byte of each for <code>OPAQUE_FD</code>, and one byte of <code>deviceUUID</code> for <code>OPAQUE_WIN32</code>, and give <code>OPAQUE_WIN32_KMT</code> the same. Caught: either array not compared, <code>OPAQUE_WIN32_KMT</code> left out, and the opaque rules applied to <code>OPAQUE_FD</code> alone ("check: device not compared", "check: driver not compared", "check: KMT left out", "check: opaque rules not for Windows").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for the same three types: a size other than the exporter's is <code>an allocation size of N, not the exporter's M</code>, a memory type other than the exporter's <code>memory type N, not the exporter's M</code>, each ending <code>(VUID-VkMemoryAllocateInfo-allocationSize-01742)</code>, or <code>-01743</code> for the two Windows types</strong></td><td style="padding:4px 8px">the header: 01742 for <code>OPAQUE_FD</code>, 01743 for the Windows two; VUID 01742 names both the size and the type. Not equal, not smaller: the rule says "must match", and the test tries 2048 for 1024. The tests read <code>512, not the exporter's 1024</code>, <code>memory type 0, not the exporter's 2</code>, <code>01742</code>, and for <code>OPAQUE_WIN32</code> <code>01743</code>. Caught: the size or the type not compared, a larger size allowed, and 01742 cited for the Windows types ("check: size not compared", "check: size larger allowed", "check: type not compared", "check: 01742 for the Windows types").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>for every type: a buffer whose <code>bufferHandleTypes</code> lack the exported type is a problem ending <code>(VUID-vkBindBufferMemory-memory-02985)</code></strong></td><td style="padding:4px 8px">the header: "a buffer whose handle types lack the exported one". Step 4 measured the bind of a buffer not made for the handle being reported. The test tries no types, and <code>DMA_BUF</code>'s for an <code>OPAQUE_FD</code> export; the check left out is caught by three tests ("check: buffer types not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>DMA_BUF</code> is held to the handle and the buffer's rules only</strong></td><td style="padding:4px 8px">the header: <code>DMA_BUF</code> has "No restriction" on the identifiers, and is not held to the exporter's size and type. The test gives it other identifiers, a size of 4096 and memory type 0, and expects nothing; the opaque rules applied to every type are caught ("check: opaque rules for every type").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every problem, in the order handle, <code>deviceUUID</code>, <code>driverUUID</code>, size, memory type, buffer</strong></td><td style="padding:4px 8px">the header lists the problems in that order, and the tests read them by position: <code>deviceUUID</code> before <code>driverUUID</code>, the size before the type, <code>deviceUUID</code> before <code>01743</code>. The two identifiers checked the other way round is caught ("check: driver before device").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An import that matches its export has no problem</span></li><li><span class="no-term">A different device or driver is reported, for OPAQUE_FD</span></li><li><span class="no-term">A size or a memory type other than the exporter&#x27;s is reported</span></li><li><span class="no-term">A buffer not made for the handle type is reported</span></li><li><span class="no-term">No file <span class="no-term">descriptor</span> is reported</span></li><li><span class="no-term">DMA_BUF is not held to the identifiers, the size or the type</span></li><li><span class="no-term">An OPAQUE_WIN32 import is held to the same rules, and needs a handle, not a file <span class="no-term">descriptor</span></span></li></ul><p>Nothing here needs a GPU, or Windows: the Windows rules are checked on Linux too, as this function only reads fields.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Work out once whether the type is one of the two Windows ones, and take the VUID's number from that. <code>std::array</code>s
+compare with <code>!=</code>; <code>std::to_string</code> writes the numbers. The buffer's rule is a bitwise AND of <code>bufferHandleTypes</code> with
+the exported type.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>problems = an empty list
+windows = exported.handleType is OPAQUE_WIN32 or OPAQUE_WIN32_KMT
+if windows and exported.win32Handle is null:
+    add &quot;no handle: none was exported, or it was closed&quot;
+if not windows and exported.fd &lt; 0:
+    add &quot;no file descriptor: none was exported,&quot;
+        + &quot; or an import has taken it&quot;
+if windows or exported.handleType is OPAQUE_FD:
+    vuid = &quot;01743&quot; if windows, else &quot;01742&quot;
+    if the device arrays differ:
+        add &quot;the deviceUUIDs differ: an opaque handle crosses only&quot;
+            + &quot; to the same device&quot;
+    if the driver arrays differ:
+        add &quot;the driverUUIDs differ: an opaque handle crosses only&quot;
+            + &quot; to the same driver build&quot;
+    if import.allocationSize != exported.allocationSize:
+        add &quot;an allocation size of &quot; + import&#x27;s
+            + &quot;, not the exporter&#x27;s &quot; + exporter&#x27;s
+            + &quot; (VUID-VkMemoryAllocateInfo-allocationSize-&quot; + vuid + &quot;)&quot;
+    if import.memoryTypeIndex != exported.memoryTypeIndex:
+        add &quot;memory type &quot; + import&#x27;s
+            + &quot;, not the exporter&#x27;s &quot; + exporter&#x27;s
+            + &quot; (VUID-VkMemoryAllocateInfo-allocationSize-&quot; + vuid + &quot;)&quot;
+if import.bufferHandleTypes AND exported.handleType is 0:
+    add &quot;the buffer was not made for this handle type&quot;
+        + &quot; (VUID-vkBindBufferMemory-memory-02985)&quot;
+return problems</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/ExternalMemory.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateMemoryImport(const ExportedMemory&amp; exported, const MemoryImport&amp; import)
+{
+    std::vector&lt;std::string&gt; problems;
+    const bool windows = exported.handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT ||
+                         exported.handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT;
+    if (windows &amp;&amp; exported.win32Handle == nullptr)
+        problems.push_back("no handle: none was exported, or it was closed");
+    if (!windows &amp;&amp; exported.fd &lt; 0) problems.push_back("no file descriptor: none was exported, or an import has taken it");
+    if (windows || exported.handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT)
+    {
+        // The specification's compatibility table: for OPAQUE_FD and the two OPAQUE_WIN32 types, driverUUID and
+        // deviceUUID "Must match"; 01742 holds OPAQUE_FD to the exporter's size and type, 01743 the Windows two.
+        const std::string vuid = windows ? "01743" : "01742";
+        if (exported.ids.device != import.ids.device)
+            problems.push_back("the deviceUUIDs differ: an opaque handle crosses only to the same device");
+        if (exported.ids.driver != import.ids.driver)
+            problems.push_back("the driverUUIDs differ: an opaque handle crosses only to the same driver build");
+        if (import.allocationSize != exported.allocationSize)
+            problems.push_back("an allocation size of " + std::to_string(import.allocationSize) + ", not the exporter's " +
+                               std::to_string(exported.allocationSize) + " (VUID-VkMemoryAllocateInfo-allocationSize-" +
+                               vuid + ")");
+        if (import.memoryTypeIndex != exported.memoryTypeIndex)
+            problems.push_back("memory type " + std::to_string(import.memoryTypeIndex) + ", not the exporter's " +
+                               std::to_string(exported.memoryTypeIndex) + " (VUID-VkMemoryAllocateInfo-allocationSize-" +
+                               vuid + ")");
+    }
+    if ((import.bufferHandleTypes &amp; exported.handleType) == 0u)
+        problems.push_back("the buffer was not made for this handle type (VUID-vkBindBufferMemory-memory-02985)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An import that matches its export has no problem</span>
+<span class="ok">  ok        A different device or driver is reported, for OPAQUE_FD</span>
+<span class="ok">  ok        A size or a memory type other than the exporter's is reported</span>
+<span class="ok">  ok        A buffer not made for the handle type is reported</span>
+<span class="ok">  ok        No file descriptor is reported</span>
+<span class="ok">  ok        DMA_BUF is not held to the identifiers, the size or the type</span>
+<span class="ok">  ok        An OPAQUE_WIN32 import is held to the same rules, and needs a handle, not a file descriptor</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Export</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Export">
+<h3><span class="num">Step 9</span>Export</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;ExportableMemory&gt; AllocateExportable(const Devices::Device&amp; device, VkBuffer buffer, VkMemoryPropertyFlags properties, bool dedicated, VkExternalMemoryHandleTypeFlagBits handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT);   Core::Result&lt;ExportedMemory&gt; ExportMemoryFd(const Devices::Device&amp; device, const ExportableMemory&amp; memory);</code></div>
+<p class="part-of-step">The job</p><p><code>AllocateExportable</code> allocates memory for <code>buffer</code> that can later be exported as <code>handleType</code>: of the first memory
+type the buffer allows with every property asked for, and a dedicated allocation when <code>dedicated</code> says so. It does not
+bind it: the caller does. It fails with <code>FeatureUnsupported</code> when no memory type fits, and <code>VulkanCallFailed</code> when
+<code>vkAllocateMemory</code> does. <code>ExportMemoryFd</code> exports such memory as an <code>OPAQUE_FD</code> file <span class="no-term">descriptor</span> and returns an
+<code>ExportedMemory</code>: the <span class="no-term">descriptor</span> and everything an importer needs with it. It fails with <code>FeatureUnsupported</code> on a
+device made without <code>VK_KHR_external_memory_fd</code>, and <code>VulkanCallFailed</code> when the export call fails.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Exportable from the start.</strong> Memory is made exportable when it is allocated, not afterwards: the allocation names
+   the handle type it may leave as, in a <code>VkExportMemoryAllocateInfo</code> in its <code>pNext</code> chain. Memory allocated without
+   it cannot be exported as that type (<code>VUID-VkMemoryGetFdInfoKHR-handleType-00671</code>). The type is the caller's,
+   <code>OPAQUE_FD</code> unless given (the header's default), so the same function serves Windows (Step 11).</li>
+<li><strong>A memory type the buffer allows, with what was asked for.</strong> <code>vkGetBufferMemoryRequirements</code> gives the buffer's
+   size and the types it allows, one bit for each type in <code>memoryTypeBits</code>; <code>vkGetPhysicalDeviceMemoryProperties</code>
+   lists the GPU's types and their properties. The first type whose bit is set and that has every property asked for
+   is the one: Vulkan lists the types so that earlier ones are preferable. That is the search
+   <code>Device::FindMemoryType</code> (<a href="10-error-handling.html#step-33">Lesson 10</a>, Step 33) makes, but it answers <code>NotSupported</code> when none
+   fits, and this function must answer <code>FeatureUnsupported</code>. The device's <code>Handle()</code> and <code>PhysicalHandle()</code>
+   (<a href="10-error-handling.html#step-28">Lesson 10</a>, Step 28) give the two handles these calls need.</li>
+<li><strong>Dedicated when asked.</strong> A GPU may say an export of this memory must be a dedicated allocation (<code>DEDICATED_ONLY</code>,
+   Step 7). The caller asks for one with <code>dedicated</code>, and the allocation then names the buffer in a
+   <code>VkMemoryDedicatedAllocateInfo</code>, chained behind the export info. The import side is not covered: Step 10's import
+   adds no such structure, so on a GPU that says <code>DEDICATED_ONLY</code> it is not enough.</li>
+<li><strong>Allocated, not bound.</strong> The size is the buffer's requirement. What comes back is the memory, the size and the
+   type, the three the export needs; binding is the caller's. A failed <code>vkAllocateMemory</code> is an <code>Error</code> of
+   <code>VulkanCallFailed</code> that keeps the call's <code>VkResult</code> (<a href="10-error-handling.html#step-4">Lesson 10</a>, Step 4: an <code>Error</code> keeps one).</li>
+<li><strong>The export command is an extension's.</strong> <code>vkGetMemoryFdKHR</code> belongs to <code>VK_KHR_external_memory_fd</code>, so the device
+   is asked for it by name with <code>vkGetDeviceProcAddr</code>, as <code>DeviceFunctions::Load</code> does
+   (<a href="10-error-handling.html#step-38">Lesson 10</a>, Step 38): a device made without the extension gives null, and a call through null
+   crashes the program. Null is <code>FeatureUnsupported</code>.</li>
+<li><strong>More than the <span class="no-term">descriptor</span>.</strong> Step 4 found that the importer cannot learn the size or the memory type from the
+   <span class="no-term">descriptor</span> (for <code>OPAQUE_FD</code> it must not even ask: VUID 00674), and the compatibility table needs the exporter's
+   identifiers. So the export returns all of them with the <span class="no-term">descriptor</span>, in an <code>ExportedMemory</code>; <code>QueryDeviceIds</code>
+   (Step 7) gives the identifiers. Step 4's last figure is that structure.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ExternalMemory.cpp</code>, <code>AllocateExportable</code>: get the buffer's memory requirements with
+   <code>vkGetBufferMemoryRequirements</code>, and the GPU's memory types with <code>vkGetPhysicalDeviceMemoryProperties</code> of the
+   device's <code>PhysicalHandle()</code>.</li>
+<li>Find the first memory type whose bit is set in the requirements' <code>memoryTypeBits</code> and whose <code>propertyFlags</code> hold
+   every one of the properties asked for. If there is none, return <code>FeatureUnsupported</code> with
+   <code>"no memory type the buffer allows has the properties asked for"</code>.</li>
+<li>Fill a <code>VkExportMemoryAllocateInfo</code> naming the handle type given. If <code>dedicated</code> is set, fill a
+   <code>VkMemoryDedicatedAllocateInfo</code> naming the buffer, and chain it behind the export info.</li>
+<li>Fill a <code>VkMemoryAllocateInfo</code> with the export info in its chain, the requirements' size and the type found, and
+   allocate with <code>vkAllocateMemory</code>. If that fails, return <code>VulkanCallFailed</code> with <code>"vkAllocateMemory for export"</code> and
+   the call's result.</li>
+<li>Return an <code>ExportableMemory</code> of the memory, the size and the type.</li>
+<li><code>ExportMemoryFd</code>: ask <code>vkGetDeviceProcAddr</code> for <code>"vkGetMemoryFdKHR"</code> and cast what it gives to
+   <code>PFN_vkGetMemoryFdKHR</code>. If it is null, return <code>FeatureUnsupported</code> with
+   <code>"the device was made without VK_KHR_external_memory_fd"</code>.</li>
+<li>Fill a <code>VkMemoryGetFdInfoKHR</code> with the memory and <code>VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT</code>, and call the
+   command, writing the <span class="no-term">descriptor</span> into a new <code>ExportedMemory</code>'s <code>fd</code> (its handle type is <code>OPAQUE_FD</code> already). If
+   the call fails, return <code>VulkanCallFailed</code> with <code>"vkGetMemoryFdKHR"</code> and its result.</li>
+<li>Copy the size and the memory type of the <code>ExportableMemory</code> into the export, set its identifiers to
+   <code>QueryDeviceIds()</code> of the device's physical device, and return it.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>AllocateExportable</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the memory type is the first whose bit is in the buffer's <code>memoryTypeBits</code> and whose <code>propertyFlags</code> hold all of <code>properties</code>; with none, <code>FeatureUnsupported</code></strong></td><td style="padding:4px 8px">the header: the first memory type the buffer's requirements allow with all of <code>properties</code>, and "FeatureUnsupported when no memory type fits". The test asks for the properties of the last type the buffer allows, so that some type fits on every GPU: a buffer made for export need not allow a type the CPU can map, and on the learner's GPU under Windows it allowed none (24 November). It checks the type is allowed, has the properties asked for, and that no earlier type fits; asked for <code>PROTECTED</code> as well, it expects <code>FeatureUnsupported</code>. Caught: any allowed type taken, any one of the properties accepted, and no refusal when none fits (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "allocate: any type", "allocate: properties any of", "allocate: none found not refused").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the allocation's size is the buffer's memory requirement, and the result holds the memory, that size and the type</strong></td><td style="padding:4px 8px">the export and the tests read the three. The test expects <code>allocationSize</code> to be the requirements' size; twice the requirement is caught ("allocate: twice the requirement").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>VkExportMemoryAllocateInfo</code> naming <code>handleType</code> is in the allocation's chain</strong></td><td style="padding:4px 8px">the header; and the specification: an export asks only for a type the allocation named (<code>VUID-VkMemoryGetFdInfoKHR-handleType-00671</code>). Without it, every test that exports fails ("allocate: no export info").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>handleType</code> is the one asked for, <code>OPAQUE_FD</code> unless given</strong></td><td style="padding:4px 8px">the header's default: the same allocation serves Windows (Step 11), and a call written for Linux reads as it did. Only on Windows do the tests ask for another type (<code>OPAQUE_WIN32</code>), so allocating for <code>OPAQUE_FD</code> whatever <code>handleType</code> says passes every test on Linux ("allocate: always OPAQUE_FD (passes)"): only the tests' Windows run can show that mistake, and it has not been run there with this mistake.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with <code>dedicated</code>, a <code>VkMemoryDedicatedAllocateInfo</code> for the buffer in the chain</strong></td><td style="padding:4px 8px">the header: a <code>VkMemoryDedicatedAllocateInfo</code> for the buffer when <code>dedicated</code> is set. The specification's words for <code>DEDICATED_ONLY</code>: such buffers "must use the mechanisms defined by VkMemoryDedicatedRequirements and VkMemoryDedicatedAllocateInfo to create (or import) a dedicated allocation". The tests ask for a dedicated allocation only when the GPU says it must, and the course's GPU never does, so leaving it out passes every test here ("allocate: dedicated ignored (passes)"): checked only on a GPU that says <code>DEDICATED_ONLY</code>.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a failed <code>vkAllocateMemory</code> is <code>VulkanCallFailed</code>, with its result</strong></td><td style="padding:4px 8px">the header: "the VkResult of vkAllocateMemory as VulkanCallFailed". No test makes the allocation fail, so a failure not returned passes every test ("allocate: a failure not returned (passes)"): checked only by reading it.</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>ExportMemoryFd</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>vkGetMemoryFdKHR</code> comes from <code>vkGetDeviceProcAddr</code>, and null is <code>FeatureUnsupported</code></strong></td><td style="padding:4px 8px">the header: "FeatureUnsupported when the device was made without VK_KHR_external_memory_fd (its vkGetMemoryFdKHR is null)". The test calls <code>ExportMemoryFd</code> on such a device; on Linux it does so in a child process, so a call through the null fails that test ("ExportMemoryFd crashed") instead of ending the run; on Windows there is no child process: the test framework, doctest, reports the access violation and, by its source (<code>third_party/doctest.h</code> calls <code>std::exit</code> after the report), ends the run there, which has not been run on Windows. The check left out is caught ("export: no pointer check").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the export asks for <code>OPAQUE_FD</code>, and a failed <code>vkGetMemoryFdKHR</code> is <code>VulkanCallFailed</code>, with its result</strong></td><td style="padding:4px 8px">the header: "exported as an OPAQUE_FD file <span class="no-term">descriptor</span>"; "the VkResult of vkGetMemoryFdKHR as VulkanCallFailed". The NT handle is Step 11's. No test makes the export fail, so a failure not returned passes every test ("export: a failure not returned (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the result carries the <span class="no-term">descriptor</span>, <code>handleType</code> <code>OPAQUE_FD</code>, the size and the memory type of the <code>ExportableMemory</code>, and this device's <code>QueryDeviceIds</code></strong></td><td style="padding:4px 8px">the header: "with its size, type and the device's identifiers". The test across two devices checks the handle type, the size and the type before it imports: an import of the wrong size would be bound, and copied past its end. The size or the identifiers left out are caught ("export: size not carried", "export: <span class="no-term">ids</span> not carried"). The course's GPU has one memory type, so a type left out is right by chance there: that mistake passes every test ("export: type not carried (passes)"), and is checked here only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A device made without the extension cannot export</span></li><li><span class="no-term">Exportable memory is of a type the buffer allows, with what was asked for</span></li></ul><p>The test of the memory type is skipped, saying so, on a GPU that cannot export and import this system's opaque memory handles; so are the three of Step 10.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>vkGetBufferMemoryRequirements</code>, and <code>vkGetPhysicalDeviceMemoryProperties</code> of <code>device.PhysicalHandle()</code>. "All of
+<code>properties</code>" is <code>(flags &amp; properties) == properties</code>, not <code>!= 0</code>. The function pointer: <code>vkGetDeviceProcAddr</code> returns
+a generic pointer, cast with <code>reinterpret_cast</code> to <code>PFN_vkGetMemoryFdKHR</code>. The structure for the export is
+<code>VkMemoryGetFdInfoKHR</code>, and the <span class="no-term">descriptor</span> comes back in an <code>int</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>AllocateExportable(device, buffer, properties, dedicated, handleType):
+    requirements = vkGetBufferMemoryRequirements(device, buffer)
+    memory = vkGetPhysicalDeviceMemoryProperties(the physical device)
+    type = the first index whose bit is in requirements.memoryTypeBits
+           and whose propertyFlags hold all of properties
+    if there is none:
+        return Error(FeatureUnsupported, &quot;no memory type the buffer&quot;
+                     + &quot; allows has the properties asked for&quot;)
+    only = VkMemoryDedicatedAllocateInfo: sType, buffer
+    exportInfo = VkExportMemoryAllocateInfo: sType,
+                 handleTypes = handleType,
+                 pNext = &amp;only if dedicated, else null
+    allocate = VkMemoryAllocateInfo: sType, pNext = &amp;exportInfo,
+               requirements.size, memoryTypeIndex = type
+    result = vkAllocateMemory(device, &amp;allocate, ...)
+    on failure: return Error(VulkanCallFailed,
+                             &quot;vkAllocateMemory for export&quot;, result)
+    return { the memory, requirements.size, type }
+
+ExportMemoryFd(device, memory):
+    getFd = vkGetDeviceProcAddr(device, &quot;vkGetMemoryFdKHR&quot;),
+            cast to PFN_vkGetMemoryFdKHR
+    if getFd is null:
+        return Error(FeatureUnsupported, &quot;the device was made&quot;
+                     + &quot; without VK_KHR_external_memory_fd&quot;)
+    info = VkMemoryGetFdInfoKHR: sType, memory.memory, OPAQUE_FD
+    out = an ExportedMemory             (handleType is OPAQUE_FD)
+    result = getFd(device, &amp;info, &amp;out.fd)
+    on failure: return Error(VulkanCallFailed, &quot;vkGetMemoryFdKHR&quot;, result)
+    out.allocationSize, out.memoryTypeIndex = memory&#x27;s
+    out.ids = QueryDeviceIds(the physical device)
+    return out</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/ExternalMemory.cpp</code></p><pre><code>Result&lt;ExportableMemory&gt; AllocateExportable(const Device&amp; device, VkBuffer buffer, VkMemoryPropertyFlags properties,
+                                            bool dedicated, VkExternalMemoryHandleTypeFlagBits handleType)
+{
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(device.Handle(), buffer, &amp;requirements);
+    VkPhysicalDeviceMemoryProperties memory;
+    vkGetPhysicalDeviceMemoryProperties(device.PhysicalHandle(), &amp;memory);
+    uint32_t type = 0u;
+    while (type &lt; memory.memoryTypeCount &amp;&amp;
+           !(((requirements.memoryTypeBits &gt;&gt; type) &amp; 1u) &amp;&amp; (memory.memoryTypes[type].propertyFlags &amp; properties) == properties))
+        ++type;
+    if (type == memory.memoryTypeCount)
+        return Error(ErrorCode::FeatureUnsupported, "no memory type the buffer allows has the properties asked for");
+    VkMemoryDedicatedAllocateInfo only{};
+    only.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
+    only.buffer = buffer;
+    VkExportMemoryAllocateInfo exportInfo{};
+    exportInfo.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
+    exportInfo.pNext = dedicated ? &amp;only : nullptr;
+    exportInfo.handleTypes = handleType;
+    VkMemoryAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate.pNext = &amp;exportInfo;
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = type;
+    ExportableMemory out{VK_NULL_HANDLE, requirements.size, type};
+    const VkResult r = vkAllocateMemory(device.Handle(), &amp;allocate, nullptr, &amp;out.memory);
+    if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkAllocateMemory for export", r);
+    return out;
+}
+
+Result&lt;ExportedMemory&gt; ExportMemoryFd(const Device&amp; device, const ExportableMemory&amp; memory)
+{
+    const auto getFd = reinterpret_cast&lt;PFN_vkGetMemoryFdKHR&gt;(vkGetDeviceProcAddr(device.Handle(), "vkGetMemoryFdKHR"));
+    if (getFd == nullptr)
+        return Error(ErrorCode::FeatureUnsupported, "the device was made without VK_KHR_external_memory_fd");
+    VkMemoryGetFdInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
+    info.memory = memory.memory;
+    info.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+    ExportedMemory out;
+    const VkResult r = getFd(device.Handle(), &amp;info, &amp;out.fd);
+    if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkGetMemoryFdKHR", r);
+    out.allocationSize = memory.allocationSize;   // what an import must use (01742)
+    out.memoryTypeIndex = memory.memoryTypeIndex;
+    out.ids = QueryDeviceIds(device.PhysicalHandle());
+    return out;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A device made without the extension cannot export</span>
+<span class="ok">  ok        Exportable memory is of a type the buffer allows, with what was asked for</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Import</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Import">
+<h3><span class="num">Step 10</span>Import</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;VkDeviceMemory&gt; ImportMemoryFd(const Devices::Device&amp; device, ExportedMemory&amp; exported, VkExternalMemoryHandleTypeFlags bufferHandleTypes);</code></div>
+<p class="part-of-step">The job</p><p><code>ImportMemoryFd</code> turns an export (Step 9's <code>ExportedMemory</code>, from another device or another process) into memory of
+this device, for a buffer made with <code>bufferHandleTypes</code>. It refuses, with <code>InvalidArgument</code>, an import that breaks a
+rule of Step 8, before Vulkan sees it; it fails with <code>VulkanCallFailed</code> when <code>vkAllocateMemory</code> does; and on success it
+returns the memory, the caller's to bind and to free, and marks the <span class="no-term">descriptor</span> as taken.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The check comes first.</strong> Vulkan does not catch everything: Step 4's import of half the size was accepted by
+   <code>vkAllocateMemory</code>, and the exporter's identifiers reach no one but this code. So the function describes the import
+   it is about to make as a <code>MemoryImport</code>: the exporter's size and type (the only source there is), this device's
+   identifiers from <code>QueryDeviceIds</code> (Step 7), and the buffer's handle types. <code>ValidateMemoryImport</code> (Step 8) gives
+   the list of what is wrong with it. Here it can find no <span class="no-term">descriptor</span>, other identifiers, or a buffer not made for
+   the handle; the size and type cannot be wrong, being the exporter's, and those rules stay in Step 8 for a caller
+   who makes the allocation itself.</li>
+<li><strong>Refused with every problem.</strong> Any problem means nothing is imported, and the error says all of them at once:
+   <code>InvalidArgument</code>, its detail the problems joined by <code>"; "</code>.</li>
+<li><strong>The import is an allocation.</strong> Vulkan imports memory in <code>vkAllocateMemory</code>, with a <code>VkImportMemoryFdInfoKHR</code> in
+   the chain naming the handle type and the <span class="no-term">descriptor</span>, and the exporter's size and type (VUID 01742).</li>
+<li><strong>The <span class="no-term">descriptor</span> changes hands exactly once.</strong> Only a successful import takes it (the specification: ownership
+   passes on "a successful import"); then the function marks it gone, <code>-1</code>, so that no one imports or closes it again.
+   After a refusal or a failed allocation it is still the caller's: Step 4 measured a pipe's <span class="no-term">descriptor</span> still open
+   after a failed import. That is why <code>exported</code> is not <code>const</code> here.</li>
+</ol>
+<p>The figure is that order, with its two ways out.</p>
+<div class="fig"><!-- diagram:l79-import -->
+<svg viewBox="0 0 760 422" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l79-import" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">an ExportedMemory, and the importing buffer&#x27;s handle types</text>
+  <line x1="235.0" y1="46" x2="235.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <rect x="20" y="80" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">ValidateMemoryImport: this device&#x27;s identifiers,</text>
+  <text x="235.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">the exporter&#x27;s size and type</text>
+  <line x1="235.0" y1="128" x2="235.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <rect x="20" y="162" width="430" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="182.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">any problem</text>
+  <line x1="235.0" y1="194" x2="235.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <text x="243.0" y="215.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="154.0" width="250" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="174.3" text-anchor="middle" font-size="12" fill="#742A2A">InvalidArgument; nothing imported,</text>
+  <text x="625.0" y="190.3" text-anchor="middle" font-size="12" fill="#742A2A">the fd still the caller&#x27;s</text>
+  <line x1="450" y1="178.0" x2="498" y2="178.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <text x="471.0" y="172.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="228" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="248.3" text-anchor="middle" font-size="12" fill="#1A365D">vkAllocateMemory with VkImportMemoryFdInfoKHR,</text>
+  <text x="235.0" y="264.3" text-anchor="middle" font-size="12" fill="#1A365D">the exporter&#x27;s size and type</text>
+  <line x1="235.0" y1="276" x2="235.0" y2="308" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <rect x="20" y="310" width="430" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="330.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">it failed</text>
+  <line x1="235.0" y1="342" x2="235.0" y2="374" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <text x="243.0" y="363.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="500" y="302.0" width="250" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="322.3" text-anchor="middle" font-size="12" fill="#742A2A">VulkanCallFailed;</text>
+  <text x="625.0" y="338.3" text-anchor="middle" font-size="12" fill="#742A2A">the fd still the caller&#x27;s</text>
+  <line x1="450" y1="326.0" x2="498" y2="326.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l79-import)"/>
+  <text x="471.0" y="320.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="376" width="430" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="396.3" text-anchor="middle" font-size="12" fill="#1C4532">the memory; exported.fd set to -1: Vulkan&#x27;s now</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ExternalMemory.cpp</code>, <code>ImportMemoryFd</code>: make a <code>MemoryImport</code> of the export's allocation size and memory type,
+   this device's identifiers (<code>QueryDeviceIds()</code> of its <code>PhysicalHandle()</code>), and the buffer handle types given.</li>
+<li>Ask <code>ValidateMemoryImport()</code> about the export and that import. If it lists any problem, join them all, with
+   <code>"; "</code> between each two, and return <code>InvalidArgument</code> with that text.</li>
+<li>Fill a <code>VkImportMemoryFdInfoKHR</code> with the export's handle type and <span class="no-term">descriptor</span>, and a <code>VkMemoryAllocateInfo</code> with
+   it in the chain and the export's size and memory type.</li>
+<li>Allocate with <code>vkAllocateMemory</code>. If that fails, return <code>VulkanCallFailed</code> with
+   <code>"vkAllocateMemory importing a file descriptor"</code> and its result, the export's <code>fd</code> left as it is.</li>
+<li>Set the export's <code>fd</code> to <code>-1</code>, and return the memory.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the check first: <code>ValidateMemoryImport</code> with a <code>MemoryImport</code> of the exporter's size and type, this device's <code>QueryDeviceIds</code>, and <code>bufferHandleTypes</code></strong></td><td style="padding:4px 8px">the header: "First ValidateMemoryImport, with this device's identifiers and the exporter's size and type". Vulkan never sees the exporter's identifiers, and accepted a buffer not made for the handle until the bind (Step 4). The check skipped is caught (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "import: check skipped").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>any problem: <code>InvalidArgument</code>, its detail every problem joined by <code>"; "</code>, and nothing imported</strong></td><td style="padding:4px 8px">the header: any problem is <code>InvalidArgument</code>, its detail the problems joined by <code>"; "</code>, and nothing is imported. The test refuses an export from "another driver" into a buffer of no handle types, and expects <code>InvalidArgument</code>, <code>driverUUID</code> in the detail, and <code>"; "</code> between the two problems; only the first problem given is caught ("import: first problem only").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the import allocates the exporter's <code>allocationSize</code> and <code>memoryTypeIndex</code>, its chain a <code>VkImportMemoryFdInfoKHR</code> of the export's handle type and <code>fd</code></strong></td><td style="padding:4px 8px">the specification: for an <code>OPAQUE_FD</code> made by Vulkan, the size and type "must match those specified when the payload being imported was created" (VUID 01742); the caller has no other source for them. Half the size is caught ("import: half the size"): as Step 4 measured, the bind of such an import is reported (<code>VUID-vkBindBufferMemory-None-10741</code>, layer 1.4.357: "the VkDeviceMemory is not large enough"); under the tests the messenger stops the reported bind, and the test across two devices finds <code>vkBindBufferMemory</code> returning <code>VK_ERROR_VALIDATION_FAILED_EXT</code>, -1000011001 (<a href="renders/79/keep/import_half_the_size.txt"><code>renders/keep/import_half_the_size.txt</code></a>).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a failed <code>vkAllocateMemory</code> is <code>VulkanCallFailed</code>, with its result</strong></td><td style="padding:4px 8px">the header: "VulkanCallFailed with vkAllocateMemory's VkResult". The test gives a pipe's <span class="no-term">descriptor</span>, with the exporter's size and type so that the check passes, and expects <code>VulkanCallFailed</code> (Step 4: <code>VK_ERROR_INVALID_EXTERNAL_HANDLE</code>); that failure called <code>InvalidArgument</code> is caught ("import: Vulkan refusal as InvalidArgument"). The test makes the <span class="no-term">descriptor</span> with POSIX's <code>pipe()</code>: on Windows, where an import takes an NT handle, that test is skipped.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>exported.fd</code> becomes -1 after a successful import, and only then</strong></td><td style="padding:4px 8px">the header: "On success the <span class="no-term">descriptor</span> is Vulkan's: exported.fd becomes -1. On a failed vkAllocateMemory it is still the caller's". The test across two devices expects -1 after its import; the two refusal tests expect the <span class="no-term">descriptor</span> they gave. Caught: the <code>fd</code> kept after success, taken on a refusal, and taken before the call ("import: fd kept", "import: fd taken on refusal", "import: fd taken before the call").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Memory exported by one device is read and written by another</span></li><li><span class="no-term">An import the check refuses imports nothing, and the fd stays the caller&#x27;s</span></li><li><span class="no-term">An import Vulkan refuses imports nothing, and the fd stays the caller&#x27;s</span></li></ul><p>On Windows, the test across two devices and the test of an import the check refuses go through Step 11's pair instead, so there they pass only from Step 11; the test of an import Vulkan refuses (a pipe's <span class="no-term">descriptor</span>) is skipped. On the learner's Windows run with the reference code (24 November), the refusal test passed and the pipe's test was skipped. The test across two devices failed there ("Done when" says why). It is also skipped on a GPU that shares this memory only as a dedicated allocation: this lesson's imports take none.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>VkImportMemoryFdInfoKHR</code> takes the handle type and the <code>int</code>. Join the problems with a loop that puts <code>"; "</code> before
+every one but the first. <code>exported</code> is not <code>const</code>: this function writes its <code>fd</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>import = a MemoryImport of exported.allocationSize,
+         exported.memoryTypeIndex,
+         QueryDeviceIds(this device&#x27;s physical device),
+         bufferHandleTypes
+problems = ValidateMemoryImport(exported, import)
+if problems is not empty:
+    return Error(InvalidArgument, the problems joined by &quot;; &quot;)
+importInfo = VkImportMemoryFdInfoKHR: sType,
+             handleType = exported.handleType, fd = exported.fd
+allocate = VkMemoryAllocateInfo: sType, pNext = &amp;importInfo,
+           the exporter&#x27;s allocationSize and memoryTypeIndex
+result = vkAllocateMemory(device, &amp;allocate, ..., &amp;memory)
+on failure: return Error(VulkanCallFailed,
+            &quot;vkAllocateMemory importing a file descriptor&quot;, result)
+exported.fd = -1                         (Vulkan&#x27;s now)
+return memory</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/ExternalMemory.cpp</code></p><pre><code>Result&lt;VkDeviceMemory&gt; ImportMemoryFd(const Device&amp; device, ExportedMemory&amp; exported, VkExternalMemoryHandleTypeFlags bufferHandleTypes)
+{
+    const MemoryImport import{exported.allocationSize, exported.memoryTypeIndex, QueryDeviceIds(device.PhysicalHandle()),
+                              bufferHandleTypes};
+    const std::vector&lt;std::string&gt; problems = ValidateMemoryImport(exported, import);
+    if (!problems.empty())
+    {
+        std::string detail;
+        for (const std::string&amp; p : problems) detail += (detail.empty() ? "" : "; ") + p;
+        return Error(ErrorCode::InvalidArgument, detail);
+    }
+    VkImportMemoryFdInfoKHR importInfo{};
+    importInfo.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR;
+    importInfo.handleType = exported.handleType;
+    importInfo.fd = exported.fd;
+    VkMemoryAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate.pNext = &amp;importInfo;
+    allocate.allocationSize = exported.allocationSize;
+    allocate.memoryTypeIndex = exported.memoryTypeIndex;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    const VkResult r = vkAllocateMemory(device.Handle(), &amp;allocate, nullptr, &amp;memory);
+    if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkAllocateMemory importing a file descriptor", r);
+    exported.fd = -1;   // Vulkan's now: "must not perform any operations on the file descriptor after a successful import"
+    return memory;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 16 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Memory exported by one device is read and written by another</span>
+<span class="ok">  ok        An import the check refuses imports nothing, and the fd stays the caller's</span>
+<span class="ok">  ok        An import Vulkan refuses imports nothing, and the fd stays the caller's</span></code></pre></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Windows: an NT handle</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · Windows: an NT handle">
+<h3><span class="num">Step 11</span>Windows: an NT handle</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;ExportedMemory&gt; ExportMemoryWin32(const Devices::Device&amp; device, const ExportableMemory&amp; memory);   Core::Result&lt;VkDeviceMemory&gt; ImportMemoryWin32(const Devices::Device&amp; device, const ExportedMemory&amp; exported, VkExternalMemoryHandleTypeFlags bufferHandleTypes);</code></div>
+<p class="part-of-step">The job</p><p>The same export and import on Windows, through an NT handle (Step 5's last decision). <code>ExportMemoryWin32</code> exports
+memory allocated for <code>OPAQUE_WIN32</code> (<code>AllocateExportable</code>'s <code>handleType</code>) as an NT handle in <code>win32Handle</code>, with the
+size, the type and the identifiers. <code>ImportMemoryWin32</code> imports such an export into this device, after Step 10's
+check. On Windows, <code>ExportMemoryWin32</code> answers <code>FeatureUnsupported</code> for a device made without
+<code>VK_KHR_external_memory_win32</code>; built for anything else, both always answer <code>FeatureUnsupported</code>. Only that last answer
+could be run here: the Windows code was compiled for Windows with MinGW's g++, to an object that was not linked
+(<a href="renders/79/windows.sh"><code>renders/windows.sh</code></a>, <a href="renders/79/windows.out"><code>renders/windows.out</code></a>). It ran once on Windows, the reference's, on the learner's GPU: "Done
+when" says what passed.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Two functions on every system.</strong> <code>vkGetMemoryWin32HandleKHR</code> and <code>HANDLE</code> exist only on Windows, and <code>vulkan.h</code>
+   leaves out the declarations that need them. So the Windows code sits under <code>#ifdef _WIN32</code>, while the two
+   functions exist on every system and answer at run time where they cannot work, as <code>ExportMemoryFd</code> (Step 9) does
+   on a device without its extension. Code that calls them builds everywhere, and learns at run time.</li>
+<li><strong>Windows' headers, in this one file.</strong> The declarations are in <code>vulkan_win32.h</code>, which uses Windows' types
+   (<code>HANDLE</code> among them) without including the header that defines them: <code>windows.h</code> must come first.
+   <code>vulkan.h</code> itself does it in that order when a build asks it for Windows. They go in this <code>.cpp</code> alone, not in a
+   header every file sees, because <code>windows.h</code> brings in much of Windows and defines macros with ordinary names:
+   <code>near</code> and <code>far</code> (measured here, with MinGW's: <a href="renders/79/windows.out"><code>renders/windows.out</code></a>), and in Microsoft's Windows SDK <code>min</code> and
+   <code>max</code> too, unless <code>NOMINMAX</code> is defined (Microsoft's was not checked here; MinGW's <code>windows.h</code>, measured in the
+   same file, defines neither in C++). Defining <code>WIN32_LEAN_AND_MEAN</code> and
+   <code>NOMINMAX</code> before it keeps that down. This is also why the header's <code>win32Handle</code> is a <code>void*</code>: so that the header
+   needs no Windows header.</li>
+<li><strong>The export: Step 9's, through a handle.</strong> The same lookup with <code>vkGetDeviceProcAddr</code>, now for
+   <code>vkGetMemoryWin32HandleKHR</code>; the same answer, <code>FeatureUnsupported</code>, when it is null. It asks for <code>OPAQUE_WIN32</code>,
+   puts the <code>HANDLE</code> in <code>win32Handle</code>, leaves <code>fd</code> at -1, and carries the size, the type and the identifiers, for the
+   same reasons as Step 9's.</li>
+<li><strong>The import: Step 10's check, the opposite ownership.</strong> The same check first: Step 8 holds <code>OPAQUE_WIN32</code> to the
+   same identifiers, and VUID 01743 to the exporter's size and type. But an import from a Windows handle does not take
+   the handle: "Importing memory object payloads from Windows <span class="no-term">handles</span> does not transfer ownership of the handle to the
+   Vulkan implementation." So <code>exported</code> is <code>const</code>, nothing about the handle changes, and the caller closes it with
+   <code>CloseHandle</code>. It may do so as soon as the import is made: "For handle types defined as NT <span class="no-term">handles</span>, the imported
+   memory object holds a reference to its payload." The test does exactly that, then reads and writes the memory.</li>
+<li><strong>Only one half runs here.</strong> On Linux, the answers for every other system run, and one test checks them. The
+   Windows half was compiled with MinGW's g++ to an object, not linked, not run.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>At the top of <code>ExternalMemory.cpp</code>, after the framework's includes, only when <code>_WIN32</code> is defined: define
+   <code>WIN32_LEAN_AND_MEAN</code> and then <code>NOMINMAX</code>, each only if it is not defined yet, then include <code>windows.h</code> and then
+   <code>vulkan/vulkan_win32.h</code>.</li>
+<li><code>ExportMemoryWin32</code>, the Windows half: ask <code>vkGetDeviceProcAddr</code> for <code>"vkGetMemoryWin32HandleKHR"</code> and cast it to
+   <code>PFN_vkGetMemoryWin32HandleKHR</code>. If it is null, return <code>FeatureUnsupported</code> with
+   <code>"the device was made without VK_KHR_external_memory_win32"</code>.</li>
+<li>Fill a <code>VkMemoryGetWin32HandleInfoKHR</code> with the memory and <code>VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT</code>, and
+   call the command into a <code>HANDLE</code>. If it fails, return <code>VulkanCallFailed</code> with <code>"vkGetMemoryWin32HandleKHR"</code> and its
+   result.</li>
+<li>Return an <code>ExportedMemory</code> whose handle type is <code>VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT</code>, with the handle
+   in <code>win32Handle</code>, its <code>fd</code> left at <code>-1</code>, the memory's size and type, and <code>QueryDeviceIds()</code> of the physical device.</li>
+<li><code>ImportMemoryWin32</code>, the Windows half: the check exactly as in Step 10 (<code>InvalidArgument</code>, the problems joined by
+   <code>"; "</code>). Then a <code>VkImportMemoryWin32HandleInfoKHR</code> with the export's handle type and its handle, turned back into a
+   <code>HANDLE</code>, in the chain of a <code>VkMemoryAllocateInfo</code> of the export's size and type, and <code>vkAllocateMemory</code>. If that
+   fails, return <code>VulkanCallFailed</code> with <code>"vkAllocateMemory importing an NT handle"</code> and its result; otherwise return
+   the memory, the handle untouched.</li>
+<li>The half for every other system: <code>ExportMemoryWin32</code> returns <code>FeatureUnsupported</code> with
+   <code>"NT handles are Windows only: on Linux, ExportMemoryFd"</code>, and <code>ImportMemoryWin32</code> the same with
+   <code>"NT handles are Windows only: on Linux, ImportMemoryFd"</code>. Mark each parameter as unused, so that the compiler does
+   not warn.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>windows.h</code> before <code>vulkan/vulkan_win32.h</code>, both only when <code>_WIN32</code> is defined</strong></td><td style="padding:4px 8px"><code>vulkan_win32.h</code> uses <code>HANDLE</code> and Windows' other types without including <code>windows.h</code>, and <code>vulkan.h</code> includes the two in that order when asked for Windows; on any other system neither exists. Checked by building for Windows: compiled here to an object with MinGW's g++, not linked (<a href="renders/79/windows.out"><code>renders/windows.out</code></a>). No test or mutation sees it on Linux, where these lines are not compiled.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>on Windows, <code>ExportMemoryWin32</code> takes <code>vkGetMemoryWin32HandleKHR</code> from <code>vkGetDeviceProcAddr</code>, and null is <code>FeatureUnsupported</code></strong></td><td style="padding:4px 8px">the header: "FeatureUnsupported when built for anything but Windows, or when the device was made without VK_KHR_external_memory_win32 (its vkGetMemoryWin32HandleKHR is null)". The test checks this answer on Windows: it passed there with the reference (24 November). Here, checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>on Windows, the export asks for <code>OPAQUE_WIN32</code> and returns the <code>HANDLE</code> in <code>win32Handle</code>, <code>handleType</code> <code>OPAQUE_WIN32</code>, <code>fd</code> left at -1, the size, the type and this device's <code>QueryDeviceIds</code>; a failed <code>vkGetMemoryWin32HandleKHR</code> is <code>VulkanCallFailed</code></strong></td><td style="padding:4px 8px">the header: "exported as an OPAQUE_WIN32 NT handle, in win32Handle, with its size, type and the device's identifiers"; Step 8 looks for this type's handle in <code>win32Handle</code>. On Windows the test across two devices checks the handle type, a handle that is not null, the size and the type before it imports. Not run here: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>on Windows, <code>ImportMemoryWin32</code> makes Step 10's check the same way (<code>InvalidArgument</code>, the problems joined by <code>"; "</code>), then allocates the exporter's size and type with a <code>VkImportMemoryWin32HandleInfoKHR</code> of the export's handle type and handle; a failed <code>vkAllocateMemory</code> is <code>VulkanCallFailed</code></strong></td><td style="padding:4px 8px">the header: "First ValidateMemoryImport, as ImportMemoryFd does"; for <code>OPAQUE_WIN32</code> the identifiers "Must match" too, and 01743 holds the import to the exporter's size and type. On Windows the refusal test runs through an NT handle: it passed there with the reference, an export and a refused import (24 November). Not run here.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>exported</code> is <code>const</code>, and the import leaves <code>win32Handle</code> as it is</strong></td><td style="padding:4px 8px">the header: the handle stays the caller's either way, which is why <code>exported</code> is <code>const</code>; the specification: "Importing memory object payloads from Windows <span class="no-term">handles</span> does not transfer ownership of the handle to the Vulkan implementation." On Windows the test checks the handle is still there after its import. Not run here: checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>built for anything but Windows, <code>ExportMemoryWin32</code> and <code>ImportMemoryWin32</code> answer <code>FeatureUnsupported</code></strong></td><td style="padding:4px 8px">the header: "Built for anything but Windows, ExportMemoryWin32 and ImportMemoryWin32 answer FeatureUnsupported". On Linux the test checks both codes: this is the part of the step that ran here. Either answering another code is caught (<a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>, "win32: export off Windows answers otherwise", "win32: import off Windows answers otherwise").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">On a device made without VK_KHR_external_memory_win32, an NT handle is not exported</span></li></ul><p>On Windows this step also makes two of Step 10's tests pass, the test across two devices and the test of an import the check refuses, which use this pair there; and this step's own test checks <code>ExportMemoryWin32</code> on a device without the extension, instead of the answers off Windows. On Windows, with the reference (24 November): this step's own test and the refusal test passed; the test across two devices had not reached the export ("Done when").</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>PFN_vkGetMemoryWin32HandleKHR</code>, <code>VkMemoryGetWin32HandleInfoKHR</code>, <code>VkImportMemoryWin32HandleInfoKHR</code>. The framework's
+<code>win32Handle</code> is a <code>void*</code> so that its header needs no Windows header: a <code>HANDLE</code> goes into it as it is, and comes back
+out with <code>static_cast&lt;HANDLE&gt;</code>. In the <code>#else</code> half the parameters are unused: cast each to <code>void</code> to keep the compiler
+quiet. "Only if not yet defined" is an <code>#ifndef</code> around each <code>#define</code>: a build that defines one already
+(<code>-DWIN32_LEAN_AND_MEAN</code>) would otherwise get a "redefined" warning (GCC's, measured here: <a href="renders/79/windows.out"><code>renders/windows.out</code></a>). <code>windows.h</code> defines <code>near</code> and <code>far</code> as macros: do not name a
+variable either in this file.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>at the top, after the framework&#x27;s includes:
+    #ifdef _WIN32
+        WIN32_LEAN_AND_MEAN, then NOMINMAX: each defined if not yet
+        include &lt;windows.h&gt;, then &lt;vulkan/vulkan_win32.h&gt;
+    #endif
+
+ExportMemoryWin32(device, memory):
+    #ifdef _WIN32
+        getHandle = vkGetDeviceProcAddr(device,
+                    &quot;vkGetMemoryWin32HandleKHR&quot;),
+                    cast to PFN_vkGetMemoryWin32HandleKHR
+        if getHandle is null:
+            return Error(FeatureUnsupported, &quot;the device was made&quot;
+                         + &quot; without VK_KHR_external_memory_win32&quot;)
+        info = VkMemoryGetWin32HandleInfoKHR: sType, memory.memory,
+               OPAQUE_WIN32
+        out = an ExportedMemory, out.handleType = OPAQUE_WIN32
+        handle = a null HANDLE
+        result = getHandle(device, &amp;info, &amp;handle)
+        on failure: return Error(VulkanCallFailed,
+                    &quot;vkGetMemoryWin32HandleKHR&quot;, result)
+        out.win32Handle = handle           (the caller&#x27;s to close)
+        out.allocationSize, out.memoryTypeIndex = memory&#x27;s
+        out.ids = QueryDeviceIds(the physical device)
+        return out
+    #else
+        return Error(FeatureUnsupported,
+               &quot;NT handles are Windows only: on Linux, ExportMemoryFd&quot;)
+    #endif
+
+ImportMemoryWin32(device, exported, bufferHandleTypes):
+    #ifdef _WIN32
+        the check of Step 10, the same way:
+            any problem: Error(InvalidArgument, joined by &quot;; &quot;)
+        importInfo = VkImportMemoryWin32HandleInfoKHR: sType,
+                     handleType = exported.handleType,
+                     handle = exported.win32Handle, as a HANDLE
+        allocate = VkMemoryAllocateInfo: sType, pNext = &amp;importInfo,
+                   the exporter&#x27;s allocationSize and memoryTypeIndex
+        result = vkAllocateMemory(device, &amp;allocate, ..., &amp;memory)
+        on failure: return Error(VulkanCallFailed,
+                    &quot;vkAllocateMemory importing an NT handle&quot;, result)
+        return memory          (win32Handle untouched: the caller&#x27;s)
+    #else
+        return Error(FeatureUnsupported,
+               &quot;NT handles are Windows only: on Linux, ImportMemoryFd&quot;)
+    #endif</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/ExternalMemory.cpp</code></p><pre><code>#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN   // HANDLE and CloseHandle, without the rest of Windows
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX              // and without its min and max macros
+#endif
+#include &lt;windows.h&gt;
+#include &lt;vulkan/vulkan_win32.h&gt;   // vkGetMemoryWin32HandleKHR's types, which vulkan.h leaves out
+#endif
+Result&lt;ExportedMemory&gt; ExportMemoryWin32(const Device&amp; device, const ExportableMemory&amp; memory)
+{
+#ifdef _WIN32
+    const auto getHandle = reinterpret_cast&lt;PFN_vkGetMemoryWin32HandleKHR&gt;(
+        vkGetDeviceProcAddr(device.Handle(), "vkGetMemoryWin32HandleKHR"));
+    if (getHandle == nullptr)
+        return Error(ErrorCode::FeatureUnsupported, "the device was made without VK_KHR_external_memory_win32");
+    VkMemoryGetWin32HandleInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR;
+    info.memory = memory.memory;
+    info.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+    ExportedMemory out;
+    out.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+    HANDLE handle = nullptr;
+    const VkResult r = getHandle(device.Handle(), &amp;info, &amp;handle);
+    if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkGetMemoryWin32HandleKHR", r);
+    out.win32Handle = handle;                      // the caller's, to close with CloseHandle
+    out.allocationSize = memory.allocationSize;    // what an import must use (01743)
+    out.memoryTypeIndex = memory.memoryTypeIndex;
+    out.ids = QueryDeviceIds(device.PhysicalHandle());
+    return out;
+#else
+    (void)device;
+    (void)memory;
+    return Error(ErrorCode::FeatureUnsupported, "NT handles are Windows only: on Linux, ExportMemoryFd");
+#endif
+}
+
+Result&lt;VkDeviceMemory&gt; ImportMemoryWin32(const Device&amp; device, const ExportedMemory&amp; exported,
+                                         VkExternalMemoryHandleTypeFlags bufferHandleTypes)
+{
+#ifdef _WIN32
+    const MemoryImport import{exported.allocationSize, exported.memoryTypeIndex, QueryDeviceIds(device.PhysicalHandle()),
+                              bufferHandleTypes};
+    const std::vector&lt;std::string&gt; problems = ValidateMemoryImport(exported, import);
+    if (!problems.empty())
+    {
+        std::string detail;
+        for (const std::string&amp; p : problems) detail += (detail.empty() ? "" : "; ") + p;
+        return Error(ErrorCode::InvalidArgument, detail);
+    }
+    VkImportMemoryWin32HandleInfoKHR importInfo{};
+    importInfo.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR;
+    importInfo.handleType = exported.handleType;
+    importInfo.handle = static_cast&lt;HANDLE&gt;(exported.win32Handle);
+    VkMemoryAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate.pNext = &amp;importInfo;
+    allocate.allocationSize = exported.allocationSize;
+    allocate.memoryTypeIndex = exported.memoryTypeIndex;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    const VkResult r = vkAllocateMemory(device.Handle(), &amp;allocate, nullptr, &amp;memory);
+    if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkAllocateMemory importing an NT handle", r);
+    return memory;   // the handle is still the caller's: an import from a Windows handle does not take it
+#else
+    (void)device;
+    (void)exported;
+    (void)bufferHandleTypes;
+    return Error(ErrorCode::FeatureUnsupported, "NT handles are Windows only: on Linux, ImportMemoryFd");
+#endif
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 16 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 79 · External memory and semaphores
+
+  16 of 16 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">On a device made without VK_KHR_external_memory_win32, an NT handle is not exported</span></li></ul><p>On Linux both answer <code>FeatureUnsupported</code>, which one test checks. The Windows half was compiled here with MinGW's g++ only. It first ran on the learner's Windows PC on 24 November ("Done when").</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 79)
+TestEngine.bat 79
+REM this lesson and every one before it
+TestEngine.bat 79 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A buffer&#x27;s sharing is what Vulkan reports for it</td><td>Step 7</td><td>buffers</td></tr>
+<tr><td>A semaphore&#x27;s sharing is what Vulkan reports for it</td><td>Step 7</td><td>semaphores</td></tr>
+<tr><td>The identifiers are the device&#x27;s deviceUUID and driverUUID</td><td>Step 7</td><td>identifiers</td></tr>
+<tr><td>An import that matches its export has no problem</td><td>Step 8</td><td>none</td></tr>
+<tr><td>A different device or driver is reported, for OPAQUE_FD</td><td>Step 8</td><td>must match</td></tr>
+<tr><td>A size or a memory type other than the exporter&#x27;s is reported</td><td>Step 8</td><td>01742</td></tr>
+<tr><td>A buffer not made for the handle type is reported</td><td>Step 8</td><td>02985</td></tr>
+<tr><td>No file <span class="no-term">descriptor</span> is reported</td><td>Step 8</td><td>no fd</td></tr>
+<tr><td>DMA_BUF is not held to the identifiers, the size or the type</td><td>Step 8</td><td>DMA_BUF</td></tr>
+<tr><td>An OPAQUE_WIN32 import is held to the same rules, and needs a handle, not a file <span class="no-term">descriptor</span></td><td>Step 8</td><td>01743</td></tr>
+<tr><td>On a device made without VK_KHR_external_memory_win32, an NT handle is not exported</td><td>Step 11</td><td>no NT handle</td></tr>
+<tr><td>A device made without the extension cannot export</td><td>Step 9</td><td>no extension</td></tr>
+<tr><td>Memory exported by one device is read and written by another</td><td>Step 10</td><td>across</td></tr>
+<tr><td>An import the check refuses imports nothing, and the fd stays the caller&#x27;s</td><td>Step 10</td><td>refused</td></tr>
+<tr><td>An import Vulkan refuses imports nothing, and the fd stays the caller&#x27;s</td><td>Step 10</td><td>failed</td></tr>
+<tr><td>Exportable memory is of a type the buffer allows, with what was asked for</td><td>Step 9</td><td>the type</td></tr>
+</table>
+<p><strong>Done when</strong> all 16 pass, and <code>TestEngine.bat 79 upto</code> passes too. Nine need a GPU. Four of those share memory
+through this system's own handle, a file <span class="no-term">descriptor</span> on Linux and an NT handle on Windows: on a GPU that cannot
+share it they are skipped, with "the GPU cannot export and import this system's opaque memory <span class="no-term">handles</span>" beside them.
+One of the four imports a <span class="no-term">descriptor</span> made with POSIX's <code>pipe()</code>, so on Windows, where an import takes an NT
+handle, it is skipped and three run. The test across two devices is also skipped on a GPU that shares such memory only
+as a dedicated allocation, with "the GPU shares this memory only as a dedicated allocation, which the course's import
+does not make" beside it: this lesson's imports take no <code>VkMemoryDedicatedAllocateInfo</code>. The course's GPU does not ask
+for one; whether the learner's does is not known yet.
+On Linux all four ran here, on the course's GPU. The Windows half of this lesson's code, and of its tests, was
+compiled here to objects with MinGW's g++ (<a href="renders/79/windows.out"><code>renders/windows.out</code></a>), not linked.</p>
+<p>On Windows the tests ran once, on 24 November. The learner's AMD Radeon RX 9070 XT ran them, built with MSVC, with the
+reference code as the engine. 13 passed and the pipe's test was skipped. Two failed: the test across two devices and the
+test of the memory type. Both said "no memory type the buffer allows has the properties asked for".</p>
+<p>Both had asked for memory the CPU can map. A buffer made for export need not allow such memory. On that GPU it allowed
+none. So both tests changed:</p>
+<ul>
+<li>The test across two devices now has each device's GPU write and read the bytes. A transfer command writes them. A
+  copy into a buffer the CPU can read reads them back.</li>
+<li>Between the two devices, the buffer is handed to <code>VK_QUEUE_FAMILY_EXTERNAL</code> and back. That is the specification's
+  queue family ownership transfer.</li>
+<li>The CPU waits for each device's work to finish before the other device starts. That wait orders the two, so no
+  semaphore is needed.</li>
+<li>The test of the memory type now asks for the properties of a type the buffer does allow.</li>
+</ul>
+<p>Both pass here. The changed tests have not run on Windows yet.</p>
+<p>The two processes of Step 3 were measured on Linux; the tests
+use two devices in one process. The test of a device without the extension runs <code>ExportMemoryFd</code> in a child process
+on Linux, so that calling the null <code>vkGetMemoryFdKHR</code> fails that test instead of ending the run. On Windows it runs in
+the tests' own process: there doctest reports such a crash and then, by its source, ends the run.</p>
+<p>Of 43 small changes to the reference code for this lesson, 37 were caught by a test that failed, and none crashed the
+run, all on Linux (the maintainer's <a href="renders/79/mutations.py"><code>renders/mutations.py</code></a> and <a href="renders/79/mutations.out"><code>renders/mutations.out</code></a>). Eight of the 43 came with
+Windows: five to Step 8's Windows rules, two to Step 11's answers off Windows and one to Step 9's <code>handleType</code>. The
+first seven were caught here; the eighth, <code>AllocateExportable</code> asking for <code>OPAQUE_FD</code> whatever <code>handleType</code> says, can
+be seen only on Windows, where the tests ask for <code>OPAQUE_WIN32</code>, and was not run there. The Windows code itself is not
+compiled on Linux, so no change to it could be run here. The other five missed cannot be seen on the course's GPU or
+by its tests: <code>dedicatedOnly</code> never read, and no dedicated allocation when one is asked for, where the GPU never says
+<code>DEDICATED_ONLY</code>; a failed <code>vkAllocateMemory</code> and a failed <code>vkGetMemoryFdKHR</code> not returned, where no test makes either
+fail; and the memory type not carried with the export, where the GPU has one memory type, so the default is the right
+one. Three of the 37 were caught because the tests watch the validation layer (1.4.357), and their messenger stops a
+call it reports: the buffer's usage left out of the question, a usage of 0, which Vulkan forbids
+(<code>VUID-VkPhysicalDeviceExternalBufferInfo-None-09500</code>); the answer's <code>sType</code> left out; and the import of half the
+size, whose bind the layer reports (<code>VUID-vkBindBufferMemory-None-10741</code>). Without the layer, lavapipe binds that
+import and every read the test makes comes out right (<a href="renders/79/pipe/half.out"><code>renders/pipe/half.out</code></a>).</p>
+<div class="box"><span class="box-title">At work</span><p>This is how a frame can cross from one process to another without a copy: a decoder's process exports each frame's
+memory, and the process that draws imports it. Which handle depends on who is on the other side, by Step 4's table:
+between devices on the same GPU with the same driver build, <code>OPAQUE_FD</code>; from another driver or another API, <code>DMA_BUF</code>, which has no restriction on
+the identifiers. And where semaphores can be shared, each frame's handover is ordered on the GPU, not by one process
+waiting for the other.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="80-timestamp-queries.html">Lesson 80</a> is timestamp queries.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="78-robustness-and-null-descriptors.html"><span class="arrow">←</span> 78. Engine: Robustness and null descriptors</a>
+<a href="80-timestamp-queries.html" class="next">80. Engine: Timestamp queries <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

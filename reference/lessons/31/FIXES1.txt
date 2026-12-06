@@ -1,0 +1,114 @@
+FIXES1 of Lesson 31 "Descriptor writing and update", against REVIEW1 (7 November 2026). Fixer, 8 November 2026.
+
+New, found while fixing finding 1 (it changes the measurements): Step 3's write to binding 3 (00315), which the old
+measurement ran in the one shared process, crashes lavapipe after the layer reports it, in some runs and not others
+(gdb: frame 0 in libvulkan_lvp.so, called from the layer). In one series 16 of 40 runs died, in another 20 of 20.
+The old make.out came from a lucky run; rebuilt here it crashed in 3 of 6 runs. So, as the brief asks, no measurement
+now lets a write the layer reports reach the driver in a shared process:
+- renders/measure31.cpp "Lesson 31 measurements": a debug messenger whose callback returns VK_TRUE for an error raised
+  in vkUpdateDescriptorSets (the specification reserves VK_TRUE for layer development; the layer then does not pass
+  the call on). Run 6 times by hand and 3 times through make.sh: identical every time, never a crash.
+- Every write that may not come back runs in a process of its own, 20 times (make.sh): "no descriptors" (finding 1's
+  three cases, with the count-0 case split into "binding 2 after it" and "the last binding") with the layer and with
+  every layer turned off (VK_LOADER_LAYERS_DISABLE), and three "let through" cases with the layer; the output says
+  "returned, in all 20 runs" or "died in the call, in at least one of 20 runs" (how many varies, so the number is not
+  printed), each message printed the moment the layer raises it, and gdb's library for a crash.
+- Stopped in the layer, a write is reported for its first broken rule only: Step 4's uniform-buffer case shows 00317
+  alone in the main run, so the page shows its let-through run (00317 and 00321, 20 of 20 returned) instead.
+- Searched the course for the crashing writes elsewhere: grep of frg/tests, fixit/, apps/, testing/ and every
+  lessons/*/renders/*.cpp for 00315, 00316, 10009, 00317, 00321 and dstBinding: only Lesson 31's measure31.cpp and
+  Lesson 32's make.out (which has no such write). Test31Writes.cpp's checks of these cases are pure (no GPU);
+  Test30, Test32, Test42 and RawCompute.hpp write only declared bindings.
+- make.out lines now at most 86 characters (the old one had 90-92): messages printed as "VUID (vkCall)", one title
+  shortened. make.sh run 3 times: identical (md5 05ad1597...). Every @terminal range of lesson.md moved accordingly.
+
+1. E 00316 / 10009 not reported here: fixed, and measured (make.out 31-55). Step 3 rewritten: the three wrong writes
+   (4-9); "A report does not stop the call" with the write to binding 3 let through (48-51) and why the page's
+   measurements stop reported updates in the layer; the 00316/10009 paragraph now says 10009 is in the current
+   specification and not in the 1.3.275 installed here; the measurement (31-47): the layer crashes inside the call on a
+   skipped binding (gdb: libVkLayer_khronos_validation.so) and on a set layout of no bindings, reports 00316 for a
+   binding of count 0, and without layers lavapipe returns from the first two and crashes on the third
+   (libvulkan_lvp.so); a count-0 write let through with a binding after it crashes the layer after its report (52-55).
+   Step 8: for the skipped binding and the empty set layout the check is the only report. Step 10 Why "the VUIDs of
+   Step 3": the number the specification gives it; what the layer here prints; 10009 not in 1.3.275; the only report
+   for the two. At work box: "but the ignored immutable sampler and two of the writes to a binding with no
+   descriptors (Step 3)". Outcome: "and a few not even by it". Test31Writes.cpp hint of "Writing a binding the set layout
+   does not declare is reported" rewritten to the measured facts. DescriptorSetLayout.hpp @details of
+   ValidateDescriptorWrites: the same (make_headers_md.py run).
+
+2. E Lesson 41 cited for Lesson 42's work: fixed. lesson.md Step 7 ("Lesson 42 makes bindings that relax both rules",
+   with Lesson 42, Step 2), Why "elements, not bindings, for twice" (Lesson 41 hands out the slots, Lesson 42 writes them
+   one at a time), Why "a variable count" (Lesson 42, Step 9), Where next (Lesson 41 the slots, Lesson 42 the writes);
+   diagrams.py "when" ("Binding flags (Lesson 42)"); fixit 31a page.md ("update-after-bind (Lesson 42)");
+   Test31Writes.cpp hint ("a bindless table, Lesson 42"). Looked up: 42/lesson.md Steps 2, 9, 11; 41/lesson.md outline.
+
+3. E vkCmdPushDescriptorSetWithTemplate: fixed: "vkCmdPushDescriptorSetWithTemplateKHR (from VK_KHR_push_descriptor,
+   as Lesson 32 uses it)". In vk.xml 1.3.275 (line 12961).
+
+4. E the immutable-sampler quotation: fixed to 1.3.275's "does not modify the samplers" (descriptorsets.adoc:961).
+
+5. E the "carry" message where Vulkan reports 00321: fixed in the engine. answer/src/DescriptorSetLayout.cpp and
+   refimpl.cpp (identical code): anyAfter replaced by roomAfter, the sum of the counts of every binding numbered above
+   (count 0 holds none); 00321 when end - count is more than that room, else " (Vulkan would carry the rest into the
+   bindings after it, if they match)". Test: ten descriptors at binding 0 of two bindings of 4 expects "runs past" and
+   00321. Measured with the layer: three descriptors where bindings 0 and 1 hold one each, 00321 (make.out 29-30), shown
+   in Step 4 with the let-through 00317 case. lesson.md Step 10 What you write 2.4, Why "one write, one binding", the
+   "validate" and "carry" figures; DescriptorSetLayout.hpp @return and "What to check". Mutation "00321: any binding
+   after counts as room" (the old rule): caught.
+
+6. G "+ first" untested: fixed. "Each write lands ..." writes two images and two buffers and checks the second image's
+   view and layout and the second buffer's offset and range; "Texel buffers and acceleration structures ..." writes a
+   second texel buffer and checks its view. Why "`first`, not a pointer" names the test. Mutations: all three caught.
+
+7. G Planned's field order untested: fixed. "A whole array of images ..." reads Planned()[0]: binding 2, type, count 3,
+   element 100. Why "the fields in PlannedWrite's order" names it. Mutations "swapped" and "element dropped": caught.
+
+8. G "written twice" once: fixed. Test: one element written three times expects exactly two messages. What you write 2.5
+   says "once for this write however many earlier writes it meets (break)"; new Why "once per write". Mutation
+   "no break": caught.
+
+9. G no figure for Step 11: fixed. New figure "pointers" (diagrams.py, @figure pointers in Step 11): structureWrites_
+   assigned before the loop, four writes_ entries with kind, first and count, the pointer each becomes
+   (imageInfos_.data() + first ...), and the cells of each storage vector it points at. Rendered and looked at.
+
+10. S PARTIALLY_BOUND not said: fixed in Step 12's Why ("a PARTIALLY_BOUND binding of 4,096 (a bindless table, whose
+    empty slots are allowed)").
+
+11. S "as words" only for eight types: fixed in the Why ("DescriptorTypeName (Lesson 30, Step 18) has words for eight
+    types; any other ... is named by its number, "descriptor type 4""). Also: a mutation that writes "uniform buffer" as
+    a fixed text for the write's type passed 18 of 18, so the type test has a second pair (a storage image written as a
+    sampled image, the whole sentence checked); now caught. The Why says so.
+
+12. S the flags one-to-one: fixed in Step 7 and the "when" figure, in Lesson 42's terms: UPDATE_AFTER_BIND allows a
+    write between the bind and the submit; UPDATE_UNUSED_WHILE_PENDING writes after the bind and while pending, of
+    descriptors the commands do not use.
+
+13. S "Consecutive Binding Updates" heading: fixed: "The specification, on consecutive binding updates:".
+
+14. S "validate" figure: fixed. Drawn by hand now (flow() cannot loop): a "next write" arrow from the overlap box back
+    to the top, round the left of the column, and "after the last write" on the arrow into the final walk; the 00321
+    line says "if the bindings after cannot hold the rest". Rendered and looked at.
+
+15. S "when" and "write" figures: fixed. "when": boxes 150 wide at 20, 210, 400, 590, arrows 37 long. "write": the
+    caption moved down 10 (first line at 214), so the connector at y 192 is 13 above it. Rendered and looked at.
+
+16. S DescriptorSetLayout.hpp names only Lesson 30's page: fixed ("lessons/30-descriptors.html (set layouts, pools,
+    sets), lessons/31-descriptor-writes.html (ValidateDescriptorWrites, PlannedWrite, DescriptorWriter)", in Sync.hpp's
+    form). make_headers_md.py run.
+
+What I ran
+- renders/make.sh 3 times after the last change: identical. renders/mutations.py (new, from Lesson 30's): unchanged
+  18 of 18; all 10 mutations caught (renders/mutations.out). The page has no mutation sentence, so none was added.
+- simulate.py, verify_fixits.sh 31a and build.sh 31: see the end of this file.
+- Figures: rendered with playwright at 2x and looked at: validate, pointers, when, write, carry.
+
+End checks (after the last change)
+- simulate.py every + run 31: step 0 0 of 18, step 10 11, step 11 14, step 12 16, step 13 18; final 18 of 18, upto
+  exit 0. sim/step-0.txt 3-8 and 45-60 unchanged.
+- verify_fixits.sh 31a: ok (broken: not passing; fixed: PASS); broken.txt/fixed.txt rewritten with the current
+  reference engine's line numbers (also Lesson 32's finding 10).
+- build.sh 31: no bare names, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults. Term
+  links read: one wrong sense ("view" of a texel buffer linked to image view) wrapped [[view]] by hand.
+- The answer's ValidateDescriptorWrites is identical to refimpl.cpp's (checked by text).
+- Note for the course owner: an earlier `pkill -f "make.sh /home/you/gpud-course"` of mine, meant for my own
+  measurement loop, matched by pattern and may have stopped another fixer's make.sh at that moment (8 Nov ~04:57 UTC).

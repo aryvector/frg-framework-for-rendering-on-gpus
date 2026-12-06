@@ -1,0 +1,72 @@
+REVIEW1 of Lesson 24 "Clipping, depth clamp and the viewport" (independent reviewer, 7 November 2026)
+SUMMARY: Every measurement the page cites matches make.out and sim/ line for line, every VUID matches validusage.json 1.3.275, the spec quotes ("one half-space at a time", P = t P1 + (1-t) P2, min(n,f)/max(n,f), the viewport formulas) are in the 1.3.275 spec text, the code on the page is the answer's, and the test counts (18; 7 GPU; 5 drawing; 16 waiting + 2 failing at the start; 3/5/8/12/16/18 per step) are right. Both fixits (23a warm-up, 24a own) verify and their pages match broken.txt/fixed.txt. The real faults are in the tests: three plausible learner mistakes pass all 18 tests (one of them contradicting a "Why" that says the case is reported), and a fourth passes every test that runs without a GPU. The rest are small wording and figure issues.
+
+What I ran
+- Read /tmp/bundle/lessons/24/lesson.md, the built page (text extracted), Clipping.hpp, Test24Clipping.cpp, answer/src/*, refimpl.cpp "Lesson 24" section, measure24.cpp, make.out, sim/step-*.txt, summary.json.
+- Checked every @terminal range against renders/make.out (1-3, 4-23, 24-26, 27-29, 30-32, 33-35, 36-69, 70-86, 87-103, 104-137, 138-154, 155-171, 172-188, 189-200) and sim/step-0.txt (3-10, 11-15, 65-81): all cite what the text says.
+- Looked up the 14 VUIDs the lesson and tests name in /usr/share/vulkan/registry/validusage.json (all exist with the meaning the page gives; VUID-VkViewport-height-01772 no longer exists, the height-sign rule is VUID-VkViewport-apiVersion-07917, "Vulkan 1.0 without VK_KHR_maintenance1 [or VK_AMD_negative_viewport_height]").
+- Fetched Vulkan-Docs v1.3.275 chapters/vertexpostproc.adoc and fragops.adoc: "polygon clipping proceeds by clipping against one half-space at a time" (verbatim), P = t P1 + (1-t) P2, x_f = (p_x/2) x_d + o_x with o_x = x + width/2, z_f = p_z z_d + o_z, depth clamp to [min(n,f), max(n,f)]: all as the page says.
+- vulkaninfo: VK_EXT_depth_clip_control, VK_EXT_depth_clip_enable, VK_EXT_depth_range_unrestricted present; depthClamp, shaderClipDistance, shaderCullDistance true.
+- Compared the @tests rows with the FRG_TEST titles (18 = 18, identical, same order); counted GPU tests (FRG_REQUIRE_GPU: 7) and drawing tests (5).
+- Recomputed by hand: ramp depths at column centres (0.0625 .. 0.9375; 0.281 .. 0.719 for 0.25-0.75), flipped viewport y_f(-1) = 16, the behind-the-eye vertex divided (0, -2, 0.5), the clip-distance cut (column 5 centre x = -0.3125 cut, column 6 x = -0.1875 kept), the t-convention remark in Step 3 (a + s(b - a) = (1-s) a + s b, so s = 1 - t: correct).
+- Rendered the six figures with playwright/chromium and looked at each.
+- Twelve one-at-a-time mutations of refimpl.cpp's Lesson 24 code, -O0, linked with TestMain/TestCraft/Test24Clipping objects, run -ts=L24 (scratch: /tmp/work-0/mut/run.py, m24.json). Results below.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 23a, then 24a: both "ok"; broken.txt and fixed.txt came out byte-identical to the bundle's copies.
+- tools/check_api_names.py --list: the four helper names on the page (Lacking10, Wanted10, AnyWanted10, Report10) are in api_names_allow.txt with reasons.
+
+Mutation results (unchanged: 18 of 18)
+  near: p.z <= 0 counts as outside              MISSED  18 of 18
+  ViewportProblems: v.width <= 0 (NaN passes)   MISSED  18 of 18
+  ViewportProblems: minDepth > 1 not refused    MISSED  18 of 18
+  ViewportProblems: negative height refused     caught only by the GPU test "A flipped viewport and the course's GPU's own limits are valid" (17 of 18)
+  crossing test (da >= 0) != (db >= 0)          caught (17)
+  OpenGL near plane p.w + p.z                   caught (16)
+  no closing edge                               caught (16)
+  ClampDepth low = minDepth (no min/max)        caught (16)
+  ToFramebuffer z not divided by w              caught (17)
+  OutsidePlanes compares with |w|               caught (17)
+  ClipPolygon keeps only da > 0                 caught (17)
+  Far plane z > 1 instead of z > w              caught (17)
+
+Findings
+
+1. G  frg/tests/Test24Clipping.cpp:209-225 (OutsidePlanes test). The near plane's boundary is never tested: with `if (p.z <= 0.0f) outside |= ClipPlane::Near;` all 18 tests pass. The test checks "on the boundary is inside" only for x = w, y = -w and z = w (line 215); z = 0 is the one boundary a learner is likely to get wrong (the plane is 0, not -w, and the comparison against a constant invites <=). The depth GPU test samples p.z = 0.5 + NdcAt(x), never exactly 0.
+   Fix: add CHECK(OutsidePlanes(ClipPosition{0.f, 0.f, 0.f, 1.f}) == 0u); // z = 0 is on the near plane: inside.
+
+2. G  lesson.md:330 (Step 14 Why, "`!(width > 0)`, not `width <= 0` | a width that is not a number fails every comparison: written this way, it is reported.") and Test24Clipping.cpp:480-504. No test gives a NaN width, so the decision the page explains is unchecked: `if (v.width <= 0.0f)` passes all 18. The page's "The test breaks each one and looks for its number" (line 329) implies a test for this.
+   Fix: add CHECK(Has(ViewportProblems(VkViewport{0.f, 0.f, std::nanf(""), 1080.f, 0.f, 1.f}, limits), "01770")); or drop the Why row.
+
+3. G  Test24Clipping.cpp:501-502. minDepth is tested only below 0 and maxDepth only above 1; a ViewportProblems with `if (v.minDepth < 0.0f)` (or `if (v.maxDepth > 1.0f)`) passes all 18. The page's "minDepth outside 0 to 1" (lesson.md:324-325) is half checked.
+   Fix: add {..., 1.5f, 1.f} expecting "01234" and {..., 0.f, -0.5f} expecting "01235".
+
+4. G  Test24Clipping.cpp:480-504 vs 506-518. The only check that a negative height is accepted is the GPU test. A ViewportProblems that refuses height <= 0 passes every test that runs without a GPU (all 11 CPU tests), and "Done when" says the 7 GPU tests are skipped on such a machine. Lines 498-499 give negative heights but only look for one VUID, never for the absence of others.
+   Fix: in the CPU test add CHECK(ViewportProblems(FlippedViewport(1920.f, 1080.f), limits).empty()); (the fake limits allow it).
+
+5. S  lesson.md:203-213 (page Step 8). "Sixteen tests wait for the nine new functions:" is followed by sim/step-0.txt 3-10, which shows three waiting tests; "Two fail rather than wait" is followed by 11-15, which shows one FAILED block (the second, "Build refuses depth clamp...", is step-0.txt 25-29 and is not shown). A learner comparing their screen with the page sees 16 and 2 announced, 3 and 1 shown.
+   Fix: say "the first three of the sixteen:" and add the 25-27 excerpt (or "the first of the two:").
+
+6. S  lesson.md:50 (Step 2) "Dividing by w, which is positive there, gives x and y in [-1, 1]". Not quite: (0, 0, 0, 0) satisfies every inequality of the view volume, which Step 12's Why (lesson.md:279) and Clipping.hpp's @warning say themselves. Two statements on one page that disagree.
+   Fix: "which is positive there (apart from one degenerate point, w = 0 at the origin, Step 12)".
+
+7. S  lesson.md:279 (Step 12 Why) "A GPU guards against it". Not measured here and not cited from the specification; maintainer rule 7 asks that what cannot be verified be said plainly.
+   Fix: drop the sentence, or "What a GPU does with it is its own affair; the specification does not say" (after checking), or measure it.
+
+8. S  lesson.md:369-371 (Done when) and Test24Clipping.cpp:439. "The GPU test of ClipPolygon skips pixel centres within 0.01 of an edge: which of those a GPU lights is its own rule (Lesson 25)". A band of 0.01 px is not only "exactly on an edge": it also absorbs the vertices' snapping to 1/256 px (subPixelPrecisionBits 8, make.out line 2, which the page shows in Step 4 without saying what it is for). Lesson 25 does cover snapping, so the reference is right; the sentence under-explains why 0.01.
+   Fix: "...within 0.01 of an edge: there the GPU's snapping of vertices to 1/256 of a pixel and its rule for a centre on an edge decide (Lesson 25)".
+
+9. S  lesson.md:91-96 and make.out:70. The far vertex is given only as "x = -100"; its y (-1, measure24.cpp:165) is on no line of the page, so "Inside the canvas it is exactly the triangle's own shape" cannot be checked by the learner (the shape is the upper-left half because the far vertex is at y = -1).
+   Fix: "One vertex at (-100, -1)" in the text, and in measure24.cpp's title.
+
+10. S  Figure "viewport" (diagrams.py; page figure 4). The right-hand note wraps as "Depth: z_f =" / "minDepth + (maxDepth" / "- minDepth) z_d.": the formula is split over three lines and the third starts with a minus sign, which reads as a negative term. The caption "A negative height runs up from the bottom: y at the bottom edge and a negative height turn the picture over." says the same thing twice.
+   Fix: put the depth formula on one line (or in the caption), and caption "With y at the bottom edge and a negative height, the picture is turned over (Step 5)."
+
+11. S  lesson.md:253 (Step 11 What you write 1). The new Clipping.cpp's functions must be inside `namespace frg` (the answer is, Clipping.cpp:8), but neither "What you write" nor "Compare with mine" shows it. Lesson 05 states the rule once; later lessons (100, 101, 104, 118, 128 ...) repeat it in the first item of a new file. A learner who forgets it gets every Clipping test "waiting" with no hint why.
+   Fix: "... then `<algorithm>`, `<cmath>`, `<string>`, `<vector>`, and `namespace frg` round everything."
+
+12. S  lesson.md:65-68 (Step 3). "The specification's rule for the new vertex is P = t P1 + (1 - t) P2": in the specification this equation is given in the line-segment paragraph ("If the coordinates of a clipped vertex are P and the unclipped line segment's vertex coordinates are P1 and P2"), and polygons are covered by "the intersecting edges are reconnected by new edges ... in some cases requiring the introduction of new vertices" plus "Clipping Shader Outputs" using the same t. The page's sentence is a fair reading but not a quotation.
+   Fix: "The specification gives the new point of a clipped edge as P = t P1 + (1 - t) P2 ...".
+
+13. E  fixit/23a-the-line-test-fails-the-new-gpu/main.cpp:1 (the warm-up's starting file, which the learner opens). Its first line calls the fixit "The new GPU fails the line test." while fixit.txt, page.md and the lesson page call it "The line test fails the new GPU". (24a's main.cpp matches its title.)
+   Fix: make main.cpp:1 read "fixit 23a - "The line test fails the new GPU."".
+
+Checked and found right (no finding): the outcome's counts; Step 3's description of the behind-the-eye picture (rows 4-15, widening; both edges to the third vertex run to +infinity in y as w -> 0+, i.e. downwards); Step 4's "line 2"; Step 5's formula, 0.500 clear value and both depth rows; the reversed-range remark and Lesson 43 ("Depth precision and reverse-Z", whose Step 5 is "Reversing afterwards is not reversing"); Step 6's three depth rows and the near-plane picture with clamp on; Step 7's columns and the cull/clip pictures; Step 8's VUIDs and Build message; Steps 9-14 code = answer/src (Device.cpp 133-179, GraphicsPipelineBuilder.cpp 54-75, Clipping.cpp 10-113); every "What you see now" count = sim/step-9..14; Lesson 18 (viewport arrays), Lesson 21 (GraphicsPipelineBuilder::SetDepthClamp, lesson 21 line 489), Lesson 23 Step 10 (the kFeatures10 table and the four helpers), Lesson 23 Step 14 (CheckBresenhamLine), Lesson 25 title; the clipping flowchart against the code; the volume and clamp figures against the measurements (ramp crosses 0 at 1/4 and 1 at 3/4 of the width). Fixit 23a: broken.txt shows what the page says; the answer passes both GPU lines and still rejects the broken one. Fixit 24a: broken.txt rows (binned rows 0-4, columns 4-12; the all-behind triangle binned to 4-12/4-12) are what @output says; the answer passes.

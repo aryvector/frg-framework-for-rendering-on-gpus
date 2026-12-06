@@ -1,0 +1,33 @@
+Mistake: one sample a pixel: drawn straight into the target, no resolve
+Topic: Lesson 45
+--- a/Source/Skyline.cpp
++++ b/Source/Skyline.cpp
+@@ -101,12 +101,10 @@
+ Result<void> Skyline::MakeImages()
+ {
+     const std::array<VkFormat, 2> formats{TargetFormat(), kDepthFormat};
+-    if (auto chosen = Rasterizer::ChooseSampleCount(Device().PhysicalHandle(), formats, VK_SAMPLE_COUNT_4_BIT)
++    if (auto chosen = Rasterizer::ChooseSampleCount(Device().PhysicalHandle(), formats, VK_SAMPLE_COUNT_1_BIT)
+                           .MoveInto(samples_);
+         !chosen)
+         return chosen;
+-    if (samples_ != VK_SAMPLE_COUNT_4_BIT)
+-        return Failed(ErrorCode::NotSupported, "this GPU cannot draw the city with 4 samples a pixel");
+     LogInfo() << LogCategory() << "drawing with " << static_cast<uint32_t>(samples_) << " samples a pixel" << End();
+     if (auto made = Resources::ImageBuilder()
+                         .SetExtent(TargetWidth(), TargetHeight())
+@@ -290,8 +288,12 @@
+                                VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+     Resources::TransitionImage(cb, target, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+-    const VkRenderingAttachmentInfo colour = Rasterizer::MakeResolvingColorAttachment(
+-        colour_->View(), frame.Target().View(), Common::Colour::FromHex(kSky).AsClearColor());
++    VkRenderingAttachmentInfo colour{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
++    colour.imageView   = frame.Target().View();
++    colour.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++    colour.loadOp      = VK_ATTACHMENT_LOAD_OP_CLEAR;
++    colour.storeOp     = VK_ATTACHMENT_STORE_OP_STORE;
++    colour.clearValue  = Common::Colour::FromHex(kSky).AsClearValue();
+     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+     depth.imageView               = depth_->View();
+     depth.imageLayout             = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;

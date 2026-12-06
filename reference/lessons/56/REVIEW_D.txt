@@ -1,0 +1,127 @@
+REVIEW_D of Lesson 56 "The dispatch model" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound. Every rule I checked is true of the answer, expected.spec, RunApps.sh, the headers, the
+registry and the measurements. A learner who has done Lessons 05 to 55 could write main.cpp and shader.comp from the
+job, idea, figures and rules alone and pass all five stages, with one gap: no rule says the command pool must be for
+the graphics queue's family (finding 2). One real error is on the page as built: "Compare with mine" in Steps 8 and 10
+shows include paths that do not exist (finding 1). The background steps still show two lines of the answer's shader
+(finding 3). The rest is wording and layout. Nothing of the old page that a learner needs was lost.
+Verdict: fix findings 1 to 3 before it counts as done. As a model for the other lessons it holds, with the brief
+changes in /tmp/work-0/rvD/BRIEF.txt.
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/56 /home/you/gpud-course --out /tmp/work-0/rvD/56.html
+    wrote /tmp/work-0/rvD/56.html
+  It matches the course's lessons/56-the-dispatch-model.html except for the navigation links: diff, 7 lines.
+- The course checks, read-only:
+    check_api_names.py: "engine names indexed: 2030 public, 3 private only; mentions flagged: 0"
+    check_prose.py:     "prose rules on 178 pages: 0 faults"
+    term_links.py lessons/56-the-dispatch-model.html: read every link. One wrong sense, finding 8.
+- Playwright: I opened the page from a scratch site at /tmp/work-0/rvD/site (symlinks to the course's assets, images
+  and renders), pressed and held all 12 held parts, then measured. Script: /tmp/work-0/rvD/work/probe.js.
+    390 px:  {"opened":12,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures cropped at 390 px and 1280 px: /tmp/work-0/rvD/work/56-390-figNN.png and 56-1280-figNN.png (finding 4).
+- The reference app, on my own scratch course (/tmp/work-0/rvD/course, assembled as run_reference_apps.sh does it:
+  the reference headers, refimpl.cpp, apps/common from reference_apps):
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 56
+    [1/5] ... [5/5] checking what it drew
+      6 of 6 passing.
+      All five stages passed for lesson 56.
+  answer/ with its markers and stand-ins removed equals /tmp/bundle/reference_apps/lesson56 (diff: only the "until"
+  stand-ins differ).
+- Re-read against the page: sim/summary.json and step-0/8/9/10/11.txt (every @seen and @checks note matches);
+  renders/variants.out (every row of the Step 5 table, and lines 11-20, 265-281 and 282-291); variants2.out and
+  variants2-run.log (1 SYNC-HAZARD-READ-AFTER-WRITE, 2 VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189);
+  variants3.out (every line range a rule cites: 11-23, 24-31, 42-51, 52-62, 63-122, 123-137).
+- The registry: validusage.json for VkWriteDescriptorSet-descriptorType-00339, vkCmdCopyImageToBuffer-srcImage-00186,
+  -dstBuffer-00191, -srcImageLayout-00189 and VkImageMemoryBarrier2-oldLayout-01212. All exist and say what the rules
+  say. vkQueueSubmit2-commandBuffer-03878 is the VUID finding 2 needs.
+- The spec sources (1.3.275 chapters): "is considered to be tightly packed according to the imageExtent" (copies.adoc)
+  and "If the texel fails integer texel coordinate validation, then the write has no effect" (textures.adoc 1575).
+- The arithmetic of every number a rule quotes (8-bit rounding of x/250, local/8 and group/32): 12, 204, 254, 128,
+  8, 199, 247, 32, 159 and 120. All right. 256 x 256 - 250 x 250 = 3036.
+- Cross-references, looked up: Lesson 05 Step 7 (includes); Lesson 06 line 289 and needsPresent{true}
+  (PhysicalDevice.hpp:79); Lesson 10 (the parser exits with 1, Arguments.hpp:222); Lesson 11 Step 5 ("what the CPU
+  reads back"); Lesson 15 (ImmediateSubmit, CommandPool); Lesson 16 (Invalidate); Lesson 26 Steps 14 and 15; Lesson 30
+  Steps 11 and 17; Lesson 31 Step 11; Lesson 50 Step 4 (R8G8B8A8_UNORM "stored to"); Lesson 55 Steps 2, 3, 5, 6, 9 to
+  13; Lesson 58 line 125, which cites "Lesson 56, Step 9" and still matches.
+- WritePng.hpp: it is namespace frgapp, and it returns false on a size mismatch (line 31) and on a failed open (line 51).
+  Result.hpp: T&& Value() && exists, so the hint's trap is real.
+
+Findings
+
+1. [E] Steps 8 and 10, "Compare with mine". The code shown includes "frg/Arguments.hpp", "frg/Buffer.hpp" and so on:
+   22 lines on the built page, none of them headers of the module layout. answer/main.cpp has <Core/Arguments.hpp>.
+   Evidence: grep -c '"frg/' on the page's text gives 22. sim/chunks.json is from before the module layout, and
+   D_NOTES says so. A learner who compares their includes with mine is told a wrong path. That breaks rule 2 of
+   the maintainer rules: "every code block comes from a file that was compiled and run".
+   Fix: re-run appsim for 56 (nice -n 10). It regenerates chunks.json from answer/, which builds and passes (above).
+   Do it before the page ships, not "at the end".
+
+2. [G] Step 8 has no rule for the command pool's queue family. ImmediateSubmit submits to the graphics queue
+   (Commands/Command.hpp, "What must hold": "a submission to the graphics queue"). "The commandBuffer ... must have
+   been allocated from a VkCommandPool that was created for the same queue family queue belongs to"
+   (VUID-vkQueueSubmit2-commandBuffer-03878). Only the pseudocode says "queueFamily: the graphics queue's family".
+   The course's GPU cannot show this mistake: llvmpipe has one queue family, 0 (variants3.out line 131), and
+   CommandPoolDesc's queueFamily starts at 0 (Command.hpp:29). So leaving it at its default passes here.
+   Fix: add a rule "the command pool for the graphics queue's family | ImmediateSubmit submits there (Lesson 15), and a
+   command buffer goes only to a queue of its pool's family (VUID-vkQueueSubmit2-commandBuffer-03878). This GPU has one
+   family, so left at 0 it passes here: checked only by reading it." Lesson 120 needs the same rule, since it keeps
+   this pool.
+
+3. [S] Not dictated. Two background steps still give lines of the answer's shader, outside any held part:
+   - Step 3's code block: imageStore(outImage, ivec2(gl_GlobalInvocationID.xy), vec4(red, green, blue, 1.0)), which is
+     answer/shader.comp line 24 with p written out.
+   - Step 4: "`if (p.x >= size.x || p.y >= size.y) return;`", answer lines 11 and 12 verbatim.
+   The declaration in Step 3 is the contract, and Step 9's job says so; these two lines are not contract. The brief
+   left background steps alone, but D's promise is "no answer lines outside held parts".
+   Fix: keep the declaration, labelled "the contract (Step 9)". Say the imageStore in words ("one imageStore, at the
+   invocation's pixel, of the colour with alpha 1") and the bounds check in words ("an invocation whose x or y is not
+   inside the image's size returns first").
+
+4. [S] Figures at 390 px. readback (Step 8) and commands (Step 10) are tall flowcharts of centred text, 560 units wide.
+   Under 640 px the course's CSS sets ".fig svg { min-width:600px; }" with overflow-x:auto (course.css 436). So in the
+   354 px card every box's text is cut at the right, and each line needs a sideways scroll inside the figure:
+   /tmp/work-0/rvD/work/56-390-fig05.png and fig06.png. The page itself does not scroll sideways (overflow 0). The
+   rule suits wide diagrams; a narrow vertical flowchart is unreadable under it.
+   Fix (maintainer): draw such figures within the left 350 or so units, or give them a class the CSS exempts from
+   min-width. Lesson 120's figures are 760 wide, scroll as designed, and are less affected.
+
+5. [E] Step 5, after the table: "Every other mistake measured here fails something, and the failing check names the
+   pixel and the number it found." That is true for the stage 5 rows only. "No imageStore" fails at stage 3, whose
+   check names OpImageWrite. The two missing transitions fail at stage 4 with a validation message, and no check runs
+   (the table says "none run"). This is old text, kept.
+   Fix: "...fails something: at stage 5 the failing check names the pixel and the number it found; at stages 3 and 4,
+   the message names what is missing."
+
+6. [S] The README's "What the checks depend on" says "Red is the column over 250". The page's rule says "the width
+   from the image itself, not 250". The number is the same, but the instructions differ, and the README's wording
+   invites hard-coding 250, which passes.
+   Fix: "Red is the column over the image's width (250, read from the image)".
+
+7. [S] The README's "What the checks cannot see" opens with "Write them as the page says anyway, and check them by
+   reading". That fits bullets 1 to 3. Bullet 4 (validation off, no transition to GENERAL) is not a thing to write;
+   it says why the layer must be on.
+   Fix: start bullet 4 "And with the validation layer off (keep it on):".
+
+8. [S] Wrong-sense term link, from lessonkit and not this lesson. The validation-layer note lesson.py puts under
+   Step 3's terminal ("...and some checks have IDs of their own", lesson.py:161) links "IDs" to "result id", the
+   SPIR-V term of Lesson 17 (term_links.py: "step-3 IDs [result-id]"). It appears on every page with a 1.3.275 layer
+   message.
+   Fix: in LAYER_NOTE, wrap the word in a no-term span, or say "message names of their own".
+
+9. [S] Hint, Step 10: "ComputePipelineBuilder with SetShader (Lesson 55)". The form used here, SetShader with a path,
+   is Lesson 21's. Lesson 55's Step 12 signature lists the words, code and module forms, and its rules say "as Lesson
+   21's SetShader(file) does". The rule already credits LoadShaderCode to Lesson 21.
+   Fix: "SetShader with a path (Lesson 21; Lesson 55's Build loads it)". It may also help to say that
+   ComputePipelineBuilder is declared in Pipelines/GraphicsPipelineBuilder.hpp and DispatchFor in Pipelines/Compute.hpp.
+   A learner who finds includes by name could spend a while on that.
+
+Checked and true (no finding): every rule of Steps 8 to 11 against the answer; the five stages and their failure
+texts against RunApps.sh (tail -15, "Validation Error", "SYNC-HAZARD", "Your app ran but wrote no image", stage 3's
+preference for shader.<ext> and then any .comp); every number in every rule; every measured claim and line range;
+every VUID; both spec quotes; every cross-reference. Steps 8 and 10 have no figure that dictates a line (both are in
+words). The @pseudo keeps every exact string. "Kept" (point 4): every old @write fact and every old @why reason is in
+a rule, hint or pseudocode (diff against /tmp/work-0/d56/lesson.md.preD). Point 6 does not apply: no shader was
+given. Nothing on the page says "given" or "copy" for a shader the learner writes.

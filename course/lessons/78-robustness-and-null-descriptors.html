@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>78. Engine: Robustness and null descriptors — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 78: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 78 · Robustness and null descriptors</p>
+<p class="rail-sub">Part 3 · Chapter 4 · Session 5</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Past the end of a range</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: reads and writes past the range</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: images out of bounds</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: a descriptor with nothing in it</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">What the device has</span><span class="count">1/15</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">The plan</span><span class="count">6/15</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">The bytes a check allows</span><span class="count">8/15</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind think"></span><span class="n">10</span><span class="t">Empty slots</span><span class="count">15/15</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 78 · Part 3 · Chapter 4 · Session 5</span></div>
+<div class="eyebrow">Part 3 · Chapter 4 · Engine</div>
+<h1><span class="emoji">🛡</span>Engine: Robustness and null descriptors</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 77, about ten minutes. A colleague's header places Lesson 77's kernels on the roofline, and puts
+every heavy one below the ridge. Before you open a hint, say in which unit arithmetic intensity is counted.</p>
+<div id="fixit-77a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 77a: Every kernel is bound by bytes</strong><span class="fixit-who">a colleague's roofline</span></div>
+<p>A colleague's <code>Roofline.hpp</code> places a kernel on the roofline from what it does: its intensity, the FLOPs a second it
+can reach, and whether its bytes set its time. <code>main.cpp</code> asks it about three of Lesson 77's kernels, 4, 64 and 1024
+FMAs an element at 8 bytes, against the roofs Lesson 77 measured for that kernel, 7.22 GB/s and 35.47 GFLOP/s, and
+passes when each answer is the one Lesson 77 found. Fix <code>Roofline.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 77a · Every kernel is bound by bytes
+
+[1/3] building
+[2/3] running
+
+4 FMAs an element: intensity 1.0000 FLOPs a byte (1.00 expected), attainable 7.22 GFLOP/s, bytes-bound
+64 FMAs an element: intensity 0.0625 FLOPs a byte (16.00 expected), attainable 0.45 GFLOP/s, bytes-bound  (wrong)
+1024 FMAs an element: intensity 0.0039 FLOPs a byte (256.00 expected), attainable 0.03 GFLOP/s, bytes-bound  (wrong)
+FAIL: 2 of 3 kernels placed on the wrong side, or with the wrong intensity
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The 4-FMA kernel is right. The other two come out bytes-bound, at under half a GFLOP/s, with intensities that fall as
+their arithmetic rises: 0.0625 and 0.0039 where 16 and 256 belong.</p><p>Run it from the course folder: <code>FixIt.bat 77a</code> on Windows, <code>./FixIt.sh 77a</code> on Linux. The code is in <code>fixit/77a-every-kernel-is-bound-by-bytes</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 77, Step 1: what is arithmetic intensity, and in which unit? Then compare it with what the colleague divides.</p></details><details><summary>Hint 2: what it means</summary><p>Intensity is FLOPs for each byte moved: more arithmetic for the same bytes is a higher intensity. The colleague divides
+bytes by FLOPs, the reciprocal, so every heavy kernel looks lighter than a copy, and lands below the ridge.</p></details><details><summary>Answer</summary><pre><code>inline double Intensity(const Kernel&amp; k) { return k.flops / k.bytes; }
+</code></pre>
+<p>The 64-FMA kernel does 128 FLOPs for 8 bytes, 16 a byte, above the ridge of 4.9: its arithmetic sets its time, as
+Lesson 77 measured, and fewer bytes would not make it faster.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 78 · Robustness and null descriptors
+
+  15 of 15 passing.</code></pre></div>
+<p>What a shader gets when it reads past the end of what its descriptor covers, and what a write there does: undefined
+without robustness, defined with it. And a descriptor written with no resource at all, on purpose. Measured first, on
+the course's GPU: reads and writes past a buffer descriptor's range with each kind of robustness, image loads out of
+bounds, and descriptors written with <code>VK_NULL_HANDLE</code>, with the validation layer watching. Then <code>Robustness.cpp</code>: what
+the device has, a device made with only what is asked for, the bytes a bounds check allows, and the rules of an empty
+descriptor.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l78-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l78-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="8" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="83.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="83.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">out of range, measured</text>
+  <line x1="159" y1="47" x2="165" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-route)"/>
+  <rect x="166" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="206.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="206.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="247" y1="47" x2="253" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-route)"/>
+  <rect x="254" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="304.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="304.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">what it has</text>
+  <line x1="355" y1="47" x2="361" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-route)"/>
+  <rect x="362" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="412.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="412.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the plan</text>
+  <line x1="463" y1="47" x2="469" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-route)"/>
+  <rect x="470" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="520.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="520.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">the bytes</text>
+  <line x1="571" y1="47" x2="577" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-route)"/>
+  <rect x="578" y="22" width="100" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="628.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="628.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">empty slots</text>
+  <line x1="679" y1="47" x2="685" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-route)"/>
+  <rect x="686" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="721.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="721.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Past the end of a range">
+<h3><span class="num">Step 1</span>Past the end of a range</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A buffer descriptor covers part of a buffer: an offset and a range. A shader indexes into it with numbers it works
+out, and a wrong number, a count read from stale data or an index one too large, points past the range. Vulkan's
+answer depends on what the device was made with:</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Where it comes from</th>
+<th>What it promises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>none</td>
+<td></td>
+<td>nothing: the access is undefined</td>
+</tr>
+<tr>
+<td><code>robustBufferAccess</code></td>
+<td>Vulkan 1.0</td>
+<td>writes past the range "will either be discarded, or modify values within the memory range(s) bound to the underlying buffer (including outside of the checked range). They will not modify any other memory."; a read returns one of several things, among them "Values from anywhere within the memory range(s) bound to the underlying buffer object, which may include bytes beyond the size of the buffer itself" and "Zero values"</td>
+</tr>
+<tr>
+<td><code>robustBufferAccess2</code></td>
+<td><code>VK_EXT_robustness2</code></td>
+<td>"out of bounds writes must be discarded, out of bound reads must return zero"</td>
+</tr>
+<tr>
+<td><code>robustImageAccess</code></td>
+<td>Vulkan 1.3 (before it, <code>VK_<wbr>EXT_<wbr>image_<wbr>robustness</code>)</td>
+<td>reads from an image outside its size "will return zero values, with (0,0,1) or (0,0,0) values inserted for missing G, B, or A components based on the format"</td>
+</tr>
+<tr>
+<td><code>robustImageAccess2</code></td>
+<td><code>VK_EXT_robustness2</code></td>
+<td>reads from an image outside its size "will return zero values, with (0,0,1) values inserted for missing G, B, or A components based on the format"</td>
+</tr>
+<tr>
+<td><code>nullDescriptor</code></td>
+<td><code>VK_EXT_robustness2</code></td>
+<td>a descriptor may be written with <code>VK_NULL_HANDLE</code>: no resource at all</td>
+</tr>
+</tbody>
+</table>
+<p>All of these words are from the Vulkan specification, version 1.4.357 (Khronos's Vulkan-Docs, tag v1.4.357). Those
+for <code>robustBufferAccess</code>, <code>robustImageAccess</code> and <code>robustImageAccess2</code> are from its chapter on shaders
+(<code>chapters/shaders.adoc</code>, sections "Robust Buffer Access", "Robust Image Access" and "Robust Image Access 2"; its
+section "Robust Buffer Access 2" comes in Step 2). Those for <code>robustBufferAccess2</code> are from its page for
+<code>VK_EXT_robustness2</code> (<code>appendices/VK_EXT_robustness2.adoc</code>). That page begins "This extension adds stricter
+requirements for how out of bounds reads and writes are handled" and adds that they "may be expensive on some
+implementations, and should only be enabled when truly necessary". A program asks for what it needs, and no more.
+The specification's text is not on this machine: these words were read in Khronos's repository.</p>
+<p>By 1.4.357 the extension has a second name, <code>VK_KHR_robustness2</code>. Its page says: "All functionality in this extension
+is included in VK_KHR_robustness2, with the suffix changed to KHR. The original type, enum, and command names are still
+available as aliases of the core functionality." That is why a rule in Step 2 has <code>KHR</code> in its name, while this
+lesson's code uses the <code>EXT</code> names.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: reads and writes past the range</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: reads and writes past the range">
+<h3><span class="num">Step 2</span>Measured: reads and writes past the range</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A buffer of 32 words holding 1 to 32, its descriptor a range of 16 bytes: 4 words. One group of 32 invocations: each
+reads its own word, 0 to 31, so 28 of them read past the range; invocation 0 also writes 99 to word 20, and reads one
+<code>uvec4</code> of words 4 to 7 through a second descriptor of 6 words, so half of it is in the range. Five cases, on devices
+made four ways (case 6 is case 2's device, with the range the whole buffer), with validation layer 1.4.357 watching,
+on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318): the run's first lines name both. This is the maintainer's
+measurement, <a href="renders/78/measure78.cpp"><code>renders/measure78.cpp</code></a>, run by <a href="renders/78/make.sh"><code>renders/make.sh</code></a>; everything it printed is in <a href="renders/78/make.out"><code>renders/make.out</code></a>, the
+layer's words in <a href="renders/78/words.out"><code>renders/words.out</code></a>. The program listens for the layer's errors, so "the layer: nothing" means that the layer reported no error. Its messenger lets
+every call go on after the layer reports it (it returns <code>VK_FALSE</code>), so that each case runs to the end. The tests'
+messenger returns <code>VK_TRUE</code>, and then the layer stops the call it reports: <a href="renders/78/stopping.sh"><code>renders/stopping.sh</code></a> runs the same program
+that way, and <a href="renders/78/stopping.out"><code>renders/stopping.out</code></a> is what it printed.</p>
+<pre><code>1. the device:
+    the validation layer: VK_LAYER_KHRONOS_validation, written for Vulkan 1.4.357
+    the GPU: llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.318
+    robustBufferAccess 1, robustImageAccess 1
+    robustBufferAccess2 1, robustImageAccess2 1, nullDescriptor 1
+    robustStorageBufferAccessSizeAlignment 1
+    robustUniformBufferAccessSizeAlignment 1
+    minStorageBufferOffsetAlignment 16
+32 words, 1 to 32, bound with a range of 16 bytes; 32 read, 99 written to word 20:
+2. no robustness:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 5 6 7 8; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+3. robustBufferAccess:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+4. robustBufferAccess and robustBufferAccess2:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+5. robustBufferAccess2 alone:
+    the layer: VUID-VkPhysicalDeviceRobustness2FeaturesKHR-robustBufferAccess2-04000, in vkCreateDevice
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+6. no robustness, the range the whole buffer:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 5 6 7 8; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
+    length(): 32; word 20 after the write: 99
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing</code></pre>
+<div class="fig"><!-- diagram:l78-words -->
+<svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l78-words" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a buffer of 32 words, 1 to 32; its descriptor: offset 0, range 16 bytes, 4 words</text>
+  <rect x="20.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="30" y="52" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
+  <rect x="42.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="52" y="52" text-anchor="middle" font-size="10" fill="#2D3748">2</text>
+  <rect x="64.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="74" y="52" text-anchor="middle" font-size="10" fill="#2D3748">3</text>
+  <rect x="86.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="96" y="52" text-anchor="middle" font-size="10" fill="#2D3748">4</text>
+  <rect x="108.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="118" y="52" text-anchor="middle" font-size="10" fill="#2D3748">5</text>
+  <rect x="130.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="140" y="52" text-anchor="middle" font-size="10" fill="#2D3748">6</text>
+  <rect x="152.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="162" y="52" text-anchor="middle" font-size="10" fill="#2D3748">7</text>
+  <rect x="174.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="184" y="52" text-anchor="middle" font-size="10" fill="#2D3748">8</text>
+  <rect x="196.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="218.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="240.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="262.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="284.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="306.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="328.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="350.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="372.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="394.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="416.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="438.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="460.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="470" y="52" text-anchor="middle" font-size="10" fill="#2D3748">21</text>
+  <rect x="482.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="504.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="526.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="548.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="570.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="592.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="614.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="636.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="658.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="680.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="702.0" y="34.0" width="20.0" height="26.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="20" y="80" text-anchor="start" font-size="12" fill="#2D3748">green: inside the range, words 0 to 3; grey: in the buffer, past the range</text>
+  <rect x="20" y="98" width="170" height="38" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="105.0" y="121.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no robustness</text>
+  <rect x="200" y="98" width="340" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="370.0" y="121.3" text-anchor="middle" font-size="12" fill="#2D3748">reads past the range: the buffer&#x27;s words, 5, 6, 7 ...</text>
+  <rect x="550" y="98" width="190" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="645.0" y="121.3" text-anchor="middle" font-size="12" fill="#2D3748">write to word 20: dropped</text>
+  <rect x="20" y="144" width="170" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="105.0" y="167.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">robustBufferAccess</text>
+  <rect x="200" y="144" width="340" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="370.0" y="167.3" text-anchor="middle" font-size="12" fill="#2D3748">reads past the range: 0</text>
+  <rect x="550" y="144" width="190" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="645.0" y="167.3" text-anchor="middle" font-size="12" fill="#2D3748">write to word 20: dropped</text>
+  <rect x="20" y="190" width="170" height="38" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="105.0" y="213.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">robustBufferAccess2</text>
+  <rect x="200" y="190" width="340" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="370.0" y="213.3" text-anchor="middle" font-size="12" fill="#2D3748">reads past the range: 0</text>
+  <rect x="550" y="190" width="190" height="38" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="645.0" y="213.3" text-anchor="middle" font-size="12" fill="#2D3748">write to word 20: dropped</text>
+  <text x="20" y="252" text-anchor="start" font-size="12" fill="#2D3748">on the course&#x27;s GPU; without robustness Vulkan promises nothing, and another GPU may differ</text>
+</svg></div>
+<p>The course's GPU has every feature of Step 1's table (each is 1 in the first lines), and both alignments are 1.
+Without robustness, the reads past the range came back with what was in the buffer: words 4 to 7 as 5 6 7 8, and each
+of the 27 words past the range other than word 20 as the buffer's own word ("27 of 27"; word 20 is left out of that
+count because invocation 0 writes to it). The write to word 20 was dropped: the word was still 21. Case 6, the range
+the whole buffer, shows the write was dropped by the range: there, it landed. And the <code>uvec4</code> was cut at its range,
+5 6 0 0. Three accesses past a range, three different behaviours, none of them promised. With <code>robustBufferAccess</code>,
+every read past the range was 0, one of the answers it allows. With <code>robustBufferAccess2</code> it was the same, the one
+answer it allows where the invocation has not written itself (there, the specification's section "Robust Buffer
+Access 2" lets the value it wrote come back instead). Their difference did not show on this GPU.
+<code>robustBufferAccess2</code> alone, without <code>robustBufferAccess</code> (case 5): the layer reported, in <code>vkCreateDevice</code>,
+<code>VUID-VkPhysicalDeviceRobustness2FeaturesKHR-robustBufferAccess2-04000</code>, "If robustBufferAccess2 is
+enabled then robustBufferAccess must also be enabled", and with the call let through, the device was made and worked
+here too. With the call stopped, as under the tests, <code>vkCreateDevice</code> returned -1000011001, which is
+<code>VK_ERROR_VALIDATION_FAILED</code>, and there was no device at all (<a href="renders/78/stopping.out"><code>renders/stopping.out</code></a>):</p>
+<pre><code>5. robustBufferAccess2 alone:
+    the layer: VUID-VkPhysicalDeviceRobustness2FeaturesKHR-robustBufferAccess2-04000, in vkCreateDevice
+    vkCreateDevice: -1000011001, no device</code></pre>
+<p>The layer, in its default setting, reported no error for any access past a range: it checks the calls, not what a
+shader does with them. (Layer 1.4.357 also has GPU-assisted validation, off by default; its list of settings names
+"descriptors and buffer out of bounds validation when using descriptor indexing". It was not run here.)</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: images out of bounds</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: images out of bounds">
+<h3><span class="num">Step 3</span>Measured: images out of bounds</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A 4 by 4 storage image cleared to 1s, loaded with <code>imageLoad</code> at (1, 1) inside, and at (4, 0) and (100, 100) outside,
+in two formats:</p>
+<pre><code>a 4 by 4 image cleared to 1s, loaded at (1, 1), (4, 0) and (100, 100), R G B A:
+  RGBA8_UNORM, times 255:
+    9. no robustness:
+    (1, 1): 255 255 255 255; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+    10. robustImageAccess:
+    (1, 1): 255 255 255 255; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+    11. robustImageAccess and robustImageAccess2:
+    (1, 1): 255 255 255 255; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+    12. no image, robustImageAccess2 and nullDescriptor on:
+    (1, 1): 0 0 0 0; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing
+  R32_UINT:
+    9. no robustness:
+    (1, 1): 1 0 0 1; (4, 0): 0 0 0 1; (100, 100): 0 0 0 1
+    the layer: nothing
+    10. robustImageAccess:
+    (1, 1): 1 0 0 1; (4, 0): 0 0 0 1; (100, 100): 0 0 0 1
+    the layer: nothing
+    11. robustImageAccess and robustImageAccess2:
+    (1, 1): 1 0 0 1; (4, 0): 0 0 0 1; (100, 100): 0 0 0 1
+    the layer: nothing
+    12. no image, robustImageAccess2 and nullDescriptor on:
+    (1, 1): 0 0 0 0; (4, 0): 0 0 0 0; (100, 100): 0 0 0 0
+    the layer: nothing</code></pre>
+<p>Inside, <code>R32_UINT</code> read 1 0 0 1: the format has one component, and the missing ones are filled in as 0, 0 and 1.
+Outside, both formats read 0, the missing components filled in the same way: 0 0 0 0 for <code>RGBA8</code>, 0 0 0 1 for
+<code>R32_UINT</code>. That is the extension's rule, "the out of bounds values are treated as zero, and then missing components
+are inserted based on the format", and on this GPU it held with no robustness at all, where nothing promises it, and
+with <code>robustImageAccess</code> (case 10), whose words allow (0,0,0) for the missing components too. With no image (case 12,
+<code>robustImageAccess2</code> and <code>nullDescriptor</code> on), every load read 0 0 0 0, alpha too.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: a descriptor with nothing in it</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: a descriptor with nothing in it">
+<h3><span class="num">Step 4</span>Measured: a descriptor with nothing in it</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The buffer of Step 2 again, its descriptors written with no buffer, <code>VK_NULL_HANDLE</code>, offset 0 and <code>VK_WHOLE_SIZE</code>:</p>
+<pre><code>the same, the descriptors written with no buffer, VK_NULL_HANDLE:
+7. robustBufferAccess and robustBufferAccess2, nullDescriptor on:
+    words 0 to 3: 0 0 0 0; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 0; no buffer for the write to reach; word 20 read back after it: 0
+    the uvec4 of words 4 to 7, its range 6 words: 0 0 0 0
+    the layer: nothing
+8. robustBufferAccess and robustBufferAccess2, nullDescriptor off:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-VkDescriptorBufferInfo-buffer-parameter, in vkUpdateDescriptorSets
+    the layer: VUID-vkCmdDispatch-None-08114, in vkCmdDispatch
+    words 0 to 3: 0 0 0 0; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 0; no buffer for the write to reach; word 20 read back after it: 0
+    the uvec4 of words 4 to 7, its range 6 words: 0 0 0 0
+    the layer's errors in all: 6
+        2 of them VUID-VkDescriptorBufferInfo-buffer-02998
+        2 of them VUID-VkDescriptorBufferInfo-buffer-parameter
+        2 of them VUID-vkCmdDispatch-None-08114</code></pre>
+<p>With the feature, every read was 0, <code>length()</code> was 0, and the layer reported nothing. No buffer is bound, so there was
+nothing for the write to land in; word 20, read back through the same descriptor straight after the write, was 0.
+The specification's rule for it (1.4.357, <code>chapters/descriptorsets.adoc</code>): "Loads from a null descriptor return zero
+values and stores and atomics to a null descriptor are discarded." And the extension's words: "Accesses to null
+descriptors have well-defined behavior, and do not rely on robustness."</p>
+<p>Without the feature, the layer reported six errors. The program writes two descriptors with no buffer, each with its
+own call of <code>vkUpdateDescriptorSets</code>. It prints each VUID the first time it comes, with the call the layer reported it
+in, and at the end how often each came. Each of the two writes drew 02998 and
+<code>VUID-VkDescriptorBufferInfo-buffer-parameter</code> (its words: "If buffer is not VK_NULL_HANDLE, buffer must be a valid
+VkBuffer handle"). And <code>vkCmdDispatch</code> drew <code>VUID-vkCmdDispatch-None-08114</code> twice. That rule says that a descriptor
+the bound pipeline uses must be valid; layer 1.4.357's words for it begin "Descriptors in each bound descriptor set,
+specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the
+VkPipeline bound to the pipeline bind point used by this command" (<a href="renders/78/words.out"><code>renders/words.out</code></a> has them whole). With those
+calls let through, the shader read the same zeros: it worked on this GPU, against the rules.</p>
+<p>With them stopped, as under the tests, there were four errors. 02998 came for each of the two writes and stopped it
+(the second report, from the same call, never came). 08114 came twice in <code>vkCmdDispatch</code> and stopped the dispatch. So
+no shader ran: every word the program read back was still the 0xEE bytes it had filled them with before, 4008636142
+(<a href="renders/78/stopping.out"><code>renders/stopping.out</code></a>):</p>
+<pre><code>8. robustBufferAccess and robustBufferAccess2, nullDescriptor off:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-vkCmdDispatch-None-08114, in vkCmdDispatch
+    words 0 to 3: 4008636142 4008636142 4008636142 4008636142; words 4 to 7: 4008636142 4008636142 4008636142 4008636142; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4008636142; no buffer for the write to reach; word 20 read back after it: 4008636142
+    the uvec4 of words 4 to 7, its range 6 words: 4008636142 4008636142 4008636142 4008636142
+    the layer's errors in all: 4
+        2 of them VUID-VkDescriptorBufferInfo-buffer-02998
+        2 of them VUID-vkCmdDispatch-None-08114</code></pre>
+<p>Then each kind of descriptor written with no resource, the layer checking <code>vkUpdateDescriptorSets</code>, with the feature
+on:</p>
+<pre><code>descriptors written with no resource, the layer at vkUpdateDescriptorSets:
+13. nullDescriptor on:
+  a storage buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: nothing
+  a storage buffer, offset 16:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02999, in vkUpdateDescriptorSets
+  a storage buffer, range 64:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02999, in vkUpdateDescriptorSets
+  a uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: nothing
+  a dynamic uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: nothing
+  a sampled image:
+    the layer: nothing
+  a storage image:
+    the layer: nothing
+  a storage texel buffer:
+    the layer: nothing
+  a uniform texel buffer:
+    the layer: nothing
+  a combined image sampler, its sampler given:
+    the layer: nothing
+  an input attachment:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-07683, in vkUpdateDescriptorSets</code></pre>
+<p>And with the feature off:</p>
+<pre><code>14. nullDescriptor off:
+  a storage buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-VkDescriptorBufferInfo-buffer-parameter, in vkUpdateDescriptorSets
+    the layer's errors in all: 2
+  a storage buffer, offset 16:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-VkDescriptorBufferInfo-buffer-parameter, in vkUpdateDescriptorSets
+    the layer's errors in all: 2
+  a storage buffer, range 64:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-VkDescriptorBufferInfo-buffer-parameter, in vkUpdateDescriptorSets
+    the layer's errors in all: 2
+  a uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-VkDescriptorBufferInfo-buffer-parameter, in vkUpdateDescriptorSets
+    the layer's errors in all: 2
+  a dynamic uniform buffer, offset 0, range VK_WHOLE_SIZE:
+    the layer: VUID-VkDescriptorBufferInfo-buffer-02998, in vkUpdateDescriptorSets
+    the layer: VUID-VkDescriptorBufferInfo-buffer-parameter, in vkUpdateDescriptorSets
+    the layer's errors in all: 2
+  a sampled image:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02997, in vkUpdateDescriptorSets
+  a storage image:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02997, in vkUpdateDescriptorSets
+  a storage texel buffer:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02995, in vkUpdateDescriptorSets
+  a uniform texel buffer:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02995, in vkUpdateDescriptorSets
+  a combined image sampler, its sampler given:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-02997, in vkUpdateDescriptorSets
+  an input attachment:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-07683, in vkUpdateDescriptorSets</code></pre>
+<div class="fig"><!-- diagram:l78-null -->
+<svg viewBox="0 0 760 244" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l78-null" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a descriptor written with VK_NULL_HANDLE, as validation layer 1.4.357 judged it</text>
+  <rect x="20" y="30" width="250" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="49.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the descriptor</text>
+  <rect x="280" y="30" width="220" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="390.0" y="49.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">nullDescriptor on</text>
+  <rect x="510" y="30" width="230" height="30" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="625.0" y="49.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">off</text>
+  <rect x="20" y="66" width="250" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="83.0" text-anchor="middle" font-size="11" fill="#2D3748">a buffer, offset 0, VK_WHOLE_SIZE</text>
+  <rect x="280" y="66" width="220" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="390.0" y="83.0" text-anchor="middle" font-size="11" fill="#1C4532">allowed</text>
+  <rect x="510" y="66" width="230" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="83.0" text-anchor="middle" font-size="11" fill="#742A2A">02998, buffer-parameter</text>
+  <rect x="20" y="96" width="250" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="113.0" text-anchor="middle" font-size="11" fill="#2D3748">a buffer, another offset or range</text>
+  <rect x="280" y="96" width="220" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="390.0" y="113.0" text-anchor="middle" font-size="11" fill="#742A2A">02999</text>
+  <rect x="510" y="96" width="230" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="113.0" text-anchor="middle" font-size="11" fill="#742A2A">02998, buffer-parameter</text>
+  <rect x="20" y="126" width="250" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="143.0" text-anchor="middle" font-size="11" fill="#2D3748">a sampled, storage or combined image</text>
+  <rect x="280" y="126" width="220" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="390.0" y="143.0" text-anchor="middle" font-size="11" fill="#1C4532">allowed</text>
+  <rect x="510" y="126" width="230" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="143.0" text-anchor="middle" font-size="11" fill="#742A2A">02997</text>
+  <rect x="20" y="156" width="250" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="173.0" text-anchor="middle" font-size="11" fill="#2D3748">a uniform or storage texel buffer</text>
+  <rect x="280" y="156" width="220" height="26" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="390.0" y="173.0" text-anchor="middle" font-size="11" fill="#1C4532">allowed</text>
+  <rect x="510" y="156" width="230" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="173.0" text-anchor="middle" font-size="11" fill="#742A2A">02995</text>
+  <rect x="20" y="186" width="250" height="26" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="145.0" y="203.0" text-anchor="middle" font-size="11" fill="#2D3748">an input attachment</text>
+  <rect x="280" y="186" width="220" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="390.0" y="203.0" text-anchor="middle" font-size="11" fill="#742A2A">07683</text>
+  <rect x="510" y="186" width="230" height="26" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="625.0" y="203.0" text-anchor="middle" font-size="11" fill="#742A2A">07683</text>
+  <text x="20" y="236" text-anchor="start" font-size="12" fill="#2D3748">red: the VUIDs the layer reported; off, another offset or range drew no 02999</text>
+</svg></div>
+<p>With the feature, a buffer must still be offset 0 and <code>VK_WHOLE_SIZE</code>: "If buffer is VK_NULL_HANDLE, offset must be zero
+and range must be VK_WHOLE_SIZE". An input attachment can never be empty: "If descriptorType is
+VK_DESCRIPTOR_TYPE_SAMPLE_WEIGHT_IMAGE_QCOM, VK_DESCRIPTOR_TYPE_BLOCK_MATCH_IMAGE_QCOM, or
+VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, then the imageView member of each element of pImageInfo must not be
+VK_NULL_HANDLE" (the two QCOM types are Qualcomm's <code>VK_QCOM_image_processing</code>, not used here). These are the rules'
+words as layer 1.4.357 gives them (<a href="renders/78/words.out"><code>renders/words.out</code></a>).</p>
+<p>One more mistake, which Step 10 must be careful with: a write with no array of infos at all for its type. Here it is a
+storage buffer, one descriptor, its <code>pBufferInfo</code> a null pointer:</p>
+<pre><code>a write with no array of infos for its type:
+15. nullDescriptor off:
+  a storage buffer, descriptorCount 1, pBufferInfo null:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-00324, in vkUpdateDescriptorSets
+    the process was killed by signal 11</code></pre>
+<p>The layer reported <code>VUID-VkWriteDescriptorSet-descriptorType-00324</code>, whose words end "pBufferInfo must be a valid
+pointer to an array of descriptorCount valid VkDescriptorBufferInfo structures". With the call let through, the
+program was killed inside it by signal 11, which on Linux is an invalid memory access (<code>SIGSEGV</code>). With the call
+stopped, it returned (<a href="renders/78/stopping.out"><code>renders/stopping.out</code></a>):</p>
+<pre><code>a write with no array of infos for its type:
+15. nullDescriptor off:
+  a storage buffer, descriptorCount 1, pBufferInfo null:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-00324, in vkUpdateDescriptorSets
+    vkUpdateDescriptorSets returned</code></pre>
+<p>This is not Lesson 42's <code>PARTIALLY_BOUND</code>, which lets a slot go unwritten only while no shader uses it (Lesson 42,
+Step 2): a null descriptor can be used, and reads as 0.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
+<h3><span class="num">Step 5</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Four decisions, each from a step above.</p>
+<ul>
+<li><strong>Ask for what is wanted, nothing more.</strong> Step 1: the extension's rules "should only be enabled when truly
+  necessary". The plan holds exactly what was asked for, and what Vulkan requires with it (the next decision), and the
+  extension only when one of its three features is.</li>
+<li><strong><code>robustBufferAccess2</code> brings <code>robustBufferAccess</code>.</strong> Step 2: Vulkan requires it, VUID 04000.</li>
+<li><strong>Refuse before the device is made.</strong> A device asked for a feature it lacks is not made: "If any requested
+  feature is not supported, vkCreateDevice must return VK_ERROR_FEATURE_NOT_PRESENT" (the specification, 1.4.357,
+  <code>chapters/devsandqueues.adoc</code>; not measured here). The plan names every feature missing, so a program can ask for
+  less in one go.</li>
+<li><strong>Know which bytes the check allows.</strong> The extension's properties: <code>robustStorageBufferAccessSizeAlignment</code> is "the
+  number of bytes that the range of a storage buffer descriptor is rounded up to when used for bounds-checking", "either
+  1 or 4"; the uniform one, "a power of two in the range [1, 256]". So bytes just past a range may still be read:</li>
+</ul>
+<div class="fig"><!-- diagram:l78-rounding -->
+<svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l78-rounding" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a range of 18 bytes, robustStorageBufferAccessSizeAlignment 4: the check reaches 20</text>
+  <rect x="20.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="32" y="82" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
+  <rect x="46.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="72.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="98.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="124.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="136" y="82" text-anchor="middle" font-size="10" fill="#2D3748">4</text>
+  <rect x="150.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="176.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="202.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="228.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="240" y="82" text-anchor="middle" font-size="10" fill="#2D3748">8</text>
+  <rect x="254.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="280.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="306.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="332.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="344" y="82" text-anchor="middle" font-size="10" fill="#2D3748">12</text>
+  <rect x="358.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="384.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="410.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="436.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="448" y="82" text-anchor="middle" font-size="10" fill="#2D3748">16</text>
+  <rect x="462.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <rect x="488.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="514.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <rect x="540.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="552" y="82" text-anchor="middle" font-size="10" fill="#2D3748">20</text>
+  <rect x="566.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="592.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="618.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="644.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="656" y="82" text-anchor="middle" font-size="10" fill="#2D3748">24</text>
+  <rect x="670.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="696.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="722.0" y="36.0" width="24.0" height="28.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="20" y="108" text-anchor="start" font-size="12" fill="#2D3748">green: the range; amber: bytes 18 and 19, past the range: may still be read from the buffer (not seen here)</text>
+  <text x="20" y="128" text-anchor="start" font-size="12" fill="#2D3748">grey: past the rounded range: read as 0, written to nowhere</text>
+  <text x="20" y="156" text-anchor="start" font-size="12" fill="#2D3748">the course&#x27;s GPU has an alignment of 1: there, the check reaches the range exactly</text>
+</svg></div>
+<p>And the rules of Step 4 as a check run before <code>vkUpdateDescriptorSets</code>, each problem ending with the VUID the layer
+gives it.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Descriptors/Robustness.cpp</code> (new)</td>
+<td>what the device has; the plan and its structures; the bytes a check allows; empty descriptors</td>
+<td>7 to 10</td>
+</tr>
+</tbody>
+</table>
+<p>The file starts as frg/src/README.md shows: the module's <code>Pch.hpp</code>, then its own header,
+<code>Descriptors/Robustness.hpp</code>, and <code>Devices/Device.hpp</code> for the <code>DeviceBuilder</code> of Step 8. Its functions go inside the
+module's namespace, <code>FRG::Descriptors</code>, with a <code>using namespace</code> line above it for each other module they use:
+<code>FRG::Core</code> (for <code>Result</code> and <code>Error</code>) and <code>FRG::Devices</code> (for <code>DeviceBuilder</code>).</p>
+<p><code>Robustness.hpp</code> is given, with <code>RobustnessSupport</code>, <code>RobustnessRequest</code>, <code>RobustnessPlan</code>, <code>RobustnessChain</code> and
+<code>NullBufferInfo</code>. Run <code>TestEngine.bat 78</code> (Linux: <code>./TestEngine.sh 78</code>) before writing anything. All 15 tests wait:</p>
+<pre><code>Lesson 78 · Robustness and null descriptors
+
+<span class="waiting">  waiting   The device's robustness is what Vulkan reports for it</span>
+            for QueryRobustness(VkPhysicalDevice_T*), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Asking for nothing plans nothing</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   robustBufferAccess2 brings robustBufferAccess with it</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Null descriptors alone need the extension, and not robustBufferAccess</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A feature the device lacks is refused, every one named</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A plan is chained into the builder only as far as it goes</span>
+            for ApplyRobustness(DeviceBuilder&amp;, RobustnessPlan const&amp;, RobustnessChain&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A bounds check reaches the range rounded up to the alignment</span>
+            for RobustRangeBytes(unsigned long, unsigned long, unsigned long, unsigned long), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   VK_WHOLE_SIZE is the rest of the buffer from the offset</span>
+            for RobustRangeBytes(unsigned long, unsigned long, unsigned long, unsigned long), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A null buffer is allowed with the feature, at offset 0 and VK_WHOLE_SIZE</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A null buffer without the feature is reported</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A null buffer at an offset, or with a range, is reported even with the feature</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Images and texel buffers need the feature; an input attachment never may be null</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Descriptors with real resources are never reported</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A write with no array of infos for its type is not looked at</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0</span>
+            for QueryRobustness(VkPhysicalDevice_T*), in src/Descriptors/Robustness.cpp</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · What the device has</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · What the device has">
+<h3><span class="num">Step 7</span>What the device has</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>RobustnessSupport QueryRobustness(VkPhysicalDevice physical);</code></div>
+<p class="part-of-step">The job</p><p><code>QueryRobustness</code> reports what a physical device offers: whether it has <code>VK_EXT_robustness2</code>, each of the four
+features of Step 1's table that FRG plans with (<code>robustBufferAccess</code> from Vulkan 1.0, and the extension's
+<code>robustBufferAccess2</code>, <code>robustImageAccess2</code> and <code>nullDescriptor</code>), and the two alignments the extension's bounds check
+rounds a range up to (Step 5). It goes in the new <code>Robustness.cpp</code>, in <code>frg/src/Descriptors/</code>. It cannot fail: a device
+without the extension answers with the three features false and both alignments 1.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Is the extension there?</strong> <code>vkEnumerateDeviceExtensionProperties</code> lists the device's extensions, called twice, for
+   the count and then the list, as Lesson 10's <code>DescribePhysicalDevice</code> does (<a href="10-error-handling.html#step-27">Lesson 10</a>, Step 27)
+   and as Lesson 74's <code>QueryHeapBudgets</code> looked for its own extension (<a href="74-the-streaming-allocator.html#step-10">Lesson 74</a>, Step 10). The
+   rest hangs on the answer: the extension's structures mean something only to a device that has it.</li>
+<li><strong>Vulkan 1.0's feature, always.</strong> <code>robustBufferAccess</code> is one of the core features every device answers for. One
+   call, <code>vkGetPhysicalDeviceFeatures2</code>, fills a <code>VkPhysicalDeviceFeatures2</code>, whose <code>features</code> holds it.</li>
+<li><strong>The extension's features ride on the same call.</strong> With the extension, its features structure is linked onto the
+   <code>pNext</code> of that <code>VkPhysicalDeviceFeatures2</code> (the <code>pNext</code> chain, <a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5), and the one
+   call fills both. Without it, the <code>pNext</code> stays null. Each feature comes back as a <code>VkBool32</code>; compared with
+   <code>VK_TRUE</code>, it becomes the <code>bool</code> the answer holds.</li>
+<li><strong>The alignments are properties, not features.</strong> The two alignments are the extension's properties: its properties
+   structure on the <code>pNext</code> of a <code>VkPhysicalDeviceProperties2</code>, filled by <code>vkGetPhysicalDeviceProperties2</code>, the way
+   Lesson 10's Step 27 reads a GPU's subgroup properties.</li>
+<li><strong>Without the extension: the defaults.</strong> <code>RobustnessSupport</code> starts with the three features false and both
+   alignments 1, which already say "none of it, and nothing to round". So a device without the extension gets the
+   answer as it stands after station 2. Nothing is returned that could fail: the header gives <code>QueryRobustness</code> no
+   <code>Result</code>.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>Robustness.cpp</code>, <code>QueryRobustness</code>: start a <code>RobustnessSupport</code> with its defaults.</li>
+<li>Ask <code>vkEnumerateDeviceExtensionProperties</code> for the number of the device's extensions, then for the list. The
+   support's <code>robustness2</code> is true when one of them is named <code>VK_EXT_ROBUSTNESS_2_EXTENSION_NAME</code> (compare with
+   <code>std::strcmp</code>).</li>
+<li>Make a <code>VkPhysicalDeviceRobustness2FeaturesEXT</code> and a <code>VkPhysicalDeviceFeatures2</code>, both zeroed, each with its
+   <code>sType</code>. Point the second's <code>pNext</code> at the first only when the device has the extension; otherwise leave it null.</li>
+<li>Call <code>vkGetPhysicalDeviceFeatures2</code>. The support's <code>robustBufferAccess</code> is true when the core features'
+   <code>robustBufferAccess</code> is <code>VK_TRUE</code>.</li>
+<li>If the device does not have the extension, return the support now.</li>
+<li>Otherwise, set the support's other three features from the extension's structure, each true when it is <code>VK_TRUE</code>.</li>
+<li>Make a <code>VkPhysicalDeviceRobustness2PropertiesEXT</code> and a <code>VkPhysicalDeviceProperties2</code> the same way, the second's
+   <code>pNext</code> at the first, and call <code>vkGetPhysicalDeviceProperties2</code>.</li>
+<li>The storage alignment is the properties' <code>robustStorageBufferAccessSizeAlignment</code>, the uniform one their
+   <code>robustUniformBufferAccessSizeAlignment</code>. Return the support.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>robustness2</code> is true exactly when <code>VK_EXT_robustness2</code> is in the device's list of extensions</strong></td><td style="padding:4px 8px">the header: "the device has VK_EXT_robustness2". The test lists the device's extensions itself and compares. The extension never found is caught (<a href="renders/78/mutations.out"><code>renders/mutations.out</code></a>, "query: extension never found").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>robustBufferAccess</code> comes from the Vulkan 1.0 features, with or without the extension</strong></td><td style="padding:4px 8px">the header: "Vulkan 1.0's feature". The test compares it with what <code>vkGetPhysicalDeviceFeatures</code> says. Never read is caught ("query: core feature not read").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the extension's structures go into the queries only when the device has the extension</strong></td><td style="padding:4px 8px">the header: they "are asked for only when the device has the extension, as Lesson 74's QueryHeapBudgets asks for a budget"; the specification lets a physical-device query use an extension the device lists (quoted in Lesson 74, Step 2). The test fails on any error the validation layer reports, but on the course's GPU, which has the extension, chaining them always passes every test ("query: structures chained always (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with the extension: the three features as the device reports them; <code>storageAlignment</code> from <code>robustStorageBufferAccessSizeAlignment</code> and <code>uniformAlignment</code> from <code>robustUniformBufferAccessSizeAlignment</code></strong></td><td style="padding:4px 8px">the header's fields. The test asks Vulkan for the same and compares each, and checks that the storage one is 1 or 4 ("This value must be either 1 or 4"). The features or the properties not chained are each caught ("query: structure never chained", "query: properties not chained"). On the course's GPU every feature is supported and both alignments are 1, so <code>robustImageAccess2</code> read from <code>robustBufferAccess2</code>'s field, or the two alignments swapped, give the right numbers there and pass every test ("query: image read as buffer (passes)", "query: alignments swapped (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>without the extension: the three features false and both alignments 1</strong></td><td style="padding:4px 8px">the header: "without it, the three features are false and both alignments 1". The course's GPU has the extension, so the early return left out passes every test here ("query: no early return (passes)"): checked only by reading it, and only a GPU without the extension could check it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The device&#x27;s robustness is what Vulkan reports for it</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>vkEnumerateDeviceExtensionProperties</code> is called twice, for the count and then for the list; <code>std::strcmp</code> against
+<code>VK_EXT_ROBUSTNESS_2_EXTENSION_NAME</code> finds it. The features: a <code>VkPhysicalDeviceRobustness2FeaturesEXT</code> in the <code>pNext</code>
+of a <code>VkPhysicalDeviceFeatures2</code>, given to <code>vkGetPhysicalDeviceFeatures2</code>; the alignments: a
+<code>VkPhysicalDeviceRobustness2PropertiesEXT</code> in the <code>pNext</code> of a <code>VkPhysicalDeviceProperties2</code>, given to
+<code>vkGetPhysicalDeviceProperties2</code>. Each structure needs its <code>sType</code>, and a feature comes back as a <code>VkBool32</code>: compare it
+with <code>VK_TRUE</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>support = a RobustnessSupport      (three false, alignments 1)
+extensions = vkEnumerateDeviceExtensionProperties: the count, then the list
+support.robustness2 = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME is among them
+features2 = VkPhysicalDeviceRobustness2FeaturesEXT, sType set
+features  = VkPhysicalDeviceFeatures2, sType set,
+            pNext = &amp;features2 if support.robustness2, else null
+vkGetPhysicalDeviceFeatures2(physical, &amp;features)
+support.robustBufferAccess = features.features.robustBufferAccess
+if not support.robustness2: return support
+support: its three features from features2
+properties2 = VkPhysicalDeviceRobustness2PropertiesEXT, sType set
+properties  = VkPhysicalDeviceProperties2, sType set,
+              pNext = &amp;properties2
+vkGetPhysicalDeviceProperties2(physical, &amp;properties)
+support.storageAlignment = robustStorageBufferAccessSizeAlignment
+support.uniformAlignment = robustUniformBufferAccessSizeAlignment
+return support</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/Robustness.cpp</code></p><pre><code>RobustnessSupport QueryRobustness(VkPhysicalDevice physical)
+{
+    RobustnessSupport support;
+    uint32_t count = 0u;
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, nullptr);
+    std::vector&lt;VkExtensionProperties&gt; extensions(count);
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, extensions.data());
+    for (const VkExtensionProperties&amp; e : extensions)
+        if (std::strcmp(e.extensionName, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME) == 0) support.robustness2 = true;
+    VkPhysicalDeviceRobustness2FeaturesEXT features2{};
+    features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
+    VkPhysicalDeviceFeatures2 features{};
+    features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features.pNext = support.robustness2 ? &amp;features2 : nullptr;   // the extension's structure only where it is known
+    vkGetPhysicalDeviceFeatures2(physical, &amp;features);
+    support.robustBufferAccess = features.features.robustBufferAccess == VK_TRUE;
+    if (!support.robustness2) return support;
+    support.robustBufferAccess2 = features2.robustBufferAccess2 == VK_TRUE;
+    support.robustImageAccess2 = features2.robustImageAccess2 == VK_TRUE;
+    support.nullDescriptor = features2.nullDescriptor == VK_TRUE;
+    VkPhysicalDeviceRobustness2PropertiesEXT properties2{};
+    properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_PROPERTIES_EXT;
+    VkPhysicalDeviceProperties2 properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties.pNext = &amp;properties2;
+    vkGetPhysicalDeviceProperties2(physical, &amp;properties);
+    support.storageAlignment = properties2.robustStorageBufferAccessSizeAlignment;
+    support.uniformAlignment = properties2.robustUniformBufferAccessSizeAlignment;
+    return support;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>1 of 15 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The device's robustness is what Vulkan reports for it</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · The plan</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · The plan">
+<h3><span class="num">Step 8</span>The plan</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;RobustnessPlan&gt; PlanRobustness(const RobustnessSupport&amp; support, const RobustnessRequest&amp; request);   void ApplyRobustness(Devices::DeviceBuilder&amp; builder, const RobustnessPlan&amp; plan, RobustnessChain&amp; chain);</code></div>
+<p class="part-of-step">The job</p><p><code>PlanRobustness</code> turns a request (what the program wants) and a support (what the device has, Step 7) into a
+<code>RobustnessPlan</code>: each feature the device must be made with, and whether it needs the extension. It fails, with
+<code>FeatureUnsupported</code>, when the device lacks any feature the plan holds. <code>ApplyRobustness</code> then tells a <code>DeviceBuilder</code>
+to make the device with the plan, through structures that live in the caller's <code>RobustnessChain</code>; it returns nothing.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>What was asked, and what Vulkan requires with it.</strong> Each of the four features is planned as the request asks, and
+   nothing more: the extension's rules "should only be enabled when truly necessary" (Step 1). One addition:
+   <code>robustBufferAccess2</code> is not allowed without <code>robustBufferAccess</code> (VUID 04000, which the layer reported in Step 2),
+   so <code>robustBufferAccess</code> is planned for either buffer request.</li>
+<li><strong>The extension, only for its own features.</strong> Three of the four come from <code>VK_EXT_robustness2</code>;
+   <code>robustBufferAccess</code> is Vulkan 1.0's. So the plan needs the extension when it holds any of the three, and only then.</li>
+<li><strong>Refuse, naming everything that is lacking.</strong> Each planned feature is compared with the support (Step 7). A device
+   asked for a feature it lacks is not made; refusing here, with every lacking feature named at once, in the plan's
+   order, lets a program ask for less in one go. The plan is compared, not the request: the device must have everything
+   it is made with, including the feature station 1 added. The refusal is an <code>Error</code> with the code
+   <code>FeatureUnsupported</code> (<a href="10-error-handling.html#step-1">Lesson 10</a>, Step 1: a failure that keeps its code and its reason),
+   returned in the <code>Result</code> in place of the plan.</li>
+<li><strong>The builder takes structures.</strong> <code>ApplyRobustness</code> hands the plan to a <code>DeviceBuilder</code> with two of its calls.
+   <code>AddExtensionStruct</code> adds a structure of the caller's to the device's creation; it stops the program with a
+   <code>FRG_ASSERT</code> on a null structure, the same structure twice, or a second structure of a type Vulkan allows once (the
+   checks of <code>AppendExtensionStruct</code>, <a href="06-device-and-features.html#step-14">Lesson 06</a>, Step 14). <code>AddRequiredExtension</code> names an
+   extension the device must have, or not be made.</li>
+<li><strong>Vulkan 1.0's feature goes in the chain's core structure.</strong> For <code>robustBufferAccess</code>, the chain's
+   <code>VkPhysicalDeviceFeatures2</code>, with that one feature set: the device's <code>Create</code> merges a <code>VkPhysicalDeviceFeatures2</code>
+   of the caller's into its own Vulkan 1.0 features, and never chains a second (<a href="23-lines-points-and-polygon-mode.html#step-10">Lesson 23</a>,
+   Step 10). Without the feature it is not given at all. A program that turns on other Vulkan 1.0 features sets them
+   in the chain's core structure too, the header says: a second <code>VkPhysicalDeviceFeatures2</code> given to
+   <code>AddExtensionStruct</code> is a <code>FRG_ASSERT</code>.</li>
+<li><strong>The extension's three features, and the extension itself.</strong> When the plan needs the extension, the chain's
+   robustness structure gets its three features from the plan, each <code>VK_TRUE</code> or <code>VK_FALSE</code>, and is given to the
+   builder; and the extension is required, not optional: the three features come only with it, so a device without it
+   must not be made.</li>
+<li><strong>In that order, and nothing else.</strong> The core structure first, then the extension's. An empty plan gives the
+   builder nothing.</li>
+<li><strong>The structures are the caller's.</strong> <code>AddExtensionStruct</code> keeps a pointer, and the device is made later, in
+   <code>Build</code>: the structures must outlive this function, so they cannot be its local variables. That is why they live in
+   the caller's <code>RobustnessChain</code>, which cannot be copied: a copy would leave the builder pointing at the original.</li>
+</ol>
+<p>The figure is stations 1 to 3, <code>PlanRobustness</code>' order:</p>
+<div class="fig"><!-- diagram:l78-plan -->
+<svg viewBox="0 0 760 372" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l78-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">a request: bufferAccess, bufferAccess2,</text>
+  <text x="235.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">imageAccess2, nullDescriptor</text>
+  <line x1="235.0" y1="62" x2="235.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-plan)"/>
+  <rect x="20" y="96" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">each feature planned as asked;</text>
+  <text x="235.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">robustBufferAccess for bufferAccess2 as well</text>
+  <line x1="235.0" y1="144" x2="235.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-plan)"/>
+  <rect x="20" y="178" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">the extension: for robustBufferAccess2,</text>
+  <text x="235.0" y="214.3" text-anchor="middle" font-size="12" fill="#1A365D">robustImageAccess2 or nullDescriptor</text>
+  <line x1="235.0" y1="226" x2="235.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-plan)"/>
+  <rect x="20" y="260" width="430" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="280.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a planned feature the device lacks</text>
+  <line x1="235.0" y1="292" x2="235.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-plan)"/>
+  <text x="243.0" y="313.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="260.0" width="230" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="635.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">refused: every one it lacks, named</text>
+  <line x1="450" y1="276.0" x2="518" y2="276.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l78-plan)"/>
+  <text x="481.0" y="270.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="326" width="430" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="346.3" text-anchor="middle" font-size="12" fill="#1C4532">the plan, for ApplyRobustness</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>PlanRobustness</code>: make a <code>RobustnessPlan</code>. Plan <code>robustBufferAccess</code> when the request asks for buffer access or
+   for buffer access 2; plan each of the other three features as the request asks.</li>
+<li>The plan needs the extension when it holds <code>robustBufferAccess2</code>, <code>robustImageAccess2</code> or <code>nullDescriptor</code>.</li>
+<li>Go through the plan's four features in the plan's order. For each one planned that the support lacks, add its name
+   to a text of what is lacking, after <code>", "</code> when the text is not empty.</li>
+<li>If anything is lacking, return an <code>Error</code> with <code>ErrorCode::FeatureUnsupported</code> and <code>"the device lacks "</code> followed by
+   that text. Otherwise return the plan.</li>
+<li>In <code>ApplyRobustness</code>: if the plan holds <code>robustBufferAccess</code>, set that feature to <code>VK_TRUE</code> in the chain's core
+   structure, and give the core structure's address to the builder's <code>AddExtensionStruct</code>.</li>
+<li>Then, if the plan needs the extension: set the three features of the chain's robustness structure from the plan,
+   each <code>VK_TRUE</code> or <code>VK_FALSE</code>; give that structure's address to <code>AddExtensionStruct</code>; and give
+   <code>VK_EXT_ROBUSTNESS_2_EXTENSION_NAME</code> to <code>AddRequiredExtension</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>PlanRobustness</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>robustBufferAccess</code> is planned for <code>bufferAccess</code> or <code>bufferAccess2</code></strong></td><td style="padding:4px 8px">the header: "bufferAccess2 brings robustBufferAccess with it: Vulkan requires it (VUID-VkPhysicalDeviceRobustness2FeaturesKHR-robustBufferAccess2-04000)", "If robustBufferAccess2 is enabled then robustBufferAccess must also be enabled". The test asks for <code>bufferAccess2</code> alone and expects both. Left out, it is caught (<a href="renders/78/mutations.out"><code>renders/mutations.out</code></a>, "plan: 2 without 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the other three features are planned as asked, and nothing unasked</strong></td><td style="padding:4px 8px">Step 1: the extension's rules "should only be enabled when truly necessary". The test asks a device with everything for nothing, and expects nothing planned; and asks for <code>nullDescriptor</code> and expects it planned. <code>robustBufferAccess</code> always, and <code>nullDescriptor</code> never, are each caught ("plan: 1 always", "plan: null not planned").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>needsRobustness2</code> is set for <code>robustBufferAccess2</code>, <code>robustImageAccess2</code> or <code>nullDescriptor</code>, and only then</strong></td><td style="padding:4px 8px">the header: "The extension is needed for robustBufferAccess2, robustImageAccess2 or nullDescriptor, and only then." The tests: <code>bufferAccess</code> alone plans no extension; <code>nullDescriptor</code> alone, or <code>imageAccess2</code> alone, plans the extension and not <code>robustBufferAccess</code> ("Accesses to null descriptors have well-defined behavior, and do not rely on robustness"). The extension for <code>robustBufferAccess</code> too, and none for <code>nullDescriptor</code>, are each caught ("plan: extension for 1 too", "plan: no extension for null").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a planned feature the device lacks: <code>FeatureUnsupported</code>, its detail <code>"the device lacks "</code> and every lacking feature's name, in the order <code>robustBufferAccess</code>, <code>robustBufferAccess2</code>, <code>robustImageAccess2</code>, <code>nullDescriptor</code>, joined by <code>", "</code></strong></td><td style="padding:4px 8px">the header: "its detail names every one it lacks, in the order of RobustnessPlan's members". One refusal tells the program all it must give up, not one at a time. The test compares the whole detail, <code>"the device lacks robustBufferAccess2, nullDescriptor"</code>, and, for a device with nothing asked for <code>bufferAccess</code>, <code>"the device lacks robustBufferAccess"</code>. No refusal, the first lacking feature only, and <code>robustBufferAccess2</code> compared with <code>robustBufferAccess</code>'s support are each caught ("plan: support not checked", "plan: first lacking only", "plan: 2 checked against 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the refusal looks at the plan's four features, not the request's</strong></td><td style="padding:4px 8px">the header: FeatureUnsupported "when the device lacks a feature the plan needs": the device must have everything it is made with, including the <code>robustBufferAccess</code> the plan adds for <code>bufferAccess2</code>. No test has a device with <code>robustBufferAccess2</code> and without <code>robustBufferAccess</code>, so looking at the request passes every test ("plan: request checked, not the plan (passes)"): checked only by reading it.</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>ApplyRobustness</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with <code>robustBufferAccess</code> in the plan: <code>chain.core</code> with that feature <code>VK_TRUE</code>, given to <code>AddExtensionStruct</code>; without it, <code>chain.core</code> is not given</strong></td><td style="padding:4px 8px">the header: "With robustBufferAccess: chain.core, that feature set, given to AddExtensionStruct ... Nothing else." The tests: a plan without it gives one structure only, and an empty plan none; the full plan's <code>chain.core</code> has the feature <code>VK_TRUE</code>. Given always, and the feature not set, are each caught ("apply: core always", "apply: core feature not set").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with <code>needsRobustness2</code>: the three features of <code>chain.robustness2</code> set from the plan, each <code>VK_TRUE</code> or <code>VK_FALSE</code>; <code>chain.robustness2</code> given to <code>AddExtensionStruct</code>; <code>VK_EXT_ROBUSTNESS_2_EXTENSION_NAME</code> given to <code>AddRequiredExtension</code></strong></td><td style="padding:4px 8px">the header: "chain.robustness2, its three features as planned, given to AddExtensionStruct, and VK_EXT_robustness2 to AddRequiredExtension". Required, not optional: a device without the extension cannot have its features. The test reads the three fields back and expects the extension as the one required. The structure not given, <code>nullDescriptor</code> or <code>robustBufferAccess2</code> not set, no extension, and the extension optional are each caught ("apply: structure not chained", "apply: null not set", "apply: 2 not set", "apply: no extension", "apply: extension optional").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>chain.core</code> is given before <code>chain.robustness2</code></strong></td><td style="padding:4px 8px">the test of a full plan expects two structures, <code>&amp;chain.core</code> the first. The two given the other way round is caught ("apply: robustness2 before core").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no structure is given twice</strong></td><td style="padding:4px 8px">the header: "a second VkPhysicalDeviceFeatures2 given to AddExtensionStruct is a FRG_ASSERT"; <code>Device.hpp</code> says the same of one structure given twice. The tests record assertions while they apply a plan, so this mistake fails them ("Is one structure given to it twice?") instead of ending the run ("apply: core given twice").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the structures given are the chain's, not copies</strong></td><td style="padding:4px 8px">the header: "Each must live until DeviceBuilder::Build returns". The test compares the pointers the builder holds with the chain's own structures; a local copy of the robustness structure given in its place fails it: the first pointer the builder holds is not <code>&amp;chain.robustness2</code> ("apply: a local structure").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Asking for nothing plans nothing</span></li><li><span class="no-term">robustBufferAccess2 brings robustBufferAccess with it</span></li><li><span class="no-term">Null descriptors alone need the extension, and not robustBufferAccess</span></li><li><span class="no-term">A feature the device lacks is refused, every one named</span></li><li><span class="no-term">A plan is chained into the builder only as far as it goes</span></li></ul><p>The last test, on the GPU, applies your plan too, first to a builder that is never built: it passes at Step 10.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>AddExtensionStruct</code> and <code>AddRequiredExtension</code> are <code>DeviceBuilder</code>'s. A small lambda in <code>PlanRobustness</code>, taking
+"planned", "supported" and the name, keeps the four checks to four lines. Check the plan's fields, not the request's.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>PlanRobustness(support, request):
+    plan.robustBufferAccess  = request.bufferAccess or bufferAccess2
+    plan.robustBufferAccess2 = request.bufferAccess2
+    plan.robustImageAccess2  = request.imageAccess2
+    plan.nullDescriptor      = request.nullDescriptor
+    plan.needsRobustness2    = any of the last three
+    lacking = &quot;&quot;
+    for each of the four features, in the plan&#x27;s order:
+        if planned and not supported:
+            append its name to lacking, after &quot;, &quot; if not empty
+    if lacking is not empty:
+        return Error(FeatureUnsupported, &quot;the device lacks &quot; + lacking)
+    return plan
+
+ApplyRobustness(builder, plan, chain):
+    if plan.robustBufferAccess:
+        chain.core.features.robustBufferAccess = VK_TRUE
+        builder.AddExtensionStruct(&amp;chain.core)
+    if plan.needsRobustness2:
+        chain.robustness2: its three features from the plan
+        builder.AddExtensionStruct(&amp;chain.robustness2)
+        builder.AddRequiredExtension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/Robustness.cpp</code></p><pre><code>Result&lt;RobustnessPlan&gt; PlanRobustness(const RobustnessSupport&amp; support, const RobustnessRequest&amp; request)
+{
+    RobustnessPlan plan;
+    plan.robustBufferAccess = request.bufferAccess || request.bufferAccess2;   // robustBufferAccess2 needs it (04000)
+    plan.robustBufferAccess2 = request.bufferAccess2;
+    plan.robustImageAccess2 = request.imageAccess2;
+    plan.nullDescriptor = request.nullDescriptor;
+    plan.needsRobustness2 = plan.robustBufferAccess2 || plan.robustImageAccess2 || plan.nullDescriptor;
+    std::string lacking;
+    auto need = [&amp;](bool wanted, bool supported, const char* name) {
+        if (wanted &amp;&amp; !supported) lacking += (lacking.empty() ? "" : ", ") + std::string(name);
+    };
+    need(plan.robustBufferAccess, support.robustBufferAccess, "robustBufferAccess");
+    need(plan.robustBufferAccess2, support.robustBufferAccess2, "robustBufferAccess2");
+    need(plan.robustImageAccess2, support.robustImageAccess2, "robustImageAccess2");
+    need(plan.nullDescriptor, support.nullDescriptor, "nullDescriptor");
+    if (!lacking.empty()) return Error(ErrorCode::FeatureUnsupported, "the device lacks " + lacking);
+    return plan;
+}
+
+void ApplyRobustness(DeviceBuilder&amp; builder, const RobustnessPlan&amp; plan, RobustnessChain&amp; chain)
+{
+    if (plan.robustBufferAccess)
+    {
+        chain.core.features.robustBufferAccess = VK_TRUE;
+        builder.AddExtensionStruct(&amp;chain.core);
+    }
+    if (plan.needsRobustness2)
+    {
+        chain.robustness2.robustBufferAccess2 = plan.robustBufferAccess2 ? VK_TRUE : VK_FALSE;
+        chain.robustness2.robustImageAccess2 = plan.robustImageAccess2 ? VK_TRUE : VK_FALSE;
+        chain.robustness2.nullDescriptor = plan.nullDescriptor ? VK_TRUE : VK_FALSE;
+        builder.AddExtensionStruct(&amp;chain.robustness2);
+        builder.AddRequiredExtension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
+    }
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>6 of 15 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Asking for nothing plans nothing</span>
+<span class="ok">  ok        robustBufferAccess2 brings robustBufferAccess with it</span>
+<span class="ok">  ok        Null descriptors alone need the extension, and not robustBufferAccess</span>
+<span class="ok">  ok        A feature the device lacks is refused, every one named</span>
+<span class="ok">  ok        A plan is chained into the builder only as far as it goes</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The bytes a check allows</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The bytes a check allows">
+<h3><span class="num">Step 9</span>The bytes a check allows</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkDeviceSize RobustRangeBytes(VkDeviceSize bufferBytes, VkDeviceSize offset, VkDeviceSize range, VkDeviceSize alignment) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>RobustRangeBytes</code> says how many bytes, counted from a descriptor's offset, <code>robustBufferAccess2</code>'s bounds check lets a
+shader reach: the descriptor's range, rounded up to a multiple of the alignment (Step 5's figure). A range of
+<code>VK_WHOLE_SIZE</code> stands for the rest of the buffer. No Vulkan call and nothing to fail. The header's precondition is the
+caller's: the alignment is a power of two, and the offset at most the buffer's size.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The range as a number of bytes.</strong> <code>VK_WHOLE_SIZE</code> means the rest of the buffer from where the descriptor starts:
+   the buffer's bytes minus the offset, not the whole buffer. Any other range is already its bytes. This comes first:
+   <code>VK_WHOLE_SIZE</code> is the largest 64-bit number, and adding anything to it wraps round to a small one.</li>
+<li><strong>Rounded up, as the check rounds.</strong> The extension's bounds check rounds the range up to a multiple of the alignment
+   (Step 5's figure), so bytes just past the range, inside the rounded size, may still be read.</li>
+<li><strong>Rounding with no division.</strong> The alignment is a power of two: one bit set, and its multiples are exactly the
+   numbers whose bits below that one are all 0. Clearing those low bits rounds a number down to a multiple. Adding
+   <code>alignment - 1</code> first lifts a number that is not a multiple to or past the next multiple, but short of the one
+   after, and keeps a multiple short of the next: so the clearing then rounds up. A multiple, and 0, stay as they are.</li>
+<li><strong>Nothing can fail.</strong> Arithmetic on integers: <code>noexcept</code>, as the header declares.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>RobustRangeBytes</code>: the bytes are the buffer's bytes minus the offset when the range is <code>VK_WHOLE_SIZE</code>, and the
+   range otherwise.</li>
+<li>Add the alignment minus one to the bytes, then clear every bit below the alignment's bit, by keeping only the bits
+   that are 0 in the alignment minus one. Return the result.</li>
+<li>Mark it <code>noexcept</code>, as the header does.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a range of <code>VK_WHOLE_SIZE</code> is <code>bufferBytes - offset</code>; any other range is its bytes as it is</strong></td><td style="padding:4px 8px">the header: "the range (VK_WHOLE_SIZE: the rest of the buffer)". The tests: 128 bytes at offset 16 is 112; at offset 128 it is 0; ranges of 0, 1, 16 and 18 bytes are used as they are. The whole buffer in place of the rest is caught (<a href="renders/78/mutations.out"><code>renders/mutations.out</code></a>, "range: whole is the buffer").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the bytes are rounded up to a multiple of <code>alignment</code>; a multiple, and 0, stay as they are</strong></td><td style="padding:4px 8px">the header's "rounded up to", the specification's words for the alignment. The tests: 18 at 4 is 20, 16 at 4 is 16, 18 at 1 is 18 (the course's GPU: the range itself), 1 at 256 is 256, 0 at 4 is 0, and a whole buffer of 130 at 4 is 132. Not rounded, rounded down, and one alignment too many are each caught ("range: not rounded", "range: rounded down", "range: one alignment too many").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A bounds check reaches the range rounded up to the alignment</span></li><li><span class="no-term">VK_WHOLE_SIZE is the rest of the buffer from the offset</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Turn <code>VK_WHOLE_SIZE</code> into bytes before you round: it is the largest 64-bit number, and adding to it wraps round to a
+small one. The low bits of a power of two <code>a</code> are the bits of <code>a - 1</code>; <code>~(a - 1)</code> keeps every bit above them.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>bytes = bufferBytes - offset   if range is VK_WHOLE_SIZE
+        range                  otherwise
+return (bytes + alignment - 1) with the low bits cleared:
+       (bytes + alignment - 1) AND NOT (alignment - 1)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/Robustness.cpp</code></p><pre><code>VkDeviceSize RobustRangeBytes(VkDeviceSize bufferBytes, VkDeviceSize offset, VkDeviceSize range, VkDeviceSize alignment) noexcept
+{
+    const VkDeviceSize bytes = range == VK_WHOLE_SIZE ? bufferBytes - offset : range;
+    return (bytes + alignment - 1u) &amp; ~(alignment - 1u);   // up to the next multiple of a power of two
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 15 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A bounds check reaches the range rounded up to the alignment</span>
+<span class="ok">  ok        VK_WHOLE_SIZE is the rest of the buffer from the offset</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Empty slots</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · Empty slots">
+<h3><span class="num">Step 10</span>Empty slots</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateNullDescriptors(std::span&lt;const VkWriteDescriptorSet&gt; writes, bool nullDescriptorEnabled);</code></div>
+<p class="part-of-step">The job</p><p><code>ValidateNullDescriptors</code> looks at descriptor writes before they reach <code>vkUpdateDescriptorSets</code>, and lists what is
+wrong with the descriptors written with no resource, <code>VK_NULL_HANDLE</code>, on a device whose <code>nullDescriptor</code> feature is on
+or off: Step 4's rules, as a check. Each problem is one string that names the write and the element and ends with the
+VUID the layer gives the same mistake. An empty list means nothing is wrong; the function reports, and never fails.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Each element, by its type.</strong> A write holds <code>descriptorCount</code> descriptors of one type, and the type says in which
+   of three arrays their infos are: <code>pBufferInfo</code> for buffers, <code>pImageInfo</code> for images, <code>pTexelBufferView</code> for texel
+   buffers. So each element of each write is looked at, and the write's type picks the array to look in and the rule
+   that applies.</li>
+<li><strong>The array before the element.</strong> A write may have no array for its type. Such a write is already wrong in another
+   way, which the layer reports itself (Step 4's last measurement); reading an element through the null pointer
+   would crash the program inside its own check. So the array is looked at first, and with none, nothing is.</li>
+<li><strong>Only empty slots.</strong> A descriptor with a real resource is not this check's business: a real buffer's offset and
+   range are checked by the layer against the buffer, which this function cannot see.</li>
+<li><strong>Step 4's rules, one group of types at a time.</strong> Buffers, uniform or storage, dynamic or not: without the feature,
+   02998; with it or without, offset 0 and <code>VK_WHOLE_SIZE</code> (02999). Images, a combined image sampler, a sampled or a
+   storage image: without the feature, 02997. An input attachment: never, 07683. Texel buffers, uniform or storage:
+   without the feature, 02995. Step 4's figure is these rules but for two things. With the feature off, layer 1.4.357
+   also gave each null buffer <code>VUID-VkDescriptorBufferInfo-buffer-parameter</code>; the check leaves it out, since its
+   words are about a buffer that is not <code>VK_NULL_HANDLE</code>, and 02998 is the rule for one that is. And a null buffer at
+   another offset or range drew no 02999 from the layer with the feature off, but it breaks both rules, and the check
+   names both.</li>
+<li><strong>Each problem says where, and which rule.</strong> It begins with the write's and the element's numbers, counted from 0,
+   because one write can hold many descriptors and the problem must say which; and it ends with the VUID the layer
+   gives the same mistake, so the two can be matched.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ValidateNullDescriptors</code>: start an empty list of problems.</li>
+<li>For each write, by its index W, and each of its elements E from <code>0u</code> below its descriptor count: make the prefix
+   <code>"write "</code>, W, <code>", element "</code>, E, <code>": "</code>, the numbers written with <code>std::to_string</code>.</li>
+<li>Choose by the write's descriptor type, with a <code>switch</code> whose cases fall through in the four groups below.</li>
+<li>A uniform or storage buffer, dynamic or not: if the write has no buffer infos, or element E's buffer is not
+   <code>VK_NULL_HANDLE</code>, nothing. Otherwise: with the feature off, add the prefix, words of yours saying there is no buffer
+   and the feature is off, and <code>"(VUID-VkDescriptorBufferInfo-buffer-02998)"</code> at the end. Then, feature or not, if the
+   offset is not <code>0u</code> or the range is not <code>VK_WHOLE_SIZE</code>, add the prefix, words of yours, then <code>"not "</code>, the offset,
+   <code>" and "</code> and the range (the word <code>VK_WHOLE_SIZE</code> when it is), and <code>"(VUID-VkDescriptorBufferInfo-buffer-02999)"</code> at
+   the end.</li>
+<li>A combined image sampler, a sampled or a storage image: if the write has image infos, element E's image view is
+   <code>VK_NULL_HANDLE</code> and the feature is off, add the prefix, your words, and
+   <code>"(VUID-VkWriteDescriptorSet-descriptorType-02997)"</code> at the end.</li>
+<li>An input attachment: if the write has image infos and element E's image view is <code>VK_NULL_HANDLE</code>, feature or not,
+   add the prefix, your words, and <code>"(VUID-VkWriteDescriptorSet-descriptorType-07683)"</code> at the end.</li>
+<li>A uniform or storage texel buffer: if the write has texel buffer views, element E's is <code>VK_NULL_HANDLE</code> and the
+   feature is off, add the prefix, your words, and <code>"(VUID-VkWriteDescriptorSet-descriptorType-02995)"</code> at the end.</li>
+<li>Any other type: nothing. When every write has been looked at, return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>Every problem</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>problems in the order of the writes, then of their elements; each begins <code>"write W, element E: "</code>, both counted from 0</strong></td><td style="padding:4px 8px">the header: "Each problem names the write and its element by their indices". The tests read the problem at each position, <code>"write 1, element 1: "</code> first in one of them. Element 0 only is caught (<a href="renders/78/mutations.out"><code>renders/mutations.out</code></a>, "null: only element 0").</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>Buffers</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a uniform or storage buffer, dynamic or not, whose <code>buffer</code> is <code>VK_NULL_HANDLE</code>, with the feature off: a problem ending <code>(VUID-VkDescriptorBufferInfo-buffer-02998)</code></strong></td><td style="padding:4px 8px">Vulkan's rule: "If the nullDescriptor feature is not enabled, buffer must not be VK_NULL_HANDLE". Step 4 measured the layer giving it for a storage, a uniform and a dynamic uniform buffer. The test writes all four kinds, but its plain uniform buffer is a real one: the three problems it expects are a storage, a dynamic uniform and a dynamic storage buffer, and it reads the VUID in the first. Buffers never looked at, the feature ignored, and the dynamic uniform or the dynamic storage buffer left out are each caught ("null: buffers never", "null: feature ignored for buffers", "null: dynamic not looked at", "null: storage dynamic not looked at"). No test writes a plain uniform buffer with no buffer, so that type left out passes ("null: uniform not looked at (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the same null buffer, with the feature on or off, at an offset other than 0 or a range other than <code>VK_WHOLE_SIZE</code>: a problem holding <code>not OFFSET and RANGE</code>, both in decimal and RANGE written <code>VK_WHOLE_SIZE</code> when it is, ending <code>(VUID-VkDescriptorBufferInfo-buffer-02999)</code></strong></td><td style="padding:4px 8px">the header: "with or without it"; the rule has no condition on the feature ("If buffer is VK_NULL_HANDLE, offset must be zero and range must be VK_WHOLE_SIZE"), and Step 4 measured the layer reporting it with the feature on. With the feature off, layer 1.4.357 reported 02998 and <code>VUID-VkDescriptorBufferInfo-buffer-parameter</code> for the offset of 16 and the range of 64, and no 02999 (Step 4's last box), but both rules are broken, and the check names both. The test reads <code>"not 16 and VK_WHOLE_SIZE"</code> and <code>"not 0 and 64"</code>, and counts two problems with the feature and four without. The offset not checked, the range not checked, and 02999 only without the feature are each caught ("null: offset not checked", "null: range not checked", "null: 02999 only without feature").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with the feature on, a null buffer at offset 0 and <code>VK_WHOLE_SIZE</code> is no problem</strong></td><td style="padding:4px 8px">that is <code>NullBufferInfo</code>: "offset 0 and VK_WHOLE_SIZE, as Vulkan requires of one", the header says; Step 4 measured the layer silent for it. The test writes it as a storage buffer and a dynamic uniform buffer, and expects nothing. A null buffer reported whatever the feature is caught ("null: null buffer reported with the feature").</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>Images and texel buffers</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a combined image sampler, a sampled or a storage image whose <code>imageView</code> is <code>VK_NULL_HANDLE</code>, with the feature off: a problem ending <code>(VUID-VkWriteDescriptorSet-descriptorType-02997)</code></strong></td><td style="padding:4px 8px">the header, and Vulkan's rule; Step 4 measured it for all three. The test looks for <code>02997</code>. The feature ignored, and the storage image left out, are each caught ("null: images ignore feature", "null: storage image not looked at").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an input attachment whose <code>imageView</code> is <code>VK_NULL_HANDLE</code>, feature or not: a problem ending <code>(VUID-VkWriteDescriptorSet-descriptorType-07683)</code></strong></td><td style="padding:4px 8px">the header: "for an input attachment, ever"; Step 4 measured 07683 with the feature on and off ("the imageView member of each element of pImageInfo must not be VK_NULL_HANDLE"). With the feature on, the test expects this one problem alone, <code>"write 5, element 0: "</code>. Allowed with the feature is caught ("null: input attachment allowed with feature").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a uniform or storage texel buffer whose <span class="no-term">view</span> is <code>VK_NULL_HANDLE</code>, with the feature off: a problem ending <code>(VUID-VkWriteDescriptorSet-descriptorType-02995)</code></strong></td><td style="padding:4px 8px">the header, and Vulkan's rule; Step 4 measured it for both. The test looks for <code>02995</code>. Texel buffers never reported, and the storage one left out, are each caught ("null: texel views never", "null: storage texel not looked at").</td></tr><tr class="rule-group"><td colspan="2" style="padding:10px 8px 2px"><em>What is not looked at</em></td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a descriptor with a real resource is not looked at, and nor is any other type (a sampler has no resource to look at)</strong></td><td style="padding:4px 8px">the header: "Descriptors of other types ... are not looked at", and the problems are those of "the descriptors written with no resource". The test gives a buffer handle that is not <code>VK_NULL_HANDLE</code> (a made-up one, never used) at offset 16 with a range of 64, likewise an image view (for a storage image and an input attachment) and a texel buffer <span class="no-term">view</span>, and a sampler, and expects nothing. A real buffer looked at is caught ("null: real buffers looked at").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an element's info is read only when the write's array for its type is not null</strong></td><td style="padding:4px 8px">the header: "writes with no array of infos for their type, are not looked at". Such a write is already wrong, and the layer reports it (for buffers, <code>VUID-VkWriteDescriptorSet-descriptorType-00324</code>: Step 4 measured it for a storage buffer). On Linux the test calls your function in a child process, so a crash there fails that test alone; on Windows, the test's own comment says, doctest reports the access violation and then, by its source (<code>doctest.h</code>: <code>handleException</code> calls <code>std::exit</code> after the report), ends the run (not run here: this machine has no Windows). The test covers the buffers, the images and the texel buffers, and those checks left out are each caught ("null: buffer infos not checked for null", "null: image infos not checked for null"). An input attachment with no array is not in it, so that branch's check left out passes ("null: input attachment infos not checked for null (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A null buffer is allowed with the feature, at offset 0 and VK_WHOLE_SIZE</span></li><li><span class="no-term">A null buffer without the feature is reported</span></li><li><span class="no-term">A null buffer at an offset, or with a range, is reported even with the feature</span></li><li><span class="no-term">Images and texel buffers need the feature; an input attachment never may be null</span></li><li><span class="no-term">Descriptors with real resources are never reported</span></li><li><span class="no-term">A write with no array of infos for its type is not looked at</span></li><li><span class="no-term">On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0</span></li></ul><p>The last test runs on the GPU with your code of Steps 7, 8 and 10 together. It needs <code>robustBufferAccess2</code> and <code>nullDescriptor</code>, and is skipped, saying so, on a GPU without them. Its check that a write past the range is dropped holds on the course's GPU even without robustness (Step 2): there, the reads past the range are what tell whether the plan was applied.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>switch</code> on <code>descriptorType</code>, its cases falling through in the four groups of the rules, with <code>default</code> doing
+nothing. The infos: <code>pBufferInfo[e].buffer</code>, <code>pImageInfo[e].imageView</code>, <code>pTexelBufferView[e]</code>. <code>std::to_string</code> writes
+the numbers. Check the array's pointer before indexing it, in every group, not only the buffers'.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>problems = an empty list
+for each write W, and each element E below its descriptorCount:
+    at = &quot;write &quot; + W + &quot;, element &quot; + E + &quot;: &quot;
+    by the write&#x27;s descriptorType:
+    uniform or storage buffer, dynamic or not:
+        skip if pBufferInfo is null, or its [E].buffer is not null
+        info = pBufferInfo[E]
+        if the feature is off:
+            add at + &quot;no buffer, and the nullDescriptor feature&quot;
+                   + &quot; is not enabled&quot;
+                   + &quot; (VUID-VkDescriptorBufferInfo-buffer-02998)&quot;
+        if info.offset != 0 or info.range != VK_WHOLE_SIZE:
+            add at + &quot;no buffer, so offset 0 and range VK_WHOLE_SIZE,&quot;
+                   + &quot; not &quot; + offset + &quot; and &quot; + range
+                     (range: &quot;VK_WHOLE_SIZE&quot; if it is, else the number)
+                   + &quot; (VUID-VkDescriptorBufferInfo-buffer-02999)&quot;
+    combined image sampler, sampled image, storage image:
+        if pImageInfo is not null, its [E].imageView is null,
+        and the feature is off:
+            add at + &quot;no image view, and the nullDescriptor feature&quot;
+                   + &quot; is not enabled&quot;
+                   + &quot; (VUID-VkWriteDescriptorSet-descriptorType-02997)&quot;
+    input attachment:
+        if pImageInfo is not null and its [E].imageView is null:
+            add at + &quot;no image view for an input attachment, which&quot;
+                   + &quot; the nullDescriptor feature does not allow&quot;
+                   + &quot; (VUID-VkWriteDescriptorSet-descriptorType-07683)&quot;
+    uniform or storage texel buffer:
+        if pTexelBufferView is not null, its [E] is null,
+        and the feature is off:
+            add at + &quot;no texel buffer view, and the nullDescriptor&quot;
+                   + &quot; feature is not enabled&quot;
+                   + &quot; (VUID-VkWriteDescriptorSet-descriptorType-02995)&quot;
+    any other type: nothing
+return problems</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/Robustness.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateNullDescriptors(std::span&lt;const VkWriteDescriptorSet&gt; writes, bool nullDescriptorEnabled)
+{
+    std::vector&lt;std::string&gt; problems;
+    for (size_t w = 0; w &lt; writes.size(); ++w)
+    {
+        const VkWriteDescriptorSet&amp; write = writes[w];
+        for (uint32_t e = 0; e &lt; write.descriptorCount; ++e)
+        {
+            const std::string at = "write " + std::to_string(w) + ", element " + std::to_string(e) + ": ";
+            switch (write.descriptorType)
+            {
+            case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+            case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+            case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
+            case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
+            {
+                if (write.pBufferInfo == nullptr || write.pBufferInfo[e].buffer != VK_NULL_HANDLE) break;
+                const VkDescriptorBufferInfo&amp; info = write.pBufferInfo[e];
+                if (!nullDescriptorEnabled)
+                    problems.push_back(at + "no buffer, and the nullDescriptor feature is not enabled "
+                                            "(VUID-VkDescriptorBufferInfo-buffer-02998)");
+                if (info.offset != 0u || info.range != VK_WHOLE_SIZE)
+                    problems.push_back(at + "no buffer, so offset 0 and range VK_WHOLE_SIZE, not " +
+                                       std::to_string(info.offset) + " and " +
+                                       (info.range == VK_WHOLE_SIZE ? std::string("VK_WHOLE_SIZE") : std::to_string(info.range)) +
+                                       " (VUID-VkDescriptorBufferInfo-buffer-02999)");
+                break;
+            }
+            case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+            case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+            case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+                if (write.pImageInfo != nullptr &amp;&amp; write.pImageInfo[e].imageView == VK_NULL_HANDLE &amp;&amp; !nullDescriptorEnabled)
+                    problems.push_back(at + "no image view, and the nullDescriptor feature is not enabled "
+                                            "(VUID-VkWriteDescriptorSet-descriptorType-02997)");
+                break;
+            case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
+                if (write.pImageInfo != nullptr &amp;&amp; write.pImageInfo[e].imageView == VK_NULL_HANDLE)
+                    problems.push_back(at + "no image view for an input attachment, which the nullDescriptor feature "
+                                            "does not allow (VUID-VkWriteDescriptorSet-descriptorType-07683)");
+                break;
+            case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
+            case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:
+                if (write.pTexelBufferView != nullptr &amp;&amp; write.pTexelBufferView[e] == VK_NULL_HANDLE &amp;&amp; !nullDescriptorEnabled)
+                    problems.push_back(at + "no texel buffer view, and the nullDescriptor feature is not enabled "
+                                            "(VUID-VkWriteDescriptorSet-descriptorType-02995)");
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 15 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 78 · Robustness and null descriptors
+
+  15 of 15 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A null buffer is allowed with the feature, at offset 0 and VK_WHOLE_SIZE</span></li><li><span class="no-term">A null buffer without the feature is reported</span></li><li><span class="no-term">A null buffer at an offset, or with a range, is reported even with the feature</span></li><li><span class="no-term">Images and texel buffers need the feature; an input attachment never may be null</span></li><li><span class="no-term">Descriptors with real resources are never reported</span></li><li><span class="no-term">A write with no array of infos for its type is not looked at</span></li><li><span class="no-term">On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 78)
+TestEngine.bat 78
+REM this lesson and every one before it
+TestEngine.bat 78 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>The device&#x27;s robustness is what Vulkan reports for it</td><td>Step 7</td><td>the query</td></tr>
+<tr><td>Asking for nothing plans nothing</td><td>Step 8</td><td>nothing</td></tr>
+<tr><td>robustBufferAccess2 brings robustBufferAccess with it</td><td>Step 8</td><td>04000</td></tr>
+<tr><td>Null descriptors alone need the extension, and not robustBufferAccess</td><td>Step 8</td><td>the extension</td></tr>
+<tr><td>A feature the device lacks is refused, every one named</td><td>Step 8</td><td>refused</td></tr>
+<tr><td>A plan is chained into the builder only as far as it goes</td><td>Step 8</td><td>the chain</td></tr>
+<tr><td>A bounds check reaches the range rounded up to the alignment</td><td>Step 9</td><td>rounded up</td></tr>
+<tr><td>VK_WHOLE_SIZE is the rest of the buffer from the offset</td><td>Step 9</td><td>the rest</td></tr>
+<tr><td>A null buffer is allowed with the feature, at offset 0 and VK_WHOLE_SIZE</td><td>Step 10</td><td>allowed</td></tr>
+<tr><td>A null buffer without the feature is reported</td><td>Step 10</td><td>02998</td></tr>
+<tr><td>A null buffer at an offset, or with a range, is reported even with the feature</td><td>Step 10</td><td>02999</td></tr>
+<tr><td>Images and texel buffers need the feature; an input attachment never may be null</td><td>Step 10</td><td>images</td></tr>
+<tr><td>Descriptors with real resources are never reported</td><td>Step 10</td><td>real ones</td></tr>
+<tr><td>A write with no array of infos for its type is not looked at</td><td>Step 10</td><td>no array</td></tr>
+<tr><td>On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0</td><td>Step 10</td><td>on the GPU</td></tr>
+</table>
+<p><strong>Done when</strong> all 15 pass, and <code>TestEngine.bat 78 upto</code> passes too. The first and the last need a GPU; the last also
+needs <code>robustBufferAccess2</code> and <code>nullDescriptor</code>, and is skipped, saying so, on a GPU without them. Its check that the
+write past the range is dropped cannot fail on the course's GPU, which drops it without robustness too (Step 2): there,
+the reads past the range are what tell whether the plan was applied. The course's GPU has an alignment of 1 for both
+kinds of buffer: no GPU with 4 was available, so the rounding of Step 9 was not seen on one.</p>
+<p>The maintainer's <a href="renders/78/mutations.py"><code>renders/mutations.py</code></a> makes 50 small changes to the reference's code for this lesson, at least one
+for each rule of Steps 7 to 10; <a href="renders/78/mutations.out"><code>renders/mutations.out</code></a> shows which tests fail for each, and <a href="renders/78/keep/"><code>renders/keep/</code></a> has the
+whole test output of each run, one file for each change. 43 were caught by a test that
+failed. Among them: <code>chain.core</code> given to the builder twice, a <code>FRG_ASSERT</code>, which the tests record while they apply a
+plan (the GPU test first to a builder that is never built), so that it fails a test instead of stopping the run
+(<a href="renders/78/keep/apply_core_given_twice.txt"><code>renders/keep/apply_core_given_twice.txt</code></a>); and
+the null check of a write's array of infos left out, a read through a null pointer, which the test runs in a child
+process so that it fails that test alone (<a href="renders/78/keep/null_buffer_infos_not_checked_for_null.txt"><code>renders/keep/null_buffer_infos_not_checked_for_null.txt</code></a>). Three of the
+changes to <code>QueryRobustness</code> show "17 of 18": the first test fails, and the GPU test, told that the device lacks the
+features, is skipped, saying so (<a href="renders/78/keep/query_extension_never_found.txt"><code>renders/keep/query_extension_never_found.txt</code></a>).
+The seven not caught are the seven the rules say no test can see. Four are in
+Step 7, where the course's GPU has the extension, every feature and both alignments 1: <code>robustImageAccess2</code> read from
+<code>robustBufferAccess2</code>'s field, the two alignments swapped, the extension's structures chained always, and the early
+return without the extension left out. One is in Step 8: the refusal checked against the request, where no test's
+device has <code>robustBufferAccess2</code> without <code>robustBufferAccess</code>. Two are in Step 10: an input attachment's missing array
+of infos not checked, and a plain uniform buffer with no buffer not looked at. No test writes either.</p>
+<div class="box"><span class="box-title">At work</span><p>Robustness is a safety net, not a fix: with it on, a bad index reads zeros instead of whatever lies past the range,
+and the bad index is still there. An engine can turn it on where indices come from data it does not control, such as
+content made by players or loaded from disk, and leave it off where it costs and the indices are its own. Null
+descriptors let a bindless table keep slots that are empty on purpose, which read as 0, instead of filling each one
+with a placeholder texture.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="79-external-memory-and-semaphores.html">Lesson 79</a> is external memory and semaphores.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="77-bandwidth-as-the-limit.html"><span class="arrow">←</span> 77. Bandwidth as the limit</a>
+<a href="79-external-memory-and-semaphores.html" class="next">79. Engine: External memory and semaphores <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

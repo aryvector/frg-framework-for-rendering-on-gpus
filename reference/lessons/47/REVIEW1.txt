@@ -1,0 +1,263 @@
+Lesson 47 "Pipeline caching": independent review 1 (5 Nov 2026)
+
+SUMMARY: 29 items: 9 E (errors), 8 G (gaps), 12 S (suggestions).
+
+Checked and right, by running each one:
+- make.out: make.sh run twice more. Every line that is not a timing is identical to renders/make.out (header, UUID,
+  verdicts, VK_SUCCESS x2, the 32-byte sizes, the VUID, the six log lines, "6 files, 1332 KiB"). Timings: run 1 gave
+  5.0-6.3 ms in Step 2's table and 5.2 ms for the foreign blob; run 2 (while the simulation was running) 5.7-9.6 ms
+  and 8.2 ms. "No column is faster than the others beyond the spread" holds in both. Step 6's "in this run" admits the
+  variation.
+- Every @terminal range shows what the text around it says: make.out 1-4, 5-11, 12-14, 15-22, 23-28, 29-34, 35-42,
+  43-54; sim/step-0.txt 36-54.
+- Numbers worked out again: driverVersion 104865800 = 25<<22 + 2<<12 + 8, so 25.2.8. UUID hex 32352e32...7475302e is
+  ASCII "25.2.8-0ubuntu0.". 'xxxx' = 0x78787878, not 32, so BadHeaderSize. v[8]=0x3c gives vendor 0x1003c (WrongVendor);
+  v[12]=1 gives device 1 (WrongDevice). The tests flip UUID bytes 0, 7 and 15: "the first, the eighth and the last".
+- Simulation run again (simulate.py, into /tmp/work-0/r47/sim): steps 0/9/10/11/12/13 give 0/7/9/11/13/15 of 15, and
+  upto exits 0. Every step-N.txt and final.txt is the same as the shipped sim/ once clock times are taken out. So every
+  @seen count is right. "nine functions" and "15 tests, 7 of which need a GPU" are right (step-0.txt 39-52).
+- The reference engine passes 19 of 19 (t47.sh: 15 of Lesson 47 + 4 craft).
+- The answer compiles clean under g++ -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow.
+  The only warning is in the course's Flags.hpp. A copy with the page's literal `<< size` and
+  `out.write(bytes.data(), size)` also compiles.
+- Spec quotes, word for word, against the Vulkan-Docs checkout (commit b94f8bd, 30 Oct 2026):
+    "If the pipeline cache data is incompatible (as defined below) with the device, the pipeline cache will be
+    initially empty." (pipelines.adoc 8238-8239);
+    "If initialDataSize is zero, the pipeline cache will initially be empty" (8233-8234);
+    "is internally synchronized, and the same pipeline cache object can be used in multiple threads simultaneously"
+    (8168-8170);
+    "Any data written to pData is valid and can be provided as the pInitialData member" (8478-8479);
+    "a universally unique identifier for the device" (devsandqueues.adoc 92-93).
+  The EXTERNALLY_SYNCHRONIZED quote is word for word but cut short (item 15).
+- VUIDs: VkPipelineCacheCreateInfo-initialDataSize-00769 ("pInitialData must have been retrieved from a previous call
+  to vkGetPipelineCacheData") and -pipelineCreationCacheControl-02892 are in validusage.json (1.3.275) and in the
+  current spec source (pipelines.adoc 8268, 8273). Both say what the page says.
+- Claims about other lessons:
+    Lesson 02 Step 6, the driver turns SPIR-V into GPU instructions (02/lesson.md 161-164);
+    Lesson 21 Step 1, a pipeline built in 0.7 ms ("under a millisecond"), and a hardware GPU does more work
+    (21/lesson.md 52-59, 21/sim/final.txt 15);
+    Lesson 21's Build passes desc_.cache to vkCreateGraphicsPipelines (21/answer GraphicsPipelineBuilder.cpp 992),
+    and Lesson 21 says "null until Lesson 47";
+    Lesson 21's PipelineDeleter;
+    Lesson 10 Step 6, the logged-once rule (10/lesson.md 163-167);
+    Lesson 06, a VkPhysicalDeviceVulkan13Features of your own given to AddExtensionStruct (06/lesson.md 140-144);
+    Lesson 45 was the last to add to GraphicsPipelineBuilder.cpp (answers exist for 21 22 23 24 25 30 45).
+  Promises kept: Lesson 02 ("why Vulkan has pipeline caches"), Lesson 21 ("keeping that work between runs", SetCache
+  is Lesson 47's), Lesson 46 ("about pipeline caching"; fixit 46a as the warm-up, matching its page).
+- Answer against "What you write": Steps 9, 10, 12 and 13 match in order, names and messages. Step 11 and the
+  FRG_LOG_CATEGORY_FILE line differ (item 12).
+- The engine's checks: the page's names all exist (build.sh: "mentions flagged: 0", "signatures: all found"). build.sh
+  rebuilt the page byte-identical to the shipped one.
+- Fixit 47a: verify_fixits.sh gives "broken: not passing; fixed: PASS". The page's @output matches broken.txt. Hint 2
+  is right: the 32 is read as the version and the 1 as the size. Steps 3 and 9 say what the hints say. The page's
+  "better fix" (drop IsStale and the removal) also PASSES (I ran it in a scratch copy). Note: verify_fixits.sh rewrote
+  fixits/47a/broken.txt and fixed.txt. The text was the same; only the clock times changed.
+- Screenshots of steps 1-14: no terminal line is cut off, and no figure text collides (build.sh: 0 outside, 0
+  collisions). In the tall shots the page's sticky "<- Map" bar is drawn across the middle. That comes from the
+  screenshot tool. I read the lines it covered (Step 10 item 1, Step 11 item 2, Step 12 item 4) in the HTML.
+
+------------------------------------------------------------------------------------------------------------------
+
+1. E  Step 8's table: "`InspectCache`, `MakePipelineCacheCreateInfo`, and `PipelineCache`'s six functions".
+   PipelineCache has five functions to write: Create, Handle, CacheDeleter::operator(), SaveToFile and FromFile.
+   The terminal right below the table lists 7 for src/Pipeline.cpp (2 + 5), and 9 in all.
+   CORRECTION: "`InspectCache`, `MakePipelineCacheCreateInfo`, and `PipelineCache`'s five (`Create`, `Handle`, its
+   deleter, `SaveToFile`, `FromFile`)".
+   RAN: sim/step-0.txt lines 39-52 (shipped and re-run).
+
+2. E  What the UUID is on this GPU, and what an update does to it. Step 3 says "Mesa's version "25.2.8-0ubuntu0."" and
+   "the UUID changes whenever Mesa's version does, and every cache saved before an update becomes foreign". The
+   header figure says "a driver update makes every saved cache foreign". Pipeline.hpp says "it is Mesa's version text".
+   The test's why says "the UUID is the driver's version text".
+   - The installed driver is 25.2.8-0ubuntu0.24.04.4 (dpkg).
+   - libvulkan_lvp.so holds "mesa25.2.8-0ubuntu0.24.04.4". The UUID is the first 16 characters after "mesa",
+     cut off mid-version.
+   So an Ubuntu update that changes only the end of the package version (24.04.4 to 24.04.5) leaves the UUID as it
+   is. A cache saved before such an update is not foreign. The claim is also unmeasured: no update was made.
+   CORRECTION (Step 3): "The UUID here is text: the first 16 characters of the driver package's version,
+   25.2.8-0ubuntu0.24.04.4, cut off after "0ubuntu0.". So on this GPU the UUID changes when Mesa's own version
+   (25.2.8) changes, and so does not change for an update of the package alone; neither kind of update was made
+   here." Figure: "Here the UUID is the first 16 characters of the driver's version text." Pipeline.hpp: "(on the
+   course's GPU it is the first 16 characters of Mesa's package version)". Test why: "On the course's GPU the UUID
+   is the start of the driver's version text."
+   RAN: dpkg -l mesa-vulkan-drivers; strings libvulkan_lvp.so | grep 25.2.8.
+
+3. E  Step 4: "and the cache is empty: the driver throws the bytes away". This cannot be seen on this GPU. A cache
+   made from a good blob also holds 32 bytes, because this driver keeps nothing (make.out line 10). mutations.out:
+   "load: blob not passed MISSED", "a cache made from the saved bytes and an empty one hold the same 32 bytes".
+   CORRECTION: "Both succeed, the layer says nothing, and the cache holds 32 bytes, the header alone. On this GPU
+   every cache does, so whether the driver used the bytes or threw them away cannot be seen here. The specification
+   says incompatible data leaves the cache empty."
+   RAN: make.out lines 10, 24, 28; mutations.out.
+
+4. E  Step 4: "That nothing visible happens is this driver's choice". The specification says what happens, for every
+   driver. The note in "Pipeline Cache Header" (pipelines.adoc 8550-8555) reads: "providing invalid pipeline cache
+   data as input to any Vulkan API commands will result in the provided pipeline cache data being ignored."
+   VUID-00769 is still there, so a file of x's is still not allowed.
+   CORRECTION: "That nothing visible happens is not luck: the specification adds, in a note, that "providing invalid
+   pipeline cache data as input to any Vulkan API commands will result in the provided pipeline cache data being
+   ignored". It is still not allowed (the VUID), and the layer does not check it, so the engine looks at the header
+   first ..."
+   RAN: sed -n 8540,8560p chapters/pipelines.adoc.
+
+5. E  The hint of "A cache is saved, loaded, and used again" (Test47Cache.cpp 353-355): "A failed load means FromFile
+   did not hand the bytes to vkCreatePipelineCache as initialData". This is not true. A FromFile that does not hand
+   them over passes every test (mutations.out, "load: blob not passed").
+   CORRECTION: "No file, or an empty one, means SaveToFile did not ask vkGetPipelineCacheData twice - size, then data.
+   A failed load, or a Warning, means FromFile refused the file it just saved: compare HeaderOf with the header
+   SaveToFile wrote. A pipeline that does not build, that SetCache does not reach the description."
+   RAN: mutations.out (shipped).
+
+6. G  The page never says that no test can tell whether FromFile gives the bytes to Vulkan. Step 14's table says the
+   last test proves "all of it, end to end". Step 2 and At work say only that a test cannot measure the saving.
+   CORRECTION: add to Step 12's @why: "the blob handed to Vulkan | ... (no test can check this on the course's GPU:
+   a cache made from the file and an empty one hold the same 32 bytes)". In Step 14 put "all of it but the bytes
+   reaching Vulkan, end to end".
+   RAN: mutations.out.
+
+7. E  Pipeline.hpp, the log lines of FromFile and SaveToFile: "Info: "Pipeline cache loaded: <full path> (1,234,567
+   bytes)"", and the same for saved. The code the page writes prints "(1234567 bytes)". LogMessage::operator<<(unsigned
+   long long) is a plain std::to_chars (refimpl.cpp 2126). Digit groups come only from the private Grouped(), which
+   Lesson 21's shader lines use ("1,540 bytes of SPIR-V"), and that is not public (grep Grouped include/frg: nothing).
+   CORRECTION: in both places, "(1234567 bytes)".
+   RAN: grep in refimpl.cpp and include/frg.
+
+8. E  "Vulkan accepts only bytes that came from vkGetPipelineCacheData". It is in Step 12's @why ("InspectCache before
+   Vulkan"), Pipeline.hpp InspectCache @details ("But it accepts only bytes that came from vkGetPipelineCacheData")
+   and FromFile ("Vulkan accepts only bytes ..."). Measured, Vulkan accepted 100 x's with VK_SUCCESS (make.out 28).
+   CORRECTION: "Vulkan allows only bytes that came from vkGetPipelineCacheData (the VUID), and checks nothing
+   (Step 4)". In the header: "But its rules allow only bytes that came from vkGetPipelineCacheData (VUID-...-00769),
+   and nothing checks that".
+   RAN: make.out line 28.
+
+9. E  Fixit 47a's main.cpp, line 4: "each shutdown saves it with SaveToFile". Only the first shutdown saves (line 47).
+   The second start never calls SaveToFile. The page has it right.
+   CORRECTION: "... each start loads the cache with LoadCache, and the first shutdown saves it with SaveToFile."
+   RAN: read against the run; fixed.txt shows one "saved" line.
+
+10. G  Step 4's terminal shows "twenty pipelines through it: 8.3 ms". The prose says nothing about it, and it is above
+    every number in Step 2 (5.0 to 6.4). A learner will read it as "a foreign cache costs time". My runs gave 5.2 ms
+    (quiet) and 8.2 ms (under load).
+    CORRECTION: after "Both succeed, ...": "(The 8.3 ms is the spread between runs: run again it was 5.2.)" Or end
+    the range at line 24 and use lines 27-28 for the x's.
+    RAN: make.sh twice.
+
+11. G  "What you write" leaves names out.
+    - Step 11 items 3 and 4: "a negative result goes to fail", with no Error. Mine uses
+      Error(ErrorCode::VulkanCallFailed, "vkGetPipelineCacheData", result).
+    - Step 12 item 7: "(" << size << " bytes)". FromFile has no `size`; mine uses bytes.size().
+    - Step 12 item 4 never names `blob`, which item 5 uses.
+    CORRECTION: Step 11 item 3: "a negative result goes to `fail` with `Error(ErrorCode::VulkanCallFailed,
+    "vkGetPipelineCacheData", result)`". Step 12 item 4: "... and view it as `const std::span<const std::byte> blob =
+    std::as_bytes(std::span(bytes));`". Item 7: "<< bytes.size() <<".
+
+12. G  "What you write" and "Compare with mine" differ.
+    - Page `<< size <<`; mine `uint64_t{size}`.
+    - Page `out.write(bytes.data(), size)`; mine `static_cast<std::streamsize>(size)`.
+    - Mine `uint64_t{bytes.size()}`.
+    - Step 10 item 6 puts FRG_LOG_CATEGORY_FILE(Pipeline) "under the includes"; mine has it inside `namespace frg`.
+    Both forms compile. The learner sees the casts with no reason given.
+    CORRECTION: drop the `uint64_t{}` from mine (operator<<(unsigned long) exists, Log.hpp 169). Write
+    `static_cast<std::streamsize>(size)` on the page, with a @why row: "write takes a signed std::streamsize". Put
+    the macro where the page says, or say "inside `namespace frg`".
+    RAN: g++ -fsyntax-only of the answer and of a page-literal copy.
+
+13. G  Mutations that survive every test (my run, /tmp/work-0/r47/mut/mine.py on the reference engine, 19 of 19
+    each):
+      a. Create ignores `flags` (MakePipelineCacheCreateInfo({}, 0u));
+      b. WhyNot(WrongDevice) gives "is not a pipeline cache ..." (only a vendor change is tested);
+      c. WhyNot(TooSmall) gives "was saved by another driver version" (the cut-short file of Step 5 is never loaded);
+      d. FromFile logs `path`, not `full` (every test passes an absolute path);
+      e. SaveToFile's error code InvalidArgument, not FileNotFound;
+      f. FromFile's Info line "(0 bytes)".
+    CORRECTION (Test47Cache.cpp):
+      a. Create(gpu.device, VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT) on the default device should
+         raise one validation error (02892, as make.out 31 measured): CHECK(watch.New() == 1).
+      b, c. In "says why", add a device-changed copy (blob[12] ^= 1) expecting "was saved on another GPU", and a
+         16-byte copy expecting "is not a pipeline cache this driver can read".
+      d. Load through a relative path (current_path() set to temp_directory_path()) and check the Warning contains
+         std::filesystem::absolute(p).generic_string().
+      e. CHECK(saved.GetError().Code() == ErrorCode::FileNotFound).
+      f. Check "(" + std::to_string(file_size(file)) + " bytes)".
+    RAN: mine.py, output /tmp/work-0/r47/mut/mine.out.
+
+14. G  FromFile says "does not exist yet" for a file that exists but cannot be read. `!in` covers both. As user nobody,
+    an ifstream on a chmod 000 file: exists=1, open=0. The log would then say something false, and Step 12's "nothing
+    to do on a first run" would send the reader the wrong way.
+    CORRECTION: Step 12 item 3: "If `!in`: when `!std::filesystem::exists(path)`, the Warning "... does not exist yet:
+    starting empty"; otherwise "... could not be read: starting empty"". Update the header and the "says why" hint
+    to match. Or, if kept, say in a @why that an unreadable file is reported as missing.
+    RAN: /tmp/work-0/r47/perm.cpp under setpriv --reuid=nobody.
+
+15. G  Step 7's quote is cut short. The spec sentence is "... skip any unnecessary processing needed to support
+    simultaneous modification from multiple threads where allowed." (pipelines.adoc 8353-8355). The page closes the
+    quote before "where allowed".
+    CORRECTION: "... simultaneous modification from multiple threads where allowed".
+
+16. G  Step 11's @why for std::ios::binary says "the C++ library's rule". The C++ standard leaves text-mode
+    translation to the platform; byte 10 becoming 13 10 is Microsoft's C runtime. Reading has the same problem: a text
+    ifstream on Windows turns 13 10 into 10, and Step 12 gives no reason for its std::ios::binary.
+    CORRECTION: "(the Windows C runtime's text mode; the C++ standard leaves it to the platform; not measured here)".
+    Add a Step 12 @why: "`std::ios::binary` on reading too | a text stream on Windows would turn 13 10 back into 10,
+    and the blob would come out shorter than it was saved".
+
+17. G  Step 4's wording on what was measured.
+    - "the layer says nothing ... the layer does not check it": measured with vulkan-validationlayers 1.3.275 (dpkg).
+      Say so: "(the validation layer 1.3.275, the course's)".
+    - "with the saved bytes' last UUID byte changed, as a driver update would change it": on this GPU an update of
+      Mesa changes the version digits (UUID bytes 0-5, blob 16-21), not the last.
+    CORRECTION: "... with the saved bytes' last UUID byte changed, standing in for another driver's UUID".
+
+18. S  Test name "A bad header version is rejected before anything else is read" (and the Step 14 row). The size is
+    checked before the version, and every field is copied before either check (Step 9 item 2).
+    CORRECTION: "A bad header size or version is named before vendor, device or UUID".
+
+19. S  The hint of "A cache that cannot be written ...": "two Error records, that it logged the failure and then its
+    caller logged it again". Here the test is the caller, and it logs nothing. Two records mean SaveToFile logged
+    twice (the "save: logged twice" mutation logs twice inside it).
+    CORRECTION: "two Error records, that SaveToFile logged it twice (in `fail` and again before returning, say)".
+
+20. S  The why of "A blob from an older driver ...": "because the driver's compiler that produced it has changed".
+    A new UUID does not show that the compiler changed, and here no update was made.
+    CORRECTION: "because the driver that produced it is another version".
+
+21. S  Header figure: "Every field is the device's own: VkPhysicalDeviceProperties vendorID, deviceID and
+    pipelineCacheUUID." Size and version are not.
+    CORRECTION: "The last three fields are the device's own: ...".
+
+22. S  Step 4: "Measured on the saved bytes and on copies with one field changed". Two of the seven rows are not that
+    (cut to 16 bytes; 100 x's).
+    CORRECTION: "... on copies with one field changed, one cut short, and on 100 x's".
+
+23. S  The spec says the header's fields "are written with the least significant byte first, regardless of host
+    byte-order" (pipelines.adoc 8566-8568). Step 9's memcpy into uint32_t is right only on a little-endian host.
+    Every target of the course is little-endian.
+    CORRECTION: add to the memcpy @why: "(the header is little-endian, as every machine the course runs on is)".
+
+24. S  Term links: "pipeline" is linked inside "pipeline cache" in step-4 (inside the spec quote), step-6, step-7 and
+    step-10 (inside the spec quote). The reader hovers "pipeline" and gets the pipeline object's definition, for a
+    phrase that means the cache.
+    CORRECTION: [[pipeline]] (no-term) at those four places, or let the linker prefer the longer term.
+    RAN: build.sh 47 term list.
+
+25. S  "Where this shows up next" names only the compute SetCache(const PipelineCache&). Lesson 21 (789) gives both
+    compute SetCache to Lesson 55, and ComputePipelineBuilder declares both.
+    CORRECTION: "writes the compute builder's two `SetCache`, the same as this lesson's". Also: the old Lesson 55
+    page says "Lesson 47's cache and permutation costs return". This lesson says nothing of permutation costs, so
+    fix that when 55 is rewritten.
+
+26. S  answer/src/GraphicsPipelineBuilder.cpp line 7: "what Lessons 23 to 45 added to it". Lesson 22 also added to it
+    (answers 22, 23, 24, 25, 30, 45).
+    CORRECTION: "Lessons 22 to 45".
+
+27. S  refimpl.cpp, the section comment "---- Lesson 42: the pipeline cache". It is Lesson 47 (maintainer only).
+    CORRECTION: "Lesson 47".
+
+28. S  Step 11 has logic to picture: size call, buffer, data call, open, write, with each failure going to one `fail`
+    and the Info line at the end. It has no figure, while Steps 9 and 12 have one.
+    CORRECTION: a flow() like fromfile_flow: "size call < 0 -> fail", "data call < 0 -> fail", "!out or !write ->
+    fail (FileNotFound)", end "Info: saved, with the size".
+
+29. S  Step 2: "The first number, ..., is the largest". True in make.out and in my quiet re-run (6.3). Under load it
+    was not (7.8 against 9.6).
+    CORRECTION: "Here the first number ... is the largest".

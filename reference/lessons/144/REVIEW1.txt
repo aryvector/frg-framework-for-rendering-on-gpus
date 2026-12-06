@@ -1,0 +1,97 @@
+REVIEW1 of Lesson 144 "Low-discrepancy sequences" (independent reviewer, 7 November 2026)
+SUMMARY: the numbers of Steps 1 to 5, the tests table, the mutation count and both fixits hold up against real runs;
+one sentence about the GPU measurement is false (the inside test is float arithmetic, and the 8-bit store may round
+either way by the spec), two explanations of Step 5's mistakes skip the step that makes them true, one contract case
+(no points) is untested, a plausible Step 9 mistake hangs the whole test run, and two figures have a label crossed by
+a curve.
+
+What I ran
+- /tmp/work-0/rev144/chk.cpp, linked with the answer LowDiscrepancy.cpp and Lesson 139's Random.cpp, -ffp-contract=off:
+  the figure's random and scrambled points (identical to diagrams.py to 4 digits); 5 empty cells, 1 with 3 points, 3
+  with 2; RMSE over 4,096 pixels with 6 digits (16: random 0.104909, Sobol 0.057478; 4096: 0.006522, 0.000921, ratio
+  7.086); test 8's 64 pixels (Sobol 0.00655061, random 0.02837445); the odd-constant scramble (f(0) = 0, every one of
+  1,000 results below 1/2); the scramble without its first reversal (16 points, 1 distinct float).
+- mutations.out counted: 17 mutations, all CAUGHT; the unchanged line 13 of 13.
+- verify_fixits.sh 144a: ok, broken.txt unchanged.
+- The figures rendered with chromium and looked at; sim/step-0 to step-11 read against the page's claims.
+- Spec 1.3.275 fundamentals.adoc 1766-1778 (float to unorm conversion).
+
+Findings
+
+1. E  lesson.md 95-96: "Every pixel is integer arithmetic and one exact conversion, so the engine's own functions on
+   the CPU predict each one". Not so: sobol.comp line 30 tests x * x + y * y < 1.0 in float (two roundings, which a
+   compiler may fuse into one), and measure144.cpp 518-521 has to copy that with volatile floats; and the store to
+   rgba8 is a float-to-unorm conversion that the spec lets round either way ("returns one of the two unsigned binary
+   integer values with exactly b bits which are closest ... Implementations should: round to nearest",
+   fundamentals.adoc 1774-1777): 13/16 x 255 = 207.19 may be 207 or 208. The shader's own comment line 8 says the
+   same false thing. Fix: "integer arithmetic, then the inside test in float, which the CPU does the same way, two
+   roundings and no fused multiply-add, and the 8-bit store, which this GPU rounds to nearest; on another GPU a fused
+   multiply-add or the other rounding could move a pixel by one step: not run here." Same in sobol.comp's comment.
+
+2. G  lesson.md 116-118, "No first reversal": "16 points differ only in their top 4 bits: below those they are all 0,
+   so all 16 land on one point". It skips why the seed and the permutation do not separate them: below the top 4
+   bits all 16 are 0 before the seed is added; adding the seed and the permutation change a bit only by the bits below
+   it, so the low 28 bits come out the same for all 16; the last reversal makes those 28 shared bits the top 28 of the
+   fraction. Measured: 1 distinct float for 16 points. Fix: say it in those three steps.
+
+3. G  lesson.md 121-123, "An odd constant": "x x odd holds each bit's own value, so x ^= x x odd cancels a bit where it
+   should only flip it" is unclear, and "all of them inside the quarter disc" is not explained. Precisely: bit 0 of x
+   x odd is bit 0 of x, so x ^ (x x odd) always has bit 0 clear (0 and 2^31 both give 0); the even steps after keep
+   it clear; reversed, bit 0 is the fraction's top bit, so every coordinate is below 1/2 and x^2 + y^2 < 1/2: inside.
+   Measured: 1,000 scrambles with the odd constant, none at or above 1/2. Fix: write that.
+
+4. G  Test144LowDiscrepancy.cpp "Every power-of-two prefix is stratified": the header (LowDiscrepancy.hpp 71-72)
+   promises false when the count is not a power of two; 0 is not one, and no test passes an empty span. A learner who
+   writes only `(n & (n - 1)) != 0` (true for n = 0) gets k = 0, one empty set of cells, size 0 == n, and returns true:
+   every test passes. Fix: CHECK_FALSE(IsStratified({})) in that test, a mutation "stratified: no points" in
+   mutations.py, and Step 11's @why row for "or 0".
+
+5. G  Step 9 (lesson.md 171-185) and test-process safety: forgetting `i >>= 1` in the loop (a plausible slip: the
+   header's "for each bit of i" reads like a loop over bits) loops for ever inside "The first points of the Sobol
+   sequence", and TestEngine has no per-test timeout, so the whole run (and `144 upto`) hangs with no FAILED line.
+   No test can catch it. Fix: a sentence in Step 9 ("if TestEngine.sh 144 never finishes, look at the loop: i must
+   shrink every time round"), checked by running that mutation once under `timeout`.
+
+6. S  lesson.md 49 and the test "The first points of the Sobol sequence" (description): "Each new point lands in the
+   largest gap the ones before it left." True of dimension 0 in one dimension (one of the largest, with ties), not a
+   property anyone can check of 2D points from the page, and not what stratification says. Fix: "Each new point
+   lands in a cell of the next finer grids that the ones before it left empty."
+
+7. S  lesson.md 57: "Both are 32 bits of a fraction ... made a float by Lesson 139's ToUnitFloat": ToUnitFloat keeps
+   the top 24 bits (Random.hpp, Lesson 139 Step 9: float(bits >> 8u) / 2^24). Fix: "made a float from their top 24
+   bits by Lesson 139's ToUnitFloat".
+
+8. S  lesson.md 164: the @why "the halves last" suggests the order matters; the test's hint says "in any order", and
+   the reason given is only that the halves must be swapped. Fix: "the halves swapped too".
+
+9. E  diagrams.py error(), line 103: the green label "scrambled Sobol: about 2.8 times less for four times the points"
+   is drawn across the Sobol line (rendered: the line passes through "2.8"), and both lines are the same grey
+   (Svg.path has no colour), so only the dots carry the colour. Fix: colour each line (a raw path part in
+   diagrams.py) and put the label below the line, clear of it.
+
+10. S diagrams.py points(): the quarter disc is drawn dashed, like the grid lines, so the two are hard to tell apart.
+   Fix: draw the arc solid in another colour, and say "the curve" in the caption.
+
+11. G diagrams.py 10-20: the three point lists are typed in; the comment says they were printed by the engine's
+   functions, but no recorded run prints them. My chk.cpp prints the same 48 numbers, so they are right; to keep them
+   so, print them from renders/ (a measure line or a small program in make.sh) or say where they were printed.
+
+12. S Test144LowDiscrepancy.cpp 192: the GPU test reads `words.MappedData()` with no Invalidate, from
+   MemoryUsage::HostVisible memory, which MemoryAllocator.hpp 31 does not promise to be coherent. Right on the
+   course's GPU (one memory type with every property); on a GPU with non-coherent host-visible memory the CPU could
+   read stale words. Lesson 16's Invalidate exists by Lesson 144. Fix: REQUIRE(words.Invalidate()) after Run.
+
+13. S fixit 144a broken.txt line 6 is 168 characters (main.cpp prints the 8 points on one line); every other output on
+   the pages keeps to 86. Fix: print 4 points a line in fixit/144a main.cpp, re-run verify_fixits.sh 144a.
+
+14. S refimpl.cpp: Lesson 144's code (5164-5199) has no "// ---- Lesson 144" heading (nor 139 and 145 before and after
+   it); it sits under "Lesson 134: PathTracer". Its names also differ from the answer (r, sx, sy, cx, cy against
+   result, seedX, seedY, column, row): the same code, not the same text. Fix: add the heading comments if the tools
+   allow, and note that the answer is the same code under the answer's names.
+
+Checked and right (no finding): every number of Steps 3 to 5 against make.out; 1.8 and 7 times; "about 50" (16 x
+(0.1028 / 0.0579)^2 = 50.4); 207 = 13/16 to the nearest step; 191 = 12/16; Bernoulli spread sqrt(0.7841 x 0.2159) =
+0.4114 for band C without the first reversal; the 9 test titles and "9 wait"; the 17 mutations; the header's 0.057
+(0.057478); test 8's 0.028 and 0.0066 (0.02837, 0.00655); 16,640 points and 33,280 words; the direction numbers 0.1,
+0.11, 0.101, 0.1111 and the values 0, 1/2, 3/4, 1/4, 5/8, 1/8; Burley's four constants all even; fixit 143a (warm-up)
+and 144a pages against code and output; Lesson 136 is Monte Carlo estimation, 139 has ToUnitFloat and PixelRng.

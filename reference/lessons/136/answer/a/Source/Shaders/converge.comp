@@ -1,0 +1,171 @@
+//@@ step 11
+#version 460
+#extension GL_EXT_ray_query : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+//@@ step 13
+layout(set = 0, binding = 1, rgba32f) uniform image2D average;
+//@@ step 11
+layout(set = 0, binding = 2) uniform accelerationStructureEXT scene;
+
+layout(push_constant) uniform Push
+{
+    uint frame;       // how many frames the average already holds
+    uint frameSeed;   // this frame's seed, from the CPU's generator
+    uint samples;     // darts, and occlusion rays, a pixel a frame
+} push;
+
+//@@ step 12
+const float kPi = 3.14159265358979;
+
+//@@ step 11
+// The camera of the right half: a square view from kEye towards kLookAt.
+const vec3  kEye     = vec3(0.0, 1.6, 6.5);
+const vec3  kLookAt  = vec3(0.0, 1.0, 0.0);
+const float kTanHalf = 0.5;    // the tangent of half the angle of view
+
+//@@ step 12
+const uint  kFloor = 0u;                       // the custom indices; the ball's is 1
+const vec3  kBallCentre = vec3(0.0, 2.0, 0.0); // its radius is 1
+//@@ step 11
+const vec3  kSky  = vec3(0.62, 0.74, 0.90);    // what a camera ray that meets nothing shows
+const vec3  kArc  = vec3(1.00, 0.55, 0.10);    // the quarter circle drawn over the darts
+
+// The "lowbias32" integer hash, and a number from 0 to just under 1 from the next hash of the state.
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+float Random(inout uint state)
+{
+    state = Hash(state);
+    return float(state >> 8) * (1.0 / 16777216.0);
+}
+//@@ step 12
+
+// Lesson 129's OffsetRayOrigin: p moved off its surface along n by a number of float steps (a fixed amount near 0).
+vec3 OffsetRayOrigin(vec3 p, vec3 n)
+{
+    const ivec3 of = ivec3(256.0 * n);
+    const vec3  stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                                    p.z < 0.0 ? -of.z : of.z));
+    return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+                abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+                abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+// Cosine-weighted: a point of the unit disc, sqrt(r) from its centre, lifted onto the hemisphere. pdf = cos / pi.
+vec3 CosineDirection(vec3 n, inout uint state)
+{
+    const float r = Random(state), phi = 2.0 * kPi * Random(state), s = sqrt(r);
+    return AboutNormal(vec3(cos(phi) * s, sin(phi) * s, sqrt(1.0 - r)), n);
+}
+
+// Whether a ray from o along d meets anything within 1000.
+bool Blocked(vec3 o, vec3 d)
+{
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, d, 1000.0);
+    while (rayQueryProceedEXT(q)) {}
+    return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+}
+//@@ step 11
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+    const int  halfWidth = size.x / 2;
+    const bool darts     = pixel.x < halfWidth;
+
+    // This pixel's numbers this frame: a hash of its index, so that no two pixels share a stream, mixed with the
+    // frame's seed, so that no two frames do.
+    uint state = Hash(uint(pixel.y) * uint(size.x) + uint(pixel.x)) ^ push.frameSeed;
+
+    float estimate;
+    vec3  shown = vec3(-1.0);   // a colour drawn over the estimate, or none
+    if (darts)
+    {
+        // Darts at the unit square: the share inside the quarter circle is pi / 4.
+        uint inside = 0u;
+        for (uint s = 0u; s < push.samples; ++s)
+        {
+            const float x = Random(state), y = Random(state);
+            if (x * x + y * y < 1.0)
+                ++inside;
+        }
+        estimate = float(inside) / float(push.samples);
+
+        // The quarter circle itself, drawn over the panel: the square is the panel, its corner bottom left.
+        const vec2 at = vec2(pixel.x + 0.5, size.y - pixel.y - 0.5) / vec2(halfWidth, size.y);
+        if (abs(length(at) - 1.0) < 0.75 / float(size.y))
+            shown = kArc;
+    }
+    else
+    {
+        // The camera's ray through the centre of the pixel, in its half.
+        const vec3  forward = normalize(kLookAt - kEye);
+        const vec3  right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+        const vec3  up      = cross(right, forward);
+        const vec2  screen  = (vec2(pixel.x - halfWidth, pixel.y) + 0.5) / vec2(halfWidth, size.y) * 2.0 - 1.0;
+        const vec3  primary = normalize(forward + screen.x * kTanHalf * right - screen.y * kTanHalf * up);
+        rayQueryEXT ray;
+        rayQueryInitializeEXT(ray, scene, gl_RayFlagsOpaqueEXT, 0xFF, kEye, 0.0, primary, 1000.0);
+        while (rayQueryProceedEXT(ray)) {}
+        if (rayQueryGetIntersectionTypeEXT(ray, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+        {
+            imageStore(picture, pixel, vec4(kSky, 1.0));
+            return;
+        }
+//@@ step 11 until 12
+
+        // For now every point the camera sees counts as wholly open.
+        estimate = 1.0;
+//@@ step 12
+        const vec3 p = kEye + rayQueryGetIntersectionTEXT(ray, true) * primary;
+        const bool floorHit = rayQueryGetIntersectionInstanceCustomIndexEXT(ray, true) == int(kFloor);
+        const vec3 n = floorHit ? vec3(0.0, 1.0, 0.0) : normalize(p - kBallCentre);
+
+        // Rays cosine-weighted about the normal: the share that meets nothing is the point's openness.
+        const vec3 origin = OffsetRayOrigin(p, n);
+        uint open = 0u;
+        for (uint s = 0u; s < push.samples; ++s)
+            if (!Blocked(origin, CosineDirection(n, state)))
+                ++open;
+        estimate = float(open) / float(push.samples);
+//@@ step 11
+    }
+//@@ step 11 until 13
+
+    // For now this frame's estimate alone.
+    imageStore(picture, pixel, vec4(shown.r >= 0.0 ? shown : vec3(estimate), 1.0));
+//@@ step 13
+
+    // The running mean by hand: frame k's estimate weighs 1 / (k + 1), so after k + 1 frames every frame weighs the same.
+    float mean = estimate;
+    if (push.frame > 0u)
+    {
+        const float before = imageLoad(average, pixel).r;
+        mean = before + (estimate - before) / float(push.frame + 1u);
+    }
+    imageStore(average, pixel, vec4(mean, 0.0, 0.0, 1.0));
+    imageStore(picture, pixel, vec4(shown.r >= 0.0 ? shown : vec3(mean), 1.0));
+//@@ step 11
+}

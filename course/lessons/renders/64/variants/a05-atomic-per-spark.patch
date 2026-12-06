@@ -1,0 +1,24 @@
+Mistake: no ballot: each kept spark takes its own place with an atomic add of 1
+Topic: Lesson 64
+--- a/Source/Shaders/sparks.comp
++++ b/Source/Shaders/sparks.comp
+@@ -84,13 +84,10 @@
+     }
+ 
+     // The compaction. Every invocation takes the ballot, kept or not.
+-    const uvec4 kept = subgroupBallot(keep);
+-    const uint  slot = subgroupBallotExclusiveBitCount(kept);   // kept invocations before this one in the subgroup
+-    const uint  total = subgroupBallotBitCount(kept);           // kept invocations in the subgroup
+-    uint base = 0u;
+-    if (subgroupElect())
+-        base = atomicAdd(written.count, total);                 // one atomic a subgroup: its first place in the list
+-    base = subgroupBroadcastFirst(base);                        // from the elected invocation to all of the subgroup
+-    if (keep && base + slot < kCapacity)
+-        written.spark[base + slot] = s;
++    if (keep)
++    {
++        const uint place = atomicAdd(written.count, 1u);
++        if (place < kCapacity)
++            written.spark[place] = s;
++    }
+ }

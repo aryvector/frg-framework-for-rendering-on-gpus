@@ -1,0 +1,113 @@
+REVIEW_D of Lesson 112 "Verifying GPU-driven results" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split into Steps 7 (the app), 8 (the list reversed) and 9 (the check) is clean. Every rule I checked is true of the
+answer, expected.spec, RunApps.sh, the headers and the measurements. The answer without its markers equals
+reference_apps/lesson112. A learner could write main.cpp and shader.comp from the jobs, ideas, figures and rules and
+pass all five stages.
+The task asked about three passes: the reversed run's failure left out, the clear left out, and the 32-object check
+left out. Each is said honestly, with a true and measured reason. None can be caught by a check while the app is
+correct. For the reversed run that is a fact of the technique: a correct check gives the same report in any order.
+But I measured a mistake the page does not name. A check that leaves out one end of the list (the first or the last
+slot) passes all six picture checks. Only the reversed run catches it, at stage 4. So with the reversed run's
+failure left out, that wrong check passes every stage. This is the clearest case of what the reversed run is for, and
+the page and the README should say it (finding 1). Two cheap checks would also catch it directly, if the maintainer
+prefers (measured).
+Verdict: finding 1 should be settled before the lesson counts as done. The rest are small.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/112 /home/you/gpud-course --out /tmp/work-0/rvD/112.html
+    wrote /tmp/work-0/rvD/112.html
+  It equals the course's page apart from the navigation hrefs (7 diff lines). '"frg/' and 'frg/include/frg': 0.
+- check_api_names.py: "mentions flagged: 0". tools/check_prose.py: "0 faults". tools/term_links.py: every link in its
+  sense (host-visible, host-coherent and flush in Step 8 are the memory senses).
+- Playwright, all held parts pressed:
+    390 px:  {"opened":9,"overflow":0,"figs":5,"brokenImgs":[],"errors":[]}
+    1280 px: {"opened":9,"overflow":0,"figs":5,"brokenImgs":[],"errors":[]}
+  Figures read: route, counts ("29 green": 32 - 3), report (unlike counts 0, 0, 22, 1, 2), positions.
+- frame.bin decoded (python): (32, 23, 0, 0); 22 flags set; list 14 17 25 8 10 0 13 3 31 29 26 3 11 18 22 28 20 7 2
+  30 23 5 27. Count against flag: object 0 (0, 1), 3 (1, 2), 6 (1, 0), every other equal. The first 11 slots (half the
+  list) leave 2 and 5 at 0 and 3 at 1, as Step 5 says.
+- The reference app on my scratch course (/tmp/work-0/rv107112/course):
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 112
+      6 of 6 passing.  All five stages passed for lesson 112.
+- variants.out re-read: the table's eleven rows, and lines 84-99, 138-148, 149-158, 159-193, 194-203, which the rules
+  cite.
+- My measurements (/tmp/work-0/rv107112/t112: run.py, off1.out, run2.py, ends.out, spec_ends), each a full RunApps
+  run on the scratch course, FRG_NO_RECORD=1, nice -n 10:
+    == the last slot of the list not read                       (shader loop i + 1u < listSize)
+         Your app exited with code 1.
+         INFO  Lesson112  the report of the list reversed: different
+         ERROR Lesson112  The report depends on the list's order
+         out.png: object 27 red (230, 0, 0); 0 yellow, 3 magenta, 6 red, the rest green
+    == the last slot of the list not read, a different report reversed not failing the app
+         6 of 6 passing.  All five stages passed for lesson 112.
+    == the first slot of the list not read                      (loop from 1u)
+         Your app exited with code 1.  "the report of the list reversed: different"
+         out.png: object 14 red
+    == the first slot of the list not read, a different report reversed not failing the app
+         6 of 6 passing.  All five stages passed for lesson 112.
+    With two checks added to expected.spec, "pixel 14 0 rgb 0 204 0 tol 3" and "pixel 27 0 rgb 0 204 0 tol 3" (the
+    list's first and last ids):
+    == reference                                                8 of 8 passing. All five stages passed.
+    == last slot not read, reversed run not failing             FAILED pixel (27, 0) is rgb(230, 0, 0); 7 of 8
+    == first slot not read, reversed run not failing            FAILED pixel (14, 0) is rgb(230, 0, 0); 7 of 8
+- Engine and registry: Command.hpp line 106, "@warning Blocks until the GPU finishes"; Lesson 11 Step 5's table,
+  "HostVisible | host-visible and coherent"; Lesson 93 Step 2 (the slots' order undefined, the specification's
+  sentence); Lesson 93 Step 9 (ValidateGeneratedDraws, its times). The three VUIDs exist and say what the page says.
+- Lesson 115, which copies this app: its page (not yet converted) already says to take out "frame.bin and its reading,
+  the reversed check". The writer's dep115.out shows 115's reference app with the clear and the transfer-destination
+  usage passing all five stages. I diffed /tmp/work-0/d107111112/dep115/main.cpp against reference_apps/lesson115:
+  only the usage and the clear differ. So nothing breaks for 115. When 115 is converted, its step should say that the
+  clear may stay or go.
+- Portability: no subgroup operation, barrier or shared memory (grep). One writer for each pixel. The two runs give
+  byte-identical reports on any GPU for a correct check (the same constants, the same UNORM conversion). The CPU's
+  write between the runs is safe: the first submit has finished, and the memory is coherent (both are stated with
+  their sources).
+
+Findings
+
+1. [G] A wrong check that only the reversed run catches, not on the page. Where: Step 5's table and its two
+   paragraphs, Step 8's last rule, the README's "Reading a failure" and "What the checks cannot see".
+   The page's reason for the pass is true: with a correct check the two reports are the same, so the reversed run
+   speaks only when the check is wrong. Its example of a wrong check, half the list read, also fails three picture
+   checks, so the page says "It is not the only guard here". Measured above: a check whose loop misses the list's last
+   slot (or its first) passes all six picture checks. The reversed run catches it at stage 4. With the run's failure
+   left out it passes all five stages. That is the measured case for the technique, and the honest form of "what the
+   checks cannot see": not only "a different reversed report not failing the app" with a correct check, but that
+   with the failure left out, a check that misses one end of the list passes too.
+   Fix, either:
+   (a) say it, with the measurement: two rows in Step 5's table ("the last slot of the list not read | stage 4 |
+       the log: different"; "the same, and the reversed report not failing the app | passes, 6 of 6 | object 27
+       red, unchecked"). One sentence in the paragraph: "here the reversed run is the only guard". The same in the
+       README's two tables. Add both variants to variants.py and re-run it. No spec change.
+   (b) or add the two checks measured above, (14, 0) and (27, 0) green ("the list's first id is counted", "the
+       list's last id is counted"). Then the picture catches the off-by-one itself, and the reversed run is a second
+       guard for it, as for the half read. This changes expected.spec (6 -> 8 pixel checks), the page's counts, the
+       README and appsim, and needs the maintainer's yes.
+   (a) keeps the lesson's point sharp, since only the reversed run sees the mistake. (b) protects a learner who drops
+   the reversed run. Both are honest. Whichever is chosen, the reversed run's absence with a correct check stays
+   invisible. No change of scene or data can show it, because a correct check is blind to order by design, and the
+   page already says so.
+
+2. [S] Step 7's rule on the size and the count: "Measured: left out, all six checks pass (lines 194 to 203)". The
+   variant at those lines takes out only "|| counts[0] != W" (variants.py line 31). The size part of the same test was
+   not measured left out. It passes too, since the file is 236 bytes, exactly 16 + 4 x (32 + 23). So the claim is right,
+   but the measurement covers half of it.
+   Fix: "Measured: the 32-object test left out, all six checks pass" or measure the size test too.
+
+3. [S] Step 8's first rule is close to the two answer lines: "the buffer's mapping read as uint32_t, from past the 4
+   header words and the counts[0] flags; reversed in place with std::reverse, all counts[1] of its ids". The hint then
+   gives MappedData, static_cast and std::reverse again.
+   Fix: in the rule, say where the list starts in words ("the list starts after the header and the flags"). Leave
+   the names to the hint.
+
+On the three passes the task named (all said honestly; none catchable while the app is correct):
+- The reversed run's failure left out: Step 5 and Step 8 say "no check of RunApps can see it gone", with the true
+  reason. Finding 1 adds the measured case where that matters.
+- The clear left out: "the check writes all 32 pixels, so the clear changes nothing". This is true and measured (6 of
+  6). No check can catch it. A forgotten pixel fails whether the clear is there or not: red rgb(255, 0, 0) with it,
+  this GPU's 0 without (measured so in Lessons 107 and 111; here reasoned, not run), and no check expects
+  either colour.
+- The 32-object test left out: "frame.bin holds 32, so it never fires". True. Showing it would need a file the
+  correct app refuses, so it cannot pass.

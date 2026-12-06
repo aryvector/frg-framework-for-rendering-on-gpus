@@ -1,0 +1,86 @@
+REVIEW1 of Lesson 106 "Scene update and dirty tracking" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce and every number of Steps 2 and 3 works out by hand, but the VUID and sentence
+quoted for overlapping regions are not in the 1.3.275 registry the course installs (they are in the current, 1.4.368,
+specification), the header's "more than 32 as 32" is untested (a mutation is missed), the slot checks are caught only
+by a sanitizer that Windows does not have, and one plausible mistake crashes the run instead of failing a test.
+
+What I ran
+- bash renders/make.sh: make.out identical to the bundle's.
+- validusage.json (1.3.275), vkCmdCopyBuffer's statements: only VUID-vkCmdCopyBuffer-pRegions-00117, "The union of
+  the source regions, and the union of the destination regions, specified by the elements of pRegions, must not
+  overlap in memory". No -12482.
+- Vulkan-Docs main, cloned sparse (/tmp/work-0/rev106/vkdocs-main, commit fa30d4e3, "November 6, 2026 Vulkan 1.4.368
+  spec update"): chapters/commonvalidity/copy_buffer_common.adoc:19-24 holds -00117 reworded ("not be accessed by both
+  a source region and a destination region") and -12482 ("Each memory location accessed by this command must not be
+  accessed by more than one destination region").
+- A copy of renders/mutations.py with more mutations (/tmp/work-0/rev106/mut/m.py), run with ONLY, two at a time:
+    x: stale object unchecked             CAUGHT 20 of 21 passing
+    x: sanitize stale object unchecked    CAUGHT stopped by the sanitizer
+    x: take no first-range guard          CAUGHT 16 of 21 passing (the GPU test CRASHED, SIGSEGV; "4 not run: the run
+                                          stopped at the crash")
+    x: ctor no upper clamp                MISSED 21 of 21 passing
+    x: sanitize ctor no upper clamp       MISSED 21 of 21 passing
+    x: stale slot unchecked               MISSED 21 of 21 passing (no sanitizer)
+    x: take slot unchecked                MISSED 21 of 21 passing (no sanitizer)
+- verify_fixits.sh 105a and 106a: "broken: not passing; fixed: PASS"; broken.txt unchanged.
+- The six frames worked out by hand (objects by i mod 3), the two shift cases, the 192 pixels of frame 1.
+- Figures rendered (/tmp/work-0/rev106/figs.png): legible; the slots figure's assert (frames 2 and 5 wrong) holds.
+
+Findings
+
+1. G lesson.md:76-78 (Step 4), frg/include/frg/SceneUpdate.hpp:89-92, and Test106SceneUpdate.cpp:186-187 quote
+   "Each memory location accessed by this command must not be accessed by more than one destination region"
+   (VUID-vkCmdCopyBuffer-pRegions-12482). The words and the VUID are right for the current specification (Vulkan-Docs
+   1.4.368, copy_buffer_common.adoc:22-24), and absent from the 1.3.275 registry the course installs, whose one rule on
+   regions, -00117, forbids a source region overlapping a destination region and says nothing of two destination
+   regions. The page says "The rule is recent" but not which version has it, and a learner who looks the VUID up in
+   the installed registry will not find it. Fix: name the version (1.4.368, November 2026), quote 1.3.275's -00117 and
+   say what it does not cover; the same in the header and the test's text.
+
+2. E Test106SceneUpdate.cpp:244: the test "Thirty-two frames in flight are 32 bits, all set" says "framesInFlight above
+   32 is taken as 32, and 0 as 1", and checks only 0. G: the header promises "more than 32 as 32"
+   (SceneUpdate.hpp:41) and no test checks it: the mutation std::clamp -> std::max(framesInFlight, 1u) passes all
+   tests, with and without the sanitizer. Fix: in that test, a tracker of 40 slots: MarkDirty, then IsStale at 31 true
+   and at 32 false, and TakeUploads(32) empty.
+
+3. G lesson.md:199-201 says three of the 18 mutations are caught by "TestEngine's sanitize mode". (a) Done when
+   (lesson.md:196) asks only for "TestEngine.bat 106" and "upto": a learner never told to run sanitize mode keeps the
+   two "slot unchecked" mistakes, which pass every test without it (measured above: MISSED, 21 of 21). (b) On Windows
+   the sanitize mode is AddressSanitizer only, no UBSan (frg/TestEngine.bat:165, "MSVC has AddressSanitizer but not
+   UBSan"), so the two shifts past 31 are not reported there at all; the page does not say so. Fix: catch them without
+   a sanitizer where possible (a slot of 32: x86-64 masks a 32-bit shift count to 5 bits, so a slot of 32 reads slot
+   0's bit; measure it with the mutations), and say plainly what only Linux's sanitize mode reports.
+
+4. G Test-process safety: Step 8's guard "when lastStale is not -1" left out makes `ranges.back()` run on an empty
+   vector when object 0 is stale and maxGap >= 1: measured, the GPU test crashed with SIGSEGV and TestEngine stopped
+   ("4 not run: the run stopped at the crash"); in "106 upto" every later suite is lost. No CPU test reaches the case
+   (every CPU test's first stale object is above maxGap). Fix: a CPU test whose first stale object is 0 with maxGap 1,
+   ahead of the GPU test, so the crash, if it comes, comes in a test whose title names the cause; and a sentence on the
+   page for what a crash there means.
+
+5. G renders/mutations.out (07:41:59) and sim/ (07:38) are older than Test106SceneUpdate.cpp (07:43:17). The page's
+   counts may still hold, but the evidence is not of the current file. Fix: rerun the mutations and the simulation
+   after the tests are changed (they must be, for 2 to 4).
+
+6. S renders/mutations.out's "21 of 21 passing" counts TestCraft's 4 tests with the lesson's 17 (mutations.py links
+   TestMain, TestCraft and Test106). Not on the page; worth a line in mutations.py's docstring so nobody reads 21 as
+   the lesson's count.
+
+7. S Test106SceneUpdate.cpp:297-299: the two scene copies are HostCached and memset to 0 through the mapping without a
+   Flush. HostCached may be non-coherent (refimpl.cpp:5674-5676, second preference); on such a GPU the zeros need not
+   reach the device. A correct tracker still passes (every object is uploaded to both slots first); only the picture of
+   the bug changes. Fix: Flush after the memset.
+
+8. S lesson.md:133-135 (Step 8, write 2): `lastStale` is -1 and is compared with `o - lastStale - 1`, but the list does
+   not say its type; the answer's int64_t makes the subtraction signed. Fix: "an int64_t, -1".
+
+9. S diagrams.py moves(): `f > 0 and (i + f) % 3 == 0`, while Step 2 and the test's SceneAt move objects on frame 0
+   too. Harmless for both figures (every object is marked at the start; object 2 does not move on frame 0), but the
+   docstring says it is Step 2's rule. Fix: drop `f > 0` or say why it is there.
+
+Checked and found right (no finding): Steps 2 and 3 against make.out (1472 and 1184 bytes; 10 or 11 stale objects a
+frame after the first two; 192 = 11 squares of 16 pixels missing plus the 16 pixels at (0, 0)); the 18 mutations of
+mutations.out, three caught by the sanitizer; the 17 test titles against the file and the page; "One needs a GPU"
+(only the last test calls FRG_REQUIRE_GPU); the write lists against the answer; the box's claim that the measurement
+waits for each frame (measure106.cpp:476, vkQueueWaitIdle); fixit 105a and fixit 106a (Lesson 107's warm-up: 48 to
+96, record 6 not copied, the fix).

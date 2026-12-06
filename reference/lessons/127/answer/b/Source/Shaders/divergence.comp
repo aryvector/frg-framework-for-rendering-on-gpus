@@ -1,0 +1,128 @@
+//@@ step 18
+#version 460
+#extension GL_EXT_ray_query : require
+//@@ step 19
+#extension GL_KHR_shader_subgroup_ballot : require
+//@@ step 18
+
+// Divergence: one invocation a ray. The left side of the dispatch traces the rays in order, each through its own pixel:
+// the lanes of a subgroup look at neighbouring pixels. The right side traces the same rays shuffled: each lane takes
+// the ray the shuffle gives it, and stores the colour at that ray's own pixel, so the picture comes out whole. Before
+// any lane branches on what its ray hit, the subgroup counts how many different branches its lanes will take, and that
+// count is drawn below, at the lane's own place.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 2, std430) readonly buffer Shuffle
+{
+    uint rays[];   // the ray each lane of the shuffled side traces
+} shuffle;
+//@@ step 19
+layout(set = 0, binding = 3, std430) buffer Counts
+{
+    uint branches[2];    // per half: the different branches each subgroup took, added up
+    uint subgroups[2];   // per half: the subgroups
+} counts;
+//@@ step 18
+
+const vec3  kEye      = vec3(0.0, 1.0, 3.6);
+const vec3  kLookAt   = vec3(0.0, 0.45, 0.0);
+const float kTan      = 0.55;
+const vec3  kLight    = normalize(vec3(-0.5, 0.8, 0.4));
+//@@ step 19
+const uint  kBranches = 5u;   // the sky, the floor, the matte ball, the striped ball, the mirror ball
+const vec3  kHeat[5]  = vec3[5](vec3(0.10, 0.12, 0.30), vec3(0.35, 0.20, 0.55), vec3(0.80, 0.25, 0.30),
+                               vec3(0.95, 0.60, 0.15), vec3(1.00, 0.95, 0.60));   // 1 to 5 branches, ever brighter
+//@@ step 18
+
+vec3 Sky(vec3 dir)
+{
+    return mix(vec3(0.93, 0.86, 0.74), vec3(0.32, 0.50, 0.82), clamp(dir.y * 2.0 + 0.3, 0.0, 1.0));
+}
+
+vec3 Checker(vec3 point)
+{
+    return ((int(floor(point.x * 2.0)) + int(floor(point.z * 2.0))) & 1) == 0 ? vec3(0.80, 0.78, 0.72)
+                                                                              : vec3(0.50, 0.48, 0.46);
+}
+
+float Lambert(vec3 normal)
+{
+    return 0.2 + 0.8 * max(dot(normal, kLight), 0.0);
+}
+
+void main()
+{
+    const ivec2 lane = ivec2(gl_GlobalInvocationID.xy);
+    const int   view = imageSize(picture).x / 2;
+    const uint  side = lane.x >= view ? 1u : 0u;
+
+    // Which ray this lane traces: its own pixel's, or the one the shuffle gives it.
+    const ivec2 own = ivec2(lane.x - int(side) * view, lane.y);
+    const uint  ray = side == 0u ? uint(own.y * view + own.x) : shuffle.rays[own.y * view + own.x];
+    const ivec2 home = ivec2(int(ray) % view, int(ray) / view);
+
+    const vec2 screen  = (vec2(home) + 0.5) / vec2(view) * 2.0 - 1.0;
+    const vec3 forward = normalize(kLookAt - kEye);
+    const vec3 right   = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    const vec3 up      = cross(right, forward);
+    const vec3 dir     = normalize(forward + screen.x * kTan * right - screen.y * kTan * up);
+
+    rayQueryEXT camera;
+    rayQueryInitializeEXT(camera, scene, gl_RayFlagsOpaqueEXT, 0xFF, kEye, 0.001, dir, 100.0);
+    while (rayQueryProceedEXT(camera)) {}
+    const bool hit    = rayQueryGetIntersectionTypeEXT(camera, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+    const uint branch = hit ? uint(rayQueryGetIntersectionInstanceCustomIndexEXT(camera, true)) + 1u : 0u;
+//@@ step 19
+
+    // Every lane is here, before any has branched: the subgroup counts the branches its lanes will take.
+    uint taken = 0u;
+    for (uint b = 0u; b < kBranches; ++b)
+        if (subgroupBallotBitCount(subgroupBallot(branch == b)) > 0u)
+            ++taken;
+    imageStore(picture, lane + ivec2(0, view), vec4(kHeat[taken - 1u], 1.0));
+    if (subgroupElect())
+    {
+        atomicAdd(counts.branches[side], taken);
+        atomicAdd(counts.subgroups[side], 1u);
+    }
+//@@ step 18
+
+    // The branches: one for each thing a ray can meet.
+    vec3 colour;
+    const vec3 point = kEye + dir * rayQueryGetIntersectionTEXT(camera, true);
+    const vec3 normal = branch >= 2u ? normalize(point - rayQueryGetIntersectionObjectToWorldEXT(camera, true)[3])
+                                     : vec3(0.0, 1.0, 0.0);
+    switch (branch)
+    {
+    case 0u:   // the sky
+        colour = Sky(dir);
+        break;
+    case 1u:   // the floor: a checkerboard
+        colour = Checker(point) * Lambert(normal);
+        break;
+    case 2u:   // the matte ball
+        colour = vec3(0.85, 0.25, 0.20) * Lambert(normal);
+        break;
+    case 3u:   // the striped ball: bands by height
+        colour = (fract(point.y * 8.0) < 0.5 ? vec3(0.25, 0.70, 0.35) : vec3(0.92, 0.92, 0.88)) * Lambert(normal);
+        break;
+    default:   // the mirror ball: a second query, along the reflection
+    {
+        const vec3 bounce = reflect(dir, normal);
+        rayQueryEXT mirror;
+        rayQueryInitializeEXT(mirror, scene, gl_RayFlagsOpaqueEXT, 0xFF, point, 0.001, bounce, 100.0);
+        while (rayQueryProceedEXT(mirror)) {}
+        if (rayQueryGetIntersectionTypeEXT(mirror, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+            colour = 0.9 * Sky(bounce);
+        else if (rayQueryGetIntersectionInstanceCustomIndexEXT(mirror, true) == 0)
+            colour = 0.8 * Checker(point + bounce * rayQueryGetIntersectionTEXT(mirror, true));
+        else
+            colour = vec3(0.45, 0.42, 0.40);
+        break;
+    }
+    }
+    imageStore(picture, home + ivec2(int(side) * view, 0), vec4(colour, 1.0));
+}
+//@@ end

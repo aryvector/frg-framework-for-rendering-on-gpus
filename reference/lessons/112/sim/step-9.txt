@@ -1,0 +1,154 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 112a · Verifying GPU-driven results: a harbour checked
+
+  FAILED   The boat left out is found missing
+           pixel (133, 320) is rgb(100, 116, 139), expected rgb(239, 68, 68)
+           within 2
+
+           Why this matters
+             Boat 6, at (-19.1, 10), is inside the beam: the reference says
+             keep it, and the planted fault leaves it out of the list. Counted
+             0 times where 1 was due, it is missing, red. Its sphere pokes
+             0.043 units inside the left plane: a check that allows a guessed
+             tolerance, a twentieth of a unit, calls it too near to say and
+             lets the fault through.
+
+           Hint
+             Count each boat's appearances in the list, then compare with the
+             reference: Keep and 0 appearances is missing. The band of "either
+             way" is worked out from the arithmetic (10 u times the sum of the
+             terms' sizes), not guessed: here it is a few hundred-thousandths
+             of a unit.
+
+  FAILED   The boat kept though culled is found
+           pixel (25, 384) is rgb(100, 116, 139), expected rgb(253, 224, 71)
+           within 2
+
+           Why this matters
+             Boat 7, at (-36, 20), has its sphere 19.5 units outside the left
+             plane: the reference says cull it, and the planted fault keeps it.
+             Counted once where 0 was due, it is kept though culled, yellow. A
+             check that only looks for missing boats passes it.
+
+           Hint
+             Cull and 1 appearance is its own fault: test it, not only Keep and
+             0.
+
+  FAILED   The boat kept twice is found
+           pixel (256, 256) is rgb(100, 116, 139), expected rgb(217, 70, 239)
+           within 2
+
+           Why this matters
+             Boat 8, in the middle of the beam, is kept by the test and once
+             more by the planted fault: two slots hold its number. Asked
+             whether it is in the list, the answer is yes and it passes; asked
+             how many times, the answer is 2, magenta, whatever the reference
+             says.
+
+           Hint
+             Count the appearances, do not stop at the first; any count above 1
+             is a fault before anything else is asked.
+
+  FAILED   A boat in the beam, kept once, is fine
+           pixel (217, 204) is rgb(100, 116, 139), expected rgb(74, 222, 128)
+           within 2
+
+           Why this matters
+             Boat 9, at (-6, -8), is well inside every plane and the GPU kept
+             it once: green. The list is in the GPU's own order, so a check
+             that compares it slot by slot with the reference's flags boats
+             that are fine; a count that is never set back to 0 runs on past
+             the last frame's slots, and every boat it kept shows up twice.
+
+           Hint
+             Count appearances, never compare positions. Each frame, set the
+             count to 0 with vkCmdFillBuffer before the culling adds to it,
+             with a barrier from the fill to the shader.
+
+  FAILED   The boat that touches the beam's edge may go either way
+           pixel (83, 256) is rgb(100, 116, 139), expected rgb(245, 158, 11)
+           within 2
+
+           Why this matters
+             Boat 0's radius is worked out so that its sphere touches the left
+             plane: its margin is 0 to within the rounding. The GPU sums four
+             float terms and compares the sum with minus the radius; each
+             operation is correctly rounded, up or down, so with the radius
+             counted as a fifth term the sum is off by at most 10 u times the
+             sum of the terms' sizes (u = 2^-24), and inside that band either
+             answer is right: amber. Compared exactly, the reference keeps it;
+             this GPU's rounding culled it, and the check calls a correct
+             culling missing, red.
+
+           Hint
+             For each plane, work out the margin and the sum of the five terms'
+             sizes in double; the bound is 10 u times that sum. Outside by more
+             than the bound on any plane: Cull. Inside by more than it on every
+             plane: Keep. Otherwise: Either.
+
+  FAILED   A boat whose sphere crosses the edge is kept
+           pixel (473, 192) is rgb(100, 116, 139), expected rgb(74, 222, 128)
+           within 2
+
+           Why this matters
+             Boat 3's centre, at (34, -10), is 0.94 outside the right plane,
+             but its sphere, radius 1, crosses it: part of it is in the
+             picture, so the culling keeps it, and green says the GPU agrees. A
+             test of the centre alone culls it: missing, red.
+
+           Hint
+             A boat is culled only when its centre is farther outside a plane
+             than its radius: the plane's sum below minus the radius.
+
+  FAILED   The moth at the lamp is culled by the near plane
+           pixel (256, 469) is rgb(100, 116, 139), expected rgb(71, 85, 105)
+           within 2
+
+           Why this matters
+             Boat 1 is 0.6 in front of the lamp, radius 0.3: wholly nearer than
+             the near plane, 1 away, so it is culled, grey. Vulkan's depth
+             starts at 0: the near plane is row 2 of the matrix alone. OpenGL's
+             row 3 + row 2 lies elsewhere, and keeps it, green.
+
+           Hint
+             The six planes, from the rows of the camera's matrix: 3 + 0, 3 -
+             0, 3 + 1, 3 - 1, 2, and 3 - 2 (Lesson 85, Step 5).
+
+  FAILED   The kite above the beam is culled by the top plane
+           pixel (294, 281) is rgb(100, 116, 139), expected rgb(71, 85, 105)
+           within 2
+
+           Why this matters
+             Boat 2 flies at height 30 over (6, 4): on the map it is inside the
+             beam, but the lamp looks along the sea and the kite's sphere is
+             9.4 units above the top plane: culled, grey. Without the top plane
+             the culling keeps it, green: the map cannot tell, the check can.
+
+           Hint
+             All six planes, the top and the bottom among them; a boat is
+             culled when it is wholly outside any one.
+
+  FAILED   The boat beyond the far plane is culled
+           pixel (256, 51) is rgb(100, 116, 139), expected rgb(71, 85, 105)
+           within 2
+
+           Why this matters
+             Boat 4, at (0, -32), radius 1, has its sphere 1 beyond the far
+             plane, 64 from the lamp: culled, grey. Without the far plane it is
+             kept, green.
+
+           Hint
+             The far plane is row 3 - row 2 of the matrix.
+
+
+  0 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

@@ -1,0 +1,112 @@
+REVIEW_C of Lesson 12 "SIMT execution" (independent reviewer, 11 November 2026)
+
+SUMMARY: The Work-it-out shape is in place and the shader is sound: the answer passes 8 of 8, variants.out
+reproduces byte for byte, every pixel colour and pass count on the page matches a run, and all six questions accept
+their answer and reject the wrong answers the notes list. Four errors: one false sentence in Q1's worked answer, one
+wrong division in Q2's, "the whole picture comes out blue" (column 0 is not), and answer code in the background Step 7
+and in the curves figure's caption (now against the brief's rule). One gap: the spec's hints print the answer's lines
+on the first failing run.
+
+WHAT I RAN
+- Build: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/12 /home/you/gpud-course --out /tmp/work-0/rvC/12.html
+    wrote /tmp/work-0/rvC/12.html  (it matches the course page except for the bottom navigation the writer restored)
+- Answer: FRG_NO_RECORD=1 ./shadertool.sh --file /tmp/bundle/lessons/12/shaders/step-9.frag --check shader-specs/lesson12.spec --verbose
+    ok       The left region is red
+    ok       The right region is blue
+    ok       The middle of the band is half red, half blue
+    ok       A quarter of the way into the band, the blend has begun
+    ok       Three quarters of the way, it is mostly blue
+    ok       The red channel only ever falls, left to right
+    ok       No conditional branch survives compilation
+    ok       No switch either
+    8 of 8 passing.
+- Variants: (cd turn && python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/r1214/12-variants.out)
+    diff with turn/variants.out: identical (rc 0, stderr empty). 15 variants plus the answer.
+- The page's declaration block followed by its answer block is identical to shaders/step-9.frag (compared from lesson.md).
+- sim: sim/final.txt "8 of 8 passing."; summary.json final 8 of 8. lessons/images/12-step-9.png equals a fresh
+  320x200 render of the answer (ImageChops bbox None).
+- Questions, values computed with python3 (smoothstep written out):
+    Q1 160.5/320 = 0.5015625 (page 0.5016 tol 0.0005): 0.5, 0.627, 0.8025 rejected.
+    Q2 x 0.4234375, s 0.244792, t 0.150432 (page 0.150 tol 0.003): 0.1447 (135/320), 0.245, 0 rejected.
+    Q3 red 155.977 -> 156 (tol 0.5): 157, 157.5, 158 rejected.     Q4 60 (tol 0.5): 255, 156 rejected.
+    Q5 x 0.626953, s 0.923177, t 0.983201, red 63.276 -> 63 (tol 1): 60, 65, 156 rejected.
+    Q6 0 (tol 0.5): 4, 8, 16 rejected. Groups figure read: 16 by 8, subgroups 4 by 2, edge x < 6.
+  Typed every answer into the course page (playwright): "Right." for all six.
+- Measured values quoted on the page against variants.out: straight ramp (207, 60, 108) at 135; step: 135 (255, 60, 60),
+  160 (60, 60, 255); /256 at 160 (63, 60, 252); narrow band at 135 (248, 60, 67); /height 135 pure blue; every
+  "N of 8" in the answer's list: all as the page says. checks.out: ternary with "blue * 0.5": OpBranchConditional 1,
+  OpSelectionMerge 1, OpSelect 0, as Step 10 says. A failing run with --verbose prints, under FAILED, the pixel found,
+  "Why this matters" and "Hint", as the practice says.
+- Playwright at 390 and 1280 wide, all 14 hold buttons pressed: scrollWidth 390 and 1280, no sideways scroll. Every
+  figure looked at, rendered.
+- tools/check_api_names.py: mentions flagged 0. tools/check_prose.py: 0 faults. tools/check_diagrams.py: 0, 0.
+- Cross-references looked up: Lesson 04 Step 1 (byte 96: "a mat4 (64 bytes) and two vec4s"), Step 3 (smoothstep
+  undefined when the edges are not in order), Step 6 (gl_FragCoord is the centre); fixit 12a and Lesson 20 cite
+  "Lesson 12, Step 7" for step's argument order and mix's formula: both are in the new Step 7.
+
+FINDINGS
+
+1. E  Step 8, Q1 worked answer.
+   What: "it decides the next three answers: it is why the check expects red 156 rather than 157 or 158, and why a hard
+   edge at 0.5 puts blue at this pixel." The last part is false. step(0.5, x) is 0.0 only when x < 0.5 (GLSL 4.50,
+   8.3), so at x = 0.5 exactly, the pixel's left edge, it is 1 as well, and `x < 0.5 ? red : blue` gives blue too.
+   The pixel centre decides Q2 and Q3, not Q4.
+   Evidence: python3: step at 160/320 = 0.5 -> 1, at 160.5/320 -> 1. Q4's own hint says "1 when x is 0.5 or more".
+   Fix: "it decides the next two answers: it is why the check expects red 156 rather than 157 or 158." (Optionally:
+   "A hard edge at 0.5 puts blue here either way: step gives 1 from 0.5 on.")
+
+2. E  Step 8, Q2 worked answer.
+   What: "s = 0.0734 / 0.3 = 0.2448". 0.0734 / 0.3 = 0.2447. The 0.2448 comes from x - 0.35 = 0.0734375.
+   Evidence: python3: 0.0734/0.3 = 0.244667; (135.5/320 - 0.35)/0.3 = 0.244792.
+   Fix: "s = 0.07344 / 0.3 = 0.2448" (the rest of the line, 0.0599 x 2.5104 = 0.150, is right).
+
+3. E  Step 9, answer, the mistake "the push-constant block cut down to u_resolution alone".
+   What: "the whole picture comes out blue". Measured, column 0 is not: rgb(157, 60, 158) on every row, blue from
+   column 1 on. u_resolution.x then reads u_mvp[0][0], which shadertool sets to 1 in quad mode (shadertool.cpp line
+   625: "identity in quad mode"; main.cpp mat4_identity), so x is 0.5 at pixel 0 and t is 0.5 there.
+   Evidence: turn/variants/the_block_cut_to_u_resolution.png: two colours only, (60, 60, 255) and (157, 60, 158);
+   the second only at x = 0.
+   Fix: "every pixel but the first column comes out blue" (and, if wanted, why: u_resolution.x reads 1 there).
+
+4. E  Step 7 {background}, and the curves figure (diagrams.py line 110), against the brief's current rules "No code in
+   figure boxes, and no answer code in background steps".
+   What: Step 7 says "The middle two lines are what `smoothstep(0.35, 0.65, x)` computes, and the last is what
+   `mix(red, blue, t)` computes": the two expressions of the answer's two key lines, verbatim. The figure caption,
+   inside the figure's frame, says "Orange dashes: step(0.5, x) ... Blue: smoothstep(0.35, 0.65, x)". The hint then
+   withholds the same thing ("with the built-in that draws Step 7's S-curve, its two edges in order"), so the page is
+   coy in the held part about what the background step already gave. (Pilot 09's Step 7 names `pow(..., 32)` and
+   `max(0, ...)`, so the pilot sits near this line too; the rule as now written is stricter.)
+   Evidence: lesson.md line 175; diagrams.py line 110; the answer's lines 4 and 5 of main.
+   Fix: in Step 7, say it in words and the general definition: "The middle two lines are what the built-in
+   smoothstep computes for edges 0.35 and 0.65; the last is what mix computes: mix(a, b, t) = a(1 - t) + bt" (the
+   general formula keeps Lesson 20's citation true). Caption: "Orange dashes: a hard edge at 0.5. Blue: the S-curve
+   from 0.35 to 0.65. Dots: the pixels the checks read." Rebuild and look at the figure.
+
+5. G  shader-specs/lesson12.spec hints, and the practice's own sentence "A check that fails prints, under its FAILED
+   line, what it found, why the check matters and a hint".
+   What: the hints are the answer's lines, and they print on the first failing run, outside any press-and-hold:
+   "x is gl_FragCoord.x divided by the width, pc.u_resolution.x; the blend factor is smoothstep(0.35, 0.65, x)",
+   "mix(red, blue, t), with t 0 at the left and 1 at the right", "smoothstep(0.35, 0.65, x)". A learner whose first try
+   fails one band check reads the answer's lines 1, 4 and 5.
+   Evidence: --verbose run of turn/variants/step_a_hard_edge.frag, pasted: "Hint / x is gl_FragCoord.x divided by the
+   width, pc.u_resolution.x; the / blend factor is smoothstep(0.35, 0.65, x)."
+   Fix (maintainer's decision; pilot 09's spec has the same kind of hints): rewrite the hints as thinking hints, as
+   lesson04-ring.spec's are ("A hard edge, step or a ternary, puts one colour here: the band is an S-curve"). Only
+   text changes, so no count on the page changes. Also: the shipped lessons/renders/12/checks.sh holds the answer's
+   lines as search strings ('gl_FragCoord.x / pc.u_resolution.x', 'smoothstep(0.35, 0.65, x)', 'mix(red, blue, t)'),
+   and it reads ../shaders/step-9.frag, which is not in the learner's copy, so it cannot run there anyway (see the
+   answer to question (b) in Lesson 14's report).
+
+6. S  The groups figure's title (masks(), diagrams.py line 37) is code, "if (lane < 4) a(); else b();", in a figure
+   frame. It is Part 1's, unchanged, and not the answer; the brief's "no code in figure boxes" covers it. Words would
+   do: "lanes 0 to 3 take one side of an if, lanes 4 to 7 the other; a subgroup of 8 lanes".
+
+7. S  sim/step-7.txt and sim/step-8.txt are still in sim/, identical to sim.preC/ (dated before the re-run). Nothing
+   reads them (chunks.json and summary.json have step 9 only), but they are stale: delete them.
+
+Checked and found right (no finding): every "N of 8" and every pixel in the answer's mistake list; the edge cases
+named in the practice match the spec's checks; the task states every number a check needs (colours, 0.35 and 0.65,
+the S-curve, no if, no switch; the size comes from the given block); the two passing mistakes (320.0 written in;
+1.0 - smoothstep with swapped edges) are said on the page as passing, and the grammar has one render size and no way
+to see an argument order; every @why of the old Steps 7 and 8 is on the page (byte 96, 60/255, step's argument order,
+mix's formula, edges in order and lavapipe's mirrored curve, no branch).

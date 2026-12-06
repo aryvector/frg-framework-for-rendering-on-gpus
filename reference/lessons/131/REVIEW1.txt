@@ -1,0 +1,80 @@
+REVIEW1 of Lesson 131 "Traced ambient occlusion" (independent reviewer, 8 November 2026)
+SUMMARY: the measurements and the variants table match make.out and variants.out line for line, and the answer equals the
+reference app. Three things are wrong or missing: the "box filter" is not a box filter (its weights are Gaussian); the page
+says the missing barrier "was not tested here" while RunApps ran it with synchronization validation on, and the layer said
+nothing (measured below); and the depth factor is given a reason but never measured, and changes nothing measurable in
+this scene. Fixit 131a (this lesson's own, Lesson 132's warm-up) flags 1.000 as "more than the pixel itself".
+
+What I ran
+- Read lesson.md, the built page (text and every figure, rendered with playwright at 1100 and 380 px), apps/lesson131/*,
+  answer/*, reference_apps/lesson131/*, renders/{make.sh, measure131.cpp, make.out, variants.py, variants.out}, sim/*.
+- diff answer/{main.cpp,shader.comp} against reference_apps/lesson131 (identical but for //@@ markers); diff
+  denoise.comp against answer/shader.comp (identical).
+- Checked every number in Steps 3 to 5 and every why row against make.out lines 1-29 and variants.out (all match).
+- Lesson 126 lesson.md and apps/lesson126/ao.comp for "sixteen rays", "cosine-weighted", "rotated by a hash" (true).
+- Scratch course with the reference engine (/tmp/work-0/rev131/course); ONLY='no barrier between the passes'
+  python3 renders/variants.py: 5 of 5, and build/run.log holds no SYNC-HAZARD although RunApps.sh line 178 sets
+  VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT.
+- A copy of measure131.cpp (/tmp/work-0/rev131/m.cpp) with env switches, run with synchronization validation on:
+  NOBARRIER (no barrier between the passes): every case "layer: nothing"; TWICE (pass 1 dispatched twice, no barrier):
+  "layer: nothing"; TWICE2 (pass 2 twice): "layer: nothing"; FILL (vkCmdFillBuffer on the readback buffer before the
+  copy, no barrier): SYNC-HAZARD-WRITE-AFTER-WRITE at vkCmdCopyImageToBuffer. So the layer was on and saw a transfer
+  hazard, but no hazard between these dispatches.
+- bash /tmp/bundle/verify_fixits.sh COURSE 130a and 131a: both ok, broken.txt and fixed.txt unchanged.
+- A small program calling fixit 131a's Weight.hpp: "4 to the left" weighs 1.000001192.
+- bash /tmp/bundle/lessonkit/build.sh 131: clean (0 faults, signatures all found); term links all in their sense.
+
+Findings
+
+1. E  lesson.md:51, 65, 95, 129 and Step 3/5 text; diagrams.py filter() last line; apps/lesson131/README.md table and
+   denoise.comp line 2; expected.spec (pixel 73 57 why); measure131.cpp case 3 label (make.out line 14); variants.py.
+   "A box filter, the push constant's edge flag 0, keeps only the first [factor]": the first factor is the Gaussian of
+   the distance (denoise.comp: w = exp(-(dx²+dy²)/(2 sigma²)) whatever the edge flag). A box filter is the one with
+   equal weights; this one is a Gaussian blur that ignores edges. A learner who knows the word is misled, and one who
+   learns it here learns it wrong. Fix: call it "a plain Gaussian filter" (Gaussian by distance, blind to edges)
+   everywhere, rerun make.sh and variants.py for the changed labels and spec text.
+
+2. E  lesson.md:100-102 (Step 5), Step 8 why "the barrier", README "No barrier ... passed here".
+   "No barrier passed here ... That was not tested here." RunApps runs every app with synchronization validation on
+   (RunApps.sh:173-178; Lessons 56 and 109 tell the learner so), and it reported nothing for the missing barrier. A
+   learner who read Lesson 109 will conclude the barrier is not needed, since the tool said nothing. Evidence: the
+   variant's run.log (no SYNC-HAZARD); m.cpp runs above (nothing for no barrier, nothing even for one pass dispatched
+   twice, a hazard only for a fill and a copy). Fix: measure it in measure131.cpp, each case in its own process with
+   VK_LAYER_ENABLES set: no barrier, and the fill-then-copy control that shows the layer was on; say on the page that the
+   layer was on and did not see it, and that the reason was not found here.
+
+3. G  lesson.md:50, 130 (Step 7 why "the depth factor"), expected.spec "requires GLSL.Exp".
+   The depth factor gets a reason ("a fold or a step, an edge the identity does not see") but no measurement, and this
+   scene has no such step: both planes face the camera and each has its own id, so the factor is near 1 everywhere a
+   neighbour has the same id. The page does not say whether it changes anything here. Fix: add a case to measure131.cpp,
+   the edge-aware filter without the depth factor, and say what it showed.
+
+4. G  lesson.md:147-148, 155 (Step 8 item 3 and why "one set layout for both").
+   Both pipelines get AddPushConstantRange(COMPUTE, 0, 8), but trace.comp declares no push constants; no reason is given.
+   The why row also says "binding 0 is only pass 2's" and leaves out that binding 1, the scene, is only pass 1's. Fix: a
+   why row quoting the specification (descriptorsets.adoc, Pipeline Layout Compatibility: "compatible for set N" only
+   "if they were created with identical push constant ranges"), so the two layouts match and one bound set serves both;
+   and name binding 1 as pass 1's.
+
+5. S  lesson.md:81. "A filter moves grain around; it does not change the average." A normalised weighted average does
+   not keep the mean exactly (each output pixel's weights are normalised, not each input's); measured, the means were
+   0.563 to 0.565. Fix: "it hardly changes the average".
+
+6. S  lesson.md:130. "a depth step on one surface, a fold or a step, is an edge" says "step" twice in two senses. Fix:
+   "a fold or a ledge within one surface is an edge the identity does not see" (with finding 3's measurement).
+
+7. S  diagrams.py filter(): the green cells (the floor, k's own surface) have no legend; the caption names only red and
+   grey, and does not say why the grey cells carry no blue mark (their weight is 0). Fix: say both in the caption.
+
+8. E  fixit/131a-nearer-neighbours-outweigh/main.cpp:22 and /tmp/bundle/fixits/131a/broken.txt line "4 to the left,
+   nearer: 1.000 ... a neighbour counts more than the pixel itself". The weight is 1.000001192 (float rounding of
+   0.1353 x 7.389), printed as 1.000, and flagged as more than the pixel's 1.000: a learner sees 1.000 > 1.000. Fix:
+   compare with a tolerance (left > self * 1.0001f); the run then flags 7, not 8, and the page's @output stays true.
+
+9. E  fixit/131a-nearer-neighbours-outweigh/Weight.hpp:3. "On a floor seen at an angle, the neighbours nearer the camera
+   count more than the pixel itself (Lesson 131, Step 2)." Step 2 says nothing of the kind: it is the colleague's bug,
+   cited to the lesson as if the lesson said it. Fix: "...count more than the pixel itself: that is the bug. Lesson 131,
+   Step 2, has the weight as it should be."
+
+10. S lesson.md:156 (why "the barrier") will need to follow finding 2: "it passed here without one, and the layer said
+   nothing, but only the barrier makes pass 1's writes visible to pass 2's reads".

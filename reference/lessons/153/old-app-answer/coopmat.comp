@@ -1,0 +1,27 @@
+//@@ step 11
+#version 460
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+// Lesson 153, cooperative matrices: the matrix path. The same C = A x B, one 16 x 16 tile of C per subgroup: the whole subgroup
+// loads a 16 x 16 tile of A and all of B as cooperative matrices, multiplies them with one coopMatMulAdd (on matrix hardware, a
+// handful of instructions for 4,096 multiply-adds) and stores the tile. Which sizes and types a GPU supports is not guaranteed:
+// the app runs this only if vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR lists M = N = K = 16, A and B fp16, C and the result
+// fp32, subgroup scope. The workgroup's size is the device's subgroup size, a specialization constant the app sets.
+layout(local_size_x_id = 0) in;
+layout(set = 0, binding = 0, std430) readonly buffer MatrixA { float16_t v[]; } a;
+layout(set = 0, binding = 1, std430) readonly buffer MatrixB { float16_t v[]; } b;
+layout(set = 0, binding = 2, std430) writeonly buffer MatrixC { float v[]; } c;
+
+void main() {
+  const uint tile = gl_WorkGroupID.x;                                      // rows 16 x tile to 16 x tile + 15
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> ma;
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> mb;
+  coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> mc = coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
+  coopMatLoad(ma, a.v, tile * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);   // 16 rows of 16, starting at row 16 x tile
+  coopMatLoad(mb, b.v, 0u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+  mc = coopMatMulAdd(ma, mb, mc);
+  coopMatStore(mc, c.v, tile * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+}
+//@@ end

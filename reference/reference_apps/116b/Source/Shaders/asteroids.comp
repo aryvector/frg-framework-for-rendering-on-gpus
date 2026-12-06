@@ -1,0 +1,92 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+
+// Asteroids: one ray for each pixel, from the near plane to the far plane of the camera's view volume, through the top
+// level. A rock it hits is lit by the normal of the triangle it struck, whose corners the shader reads by their
+// buffers' addresses. Over the bottom left, the bars: each rock's size as built and compacted.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+// A rock's points are three floats each, 12 bytes, as the CPU wrote them: scalar, not std430's 16.
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Points { vec3 p[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Indices { uint i[]; };
+
+layout(push_constant) uniform Frame
+{
+    mat4 clipToWorld;
+    vec4 kept;
+    Points points[3];
+    Indices indices[3];
+} frame;
+
+const vec3 kLight = vec3(-0.5, 0.6, 0.6);   // towards the sun; normalised where it is used
+const vec3 kColours[4] = vec3[4](vec3(0.62, 0.56, 0.50), vec3(0.72, 0.42, 0.30), vec3(0.45, 0.52, 0.62),
+                                 vec3(0.86, 0.80, 0.66));   // rocks 0, 1, 2, and the moon
+const vec3 kBuilt     = vec3(0.55, 0.57, 0.62);
+const vec3 kCompacted = vec3(1.00, 0.58, 0.12);
+const vec3 kPanel     = vec3(0.05, 0.05, 0.08);
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+
+    // The pixel's centre, in clip space; the points of the near plane (depth 0) and the far plane (depth 1) under it.
+    const vec2 clip = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
+    const vec4 near = frame.clipToWorld * vec4(clip, 0.0, 1.0);
+    const vec4 far  = frame.clipToWorld * vec4(clip, 1.0, 1.0);
+    const vec3 origin = near.xyz / near.w;
+    const vec3 end    = far.xyz / far.w;
+    const float reach = length(end - origin);
+    const vec3 direction = (end - origin) / reach;
+
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query, scene, gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0, direction, reach);
+    while (rayQueryProceedEXT(query)) {}
+
+    // Space: a few stars where the ray hits nothing.
+    const uint hash = (uint(pixel.x) * 73856093u) ^ (uint(pixel.y) * 19349663u);
+    vec3 colour = (hash % 997u) < 3u ? vec3(0.85) : vec3(0.01, 0.012, 0.03);
+    if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionTriangleEXT)
+    {
+        // The struck triangle's three corners, read from its rock's buffers: the moon is made of rock 2.
+        const uint material = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(query, true));
+        const uint rock     = min(material, 2u);
+        const uint first    = 3u * uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, true));
+        const vec3 a = frame.points[rock].p[frame.indices[rock].i[first]];
+        const vec3 b = frame.points[rock].p[frame.indices[rock].i[first + 1u]];
+        const vec3 c = frame.points[rock].p[frame.indices[rock].i[first + 2u]];
+        // Its normal, from the rock's own space to the world, turned to face the eye.
+        vec3 normal = normalize(mat3(rayQueryGetIntersectionObjectToWorldEXT(query, true)) * cross(b - a, c - a));
+        if (dot(normal, direction) > 0.0)
+            normal = -normal;
+        colour = kColours[material] * (0.06 + 0.94 * max(dot(normal, normalize(kLight)), 0.0));
+    }
+
+    // The bars, over the bottom left: four pairs, 40 pixels apart, from a base line 24 pixels above the bottom edge.
+    // Grey is a size as built, the whole height, 100 pixels; orange the compacted size as a share of it, drawn up to
+    // 1.15 of it. Pairs 0, 1 and 2 are the rocks, pair 3 all three together.
+    const int base = size.y - 24;
+    if (pixel.x >= 8 && pixel.x < 172 && pixel.y >= base - 124 && pixel.y < size.y - 12)
+    {
+        colour = kPanel;
+        const int pair = (pixel.x - 20) / 40;
+        const int along = (pixel.x - 20) % 40;
+        const int up = base - pixel.y;   // pixels above the base line: 0 on it
+        if (pixel.x >= 20 && pair < 4 && up >= 0)
+        {
+            const float share = min(frame.kept[pair], 1.15);
+            if (along < 12 && up < 100)
+                colour = kBuilt;
+            else if (along >= 14 && along < 26 && float(up) < 100.0 * share)
+                colour = kCompacted;
+        }
+    }
+    imageStore(picture, pixel, vec4(colour, 1.0));
+}

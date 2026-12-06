@@ -1,0 +1,82 @@
+FIXES1 of Lesson 61 "Secondary command buffers and inherited queries", answering REVIEW1 (8 November 2026)
+
+All 16 findings fixed; none rejected.
+
+Files changed
+- course: frg/tests/Test61Secondary.cpp (one new test, now 15), frg/include/frg/Secondary.hpp (docs); HEADERS.md,
+  Frg.hpp and test titles regenerated.
+- bundle: lessons/61/lesson.md, diagrams.py (nesting, inherited; new rendering_checks, query_checks),
+  answer/src/Secondary.cpp and engine_reference/refimpl.cpp (Lesson 61 section: the same two changes),
+  renders/measure61.cpp (RunAttachments, five cases appended), make.out (61 lines), words.out, mutations.py,
+  mutations.out, sim/ (rerun); fixits/61a/broken.txt, fixed.txt (rewritten by verify_fixits.sh).
+
+1. E samples VUIDs: measured first. measure61.cpp now records (never submits) a rendering with only a D32_SFLOAT depth
+   attachment and one with only an S8_UINT stencil attachment, secondary told 4 samples: the layer names
+   VUID-vkCmdExecuteCommands-pNext-06036 and -06037 (make.out 56-59; 54-55 the matching control, "nothing").
+   ValidateSecondaryInRendering (answer and refimpl): the samples message names the rule of each kind of attachment
+   the primary has: 06035 colour, 06036 depth, 06037 stencil, in one message (so the count of messages per mismatch
+   kind stays one). Secondary.hpp, Step 9 write 5, @why rows, figure rendering_checks say the same. Tests: the
+   "Depth, stencil, samples..." test now also checks 06036 and 06037 in its all-at-once case, and a depth-only and a
+   stencil-only primary, each REQUIRE one message naming its rule and not 06035. New mutation "check: samples always
+   the colour rule": CAUGHT.
+2. G 06026: implemented rather than left out. measure61.cpp: a rendering begun SUSPENDING as well, the secondary told
+   flags 0: the layer reports VUID-vkCmdExecuteCommands-flags-06026 (make.out 60-61). The check now reports any bit of
+   primaryFlags besides CONTENTS_SECONDARY_COMMAND_BUFFERS (MakeInheritanceRendering always tells a secondary 0), with
+   flags-06026. New test "A rendering begun with any other flag is reported: a secondary is told none" (SUSPENDING
+   alone: one message; RESUMING without CONTENTS: 06024 and 06026). Header, Step 2, Step 9 write 2 and @why, @tests
+   table, counts (15 tests, 5 with a GPU) updated. New mutation "check: other flags not checked": CAUGHT.
+3. E "Executing no secondaries": now a GPU test with a real primary, begun and never submitted; a call made by mistake
+   is the layer's commandBufferCount-arraylength. Mutation "execute: empty allowed": was "9 of 18" (crash); now
+   "18 of 19", one FAILED line. Step 11 @seen says so; the counts on the page moved to 10 without a GPU, 5 with.
+4. E depthOnly case: the secondary now has the primary's one colour attachment plus a depth format, and the test expects
+   no message ("a depth format the primary does not have is not compared"). Mutation "check: count not checked": was
+   "5 of 18" (crash); now "17 of 19", two FAILED lines, the run complete.
+5. E the five structure mistakes that crashed the run: every GPU test that begins a secondary in a rendering first
+   checks Step 7's two functions without Vulkan (REQUIRE_INHERITANCE_RIGHT: sType, count and pointer, samples, pNext),
+   and, in the three tests that record clears, Canvas::ContinueProblem(): a fill recorded (never run) in a secondary
+   BeginSecondary began must draw VUID-vkCmdFillBuffer-renderpass, which proves RENDER_PASS_CONTINUE (its report is kept
+   out of the output, and each test's ValidationWatch is restarted after it). Found while doing this: recording
+   vkCmdClearAttachments in a secondary without RENDER_PASS_CONTINUE crashed layer 1.3.275 during the record itself
+   (SIGSEGV right after VUID-vkCmdClearAttachments-renderpass), so only a check before recording could help. The thread
+   test also checks, per recording thread, that the layer reported nothing while it recorded (thread-local counts),
+   which the old main-thread watch could not see. Results (all five, rerun): "rendering: formats pointer lost",
+   "rendering: samples lost", "info: rendering not chained": "15 of 19", 4 FAILED lines; "begin: rendering not
+   passed", "begin: no RENDER_PASS_CONTINUE": "16 of 19", 3 FAILED lines. None crashed. Step 8 @seen says how the GPU
+   tests check first, and why.
+6. E mutation sentence: mutations.py now reports CAUGHT / CRASHED / MISSED (passing + FAILED lines must make every test)
+   and runs with JOBS=1. All 25 (23 + 2 new), JOBS=1: 24 CAUGHT, 0 CRASHED, 1 MISSED (the occlusion flags, as before).
+   Page: "Of 25 small changes ..., 24 were caught by a test that failed, and none crashed the run ...".
+7. E REQUIRE in std::thread: ClearingSecondary split into TryClearingSecondary (no REQUIRE; errors into a string) and
+   ClearingSecondary (main thread). The two threads write failed[0], failed[1]; REQUIRE_MESSAGE'd after join().
+8. E Step 8 @seen: "None of the tests of BeginSecondary passes yet ...".
+9. G two figures: rendering_checks (Step 9: the eight checks in order, when each is made, the VUID it names, and that a
+   count difference skips the pairing) and query_checks (Step 10: the flow, the early stop after 00101). Rendered in
+   chromium and looked at.
+10. S Step 2: "...something to compare; not for an attachment with no image view, nor for a depth format the rendering
+   does not have."
+11. S stencil: measured (make.out 52-53: pStencilAttachment-06030); Step 2 shows make.out 52-61 after the first box.
+12. S Step 4: the quotation stands alone; "What a secondary does have is what its own begin-info defines, which Step 2
+   listed." Figure inherited's caption: 'The specification: "...inherits no state from the primary command buffer".'
+13. S figure nesting: the primary's three boxes on the left, the two secondaries on the right, dashed arrows straight
+   into the vkCmdExecuteCommands box; nothing crosses EndRendering. Looked at.
+14. S the agreement test has a comment: three deliberate invalid executions in the shared process, measured harmless on
+   lavapipe with layer 1.3.275 (every mutation run included), the same mismatches measured in processes of their own in
+   Step 2, and why running them is the only way to know.
+15. S Secondary.hpp ValidateInheritedQueries: "then stop (the validation layer goes on, and reports 00102 too for an
+   occlusion query, which a secondary cannot meet without the feature: Lesson 61 measured it)".
+16. Fixits: 60a unchanged (verified by the reviewer; this page rebuilt). 61a: verify_fixits.sh ok (broken: not passing;
+   fixed: PASS); its broken.txt differs from the earlier one only in timestamps, handles and Reference.cpp line numbers
+   (+6, from a change before the Lesson 61 section, not mine). Note for the owner: every broken.txt that prints
+   Reference.cpp line numbers drifts when refimpl.cpp grows above that line.
+
+What I ran
+- bash make.sh three times: make.out identical (md5 8098d0b9...), words.out identical, lines <= 86; lines 1-51 the
+  same as before, so every earlier @terminal range holds.
+- glslang not needed. g++ -fsyntax-only -Wall -Wextra of the test: clean. The no-RENDER_PASS_CONTINUE mutation and
+  the unchanged reference built by hand against the new test: 16 of 19 (three clean FAILED lines), 19 of 19.
+- mutations.py, JOBS=1, all 25 (renders/mutations.out).
+- rm cache/fullref.syms; simulate.py run ... 61: 0, 2, 2, 8, 10, 15 of 15; upto exit 0. step-0.txt is now 49 lines:
+  the page's range moved to 36-49.
+- bash build.sh 61: 0 navigation faults, 0 diagram collisions, 0 prose faults, signatures all found, nothing flagged;
+  term links read, each in its sense.
+- bash verify_fixits.sh ... 61a: ok.

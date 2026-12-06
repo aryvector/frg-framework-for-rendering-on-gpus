@@ -1,0 +1,249 @@
+lesson: 12
+title: SIMT execution
+emoji: 🎼
+kind: Shader
+time: about an hour and a quarter: ten minutes of warm-up, forty-five of reading with measurements, then two short edits.
+
+# Warm-up
+
+One fixit from Lesson 10, about ten minutes. It is a colleague's C++ macro: write out by hand what it expands to before
+you open a hint.
+
+@fixit 10a
+
+# Before you start
+
+@outcome
+What a branch really costs when the pixels of one group disagree, measured on this course's software GPU; what an `if`,
+a `switch`, a ternary and `mix` each compile to; and a shader that chooses between two colours with no branch at all.
+The eight checks in `shader-specs/lesson12.spec` passing.
+
+**Time:** about an hour and a quarter: ten minutes of warm-up, forty-five of reading with measurements, then two short
+edits.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · Many pixels, one instruction {background}
+
+Lesson 02, Step 5 gave the shape: a GPU decodes one instruction and runs it for a whole group of lanes at
+once, each lane with its own registers and its own pixel. The group is a subgroup; Vulkan calls it that,
+Nvidia a warp, AMD a wavefront. This is SIMT: single instruction, multiple threads.
+
+@figure lanes
+
+How many lanes a group has belongs to the hardware (Lesson 02's table: 32 on Nvidia, 32 or 64 on AMD, and so on, from
+the vendors' documentation, not measured here). The course's software GPU reports 8. Among the lines `shadertool
+--info` prints are these two:
+
+```
+device              : llvmpipe (LLVM 20.1.2, 256 bits)
+subgroup size       : 8
+```
+
+llvmpipe compiles every shader for 256-bit vectors, eight 32-bit numbers side by side, so lavapipe really does run eight
+pixels with each instruction. 256 bits is llvmpipe's default, not the processor's limit: the CPU of the machine this
+course was measured on has 512-bit vector instructions (AVX-512), and with the environment variable
+`LP_NATIVE_VECTOR_WIDTH=512` set, the same command reports `512 bits` and a subgroup size of 16 (with 128, it reports 4).
+The course always runs with the default. On your machine, `--info` may print another width, subgroup size or LLVM
+version: only the course's machine was measured.
+
+Which pixels share a group is the hardware's choice too. For fragment shaders the group is made of quads, the 2 by 2
+squares of Lesson 07, Step 4, whose four pixels are lanes of one subgroup; which quads go together is the driver's
+choice and rarely documented. What matters is that neighbours on the screen usually share a group.
+
+## Step 2 · A branch the lanes disagree on {background}
+
+An `if` asks each lane a question. When every lane of a group gives the same answer, the group runs one side and skips
+the other, as a CPU would. When they disagree, the group cannot follow both at once: it runs one side with the lanes
+that said no switched off, then the other side with the rest switched off, then joins again:
+
+@figure masks
+
+So a group that disagrees pays for both sides, every lane of it, whatever share of the lanes took each one. This is
+divergence, and it is the one performance fact about branches worth keeping: the branch costs nothing
+when its group agrees; disagreement is the cost.
+
+## Step 3 · What it costs, measured {background}
+
+Four fragment shaders, each drawn on 1024 by 1024 pixels for 10 frames by `shadertool` on the course's machine, timed
+from start to finish (startup included). Each side of the `if` is the same work: a loop of 200 steps of `fract(sin(...))`,
+something the compiler cannot skip.
+
+| Shader | What decides the side | Time, three runs |
+|---|---|---|
+| `none.frag` | no work at all, for the startup | 0.48 to 0.54 s |
+| `coherent.frag` | `gl_FragCoord.x < 512.0`: the left half one way, the right half the other | 4.99 to 5.11 s |
+| `checker.frag` | a checkerboard, `((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0` | 9.36 to 9.63 s |
+| `both.frag` | no `if`: both sides computed for every pixel, one chosen with `mix` | 9.40 to 9.51 s |
+
+The two branching shaders do exactly the same work per pixel in the source. The checkerboard takes nearly twice as
+long, because neighbouring pixels disagree, so every group runs both sides; with the left and right halves, the groups
+agree and each runs one. And computing both sides with no branch costs what the checkerboard costs: that is precisely
+the work divergence makes the hardware do.
+
+@figure groups
+
+(The course's GPU is a software one, and these times were measured only there; a hardware GPU was not measured here.
+Going deeper says why the comparison still holds.)
+
+## Step 4 · When a branch is the right choice, and when arithmetic is {background}
+
+Step 3 gives the rule, and it is about the data, not the `if`:
+
+- **The group agrees** (a condition on a push constant, the same for every pixel of a draw; or one that changes only
+  across large regions of the screen): the branch skips the side not taken. A branch around expensive work is a win
+  here: `both.frag` shows what removing it would cost.
+- **The group disagrees** (a checkerboard, a per-pixel material, noise): both sides run anyway, so writing the choice
+  as arithmetic loses nothing and keeps the shader free of control flow.
+- **Both sides are cheap** (two colours, two numbers): choose with arithmetic. There is nothing to skip, and the choice
+  then compiles to a few instructions with no branch at all.
+
+Lesson 07, Step 6 adds one more reason to prefer arithmetic: an explicit derivative (`dFdx`, `dFdy`, `fwidth`) must not
+sit inside an `if` that the pixels of the triangle do not all take together, and a `texture()` lookup inside one gives
+an undefined result. And loops diverge too: a loop that runs 4 times on seven lanes and 100 times on the eighth costs the group
+100 iterations, the other seven lanes waiting through 96 of them.
+
+## Step 5 · What the compiled shader shows {background}
+
+You cannot see a group split while it runs, but you can see whether the shader branches at all, in the SPIR-V the
+compiler produced. Four ways of choosing between `red` and `blue` on `x < 0.5`, compiled as `shadertool` compiles them
+(`glslangValidator -V --target-env vulkan1.3`), counted in the disassembly:
+
+| Written as | `OpBranchConditional` | `OpSelectionMerge` | `OpSelect` | `OpSwitch` |
+|---|---|---|---|---|
+| `if (x < 0.5) c = red; else c = blue;` | 1 | 1 | 0 | 0 |
+| `c = x < 0.5 ? red : blue;` | 0 | 0 | 1 | 0 |
+| `switch (int(x * 2.0)) { case 0: c = red; ... }` | 0 | 1 | 0 | 1 |
+| `c = mix(red, blue, step(0.5, x));` | 0 | 0 | 0 | 0 |
+
+The `if`'s disassembly, around the choice:
+
+```
+%30 = OpFOrdLessThan %bool %27 %float_0_5
+      OpSelectionMerge %32 None
+      OpBranchConditional %30 %31 %35
+```
+
+`OpSelectionMerge` marks where the two sides join again; `OpBranchConditional` jumps to one block or the other. A
+`switch` starts the same way but jumps with `OpSwitch`. The ternary, with two plain values, became `OpSelect`: both
+values exist already, and the instruction picks one per lane, with no jump. `mix` with `step` is arithmetic only.
+
+That is what this lesson's checks read. `forbids OpBranchConditional` fails an `if` (and a loop, whose condition is one
+too); `forbids OpSelectionMerge` fails a `switch` as well.
+
+# Part 2 · Where the code goes
+
+## Step 6 · The task {background}
+
+**Colour the picture red, rgb(255, 60, 60), on the left and blue, rgb(60, 60, 255), on the right, blending from one to
+the other with `smoothstep` between 0.35 and 0.65 of the width. No `if` and no `switch`.** The checks draw a picture
+320 pixels wide and 200 high, and read one pixel on each side, three inside the band, the red channel along row 100, and
+the two branch instructions. The picture is not square on purpose: a shader that divides by 256, or by the height
+instead of the width, draws the band in the wrong place, and the checks inside the band catch it.
+
+The position across the picture comes from Lesson 04: `gl_FragCoord.x` divided by the picture's width, which arrives
+as `u_resolution` in Lesson 04's push-constant block. `smoothstep` is Lesson 04, Step 3's: 0 below its first edge, 1
+above its second, and a smooth S-curve between.
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson12.spec --verbose     (Linux: ./shadertool.sh)
+```
+
+# Part 3 · Build it
+
+## Step 7 · Two colours, chosen with arithmetic {quick}
+
+@write
+1. `#version 450` on the first line, as in every shader since Lesson 02, Step 8. Then declare `layout(location = 0) out vec4 out_color;` and Lesson 04's push-constant block, all of it, in order.
+2. In `main`: `float x = gl_FragCoord.x / pc.u_resolution.x;`, 0 at the left edge and 1 at the right.
+3. The colours: `vec3 red = vec3(1.0, 60.0 / 255.0, 60.0 / 255.0);` and `vec3 blue = vec3(60.0 / 255.0, 60.0 / 255.0,
+   1.0);`.
+4. The choice: `float t = step(0.5, x);`, then `out_color = vec4(mix(red, blue, t), 1.0);`.
+
+@why
+the whole push-constant block | a member is found by its offset, not its name: `u_resolution` is read from byte 96 only because the members before it are declared (Lesson 04).
+`60.0 / 255.0` | a colour channel is 0 to 1 in the shader and 0 to 255 in the picture; the division says which byte value is meant, and the check reads 60.
+`step(0.5, x)` | 0 where `x` is below 0.5 and 1 from there on: a comparison that gives a number instead of a branch. Its argument order is edge first, then the value.
+`mix(red, blue, t)` | `red * (1 - t) + blue * t`: red at 0, blue at 1. With `t` from `step`, it picks one or the other, per pixel, with no jump.
+
+@seen Five of eight pass: the left and right colours, the red channel never rising, and no branch of either kind. The three checks inside the band fail: a hard edge has nothing halfway. Your screen prints more than this: a first line naming the picture it wrote, and under each FAILED line its *Why this matters* and *Hint* paragraphs, which the page leaves out.
+
+@mine
+
+## Step 8 · A band instead of an edge {quick}
+
+@write
+1. Replace the `step` with `float t = smoothstep(0.35, 0.65, x);`.
+
+The two blend factors across the picture's width, with the five pixels the checks read:
+
+@figure curves
+
+@why
+`smoothstep`, not `step` | it rises from 0 at 0.35 to 1 at 0.65 along an S-curve, `3t² - 2t³` of the position in the band, so the middle pixel is halfway and the colour blends instead of jumping.
+0.35 below 0.65 | `smoothstep` is undefined when its first edge is not below its second (Lesson 04, Step 3). The checks cannot catch that: `1.0 - smoothstep(0.65, 0.35, x)` passes all eight, and on lavapipe draws exactly the same picture, because lavapipe happens to return the mirrored curve for swapped edges. Another driver need not, so write the edges in order.
+still no branch | `smoothstep` is arithmetic too: a clamp and a polynomial. The compiled shader stays free of control flow.
+
+@seen All eight pass.
+
+@mine
+
+# Run the checks
+
+## Step 9 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson12.spec --verbose     (Linux: ./shadertool.sh)
+```
+
+@tests
+The left region is red | pixel (50, 100) is rgb(255, 60, 60) within 12
+The right region is blue | pixel (270, 100) is rgb(60, 60, 255) within 12
+The middle of the band is half red, half blue | pixel (160, 100) is rgb(156, 60, 159) within 12; a hard edge puts red or blue there
+A quarter of the way into the band, the blend has begun | pixel (135, 100) is rgb(225, 60, 90) within 12
+Three quarters of the way, it is mostly blue | pixel (185, 100) is rgb(87, 60, 228) within 12
+The red channel only ever falls, left to right | along row 100, from x = 25 to 295, red never rises by more than 1
+No conditional branch survives compilation | the compiled SPIR-V has no `OpBranchConditional`
+No switch either | the compiled SPIR-V has no `OpSelectionMerge`
+
+**Done when** all eight pass. Divide by `pc.u_resolution.x`, as written: a shader with the width written in,
+`gl_FragCoord.x / 320.0`, also passes all eight, because the checks draw at 320 wide, but it puts the band in the wrong
+place at any other size. The ternary `x < 0.5 ? red : blue` passes the two branch checks (it compiles to
+`OpSelect`) and fails the three in the band, as `step` does: branch-free is not the same as smooth. A ternary becomes
+`OpSelect` only when both its sides are variables or constants, as here: with any computation on a side, even `x < 0.5 ?
+red : blue * 0.5`, glslang compiles it to an `OpSelectionMerge` and an `OpBranchConditional`, as it does an `if`.
+
+@box At work
+A driver must run both sides of a divergent branch correctly, with the right lanes switched off on each side, and
+nested `if`s multiply the cases. A useful test draws a pattern where the answer per pixel is known in advance, such as a
+checkerboard that sends neighbouring pixels different ways through two or three nested `if`s, each side writing a
+different colour, then compares every pixel. Timing the same shader with a coherent pattern and a checkerboard, as Step
+3 did, is the quick way to see whether a GPU really splits its groups, and by how much.
+@end
+
+# Going deeper
+
+@details Why lavapipe's numbers say anything about a real GPU
+lavapipe runs a fragment shader on the CPU, eight pixels at a time in 256-bit vector registers, and runs both sides of
+a split branch with lanes masked off: the same structure as a GPU's subgroup, at a smaller scale. Its absolute times
+mean nothing for a GPU. The comparison is the point, and its cause does not depend on the group's size: a checkerboard
+splits every group, of 8 lanes or of 64, while an edge splits only the groups it crosses.
+@end
+
+@details A loop that stops at different times for different lanes
+Ray marching takes a different number of steps for each pixel: few in open space, many near an edge. A group runs until
+its last lane finishes, so the cost of a group is its slowest pixel's, not their average. That is why ray-marched
+pictures are slowest along silhouettes, where neighbouring pixels need very different step counts. Lesson 19's
+subgroup operations can measure it: `subgroupMax` of the step count, beside its average.
+@end
+
+# Where this shows up next
+
+- [Lesson 13](lesson:13) is the other half of how a GPU keeps its lanes busy: while one group waits for memory, it runs
+  another, and how many fit is occupancy.
+- [Lesson 19](lesson:19) works with the subgroup directly: which pixels share one, and sums and counts across its lanes.
+- [Lesson 20](lesson:20) reads the compiled shader in detail, as Step 5 began to.

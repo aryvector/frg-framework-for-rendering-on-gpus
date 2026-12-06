@@ -1,0 +1,417 @@
+lesson: 27
+title: Texture coordinates and addressing
+emoji: 🧭
+kind: Shader
+time: about an hour and a quarter: fifteen minutes of warm-up, forty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 26, about fifteen minutes. A colleague's thumbnail bake gives back every pixel and still makes the
+validation layer object: before you change anything, read their barrier's source half against Lesson 26's table.
+
+@fixit 26a
+
+# Before you start
+
+@outcome
+A texture coordinate is a fraction of the image, and the GPU turns it into a texel number with one `floor`. This lesson
+measures where (0, 0) is, what each of the five address modes does with a coordinate outside 0 to 1, and two places
+where addressing bites inside it: the edge of a full-screen pass and the edge of an atlas. Then you do the GPU's job by
+hand: a shader that reads every texel by number and wraps it as a sampler with `REPEAT` across and `MIRRORED_REPEAT`
+down would, pixel for pixel, with the thirteen checks in `shader-specs/lesson27.spec` passing.
+
+**Time:** about an hour and a quarter: fifteen minutes of warm-up, forty of reading with measurements, then three
+edits, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · A coordinate is a fraction of the image {background}
+
+A shader asks for a texel with a coordinate from 0 to 1 on each axis, whatever the image's size: `texture(u_tex, uv)`
+with `uv = (0.5, 0.5)` is the middle of an 8 by 8 image and of a 4096 by 4096 one. The code calls it `uv`; Vulkan's
+specification calls the same two numbers (s, t), and so does this lesson where the difference matters. Swap a texture
+for a bigger one and no coordinate changes, which is the whole point.
+
+To find the texel, the GPU multiplies by the size and, with nearest filtering, takes the floor: on an image 8 texels
+wide, the column is `floor(s * 8)`. Texel i therefore covers s from i/8 up to (i + 1)/8, and its
+{{texel centre|texel-centre|texel centre,texel centres,centre of a texel|The middle of a texel in texture coordinates: (i + 0.5) / size on each axis, where a linear filter reads that texel alone.}}
+is at (i + 0.5)/8:
+
+@figure coords
+
+Every measurement in this lesson uses one texture, `shader-specs/texels.png`, 8 by 8, made so that a colour says which
+texel it came from: the texel in column i, row j is rgb(16 + 32 i, 16 + 32 j, 96). Red counts columns, green counts
+rows. Sampled with nearest filtering at s = 0/8, 1/8, ... 8/8 exactly, the edges themselves:
+
+@terminal renders/make.out 14-16
+
+Each edge goes to the texel on its right, as `floor` says. At s = 8/8, the right edge of the image, there is no texel
+on the right, and the two runs differ: that is the address mode, Step 4. These coordinates were exact fractions,
+worked out in the shader. A coordinate that comes from a vertex is blended across a triangle in floating point (Lesson
+03, Step 4), so a value meant to be exactly 3/8 may arrive a hair below it, and land in texel 2 on one GPU and texel 3
+on another. That is practical advice rather than a rule of Vulkan's: code that must read one exact texel does not aim
+at an edge; it aims at a centre, or reads by number (Step 6).
+
+## Step 2 · Texel centres, and the edge of the picture {background}
+
+With linear filtering the GPU does not take one texel: it reads the two nearest centres on each axis and blends them
+by distance (Lesson 28 is filtering in full). At a centre it reads that texel alone; at an edge it reads the two either
+side, half and half. (The blend's weights are kept to Vulkan's `subTexelPrecisionBits`, 8 on the course's GPU: "sub-texel
+values calculated during image sampling will snap to" 2^8 = 256 steps between two centres.) On the red channel of
+row 0:
+
+@terminal renders/make.out 17-21
+
+Now take s = 0, the left edge of the image. The texel to its right is column 0; the texel to its left is column -1,
+which does not exist, so the address mode decides what it is:
+
+@figure seam
+
+@terminal renders/make.out 22-23
+
+This is how addressing bites inside 0 to 1. A full-screen pass that samples a previous pass's picture at pixel centres
+never reaches s = 0, because the first pixel's centre is at half a pixel. But a coordinate computed any other way (a
+blur that reads one pixel to the left, a distortion, a scaled copy) does, and with repeat the left edge of the picture
+blends in the right edge's colour. A sampler for reading a previous pass's picture is set to clamp to edge for that
+reason.
+
+## Step 3 · Where (0, 0) is {background}
+
+The first texel in an image's memory is texel (0, 0). A PNG stores its top row first, and `shadertool` copies it in as
+it is stored, so texel row 0 is the top of the picture as it was painted. In `shadertool`'s full-screen mode, `v_uv`
+runs from (0, 0) at the top-left corner of the picture to (1, 1) at the bottom right (its vertex shader,
+`default_quad.vert`, writes it so: `shadertool --dump-defaults DIR` writes it out).
+Drawn with `texture(u_tex, v_uv)`, and again with t turned round, `1.0 - v_uv.y`:
+
+@terminal renders/make.out 1-7
+
+So t = 0 reads the first row in memory, which here is the top of the picture. In OpenGL, too, t = 0 reads the first
+row in memory, but OpenGL calls that row the bottom: its `glTexImage2D` says "the first element corresponds to the lower
+left corner of the texture image". So an OpenGL program loads a picture bottom row first, and coordinates made for
+OpenGL have t = 0 at the bottom of the picture. glTF, a model format, has it the Vulkan way round: its specification
+says "the origin of the texture coordinates (0, 0) corresponds to the upper left corner of a texture image".
+
+@figure origin
+
+A model whose coordinates were made for one convention, drawn with the other, comes out upside down; only its texture,
+not its shape. The tempting fix is `1.0 - uv.y` in the shader. It makes that model right and every model made the
+other way wrong, and the next fix flips it back. The coordinates belong to the file, so the fix belongs where the file
+is read: whoever loads it knows its convention, turns t round there if it needs turning, and every shader after that
+sees one convention, Vulkan's.
+
+## Step 4 · Past the edge: five address modes {background}
+
+A coordinate outside 0 to 1 is not an error. The sampler's
+{{address mode|address-mode|address mode,address modes,wrap mode|What a sampler does with a texel number outside the image, set per axis: repeat, mirror, clamp to the edge texel, or return a border colour.}},
+one per axis (U across, V down, W in depth for a 3D image), says which texel it means. Vulkan's specification applies
+it to the texel number i, after the floor, with the image's size n:
+
+| Mode | i becomes |
+|---|---|
+| `REPEAT` | i mod n |
+| `MIRRORED_REPEAT` | (n - 1) - mirror((i mod 2n) - n) |
+| `CLAMP_TO_EDGE` | clamp(i, 0, n - 1) |
+| `CLAMP_TO_BORDER` | clamp(i, -1, n), and -1 or n is the border colour |
+| `MIRROR_CLAMP_TO_EDGE` | clamp(mirror(i), 0, n - 1) |
+
+where mirror(a) is a for a of 0 or more, and -(1 + a) below: -1 becomes 0, -2 becomes 1, and so on, the texels
+counted back from the edge. The mod is a mathematician's mod, 0 to n - 1 even for a negative i. Drawn from s = -1 to
+2, 24 texel widths, with each mode on both axes, the column read every 10 pixels:
+
+@terminal renders/make.out 8-13
+
+@figure modes
+
+Repeat tiles the image. Mirrored repeat tiles it turned round every other time, so neighbouring copies meet edge to
+the same edge, and a texture that does not tile cleanly shows no seam (it shows a [[reflection]] instead). Clamp to edge
+holds the outermost texel, which is what anything that must not wrap wants: a decal, a gradient ramp, a picture on a
+sign. Clamp to border returns a fixed colour, chosen from six: transparent black, opaque black or opaque white, each
+as floats or as integers (an extension, `VK_EXT_custom_border_color`, allows any colour). Mirror clamp to edge mirrors
+once and then clamps; it is core since Vulkan 1.2 but behind the `samplerMirrorClampToEdge` feature, so the engine's
+`AddressMode` (Lesson 26) leaves it out and has four.
+
+A clamp-to-edge texture where repeat was meant smears its edge row across the rest of the [[surface]]: it reads as a
+stretching bug, not an addressing one. Step 10's picture shows exactly that.
+
+## Step 5 · Choosing per axis {background}
+
+The three axes are independent: a sampler can repeat across and clamp down. Your engine sets them with
+`SamplerBuilder::SetAddressModes(u, v, w)` (Lesson 26, Step 22), or all three with `SetAddressMode`. A few common pairs:
+
+| Texture | U | V | Why |
+|---|---|---|---|
+| a brick wall | repeat | repeat | tiles in both directions |
+| a [[fence]], a strip of road | repeat | clamp to edge | tiles along its length, must not wrap across |
+| a decal, a label | clamp to edge, or to border | the same | one copy, nothing beyond it |
+| a mirrored floor pattern | mirrored repeat | mirrored repeat | each tile meets its neighbour edge to edge |
+
+The border colour also matters to a sampler that compares (a shadow map's, `compareEnable` in Lesson 26's
+`SamplerDesc`): with clamp to border, a lookup outside the map compares against the border's value instead of a
+texel, so the border decides whether everything outside the shadow map is lit or in shadow. Lesson 26's `SamplerDesc`
+starts at transparent black.
+
+## Step 6 · Reading a texel by number {background}
+
+`texelFetch(u_tex, ivec2(i, j), 0)` reads texel (i, j) of mip level 0: integer coordinates, no filter, and no address
+mode, because nothing about it goes through the sampler. `textureSize(u_tex, 0)` gives the size of level 0, here:
+
+@terminal renders/make.out 30-30
+
+With no address mode, a number outside the image is yours to prevent. The specification the course installs (Vulkan
+1.3.275) calls the texel such a number names an invalid texel, and says "The value returned by a read of an invalid
+texel is undefined". The current specification (Vulkan 1.4) goes further: "Applications must not execute operations
+that would access out of bounds memory [[locations]] unless some form of bounds checking is enabled or behavior is
+otherwise explicitly defined". The course's GPU, asked for columns -1 and 8 anyway:
+
+@terminal renders/make.out 31-36
+
+Zeros, and the validation layer, as the course runs it, said nothing (`shadertool --strict` exits non-zero on any
+validation error, and it exited 0). Vulkan promises zeros only when the device enables a robustness feature. With
+`robustImageAccess`, Vulkan 1.3.275 says "zero must be returned for the R, G, and B components, if present. Either
+zero or one must be returned for the A component, if present"; with `robustImageAccess2`, "zero values must be
+returned", alpha included. The course's GPU has both features, and `shadertool` enables neither, so the zeros above
+are this GPU's own choice. Without them, another GPU may return another texture's texels, or anything at all. So
+every `texelFetch` in this lesson's task is given a number already inside the image.
+
+## Step 7 · % with a negative number {background}
+
+Wrapping by hand needs i mod n for a negative i: column -1 must become column 7. GLSL's `%` does not promise that. Its
+specification: "If both operands are non-negative, then the remainder is non-negative. Results are undefined if one or
+both operands are negative." And Vulkan, for the two SPIR-V instructions a `%` on signed integers can become (a `%`
+on `uint` becomes `OpUMod`, whose operands cannot be negative): Vulkan 1.3.275 says "For the `OpSRem` and `OpSMod`
+instructions, if either operand is negative the result is undefined", and the current specification (Vulkan 1.4)
+calls that result poison, a value that means nothing (unless the device enables a newer feature, `maintenance8`, which
+`shadertool` does not). What the course's compiler and GPU give anyway:
+
+@terminal renders/make.out 24-29
+
+@terminal renders/make.out 37-39
+
+glslang makes `OpSMod` of `%`, and on the course's GPU -1 % 8 came out as 7, the answer wanted. That is one GPU's
+answer to a question Vulkan says has none: on another, the same shader may give -1, or anything. So the shader never
+hands `%` a negative number. For a negative i, it takes `abs(i) % n`, which is defined, and counts back from n:
+
+```
+int Repeat(int i, int n)
+{
+    int r = abs(i) % n;                               // both 0 or more for any texel number: defined
+    return (i < 0 && r != 0) ? n - r : r;             // counted back from the end for a negative i: -1 is n - 1
+}
+```
+
+Its row in the measurement above: the same as the plain `%` here, and defined everywhere. Worked for n = 8: -1 gives
+r = 1 and 8 - 1 = 7; -8 gives r = 0, and stays 0; -9 gives r = 1 and 7, as -1 does.
+
+The float `mod(x, y)` is defined as x - y * floor(x / y), which is never negative for a positive y in exact arithmetic,
+but GLSL's specification warns that "implementations may use a cheap approximation to the remainder", which can give
+"mod(x,x) computing x rather than 0" and "a different sign than the infinitely precise result". Texel numbers are
+whole numbers, and integer arithmetic on them is exact: the lesson wraps them as integers.
+
+## Step 8 · Seams and atlases {background}
+
+Texture coordinates are made by people, not worked out: an artist cuts the model's [[surface]] along chosen edges and
+lays it flat in the image. Along a cut, two triangles that meet in the model are apart in the image, so a corner on
+the cut needs two coordinates, and one vertex with one position becomes two vertices. A cube with a separate square of
+the texture on each face has 6 faces of 4 corners: 24 vertices for 8 positions. Lesson 33 shows what else differs
+across such a cut.
+
+An {{atlas|atlas|atlas,atlases,texture atlas|One texture holding many smaller images side by side, each addressed by its own rectangle of coordinates.}}
+puts several images into one texture, each addressed by its own rectangle of coordinates: a scale and an offset. The
+address mode cannot help there, because the edge between two images is inside the texture. With linear filtering, a
+sample at one image's edge reads its neighbour's texels as well (the edge at 4/8 in Step 2 gave red 128, half column 3
+and half column 4):
+
+@figure atlas
+
+The usual fixes are content decisions, not shader ones: keep each image's coordinates half a texel in from its edges,
+and leave a border of repeated edge texels around each image, wider when mipmaps (Lesson 29) shrink the images into
+each other. Where the images are all one size, an image with several [[layers]] (Lesson 26, Step 8), one image per
+layer, has no neighbours to bleed into: each layer has edges of its own, and the address mode applies to them.
+
+# Part 2 · Where the code goes
+
+## Step 9 · The task {background}
+
+**Draw the texture three times across and three times down, as a sampler with `REPEAT` across and `MIRRORED_REPEAT`
+down would draw it, but read every texel yourself with `texelFetch`.** The coordinate runs from -1 to 2, so the middle
+third of the picture is the texture once:
+
+@figure task
+
+The checks draw 240 by 240 with `texels.png`, so every texel is 10 by 10 pixels, and read the colour at ten pixels,
+each in the middle of a texel. The colours they expect are what the GPU's own sampler gives with `REPEAT` across and
+`MIRRORED_REPEAT` down: the sampler the checks bind clamps instead, so a shader that samples with it draws another
+picture. The checks also read the SPIR-V: a texel fetch (`OpImageFetch`) must be there, and neither of the
+instructions that `texture()` and `textureLod()` become.
+
+Start a file of your own with the declarations this lesson's measurements used:
+
+```
+#version 450
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+```
+
+`u_tex` is the texture `shadertool` binds, at set 0, binding 0; how a shader is handed a texture at a set and binding
+is descriptors, Lessons 30 and 31. Run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson27.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.)
+
+# Part 3 · Build it
+
+## Step 10 · The middle copy, clamped by hand {quick}
+
+@write
+1. In `main`: `vec2 uv = v_uv * 3.0 - 1.0;`.
+2. `ivec2 size = textureSize(u_tex, 0);`.
+3. `ivec2 t = ivec2(floor(uv * vec2(size)));`, the texel the coordinate lies in.
+4. `t = clamp(t, ivec2(0), size - 1);`.
+5. `out_color = texelFetch(u_tex, t, 0);`.
+
+@why
+`v_uv * 3.0 - 1.0` | `v_uv` runs 0 to 1 across the picture (Step 3); times 3, minus 1, it runs -1 to 2, and the middle third is 0 to 1.
+`textureSize`, not 8 | the size comes from the texture itself, so the shader is right for any texture. The checks' texture is square, 8 by 8, so a hard-coded 8, or `size.x` and `size.y` swapped, would pass them here: that part is checked by you, and it is wrong for the next texture.
+`floor`, then `ivec2` | Step 1: the texel is the floor of s times the size. `ivec2(x)` alone rounds towards zero, so -0.45 would become 0, not -1, and the copy to the left would be a texel off.
+the clamp first | Step 6: a number outside the image names an invalid texel, whose value is undefined (and the current specification forbids the read). Clamp to edge is the simplest address mode that keeps every number inside, so it comes first, and the next two steps replace it one axis at a time.
+`texelFetch` | it reads the texel by number with no sampler, so the wrap is yours and nothing else's (Step 6). The check looks for `OpImageFetch`.
+
+@seen Eight of thirteen: the middle copy is right, and where clamping and the task agree. Outside the middle the edge texels are smeared to the picture's edges, the stretching of Step 4.
+
+@mine
+
+## Step 11 · Across: repeat {think}
+
+@write
+1. Above `main`, Step 7's function `int Repeat(int i, int n)`: `int r = abs(i) % n;`, then
+   `return (i < 0 && r != 0) ? n - r : r;`.
+2. In `main`, after `t` is computed and before the clamp: `t.x = Repeat(t.x, size.x);`.
+3. Keep the clamp: it still clamps `t.y`, and it changes nothing in `t.x`, which is now inside the image.
+
+@why
+a function | the same rule serves both axes and, in the next step, the mirror: written once, checked once.
+`abs(i) % n`, then counted back | Step 7: a `%` with a negative operand is undefined in GLSL and in Vulkan 1.3 (poison in Vulkan 1.4), even though the course's GPU happens to give the answer wanted. For every texel number a shader can compute here, `abs(i)` and n are 0 or more, so this `%` is defined on every GPU (the one exception is i = -2147483648, the lowest `int`, whose `abs` has no `int` to be, since the highest is 2147483647; no texel number comes near it); for a negative i, the remainder counted back from n is i mod n (-1 is 7), and a remainder of 0 stays 0 (-8 is 0, not 8).
+on `t.x` only | Step 5: each axis has its own mode. Across is repeat; down stays clamped until the next step.
+after the floor | Step 4: Vulkan wraps the texel number, not the coordinate, and so does this. Wrapping the coordinate in floats first is possible (`fract(s)` for repeat, `1.0 - abs(mod(t, 2.0) - 1.0)` for the mirror), but the float `mod` may be approximate (Step 7), and on the mirror line the second gives exactly 1.0, texel 8, outside the image. Whole texel numbers are exact.
+
+@seen Ten of thirteen: across is right everywhere. The three left are down, where the copies above and below are still the edge rows smeared.
+
+@mine
+
+## Step 12 · Down: mirrored repeat {think}
+
+@write
+1. Above `main`, after `Repeat`, a function `int MirroredRepeat(int i, int n)` that is the formula of Step 4, line by
+   line:
+
+    1. `int a = Repeat(i, 2 * n) - n;`
+    2. `int mirrored = a >= 0 ? a : -(1 + a);`
+    3. `return (n - 1) - mirrored;`
+
+2. In `main`: `t.y = MirroredRepeat(t.y, size.y);`, after `t.x`'s line.
+3. Remove the clamp: both numbers are now inside the image.
+
+@figure mirror
+
+@why
+the formula as written | it is the specification's own (Step 4), so the shader does what every GPU's sampler does, and each line can be checked against one term of it.
+`Repeat(i, 2 * n)` | a mirrored image repeats every two copies, 16 texels here, so the pattern is i mod 2n, made safe for negative i by Step 11's function.
+the ternary | it is mirror(a) exactly: a for a of 0 or more, -(1 + a) below. glslang makes small branches of this shader's two ternaries (the measurement below counts two `OpBranchConditional` and no `OpSelect`); nothing here needs to be branch-free, and the checks do not ask.
+`(n - 1) - mirrored` | this turns the result round so that i from 0 to 7, the middle copy, gives i itself: the copy in the middle is the texture as it is, and the two beside it are mirror images.
+no clamp at the end | every number is inside the image now; a clamp would hide a mistake in the formula instead of letting a check find it.
+
+Worked for n = 8: i = -8 gives a = 0, mirrored 0, texel 7; i = -1 gives a = 7, mirrored 7, texel 0; i = 3 gives a = -5,
+mirrored 4, texel 3; i = 8 gives a = 0, texel 7; i = 15 gives a = 7, texel 0. The row of Step 4's measurement, worked
+by hand.
+
+@seen All thirteen pass. This picture and the GPU's own sampler, set to `REPEAT` across and `MIRRORED_REPEAT` down and read with `texture()`, were compared pixel by pixel when this lesson was made, with the branches glslang made of the answer counted first:
+
+@terminal renders/make.out 40-42
+
+All 57,600 pixels are the same.
+
+@mine
+
+# Run the checks
+
+## Step 13 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson27.spec --verbose
+```
+
+@tests
+The middle copy starts with the texture's first texel | pixel (85, 85) is texel (0, 0), rgb(16, 16, 96)
+The middle copy ends with the texture's last texel | pixel (155, 155) is texel (7, 7), rgb(240, 240, 96)
+Just left of the middle, across repeats: the last column comes before the first | pixel (75, 85): column -1 is 7
+Just right of the middle, the first column comes again | pixel (165, 85): column 8 is 0
+At the far left, a whole copy to the left, the first column again | pixel (5, 85): column -8 is 0, where mirroring would give 7
+Just above the middle, down mirrors: the first row again | pixel (85, 75): row -1 is 0, where repeat would give 7
+At the top, the last row: the copy above is upside down | pixel (85, 5): row -8 is 7, where clamping and repeat give 0
+Just below the middle, the last row again | pixel (85, 165): row 8 is 7
+At the bottom, the first row: the copy below ends where the texture starts | pixel (85, 235): row 15 is 0, where clamping and repeat give 7
+The far corner has both rules at once | pixel (235, 5): column 15 is 7 and row -8 is 7
+Every texel is read by number | `OpImageFetch` in the SPIR-V
+Not sampled with texture() | no `OpImageSampleImplicitLod`
+Nor with textureLod() | no `OpImageSampleExplicitLod`
+
+**Done when** all thirteen pass, and three things the checks cannot see are true of your shader; those are checked by
+you.
+
+First, no `%` in it is ever given a negative number. On the course's GPU `-1 % 8` happens to give 7 (Step 7), so a
+shader with a plain `i % n` passes all thirteen here, and relies on a result Vulkan leaves undefined (poison, in
+Vulkan 1.4). So does `((i % n) + n) % n`, a form often called portable: its first `%` still sees the negative i.
+
+Second, `Repeat` and `MirroredRepeat` are right for every i, not only for the texel numbers the checks read, which
+are all between -8 and 15. Two wraps, A and B below, are right there and wrong further out
+(A below -n, B below -n and from 2n up), and both pass all thirteen:
+
+@terminal renders/make.out 43-52
+
+A scrolling texture or a tiled floor goes further than one copy, and there A and B give numbers outside the image: -9,
+16 and -9 above. Work i = -17 and i = 24 through yours by hand: `Repeat` must give 7 and 0, and `MirroredRepeat` 0 and 7.
+
+Third, nothing in it reads through the sampler. The last two checks look for the instructions `texture()` and
+`textureLod()` become; `textureProj()` and `textureGather()` also read through the sampler, and are not looked for.
+
+@box At work
+A driver test of samplers is this lesson's task turned round: draw with every address mode, at coordinates chosen to
+land on every rule (inside, just past each edge, whole copies away, negative), and compare with the specification's
+formulas computed on the CPU. The coordinates are chosen at texel centres, because a coordinate aimed at an edge can
+arrive a hair to either side (Step 1), and a test that aims at an edge can fail on correct hardware. The border colours
+are tested too, each of the six built-in values, for integer formats as well as float ones. And the axes are tested
+apart, each with a different mode: a GPU that mixes up U and V passes every test that uses the same mode on both.
+@end
+
+# Going deeper
+
+@details Unnormalized coordinates
+A sampler created with `unnormalizedCoordinates` takes texel positions, 0 to the size, instead of 0 to 1. Vulkan
+allows that only for simple sampling, and Lesson 26's `ValidateSampler` checks each of its six rules (Step 22 there):
+the same filter both ways; mipmapping nearest, and both LODs 0, which together mean no mipmaps; U and V clamped to the
+edge or the border; no anisotropy; no comparison. It suits reading
+a picture pixel for pixel where filtering is still wanted, which `texelFetch` cannot do.
+@end
+
+@details Cube maps ignore the address mode
+A cube map is six square images looked up by a direction, not a coordinate, and Vulkan's specification says "cube
+images ignore the wrap modes specified in the sampler". Nearest filtering within a level clamps to the edge of the
+face; linear filtering at a face's edge reads the neighbouring face. Lesson 40 samples one.
+@end
+
+# Where this shows up next
+
+- [Lesson 28](lesson:28) is filtering: what happens between the texels a coordinate lands between, which Step 2 only
+  touched.
+- [Lesson 29](lesson:29) is mipmaps: the image shrinks level by level, which is why Step 8's border must be wider when
+  an atlas has them.
+- [Lesson 33](lesson:33) puts the cut edges of Step 8 to work, where two vertices share a position and differ in
+  coordinates.

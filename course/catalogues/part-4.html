@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 4 catalogue — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Indirect draws</a>
+<a href="#sec1">Conditional rendering</a>
+<a href="#sec2">std430 layouts</a>
+<a href="#sec3">Mesh pipelines</a>
+<a href="#sec4">Meshlets</a>
+<a href="#sec5">Meshlet statistics</a>
+<a href="#sec6">Draw generation</a>
+<a href="#sec7">Render targets</a>
+<a href="#sec8">Frame plan</a>
+<a href="#sec9">Pipeline variants</a>
+<a href="#sec10">Draw-time state</a>
+<a href="#sec11">Scene updates</a>
+<a href="#sec12">Command tally</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Part 4 · Catalogue</span></div>
+<div class="eyebrow">Part 4 · GPU-driven rendering · Catalogue</div>
+<h1><span class="emoji">🧰</span>What your engine can do after Part 4</h1>
+<div class="box teal"><span class="box-title">Nothing to write here</span>
+<p>Every component Part 4 added to the engine, with what it is for and an example of using it — a page to come back to when you
+need one. The examples are real code: each one is compiled against the engine's headers whenever the course is checked, so none of
+them can show a call that does not exist.</p></div>
+
+<h2 id="sec0">Indirect draws</h2>
+<p class="catalogue-where"><a href="../lessons/82-indirect-command-buffers.html">Lesson 82</a> · <code>Commands/IndirectCommands.hpp</code></p>
+<p>Draws whose parameters live in a GPU buffer, so a compute shader can decide what is drawn: the call checked against the buffer and the device before it is recorded, and draws that find their place by gl_InstanceIndex.</p>
+<pre><code>const uint32_t count = 1024u, stride = sizeof(VkDrawIndirectCommand);
+const VkBufferUsageFlags usage = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;   // as made
+const auto problems = ValidateIndirectDraw(bufferBytes, usage, 0u, count, stride,
+                                           sizeof(VkDrawIndirectCommand), limits);
+if (problems.empty()) vkCmdDrawIndirect(cmd, draws, 0u, count, stride);</code></pre>
+
+<h2 id="sec1">Conditional rendering</h2>
+<p class="catalogue-where"><a href="../lessons/84-conditional-rendering.html">Lesson 84</a> · <code>Commands/ConditionalRendering.hpp</code></p>
+<p>Draws that run or not by a 32-bit value in a buffer, written on the GPU from an occlusion query: an object drawn only if its box was seen, with nothing read back by the CPU.</p>
+<pre><code>// outside the rendering, after the boxes were drawn in queries:
+RecordPredicateFromOcclusion(cmd, boxes, object, predicates, 4u * object);
+// inside the next rendering:
+conditional.Begin(cmd, predicates, 4u * object);   // runs only if not 0
+vkCmdDrawIndexed(cmd, 36u, 1u, 0u, 0, object);      // the object itself
+conditional.End(cmd);</code></pre>
+
+<h2 id="sec2">std430 layouts</h2>
+<p class="catalogue-where"><a href="../lessons/88-the-gpu-scene-representation.html">Lesson 88</a> · <code>GpuDriven/GpuScene.hpp</code></p>
+<p>Where GLSL puts each member of a buffer&#x27;s struct, std430 or std140, compared with where C++ puts it — so the two agree before a byte is uploaded, instead of every record after the first being read from the wrong place.</p>
+<pre><code>// GLSL: struct Material { vec4 colour; float roughness; uint texture; };
+const StructLayout glsl =
+    LayoutStruct({GlslType::Vec4, GlslType::Float, GlslType::Uint});
+const auto mismatches = CompareLayout(glsl,
+    {offsetof(Material, colour), offsetof(Material, roughness),
+     offsetof(Material, texture)},
+    sizeof(Material));</code></pre>
+
+<h2 id="sec3">Mesh pipelines</h2>
+<p class="catalogue-where"><a href="../lessons/89-the-meshlet-pipeline-builder.html">Lesson 89</a> · <code>MeshShading/MeshPipeline.hpp</code></p>
+<p>Task and mesh shaders in place of the vertex pipeline, built with the graphics builder — and the rules checked first: a mesh shader and no vertex stage beside it, push constants for the stages that read them.</p>
+<pre><code>const MeshPipelineStages stages{.task = true, .mesh = true, .fragment = true};
+for (const std::string&amp; problem : ValidateMeshStages(stages))
+    LogError() &lt;&lt; LogCategoryName{&quot;Mesh&quot;} &lt;&lt; problem &lt;&lt; End();
+auto pipeline = GraphicsPipelineBuilder()
+    .AddShader(&quot;shaders/cull.task&quot;)
+    .AddShader(&quot;shaders/draw.mesh&quot;)
+    .AddShader(&quot;shaders/lit.frag&quot;)
+    .AddPushConstantRange(PushConstantStages(stages), 0u, 64u)
+    .AddColorAttachment(VK_FORMAT_B8G8R8A8_SRGB)
+    .Build(device);</code></pre>
+
+<h2 id="sec4">Meshlets</h2>
+<p class="catalogue-where"><a href="../lessons/91-meshlet-generation-and-culling.html">Lesson 91</a> · <code>MeshShading/Meshlets.hpp</code></p>
+<p>A mesh cut into meshlets small enough for one mesh-shader workgroup each, checked for completeness, with a cone of normals per meshlet so a whole cluster facing away can be culled at once.</p>
+<pre><code>// at most 64 vertices and 124 triangles per meshlet
+const MeshletBuild build = BuildMeshlets(indices, 64u, 124u);
+for (const std::string&amp; problem :
+     ValidateMeshlets(build, indices, vertexCount, 64u, 124u))
+    LogError() &lt;&lt; LogCategoryName{&quot;Meshlets&quot;} &lt;&lt; problem &lt;&lt; End();
+const NormalCone cone = ComputeCone(normals);
+const bool facingAway = ConeCulled(cone, {0.0f, 0.0f, -1.0f});</code></pre>
+
+<h2 id="sec5">Meshlet statistics</h2>
+<p class="catalogue-where"><a href="../lessons/92-when-mesh-shaders-lose.html">Lesson 92</a> · <code>MeshShading/MeshletStats.hpp</code></p>
+<p>How good a meshlet build is: how many vertices are transformed more than once, how full the meshlets are, how many of a workgroup&#x27;s lanes do useful work — the numbers that decide the build&#x27;s limits.</p>
+<pre><code>// 124 triangles at most per meshlet, 32 lanes per workgroup
+const MeshletStats stats = ComputeMeshletStats(build, 124u, 32u);
+LogInfo() &lt;&lt; LogCategoryName{&quot;Meshlets&quot;} &lt;&lt; stats.meshlets &lt;&lt; &quot; meshlets, &quot;
+          &lt;&lt; stats.duplication &lt;&lt; &quot;x vertex duplication, &quot;
+          &lt;&lt; stats.vertexLaneUse * 100.0f &lt;&lt; &quot;% lanes busy&quot; &lt;&lt; End();</code></pre>
+
+<h2 id="sec6">Draw generation</h2>
+<p class="catalogue-where"><a href="../lessons/93-indirect-command-generation.html">Lesson 93</a> · <code>GpuDriven/DrawGeneration.hpp</code></p>
+<p>Turning a list of visible objects into indirect draws — one per mesh, instanced over the objects that use it — the CPU reference for what the culling shader writes, and the check that compares the two.</p>
+<pre><code>const GeneratedDraws draws = GenerateInstancedDraws(visible, meshOfObject, meshes,
+                                                    EmptyMeshes::Compact);
+for (const std::string&amp; problem :
+     ValidateGeneratedDraws(draws, visible, meshOfObject, meshes))
+    LogError() &lt;&lt; LogCategoryName{&quot;Draws&quot;} &lt;&lt; problem &lt;&lt; End();</code></pre>
+
+<h2 id="sec7">Render targets</h2>
+<p class="catalogue-where"><a href="../lessons/94-render-target-management.html">Lesson 94</a> · <code>FrameGraph/RenderTargets.hpp</code></p>
+<p>Targets sized relative to the output — half resolution, rounded as you say — with the usage their uses require, and a plan for sharing memory between targets that are never alive at the same time.</p>
+<pre><code>const TargetSize half{.mode = TargetSize::Mode::RelativeToOutput, .scale = 0.5f};
+const VkExtent2D bloomSize = ResolveExtent(half, output);        // 960 x 540 at 1080p
+const VkImageUsageFlags usage =
+    RequiredUsage({TargetUse::ColourWrite, TargetUse::Sampled});
+const AliasPlan plan = PlanAliases(targets);                     // slots shared in time</code></pre>
+
+<h2 id="sec8">Frame plan</h2>
+<p class="catalogue-where"><a href="../lessons/98-multi-pass-orchestration.html">Lesson 98</a> · <code>FrameGraph/FramePlan.hpp</code></p>
+<p>A whole frame planned at once: passes that contribute nothing to the outputs dropped, the rest ordered, each target&#x27;s lifetime found and memory shared — and a check that nothing read was never written.</p>
+<pre><code>const std::vector&lt;uint32_t&gt; outputs{7u};          // the swapchain image
+const std::vector&lt;uint32_t&gt; history{3u};          // last frame&#x27;s colour, for TAA
+const FramePlan plan = PlanFrame(passes, outputs, {}, history, bytes);
+for (const std::string&amp; problem : ValidateFrame(passes, plan, outputs, history))
+    LogError() &lt;&lt; LogCategoryName{&quot;Frame&quot;} &lt;&lt; problem &lt;&lt; End();</code></pre>
+
+<h2 id="sec9">Pipeline variants</h2>
+<p class="catalogue-where"><a href="../lessons/99-pipeline-variants-and-permutations.html">Lesson 99</a> · <code>Shaders/PipelineVariants.hpp</code></p>
+<p>Shader features as bits that need, exclude or only make sense with each other — so the variants worth building are counted and listed, and each becomes specialisation constants rather than another shader file.</p>
+<pre><code>enum : uint32_t { Normals = 1u, Parallax = 2u, Alpha = 4u };
+const std::vector&lt;Feature&gt; features{
+    {&quot;normal maps&quot;}, {&quot;parallax&quot;, Normals}, {&quot;alpha test&quot;}};   // parallax needs normals
+const std::vector&lt;uint32_t&gt; build = VariantsToBuild(features, keysUsedByMaterials);
+const Specialization spec = SpecializationFor(features, Normals | Parallax);</code></pre>
+
+<h2 id="sec10">Draw-time state</h2>
+<p class="catalogue-where"><a href="../lessons/100-dynamic-state.html">Lesson 100</a> · <code>Pipelines/DynamicState.hpp</code></p>
+<p>The states one pipeline leaves to each draw — culling, front face, topology, depth, and a stencil when there is one — recorded together, with a tracker that names any state a draw would find unset.</p>
+<pre><code>// the pipeline lists DrawStateDynamics() and StencilStateDynamics() as dynamic
+DrawState outline;
+outline.cullMode = VK_CULL_MODE_NONE;
+StencilState stencil;                  // both faces: pass where the stencil is not 1
+stencil.front.compareOp = VK_COMPARE_OP_NOT_EQUAL;
+stencil.front.reference = 1u;
+stencil.back = stencil.front;
+outline.stencil = stencil;
+RecordDrawState(cmd, outline);         // the six, then the stencil&#x27;s five</code></pre>
+
+<h2 id="sec11">Scene updates</h2>
+<p class="catalogue-where"><a href="../lessons/106-scene-update-and-dirty-tracking.html">Lesson 106</a> · <code>GpuDriven/SceneUpdate.hpp</code></p>
+<p>Which objects changed since each frame in flight last saw them, turned into as few copies as possible — nearby dirty objects merged into one range — so only what moved is uploaded.</p>
+<pre><code>DirtyTracker dirty(10000u, 2u);                    // objects, frames in flight
+dirty.MarkDirty(17u);
+dirty.MarkDirty(19u);
+const std::vector&lt;CopyRange&gt; copies = dirty.TakeUploads(slot, sizeof(Material), 4u);
+// 17 and 19 are close enough to go as one copy</code></pre>
+
+<h2 id="sec12">Command tally</h2>
+<p class="catalogue-where"><a href="../lessons/110-measuring-what-the-cpu-stopped-doing.html">Lesson 110</a> · <code>Profiling/CommandTally.hpp</code></p>
+<p>The commands a frame records, counted — pipeline binds, descriptor binds, draws — for the CPU-driven way and the GPU-driven way, so the difference Part 4 makes is a number rather than a claim.</p>
+<pre><code>const CommandTally cpu = Tally(RecordCpuDriven(SortForState(visible), 64u));
+const CommandTally gpu = Tally(RecordGpuDriven(12u, 40u));   // materials, meshes
+LogInfo() &lt;&lt; LogCategoryName{&quot;Tally&quot;} &lt;&lt; cpu.commands &lt;&lt; &quot; commands CPU-driven, &quot;
+          &lt;&lt; gpu.commands &lt;&lt; &quot; GPU-driven&quot; &lt;&lt; End();</code></pre>
+
+<div class="bottom-nav">
+<a href="../reviews/chapter-4-5.html"><span class="arrow">←</span> Part 4 · Chapter 5 review</a>
+<a href="../lessons/114-acceleration-structure-basics.html" class="next">114. Engine: Acceleration structure basics <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

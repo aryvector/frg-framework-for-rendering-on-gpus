@@ -1,0 +1,30 @@
+//@@ step 10
+#version 450
+// The read: one invocation a cell of 8 x 8 texels of the source, which it reads whole and sums, r + g + b, into one
+// float. 64 texels in, 4 bytes out: what the run costs is the source's bytes.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source;
+layout(std430, set = 0, binding = 1) writeonly buffer Sums
+{
+    float sums[];
+};
+
+const int kCell = 8;
+
+void main()
+{
+    const ivec2 cells = textureSize(source, 0) / kCell;
+    const ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    if (cell.x >= cells.x || cell.y >= cells.y)
+        return;                                            // past the last cell: this invocation has none
+    float sum = 0.0;
+    for (int dy = 0; dy < kCell; ++dy)
+        for (int dx = 0; dx < kCell; ++dx)
+        {
+            const vec4 texel = texelFetch(source, cell * kCell + ivec2(dx, dy), 0);
+            sum += texel.r + texel.g + texel.b;
+        }
+    sums[cell.y * cells.x + cell.x] = sum;
+}
+//@@ end

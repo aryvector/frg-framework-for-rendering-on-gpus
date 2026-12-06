@@ -1,0 +1,72 @@
+FIXES1 of Lesson 118 "AS memory management" (for REVIEW1, 8 November 2026)
+
+1. Fixed. Test118AsMemory.cpp, "Scratch too small, or misaligned, is reported" (title unchanged) now also gives
+   ValidateAsPlan a OneAtATime plan with scratchBytes 2000, expecting "scratch 1, bytes 0 to 3000, runs past the scratch
+   buffer's 2000", and one with scratch offset 2 at 4, expecting "scratch 2 is at 4, not a multiple of 8"; its why and
+   hint say "however the builds are recorded". Both mutations added to renders/mutations.py ("validate: scratch
+   alignment unchecked one at a time", "validate: scratch end unchecked one at a time"): now CAUGHT, 19 of 20 each.
+2. Fixed. The alignment-0 test runs its calls through ZeroAlignmentChecks(): on Linux in a forked child (signals reset
+   to default, as Test78Robustness.cpp does), returning one bit per check, -1 when the child was killed; a stand-in's
+   exit code 86 is passed on so a missing function still reads as "waiting". On Windows the checks run in the process
+   (compiled with x86_64-w64-mingw32-g++ -fsyntax-only: no error; not run on Windows). Mutation "plan: zero alignment
+   divides": before, "5 of 20 passing ... 14 not run: the run stopped at the crash"; now "CAUGHT 19 of 20 passing,
+   FAILED An alignment of 0 is taken as 1", every other test run. Step 6 says so, and that Windows was not run.
+3. Fixed. REQUIRE on the vectors' sizes before indexing in "Scratch regions follow the device's alignment" and "Ranges
+   that only meet share no byte" (the alignment-0 checks test the sizes inside the child). Mutation "plan: batched
+   scratch offsets not pushed" added: before the fix it crashed the run (SIGSEGV, "16 not run"); now "CAUGHT 10 of 20
+   passing", ten FAILED lines, no crash.
+4. Fixed. The GPU test, after REQUIRE(ValidateAsPlan(...).empty()), checks the plan with the test's own code before
+   building: both offset lists of size 3, every structure and scratch region within storageBytes / scratchBytes, and no
+   two structures or scratch regions sharing a byte (REQUIRE_MESSAGE, "... share bytes in one build command: not
+   built"). So no combination of learner mistakes can record Step 4's crashing build in the shared process.
+5. Fixed. lesson.md Step 1: the whole VUID sentence, ending ", which is accessed by this command".
+6. Fixed. lesson.md Step 1: "Lesson 11's allocator already places many buffers in a few large blocks of memory, so a
+   buffer each is not an allocation each; it is still a VkBuffer each, placed at its own memory alignment, with an
+   address of its own to keep." No amount of waste is claimed.
+7. Fixed. lesson.md Step 1: "Two rules decide where things can go in them, one for the structures and one for the
+   scratch:"; the first bullet now says a structure lives at its creation offset.
+8. Fixed by measuring. renders/measure118.cpp case 4: one region at 0, three vkCmdBuildAccelerationStructuresKHR calls
+   in one command buffer, after each a barrier from ACCELERATION_STRUCTURE_BUILD / ACCELERATION_STRUCTURE_WRITE to
+   ACCELERATION_STRUCTURE_BUILD / READ | WRITE (BuildToBuild), in its own process. make.sh run 3 times: make.out md5
+   identical (2f91ab24...), words.out identical and unchanged; no line over 86 characters. Result: "three build
+   commands: finished", the same pixel counts, "the frame against case 1's: the same, pixel for pixel", "the layer:
+   nothing". lesson.md Step 1 names the barrier with the specification's words ("an access type of
+   (VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR)",
+   accelstructures.adoc 338-346); Step 4 reports case 4 and says plainly that the layer ran only its core checks
+   (synchronization validation off: no VkValidationFeaturesEXT, no layer settings file or VK_* environment here), so it
+   would not have reported a missing barrier. @outcome mentions the new case. @terminal ranges: Step 3 10-17 -> 10-18,
+   Step 4 18-22 -> 19-31.
+9. Fixed. lesson.md Step 5 bullet "What the offsets are counted from" (scratchBytes plus the alignment, the address
+   rounded up with AlignUp) and Step 8 @why "offsets from an aligned base".
+10. Fixed. lesson.md Step 6 rewritten: once every function is written the tests share one process; the GPU test asks
+    ValidateAsPlan, then checks the plan itself, and builds nothing whose regions share bytes; the alignment-0 test
+    runs in a child on Linux.
+11. Fixed. lesson.md Step 5 bullet "Builds, not updates": the plan uses buildScratch; updateScratch is for updates
+    (Lesson 116), which this plan does not place.
+12. Fixed by measuring. measure118.cpp prints, in cases 2 and 4, "the frame against case 1's: the same, pixel for
+    pixel" (Same() compares the two frames' files byte for byte); Step 3's terminal includes the line.
+13. Fixed. diagrams.py scratch(): three rows from make.out cases 1, 3 and 4, each region labelled (arrow at 0, square
+    at 41,368, triangle at 82,624; "arrow, square, triangle, all at 0"), each row's outcome ("right", "killed by signal
+    11", "right, the same picture"), and a two-line caption. Rendered with playwright and looked at; build: 0 texts
+    outside frames, 0 collisions.
+14. Fixed. lesson.md At work: "into one buffer kept for compacted structures ... That is common practice, not measured
+    here."
+15. Fixed. /tmp/bundle/fixits/118a/page.md @answer adds: "The mask is exact here because 256 is a power of two and
+    fixed; for an alignment read from the device, Lesson 118's plan divides instead, which is right for any alignment."
+    verify_fixits.sh 118a: ok, broken.txt/fixed.txt unchanged. This page is shown on Lesson 119's page; 119's
+    lesson.md was being edited by another agent at the time (modified 13:44 today), and build.sh 119 did not write its
+    page, so 119's page picks the sentence up at its next build.
+
+Also: the page's mutation sentence now "Of 25 small changes ..., all 25 were caught" (renders/mutations.out: 25
+mutation lines, 25 CAUGHT, 0 MISSED; unchanged 20 of 20; full run once).
+
+Checks run
+- renders/mutations.py, full run: as above.
+- simulate.py every, then simulate.py run ... 118: step 0: 0 of 16, step 8: 5 of 16, step 9: 16 of 16, final 16 of
+  16, upto exit 0. sim/ differs from before only in log timestamps and line numbers and in upto.txt's list of lessons.
+- tools/sync_test_titles.py --check: up to date (no title changed; still 16 tests).
+- bash /tmp/bundle/lessonkit/build.sh 118: 0 navigation faults, 0 diagram faults, 0 prose faults, 0 names flagged,
+  "signatures: all found"; term links each in their sense. The page's text searched for each change.
+- No change to AsMemory.hpp, the answer or refimpl.cpp.
+
+Left to the course owner: rebuilding Lesson 119's page once its current editor is done (for finding 15's sentence).

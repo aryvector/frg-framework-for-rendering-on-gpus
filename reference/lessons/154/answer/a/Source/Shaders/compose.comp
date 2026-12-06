@@ -1,0 +1,155 @@
+//@@ step 10
+#version 460
+
+// The compose: the picture, one invocation a pixel of it. On the left the view, lit. On the right four of the passes'
+// images at half size: the albedo, the sunlight, the bounce as traced and as filtered. Under them the strip: the frame
+// before's times, a bar a pass, and a tick for every image barrier the graph recorded this frame.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint padding;
+} scene;
+layout(set = 0, binding = 3, rgba8) uniform readonly image2D albedo;
+layout(set = 0, binding = 4, rgba32f) uniform readonly image2D position;
+//@@ step 11
+layout(set = 0, binding = 6, rgba16f) uniform readonly image2D direct;
+//@@ step 12
+layout(set = 0, binding = 7, rgba16f) uniform readonly image2D bounce;
+//@@ step 10
+layout(set = 0, binding = 8, rgba8) uniform writeonly image2D picture;
+//@@ step 13
+layout(set = 1, binding = 0, rgba16f) uniform readonly image2D filtered;   // the filter's result
+//@@ step 14
+
+layout(push_constant) uniform Strip
+{
+    float share[5];   // each pass's time over the frame's, in the frame before
+    uint  kind[5];    // 0 no time yet, 1 a time, 2 no time
+    uint  barriers;   // image barriers the graph recorded this frame
+    uint  passes;     // filter passes run: the app binds their result
+} strip;
+//@@ step 10
+
+//@@ step 11
+const vec3 kSun = vec3(1.8, 1.7, 1.5);   // bounce.comp's
+//@@ step 10
+const vec3 kHorizon = vec3(0.78, 0.82, 0.86), kZenith = vec3(0.30, 0.45, 0.75);
+const vec3 kBackground = vec3(0.07, 0.08, 0.10);
+//@@ step 14
+const vec3 kTrack = vec3(0.20, 0.20, 0.22);
+const vec3 kNoTime = vec3(0.85, 0.10, 0.10);
+const vec3 kBar[5] = vec3[5](vec3(0.95, 0.55, 0.15), vec3(0.90, 0.80, 0.25), vec3(0.35, 0.75, 0.40),
+                             vec3(0.30, 0.65, 0.95), vec3(0.75, 0.45, 0.90));
+const vec3 kTick = vec3(0.85, 0.90, 0.95);
+//@@ step 11
+
+// Light to the screen: x / (1 + x), then a gamma of 2.2.
+vec3 Show(vec3 x) { return pow(x / (1.0 + x), vec3(1.0 / 2.2)); }
+//@@ step 13
+
+vec3 Filtered(ivec2 at) { return imageLoad(filtered, at).rgb; }
+//@@ step 10
+
+// The sky as seen: from the horizon's haze to the zenith's blue, by how high the pixel's ray points.
+vec3 Sky(ivec2 at)
+{
+    const vec2 ndc = (vec2(at) + 0.5) / float(scene.view) * 2.0 - 1.0;
+    const vec4 far = inverse(scene.viewProjection) * vec4(ndc, 1.0, 1.0);
+    const vec3 d   = normalize(far.xyz / far.w - scene.eye.xyz);
+    return mix(kHorizon, kZenith, clamp(d.y * 2.0, 0.0, 1.0));
+}
+
+vec3 View(ivec2 at)
+{
+    if (imageLoad(position, at).w < 0.0)
+        return Sky(at);
+//@@ step 10 until 11
+    return pow(imageLoad(albedo, at).rgb, vec3(1.0 / 2.2));   // the albedo, until there is light
+//@@ step 11 until 12
+    const vec3 light = kSun * imageLoad(direct, at).r;
+//@@ step 12 until 13
+    const vec3 light = kSun * imageLoad(direct, at).r + imageLoad(bounce, at).rgb;
+//@@ step 13
+    const vec3 light = kSun * imageLoad(direct, at).r + Filtered(at);
+//@@ step 11
+    return Show(imageLoad(albedo, at).rgb * light);
+//@@ step 10
+}
+
+// One of the four half-size images: 0 the albedo, 1 the sunlight, 2 the bounce, 3 the bounce filtered.
+vec3 Thumbnail(uint which, ivec2 at)
+{
+    if (imageLoad(position, at).w < 0.0)
+        return kBackground;
+    if (which == 0u)
+        return pow(imageLoad(albedo, at).rgb, vec3(1.0 / 2.2));
+//@@ step 11
+    if (which == 1u)
+        return vec3(imageLoad(direct, at).r);
+//@@ step 12
+    if (which == 2u)
+        return Show(imageLoad(bounce, at).rgb);
+//@@ step 10 until 13
+    return kBackground;   // not made yet
+//@@ step 13
+    return Show(Filtered(at));
+//@@ step 10
+}
+//@@ step 14
+
+vec3 StripPixel(ivec2 at)   // at: from the strip's top left corner
+{
+    const int view = int(scene.view);
+    // The bars: one a pass, 14 rows each, 22 apart, from x = 16, view - 32 long.
+    const int length = view - 32;
+    for (int k = 0; k < 5; ++k)
+    {
+        const int top = 12 + 22 * k;
+        if (at.y < top || at.y >= top + 14 || at.x < 16 || at.x >= 16 + length)
+            continue;
+        if (strip.kind[k] == 0u)
+            return kTrack;
+        if (strip.kind[k] == 2u)
+            return kNoTime;
+        return at.x - 16 < max(4, int(strip.share[k] * float(length))) ? kBar[k] : kTrack;
+    }
+    // The ticks: one an image barrier, 8 pixels wide, 12 apart, from x = view + 32; room for 30.
+    const int tick = (at.x - (view + 32)) / 12;
+    if (at.x >= view + 32 && at.y >= 30 && at.y < 90 && (at.x - (view + 32)) % 12 < 8 && tick < 30)
+        return tick < int(strip.barriers) ? kTick : kTrack;
+    return kBackground;
+}
+//@@ step 10
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+    const int view = int(scene.view), half_ = view / 2;
+    vec3 c;
+    if (pixel.y >= view)
+//@@ step 10 until 14
+        c = kBackground;   // the strip, empty until there are times
+//@@ step 14
+        c = StripPixel(pixel - ivec2(0, view));
+//@@ step 10
+    else if (pixel.x < view)
+        c = View(pixel);
+    else
+    {
+        const ivec2 local = pixel - ivec2(view, 0);
+        const ivec2 cell  = local / half_;
+        c = Thumbnail(uint(cell.y * 2 + cell.x), (local % half_) * 2);
+    }
+    imageStore(picture, pixel, vec4(c, 1.0));
+}
+//@@ end

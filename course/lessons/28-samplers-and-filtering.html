@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>28. Samplers and filtering — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 28: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 28 · Samplers and filtering</p>
+<p class="rail-sub">Part 2 · Chapter 1 · Session 3</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">Two filters, one picture</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Where a texel's colour lives</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Four texels, three mixes</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The edges, and the address mode</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">The GPU's own arithmetic</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">The half texel, missed</span></a></li>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">Magnified and minified</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind basics"></span><span class="n">8</span><span class="t">Too many texels to a pixel</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind basics"></span><span class="n">9</span><span class="t">Anisotropic filtering</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind basics"></span><span class="n">10</span><span class="t">The task</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-work-it-out" style="color:inherit;text-decoration:none">Part 3 · Work it out</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind basics"></span><span class="n">11</span><span class="t">Linear filtering, whole</span></a></li>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind think"></span><span class="n">12</span><span class="t">Work it with numbers</span></a></li>
+<li data-step="step-13"><button type="button" class="tick" aria-label="Mark step 13 done"></button><a href="#step-13"><span class="kind think"></span><span class="n">13</span><span class="t">Your shader</span><span class="count">13/13</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-checks" style="color:inherit;text-decoration:none">Run the checks</a></p>
+<ol>
+<li data-step="step-14"><button type="button" class="tick" aria-label="Mark step 14 done"></button><a href="#step-14"><span class="kind quick"></span><span class="n">14</span><span class="t">Run the checks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 28 · Part 2 · Chapter 1 · Session 3</span></div>
+<div class="eyebrow">Part 2 · Chapter 1 · Shader</div>
+<h1><span class="emoji">🔬</span>Shader: Samplers and filtering</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 27, about ten minutes. A colleague's blue icon has a greyish line down both sides: before you
+open a hint, work out which two texel centres a linear sample reads at the icon's right edge, and at its left.</p>
+<div id="fixit-27a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 27a: The blue icon has an orange edge</strong><span class="fixit-who">a colleague's shader</span></div>
+<p>A colleague's icon shader, <code>icon.frag</code>, draws one icon of the UI's atlas over the whole picture. The atlas,
+<code>atlas.png</code>, is 8 by 4 texels: a blue icon of 4 by 4 on the left, its four columns four blues from dark to light, and
+an orange one on the right. The shader draws the blue one, with linear filtering "so the icon scales smoothly to any
+size", through a sampler that repeats (<code>shadertool</code>'s default). Users report a greyish line down both sides of every
+blue icon. The checks draw it 64 by 64. Fix <code>icon.frag</code>; keep <code>texture()</code> and the linear filtering.</p><pre><code>Fixit 27a - The blue icon has an orange edge
+
+[1/2] checking icon.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 27 · The blue icon has an orange edge
+
+<span class="failed">  FAILED   Its right edge is the lightest blue</span>
+           pixel (63, 32) is rgb(160, 151, 147), expected rgb(90, 160, 250)
+           within 2
+
+           Why this matters
+             The last column of pixels is inside the icon's last column of
+             texels, rgb(90, 160, 250). Orange there is the neighbouring icon's
+             colour; a blend of the last two blues means the coordinate was
+             kept too far in.
+
+<span class="failed">  FAILED   Its left edge is the darkest blue</span>
+           pixel (0, 32) is rgb(128, 103, 115), expected rgb(30, 70, 190)
+           within 2
+
+           Why this matters
+             The first column of pixels is inside the icon's first column of
+             texels, rgb(30, 70, 190).
+
+<span class="failed">  FAILED   The corner is the icon's too</span>
+           pixel (63, 63) is rgb(160, 151, 147), expected rgb(90, 160, 250)
+           within 2
+
+           Why this matters
+             The bottom-right corner is the last column's blue as well.
+
+
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit\27a-the-blue-icon-has-an-orange-edge\build\picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre><p>The middle of the icon is right. Both side edges are greyish, nearly half their own blue and half orange: rgb(160, 151,
+147) on the right, rgb(128, 103, 115) on the left.</p><p>Run it from the course folder: <code>FixIt.bat 27a</code>. The code is in <code>fixit/27a-the-blue-icon-has-an-orange-edge</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 27, Steps 2 and 8: a linear sample reads the two texel centres either side of its coordinate. At the icon's right
+edge, s = 4/8, which two columns are they, and whose are they? At its left edge, s = 0, what does the sampler's
+address mode make of column -1?</p></details><details><summary>Hint 2: what it means</summary><p>At the right edge the two columns are 3, the blue icon's last, and 4, the orange icon's first: the neighbour bleeds
+in, and no address mode can stop it, because that edge is inside the texture. At the left edge, column -1 is wrapped
+by the sampler's <code>REPEAT</code> to column 7, the orange icon's last. A coordinate kept between the centres of the icon's
+first and last texels, half a texel in from each edge, reads only the icon's own texels.</p></details><details><summary>Answer</summary><pre><code>void main()
+{
+    vec2 uv = kIcon.xy + v_uv * kIcon.zw;      // v_uv runs 0 to 1 across the picture
+    // Linear filtering reads the two texel centres either side of uv: kept half a texel inside the icon, both are the
+    // icon's own (Lesson 27, Step 8).
+    vec2 halfTexel = 0.5 / vec2(textureSize(u_atlas, 0));
+    uv = clamp(uv, kIcon.xy + halfTexel, kIcon.xy + kIcon.zw - halfTexel);
+    out_color = texture(u_atlas, uv);
+}
+</code></pre>
+<p>Half a texel is <code>0.5 / size</code> of the whole atlas, 1/16 across here, because the coordinate is a fraction of the whole
+atlas, not of the icon. Clamped, the right edge samples at the centre of column 3 and the left at the centre of column
+0: linear filtering there reads that one texel alone. (Half a texel counted in the icon's own size, 0.5 / 4 = 1/8,
+would keep the coordinate too far in: the edge would blend the last two blues, and the checks of the edges find it.) The outermost half texel of
+the icon is drawn as its edge texel,
+stretched a little, which is the price; atlases built for scaling also leave a border of repeated edge texels around
+each icon, so the inset costs nothing visible, and mipmaps need that border wider still (Lesson 27, Step 8).</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/28-step-13.png" width="256" height="256" alt="The finished picture"></figure><pre><code>Lesson 28 · Samplers and filtering
+<span class="ok">  ok       Inside the image, both channels are blended</span>
+<span class="ok">  ok       Near the left, far down</span>
+<span class="ok">  ok       Near the right, high up</span>
+<span class="ok">  ok       The first half texel holds the edge colour</span>
+<span class="ok">  ok       So does the last</span>
+<span class="ok">  ok       The top edge too</span>
+<span class="ok">  ok       And the bottom</span>
+<span class="ok">  ok       The top-left corner is the first texel</span>
+<span class="ok">  ok       The bottom-right corner is the last</span>
+<span class="ok">  ok       The texels are read by number</span>
+<span class="ok">  ok       The shader asks the texture its size</span>
+<span class="ok">  ok       No filtered sample is used</span>
+<span class="ok">  ok       Not even an explicit-level sample</span>
+  13 of 13 passing.</code></pre></div>
+<p>What a sampler's filter does with the texels around a coordinate: nearest takes one, linear blends four, and which of
+the sampler's filters applies depends on whether the texture is drawn larger or smaller than it is. Measured on the
+course's GPU: the half texel every hand-written filter must subtract, how close a filter written by hand comes to the
+GPU's (within one level of 255), and a floor drawn to the horizon with five samplers, where minification goes wrong
+and anisotropic filtering puts it partly right. Then you write linear filtering by hand, with no lines given, until the
+thirteen checks in <code>shader-specs/lesson28.spec</code> and the one in <code>shader-specs/lesson28-6x4.spec</code> pass.</p>
+<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, forty-five of reading with measurements, then six
+questions and one shader of your own, with no lines given.</p>
+<div class="fig"><!-- diagram:l28-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l28-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="160" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="90.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#44337A">Steps 1 to 9</text>
+  <text x="90.0" y="59.3" text-anchor="middle" font-size="12" fill="#44337A">filters, measured</text>
+  <line x1="172" y1="47" x2="186" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l28-route)"/>
+  <rect x="188" y="22" width="110" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="243.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">Step 10</text>
+  <text x="243.0" y="59.3" text-anchor="middle" font-size="12" fill="#2D3748">the task</text>
+  <line x1="300" y1="47" x2="314" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l28-route)"/>
+  <rect x="316" y="22" width="280" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="456.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">Steps 11 to 13</text>
+  <text x="456.0" y="59.3" text-anchor="middle" font-size="12" fill="#1A365D">the filter, six numbers, your shader</text>
+  <line x1="598" y1="47" x2="612" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l28-route)"/>
+  <rect x="614" y="22" width="136" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="682.0" y="43.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1C4532">Step 14</text>
+  <text x="682.0" y="59.3" text-anchor="middle" font-size="12" fill="#1C4532">13 and 1 checks</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps ask you to write nothing new (they run the checks, or read a measurement), and their explanation is short. <span class="chip think">think it through</span> steps are where the mistakes live, and they get the reasoning in full.</p><p>The <span class="chip think">think it through</span> steps here are questions answered with a number, then a shader of your own. Each has a hint first and then the answer, folded away: work yours first, open mine to compare. The picture above is the finished one, with what <code>shadertool</code> printed for it, from a real run.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · Two filters, one picture">
+<h3><span class="num">Step 1</span>Two filters, one picture</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Four words from earlier lessons come first, because every line of this one uses them.</p>
+<ul>
+<li>A <em>texel</em> is one element of an image, as a pixel is one element of the screen (Lesson 26, Step 1). An image 8 wide
+  and 8 high has 64 texels, in columns 0 to 7 from the left and rows 0 to 7 from the top.</li>
+<li>A <em>texture</em> is an image a shader reads. In GLSL it is <code>uniform sampler2D u_tex</code>, and <code>texture(u_tex, uv)</code> reads it
+  at a coordinate <code>uv</code> from 0 to 1 on each axis, whatever the image's size (Lesson 27, Step 1). Vulkan's specification
+  calls the two numbers (s, t): s across, t down.</li>
+<li>A <em>sampler</em> is the small object that says how a shader reads an image: how it combines the texels around a
+  coordinate, and what happens past the edge. It holds no image data (Lesson 26, Step 10).</li>
+<li>A <em>level</em> is one of the 256 values, 0 to 255, that one channel's byte holds (Lesson 04, Step 6).</li>
+</ul>
+<p>Lesson 27 was about the coordinate, and what a sampler does with one outside the image. This lesson is about what it
+does inside.
+A <dfn id="term-texture-filter" data-forms="filter|filters|filtering" data-def="What a sampler does with the texels around a coordinate: nearest takes the one the coordinate lies in, linear blends the nearest centres by distance.">filter</dfn>
+is what a sampler does with the texels around a coordinate. There are two:</p>
+<ul>
+<li><em>nearest</em> takes the one texel the coordinate lies in: on an image 8 wide, column floor(s × 8) (Lesson 27, Step 1);</li>
+<li><em>linear</em> blends the texels nearest the coordinate by how close it is to each (Lesson 27, Step 2); Steps 2 to 4 take
+  it apart.</li>
+</ul>
+<p><code>texels.png</code> (Lesson 27, Step 1: 8 by 8, texel (i, j) is rgb(16 + 32 i, 16 + 32 j, 96)) drawn over 256 by 256 pixels,
+32 pixels to a texel, with each:</p>
+<figure class="render"><div class="row"><img src="images/28-nearest.png" width="256" height="256" alt="texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone."><img src="images/28-linear.png" width="256" height="256" alt="texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone."></div><figcaption>texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone.</figcaption></figure>
+<p>Along row 100, the red channel (which counts columns):</p>
+<pre><code>== texels.png magnified to 256 x 256 (32 pixels a texel), clamp to edge: nearest and linear, red along row 100
+  x           0    8   15   16   17   31   32   47   48   63   64  239  240  247  255
+  nearest    16   16   16   16   16   16   48   48   48   48   80  240  240  240  240
+  linear     16   16   16   17   18   32   33   48   49   64   65  240  240  240  240</code></pre>
+<p>Nearest keeps each texel's red for 32 pixels and jumps 32 levels at once. Linear climbs one level a pixel, and is
+flat only in the first 16 pixels and the last 16: half a texel at each end, where there is nothing further out to
+blend with (Step 4 says why, and Step 5 why pixel 239 already shows 240). The choice of filter is a choice of picture,
+not of quality: nearest is right for pixel art, and for anything whose texels are numbers rather than colours, such as
+material <span class="no-term">ids</span>; linear for anything meant to look smooth.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Where a texel's colour lives</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Where a texel&#x27;s colour lives">
+<h3><span class="num">Step 2</span>Where a texel's colour lives</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A texel is a small square, and its colour belongs to its centre. On an image 8 wide, the centre of column i is at
+s = (i + 0.5) / 8 (Lesson 27, Step 1). Linear filtering blends the two centres either side of the coordinate, so the
+position that matters is measured from centres, not from the image's corner. Vulkan's specification (Vulkan-Docs
+1.4.357, which every quotation on this page is from; the passages are in <code>lessons/renders/28/quotes.excerpt.txt</code>) first
+turns the coordinate into texels, u = s × the width (0 at the left edge, 8 at the right on an image 8 wide), and then
+works from u − 0.5:</p>
+<div class="fig"><!-- diagram:l28-centres -->
+<svg viewBox="0 0 760 214" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l28-centres" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a texel&#x27;s colour belongs to its centre: positions are measured from centres, half a texel in</text>
+  <rect x="60.0" y="48.0" width="160.0" height="40.0" fill="rgb(16,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <circle cx="140.0" cy="68" r="4" fill="#FFFFFF"/>
+  <text x="68" y="73" text-anchor="start" font-size="11" fill="#FFFFFF">texel 0</text>
+  <text x="140.0" y="106" text-anchor="middle" font-size="11" fill="#2D3748">centre 0.5</text>
+  <rect x="220.0" y="48.0" width="160.0" height="40.0" fill="rgb(48,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <circle cx="300.0" cy="68" r="4" fill="#FFFFFF"/>
+  <text x="228" y="73" text-anchor="start" font-size="11" fill="#FFFFFF">texel 1</text>
+  <text x="300.0" y="106" text-anchor="middle" font-size="11" fill="#2D3748">centre 1.5</text>
+  <rect x="380.0" y="48.0" width="160.0" height="40.0" fill="rgb(80,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <circle cx="460.0" cy="68" r="4" fill="#FFFFFF"/>
+  <text x="388" y="73" text-anchor="start" font-size="11" fill="#FFFFFF">texel 2</text>
+  <text x="460.0" y="106" text-anchor="middle" font-size="11" fill="#2D3748">centre 2.5</text>
+  <rect x="540.0" y="48.0" width="160.0" height="40.0" fill="rgb(112,16,96)" stroke="#FFFFFF" stroke-width="1"/>
+  <circle cx="620.0" cy="68" r="4" fill="#FFFFFF"/>
+  <text x="548" y="73" text-anchor="start" font-size="11" fill="#FFFFFF">texel 3</text>
+  <text x="620.0" y="106" text-anchor="middle" font-size="11" fill="#2D3748">centre 3.5</text>
+  <text x="60" y="122" text-anchor="middle" font-size="10" fill="#718096">0</text>
+  <text x="220" y="122" text-anchor="middle" font-size="10" fill="#718096">1</text>
+  <text x="380" y="122" text-anchor="middle" font-size="10" fill="#718096">2</text>
+  <text x="540" y="122" text-anchor="middle" font-size="10" fill="#718096">3</text>
+  <text x="700" y="122" text-anchor="middle" font-size="10" fill="#718096">4</text>
+  <line x1="348.0" y1="42.0" x2="348.0" y2="94.0" stroke="#C53030" stroke-width="1.5"/>
+  <text x="348.0" y="38" text-anchor="middle" font-size="11" fill="#C53030">a sample at 1.8 texels</text>
+  <text x="20" y="150" text-anchor="start" font-size="12" fill="#2D3748">From centres: 1.8 - 0.5 = 1.3. The centres either side are texel 1&#x27;s and texel 2&#x27;s, and the sample is 0.3</text>
+  <text x="20" y="168" text-anchor="start" font-size="12" fill="#2D3748">of the way from the first to the second: 70% texel 1, 30% texel 2.</text>
+  <text x="20" y="194" text-anchor="start" font-size="12" fill="#C53030">Without the half: 1.8 gives texels 1 and 2 again, but 0.8 of the way: 20% and 80%.</text>
+</svg></div>
+<p>In the specification's words, the two texels are i0 = floor(u − shift) and i1 = i0 + 1, where "shift = 0.5" for an
+ordinary image, and the weight of the second is α = frac(u − shift).</p>
+<ul>
+<li><code>floor(x)</code> is the whole number at or below x (Lesson 07, Step 2): floor(1.3) is 1, and floor(−0.3) is −1.</li>
+<li>frac(x) is the specification's x − floor(x): how far x is past that whole number. frac(1.3) is 0.3, and
+  frac(−0.3) is 0.7.</li>
+</ul>
+<p>Down the image, the same with t, the height, v = t × the height, j0, j1 and the weight β.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Four texels, three mixes</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Four texels, three mixes">
+<h3><span class="num">Step 3</span>Four texels, three mixes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>In two dimensions there are four centres around the coordinate, and each gets a weight from both axes. The
+specification: the weights are "(1 - α)" for i0 and "α" for i1 across, "(1 - β)" and "β" down, and the result is the
+sum of each texel times its two weights. Written as three blends, the same arithmetic:</p>
+<div class="fig"><!-- diagram:l28-four -->
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l28-four" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">linear filtering in 2D: the four centres around the sample, weighted by how close it is to each</text>
+  <rect x="90" y="50" width="150" height="150" fill="none" stroke="#A0AEC0" stroke-dasharray="4 3"/>
+  <circle cx="90" cy="50" r="6" fill="#2B6CB0"/>
+  <text x="80" y="40" text-anchor="end" font-size="11" fill="#2D3748">i0, j0</text>
+  <circle cx="240" cy="50" r="6" fill="#2B6CB0"/>
+  <text x="250" y="40" text-anchor="start" font-size="11" fill="#2D3748">i1, j0</text>
+  <circle cx="90" cy="200" r="6" fill="#2B6CB0"/>
+  <text x="80" y="220" text-anchor="end" font-size="11" fill="#2D3748">i0, j1</text>
+  <circle cx="240" cy="200" r="6" fill="#2B6CB0"/>
+  <text x="250" y="220" text-anchor="start" font-size="11" fill="#2D3748">i1, j1</text>
+  <circle cx="135.0" cy="140.0" r="5" fill="#C53030"/>
+  <text x="143.0" y="144.0" text-anchor="start" font-size="12" fill="#C53030">the sample</text>
+  <line x1="90.0" y1="140.0" x2="135.0" y2="140.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="112.5" y="156.0" text-anchor="middle" font-size="10" fill="#C53030">α = 0.3</text>
+  <line x1="135.0" y1="50.0" x2="135.0" y2="140.0" stroke="#C53030" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="169.0" y="95.0" text-anchor="middle" font-size="10" fill="#C53030">β = 0.6</text>
+  <text x="330" y="66" text-anchor="start" font-size="12" fill="#2D3748">i0, j0: the centre at or before it on each axis; i1, j1: the next</text>
+  <text x="330" y="92" text-anchor="start" font-size="12" fill="#2D3748">weight of (i0, j0): (1 - α)(1 - β) = 0.7 x 0.4 = 0.28</text>
+  <text x="330" y="112" text-anchor="start" font-size="12" fill="#2D3748">weight of (i1, j0): α (1 - β) = 0.3 x 0.4 = 0.12</text>
+  <text x="330" y="132" text-anchor="start" font-size="12" fill="#2D3748">weight of (i0, j1): (1 - α) β = 0.7 x 0.6 = 0.42</text>
+  <text x="330" y="152" text-anchor="start" font-size="12" fill="#2D3748">weight of (i1, j1): α β = 0.3 x 0.6 = 0.18</text>
+  <text x="330" y="178" text-anchor="start" font-size="12" fill="#2D3748">They add up to 1. The same, as three blends:</text>
+  <text x="330" y="198" text-anchor="start" font-size="12" fill="#2D3748">the two upper centres blended by α, the two lower by α,</text>
+  <text x="330" y="218" text-anchor="start" font-size="12" fill="#2D3748">then those two results blended by β.</text>
+  <text x="20" y="252" text-anchor="start" font-size="12" fill="#2D3748">The nearest centre gets the most: the sample is 0.3 across and 0.6 down, so (i0, j1), 0.42.</text>
+  <text x="20" y="272" text-anchor="start" font-size="12" fill="#2D3748">α is how far the sample is past i0 across, β how far past j0 down, each from 0 to 1 (Step 11 uses the same names).</text>
+</svg></div>
+<p>Each blend is <code>mix(a, b, t)</code>, Lesson 04, Step 5's built-in: a × (1 − t) + b × t, which is a at t = 0 and b at t = 1.
+Blending across first and then down, or down first and then across, gives the same result: each texel's share is the
+product of its two weights either way. And each colour channel is blended on its own, with the same weights, which is
+why the checks can read red for the blend across and green for the blend down.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The edges, and the address mode</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · The edges, and the address mode">
+<h3><span class="num">Step 4</span>The edges, and the address mode</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Within half a texel of the image's edge, one of the two centres is outside the image: at the left edge, u − 0.5 is
+below 0, so i0 is −1. What column −1 means is the sampler's <em>address mode</em>: what it does with a texel number outside
+the image, set per axis (Lesson 27, Step 4). It applies to i0 and i1 alike.</p>
+<ul>
+<li><em>Clamp to edge</em> makes column −1 column 0. Both texels are then column 0, and the colour is flat to the edge: Step
+  1's first 16 pixels.</li>
+<li><em>Repeat</em> makes column −1 column 7, the far side, which is blended in (Lesson 27, Step 2 measured it).</li>
+</ul>
+<p>A filter written by hand has to do the same: give each of the four texel numbers to the address mode before it reads
+the texel. This lesson's checks use clamp to edge.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · The GPU's own arithmetic</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · The GPU&#x27;s own arithmetic">
+<h3><span class="num">Step 5</span>The GPU's own arithmetic</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>texelFetch(u_tex, ivec2(i, j), 0)</code> reads texel (i, j) by its number, with no filter and no address mode (Lesson 27,
+Step 6). A linear filter written by hand is four of them and three <code>mix</code>. Against the linear filter of the course's
+GPU, Mesa's lavapipe on Windows 11, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, at three sizes:</p>
+<pre><code>== linear by hand (four texelFetch: texels from floor(u - 0.5), weights from its fraction) against the GPU's linear filter
+  256 x 256: 14239 of 65536 pixels differ, by at most 1 in a channel
+  250 x 250: 6331 of 62500 pixels differ, by at most 1 in a channel
+  171 x 171: 3641 of 29241 pixels differ, by at most 1 in a channel</code></pre>
+<p>Never more than one level apart, out of 255, on this GPU. Its sampler rounds the filtered value to a whole level
+before the shader sees it, and rounds a value exactly half way up (Step 1's row: 16.5 became 17 at pixel 16, and 239.5
+became 240 at pixel 239). The specification requires neither: on precision it says only that the weights keep the
+device's <code>subTexelPrecisionBits</code> of fraction (the box below). The filter by hand is floating point, rounded only when
+the picture is stored, and there a value on or near a half can go either way. At 256 by 256 that is nearly every
+pixel: more than half a texel from the edges, the exact red at pixel x is x + 0.5. So the checks, whose colours were taken from the course's GPU, allow 1.</p>
+<details><summary>Deeper: what the one level is made of</summary><p>One shader can hold both filters, because <code>texelFetch</code> does not go through the sampler: bound to a linear sampler, it
+compares the sampler's value with the value by hand before either is stored (<code>precision.py</code>, in the maintainer's
+copy), on the course's GPU:</p><pre><code>== is the GPU's filtered value a whole level before it is stored? Its distance from the nearest whole level
+  256 x 256: GPU largest 0.000 of a level (0 pixels above 0.002); by hand largest 0.500 (57344 pixels above 0.002)
+  250 x 250: GPU largest 0.000 of a level (0 pixels above 0.002); by hand largest 0.496 (54000 pixels above 0.002)
+  171 x 171: GPU largest 0.000 of a level (0 pixels above 0.002); by hand largest 0.498 (25308 pixels above 0.002)
+== the GPU's value less the value by hand, before either is stored: the largest difference in red, in levels
+  256 x 256: largest 0.502 of a level
+  250 x 250: largest 0.561 of a level
+  171 x 171: largest 0.561 of a level</code></pre><p>The sampler's value is a whole level already; the value by hand is up to half a level from one. So before storing,
+the two are up to half a level apart at 256 by 256 (the 0.502 is a half, to the measurement's step of 1/255 of a
+level). What each filter made of the 57,344 red values from pixel 16 to 239, each exactly halfway between two levels:</p><pre><code>== 256 x 256, red in columns 16 to 239 (exact value x + 0.5): the value by hand before it is stored, against what is stored
+  above the half, x even, by hand stored x+1, GPU stored x+1: 20960
+  above the half, x odd, by hand stored x+1, GPU stored x+1: 17152
+  below the half, x even, by hand stored x+0, GPU stored x+1: 48
+  below the half, x odd, by hand stored x+0, GPU stored x+1: 16
+  exactly the half, x even, by hand stored x+0, GPU stored x+1: 7664
+  exactly the half, x odd, by hand stored x+1, GPU stored x+1: 11504
+  red differs at 7728 of 57344</code></pre><p>The sampler made every one x + 1. The filter by hand landed exactly on the half at 19,168 of them, a hair above it
+at 38,112, and a hair below at 64. Stored in 8 bits, a hair above became x + 1 and a hair below x. A value exactly on
+the half went to the even level of the two on the course's GPU (16.5 to 16, 17.5 to 18), which Vulkan allows: a value
+between two levels may be stored as either, and "Implementations should round to nearest". So red differs at 7,728
+pixels: the 7,664 exact halves with an even x, and the 64 below. The rest of the 14,239 pixels that differ do so in
+green, which is blended the same way down the rows (blue is 96 in every texel, so no blend can move it).</p>
+<p>At 250 and 171 pixels the two values are up to 0.561 of a level apart before storing: 0.06 more than rounding to a
+whole level explains. The specification says of the weights only that "the number of fraction bits retained is
+specified by" <code>subTexelPrecisionBits</code>, and of that limit, "Sub-texel values calculated during image sampling will snap
+to these <span class="no-term">locations</span> when generating the filtered results". The course's GPU's <code>subTexelPrecisionBits</code> is 8
+(<code>lessons/renders/28/claims.out</code>): 2^8 = 256 steps between two centres, where the filter by hand keeps its weights in
+full floating point. Whether a weight is rounded to a step or cut is not said:</p>
+<ul>
+<li>rounded to the nearest 1/256, a weight is up to 1/512 out, and 1/512 of the 32 levels between neighbouring texels is
+  0.0625: the measured 0.06 fits that;</li>
+<li>cut, it is up to 1/256 out: 0.125 of a level.</li>
+</ul>
+<p>The measurement fits rounded weights of 8 bits; it does not prove them. A device of Vulkan 1.0 to 1.3 may keep as few
+as 4 bits (the required minimum of <code>subTexelPrecisionBits</code>; a device of Vulkan 1.4 must keep 8). On <code>texels.png</code>, whose
+neighbouring texels differ by 32 levels, a weight rounded to 1/16 is up to 1 level out and one cut is less than 2 out.
+Once stored, with every value stored to the nearest level, the two filters could then be up to 2 levels apart either
+way. Vulkan also allows a store to the farther of a value's two levels (it says only that implementations "should"
+round to nearest); then the two could be up to 2 apart with rounded weights and up to 3 with cut ones. More on a
+texture with sharper steps (black beside white differ by 255). None of that can be measured here.</p></details>
+<div class="step-next"><a href="#step-6">Next: Step 6 · The half texel, missed</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · The half texel, missed">
+<h3><span class="num">Step 6</span>The half texel, missed</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The usual mistake in a filter by hand is to work from u, not u − 0.5. Against the course's GPU's filter:</p>
+<pre><code>== the same by hand without the half-texel shift (p = uv * size), against the GPU, 256 x 256
+  65212 of 65536 pixels differ, by at most 16; red along row 100:
+  x            16   48   80  112
+  GPU          17   49   81  113
+  no shift     32   64   96  129</code></pre>
+<figure class="render"><img src="images/28-noshift.png" width="256" height="256" alt="The filter by hand without the half texel, 256 by 256."><figcaption>The filter by hand without the half texel, 256 by 256.</figcaption></figure>
+<p>Every pixel shows the colour from 16 pixels, half a texel, further on: away from the edges every colour is 16 levels
+too high, 15 or 16 once stored. Seen alone, the picture looks fine: smooth, the right colours in the right order. That
+is what makes it a bug that ships: it shows only beside something drawn right, such as a line in a texture that should
+meet a line in the geometry, and is half a texel off instead.</p>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Magnified and minified</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-7" data-title="Step 7 · Magnified and minified">
+<h3><span class="num">Step 7</span>Magnified and minified</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Close up, one texel covers many pixels: the texture is <em>magnified</em>. Far away, one pixel covers many texels: it is
+<em>minified</em>.</p>
+<p>The GPU tells them apart by λ (lambda), the <em>level of detail</em>: a number it works out from how fast the coordinate
+changes between neighbouring pixels. That change is a derivative (Lesson 07, Step 4: how much a value changes from one
+pixel to the next, computed within a quad of 2 by 2 pixels). λ is 0 at one texel a pixel and 1 at two; Lesson 29,
+Steps 2 and 3, work it out. The specification:
+"If λ is less than or equal to zero, the texture is said to be magnified, and the filter mode within a mip level is
+selected by the magFilter in the sampler. If λ is greater than zero, the texture is said to be minified, and the
+filter mode within a mip level is selected by the minFilter":</p>
+<div class="fig"><!-- diagram:l28-magmin -->
+<svg viewBox="0 0 760 256" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l28-magmin" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">a sample</text>
+  <text x="235.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">λ, the level of detail: how fast the coordinate</text>
+  <text x="235.0" y="66.3" text-anchor="middle" font-size="12" fill="#2D3748">changes from pixel to pixel (Lesson 29)</text>
+  <line x1="235.0" y1="78" x2="235.0" y2="110" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l28-magmin)"/>
+  <rect x="20" y="112" width="430" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="132.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">λ ≤ 0</text>
+  <text x="235.0" y="148.3" text-anchor="middle" font-size="12" fill="#652B19">a texel covers a pixel or more: magnified</text>
+  <line x1="235.0" y1="160" x2="235.0" y2="192" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l28-magmin)"/>
+  <text x="243.0" y="181.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="112.0" width="230" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="635.0" y="132.3" text-anchor="middle" font-size="12" fill="#1C4532">magFilter</text>
+  <text x="635.0" y="148.3" text-anchor="middle" font-size="12" fill="#1C4532">near the camera, a close-up</text>
+  <line x1="450" y1="136.0" x2="518" y2="136.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l28-magmin)"/>
+  <text x="481.0" y="130.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="194" width="430" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="214.3" text-anchor="middle" font-size="12" fill="#1C4532">minFilter, and mipmapMode between levels</text>
+  <text x="235.0" y="230.3" text-anchor="middle" font-size="12" fill="#1C4532">many texels to a pixel: minified, far away</text>
+</svg></div>
+<p>So a sampler has two filters, <code>magFilter</code> and <code>minFilter</code>; your framework's <code>SamplerBuilder</code> sets them with
+<code>SetMagFilter</code> and <code>SetMinFilter</code> (Lesson 26, Step 22). An image's <em>mip levels</em> are its full-size picture, level 0,
+and its halvings, each half the width and height of the one before, rounded down (Lesson 26, Step 1). A third setting,
+the <em>mipmap mode</em>, says how a minified sample chooses between mip levels.</p>
+<p>A floor drawn to the horizon has both cases in one picture: near the bottom of the picture a texel covers several
+pixels, near the horizon many texels share a pixel. The shader in the box below works the floor out per pixel, and
+draws it with <code>checks.png</code> (in <code>shader-specs/</code>), a checkerboard of 4-texel squares, with three samplers:</p>
+<figure class="render"><div class="row"><img src="images/28-floor-nearest.png" width="256" height="256" alt="The floor with three samplers: nearest without mipmaps (left), linear without mipmaps (middle), and nearest when magnified with linear and mipmaps when minified (right)."><img src="images/28-floor-linear-nomips.png" width="256" height="256" alt="The floor with three samplers: nearest without mipmaps (left), linear without mipmaps (middle), and nearest when magnified with linear and mipmaps when minified (right)."><img src="images/28-floor-magnearest.png" width="256" height="256" alt="The floor with three samplers: nearest without mipmaps (left), linear without mipmaps (middle), and nearest when magnified with linear and mipmaps when minified (right)."></div><figcaption>The floor with three samplers: nearest without mipmaps (left), linear without mipmaps (middle), and nearest when magnified with linear and mipmaps when minified (right).</figcaption></figure>
+<details><summary>The floor&#x27;s shader, to draw these yourself</summary><pre><code>#version 450
+// A floor to the horizon, worked out per pixel in one draw that covers the whole picture (a full-screen pass): the
+// lower part of the picture is near and the texture magnified, the part near the horizon is far and the texture
+// minified, many texels to a pixel.
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+void main()
+{
+    vec2 p = v_uv * 2.0 - 1.0;                     // -1 to 1 across, and down from the top
+    float below = p.y + 0.1;                       // how far below the horizon, a little above the middle
+    float depth = 1.0 / max(below, 0.02);          // how far away the floor is at this pixel
+    vec2 uv = vec2(p.x * depth, depth) * 0.25;     // the floor's own coordinates: a quarter of a copy per unit
+    vec4 floorColour = texture(u_tex, uv);
+    out_color = below &gt; 0.0 ? floorColour : vec4(0.35, 0.55, 0.85, 1.0);
+}
+</code></pre>
+<p>It is <code>lessons/renders/28/floor.frag</code>. At a command prompt in your course folder, draw it with each sampler; each line
+writes <code>floor.png</code> there, so open it after each one:</p>
+<pre><code>shadertool.bat --file lessons/renders/28/floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter nearest --no-mips
+shadertool.bat --file lessons/renders/28/floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter linear --no-mips
+shadertool.bat --file lessons/renders/28/floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --mag-filter nearest --min-filter linear --mip-filter linear
+shadertool.bat --file lessons/renders/28/floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter linear
+shadertool.bat --file lessons/renders/28/floor.frag --headless --out floor.png --size 256 256 --texture shader-specs/checks.png --filter linear --anisotropy 16
+</code></pre></details>
+<p>Near the bottom, nearest keeps the squares' edges hard and linear softens them (the right-hand picture is nearest
+there). Near the horizon, the left and middle pictures break up into noise and stripes that are not in the texture.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Too many texels to a pixel</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · Too many texels to a pixel">
+<h3><span class="num">Step 8</span>Too many texels to a pixel</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>The noise near the horizon is <em>aliasing</em>: a pattern in the picture that is not in the texture, because each pixel read
+too few of the texels it covers. A pixel there covers dozens of texels, light and dark:</p>
+<div class="fig"><!-- diagram:l28-footprint -->
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l28-footprint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="20" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">what one pixel covers on the texture: a small square close up, a long thin shape far away</text>
+  <rect x="20" y="40" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="60" y="40" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="100" y="40" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="140" y="40" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="20" y="80" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="60" y="80" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="100" y="80" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="140" y="80" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="20" y="120" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="60" y="120" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="100" y="120" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="140" y="120" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="20" y="160" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="60" y="160" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="100" y="160" width="40" height="40" fill="#CBD5E0"/>
+  <rect x="140" y="160" width="40" height="40" fill="#E2E8F0"/>
+  <rect x="70" y="90" width="14" height="14" fill="none" stroke="#C53030" stroke-width="2"/>
+  <text x="100" y="216" text-anchor="middle" font-size="11" fill="#2D3748">close up: inside one texel</text>
+  <text x="100" y="232" text-anchor="middle" font-size="11" fill="#718096">magnified, λ below 0</text>
+  <rect x="220" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="240" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="260" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="280" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="300" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="320" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="340" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="360" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="220" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="240" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="260" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="280" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="300" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="320" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="340" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="360" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="220" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="240" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="260" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="280" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="300" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="320" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="340" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="360" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="220" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="240" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="260" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="280" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="300" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="320" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="340" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="360" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="220" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="240" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="260" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="280" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="300" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="320" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="340" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="360" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="220" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="240" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="260" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="280" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="300" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="320" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="340" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="360" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="220" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="240" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="260" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="280" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="300" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="320" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="340" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="360" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="220" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="240" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="260" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="280" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="300" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="320" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="340" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="360" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <ellipse cx="300" cy="120" rx="10" ry="70" fill="none" stroke="#C53030" stroke-width="2"/>
+  <rect x="230" y="50" width="140" height="140" fill="none" stroke="#2B6CB0" stroke-width="2" stroke-dasharray="5 3"/>
+  <text x="300" y="216" text-anchor="middle" font-size="11" fill="#2D3748">far: 7 texels long, 1 wide</text>
+  <text x="300" y="232" text-anchor="middle" font-size="11" fill="#718096">one mip level fits the long side (blue):</text>
+  <text x="300" y="248" text-anchor="middle" font-size="11" fill="#718096">blurred across as much as along</text>
+  <rect x="440" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="460" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="480" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="500" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="520" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="540" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="560" y="40" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="580" y="40" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="440" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="460" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="480" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="500" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="520" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="540" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="560" y="60" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="580" y="60" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="440" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="460" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="480" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="500" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="520" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="540" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="560" y="80" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="580" y="80" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="440" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="460" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="480" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="500" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="520" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="540" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="560" y="100" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="580" y="100" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="440" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="460" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="480" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="500" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="520" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="540" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="560" y="120" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="580" y="120" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="440" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="460" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="480" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="500" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="520" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="540" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="560" y="140" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="580" y="140" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="440" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="460" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="480" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="500" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="520" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="540" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="560" y="160" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="580" y="160" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="440" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="460" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="480" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="500" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="520" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="540" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <rect x="560" y="180" width="20" height="20" fill="#CBD5E0"/>
+  <rect x="580" y="180" width="20" height="20" fill="#E2E8F0"/>
+  <ellipse cx="520" cy="120" rx="10" ry="70" fill="none" stroke="#C53030" stroke-width="2"/>
+  <rect x="510" y="64" width="20" height="20" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <rect x="510" y="92" width="20" height="20" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <rect x="510" y="120" width="20" height="20" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <rect x="510" y="148" width="20" height="20" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <rect x="510" y="176" width="20" height="20" fill="none" stroke="#2F855A" stroke-width="2"/>
+  <text x="520" y="216" text-anchor="middle" font-size="11" fill="#2D3748">anisotropic: several samples</text>
+  <text x="520" y="232" text-anchor="middle" font-size="11" fill="#718096">along the long side, each from a</text>
+  <text x="520" y="248" text-anchor="middle" font-size="11" fill="#718096">level that fits the short side (green)</text>
+  <text x="20" y="280" text-anchor="start" font-size="12" fill="#2D3748">Four texels of one level, linear or not, are far fewer than the far pixel covers: Step 8&#x27;s noise.</text>
+</svg></div>
+<p>A filter of one texel, or of four, reads a few of them and ignores the rest. Which few changes from pixel to pixel, so
+the pixels come out light or dark at random, where the texels they cover average to grey. Linear filtering does not
+help: four texels are still far fewer than the pixel covers.</p>
+<p>How much the pixels scatter is measured by the <em>standard deviation</em> of their brightness (a pixel's brightness here is
+the mean of its red, green and blue): the square root of the mean squared distance from their mean. Half the pixels at
+30 and half at 230, the checkerboard's two greys, have a mean of 130 and a standard deviation of 100; all equal, 0. On
+the course's GPU, in eight rows near the horizon and in the bottom 32 rows, for the five samplers:</p>
+<pre><code>== a floor to the horizon (floor.frag), checks.png, 256 x 256: five samplers. Brightness spread (standard deviation)
+   of the rows near the horizon (rows 116 to 123) and of rows near the bottom (rows 224 to 255)
+  nearest        --filter nearest --no-mips                                 far  100.0   near  100.0
+  linear-nomips  --filter linear --no-mips                                  far   74.3   near   83.4
+  trilinear      --filter linear                                            far    0.0   near   83.4
+  anisotropy16   --filter linear --anisotropy 16                            far    6.5   near   83.4
+  magnearest     --mag-filter nearest --min-filter linear --mip-filter linear far    0.0   near  100.0</code></pre>
+<p>Without mipmaps, the far rows scatter about as much as the near ones (100 and 100 with nearest, 74.3 and 83.4 with
+linear): noise. The cure is to read from a copy of the texture already averaged down to about one texel a pixel, which
+is what mip levels are, and Lesson 29 is. With them (the row <code>trilinear</code>: linear filters, and linear between two mip
+levels), the far rows are a flat grey, a spread of 0. Flat grey is right for a checkerboard seen from far enough, but
+it comes too early: the floor is grey long before the squares are too small to see.</p>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Anisotropic filtering</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Anisotropic filtering">
+<h3><span class="num">Step 9</span>Anisotropic filtering</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Too early, because a floor seen at a glancing angle is squeezed one way and not the other: a pixel near the horizon
+covers many texels along the depth of the floor and few across. A mip level is the same size both ways, so the GPU
+picks the one for the squeezed direction and blurs the other with it. <em>Anisotropic filtering</em> (anisotropic: not the
+same in every direction) reads several samples along the squeezed direction, from a sharper level. The specification
+leaves the method to the GPU ("the particular scheme for anisotropic texture filtering is implementation-dependent").
+With up to 16 samples, against the same floor with mipmaps alone:</p>
+<figure class="render"><div class="row"><img src="images/28-floor-trilinear.png" width="256" height="256" alt="The floor with mipmaps (left) and with anisotropic filtering of up to 16 samples as well (right)."><img src="images/28-floor-anisotropy16.png" width="256" height="256" alt="The floor with mipmaps (left) and with anisotropic filtering of up to 16 samples as well (right)."></div><figcaption>The floor with mipmaps (left) and with anisotropic filtering of up to 16 samples as well (right).</figcaption></figure>
+<p>On the course's GPU the far rows' spread goes from 0 to 6.5 (Step 8's measurement): the squares last a little closer
+to the horizon. It costs texture reads, so it is a setting, not a default. It is also a device feature with a limit,
+<code>maxSamplerAnisotropy</code>, 16 on the course's GPU (<code>lessons/renders/28/claims.out</code>).</p>
+<details><summary>Deeper: anisotropy in your framework</summary><p>Lesson 26 built both into your framework: the feature <code>samplerAnisotropy</code>, which <code>DeviceBuilder::SetSamplerAnisotropy</code>
+switches on (Step 21 there); <code>MissingSamplerSupport</code>, naming what is missing (Step 23); and <code>SamplerBuilder::Build</code>,
+refusing a sampler whose anisotropy the device was not made for, or that is above the limit (Step 24).</p></details>
+<details><summary>Deeper: two more kinds of sampler</summary><p>Two more kinds of sampler change what a sample is, not how sharp. Neither is used in this lesson; each needs more than
+a setting.</p>
+<p><strong>Comparison.</strong> A sampler with <code>compareEnable</code> (a field of Lesson 26's <code>SamplerDesc</code>) compares each texel with a value
+the shader gives and filters the answers: in the specification's words, "The result is 1.0 if the comparison evaluates
+to true, and 0.0 otherwise", which is how a shadow map's edge is softened by hardware. It works on an image of a depth
+format, read with a comparison instruction (<code>sampler2DShadow</code> in GLSL, an <code>OpImage*Dref*</code> instruction in SPIR-V).</p>
+<p><strong>Minimum and maximum.</strong> A sampler can take the minimum or the maximum of the texels instead of their weighted
+average: <code>VkSamplerReductionModeCreateInfo</code>, in <code>SamplerDesc::extensionStructs</code>, with "a component-wise minimum or
+maximum, respectively, of the components of the set of texels with non-zero weights". It needs Vulkan 1.2's
+<code>samplerFilterMinmax</code> feature (VUID-VkSamplerCreateInfo-pNext-06726), and, with a linear filter, an image view whose
+format features include <code>VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_MINMAX_BIT</code>. The framework has no setter for the
+feature: a Vulkan 1.2 features structure of your own, given to <code>DeviceBuilder::AddExtensionStruct</code>, turns it on
+(Lesson 10, Step 30 merges it into the framework's).</p></details>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The task</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · The task">
+<h3><span class="num">Step 10</span>The task</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><strong>Draw <code>texels.png</code> once over the picture with linear filtering and clamp to edge, reading the four texels yourself
+with <code>texelFetch</code>.</strong> The checks draw 256 by 256 and expect, at each pixel they read, the colour the course's GPU's own
+linear filter gave there (Step 5). The sampler they bind is nearest, so a shader that samples through it draws 64 flat
+squares instead. A second set uses a texture 6 by 4. Step 13 lists what both sets test.</p>
+<p>Start a file of your own with the first four of Lesson 27's declarations (this task reads no push constant, so the
+push-constant block is left out):</p>
+<pre><code>#version 450
+layout(location = 0) in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+layout(set = 0, binding = 0) uniform sampler2D u_tex;
+</code></pre>
+<p><code>v_uv</code> is <code>shadertool</code>'s coordinate, (0, 0) at the top left of the picture and (1, 1) at the bottom right (Lesson 27,
+Step 3). <code>out_color</code> is the colour the shader hands on for its pixel (Lesson 02, Step 2). <code>u_tex</code> is the texture
+<code>shadertool</code> binds at set 0, binding 0: a descriptor (Lesson 17, Step 7: a small record that tells a shader where one
+resource is, found by a set number and a binding number), which Lessons 30 and 31 build.</p>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Linear filtering, whole</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
+<p>From here this lesson gives no lines. It gives linear filtering whole, asks you to work it with numbers first, then
+asks for the shader, and the checks say whether it does what the course's GPU's own filter did. A hint and the
+answer wait behind each question and the task.</p>
+
+<div class="bite" id="step-11" data-title="Step 11 · Linear filtering, whole">
+<h3><span class="num">Step 11</span>Linear filtering, whole</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Steps 2 to 4 each gave one piece. Put together, the colour at one pixel, on an image of w by h texels, is:</p>
+<pre><code>u = s × w,          v = t × h
+p = u − 0.5,        q = v − 0.5
+i0 = floor(p),      j0 = floor(q)
+i1 = i0 + 1,        j1 = j0 + 1
+α = p − i0,         β = q − j0
+i0, i1, j0, j1 each clamped into 0 to w − 1, or 0 to h − 1: clamp to edge (Step 4)
+
+colour = (1 − α)(1 − β) T(i0, j0)  +  α (1 − β) T(i1, j0)
+       + (1 − α) β T(i0, j1)       +  α β T(i1, j1)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>What it is</th>
+<th>In this task</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>s, t</td>
+<td>the coordinate, 0 to 1 across and down</td>
+<td><code>v_uv</code>, from (0, 0) at the top left</td>
+</tr>
+<tr>
+<td>w, h</td>
+<td>the image's size in texels, from the texture itself: <code>textureSize(u_tex, 0)</code> (Lesson 27, Step 6)</td>
+<td>8 and 8</td>
+</tr>
+<tr>
+<td>u, v</td>
+<td>the coordinate times the size, measured from the image's corner (Step 2)</td>
+<td>0 at the left edge, 8 at the right</td>
+</tr>
+<tr>
+<td>p, q</td>
+<td>u and v less half a texel: the position measured from the centres (Step 2)</td>
+<td>−0.5 at the left edge, 7.5 at the right</td>
+</tr>
+<tr>
+<td>i0, i1 and j0, j1</td>
+<td>the two columns and the two rows whose centres are either side: the first is the floor, the second the next</td>
+<td>the four texels read</td>
+</tr>
+<tr>
+<td>α, β</td>
+<td>the weights of the second column and the second row</td>
+<td>0 at the first centre, 1 at the second</td>
+</tr>
+<tr>
+<td>T(i, j)</td>
+<td>the texel in column i, row j</td>
+<td>rgb(16 + 32 i, 16 + 32 j, 96) for <code>texels.png</code></td>
+</tr>
+</tbody>
+</table>
+<p>What each part does to the picture:</p>
+<ul>
+<li><strong><code>− 0.5</code></strong> puts the position on the centres, where the colours belong (Step 2). Without it the whole picture is
+  half a texel out of place (Step 6).</li>
+<li><strong><code>floor</code></strong>, not a conversion to <code>int</code>. Within half a texel of the left and top edges, p and q are negative: −0.42 at
+  pixel 2. <code>floor</code> gives −1, the column the clamp then makes 0. Turning a float into an <code>int</code>, with <code>int()</code> or with
+  <code>ivec2()</code> of a <code>vec2</code> (an <code>ivec2</code> holds two <code>int</code>s), rounds towards zero instead (Lesson 14, Step 8), so −0.42 gives
+  0; the weight p − 0 then comes out negative, and the blend runs past the edge colour instead of holding it.</li>
+<li><strong>The clamp, on all four numbers.</strong> <code>clamp(x, lo, hi)</code> is x held between lo and hi (Lesson 03, Step 8). Near the left
+  and top edges i0 or j0 is −1; past the centre of the last column or row, i1 or j1 is one past the last. Clamp to edge
+  (Step 4) holds each at the nearest texel inside: 0, or the last, w − 1, not w, so no number outside the image
+  reaches <code>texelFetch</code>. It has no address mode of its own: a number outside the image is out of bounds, and a shader
+  must not read there (Lesson 27, Step 6).</li>
+<li><strong>The four weights</strong> (Step 3): two mixes across with α, then one down with β. A mix down with α instead of β blends
+  the rows by the distance across.</li>
+</ul>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Work it with numbers</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-12" data-title="Step 12 · Work it with numbers">
+<h3><span class="num">Step 12</span>Work it with numbers</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper first. The picture is
+256 by 256, and pixel x's centre is at s = (x + 0.5) / 256. On <code>texels.png</code>, 8 by 8, a texel is 32 pixels.</p>
+<div class="practice frg-question" data-answer="0.6406" data-tol="0.005"><div class="practice-q"><p><strong>The weight across, inside the image.</strong> At pixel (100, 100) on <code>texels.png</code>, what is α, the weight of the second
+column?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = s × 8 − 0.5, with s = 100.5 / 256. Then α is p less its floor.</p></div><div class="frg-full"><p>s × 8 = 100.5 / 32 = 3.140625; less 0.5, p = 2.640625. The columns are i0 = 2 and i1 = 3, and α = 0.640625: column 3
+gets 0.64 of the blend, column 2 the rest. Red is 80 × (1 − 0.640625) + 112 × 0.640625 = 100.5, which the course's
+GPU's filter makes 101 (Step 5: it rounds a half up), the check "Inside the image, both channels are blended",
+rgb(101, 101, 96), within 1: stored from your shader, 100.5 may come out 100 or 101.
+Without the half, α = 0.140625, between columns 3 and 4 instead, and red 116.5. Taken the wrong way round,
+1 − α = 0.359, and red 91.5.</p></div></details></div>
+<div class="practice frg-question" data-answer="75.375" data-tol="0.6"><div class="practice-q"><p><strong>A texture 6 by 4.</strong> The second set of checks draws the same task with <code>texels-6x4.png</code>: 6 texels wide and 4 high,
+the same colour rule. What exact red does pixel (100, 100) get there?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Across, the size is the width: p = (100.5 / 256) × 6 − 0.5. Red climbs 32 levels a column, from 16 at the centre of
+column 0.</p></div><div class="frg-full"><p>p = 2.35546875 − 0.5 = 1.85546875: columns 1 and 2, α = 0.855. Red is 48 × 0.145 + 80 × 0.855 = 16 + 32 × 1.85546875
+= 75.375, stored as 75: the second set's check, rgb(75, 50, 96), green from the height, (100.5 / 256) × 4 − 0.5 =
+1.0703, 16 + 32 × 1.0703 = 50.25. With the two sizes swapped, red is the 50.25 and green the 75.375: rgb(50, 75, 96),
+measured. With a hard-coded 8, p is Question 1's 2.64 and red 100.5. Without the half, 91.375. On <code>texels.png</code>, 8 by
+8, neither the swap nor the hard-coded 8 can show: both sizes are 8.</p></div></details></div>
+<div class="practice frg-question" data-answer="232.5" data-tol="0.6"><div class="practice-q"><p><strong>The weight from the wrong axis.</strong> On <code>texels.png</code>, at pixel (40, 210), α is 0.765625 and β is 0.078125. A shader
+that mixes down with α, not β: what exact green does it give there?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Green comes from the rows. Find j0 from q = 210.5 / 32 − 0.5; the two rows' greens are 16 + 32 × j0 and 32 more.
+Then blend them with the wrong weight.</p></div><div class="frg-full"><p>q = 6.578125 − 0.5 = 6.078125, so j0 = 6 and j1 = 7, greens 208 and 240. With β, 208 + 32 × 0.078125 = 210.5,
+stored as 211: the check "Near the left, far down", rgb(41, 211, 96). With α, 208 + 32 × 0.765625 = 232.5, stored as
+233 (measured): 22 levels out, and the check fails. Red does not notice: both rows have the same red, so a mix down
+cannot change it. That is why this pixel and (210, 40), its mirror, are chosen where the two weights differ.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.6719" data-tol="0.005"><div class="practice-q"><p><strong>The left edge.</strong> At pixel (5, 100) on <code>texels.png</code>, what is α, the weight of the second column, before any clamp?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = 5.5 / 32 − 0.5 is negative. Its floor is −1, and α is how far p is past that floor.</p></div><div class="frg-full"><p>p = 0.171875 − 0.5 = −0.328125: i0 = floor(p) = −1 and i1 = 0, and α = −0.328125 − (−1) = 0.671875. Clamped, −1 is
+column 0, so both texels are column 0 and red is 16, whatever the weight: the check "The first half texel holds the
+edge colour". The usual slip is 0.328, p's distance from 0, which is the weight the wrong way round. Measured without
+the clamp on i0, column −1 is outside the image (out of bounds), read as zeros on the course's GPU: red
+0 × 0.33 + 16 × 0.67 = 10.75, stored 11. With <code>int()</code> in place of <code>floor</code>, i0 is 0 and the weight is p itself, −0.33:
+16 − 0.33 × 32 = 5.5, stored 5 (measured; on this GPU an exact half goes to the even level, here 6, Step 5's box,
+so in floating point the value fell a hair below the half). With repeat in place of clamp, column 7 is blended in:
+240 × 0.33 + 16 × 0.67 = 89.5, stored 90 (measured).</p></div></details></div>
+<div class="practice frg-question" data-answer="8" data-tol="0.1"><div class="practice-q"><p><strong>The right edge.</strong> At pixel (250, 100), which column is i1, before the clamp?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = 250.5 / 32 − 0.5. i0 is its floor, i1 the next.</p></div><div class="frg-full"><p>p = 7.828125 − 0.5 = 7.328125: i0 = 7, i1 = 8, one past the last column. Clamped into 0 to 7 it is 7, so red stays
+240, the check "So does the last". Measured with i1 not clamped, or clamped to 8 (the size, not the size less one):
+column 8 is outside the image, zeros here, and red is 240 × (1 − 0.328125) = 161.25, stored 161.</p></div></details></div>
+<div class="practice frg-question" data-answer="0.5156" data-tol="0.005"><div class="practice-q"><p><strong>The half texel, missed.</strong> At pixel (48, 100), what is the weight α of a shader that leaves out the <code>− 0.5</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Without the half, the position is u = s × 8 itself, with s = 48.5 / 256. α is u less its floor.</p></div><div class="frg-full"><p>u = 48.5 / 32 = 1.515625, so the "weight" is 0.515625, halfway between columns 1 and 2, and red is
+16 + 32 × 1.515625 = 64.5, measured 64 (Step 6's row). With the half, p = 1.015625: α = 0.015625, almost all
+column 1, red 48.5, which the course's GPU's filter makes 49. 16 levels too high: the colour of the pixel 16 to the
+right, half a texel on.</p></div></details></div>
+<div class="step-next"><a href="#step-13">Next: Step 13 · Your shader</a><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-13" data-title="Step 13 · Your shader">
+<h3><span class="num">Step 13</span>Your shader</h3>
+<div class="bite-meta"><span class="chip think">think it through</span></div>
+<div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Step 10's task: <code>texels.png</code> once over the picture, with linear filtering and clamp to edge, the four texels read
+with <code>texelFetch</code>.</strong> Start from Step 10's declarations; <code>main</code> is yours. Step 11's formula, whole, is the shader: every
+line of it, on both axes, with the width across and the height down, both from <code>textureSize</code>.</p><figure class="render"><img src="images/28-bilinear.png" width="256" height="256" alt="What the first checks expect, as the answer draws it on the course&#x27;s GPU: texels.png blended smoothly over 256 by 256."><figcaption>What the first checks expect, as the answer draws it on the course's GPU: texels.png blended smoothly over 256 by 256.</figcaption></figure><p>The checks test the places where a filter by hand goes wrong, each at one pixel, or in the compiled shader. With
+<code>texels.png</code>, 8 by 8:</p>
+<ul>
+<li><strong>inside the image</strong>, pixel (100, 100), where both channels are blended and a half texel missed shows;</li>
+<li><strong>two pixels where the weights differ</strong>, (40, 210) and (210, 40), where a weight from the wrong axis, or a swapped
+  texel, shows;</li>
+<li><strong>the first half texel at each of the four edges</strong>, where one centre is outside the image and the clamp decides;</li>
+<li><strong>the two corners</strong>, where all four texels are one;</li>
+<li><strong>in the SPIR-V</strong> (the compiled form of a shader, Lesson 02, Step 6): a texel fetch, a size query, and neither of the
+  instructions <code>texture()</code> and <code>textureLod()</code> become (<code>textureLod()</code> is <code>texture()</code> at the mip level you name,
+  Lesson 07, Step 6).</li>
+</ul>
+<p>With <code>texels-6x4.png</code>, 6 by 4: <strong>pixel (100, 100)</strong>, where the width and the height differ, so the size across used
+down, or 8 written in, shows.</p>
+<p><strong>Done when</strong> all thirteen of the first set and the one of the second pass (Step 14 runs them).</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Follow Step 11's formula line by line, which is the order of the shader: the position, then the two texel
+numbers and the weight on each axis, then the clamp, then the four fetches, then the blend. Give each of the four
+texels a name that says which corner it is; a swapped x and y is then visible in the line that has it. If a check
+fails, its title names the pixel, and Step 12's worked answers say which mistake gives which colour there.</p></div><div class="frg-full"><pre><code>void main()
+{
+    ivec2 size = textureSize(u_tex, 0);
+    vec2 p = v_uv * vec2(size) - 0.5;                 // the position in texels, measured from texel centres
+    vec2 base = floor(p);                             // the centre up and to the left of it
+    vec2 f = p - base;                                // how far past that centre: 0 to 1 on each axis
+    ivec2 i0 = clamp(ivec2(base), ivec2(0), size - 1);          // clamp to edge, both texels, both axes
+    ivec2 i1 = clamp(ivec2(base) + 1, ivec2(0), size - 1);
+    vec4 topLeft     = texelFetch(u_tex, ivec2(i0.x, i0.y), 0);
+    vec4 topRight    = texelFetch(u_tex, ivec2(i1.x, i0.y), 0);
+    vec4 bottomLeft  = texelFetch(u_tex, ivec2(i0.x, i1.y), 0);
+    vec4 bottomRight = texelFetch(u_tex, ivec2(i1.x, i1.y), 0);
+    vec4 top    = mix(topLeft, topRight, f.x);        // across, with the x weight
+    vec4 bottom = mix(bottomLeft, bottomRight, f.x);
+    out_color = mix(top, bottom, f.y);                // then down, with the y weight
+}
+</code></pre>
+<p>Why it is written so. <code>p</code>, <code>base</code> and <code>f</code> are the formula's p and q, i0 and j0, α and β, both axes at once in a
+<code>vec2</code>, so <code>i0</code> holds i0 and j0, and <code>i1</code> holds i1 and j1. Each of the four texels is named for its corner, and the
+three <code>mix</code> are Step 3's three blends. It is the filter by hand Step 5 measured against the course's
+GPU's.</p>
+<p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's <code>turn/variants.py</code>
+and <code>turn/variants.out</code>, not in your copy). The first count is of the thirteen first checks, the second of the one on
+the texture 6 by 4:</p>
+<ul>
+<li><strong>no half texel</strong>, <code>v_uv * vec2(size)</code> alone: 5 of 13 and 0 of 1. Pixel (100, 100) is rgb(117, 117, 96).</li>
+<li><strong><code>int()</code> in place of <code>floor</code></strong>: 10 of 13 and 1 of 1. The left and top edges run below the edge colour: pixel
+  (5, 100) has red 5.</li>
+<li><strong>the first texel not clamped</strong>: 10 of 13 and 1 of 1; pixel (5, 100) has red 11, column −1 read as zeros. <strong>The
+  second texel not clamped</strong>, or <strong>both clamped to the size, not the size less one</strong>: 10 of 13 and 1 of 1 each; pixel
+  (250, 100) has red 161.</li>
+<li><strong>the mix down with the x weight</strong>: 10 of 13 and 0 of 1; pixel (40, 210) has green 233.</li>
+<li><strong>every weight from the other axis</strong>, and <strong>top-right and bottom-left swapped</strong>: 9 of 13 and 0 of 1 each, and the
+  same picture to within one level (700 pixels differ, by 1, in rounding): swapping the two texels' roles gives each
+  the other's weight, which is swapping the axes' weights. Pixel (40, 210) is rgb(18, 233, 96).</li>
+<li><strong>the weights the wrong way round</strong> (1 − α for the second texel): 6 of 13 and 0 of 1; pixel (100, 100) is
+  rgb(92, 92, 96).</li>
+<li><strong>one texel only, no mixes</strong>: 6 of 13 and 0 of 1; pixel (100, 100) is column 2, rgb(80, 80, 96).</li>
+<li><strong><code>texture()</code> with the bound sampler</strong>: 5 of 13 and 0 of 1. It is nearest: 64 flat squares, and the check for no
+  filtered sample fails.</li>
+<li><strong>repeat in place of clamp</strong> (each texel number wrapped round, not held): 7 of 13 and 1 of 1. The far edge is
+  blended in along all four edges: pixel (5, 100) has red 90.</li>
+<li><strong>a hard-coded 8</strong>: 12 of 13 and 0 of 1. On <code>texels.png</code> every pixel is right, and the check that the shader asks
+  the texture its size fails; on the texture 6 by 4, pixel (100, 100) is rgb(101, 101, 96).</li>
+<li><strong>the two sizes swapped</strong>, the height used across and the width down: 13 of 13 and 0 of 1. <code>texels.png</code> is square,
+  so it changes no pixel there; on the texture 6 by 4 the channels swap, rgb(50, 75, 96).</li>
+</ul></div></details></div>
+<div class="step-next"><a href="#step-14">Next: Step 14 · Run the checks</a><button type="button" data-step="step-13">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-checks">Run the checks</h2>
+
+
+<div class="bite" id="step-14" data-title="Step 14 · Run the checks">
+<h3><span class="num">Step 14</span>Run the checks</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson28.spec --verbose
+shadertool.bat --file yours.frag --check shader-specs/lesson28-6x4.spec --verbose
+</code></pre>
+<p>The first set's checks:</p>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>Inside the image, both channels are blended</td><td>Step 13</td><td>pixel (100, 100): 100.5 in both channels, rounded to 101</td></tr>
+<tr><td>Near the left, far down</td><td>Step 13</td><td>pixel (40, 210): red 41, green 211; weights 0.77 across, 0.08 down</td></tr>
+<tr><td>Near the right, high up</td><td>Step 13</td><td>pixel (210, 40): the axes the other way round</td></tr>
+<tr><td>The first half texel holds the edge colour</td><td>Step 13</td><td>pixel (5, 100): red 16, clamped</td></tr>
+<tr><td>So does the last</td><td>Step 13</td><td>pixel (250, 100): red 240, clamped</td></tr>
+<tr><td>The top edge too</td><td>Step 13</td><td>pixel (100, 5): green 16</td></tr>
+<tr><td>And the bottom</td><td>Step 13</td><td>pixel (100, 250): green 240</td></tr>
+<tr><td>The top-left corner is the first texel</td><td>Step 13</td><td>pixel (3, 3): texel (0, 0)</td></tr>
+<tr><td>The bottom-right corner is the last</td><td>Step 13</td><td>pixel (252, 252): texel (7, 7)</td></tr>
+<tr><td>The texels are read by number</td><td>Step 13</td><td><code>OpImageFetch</code> in the SPIR-V</td></tr>
+<tr><td>The shader asks the texture its size</td><td>Step 13</td><td><code>OpImageQuerySizeLod</code></td></tr>
+<tr><td>No filtered sample is used</td><td>Step 13</td><td>no <code>OpImageSampleImplicitLod</code></td></tr>
+<tr><td>Not even an explicit-level sample</td><td>Step 13</td><td>no <code>OpImageSampleExplicitLod</code></td></tr>
+</table>
+<div class="box"><span class="box-title">At work</span><p>A driver's filtering tests compare its samples with a reference computed from the specification's formulas, as
+Step 5 did, within a tolerance, because the specification leaves the weights' precision and the rounding to the
+driver. Choosing that tolerance, wide enough for every correct driver and narrow enough to catch a real mistake, is
+the work.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why 0.5, and not a rounding</summary><p>A texel is a sample of a picture taken at its centre. Reading back between samples means guessing what the picture
+was between them, and linear filtering guesses a straight line from one centre to the next. Measuring from the corner
+instead would put each sample half a texel from where it was taken. The same half appears in <code>gl_FragCoord</code>, whose
+x for the first pixel is 0.5 (Lesson 04, Step 6): a pixel, like a texel, is a sample at its centre.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="29-mipmaps-and-lod-selection.html">Lesson 29</a> is mipmaps: the averaged-down copies that Step 8's horizon needs, and how the GPU works out λ.</li>
+<li><a href="30-descriptors.html">Lessons 30</a> and <a href="31-descriptor-writes.html">31</a> hand a shader a real sampler and image through descriptors, where
+  <code>shadertool</code> has been handing them so far: Lesson 30 the set layouts and sets, Lesson 31 the writes and a texture
+  sampled through them.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="27-texture-coordinates.html"><span class="arrow">←</span> 27. Texture coordinates and addressing</a>
+<a href="29-mipmaps-and-lod-selection.html" class="next">29. Mipmaps and LOD selection <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

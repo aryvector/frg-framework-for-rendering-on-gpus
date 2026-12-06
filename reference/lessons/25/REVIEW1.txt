@@ -1,0 +1,57 @@
+REVIEW1 of Lesson 25 "Rasterisation rules, sample locations and depth bias" (independent reviewer, 7 November 2026)
+SUMMARY: The measurements are cited correctly and say what the text says (I recounted the 21/24/15 centres, the 510156 strictly-inside-or-outside centres, the 26/19/0 decal differences, the sample sweeps against the 4-sample table, every depth-bias line); the spec quotes, dbclamp, r for fixed and float formats, the standard sample table and both VUIDs match the 1.3.275 spec and registry; the code on the page is the answer's; counts per step (2/4/6/8/11/13/15/19) and the GPU/draw counts are right; both fixits (24a warm-up, 25a own) verify. One false sentence about the fan picture (16 of its "outside" dots are on its edges), one misleading figure, and three untested promises a learner can get wrong without a test noticing.
+
+What I ran
+- Read lesson.md, the built page (text extracted), Rasterization.hpp, Test25Rasterization.cpp, answer/src/*, refimpl.cpp "Lesson 25" section, measure25.cpp (geometry of the fan, the decal, the slope), make.out, sim/step-0 and step-11..18, summary.json.
+- Checked every @terminal range (1-3, 4-20, 21-37, 38-54, 55-71, 72-88, 89-105, 106-122, 123-128, 129-132, 133-151, 188-205, 206-213, 214-218, 219-223, 224-241, 242-262, 263-266, 267-272, 273-280, 281-286; sim/step-0 3-8, 9-15, 31-35, 75-93) and the prose citation "lines 152 to 187".
+- Recomputed: ClassifySample's 21 '+' and 24 'e', the GPU's 36 lit = 21 + 15; 20196+235804+20590+233566 = 510156; the 45 decal differences (26 < 0, 19 = 0, 0 > 0) and the 26 d / 45 d counts; the x+2y and x+y sweep steps from the standard locations; 2.501 x 256 = 640.256, 2.503 x 256 = 640.768; the slope (dz/dx 1/32, dz/dy 1/64, length 0.03494), r at 0.875 = 2^-24, 0.03125 + 100 x 2^-24 = 0.0312560; the decal's largest depth 0.676 (so r = 2^-24 for the figure's "-1 x r moves every dot down a step").
+- Fetched Vulkan-Docs v1.3.275 chapters/primsrast.adoc: the shared-edge sentence (quoted correctly, truncated before "for that fragment during rasterization"), the Standard Sample Locations table (k1..k16 on the page and in the test match it entry for entry), "Depth Bias Computation" (m and its max() approximation, r at most 2 x 2^-n for fixed point, 2^-n with depthBiasExact, 2^(e-n) for float, dbclamp with "0 or NaN").
+- validusage.json: VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754 and VUID-vkCmdSetDepthBias-depthBiasClamp-00790 exist and say what the page says. The installed registry's only profile is VP_KHR_roadmap_2022.json (no subPixelPrecisionBits requirement there); "Roadmap 2026 asks for 8" is confirmed by Vulkan-Docs main, appendices/roadmap/Roadmap-2026.adoc line 78 ("subPixelPrecisionBits | 4 | 8 | min").
+- @tests rows = FRG_TEST titles (19 = 19, identical, same order). FRG_REQUIRE_GPU: 7; drawing among them: 6; HasD32 skips: 3; standard-locations skip: 1.
+- Eleven one-at-a-time mutations of refimpl.cpp's Lesson 25 code at -O0 (scratch /tmp/work-0/mut/run.py, m25.json), results below.
+- Rendered the ten figures (playwright/chromium) and compared each with the measurements and the code.
+- bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 25a (24a was run for Lesson 24's review): ok, broken.txt and fixed.txt byte-identical to the bundle's.
+
+Mutation results (unchanged: 19 of 19)
+  SnapToSubpixel with a float scale            MISSED 19 (as Step 13's Why says: "a float version would pass it too")
+  DepthSlopeOf in float                        MISSED 19 (as Step 17's Why says)
+  ClassifySample: sample floored, not rounded  MISSED 19
+  MinimumResolvableDifference: maxDepth == 0 instead of !isnormal   MISSED 19
+  frexp exponent                               caught (17)
+  MaxDepthSlope |dzdx| + |dzdy|                caught (18)
+  MissingDeviceFeatures clamp > 0 only         caught (18)
+  IsTopLeftEdge: level edge to the left is top caught (17)
+  TopLeftCovers returns true at the first top/left edge it is on    caught (17)
+  ClassifySample not turned clockwise          caught (16)
+  DepthBias clamps the slope part only         caught (17)
+
+Findings
+
+1. E  lesson.md:117 (Step 4) "Every centre inside the fan once, none twice; the dots round its border are outside it." Not all of them. The fan's ring (measure25.cpp:126) has its corners on pixel centres, so its outer edges run through centres: 16 of the unlit dots in make.out 90-105 lie exactly on the fan's right edge (column 15, rows 1-8: x = 15.5), its bottom edge (row 15, columns 8-14: y = 15.5) or its top vertex (8, 0) — I classified every '.' of the picture against the eight triangles with the edge function. They are unlit because those are right and bottom edges, which is the top-left rule at work, the very thing the step is about. A learner who counts the dots against the ring's coordinates will find the sentence false.
+   Fix: "Every centre inside the fan once, none twice. The dots round its border are outside it, or (column 15, row 15) on its right and bottom edges, which no triangle keeps: the top-left rule below."
+
+2. S  Figure "topleft" (diagrams.py:120-147; page figure 5), right panel. The two arrows are coloured red (the edge of the blue triangle, running down) and blue (the edge of the amber triangle, running up), but the labels say "blue: the shared edge runs down: not covered" and "amber: it runs up". A reader looking for "blue" finds the blue arrow, which runs up. The colours of the arrows follow the left panel's meaning (blue = kept, red = not), the labels follow the fills.
+   Fix: label by the arrow ("red arrow, the blue triangle's edge: runs down, not covered"; "blue arrow, the amber triangle's: runs up, a left edge, covered"), or colour each arrow like its triangle.
+
+3. G  Test25Rasterization.cpp:244-282 (ClassifySample) and 330-353 (TopLeftCovers). Header and Step 14's Why ("the sample snapped too | ... a caller may pass any point, and it must be measured on the same grid as the edges") promise that the sample is rounded like the vertices, but every sample any test passes is already on the grid (centres and standard locations). Measuring the sample with floor (or truncation) instead of SnapToSubpixel passes all 19.
+   Fix: one CPU check with a sample off the grid that rounds up onto an edge: CHECK(ClassifySample(kUpper, 2.5f - 0.4f / 256.0f, 5.5f) == SampleCoverage::OnEdge); (639.6 steps: rounded, 640, on the left edge; floored, 639, Outside), and the same with TopLeftCovers (true).
+
+4. G  Test25Rasterization.cpp:533-548 and Rasterization.hpp (@return "0 ... for a floating-point format when maxDepth is 0 or not a normal number"). No test gives NaN or infinity; `if (maxDepth == 0.0f) return 0.0f;` in place of `!std::isnormal` passes all 19 (for an infinity it returns ldexp(1, INT_MAX - 23) = inf; for NaN, ilogb's FP_ILOGBNAN minus 23 can overflow an int).
+   Fix: add CHECK(MinimumResolvableDifference(VK_FORMAT_D32_SFLOAT, std::numeric_limits<float>::infinity()) == 0.0f) and the same for quiet_NaN().
+
+5. S  lesson.md:454 (Step 18 Why, "`!std::isnormal` gives 0 | ... for a denormal, 2^(e - 23) is below the smallest float there is"). That sentence argues the check is needed for denormals, but for a denormal std::ldexp(1.0f, e - 23) underflows to 0 by itself (the mutation above returns the same 0); what the check really guards against is 0 (ilogb's FP_ILOGB0, which minus 23 overflows), infinity and NaN.
+   Fix: "0 has no exponent (std::ilogb returns FP_ILOGB0, and subtracting 23 from it overflows), and neither have infinity and NaN; a denormal's r would round to 0 anyway."
+
+6. S  lesson.md:46-47 and make.out 4-20 vs the tests. The page's square (Step 4) and fan have their corners on pixel centres; the tests' kHalves (Test25Rasterization.cpp:76) is the square from (2, 2) to (10, 10) and their Fan (78-90) is a different fan round (8, 8) whose outer edges run between centres. Step 15's @seen ("the square cut along a line of centres and eight triangles round a point, each centre covered once") reads as if the GPU test drew the pictures of Step 4. Nothing false, but a learner who debugs a failure by comparing with Step 4's pictures is comparing with other triangles.
+   Fix: in Step 15's @seen or the test's description, give the test's square and fan ("a square from (2, 2) to (10, 10), and eight triangles round (8, 8) covering the canvas").
+
+7. S  Figure "snap" (page figure 3). The curved arrow from the 2.501 dot to 640 starts on the label "2.501" and crosses it; the label is hard to read.
+   Fix: lift the labels above the arrows' arcs.
+
+8. S  lesson.md:55-57 (Step 2) "its Roadmap 2026 profile asks for 8". True (Vulkan-Docs main, Roadmap-2026.adoc), but not in the registry the course installs (1.3.275, which has only VP_KHR_roadmap_2022.json, and that profile does not raise subPixelPrecisionBits). By the course's rule 7 the page should say where the claim comes from. Rasterization.hpp:44 repeats it.
+   Fix: "(the Roadmap 2026 profile, newer than the course's 1.3.275 registry, asks for 8)".
+
+9. S  lesson.md:93-94 (Step 3) "a canvas of 32768 pixels is 2^23 steps across, and the products are below 2^48". The device's viewportBoundsRange is -32768 to 32768 (Lesson 24, make.out line 2), so framebuffer coordinates can span 65536 pixels = 2^24 steps; the test itself uses differences of 2^24 (Test25Rasterization.cpp:236-238, "the differences are 2^24 and the products near 2^48"). Both page numbers hold only for the canvas size the sentence picks; the test's comment and the page's arithmetic describe different cases.
+   Fix: "a span of 65536 pixels (the course's GPU's viewportBoundsRange) is 2^24 steps; each product is below 2^48, and their difference below 2^49: exact in 64-bit integers."
+
+Checked and found right (no finding): outcome counts (ten functions, 19 tests, 7 GPU, 6 drawing); Step 1's description of the coverage picture; Step 2's snapping argument (lit at 2.501 rules out ceil, unlit at 2.503 rules out floor and "no snapping") and its honest "cannot tell to even from down"; Step 3's sign convention; Step 4's two-facts paragraph; Step 5's sample-count steps and the slanting sweep's 0.625/1.375/1.625/2.375; Step 6's "reasoned from the numbers, not drawn"; Step 7's float and fixed-point readings (-1 is 2 steps on D16, 1 on D24; 0.5 lost at 0.5 by round-to-even); Step 8's "larger part, not the length" and the three clamp lines; Step 9's VUIDs and Build message; Step 10's table and terminals (both failures shown); every Why's "the test ..." claim against the test file; Steps 11-18 code = answer/src; the decal, rfloat, slope, samples, coverage and covers figures; cross-references to Lessons 18, 21 (SetDepthBias(float, float, float), Step 17), 23 (Steps 10, Build), 24, 26, 43, 45, 129, fixit 23a. Fixit 24a (warm-up): page, broken.txt, fixed.txt agree; the answer is right. Fixit 25a (own): its four clicks match make.out 4-20 and 55-71 ((6, 6) lit by the lower triangle only, (10, 6) by neither); broken.txt shows what @output says; TopLeftCovers fixes it, and no simpler rule (strictly inside, or inside-or-on) passes.

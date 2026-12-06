@@ -1,0 +1,34 @@
+REVIEW1 of Lesson 151 "The denoiser pass" (independent reviewer, 7 November 2026)
+SUMMARY: every number on the page matches renders/make.out, sim/ and mutations.out (15 of 15, the three GPU-only ones as named), the answer is the refimpl section, both fixits verify; but clamped taps (the Why table's first row) are caught only by the GPU test, the header's "the sum of the weights is never 0" is not true for every input, one Why row says "the same test" with no test before it, the onepass figure has no loops, and some wording.
+
+What I ran
+- Read lesson.md, the built page, Denoiser.hpp, Test151Denoiser.cpp + Test151Spirv.hpp, answer/src/Denoiser.cpp, refimpl.cpp's 151 section (same code), renders/{make.sh, make.out, measure151.cpp (Show, ByTheEdge, variant 6), shaders/denoise.comp, mutations.py, mutations.out}, sim/step-0.txt.
+- Checked: sum of squared 1D taps 1/256 + 1/16 + 9/64 + 1/16 + 1/256 = 0.2734375, squared 0.0748; cos 8 deg ^ 128 = 0.2860; 4 x 15 + 1 = 61, 4 x 31 + 1 = 125; 16 + 8 + 8 + 2 + 8 = 42; 65,536^2 x 42 = 180,388,626,432; at gap 16 no x in 0..63 has x - 32 >= 0 and x + 32 <= 63; corner (0, 0) keeps 3 x 3 = 9 taps, skips 16; box top depth 2 - 0.55 = 1.45, |1.45 - 2| / 1e-4 = 5,500. Every Step 4/5 number against make.out lines 1-67.
+- Ping-pong (denoise.comp lines 97-117): bands with fewer passes copy src to dst, which is why band D is unchanged by "the output reading the other image".
+- Cross-references: Lesson 146 (32 candidates, one shadow ray), Lesson 152 (history, moments, history length; "three passes did better than five").
+- Spec: spirvenv.adoc precision table for exp, log2, pow (pow inherits exp2(y log2 x); log2 absolute error 2^-21 in [0.5, 2]).
+- Mutations: 5 more from a scratch copy of mutations.py (/tmp/work-0/rev151/mut151x.py): clamped taps CAUGHT only by the GPU test; Manhattan distance CAUGHT only by the GPU test; no fabs on the depth difference CAUGHT (3 tests); bounds off by one CAUGHT by "A flat image" (and, under ASan, a heap-buffer-overflow).
+- Figures: rendered all six (/tmp/work-0/rev151/f-*.png) and looked at each; looked at 151-given.png (band D keeps the dark shadow patches, band C has none).
+- Fixits: verify_fixits.sh 150a -> ok, 151a -> ok; checked 151a's numbers (0.5 x 11/16 = 0.3438, 0.5 x (11/16)^2 = 0.2363, 0.5 x (15/16)^2 = 0.4395, 0.5 x 15/16 x 11/16 = 0.3223).
+
+Findings
+
+1. G  Test151Denoiser.cpp; lesson.md Step 10 Why "skipped, not clamped". Clamping the taps to the border (a plausible mistake, and the one the Why row warns about) passes every CPU test: "A flat image" stays flat under clamping, "One pass cuts noise" measures away from the border, "Guides stop the blur" is in the middle. Only the GPU test catches it (scratch mutation "x: clamped taps": 12 of 13, only "The GPU's guided pass agrees with yours" failed). Without a GPU (FRG_REQUIRE_GPU skips) nothing catches it. Fix: a CPU check in "A flat image passes through unchanged, to the border" with a non-flat image, e.g. a 1-row ramp, where the corner pixel's skipped and clamped results differ (measure both first), and a mutation "pass: clamped taps".
+
+2. E  lesson.md line 199: "`sum / weights` | the same test, and Step 5". The row before ("skipped, not clamped") names no test, so "the same test" has no antecedent. The mutation "pass: not renormalised" is caught by "A flat image passes through unchanged, to the border", "Guides stop the blur at an edge" and the GPU test. Fix: "the test "A flat image passes through unchanged, to the border": at a corner the weights used sum to (11/16)^2; and Step 5: not divided, band C came out 0.094".
+
+3. G  Denoiser.hpp line 80-81 (@par What to write of ATrousIteration): "The centre tap has weight 3/8 x 3/8 and guides of 1, so the sum of the weights is never 0." The centre's NormalWeight is pow(n_p . n_p, sigma): 0 for a zero normal (a pixel that sees no surface), and DepthWeight is NaN for sigmaDepth 0 (0 / 0) or an infinite depth (inf - inf). Fix: qualify: "for a unit normal, a finite depth and sigmaDepth > 0", and say the same in Step 6.
+
+4. G  lesson.md line 82-84 (Step 4): "Another GPU's exp and pow need not be correctly rounded, so there the last bits may differ; the lesson's GPU test allows for that." The tolerance 1e-4 x |value| + 1e-6 was only run on lavapipe. It can be checked against the spec's table: pow inherits exp2(y log2 x), log2's absolute error < 2^-21 on [0.5, 2], so at sigma 128 the normal weight may be off by 128 x 2^-21 x ln 2 = 4.2e-5 relative, inside 1e-4. Fix: say on the page that the tolerance was derived from the precision table (with that arithmetic) and run only on lavapipe.
+
+5. S  diagrams.py onepass(): the flow has no loop: nothing returns from "sum += ..." to the next tap, or from "out_p = ..." to the next pixel, and the "skipped" branch ends nowhere. A learner can read it as one tap per pixel. Fix: draw the loop back ("next tap; after 25, out_p = sum / weights; next pixel"), or say it in the boxes; check the render.
+
+6. S  lesson.md line 111-112: "and a corner pixel 16 of its 25 taps" can be read as "has 16 of its taps". Fix: "and a corner pixel has 16 of its 25 taps outside".
+
+7. S  lesson.md line 116-117 (Step 5, the other image): the table shows band D unchanged but the text does not say why. denoise.comp copies src to dst for a band's missing passes, so after 5 dispatches both images hold band D's 2-pass result. Fix: add "Band D, whose two passes are copied on through the other three, is the same in both."
+
+8. S  lesson.md line 258-259 (At work): "Many production denoisers since are learned filters, and they are fed the same guides: depth, normals, and a history." Not verifiable here, and not uniform (some learned denoisers take albedo and normal and no depth). Fix: "fed guides of the same kind: normals, often albedo and depth, and for video a history".
+
+9. S  lesson.md line 9-10 (warm-up): "say whether a small patch looks larger or smaller from twice as far away, and by how much" has two answers in the fixit's geometry, where the cosine changes too. Fix: "... from twice as far away, seen at the same angle, and by how much" (answer: a quarter as large).
+
+10. G (process safety) Test "A flat image passes through unchanged, to the border" and every ATrousIteration test: a learner who leaves out the outside-the-image check computes q = size_t(-2) x w + ..., a huge index, and the run ends with a segfault (TestMain names the test as CRASHED and stops; with "upto" every later suite is lost). The off-by-one check (`qx > w`) reads one past the end (ASan: heap-buffer-overflow) and only fails by luck. Fix: in Step 10 What you write or Why, say that a tap outside must be skipped before it is used as an index, "else the read is outside the span and the run crashes"; and in the test, give "A flat image" spans with a guard band so an off-by-one reads a sentinel and fails rather than reading foreign memory (measure that it fails).

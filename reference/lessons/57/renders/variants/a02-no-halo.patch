@@ -1,0 +1,20 @@
+Mistake: no halo: each invocation writes only its own pixel into the tile, the 6 around the group never
+Topic: Lesson 57
+--- a/Source/Shaders/glow.comp
++++ b/Source/Shaders/glow.comp
+@@ -29,12 +29,9 @@
+ {
+     const ivec2 size = imageSize(picture);
+     // The tile's first entry is the pixel 6 up and 6 left of the group's first: the halo comes first.
+-    const ivec2 corner = ivec2(gl_WorkGroupID.xy) * kGroup - kRadius;
+-    for (int i = int(gl_LocalInvocationIndex); i < kTile * kTile; i += kGroup * kGroup)
+-    {
+-        const ivec2 q = corner + ivec2(i % kTile, i / kTile);
+-        tile[i] = textureLod(sky, (vec2(q) + 0.5) / vec2(size), 0.0);   // the sky at the pixel's centre
+-    }
++    const ivec2 own = ivec2(gl_LocalInvocationID.xy) + kRadius;      // its own pixel, at its place in the tile
++    const ivec2 q = ivec2(gl_GlobalInvocationID.xy);
++    tile[own.y * kTile + own.x] = textureLod(sky, (vec2(q) + 0.5) / vec2(size), 0.0);
+     barrier();                                  // every entry written before any is read
+ 
+     const ivec2 p = ivec2(gl_GlobalInvocationID.xy);

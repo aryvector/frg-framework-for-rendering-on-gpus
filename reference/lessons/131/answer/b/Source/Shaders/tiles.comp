@@ -1,0 +1,65 @@
+//@@ step 20
+#version 450
+
+// Courtyard: one group a tile of 32 x 32 pixels. Each of its 256 invocations brings the bent sums and open counts of
+// four pixels, a square of 2 x 2; a tree in shared memory adds the 256 up; invocation 0 writes the tile's mean bent
+// normal and its openness.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+struct Pixel
+{
+    vec4 bent;
+    vec4 normal;
+};
+layout(set = 0, binding = 2, std430) readonly buffer Pixels
+{
+    Pixel pixel[];
+} pixels;
+layout(set = 0, binding = 3, std430) writeonly buffer Tiles
+{
+    vec4 tile[];   // xyz: the mean bent normal, of length 1; w: the share of the tile's rays that got out
+} tiles;
+
+layout(push_constant) uniform Push
+{
+    uint width;
+    uint height;
+} push;
+
+const uint kSamples = 16u;
+
+shared vec4 part[256];
+
+void main()
+{
+    const uint lane = gl_LocalInvocationIndex;
+
+    // A pixel past the picture's edge brings nothing; its invocation still reaches every barrier below.
+    vec4 value = vec4(0.0);
+    for (uint i = 0u; i < 4u; ++i)
+    {
+        const uvec2 px = gl_GlobalInvocationID.xy * 2u + uvec2(i & 1u, i >> 1);
+        if (px.x < push.width && px.y < push.height)
+            value += pixels.pixel[px.y * push.width + px.x].bent;
+    }
+    part[lane] = value;
+    barrier();
+
+    for (uint stride = 128u; stride > 0u; stride >>= 1)
+    {
+        if (lane < stride)
+            part[lane] += part[lane + stride];
+        barrier();
+    }
+
+    if (lane == 0u)
+    {
+        const uvec2 corner = gl_WorkGroupID.xy * 32u;
+        const uint  count  = min(32u, push.width - corner.x) * min(32u, push.height - corner.y);
+        const vec3  sum    = part[0].xyz;
+        const vec3  mean   = length(sum) > 0.0 ? normalize(sum) : vec3(0.0);
+        tiles.tile[gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x] =
+            vec4(mean, part[0].w / float(count * kSamples));
+    }
+}
+//@@ end

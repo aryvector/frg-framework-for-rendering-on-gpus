@@ -1,0 +1,15 @@
+import numpy as np
+f32=np.float32
+N,F=f32(0.1),f32(1000.0)
+A_STD,B_STD=F/(F-N),-(F*N)/(F-N); A_REV,B_REV=-N/(F-N),(F*N)/(F-N)
+def depth(a,b,d): return (a+(b/d).astype(np.float32)).astype(np.float32)
+lo=np.float32(100.0).view(np.int32); hi=np.float32(1000.0).view(np.int32)
+ds=np.arange(lo,hi+1,dtype=np.int32).view(np.float32)
+print('float32 distances from 100 to 1000:', len(ds))
+zs=depth(A_STD,B_STD,ds); zr=depth(A_REV,B_REV,ds)
+print('standard: different values', len(np.unique(zs)), 'from', zs.min(), 'to', zs.max())
+print('reversed: different values', len(np.unique(zr)))
+print('1 - standard: different values', len(np.unique((np.float32(1)-zs).astype(np.float32))))
+z24=np.round(zs.astype(np.float64)*(2**24-1)).astype(np.int64); print('24-bit standard', len(np.unique(z24)))
+print('theory (1 - z(100)) * 2^24 =', (1-float(depth(A_STD,B_STD,np.array([100.0],dtype=np.float32))[0]))*2**24, ' exact z:', (1-(1000/999.9-100/(999.9*100)))*2**24)
+print('with 2^-23:', (1-0.9990999)*2**23)

@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>51. Engine: Compressed formats — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 51: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 51 · Compressed formats</p>
+<p class="rail-sub">Part 2 · Chapter 5 · Session 4</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A block, not a texel</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">The smallest levels still take a block</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Three families, one promise</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Inside a BC1 block</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: what the GPU decodes</span></a></li>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">Copies move whole blocks</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind basics"></span><span class="n">7</span><span class="t">One new file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind quick"></span><span class="n">8</span><span class="t">Sizes in blocks and bytes</span><span class="count">2/10</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">The block rules of a copy</span><span class="count">4/10</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">The families, and whether a device has one</span><span class="count">7/10</span></a></li>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind think"></span><span class="n">11</span><span class="t">A BC1 block, packed and decoded</span><span class="count">10/10</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-12"><button type="button" class="tick" aria-label="Mark step 12 done"></button><a href="#step-12"><span class="kind quick"></span><span class="n">12</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-going-deeper" style="color:inherit;text-decoration:none">Going deeper</a></p>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 51 · Part 2 · Chapter 5 · Session 4</span></div>
+<div class="eyebrow">Part 2 · Chapter 5 · Engine</div>
+<h1><span class="emoji">🧱</span>Engine: Compressed formats</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 50, about ten minutes. A colleague's renderer turns shadows off on every machine: before you open
+a hint, write down which call it asks about the depth formats, and how many bits that call's answer holds.</p>
+<div id="fixit-50a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 50a: Shadows are off on every machine</strong><span class="fixit-who">a colleague's code</span></div>
+<p>A colleague's <code>ShadowFormat.hpp</code> picks the depth format of a shadow map: "the first of D32_SFLOAT, X8_D24_UNORM_PACK32
+and D16_UNORM that the device can draw depth into, sample, and compare in a shader". None means the renderer turns
+shadows off, and the bug report says shadows are off on every machine. <code>main.cpp</code> asks your Lesson 50
+<code>QueryFormatFeatures</code> which of the three has all three features, asks <code>ShadowFormat</code> for its choice, and passes when
+the two agree and <code>CheckImageSupport</code> allows a 2048 by 2048 shadow map of it. It builds on your Lesson 50, so FixIt
+runs it only once <code>TestEngine 50</code> has passed. Fix <code>ShadowFormat.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 50a · Shadows are off on every machine
+
+[1/3] building
+[2/3] running
+
+02:27:05.404  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
+02:27:05.404  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
+02:27:05.415  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+D32_SFLOAT           has all a shadow map needs
+X8_D24_UNORM_PACK32  has all a shadow map needs
+D16_UNORM            has all a shadow map needs
+ShadowFormat chose: nothing, so shadows are off
+the first with all it needs: VK_FORMAT_D32_SFLOAT
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>All three formats have everything a shadow map needs, by <code>QueryFormatFeatures</code>, yet <code>ShadowFormat</code> chose nothing:
+"ShadowFormat chose: nothing, so shadows are off".</p><p>Run it from the course folder: <code>FixIt.bat 50a</code> on Windows, <code>./FixIt.sh 50a</code> on Linux. The code is in <code>fixit/50a-shadows-are-off-on-every-machine</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 50, Step 3: which call does <code>ShadowFormat</code> ask, and how many bits does its answer hold? Which bit is
+<code>SAMPLED_IMAGE_DEPTH_COMPARISON</code>?</p></details><details><summary>Hint 2: what it means</summary><p><code>vkGetPhysicalDeviceFormatProperties</code> answers in Vulkan 1.0's 32-bit <code>VkFormatFeatureFlags</code>.
+<code>VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT</code> is bit 33, so no 1.0 answer can hold it: the 32-bit
+<code>properties.optimalTilingFeatures</code>, widened to 64 bits for the <code>&amp;</code>, has bit 33 zero, and <code>(properties.optimalTilingFeatures
+&amp; need) == need</code> is false for every format. The 64-bit answer is your <code>QueryFormatFeatures</code>.</p></details><details><summary>Answer</summary><pre><code>inline VkFormat ShadowFormat(VkPhysicalDevice physical)
+{
+    const VkFormatFeatureFlags2 need = VK_FORMAT_FEATURE_2_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT |
+                                       VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT;
+    for (VkFormat format : {VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D16_UNORM})
+        if ((FRG::Formats::QueryFormatFeatures(physical, format).optimal &amp; need) == need)   // the 64-bit answer: bit 33 is in it
+            return format;
+    return VK_FORMAT_UNDEFINED;
+}
+</code></pre>
+<p>with <code>#include &lt;Formats/FormatSupport.hpp&gt;</code> at the top. Dropping the comparison bit from <code>need</code> would pass here too, and
+would choose a format that cannot be compared on a device where one lacks it.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 51 · Compressed formats
+
+  10 of 10 passing.</code></pre></div>
+<p>Images stored a block at a time: how compressed formats count their sizes, why the smallest mip levels still take a
+whole block, which families every device must have, what is inside a BC1 block, and the rules a copy must keep.
+Measured on the course's GPU: the sizes of one picture in five formats, which families it has, 64 random BC1 blocks
+read back by a shader beside this lesson's own decoder, and nine copies, each through plain <code>vkCmdCopyBufferToImage</code>,
+with what the validation layer says. Your FRG gains <code>Compressed.hpp</code>'s eight functions: sizes in blocks and bytes,
+the block rules of a copy, the families and whether a device has one, and a BC1 block packed and decoded. 10 tests, 4
+of which need a GPU.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+checked.</p>
+<div class="fig"><!-- diagram:l51-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="10" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="85.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 6</text>
+  <text x="85.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">blocks, measured</text>
+  <line x1="161" y1="47" x2="169" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-route)"/>
+  <rect x="170" y="22" width="76" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="208.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 7</text>
+  <text x="208.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="247" y1="47" x2="255" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-route)"/>
+  <rect x="256" y="22" width="96" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="304.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="304.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">sizes</text>
+  <line x1="353" y1="47" x2="361" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-route)"/>
+  <rect x="362" y="22" width="96" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="410.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="410.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">copies</text>
+  <line x1="459" y1="47" x2="467" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-route)"/>
+  <rect x="468" y="22" width="96" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="516.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 10</text>
+  <text x="516.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">families</text>
+  <line x1="565" y1="47" x2="573" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-route)"/>
+  <rect x="574" y="22" width="96" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="622.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 11</text>
+  <text x="622.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">BC1</text>
+  <line x1="671" y1="47" x2="679" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-route)"/>
+  <rect x="680" y="22" width="70" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="715.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 12</text>
+  <text x="715.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">run</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A block, not a texel">
+<h3><span class="num">Step 1</span>A block, not a texel</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A compressed format does not store texels one by one. It stores a texel block of them, 4 by 4 for BC and ETC2,
+from 4 by 4 up to 12 by 12 for ASTC, in a fixed number of bytes: 8 for BC1, 16 for BC7 and every ASTC block. Lesson 49's
+<code>FormatInfo</code> has both numbers, <code>blockExtent</code> and <code>blockBytes</code>. A picture of 1000 by 600, one level and its whole mip
+chain, in five formats:</p>
+<pre><code>== one level of 1000 x 600, and its whole mip chain, tightly packed
+  format                  block     level 0  all levels   level 0 ratio
+  R8G8B8A8_UNORM          1x1 4     2400000     3199588          1.00:1
+  BC1_RGB_UNORM_BLOCK     4x4 8      300000      400744          8.00:1
+  BC7_UNORM_BLOCK        4x4 16      600000      801488          4.00:1
+  ASTC_8x8_UNORM_BLOCK   8x8 16      150000      201536         16.00:1
+  ASTC_12x12_UNORM_BLOCK 12x12 16       67200       90160         35.71:1</code></pre>
+<p>BC1 is 8 times smaller than <code>R8G8B8A8_UNORM</code>, half a byte a texel; BC7 4 times, a byte a texel; ASTC's block is always
+16 bytes, so its larger blocks trade detail for size, about 36 times smaller at 12 by 12: 35.71 for this picture, whose
+1000 is not a multiple of 12. (The ratio column is level 0's; over the whole chain, where the small levels round up
+further, ASTC 12 x 12 is 3199588 / 90160 = 35.49.) An image whose sides are not multiples of the block still takes whole
+blocks:</p>
+<div class="fig"><!-- diagram:l51-blocks -->
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-blocks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a BC1 image of 10 x 10: 3 x 3 blocks of 4 x 4 texels, 8 bytes each</text>
+  <rect x="40.0" y="40.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="104.0" y="40.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="168.0" y="40.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="40.0" y="104.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="104.0" y="104.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="168.0" y="104.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="40.0" y="168.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="104.0" y="168.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="168.0" y="168.0" width="62.0" height="62.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <rect x="40.0" y="40.0" width="158.0" height="158.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="103.0" y1="40.0" x2="103.0" y2="198.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="40.0" y1="103.0" x2="198.0" y2="103.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="167.0" y1="40.0" x2="167.0" y2="198.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <line x1="40.0" y1="167.0" x2="198.0" y2="167.0" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="40" y="250" text-anchor="start" font-size="11" fill="#2D3748">blue: the 3 x 3 blocks; dashed green: the 10 x 10 texels; the last blocks hang over the edge</text>
+  <text x="300" y="70" text-anchor="start" font-size="12" fill="#2D3748">each block is one 4 x 4 square of texels, stored in 8 bytes,</text>
+  <text x="300" y="90" text-anchor="start" font-size="12" fill="#2D3748">whatever the texels are: 3 x 3 blocks x 8 = 72 bytes.</text>
+  <text x="300" y="120" text-anchor="start" font-size="12" fill="#2D3748">The texels past the edge are in the blocks too:</text>
+  <text x="300" y="140" text-anchor="start" font-size="12" fill="#2D3748">&quot;the data corresponding to texels outside the image</text>
+  <text x="300" y="160" text-anchor="start" font-size="12" fill="#2D3748">are irrelevant and undefined&quot; (S3TC).</text>
+  <text x="300" y="190" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Sizes, offsets and copies are counted in blocks.</text>
+</svg></div>
+<div class="step-next"><a href="#step-2">Next: Step 2 · The smallest levels still take a block</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · The smallest levels still take a block">
+<h3><span class="num">Step 2</span>The smallest levels still take a block</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A mip chain halves down to 1 by 1 (Lesson 48's <code>MipExtent</code>), but a block cannot be cut. BC1's chain of 16 by 16:</p>
+<pre><code>  BC1's mip chain of 16 x 16, level by level:
+    level 0, 16 x 16: 4 x 4 blocks, 128 bytes
+    level 1,  8 x  8: 2 x 2 blocks,  32 bytes
+    level 2,  4 x  4: 1 x 1 blocks,   8 bytes
+    level 3,  2 x  2: 1 x 1 blocks,   8 bytes
+    level 4,  1 x  1: 1 x 1 blocks,   8 bytes</code></pre>
+<p>Levels 3 and 4, 2 by 2 and 1 by 1, are 8 bytes each, as level 2 is. The S3TC chapter of the Khronos Data Format
+Specification, which the Vulkan specification points to for BC1 to BC3, counts it so: an image of w by h takes ⌈w / 4⌉ ×
+⌈h / 4⌉ blocks of the block's size in bytes. So a buffer that fills a whole compressed image is the sum of each level's
+blocks, and the offset of each level is the sum of those before it.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Three families, one promise</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Three families, one promise">
+<h3><span class="num">Step 3</span>Three families, one promise</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 50, Step 4 showed that a device must support every format of at least one <span class="no-term">family</span> of compressed formats:
+"The VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT, VK_FORMAT_FEATURE_BLIT_SRC_BIT and
+VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT features must be supported in optimalTilingFeatures for all the formats
+in at least one of" the three tables, BC, ETC2 and EAC, or ASTC. The ASTC table lists the UNORM and SRGB formats only,
+ASTC's LDR ones (low dynamic range: every value from 0 to 1); its HDR formats (high dynamic range: floating-point
+values that may go past 1), <code>_SFLOAT_BLOCK</code>, are not in it. On the course's GPU:</p>
+<pre><code>== the compressed families on the course's GPU (HasFamily)
+   (the three features: SAMPLED_IMAGE, BLIT_SRC and SAMPLED_IMAGE_FILTER_LINEAR, optimal tiling)
+  BC            16 formats, 16 with all three, 16 with any: the family
+  ETC2 and EAC  10 formats,  0 with all three,  0 with any: not the family
+  ASTC LDR      28 formats,  0 with all three,  0 with any: not the family
+  BC1_RGBA_UNORM_BLOCK, optimal tiling:
+    SAMPLED_IMAGE | BLIT_SRC | SAMPLED_IMAGE_FILTER_LINEAR | TRANSFER_SRC | TRANSFER_DST | 0x400000000000
+  BLIT_DST, optimal tiling: 0 of the table's 76 compressed formats</code></pre>
+<div class="fig"><!-- diagram:l51-families -->
+<svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-families" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">every device has at least one family whole; the course&#x27;s GPU has BC</text>
+  <rect x="20" y="40" width="220" height="90" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="130.0" y="66.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">BC</text>
+  <text x="130.0" y="81.5" text-anchor="middle" font-size="11" fill="#1C4532">BC1 to BC7, 16 formats</text>
+  <text x="130.0" y="96.5" text-anchor="middle" font-size="11" fill="#1C4532">4 x 4 blocks</text>
+  <text x="130.0" y="111.5" text-anchor="middle" font-size="11" fill="#1C4532">here: all 16</text>
+  <rect x="270" y="40" width="220" height="90" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="66.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">ETC2 and EAC</text>
+  <text x="380.0" y="81.5" text-anchor="middle" font-size="11" fill="#2D3748">10 formats</text>
+  <text x="380.0" y="96.5" text-anchor="middle" font-size="11" fill="#2D3748">4 x 4 blocks</text>
+  <text x="380.0" y="111.5" text-anchor="middle" font-size="11" fill="#2D3748">here: none</text>
+  <rect x="520" y="40" width="220" height="90" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="630.0" y="66.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">ASTC, LDR</text>
+  <text x="630.0" y="81.5" text-anchor="middle" font-size="11" fill="#2D3748">28 formats (UNORM, SRGB)</text>
+  <text x="630.0" y="96.5" text-anchor="middle" font-size="11" fill="#2D3748">4 x 4 to 12 x 12 blocks</text>
+  <text x="630.0" y="111.5" text-anchor="middle" font-size="11" fill="#2D3748">here: none</text>
+</svg></div>
+<p>The course's GPU has the BC <span class="no-term">family</span> and nothing else: every BC format has all three features, and no ETC2, EAC or
+ASTC LDR format has even one of them. The last three lines look at the other side, the features a compressed format
+has beyond the three. BC1's list is the three, the two copy features, and <code>0x400000000000</code>, Vulkan 1.4's
+<code>HOST_IMAGE_TRANSFER</code> (<a href="50-format-support-ask-before-you-use.html#step-3">Lesson 50, Step 3</a> met it), which <code>FormatFeatureNames</code> writes as a number.
+<code>BLIT_DST</code>, the feature a blit's destination needs, is on none of the 76 compressed formats of the table. Which <span class="no-term">family</span> a device has decides what its textures can be
+shipped as: textures for more than one kind of device are needed in more than one <span class="no-term">family</span>, or in an uncompressed format
+as well. This lesson's GPU tests read BC1 because that is what the course's GPU has; on a device
+without BC they are skipped.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Inside a BC1 block</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Inside a BC1 block">
+<h3><span class="num">Step 4</span>Inside a BC1 block</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>BC1, S3TC's DXT1, is simple enough to read by hand. Its 8 bytes are two colours and 16
+two-bit codes:</p>
+<div class="fig"><!-- diagram:l51-bc1 -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-bc1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-size="13" font-weight="600" fill="#2D3748">a BC1 block: two colours, then a 2-bit code for each of the 16 texels</text>
+  <rect x="20" y="40" width="88" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="64.0" y="58.6" text-anchor="middle" font-size="10" fill="#742A2A">0: color0 lo</text>
+  <rect x="112" y="40" width="88" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="156.0" y="58.6" text-anchor="middle" font-size="10" fill="#742A2A">1: color0 hi</text>
+  <rect x="204" y="40" width="88" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="248.0" y="58.6" text-anchor="middle" font-size="10" fill="#1A365D">2: color1 lo</text>
+  <rect x="296" y="40" width="88" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="340.0" y="58.6" text-anchor="middle" font-size="10" fill="#1A365D">3: color1 hi</text>
+  <rect x="388" y="40" width="88" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="432.0" y="58.6" text-anchor="middle" font-size="10" fill="#652B19">4: codes 0-3</text>
+  <rect x="480" y="40" width="88" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="524.0" y="58.6" text-anchor="middle" font-size="10" fill="#652B19">5: codes 4-7</text>
+  <rect x="572" y="40" width="88" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="616.0" y="58.6" text-anchor="middle" font-size="10" fill="#652B19">6: codes 8-11</text>
+  <rect x="664" y="40" width="88" height="30" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="708.0" y="58.6" text-anchor="middle" font-size="10" fill="#652B19">7: codes 12-15</text>
+  <text x="20" y="92" text-anchor="start" font-size="11" fill="#2D3748">each colour R5G6B5, little-endian: red c &gt;&gt; 11 (5 bits), green (c &gt;&gt; 5) &amp; 63, blue c &amp; 31</text>
+  <rect x="40" y="110" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="53.0" y="126.6" text-anchor="middle" font-size="10" fill="#652B19">0</text>
+  <rect x="68" y="110" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="81.0" y="126.6" text-anchor="middle" font-size="10" fill="#652B19">1</text>
+  <rect x="96" y="110" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="109.0" y="126.6" text-anchor="middle" font-size="10" fill="#652B19">2</text>
+  <rect x="124" y="110" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="137.0" y="126.6" text-anchor="middle" font-size="10" fill="#652B19">3</text>
+  <rect x="40" y="138" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="53.0" y="154.6" text-anchor="middle" font-size="10" fill="#652B19">4</text>
+  <rect x="68" y="138" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="81.0" y="154.6" text-anchor="middle" font-size="10" fill="#652B19">5</text>
+  <rect x="96" y="138" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="109.0" y="154.6" text-anchor="middle" font-size="10" fill="#652B19">6</text>
+  <rect x="124" y="138" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="137.0" y="154.6" text-anchor="middle" font-size="10" fill="#652B19">7</text>
+  <rect x="40" y="166" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="53.0" y="182.6" text-anchor="middle" font-size="10" fill="#652B19">8</text>
+  <rect x="68" y="166" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="81.0" y="182.6" text-anchor="middle" font-size="10" fill="#652B19">9</text>
+  <rect x="96" y="166" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="109.0" y="182.6" text-anchor="middle" font-size="10" fill="#652B19">10</text>
+  <rect x="124" y="166" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="137.0" y="182.6" text-anchor="middle" font-size="10" fill="#652B19">11</text>
+  <rect x="40" y="194" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="53.0" y="210.6" text-anchor="middle" font-size="10" fill="#652B19">12</text>
+  <rect x="68" y="194" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="81.0" y="210.6" text-anchor="middle" font-size="10" fill="#652B19">13</text>
+  <rect x="96" y="194" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="109.0" y="210.6" text-anchor="middle" font-size="10" fill="#652B19">14</text>
+  <rect x="124" y="194" width="26" height="26" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="137.0" y="210.6" text-anchor="middle" font-size="10" fill="#652B19">15</text>
+  <text x="40" y="238" text-anchor="start" font-size="11" fill="#2D3748">texel (x, y) is code 4y + x</text>
+  <text x="200" y="126" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">color0 &gt; color1: four colours</text>
+  <text x="200" y="144" text-anchor="start" font-size="11" fill="#2D3748">0: c0  ·  1: c1  ·  2: (2 c0 + c1) / 3  ·  3: (c0 + 2 c1) / 3</text>
+  <text x="200" y="172" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">color0 &lt;= color1: three colours and black</text>
+  <text x="200" y="190" text-anchor="start" font-size="11" fill="#2D3748">0: c0  ·  1: c1  ·  2: (c0 + c1) / 2  ·  3: black, transparent in BC1_RGBA</text>
+  <text x="200" y="218" text-anchor="start" font-size="11" fill="#718096">per component, in exact arithmetic; a GPU decodes to its own precision</text>
+</svg></div>
+<p>The colours are R5G6B5, "the R channel in the high 5 bits, G in the next 6 bits and B in the low 5 bits". The codes
+pick, for each texel, one of four colours made from the two: when color0 &gt; color1, the two and two between them,
+(2 × RGB0 + RGB1) / 3 and (RGB0 + 2 × RGB1) / 3; otherwise the two, their midpoint, (RGB0 + RGB1) / 2, and black.
+"Arithmetic operations are done per component, and BLACK refers to an RGB color where red, green, and blue are all
+zero." In <code>BC1_RGBA</code> that black is also transparent: alpha is 0.0 when "color0 ≤ color1 and code(x, y) = 3", and 1.0
+otherwise. So an encoder chooses the order of the two colours to choose the mode: four colours, or three and a hole.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: what the GPU decodes</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: what the GPU decodes">
+<h3><span class="num">Step 5</span>Measured: what the GPU decodes</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>64 random BC1 blocks, 44 of them three-colour (every odd one is made so, and 12 of the even ones are by chance), in an
+image of 32 by 32, read back texel by texel by a compute
+shader's <code>texelFetch</code>, beside this lesson's <code>DecodeBc1Block</code>, which works the rule in exact arithmetic:</p>
+<pre><code>== 64 random BC1 blocks (an image of 32 x 32), 44 of them three-colour,
+   sampled by texelFetch beside DecodeBc1Block
+  BC1_RGB_UNORM_BLOCK, R, G and B: within 1e-6 of DecodeBc1Block 637 of 3072
+    at most 0.0055 apart (1.397 of 1/255), more than 1/255 apart 23;
+    alpha exactly DecodeBc1Block's 1024 of 1024, at most 0 apart
+    each value read a whole number of 1/255: 3072 of 3072
+  BC1_RGBA_UNORM_BLOCK, R, G and B: within 1e-6 of DecodeBc1Block 637 of 3072
+    at most 0.0055 apart (1.397 of 1/255), more than 1/255 apart 23;
+    alpha exactly DecodeBc1Block's 1024 of 1024, at most 0 apart
+    each value read a whole number of 1/255: 3072 of 3072</code></pre>
+<p>637 of the 3072 numbers are the same, and none is further than 1.397 of 255 from the exact rule: every number the GPU
+read is a whole number of 255ths, so it decodes to 8 bits a component and rounds its own way. The Data Format
+Specification gives the rule, not the rounding, and notes "an analysis of the precise conversions performed by a range
+of real-world GPU hardware" (Fabian Giesen's). Alpha is exactly the rule's, 1024 of 1024 in each format. So a test of what a GPU decodes allows a little: this
+lesson's allows 2 of 255, a choice, wider than the 1.397 the course's GPU needs, and narrow enough that a texel decoded
+from the wrong code or the wrong colour shows, unless the block's two colours are almost the same.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · Copies move whole blocks</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-6" data-title="Step 6 · Copies move whole blocks">
+<h3><span class="num">Step 6</span>Copies move whole blocks</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A copy between a buffer and a compressed image names its region in texels, but must keep to blocks. For
+<code>vkCmdCopyBufferToImage</code>, "imageOffset.x must be a multiple of the texel block extent width of the VkFormat of
+dstImage" (VUID-vkCmdCopyBufferToImage-dstImage-07274), and the same for y and z; the extent must be a multiple too,
+unless the region reaches the edge of the level (00207 to 00209); the buffer's row length and image height must be
+multiples of the block (09106, 09107), and "bufferOffset must be a multiple of the texel block size" (07975). Nine
+copies, each through plain <code>vkCmdCopyBufferToImage</code>, beside this lesson's <code>CopyRegionProblems</code> (each VUID's last number):</p>
+<pre><code>== copies into a BC1 image of 16 x 16, through plain vkCmdCopyBufferToImage
+  the validation layer the loader finds: VK_LAYER_KHRONOS_validation 1.4.357
+  the region                               ours            the validation layer
+  the whole level                          none            nothing
+  one block, at (4, 4)                     none            nothing
+  at x 2                                   07274           07274
+  6 x 4, not to the edge                   00207           00207
+  bufferRowLength 6                        09106           09106
+  bufferOffset 4                           07975           07975
+  an image of 10 x 10, the whole level     none            nothing
+  an image of 10 x 10, from (8, 8), 2 x 2  none            nothing
+  an image of 10 x 10, 6 x 6               00207 00208     00207</code></pre>
+<p>The validation layer (layer 1.4.357, as the second line says, with the test kit's messenger, which returns
+<code>VK_TRUE</code>: a call the layer reports stops in the layer) objects to the same five regions and passes the same four.
+Three things to see in the table:</p>
+<ol>
+<li><strong>The last region.</strong> <code>CopyRegionProblems</code> names two rules where the layer names one. Both are broken: 6 is not a
+   multiple of 4, and 0 + 6 does not reach 10, on the width and on the height alike. The layer reported 00207 alone.
+   The test that compares the two asks only whether each objects to a region, not which rules each names.</li>
+<li><strong>One more rule, 07738.</strong> It covers every copy: the queue family's <code>minImageTransferGranularity</code>, which "has a unit
+   of compressed texel blocks for images having a block-compressed format". A queue that does graphics or compute
+   "must report (1,1,1)", so for the queues the framework uses, that rule says no more than the block rules do. The
+   layer reported it for none of the nine, and <code>CopyRegionProblems</code> does not ask the queue family.</li>
+<li><strong>Lesson 48's copies keep the rules.</strong> <a href="48-image-types-in-use.html#step-11">Lesson 48</a>'s <code>MakeBufferImageCopy</code> copies whole levels
+   from the corner, tightly packed (row length and image height 0). A whole level always reaches its edges, so for a
+   colour format its regions keep every rule of offset, extent, row length and image height. The <code>bufferOffset</code> is
+   the caller's: a sum of whole levels' bytes, as Step 2 counts them, keeps 07975, and a sum that counts the small
+   levels in texels does not.</li>
+</ol>
+<div class="step-next"><a href="#step-7">Next: Step 7 · One new file</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · One new file">
+<h3><span class="num">Step 7</span>One new file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Formats/Compressed.cpp</code> (new)</td>
+<td>the eight functions of <code>Compressed.hpp</code></td>
+<td>8 to 11</td>
+</tr>
+</tbody>
+</table>
+<p><code>Compressed.hpp</code> is new and given, with <code>CompressionFamily</code>, in <code>namespace FRG::Formats</code>. The new file starts as
+<code>frg/src/README.md</code> shows: the module's <code>Pch.hpp</code>, the file's own header and the headers it uses, <code>using namespace</code>
+lines for <code>FRG::Core</code> (for <code>Result</code>, <code>Error</code> and <code>NameOf</code>) and <code>FRG::Resources</code> (for <code>ImageDesc</code>, <code>MipExtent</code> and
+<code>ExtentOf</code>), then its definitions inside <code>namespace FRG::Formats</code>, the module's namespace.</p>
+<p>Run <code>TestEngine.bat 51</code> (Linux: <code>./TestEngine.sh 51</code>) before writing anything. All 10 tests wait, for eight functions:</p>
+<pre><code>  0 of 10 passing.  10 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 51 needs 8 functions.
+
+  src/Formats/Compressed.cpp
+    BlockCount(FormatInfo const&amp;, VkExtent3D)
+    CopyRegionProblems(ImageDesc const&amp;, VkBufferImageCopy const&amp;)
+    DecodeBc1Block(std::span&lt;std::byte const, 8ul&gt;, bool)
+    FamilyFormats(CompressionFamily)
+    HasFamily(VkPhysicalDevice_T*, CompressionFamily)
+    ImageBytes(ImageDesc const&amp;)
+    LevelBytes(FormatInfo const&amp;, VkExtent3D)
+    PackBc1Block(unsigned short, unsigned short, std::array&lt;unsigned char, 16ul&gt; const&amp;)
+
+Write these, then run  ./TestEngine.sh 51  again.</code></pre>
+<p>Six of the tests need no GPU; four need one.</p>
+<div class="step-next"><a href="#step-8">Next: Step 8 · Sizes in blocks and bytes</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-8" data-title="Step 8 · Sizes in blocks and bytes">
+<h3><span class="num">Step 8</span>Sizes in blocks and bytes</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>VkExtent3D BlockCount(const FormatInfo&amp; format, VkExtent3D extent) noexcept;   VkDeviceSize LevelBytes(const FormatInfo&amp; format, VkExtent3D extent) noexcept;   Core::Result&lt;VkDeviceSize&gt; ImageBytes(const Resources::ImageDesc&amp; desc);</code></div>
+<p class="part-of-step">The job</p><p>Three sizes, all counted in blocks (Steps 1 and 2). <code>BlockCount</code> says how many blocks of a format cover an extent,
+on each of width, height and depth. <code>LevelBytes</code> says how many bytes one level of one <span class="no-term">layer</span> of that extent takes,
+tightly packed. <code>ImageBytes</code> says how many bytes the whole image an <code>ImageDesc</code> describes takes: every mip level of every
+array <span class="no-term">layer</span>, as one buffer that fills it holds them. <code>ImageBytes</code> fails, with <code>InvalidArgument</code>, for a format the format
+table does not have and for a format that holds depth and stencil together; the other two cannot fail. All three go in
+<code>frg/src/Formats/Compressed.cpp</code>, a new file.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Blocks, rounded up.</strong> A block cannot be cut (Step 2), so each of width, height and depth is divided by the
+   block's own side and rounded up: 10 texels in blocks of 4 is 3 blocks, not 2.5. The block's sides are the
+   <code>FormatInfo</code>'s <code>blockExtent</code>, which the caller hands in (Lesson 49's table). An uncompressed format's block is
+   1 x 1 x 1, so its count is the extent itself: one rule serves every format. Step 1's figure of a 10 x 10 image is
+   this rounding.</li>
+<li><strong>Bytes, in 64 bits.</strong> A level's bytes are its three block counts multiplied together, times the <code>FormatInfo</code>'s
+   <code>blockBytes</code>. The trap is the size of the numbers: blocks times bytes can pass 4 GiB, a 2D image too (the test's
+   32768 x 32768 of <code>R32G32B32A32_SFLOAT</code> is 16 GiB). A product of 32-bit numbers wraps without a word before it is
+   ever turned into 64 bits, so the product must be a <code>VkDeviceSize</code> from its first multiplication.</li>
+<li><strong>Which format is it?</strong> <code>ImageBytes</code> is given an <code>ImageDesc</code>, not a <code>FormatInfo</code>, so it looks the format up:
+   <code>FindFormat</code> (<code>FormatTable.hpp</code>, given with <a href="49-formats-and-their-rules.html#step-8">Lesson 49</a>) gives the format's <code>FormatInfo</code>, or null
+   when the table has no such format (a YCbCr format with planes, say). Null means there is no block to count with:
+   the function returns an <code>InvalidArgument</code> error, which a <code>Result</code> holds in place of the size
+   (<a href="10-error-handling.html">Lesson 10</a>).</li>
+<li><strong>One aspect at a time.</strong> A format with both a depth and a stencil component has no one size for "the whole
+   image": a copy <span class="no-term">moves</span> one aspect at a time, each in a format of its own (<a href="49-formats-and-their-rules.html#step-7">Lesson 49</a>). So it is
+   <code>InvalidArgument</code> too. The <code>FormatInfo</code> says which components a format has: each of its first <code>componentCount</code>
+   <code>components</code> has a <code>name</code> letter, D for depth and S for stencil among them. Depth alone, or stencil alone, is one
+   aspect in one format, and is sized like any other format.</li>
+<li><strong>Every level of every <span class="no-term">layer</span>.</strong> The whole image is a sum: for each mip level, the bytes of that level's own,
+   smaller extent, times the number of <span class="no-term">layers</span>, since every <span class="no-term">layer</span> holds every level. <code>ExtentOf</code> gives the <code>ImageDesc</code>'s
+   size as one <code>VkExtent3D</code>, and <code>MipExtent</code> the size of one level of it, each side halved per level and never below 1
+   (<a href="48-image-types-in-use.html#step-9">Lesson 48</a>, both in <code>ImageView.hpp</code>). A level smaller than a block still takes a whole one:
+   <code>LevelBytes</code> (station 2) already counts it so.</li>
+<li><strong>What cannot fail, and what is said when something does.</strong> <code>BlockCount</code> and <code>LevelBytes</code> only do arithmetic on
+   what they are given; the header declares them <code>noexcept</code>, and the definitions say the same. The tests read an
+   error's code, not its words: naming the format, and why it has no size, is what makes the message useful.
+   <code>NameOf</code> of a <code>VkFormat</code> (<code>Core/VkNames.hpp</code>, given; <a href="05-instance.html#step-16">Lesson 05, Step 16</a> streams formats with
+   it) gives the format's name, such as <code>"VK_FORMAT_BC1_RGB_UNORM_BLOCK"</code>, as a <code>std::string_view</code>, or an empty one for
+   a value it does not know.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>frg/src/Formats/Compressed.cpp</code>, a new file, <code>BlockCount</code>: for each of width, height and depth, divide the
+   extent's side by the same side of the format's <code>blockExtent</code>, rounded up; return the three counts as a
+   <code>VkExtent3D</code>.</li>
+<li><code>LevelBytes</code>: take <code>BlockCount</code> of the format and the extent. Multiply the three counts together and by the
+   format's <code>blockBytes</code>, starting from a <code>VkDeviceSize</code> so that every multiplication is done in 64 bits; return the
+   product.</li>
+<li><code>ImageBytes</code>: look the description's format up with <code>FindFormat</code>. If it gives null, return <code>InvalidArgument</code>, with
+   <code>"the format table has no "</code> followed by the format's <code>NameOf</code>.</li>
+<li>Walk the format's components. If one is named D and one is named S, return <code>InvalidArgument</code>, naming the format and
+   saying that each aspect is copied apart, in a format of its own.</li>
+<li>Start a 64-bit total at <code>0u</code>. For each mip level, from 0 to one less than the description's level count: the
+   level's extent is <code>MipExtent</code> of <code>ExtentOf</code> of the description at that level; add its <code>LevelBytes</code>, times the
+   description's <span class="no-term">layer</span> count, to the total.</li>
+<li>Return the total.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each of width, height and depth is divided by the block's own width, height and depth, and rounded up</strong></td><td style="padding:4px 8px">the header; Step 2: a block cannot be cut; and the Data Format Specification's S3TC chapter (Step 1's figure): the texels past the edge are stored, "irrelevant and undefined". The test counts BC1 10 x 10 as 3 x 3 x 1 blocks, ASTC 12 x 10 on 13 x 11 as 2 x 2 x 1 (11 texels of height in blocks 10 high: 2, where the block's width, 12, would give 1), and <code>R8G8B8A8_UNORM</code> 10 x 7 x 3 as 10 x 7 x 3. Rounding down, or dividing the height by the block's width, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the depth is counted too</strong></td><td style="padding:4px 8px">a level of a 3D image is its depth divided by the block's depth, rounded up, blocks deep, and a BC block is 1 deep: the test expects BC1 8 x 8 x 4 to take 128 bytes, 2 x 2 x 4 blocks of 8. Counting the depth as 1 fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>LevelBytes</code> is the three block counts multiplied together, times <code>FormatInfo::blockBytes</code></strong></td><td style="padding:4px 8px">the header: "its blocks times FormatInfo::blockBytes". An uncompressed format's block is 1 x 1 x 1 (Lesson 49's table), so the same function gives width x height x depth x bytes a texel. The test expects 72 bytes for BC1 10 x 10, 8 for BC1 1 x 1, 128 for BC7 16 x 8, 64 for ASTC 12 x 10 on 13 x 11, 840 for <code>R8G8B8A8_UNORM</code> 10 x 7 x 3. Leaving out <code>blockBytes</code> fails it, and two tests more (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the product is a <code>VkDeviceSize</code> from its first multiplication</strong></td><td style="padding:4px 8px">the test's 32768 x 32768 of <code>R32G32B32A32_SFLOAT</code> is 16 GiB, 2 to the 34, and the test expects exactly 17179869184; a <code>uint32_t</code> product wraps without a word (to 0, here). Multiplying in 32 bits and converting at the end fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ImageBytes</code> adds, for each of <code>desc.mipLevels</code> levels, the bytes of <code>MipExtent(ExtentOf(desc), level)</code></strong></td><td style="padding:4px 8px">the header ("every level"), and Lesson 48's sizes: the level's own extent, the depth halved too, never below 1. A level smaller than a block still takes a whole one (Step 2): the test expects BC1 16 x 16 with 5 levels to be 184 bytes, 128 + 32 + 8 + 8 + 8, not 128 + 32 + 8 + 2 + 0.5; a 3D <code>R8_UNORM</code> image of 4 x 4 x 4 with 3 levels to be 64 + 8 + 1; and <code>R8G8B8A8_UNORM</code> 4 x 2 with 3 levels, one <span class="no-term">layer</span>, to be 4 bytes x (8 + 2 + 1) texels, 44. Every level sized as level 0, or the last level left out, fails it and the GPU's mip chain test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each level's bytes are multiplied by <code>desc.arrayLayers</code></strong></td><td style="padding:4px 8px">the header: "every level of every <span class="no-term">layer</span>". The test expects the 5-level BC1 image with 6 <span class="no-term">layers</span> to be 6 x 184 bytes; leaving the <span class="no-term">layers</span> out fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format the table has not is <code>InvalidArgument</code></strong></td><td style="padding:4px 8px">the header: "InvalidArgument for a format FindFormat does not have". There is no block to count with. The test asks for <code>G8_B8R8_2PLANE_420_UNORM</code> and reads the code. Letting it through uses the null pointer, and the test run stops there (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format with both a depth and a stencil component is <code>InvalidArgument</code></strong></td><td style="padding:4px 8px">the header: "or for a combined depth-stencil format, whose aspects are copied apart" (Lesson 49, Step 7). The test asks for <code>D24_UNORM_S8_UINT</code> and reads the code: letting it through fails it, and so does refusing it as <code>NotSupported</code> (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>depth alone, or stencil alone, is sized like any other format</strong></td><td style="padding:4px 8px">the header refuses only the combined formats: one aspect in one format has a size. The test expects 1024 bytes for <code>D32_SFLOAT</code> 16 x 16 and 256 for <code>S8_UINT</code> 16 x 16; refusing a format with either component fails it (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">BlockCount and LevelBytes count whole blocks, rounded up</span></li><li><span class="no-term">ImageBytes adds every level of every layer</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>FindFormat</code> (given with Lesson 49) gives a format's <code>FormatInfo</code>, or null; its <code>blockExtent</code> and <code>blockBytes</code> are the two numbers
+of Step 1. <code>MipExtent</code> and <code>ExtentOf</code> are Lesson 48's, in <code>ImageView.hpp</code>; <code>NameOf</code> gives a format's name for a
+message. Whether a format holds depth or stencil is in its components: each of the first <code>componentCount</code> entries of
+<code>components</code> has a <code>name</code>, <code>'D'</code> or <code>'S'</code> among them. To round up in whole numbers, add the block's size less one
+before dividing. Start the product with <code>VkDeviceSize{...}</code> of the first count, so that every multiplication after it
+is done in 64 bits.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>BlockCount(format, extent):
+    up(texels, block) = (texels + block - 1) / block
+    return { up(extent.width,  format.blockExtent.width),
+             up(extent.height, format.blockExtent.height),
+             up(extent.depth,  format.blockExtent.depth) }
+
+LevelBytes(format, extent):
+    b = BlockCount(format, extent)
+    return VkDeviceSize(b.width) * b.height * b.depth
+           * format.blockBytes             (64 bits from the start)
+
+ImageBytes(desc):
+    f = FindFormat(desc.format)
+    if f is null:
+        return Error(InvalidArgument,
+                     &quot;the format table has no &quot; + the format&#x27;s name)
+    if one of f&#x27;s components is &#x27;D&#x27; and one is &#x27;S&#x27;:
+        return Error(InvalidArgument, f&#x27;s name + &quot; holds depth and
+            stencil: each aspect is copied apart, in a format of its own&quot;)
+            (one line: broken here only to fit)
+    total = 0
+    for each level from 0 to desc.mipLevels - 1:
+        total += LevelBytes(f, MipExtent(ExtentOf(desc), level))
+                 * desc.arrayLayers
+    return total</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Compressed.cpp</code></p><pre><code>VkExtent3D BlockCount(const FormatInfo&amp; format, VkExtent3D extent) noexcept
+{
+    auto blocks = [](uint32_t texels, uint32_t block) { return (texels + block - 1u) / block; };   // rounded up
+    return VkExtent3D{blocks(extent.width, format.blockExtent.width), blocks(extent.height, format.blockExtent.height),
+                      blocks(extent.depth, format.blockExtent.depth)};
+}
+
+VkDeviceSize LevelBytes(const FormatInfo&amp; format, VkExtent3D extent) noexcept
+{
+    const VkExtent3D b = BlockCount(format, extent);
+    return VkDeviceSize{b.width} * b.height * b.depth * format.blockBytes;
+}
+
+Result&lt;VkDeviceSize&gt; ImageBytes(const ImageDesc&amp; desc)
+{
+    const FormatInfo* f = FindFormat(desc.format);
+    if (f == nullptr)
+        return Error(ErrorCode::InvalidArgument, "the format table has no " + std::string(NameOf(desc.format)));
+    bool depth = false, stencil = false;
+    for (uint32_t i = 0; i &lt; f-&gt;componentCount; ++i)
+    {
+        depth = depth || f-&gt;components[i].name == 'D';
+        stencil = stencil || f-&gt;components[i].name == 'S';
+    }
+    if (depth &amp;&amp; stencil)
+        return Error(ErrorCode::InvalidArgument, std::string(f-&gt;name) + " holds depth and stencil: each aspect is copied apart, in a format of its own");
+    VkDeviceSize total = 0u;
+    for (uint32_t level = 0; level &lt; desc.mipLevels; ++level)
+        total += LevelBytes(*f, MipExtent(ExtentOf(desc), level)) * desc.arrayLayers;
+    return total;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        BlockCount and LevelBytes count whole blocks, rounded up</span>
+<span class="ok">  ok        ImageBytes adds every level of every layer</span></code></pre><p>Two: the block counts, and the sizes of whole images.</p></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · The block rules of a copy</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · The block rules of a copy">
+<h3><span class="num">Step 9</span>The block rules of a copy</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; CopyRegionProblems(const Resources::ImageDesc&amp; image, const VkBufferImageCopy&amp; region);</code></div>
+<p class="part-of-step">The job</p><p>Say every rule of Step 6 that a copy region breaks for the image <code>image</code> describes: one message for each broken rule,
+naming the value, the block and the rule's VUID, in a fixed order; an empty list when the region keeps them all. Only
+the block rules are checked. A format the format table has not has no block to check against, so it breaks none here.
+In <code>Compressed.cpp</code>, after Step 8's functions.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Which block?</strong> <code>FindFormat</code> (given with Lesson 49) gives the image's <code>FormatInfo</code>, or null for a format the table
+   has not: the YCbCr formats with planes, which 07975 also leaves out. Null has no block to check against, so the
+   answer is "no problems", given at once, before anything reads through the null pointer.</li>
+<li><strong>Which edge?</strong> A region names one mip level, its <code>imageSubresource.mipLevel</code>, and the edge that matters is that
+   level's, not level 0's: level 1 of a 10 x 10 image is 5 x 5, so its edge is at 5. <code>MipExtent</code> of <code>ExtentOf</code>
+   (<a href="48-image-types-in-use.html#step-9">Lesson 48</a>) gives the level's extent, as in Step 8.</li>
+<li><strong>One question per rule, each on its own.</strong> Each of Step 6's rules is one question about one number, asked against
+   the block: is this offset a whole number of blocks in? Is this size a whole number of blocks? So the function is a
+   row of checks, each adding its message, and none returns early: a region can break four rules at once, and the
+   caller should hear all four, in the header's order. The figure is that order.</li>
+<li><strong>Each axis against its own side.</strong> The x offset and the width are measured against the block's width, y and the
+   height against its height, z and the depth against its depth: an ASTC block of 8 x 5 is not square. Two small
+   <span class="no-term">helpers</span>, one for an offset and one for a size, each given the axis's name, the numbers and the VUID, keep the six
+   checks to six short lines. The offsets are <code>int32_t</code> and the block's sides <code>uint32_t</code>, so an offset is turned into
+   a <code>uint32_t</code> before it is divided or added to a size.</li>
+<li><strong>The edge excuses a cut block.</strong> A size that is not a whole number of blocks is still allowed when the offset
+   plus the size reaches the level's edge on that axis: a level that is not a multiple of the block ends in cut
+   blocks, and those are copied as far as the edge (Step 6, 00207 to 00209). A size that is a whole number of blocks
+   is always allowed.</li>
+<li><strong>The buffer's side.</strong> <code>bufferRowLength</code> is measured against the block's width and <code>bufferImageHeight</code> against its
+   height; 0 means tightly packed (<a href="48-image-types-in-use.html#step-11">Lesson 48</a>), and 0 is a multiple of everything. <code>bufferOffset</code>
+   counts bytes, so it is measured against <code>blockBytes</code>, and not at all for a format with a depth or a stencil
+   component, which has a rule of its own (07978). An uncompressed format goes through the same checks: its block is
+   1 x 1 x 1, so only the offset in bytes can break a rule.</li>
+<li><strong>Messages a person can act on.</strong> Each names the value and the block, and ends with the rule's VUID in brackets,
+   <code>vkCmdCopyBufferToImage</code>'s: <code>vkCmdCopyImageToBuffer</code> has the same rules with the same numbers, and one name keeps
+   the message short. The tests find each rule by its number followed by <code>)</code>, and read nothing else.</li>
+</ol>
+<div class="fig"><!-- diagram:l51-copy -->
+<svg viewBox="0 0 760 610" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-copy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="490" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="265.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">CopyRegionProblems(image, region)</text>
+  <line x1="265.0" y1="46" x2="265.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <rect x="20" y="80" width="490" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="265.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">the format is not in the format table?</text>
+  <text x="265.0" y="116.3" text-anchor="middle" font-size="12" fill="#652B19">then there is no block to measure against</text>
+  <line x1="265.0" y1="128" x2="265.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <text x="273.0" y="149.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="550" y="88.0" width="200" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="650.0" y="108.3" text-anchor="middle" font-size="12" fill="#2D3748">no problems: an empty list</text>
+  <line x1="510" y1="104.0" x2="548" y2="104.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <text x="526.0" y="98.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="162" width="490" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="265.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">look up the block&#x27;s size, and the size of the mip level the region names</text>
+  <line x1="265.0" y1="194" x2="265.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <rect x="20" y="228" width="490" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="265.0" y="248.3" text-anchor="middle" font-size="12" fill="#1A365D">each offset, x, y and z: a whole number of blocks in? (07274 to 07276)</text>
+  <line x1="265.0" y1="260" x2="265.0" y2="292" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <rect x="20" y="294" width="490" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="265.0" y="314.3" text-anchor="middle" font-size="12" fill="#1A365D">each size, width, height and depth: a whole number of blocks,</text>
+  <text x="265.0" y="330.3" text-anchor="middle" font-size="12" fill="#1A365D">or running to the level&#x27;s edge? (00207 to 00209)</text>
+  <line x1="265.0" y1="342" x2="265.0" y2="374" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <rect x="20" y="376" width="490" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="265.0" y="396.3" text-anchor="middle" font-size="12" fill="#1A365D">the buffer&#x27;s row length and image height: whole blocks? (09106, 09107)</text>
+  <line x1="265.0" y1="408" x2="265.0" y2="440" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <rect x="20" y="442" width="490" height="64" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="265.0" y="462.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">a colour format?</text>
+  <text x="265.0" y="478.3" text-anchor="middle" font-size="12" fill="#652B19">no depth, no stencil (multi-planar ones</text>
+  <text x="265.0" y="494.3" text-anchor="middle" font-size="12" fill="#652B19">are not in the table: they ended above)</text>
+  <line x1="265.0" y1="506" x2="265.0" y2="538" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <text x="273.0" y="527.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="550" y="442.0" width="200" height="64" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="650.0" y="462.3" text-anchor="middle" font-size="12" fill="#652B19">the buffer offset: a</text>
+  <text x="650.0" y="478.3" text-anchor="middle" font-size="12" fill="#652B19">multiple of one block&#x27;s</text>
+  <text x="650.0" y="494.3" text-anchor="middle" font-size="12" fill="#652B19">bytes? (07975)</text>
+  <line x1="510" y1="474.0" x2="548" y2="474.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <text x="526.0" y="468.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M650.0,506.0 L650.0,556.0 L512,556.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-copy)"/>
+  <rect x="20" y="540" width="490" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="265.0" y="560.3" text-anchor="middle" font-size="12" fill="#1C4532">every broken rule&#x27;s message, in that order</text>
+  <text x="380.0" y="598" text-anchor="middle" font-size="12" fill="#2D3748">No check stops the others: a region that breaks four rules gets four messages.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>Make an empty list of messages. Look the image's format up with <code>FindFormat</code>; if it gives null, return the empty
+   list.</li>
+<li>Keep the format's <code>blockExtent</code>, and the level's extent: <code>MipExtent</code> of <code>ExtentOf</code> of the image, at the region's
+   mip level. Make the block's text once: its width, height and depth, with <code>" x "</code> between them.</li>
+<li>For x, y and z of the region's <code>imageOffset</code>, measured against the block's width, height and depth: if the offset,
+   as an unsigned number, is not a multiple of the side, add a message naming the axis, the offset and the block, and
+   ending with its VUID: 07274, 07275, 07276.</li>
+<li>For width, height and depth of the region's <code>imageExtent</code>: if the offset plus the size is not the level's edge on
+   that axis, and the size is not a multiple of the block's side, add a message naming the axis, the size, the block
+   and the edge, ending with 00207, 00208, 00209.</li>
+<li>If <code>bufferRowLength</code> is not a multiple of the block's width, add a message ending with 09106's VUID. If
+   <code>bufferImageHeight</code> is not a multiple of the block's height, add one ending with 09107's.</li>
+<li>Walk the format's components. If none is named D or S, and <code>bufferOffset</code> is not a multiple of the format's
+   <code>blockBytes</code>, add a message ending with 07975's VUID.</li>
+<li>Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the checks come in this order: <code>imageOffset</code> x, y, z (07274, 07275, 07276); <code>imageExtent</code> width, height, depth (00207, 00208, 00209); <code>bufferRowLength</code> (09106); <code>bufferImageHeight</code> (09107); <code>bufferOffset</code> (07975)</strong></td><td style="padding:4px 8px">the header's order ("In this order"). The test breaks four rules in one region (x 2, width 6, row length 6, offset 4, of BC1) and expects four messages, 07274, 00207, 09106 and 07975, in that order, and two (00207 then 00208) for 6 x 6 of a 10 x 10 image. The extents' messages put before the offsets' fail it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every broken rule gets its own message, and none stops the others</strong></td><td style="padding:4px 8px">the header: "Every rule ... breaks ..., one message each". One message a run would mean one fix a run; the test above counts the messages. Returning once the offsets have found a problem fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each message ends with the rule's VUID in brackets: <code>(VUID-vkCmdCopyBufferToImage-dstImage-07274)</code>, <code>-dstImage-07275</code>, <code>-dstImage-07276</code>, <code>-dstImage-00207</code>, <code>-dstImage-00208</code>, <code>-dstImage-00209</code>, <code>-bufferRowLength-09106</code>, <code>-bufferImageHeight-09107</code>, <code>-dstImage-07975</code></strong></td><td style="padding:4px 8px">the header names each message's VUID; the tests find each rule by its number followed by <code>)</code>. The words before it are not read: they are checked only by reading them. A wrong number (07974 for 07975) fails the test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an offset is measured against the block's side on its own axis: x against the width, y against the height, z against the depth</strong></td><td style="padding:4px 8px">the header: "a multiple of the block's width, height, depth". The block need not be square: the test's ASTC 8 x 5 region at (8, 5) of a 16 x 10 image breaks nothing, and y 5 measured against the width, 8, would. A z offset of 1 breaks nothing for a block 1 deep. Measuring y against the width fails it, and so does not checking x (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a size that is not a whole number of blocks breaks 00207 (00208, 00209) only when the offset plus the size does not reach the level's edge on that axis</strong></td><td style="padding:4px 8px">00207: where "the sum of imageOffset.x and extent.width does not equal the width of the subresource specified by imageSubresource, extent.width must be a multiple of the texel block extent width". The test copies the whole of a 10 x 10 BC1 level, and its corner, 2 x 2 at (8, 8), and expects nothing; 6 x 6 at (0, 0) reaches neither edge. A size that is a whole number of blocks is always allowed: ASTC 8 x 5 at (0, 0) of a 16 x 15 image is 5 high, not to the edge, and breaks nothing. Ignoring the edge, measuring it from 0 rather than from the offset, not checking the sizes, or measuring the height against the block's width, each fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the edge is that of the mip level the region names, <code>MipExtent(ExtentOf(image), region.imageSubresource.mipLevel)</code></strong></td><td style="padding:4px 8px">the header: "unless the region reaches the edge of the mip level". The test copies level 1 of a 10 x 10 image whole, 5 x 5, and expects nothing; level 0's edge fails it, and the GPU's mip chain test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>bufferRowLength</code> is a multiple of the block's width, and <code>bufferImageHeight</code> of its height; 0 passes</strong></td><td style="padding:4px 8px">the header (09106, 09107). 0 means tightly packed (Lesson 48, Step 11), and 0 is a multiple of everything. The test expects 09106 for a row length of 6 in BC1, 09107 for an image height of 6, nothing for an image height of 5 with ASTC 8 x 5, and only 09107 for 8. Not checking either, or measuring the image height against the width, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>bufferOffset</code> is a multiple of <code>FormatInfo::blockBytes</code>, unless a component of the format is D or S</strong></td><td style="padding:4px 8px">the header: "which does not apply to depth or stencil formats"; 07975's own words: "If dstImage does not have either a depth/stencil format or a multi-planar format"; a depth or stencil image's offset has a rule of its own, "a multiple of 4" (07978). The test expects 07975 for an offset of 4 in BC1 (8 bytes a block) and of 6 in <code>R8G8B8A8_UNORM</code> (4 bytes), and nothing for an offset of 6 in <code>D32_SFLOAT</code>. Not checking, measuring against 4, or not exempting depth, each fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an uncompressed format is checked by the same code</strong></td><td style="padding:4px 8px">the header: the rules are "for the image's texel block", and an uncompressed format's block is 1 x 1 x 1, so only <code>bufferOffset</code> can break a rule. The test's <code>R8G8B8A8_UNORM</code> region at (3, 5), 7 x 1, row length 9, offset 12, breaks nothing, and an offset of 6 breaks 07975: returning early for an uncompressed format fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format the table has not gives an empty list, without reading its <code>FormatInfo</code></strong></td><td style="padding:4px 8px">the header: "A format FindFormat does not have breaks no rule here". The test asks for <code>G8_B8R8_2PLANE_420_UNORM</code>; reading through the null pointer stops the whole test run, not one test (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">CopyRegionProblems keeps a copy to whole blocks</span></li><li><span class="no-term">A whole BC1 mip chain fits ImageBytes and comes back as it went in</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>FindFormat</code> (given with Lesson 49), and <code>MipExtent</code> and <code>ExtentOf</code> (Lesson 48), as in Step 8; the region's level is
+<code>region.imageSubresource.mipLevel</code>. <code>std::to_string</code> turns each number into text. <code>imageOffset</code>'s members are
+<code>int32_t</code> and the block's sides <code>uint32_t</code>: turn the offset into a <code>uint32_t</code> before taking a remainder or adding it to
+a size. Two small lambdas, one for an offset and one for a size, each taking the axis's name, the numbers and the VUID,
+keep the six checks to six short lines.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>f = FindFormat(image.format)
+if f is null: return no problems
+block = f.blockExtent
+level = MipExtent(ExtentOf(image), region.imageSubresource.mipLevel)
+blockText = &quot;4 x 4 x 1&quot;            (the block&#x27;s width x height x depth)
+
+for x, y, z, with the block&#x27;s width, height, depth, VUIDs 07274-07276:
+    if offset % side != 0:
+        &quot;imageOffset.x 2 is not a multiple of the block, 4 x 4 x 1
+         (VUID-vkCmdCopyBufferToImage-dstImage-07274)&quot;
+        (each message is one line: broken here only to fit)
+for width, height, depth, with the level&#x27;s edge, VUIDs 00207-00209:
+    if offset + size != edge and size % side != 0:
+        &quot;imageExtent.width 6 is not a multiple of the block, 4 x 4 x 1,
+         and does not reach the level&#x27;s edge, 16
+         (VUID-vkCmdCopyBufferToImage-dstImage-00207)&quot;
+if bufferRowLength % block width != 0:
+    &quot;bufferRowLength 6 is not a multiple of the block&#x27;s width, 4
+     (VUID-vkCmdCopyBufferToImage-bufferRowLength-09106)&quot;
+if bufferImageHeight % block height != 0:
+    the same, &quot;bufferImageHeight ... the block&#x27;s height ...&quot;
+    (VUID-vkCmdCopyBufferToImage-bufferImageHeight-09107)
+if no component is &#x27;D&#x27; or &#x27;S&#x27; and bufferOffset % f.blockBytes != 0:
+    &quot;bufferOffset 4 is not a multiple of the block&#x27;s 8 bytes
+     (VUID-vkCmdCopyBufferToImage-dstImage-07975)&quot;
+return every message, in that order</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Compressed.cpp</code></p><pre><code>std::vector&lt;std::string&gt; CopyRegionProblems(const ImageDesc&amp; image, const VkBufferImageCopy&amp; region)
+{
+    std::vector&lt;std::string&gt; problems;
+    const FormatInfo* f = FindFormat(image.format);
+    if (f == nullptr)
+        return problems;
+    const VkExtent3D block = f-&gt;blockExtent;
+    const VkExtent3D level = MipExtent(ExtentOf(image), region.imageSubresource.mipLevel);
+    const std::string blockText = std::to_string(block.width) + " x " + std::to_string(block.height) + " x " + std::to_string(block.depth);
+    auto offset = [&amp;](const char* axis, int32_t value, uint32_t size, const char* vuid) {
+        if (static_cast&lt;uint32_t&gt;(value) % size != 0u)
+            problems.push_back(std::string("imageOffset.") + axis + " " + std::to_string(value) + " is not a multiple of the block, " + blockText +
+                               " (VUID-vkCmdCopyBufferToImage-dstImage-" + vuid + ")");
+    };
+    offset("x", region.imageOffset.x, block.width, "07274");
+    offset("y", region.imageOffset.y, block.height, "07275");
+    offset("z", region.imageOffset.z, block.depth, "07276");
+    auto extent = [&amp;](const char* axis, int32_t start, uint32_t value, uint32_t size, uint32_t edge, const char* vuid) {
+        if (static_cast&lt;uint32_t&gt;(start) + value != edge &amp;&amp; value % size != 0u)
+            problems.push_back(std::string("imageExtent.") + axis + " " + std::to_string(value) + " is not a multiple of the block, " + blockText +
+                               ", and does not reach the level's edge, " + std::to_string(edge) + " (VUID-vkCmdCopyBufferToImage-dstImage-" + vuid + ")");
+    };
+    extent("width", region.imageOffset.x, region.imageExtent.width, block.width, level.width, "00207");
+    extent("height", region.imageOffset.y, region.imageExtent.height, block.height, level.height, "00208");
+    extent("depth", region.imageOffset.z, region.imageExtent.depth, block.depth, level.depth, "00209");
+    if (region.bufferRowLength % block.width != 0u)
+        problems.push_back("bufferRowLength " + std::to_string(region.bufferRowLength) + " is not a multiple of the block's width, " +
+                           std::to_string(block.width) + " (VUID-vkCmdCopyBufferToImage-bufferRowLength-09106)");
+    if (region.bufferImageHeight % block.height != 0u)
+        problems.push_back("bufferImageHeight " + std::to_string(region.bufferImageHeight) + " is not a multiple of the block's height, " +
+                           std::to_string(block.height) + " (VUID-vkCmdCopyBufferToImage-bufferImageHeight-09107)");
+    bool depthOrStencil = false;
+    for (uint32_t i = 0; i &lt; f-&gt;componentCount; ++i)
+        depthOrStencil = depthOrStencil || f-&gt;components[i].name == 'D' || f-&gt;components[i].name == 'S';
+    if (!depthOrStencil &amp;&amp; region.bufferOffset % f-&gt;blockBytes != 0u)
+        problems.push_back("bufferOffset " + std::to_string(region.bufferOffset) + " is not a multiple of the block's " +
+                           std::to_string(f-&gt;blockBytes) + " bytes (VUID-vkCmdCopyBufferToImage-dstImage-07975)");
+    return problems;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        CopyRegionProblems keeps a copy to whole blocks</span>
+<span class="ok">  ok        A whole BC1 mip chain fits ImageBytes and comes back as it went in</span></code></pre><p>Four: every block rule, the edge of the level, and the order; and on the GPU, a whole BC1 mip chain, sized by <code>ImageBytes</code>, uploaded and copied back the same, each level's region checked by <code>CopyRegionProblems</code>.</p></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The families, and whether a device has one</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The families, and whether a device has one">
+<h3><span class="num">Step 10</span>The families, and whether a device has one</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;VkFormat&gt; FamilyFormats(CompressionFamily family);   bool HasFamily(VkPhysicalDevice physical, CompressionFamily family);</code></div>
+<p class="part-of-step">The job</p><p><code>FamilyFormats</code> lists the formats of one <span class="no-term">family</span>'s table in the specification (Step 3), in the order of the format
+table: 16 for BC, 10 for ETC2 and EAC, 28 for ASTC's LDR formats. <code>HasFamily</code> says whether a physical device has that
+<span class="no-term">family</span> the way Step 3's rule asks: every one of its formats with all three of the rule's features, with optimal
+tiling. Neither returns an error: <code>HasFamily</code>'s answer is yes or no. In <code>Compressed.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A <span class="no-term">family</span> is a list from the format table.</strong> <code>AllFormats()</code> (<code>FormatTable.hpp</code>, given with
+   <a href="49-formats-and-their-rules.html#step-8">Lesson 49</a>) is every format of the table in a fixed order, each a <code>FormatInfo</code> with its <code>name</code>
+   as text and whether it is <code>compressed</code>. The table keeps no <span class="no-term">family</span> of its own (vk.xml's <code>compressed</code> attribute is
+   not in it), so the name decides: <code>FamilyFormats</code> is a <span class="no-term">filter</span> over the table, in its order.</li>
+<li><strong>The names of each <span class="no-term">family</span>.</strong> BC's names begin <code>VK_FORMAT_BC</code>; ETC2 and EAC's begin <code>VK_FORMAT_ETC2_</code> or
+   <code>VK_FORMAT_EAC_</code>; ASTC's begin <code>VK_FORMAT_ASTC_</code>, and only those that end <code>_UNORM_BLOCK</code> or <code>_SRGB_BLOCK</code> are in
+   the table that makes a <span class="no-term">family</span> whole (Step 3): the HDR ones, <code>_SFLOAT_BLOCK</code>, are left out. A helper in an
+   unnamed namespace that answers "is this name in this <span class="no-term">family</span>?" with a <code>switch</code> keeps the <span class="no-term">filter</span> to one loop.
+   Asking that the format is <code>compressed</code> as well costs nothing, and keeps the list to the kind of format the tables
+   are about.</li>
+<li><strong>What a device has, format by format.</strong> <code>QueryFormatFeatures</code> (<a href="50-format-support-ask-before-you-use.html#step-8">Lesson 50</a>) gives a format's
+   features on a physical device, as three sets of <code>VkFormatFeatureFlags2</code> bits: <code>linear</code>, <code>optimal</code> and <code>buffer</code>.
+   Textures are optimal, and the rule names optimal tiling, so <code>optimal</code> is the set read.</li>
+<li><strong>All three features, on every format.</strong> The rule asks for <code>SAMPLED_IMAGE</code>, <code>BLIT_SRC</code> and
+   <code>SAMPLED_IMAGE_FILTER_LINEAR</code> together: a format has them when its set AND the three equals the three ("not zero"
+   would only say it has one). And the rule is about the whole list (Step 3): a device with three BC formats does not
+   have the BC <span class="no-term">family</span>, and a renderer cannot count on the other thirteen. So <code>HasFamily</code> walks <code>FamilyFormats</code> and
+   gives up at the first format short of a feature: "all of them" is "none missing". The figure is that loop.</li>
+<li><strong>Why these three, and not <code>BLIT_DST</code>.</strong> They are what it takes to sample a texture, filtered, and to blit from it
+   (into an uncompressed image, say). None makes a compressed image a blit's destination: that is <code>BLIT_DST</code>, which no
+   compressed format's table asks for, and which the course's GPU gives none of the table's 76 compressed formats
+   (Step 3's measurement). So a compressed texture's mip levels are
+   not made by blits: they are encoded with the texture, offline, and copied in whole.</li>
+</ol>
+<div class="fig"><!-- diagram:l51-has -->
+<svg viewBox="0 0 760 408" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-has" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="70" y="14" width="420" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="280.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">HasFamily(physical, family)</text>
+  <rect x="70" y="80" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="280.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">the three features the rule names: sampled, blit</text>
+  <text x="280.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">source, and filtered linearly when sampled</text>
+  <rect x="70" y="162" width="420" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="280.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">the next format of the family&#x27;s list</text>
+  <text x="280.0" y="198.3" text-anchor="middle" font-size="12" fill="#1A365D">(16, 10 or 28 of them)</text>
+  <rect x="70" y="244" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="280.0" y="264.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">does this format lack one of the three?</text>
+  <text x="280.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">its features with optimal tiling</text>
+  <rect x="70" y="326" width="420" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="280.0" y="346.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">another format left?</text>
+  <line x1="280.0" y1="46" x2="280.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <line x1="280.0" y1="128" x2="280.0" y2="160" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <line x1="280.0" y1="210" x2="280.0" y2="242" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <line x1="280.0" y1="292" x2="280.0" y2="324" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <text x="288.0" y="313" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="560" y="246" width="190" height="44" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="655.0" y="264.3" text-anchor="middle" font-size="12" fill="#742A2A">return false:</text>
+  <text x="655.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">the family is not whole</text>
+  <line x1="490" y1="268.0" x2="558" y2="268.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <text x="521.0" y="262.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <path d="M70,342.0 L30,342.0 L30,186.0 L68,186.0" fill="none" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <text x="34" y="336.0" text-anchor="start" font-size="12" fill="#2D3748">yes</text>
+  <rect x="560" y="320" width="190" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="655.0" y="338.3" text-anchor="middle" font-size="12" fill="#1C4532">return true:</text>
+  <text x="655.0" y="354.3" text-anchor="middle" font-size="12" fill="#1C4532">every format has all three</text>
+  <line x1="490" y1="342.0" x2="558" y2="342.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-has)"/>
+  <text x="521.0" y="336.0" text-anchor="middle" font-size="12" fill="#2D3748">no</text>
+  <text x="70" y="398" text-anchor="start" font-size="12" fill="#718096">the first format short of a feature ends the loop: all of the family, or not the family</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In an unnamed namespace, write a helper that takes a format's name and a <span class="no-term">family</span>, and answers with a <code>switch</code> on
+   the <span class="no-term">family</span>: <code>Bc</code>, whether the name begins with <code>"VK_FORMAT_BC"</code>; <code>EtcEac</code>, whether it begins with
+   <code>"VK_FORMAT_ETC2_"</code> or <code>"VK_FORMAT_EAC_"</code>; <code>AstcLdr</code>, whether it begins with <code>"VK_FORMAT_ASTC_"</code> and ends with
+   <code>"_UNORM_BLOCK"</code> or <code>"_SRGB_BLOCK"</code>. After the <code>switch</code>, answer <code>false</code>.</li>
+<li><code>FamilyFormats</code>: for each <code>FormatInfo</code> of <code>AllFormats()</code>, in order, keep its format when it is <code>compressed</code> and the
+   helper says its name is in the <span class="no-term">family</span>. Return the kept formats.</li>
+<li><code>HasFamily</code>: put the three bits the rule needs, <code>VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT</code>,
+   <code>VK_FORMAT_FEATURE_2_BLIT_SRC_BIT</code> and <code>VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT</code>, into one set.</li>
+<li>For each format of <code>FamilyFormats</code> of the <span class="no-term">family</span>: ask <code>QueryFormatFeatures</code> about the physical device and the
+   format, and take its <code>optimal</code> set. If that set lacks any of the three bits, return <code>false</code>.</li>
+<li>After the loop, return <code>true</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a format belongs to a <span class="no-term">family</span> by its name: <code>Bc</code>, names that begin <code>VK_FORMAT_BC</code>; <code>EtcEac</code>, names that begin <code>VK_FORMAT_ETC2_</code> or <code>VK_FORMAT_EAC_</code>; <code>AstcLdr</code>, names that begin <code>VK_FORMAT_ASTC_</code> and end <code>_UNORM_BLOCK</code> or <code>_SRGB_BLOCK</code></strong></td><td style="padding:4px 8px">the header: "The formats of <span class="no-term">family</span>'s table in the specification's Required Format Support", 16, 10 and 28 (the enum's comments). The course's format table keeps only whether a format is compressed, not the registry's own attribute for it (vk.xml's <code>compressed="BC"</code>, <code>"ETC2"</code>, <code>"EAC"</code>, <code>"ASTC LDR"</code> and others), so the name decides; the 1.3.275 registry's vk.xml, which the format table is generated from, gives the same counts by its attribute: 16 BC, 6 ETC2 and 4 EAC, 28 ASTC LDR. The 1.4.357 registry's also marks 20 3D ASTC formats (<code>VK_FORMAT_ASTC_3x3x3_UNORM_BLOCK_EXT</code> and the others ending <code>_BLOCK_EXT</code>) "ASTC LDR": they are not in the specification's table, nor in the course's format table, and the name rule would leave them out anyway. The test checks the three counts, and that every format listed is compressed. Losing BC7, or EAC, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>not the HDR ASTC formats, <code>_SFLOAT_BLOCK</code></strong></td><td style="padding:4px 8px">Step 3: the table that makes a <span class="no-term">family</span> whole lists ASTC's UNORM and SRGB formats only. The test checks that <code>ASTC_4x4_SFLOAT_BLOCK</code> is not in the list and <code>ASTC_12x12_SRGB_BLOCK</code> is. Letting the HDR ones in, or leaving the SRGB ones out, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>in the order of <code>AllFormats()</code></strong></td><td style="padding:4px 8px">the header: "in the order of the format table". The test expects BC's list to begin with <code>BC1_RGB_UNORM_BLOCK</code> and end with <code>BC7_SRGB_BLOCK</code>; the list built back to front fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>HasFamily</code> is true only when every format of <code>FamilyFormats(family)</code> has all three of <code>SAMPLED_IMAGE</code>, <code>BLIT_SRC</code> and <code>SAMPLED_IMAGE_FILTER_LINEAR</code></strong></td><td style="padding:4px 8px">the header: "every format of <span class="no-term">family</span> as the specification asks of a <span class="no-term">family</span> it supports". The GPU test works out the same answer from the formats for each of the three <span class="no-term">families</span>, expects <code>HasFamily</code> to agree, and expects at least one to be true; asking about the BC list whatever the <span class="no-term">family</span> fails it (renders/mutations.out). But the course's GPU has every BC format with all three features and no ETC2/EAC or ASTC LDR format with any of them (Step 3's measurement, renders/make.out), so two mistakes give the same answers here and pass every test: asking that any one format of the <span class="no-term">family</span> has the features, and asking that a format has any one of the three features rather than all (measured: the tests were run with the reference changed each way, and passed, renders/mutations.out). Both are checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the features read are those of optimal tiling</strong></td><td style="padding:4px 8px">the header: "with optimal tiling"; textures are optimal. This GPU cannot show the difference: a <code>HasFamily</code> that read the linear features passed every test here (measured: the tests were run with the reference changed that way, renders/mutations.out), and Lesson 50, Step 4 measured linear tiling with the same features as optimal for 209 of the table's 215 formats. Checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">FamilyFormats gives each <span class="no-term">family</span> of the required formats</span></li><li><span class="no-term">Every device has a compression <span class="no-term">family</span>, and HasFamily says which</span></li><li><span class="no-term">CopyRegionProblems refuses what the validation layer objects to</span></li></ul><p>"CopyRegionProblems refuses what the validation layer objects to" judges Step 9's function, but starts passing here: it asks <code>HasFamily</code> whether BC is there first. It is skipped without the validation layer, and on a GPU without BC.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>AllFormats()</code> (given with Lesson 49) is the format table; a <code>FormatInfo</code>'s <code>name</code> is a <code>std::string_view</code>, which has <code>starts_with</code>
+and <code>ends_with</code>. <code>QueryFormatFeatures(physical, format).optimal</code> is Lesson 50's, a <code>VkFormatFeatureFlags2</code>, so the
+three bits are the <code>VK_FORMAT_FEATURE_2_</code> ones. A format has all three when its features AND the three equal the three;
+"not zero" would only say it has one. A helper in an unnamed namespace that answers "is this name in this <span class="no-term">family</span>?"
+with a <code>switch</code> keeps <code>FamilyFormats</code> to one loop.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>InFamily(name, family):                     (an unnamed namespace)
+    Bc:      name starts with &quot;VK_FORMAT_BC&quot;
+    EtcEac:  name starts with &quot;VK_FORMAT_ETC2_&quot; or &quot;VK_FORMAT_EAC_&quot;
+    AstcLdr: name starts with &quot;VK_FORMAT_ASTC_&quot;
+             and ends with &quot;_UNORM_BLOCK&quot; or &quot;_SRGB_BLOCK&quot;
+
+FamilyFormats(family):
+    for each f of AllFormats(), in order:
+        if f.compressed and InFamily(f.name, family): keep f.format
+    return the kept formats
+
+HasFamily(physical, family):
+    need = SAMPLED_IMAGE | BLIT_SRC | SAMPLED_IMAGE_FILTER_LINEAR
+           (the VK_FORMAT_FEATURE_2_ bits)
+    for each format of FamilyFormats(family):
+        if QueryFormatFeatures(physical, format).optimal
+           lacks any bit of need:
+            return false
+    return true</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Compressed.cpp</code></p><pre><code>namespace
+{
+bool InFamily(std::string_view name, CompressionFamily family)
+{
+    switch (family)
+    {
+    case CompressionFamily::Bc: return name.starts_with("VK_FORMAT_BC");
+    case CompressionFamily::EtcEac: return name.starts_with("VK_FORMAT_ETC2_") || name.starts_with("VK_FORMAT_EAC_");
+    case CompressionFamily::AstcLdr:                                  // the HDR ones, _SFLOAT_BLOCK, are not in the table
+        return name.starts_with("VK_FORMAT_ASTC_") &amp;&amp; (name.ends_with("_UNORM_BLOCK") || name.ends_with("_SRGB_BLOCK"));
+    }
+    return false;
+}
+} // namespace
+
+std::vector&lt;VkFormat&gt; FamilyFormats(CompressionFamily family)
+{
+    std::vector&lt;VkFormat&gt; formats;
+    for (const FormatInfo&amp; f : AllFormats())
+        if (f.compressed &amp;&amp; InFamily(f.name, family))
+            formats.push_back(f.format);
+    return formats;
+}
+
+bool HasFamily(VkPhysicalDevice physical, CompressionFamily family)
+{
+    const VkFormatFeatureFlags2 need =
+        VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    for (VkFormat format : FamilyFormats(family))
+        if ((QueryFormatFeatures(physical, format).optimal &amp; need) != need)
+            return false;                        // the rule is all of the family, or the family is not there
+    return true;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>7 of 10 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        FamilyFormats gives each family of the required formats</span>
+<span class="ok">  ok        Every device has a compression family, and HasFamily says which</span>
+<span class="ok">  ok        CopyRegionProblems refuses what the validation layer objects to</span></code></pre><p>Seven: the <span class="no-term">families</span>; on the GPU, that the device has one and <code>HasFamily</code> says which; and the copy rules agreeing with the validation layer on nine regions, a test that waited for <code>HasFamily</code> to know whether BC is there. What this GPU cannot test: it has every BC format with all three features and no ETC2/EAC or ASTC LDR format with any of them (Step 3's measurement), so a <code>HasFamily</code> that asked for any one format of the <span class="no-term">family</span>, not all, or for any one of the three features, would give the same answers here and still pass. On a device with part of a <span class="no-term">family</span>, only "all of them" says no.</p></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · A BC1 block, packed and decoded</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-11" data-title="Step 11 · A BC1 block, packed and decoded">
+<h3><span class="num">Step 11</span>A BC1 block, packed and decoded</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::array&lt;std::byte, 8&gt; PackBc1Block(uint16_t color0, uint16_t color1, const std::array&lt;uint8_t, 16&gt;&amp; codes) noexcept;   std::array&lt;TexelValue, 16&gt; DecodeBc1Block(std::span&lt;const std::byte, 8&gt; block, bool alpha) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>PackBc1Block</code> makes the 8 bytes of a BC1 block from its two colours and its 16 texels' codes, laid out as Step 4's
+figure shows. <code>DecodeBc1Block</code> goes the other way: from the 8 bytes, the 16 texels as numbers, red, green, blue and
+alpha, by the Data Format Specification's rule in exact arithmetic; <code>alpha</code> says whether the block is <code>BC1_RGBA</code>'s,
+whose black is transparent. Neither can fail. A packer is here because a test needs blocks whose texels it knows:
+<code>PackBc1Block</code> makes them from two colours and 16 codes, which is also how an encoder writes its answer. In
+<code>Compressed.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Packing is bit <span class="no-term">layout</span>.</strong> The two colours are 16-bit numbers, stored low byte first; the 16 codes go into one
+   32-bit word, texel i = 4y + x in bits 2i and 2i + 1, stored lowest byte first (Step 4's figure). Only a code's low
+   2 bits count: a larger number would <span class="no-term">spill</span> into the next texel's bits.</li>
+<li><strong>Decoding reads the same <span class="no-term">layout</span> back.</strong> The colours and the word come back exactly as <code>PackBc1Block</code> writes them.
+   Each byte is turned into an unsigned 32-bit number before it is shifted up by 8, 16 or 24. Left alone, a byte
+   becomes a signed <code>int</code> first, and byte 7 shifted up by 24 lands in that <code>int</code>'s sign bit whenever it is 0x80 or
+   more. C++20, which the course builds with, defines that shift; the standards before it did not define it fully.
+   Unsigned, the arithmetic is plain bits under every standard.</li>
+<li><strong>The colours as numbers.</strong> Each colour is R5G6B5: red the top 5 bits over 31, green the next 6 over 63, blue the
+   low 5 over 31. One small helper that turns a 16-bit colour into three <code>double</code>s serves both colours.</li>
+<li><strong>One decision for the block: its mode.</strong> It comes from comparing the two colours as 16-bit numbers, not as
+   colours: four colours when color0 &gt; color1; three and black otherwise, equal colours included. It costs no bits:
+   the order of the two colours is the choice. The figure is the decode, from this decision on.</li>
+<li><strong>Each texel's code picks a colour, component by component.</strong> Codes 0 and 1 are the two colours; codes 2 and 3 are
+   the thirds in four-colour mode, the midpoint and black in three-colour mode. Worked in <code>double</code>, exactly as the
+   Data Format Specification writes the rule, never rounded to 8 bits: each GPU rounds its own way (Step 5), and a
+   test allows for that, not the decoder.</li>
+<li><strong>Alpha, at one code of one mode.</strong> Alpha is 1 everywhere but at code 3 of a three-colour block in <code>BC1_RGBA</code>,
+   whose black is transparent; the two formats share their blocks, so the caller says which it has, with <code>alpha</code>.</li>
+<li><strong>What the header fixes.</strong> The result is 16 of Lesson 49's <code>TexelValue</code>, R, G, B, A as a shader reads them, texel
+   4y + x at index 4y + x. The block comes as a <code>std::span&lt;const std::byte, 8&gt;</code>: a block is exactly 8 bytes, the size
+   is in the type, and a span of another size does not convert to it. Both functions are <code>noexcept</code>, as the header
+   declares: bits and arithmetic on what they are given cannot fail.</li>
+</ol>
+<div class="fig"><!-- diagram:l51-decode -->
+<svg viewBox="0 0 760 488" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l51-decode" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="720" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="380.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">DecodeBc1Block(block, alpha)</text>
+  <line x1="380.0" y1="46" x2="380.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-decode)"/>
+  <rect x="20" y="80" width="720" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">read the two colours and the word of codes, each little-endian</text>
+  <line x1="380.0" y1="112" x2="380.0" y2="144" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-decode)"/>
+  <rect x="20" y="146" width="720" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="166.3" text-anchor="middle" font-size="12" fill="#1A365D">turn each colour into red, green and blue, each from 0 to 1</text>
+  <line x1="380.0" y1="178" x2="380.0" y2="210" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-decode)"/>
+  <rect x="20" y="212" width="720" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="232.3" text-anchor="middle" font-size="12" fill="#1A365D">decide the mode, once for the block: four colours when colour 0 is the larger 16-bit</text>
+  <text x="380.0" y="248.3" text-anchor="middle" font-size="12" fill="#1A365D">number; otherwise three colours and black</text>
+  <line x1="380.0" y1="260" x2="380.0" y2="292" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-decode)"/>
+  <rect x="20" y="294" width="720" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="314.3" text-anchor="middle" font-size="12" fill="#1A365D">for each of the 16 texels: its 2-bit code picks one of the mode&#x27;s four colours,</text>
+  <text x="380.0" y="330.3" text-anchor="middle" font-size="12" fill="#1A365D">worked out component by component</text>
+  <line x1="380.0" y1="342" x2="380.0" y2="374" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-decode)"/>
+  <rect x="20" y="376" width="720" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="396.3" text-anchor="middle" font-size="12" fill="#1A365D">its alpha: 0 only for BC1_RGBA&#x27;s black in a three-colour block; 1 for every other texel</text>
+  <line x1="380.0" y1="408" x2="380.0" y2="440" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l51-decode)"/>
+  <rect x="20" y="442" width="720" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="380.0" y="462.3" text-anchor="middle" font-size="12" fill="#1C4532">the 16 texels, in the order 4y + x</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li><code>PackBc1Block</code>: start a 32-bit word at <code>0u</code>. For each texel i of the 16, take the low 2 bits of its code and put
+   them into the word at bit 2i.</li>
+<li>Return the 8 bytes: <code>color0</code>'s low byte, then its high byte; <code>color1</code>'s low byte, then its high byte; then the
+   word's four bytes, lowest first.</li>
+<li><code>DecodeBc1Block</code>: read <code>color0</code> from bytes 0 and 1, and <code>color1</code> from bytes 2 and 3, the low byte first; read the
+   word from bytes 4 to 7, byte 4 the lowest.</li>
+<li>Unpack each colour into three <code>double</code>s: red, the top 5 bits over <code>31.0</code>; green, the next 6 over <code>63.0</code>; blue, the
+   low 5 over <code>31.0</code>.</li>
+<li>For each texel i of the 16, its code is the 2 bits of the word at bit 2i. For each of red, green and blue: code 0
+   gives colour 0's component, code 1 colour 1's. If <code>color0</code> is greater than <code>color1</code>, code 2 gives two thirds of
+   colour 0's and one third of colour 1's, and code 3 one third and two thirds. Otherwise code 2 gives the mean of the
+   two, and code 3 gives <code>0.0</code>.</li>
+<li>The texel's alpha is <code>0.0</code> when <code>alpha</code> is true, <code>color0</code> is not greater than <code>color1</code>, and the code is 3;
+   otherwise it is <code>1.0</code>.</li>
+<li>Return the 16 texels, texel i at index i.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>PackBc1Block</code>'s bytes: 0 and 1 are <code>color0</code>, low byte first; 2 and 3 are <code>color1</code>, low byte first; 4 to 7 are the code word, lowest byte first</strong></td><td style="padding:4px 8px">the header: "color0 and color1 ... little-endian, then ... a little-endian 32-bit word" (Step 4's <span class="no-term">layout</span>). The test packs <code>0xF81F</code> and <code>0x07E0</code> and expects bytes 0 to 3 to be <code>1F F8 E0 07</code>. color0 high byte first, or color0 written twice, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>texel i's code, i being 4y + x, goes into bits 2i and 2i + 1 of the word</strong></td><td style="padding:4px 8px">the header: "texel (x, y) in bits 2 (4y + x) and 2 (4y + x) + 1". The test packs codes 1, 2, 6, 3 and 7 into texels 0, 1, 2, 4 and 15 and expects bytes 4 to 7 to be <code>29 03 00 C0</code>; the codes taken in reverse order fail it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>only the low 2 bits of a code count</strong></td><td style="padding:4px 8px">the header: "only its low 2 bits are used". The test gives texel 2 the code 6 and texel 15 the code 7; unmasked, the 4 of 6 lands in texel 3's bits, and the test fails (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>DecodeBc1Block</code> reads the colours and the word back as <code>PackBc1Block</code> writes them</strong></td><td style="padding:4px 8px">the header describes a block's 8 bytes once, at <code>PackBc1Block</code>; the decode test makes every block it decodes with <code>PackBc1Block</code>, so the two must agree, and the pack test fixes the <span class="no-term">layout</span>. The colours read the other way round, or the word read high byte first, fails it and the GPU test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each colour is R5G6B5: red the top 5 bits over 31, green the next 6 over 63, blue the low 5 over 31</strong></td><td style="padding:4px 8px">the header: "red c &gt;&gt; 11 over 31, green over 63, blue over 31"; Step 4: "the R channel in the high 5 bits, G in the next 6 bits and B in the low 5 bits". The test expects a green of 21 to decode to 21 / 63. Red and blue swapped, or green over 31, fails it and the GPU test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the mode is decided by the two colours as 16-bit integers: four colours when color0 &gt; color1; three and black otherwise, equal colours included</strong></td><td style="padding:4px 8px">the header: "When color0 &gt; color1 ... Otherwise". Two colours can differ in red and green the other way round, so the numbers decide, not a colour. The test decodes a block whose two colours are equal and expects code 3 to be black, alpha 0; deciding by <code>&gt;=</code> fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>four colours: code 0 is colour 0, 1 is colour 1, 2 is (2 × colour 0 + colour 1) / 3, 3 is (colour 0 + 2 × colour 1) / 3, each component on its own</strong></td><td style="padding:4px 8px">the header, and Step 4's rule. The test's red-then-blue block expects code 2 to be red 2/3, blue 1/3, and code 3 red 1/3, blue 2/3; the two thirds swapped fail it and the GPU test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>three colours: code 2 is (colour 0 + colour 1) / 2, and code 3 is black, 0 in all three</strong></td><td style="padding:4px 8px">the header, and Step 4's rule; the test's blue-then-red block expects code 2 to be 0.5 and 0.5, code 3 all zero. A white in place of the black fails it and the GPU test (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>alpha is 0 only when <code>alpha</code> is true, the block is three-colour and the code is 3; every other alpha is 1</strong></td><td style="padding:4px 8px">the header: "black, with alpha 0 when alpha (BC1_RGBA) and 1 when not (BC1_RGB). Every other alpha is 1". The test expects alpha 1 for every texel of a four-colour block, 0 for code 3 of a three-colour block with <code>alpha</code>, 1 for its code 2, and 1 for code 3 without <code>alpha</code>. Each of three mistakes, alpha 0 without <code>alpha</code>, alpha 0 at code 3 of a four-colour block, and alpha always 1, fails it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>texel i of the result is texel 4y + x</strong></td><td style="padding:4px 8px">the header: "texel 4y + x"; the order of the codes. The test sets the code of texel 6, (2, 1), alone, and expects only texel 6 to be blue; the texels decoded in reverse order fail it (renders/mutations.out).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the numbers are exact, in <code>double</code>, never rounded to 8 bits</strong></td><td style="padding:4px 8px">the header: "In exact arithmetic, as the Khronos Data Format Specification writes it"; Step 5: each GPU rounds its own way, so the CPU side keeps the rule, and a check allows the rounding. The decode test allows 1e-12 for the mixed colours and compares black and every alpha exactly; the GPU test allows 2 of 255 for red, green and blue, and 1e-6 for alpha. Rounding each component to 8 bits fails the decode test (renders/mutations.out).</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">PackBc1Block lays out the endpoints and the codes</span></li><li><span class="no-term">DecodeBc1Block decodes both modes, and the transparent black</span></li><li><span class="no-term">A BC1 image reads back as DecodeBc1Block says, to 2 of 255</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::to_integer&lt;uint8_t&gt;(block[i])</code> reads a byte as a number, and <code>std::byte(n)</code> makes a byte from a number from 0
+to 255. Turn each byte into a <code>uint32_t</code> before shifting it up by 8, 16 or 24. A small <code>unpack(colour)</code> lambda
+that returns three <code>double</code>s serves both colours. A <code>TexelValue</code>'s components are its <code>rgba</code> array, red first.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>PackBc1Block(color0, color1, codes):
+    bits = 0
+    for each texel i of 16: bits |= (codes[i] &amp; 3) &lt;&lt; 2i
+    return the 8 bytes:
+        color0 &amp; 0xFF, color0 &gt;&gt; 8, color1 &amp; 0xFF, color1 &gt;&gt; 8,
+        then bits&#x27;s four bytes, lowest first
+
+DecodeBc1Block(block, alpha):
+    c0 = byte 0 | byte 1 &lt;&lt; 8;    c1 = byte 2 | byte 3 &lt;&lt; 8
+    bits = bytes 4 to 7, byte 4 the lowest
+    unpack(c) = { (c &gt;&gt; 11) / 31.0, ((c &gt;&gt; 5) &amp; 63) / 63.0,
+                  (c &amp; 31) / 31.0 }
+    rgb0 = unpack(c0);  rgb1 = unpack(c1)
+    for each texel i of 16:
+        code = (bits &gt;&gt; 2i) &amp; 3
+        for each of R, G, B, with a from rgb0 and b from rgb1:
+            code 0: a                code 1: b
+            if c0 &gt; c1:  code 2: (2a + b) / 3   code 3: (a + 2b) / 3
+            otherwise:   code 2: (a + b) / 2    code 3: 0
+        alpha: 0 if alpha and c0 &lt;= c1 and code is 3, else 1
+    return the 16 texels</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Formats/Compressed.cpp</code></p><pre><code>std::array&lt;std::byte, 8&gt; PackBc1Block(uint16_t color0, uint16_t color1, const std::array&lt;uint8_t, 16&gt;&amp; codes) noexcept
+{
+    uint32_t bits = 0u;
+    for (uint32_t i = 0; i &lt; 16u; ++i)
+        bits |= static_cast&lt;uint32_t&gt;(codes[i] &amp; 3u) &lt;&lt; (2u * i);   // texel 4y + x in bits 2i and 2i + 1
+    return {std::byte(color0 &amp; 0xFFu), std::byte(color0 &gt;&gt; 8), std::byte(color1 &amp; 0xFFu), std::byte(color1 &gt;&gt; 8),
+            std::byte(bits &amp; 0xFFu), std::byte((bits &gt;&gt; 8) &amp; 0xFFu), std::byte((bits &gt;&gt; 16) &amp; 0xFFu), std::byte(bits &gt;&gt; 24)};
+}
+
+std::array&lt;TexelValue, 16&gt; DecodeBc1Block(std::span&lt;const std::byte, 8&gt; block, bool alpha) noexcept
+{
+    auto byte = [&amp;](size_t i) { return static_cast&lt;uint32_t&gt;(std::to_integer&lt;uint8_t&gt;(block[i])); };
+    const uint32_t c0 = byte(0) | byte(1) &lt;&lt; 8, c1 = byte(2) | byte(3) &lt;&lt; 8;
+    const uint32_t bits = byte(4) | byte(5) &lt;&lt; 8 | byte(6) &lt;&lt; 16 | byte(7) &lt;&lt; 24;
+    auto unpack = [](uint32_t c) {                // R5G6B5: red in the top 5 bits
+        return std::array&lt;double, 3&gt;{static_cast&lt;double&gt;(c &gt;&gt; 11) / 31.0, static_cast&lt;double&gt;((c &gt;&gt; 5) &amp; 63u) / 63.0,
+                                     static_cast&lt;double&gt;(c &amp; 31u) / 31.0};
+    };
+    const std::array&lt;double, 3&gt; rgb0 = unpack(c0), rgb1 = unpack(c1);
+    std::array&lt;TexelValue, 16&gt; texels{};
+    for (uint32_t i = 0; i &lt; 16u; ++i)
+    {
+        const uint32_t code = (bits &gt;&gt; (2u * i)) &amp; 3u;
+        TexelValue&amp; t = texels[i];
+        for (int k = 0; k &lt; 3; ++k)
+        {
+            const double a = rgb0[k], b = rgb1[k];
+            t.rgba[k] = code == 0u ? a : code == 1u ? b
+                      : c0 &gt; c1   ? (code == 2u ? (2.0 * a + b) / 3.0 : (a + 2.0 * b) / 3.0)
+                                  : (code == 2u ? (a + b) / 2.0 : 0.0);   // 3 with color0 &lt;= color1: black
+        }
+        t.rgba[3] = (alpha &amp;&amp; c0 &lt;= c1 &amp;&amp; code == 3u) ? 0.0 : 1.0;    // BC1_RGBA: that black is transparent
+    }
+    return texels;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 10 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 51 · Compressed formats
+
+  10 of 10 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">PackBc1Block lays out the endpoints and the codes</span></li><li><span class="no-term">DecodeBc1Block decodes both modes, and the transparent black</span></li><li><span class="no-term">A BC1 image reads back as DecodeBc1Block says, to 2 of 255</span></li></ul><p>All ten: the blocks packed and decoded, and a random BC1 image read back by the GPU to 2 of 255 of <code>DecodeBc1Block</code>.</p></div>
+<div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-12" data-title="Step 12 · Run the tests">
+<h3><span class="num">Step 12</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 51)
+TestEngine.bat 51
+REM this lesson and every one before it
+TestEngine.bat 51 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>BlockCount and LevelBytes count whole blocks, rounded up</td><td>Step 8</td><td>blocks and bytes</td></tr>
+<tr><td>ImageBytes adds every level of every layer</td><td>Step 8</td><td>a whole image's bytes</td></tr>
+<tr><td>CopyRegionProblems keeps a copy to whole blocks</td><td>Step 9</td><td>each block rule, and the edge</td></tr>
+<tr><td>FamilyFormats gives each <span class="no-term">family</span> of the required formats</td><td>Step 10</td><td>the three tables</td></tr>
+<tr><td>PackBc1Block lays out the endpoints and the codes</td><td>Step 11</td><td>the 8 bytes</td></tr>
+<tr><td>DecodeBc1Block decodes both modes, and the transparent black</td><td>Step 11</td><td>the rule</td></tr>
+<tr><td>Every device has a compression <span class="no-term">family</span>, and HasFamily says which</td><td>Step 10</td><td>the promise</td></tr>
+<tr><td>A BC1 image reads back as DecodeBc1Block says, to 2 of 255</td><td>Step 11</td><td>against the GPU's decoder</td></tr>
+<tr><td>A whole BC1 mip chain fits ImageBytes and comes back as it went in</td><td>Step 9</td><td>sizes on the GPU</td></tr>
+<tr><td>CopyRegionProblems refuses what the validation layer objects to</td><td>Step 10</td><td>against Vulkan's checks</td></tr>
+</table>
+<p><strong>Done when</strong> all 10 pass, and <code>TestEngine.bat 51 upto</code> passes too. Four need a GPU; on a machine without one they are
+skipped, and say so. The BC1 tests are skipped, saying why, on a GPU without BC formats, and the last when the
+validation layer is not installed.</p>
+<div class="box"><span class="box-title">At work</span><p>This course writes no encoder: choosing two colours and sixteen codes well for each block is a search over many
+choices, which texture tools make when the textures are made. The framework's part is what this lesson wrote:
+ask which <span class="no-term">family</span> the device has, choose the files shipped in it, size the upload with <code>ImageBytes</code>, copy each level
+whole, and check what the GPU decodes against a CPU decoder that keeps the specification's rule.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-going-deeper">Going deeper</h2>
+<details><summary>Why BC1 has a transparent black</summary><p>The mode is chosen by the order of the two colours, so it costs no bits: an encoder that wants four colours puts the
+larger number first, and one that wants a hole, for a leaf or a fence, puts it second and uses code 3. That suits
+textures with cut-outs (Lesson 44): one bit of alpha, on or off, inside the same 8 bytes.</p></details>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="52-testing-ask-before-you-test.html">Lesson 52</a> asks before it tests: features, limits and formats, and when to skip.</li>
+<li><a href="53-testing-checking-results.html">Lesson 53</a> is about checking results, and choosing tolerances like this lesson's 2 of 255.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="50-format-support-ask-before-you-use.html"><span class="arrow">←</span> 50. Engine: Format support: ask before you use</a>
+<a href="52-testing-ask-before-you-test.html" class="next">52. Testing: ask before you test <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

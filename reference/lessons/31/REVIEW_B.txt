@@ -1,0 +1,103 @@
+REVIEW_B of Lesson 31 "Descriptor writing and update" (independent reviewer, 2026-11-11)
+
+SUMMARY: The four build steps are in the new shape, in the right order of parts. Their rules state every exact
+string, VUID and number the 18 tests read, and every rule is true of the answer. The pseudocode follows the answer's
+order. Open items: 1 E (Step 11 claims the test checks more of the second acceleration structure than it does). 4 G:
+three behaviours the page states but no test can catch, and not marked "checked only by reading it" (a wrong type,
+or a write of count 0, still going on to the later checks; Update's one call); and the Step 9 terminal, which still
+shows the old src/ path because sim/ is from 8 November. 4 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/31 /home/you/gpud-course --out /tmp/work-0/rv/31.html:
+  "wrote /tmp/work-0/rv/31.html". Rendered with playwright, every held part opened, to /tmp/work-0/rv/31.txt.
+  Read Part 3 as the learner sees it.
+- Diffed against /tmp/work-0/backupB/31.lesson.md. Outside Part 3, only Step 9 changed: the module path, and the
+  removed "and std::map, which DescriptorSetLayout.hpp already includes". The removed clause is true and not needed:
+  the header includes <map> at line 20. Read the old @write/@why of Steps 10 to 13 against the new parts: every old
+  fact is still on the page.
+- Read frg/tests/Test31Writes.cpp (all 18 bodies and the two static_asserts), include/Descriptors/DescriptorSetLayout.hpp
+  (PendingWrite, PlannedWrite, DescriptorWriter), answer/src/Descriptors/DescriptorSetLayout.cpp, and Lesson 30's
+  answer (DescriptorTypeName, step 18).
+- sim/summary.json: listed the tests that are new at each step (10:11, 11:3, 12:2, 13:2). sim/chunks.json, compared
+  with answer/ //@@ blocks, whitespace ignored: all four the same.
+- Looked up the VUIDs in /usr/share/vulkan/registry/validusage.json (1.3.275): 00315, 00316, 00319, 00321, 00328,
+  02382, 02752, descriptorCount-arraylength, 03047 and vkCmdDispatch-None-08114 are present, with the texts the page
+  gives. 10009 is absent, as the page itself says (Step 3, and Step 10's rule). I could not confirm 10009's text on
+  the web either: docs.vulkan.org's VkWriteDescriptorSet refpage came back without its valid-usage list, though a web
+  search does find the VUID in the validation layers' tests. 00317 is cited by number only, from the layer's output
+  (make.out 14, 58).
+- Checked the specification sentences in /tmp/work-0/vkdocs-1.3.275/chapters/descriptorsets.adoc: "Only one of
+  pImageInfo, pBufferInfo, or pTexelBufferView ..." (3427-3429). The statically-used sentence of Step 10's rule was
+  already in the old text.
+- renders/make.out and renders/mutations.out: Step 13's "an Update that gave Vulkan only the first write fails it"
+  is mutations.out line "Update: only the first write  CAUGHT 17 of 18 ... A sampler filters as its settings say".
+  The mutation is still in renders/mutations.py (line 36).
+- Compiled a check with g++ 13 and clang (/tmp/work-0/rv/chk/n.cpp): braced init narrowing a size_t into a
+  uint32_t member. g++ gives "warning: narrowing conversion ... [-Wnarrowing]"; clang gives "error: non-constant-
+  expression cannot be narrowed". Step 11's rule is right.
+- Traced by hand, against the answer, every case of the check's tests, including the write at element
+  4,294,967,295: "never written", no "of its", and L = 4,294,967,296.
+- tools/check_api_names.py: "mentions flagged: 0". grep of lesson.md: no @write, no @why, no stale path, no include
+  list. Every pseudocode line is 76 characters or fewer. The parts come in order in all four steps.
+- sim/ times, checked at the start and again at 13:17 UTC: step-0.txt 2026-11-08 06:21:46, summary.json 2026-11-08
+  06:23:19, chunks.json 2026-11-08 06:17:19. They were not regenerated while I worked (finding 5).
+
+Findings
+
+1. E, Step 11, rule "the structure in pNext". The reason ends: "The test writes two and expects each write's pNext
+   to name its own, with that sType, a count of 1, and its handle." The test (Test31Writes.cpp lines 294-301) checks
+   sType and accelerationStructureCount only on the first acceleration-structure write (`a`). On the second (`b`) it
+   checks only that pNext is not null and that pAccelerationStructures[0] is tlas2. The brief: "Say exactly what a
+   test checks, and only what it checks." Fix: "The test writes two, and expects each write's pNext to name its own
+   structure, with its own handle; the first's sType and its count of 1 are read too."
+
+2. G, Step 10, "a wrong type does not end the write's checks" cannot be caught by any test. The type rule ends: "A
+   wrong type does not end the write's checks: its range and its elements are still checked". The rule on noting
+   ranges says "every write that reached a binding with descriptors is noted ... whatever else was wrong with it".
+   The tests write a wrong type in three places (lines 94, 102, 227). None of them breaks a range or reads what the
+   walk says afterwards. A check that stops at the type mismatch (`continue`) gives one extra "binding 0 is never
+   written" in each, which no test looks for. So every test passes either way. Fix: add "No test gives a wrong-typed
+   write a bad range or leaves its binding otherwise unwritten: checked only by reading it". For the maintainer: one
+   case could catch it, a wrong-typed write of 6 into a binding of 4 expecting both "00319" and "runs past", and
+   CHECK_FALSE "never written".
+
+3. G, Step 10, "a write of count 0 ... checked no further" cannot be caught either. If the check carried on (no
+   `continue`), the range [0, 0) would be noted, "runs past" would not fire, and the walk would add "binding 0 is
+   never written". The test (lines 83-85) only looks for "no descriptors". The rule gives a reason ("a write of
+   nothing has no range to check") but does not say the test cannot tell. Fix: add "checked only by reading it" to
+   the rule.
+
+4. G, Step 13, rule "one vkUpdateDescriptorSets call, with every write, in order". The mutation the rule cites
+   (Vulkan given only the first write) is caught. But an Update that calls vkUpdateDescriptorSets once per write
+   passes both GPU tests, and the rule's point is "one call ... one moment at which the set changes". Fix: add
+   "One call rather than one per write is checked only by reading it". (No test can see that moment on this driver.)
+
+5. G, Step 9 (Part 2), the terminal and the prose disagree on paths. The table says
+   frg/src/Descriptors/DescriptorSetLayout.cpp. The @terminal blocks (sim/step-0.txt 3-8 and 45-60) print "in
+   src/DescriptorSetLayout.cpp" and "src/DescriptorSetLayout.cpp", the old layout. sim/step-0.txt is dated
+   2026-11-08 06:21:46 UTC and was not regenerated while I worked (checked again at 13:17 UTC). This is not the
+   writer's to fix, but it must be regenerated before the page ships. Fix: regenerate sim/ in the module layout and
+   rebuild. If it cannot be, add a line to Step 9 saying the listing names files without their module folder.
+
+6. S, Step 10, @idea. The order of the questions reads: "is there a binding there to write, does the write write
+   anything, then its type, its range, and whether it meets an earlier write's elements". It leaves out 02752, which
+   the answer asks after the type and before the range, and which the figure `validate` shows in that place. Fix:
+   "then its type (and, for a SAMPLER write, the immutable samplers), its range, ...".
+
+7. S, Step 11, rule "the one-info functions call the many". It is a design rule that no test can see: a WriteImage
+   that builds its own PendingWrite passes every test. Its reason ("the test of an array of 3 images (Step 12) and
+   of one image both go through it") reads as if a test depended on it. Fix: "so both go through one place; checked
+   only by reading it".
+
+8. S, Step 13, @seen against the changed wording. The @seen note says "with no validation message". The @checks note
+   above it, and Step 14's "Done when", say a test fails on a validation error, and the watch counts errors only
+   (Log.hpp 17-18). Lesson 30's writer changed the same wording in Lesson 30 ("no validation message" to "no
+   validation error" in Step 14's rule; "any message" to "any validation error it reports" in Done when). The @seen
+   text is fixed and verified, so the writer could not change it. For the maintainer: "with no validation error",
+   for one wording across both lessons.
+
+9. S, Step 11 and Step 13, how close the rules come to dictation. Step 11's rules "the view before the sampler ...
+   {sampler, view, layout} ... {buffer, offset, range}" and "`structureWrites_` sized first ... `assign` before the
+   loop" give code in an unheld part. Step 13's rules are its two lines. Each is a trap, or a one-line function, with
+   a real reason, so this may be acceptable. The braces and `assign` would sit better in the hint, which already
+   names the PendingWrite brace order.

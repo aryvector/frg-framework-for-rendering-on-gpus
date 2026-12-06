@@ -1,0 +1,92 @@
+REVIEW1 of Lesson 105 "Coverage and sample masks" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements, pictures and reference app reproduce, and every colour on the page checks out; but one @why
+reasons from a draw order the depth test makes irrelevant (measured), another says vkCreateImage "refuses" what is
+invalid usage, the README names the wrong lesson for the mesh format, the discard quote is not in the 1.3.275
+specification the course installs, and the @box contradicts itself.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course: make.out identical; the five 105-*.png identical (cmp).
+- run_reference_apps.sh: lesson 105, all five stages passed.
+- RunApps on the reference app with one change each (/tmp/work-0/revtools/appmut.py):
+  the foliage drawn first (indices rotated, the plane test turned round), depth test on: "6 of 6 passing";
+  no depth test, plane first: "6 of 6 passing"; foliage first and no depth test: "2 of 6 passing".
+- 105-discard.png read pixel by pixel: the 14 mixed pixels and where they are; layers.bin decoded.
+- verify_fixits.sh 104a and 105a: "broken: not passing; fixed: PASS"; broken.txt unchanged.
+- Spec 1.3.275 sources: fragops.adoc:832-833 (the SampleMask sentence, exact), fragops.adoc:57-67 (discard);
+  Vulkan-Docs main (1.4.368, cloned sparse to /tmp/work-0/rev106/vkdocs-main): fragops.adoc:850-857.
+  The OpenGL reference page for gl_SampleMask (registry.khronos.org/OpenGL-Refpages/gl4/html/gl_SampleMask.xhtml),
+  fetched: "the sample mask will be undefined for any array elements of any fragment shader invocation that fails to
+  assign a value" (exact).
+- g++ -std=c++20 on a call f({VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_D32_SFLOAT}) to a std::span<const VkFormat>: error.
+- vulkaninfo: standardSampleLocations = true.
+- Figures rendered (/tmp/work-0/rev105/figs.png): masks and frame legible; sample positions are the standard ones.
+
+Findings
+
+1. E apps/lesson105/README.md:11 "layers.bin: Lesson 91's mesh format", and answer/main.cpp:43 (= reference app,
+   shown under Compare with mine) "layers.bin, Lesson 91's format". Lesson 91 (meshlets) has no mesh file; the format,
+   two uint32_t counts then positions then indices, is Lesson 95's floor.bin (95 lesson.md:148; apps/lesson95/
+   README.md:45), and Lesson 97's reference app, which Step 7 copies, says "Lesson 95's format". Fix: Lesson 95.
+
+2. E lesson.md:150 (Step 7 @why) "the plane first | the foliage's samples given up keep what is there, so the plane must
+   be there already". Measured false with the depth test the app has: the foliage drawn first gives the same frame,
+   6 of 6, because the plane then fails the depth test where the foliage kept a sample and fills the samples it gave
+   up. It also contradicts Step 1, "Unlike blending it needs no sorting, since each sample is depth-tested". The order
+   matters only without the depth test (foliage first, no depth test: 2 of 6). Fix: the @why is about the depth test,
+   per sample, which makes the order free; measure both runs in variants.py.
+
+3. G No check sees the depth test: plane first without it passes 6 of 6 (measured). The figure "frame" and Step 2 say
+   the app depth-tests; the @why list has no line for it. Fix: say plainly that RunApps cannot see it, with the two
+   measured runs, and give the depth test its own @why.
+
+4. E lesson.md:147 "an image of four samples that the format cannot have is refused by vkCreateImage". A sample count
+   the format lacks breaks VUID-VkImageCreateInfo-samples-02258 ("samples must be a valid VkSampleCountFlagBits value
+   that is set in imageCreateSampleCounts"): invalid usage, which the layer reports and the driver need not refuse;
+   ImageBuilder::SetSamples does not check (refimpl.cpp:4690). Fix: "breaks a rule of vkCreateImage (VUID ...-02258)".
+
+5. G lesson.md:85-86 (Step 4) quotes the specification: "samples covered by that shader invocation". Not in the
+   1.3.275 sources the course installs (searched all chapters); it is in the current specification, Vulkan-Docs main,
+   1.4.368, fragops.adoc:850-857, "Shader Termination and Demotion". 1.3.275 says only that fragments "can also be
+   programmatically discarded in a fragment shader by executing one of OpTerminateInvocation,
+   OpDemoteToHelperInvocationEXT, OpKill" (fragops.adoc:57-67). Fix: name the version the words come from, and that
+   1.3.275 says it in other words; the same for expected.spec's whys of the forbids checks ("the Vulkan specification
+   clears the coverage", "the specification says").
+
+6. E lesson.md:191 (@box) "Its fade has as many steps as there are samples, five at four samples": five is one more
+   than four. Fix: "one level more than there are samples: five at four (0 to 4 kept)".
+
+7. S lesson.md:87 "all along the triangle's own lower edge". The 14 mixed pixels of 105-discard.png are (47, 31),
+   (46, 32), (46, 33), (45, 34), (44, 35), (43, 37), (42, 38), (41, 39), (41, 40), (40, 41), (39, 42), (38, 44),
+   (37, 45), (36, 46): on the edge from (60.8, 12.8) to (25.6, 62.4), the right-hand one, lower right in the picture;
+   it is the only edge within 16 pixels of the centre (the left edge's line is 16.7 away, the top's 23.7), so the
+   only one alpha >= 0.5 reaches. Fix: "its lower right edge, the only edge inside the half that discard keeps".
+
+8. S lesson.md:34-35 "at the four standard positions Vulkan gives for four samples": those positions hold when the
+   device's standardSampleLocations is VK_TRUE (true on the course's GPU, vulkaninfo). Fix: say so.
+
+9. S lesson.md:134 (Step 7, write 3) `FRG::Rasterizer::ChooseSampleCount(device.PhysicalHandle(), {RGBA8, D32_SFLOAT}, kSamples)`:
+   written as it reads, a braced list does not convert to std::span<const VkFormat> (g++: "could not convert"); the
+   answer uses `const VkFormat formats[2]`. Fix: say "an array of the two formats".
+
+10. S lesson.md:130-131 (Step 7, write 1) "the device with geometryShader": Lesson 97's device also turns on
+    pipelineStatisticsQuery (reference app line 75), which this app drops; and Lesson 97 reads its mesh with a Read()
+    helper that this app writes inline. Fix: name both.
+
+11. S lesson.md:103 (Step 5 table) "the count written as the mask | stage 5, 3 of 6 | the opaque middle a quarter
+    green": variants.out shows three failures, the opaque middle, alpha 0.75 and alpha 0.5. Fix: name all three.
+
+12. S Step 7, write 3 (ChooseSampleCount and ResolveProblems) cannot be checked by RunApps on a GPU that has four
+    samples: an app without them passes here. Fix: say so in the @why "asked first".
+
+13. G UPDATE-PLAN.md:341 and :377 record a promise for this lesson: foliage is "often drawn as cut-outs (Lesson 44),
+    whose edges alias; blending it instead needs sorting". The rewritten page never mentions Lesson 44 or cut-outs,
+    though Step 4 measures exactly that cut-out (discard below 0.5, Lesson 44's term cut-out, 44 lesson.md:155) and
+    Step 1 says "without blending". Fix: say it in Step 1, linking Lesson 44, and name Step 4's discard as Lesson 44's
+    cut-out.
+
+Checked and found right (no finding): all colours and counts of Steps 3 and 4 against make.out (the bands are the exact
+fractions; 5822 and 5692 invocations are about one a pixel: 4096 + the foliage's area, 1597 pixels); the SampleMask
+sentence (fragops.adoc:832-833); the GLSL page's sentence; the Step 5 table's other rows and the README's rows against
+variants.out; the write lists against the answer; fixit 104a (the quoted words are the extension appendix's,
+VK_EXT_conservative_rasterization.adoc:42) and fixit 105a (Lesson 106's warm-up). Test-process safety: not applicable
+(the app runs in its own process).

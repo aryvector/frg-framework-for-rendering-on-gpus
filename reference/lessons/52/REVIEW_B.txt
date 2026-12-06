@@ -1,0 +1,124 @@
+REVIEW_B of Lesson 52 "Testing: ask before you test" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 8-11 have all their parts, in order, and every judge requirement (no skip for the four tests with no
+"needs" line, the exact skip conditions, exact NotSupported, exact anisotropy) is stated as a rule. But two rules give
+the wrong reason why a kit made with a hidden feature fails (E1). One rule says the fit checks catch bugs that the
+subject's own CheckImageSupport catches first (G1). The rest are small faults in the pseudocode and the prose.
+1 E, 2 G, 7 S.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/52 /home/you/gpud-course --out /tmp/work-0/rv/52.html
+  (built; I read Part 3 as text, /tmp/work-0/rv/52.txt).
+- The names check (tools/check_api_names.py through the writer's wrapper, pointed at my build): 0 flagged.
+- A script over lesson.md: no pseudocode line is over 76 characters. grep: no @write, @why, frg/include/frg, `frg/X.hpp`
+  or include lists.
+- A diff against /tmp/work-0/backupB/52.lesson.md (the same as b25/lesson52.orig.md): nothing outside Part 3 changed.
+  Every @seen first line is the same as before.
+- VUIDs 01004, 01070, 01071 and 02251 looked up in /usr/share/vulkan/registry/validusage.json: the text matches.
+- Read, and checked every rule against: answer/MyTests.cpp; subject/PlanTexture.hpp and .cpp; planted/01-07 (diffed);
+  judge.txt; tools/judge/Judge.cpp (Probe, the expect logic, RunTests); frg/tests/GpuKit.hpp, GpuDevice.hpp,
+  GpuSupport.hpp; tools/pretend-layer/PretendLayer.cpp header; Formats/FormatSupport.hpp, Resources/Image.hpp,
+  Sampler.hpp, Devices/Device.hpp, Core/Result.hpp; renders/make.out, matrix.out, skip.out; sim/summary.json; and
+  engine_reference/refimpl.cpp (Device::Create, Image::Create, CopyRegionProblems).
+- Cross-references checked in the lessons they name: Lesson 26 Steps 12, 21, 23 and 24; Lesson 50 Steps 8 and 10;
+  Lesson 23's FeatureUnsupported rule.
+- Did not run TestEngine, JudgeTests or the simulator.
+
+Findings
+
+1. E. Steps 10 and 11: the reason given for "ask before you make the kit with the feature" names the wrong mechanism.
+   Step 10's first rule says that a kit made with the feature on a GPU without it fails because "the pretend device
+   refuses that `vkCreateDevice` with -8, `VK_ERROR_FEATURE_NOT_PRESENT` (Step 5), and `MakeKit`, through `MakeGpu`,
+   `REQUIRE`s a device". Step 11's first rule says the same ("The pretend layer refuses a device that turns on a feature
+   it hides ..."). B_NOTES lists this as a fact the writer added.
+   Evidence: the learner's own Device::Create refuses first. It asks the features with vkGetPhysicalDeviceFeatures2,
+   which the pretend layer also changes (PretendLayer.cpp header: "What it changes: ... vkGetPhysicalDeviceFeatures(2)").
+   It then returns ErrorCode::FeatureUnsupported, "<GPU name> lacks: imageCubeArray", before vkCreateDevice is called.
+   See refimpl.cpp lines 5529-5561 ("to refuse a feature it lacks rather than let vkCreateDevice fail vaguely";
+   need(want.imageCubeArray, h10.imageCubeArray, ...)) and Lesson 23's rule at lesson.md:296 ("a feature a setter asked
+   for that the GPU lacks is `FeatureUnsupported`, logged: the GPU's name, " lacks: " ..."). The -8 in renders/make.out
+   line 18 comes from a plain-Vulkan program (measure52.cpp), not from the engine. So under the judge the test fails
+   with "your device could not be created, so this test cannot run: ... lacks: imageCubeArray" (GpuDevice.hpp), not
+   with -8. The conclusion still holds (fails, not skips); the reason is false.
+   Fix: in both rules, say "your Device::Create (Lesson 23) refuses a feature the GPU lacks, FeatureUnsupported, and
+   under the pretend layer the GPU lacks it; MakeGpu REQUIREs a device, so the test fails. Without that check the pretend
+   device itself would refuse vkCreateDevice with -8 (Step 5)." In Step 11, the words "as measured for imageCubeArray in
+   Step 5" should go, or be rewritten to match. Correct B_NOTES too. Better still, measure it: run the cube array test
+   with the question removed in the world "smaller", and quote the failure line.
+
+2. G. Step 8: the rules imply that the fit, shape and mip checks catch bugs 03, 04, 05 and 07. None of them does: the
+   REQUIRE on the plan does. Rule "the plan fits ... | each side is checked, because each bug above leaves one side too
+   large". Rule "mipLevels is MipLevelCount ... | ... (bug 04): a plan with it cannot be made".
+   Evidence: PlanTexture.cpp ends with `if (Result<void> ok = CheckImageSupport(physical, image); !ok) return
+   ok.GetError();`, and the header says it refuses with NotSupported "when CheckImageSupport refuses the plan".
+   CheckImageSupport compares width, height and mipLevels with QueryImageLimits (FormatSupport.hpp: ImageLimitProblems,
+   02252, 02253, 02255). Each planted size bug therefore comes back as an error, never as a plan:
+   - bug 03 on the second request: the height stays 4 x most;
+   - bug 07: one halving leaves 2 x most on one side;
+   - bug 04: 17 levels against 15 on this GPU;
+   - bug 05 in "smaller": 16384 x 8192 against 4096.
+   The test then stops at Plan's REQUIRE_MESSAGE ("<w> x <h>: no plan: ..."). A learner reading the rules expects a
+   failed fit check and will be puzzled by "no plan". Worse, a learner who reads "an error where a plan is expected"
+   as something to step past (if (!plan) continue) catches none of the four bugs. The REQUIRE rule's reason ("the rest
+   of the test reads the plan, and there is none") does not say that this is where the bugs show.
+   Fix: in the REQUIRE rule's reason, say that PlanTexture checks its own plan with CheckImageSupport, so a size that
+   does not fit comes back as an error, and that is how a wrong fit shows here. The fit, shape and mip checks keep the
+   header's promise for a plan that does come back. Measure it before stating it (the reference tests on bug 03: quote
+   the failure line from build/bin/03-this.txt). Not measured by me: from reading the code.
+
+3. G. Step 8, the 64-bit rule: the reason's arithmetic is about a product that correct code never makes. "on a GPU
+   whose limit is 32768, 32768 × 4 × 32768 does not fit in 32". With correct code and most = 32768, the largest product
+   in the shape check is 2^31: request 1 gives 32768 x 16384 against 131072 x 65536, so 32768 x 65536 = 16384 x 131072
+   = 2^31. Request 2 gives 2^30. Both fit in uint32_t. 2^32 arises only for a plan whose width stayed at most while its
+   height was 4 x most, and CheckImageSupport refuses that plan (finding 2). 2^31 does overflow a signed 32-bit int.
+   Fix: "on a GPU whose limit is 32768 the products reach 2^31, past the largest int, and a wrong plan's reach 2^32,
+   past the largest uint32_t; 64 bits holds every one".
+
+4. S. Step 8 @job: "Each test fails with a message that says which request went wrong." The answer's mip check is a
+   plain `CHECK(plan.image.mipLevels == MipLevelCount(got))`, with no message naming the request. Either make that a
+   CHECK_MESSAGE in the answer (not the writer's to change), or soften the job to "the fit and shape checks, and every
+   REQUIRE, name the request".
+
+5. S. Step 8 pseudocode, test 1: `got = Plan(kit, {w, h}).image.extent` keeps only the extent, and the line
+   `CHECK mipLevels == MipLevelCount(got)` then reads a mipLevels the pseudocode never kept. The answer keeps the plan
+   (`const TexturePlan plan = Plan(...)`, then `plan.image.mipLevels`). Fix: "plan = Plan(kit, {w, h});
+   got = plan.image.extent ... CHECK plan.image.mipLevels == MipLevelCount(got)".
+
+6. S. Step 10 pseudocode, the refusal test uses `two`, which only the first test's pseudocode defines. Add
+   "two = a 256 x 256 request, cubes = 2" to the second test, as the answer does.
+
+7. S. Step 10, rule "the refusal ... | ... `vkCreateImageView` still returned 0, `VK_SUCCESS`, in Step 2's measurement:
+   the refusal is the only thing that stops it." Under the tests the validation layer, through GpuDevice.hpp's
+   StopReportedCalls, also stops a call it reports: the callback returns VK_TRUE and the layer skips the call. So the
+   sentence is true only without the layer. Fix: "the driver does not refuse it (Step 2 measured VK_SUCCESS); only the
+   validation layer reports it, where it is installed: the refusal is what stops it everywhere".
+
+8. S. Step 10, rule "the question is asked through a plain kit of its own | ... a kit is how a test reaches it". A kit
+   is one way. test::MakeGpu() also gives `gpu.device.PhysicalHandle()`, with no allocator or pool. The answer's way
+   is fine. Fix: "a kit (or MakeGpu) is how a test reaches it; a plain one, so that asking cannot fail".
+
+9. S. Step 10's figure ask_flow, its note: "on every GPU, a device made without the feature refuses two cubes". The
+   device refuses nothing: PlanTexture, given that device, refuses. The same slip is in Step 10's @job ("a device made
+   without the feature refuses two cubes") and in Step 11's @job ("a device made with it on is asked for more
+   anisotropy than its limit"; it is PlanTexture that is asked, on that device). Fix the wording: "PlanTexture, on a
+   device made without the feature, refuses two cubes" and "PlanTexture is asked, on a device made with it on, for ...".
+
+10. S. Step 9, rule "the question ... | it is the question the header says the code asks". The header says only "when
+   the device can filter that format (SAMPLED_IMAGE_FILTER_LINEAR is not required of it)". It names neither optimal
+   tiling nor SAMPLED_IMAGE. The exact two bits and optimal tiling are in PlanTexture.cpp (and in the judge's Probe).
+   Fix: "it is the question the code asks (PlanTexture.cpp: optimal features, both bits) and the one the judge asks".
+
+Checked and found true (so the maintainer need not recheck):
+- No skip for T1, T2, T6 or T8: judge.txt has no needs line for them, and Judge.cpp then expects "ok".
+- The skip conditions of T3, T4, T5 and T7 against Probe (filters = legacy optimalTilingFeatures, both bits; feature
+  = vkGetPhysicalDeviceFeatures).
+- The bug/world claims (bug 05 and bug 02 only in "smaller"; bug 01 in this and no-aniso; bug 06 in all three)
+  against matrix.out.
+- Bug 03 passes request 1 and fails request 2; bug 07 fails at 4 x; maxSamplerAnisotropy 16 in all three worlds
+  (make.out lines 2, 13 and 24).
+- The clamp, so the anisotropy comparison can be exact; Sampler::Create does not run MissingSamplerSupport (only Build
+  does, Lesson 26 Step 24), so the validation layer is the judge of the sampler.
+- GetError() undefined on a value; the hint's types (maxExtent a VkExtent3D, ImageDesc::extent a VkExtent2D,
+  MakeKit's unique_ptr, `*kit->allocator`).
+- Lesson numbers and steps; the old Step 10 sentence the writer dropped. 01004 cannot arise in the cube array test,
+  whose device has the feature, so dropping it is right, and the VUID is kept in the refusal rule.

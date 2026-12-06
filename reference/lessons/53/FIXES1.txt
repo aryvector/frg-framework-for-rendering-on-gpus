@@ -1,0 +1,63 @@
+FIXES1 of Lesson 53 "Testing: checking results" (fixer, 8 November 2026), answering REVIEW1.txt finding by finding.
+All 15 findings fixed; none rejected.
+
+1. E  3e38 outside the division's bounded range.
+   answer/MyTests.cpp and renders/loose-MyTests.cpp: the ends test now uses {0, 1e-30, 1e30} (3e38 and its CHECK
+   removed). lesson.md Step 3: "a division within 2.5 ULP for a divisor from 2^-126 to 2^126 (or 0), with no bound given
+   outside that range" (checked against spirvenv.adoc line 4060). Step 6: why the large value stays below 2^126 and what
+   a GPU could do past it. Step 9 write ("0, 1e-30 and 1e30 ... 0, 0 and 255") and a new why row "not 3e38".
+   Checked: bash verify_judges.sh COURSE 53 -> "ok 53 shipped: not passing; answer: PASS"; judge/answer.txt shows bug 07
+   still caught by "TonemapToUnorm8 writes 0 and 255 exactly at the ends" (1e30 alone catches it).
+2. E  heading said exposure 1.5 over lines run at exposure 1.
+   renders/measure53.cpp prints "the ends, and two values between, exposure 1:" before them. make.sh run 3 times, md5
+   identical (3319b966...), stderr empty, every line <= 86. make.out is now 13 lines; lesson.md ranges moved: Step 3
+   1-9 -> 1-10, Step 4 10-12 -> 11-13; line references: "line 7" -> "line 8" (value 1), Step 6 "Lines 5, 6 and 9" ->
+   "Lines 6, 7 and 10"; Step 3 says lines 5 to 10 are run at exposure 1.
+3. E  warm-up "passes everywhere": lesson.md:9 now "never fails, and has never checked anything: it is skipped
+   everywhere." (The same wording in fixit 52a was fixed under Lesson 52 E5.)
+4. E  contradiction with Lesson 49 Step 5: Step 3 now says Lesson 49, Step 5 allowed one step either way of its own
+   rounded reference, which is looser than either rule and admits a third code, and gives the tight forms ("one of the
+   two codes around f x 255"; packUnorm4x8's "the nearest, or either at a half"). Lesson 49 itself not changed.
+5. G  uniform_real_distribution not portable: made true rather than caveated. Values() in answer/MyTests.cpp,
+   loose-MyTests.cpp and measure53.cpp now build each float from mt19937's own output, float(rng() >> 8u) * 0x1p-24f *
+   most (24 bits, exact in a float, the same on every standard library). lesson.md Step 2 ("The same inputs every run")
+   explains it, Step 8 write describes it, new why row "mt19937's bits, not a distribution". Re-measured: make.out (7
+   values within 0.0001 of a half, was 6: Step 3 now says "Seven"; all 65536 still the nearest; largest distance
+   0.499985); seed 54's last value 0.9701, bug 03 0.392 %, bug 04 0.096 % (62 x the bound), so Step 5's text holds
+   (scratch program b53.cpp). loose.sh re-run: loose.txt identical to before (diff empty). Judge: PASS (above).
+   Fixit 53a's own MyTests.cpp (the colleague's) still uses the distribution: its outcome does not depend on the
+   values (bug 03 is 1/255 relative whatever they are); left as the colleague wrote it.
+6. G  readback without Invalidate: testing/53-checking-results/subject/ImageStats.cpp and fixit/53a-.../subject/
+   ImageStats.cpp now Flush the HostCached buffer after zeroing it and Invalidate it before the memcpy (both return the
+   error if they fail). Step 2 explains it, and says plainly that the non-coherent path has not been run here.
+   Checked: verify_judges 53 PASS; verify_fixits 53a "ok 53a broken: not passing; fixed: PASS".
+7. G  a too-tight check passes the judge: Done-when now says the judge cannot tell a check that is too tight, gives
+   code == std::lround(r) as the example (passes here: every code is the nearest and none is a tie, make.out line 2),
+   and says only Steps 3 and 4's reasoning keeps a check from being too tight. (Not run as a judge build: the claim
+   follows from make.out line 2 and "a tie: 0".)
+8. G  "the compiler folded the round trip away" unverified: measured. New renders/halfmean.comp (the mean with the
+   running sum through packHalf2x16/unpackHalf2x16 after every add) and renders/halfmean.sh > halfmean.out (3 runs, md5
+   identical, stderr empty): spirv-dis shows PackHalf2x16 and UnpackHalf2x16 still in the SPIR-V, and the means for
+   256/4096/65536 values have the same errors as mean.comp's, including 65536 values whose sum (~260000) no 16-bit
+   float can hold (max 65504). Going deeper now shows that run and concludes the driver's compiler dropped the round
+   trip; it no longer claims the original early version's details beyond "its means came out the same".
+9. G  Step 8: the write list now ends with the pointer to Step 3's figure (the window 0.5 + slack around r).
+10. S Step 4: "to first order", with the textbook (n - 1) u / (1 - (n - 1) u) and its 1 + 1.5e-5 factor at 256 values,
+    which the tests leave out.
+11. S Step 3: "a tie, gone up to 128, which is also the even code, so one tie cannot tell the two ways apart".
+12. S Step 6: "at exposure 1.5 they reach x = 12 at most, code 235 (12 / 13 x 255 = 235.4), and 255 needs x / (1 + x)
+    of 254.5 / 255 or more, x of 509 or more" (254.5/255 -> x = 254.5 / 0.5 = 509; max value 7.9999995 x 1.5 < 12).
+13. S judge_tests figure redrawn as three boxes grouped by kind, in Step 1's colours (Exact: ends and histogram; The
+    nearest: tonemap; Within a bound: mean), no arrows. Rendered and looked at (playwright screenshot).
+14. S Step 2: "the same barrier as Lesson 26, Step 15's read-back barrier, recorded here as a plain
+    vkCmdPipelineBarrier from the compute shader stage to the host".
+15. S fixit 53a page.md hint 2: "about 650 times" (0.01 / 1.5497e-5 = 645).
+
+Also: "flush" in Step 6 (a reciprocal flushed to 0) was auto-linked to the mapped-memory term: wrapped [[flush]].
+Lesson 54's page (which shows fixit 53a) was rebuilt with build.sh 54 so it shows the hint change; Lesson 54's
+lesson.md was not touched (another fixer is editing it).
+
+Runs: verify_judges.sh 53 (ok); simulate_judge.py 53 (steps 0/8/9/10/11: 0/2/3/5/7 of 7, 0 problems, final exit 0,
+as before; sim/step-0.txt ranges 6-12 and 14-24 unchanged); loose.sh (identical to the kept loose.txt); verify_fixits
+52a and 53a (ok); build.sh 53: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 flagged, signatures all
+found; every term link read and in its sense.

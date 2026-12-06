@@ -1,0 +1,95 @@
+
+Lesson 73 · Sparse resources
+
+  FAILED   The last tile of a level is cut where the level ends
+           edge.extent.width == 104u
+             got: 128 == 104
+           small.extent.width == 116u
+             got: 128 == 116
+
+           Why this matters
+             Tile (7, 4) of a 1000 x 600 level covers 104 x 88 texels: an
+             extent that reaches the level's edge, which
+             VUID-VkSparseImageMemoryBind-extent-01108 allows; cut, so that the
+             same region also serves as a copy, which must stay inside the
+             image (VUID-vkCmdCopyBufferToImage-imageSubresource-07971).
+
+           Hint
+             The extent is the tile, or what is left of the level from the
+             tile's corner, whichever is smaller.
+
+  FAILED   Bound tiles hold what is copied into them, the cut edge tile too
+           std::memcmp(out.MappedData(), words.data(), bytes) == 0
+             got: -177 == 0
+             the two bound tiles did not give back what was copied in
+           (watch).New() == 0u
+             got: 2 == 0
+             the validation layer reported 2 error(s) during this test; the
+             last: vkCmdCopyImageToBuffer(): pRegions[1].imageOffset.x (896) +
+             extent.width (128) exceeds imageSubresource width extent
+             (1000).
+The VK_IMAGE_TYPE_2D VkImage was created with format
+             VK_FORMAT_R8G8B8A8_UNORM and an extent of [width = 1000, height =
+             600, depth = 1]
+The Vulkan spec states: For each element of
+             pRegions, imageOffset.x and (imageExtent.width + imageOffset.x)
+             must both be greater than or equal to 0 and less than or equal to
+             the width of the specified imageSubresource of srcImage
+             (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkC
+             mdCopyImageToBuffer-imageSubresource-07971)
+
+           Why this matters
+             The binds are what makes the texels real: two tiles bound, filled
+             by a copy, and copied out again, with the validation layer
+             watching.
+
+           Hint
+             QuerySparseLayout; memory of two pages; MakeTileBind of (0, 0) and
+             of the last tile; ValidateTileBindings; BindSparse; then copies in
+             and out of those two tiles only.
+
+
+craft
+
+
+  21 of 23 passing.
+  For file, line and expression detail:  ./TestEngine.sh 73 verbose
+
+12:58:12.919  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:12.920  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:12.936  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:12.954  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:12.954  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:12.965  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:12.966  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:12.966  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:12.993  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:12.994  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:13.009  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:13.034  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:13.037  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:13.051  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:13.056  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:13.060  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:13.064  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageOffset.x (896) + extent.width (128) exceeds imageSubresource width extent (1000).  refimpl.cpp:5470
+                                         The VK_IMAGE_TYPE_2D VkImage was created with format VK_FORMAT_R8G8B8A8_UNORM and an extent of [width = 1000, height = 600, depth = 1]
+                                         The Vulkan spec states: For each element of pRegions, imageOffset.x and (imageExtent.width + imageOffset.x) must both be greater than or equal to 0 and less than or equal to the width of the specified imageSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07971)
+12:58:13.068  ERROR    Validation        vkCmdCopyImageToBuffer(): pRegions[1].imageOffset.x (896) + extent.width (128) exceeds imageSubresource width extent (1000).  refimpl.cpp:5470
+                                         The VK_IMAGE_TYPE_2D VkImage was created with format VK_FORMAT_R8G8B8A8_UNORM and an extent of [width = 1000, height = 600, depth = 1]
+                                         The Vulkan spec states: For each element of pRegions, imageOffset.x and (imageExtent.width + imageOffset.x) must both be greater than or equal to 0 and less than or equal to the width of the specified imageSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImageToBuffer-imageSubresource-07971)
+12:58:13.090  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:13.091  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:13.103  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:13.126  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:13.133  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:13.143  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:13.167  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:13.168  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:13.178  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:13.178  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:13.178  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:13.216  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:58:13.217  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:58:13.236  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:58:13.236  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:58:13.236  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900

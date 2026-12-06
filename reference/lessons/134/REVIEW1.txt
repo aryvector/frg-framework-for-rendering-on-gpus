@@ -1,0 +1,58 @@
+REVIEW1 of Lesson 134 "Path tracer scaffolding" (independent reviewer, 8 November 2026)
+SUMMARY: every number of Steps 4 and 5 matches make.out, the test table matches the test file (16 titles), the mutation
+sentence matches mutations.out (28 lines after "unchanged"), and the figures agree with the code. Wrong: refimpl's
+Lesson 134 code is not the answer's (other names, no section header); FurnaceRadiance adds 1 to maxBounces in 32 bits,
+the wrap Step 9's own why warns of; a why row cites a test that does not check what it says; the "wide image" test passes
+a jitter of 1.0, outside the header's [0, 1); the GPU test's comment says "one in 4 million", which the lesson never
+measured. A PathRadiance without its size check crashes the run (SIGSEGV, 13 tests not run).
+
+What I ran
+- Read lesson.md, the built page and its figures (playwright), PathTracer.hpp, Test134PathTracer.cpp (and the paths.comp
+  source in Test134Spirv.hpp), answer/src/PathTracer.cpp, refimpl.cpp lines 5037-5082, renders/{make.sh,
+  measure134.cpp, shaders/pathtrace.comp, make.out, mutations.py, mutations.out}, sim/*.
+- Every number of Steps 4 and 5 and the table against make.out 1-74 (all match), the arithmetic of the why rows
+  (19,110,297,600; 63 groups; 2^32), Lessons 129, 135, 138, 142 and 55 for what they are said to do (true).
+- numpy float32: 0.2f + 0.5f x 0.2f = 0.3f, x 255 = 76.5; 64 of them summed in float = 19.199999, / 64 = 0.29999998,
+  x 255 = 76.49999 (the page's "just under it" holds, but is not in make.out).
+- A mutations.py copy with one more mutation, PathRadiance's count without the size check: "CRASHED A miss brings back
+  the sky ... SIGSEGV", "6 of 20 passing. 13 not run: the run stopped at the crash."
+- verify_fixits.sh 133a and 134a: ok, outputs unchanged.
+
+Findings
+
+1. E  /tmp/bundle/engine_reference/refimpl.cpp 5037-5082 against answer/src/PathTracer.cpp. The rule: an answer file
+   stays identical in code to its refimpl section. Here the helpers are PtAdd/PtScale/PtMul/PtCross/PtNormalize against
+   Add/Scale/Multiply/Cross/Normalize, the parameters c, jx, jy, e, a, n, spp, p against camera, jitterX, jitterY,
+   emission, albedo, maxBounces, samplesPerPixel, plan, and the section has no "// ---- Lesson 134" header. The
+   mutations (run on refimpl) test other text than the page shows. Fix: replace the section with the answer's code under
+   a header; rewrite mutations.py's search strings to match; rerun.
+
+2. E  answer and refimpl FurnaceRadiance: float(maxBounces + 1u). Step 9's why: "added in 32 bits, a maxBounces of
+   4,294,967,295 would wrap to 0 steps", and FurnaceRadiance does exactly that: 0 steps, pow(a, 0) = 1, the answer 0.
+   Fix: float(maxBounces) + 1.0f; a check in "The furnace has an exact answer" at 4,294,967,295 bounces (E / (1 - a));
+   the old code as a mutation; Step 9 item 4 and its why.
+
+3. E  lesson.md:190. "`x + jitterX` | ... the test 'Every direction is unit length' passes (0.25, 0.75)": that test
+   checks only the length; with the jitter ignored it still passes. mutations.out "camera: jitter ignored" was caught by
+   "The top edge is half the field of view above the centre" (jitter 0, 0) and "A wide image looks wider". Fix: cite
+   those.
+
+4. E  Test134PathTracer.cpp "A wide image looks wider, not squashed": CameraRay(..., 1.0f, 0.0f), while PathTracer.hpp
+   says "(jitterX, jitterY), each in [0, 1)". The test passes a value the contract excludes. Fix: the header says each
+   from 0 to 1, 0 the pixel's top or left edge and 1 its bottom or right edge (the arithmetic is the same); regenerate
+   HEADERS.md.
+
+5. E  Test134PathTracer.cpp comment "A furnace path that slipped out at an edge of the box, as Lesson 134 measured one in
+   4 million doing". make.out: one path of 33.6 million at 1,024 samples (line 7), and one of 2.1 million in each of the
+   variants 7 and 8. Fix the comment to what was measured.
+
+6. G  Test134PathTracer.cpp "A miss brings back the sky, times what survived": PathRadiance(std::span<const Bounce>{},
+   ...). A learner who loops to maxBounces + 1 without the size check reads steps[0] of an empty span, a null pointer:
+   SIGSEGV, and the 13 tests after it do not run (measured above). Fix: run that one call in a child process on Linux,
+   as Lesson 118 does, so the crash fails this test; add the mutation.
+
+7. S  diagrams.py loop(): the third outcome box, "k was maxBounces: the path is over", is drawn as an answer to "what did
+   it find?", but it is checked after a wall was found. Fix: "a wall, and k was maxBounces: added, and the path is over".
+
+8. S  lesson.md:119-120. "the GPU's sum of 64 samples in float came to just under it" is reasoned, not shown. Fix: print
+   the CPU's float sum of 64 x 0.3f in make.out (0.29999998) and cite it.

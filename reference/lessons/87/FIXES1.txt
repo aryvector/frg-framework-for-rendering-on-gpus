@@ -1,0 +1,122 @@
+FIXES1 of Lesson 87 "Transform feedback" (answers REVIEW1 of 7 November 2026; fixed 8 November 2026)
+
+All 22 findings handled: 21 fixed as the review asked (or more), 1 fixed with a different diagnosis because the review's
+own location was wrong (E2: the layer crashes in the begin, not the end). None rejected.
+
+Evidence re-made
+- renders/measure87.cpp changed (E2, G5, G8 below). bash make.sh > make.out 2> words.out, 3 runs: make.out md5
+  55da4d7e5754dd148bed467a562f7759, words.out md5 b8e31b95523b2abcb99c160c4d9659dc, identical all three times; every
+  line at most 86 characters; make.out is 163 lines (was 132). Every @terminal range re-set: Step 3 36-43; Step 4
+  44-59, 60-92 and 93-110 (new); Step 5 111-122; Step 6 123-163. Checked in the built page: each block starts with the
+  section it should.
+- renders/mutations.py: 10 mutations added, 1 rewritten (the barrier's destination access changed). Full run:
+  "unchanged 14 of 14 passing"; 38 mutations, 32 CAUGHT, 6 MISSED (renders/mutations.out); the page says exactly that.
+- simulate.py every + run 87: steps 0/9/10/11/12/13 = 0/1/4/6/7/10 of 10, final 10 of 10, upto exit 0 (unchanged counts).
+- bash lessonkit/build.sh 87 and build.sh 86: both wrote their page; 0 navigation faults, 0 diagram collisions, 0 prose
+  faults, signatures: all found, engine-name mentions flagged: 0; every term link in 87 read and used in its sense.
+- tools/sync_test_titles.py run (it also picked up L113 from another fixer's lesson); make_headers_md.py --check: up to
+  date.
+
+Findings
+
+1. E (04128 quote). Step 6 now quotes words.out: "The last pre-rasterization shader stage of the bound graphics
+   pipeline must have been declared with the Xfb execution mode".
+
+2. E (signal 11 blamed on the driver). Fixed; the review's location was wrong. measure87.cpp now installs a SIGSEGV
+   handler in each forked case that prints the libraries of the frames from the faulting instruction outward
+   (make.out 150: "the crash was in libVkLayer_khronos_validation.so, called from m87"), and the case prints a line
+   once vkCmdBeginTransformFeedbackEXT returns: that line never appears (make.out 148-151). A scratch -O0 -g build with
+   backtrace_symbols_fd gave libVkLayer(+0x1446add), libVkLayer(+0x172ee73), m87(+0xe7d2); addr2line puts 0xe7d1 on the
+   gpu.begin line (0xe7d2, the return address, is the next line, which is how the review came to name the end). Step 6
+   now: killed by signal 11 "inside the validation layer itself: the line the program prints once
+   vkCmdBeginTransformFeedbackEXT returns never came, so the layer crashed in the begin it had just reported ...
+   Nothing was submitted, and the instruction was the layer's, not the driver's."
+
+3. E ("xfb_stride on the block"). Step 1: "with the buffer's stride declared once, `layout(xfb_buffer = 0,
+   xfb_stride = 16) out;`".
+
+4. E (Lesson 86's next lesson). /tmp/bundle/lessons/86/lesson.md: "Lesson 87 is transform feedback: the vertices a draw
+   makes, written into a buffer as the GPU makes them." Page 86 rebuilt (clean). Lesson 99's same fault: FIXES1 of 100.
+
+5. G (mistakes passing every test). Test87TransformFeedback.cpp:
+   a. "A capture's bytes in 64 bits": CHECK(CapturedBytes(TRIANGLE_STRIP, 0xFFFFFFFFu, 16u) == 0xFFFFFFFDull * 3u * 16u);
+      mutation "bytes: count x per primitive in 32 bits" CAUGHT.
+   b-e. "resumed" gains a second pair of captures with every offset not 0: binding 0 from byte 16, the counter written
+      and read at byte 4 of a counter buffer whose byte 0 holds 0, drawn again by DrawByteCount(counter, 4, 16, 16)
+      from vertices bound at byte 32 into an output bound from byte 16, and a spare buffer bound at binding 1 after it.
+      Measured first: measure87 section 6, make.out 82-92 (the counter says 144, not 160: it counts from the binding's
+      start; the draw read 101..108); Step 4 has a bullet on it. Mutations "draw: both offsets ignored", "begin: resume
+      offset ignored", "end: counter offset ignored", "bind: binding ignored", "bind: offset ignored": all CAUGHT.
+   f. "too small" adds a query of stream 1 (index 1), expected 0 and 0, measured first (make.out 41); mutation "query:
+      stream as the flags" CAUGHT.
+   g. geometryStreams: mutation added, MISSED; named on the page with the other features the course's GPU has, "a test
+      of them needs a GPU without one".
+   The barrier mutations (none / no counter read / no indirect read) MISSED, named on the page with Step 4's evidence.
+
+6. G (the clamp). Step 10 item 3 adds "clamped to the largest uint32_t, 0xFFFFFFFFu, since room is 64 bits and the
+   answer 32"; why row "clamped, not cut" (2^40 points at 1 byte, cut to 32 bits, is 0); the header says it with the same
+   example; test CHECK(PrimitivesThatFit(POINT_LIST, 1ull << 40, 1u) == 0xFFFFFFFFu); mutation "fit: no clamp, cut to 32
+   bits" CAUGHT.
+
+7. G (06781). Step 6 names it: "which the specification forbids (VUID-vkCmdEndRendering-None-06781: "This command must
+   not be recorded when transform feedback is active")" (validusage.json 1.3.275).
+
+8. G (which access the draw's counter read is). Measured: measure87 section 7 (make.out 93-110), the barrier before a
+   draw by byte count naming COUNTER_READ, INDIRECT_COMMAND_READ, neither, and no barrier at all, sync validation on,
+   buffers named: the same 9 vertices and "the layer: nothing" all four ways, so the layer cannot settle it. The
+   specification's access list (VkAccessFlagBits reference page, registry.khronos.org 1.3-extensions, current text,
+   fetched 8 Nov): COUNTER_READ is a counter "read when vkCmdBeginTransformFeedbackEXT executes"; INDIRECT_COMMAND_READ
+   is "indirect command data read as part of an indirect build, trace, drawing or dispatching command", "in the
+   VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT pipeline stage". So RecordCaptureBarrier now also names
+   VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT (answer/src/TransformFeedback.cpp and refimpl.cpp, identical; measure87's
+   AfterCapture too); the header names each access and its reader; Step 13 write item 3 and the why row
+   "INDIRECT_COMMAND_READ at DRAW_INDIRECT" rewritten; "as an indirect draw reads its commands" is gone (Step 6's 02290
+   bullet now: "the usage of a buffer an indirect draw reads its commands from"). The page says these quotes are the
+   current publication, the installed 1.3.275 registry holding no prose.
+
+9. G (barrier quote cut short). Step 4 quotes the whole sentence ("... with VK_PIPELINE_STAGE_TRANSFORM_FEEDBACK_BIT_EXT
+   as the source and destination stages, VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_WRITE_BIT_EXT as the source access and
+   VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_READ_BIT_EXT as the destination access"; vkCmdBeginTransformFeedbackEXT reference
+   page, docs.vulkan.org, fetched 8 Nov), and Step 13's first why row too.
+
+10. G (no capture shader shown). Step 1 shows capture.vert as Test87Spirv.hpp quotes it, with three bullets on its
+   qualifiers. Checked by script: the page's block equals the header comment byte for byte, and glslangValidator -V
+   --target-env vulkan1.3 of it gives exactly the k_capture_vert words the tests run.
+
+11. G (provoking-vertex condition). Step 2 quotes "When transformFeedbackPreservesProvokingVertex is not enabled,
+   implementations may write out any vertex within the primitive first, but all subsequent vertices for that primitive
+   must be written out in a consistent winding order" (vertexpostproc chapter, registry.khronos.org, fetched 8 Nov) and
+   says the feature is VK_EXT_provoking_vertex's and the engine does not enable it; the header says the same.
+
+12. G (fan and instances untested). The GPU test captures a fan of 5 as well as a strip of 5 (SameTriangles and the
+   counter for each), retitled "A strip and a fan are captured as separate triangles, each in its own winding" (table
+   updated, sim re-run). Instances: Step 2 says "measured here and not tested: the engine has no count for instanced
+   captures."
+
+13. S ("0/1"). Step 2: "written vertex/instance when the instance is not 0, so 0/1 is vertex 0 of instance 1" (checked
+   against Show in measure87.cpp).
+
+14. S (size vs bufferSize). Step 11: "not below `bufferSize`", "`offset > bufferSize`".
+
+15. S (02357). Header: the layer adds 02357, the same rule for one binding, so the engine reports one; a why row too.
+
+16. S (formula bracket). Header now `floor(max(0, (counterValue - counterOffset)) / vertexStride)`.
+
+17. S. Step 12 item 1 writes out all six command names.
+
+18. S. Step 13 spells every stage and access in full (VK_PIPELINE_STAGE_2_..._BIT, VK_ACCESS_2_..._BIT).
+
+19. S. Step 12 why: vkCmdBeginQuery counts stream 0 only, the indexed form any stream; and a row on `stream` as the
+   index, not the flags.
+
+20. S. Step 5 now points at Step 2's captures (one vertex shader, a rendering with no attachment, the layer silent;
+   CaptureOne in measure87.cpp).
+
+21. S (diagrams). fit(): first/second/third triangle wording, docstring make.out 36-43; resume(): "Steps 4 and 13",
+   "the indirect command read". Figures rendered with playwright/chromium and looked at; page Step 1 looked at too.
+
+22. S (renders shipping). Not a Lesson 87 change: tools/ship_renders.py ships lessons/NN/renders, and the README it
+   writes already says the scripts ran against the maintainers' reference engine, which is not shipped. Running it before
+   the zip is the final packaging step (course owner / orchestrator).
+</content>
+</invoke>

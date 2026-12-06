@@ -1,0 +1,142 @@
+REVIEW_D of Lesson 135 "The rendering equation term by term" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The move is clean. terms.comp is the learner's shader.comp, written in Steps 8 and 9. The answer without its markers
+equals reference_apps/lesson135, the stand-in line aside. The course's apps/lesson135 holds only README.md and
+expected.spec. The maths of Steps 1 to 4 checks out: 0.5; spreads 0.447 and 0.177 a sample; 6.4 times the samples;
+191 / 255 = 0.7490; 16,777,216 rays. The rules are true of the answer, the spec and the measurements.
+
+The four mistakes that pass, under rule T:
+- The random state without its constant passes, and a pixel check at (0, 0) catches it robustly (finding 3, G). It
+  also catches a mistake the page does not list, and which a learner is likely to make: seeding with the hash of the
+  pixel's index, which is 0 at (0, 0).
+- r for its square root, and the hit assumed at distance 2: the reasons given are right. No pixel check can see either
+  in this scene. Both are honestly marked "checked only by reading it".
+- maxBounces 0: the shader never reads it. That is said plainly.
+There is a fifth mistake that passes all five stages, and the page does not list it (finding 2, E): leaving out the
+bounce ray and taking the sky's radiance for every direction. The stage-3 check titled "Each sample's incoming light
+comes from a traced ray" cannot see it, because the camera ray's query satisfies it.
+
+Portability (finding 1, E): the rule sends the learner to their Lesson 130 port of OffsetRayOrigin. Lesson 130 said
+its rule near zero is never used there, and could not check it. Here the hit point's y is exactly 0, so that rule is
+the one doing the work. A port without it passes here only because this GPU reports the camera ray's distance as
+exactly 2. One float step further, as another GPU may report it, and that port draws means of 0.0747: 1 of 4.
+
+Verdict: settle findings 1 and 2. Finding 3 is a measured proposal and needs the maintainer's yes (a spec change and
+counts). The rest are S.
+
+What I ran
+- The page: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/135 /home/you/gpud-course --out /tmp/work-0/rvD/135.html
+    wrote /tmp/work-0/rvD/135.html
+  The diff against the course's page is 7 lines (navigation). 0 '"frg/', 0 'frg/include/frg'.
+- check_api_names.py: "mentions flagged: 0". check_prose.py: 0 faults. term_links.py: every link is in its sense
+  (BRDF, albedo, push constants, pipeline, pipeline layout, validation layer, command buffer, descriptor, SPIR-V,
+  logged, command pool, queue, family).
+- Playwright, all held parts pressed and held, 390 px:
+    {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[],"figs":6,"figw":[[600,624,352],...]}
+  The figures at 1280 px are in /tmp/work-0/rv131132135/shots/135-1280-fig*.png. The directions figure is right and
+  gives no lines.
+- The reference app on my scratch course, /tmp/work-0/rv131132135/course (the reference engine):
+    FRG_NO_RECORD=1 nice -n 10 ./RunApps.sh 135      4 of 4 passing. All five stages passed for lesson 135.
+  Its run.log: "rays at most: 16777216". The reference engine computes width x height x samples x (bounces + 1).
+- answer/ without its markers against reference_apps/lesson135 and /tmp/work-0/d135/given/terms.comp: identical
+  except the "until Step 9" stand-in line.
+- sim/: step-8 is 3 of 4, with "Uniform directions are noisy" failing at spread 0.0110; step-9 is 4 of 4.
+- make.out re-read against Steps 3 and 4, and variants.out against Step 5 and the README. Per-sample spreads from the
+  formulas: sqrt(2.25/5 - 0.25) = 0.4472 and sqrt(0.5625/2 - 0.25) = 0.1768. The spec quotes: VUID-vkCmdDispatch-
+  maintenance4-08602 (validusage.json), and "Reads of undefined push constant values ... return undefined values"
+  (descriptorsets.adoc, lines 5393 to 5394, under ifdef VK_VERSION_1_3).
+- No bounce ray (/tmp/work-0/rv131132135/s/nobounce135.py, nobounce135.out). In the reference shader, the bounce query
+  and its test were replaced with "const float incoming = Sky(w);", run through RunApps:
+    4 of 4 passing.   All five stages passed for lesson 135.
+- OffsetRayOrigin without the rule near zero (s/nearzero.py, s/ulp135.py; nearzero.out, ulp135.out). The reference
+  shader with each coordinate taking the stepped value only, and with the camera ray's distance one float step past 2
+  (uintBitsToFloat(floatBitsToUint(t) + 1u)):
+    == the reference app, t one float step past 2               4 of 4 passing.
+    == without the rule near zero, t as reported                 4 of 4 passing.
+    == without the rule near zero, t one float step past 2
+           region (0, 0) to (128, 128): mean brightness 0.0747, expected ...
+           region (128, 0) to (256, 128): mean brightness 0.0747, expected ...
+           region (0, 0) to (128, 128): spread 0.0100, expected between ...
+      1 of 4 passing.
+- Seeds and pixel (0, 0) (s/seed135.py, seed135.out). Each seed through the built app and shadertool --check-image:
+    the reference app's                              4 of 4 passing.  (0, 0) (143, 143, 143)
+    mistake: without the constant                    4 of 4 passing.  (0, 0) (0, 0, 0)
+    mistake: Hash of the pixel index                 4 of 4 passing.  (0, 0) (0, 0, 0)
+    mistake: the pixel index itself, no Hash         4 of 4 passing.  (0, 0) (0, 0, 0)
+    seed: Hash of the index plus 1                   4 of 4 passing.  (0, 0) (134, 134, 134)
+    seed: 1973, 9277, 0x2545F491                     4 of 4 passing.  (0, 0) (128, 128, 128)
+    seed: Hash(x + 7919 y + 12345)                   4 of 4 passing.  (0, 0) (116, 116, 116)
+    seed: Hash(Hash(x) ^ y) ^ 1                      4 of 4 passing.  (0, 0) (122, 122, 122)
+    seed: PCG-like x * 747796405 + y + 2891336453    4 of 4 passing.  (0, 0) (122, 122, 122)
+    seed: Hash(index * 2654435761 + 7)               4 of 4 passing.  (0, 0) (127, 127, 127)
+  With the spec plus "pixel 0 0 rgb 128 128 128 tol 40" (specB135.spec): the seven correct seeds 5 of 5; the three
+  mistakes 4 of 5. Across the seven correct seeds, the left half's 7 x 16,384 red bytes ran 97 to 160, sd 7.1 to 7.2:
+  not one outside 88..168.
+
+Findings
+
+1. [E] OffsetRayOrigin's rule near zero is what lifts this lesson's bounce rays, and the page does not say so. Where:
+   Step 8's hit-point rule ("then OffsetRayOrigin of it along the normal (0, 1, 0), your Lesson 130 port (Lesson 130,
+   Step 9)"); the README's "The hit point, offset ... by your Lesson 130 port".
+   What: Lesson 130, Step 9 says of the same rule "never used here ... without it all seven passed ... checked only by
+   reading it". So a learner's port may lack it. Here the floor is at y = 0, so the hit point's y is 0, or one float
+   step either side of it. Only the rule near zero lifts it by a usable amount, 1/65536. Without that rule, the stepped
+   value is 256 steps from 0: a denormal, 3.6e-43, when y is exactly 0. If y is one step below 0, the stepped value
+   stays below the floor, and every bounce ray starts under it.
+   Measured: such a port passes 4 of 4 when the distance is exactly 2, as this GPU reports it. With the distance one
+   float step past 2 it gets 1 of 4, both means 0.0747. The reference port gets 4 of 4 either way. A Windows GPU whose
+   intersection rounds the other way, or that flushes denormals, can fail a learner who followed Lesson 130 to the
+   letter.
+   Fix: a rule, with its reason: "the rule near zero is the one used here: the hit point's y is 0, so the stepped
+   offset would move it by a denormal at most. Measured: without it, 4 of 4 here, but 1 of 4 with the distance one
+   float step past 2". Say the same in the README. Add a hint line for the measured symptom, both means near 0.07, to
+   both mean checks: the bounce rays start under the floor, so the port of OffsetRayOrigin lacks its rule near zero.
+
+2. [E] No bounce ray: a mistake that passes all five stages, unlisted, and a stage-3 check that claims to see it.
+   Where: expected.spec's method check ("Each sample's incoming light comes from a traced ray", requires
+   OpRayQueryInitializeKHR); Step 8's incoming rule ("Stage 3's check looks for the query this needs"); Step 5's table;
+   README "What the checks cannot see".
+   What: the camera ray's query already puts OpRayQueryInitializeKHR in the module. So stage 3 passes without any
+   bounce ray. Every bounce ray escapes, so incoming = Sky(w) without tracing gives the same frame. Measured: 4 of 4,
+   all five stages. Rule T: L_i "answered by a ray query" is one of the four terms the lesson teaches.
+   (b) No pixel check can see it here. (c) Showing it needs something the bounce rays can hit, which the camera cannot
+   see. That changes the exact 0.5 the lesson is built on, so it is the maintainer's decision; I did not measure it.
+   Fix: list the row in Step 5's table and in the README's "cannot see", with the measured reason. Reword the stage-3
+   check's why: "the camera ray's query satisfies this too; that the bounce ray is traced is checked only by reading
+   it". Remove "Stage 3's check looks for the query this needs" from Step 8's rule, or say what it cannot tell apart.
+
+3. [G] A pixel check at (0, 0) catches the state left at 0, and the common "Hash of the pixel index" seed with it.
+   Where: Step 5 ("the random state without its constant | passes"), Step 8's random-state rule, README "cannot see",
+   expected.spec.
+   What (item D (b)): with the seed 0 at (0, 0), that pixel is black. The page measured that, but did not try a pixel
+   check. A check "pixel 0 0 rgb 128 128 128 tol 40" holds every correct seed with a margin of more than 5 sd. A
+   uniform-half pixel's spread is 7.1 levels. Seven correct seeds gave (0, 0) from 116 to 143, and all 114,688 left-half
+   pixels of those seven frames lay within 97..160. The check fails all three seed mistakes I tried: the constant left
+   out, Hash of the pixel index, and the index itself. Each draws (0, 0) black and passes today's spec.
+   The second is what a learner who writes their own seed is likely to try. The page's "The seed is yours" invites it.
+   Fix (maintainer's yes): add the check, with title "Every pixel's random numbers start from a state of its own" and a
+   why that cites these numbers. The counts go from x of 4 to x of 5 (step 8: 4 of 5). The table row moves to the
+   failing rows. The rule's "all four still passed" becomes the measured failure. Re-run appsim. Lessons 136, 137, 140
+   to 143 and 146 start from this app, so check whether their specs want the same check; this spec is not inherited.
+
+4. [S] The cosine-spread hint names the wrong fix. Where: expected.spec, "Cosine-weighted directions are less noisy",
+   hint: "Too much here alone: the directions are not cosine-weighted: sqrt(r) for the radius in the disc, then lift to
+   the hemisphere with sqrt(1 - r)."
+   What: the page itself shows that the radius r in place of sqrt(r) changes nothing a sample reads, and passes. Too
+   much spread here alone means the direction's y is not distributed as sqrt(1 - r). It also prints the answer's two
+   formulas (item S). Fix: "Too much here alone: these directions are not cosine-weighted; their height, the cosine,
+   must come out more often near 1 (Step 2)".
+
+5. [S] "r for its square root" and "hit at distance 2" pass for the reasons the page gives. I worked them out from the
+   shader: y = sqrt(1 - r) is the same number, and Sky, cosTheta and pdf read only y, so the frame is the same number for
+   number. The floor is exactly 2 below every eye. No finding, beyond noting that both are honest "checked only by
+   reading it". maxBounces 0 is said plainly too.
+
+6. [S] Step 3's "the bounce ray from the hit point itself lost 15%" is this GPU's self-intersection rate for rays that
+   start exactly on the plane with tmin 0. Another GPU can report another rate, or none. The mistake still fails here.
+   Fix (optional): "on the course's GPU" beside the 15%.
+
+Point 4 (kept): one number from the old page is gone, "2.6" (Lesson 126's floor width, in an old instruction). The
+hint keeps the point that matters, z -0.6 facing +z. Point 3 (not dictated): no answer lines in @job, @idea or @rules.
+Step 1's block is labelled as the contract.

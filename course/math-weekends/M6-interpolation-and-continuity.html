@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M6. Interpolation and continuity — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · What smooth actually means</a>
+<a href="#sec1">Part two · Interpolating the wrong quantity</a>
+<a href="#sec2">Part three · Perspective correction</a>
+<a href="#sec3">Part four · Where the joins are</a>
+<a href="#sec4">Practice</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M6 · Part 2 · Chapter 2 · Maths day</span></div>
+<div class="eyebrow">Part 2 · Chapter 2 · Maths day</div>
+<h1><span class="emoji">📈</span>Interpolation and continuity</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts, roughly an hour each with a break between. Read a part, then do its problems before moving on. Pencil work throughout.</p></div>
+
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Every single thing on your screen was interpolated. The rasteriser interpolated your vertex outputs. The sampler interpolated between texels, and then between mip levels. Your animation interpolated between keyframes. Your tonemap interpolated along a curve.</p>
+<p>When interpolation goes wrong it does not produce an error. It produces a seam, a band, a shimmer, or a surface that looks faceted — and each of those has a specific cause you can name once you know what continuity means.</p></div>
+
+<h2 id="sec0">Part one · What smooth actually means</h2>
+<p>"Smooth" is vague; continuity is not. A curve is <strong>C⁰</strong> if it has no gaps. <strong>C¹</strong> if its first derivative is also continuous — no sudden change of direction. <strong>C²</strong> if the second derivative is too — no sudden change of curvature.</p>
+<p>Your eye is remarkably good at spotting the boundary between these, which is why the distinction matters in practice rather than only in analysis.</p>
+
+<svg viewBox="0 0 640 175" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="20" y="22" font-size="12" fill="#4A5568">C⁰ only — a kink</text>
+  <path d="M20,120 L90,60 L160,110" fill="none" stroke="#C53030" stroke-width="2.5"/>
+  <circle cx="90" cy="60" r="4" fill="#C53030"/>
+  <text x="20" y="150" font-size="11" fill="#718096">direction jumps</text>
+  <text x="230" y="22" font-size="12" fill="#4A5568">C¹ — smooth direction</text>
+  <path d="M230,120 Q300,40 370,120" fill="none" stroke="#B7791F" stroke-width="2.5"/>
+  <text x="230" y="150" font-size="11" fill="#718096">curvature still jumps at the joins</text>
+  <text x="440" y="22" font-size="12" fill="#4A5568">C² — smooth curvature</text>
+  <path d="M440,120 C470,120 470,60 500,60 C530,60 530,120 560,120" fill="none" stroke="#2F855A" stroke-width="2.5"/>
+  <text x="440" y="150" font-size="11" fill="#718096">nothing visibly jumps</text>
+</svg>
+
+<p>Linear interpolation — <code>mix(a, b, t)</code> — is C⁰ and not C¹. Chain several together and the result has a visible kink at every join. That is exactly what a Gouraud-shaded sphere looks like: the colours are continuous, their rate of change is not, and you see facets.</p>
+<p><strong>smoothstep</strong> is the standard fix and worth knowing exactly:</p>
+<pre><code>smoothstep(t) = 3t² − 2t³</code></pre>
+<p>Check its properties by differentiating. At t = 0 it gives 0; at t = 1 it gives 1. Its derivative is 6t − 6t², which is zero at both ends. So it joins a flat region at each end with no change of slope: C¹ everywhere. It is not C², and for most uses that is fine — <code>smootherstep</code>, 6t⁵ − 15t⁴ + 10t³, is the C² version when it is not.</p>
+
+<h2 id="sec1">Part two · Interpolating the wrong quantity</h2>
+<p>The subtler failure is not interpolating badly; it is interpolating something that does not average meaningfully.</p>
+<p><strong>Normals.</strong> Interpolating two unit vectors component-wise gives a vector that is <em>shorter</em> than unit length — the average of two points on a circle lies inside it. That is why every lighting shader normalises the interpolated normal, and why forgetting to makes surfaces uniformly too dark in a way that looks like an ambient problem.</p>
+<p><strong>Angles.</strong> Interpolating from 350° to 10° linearly sweeps backwards through 180°. The shortest path is 20° forwards, and linear interpolation cannot know that because the quantity wraps.</p>
+<p><strong>Rotations.</strong> Component-wise interpolation of two rotation matrices gives a matrix that is not a rotation: mid-way it shears and scales. The set of rotations is a curved surface in matrix space, and a straight line between two points on it leaves the surface. This is what maths day M2's slerp exists for.</p>
+<p><strong>Encoded colour.</strong> Averaging two sRGB values averages codes, not light. Lesson 46 is this same error in a different costume: blending 0 and 1 in encoded space gives 0.5, which is 0.214 of the light: far darker than half.</p>
+
+<div class="analogy"><span class="box-title">Averaging two compass bearings</span>
+<p>Two hikers report bearings of 350° and 10°. The average is 180° — due south, precisely opposite where both of them are pointing.</p>
+<p>Nothing is wrong with the arithmetic. The quantity simply does not average, because it wraps. Every one of the failures above is a version of this: a number that looks averageable and is not.</p></div>
+
+<h2 id="sec2">Part three · Perspective correction</h2>
+<p>Here is a result that will surprise you if you have not met it, and explains a class of texture bug.</p>
+<p>Interpolating a vertex attribute linearly <em>in screen space</em> is wrong for anything on a perspective-projected surface. A floor stretching to the horizon has texels compressed near the horizon, but screen-space linear interpolation spaces them evenly — so the texture appears to slide.</p>
+<p>The fix is to interpolate the attribute divided by w, interpolate 1/w alongside it, and divide at the end:</p>
+<pre><code>attribute_at_pixel = lerp(a₀/w₀, a₁/w₁) / lerp(1/w₀, 1/w₁)</code></pre>
+<p>Because 1/w <em>is</em> linear in screen space even though w is not. The hardware does this for you on every non-flat varying, which is why you have never had to think about it — but it is also why the <code>noperspective</code> qualifier exists, for values that genuinely are screen-space quantities and should not be corrected.</p>
+
+<h2 id="sec3">Part four · Where the joins are</h2>
+<p>Interpolation artifacts cluster at boundaries, and knowing which boundary tells you which fix.</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px;margin:8px 0">
+<tr style="border-bottom:1px solid #E2E8F0"><th style="text-align:left;padding:5px 8px">What you see</th><th style="text-align:left;padding:5px 8px">Which join</th><th style="text-align:left;padding:5px 8px">Fix</th></tr>
+<tr><td style="padding:5px 8px">Faceted shading on a smooth mesh</td><td style="padding:5px 8px">triangle edges, C¹ break</td><td style="padding:5px 8px">interpolate normals, not colours</td></tr>
+<tr><td style="padding:5px 8px">Seam across a UV boundary</td><td style="padding:5px 8px">duplicated vertices disagree</td><td style="padding:5px 8px">match tangents across the seam</td></tr>
+<tr><td style="padding:5px 8px">Banding in a gradient</td><td style="padding:5px 8px">quantisation, not interpolation</td><td style="padding:5px 8px">dither, or more bits</td></tr>
+<tr><td style="padding:5px 8px">Visible line where mip level changes</td><td style="padding:5px 8px">LOD truncated to an integer</td><td style="padding:5px 8px">trilinear — Lesson 29</td></tr>
+<tr><td style="padding:5px 8px">Texture sliding on a floor</td><td style="padding:5px 8px">perspective not corrected</td><td style="padding:5px 8px">remove <code>noperspective</code></td></tr>
+</table>
+<p>The banding row is worth dwelling on, because it is the one people misdiagnose. Smooth interpolation into an 8-bit buffer still produces visible steps in a dark gradient, since the buffer cannot represent the intermediate values. No amount of smoother interpolation helps; the fix is to add a small amount of noise so the quantisation error is spread rather than aligned.</p>
+
+<h2 id="sec4">Practice</h2>
+<div class="practice"><span class="practice-label">Problems</span><div class="practice-q">1. What is the difference between C⁰, C¹ and C², in terms of what you would see?</div><details><summary>Show answer</summary><p>C⁰ has no gaps but may kink — direction changes abruptly. C¹ has continuous direction but curvature may jump. C² has continuous curvature. Your eye picks up a C¹ break as a crease and a C² break as a subtle change in shading along a highlight.</p></details><div class="practice-q">2. Differentiate smoothstep, 3t² − 2t³, and confirm its endpoint behaviour.</div><details><summary>Show answer</summary><p>The derivative is 6t − 6t² = 6t(1 − t), which is zero at t = 0 and t = 1. The function reaches 0 and 1 at those points with zero slope, so it joins flat regions without a kink: C¹. It is not C² — the second derivative is 6 − 12t, which is 6 at one end and −6 at the other, so curvature jumps.</p></details><div class="practice-q">3. Why is a Gouraud-shaded sphere visibly faceted even though the colours are continuous?</div><details><summary>Show answer</summary><p>Linear interpolation is C⁰ but not C¹. The colour has no gaps, but its rate of change jumps at every triangle edge, and the eye reads that as a crease. Interpolating normals and lighting per pixel moves the non-linearity inside the triangle where it belongs.</p></details><div class="practice-q">4. Average two unit vectors component-wise. What is wrong with the result?</div><details><summary>Show answer</summary><p>It is shorter than unit length — the chord between two points on a circle lies inside it. Lighting computed from it is systematically too dark, which looks like an ambient problem and sends people tuning the wrong number. Hence normalising in the fragment shader.</p></details><div class="practice-q">5. Linearly interpolate from 350° to 10°. Where do you end up halfway, and why is it wrong?</div><details><summary>Show answer</summary><p>180° — due south, opposite both endpoints. The arithmetic is fine; the quantity wraps, so it does not average. You need the shortest-arc path, which means detecting the wrap or working in a representation that does not have one.</p></details><div class="practice-q">6. Why does slerp exist rather than just interpolating rotation matrices?</div><details><summary>Show answer</summary><p>The rotations form a curved surface in the space of matrices. A straight line between two points on that surface leaves it, so the intermediate matrices are not rotations — they shear and scale. Slerp moves along the surface, at constant angular speed.</p></details><div class="practice-q">7. Why is 1/w interpolated linearly in screen space when w is not?</div><details><summary>Show answer</summary><p>The perspective divide makes screen position a function of x/w and y/w. Under that mapping, 1/w varies linearly with screen position while w does not. So interpolating 1/w and dividing at the end recovers the correct attribute.</p></details><div class="practice-q">8. What does the noperspective qualifier do, and when would you want it?</div><details><summary>Show answer</summary><p>It disables perspective correction for that varying. You want it for values that are genuinely screen-space — a screen-space UV for a post-process effect, say — where correcting would be wrong. For anything attached to the surface it would produce sliding textures.</p></details><div class="practice-q">9. A dark gradient in an 8-bit buffer shows visible bands. Is this an interpolation problem?</div><details><summary>Show answer</summary><p>No — it is quantisation. The interpolation is producing correct intermediate values that the buffer cannot represent. Smoother interpolation does not help. Adding a small amount of noise before quantising spreads the error so the steps stop aligning into visible edges.</p></details><div class="practice-q">10. You see a seam down one side of a character model. What is the most likely cause?</div><details><summary>Show answer</summary><p>A UV seam: the vertices are duplicated so each copy can carry a different texture coordinate, and their tangent frames were computed independently and disagree. The two sides light differently and the discontinuity shows. Averaging the tangents across the seam fixes it.</p></details><div class="practice-q">11. Blend 50/50 between sRGB 0 and sRGB 1. What do you get in light terms, and what should you have done?</div><details><summary>Show answer</summary><p>You get encoded 0.5, which is about 0.21 in linear light — not half of anything. Decode both to linear, average, re-encode. This is Lesson 46's error appearing as an interpolation problem, which is how it usually presents.</p></details><div class="practice-q">12. Smoothstep is C¹ but not C². Where would that difference actually show?</div><details><summary>Show answer</summary><p>Anywhere the second derivative is visible: a specular highlight sliding along a smoothstep-driven parameter, or a camera path where the acceleration jump is felt. For a soft edge on a disc it never shows, which is why smoothstep is the default and smootherstep is reached for only when something reveals the curvature break.</p></details></div>
+<div class="box teal"><span class="box-title">What to do with the day</span>
+<ol>
+<li>Read each part and redraw its diagram before moving on.</li>
+<li>Work the twelve problems in a notebook. Differentiate smoothstep by hand — it takes a minute and fixes the endpoint property permanently.</li>
+<li>Take the compass-bearing failure and write down three more quantities in graphics that look averageable and are not.</li>
+</ol></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><p style="font-size:14px;color:var(--muted);margin:0 0 10px">These take longer than the ones above. Several want code — write it, run it, and put the answer and the program in <code>NOTEBOOK/</code>. Working out <em>how to ask</em> the question is most of the exercise.</p><div class="practice-q">H1. <strong>Code.</strong> Implement linear, smoothstep and smootherstep interpolation, and numerically estimate their first and second derivatives at the endpoints. Confirm which continuity class each achieves.</div><details><summary>Show approach</summary><p>Finite differences will do. Linear: first derivative is non-zero at the ends, so C⁰ only when chained. Smoothstep: first derivative zero, second non-zero — C¹. Smootherstep: both zero — C². Seeing the numbers rather than trusting the classification is the exercise.</p></details><div class="practice-q">H2. <strong>Code.</strong> Implement perspective-correct and screen-space-linear interpolation for a texture coordinate across a triangle with widely differing w values. Render both to an image and compute the maximum error.</div><details><summary>Show approach</summary><p>Interpolate a/w and 1/w linearly and divide; compare against interpolating a directly. The error is zero at the vertices and largest in the middle, growing with the ratio between the w values. A floor stretching to the horizon has an enormous ratio, which is why the artifact is so visible there and invisible on a wall parallel to the camera.</p></details><div class="practice-q">H3. <strong>Code.</strong> Generate a dark linear gradient, quantise it to 8 bits, and measure the width of the visible bands. Then add triangular dither and measure again. Explain why the bands are wider in the dark end.</div><details><summary>Show approach</summary><p>Band width is the number of input values mapping to one output code, which for a linear ramp in linear light is constant — but in <em>perceptual</em> terms the dark end has the largest relative steps, so the bands read as wider. Dither spreads the quantisation error so the boundaries stop aligning.</p><p>Connect it to Lesson 46, Step 3, which measured where sRGB puts its codes: half of them on the darkest 0.216 of the light.</p></details><div class="practice-q">H4. Two rotation matrices are interpolated component-wise. Derive how far the halfway result is from being a rotation, measured as ‖MᵀM − I‖, for rotations 90° apart. Then repeat for 10° apart and explain why small-angle interpolation 'seems fine'.</div><details><summary>Show approach</summary><p>For 90° the halfway matrix is badly non-orthonormal. For 10° the error is small enough to be invisible, which is why naive matrix interpolation survives in codebases until someone animates a large rotation. The error grows with the angle between the endpoints, so the bug is latent rather than absent.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> continuity classes, smoothstep derived, quantities that do not average, normals and angles and rotations, perspective-correct interpolation, why 1/w is linear, quantisation versus interpolation.
+<br><strong>Callback:</strong> Lesson 29's trilinear filtering, Lesson 33's tangent seams, Lesson 46's encoded blending and maths day M2's slerp are all one idea seen from four sides.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-2-2.html"><span class="arrow">←</span> Part 2 · Chapter 2 review</a>
+<a href="../lessons/37-frame-pacing.html" class="next">37. Engine: Frame pacing and resource rings <span class="arrow">→</span></a>
+</div>
+
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

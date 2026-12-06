@@ -1,0 +1,405 @@
+lesson: 34
+title: Parallax and height mapping
+emoji: 🧱
+kind: Shader
+time: about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 33, about ten minutes. A colleague's badge and its mirror image sit side by side on one plate,
+and the mirror image is lit from the wrong side: before you open a hint, work out the sign of `det` on each half.
+
+@fixit 33a
+
+# Before you start
+
+@outcome
+Why a normal map leaves a [[surface]] flat at a glancing [[view]], and how a height map gives it relief without a single
+extra triangle: the direction to the camera turned into tangent space, the texture coordinate moved along it, and the
+ray from the eye followed down into the bricks until it meets one. Measured on the course's GPU, on a cube of bricks:
+one step against a march of 512, how many steps are enough, and what the two ways round of Lesson 33's matrix do.
+Then you write the march yourself, with the nine checks in `shader-specs/lesson34.spec` passing.
+
+**Time:** about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then three edits,
+each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · What a normal map leaves flat {background}
+
+A normal map changes how the light falls on each pixel (Lesson 33). It does not change which point of the [[surface]] a
+pixel shows. Bricks that stand out of a wall, seen from the side, hide the mortar behind them and show their own
+sides; drawn with any normal map at all, every pixel still shows the texel at the flat [[surface]]'s point. On
+`shadertool`'s cube, with this lesson's map of bricks drawn by height, without relief, and with relief worked out the
+way this lesson ends up doing it (the ray marched in 512 steps, Step 7, with the clamp of Step 6 at 0.001):
+
+@image 34-none.png,34-march512.png Left: the bricks drawn flat, every brick and every line of mortar exactly where the texture puts it. Right: the same bricks with relief: each brick raised, its sides showing, the mortar behind it partly hidden.
+
+The right-hand cube is still the same six squares. The pixels each picture covers:
+
+@terminal renders/make.out 82-83
+
+The same pixels: the outline, where the cube meets the black, has not [[moved]]. Only which texel each pixel shows has
+changed.
+
+## Step 2 · A height for every texel {background}
+
+A {{height map|height-map|height map,height maps|A texture whose texels are heights: how far each point of the surface stands out of the flat surface, 0 to 1.}}
+holds how far each point stands out of the flat [[surface]]. This lesson's, `height.png`, is 64 by 64 with two values:
+
+@terminal renders/make.out 1-3
+
+Bricks of 13 by 13 texels at height 1 (255), with mortar 3 texels wide at height 0, read by `texture()` as 0 to 1.
+How high a height of 1 is, the map does not say: `kScale` does, in the units of the texture coordinate. With
+`kScale` 0.04, a brick stands 0.04 of the texture high, about 2.6 texels (0.04 times 64).
+
+The eye's ray, followed back from where it meets the flat [[surface]], is higher the further back it goes. Seen from the
+side:
+
+@figure side
+
+The point the eye really sees is where the ray first meets the raised [[surface]]. The direction to move in is along
+the [[surface]], towards the eye; how far, per unit of height, is the direction to the camera's part along the [[surface]]
+divided by its part out of it, which needs that direction in the [[surface]]'s own terms: tangent space.
+
+## Step 3 · The cube, and its frame {background}
+
+The checks draw `shadertool`'s cube at time 1.9635, where the camera is at (2.47, 1.2, 2.47): the front face (+z) on
+the left, the side face (+x) on the right, and a thin strip of the top. Each face has its own coordinate, 0 to 1 over
+the face. The pixels of each face, and Lesson 33's frame from derivatives on each, as it is:
+
+@terminal renders/make.out 4-7
+
+@terminal renders/make.out 13-22
+
+One direction each per face: on the front T is +x and B +y; on the side T is -z and B +y; on the top T is +z and B
++x. On all three, B is cross(N, T) as it stands: cross(+z, +x) = +y on the front, cross(+x, -z) = +y on the side,
+cross(+y, +z) = +x on the top. So the handedness is +1 on every face this [[view]] shows, and this cube cannot show a
+frame that leaves it out (Step 9). Lesson 33's frame needs nothing new here. The cube has no tangents in its vertices either, and its faces' coordinates
+run three different ways: the frame from derivatives finds each.
+
+## Step 4 · Into tangent space {background}
+
+Lesson 33 turned the map's normal out of tangent space with `mat3(T, B, N) * tn`. The direction to the camera, V,
+goes the other way: into tangent space, as three numbers saying how much of V lies along T, along B and along N.
+Those are three dot products, `vec3(dot(V, T), dot(V, B), dot(V, N))`, called Vt here:
+
+@figure turn
+
+At the middle pixel of each face, Vt, and how far the three dot products are from `mat3(T, B, N) * V` on each face:
+
+@terminal renders/make.out 23-30
+
+On the front face the two ways agree everywhere: T, B and N are +x, +y and +z there, the matrix is the identity, and
+an identity is its own transpose. On the side face the length of the difference is up to 2, the most two unit vectors
+can differ by. There T, B and N are -z, +y and +x, so
+the dot products give (-V.z, V.y, V.x), and `mat3(T, B, N) * V` gives (V.z, V.y, -V.x): its z, the part of V out of
+the [[surface]], comes out negative, the clamp of Step 6 holds it at 0.05, and the shift is twenty times Vt.xy, in the
+wrong direction across. A shader tried only on the front face could not tell the two apart, and could not tell either
+from V left in the world as it is (`Vt = V`). The march you will meet in Step 7, with V turned by `mat3(T, B, N)`:
+
+@image 34-march32-mat3.png The march with V turned by mat3(T, B, N): the front face right, the side face smeared into streaks.
+
+Vt.z is how much of V points out of the [[surface]]: near 1 when the camera looks straight at it, near 0 when it looks
+along it. Vt.xy is how much points along it, in the directions u and v grow.
+
+## Step 5 · One step {background}
+
+[[Moving]] back up the ray by a height h [[moves]] along the [[surface]] by Vt.xy / Vt.z times h, in the units h is in. Times
+`kScale`, it is in the units of the texture coordinate. So the shift for a height of 1 is
+
+```
+vec2 along = Vt.xy / max(Vt.z, 0.05) * kScale;
+```
+
+(the `max` is Step 6's), and the texel the ray is over at height h is `v_uv + along * h`. At the front face's middle
+pixel, with Vt about (0.74, 0.36, 0.57), `along` is about (0.052, 0.025): 3.3 texels along u and 1.6 along v for a
+brick's full height. The simplest relief takes h from where the pixel is, `texture(u_tex, v_uv).r`, and reads the texel
+at `v_uv + along * h` instead, one step:
+
+@figure one
+
+@image 34-one-step.png One step: the bricks' edges broken up, mortar showing in thin lines where a brick should be, and bricks where the mortar should be.
+
+Against the relief of Step 1's right-hand picture, the ray marched in 512 steps (Step 7, with the clamp of Step 6 at
+0.001 instead of 0.05), the mean difference in red over each face, and the number of pixels more than 40 off:
+
+@terminal renders/make.out 31-35
+
+One step is barely closer than no relief at all: 39.2 against 41.7 on the front face. The height under the pixel is
+taken for the height everywhere along the ray, and on this map heights jump from 0 to 1 in one texel. In the mortar a
+pixel reads h = 0 and does not move at all, though the ray meets the next brick first; on a brick, near its edge
+towards the eye, the full shift can carry it past the brick into the mortar: the thin lines of mortar in the picture. One step is a fair guess where
+heights change slowly. For walls like these the ray has to be followed.
+
+## Step 6 · Seen from the side {background}
+
+Vt.z goes to 0 as the camera looks along the [[surface]], and Vt.xy / Vt.z grows without end. On each face of the cube:
+
+@terminal renders/make.out 8-12
+
+On the front and side faces Vt.z is 0.34 or more. On the top it is 0.043 to 0.094: the camera, 1.2 high, looks along
+the top face of the cube, at height 1, from 0.2 above it, and the shift is up to 23 times Vt.xy (1 / 0.043). (The last
+line is for a V not of length 1, which Step 7 comes back to.) The `max(Vt.z, 0.05)` holds the division at 1 / 0.05, 20, at most. Here it acts on part of the top only, and changes the picture little (Step 5's
+output, "one, no clamp"; and, for the march you will meet in Step 7, "32, no clamp"). It is there for the face seen edge-on, where Vt.z reaches 0 and
+the shift would be infinite. The price is that the relief there is less than it should be, where a [[surface]] seen side on
+would show the most.
+
+## Step 7 · Following the ray: the march {background}
+
+Followed down from height 1, the ray is first over the texel at `v_uv + along`, and reaches the flat [[surface]] over
+`v_uv`. The march tests it at heights 1, 1 - 1/kSteps, 1 - 2/kSteps, and so on down to 0, and stops at the first
+height where the texel under it is at or above the ray: there the ray has gone into the bricks.
+
+@figure march
+
+At height 0 every texel is at or above the ray, so the march always stops. Against the march of 512 steps, marches
+of fewer:
+
+@terminal renders/make.out 31-32
+
+@terminal renders/make.out 36-50
+
+@image 34-march4.png,34-march32.png Left: 4 steps, bricks with stepped, broken sides. Right: 32 steps, the sides even, close to the 512.
+
+Four steps leave 1,458 pixels of the front face more than 40 off; 16 leave 29; 32 leave 9. Each step costs a sample:
+32 steps is up to 33 samples a pixel where no relief takes 1. The march turned the wrong way, `v_uv - along * height`,
+is worse than no relief on the front and side faces: the bricks come out sunk into the wall, as a map of depths would
+be. Of the other wrong marches in the table, `>` in place of `>=` and `i < kSteps` differ little from the 32 steps
+(48 and 9 pixels of the front face off, against 9); the clamp at 0.3 changes the top only, where it is far off (167
+pixels); and `Vt = V` breaks the side face as `mat3(T, B, N) * V` does (3,988 pixels). V not of length 1 changes the
+top only, exactly as taking the clamp away does (4.4 against 4.8). Without `normalize`, V is as long as the way to
+the camera, and its Vt.z on the top is the camera's height above that face, 0.2 everywhere (Step 6's last line):
+never below the clamp's 0.05, so the clamp never acts there, and the march is the march without the clamp: not one
+pixel differs in red:
+
+@terminal renders/make.out 84-84
+
+On the front and side faces Vt.z is above 0.05 either way, and dividing Vt.xy by Vt.z leaves only V's direction:
+there its length changes nothing.
+
+@image 34-march32-sign.png The march with the shift turned the wrong way: every brick sunk into the wall, its sides on the wrong edges.
+
+## Step 8 · Samples in a loop {background}
+
+The march samples inside a loop that the pixels of one quad may leave at different steps: one may meet a brick at
+step 3, its neighbour at step 9. That is not uniform control flow, and `texture()` there works its level of detail out
+from derivatives that are then undefined (Lesson 29, Step 8). `textureGrad(u_tex, uv, gx, gy)` takes the derivatives
+from the shader instead: `gx = dFdx(v_uv)` and `gy = dFdy(v_uv)`, taken once before the loop, where every pixel runs
+them. The level is then chosen for the pixel's own point, as `texture(u_tex, v_uv)` would choose it, for every sample
+of the march.
+
+On the course's GPU the march with `texture()` inside the loop passes every pixel check (Step 9's output, "texture()":
+it fails only the two checks of the SPIR-V). That is what undefined happened to give here, and it is no promise for
+another GPU: the checks look at the SPIR-V for it instead.
+
+# Part 2 · Where the code goes
+
+## Step 9 · The task {background}
+
+**Draw the cube of bricks with relief: turn V into tangent space, and march the ray in 32 steps.** The checks draw
+the cube 256 by 256 at time 1.9635 with `height.png`, and read six pixels; the colours they expect are the 512-step
+march's, and at each of them the 32-step march gives exactly the same colour, in red, green and blue (the last line
+below). Five are read within 6 in each channel. One of them,
+(56, 131), on a brick's side, is read within 40: its colour is a brick's blended a little with the next mip level,
+which another GPU may choose a little differently, and the check is there to tell brick from mortar. The pixels, and what the
+wrong shaders give there:
+
+@terminal renders/make.out 53-61
+
+In the SPIR-V they look for a derivative (`OpDPdx`), a sample given its own derivatives (`OpImageSampleExplicitLod`,
+what `textureGrad` becomes), and no `texture()` left (`OpImageSampleImplicitLod`). Run on the march and on shaders
+wrong in one way each:
+
+@terminal renders/make.out 62-81
+
+Wrong shaders that pass all nine: no clamp, or the clamp at 0.3, and V not of length 1, which change only the top;
+`>` for `>=`, 48 pixels off; `i < kSteps`, which changes 205 pixels by at most 16 in red, which no check sees; and
+`dFdx` taken inside the loop, where it is undefined, which no check here can see, and another GPU may show.
+
+Two frames that are not Lesson 33's whole frame pass all nine as well (the last two lines above). Against the 512
+steps, as in Step 7:
+
+@terminal renders/make.out 31-32
+
+@terminal renders/make.out 51-52
+
+The frame without its handedness, `vec3 B = cross(N, T);` (Lesson 33, Step 11), measures the same as the 32 steps:
+on every face this [[view]] shows, cross(N, T) already points the way v grows (Step 3), so the handedness is +1
+everywhere and nothing on this cube can show it missing. A frame fixed to the front face's, T = +x and B = +y, not
+from derivatives at all, leaves 3,638 pixels of the side face more than 40 off, and not one of them is among the six
+the checks read. Nor does the check for `OpDPdx` see it: once the march is written, its own `dFdx(v_uv)` is a
+derivative too. Elsewhere both go wrong: where a [[surface]]'s coordinate is mirrored, cross(N, T) points against v, and
+without the handedness dot(V, B), and with it the shift along v, comes out the wrong way round; and on any face not
+turned as the front is, the fixed frame puts V in the wrong terms. So write Lesson 33's frame whole: Step 13 says how
+that is checked.
+
+Too few steps fail the check on a brick's side, (56, 131), but not every count above 9 passes it:
+
+@terminal renders/make.out 85-89
+
+At 19 steps, as at 9 and fewer, the march lands in the mortar there, 47 in red against the 171 of the 512 steps: the
+brick's wall falls between two of its tests. 32 steps passes, and Step 7 measured it within 9 pixels of the 512 over
+the whole front face. Start a file of your own with the declarations, `Shade` and `kScale` this lesson's
+measurements used:
+
+```
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // the surface coordinate: where on the map
+layout(location = 1) in vec3 v_normal;   // the normal, world space, blended
+layout(location = 2) in vec3 v_world;    // the surface point, world space
+
+layout(location = 0) out vec4 out_color;
+
+layout(set = 0, binding = 0) uniform sampler2D u_tex;   // height.png
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+// The lesson's colour: the height seen, from dark (mortar, 0) to the brick's colour (1).
+vec4 Shade(float h)
+{
+    return vec4(vec3(0.7, 0.45, 0.35) * (0.25 + 0.75 * h), 1.0);
+}
+
+const float kScale = 0.04;   // the height of a texel of height 1, in units of the coordinate
+```
+
+Then, at the start of `main`, your frame from Lesson 33, Step 12, from `vec3 N = normalize(v_normal);` to
+`vec3 B = cross(N, T) * handedness;`, as it is. Run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson34.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`, as everywhere in this course.)
+
+# Part 3 · Build it
+
+## Step 10 · V, turned into tangent space {quick}
+
+@write
+1. After the frame: `vec3 V = normalize(pc.u_camera.xyz - v_world);`, from the [[surface]] towards the camera.
+2. `vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, N));`.
+3. `out_color = Shade(texture(u_tex, v_uv).r);`, the height where the [[surface]] is: no relief yet.
+
+@figure vt
+
+@why
+camera minus [[surface]] | the direction from here to there is "there minus here" (Lesson 09): V points towards the eye, and so does Vt.xy, the way the ray goes back up.
+`normalize` on V | Step 5 divides Vt.xy by Vt.z, which only the direction decides; but Vt.z is compared with the clamp's 0.05, which is a cosine only for a V of length 1.
+three dot products | Step 4: into tangent space is the transpose of Lesson 33's matrix. `mat3(T, B, N) * V` agrees on the front face and turns V the wrong way on the side face: three of the checks' pixels there show it, and one of them, (206, 76), also catches V left in the world.
+drawn flat first | the bricks where the texture puts them: what the next two steps move.
+
+@seen Three of nine: the two pixels of mortar that stay mortar with relief, and the derivative the frame takes.
+
+@mine
+
+## Step 11 · One step {quick}
+
+@write
+1. After Vt: `vec2 along = Vt.xy / max(Vt.z, 0.05) * kScale;`.
+2. `float h = texture(u_tex, v_uv).r;`.
+3. `out_color = Shade(texture(u_tex, v_uv + along * h).r);` in place of Step 10's.
+
+@figure one_step
+
+@why
+`along` for a height of 1 | Step 5: the shift per unit of height, in the texture's units. Every height after this is a multiple of it, here and in the march.
+`max(Vt.z, 0.05)` | Step 6: a [[surface]] seen edge-on would divide by 0. 0.05 holds the shift to at most 20 times Vt.xy, times kScale, and acts only on part of the top here.
+plus `along * h` | Step 2's figure: back up the ray is towards the eye, the way Vt.xy points. Minus [[sinks]] the bricks (Step 7).
+the height under the pixel | the one height one sample can know. Step 5 measured what it costs: in the mortar the pixel does not move.
+
+@seen Still three of nine, the same three: one step is barely closer than no relief (Step 5). The bricks' edges break up.
+
+@mine
+
+## Step 12 · The march {think}
+
+@write
+1. Above `main`: `const int kSteps = 32;`.
+2. After `along`, in place of Step 11's `h` and sample: `vec2 gx = dFdx(v_uv), gy = dFdy(v_uv);` and `float seen = 0.0;`.
+3. `for (int i = 0; i <= kSteps; ++i)`: `float height = 1.0 - float(i) / float(kSteps);`, then
+   `seen = textureGrad(u_tex, v_uv + along * height, gx, gy).r;`, then `if (seen >= height) break;`.
+4. `out_color = Shade(seen);`.
+
+@figure loop
+
+@why
+from height 1 down | Step 7: the ray meets the first brick it goes into, coming from the eye. Tested from the bottom up, the first test, at height 0, would always stop it.
+`i <= kSteps` | heights 1 down to 0 inclusive, 33 tests: the last at 0, where every texel is at or above the ray. With `i < kSteps` the last test is at 1/kSteps instead: 205 pixels change, by at most 16 in red, which no check sees (Step 9).
+32 steps | Step 7: 32 leaves 9 pixels of the front face more than 40 off the 512, 4 leaves 1,458. The check on a brick's side fails with 9 steps or fewer, and at 19 (Step 9).
+`textureGrad` with `gx`, `gy` | Step 8: the loop is not uniform control flow. The derivatives are taken before it, where every pixel runs them.
+`>=`, not `>` | a brick's top is at height exactly 1, and so is the ray's first test: with `>` the march does not stop there, but one step later and further along. Measured (Step 7, "32, > not >="): 48 pixels of the front face more than 40 off, against 9.
+`seen` is what is drawn | the texel where the ray stopped: on a brick's top 1, in the mortar 0, and on its sides the heights between, from the texture's linear filtering and its mip chain.
+
+@seen All nine: the brick beside the mortar found, the side face raised the right way, and a brick's side found in 32 steps.
+
+@mine
+
+# Run the checks
+
+## Step 13 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson34.spec --verbose
+```
+
+@tests
+A brick seen where the flat [[surface]] is mortar | pixel (119, 160): 178 in red
+Mortar the bricks leave visible | pixel (125, 205): 45
+The side face's bricks, raised the right way | pixel (194, 132): 178
+The side face's mortar, where V is turned the right way | pixel (205, 99): 45
+Enough steps to find a brick's side | pixel (56, 131): 171, within 40
+The side face's bricks, where V must be in tangent space | pixel (206, 76): 178
+A derivative is taken, as the frame needs | `OpDPdx`; after Step 12 the march's own `dFdx` meets it too
+The samples in the loop are given their derivatives | `OpImageSampleExplicitLod`
+No texture() left to choose its own level | no `OpImageSampleImplicitLod`
+
+**Done when** all nine pass, with 32 steps, `i <= kSteps`, the clamp, a V of length 1, `>=`, the derivatives taken
+before the loop, and Lesson 33's whole frame, from derivatives and with its handedness: those pass the checks either
+way (Step 9), and are checked by reading your code.
+
+@box At work
+Relief from a height map is where two correct GPUs can draw different pictures: the march stops at the first texel at
+or above the ray, and on a brick's side that texel's height comes from the filter blending a brick and the mortar, so
+a filter that rounds a little differently, as Vulkan allows, can stop it a step earlier or later. A test of it reads
+pixels in flat patches, as five of these checks do, or reads a side with a tolerance wide enough to tell only brick from
+mortar, as the one at (56, 131) does. And it tests the [[views]] where the method is weakest, a [[surface]] seen almost
+edge-on, where the clamp holds the shift back: a renderer that looks right face-on can be wrong there and nowhere
+else.
+@end
+
+# Going deeper
+
+@details Closer than one step
+The march stops at most one step after the ray has gone into the bricks, so where it stops is up to 1/kSteps of the
+height off. Two common refinements keep the step count and work harder on that last step: a line drawn between the heights
+of the last two tests, and where it meets the ray; or a few more tests between them, halving the gap each time. Both
+cost a few samples more, only where the ray has met something.
+@end
+
+@details What relief cannot do
+The cube's outline is the same with relief and without (Step 1): the march moves which texel a pixel shows, never
+which pixels the cube covers. A brick at the very edge of a face cannot stand out past it. That is why relief from a
+height map suits [[surfaces]] whose outline is not seen, a floor, a wall seen across a room, the ground, and why real
+geometry is used where an outline shows.
+@end
+
+# Where this shows up next
+
+- [Lesson 35](lesson:35) returns to the light: what Blinn–Phong, the light of Lesson 09, gets wrong about light, and
+  why.

@@ -1,0 +1,103 @@
+"""Lesson 35's figures."""
+from pathlib import Path
+import math
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import Svg, flow  # noqa: E402
+
+INK, SOFT, RED, BLUE = '#2D3748', '#718096', '#C53030', '#2B6CB0'
+
+
+def route():
+    s = Svg(760, 92, 'l35-route')
+    s.box(10, 22, 230, 50, ['Steps 1 to 8', 'the rule, the lobe, measured'], 'purple', 11, bold_first=True)
+    s.arrow(241, 47, 253, 47)
+    s.box(254, 22, 110, 50, ['Step 9', 'the task'], 'grey', 11, bold_first=True)
+    s.arrow(365, 47, 377, 47)
+    s.box(378, 22, 110, 50, ['Step 10', 'Lambert\'s BRDF'], 'blue', 11, bold_first=True)
+    s.arrow(489, 47, 501, 47)
+    s.box(502, 22, 110, 50, ['Step 11', 'the lobe'], 'blue', 11, bold_first=True)
+    s.arrow(613, 47, 625, 47)
+    s.box(626, 22, 124, 50, ['Steps 12, 13', 'its factor, checks'], 'green', 11, bold_first=True)
+    return s.html()
+
+
+def rule():
+    """What a BRDF is, how a shader uses it, and the rule it must keep."""
+    s = Svg(760, 230, 'l35-rule')
+    s.text(20, 22, 'a BRDF: of the light arriving from L, how much leaves towards V, per unit of solid angle', 13, INK, bold=True)
+    s.box(20, 46, 210, 64, ['the light arriving', 'kLight: per unit of area,', 'facing the light square on'], 'amber', 12, bold_first=True)
+    s.box(275, 46, 210, 64, ['on this surface', 'times cos(angle to L):', 'it is spread out'], 'blue', 12, bold_first=True)
+    s.box(530, 46, 210, 64, ['leaving towards V', 'times f(L, V),', 'the BRDF'], 'green', 12, bold_first=True)
+    s.arrow(231, 78, 273, 78)
+    s.arrow(486, 78, 528, 78)
+    s.box(20, 126, 720, 52, ['`out_color = vec4(f * kLight * max(dot(N, L), 0.0), 1.0)`', 'the BRDF, times the light arriving, once'], 'grey', 12)
+    s.text(20, 200, 'The rule: f times the cosine towards each V (not L), summed over every V of the hemisphere, may not come to more', 12, INK)
+    s.text(20, 220, 'than 1. More would send back more light than arrived (maths weekend M5 gives the sum).', 12, INK)
+    return s.html()
+
+
+def lobe():
+    """pow(cos a, s) for s = 8 and 128, plain and times (s + 8) / (8 pi): narrower, and taller only with the factor."""
+    s = Svg(760, 300, 'l35-lobe')
+    s.text(20, 22, 'the lobe against the angle between N and H, plain (left) and times (s + 8) / (8 pi) (right)', 13, INK, bold=True)
+    for x0, peak, title in ((50, 1.0, 'plain: the peak is 1 for every s'), (420, 6.0, 'normalised: the peak grows with s')):
+        w, h, y0 = 280, 170, 240
+        s.text(x0, 50, title, 11, INK)
+        s.line(x0, y0, x0 + w, y0, col=INK)
+        s.line(x0, y0, x0, y0 - h, col=INK)
+        s.text(x0, y0 + 18, '0', 11, INK, 'middle')
+        s.text(x0 + w, y0 + 18, '90 degrees', 11, INK, 'middle')
+        s.text(x0 - 6, y0 - h + 4, f'{peak:g}', 11, INK, 'end')
+        for sh, col in ((8, BLUE), (128, RED)):
+            k = 1.0 if peak == 1.0 else (sh + 8) / (8 * math.pi)
+            pts = []
+            for i in range(91):
+                v = k * math.cos(math.radians(i)) ** sh
+                pts.append(f'{x0 + w * i / 90:.1f},{y0 - h * min(v, peak) / peak:.1f}')
+            s.parts.append(f'<polyline points="{" ".join(pts)}" fill="none" stroke="{col}" stroke-width="2"/>')
+        # each label beside its own curve, with no line through it
+        if peak == 1.0:
+            # s = 8 right of where it has fallen to half; s = 128 right of where it has fallen to 0.35, which is
+            # between the two curves (the s = 8 curve is still above 0.5 there)
+            a8 = math.degrees(math.acos(0.5 ** (1 / 8)))
+            s.text(x0 + w * a8 / 90 + 8, y0 - h * 0.5, 's = 8', 11, BLUE)
+            a128 = math.degrees(math.acos(0.35 ** (1 / 128)))
+            s.text(x0 + w * a128 / 90 + 8, y0 - h * 0.35, 's = 128', 11, RED)
+        else:
+            # s = 8 low and broad: just above its curve, right of where s = 128 has come down to the axis
+            s.text(x0 + 60, y0 - 26, 's = 8', 11, BLUE)
+            k128 = 136 / (8 * math.pi)
+            s.text(x0 + 24, y0 - h * k128 / peak + 10, 's = 128', 11, RED)
+    s.text(20, 284, 'Narrower and no taller, the plain lobe reflects less as s grows; the factor makes the narrow lobe taller.', 12, INK)
+    return s.html()
+
+
+def lambert():
+    """Step 10: Lambert's BRDF, used."""
+    return flow('l35-lambert', [
+        ('start', ['N, and L towards the light', 'as in Lesson 09']),
+        ('do', ['`cosL = max(dot(N, L), 0.0)`', 'how square the light falls; 0 facing away']),
+        ('do', ['`f = kAlbedo / kPi`', 'Lambert\'s BRDF: the same towards every V, and it reflects the albedo']),
+        ('end', ['`out_color = vec4(f * kLight * cosL, 1.0)`', 'the BRDF times the light arriving']),
+    ], main_w=520, side_w=150, size=12)
+
+
+def add_lobe():
+    """Step 11: the lobe, inside the BRDF."""
+    return flow('l35-add-lobe', [
+        ('start', ['V towards the camera, H = normalize(L + V)', 'as in Lesson 09']),
+        ('do', ['`lobe = pow(max(dot(N, H), 0.0), kShininess)`', '1 where N is H, falling away as they part']),
+        ('do', ['`f = kAlbedo / kPi + vec3(kSpecular * lobe)`', 'diffuse and specular, both parts of the BRDF']),
+        ('end', ['`out_color = vec4(f * kLight * cosL, 1.0)`', 'unchanged: the highlight is weighted by cosL too']),
+    ], main_w=520, side_w=150, size=12)
+
+
+def factor():
+    """Step 12: the factor, on the lobe only."""
+    return flow('l35-factor', [
+        ('start', ['the lobe, from Step 11', 'peak 1, reflecting less the larger s is']),
+        ('do', ['`norm = (kShininess + 8.0) / (8.0 * kPi)`', '1.59 for s = 32: about what keeps it reflecting 1']),
+        ('do', ['`f = kAlbedo / kPi + vec3(kSpecular * norm * lobe)`', 'on the specular lobe only: the diffuse is right as it is']),
+        ('end', ['`out_color = vec4(f * kLight * cosL, 1.0)`', 'the same line as before']),
+    ], main_w=540, side_w=150, size=12)

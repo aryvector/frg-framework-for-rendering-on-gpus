@@ -1,0 +1,84 @@
+FIXES1 of Lesson 152 "Spatiotemporal filtering" (answering REVIEW1, 8 November 2026)
+20 findings: 20 fixed, 0 rejected.
+
+New evidence made for these fixes
+- renders/measure152.cpp: Trace() takes the number of a-trous iterations and can hand back the storage buffer (the final
+  barrier now also makes the shader's writes visible to the host); new case 7, GuideAtWork(): band C's shadow window, for
+  iterations 1 to 3, the guide's 4 x noise and the taps 0.05 or more brighter (exact values), their difference, their
+  brightness weight and how many lie beyond 4 x noise. bash make.sh run 3 times: md5 74128a6e... each time, words.out empty
+  each time, lines 1-41 identical to the old make.out (so every old @terminal range stands), 49 lines, none over 86. The
+  two PNGs unchanged.
+- renders/variants.py: two new variants, "no barrier after any dispatch" and "the frames numbered 1 to 8, never 0". Run in
+  full (12 variants) on a scratch course with the reference engine: both new ones pass, 9 of 9; every measured number of
+  the ten old ones unchanged (compared); only the why/hint text differs, from the new expected.spec. variants.err empty.
+- renders/syncval.sh + syncval.out (new): the reference app, the app without barriers, and a control (the frame copied in
+  GENERAL without its transition), each built by RunApps.sh and run on its own with VK_LAYER_ENABLES synchronization
+  validation: none, none (picture the same to the byte), 1 SYNC-HAZARD-READ-AFTER-WRITE. 3 runs, md5 b4854089... each.
+- RunApps.sh line 178 sets VK_LAYER_ENABLES=...SYNCHRONIZATION_VALIDATION for every app (and Lesson 109 lines 132-138 says
+  so), so the RunApps variant ran with it too.
+- The paper read for the At work box (cg.ivd.kit.edu/publications/2017/svgf/svgf_preprint.pdf): full title, albedo
+  demodulation, spatial variance for histories under 4 frames, first iteration fed back, sigma_l = 4, a 3 x 3 Gaussian
+  variance prefilter for the guide only, alpha = 0.2.
+- bash /tmp/bundle/lessonkit/build.sh 152 (after the last edit): 0 navigation faults, 0 diagram collisions, 0 prose
+  faults, signatures all found, no bare-name complaint; term links read, the wrong senses wrapped (filter x3, filtering,
+  moves, surface); the rest (validation layer, VUID, barrier, synchronization validation, layout, command buffer,
+  pipeline) are the right senses. Figures screenshotted from the built page and looked at.
+- bash /tmp/bundle/verify_fixits.sh ... 152a after its page change: "broken: not passing; fixed: PASS".
+- simulate/appsim not rerun: the answer, its step markers and the given shader are unchanged; expected.spec changed only
+  why/hint text, which a passing run does not print (the steps' outputs are stage-2 messages and "9 of 9 passing").
+
+Per finding
+1. E fixit 152a's last paragraph: /tmp/bundle/fixits/152a/page.md now says the variance came out 0 "wherever a pixel's
+   estimates were all below 1", the guide refused "nearly every tap", C and D 0.0426 and 0.0431 off, nearly band A's
+   0.0438. (Shown on Lesson 153's page; rebuilt with it.)
+2. E expected.spec line 31 hint: added "About 0.148, with band C's mean far too dark, about 0.110: the sum is not divided
+   by the weights." (variants.out: 0.1476, band C 0.1104.)
+3. G expected.spec line 35 why rewritten from case 7: "By the third iteration the noise left is small, 4 standard
+   deviations 0.043 in this window, and the brighter floor next to the shadow differs by 0.066: those taps count 0.23 on
+   average. 0.1501." The page shows case 7 (make.out 42-49) at the end of Step 3 with a bullet per iteration (iteration 1:
+   no brighter tap, exp(-0.05/0.546) = 0.91; iteration 2: 0.152 against 0.075, weight 0.61, 0 of 81 beyond; iteration 3:
+   0.043 against 0.066, 538 of 589 beyond, weight 0.23).
+4. G Step 3 bullet: "one frame's 0.120 (case 4 in Step 4, each frame replacing the last)", and "0.120 times the square root
+   of Step 1's 0.1344 is 0.0440"; the accumulate figure says "noisy: 0.120 off (Step 4)".
+5. G Step 3 opens with the four passes, a bullet each (pass 0 render + accumulate, 8 frames; pass 1 copy the mean and
+   prefilter the variance; pass 2 one a-trous iteration, five times, and the bands' "passes" count these; pass 3 the
+   picture). Step 5's 4-passes text now says "pass 3, the output, reads the image the fourth a-trous iteration wrote";
+   "iteration" replaces "pass" for the a-trous step in Steps 2, 4, 5, 8 and in the guide and dispatches figures.
+6. G Step 5: rows "no barrier after any dispatch | passes, 9 of 9 | the picture the same to the byte; no hazard reported"
+   with a bullet citing RunApps' synchronization validation, the separate run and its control (renders/syncval.sh/.out),
+   and that Vulkan still requires the barriers. Step 8 "What you write" now names the barrier's stages and masks, and its
+   why says the picture and the layer cannot show the mistake; a why row explains the read | write destination.
+7. G Step 5: row "the frames numbered 1 to 8, never 0 | passes, 9 of 9", bullet quoting the 1.3.275 specification ("When
+   memory is allocated, its contents are undefined", memory.adoc 1062). Step 8 why "frames from 0". README "Reading a
+   failure" now lists the three mistakes that pass.
+8. G Step 8 why: added "pass 1, value 0 | the shader does not read the value in pass 1" and the parity rule for value 5
+   (svgf.comp line 143); "What you write" split into 4 items, the dispatch order explicit.
+9. G expected.spec hints: "Guided by variance" + "About 0.087, far too dark: not divided"; "Five ... keep the shadow too" +
+   "About 0.165 ...: not accumulated. About 0.011: not divided"; "And five" + "About 0.141: no accumulation, or only one
+   frame. About 0.003: not divided". Values from variants.out (0.0872, 0.1652, 0.0114, 0.1408/0.1422, 0.0031).
+10. S Step 1 gains a bullet with the weights (0.1024 x 5, 0.128, 0.16, 0.2; squares 0.1344; as 7.4 frames; 8 would give
+    0.125) and why the floor is there; expected.spec line 50's why now says "one estimate's 0.120 times the square root of
+    0.1344".
+11. S Step 1's second bullet: the variance is one estimate's, not the mean's; the guide uses that larger figure, as SVGF
+    does; Step 3's case 7 shows what it allows.
+12. S Step 4 "Not carried": "the variance stays in every iteration what pass 1 made of it, the scatter of single estimates
+    (in the window, 4 x noise stays iteration 1's 0.546 above)" (the mutation copies vp unchanged, so this follows).
+13. S Step 2: "whose value differs from this pixel's (in the filter's first iteration their means; after that, what the
+    iteration before made)".
+14. S diagrams.py guide(): the formula now has "+ 1e-4".
+15. S diagrams.py accumulate(): the third box reads "variance, in pass 1 / square - mean x mean / at least 0, over 3 x 3".
+16. S Step 7 now shows the accumulate figure before the guide figure.
+17. S At work: the full title, and the parts left out now include the normal weight, albedo demodulation, the spatial
+    variance for histories under 4 frames, the per-iteration prefilter for the guide alone; and that the paper's alpha and
+    guide factor are this shader's 0.2 and 4 (from the paper, read).
+18. S Step 4 table: "nearly as noisy as band A".
+19. S lessons/images/152-four-bands.png moved out of the course (kept at /tmp/work-0/rev152/removed/): grep of the course
+    and the bundle found no reference to it.
+20. S Step 5 ends "The checks' bounds were set from runs on the course's GPU only; no other GPU has run this app.";
+    expected.spec's header says the same.
+
+Files changed: /tmp/bundle/lessons/152/{lesson.md, diagrams.py, renders/measure152.cpp, renders/make.out,
+renders/variants.py, renders/variants.out, renders/variants.err, renders/syncval.sh (new), renders/syncval.out (new)},
+/tmp/bundle/fixits/152a/page.md, /home/you/gpud-course/apps/lesson152/{expected.spec, README.md},
+/home/you/gpud-course/lessons/152-the-spatiotemporal-filter.html (built), lessons/images/152-four-bands.png (removed).
+Left for the owner: UPDATE-PLAN.md's progress row for 152 was not edited by me.

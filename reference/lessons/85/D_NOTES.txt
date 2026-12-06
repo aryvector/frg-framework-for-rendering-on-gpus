@@ -1,0 +1,130 @@
+D_NOTES, Lesson 85 "Compute frustum culling" (job D, 11 November 2026)
+
+Steps: the old Step 7 (the app) is split in two, Step 7 "The device and the buffers" (13 rules in four groups) and
+Step 8 "The pipelines and the frame" (11 rules in three groups); the old Step 8 (the culling shader) is Step 9; a new
+Step 10 "The draw's two shaders" {quick} writes shader.vert and shader.frag, which the course shipped as given; Run it is
+Step 11. Every build step is @job, @idea, (@figure), @rules, @checks, @hint, @pseudo, @mine, @seen. No other lesson,
+fixit or practice page cites Lesson 85's Steps 7 to 9 (grep of lessons/*/lesson.md, fixits/, the course's fixit/ and
+practice/: only Steps 2, 3 and 4 are cited, by Lessons 82, 86, 90 and fixit 85a; unchanged).
+
+Backups: /tmp/work-0/d858690/d85/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+expected.spec.preS, renders.preD, sim.preD, answer.preD, reference_app.preD, and given/ with the two shaders).
+
+Shaders moved (pilot items 1 and 2): shader.vert and shader.frag deleted from the course's apps/lesson85 (it now holds
+README.md and expected.spec only); copies in /tmp/work-0/d858690/d85/given/. They are in answer/ under //@@ step 10,
+their text unchanged but for the header comment ("Lesson 85, given: ..." -> "Lesson 85: ..."). The reference app,
+/tmp/bundle/reference_apps/lesson85, already had both; their comments changed the same way. answer/ without its markers
+equals the reference app, all four files (diff). None stays given: neither is a reference to compare with.
+answer/main.cpp: markers only, no line changed (step 7: the device, the buffers, the set, the image and the end; step 8:
+the Barrier helper, the two pipelines, the frame, the PNG and the log line). Step 7's file alone was compiled
+(-fsyntax-only against the reference headers): it builds.
+
+renders/: variants.py (docstring: needs the maintainer's files; the two draw shaders come from the reference app;
+environment variables per variant; every run with MESA_SHADER_CACHE_DISABLE=true), eight variants added. measure85.cpp
+and make.sh read nothing from the course: unchanged, make.out unchanged. variants.out re-run whole (11 November, after the
+hint rewording, with Mesa's shader cache off): its first 262 lines are the old file's 261 but for timestamps, refimpl line
+numbers and the two reworded hints, one a line longer (diff); the new variants follow, lines 263 to 349. The page cites lines 263-279,
+280-289, 290-299, 300-309, 310-319, 320-329, 330-339 (each checked to start and end at its variant).
+
+Added, with evidence (renders/variants.out; VUID texts checked in /usr/share/vulkan/registry/validusage.json):
+- the culling pipeline without the set's layout: stage 4, exit code 139 after VUID-VkComputePipelineCreateInfo-layout-07988;
+- drawIndirectCount not enabled: stage 4, VUID-vkCmdDrawIndirectCount-None-04445;
+- drawIndirectFirstInstance not enabled: passes 7 of 7 (the layer does not read GPU-written commands, and this GPU drew
+  from the first instance anyway; VUID-VkDrawIndirectCommand-firstInstance-00501 says it must then be 0): "checked only
+  by reading it" in the rule, Step 5 and the README;
+- the count without INDIRECT_BUFFER: stage 4, VUID-vkCmdDrawIndirectCount-countBuffer-02715;
+- the count without TRANSFER_DST: stage 4, VUID-vkCmdFillBuffer-dstBuffer-00029;
+- the commands without STORAGE_BUFFER: stage 4, VUID-VkWriteDescriptorSet-descriptorType-00331;
+- the vertex shader's ObjectCentre with x and y swapped: passes 7 of 7. Reason, one sentence: the region is a square
+  centred on the grid, so the kept set is the same across the diagonal (make.out lines 5-12 and 107-114 show it).
+  (b) no pixel check on this scene can see it; (c) only a region that differs across the diagonal could, which changes
+  every check and every number of Steps 2 to 5: not made; said on the page and in the README;
+- the reference app with LP_NATIVE_VECTOR_WIDTH=128 and MESA_SHADER_CACHE_DISABLE=true (subgroups of 4; Lessons 86 and
+  90 confirm the width with a gl_SubgroupSize probe): passes. The app uses no subgroup operation. make.out (Nov 8) was
+  run with the cache on; none of its results depends on the subgroup width, so it was not re-run.
+- Also checked: VUID-vkCmdDrawIndirectCount-buffer-02709, -countBuffer-02717, VUID-vkCmdDrawIndirect-drawCount-02718,
+  VUID-vkQueueSubmit2-commandBuffer-03878; DeviceDesc::extensionStructs "Each must live until Create returns"
+  (Devices/Device.hpp); the builder's default rasterization "back faces culled" (GraphicsPipelineBuilder.hpp line 84).
+
+Mistakes that pass (item D), each with its reason measured or argued, and why no scene change was made:
+- no fill: the count's new memory held 0 (Step 3's three frames show the growth). A second frame would show it; that is
+  an app change, not a scene or data change, and fixit 85a (Lesson 86's warm-up) already teaches it. Not made.
+- every object a slot: the picture is right from a count of 64; no check reads a count. A proposal for the maintainer,
+  not measured: the app could copy the count's 4 bytes into pixel (0, 0) after the draw, and a check read red 32 there.
+- drawIndirectFirstInstance and the swapped centre: above.
+T (the technique must fail without it): nothing culled fails, 4 of 7 (variants.out "nothing culled"). The other way to
+the same picture, culling on the CPU and drawing each kept object directly, cannot be told from the GPU's by any picture
+here, since the CPU can compute the whole scene; stage 3 asks the shader for OpAtomicIAdd. No small change makes only the
+GPU path work: a proposal at most (objects placed by a GPU pass the CPU never reads), not made.
+
+expected.spec (S): two hints that printed answer lines reworded ("atomicAdd(drawCount, 1u), ..." and "firstInstance is
+the object's index, i, ..."); titles, whys and every number unchanged. Backup expected.spec.preS.
+
+README rewritten: no given shaders; "The contract" (the struct, the two bindings, ObjectCentre, labelled as the
+contract); what each of the four files must do, in words; "What the checks depend on"; the failure table with the new
+measured rows; "What the checks cannot see" with the four measured passes.
+
+Figures: route (six boxes); frame redrawn in words at 600 wide (the old boxes named every flag; the rules carry them);
+tests: "nearest = clamp(...)" and "kept when distance(...) <= 0.15" said in words.
+
+appsim re-run (FRG_NO_RECORD=1, nice -n 10): step 0 stage 2; step 7 stage 3 (no shader); step 8 stage 3; step 9 stage 4
+("FileNotFound: apps/lesson85/shader.vert", "Building the draw pipeline failed"); step 10 all five stages, 7 of 7. Every
+@seen matches its step-K.txt. '"frg/' in chunks.json and in the built page: 0. lessons/images/85-step-8.png is no longer
+produced: moved to /tmp/work-0/d858690/d85/85-step-8.png.stale; 85-step-10.png is new.
+
+Checks: lesson.py and build.sh 85: built; 0 diagram faults, 0 prose faults, mentions flagged 0, signatures all found.
+Term links read: two wrong senses fixed ("layout" in the VUID quote; "command buffer" for the buffer of commands).
+grep: no @write, @why, frg/X.hpp form, include list, "copy it"; "given" only for the README, spec and WritePng.hpp.
+Screenshots, every held part opened (12), 390 and 1280 px: overflow 0, no errors, no broken images:
+/tmp/work-0/d858690/shots/85-390-*.png, 85-1280-*.png.
+
+Lesson 83's change (coordinator, 11 November: 83's CPU-written commands get instanceCount 0, four vkCmdFillBuffer set
+them to 1 with a barrier): read /tmp/work-0/d83_change.txt. Lesson 85 starts
+from that app "without its four commands, their buffer, and everything that writes or checks them" (Step 7's rule,
+reworded for this before the change landed), so 83's new fills, their barrier and the TRANSFER_DST usage go with the
+commands; everything 85 keeps (device, probe, image, read-back, rendering) did not change. So the app the rules make of
+the changed 83 app is the reference app, which passes 7 of 7 (variants.out lines 1-10, 11 November); no separate run was
+needed. Sentences changed: Step 7's idea ("all but their instance counts, which its fills set on the GPU") and Step 8's
+rendering rule ("without its fills and their barrier, which went with its commands"). The README says only "from your
+Lesson 83 app": still true.
+
+Could not verify here: Windows/MSVC, another GPU. The Run-it step says the Windows run of 10 November predates the
+module-layout includes and the move of the two shaders.
+Independent review: scheduled by the maintainer (item N).
+
+FIX ROUND (11 November, answers REVIEW_D.txt; decisions approved by the coordinator)
+App changes (answer, reference_apps/lesson85, README, expected.spec, the page, appsim, variants), all measured
+(renders/variants.out re-run whole, every run with MESA_SHADER_CACHE_DISABLE=true):
+- Decision 1a, the count in a pixel: the count buffer gains TRANSFER_SRC; after the image's copy, a barrier
+  (COMPUTE_SHADER storage write | COPY transfer write -> COPY transfer read | write) and vkCmdCopyBuffer of its 4 bytes
+  to the read-back at offset 0. New check "The count is the number of objects kept", pixel 0 0 rgb 32 0 0 tol 0.
+- Decision 1b, a frame before: the fill, its barrier and the dispatch run twice in a loop, with a barrier between the
+  frames (COMPUTE_SHADER storage read | write -> ALL_TRANSFER | COMPUTE_SHADER transfer write, storage read | write).
+- Decision 1c, colour by cell: shader.vert passes a flat vColour, (col*32+16)/255, (row*32+16)/255, 1, from the number;
+  shader.frag outputs it. The four drawn checks now expect 112 112 255, 48 112 255, 208 112 255, 112 144 255.
+- The reference passes 8 of 8 (also at subgroups of 4). Measured: every object a slot 7 of 8, (0, 0) 64; no fill (with
+  the frame before) 7 of 8, 64; one frame only and no fill 8 of 8 (why the frame before); the swapped centre 5 of 8, the
+  three colour checks; every object white 4 of 8; the grown region 7 of 8, the count 36 (the page says so: safe as
+  culling, but the assignment's test is the circle, which keeps 32; the counts of the other test mistakes: centre 16,
+  nothing culled 64, minimum only 48, x only 48); the count without TRANSFER_SRC, VUID-vkCmdCopyBuffer-srcBuffer-00118;
+  no barrier between the frames, SYNC-HAZARD-WRITE-AFTER-READ; the count copied before the image, WRITE-AFTER-WRITE;
+  the count copied without its barrier, READ-AFTER-WRITE and WRITE-AFTER-WRITE; the count not copied, 7 of 8.
+- Decision 1d / finding 1 (rule T): the reviewer's CPU-culling patch, measured: with the dispatch kept 8 of 8; with no
+  dispatch 7 of 8 ((0, 0) black). Step 5 and the README say plainly that an app culling on the CPU fails the count
+  pixel only if it never runs the culling shader, and that RunApps cannot check that the draw read the count.
+Findings: 1 [E] done (above). 2 [E] done: the count pixel; "No picture can show the first three" is gone. 3 [E] done:
+the colours; "only a region that differs across the diagonal" is gone. 4 [G] done: Step 8's rule now says the picture
+of this still scene does not show the missing fill (measured: with the frame before and no fill, only the count fails),
+the count does; the old D_NOTES sentence "A second frame would show it" was wrong for the picture. 5 [G] done: the
+AddExtensionStruct rule says each pNext must be null, quoting Device.hpp ("A merged structure ... whose pNext is not
+null is InvalidArgument: its chain would be lost"). 6 [G] done: "RunApps runs the core and synchronization checks of
+the layer, which do not read commands the GPU wrote". 7 [G] no change needed: no later lesson copies this app.
+Page: Step 5 (opening, the table with every new row, the two paragraphs), Steps 6 to 10 (job, idea, rules, pseudocode,
+hint, checks), the picture figure (the colours and the count's pixel), Run it (8 of 8; the Windows run predates these
+changes). README: what each file must do, the command order, the failure table, what the checks cannot see.
+Later lessons: none copies this app (grep of lessons/*/lesson.md and apps/*/README.md for lesson85 and "Lesson 85's
+app"); Lesson 93 uses the grid and region only, Lesson 112 the test only.
+Runs and checks, fix round: appsim re-run (step 7, 8 stage 3; 9 stage 4, FileNotFound shader.vert; 10 all five, 8 of
+8); run_reference_apps.sh 85 86 90: "3 of 3 reference apps passing"; build.sh 85: 0 faults, mentions flagged 0,
+signatures found; term links read; screenshots, 12 held parts opened, 390 and 1280 px, overflow 0, no errors
+(/tmp/work-0/d858690/shots2/). Backups of the pre-fix state: /tmp/work-0/d858690/fix/85/.

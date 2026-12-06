@@ -1,0 +1,59 @@
+REVIEW_B of Lesson 129 "Traced shadow integration" (independent reviewer, 11 November 2026)
+
+SUMMARY: Steps 8 to 10 are sufficient and their rules agree with the answer, ShadowRays.hpp, Test129ShadowRays.cpp and
+renders/cpu.out; every old fact is kept. One error (Step 10's idea credits the three lights to Step 6, which has none),
+one gap (the truncation the page says a test shows, which no test can see), one suggestion.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/129 /home/you/gpud-course --out
+  /tmp/work-0/rv124133/129.html (built), and read Part 3 of the built page as text.
+- tools/check_api_names.py, a copy pointed at the built page: only "PlanTopLevel" flagged, because my copy's path
+  differs; it is in tools/api_names_allow.txt for this page (line 301).
+- grep of lesson.md: no @write, @why, frg/include/frg, "frg/X.hpp", src/X.cpp without module, include list. Every
+  @pseudo line at most 76 characters; no code span with a space at either end.
+- diff against /tmp/work-0/backupB/129.lesson.md: only Part 3 and the Step 7 path changed; every old @why reason is in
+  a rule (the chapter quote, std::bit_cast, the 2,048 for 0.1, stable_sort, infinity at distance 0).
+- Each test new at Steps 8, 9, 10 (sim/summary.json: 5, 3, 9) read in Test129ShadowRays.cpp and checked against the
+  rules: 0.01 + kOffsetFloatScale; 16,384 and 100 unchanged for a normal component of 0; 128 steps at 1,000; 256 steps
+  at +1/32 and -1/32; -16,384 with +1 to bits less 256; the lift values (0.03125, 0.25, 0.5, 2, kOffsetFloatScale,
+  2^-28 x 256, 511/4,096, 0.0625); LargestMagnitudeFor (2,048, 16,384, 65,536, 0 for 1e-6 and NaN, 2,048 for 511/4,096);
+  65,538, z exactly 1, (0.6, 0, 0.8), tmax exactly 8 x (1 - 1e-4) and 10 x (1 - 1e-4), the light at the origin; the
+  lights 2, 0; 0, 1; forty in order; 1, 0 for a budget of 8; empty for 0; the light at the point alone.
+- renders/cpu.out (the lifts, 4,095.99 lifts 0.114990234) and renders/mutations.out ("lights: unstable sort" CAUGHT by
+  "Equal contributions go to the lower index"; no mutation of truncation into rounding).
+- /tmp/work-0/rv124133/h129/t.cpp: Step 8's five tests (their exact cases, the 1,200 random normals and the 4,000
+  random triangles copied) run against OffsetRayOrigin with int32_t(256 n) and with lround(256 n): 0 failed checks
+  either way.
+
+Findings
+
+1. E · Step 10, The idea, last sentence: "The figures are the two cases of the ray, and Step 6's three lights."
+   What is wrong: Step 6 has no three lights; its "The lights" bullet states the scoring rule only. The figure "lights"
+   shows the three lights of the test "The shadowed lights are those that contribute most": 1 at distance 1, 10 at
+   distance 5, 4 at distance 1, returned 2, 0 (diagrams.py lights(); Test129 lines 251-258).
+   Fix: "... and the three lights of the test 'The shadowed lights are those that contribute most', scored as Step 6
+   says."
+
+2. G · Step 8, rule "elsewhere the coordinate moves by int32_t(kOffsetIntScale × n) steps ..." (reason, last sentence),
+   and the pseudocode line "steps = int32(kOffsetIntScale * n[k])      (truncated: 0.5 -> 128)".
+   What is wrong: "The conversion to int32_t truncates: a normal component of 0.5 is 128 steps, as the test expects for
+   1,000" presents 0.5 -> 128 as truncation, and says the test shows it. 256 x 0.5 is 128.0 exactly: nothing is
+   truncated, and rounding gives 128 too. No test can tell truncation from rounding: Step 8's tests pass either way
+   (my harness above, 0 failed checks with lround), and every later test uses normal components of 0 or +-1.
+   Fix: in the rule, "The conversion to int32_t truncates: a component of 0.6 is 153.6, so 153 steps; the test expects
+   128 for 0.5, which is exact; that it truncates rather than rounds is checked only by reading it." In the pseudocode,
+   "(truncated: 0.6 -> 153)". Report for the maintainer: a case like OffsetRayOrigin({1000, 0, 0}, {0.6, 0, 0}) ==
+   Steps(1000, 153) would test it.
+
+3. S · Step 9, rule "the steps are counted from the bits, never as 256 times the spacing" (reason), and The idea
+   ("Step 5's 0.115 just under 4,096").
+   What is wrong: the reason says "just under 4,096 ... the lift is 0.115" and, two sentences later, "The test expects
+   511/4,096 for the float just under 4,096", which is 0.1248. Both are right (0.115 is the lift at 4,095.99,
+   renders/cpu.out "at 4095.99: 0.114990234"; 511/4,096 is the lift at the float just under 4,096), but side by side
+   "just under 4,096" names two magnitudes with two lifts, and a learner checking their OffsetLift against the page can
+   think one is wrong.
+   Fix: "Step 5: at 4,095.99 the steps cross into steps twice as wide, and the lift is 0.115, not the 0.0625 that 256
+   times the spacing says; at the float just under 4,096 it is 511/4,096, about 0.1248, which the test expects." In
+   The idea, "(Step 5's 0.115 at 4,095.99)".
+
+Not counted: the sentence "renders/... not in your copy of the course" does not occur on this page.

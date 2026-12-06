@@ -1,0 +1,70 @@
+Lesson 47 "Pipeline caching": B conversion notes (11 November)
+
+STEPS CONVERTED: 9, 10, 11, 12, 13 (all of Part 3). Each is now @job, @idea, @figure (where there was one), @rules,
+@checks, @hint, @pseudo, @mine, @seen. @mine now comes before @seen (it came after it before). Every @seen note is kept
+word for word. Nothing outside Part 3 of lesson.md changed (checked by diff). Built with lesson.py;
+check_api_names.py flags nothing on this page; check_diagrams.py: 0 outside, 0 collisions.
+
+FIGURES CHANGED (diagrams.py, per the template's added rule "a figure must not give the code line by line"):
+- inspect_flow: boxes said `blob.size() < 32u`, `headerSize != device.headerSize`, `memcmp(uuid, device.uuid, 16) != 0`
+  ...; now "fewer than 32 bytes?", "the header size differs?", ..., "any of the 16 UUID bytes differs?".
+- save_flow: boxes said `vkGetPipelineCacheData(..., &size, nullptr) < 0`, `std::vector<char> bytes(size)`,
+  `!out || !out.write(...)`, "fail: ..."; now "asking how many bytes failed?", "make room for that many", "the file did
+  not open, or the write failed?", "Error: VulkanCallFailed / FileNotFound".
+- fromfile_flow: boxes said `!in`, `verdict != CacheVerdict::Usable`, `vkCreatePipelineCache(...) < 0`, "then
+  Create(device)"; now in words ("the file did not open?", "not this device's?", "the driver refused the bytes?",
+  "then an empty cache"). Rendered and looked at.
+
+FACTS MOVED: every old @write item went into @pseudo (and its exact strings into @rules); every old @why row went into
+the reason of the matching rule, in its old words where possible. The FRG_LOG_CATEGORY_FILE(Pipeline) item became a
+rule in Step 10 with its reason (Lesson 05, Step 5).
+
+FACTS ADDED, each with its evidence:
+- VUID-VkPipelineCacheCreateInfo-pNext-pNext (pNext must be NULL), as the reason the create info is value-initialised
+  (validusage.json).
+- VUID-vkDestroyPipelineCache-device-parameter and -pipelineCache-parameter for the deleter's guard (validusage.json).
+- UniqueHandle calls its deleter only when it holds a handle (UniqueHandle.hpp, "Call the deleter only when a handle is
+  actually held"), so no test reaches the deleter's guard.
+- Lesson 21 gave Pipeline.cpp no log category (21/answer/src/Pipelines/Pipeline.cpp has no FRG_LOG_CATEGORY_FILE and
+  no Log call), so Step 10 says the learner adds it.
+- The hint about the "most vexing parse" when reading the file with two istreambuf_iterators: compiled here with
+  g++ -std=c++20 -Wall; g++ warns "parentheses were disambiguated as a function declaration" and errors on .size().
+  MSVC's wording was not checked, and the page says so.
+- PipelineCache declares no FRG_LOG_CATEGORY of its own (Pipeline.hpp), so its members find the file's category.
+- Each "fails it (renders/mutations.out)" is a CAUGHT line of mutations.out: uuid 8 bytes, Create: no device kept
+  (fails the identity test), deleter destroys nothing, save: only the header, save: wrong error code, load: blob not
+  passed (MISSED), load: unreadable called missing (MISSED).
+- Message prefixes the tests read, from Test47Cache.cpp: Info "Pipeline cache saved: " ... " bytes)"; Info
+  "Pipeline cache loaded: " ... "(N bytes)"; each Warning's reason followed by ": starting empty"; the relative path
+  made absolute; FileNotFound and the folder's name in the error; exactly one Error record.
+
+FACT REWORDED: the deleter rule no longer says "default-made, or moved from": a moved-from CacheDeleter is a copy and
+keeps its owner; it is the moved-from UniqueHandle that holds no handle. The rule says "a default-made one" and that
+the guard is not reached by any test.
+
+NOT CAUGHT BY ANY TEST (each says "checked only by reading it" on the page; the maintainer may add test cases):
+1. CacheDeleter's guard (no device): UniqueHandle never calls it without a handle, and every deleter has a device.
+2. Create's logging of a failed vkCreatePipelineCache (no test can make it fail).
+3. SaveToFile's VulkanCallFailed for a failed vkGetPipelineCacheData.
+4. std::ios::binary, in SaveToFile and FromFile: on Linux text and binary streams are the same.
+5. FromFile's "could not be read": the tests run as root (mutations.out: "load: unreadable called missing" MISSED).
+6. FromFile handing the blob to Vulkan (mutations.out: "load: blob not passed" MISSED; the GPU keeps 32 bytes).
+7. FromFile's "was refused by the driver" Warning (Vulkan accepted even 100 x's, make.out lines 27-28).
+
+THINGS I THINK ARE WRONG BUT DID NOT CHANGE: none found.
+NAMES TO ALLOW-LIST: none.
+
+REVIEW_B FINDINGS (applied 11 November)
+1 E fixed: Step 9 now says the test sets the size, the version, the vendor and the UUID wrong (not every field).
+2 G fixed: Step 12 says BadVersion's words are checked only by reading it (no test file has another header version),
+  and names the five verdicts the five files give (100 x's: size 0x78787878, make.out line 22). Maintainer: a sixth
+  file with byte 4 changed would test it.
+3 S fixed: "at least two Warnings between them" (Test47Cache.cpp line 299, >= 2).
+4 E fixed: the strings the tests read are written with their quotes inside the code span ("Pipeline cache saved: ",
+  " bytes)", "Pipeline cache loaded: "); checked in the built HTML.
+5 G not fixed, by instruction: the Step 8 terminal's src/X.cpp comes from sim/step-0.txt, which the maintainer is
+  regenerating.
+6 S fixed: Step 10's @checks note now ends "With the layer, that part is the one validation error, 02892, of What you
+  see now."
+7 S fixed: save_flow's three exits read "Error, logged once:" and the code (diagrams.py); check_diagrams.py clean.
+8 S fixed: Step 13's rule says the PipelineCache form "passes its cache's handle on to the other SetCache".

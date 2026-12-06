@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M20. Variance — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · The square-root law</a>
+<a href="#sec1">Part two · Stratification: faster than the square root</a>
+<a href="#sec2">Part three · Bias and variance</a>
+<a href="#sec3">Part four · The toolkit</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M20 · Part 5 · Chapter 4 · Maths day</span></div>
+<div class="eyebrow">Part 5 · Chapter 4 · Maths day</div>
+<h1><span class="emoji">&#128202;</span>Variance</h1>
+<div class="box"><span class="box-title">How to use the day</span>
+<p>Four parts: the square-root law, measured; why stratified samples beat it, and by how much; how a filter trades variance for bias; and
+the toolkit for reducing noise that Part 6 builds on. Every error below is the root mean square over 4,000 estimates.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Lesson 126's occlusion error fell faster than the textbook said it should. Lesson 131's filter cut the error of one ray per pixel by a factor
+of 4.7, yet a wider filter did worse. Both are about the same quantity — variance — and today measures the rules behind them. The last
+maths day of Part 5, and the one Part 6 stands on.</p></div>
+
+<h2 id="sec0">Part one · The square-root law</h2>
+<p>An estimate built from N independent random samples has a variance of σ²/N, where σ² is the variance of one sample. Its typical error, the
+standard deviation, is σ/√N: <strong>four times the samples halves the error</strong>. Estimating an integral over the unit square with random points:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Samples</th><th style="padding:6px 8px">Smooth integrand</th><th style="padding:6px 8px">Integrand with an edge</th></tr>
+<tr><td style="padding:5px 8px">4</td><td style="padding:5px 8px">0.146</td><td style="padding:5px 8px">0.250</td></tr>
+<tr><td style="padding:5px 8px">16</td><td style="padding:5px 8px">0.072</td><td style="padding:5px 8px">0.126</td></tr>
+<tr><td style="padding:5px 8px">64</td><td style="padding:5px 8px">0.037</td><td style="padding:5px 8px">0.064</td></tr>
+<tr><td style="padding:5px 8px">256</td><td style="padding:5px 8px">0.018</td><td style="padding:5px 8px">0.032</td></tr>
+</table>
+<p>Both halve with every quadrupling: a slope of −0.50 on a log–log plot, exactly. Maths day M16 met the same law as the error of coverage;
+M3 as Monte Carlo error.</p>
+
+<h2 id="sec1">Part two · Stratification: faster than the square root</h2>
+<p>Random points cluster, leaving parts of the square unsampled. <em>Jittered</em> sampling divides the square into N cells and puts one random point in
+each: still random, never clustered. For a smooth integrand the error of each cell's sample shrinks with the cell, and the total falls much faster:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Integrand</th><th style="padding:6px 8px">Random: slope</th><th style="padding:6px 8px">Jittered: slope</th><th style="padding:6px 8px">Jittered, 256 samples</th></tr>
+<tr><td style="padding:5px 8px">Smooth</td><td style="padding:5px 8px">−0.50</td><td style="padding:5px 8px"><strong>−0.97</strong></td><td style="padding:5px 8px">0.0025 — seven times less than random</td></tr>
+<tr><td style="padding:5px 8px">With an edge</td><td style="padding:5px 8px">−0.50</td><td style="padding:5px 8px"><strong>−0.74</strong></td><td style="padding:5px 8px">0.0066 — five times less</td></tr>
+</table>
+<p>Theory predicts −1 for a smooth two-dimensional integrand and −0.75 when an edge crosses it: only the cells the edge passes through keep any
+error. This is why Lesson 126's stratified directions beat the square-root law, and why its advantage is smaller wherever the integrand has edges.</p>
+
+<h2 id="sec2">Part three · Bias and variance</h2>
+<p>An estimator's mean squared error splits exactly into two parts: <code>MSE = bias² + variance</code>. More samples only shrink the variance. A filter
+shrinks it too — averaging neighbours — but where neighbours differ, their average is not this pixel's value, and that difference is bias. One-sample
+estimates of a signal with a step, box-filtered:</p>
+<table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Radius</th><th style="padding:6px 8px">Bias²</th><th style="padding:6px 8px">Variance</th><th style="padding:6px 8px">MSE</th><th style="padding:6px 8px">Bias² near the step</th></tr>
+<tr><td style="padding:5px 8px">0</td><td style="padding:5px 8px">0</td><td style="padding:5px 8px">0.137</td><td style="padding:5px 8px">0.137</td><td style="padding:5px 8px">0</td></tr>
+<tr><td style="padding:5px 8px">1</td><td style="padding:5px 8px">0.0003</td><td style="padding:5px 8px">0.046</td><td style="padding:5px 8px">0.046</td><td style="padding:5px 8px">0.004</td></tr>
+<tr><td style="padding:5px 8px">4</td><td style="padding:5px 8px">0.0008</td><td style="padding:5px 8px">0.015</td><td style="padding:5px 8px">0.016</td><td style="padding:5px 8px">0.013</td></tr>
+<tr><td style="padding:5px 8px">8</td><td style="padding:5px 8px">0.0016</td><td style="padding:5px 8px">0.0081</td><td style="padding:5px 8px">0.0097</td><td style="padding:5px 8px">0.025</td></tr>
+<tr><td style="padding:5px 8px">16</td><td style="padding:5px 8px">0.0031</td><td style="padding:5px 8px">0.0042</td><td style="padding:5px 8px"><strong>0.0073</strong></td><td style="padding:5px 8px">0.047</td></tr>
+<tr><td style="padding:5px 8px">32</td><td style="padding:5px 8px">0.0063</td><td style="padding:5px 8px">0.0021</td><td style="padding:5px 8px">0.0084</td><td style="padding:5px 8px">0.066</td></tr>
+</table>
+<p>The error has a minimum — radius 16 here — and beyond it bias wins. And the bias does not spread evenly: near the step it is 10 to 30 times its
+average. Lesson 131 saw the same thing in two dimensions: its filter's error sat at edges, and radius 8 was worse than 4.</p>
+
+<h2 id="sec3">Part four · The toolkit</h2>
+<table>
+<tr><th>Tool</th><th>What it does to the error</th><th>Where</th></tr>
+<tr><td><strong>More samples</strong></td><td>Variance falls as 1/N: slow, and always works.</td><td>Everywhere</td></tr>
+<tr><td><strong>Stratification</strong></td><td>Variance falls faster than 1/N for smooth integrands.</td><td>Lesson 126, Lesson 144</td></tr>
+<tr><td><strong>Importance sampling</strong></td><td>Less variance when the density matches the integrand; more when it does not.</td><td>M19, Lessons 137, 140</td></tr>
+<tr><td><strong>Filtering</strong></td><td>Trades variance for bias; the bias collects at edges.</td><td>Lesson 131, Lessons 150, 151</td></tr>
+<tr><td><strong>Accumulating frames</strong></td><td>Averages K frames: variance over K, if nothing moved.</td><td>Lessons 138, 152</td></tr>
+</table>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Check yourself</span><div class="practice-q">1. How much does the error of a random estimate fall when the samples quadruple? When they double?</div><details><summary>Show answer</summary><p>It halves when they quadruple; with twice the samples it falls to 1/√2, about 71%.</p></details><div class="practice-q">2. What is jittered sampling?</div><details><summary>Show answer</summary><p>Divide the domain into N equal cells and place one uniformly random sample in each.</p></details><div class="practice-q">3. Why does jittering help less when an edge crosses the integrand?</div><details><summary>Show answer</summary><p>Only the cells the edge passes through still have error, but those cells keep error comparable to random sampling: the slope was −0.74, not −0.97.</p></details><div class="practice-q">4. Write the mean squared error in terms of bias and variance.</div><details><summary>Show answer</summary><p>MSE = bias² + variance.</p></details><div class="practice-q">5. Why does a wider filter eventually make the error worse?</div><details><summary>Show answer</summary><p>Its variance keeps falling, but its bias keeps growing as the window takes in values that differ from this pixel's — and past the minimum, bias wins.</p></details><div class="practice-q">6. Where does a filter's bias collect?</div><details><summary>Show answer</summary><p>At edges and fine detail, where neighbouring values differ most: 10 to 30 times its average near the step, measured here.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. <strong>Code.</strong> Measure a convergence rate yourself: write jittered sampling of the unit square, and find the slope of its error.</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Split the square into √N × √N cells and put one uniform random point in each. Estimate at several N, compute the error over many trials, and fit a line through log error against log N.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><pre><code>for (int N : {4, 16, 64, 256}) {
+    const int k = int(std::sqrt(N));
+    double sumSq = 0;
+    for (int trial = 0; trial &lt; 4000; ++trial) {
+        double sum = 0;
+        for (int i = 0; i &lt; k; ++i) for (int j = 0; j &lt; k; ++j)
+            sum += f((i + U()) / k, (j + U()) / k);     // one point per cell
+        const double e = sum / N - truth; sumSq += e * e;
+    }
+    logs.push_back({std::log(N), 0.5 * std::log(sumSq / 4000)});
+}
+// slope of the fitted line: about -1 for a smooth f, -0.75 with an edge, -0.5 for purely random points</code></pre>
+<p><strong>Measured here:</strong> −0.97 for the smooth function, −0.74 for the one with an edge, −0.50 for random points. The slope is the thing to
+report: it says how much each extra sample is worth, independently of the constant in front.</p></div></details><div class="practice-q">H2. <strong>Debug.</strong> A colleague doubles the rays per pixel of a noisy effect and reports that the noise only fell by about 30%. They suspect a bug. Is there one?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>What does the square-root law predict for twice the samples? Compute 1/√2.</p></div><div class="frg-full"><span class="frg-stage">Answer</span><p><strong>Probably not: that is the square-root law.</strong> With independent random samples the error scales as 1/√N, so twice the samples leaves
+1/√2 = 0.71 of the error — a 29% reduction. Measured here, random sampling kept error × √N constant from 4 samples to 256.</p>
+<p><strong>To check:</strong> fit the slope of log error against log samples over four or more counts. −0.5 is the law working; a slope nearer 0 would
+be a bug — correlated samples, a seed reused — and one steeper than −0.5 means the samples are already stratified.</p>
+<p><strong>What would help more than doubling:</strong> stratifying (the error fell as N⁻¹ for a smooth integrand here), importance sampling
+(M19), or a filter traded against bias (Part three).</p></div></details><div class="practice-q">H3. <strong>Judgement.</strong> How wide should a denoising filter be?</div><details><summary>Show answer</summary><div class="frg-hint"><span class="frg-stage">Hint</span><p>Mean squared error is bias² plus variance. As the filter widens, which falls and which grows — and where do you measure it?</p></div><div class="frg-full"><span class="frg-stage">Answer</span><table style="width:100%;border-collapse:collapse;font-size:15px">
+<tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Radius</th><th style="padding:6px 8px">Bias²</th><th style="padding:6px 8px">Variance</th><th style="padding:6px 8px">Mean squared error</th></tr>
+<tr><td style="padding:5px 8px">0</td><td style="padding:5px 8px">0</td><td style="padding:5px 8px">0.137</td><td style="padding:5px 8px">0.137</td></tr>
+<tr><td style="padding:5px 8px">4</td><td style="padding:5px 8px">0.0008</td><td style="padding:5px 8px">0.015</td><td style="padding:5px 8px">0.016</td></tr>
+<tr><td style="padding:5px 8px">16</td><td style="padding:5px 8px">0.0031</td><td style="padding:5px 8px">0.0042</td><td style="padding:5px 8px"><strong>0.0073</strong></td></tr>
+<tr><td style="padding:5px 8px">32</td><td style="padding:5px 8px">0.0063</td><td style="padding:5px 8px">0.0021</td><td style="padding:5px 8px">0.0084</td></tr>
+</table>
+<p><strong>Wide enough that variance stops dominating, and no wider.</strong> Variance falls roughly as 1/(2r + 1); bias grows as the window takes in
+parts of the signal that differ. In this one-dimensional signal the minimum was at radius 16 — but near the step, bias² was 10 to 30 times its
+average: a filter's error collects at edges, where the eye looks. Lesson 131's two-dimensional, edge-aware filter found its best radius at 4.</p>
+<p><strong>What decides it:</strong> how fast the true signal changes, and how well the filter keeps out what differs — edge weights shrink bias,
+which lets the filter be wider. Measure against a reference, and look at the edges, not only the average.</p></div></details></div>
+<div class="topics-footer"><strong>Topics touched:</strong> variance and standard error, the square-root law measured, jittered stratification and its rates for smooth and edged integrands, the bias–variance decomposition, a filter's optimal width, where filter bias collects, the variance-reduction toolkit.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-5-4.html"><span class="arrow">←</span> Part 5 · Chapter 4 review</a>
+<a href="../catalogues/part-5.html" class="next">Part 5 catalogue <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

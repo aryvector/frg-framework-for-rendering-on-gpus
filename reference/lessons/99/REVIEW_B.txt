@@ -1,0 +1,58 @@
+REVIEW_B of Lesson 99 "Pipeline variants and permutations" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 6 to 8 are sufficient and true against Test99PipelineVariants.cpp, the answer and PipelineVariants.hpp;
+every sentence and number the tests compare is a rule, the VUIDs and the two specification quotes check out, the
+narrowing claim was reproduced. 1 error (a false statement about std::unique in Step 7's hint), 2 gaps, 3 suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/99 /home/you/gpud-course --out /tmp/work-0/rv/99.html
+  (built; byte for byte the page in the course); read as text; the figures features, grid and packing screenshot
+  with chromium and looked at.
+- Read lesson.md, B_NOTES.txt, the backup (outside Part 3 only the Step 5 table path changed, to
+  frg/src/Shaders/PipelineVariants.cpp, as tools/modules.py says), the answer, PipelineVariants.hpp,
+  Test99PipelineVariants.cpp, sim/summary.json (5 new at Step 6, 6 at Step 7, 5 at Step 8), renders/make.out,
+  renders/mutations.out.
+- validusage.json: VUID-VkSpecializationMapEntry-constantID-00776 and VUID-VkSpecializationInfo-pMapEntries-00774,
+  texts as the page says. Spec sources: fundamentals.adoc 632-634 ("Applications must not pass any other values than
+  VK_TRUE or VK_FALSE ...") and pipelines.adoc 8018 ("does not affect the behavior of the pipeline"), both as quoted.
+- Lesson 21 (Step 7 table, Step 12: PipelineVariants.cpp with Specialization::Info) and Lesson 55 Step 12
+  (SetSpecialization) looked up: as cited.
+- Compiled /tmp/work-0/rv98101/narrow.cpp (push_back({i, i * sizeof(VkBool32), sizeof(VkBool32)})): g++ 13 warns
+  [-Wnarrowing], exit 0; clang++ errors [-Wc++11-narrowing]. TestEngine.sh builds without -Werror, so the hint is right.
+- Compiled and ran /tmp/work-0/rv98101/uniq.cpp: std::unique over {1, 1, 2, 3} keeps "1 2 3" and leaves "3" after
+  the returned end, not the repeat 1.
+- check_api_names.py: 0 flagged. grep: no @write, @why, stale paths, include list.
+
+Findings
+
+1. E · Step 7, @hint. "`std::unique` only [[moves]] the repeats to the end and says where they start." False:
+   std::unique moves the elements it keeps to the front and returns the new end; what lies after it is unspecified
+   (valid but unspecified after a move), not the repeats. Measured here: {1, 1, 2, 3} gives "1 2 3" then "3", the
+   repeat 1 is gone. A learner who trusts the sentence and reads the tail as "the duplicates" is misled. Fix:
+   "`std::unique` only gathers the kept keys at the front and returns where they end; what is left after that is
+   unspecified, so `erase` it."
+
+2. G · Step 7, rule "CountValid tries every key from 0 to 2^N - 1, counting in a uint64_t ...". Every test uses at most
+   eight features, so a uint32_t counter passes them all; renders/mutations.out has no mutation of the counter. The
+   rule states the reason but not that no test sees it. Fix: append "No test has 32 features: the counter's type is
+   checked only by reading it." (and the same for CountDistinct's loop). Report for the maintainer: a test with 32
+   plain features cannot run the count either (2^32 keys), so this stays a reading check.
+
+3. G · Step 6, @idea. "its one care is a pair that excludes each other both ways, which is one broken rule and so one
+   sentence". There is a second care, which the rules warn of and a test checks: a one-way exclusion must still be
+   said when its feature comes later ("b and a cannot both be on"); skipping every j before i to say the mutual pair
+   once loses it. "One care" invites exactly that mistake. Fix: "its care is to say a pair that excludes each other
+   both ways once, under the earlier feature, without losing an exclusion only the later feature makes".
+
+4. S · Step 7, @job. "CountDistinct counts the different pipelines that all 2^N keys are." An invalid key is no
+   pipeline; the header says "How many different pipelines the valid keys are". Fix: "the different pipelines the
+   valid keys among all 2^N are".
+
+5. S · Step 7, rule "CountValid ... counting in a uint64_t": reads as if the tally were the uint64_t (it is too); the
+   point is the loop's key counter. The pseudocode says it right ("the counter a uint64_t"). Fix: "tries every key from
+   0 to 2^N - 1, with the loop's key a uint64_t, and counts ...".
+
+6. S · Step 8, @idea. "neither shows as a validation message you can rely on": packed as C++ bools the layer did report
+   three of the eight entries (00774). The sentence is defensible but can read as "the layer said nothing" for both.
+   Fix: "numbered from 1, ... the layer says nothing; packed as C++ bools, it reported only the three entries past the
+   data, while the five within it read their neighbours' bytes."

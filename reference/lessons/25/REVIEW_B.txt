@@ -1,0 +1,92 @@
+REVIEW_B of Lesson 25 "Rasterisation rules, sample locations and depth bias" (independent reviewer, 2026-11-11)
+
+SUMMARY: The eight build steps (11 to 18) are in the new shape and in the right order. Every rule I checked is true of
+the answer, the tests, Rasterization.hpp, validusage.json and the spec sources, and nothing a test checks exactly is
+missing. One error: Step 15's figure is the answer's loop with code lines in its boxes, shown outside the held parts.
+The rest are gaps and suggestions: a few rules that are the answer's line, one VUID read as four conditions when it has
+five, and the module-layout paths in Part 2's terminal.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/25 /home/you/gpud-course --out /tmp/work-0/rv/25.html
+  (built, no refusals), and read Part 3 as text (/tmp/work-0/rv/25.txt).
+- cd /home/you/gpud-course && python3 tools/check_api_names.py -> "mentions flagged: 0".
+- grep of lesson.md: no @write, no @why, no frg/include/frg, no "frg/X.hpp" form, no include list.
+- Compared Part 3 with /tmp/work-0/backupB/25.lesson.md (every old @why reason is in a rule), and the text outside
+  Part 3 (only the Part 2 table's paths changed, to the module layout).
+- Read frg/tests/Test25Rasterization.cpp in full, answer/src/Rasterizer/Rasterization.cpp, the Step 11 and 12 parts of
+  answer Device.cpp and GraphicsPipelineBuilder.cpp, frg/include/Rasterizer/Rasterization.hpp, the SetDepthBias overloads
+  in GraphicsPipelineBuilder.hpp (230-231), sim/summary.json, renders/mutations.out, renders/make.out lines 1-3,
+  120-132, 206-223, 263-286.
+- validusage.json: VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754, VUID-vkCmdSetDepthBias-depthBiasClamp-00790.
+- Spec sources primsrast.adoc: 527 (== Multisampling), 714-775 (the table, ".Standard sample locations", and "do not
+  have standard sample locations"), 3757-3880 (m, r, dbclamp with "0 or NaN").
+- Compiled and ran /tmp/work-0/rv/ilogb.cpp (g++ -std=c++20): ilogb(0) = ilogb(NaN) = INT_MIN = FP_ILOGB0 =
+  FP_ILOGBNAN, ilogb(inf) = INT_MAX; largest denormal: ilogb -127, ldexp(1, -150) = 0; ilogb 0.9 = -1, 0.25 = -2, 1 = 0;
+  llrint(640.5) = 640, llrint(641.5) = 642, lround(640.5) = 641; 2.5 -/+ 0.4/256 snap to 640; 2.52 snaps to 40 at 4 bits
+  and 645 at 8.
+- Checked the five tables of the pseudocode against the answer and the spec table by eye: equal.
+- sim/ file times: step-0.txt 2026-11-09 11:25:16, chunks.json 2026-11-09 11:24:29, all step-*.txt 2026-11-09
+  11:25 UTC; unchanged while I worked (checked again at 13:14 UTC on 11 November).
+
+Findings
+
+1. E · Step 15 · The figure dictates the code. @figure covers, shown un-held right after The idea, has in its boxes
+   (diagrams.py, def covers): "twice the area: EdgeFunction(v0, v1, v2)", "below 0: swap v1 and v2", "for each edge,
+   from v[i] to v[(i + 1) % 3]", "e = EdgeFunction(v[i], v[(i + 1) % 3], p)", "is e below 0?", "is e 0, and the edge
+   not top or left?", "return false" / "return true". That is the held pseudocode, line for line, in a {think} step. The
+   brief's "Lessons from the first review": "A figure must not give the code line by line either ... Its boxes say what
+   each part does, in words". Fix: reword the boxes: "the vertices and the sample onto the grid", "any area? which way
+   round? make it clockwise", "each edge in turn", "the sample outside this edge? not covered", "on this edge, and the
+   edge not top or left? not covered", "every edge passed: covered". Check it renders.
+
+2. G · Step 12 · The idea says VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754 is four conditions "read condition
+   by condition: the bias is on, the clamp is not 0, the bias is not dynamic state, and the device lacks the feature".
+   validusage.json's text has a fifth, first: "If the pipeline requires pre-rasterization shader state". B_NOTES says
+   the text "names exactly the four conditions the idea lists", which is not so. Every pipeline this engine's Build
+   makes has that state, so the code is right. Fix: "read condition by condition (its first, that the pipeline has
+   pre-rasterization shader state, is true of every pipeline Build makes): ...".
+
+3. G · Part 2 (Step 10) terminal vs prose: the module layout. The table says `frg/src/Devices/Device.cpp` and
+   `frg/src/Rasterizer/Rasterization.cpp`; the run below it (sim/step-0.txt lines 3-8 and 75-93, written 2026-11-09
+   11:25:16 UTC) prints "in src/Device.cpp" (three times) and "in src/Rasterization.cpp" (seven times). The sim/ files
+   have not been regenerated in the module layout (times above). Fix: regenerate sim/ for Lesson 25 (maintainer).
+
+4. S · Step 15 · Not dictated: the first rule is the function's body: "dx and dy are `to` minus `from`; true when dy <
+   0, or when dy == 0 and dx > 0" (answer line 57-58, `return dy < 0 || (dy == 0 && dx > 0)`). The test needs only the
+   meaning, and the idea already gives it in words. Fix: "`IsTopLeftEdge` is true for an edge that runs up the screen
+   (a left edge) or runs level to the right (a top edge), false for every other direction"; keep the comparisons in the
+   pseudocode, where they are.
+
+5. S · Step 13 · Two rules state choices no test needs as if they were requirements: "the multiply in `double`, the
+   scale from `std::ldexp(1.0, ...)`" (its own reason says a float scale passes: mutations.out "snap: a float scale
+   (passes)"), and "with `std::llrint`" (what the test needs is half-way to even; `std::nearbyint` or a hand-written
+   rounding would pass). Fix: rule "a value half-way between two steps goes to the even one | ...; `std::llrint` does
+   that (hint)", and "the multiply in `double` (a choice: a float scale passes too, since both are exact)". Names belong
+   in the hint, where `std::ldexp` and `std::llrint` already are.
+
+6. S · Step 17 · A {think} step whose first rule gives the finished formulas, det = x1 y2 - x2 y1, dz/dx = (z1 y2 - z2 y1)
+   / det, dz/dy = (x1 z2 - x2 z1) / det, leaves nothing to work out after the idea's "solved by Cramer's rule". Fix:
+   keep "z1 = a x1 + b y1 and z2 = a x2 + b y2, a is dz/dx, b is dz/dy, solved by Cramer's rule" in the rule; move the
+   three formulas to the hint (they are in the pseudocode already).
+
+7. S · Step 15 · "The test expects exactly the 36 centres off the long edge" can be read as "every centre not on the long
+   edge", which would include the ones outside. The test's want is x >= 2, y >= 2, x + y < 12 (line 349). Fix: "exactly
+   the 36 centres inside it or on its top and left edges, none on the long one".
+
+8. S · Step 16 · The GPU test compares counts of covered samples, so it cannot see the table's order: two 4-sample
+   entries swapped fail only the CPU test (mutations.out: 18 of 19, only "StandardSampleLocations holds the
+   specification's table"). The page does not claim otherwise, but the order is the rule the step stresses ("sample i
+   its i-th row"). Fix: in the GPU rule's reason, "counts cannot tell which sample is which; the order is checked only by
+   the CPU test, against the specification's table".
+
+9. S · Step 18 · "(with GCC on Linux, `INT_MIN` for the first two)": the values are glibc's (FP_ILOGB0 and FP_ILOGBNAN
+   are from <math.h>), measured here with GCC on glibc x86-64. Fix: "with GCC and glibc on Linux, as measured here".
+
+Checked and found right (no finding): every exact value each rule quotes against Test25 (lines 138-141, 152-156,
+173-184, 195-201, 211-221, 229-237, 248-277, 290-318, 330-336, 344-367, 378-395, 408-442, 454-499, 512-536, 546-558,
+566-577, 589-619, 633-689); the tests new at each step (summary.json); every "(renders/mutations.out)" against its line
+(CAUGHT, or "passes" where the page says so); Step 12's message, character for character, against the answer, and
+"%g" of 0.01f printing "0.01" (make.out 286); the -00754 and -00790 VUIDs; the spec's dbclamp, the m forms, r = 2^(e-n)
+and the 2 x 2^-n bound; the table title and "do not have standard sample locations"; the @checks notes about skipped
+tests against FRG_REQUIRE_GPU_SUPPORT (lines 153, 458-459, 590, 634); the pseudocode's order and strings against the
+answer; the cross-references (Lesson 06, 23 Steps 9-11, 24 Step 9, 45 gl_SampleID, Step 2/7/8 figures and terminals).

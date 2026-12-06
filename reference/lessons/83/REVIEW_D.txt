@@ -1,0 +1,151 @@
+REVIEW_D of Lesson 83 "Draw indirect and multi-draw" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split into Step 7 (the device and the commands) and Step 8 (the rendering and the one call) is clear. A learner
+who has done Lessons 77 and 82 can write main.cpp and both shaders from the jobs, ideas, figures and rules, and pass all
+five stages. The rules agree with the answer, expected.spec, RunApps and the headers. Every VUID named exists and says
+what is quoted. The answer without its markers equals reference_apps/lesson83, all three files.
+
+The main finding is the one the task asked about (finding 1). The lesson teaches draw indirect, yet four plain
+vkCmdDraw calls pass every check. I measured two small changes that make only the indirect path draw the picture. In
+both, the CPU writes every command with instanceCount 0, and a GPU command sets each to 1 before the draw.
+(a) A vkCmdFillBuffer for each command: no new shader. Its missing barrier is caught at stage 4.
+(b) A four-invocation compute pass, Lesson 85's culling pass in its smallest form. Its missing barrier is caught when
+    the buffer is declared writeonly.
+In both, the four vkCmdDraw from the CPU's copy fail 1 of 6. I also measured an order of commands that differs from the
+draw's number (triangle, quad, quad, triangle). It catches the second passing mistake, the vertex shader that picks
+the shape itself (finding 2).
+
+There is a false rule (finding 3: the viewport "after the pipeline is bound"), a stale step number in a figure (finding
+4), the stale "run on Windows" sentence (finding 5), and the spec's last hint, which prints the answer (finding 6).
+Verdict: findings 1 to 6 should be settled before the lesson counts as done. Findings 1 and 2 need the maintainer's
+yes: they change the app, the README and (finding 2) expected.spec.
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/83 /home/you/gpud-course --out /tmp/work-0/rvD/83.html
+    wrote /tmp/work-0/rvD/83.html
+  It matches the course's page except for the navigation (4 differing lines).
+- check_api_names.py: "mentions flagged: 1", which is lessons/34 (not this lesson). term_links.py: every link is in
+  its right sense (layout -> image layout, view -> image view, viewport, scissor, rasterisation).
+- Playwright, all 9 held parts, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures: /tmp/work-0/rvD/r767783/shots/83-390-fig0.png to fig6.png.
+- Answer = reference: the appsim split at the last step equals reference_apps/lesson83 for main.cpp, shader.vert and
+  shader.frag ("equal"). sim: 0 '"frg/'; step-7/8/9.txt match the @seen notes.
+- The registry: vkCmdDrawIndirect-drawCount-02718, -buffer-02709, -None-07831,
+  VkDrawIndirectCommand-firstInstance-00501, vkQueueSubmit2-commandBuffer-03878: present, as quoted.
+- The specification, pipelines.adoc 8491-8494: "dynamic state can be modified at any time and persists for the
+  lifetime of the command buffer, or until modified by another dynamic state setting command, or made invalid by
+  another pipeline bind with that state specified as static."
+- The headers: GraphicsPipelineBuilder.hpp line 80 (topology TRIANGLE_LIST by default) and line 98 (dynamicStates
+  VIEWPORT and SCISSOR).
+- My scratch course, /tmp/work-0/rvD/r767783/course (the reference engine, set up as run_reference_apps.sh does).
+  Variant sources are in /tmp/work-0/rvD/r767783/v83/; outputs in gpu.out, gpu_wo.out, early.out and order.out.
+  Each variant ran through RunApps.sh 83 with FRG_NO_RECORD=1:
+    reference: 6 of 6 passing; log "four draws from one call, 64 bytes of commands"
+    F (instanceCount 0 from the CPU, vkCmdFillBuffer 1 into each, barrier ALL_TRANSFER/TRANSFER_WRITE ->
+      DRAW_INDIRECT/INDIRECT_COMMAND_READ): 6 of 6 passing
+    F, four vkCmdDraw from the CPU's copy: 1 of 6 passing (every shape missing, only the background right)
+    F without the fills: 1 of 6 passing
+    F without the barrier: stage 4, "Your app ran with a synchronisation hazard: SYNC-HAZARD-READ-AFTER-WRITE ...
+      vkCmdDrawIndirect"; the picture right
+    I (instanceCount 0 from the CPU; cull.comp, local size 4, storage buffer at set 0 binding 0, writes
+      words[4 i + 1] = 1; barrier COMPUTE_SHADER/SHADER_STORAGE_WRITE -> DRAW_INDIRECT/INDIRECT_COMMAND_READ):
+      6 of 6 passing (stage 3 still checks shader.frag)
+    I, four vkCmdDraw from the CPU's copy: 1 of 6 passing
+    I without the dispatch: 1 of 6 passing
+    I without the barrier: 6 of 6 passing (the layer silent: undefined behaviour that passes here)
+    I without the barrier, cull.comp's buffer writeonly: stage 4, SYNC-HAZARD-READ-AFTER-WRITE ... vkCmdDrawIndirect
+    I with cull.comp writeonly and the barrier: 6 of 6 passing
+    I as on a GPU without multiDrawIndirect (four indirect calls of one): 6 of 6, log "four draws from four calls"
+    the viewport and scissor set before vkCmdBeginRendering and before the pipeline is bound: 6 of 6 passing
+    commands in the order triangle, quad, quad, triangle, with a 7-check spec (/v83/order/expected.spec: (13, 115)
+      cyan "Draw two is a quad", (77, 115) black "Draw three is a triangle" in place of (77, 115) white):
+      the answer 7 of 7; the vertex shader choosing the shape from bit 0, FAILED "Draw two is a quad" (6 of 7);
+      the quads' firstVertex 0, 5 of 7; their vertexCount 3, 4 of 7; every firstInstance 0, 3 of 7
+
+Findings
+
+1. E (technique without a check, item T), Step 5, Step 7's and Step 8's rules, README. "Four vkCmdDraw from the CPU's
+   copy of the commands ... passes 6 of 6". The page gives the honest reason: the same draws either way. It then
+   sends the fix to Lesson 85. Item T asks for the smallest change that makes only the technique work. Measured
+   above, two candidates. In both the CPU writes each command with instanceCount 0, which draws nothing, and a GPU
+   command makes each draw visible before the rendering:
+   (a) F: four vkCmdFillBuffer(buffer, 16 k + 4, 4 bytes, 1). The buffer's usage gains TRANSFER_DST, and the barrier
+       goes from the transfer write to DRAW_INDIRECT / INDIRECT_COMMAND_READ. This is about 8 lines and no new
+       file. A missing barrier fails stage 4 (SYNC-HAZARD-READ-AFTER-WRITE), so the barrier gets a check too. The
+       value 1 still comes from the CPU, in the call. But the CPU's copy of the commands no longer draws the
+       picture, which is what a draw from that copy would use.
+   (b) I: a compute pass of 4 invocations, cull.comp, that writes each instanceCount through a storage buffer (a set
+       layout, a set and a compute pipeline, as in Lesson 76's app). The count is decided on the GPU: Lesson 82, Step
+       4's measured case, and Lesson 85's culling pass keeping every draw. A missing barrier is caught only when the
+       buffer is declared writeonly, which Lesson 82, Step 4 also found.
+   In both, the fallback without multiDrawIndirect still passes, and FirstInstanceViolations still checks the CPU's
+   first instances before the buffer, so Step 7's rules stay. (I measured the fallback for I; for F it is the same
+   draw path.) My recommendation is (a), the smallest. (b) if the maintainer wants the GPU to decide, at the cost of
+   taking a little of Lesson 85's subject.
+   - Changes: Step 7's command rule (instanceCount 0, and why), the buffer's usage, Step 8's submission (the fills or
+     the pass, then the barrier, before the rendering), the submit figure, Step 5's table and its last paragraph
+     ("four vkCmdDraw ... 1 of 6"), and the README.
+   - Dependent lessons: 85 and 90 start from this app without its four commands, their checks and their buffer
+     (85 line 226, 90 line 166), so the fills or the pass do not reach them. Lesson 85's line 217 ("Lesson 83's commands
+     were written by the CPU, so the app could check each one before the GPU read it") stays true of the first
+     instances, which the CPU still writes and checks; with (b) it could add that one count was already the GPU's.
+
+2. G (a passing mistake that a data change catches, item D(c)), Step 5 and Step 9's rules. "the vertex shader choosing
+   the shape from the draw's number ... passes 6 of 6 ... that the command chooses is this page's point, not a check."
+   It passes because the shapes follow bit 0 of the draw's number: triangle, quad, triangle, quad. With the commands
+   in the order triangle, quad, quad, triangle ({3,1,0,0}, {6,1,3,1}, {6,1,3,2}, {3,1,0,3}), a shader that picks by
+   that bit draws draw two as a triangle. Measured: the answer 7 of 7; the shader by bit 0 fails "Draw two is a quad"
+   at (13, 115) (rgb(0, 0, 0), expected cyan). The three command mistakes still fail and still say which field is
+   wrong: 5, 4 and 3 of 7.
+   - The spec: (77, 115) white becomes black ("Draw three is a triangle"), and (13, 115) cyan is added. The titles
+     and whys of (32, 96) ("uses the triangle's vertices again") and of the old draw-three check change. The count
+     becomes 7.
+   - Also changes: the README's failure table, the picture figure, Step 5's and Step 9's text about which draw is
+     which shape. Lessons 85 and 90 drop the four commands (85 line 226, 90 line 166), so nothing reaches them. For
+     the maintainer's yes.
+
+3. E (a rule that is not one), Step 8's hint ("The trap: vkCmdSetViewport and vkCmdSetScissor go after
+   pipeline.Bind, inside the rendering, before the draw"), Step 8's rule ("the pipeline bound; then the viewport"),
+   the submit figure ("the pipeline bound, then its viewport and scissor"), and the README ("The viewport and scissor
+   are set after the pipeline is bound: they are dynamic state").
+   Dynamic state "can be modified at any time and persists for the lifetime of the command buffer" (pipelines.adoc
+   8491). Measured: set before vkCmdBeginRendering and before the pipeline is bound, all six pass, with no message.
+   Only "before the draw" is the rule (07831).
+   Fix: "set at any point of the command buffer before the draw; a pipeline whose viewport is static would replace
+   it, but this one's is dynamic", in all four places.
+
+4. E (stale cross-reference), Figure picture (Steps 5 and 9), last line: "The picture the app really draws is under
+   Step 8." Since the split, the first picture is under Step 9 (lessons/images/83-step-9.png; Step 8's @seen is "The
+   same as after Step 7"). Fix: "under Step 9". The figure's docstring and the old text both had 8.
+
+5. E (maintainer rule 7, item R), Step 10. "(Linux 11 November, Windows 10 November)". The notes say "the same app
+   files (unchanged since)", but reference_apps/lesson83/main.cpp changed on 11 November 11:47 (the include lines).
+   Fix: say that the Windows run predates that change, and finding 1 or 2's, if made.
+
+6. S (item S), expected.spec, the last hint: "vec4(float(id & 1u), float((id >> 1u) & 1u), 1.0, 1.0)." This is the
+   answer's line. Proposed: "Each channel is one bit of the number, masked and turned into a float: one expression,
+   no if." The other hints restate the commands, which the page gives as rules and the README as the contract
+   ("firstVertex 0, vertexCount 3, firstInstance 0."): fine.
+
+7. S, Step 7's rules, "taken out: the device and the allocator, the buffers, the compute pipeline and the timing |
+   both were made for buffers by address". There are four things listed, and "both" means the first two. Fix: "the
+   device and the allocator were made for buffers by address, which nothing here uses, so they are made again below;
+   the buffers, the compute pipeline and the timing have no place here".
+
+8. S, Step 7's rules, "a copy of it built first, only to ask ..., and gone before the device is made". No reason is
+   given for "gone before", and Vulkan does not require it: two devices may live at once. Fix: give the reason (it
+   is only needed to ask; a block ends it) or mark it as the answer's choice.
+
+9. G (item C), Step 8's rules. The quad is six vertices drawn as two triangles, which needs a triangle list. That is
+   the builder's default topology (GraphicsPipelineBuilder.hpp line 80), but no rule says so. Fix: add to the
+   pipeline rule "the topology left at the builder's default, a triangle list: the pool's quad is two triangles of
+   three vertices".
+
+Checked and right (no finding): Steps 2 to 4 against make.out 1-32 (338, 676, 455 and 351 pixels; the counts 4, 2,
+9); Step 5's table against variants.out (every row, including lines 178-324); the culling reason (no SetCullMode,
+1 of 6: every shape a back face); DONT_CARE named as undefined ("another may discard it"); the GPU-assisted
+validation point (Lesson 82, Step 2); Lessons 21 (Steps 14, 15, 17), 26, 45 (Step 15), 56 (Step 8), 67 (Step 1), 76
+(Step 8), 77 and 78 (Step 5) and 82 (Steps 1, 2, 7, 8, 9); the pseudocode's exact strings and order. Kept: every fact
+of lesson.md.preD is on the page (scripted diff: "02718", "48" and the log line are now in Steps 7 and 8, in other
+words).

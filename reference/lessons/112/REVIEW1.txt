@@ -1,0 +1,77 @@
+REVIEW1 of Lesson 112 "Verifying GPU-driven results" (independent reviewer, 8 November 2026)
+
+SUMMARY: The measurements hold: frame.bin decoded gives 22 visible, a list of 23 with objects 6 missing, 0 culled-but-
+drawn and 3 twice; every row of make.out, the 22 / 20 / object 0 sentence (the 10 green objects of the by-position row
+are exactly the 10 culled ones), the Step 5 table against variants.out, Lesson 107's three rules, Lesson 93 Step 9's
+`times`, Lesson 11 Step 5's coherent HostVisible, and fixits 111a / 112a all check out. What is wrong is smaller: the
+page's picture is shown 32 by 1 pixels; one @why leaves out the reason the CPU may write the buffer at all; the app
+compares pixels a short frame.bin would leave undefined; Step 3 claims "only" a second reading shows a mistake that
+Step 5 shows another way; the app's own "the same" log is never shown.
+Counts: 1 E (1), 4 G (2, 3, 5, 6), 4 S (4, 7, 8, 9).
+
+What I ran
+- Decoded apps/lesson112/frame.bin (python): objectCount 32, listSize 23, 236 bytes = 16 + 4 x 55; flags and list;
+  the visible objects; the by-position row of make.out line 12 against them (G at 0 1 4 9 12 15 16 19 21 24, exactly
+  the culled objects).
+- Read variants.out (127 lines) against the Step 5 table and the README table; variants.py's six variants.
+- Diffed reference_apps/lesson107/main.cpp against the answer, and the answer against reference_apps/lesson112
+  (identical but for the markers).
+- Looked up Lesson 107 lesson.md:37-41 (three rules), Lesson 93 lesson.md:186-200 (Step 9, `times`), Lesson 93 Step 2
+  (the invocation order quote), Lesson 11 lesson.md:100 (HostVisible coherent), Command.hpp:105 (ImmediateSubmit
+  blocks).
+- Playwright: the page's text, its 5 figures (route, counts, report, positions, counts), and its <img>: both laid out
+  34 x 3 pixels.
+- verify_fixits.sh 111a (warm-up) and 112a (own): both ok, broken.txt and fixed.txt regenerated identical.
+- tools/check_api_names.py and check_prose.py on the page: 0 flagged, 0 faults.
+
+Findings
+
+1. E  the built page: both pictures (the outcome and Step 8's "What you see now") are <img width="32" height="1">,
+   laid out 34 x 3 pixels: the 32 coloured pixels the whole lesson is about cannot be seen. lessonkit's render_figure
+   now enlarges pictures under 16 pixels high; the page was built before it (page 06:27, lesson.py 08:23).
+   Fix: rebuild and look at the enlarged picture.
+
+2. G  lesson.md:146 (Step 7 @why "the list reversed in place").
+   What: the reason given is coherence (the CPU's writes reach the next submit). The other half is missing: the CPU
+   may write the buffer only because the first check is over; ImmediateSubmit "Blocks until the GPU finishes"
+   (Command.hpp:105). Without that the reversal would race the GPU's read.
+   Fix: add "ImmediateSubmit waited for the first run, so nothing on the GPU reads the buffer while the CPU writes it".
+
+3. G  answer main.cpp:91-108 (Step 7 item 4) and shader.comp:16.
+   What: each run moves the image from UNDEFINED, and the shader writes only pixels o < objectCount. With a
+   frame.bin of fewer than 32 objects, the remaining pixels of both reports are undefined, and the byte comparison
+   may call two equal checks "different" (and the PNG holds garbage). The given frame.bin has exactly 32, so it does
+   not show here, but the app accepts any count up to W.
+   Fix: refuse a count other than W (the image is W wide for these 32), or compare and write only objectCount pixels,
+   or write black past objectCount in the shader, as Lesson 111's does.
+
+4. S  lesson.md:81-82 (Step 3): "Each mistake hides a fault or invents one, and only a check of the checker against
+   the same rules worked out another way shows it." Step 5's "only half the list read" is shown by the reversed run,
+   not by a second reading of the rules, and Step 7 builds exactly that. Fix: "a check of the checker, against the
+   same rules worked out another way or against itself on the list in another order, shows it".
+
+5. G  lesson.md:89-91 (Step 4): "the app logs which it found". The page never shows the log line of a passing run
+   ("the report of the list reversed: the same"); sim/ strips log lines and variants.out shows only the failing
+   variant's "different" (line 97). Fix: run the reference app and show its log line from a kept file.
+
+6. G  lesson.md:57-58, :95-96: `renders/measure112.cpp`, `renders/make.sh`, `renders/make.out`,
+   `renders/variants.py`, `renders/variants.out` are the maintainer's, not in the learner's course. Corrected lessons
+   (58-64, 77-80) say "the maintainer's ..., not in your copy". Fix: the same.
+
+7. S  lesson.md:38-39 (Step 1) and README "Given": "Lesson 93's culling on the CPU". Lesson 93's culling test is
+   Lesson 85's ("as in Lesson 85", 93 lesson.md:57-58); Lesson 93 counted visible objects on the CPU with it. Fix:
+   "Lesson 85's culling test worked on the CPU, as Lesson 93's measurement did".
+
+8. S  fixit 111a page.md hint2 (the warm-up): "With `k <= o`, the object counts itself, the one equal key with an index
+   not smaller than its own, and every rank is one too many" - hard to parse. Fix: "With `k <= o`, the object counts
+   itself (its key is equal and its index is not smaller), so every rank is one too many".
+
+9. S  lesson.md:105 (Step 5 table) gives the "half the list" row's stage as "stage 4" only; the other rows give a
+   count of checks. Say "stage 4 (the app exits 1 before the image is judged)" so the learner knows why there is no
+   count. (Step 5's next paragraph says it; the table alone does not.)
+
+Not a problem (checked): make.out's five rows and both "0 unlike"; "22 of 32 flagged, 20 drawn exactly once" (22 visible
+flagged, 6 and 3 the two with a fault); object 0 not flagged; the drawn-or-not and only-missing rows; "the validation
+layer said nothing in any run" (make.out:20); Step 7's file-size rule (16 + 4 x (32 + 23) = 236); four groups for
+DispatchFor({32,1,1}, 8x8); the colours against README and expected.spec (230 0 0, 230 204 0, 204 0 204, 0 204 0);
+fixit 112a's output and answer; the links to Lessons 113 and 114 and 113's warm-up being 112a.

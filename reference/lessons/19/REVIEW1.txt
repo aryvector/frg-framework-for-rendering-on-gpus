@@ -1,0 +1,92 @@
+REVIEW1 of Lesson 19 "Subgroup operations" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements reproduce exactly: make.sh, run from a copy so that it could not overwrite the course's
+images, gives make.out byte for byte, and its 19-corner.png and 19-partial.png are byte-identical to the course's. The
+counts (1,272 = 40 + 108 + 117 + 216 + 200 + 318 + 273; 1,264 + 8), the 0.417 brightness ((r + g + b) / 3 of the
+ramp, as ShaderCheck computes it), the two expected colours, the five spec titles, both answers (4 and 5 of 5) and
+"within a level or two" (Step 8 against Step 9: differences 0, 1 or 2 levels only) all hold. One sentence about the
+corner measurements says more than they show, two sentences contradict each other about dividing by gl_SubgroupSize,
+and one paragraph of Step 4 is hard to follow. Fixit 17a (warm-up) is correct; this lesson has no fixit of its own.
+1 E, 1 G, 6 S.
+
+What I ran
+- A copy of renders/ and shaders/ in scratch, make.sh with lanes.py's two output paths pointed at scratch (as shipped
+  it writes into /home/you/gpud-course/lessons/images): output identical to make.out; both PNGs identical to the
+  course's (cmp).
+- corners.py's distance split by line, for far corners 2.1, 3 and 4.5 (scratch rev19): at 2.1, 216 of the 1,152
+  part-full pixels lie within 3.5 pixels of the long edge and not of the two lines, 936 along the two lines; at 3
+  and 4.5, all 1,272 and 1,832 along the two lines, none along the long edge.
+- shaders/step-8.frag and step-9.frag against shader-specs/lesson19.spec: 4 of 5 (no OpGroupNonUniformFAdd) and 5
+  of 5; their pictures differ by at most 2 levels per channel (14,209 pixels by 0, 43,863 by 1, 5,928 by 2); my
+  step-9 picture is identical to lessons/images/19-step-9.png.
+- Four more variants of step-9.frag against the spec: `if (lanes > 0.0) mean = sum / lanes;` 4/5 (branch);
+  subgroupAdd inside `if (x > 0.0)` 4/5 (branch); the ternary `lanes > 0.0 ? sum / lanes : x` 4/5 (branch, finding
+  8); `subgroupClusteredAdd(x, 4u) / 4.0` 5/5.
+- ShaderCheck.cpp: "mean" is the average of (r + g + b) / (3 x 255); `requires`/`forbids` match an opcode only.
+- Expected colours by hand: x at pixel 80 = 80.5 / 320 = 0.2516 -> (64, 32, 191); at 240 = 0.7516 -> (192, 96, 63).
+- The figure "add": 0.10 + 0.11 + 0.10 + 0.11 + 0.12 + 0.13 + 0.12 + 0.13 = 0.92.
+- SubgroupOp in PhysicalDevice.hpp: the eight names of the table; docs/LINUX-SETUP.md installs vulkan-tools.
+- Cross-references read in their lesson.md: 02 Step 5, 04 Steps 1 and 6, 06 (SubgroupOp), 07 Steps 4 and 5 (quads,
+  helper pixels), 12 (lanes, divergence, LP_NATIVE_VECTOR_WIDTH 512 -> 16), 17 (fixit 17a), 18 Step 2, 20, 62, 63, 64.
+- verify_fixits.sh 17a: ok (reported under Lesson 17's review too).
+- Screenshots of the three SVGs and the four images; at 390 px no horizontal scroll.
+
+Findings
+
+1. E  lesson.md:122-123 (Step 4, "From 2.1 to 4.5 they lie along the two lines, wherever the corners are")
+   At 2.1 the long edge is x + y = 1.1, which still crosses the screen, and 216 of the 1,152 part-full pixels lie
+   along it, not along the two lines (my split of corners.py's measure). make.out cannot show this: corners.py
+   reports the distance to the nearest of the long edge and the two lines together. The paragraph's conclusion (an
+   edge of the triangle being rasterised) is unaffected; the sentence is not true at 2.1.
+   Fix: "At 1.9 the long edge itself crosses the screen, and the part-full pixels lie along it; at 2.1, along it and
+   the two lines; at 3 and 4.5, along the two lines only." Or let corners.py print the two counts.
+
+2. G  shader-specs/lesson19.spec ("requires OpGroupNonUniformFAdd") against Step 5's list
+   Besides the four wrong shaders Step 5 shows passing, `subgroupClusteredAdd(x, 4u) / 4.0` passes 5 of 5 too: the
+   opcode is the same and ShaderCheck cannot see its GroupOperation operand. Step 5 says the check cannot tell "a
+   total or a running total"; a clustered reduce is a third form the learner meets in Step 2's table.
+   Fix: add "or a clustered one" to Step 5's sentence, or teach ShaderCheck to match "OpGroupNonUniformFAdd Reduce".
+
+3. S  lesson.md:274-277 (Going deeper: "A shader there that divided by gl_SubgroupSize would be wrong at every
+   pixel") with :251-252 ("Done when": "unlikely to notice on any GPU")
+   The first is a deduction from --info's 16; the shader that would show it crashed (exit 139), so what
+   gl_SubgroupSize reads in a fragment shader at that width was never seen. And if it were true, the checks would
+   notice (every mean halved: the colours and the brightness fail), which contradicts "unlikely to notice on any GPU".
+   Fix: "would be wrong at every pixel if gl_SubgroupSize read 16 there, as --info reports; that could not be run";
+   and in "Done when": "unlikely to notice where only edge subgroups are part-full".
+
+4. S  lesson.md:131-135 (Step 4, helper pixels)
+   "Had they been counted here, a pixel whose quad had only it inside the triangle would count at least 4 ...; 40
+   pixels counted 1. So on the course's GPU nothing was counted beside them, though this shader takes no derivatives,
+   so there may have been no helpers at all." "Beside them" has no clear referent, and the last clause half takes
+   back the conclusion. A learner will not get through it in one reading.
+   Fix: "40 pixels counted 1, so no helper pixel was counted with them. That may be because the driver leaves helpers
+   out, or because this shader takes no derivatives and so needs no helpers at all: the measurement cannot tell
+   which."
+
+5. S  lesson.md:70-72 (Step 2, "with the Vulkan SDK on Windows, where it is called vulkaninfoSDK.exe")
+   Nothing here can check the Windows SDK's file name (rule 7).
+   Fix: add "(not checked here)", or point to `vulkaninfo`, which the Windows driver installs as well, with the same
+   caveat.
+
+6. S  lesson.md:157-158 (Step 5, "mean.frag is Step 9's shader")
+   renders/mean.frag is a one-line rewrite (`subgroupAdd(x) / subgroupAdd(1.0)`, no `sum` and `lanes`), not
+   shaders/step-9.frag; the compile-error line of Step 2 does use step-9.frag.
+   Fix: "mean.frag is Step 9's mean, written on one line", or check shaders/step-9.frag itself in make.sh.
+
+7. S  diagrams.py add() (Step 1 figure)
+   Its caption explains the x values by "Step 3's layout", two steps ahead; and the values step by 0.01 a column, a
+   picture 100 pixels wide, while the lesson's picture is 320 wide (1/320 = 0.003 a column).
+   Fix: say in the caption "lanes 0 to 3 are two pixels across and two down (Step 3)", and use 0.100, 0.103, ...
+   or drop "columns".
+
+8. S  lesson.md:178-180 (Step 6) and the spec's hint for "The shader is branch-free" ("No if is needed here")
+   A guard written as a ternary, `lanes > 0.0 ? sum / lanes : x`, contains no `if` and still fails the check:
+   glslang makes it OpBranchConditional. The learner is told "No if is needed" about a shader with no if.
+   Fix: in Step 6, "an `if`, or a `?:` over expressions, which glslang turns into one (Lesson 20, Step 9 shows the
+   difference)"; in the spec's hint, "No if, and no ?: over expressions, is needed here".
+
+Fixits
+- 17a (warm-up): see Lesson 17's review. Broken prints `%0 %11 %19 %26 %33` for "main", fixed passes; hint 1's
+  "Lesson 17, Step 4" does say where the next operand starts. The warm-up text ("write out the words of the name
+  'main' by hand") matches the page.

@@ -1,0 +1,34 @@
+//@@ step 9
+#version 460
+#extension GL_EXT_ray_query : require
+// Pass 1: what each pixel sees, and a raw occlusion estimate from one ray, with the two guides the filter needs: the
+// surface's depth along the camera ray, and which surface it is.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 2, std430) buffer Guides { float ao[16384]; float depth[16384]; uint id[16384]; } g;
+uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+void main() {
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(px, ivec2(128)))) return;
+  uint k = uint(px.y * 128 + px.x);
+  vec2 p = (vec2(px) + 0.5) / 128.0 * 2.0 - 1.0;
+  vec3 eye = vec3(0.0, 0.0, 2.0), dir = normalize(vec3(p.x * 0.57735027, -p.y * 0.57735027, -1.0));
+  rayQueryEXT q;
+  rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, eye, 0.001, dir, 100.0);
+  while (rayQueryProceedEXT(q)) {}
+  if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionTriangleEXT) { g.ao[k] = 1.0; g.depth[k] = -1.0; g.id[k] = 0xFFFFu; return; }
+  float t = rayQueryGetIntersectionTEXT(q, true);
+  g.depth[k] = t;
+  g.id[k] = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) * 2u + rayQueryGetIntersectionGeometryIndexEXT(q, true);
+  vec3 hit = eye + dir * t;                                     // every surface here faces +z
+  // One occlusion ray: Lesson 126's ray 0 of one, its point of the square (0.5, 0) plus the pixel's rotation.
+  vec2 rotate = vec2(Hash(uint(px.x) * 1973u + uint(px.y) * 9277u), Hash(uint(px.x) * 26699u + uint(px.y) * 3181u)) * 2.3283064365386963e-10;
+  vec2 u = fract(vec2(0.5, 0.0) + rotate);
+  float r = sqrt(u.x), phi = 6.2831853 * u.y;
+  vec3 d = vec3(r * cos(phi), r * sin(phi), sqrt(1.0 - u.x));   // cosine-weighted about the normal, +z
+  rayQueryEXT a;
+  rayQueryInitializeEXT(a, scene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, hit, 0.001, d, 0.3);
+  while (rayQueryProceedEXT(a)) {}
+  g.ao[k] = rayQueryGetIntersectionTypeEXT(a, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+}
+//@@ end

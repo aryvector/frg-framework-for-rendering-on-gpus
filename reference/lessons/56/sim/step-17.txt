@@ -1,0 +1,89 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/life.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 56b · The dispatch model: life on a torus
+
+  FAILED   The GPU's generation 64 matches the CPU's, cell for cell
+           pixel (2, 2) is rgb(76, 86, 106), expected rgb(46, 158, 91) within
+           1
+
+           Why this matters
+             The frame around the board is the verdict of the check the app
+             makes at frame 64: green when every one of the 14641 cells of the
+             GPU's generation 64, read back, has the age the CPU's own run
+             gives it; red when any differs; grey when the check has not run. A
+             count is right exactly or not at all: no tolerance (Lesson 53).
+
+           Hint
+             At the start of frame 64, ReadBack layer 0 of the state, compare
+             every cell with the CPU's generation 64, and clear the target to
+             2E9E5B for a match, D62828 for a mismatch, 4C566A before the
+             check.
+
+  FAILED   The board shows a late generation, not generation 0
+           region (14, 14) to (498, 498): mean brightness 0.3503, expected
+           between 0.1400 and 0.1800
+
+           Why this matters
+             Generation 0 has 30 cells in 100 alive, and its board is bright (a
+             mean brightness near 0.33); by generation 64 the cells have
+             thinned to about one in ten (0.161 here). If each frame does not
+             read the generation the frame before wrote, the board never gets
+             old.
+
+           Hint
+             Frame k reads layer k % 2 and writes the other: the ring's
+             SlotFor(frame.Index()) picks the descriptor set, one dispatch a
+             frame.
+
+  FAILED   A still life has lived 32 generations or more
+           pixel (59, 207) is rgb(76, 86, 106), expected rgb(106, 76, 147)
+           within 1
+
+           Why this matters
+             Cell (11, 48) belongs to a block, four cells that never change,
+             and its age has been carried from layer to layer, plus one each
+             generation, for 32 or more: purple. If the shader reads and writes
+             the same layer, cells see neighbours from two generations at once
+             and the board is not Life any more.
+
+           Hint
+             Two views of the state image, each of one layer: layer 0 and layer
+             1, never the same one twice. Set 0 reads the view of layer 0 and
+             writes the view of layer 1; set 1 the other way.
+
+  FAILED   The last column of cells is computed
+           pixel (495, 131) is rgb(76, 86, 106), expected rgb(215, 38, 61)
+           within 1
+
+           Why this matters
+             121 is not a multiple of 8: 15 groups reach column 119, so a row
+             needs 16, the last with one cell. Cell (120, 29) is red at
+             generation 64: alive 8 to 31 generations. Rounded down, column 120
+             is never painted (black on this GPU) and never computed.
+
+           Hint
+             DispatchFor of 121 x 121 for groups of 8 x 8 is 16 x 16.
+
+  FAILED   The last row of cells is computed
+           pixel (151, 495) is rgb(76, 86, 106), expected rgb(240, 138, 75)
+           within 1
+
+           Why this matters
+             Cell (34, 120), in the last row, is orange at generation 64: alive
+             3 to 7 generations. Rows are dispatched like columns; rounded down
+             on y, row 120 is never painted.
+
+           Hint
+             The group count has a y as well as an x, and both round up.
+
+
+  0 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

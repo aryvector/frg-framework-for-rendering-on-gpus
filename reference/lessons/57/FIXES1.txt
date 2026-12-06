@@ -1,0 +1,72 @@
+FIXES1 of Lesson 57 "Workgroups and shared memory" (answers REVIEW1.txt, 8 November 2026)
+
+Every finding fixed; none rejected. Files changed: lesson.md, diagrams.py (figure "halos"), renders/variants.out
+(re-run), the course's apps/lesson57/README.md and apps/lesson57/expected.spec (one "why" line), fixits/57a/page.md,
+fixits/57a/fixed/blur.comp, the course's fixit/57a-every-64th-column-is-black/fixit.spec (two "why" lines and one
+hint), fixits/57a/broken.txt and fixed.txt (rewritten by verify_fixits). renders/make.out was not re-run: no
+measurement changed, and its race lines cannot repeat run for run.
+
+1. E  Fixit 57a's answer read an unwritten shared-memory entry.
+   Changed: fixits/57a/fixed/blur.comp: the answer is now a wrong load, `tile[65] = Source(p.x);  // the right halo
+   loads the group's last column, not the one after it` (off by one: column 63, 127 or 191, black in these stripes),
+   in place of the two lines left out. page.md: hint 2 says the load must bring in a black column, and why leaving it
+   out is not the same (an unwritten entry holds whatever shared memory held, Lesson 57 Step 5, not promised to be
+   black nor the same from machine to machine); the answer explains the off-by-one, says a load left out gives the
+   same picture here only by chance (Step 6), and replaces "taking out both halo loads passes too" with a wrong left
+   load, which does show. fixit.spec: the "last column reads zero" why is now "that one white sample is replaced by a
+   black one, the same way on every machine", its hint "The only sample that is not zero must become a zero"; the
+   x = 64 check's why says what it cannot see (a left halo that loaded another black column gives the same 170).
+   Also fixed, found while checking: hint 1 cited "Lesson 57, Step 5" for the loads into the tile; Step 5 is what
+   shared memory holds before it is written. It now cites Step 2, "The tile, and its halo".
+   Checked: bash /tmp/bundle/verify_fixits.sh /home/you/gpud-course 56a 57a: "ok 57a broken: not passing; fixed:
+   PASS" (fixed: "5 of 5 passing"). And on a scratch copy of the course, the fixed blur.comp with the left halo also
+   changed to tile[0] = Source(p.x): FixIt says "pixel (64, 32) is rgb(255, 255, 255), expected rgb(170, 170, 170)
+   within 6", 4 of 5, as the answer now states. Lesson 58's page (57a is its warm-up) rebuilt.
+
+2. G  The page's model of unwritten shared memory did not fit its own Step 6.
+   Changed: Step 4: "Why the later runs are right, the measurement cannot say. One reading fits it: ... But what an
+   entry nobody has written holds is not promised: on this GPU it was an earlier blur's value in some entries and 0
+   in others (Steps 5 and 6)." Step 5: after the measurement, "Vulkan promises nothing about what that is. It is not
+   always the last value written either: Step 6's row without its right halo reads 0 from tile[65], an entry the three
+   blurs before it in the same device had each set to 1.0 in groups 0 to 2" (from make.out lines 26-29 and
+   measure57.cpp: the table's five modes run in one device in that order, and modes 0, 1 and 2 load the right halo,
+   Source(64g + 64) = 1.0 for groups 0 to 2). Step 6's text says both halo results rest on what an unwritten entry
+   held here. Step 10's What you see now: "read 0 here ... (an unwritten entry holds no promised value: Step 5)".
+   Figure "halos": "85 became 0 here" and "missing it changed nothing here: the unwritten entry read 0" (rendered and
+   looked at). At work: "a halo whose missing value happens to read as the right one".
+
+3. E  The step map's "0/None" for Step 9: fixed in the generator (Lesson 56 FIXES1 item 2); the rail now reads
+   "stage 3/5", "4/5", "5/5" (page rebuilt and its rail screenshotted, light and dark).
+
+4. E  Fixit 57a: "FixIt runs the shader with shadertool, as Lesson 57's app runs it" -> "FixIt runs the shader with
+   shadertool, over the same 256 by 64 picture as Lesson 57's app, in groups of 64 by 1" (fixit.spec: "render size
+   256 64 compute dispatch 4 64 1"; the shader's local size 64 x 1).
+
+5. G  "no left halo passes" holds only where the unwritten entry reads 0.
+   Changed: Step 7's table row "passes here, 5 of 5 | none: the entry never written read 0 on the course's GPU (Step
+   6)"; apps/lesson57/README.md: "a missing left halo did not show at all on the course's GPU with these stripes,
+   because the entry it leaves unwritten read 0 there, and what an unwritten entry holds is not promised" (its old
+   pointer to fixit 57a, which no longer leaves a halo out, removed); apps/lesson57/expected.spec, the x = 64 check's
+   why: "not caught by this check on the course's GPU: ... the entry left unwritten read 0 there too, though what it
+   holds is not promised".
+   Checked: bash run_reference_apps.sh COURSE 56 57: both "all five stages passed"; renders/variants.py re-run on that
+   scratch course: every row of Step 7's table the same (5 of 5; stage 3, 1 of 2; 5 of 5; 4 of 5; 3 of 5; 1 of 5; 0 of
+   5); the only differences from the old variants.out, timestamps and handles aside, are the two places the new why
+   text is printed. Installed as renders/variants.out. (No sim/ step prints that check's why: the simulation stands.)
+
+6. G  Step 5 measured "after the blurs of Step 6" before Step 6 says which.
+   Changed: Step 5: "the first 64 entries of each group's, run in one device right after five blurs of one row (the
+   five ways of Step 6, in that device)".
+
+7. S  Step 4: "did not do the same" -> "did not do all the same: the first device again went wrong in its first two
+   runs; the busy one, not at all" (make.out 38-39 and 49-58).
+
+8. S  Step 3: the whole sentence is quoted, "When Execution is Workgroup or larger, behavior is undefined unless all
+   invocations within Execution execute the same dynamic instance of this instruction.", fetched again here from
+   rust-gpu.github.io/rust-gpu/api/spirv_std/arch/fn.control_barrier.html (the page quotes the SPIR-V specification;
+   the specification's own page was not fetched), with "Execution is the instruction's first operand, here 2,
+   Workgroup, so the rule holds for barrier()" (make.out 72: OpControlBarrier %uint_2 %uint_2 %uint_264).
+
+Runs: bash build.sh 57 (signatures all found, 0 navigation faults, 0 text collisions, 0 prose faults, nothing
+flagged; term links read, all in the term's sense); page screenshotted (rail, Steps 4 and 6), light and dark; phone
+width 390: no horizontal scroll. No code, test or answer of Lesson 57 changed, so sim/ stands.

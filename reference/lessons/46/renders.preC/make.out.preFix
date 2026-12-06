@@ -1,0 +1,56 @@
+== the sRGB curve, in numpy (double precision)
+  a stored 0.5 is light 0.214; stored 128 (128 / 255) is light 0.216
+  light 0.5 is stored as 0.7354, 187.52 of 255, 8 bits: 188
+  pow(light, 1 / 2.2) minus the curve, lights 0/255 to 255/255: -2 to +8, most at 1/255
+    there: the curve 13, the shortcut 21
+  the parts meet: light 0.0031308 is 0.040449936 on the line, 0.040449907 on the power;
+    stored 0.04045 is light 0.003130805 on the line, 0.003130807 on the power
+  the light between stored 1 and 2: 0.000304; between 254 and 255: 0.008898
+  stored numbers below 128, that is light below 0.216: 128 of 256
+  stored as light, 8 bits would step by 1/255 = 0.003922 everywhere:
+    12.9 times the step from 1 to 2, and 0.44 of the step from 254 to 255
+  1,000,000 random mixes of two stored numbers, as numbers minus as light: from -73 to 0
+  red and green half and half: as numbers 128 128 0, as light 188 188 0
+  without the straight line, 1.055 l^(1/2.4) - 0.055 is 0 at light 0.000834,
+    with slope 27.5 there, and below 0 under it;
+    and its decode turns a stored 0 into light 0.000834
+  light 0.214041 (stored 0.5 is 0.2140411) encodes to 127.49996 of 255;
+    127 decodes to 54.12 of 255
+== the pixels the checks read (rgb), from the lesson's shader and from each wrong one
+   (a "*" after a pixel would mean the 7 pixels from 3 above to 3 below differ)
+  pixel       right             not encoded    pow 1 / 2.2        no line  mixed numbers
+  (  0,  32)    3   3   3        0   0   0     11  11  11      1   1   1      3   3   3
+  (  2,  32)   15  15  15        1   1   1     23  23  23     15  15  15     15  15  15
+  (256,  32)  188 188 188      128 128 128    186 186 186    188 188 188    188 188 188
+  ( 84,  96)    0   0   0        0   0   0      0   0   0      0   0   0      0   0   0
+  ( 85,  96)  255 255 255      255 255 255    255 255 255    255 255 255    255 255 255
+  (256,  96)  188 188 188      128 128 128    186 186 186    188 188 188    188 188 188
+  (256, 160)  187 188   0      127 128   0    186 186   0    187 188   0    127 128   0
+== pixels of each wrong picture that differ from the lesson's, of 131,072
+                       pixels  by at most  in the bands, 0 at the top (how many columns)
+  not encoded           76288          74  0 (510), 1 (170), 2 (512)
+  pow 1 / 2.2           67776           8  0 (407), 1 (170), 2 (482)
+  no line                9024           2  0 (1), 2 (140)
+  mixed numbers         32768          74  2 (512)
+  no Decode                 0           0  none
+  stripes, no floor      5504         128  1 (86)
+  stripes 2 wide         5504         255  1 (86)
+== lesson46.spec on the right model, and on each wrong one
+  right                8 of 8 passing
+  not encoded          2 of 8 passing
+  pow 1 / 2.2          6 of 8 passing
+  no line              7 of 8 passing
+  mixed numbers        7 of 8 passing
+  no Decode            8 of 8 passing
+  stripes, no floor    7 of 8 passing
+  stripes 2 wide       7 of 8 passing
+== the lesson's picture in Chromium (playwright): the second band, stripes and solid
+  shown on                 DPR   width  stripes   light   solid
+  a plain page, own size     1  512 px  0 255     0.500   188
+  a plain page, own size     2  512 px  63 191    0.285   188
+  a plain page, half size    1  256 px  127       0.212   188
+  this lesson page           1  514 px  0 255     0.500   188
+  this lesson page           2  514 px  0 255     0.500   188
+  this lesson page, narrow   1  354 px  0 255     0.545   188
+  (DPR: device pixels for each page pixel; width: in page pixels, with this page's
+   1-pixel border; light: the mean light of the stripes, decoded)

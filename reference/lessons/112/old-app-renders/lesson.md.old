@@ -1,0 +1,346 @@
+lesson: 112
+title: Verifying GPU-driven results
+emoji: ✅
+kind: Shader
+time: about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps and a run.
+
+# Warm-up
+
+One fixit from Lesson 111, about ten minutes. A colleague's rank puts every object one slot late. Before you open a hint,
+say whether an object is one of the objects that come before it.
+
+@fixit 111a
+
+# Before you start
+
+@outcome
+A check that runs on the GPU over the instance list a culling pass wrote, against a reference you trust: each object
+counted in the list and compared with whether it should be drawn, one pixel of a report for each object. Measured
+first, on the course's GPU: the check over 32 objects, against the same check on the CPU, with the list read in both
+directions, and with each of three mistakes. Then you write the app, `main.cpp`, which also runs the check on the list
+reversed, and the check, `shader.comp`.
+
+**Time:** about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps and a run.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · The right objects, each once {background}
+
+Lesson 107 checked that the commands a culling pass wrote are well formed: ranges inside the list, no slot shared,
+every [[id]] an object. A list can pass all of that and still be wrong: an object that should be drawn is not in it, an
+object that should be culled is, or one object is in it twice. Each is a culling bug, and each leaves a frame that looks
+almost right.
+
+The check needs a reference: for each object, whether it is visible, worked out a way you trust: Lesson 85's culling
+test, worked on the CPU, as Lesson 93's measurement did. Then one invocation for each object counts its appearances in the GPU's list and compares the count with the
+reference's flag. Lesson 93's `ValidateGeneratedDraws` does the same on the CPU (Step 9, its `times`); this one runs on
+the GPU, where the list is, and reads nothing back but 32 pixels.
+
+- **Missing**: visible, counted 0. On screen, a hole.
+- **Drawn though culled**: not visible, counted 1. The pixels may be right; the work is wasted, and the culling test
+  and the reference disagree.
+- **Drawn twice or more**: counted more than 1. Right until blending doubles it; the cost is doubled in any case.
+
+@figure counts
+
+A count does not depend on where in the list an object is. Lesson 93, Step 2: the order in which invocations take their
+slots is not defined, so the same objects can come in another order on another GPU, or in another run.
+
+## Step 2 · Measured: the check, against the CPU {background}
+
+`frame.bin`: 32 objects, 22 of them visible, and a list of 23 written in its own order, with one of each fault in it:
+object 6 missing, object 0 drawn though culled, object 3 twice. The check in a compute pass writing a 32 by 1 report,
+the same check worked out on the CPU, and the check again reading the list from its end (`renders/measure112.cpp`, run by
+`renders/make.sh`; everything it printed is in `renders/make.out`):
+
+@terminal renders/make.out 1-10
+
+The report and the CPU agree on all 32 pixels: three flagged, each for its own fault. Read from its end, the list gives
+the same report, as it must: the check counts, and a count has no order.
+
+## Step 3 · Measured: three mistakes {background}
+
+The check changed one way at a time:
+
+@terminal renders/make.out 11-20
+
+@figure report
+
+Compared position by position with the reference's list, the visible objects in index order, the check flags 22
+objects: every visible one, since not one of them sits in the same slot in both lists. Two of the 22 have a fault;
+20 were drawn exactly once, as they should be. Object 0, drawn though culled, is not flagged, since the reference's
+list has no slot for it. A report that flags objects drawn correctly is soon ignored, and then the faults it does find are missed too.
+
+@figure positions
+
+Asked whether each object was drawn, not how many times, the check passes object 3, drawn twice. Asked only about
+missing objects, it passes object 3 and object 0. Each mistake hides a fault or invents one, and only a check of the
+checker shows it: against the same rules worked out another way, as here, or against itself with the list in another
+order, as the app does (Step 4). The validation layer said nothing in any run: every
+list here is a valid buffer of numbers.
+
+## Step 4 · What the app does {background}
+
+Lesson 107's app, with `frame.bin` in the storage buffer at binding 1 and a 32 by 1 RGBA8 image at binding 0, cleared to
+red as Lesson 107's is: four groups of 8 by 8, one invocation along x for each object, the rows past the first returning
+at once. After the report is read back and written to `--out`, the app reverses the GPU's list in the mapped buffer, runs
+the check again and compares the two reports byte by byte. A check whose report changes with the list's order is wrong
+whatever it says, so the app logs which it found and, when the reports differ, exits 1. Measured, the reference app's
+log, the same in three runs: "the report of the list reversed: the same" (`renders/app.out`).
+
+## Step 5 · Measured: the app's mistakes {background}
+
+The finished app changed one way at a time, through `RunApps` with the reference engine (`renders/variants.py`, which
+needs the maintainer's reference app, and `renders/variants.out`):
+
+| The change | Where `RunApps` stops | What it shows |
+|---|---|---|
+| none | passes, 8 of 8 | |
+| the list read from its end | passes, 8 of 8 | |
+| the list compared position by position | stage 5, 2 of 8 | objects 2, 5, 14 and 27 red, object 0 green, object 3 red |
+| whether drawn, not how many times | stage 5, 7 of 8 | object 3 green |
+| only missing objects checked | stage 5, 6 of 8 | objects 0 and 3 green |
+| only half the list read | stage 4: the app exits 1, no picture judged | the log: "the report of the list reversed: different" |
+| a different report reversed not failing the app | passes, 8 of 8 | |
+| the same, and only half the list read | stage 5, 4 of 8 | object 3 green, objects 2, 5 and 27 red |
+| the last slot of the list not read | stage 4 | the log: "different" |
+| the same, and a different report reversed not failing the app | stage 5, 7 of 8 | object 27 red |
+| the first slot of the list not read | stage 4 | the log: "different" |
+| the same, and a different report reversed not failing the app | stage 5, 7 of 8 | object 14 red |
+| no clear | passes, 8 of 8 | |
+| the image without transfer-destination usage | stage 4 | `VUID-vkCmdClearColorImage-image-00002` and `VUID-VkImageMemoryBarrier2-oldLayout-01213` |
+| the 32-object test left out | passes, 8 of 8 | |
+
+Reading half the list, the check found different counts for the two orders, and the app stopped before its picture was
+judged: that is what the reversed run is for. It is not the only guard here: with a difference not failing the app, the
+same half read failed four of the picture's checks, since object 3's second appearance and objects 2, 5 and 27 are all
+in the half not read. A loop that misses only one end of the list is the closer case. Missing the last slot leaves only
+object 27 uncounted, and missing the first only object 14. Each stopped at stage 4, because reversed, the slot the loop
+misses holds another object and the two reports differ. With the difference not failing the app, each failed one check only, the one
+at its end, object 27 or object 14: `expected.spec` has those two checks for that reason, since without them the
+reversed run is the only thing that sees either. The reversed run compares all 32 pixels, the picture's checks eight.
+
+Three changes pass, and none is a mistake of the check. A difference not failing the app: with a check that counts, the
+two reports are the same, so there is nothing to fail; the reversed run speaks only when the check is wrong, and no
+check of `RunApps` can see it gone. No clear: the check writes all 32 pixels, so the clear changes nothing; it is kept
+from Lesson 107's app, and may go here with its transfer-destination usage. And the 32-object test: `frame.bin` holds
+32, so it never fires.
+
+# Part 2 · Where the code goes
+
+## Step 6 · Two files of yours {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `apps/lesson112/main.cpp` (new) | Lesson 107's app, the frame, the check; then the list reversed and the check run again | 7, 8 |
+| `apps/lesson112/shader.comp` (new) | the check | 9 |
+
+Given: `README.md` (the assignment), `expected.spec` (the checks), `frame.bin` and `apps/common/WritePng.hpp`. Run
+`RunApps.bat 112` (Linux: `./RunApps.sh 112`) before writing anything:
+
+@terminal sim/step-0.txt 1-5
+
+# Part 3 · Build it
+
+## Step 7 · The app {think}
+
+@job
+`main.cpp`, new, from your Lesson 107 app: `frame.bin` read whole into a storage buffer, a 32 by 1 storage image cleared
+to red, the check run with one invocation along x for each object, and its report read back and written to `--out`.
+The check's run is a lambda that returns the report's bytes, since Step 8 runs it a second time. Its result is the
+report in that file and exit code 0; anything that fails is logged, saying what failed, and ends the program with
+another code, a `frame.bin` that does not hold exactly 32 objects among them. Until there is a shader `RunApps` stops
+before it runs the app (Step 9 writes it), so for now it only has to build. `main.cpp` includes the engine headers whose
+names it uses (`<Module/X.hpp>`, Lesson 05, Step 7), `../common/WritePng.hpp`, and the standard headers it uses, since an
+app has no `Pch.hpp`.
+
+@idea
+Lesson 107's app already has all of it but the input and the shape: a buffer read whole from a file, a storage image
+cleared to red, one dispatch, a read-back. The report is one row, a pixel for each object, so the frame must hold exactly
+as many objects as the report has pixels. What is new is that the commands and the read-back are written once, as a
+function that returns the report, so that a second run over a changed buffer is the same code with nothing else
+different (Step 8).
+
+@rules
+== From your Lesson 107 app
+your Lesson 107 app, renamed: the log category `Lesson112`, the program `lesson112`, the title "Verifying GPU-driven results", the application name `lesson112`; the option `out` as Lesson 107's, "Where to write the report", its default `report.png` | the log and `--help` then say which lesson's app this is.
+kept: everything of Lesson 107's app but its input: the instance with the validation layer, the device, the command pool for the graphics queue's family, `Take` and `Fail`, the app's folder, the group size from the SPIR-V and `ValidateDispatch`, the set and its writes, the clear to red and its transfer-destination usage, the transitions, the copy, the host-read barrier and `Invalidate` | Lesson 107, Step 7: the same five stages judge it, and stage 4 fails on an exit code other than 0 and on any "Validation Error". The pool: `VUID-vkQueueSubmit2-commandBuffer-03878`; this GPU has one queue family (Lesson 56, Step 8), so that is checked only by reading it. The usage: measured, without the transfer destination, stage 4 stops on `VUID-vkCmdClearColorImage-image-00002` (`renders/variants.out`, lines 138 to 148).
+the report: 32 wide, `W`, and 1 high, `H` | a pixel for each object. Stage 5 compares the size with the spec's, 32 by 1, before it reads a pixel (Lesson 57, Step 9).
+== frame.bin
+`frame.bin`, from the app's folder, read whole in binary; `counts`, its first two `uint32_t`, the objects and the list's size, read only from a file of at least 8 bytes | the header is the two counts and two pad words, 16 bytes; then the reference's flags, one `uint32_t` an object, then the list.
+a file shorter than 16 + 4 × (the objects + the list's size) bytes, worked out in `size_t`, or not exactly `W` objects, is refused: "frame.bin is shorter than its counts, or does not hold exactly 32 objects" | the shader reads that many words past the header: a shorter file would have it read past the buffer. Exactly 32: one pixel an object, and a 33rd would have none. Measured: the 32-object test left out, all eight checks pass (lines 293 to 302), since `frame.bin` holds 32: no check can see it. The size test was not run left out; `frame.bin` is 236 bytes, exactly 16 + 4 × (32 + 23), so it never fires either.
+the frame buffer: the file's size, storage-buffer usage, host-visible, the bytes copied in; "Creating the frame buffer" | as Lesson 107's draw buffer; host-visible is also what lets Step 8 write the list in place.
+== The report and the check's run
+the image: 32 by 1, `VK_FORMAT_R8G8B8A8_UNORM`, storage, transfer-source and transfer-destination usages; "Creating the report"; the read-back buffer 32 × 1 × 4 bytes | the shader's `rgba8` is this format; the copy reads it and the clear writes it (Lesson 107, Step 7).
+the set as Lesson 107's, binding 1 the frame buffer, whole; the groups `DispatchFor` of 32 × 1 × 1 for the shader's 8 by 8, which is 4 by 1 groups | one invocation along x for each object; the rows past the first return (Step 9).
+`check`, a lambda: one `ImmediateSubmit` of Lesson 107's commands, the clear to red first, "Running the check failed" on failure; then `Invalidate`, "Reading the report back failed"; it returns the 32 × 4 bytes of the read-back as a `std::vector<uint8_t>` | the same commands recorded and run once for each order: written once, the two runs cannot differ but in the list. Each run clears the image again, so the second report owes nothing to the first.
+`report`, the first `check()`, written by `frgapp::WritePng` to `--out`, "Could not write the report" | the picture `RunApps` judges is the report of the list as `frame.bin` has it.
+
+@checks `RunApps` stops at stage 3 after this step: there is no shader yet. The app first runs at Step 9.
+
+@hint
+Lesson 107's `draws.bin` read becomes the `frame.bin` read: `std::memcpy` of 8 bytes takes both counts into a
+`uint32_t` array of two. A lambda that captures by reference, `[&]`, can use the device, the pool, the pipeline and the
+buffers, and returns its vector by value. The trap: the image goes from `UNDEFINED` in each run, so the clear belongs
+inside the lambda, not before it.
+
+@pseudo
+from your Lesson 107 app: rename to Lesson112 / "lesson112",
+    Arguments("lesson112", "Verifying GPU-driven results"),
+    out as Lesson 107's: "Where to write the report", "report.png"
+    W = 32, H = 1
+read folder / "frame.bin" whole, in binary, into a vector of char
+counts = {0, 0}; if the file holds at least 8 bytes:
+    counts = its first two uint32_t
+if the file is shorter than 16 + 4 * (counts[0] + counts[1]) bytes
+(in size_t), or counts[0] is not W:
+    Fail("frame.bin is shorter than its counts, "
+         + "or does not hold exactly 32 objects")
+the frame buffer: the file's size, STORAGE_BUFFER, HostVisible;
+    "Creating the frame buffer"; copy the bytes in
+image: W x H, as Lesson 107's; "Creating the report"
+readback: W * H * 4 bytes
+the set and the pipeline as Lesson 107's
+groups = DispatchFor({W, 1, 1}, local)
+
+check = a lambda, capturing by reference:
+    ImmediateSubmit, recording as Lesson 107's, the clear to red first
+    on failure: Fail("Running the check failed")
+    Invalidate: Fail("Reading the report back failed")
+    return the W * H * 4 bytes of the read-back as a vector of uint8_t
+report = check()
+WritePng(out, report, W, H): Fail("Could not write the report")
+return 0
+
+@mine
+
+@seen The shader is not there yet: stage 3 says so.
+
+## Step 8 · The list reversed {think}
+
+@job
+`main.cpp` again, after the report is written and before `return 0`: the GPU's list reversed in place in the mapped
+buffer, the check run again with Step 7's lambda, and the two reports compared byte by byte. The result is logged, "the
+same" or "different"; different, the program ends with exit code 1, which `RunApps` reports at stage 4. The shader is
+not written yet, so the app does not run: this step only has to build.
+
+@idea
+A culling pass writes its list in whatever order its invocations take their slots (Lesson 93, Step 2), so a check of the
+list must not care about the order. That is a claim the app can test on itself: give the check the same objects in
+another order, a list the culling pass could as well have written, and ask for the same report. Reversed is the simplest
+other order. The CPU can write the buffer between the two runs, because the first run has finished and the buffer is
+host-visible and coherent.
+
+@rules
+the list reversed in place, in the buffer's mapping: all of its [[ids]], which start after the header's four words and the objects' flags | the CPU may write the buffer now because `ImmediateSubmit` waited for the first run ("Blocks until the GPU finishes", Command.hpp), so nothing on the GPU reads it meanwhile; and `MemoryUsage::HostVisible` is host-coherent (Lesson 11, Step 5): the CPU's writes reach the next submit with no flush.
+`same`: the second `check()` equal to `report`, every byte | a check whose report changes with the list's order is wrong whatever it says. Measured: a check that read only half the list gave a different report reversed, and stopped at stage 4 (`renders/variants.out`, lines 103 to 118); so did a check that missed the list's first or last slot (lines 222 to 237 and 257 to 272).
+logged at Info: `"the report of the list reversed: "`, then "the same" or "different"; different, `Fail` with "The report depends on the list's order" | exit code 1 stops `RunApps` at stage 4 with these two lines (Step 5). Measured: with a difference not failing the app, a correct check passed all eight (lines 168 to 177), as it must; the half read then failed four of the picture's checks (lines 178 to 221), and a check that missed one end of the list failed the check at that end, object 14 or 27 (lines 238 to 256 and 273 to 292), which are there because the reversed run was otherwise the only guard (Step 5). With a correct check no check of `RunApps` can see this step left out.
+
+@checks `RunApps` still stops at stage 3: there is no shader yet. The app first runs at Step 9.
+
+@hint
+`MappedData` (Lesson 15, Step 15) is a `void*`: `static_cast` it to `uint32_t*` and add the words to skip. `std::reverse`
+(`<algorithm>`) takes the first and one past the last. Two `std::vector`s compare with `==`, element by element.
+
+@pseudo
+after WritePng, before return 0:
+list = the frame buffer's MappedData as uint32_t*, + 4 + counts[0]
+std::reverse(list, list + counts[1])
+same = check() == report
+log Info: "the report of the list reversed: "
+    + ("the same" if same else "different")
+if not same: Fail("The report depends on the list's order")
+
+@mine
+
+@seen The shader is not there yet: stage 3 says so.
+
+## Step 9 · The check {think}
+
+@job
+`shader.comp`, new, beside `main.cpp`: one invocation for each of the 32 objects, along x. Each counts its object's
+appearances in the GPU's list, compares the count with the reference's flag for it, and writes the object's pixel:
+green when they agree, red for an object missing, yellow for one drawn though culled, magenta for one drawn twice or more.
+Its two inputs are the README's two declarations, the contract with Step 7's set, so they are given:
+`layout(set = 0, binding = 0, rgba8) uniform writeonly image2D report;` and `layout(std430, set = 0, binding = 1)
+readonly buffer Frame { uint objectCount; uint listSize; uint pad0, pad1; uint data[]; };`, where `data` holds the
+`objectCount` flags and then the `listSize` [[ids]].
+
+@idea
+A count has no order: however the list is shuffled, an object appears in it as many times. So each object asks one
+question of the whole list, how many times am I here, and compares the answer with one number, the reference's flag.
+Every fault of Step 1 is a different answer: 0 where 1 was expected, 1 where 0 was, more than 1 at all. The figure is
+those answers for `frame.bin`.
+
+@figure counts
+
+@rules
+== The shader's frame
+the file `shader.comp`, beside `main.cpp`, `#version 450`; the group 8 by 8 | stage 3 checks `shader.comp`, and the app loads it by that name and reads its group size (Step 7).
+the two declarations of the job | Step 7's set. `std430` puts the `uint`s 4 bytes apart, so `data[o]` is object `o`'s flag and `data[objectCount + i]` the list's slot `i`, as `frame.bin` holds them.
+the invocation: `o`, the global invocation [[id]]'s x; a y above 0, or an `o` at or past `objectCount`, returns at once | four groups of 8 by 8 along x: the invocations of row 0 are the 32 objects, and the rest have none.
+== The count
+`expected`: `data[o]`, the reference's flag | the flags come first in `data`, and the list starts where they end, at `objectCount`.
+the count: every slot `i` below `listSize` whose [[id]], `data[objectCount + i]`, is `o` | every appearance, the whole list: stopping at whether it was drawn, object 3, drawn twice, passed, 7 of 8; half the list read, the reversed report was different; the first or the last slot missed, the same, and object 14 or 27 red (Step 5). A count, not a position: compared position by position, 22 of 32 flagged, 20 of them drawn correctly (Step 3), 2 of 8 (Step 5).
+== The pixel
+green (0, 0.8, 0, 1) when the count is the flag; red (0.9, 0, 0, 1) for expected 1, counted 0; otherwise yellow (0.9, 0.8, 0, 1) for expected 0, counted 1; otherwise magenta (0.8, 0, 0.8, 1) for a count above 1 | the README's colours: the checks expect rgb(230, 0, 0) at object 6, rgb(230, 204, 0) at 0, rgb(204, 0, 204) at 3, and rgb(0, 204, 0) at 1, 2, 5, 14 and 27, each within 3: 14 is the list's first [[id]] and 27 its last. Every fault checked: checking only for missing objects, objects 0 and 3 passed, 6 of 8 (Step 5).
+one `imageStore` at `(o, 0)` | each object's pixel, written once whatever its colour: a pixel not written shows the clear's red. Stage 3's one check, "The report is written with imageStore", looks for `OpImageWrite`.
+
+@checks Stage 3 reads only the shader; with it, the app runs, the reversed report is the same, and all eight of the picture's checks pass.
+
+@hint
+`gl_GlobalInvocationID.x` is a `uint`; compare it with `objectCount`. One loop over `listSize` counts; an `if`, `else
+if` chain picks the colour, starting from green. `imageStore` takes an `ivec2`. The trap: a count of 1 for a culled
+object and a count of 2 for any object are different faults, so test them in that order after the missing one.
+
+@pseudo
+#version 450
+the group: local size x 8, y 8
+the two declarations of the job
+
+main:
+    o = the global invocation id's x
+    if the id's y is not 0 or o >= objectCount: return
+    expected = data[o]
+    count = 0
+    for i from 0 while i < listSize:
+        if data[objectCount + i] is o: count += 1
+    colour = (0, 0.8, 0, 1)
+    if expected is 1 and count is 0: colour = (0.9, 0, 0, 1)
+    else if expected is 0 and count is 1: colour = (0.9, 0.8, 0, 1)
+    else if count > 1: colour = (0.8, 0, 0.8, 1)
+    imageStore(report, ivec2(o, 0), colour)
+
+@mine
+
+@seen
+
+# Run it
+
+## Step 10 · Run it {quick}
+
+```
+RunApps.bat 112           # Linux: ./RunApps.sh 112
+```
+
+**Done when** all five stages pass. `RunApps` was run here on Linux, with the course's GPU: the reference app passed all
+five stages, 8 of 8 (11 November). `RunApps.bat` was run on Windows, with an AMD Radeon RX 9070 XT, on 10 November, and
+passed; that run predates the change of 11 November to the include lines, the clear to red and the two checks added, so it has not been
+repeated on Windows.
+
+@box At work
+A GPU-driven renderer runs a check like this in its tests and debug builds, against a reference culled on the CPU from
+the same scene and camera: the counts, never the order, since the order is the GPU's to choose. The test scenes are
+built to hold each fault on purpose, as `frame.bin` does, because a check that has only ever seen correct lists has not
+shown that it can see a wrong one.
+@end
+
+# Where this shows up next
+
+- [Lesson 113](lesson:113) is testing: from the spec to a test: tests written from the valid usage rules of one
+  command, with the validation layer as a second reader. Its warm-up is a fixit of this lesson.
+- [Lesson 114](lesson:114) is acceleration structure basics.

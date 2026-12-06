@@ -1,0 +1,53 @@
+FIXES1 of Lesson 149 "Reservoir validation" (for REVIEW1, 8 November 2026)
+
+1. G overflow guard untested. Test149ReservoirValidation.cpp, "How many renders a bias needs to show": added
+   CHECK(RendersToDetect(0.001, 100.0) == UINT32_MAX) (9e10 renders); its hint now names UINT32_MAX for a bias of 0 or a
+   count past 32 bits. mutations.py: added "renders: no 32-bit guard" -> CAUGHT. lesson.md Step 10 Why row `UINT32_MAX`
+   now cites the test and the 9e10; Step 6 and the header say "or a count past 32 bits".
+2. G sign of an infinite z untested. Same file, "One render cannot show bias": CHECK(EstimateBias(same, 0.9).z ==
+   -infinity); hint "otherwise infinite with the bias's sign". Mutation "bias: infinity without its sign" -> CAUGHT.
+   lesson.md Step 9: new Why row "infinity with the bias's sign".
+3. G W != 0 for W > 0. Same file, "Each problem is found, and counted": a reservoir {40, 1.0, 0, -0.5} breaks only
+   `negative` (lightOutOfRange 0, weightWithoutCount 0, bad 1). Mutations "validate: light out of range for W != 0" and
+   "validate: no count for W != 0" -> both CAUGHT. lesson.md: Step 8 Why row "the light only while W > 0" and the @tests
+   line say so.
+4. G |z| >= threshold. Same file, "A biased renderer": means {1, 3} against -1, z exactly 3.0 (checked in C++:
+   standard error 1 exactly), not significant; hint "and not on it". Mutation "bias: significant on the threshold" ->
+   CAUGHT. lesson.md: Why row `std::fabs(z) > threshold` and the @tests line.
+5. G tiny relative to the mean. Same file, "One render cannot show bias": three renders of 987,654.3 against itself,
+   z == 0 (measured in C++, /tmp/work-0/rev149/z.cpp: standard error 8.23e-11; an absolute 1e-12 gives z 1.414).
+   Mutation "bias: an absolute tiny" -> CAUGHT. lesson.md Step 9 Why row `tiny` names it.
+6. G GPU NaN/inf not promised. lesson.md end of Step 4: every number here and in Step 5 measured on lavapipe; Vulkan lets
+   a shader assume no NaN or infinity unless it declares `SignedZeroInfNanPreserve` (spirvenv.adoc lines 2064-2070),
+   which these do not, so another GPU may differ. Done-when line: the GPU test ran on lavapipe only. The GPU test's
+   description says the same. tools/api_names_allow.txt: SignedZeroInfNanPreserve listed (SPIR-V execution mode).
+7. E "would show". lesson.md Step 4 bullet: "z would reach 3 on average after 3 to 8 renders ... about one time in two,
+   or a little more" (scipy: P(noncentral t, df n-1, ncp 3, > 3) = 0.50 to 0.60 for n = 3 to 724); Step 6
+   "expected to reach the threshold"; diagrams.py detect(): "z reaches 3 on average", "found about one time in two";
+   ReservoirValidation.hpp RendersToDetect @brief "expected to reach the threshold ... about one time in two"
+   (make_headers_md.py run).
+8. E "eight frames later" -> "by the end of the eight frames".
+9. S Step 1 now "over six seeds every band averaged within 0.4% (Lesson 148, Step 3)" (148/lesson.md line 69).
+10. S Step 3: "Step 5 breaks the renderer four ways: two came out far past it (z +178 to +315; and -43 to minus
+    infinity), a single NaN came to -4.37, and one stayed inside the noise."
+11. S Step 8 Why "the first index" now cites "Each problem is found, and counted" (six bad, the first at index 1) and
+    Step 5; Step 9's `std::fabs(z)` row replaced by `std::fabs(z) > threshold` citing "A biased renderer".
+12. S diagrams.py estimate(): first branch "no renders -> standardError infinite, the rest 0, never significant".
+13. S diagrams.py rules(): notFinite "Step 5: one NaN W; or a 0 / 0, an overflow" (amber, as the other Step 5 rows).
+14. S diagrams.py detect(): third row "a bias of 0, or a count past 32 bits (bias 0.001, spread 100: 9e10) -> UINT32_MAX".
+15. S GPU test description: "1,024 reservoirs of eight kinds, a reservoir's kind its index mod 8".
+16. S At work: "bias is shown the way EstimateBias shows it: against a reference rendered to convergence, because one noisy
+    image hides it".
+17. S At work: "a bias made on purpose, whose size EstimateBias could measure".
+
+What I ran
+- renders/mutations.py, all mutations (17 old + 7 new): "unchanged 12 of 12 passing"; 24 CAUGHT, 0 MISSED; copied to
+  renders/mutations.out (25 lines) and .err; page sentence now "Of 24 small changes ..., all 24 were caught".
+- tools/sync_test_titles.py (titles unchanged), tools/make_headers_md.py (84 headers).
+- lessonkit simulate.py every + run 149: step 0: 0 of 8, step 8: 4 of 8, step 9: 7 of 8, step 10: 8 of 8, final 8 of 8,
+  upto exit 0.
+- Figures rendered with playwright after each change and looked at (/tmp/work-0/rev149/g-*.png): nothing over text.
+- lessonkit/build.sh 149: wrote the page; 0 navigation faults, 0 text collisions, 0 prose faults, signatures all found,
+  no bare names for this page (after the allow-list entry); no term links flagged. Grepped the built page for each new
+  sentence.
+Not changed: refimpl.cpp and answer/ (no engine code changed); make.out (no measurement changed).

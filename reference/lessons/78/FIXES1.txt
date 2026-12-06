@@ -1,0 +1,76 @@
+FIXES1 of Lesson 78 "Robustness and null descriptors" (answers REVIEW1.txt, 8 November 2026)
+
+All 17 findings fixed; none rejected. Files changed: lesson.md, diagrams.py (rounding caption), renders/measure78.cpp,
+renders/make.out (rerun), renders/mutations.py, renders/mutations.out (rerun, 41 lines), sim/ (re-simulated), the
+course's frg/tests/Test78Robustness.cpp (one new test: 15 now; sync_test_titles.py run) and
+frg/include/frg/Robustness.hpp (one comment; make_headers_md.py run), fixit 78a's page.md and broken.txt/fixed.txt
+(verify_fixits). The engine code (answer/src/Robustness.cpp and its refimpl section) is unchanged.
+
+Measurements: bash make.sh > make.out 2> words.out, 3 runs, md5 d257bbafce34b64dbc5ebcba69ee1a66 each time (words.out
+609050efddc1681d3a64a4ec1454003a each time, the same VUIDs as before); every line at most 86 columns; still 119 lines, so
+no @terminal range moved. Lines changed: 36 and 43 (finding 1), 54, 57, 67, 70 (case labels, findings 5 and 14).
+
+1. E  The 0 of "word 20 after the write" was a constant. measure78.cpp now has the shader read word 20 back through the
+   same descriptor straight after its write (reads.v[37]); the Data block is declared volatile, because without it the
+   compiler forwarded the stored 99 to the load (first rerun printed 99, a value that never reached memory). The null
+   cases now print what was measured: "length(): 0; no buffer for the write to reach; word 20 read back after it: 0"
+   (make.out 36, 43). Step 4: "No buffer is bound, so there was nothing for the write to land in; word 20, read back
+   through the same descriptor straight after the write, was 0." The non-null lines are unchanged (diffed).
+2. E  Test78Robustness.cpp: Everything()'s comment now "A device with everything, its alignments 4 and 16 so that the
+   rounding shows (the course's GPU has 1 and 1: Lesson 78, Step 2)"; test 1's "why" says Step 2.
+3. E  Step 10 @why: new row "02999 with the feature off too" (the rule's own words have no condition on the feature; the
+   layer stopped at 02998 for the offset of 16 and the range of 64, make.out 100-103, both rules are broken, the check
+   names both); last row now "the rule each problem breaks, as the layer names it".
+4. G  (a) STORAGE_BUFFER_DYNAMIC NullBufferInfo added to "A null buffer without the feature is reported" (3 problems);
+   (b) STORAGE_TEXEL_BUFFER with a null view added to "Images and texel buffers ..." (6 off, 1 on); (c) new test "A
+   write with no array of infos for its type is not looked at" (two buffer writes, an image and a texel buffer write,
+   all arrays null; expects nothing reported). A learner who reads through the null pointer would crash: on Linux the
+   call runs in a forked child (NullInfosOutcome: crash handlers reset to default in the child, exit codes 10/11, any
+   other end = crashed), so the mistake fails this test only; on Windows doctest catches the access violation and the
+   run goes on (TestMain's comment). Mutations added and run: "null: storage dynamic not looked at", "null: storage
+   texel not looked at", "null: buffer infos not checked for null", "null: image infos not checked for null": all
+   CAUGHT, 18 of 19, one FAILED line each, run complete. The reference passes 10 of 10 repeated runs of L78+L79
+   (29 of 29 each), so the fork is stable.
+5. G  Step 1's table: a row for robustImageAccess (Vulkan 1.3, from VK_EXT_image_robustness), quoting its description
+   ("replaced as described in Texel Replacement, with either (0,0,1) or (0,0,0) values inserted for missing G, B, or A
+   components based on the format", read in the vulkan package's copy of the VK_EXT_image_robustness text on Hackage,
+   a source outside this machine). measure78 case 11 relabelled "robustImageAccess and robustImageAccess2". Step 3 now
+   names case 10 and says its words also allow (0,0,0).
+6. G  Step 4 now shows the off run as a second @terminal (make.out 97-119) instead of naming lines of a file the learner
+   does not have; every renders/ mention on the page says "the maintainer's measurement ... not in your copy of the
+   course", as other corrected lessons do. A course-wide sentence on the start page is the course owner's to add
+   (START-HERE.html is shared; not touched).
+7. G  Step 8 @why "chain.core only with robustBufferAccess" now says the program's other Vulkan 1.0 features go into
+   chain.core too, set before Build, since a second VkPhysicalDeviceFeatures2 is a FRG_ASSERT (the header's words),
+   with Lesson 77's app (shaderInt64 in its own VkPhysicalDeviceFeatures2) as the example.
+8. G  "A plan is chained into the builder ..." now runs under test::ExpectAssertions and CHECKs fired.empty() with the
+   assertion's message. The GPU test also applies the plan first to a DeviceBuilder that is never built, under
+   ExpectAssertions, and REQUIREs no assertion before the real builder (otherwise the same mistake aborted there).
+   Mutation "apply: core given twice" (chain.core added again in the robustness2 branch): before the GPU-test change it
+   was CRASHED ("13 of 19"); now CAUGHT, 17 of 19, two FAILED lines, run complete.
+9. G  Comment on the CHECK in test 14, and "Done when" says the write check cannot fail on the course's GPU (dropped
+   without robustness too, Step 2) and that the reads past the range are what tell.
+10. S Step 4: "the layer reported the descriptor write (02998) and the dispatch (08114)".
+11. S Step 10 item 3: "a problem whenever the view is VK_NULL_HANDLE, feature or not, ending ...-07683".
+12. S Step 5: "exactly what was asked for, and what Vulkan requires with it (the next decision)".
+13. S Step 1's robustImageAccess2 row quotes the feature's description: "Out of bounds image load, sample, and atomic
+    operations from images will return zero values, with (0,0,1) values inserted for missing G, B, or A components
+    based on the format" (Hackage's copy of the VK_EXT_robustness2 text).
+14. S measure78 case 12 relabelled "no image, robustImageAccess2 and nullDescriptor on"; Step 3 names both.
+15. S Fixit 78a page.md @output: the layer's sentence names both conditions whenever either fails; here only the range is
+    wrong. Also (Lesson 79's finding 12) that each layer line ends in the engine's file and line, Reference.cpp here.
+16. S Robustness.hpp comment: reading bytes inside the rounded range "is what the rounding means, not seen on the
+    course's GPU, whose alignments are 1"; rounding figure caption "(not seen here)". Rendered with chromium and looked
+    at: fits its frame.
+17. S Step 7 item 4: "Without the extension, return: the three features false and both alignments 1, the structure's
+    defaults."
+
+Checks run:
+- mutations.py (now prints CAUGHT / CRASHED / MISSED, JOBS=1): 41 mutations, 39 CAUGHT, 0 CRASHED, 2 MISSED (the two
+  the page names). The page's sentence updated (41, 39, none crashed).
+- simulate.py every, then run 78: steps 0/7/8/9/10: 0, 1, 6, 8, 15 of 15; final 15 of 15; upto exit 0.
+- verify_fixits.sh 78a: ok (broken: not passing; fixed: PASS); broken.txt now ends its layer lines Reference.cpp:5277.
+- build.sh 78: no bare names, signatures all found, 0 navigation faults, 0 diagram collisions, 0 prose faults; term
+  links read, each in its sense.
+- The new spec quotations were read on Hackage's copies of the Vulkan texts (outside this machine), as the reviewer did
+  for the others.

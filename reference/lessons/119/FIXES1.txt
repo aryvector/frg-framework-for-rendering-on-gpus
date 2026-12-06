@@ -1,0 +1,89 @@
+FIXES1 of Lesson 119 "The ray tracing pipeline builder" (the fixes to REVIEW1's 20 findings, 8 November 2026)
+
+Files changed: frg/tests/Test119RtPipelineBuilder.cpp, frg/include/frg/RtPipelineBuilder.hpp (then HEADERS.md and
+Frg.hpp regenerated), answer/src/RtPipelineBuilder.cpp and the same code in refimpl.cpp (Edit, the Lesson 119 Build
+only), lesson.md, diagrams.py, renders/mutations.py, renders/mutations.out, renders/layout_reuse.out (new), sim/
+(regenerated). Backups: /tmp/work-0/rev119/bak.
+
+1. E  fixed. The test file has a new NoAssertions guard. It installs an assertion handler that records, instead of the
+   default abort, and fails with CHECK_MESSAGE at the end of the test, naming the assertion. Every test that adds
+   stages it expects to be accepted uses it: 18 CPU tests and the 4 GPU tests. Measured with 'stage: callable not ray
+   tracing': before, 11 of 27 passing and 14 not run (SIGABRT); now 26 of 28, two FAILED, nothing crashed, nothing not
+   run.
+2. E  fixed. "Build refuses ..." now gives both builders the shaders' set layout. A RequireAssembled check before each
+   Build (see 3) stops a wrong assembly before Vulkan sees it. The test's description no longer says that "some drivers
+   crash on" these: that was never measured. It now cites the measured recursion 32 of 31 built with success (make.out
+   case 5). The hit shader in a general group is kept; it was measured to fail cleanly. Measured: 'setter: recursion
+   ignored' 24 of 28, 'validate: general kind unchecked' 25 of 28, 'build: validation skipped' 27 of 28, all FAILED,
+   none crashed (before: 5, 5 and 5 not run).
+3. E  fixed. A new helper, RequireAssembled(builder, stages, groups), assembles the builder's description with a probe
+   layout handle. It REQUIREs the layout, the counts and the pointers before any Build in the four GPU tests.
+   Measured: 'assemble: no layout' 23 of 28, all FAILED, no crash (before: 7 not run, SIGSEGV).
+4. G  fixed. REQUIREs on the sizes before indexing: groups in general, triangles and procedural; stageCount and
+   groupCount in the create-info test; stages in "the shaders" (now REQUIRE size 4).
+5. E  fixed. Step 2: "The stride between records must be a multiple of 16, the handle alignment; here it is 32, one
+   handle, so no record runs into the next. Each region starts at a multiple of 32, the base alignment."
+6. E  fixed. Step 1: "Any-hit and intersection stages come in Lessons 121 and 122. A callable stage, which another
+   shader calls with executeCallableEXT, has a general group of its own and a region of the table (Lesson 123); the
+   course writes none." Lessons 121, 122 and 123 checked (titles and content).
+7. E  fixed. Header: "Validate checks the specification's rules for groups (VUIDs 03474 to 03479) and its recursion
+   limit (03589) in the engine's own words, and one rule of the engine's: a ray generation group to start rays." All
+   six VUIDs and 03589 exist in validusage.json.
+8. E  fixed. Header, RtPipelineAssembly: "... to break one on purpose, as Lesson 119's measurements do to the same
+   Vulkan structures (in plain Vulkan: renders/measure119.cpp)."
+9. E  fixed. Header, Build: it now says what the code does. It refuses what Validate reports (InvalidArgument, one
+   sentence a line); it makes the layout unless given one and never destroys one given; a negative VkResult is
+   VulkanCallFailed; without the extension, ExtensionMissing. FRG_CHECK is gone from the text.
+10. G fixed. "Shaders come from a path, code or a module" (title unchanged) now also adds a ShaderCode and a file with
+   defines, and checks the SPIR-V, the stage and the defines. There is a new GPU test, "Stages given as SPIR-V or as a
+   file are made into modules for the pipeline". It builds the ray generation stage from SPIR-V in memory and the miss
+   stage from a .spv file written to the temp folder. New mutations, all CAUGHT: 'stage: code SPIR-V not kept', 'stage:
+   code stage not kept', 'stage: defines not kept', 'build: modules not kept', 'build: SPIR-V ignored'. 24 tests now
+   (Step 7 "All 24", Done when "all 24 ... Four need a GPU", the @tests table).
+11. G partly fixed; the rest cannot be tested safely here. I wrote a GPU test that built with SetLayout, destroyed
+   the first pipeline and built again with the same layout. With the mutation 'build: your layout destroyed' the layer
+   reported VUID-VkRayTracingPipelineCreateInfoKHR-layout-parameter and the test process then crashed with SIGSEGV, 6
+   tests not run (kept in renders/layout_reuse.out). So that part was taken out: a learner's mistake would end the
+   run. The mutation stays in the list, MISSED, and the page says so and why (Step 14's mutation sentence). The cache,
+   the debug name and push constants reaching the layout are still untested on the GPU: none of them can be observed
+   from a test without a capture tool or a shader that reads push constants. Left as a gap; the course owner can decide
+   whether a push-constant shader in Test119Spirv.hpp is worth it.
+12. G fixed. The per-stage flags and specialization code (no public function can set them) is taken out of Build in
+   the answer and in refimpl.cpp. So are Step 13 item 6's words and the "reserved specializations" why row. The answer
+   no longer includes PipelineVariants.hpp or <initializer_list>; refimpl's shared include lines are left as they are.
+13. G fixed. Step 3: "The layer reported four errors of three rules, each rule printed once". The fields figure says
+   "four errors of three rules".
+14. S fixed. The test comment: "laid out as Lesson 119's measurements lay it out: one record a region, each region at
+   the base alignment".
+15. S fixed: the second include of frg/RtPipelineBuilder.hpp is gone (<fstream>, <iterator> and <vector> added for the
+   new code). Not changed: the namespace test90 in Test119Spirv.hpp. It comes from the generator, and renaming it
+   touches generators/ and Lesson 123's tests, which are not mine.
+16. S fixed. Build now looks up vkCreateRayTracingPipelinesKHR first, then reads the properties and validates (answer
+   and refimpl). Step 13 items 2 and 3 are swapped, with a new why row, "the function first"; Step 6's Build bullet
+   says the same. The mutation 'build: validation skipped' still applies, and is CAUGHT.
+17. S fixed. The why row now reads: "both are valid; a null pDynamicState is how the create-info says "none", and the
+   test checks the pointer".
+18. S fixed. The include list is the answer's: no PipelineVariants.hpp, no <initializer_list>.
+19. S fixed. Step 9 item 3 spells out VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR and
+   ..._PROCEDURAL_HIT_GROUP_KHR.
+20. S fixed. The route figure: "Steps 1 to 6, measured and decided".
+
+Also: Step 13 has a new why row, "a layout of yours never destroyed", and Step 14 has the mutation sentence: "Of 38
+small changes ..., 37 were caught ...; the one missed ..." (counted from mutations.out: 37 CAUGHT, 1 MISSED, plus the
+unchanged line).
+
+What I ran
+- mutations.py with all 38 mutations, through a copy that keeps each raw output. Unchanged 28 of 28. 37 CAUGHT, 1
+  MISSED ('build: your layout destroyed'). No raw output has CRASHED or "not run" in it. Installed as
+  renders/mutations.out.
+- simulate.py every, then the cache removed, then simulate.py run 119: steps 0/8/9/10/11/12/13 give 0/2/5/7/11/20/24
+  of 24; final 24 of 24; upto exit 0. The @terminal sim/step-0.txt range moved from 3-77 to 3-81 (24 tests, 20
+  functions).
+- sync_test_titles.py and make_headers_md.py: up to date.
+- The answer against refimpl.cpp's Lesson 119 section, blank lines and the two helper names aside: identical in code.
+- build.sh 119: signatures all found, 0 navigation faults, 0 text collisions or texts outside their frame, 0 prose
+  faults, no bare names. Two term links of "layout" in the image-layout sense were wrapped [[layout]] with
+  wrapterm.py, and the build rerun. The figures render without overlaps.
+- verify_fixits.sh 118a and 119a: ok (phase 1). Unchanged since.
+- The reference apps of Lessons 120 to 122 build their pipelines with this Build: their RunApps runs after the change
+  pass (see 120 and 121 FIXES1).

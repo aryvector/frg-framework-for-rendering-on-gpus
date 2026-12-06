@@ -1,0 +1,149 @@
+D_NOTES, Lesson 75 "Buffer device address" (job D, 11 November 2026)
+
+Steps: the old Step 7 (the app: six new things in its job, nine @write items) is split in two (pilot item G):
+Step 7 "The device and the data" {think} (13 rules in four groups) and Step 8 "The push constant and the dispatch"
+{quick} (3 rules). The shader is Step 9 (was 8) {think}, Run it Step 10 (was 9). Every build step is @job, @idea,
+(@figure), @rules, @checks, @hint, @pseudo, @mine, @seen. Before renumbering I grepped every lesson.md, fixits/, the
+course's fixit/, practice/ and the apps READMEs for "Lesson 75, Step" and "lesson:75#": only fixit 75a cites Step 3
+(Part 1), unchanged. Changed with the split: the route figure (six boxes), Step 6's table (main.cpp 7, 8; shader.comp
+9), the time line ("three steps and a run").
+
+No shader was given: apps/lesson75/ holds README.md and expected.spec. answer/main.cpp: markers only. Lesson 71's
+pipeline line and dispatch line are a stand-in "step 7 until 8" (what a learner has after copying Lesson 71's app),
+Lesson 75's pipeline with its push constant range, its dispatch and the vkCmdPushConstants are "step 8"; answer/
+shader.comp: step 8 -> step 9. Without markers both files equal /tmp/bundle/reference_apps/lesson75 (checked with
+appsim.at_step); the reference app is untouched. Backups: /tmp/work-0/d707175/75/ (*.preD, sim.preD, answer.preD,
+renders.preD, reference_app.preD).
+
+appsim re-run (FRG_NO_RECORD=1, nice -n 10; 1 '"frg/' in the old chunks.json):
+  step  0: stopped at stage 2
+  step  7: stopped at stage 3
+  step  8: stopped at stage 3
+  step  9: all five stages, 5 of 5 image checks
+step-7 equals the old step-7 and step-9 the old step-8 (masked), so the kept @seen notes hold; Step 8's @seen is new
+("Stages 1 and 2 pass; stage 3 still waits for the shader", step-8.txt). 0 '"frg/' in chunks.json and on the page.
+lessons/images/75-step-9.png is new; the old 75-step-8.png (byte-identical to it) is no longer produced or cited:
+moved to /tmp/work-0/d707175/75/75-step-8.png.stale.
+
+Facts moved: every old @why row is a rule's reason (shaderInt64 with its VUID; SetDeviceAddresses, 03339; the usage,
+02601 and DeviceAddress's refusal; 16 bytes an object; (3i) % 4; Flush and coherence; push constant at 0, offset a
+multiple of 8; DispatchFor({W, 1, 1}) and Lesson 71's line crashing; groups of 8; uint64_t and the cast,
+OpConvertUToPtr; a reference inside the struct; buffer_reference_align = 16 and the 256 alignment; std430 and vec4;
+not const). The old @write items are the @pseudo of Steps 7 to 9, exact strings kept ("lesson75", "Buffer device
+address", "Writing the materials failed", "Writing the objects failed", "Flushing the data failed", "Asking the
+materials' address", "Asking the objects' address").
+
+Contract (pilot item 6): buffer references are new syntax in this lesson, so Step 9's job gives the three reference
+declarations (Material, Object, Objects) as a code block, labelled as the contract with the app's bytes, and explains
+each in words; the README gives the same block under "Given". Measured: the one-line forms compile to SPIR-V identical
+to the answer's (glslangValidator + spirv-dis, diff empty). The push constant block, the extensions, the group size,
+the image and main are the learner's, in words in the rules.
+
+Added, with evidence:
+- renders/variants.py, five variants appended (ONLY= runs on /tmp/work-0/d707175/course; variants.out's first 104
+  lines unchanged): groups of 64 in the shader: code 139 (lines 105-119); the pipeline without its push constant range:
+  VUID-VkComputePipelineCreateInfo-layout-07987 and VUID-vkCmdPushConstants-offset-01795, code 139 (120-136); no
+  vkCmdPushConstants: VUID-vkCmdDispatch-maintenance4-08602, code 139 (137-152); no Flush: passes 5 of 5 (153-162);
+  buffer_reference_align left out: passes 5 of 5 (163-171). Rules in Steps 8 and 9, rows in Step 5's table, README.
+- renders/align.sh, align.txt (new): with and without buffer_reference_align = 16 the SPIR-V is the same, both loads
+  "Aligned 16": glslang's default. Step 9's rule now says so, and why to write it anyway.
+- renders/pushref.sh, pushref.txt (new): the push constant declared as the reference type itself compiles but has no
+  OpConvertUToPtr, and stage 3 fails 0 of 1: the reason the rule asks for a uint64_t and a cast.
+- The alignment rule (Step 7, "Where the addresses fall"): the specification's "an integer multiple of
+  VkPhysicalDeviceLimits::minStorageBufferOffsetAlignment" for a buffer with storage usage (chapters/resources.adoc
+  8250-8252, "Resource Memory Association"); this GPU's limit is 0x10 (vulkaninfo). A device may report less than 16,
+  so on such a device an address could fall off the 16 the shader assumes: checked only by reading it.
+- VUIDs checked in validusage.json: VkBufferDeviceAddressInfo-buffer-02601, vkCmdPushConstants-offset-01795,
+  vkCmdDispatch-maintenance4-08602, vkQueueSubmit2-commandBuffer-03878. Device.hpp's sentences on a
+  VkPhysicalDeviceFeatures2 given to AddExtensionStruct quoted from the header.
+- Cross-references looked up: Lesson 06 Step 15 (SetBufferDeviceAddress, AddExtensionStruct), Lesson 11 Step 12
+  (AllocatorBuilder, SetDeviceAddresses), Lesson 15 Steps 15 and 18 (Write, DeviceAddress), Lesson 16 Step 13 (Flush),
+  Lesson 21 Step 25 (ComputePipelineBuilder::AddPushConstantRange), Lesson 04 (a push_constant block in its shader).
+- Step 8's idea first said "the push constants are the one place the shader can find a number without a descriptor"
+  (item M): false (specialization constants); now "a few bytes the app records with the commands".
+
+Rule (1) of this job: the correct app's checks are fixed colours; every address it follows is in its buffers. What
+differs on Windows: crashes here are signal 11; there a wrong address is undefined (device lost, a wrong write, or by
+luck the right picture): said on the page (Step 5 paragraph, Step 8 rule, Run it) and in the README, not measured. The
+two variants that pass here (no Flush, no align) are said to pass because of this GPU's coherent memory and glslang's
+default, measured, and the page asks for both anyway.
+
+Technique and checks (D): an address followed is checked (stage 3's cast, stage 5's colours: the objects do not point
+at the materials in order, so indexing the materials fails 2 of 5). Nothing in the scene needed changing.
+
+README (apps/lesson75/README.md): rewritten as the assignment (Given, with the contract block; What the checks depend
+on, in the page's words: the features, the allocator, the usages, the colours in order, each object's 16 bytes and the
+offset in bytes from the materials buffer's address, the push constant range, the dispatch, the uint64_t and its cast;
+What the checks cannot see: the old paragraph, the device-lost note, the two measured passes, the alignment).
+
+Spec: expected.spec unchanged.
+
+Dependent lessons: Lessons 76 and 77 copy this app ("Copy your apps/lesson75/main.cpp", their Step 7). The app and
+shader are unchanged, so nothing reaches them; neither cites a Step of Lesson 75 by number.
+
+Checks: bash lessonkit/build.sh 75: built, 0 faults of every kind, 0 flagged names, signatures all found. Term links
+read: wrapped "layout" (a byte layout, not an image layout) and "extensions" (GLSL's, not Vulkan's); "Step 1's two
+steps" reworded so it does not read as steps of the page. grep: no @write, @why, frg forms, include list, "copy it".
+Shipped with ship_lessons.py 75 (align.sh, align.txt, pushref.sh, pushref.txt, variants.py, variants.out; each script
+says in its first lines what maintainer files it needs). Screenshots, every held part opened (9), 390 and 1280 px:
+overflow 0, no script errors: /tmp/work-0/d707175/shots/75-390.png, 75-1280.png; figures at 390 px shots/f75-*.png
+(the chain figure scrolls in its own box).
+
+Could not verify here: Windows/MSVC; a GPU with memory of its own (what a wrong address does there); a device whose
+minStorageBufferOffsetAlignment is below 16.
+Independent review: scheduled by the maintainer; not done until REVIEW_D.txt is settled.
+
+FIX ROUND (11 November, answers REVIEW_D.txt)
+1 [E] No Flush: the reason was wrong. HostVisible asks only for HOST_VISIBLE | HOST_COHERENT (refimpl.cpp 5726; Lesson
+  11's table, Lesson 16 line 518), and such a type always exists for a buffer ("mappable coherent memory can always be
+  attached to these objects", resources.adoc 8193). So these buffers are coherent on every GPU and Flush makes no Vulkan
+  call (MemoryAllocator.hpp, "Coherent memory ...: success, and no Vulkan call at all"). Step 7's rule, Step 5's row and
+  the README now say so; the non-coherent case is gone, and the rule says to write Flush anyway, for memory that is not
+  coherent (HostCached's second choice, Lesson 16 line 519).
+2 [E] Run it: the false "the app's files are the ones the Windows run used" is gone. The Windows run of 10 November
+  predates both 11 November changes to the app (the include lines; the alignment check below) and has not been repeated.
+3 [G] Alignment, now a checked rule. answer/main.cpp (step 7) and /tmp/bundle/reference_apps/lesson75/main.cpp: after
+  both addresses, "if (first % 16u != 0u || tableAddress % 16u != 0u) Fail("An address is not 16-byte aligned");" with a
+  two-line comment. The answer without markers equals the reference app (checked). Measured: the reference app passes
+  5 of 5 (variants.out 1-10, appsim step 9); the materials' address taken 4 bytes on stops at stage 4, code 1, "An
+  address is not 16-byte aligned" (variants.out 185-197). renders/addr75.py and addr.out (new): in the app the
+  materials' address % 256 = 64 and the table's 128, both % 16 = 0; vulkaninfo minStorageBufferOffsetAlignment 0x10.
+  The rule now cites vkGetBufferDeviceAddress ("The returned address must satisfy the alignment requirement specified
+  by VkMemoryRequirements::alignment", descriptorsets.adoc 5544) and resources.adoc 8252, says the limit may be any
+  power of two up to 256 (limits.adoc 5034, a max limit) and as small as 4 on some AMD drivers (RADV reports 4, the
+  reviewer's source; the learner's driver not checked), and says Step 2's multiples of 256 were the measurement's own
+  buffers. README: the alignment bullet moved from "cannot see" to "depends on", as the checked rule.
+  Dependent lessons: Lessons 76 and 77 copy this app ("Copy your apps/lesson75/main.cpp"), so a learner brings the one
+  line along. In 76 it still holds (the same two buffers). 77 makes the app a benchmark and takes out "the materials and objects" (its
+  page, line 189), so the check line must go with them; 77's list of what is taken out does not name it yet. Their reference apps do not have the line. Not
+  changed (not my lessons); for the maintainer.
+4 [S] Taken: the push constant declared as Objects itself. renders/pushref75.py and pushref.txt (new; replace
+  pushref.sh, removed from renders/ and from the course's lessons/renders/75/): stage 3 fails 0 of 1 (no
+  OpConvertUToPtr); with that one check left out of a copy of the spec the whole app passes 5 of 5 with no validation
+  message. Step 9's rule says it is valid and common, and why the course asks for the cast.
+5 [S] Taken (item M): vkCmdPushConstants "before the dispatch"; the push constants belong to the layout, so any place
+  before the dispatch does.
+6 [S] Taken: the sType in Step 7's shaderInt64 rule, measured (variants.out 174-184: VUID-VkDeviceCreateInfo-pNext-pNext
+  and VUID-VkShaderModuleCreateInfo-pCode-08740). README too. New rows in Step 5's table for both new variants.
+7 [S] Taken, way (a): Step 7's and Step 8's @checks notes say that nothing of either can be run until Step 9, and how
+  their mistakes then show (the VUIDs of Step 5's rows 4 to 6, the sType's VUID, the alignment message; Step 8's three
+  crashes and which VUID comes before each). Way (b), the shader before the push constant, not taken: it renumbers the
+  steps again for one stage-4 message.
+8 [S] Taken with 3: the README's alignment bullet is now a rule under "What the checks depend on".
+Not a finding, taken: the stride mistake's old reason ("object 1 then reads object 0's two zero uints as its address")
+  is back in Step 9's rule.
+Also (brief item S): two expected.spec hints printed answer lines ("Read objects.o[i].material, not a material array.",
+  "Objects(push.objects), with uint64_t objects in the push constant block."); now "Follow object i's material
+  reference; do not index the materials by i." and "Keep the table's address a 64-bit number in the push constants, and
+  cast it to the table's reference type in the shader." Because the app changed, variants.py was re-run whole (16
+  variants, variants.out now 197 lines): every old variant gives the same stages and messages as before (compared with
+  timestamps and handles masked); the i % 4 block is one line longer (the new hint wraps), so every later citation moved
+  by one and was updated.
+Also: "Nothing checks either address on the way" -> "Nothing in Vulkan checks ...; the app's check covers only alignment"
+  (page and README).
+appsim re-run (FRG_NO_RECORD=1, nice -n 10): step 0 stage 2; step 7 stage 3; step 8 stage 3; step 9 all five stages,
+  5 of 5. @seen notes still hold.
+Term links: "module layout" wrapped [[layout]]. Shipped with ship_lessons.py 75 (addr.out, addr75.py, pushref.txt,
+pushref75.py, variants.out, variants.py). Rebuilt with build.sh 75: 0 faults, 0 flagged names, signatures all found; no
+'"frg/' on the page. Probe, every held part opened (9), 390 and 1280 px: overflow 0, no errors
+(/tmp/work-0/d707175/shots/r2-75-390.png, r2-75-1280.png).

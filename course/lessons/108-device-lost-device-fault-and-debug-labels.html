@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>108. Engine: Device lost, device fault and debug labels — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 108: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 108 · Device lost, device fault and debug labels</p>
+<p class="rail-sub">Part 4 · Chapter 5 · Session 2</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">When the GPU goes wrong</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: a name in a message</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: labels, and what the layer makes of them</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">Measured: device faults, and the device lost</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">What the framework decides</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">Names and labels</span><span class="count">3/8</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">A queue's labels</span><span class="count">5/8</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind think"></span><span class="n">9</span><span class="t">A device fault</span><span class="count">8/8</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 108 · Part 4 · Chapter 5 · Session 2</span></div>
+<div class="eyebrow">Part 4 · Chapter 5 · Engine</div>
+<h1><span class="emoji">🏷</span>Engine: Device lost, device fault and debug labels</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 107, about ten minutes. A colleague's overlap rule says every command a culling pass laid down
+overlaps the next. Before you open a hint, say which slot <code>firstInstance + instanceCount</code> names.</p>
+<div id="fixit-107a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 107a: Every draw overlaps the next</strong><span class="fixit-who">a colleague's overlap rule</span></div>
+<p>A colleague's <code>Overlap.hpp</code> is a CPU copy of Lesson 107's overlap rule, for a test of a culling pass's output: "two
+commands overlap when each one's range reaches the other's". On commands that sit side by side in the instance list,
+every one is flagged. <code>main.cpp</code> takes the three commands Lesson 93's generation made, triangles in slots 0 to 9, quads in
+10 to 20, diamonds in 21 to 31, and one pair that does share slots, and asks the colleague's <code>Overlap</code> of each pair. It
+passes when it answers as the slots do. It needs no engine. Fix <code>Overlap.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 107a · Every draw overlaps the next
+
+[1/3] building
+[2/3] running
+
+triangles and quads              slots  0 to  9 and 10 to 20: overlap   &lt;- wrong
+quads and diamonds               slots 10 to 20 and 21 to 31: overlap   &lt;- wrong
+triangles and diamonds           slots  0 to  9 and 21 to 31: apart
+two commands over slots 5 and 6  slots  4 to  6 and  5 to  6: overlap
+FAIL: 2 of 4 pairs answered wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The triangles and the quads overlap, it says, and the quads and the diamonds: two pairs that share no slot.</p><p>Run it from the course folder: <code>FixIt.bat 107a</code> on Windows, <code>./FixIt.sh 107a</code> on Linux. The code is in <code>fixit/107a-every-draw-overlaps-the-next</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 107, Step 8: in the overlap test, is the comparison <code>&lt;</code> or <code>&lt;=</code>, and what is <code>firstInstance + instanceCount</code>?</p></details><details><summary>Hint 2: what it means</summary><p><code>firstInstance + instanceCount</code> is the slot after the last one drawn: the triangles' 10 is the quads' first, not the
+triangles' last. With <code>&lt;=</code>, a range that ends where the next begins counts as reaching it, and every command a culling
+pass lays down after another is flagged. Strictly less: each start before the other's end.</p></details><details><summary>Answer</summary><pre><code>    return a.firstInstance &lt; b.firstInstance + b.instanceCount &amp;&amp; b.firstInstance &lt; a.firstInstance + a.instanceCount;
+</code></pre>
+<p>Both comparisons strict, since both ends are one past the last slot. The same reason makes the range rule <code>&lt;=</code>: a range
+whose end equals the list's size ends at the slot after the list's last, so it still lies inside the list.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 108 · Device lost, device fault and debug labels
+
+  8 of 8 passing.</code></pre></div>
+<p>What helps when work on the GPU goes wrong. <strong>Names</strong> for Vulkan objects, which the layer's reports then list;
+<strong>labels</strong> for regions of command buffers and queues, kept balanced over a queue's submissions; the <strong>device lost</strong>
+recognised; and a <strong>device fault</strong>, the GPU's own account of what it was doing, read and described. Measured first, on
+the course's GPU: one mistake reported without names and with them, labels in the layer's reports and the layer's
+checks of them, and what the GPU offers of device faults. Then <code>Diagnostics.cpp</code>.</p>
+<p><strong>Time:</strong> about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l108-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l108-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="8" y="22" width="160" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="88.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="88.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">what helps, measured</text>
+  <line x1="169" y1="47" x2="175" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-route)"/>
+  <rect x="176" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="211.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="211.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="247" y1="47" x2="253" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-route)"/>
+  <rect x="254" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="314.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="314.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">names and labels</text>
+  <line x1="375" y1="47" x2="381" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-route)"/>
+  <rect x="382" y="22" width="120" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="442.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="442.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">a queue&#x27;s labels</text>
+  <line x1="503" y1="47" x2="509" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-route)"/>
+  <rect x="510" y="22" width="110" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="565.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 9</text>
+  <text x="565.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">a fault</text>
+  <line x1="621" y1="47" x2="627" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-route)"/>
+  <rect x="628" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="663.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 10</text>
+  <text x="663.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · When the GPU goes wrong">
+<h3><span class="num">Step 1</span>When the GPU goes wrong</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A mistake the layer catches comes with a report, and the report lists its objects by their handles: each a number
+that says nothing about which buffer of yours it was. <code>vkSetDebugUtilsObjectNameEXT</code> gives an object a name. You have used it
+since <a href="15-buffers-and-staging.html#step-11">Lesson 15</a>: <code>Device::SetObjectName</code> calls it, and <code>Buffer</code>, <code>Fence</code> and <code>CommandPool</code> pass
+it their <code>debugName</code>. This lesson adds labels, from the same extension, <code>VK_EXT_debug_utils</code>.</p>
+<p>A mistake the layer cannot see shows up on the GPU: a shader that reads out of bounds, a command that runs too long. The
+driver may then lose the device: from then on, the calls that can report it may return <code>VK_ERROR_DEVICE_LOST</code>, and the
+work in flight is gone.
+What is left to go on is where the work was. <strong>Labels</strong>, <code>vkCmdBeginDebugUtilsLabelEXT</code> and its end, mark regions of
+a command buffer, "frame", "shadows", so that a capture tool, a profiler or a crash report can say which region was
+running; <code>vkCmdInsertDebugUtilsLabelEXT</code> marks a single point in one, a point label. <strong><code>VK_EXT_device_fault</code></strong> lets the application ask the device, after it is lost, what happened: the addresses
+it faulted on, their kind, and a vendor's own codes.</p>
+<div class="fig"><!-- diagram:l108-labels -->
+<svg viewBox="0 0 760 176" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l108-labels" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one queue, three command buffers submitted in order</text>
+  <rect x="20" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="135.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 1</text>
+  <text x="135.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;frame&quot;</text>
+  <text x="135.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;shadows&quot;</text>
+  <rect x="265" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 2</text>
+  <text x="380.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <text x="380.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;lighting&quot;</text>
+  <line x1="252" y1="65" x2="263" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-labels)"/>
+  <rect x="510" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="625.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 3</text>
+  <text x="625.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <text x="625.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <line x1="497" y1="65" x2="508" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-labels)"/>
+  <text x="20" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: frame &gt; shadows</text>
+  <text x="265" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: frame &gt; lighting</text>
+  <text x="510" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: (none open)</text>
+  <text x="20" y="162" text-anchor="start" font-size="12" fill="#2D3748">A region may begin in one command buffer and end in another; over the queue, every end needs one open.</text>
+</svg></div>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: a name in a message</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: a name in a message">
+<h3><span class="num">Step 2</span>Measured: a name in a message</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>One mistake, a fill at offset 2, which must be a multiple of 4, reported once with no names, and once with the buffer
+named "particles", the command buffer named "frame 12", and the fill inside two labels (<a href="renders/108/measure108.cpp"><code>renders/measure108.cpp</code></a>, run
+by <a href="renders/108/make.sh"><code>renders/make.sh</code></a>; what it printed is in <a href="renders/108/make.out"><code>renders/make.out</code></a>, without the loader's own "Loader Message" lines, and
+its error output, which was empty, in <a href="renders/108/words.out"><code>renders/words.out</code></a>).</p>
+<p>Every measurement of this lesson ran with validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan
+1.4.318). This program's messenger hears errors only and returns <code>VK_FALSE</code>: the layer reports and the call goes on,
+except in cases 11 and 12, which say so. <code>make.out</code> does not print the layer's version; <a href="renders/108/make.sh"><code>renders/make.sh</code></a> sets that
+layer up before it runs, and <a href="renders/108/probe108.out"><code>renders/probe108.out</code></a> (Step 3) and <a href="renders/108/mutations.out"><code>renders/mutations.out</code></a> print it in their first
+line.</p>
+<pre><code>1. A fill at offset 2, which must be a multiple of 4: no names, no labels
+    the layer: VUID-vkCmdFillBuffer-dstOffset-00025
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+      object 1: VkBuffer, no name
+2. The same, the buffer named "particles", the command buffer "frame 12",
+   inside the labels "frame" and "upload"
+    the layer: VUID-vkCmdFillBuffer-dstOffset-00025
+      the text names "particles": no; a label: no
+      command buffer labels: "upload", "frame"
+      queue labels: none
+      object 0: VkCommandBuffer, named "frame 12"
+      object 1: VkBuffer, named "particles"</code></pre>
+<p>The names changed the report's objects, not its text. The layer, version 1.4.357, lists two objects for the fill, the
+command buffer and the buffer, and in case 2 each carries its name, "frame 12" and "particles"; the text does not name
+the buffer. So a messenger that wants names in its log prints the objects' names (<code>pObjects[i].pObjectName</code>), and the
+test checks the objects. <a href="15-buffers-and-staging.html#step-7">Lesson 15</a> measured the same with a buffer named <code>named-probe</code>. Case 2's
+report also lists the command buffer's two open labels, "upload" and "frame": Step 3 finds out when labels appear.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: labels, and what the layer makes of them</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: labels, and what the layer makes of them">
+<h3><span class="num">Step 3</span>Measured: labels, and what the layer makes of them</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Three more reports, each with labels open around the mistake: a one-time command buffer submitted twice inside the queue
+label "submit 7"; a dispatch with no pipeline bound, in the command buffer "frame 12", inside "frame" (with a colour)
+and "upload", after the point label "here"; and a submit with a fence that is already signalled, inside "submit 7" and
+again after that label ended:</p>
+<pre><code>3. A one-time-submit command buffer submitted twice, the queue inside the label
+   "submit 7"
+    the layer: UNASSIGNED-DrawState-CommandBufferSingleSubmitViolation
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+4. A dispatch with no pipeline bound, in the command buffer "frame 12", inside
+   "frame" (a colour) and "upload", after the point label "here"
+    the layer: VUID-vkCmdDispatch-None-08606
+      the text names "particles": no; a label: no
+      command buffer labels: "here", "upload", "frame" (colour 1, 0.5, 0, 1)
+      queue labels: none
+      object 0: VkCommandBuffer, named "frame 12"
+5. A submit with a fence that is already signalled, the queue inside the label
+   "submit 7"; then the same after that label is ended
+  inside "submit 7"
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: "submit 7"
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+  after it ended
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name</code></pre>
+<ul>
+<li><strong>Case 3</strong> lists one object, the command buffer, which has no labels of its own; the queue is not among its objects,
+  so "submit 7" is not listed either.</li>
+<li><strong>Case 4</strong>'s object is the command buffer, and the layer, version 1.4.357, lists its labels in the reverse of the
+  order they were recorded: the point label "here", then the begun regions innermost first, "upload" before "frame",
+  with "frame"'s colour. The command buffer's name, "frame 12", is there too.</li>
+<li><strong>Case 5</strong>'s objects are the queue and the fence: "submit 7" is listed while it is open, and not after
+  <code>vkQueueEndDebugUtilsLabelEXT</code>.</li>
+</ul>
+<p>So a report carries a command buffer's labels when one of its objects is that command buffer, and the queue's when one
+is the queue: case 2's objects were the command buffer and the buffer, so its labels came too. The layer lists the
+innermost region first; the framework's <code>QueueLabels</code> will keep them the other way, outermost first (Step 8).</p>
+<p>These mistakes have a cost. A call the specification forbids is one no driver promises to survive, even one only
+recorded. Two accounts of that, neither rerun here and neither with a kept output. On the learner's AMD Radeon RX 9070
+XT (reported 9 November; the layer installed on that machine, its version not recorded, and a messenger that
+returned <code>VK_FALSE</code>, so the call went on to the driver) the
+course's test that repeats cases 4 and 5 crashed the whole test run right after the layer reported the dispatch with
+no pipeline, before any submit. And when this program first submitted one signalled fence twice (7 November, layer
+1.3.275 and an earlier lavapipe, the same <code>VK_FALSE</code> messenger), the program ended at the second submit. The lavapipe
+here now, Vulkan 1.4.318, took both and went on: case 13, below. A driver may take such a call, or may end the
+program. So the tests stop their mistakes in the layer: those that get their GPU from the tests' own
+<code>frg/tests/GpuDevice.hpp</code> do, and this lesson's two use a messenger of their own. (A few tests make their own
+instance and stop nothing, Lesson 10's among them.) A
+messenger that returns <code>VK_TRUE</code> for a report makes the layer, version 1.4.357, skip the call: a submit returns
+<code>VK_ERROR_VALIDATION_FAILED_EXT</code> (case 11, three submits of one signalled fence, all stopped, and the program went
+on), and a recorded command is left out (case 12: the fill at offset 2 wrote its bytes with <code>VK_FALSE</code>, none with
+<code>VK_TRUE</code>). The report itself comes first, labels and all (this lesson's label test reads "submit 7" from a report
+its own messenger stopped: Step 7); case 13 is the same submit given to the driver:</p>
+<pre><code>11. Case 5's submit three times with one signalled fence, the messenger returning
+    VK_TRUE for a report on vkQueueSubmit
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 1 returned VK_ERROR_VALIDATION_FAILED_EXT
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 2 returned VK_ERROR_VALIDATION_FAILED_EXT
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 3 returned VK_ERROR_VALIDATION_FAILED_EXT
+    the program went on
+12. Case 1's fill, 0xFFFFFFFF at offset 2 of a buffer of zeros, recorded and
+    submitted, the messenger returning VK_FALSE, then VK_TRUE, for every report;
+    bytes 0 to 19 read back
+  the messenger returning VK_FALSE
+    the layer: VUID-vkCmdFillBuffer-dstOffset-00025
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+      object 1: VkBuffer, no name
+    bytes 0 to 19: 00 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00
+  the messenger returning VK_TRUE
+    the layer: VUID-vkCmdFillBuffer-dstOffset-00025
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+      object 1: VkBuffer, no name
+    bytes 0 to 19: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+13. Case 5's submit twice with one signalled fence, the messenger returning
+    VK_FALSE, so the layer lets both reach the driver
+    the driver: llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.318
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 1 returned VK_SUCCESS
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 2 returned VK_SUCCESS
+    the program went on</code></pre>
+<p>What <code>VK_TRUE</code> does is up to the layer: "The callback returns a VkBool32, which is interpreted in a layer-specified
+manner. The application should always return VK_FALSE. The VK_TRUE value is reserved for use in layer development."
+So an application keeps <code>VK_FALSE</code>; a test that makes mistakes on purpose is the place to stop them. Another layer
+version may do otherwise, so the test checks the submits (both must return <code>VK_ERROR_VALIDATION_FAILED_EXT</code>).</p>
+<p>Then a label ended that was never begun, and one begun and never ended, each recorded and then submitted:</p>
+<pre><code>6. A label ended that was never begun: recorded, then submitted
+  recorded
+    the layer: nothing
+  submitted
+    the layer: VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+7. A label begun and never ended: recorded, then submitted
+  recorded
+    the layer: nothing
+  submitted
+    the layer: nothing</code></pre>
+<p>The layer, version 1.4.357, reports the end with none open (01912), with the command buffer as its object, but only
+when the command buffer is submitted, not while it is recorded. The label left open is not reported at all, recorded
+or submitted.</p>
+<p>That program's messenger hears errors only, so a warning would not show there. A second program,
+<a href="renders/108/probe108.cpp"><code>renders/probe108.cpp</code></a>, hears every severity and every type of message, with the same layer (its first line) and a
+messenger that returns <code>VK_FALSE</code>; it prints the first 160 characters of each message. Its case (a) is the end with
+none open, (b) the label left open, (b2) an end in a new command buffer after (b), and (c) a region begun in one
+command buffer and ended in the next, each submitted:</p>
+<pre><code>layer VK_LAYER_KHRONOS_validation spec 1.4.357
+(a) end with none open: recording
+(a) submitting
+    [sev 0x1000 type 0x2] VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912 | vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] (VkCommandBuffer 0x5592bd3cee30) contains vkCmdEndDebugUtilsLabelEXT that does not have a matching vkCmdBeginDeb
+(b) label left open: recording
+(b) submitting
+(b2) a fresh queue state? end in a new command buffer after (b), submitted
+(c) begin in one command buffer, end in the next, each submitted in order</code></pre>
+<p>Only (a) gets a line: the error 01912, at the submit. Nothing is said at any severity about the label left open, and
+nothing about the ends of (b2) and (c), which close a region begun in an earlier command buffer.</p>
+<p>The specification allows a region to begin in one command buffer and end in another, but "When viewed from the linear
+series of submissions to a single queue, the calls to vkCmdBeginDebugUtilsLabelEXT and vkCmdEndDebugUtilsLabelEXT must
+be matched and balanced", and an end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the
+vkCmdEndDebugUtilsLabelEXT on the queue" (01912). So the layer checks each end against what is open on the queue, and
+not a region left open; and it checks only where it is loaded, which is when the framework validates. The framework
+follows a queue's labels itself, with the layer or without it, which also tells it what was open when something went
+wrong.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · Measured: device faults, and the device lost</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · Measured: device faults, and the device lost">
+<h3><span class="num">Step 4</span>Measured: device faults, and the device lost</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<pre><code>8. What the course's GPU offers of VK_EXT_device_fault
+    the extension: not offered</code></pre>
+<p>The course's GPU does not offer <code>VK_EXT_device_fault</code>, and it was not made to lose the device for this course: a
+device lost cannot be measured here on purpose and safely. So the fault's report is checked against made-up values,
+from the specification's rules: an address comes with a precision, a power of two, and the address lies between
+<code>reportedAddress &amp; ~(addressPrecision - 1)</code> and <code>reportedAddress | (addressPrecision - 1)</code>.</p>
+<p>Vulkan's headers at 1.4.357 also have a newer extension, <code>VK_KHR_device_fault</code>, with a features structure and a
+query of its own. The address and vendor structures of <code>VK_EXT_device_fault</code> are now second names for that
+extension's: <code>VkDeviceFaultAddressInfoEXT</code> is <code>VkDeviceFaultAddressInfoKHR</code>, and <code>VkDeviceFaultVendorInfoEXT</code> is
+<code>VkDeviceFaultVendorInfoKHR</code>. That is why the test runner in Step 6 prints <code>...KHR</code> where this page's signatures say
+<code>...EXT</code>: they are the same types. The framework looks for <code>VK_EXT_device_fault</code> only, so a device that offers only
+the KHR extension reads as having none. The course's GPU offers neither (<a href="renders/108/fault-extensions.out"><code>renders/fault-extensions.out</code></a>).</p>
+<div class="fig"><!-- diagram:l108-fault -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l108-fault" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">reported 0x20010, precision 0x10: the address is somewhere in 0x20010 to 0x2001f</text>
+  <rect x="20.0" y="50.0" width="720.0" height="30.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="20.0" y="50.0" width="360.0" height="30.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="90" y="70" text-anchor="start" font-size="11" fill="#2D3748">&#x27;particles&#x27;: 0x20000 to 0x200ff</text>
+  <rect x="42.5" y="46.0" width="22.5" height="38.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="20.0" y="98" text-anchor="start" font-size="11" fill="#718096">0x20000</text>
+  <text x="380.0" y="98" text-anchor="middle" font-size="11" fill="#718096">0x20100</text>
+  <text x="740.0" y="98" text-anchor="end" font-size="11" fill="#718096">0x20200</text>
+  <text x="42.5" y="40" text-anchor="start" font-size="11" fill="#2D3748">the fault&#x27;s range</text>
+  <text x="20" y="124" text-anchor="start" font-size="12" fill="#2D3748">lower = reported &amp; ~(precision - 1); upper = reported | (precision - 1): the specification&#x27;s formulas.</text>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">A known region overlapping the range is named; with names on the buffers, the report says which one.</text>
+  <text x="20" y="178" text-anchor="start" font-size="12" fill="#2D3748">The course&#x27;s GPU has no VK_EXT_device_fault: these values are made up, and no fault was read here.</text>
+</svg></div>
+<div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
+<h3><span class="num">Step 5</span>What the framework decides</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Two last measurements, for loading the commands: a name given with <code>VK_OBJECT_TYPE_UNKNOWN</code> in place of its type, and
+where the six commands the framework uses for names and labels are found:</p>
+<pre><code>9. The buffer named again, with VK_OBJECT_TYPE_UNKNOWN as its type
+    the layer: VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02587
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+    the layer: VUID-VkDebugUtilsObjectNameInfoEXT-objectType-02590
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+    vkSetDebugUtilsObjectNameEXT returned VK_SUCCESS
+10. The six commands, from vkGetInstanceProcAddr, on instances made with and without
+    VK_EXT_debug_utils; and vkSetDebugUtilsObjectNameEXT from vkGetDeviceProcAddr
+    with the extension and the layer: 6 of 6 found
+    without the extension, with the layer: 0 of 6 found
+    without the extension, without the layer: 0 of 6 found
+    with the extension, without the layer: 6 of 6 found
+    vkGetDeviceProcAddr, vkSetDebugUtilsObjectNameEXT: found</code></pre>
+<p>The layer, version 1.4.357, reports a name given without its type under 02587, the rule it breaks, and under 02590
+too, whose own words begin "If objectType is not VK_OBJECT_TYPE_UNKNOWN" and so do not cover this name (the layer's
+02590 message is about the handle: <a href="renders/108/probe108.out"><code>renders/probe108.out</code></a>, case (d)). The call still returns <code>VK_SUCCESS</code> here, where
+the messenger returns <code>VK_FALSE</code>. Under the tests' messenger, which returns <code>VK_TRUE</code>, the layer
+stops the call instead, and it returns <code>VK_ERROR_VALIDATION_FAILED_EXT</code> (Step 7 shows that run). An instance made without <code>VK_EXT_debug_utils</code> gives none of the six commands, with the layer or without
+it; made with it, all six, with the layer or without it. And <code>vkGetDeviceProcAddr</code> finds the naming command too:
+Lesson 15's <code>SetObjectName</code> looks it up that way.</p>
+<ul>
+<li><strong>Names and labels, loaded from the instance</strong>: <code>VK_EXT_debug_utils</code> is an instance extension, which the course's
+  instances have whenever validation is on (Lesson 10). Loaded once, all six commands; without them, <code>Load</code> says so.
+  Without validation the framework does not ask for the extension, so there are no labels: a release build that wants them
+  in its crash reports has to ask for it itself, with <code>InstanceBuilder::AddOptionalExtension</code>, which the loader allows
+  without the layer (case 10, its fourth line).</li>
+<li><strong>A queue's labels, followed in submission order</strong>: what is open, an end with none open reported with 01912, and the
+  open regions as one line, "frame &gt; lighting", for a report: the regions the framework last saw submitted, not a reading of
+  where the GPU was.</li>
+<li><strong>The device lost, recognised by one value</strong>, so that no other error is mistaken for it.</li>
+<li><strong>A fault described</strong>: each address's kind and range, and which named buffer it falls in.</li>
+</ul>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/Debug/Diagnostics.cpp</code> (new)</td>
+<td>names and labels; a queue's labels; a device fault</td>
+<td>7 to 9</td>
+</tr>
+</tbody>
+</table>
+<p>The file's functions go in the module's namespace, <code>FRG::Debug</code>, which <code>Diagnostics.hpp</code> declares them in. The file
+starts with the module's <code>Pch.hpp</code>, then <code>Debug/Diagnostics.hpp</code>, and has one <code>using</code> line, for <code>FRG::Core</code>: <code>Load</code>
+returns Lesson 10's <code>Result</code>, and its refusal is an <code>Error</code> with an <code>ErrorCode</code>.</p>
+<p><code>Diagnostics.hpp</code> is given, with <code>DebugUtils</code>, <code>LabelEvent</code>, <code>QueueLabels</code>, <code>DeviceFaultSupport</code>, <code>AddressRange</code> and
+<code>KnownRegion</code>. Run <code>TestEngine.bat 108</code> (Linux: <code>./TestEngine.sh 108</code>) before writing anything. All 8 tests wait:</p>
+<pre><code>Lesson 108 · Device lost, device fault and debug labels
+
+<span class="waiting">  waiting   A name given to a buffer is in the layer's report about it</span>
+            for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   DebugUtils loads only from an instance made with VK_EXT_debug_utils</span>
+            for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A command buffer's labels and the queue's are in the layer's reports about them</span>
+            for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A queue's labels may span command buffers, and each end needs one open</span>
+            for QueueLabels::Submit(std::span&lt;LabelEvent const&gt;), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   Only VK_ERROR_DEVICE_LOST means the device is lost</span>
+            for IsDeviceLost(VkResult), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A fault's address is a range, as precise as the device reports it</span>
+            for FaultAddressRange(unsigned long, unsigned long), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A fault is described by its addresses' types, ranges and buffers</span>
+            for DescribeFault(std::string_view, std::span&lt;VkDeviceFaultAddressInfoKHR const&gt;, std::span&lt;VkDeviceFaultVendorInfoKHR const&gt;, std::span&lt;KnownRegion const&gt;), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   The device fault support is what Vulkan reports for it</span>
+            for QueryDeviceFault(VkPhysicalDevice_T*), in src/Debug/Diagnostics.cpp
+
+  0 of 8 passing.  8 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · Names and labels</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · Names and labels">
+<h3><span class="num">Step 7</span>Names and labels</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>static Core::Result&lt;DebugUtils&gt; Load(VkInstance instance);   VkResult Name(VkDevice device, VkObjectType type, uint64_t handle, const char* name) const;   void Begin(VkCommandBuffer cmd, const char* name, std::array&lt;float, 4&gt; colour = {}) const;   void End(VkCommandBuffer cmd) const;   void Insert(VkCommandBuffer cmd, const char* name) const;   void BeginQueue(VkQueue queue, const char* name) const;   void EndQueue(VkQueue queue) const;</code></div>
+<p class="part-of-step">The job</p><p><code>DebugUtils</code> holds six commands of <code>VK_EXT_debug_utils</code>: the one that names objects and five of its six label
+commands (Step 1; the queue's point label, <code>vkQueueInsertDebugUtilsLabelEXT</code>, is left out). <code>Load</code> finds all
+six on an instance, or says the instance has none. <code>Name</code> gives one object a name, and returns what Vulkan answered.
+<code>Begin</code> and <code>End</code> mark a region of a command buffer, <code>Insert</code> a single point in one, and <code>BeginQueue</code> and <code>EndQueue</code> a
+region of a queue's submissions. They go in the new file <code>frg/src/Debug/Diagnostics.cpp</code>.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>Six commands, asked of the instance.</strong> The loader exports Vulkan's core commands as functions you can call by
+   name, and of the extensions' commands only those for surfaces, swapchains and displays; none of
+   <code>VK_EXT_debug_utils</code> (<a href="renders/108/loader-exports.out"><code>renders/loader-exports.out</code></a>: the Linux loader here, 1.4.357; Windows' was not looked at).
+   So you ask the instance for each one with
+   <code>vkGetInstanceProcAddr</code>, which gives a pointer to it, or null when the instance does not have it. Step 5 measured
+   the answers: an instance made with the extension gives all six, one made without it gives none, with the layer or
+   without it.</li>
+<li><strong>All six, or no <code>DebugUtils</code> at all.</strong> A <code>DebugUtils</code> holding a null pointer would crash at its first call, far
+   from the cause. So <code>Load</code> looks at all six before it hands anything back, and when one is missing it returns an
+   <code>Error</code> instead: Lesson 10's <code>Result</code> holds either the value or that error, with its <code>ErrorCode</code>. This is all the
+   thinking of the step: <code>Name</code>, <code>Begin</code>, <code>Insert</code> and <code>BeginQueue</code> each fill one small structure and call through,
+   and <code>End</code> and <code>EndQueue</code> only call through.</li>
+<li><strong>A name: the type, the handle, the name.</strong> <code>Name</code> puts the three in a <code>VkDebugUtilsObjectNameInfoEXT</code> and calls
+   the naming command. The handle arrives as a <code>uint64_t</code>, which every Vulkan handle fits in: on a 64-bit build every
+   handle is a pointer, and on a 32-bit one a buffer's and the other non-dispatchable handles are 64-bit numbers
+   already. The caller turns its handle into one with a cast, and the type says what it was. The type must be the
+   real one: Step 5 measured the layer reporting a name given as <code>VK_OBJECT_TYPE_UNKNOWN</code>.</li>
+<li><strong>The answer goes back to the caller.</strong> A name is a help, not a requirement: the caller may ignore a failure, but
+   should be able to see one, so <code>Name</code> returns what the call returned. Lesson 15's <code>Device::SetObjectName</code>
+   (<a href="15-buffers-and-staging.html#step-11">its Step 11</a>) returns nothing, for a different caller: a buffer being made, which must not fail
+   over its name.</li>
+<li><strong>A label: a name, and a colour if you like.</strong> <code>Begin</code> and <code>Insert</code> fill a <code>VkDebugUtilsLabelEXT</code> with the name;
+   <code>Begin</code> copies the four numbers of the colour in too. The specification says "If all elements in color are 0.0, then
+   it is ignored", which is why the colour defaults to all 0: no colour. <code>BeginQueue</code> gives the same kind of
+   label to a queue.</li>
+<li><strong>An end names nothing.</strong> <code>End</code> and <code>EndQueue</code> close the innermost open region; Vulkan keeps the nesting, so they
+   pass only the command buffer or the queue. The figure is what the labels are for: regions over a queue's
+   submissions.</li>
+</ol>
+<div class="fig"><!-- diagram:l108-labels -->
+<svg viewBox="0 0 760 176" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l108-labels-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one queue, three command buffers submitted in order</text>
+  <rect x="20" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="135.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 1</text>
+  <text x="135.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;frame&quot;</text>
+  <text x="135.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;shadows&quot;</text>
+  <rect x="265" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 2</text>
+  <text x="380.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <text x="380.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;lighting&quot;</text>
+  <line x1="252" y1="65" x2="263" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-labels-2)"/>
+  <rect x="510" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="625.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 3</text>
+  <text x="625.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <text x="625.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <line x1="497" y1="65" x2="508" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-labels-2)"/>
+  <text x="20" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: frame &gt; shadows</text>
+  <text x="265" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: frame &gt; lighting</text>
+  <text x="510" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: (none open)</text>
+  <text x="20" y="162" text-anchor="start" font-size="12" fill="#2D3748">A region may begin in one command buffer and end in another; over the queue, every end needs one open.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In the new file <code>Diagnostics.cpp</code>, in <code>DebugUtils::Load</code>: make a <code>DebugUtils</code>. Ask <code>vkGetInstanceProcAddr</code>, with
+   the instance you were given, for each of the six commands by its name: <code>vkSetDebugUtilsObjectNameEXT</code>,
+   <code>vkCmdBeginDebugUtilsLabelEXT</code>, <code>vkCmdEndDebugUtilsLabelEXT</code>, <code>vkCmdInsertDebugUtilsLabelEXT</code>,
+   <code>vkQueueBeginDebugUtilsLabelEXT</code> and <code>vkQueueEndDebugUtilsLabelEXT</code>. Turn each answer into that command's own
+   pointer type and keep it in the matching private member.</li>
+<li>If any of the six is null, return an error with <code>ErrorCode::FeatureUnsupported</code> and the detail
+   <code>"the instance was made without VK_EXT_debug_utils"</code>. Otherwise return the <code>DebugUtils</code>.</li>
+<li><code>Name</code>: fill a <code>VkDebugUtilsObjectNameInfoEXT</code> with its structure type and the caller's type, handle and name. Call
+   the naming member with the device and that structure, and return what it returned.</li>
+<li><code>Begin</code>: fill a <code>VkDebugUtilsLabelEXT</code> with its structure type and the name, copy the colour's four numbers into
+   its colour, and call the begin member with the command buffer and the label.</li>
+<li><code>Insert</code>: the same label with no colour, given to the insert member with the command buffer. <code>BeginQueue</code>: the same
+   label, given to the queue-begin member with the queue.</li>
+<li><code>End</code>: call the end member with the command buffer. <code>EndQueue</code>: call the queue-end member with the queue.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each of the six commands is asked of the instance <code>Load</code> is given, with <code>vkGetInstanceProcAddr</code>, by its own name</strong></td><td style="padding:4px 8px">the header: "VK_EXT_debug_utils's naming and labelling commands, from the instance". Step 5 measured <code>vkGetInstanceProcAddr</code> finding all six on an instance made with the extension. One command asked for by a wrong name is caught (<a href="renders/108/mutations.out"><code>renders/mutations.out</code></a>, "7 load: the insert command asked by a wrong name").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>any of the six null: <code>FeatureUnsupported</code></strong></td><td style="padding:4px 8px">the header: <code>Load</code> returns "FeatureUnsupported when instance was made without VK_EXT_debug_utils"; a <code>DebugUtils</code> with a null pointer would crash at its first call. The load test makes an instance without validation, which has no <code>VK_EXT_debug_utils</code>, and expects that code; it reads the code, not the words. No check at all is caught ("7 load: no check").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Name</code> gives Vulkan the object's type, its handle and the name, through <code>vkSetDebugUtilsObjectNameEXT</code></strong></td><td style="padding:4px 8px">the header: the name is one "which the layer's reports then list among their objects". The name is what turns a handle in the layer's report into a buffer of yours (Step 2). The naming test names a buffer "lesson 108 particles", makes a mistake with it, and looks for that name among the report's objects. A <code>Name</code> that calls nothing is caught ("7 name: never given").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the type is the caller's, never <code>VK_OBJECT_TYPE_UNKNOWN</code></strong></td><td style="padding:4px 8px">the specification, VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02587: the type "must not be VK_OBJECT_TYPE_UNKNOWN"; Step 5 measured the layer reporting it (02587, 02590). The naming test watches the layer while it names the buffer, and fails on any report. Caught ("7 name: the type ignored"): in that run's own output (<a href="renders/108/mutation-7-type-ignored.out"><code>renders/mutation-7-type-ignored.out</code></a>) the layer reported 02587, <code>Name</code> returned <code>VK_ERROR_VALIDATION_FAILED_EXT</code>, and the report's objects had no name.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Name</code> returns what <code>vkSetDebugUtilsObjectNameEXT</code> returned</strong></td><td style="padding:4px 8px">the job: the caller may ignore a failed name, but should be able to see it. A failure is real: under the tests' messenger, which returns <code>VK_TRUE</code>, the layer stopped a name given as <code>VK_OBJECT_TYPE_UNKNOWN</code> and the call returned <code>VK_ERROR_VALIDATION_FAILED_EXT</code> (the output of "7 name: the type ignored"). But every test names its objects right, and then the call returns <code>VK_SUCCESS</code>, so a <code>Name</code> that always returns <code>VK_SUCCESS</code> passes every test ("7 name: result dropped (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Begin</code> records a region with the name and all four numbers of the colour; <code>Insert</code> records a point label with the name</strong></td><td style="padding:4px 8px">Step 3: the layer lists a command buffer's labels, the colour and the point label too, in a report about that command buffer. The label test begins "frame" in (1, 0.5, 0, 1), begins "upload", inserts "here", makes a mistake, and expects all three names in the report, and "frame"'s colour exactly. The colour left out is caught ("7 begin: colour ignored"), and so is an <code>Insert</code> that calls nothing ("7 insert: never called").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>BeginQueue</code> begins a region of the queue with the name; <code>End</code> and <code>EndQueue</code> end the innermost open region</strong></td><td style="padding:4px 8px">the header: <code>End</code> "Records the end of the innermost open region", and <code>BeginQueue</code> and <code>EndQueue</code> are "The same for a queue". The label test expects "submit 7" as the queue's only label in a report while it is open, and no queue label in one made after <code>EndQueue</code>; a <code>BeginQueue</code> or an <code>EndQueue</code> that calls nothing is caught ("7 queue: begin never called", "7 queue: end never called"). An <code>End</code> that calls nothing passes every test ("7 end: never called (passes)"): the label test reads the labels of a report made before its ends, and the layer reported no label left open (Step 3). That one is checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A name given to a buffer is in the layer&#x27;s report about it</span></li><li><span class="no-term">DebugUtils loads only from an instance made with VK_EXT_debug_utils</span></li><li><span class="no-term">A command buffer&#x27;s labels and the queue&#x27;s are in the layer&#x27;s reports about them</span></li></ul><p>Two of these tests make mistakes on purpose to read the layer's reports, and stop each mistake in the layer with a messenger of their own that returns <code>VK_TRUE</code> (Step 3), so no driver is given it. Without the validation layer they are skipped, and say so; all three need a GPU. The label test also checks that the layer stopped both submits (each returns <code>VK_ERROR_VALIDATION_FAILED_EXT</code>): that is the layer's behaviour with the test's messenger, measured on layer 1.4.357 (Step 3). If only those two checks fail, the cause is the layer, not this step's code.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>vkGetInstanceProcAddr</code> returns a <code>PFN_vkVoidFunction</code>; turn it into the command's own type, such as
+<code>PFN_vkCmdBeginDebugUtilsLabelEXT</code>, with <code>reinterpret_cast</code>, and keep it in the matching private member. A label is a
+<code>VkDebugUtilsLabelEXT</code> (<code>sType</code>, <code>pLabelName</code>, <code>color</code>). Its <code>color</code> is a <code>float[4]</code>, which cannot be assigned from a
+<code>std::array</code>: copy it with <code>std::memcpy</code>, <code>sizeof label.color</code> bytes.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Load(instance):
+    for each of the six names:
+        the matching member = vkGetInstanceProcAddr(instance, name),
+                              cast to its PFN_ type
+    if any of the six is null:
+        return Error(FeatureUnsupported,
+                     &quot;the instance was made without VK_EXT_debug_utils&quot;)
+    return the DebugUtils
+
+Name(device, type, handle, name):
+    info = { sType, objectType = type, objectHandle = handle,
+             pObjectName = name }
+    return name_(device, &amp;info)
+
+Begin(cmd, name, colour):
+    label = { sType, pLabelName = name };  copy colour into label.color
+    begin_(cmd, &amp;label)
+End(cmd):        end_(cmd)
+Insert(cmd, name):
+    label = { sType, pLabelName = name };  insert_(cmd, &amp;label)
+BeginQueue(queue, name):
+    label = { sType, pLabelName = name };  queueBegin_(queue, &amp;label)
+EndQueue(queue): queueEnd_(queue)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/Diagnostics.cpp</code></p><pre><code>Result&lt;DebugUtils&gt; DebugUtils::Load(VkInstance instance)
+{
+    DebugUtils out;
+    auto load = [instance](const char* name) { return vkGetInstanceProcAddr(instance, name); };
+    out.name_ = reinterpret_cast&lt;PFN_vkSetDebugUtilsObjectNameEXT&gt;(load("vkSetDebugUtilsObjectNameEXT"));
+    out.begin_ = reinterpret_cast&lt;PFN_vkCmdBeginDebugUtilsLabelEXT&gt;(load("vkCmdBeginDebugUtilsLabelEXT"));
+    out.end_ = reinterpret_cast&lt;PFN_vkCmdEndDebugUtilsLabelEXT&gt;(load("vkCmdEndDebugUtilsLabelEXT"));
+    out.insert_ = reinterpret_cast&lt;PFN_vkCmdInsertDebugUtilsLabelEXT&gt;(load("vkCmdInsertDebugUtilsLabelEXT"));
+    out.queueBegin_ = reinterpret_cast&lt;PFN_vkQueueBeginDebugUtilsLabelEXT&gt;(load("vkQueueBeginDebugUtilsLabelEXT"));
+    out.queueEnd_ = reinterpret_cast&lt;PFN_vkQueueEndDebugUtilsLabelEXT&gt;(load("vkQueueEndDebugUtilsLabelEXT"));
+    if (!out.name_ || !out.begin_ || !out.end_ || !out.insert_ || !out.queueBegin_ || !out.queueEnd_)
+        return Error(ErrorCode::FeatureUnsupported, "the instance was made without VK_EXT_debug_utils");
+    return out;
+}
+
+VkResult DebugUtils::Name(VkDevice device, VkObjectType type, uint64_t handle, const char* name) const
+{
+    VkDebugUtilsObjectNameInfoEXT info{};
+    info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+    info.objectType = type;
+    info.objectHandle = handle;
+    info.pObjectName = name;
+    return name_(device, &amp;info);
+}
+
+void DebugUtils::Begin(VkCommandBuffer cmd, const char* name, std::array&lt;float, 4&gt; colour) const
+{
+    VkDebugUtilsLabelEXT label{};
+    label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+    label.pLabelName = name;
+    std::memcpy(label.color, colour.data(), sizeof label.color);
+    begin_(cmd, &amp;label);
+}
+
+void DebugUtils::End(VkCommandBuffer cmd) const
+{
+    end_(cmd);
+}
+
+void DebugUtils::Insert(VkCommandBuffer cmd, const char* name) const
+{
+    VkDebugUtilsLabelEXT label{};
+    label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+    label.pLabelName = name;
+    insert_(cmd, &amp;label);
+}
+
+void DebugUtils::BeginQueue(VkQueue queue, const char* name) const
+{
+    VkDebugUtilsLabelEXT label{};
+    label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+    label.pLabelName = name;
+    queueBegin_(queue, &amp;label);
+}
+
+void DebugUtils::EndQueue(VkQueue queue) const
+{
+    queueEnd_(queue);
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 8 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A name given to a buffer is in the layer's report about it</span>
+<span class="ok">  ok        DebugUtils loads only from an instance made with VK_EXT_debug_utils</span>
+<span class="ok">  ok        A command buffer's labels and the queue's are in the layer's reports about them</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · A queue's labels</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · A queue&#x27;s labels">
+<h3><span class="num">Step 8</span>A queue's labels</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; Submit(std::span&lt;const LabelEvent&gt; events);   std::string Where() const;   bool IsDeviceLost(VkResult result) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>A <code>QueueLabels</code> follows one queue's labels in submission order. <code>Submit</code> is given the label commands of one command
+buffer as it is submitted, each a begin with a name or an end, and returns one problem for each end with nothing open
+on the queue. <code>Where</code> says where the queue is: the open regions as one line, "frame &gt; lighting", for a log or a crash
+report. <code>IsDeviceLost</code> says whether a result means the device is lost.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The open labels are a stack.</strong> Labels nest: a begin opens a region inside whatever is open, and an end closes
+   the innermost one. So a begin pushes its name, and an end pops the name pushed last.</li>
+<li><strong>The stack is the queue's.</strong> The specification balances begins and ends "from the linear series of submissions
+   to a single queue": a region may begin in one command buffer and end in the next (Step 3). So the stack is a member
+   of the <code>QueueLabels</code>, <code>open_</code>, and outlives each <code>Submit</code>: each submission starts where the last one left it.</li>
+<li><strong>An end with nothing open: reported, then skipped.</strong> VUID 01912 needs an open region before every end. The layer
+   reported such an end only at the submit, and a label left open not at all (Step 3), and it is there only when the
+   framework validates. So <code>Submit</code> adds a problem naming the VUID, and goes on with the next event. The end is not kept as a debt that would cancel a later begin, and the rest of the
+   command buffer still counts.</li>
+<li><strong>The problems go back to the caller.</strong> <code>Submit</code> returns them, an empty list for a balanced submission, and so for
+   one that leaves a region open for the next command buffer to end; the caller decides whether to log them or stop.</li>
+<li><strong>Where: the stack read from the bottom.</strong> <code>Where</code> joins the open names outermost first, "frame &gt; lighting", which
+   reads from the frame inward; nothing open gives an empty text. The layer lists them the other way, innermost first
+   (Step 3). It is where the queue had been told to be after the last command buffer <code>Submit</code> saw, not where the GPU
+   was: with frames in flight, the GPU may still be on an earlier submission when the device is lost. Where the GPU
+   itself was needs a marker the GPU writes (the extensions <code>VK_AMD_buffer_marker</code> and
+   <code>VK_NV_device_diagnostic_checkpoints</code> are for that), which this lesson does not build, and no device was lost here
+   to compare (Step 4).</li>
+<li><strong>The device lost is one value.</strong> <code>IsDeviceLost</code> is a single comparison with <code>VK_ERROR_DEVICE_LOST</code>. An
+   out-of-memory or a timeout leaves the device working; treating either as lost would throw a working device away.</li>
+</ol>
+<p>The figure is that queue, and what <code>QueueLabels</code> makes of it.</p>
+<div class="fig"><!-- diagram:l108-queue -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l108-queue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">one queue, three command buffers submitted in order</text>
+  <rect x="20" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="135.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 1</text>
+  <text x="135.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;frame&quot;</text>
+  <text x="135.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;shadows&quot;</text>
+  <rect x="265" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="380.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 2</text>
+  <text x="380.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <text x="380.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">begin &quot;lighting&quot;</text>
+  <line x1="252" y1="65" x2="263" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-queue)"/>
+  <rect x="510" y="30" width="230" height="70" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="625.0" y="54.0" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command buffer 3</text>
+  <text x="625.0" y="69.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <text x="625.0" y="84.0" text-anchor="middle" font-size="11" fill="#1A365D">end</text>
+  <line x1="497" y1="65" x2="508" y2="65" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l108-queue)"/>
+  <text x="20" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: frame &gt; shadows</text>
+  <text x="265" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: frame &gt; lighting</text>
+  <text x="510" y="124" text-anchor="start" font-size="12" fill="#2D3748">open after it: (none open)</text>
+  <text x="20" y="162" text-anchor="start" font-size="12" fill="#2D3748">A region may begin in one command buffer and end in another; over the queue, every end needs one open.</text>
+  <text x="20" y="182" text-anchor="start" font-size="12" fill="#2D3748">An end with none open breaks the rule (01912). The layer, when loaded, reports it at the submit; QueueLabels always.</text>
+  <text x="20" y="210" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">Where(): the regions open after the last command buffer the framework followed, outermost first.</text>
+  <text x="20" y="230" text-anchor="start" font-size="12" fill="#2D3748">After a device lost, that is where the queue had been told to be; the GPU may still have been on an earlier one.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>QueueLabels::Submit</code>: start an empty list of problems.</li>
+<li>Go through the events in order. For a begin, add its name to the end of <code>open_</code> and go on to the next event.</li>
+<li>For an end while <code>open_</code> is empty, add the problem
+   <code>"a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)"</code> and go on to the
+   next event.</li>
+<li>For any other end, remove the last name of <code>open_</code>.</li>
+<li>After the last event, return the problems.</li>
+<li><code>QueueLabels::Where</code>: join the names of <code>open_</code>, first to last, with <code>" &gt; "</code> between each two; with none open, return
+   an empty text.</li>
+<li><code>IsDeviceLost</code>: return whether the result is <code>VK_ERROR_DEVICE_LOST</code>.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one stack for the queue, kept from one <code>Submit</code> to the next</strong></td><td style="padding:4px 8px">the specification: "When viewed from the linear series of submissions to a single queue", begins and ends "must be matched and balanced"; the header: "A queue's labels, followed in submission order". The test begins "frame" and "shadows" in one command buffer, and in the next ends one and begins "lighting", and expects "frame &gt; lighting". A stack cleared at each <code>Submit</code> is caught (<a href="renders/108/mutations.out"><code>renders/mutations.out</code></a>, "8 labels: a stack per command buffer").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a begin pushes its name; an end pops the innermost, the last one pushed</strong></td><td style="padding:4px 8px">labels nest (Step 1): an end closes "the innermost open region", in the words of the header's <code>DebugUtils::End</code>. Ending the outermost instead would leave "shadows" open; caught ("8 labels: the outermost ended").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an end with nothing open adds one problem naming VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912, and changes nothing</strong></td><td style="padding:4px 8px">the header: "a problem for each end with nothing open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912); the end is then ignored". 01912: an end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the vkCmdEndDebugUtilsLabelEXT on the queue". The test ends one more than it began and expects exactly one problem, holding "01912", and nothing open. No problem added is caught ("8 labels: an end with none open not reported").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the events after such an end still count</strong></td><td style="padding:4px 8px">the header: the end "is then ignored", it does not end the reading. The test submits an end with none open, then a begin of "post", and expects one problem and "post" open. Stopping at the problem is caught ("8 labels: break after an unmatched end").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Submit</code> returns those problems and no others: a submission that leaves a region open gives an empty list</strong></td><td style="padding:4px 8px">the header's @return: "a problem for each end with nothing open"; a region may end in a later command buffer (the specification, above). The test expects an empty list from each of its first three submissions, none of which has an end with nothing open; the first leaves "frame" and "shadows" open. A region left open reported as a problem is caught ("8 submit: a region left open reported").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>Where</code> joins the open names, outermost first, with " &gt; ", and is empty when nothing is open</strong></td><td style="padding:4px 8px">the header: "the open regions joined by " &gt; ", "" when none", and <code>Open()</code> gives "The regions open now, outermost first". The test expects "frame &gt; shadows", then "frame &gt; lighting", then "" once all are ended. Innermost first is caught ("8 where: innermost first").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>IsDeviceLost</code> is true for <code>VK_ERROR_DEVICE_LOST</code> and nothing else</strong></td><td style="padding:4px 8px">the header: "VK_ERROR_DEVICE_LOST, and nothing else". The test expects false for <code>VK_SUCCESS</code>, <code>VK_TIMEOUT</code>, <code>VK_ERROR_OUT_OF_DEVICE_MEMORY</code> and <code>VK_ERROR_UNKNOWN</code>. Any error taken for it is caught ("8 lost: any error").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A queue&#x27;s labels may span command buffers, and each end needs one open</span></li><li><span class="no-term">Only VK_ERROR_DEVICE_LOST means the device is lost</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>open_</code>, the header's <code>std::vector&lt;std::string&gt;</code>, is the stack: <code>push_back</code> and <code>pop_back</code>, and <code>empty()</code> before any
+pop. Each <code>LabelEvent</code> has <code>begin</code> and <code>name</code>. <code>Open()</code> is given in the header and returns <code>open_</code>; the test reads it
+too.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Submit(events):
+    problems = []
+    for each event e, in order:
+        if e.begin: push e.name on open_; go on to the next
+        if open_ is empty:
+            add &quot;a label ended with none open on the queue
+                 (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)&quot;
+            go on to the next
+        pop the last name off open_
+    return problems
+
+Where():
+    the names of open_, first to last, joined by &quot; &gt; &quot; (&quot;&quot; if none)
+
+IsDeviceLost(result): result == VK_ERROR_DEVICE_LOST</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/Diagnostics.cpp</code></p><pre><code>std::vector&lt;std::string&gt; QueueLabels::Submit(std::span&lt;const LabelEvent&gt; events)
+{
+    std::vector&lt;std::string&gt; problems;
+    for (const LabelEvent&amp; e : events)
+    {
+        if (e.begin)
+        {
+            open_.push_back(e.name);
+            continue;
+        }
+        if (open_.empty())
+        {
+            problems.push_back("a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)");
+            continue;
+        }
+        open_.pop_back();   // the innermost
+    }
+    return problems;
+}
+
+std::string QueueLabels::Where() const
+{
+    std::string where;
+    for (const std::string&amp; name : open_) where += (where.empty() ? "" : " &gt; ") + name;
+    return where;
+}
+
+bool IsDeviceLost(VkResult result) noexcept
+{
+    return result == VK_ERROR_DEVICE_LOST;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>5 of 8 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A queue's labels may span command buffers, and each end needs one open</span>
+<span class="ok">  ok        Only VK_ERROR_DEVICE_LOST means the device is lost</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · A device fault</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · A device fault">
+<h3><span class="num">Step 9</span>A device fault</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>DeviceFaultSupport QueryDeviceFault(VkPhysicalDevice physical);   AddressRange FaultAddressRange(VkDeviceAddress reported, VkDeviceSize precision) noexcept;   std::vector&lt;std::string&gt; DescribeFault(std::string_view description, std::span&lt;const VkDeviceFaultAddressInfoEXT&gt; addresses, std::span&lt;const VkDeviceFaultVendorInfoEXT&gt; vendor, std::span&lt;const KnownRegion&gt; regions);</code></div>
+<p class="part-of-step">The job</p><p><code>QueryDeviceFault</code> reports whether a physical device has <code>VK_EXT_device_fault</code>, and, only then, its two features.
+<code>FaultAddressRange</code> turns a fault's reported address and its precision into the range of addresses it may stand for,
+both ends included. <code>DescribeFault</code> turns a fault into lines a person can read: the fault's description; each address
+with its kind, its range and the known buffers the range overlaps; then each vendor fault. None can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The extension first, then its features.</strong> <code>VkPhysicalDeviceFaultFeaturesEXT</code> is a structure only a device with
+   <code>VK_EXT_device_fault</code> knows, so <code>QueryDeviceFault</code> looks for the extension by name first, and puts the structure
+   into <code>vkGetPhysicalDeviceFeatures2</code> only when it is there. This is Lesson 104's <code>QueryConservative</code>
+   (<a href="104-conservative-rasterisation-enabled.html#step-6">its Step 6</a>, which gives a <code>ConservativeSupport</code>, every field false or 0 without the extension)
+   again, with features where that had properties. Without the extension, <code>DeviceFaultSupport</code>'s defaults already say
+   "none of it": on the course's GPU that is the whole answer (Step 4).</li>
+<li><strong>An address stands for a block.</strong> The specification gives each address with a precision, a power of two: the
+   fault is somewhere in the aligned block of that size that holds the address. The address with its low bits cleared is the
+   block's first byte; with them set, its last (Step 4's figure). The reported address itself is only a hint inside
+   it.</li>
+<li><strong>A precision of 0 is taken as 1.</strong> 0 is no power of two, and "the precision minus 1" would then wrap round to a
+   number with every bit set: every address would be the fault's. Taken as 1, the block is the address alone.</li>
+<li><strong>The description, then one line per address.</strong> The first line says what the device said, after "device fault: ".
+   Each address then gets its type's name, the enumerator's own (one case for each of the seven types; a value outside
+   the seven gets a text that says the framework does not know it), its range in hexadecimal, and the known regions
+   the range falls in.</li>
+<li><strong>In a buffer when the two overlap.</strong> A buffer is "in" the fault when it overlaps the block, not only when it holds
+   the reported address: the fault may be anywhere in the block. Two ranges overlap when each one's first byte is at
+   or before the other's last byte.</li>
+<li><strong>The last byte, never the end.</strong> A region's end, its address plus its size, can wrap round to 0 for a region at
+   the top of the address space; its last byte, the address plus one less than the size, cannot. A region of size 0
+   holds no byte, and one less than 0 would wrap to the largest number: it is left out before the comparison.</li>
+<li><strong>Then the vendor's own faults.</strong> Each one's description, code and data, the numbers in hexadecimal like the
+   addresses. Nothing here can fail: there are always lines to give back.</li>
+</ol>
+<p>The figure is one fault's range, and the buffer it falls in.</p>
+<div class="fig"><!-- diagram:l108-fault -->
+<svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l108-fault-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">reported 0x20010, precision 0x10: the address is somewhere in 0x20010 to 0x2001f</text>
+  <rect x="20.0" y="50.0" width="720.0" height="30.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <rect x="20.0" y="50.0" width="360.0" height="30.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="90" y="70" text-anchor="start" font-size="11" fill="#2D3748">&#x27;particles&#x27;: 0x20000 to 0x200ff</text>
+  <rect x="42.5" y="46.0" width="22.5" height="38.0" rx="4" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="20.0" y="98" text-anchor="start" font-size="11" fill="#718096">0x20000</text>
+  <text x="380.0" y="98" text-anchor="middle" font-size="11" fill="#718096">0x20100</text>
+  <text x="740.0" y="98" text-anchor="end" font-size="11" fill="#718096">0x20200</text>
+  <text x="42.5" y="40" text-anchor="start" font-size="11" fill="#2D3748">the fault&#x27;s range</text>
+  <text x="20" y="124" text-anchor="start" font-size="12" fill="#2D3748">lower = reported &amp; ~(precision - 1); upper = reported | (precision - 1): the specification&#x27;s formulas.</text>
+  <text x="20" y="146" text-anchor="start" font-size="12" fill="#2D3748">A known region overlapping the range is named; with names on the buffers, the report says which one.</text>
+  <text x="20" y="178" text-anchor="start" font-size="12" fill="#2D3748">The course&#x27;s GPU has no VK_EXT_device_fault: these values are made up, and no fault was read here.</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>QueryDeviceFault</code>: start with a <code>DeviceFaultSupport</code>, all false. List the device's extensions with
+   <code>vkEnumerateDeviceExtensionProperties</code> (once for the count, once for the list), and set its extension flag when
+   <code>VK_EXT_DEVICE_FAULT_EXTENSION_NAME</code> is among them.</li>
+<li>Without the extension, return the support as it is.</li>
+<li>With it, chain a <code>VkPhysicalDeviceFaultFeaturesEXT</code> into a <code>VkPhysicalDeviceFeatures2</code> and call
+   <code>vkGetPhysicalDeviceFeatures2</code>. Set each of the two feature flags to whether the device's field is <code>VK_TRUE</code>, and
+   return the support.</li>
+<li>In <code>FaultAddressRange</code>: take the precision, or <code>1u</code> when it is <code>0u</code>. Return as the lower end the reported address
+   with the bits below the precision cleared, and as the upper end the same address with those bits set.</li>
+<li>In <code>DescribeFault</code>: start the lines with <code>"device fault: "</code> followed by the description.</li>
+<li>For each address, in order: get its range from <code>FaultAddressRange</code>, and start a line with the type's name, a space,
+   the lower end in hexadecimal, <code>" to "</code>, and the upper end in hexadecimal. The type's name is the enumerator's own
+   name as text, for each of the seven types; for any other value, <code>"an address type this framework does not know"</code>.</li>
+<li>Go through the regions in order, and keep each one whose size is above <code>0u</code>, whose first byte is at most the range's
+   upper end, and whose last byte is at least the range's lower end. If any were kept, add <code>", in "</code> and their names,
+   each in single quotes, joined by a comma and a space; if none, add <code>", in no known buffer"</code>. Add the line.</li>
+<li>For each vendor fault, add a line: <code>"vendor fault: "</code>, its description, <code>", code "</code>, its code in hexadecimal,
+   <code>", data "</code>, its data in hexadecimal. Return the lines.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>extension</code> is true exactly when <code>VK_EXT_device_fault</code> is in the device's list; only then does a <code>VkPhysicalDeviceFaultFeaturesEXT</code> go into <code>vkGetPhysicalDeviceFeatures2</code>, and the two features are <code>true</code> exactly when the device's are <code>VK_TRUE</code></strong></td><td style="padding:4px 8px">the header: "the features are asked for only when it has the extension"; Lesson 104, Step 6: a structure only for an extension the device has. The test lists the extensions itself, compares, watches the layer, and without the extension expects both features false. The course's GPU does not have it (Step 4), so the extension never found, and the features asked for without it, pass every test here (<a href="renders/108/mutations.out"><code>renders/mutations.out</code></a>, "9 support: extension never found (passes)", "9 support: features without the extension (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a precision of 0 is taken as 1</strong></td><td style="padding:4px 8px">the header: "A precision of 0, which is no power of two, is taken as 1". The test expects 0x10234 with precision 0 to be exactly 0x10234 to 0x10234. A precision of 0 kept is caught ("9 range: precision 0 kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the range is <code>reported &amp; ~(p - 1)</code> to the reported address with <code>p - 1</code> or-ed in (a bitwise OR): its low bits cleared, then set</strong></td><td style="padding:4px 8px">the specification's formulas, which the header quotes; "It is valid for the reportedAddress to contain a more precise address than indicated by addressPrecision", and it is then "an additional hint". The test expects 0x10234 with 0x100 to be 0x10200 to 0x102ff, with 1 to be itself, and 0xfffffffffffffff0 with 0x1000 to be 0xfffffffffffff000 to 0xffffffffffffffff. An upper end made by adding the precision, and the reported address kept as the lower end, are caught ("9 range: upper by adding", "9 range: reported as lower").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first line is "device fault: " and the description</strong></td><td style="padding:4px 8px">the test expects "device fault: a page fault" as the first line. The description alone is caught ("9 describe: the first line without its prefix").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then one line for each address, in order: its type's name, a space, the range as "0xLOWER to 0xUPPER", then ", in " and the names of the regions it overlaps, each in single quotes, in the order of <code>regions</code>, joined by a comma and a space; or ", in no known buffer" when it overlaps none</strong></td><td style="padding:4px 8px">names are what turn an address into a buffer the reader knows (Step 2). The test compares the lines whole: "VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT 0x20010 to 0x2001f, in 'particles'", "VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT 0x90000 to 0x900ff, in no known buffer", and "..., in 'particles', 'sparks'" when two regions overlap. Only the first region named is caught ("9 describe: only the first region named").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the numbers are hexadecimal, lower case, with no leading zeros, after "0x"</strong></td><td style="padding:4px 8px">the test compares the lines whole: "0x2001f", not "0x2001F" or "0x131103". Decimal digits after the "0x" are caught ("9 describe: hexadecimal in decimal").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the type's name is the enumerator's own, for each of the seven</strong></td><td style="padding:4px 8px">the header: "its type's name (VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT and the rest)". The test gives each of the seven types and expects its full name, <code>VK_DEVICE_FAULT_ADDRESS_TYPE_NONE_EXT</code> to <code>VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT</code>; one type given another's name is caught ("9 describe: execute named as read").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a region overlaps the range when its first byte is at most the range's upper end and its last byte is at least the lower end</strong></td><td style="padding:4px 8px">the header: the regions "the range overlaps"; the whole range is the fault's, not the reported address. The test has a region whose last byte is 0x20010, the range's first, and one that starts at 0x20018, inside the range but past the reported address, and expects both named. Regions found by the reported address alone are caught ("9 describe: regions by the reported address only"), and so is a last byte compared with <code>&lt;</code> ("9 describe: last byte past the end").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the region's last byte is its address plus one less than its size; its address plus its size is never compared</strong></td><td style="padding:4px 8px">the address plus the size can wrap at the top of the address space. The test has a region filling the last page, 0xfffffffffffff000 with 0x1000 bytes, and expects it named for a fault there. The end compared instead is caught ("9 describe: end by address + size (wraps)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a region of size 0 overlaps nothing</strong></td><td style="padding:4px 8px">it holds no byte, and one less than 0 would wrap to the largest number. The test puts an empty region inside the range and expects it left out. Caught ("9 describe: size 0 not excluded").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then one line for each vendor fault: "vendor fault: DESCRIPTION, code 0xCODE, data 0xDATA"</strong></td><td style="padding:4px 8px">the header: "then each vendor fault's description, code and data". The test expects "vendor fault: shader core 3, code 0x2a, data 0x7", after every address line. Vendor faults left out are caught ("9 describe: vendor faults dropped").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A fault&#x27;s address is a range, as precise as the device reports it</span></li><li><span class="no-term">A fault is described by its addresses&#x27; types, ranges and buffers</span></li><li><span class="no-term">The device fault support is what Vulkan reports for it</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>QueryDeviceFault</code> is Lesson 104's <code>QueryConservative</code> with <code>VK_EXT_DEVICE_FAULT_EXTENSION_NAME</code>,
+<code>VkPhysicalDeviceFaultFeaturesEXT</code> and <code>vkGetPhysicalDeviceFeatures2</code>. <code>std::snprintf</code> with <code>"0x%llx"</code> writes the
+hexadecimal; cast the number to <code>unsigned long long</code> first, which is what <code>%llx</code> reads. A small helper for that, and a
+<code>switch</code> over the seven types, fit in an unnamed namespace. <code>VkDeviceFaultVendorInfoEXT::description</code> is a <code>char</code>
+array: <code>std::string(v.description)</code> reads it up to its zero.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>QueryDeviceFault(physical):
+    support = {}                          (all false)
+    support.extension = VK_EXT_device_fault is among the extensions
+    if not: return support
+    fault = { sType of VkPhysicalDeviceFaultFeaturesEXT }
+    vkGetPhysicalDeviceFeatures2(physical, { sType, pNext = &amp;fault })
+    support.deviceFault = fault.deviceFault == VK_TRUE
+    support.deviceFaultVendorBinary = (the same for the vendor binary)
+    return support
+
+FaultAddressRange(reported, precision):
+    p = 1 if precision is 0, else precision
+    return { reported &amp; ~(p - 1), reported | (p - 1) }
+
+DescribeFault(description, addresses, vendor, regions):
+    lines = [ &quot;device fault: &quot; + description ]
+    for each address a:
+        r = FaultAddressRange(a.reportedAddress, a.addressPrecision)
+        line = TypeName(a.addressType) + &quot; &quot; + Hex(r.lower)
+               + &quot; to &quot; + Hex(r.upper)
+        names = each region k, in order, with k.size &gt; 0 and
+                r.lower &lt;= k.address + (k.size - 1) and
+                k.address &lt;= r.upper, as &#x27;k.name&#x27;, joined by &quot;, &quot;
+        line += &quot;, in &quot; + names, or &quot;, in no known buffer&quot; if none
+        add line
+    for each vendor fault v:
+        add &quot;vendor fault: &quot; + v.description + &quot;, code &quot;
+            + Hex(v.vendorFaultCode) + &quot;, data &quot; + Hex(v.vendorFaultData)
+    return lines</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/Diagnostics.cpp</code></p><pre><code>DeviceFaultSupport QueryDeviceFault(VkPhysicalDevice physical)
+{
+    DeviceFaultSupport support;
+    uint32_t count = 0u;
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, nullptr);
+    std::vector&lt;VkExtensionProperties&gt; extensions(count);
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, extensions.data());
+    for (const VkExtensionProperties&amp; e : extensions)
+        if (std::strcmp(e.extensionName, VK_EXT_DEVICE_FAULT_EXTENSION_NAME) == 0) support.extension = true;
+    if (!support.extension) return support;
+    VkPhysicalDeviceFaultFeaturesEXT fault{};
+    fault.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
+    VkPhysicalDeviceFeatures2 features{};
+    features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features.pNext = &amp;fault;
+    vkGetPhysicalDeviceFeatures2(physical, &amp;features);
+    support.deviceFault = fault.deviceFault == VK_TRUE;
+    support.deviceFaultVendorBinary = fault.deviceFaultVendorBinary == VK_TRUE;
+    return support;
+}
+
+AddressRange FaultAddressRange(VkDeviceAddress reported, VkDeviceSize precision) noexcept
+{
+    const VkDeviceSize p = precision == 0u ? 1u : precision;
+    return AddressRange{reported &amp; ~(p - 1u), reported | (p - 1u)};
+}
+
+namespace
+{
+const char* AddressTypeName(VkDeviceFaultAddressTypeEXT type)
+{
+    switch (type)
+    {
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_NONE_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_NONE_EXT";
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT";
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT";
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT";
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT";
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_INVALID_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_INVALID_EXT";
+        case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT";
+        default: return "an address type this framework does not know";
+    }
+}
+
+std::string Hex(uint64_t value)
+{
+    char text[24];
+    std::snprintf(text, sizeof text, "0x%llx", static_cast&lt;unsigned long long&gt;(value));
+    return text;
+}
+} // namespace
+
+std::vector&lt;std::string&gt; DescribeFault(std::string_view description, std::span&lt;const VkDeviceFaultAddressInfoEXT&gt; addresses,
+                                       std::span&lt;const VkDeviceFaultVendorInfoEXT&gt; vendor, std::span&lt;const KnownRegion&gt; regions)
+{
+    std::vector&lt;std::string&gt; lines;
+    lines.push_back("device fault: " + std::string(description));
+    for (const VkDeviceFaultAddressInfoEXT&amp; a : addresses)
+    {
+        const AddressRange r = FaultAddressRange(a.reportedAddress, a.addressPrecision);
+        std::string line = std::string(AddressTypeName(a.addressType)) + " " + Hex(r.lower) + " to " + Hex(r.upper);
+        std::string in;
+        for (const KnownRegion&amp; k : regions)
+            if (k.size &gt; 0u &amp;&amp; r.lower &lt;= k.address + (k.size - 1u) &amp;&amp; k.address &lt;= r.upper)   // the two ranges overlap
+                in += (in.empty() ? "" : ", ") + ("'" + k.name + "'");
+        line += in.empty() ? ", in no known buffer" : ", in " + in;
+        lines.push_back(line);
+    }
+    for (const VkDeviceFaultVendorInfoEXT&amp; v : vendor)
+        lines.push_back("vendor fault: " + std::string(v.description) + ", code " + Hex(v.vendorFaultCode) + ", data " +
+                        Hex(v.vendorFaultData));
+    return lines;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>8 of 8 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 108 · Device lost, device fault and debug labels
+
+  8 of 8 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">A fault&#x27;s address is a range, as precise as the device reports it</span></li><li><span class="no-term">A fault is described by its addresses&#x27; types, ranges and buffers</span></li><li><span class="no-term">The device fault support is what Vulkan reports for it</span></li></ul></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · Run the tests</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-10" data-title="Step 10 · Run the tests">
+<h3><span class="num">Step 10</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 108)
+TestEngine.bat 108
+REM this lesson and every one before it
+TestEngine.bat 108 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>A name given to a buffer is in the layer&#x27;s report about it</td><td>Step 7</td><td>a name</td></tr>
+<tr><td>DebugUtils loads only from an instance made with VK_EXT_debug_utils</td><td>Step 7</td><td>the load</td></tr>
+<tr><td>A command buffer&#x27;s labels and the queue&#x27;s are in the layer&#x27;s reports about them</td><td>Step 7</td><td>labels in reports</td></tr>
+<tr><td>A queue&#x27;s labels may span command buffers, and each end needs one open</td><td>Step 8</td><td>labels</td></tr>
+<tr><td>Only VK_ERROR_DEVICE_LOST means the device is lost</td><td>Step 8</td><td>device lost</td></tr>
+<tr><td>A fault&#x27;s address is a range, as precise as the device reports it</td><td>Step 9</td><td>the range</td></tr>
+<tr><td>A fault is described by its addresses&#x27; types, ranges and buffers</td><td>Step 9</td><td>the report</td></tr>
+<tr><td>The device fault support is what Vulkan reports for it</td><td>Step 9</td><td>support</td></tr>
+</table>
+<p><strong>Done when</strong> all 8 pass, and <code>TestEngine.bat 108 upto</code> passes too. Four need a GPU, and two of them the validation
+layer. No test reads a real device fault: the course's GPU has none to give, and no device was lost for this course.</p>
+<p>Of 31 small changes to the reference framework's code for this lesson, 27 were caught by these tests
+(<a href="renders/108/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/108/mutations.out"><code>renders/mutations.out</code></a>). Two of the four missed cannot be seen here: <code>VK_EXT_device_fault</code> never
+found, and its features read without it, both leave the support reading false on a GPU without the extension. The
+other two could be seen, and are only not tested: <code>Name</code> returning <code>VK_SUCCESS</code> whatever the call returned, because
+every test names its objects right (Step 7); and an <code>End</code> that records nothing, because the label test reads its
+report before the ends, and the layer reports no label left open (Step 3).</p>
+<p><strong>What the tests do not pin</strong>: where the GPU was when a device is lost (Step 8: no device was lost here), a real
+device fault's report (Step 4), and the order the layer lists labels in, which the test does not read, since another
+layer version may list them otherwise. Nor the text for an address type outside the seven (Step 9), which no test
+gives.</p>
+<div class="box"><span class="box-title">At work</span><p>Crash reports from players' machines are often all there is of a device lost: the regions open when it happened, the
+fault's addresses, and the names of the buffers they fall in. Engines write labels around every pass for this, and
+tools that capture GPU crashes can show the same labels and names. The framework asks for <code>VK_EXT_debug_utils</code> only
+when it validates (Step 5), so its release builds have no labels to report: a game that wants them adds the extension
+itself.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="109-the-validation-layers-other-tools.html">Lesson 109</a> is the validation layer's other tools. No later lesson builds on <code>Diagnostics.hpp</code> yet.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="107-debugging-work-the-cpu-never-issued.html"><span class="arrow">←</span> 107. Debugging work the CPU never issued</a>
+<a href="109-the-validation-layers-other-tools.html" class="next">109. Engine: The validation layer&#x27;s other tools <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

@@ -1,0 +1,85 @@
+REVIEW_B of Lesson 79 "External memory and semaphores" (independent reviewer, 11 November 2026)
+
+SUMMARY: Part 3 (Steps 7 to 11) is sound and complete against the answer, the header and Test79ExternalMemory.cpp:
+every exact string, code and position a test reads is a rule, every VUID and quotation checks out, and the Windows
+half is said plainly to be compiled, not run, wherever it matters (Steps 9, 10, 11: job, rules, @checks, @seen). I
+re-checked the Windows half with MinGW (-fsyntax-only, rc 0), the near/far claim and the "redefined" warning. No E
+findings. One G: Step 11's "Compare with mine" leaves out the Windows include block that two of its rules and its
+pseudocode require. Four S findings on wording.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/79 /home/you/gpud-course --out
+  /tmp/work-0/rv7881/79.html: builds. Read Part 3 as text (/tmp/work-0/rv7881/79.txt).
+- Read lesson.md, B_NOTES.txt, the backup's old Part 3, answer src/GpuMemory/ExternalMemory.cpp,
+  include/GpuMemory/ExternalMemory.hpp, Test79ExternalMemory.cpp (all 16 bodies and the helpers kNative, Export,
+  Import, Release, ExportOutcome, CanShare), sim/summary.json, sim/chunks.json, renders/make.out, mutations.out,
+  mutations.py, diagrams.py.
+- validusage.json: 01742 and 01743 (both name allocationSize and memoryTypeIndex), 02985, 00674, 09500 (its text is
+  "If the pNext chain does not include a VkBufferUsageFlags2CreateInfoKHR structure, usage: must not be 0").
+- Spec sources: capabilities.adoc 545-557 (compatibility table: OPAQUE_FD, OPAQUE_WIN32, OPAQUE_WIN32_KMT "Must
+  match"; DMA_BUF "No restriction"); 689-692 (DEDICATED_ONLY's words); memory.adoc 2098-2104 (Windows handles: no
+  transfer of ownership; "For handle types defined as NT handles, the imported memory object holds a reference to its
+  payload") and 2305-2309 (an fd's ownership, "after a successful import").
+- x86_64-w64-mingw32-g++-posix -std=c++20 -fsyntax-only on the answer with the course's headers, the module's Pch.hpp
+  and the MinGW Vulkan headers: rc 0 (the only diagnostic is from Core/Flags.hpp, unrelated).
+- MinGW: a file with WIN32_LEAN_AND_MEAN, NOMINMAX, <windows.h> and `const bool near = true;` fails ("expected
+  unqualified-id before '=' token"): Step 11's near/far claim holds. g++ -DWIN32_LEAN_AND_MEAN -DNOMINMAX on a file that
+  #defines both: 'warning: "WIN32_LEAN_AND_MEAN" redefined' and the same for NOMINMAX: the rule's measurement holds.
+- grep of frg/src, frg/include, frg/app and refimpl.cpp: <windows.h> is included only by ExternalMemory.cpp (rule 1 of
+  Step 11 holds). Lesson 23's `near` is answer/src/Rasterizer/LinesAndPoints.cpp line 95.
+- The "one memory type" of Step 9's last rule: measured in Lessons 15 and 45 (renders/make.out "memory types: 1").
+- check_api_names.py: 0 flagged. Pseudocode <= 76; no @write/@why, stale paths or include lists.
+
+Findings
+
+1. G, Step 11, "Compare with mine".
+   What is wrong: the step's first two rules (the Windows headers, under #ifdef _WIN32, WIN32_LEAN_AND_MEAN and
+   NOMINMAX each only if not yet defined) and the first block of its pseudocode ("at the top, after the engine's
+   includes") are code the learner writes in this step, but my code does not show it: in the answer those lines
+   (ExternalMemory.cpp lines 6 to 15) sit above the first //@@ step marker, so sim/chunks.json's step 11 begins at
+   ExportMemoryWin32. The built page's "Compare with mine" for Step 11 has no WIN32_LEAN_AND_MEAN (79.txt: the name
+   appears only in the rule and the pseudocode). A learner comparing finds nothing to compare the hardest part with.
+   Fix (the maintainer's, as the answer and sim/ are not the writer's): move "//@@ step 11" above the #ifdef _WIN32
+   block, or let the @mine of Step 11 carry a note with those ten lines; until then, a @mine note saying "the Windows
+   includes at the top of the file are not shown here; they are the pseudocode's first block, as written".
+
+2. S, Step 10, rule "a failed vkAllocateMemory is VulkanCallFailed": "A pipe is Linux's alone: on Windows that test is
+   skipped." (and the same words in "Done when": "a pipe's descriptor, which is Linux's alone").
+   What is wrong: Windows has pipes too (CreatePipe, and the CRT's _pipe, which even gives int descriptors). What the
+   test needs is POSIX's pipe() from <unistd.h> and a POSIX descriptor to give vkAllocateMemory; its own skip message
+   says "a pipe's descriptor, which this test imports, is POSIX only".
+   Fix: "The test makes the descriptor with POSIX's pipe(): on Windows, where an import takes an NT handle, that test
+   is skipped."
+
+3. S, Step 7, rule "the usage asked for is in the question": "A usage of 0 is not allowed either (...09500, "usage:
+   must not be 0")". "Either" has nothing before it to refer to, and the sentence does not say why a usage of 0
+   comes up (the mutation leaves the usage out, so the zeroed structure asks with 0). The quotation also drops the
+   VUID's condition, and its colon is an artifact of the registry's text.
+   Fix: "Leaving it out asks with a usage of 0, which Vulkan forbids (VUID-VkPhysicalDeviceExternalBufferInfo-None-09500:
+   without a VkBufferUsageFlags2CreateInfoKHR, usage must not be 0)."
+
+4. S, Step 8, idea: "Collect every problem; Step 4's last figure is what each field is for." The figure (travels) lists
+   fd, handleType, allocationSize, memoryTypeIndex and the ids, but not win32Handle, which this step's first rule
+   uses, nor MemoryImport's bufferHandleTypes, which its fifth rule uses. And "The compatibility table of Step 4 holds
+   the opaque handles, OPAQUE_FD and Windows' OPAQUE_WIN32 and OPAQUE_WIN32_KMT": Step 4 quotes only the OPAQUE_FD and
+   DMA_BUF rows (true of the specification, capabilities.adoc 545-547, but not shown in Step 4).
+   Fix: "Step 4's last figure is what each field of an OPAQUE_FD export is for; a Windows export carries its handle in
+   win32Handle instead (Step 11)", and "The specification's compatibility table (Step 4 quotes its OPAQUE_FD row) holds
+   ...".
+
+5. S, Step 8's @checks list and Step 12's @tests list: the generated test name "... needs a handle, not a file
+   descriptor" links "descriptor" to the Vulkan descriptor term (the writer found this too). Not the writer's to fix
+   in lesson.md; the maintainer may let a test name carry [[descriptor]] or have lesson.py keep that list plain.
+
+Checked and found right (no finding): Step 7 (the three bits, two usages and three handle types the test compares;
+dedicatedOnly never read and the usage left out stated as MISSED and checked only by reading; the semaphore's two
+bits and dedicatedOnly false; all 16 bytes of both UUIDs; no extension needed, the validation watch); Step 8 (every
+string the tests read and its position: "no file descriptor", "no handle", deviceUUID then driverUUID, "512, not the
+exporter's 1024", "memory type 0, not the exporter's 2", 01742, 01743 at position 1, 02985; DMA_BUF's case of other
+ids, 4096 and type 0; the Windows rules run on Linux); Step 9 (first fitting type, PROTECTED refused, the size, the
+export info, OPAQUE_FD-only mutation stated as seen only on Windows, the dedicated caveat for the import side, the
+child-process test and its message "ExportMemoryFd crashed", the export checked before the import, "export: type not
+carried" MISSED on a GPU of one memory type); Step 10 (the check first, InvalidArgument with "driverUUID" and "; ",
+the exporter's size and type, VulkanCallFailed for the pipe, fd -1 only on success; the @checks note on Windows
+matches Export/Import/kNative in the test); Step 11 (FeatureUnsupported strings, the #else answers the one part run
+here, const exported, the handle closed right after the import in the test). The old text's facts are all kept.

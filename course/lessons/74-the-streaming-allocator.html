@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>74. Engine: The streaming allocator — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell has-rail">
+<nav class="rail" aria-label="Steps in this lesson">
+<button type="button" class="rail-toggle" aria-expanded="false"><span>Lesson 74: <span class="now">Steps</span></span><span aria-hidden="true">▾</span></button>
+<div class="rail-body">
+<p class="rail-title">Lesson 74 · The streaming allocator</p>
+<p class="rail-sub">Part 3 · Chapter 4 · Session 1</p>
+<p class="rail-group"><a href="#sec-warm-up" style="color:inherit;text-decoration:none">Warm-up</a></p>
+<p class="rail-group"><a href="#sec-before-you-start" style="color:inherit;text-decoration:none">Before you start</a></p>
+<p class="rail-group"><a href="#sec-part-1-the-problem" style="color:inherit;text-decoration:none">Part 1 · The problem</a></p>
+<ol>
+<li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">A budget, and what fills it</span></a></li>
+<li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Measured: the device's own budget</span></a></li>
+<li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: a model of a camera's walk</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">In flight, counted in frames</span></a></li>
+<li data-step="step-5"><button type="button" class="tick" aria-label="Mark step 5 done"></button><a href="#step-5"><span class="kind basics"></span><span class="n">5</span><span class="t">Measured: the level worth loading</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
+<ol>
+<li data-step="step-6"><button type="button" class="tick" aria-label="Mark step 6 done"></button><a href="#step-6"><span class="kind basics"></span><span class="n">6</span><span class="t">One file</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-part-3-build-it" style="color:inherit;text-decoration:none">Part 3 · Build it</a></p>
+<ol>
+<li data-step="step-7"><button type="button" class="tick" aria-label="Mark step 7 done"></button><a href="#step-7"><span class="kind quick"></span><span class="n">7</span><span class="t">What is free</span><span class="count">3/13</span></a></li>
+<li data-step="step-8"><button type="button" class="tick" aria-label="Mark step 8 done"></button><a href="#step-8"><span class="kind think"></span><span class="n">8</span><span class="t">What to evict</span><span class="count">10/13</span></a></li>
+<li data-step="step-9"><button type="button" class="tick" aria-label="Mark step 9 done"></button><a href="#step-9"><span class="kind quick"></span><span class="n">9</span><span class="t">Which level</span><span class="count">12/13</span></a></li>
+<li data-step="step-10"><button type="button" class="tick" aria-label="Mark step 10 done"></button><a href="#step-10"><span class="kind quick"></span><span class="n">10</span><span class="t">The device's budget</span><span class="count">13/13</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-run-the-tests" style="color:inherit;text-decoration:none">Run the tests</a></p>
+<ol>
+<li data-step="step-11"><button type="button" class="tick" aria-label="Mark step 11 done"></button><a href="#step-11"><span class="kind quick"></span><span class="n">11</span><span class="t">Run the tests</span></a></li>
+</ol>
+<p class="rail-group"><a href="#sec-where-this-shows-up-next" style="color:inherit;text-decoration:none">Where this shows up next</a></p>
+<a class="rail-resume" href="#" style="display:none"></a>
+<p class="rail-sub" style="margin-top:14px"><kbd>j</kbd> <kbd>k</kbd> next and previous step · <kbd>/</kbd> find</p>
+</div></nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 74 · Part 3 · Chapter 4 · Session 1</span></div>
+<div class="eyebrow">Part 3 · Chapter 4 · Engine</div>
+<h1><span class="emoji">🚚</span>Engine: The streaming allocator</h1>
+<h2 id="sec-warm-up">Warm-up</h2>
+<p>One fixit from Lesson 73, about ten minutes. A colleague's plan binds every tile of a sparse image and misses six.
+Before you open a hint, work out how many tiles down level 1 of a 600-texel-high image is, with tiles of 128.</p>
+<div id="fixit-73a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 73a: Two levels lose their last row</strong><span class="fixit-who">a colleague's plan</span></div>
+<p>A colleague's <code>TilePlan.hpp</code> plans a sparse image streamed whole: every tile of every level, one page each. "Each
+level has half the tiles of the one before, across and down, and never fewer than one." <code>main.cpp</code> checks the plan
+for Lesson 73's 1000 by 600 image of 10 levels, laid out as the course's GPU lays it out, with your engine:
+<code>ValidateTileBindings</code> must find nothing, and every tile of every level must be in the plan once. It builds on your
+Lesson 73, so FixIt runs it only once <code>TestEngine 73</code> has passed. Fix <code>TilePlan.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 73a · Two levels lose their last row
+
+[1/3] building
+[2/3] running
+
+level 0: 40 of 40 tiles planned
+level 1: 8 of 12 tiles planned; the first not planned, tile (0, 2)
+level 2: 2 of 4 tiles planned; the first not planned, tile (0, 1)
+level 3: 1 of 1 tiles planned
+level 4: 1 of 1 tiles planned
+level 5: 1 of 1 tiles planned
+level 6: 1 of 1 tiles planned
+level 7: 1 of 1 tiles planned
+level 8: 1 of 1 tiles planned
+level 9: 1 of 1 tiles planned
+tiles in the plan: 57; tiles in the image: 63
+FAIL: 6 tiles are never bound; the plan has another count of tiles than the image
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Level 1 has 8 of its 12 tiles planned, level 2 has 2 of its 4: the plan has 57 tiles where the image has 63, and the
+first missing tile of each is in its last row.</p><p>Run it from the course folder: <code>FixIt.bat 73a</code> on Windows, <code>./FixIt.sh 73a</code> on Linux. The code is in <code>fixit/73a-two-levels-lose-their-last-row</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 73, Step 3: how many tiles down is level 0, and how many is level 1? Halve the first, and compare.</p></details><details><summary>Hint 2: what it means</summary><p>Level 0 is 600 texels high, 5 tiles: 4.7, rounded up. Level 1 is 300 high, 3 tiles: 2.3, rounded up. Half of 5 tiles
+is 2. Halving the count drops the rounding up that the part-full last row needed; the level's own extent keeps it.</p></details><details><summary>Answer</summary><pre><code>        const VkExtent2D tiles = FRG::GpuMemory::TilesInLevel(layout, level);   // from the level's own extent, rounded up
+        const uint32_t across = tiles.width;
+        const uint32_t down = tiles.height;
+</code></pre>
+<p><code>TilesInLevel</code> halves the texels, with a floor of 1, and then rounds each side up to whole tiles: the order Lesson 73,
+Step 9 gives its reason for. The first line before the loop, <code>first</code>, goes.</p></details>
+</div>
+
+
+<h2 id="sec-before-you-start">Before you start</h2>
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 74 · The streaming allocator
+
+  13 of 13 passing.</code></pre></div>
+<p>The decisions a streamer makes each frame, before it frees or loads anything: whether a load fits in the memory budget,
+what to evict for it, whether it can ever fit, and which mip level is worth loading at all. And the budget itself, as
+the device reports it. Measured first: the course's GPU's own budget as memory is allocated and written; a model, run
+on the CPU, of a camera swinging along a row of textures, in seven runs: three ways of choosing what to evict, one of
+the level loaded, and three of refusing a load that cannot fit; and the bytes of each level of a texture. Then
+<code>Streaming.cpp</code>.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+tested.</p>
+<div class="fig"><!-- diagram:l74-route -->
+<svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l74-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="8" y="22" width="150" height="50" rx="6" fill="#E9D8FD" stroke="#6B46C1" stroke-width="1.5"/>
+  <text x="83.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#44337A">Steps 1 to 5</text>
+  <text x="83.0" y="58.5" text-anchor="middle" font-size="11" fill="#44337A">the problem, measured</text>
+  <line x1="159" y1="47" x2="165" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-route)"/>
+  <rect x="166" y="22" width="80" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="206.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 6</text>
+  <text x="206.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">the file</text>
+  <line x1="247" y1="47" x2="253" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-route)"/>
+  <rect x="254" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="304.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 7</text>
+  <text x="304.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">what is free</text>
+  <line x1="355" y1="47" x2="361" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-route)"/>
+  <rect x="362" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="412.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 8</text>
+  <text x="412.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">what to evict</text>
+  <line x1="463" y1="47" x2="469" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-route)"/>
+  <rect x="470" y="22" width="100" height="50" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="520.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">Step 9</text>
+  <text x="520.0" y="58.5" text-anchor="middle" font-size="11" fill="#1A365D">which level</text>
+  <line x1="571" y1="47" x2="577" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-route)"/>
+  <rect x="578" y="22" width="100" height="50" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="628.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">Step 10</text>
+  <text x="628.0" y="58.5" text-anchor="middle" font-size="11" fill="#1C4532">the device</text>
+  <line x1="679" y1="47" x2="685" y2="47" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-route)"/>
+  <rect x="686" y="22" width="70" height="50" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="721.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
+  <text x="721.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
+</svg></div>
+<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+
+<h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
+
+
+<div class="bite" id="step-1" data-title="Step 1 · A budget, and what fills it">
+<h3><span class="num">Step 1</span>A budget, and what fills it</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 73 made an image whose memory is bound a tile at a time. Whatever is streamed, tiles, textures at some level,
+whole buffers, the program decides how much memory it lets them have: a budget. Each frame, the textures the camera
+sees ask to be loaded, at the level their size on screen needs. A load that fits in what is left is loaded. One that
+does not needs room: something resident must go, an eviction.</p>
+<p>The picture is Step 8's answer for four items and one load. Step 4 explains what "in flight" means, and Step 8 the
+order of the evictions.</p>
+<div class="fig"><!-- diagram:l74-budget -->
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l74-budget" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a budget of 400 bytes, frame 1000, 2 frames in flight; a load of 250 more</text>
+  <rect x="20" y="34" width="150" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="95.0" y="55.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">item 3</text>
+  <text x="95.0" y="71.3" text-anchor="middle" font-size="12" fill="#652B19">last used 100</text>
+  <rect x="180" y="34" width="150" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="255.0" y="55.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">item 1</text>
+  <text x="255.0" y="71.3" text-anchor="middle" font-size="12" fill="#652B19">last used 500</text>
+  <rect x="340" y="34" width="150" height="50" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="415.0" y="55.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">item 2</text>
+  <text x="415.0" y="71.3" text-anchor="middle" font-size="12" fill="#652B19">last used 998</text>
+  <rect x="500" y="34" width="150" height="50" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="575.0" y="55.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">item 4</text>
+  <text x="575.0" y="71.3" text-anchor="middle" font-size="12" fill="#742A2A">used this frame</text>
+  <text x="20" y="110" text-anchor="start" font-size="12" fill="#2D3748">amber: not in flight, may go; red: in flight, a running frame may still read it, kept</text>
+  <text x="20" y="140" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">evicted, oldest first, until 250 bytes are free:</text>
+  <rect x="20" y="152" width="150" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="95.0" y="173.3" text-anchor="middle" font-size="12" fill="#2D3748">1. item 3: 100</text>
+  <rect x="180" y="152" width="150" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="255.0" y="173.3" text-anchor="middle" font-size="12" fill="#2D3748">2. item 1: 100</text>
+  <rect x="340" y="152" width="150" height="34" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="415.0" y="173.3" text-anchor="middle" font-size="12" fill="#2D3748">3. item 2: 100</text>
+  <text x="500" y="174" text-anchor="start" font-size="12" fill="#2D3748">300 freed: enough</text>
+  <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">a load of 301 would not fit: only 300 may be evicted, so nothing is, and the load is refused</text>
+  <text x="20" y="242" text-anchor="start" font-size="12" fill="#2D3748">a load of 401 never fits: it is larger than the whole budget</text>
+</svg></div>
+<p>Three things make that more than a sum. An item a frame still in flight uses cannot go: its memory is still being
+read (Lesson 37, Step 1: with two frames in flight, the GPU draws one frame while the CPU records the next). A load
+that cannot fit, however much is evicted, must be refused before anything is evicted for it, or the evictions were for
+nothing. And the level asked for decides how much a load costs in the first place.</p>
+<div class="step-next"><a href="#step-2">Next: Step 2 · Measured: the device's own budget</a><button type="button" data-step="step-1">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-2" data-title="Step 2 · Measured: the device&#x27;s own budget">
+<h3><span class="num">Step 2</span>Measured: the device's own budget</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p><code>VK_EXT_memory_budget</code> lets a program ask the device, for each memory heap, for its budget, "a rough estimate of how
+much memory the process can allocate from that heap before allocations may fail or cause performance degradation",
+and its usage, "an estimate of how much memory the process is currently using in that heap" (the specification,
+Vulkan-Docs 1.4.357, on <code>VkPhysicalDeviceMemoryBudgetPropertiesEXT</code>). Asked on the course's GPU, with 64 MiB and then 256 MiB allocated,
+each then written, then both freed (<a href="renders/74/measure74.cpp"><code>renders/measure74.cpp</code></a>, run by <a href="renders/74/make.sh"><code>renders/make.sh</code></a>; everything it printed is in
+<a href="renders/74/make.out"><code>renders/make.out</code></a>). Each answer is set beside the machine's own memory figures, <code>MemTotal</code> and <code>MemAvailable</code> from
+Linux's <code>/proc/meminfo</code>, read just before and just after the query:</p>
+<pre><code>1. the device's memory budget, heap 0 (VK_EXT_memory_budget):
+    the validation layer: 1.4.357
+    the GPU: Vulkan 1.4.318, memory heaps: 1
+    the extension supported: yes
+  the device made without the extension:
+    at the start:          size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+  the device made with the extension:
+    at the start:          size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+    after 64 MiB more:     size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+      and written:         size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+    after 256 MiB more:    size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+      and written:         size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+    after freeing both:    size = MemTotal: yes; budget = size: yes;
+                             usage = MemTotal - MemAvailable: yes
+    the layer: nothing</code></pre>
+<p>The course's GPU is the CPU (lavapipe: llvmpipe, a software GPU, Vulkan 1.4.318), and its one heap (the third line:
+"memory heaps: 1") is the machine's memory: its size is <code>MemTotal</code>, all of the machine's
+memory, and its budget is the same, at every point. Its usage is the machine's too: <code>MemTotal</code> minus <code>MemAvailable</code>, the
+memory every program on the machine is using, at every point. The specification asks for "how much memory the process is
+currently using"; this GPU reports the whole machine, so its usage changes with every other program, and the megabytes
+themselves are different on every run, which is why the lines above show only how they compare. The query worked for the
+device made without the extension too, and the validation layer (1.4.357, the run's second line) reported no error either
+way. Its errors go to the measuring program's own messenger, which prints each one and lets the call go on; none
+came, and the run's line says "the layer: nothing". The query is a question to the
+physical device, and needs the extension supported, not enabled. The specification says so: with an instance and a
+physical device of Vulkan 1.1 or later, as the course's are, "physical-device-level functionality of a device extension
+can be used with a physical device if the corresponding extension is enumerated by vkEnumerateDeviceExtensionProperties
+for that physical device, even before a logical device has been created". So on this GPU the device's budget is no guide
+to what a streamer should spend; a streamer's own budget, a number it chooses, is what the rest of this lesson works
+with. On another GPU the budget may be smaller than the heap and change as other programs take memory: the specification
+calls it an estimate, and says "The values returned in this structure are not invariant". That was not measured here.</p>
+<div class="step-next"><a href="#step-3">Next: Step 3 · Measured: a model of a camera's walk</a><button type="button" data-step="step-2">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-3" data-title="Step 3 · Measured: a model of a camera&#x27;s walk">
+<h3><span class="num">Step 3</span>Measured: a model of a camera's walk</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A model, run on the CPU, not on the GPU: 48 textures of 2048 by 2048 in a row, a camera swinging along them four times
+in 1000 frames, seeing two textures behind it and six ahead. Each frame, every texture it sees is loaded at the level
+its size on screen asks for (Step 5), in a budget of 48 MiB, with 2 frames in flight. Seven runs: three ways of
+choosing what to evict, one of the level loaded, and three of refusing a load that cannot fit. The first six evict as
+they go: one candidate after another, until the load fits or the candidates run out, and only then is the load
+refused. The last decides first, as <code>ChooseEvictions</code> (Step 8) will: it adds up all that may be evicted, and when that
+is not enough, refuses the load before evicting anything.</p>
+<pre><code>2. a model, on the CPU: 48 textures of 2048 x 2048, 1000 frames,
+   a budget of 48 MiB, 2 frames in flight:
+  oldest first, in-flight kept:
+    loads 906 (2799.2 MiB), 230 of them of a texture evicted before;
+    evictions 263, 0 of them in flight, 174 for a load then refused;
+    loads refused 1312
+  lowest priority first:
+    loads 906 (2799.2 MiB), 230 of them of a texture evicted before;
+    evictions 263, 0 of them in flight, 174 for a load then refused;
+    loads refused 1312
+  oldest first, in flight not kept:
+    loads 5597 (14247.2 MiB), 5151 of them of a texture evicted before;
+    evictions 5186, 5186 of them in flight, 0 for a load then refused;
+    loads refused 0
+  every texture at level 0:
+    loads 161 (3434.7 MiB), 127 of them of a texture evicted before;
+    evictions 159, 0 of them in flight, 0 for a load then refused;
+    loads refused 6159
+  one texture over the budget, evicting for it:
+    loads 884 (2904.1 MiB), 223 of them of a texture evicted before;
+    evictions 255, 0 of them in flight, 167 for a load then refused;
+    loads refused 1468
+  the same, refused before any eviction:
+    loads 884 (2904.1 MiB), 223 of them of a texture evicted before;
+    evictions 255, 0 of them in flight, 151 for a load then refused;
+    loads refused 1468
+  oldest first, in-flight kept, refused before choosing (ChooseEvictions):
+    loads 906 (2799.2 MiB), 230 of them of a texture evicted before;
+    evictions 263, 0 of them in flight, 0 for a load then refused;
+    loads refused 1312
+    items a refusal spared 174, 174 of them evicted by a later load</code></pre>
+<p>Oldest first, with the items of the 2 frames in flight kept: 906 loads, 1312 refused when the room was not there, and
+174 of its 263 evictions made for a load that was then refused: two in every three of them for nothing. None of the
+263 was of a texture a frame in flight used. The model marks a texture the camera sees as used by that frame before
+it decides anything, so a texture drawn at a coarser level, because its sharper level was refused, is in flight too.
+The same walk with in-flight items not kept: 5186 evictions of an item a running frame still used, each one memory
+that frame may still read, and 5597 loads, six times as many, the same textures thrown out and loaded again frame
+after frame. Lowest priority first made no difference in this model: the same loads and evictions, to the one. Every
+texture at level 0, 21.33 MiB each, fitted two at a time: 6159 loads refused.</p>
+<p>One texture larger than the whole budget, evicting for it: 255 evictions, 167 of them for nothing. Refused before any
+eviction, because it can never fit (Step 7's <code>CanEverFit</code>): 151 for nothing, 16 fewer. The totals did not move, the
+same 255 evictions and the same 884 loads, and the other loads that did not fit still evicted for nothing. Only
+deciding first, the last run, made none: 0 evictions for nothing.</p>
+<p>Its totals are the first run's all the same: 263 evictions, 906 loads, 1312 loads refused. The run's last line says
+why. A refusal spared 174 items, and all 174 were evicted by a later load, one that did fit. So in this model deciding
+first did not lower the number of evictions. It changed what each one was for: all 263 made room for a load that was
+then loaded, and a spared item stayed resident until that load came.</p>
+<div class="step-next"><a href="#step-4">Next: Step 4 · In flight, counted in frames</a><button type="button" data-step="step-3">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-4" data-title="Step 4 · In flight, counted in frames">
+<h3><span class="num">Step 4</span>In flight, counted in frames</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>Lesson 41 measured a released slot handed out again too soon (its Step 3), and gave the rule (its Step 4): with two
+frames in flight, a slot last read by
+frame k was safe to reuse from frame k + 2, because frame k + 2 waits for frame k's fence before it begins. An item is
+the same: used by frame k, it is in flight in frames k and k + 1, and may go from frame k + 2, as long as the
+decision is made after frame k + 2 has waited for its slot's fence, as Lesson 41's <code>Acquire</code> is ("a frame's <code>Acquire</code>
+comes after that frame has waited for its frame slot's fence", its Step 4). So an item is in flight while
+<code>lastUsedFrame + framesInFlight &gt; currentFrame</code>; with 0 frames in flight, nothing waits on the GPU, and nothing is.
+The framework's own loop runs one frame in flight (<a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19: each frame waits for the
+last frame's fence before it starts), so an app on it passes 1; a loop that keeps two frames in flight passes 2. The
+number is the caller's, which is why every function here takes it.</p>
+<p><code>ChooseEvictions</code> (Step 8) keeps the rest of the order: the least recently used first, because an item not used for
+many frames is not on screen, whatever its priority said when it was; then the least wanted; then the lowest <span class="no-term">id</span>,
+so that the same inputs always give the same evictions and a test can say which.</p>
+<div class="step-next"><a href="#step-5">Next: Step 5 · Measured: the level worth loading</a><button type="button" data-step="step-4">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-5" data-title="Step 5 · Measured: the level worth loading">
+<h3><span class="num">Step 5</span>Measured: the level worth loading</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<p>A texture seen 100 pixels across cannot show more than 100 texels across. The level to load is the smallest one that
+still covers that: the bytes of a 2048 by 2048 RGBA8 texture, from each level down to 1 by 1:</p>
+<pre><code>3. the bytes of a 2048 x 2048 RGBA8 texture, from a level down to 1 x 1:
+    from level 0 (2048 x 2048):    21.33 MiB, 256.0 times level 4's
+    from level 1 (1024 x 1024):     5.33 MiB,  64.0 times level 4's
+    from level 2 ( 512 x 512 ):     1.33 MiB,  16.0 times level 4's
+    from level 3 ( 256 x 256 ):     0.33 MiB,   4.0 times level 4's
+    from level 4 ( 128 x 128 ):     0.08 MiB,   1.0 times level 4's
+    the level for 100 pixels: 4; for 1 pixel: 11; for 3000 pixels: 0</code></pre>
+<div class="fig"><!-- diagram:l74-levels -->
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l74-levels" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">a 2048 x 2048 RGBA8 texture, from a level down to 1 x 1 (the bars are to scale)</text>
+  <text x="20" y="52" text-anchor="start" font-size="12" fill="#2D3748">from level 0</text>
+  <rect x="120.0" y="38.0" width="500.0" height="22.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="630.0" y="54" text-anchor="start" font-size="12" fill="#2D3748">21.33 MiB</text>
+  <text x="20" y="86" text-anchor="start" font-size="12" fill="#2D3748">from level 1</text>
+  <rect x="120.0" y="72.0" width="124.9" height="22.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="254.94139709329585" y="88" text-anchor="start" font-size="12" fill="#2D3748">5.33 MiB</text>
+  <text x="20" y="120" text-anchor="start" font-size="12" fill="#2D3748">from level 2</text>
+  <rect x="120.0" y="106.0" width="31.2" height="22.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="161.1767463666198" y="122" text-anchor="start" font-size="12" fill="#2D3748">1.33 MiB</text>
+  <text x="20" y="154" text-anchor="start" font-size="12" fill="#2D3748">from level 3</text>
+  <rect x="120.0" y="140.0" width="7.7" height="22.0" rx="4" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="137.73558368495077" y="156" text-anchor="start" font-size="12" fill="#2D3748">0.33 MiB</text>
+  <text x="20" y="188" text-anchor="start" font-size="12" fill="#2D3748">from level 4</text>
+  <rect x="120.0" y="174.0" width="2.0" height="22.0" rx="4" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="132.0" y="190" text-anchor="start" font-size="12" fill="#2D3748">0.08 MiB</text>
+  <text x="20" y="216" text-anchor="start" font-size="12" fill="#2D3748">seen 100 pixels across, level 4 (128 x 128) covers it: level 0 would be 256 times the bytes</text>
+</svg></div>
+<p>Each level is a quarter of the one before, so from level 0 a texture is 256 times the bytes it is from level 4, which
+already covers 100 pixels. Larger than level 0 asks for level 0, the best there is; a pixel or less asks for the last
+level, never one past it.</p>
+<div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-2-where-the-code-goes">Part 2 · Where the code goes</h2>
+
+
+<div class="bite" id="step-6" data-title="Step 6 · One file">
+<h3><span class="num">Step 6</span>One file</h3>
+<div class="bite-meta"><span class="chip basics">background</span></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What goes in it</th>
+<th>Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frg/src/GpuMemory/Streaming.cpp</code> (new)</td>
+<td>what is free; what to evict; which level; the device's budget</td>
+<td>7 to 10</td>
+</tr>
+</tbody>
+</table>
+<p>The file starts as frg/src/README.md shows: the module's <code>Pch.hpp</code>, then its own header, <code>GpuMemory/Streaming.hpp</code>.
+Its functions go inside the module's namespace, <code>FRG::GpuMemory</code>, with one <code>using namespace</code> line above it for the
+other module they use: <code>FRG::Core</code>, for <code>Result</code> and <code>Error</code> in Step 10.</p>
+<p><code>Streaming.hpp</code> is given, with <code>Streamable</code>, <code>EvictionPlan</code> and <code>HeapBudget</code>. Run <code>TestEngine.bat 74</code> (Linux:
+<code>./TestEngine.sh 74</code>) before writing anything. All 13 tests wait:</p>
+<pre><code>Lesson 74 · The streaming allocator
+
+<span class="waiting">  waiting   An item is in flight for as many frames as are in flight</span>
+            for InFlight(Streamable const&amp;, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   Resident and evictable bytes are counted apart</span>
+            for ResidentBytes(std::vector&lt;Streamable&gt; const&amp;), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   An item larger than the budget can never fit</span>
+            for CanEverFit(unsigned long, unsigned long), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   Nothing is evicted when there is already room</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   The least recently used item is evicted first</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   Items last used in the same frame go by priority, then by id</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   Enough items are taken to make the room, and no more</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   An item in flight is never evicted</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   A load that cannot fit evicts nothing</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   A budget already overspent frees the overspend too</span>
+            for ChooseEvictions(std::vector&lt;Streamable&gt; const&amp;, unsigned long, unsigned long, unsigned long, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   The desired level is the smallest that still covers the screen</span>
+            for DesiredMip(unsigned int, unsigned int, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   A tiny footprint asks for the last level, and no further</span>
+            for DesiredMip(unsigned int, unsigned int, unsigned int), in src/GpuMemory/Streaming.cpp
+<span class="waiting">  waiting   The device reports a budget for every heap</span>
+            for QueryHeapBudgets(VkPhysicalDevice_T*), in src/GpuMemory/Streaming.cpp
+
+  0 of 13 passing.  13 waiting for functions not written yet.</code></pre>
+<div class="step-next"><a href="#step-7">Next: Step 7 · What is free</a><button type="button" data-step="step-6">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-part-3-build-it">Part 3 · Build it</h2>
+
+
+<div class="bite" id="step-7" data-title="Step 7 · What is free">
+<h3><span class="num">Step 7</span>What is free</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>bool InFlight(const Streamable&amp; item, uint64_t currentFrame, uint32_t framesInFlight) noexcept;   uint64_t ResidentBytes(const std::vector&lt;Streamable&gt;&amp; resident) noexcept;   uint64_t EvictableBytes(const std::vector&lt;Streamable&gt;&amp; resident, uint64_t currentFrame, uint32_t framesInFlight) noexcept;   bool CanEverFit(uint64_t bytes, uint64_t budgetBytes) noexcept;</code></div>
+<p class="part-of-step">The job</p><p>Four small answers that Step 8 is built from. <code>InFlight</code> says whether a resident item may still be in use on the GPU,
+from the frame that last used it, this frame's number, and how many frames are in flight. <code>ResidentBytes</code> adds up what
+every resident item costs; <code>EvictableBytes</code> adds up only the items not in flight. <code>CanEverFit</code> says whether a load of
+<code>bytes</code> could ever be resident in the budget. They are the first functions of the new file
+<code>frg/src/GpuMemory/Streaming.cpp</code>. No Vulkan call, and nothing can fail.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>In flight, counted in frames.</strong> Step 4 is the whole of <code>InFlight</code>: with two frames in flight, an item used by
+   frame k is in flight in frames k and k + 1, and may go from frame k + 2. Said for any number of frames: an item is
+   in flight while the number of the frame that last used it, plus the frames in flight, is still above this frame's
+   number. With 0 frames in flight nothing waits on the GPU: the sum is the last-used frame itself, never above this
+   frame's number (a last-used frame in the future would be the caller's bug), and nothing is in flight.</li>
+<li><strong>What the budget holds now.</strong> <code>ResidentBytes</code> adds up the bytes of every resident item, in flight or not: that is
+   what the budget is spending. A list with no items holds 0 bytes.</li>
+<li><strong>The most an eviction could free now.</strong> <code>EvictableBytes</code> is the same sum over only the items that <code>InFlight</code>
+   (station 1) says are not in flight. An item a running frame may still read cannot go, so its bytes cannot make room.
+   The two sums answer different questions, and Step 8 asks both.</li>
+<li><strong>Whether a load could ever fit.</strong> With everything evicted, the room is the whole budget. So a load can fit some day
+   only if it is at most the budget; one byte more, and no eviction can help. That is the question Step 3 measured (asked
+   first, 16 fewer evictions were made for nothing), and <code>CanEverFit</code> asks it. At most, not below: a load of exactly the budget fits in an empty
+   budget.</li>
+<li><strong>Nothing can fail.</strong> Sums and comparisons of integers: no Vulkan call, and no error to return. The header declares
+   all four <code>noexcept</code>, and a definition has to say so too: g++ 13.3.0 refuses one without it. <a href="renders/74/ne.cpp"><code>renders/ne.cpp</code></a>
+   is such a pair, and <a href="renders/74/ne.out"><code>renders/ne.out</code></a> its answer: "declaration of 'bool F(int)' has a different exception specifier".</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>Start <code>Streaming.cpp</code> as Step 6 says. Inside the namespace, <code>InFlight</code>: return whether the item's last-used frame
+   plus the frames in flight is greater than the current frame.</li>
+<li><code>ResidentBytes</code>: start a total at <code>0u</code>, add each item's bytes to it, and return it.</li>
+<li><code>EvictableBytes</code>: the same loop, but add an item's bytes only when <code>InFlight</code>, given that item, the current frame
+   and the frames in flight, says it is not in flight.</li>
+<li><code>CanEverFit</code>: return whether the bytes are at most the budget.</li>
+<li>Mark all four <code>noexcept</code>, as the header does.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>InFlight</code>: <code>lastUsedFrame + framesInFlight &gt; currentFrame</code></strong></td><td style="padding:4px 8px">the header's words, for Step 4's reason: the frame before this one may still be running, so its items are as busy as this frame's. The test, at frame 1000 with 2 in flight, expects frames 1000 and 999 in flight and 998 not; 998 in flight with 3; and the item used this very frame not in flight with 0. This frame only, and <code>&gt;=</code> in place of <code>&gt;</code>, are each caught (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "in flight: this frame only", "in flight: one frame too many").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ResidentBytes</code>: every item's <code>bytes</code>, added; 0 for no items</strong></td><td style="padding:4px 8px">the header: "The bytes of every item". The test expects 400 for its four items of 100, and 0 for an empty list. The first item's bytes alone is caught ("resident: first only").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>EvictableBytes</code>: the <code>bytes</code> of the items that are not <code>InFlight</code>, added</strong></td><td style="padding:4px 8px">the header: the bytes of the items "that are not in flight: the most an eviction can free now". The test expects 300 at frame 1000 with 2 frames in flight, and 200 with 3, when the item used two frames ago is in flight too. The in-flight items counted is caught ("evictable: in flight counted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>CanEverFit</code>: <code>bytes</code> at most <code>budgetBytes</code></strong></td><td style="padding:4px 8px">the header: "one larger than the whole budget never can". At most, not below: the test expects 401 in 400 refused, 400 in 400 allowed, and 0 in 0 allowed. Strictly smaller is caught ("fit: strictly smaller").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>3 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">An item is in flight for as many frames as are in flight</span></li><li><span class="no-term">Resident and evictable bytes are counted apart</span></li><li><span class="no-term">An item larger than the budget can never fit</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>Streamable</code> is given in <code>Streaming.hpp</code>: <code>id</code>, <code>bytes</code>, <code>priority</code>, <code>lastUsedFrame</code>. <code>EvictableBytes</code> is
+<code>ResidentBytes</code> with one <code>if</code>, and that <code>if</code> is a call of <code>InFlight</code>. Each function is a line or a short loop.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>InFlight(item, currentFrame, framesInFlight):
+    item.lastUsedFrame + framesInFlight &gt; currentFrame
+
+ResidentBytes(resident):
+    the sum of item.bytes over every item
+
+EvictableBytes(resident, currentFrame, framesInFlight):
+    the sum of item.bytes over the items
+    for which InFlight(item, currentFrame, framesInFlight) is false
+
+CanEverFit(bytes, budgetBytes):
+    bytes &lt;= budgetBytes</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Streaming.cpp</code></p><pre><code>bool InFlight(const Streamable&amp; item, uint64_t currentFrame, uint32_t framesInFlight) noexcept
+{
+    return item.lastUsedFrame + framesInFlight &gt; currentFrame;   // used by this frame or one of the frames before it still running
+}
+
+uint64_t ResidentBytes(const std::vector&lt;Streamable&gt;&amp; resident) noexcept
+{
+    uint64_t bytes = 0u;
+    for (const Streamable&amp; item : resident) bytes += item.bytes;
+    return bytes;
+}
+
+uint64_t EvictableBytes(const std::vector&lt;Streamable&gt;&amp; resident, uint64_t currentFrame, uint32_t framesInFlight) noexcept
+{
+    uint64_t bytes = 0u;
+    for (const Streamable&amp; item : resident)
+        if (!InFlight(item, currentFrame, framesInFlight)) bytes += item.bytes;
+    return bytes;
+}
+
+bool CanEverFit(uint64_t bytes, uint64_t budgetBytes) noexcept
+{
+    return bytes &lt;= budgetBytes;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>3 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        An item is in flight for as many frames as are in flight</span>
+<span class="ok">  ok        Resident and evictable bytes are counted apart</span>
+<span class="ok">  ok        An item larger than the budget can never fit</span></code></pre></div>
+<div class="step-next"><a href="#step-8">Next: Step 8 · What to evict</a><button type="button" data-step="step-7">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-8" data-title="Step 8 · What to evict">
+<h3><span class="num">Step 8</span>What to evict</h3>
+<div class="bite-meta"><span class="chip think">think it through</span><code>EvictionPlan ChooseEvictions(const std::vector&lt;Streamable&gt;&amp; resident, uint64_t budgetBytes, uint64_t neededBytes, uint64_t currentFrame, uint32_t framesInFlight);</code></div>
+<p class="part-of-step">The job</p><p><code>ChooseEvictions</code> decides what to evict from <code>resident</code> so that <code>neededBytes</code> more fit in <code>budgetBytes</code>, at frame
+<code>currentFrame</code> with <code>framesInFlight</code> frames in flight. Its answer is an <code>EvictionPlan</code>: whether the load fits, and the
+<span class="no-term">ids</span> of the items to evict, in the order chosen. It evicts nothing itself: the caller acts on the whole answer. A load
+that cannot fit gets <code>fits</code> false and no evictions.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The room, first.</strong> <code>ResidentBytes</code> (Step 7) gives what the budget holds now; the room is the budget minus that.
+   But a budget can drop below what is resident: the program lowers it when it has less memory to give (on another
+   GPU the device's own budget may change, Step 2). Then the subtraction, of unsigned 64-bit numbers, would not go below 0:
+   it would wrap round to a huge number, just under 2^64, and every load would seem to fit. So when what is resident is more
+   than the budget, the room is 0.</li>
+<li><strong>Room enough: nothing to do.</strong> If the room is at least what is needed, the load fits as it is, with nothing
+   evicted. Evicting anyway would throw out what will only be loaded again.</li>
+<li><strong>What is short: the load and any overspend.</strong> After the evictions, what is resident plus the load must be within
+   the budget. So what has to be freed is what is resident, plus what is needed, minus the budget: 400 resident in a
+   budget of 300, and 50 more, is 150 to free, not 50. It is worked out only after station 2, when the room is less
+   than what is needed, so the sum is above the budget and the difference above 0. One case is left out: a load so
+   large that the sum passes 2^64 and wraps (station 4). <code>CanEverFit</code> refuses that load before what is short is used.</li>
+<li><strong>Decide before choosing.</strong> Two answers from Step 7 say whether the load can be made to fit now. <code>CanEverFit</code>
+   answers false for a load larger than the whole budget, and <code>EvictableBytes</code> gives the most an eviction can free now.
+   If the load can never fit, or what may be evicted is less than what is short, the answer is "does not fit", with
+   nothing evicted: evictions for a load that is refused anyway are thrown away (Step 3 measured 174 of 263 that way,
+   and 0 when deciding first). The first question is not just a quicker form of the second: a load so large that
+   resident plus it passes 2^64 wraps round to a small "short", and only <code>CanEverFit</code> sees it.</li>
+<li><strong>The candidates: items no frame in flight uses.</strong> <code>InFlight</code> (Step 7) answers for each item; the ones it says are
+   not in flight go into a list of their own, so that they can be put in order. The caller's list is left as it was.</li>
+<li><strong>Step 4's order.</strong> The least recently used first: an item no frame has used for long is not on screen, whatever
+   its priority said when it was. Then the lowest priority, the least wanted. Then the lowest <span class="no-term">id</span>, so that the same
+   inputs always give the same evictions, and a test can say which.</li>
+<li><strong>Take until enough, and no more.</strong> The candidates are taken in that order, each <span class="no-term">id</span> added to the plan, until
+   the bytes freed reach what is short. Not until the bytes needed: the room already there counts, and freeing all of
+   it would throw out more than the load needs. Station 4 has made sure the candidates are enough, so the answer is
+   "fits".</li>
+<li><strong>An upgrade asks for the difference.</strong> This is how the caller uses it, not code in the function. A texture already
+   resident at a coarser level and wanted sharper costs only the new level's bytes minus the old: that is what it
+   passes as the bytes needed, with the texture left in the resident list and this frame as its last-used frame. It is
+   on screen, so that is true, and with at least 1 frame in flight it is then in flight: never a candidate to make room
+   for itself, as <code>ChooseEvictions</code>' comment in the header says. Step 3's model does the same: a texture
+   the camera sees is marked as used by this frame before its load is decided.</li>
+</ol>
+<p>The figure is stations 1 to 7, the order of the questions:</p>
+<div class="fig"><!-- diagram:l74-choose -->
+<svg viewBox="0 0 760 504" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+  <defs><marker id="ah-l74-choose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
+  <rect x="20" y="14" width="430" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
+  <text x="235.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">room: the budget minus what is resident, 0 if that is more</text>
+  <line x1="235.0" y1="46" x2="235.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <rect x="20" y="80" width="430" height="32" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="100.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">room is at least what is needed</text>
+  <line x1="235.0" y1="112" x2="235.0" y2="144" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <text x="243.0" y="133.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="80.0" width="230" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="635.0" y="100.3" text-anchor="middle" font-size="12" fill="#1C4532">fits; evict nothing</text>
+  <line x1="450" y1="96.0" x2="518" y2="96.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <text x="481.0" y="90.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="146" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="166.3" text-anchor="middle" font-size="12" fill="#1A365D">what is short: resident plus needed, minus the budget,</text>
+  <text x="235.0" y="182.3" text-anchor="middle" font-size="12" fill="#1A365D">so an overspent budget has its overspend freed too</text>
+  <line x1="235.0" y1="194" x2="235.0" y2="226" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <rect x="20" y="228" width="430" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
+  <text x="235.0" y="248.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">it can never fit, or all that may be</text>
+  <text x="235.0" y="264.3" text-anchor="middle" font-size="12" fill="#652B19">evicted is less than what is short</text>
+  <line x1="235.0" y1="276" x2="235.0" y2="308" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <text x="243.0" y="297.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
+  <rect x="520" y="236.0" width="230" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
+  <text x="635.0" y="256.3" text-anchor="middle" font-size="12" fill="#742A2A">does not fit; evict nothing</text>
+  <line x1="450" y1="252.0" x2="518" y2="252.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <text x="481.0" y="246.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
+  <rect x="20" y="310" width="430" height="48" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="330.3" text-anchor="middle" font-size="12" fill="#1A365D">the items not in flight: oldest first,</text>
+  <text x="235.0" y="346.3" text-anchor="middle" font-size="12" fill="#1A365D">then least wanted, then lowest id</text>
+  <line x1="235.0" y1="358" x2="235.0" y2="390" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <rect x="20" y="392" width="430" height="32" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
+  <text x="235.0" y="412.3" text-anchor="middle" font-size="12" fill="#1A365D">take them in that order until what is short is freed</text>
+  <line x1="235.0" y1="424" x2="235.0" y2="456" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l74-choose)"/>
+  <rect x="20" y="458" width="430" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
+  <text x="235.0" y="478.3" text-anchor="middle" font-size="12" fill="#1C4532">fits; evict those</text>
+</svg></div>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>ChooseEvictions</code>: find what is resident with <code>ResidentBytes</code>. The room is the budget minus that when the budget
+   is larger, and <code>0u</code> otherwise.</li>
+<li>If the room is at least the bytes needed, return a plan that fits and evicts nothing.</li>
+<li>Work out what is short: what is resident, plus the bytes needed, minus the budget.</li>
+<li>If <code>CanEverFit</code> says the bytes needed never fit in the budget, or <code>EvictableBytes</code>, given the current frame and the
+   frames in flight, is less than what is short, return a plan that does not fit and evicts nothing.</li>
+<li>Copy every item that <code>InFlight</code> says is not in flight into a new vector of candidates.</li>
+<li>Sort the candidates with <code>std::sort</code>: the smaller last-used frame first; for equal frames, the smaller priority; for
+   equal priorities, the smaller <span class="no-term">id</span>.</li>
+<li>Start a plan that fits, with no evictions, and a count of bytes freed at <code>0u</code>.</li>
+<li>Go through the candidates in order. Stop once the bytes freed reach what is short; otherwise add the candidate's <span class="no-term">id</span>
+   to the plan's evictions, and its bytes to the bytes freed.</li>
+<li>Return the plan.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the room is the budget minus <code>ResidentBytes</code>, or 0 when what is resident is more</strong></td><td style="padding:4px 8px">the header: "Already room (budget minus ResidentBytes ...)", and a budget can be "already overspent (it shrank)". Subtracted as it is, a budget below what is resident wraps round to a huge room, just under 2^64; then the tests of a load that cannot fit and of an overspent budget fail (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "room: overspent wraps").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>room at least <code>neededBytes</code>: <code>fits</code> true, nothing evicted</strong></td><td style="padding:4px 8px">the header's first case. The test asks for 100 more in a budget of 800 holding 400, and expects it to fit with nothing evicted; and 0 more in a full budget of 400, and expects it to fit. The check left out is caught ("room: never checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>what is short is <code>ResidentBytes</code> plus <code>neededBytes</code>, minus <code>budgetBytes</code></strong></td><td style="padding:4px 8px">the header: a budget already overspent "has its overspend freed too, not only the load's bytes". 400 resident in a budget of 300, and 50 more, is 150 to free; freeing 50 would say "fits" and leave the budget 50 over. The test expects items 3 and 1 evicted for exactly that, and what is left plus the 50 within 300. The bytes needed minus the room in its place is caught ("short: the overspend not freed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>CanEverFit(neededBytes, budgetBytes)</code> false, or <code>EvictableBytes</code> below what is short: <code>fits</code> false and nothing evicted, decided before anything is chosen</strong></td><td style="padding:4px 8px">the header: "Decided before choosing, so a load that will fail costs no eviction" (Step 3: 174 of 263 evictions for nothing when evicting as it went; 0 when deciding first). The test expects refusals with nothing evicted for 401 in a budget of 400; for 301 with 300 evictable; for 350 in a budget shrunk to 300; for 250 more in that budget, 350 to free with 300 evictable; and for <code>UINT64_MAX - 99</code> more beside 400, whose sum wraps round to 0 short, so that only <code>CanEverFit</code> refuses it. Either question left out, and a refusal that still names an item, are each caught ("refuse: never-fit not checked", "refuse: evictable not checked", "refuse: still evicts").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the candidates are the items not <code>InFlight</code></strong></td><td style="padding:4px 8px">the header: "the items not in flight". The test expects item 4, used this frame, never evicted, and with 3 frames in flight item 2 kept too. But in-flight items left among the candidates sort after every item not in flight (a frame used them later), and the refusal before has made sure the items not in flight are enough: they are never reached, and no test can see them there (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "candidates: in flight too (passes)"). Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the candidates sorted by <code>lastUsedFrame</code>, then <code>priority</code>, then <code>id</code>, each the smaller first</strong></td><td style="padding:4px 8px">the header's order. The tests expect item 3, the oldest, before item 1, the most wanted but unused for 500 frames; and among three items of one frame, 5 and 6 (the lower priority) before 7, and 5 before 6 (the lower <span class="no-term">id</span>), though 6 comes before 5 in the list. Newest first, priority before recency, the most wanted first, and the <span class="no-term">id</span> not compared are each caught ("sort: newest first", "sort: priority first", "sort: most wanted first", "sort: <span class="no-term">id</span> not compared").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>taken in that order, their <span class="no-term">ids</span> added to <code>evict</code>, until the bytes freed reach what is short; then <code>fits</code> true</strong></td><td style="padding:4px 8px">the header: "taken in that order until the bytes they free reach what is short". The test asks for 250 in a full budget of 400 and expects items 3, 1, 2 in that order, and for 150 in a budget of 450 holding 400 and expects item 3 alone. One item too many, every candidate, taking until the bytes needed, and <code>fits</code> false are each caught ("take: one too many", "take: all", "take: what is needed, not what is short", "fits: false when evicting").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>7 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Nothing is evicted when there is already room</span></li><li><span class="no-term">The least recently used item is evicted first</span></li><li><span class="no-term">Items last used in the same frame go by priority, then by <span class="no-term">id</span></span></li><li><span class="no-term">Enough items are taken to make the room, and no more</span></li><li><span class="no-term">An item in flight is never evicted</span></li><li><span class="no-term">A load that cannot fit evicts nothing</span></li><li><span class="no-term">A budget already overspent frees the overspend too</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Step 7's four functions answer every question but the order. Copy the items that are not in flight into a new
+<code>std::vector&lt;Streamable&gt;</code> and <code>std::sort</code> it with a lambda that compares <code>lastUsedFrame</code>, then <code>priority</code>, then <code>id</code>.
+<code>short_</code> is a fine name for what is short (<code>short</code> alone is a C++ keyword). The trap is the order of the two
+early returns: room first, then the refusal, so that what is short is never computed for a load that already fits.
+With the refusal first, 100 more in a budget of 800 holding 400 is 500 minus 800 short, which wraps to a huge number,
+more than can be evicted: a load that fits is refused (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "room: never checked").</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>used = ResidentBytes(resident)
+room = budgetBytes - used if budgetBytes &gt; used, else 0
+if room &gt;= neededBytes: return { fits = true, evict nothing }
+short_ = used + neededBytes - budgetBytes
+if not CanEverFit(neededBytes, budgetBytes)
+   or EvictableBytes(resident, currentFrame, framesInFlight) &lt; short_:
+    return { fits = false, evict nothing }
+candidates = the items not InFlight(item, currentFrame, framesInFlight)
+sort candidates by lastUsedFrame, then priority, then id, smaller first
+plan = { fits = true };  freed = 0
+for each candidate, in order:
+    if freed &gt;= short_: stop
+    append its id to plan.evict;  freed += its bytes
+return plan</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Streaming.cpp</code></p><pre><code>EvictionPlan ChooseEvictions(const std::vector&lt;Streamable&gt;&amp; resident, uint64_t budgetBytes, uint64_t neededBytes,
+                             uint64_t currentFrame, uint32_t framesInFlight)
+{
+    const uint64_t used = ResidentBytes(resident);
+    const uint64_t room = budgetBytes &gt; used ? budgetBytes - used : 0u;
+    if (room &gt;= neededBytes) return {true, {}};                               // already room: evict nothing
+    const uint64_t short_ = used + neededBytes - budgetBytes;   // the overspend too; above the budget here, so no wrap
+    if (!CanEverFit(neededBytes, budgetBytes) || EvictableBytes(resident, currentFrame, framesInFlight) &lt; short_)
+        return {false, {}};                                                    // decided before anything is chosen
+    std::vector&lt;Streamable&gt; candidates;
+    for (const Streamable&amp; item : resident)
+        if (!InFlight(item, currentFrame, framesInFlight)) candidates.push_back(item);
+    std::sort(candidates.begin(), candidates.end(), [](const Streamable&amp; a, const Streamable&amp; b) {
+        if (a.lastUsedFrame != b.lastUsedFrame) return a.lastUsedFrame &lt; b.lastUsedFrame;   // least recently used first
+        if (a.priority != b.priority) return a.priority &lt; b.priority;                       // then the least wanted
+        return a.id &lt; b.id;                                                                 // then always the same order
+    });
+    EvictionPlan plan{true, {}};
+    uint64_t freed = 0u;
+    for (const Streamable&amp; item : candidates)
+    {
+        if (freed &gt;= short_) break;
+        plan.evict.push_back(item.id);
+        freed += item.bytes;
+    }
+    return plan;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Nothing is evicted when there is already room</span>
+<span class="ok">  ok        The least recently used item is evicted first</span>
+<span class="ok">  ok        Items last used in the same frame go by priority, then by id</span>
+<span class="ok">  ok        Enough items are taken to make the room, and no more</span>
+<span class="ok">  ok        An item in flight is never evicted</span>
+<span class="ok">  ok        A load that cannot fit evicts nothing</span>
+<span class="ok">  ok        A budget already overspent frees the overspend too</span></code></pre></div>
+<div class="step-next"><a href="#step-9">Next: Step 9 · Which level</a><button type="button" data-step="step-8">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-9" data-title="Step 9 · Which level">
+<h3><span class="num">Step 9</span>Which level</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>uint32_t DesiredMip(uint32_t screenPixels, uint32_t baseSize, uint32_t mipLevels) noexcept;</code></div>
+<p class="part-of-step">The job</p><p><code>DesiredMip</code> says which mip level of a texture to load: the smallest level, the highest number, that is still at least
+<code>screenPixels</code> across, for a texture whose level 0 is <code>baseSize</code> texels across and which has <code>mipLevels</code> levels. The
+answer is never past the last level, and 0 when there are no levels.</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>The level that covers what is seen.</strong> Step 5 and its figure: a texture seen 100 pixels across cannot show more
+   than 100 texels across. So the level to load is the smallest one still at least that wide, and each level smaller
+   costs a quarter of the bytes of the one before.</li>
+<li><strong>Walk down from level 0.</strong> Start at level 0 and go one level smaller for as long as the next level exists and
+   still covers what is seen. A texture seen larger than level 0 stays at level 0: there is nothing sharper to load.</li>
+<li><strong>The size of a level.</strong> Level L is level 0 halved L times, which is <code>baseSize</code> shifted right by L, but never less
+   than 1 texel: that is how the specification sizes every mip level, and how <code>MipExtent</code>
+   (<a href="48-image-types-in-use.html#step-9">Lesson 48</a>, Step 9) gives a level's size, halved and never below 1. The floor matters when
+   <code>baseSize</code> is the shorter side: a texture 1000 wide and 2048 high has 12 levels, and its width at level 10 would
+   otherwise be 0. A shift by 32 or more is undefined in C++ (Lesson 48, Step 9), and none is made here for a real
+   image: a 32-bit size has at most 32 levels, and station 4 keeps the shift below the number of levels. A count above
+   32 is no image's, and <code>DesiredMip</code> relies on that.</li>
+<li><strong>The last level stops the walk.</strong> The walk asks about the next level, never this one, so a footprint of 1 pixel,
+   or of none, gets the last level, <code>mipLevels</code> − 1, and never one past it. Which of the two questions comes first
+   does not change the answer: <a href="renders/74/order.cpp"><code>renders/order.cpp</code></a> asked them both ways in 1,440,288 cases, and no answer differed
+   (<a href="renders/74/order.out"><code>renders/order.out</code></a>). Whether the level exists is still asked first, for the shift: then no level past the last
+   has its size worked out. Asked second, a texture of 32 levels has its size shifted by 32, and g++'s check for
+   undefined behaviour (<code>-fsanitize=undefined</code>) says so in the same file: "shift exponent 32 is too large for 32-bit type 'unsigned int'". With 0 levels the walk never starts, and the
+   answer is 0, the header's answer for a count of 0; an early return says it plainly.</li>
+<li><strong>Nothing can fail.</strong> A loop over integers, for any count of levels an image can have: <code>noexcept</code>, as the header
+   declares.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>DesiredMip</code>: if the number of levels is <code>0u</code>, return <code>0u</code>.</li>
+<li>Start at level <code>0u</code>.</li>
+<li>While the level after this one exists (its number is below the number of levels), and its size is at least the
+   pixels seen, move to it. Its size is the base size shifted right by its number, but never less than <code>1u</code>: the larger of the
+   two. Ask whether it exists first: then the size of a level that does not exist is never worked out.</li>
+<li>Return the level.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>0 levels: 0</strong></td><td style="padding:4px 8px">the header: "0 for a mipLevels of 0". The test asks for 1 pixel of a texture of 0 levels and expects 0. The walk of the next rule gives 0 then too, since no level after level 0 exists, so the early return left out changes nothing (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "mip: no levels (passes)"): checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>from level 0, one level more while the next level exists and its size is at least <code>screenPixels</code></strong></td><td style="padding:4px 8px">the header: "the smallest level (the highest number) still at least screenPixels across". For a 2048 texture of 12 levels the test expects level 4 for 100 pixels (128 covers 100, 64 does not), level 4 for exactly 128 (at least, not above), and level 0 seen 2048 or 3000 across; for a 1000 texture of 10 levels seen 100 across, level 3 (125 covers 100; 62 does not). Strictly above, and a step onto the level that does not cover, are each caught ("mip: covers strictly", "mip: the level that does not cover").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the next level's size is <code>baseSize &gt;&gt; (level + 1)</code>, but at least 1</strong></td><td style="padding:4px 8px">the specification's mip level sizing: halved, and never below 1, as Lesson 48's <code>MipExtent</code> keeps it. The test asks for 1 pixel of the texture 1000 wide and 2048 high, 12 levels, and expects level 11; without the floor, the walk stops at level 9, where the next level's width would be 1000 shifted right ten times, 0. Caught ("mip: no one-texel floor"); that run's output is kept in <a href="renders/74/keep_floor.txt"><code>renders/keep_floor.txt</code></a>: <code>DesiredMip(1u, 1000u, 12u) == 11u</code>, "got: 9 == 11".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>never past <code>mipLevels - 1</code></strong></td><td style="padding:4px 8px">the header: "at most mipLevels - 1". For a 2048 texture of 12 levels the test expects level 11 for 1 pixel and for 0; with 5 levels, level 4 for 1 pixel; with 1 level, level 0. The walk's first question asked of this level, not the next, is caught ("mip: one level too far").</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The desired level is the smallest that still covers the screen</span></li><li><span class="no-term">A tiny footprint asks for the last level, and no further</span></li></ul>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>One <code>while</code> loop. <code>std::max(baseSize &gt;&gt; (level + 1u), 1u)</code> is the next level's size; mind that the loop asks about the
+next level, <code>level + 1u</code>, not this one, so it stops at the last level whatever the screen asks. Put the comparison
+with <code>mipLevels</code> first in the condition, so the size of a level that does not exist is never worked out.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if mipLevels == 0: return 0
+level = 0
+while level + 1 &lt; mipLevels
+      and max(baseSize &gt;&gt; (level + 1), 1) &gt;= screenPixels:
+    level = level + 1
+return level</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Streaming.cpp</code></p><pre><code>uint32_t DesiredMip(uint32_t screenPixels, uint32_t baseSize, uint32_t mipLevels) noexcept
+{
+    if (mipLevels == 0u) return 0u;
+    uint32_t level = 0u;
+    // One level smaller while the next is still at least as wide as the image is seen, and exists.
+    while (level + 1u &lt; mipLevels &amp;&amp; std::max(baseSize &gt;&gt; (level + 1u), 1u) &gt;= screenPixels) ++level;
+    return level;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>12 of 13 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The desired level is the smallest that still covers the screen</span>
+<span class="ok">  ok        A tiny footprint asks for the last level, and no further</span></code></pre></div>
+<div class="step-next"><a href="#step-10">Next: Step 10 · The device's budget</a><button type="button" data-step="step-9">Mark this step done</button></div>
+</div>
+
+<div class="bite" id="step-10" data-title="Step 10 · The device&#x27;s budget">
+<h3><span class="num">Step 10</span>The device's budget</h3>
+<div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;std::vector&lt;HeapBudget&gt;&gt; QueryHeapBudgets(VkPhysicalDevice physical);</code></div>
+<p class="part-of-step">The job</p><p><code>QueryHeapBudgets</code> asks the physical device, through <code>VK_EXT_memory_budget</code>, for each memory heap's size, budget and
+usage, now, and returns one <code>HeapBudget</code> for each heap, in heap order. A device that does not list the extension gets
+<code>FeatureUnsupported</code>, "the device does not have VK_EXT_memory_budget".</p>
+<p class="part-of-step">The idea</p><ol>
+<li><strong>A question to the physical device.</strong> No logical device is needed: Step 2 measured the query working for a device
+   made without the extension, and quoted the specification, which lets a physical-device query use an extension the
+   device lists. So the extension has to be supported, not enabled.</li>
+<li><strong>Is the extension there?</strong> <code>vkEnumerateDeviceExtensionProperties</code> lists the device's extensions, called twice as
+   Lesson 10's <code>DescribePhysicalDevice</code> does it (<a href="10-error-handling.html#step-27">Lesson 10</a>, Step 27): once for the count, once
+   for the list. When none is named <code>VK_EXT_memory_budget</code>, the answer is an <code>Error</code> (<a href="10-error-handling.html#step-1">Lesson 10</a>,
+   Steps 1 and 4: a failure that keeps its reason, and a code to branch on) with the code <code>FeatureUnsupported</code>, returned in the <code>Result</code>
+   in place of the heaps.</li>
+<li><strong>One call fills two structures.</strong> The budgets come the way Vulkan extends a query: the extension's structure,
+   <code>VkPhysicalDeviceMemoryBudgetPropertiesEXT</code>, linked onto the <code>pNext</code> of the core one,
+   <code>VkPhysicalDeviceMemoryProperties2</code> (the <code>pNext</code> chain, <a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5, used here for reading,
+   as Lesson 10's Step 27 reads a GPU's subgroup properties). Each says what it is in its <code>sType</code>, and one call of
+   <code>vkGetPhysicalDeviceMemoryProperties2</code> fills both.</li>
+<li><strong>Only the heaps there are.</strong> The arrays that come back are <code>VK_MAX_MEMORY_HEAPS</code> long, 16 entries; only the first
+   <code>memoryHeapCount</code> entries of <code>memoryHeaps</code> are heaps (the specification, Vulkan-Docs 1.4.357: the count "is the
+   number of valid elements in the memoryHeaps array"), and past that count <code>heapBudget</code> and <code>heapUsage</code> are 0 (the
+   same page: they "must be zero for array elements greater than or equal to
+   VkPhysicalDeviceMemoryProperties::memoryHeapCount").</li>
+<li><strong>Asked each time.</strong> The specification calls the budget an estimate and says the values "are not invariant": they
+   change as memory is used. So the function asks the device on every call and keeps nothing; a caller that wants
+   today's numbers asks again.</li>
+</ol>
+<p class="part-of-step">What to write</p><ol>
+<li>In <code>QueryHeapBudgets</code>: ask <code>vkEnumerateDeviceExtensionProperties</code> for the number of the device's extensions, then
+   for the list.</li>
+<li>If no extension in the list has the name <code>VK_EXT_MEMORY_BUDGET_EXTENSION_NAME</code> (compare with <code>std::strcmp</code>),
+   return an <code>Error</code> with <code>ErrorCode::FeatureUnsupported</code> and <code>"the device does not have VK_EXT_memory_budget"</code>.</li>
+<li>Make a <code>VkPhysicalDeviceMemoryBudgetPropertiesEXT</code> and a <code>VkPhysicalDeviceMemoryProperties2</code>, both zeroed, each
+   with its <code>sType</code>, and point the second's <code>pNext</code> at the first.</li>
+<li>Call <code>vkGetPhysicalDeviceMemoryProperties2</code> with the physical device and the second structure.</li>
+<li>For each heap index below the heap count in the second structure's memory properties, add a <code>HeapBudget</code>: that
+   heap's size, the budget structure's budget at that index, and its usage at that index.</li>
+<li>Return the list.</li>
+</ol>
+<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the device's extensions listed with <code>vkEnumerateDeviceExtensionProperties</code> (the count, then the list); without <code>VK_EXT_memory_budget</code>, <code>FeatureUnsupported</code></strong></td><td style="padding:4px 8px">the header: "FeatureUnsupported when the device does not have VK_EXT_memory_budget"; the specification lets the query use the extension only when the device lists it (Step 2). The text of the error is not checked. The test looks for the extension itself, and skips only when the device truly lacks it, so a check that wrongly answers "unsupported" fails rather than skips, and is caught (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "budget: says unsupported when it is"). On a GPU that has the extension, the check left out passes ("budget: no extension check (passes)"): that half is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a <code>VkPhysicalDeviceMemoryBudgetPropertiesEXT</code> in the <code>pNext</code> of a <code>VkPhysicalDeviceMemoryProperties2</code>, each with its <code>sType</code>, filled by <code>vkGetPhysicalDeviceMemoryProperties2</code></strong></td><td style="padding:4px 8px">the specification: the extension's answers come only in that structure, and a <code>VkPhysicalDeviceMemoryProperties2</code>'s <code>pNext</code> may hold it (VUID-VkPhysicalDeviceMemoryProperties2-pNext-pNext); each <code>sType</code> must name its structure (VUID-VkPhysicalDeviceMemoryProperties2-sType-sType, VUID-VkPhysicalDeviceMemoryBudgetPropertiesEXT-sType-sType). Not chained, the budgets stay 0, and the test, which expects every budget above 0, fails ("budget: not chained"); that run's output is kept in <a href="renders/74/keep_chain.txt"><code>renders/keep_chain.txt</code></a>: <code>(*heaps)[h].budget &gt; 0u</code>, "got: 0 &gt;  0".</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one <code>HeapBudget</code> for each of the first <code>memoryHeapCount</code> heaps, in heap order: the heap's <code>size</code>, its <code>heapBudget</code>, its <code>heapUsage</code></strong></td><td style="padding:4px 8px">the header: "Each memory heap ... in heap order"; the arrays are <code>VK_MAX_MEMORY_HEAPS</code> long, and the entries past <code>memoryHeapCount</code> are not heaps. The test expects as many as <code>vkGetPhysicalDeviceMemoryProperties</code> lists, each the same size, and each budget above 0 and at most its heap's size. One heap too many is caught ("budget: one heap too many"). The usage put in place of the budget passes on this GPU, whose usage is above 0 and below the heap's size ("budget: usage as budget (passes)"): the usage is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>asked on every call, nothing kept</strong></td><td style="padding:4px 8px">the header: "The values change from call to call; ask again rather than keep them"; the specification: "The values returned in this structure are not invariant." The test asks once, so an answer kept from the first call passes ("budget: kept from the first call (passes)"): checked only by reading it.</td></tr></table>
+<p class="part-of-step">What the tests check</p><p>1 test starts passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The device reports a budget for every heap</span></li></ul><p>The test needs a GPU with <code>VK_EXT_memory_budget</code>: on a machine without one it is skipped, and says so. What you see now is from the course's GPU, which has it.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::any_of</code> with <code>std::strcmp</code> against <code>VK_EXT_MEMORY_BUDGET_EXTENSION_NAME</code> finds the extension in the list. Both
+structures are value-initialised and given their <code>sType</code>; the budget structure's address goes in the properties'
+<code>pNext</code>. The heaps are in <code>properties.memoryProperties.memoryHeaps</code>, the budgets in <code>heapBudget</code> and <code>heapUsage</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>extensions = vkEnumerateDeviceExtensionProperties(physical)
+             (the count, then the list)
+if none is named VK_EXT_MEMORY_BUDGET_EXTENSION_NAME:
+    return Error(FeatureUnsupported,
+                 &quot;the device does not have VK_EXT_memory_budget&quot;)
+budget = { sType MEMORY_BUDGET_PROPERTIES_EXT }
+properties = { sType MEMORY_PROPERTIES_2, pNext = &amp;budget }
+vkGetPhysicalDeviceMemoryProperties2(physical, &amp;properties)
+heaps = empty
+for h below properties.memoryProperties.memoryHeapCount:
+    append { memoryHeaps[h].size, budget.heapBudget[h],
+             budget.heapUsage[h] }
+return heaps</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/Streaming.cpp</code></p><pre><code>Result&lt;std::vector&lt;HeapBudget&gt;&gt; QueryHeapBudgets(VkPhysicalDevice physical)
+{
+    uint32_t count = 0u;
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, nullptr);
+    std::vector&lt;VkExtensionProperties&gt; extensions(count);
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &amp;count, extensions.data());
+    const bool supported = std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties&amp; e) {
+        return std::strcmp(e.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0;
+    });
+    if (!supported) return Error(ErrorCode::FeatureUnsupported, "the device does not have VK_EXT_memory_budget");
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
+    budget.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+    VkPhysicalDeviceMemoryProperties2 properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+    properties.pNext = &amp;budget;                                   // filled with the budgets and usages of now
+    vkGetPhysicalDeviceMemoryProperties2(physical, &amp;properties);
+    std::vector&lt;HeapBudget&gt; heaps;
+    for (uint32_t h = 0; h &lt; properties.memoryProperties.memoryHeapCount; ++h)
+        heaps.push_back({properties.memoryProperties.memoryHeaps[h].size, budget.heapBudget[h], budget.heapUsage[h]});
+    return heaps;
+}</code></pre></div></details></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>13 of 13 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 74 · The streaming allocator
+
+  13 of 13 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">The device reports a budget for every heap</span></li></ul></div>
+<div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-run-the-tests">Run the tests</h2>
+
+
+<div class="bite" id="step-11" data-title="Step 11 · Run the tests">
+<h3><span class="num">Step 11</span>Run the tests</h3>
+<div class="bite-meta"><span class="chip quick">quick</span></div>
+<pre><code>cd frg
+REM this lesson (Linux: ./TestEngine.sh 74)
+TestEngine.bat 74
+REM this lesson and every one before it
+TestEngine.bat 74 upto
+</code></pre>
+<table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
+<tr><td>An item is in flight for as many frames as are in flight</td><td>Step 7</td><td>in flight</td></tr>
+<tr><td>Resident and evictable bytes are counted apart</td><td>Step 7</td><td>two sums</td></tr>
+<tr><td>An item larger than the budget can never fit</td><td>Step 7</td><td>never</td></tr>
+<tr><td>Nothing is evicted when there is already room</td><td>Step 8</td><td>room</td></tr>
+<tr><td>The least recently used item is evicted first</td><td>Step 8</td><td>oldest first</td></tr>
+<tr><td>Items last used in the same frame go by priority, then by <span class="no-term">id</span></td><td>Step 8</td><td>the ties</td></tr>
+<tr><td>Enough items are taken to make the room, and no more</td><td>Step 8</td><td>enough</td></tr>
+<tr><td>An item in flight is never evicted</td><td>Step 8</td><td>kept</td></tr>
+<tr><td>A load that cannot fit evicts nothing</td><td>Step 8</td><td>refused first</td></tr>
+<tr><td>A budget already overspent frees the overspend too</td><td>Step 8</td><td>the overspend</td></tr>
+<tr><td>The desired level is the smallest that still covers the screen</td><td>Step 9</td><td>the level</td></tr>
+<tr><td>A tiny footprint asks for the last level, and no further</td><td>Step 9</td><td>the last</td></tr>
+<tr><td>The device reports a budget for every heap</td><td>Step 10</td><td>on the GPU</td></tr>
+</table>
+<p><strong>Done when</strong> all 13 pass, and <code>TestEngine.bat 74 upto</code> passes too. One needs a GPU with <code>VK_EXT_memory_budget</code>; on a
+machine without one it is skipped, and says so. The model of Step 3 ran on the CPU; no GPU with memory of its own was
+available to measure a budget that changes.</p>
+<p>The maintainer's <a href="renders/74/mutations.py"><code>renders/mutations.py</code></a> makes 31 small changes to the reference's code for this lesson, at least one
+for each rule of Steps 7 to 10; <a href="renders/74/mutations.out"><code>renders/mutations.out</code></a> shows which tests fail for each. 26 were caught by a test that
+failed, and none crashed the run. The five not caught are the five the rules say no test can see. Two change nothing:
+the in-flight items left among the candidates are always last in the order, behind enough items not in flight, which
+the check before has made sure of (Step 8); and <code>DesiredMip</code>'s early return for 0 levels gives the 0 the walk gives
+anyway (Step 9). Two cannot be seen on the course's GPU (Step 10): <code>QueryHeapBudgets</code> without its check for the
+extension, on a GPU that has it; and a usage reported as the budget, which on this GPU is still above 0 and below the
+heap's size. One cannot be seen on any GPU: an answer kept from the first call, since the test asks once. The opposite of the first, the check
+answering "unsupported" on a GPU that has the extension, is caught: the GPU test looks for the extension itself, and
+runs whenever it is there.</p>
+<div class="box"><span class="box-title">At work</span><p>This is the course's own summary of how a streamer in an engine decides; it was not checked against any engine's
+source or documentation. A budget the engine sets, below what the device reports so
+the driver and other programs keep room; requests sorted by what the frame needs most; evictions decided as a whole,
+oldest first, never anything a frame in flight uses; and the level chosen from the size on screen, so that most
+textures in a frame are loaded far from level 0.</p></div>
+<div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
+</div>
+
+<h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
+<ul>
+<li><a href="75-buffer-device-address.html">Lesson 75</a> is buffer device address.</li>
+<li><a href="76-residency-and-streaming.html">Lesson 76</a> streams the tiles of a sparse image: its App A asks <code>ChooseEvictions</code> what to evict for each
+  load, with Step 4's count of frames in flight.</li>
+<li><a href="78-robustness-and-null-descriptors.html">Lesson 78</a> looks for its own extension the way <code>QueryHeapBudgets</code> does in Step 10.</li>
+</ul>
+
+<div class="bottom-nav">
+<a href="../math-weekends/M11-numerical-stability.html"><span class="arrow">←</span> M11. Numerical stability in accumulation</a>
+<a href="75-buffer-device-address.html" class="next">75. Buffer device address <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

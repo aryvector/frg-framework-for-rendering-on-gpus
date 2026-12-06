@@ -1,0 +1,76 @@
+validation layer 1.4.357; the GPU: llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.318; the callback returns VK_TRUE
+1. the device:
+    conditionalRendering 1, inheritedConditionalRendering 0
+Lesson 83's triangle in each quadrant; draws 2 and 3 inside the condition:
+2. a predicate of 1:
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 338
+    the layer: nothing
+3. a predicate of 0:
+    pixels: top-left 338; top-right 338; bottom-left 0; bottom-right 0
+    the layer: nothing
+4. a predicate of 0, inverted:
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 338
+    the layer: nothing
+5. a predicate of 256: only its 32 bits count, and any not 0 is true:
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 338
+    the layer: nothing
+other commands inside a condition of 0:
+6. a dispatch, a fill, a clear of the attachment:
+    the dispatch's word: 0 (7 if it ran); the fill's word: 9 (9 if it ran)
+    the clear to draw 2's colour: 0 pixels of it; draw 0's triangle: 338 pixels
+    the layer: nothing
+the predicate written on the GPU from an occlusion query, then the object drawn on it:
+7. the box behind the occluder, a barrier:
+    the predicate the GPU wrote: 0 samples; the object, bottom-left: 0 pixels
+    vkQueueSubmit: VK_SUCCESS
+    pixels: top-left 338; top-right 0; bottom-left 0; bottom-right 0
+    the layer: nothing
+8. the box in the open, a barrier:
+    the predicate the GPU wrote: 338 samples; the object, bottom-left: 338 pixels
+    vkQueueSubmit: VK_SUCCESS
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 0
+    the layer: nothing
+9. the box in the open, no barrier, synchronization validation on:
+    the predicate the GPU wrote: 338 samples; the object, bottom-left: 338 pixels
+    vkQueueSubmit: VK_SUCCESS
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 0
+    the layer: nothing
+predicates that break a rule:
+10. an offset of 2:
+    the layer: VUID-VkConditionalRenderingBeginInfoEXT-offset-01984
+    the layer: VUID-vkCmdEndConditionalRenderingEXT-None-01985
+    the layer: VUID-vkCmdEndConditionalRenderingEXT-None-01986
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 338
+    the layer's errors in all: 3
+11. a buffer made without CONDITIONAL_RENDERING usage:
+    the layer: VUID-VkConditionalRenderingBeginInfoEXT-buffer-01982
+    the layer: VUID-vkCmdEndConditionalRenderingEXT-None-01985
+    the layer: VUID-vkCmdEndConditionalRenderingEXT-None-01986
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 338
+    the layer's errors in all: 3
+12. an offset of 16 in a buffer of 16 bytes:
+    the layer: VUID-VkConditionalRenderingBeginInfoEXT-offset-01983
+    the layer: VUID-vkCmdEndConditionalRenderingEXT-None-01985
+    the layer: VUID-vkCmdEndConditionalRenderingEXT-None-01986
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 338
+    the layer's errors in all: 3
+Step 4's case 8, the box in the open with a barrier, each time with one thing wrong:
+13. the predicate made without TRANSFER_DST usage:
+    the layer: VUID-vkCmdCopyQueryPoolResults-dstBuffer-00825
+    the predicate: not written, still 0xEEEEEEEE; the object, bottom-left: 338 pixels
+    vkQueueSubmit: VK_SUCCESS
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 0
+14. a device made with the extension, without the conditionalRendering feature:
+    the layer: VUID-VkMemoryBarrier2-dstStageMask-03931
+    the predicate the GPU wrote: 338 samples; the object, bottom-left: 338 pixels
+    vkQueueSubmit: VK_SUCCESS
+    pixels: top-left 338; top-right 338; bottom-left 338; bottom-right 0
+15. the box's query reset and never begun, copied with WAIT:
+    the layer: VUID-vkCmdCopyQueryPoolResults-None-08752
+    the predicate: not written, still 0xEEEEEEEE; the object, bottom-left: 0 pixels
+    vkQueueSubmit: VK_ERROR_VALIDATION_FAILED_EXT
+    pixels: top-left 0; top-right 0; bottom-left 0; bottom-right 0
+the two commands, asked of vkGetDeviceProcAddr:
+16. a device made without the extension, then one made with it:
+    a device made without the extension: vkCmdBeginConditionalRenderingEXT null, vkCmdEndConditionalRenderingEXT null
+    a device made with the extension: vkCmdBeginConditionalRenderingEXT not null, vkCmdEndConditionalRenderingEXT not null

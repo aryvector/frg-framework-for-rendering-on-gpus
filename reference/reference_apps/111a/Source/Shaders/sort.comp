@@ -1,0 +1,91 @@
+#version 450
+#extension GL_KHR_shader_subgroup_ballot : require
+// The sort: one group of 256, one invocation an ember. Each invocation first moves its ember to this frame and makes
+// its depth into a key, far small and near large; then sixteen passes of Lesson 64's wave sort, bit 0 first, each a
+// stable split: the keys whose bit is 0 first, then those whose bit is 1, each set in the order it had. Sorted, the
+// list runs far to near, and embers of one key keep their numbers' order.
+layout(local_size_x = 256) in;
+
+struct Ember
+{
+    float radius;
+    float angle;
+    float height;
+    float spin;
+    vec3  colour;
+    float size;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Embers
+{
+    Ember embers[256];
+};
+
+layout(std430, set = 0, binding = 1) writeonly buffer Now
+{
+    vec4 now[256];   // where each ember is this frame, and its size
+};
+
+layout(std430, set = 0, binding = 2) writeonly buffer Sorted
+{
+    uvec2 sorted[256];   // the key, and the ember
+};
+
+layout(push_constant) uniform Push
+{
+    vec4 depthRow;   // row 2 of the view matrix
+    uint frame;
+} push;
+
+shared uint keyAt[256];     // the keys in their order now
+shared uint emberAt[256];   // the ember each belongs to
+shared uint zeros[256];     // each subgroup's count of zeros: a group of 256 has at most 256 subgroups
+
+const uint  kBits    = 16u;   // the keys are 0 to 65535
+const float kKeyNear = 4.0;   // the depths the key spans: nearer is key 65535, further is key 0
+const float kKeyFar  = 14.0;
+
+// Far first: the sort puts small keys first, so the key falls as the depth grows.
+uint DepthKey(float depth)
+{
+    const float t = clamp((depth - kKeyNear) / (kKeyFar - kKeyNear), 0.0, 1.0);
+    return 65535u - uint(round(t * 65535.0));
+}
+
+void main()
+{
+    // Lesson 62's place: the subgroup's, then the invocation's in it.
+    const uint place = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;
+    const Ember e = embers[place];
+    const float a = e.angle + e.spin * float(push.frame);
+    const vec3 p = vec3(e.radius * cos(a), e.height, e.radius * sin(a));
+    now[place] = vec4(p, e.size);
+    keyAt[place] = DepthKey(-dot(push.depthRow, vec4(p, 1.0)));
+    emberAt[place] = place;
+
+    for (uint b = 0u; b < kBits; ++b)
+    {
+        // Read the key now at this place, and count with a ballot.
+        const uint key = keyAt[place];
+        const uint ember = emberAt[place];
+        const bool zero = ((key >> b) & 1u) == 0u;
+        const uvec4 mask = subgroupBallot(zero);
+        const uint zerosInSubgroupBefore = subgroupBallotExclusiveBitCount(mask);
+        if (subgroupElect())
+            zeros[gl_SubgroupID] = subgroupBallotBitCount(mask);
+        barrier();   // every key read and every count written before any key moves
+
+        uint zerosBefore = zerosInSubgroupBefore;
+        uint allZeros = 0u;
+        for (uint k = 0u; k < gl_NumSubgroups; ++k)
+        {
+            if (k < gl_SubgroupID) zerosBefore += zeros[k];
+            allZeros += zeros[k];
+        }
+        const uint to = zero ? zerosBefore : allZeros + (place - zerosBefore);
+        keyAt[to] = key;
+        emberAt[to] = ember;
+        barrier();   // every key moved before the next pass reads, and every count read before it is written again
+    }
+    sorted[place] = uvec2(keyAt[place], emberAt[place]);
+}

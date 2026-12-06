@@ -1,0 +1,121 @@
+REVIEW1 of Lesson 36 "The swapchain" (independent reviewer, 7 November 2026)
+
+SUMMARY: The answer code matches every "What you write", all 24 tests pass on the reference, every @terminal range,
+count and cross-reference checks out, and the Vulkan guide quotations are word for word; the gaps are what the tests
+cannot see on the headless surface (three contract points confirmed by mutation, and the why rows that suggest
+otherwise), a VUID quotation whose registry wording names a parameter the function does not have, a spec quotation not
+checkable here, and a few loose words. 0 E, 4 G, 5 S.
+
+What I ran
+- Read lesson.md, the built page lessons/36-the-swapchain.html (text, and the 15 figures rendered with playwright),
+  renders/make.out, make.sh, measure36.cpp (skimmed for what each run does), sim/step-0.txt and summary.json,
+  answer/src/{Swapchain,Sync,Device}.cpp, frg/include/frg/Swapchain.hpp and Sync.hpp, frg/tests/Test36Swapchain.cpp,
+  refimpl.cpp's Lesson 36 sections.
+- Counted: the step-0 list (sim/step-0.txt:57-108): 1 + 38 + 6 = 45 functions; lines 57-64 show SetSurface and two of
+  Swapchain.cpp's, so "36 more in Swapchain.cpp and 6 in Sync.cpp" is right; the 4 unlisted (Create, private Build,
+  SwapchainDeleter, Semaphore::Create(desc)) and the two helpers (UsageNames, ReadCapabilities) match the answer.
+  Tests needing a GPU: the 6 with FRG_REQUIRE_SURFACE and "SemaphoreBuilder builds a binary semaphore": 7, as stated.
+  Per-step passing counts (9, 10, 15, 16, 19, 20, 20, 23, 24) match sim/summary.json and every @seen.
+- Every test claim in the why rows checked against Test36Swapchain.cpp (formats, MAILBOX/IMMEDIATE, 6 with max 0 and
+  std::clamp(6, 2, 0), 1280 x 720 vs 800 x 600, 320 x 240 within 640 x 480 to 1920 x 1080, INHERIT|POST_MULTIPLIED,
+  four assertions and count 3, STORAGE message, ROTATE_90/180, families 0 and 2, 96 x 72 after three frames): all right.
+- Cross-references: Lesson 26 Steps 3, 4, 5, 20 (the UNDEFINED and PRESENT_SRC_KHR rows, "names nothing to wait for",
+  the store at LATE_FRAGMENT_TESTS, AspectFromFormat, Image::Wrap); Lesson 10 Step 6 (FRG_CHECK returns
+  ValidationFailed) and Step 27/the Build calling DescribePhysicalDevice(gpu, surface_); Lesson 06 Steps 10, 14, 15
+  (needsPresent default true in PhysicalDevice.hpp:79, family must draw and present, AppendExtensionStruct,
+  "Lesson 36 writes SetSurface"); Lesson 05 Step 16 (VkFormat and VkPresentModeKHR streamed by name); Lesson 15
+  Steps 12, 16 (fences, Queue::Submit, which uses FRG_CHECK: refimpl.cpp:5386); Lesson 46 Step 5; Lesson 59 Steps 12,
+  17 (MakeSemaphoreCreateInfo, timelines); Lesson 37 (per-slot semaphore model). All correct.
+- validusage.json (1.3.275): VUID-vkQueueSubmit-pSignalSemaphores-00067 exists; VUID-vkAcquireNextImageKHR-surface-07783
+  text compared (finding 1). vk.xml: VK_IMAGE_USAGE_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT, VkSwapchainPresentFenceInfoEXT,
+  VkSwapchainPresentModesCreateInfoEXT, swapchainMaintenance1 exist; VK_EXT_swapchain_maintenance1's depends (finding 8).
+  0x8009f decoded: 0x1 0x2 0x4 0x8 0x10 0x80 and 0x80000, as the table says.
+- The Vulkan guide page (docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html, fetched): "Acquiring the image
+  index ... has completed", "Since Vulkan SDK 1.4.313", "VUID-vkQueueSubmit-pSignalSemaphores-00067", "your VkSemaphore
+  is being signaled by VkQueue, but it may still be in use by VkSwapchainKHR", "In theory, this means vkDeviceWaitIdle
+  can't guarantee ...", "In practice, applications do this because there is no better alternative.", and that the
+  guarantee "includes the wait on VkPresentInfoKHR::pWaitSemaphores": all present, word for word (the guide's
+  apostrophe in "can’t" is typographic).
+- Built Test36 + Test37 + refimpl.cpp at -O0 (one build, as verify_engine.sh assembles it): L36 24 of 24. Then five
+  one-line mutations of refimpl.cpp, each rebuilt and run on L36:
+    render-finished per slot (renderFinished_[frame.frameIndex])   24 of 24 passing
+    fence reset before the acquire                                  24 of 24 passing
+    ~Swapchain without WaitIdle                                     24 of 24 passing
+    Recreate without WaitIdle                                       23 of 24 (VUID-vkDestroyImage-image-01000, -05149)
+    depth barrier without its srcAccessMask                         23 of 24 (SYNC-HAZARD-WRITE-AFTER-WRITE)
+- verify_fixits.sh for 35a (warm-up) and 36a (this lesson's own): both "broken: not passing; fixed: PASS"; 36a's
+  broken output identical apart from times and handles; its quoted VUID-VkImageMemoryBarrier2-oldLayout-01197 sentence
+  matches validusage.json. (The script rewrites the bundle's broken.txt and fixed.txt; I restored the originals.)
+
+Findings
+
+1. G  make.out:56-60 (shown in Step 5) and lesson.md:175-178
+   What: the layer's quotation for VUID-vkAcquireNextImageKHR-surface-07783 reads "the swapchain member of pAcquireInfo,
+   the timeout member of pAcquireInfo must not be UINT64_MAX". vkAcquireNextImageKHR has no pAcquireInfo (that is
+   vkAcquireNextImage2KHR's parameter). It is not a transcription slip: validusage.json 1.3.275 has exactly this text
+   under vkAcquireNextImageKHR (and the 2KHR VUID 07784 has the other wording). The page shows it without comment,
+   and a learner reading it against the engine's call will not find pAcquireInfo anywhere.
+   Fix: after the output, one sentence: "The registry of this version words this VUID for vkAcquireNextImage2KHR's
+   pAcquireInfo; for vkAcquireNextImageKHR read its own swapchain and timeout parameters."
+
+2. G  lesson.md:470 (Step 15 why, "the count from Vulkan"), 504 (Step 16 why "wait, acquire, reset"), 535 (Step 17 why
+   "wait per slot, signal per image"), 475 (Step 15 why "a destructor that waits"), 596 (Done when)
+   What: four decisions the why rows explain are invisible to every test on this machine, and two rows read as if a
+   test checked them:
+   - 535: "the render-finished one the image's. The test runs twelve frames and checks the slots take turns." With
+     renderFinished_[frame.frameIndex] all 24 pass (my mutation run); every acquire returns image 0 (make.out:26).
+   - 470: "renderFinished_ must have one per image the swapchain really has. The test checks the count against the
+     surface's own minimum." Here the plan's count and Vulkan's are both 4 (make.out:11), so ImageCount() returning
+     plan.imageCount, or renderFinished_ sized from the plan, passes.
+   - 504: resetting the fence before the acquire passes all 24 (my run); Step 4 does say "Not measured either".
+   - 475: a destructor that does not wait passes all 24 (my run): every GPU test calls WaitIdle before the swapchain
+     goes.
+   Fix: in each of those rows say plainly that no test here can see it (and why: image 0 every time, equal counts, an
+   acquire that never fails, tests that wait first), and list the four in Done when as "checked by reading your code",
+   as Lesson 34 does for its own. Positive, for the record: Recreate without WaitIdle and a depth barrier without
+   its access are both caught (23 of 24).
+
+3. G  Test36Swapchain.cpp (header contract with no test)
+   What: Swapchain.hpp:178-181 promises Error{NotSupported} when "the surface ... supports no composite alpha mode";
+   no test gives supportedCompositeAlpha 0 ("What the surface cannot do is named" covers usage, transform, layers and
+   no formats). Also untested: DescribeSwapchain's "VkFormat(N)" / "VkPresentModeKHR(N)" fallbacks and "1 image"
+   (lesson.md:360-362); Surface::Adopt of a null handle (lesson.md:405); MakeSwapchainCreateInfo's EXCLUSIVE branch;
+   EndFrame mapping OUT_OF_DATE and SUBOPTIMAL to NotSupported and moving the slot on after a failed present.
+   Fix: add a CHECK_FALSE(PlanSwapchain(caps with supportedCompositeAlpha = 0, ...)) to "What the surface cannot do is
+   named", a DescribeSwapchain check with an unnamed format and imageCount 1, and Adopt(instance, VK_NULL_HANDLE); or
+   list them on the page as unverified here.
+
+4. G  lesson.md:73-75 (Step 2)
+   What: the quotation of the specification on currentExtent cannot be checked against the installed registry
+   (vk.xml and validusage.json hold no member descriptions); the course rule asks for exact words checked.
+   Fix: name the source (the specification's VkSurfaceCapabilitiesKHR member list, with its version) or say that
+   it was not checked here.
+
+5. S  lesson.md:148 (Step 5)
+   What: "or in no layout yet the first time": a new swapchain image is in VK_IMAGE_LAYOUT_UNDEFINED; "no layout"
+   is not a Vulkan state and contradicts the next sentence's "from UNDEFINED".
+   Fix: "or in UNDEFINED the first time".
+
+6. S  lesson.md:538 (Step 17 why "the slot moves on regardless")
+   What: Step 5 (lesson.md:168-170) shows that when the submit fails, EndFrame returns "before moving on to the next
+   slot"; the why says the slot moves on regardless. Both are right (the why is about the present's result), but
+   side by side they read as a contradiction.
+   Fix: "whatever the present returns (a failed submit has already returned, Step 5)".
+
+7. S  lesson.md:42-46 (Step 1) with lesson.md:155 (Step 5)
+   What: Step 1 says the acquire's semaphore is signalled "once the presentation engine has finished with it, and the
+   frame's submit waits on that semaphore before it writes"; it does not yet say that the wait is at one stage only,
+   which Step 5 depends on. A learner can carry "the submit waits" (everything) into Step 5.
+   Fix: in Step 1, "waits on that semaphore at the stage where it first writes the image (Step 5)".
+
+8. S  lesson.md:621-622 (Going deeper, present fences)
+   What: "The device must also enable the extension and its swapchainMaintenance1 feature" leaves out what vk.xml lists
+   as its dependency: VK_EXT_swapchain_maintenance1 depends="VK_KHR_swapchain+VK_EXT_surface_maintenance1+
+   VK_KHR_get_physical_device_properties2"; the instance must enable VK_EXT_surface_maintenance1.
+   Fix: "and the instance VK_EXT_surface_maintenance1".
+
+9. S  /tmp/bundle/engine_reference/refimpl.cpp:6004, 6492 (maintainer file, not shipped)
+   What: section headers "Lessons 36 and 37: descriptor set layouts and the descriptor allocator" and "Lesson 37:
+   writing descriptors" carry lesson numbers that are now the swapchain and frame pacing; the swapchain section
+   (6589) is also "Lessons 36 and 37". Misleading to the next maintainer who greps "Lesson 36".
+   Fix: renumber those headers to the lessons that now teach descriptors.

@@ -1,0 +1,45 @@
+#version 450
+#extension GL_KHR_shader_subgroup_arithmetic : require
+// One column of the chart: its 64 bar heights stacked by a prefix sum. Inside each subgroup the running total is one
+// subgroup operation; across the subgroups, their totals are added through shared memory.
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Heights { uint height[]; } heights;   // 64 a column
+layout(std430, set = 0, binding = 1) writeonly buffer Vertices { vec2 position[]; } vertices;   // 65 a column
+
+const uint kBands = 64u;
+const uint kEdges = 65u;
+
+shared uint subgroupTotal[64];   // one a subgroup: a group of 64 has at most 64
+
+// A column and a height in pixels to the vertex's place: columns 4 pixels apart from x = 16, heights up from y = 488,
+// on a 512 x 512 target; in clip space, so a target of another size scales the chart with it.
+vec2 Place(uint column, uint total)
+{
+    return vec2(float(16u + 4u * column), 488.0 - float(total)) / 256.0 - 1.0;
+}
+
+void main()
+{
+    const uint column = gl_WorkGroupID.x;
+    // The band this invocation stacks: its place in the group, numbered as Vulkan promises when subgroups are full.
+    const uint band = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;
+    const uint height = heights.height[column * kBands + band];
+
+    // Inside the subgroup: this band and every band before it in the subgroup; and the subgroup's whole total.
+    const uint upToHere = subgroupInclusiveAdd(height);
+    const uint total = subgroupAdd(height);
+    if (subgroupElect())
+        subgroupTotal[gl_SubgroupID] = total;
+    barrier();
+
+    // Across subgroups: every band of the subgroups before this one.
+    uint before = 0u;
+    for (uint s = 0u; s < gl_SubgroupID; ++s)
+        before += subgroupTotal[s];
+
+    // The band's lower edge is the sum of the bands under it: the running total without its own height.
+    vertices.position[column * kEdges + band] = Place(column, before + upToHere - height);
+    if (band == kBands - 1u)
+        vertices.position[column * kEdges + kBands] = Place(column, before + upToHere);   // the top: all 64
+}

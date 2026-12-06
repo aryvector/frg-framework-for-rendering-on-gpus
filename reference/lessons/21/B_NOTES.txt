@@ -1,0 +1,187 @@
+B_NOTES for Lesson 21 "Shaders and the pipeline builder" (conversion to the job / idea / rules shape, 11 November 2026)
+
+RESULT
+Built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/21 /home/you/gpud-course
+  -> wrote /home/you/gpud-course/lessons/21-pipeline-builder.html
+Names: tools/check_api_names.py -> "mentions flagged: 0". Nothing to allow-list.
+Term links: tools/term_links.py run on the page; every wrong sense in Steps 8 to 25 wrapped as [[word]] (below).
+grep of lesson.md: no @write, no @why, no frg/include/frg, no "frg/X.hpp" include forms, no include lists.
+Unchanged, checked by diff against the original: every heading line (step numbers, titles, kinds, signatures), every
+@seen note, every @terminal/@tests/@outcome/@fixit/@labels/@box/@details line, and all text before Step 8 and from
+"# Run the tests" on (byte-identical). answer/, tests, headers and sim/ untouched.
+
+STEPS CONVERTED (18): 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25.
+Each is now @job, @idea, (@figure), @rules, @checks, @hint, @pseudo, @mine, @seen. The brief's later section "Lessons
+from the first review" was applied to all 18 (Steps 8 to 15 were revised after it arrived).
+
+The Specialization::Info point is kept, as asked: Step 12's job says Info is "the one function of
+Shaders/PipelineVariants.hpp this lesson needs; Lesson 99 writes the rest" (Step 7's table and "What this
+lesson does not write" still say it too).
+
+FIGURES (diagrams.py)
+Added, each rendered in the built page and looked at in chromium (svgkit's own fit check passes):
+  includer   (Step 9)   who holds an #include's text and until when: GetInclude -> Held on the heap -> ReleaseInclude.
+  loadcode   (Step 10)  LoadShaderCode's questions in order, with each exit and its error text (texts from the answer).
+  specslots  (Step 13)  specializations sized first vs push_back; cites the measured mutation
+                        "assembly: specializations pushed back" (renders/mutations.out, CAUGHT).
+  asserts    (Step 14)  FRG_ASSERT in a program (logged, stops) and in the tests (handler counts, returns, so the
+                        code after must still refuse). Checked against Lesson 05, Step 18's rules.
+  stencilops (Step 19)  one VkStencilOpState, SetStencilOps owns the four operations, SetStencilMasks the three masks.
+Moved: @figure build (Step 24) and @figure vertexlayout (Step 16) now follow @idea, as the shape requires.
+Fixed: route() said "Step 26 · 45 of 45"; the lesson has 46 tests (sim/summary.json total 46, final.txt), now
+"46 of 46". This was stale since FIXES1 added the 46th test.
+
+INCLUDES
+Removed include lists: Step 8 item 1 (ShaderModule.cpp's includes), Step 12 items 1 and 2 (PipelineVariants.cpp's
+and GraphicsPipelineBuilder.cpp's lists, <algorithm> ... <utility>), Step 23 item 1.
+Kept as a rule, because it is a real lesson: Step 9, <shaderc/shaderc.hpp> only under
+#if defined(FRG_HAS_SHADERC) && FRG_HAS_SHADERC (a build without shaderc must still build).
+Kept as hints, because they are a C++ trap (an incomplete type), not a list: Step 13, the builder's header only
+declares Specialization, so calling Info() needs Shaders/PipelineVariants.hpp; Step 16, likewise
+ReflectionResult needs Shaders/SpirvReflection.hpp; Steps 13 and 20 say LinkExtensionStructs and
+AppendExtensionStruct are declared in Devices/FeatureChain.hpp (checked: FeatureChain.hpp lines 113, 120).
+
+FACTS ADDED (each checked)
+- VUIDs, looked up in /usr/share/vulkan/registry/validusage.json:
+  VUID-vkDestroyShaderModule-device-parameter, -shaderModule-parameter (Step 11);
+  VUID-vkDestroyPipeline-device-parameter, -pipeline-parameter (Step 23);
+  VUID-VkPipelineRasterizationStateCreateInfo-sType-sType and VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00749
+  (Step 12: the old "a zero-filled structure has no sType and a line width of 0, which is invalid" now cites them);
+  VUID-VkPipelineDynamicStateCreateInfo-pDynamicStates-01442, quoted (Step 20, "Vulkan refuses a state listed twice");
+  VUID-vkCmdPushConstants-offset-01796 (Step 20, the old "as Vulkan requires of a push into a range that covers both");
+  VUID-VkPipelineVertexInputStateCreateInfo-pVertexAttributeDescriptions-00617 (Step 21, distinct locations across
+  all bindings; the test's own description says the same).
+- Step 24: the old "Vulkan has no rule against destroying a module its pipelines were made from" is replaced by the
+  spec's sentence, quoted from /tmp/work-0/vkdocs-1.3.275/chapters/shaders.adoc line 1373: "A shader module can be
+  destroyed while pipelines created using its shaders are still in use."
+- Deleter reasons (Steps 11, 23), per the review: the guard that matters is the device; a null handle never reaches a
+  deleter (UniqueHandle, Lesson 01, Step 5: the destructor calls the deleter only when handle_ != HandleT{}, checked in
+  /tmp/bundle/lessons/01/lesson.md line 183), and destroying VK_NULL_HANDLE is valid anyway (the -parameter VUIDs).
+- Log lines quoted: Step 9 sim/final.txt line 73 (kept from the old text), "1,540" grouping from line 72; Step 10
+  line 57 ("504 bytes", kept); Step 24 line 15 ("0.6 ms", kept).
+- Step 11's @checks note: a test without a GPU is "skipped, and the run says so" (FRG_REQUIRE_GPU in
+  tests/GpuSupport.hpp records it in Skipped()). Step 24's note: the GLSL test without shaderc prints a MESSAGE and
+  returns (Test21Pipeline.cpp lines 1268-1270).
+
+"CHECKED ONLY BY READING IT" (no test exercises these paths; the page now says so)
+Step 9 the #else (NotSupported) branch; Step 11 a refused vkCreateShaderModule, and a deleter without a device;
+Step 13 clearing the assembly's vectors (every test uses a new assembly), pDynamicState null (no setter empties the
+list); Step 16 the component count clamp; Step 24 refused vkCreatePipelineLayout / vkCreateGraphicsPipelines;
+Step 25 the compute AddPushConstantRange (the test adds one but never reads it back).
+
+TEST CLAIMS MADE EXACT (from the test bodies in frg/tests/Test21Pipeline.cpp)
+- Opaque: the GPU test checks red 255 and blue 0 (not "solid red"); AlphaBlend: red and blue within 1 of 0x80, green 0.
+- Info(): the test checks mapEntryCount 1, dataSize 4, pData; pMapEntries only through the assembly.
+- Reset: the test checks three containers (colour attachments, vertex bindings, push ranges), the rasterisation
+  sType, a line width of 1, the depth test off, and the hash.
+- Assertions are counted (ExpectAssertions::Count), never read: every rule says "counts".
+- Bad SPIR-V: for 0xDEADBEEF the test checks only that Create fails; for 3 words, the code and "3 words".
+- The Step 8 category rule: one test (the GLSL compile test of Step 10) checks the category "Shader".
+- Step 21: the two success tests build on Minimal() (no shaders), so the stage messages must not contain "depth" or
+  "push"; restored the old sentence "a test whose builder lacks shaders looks for its own rule's words".
+
+DROPPED, and why
+- A draft phrase of mine in Step 13, "attachment i is what the shader's output at location = i writes" was my own draft addition;
+  removed before building as it would have needed a spec citation and no test needs it. Nothing of the old text that
+  a learner needs was dropped: a script compared every old @why sentence with the new text, and each one flagged is
+  present reworded (made exact about the test, or moved to the idea, figure or hint).
+- Old Step 22 "The test adds ... each in both orders" now names exactly what is in both orders (stages, push ranges,
+  bindings, attributes, dynamic states) across two rules.
+
+TERM LINKS WRAPPED (wrong senses found by tools/term_links.py)
+"extensions" (file extensions, not Vulkan's: Step 8 twice), "helpers" (not helper invocations: Steps 9, 14, 25),
+"layout" (pipeline layout, not image layout: Steps 13, 16, 20, 21, 23, 24, 25), "view" mask (not an image view:
+Step 15), "variant(s)" (pipeline variants, not std::variant: Steps 14, 22). "moved" (Steps 11, 14) is the C++ move
+and is left linked.
+
+THINGS I THINK ARE WRONG OR WORTH A LOOK, NOT CHANGED
+1. (Now on the page, after REVIEW_B finding 3.) The header documents for Validate a primitive-restart rule and for
+   Build a MissingDeviceFeatures check; Lesson 22 (its Step 13) and Lesson 23 (its Step 11) add them. Steps 21 and 24
+   now say so in a rule each.
+2. Step 12's rule "every mode writes all four channels" is not caught by any test: the GPU tests clear to alpha 1.0,
+   so an RGB-only mask would still read alpha 255, and the colour test compares the mask only with BlendStateFor's own.
+   The page does not claim a test for it (it keeps the old reason only). A test could check
+   BlendStateFor(m).colorWriteMask == R|G|B|A for each mode.
+3. Step 18: the test gives SetMultisampleState first and SetSampleMask after, so it cannot tell whether
+   SetMultisampleState also copies the state's mask into sampleMask; it catches only an assembly that points at the
+   state's mask (the measured mutation). The page says the rule is the header's.
+4. Hash constants (Step 22) are the answer's choice; the page says the tests compare hashes only with each other.
+
+NOT DONE HERE (outside this brief)
+The independent review was run afterwards: REVIEW_B.txt; see the section below.
+TestEngine, verify_engine.sh and the simulator were not run, as the brief says; the code blocks ("Compare with mine")
+are unchanged chunks from sim/chunks.json, which still label files src/X.cpp (to be regenerated later, not mine).
+
+REVIEW_B (independent review, 11 November): one line per finding, then the detail
+ 1 E  fixed. Every string in Steps 21 and 22's pseudocode is now whole (the four Validate messages, the DERIVATIVE,
+      depth and stencil messages, CompareName's eight names, and "colour attachments"); Step 9's NotSupported message
+      and Step 24's two VulkanCallFailed errors are written in full too. A script compared every quoted string in every
+      @pseudo with the answer's source: all are in it except the placeholder " (N ms)" (the rule gives the format).
+ 2 G  fixed. Step 9 has a rule for Absolute (absolute with an error_code, the path as given on failure, then
+      lexically_normal), with "checked only by reading it" for lexically_normal: the tests' paths hold no "." or "..".
+ 3 G  fixed on the page: a rule in Step 21 (the primitive-restart rule is Lesson 22's, its Step 13) and one in Step 24
+      (MissingDeviceFeatures is Lesson 23's, its Step 11); checked in 22/lesson.md line 168 and 23/lesson.md line 209.
+      NOT added to @details "What this lesson does not write": the brief (b_template.txt, "Do NOT change") forbids
+      changing @details contents. The maintainer may add both names there.
+ 4 G  fixed with @checks notes: Step 13 "The first test that reads the assembly is the colour test, at Step 15; ...";
+      Step 12 says where the constructor, BlendStateFor, Info and Reset are first read (sim/summary.json: 14, 15, 16, 22).
+      lesson.py's own line now reads "No new test passes at this step; the next ones pass at Step 14", and the note
+      follows it without contradiction.
+ 5 G  not fixed, as the coordinator said: sim/ is being regenerated by the maintainer (old src/X.cpp labels in Step 7's
+      terminal and in "Compare with mine"). After regenerating, Step 7's @terminal ranges (step-0.txt 3-8, 98-106)
+      should be re-checked: the line numbers may move.
+ 6 G  fixed: Step 24's job says "the only function of the builder that creates anything".
+ 7 G  fixed: Step 25's idea says the entry point's name is in the description, and your structures are yours to keep
+      alive.
+ 8 S  fixed: Step 24's hint says SetObjectName is Lesson 15, Step 11's, and the cast is the one its Step 14's hint
+      explains (15/lesson.md line 459, inside Step 14).
+ 9 S  fixed: Step 10's idea says the two facts of Lesson 17, Step 2 give two cheap checks.
+10 S  fixed: "(Steps 9 to 11)".
+11 S  fixed: pseudocode reordered to the answer's order in Steps 14, 18, 19 and 20.
+12 S  fixed: the rules of Steps 23 and 24 (and Step 11's deleter rule, the same pattern) say the calls in words; the
+      full calls stay in the pseudocode.
+13 S  fixed: "declared with most of these in its comments".
+14 S  fixed: Step 14's rule says the path is kept exactly as given, not made absolute until LoadShaderCode, and that the
+      test compares it with std::filesystem::path("a/b.vert").
+15 S  fixed: a Step 9 rule names every stage's shaderc kind; the tests compile only vertex and fragment shaders, so the
+      other twelve cases are "checked only by reading them".
+16 S  fixed: "It logs one record either way."
+17 S  fixed: "one message for each problem it finds".
+18 S  fixed: the <bit> sentence is gone from Step 22's hint; Steps 11 and 24's hints now say the headers only declare
+      Device, so Devices/Device.hpp is needed (ShaderModule.hpp line 25, GraphicsPipelineBuilder.hpp line 30).
+19 S  fixed: Step 10's @checks note says the four compile tests return at once without shaderc and are counted as
+      passing having checked nothing (tests/TestMain.cpp, test_case_end: a test with no failure that is not in
+      Skipped() counts as passed; read, not run), and that Step 9's test is the one that fails.
+20 S  fixed: the asserts figure says "each setter that asserts also guards the same condition itself".
+
+Also applied, from the brief's newer lines ("A figure must not give the code line by line"): the conditions of the
+loadcode flowchart (mine) and of the build flowchart (kept from the old text) were code ("!in",
+"bytes.empty() || bytes.size() % 4 != 0", "!Validate().empty()", "desc_.layout == VK_NULL_HANDLE" ...). They are now
+questions in words ("did the file fail to open?", "does Validate report a problem?"). Both re-rendered and looked at.
+
+MISTAKES THE PAGE WARNS ABOUT THAT NO TEST CATCHES (each rule now says "checked only by reading it"; a maintainer may
+want test cases)
+- Step 8: a `default` in ToVulkan/NameOf (only the compiler's -Wall warning sees it).
+- Step 9: a wrong shaderc kind for any stage but Vertex and Fragment; leaving out lexically_normal() in Absolute; the
+  #else (NotSupported) branch.
+- Step 10: reading the bytes through a cast instead of memcpy.
+- Step 11: a refused vkCreateShaderModule; a deleter with no device.
+- Step 12: a colour write mask without A (the GPU tests clear to alpha 1; the colour test compares masks only with
+  BlendStateFor's own). Suggested test: BlendStateFor(m).colorWriteMask == R|G|B|A for each mode.
+- Step 13: not clearing the assembly's vectors (every test uses a new assembly); pDynamicState null (no setter empties
+  the list).
+- Step 16: the component-count clamp.
+- Step 18: SetMultisampleState copying the state's mask into sampleMask (the test gives SetSampleMask after the state).
+  Suggested test: SetSampleMask(0x3) first, then a state whose mask is 0x1, expect 0x3.
+- Step 22: floats mixed after truncation (every float the hash test changes differs before the point or comes with a
+  flag); raw-byte hashing; mixing in the debug name or the cache.
+- Step 24: a refused vkCreatePipelineLayout or vkCreateGraphicsPipelines; Build never naming the pipeline (as the old
+  text already said).
+- Step 25: the compute AddPushConstantRange (added by the test, never read back).
+
+CHECKS RE-RUN AFTER REVIEW_B
+lesson.py: built (lessons/21-pipeline-builder.html). check_api_names.py: nothing flagged for this page (its one flag,
+"bare Simple", is lessons/65-the-render-graph-part-one.html, not mine). term_links.py: no wrong sense left in Steps
+8 to 25 (two more "layout" mentions wrapped). grep: no @write, @why, frg/include/frg, "frg/X.hpp" or include list.
+Every heading, @seen, @terminal, @tests, @outcome, @fixit, @labels, @box and @details line unchanged, and the text
+before Step 8 and from "# Run the tests" on byte-identical to the original (diffed).

@@ -1,0 +1,151 @@
+REVIEW1 of Lesson 01 "UniqueHandle — owning a Vulkan handle" (independent reviewer, 7 November 2026)
+
+SUMMARY: The code, the per-step outputs and the compiler claims all reproduce exactly. The weak point is the test
+suite, not the page: CountingDeleter ignores which handle it is given, and a default-constructed deleter counts nothing.
+As a result four plausible wrong implementations pass 12 of 12, and two rows of the Step 13 table claim proofs the
+tests do not give. One of these mistakes also sends the learner to the wrong function. The page also promises a chapter
+review item about `explicit` that the review page does not have. 4 E, 4 G, 8 S, plus 1 G on fixit 01a.
+
+What I ran
+- Copied frg/ and tools/ to /tmp/work-0/rev01/w and ran ./TestEngine.sh 1 on the shipped stub. Output is byte-identical to sim/step-0.txt.
+- Built the header with the answer's //@@ steps 5, 6, 7, 9, 10, 11 and 12 added one at a time. Each TestEngine output is
+  byte-identical to sim/step-N.txt, and the counts on the rail (3, 4, 5, 7, 9, 11, 12 of 12) and in the Step 13
+  table match.
+- The answer's code above the marker vs the shipped header (finding 15).
+- 13 mutations of the answer, one at a time, TestEngine 1 each (results in findings 1 to 5).
+- g++ 13.3 and clang++ 18.1 on: an out-of-class definition without const, without noexcept, with explicit, with a
+  repeated default argument, with [[nodiscard]] repeated, with explicit on operator bool, and with a short return type
+  on operator=; `h.Release();` alone; `h + 1`; `h == g`; contextual bool in if, while, for, &&, ! and ?:; an implicit
+  operator bool (gives n=2 and eq=1, no warning with -Wall -Wextra); sizeof(std::function<void(int)>) = 32;
+  self-move with -Wall (-Wself-move warns in both compilers).
+- vkDestroyDevice VUIDs in validusage.json (05137 "All child objects created on device must have been destroyed").
+- Cross-references: lessons 03, 05 and 10 in lesson.md, Result.hpp (Value() &&), Instance.hpp, engine deleters (all VkDevice or
+  VkInstance or empty), reviews/chapter-1-1.html.
+- Rendered the page with playwright. All 9 SVGs were screenshotted in light and dark, and no text overlaps text.
+- verify_fixits.sh for 01a, 01b and 01c: all ok, and broken.txt and fixed.txt are byte-identical to before. I also tried other fixes for 01a.
+- tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E  lesson.md:367 (Step 13 table, "Swap exchanges ownership without destroying anything | both members, and no destroy")
+   The test does not prove "both members". A Swap that exchanges only `handle_` passes all 12. Evidence: the mutation
+   "delete `std::swap(deleter_, other.deleter_);`" gives "12 of 12 passing". The cause is that CountingDeleter
+   ignores its argument (Test01UniqueHandle.cpp:29 `(void)handle;`). a's handle 2 is then destroyed by a's deleter, which
+   counts into firstCount, and b's handle 1 is destroyed by b's deleter, so each counter still reads 1. Step 12's "Why"
+   row ("swapping only the handles would destroy each with the other's context") is right, but nothing checks it.
+   Fix: in the test, give the deleter a record of which handle it destroyed (for example `std::vector<int>* destroyed`)
+   and check that after the swap, firstCount's deleter destroyed 2 and secondCount's deleter destroyed 1. Or change the
+   table to "no destroy" only and say that the deleter half is not checked.
+
+2. E  lesson.md:360 (Step 13 table, "An empty wrapper destroys nothing | the destructor checks before it destroys"), and the Step 5 "What you see now"
+   The test cannot see the check. Its wrapper is default-constructed, so its CountingDeleter has destroyCount ==
+   nullptr and a call to it counts nothing (Test01UniqueHandle.cpp:30). With the destructor written as a bare
+   `deleter_(handle_);`, Step 5 shows exactly what the page shows ("3 of 12 passing", both new tests ok). Evidence:
+   mutation mut_s5_noguard. The learner gets no signal at the step where the mistake is made.
+   Fix: construct the empty wrapper with a live deleter, for example `Handle handle{0, CountingDeleter{&destroyCount}};`,
+   which the header allows ("May be null, giving an empty wrapper"), or move one from a live owner. Then re-measure
+   Step 5.
+
+3. G  Test01UniqueHandle.cpp:142-153 (the Release test's hint), together with finding 2
+   With the unguarded destructor from finding 2 and a correct Release, the first failure is at Step 7:
+   "FAILED Release hands ownership to the caller without destroying ... got: 1 == 0 ... Hint: Return the handle and
+   null the member. Nothing else." The bug is in the destructor, but the hint points the learner at Release. For this
+   learner a misdirecting hint is expensive. Fix: finding 2's fix makes Step 5 catch it. Also add to the Release test's
+   hint: "if Release is right, check that the destructor skips an empty wrapper".
+
+4. G  lesson.md:365 ("Reset destroys the old handle and adopts the new one | destroy, then adopt"), lesson.md:362, and UniqueHandle.hpp's own warning "Getting the order wrong destroys the handle you are about to adopt"
+   Because the counting deleter does not record which handle it destroyed, two wrong orders pass 12 of 12:
+   - move assignment that takes the handle first and then destroys `handle_` with the old deleter
+     (`handle_ = other.handle_; if (handle_) deleter_(handle_); deleter_ = std::move(...); other.handle_ = {}`):
+     12 of 12. It destroys the adopted handle 2 and leaks handle 1, which is exactly the bug Step 10's "destroy before
+     taking" row describes.
+   - Reset that adopts first and then destroys the new value (`old = handle_; handle_ = handle; if (old) deleter_(handle_);`): 12 of 12.
+   The table's "destroy, then adopt" and the header's warning are therefore not checked. Fix: as in finding 1, record
+   the destroyed handle values, and in the Move-assignment and Reset tests check that the destroyed value is 1 (resp.
+   5), not 2 (resp. 6).
+
+5. G  lesson.md:309-317 (Step 11 "adopt always | that is how Reset() with no argument leaves the wrapper empty")
+   No test calls Reset() with no argument, or Reset(HandleT{}) on an owner. Two wrong versions pass 12 of 12:
+   `if (handle == handle_ || handle == HandleT{}) return;`, under which Reset() does nothing and the wrapper keeps
+   owning, and `if (handle_ != HandleT{} && handle != HandleT{}) deleter_(handle_);`, under which Reset() leaks.
+   Fix: add a test "Reset with no argument destroys and leaves the wrapper empty" (count 1, `!handle`, count still 1
+   at scope end). Add it to the table and to Step 11's "What you see now".
+
+6. E  lesson.md:372 and lesson.md:508 ("Lesson 03's warm-up and the chapter review hand you code that gets each wrong", "The chapter review brings back `explicit`")
+   The built review, reviews/chapter-1-1.html, has four recall questions (Reset's same-handle check, location
+   matching, pulsing colour, version variant). It has no code and nothing about `explicit` or `operator bool`. The
+   plan (UPDATE-PLAN.md, "Chapter 1 review: 01c Debug (non-explicit operator bool)") intends fixit 01c to be there,
+   but the shipped page does not have it. Fix: rebuild the chapter review with 01c before shipping, and check the page
+   then. Otherwise change the two sentences. I ran 01c: broken shows the bug, fixed passes, and the bug compiles
+   without warnings under -Wall -Wextra.
+
+7. E  frg/tests/TestMain.cpp:359 (the learner sees it on every failure in this lesson): "Run with --verbose for file, line and expression detail."
+   TestEngine.sh accepts `verbose`, not `--verbose` (TestEngine.sh:249 compares with "verbose"), and Step 13 says
+   `TestEngine.bat 1 verbose`. `./TestEngine.sh 1 --verbose` silently prints the same short output again, so a learner
+   who follows the hint gets nothing new. Fix: print "Run  TestEngine 1 verbose  for file, line and expression
+   detail", or accept `--verbose` as well. Check the .bat too.
+
+8. G  frg/include/frg/UniqueHandle.hpp:145-148 (Swap's @note: "it is the clearest way to express move assignment if you choose that route")
+   The learner reads this header. A move assignment written as swap alone (`Swap(other); return *this;`) fails
+   "Move assignment destroys what the target already held" (got: 0 == 1), because the old handle is destroyed only
+   when `other` dies. The correct swap route, `UniqueHandle tmp{std::move(other)}; Swap(tmp);`, passes 12 of 12, self
+   move included. Neither the page nor the header says which one. Fix: one sentence in Step 10 or in the note: "swap
+   with a temporary moved from other, not with other itself: the test checks that the old handle is destroyed during
+   the assignment".
+
+9. S  lesson.md:118-123 and figure `units` (05-l01-units.svg)
+   The text says to delete frg/src/UniqueHandle.cpp "or the same function ends up defined twice". The figure beside
+   it shows the other failure: bodies in a .cpp alone give "the linker: 9 functions not found". Both are true in
+   different situations, but the paragraph gives only the second-case reason, right beside a picture of the first
+   case. Fix: "A .cpp on its own gives the linker errors in the picture; a .cpp left behind after you move the code
+   gives each function twice."
+
+10. S  lesson.md:66-70 (Step 2's copy example)
+    The snippet has a closing `}` with no opening brace, so a learner reading it as code sees a syntax error. Fix:
+    open the block with `{` on the first line, as the comment on the last line implies.
+
+11. S  lesson.md:139 (Step 4 table, the qualifier row)
+    "leave out const and the compiler finds no matching declaration; leave out noexcept and it reports a different
+    exception specifier" is GCC's wording ("no declaration matches", "has a different exception specifier"). Clang
+    says "does not match any declaration" and "is missing exception specification 'noexcept'", and MSVC was not
+    checked. Rule 7 asks for this to be said. Fix: add "(GCC's words; Clang and MSVC word it differently)". The same
+    goes for Step 7's "a compiler warning, with the reason written in it", which is verified for GCC and Clang only.
+
+12. S  lessonkit/lesson.py:199 (the @labels paragraph on the page: "the tests that pass at that point, exactly as TestEngine prints them")
+    Steps 5 to 11 show "N of 12 passing. New at this step:" followed by only the new `ok` lines. TestEngine prints all
+    12 lines, with "waiting" entries and a different count line. Fix: "the count, and the tests that start passing at
+    this step, as TestEngine prints them". Step 12's "New at this step" is also a bullet list rather than a terminal
+    line like the others: make it consistent.
+
+13. S  lesson.md:479-483 (Going deeper, "The rule of five")
+    "once you write a destructor ... you have silently lost moves" leaves out the fact that the copies are still
+    generated, so a destructor-only owner copies on every move and destroys twice, which is Step 2's bug. A learner
+    could read the paragraph as "a destructor alone is safe". Fix: add "the copy operations are still generated
+    (deprecated), so a destructor alone brings back Step 2's double destroy".
+
+14. S  lesson.md:410-413 ("The engine hides the last one behind short names, so call sites read `Buffer` rather than `UniqueHandle<VkBuffer, BufferDeleter>`")
+    The engine has no aliases. `Buffer` is a class with a `UniqueHandle<VkBuffer, BufferDeleter> buffer_;` member
+    (Buffer.hpp:161), and 19 headers follow the same pattern. "Short names" suggests `using Buffer = ...`. Fix: "The
+    engine wraps each one in a small class (Buffer, Image, ...) that holds a UniqueHandle member and gets its moves
+    from it, so call sites read Buffer".
+
+15. S  /tmp/bundle/lessons/01/answer/include/frg/UniqueHandle.hpp:82-85 (maintainer bundle only)
+    The answer copy above the marker differs from the shipped header and keeps a false note: "without it,
+    std::vector copies instead of moving when it grows, and a copy is deleted above, so the container will not compile
+    at all". A move-only type is moved whether or not it is noexcept, which is what the page and the shipped header
+    say. Fix: regenerate the answer from the shipped header plus the step blocks, so the two cannot drift.
+
+16. S  lesson.md:438-441 ("sizeof(std::unique_ptr<T>) equals sizeof(T*) with a stateless deleter") and :452-453 ("Vulkan's own destroy functions return void for the same reason")
+    The first is true of libstdc++, libc++ and MSVC, but the standard does not require it. The second gives Vulkan's
+    designers a reason the spec does not state. Fix: "in every major standard library" for the first. For the second,
+    say "destroy functions return void: destruction is not allowed to fail", without "for the same reason".
+
+Lesson 01's own fixits (01a and 01b are Lesson 03's warm-up; 01c is planned for the chapter review)
+- 01a: broken prints 13 uploads, which is 6 + 1 + 2 + 4 copies at GCC's doubling. Fixed (noexcept on both moves)
+  passes, and the page's arithmetic and the MSVC note are right. G: deleting the copy constructor also passes ("6
+  uploads, PASS"), even though Texture.hpp's header says copying is deliberate. Adding noexcept to the move constructor
+  alone also passes, which is fine. Fix: have main.cpp also copy one texture on purpose (`Texture copy = textures[0];`
+  and expect 7), so that removing copies fails.
+- 01b: broken and fixed reproduce, and running without Lesson 01 passed prints "This fixit builds on your Lesson 01,
+  which has not passed yet". The self-move warning claim holds for GCC 13 and Clang 18 with -Wall. No finding.
+- 01c: verified (see finding 6).

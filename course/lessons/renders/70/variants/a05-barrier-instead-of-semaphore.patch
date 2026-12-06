@@ -1,0 +1,22 @@
+Mistake: no wait: a barrier at the start of the sky's command buffer instead, from the clouds' write to the fragment shader's read
+Topic: Lesson 70
+--- a/Source/Clouds.cpp
++++ b/Source/Clouds.cpp
+@@ -249,6 +249,9 @@
+     if (auto begun = skyCb_.Begin(); !begun)
+         return begun;
+     const VkCommandBuffer cb = skyCb_.Handle();
++    Record(cb, Whole(clouds_->Handle(), VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
++                     VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
++                     VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL));
+     Record(cb, Whole(sky_->Handle(), VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE,
+                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                      VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL));
+@@ -275,7 +278,6 @@
+         return ended;
+ 
+     if (auto submitted = Sync::SubmitBuilder()
+-                             .AddWait(timeline_->Handle(), VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, CloudsWritten(k))
+                              .AddCommandBuffer(skyCb_.Handle())
+                              .AddSignal(timeline_->Handle(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, SkyDrawn(k))
+                              .Submit(*graphicsQueue_);

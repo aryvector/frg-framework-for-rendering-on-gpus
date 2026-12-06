@@ -1,0 +1,89 @@
+REVIEW_B of Lesson 49 "Formats and their rules" (independent reviewer, 2026-11-11)
+
+SUMMARY: Part 3 (Steps 9 to 13) is sufficient and true against the answer and the tests in every exact value; every
+"fails it" claim is a CAUGHT line of mutations.out. One rule gives a wrong reason for what the round trip test needs
+(Step 13: the unused bits must be 0, not "something fixed"), one rule uses "bits" for two different things (Step 12),
+some smaller precision points, and the Step 8 terminal that shows the old layout.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/49 /home/you/gpud-course --out
+  /tmp/work-0/rv4750/49.html (built; identical to the course's lessons/49-formats-and-their-rules.html), read Part 3.
+- check_api_names.py: nothing flagged for page 49.
+- Diff with /tmp/work-0/backupB/49.lesson.md: outside Part 3 only the Step 8 path changed; every old @why reason is
+  in a rule, the idea or a hint.
+- sim/chunks.json against answer/src/Formats/Formats.cpp //@@ blocks: all five steps match.
+- Read Test49Formats.cpp (all 11 tests), the answer, sim/summary.json (2, 4, 5, 7, 11), renders/mutations.out,
+  diagrams.py (small_flow, extract_walk, pack_walk, decode_flow: words, no code lines).
+- Lesson 46 Step 5's quote "The value of A is never sRGB encoded" (46/lesson.md line 118; framebuffer.adoc line 756);
+  clears.adoc lines 445-450 for "A clear would cast it to 44" (uint32 clear values are cast to the narrower type) and
+  "a signed value out of range clears to an undefined one".
+- Compiled /tmp/work-0/rv4750/nan.cpp (g++ -std=c++20, -O0 and -O2): the answer's FloatToUnorm and FloatToSnorm with
+  their NaN checks removed give 0 and -2147483648 for a NaN on this x86-64 machine (my program, not a test run).
+- Computed by hand the path of 2^-14 - 2^-25 through FloatToSmallFloat: frexp gives e = -14, biased = 0, so it takes
+  the denormal branch (1023.5 rounds to the even 1024 = 0x400).
+- grep of lesson.md: no @write, @why, old paths or include lists; no pseudocode line over 76; no stray emphasis in the
+  HTML.
+- sim/ times unchanged during the review (step-0.txt 2026-11-05 05:14:28 UTC).
+
+Findings
+
+1. E Step 13, rule "the texel starts as blockBytes zero bytes": the reason says "the round trip test compares whole
+   texels, so they must be something fixed; 0 is the simple choice". The test needs 0, not any fixed value: before it
+   decodes, it clears the bits no component has (Test49Formats.cpp lines 259-265, "the bits no component has are
+   written as 0") and then compares EncodeTexel's bytes with that. A learner who fills them with ones (also fixed)
+   fails the round trip for X8_D24_UNORM_PACK32 (24 bits used of 32). Fix: "the round trip test clears the bits no
+   component has before it compares whole texels, so they must be 0; and Step 11 ignores them on the way back."
+
+2. G Step 12, rules "UNORM is bits / (2^bits - 1), in double" and "UFLOAT is SmallFloatToFloat(bits, 5, bits - 5,
+   false); SFLOAT of 16 bits SmallFloatToFloat(bits, 5, 10, true) ...": "bits" means the component's raw value and its
+   width in the same expression. Read literally, SmallFloatToFloat(bits, 5, bits - 5, false) passes the width as the
+   value. The answer is SmallFloatToFloat(v, 5u, c.bits - 5u, false) (Formats.cpp line 215) and the pseudocode says v.
+   Fix: name them apart in the rules as the pseudocode does: "v / (2^bits - 1)", "SmallFloatToFloat(v, 5, bits - 5,
+   false)", "SmallFloatToFloat(v, 5, 10, true)", v the component's raw bits from Step 11, bits its width.
+
+3. S Step 9, rule "FloatToSnorm ...": "a NaN is 0, as for UNORM". The UNORM rule says its NaN check cannot be caught
+   here; the SNORM one does not say either way, and the two read as the same case. On this machine they are not: with
+   the check removed, FloatToSnorm gives -2147483648 for a NaN (my compile above, the answer's code minus the check),
+   so the test's FloatToSnorm(nan, 8) == 0 (line 86) would catch it. This was not run as a mutation of the tests;
+   adding "SNORM's check, unlike UNORM's, the test can catch" needs that mutation run first. Maintainer: add the
+   mutation to renders/mutations.py.
+
+4. S Step 10, rule "a mantissa that rounds up to 2^m carries into the exponent": its example, "Just under 2^-14 rounds
+   up to 0x0400, the smallest normal", does not take that path: 2^-14 - 2^-25 has biased exponent 0 and goes through
+   the denormal branch (the next rule's "a denormal that rounds up to 2^m is the smallest normal"). The carry from a
+   normal mantissa is what the 65520 test exercises (mantissa 1023.5 rounds to the even 1024, exponent 30 becomes 31:
+   infinity). Fix: move the 2^-14 example to the denormal rule, and give 65520 as the carry rule's example.
+
+5. S Step 9, hint: std::clamp and std::max need all their arguments of one type; std::clamp(value, 0.0, 1.0) with a
+   float value, or std::max(x / y, -1) with an int literal, does not compile (template deduction). The answer casts
+   value to double first. One sentence in the hint: "std::clamp's three arguments must be the same type: make the value
+   a double first." (The brief asks for compiler stumbles in the hint.)
+
+6. S Step 13, idea: "the round trip test writes and reads every covered format". It reads first: random bytes are
+   decoded and encoded again, and must come back the same (lines 239-273), over at least 100 formats (line 286). Fix:
+   "the round trip test decodes random texels of every covered format and encodes them again".
+
+7. G Step 8 (Part 2) terminal vs prose: the table says `frg/src/Formats/Formats.cpp`; the terminal under it
+   (@terminal sim/step-0.txt 28-44) prints "src/Formats.cpp". sim/step-0.txt is dated 2026-11-05 05:14:28 UTC, before
+   the module layout (unchanged 13:19 to 13:29 UTC 11 November). Regenerate sim/ in the module layout.
+
+8. S Step 12, @checks: the refusals' rules (NotSupported for each kind, the X8_D24 text) are checked by a test that
+   passes only at Step 13 (sim/summary.json). The @seen note says so; the rules say "the test tries one format of
+   each" with no step. A short @checks note, "the refusals' test passes at Step 13, when EncodeTexel refuses too",
+   puts it where the learner reads the rules.
+
+Not caught by any test, said on the page and confirmed: FloatToUnorm's NaN check (mutations.out MISSED), Extract-
+Components' zeros for a compressed or short texel (DecodeTexel refuses both first), EncodeTexel's NaN as 0 and its
+clamp of an out-of-range normalized value (no test encodes either: the round trip encodes decoded values, the GPU tests
+use values in range).
+
+Checked and found right (no finding): every exact value the tests compare is in a rule (128 of 8 bits =
+float(128.0/255.0); 0.5 -> 128; -0.25 -> 0; 2.0 -> 255; 65535; 1023; -128/-127/-32768 -> -1; 0.5 -> 64, -0.5 -> -64;
+-1 and -2 -> -127; the twelve small-float reads; 1+2^-11 -> 0x3C00, 1+3x2^-11 -> 0x3C02; 2^-24, 2^-25, 3x2^-25;
+65519 -> 0x7BFF, 65520 -> 0x7C00, 1e9 -> 0x3E0, -inf -> 0xFC00; the seven ExtractComponents formats; every DecodeTexel
+value; 300 -> 255, -300 -> 0x80, -5 -> 0); 51/255 == 0.2 and 128.0/255.0 as doubles; mutation claims (bias 16,
+denormal as normal, truncated, denormals flushed, packed first in low bits = four tests, big-endian, offset not
+advanced, srgb alpha decoded / not decoded = three, sint not sign-extended = three, encode srgb not encoded = round trip
+and clear, snorm -1 as -128, packed no mask); the padded-name rule against X8_D24_UNORM_PACK32 and PACK32 names; the
+hints (frexp, nearbyint in the default mode, signbit of -0 and -NaN, C++20 arithmetic >>, isdigit with unsigned char,
+string_view + const char*).

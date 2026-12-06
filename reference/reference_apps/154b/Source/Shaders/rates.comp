@@ -1,0 +1,50 @@
+#version 460
+
+// The rates: one invocation for each 8 x 8 tile of the view. A tile across an edge, where the G-buffer holds more than
+// one surface, is shaded at full rate; a tile of one surface by how far its nearest point is: near at full rate,
+// further 2 x 1, far 2 x 2; the sky 2 x 2. The code is Vulkan's: log2(width) << 2 | log2(height).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Scene
+{
+    mat4 viewProjection;
+    vec4 eye;
+    vec4 toSun;
+    uint frame;
+    uint samples;
+    uint view;
+    uint faults;      // 1: the three planted faults
+    vec4 planes[6];   // left, right, top, bottom, near, far: inside where dot(xyz, p) + w >= 0
+} scene;
+layout(set = 0, binding = 4, rgba32f) uniform readonly image2D position;   // w: the surface, -1 the sky
+layout(set = 0, binding = 6, r8ui) uniform writeonly uimage2D rates;
+
+const float kNear = 8.0;     // nearer than this: full rate
+const float kMiddle = 11.0;  // nearer than this: 2 x 1; further: 2 x 2
+
+void main()
+{
+    const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(tile, imageSize(rates))))
+        return;   // past the last tile
+    const float first   = imageLoad(position, tile * 8).w;
+    bool        mixed   = false;
+    float       nearest = 1e30;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x)
+        {
+            const ivec2 at = tile * 8 + ivec2(x, y);
+            if (at.x >= int(scene.view) || at.y >= int(scene.view))
+                continue;
+            const vec4 p = imageLoad(position, at);
+            mixed = mixed || p.w != first;
+            if (p.w >= 0.0)
+                nearest = min(nearest, distance(p.xyz, scene.eye.xyz));
+        }
+    uint code = (1u << 2) | 1u;                      // 2 x 2: far, or the sky
+    if (mixed || nearest < kNear)
+        code = 0u;                                   // 1 x 1
+    else if (nearest < kMiddle)
+        code = (1u << 2) | 0u;                       // 2 x 1
+    imageStore(rates, tile, uvec4(code));
+}

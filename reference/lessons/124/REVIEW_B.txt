@@ -1,0 +1,68 @@
+REVIEW_B of Lesson 124 "Hit records for a scene" (independent reviewer, 11 November 2026)
+
+SUMMARY: Steps 8 to 10 are sufficient, true and not dictated: every sentence, offset, record and list the tests compare
+is a rule, every rule agrees with the answer, the header and Test124HitRecords.cpp, and every old fact is kept. No error
+found; one gap (one name, "the sharing test", used for two different tests) and four suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/124 /home/you/gpud-course --out
+  /tmp/work-0/rv124133/124.html (built), and read Part 3 of the built page as text.
+- tools/check_api_names.py, a copy pointed at the built page: RecordStride and HitRegion flagged only because my copy's
+  path differs; both are in tools/api_names_allow.txt for this page (lines 290, 291). Nothing else.
+- grep of lesson.md: no @write, @why, frg/include/frg, "frg/X.hpp", src/X.cpp without module, include list. Every
+  @pseudo line at most 76 characters; no code span with a space at either end.
+- diff against /tmp/work-0/backupB/124.lesson.md: only Part 3 and the Step 7 path changed; every old @why reason is in
+  a rule's reason (MakeInstance "said before" is now "said here, before MakeInstance refuses it").
+- Each test new at Steps 8, 9, 10 (sim/summary.json: 3, 10, 2) read in Test124HitRecords.cpp and worked through by hand
+  against the rules alone: the 2, 1, 3 scene (offsets 0, 4, 6; 12 records; records 9, 2, 5), the sharing scene
+  (0, 4, 0, 0; 6), the six-fault plan (the six sentences in order, including no overlap for the empty block and the
+  sharer skipped), the 2^31-geometry wrap, the 24-bit pair, the touching blocks, the hit list 0, 9, 1, 9, 10, 9 and the
+  asked list 0, 0, 0, 0, 1, 1.
+- The quoted specification sentence "All data accessed must be less than pHitShaderBindingTable->size bytes from the
+  base address": raytracing.adoc 796-797 (1.3.275). MakeInstance refusing an offset of 2^24 or more:
+  AccelerationInputs.hpp, MakeInstance's @details. HitRecordIndex, FillSbt and ValidateSbt: ShaderBindingTable.hpp,
+  Lesson 123. Step 3 and Step 4 measurements cited in reasons: renders/make.out lines 12-16, 17-31.
+
+Findings
+
+1. G · Step 8, rule "an instance whose key is not kUniqueBlock and was seen before ..." (reason, last sentence), against
+   Step 8's @checks note and Step 9's rule "two instances with the same key ... are not compared".
+   What is wrong: "the sharing test" names two different tests. Step 8's reason says "the sharing test plans one [a
+   sharer with another geometry count] and expects exactly that sentence": that is "Sharing a block needs the same number
+   of geometries, and the same offset" (label "sharing's rule"). Step 8's @checks note ("the sharing test ... ask Step
+   9's check that their plans are clean") and Step 9's rule ("The sharing test's clean plan has three instances at
+   offset 0") mean "Instances with the same share key use one block" (label "sharing"). A learner matching a failure to
+   the page meets one name for both.
+   Evidence: Test124HitRecords.cpp lines 98-109 (the clean plan, offsets 0, 4, 0, 0) and 111-127 (the count mismatch);
+   the @tests labels "sharing" and "sharing's rule".
+   Fix: in Step 8's reason write "the test of the sharing rule plans one ..." (or the test's name), and keep "the sharing
+   test" only for "Instances with the same share key use one block".
+
+2. S · Step 8, rule "a block is geometryCount × rayTypes records ..." (reason).
+   What is wrong: it says the random-scenes test "checks that every record is below recordCount and that recordCount is
+   exactly the number of (instance, geometry, ray type) triples". It also checks that no two triples share a record
+   (CHECK(seen.insert(record).second), line 90), the property its name states.
+   Fix: "... that no two triples share a record, that every record is below recordCount, and that recordCount is exactly
+   the number of triples".
+
+3. S · Step 8, rule "kUniqueBlock is never a key | it is a value like any other, ...".
+   What is wrong: rule and reason read as a contradiction ("never a key" / "a value like any other"). The meaning is that
+   to a std::map 0xFFFFFFFF is a key like any other, so the code must test for it before using the map.
+   Fix: "to a map, kUniqueBlock (0xFFFFFFFF) is a key like any other, so test for it before the map is asked; every
+   request is made with it unless it shares: ...".
+
+4. S · Step 8, rule "the blocks go in instance order ..." (reason): "blocks at 0, 2 and 4 over records of four" (kept from
+   the old @why). Step 5 says "offsets planned for one ray type, 0, 2 and 4, over blocks of four".
+   Fix: "offsets 0, 2 and 4 over blocks of four records overlapped".
+
+5. S · Step 9, pseudocode line "if both have one key, not kUniqueBlock: skip j".
+   What is wrong: "one key" can be read as "each has a key". The answer skips only when i's key is not kUniqueBlock and
+   equals j's (HitRecordPlan.cpp line 83).
+   Fix: "if both have the same key, and it is not kUniqueBlock: skip j".
+
+6. S · Step 10, rule "for each instance in order, each geometry below its count and each ray type ...".
+   What is wrong: the test compares the list of instances groupOf was asked about exactly (asked == 0, 0, 0, 0, 1, 1,
+   line 260), so groupOf must be asked once for each triple written, no more. The rule implies it; it does not say it.
+   Fix: add to the rule "groupOf is asked once for each (instance, geometry, ray type) it writes, in that order".
+
+Not counted: the sentence "renders/... not in your copy of the course" does not occur on this page.

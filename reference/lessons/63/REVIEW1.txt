@@ -1,0 +1,90 @@
+REVIEW1 of Lesson 63 "Ballot, shuffle, clustered" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measured tables (ballot, counts, clusters, XOR) are right by hand. Compaction counts, variants, sims,
+answer = reference app, figures and fixits 62a and 63a all check out. Main problems: rows 1 and 2 are checked only in group
+0's columns, and a shader that leaves out the `column` offset in those rows passes 14 of 14 (measured, 5 runs). Step 9
+asks for GL_KHR_shader_subgroup_arithmetic, which the shader does not use and the README does not list, and gives no
+reason. Step 9's compaction (the "think it through" step) gets no image feedback until Step 10. The SPIR-V quote comes
+from rust-gpu's docs, not checked against the SPIR-V specification.
+
+What I ran
+- Read lesson.md, the built page, measure63.cpp (both kernels), make.sh, make.out (18 lines), variants.py/.out (6 variants,
+  counted), sim/ step-0/8/9/10 and summary.json, answer/ (identical to reference_apps/lesson63 once the markers are
+  removed), apps/lesson63/README.md and expected.spec, diagrams.py.
+- Every value of make.out lines 1-12 worked out by hand from v = 1 + p % 3: mask 0x24, the bit counts, clusters of 2/4/8,
+  XOR 1/2/4: all right. Lines 13-17: 21/21/22/21 kept, columns 3 6 9, inclusive 0 3 6, and 89 wrong (22 + 22 + 23 + 22);
+  "57, 60, 63" = places 56, 59, 62 + 1. Every pixel of expected.spec worked out by hand ((20,0) 63, (149,0) 64, (4,1) 8,
+  (0,2) 2, (1,2) 1): right.
+- glslangValidator + spirv-dis of the answer without `GL_KHR_shader_subgroup_arithmetic`: it compiles, capabilities
+  Shader, GroupNonUniform, GroupNonUniformBallot, GroupNonUniformShuffle, GroupNonUniformClustered, and
+  `OpGroupNonUniformIAdd ... ClusteredReduce` is still there.
+- shadertool (scratch copy of the course) with apps/lesson63/expected.spec: the answer 14/14; the answer with rows 1 and 2
+  stored at `ivec2(int(place), 1)` / `ivec2(int(place), 2)` (no `column`) 14/14 in 5 of 5 runs.
+- The SPIR-V sentence: searched; found word for word in rust-gpu's spirv_std docs (subgroup_clustered_i_add), which the
+  plan (UPDATE-PLAN, Lesson 63) names as the source. Older SPIR-V wording (quoted in LLVM's SPIR-V dialect, D73349) says
+  "greater than the declared SubGroupSize". The Khronos SPIR-V html could not be fetched here.
+- verify_fixits (scratch copy) for 62a (the warm-up) and 63a (this lesson's): both ok; broken outputs match broken.txt.
+- check_api_names.py: 0 flagged. The four figures rendered (playwright): no overlaps, nothing outside the viewBox.
+
+Findings
+
+1. G - apps/lesson63/expected.spec, rows 1 and 2. The four row-1/row-2 checks are all in group 0's columns: (0,1), (4,1),
+   (0,2), (1,2). A shader that writes rows 1 and 2 at `place` instead of `column + place` passes every check: measured,
+   14 of 14 in 5 runs out of 5. Every group writes columns 0 to 63, columns 64 to 255 of rows 1 and 2 stay black, and
+   group 3's values equal group 0's. Step 10 says "at (column + place, 1)" but gives no reason for `column`, and nothing
+   would catch its loss.
+   Fix: add a check in another group, e.g. pixel 64 1 rgb 8 8 8 (group 1, places 0 to 3: 2 + 3 + 1 + 2) and pixel 64 2
+   rgb 3 3 3 (group 1, place 1's value 3). Add a Step 10 why row: "`column +` | each group's own 64 columns, as row 0".
+   Re-run variants.py.
+
+2. S - lesson.md line 138-139 (Step 9, What you write 1). `GL_KHR_shader_subgroup_arithmetic` is asked for with no
+   reason, and nothing in the shader needs it. subgroupClusteredAdd comes from GL_KHR_shader_subgroup_clustered (Step 10);
+   compiled without arithmetic, the capability list has no GroupNonUniformArithmetic either way. The README's "What you
+   may reuse" lists ballot, clustered and shuffle only, and measure63.cpp's compaction kernel uses ballot alone.
+   Fix: drop arithmetic from Step 9, the answer and the reference app, or give the reason it is there.
+
+3. G - Step 9 (think it through) gets no image feedback. Stage 3 stops on the clustered and shuffle method checks
+   (sim/step-9.txt, "3 of 5 passing"), so the compaction, where this lesson's mistakes live (Step 3), is first checked
+   after Step 10. A learner with an inclusive count at Step 9 sees nothing about it until a later step.
+   Fix: either write rows 1 and 2 first (the quick step) and the compaction second, or say in Step 9's @seen that its
+   own checks run only after Step 10.
+
+4. S - lesson.md lines 74-76 (Step 4): "in the SPIR-V specification's words, 'If ClusterSize is greater than the size of
+   the group, executing this instruction results in undefined behavior'". The words were taken from rust-gpu's
+   documentation (UPDATE-PLAN, Lesson 63). Earlier SPIR-V revisions word it "greater than the declared SubGroupSize". The
+   meaning is the same, but the course rule asks for exact quotes checked at their source. README.md repeats "in the
+   SPIR-V specification's words". Lesson 57 handled the same situation by saying "as rust-gpu's documentation of the
+   instruction quotes them".
+   Fix: check the sentence against the Khronos SPIR-V specification (unified) and name its revision, or say "as
+   rust-gpu's documentation quotes the SPIR-V specification", as Lesson 57 does.
+
+5. S - lesson.md lines 67-69 (Step 3): "Without the barrier, none was wrong, in this run: Lesson 62, Step 5 measured the
+   same omission giving wrong sums". The page does not say why the omission showed in Lesson 62 and not here. On this GPU
+   the subgroups of a group run one after another to the end when there is no barrier (Lesson 57, Step 4). A compaction
+   reads only the counts of the subgroups before its own, already written. Lesson 62's group sum was read by subgroup 0,
+   before the others wrote. Without the reason, a learner may conclude the barrier is optional here.
+   Fix: add that reason, citing Lesson 57 Step 4's "a subgroup that reads before the next subgroup has written".
+
+6. S - lesson.md line 190 (At work): "the two habits of Lesson 62 carry over: a value's place from what Vulkan promises,
+   and nothing larger than the subgroup". Lesson 62's two habits (its At work box) are "read the subgroup's size and count
+   instead of writing them in, and take an invocation's place from what Vulkan promises". "Nothing larger than the
+   subgroup" is this lesson's (clusters). Fix: name Lesson 62's habits as it states them, and add the cluster rule as
+   this lesson's own.
+
+7. S - Step 9 why row "`subgroupBallotBitCount` inside `subgroupElect`". It is right, but it sits next to Lesson 62's
+   rule "a subgroup operation works on the invocations that reach it", which a learner may apply here. Say in a few
+   words that BallotBitCount counts the bits of a value the invocation already holds, so the invocations that reach it do
+   not matter, unlike subgroupBallot or subgroupAdd.
+
+8. S - figure `compaction` (Step 2) ends "if keep: column group x 64 + before + slot" without what is written there
+   (place + 1), which the step's text sets up. Fix: "... : place + 1 at column group x 64 + before + slot".
+
+9. S - Step 8 "What you see now" and Step 9: there is no why for `kept[64]` (Lesson 62 gave the reason for totals[64]).
+   Fix: "`kept[64]` | as Lesson 62's totals: at most 64 subgroups".
+
+Not a problem (checked): the Step 6 table matches variants.out pixel for pixel; summary.json (0: stage 2, 8: stage 3,
+9: stage 3 with Step 10's method checks failing, 10: 9 of 9) matches the page; the ballot and clusters figures match
+make.out. Fixit 63a: broken.txt shows what page.md says (column 0 black, 1 holds 3, 20 holds 60, 21 holds 63). Its
+answer is the reference line, and Lesson 63, Step 1 names the three counts its hint1 points to. The Lesson 62 references
+(Step 3: operations count only the invocations that reach them; Step 5) hold. Shader lesson: no engine test-process
+concerns.

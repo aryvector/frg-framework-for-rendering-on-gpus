@@ -1,0 +1,78 @@
+FIXES1 of Lesson 11 "The memory allocator", answering REVIEW1.txt (8 November 2026)
+
+12 findings: 12 fixed, none rejected. Three rules remain that no test here can see (the memory comparison in Free, the
+stored memory type, and the defaulted move constructor that happens to work); the page now says so for each, and
+renders/mutations.out shows each passing 23 of 23.
+
+No test was added; checks went into existing tests, no title changed, so the counts (0, 1, 6, 10, 12, 13, 15, 23) and
+sim/step-0.txt's lines 3-6 and 52-55 are unchanged (simulation re-run).
+
+1. E  Step 11 why: "the 200-cycle test frees in order"
+   Now: one test frees a, then c, then b; "the 200-cycle test catches it another way: aligning its second range to 256
+   leaves a gap after the first, and only a merge with the range before closes it." Mutation "give: merges only with
+   the range after": CAUGHT (20 of 23: the merge test, the 200-cycle test, "Freed ranges merge").
+
+2. E  stale fixit build/ folders
+   Removed fixit/{01a,01d,02a,03a,04a,11a,56a,57a}/build (all dated 3 to 6 November; contents logs, an empty
+   fixit.obj, pictures) and the stale fixit/46a-.../.frg_check.png (5 November). None is left (ls fixit/*/build:
+   no match). clean.sh: run on a replica (two fixit folders with build/ and a learner file): --dry-run lists both
+   build/ folders, the real run removes them and keeps the learner's file. clean.bat: read, not run (no Windows here):
+   "for /d %%D in (fixit\*) do call :dropdir "%%D\build"" and :dropdir rmdir /s /q, and the same for .frg_check.png.
+   Left for the owner: there is no packaging script yet to refuse build/ folders; UPDATE-PLAN already says to run
+   clean.sh before zipping.
+
+3. G  erasing emptied blocks passes
+   Test11Allocator.cpp "Emptied blocks can be trimmed...": after the trim and c, Free(*b) and liveAllocations == 1.
+   Mutation "trim: emptied blocks erased": CAUGHT. Step 7 says the trim test now checks it.
+
+4. G  evidence missing from make.out
+   make.out is NOT re-run: its timings vary run to run and the page's ranges come from it (re-running would change
+   them). Instead renders/layout.sh -> layout.out (three runs identical, md5 a5858166...): alloc_best.cpp's
+   time-independent lines (bufferImageGranularity 64, the 1000-byte storage buffer's alignment 64, every image's
+   alignment 64, the one memory type 0xf) and renders/layout.cpp against the reference engine: 3 bytes at 0, the
+   buffer at 64, Stats 1003 bytes used, a device-local allocation in block 0 at offset 3, mapped, and both Info lines.
+   The page cites renders/layout.out in Step 3, Step 5 and Going deeper.
+
+5. G  rules no test sees
+   - this != &other: the assignment test now assigns the allocator to itself through a second name and checks 1 block
+     and 1 live allocation. Mutation: CAUGHT.
+   - Take's two comparisons: "A request larger than the block is refused" now takes 1 byte, then asks ~0 - 8 bytes at
+     alignment 16 (padding 15: the sum wraps to 6) and expects nothing. Mutation "padding + size, one sum": CAUGHT.
+   - the memory comparison in Free: page Step 15 now says no test frees twice, so none can see it (measured: without it
+     all 23 pass). Mutation: MISSED, 23 of 23, as the page says.
+   - memoryTypeIndex: the page already said it; mutation "every block type 0": MISSED, 23 of 23.
+   Also run, backing Step 7 and Step 13's claims: "assign: what = default does" CAUGHT; "assign: own destructor called
+   first" CRASHED; "move constructor: what = default does" 23 of 23 (the page says it happens to work); "take: size
+   checked before aligning" CAUGHT.
+
+6. G  "26 to 35 ns"
+   Step 1: "a free list of about 16 ranges ... took 26 to 62 ns, depending on whether the first range fits: roughly 20
+   to 120 times less" (make.out: 26.3 to 61.9 ns; 1.35 us / 62 ns = 22, 3.19 us / 26.3 ns = 121).
+
+7. S  "0x1 both ways"
+   "(checked: from 0x3, both leave 0x1, the device-mask bit)". Re-checked with g++ 13 -Wsign-conversion: one warning
+   (the uncast form), both 0x1, VK_MEMORY_ALLOCATE_DEVICE_MASK_BIT = 0x1.
+
+8. S  figure names typeIndex
+   Step 14 item 3 now introduces it: "The type, into a std::optional<uint32_t> typeIndex ... None (!typeIndex)",
+   matching the figure and the answer.
+
+9. S  Lesson 16's declarations
+   Step 8 names them: MappedAlignment, MakeMappedRange, IsCoherent, Flush, Invalidate and Block::properties (each marked
+   "Lesson 16" in MemoryAllocator.hpp, checked); leave them for that lesson.
+
+10. S "0 MiB blocks"
+   Step 13 item 1: ">> 20 drops the remainder: a block size below 1 MiB ... reads as 0 MiB blocks; measured with 512 KiB
+   in renders/layout.out". (The engine's log line is not changed; changing it is the owner's call.)
+
+11. S "16 ranges" -> "about 16 ranges".
+
+12. S Going deeper: "... aligned to 256, followed by one large free range at the end", and the 512-byte requests are
+   served "in the large range at the end".
+
+What I ran
+- renders/mutations.py (new, as Lesson 06's): unchanged 23 of 23; 7 CAUGHT (one as CRASHED), 3 MISSED as described.
+- simulate.py every + run 11: per-step counts unchanged; upto exit 0.
+- layout.sh three times: identical.
+- build.sh 11: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 names flagged, signatures all found; term
+  links all in their sense; screenshots of Steps 1 and 13.

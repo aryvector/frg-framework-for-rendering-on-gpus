@@ -1,0 +1,114 @@
+D_NOTES, Lesson 70 "Async compute and its hazards" (job D, 11 November 2026)
+
+Steps converted: 7 (Lesson 68's app, copied), 8 (two submissions), 9 (the semaphore), each @job, @idea, (@figure),
+@rules, @checks, @hint, @pseudo, @mine, @seen. Step numbers, titles and kinds unchanged; Run it stays Step 10. No step of
+this lesson is cited by another lesson's Part 3 (grep of lessons/, fixits/, the course's fixit/, practice/, apps READMEs:
+only "Lesson 70, Step 2" in fixit 70a and "Lesson 70, Step 3" in Lesson 72, both Part 1, unchanged).
+
+No shader was given: apps/lesson70/ holds README.md and expected.spec, as before. answer/ unchanged (markers too);
+without markers it equals /tmp/bundle/reference_apps/lesson70 (checked by appsim.at_step, both files), which is
+untouched. Backups: /tmp/work-0/d707175/70/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+sim.preD, answer.preD, renders.preD, reference_app.preD).
+
+appsim re-run (FRG_NO_RECORD=1, nice -n 10; its sim was from before the module layout, 3 '"frg/' in chunks.json):
+  step  0: stopped at stage 2
+  step  7: all five stages, 5 of 5 image checks
+  step  8: stopped at stage 4
+  step  9: all five stages, 5 of 5 image checks
+Every step-K.txt equals the old one once timestamps, handles, refimpl line numbers and timings are masked, so the kept
+@seen notes and Step 8's @terminal sim/step-8.txt 16-19 (the two hazards, ValidationFailed, "The second submission
+failed") still hold. grep '"frg/' in chunks.json and the built page, held parts included: 0. Images 70-step-7.png and
+70-step-9.png are produced as before; none stale.
+
+Facts moved: every old @why row is a rule's reason (the same app; two command buffers; the barrier between the passes
+gone; WaitIdle for now; a timeline; written/read from the table; 2 at ALL_COMMANDS; not `written` for the second
+signal; WaitFor(2)). The old @write items are the @pseudo of Steps 7 to 9, with every exact string the answer has
+("lesson70", "Async compute and its hazards", "Allocating the command buffers", "Beginning/Ending the first/second
+command buffer failed", "The first/second submission failed", "Waiting for the submissions failed", "Creating the
+timeline semaphore", "Waiting for the second submission failed"). Step 7's job says once how includes work; the old
+"Include frg/Sync.hpp" item is gone (the hint names the headers of CommandBuffer and SubmitBuilder, as the pilot's
+review asked for Lesson 56).
+
+Added, with evidence:
+- renders/variants.py, four variants appended (ONLY= runs on my scratch course /tmp/work-0/d707175/course, the
+  reference engine as run_reference_apps.sh sets it up); output appended to variants.out, its first 99 lines unchanged:
+  the device without timeline semaphores: the app runs to its end, stage 4 on VUID-VkSemaphoreTypeCreateInfo-
+  timelineSemaphore-03252 (lines 100-109); the second command buffer without the set bound: VUID-vkCmdDispatch-None-08600,
+  code 139 (110-126); B's first barrier in the second command buffer: passes 5 of 5 (127-136); the host waits with
+  WaitIdle, not for 2: passes 5 of 5 (137-146). Rules in Steps 8 and 9, rows in Step 5's table, README.
+- renders/signal70.py and signal.out (new, item D(a): the reason the COMPUTE_SHADER signal passes, measured): the
+  reference app with the second signal at COMPUTE_SHADER and a 48 MiB vkCmdFillBuffer at the end of the second
+  submission; in each of five runs through RunApps, 5 of 5, no layer message, and the fill's last word written when
+  WaitFor(2) returned. So this GPU signals a submission's semaphores only after everything in it has run. (b) no pixel
+  check can see it (the picture is right every time), (c) no scene change can make this GPU signal early: so it stays
+  a race no check sees, named on the page as a race that is right here by luck (Step 5 table and paragraph, Step 9
+  rule, Run it, README), not as "passes".
+- VUIDs checked in validusage.json: VkSemaphoreTypeCreateInfo-timelineSemaphore-03252, vkCmdDispatch-None-08600,
+  VkSubmitInfo2-semaphore-03881, vkQueueSubmit2-commandBuffer-03878. Spec sentence "When a command buffer begins
+  recording, all state in that command buffer is undefined" checked in chapters/cmdbuffers.adoc (line 32).
+- Cross-references looked up in their signatures: Lesson 06 Step 15 (the timelineSemaphores setter), Lesson 10 Step 34
+  (WaitIdle), Lesson 15 Step 13 (AllocatePrimary(count)), Lesson 59 Steps 16, 17, 18 (CommandBuffer, TimelineSemaphore,
+  SubmitBuilder), Lesson 66 Step 7 (StageAccessFor), Lesson 68 Steps 7 to 10.
+- New figure halves (Steps 8 and 9): what goes in each command buffer and the three semaphore parts, in words, dashed
+  for what Step 9 adds; 760 wide, it scrolls in its own box at 390 px (pilot item H), looked at:
+  /tmp/work-0/d707175/shots/f70-3.png.
+
+Rule (1) of this job (Windows, a real GPU): the correct app's checks are fixed pixels and validation messages; nothing
+in them depends on this GPU's queues, subgroups or timing. The pool's family is a rule (checked only by reading here:
+one family). The one undefined behaviour that passes here (the COMPUTE_SHADER signal) is named as a race.
+
+Technique and checks (D): the semaphore this lesson teaches is caught when left out (stage 4, hazards); so is every wrong
+wait and the first signal at a wrong stage. The second signal's stage is the one thing no check sees (above).
+
+README (apps/lesson70/README.md): rewritten as the assignment (Given; What the checks depend on in the page's words:
+timeline feature, the set bound again, no barrier between, the stages and values; What the checks cannot see: the
+second queue, the race of the COMPUTE_SHADER signal and why it passes here, and the two harmless variants).
+
+Spec: expected.spec unchanged.
+
+Dependent lessons: none copies Lesson 70's app (grep "apps/lesson70", "Lesson 70's app" in lessons and READMEs); the
+app and shader are unchanged anyway.
+
+Checks: bash lessonkit/build.sh 70: built; 0 navigation faults, 0 diagram faults, 0 prose faults, 0 flagged names,
+signatures all found. Term links read: "moves" and "moved" (C++ move) wrapped with [[ ]]; the rest are in their sense.
+Check titles are now always plain (lesson.py's test_name, changed today), so "Row 1 holds B, A moved one column left"
+no longer links to move and needs no @tests block. (A @tests block in an app lesson would not build: lesson.py's
+'tests' directive reads summary['final']['ok'], which appsim leaves empty for app lessons; tried on a scratch copy:
+'@tests names "Row 1 holds B, A moved one column left", which the finished lesson does not pass'.)
+grep of lesson.md: no @write, @why, frg/include/frg, `frg/ or "frg/, no include list, no "copy it".
+Shipped: python3 /tmp/bundle/tools/ship_lessons.py 70 (signal.out, signal70.py, variants.out, variants.py; both scripts
+say in their first lines that they need the maintainer's files).
+Screenshots, every held part opened (9), 390 and 1280 px: overflow 0, no script errors, no broken images:
+/tmp/work-0/d707175/shots/70-390.png, 70-1280.png.
+
+Could not verify here: Windows/MSVC; a second queue; a GPU that signals before the copies are done.
+Independent review (maintainer rule 6): scheduled by the maintainer (pilot item N); not done until REVIEW_D.txt is
+settled.
+
+FIX ROUND (11 November, answers REVIEW_D.txt)
+1 [E] Step 5: "In the four rows that stop" -> "In the first four rows that stop (the wait for nothing, the wait and the
+  first signal at VERTEX_SHADER, and the wait for 2)", and a sentence for the other two: the device without the feature
+  runs to its end and stage 4 stops on the layer's message (variants.out 100-109); without the set bound the app
+  crashes (110-126).
+2 [G] Run it's Windows sentence: the Windows run of 10 November predates the 11 November change of the app's include
+  lines to the module layout and has not been repeated; "whether it took a second queue there was not printed" is gone,
+  replaced by "The app submits both halves to the graphics queue on every GPU, so a second queue is not part of it,
+  there or here" (answer: both SubmitBuilders submit to device.GraphicsQueue()). Linux: 11 November, appsim.
+3 [S] Taken: the reason for B's barrier in either command buffer is now two reasons, one a placement: in the first, the
+  semaphore orders it (the barrier's COMPUTE_SHADER destination chains with the signal's COMPUTE_SHADER source); in the
+  second, it is before the second pass in the same command buffer, its destination stage holds that dispatch back, and
+  nothing earlier uses B (the FIRST shader declares binding 0 only). Step 5, Step 8's rule, README.
+4 [S] Taken (item M): "only ALL_COMMANDS puts the whole submission before the signal" -> "ALL_COMMANDS puts the whole
+  submission before the signal, whatever stages it uses: the plain choice for the value the host waits for".
+5 [S] Taken: the plain COMPUTE_SHADER variant now cites the shipped run (variants.out lines 90-99); the five runs out of
+  five are said only of signal.out's runs (with the 48 MiB fill). Step 9's rule no longer says "five runs out of five
+  (Step 5)" of the plain variant.
+6 [S] Taken: README "synchronisation" -> "synchronization" (two places), as the page and the README's own table.
+7 [S] Taken: Step 3 now says the layer that did not see the next frame's hazard is version 1.3.275 here, and that a newer
+  one may differ.
+Also (brief item S): expected.spec's hint "imageLoad(a, ivec2((x + 1) % 64, 0))." printed the answer's line; now
+  "Without FIRST, read A with an image load at the next column, wrapping at 64." No recorded run printed it (it shows
+  only when stage 3 fails, which no variant does); appsim not re-run (no @seen shows a hint; answer unchanged).
+Term links: "module layout" in the Windows sentence wrapped [[layout]]; the rest read, in their sense.
+Rebuilt with build.sh 70: 0 faults, 0 flagged names, signatures all found; no '"frg/' on the page. Probe, every held
+part opened (9), 390 and 1280 px: overflow 0, no errors (/tmp/work-0/d707175/shots/r2-70-390.png, r2-70-1280.png).

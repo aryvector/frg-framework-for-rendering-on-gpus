@@ -1,0 +1,269 @@
+lesson: 43
+title: Depth precision and reverse-Z
+emoji: 🎯
+kind: Shader
+time: about an hour: ten minutes of warm-up, thirty of reading with measurements, then three edits, each checked.
+
+# Warm-up
+
+One fixit from Lesson 42, about ten minutes. A colleague's bindless table is full after one frame: before you open a
+hint, say how long a removed texture's slot waits.
+
+@fixit 42a
+
+# Before you start
+
+@outcome
+Why the depth buffer cannot tell two [[surfaces]] apart far away, and why reversing depth, near at 1 and far at 0,
+mends it in a float depth buffer and not in a 24-bit one. Measured in float32, the GPU's arithmetic: the depth at
+each distance; the step in distance at which two [[surfaces]] start to get different depths, standard and reversed,
+in each kind of buffer; and a picture, drawn by your shader, of what each convention can tell apart at every
+distance. Then you write it in three edits, with the four checks in `shader-specs/lesson43.spec` passing.
+
+**Time:** about an hour: ten minutes of warm-up, thirty of reading with measurements, then three edits, each checked.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · The depth buffer does not store distance {background}
+
+A perspective projection divides by the distance along the [[view]] direction, the [[view]]-space depth that becomes w. For a [[surface]] at distance d, with the near plane at n and the far
+plane at f, Vulkan's depth, from 0 at the near plane to 1 at the far one, is
+
+```
+depth = f / (f - n) - f n / ((f - n) d)        a constant plus a constant over d: a + b / d
+```
+
+Worked out in float32, the GPU's arithmetic, with n = 0.1 and f = 1000, at a few distances; reversed is the other
+way round, 1 at the near plane and 0 at the far one:
+
+@terminal renders/make.out 1-9
+
+By 1 unit, a thousandth of the way to the far plane, standard depth is already 0.90; by 10 it is 0.99. Everything
+from 10 to 1000 shares the last hundredth of the range.
+
+@figure curve
+
+## Step 2 · Floats crowd near 0 {background}
+
+A float32 has the same number of values, 2^23, between 1/2 and 1 as between 1/4 and 1/2, and as many again in every
+doubling below. The gap between neighbouring values near a number x is about x times 2^-23; Lesson 25, Step 7 used
+the same rule for a 32-bit depth buffer's smallest step, r = 2^(e - 23).
+
+@figure floats
+
+Standard depth puts the far distances near 1, where the gaps are widest: the crowding of Step 1 and the gaps of
+floats add up. Reversed depth puts the far distances near 0, where the gaps are narrowest, and the two work against
+each other. A 24-bit depth buffer is different: it stores whole numbers from 0 to 2^24 - 1, evenly spaced, so the
+crowding of Step 1 stays, whichever way round depth runs.
+
+## Step 3 · What a depth buffer can tell apart, measured {background}
+
+Two [[surfaces]] get different depths only if the two depth values differ. For every distance a float32 can hold from
+d to 1.01 d, the average distance between neighbouring [[surfaces]] that get different depths:
+
+@terminal renders/make.out 10-17
+
+At 500 units, a float32 buffer with standard depth tells [[surfaces]] apart only 0.15 apart; reversed, 0.000037,
+about the 0.0000305 gap between neighbouring float32 distances at 500: reversed depth is nearly as fine as the
+distance itself. A 24-bit buffer is the same as float32 with standard depth, reversed or not: its steps are even, so
+turning the range round changes nothing. So reverse-Z is a change for float depth buffers (`VK_FORMAT_D32_SFLOAT`);
+with a 24-bit one, push the near plane out instead.
+
+These numbers use `a + b / d`, the lesson's order. A GPU forms the same value as (a d + b) / d: the projection matrix
+gives a d + b, and the hardware divides by w = d. The same measurement in that order:
+
+@terminal renders/make.out 18-24
+
+Standard is nearly the same; reversed differs a little at some distances, and is as fine as before.
+
+## Step 4 · The picture {background}
+
+This lesson's shader draws Step 3 for every distance at once. Two halves, standard on the left and reversed on the
+right; across each, the distance from 0.1 to 1000 on a log axis; up each, a separation eps from 1e-8 at the bottom to
+0.1 at the top, so that the second [[surface]] is at d (1 + eps). A pixel is white when the two depths differ:
+
+@figure axes
+
+@image 43-right.png The lesson's picture: on the left, standard depth needs a larger separation the further away, the black rising to the right with ragged edges; on the right, reversed depth tells apart almost every separation at every distance: black in the band along the bottom, where 1 + eps rounds to 1, and in a few single columns just above it.
+
+The ragged edges are the rounding: whether two depths land on the same float depends on where the rounding
+boundaries fall. Measured over bands of 16 columns, the separation above which every row is at least 99 per cent
+white:
+
+@terminal renders/make.out 25-34
+
+Standard needs 3e-7 of the distance near the camera and 2e-4 at 398 units. Below 2^-24, about 6e-8, 1 + eps rounds to
+1 in float32, so d2 is d itself and no depth could tell them apart, in either half: that is the band along the
+bottom, the picture's floor. Reversed needs nothing more than that at four of the five distances. Ten single columns
+of the right half reach about 1.8e-7, where neighbouring float distances round to the same depth; the one band that
+contains such a column, at 63, reads 1.9e-7. The first two lines compare the picture with the same arithmetic in numpy's
+float32: a few hundred pixels differ, because the GPU's `pow` and division need not round as numpy does (Vulkan allows a division to be off by 2.5 units in the last place). Only the course's
+software GPU was measured; another GPU's edges will differ.
+
+## Step 5 · Reversing afterwards is not reversing {background}
+
+Reversed depth must come from the projection itself: `a` and `b` chosen so that `a + b / d` is 1 at the near plane
+and 0 at the far one. Computing standard depth first and taking `1 - depth` gives the same numbers in exact
+arithmetic, and none of the benefit:
+
+@image 43-flip.png The same picture with the right half computed as 1 - standard depth: it is the left half again.
+
+`1 - 0.9999` is computed from a 0.9999 that was already rounded where floats are sparse; the subtraction cannot bring
+back what the rounding lost.
+
+## Step 6 · What a renderer changes {background}
+
+In a renderer, reversed depth is three changes, none of them in this lesson's shader: the projection matrix's depth
+terms, which give `a` and `b` of Step 5; the depth buffer cleared to 0 instead of 1, since 0 is now the far plane; and
+the depth test flipped, `VK_COMPARE_OP_GREATER` (or `VK_COMPARE_OP_GREATER_OR_EQUAL`) instead of
+`VK_COMPARE_OP_LESS`, which is pipeline state: Lesson 21, Step 19's `SetDepthTest(true, VK_COMPARE_OP_GREATER)`. With
+the far plane at infinity, the reversed depth is simply n / d. Two traps: swapping the viewport's depth range to
+`minDepth = 1, maxDepth = 0` is Step 5's 1 − z, applied after the rounding; and depth-bias factors (Lesson 25) change
+sign. These were not measured here.
+
+## Step 7 · The checks, measured {background}
+
+The checks draw the picture 512 by 256 and read three pixels, each where the lesson's picture is one colour over a
+7 by 7 patch: far away with a small separation on the left, a small separation on the right, and near with a large
+one. At each, the lesson's picture and three wrong ones: reversed as 1 − standard (Step 5), a linear depth, which is
+not what a projection gives, and standard depth in both halves:
+
+@terminal renders/make.out 35-39
+
+Where the three pixels are, in distance and separation:
+
+@terminal renders/make.out 45-48
+
+Run through the checks, with a fourth that looks for a division in the SPIR-V:
+
+@terminal renders/make.out 40-44
+
+# Part 2 · Where the code goes
+
+## Step 8 · The task {background}
+
+**Draw the picture: two halves, standard and reversed depth; across each the distance on a log axis from `kNear` to
+`kFar`, up it the separation from 1e-8 to 0.1; white where the float depths of d and d (1 + eps) differ.** The checks
+draw `shadertool`'s [[quad]], 512 by 256, read the three pixels of Step 7, and look for an `OpFDiv` in the SPIR-V. Start a
+file of your own with the declarations and the constants this lesson's measurements used:
+
+```
+#version 450
+
+layout(location = 0) in vec2 v_uv;       // where on the quad: 0 to 1 across, 0 to 1 down
+
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform PC
+{
+    mat4  u_mvp;
+    vec4  u_camera;   // the camera position, world space, in .xyz
+    vec4  u_light;    // the light position, world space, in .xyz
+    vec2  u_resolution;
+    vec2  u_mouse;
+    float u_time;
+    int   u_frame;
+} pc;
+
+const float kNear = 0.1;      // the near plane's distance
+const float kFar  = 1000.0;   // the far plane's distance
+```
+
+The [[quad]] has only `v_uv`: its vertex shader writes nothing else, and declaring `v_normal` or `v_world` here would be
+a validation error. Run the checks with:
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson43.spec --verbose
+```
+
+(On Linux, `./shadertool.sh` in place of `shadertool.bat`.)
+
+# Part 3 · Build it
+
+## Step 9 · The two axes {quick}
+
+@write
+1. Add `void main()`, and in it: `bool reversed = v_uv.x >= 0.5;` and `float u = fract(v_uv.x * 2.0);`.
+2. `float d = kNear * pow(kFar / kNear, u);` and `float eps = pow(10.0, -8.0 + 7.0 * (1.0 - v_uv.y));`.
+3. To see them: `out_color = vec4(u, (log(eps) * 0.4342945 + 8.0) * (1.0 / 7.0), 0.0, 1.0);`.
+
+@why
+`fract(v_uv.x * 2.0)` | each half runs 0 to 1 on its own, so both halves have the same distances and can be compared column for column.
+a log axis | Step 1: on a straight axis everything from 10 to 1000 would be the right 99 per cent of the picture, and the near distances a few pixels.
+`1.0 - v_uv.y` | `v_uv.y` is 0 at the top; the small separations go at the bottom, where the black of Step 4 starts.
+`0.4342945`, `1.0 / 7.0` | log base 10 is the natural log times 1 / ln 10. `kFar / kNear` and `1.0 / 7.0` divide constants, which the compiler folds, so Step 9's SPIR-V has no `OpFDiv`; `log(eps) / log(10.0)` would leave one, and the division check would pass before the depth is there.
+
+@seen None of four. Red grows across each half with the distance; green grows up the picture with the separation.
+
+@mine
+
+## Step 10 · Standard depth {quick}
+
+@write
+1. After `eps`: `precise float d2 = d * (1.0 + eps);`.
+2. `float a = kFar / (kFar - kNear);` and `float b = -kFar * kNear / (kFar - kNear);`.
+3. `precise float z1 = a + b / d;` and `precise float z2 = a + b / d2;`.
+4. In place of Step 9's `out_color`: `out_color = vec4(vec3(z1 != z2 ? 1.0 : 0.0), 1.0);`.
+
+@why
+`a + b / d` | Step 1's depth, a constant plus a constant over d. A GPU computes the same value as (a d + b) / d, the matrix then the divide by w; Step 3 measured both orders, and the steps agree.
+`precise` | it keeps the operations in the written order and stops the compiler fusing or rearranging them. On the course's GPU the picture is the same without it (0 pixels differ, checked by the review); another GPU's compiler need not leave it alone. It does not make the division exact: Vulkan still allows 2.5 units in the last place.
+`!=` on the depths | a depth test compares stored values: two [[surfaces]] with the same value cannot be told apart, whatever their distances.
+
+@seen Three of four: both halves are the left half of Step 4, and the right half's check fails, black where it should be white.
+
+@mine
+
+## Step 11 · Reversed depth {quick}
+
+@write
+1. In place of Step 10's `a` and `b`: `float a = reversed ? -kNear / (kFar - kNear) : kFar / (kFar - kNear);` and
+   `float b = reversed ? kFar * kNear / (kFar - kNear) : -kFar * kNear / (kFar - kNear);`.
+
+@why
+`a` and `b` of their own | Step 5: the projection itself must give the small numbers; `1 - z` afterwards keeps standard's rounding.
+the same `a + b / d` | reversed depth is still a constant plus a constant over d: 1 at the near plane, 0 at the far one.
+
+@seen All four: the right half white almost everywhere, black only in the band along the bottom, where 1 + eps rounds to 1, and in a few single columns just above it.
+
+@mine
+
+# Run the checks
+
+## Step 12 · Run the checks {quick}
+
+```
+shadertool.bat --file yours.frag --check shader-specs/lesson43.spec --verbose
+```
+
+@tests
+Far away, standard depth cannot tell them apart | pixel (244, 216): 0 0 0
+Reversed, a separation of 1e-7 is told apart | pixel (456, 220): 255 255 255
+Near, and far apart, both tell them apart | pixel (40, 60): 255 255 255
+Depth comes from a division | `OpFDiv`
+
+**Done when** all four pass.
+
+@box At work
+Z-fighting, two [[surfaces]] flickering through each other, is the symptom of Step 3, and a test that renders two
+[[surfaces]] close together at a few distances, as Step 4's picture does at all of them, is how a renderer checks its
+depth setup. The numbers to know: with standard depth in a float or 24-bit buffer, the separation needed grows with
+the square of the distance; with reversed depth in a float buffer, it stays at about the float precision of the
+distance itself.
+@end
+
+# Going deeper
+
+@details Why the square of the distance
+The depth's change for a small change in distance is the derivative of a + b / d, which is -b / d². A fixed step in
+depth, the buffer's smallest, is therefore a step in distance that grows as d². Step 3's standard column shows it:
+from 100 to 500 units the distance grows 5 times and the step 25 times, 0.0060 to 0.15: 5².
+@end
+
+# Where this shows up next
+
+- [Lesson 44](lesson:44) is about transparency and the order in which [[surfaces]] are drawn.

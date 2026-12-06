@@ -1,0 +1,99 @@
+REVIEW_D of Lesson 148 "Temporal and spatial reuse" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The conversion is sound: from Steps 7 to 10's jobs, ideas, figures and rules a learner can write both files and pass
+all five stages, and the rules are true of the answer, the spec and RunApps. The widened ranges are wide enough
+(0 of 200 streams fail, minimum 6.6 sd with rounding; the old 0.267 was in fact crossed by a correct stream, 0.2672)
+and still tight enough for every mistake the page says fails (the nearest, no shadow ray, is about 10 sd past 0.28;
+"one frame" and "one part" sit about 3 to 4 sd past band D's 0.14 but fail band C's spread by 0.04). Both bugs the brief
+asks about are named as harmless-here bugs, but neither with the words "undefined behaviour", and one of them can be
+caught: a poison fill of the reservoir buffer, measured, turns two passing mistakes into failures and leaves the
+reference's picture identical to the byte (finding 1). A third mistake passes and is not named (finding 2).
+1 E, 3 G, 1 S.
+
+What I ran (scratch course /tmp/work-0/rvD/course, reference engine, the course's README and spec; script
+/tmp/work-0/rvD/148w/run.py; every RunApps run nice -n 10, FRG_NO_RECORD=1, one at a time)
+- Page: lesson.py 148 -> /tmp/work-0/rvD/148.html, built; check_api_names.py "mentions flagged: 0"; 0 '"frg/'; term
+  links in their right senses. Playwright, held parts open: 390 px scrollWidth 390, 0 broken images, 0 errors.
+- The reference:                            8 of 8 passing.  md5 790846e96bd7dae86bf8352f158bcb5c
+- The temporal combine in frame 0 too:      8 of 8 passing.  md5 790846e96bd7dae86bf8352f158bcb5c (byte-identical:
+  what this machine's fresh device-local memory held read as an empty reservoir, so "harmless here" is measured)
+- With a poison fill: vkCmdFillBuffer(cb, reservoirs, 0, VK_WHOLE_SIZE, 31) recorded after the frame's transition,
+  then a barrier ALL_TRANSFER / TRANSFER_WRITE -> COMPUTE_SHADER / SHADER_STORAGE_READ | WRITE, the buffer with
+  TRANSFER_DST usage added. Word 31 in every 32-bit word makes each unwritten reservoir light 31 (a valid index), a
+  count of 31, and a weight sum and W of a denormal, about 4e-44, which is 0 for every purpose, flushed or not:
+    ref+fill                    8 of 8 passing.  md5 790846e96bd7dae86bf8352f158bcb5c (identical to the reference)
+    frame0+fill                 FAILED Temporal reuse is unbiased, mean 0.1747; Both together 0.1149;
+                                Last frame helps more, spread 0.0875; Both help most 0.0541.   4 of 8 passing.
+    samepart+fill (last frame's results read from the part this frame writes)
+                                FAILED Temporal reuse is unbiased 0.1322; Both together 0.0816;
+                                Last frame helps more 0.0707; Both help most 0.0407.            4 of 8 passing.
+    onepart+fill (one result part, as right as the reference)   8 of 8 passing, md5 790846e9... (identical)
+    third+fill (the buffer one part, not three)   6 of 8, spreads 0.1872 and 0.1480 (unchanged from without the fill)
+    nocap+fill                  8 of 8 passing.
+  (A first try with srcStage CLEAR_BIT was stopped at stage 4 by SYNC-HAZARD-READ-AFTER-WRITE, "prior_usage:
+  SYNC_COPY_TRANSFER_WRITE ... command: vkCmdFillBuffer": layer 1.3.275 files the fill under COPY, so the rule must
+  say ALL_TRANSFER, or COPY. It also shows the fill and its barrier are themselves checked by stage 4.)
+- Band D without its neighbours (spatial = band 1 only):   8 of 8 passing.  band D mean 0.2585, spread 0.1319
+  Band D without its last frame (temporal = band 2 only):  7 of 8, "Both help most" spread 0.1480.
+
+Findings
+
+1. E (brief item D(c)). Two mistakes the page lists as passing can be caught by the smallest data change: fill the
+   reservoir buffer with a poison before frame 0. Measured above: the frame-0 temporal combine (Step 10's rule) and
+   last frame's results from the part being written (Step 8's parts rule) both fail 4 of 8, bands C and D at 0.17 and
+   0.11, and 0.13 and 0.08, against 0.24 to 0.28: far outside any stream's spread (C mean sd 0.0013, D 0.0025). The
+   reference, and the one-result-part variant the page calls as right as the reference, draw the same picture to the
+   byte, so no correct shader is touched: a correct shader reads no part before writing it (Step 7's "no clearing"
+   reason says exactly that). It is portable: the fill defines every word, so what the mistake reads is the same on
+   every GPU, unlike today's uncleared memory, and the poison's floats are ~0 whether the GPU flushes denormals or not.
+   It also teaches a real technique (poisoning memory to catch reads of what nothing wrote).
+   Limits, to say on the page: no check sees whether the app made the fill; an app without it is back to today.
+   Changes: Step 7's "no clearing" rule becomes "filled with the 32-bit word 31 before the first dispatch, with
+   TRANSFER_DST usage and a barrier from ALL_TRANSFER's TRANSFER_WRITE to the compute stage's storage reads and
+   writes | a reservoir of 31 empty candidates: a correct shader never reads one, a shader that reads a part before it
+   is written counts 31 candidates too many and comes out dark (the two variants above)"; Step 10's and Step 8's
+   "checked only by reading it" for those two mistakes become their measured failures; Steps 4 and 5's tables and
+   "Nine changes pass" -> seven; the README (Yours 2, Reading a failure, What the checks cannot see); the answer,
+   reference app, variants.py/out, appsim. Spec unchanged; its hints for C and D could add "About 0.17 or darker:
+   last frame's reservoir is read before anything wrote it". Reaches: Lessons 150 and 152 start from "your
+   apps/lesson148/main.cpp" (the fill is harmless there; their own rules decide whether they keep it); Lesson 149's
+   validate.comp is the shader only (its renders are unaffected).
+
+2. G. A mistake that passes and is not named: band D without spatial reuse (only band B combining neighbours) passes
+   8 of 8, band D's spread 0.1319 inside 0.105 to 0.14 (it was inside the old 0.135 too; the writer's notes say so and
+   took the old hint that named it out). Why no check can see it, from streams.out: band D's spread with both reuses is
+   0.1229 sd 0.0024 over 200 streams, with temporal only it is band C's, 0.1317 sd 0.0010: 3.7 sd apart, so no range
+   can hold every correct stream at 6.5 sd and fail this one. Rule T still holds (band B's spread fails without
+   spatial reuse). Fix: add it to Step 5's table and "changes pass" paragraph, Step 9's rule for bands 1 and 3
+   ("band 3 too: without it band D's spread came out 0.1319, inside its range: checked only by reading it"), and the
+   README's "What the checks cannot see".
+
+3. G (portability, brief item O; the coordinator's question). The buffer a third too small. Step 7's rule says the
+   result "is this GPU's answer, not a rule: another GPU may overwrite other memory", and Step 5's table and the
+   README's "Reading a failure" list it as a plain stage-5 failure. Name it: it is undefined behaviour ("If
+   robustBufferAccess is not enabled, applications must not perform out of bounds accesses", features.adoc, 1.3.275);
+   it fails here because llvmpipe bounds-checks every access (the result is exactly "reads give 0, writes are
+   dropped": bands C and D as if they had no history), so on the learner's GPU the same mistake may pass (reads and
+   writes landing in whatever lies past the buffer), draw garbage, or crash, and the layer cannot see it (no
+   GPU-assisted validation in RunApps). Could a check catch it on every GPU? Not from the picture, since the behaviour
+   is not defined; a poison fill (finding 1) does not change it (third+fill 6 of 8, as without). Only defining the
+   behaviour would: a device with robustBufferAccess2 (reads 0, writes discarded, which is what llvmpipe does) would
+   make today's two spread failures hold everywhere; that is an engine/app feature change for the maintainer, not
+   measured on another GPU. Fix the words in the rule, the table row and the README row.
+   The frame-0 read is named well enough ("not defined", "bugs this machine does not show", "another GPU may hand
+   back a reservoir with any count and weight"); say "undefined values" once, and finding 1 removes the issue.
+
+4. G. Step 7's first rule: "stage 4 fails ... on any validation message": RunApps fails on "Validation Error" and
+   "SYNC-HAZARD" lines only; warnings pass. Say it as Lesson 56 does.
+
+5. S. Step 3: "Band D's mean moved most ... a pixel of band D shares its lights with its neighbours and with last
+   frame, so its noise is less independent of theirs" is plausible and fits the numbers (band D's per-pixel error
+   0.094 / sqrt 8192 = 0.0010 if independent, measured 0.0025; band C's 0.0012 against 0.0013), but is not measured
+   as such; "the numbers fit: ..." with those two ratios would make it a measurement.
+
+Checked and right: counts 32 / 160 / 672 and the cap from frame 3 (worked through); offsets in reservoirs from the
+buffer's start (item E); "one result part gives the same picture to the last pixel" (re-measured: identical md5);
+streams.out 208-212 and 232-240 show what the text says; the 6.5 sd minimum 6.6 (B spread set A, D mean set B); the
+seen notes against sim step-8/9 (0.1838 / 0.1872 / 0.1845, then 0.1872 and 0.1480); fixit 147a in the warm-up; the
+Windows sentence predates the changes. No subgroup operations (item Q n/a).

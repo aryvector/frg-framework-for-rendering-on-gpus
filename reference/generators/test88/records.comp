@@ -1,0 +1,18 @@
+#version 450
+// Lesson 88's test: the scene's records as a shader reads them: length(), then each record's translation, radius and
+// material, four words a record.
+layout(local_size_x = 4) in;
+struct ObjectRecord { mat4 transform; vec3 boundsCentre; float boundsRadius; uint firstVertex; uint vertexCount; uint material; };
+layout(std430, set = 0, binding = 0) readonly buffer Scene { ObjectRecord objects[]; } scene;
+layout(std430, set = 0, binding = 1) writeonly buffer Out { uint words[]; } o;
+void main()
+{
+    const uint i = gl_LocalInvocationID.x;
+    if (i == 0u) o.words[0] = uint(scene.objects.length());
+    if (i >= uint(scene.objects.length())) return;
+    const ObjectRecord r = scene.objects[i];
+    o.words[1u + 4u * i] = floatBitsToUint(r.transform[3][0]);
+    o.words[2u + 4u * i] = floatBitsToUint(r.transform[3][1]);
+    o.words[3u + 4u * i] = floatBitsToUint(r.boundsRadius);
+    o.words[4u + 4u * i] = r.material;
+}

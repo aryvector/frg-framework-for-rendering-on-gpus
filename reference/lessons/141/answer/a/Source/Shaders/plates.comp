@@ -1,0 +1,298 @@
+//@@ step 11
+#version 460
+#extension GL_EXT_ray_query : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D picture;
+layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
+
+layout(push_constant) uniform Push
+{
+    uint samples;   // pairs of directions a pixel: two rays each
+    uint seed;      // mixed into every pixel's random numbers
+} push;
+
+//@@ step 12
+const float kPi = 3.14159265358979;
+
+//@@ step 11
+// The camera of each panel: from kEye towards kTarget, x across the picture.
+const vec3  kEye     = vec3(0.0, 7.0, 18.0);
+const vec3  kTarget  = vec3(0.0, 1.9, 0.8);
+const float kTanHalf = 0.25;   // the tangent of half the angle of view
+
+// The plates, custom indices 0 to 3, far to near: each tilted about x, its normal (0, cos, sin) of the tilt; Lesson
+// 39's roughness, sharp at the back and rough at the front; one metal for all.
+//@@ step 12
+const float kPlateTilt[4] = float[4](20.3, 11.3, 5.8, 1.4);   // degrees
+const float kRoughness[4] = float[4](0.06, 0.13, 0.25, 0.4);
+//@@ step 11
+const vec3  kF0           = vec3(0.85, 0.85, 0.8);
+
+// The lights, custom indices 4 to 7, small to large, each sending out the same power: radiance times area the same.
+const int   kFirstLight     = 4;
+//@@ step 13
+const vec3  kLightAt[4]     = vec3[4](vec3(-3.0, 5.0, -3.5), vec3(-1.0, 5.0, -3.5), vec3(1.0, 5.0, -3.5), vec3(3.0, 5.0, -3.5));
+const float kLightRadius[4] = float[4](0.03, 0.1, 0.3, 0.9);
+//@@ step 11
+const vec3  kLightLight[4]  = vec3[4](vec3(1071, 630, 189), vec3(34.02, 102.06, 34.02),
+                                      vec3(3.78, 5.67, 9.45), vec3(1.12, 0.56, 0.42));
+//@@ step 12
+
+// Lesson 139's generator, in GLSL: PCG's step and output permutation, every uint wrapping at 2^32.
+uint PcgHash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word  = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    const uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint rng) { return float(NextUint(rng) >> 8u) * (1.0 / 16777216.0); }
+uint  PixelRng(uint x, uint y, uint width, uint frame) { return PcgHash((y * width + x) ^ PcgHash(frame)); }
+
+// Lesson 129's OffsetRayOrigin: p moved off its surface along n by a number of float steps (a fixed amount near 0).
+vec3 OffsetRayOrigin(vec3 p, vec3 n)
+{
+    const ivec3 of = ivec3(256.0 * n);
+    const vec3  stepped = intBitsToFloat(floatBitsToInt(p) + ivec3(p.x < 0.0 ? -of.x : of.x, p.y < 0.0 ? -of.y : of.y,
+                                                                    p.z < 0.0 ? -of.z : of.z));
+    return vec3(abs(p.x) < 1.0 / 32.0 ? p.x + n.x / 65536.0 : stepped.x,
+                abs(p.y) < 1.0 / 32.0 ? p.y + n.y / 65536.0 : stepped.y,
+                abs(p.z) < 1.0 / 32.0 ? p.z + n.z / 65536.0 : stepped.z);
+}
+
+// A direction given about +z, turned to be about the normal n (Duff and others' basis).
+vec3 AboutNormal(vec3 local, vec3 n)
+{
+    const float s = n.z >= 0.0 ? 1.0 : -1.0;
+    const float a = -1.0 / (s + n.z);
+    const float b = n.x * n.y * a;
+    const vec3 tangent = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    const vec3 other   = vec3(b, s + n.y * n.y * a, -n.y);
+    return local.x * tangent + local.y * other + local.z * n;
+}
+// The direction cosTheta from n, at the angle phi around it.
+vec3 Around(float cosTheta, float phi, vec3 n)
+{
+    const float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    return AboutNormal(vec3(cos(phi) * sinTheta, sin(phi) * sinTheta, cosTheta), n);
+}
+//@@ step 11
+
+// What a ray from o along d finds within tmax: the custom index of what it commits, or -1 for nothing; and how far.
+int Trace(vec3 o, vec3 d, float tmax, out float t)
+{
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, d, tmax);
+    while (rayQueryProceedEXT(q)) {}
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+    {
+        t = tmax;
+        return -1;
+    }
+    t = rayQueryGetIntersectionTEXT(q, true);
+    return rayQueryGetIntersectionInstanceCustomIndexEXT(q, true);
+}
+//@@ step 12
+
+// Lesson 39's model: GGX's D, Smith's G with Schlick's factors and Karis's k, Schlick's F; a metal, no diffuse part.
+float D(float nh, float a)
+{
+    const float d = nh * nh * (a * a - 1.0) + 1.0;
+    return a * a / (kPi * d * d);
+}
+float G1(float c, float roughness)
+{
+    const float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    return c / (c * (1.0 - k) + k);
+}
+vec3 Brdf(vec3 n, vec3 v, vec3 l, float roughness)
+{
+    const vec3  h  = normalize(v + l);
+    const float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.0);
+    const float nh = max(dot(n, h), 0.0), hv = max(dot(h, v), 0.0);
+    const vec3  f  = kF0 + (1.0 - kF0) * pow(1.0 - hv, 5.0);
+    return D(nh, roughness * roughness) * G1(nl, roughness) * G1(nv, roughness) * f / max(0.001, 4.0 * nl * nv);
+}
+
+// The lobe's pdf of the light's direction l: a facet normal h drawn with the density D(h) cos(theta_h), and l its
+// mirror of the eye's direction v, so the pdf of l is D cos / (4 (v . h)) (Lesson 137).
+float PdfLobe(vec3 n, vec3 v, vec3 l, float roughness)
+{
+    const vec3  h  = normalize(v + l);
+    const float nh = max(dot(n, h), 0.0), hv = max(dot(h, v), 0.0);
+    return D(nh, roughness * roughness) * nh / max(1e-8, 4.0 * hv);
+}
+//@@ step 13
+
+// The light strategy's pdf of a direction that meets light j at the squared distance d2: the light chosen with the
+// chance 1 / 4, a point uniform over its sphere's area, 1 / (4 pi r^2), turned into solid angle by d^2 / cos(theta')
+// (Lesson 140).
+float PdfLight(int j, float d2, float cosLight)
+{
+    if (cosLight <= 0.0)
+        return 0.0;
+    const float r = kLightRadius[j];
+    return 0.25 * d2 / (cosLight * 4.0 * kPi * r * r);
+}
+//@@ step 12
+
+//@@ step 12 until 13
+// One sample: what its direction brings back, f L cos(theta), and the lobe's pdf of that direction.
+//@@ step 13 until 14
+// One sample: what its direction brings back, f L cos(theta), and the pdfs of that direction: for now only its own
+// strategy's, the other 0.
+//@@ step 14
+// One sample: what its direction brings back, f L cos(theta), and both strategies' pdfs of that direction.
+//@@ step 12
+struct Sample
+{
+    vec3  g;
+    float pdfLobe;
+//@@ step 13
+    float pdfLight;
+//@@ step 12
+};
+
+// BRDF sampling: a direction from the plate's lobe, traced; light only if it meets a light.
+Sample FromLobe(vec3 origin, vec3 n, vec3 v, float roughness, inout uint rng)
+{
+    const float a = roughness * roughness, u = NextFloat(rng);
+    const vec3  h = Around(sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)), 2.0 * kPi * NextFloat(rng), n);
+    const vec3  l = reflect(-v, h);
+//@@ step 12 until 13
+    Sample s = Sample(vec3(0.0), PdfLobe(n, v, l, roughness));
+//@@ step 13
+    Sample s = Sample(vec3(0.0), PdfLobe(n, v, l, roughness), 0.0);
+//@@ step 12
+    const float cosTheta = dot(n, l);
+    if (cosTheta <= 0.0)
+        return s;   // below the plate: adds nothing, and still counts
+    float t;
+    const int hit = Trace(origin, l, 100.0, t);
+    if (hit < kFirstLight)
+        return s;   // nothing, or a plate: no light
+    const int  j = hit - kFirstLight;
+//@@ step 14
+    const vec3 q = origin + t * l;
+//@@ step 12
+    s.g        = Brdf(n, v, l, roughness) * kLightLight[j] * cosTheta;
+//@@ step 14
+    // For MIS: the light strategy's pdf of this same direction, from the point it met on light j.
+    s.pdfLight = PdfLight(j, t * t, dot(normalize(q - kLightAt[j]), -l));
+//@@ step 12
+    return s;
+}
+//@@ step 13
+
+// Light sampling: a light chosen uniformly, a point uniform over its sphere, and a shadow ray to it (Lesson 140).
+Sample FromLight(vec3 origin, vec3 n, vec3 v, float roughness, inout uint rng)
+{
+    const int   j   = min(int(NextFloat(rng) * 4.0), 3);
+    const float z   = 1.0 - 2.0 * NextFloat(rng), phi = 2.0 * kPi * NextFloat(rng), s2 = sqrt(max(0.0, 1.0 - z * z));
+    const vec3  outward = vec3(s2 * cos(phi), z, s2 * sin(phi));   // the sphere's normal there
+    const vec3  q   = kLightAt[j] + kLightRadius[j] * outward;
+    const vec3  toLight = q - origin;
+    const float d2 = dot(toLight, toLight), d = sqrt(d2);
+    const vec3  w = toLight / d;
+    const float cosTheta = dot(n, w), cosLight = dot(outward, -w);
+//@@ step 13 until 14
+    Sample s = Sample(vec3(0.0), 0.0, PdfLight(j, d2, cosLight));
+//@@ step 14
+    // For MIS: the lobe's pdf of this same direction.
+    Sample s = Sample(vec3(0.0), PdfLobe(n, v, w, roughness), PdfLight(j, d2, cosLight));
+//@@ step 13
+    if (cosTheta <= 0.0 || cosLight <= 0.0)
+        return s;   // the plate faces away, or the point is on the light's far side: adds nothing
+    // The shadow ray stops just short of the light: reaching it, it would find the light itself.
+    float t;
+    if (Trace(origin, w, d * (1.0 - 1e-4), t) >= 0)
+        return s;
+    s.g = Brdf(n, v, w, roughness) * kLightLight[j] * cosTheta;
+    return s;
+}
+//@@ step 12
+
+vec3 Over(vec3 g, float pdf) { return pdf > 0.0 ? g / pdf : vec3(0.0); }
+//@@ step 11
+
+void main()
+{
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size  = imageSize(picture);
+    if (pixel.x >= size.x || pixel.y >= size.y)
+        return;
+    const int panelWidth = size.x / 3;
+    const int panel      = pixel.x / panelWidth;   // 0 BRDF sampling, 1 light sampling, 2 MIS
+
+    // The camera's ray through the centre of the pixel, in its panel.
+    const vec2 screen  = (vec2(pixel.x - panel * panelWidth, pixel.y) + 0.5) / vec2(panelWidth, size.y) * 2.0 - 1.0;
+    const vec3 forward = normalize(kTarget - kEye);
+    const vec3 right   = vec3(1.0, 0.0, 0.0);
+    const vec3 up      = cross(right, forward);
+    const vec3 view    = normalize(forward + screen.x * kTanHalf * right - screen.y * kTanHalf * up);
+
+    vec3  estimate = vec3(0.0);
+    float t;
+    const int first = Trace(kEye, view, 100.0, t);
+    if (first >= kFirstLight)
+        estimate = kLightLight[first - kFirstLight];   // a light, seen straight from the camera
+    else if (first >= 0)
+    {
+//@@ step 11 until 12
+        estimate = kF0 * 0.25;   // for now each plate flat, a dim grey
+//@@ step 12
+        const float tilt      = radians(kPlateTilt[first]);
+        const vec3  n         = vec3(0.0, cos(tilt), sin(tilt));
+        const float roughness = kRoughness[first];
+        const vec3  v         = -view;
+        const vec3  origin    = OffsetRayOrigin(kEye + t * view, n);
+        uint rng = PixelRng(uint(pixel.x), uint(pixel.y), uint(size.x), push.seed);
+        vec3 sum = vec3(0.0);
+        for (uint s = 0u; s < push.samples; ++s)
+        {
+//@@ step 12 until 13
+            // For now every panel draws from the lobe: Steps 13 and 14 give the middle and the right their own.
+            const Sample a = FromLobe(origin, n, v, roughness, rng), b = FromLobe(origin, n, v, roughness, rng);
+            sum += 0.5 * (Over(a.g, a.pdfLobe) + Over(b.g, b.pdfLobe));
+//@@ step 13 until 14
+            if (panel == 1)
+            {
+                const Sample a = FromLight(origin, n, v, roughness, rng), b = FromLight(origin, n, v, roughness, rng);
+                sum += 0.5 * (Over(a.g, a.pdfLight) + Over(b.g, b.pdfLight));
+            }
+            else   // for now the right panel too: Step 14 gives it MIS
+            {
+                const Sample a = FromLobe(origin, n, v, roughness, rng), b = FromLobe(origin, n, v, roughness, rng);
+                sum += 0.5 * (Over(a.g, a.pdfLobe) + Over(b.g, b.pdfLobe));
+            }
+//@@ step 14
+            if (panel == 0)
+            {
+                const Sample a = FromLobe(origin, n, v, roughness, rng), b = FromLobe(origin, n, v, roughness, rng);
+                sum += 0.5 * (Over(a.g, a.pdfLobe) + Over(b.g, b.pdfLobe));
+            }
+            else if (panel == 1)
+            {
+                const Sample a = FromLight(origin, n, v, roughness, rng), b = FromLight(origin, n, v, roughness, rng);
+                sum += 0.5 * (Over(a.g, a.pdfLight) + Over(b.g, b.pdfLight));
+            }
+            else
+            {
+                // One of each, each divided by the sum of both pdfs at its own direction: the balance heuristic.
+                const Sample a = FromLobe(origin, n, v, roughness, rng), b = FromLight(origin, n, v, roughness, rng);
+                sum += Over(a.g, a.pdfLobe + a.pdfLight) + Over(b.g, b.pdfLobe + b.pdfLight);
+            }
+//@@ step 12
+        }
+        estimate = sum / float(push.samples);
+//@@ step 11
+    }
+    imageStore(picture, pixel, vec4(clamp(estimate, 0.0, 1.0), 1.0));
+}

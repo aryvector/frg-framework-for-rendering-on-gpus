@@ -1,0 +1,192 @@
+Lesson 44 "Transparency and sort order", review 1 (independent; reviewer did not write the lesson), 5 Nov 2026
+SUMMARY: 26 items. 3 errors (E), 13 gaps (G), 10 suggestions (S). Every number on the page matches a real run; the errors are in three general claims and two panels of one figure.
+
+WHAT WAS RUN (all of it passed unless an item below says otherwise)
+- python3 renders/measure44.py /home/you/gpud-course > scratch/mine.out; diff against renders/make.out: identical (23 lines).
+  The script also rewrites lessons/images/44-right.png and 44-straight.png; md5 before and after: byte-identical.
+- Each @terminal range (1-3, 4-4, 5-11, 12-18, 19-23) shows the lines its text describes.
+- shadertool --check lesson44.spec --verbose on step-9/10/11.frag: 2, 3 and 5 of 5 passing, the same as each @seen, and the
+  FAILED lines on the page are the real output. Fresh renders cmp-identical to 44-step-9/10/11.png. step-11 == 44-right.png.
+- diff step-9 -> step-10 -> step-11: each @write describes exactly its diff. Step 8's code block == renders/head.glsl ==
+  the first 21 lines of step-9.frag. "Compare with mine" blocks on the built page == the step files (only the final newline differs).
+- Pixels read from the PNGs: 44-right (128,51) 0 0 128, (384,51) 0 0 128, (422,115) 0 64 128; 44-straight right panel
+  (384,51) 0 0 64, (422,115) 0 48 96; 44-straight left half == 44-right left half (all 65,536 pixels); 44-right left panel ==
+  right panel. Both image captions are correct.
+- Hand check of the coordinates: (128,51) -> p = (0.004, -0.598), inside near only; (422,115) -> p = (0.301, -0.098), inside mid
+  and near, 0.67 from far's centre.
+- Lesson 21 Step 12 (lesson.md lines 345-350, sim/chunks.json, Test21Pipeline.cpp 444-446, GraphicsPipelineBuilder.hpp 38-43):
+  AlphaBlend colour SRC_ALPHA/ONE_MINUS_SRC_ALPHA, alpha ONE/ONE_MINUS_SRC_ALPHA; PremultipliedAlpha ONE/ONE_MINUS_SRC_ALPHA
+  for both; Additive all ONE. These match the page and the blend figure.
+- Vulkan blend equation: the VkBlendOp refpage (docs.vulkan.org/refpages/latest/refpages/source/VkBlendOp.html) gives
+  "R = Rs0 × Sr + Rd × Dr" ... "A = As0 × Sa + Ad × Da" for VK_BLEND_OP_ADD. Quoted correctly.
+- Step 2's straight formula for a see-through dst, (src.rgb·src.a + dst.rgb·dst.a·(1-src.a))/a with a = src.a + dst.a(1-src.a):
+  correct. Used for green then blue into a transparent layer, it gives 0 85 170 at alpha 0.75 (the layer figure's "not 0 85 170")
+  and 31.9 63.8 127.5 over red over black.
+- Going deeper's algebra: correct (expanded by hand; also checked numerically, see E1).
+- glslangValidator 15.1 + spirv-dis on step-10/11: the ?: compiles to OpSelect, with 0 OpBranchConditional. "no branch" holds.
+- Built page in playwright: 7 figures screenshotted; runtime glossary links (course.js linkTerms) listed: premultiplied(-alpha),
+  straight colour(s), pipeline, SPIR-V. All are in the right sense. Every "layer", "surface(s)", "fence" and "quad" is wrapped.
+  tools/term_links.py gives the same list. tools/check_api_names.py: 0 flagged. check_prose.py: 0 faults.
+  check_diagrams.py: 0 texts outside their frame and 0 collisions. Visual check: no overlapping text in any figure.
+- Fixit 44a: shadertool --check fixit.spec on the given ui.frag gives 2 of 3, panel (50,80) 112 133 173; on fixed/ui.frag 3 of 3.
+  ./FixIt.sh 44a output == broken.txt exactly. Renders read back: broken (50,80) 112 133 173, (128,128) 255 128 0,
+  (128,20) 51 102 204; fixed (50,80) 173 194 235. Hand arithmetic: 0.36 + 0.4·sky = 0.44 0.52 0.68 -> 112 133 173;
+  0.6 + 0.4·sky -> 173 194 235. Every number on the 44a page, its hints and its spec "why"s is right.
+  (FixIt.sh left a build/ folder in fixit/44a-the-panel-is-darker-than-designed/. It was not there before; I removed it.)
+
+ITEMS
+
+1. E  Straight alpha is called non-associative, and premultiplied the only form that survives a layer. Locations:
+   "Before you start" outcome ("where only premultiplied colour gives the same picture"); Step 4, last paragraph
+   ("Straight alpha is not: it gets the right colour only while what is behind is opaque"); Step 9 @why row "Over premultiplied"
+   ("the one form that stays right through a layer"); Going deeper, last sentence ("With straight colours over is right only when
+   what is behind is opaque, which a layer is not").
+   As written these are false. Over itself is associative whichever way the colour is stored. The page's own Step 2 formula
+   (true straight over, with the dst.a and the division) is associative too. What is not associative is the figure's straight
+   formula, AlphaBlend's arithmetic, which has no division.
+   Run: numpy, 10,000 random (A, B, C) triples, max |A over (B over C) - (A over B) over C|: premultiplied 2.2e-16;
+   Step 2's true straight formula 4.4e-16; the figure's/AlphaBlend formula 0.238. Green and blue through a layer with true
+   straight over, then over red over black: 31.9 63.8 127.5, the same picture.
+   Correction: say "the straight formula" or "AlphaBlend's arithmetic", not "straight alpha". For example:
+   - Outcome: "...through a layer, where only premultiplied over, the form the blend unit can do, gives the same picture."
+   - Step 4: "Premultiplied over is associative ... That is what makes a layer of its own safe. The figure's straight formula is
+     not associative, because it leaves out the division (Step 2). True straight over would be associative, but the blend unit
+     cannot divide, so in a renderer premultiplied is the form that works."
+   - Step 9 row: "Step 4: the one form the blend unit can do that stays right through a layer, and one rule for all four channels."
+   - Going deeper, last sentence: "The figure's straight formula, with no division, is right only when what is behind is opaque.
+     True straight over, with the division of Step 2, is the same operation in other units, and is associative too."
+
+2. E  'sorting' figure, middle panel ("sorted by the centre"). The page sorts "by their distance from the camera" (Step 6 text)
+   and the figure's title says "sorting whole objects by distance". Measured from the eye (380,180) in the SVG's coordinates:
+   red's centre (385,108) is 72.2 away and blue's centre (324,115) is 85.8 away. So a distance sort draws blue first and red over
+   it, which is right where red is in front. The panel shows a failure only for a sort by depth along the view, and even then red
+   is further by just 7 px in a 160 px panel (72 against 65). Red's near end really is in front of blue: 123 rays from the eye cross
+   red before blue. Script: scratch/r44/geo.py.
+   Correction (diagrams.py sorting(), the middle panel):
+     red line  x1=366 y1=142 x2=460 y2=58 ; red centre dot cx=413 cy=100 ; blue rect x=368 y=104 width=24 height=10 ; also add
+     a blue centre dot cx=380 cy=109 r=4.
+   Verified (scratch/r44/geo2.py): red's centre is further by both measures (depth 80 against 71, distance 86.5 against 71.0);
+   all 413 rays through blue cross red first; red does not enter blue's rectangle; red stays 15 px from the eye arrow's tip.
+   Caption: "Middle: red's centre is further from the eye than blue's, by distance and by depth, so red is drawn first, but its
+   near end is in front of blue."
+
+3. E  'sorting' figure, right panel ("one that overlaps itself"). The cup path M570,140 L570,90 L690,90 L690,140 is open towards
+   the eye at (630,180). No line of sight from the eye meets two of its walls: 0 of 3,201 rays (geo.py). So the panel shows an
+   object that does not overlap itself on screen, and in it "its back wall before its sides" never meets in a pixel.
+   Correction: draw a closed glass seen from above, <rect x="570" y="90" width="120" height="50" fill="none" stroke=GREEN
+   stroke-width="4"/>. Verified: 1,347 rays meet the front wall, then the back wall. Caption: "Right: one object, a glass: its
+   front wall is in front of its back wall, but a sort of objects draws the whole glass at once, so its walls come in the order
+   its mesh lists them."
+
+4. G  Step 1, 'depth' figure, right column ("blended, both kept"; "near, then far -> far over near"). This is true only with depth
+   writes off, or the test off. With the test and writes on, which is Step 1's own setting and the engine's default
+   (GraphicsPipelineDesc: depthWriteEnable on), the far fragment arriving second is discarded, not put over. Step 6 explains
+   writes off; Step 1 does not.
+   Correction: heading "blended, depth writes off: both kept". Add to Step 1's text: "(with depth writes on, the far one would be
+   thrown away instead: Step 6)".
+
+5. G  Step 2 to Step 4, the two explanations of 32 48 96 are never joined. Step 2 says the figure's formula is wrong for a
+   see-through dst and that "Step 4 measures what happens when the figure's formula is used anyway". But in Step 4 the formula
+   used INTO the see-through layer gives exactly the premultiplied layer ("True"). The wrong 32 48 96 appears when the layer is
+   put over an OPAQUE dst (red over black). Read as straight colour, the layer is wrong (0 64 128 instead of 0 85 170). Read as
+   premultiplied, it is right and the put-over is wrong. The page uses both readings (Step 2 and Going deeper the first; Step 4,
+   Step 5 and the layer figure the second) without saying they describe the same numbers.
+   Correction: one sentence in Step 4 after "a second time": "Read as straight colour, 0 64 128 at alpha 0.75 is wrong: true
+   straight over, with Step 2's division, gives 0 85 170. Read as premultiplied it is right. Either way the mistake is the same
+   one: the straight formula has no division, so its result is premultiplied, and putting that over with the straight formula
+   multiplies by 0.75 again." Change Step 2's last sentence to: "Step 4 measures what happens when it is used for a see-through
+   layer."
+
+6. G  Step 2 "(the picture stores 32 64 128)", Step 7 and the @seen of Steps 9 to 11 (0 0 128, 32 64 128) report 127.5 and 31.875
+   as rounded up. That is the course's software GPU. The Vulkan spec's float-to-UNORM conversion requires only "one of the two
+   nearest" integers and recommends round-to-nearest, so a real GPU may store 127 or 31 (Khronos forum answer citing the spec
+   section; community.khronos.org/t/104399/2). The checks' tolerance of 8 accepts that, but maintainer rule 7 says the page has to
+   say it. Correction, in Step 2: "(The numbers are not whole: the picture stores 32 64 128 on the course's software GPU. The
+   specification lets a GPU round 127.5 either way, so yours may store 127; the checks allow 8 either side.)"
+
+7. G  "layer" in two senses. The page's layer is a transparent image, but the 'order' figure's title says "three layers at half
+   coverage" and its caption "Each layer covers half of what is behind it". make.out line 1 (shown in Step 2) says "three layers,
+   each alpha 0.5". lesson44.spec, the why of pixel 128 128 (printed to the learner on a failing check), says "each layer covers
+   half". For a learner who meets "layer" as the group image two steps later, this is confusing.
+   Correction: "three colours" or "three discs" in diagrams.py order() (title and line 173), measure44.py line 24 (then regenerate
+   make.out; only line 1 changes), and lesson44.spec ("each disc covers half of what is behind it").
+
+8. G  Step 2's terminal says "far to near" before the page has said which colour is far. Correction: "red then green then blue,
+   red the farthest and blue the nearest, drawn over opaque black".
+
+9. G  Step 4's terminal shows line 11 ("drawn straight, put over premultiplied: 31.9 63.8 127.5"), but Step 4's text never mentions
+   it, and "what is in it is premultiplied either way" is justified only in Step 5. Correction: add to Step 4: "The last line
+   draws the layer with the straight formula and puts it over with premultiplied over: 32 64 128 again, because the layer is the
+   same either way. Step 5 shows why the straight formula leaves premultiplied colour in the layer."
+
+10. G Step 6 states as fact two lists that are not complete (maintainer rule 6).
+   (a) "it goes wrong in three ways" -> "it goes wrong, for example, in these three ways".
+   (b) "Two ways round it" -> "Two simple ways round it". Add one sentence: "There are others this lesson does not cover: alpha to
+   coverage, which turns alpha into covered samples and needs multisampling; and order-independent transparency (depth peeling,
+   weighted blended transparency, per-pixel lists), which sorts or approximates per pixel."
+   (c) Cut-outs: "drawn with the opaque surfaces, blending off and depth writes on". As it stands, "what is left is opaque" does
+   not say that depth is written.
+
+11. G Steps 9 to 11 have no diagram, and Step 9 has logic to picture (the maintainer rules: "a diagram where there is logic to picture"): two
+   square panels, each with p from -1 to 1 and y pointing down, the three centres (-0.3,0.2), (0.3,0.2), (0,-0.3), radius 0.45,
+   and the four check pixels. Suggest a figure 'panel' in Step 9 with those, labelled "near (blue) at y = -0.3 is the top one".
+   Steps 10 and 11 can point back: "the order figure of Step 3" and "the layer figure of Step 4".
+
+12. G Step 9 @why row "`* 2.0 - 1.0`": the reason given ("so a centre and a radius mean the same in both") belongs to fract. The
+   reasons for "* 2 - 1" are that it puts p = 0 at the panel's middle, so the centres are offsets from it, and that a panel is
+   256 by 256, square, so a unit is the same across and down and the discs come out round. Correction: "`p` runs from -1 to 1
+   across and down a panel, 0 at its middle; a panel is 256 by 256, so a unit is as long across as down and a radius draws a
+   circle. `v_uv.y` is 0 at the top, so the near disc, at -0.3, is the top one."
+
+13. G Step 11 @why has no row for `Over(far, background)` in viaLayer. Add: "`Over(far, background)` | the scene the layer goes over:
+   everything not in the layer, drawn as before, red over black."
+
+14. G "Where this shows up next" links to Lesson 45 (45-multisampling-and-resolve.html), which does not exist yet, and the bottom
+   navigation's "next" goes to 46, skipping 45. Expected while 45 is unbuilt, but check both before the zip.
+
+15. G Promises from later lessons.
+   - 105 ("Lesson 44 (transparency): blending and its sort order"): kept.
+   - 115 ("foliage (Lesson 44's cut-outs)"): kept by one sentence in Step 6 only.
+   - 105 also says "Foliage is usually alpha-blended, which needs sorting (Lesson 44)", but Lesson 44 says "a leaf ... is not
+     blended at all". The two pages contradict each other.
+   Correction: make "cut-out" a taught term in Step 6, {{cut-out|cut-out|cut-outs|A surface drawn from a picture with holes:
+   the fragment shader discards where alpha is below a threshold, and the rest is drawn opaque, with depth writes on.}}. Change
+   105's sentence to: "Foliage is often drawn as cut-outs (Lesson 44), whose edges alias; blending it instead needs sorting
+   (Lesson 44)."
+
+16. G Warm-up line: "say when the number `1 - z` was rounded". 43a's own hint2 says the subtraction is exact; the rounding happened
+   to z, before 1 - z was taken. Asked this way, the learner is sent looking for a rounding that did not happen. Correction:
+   "before you open a hint, say when the depth was rounded: before `1 - z` or after."
+
+17. S Step 10 @why "no branch": make it checkable. "glslang compiles it to OpSelect, a choice between two values, not a branch."
+   (Verified: glslangValidator 15.1, spirv-dis, 0 OpBranchConditional.)
+
+18. S Going deeper: add the one skipped step, "and 1 - (a + b (1 - a)) = 1 - a - b + a b = (1 - a) (1 - b)".
+
+19. S Step 9 @write 3, "How much of each disc covers the pixel": step gives only 0 or 1. Suggest "Whether the pixel is in each
+   disc, 1 or 0:".
+
+20. S Step 6, additive: the "(how an 8-bit target rounds each sum was not measured)" qualifier is honest. A model can say more: with
+   whole steps stored and non-negative terms, each blend adds round(255 × src), so the 8-bit sum does not depend on order (0 of
+   200,000 random cases differed). A float target can differ in its last bits. This was still not run on a GPU, so keep the
+   qualifier if nothing is added.
+
+21. S Step 5, "Lesson 21, Step 12 wrote BlendStateFor, with two modes for see-through colour": BlendStateFor has four modes.
+   Suggest "two of its four modes are for see-through colour".
+
+22. S Step 5 and the last paragraph of Step 2 are each one long paragraph of chained clauses. For this learner, split Step 5 into
+   two short bullets (AlphaBlend: ..., PremultipliedAlpha: ...), each ending with the make.out line it explains, and make Step 2's
+   see-through formula a separate line.
+
+23. S "Where this shows up next", Lesson 45: say what connects. If Lesson 45 teaches SetAlphaToCoverage (the plan lists it as an
+   existing builder setter), write: "multisampling and resolve, and alpha to coverage, which gives cut-outs soft edges without
+   sorting".
+
+24. S fixit/44a fixit.spec header, "measured on the course's GPU" -> "measured on the course's software GPU", as lesson44.spec says.
+
+25. S Site-wide, not this lesson: the banner at the top of the page reads "Ticks itself when your shader spec pass" (assets/course-ui.js
+   line 111 builds it as reqs + ' pass'). "spec" needs "specs" or "passes".
+
+26. S measure44.py writes into the course (lessons/images/44-right.png, 44-straight.png) every time it runs. Today the bytes are
+   identical, but a reviewer's re-run would overwrite a deliberate change. Suggest an --images flag, or writing to renders/ and
+   copying in the build.

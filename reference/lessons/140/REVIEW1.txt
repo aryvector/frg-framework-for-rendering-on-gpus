@@ -1,0 +1,73 @@
+REVIEW1 of Lesson 140 "Next event estimation" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce byte for byte (make.out, words.out, both pictures); the reference app passes all five
+stages; every figure in Steps 1 to 4 that I could recompute is right (form factors, spreads 1.04 and 0.0147, ratio 71 and
+35, 0.252 to 0.318, the exact half's spread 0.064, 29% black). But the exact-value numbers of Steps 1 to 3 have no
+recorded evidence (make.out prints only the mean and two pixels); one why row claims "either cosine" was measured when
+only cos(theta') was; RunApps' hints for the two app mistakes Step 5 measures (lamp not in the top level, custom index 0)
+point elsewhere; "Lesson 137's way, BRDF sampling" attributes a term 137 never uses; the scene figure draws the lamp over
+the right half only.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course in a scratch copy (/tmp/work-0/revmake/lessons/140/renders):
+  make.out, words.out, 140-given.png, 140-many.png identical to the bundle's.
+- bash /tmp/bundle/run_reference_apps.sh /home/you/gpud-course 140: "all five stages passed"; run.log "rays at most:
+  1048576".
+- numpy (/tmp/work-0/rev140/ff.py), the point-to-square form factor by a 400 x 400 midpoint sum, pixel centres as
+  nee.comp maps them:
+    pixel (64, 64): F 0.07346, value 0.29385 (74.9 of 255); (2, 2): F 0.010096, value 0.04039 (10.3 of 255);
+    (0, 0): value 0.03714; the half: mean 0.13625, spread 0.06442
+    under the centre: BRDF sample spread 1.0437, NEE 0.014649, ratio 71.2, NEE from 0.2518 to 0.3183
+    (2, 2): BRDF 0.3999, NEE 0.01140 (0.0206 to 0.0786), ratio 35.1
+    (1 - 0.0735)^16 = 0.295; 0.1809 / 0.0083 = 21.8; 0.0457 / 0.0083 = 5.5; 0.1244 / 0.1363 = 0.913
+- Fixit 140a (this lesson's own): diagonal sampling's true bias by a 200,000-point sum: (0, 0) +0.18%, (0.5, 0) -0.06%,
+  (-0.99, -0.99) +5.60%, (0.99, -0.99) -5.39%: hint 2's "under 0.2%" true; verify_fixits.sh 140a: ok.
+- Warm-up fixit 139a: verify_fixits.sh 139a: ok (its wording finding is Lesson 139's REVIEW1 #9).
+- Rendered route, scene, samples, twice with playwright and looked at them; looked at 140-given.png.
+- Checked: M21's Part four gives p_omega = p_A d^2 / cos(theta'); Lesson 141 is multiple importance sampling; variants.out
+  matches the Step 5 table row for row; the README's failure table matches variants.out.
+
+Findings
+
+1. G  lesson.md 41-42, 45, 65-67, 87 (0.294, 0.040, 0.037, 7.3%, 1.0%, 1.04, 0.0147, 71, 0.252 to 0.318, 35, and "the exact
+   values alone spread by 0.064"): none of these is in make.out (line 3 has only the mean and pixels (64, 64), (2, 2)).
+   I recomputed all of them (above) and they are right, but the rule is that every number shown comes from a recorded run.
+   Fix: make measure140.cpp print the exact half's spread, the corner, the hit chances and the per-sample spreads and
+   ratios at the two pixels, and cite the lines.
+
+2. E  lesson.md 158 (why: "Step 4: either cosine or the area left out, the half came out too bright").
+   Step 4 measured cos(theta') left out, d for d^2, and the area left out; cos(theta) left out was never measured. Fix:
+   "cos(theta') or the area left out" (or measure cos(theta) too).
+
+3. E  lesson.md 108 ("(192, 64) stayed 75"): as given it was 74 (make.out 9); 75 is the exact value and the mistake's.
+   Fix: "(192, 64) came out 75, as near the exact 74.9 as the given shader's 74".
+
+4. G  apps/lesson140/expected.spec, hints of "BRDF sampling averages to it too" and "BRDF sampling is a speckle".
+   With the lamp left out of the top level or both custom indices 0 (variants.out), the left half's mean and spread are 0,
+   and the hints say "Far off: the bounce's weight ..." and "Much less: this half is sampling the lamp as well": neither
+   names the actual cause, which the README and Step 5 know. Also the NEE mean hint names only "About 0.27". Fix: add
+   "0, black: the bounces never find the lamp: it is not in the top level, or its custom index is not 1" to both, and
+   the 0.124 / 0.164 / white cases to the NEE mean hint; rerun variants.py and paste.
+
+5. S  lesson.md 18, 44 ("Lesson 137's way, BRDF sampling"); nee.comp 5 ("as in Lesson 137").
+   Lesson 137 never says "BRDF sampling"; its left half was cosine-weighted ("Lesson 134's choice") and its right half drew
+   from the lobe. For a matte floor the two coincide, which the page never says. Fix: "BRDF sampling, Lesson 137's
+   importance sampling of the BRDF: for a matte floor its shape is the cosine, so the directions are Lesson 134's
+   cosine-weighted ones".
+
+6. S  diagrams.py scene(): the lamp is drawn over the right half only and the left half's bounces under no lamp, while
+   Step 1 says each half shows the same square of floor under the same lamp. Fix: draw one floor under one lamp with both
+   ways at the same point, or label "the same floor and lamp in each half".
+
+7. S  lesson.md 21 ("with the lamp added beside the floor"): it is above the floor. Fix: "with the lamp added above the
+   floor".
+
+8. S  lesson.md 179 / why 186: PlanPathTracer({256, 128}, 16, 1, local) plans 2 rays a sample, 32 a pixel (run.log
+   1048576); the NEE half traces 33 a pixel (the camera ray, then a shadow ray and a bounce for each of 16 samples). The
+   frame's total (819,200) is within the plan, but Lesson 141 Step 8 reasons per pixel ("covers the 33 a pixel traces"),
+   so 140 should say why its plan is enough. Fix: a why row with these counts.
+
+9. S  lesson.md 172-178 (Step 8): the top level's primitive count must now be 2 (instances.size()); a learner whose 135 app
+   wrote {1u} gets "the lamp left out of the top level". Fix: add "the top level's count, the instances' size, 2" to item 3.
+
+10. S  lesson.md 157 (why "a copy | RunApps checks the methods of the stage in shader.comp"): "the methods of the stage" is
+   unclear. Fix: "RunApps' stage 3 reads shader.comp's SPIR-V and requires a ray query (OpRayQueryInitializeKHR)".

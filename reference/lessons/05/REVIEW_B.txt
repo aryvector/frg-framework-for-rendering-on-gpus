@@ -1,0 +1,196 @@
+REVIEW_B of Lesson 05 "The log and the instance" (independent reviewer, 2026-11-11)
+
+SUMMARY: 3 E, 2 G, 13 S. The 13 build steps (8 to 20) have the new shape, in the right order of parts, with no
+include lists and no stale paths. Rules, hints and pseudocode agree with the answer, the tests, the headers, the VUID
+and renders/mutations.out, with these exceptions:
+- The page as built today shows the wrong checklist in Step 7. sim/ was regenerated at 12:53:18, after the writer's
+  build, by a run that did not have Lesson 01's code (E1). The writer's rewrite did not cause this.
+- Step 10's rule and hint on "planned already" read as if the required loop need not look in missingRequired, which
+  fails a test (E2).
+- Step 20 says every Vulkan structure begins with sType and pNext (E3).
+Every old fact the learner needs is still on the page. The new facts I checked hold.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/05 /home/you/gpud-course --out /tmp/work-0/rv/05.html
+  (built with no refusals), converted to text (/tmp/work-0/rv/05.txt) and read Part 3 top to bottom. Screenshots of
+  the chain and plan figures in chromium: /tmp/work-0/rv/l05-chain.png, /tmp/work-0/rv/l05-plan.png.
+- diff of /home/you/gpud-course/lessons/05-instance.html (12:52) against my build (12:53): they differ only in
+  Step 7's second @terminal (see E1). ls of sim/: every file in it rewritten at 12:53:18.
+- Per-step new test names from sim/summary.json (before and after the regeneration they are the same: 2, +2, +1, +7,
+  +4, 0, 0, 0, +12, +1, +2, +1, +3, +3). Read every test body in frg/tests/Test05Instance.cpp, Test05Log.cpp and
+  TestSupport.hpp (ExpectAssertions).
+- Read the answer (ApiVersion.hpp, Log.cpp, Extensions.cpp, Instance.cpp), the headers Core/Log.hpp,
+  Devices/ApiVersion.hpp, Core/VkNames.hpp, Devices/Instance.hpp, Devices/Extensions.hpp, frg/src/Core/Pch.hpp and
+  frg/src/Device/Pch.hpp, renders/mutations.out and mutations.py, the backup /tmp/work-0/backupB/05.lesson.md
+  (a line-by-line comparison of the old @write/@why with the new parts), and B_NOTES.txt.
+- validusage.json (api version 1.3.275): VUID-VkInstanceCreateInfo-sType-unique. The page quotes it word for word.
+- Compiled with g++ -std=c++20 (in /tmp/work-0/rv/c5):
+  - std::to_chars gives "0.10000000149011612" for double(0.1f), "0.1" for 0.1f, "3" for 3.0 and "0.5" for
+    double(0.5f).
+  - snprintf with "%02u:%02u:%02u.%03u" on the test's millisecond value prints 12:04:31.207.
+  - "static" repeated on the out-of-class FromPacked gives "cannot declare member function ... to have static
+    linkage".
+  - `LogMessage m(level, where); return m;` gives "use of deleted function 'FRG::Core::LogMessage::LogMessage(const
+    FRG::Core::LogMessage&)'", and `LogMessage line = LogMessage(...)` compiles.
+  - `handler({condition, message, where})` with string_views does not compile (see G1).
+  - <intrin.h> is absent with Linux g++.
+- grep of lesson.md: no @write, no @why, no frg/include/frg, no `frg/X.hpp`, no bare src/X.cpp. No pseudocode line
+  is over 72 characters.
+- Cross-references checked in their lessons: Lesson 01 Step 5 (a destructor that throws), Lesson 06 and Lesson 10's
+  answer (the "VK_STRUCTURE_TYPE <number>" wording), Lesson 10's InstanceBuilder::Build. All three hold.
+- Not run: TestEngine, verify_engine.sh, the simulator (as the brief says).
+
+Findings
+
+1. E · Step 7 (background, but it is on the page now) · The second terminal shows Lesson 01's checklist, not Lesson
+   05's.
+   What is wrong: `@terminal sim/step-0.txt 80-96` now renders "Not implemented yet. You asked for lesson 05; lesson 01
+   comes before it and is not finished: lesson 01 needs 9 functions.", nine UniqueHandle lines, and "...and 62 more
+   for lesson 05, after this one." The prose around it then says things the reader cannot see in it:
+   - "the count and the checklist, grouped by file. It begins:"
+   - "The checklist names what the tests call. A few functions ... are not on it"
+   - "`MemorySink::Write` is on it, near the end"
+   Not one Lesson 05 function is on the checklist shown.
+   Evidence: every file in sim/ was rewritten at 12:53:18, after the writer's build (lessons/05-instance.html, 12:52,
+   still shows "Not implemented yet: lesson 05 needs 62 functions." with src/Core/Log.cpp and the rest).
+   "lesson 01 comes before it and is not finished" now appears in step-0.txt, every step-K.txt, final.txt and
+   upto.txt. So the simulation ran in a tree without Lesson 01's answer. final.txt reports 38 of 38 for Lesson 05 under
+   a note that Lesson 01 is not finished, and upto.txt shows Lesson 01 "waiting". That contradicts Step 21's "Done
+   when ... `TestEngine.bat 5 upto` passes too".
+   The paths in step-0.txt are also mixed ("in Devices/ApiVersion.hpp" beside "in src/Devices/Extensions.cpp").
+   Fix (not the writer's): rerun the simulator for Lesson 05 with Lessons 01 to 04's answers in place, then rebuild.
+   Check lines 80-96 still start at "2 of 38 passing." and show the Lesson 05 checklist, with MemorySink::Write near
+   its end. Until then the page must not ship.
+
+2. E · Step 10 · The rule and the hint on "planned already" say, read literally, that the required loop looks only
+   in `enable`. That fails "A name is never enabled twice".
+   What is wrong: the rule is "a name already planned is skipped, in either loop; for an optional name, 'planned'
+   also means in `missingRequired` or `missingOptional`". The hint is "Decide what 'planned already' means for each
+   loop ...: the optional loop must also look in the two missing lists." The "also", said only of the optional loop,
+   tells the learner that the required loop does not look in a missing list. Written that way, PlanExtensions({},
+   {"X","X"}, {"X"}) gives missingRequired {"X","X"}. The test compares it with exactly {"X"}. The reason column of
+   the same rule ("reported missing once") and the measured mutation ("Recording a missing required name twice")
+   contradict the operative words. The plan figure's "Contains(plan.enable, name) || ..." hides the same thing.
+   Evidence: Test05Instance.cpp line 129. Mutation "plan: missing required twice" is CAUGHT in renders/mutations.out.
+   The answer's required loop tests `Contains(plan.enable, name) || Contains(plan.missingRequired, name)`.
+   Fix: state both meanings in the rule: "a required name is skipped if it is already in `enable` or
+   `missingRequired`; an optional name if it is in any of the three lists". Change the hint to "each loop looks in
+   the lists the names before it can have gone to: the required loop in two, the optional loop in all three".
+
+3. E · Step 20 (@idea) · "Every Vulkan structure begins with `sType` and `pNext`" is false as written.
+   VkExtent2D, VkOffset2D and VkAllocationCallbacks, among many others, have neither. Devices/Instance.hpp says it
+   correctly: "as every Vulkan structure that can extend another does". The old @why row had the same slip; the
+   answer's comment has it too, but the answer is not the page's prose.
+   Fix: "Every structure that can be chained into another begins with `sType` and `pNext`, so any of them can be read
+   as a `VkBaseInStructure` to learn its type."
+
+4. G · Step 18 (@hint, @pseudo) · A compiler stumble is not in the hint.
+   What is wrong: `AssertionInfo::message` is a std::string, and AssertionFailed's `message` is a std::string_view.
+   std::string's constructor from a string_view is explicit, so the pseudocode's `copy({condition, message, where})`
+   does not compile. g++ says "no match for call to '(std::function<void(const FRG::Core::AssertionInfo&)>)
+   (<brace-enclosed initializer list>)"; checked here. The hint only says the message is held "as a std::string".
+   The brief's "Lessons from the first review" put such stumbles in the hint.
+   Fix: in the hint, "... the message as a std::string: a string_view does not turn into one by itself, so write
+   std::string(message)". In the pseudocode, `copy({condition, std::string(message), where})`, which fits in 76
+   characters.
+
+5. G · Step 20 (@figure chain) · The figure does not show the loop.
+   What is wrong: the two checks "for each one kept" fall straight through to "append it". Nothing returns to the next
+   kept structure; only the note under the figure says the checks run against each one in turn. The second diamond
+   also reads `sType == type` without saying whose sType it is (the kept one's). The brief asks for a picture where
+   there is "a loop with an exit"; this is the one step whose loop has three exits.
+   Fix: a back-arrow "no: next kept structure", and "no more kept: append" into the end box. Write
+   `kept->sType == type`, or "the kept one's sType == type".
+
+6. S · Step 13 (@hint) · "IsOpen must also cope with having no state_" says something must be done that is not
+   needed.
+   FileSink can never have a null state_. Its only constructor sets it (make_unique throws rather than returning
+   null). It cannot be moved: the user-declared destructor suppresses the implicit move, and unique_ptr deletes the
+   copy. So there is no moved-from FileSink.
+   Fix: "the answer also checks `state_` before using it, which costs nothing", or drop the clause.
+
+7. S · Step 13 (@rules, first row) · "standard error is not buffered" is stronger than C promises.
+   The C standard says stderr is "not fully buffered" (line buffering is allowed). The conclusion still holds, because
+   each write ends in '\n'. Old text.
+   Fix: "standard error is never fully buffered (on this machine, not buffered at all), so a finished line is out
+   even if ...".
+
+8. S · Step 15 (@job) · "these nine cover every type a message streams" overclaims.
+   A pointer other than char* streams through the bool overload, and an enum other than the four Vulkan ones streams
+   as int. Old text.
+   Fix: "these nine cover every type the engine streams".
+
+9. S · Step 15 (@idea) · "the other text overloads turn their value into text and pass it on" does not match the
+   `char` overload.
+   The answer's `char` overload appends directly (push_back), and the rule says so ("`char` appends one character").
+   Fix: "the `const char*` and `bool` overloads turn their value into text and pass it on".
+
+10. S · Step 12 (@rules, Reset row) · "every log test starts from it and ends with it" is not quite true.
+    "Every line has the same shape", the two padding and lines tests, and "Level names read as the columns show them"
+    never call Log::Reset: they call FormatLogRecord or NameOf directly.
+    Fix: "every test that logs starts from it and ends with it".
+
+11. S · Step 12 · It uses ConsoleSink::Write before Step 13 writes it, and does not say so.
+    Fix: in the console row's reason, or the hint, add "(ConsoleSink::Write is Step 13's)".
+
+12. S · Step 18 (@rules, the copy row) · "Logging takes the log's own mutex, so that would be safe." It is unclear
+    what "that" is.
+    Fix: "A handler that only logs would not hang even under this lock: logging takes the log's own mutex, not this
+    one."
+
+13. S · Step 20 (@rules, the same-pointer row) · "The test adds a repeatable structure a second time" can be read as
+    a second structure of a repeatable type, which the next row says is allowed.
+    Fix: "The test adds two `VkDebugUtilsMessengerCreateInfoEXT`, then the first of them again, and expects exactly
+    one assertion."
+
+14. S · Step 20 (@rules, the MayRepeatInChain row) · The table and the VUID name different numbers of types, and the
+    row does not say why.
+    MayRepeatInChain returns true for 15 types, covering every kind of chain (device ones too; checked in
+    Core/VkNames.hpp). The quoted VUID names three for an instance. A learner who compares them may think one of them
+    is wrong.
+    Fix: add "the table covers every chain, so it lists more than these three; the others cannot be in an instance's
+    chain at all".
+
+15. S · Step 11 (@rules, the padding row) · "as wide as the column counts" is hard to parse.
+    Fix: "a text exactly as wide as its column counts as too wide: it gets the two spaces".
+
+16. S · Step 19 (@idea) · "A builder collects and changes nothing else" reads oddly.
+    Fix: "A builder only collects: it calls nothing and creates nothing; Lesson 10's Build ...".
+
+17. S · Steps 14 and 19 (@pseudo) · The functions are not in the answer's order.
+    - Step 14's answer order is: constructor, destructor, Enabled, operator<<(category), operator<<(End), then the
+      five Log functions. The pseudocode has operator<<(category), Enabled, operator<<(End), destructor.
+    - Step 19's answer order is the header's (ApplicationName, ApplicationVersion, EngineName, EngineVersion, the two
+      API versions, the four Add..., Validation, MessageSeverities, DebugCallback, AddFlags). The pseudocode groups
+      them differently.
+    This is harmless, but criterion 3 asks for the answer's order.
+    Fix: reorder, or say "in any order".
+
+18. S · B_NOTES.txt (not the page) · Two statements in it are not true.
+    - "among the 16 types it lists": MayRepeatInChain lists 15.
+    - The "measured failing" list names "file truncated (Step 13)", but the page cites no measurement for the append
+      rule. The page is fine without it, though mutation "file: truncates" is CAUGHT and could be cited in Step 13's
+      app row.
+
+Checked and found true (not findings)
+- Step 8: bit positions; that the variant is the top 3 bits; both tests. The g++ wording is verified, and the page
+  says MSVC was not checked.
+- Step 9: every test expectation, and both mutations cited.
+- Step 10: the five other rules against the tests.
+- Step 11: the exact line, substr(14, 9) == "CRITICAL ", the 18- and 60-character cases, 41 spaces, no trailing
+  newline.
+- Step 12: the eight-thread test (2000 writes, no overlap), two sinks and the console fallback, LevelFor.
+- Step 13: the file test (read while open, "ERROR    Files", two newlines in all, a folder that does not exist) and
+  the two sinks' Clear.
+- Step 14: line, file and function; the four categories; General; End twice and forgotten; the levels; that
+  LogMessage cannot be copied.
+- Step 15: the exact message strings, the float claim, generic_string.
+- Step 16: the names and VkFormat(123456); the recursion claim.
+- Step 17: count 2, the text kept across the later warning, the other thread, the Validation category; the
+  LogLevelFor map.
+- Step 18: one record, Critical, Assert; the handler's condition, message and line; the replace-itself case (11);
+  the "checked only by reading" notes.
+- Step 19: every field, VK_MAKE_API_VERSION, the order of the lists, the flags.
+- Step 20: the "VK_STRUCTURE_TYPE" text in fired[0] and "null" in fired[1]; Count() 1 and 2; the order; the VUID
+  quote.
+- The @checks notes on Steps 12 and 13 agree with their @seen notes and with sim/summary.json.

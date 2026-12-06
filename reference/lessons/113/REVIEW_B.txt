@@ -1,0 +1,124 @@
+REVIEW_B of Lesson 113 "Testing: from the spec to a test" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 9 to 12 are in the new shape, in the right order (the watches figure after Step 11's idea), with no
+include lists, no stale paths, no @write or @why, and pseudocode within 76 characters that follows the answer's order.
+Every edge, broken case, end and bug attribution I recomputed from QueryCopy.cpp and the fifteen planted diffs is
+right; the 12254/12255 VUIDs are confirmed in the 1.4.357 registry and absent from the installed 1.3.275 one. Found:
+three false statements (a @checks note that leaves out bug 04, a hint's "any stage will do", the watches figure's
+caption), one contradiction with Step 13, two gaps in Step 12's rules (a value given without the reason the judge
+depends on, and a barrier no test checks, not marked so), and suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/113 /home/you/gpud-course --out /tmp/work-0/rv/113.html
+  (built), and read Part 3 of the page as text (/tmp/work-0/rv/r72_113/113.txt).
+- diff of /tmp/work-0/b26/lesson113.orig.md and diagrams113.orig.py against the new ones: only Part 3 and the
+  watches figure's three box texts changed; every old @why row is in a rule (the old 00822 row's slip "breaks only the
+  offset" is now correctly "the stride").
+- awk over every @pseudo block: no line over 76 characters. grep: no @write, @why, frg/include/frg, `frg/X.hpp`, src/X.cpp.
+- tools/check_api_names.py on a mirror (/tmp/work-0/rv/r72_113/mirror) with this page under its course name
+  (lessons/113-testing-from-the-spec-to-a-test.html): 0 flagged.
+- Read: answer/MyTests.cpp; testing/113-from-the-spec-to-a-test/{judge.txt, MyTests.cpp, subject/QueryCopy.hpp,
+  subject/QueryCopy.cpp}; diffs of planted/01..15.cpp; tools/judge/Judge.cpp; renders/make.out, words.out,
+  matrix.txt, measure113.cpp (lines 145-149, 289-293: WAIT in the measured flags); sim/summary.json; headers
+  Profiling/Timestamps.hpp, Resources/Image.hpp (RecordHostReadBarrier), Devices/Device.hpp, Core/Result.hpp
+  (HasValue); Lesson 80 Step 8, Lesson 26 Step 15, Lesson 109 Step 6, Lesson 54 Step 6.
+- Registries (python over validusage.json): /usr/share/vulkan/registry (api 1.3.275) and
+  /tmp/work-0/vvl/src/external/Release/64/Vulkan-Headers/registry (api 1.4.357), vkCmdCopyQueryPoolResults and
+  vkCmdWriteTimestamp2. Spec sources /tmp/work-0/vkdocs-1.3.275/chapters/queries.adoc (ChangeLog.adoc's top entry
+  is the 1.3.275 update).
+- Compiled and ran the writer's dt2.cpp (g++ -std=c++20, frg/third_party/doctest.h): it prints
+  "logged: 88-bit 1 / 64-bit", as Step 12's hint and Step 9's rule say.
+
+Findings
+
+1. E, Step 11, What the tests check (the note): "Bugs 01, 03, 05, 07 and 13 fail this test too (Step 7's table)". Bug 04
+   fails it too: renders/matrix.txt, "04: ... failed: A broken copy is refused and records nothing; ...", and Step 7's
+   own text, "(01, 03, 04, 05, 07 and 13 fail both)". Mechanism (by reading planted/04.cpp): cases whose first + count is
+   4 (09439, 00822 x2, 00823 x2, 00824 x2, 00825) get a second problem, 09437, listed first, so `named` is 09437 while the
+   layer names the case's own VUID. Fix: "Bugs 01, 03, 04, 05, 07 and 13 fail this test too ...".
+
+2. E, Step 12, the hint: "`vkCmdWriteTimestamp2` (any stage will do; ...)". Not any: VUID-vkCmdWriteTimestamp2-stage-03859
+   "stage must only include a single pipeline stage"; -stage-03860 "stage must only include stages valid for the queue
+   family ..."; -stage-03929 to 03935, 07316, 07946 (geometry, tessellation, mesh, task, ray tracing ... not without
+   their features). Fix: "(any one stage the queue and the device's features allow; mine writes at
+   `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT`)".
+
+3. E, Step 11, figure "watches", caption: "box 2 fails on a check that names a rule the layer does not." Box 2 is the
+   direct recording and its count, "watch 2: exactly 1 new error"; the comparison of the VUIDs is the green box below it
+   (unnumbered). For bug 05 (00819 named for 00824) the layer gives one error, so box 2 passes and the green box fails.
+   Fix in diagrams.py: number the green box "3." and say "box 3 fails on a check that names a rule the layer does not"
+   (or "the green box ...").
+
+4. E, Step 11 against Step 13 ("Done when"). Step 11's rule says the "#" + named + ")" form holds "on both layer versions
+   the course measured (this test passes on both)", and the 12254/12255 rule exists because "layer 1.4.357 names the new
+   VUID for a stride case". Step 13 says "That the layer of another version counts the storage rule as Step 4 measured is
+   not known here: only 1.3.275 was run." A learner reads a contradiction. I could not confirm a 1.4.357 run of this
+   lesson's test: nothing in lessons/113 (renders, sim, REVIEW1, FIXES1) or UPDATE-PLAN.md records one; only the answer's
+   comment and the 1.4.357 registry (which I did confirm, finding 13) support it. Fix: say where the 1.4.357 run is
+   recorded and make Step 13 precise ("Step 4's storage counts were measured on 1.3.275 only; Step 11's test was also
+   judged with layer 1.4.357, [date, file]"), or, if no record exists, drop "this test passes on both" and the
+   1.4.357 claim about the stride VUID to what the registry shows.
+
+5. G, Step 12, The rules, three copies: "the base with k32, dstOffset 4, stride 12 and a buffer of 64 bytes". No reason is
+   given for 64, and the judge depends on it: Step 10's exact fit for the same copy is 48 bytes, and layer 1.3.275
+   refuses 48 (make.out line 52-55: "storage required (52) ... greater than the size (48)"), so a learner who reuses
+   Step 10's edge gets a validation error here and FRG_CHECK_NO_VALIDATION_ERRORS fails on the correct code. (The base's
+   128 is likewise above the layer's 104.) Fix: add to the reason: "Each buffer holds the layer's count too, a whole
+   stride a query (Step 4): 64 is past its 52 for this copy, where Step 10's 48 would be refused, and the watch would
+   fail on correct code."
+
+6. G, Step 12, The rules, the recording row ("in one test::Run, in this order: reset ...; a timestamp into each ...;
+   RecordQueryCopy ...; RecordHostReadBarrier(...)"). (a) No test checks the barrier: the kit is plain (no
+   synchronization validation) and the course's memory is coherent, so the run is right without it. The brief asks
+   for "checked only by reading it" on such a rule. (b) The row lists the four commands in order with the barrier's
+   exact arguments: near dictation outside the held parts; the reasons already carry the needs (unavailable before a
+   write, initialized before the copy, the transfer write made visible to the host), and the pseudocode carries the
+   sequence. (c) A learner will ask why no barrier goes between the writes and the copy; the specification answers it
+   and the page does not: vkCmdCopyQueryPoolResults "defines an execution dependency between other query commands that
+   reference the same query", and "If flags does not include VK_QUERY_RESULT_WAIT_BIT, ... vkCmdWriteTimestamp2 ... are
+   excluded from this scope" (queries.adoc, 1.3.275, the lines after the wrap-or-saturate sentence of
+   vkCmdCopyQueryPoolResults). Fix: state the three needs as the rule, mark the barrier "checked only by reading it",
+   and add the scope sentence to the WAIT_BIT row's reason (that row's reason now is only availability).
+
+7. S, Part 1, Step 4 (not rewritten, still on the page): "That 1.3.275 says the same was not checked here." It can be
+   checked now: /tmp/work-0/vkdocs-1.3.275/chapters/queries.adoc lines 964-972, [[queries-operation-memorylayout]],
+   holds both quoted sentences ("The first query's result is written starting at the first byte requested by the
+   command, and each subsequent query's result begins stride bytes later"). Fix: cite the 1.3.275 source, and drop the
+   LunarG 1.4.304 detour and the "not checked" sentence.
+
+8. S, Step 9, The rules, std::string row: "doctest writes a `const char*` in a failure message as a pointer, not as text:
+   here the names came out as 1." What came out (dt2.cpp, run here) is "1", not a pointer's address. Fix: "doctest
+   writes a `const char*` held in a variable as 1, not as its text (measured here)".
+
+9. S, Step 12, The rules, the pool row: "timestamps are the one query a test can write with no draw". True of the two
+   kinds QueryCopy is for (occlusion needs drawing); pipeline statistics, which QueryCopy does not handle, can be
+   counted around a dispatch. Fix: "of the two kinds of pool QueryCopy is for, timestamps are the one a test can write
+   with no draw".
+
+10. S, Step 12, the hint: "`std::memcpy` of 4 or 8 bytes into a `uint64_t` that starts at 0 reads a value from any
+    byte." Of 4 bytes, that gives the value only on a little-endian CPU (every CPU the course runs on). Fix: add "on a
+    little-endian CPU, as x86 and ARM run".
+
+11. S, Steps 9 to 12, title rows: "the judge looks the tests up by title". This lesson's judge.txt has no needs:/lacks:
+    lines, and Judge.cpp uses titles only for those; a renamed test is still run and judged. The sentence is
+    MyTests.cpp's own; suggest "the judge reports each test by its title; keep them as shipped, as MyTests.cpp's first
+    lines ask".
+
+12. S, lesson.py (shared): every "What you see now" says "in each world"; this lesson has one. Not the writer's file.
+
+13. Confirmed (no change needed, recorded for the maintainer): queryCount-12254 ("If queryCount is greater than 1 and
+    VK_QUERY_RESULT_64_BIT is not set in flags then stride must be a multiple of 4") and queryCount-12255 (the same, set,
+    8) are in the 1.4.357 registry, where 00822 and 00823 keep only dstOffset; neither is in the installed 1.3.275
+    registry. Of the nine VUIDs, 00822 and 00823 are the only ones whose rule changed; 00825 gained "the" and "set";
+    09439 only gained links. The rule's statements are true.
+
+Checked and true (no finding): Base() and its end 96 (8 + 3 x 24 + 16); each of the twelve broken cases gives exactly
+one problem with the subject (00819 at 128 with no queries, 09436 alone with first 4 count 0, 82/92/84 ends inside
+128 for the alignment cases); each edge's end (96, 96, 48, 24, 24, 48, 120, 96); 95 and 23 refused with 00824 only;
+~VkDeviceSize(7): 8 + 3(2^64 - 8) + 16 = 3 x 2^64, 0 when wrapped, QueryCopyEnd gives ~0; QueryResultBytes 16/8/8/4;
+every bug attribution in the rules (01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15) against its diff and
+matrix.txt; Step 12's @checks note (04 refuses the base); k64/k32 with WAIT as measured; the VUIDs 03864 and 09402 and
+the "either wrap or saturate" sentence (queries.adoc 1150 and 1405); QueryTimestampProperties fails with
+FeatureUnsupported for timestampValidBits 0, HasValue exists; RecordHostReadBarrier's signature; Lesson 26 Step 15,
+Lesson 80 Step 8, Lesson 109 Step 6, Lesson 54 Step 6; doctest's "88-bit" (operator* precedence in MessageBuilder) and
+CHECK(a == b) printing both sides.

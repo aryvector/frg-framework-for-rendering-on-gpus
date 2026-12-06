@@ -1,0 +1,56 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// One path an invocation, from a camera ray the CPU made, in a box spanning -1 to 1: primitive p on face p / 2,
+// floor, ceiling, left, right, back; the front face is its own instance, custom index 1, mask 0x02. Paths 0 to 63
+// trace the closed box, the furnace, every wall emitting 0.2 and reflecting (0.8, 0.5, 0.2); paths 64 to 127 trace
+// mask 0x01, the box open at the front, its walls of five materials, under a sky. Each step's face is written
+// (0xFFFFFFFF a miss, and every step after it), and the radiance after steps 0 to 3: what 0 to 3 bounces bring back.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+struct Ray { vec4 origin; vec4 direction; };
+layout(set = 0, binding = 1, std430) readonly buffer Rays { Ray ray[]; } rays;
+struct Path { uint face[4]; vec4 radiance[4]; };
+layout(set = 0, binding = 2, std430) buffer Paths { Path path[]; } paths;
+
+const vec3 kNormal[6] = vec3[](vec3(0, 1, 0), vec3(0, -1, 0), vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+const vec3 kEmission[5] = vec3[](vec3(0.0), vec3(1.5, 1.4, 1.2), vec3(0.0), vec3(0.0), vec3(0.1, 0.2, 0.3));
+const vec3 kAlbedo[5] = vec3[](vec3(0.7), vec3(0.5), vec3(0.75, 0.15, 0.12), vec3(0.15, 0.6, 0.2), vec3(0.4, 0.4, 0.9));
+const vec3 kSky = vec3(0.3, 0.5, 1.0);
+
+uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
+float Random(inout uint state) { state = Hash(state); return float(state >> 8) * (1.0 / 16777216.0); }
+vec3 CosineDirection(vec3 n, inout uint state) {
+  const float r1 = Random(state), r2 = Random(state), phi = 6.28318530718 * r1, s = sqrt(r2);
+  const vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0)));
+  return normalize(t * (cos(phi) * s) + cross(n, t) * (sin(phi) * s) + n * sqrt(1.0 - r2));
+}
+
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  const bool furnace = i < 64u;
+  uint state = Hash(i * 9781u ^ 0x9E3779B9u);
+  vec3 origin = rays.ray[i].origin.xyz, dir = rays.ray[i].direction.xyz;
+  vec3 radiance = vec3(0.0), throughput = vec3(1.0);
+  bool ended = false;
+  for (uint step = 0u; step < 4u; ++step) {
+    if (!ended) {
+      rayQueryEXT q;
+      rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, furnace ? 0x03u : 0x01u, origin, 0.0, dir, 100.0);
+      while (rayQueryProceedEXT(q)) {}
+      if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+        radiance += throughput * kSky;
+        ended = true;
+      } else {
+        const uint face = rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) == 1 ? 5u
+                                                                                       : uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true)) / 2u;
+        paths.path[i].face[step] = face;
+        radiance += throughput * (furnace ? vec3(0.2) : kEmission[min(face, 4u)]);
+        throughput *= furnace ? vec3(0.8, 0.5, 0.2) : kAlbedo[min(face, 4u)];
+        origin = origin + dir * rayQueryGetIntersectionTEXT(q, true) + kNormal[face] * 1e-4;
+        dir = CosineDirection(kNormal[face], state);
+      }
+    }
+    if (ended) paths.path[i].face[step] = 0xFFFFFFFFu;
+    paths.path[i].radiance[step] = vec4(radiance, 1.0);
+  }
+}

@@ -1,0 +1,88 @@
+REVIEW_B of Lesson 47 "Pipeline caching" (independent reviewer, 2026-11-11)
+
+SUMMARY: Part 3 (Steps 9 to 13) is sufficient, true against the answer, tests, header and registry, not dictated, and
+keeps every old fact. Two small errors in what a test is said to check (Step 9 "every field wrong", Step 12 "a Warning
+for each"), one untested mistake not marked (BadVersion's words in WhyNot), the Python-Markdown rendering that drops the
+spaces the tests read in two code spans (Steps 11, 12), and the Step 8 terminal that still shows the old layout.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/47 /home/you/gpud-course --out
+  /tmp/work-0/rv4750/47.html (built; identical to the course's lessons/47-pipeline-caching.html, cmp), and read Part 3
+  as text and as HTML.
+- python3 tools/check_api_names.py in the course: nothing flagged for page 47.
+- Compared lesson.md with /tmp/work-0/backupB/47.lesson.md: outside Part 3 only the two Step 8 paths changed.
+- Compared sim/chunks.json with answer/ //@@ blocks: every step's code matches the answer.
+- Read Test47Cache.cpp (all 15 tests), answer/src/Pipelines/Pipeline.cpp and GraphicsPipelineBuilder.cpp,
+  include/Pipelines/Pipeline.hpp, Core/UniqueHandle.hpp, Core/Result.hpp, sim/summary.json, renders/make.out,
+  renders/mutations.out and mutations.py.
+- Looked up in validusage.json: VkPipelineCacheCreateInfo-pNext-pNext, -initialDataSize-00769,
+  -pipelineCreationCacheControl-02892, vkDestroyPipelineCache-device-parameter, -pipelineCache-parameter. All exist
+  with the meaning the page gives.
+- Spec quotes checked in vkdocs-1.3.275/chapters/pipelines.adoc: "If initialDataSize is zero, the pipeline cache will
+  initially be empty", "pInitialData is ignored", "Any data written to pData is valid and can be provided as the
+  pInitialData member", "with the least significant byte first, regardless of host byte-order".
+- Compiled the vexing-parse line with g++ -std=c++20 -Wall (scratch /tmp/work-0/rv4750/vex.cpp): g++ says
+  "parentheses were disambiguated as a function declaration [-Wvexing-parse]" and errors on .size(), as the hint says.
+- Cross-references: Lesson 05 Step 5 (FRG_LOG_CATEGORY_FILE, class category found first), Lesson 10 Step 6 (logged
+  once), Lesson 21's answer (Build passes desc_.cache to vkCreateGraphicsPipelines; Pipeline.cpp has no category).
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp`, include lists; no pseudocode line over 76.
+- sim/ file times at 13:19 and again at 13:29 UTC: unchanged (step-0.txt 2026-11-05 05:09:23, chunks.json 05:07:31,
+  summary.json 05:09:56).
+
+Findings
+
+1. E (minor) Step 9, rule "each field is compared with device's ...": "A test sets every field wrong and expects
+   BadHeaderSize". It does not: the test changes headerSize, headerVersion, vendorId and uuid[0], and leaves deviceId as
+   it is (Test47Cache.cpp lines 121-123; its own comment says "every field wrong"). Fix: "A test sets the size, the
+   version, the vendor and the UUID wrong and expects BadHeaderSize, then puts the size right and expects BadVersion."
+
+2. G Step 12, rule "a verdict that is not Usable gives WHY by WhyNot ...": BadVersion's words are not tested. The
+   rule's reason says "The test writes one file for each (the UUID's last byte changed, the vendor, the device, cut to
+   16 bytes, 100 x's)", which a reader takes as one file per verdict; the five files give WrongUuid, WrongVendor,
+   WrongDevice, TooSmall and BadHeaderSize (100 x's: 0x78787878 is the size field, make.out line 22). No file has a
+   bad version, so a WhyNot that maps BadVersion to "was saved by another driver version" passes every test (no
+   mutation of it in mutations.py either). Fix: add "BadVersion's words are checked only by reading it: no test file
+   has another header version." Maintainer: a sixth file with byte 4 changed would test it.
+
+3. S Step 12, rule "every problem is a Warning, then return Create(device)": "expects a cache from each, a Warning for
+   each". The test counts at least two Warning records over both loads together (Test47Cache.cpp line 299, ">= 2"), not
+   one per file. Fix: "expects a cache from each, at least two Warnings between them, and no record at Error or above."
+   (The next test, the reasons, does check one Warning per file.)
+
+4. E (rendering) Steps 11 and 12: the exact prefixes the tests compare lose their spaces on the page. The source has
+   `Pipeline cache saved: ` and ` bytes)` (Step 11, last rule) and `Pipeline cache loaded: ` (Step 12, Info rule);
+   Python-Markdown strips leading and trailing spaces inside a code span, so the built page reads "starts with
+   <code>Pipeline cache saved:</code> and has <code>bytes)</code> in it" and "<code>Pipeline cache loaded:</code>"
+   (grep of 47.html). The test compares rfind("Pipeline cache saved: ", 0) == 0 and find(" bytes)") (line 233). The
+   rule's first part and the pseudocode still give the whole form, so a learner is not stranded, but the quoted test
+   strings are not what the test reads. Fix: write them in quotes rather than code, e.g. starts with "Pipeline cache
+   saved: " (with its space) and has " bytes)", or say "a space" in words. (lesson.py behaviour; a line in its
+   docstring would help every lesson.)
+
+5. G Step 8 (Part 2) terminal vs prose: the table says `frg/src/Pipelines/Pipeline.cpp` and
+   `frg/src/Pipelines/GraphicsPipelineBuilder.cpp`; the terminal under it (@terminal sim/step-0.txt 36-54) prints
+   "src/GraphicsPipelineBuilder.cpp" and "src/Pipeline.cpp", the layout before modules. sim/step-0.txt is dated
+   2026-11-05 05:09:23 UTC (unchanged during this review, 13:19 to 13:29 UTC 11 November). Not the writer's to fix;
+   regenerate sim/ in the module layout and the two agree. Until then the learner sees two paths for one file.
+
+6. S Step 10, the @checks note and the @seen note: @checks says part of the Create test runs only with the layer;
+   @seen says "EXTERNALLY_SYNCHRONIZED gives the one validation error, 02892". Not a contradiction, but a learner
+   without the layer will not see that error. Per the brief ("say both in one"), the @checks note could end: "with the
+   layer, that part is the one validation error 02892 of What you see now."
+
+7. S Step 11 figure save_flow: the three exits read "Error: VulkanCallFailed / FileNotFound", while the idea says
+   "an Error, logged once, returned". One word in the exit boxes ("Error, logged: ...") would make the figure say the
+   whole of the way out.
+
+8. S Step 13, rule "SetCache(const PipelineCache&) is SetCache(cache.Handle())": the rule is the function's one line,
+   identical to the pseudocode and the code. For a one-line function this is hard to avoid; "passes its cache's handle
+   to the other SetCache" would say it without being the line.
+
+Checked and found right (no finding): every exact string and code in Steps 9 to 13 against Test47Cache.cpp; the
+tests new at each step (sim/summary.json: 7, 9, 11, 13, 15); every "fails it (renders/mutations.out)" and every
+"MISSED" claim against mutations.out (uuid 8 bytes, Create no device kept, deleter destroys nothing, save only the
+header = 16 bytes per mutations.py line 26, save wrong error code, load unreadable called missing MISSED, load blob not
+passed MISSED); the "checked only by reading it" paths (Create's failure, vkGetPipelineCacheData's failure, binary,
+could not be read, blob handed to Vulkan, refused by the driver, the deleter's guard); the deleter's VUIDs; Step 4's
+table "one of each" (make.out 15-22); the hints (CacheHeader zeroed by default member initialisers, private default
+constructor, exists(path, ec) noexcept, as_bytes(span) of a const vector<char>); pseudocode order and line lengths.

@@ -1,0 +1,68 @@
+REVIEW_B of Lesson 98 "Multi-pass orchestration" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 7 to 9 are sufficient and true against Test98FramePlan.cpp, the answer and the headers: every exact
+string and order the tests compare is a rule, the pseudocode follows the answer, no old fact is lost. 1 error (a false
+statement in Step 7's hint), 4 gaps, 4 suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/98 /home/you/gpud-course --out /tmp/work-0/rv/98.html
+  (built; byte for byte the page in the course); the page read as text, every figure screenshot with chromium
+  (walk, frame, check) and looked at.
+- Read lesson.md, B_NOTES.txt, the backup /tmp/work-0/backupB/98.lesson.md (diffed: outside Part 3 only the Step 6
+  table path changed, to frg/src/FrameGraph/FramePlan.cpp, which tools/modules.py confirms), the answer
+  (answer/src/FrameGraph/FramePlan.cpp), FramePlan.hpp, RenderGraph.hpp, RenderTargets.hpp, Test98FramePlan.cpp,
+  sim/summary.json (6 tests new at Step 7, 4 at Step 8, 7 at Step 9), renders/make.out, renders/mutations.out.
+- Cross-references looked up: Lesson 65 Steps 6, 10, 11 (and Steps 2 and 3 for "declaration order is valid");
+  Lesson 94 Step 9; RenderTargets.hpp's PlanAliases note on ties; RenderGraph.hpp's ResourceLifetimes @return and
+  CanAlias ("Touching at a single pass is an overlap").
+- Walked every test by hand through the answer (lives, slots, lines) to check each rule's "the test ..." clause.
+- check_api_names.py: 0 flagged. grep: no @write, @why, frg/include/frg, `frg/X.hpp`, include list; no code span with
+  an edge space.
+
+Findings
+
+1. E · Step 7, @hint. "it can never go below 0, so `i >= 0` is always true and the loop never ends". The condition
+   never fails, true; but the loop does not run forever: after i = 0 the decrement wraps i to SIZE_MAX and the next
+   pass reads passes[SIZE_MAX], undefined behaviour, in practice a crash or garbage, and with an empty `passes`
+   `passes.size() - 1` is already that huge number. A learner who sees a crash, not a hang, is told the wrong
+   symptom. Fix: "it can never go below 0, so `i >= 0` is always true: after 0 it wraps to the largest size_t and
+   reads far past the vector (and an empty frame starts there). Step down inside the test itself (`i-- > 0`)."
+
+2. G · Step 7, @job. "those whose writes reach an output, and those named in sideEffectPasses". The producer of what a
+   side-effect pass reads is live too, and its writes reach no output (the test's `produce`, read by `readback`,
+   output 1 written by `out`). The job's definition leaves it out; only the fourth rule brings it back. Fix: "those
+   whose writes reach an output or a side-effect pass, and the side-effect passes themselves, which must run whatever
+   they write".
+
+3. G · Step 8, rule "a resource with no life is unused: ... and its lifetime left as TargetLifetime{}". No test reads
+   an unused resource's lifetime (B_NOTES says so; Test98 checks only used and slotOf for the debug view). The brief
+   asks such a path to say so. Fix: append "; the lifetime is checked only by reading it".
+
+4. G · Step 9, @idea. "The last two are where Step 3's plan was wrong while its own lives agreed with it". Only the
+   first of the two (two resources of one slot live together) is Step 3's mistake; Step 3 has no history resource.
+   Fix: "The last two read lives, and Step 3's plan was wrong in the first of them while its own lives agreed with it,
+   so both are asked of lives worked out again from the passes, never the plan's."
+
+5. G · Step 7, rule "the result is the live passes in declaration order | Lesson 65 showed that declaration order is
+   a valid order (Step 5); ...". "(Step 5)" reads as Lesson 65's Step 5, which is "Lifetimes, and memory shared in
+   turn"; the showing is Lesson 65's Steps 2 and 3, and this lesson's Step 5 only repeats it. Fix: "Lesson 65 showed
+   that declaration order is a valid order (its Steps 2 and 3; this lesson's Step 5)".
+
+6. S · Step 7, same rule: "the tests compare the whole list". Four of the six do (culled, transitive, in place,
+   ReadWrite); "side effects" and "overwritten" test membership with Has. Fix: "four of the six tests compare the
+   whole list".
+
+7. S · Step 8, rules "a used resource's lifetime is ... and loadsPreviousContents false" then "a history resource's
+   loadsPreviousContents is true". Read in order they contradict each other for a history resource until the reader
+   sees the second is an override; the same for lastPass and outputs. Fix: "... its bytes, and loadsPreviousContents
+   false (the next two rules change lastPass for an output and loadsPreviousContents for history)".
+
+8. S · Step 8, @idea. "Two lives then change before Lesson 94's PlanAliases sees them": the history change is not a
+   change of life but a mark. Fix: "Two things then change before PlanAliases sees them: an output's life runs to the
+   last position ..., and a history resource is marked as loading its contents".
+
+9. S · Step 9, @hint. "Mind the two orders a test can see: within a pass, its reads before its writes; across the
+   checks, the pairs before the history lines." The first is not an order of lines a test sees; it decides whether a
+   line appears at all (the in-place first pass). Fix: "Mind two orders: within a pass, check its reads before its
+   writes count (or an in-place first pass hides its own unwritten read); across the checks, the pairs' lines before
+   the history lines, which the tests compare line for line."

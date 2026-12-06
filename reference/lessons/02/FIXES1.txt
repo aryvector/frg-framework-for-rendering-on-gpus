@@ -1,0 +1,60 @@
+FIXES1 for Lesson 02 "What a shader actually is", answering REVIEW1 (8 November 2026). 9 findings plus 2 on fixit
+02a: all 11 fixed.
+
+Checks run for the page: bash build.sh 02: no bare names, signatures: all found, 0 navigation faults, 0 diagram
+collisions, 0 prose faults; term links read, each in its term's sense. The step shaders and the spec are unchanged,
+so sim/ was not re-run; the bundle's spec verifier still passes (verify_specs.sh ... 02 03 04 12: 4 of 4).
+
+1 (E, Lesson 06 and subgroupSize). Fixed: "(the engine's description of each GPU keeps it as subgroupSize, filled in
+  Lesson 10)". Checked: PhysicalDevice.hpp:69 `uint32_t subgroupSize`; 06/lesson.md has 0 mentions;
+  10/answer/src/PhysicalDevice.cpp:40 `out.subgroupSize = subgroup.subgroupSize;` (Lesson 10, Step 27).
+2 (E, "every shader in this course starts with #version 450"). Fixed: "Every shader in the early lessons starts with
+  it; later shaders that need something newer, the mesh shaders of Lesson 90 and the ray-tracing shaders from Lesson
+  115, start with #version 460". Checked: the 27 pages with "#version 460" are 08 (a table cell naming it, no
+  shader), 90, and 115 to 154; no page from 02 to 89 has a 460 shader.
+3 (E, At work sends a SPIR-V failure to the driver). Fixed, worded more carefully than the review's suggestion,
+  which would itself mislead in this lesson (Step 9's yellow fails pixel checks with the SPIR-V check passing, and
+  the bug is the shader, not the driver). Now: the SPIR-V check tests what the GLSL compiler produced before any
+  driver sees it, so a failed SPIR-V check is about the shader and its translation, never the driver; a failed
+  pixel check can come from anywhere between the shader and the picture, the driver's compiler included, which is
+  why a stack's first test is one so simple the shader is unlikely to be the cause.
+4 (G, Step 2's promised reason). Fixed in Step 5: a quad on the triangle's edge can have pixels outside it, GPUs
+  commonly run all four anyway, the outside results are thrown away, "Those are the few extra runs Step 2
+  mentioned. Lesson 07, Step 5 says when Vulkan requires them." Checked against 07/lesson.md Step 5 ("Helper
+  pixels": a quad partly inside is still run as four when derivatives are taken; "GPUs commonly run fragments in
+  whole quads").
+5 (S, Chapter 3 lessons). Fixed: "the idea Lessons 12 to 14, in Chapter 3, are built on" (SYLLABUS.md: 12 SIMT, 13
+  occupancy, 14 optimisation; 11, 15, 16 are engine lessons).
+6 (S, quads "for fragment shaders only"). Fixed: "One more grouping, which matters most for fragment shaders".
+7 (S, "GLSL 4.50 would turn a plain 255 into a float"). Fixed: a plain 255 works here because it divides a float
+  vec4; an int divided by an int stays an int (128 / 255 is 0), which is what fixit 02a is about.
+8 (S, What you see now vs the real screen). Fixed in lessonkit/lesson.py: the shader label paragraph now says the
+  page shows the picture, the count and the ok/FAILED lines, and that the learner's screen also has a first line
+  naming the picture and a "Why this matters" and "Hint" under each failing check, which the page leaves out. The
+  bold count now reads "1 of 4 passing." exactly as the tool prints it (was "1 of 4 checks passing."). Built pages
+  02, 03, 04 read "N of M passing.". Shared file: other shader pages pick this up when next built.
+9 (S, the 800-pixel example). Fixed: "(Any fixed number fits only one size: shadertool's check picture is 256 pixels
+  wide, where this reaches only 81 of 255 at the right edge, about 0.32. Lesson 04 divides by the real size.)"
+  Measured: the page's Step 3 shader rendered at 256x256 gives red 0, 41, 81 at x = 0, 128, 255 (row 128).
+  Lesson 04 Step 1 divides by pc.u_resolution (checked).
+
+Fixit 02a
+- S ("vulkan: no" against FixIt's definition). Fixed by correcting the definition rather than the values: the field
+  decides whether the fixit's own C++ links Vulkan (FixIt.sh:82, `if [[ "$VULKAN" == "yes" ]]`, adds -lvulkan),
+  and shader fixits build no C++.
+  FixIt.sh and FixIt.bat headers now say "whether the fixit's own C++ links Vulkan. A shader fixit (shader:) builds
+  no C++ and says no: it runs through shadertool, which always uses your GPU". Changing 27 fixits to "yes" would
+  have made FixIt look for Vulkan libraries it never uses.
+- S ("Add --verbose to see the checks that passed" in FixIt output). Fixed by making the line true rather than
+  removing it (removing it would change 27 fixits' broken.txt and 32 pages, most of them other lessons'): FixIt.sh
+  and FixIt.bat pass a second argument `--verbose` on to shadertool for a shader fixit, and their usage text says
+  so. Run: ./FixIt.sh 02a --verbose drops the "Add --verbose" line; ./FixIt.sh 04a --verbose lists the three ok
+  checks above the FAILED one. Without the argument the output is byte-identical to the recorded broken.txt.
+  FixIt.bat: one line added (`if /I "%~2"=="--verbose" set "VARG=!VARG! --verbose"`, reached by goto, so %~2 is the
+  script's own argument); its CRLF line endings kept (tools/check_scripts.py: FixIt.bat passes); block nesting
+  checked with batcheck.py (0 problems). NOT run on Windows: no Windows or Wine here.
+- verify_fixits.sh 01a 01b 01c 02a 03a 04a after the FixIt change: all ok; 01b, 01c, 02a, 03a and 04a outputs
+  byte-identical to the reviewer's saved copies.
+
+Seen in passing, not mine: tools/check_scripts.py reports "VerifyWindows.bat has lines without Windows line
+endings" (file last changed 7 November 20:59, before this work; 0 CRLF lines of 539).

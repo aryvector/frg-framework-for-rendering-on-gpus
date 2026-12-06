@@ -1,0 +1,97 @@
+FIXES1 of Lesson 74 "The streaming allocator" (answers REVIEW1.txt, 8 November 2026)
+
+A previous fixer had started on this lesson (lesson.md, measure74.cpp, mutations.py, answer/src/Streaming.cpp,
+Streaming.hpp, Test74Streaming.cpp, refimpl.cpp) and stopped without regenerating make.out, mutations.out or the sims,
+with Step 3 still citing the old run ("Five ways") and make.out ranges that no longer matched. I checked each of its
+edits against the findings, finished them, and reran every check myself. The answer with its //@@ lines removed and
+refimpl.cpp's Lesson 74 section (from `#include <GpuMemory/Streaming.hpp>` to the next section's marker): diff empty.
+
+Checks run for the whole lesson
+- renders/make.sh 3 times (after the change to Part 1 below): make.out md5 7d774b266c982255d17bb929fb505ee0 all 3 times,
+  words.out empty all 3 times; no line over 86 characters; installed in renders/. @terminal ranges now 1-19 (Step 2),
+  20-49 (Step 3), 50-56 (Step 5); diagrams.py's levels() docstring range updated to 50-56.
+- renders/mutations.py, all 29 mutations, one at a time, with the final test file: "unchanged 17 of 17 passing"; 25
+  CAUGHT, 4 MISSED (renders/mutations.out). The page's paragraph now says 29 and 25, and why each of the 4 is missed.
+- simulate.py run 74, sync_test_titles.py, make_headers_md.py, build.sh 74: see the end of this file.
+
+1. E (ChooseEvictions wrong for an overspent budget). Fixed. short_ is `used + neededBytes - budgetBytes` (answer and
+   refimpl identical; previous fixer). The test "A budget already overspent frees the overspend too" (title changed;
+   sync_test_titles.py run) expects 2 items, 3 then 1, and checks that resident minus freed plus the load is within the
+   budget; a second case (250 more: 350 to free, 300 evictable) is refused. Streaming.hpp's @details states it. I
+   rewrote Step 8 write 2 ("`short_`, what must be freed: `used + neededBytes - budgetBytes`, the load and any overspend
+   together") and the why rows ("0 when overspent", "the overspend in what is short" with the 400/300/50 example,
+   "`used + neededBytes - budgetBytes`": reached only without room, so above 0; with room, the same as needed minus
+   room), and added a box to the figure choose_flow ("what is short: resident plus needed, minus the budget, so an
+   overspent budget has its overspend freed too"); rendered with playwright and looked at: legible, nothing overlaps.
+   Mutation "short: the overspend not freed" (the old code): CAUGHT 16 of 17.
+   Found while checking: with the new short_, the CanEverFit test inside ChooseEvictions gave the same answer as the
+   EvictableBytes test for every case in the tests ("refuse: never-fit not checked" went MISSED). It still matters
+   where used + neededBytes passes 2^64 and wraps: I added that case to "A load that cannot fit evicts nothing"
+   (300 budget, 400 resident, UINT64_MAX - 99 needed: short_ wraps to 0, only CanEverFit refuses). The mutation is now
+   CAUGHT 16 of 17; the why row says it ("A load so large that the sum passes 2^64 ... CanEverFit refuses it in the same
+   line").
+
+2. G (the GPU test's skip decided by the code under test). Fixed (previous fixer, checked): the test enumerates the
+   device's extensions itself (HasMemoryBudget) and skips only when VK_EXT_memory_budget is absent; then
+   REQUIRE_MESSAGE(heaps, ...). New mutation "budget: says unsupported when it is" (the reviewer's run (b)): CAUGHT 16
+   of 17. Step 10's why row says so, and the mutation paragraph.
+
+3. E (four / five / six ways). Fixed. measure74.cpp now has seven runs (the previous fixer added the ChooseEvictions
+   run, see 4). The outcome, Step 3 and measure74.cpp's header comment all say "seven runs: three ways of choosing what
+   to evict, one of the level loaded, and three of refusing a load that cannot fit". Step 3's "Five ways:" replaced.
+
+4. G (the model is not ChooseEvictions; evictions for nothing uncounted). Fixed by measuring. measure74.cpp counts, for
+   every run, the evictions made for a load then refused, and has a seventh run that refuses before evicting when all
+   that may be evicted is not enough (ChooseEvictions' rule). make.out (C++, not a port): oldest first 441 evictions,
+   248 of them for a load then refused; the oversize texture evicting for it 449 / 261; refused before any eviction 445
+   / 229; deciding first 422 evictions, 0 for nothing, 1066 loads, 389 reloads, 1220 refused (the reviewer's Python
+   port gave the same 248, 229, 422, 1066, 389). Step 3 says the first six evict as they go and the last decides first,
+   and gives these numbers; Step 8's why "refused before choosing" cites 248 of 441 against 0. The "refused at once,
+   neither" sentence is gone: it was true only of the oversize texture's own 4.
+
+5. E ("5186 reads"). Fixed: "Step 3: 5186 evictions of memory a running frame could still read, with them in."
+
+6. E (warm-up 73a's stale title line). Fixed: bash verify_fixits.sh /home/you/gpud-course 73a (see the end); its
+   broken.txt now begins "Fixit 73a · Two levels lose their last row", as page.md's title; page 74 rebuilt.
+
+7. G (upgrades). Fixed. Streaming.hpp's ChooseEvictions comment (previous fixer) says how a caller loads an item
+   already resident at a coarser level: neededBytes the difference, the item left in `resident` with this frame as its
+   lastUsedFrame, so with at least 1 frame in flight it is in flight and never a candidate for itself. I added the same
+   as a why row in Step 8 ("an upgrade, by the difference"), with the note that Step 3's model asks only for the
+   difference and never evicts the texture it is loading (measure74.cpp: need = bytes - mine; `if (k == id) continue`).
+
+8. S (test comment "350 could be evicted"). Fixed (previous fixer, checked): "all 400 could be evicted, and 350 still
+   never fits in 300".
+
+9. S ("It asked nothing of the device"). Fixed (previous fixer, finished by me): Step 2 says the query worked for the
+   device made without the extension, and quotes initialization.adoc 205-208 word for word; I added its condition
+   ("with an instance and a physical device of Vulkan 1.1 or later, as the course's are": initialization.adoc 197-202).
+   Step 10's why row says the same.
+
+10. S ("1000 halves to 1"). Fixed (previous fixer, checked): "1000 shifted right ten times is 0, and level 10 of a
+    1000-wide texture is 1 texel".
+
+11. S (the in-flight rule's condition). Fixed (previous fixer, checked): Step 4 adds "as long as the decision is made
+    after frame k + 2 has waited for its slot's fence, as Lesson 41's Acquire is", quoting Lesson 41 Step 4.
+
+Other things found and fixed
+- make.out Part 1 was not reproducible: three runs of measure74.cpp as it stood gave three different outputs (heap
+  usage at the start 1404.7, 1512.7 and 1598.6 MiB; after writing 64 MiB, +7.9, +0.0 and +8.0 MiB). A probe showed why:
+  on lavapipe, heap 0's size is /proc/meminfo's MemTotal and its usage is exactly MemTotal - MemAvailable, the whole
+  machine's memory in use (10 queries, difference 0 bytes each time), which other programs move at any moment. So the
+  page's old sentences ("did not move when memory was allocated, only when it was written, page by page, and it did
+  not come down when the memory was freed") rested on numbers that change with other programs. measure74.cpp now
+  prints, at each point, whether size = MemTotal, budget = size, and usage = MemTotal - MemAvailable (read just before
+  and just after the query); all "yes", identical over 3 runs. Step 2 now says what that shows: this GPU reports the
+  whole machine, not the process the specification asks about, so the budget is no guide.
+
+Results of the final runs
+- simulate.py run 74: step 0: 0 of 13, step 7: 3, step 8: 10, step 9: 12, step 10: 13 of 13; final 13 of 13; upto
+  exit 0, "749 of 749 passing". Step 6's range sim/step-0.txt 3-32 still right.
+- verify_fixits.sh 73a: "ok 73a broken: not passing; fixed: PASS"; broken.txt's first line now "Fixit 73a · Two levels
+  lose their last row". verify_fixits.sh 74a (this lesson's own, which uses ChooseEvictions): "ok 74a", output
+  unchanged by the overspend fix.
+- tools/sync_test_titles.py and tools/make_headers_md.py run; build.sh 74: 0 navigation faults, 0 diagram collisions,
+  0 prose faults, mentions flagged 0, signatures all found. MemTotal and MemAvailable (Linux /proc/meminfo fields that
+  Step 2 now names) are in tools/api_names_allow.txt with that reason. A term link of "moves" to the C++ move entry was
+  removed by rewording ("changes with"). Page at 390 px: scrollWidth 390; Steps 2, 3 and 8 looked at in screenshots.

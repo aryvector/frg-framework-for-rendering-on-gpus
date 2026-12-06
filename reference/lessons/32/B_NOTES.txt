@@ -1,0 +1,111 @@
+B_NOTES of Lesson 32 "Push descriptors, dynamic offsets and descriptor copies" (11 November 2026)
+
+Converted: Steps 10 to 16 (all seven build steps). Each now has @job, @idea, (@figure), @rules, @checks, @hint,
+@pseudo, @mine, @seen in that order; @seen moved after @mine, its note text unchanged. Step numbers, titles, kinds and
+signatures unchanged. Part 1, the @terminal lines, @tests, @box and @details unchanged.
+
+Checks run
+- python3 lessonkit/lesson.py lessons/32 /home/you/gpud-course: builds, no complaint (pseudocode lines all <= 76).
+- tools/check_api_names.py: 0 mentions flagged (whole course).
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp`, #include, <cstring>, <algorithm>.
+- Built page's Part 3 read as text, section order checked per step; the three changed figures rendered (playwright)
+  and looked at.
+- Every rule checked against answer/src/Descriptors/DescriptorCommands.cpp and frg/tests/Test32PushDescriptors.cpp
+  (what each CHECK compares); every message string in rules and pseudocode compared with the answer.
+
+Changed, moved, removed
+- Step 9 (background): the include list removed ("The file starts with #include <Descriptors/DescriptorCommands.hpp>,
+  then <Devices/Device.hpp>, <Core/Log.hpp>, <algorithm>, <cstring> and <string>"); "Everything in the file goes inside
+  namespace FRG::Core" kept. Step 13's "(std::strcmp, from <cstring>)" gone with the @write.
+- Every old @why row is in a rule's reason (rephrased as a requirement), every @write item in the pseudocode; the exact
+  message strings are in the rules (all of them; the tests read substrings: "00359", "1 given, 2 needed", "binding 0",
+  "01971", "01972", "PUSH_DESCRIPTOR_BIT", "00281", "00280", "binding 2 is an inline uniform block", "02208",
+  "binding 3 is a mutable descriptor", "04591", "04590", "binding 0 has an update-after-bind", "03003", "arraylength",
+  "VK_KHR_push_descriptor", "AddRequiredExtension", "00345", "00347", "12533", "12534", "no descriptors", "00346",
+  "00348", "02632", "02753", "00349"; plus the exact message counts the push-layout test checks, h.size()==1, f.size()==1).
+- diagrams.py (rule added 11 November: no code in figures): validate_offsets, push_steps and validate_copy had code in
+  their boxes (`offsets.size() != CountDynamicOffsets(bindings)`, `push == nullptr`, `writes = writer.MakeWrites(...)`,
+  `writes.empty()`, `push(cb, ...)`, "element + count past either binding", `from = find(src, ...)`). Reworded in words
+  ("not one offset per dynamic descriptor?", "the device has no such command?", "no writes?", ...). Rendered.
+
+Added (with the evidence)
+- Step 10 rule: VkDeviceSize is 64-bit unsigned so alignment - 1 of 0 wraps (the header's type).
+- Step 11 rule: an alignment of 0 or 1 checks nothing; `% 0` is a division by zero, undefined in C++. Answer line 56.
+- Step 13 rule: the push-layout total in 64 bits (answer line 107: uint64_t), reason: 32-bit counts can wrap.
+- Step 13 rule: 00308 and 00293 are not in a set layout's description (Part 1 Step 6 already says "00308 is a rule of
+  allocation, and 00293 of the pipeline layout").
+- Step 14 rule: both refusals logged at Error under LogCategoryName{"DescriptorWriter"} (answer lines 142, 150); hint:
+  Log.hpp's own comment "code with neither macro in scope writes LogCategoryName{"Name"} itself"; MakeWrites' list
+  points into the writer (DescriptorSetLayout.hpp, the class comment and MakeWrites' @brief).
+- Step 14 rule: immutable samplers are pushed: quotation checked in vkdocs 1.3.275 descriptorsets.adoc:5101.
+- Step 15 rules: the sums in 64 bits (answer lines 188, 193); the overlap formula (answer 204-205).
+- Step 16: "vkUpdateDescriptorSets is not recorded into a command buffer: the copy is made when it is called, which is
+  why Step 7's rule about a set already bound applies to it" (it is a vk* host command, not vkCmd*; Step 7's
+  measurement, make.out 48-50, shows the effect).
+- Step 16 rule: one vkUpdateDescriptorSets for the whole list, as Lesson 31's Update makes one for its writes
+  (DescriptorSetLayout.hpp: "Update ... ///< vkUpdateDescriptorSets(MakeWrites(set))").
+
+Mistakes no test catches (said on the page as "checked only by reading it"; the maintainer may add test cases)
+- ValidateDynamicOffsets with an alignment of 0 or 1 (no test passes such a limit; with `% 0` it would crash).
+  A pure test: Limits(0, 1) and any offsets -> empty.
+- ValidatePushDescriptorLayout's total in 64 bits (no test has counts near 2^32).
+- ValidateDescriptorCopy's 64-bit sums (no test has an element near 2^32).
+- ValidateDescriptorCopy reporting source AND destination before returning: no test has both bindings missing
+  (a learner who returns at the first message passes). Said on the page (Step 15's rule); worth a CHECK of
+  ValidateDescriptorCopy(a, b, DescriptorCopy{3u, 0u, 7u, 0u, 1u}, false) saying both 00345 and 00347.
+- PushDescriptors' set number (already known: renders/mutations.out "PushDescriptors: set number always 0 MISSED";
+  the page says why no test can check it without undefined behaviour).
+- PushDescriptors' two log lines (no test reads the log).
+- MaxPushDescriptors' 0 without the extension (not measured, as the old text said: the course's GPU has it).
+- Step 16's MakeDescriptorCopy field check is pure (two made-up handles), yet sits after FRG_REQUIRE_GPU() in
+  "A copy carries what one set says into another": without a GPU it is skipped. The page says so in @checks. Moving
+  that block before FRG_REQUIRE_GPU (or into Step 15's test) would test it everywhere; FIXES1 item 4 says putting it in
+  Step 15's test changed the step counts, so it needs its own care.
+
+Could not verify here
+- Nothing new beyond the old text's own (the 00365 crash, the 1.4 VUIDs 12533/12534, as before).
+
+Possibly wrong, not changed
+- The answer logs PushDescriptors' errors under the category "DescriptorWriter" although the function is in
+  DescriptorCommands.cpp; harmless, kept as the answer has it (the page states it as a rule, reason given).
+
+Names to allow-list: none (check_api_names.py flagged 0).
+
+----------------------------------------------------------------------------------------------------------------------
+After REVIEW_B (11 November 2026): every finding, and what was done
+
+1  E  fixed. Step 16 idea and first rule: "five uint32_t fields side by side in the engine's DescriptorCopy (and in two
+      runs in Vulkan's structure), ... crossing any two still compiles" (DescriptorCommands.hpp 104-111: five members;
+      VkCopyDescriptorSet: srcBinding, srcArrayElement / dstBinding, dstArrayElement, descriptorCount).
+2  E  fixed. Step 16 job: "Neither checks anything (that is Step 15) or can fail; CopyDescriptors returns nothing."
+3  E  fixed. Step 13: "expects exactly one message (it counts them), containing "binding 0 has an update-after-bind" and
+      03003" (test 273-275: f.size() == 1u, Says = find).
+4  G  fixed. Step 13 first rule: "The test makes its device with the extension, so a missing check passes it: checked
+      only by reading it." Listed below.
+5  G  fixed. Step 16 rule: "The test copies one descriptor, so one call per copy, or another order, passes it: checked
+      only by reading it." Listed below.
+6  G  fixed. Step 14: the test checks the code and "arraylength"; a push of no writes recorded anyway would be reported
+      by the layer (make.out 14-15) and fail the test's watch, so "nothing recorded" is checked only where the layer is
+      installed.
+7  G  fixed. Step 10 rule now "rounds size up to the next multiple of alignment with a mask, not a division"; the
+      expression is only in the pseudocode.
+8  G  not mine (coordinator: sim/ is being regenerated by the maintainer). The @terminal sim/step-0.txt lines still
+      say src/DescriptorCommands.cpp until then.
+9  G  fixed. Step 11 count rule: going on would read past the end of the span (undefined behaviour); the test does not
+      count the messages, so stopping is checked only by reading it. Listed below.
+10 S  fixed: "for Update (Lesson 31, Step 13)".
+11 S  fixed: the rule names the test "A push on a device without the extension is refused, naming it".
+12 S  fixed: "IsDynamicBuffer is one || of two comparisons; CountDynamicOffsets is a range-for over the bindings."
+13 S  fixed: both exact strings in Step 14's pseudocode are quoted pieces joined by " + ", none across a line break
+      (the arraylength VUID split as "(VUID-vkCmdPushDescriptorSetKHR-" + "descriptorWriteCount-arraylength)" to fit
+      76 characters).
+14 S  fixed: "(Step 8; a copy into one was not measured, and neither VUID is in the 1.3.275 registry)".
+15 S  fixed: "Copies would pass the tests too: this is about cost, not correctness."
+16 S  done: new figure max_push in diagrams.py (Step 13, after the idea): the extension not listed -> 0; the extension's
+      properties chained to the general query; its maxPushDescriptors. Words only; rendered and looked at
+      (/tmp/work-0/b10/f32-l32-max-push.png).
+
+Added to the list of mistakes no test catches: MaxPushDescriptors without its extension check (finding 4); one
+vkUpdateDescriptorSets per copy, or the copies out of order (finding 5: a test with two copies would catch it);
+ValidateDynamicOffsets going on after a wrong count (finding 9: a CHECK that the message list has exactly one entry
+would catch it); PushDescriptors recording a push of no writes, without the validation layer (finding 6).

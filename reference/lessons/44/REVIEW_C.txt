@@ -1,0 +1,80 @@
+REVIEW_C of Lesson 44 "Transparency and sort order" (independent reviewer, 11 November 2026)
+
+SUMMARY: builds, the answer passes 6 of 6, variants.out reproduces byte for byte, all five questions recomputed and
+typed into the page (as stated), every check portable. Three errors: the over() figure of Step 2 has formulas in code
+type inside its boxes (the rule is no code in figures; the blend() figure has engine and Vulkan names in code type
+too); "The input ... are Lesson 04's" is wrong; and the warm-up, fixit 43a, reads Lesson 43's fragile pixel (456, 220).
+Two wording suggestions in the answer's mistake list.
+
+WHAT I RAN (MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1 throughout, nice -n 10)
+- ./shadertool.sh --file /tmp/bundle/lessons/44/shaders/step-11.frag --check shader-specs/lesson44.spec --verbose
+    ok Where all three overlap, the nearest counts most / ok A layer drawn first gives the same picture /
+    ok Through the layer, two discs over black / ok Over black, a half-covering disc halves its colour /
+    ok Where only red and green overlap, green counts twice as much as red / ok A disc is a distance from its centre
+    6 of 6 passing.
+- python3 variants.py /home/you/gpud-course > /tmp/work-0/rvC/44-variants.out (in turn/): identical to
+    turn/variants.out. Each of the 16 mistakes has the count and colours the page states (finding 4 is wording only).
+- From the PNGs: (108, 121) rgb(64, 0, 128); (384, 51) answer rgb(0, 0, 128), layer premultiplied again and AlphaBlend
+    throughout rgb(0, 0, 64), and those two pictures equal in every pixel; blue disc 116 px across row 89, 115 down
+    column 128; every check pixel's 7 x 7 patch one colour.
+- glslangValidator + spirv-dis on the answer: one OpSelect (%v4float), no OpBranchConditional.
+- python3 lesson.py ... --out /tmp/work-0/rvC/44.html: built; same text as the course page except the bottom nav.
+- check_api_names.py: 0 flagged. Playwright 390 and 1280 px, held parts unhidden: no sideways scroll. Every figure
+    looked at, rendered at 1280 (route, depth, over, order, layer, blend, sorting, panel).
+- Questions typed into the built page: Q1 0.298 R, 0.2977 R, 0.3016 R, 0.898 x, 0.709 x; Q2 63.75 R, 64 R, 127.5 x,
+    31.9 x; Q3 0.875 R, 0.75 x, 1.5 x, 0.125 x; Q4 63.75 R, 64 R, 127.5 x, 95.6 x; Q5 115.2 R, 116 R, 115 R, 57.6 x,
+    230.4 x.
+- Own python3: Q1 p = (0.00390625, -0.59765625), 0.29768 from the near centre, 0.8536 / 0.8508 from far / mid, y up
+    0.8977, no * 2 - 1 0.7093; Q2 63.75 (red over blue 127.5, not premultiplied 127.5); Q3 0.875; Q4 63.75; Q5 115.2.
+    The midpoint of the red and blue centres is (-0.15, -0.05), 0.515 from the green centre (outside), 0.2915 from red.
+- Portability: distance of each check pixel from the nearest disc edge, in pixels: (128, 128) 11.3; (384, 128) 11.3;
+    (422, 115) 11.2; (128, 51) 19.5; (128, 153) 6.3 (outside blue). No edge is near; length is inherited from
+    sqrt(dot) and its error is far below a pixel. 127.5 may round either way (Vulkan's convertFloatToUint returns one of
+    the two nearest integers): tol 8 covers it, and every mistake differs by 16 or more. All six checks portable.
+
+FINDINGS
+
+1. E diagrams.py over() (Part 1, Step 2), lines 50 and 53: the boxes hold the formulas in code type:
+   '`rgb = src.rgb * src.a + dst.rgb * (1 - src.a)`', '`a   = src.a + dst.a * (1 - src.a)`' and
+   '`out = src + dst * (1 - src.a)`' (seen rendered: monospace with *). The rule is words only in figure boxes.
+   Proposed: boxes in words, e.g. left "colour: the colour times its coverage, plus what is behind times the part left
+   uncovered" / "alpha: the coverage, plus what is behind's alpha times the part left uncovered"; right "the colour as
+   it is, plus what is behind times the part left uncovered" / "the same rule for all four channels"; and the two
+   formulas moved into a code block in Step 2's text after the figure (Step 2's prose then holds both forms, as its
+   next paragraph already holds the true straight one; Step 9 repeats the premultiplied one). The same rule applies to
+   blend() (Step 5), lines 96 and 98: '`AlphaBlend`' and '`PremultipliedAlpha`' in code type, with the factor names
+   SRC_ALPHA, ONE_MINUS_SRC_ALPHA in the boxes; proposed: the modes' names in plain type and the factors in words
+   ("colour: times the source alpha, plus what is there times one minus it"), the names kept in the bullets below.
+
+2. E lesson.md, Step 11 practice: "The input and the push-constant block are Lesson 04's, with the lesson's constants".
+   Lesson 04 has no v_uv input (0 occurrences in 04/lesson.md); the quad's v_uv is Lesson 03, Step 7. Fix: "The input
+   is the quad's v_uv (Lesson 03) and the push-constant block is Lesson 04's". (Same in 43 and 46.)
+
+3. E Warm-up, @fixit 43a: its spec (fixit/43a-reverse-z-in-one-line/fixit.spec) checks pixel (456, 220) white, the
+   pixel Lesson 43's review finds fragile: the two depths there differ by 1.42 float steps, and one reciprocal 1 ULP off
+   (within Vulkan's 2.5 ULP for OpFDiv) makes them equal (measured in a float32 model; REVIEW_C of Lesson 43, finding
+   1). A learner's correct fix may fail on their GPU. Proposed: the pixel (456, 180), white in the answer by 10 float
+   steps and black in the fixit's 1 - z shader (measured: the "reversed as 1 - standard" picture is black over its
+   7 x 7 patch there); broken.txt's line "pixel (456, 220) is rgb(0, 0, 0)" changes with it.
+
+4. S lesson.md, answer, "the order reversed in the left panel only: 4 of 6, where all three overlap and where only red
+   and green do, rgb(128, 64, 0)". Measured: (128, 128) is rgb(128, 64, 32) and (128, 153) rgb(128, 64, 0); the sentence
+   reads as both being rgb(128, 64, 0). Proposed: "...: 4 of 6, where all three overlap, rgb(128, 64, 32), and where
+   only red and green do, rgb(128, 64, 0)".
+
+5. S lesson.md, answer, "the squared distance against the radius, `dot(d, d)` in place of `length(d)`": the answer has
+   no `d`; the variant is dot(p - centre, p - centre). Proposed: "`dot(p - centre, p - centre)` in place of
+   `length(p - centre)`".
+
+CHECKED AND FOUND RIGHT (no finding)
+- Sufficient: Step 9 and the practice give the panels, p from -1 to 1 with y down, the centres, the radius, the order,
+  the layer's start, premultiplied over everywhere, and name length; the answer passes from that alone.
+- Not dictated: no answer lines outside @hint/@answer; "two small functions" is advice, not a line.
+- Kept: every old Part 3 why is on the page (the notes' list checked against the preC table); the "right panel stays
+  black until Step 11" row belonged to the step-by-step build.
+- Counts agree: six checks in the outcome, Step 7 (make.out 20-25), Step 8, Done when, Step 12, the route figure.
+  make.out 12-25 includes the new pixel and model; Step 7's sentence on "alpha outside" (32 64 0, the lesson's
+  colours at the other four pixels) matches the table.
+- Questions: no answer printed above its question (the 44-straight caption no longer prints 0 0 64).
+- Q1's tolerance also accepts the pixel-corner value 0.3016 (0.0039 away); the question gives the centre, so this is
+  a small slip let through, as the notes say, not a usual mistake.

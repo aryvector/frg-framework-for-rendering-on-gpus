@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M13. Frustum and plane geometry — FRG</title>
+<link rel="stylesheet" href="../assets/course.css"></head><body>
+<div id="progress"></div>
+<div id="find"><input type="search" placeholder="find on page — press / "></div>
+<div class="shell">
+<nav class="toc">
+<h4>On this page</h4>
+<a href="#sec0">Part one · A plane is four numbers</a>
+<a href="#sec1">Part two · The frustum is already in the matrix</a>
+<a href="#sec2">Part three · A sphere against the planes</a>
+<a href="#sec3">Part four · Where this shows up in a renderer</a>
+<a href="#sec4">Problems</a>
+<a href="#sec5">Harder problems</a>
+</nav>
+<main>
+<div class="top-nav"><a href="../START-HERE.html">← Map</a><span>M13 · Part 4 · Chapter 1 · Maths day</span></div>
+<div class="eyebrow">Part 4 · Chapter 1 · Maths day</div>
+<h1><span class="emoji">&#128208;</span>Frustum and plane geometry</h1>
+<div class="box teal"><span class="box-title">How to use the day</span>
+<p>Four parts, each building on the last: what a plane is as numbers, how the
+view's six planes fall out of the projection matrix, how to test a sphere against
+them, and where that test is wrong in a way worth knowing. Work each number
+yourself before reading on; every one here was computed, not recalled.</p></div>
+<div class="scenario"><span class="scenario-label">Why today</span>
+<p>Lesson 85 culled objects against the view, and it took one line: a dot
+product and a comparison per plane. That line is the whole reason GPU culling is
+cheap, and it rests on three facts that are easy to use without understanding: a
+plane is four numbers, the view's planes are hiding in the projection matrix
+already, and a dot product with a plane measures distance — but only if you have
+done one thing to the plane first.</p>
+<p>Skip that one thing and the far plane stops culling anything for the next 500
+units. Today is where that number comes from.</p></div>
+
+<h2 id="sec0">Part one · A plane is four numbers</h2>
+<p>A plane is every point <strong>x</strong> with <strong>n</strong> · <strong>x</strong> + d = 0,
+where <strong>n</strong> is the direction the plane faces. For any other point the same
+expression, <strong>n</strong> · <strong>x</strong> + d, is not zero: it is positive on the side
+<strong>n</strong> points to and negative on the other. That is the whole of culling: which
+side of each plane an object is on.</p>
+<p>When <strong>n</strong> has length one, the value is more than a side: it is the signed
+distance to the plane. Take the plane z = 5 facing up the z axis: <strong>n</strong> = (0, 0, 1),
+d = −5. The point (1, 2, 8) gives 8 − 5 = 3: three units in front. Scale the same
+plane's numbers by ten — (0, 0, 10) and −50 describe exactly the same plane — and the
+point gives 30. Same side, wrong distance. A plane's four numbers are only a
+distance function once <strong>n</strong> is divided by its length.</p>
+
+<h2 id="sec1">Part two · The frustum is already in the matrix</h2>
+<p>A point is on screen when, after projection, its clip-space coordinates satisfy
+−w ≤ x ≤ w, −w ≤ y ≤ w and — in Vulkan — 0 ≤ z ≤ w. Each clip coordinate is one row
+of the projection matrix dotted with the point: x is row 0 · <strong>p</strong>, w is row 3 ·
+<strong>p</strong>. So "−w ≤ x" is "(row 3 + row 0) · <strong>p</strong> ≥ 0": a plane, read straight
+off the matrix. The six are:</p>
+<table>
+<tr><th>Plane</th><th>Condition</th><th>Plane coefficients</th></tr>
+<tr><td>left, right</td><td>−w ≤ x, x ≤ w</td><td>row 3 + row 0, row 3 − row 0</td></tr>
+<tr><td>bottom, top</td><td>−w ≤ y, y ≤ w</td><td>row 3 + row 1, row 3 − row 1</td></tr>
+<tr><td>near, far</td><td>0 ≤ z, z ≤ w</td><td>row 2, row 3 − row 2</td></tr>
+</table>
+<p>For a 90-degree view with its near plane at 0.1 and far plane at 100, in
+Vulkan's conventions, the left plane comes out as (1, 0, −1, 0): the points with
+x ≥ z, which for points in front of the camera, where z is negative, is the
+45-degree edge of the view. The near plane comes out as (0, 0, −1.001, −0.1001), and
+normalised, (0, 0, −1, −0.1): in front of z = −0.1. So far the extraction is
+friendly.</p>
+<p>The far plane is where it bites. Row 3 − row 2 is (0, 0, 0.001, 0.1001): its normal
+has length 0.001. Normalised it is (0, 0, 1, 100), the points beyond z = −100 — right.
+Unnormalised, a point 50 units in front of the camera reads 0.05 instead of 50. A
+sphere of radius 0.5 is culled when its value is below −0.5, which with the raw
+plane does not happen until z = −599.5: 499.5 units past the far plane. Normalising
+all six planes, once per frame, is not tidiness. It is correctness.</p>
+
+<h2 id="sec2">Part three · A sphere against the planes</h2>
+<p>A sphere with centre <strong>c</strong> and radius r is entirely on the outside of a
+normalised plane when the centre's signed distance is below −r: even its nearest
+point is behind the plane. It is culled if that is true of any of the six. Six dot
+products, six comparisons.</p>
+<p>The test is <em>conservative</em>: it never culls a sphere that touches the view,
+but it can keep one that does not. Being inside each plane's half of space is not
+the same as being inside all of them at once. Near a corner of the frustum, a sphere
+can be within reach of every plane individually and still miss the frustum.</p>
+<svg viewBox="0 0 640 262" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:10px 0">
+  <text x="18" y="16" font-size="12" fill="#4A5568">the frustum from above: 90 degrees wide, near plane 0.1 in front of the camera</text>
+  <polygon points="326.6,95.4 333.4,95.4 432.0,194.0 228.0,194.0" fill="#EBF8FF" stroke="#2B6CB0"/>
+  <line x1="370.8" y1="51.2" x2="228.0" y2="194.0" stroke="#2B6CB0" stroke-dasharray="4 3"/>
+  <line x1="255.2" y1="95.4" x2="377.6" y2="95.4" stroke="#2B6CB0" stroke-dasharray="4 3"/>
+  <circle cx="312.3" cy="61.7" r="34" fill="#FED7D7" fill-opacity="0.7" stroke="#C53030"/>
+  <circle cx="330.0" cy="92.0" r="3" fill="#2D3748"/>
+  <text x="338.0" y="86.0" font-size="11" fill="#2D3748">camera</text>
+  <text x="231.4" y="166.8" font-size="11" fill="#2B6CB0">left plane, extended</text>
+  <text x="347.0" y="109.4" font-size="11" fill="#2B6CB0">near plane, extended</text>
+  <text x="270.3" y="61.4" font-size="11" fill="#C53030" text-anchor="end">radius 1, behind the camera</text>
+  <text x="18" y="214" font-size="12" fill="#2D3748">Every plane distance of the red sphere is at least -1, so all six tests keep it — yet it lies</text>
+  <text x="18" y="230" font-size="12" fill="#2D3748">behind the camera, 1.075 from the nearest point of the frustum. Kept, and invisible.</text>
+  <text x="18" y="246" font-size="12" fill="#2D3748">Positions computed by a search, then drawn to scale.</text>
+</svg>
+
+<p>Searched for, not drawn by eye: a sphere of radius 1 centred at x = −0.52, z = 0.89 —
+just behind the camera, beside the apex. Its distances to the left, right and near
+planes are −0.997, −0.262 and −0.99, and to the far plane 100.89: every one at least −1,
+so every test keeps it. (The search was done in the plane seen from above, with those
+four; the top and bottom planes add nothing to the case.) Its true distance from the frustum is 1.075. Kept, and invisible.</p>
+<p>That is almost always acceptable: a false keep costs one object's work, a false
+cull costs a hole in the picture. Where it matters — very large objects near the
+camera, as in Lesson 86's occlusion — a second test against the frustum's corners or
+edges tightens it.</p>
+
+<h2 id="sec3">Part four · Where this shows up in a renderer</h2>
+<ul>
+<li><strong>Lesson 85</strong> — GPU frustum culling is part three, per object, per frame.</li>
+<li><strong>Lesson 86</strong> — occlusion culling tightens what this test keeps.</li>
+<li><strong>Lesson 103</strong> — the separating axis test, of which a plane test is one axis.</li>
+<li><strong>Shadow cascades</strong> — each cascade's frustum is extracted and tested the same way.</li>
+<li><strong>Part 5</strong> — a ray against a plane is part one's expression, solved for where it is zero.</li>
+</ul>
+
+<h2 id="sec4">Problems</h2>
+<div class="practice"><span class="practice-label">Work these</span><div class="practice-q">P1. What is the signed distance of (1, 2, 8) from the plane with n = (0, 0, 1), d = −5?</div><details><summary>Show answer</summary><p>n · x + d = 8 − 5 = 3: three units on the side n points to.</p></details><div class="practice-q">P2. The plane (0, 0, 10, −50) is the same plane. Why does it give 30 for that point?</div><details><summary>Show answer</summary><p>Its normal has length 10, and n · x + d is the distance times the normal's length. Divide all four numbers by |n| to get distances.</p></details><div class="practice-q">P3. Which rows of the projection matrix give the left plane, and why?</div><details><summary>Show answer</summary><p>Row 3 + row 0. The left edge is where −w ≤ x stops holding, and x and w are rows 0 and 3 dotted with the point, so the condition is (row 3 + row 0) · p ≥ 0.</p></details><div class="practice-q">P4. Why is the far plane's raw normal so short in this example?</div><details><summary>Show answer</summary><p>Row 3 − row 2 is (0, 0, 0.001, 0.1001): depth changes very little per unit of distance near the far plane. Its length, 0.001, scales every value by a thousand.</p></details><div class="practice-q">P5. How far past the far plane does a radius-0.5 sphere get before the unnormalised far plane culls it?</div><details><summary>Show answer</summary><p>Its raw value 0.001001 z + 0.1001 falls below −0.5 only at z = −599.5, which is 499.5 units beyond the far plane at 100.</p></details><div class="practice-q">P6. When is a sphere culled by a plane, and why can six such tests keep a sphere outside the frustum?</div><details><summary>Show answer</summary><p>When the centre's signed distance is below −r. Each test looks at one plane; near a corner a sphere can be within r of every plane while missing their intersection — here, 1.075 from the frustum with radius 1.</p></details></div>
+
+<h2 id="sec5">Harder problems</h2>
+<div class="practice"><span class="practice-label">Harder problems</span><div class="practice-q">H1. Show that the near plane for Vulkan's depth range is row 2 alone, and what it would be for OpenGL's −w ≤ z ≤ w.</div><details><summary>Show answer</summary><p>Vulkan keeps z ≥ 0, which is row 2 · p ≥ 0. OpenGL's −w ≤ z gives row 3 + row 2. Using the OpenGL formula with a Vulkan matrix moves the near plane — a classic porting bug.</p></details><div class="practice-q">H2. Derive the effective radius of an axis-aligned box against a plane with unit normal n.</div><details><summary>Show answer</summary><p>The box's corner furthest against n is its centre minus the half-extents in the direction of each component of n. Its offset along n is e_x|n_x| + e_y|n_y| + e_z|n_z|: test the centre's distance against minus that, exactly as a sphere's radius. M14 uses it.</p></details><div class="practice-q">H3. The corner-case sphere's centre is behind the camera. Which planes does the centre itself fail, and why does the sphere still pass them?</div><details><summary>Show answer</summary><p>As a point it fails the left plane, at −0.997, and the near plane, at −0.99 — it is outside. Left and right together demand w ≥ |x|, which no point behind the camera, where w is negative, can meet. The sphere passes because each test allows up to −r, and both distances are just inside that slack. Points are rejected exactly; spheres are rejected only when one plane alone is enough.</p></details><div class="practice-q">H4. Is it worth testing the frustum's corners to remove the false keeps of part three?</div><details><summary>Show answer</summary><p>Only where they are costly: huge objects near the camera or expensive draws. Each extra test costs every object; the false keeps cost a few objects. Measure how many are kept falsely before paying for the fix.</p></details></div>
+
+<div class="topics-footer"><strong>Topics touched:</strong> planes as four numbers, signed distance and normalisation, extracting the frustum from a projection matrix, Vulkan's depth range, sphere against plane, conservative tests and their false keeps, box against plane.</div>
+<div class="bottom-nav">
+<a href="../reviews/chapter-4-1.html"><span class="arrow">←</span> Part 4 · Chapter 1 review</a>
+<a href="../lessons/89-the-meshlet-pipeline-builder.html" class="next">89. Engine: The meshlet pipeline builder <span class="arrow">→</span></a>
+</div>
+</main>
+</div>
+<script src="../assets/course.js"></script>
+</body></html>

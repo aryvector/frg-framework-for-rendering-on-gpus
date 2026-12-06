@@ -1,0 +1,81 @@
+B_NOTES, Lesson 31 "Descriptor writing and update": conversion to the third-edition step shape (11 November 2026).
+
+Steps converted: 10, 11, 12, 13 (all four build steps). Each is now @job, @idea, [@figure], @rules, @checks, @hint,
+@pseudo, @mine, @seen, in that order (@seen moved after @mine, as in Lesson 15). Step numbers, titles, kinds and
+signatures unchanged. Parts 1 and 2 unchanged but for Step 9 (below); @tests, @terminal, @outcome, @fixit, @box,
+@details unchanged.
+
+Checks run
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/31 /home/you/gpud-course: builds; every pseudocode
+  line within 76 characters.
+- tools/check_api_names.py: "mentions flagged: 0". Nothing to allow-list.
+- Read-only: check_diagrams (0 outside frame, 0 collisions), check_prose (0 faults), check_sigs (all found),
+  term_links: "a texel buffer's view" and "that view of the writer" linked to image view; fixed with [[view]].
+  build.sh not run (it writes shared files).
+- grep: no @write, no @why, no frg/include/frg, no `frg/X.hpp`, no include list.
+- Every rule re-read against answer/src/Descriptors/DescriptorSetLayout.cpp and frg/tests/Test31Writes.cpp (bodies).
+
+Facts moved: every old @why row kept as a rule's reason: the VUIDs (10009, 00315, 00316, 00319, 00321, 00317, 02752,
+descriptorCount-arraylength, 08114), the 4,294,967,295 + 2 wrap, the 16,384 elements, the measured layer crashes
+(Step 3), the clang/g++ narrowing check and the MSVC "not run here", the specification quotation on statically used
+descriptors, Lessons 41/42 references, the Step 12 numbers (binding 2, count 3, element 100, 4,096).
+
+Facts added, each checked
+- Step 11: the specification sentence "Only one of pImageInfo, pBufferInfo, or pTexelBufferView members is used
+  according to the descriptor type" (/tmp/work-0/vkdocs-1.3.275/chapters/descriptorsets.adoc 3427-3429).
+- Step 11: VUID-VkWriteDescriptorSet-descriptorType-02382 (the pNext chain must include a
+  VkWriteDescriptorSetAccelerationStructureKHR whose accelerationStructureCount equals descriptorCount),
+  validusage.json 1.3.275.
+- Step 13: an Update that gives Vulkan only the first write fails the sampler test: renders/mutations.out ("Update:
+  only the first write  CAUGHT 17 of 18 ... A sampler filters as its settings say").
+- Step 10: "a write that fills a binding exactly is not past it" (test lines 135 and 149).
+- Step 12 hint: std::vector::clear() cannot throw (noexcept since C++11), so Reset can be noexcept.
+- @checks note of Step 13: both tests FRG_REQUIRE_GPU, both ValidationWatch (counts validation errors), sets from
+  DescriptorAllocator::Create(device) with the default pool sizes (test lines 372 and 417).
+
+Changed outside Part 3
+- Step 9: removed ", and `std::map`, which `DescriptorSetLayout.hpp` already includes" (include talk; the fact is true:
+  DescriptorSetLayout.hpp line 20 includes <map>, and frg/src/Descriptors/Pch.hpp has it too, as Lesson 05 explains).
+
+Figures in words (template's added line): diagrams.py validate() had `ValidateDescriptorWrites(layout, writes)` and
+`w.count == 0` in its boxes; now "the check of the writes" and "the write has a count of 0". pointers() had the code
+lines (`structureWrites_.assign(1, {})`, `imageInfos_.data() + 0` ...); now "structureWrites_ gets one entry per
+acceleration-structure write", "pImageInfo points at element 0 of imageInfos_", and so on. Rendered and looked at.
+overlap() and gaps() show ranges and numbers, not code: unchanged.
+
+A mistake the page warns about that no test can catch ("checked only by reading it" in its rule), for the maintainer:
+- Step 12: Reset clearing only writes_. MakeWrites and Planned read only writes_, and each write's `first` is the
+  storage's size at the time, so pointers stay right; the old infos just accumulate. Found by reading the test body
+  (lines 347-356); not run as a mutation. A test could check that a reset writer's next MakeWrites points at element 0.
+
+Possibly wrong, not changed: nothing found.
+
+Names to allow-list: none.
+
+Second pass: REVIEW_B.txt, finding by finding (scratch in /tmp/work-0/b09)
+1 E  FIXED. Step 11: "The test writes two, and expects each write's pNext to name its own structure, with its own
+     handle; for the first it also reads the sType and the count of 1." (Test31Writes.cpp 294-301.)
+2 G  FIXED. Step 10's type rule ends: "No test gives a wrong-typed write a bad range, or reads what the walk says of its
+     binding: checked only by reading it." For the maintainer: a wrong-typed write of 6 into a binding of 4, expecting
+     "00319" and "runs past", and CHECK_FALSE "never written", would catch a check that stops at the type.
+3 G  FIXED. Step 10's count-0 rule: the test looks for "no descriptors" only; that the write goes no further is checked
+     only by reading it. For the maintainer: the test's binding is "never written" either way (traced against the
+     answer: with or without the early return, the walk finds no element of binding 0 covered), so a case that catches
+     it must make the later checks speak: a count-0 write of the wrong type (expect no "00319"), or at element 5 of a
+     binding of 4 (expect no "runs past").
+4 G  FIXED. Step 13: "One call rather than one per write is checked only by reading it: no test can see the moment the
+     set changes."
+5 G  NOT FIXED, as the coordinator said: sim/ is being regenerated by the maintainer.
+6 S  FIXED. Step 10's idea: "then its type (and, for a SAMPLER write, the immutable samplers), its range, ...", the order
+     of the answer and of the validate figure.
+7 S  FIXED. "so one image and an array of 3 (Step 12) go through one place. A WriteImage that builds its own
+     PendingWrite passes every test: checked only by reading it."
+8 S  NOT CHANGED (the @seen text is verified and not mine to change). For the maintainer: Step 13's @seen says "with no
+     validation message"; the watch counts errors only (GpuSupport.hpp ValidationWatch, Log.hpp 17-18), so "with no
+     validation error" would match the @checks note above it and Lesson 30's wording. The two do not contradict (a test
+     with no error passes), so I did not merge them into one note.
+9 S  FIXED. The braces {sampler, view, layout} and {buffer, offset, range}, and `assign`, moved from the rules to the
+     hint. The rules now say what: "the image info's fields in VkDescriptorImageInfo's order, not WriteImage's" (the
+     test reads view and layout back), and structureWrites_'s "size is set once, before the loop".
+Checks after the fixes: as in Lesson 30's B_NOTES third pass (built; names: nothing on 31; diagrams 0/0; sigs all found;
+prose rules no faults on page 31; term_links: only "view" and "layout" in Step 11, both in the image sense; grep clean).

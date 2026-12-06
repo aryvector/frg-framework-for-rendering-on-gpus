@@ -1,0 +1,86 @@
+REVIEW_C of Lesson 38 "Energy conservation and Fresnel" (independent reviewer, 11 November 2026)
+SUMMARY: builds, the answer passes 5 of 5, variants.out and questions.out reproduce byte for byte, every count and
+colour on the page matches the runs, the questions take the right answers and refuse the slips. Two errors: the new
+glare-mean check breaks the brief's own rule (its range is narrower than one level, and no scene of 18 tried makes
+the mistake bigger than 1.85 levels), and two questions are answered on the page above them. Also one wrong
+cross-reference and one smaller point.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/38 /home/you/gpud-course --out /tmp/work-0/rvC/38.html
+    wrote /tmp/work-0/rvC/38.html (differs from the course page only in the bottom navigation links)
+- FRG_NO_RECORD=1 ./shadertool.sh --file /tmp/bundle/lessons/38/shaders/step-11.frag --check shader-specs/lesson38.spec --verbose
+    ok The glare grows towards a glancing angle / ok What the glare sends back, the diffuse does not /
+    ok The diffuse keeps its colour / ok The glare's mean, (120, 116) to (132, 128), is 0.4139 within 0.0029 /
+    ok The shader uses pow / 5 of 5 passing.
+- turn/variants.py re-run -> /tmp/work-0/rvC/38-variants.out: identical to turn/variants.out (diff -q, no output).
+- turn/questions.py re-run in a scratch copy (/tmp/work-0/rvC/L38) -> /tmp/work-0/rvC/38-q.out: identical.
+- tools/check_api_names.py: "mentions flagged: 0".
+- Playwright on the course page: 390 px scrollWidth 390, 1280 px scrollWidth 1280; six figures looked at.
+  Questions typed on the page: Q1 0.342 Right; -0.766, -0.383, 0.94, 1 Not yet. Q2 0.158 Right; 0.0445, 0.123,
+  0.163, 0.22, 0.04 Not yet. Q3 15 Right; 62, 256, 2.5 Not yet. Q4 80 Right; 90, 9.9, 86 Not yet. Q5 1.003 Right;
+  1.043, 0.96, 1.323, 1 Not yet.
+- The narrow check, measured (scripts /tmp/work-0/rvC/w/e38.py, o38.py, s38.py; glare-patch mean, levels from 0.4139):
+    the answer 0.4139 (+0.00); F0 plus the whole power (the mistake) 0.4198 (+1.51)
+    store rounds down (out_color - 0.5/255) 0.4119 (-0.50); store rounds up 0.4158 (+0.50)
+    x*x*x*x*x, mix(kF0, 1, x^5), exp2(5 log2 x), F of L.H: 0.4139 (0.00) each
+    pow results 1e-4 off (about 50 times the error Vulkan allows): 0.4139 (0.00)
+    every intermediate rounded to 16-bit float (not allowed for highp, a stress test): 0.4139 (+0.01)
+    sample moved 1/32 px: -0.04 / +0.05; 1/16 px: +0.11; 1/4 px: -0.32 / -0.48
+    the mistake in 18 scenes (plane, light (0, 0.3..2, -3..-30); sphere, six lights): most off one channel 0 to 3,
+    largest 6x6 / 10x10 / 16x16 box-mean shift 1.85 levels (plane, light (0, 2, -6)).
+
+Findings
+
+1. E (spec check 4, Step 11's fourth bullet, the answer's "F0 plus the whole fifth power", Step 12 @tests)
+   What: region 120 116 132 128 mean 0.4110 0.4168 is 0.4139 within 0.0029, 0.74 of a level. The brief's rule added
+   for 38 to 40 says "never a range narrower than a few levels".
+   Evidence, how far a correct shader can move: the arithmetic hardly moves it. pow, exp2, log2 and the divisions
+   are allowed errors of a few ULP (spirvenv.adoc, "Precision of core SPIR-V Instructions": pow inherited from
+   exp2(y * log2(x)), log2 absolute error < 2^-21 in [0.5, 2], exp2 3 + 2|x| ULP), about 1e-5 of a level here;
+   even pow 1e-4 off or 16-bit intermediates move the mean 0.01 of a level. What can move it is the store: Vulkan
+   only says implementations "should" round to nearest when a float becomes UNORM (fundamentals.adoc, "Conversion
+   From Floating-Point to Normalized Fixed-Point": "one of the two ... closest"); a GPU that rounds down or up moves
+   the mean 0.50 of a level. Add 1/16 px of vertex snapping (subPixelPrecisionBits can be 4), 0.11. The realistic
+   total is 0.61 of a level against 0.74 of margin: a correct shader passes, but with 0.13 of a level to spare,
+   and a 1/4 px sample offset with rounding down (-0.98) fails it. No real GPU was tried, so this cannot be
+   verified here.
+   Can a sturdier check catch the mistake? No, measured. The mistake changes F by 0.04 (1 - cos)^5, at most 4 per
+   cent of the lobe, and the diffuse loses the same share, which partly cancels it. Across the 18 scenes above, no
+   pixel moves more than 3 and no box mean more than 1.85 levels. Neither a pixel nor a region can be given a range
+   of a few levels and still fail it.
+   Fix (the maintainer chooses): (a) per the rule, remove the region check, say on the page that F0 plus the whole
+   fifth power passes every check (1.5 levels over the glare, no pixel more than 2), and keep the hint "put 0 and 1
+   for the cosine into your F" in Step 11's @hint. Counts go back to four (header @outcome, Before you start, Steps
+   7, 8, 11, 12, @tests, route figure, make.out lines 17-22 via make.sh, sim). (b) If the check stays, widen it to
+   about one level, mean 0.4100 0.4178. That passes any rounding mode with 1/16 px of snapping (worst 0.61) and
+   still fails the mistake here by 0.5 of a level. The page must then say that the range is under the brief's few
+   levels, and why.
+
+2. E (Step 10, questions 2 and 5) A question answered on the page above it (the rule "from 12-14").
+   Q2 "Schlick at 70 degrees ... what is F?": Step 2's terminal (make.out line 3) prints "70 ... 0.158", and the
+   worked answer itself says "Step 2's value at 70 degrees". Q5 "What does the model send back": Step 4's text says
+   "F on the lobe and (1 − F) on the diffuse, 1.003 square on", and its terminal prints 1.003 (make.out line 6).
+   Fix: ask Q2 at an angle Step 2 does not print (65 degrees: 1 - 0.4226 = 0.5774, ^5 = 0.0642, x 0.96 + 0.04 =
+   0.1016; F0 plus the whole power 0.1042, so a tolerance of 0.002 refuses it), or tie it to Q1's angle stated
+   another way. For Q5, ask the sum at 60 degrees with numbers Step 4 does not print, or move Step 4's column after
+   the question.
+
+3. E (Step 10, Q3 worked answer) "95 + 15 = 110, against the 109 that model draws there (Step 7, "no F")". Step 7
+   shows make.out lines 11-15 and 16-22: differences ("no F" 40 at (126, 117)) and pass counts, not the colour 109.
+   The rgb (109, 68, 56) is printed only on make.out line 34 (not on the page) and in Step 11's answer, which is
+   held. Fix: cite "the answer below, 'no Fresnel'", or show make.out 33-36 in Step 7.
+
+4. S (Step 11, fourth bullet) "F up to 0.006 too large, as in the second question": the second question shows
+   0.005 (0.1633 against 0.1584). Both are true, the 0.006 over the patch and the 0.005 at 70 degrees. Say "about
+   0.005 at 70 degrees (the second question), up to 0.006 over the patch".
+
+Checked and right (no finding): every rgb and count in the answer's mistake list against variants.out (no Fresnel
+2/5 (109, 68, 56); F0 on lobe 2/5 (94, 59, 50); N.V 2/5 (157, 125, 117); N.L 3/5 (128, 92, 82); whole diffuse 1/5;
+F both 1/5 (15, 11, 10); 1 - F0 2/5 (152, 112, 101); cos for 1 - cos 2/5 (107, 67, 56); power alone 3/5
+(131, 95, 85); F0 + whole power 4/5 0.4198, most off 2; power 4 2/5 (158, 126, 117); power 6 2/5 (129, 92, 82); no
+factor 2/5 (176, 141, 131); lobe x albedo 2/5 (110, 61, 48); H unnormalised 1/5 (70, 41, 33); F of L.H 5/5 within 1;
+no max 5/5 identical). Step 9's "21 too bright", "40 too dark", "15 too bright", "71 too dark" against make.out 13-15.
+Q1-Q5 arithmetic (questions.out). Lesson 35 Steps 2 and 6 and its Going deeper say what this page cites. Kept: every
+@why and @seen fact of the old Steps 9-11 is in Step 9's bullets or the answer. Nothing dictated outside the held
+parts: Step 9 is maths, and the practice rules are in words. Sufficient: the task, Step 9 and Step 8's constants give
+every number the checks need.

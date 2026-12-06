@@ -1,0 +1,75 @@
+REVIEW1 of Lesson 64 "Wave-level algorithms" (independent reviewer, 7 November 2026)
+
+SUMMARY: The sort, its keys, every expected.spec pixel, the variants table, the measured counts, the figures and fixits
+63a and 64a check out. One error: Step 7's "Compare with mine" shows a reference app whose first comment line still says
+"Lesson 63, ballot, shuffle and clustered". One gap: the first of the three barriers is taught with no reason, and it has
+none. Each invocation's first read is its own write; removing it passes every check, and on reasoning it is redundant.
+The rest are wording a learner could misread: "each bit of a key from 0 to 6", "the number of 0 bits before it", "the
+largest key's 7".
+
+What I ran
+- Read lesson.md, the built page, measure64.cpp (its kernel and modes), make.sh, make.out (9 lines), variants.py/.out
+  (6 variants), sim/ step-0/7/8/9/10 and summary.json, answer/ (identical to reference_apps/lesson64 apart from the
+  Step 8 "until 9" marker line), apps/lesson64/README.md and expected.spec, diagrams.py.
+- By hand: group 0's keys 4p % 7 (ten 0s at places 0, 7, ..., 63; the first 1 at place 2; the last 6 at 61); group 1's
+  nine 0s (places 4, ..., 60); group 3's last 6 at place 59. Every expected.spec pixel follows. The split figure (0 4 1 5
+  2 6 3 0 -> 0 4 2 6 0 1 5 3) and the passes figure (5 2 6 3 -> 2 6 5 3 -> 5 2 6 3 -> 2 3 5 6) are right. Fixit 64a's
+  backwards-bit order 0, 4, 2, 6, 1, 5, 3 and its columns 10, 37 and 63 are right.
+- The Step 5 table against variants.out: every row's stage, count and pixels.
+- shadertool (scratch copy of the course) with apps/lesson64/expected.spec: the reference shader 11/11. The reference
+  without the barrier() after the keys are first written: 11/11, 3 runs out of 3.
+- verify_fixits (scratch copy) for 63a (the warm-up) and 64a (this lesson's): both ok.
+- check_api_names.py: 0 flagged. The four figures rendered (playwright): no overlaps, nothing outside the viewBox.
+
+Findings
+
+1. E - the page, Step 7 "Compare with mine" (from reference_apps/lesson64/main.cpp and answer/main.cpp line 1): "//
+   Reference app - Lesson 63, ballot, shuffle and clustered. Follows apps/lesson64/README.md ...". This is Lesson 64's
+   app. The diff with lesson63/main.cpp shows only the README path, log category, Arguments and application name were
+   changed.
+   Fix: "// Reference app - Lesson 64, wave-level algorithms. Follows apps/lesson64/README.md ...". Rebuild the page.
+
+2. G - lesson.md line 130-131 (Step 8, What you write 3, "...; barrier()"), line 74 (Step 4: "Three in the code: the one
+   after the keys are first written, ..."), and no why row for it. The first barrier has no reason given, and none
+   exists. Before the pass's first barrier, each invocation reads keyAt[place] and fromAt[place], which it wrote itself
+   (program order). No invocation reads another's initial value, and no one writes another's place, until after the
+   pass's first barrier, which every initial write precedes. Measured: the reference without it passes 11 of 11 (3 runs).
+   A course whose rule is "a reason per decision" teaches a barrier as if it were needed.
+   Fix: drop it (then "Two in the code, reached three times each", and remeasure make.out line 9, which would say 2).
+   Or keep it and say what it is for: none is needed here; a pass that read a neighbour's key first would need it.
+
+3. S - lesson.md line 17-18 (@outcome) and expected.spec hint "one for each bit of a key 0 to 6": "three passes, one for
+   each bit of a key from 0 to 6" can be read as bits 0 to 6, seven passes. Fix: "three passes, one for each of the three
+   bits of a key (keys are 0 to 6)".
+
+4. S - lesson.md lines 33-34 (Step 1) and figure `split`: "A key whose bit is 0 goes to the number of 0 bits before it";
+   the figure says "A 0 bit goes to the count of 0 bits before it". It is the key that moves, and "0 bits before it" can
+   be read as zero bits inside the key. Fix: "A key whose bit is 0 goes to the place numbered by how many keys before it
+   also have a 0 there; a key whose bit is 1 goes after all of those, plus the keys before it whose bit is 1."
+
+5. S - lesson.md line 87 (Step 5 table): "(63, 1), 4 where the largest key's 7 belongs". The picture holds n + 1: the
+   largest key is 6, its grey is 7. Fix: "(63, 1), grey 4 (key 3) where 7 (key 6) belongs".
+
+6. S - lesson.md line 60 (Step 3): "Every mistake broke both rows, and two of them show what the rows are for." Which
+   two, and what each row is for, is left to the reader. Fix: "The ones in reverse order show why row 2 is there: the
+   order of equal keys, stability. The highest bit first shows why the order of the passes matters."
+
+7. S - figure `split` ("Lesson 63's compaction, twice: once for the keys whose bit is 0, once for the rest") and README
+   ("each pass of the split is two of them"), against Step 8's why "place - zerosBefore | ... no second ballot". Both are
+   true in a sense (two compactions, one ballot), but side by side they read as a contradiction. Fix: in the figure,
+   "Lesson 63's compaction for the zeros; the ones' places follow from the same count, with no second ballot".
+
+8. S - lesson.md lines 67-70 (Step 4): the end-of-pass barrier is explained only for the keys ("the writes all done
+   before the next pass reads"). It also keeps the next pass's write of zeros[gl_SubgroupID] from overtaking this pass's
+   slower invocations, which still read every zeros[k]. Fix: add "and every zeros[k] read before the next pass writes
+   the counts again".
+
+9. S - Step 8's @seen ("One check passes, row 0's: after one pass the keys are split by bit 0 only, the even keys first,
+   not sorted"). It is right; it could also say that row 2 shows the split was stable (the even keys' places in order),
+   the one property a single pass already has. Optional.
+
+Not a problem (checked): make.out lines 1-9 and the page's reading of them (148/164, 144/179, 223/251, 190/249, 231/254);
+summary.json (0: stage 2, 7: stage 3, 8: 1 of 9, 9: 9 of 9) matches the page. "The barrier check passes without the
+second barrier" holds (variants.out: the no-end-barrier run reaches stage 5). The Lesson 62/63 references (place,
+compaction) hold, as do fixit 63a's hints and Lesson 64 Step 2 for fixit 64a's hint1. Shader lesson: no engine
+test-process concerns.

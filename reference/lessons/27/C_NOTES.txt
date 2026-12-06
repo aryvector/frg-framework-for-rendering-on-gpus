@@ -1,0 +1,114 @@
+JOB C notes, Lesson 27 "Texture coordinates and addressing" (11 November 2026)
+Shape: Work it out (as Lesson 09). Originals kept beside: lesson.md.preC, diagrams.py.preC, lesson27.spec.preC,
+shaders.preC/, sim.preC/, images.preC/ (the old 27-step-10.png and 27-step-11.png, moved out of the course).
+
+WHAT CHANGED
+- Part 3 "Build it" (Steps 10 to 12, three edits with @write/@why) became "Part 3 · Work it out":
+  Step 10 · The wrap, whole {background}: the five moves as maths, a symbol table, one bullet per move with every
+    reason the old @why rows gave (textureSize not 8, floor not int(), abs(i) % n and counting back, the -2147483648
+    exception, wrap the number not the coordinate, mirror formula parts, each axis on its own, texelFetch and no
+    clamp at the end). The mirror figure moved here, below the list (a figure inside a list item broke the list).
+  Step 11 · Work it with numbers {think}: six @question blocks.
+  Step 12 · Your shader {think}: @practice (declarations given, Step 7's Repeat named as the one given piece, rules,
+    the edge cases the checks test, @image 27-wrap.png, command, Done when), @hint, @answer = shaders/step-12.frag
+    from the first comment to the end (checked: the block is a substring of the file), its reasons, the old Step 12
+    @seen measurement (@terminal renders/make.out 40-42), and the measured mistakes.
+  Step 13 · Run the checks: unchanged (its "Done when" three things still stand; Step 12 points at them).
+- Step 4: "Step 10's picture shows exactly that" now shows the picture: @image 27-clamp.png, rendered from
+  shaders.preC/step-10.frag (pixel-identical to the variant "clamped, not wrapped" and to its check image).
+- Header time, Before you start (outcome and Time): six questions and one shader of your own, no lines given.
+- diagrams.py: route() now Steps 1 to 8 / Step 9 / Steps 10 to 12 / Step 13 "13 of 13 checks". mirror() rewritten
+  in words only (it held code lines): "first: i mod 2n, less n", "then: mirror it", "last: n - 1, less that".
+- Term links: "moves" (C++ move) and "quad" (2 by 2 quad; here the full-screen quad) wrapped [[...]] in Part 3.
+- shaders/: only step-12.frag (unchanged) is left; sim re-run: step 12 13 of 13, final 13 of 13.
+- Spec: not changed.
+
+EVERY NUMBER ON THE NEW PART, AND ITS RUN
+- Questions: turn/questions.py -> turn/questions.out (re-run, identical).
+- Variant counts and pixels: turn/variants.py -> turn/variants.out (18 runs).
+- 27-wrap.png, 27-clamp.png: shadertool --headless --size 240 240 --texture shader-specs/texels.png --filter nearest
+  --no-mips --address clamp clamp; each ImageChops bbox None against the variant run's .frg_check.png.
+- "OpBranchConditional 2, OpSelect 0" and "0 of 57600" against the GPU's sampler: renders/make.out 40-42 (old run,
+  step-12.frag unchanged).
+
+QUESTIONS: answer, tolerance, and the wrong answers it excludes (questions.out)
+1. column at pixel (75, 85): 7, tol 0.1. Wrong: 0 (int(), or clamp), 1 (abs only), -1 (sign-keeping remainder).
+2. column at pixel (5, 85): 0, tol 0.1. Wrong: 1 (int()), 8 (no r != 0 guard), 7 (mirrored).
+3. row at pixel (85, 5): 7, tol 0.1. Wrong: 0 (repeat, clamp, mirror not turned round), 6 (int()).
+4. green at pixel (85, 235): 16, tol 1. Wrong: 240 (clamp, repeat).
+5. Repeat(-17, 8): 7, tol 0.1. Wrong: -9 (wrap A), -1 (sign-keeping), 1 (abs only), 0 (clamp).
+6. MirroredRepeat(24, 8): 7, tol 0.1. Wrong: -9 (wrap B), 0 (repeat, not turned round). Clamp also gives 7 (said
+   on the page, with i = 25 as the case where it parts: mirror 6, clamp 7).
+All answers are 0 or more on purpose: the field is inputmode="decimal", and a phone's decimal keypad may have no
+minus key. Checked on the built page with Playwright: each answer gives "Right."; each wrong answer above gives
+"Not yet".
+
+MISTAKES MEASURED (variants.out), each alone in the answer, against shader-specs/lesson27.spec
+  int() in place of floor 9/13; clamped, not wrapped 8/13; repeat on both axes 8/13; mirrored repeat on both axes
+  9/13; the rules swapped 5/13; Repeat without r != 0 12/13 (pixel (5, 85) black); abs only 11/13; mirror(a) as
+  abs(a) 8/13; not turned round 3/13; texture() with the bound sampler 6/13.
+  PASS 13/13, each pixel-identical to the answer (0 of 57600 differ): plain %, ((i % n) + n) % n, wrap A, wrap B,
+  a hard-coded 8, the two sizes swapped, the coordinate wrapped in floats. The page says each passes and why it is
+  still wrong.
+Gaps considered (first round): SUPERSEDED, see FIX ROUND below. The first round's reasons for leaving wraps A and B,
+the hard-coded 8 and the swapped sizes were wrong (REVIEW_C finding 5): one scroll and one texture catch all four.
+
+NOT VERIFIED HERE / FOR THE MAINTAINER
+- Every measurement is on the course's GPU (lavapipe); the page already says where another GPU may differ (% of a
+  negative number, invalid-texel reads).
+- Step 7 keeps the Repeat function's code in a background step (as 09 keeps lines in its background steps); the
+  practice names it as the one given piece. If the learner wants no lines anywhere, Step 7 would need rewriting.
+- Independent review (maintainer rule 6) not done: I could not start a separate agent. It is still owed.
+- Built: python3 lessonkit/lesson.py; tools/check_api_names.py 0 flagged; check_prose 0 faults; check_diagrams 0
+  problems; tools/term_links.py read for Part 3; Playwright at 390 (no page sideways scroll; figures scroll in their
+  own box as on 09) and 1280, held parts opened.
+
+
+FIX ROUND (REVIEW_C.txt, 11 November), with the coordinator's decisions
+Backups of this round's starting state: beforeR/ (lesson.md, lesson27.spec, step-12.frag, measure27.py, make.out,
+questions.*).
+
+1 G (seven passing mistakes) - fixed, measured (turn/variants.out, 22 runs, each against both specs):
+  - The task scrolls: uv = v_uv x 3 - 1 - u_time, with Lesson 04's push-constant block given in Step 9 (checked
+    against 04's lesson.md). At time 0 nothing on the first spec changes.
+  - shader-specs/texels-6x4.png (made by turn/make_textures.py; ImageChops bbox None against the reviewer's file).
+  - shader-specs/lesson27-far.spec, `lesson T27`. DEVIATION from the decision "the reviewer's three pixels at time
+    2": I kept the three pixel positions but render at time 3. Reason, measured: two copies is one period of both
+    wraps, so at time 2 a shader that leaves out the scroll draws exactly the right picture, and the task's scroll
+    rule would have no check (the brief: every rule the task states has a check). At time 3 (an odd number of copies)
+    mirrored repeat is upside down against time 0. The three pixels at time 3 still catch A, B, the hard-coded 8 and
+    the swap (each 0 of 4), and a fourth pixel, (125, 125), says it in its title: "the middle of the picture is
+    upside down". Colours re-derived and measured: (6, 229) (16, 112, 96), (233, 9) (176, 16, 96), (233, 229)
+    (176, 112, 96), (125, 125) (112, 48, 96). The answer at time 3 equals the GPU's own sampler (REPEAT, MIRRORED
+    REPEAT) at every pixel: "0 of 57600" (variants.out, last block). Scroll left out: 16 of 16, 0 of 4.
+  - Signed %: lesson27.spec gains `forbids OpSMod` and `forbids OpSRem` (and `forbids OpImageGather`, so the rule
+    "nothing reads through the sampler (texture(), textureLod(), textureGather())" has a check for each instruction;
+    textureProj's instruction is not in shadertool's table, said in Step 13). Main spec: 16 checks. The answer's line
+    is `int r = int(uint(abs(i)) % uint(n));` (spirv-dis: one OpUMod, no OpSMod/OpSRem). abs(i) % n, plain i % n
+    and ((i % n) + n) % n: 15 of 16 (only "No % on signed integers"), every pixel the answer's. The rule's reason
+    quotes GLSL 4.50 rev 7, section 5.9 (downloaded from KhronosGroup/OpenGL-Registry on GitHub, pdftotext):
+    "If both operands are non-negative, then the remainder is non-negative. Results are undefined if one or both
+    operands are negative." Step 7 says plainly this GPU's signed % wraps correctly, so only the method check sees it.
+  - uint(i) % uint(n) (the shortcut under the new rule): 16 of 16, 0 of 4.
+  - Float wrap kept as "passes, and why": 16 of 16 and 4 of 4, pixel-identical in both scenes. The page says it is
+    caught only where the coordinate down is an odd whole number, which (2x + 1)/160 never is.
+  - Only the float wrap passes both specs now.
+2 E (Repeat code in Step 7) - fixed: the code is gone; the rule is in words (remainder of |i| on unsigned values,
+  counted back, 0 stays 0) with the worked values; Step 12 no longer says "copy it in". The code is only in @answer.
+3 E (Questions 1-4 answered by Step 4's table) - fixed: Q1-Q4 are now in the far scene (time 3, texels-6x4.png),
+  which no table or figure prints. Q1 column at (233, 229) = 5, tol 0.1, refuses 0 (int()), 1 (not counted back,
+  sizes swapped), 7 (hard-coded 8), -1 (A). Q2 column at (6, 229) = 0, tol 0.1, refuses 1 (int()), -18 (A), 6 (no
+  r != 0). Q3 row at (125, 125) = 1, tol 0.1, refuses 2 (repeat, not turned round, no scroll, swapped), 0 (int(),
+  clamp), 9 (B). Q4 green at (233, 9) = 16, tol 1, refuses 0 (B, black), 48 (int()), 112 (not turned round, swapped).
+  Q5, Q6 kept (-17 and 24, not printed above them). turn/questions.py -> questions.out; every answer agrees with the
+  GPU's colours in variants.out. Checked on the built page: each answer "Right.", each refused value "Not yet".
+4 E (renders/ ships the answer) - fixed: renders/.noship lists measure27.py and make.sh; ship_lessons.py 27 removed
+  both from lessons/renders/27 (make.out and three.frag stay; three.frag is texture() only).
+5 E (notes' gap claims) - corrected above.
+6 S (quad) - taken: "the coordinate shadertool sends in its full-screen mode".
+7 S (outcome "no lines given") - taken: true now, with finding 2 fixed; the outcome names both specs' counts.
+Also, for rules added to the brief since: every main-spec hint rewritten so none prints an answer line; measure27.py
+updated to the new answer (Repeat row on uint; wraps A and B run against both specs) and make.sh re-run: make.out
+lines 1-42 unchanged, lines 43-53 now show A and B at 16 of 16 and 0 of 4 (Step 13 cites 43-53).
+Counts on the page: outcome, Step 9, Step 12, Step 13 ("all sixteen", "the four of the second set"), route figure
+"16 and 4 checks", @tests +3 rows. sim re-run: step 12 16 of 16.

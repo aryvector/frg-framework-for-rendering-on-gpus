@@ -1,0 +1,143 @@
+REVIEW_B of Lesson 32 "Push descriptors, dynamic offsets and descriptor copies" (independent reviewer, 11 November 2026)
+
+SUMMARY: The seven build steps are sound: the shape and part order are right, every rule's exact string matches the
+answer, every test expectation quoted in a reason but one (finding 3) matches the test body, the VUIDs and quotations check out, and the
+figures hold no code. Open: 3 E (Step 16 says "four" uint32_t fields where there are five, twice; Step 16's job says
+neither function returns anything, but MakeDescriptorCopy returns the structure; Step 13 says the test expects a
+message "starting" with text it only searches for), 6 G, 7 S. The sim/ terminal output in Part 2 still shows the old
+paths (sim/ from 8 November).
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/32 /home/you/gpud-course --out /tmp/work-0/rv/32.html:
+  builds. Page text taken with playwright (every held part opened), /tmp/work-0/rv3236/32.txt. The 9 figures
+  screenshotted (/tmp/work-0/rv3236/f32_*.png): the three Part 3 figures (validate_offsets, push_steps,
+  validate_copy) were read box by box. None holds code. Yes and no sit on the right branches.
+- A script checked the order of parts in every build step (job, idea, [figure], rules, checks, hint, pseudo, mine,
+  seen: all seven right) and the pseudocode lines (none over 76 characters).
+- grep of lesson.md: no @write, @why, frg/include/frg, `frg/X.hpp`, #include, include lists, src/X.cpp without module.
+- diff against /tmp/work-0/backupB/32.lesson.md: every old @why reason is in a rule's reason, and every @write item
+  is in the pseudocode or a rule.
+- Every rule and every pseudocode string compared with answer/src/Descriptors/DescriptorCommands.cpp, and every
+  "the test ..." clause with the CHECKs of frg/tests/Test32PushDescriptors.cpp.
+- sim/summary.json: the tests new at each step (10: 3, 11: 2, 12: 1, 13: 2, 14: 2, 15: 1, 16: 1), as the page lists.
+  sim/chunks.json: each step's code is word for word in the answer (whitespace aside).
+- Every VUID on the page looked up in /usr/share/vulkan/registry/validusage.json (script
+  /tmp/work-0/rv3236/vuids.py). All are there with the texts quoted, except 12533 and 12534, which the page says are
+  Vulkan 1.4's and not in 1.3.275 (true: absent). The header's 01920 and 04887 are srcSet- VUIDs; the page gives no
+  prefix, which is right.
+- Specification quotations checked in /tmp/work-0/vkdocs-1.3.275/chapters: "The value must be a power of two"
+  (limits.adoc 618), "must be defined at runtime by" / "a supported device extension in the case of
+  physical-device-level functionality" (fundamentals.adoc 1166-1173), "the immutable samplers are pushed, rather than
+  the samplers in pDescriptorWrites" (descriptorsets.adoc 5101), writes done before copies (descriptorsets.adoc 3231),
+  maxPushDescriptors minimum 32 (limits.adoc 5078), and the minimums of 8 and 4 dynamic buffers (limits.adoc 4983-4985).
+- Cross-references checked in the other lessons: Lesson 31 Step 11 MakeWrites, Step 13 Update, 02752 in
+  ValidateDescriptorWrites; Lesson 30 Step 13 ValidateDescriptorSetLayout, Step 15 AddFromReflection, Step 6
+  maxPushConstantsSize; Lesson 17 Step 14 sorting; Lesson 05's log (LogError, LogCategoryName, End, and
+  operator<<(LogMessage&, const Error&) in Core/Log.hpp).
+- renders/make.out and renders/mutations.out read against every "measured" sentence.
+- tools/check_api_names.py (course pages): flags 1 mention, on Lesson 88, none on this lesson.
+Not run: TestEngine, verify_engine.sh or the simulator (by instruction).
+
+Findings
+
+1. E, Step 16, @idea and the first @rule. The idea says "four `uint32_t` fields side by side", and the rule's reason
+   says "Four of the fields are `uint32_t` next to each other, so crossing two compiles". DescriptorCopy
+   (Descriptors/DescriptorCommands.hpp 104-111) has five uint32_t members side by side: srcBinding, srcElement,
+   dstBinding, dstElement, count. In VkCopyDescriptorSet they are in two runs (srcBinding, srcArrayElement; then
+   dstBinding, dstArrayElement, descriptorCount). The test itself uses five numbers, 1 to 5. "Four" comes from the old
+   text, and it is still wrong. Fix: "five `uint32_t` fields side by side in the engine's struct (and in two runs in
+   Vulkan's), so crossing any two still compiles".
+
+2. E, Step 16, @job: "Neither checks anything (that is Step 15) or returns anything." MakeDescriptorCopy returns a
+   VkCopyDescriptorSet (its signature, and the job's own first sentence). Fix: "Neither checks anything (that is Step
+   15) or can fail; CopyDescriptors returns nothing."
+
+3. E (small), Step 13, the rule on the binding flags: "expects exactly one message, starting "binding 0 has an
+   update-after-bind"". The test (line 274) uses Says(), which is `p.find(text) != npos`, so it checks that the
+   message contains the text, not that it starts with it. This is the kind of mistake the first review's lessons name
+   ("Quote what the test compares"). Fix: "and expects exactly one message (f.size() == 1), containing "binding 0 has
+   an update-after-bind" and 03003".
+
+4. G, Step 13, the first rule (MaxPushDescriptors answers 0 without the extension). The reason ends "Not measured: the
+   course's GPU lists the extension, so the 0 is never seen here." That says it was not measured, but not that no
+   test catches it: a MaxPushDescriptors without the extension check passes "The push descriptor limit is read from
+   the device" (it makes its device with the extension). The brief's rule asks for "checked only by reading it".
+   Fix: add "No test can catch a missing check: checked only by reading it." Also list it in B_NOTES among the
+   mistakes no test catches.
+
+5. G, Step 16, the rule "every copy of the list in one `vkUpdateDescriptorSets`, in the list's order". The only test
+   passes one copy (line 417), so one call per copy, or the wrong order, passes. Fix: add "The test copies one
+   descriptor: checked only by reading it." Also add it to B_NOTES's list of untested mistakes; a CHECK with two
+   copies would catch it.
+
+6. G, Step 14, the rule "no writes is ErrorCode::InvalidArgument ..., and nothing is recorded". The reason says the
+   test expects "nothing recorded and no validation error". The test checks the code and "arraylength" (lines
+   313-317). "Nothing recorded" is seen only through the validation layer (make.out 14-15: a push of no writes is
+   reported). Without the layer, a push that records a zero-write push and also returns InvalidArgument passes. Fix:
+   "...and expects InvalidArgument with arraylength in the detail; a push of no writes recorded anyway would be
+   reported by the layer (Step 5), so 'nothing recorded' is checked only where the layer is installed."
+
+7. G, Step 10, @rules, third rule: "`DynamicStride` rounds `size` up ... with a mask: `(size + alignment - 1) &
+   ~(alignment - 1)`". That is the answer's return line, outside the held parts (check 4: not dictated). The idea
+   already explains it in words ("add one less than the alignment, then clear the bits below it"), and the pseudocode
+   holds the expression. Fix: "`DynamicStride` rounds `size` up to the next multiple of `alignment` with a mask, not
+   a division", and leave the expression to the pseudocode.
+
+8. G, Part 2 (Step 9), @terminal sim/step-0.txt 3-8 and 33-48. The output says "in src/DescriptorCommands.cpp" and
+   lists "src/DescriptorCommands.cpp". The prose above it says frg/src/Descriptors/DescriptorCommands.cpp. The sim/
+   files are from before the module layout: sim/step-0.txt 2026-11-08 07:07:54, chunks.json 2026-11-08 07:04:11,
+   summary.json 2026-11-08 07:09:29 (unchanged when I finished). The page will be right once sim/ is regenerated in
+   the module layout. Until then the output and the prose disagree, and the learner may look for src/X.cpp. No code
+   label on this page shows the old path; the labels appear only in Part 2's output.
+
+9. G, Step 11, the rule "the count first, and alone ... and nothing else". The reason gives the pairing argument. It
+   leaves out the concrete danger: code that goes on after a wrong count reads past the end of `offsets` (the test's
+   `{}` and one-offset cases need two), which is undefined behaviour, not a reliable test failure. The test checks
+   only that 00359 is present, not that it is alone (`Says`). Fix: add "Going on would also read past the end of the
+   span: with one offset for two, `offsets[1]` does not exist. The test looks for 00359 and does not count the
+   messages, so stopping is checked only by reading it."
+
+10. S, Step 14, the rule "the writes are `writer.MakeWrites(VK_NULL_HANDLE)`": "makes for `Update` (Step 13)". On this
+    page "Step 13" reads as this lesson's Step 13, the push limit. The old text had the same. Fix: "for `Update`
+    (Lesson 31, Step 13)".
+
+11. S, Step 14, the rule "the pointer is checked before the writes": "that test pushes an empty writer on such a
+    device". "That test" has nothing to point back to inside the rule (the old text said "the next test"). Fix:
+    "the test "A push on a device without the extension is refused, naming it" pushes an empty writer on such a
+    device and expects FeatureUnsupported."
+
+12. S, Step 10, @hint: "A range-`for` over the bindings, and one `||` of two comparisons, are the first two
+    functions." The order is reversed: the first function, IsDynamicBuffer, is the `||`, and the second,
+    CountDynamicOffsets, is the loop. A learner may match them the wrong way round. Fix: "IsDynamicBuffer is
+    one `||` of two comparisons; CountDynamicOffsets is a range-`for` over the bindings."
+
+13. S, Step 14, @pseudo: the two exact strings are split across lines in the middle of a word group, for example "(DeviceBuilder::AddRequiredExtension(" then
+    "VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))". A learner who copies from the pseudocode can bring in a line break or a
+    space inside the string. The tests read only substrings that survive this ("VK_KHR_push_descriptor",
+    "AddRequiredExtension", "arraylength"), and the rule gives each string whole. Fix (optional): split with " + "
+    between quoted pieces, as Step 11's and Step 13's pseudocode do, so that no quoted string runs across a line break.
+
+14. S, Step 15, the second rule's reason: "...and the layer installed here says nothing of a copy from a binding of
+    count 0 (Step 8): the check is again the only report." It sits in the destination rule (12534). Step 8 measured
+    only a copy FROM a binding of count 0 (make.out 53-55). The copy INTO one (12534) was not measured, though neither
+    VUID is in 1.3.275's registry. Fix: "...says nothing of a copy from a binding of count 0 (Step 8; a copy into one
+    was not measured, and neither VUID is in the 1.3.275 registry)".
+
+15. S, Step 11, the rule "the bindings are sorted as pointers, not copies". It is a design choice, and no test can
+    see it, since copies would pass too. The reason does not say so. Fix (optional): add "a copy would pass the tests
+    too: this is about cost, not correctness."
+
+16. S, Step 13 has real logic (the extension check first, then the chained query), and Step 16 a translation. Neither
+    has a figure, which is allowed. Step 13's extension check with its early 0 is the one branch a small figure could
+    show, in the style of push_steps. Not required.
+
+Checked and found right (no action)
+- Every exact message string in Steps 11, 13, 14 and 15 is the answer's, character for character (rules and
+  pseudocode).
+- Every "the test ..." clause in Steps 10 to 16 matches the test body: inputs, limits (256/64), offsets (256,64,128;
+  64,128,256), counts (1 and 31 at limits 32/31), h.size()==1, f.size()==1, the twelve ValidateDescriptorCopy cases,
+  the decoy set at index 1, MakeDescriptorCopy's 1..5, and the GPU tests' validation watches. One exception is
+  finding 3.
+- The three @checks notes agree with the @seen notes: Step 16's note that MakeDescriptorCopy's field check sits after
+  FRG_REQUIRE_GPU is true (test line 385).
+- The outcome's counts: 11 functions (sim/step-0.txt lists 11), 5 GPU tests, 3 that watch the layer.

@@ -1,0 +1,18 @@
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+// Lesson 153, cooperative matrices: the portable path. C = A x B: A is 8,192 x 16 (each pixel's 4 x 4 neighbourhood, fp16), B is
+// 16 x 16 (sixteen 4 x 4 filters, fp16), C is 8,192 x 16 in fp32. One invocation per element of C: sixteen fp16 x fp16 products,
+// each exact in fp32, summed in fp32. It runs on any GPU with 16-bit storage, and it is the answer the cooperative path must match.
+layout(local_size_x = 16, local_size_y = 4) in;
+layout(set = 0, binding = 0, std430) readonly buffer MatrixA { float16_t v[]; } a;     // row-major, 8,192 x 16
+layout(set = 0, binding = 1, std430) readonly buffer MatrixB { float16_t v[]; } b;     // row-major, 16 x 16
+layout(set = 0, binding = 2, std430) writeonly buffer MatrixC { float v[]; } c;        // row-major, 8,192 x 16
+
+void main() {
+  const uint col = gl_GlobalInvocationID.x, row = gl_GlobalInvocationID.y;
+  if (col >= 16u || row >= 8192u) return;
+  float sum = 0.0;
+  for (uint k = 0u; k < 16u; ++k) sum += float(a.v[row * 16u + k]) * float(b.v[k * 16u + col]);
+  c.v[row * 16u + col] = sum;
+}

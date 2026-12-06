@@ -1,0 +1,29 @@
+//@@ step 8
+#version 460
+#extension GL_EXT_mesh_shader : require
+// Lesson 90: one task workgroup, one invocation a meshlet. Each keeps its meshlet when its bounds reach the region,
+// writes the survivors' numbers into the payload, and the workgroup launches one mesh workgroup for each.
+layout(local_size_x = 16) in;
+
+struct Payload { uint meshlets[16]; };
+taskPayloadSharedEXT Payload payload;
+
+vec2 MeshletCentre(uint i) {   // shared with the mesh shader's grid: keep them identical
+    return vec2(-0.75 + 0.5 * float(i % 4u), -0.75 + 0.5 * float(i / 4u));
+}
+
+shared uint survivors;
+
+void main()
+{
+    const uint i = gl_LocalInvocationIndex;
+    if (i == 0u) survivors = 0u;
+    barrier();   // the count is 0 before anyone adds to it
+
+    const vec2 c = MeshletCentre(i);
+    const vec2 nearest = clamp(c, vec2(-0.5), vec2(0.5));
+    if (distance(c, nearest) <= 0.2) payload.meshlets[atomicAdd(survivors, 1u)] = i;   // a slot of its own
+    barrier();   // every survivor counted and written before the count is read
+
+    EmitMeshTasksEXT(survivors, 1u, 1u);   // every invocation, the same count
+}

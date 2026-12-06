@@ -1,0 +1,30 @@
+#version 450
+// Frustum culling, with the frustum frozen smaller than the screen so the
+// result is visible: anything drawn outside the central region shows the cull
+// kept something it should not have.
+layout(local_size_x = 64) in;
+struct DrawCommand { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
+layout(set = 0, binding = 0) writeonly buffer Commands { DrawCommand cmds[]; };
+layout(set = 0, binding = 1) buffer Count { uint drawCount; };
+
+const uint  kObjects   = 64u;
+const float kRadius    = 0.15;          // bounds: larger than the shape actually drawn
+const vec2  kRegionMin = vec2(-0.5);    // the frozen frustum
+const vec2  kRegionMax = vec2( 0.5);
+
+vec2 ObjectCentre(uint i) {
+  return vec2(-0.875 + 0.25 * float(i % 8u), -0.875 + 0.25 * float(i / 8u));
+}
+
+void main() {
+  uint i = gl_GlobalInvocationID.x;
+  if (i >= kObjects) return;
+  vec2 c = ObjectCentre(i);
+  // A circle against a box: how far is the centre from the nearest point of it?
+  vec2 nearest = clamp(c, kRegionMin, kRegionMax);
+  bool visible = distance(c, nearest) <= kRadius;
+  if (visible) {
+    uint slot = atomicAdd(drawCount, 1u);
+    cmds[slot] = DrawCommand(3u, 1u, 0u, i);   // firstInstance carries the object
+  }
+}

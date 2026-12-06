@@ -1,0 +1,62 @@
+"""Lesson 62's figures."""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import COL, Svg, flow  # noqa: E402
+
+INK, SOFT = '#2D3748', '#718096'
+
+
+def route():
+    s = Svg(760, 92, 'l62-route')
+    boxes = [(160, ['Steps 1 to 6', 'subgroups, measured'], 'purple'), (84, ['Step 7', 'the files'], 'grey'),
+             (120, ['Step 8', 'the program'], 'blue'), (120, ['Step 9', 'the sum'], 'green'), (120, ['Step 10', 'running totals'], 'green'),
+             (76, ['Step 11', 'run'], 'grey')]
+    x = 10
+    for k, (w, text, col) in enumerate(boxes):
+        if k:
+            s.arrow(x - 9, 47, x - 1, 47)
+        s.box(x, 22, w, 50, text, col, 11, bold_first=True)
+        x += w + 10
+    return s.html()
+
+
+def subgroups():
+    """Steps 1 and 2: a group of 64 on the course's GPU, as 8 subgroups of 8, and each value's place."""
+    s = Svg(760, 200, 'l62-subgroups')
+    s.text(20, 22, 'a group of 64 invocations, here: gl_NumSubgroups 8, gl_SubgroupSize 8; the places each subgroup holds', 12, INK, bold=True)
+    for k in range(8):
+        x = 20 + k * 90
+        s.box(x, 36, 86, 44, [f'subgroup {k}', f'{k * 8} to {k * 8 + 7}'], 'blue' if k % 2 == 0 else 'green', 10, bold_first=True)
+    s.text(20, 110, 'place = gl_SubgroupID x gl_SubgroupSize + gl_SubgroupInvocationID: subgroup 2\'s invocation 5 has place 21.', 12, INK)
+    s.text(20, 132, 'Vulkan promises this for full subgroups, and nothing about gl_LocalInvocationID. Here the two agreed for', 12, INK)
+    s.text(20, 152, 'all 64 (line 4 of the output above); another GPU\'s subgroups may be 16, 32 or 64 wide, or hold other places.', 12, INK)
+    return s.html()
+
+
+def two_levels():
+    """Steps 3 and 4: the subgroup's part in one operation, the group's part through shared memory. In words, in the
+    left 350 units of 600 (Lesson 56's form), so that a phone shows it whole."""
+    return flow('l62-two-levels', [
+        ('start', ['each invocation: its value,', 'numbered by its place']),
+        ('do', ['its subgroup\'s sum, and its running', 'total in the subgroup: two', 'operations, no shared memory'], 'blue'),
+        ('do', ['one invocation of each subgroup', 'writes the subgroup\'s sum into', 'the shared totals'], 'green'),
+        ('do', ['barrier(): every total', 'written before any is read'], 'amber'),
+        ('do', ['place 0: the group\'s sum, the', 'totals of all the subgroups,', 'into row 0']),
+        ('end', ['each invocation: the totals of', 'the subgroups before its own,', 'plus its running total, into row 1']),
+    ], main_w=310, side_w=0, size=12, total_w=600).html()
+
+
+def barriers():
+    """Step 5: the barriers each invocation reaches, Lesson 58's way and this lesson's."""
+    s = Svg(760, 150, 'l62-barriers')
+    s.text(20, 22, 'barriers each invocation reaches, for one group\'s sum and running totals', 12, INK, bold=True)
+    s.box(20, 36, 120, 36, ['Lesson 58'], 'grey', 12, bold_first=True)
+    for k in range(20):
+        s.rect(150 + k * 29, 42, 22, 24, 'amber', 3)
+    s.text(150 + 20 * 29 + 4, 60, '20', 12, INK, bold=True)
+    s.box(20, 86, 120, 36, ['Lesson 62'], 'grey', 12, bold_first=True)
+    s.rect(150, 92, 22, 24, 'amber', 3)
+    s.text(180, 110, '1', 12, INK, bold=True)
+    s.text(20, 144, 'Lesson 58: 1 + 6 for the tree, 1 + 2 x 6 for the prefix sum. Five barrier() in its code; the loops run them.', 12, INK)
+    return s.html()

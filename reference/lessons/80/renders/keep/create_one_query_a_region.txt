@@ -1,0 +1,140 @@
+
+Lesson 80 · Timestamp queries
+
+  FAILED   A region past the last is a bug, and nothing is recorded for it
+           (watch).New() == 0u
+             got: 3 == 0
+             the validation layer reported 3 error(s) during this test; the
+             last: vkCmdWriteTimestamp2(): query (5) is not lower than the
+             number of queries (4) in Query pool VkQueryPool 0x40000000004.
+The
+             Vulkan spec states: query must be less than the number of queries
+             in queryPool
+             (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vk
+             CmdWriteTimestamp2-query-04903)
+
+           Why this matters
+             A timer of 3 regions has queries 0 to 5: a timestamp for region 3
+             would go past the pool (VUID-vkCmdWriteTimestamp2-query-04903),
+             and a GPU that runs it may write past the pool or crash. A bug,
+             not a failure: FRG_ASSERT, and Vulkan never sees it.
+
+           Hint
+             Begin and End: FRG_ASSERT that the region is below Regions(), and
+             return before recording anything.
+
+  FAILED   A region times the work between its begin and its end
+           dry.New() == 0u
+             got: 2 == 0
+             the layer reported what the timer recorded, so it was not run:
+             vkCmdWriteTimestamp2(): query (3) is not lower than the number of
+             queries (3) in Query pool VkQueryPool 0x40000000004.
+The Vulkan
+             spec states: query must be less than the number of queries in
+             queryPool
+             (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vk
+             CmdWriteTimestamp2-query-04903)
+
+           Why this matters
+             Lesson 80, Step 2 measured a dispatch taking longer with more
+             steps, about twice as long for twice the steps. A region around
+             65,535 groups must take longer than one around a single group.
+
+           Hint
+             Reset; Begin at TOP_OF_PIPE into query 2r; the work; End at
+             BOTTOM_OF_PIPE into 2r + 1; Read: each region's two values through
+             ElapsedNanoseconds.
+
+  FAILED   A region not written reads as nothing, and the read does not wait for it
+           dry.New() == 0u
+             got: 2 == 0
+             the layer reported what the timer recorded, so it was not run:
+             vkCmdWriteTimestamp2(): query (4) is not lower than the number of
+             queries (4) in Query pool VkQueryPool 0x40000000004.
+The Vulkan
+             spec states: query must be less than the number of queries in
+             queryPool
+             (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vk
+             CmdWriteTimestamp2-query-04903)
+
+           Why this matters
+             Lesson 80 measured queries reset and never written: unavailable,
+             their values left untouched. Asked to wait for them, a read could
+             wait for ever.
+
+           Hint
+             WITH_AVAILABILITY, no WAIT; a region whose begin or end is not
+             available is nullopt.
+
+  FAILED   Reset makes every region unavailable again
+           dry.New() == 0u
+             got: 2 == 0
+             the layer reported what the timer recorded, so it was not run:
+             vkCmdWriteTimestamp2(): query (3) is not lower than the number of
+             queries (3) in Query pool VkQueryPool 0x40000000004.
+The Vulkan
+             spec states: query must be less than the number of queries in
+             queryPool
+             (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vk
+             CmdWriteTimestamp2-query-04903)
+
+           Why this matters
+             A query must be reset before its first write and before every
+             later one: Lesson 80 measured the layer reporting
+             VUID-vkCmdWriteTimestamp2-None-03864 for a new pool's queries
+             written with no reset. After the reset the old times are gone, not
+             stale.
+
+           Hint
+             vkCmdResetQueryPool of all 2 * regions queries.
+
+
+craft
+
+
+  14 of 18 passing.
+  For file, line and expression detail:  ./TestEngine.sh 80 verbose
+
+12:50:58.810  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:58.811  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:58.824  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:58.850  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:58.851  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:58.866  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:58.889  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:58.890  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:58.904  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:58.904  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:58.904  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:58.923  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:58.924  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:58.934  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:58.952  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:58.953  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:58.963  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:58.963  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:58.963  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:58.985  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:58.986  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:58.996  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:59.014  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:59.014  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:59.024  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:59.024  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:59.024  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:59.047  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:59.048  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:59.057  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:59.076  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:59.078  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:59.089  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:59.089  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:59.089  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:59.112  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:59.113  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:59.122  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:59.140  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+12:50:59.141  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+12:50:59.149  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+12:50:59.150  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+12:50:59.150  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900

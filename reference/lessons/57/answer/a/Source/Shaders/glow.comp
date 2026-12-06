@@ -1,0 +1,53 @@
+//@@ step 14
+#version 450
+// The glow: each group copies the sky under its 16 x 16 pixels, and a halo of 6 pixels around them, into a tile in
+// shared memory, sampling it once a pixel; then each invocation adds the night, its own pixel of the tile, and the
+// average of the 13 x 13 pixels of the tile around it, times the glow.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0) uniform sampler2D sky;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D picture;
+layout(push_constant) uniform Settings
+{
+    uint  seed;    // sky.comp's
+    uint  stars;   // sky.comp's
+    float glow;    // how strongly the blurred sky is added
+} settings;
+
+const int kGroup  = 16;
+const int kRadius = 6;
+const int kTile   = kGroup + 2 * kRadius;   // 28
+shared vec4 tile[kTile * kTile];             // row after row: 784 entries, 12544 bytes
+
+// The night behind the stars: a dark blue at the top to a dark violet at the bottom.
+vec3 Night(int y, int height)
+{
+    const float t = float(y) / float(height - 1);
+    return mix(vec3(4.0, 6.0, 20.0), vec3(24.0, 12.0, 44.0), t) / 255.0;
+}
+
+void main()
+{
+    const ivec2 size = imageSize(picture);
+    // The tile's first entry is the pixel 6 up and 6 left of the group's first: the halo comes first.
+    const ivec2 corner = ivec2(gl_WorkGroupID.xy) * kGroup - kRadius;
+    for (int i = int(gl_LocalInvocationIndex); i < kTile * kTile; i += kGroup * kGroup)
+    {
+        const ivec2 q = corner + ivec2(i % kTile, i / kTile);
+        tile[i] = textureLod(sky, (vec2(q) + 0.5) / vec2(size), 0.0);   // the sky at the pixel's centre
+    }
+    barrier();                                  // every entry written before any is read
+
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= size.x || p.y >= size.y)
+        return;                                 // after the barrier: every invocation of the group reached it
+    const ivec2 here = ivec2(gl_LocalInvocationID.xy) + kRadius;   // this pixel's place in the tile
+    vec3 sum = vec3(0.0);
+    for (int dy = -kRadius; dy <= kRadius; ++dy)
+        for (int dx = -kRadius; dx <= kRadius; ++dx)
+            sum += tile[(here.y + dy) * kTile + here.x + dx].rgb;
+    const vec3 blurred = sum / float((2 * kRadius + 1) * (2 * kRadius + 1));
+    const vec3 colour = Night(p.y, size.y) + tile[here.y * kTile + here.x].rgb + settings.glow * blurred;
+    imageStore(picture, p, vec4(colour, 1.0));
+}
+//@@ end

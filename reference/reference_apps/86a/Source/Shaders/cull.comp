@@ -1,0 +1,58 @@
+#version 450
+// The test: one invocation a building. Its box's eight corners give a rectangle on the screen and the depth of its
+// nearest point; the pyramid gives the farthest depth of the wall over that rectangle, from at most four texels of
+// one level. The building is culled when even its nearest point is behind that.
+layout(local_size_x = 16) in;
+
+struct Box
+{
+    vec4 centre;
+    vec4 halfSize;
+    vec4 colour;
+};
+layout(std430, set = 0, binding = 0) readonly buffer Boxes { Box boxes[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Verdicts { uint kept[]; };   // by building: 1 for kept
+layout(set = 0, binding = 2) uniform sampler2D pyramid;                            // level 0 is 256 x 256
+
+layout(push_constant) uniform Camera { mat4 viewProjection; } camera;
+
+const uint kOccluders = 13u;   // the boxes before the first building
+const uint kBuildings = 24u;
+
+void main()
+{
+    const uint building = gl_GlobalInvocationID.x;
+    if (building >= kBuildings)
+        return;   // the last group has more invocations than there are buildings left
+    const Box box = boxes[kOccluders + building];
+
+    // The rectangle the box covers, in pixels, and the depth of its nearest corner.
+    vec2 low = vec2(1e9), high = vec2(-1e9);
+    float nearest = 1.0;
+    for (int corner = 0; corner < 8; ++corner)
+    {
+        const vec3 sign = vec3((corner & 1) != 0 ? 1.0 : -1.0, (corner & 2) != 0 ? 1.0 : -1.0, (corner & 4) != 0 ? 1.0 : -1.0);
+        const vec4 clip = camera.viewProjection * vec4(box.centre.xyz + sign * box.halfSize.xyz, 1.0);
+        const vec3 ndc = clip.xyz / clip.w;
+        const vec2 pixel = (ndc.xy * 0.5 + 0.5) * 512.0;
+        low = min(low, pixel);
+        high = max(high, pixel);
+        nearest = min(nearest, ndc.z);
+    }
+    // In texels of level 0, which are two pixels wide, kept inside the picture.
+    const ivec2 first = clamp(ivec2(floor(low / 2.0)), ivec2(0), ivec2(255));
+    const ivec2 last = clamp(ivec2(floor(high / 2.0)), ivec2(0), ivec2(255));
+
+    // The finest level at which the rectangle spans at most two texels each way. Level 7 is 2 x 2: it always does.
+    int level = 0;
+    while (((last.x >> level) - (first.x >> level)) > 1 || ((last.y >> level) - (first.y >> level)) > 1)
+        ++level;
+
+    // The farthest depth of every texel the rectangle touches there: up to four.
+    float farthest = 0.0;
+    for (int y = first.y >> level; y <= last.y >> level; ++y)
+        for (int x = first.x >> level; x <= last.x >> level; ++x)
+            farthest = max(farthest, texelFetch(pyramid, ivec2(x, y), level).r);
+
+    kept[building] = nearest > farthest ? 0u : 1u;   // behind everything there: culled
+}

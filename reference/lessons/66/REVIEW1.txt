@@ -1,0 +1,134 @@
+REVIEW1 of Lesson 66 "The render graph, part two" (independent reviewer, 7 November 2026)
+
+SUMMARY: The code, the 13 tests, the mutation count (27, all caught) and the cited make.out ranges agree with the
+evidence, and VUID 03910 is quoted correctly. But the Present row is wrong by the specification, and the page backs it
+with a reading of the layer that contradicts Lessons 26 and 36 (finding 1). Step 2 and Step 3 compare against a "course's
+table" and a "course's NeedsBarrier" that the learner never had (2). The page points to "line 12/14/22", but the terminal
+blocks show no line numbers (3). One row of the table is checked by no test (4). Total: 3 E, 4 G, 6 S.
+
+What I ran
+- Read lesson.md, the built page (text and HTML), RenderGraph.hpp, Test66Barriers.cpp, answer/src/RenderGraph.cpp,
+  refimpl.cpp (StageAccessFor, ComputeBarrierMasks), measure66.cpp, make.sh, make.out, words.out, mutations.py,
+  mutations.out (counted: 27 mutation lines, 27 CAUGHT), sim/step-0,7,10, final, upto.
+- validusage.json: VUID-VkImageMemoryBarrier2-dstAccessMask-03910 (the page's paraphrase matches the text).
+- I looked up the cross-references: Lesson 26 Step 4 (lesson.md and renders/make.out 27-34), Lesson 36 Step 7 and line 542
+  (lesson.md and renders/make.out 46-51), Lesson 65 (DependenciesOf, no usage table), Lesson 67 (title).
+- My own mutations of refimpl.cpp, -O0, built against Test66Barriers.cpp (script /tmp/work-0/mutscripts/mut.py, results
+  /tmp/work-0/mutscripts/m66.out):
+    storage read: FRAGMENT stage             MISSED 17 of 17 passing
+    needs: layouts compared only when both read CAUGHT 15 of 17 passing
+- I rendered all five figures with playwright, from the built page.
+- verify_fixits.sh 65a (the warm-up): "ok 65a broken: not passing; fixed: PASS". verify_fixits.sh 66a (this lesson's
+  fixit): "ok 66a". After each run I put the original broken.txt back. fixed.txt was rewritten with new timestamps only.
+- tools/check_api_names.py: 0 flagged. tools/check_prose.py: nothing for 66.
+- The Vulkan specification's text for VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT. It is not in the local registry, so I read
+  it in the generated docs at hackage.haskell.org/package/vulkan-3.24 (Vulkan-Core13-Enums-PipelineStageFlags2).
+
+Findings
+
+1. E  lesson.md 84-99, 140, 147; RenderGraph.hpp 182; answer RenderGraph.cpp (Present case). The Present row's
+   destination stage BOTTOM_OF_PIPE is, by the specification, NONE.
+   The specification says VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT "is equivalent to VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT with
+   VkAccessFlags2 set to 0 when specified in the first synchronization scope, but equivalent to VK_PIPELINE_STAGE_2_NONE
+   in the second scope". In a barrier into PRESENT_SRC_KHR, the row is the destination half, which is the second scope.
+   Lesson 36 Step 7, and its @why at line 542, explain why the destination must be COLOR_ATTACHMENT_OUTPUT: "That
+   includes the last barrier's layout change only because its destination stage, COLOR_ATTACHMENT_OUTPUT, is inside
+   ALL_COMMANDS: with NONE it is not". Lesson 36 also measured NONE as a hazard at every present (36/renders/make.out
+   46-51). Lesson 66 then measures BOTTOM_OF_PIPE, which the specification treats as NONE, finds that layer 1.3.275 is
+   silent (66 make.out 23-26), and concludes "this table's BOTTOM_OF_PIPE had none either".
+   The silence comes from how this layer models the stage. 36 lesson.md 167-168 shows it: the layer lists BOTTOM_OF_PIPE
+   in read_barriers as if it were a real stage. That is not a property of Vulkan. The page tells the learner that a row
+   which Lesson 36's reasoning calls wrong is fine.
+   Fix, either one:
+   (a) Give Present the destination stage COLOR_ATTACHMENT_OUTPUT, as Lesson 26's row does. That means changing the
+       header, the test "Present is the end of the line", the answer, refimpl, the table figure and Step 7's text.
+   (b) Keep BOTTOM_OF_PIPE, and say plainly in Step 4 that the specification makes it NONE in the destination; that
+       Lesson 36 measured NONE as a hazard; that layer 1.3.275 does not report BOTTOM_OF_PIPE; and that this is the
+       layer's model, not a guarantee.
+   Option (a) is the only one consistent with Lesson 36.
+
+2. E  lesson.md 21, 52-53, 71; diagrams.py table() caption; page Step 2 and Step 3. "The course's table, before this
+   lesson, gave depth EARLY_FRAGMENT_TESTS alone, and a colour attachment the write alone", and "The course's
+   NeedsBarrier, before this lesson, said none for the same usage twice". The outcome says the same: "the course's table
+   as it was". The figure caption adds "The first two rows are the ones this lesson changes".
+   The learner has never seen such a table or NeedsBarrier. StageAccessFor and NeedsBarrier are new in this lesson
+   (Step 6), Lesson 65 has no usage table, and Lesson 26's ComputeBarrierMasks already has both depth stages and the
+   colour read (refimpl.cpp 289, 294, 303-305). These sentences describe an earlier draft of the course. A learner reads
+   them as a reference to something they missed.
+   Lesson 26 Step 4 also already measured the depth case: 26/renders/make.out 33-34, the same WAW against
+   SYNC_LATE_FRAGMENT_TESTS_DEPTH_STENCIL_ATTACHMENT_WRITE from vkCmdEndRendering. Step 2 presents it as a finding of this
+   lesson.
+   Fix: describe them as the plausible first draft ("a table that gives depth EARLY_FRAGMENT_TESTS alone ..."), say that
+   Lesson 26 Step 4 measured the same, and change the figure caption to "the two rows Step 2 measures".
+
+3. E  lesson.md 79 ("line 12", "Line 14"), 101 ("line 22"); page Step 3 and Step 4. The terminal blocks are rendered as
+   plain <pre><code> with no line numbers. The learner sees cases numbered "4." to "7." and "8." to "11.", so "line 12"
+   cannot be found, and "Line 14" reads as nothing on the screen. Line 14 of make.out is also "the layer: nothing", not
+   a barrier.
+   Fix: refer to the case numbers the block shows: "case 6 is the hazard", "case 7's barrier names the copy's stage",
+   "case 11, a barrier of zeros".
+
+4. G  Test66Barriers.cpp "Storage use is GENERAL, not an optimal layout" (58-67). StorageRead's stage is never checked.
+   The test checks StorageWrite's stage, both layouts and both accesses. No other test uses StorageRead's stage:
+   NeedsBarrier ignores stages, and the BarrierFor tests use Colour, Sampled, TransferSource and TransferDest. My
+   mutation of refimpl, StorageRead stage FRAGMENT_SHADER, passed 17 of 17 (MISSED). The test's own hint says "Both
+   StorageRead and StorageWrite: COMPUTE_SHADER". Lesson 68's app then builds its barriers from this row, so the mistake
+   would only show up there, as a hazard.
+   Fix: add CHECK(StageAccessFor(Usage::StorageRead).stage == VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT), and the mutation
+   to mutations.py, so the count becomes 28.
+
+5. G  lesson.md 110-115; RenderGraph.hpp 249-257; answer StageCovers/AccessCovers. The step names three "bits of their
+   own" (ALL_COMMANDS, MEMORY_READ, MEMORY_WRITE) as if they were the only ones. Vulkan has more:
+   - ALL_GRAPHICS covers COLOR_ATTACHMENT_OUTPUT, FRAGMENT_SHADER and the test stages.
+   - ALL_TRANSFER (TRANSFER) covers COPY.
+   - SHADER_READ covers SHADER_SAMPLED_READ and SHADER_STORAGE_READ.
+   - SHADER_WRITE covers SHADER_STORAGE_WRITE.
+   For example, a hand-written barrier with dstStage ALL_GRAPHICS into SampledTexture is reported "not overbroad", and
+   the header (259-260) says that means "wrong". It is in fact correct and wide. Lesson 67's Supports, by contrast,
+   honours ALL_GRAPHICS.
+   Fix: either handle ALL_GRAPHICS / ALL_TRANSFER / SHADER_READ / SHADER_WRITE, or say in Step 5 and in the header that
+   only these three are recognised and every other meta-flag counts as "not covering". Add a test either way.
+
+6. G  lesson.md 62 ("and the read as well as the write: the depth test reads"). Step 2's measurement shows only that the
+   source needs the late stage. Nothing measured shows the depth row needs DEPTH_STENCIL_ATTACHMENT_READ. That only
+   matters for the destination, and no case measures it. The sentence sits under the heading "Measured".
+   Fix: say the read is from the depth test, not measured here, or add a case: a depth write followed by a rendering
+   that tests depth, with the read missing from the destination.
+
+7. G  lesson.md 186-194 and the header. BarrierIsOverbroad compares only the four masks. A proposed barrier with the
+   wrong layouts (the same masks, oldLayout UNDEFINED, say) is "not overbroad", which is true, but neither the page nor
+   the header says that layouts are outside the question. A learner who adds the layouts to "differs" passes every test.
+   Fix: one sentence in Step 10 saying that the layouts are not compared, and why: a barrier with other layouts is not
+   "wider".
+
+8. S  lesson.md 106 "A barrier can be wrong in three ways, and only two of them are wrong pictures". On this GPU none of
+   them changed the picture (Lesson 68 Step 3). "Wrong pictures" also reads oddly next to the figure, which says "a race:
+   right on one run, wrong on another".
+   Fix: "and only two of them are races".
+
+9. S  lesson.md 99, 144-145 (page). "this table's BOTTOM_OF_PIPE had none either" refers to "this table" in a sentence
+   where Lesson 26's row was just named. See 1. If BOTTOM_OF_PIPE stays, say "this lesson's row".
+
+10. S  lesson.md 57 @terminal 3-6 and 75 @terminal 7-14. make.out case 1 (lines 1-2, colour cleared then copied, "the
+    layer: nothing") is measured and never shown or mentioned. Show it in Step 2 as the control case, or drop it from
+    measure66.cpp.
+
+11. S  Fixit 66a (this lesson's fixit, shown on Lesson 67's page), title "The shadow map copy reads the wrong layout". The
+    copy itself reads TRANSFER_SRC_OPTIMAL, the right layout, and reads 0.5. What is wrong is the usage, so both barriers
+    name COLOR_ATTACHMENT_OPTIMAL. The page.md @output is accurate. Also, the rendering itself uses the image in
+    DEPTH_STENCIL_ATTACHMENT_OPTIMAL while the barrier put it in COLOR_ATTACHMENT_OPTIMAL, and layer 1.3.275 did not
+    report that mismatch. A sentence in hint 2 could say that the layer did not catch this.
+    Fix: retitle, e.g. "The shadow map is moved as a colour attachment".
+
+12. S  Step 8 and Step 9 have empty @seen sentences. The page then shows only the passing list. Step 7 explains which
+    tests wait for what; Steps 8 and 9 could say one line each, e.g. that the three overbroad tests still wait for
+    BarrierIsOverbroad.
+
+13. S  Fixit 65a (the warm-up) is verified ("ok 65a"), and its page, hints and answer match broken.txt and fixed/. No
+    change is needed. I note it only so the fixit is accounted for.
+
+Checked and correct, for the record: the 13 test titles and the @tests table; "none needs a GPU"; @seen 5/8/10/13 against
+sim; the 27 mutations; @terminal ranges 3-6, 7-14, 15-22, 23-26 against make.out; words.out against the hazard
+descriptions in Step 2; the LOAD_OP_LOAD quotation; VUID 03910; the -Wall -Wswitch claim; the "Where this shows up next"
+line; figures route, table, halves, needs, failures (legible, nothing over text, consistent with the code apart from
+the caption in 2).

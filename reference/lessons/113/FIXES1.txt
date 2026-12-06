@@ -1,0 +1,102 @@
+FIXES1 for Lesson 113 "Testing: from the spec to a test" (fixer, 8 November 2026), answering REVIEW1.txt.
+All 24 findings fixed; none rejected. One more fault found while fixing (item 25).
+
+Files changed
+- testing/113-from-the-spec-to-a-test/: subject/QueryCopy.cpp, subject/QueryCopy.hpp, planted/01-15.cpp (six new bugs:
+  10-15), judge.txt (bug 08 reworded, bugs 10-15 added), MyTests.cpp (two includes; Step 12 test's why and hint text).
+- fixit/113a-*/subject/ and planted/01.cpp: copied again from the lesson (diff -r and cmp: identical).
+- /tmp/bundle/lessons/113/: lesson.md, diagrams.py (route, line, matrix changed; new figure "watches"),
+  answer/MyTests.cpp, renders/plant.py, renders/measure113.cpp, renders/make.out, renders/matrix.sh (loops over every
+  planted/*.cpp, not 01-09), renders/narrow-MyTests.cpp, renders/narrow.txt, renders/matrix.txt, sim/, judge/.
+- /tmp/bundle/lessonkit/lesson.py (finding 3). /tmp/bundle/lessons/112/lesson.md (finding 14).
+- Pages rebuilt: 113, 112, 53, 54, 72.
+
+Per finding
+1 E  Stride 2^63 replaced by ~VkDeviceSize(7) = 2^64 - 8 in answer/MyTests.cpp (comment: 8 + 3 * stride + 16 is 3 * 2^64,
+     which wraps round to 0; python: (8+3*(2**64-8)+16) % 2**64 == 0). lesson.md Step 10 item 4 and the Why row rewritten.
+     Planted as bug 10 (QueryCopyEnd without the overflow guard). Run: bug 10 fails the edge test, both by
+     "a buffer the results do not fit (end 0, size 128): want only 00824, got none" and by QueryCopyEnd(huge) == ~0.
+2 E  diagrams.py line(): "the layer's 8 bytes more"; text "a whole stride for the last query too, where its result takes
+     16 bytes. 24 in place of 16: the layer asks for 8 bytes more." Rendered with playwright and looked at.
+3 E  lesson.py: LABELS_TESTING now has {worlds}, filled by new testing_worlds(course, n) from judge.txt's world lines:
+     "on this GPU" for one world; "on this GPU and on pretend smaller ones" only when every pretend world's settings
+     start with no- or max- (else the build fails). Gives 52: pretend smaller ones; 53, 54, 72, 113: on this GPU.
+     Rebuilt 53, 54, 72: the diff of each page against before is that sentence only, except 53, which also gained a
+     paragraph that someone else has meanwhile written in 53's lesson.md (not mine). 52 regenerated to a scratch file:
+     identical to the shipped page but for the navigation the site tools add.
+4 E  New Step 10 edge "PARTIAL on an occlusion pool" (end 96), measured in make.out (section 3: the layer said nothing),
+     Why row added; Step 1's "each rule gives two tests" now true for 09439. Planted as bug 12 (PARTIAL refused on every
+     pool): caught by the edge test only.
+5 E  Step 12 now runs a third copy, firstQuery 1, queryCount 2, and checks every copied value against
+     vkGetQueryPoolResults of query firstQuery + i (32 bits: the low 32 bits, or 0xFFFFFFFF when the read is over 32
+     bits, since the spec allows "either wrap or saturate"; quoted from vkGetQueryPoolResults' reference page). The old
+     "value != 0" is gone. Planted bug 14 (records from query 0) and bug 15 (records poolQueries - firstQuery queries):
+     caught by the run only, 14 by the value comparison, 15 by the 0xAB scan ("16 bytes the copy should not touch were
+     changed, the first 56"). make.out section 5 measures the third copy, that no two of the four timestamps were equal,
+     and that each copied value equals the read (32-bit: its low 32 bits; each read over 32 bits). The page says plainly
+     that a GPU writing two equal timestamps would not show a wrong first query.
+6 E  QueryCopy.cpp: "if (copy.queryCount != 0u && QueryCopyEnd(copy) > copy.bufferSize)   // no queries need no storage";
+     header's 00824 line says "(with no queries, there is none)". plant.py regenerated planted/: each bug still one change
+     (diff of each against the subject checked).
+7 G  measure113.cpp: "one query, stride 0, a buffer of 24 bytes" added to section 3 (layer: nothing) and "a buffer of 23
+     bytes" to section 4 (layer: nothing). So Step 10's list is Step 3's edges, and the Why row now cites a measured 23.
+8 G  Step 1's "more rules" paragraph replaced by a list from validusage.json 1.3.275: other pools (09440, 09441, 03232,
+     02734) and the video status results (09442, 09443); earlier commands (09402, 08752, 07429); the buffer's memory
+     (00826); the command buffer (recording, render pass, video coding scope, pool's queue); the implicit rules.
+9 G  Step 4 rewritten: quotes the stride sentence from vkCmdCopyQueryPoolResults' reference page (fetched from
+     docs.vulkan.org); says "here" links to the layout description; quotes LunarG's 1.4.304 queries chapter ("The first
+     query's result is written starting at the first byte requested by the command", "each subsequent query's result
+     begins stride bytes later"), the only copy fetchable here, and says 1.3.275's words were not checked; "The course
+     reads those words so: ...". The figure says "as the course reads them". Step 1 notes "here" is a link.
+10 G Six bugs planted (10-15). QueryResultBytes guarded by bug 11 (availability counted always: only the 64_BIT-alone and
+     no-flags checks catch it); overflow by bug 10; 0xAB scan by bug 15. Step 11's VUID comparison and one-error count
+     guard no bug alone: verified by judging the answer with both removed (PASS), and the page now says so, and why to
+     write them anyway (Step 7).
+11 G Step 9 case "32-bit values, stride 22" (00822), measured first (make.out:17-18, the layer reports 00822 only). Planted
+     as bug 13 (stride alignment checked only for 64-bit): caught by Step 9 and Step 11.
+12 G Why rows added: Step 10 QueryResultBytes and its four flag sets; Step 11 buffer of the case's own size and usage;
+     Step 12 the timestamp support skip (and three copies, vkGetQueryPoolResults, wrap or saturate).
+13 G Step 12 uses QueryTimestampProperties (Lesson 80, Step 8; it calls vkGetPhysicalDeviceQueueFamilyProperties and fails
+     on timestampValidBits 0) with PhysicalHandle() and GraphicsQueue().FamilyIndex(), and RecordHostReadBarrier
+     (Lesson 26, Step 15) in place of the hand-written barrier; the page names both and cites the steps.
+14 G Lesson 112's "Where this shows up next" now points to Lesson 113 first (and still to 114). 112 rebuilt.
+15 S Step 6 text rewritten from the new narrow.txt: bug 05 "refuses the short buffer, but names the offset's rule, 00819";
+     02 "refuses too much and allows too little (one query, stride 0, in 16 to 23 bytes)".
+16 S Why row: "aligned for 32-bit values; 00823 does not apply without VK_QUERY_RESULT_64_BIT, so a check that always asked
+     for 8 would refuse it."
+17 S "Steps 3 and 4: the layer refused it, and 103 bytes too".
+18 S judge.txt / plant.py bug 08: "..., and one it accepts is recorded twice." Shown in the judge's output.
+19 S Route figure: "the rules, measured; what a test must catch".
+20 S Line figure: "the copy, from byte 8 to the end of the last result, 96".
+21 S Step 5 no longer claims timestamps differ run to run; it says a timestamp is the counter when written, so the test
+     reads the same query a second way. Step 12 compares values (an untouched 0xAB value now fails too).
+22 S Header: QueryCopyEnd's largest VkDeviceSize "is past the end of every buffer but one of exactly 2^64 - 1 bytes".
+23 S make.out section 5 header: "copied into a buffer whose every byte was 0xAB".
+24 S Step 1 says the nine rules hold "for occlusion and timestamp pools" and that 09443's flag comes with the video
+     extensions, which the course does not use. Step 11 figure added ("watches": refused with watch 1 at 0, then recorded
+     with watch 2 at exactly 1 error naming QueryCopy's VUID).
+25 (new, found while fixing) The reference tests' failure messages were wrong: CHECK_MESSAGE(... b.name << ...) with a
+     const char* printed "1" (doctest writes a const char* as a pointer), and "w * 8u << ..." printed "88-bit" (doctest's
+     operator* takes w, then 8). Broken and Edge now hold std::string; "(w * 8u)". Seen in real runs before and after:
+     "1: want only 1, got none" became "64-bit values, dstOffset 4: want only VUID-...-flags-00823, got none". Step 9's
+     page names std::string, with a Why row.
+
+What I ran (all on this machine, lavapipe, layer 1.3.275)
+- renders/make.sh 3 times: make.out md5 c55e61462fee08dfa94881cb8c02ebd8 each time, words.out identical each time and to
+  before; no line over 86 characters. @terminal ranges: make.out 1-32, 33-59, 60-70, 71-116; narrow.txt 14-43;
+  sim/step-0.txt 6-32 (checked against the files).
+- plant.py: 15 bugs, each search string once; each planted file differs from the subject by its one change.
+- matrix.sh: correct 4/4; FAILS in diagrams.py equals the parse of matrix.txt (script check: True).
+- narrow.sh: 5 of 15 caught (01, 03, 04, 07, 13), 10 not.
+- verify_judges.sh 113: "ok 113 shipped: not passing; answer: PASS". judge/answer.txt equals sim/final.txt.
+- simulate_judge.py: steps 0/9/10/11/12: 0, 6, 11, 12, 15 of 15 bugs, 0 problems; final exit 0.
+- verify_fixits.sh 113a: "ok 113a broken: not passing; fixed: PASS"; broken.txt and fixed.txt byte-identical to before,
+  so the fixit page needs no change (hint 2's 4 + 3 * 24 + 16 = 92 still holds).
+- The answer judged without Step 11's VUID comparison and one-error count: PASS (claim in Step 7).
+- build.sh 113: 0 navigation faults, 0 diagram collisions, 0 prose faults, 0 names flagged, signatures all found; term
+  links read: "layout" wrapped [[layout]] (it linked to image layouts); the rest are in their sense.
+- Figures rendered with playwright and looked at; the page at 390 px: scrollWidth 390.
+
+Left for the course owner
+- UPDATE-PLAN.md's progress row for 113 still says 9 bugs and make.out 92 lines; I did not edit the shared plan.
+- The spec section 00824 links to was read only in LunarG's 1.4.304 copy; the page says 1.3.275's words were not checked.

@@ -1,0 +1,109 @@
+REVIEW1 of Lesson 60 "Command pools per thread" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, quotes, counts and the answer agree with make.out, words.out, validusage.json and the tests.
+Found: three ways a plausible learner mistake crashes the one shared test process instead of failing one test (two of
+them already in mutations.out, counted there as "caught"), a TRANSIENT and a queue-family promise that no test can see,
+a run-to-run claim whose second number is in no file, no diagram for the one "think" step, a figure that names pool 3
+before the reader can know why, and a few wording points.
+
+What I ran
+- Read lesson.md, the built page (as text, and its three figures in chromium), diagrams.py, renders/make.out (18 lines),
+  make.sh, measure60.cpp (the parts behind each claim), words.out, mutations.py, mutations.out (10 mutations, counted),
+  sim/summary.json and step texts, answer/src/CommandPoolSet.cpp, frg/include/frg/CommandPoolSet.hpp, Command.hpp,
+  FrameRing.hpp, frg/tests/Test60Pools.cpp, TestMain.cpp and TestEngine.sh (how a crash is run and reported).
+- validusage.json: VUID-vkResetCommandPool-commandPool-00040 (words match the page), -vkResetCommandBuffer-00046,
+  -vkBeginCommandBuffer-00050.
+- Cross-references looked up: Lesson 37 (frames in flight, FrameRing::SlotFor), Lesson 59 Steps 5 and 6, Lesson 15
+  (CommandPool::Reset), Lesson 61 (the promise at the end).
+- A doctest program with the course's third_party/doctest.h (scratch /tmp/work-0/rev60/thr/t.cpp): a REQUIRE that
+  fails inside a std::thread. Output: "terminate called after throwing an instance of
+  'doctest::detail::TestFailureException'", "test case CRASHED: SIGABRT", the next test "skipped", exit 134.
+- Fixit 59a (the warm-up) and 60a (its own): read page.md, broken.txt, fixed/, the course's files; verify_fixits.sh run
+  for both (result in finding 13).
+
+Findings
+
+1. E  Test-process safety: frg/tests/Test60Pools.cpp lines 311-314, "ResetFramePools ... leaves the other frame's".
+   `ResetFramePools(fewer, set, 0u)` with an empty vector: a learner who leaves out Step 10's size check indexes an empty
+   vector, which is undefined behaviour, and the run crashes. mutations.out line 11, "reset: no size check": "13 of 18
+   passing" with one FAILED line, so four tests after it never ran. Once every function is written TestEngine runs all
+   tests in one process (TestEngine.sh run_tests: --frg-isolate only while stubs remain), so the learner sees "The
+   tests did not fail: they crashed ... wrote or read out of bounds" and, in `61 upto` and later, loses every test after
+   this one. Fix: test the refusal with pools whose size differs from the set's but which IndexFor cannot index past:
+   the four pools made for {2,2} passed with a CommandPoolSet{1,2} (Count 2, IndexFor(0, frame) is 0 or 1). The check
+   refuses (4 is not 2); a learner without it resets pools[0] or pools[1], inside the vector, and fails the
+   REQUIRE_FALSE instead of crashing.
+
+2. E  Test-process safety: Test60Pools.cpp lines 255 and 293 index `(*pools)[set.IndexFor(...)]` without first
+   requiring `pools->size() == set.Count()`. A learner whose CreateCommandPools makes Threads() pools instead of
+   Count() (the mistake the first test names) reads past the vector at line 293, frame 1's IndexFor 2 and 3 of two
+   pools (line 255 uses frame 0 only, and stays inside): mutations.out line 6, "create: a pool for each thread only":
+   "12 of 18 passing", two FAILED lines, four tests never ran. Fix: `REQUIRE(pools->size() ==
+   set.Count());` right after each `REQUIRE(pools)` (lines 250 and 288), as line 203 already does.
+
+3. E  Test-process safety: Test60Pools.cpp lines 253-259: `RecordFill` (lines 168-178) uses REQUIRE, and the test calls
+   it from two std::threads. A REQUIRE that fails in a std::thread throws out of the thread function: std::terminate,
+   SIGABRT, and every later test is skipped (measured with the course's doctest.h, see What I ran). Any failure of
+   AllocatePrimary or vkBeginCommandBuffer in a learner's pools ends the run there. Fix: record the results in the
+   threads (a bool or an error string per thread) and CHECK/REQUIRE them on the main thread after join().
+
+4. E  lesson.md line 212-213: "Each of 10 small changes ... was caught by at least one of these tests". Two of the ten
+   (mutations.out lines 6 and 11) were "caught" by crashing the run, which mutations.py does not distinguish (it greps
+   FAILED lines and the count). Fix the tests (findings 1 and 2) and rerun; until then say "8 failed a test; 2 crashed
+   the run".
+
+5. G  CommandPoolSet.hpp CreateCommandPools ("TRANSIENT, as buffers recorded each frame are") and Step 9 write 1 /
+   @why `SetTransient(true)`: no test can see the flag; a learner who leaves out SetTransient(true) passes all 14. The
+   test "The pools are reset whole" says "TRANSIENT says the buffers live a frame" in its why, which reads as if it
+   checked it. Vulkan has no query for a pool's flags. Fix: say on the page (Step 9 @seen or Done when) that the
+   TRANSIENT flag is not checked by any test, and why; drop "TRANSIENT says ..." from that test's why or move it to the
+   hint as "not checked here".
+
+6. G  Same function, its queueFamily argument: every test passes `GraphicsQueue().FamilyIndex()`, which is 0, the only
+   family of the course's GPU (Lesson 59 make.out line 2). A learner who ignores `queueFamily` and builds with family 0
+   (CommandPoolBuilder's default, CommandPoolDesc queueFamily{0u}) passes every test. Say so in Step 9, as Lesson 59
+   says of its family choices.
+
+7. G  lesson.md lines 44-45 and 218-219: "a second run gave a different number again" and "Step 1's count changed from
+   run to run". make.out holds one run (14111); no file in renders/ holds the second number. The only record is
+   UPDATE-PLAN's note "count varies per run: 11566..14533". Fix: have measure60.cpp run the one-pool case twice (or
+   three times) and print each count, and cite those lines.
+
+8. G  Step 8 is a {think} step with no figure: the rule "same pool -> different thread? -> report two threads; else
+   different slot? -> report across frames; else nothing", over every pair i < j, is decision logic of the kind the
+   course pictures (the maintainer rules: "a diagram where there is logic to picture"). Fix: a small flow (same pool? / threads
+   differ? / slots differ?) with the three outcomes, and the five-entry plan of the third test drawn as pairs, showing
+   why it gives exactly 2 messages.
+
+9. S  Figure "frames" (diagrams.py frames(); page Step 2): "thread 0, two frames in flight ... frame 1: record, pool 3".
+   Pool 3 is IndexFor(0, 1) only for 3 threads (the next figure's CommandPoolSet(3, 2)); with the one thread the
+   caption names, it would be pool 1. The reader meets "pool 3" before the grid that explains it. Fix: "pool 1", or
+   title it "thread 0 of 3".
+
+10. S  lesson.md line 85: "on a machine with two hardware threads (line 1)": the box above it shows make.out lines 13-16;
+   line 1 is in Step 1's box. Say "(Step 1, line 1)" or repeat the number.
+
+11. S  CommandPoolSet.hpp: RecordingIsSafe has two @return lines ("True when this is safe." and "True for different
+   pools, ..."); IndexFor carries "@par What to write ... Any consistent layout works" although it is given, written,
+   and the lesson (Step 9 @why "pool i is the one IndexFor names i") and the tests depend on its layout. Drop the
+   first @return; change "What to write" to "Given:".
+
+12. S  Test-process note (rule 6), by design and measured stable: the test "The pools are reset whole" calls
+   vkResetCommandBuffer on a buffer of a pool without RESET_COMMAND_BUFFER inside the shared process, to make the layer
+   report 00046. mutations.out "unchanged 18 of 18" shows layer 1.3.275 and lavapipe survive it. Worth one comment in
+   the test saying it is a deliberate invalid call, measured harmless here.
+
+13. Fixits. 59a (the warm-up): broken.txt shows what page.md says (frame 0 0x600D; frame 1
+   UNASSIGNED-DrawState-CommandBufferSingleSubmitViolation "has been submitted 2 times", Submit's Error line, the
+   MarkSubmitted FRG_ASSERT); fixed/Frame.hpp differs only in `cb.Begin(0u)`. S: main.cpp line 72 calls
+   `cb.MarkSubmitted()` before it checks `sent`, against Command.hpp's "Call after the submission succeeds"; that is what
+   makes the assert show, but a learner copies what main.cpp does. One comment there ("marked before the check, so that
+   the assert shows; your own code marks after success") would stop that. 60a (its own): broken.txt matches page.md
+   (00040, words 0 101 0 0, BeginFrame failed), fixed/Frame.hpp calls ResetFramePools, hint 1 points at Step 2, which
+   is right. verify_fixits.sh: see the line appended below.
+
+Checked and right: make.out lines 1-6, 7-12, 13-16, 17-18 as cited; 36/62 = 58 % ("about 60 %"), 34 vs 36; 16.44 vs
+24.62; the 00040 words; "Six tests pass already ... eight wait, for three functions", 10 without a GPU and 4 with
+(FRG_REQUIRE_GPU counted), two skipped without the layer; sim counts 6, 10, 13, 14; every @tests row against the test
+titles; the answer against the header and against Steps 8 to 10; Lesson 37, 59 (Steps 5, 6), 15 and 61 references.
+   verify_fixits.sh, run here 8 November: 59a ok, 60a ok (broken: not passing; fixed: PASS).

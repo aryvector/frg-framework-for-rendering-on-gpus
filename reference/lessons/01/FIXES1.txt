@@ -1,0 +1,106 @@
+FIXES1 for Lesson 01 "UniqueHandle", answering REVIEW1 (8 November 2026). 16 findings plus 1 on fixit 01a:
+15 fixed, 1 fixed in part with the rest rejected with evidence (12), 1 made true by changing the page, with the
+underlying gap left to the course owner (6).
+
+Evidence common to several findings
+- Mutation harness, new: /tmp/bundle/lessons/01/renders/mutations.py (Lesson 01 is a header template, so there is no
+  refimpl section: each mutation edits the answer's //@@ step code below the shipped header's marker and runs
+  TestEngine.sh 1 in a copy of frg/). Output: renders/mutations.out, 17 lines: "unchanged 12 of 12", 15 mutations
+  all CAUGHT, and one correct alternative (move assignment as temporary + Swap) ALLOWED 12 of 12.
+- Before changing the tests I reproduced the review's mutations on the old tests (scratch harness): swap handles
+  only, move assignment that destroys the adopted handle, Reset that destroys the new handle, Reset() doing nothing,
+  Reset() leaking, temporary+Swap: all 12 of 12; Swap(other) alone 11 of 12; unguarded destructor at step 5:
+  3 of 12, first failure at step 7 in the Release test. All as the review says.
+- Simulation re-run (simulate.py every, then run 01): counts unchanged at every step (0:1, 5:3, 6:4, 7:5, 9:7,
+  10:9, 11:11, 12:12 of 12; upto exit 0). summary.json and chunks.json byte-identical to before. Only step-0.txt
+  changed, one line: the empty-wrapper test now waits "for UniqueHandle::UniqueHandle(int, CountingDeleter)"
+  (it needs the constructor first); same line count, so @terminal 3-30 and 32-47 still hold.
+- Page: bash build.sh 01: no bare names, signatures: all found, 0 navigation faults, 0 diagram collisions, 0 prose
+  faults. Term links read: every one is in its term's sense. Changed passages read back from the HTML and
+  screenshotted (Step 13 table and text).
+
+1 (E, Swap "both members" unproven). Fixed. frg/tests/Test01UniqueHandle.cpp: CountingDeleter gains
+  `FakeHandle* lastDestroyed` (records the handle it destroyed). The Swap test now checks firstDestroyed == 1 and
+  secondDestroyed == 2 at scope end, i.e. each handle is destroyed by its own deleter. (The review's suggested
+  expectation was reversed: "firstCount's deleter destroyed 2" is what the WRONG swap gives; the correct one gives 1.
+  Checked by running both.) Mutation "swap: handles only": CAUGHT 11 of 12. lesson.md table row now says "each
+  handle is destroyed at the end by its own deleter".
+2 (E, empty-wrapper test cannot see the check). Fixed. The test also builds `Handle holdsNull{FakeHandle{},
+  CountingDeleter{&destroyCount}}` (a live deleter, nothing to destroy); hint says so. Unguarded destructor at
+  step 5 now: "2 of 12 passing. 9 waiting ... 1 failed. FAILED An empty wrapper destroys nothing, got: 1 == 0".
+  At step 12: CAUGHT 6 of 12. Step 5 got an @seen note, and the table row says which wrapper proves it.
+3 (G, Release hint misdirects). Fixed. Finding 2 makes Step 5 catch it first; the Release test's hint also adds "If
+  Release is right, check that the destructor skips an empty wrapper: this one is empty when it is destroyed, and
+  its deleter still counts."
+4 (G, order of destroy/adopt unchecked). Fixed. Move-assignment test checks firstDestroyed == 1 right after the
+  assignment; Reset test checks lastDestroyed == 5 after Reset(6). Mutations "assign: destroys the adopted handle"
+  and "reset: destroys the new handle": both CAUGHT 11 of 12. Hints name the expected handle. Table rows updated.
+5 (G, Reset() with no argument untested). Fixed, inside the existing Reset test rather than a new test: after
+  Reset(6) it calls Reset() and checks count 2, lastDestroyed 6, !handle, and count still 2 at scope end. Kept at 12
+  tests on purpose: Lesson 01's 12 tests are counted in 74 other lessons' sim/upto.txt totals, and a 13th test
+  would have made all of those stale. Mutations "reset: no argument does nothing" and "reset: no argument leaks":
+  both CAUGHT 11 of 12. Step 11's @why row and the table row say what is checked.
+6 (E, "the chapter review brings back explicit"). The page no longer promises it: Step 13's sentence now names only
+  Lesson 03's warm-up (01a, a colleague's class whose moves lack noexcept, checked in fixits/01a/page.md), and the
+  "Where next" bullet drops the review sentence. Not fixable here as the review asks: tools/make_reviews.py builds
+  reviews from lessons' practice questions only, no review page contains any fixit, and fixit pages are rendered
+  only by lessonkit/lesson.py from bundle files the shipped builder cannot see. Fixit 01c is placed on no page at
+  all. For the owner: how fixits reach chapter reviews (plan sections 3 and 4).
+7 (E, "Run with --verbose" does nothing). Fixed in frg/tests/TestMain.cpp: the reporter remembers which lesson's
+  tests failed and prints, on its own line, "For file, line and expression detail:  ./TestEngine.sh 1 verbose"
+  (TestEngine.bat on Windows; "N verbose (N: the lesson)" when several lessons failed). Run: a failing move
+  assignment printed exactly that line, and running that command printed doctest's file and line detail
+  (tests/Test01UniqueHandle.cpp:113 ...). The file comment changed too. Judge.cpp parses the isolated run, which
+  never printed this line, so it is unaffected. Not shown on any page (0 HTML files contain it); three bundle sims of
+  other lessons (22/sim/step-12.txt, 92/sim/step-8.txt, 133/sim/upto.txt) still hold the old line until those
+  lessons are re-simulated: not mine to re-run.
+8 (G, Swap note on move assignment). Fixed. frg/include/frg/UniqueHandle.hpp's Swap @note now says move assignment
+  can be written by moving other into a local temporary and swapping with that, and that Swap(other) alone is not
+  enough because the tests check the old handle is destroyed during the assignment. Step 10 gained a @why row with
+  the same. Measured: "assign: Swap with other only" CAUGHT 11 of 12; "assign: temporary and Swap (correct)" ALLOWED
+  12 of 12 (self move included in that run). python3 tools/make_headers_md.py: HEADERS.md unchanged (briefs only).
+9 (S, units text vs figure). Fixed: "Bodies in a .cpp on their own give the linker errors in the picture ... a .cpp
+  left behind after the move defines each function a second time, and the compiler stops with `redefinition of`
+  (GCC's and Clang's words)." Compiled: a .cpp with the bodies, including the header that has them: GCC 13.3
+  "error: redefinition of 'FRG::Core::UniqueHandle<...>::UniqueHandle(HandleT, DeleterT)'", Clang 18.1 "error:
+  redefinition of 'UniqueHandle<HandleT, DeleterT>'".
+10 (S, stray brace). Fixed: the block opens with `{` and is indented. Compiled and run with LogFile from Step 1
+  (g++ -fsanitize=address): AddressSanitizer reports "attempting double-free", which is the bug the page describes.
+11 (S, compiler wording). Fixed: the qualifier row quotes GCC ("no declaration matches", "has a different exception
+  specifier") and Clang ("does not match any declaration", "is missing exception specification 'noexcept'"), and
+  says MSVC's wording was not checked. Both compiled here. Step 7's nodiscard row says "checked with GCC and Clang;
+  MSVC was not checked here"; both print the reason ("ownership is transferred; dropping this leaks the handle").
+12 (S, @labels paragraph). Fixed in lessonkit/lesson.py LABELS: "the count, and the lines of the tests that start
+  passing at that step, as TestEngine prints them (your screen lists every test; the page shows only the new
+  ones). Once nothing is missing, TestEngine prints only the count, so from then on the page names the new tests in
+  a list." Rejected in part: making Step 12 a terminal like the others would invent output. sim/step-12.txt is the
+  real run and holds only the heading and "12 of 12 passing." (TestEngine runs the tests together once nothing is
+  missing), so the page's list is the honest form; the paragraph now says why. Shared file: other engine pages get
+  the new paragraph when they are next built.
+13 (S, rule of five). Fixed: new paragraph: the copies are still generated (deprecated), std::move on a
+  destructor-only class selects the copy, both destroy. Measured (scratch r5.cpp): one "move" ran close twice;
+  is_copy_constructible = 1; GCC warned only with -Wdeprecated-copy-dtor (0 warnings with -Wall -Wextra, 1 with it).
+14 (S, "short names"). Fixed: "each kind of object has a small class of its own (Buffer, Image, ...) that holds a
+  UniqueHandle member". Checked: Buffer.hpp:161 and Image.hpp:128-129 hold UniqueHandle members; 16 headers do;
+  no `using X = UniqueHandle<...>` anywhere. "gets its moves from it" was not used: Buffer writes its own moves
+  (refimpl.cpp:5767), which move the member.
+15 (S, answer drifted from the header). Fixed: answer/include/frg/UniqueHandle.hpp regenerated as the shipped header
+  up to the marker plus its own step blocks (diff: only the two notes changed). The reference copy
+  engine_reference/frg/UniqueHandle.hpp had the same stale note: its declarations now match the shipped header too
+  (diff: the two notes only); it passes TestEngine 1, 12 of 12.
+16 (S, unique_ptr size; Vulkan void). Fixed: "with a stateless deleter it can be as small as a plain pointer. The
+  standard does not require that, but GCC's library, measured here, gives 8 bytes for both" (measured with g++ and
+  clang++ on libstdc++; libc++ is not installed here, MSVC not available, so neither is claimed). Vulkan: "Vulkan's
+  own vkDestroy functions return void as well (all 43 in the registry), so they have no way to report a failure
+  either." (vk.xml 1.3.275: 43 vkDestroy* commands, all void.)
+
+Fixit 01a (G, deleting the copy constructor passed). Fixed: fixit/01a-*/main.cpp makes one deliberate copy
+  (`Texture preview = textures[0];`) and expects size + 1 uploads. page.md updated (fourteen counted, seven
+  expected; answer explains why deleting the copy constructor is not the fix). verify_fixits.sh 01a: ok; broken.txt
+  now "uploads: 14 (expected 7) ... 7 more happened", fixed "uploads: 7 (expected 7) PASS". Checked by hand in a
+  copy: copy constructor deleted -> "It did not build: ... use of deleted function" (exit 1); noexcept on the move
+  constructor alone -> PASS. Lesson 03 rebuilt (it shows 01a's broken.txt).
+01b, 01c: no finding. verify_fixits.sh 01b 01c: ok, outputs byte-identical to the reviewer's copies.
+
+Other files changed for this lesson: FixIt.sh/.bat (see Lesson 02's FIXES1, fixit 02a), lessonkit/lesson.py.
+Left for the owner: finding 6 (fixits in chapter reviews; 01c is unplaced).

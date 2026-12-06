@@ -1,0 +1,56 @@
+"""Lesson 90's figures."""
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
+from svgkit import COL, Svg, flow  # noqa: E402
+
+INK, SOFT = '#2D3748', '#718096'
+
+
+def route():
+    s = Svg(760, 92, 'l90-route')
+    boxes = [(170, ['Steps 1 to 5', 'task shaders, measured'], 'purple'), (90, ['Step 6', 'the files'], 'grey'),
+             (110, ['Step 7', 'the app'], 'blue'), (120, ['Step 8', 'the task shader'], 'green'),
+             (130, ['Step 9', 'mesh and fragment'], 'green'), (80, ['Step 10', 'run it'], 'grey')]
+    x = 10
+    for k, (w, text, col) in enumerate(boxes):
+        if k:
+            s.arrow(x - 9, 47, x - 1, 47)
+        s.box(x, 22, w, 50, text, col, 11, bold_first=True)
+        x += w + 10
+    return s.html()
+
+
+def task():
+    """Steps 1 and 8: the task workgroup's order, in words."""
+    return flow('l90-task', [
+        ('start', ['one task workgroup of 16 invocations,', 'one a meshlet']),
+        ('do', ['invocation 0 sets the count to 0;', 'a barrier']),
+        ('do', ['each tests its meshlet\'s circle; a', 'meshlet kept takes a slot from the', 'count, and writes its number there']),
+        ('do', ['a barrier: every meshlet kept', 'counted and written']),
+        ('end', ['every invocation launches the count:', 'mesh workgroup k draws the meshlet', 'in slot k of the payload']),
+    ], main_w=330, side_w=200, size=12, total_w=600).html()
+
+
+def grid():
+    """Steps 2 and 9: the 4 x 4 meshlets, the region, the survivors and the slots (renders/make.out 4-12)."""
+    s = Svg(760, 280, 'l90-grid')
+    s.text(20, 18, 'sixteen meshlets, the region dashed; each survivor takes the next slot of the payload', 12, INK, bold=True)
+    x0, y0, c = 20, 32, 56
+    s.rect(x0 + c, y0 + c, 2 * c, 2 * c, 'amber', rx=0, dashed=True)
+    for i in range(16):
+        gx, gy = i % 4, i // 4
+        kept = i in (5, 6, 9, 10)
+        s.box(x0 + gx * c + 6, y0 + gy * c + 6, c - 12, c - 12, [str(i)], 'blue' if kept else 'grey', 12, bold_first=kept)
+    s.text(290, 52, 'the payload after the task shader: a survivor a slot', 12, INK, bold=True)
+    for k in range(4):
+        s.box(290 + k * 80, 62, 72, 40, [f'slot {k}', 'a survivor'], 'blue', 11, bold_first=True)
+    lines = ['mesh workgroup k draws the meshlet in slot k: 5, 6, 9, 10',
+             'taking k itself as the meshlet: it draws 0, 1, 2, 3',
+             'launching 16, not 4: slots 4 to 15 were never written,',
+             'and those workgroups drew meshlet 0',
+             'no barrier before the launch: the count read as 2, and',
+             'only slots 0 and 1, meshlets 5 and 6, were drawn']
+    for k, t in enumerate(lines):
+        s.text(290, 132 + k * 20, t, 12, INK)
+    return s.html()

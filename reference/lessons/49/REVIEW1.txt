@@ -1,0 +1,280 @@
+LESSON 49 "Formats and their rules" - independent review 1 (5 Nov 2026)
+=========================================================================
+Read: lesson.md, built page (text + screenshots of every figure), diagrams.py, Formats.hpp, FormatTable.hpp,
+gen_format_table.py, answer/src/Formats.cpp, refimpl.cpp "Lesson 49", Test49Formats.cpp, Test49Spirv.hpp, sim/*,
+renders/make.out, measure49.cpp, mutations.py and the partial mutations.out, fixit 49a (course files and bundle page,
+broken.txt, fixed.txt), Lesson 46 and 48 pages, docs/SYLLABUS.md, UPDATE-PLAN.md. Spec quotes checked against the spec
+sources in /tmp/work-0/l27/vkdocs/chapters (fundamentals.adoc, formats.adoc, copies.adoc, clears.adoc), registry
+facts against /usr/share/vulkan/registry/vk.xml (header 275) and validusage.json.
+My checks: /tmp/work-0/rev49/dr.cpp, hf.cpp, un.cpp (built with g++ -std=c++20 -O1, run, outputs quoted below).
+Line numbers are lesson.md lines unless another file is named.
+
+-------------------------------------------------------------------------
+ERRORS (wrong as written)
+-------------------------------------------------------------------------
+
+E1. Step 2, lines 58-59: "A packed word whose components do not fill it has its unused bits above them: X8_D24's
+    depth is the low 24 bits of its 32, as the X in front says."
+    Wrong as a general rule. The spec (formats.adoc 967-968): "VK_FORMAT_R10X6_UNORM_PACK16 specifies a one-component,
+    16-bit unsigned normalized format that has a single 10-bit R component in the top 10 bits of a 16-bit word, with
+    the bottom 6 bits unused." Where the X sits follows the name, like every other component (X8_D24: X first, so on
+    top; R10X6: X last, so at the bottom). This is also the real reason the padded formats are refused (see G2).
+    Fix: "An X in the name is unused bits, and it sits where the name puts it: X8_D24's X comes first, so the depth is
+    the low 24 bits of its 32; R10X6's X comes last, so its red is the top 10 bits of 16."
+
+E2. Step 13 Why, line 269: "clamped, not wrapped | 300 written as R8_UINT is 255, as the GPU's own conversions clamp;
+    wrapping to 44 would be a second, silent mistake."
+    The GPU does not clamp here, by the spec, and this was not measured. clears.adoc 466-468 (VkClearColorValue):
+    uint32 values "are converted to the format of the image by casting to the integer type with fewer bits" (that is
+    the wrap to 44), and for int32 "If the integer clear value is not representable in the target type ... the clear
+    value is undefined". Fix: say clamping is this engine's choice ("the nearest value the component can hold; a clear
+    would cast it to 44 and a signed one is undefined, so a test must not rely on either"). Also untested, see G4.
+
+E3. Step 13 Why, line 270: "zeros where no component is | ... and 0 is what a fresh image holds after a clear."
+    Unsupported. A fresh image's contents are undefined; for X8_D24 the spec says only "optionally, 8 bits that are
+    unused" (formats.adoc 480-482); one llvmpipe run (make.out 34, top byte 00) is not a rule. The real reason is
+    already in the sentence: the round-trip test (Test49Formats.cpp 251-257) zeroes those bits before comparing, so
+    the encoder must write a fixed value. Fix: "...so they must be something fixed; 0 is the simple choice, and
+    ExtractComponents ignores them on the way back."
+
+E4. Step 13 Why, line 268: "& Mask(bits) on signed numbers | ... the mask keeps only the component's own bits, so it
+    does not spill into its neighbours."
+    In the answer the mask is not what stops the spill: the packing loop masks again, `word |= (raw[i] &
+    Mask(f->components[i].bits)) << shift` (Formats.cpp 295), and the non-packed path writes only bits/8 bytes
+    (WriteLittle, 305). Removing the `& Mask(c.bits)` from SNORM/SINT changes no output: mutations.py's
+    'encode snorm: not masked' is an equivalent mutant and will be MISSED. Fix: give the reason to the packing loop's
+    mask (Step 13 item 3), and either drop the per-component mask or say it only keeps raw[] a clean b-bit value.
+
+E5. Step 10 Why, line 192: "Step 4's 65520 is a tie between 65504 and 65536 ..."
+    Step 4 never mentions 65520 (lines 79-88 give 65504 only). Fix: add to Step 4 "the next would be 65536; halfway,
+    65520, is a tie" or drop "Step 4's".
+
+E6. Step 10 @seen, lines 195-196: "every one of the 65536 half floats and 2048 11-bit floats round tripping."
+    The test skips every NaN pattern (Test49Formats.cpp 135 and 138: exponent all ones with a mantissa): 2046 half
+    floats and 62 11-bit ones are not round-tripped. The sentence is also garbled ("the small floats read, and
+    written, every one of ..."). Fix: "Four: the small floats read and written; every half float and every 11-bit
+    float but the NaNs comes back as its own bits."
+
+E7. Step 12 Why, line 245: "refusals with reasons | Step 7: a combined depth-stencil texel, a compressed block or a
+    shared exponent is not what a copy gives"
+    A copy of a BC1 image gives exactly its blocks, and a copy of E5B9G9R9 gives exactly the shared-exponent word; only
+    the combined depth-stencil part is true (copies.adoc 933-935 and the aspect table). Fix: "a combined depth-stencil
+    texel is not what a copy gives; a compressed block is many texels; a shared exponent is not one component per
+    field. A caller told why can copy the right aspect, decode blocks (Lesson 51), or decode E5B9G9R9 itself."
+
+E8. Step 5, line 97: "For UNORM and SNORM of 8 bits the GPU and `FloatToUnorm` agree on every one; of 16 bits, on all
+    but 3"
+    SNORM was compared with FloatToSnorm (measure49.cpp 100), and only R16_UNORM was measured at 16 bits (no SNORM 16).
+    Fix: "For R8_UNORM and R8_SNORM, the GPU and FloatToUnorm / FloatToSnorm agree on every one; for R16_UNORM, on all
+    but 3".
+
+E9. Step 4, lines 80-81: "11 bits for red and green, 10 for blue, each with the same five-bit exponent"
+    Reads as one shared exponent, which is exactly what E5B9G9R9 is (Step 7, line 129: "whose three components share
+    one exponent"). Each of the three has its own 5-bit exponent field. Fix: "each with its own five-bit exponent,
+    biased by 15 as in a half float". (The figure is right; only the sentence misleads.)
+
+E10. Outcome, lines 21-22: "for 123 of the 215 formats in the registry's table".
+    The registry has 249 formats (vk.xml of header 275: I counted <formats>/<format>); FormatTable.hpp has 215 because
+    gen_format_table.py drops the 34 with a chroma attribute or planes. 123 is right (I recounted it from
+    FormatTable.hpp with Unsupported's rules: 76 compressed, 8 with 64-bit integers, 4 padded, 3 depth+stencil,
+    1 E5B9G9R9 refused). Fix: "for 123 of the 215 formats in FormatTable.hpp (the registry's 249, less its 34 YCbCr
+    formats with chroma subsampling or planes)", and say the same once in Step 1 or Step 7 (see G2).
+
+E11. Formats.hpp lines 8-9 and 56: 'the specification's "Fixed-Point Data Conversions" and "Floating-Point Formats"'
+    and '(the specification's "Floating-Point Formats")'.
+    There is no section "Floating-Point Formats". The sections are "Floating-Point Format Conversions",
+    "16-Bit Floating-Point Numbers", "Unsigned 11-Bit Floating-Point Numbers", "Unsigned 10-Bit Floating-Point
+    Numbers" (fundamentals.adoc 1627-1658), and those say only that the numbers "are defined in the ... section of
+    the Khronos Data Format Specification". The bias / denormal / infinity / NaN rules quoted in the header come from
+    there. Fix both comments to name the real sections and the Data Format Specification.
+
+E12. Formats.hpp lines 89-91 (EncodeTexel): "floats are rounded to the nearest".
+    Not for 16-bit and 10/11-bit floats: EncodeTexel rounds the double to float first
+    (`FloatToSmallFloat(static_cast<float>(x), ...)`, Formats.cpp 279 and 281), then to the small float: two
+    roundings. My run (dr.cpp): x = 1 + 2^-11 + 2^-40, just above the tie between 0x3C00 and 0x3C01, gives
+    "EncodeTexel path (double->float->half): 0x3C00 ; nearest half is 0x3C01".
+    Fix the comment ("rounded to a float, then to the nearest small float, a tie to even") or round from the double.
+
+E13. FormatTable.hpp @details "Multi-planar formats are not in it", and FindFormat's comment "null for
+    VK_FORMAT_UNDEFINED, a multi-planar format, or a value the registry does not know" (also the generator docstring).
+    The generator drops every format with `chroma` too (gen_format_table.py 11), so single-plane YCbCr formats are
+    missing as well: G8B8G8R8_422_UNORM (vk.xml: chroma="422", no planes) and R10X6G10X6B10X6A10X6_UNORM_4PACK16
+    (vk.xml line 25023: chroma="444"). Fix: "YCbCr formats (chroma-subsampled or multi-planar) are not in it".
+
+E14. maintainer rule 7. Outcome line 18, Steps 5-7: "Measured on the course's GPU", "it rounded toward zero, and that
+    is allowed", "which the GPU stored as 4194304".
+    Every run is llvmpipe (sim/step-13.txt line 11: "Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu"). The page never
+    says the GPU is a CPU implementation or that no hardware GPU was measured; Lesson 46, Step 5 does ("Measured on
+    the course's software GPU, lavapipe, with the reference engine (no hardware GPU was measured)"). Fix: say it once
+    in Step 5 and keep Steps 5-7's general conclusions tied to the spec, not to the measurement.
+
+E15. Step 5 line 103, Step 14 "At work" lines 305-306: "allows one step for every normalized and floating-point
+    component, and none for integers".
+    The tests do not do that for SRGB: Step() returns 0.01 in linear for every SRGB component (Test49Formats.cpp 289).
+    At the clear test's values one 8-bit sRGB code is, in linear, 0.0035 near 0.2, 0.0052 near 0.4, 0.0066 near 0.6
+    (computed with Lesson 46's curves), so 0.01 is 1.5 to 3 steps. Neither the page nor the comment (lines 282-283)
+    explains it. The comment is also wrong for floats: "a relative 2^-10 for floats", but the code uses 2^-m per width
+    (2^-10, 2^-23, 2^-6, 2^-5). Fix: make the SRGB tolerance one step of the code (decode(c +- 1) - decode(c)) or state
+    and justify 0.01 on the page, and correct the comment.
+
+E16. Step 7 line 127 "So `DecodeTexel` refuses the combined ones, and says how to copy them", and the message
+    (Formats.cpp 182-183): "a copy moves one aspect at a time (depth as its own format, stencil as VK_FORMAT_S8_UINT)".
+    For D24_UNORM_S8_UINT the depth aspect is X8_D24_UNORM_PACK32 (copies.adoc table, line 959-960), which is not
+    "its own format"; the message does not say how to copy the depth. Fix: name the depth aspect format per format
+    (D16_UNORM, X8_D24_UNORM_PACK32, D32_SFLOAT).
+
+E17. Step 9 Why, line 166: "Step 3: the specification asks for the nearest and leaves a tie to the implementation."
+    The spec leaves more than a tie: convertFloatToUint "returns one of the two ... closest" for every value, and
+    rounding to nearest is only "should" (fundamentals.adoc 1762-1765), as Step 3 itself says ("Should, not must").
+    Fix: "the specification lets either of the two nearest come out (the nearest should); a fixed rule ...".
+
+E18. Step 1, line 43: "A texel block is the registry's name for one texel's bytes".
+    It is the specification's term (formats.adoc 1719-1721: "Each format has a texel block size, the number of bytes
+    used to store one texel block (a single addressable element of an uncompressed image, or a single compressed
+    block of a compressed image)"); vk.xml says blockSize. Fix: "the specification's name".
+
+-------------------------------------------------------------------------
+GAPS (missing or unclear)
+-------------------------------------------------------------------------
+
+G1. Step 10 is a {think} step with no picture of its logic. The labels text (built page line 93) promises "think it
+    through steps ... get a picture of the logic", and the maintainer rules asks for a diagram where there is logic. Step 4's
+    figure is the bit layout, not FloatToSmallFloat's branches. Add a flow figure: NaN -> no sign and negative -> 0 ->
+    infinity -> zero -> frexp -> normal or denormal -> field >> m >= allOnes -> infinity; and a short number line
+    showing 65504 / 65520 / 65536 and the denormals below 2^-14.
+
+G2. Step 7 gives a reason for every refusal but the padded one. The real reason: the registry lists only "R" 10 bits
+    with packed="16" for R10X6_UNORM_PACK16 (vk.xml), so FormatTable cannot say the 6 unused bits are at the bottom;
+    ExtractComponents would read bits 0..9, while the spec puts R in the top 10 (E1). The 2PACK16 ones are two 16-bit
+    words, not one packed word, though the table says packedBits 16 and blockBytes 4. Also say that the YCbCr formats
+    with chroma or planes are not in the table at all (E10, E13); the refusal test's G8_B8R8_2PLANE_420_UNORM is
+    refused as "the format table has no ...", which the page never explains.
+
+G3. The refusal test (Test49Formats.cpp 199-200) has no padded format, and mutations.py has no mutation for the
+    padded rule. With the rule removed, R10X6_UNORM_PACK16 and R12X4_UNORM_PACK16 pass every test (the round trip
+    masks the word to its low 10 / 12 bits, so decode and encode agree with each other while both are wrong); only the
+    2PACK16 formats fail, indirectly, in the round trip. Add VK_FORMAT_R10X6_UNORM_PACK16 to the refusal list and a
+    'refuse: padded let through' mutation.
+
+G4. Behaviour the page states but no test checks (mutations.out was still partial; predictions from reading the
+    tests, to be confirmed when it finishes):
+    - 'encode uint: no clamp', 'encode sint: no clamp': no test encodes an out-of-range integer (clear test 200 / -200,
+      shader test 9 / -9, round trip decodes in-range values). Predicted MISSED. Add EncodeTexel(R8_UINT, 300) == {255}
+      and EncodeTexel(R8_SINT, -300) == {0x80}.
+    - 'decode: wrong size taken' (< for !=): only a too-short texel is tested (line 211, Bytes({1, 2, 3})). Predicted
+      MISSED. Add a 5-byte R8G8B8A8_UNORM texel.
+    - 'encode snorm: not masked': equivalent mutant (E4). Predicted MISSED.
+    - 'unorm write: NaN not 0': already MISSED in mutations.out. The cast of NaN is undefined and gives 0 on x86-64
+      (my run: "static_cast<uint32_t>(NaN) here gives 0"), so the check passes by luck. Say so in the mutation list
+      (and on the page's NaN row, which already says the GPU's answer was not measured).
+
+G5. Step 6, lines 112-114: "So a check of what a shader read allows a little too, not equality." The test allows a
+    whole step (Step(): 1/255 for R8_UNORM), about 65,000 times the measured 5.96e-8, and the page does not say so or
+    why. The spec gives a bound for exactly this: "individual results of floating-point operations are accurate to
+    about 1 part in 10^5", which applies to "computations performed in Vulkan operations outside of shader execution,
+    such as texture image specification and sampling" (fundamentals.adoc 1567-1574, 1597-1600). Either state the
+    tolerance and its reason, or tighten it (relative 1e-5 plus a small absolute term) and cite that sentence.
+
+G6. Step 5, lines 100-102: all 1040 half-float differences are put down to "The rounding mode is not defined". Some are
+    another clause: values past 65520 that the GPU stored as 65504 instead of infinity, allowed by "Finite values whose
+    magnitude is larger than that of any representable finite value may be rounded either to the closest
+    representable finite value or to the appropriately signed infinity" (fundamentals.adoc 1633-1635). Replaying
+    measure49's draws (same mt19937(49), same order; hf.cpp): "RTZ vs RNE differ 1040 (overflow 67, unit 470, wide
+    finite 503)". If the page uses this, add the count to measure49.cpp and paste it from a real run.
+
+G7. Step 5, lines 98-100: "Why those three, this measurement does not show", and "a float is a little above or a
+    little below each exact half, and two correct conversions can round it differently". One model reproduces all
+    three of the GPU's counts exactly: multiply f by 2^b - 1 in float, then round to nearest even. un.cpp:
+    "float-multiply + round-half-even vs FloatToUnorm: R8 0 differ, R16 3 differ; half steps: up 127 down 128,
+    agree 128" (make.out 21, 22, 28-29 say 0, 3, 127/128, 128). The float product of the float nearest (k + 0.5)/255
+    lands exactly on k + 0.5, and the tie goes to the even k. Suggest measuring that model against the GPU bytes in
+    measure49.cpp and replacing both sentences with the mechanism (from a real run), since the learner is told "why"
+    is open when it need not be.
+
+G8. Outcome, line 19: "how it rounds a float into each kind of bytes when it clears an image". Only R8_UNORM,
+    R16_UNORM, R8_SNORM and R16_SFLOAT were measured. Fix: "into UNORM, SNORM and half-float bytes".
+
+G9. Step 14, line 301: "A format the GPU cannot clear or sample is left out of those tests, which still need ten."
+    Unclear (ten what?) and not true of all three: the clear and sample tests need at least 10 formats checked
+    (Test49Formats.cpp 365, 437), the depth test at least 1 (481). Fix: "...the clear and sample tests still need ten
+    formats each, the depth test one."
+
+G10. Step 13 item 2, line 260: "SINT and SSCALED clamped to [-2^(bits-1), 2^(bits-1) - 1]" omits std::nearbyint,
+    which the answer applies first (Formats.cpp 276) and the UINT item names. Steps 12 and 13 also do not say that
+    Unsupported, EncodeSrgb and WriteLittle go in the unnamed namespace, as the answer has them.
+
+G11. Step 12 item 2, line 229: "(R10X6: a letter, digits, then X)" - the answer accepts only R, G, B or A
+    (Formats.cpp 165). Say "R, G, B or A, digits, then X".
+
+G12. Depth test (Test49Formats.cpp 455) skips on DEPTH_STENCIL_ATTACHMENT | TRANSFER_SRC, but it clears with
+    vkCmdClearDepthStencilImage, which needs TRANSFER_DST: VUID-vkCmdClearDepthStencilImage-image-01994 "The format
+    features of image must contain VK_FORMAT_FEATURE_TRANSFER_DST_BIT" (validusage.json). Add TRANSFER_DST to the
+    check, or a GPU without it fails with a validation error instead of skipping.
+
+G13. Figures. Step 2's figure (also reused in Step 11) has no X8_D24 word though the text and Step 11's test use it;
+    one row with X8 on top and D24 below would show E1's rule. Step 4's figure writes "(1 + m / 2^n)" with m the
+    mantissa value and n its bits, while Step 10 writes m for the number of mantissa bits ("mantissa / 2^m"): pick one
+    notation. It also does not show where B, G and R sit in the B10G11R11 word (bits 22-31, 11-21, 0-10,
+    formats.adoc 469-471). Screenshots: no overlaps or cut text in route, layout, normalized, floats, decode_flow;
+    the "-128 -127" labels of the SNORM line are close but readable.
+
+G14. Step 13 has no diagram; its packing loop (shift growing from the last component) is the mirror of Step 11 and a
+    small figure of the word being built would help.
+
+G15. Built page: the layout figure appears twice, so id="ah-l49-layout" is on the page twice (duplicate HTML ids).
+
+-------------------------------------------------------------------------
+SUGGESTIONS
+-------------------------------------------------------------------------
+
+S1. Step 7, line 130: "64-bit integers, which a double cannot hold exactly" -> "...cannot hold all of exactly"
+    (Formats.hpp says "a double cannot hold them all"; many 64-bit values it can).
+S2. Step 10 Why, line 193: "below 2^-14 the steps are even, 2^-24 apart" is for half floats; the 11- and 10-bit
+    floats' denormal steps are 2^-20 and 2^-19. Say "for a half float".
+S3. Step 9 @seen, line 170: "the UNORM tests and the SNORM ones" - one test each; "round trips of every 8- and 10-bit
+    value" is the UNORM test only (SNORM round-trips 8 bits).
+S4. Step 11 Why, line 214: "reading byte by byte is right on both counts" - say the two counts: a cast of std::byte*
+    to uint32_t* breaks aliasing and alignment rules; and the bytes are in host order, which is little-endian on the
+    course's machines (a memcpy would follow the host on any machine; ReadLittle assumes little-endian).
+S5. Going deeper, lines 314-315: "clamping it to -1 keeps the range symmetric, so a vector and its negation have the
+    same length after a round trip" - the round-trip symmetry comes from FloatToSnorm's symmetric range and
+    half-away-from-zero rounding, not from the read clamp. Suggest: "the codes used, -127 to 127, are symmetric, so v
+    and -v are written as c and -c; -128 is left over, and reading it as -1 keeps every read in [-1, 1]".
+S6. Step 5, line 92: "vkCmdClearColorImage takes a colour as floats" -> "takes a colour as floats for a
+    non-integer format (VkClearColorValue's float32)".
+S7. Fixit 49a answer: returning Pixel{} for a refused format reads as opaque black with no message; a comment or an
+    assert would match the lesson's "refusals with reasons". The fixed Readback.hpp still includes <array>, no longer
+    used.
+S8. lesson.md lines 99 and 127 are over-long source lines (cosmetic; the built page wraps them).
+
+-------------------------------------------------------------------------
+CHECKED AND RIGHT
+-------------------------------------------------------------------------
+- Spec quotes, word for word: non-packed and packed rules and "host endianness" (formats.adoc 1725-1731, 1774-1778);
+  "a 10-bit R component in bits 0..9" (A2B10G10R10, formats.adoc 278ff); "implementations must clamp it to -1.0",
+  "returns one of the two unsigned binary integer values with exactly b bits which are closest to the floating-point
+  value r", "Implementations should round to nearest" (fundamentals.adoc 1745-1765); "The rounding mode is not
+  defined" (1632); "data in the buffer is assumed to be laid out as separate planes rather than interleaved" and the
+  "Depth/Stencil Aspect Copy" table (copies.adoc 933-962); Lesson 46, Step 5's "The value of A is never sRGB
+  encoded" (46/lesson.md 117-118). Lesson 46's curve is light -> number, so "DecodeSrgb, Lesson 46's curve backwards"
+  is right.
+- Arithmetic (dr.cpp): 128/255 = 0.501960784; 0x7BFF = 65504; 0x0001 = 2^-24 = 5.96046e-08; 0.1 -> 0x2E66 ->
+  0.09997559; 4194304 / 16777215 = 0.250000015; 0.25 x (2^24 - 1) = 4194303.75; 65520 is the 65504/65536 tie and goes
+  to infinity; -128/127 is just below -1.
+- Every terminal line on the page is a pasted line of make.out or sim/step-0.txt; none over 88 characters. Test
+  titles 61-76 characters.
+- "What you see now" counts 2 / 4 / 5 / 7 / 11 and the new tests per step match sim/summary.json and the step-N.txt
+  files; Step 12's depth test passes there without EncodeTexel, as the page says; the Step 14 "Passes after" column
+  matches.
+- "What you write" items match answer/src/Formats.cpp and refimpl.cpp in names, order, types and conditions (bar G10,
+  G11); check_api_names.py on the built page: "mentions flagged: 0". The answer and refimpl differ only in spelling
+  (refimpl's extra `value < 0.0f ||` is the same for non-NaN values).
+- 123 covered of 215 recounted independently from FormatTable.hpp.
+- Promises: Lesson 50 "Format support: ask before you use", 51 "Compressed formats", 53 "Testing: checking results"
+  (docs/SYLLABUS.md 139-142, UPDATE-PLAN.md testing track) - consistent.
+- Warm-up 48a: the question matches 48a's hints. Fixit 49a: broken.txt shows the stated failure (B8G8R8A8 reads red
+  0.051, blue 1.000) for the stated reason (ExtractComponents gives name order, PixelAt fills red first); hint 1 points
+  at Step 2, hint 2 at Step 12; the answer passes (fixed.txt: PASS, 0 validation errors).
+- GPU tests and other GPUs: clear-test tolerances for UNORM/SNORM (one step) and floats (|v| 2^-m >= one ulp) hold for
+  any rounding the spec allows; depth D16 one step covers either rounding of 16383.75; X8_D24's top byte is masked by
+  ExtractComponents, so garbage there cannot fail a correct GPU. Only E15 (SRGB) and G12 (feature check) need work.

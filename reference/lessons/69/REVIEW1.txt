@@ -1,0 +1,100 @@
+REVIEW1 of Lesson 69 "Events and split barriers" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the four quoted specification sentences (VUIDs 03838, 03839, 03840, 03841), the 13 tests and
+the 18-mutation count (17 caught) all agree with the evidence. One serious gap: the GPU test puts the whole test process
+at risk. A RecordSetEvent that records nothing makes TestEngine 69 (and 69 upto) hang for ever with no message (finding
+1). The rest are a misleading field name, unexplained layer behaviour, an ordering rule that is not tested, a split plan
+that ignores passes in between, and a line reference in the warm-up fixit that the page cannot show. Total: 1 E, 4 G,
+4 S.
+
+What I ran
+- Read lesson.md, the built page, Events.hpp, Test69Events.cpp, the answer, the refimpl.cpp Lesson 69 section,
+  measure69.cpp (Run, the shaders, cases 1-8), make.sh, make.out, words.out (in full, including seq_no), mutations.out
+  (counted: 18 lines, 17 CAUGHT, 1 MISSED, as the page says), sim step-0/8/9/10/11/final.
+- validusage.json: vkCmdWaitEvents2-pEvents-03838/03839/03840/03841, vkCmdResetEvent2-event-03832, vkSetEvent-event-03941.
+  Every quotation on the page matches the registry's words.
+- Cross-references: Lesson 59 (queue family ownership transfer, line 71), Lesson 65 (DependenciesOf), Lesson 66
+  (BarrierFor), Lesson 68 (the hazard), Lesson 70 (title "Async compute and its hazards", warm-up 69a).
+- My own mutations of refimpl.cpp, -O0, built against Test69Events.cpp (/tmp/work-0/mutscripts/mut.py, m69.out),
+  with a 240 s limit on each run:
+    set: nothing recorded                    HUNG; last lines: ['', 'Lesson 69 · Events and split barriers', '']
+    split: resources unsorted                MISSED 17 of 17 passing
+- verify_fixits.sh 68a (the warm-up) and 69a (this lesson's fixit): results under 9. After each run I put the original
+  broken.txt and fixed.txt back.
+- I rendered the three figures (route, split, plan) with playwright.
+
+Findings
+
+1. E  Test69Events.cpp 197-246 ("A split barrier orders a copy after the write it waits for, with other work between"):
+   test-process safety. The test waits for its commands with test::Run, which calls ImmediateSubmit, which calls
+   Fence::Wait() with the default UINT64_MAX (Sync.hpp 79; refimpl 5972, 6002). TestEngine.sh and TestMain.cpp have no
+   watchdog.
+   A learner whose RecordSetEvent records nothing therefore hangs the process for ever. That could be a forgotten call,
+   a copy-paste of RecordResetEvent, or the event taken from the wrong object. My mutation ("set: nothing recorded") was
+   still hung after 240 s, its output stopping at the suite title. TestEngine 69 upto hangs with it: every later test
+   in the process, and the "upto" summary, never runs. The learner sees no FAILED line naming the problem, which is
+   exactly what Step 4 measured: the fence "still unsignalled after 2 seconds, and would have been for ever".
+   Fix: in this test, submit with a bounded wait (2 s, as measure69 does). On VK_TIMEOUT, FAIL with "the wait never
+   ended: nothing set the event (Lesson 69, Step 4)", then leave the process without destroying anything the GPU may
+   still use (measure69 calls _exit for this reason). Or check CheckEventSteps-style preconditions before submitting.
+   Also add the mutation to mutations.py, so that the hang is part of the recorded evidence.
+
+2. G  Events.hpp 111 (SplitPoint::writer), lesson.md 99-100, 183-186 ("For each writer"). DependenciesOf (Lesson 65)
+   also gives write-after-read edges: an earlier pass that only reads and a later pass that writes. For those edges,
+   SplitPoint::writer is a pass that does not write, and "its set after the writer" names the wrong thing. The header
+   comment says "the pass whose work must finish first", which is right; the field name and the page's prose say
+   "writer". No test has a write-after-read edge, so a learner who keeps only edges where the earlier pass writes passes
+   every test.
+   Fix: say in Step 11 that "writer" means the earlier pass of the edge, which may only read (a write-after-read edge);
+   or rename the field to "before". Add a write-after-read case to "Every edge is planned".
+
+3. G  Events.hpp 125 ("In order of the reader's position, then the writer's, then the resource"). The resource order is
+   not tested. My mutation that drops the std::sort of resources passed 17 of 17. In Four(), every writer shares exactly
+   one resource with its reader, so the order of resources is never observed.
+   Fix: in "Every edge is planned", give one edge two shared resources, declared in descending order.
+
+4. G  lesson.md 64-67 and make.out 13-16 (case 4, X writes A between the set and the wait). Nothing orders W's write
+   and X's write of A against each other, which is a write-after-write. The layer reported only one error: the case has
+   no "errors in all" line, and words.out has one RAW, prior_usage at seq_no 6, X's dispatch. The page explains the RAW
+   (correctly, R against X), but does not say that the layer missed the WAW between W and X. A learner reads "the layer
+   reported the hazard" as "the layer finds every hazard here".
+   Fix: one sentence: "X's write after W's is a write-after-write too, and layer 1.3.275 did not report it: the layer is
+   not a proof".
+
+5. G  lesson.md 104-106 (Step 6) and 179-192 (Step 11). The rule from Step 3, "Work between a set and its wait must not
+   touch what the event guards", is not applied by PlanSplits. Example: a writes R0, b reads R0, c writes R0, in the
+   order a, b, c. Edge a->c is split, yet b, between the set and the wait, touches R0. Worse, if b's use changes R0's
+   layout (Lesson 66's barrier a->b moves it to SHADER_READ_ONLY_OPTIMAL), the a->c split barrier would carry
+   oldLayout from a's row, a layout the image is no longer in.
+   Fix: say in Step 6 what PlanSplits decides and what it does not: it plans, per edge, whether there is room to split.
+   Choosing barriers is the caller's job, and a resource touched by a pass in between needs that pass's own edges.
+   Better still, make "split" false when a pass between the two touches the resource, and test it.
+
+6. S  lesson.md 92-94 (Step 5): "the second run's wait can find it set by the first run, ahead of this run's set, and
+   wait for nothing". The page could also mention VUID-vkCmdResetEvent2-event-03832, "There must be an execution
+   dependency between vkCmdResetEvent2 and the execution of any vkCmdWaitEvents2 that includes event", since the
+   recommended reset sits after the wait and leans on that rule. The test's reset (stage COPY, after the copy) satisfies
+   it. Saying why tells the learner where the reset may go.
+
+7. S  Step 9 @why "IGNORED | no queue family transfer here; that is Lesson 59's" is correct (59 lesson.md 71). No
+   change. Step 8 @why "DEVICE_ONLY ... the flag says no host will touch it": the page could quote
+   VUID-vkSetEvent-event-03941, "event must not have been created with VK_EVENT_CREATE_DEVICE_ONLY_BIT", which is the
+   rule the flag brings. That would also explain the one MISSED mutation in the page's own words.
+
+8. S  PlanSplits (answer and refimpl): position[reader] - position[writer] > 1u is computed in uint32_t. For an order in
+   which a dependency comes after its reader (an invalid order), it wraps round and gives split = true. Step 11 could
+   say that the order must be valid (OrderIsValid, Lesson 65), or check it.
+
+9. S  Fixits.
+   - 68a (the warm-up): the page.md hint says "Lesson 68, Step 3 measured exactly this barrier, line 8". Lesson 68's page
+     shows no line numbers (see Lesson 68's REVIEW1, finding 2). Say "case 3". The answer says "The picture was right
+     before and after", but this fixit makes no picture; say "B was right before and after".
+   - verify_fixits.sh: "ok 68a broken: not passing; fixed: PASS" and "ok 69a broken: not passing; fixed: PASS". 69a's
+     broken.txt shows exactly what page.md's @output says: event 0 still set at the end. The hints and the answer (reset
+     both events) are right, and Lesson 70's warm-up sentence matches the fixit.
+
+Checked and correct, for the record: the 13 test titles and @tests rows; "2 of which need a GPU"; @seen 1/4/9/13 against
+sim; @terminal 1-8, 9-16, 17-28, 29-38 against make.out; "the layer reported the hazard, not the mismatch" (words.out
+line 4, write_barriers FRAGMENT_SHADER); "R's read against X's write" (seq_no 6); the four quotations; Step 4's reading
+of the timeout and the host set; the 18/17 mutation counts and the explanation of the miss; figures split and plan
+(legible, matching the order a, b, c, d and the code); "Where this shows up next".

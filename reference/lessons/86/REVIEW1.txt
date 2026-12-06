@@ -1,0 +1,64 @@
+REVIEW1 of Lesson 86 "Hierarchical depth and occlusion" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements, figures, answer and RunApps table agree; one sentence miscounts levels (level 3 is two
+coarser than A's finest, not one), one cross-reference points to the wrong step, a measured GPU behaviour is stated as a
+general one, and a plausible one-texel test passes every check unmentioned. 2 E, 2 G, 6 S.
+
+What I ran
+- Read lesson.md, the built page, answer/shader.comp and main.cpp (identical to reference_apps/lesson86 but for the
+  markers; main.cpp diffed against reference_apps/lesson58/main.cpp to check Step 7's list), README.md, expected.spec,
+  renders/measure86.cpp (the shader it builds, the cases), make.out, variants.py, variants.out, sim/*.
+- Checked every @terminal range; counted the variants (8 changes, "no barrier between the levels" run 5 times, 12 "=="
+  runs) against the table's 8 rows; recomputed each object's level by hand from kRect: A (10..13) spans 2 texels at
+  levels 1 and 2 and 1 texel from level 3; E (18..21) the same.
+- Cross-references: lessons 29 (Step 1, averaging), 58 (Steps 3 and 9, the barrier after the if), 85, 87.
+- Rendered the six figures (/tmp/work-0/rev86/f-*.png) and read the app picture's seven check pixels from
+  lessons/images/86-step-8.png (76/76/76, 0/255/0, 0/0/255, 255/255/0, 76/76/76, 76/76/76, 255/255/255).
+- verify_fixits.sh for 85a (warm-up) and 86a (own fixit): both "ok", outputs identical to the shipped ones.
+
+Findings
+
+1. E  lesson.md 121-122 (Step 5): "One level coarser than the finest that spans two texels drew A and E: at level 3".
+   The variant (variants.py: the loop's "> 1u" made "> 0u") stops where the object spans one texel. For A, kRect
+   (10, 10, 13, 13): 13>>1 - 10>>1 = 1 (level 1, the finest of two texels, make.out 31), 13>>2 - 10>>2 = 1 (level 2,
+   still two), 13>>3 - 10>>3 = 0 (level 3). Level 3 is two levels coarser than level 1, not one. Fix: "The level where
+   each spans one texel, two coarser than the finest of two, drew A and E: at level 3, ...".
+
+2. E  lesson.md 182 (Step 8 why "the finest level of two texels"): "a coarser level takes in more, as one texel did" is
+   cited as Step 3; Step 3 measured the top level and level 0 (make.out 44-57). The one-texel level is Step 5's table
+   (row 5) and paragraph. Fix: "Step 3: the top level culled nothing; Step 5: the level of one texel drew A and E."
+
+3. G  Plausible mistake that passes every check, not on the page: reading one texel instead of up to four (for example
+   only (r.x >> l, r.y >> l)). In this scene every texel an object covers at its level holds the same depth (level 1,
+   make.out 3-19: A's four are all 0.3, C's four all 1.0, B's and E's all 0.3, D's all 1.0), so every verdict comes out
+   the same and all 7 checks pass. Fix: run it as a variant through RunApps, add the row, and say plainly that this
+   scene cannot tell one read from four, and why four are needed (an object whose texels hold different depths).
+
+4. G  lesson.md 93-95 (Step 4): "A texel read before another invocation had written it read 0": shared memory is not
+   defined to start at 0; 0 is what this GPU gave (make.out 90-102). expected.spec's B check says "on the course's GPU".
+   Fix: "On the course's GPU, a texel read before ... read 0; shared memory starts undefined, so on another GPU it may
+   read anything."
+
+5. S  lesson.md 95 (Step 4): "Without the barrier after the last level, the tests read level 1 before it was finished."
+   In case 7 no level above 0 had a barrier (measure86.cpp barriers=1: only bar0), and any barrier after level 1 would
+   have ordered it before the tests. Fix: "With no barrier between level 1's writes and the tests, the tests read level
+   1 before it was finished; at the end of the run it was right (0 texels wrong at level 1, make.out 66)."
+
+6. S  lesson.md 93 (Step 4): "others had dozens wrong": case 8 run 5 had 105 wrong at level 1 alone (make.out 109).
+   Fix: "others had up to 105 wrong at one level".
+
+7. S  lesson.md 34-35 (Step 1): "reading them all costs more than drawing the object" is not measured and not true in
+   general. Fix: say what is true: thousands of reads for one object, every frame.
+
+8. S  lesson.md 18-19 (@outcome): "with four reads, whatever the object's size": the test reads at most four (1, 2 or
+   4). Fix: "with at most four reads".
+
+9. S  README.md (apps/lesson86, "Why one workgroup"): "a size that does not, such as 3, halves to 1 with one texel left
+   out": a 3 x 3 level halves to 1 x 1 covering 2 x 2, leaving one column and one row out, 5 texels. Fix: "with a
+   column and a row left out".
+
+10. S lesson.md 96-97 and 123-124: two near-identical statements of "a pass is no proof" (Step 4 and Step 5); fine, but
+   Step 5's "Step 4 says why that may not hold" is vague. Fix: "Step 4 measured runs with every texel right".
+
+Not applicable or clean: Shader lesson, no engine tests. Figures legible; the picture figure's kept set is read from
+make.out 31-35 and matches the app's picture. 85a and 86a pages match broken.txt; 86a's answer fixes it. Lesson 87 link
+and description are right.

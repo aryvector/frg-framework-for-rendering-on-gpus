@@ -1,0 +1,106 @@
+#version 460
+
+// One a-trous pass guided by depth, normal and the noise each pixel reports, ping to pong when the iteration is even,
+// pong to ping when it is odd; the sparks carried beside the colour with the same weights. A workgroup takes 8 x 8 pixels
+// spaced by the gap, so that every tap of every one of them lies on the same lattice: the workgroup loads that lattice's
+// 12 x 12 points into shared memory once, and every tap is read from there.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 4, rg32f) uniform readonly image2D depth;
+layout(set = 0, binding = 5, rgba16f) uniform readonly image2D normal;
+layout(set = 0, binding = 6, rgba16f) uniform image2D ping;
+layout(set = 0, binding = 7, rgba16f) uniform image2D pong;
+layout(set = 0, binding = 8, r32f) uniform image2D sparkPing;
+layout(set = 0, binding = 9, r32f) uniform image2D sparkPong;
+
+layout(push_constant) uniform FilterPass
+{
+    uint iteration;
+    uint gap;   // 1, 2, 4, 8, 16
+} pass;
+
+const int   kTile = 12;   // 8 points and 2 more on each side, for the taps -2 to 2
+const float kB3[5] = float[5](1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+const float kSigmaNormal = 128.0;
+const float kSigmaBrightness = 4.0;
+
+shared vec4  tileColour[kTile * kTile];   // colour, and variance in w
+shared vec4  tileGuide[kTile * kTile];    // normal in xyz, depth in w; depth -1 outside the panel
+shared float tileSpark[kTile * kTile];
+
+// Lesson 151's guides, sigmaDepth 1.
+float DepthWeight(float depthP, float depthQ, float depthGradient, float pixelDistance)
+{
+    return exp(-abs(depthP - depthQ) / max(abs(depthGradient) * pixelDistance, 1e-4));
+}
+float NormalWeight(vec3 nP, vec3 nQ) { return pow(max(dot(nP, nQ), 0.0), kSigmaNormal); }
+float BrightnessWeight(float bP, float bQ, float variance)
+{
+    return exp(-abs(bP - bQ) / (kSigmaBrightness * sqrt(max(variance, 0.0)) + 1e-4));
+}
+float Brightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+void main()
+{
+    const int   size = imageSize(ping).x;
+    const int   gap  = int(pass.gap);
+    const bool  even = pass.iteration % 2u == 0u;
+    // Which lattice, and which 8 x 8 of its points: group x is lattice column group.x % gap, block group.x / gap.
+    const ivec2 group   = ivec2(gl_WorkGroupID.xy);
+    const ivec2 lattice = group % gap;
+    const ivec2 block   = group / gap;
+    const ivec2 local   = ivec2(gl_LocalInvocationID.xy);
+    const ivec2 first   = lattice + gap * (block * 8 - 2);   // the pixel of the tile's point (0, 0)
+
+    // Load: 144 points by 64 invocations, each point the pixel first + gap x (i, j).
+    for (int k = int(gl_LocalInvocationIndex); k < kTile * kTile; k += 64)
+    {
+        const ivec2 at = first + gap * ivec2(k % kTile, k / kTile);
+        if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(size))))
+        {
+            tileGuide[k] = vec4(0.0, 0.0, 0.0, -1.0);
+            continue;
+        }
+        tileColour[k] = even ? imageLoad(ping, at) : imageLoad(pong, at);
+        tileSpark[k]  = even ? imageLoad(sparkPing, at).x : imageLoad(sparkPong, at).x;
+        tileGuide[k]  = vec4(imageLoad(normal, at).xyz, imageLoad(depth, at).x);
+    }
+    barrier();   // every point loaded before any is read
+
+    const ivec2 pixel  = lattice + gap * (block * 8 + local);
+    const int   centre = (local.y + 2) * kTile + local.x + 2;
+    const vec4  c      = tileColour[centre];
+    const vec4  guide  = tileGuide[centre];
+    const float gradient = imageLoad(depth, pixel).y;
+    const float bP = Brightness(c.rgb);
+
+    vec3  sum = vec3(0.0);
+    float weights = 0.0, varianceSum = 0.0, spark = 0.0;
+    for (int dy = -2; dy <= 2; ++dy)
+        for (int dx = -2; dx <= 2; ++dx)
+        {
+            const int  k = centre + dy * kTile + dx;
+            const vec4 g = tileGuide[k];
+            if (g.w < 0.0)
+                continue;   // outside the panel
+            const vec4  tap = tileColour[k];
+            const float w = kB3[dx + 2] * kB3[dy + 2] * DepthWeight(guide.w, g.w, gradient, length(vec2(dx, dy)) * float(gap)) *
+                            NormalWeight(guide.xyz, g.xyz) * BrightnessWeight(bP, Brightness(tap.rgb), c.w);
+            sum += w * tap.rgb;
+            varianceSum += w * w * tap.w;
+            spark += w * tileSpark[k];
+            weights += w;
+        }
+    const vec4  colourOut = vec4(sum / weights, varianceSum / (weights * weights));
+    const float sparkOut  = spark / weights;
+    if (even)
+    {
+        imageStore(pong, pixel, colourOut);
+        imageStore(sparkPong, pixel, vec4(sparkOut));
+    }
+    else
+    {
+        imageStore(ping, pixel, colourOut);
+        imageStore(sparkPing, pixel, vec4(sparkOut));
+    }
+}

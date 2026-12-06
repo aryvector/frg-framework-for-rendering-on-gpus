@@ -1,0 +1,37 @@
+#version 460
+// The reservoir in GLSL, as Lesson 145's shaders keep it: 4,096 streams, each of 8 candidates x uniform on [0, 1) with
+// weight and target x, drawn with PCG from PcgHash(stream); the kept candidate's number, the sum of the weights, the
+// count and the contribution weight, written as 32-bit words for the CPU to compare.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) buffer Out { uint words[]; } outBuf;
+uint PcgHash(uint v) {
+  const uint state = v * 747796405u + 2891336453u;
+  const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint state) {
+  state = state * 747796405u + 2891336453u;
+  const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint state) { return float(NextUint(state) >> 8u) * (1.0 / 16777216.0); }
+struct Reservoir { uint sampleIndex; float targetPdf; float weightSum; uint count; float contributionWeight; };
+void UpdateReservoir(inout Reservoir r, uint candidate, float weight, float targetPdf, float u) {
+  r.weightSum += weight;
+  r.count += 1u;
+  if (u * r.weightSum < weight) { r.sampleIndex = candidate; r.targetPdf = targetPdf; }
+}
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  uint state = PcgHash(i);
+  Reservoir r = Reservoir(0u, 0.0, 0.0, 0u, 0.0);
+  for (uint k = 0u; k < 8u; ++k) {
+    const float x = NextFloat(state);
+    UpdateReservoir(r, k, x, x, NextFloat(state));
+  }
+  r.contributionWeight = (r.count == 0u || r.targetPdf <= 0.0) ? 0.0 : r.weightSum / (float(r.count) * r.targetPdf);
+  outBuf.words[i * 4u] = r.sampleIndex;
+  outBuf.words[i * 4u + 1u] = floatBitsToUint(r.weightSum);
+  outBuf.words[i * 4u + 2u] = r.count;
+  outBuf.words[i * 4u + 3u] = floatBitsToUint(r.contributionWeight);
+}

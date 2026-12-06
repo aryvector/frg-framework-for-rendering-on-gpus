@@ -1,0 +1,1148 @@
+lesson: 6
+title: Device selection and feature chaining
+emoji: 🔍
+kind: Engine
+time: about three and a half hours, in two sittings: the warm-up first, then Steps 1 to 11, then the rest. Step 11 is a good place to stop.
+
+# Warm-up
+
+Two fixits, from Lessons 03 and 04, each about ten minutes. Both are other people's shaders.
+
+@fixit 03a
+
+@fixit 04a
+
+# Before you start
+
+@outcome
+The framework's device selection: every GPU judged against what the program needs, each refusal with its reason, the
+best GPU chosen the same way every run; the type-safe set of bits it uses; the `pNext` chain that turns features on;
+the builder that describes the device; and the feature set in which an app says, once, everything it needs of a GPU.
+Lesson 10 adds the calls that ask a real GPU and create the device.
+
+**Time:** about three and a half hours, in two sittings: the warm-up first, then Steps 1 to 11, then the rest. Step 11
+is a good place to stop.
+
+@figure route
+
+@labels
+
+# Part 1 · The problem
+
+## Step 1 · One machine, several GPUs {background}
+
+Many machines have more than one Vulkan device. A laptop with a separate graphics card usually has a second, smaller
+GPU built into its processor, which saves battery. On Linux, Mesa can also list llvmpipe, a Vulkan implementation that
+runs on the CPU (it is the device this course's own checks run on). When a program asks Vulkan which GPUs there are,
+it gets a list, and it has to choose.
+
+The obvious code takes the first one:
+
+```
+uint32_t count = 1;
+VkPhysicalDevice gpu;
+vkEnumeratePhysicalDevices(instance, &count, &gpu);   // whichever comes first
+```
+
+On your machine that may be the fast one. On a colleague's laptop it may be the small one, and the program runs
+slowly, or fails because that GPU lacks something you assumed every GPU has. And when the program finally checks
+properly and finds nothing it can use, it prints the only message it can: "no suitable GPU found". Your colleague has
+two GPUs, and nobody knows why either was turned down.
+
+So the framework judges every GPU and keeps the reason for each refusal. It does that on a plain description of a GPU,
+a `DeviceDescription`, not on a `VkPhysicalDevice`. Lesson 10 fills the description from Vulkan; the tests fill it by
+hand. That is what lets a test check "a GPU without ballot is refused" or "a discrete GPU beats an integrated one" on a
+machine that has neither.
+
+## Step 2 · The question is asked of a queue family {background}
+
+A GPU does its work on queues, and its queues come in {{queue families|queue-family|queue family,queue families,family,families|A group of a GPU's queues that can all do the same kinds of work (graphics, compute, transfer, presenting to a window).}}:
+groups whose queues can all do the same kinds of work. "Can it draw?" and "can it show pictures in this window?" are
+answered per family, and the framework needs one family that can do both:
+
+@figure families
+
+Asking the device two separate questions approves a GPU that can do each thing, just not on the same queue. That
+passes on most machines, where family 0 does everything, and fails on the ones where it does not, which are usually
+not the one you wrote the code on. So the check is one combined question, asked of each family.
+
+## Step 3 · Judge first, then rank {background}
+
+Choosing a GPU is two different jobs, done in this order:
+
+1. **Judge** each GPU: does it have everything required? If not, it is out, and the reason is kept: "Vulkan 1.2,
+   below the 1.3 required", "missing extension VK_KHR_swapchain".
+2. **Rank** the ones left: a discrete GPU before an integrated one, before one running on the CPU; more memory breaks
+   a tie between two of the same type.
+
+Ranking only what passed matters: a score for a GPU that cannot run the program is meaningless, and comparing it with
+the others lets an unusable GPU win on points. The answer for one GPU is a `DeviceVerdict`: suitable or not, the reason
+if not, the score and the chosen queue family if so. A reason, rather than an empty `std::optional`, because there are
+several ways to be unsuitable and the person reading the error needs to know which.
+
+## Step 4 · A set of bits deserves a type {background}
+
+One requirement is a set of subgroup operations: ways for the lanes of a subgroup (Lesson 02, Step 5: the pixels a
+GPU runs together on one instruction stream) to exchange values, such as ballot, shuffle and arithmetic (Lesson 19). Vulkan hands that
+set over as a plain `uint32_t` with one bit per operation, and a plain integer is the trouble: the compiler cannot tell
+a set of bits from a count, or one enum's bits from another's, so a `3` passed where "these two operations" was meant
+compiles without a murmur.
+
+`frg/include/Core/Flags.hpp` wraps the bits in a type. A `Flags<SubgroupOp>` is built from `SubgroupOp` values, or
+from a raw mask only through the named `FromMask` (Step 8), so a count or another enum's bits cannot pass for it by
+accident. Two of its questions are easily swapped, and the
+difference decides whether a GPU is refused:
+
+@figure bits
+
+The declarations are given; the bodies are yours, below the line in the header, because they are templates (Lesson 01,
+Step 4). Until they are written, every file that includes `PhysicalDevice.hpp` compiles with a warning that
+`operator|` is "used but never defined" (g++'s wording, from Linux; MSVC's was not checked here). TestEngine keeps the
+compiler's warnings in `frg/build/build.log`; this one disappears with Step 9.
+
+## Step 5 · The pNext chain {background}
+
+Vulkan grows without changing its structures. A new ability comes with a new structure, linked onto an old one's
+`pNext` pointer; the driver walks the links until it finds a null:
+
+@figure chain
+
+Each structure says what it is in its first member, `sType`, so the driver knows how to read it. Three things can go
+wrong with a chain, in rising order of trouble:
+
+| Fault | What happens |
+|---|---|
+| a structure never linked | the feature it asks for is not turned on; everything runs, a little wrong |
+| a type twice | most types are allowed only once in a chain; what a driver does with a second one is undefined |
+| a loop | the driver walks the chain for ever: not an error, a hang |
+
+For the structures it holds, the framework's `FeatureChain` (Step 12) rules out the last two rather than documenting
+them: it refuses a type it already holds, and clears each node's old `pNext` before linking, so a stale pointer cannot
+close a loop. The first, a structure never added, no code can catch for you. A separate question is whether the GPU's
+Vulkan version knows a structure at all (`VkPhysicalDeviceVulkan13Features` means nothing to a 1.2 driver): Step 13's
+three gates answer it, and Lesson 10 asks them before adding each of the framework's structures.
+
+## Step 6 · The device builder, and what an app asks for {background}
+
+The program describes the device it wants with a builder, as with the instance:
+
+```
+auto device = DeviceBuilder()
+    .AddRequiredExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)
+    .SetBufferDeviceAddress(true)
+    .AddExtensionStruct(&rayQueryFeatures)        // a feature the framework has no setter for
+    .Build(instance);                             // Lesson 10
+```
+
+`DeviceBuilder` fills two things at once: a `DeviceDesc`, what the device will turn on, and `DeviceRequirements`, what
+a GPU must have to be chosen. A required extension goes into both, so selection and creation can never disagree. Build,
+in Lesson 10, describes every GPU, picks the best with this lesson's functions, and, if none qualifies, fails with
+every GPU and what it lacked.
+
+One kind of structure is not for `AddExtensionStruct`: one whose features a Vulkan version later took in, such as
+`VkPhysicalDeviceMaintenance4Features` (taken into Vulkan 1.3). On a Vulkan 1.3 device the framework chains its own
+`VkPhysicalDeviceVulkan13Features` whenever dynamic rendering, synchronization2 or demote to helper invocation is on
+(three Vulkan 1.3 features, all on by default: the first two it uses everywhere; the third is what a shader's `discard` needs
+once glslang 15.4 and later compile it to a demote, Lesson 10, Step 30), and Vulkan forbids both structures in one chain. Measured with plain Vulkan, validation
+layer 1.4.357 and llvmpipe (Step 1), through a messenger that returns `VK_FALSE` as FRG's own does: the layer reports
+`VUID-VkDeviceCreateInfo-pNext-06532`, and the call goes on and makes the device (`renders/make.out`). Ask through a
+`VkPhysicalDeviceVulkan13Features` of your own instead, with `maintenance4` set: Lesson 10 merges it into the
+framework's.
+
+The builder has a setter for a handful of features. Vulkan has far more: the headers this course is checked with
+(1.4.357) list 267 structures of features, with 633 feature members in them (534 different names: a feature that a
+Vulkan version took in appears both in its own structure and in that version's), and an app may need any one. So an app does not
+usually fill the builder by hand. It says once what it needs in a `DeviceFeatureSet` (Steps 16 and 17): a queue that
+can draw, or compute too; the extensions it must have, and those it would like; and any feature, named by the
+structure member that holds it. From this lesson's tests:
+
+```
+DeviceFeatureSet set;
+set.Require(&VkPhysicalDeviceMeshShaderFeaturesEXT::meshShader)
+   .Require(&VkPhysicalDeviceFeatures::samplerAnisotropy)
+   .Optional(&VkPhysicalDeviceVulkan12Features::shaderFloat16);
+```
+
+This lesson writes the asking, the names a person reads, and the structures that turn the features on; none of it
+needs a GPU. [Lesson 10](lesson:10) adds the two calls that do: one that asks a GPU what it lacks of the set, and one
+that fills a `DeviceBuilder` from it. [Lesson 37](lesson:37)'s framework takes a feature set when an app creates its
+device.
+
+# Part 2 · Where the code goes
+
+## Step 7 · Five files {background}
+
+| File | What goes in it | Steps |
+|---|---|---|
+| `frg/include/Core/Flags.hpp` | the eleven template bodies, below `// YOUR IMPLEMENTATION GOES HERE.` | 8, 9 |
+| `frg/src/Devices/PhysicalDevice.cpp` (new) | `ScoreDevice`, `SelectBestDevice`, `DescribeRejections` | 10, 11 |
+| `frg/src/Devices/FeatureChain.cpp` (new) | `FeatureChain`, the three version gates, `AppendExtensionStruct`, `LinkExtensionStructs` | 12, 13, 14 |
+| `frg/src/Devices/Device.cpp` (new) | the `DeviceBuilder` setters | 15 |
+| `frg/src/Devices/DeviceFeatureSet.cpp` (new) | the `DeviceFeatureSet` asking functions, `NameOf`, `MakeStructures`, and `FeatureStructures`' `Find` and `Pointers` | 16, 17 |
+
+Each `.cpp` starts as [Lesson 05, Step 7](lesson:5#step-7) showed: `#include "Pch.hpp"`, then its own header and the
+others whose names it uses. Its definitions go inside `namespace FRG::Devices { ... }`. A file that calls
+`AssertionFailed` or the log, which live in the Core module, also needs a `using namespace FRG::Core;` line above that
+namespace (`frg/src/README.md` shows the shape).
+
+Run `TestEngine.bat 6` (Linux: `./TestEngine.sh 6`) before writing anything. One test passes already (it only reads the
+builder's defaults, which the header gives). Of the 41 others, 18 wait first for `Flags`: the six tests of `Flags`
+itself, and the twelve device-selection tests, which build every device's set of subgroup operations with `|`
+(Step 9):
+
+@terminal sim/step-0.txt 3-8
+
+and, after all of them, the count and the checklist of the 52 functions, grouped by file. It begins:
+
+@terminal sim/step-0.txt 89-98
+
+# Part 3 · Build it
+
+## Step 8 · Flags: the questions {think} `static constexpr Flags FromMask(MaskType mask) noexcept;   constexpr bool Empty() const noexcept;   constexpr bool Contains(Flags other) const noexcept;   constexpr bool Intersects(Flags other) const noexcept;`
+
+@job
+Four bodies for `Flags`, in `frg/include/Core/Flags.hpp` below `// YOUR IMPLEMENTATION GOES HERE.`, because they are
+templates (Lesson 01, Step 4). `FromMask` makes a `Flags` from a raw mask, the bits as Vulkan hands them over. `Empty`
+says whether no bit is set. `Contains(other)` says whether every bit of `other` is set here, and `Intersects(other)`
+whether at least one is. None of them can fail.
+
+@idea
+1. **One integer holds the set.** A `Flags` is a single integer, its private `mask_`, with one bit for each value of
+   the enum (Step 4). So every question here is a line of arithmetic on that integer, and none of them can fail.
+2. **`FromMask`: raw bits, taken on trust.** Vulkan hands back a plain mask. `FromMask` makes a default `Flags` (its
+   mask starts at 0: the header gives `mask_` that default), stores the mask in it, and returns it. It may set the
+   private `mask_` of the object it makes because it is a member of the class itself, as Lesson 05's
+   `ApiVersion::FromPacked` was ([Lesson 05](lesson:5#step-8)).
+3. **`Empty`: no bit at all.** Exactly when the mask is 0.
+4. **First, the bits both sets have.** ANDing the two masks keeps only the bits set in both (Step 4's figure). The
+   last two questions both start here.
+5. **`Contains`: all of them.** If what is left equals all of `other`'s bits, every bit asked for is set here. Bits
+   here that `other` does not have are fine: a GPU may offer more than you need.
+6. **`Intersects`: at least one.** If anything at all is left, at least one bit is shared. Stations 5 and 6 are the
+   easy pair to swap, and the swap decides whether a GPU is refused: Step 10 asks `Contains`.
+7. **Written below the class, in the header's shape.** These are members of a class template, defined outside it, so
+   each definition has the shape [Lesson 01](lesson:1#step-4) showed: its own template line, and the class named with
+   its parameter before the member's name.
+
+@plan
+1. In `Flags.hpp`, below the line YOUR IMPLEMENTATION GOES HERE, four definitions. Each begins with the class's
+   template line, names the member as `Flags<EnumT>::` followed by its name, and repeats `constexpr` and `noexcept`
+   from its declaration.
+2. `FromMask()`: make a default `Flags`, set its `mask_` to the mask given, and return it. Its return type, written
+   before the class name, is `Flags<EnumT>`. Do not repeat `static` here, nor the nodiscard attribute.
+3. `Empty()`: return whether `mask_` is `0`.
+4. `Contains()`: AND this set's `mask_` with the other set's; return whether the result equals the other set's
+   `mask_`.
+5. `Intersects()`: the same AND; return whether the result is not `0`.
+
+@rules
+`Contains` is true when every bit of `other` is set here, and more bits are allowed | `==` on the masks would demand exactly the bits asked for, and refuse a GPU that offers more than you need. The test expects A and B to contain A, and to contain A and B, but not A and C.
+`Intersects` is true when at least one bit of `other` is set here | answering "any" where "all" was asked lets a GPU through that fails the first shader using what it lacks; the reverse refuses a GPU that has some of what you could use. The test expects A and B to intersect B and C, and A not to intersect C.
+`Empty` is true exactly when the mask is 0 | the test: a default `Flags` and `FromMask(0)` are empty, a set with one bit is not.
+`FromMask` stores the mask exactly as given | Vulkan hands you raw bits, and anything lost is a feature silently dropped. The round-trip test (`FromMask(5).Mask()` is 5) also needs Step 9's `|`, so it waits until then.
+each definition starts `template <typename EnumT>` and names the class `Flags<EnumT>::`; a return type of `Flags`, before that, is written `Flags<EnumT>` | the compiler requires it: the shape of every definition outside its class template (Lesson 01, Step 4); before the `::` the bare name does not mean this class (Lesson 01, Step 10).
+`constexpr` and `noexcept` are repeated on every definition; `static` is not | a definition that differs from its declaration does not compile: without `constexpr`, GCC says `differs in 'constexpr' from previous declaration` (Clang: `non-constexpr declaration of 'Empty' follows constexpr declaration`). `static` belongs inside the class only: on the definition GCC stops with `cannot declare member function ... to have static linkage`, and Clang warns that `'static' can only be specified inside the class definition`. (`[[nodiscard]]` repeated is allowed but pointless, Lesson 01, Step 4: both compilers accept it.) Checked with GCC 13 and Clang 18; MSVC was not checked here.
+
+@checks The tests of `Contains`, `Intersects` and the round trip wait for Step 9 (What you see now says why).
+
+@hint
+`FromMask` can make a default `Flags` (its mask is 0), set that object's `mask_`, and return it. The other three are one
+`return` each, built from `&`, `==`, `!=` and the number 0. Lesson 01, Step 4's table is the shape of a definition
+outside its class template; the one surprise here is `static`, which `FromMask`'s definition must not repeat.
+
+@pseudo
+before each one: template <typename EnumT>
+
+FromMask(mask), constexpr noexcept, no "static" on the definition:
+    flags = a default Flags
+    flags.mask_ = mask
+    return flags
+Empty():           return mask_ == 0
+Contains(other):   return (mask_ & other.mask_) == other.mask_
+Intersects(other): return (mask_ & other.mask_) != 0
+
+@mine
+
+@seen One more passes: `Empty`. The tests of `Contains`, `Intersects` and the round trip build their values with `|`, so they wait for Step 9's operators, and the runner names the one each is waiting for.
+
+## Step 9 · Flags: combining {quick} `operator|=, operator&=, and the five operator| and operator& that take sets and single bits`
+
+@job
+Seven operators that make sets, below Step 8's bodies. `operator|=` adds `other`'s bits to this set, `operator&=` keeps
+only the bits both have, and each returns the set itself. The free `operator|` and `operator&` on two sets return a
+new set, and three mixed ones combine a set with a single bit: set `|` bit, bit `|` set, and set `&` bit. Until the
+two-set `operator|` exists every device-selection test (the first twelve) waits for it: `SubgroupOp::Basic | SubgroupOp::Vote` calls it (the
+header's own `operator|` for `SubgroupOp`, in `Devices/PhysicalDevice.hpp`, wraps both bits in a `Flags` and uses it),
+and the tests build every set of operations
+that way.
+
+@idea
+1. **The compound forms change this set.** `|=` and `&=` are members: they OR or AND the other set's mask into
+   `mask_`, then hand back this very set (a reference to it), so that compound assignments can be chained, as with
+   every built-in one.
+2. **The two-set operators make a new set.** They are free functions: the header declares them outside the class.
+   Outside, `mask_` is private, so they read each set's bits with the public `Mask()`, combine them, and turn the
+   result back into a set with `FromMask` (Step 8), which returns a `Flags` holding exactly those bits.
+3. **Why a set and a single bit need operators of their own.** This step's C++ lesson. A template's parameters are
+   deduced from the arguments' types as written, and deduction never looks at converting constructors. In
+   `ops | SubgroupOp::Ballot` the right side is a `SubgroupOp`, not a `Flags<E>`, so the two-set operator does not
+   match, even though `Flags`' one-bit constructor could convert the bit. The header therefore declares three mixed
+   operators.
+4. **A single bit is a one-bit set.** So each mixed operator only wraps its bit in a `Flags`, with the one-bit
+   constructor the header gives, and hands both to the two-set operator of station 2. The bit arithmetic stays in
+   one place, so there is no second copy in which a `|` can be typed where `&` was meant.
+5. **The bit on the left cannot be a member.** A member operator needs its class on the left; bit `|` set has the bit
+   there. That is one reason the header declares all five outside the class.
+
+@plan
+1. Below Step 8's bodies, the two compound operators, as members (`Flags<EnumT>::` before the operator's name), each
+   returning a reference to a `Flags<EnumT>`: OR (for the first) or AND (for the second) the other set's `mask_` into
+   this one's, then return the object itself.
+2. The two-set OR and AND, as free functions, each with its own template line: read both sets' bits with `Mask()`,
+   combine them, and return `FromMask()` of the result.
+3. The three mixed operators, free functions too, with parameters exactly as the header declares them (a set as
+   `Flags<EnumT>`, a bit as the enum type itself): wrap the bit in a one-bit `Flags<EnumT>` and return the matching two-set
+   operator applied to the two, in the order of the parameters.
+4. Repeat `constexpr` and `noexcept` on all seven.
+
+@rules
+`|=` ORs `other`'s bits into `mask_`, `&=` ANDs them, and each returns `*this` | so `ops |= a; ops |= b;` and `(ops |= a) |= b` both work, as for every compound assignment. The test: A `|=` B gives mask 3, and then `&=` (B and C) leaves 2.
+the two-set `operator|` gives every bit set in either set, the two-set `operator&` only the bits set in both | the round-trip test expects A `|` C to give mask 5, and the mixed test's `&` expects 2.
+the mixed operators give what the two-set ones give with the bit as a one-bit set | the test: `a | B` and `B | a` both give 3, and `(a | B) & B` gives 2.
+the mixed operators must exist | without them, `ops | SubgroupOp::Ballot` does not compile (station 3). g++ 13 says `no match for 'operator|' (operand types are 'FRG::Devices::SubgroupOps' {aka 'FRG::Core::Flags<FRG::Devices::SubgroupOp>'} and 'FRG::Devices::SubgroupOp')` and, under the set operator, `template argument deduction/substitution failed`; Clang 18 says `invalid operands to binary expression`. (MSVC's wording was not checked here.)
+the five are free functions, defined in `namespace FRG::Core` below the marker, each with its own `template <typename EnumT>` line, `constexpr` and `noexcept` repeated, and no `Flags<EnumT>::` in front of its name | a definition matches its declaration, and the header declares these five outside the class, in `namespace FRG::Core`.
+
+@checks
+
+@hint
+The compound forms are members, `Flags<EnumT>::operator|=` and `Flags<EnumT>::operator&=`, returning `Flags<EnumT>&`.
+The free ones take their two parameters exactly as declared, a set as `Flags<EnumT>` and a bit as the enum type itself. `Flags<EnumT>{b}` is a one-bit set made from the bit
+`b`; `Flags<EnumT>::FromMask` (Step 8) makes a set from a mask.
+
+@pseudo
+before each one: template <typename EnumT>
+
+operator|=(other):           mask_ |= other.mask_, then return *this
+operator&=(other):           mask_ &= other.mask_, then return *this
+
+operator|(set a, set b):     return FromMask(a.Mask() | b.Mask())
+operator&(set a, set b):     return FromMask(a.Mask() & b.Mask())
+
+operator|(set a, bit b):     return a | (b as a Flags)
+operator|(bit a, set b):     return (a as a Flags) | b
+operator&(set a, bit b):     return a & (b as a Flags)
+
+@mine
+
+@seen Five more Flags tests pass: the three that waited at Step 8 (their test values are built with `|`), and the two that test the combining operators themselves. The device tests wait for Steps 10 and 11, where `ScoreDevice`, `SelectBestDevice` and `DescribeRejections` are written.
+
+## Step 10 · Judging one device {think} `DeviceVerdict ScoreDevice(const DeviceDescription& device, const DeviceRequirements& requirements);`
+
+@job
+`ScoreDevice` judges one GPU, described by a `DeviceDescription`, against the `DeviceRequirements`, and returns a
+`DeviceVerdict`. Either the GPU is not suitable, and `rejectReason` says the first thing wrong in words a person can act
+on; or it is suitable, with `queueFamily` set to the first family that can do everything asked and a `score` that ranks
+it. There is no Vulkan call: the description holds everything (Step 1). It goes in `frg/src/Devices/PhysicalDevice.cpp`,
+a new file (Step 7).
+
+@idea
+Judge first, rank after (Step 3). Every check below that fails refuses the GPU at once, with its reason, so the
+reason always names the first thing wrong; only a GPU that passed them all gets a score. The figure is the order.
+
+1. **Not a Vulkan version: refuse first.** `IsVulkan()` (given in `ApiVersion.hpp`; [Lesson 05](lesson:5)) is true
+   when the version's variant is 0. A version of another variant is not a Vulkan version, and comparing it with one,
+   the next station, would mean nothing: so this question has to come first.
+2. **Too old: refuse.** `ApiVersion`'s comparison operators ([Lesson 05](lesson:5#step-9)) compare the major number,
+   then the minor; the patch takes no part. Use them rather than comparing numbers yourself: two copies of a rule
+   are two rules that will one day disagree. The reason names both versions.
+3. **A required extension missing: refuse, naming it.** Each name in the requirements must be in the device's list.
+   "missing extension VK_KHR_swapchain" is something a person can act on.
+4. **Subgroup operations missing: refuse.** `Contains` (Step 8) answers "is every operation asked for there?"; more
+   is fine.
+5. **One family that does everything.** Step 2's combined question, asked of each family in order: graphics, at least
+   one queue, presenting if asked, compute if asked, all at once. The first that answers yes is the one; none is a
+   refusal too.
+6. **Only now, a score.** A weight for the type plus the memory in whole GiB. The weights are far apart, so the type
+   always decides and the memory only breaks ties between two of the same type.
+
+@figure score
+
+@plan
+1. In `PhysicalDevice.cpp`, inside `FRG::Devices`, define `ScoreDevice()`. Start from a default `DeviceVerdict`: not
+   suitable, score 0, no family.
+2. If the device's version is not a Vulkan version, set the reject reason to a sentence that says so, with the word
+   variant and the variant's number in it, and return the verdict.
+3. If the device's version is below the requirements' minimum version, set the reason to one naming both versions
+   (major and minor) and return.
+4. For each required extension name: if it is not in the device's extension list, set the reason to the words
+   missing extension and the name, and return.
+5. If the device's subgroup operations do not contain all the required ones (`Contains()`), set a reason and return.
+6. Walk the device's queue families in order. Skip a family without graphics or with no queues; skip one that cannot
+   present if the requirements need presenting, and one without compute if they need compute. The first family left:
+   store its index in the verdict's queue family, and stop walking.
+7. If no family was stored, set a reason and return.
+8. Mark the verdict suitable, and set its score: the weight of the device's type plus its device-local bytes counted
+   in whole GiB, as an `int`. Return it.
+
+@rules
+each failed check returns at once, with `rejectReason` naming what was wrong | it becomes the line a person reads when the program will not start (the header: "the reason names the first that fails"). The test checks that each of the five ways to fail (the variant, the version, an extension, the subgroup operations, the queue family) gives a reason that is not empty.
+the checks come in the header's order: the version (a Vulkan version, then at least the minimum), the extensions, the subgroup operations, then the queue family | the header's "What must hold". `IsVulkan` must come before the comparison: Lesson 05, a non-zero variant is not a Vulkan version. The test scores a variant-1 version 1.4, expects it refused, and looks for "variant" in the reason.
+a version below `requirements.minimumApiVersion` is refused | the test refuses a 1.2 device against the 1.3 floor.
+every name in `requirements.requiredExtensions` must be in `device.extensions` | the test removes the device's only extension and checks that there is a reason; the name in it is checked only by reading it.
+the subgroup operations are checked with `Contains`, not `==` | every operation asked for must be there, and more is fine. The test refuses a GPU with basic and vote when arithmetic and ballot are required, and accepts one that has all four.
+the family chosen is the first, in order, that has `graphics`, at least one queue, `present` if `needsPresent`, and `compute` if `needsCompute`, all at once; none is a rejection too | the header: "a queue family meeting every demand simultaneously". The tests: a device whose first family cannot present gets family 1; a family that could do everything but has 0 queues is passed over for family 1; with `needsCompute`, a first family without compute is passed over for family 1; with two that both do everything, family 0 is chosen; a device that cannot present is refused, and accepted once `needsPresent` is false.
+a suitable verdict has `suitable` true, an empty `rejectReason` and `queueFamily` set | the test of the ordinary path checks all three, and family 0.
+the score is a weight for the type plus the memory in whole GiB, with weights far enough apart that the type always decides; my weights are discrete 1,000,000, integrated 500,000, virtual 200,000, CPU 10,000, other 0 (Going deeper) | the tests check the order of all five types, that 24 GiB beats 1 GiB of the same type, and that 1,024 GiB of integrated still loses to a discrete GPU with none. A 64 GiB integrated GPU scores 500,064, still below a 1 GiB discrete one at 1,000,001.
+the memory is counted in whole GiB, the bytes shifted right by 30 | shifting right by 30 bits divides by 2 to the power 30, one GiB, throwing away the remainder. Counted in MiB, 1,024 GiB would be 1,048,576 points and would overturn the type; the memory test catches that (measured).
+
+@checks
+
+@hint
+`std::find` over `device.extensions` answers "is this name in the list". `ApiVersion` has `IsVulkan`, `Variant`,
+`Major`, `Minor` and the comparison operators (Lesson 05). A small function in an unnamed namespace with a `switch` over
+`DeviceType` gives the weight. `verdict.queueFamily` is a `std::optional<uint32_t>`, so "a family was found" is whether
+it has a value; the score is an `int`, so cast the GiB to one.
+
+@pseudo
+verdict = a default DeviceVerdict        (not suitable, score 0)
+"reject with TEXT" below means: rejectReason = TEXT, return verdict
+
+if not device.apiVersion.IsVulkan():
+    reject with "its version is not a Vulkan version (variant N)"
+if device.apiVersion < requirements.minimumApiVersion:
+    reject with "Vulkan 1.2, below the 1.3 required"
+        (the device's Major.Minor, then the required one)
+for each name in requirements.requiredExtensions:
+    if std::find does not find it in device.extensions:
+        reject with "missing extension " + name
+if not device.subgroupOps.Contains(requirements.requiredSubgroupOps):
+    reject with "missing required subgroup operations"
+
+for each family i, in order:
+    skip it unless graphics and queueCount > 0
+    skip it if needsPresent and not present
+    skip it if needsCompute and not compute
+    queueFamily = i, and stop looking
+if queueFamily has no value:
+    reject with "no queue family satisfies all requirements"
+
+suitable = true
+score = weight of device.type + (deviceLocalBytes >> 30), as an int
+    weights: discrete 1000000, integrated 500000, virtual 200000,
+             CPU 10000, other 0
+return verdict
+
+@mine
+
+@seen
+
+## Step 11 · Choosing between devices {think} `std::optional<size_t> SelectBestDevice(const std::vector<DeviceDescription>& devices, const DeviceRequirements& requirements);   std::string DescribeRejections(...);`
+
+@job
+Two functions in `PhysicalDevice.cpp`, both built on Step 10. `SelectBestDevice` scores every device in the list and
+returns the index of the best suitable one, or an empty `std::optional` when none is suitable (an empty list
+included). `DescribeRejections` returns the text a person reads when nothing qualified: one line per device, in the
+list's order, saying why it was refused or that it was suitable.
+
+@idea
+1. **One loop, keeping "the best so far".** `ScoreDevice` (Step 10) judges each device and returns its verdict:
+   suitable or not, and a score if it is. The loop remembers the index and the score of the best one met so far.
+2. **A refused device is skipped before any comparison.** Its score means nothing (Step 3); a refused device scores
+   0, and compared with the others it could still be taken.
+3. **The first suitable device is the best so far, whatever its score.** A usable device can score 0 (an "other" type
+   with less than 1 GiB); starting the best at 0 and taking only "more than the best" would never take it.
+4. **A later device replaces the best only with a strictly higher score.** An equal score later in the list never
+   displaces an earlier one, so the same machine gives the same choice every run, whatever order the driver lists its
+   GPUs in. The figure is one turn of the loop.
+5. **Nothing found is an answer, not an error.** An empty `std::optional` says so; the caller decides what to tell
+   the person.
+6. **The text is a function of its own.** It runs `ScoreDevice` again on each device and writes its name and its
+   verdict. Kept apart, a successful start never pays for building a text nobody reads.
+
+@figure select
+
+@plan
+1. In `PhysicalDevice.cpp`, `SelectBestDevice()`: start with an empty `std::optional` of an index, and a best score
+   of `0` in an `int`.
+2. For each index in the list: judge that device with `ScoreDevice()`. If the verdict is not suitable, go on to the
+   next device.
+3. If nothing is chosen yet, or the verdict's score is strictly greater than the best score, keep this index and its
+   score as the best.
+4. After the last device, return the optional: an index, or empty.
+5. `DescribeRejections()`: start with an empty string. For each device, in order, judge it with `ScoreDevice()`, and
+   add one line: the device's name, a colon and a space, then `"suitable"` or the verdict's reason, then a newline.
+   Return the string.
+
+@rules
+an unsuitable device is skipped before any comparison | an unsuitable device's score means nothing (Step 3). The skip test has two cases: a fast GPU with 48 GiB that is too old must lose to a modest integrated one; and a too-old discrete GPU listed before a usable "other" device with 0 bytes, which scores 0 like the refused one, must give index 1. Without the skip, its second case fails with "the device that was refused was chosen". A list of only unsuitable devices must give nothing.
+the first suitable device is the best so far, whatever its score | the skip test's second case is a suitable device that scores 0: compared only with `>` against a starting best of 0, it is never chosen, and the test fails with "the usable device was not chosen".
+a later device replaces the best only with a strictly greater score, `>`, not `>=` | with `>=`, a later device with an equal score would replace an earlier one, and the choice could change with the order the driver lists GPUs in. "It sometimes picks the wrong GPU" is close to undebuggable. The tie test has two identical discrete GPUs and expects index 0.
+nothing suitable, or no devices at all, is an empty `std::optional<size_t>` | the test passes a list of refused devices and an empty list, and expects nothing from both.
+`DescribeRejections` is one line per device, in list order, `NAME: REASON` or `NAME: suitable`, each ending in `"\n"`, and nothing else | the test compares the whole text with `"alpha: " + reason + "\nbeta: suitable\n"`, where `reason` is what `ScoreDevice` gave for alpha.
+
+@checks
+
+@hint
+A `std::optional<size_t>` starts empty, and `!best` asks whether anything has been chosen yet. Keep the best score
+beside it in an `int`. For the text, a `std::string` and `+=` are enough; `ScoreDevice` gives each device's reason.
+
+@pseudo
+SelectBestDevice(devices, requirements):
+    best = an empty optional, and bestScore = 0
+    for each index i:
+        verdict = ScoreDevice(devices[i], requirements)
+        if not verdict.suitable: skip to the next device
+        if best is empty or verdict.score > bestScore:
+            best = i, and bestScore = verdict.score
+    return best
+
+DescribeRejections(devices, requirements):
+    out = an empty string
+    for each device, in order:
+        verdict = ScoreDevice(device, requirements)
+        add device.name + ": " + ("suitable" if verdict.suitable,
+            else verdict.rejectReason) + "\n" to out
+    return out
+
+@mine
+
+@seen
+
+## Step 12 · The feature chain {think} `bool Add(ChainNode* node);   ChainNode* Head() const noexcept;   size_t Length() const noexcept;   bool Contains(uint32_t sType) const noexcept;   void Reset() noexcept;`
+
+@job
+`FeatureChain` keeps pointers to nodes it does not own, in its `std::vector<ChainNode*> nodes_`, and links them into a
+`pNext` chain as they are added (Step 5). A `ChainNode` is the shape every Vulkan structure starts with: `sType`, then
+`pNext`. `Add` appends a node and links it, or refuses a null or a type already held, returning `false` and changing
+nothing; `Head` is the first node, `Length` how many there are, `Contains` whether a type is held, and `Reset` unlinks
+every node and forgets them all. They go in `frg/src/Devices/FeatureChain.cpp`, a new file. The header also declares
+`HasCycle`. It is not part of this step: it is optional, no lesson's tests need it, and `TestEngine.bat bonus` (Linux:
+`./TestEngine.sh bonus`) checks it, as its comment in the header says.
+
+@idea
+1. **A list that remembers the order.** The chain keeps the nodes it was given in `nodes_`, in the order they came.
+   The links between them are the nodes' own `pNext` pointers; the list is how the chain finds the last node, and
+   how it finds them all again to undo the links.
+2. **`Contains`: one look at each node.** Whether any node held has this `sType`. `Add` needs it, so it comes first.
+3. **"Refused" must mean "nothing happened".** So `Add` asks both its questions before it touches anything: was it
+   given a node at all, and is that node's type new (`Contains`)? A refusal after the first change would leave the
+   chain changed by a call that said it did nothing.
+4. **Then the changes, in the order that keeps the chain whole.** First the new node's `pNext` is cleared: a node
+   reused from an earlier chain may still point somewhere, and the driver follows whatever it finds. Then the old last
+   node, if there is one, points at the new node; then the new node joins the list. At every moment the chain ends in
+   a null. The figure is `Add`, question by question.
+5. **The three small answers.** `Head` is the first node, or null for an empty chain: the head is what goes into a
+   create-info's `pNext`, and with nothing asked for that must be null. `Length` is the size of the list.
+6. **`Reset`: unlink, then forget.** The chain never owned the nodes, so they outlive it; one left pointing at another
+   would still point there in the next chain. So every node's `pNext` is cleared before the list is.
+
+@figure add
+
+@plan
+1. In `FeatureChain.cpp`, inside `FRG::Devices`: `Contains()`: walk `nodes_`; return true as soon as a node has the
+   type given, false after the last.
+2. `Add()`: if the node is null, return `false`. If `Contains()` says its type is held already, return `false`. Only
+   then: set the node's `pNext` to null; if `nodes_` is not empty, set the last node's `pNext` to the new node; append
+   the new node to `nodes_`; return `true`.
+3. `Head()`: the first node of `nodes_`, or `nullptr` when it is empty. `Length()`: the size of `nodes_`.
+4. `Reset()`: set every node's `pNext` to `nullptr`, then clear `nodes_`.
+
+@rules
+a null node returns `false` and changes nothing | a caller can write `Add(wanted ? &features : nullptr)` with no `if`. The test adds null to a chain of one node and expects `false` and a length of 1.
+a type already held returns `false`, and nothing is modified, the old last node included | the header's "What must hold": "nothing changes, not even the previous tail's pNext". The test checks that the first node's `pNext` is still null after the refusal.
+the new node's `pNext` is cleared before it is linked | the header: an accepted node's "own pNext is null, whatever it pointed at before". The tests fill `pNext` with rubbish (`0xDEADBEEF`) on purpose.
+the old last node, if there is one, then points at the new node, which is appended, and `Add` returns `true` | the header: "the previous tail's pNext points at it". After adding a, b and c, the test expects a to point at b, b at c, c at null, and a walk by pointer from the head to visit exactly 3 nodes.
+`Head()` is the first node, or `nullptr` for an empty chain; `Length()` is how many | the tests: an empty chain has a null head and a length of 0; after a, b and c the head is a and the length 3.
+`Reset()` sets every node's `pNext` to `nullptr`, then clears the list | the test checks both nodes' `pNext` after `Reset`, as well as the length and the head.
+
+@checks The walking test stops at a fourth node, so a link that makes a loop fails it instead of hanging it.
+
+@hint
+`nodes_.back()` is the old last node and `nodes_.empty()` says whether there is one. `Contains` is a loop over `nodes_`
+comparing each node's `sType`. `Add` calls it, so it is natural to write it first (the class declares it, so the order
+in the file does not matter).
+
+@pseudo
+Contains(sType):
+    true if any node in nodes_ has that sType, otherwise false
+
+Add(node):
+    if node is null: return false                (nothing changed)
+    if Contains(node->sType): return false       (nothing changed)
+    node->pNext = nullptr
+    if nodes_ is not empty: nodes_.back()->pNext = node
+    append node to nodes_, and return true
+
+Head():   the first node, or nullptr when nodes_ is empty
+Length(): the size of nodes_
+Reset():  set every node's pNext to nullptr, then clear nodes_
+
+@mine `Contains` is in the header too, so it is written here, where `Add` needs it; no test calls it on its own.
+
+@seen
+
+## Step 13 · Version gates {quick} `bool CanChainVulkan11Features(ApiVersion deviceVersion) noexcept;   ...12...;   ...13...;`
+
+@job
+Three functions in `FeatureChain.cpp`, one for each structure that gathers the features of a whole Vulkan version, each
+saying whether that structure may be chained for a device of `deviceVersion`. Vulkan 1.2 added two of them,
+`VkPhysicalDeviceVulkan11Features` and `VkPhysicalDeviceVulkan12Features`; Vulkan 1.3 added
+`VkPhysicalDeviceVulkan13Features`. A device of an older version does not know them, and Lesson 10 asks these gates
+before adding each one.
+
+@idea
+1. **Is it a Vulkan version at all?** `IsVulkan()` ([Lesson 05](lesson:5)), first, as in Step 10: a version of another
+   variant compared with a Vulkan version means nothing.
+2. **Is it at least the version that added the structure?** `ApiVersion`'s `>=` ([Lesson 05](lesson:5#step-9))
+   compares major, then minor, so 1.3.275 and 1.4 both pass a 1.3 gate.
+3. **The one trap: the 1.1 structure arrived with 1.2.** Its name says which features it holds (Vulkan 1.1's), not
+   when it arrived. A 1.1 driver has never heard of it, so its gate is 1.2, the same as the 1.2 structure's.
+
+@plan
+1. In `FeatureChain.cpp`, three functions, each returning whether the version is a Vulkan version and at least a
+   given version, the two joined so that a version that is not Vulkan is never compared.
+2. `CanChainVulkan11Features()` and `CanChainVulkan12Features()`: at least 1.2. `CanChainVulkan13Features()`: at
+   least 1.3.
+
+@rules
+1.2 for the 1.1 structure | the structure gathers Vulkan 1.1's features, but it was added in Vulkan 1.2: a 1.1 driver has never heard of it. The test: 1.2 may chain it, 1.1 may not.
+1.2 for the 1.2 structure, 1.3 for the 1.3 one | each arrived with its version. The test: 1.2 may chain the 1.2 structure and 1.1 may not; 1.3.275 and 1.4 may chain the 1.3 structure, 1.2 may not.
+`IsVulkan` first, in all three | as in Step 10. The test tries a variant-1 version 1.3 on each gate, and each must say no.
+"at least", `>=`, not "above" | 1.3.275 and 1.4 both pass the 1.3 gate in the test; with `>`, version 1.3.275 is not above 1.3 (the patch takes no part) and would be refused.
+
+@checks
+
+@hint
+`ApiVersion{1u, 2u}` is version 1.2. `IsVulkan` and `>=` are Lesson 05's; each gate is one `return` of the two joined
+with `&&`, so a version that is not Vulkan is never compared.
+
+@pseudo
+CanChainVulkan11Features(v): v.IsVulkan() and v >= 1.2    (1.2, not 1.1)
+CanChainVulkan12Features(v): v.IsVulkan() and v >= 1.2
+CanChainVulkan13Features(v): v.IsVulkan() and v >= 1.3
+
+@mine
+
+@seen
+
+## Step 14 · Two helpers every builder shares {think} `void AppendExtensionStruct(std::vector<void*>& structures, void* structure);   void* LinkExtensionStructs(const std::vector<void*>& structures, void* tail = nullptr) noexcept;`
+
+@job
+Every builder from here on keeps a list of your structures and chains them into its create-info. Lesson 05's
+`InstanceBuilder::AddExtensionStruct` already does the appending by hand; these two, in `FeatureChain.cpp`, do it once
+for every builder. `AppendExtensionStruct` adds a structure to a list, or refuses a bug (null, the same structure twice,
+a second structure of a type that may not repeat) with an assertion. `LinkExtensionStructs` sets each structure's
+`pNext` to the one after it and the last one's to `tail`, and returns the first, or `tail` when the list is empty.
+
+@idea
+1. **Appending is Lesson 05, Step 20 again, where every builder can call it.** Three mistakes are refused, each
+   with `AssertionFailed` ([Lesson 05](lesson:5#step-18)), which reports a bug where it was made and, in a test,
+   returns to the caller: so after it, the list must be left as it was.
+2. **Any structure can say what it is.** Every Vulkan structure begins with `sType` and `pNext`, so any of them can be
+   read through Vulkan's `VkBaseInStructure` to learn its type.
+3. **What is refused.** Null; the very same structure again (its `pNext` would end up pointing at itself), even when
+   its type may repeat; and a second structure of a type that may appear only once. `MayRepeatInChain` (given in
+   `Core/VkNames.hpp`) returns whether Vulkan lets a type repeat: `VkDevicePrivateDataCreateInfo` may.
+4. **Linking walks from the end.** Each structure's `pNext` must be the one after it, so the one after must be known
+   first. Walk from the last structure to the first, and it always is: the last points at `tail`, and each earlier one
+   at the one just done. `pNext` is written through `VkBaseOutStructure`, whose `pNext` is not `const`. The figure
+   follows two structures and a tail through it.
+5. **What the walk arrives at is the head.** After the first structure, the one just done is the first: the head the
+   caller puts in its create-info. An empty list arrives nowhere, and the answer is the tail itself.
+
+@figure link
+
+@plan
+1. In `FeatureChain.cpp`, `AppendExtensionStruct()`: if the structure is null, call `AssertionFailed()` and return.
+2. Read the structure's type through `VkBaseInStructure`. For each structure already in the list: if it is this very
+   pointer, call `AssertionFailed()` and return; if it has the same type and `MayRepeatInChain()` says that type may
+   not repeat, call `AssertionFailed()` and return.
+3. Otherwise append the structure to the list.
+4. `LinkExtensionStructs()`: keep a pointer to what comes next, starting as the tail. Walk the list from its last
+   structure to its first: set each one's `pNext` (through `VkBaseOutStructure`) to what comes next, then make it what
+   comes next. Return what comes next: the first structure, or the tail.
+
+@rules
+null, the same pointer twice, or a second structure of an `sType` that `MayRepeatInChain` says no to: one `AssertionFailed`, and the list is left as it was | each is the program's own mistake, reported where it was made, and after a test's handler returns, the list must still describe a valid chain. The test makes 5 calls, 3 of them mistakes, and expects exactly 3 assertions and 2 structures kept. Step 14's and Step 15's tests count the assertions and do not read their texts; the texts in the pseudocode are my answer's (Lesson 05's). Keep Lesson 05's texts if you will let `InstanceBuilder::AddExtensionStruct` call this (below): Lesson 05's test looks for "null" in the null one and "VK_STRUCTURE_TYPE" in the repeated-type one.
+the same pointer is refused even when its type may repeat; a different structure of a type that may repeat is kept | added twice, a structure's `pNext` would end up pointing at itself. The test appends two `VkDevicePrivateDataCreateInfo`, a type Vulkan lets repeat, and keeps both; then the second again, refused: 1 assertion.
+after linking, each structure's `pNext` is the one after it, and the last one's is `tail` | the test links a and b in front of a tail: a points at b, b at the tail.
+it returns the head: the first structure, or `tail` when the list is empty | the caller puts it in the create-info's `pNext`. The test: a and b in front of a tail give a; an empty list with a tail gives the tail, and with no tail gives null.
+
+@checks
+
+@hint
+`VkBaseInStructure` and `VkBaseOutStructure` are Vulkan's own [[views]] of "any structure", reached with `static_cast` from
+`void*`. `MayRepeatInChain`, given in `Core/VkNames.hpp`, says whether a type may repeat. The trap in the backwards
+loop: a `size_t` is never below 0, so `i >= 0` is always true; start at the size and decrement in the test instead,
+`i-- > 0`.
+
+@pseudo
+AppendExtensionStruct(structures, structure):
+    if structure is null:
+        AssertionFailed("structure != nullptr",
+            "AddExtensionStruct was given a null structure"), then return
+    type = the sType of structure, read through VkBaseInStructure
+    for each one already in structures:
+        if it is this very pointer:
+            AssertionFailed("unique sType",
+                "the same structure was added twice"), then return
+        if its sType is type and not MayRepeatInChain(type):
+            AssertionFailed("unique sType", the message below), return
+    push_back structure
+
+    the message: "a structure of type VK_STRUCTURE_TYPE " + the type
+    as a number (std::to_string(int(type))) + " is already in the
+    chain, and Vulkan allows that type only once"
+
+LinkExtensionStructs(structures, tail):
+    next = tail
+    for each structure, from the last to the first:
+        its pNext = next                 (through VkBaseOutStructure)
+        next = it
+    return next                          (the first one, or tail)
+
+@mine
+
+@seen
+
+You can now make Lesson 05's `InstanceBuilder::AddExtensionStruct` a single call to `AppendExtensionStruct`, with the description's list of structures, then a return of the builder, if you like (`Instance.cpp` then needs `<Devices/FeatureChain.hpp>`: `AppendExtensionStruct` is declared there, and `Instance.hpp` does not include it): the tests pass either way, as long as the texts are Lesson 05's (Step 14's first rule).
+
+## Step 15 · The device builder's setters {quick} `DeviceBuilder& SetPhysicalDevice(VkPhysicalDevice); SetQueueFamily(uint32_t); SetQueuePriority(float); ...`
+
+@job
+The `DeviceBuilder` setters, in `frg/src/Devices/Device.cpp` (a new file), fill the builder's two halves (Step 6):
+`desc_`, the `DeviceDesc` of what the device will turn on, and `requirements_`, the `DeviceRequirements` a GPU must
+meet to be chosen. Each stores or appends its value and returns the builder, so calls chain. `SetQueuePriority` refuses
+a priority that is not from 0 to 1, and `AddExtensionStruct` refuses what Step 14 refuses. `SetSurface` and
+`SetDescriptorIndexing` wait: no test of this lesson calls them. Lesson 36 writes `SetSurface`, when there is a
+window's surface to present to, and Lesson 42 writes `SetDescriptorIndexing`, for the bindless table that needs it
+(one array of every texture a shader may read, each picked by its number);
+the header's other feature setters, from `SetFillModeNonSolid` to `SetAlphaToOne`, name in their comments the lesson
+that needs them (23 to 45), and each is written there.
+
+@idea
+1. **One question per setter: selection, creation, or both?** Each setter is one assignment into the right half. The
+   minimum version, presenting, compute and the subgroup operations are only selection's: a GPU without them is not
+   chosen. The features and the optional extensions are only creation's: they are turned on in the device made.
+2. **A required extension is both, in one call.** It goes into the requirements, so a GPU without it is not chosen,
+   and into the description, so the device made has it on. Kept in one call, the two can never disagree.
+3. **Subgroup operations add up.** Each part of a program may add the operations it needs, so a second call ORs into
+   what is there (Step 9's compound OR); it must not undo the first.
+4. **A GPU or a family chosen by hand is remembered.** Two flags record that the caller named the GPU or the queue
+   family, so that Build (Lesson 10) uses them and does not select over them.
+5. **Two setters refuse bugs.** A queue priority must be from 0 to 1, and the check is written so that a NaN fails it
+   too: every comparison with a NaN is false. A refusal is `AssertionFailed` (Lesson 05), and the old value is kept.
+   `AddExtensionStruct` hands its structure to `AppendExtensionStruct` (Step 14), which refuses what every builder
+   refuses.
+
+@plan
+1. In `Device.cpp`, inside `FRG::Devices`, every setter ends by returning the builder itself.
+2. `SetPhysicalDevice()` and `SetQueueFamily()`: store the value in the description, and set the matching chosen flag
+   to true.
+3. `SetQueuePriority()`: if the priority is not both at least `0.0f` and at most `1.0f` (written as the negation of
+   that, so a NaN is refused), call `AssertionFailed()` and return without storing; otherwise store it in the
+   description.
+4. `SetMinimumApiVersion()`, `SetPresentRequired()`, `SetComputeRequired()`: store the value in the requirements.
+   `AddRequiredSubgroupOps()`: OR the operations into the requirements' required operations.
+5. `AddRequiredExtension()`: append a copy of the name to the requirements' required extensions, and move it into the
+   description's required extensions. `AddOptionalExtension()`: append it to the description's optional extensions.
+6. The seven feature setters, from `SetDynamicRendering()` to `SetMultiview()` (all of them but
+   `SetDescriptorIndexing()`, which waits): each sets its field of the description's features. `SetFeatures()`: replace all of them.
+7. `AddExtensionStruct()`: hand the description's list of structures and the structure to `AppendExtensionStruct()`.
+
+@rules
+`SetPhysicalDevice` and `SetQueueFamily` store their value in `desc_` and set `physicalChosen_` or `queueChosen_` | a tool that must run on one GPU names it, and Build (Lesson 10) must then not select another. The test reads both values and both flags.
+`SetQueuePriority` stores a priority from 0 to 1 in `desc_.queuePriority`; anything else, a NaN included, is one `AssertionFailed`, and the old priority is kept | Vulkan requires each queue priority to be between 0.0 and 1.0 inclusive (`VUID-VkDeviceQueueCreateInfo-pQueuePriorities-00383`), so another value is the program's own bug. The test sets 0.5 and reads 0.5 back; then, on two new builders, sets 1.5 and a NaN, and expects one assertion each (it counts them; it does not read the text) and the default 1.0 kept.
+`SetMinimumApiVersion`, `SetPresentRequired` and `SetComputeRequired` set their field of `requirements_`; `AddRequiredSubgroupOps` ORs into its field | the test sets each, and adds ballot, then shuffle, and expects both.
+`AddRequiredExtension` appends the name to `requirements_.requiredExtensions` and to `desc_.requiredExtensions`; `AddOptionalExtension` appends only to `desc_.optionalExtensions` | the test reads all three lists.
+the seven feature setters each set one field of `desc_.features`, and `SetFeatures` replaces all of them | the test sets each one and reads it back, and checks that `SetFeatures` after `SetMultiview(true)` wins.
+`AddExtensionStruct` hands the structure to `AppendExtensionStruct` with `desc_.extensionStructs` | Step 14's checks, so the device builder refuses what every builder refuses. The test adds two structures, then a repeat and a null: 2 kept, in order, and 2 assertions.
+each setter returns `*this` | so calls chain, as every test writes them.
+
+@checks
+
+@hint
+`AppendExtensionStruct` is Step 14's, declared in `Devices/FeatureChain.hpp`; `AssertionFailed` is Lesson 05's. The
+names arrive as `std::string` by value: `AddRequiredExtension` uses its name twice, so it copies it into the first
+list and moves it into the second.
+
+@pseudo
+SetPhysicalDevice(d):  desc_.physicalDevice = d, physicalChosen_ = true
+SetQueueFamily(i):     desc_.queueFamilyIndex = i, queueChosen_ = true
+SetQueuePriority(p):
+    if not (p >= 0 and p <= 1):            (a NaN fails this too)
+        AssertionFailed("0 <= priority <= 1",
+            "a queue priority must be from 0 to 1, got "
+            + std::to_string(p))
+        return, keeping the old priority
+    desc_.queuePriority = p
+SetMinimumApiVersion(v):     requirements_.minimumApiVersion = v
+SetPresentRequired(b):       requirements_.needsPresent = b
+SetComputeRequired(b):       requirements_.needsCompute = b
+AddRequiredSubgroupOps(ops): requirements_.requiredSubgroupOps |= ops
+AddRequiredExtension(name):
+    append a copy to requirements_.requiredExtensions
+    move it into desc_.requiredExtensions
+AddOptionalExtension(name):  append to desc_.optionalExtensions
+the seven feature setters:   desc_.features.FIELD = enabled, for
+    dynamicRendering, synchronization2, timelineSemaphores,
+    bufferDeviceAddress, shaderFloat16, viewportIndexFromVertex,
+    multiview
+SetFeatures(f):              desc_.features = f
+AddExtensionStruct(s):
+    AppendExtensionStruct(desc_.extensionStructs, s)
+every one returns *this
+
+@mine
+
+@seen Every test of Steps 8 to 15 passes: 34 of the 42. The other eight are the feature set's, Steps 16 and 17.
+
+## Step 16 · Asking for what an app needs {think} `DeviceFeatureSet& GraphicsOperations() &;   DeviceFeatureSet& ComputeOperations() &;   DeviceFeatureSet& RequireExtension(std::string name) &;   DeviceFeatureSet& OptionalExtension(std::string name) &;   DeviceFeatureSet& AddFeature(VkStructureType sType, size_t offset, bool required);   DeviceFeatureSet& DescriptorIndexing() &;`
+
+@job
+The first half of `DeviceFeatureSet` (Step 6), in `frg/src/Devices/DeviceFeatureSet.cpp`, a new file: the calls in
+which an app says what it needs of a GPU. `GraphicsOperations` and `ComputeOperations` ask for a queue family that can
+draw, and one that can also compute. `RequireExtension` and `OptionalExtension` add a device extension the GPU must
+have, or one to turn on if it has it, each listed once, and a required one never left among the optional.
+`AddFeature` adds one feature, named by the type of the structure that holds it and the offset of its member: once,
+however often it is asked for, and required if any asking was. A type or offset that is not a feature is a bug: one
+assertion, and nothing added. Each returns the set, so calls chain. `Require` and `Optional`, which an app calls, are
+given in the header: they work out the type and the offset, and call `AddFeature`. `DescriptorIndexing` asks, with
+`Require`, for the six Vulkan 1.2 features a bindless table needs ([Lesson 42](lesson:42)). The five asking functions
+end in `&` in the header: yours are for a named set. Their `&&` forms, for a set made in the same line, are given.
+
+@idea
+1. **A feature is two numbers.** To turn a feature on, Vulkan is handed a structure of the right type with that one
+   member set to `VK_TRUE`. So a feature is the structure's type and where its member starts, in bytes. An app names
+   it by the member, `&VkPhysicalDeviceMeshShaderFeaturesEXT::meshShader`; the header's `Require` turns that into the
+   two numbers (`kFeatureSType`, in `FeatureStructs.hpp`, gives the type; the member's address minus the structure's
+   gives the offset) and calls `AddFeature`. The figure shows both. A `FeatureRequest` (the header's) holds the two
+   numbers and whether the GPU must have the feature. One family is different: Vulkan 1.0's features, in
+   `VkPhysicalDeviceFeatures`, which has no `sType` of its own. It travels inside a `VkPhysicalDeviceFeatures2`, so a
+   Vulkan 1.0 feature's type is that structure's (`VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2`), and its offset is
+   counted from that structure's start, 16 bytes before `VkPhysicalDeviceFeatures` begins: the header's `OffsetOf`
+   adds them. The table lists that structure with the version "1.0".
+2. **A table that knows every feature.** `FeatureStructs.hpp`, given (it is generated from Vulkan's registry), lists
+   in `kFeatureStructs` every feature structure: its type, its name, the extension or Vulkan version it comes from,
+   its size, and its members, each an offset and a name. Checking a request is two lookups: the entry with that type,
+   then the member at that offset. Two small [[helpers]] of your own do the two lookups, each returning a pointer to
+   what it found or null; Step 17 uses them again. (A third, if you like, says whether a name is in a list: the
+   extensions below ask that question three times.)
+3. **A wrong number is a bug.** `Require` and `Optional` cannot make a wrong pair: a member of anything but a feature
+   structure does not compile (the header's `static_assert`). But `AddFeature` takes plain numbers, and numbers can be
+   wrong. Only code makes them, so a wrong pair is the program's own mistake: `AssertionFailed`
+   ([Lesson 05](lesson:5#step-18)) reports it where it was made, and nothing is added, so the list only ever holds
+   real features.
+4. **Asked twice, kept once; required if either asking was.** Two parts of an app may both ask for the same feature,
+   one needing it, one merely liking it. The device must then have it, and it must appear once. So look for a request
+   with the same type and offset first: found, it stays in its first place, and becomes required if this asking is.
+5. **Extensions the same way.** Two lists, required and optional. Asking for a required extension takes it out of
+   the optional list and adds it to the required one if it is not there yet; asking for an optional one adds it only
+   if neither list has it. Unlike `DeviceBuilder`'s `AddRequiredExtension` (Step 15), which appends whatever it is
+   given, a feature set is told what to ask for by many parts of an app, so repeats are expected.
+6. **The queue abilities are two flags.** A family that can draw is asked for by default (the header starts it
+   true: most apps draw); `ComputeOperations` adds compute.
+7. **Each asking function comes twice.** A set cannot be copied: it owns the structures that enable its features
+   (Step 17). Lesson 37's `App::CreateDevice` takes the set by value, so a named set goes there with `std::move`.
+   A set made and asked of in one line, `CreateDevice(DeviceFeatureSet{}.ComputeOperations())`, is a temporary: a
+   function marked `&&` is the one called on it, and it returns the set as something to move from. A function marked
+   `&` is called on a named set, and returns the set itself. The header gives the `&&` forms; each calls your `&` form.
+8. **A group of features, asked for in one call.** A bindless table (Lesson 42) needs six features of Vulkan 1.2's
+   descriptor indexing at once. Forgetting one is easy, and the device then refuses the table. `DescriptorIndexing`
+   asks for all six: six `Require` calls, chained, in the header's order. Not the member called `descriptorIndexing`
+   itself: it says a GPU has the minimum set, and enabling it turns none of the six on. `Require` returns the set, so the chain's
+   end is the answer.
+
+@figure feature
+
+@plan
+1. Start `DeviceFeatureSet.cpp` as Step 7 says: its own header and those of the other names it uses, a using line
+   for `FRG::Core` (for `AssertionFailed`), and everything inside `FRG::Devices`.
+2. In an unnamed namespace, two [[helpers]] for the lookups: one walks `kFeatureStructs` and returns the entry whose
+   type is the one given, or null; the other walks an entry's members and returns the member whose offset is the one
+   given, or null. A third, if you like, says whether a name is in a list of names.
+3. `GraphicsOperations()` and `ComputeOperations()`: set the graphics (or compute) flag to true; return the set. Each
+   of the four asking functions has an ampersand after its brackets in the header: your definition repeats it.
+4. `RequireExtension()`: remove the name from the optional list; if the required list does not have it, append it;
+   return the set.
+5. `OptionalExtension()`: if neither list has the name, append it to the optional list; return the set.
+6. `AddFeature()`: find the entry for the type. If there is none, or it has no member at that offset, call
+   `AssertionFailed()` with the condition `"a feature member"` and a message naming the type (as a number) and the
+   offset, and return the set unchanged.
+7. Then look through the requests for one with the same type and offset. If there is one, make it required if this
+   asking is required (and leave it so if it already was), and return the set.
+8. Otherwise append a new `FeatureRequest` with the type, the offset and the required flag; return the set.
+9. `DescriptorIndexing()`: call `Require` with each of the six members of `VkPhysicalDeviceVulkan12Features` the
+   header names, in its order, each on what the one before returned; return what the last returned.
+
+@rules
+`GraphicsOperations` and `ComputeOperations` set their flag; a new set needs graphics and not compute | the header's defaults; the test reads `NeedsGraphics` and `NeedsCompute` on a new set, and `NeedsCompute` after `ComputeOperations`.
+a required extension is listed once, among the required, even if it was asked for as optional first | the header's "What must hold". The test asks for one extension as optional, then twice as required, and expects it once in the required list and not in the optional one.
+an optional extension is ignored if it is already required, and listed once | the header: "Ignored if it is already required". The test then asks for the required one as optional again, and another one twice, and expects the optional list to hold only that other one, once.
+a feature is kept with its type, its offset and its required flag as given, in the order asked | the test asks for three features, the third with `Optional`, and reads each one's type and offset, in order, and the required flag of the first (true) and the third (false).
+a feature asked for twice is kept once, in its first place, required if either asking was | the header's "What must hold". The test asks for two features, each once as optional and once as required, in both orders, and expects 2 requests, both required.
+a type that is not a feature structure, or an offset where none of its members starts, is one `AssertionFailed` with the condition `"a feature member"`, and nothing is added | the header's "What must hold". The test gives a type that is no feature structure and a mesh-shader offset one byte off, expects 2 assertions whose condition is exactly `"a feature member"`, and an empty list.
+`DescriptorIndexing` requires the six members the header names, of `VkPhysicalDeviceVulkan12Features`, in that order, and returns the set | the header. The test reads six requests, each of the Vulkan 1.2 type, at each member's offset (`offsetof`), all required; asks again and still finds six; and passes a set made in one line by value and finds six there.
+the five asking functions end in `&`, as the header declares them | a definition must match its declaration, or it does not compile. The `&&` forms call yours. The test passes a set made in one line to a function that takes it by value, and checks it arrived whole: compute, the extension, one feature. It also checks that a named set's call gives `DeviceFeatureSet&` and a one-line set's gives `DeviceFeatureSet&&`.
+
+@checks
+
+@hint
+`std::erase(list, name)` (C++20) removes every copy of a name from a vector; `std::find` says whether a name is in
+one. The [[helpers]] can return `const FeatureStructInfo*` and `const FeatureMember*`, looping over `kFeatureStructs` and
+over an entry's `members`. `AssertionFailed` takes the condition and a message; `std::to_string` of the type cast to
+`int` and of the offset make the message.
+
+@pseudo
+helpers, in an unnamed namespace:
+    FindFeatureStruct(sType):
+        the entry of kFeatureStructs with that sType, or null
+    FindFeatureMember(entry, offset):
+        the member in entry.members at that offset, or null
+    Listed(names, name): whether name is in names
+
+GraphicsOperations():  graphics_ = true, return *this
+ComputeOperations():   compute_ = true, return *this
+
+RequireExtension(name):
+    erase name from optionalExtensions_
+    if not Listed(requiredExtensions_, name): append it
+    return *this
+OptionalExtension(name):
+    if name is in neither requiredExtensions_ nor optionalExtensions_:
+        append it to optionalExtensions_
+    return *this
+
+AddFeature(sType, offset, required):
+    s = FindFeatureStruct(sType)
+    if s is null or FindFeatureMember(*s, offset) is null:
+        AssertionFailed("a feature member", "structure type " + the type
+            as a number + ", offset " + the offset + " is not a feature")
+        return *this
+    for each request f in features_:
+        if f.sType == sType and f.offset == offset:
+            f.required = f.required or required
+            return *this
+    append FeatureRequest{sType, offset, required}
+    return *this
+
+DescriptorIndexing():
+    return Require(&VkPhysicalDeviceVulkan12Features::
+                       runtimeDescriptorArray)
+           .Require(...) four more, in the header's order, and last
+           .Require(&...::shaderSampledImageArrayNonUniformIndexing)
+
+@mine `GraphicsOperations` is not on the checklist: no test calls it (a new set already asks for graphics). Write it anyway; the header declares it, for an app that wants to say so.
+
+@seen
+
+## Step 17 · Naming a feature, and the structures that enable it {think} `static std::string NameOf(const FeatureRequest& request);   static FeatureStructures MakeStructures(std::span<const FeatureRequest> features);   void* Find(VkStructureType sType) const noexcept;   std::vector<void*> Pointers() const;`
+
+@job
+The rest of this lesson's `DeviceFeatureSet.cpp`. `NameOf` gives a feature's name as a person reads it:
+"samplerAnisotropy (Vulkan 1.0)", "shaderFloat16 (Vulkan 1.2)", "taskShader (VK_EXT_mesh_shader)", or "unknown
+feature" for a type or offset that is not one. `MakeStructures` makes the structures that turn a list of features on:
+one structure for each type, in the order each type first appears, all zero but for its `sType` and the members asked
+for, which are `VK_TRUE`, each with a null `pNext`. It returns them in a `FeatureStructures`, which owns them; that
+class's `Find` gives the structure of a type, or null, and `Pointers` every structure, in the order they were made.
+A request that is no feature (its type no feature structure's, or its offset no member's) is skipped. Neither function
+can fail, and neither needs a GPU.
+
+@idea
+1. **A name is Step 16's two lookups away.** The entry for the type gives where the structure comes from: an
+   extension's name, or, for core Vulkan, the version (`"1.0"`, `"1.2"`...). The member at the offset gives the
+   feature's own name. Lesson 10 puts these names into the line a person reads when a GPU lacks something, and
+   "shaderFloat16 (Vulkan 1.2)" can be looked up, where "feature 44 of type 51" sends a person to count.
+2. **A name never fails.** `NameOf` is for messages, and a message must not break while reporting something else: a
+   type or offset the table does not know gives "unknown feature".
+3. **One structure per type.** Most structure types may appear only once in a chain (Step 5), and no structure that
+   carries device features is marked repeatable (Going deeper). So features of one structure share it: `Find`, of the
+   `FeatureStructures` being filled, says whether one of this type is made already, and returns it.
+4. **Only where a feature is.** Each request is checked as `AddFeature` checks it (Step 16): its type must be in the
+   table, and a member must start at its offset; Step 16's two [[helpers]] answer both. A request that fails either is
+   skipped. `AddFeature` never lets such a request in, but `MakeStructures` is a static function and takes any list.
+   And the bytes are written at the offset given: at an offset no member starts at they would land in another
+   member, and at one past the structure's size, past the end of its block, in memory that is not the structure's
+   (measured: on code that checked only the type, a mesh-shader request at offset 64 made AddressSanitizer report
+   `heap-buffer-overflow`, a write of 4 bytes outside a 40-byte block; my answer, given the same request, makes no
+   structure: `renders/make.out`).
+5. **Made from bytes, typed by the table.** The code knows a structure only by its type number, not as a C type. The
+   table entry gives its size; that many bytes, all zero, is a valid structure with every feature off, once its
+   `sType` is written into it (through `VkBaseOutStructure`, as in Step 14). `std::make_unique` of a byte array zeroes
+   it, and memory from `new[]` is aligned for any Vulkan structure (the header's note). Its `pNext` stays null: linking
+   is for `AppendExtensionStruct` and `LinkExtensionStructs` (Step 14), later.
+6. **Turning a feature on is writing 4 bytes.** A feature member is a `VkBool32`: `VK_TRUE` written at its offset in
+   the structure's bytes, with `std::memcpy`, which copies a value's bytes into memory without pretending the bytes
+   are a C structure. The address to write at is the structure's address [[moved]] on by the offset, in bytes: `Find`
+   gives a `void*`, and `void` has no size, so a `void*` cannot be [[moved]] on by a number of bytes; as a pointer to
+   `std::byte` it can. The figure is one turn of the loop.
+7. **Owned, and kept in order.** The `FeatureStructures` returned owns every block (a `std::unique_ptr` each), so they
+   live as long as it does. `Pointers` hands them out in the order they were made: what Lesson 10 gives to
+   `AddExtensionStruct` (Step 15), one by one. `MakeStructures` may fill the class's private list because
+   `DeviceFeatureSet` is its friend (the header says so).
+
+@figure make
+
+@plan
+1. `NameOf()`: find the entry for the request's type with Step 16's helper and, if there is one, its member at the
+   request's offset. If either is missing, return `"unknown feature"`.
+2. Otherwise return the member's name, then a space and an opening bracket, then the entry's extension name if it has
+   one, or else `"Vulkan "` followed by the entry's version, then a closing bracket.
+3. `FeatureStructures::Find()`: walk the owned structures; return the bytes of the first whose type is the one given,
+   or null.
+4. `FeatureStructures::Pointers()`: a list of every owned structure's bytes, in order.
+5. `MakeStructures()`: start an empty `FeatureStructures`. For each request in order: find its entry and, in it,
+   the member at the request's offset, with Step 16's two [[helpers]]; if either is missing, go on to the next request.
+6. Ask the result's `Find()` for the request's type. If it gives null: make a zeroed byte block of the entry's size,
+   write the type into its `sType` through `VkBaseOutStructure`, and append the type and the block to the result's
+   owned list.
+7. Copy a `VkBool32` holding `VK_TRUE` into that structure at the request's offset, with `std::memcpy`: the address
+   is the structure's, converted with a static cast to a pointer to `std::byte`, plus the offset.
+8. After the last request, return the result.
+
+@rules
+the name is the member's name, a space, then in brackets "Vulkan " and the version for core Vulkan's structures, or the extension's name | the header's "What must hold". The test expects "samplerAnisotropy (Vulkan 1.0)", "shaderFloat16 (Vulkan 1.2)" and "taskShader (VK_EXT_mesh_shader)", exactly.
+an unknown structure or offset gives "unknown feature" | the header's "What must hold". The test gives a type that is no feature structure; an offset that is no member's is checked only by reading it.
+one structure per type, in the order each type first appears | the header. The test asks for a mesh-shader feature, a Vulkan 1.0 one, then a second mesh-shader one, and expects 2 structures: the mesh-shader one first, then the `VkPhysicalDeviceFeatures2` that carries the Vulkan 1.0 feature.
+each structure has its `sType`, a null `pNext`, and every member asked for set to `VK_TRUE`, required or optional; every other byte is zero | the header. `MakeStructures` turns on what it is given: choosing which optional features a GPU has is Lesson 10's. The test reads both structures: their `sType`, null `pNext`, the two mesh-shader members asked for (one of them optional) and `wideLines` `VK_TRUE`, and five others `VK_FALSE`.
+`Find` gives the structure of a type, or null; `Pointers` every structure, in the order made | the header. The test finds the `VkPhysicalDeviceFeatures2` that carries the Vulkan 1.0 feature, which is the second pointer, and gets null for a type never asked for.
+a request whose type is no feature structure's, or whose offset no member starts at, is skipped: no structure made, nothing written | station 4: written anyway, its bytes would land in another member, or outside the block. The test gives two such requests, a mesh-shader offset one byte into `meshShader` and a type that is no feature structure, and expects no structure.
+
+@checks
+
+@hint
+`FeatureStructures` keeps a `std::vector<Owned>`, `structures_`, each an `sType` and a `std::unique_ptr<std::byte[]>`
+called `bytes`; `bytes.get()` is the address. `std::make_unique<std::byte[]>(size)` makes `size` zero bytes.
+`reinterpret_cast<VkBaseOutStructure*>` of that address reaches its `sType`. For the feature, a `const VkBool32` set to
+`VK_TRUE`, then `std::memcpy` of `sizeof` it bytes to `static_cast<std::byte*>(structure) + r.offset`, where
+`structure` is the `void*` that `Find` gave or the new block's address. Not `structure + r.offset`: arithmetic on a
+`void*` is not C++ (Clang 18: `error: arithmetic on a pointer to void`; g++ 13 accepts it with `warning: pointer of
+type 'void *' used in arithmetic`; MSVC was not checked here).
+
+@pseudo
+NameOf(request):
+    s = FindFeatureStruct(request.sType)
+    m = (s is null) ? null : FindFeatureMember(*s, request.offset)
+    if m is null: return "unknown feature"
+    from = s->extension if it is not empty, else "Vulkan " + s->version
+    return m->name + " (" + from + ")"
+
+FeatureStructures::Find(sType):
+    the bytes of the first in structures_ with that sType, or nullptr
+FeatureStructures::Pointers():
+    every structures_[i].bytes.get(), in order
+
+MakeStructures(features):
+    out = an empty FeatureStructures
+    for each request r in features:
+        s = FindFeatureStruct(r.sType)
+        if s is null or FindFeatureMember(*s, r.offset) is null: skip r
+        p = out.Find(r.sType)
+        if p is null:
+            bytes = make_unique<std::byte[]>(s->size)      (all zero)
+            the VkBaseOutStructure at bytes: its sType = r.sType
+            p = bytes.get()
+            append Owned{r.sType, move(bytes)} to out.structures_
+        memcpy a VkBool32 VK_TRUE to (p as a std::byte*) + r.offset
+    return out
+
+@mine
+
+@seen All 42 pass.
+
+# Run the tests
+
+## Step 18 · Run the tests {quick}
+
+```
+cd frg
+REM this lesson (Linux: ./TestEngine.sh 6)
+TestEngine.bat 6
+REM this lesson and every one before it
+TestEngine.bat 6 upto
+```
+
+@tests
+A device meeting every requirement is accepted | `suitable`, no reason, and the queue family chosen
+Every rejection explains itself | a reason at every return: each of the five ways to fail is checked
+A device below the required API version is rejected | the version check
+The chosen queue family satisfies every requirement at once | one combined question per family: present, compute and a queue at all; the first family that answers yes
+Presentation is only required when the caller asks for it | `needsPresent`
+A device missing required subgroup operations is rejected | `Contains`
+Discrete outranks integrated, which outranks a CPU implementation | the type weights, all five in order
+Memory breaks ties but never overturns device type | weights far apart, memory in whole GiB: 1,024 GiB of integrated loses to a discrete GPU with none
+Selection skips unsuitable devices however good they look | skip before comparing, and take the first usable device whatever its score: a too-old GPU before a usable one that scores 0 gives the usable one
+Selection returns nothing when no device qualifies | an empty `std::optional`
+Ties are broken by lowest index so the choice is reproducible | `>`, not `>=`
+The rejection summary names every candidate | one line each: `name: reason` or `name: suitable`
+An empty chain has nothing in it | a null head
+A node joins the chain and terminates it | `pNext` cleared
+Nodes link in the order they were added | the old tail points at the new node
+Adding nothing is allowed and does nothing | null returns `false`
+A duplicate sType is refused and nothing is modified | check, then change
+Resetting unlinks the nodes as well as forgetting them | unlink, then clear
+Walking the chain by pointer visits every node exactly once | the links are right
+Feature structures are gated on the device's version | `IsVulkan`, then 1.2 for the 1.1 and 1.2 structures, 1.3 for the 1.3 one
+Flags: Contains means every bit | `== other.mask_`
+Flags: Intersects means any bit | `!= 0`
+Flags: empty means no bits | `mask_ == 0`
+Flags: the mask round-trips | `FromMask` and `Mask`
+Flags: |= adds bits and &= keeps only shared ones | the compound forms
+Flags: a set combines with a single bit, either way round | the mixed operators
+A device builder starts from the defaults, having chosen nothing | given by the header
+A required extension is required by selection and enabled by creation | both lists
+Every feature setter lands in its field; SetFeatures sets them all | one field each
+Selection requirements land where selection reads them | `requirements_`
+Your own GPU and queue family are used as given | the chosen flags, and the priority check, which refuses a NaN too
+Device extension structures chain in order, each type once | `AppendExtensionStruct`
+Extension structures are appended once each, and linked in order | append, then link backwards
+A type Vulkan allows more than once is appended more than once | `MayRepeatInChain`
+A feature set asks for graphics, and keeps each extension once | required takes a name out of the optional list; optional adds only a name neither list has
+A set asked of in the line that makes it is moved on, not copied | the asking functions' && forms: a set made in one line reaches a function that takes it by value whole
+DescriptorIndexing requires the six Vulkan 1.2 features a bindless table needs | six `Require`s, in order
+A feature is its structure's type and its member's offset | `Require` and `Optional` (given) work out the two numbers; `AddFeature` keeps them, in order
+A feature asked for twice is kept once, required if either asking was | look for the same type and offset first
+A structure type or offset that is not a feature is a bug | both looked up in `kFeatureStructs`; an assertion, and nothing added
+A feature has a name a person can read | the member's name, then the version or the extension in brackets
+The structures enable exactly what was asked, one per type, in the order asked | zeroed bytes of the table's size, `sType` written, `VK_TRUE` at each offset
+
+**Done when** all 42 pass, and `TestEngine.bat 6 upto` passes too.
+
+@box At work
+Deciding which devices a test suite may run on is this lesson's logic: requirements, a reason for every device left
+out, and the same choice every run. When a test is skipped on one machine and runs on another, the rejection text is
+what tells you whether that was right.
+@end
+
+# Going deeper
+
+@details Why the score is an int, and the weights are what they are
+The score is a sum of whole numbers, a weight and whole GiB, so an `int` holds it exactly, and two devices compare equal
+only when they really tie, which is what Step 11's tie rule is about. A score with fractions in it (memory in GiB as a
+`double`, say) could make two devices that look the same differ in the last bit, and the choice would depend on
+rounding. An `int` also has room: the largest score here is about a million, far below its limit of 2,147,483,647.
+
+Any weights work as long as the type always decides first and memory only breaks ties. The gaps are 500,000 points
+(discrete over integrated), 300,000, 190,000 and 10,000 (a CPU device over "other"); even the smallest would need
+10,001 GiB of memory to overturn, far more than any GPU has. A score that combined more things (supported features,
+say) would need the same care: each tier far enough above the next that nothing below can overturn it.
+@end
+
+@details Why FeatureChain refuses a second node of a type, and your structures do not go through it
+`FeatureChain` holds the framework's own feature structures, one of each type, so it can simply refuse any type it
+already holds. Your structures can be anything that extends the create-info, and a few types Vulkan lets repeat:
+`VkDevicePrivateDataCreateInfo` and `VkDeviceDeviceMemoryReportCreateInfoEXT` both extend `VkDeviceCreateInfo` and may
+appear more than once. So yours are kept by `AppendExtensionStruct`, which asks `MayRepeatInChain`, and linked by
+`LinkExtensionStructs`, never added to a `FeatureChain`. (No structure that extends `VkPhysicalDeviceFeatures2` is
+marked repeatable in the registry, so the feature query has no such case.)
+@end
+
+# Where this shows up next
+
+- [Lesson 10](lesson:10) builds the device: it describes every GPU, chooses with Steps 10 and 11, chains the
+  framework's feature structures with Steps 12 and 13 and yours in front of them with Step 14, and creates it. It also
+  asks a GPU what it lacks of a `DeviceFeatureSet`, naming each missing feature with Step 17's `NameOf`, and fills a
+  builder from the set with Step 17's structures.
+- [Lesson 19](lesson:19) is about the subgroup operations a GPU may require; Step 10 is where a missing one becomes a
+  reason.
+- [Lesson 37](lesson:37)'s framework creates an app's device from the `DeviceFeatureSet` the app gives it.

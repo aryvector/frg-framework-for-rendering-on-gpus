@@ -1,0 +1,75 @@
+#version 450
+
+// ClayCity: the picture. Each pixel's mean so far, its sum over the frames, averaged with its neighbours': near ones
+// count most, and with the edge flag only those on the same face of the same surface count at all. Then clay, a little
+// brighter on faces turned towards a faint light.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+struct Pixel
+{
+    vec3  normal;
+    float depth;
+    float sum;
+    uint  id;
+    vec2  unused;
+};
+layout(set = 0, binding = 1, std430) readonly buffer Pixels
+{
+    Pixel pixel[];
+} pixels;
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
+
+layout(push_constant) uniform Push
+{
+    uint width;
+    uint height;
+    uint frame;    // this frame's number, from 0: the sums hold frame + 1 rays
+    int  radius;   // the filter's radius in pixels
+    uint edges;    // 1: the edge-aware filter; 0: the plain Gaussian
+} push;
+
+const uint  kSky    = 0xFFFFu;
+const vec3  kShade  = vec3(0.16, 0.13, 0.12);   // clay where no ray gets out
+const vec3  kClay   = vec3(0.95, 0.91, 0.85);   // clay where every ray does
+const vec3  kZenith = vec3(0.45, 0.58, 0.78);   // the sky, at the top of the picture
+const vec3  kHaze   = vec3(0.85, 0.87, 0.90);   // the sky, at the bottom
+const vec3  kSun    = vec3(0.48, 0.80, 0.36);   // a faint light from up and to the right, so that faces differ
+const float kFace   = 0.9;                      // two normals closer than this are one face
+
+void main()
+{
+    const ivec2 px   = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = ivec2(push.width, push.height);
+    if (px.x >= size.x || px.y >= size.y)
+        return;
+    const int  k  = px.y * size.x + px.x;
+    const uint id = pixels.pixel[k].id;
+    if (id == kSky)
+    {
+        imageStore(picture, px, vec4(mix(kZenith, kHaze, float(px.y) / float(size.y)), 1.0));
+        return;
+    }
+    const vec3 normal = pixels.pixel[k].normal;
+
+    const float sigma = max(float(push.radius) * 0.5, 0.5);
+    float sum = 0.0, weights = 0.0;
+    for (int dy = -push.radius; dy <= push.radius; ++dy)
+        for (int dx = -push.radius; dx <= push.radius; ++dx)
+        {
+            const ivec2 q = px + ivec2(dx, dy);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size)))
+                continue;
+            const int j = q.y * size.x + q.x;
+            float     w = exp(-float(dx * dx + dy * dy) / (2.0 * sigma * sigma));
+            if (pixels.pixel[j].id == kSky)
+                w = 0.0;   // the sky has no estimate
+            else if (push.edges != 0u &&
+                     (pixels.pixel[j].id != id || dot(pixels.pixel[j].normal, normal) < kFace))
+                w = 0.0;   // another surface, or another face of this one
+            sum += w * pixels.pixel[j].sum;
+            weights += w;
+        }
+    const float open = sum / max(weights, 1e-6) / float(push.frame + 1u);
+    const float face = 0.72 + 0.28 * max(dot(normal, kSun), 0.0);
+    imageStore(picture, px, vec4(mix(kShade, kClay, open) * face, 1.0));
+}

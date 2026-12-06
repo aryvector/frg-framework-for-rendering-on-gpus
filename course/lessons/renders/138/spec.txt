@@ -1,0 +1,118 @@
+Lesson 138, Steps 4 and 5: the specification text the page relies on, copied from the sources on 22 November 2026.
+Vulkan-Docs: tag v1.4.357 (commit d184375dcc5da2b06ca375a8d7d1f9d21ca64a76). Khronos Data Format Specification:
+its source, github.com/KhronosGroup/DataFormat (df.txt: 'Khronos Data Format Specification v1.4.0'), commit 8020b6258d969562e82d3005cba24bd8e6633940.
+
+== Vulkan-Docs 1.4.357, chapters/images.adoc 171-196 (an imageStore to an R8G8B8A8_UNORM storage image) ==
+== Image Writes
+
+Image writes also use a set of [eq]#(x,y,z,layer,sample,level)# coordinates,
+validated as per <<images-coordinate-validation, Image Coordinate
+Validation>>, and with a [eq]#value# to be written.
+If the coordinates are <<shaders-execution-memory-access-bounds, out of
+bounds>>, the write is discarded.
+ifndef::VKSC_VERSION_1_0[]
+If the coordinates are in bounds, but the texel is not backed by memory, the
+write is silently discarded.
+endif::VKSC_VERSION_1_0[]
+Otherwise, an image write is performed as follows:
+
+
+[[images-texel-encode]]
+=== Texel Encode
+If the image format is sRGB, a linear to sRGB conversion is applied to the
+[eq]#(R,G,B)# components of [eq]#value# as described in the "`sRGB EOTF`"
+section of the <<data-format, Khronos Data Format Specification>>.
+
+The converted [eq]#(R,G,B)# and original [eq]#A# values are then encoded to
+the image format according to the procedures outlined in the <<data-format,
+Khronos Data Format Specification>>.
+Components not present in the image format are discarded.
+
+The final value is then written to the texel at
+
+== Vulkan-Docs 1.4.357, chapters/fundamentals.adoc 1746-1763 ==
+
+[[fundamentals-fpfixedconv]]
+=== Conversion From Floating-Point to Normalized Fixed-Point
+
+The conversion from a floating-point value [eq]#f# to the corresponding
+unsigned normalized fixed-point value [eq]#c# is defined by first clamping
+[eq]#f# to the range [eq]#[0,1]#, then computing
+
+  {empty}:: [eq]#c = convertFloatToUint(f {times} (2^b^ - 1), b)#
+
+where [eq]#convertFloatToUint(r,b)# returns one of the two unsigned binary
+integer values with exactly [eq]#b# bits which are closest to the
+floating-point value [eq]#r#.
+Implementations should: round to nearest.
+If [eq]#r# is equal to an integer, then that integer value must: be
+returned.
+In particular, if [eq]#f# is equal to 0.0 or 1.0, then [eq]#c# must: be
+assigned 0 or [eq]#2^b^ - 1#, respectively.
+
+== Vulkan-Docs 1.4.357, chapters/fundamentals.adoc 1610-1617 ==
+The special values [eq]#Inf# and [eq]#-Inf# encode values with magnitudes
+too large to be represented; the special value [eq]#NaN# encodes "`Not A
+Number`" values resulting from undefined: arithmetic operations such as
+[eq]#0 / 0#.
+Implementations may: support [eq]#Inf# and [eq]#NaN# in their floating-point
+computations.
+Any computation which does not support either [eq]#Inf# or [eq]#NaN#, for
+which that value is an input or output will yield an undefined: value.
+
+== Vulkan-Docs 1.4.357, appendices/spirvenv.adoc 3643-3657 and 3682-3690 ==
+ifdef::VK_COMPUTE_VERSION_1_4,VK_KHR_shader_float_controls2[]
+  * The floating-point environment used for an instruction can be determined
+    as follows:
+  ** If the SPIR-V specifies it explicitly using the code:FPFastMath
+     decoration or code:FPFastMathDefault {ExecutionMode} then that is used.
+  ** If the environment is not specified in the SPIR-V then it is determined
+     as follows:
+  *** If the operation is not decorated code:NoContraction then the flags
+      code:AllowContract, code:AllowReassoc, code:AllowRecip, and
+      code:AllowTransform are assumed.
+  *** If any of the following conditions are true then the flags code:NSZ,
+      code:NotInf, and code:NotNaN are assumed:
+  **** The entry point does not use the {ExecutionMode}
+       code:SignedZeroInfNanPreserve with a bit-width corresponding to one
+       of the operands or to the result type.
+  ...
+ifndef::VK_COMPUTE_VERSION_1_4,VK_KHR_shader_float_controls2[]
+  * By default, the implementation may: perform optimizations on half,
+    single, or double-precision floating-point instructions that ignore sign
+    of a zero, or assume that arguments and results are not NaNs or
+    infinities.
+ifdef::VK_COMPUTE_VERSION_1_2,VK_KHR_shader_float_controls[]
+    If the entry point is declared with the code:SignedZeroInfNanPreserve
+    {ExecutionMode}, then NaNs, infinities, and the sign of zero must: not
+    be ignored.
+
+== Khronos Data Format Specification 1.4.0, df.txt 5016-5019 ==
+Note that in general conversion from a real number _to_ any representation
+may require rounding, truncation and special value management rules which
+are beyond the scope of a data format specification and may be documented
+in APIs which generate these formats.
+
+== Data Format Specification source: every whole-word 'NaN' (grep -n -w -i nan *.txt): each decodes or encodes a float, compressed or
+8-bit float format; none says what a NaN written to an unsigned normalized format becomes ==
+astc.txt:1833:is +Inf or NaN, it is converted to the bit pattern 0x7BFF, which is the
+astc.txt:2161:In the HDR case, if the color component values are infinity or NaN, this
+bptc.txt:1152:latexmath:[$\infty$] to 65504.0 and NaN values to 0.0) prior to encoding.
+df.txt:4974:    \mathit{NaN},                  & E > E_\mathit{sampleUpper}, M \neq 0.
+df.txt:4990:    \mathit{NaN},                  & E > E_\mathit{sampleUpper}, M \neq 0.
+df.txt:5495:    \mathit{NaN},                           & E = 31, M \neq 0
+df.txt:5529:    \mathit{NaN},                           & E = 31, M \neq 0
+df.txt:5561:    \mathit{NaN},                           & E = 31, M \neq 0
+df.txt:6012:32+^| *_sampleUpper:_* 31 -- no special exponent encodings for infinity or NaN
+df.txt:6024:32+^| *_sampleUpper:_* 31 -- no special exponent encodings for infinity or NaN
+df.txt:6036:32+^| *_sampleUpper:_* 31 -- no special exponent encodings for infinity or NaN
+df.txt:6386:.E4M3FN (8-bit floating point, no infinities, NaN encoded as maximum)
+df.txt:6416:32+^| *_sampleUpper:_* 31 -- special case 2^*bitLength* + 1^ - 1 => NaN encoded as S.1111.111~2~
+df.txt:6420:.E5M2FNUZ (8-bit floating point, no infinities, NaN encoded as -0)
+df.txt:6450:32+^| *_sampleUpper:_* 32 -- special case 2^*bitLength*^ => NaN encoded as -0.0
+df.txt:6454:.E4M3FNUZ (8-bit floating point, no infinities, NaN encoded as -0)
+df.txt:6484:32+^| *_sampleUpper:_* 16 -- special case 2^*bitLength*^ => NaN encoded as -0.0
+
+== shaders/accumulate.comp compiled (glslangValidator -V --target-env vulkan1.3, spirv-dis): its execution modes
+(measure138.cpp compiles it with shaderc at run time; the GLSL asks for no other mode) ==
+               OpExecutionMode %main LocalSize 8 8 1

@@ -1,0 +1,104 @@
+C_NOTES for Lesson 07 "Interpolation and derivatives" (Job C, guided shape), 11 November 2026.
+
+WHAT CHANGED
+- lesson.md: new "# Your turn" / "## Step 13 · Grid lines one pixel wide, with no code given {think}" after Run the
+  checks, before Going deeper. @practice (task, rules, edge cases, @image 07-grid.png, command, Done when), @hint,
+  @answer (turn/grid.frag verbatim, reasoning, measured mistakes). Steps 1 to 12 untouched. Originals: lesson.md.preC,
+  diagrams.py.preC (diagrams.py not changed; the route figure and the time line are unchanged, as in the 04 pilot).
+- NEW shader-specs/lesson07-grid.spec (10 checks: 7 pixel, 1 mean, requires OpFwidth, forbids OpBranchConditional),
+  "lesson T07" so it records nothing. Run with --vert lessons/renders/07/road.vert (the spec cannot name a vertex
+  shader; road.vert ships in lessons/renders/07/ already, and the page links it as renders/road.vert).
+- NEW lessons/images/07-grid.png: shadertool --file turn/grid.frag --vert lessons/renders/07/road.vert --geometry plane
+  --headless --size 256 256 --out (byte-identical to the check's render, re-checked after the last edit of grid.frag).
+- NEW turn/grid.frag (the answer), turn/variants.py, turn/variants.out, turn/variants/ (made by variants.py).
+  turn/ is not under renders/, so nothing needs renders/.noship.
+- lesson07.spec NOT changed; sim not re-run; every count on the page is unchanged ("all nine pass" etc.).
+- Built: python3 lessonkit/lesson.py lessons/07 COURSE: wrote. check_api_names: 0 flagged. check_prose: 0 faults.
+  check_diagrams: 0. term_links step-13: "derivatives" and "quad", both in their terms' sense. Playwright at 390 and
+  1280: no sideways page scroll (scrollWidth = clientWidth), both holds opened; only code blocks scroll inside their box.
+
+NUMBERS ON THE PAGE AND IN THE SPEC, AND WHERE THEY COME FROM
+- Line rows from road.vert's maths (python3): v = k/8 at row ((0.9 / (2.5 - 1.5(2v - 1))) + 1) * 128: k = 7 at 211.782,
+  so pixel row 211's centre is 0.28 px from it and row 213's 1.72. u = 1/8 at row 160: x = 103.625 (0.13 from 103.5).
+  u = 7/8 at row 217: x = 195.125 (pixel 194 is 0.63 left, 195 is 0.38 right, one quad); at row 211: x = 190.625.
+  u = 1/2 at x = 128.0 exactly.
+- Squares 31 px tall near, 3 far: Lesson 07 Step 2's measured list (31, 18, 12, 8, 6, 5, 3, 3).
+- Expected colours: the solution's render (check pixels): (100,225) 38,51,128; (100,211) 214,186,86; (100,213)
+  38,51,128; (103,160) 252,214,77; (128,240) 147,134,102 (mix at 0.5 = 146.6, 133.9, 102); (194,217) 192,168,91;
+  (190,211) 252,214,77.
+- Mean: solution 0.0648 (python over .frg_check.png: 0.06477); the floor alone (line forced to 0) 0.054 (shadertool's
+  own message); so lines add 0.011. Range 0.058 to 0.072.
+- fwidth of the distance at pixel 194, row 217: 0.43 of fwidth(g) (debug shader writing the ratio: red 109/255).
+  |dFdy(g.x)| / fwidth(g.x) at (127/128, 240): 1/255, "about 0".
+- "Added" at the crossing: blue 36, so the sum is 1.79 (0.5 - 0.2 t = 36/255): "about 1.8".
+- Fixed widths: 0.03 squares = 0.93 px near (31 px squares), 0.09 px far (3 px); 0.3 squares = 9.3 px near, measured
+  the same way as "one pixel wide" (width at half strength).
+- noperspective in the fragment shader with road.vert smooth: no validation error (the check that adds "The shader runs
+  without validation errors" did not appear, while a deliberately wrong location did raise VUID-RuntimeSpirv-
+  OpEntryPoint-08743: validation is on in check runs).
+- Mirror: no symmetric check. The solution has 86 pixels that differ from their mirror (red channel > 4), all one pixel
+  per row, rows 157 to 242, the left-edge pixel drawn line colour and its mirror black. Both slanted floor edges pass
+  exactly through a pixel centre on every row (left edge x + y = 256, right edge x = y), and the rasteriser counts the
+  pixel in on the left, out on the right. The page says so in the answer's last paragraph.
+
+MISTAKES MEASURED (turn/variants.out, FRG_NO_RECORD=1; each one change to grid.frag)
+  the solution 10/10; width fixed 0.03 4/10; fixed 0.3 3/10; fwidth(v_uv) 4/10; fwidth of the distance 9/10 (only
+  "Beside a slanted line, the pixel is part line, not a gap"); dFdx alone 7/10; dFdy alone 7/10; fract alone 6/10;
+  one direction 9/10 (only the near line's check); min 4/10; added 9/10 (only the crossing's check); two pixels wide
+  6/10; step 7/10; if 6/10 (+ branch-free); noperspective 4/10; colours swapped 3/10; the solution without --vert 2/10.
+  No mistake passes all checks. Three are caught by one check only (named on the page).
+
+NOT VERIFIED HERE
+- Only lavapipe (fine and coarse derivatives draw alike there, Step 12's box). On a GPU with coarse derivatives the
+  soft pixels, and especially the gap pixel (194, 217), may differ; not measured. The page says the colours were measured
+  on lavapipe only.
+- Windows .bat with forward-slash paths (lessons/renders/07/road.vert): the page's other commands use forward slashes in
+  .bat lines too; not run on Windows.
+
+FOR THE MAINTAINER
+- My early check runs (before the "lesson T" rule) wrote progress/results/shader-07.json (lesson 7, my variant files).
+  I deleted it, and shader-08.json, which my Lesson 08 runs wrote. Both held only my practice runs. All later runs used
+  FRG_NO_RECORD=1.
+- shadertool.sh rebuilt shadertool on my first run ("building shadertool (first run only)"): the build dir was absent.
+
+======================================================================================================================
+FIX ROUND for REVIEW_C (11 November). This supersedes the counts above: the spec now has 11 checks.
+All shadertool runs with MESA_SHADER_CACHE_DISABLE=true FRG_NO_RECORD=1; turn/variants.out re-made; no record written.
+
+1 E (fwidth of the distance passes on a coarse-P0 GPU) FIXED. New check "Beside a slanted line, in a quad's top row,
+  the pixel is part line, not a gap": pixel 154 236 rgb 146 133 102 tol 20 (the approved decision). Line u = 5/8
+  crosses row 236 at x = 155.125 (python); 154 is 0.63 left, 155 0.38 right, rows 236/237 one quad, 236 its top row.
+  Solution there 146,133,102 (measured); the mistake 38,51,128 (fine) and 38,51,128 with coarse P0 (measured).
+  The (194, 217) check is kept, retitled "... in a quad's bottom row ...", and its why now says the 0.43 was measured
+  with fine derivatives, as on the course's GPU. variants.py now also emulates fwidth (the reviewer's
+  subgroupQuadBroadcast method) in fine and four coarse pairings, for the solution and for this mistake:
+  solution 10 of 11 in every coarse pairing (only the OpFwidth check, by construction; fine also fails branch-free
+  by its own ?:); the mistake fails the top-row check in all five, and the bottom-row check in fine, "dx bottom row,
+  dy right column" and "dx bottom row, dy left column", not in "both at P0" or "dx top row, dy right column".
+  Page: bullet rewritten ("Only the two checks beside a slanted line catch it", both pixels, the coarse case with
+  the emulated (174, 155, 95)); the practice's slanted-lines bullet names both rows; Done when "all 11", "two pixels
+  beside slanted lines". All per-mistake counts on the page from the new variants.out (x of 11).
+2 G (fract not taught) FIXED: the opening now says "Almost everything ... One built-in is new: fract(x) is
+  x - floor(x), the part of a number after the point, so fract(2.3) is 0.3 (Step 2's floor is the part before it)";
+  the hint says "fract, the part after the point". "Nothing new" removed.
+3 G (noperspective) FIXED: "This is valid Vulkan, and no validation layer reports it, although road.vert writes v_uv
+  smooth: the specification's Interface Matching rules let interpolation decorations differ between stages, and the
+  fragment shader's decides." Checked in the Vulkan docs (chapters/interfaces.adoc, Interface Matching: decorations
+  must be equivalent "other than ... Interpolation decorations").
+4 S (fwidthFine fails the fwidth check) FIXED: the rule says "plain fwidth (the check looks for that instruction;
+  fwidthFine and fwidthCoarse compile to others)"; the check's hint says so; a measured bullet: fwidthFine(g) draws
+  the same picture (cmp: identical) and is 10 of 11.
+5 S (edge tie-breaking) FIXED: "on the course's GPU the rasteriser counts ... Vulkan decides only for an edge two
+  triangles share, where exactly one of them covers the pixel; for the floor's outer edges, which side is the
+  device's choice" (chapters/primsrast.adoc, basic polygon rasterization: "exactly one of the polygons must result in
+  a covered sample").
+6 S (heading) FIXED: "Grid lines one pixel wide, with no lines given"; "No lines are given".
+7 S (two paths) FIXED: "which is in your copy as lessons/renders/07/road.vert (the command below names it)".
+8 S ("one pixel wide") FIXED: "one pixel wide on the screen at half strength ... so half a pixel from it is half line".
+9 S (Step 4, Vulkan's P0) FIXED, one clause in Step 4: "P0's, which is the one the Vulkan specification says a coarse
+  derivative should use" (chapters/shaders.adoc: coarse "should use the fine derivative calculations described for
+  P0"). The practice bullet points to Step 4 for it.
+Spec texts: 0.375 is now written 0.38 in both slanted whys (was 0.37).
+Rebuilt; check_api_names 0 flagged; check_prose 0; check_diagrams 0; term links in step 13 (derivatives, quad,
+validation layer, decorations) all in their terms' sense; Playwright 390/1280 no sideways scroll, holds opened;
+07-grid.png unchanged (cmp with a fresh render).

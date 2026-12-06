@@ -1,0 +1,147 @@
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/resolve.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 96b · Deferred texturing: a mosaic from an atlas
+
+  FAILED   The first pass adds 1 to the triangle's number
+           pixel (299, 204) is rgb(217, 32, 229), expected rgb(146, 60, 27)
+           within 30
+
+           Why this matters
+             This pixel is on a terracotta tessera: rgb(146, 60, 27). The first
+             pass writes gl_PrimitiveID plus 1, so that 0 can mean the grout,
+             and the second pass takes the 1 off. Written without the 1, every
+             pixel rebuilds the triangle before its own, and an even triangle's
+             is the tessera before, here a sky-blue one.
+
+           Hint
+             Which pass adds the 1, and which takes it off?
+
+  FAILED   The second pass takes the 1 off
+           pixel (195, 276) is rgb(197, 135, 110), expected rgb(137, 58, 25)
+           within 30
+
+           Why this matters
+             This pixel is on a terracotta tessera: rgb(137, 58, 25). With the
+             1 left on, the second pass rebuilds the triangle after its own,
+             and an odd triangle's is the next tessera, here a sky-blue one.
+
+           Hint
+             The triangle is the id less 1.
+
+  FAILED   No seam at a tessera's edge
+           pixel (270, 152) is rgb(34, 30, 157), expected rgb(139, 83, 49)
+           within 12
+
+           Why this matters
+             A far copper tessera, at its edge beside the grout: rgb(139, 83,
+             49). Its 2 by 2 block holds grout pixels, which never rebuilt a
+             coordinate. Rates taken with dFdx and dFdy of the rebuilt
+             coordinate read those pixels' values, and the level they ask for
+             is not the tessera's: here the colour comes out a lighter copper.
+             Rebuilt one pixel to the right and one pixel down on the pixel's
+             own triangle, the rates are its own wherever its neighbours are.
+
+           Hint
+             The rates: the rebuild at the pixel's centre plus (1, 0), and plus
+             (0, 1), less the rebuild at its centre, all on this triangle.
+
+  FAILED   The rates are moved into the atlas with the coordinate
+           pixel (214, 481) is rgb(123, 138, 182), expected rgb(125, 72, 40)
+           within 12
+
+           Why this matters
+             A near copper tessera: rgb(125, 72, 40), its dark grain still to
+             be seen. In the atlas a stone is a quarter of the width and a
+             quarter of the height: the coordinate moves a quarter as far, and
+             so do its rates. Rates left as the stone's own ask for a level two
+             coarser, and the grain blurs to a lighter copper.
+
+           Hint
+             Both rates times a quarter, as the coordinate is.
+
+  FAILED   A tessera never shows its neighbour's stone
+           pixel (380, 162) is rgb(102, 241, 249), expected rgb(54, 88, 196)
+           within 8
+
+           Why this matters
+             A far lapis tessera, at its edge: rgb(54, 88, 196). Its stone sits
+             beside another in the atlas. The linear filter reads the texels
+             round the coordinate, at the coarser of the two levels it blends,
+             and at a stone's edge some of them can be the next stone's: here
+             the colour comes out a darker blue. Kept half a texel of that
+             level inside the stone, the coordinate reads only its own.
+
+           Hint
+             The level the rates ask for, rounded up and clamped to the atlas's
+             last level; half a texel of it in the atlas's terms; clamp the
+             coordinate that far inside the stone's part of the atlas.
+
+  FAILED   The far tesserae read only levels with one stone to a block
+           pixel (383, 135) is rgb(26, 117, 89), expected rgb(35, 153, 171)
+           within 8
+
+           Why this matters
+             The farthest turquoise tessera: rgb(35, 153, 171). At level 4, 16
+             by 16, a stone is one block of 4 by 4 texels. A level below that
+             puts more than one stone in a block, which keeps only two colours
+             and the two between them, and the far tesserae there come out
+             mixed with other stones' colours.
+
+           Hint
+             The atlas has five levels, 256 down to 16, and no more.
+
+  FAILED   No black that the stone does not have
+           pixel (482, 504) is rgb(181, 236, 130), expected rgb(230, 188, 60)
+           within 8
+
+           Why this matters
+             A near gold tessera: rgb(230, 188, 60). A BC1 block is read in
+             four colours when its first colour, as a 16-bit number, is larger
+             than its second; otherwise in three and black. With the larger
+             colour second, every texel given the code 3 comes out black,
+             rgb(0, 0, 0) or near it.
+
+           Hint
+             The two colours: the texels' largest in each channel first, their
+             smallest second.
+
+  FAILED   Each texel of a block takes its own code
+           pixel (229, 477) is rgb(123, 138, 182), expected rgb(187, 116, 74)
+           within 8
+
+           Why this matters
+             A near copper tessera: rgb(187, 116, 74). A block's 16 codes are
+             for texel 4y + x, row by row. Taken column by column, every block
+             is turned about its diagonal, and the grain with it: here a darker
+             copper.
+
+           Hint
+             Code k is for the texel k mod 4 across and k / 4 down.
+
+  FAILED   The stones keep their colours
+           pixel (459, 492) is rgb(181, 236, 130), expected rgb(203, 153, 27)
+           within 8
+
+           Why this matters
+             A near gold tessera: rgb(203, 153, 27). A BC1 colour is R5G6B5:
+             red in the top 5 bits, green in the next 6, blue in the low 5.
+             With red and blue the other way round, gold comes out blue. And
+             the atlas is BC1_RGB_UNORM: its numbers are the colours as
+             painted; read as BC1_RGB_SRGB they would be taken through the sRGB
+             curve, and every stone comes out darker.
+
+           Hint
+             (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3); the atlas's format is
+             VK_FORMAT_BC1_RGB_UNORM_BLOCK.
+
+
+  1 of 10 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for.
+  Details above.
+

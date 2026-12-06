@@ -1,0 +1,157 @@
+REVIEW1 of Lesson 119 "The ray tracing pipeline builder" (independent reviewer, 7 November 2026)
+
+SUMMARY: The measurements, the step outputs, the counts and the warm-up reproduce. The answer is identical in code to
+its refimpl section; the only differences are the helpers' names, RtUnusedGroup and RtKindOf, which the plan records.
+The weak point is the test process. Three plausible learner mistakes do not fail one test: they end the whole run. One
+is IsRayTracingStage without Callable, which aborts at an assertion. The other two are SetMaxRecursionDepth not storing
+and Assemble leaving the layout null, which crash lavapipe because the "refused" and "built" tests hand it a pipeline
+with no set layout. Measured: 14, 5 and 7 tests not run. Build's compile path (SPIR-V and files), AddShader(ShaderCode),
+the defines and a layout of yours are never tested. Build's per-stage flags and specialization cannot be reached through
+any public function. The header makes three false claims: rules "quoted from the specification", "Lesson 119's
+measurements" editing an RtPipelineAssembly, and FRG_CHECK in Build. The page says records may be 16 bytes apart, and
+promises callable stages later in the course. 8 E, 5 G, 7 S.
+
+What I ran
+- Read lesson.md, the built page (text and the three figures), RtPipelineBuilder.hpp, Test119RtPipelineBuilder.cpp,
+  answer/src/RtPipelineBuilder.cpp, refimpl.cpp's Lesson 119 section, renders/make.sh, measure119.cpp, make.out,
+  words.out, mutations.py and mutations.out, sim/ (step-0, 8 to 13, final, upto, summary.json).
+- diff of the answer against refimpl.cpp lines 2482 to 2825 with blank lines ignored: identical apart from the helper
+  names RtUnusedGroup and RtKindOf, and MakePipelineCacheCreateInfo kept after the section.
+- Every VUID on the page and in the tests against validusage.json: 03474, 03475, 03476, 03477, 03478, 03479, 00707,
+  03589 and 01442. All exist, and the quoted words are exact. VkRayTracingShaderGroupCreateInfoKHR has no VUID for a
+  hit group's generalShader. The page does not claim one.
+- The limits table, limits.adoc:5244: maxRayRecursionDepth minimum 1, as Step 13 says.
+- Cross-references: Lesson 114's make.out (125, 128 and 122 pixels), 115 to 118 (ray queries from compute shaders),
+  06 (AppendExtensionStruct, Step 14), 21 (ToVulkan and NameOf, Step 8), 118 Step 8 (rounding, hint 1 of 118a), 123
+  (the binding table). I also searched every lesson.md and every app for callable shaders (finding 6).
+- mutations.py with ONLY set to 'stage: callable not ray tracing|setter: recursion ignored|assemble: no layout|
+  validate: general kind unchecked|build: validation skipped'. The results match mutations.out. A copy that keeps the
+  raw output (/tmp/work-0/rev119/raw_*.txt) shows the three crashes in findings 1 to 3.
+- Rendered route, pieces and fields with playwright. Nothing is drawn over text.
+- verify_fixits.sh 118a and then 119a: both ok, broken.txt byte-identical before and after.
+
+Findings
+
+1. E  frg/tests/Test119RtPipelineBuilder.cpp:195-203 ("A callable stage in a general group is fine"); test-process
+   safety. The test calls AddShader(Fake(4), ShaderStage::Callable) with no assertion handler installed. A learner
+   whose IsRayTracingStage leaves out Callable hits AssertionFailed, and the default handler aborts the process.
+   Measured with the mutation 'stage: callable not ray tracing': "CRASHED A callable stage in a general group is fine,
+   SIGABRT", then "11 of 27 passing. 14 not run: the run stopped at the crash". Every test that adds a stage behaves the
+   same way when the learner's IsRayTracingStage leaves out that stage's kind. With "upto", every later lesson's tests
+   are lost too.
+   Fix: in the test file, a guard that turns an unexpected assertion into a failed CHECK instead of an abort. Put it
+   in every test that adds stages it expects to be accepted.
+
+2. E  Test119RtPipelineBuilder.cpp:546-572 ("Build refuses a pipeline the device cannot build"); test-process safety.
+   Neither builder is given a descriptor set layout, though the shaders use set 0. If the learner's Build does not
+   refuse, the pipeline reaches lavapipe with a layout that lacks the shaders' bindings
+   (VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988 in the log), and lavapipe crashes. Measured: 'setter: recursion
+   ignored' gave "CRASHED Build refuses a pipeline the device cannot build, SIGSEGV ... 5 not run". 'validate: general
+   kind unchecked' and 'build: validation skipped' also show 5 and 5 tests not run in mutations.out.
+   Fix: give both builders the scene's set layout, so that a pipeline the learner's Build lets through is a well-formed
+   one, and the test fails instead of crashing. Then check by mutation that each of the three fails cleanly. If the
+   closest hit in a general group still crashes lavapipe, use a mistake that was measured to build cleanly (case 6 of
+   make.out, no ray generation group).
+
+3. E  Test119RtPipelineBuilder.cpp:376-411 ("A ray tracing pipeline is built with the groups asked for"); test-process
+   safety. If the learner's AssembleRayTracingPipeline leaves info.layout null, Build hands lavapipe a null layout.
+   Measured with 'assemble: no layout': "CRASHED ... SIGSEGV ... 7 not run". The CPU test that catches this mistake
+   ("The ray tracing create-info carries ...") runs first, but the crash still ends the run.
+   Fix: before Build, assemble the builder's own description with a known layout handle, and REQUIRE the layout, the
+   stage count and the group count. A wrong assembly then fails here, before Vulkan sees it.
+
+4. G  Test119RtPipelineBuilder.cpp:97-110, 242-256 and 272-298: unchecked indexing. groups[0] (procedural),
+   stages[1] (the shaders) and pStages[0], pStages[1] and pGroups[1] (the create-info) are read without a REQUIRE on
+   the size. A learner whose Add or Assemble leaves a list short reads past the end: undefined behaviour, a crash at
+   worst. Fix: REQUIRE the sizes first.
+
+5. E  lesson.md:56-57 (Step 2): "Each handle is 32 bytes; records are 16 apart at least, regions 32." The stride must be
+   a multiple of shaderGroupHandleAlignment (VUID-vkCmdTraceRaysKHR-stride-03686/03690). That allows 16, but a 32-byte
+   handle then overlaps the next record. Lesson 123 measured exactly that ("records 16 apart (handles overlap): right,
+   layer silent"). The measurement here used a stride of 32 (measure119.cpp:631). "16 apart at least" invites a layout
+   that breaks the moment a record carries data.
+   Fix: "Each handle is 32 bytes. A record's stride is a multiple of 16, the handle alignment; here it is 32, one
+   handle. Each region starts at a multiple of 32, the base alignment."
+
+6. E  lesson.md:35-36 (Step 1): "Any-hit, intersection and callable stages come later in the course." Any hit is
+   Lesson 121 and intersection Lesson 122. No lesson writes or runs a callable shader: grep for rcall,
+   executeCallable and "callable shader" over every lesson.md and every app finds only Lesson 21's extension table.
+   Lesson 123 names the callable region and nothing more. Fix: "Any-hit and intersection stages come in Lessons 121
+   and 122. A callable stage, which another shader calls with executeCallableEXT, has a general group and a region of
+   the table of its own (Lesson 123), and the course writes none."
+
+7. E  frg/include/frg/RtPipelineBuilder.hpp:7: "Every rule below is quoted from the specification." No rule in the
+   header is quoted. Validate's sentences are the engine's own words, and "no ray generation group" is not a rule of
+   pipeline creation at all: make.out case 6 shows the layer silent. Fix: say what is true. Validate checks the
+   specification's group rules (VUIDs 03474 to 03479) and its recursion limit (03589) in the engine's words, plus one
+   rule of the engine's own: a ray generation group.
+
+8. E  RtPipelineBuilder.hpp, the RtPipelineAssembly comment: "Its stages and groups may be edited in place before the
+   create call — Lesson 119's measurements break them on purpose." measure119.cpp is plain Vulkan, and nothing in it
+   uses RtPipelineAssembly. The only users are the tests. Fix: "... edited in place before the create call, to break
+   one on purpose, as Lesson 119's measurements do to the same Vulkan structures (renders/measure119.cpp, in plain
+   Vulkan)."
+
+9. E  RtPipelineBuilder.hpp, Build's @brief: "FRG_CHECK(vkCreateRayTracingPipelinesKHR)". FRG_CHECK (Result.hpp:266)
+   also returns ValidationFailed when the layer reports an error during the call. The answer only tests r < 0
+   (answer:347), so a call the layer reports still returns a pipeline. The header promises behaviour the code does not
+   have. Fix: describe what the code does: "a negative VkResult is VulkanCallFailed".
+
+10. G  Build's compile path is never tested. Every GPU test passes modules of its own. No test builds a stage from
+    SPIR-V (AddShader(ShaderCode)) or from a file, so the learner's Step 13 item 4 is unchecked. A learner who forgets
+    to keep the modules in `owned` (destroyed before the create call), or who ignores s.spirv, passes all 23 tests.
+    AddShader(const ShaderCode&) itself is never called by a test, and the defines of AddShader(file, stage, defines)
+    are never checked: no mutation in mutations.out covers either.
+    Fix: one CPU test, in which AddShader(ShaderCode) keeps the SPIR-V and the stage and AddShader(file, stage, defines)
+    keeps the defines. One GPU test that builds from a ShaderCode and from a .spv file written to a temporary folder.
+    Add mutations for both.
+
+11. G  A layout of yours (SetLayout) is never built with on the GPU. Step 13's "yours, never destroyed by the
+    pipeline" is untested, and a learner who gives the pipeline ownership of the layout passes. The same is true of
+    push constants reaching the layout, the cache and the debug name. Fix: build the new GPU test of finding 10 with
+    SetLayout of a layout the test owns. After the pipeline is destroyed, build a second pipeline with the same
+    layout, and require no validation error. Check by mutation (the deleter given the device) that this fails cleanly
+    and does not crash.
+
+12. G  answer:335-345 and Step 13 item 6 ("each stage's flags and specialization, the specializations reserved first").
+    ShaderStageDesc has flags and specialization, but no public function of RtPipelineBuilder can set them. Every
+    AddShader builds its own ShaderStageDesc, desc_ is private, and Desc() is const& or a move out. So the code is
+    unreachable, no test can check it, and the "reserved specializations" row explains code that never runs. Fix:
+    take it out of the answer and refimpl, and take out Step 13's row for it. Or, if the owner wants it, give the
+    builder a way to set them and add a test. My fix: take it out.
+
+13. G  lesson.md:63-68 (Step 3): make.out prints three VUID lines and then "layer errors in all: 4". The page says
+    "The layer reported three rules" and does not explain the fourth error. By the spec, the general-group rule
+    03475 applies to both general groups. measure119.cpp prints each kind once (line 60). Fix: "four errors of three
+    rules: the layer prints each rule once".
+
+14. S  Test119RtPipelineBuilder.cpp:515, the comment "laid out as Lesson 119's assignment gives it". Lesson 119 no
+    longer has an assignment or a table of the learner's. Fix: "laid out as Lesson 119's measurements lay it out:
+    one record a region, each at the base alignment".
+
+15. S  Test119RtPipelineBuilder.cpp:8 and 17 include frg/RtPipelineBuilder.hpp twice. The SPIR-V namespace is test90
+    (Test119Spirv.hpp), which a learner reading the test cannot connect to this lesson. Fix: drop the second include.
+    Leave the namespace: renaming it touches the generator.
+
+16. S  answer:282-295 (Build): Validate runs before the create function is looked up. On a device whose physical
+    device lacks VK_KHR_ray_tracing_pipeline, the properties structure is not filled, maxRayRecursionDepth reads 0,
+    and Build says "recursion depth 1 exceeds the device's 0" rather than ExtensionMissing. Fix: look the function
+    up first (Step 13 items 2 and 3 swapped).
+
+17. S  lesson.md:192 (Step 11, why "no dynamic state when there is none"): "says nothing, and leaves the reader
+    wondering" is not a reason. A VkPipelineDynamicStateCreateInfo with dynamicStateCount 0 is valid. Fix: say that
+    both are valid and that null is chosen because it is what the create-info means by "no dynamic state", so the
+    tests can check the pointer.
+
+18. S  lesson.md:119-121 (Step 8 item 1) lists includes the answer does not need: <initializer_list>, and
+    PipelineVariants.hpp only for Specialization, which finding 12 removes. Fix: list only what the file uses.
+
+19. S  lesson.md:148-149 (Step 9 item 3): "of `TRIANGLES_HIT_GROUP`" and "`PROCEDURAL_HIT_GROUP`" are shortened
+    enumerant names. Step 9 item 2 spells the general one out in full. Fix: spell both out
+    (VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR and ..._PROCEDURAL_HIT_GROUP_KHR).
+
+20. S  diagrams.py route(): "Steps 1 to 6, the pipeline, measured". Steps 1 and 6 are not measurements. Fix: "the
+    pipeline, measured and decided".
+
+Test-process safety, summary: findings 1, 2, 3 and 4. The tests themselves make no synchronization hazard. The deliberate
+breakages are all on the CPU side (Fake handles, never submitted), and the three GPU tests use valid Vulkan.

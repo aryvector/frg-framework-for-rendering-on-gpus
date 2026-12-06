@@ -1,0 +1,186 @@
+
+Lesson 118 · AS memory management
+
+  FAILED   Batched builds get scratch regions of their own
+           p.scratchOffsets.size() == 3u
+             got: 0 == 3
+
+           Why this matters
+             In one build command, no two scratch regions may overlap
+             (VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704):
+             shared, the process was killed before the build command finished
+             (Lesson 118, Step 4). With alignment 8: 0, 1,000 and 4,000, 4,500
+             in all.
+
+           Hint
+             Each region after the last, at the next multiple of
+             scratchAlignment.
+
+  FAILED   Scratch regions follow the device's alignment
+           p.scratchOffsets.size() == 3u
+             got: 0 == 3
+
+           Why this matters
+             With a scratch alignment of 128, the second region cannot start at
+             1,000: it starts at 1,024, the third at 4,096.
+
+           Hint
+             Align each scratch offset, not only the first.
+
+  FAILED   An alignment of 0 is taken as 1
+           (held & 1) != 0
+             got: 0 != 0
+             batched, alignment 0: the second scratch offset is not 1000
+           (held & 4) != 0
+             got: 0 != 0
+             the plan made with alignment 0 did not validate clean with
+             alignment 0
+           (held & 8) != 0
+             got: 0 != 0
+             sizes 1001 and 500, alignment 0: the second scratch offset is not
+             1001
+           (held & 16) != 0
+             got: 0 != 0
+             that plan did not validate clean with alignment 0
+
+           Why this matters
+             No device reports 0, since the limit is a power of two; a caller
+             that forgot to read it must not divide by zero.
+
+           Hint
+             Round up only when the alignment is not 0, in the plan and in its
+             check.
+
+  FAILED   A correct plan validates clean, batched or not
+           ValidateAsPlan(PlanAsMemory(kThree, 8u, BuildRecording::Batched), kThree, 8u, BuildRecording::Batched).empty()
+             got: false
+
+           Why this matters
+             Both plans follow the rules for how they will be used.
+
+           Hint
+             Nothing to report.
+
+  FAILED   A structure at an offset that is not a multiple of 256 is reported
+           ValidateAsPlan(p, kThree, 8u, BuildRecording::Batched) == Lines{"structure 1 is at 320, not a multiple of 256"}
+             got: {the plan has 3 structure offsets and 0 scratch offsets for 3 builds} == {structure 1 is at 320, not a multiple of 256}
+
+           Why this matters
+             Packed end to end, the second structure at 320 breaks
+             VUID-VkAccelerationStructureCreateInfoKHR-offset-03734, and
+             overlaps nothing.
+
+           Hint
+             Check every structure offset against kAsOffsetAlignment.
+
+  FAILED   Overlapping structures and a buffer too small are reported
+           ValidateAsPlan(a, kThree, 8u, BuildRecording::Batched) == Lines{"structures 0 and 1 both use bytes 256 to 320"}
+             got: {the plan has 3 structure offsets and 0 scratch offsets for 3 builds} == {structures 0 and 1 both use bytes 256 to 320}
+           ValidateAsPlan(b, kThree, 8u, BuildRecording::Batched) == Lines{"structure 2, bytes 1536 to 1666, runs past the storage buffer's 1600"}
+             got: {the plan has 3 structure offsets and 0 scratch offsets for 3 builds} == {structure 2, bytes 1536 to 1666, runs past the storage buffer's 1600}
+
+           Why this matters
+             Two structures in the same bytes overwrite each other's trees; a
+             storage buffer shorter than the last structure puts it past the
+             end. Each sentence names the bytes.
+
+           Hint
+             Check each pair for shared bytes, and each end against
+             storageBytes.
+
+  FAILED   Scratch too small, or misaligned, is reported
+           ValidateAsPlan(p, kThree, 8u, BuildRecording::Batched) == Lines{"scratch 2, bytes 4000 to 4500, runs past the scratch buffer's 4400"}
+             got: {the plan has 3 structure offsets and 0 scratch offsets for 3 builds} == {scratch 2, bytes 4000 to 4500, runs past the scratch buffer's 4400}
+           ValidateAsPlan(q, kThree, 128u, BuildRecording::Batched) == Lines{"scratch 1 is at 1000, not a multiple of 128", "scratch 2 is at 4000, not a multiple of 128"}
+             got: {the plan has 3 structure offsets and 0 scratch offsets for 3 builds} == {scratch 1 is at 1000, not a multiple of 128, scratch 2 is at 4000, not a multiple of 128}
+
+           Why this matters
+             A region shorter than its build's scratch size lets the build
+             write past it; a region off the alignment breaks
+             VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710, which the
+             layer reports. One at a time as much as batched: the shared region
+             must hold the largest build and start on the alignment.
+
+           Hint
+             Each region's end within scratchBytes, and its offset a multiple
+             of the alignment, however the builds are recorded.
+
+  FAILED   Ranges that only meet share no byte
+           p.scratchOffsets.size() == 2u
+             got: 0 == 2
+
+           Why this matters
+             Structure 0 ending at 256 and structure 1 starting at 256 touch,
+             and both can be used: only a shared byte is a problem.
+
+           Hint
+             Two ranges share bytes when the larger start is below the smaller
+             end.
+
+  FAILED   A plan that does not cover every build is reported, and nothing else
+           ValidateAsPlan(p, kThree, 8u, BuildRecording::Batched) == Lines{"the plan has 2 structure offsets and 3 scratch offsets for 3 builds"}
+             got: {the plan has 2 structure offsets and 0 scratch offsets for 3 builds} == {the plan has 2 structure offsets and 3 scratch offsets for 3 builds}
+           ValidateAsPlan(q, kThree, 8u, BuildRecording::Batched) == Lines{"the plan has 3 structure offsets and 4 scratch offsets for 3 builds"}
+             got: {the plan has 3 structure offsets and 1 scratch offsets for 3 builds} == {the plan has 3 structure offsets and 4 scratch offsets for 3 builds}
+
+           Why this matters
+             Offsets for two builds checked against three would read past the
+             lists, and offsets for four would say nothing meant: the only
+             thing to say is that they do not match.
+
+           Hint
+             Compare both lists' sizes with the builds' first, and stop there
+             when they differ.
+
+  FAILED   On the GPU: three structures in one buffer, built in one command, as the plan places them
+           ValidateAsPlan(plan, sizes, align, BuildRecording::Batched).empty()
+             got: false
+
+           Why this matters
+             Lesson 118's scene: an arrow, a square and a triangle, their
+             bottom levels in one storage buffer at PlanAsMemory's offsets, all
+             three built in one vkCmdBuildAccelerationStructuresKHR with the
+             plan's scratch regions, then traced by ray query. Each must be hit
+             where its instance is, with no validation error.
+
+           Hint
+             An offset error from the layer means a structure is not at a
+             multiple of 256. If the test stops before it builds,
+             ValidateAsPlan or the test's own check found structures or scratch
+             regions that share bytes: verbose mode shows which. Both are
+             PlanAsMemory's.
+
+
+craft
+
+
+  12 of 22 passing.
+  For file, line and expression detail:  ./TestEngine.sh 118 verbose
+
+
+--- stderr ---
+13:12:41.290  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+13:12:41.293  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+13:12:41.318  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 3 extensions, queue family 0  refimpl.cpp:5837
+13:12:41.324  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses on  refimpl.cpp:5900
+13:12:41.324  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses on refimpl.cpp:5900
+13:12:41.324  WARNING  Memory            an allocation of 84 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.325  WARNING  Memory            an allocation of 36 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.527  WARNING  Memory            an allocation of 48 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.527  WARNING  Memory            an allocation of 24 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.527  WARNING  Memory            an allocation of 36 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.527  WARNING  Memory            an allocation of 12 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.559  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   refimpl.cpp:5561
+13:12:41.559  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+13:12:41.574  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 3 extensions, queue family 0  refimpl.cpp:5837
+13:12:41.580  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses on  refimpl.cpp:5900
+13:12:41.580  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses on refimpl.cpp:5900
+13:12:41.581  WARNING  Memory            an allocation of 48 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.581  WARNING  Memory            an allocation of 24 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.846  WARNING  Memory            an allocation of 36 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.846  WARNING  Memory            an allocation of 12 bytes is larger than a block (1): it gets a block of its own  refimpl.cpp:5943
+13:12:41.878  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5561
+13:12:41.879  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5860
+13:12:41.889  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5837
+13:12:41.889  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5900
+13:12:41.889  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5900

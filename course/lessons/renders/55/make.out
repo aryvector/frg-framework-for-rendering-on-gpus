@@ -1,0 +1,70 @@
+the compute limits of llvmpipe (LLVM 20.1.2, 256 bits):
+  maxComputeWorkGroupCount       65535, 65535, 65535
+  maxComputeWorkGroupSize        1024, 1024, 1024
+  maxComputeWorkGroupInvocations 1024
+  maxComputeSharedMemorySize     32768 bytes
+1000 items, 64 to a group, in a buffer of 1100 words:
+  rounded down, 1000 / 64           15 groups:  960 of the 1000 written,  0 words past them
+  rounded up, no bounds check       16 groups: 1000 of the 1000 written, 24 words past them
+  rounded up, with the bounds check 16 groups: 1000 of the 1000 written,  0 words past them
+4294967295 items, 64 to a group:
+  (n + 63) / 64          = 0
+  n / 64 + (n % 64 != 0) = 67108864
+with the validation layer:
+  vkCmdDispatch of 65536 groups (x), recorded: VUID-vkCmdDispatch-groupCountX-00386
+  a pipeline of 1025 x 1 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-x-06429
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 1 x 1025 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-y-06430
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 1 x 1 x 1025 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432, VUID-RuntimeSpirv-z-06431
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 1024 x 2 = 2048 invocations:
+    the layer: VUID-RuntimeSpirv-x-06432
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 32772 bytes of shared memory:
+    the layer: VUID-RuntimeSpirv-Workgroup-06530
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 32768 bytes of shared memory, the limit:
+    the layer: nothing
+    vkCreateComputePipelines: VK_SUCCESS
+with the validation layer, maintenance4 not enabled:
+  a pipeline of 64 x 1 invocations, its size from local_size_x_id:
+    the layer: VUID-RuntimeSpirv-LocalSizeId-06434
+what the specification states, as the validation layer quotes it:
+  VUID-vkCmdDispatch-groupCountX-00386:
+    groupCountX must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupCount[0]
+  VUID-RuntimeSpirv-x-06432:
+    In compute shaders using the GLCompute Execution Model the product of x size, y size,
+    and z size in LocalSize or LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupInvocations
+  VUID-RuntimeSpirv-x-06429:
+    In compute shaders using the GLCompute Execution Model the x size in LocalSize or
+    LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupSize[0]
+  VUID-RuntimeSpirv-y-06430:
+    In compute shaders using the GLCompute Execution Model the y size in LocalSize or
+    LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupSize[1]
+  VUID-RuntimeSpirv-z-06431:
+    In compute shaders using the GLCompute Execution Model the z size in LocalSize or
+    LocalSizeId must be less than or equal to
+    VkPhysicalDeviceLimits::maxComputeWorkGroupSize[2]
+  VUID-RuntimeSpirv-Workgroup-06530:
+    The sum of size in bytes for variables and padding in the Workgroup Storage Class in the
+    GLCompute Execution Model must be less than or equal to maxComputeSharedMemorySize
+  VUID-RuntimeSpirv-LocalSizeId-06434:
+    If Execution Mode LocalSizeId is used, maintenance4 must be enabled
+without the validation layer:
+  a pipeline of 1025 x 1 invocations:
+    vkCreateComputePipelines: VK_SUCCESS
+  a pipeline of 32772 bytes of shared memory:
+    vkCreateComputePipelines: VK_SUCCESS
+sized.comp, --target-env vulkan1.2:
+  OpExecutionMode %main LocalSize 1 1 1
+  OpDecorate %gl_WorkGroupSize BuiltIn WorkgroupSize
+sized.comp, --target-env vulkan1.3:
+  OpExecutionModeId %main LocalSizeId %7 %8 %9

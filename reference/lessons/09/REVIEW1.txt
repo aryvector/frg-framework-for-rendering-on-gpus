@@ -1,0 +1,119 @@
+REVIEW1 of Lesson 09 "Lighting from scratch" (independent reviewer, 7 November 2026)
+
+SUMMARY: Every number on the page that I could re-measure reproduces: the five background pictures are pixel-identical
+to a fresh render, measure.py prints the same values, the three step shaders give 2, 7 and 9 of 9 exactly as the page
+shows, and the claims about mutations (no normalize, no max inside pow, no u_mvp, ambient 1.0) all hold. One figure is
+wrong: the route figure says "8 of 8 checks" on a nine-check lesson. The spec has two holes the page builds on: any
+shininess from 24 to 64 passes all nine checks, and max() around the pow passes too. Several smaller wording and
+evidence points follow. Fixits 07a (warm-up) and 09a (this lesson's own) behave exactly as their pages say.
+1 E, 3 G, 8 S.
+
+What I ran
+- Re-rendered all nine pictures of renders/make.sh into /tmp/work-0/rev09/l09 (not into the course) and ran
+  measure.py on them: same output as the page quotes. Coverage 17.4%, mean 0.046, ambient 1.0 0.107; (152,109)
+  255,255,255 and 255,168,168 without normalize; 1,719 pixels on the low sphere and 0 on the fine sphere differ by more
+  than 12; shortest blended normal 0.935 (low) and 0.999 (fine). All five lessons/images/09-*.png and 09-step-9.png are
+  pixel-identical to my renders (PIL ImageChops bbox None).
+- Computed the low-poly sphere's edge angles from shadertool's make_sphere(ctx, 6, 12): 14.87, 25.91, 30, 36.10 and
+  41.41 degrees, so "15 to 41 (41.4 on the long diagonals)" and cos 20.7 = 0.9354 hold. Shininess half-angles:
+  acos(0.5^(1/n)) = 21.09, 11.88 and 5.96 degrees for 10, 32 and 128.
+- length(L + V) over the visible sphere: rendered 1.653 to 1.845 on the low sphere, analytic 1.647 to 1.844, so
+  "between 1.65 and 1.84" holds.
+- Rendered the sign of dot(N, H) and dot(N, L) at the four checked pixels. (82, 163) has both negative, as the check's
+  title says.
+- 18 single-line mutations of step-9.frag against shader-specs/lesson09.spec (results in findings 2 and 3). Others:
+  L reversed gives 4/9, no normalize on N gives 8/9 (the pink centre), no normalize on L or H gives 7/9, no normalize on
+  V gives 8/9, no max inside pow gives 8/9 (black at 82,163), no u_mvp gives 6/9 (lit side 20,8,8, as the page says)
+  with no validation message, specular times material gives 8/9 (255,134,134), Phong's reflect() gives 8/9, ambient
+  0.2 gives 6/9, v_uv omitted gives 9/9, and a final clamp() gives 9/9.
+- shadertool --dump-defaults: the default mesh vertex shader's outputs and push-constant block are what Step 5's
+  table says. The camera at time 0 is (0, 1.2, 3.5) and the light default is (3, 4, 2) (shadertool.hpp:109,
+  main.cpp:1358-1372).
+- Cross-references checked in their lesson.md: Lesson 02 Step 8, Lesson 03 Step 4, Lesson 03 Step 5 (from fixit 07a),
+  Lesson 04 (the block), Lesson 07 Step 2 (road.vert is floor.vert's transform), Lessons 12, 33, 35, 38, 39 and 40
+  (titles and topics), and M2's position in START-HERE.
+- Fixit 07a, run by hand: the broken shaders give 0/3; noperspective removed from floor.frag only gives 3/3; removed
+  from floor.vert only gives 0/3; removed from both gives 3/3. The row heights of 31 and 18 px follow from w = 2.5 - 1.5 z.
+- Fixit 09a: the broken ball has its 86 near-white pixels at (84..94, 163..173), on the lower left. Fixed, it gives 3/3.
+- Screenshotted the page's four SVGs with playwright (light theme).
+- tools/check_api_names.py: 0 flagged.
+
+Findings
+
+1. E  diagrams.py:15 (route(), the last box) and the built page's first figure
+   The route box for Step 10 reads "8 of 8 checks". The spec has nine checks, and the page says nine everywhere else
+   (Before you start, Step 7 "2/9", Step 10 "Done when all nine pass").
+   Evidence: shader-specs/lesson09.spec has 5 pixel or mean checks plus 4 requires/forbids, and sim/final.txt says
+   "9 of 9 passing". The screenshot shows "Step 10 / 8 of 8 checks".
+   Fix: '9 of 9 checks'.
+
+2. G  shader-specs/lesson09.spec ("The highlight uses pow") and lesson.md:194 (Step 9 why, `32.0`)
+   No check pins the exponent. Step 9 makes 32 a decision ("Step 3's table: a highlight at half brightness 12 degrees
+   from its centre"), and the spec's why for the pow check says "the cosine to the 32nd power falls to half about 12
+   degrees from the peak". The check itself only requires GLSL.Pow.
+   Evidence: step-9.frag with 32.0 replaced passes all nine checks for 24, 28, 40, 48 and 64. With 96, 128 and 256 it
+   passes 8 of 9; only the lit-side pixel (147,77) notices.
+   Fix: add a pixel on the highlight's rim, about 12 degrees from (152,109), where 16 and 64 both leave the tolerance.
+   Or say on the page that the exponent is not checked.
+
+3. G  lesson.md:192 (Step 9 why, "max inside the pow") and lesson.md:212 (@tests row)
+   The page says "Without it, this software GPU turns pixels on the dark edge black, and a check there catches it."
+   That is true of pow(dot(N,H), 32.0). The other plausible mistake, max(0.0, pow(dot(N, H), 32.0)), passes all nine
+   checks. The spec's why admits this ("A max around the pow happens to pass here"), but the page never says so. A
+   learner who writes the max around the pow sees 9/9 and is told it is right.
+   Evidence: the maxaround mutation gives 9 of 9.
+   Fix: one sentence in Step 9's why: "a max around the pow also passes here, but it clamps a result that is already
+   undefined; the max goes inside." A check that can tell them apart would be better still, if one exists on some
+   pixel.
+
+4. S  lesson.md:100 (Step 4, "On the fine sphere it never falls below 0.9989")
+   The measurement does not give 0.9989. measure.py prints "shortest blended normal 0.999". The shortest pixel in
+   length-fine.png is 252, which decodes to 0.9988, and its quantisation interval is 0.99863 to 0.99902. The figure
+   0.9989 is cos(2.65 degrees), worked out from the fine sphere's 3.75-degree grid, not measured. That breaks rule 3.
+   Fix: "it never falls below 0.999 (measured)". Or label 0.9989 as computed and give the calculation.
+
+5. S  shader-specs/lesson09.spec and lesson.md:212 (check title "The edge facing away keeps its ambient light, highlight and all")
+   The title reads as if the highlight shows at that pixel. In fact there is no highlight there. The point is that the
+   highlight term added there must be exactly 0. The table's "Passes after" column then says Step 8, when there is no
+   pow at all yet, so the check passes trivially at a step that has nothing to do with it.
+   Fix: "The edge facing away keeps its ambient light once the highlight term is added". In the table, add "(it guards
+   Step 9's pow)".
+
+6. S  lesson.md:240-241 (Going deeper, Phong's version)
+   "With a shininess of 32 Blinn's spot is broader than Phong's at the same exponent" names the exponent twice and reads
+   as if 32 matters.
+   Fix: "At the same exponent, Blinn's spot is broader than Phong's; matching them takes roughly four times the
+   exponent (Blinn 32 looks like Phong 8)."
+
+7. S  lesson.md:139 (Step 6) and shadertool --help / shadertool/README.md
+   This is the first lesson to depend on --geometry sphere-low, and the page only says "The checks draw --geometry
+   sphere-low". shadertool's help lists "--geometry <g> quad | sphere | cube | plane", and the README does not mention
+   sphere-low either. A learner who wants to look at their own sphere, which the checks ask them to do, cannot find
+   the option.
+   Fix: give the view command in Step 6 (`shadertool --file yours.frag --geometry sphere-low`), and add sphere-low to the
+   help line and the README.
+
+8. S  lesson.md:56 (Step 2, "maths day M2, after this lesson")
+   In START-HERE the order is 09, S1a, 10, R1.2, M2, so M2 comes after Lesson 10, not straight after this one.
+   Fix: "maths day M2, after Lesson 10".
+
+9. S  lesson.md:127-131 (Step 5, "reads the camera's matrix instead")
+   The member is u_mvp, the model-view-projection matrix, which Lesson 04 calls "the camera's transform". "The
+   camera's matrix" is close but new wording, and a learner may look for a separate camera matrix.
+   Fix: "reads u_mvp's first two columns instead".
+
+10. S  diagrams.py:58-66 (halfway())
+    L, V and H are labelled in orange, blue and purple, but all four arrows are drawn in the same dark grey. With three
+    arrows fanning out from one point, matching each arrow's colour to its label would make the figure readable at a
+    glance.
+    Fix: pass the label colour to s.arrow for each ray.
+
+11. G  measure.py / make.sh (evidence for Step 4's "15 to 41 degrees" and Step 9's "between 1.65 and 1.84")
+    Neither number is printed by any script in renders/. I reproduced both: the angles from make_sphere, and the
+    range from a length(L+V) render. But a maintainer cannot re-run them from the bundle.
+    Fix: add a few lines to measure.py, or a small lv.frag render, that print both.
+
+12. S  fixit 09a: page.md title vs folder name
+    The folder is fixit/09a-lit-from-the-wrong-side, and the title (page, fixit.txt, spec) is "The light comes from
+    the wrong side". This is harmless, but the learner types the folder name.
+    Fix: none needed, or rename the folder to match.

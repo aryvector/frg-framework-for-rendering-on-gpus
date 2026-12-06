@@ -1,0 +1,89 @@
+Lesson 11 · The memory allocator: B conversion notes (11 November)
+
+Steps converted: 9, 10, 11, 12, 13, 14, 15 (all of Part 3), to @job, @idea, [@figure], @rules, @checks, @hint,
+@pseudo, @mine, @seen. Background steps 1 to 8 and Step 16 untouched. Built: lesson.py writes
+lessons/11-memory-allocator.html. check_api_names: nothing flagged for this page. Pseudocode lines all <= 76 (the
+builder checks). No @write, @why, include list or stale path left (grep).
+
+Moved, not changed
+- Every old @why row is now a rule, with its reason kept (rephrased as a requirement). Old @write content is the
+  pseudocode; exact strings kept: "bytes > 0" / "a memory block of 0 bytes", "size > 0" / "an allocation of 0 bytes",
+  "Memory allocator created: ... MiB blocks, device addresses on/off", "no memory type suits " + usage name,
+  "an allocation of N bytes is larger than a block (M): it gets a block of its own", "new block: N bytes, memory
+  type T, <usage>", Error(OutOfMemory, "vkAllocateMemory"), Error(VulkanCallFailed, "vkMapMemory").
+- @figure cases (Step 10) and @figure allocate (Step 14) now come after @idea instead of before the old @write.
+- @mine now comes before @seen in every step (the old order was @seen, @mine). @seen notes kept word for word.
+- Kept facts: the >> 20 rounding measured with 512 KiB (renders/layout.out line 15, checked), SIGABRT for
+  this->~MemoryAllocator() (renders/mutations.out "assign: own destructor called first ... CRASHED", checked), the
+  0x3 -> 0x1 cast check, the handle-reuse measurement, "without it, all 23 still pass" (mutations.out "free: memory
+  not compared (passes) MISSED", checked), the cross-references to Lesson 05 Step 18 (AssertionFailed, checked) and
+  Lesson 06 Step 14 (AppendExtensionStruct, LinkExtensionStructs, checked; the old text said "Lesson 06" only).
+
+Added, with the evidence
+- VUIDs, each checked in /usr/share/vulkan/registry/validusage.json: VUID-vkBindBufferMemory-memory-01035 (memory
+  type must be in memoryTypeBits), VUID-vkBindBufferMemory-bufferDeviceAddress-03339 (memory for a
+  SHADER_DEVICE_ADDRESS buffer needs the flag), VUID-vkMapMemory-memory-00682 (only host-visible memory is mapped),
+  VUID-vkFreeMemory-memory-parameter ("If memory is not VK_NULL_HANDLE"), VUID-vkFreeMemory-device-parameter,
+  VUID-vkUnmapMemory-memory-00689 (must be mapped).
+- "memoryTypeIndex forgotten: every test still passes (measured)": renders/mutations.out "allocate: every block type
+  0 (passes) MISSED". "Erasing the slot fails the trim test (measured)": mutations.out "trim: emptied blocks erased
+  CAUGHT".
+- Hints, compiler stumbles: a lambda returning both std::nullopt and an Allocation needs "-> std::optional<...>"
+  (checked: g++ 13 -std=c++20 refuses it without, "inconsistent types ... deduced for lambda return type");
+  begin() + size_t warns under -Wsign-conversion (checked with g++; the course scripts do not enable that warning,
+  and the hint says so).
+- What each test compares was read from frg/tests/Test11Allocator.cpp and is quoted in the rules (e.g. the builder
+  test only COUNTS assertions; the large-allocation test looks for any Warning-level line, not its text; the new
+  allocator test reads blockCount and liveAllocations, not every Stats field). Paths no test reaches are marked
+  "checked only by reading it": size 0 / alignment 0 in Take, size 0 in Give, a block of 0 bytes, the NotSupported
+  log line, everything-before-vkAllocateMemory, slot reuse, refused vkAllocateMemory / vkMapMemory, the Debug line,
+  Free's index and memory guards, the liveCount > 0 guard, usedBytes.
+- Name change for check_api_names: "FreeList::Range" (flagged "not a member": the checker does not index nested
+  structs) is now "`Range`, declared inside `FreeList`".
+
+Not verified here
+- Nothing new that needs a GPU or MSVC. The page claims nothing about Windows.
+
+Possibly wrong, not changed
+- None found in this lesson.
+
+Names to allow-list: none.
+
+== Round 2: REVIEW_B findings (11 November) ==
+1 G  fixed: Step 14 hint says "no memory type suits " + a const char* does not compile; start with std::string(...).
+2 G  fixed: diagrams.py allocate(): every box in words; no code lines (`size == 0`, `!typeIndex`, `carve(index)`,
+     `return *carve(slot);` gone). Rendered and looked at (screenshot).
+3 G  fixed: Step 13 @checks note: the destructor, move, assignment and trim tests check this step's code but pass at
+     Step 15; written to agree with the kept @seen ("The rest need Allocate").
+4 G  fixed: Step 14 @checks note names the five tests its rules cite that pass at Step 15, agreeing with the @seen.
+5 G  not fixed, as the coordinator directed: Step 8's terminal lines ("src/MemoryAllocator.cpp") come from sim/,
+     which the maintainer is regenerating. After that, check that ranges 3-6 and 52-55 still select the same lines.
+6 G  not done, as directed: re-running mutations.py is the maintainer's. The page cites renders/mutations.out three
+     times (type 0 passes; erased slot fails; the destructor-first crash).
+7 S  fixed: hint now says standard C++ allows no void* arithmetic, g++ accepts it with -Wpointer-arith (the reviewer
+     compiled it), MSVC refuses (not checked here).
+8 S  fixed: "crashed on code written that way (measured: renders/mutations.out; an earlier run of the same mistake
+     recorded the signal, SIGABRT)". The signal's source is REVIEW1.txt line 28 (dtorassign: CRASHED, SIGABRT).
+9 S  fixed: the slot rule now says no test reaches the new-block path after a trim: the trim test's 100 bytes fit in
+     the live block (900 KiB of 1 MiB used, free from 921,600, a multiple of 256). Checked by hand against the test.
+10 S fixed: "frees touching ranges in reverse order"; the 200-cycle sentence now says it too frees in reverse order.
+11 S fixed: rules state requirements, not lines: move assignment (moves its own blocks into a local allocator first),
+     Build (Create, from the description), AddExtensionStruct (through AppendExtensionStruct), TrimEmptyBlocks (gives
+     back every empty block, leaves a default Block). Also, beyond the finding: the new-block size and the
+     everything-before-vkAllocateMemory rule no longer quote std::max / reserve lines.
+12 S fixed: Step 9 job: "its constructor and its three counts".
+13 S fixed with 2.
+14 S fixed: see "For the maintainer" below.
+
+For the maintainer: mistakes the page warns about that no test catches (candidates for a test case)
+- Defaulted move constructor: passes 23/23 (renders/mutations.out "move constructor: what = default does (passes)
+  MISSED"). The page says so in Part 1, Step 7.
+- Free without comparing the block's memory (double-free guard): 23/23 (mutations.out "free: memory not compared
+  (passes) MISSED"); Step 15's rule says no test can see it.
+- Every block's memoryTypeIndex left 0: 23/23 (mutations.out "allocate: every block type 0 (passes) MISSED"); only a
+  GPU with several memory types can show it.
+- Slot reuse after TrimEmptyBlocks: no test makes a new block after a trim (finding 9). A test that trims, then
+  allocates more than the live block has free, would reach it.
+- Not tested at all: size 0 / alignment 0 in Take, size 0 in Give, a FreeList of 0 bytes, the NotSupported log line,
+  refused vkAllocateMemory / vkMapMemory, the Debug line, Free's index guard and liveCount > 0 guard, usedBytes. Each
+  rule says "checked only by reading it".

@@ -1,0 +1,82 @@
+REVIEW1 of Lesson 120 "Ray generation and miss" (independent reviewer, 7 November 2026)
+
+SUMMARY: The four given shaders, the measurements (make.out), the variants table, the reference app and the README
+agree with the page. The faults are four. The outcome claims that all four shaders were changed. Step 4 calls a
+payload mismatch "not defined" when the specification forbids it outright. Step 7 leaves out the table's size and two
+of its regions, among them the ray generation rule a learner breaks first. And a spec check sends a learner with the
+wrong miss index to the pixel-centre hint. Also: Step 7's output shows stage 3 passing with no shader.rgen, and the page
+does not say why. 1 E, 4 G, 5 S.
+
+What I ran
+- Read lesson.md, the built page (text, and the figures camera, table and route), apps/lesson120 (README.md,
+  expected.spec and the four shaders), reference_apps/lesson120/main.cpp against answer/main.cpp (identical apart from
+  the step markers), and a diff against reference_apps/lesson115/main.cpp. Also renders/make.sh, measure120.cpp,
+  make.out, words.out, variants.py, variants.out, and sim/ (step-0, step-7, step-8, final).
+- Compared every number on the page with make.out (lines 1-28) and variants.out (six variants, six rows in the
+  table): 276 lit, 3,021 and 4,090 changed, 57 to 66 per cent, 0 for tmin 0, and the stage and count of each row.
+- validusage.json: VUID-VkMemoryBarrier2-dstAccessMask-06256 (the quoted words are exact),
+  VUID-vkCmdTraceRaysKHR-size-04023, -03685, -03686.
+- The 1.3.275 spec sources: interfaces.adoc:607-621, on ray payloads between stages (finding 2).
+- RunApps.sh lines 125-163: which shader stage 3 checks when shader.rgen is missing (finding 5).
+- Lesson 115's app (masks, instance order, glass, sizes), and Lesson 119 Step 3 for hint 1 of 119a.
+- Rendered camera, table and route with playwright. Nothing is drawn over text.
+- verify_fixits.sh 119a (the warm-up) and then 120a (this lesson's own): both ok, broken.txt byte-identical before
+  and after. 120a's numbers checked by hand: x = 0 gives px = -0.984, and the ray's x normalised is -0.494.
+
+Findings
+
+1. E  lesson.md:19-20 (outcome): "the four given shaders as they are, and each changed one way". Only gen.rgen
+   (rays through corners; y not flipped) and hit.rchit (miss index 0; tmin 0) were changed, two ways each.
+   sky.rmiss and shadow.rmiss were never changed (make.out cases 2-5). Fix: "the four given shaders as they are; then
+   the camera's rays and the shadow ray, each changed two ways".
+
+2. G  lesson.md:78-81 (Step 4): "what a miss shader writes into another ray's payload is not defined". The
+   specification is stronger. interfaces.adoc: "The ray payload for a shader invoked by a ray tracing command must be
+   the same structure for all shader stages using the payload for that ray." The sky shader's vec3 payload for a ray
+   whose payload is one float breaks a "must", and the layer did not report it. Fix: quote the sentence, and say the
+   app broke a rule the layer cannot check, with a result on this GPU of 57 to 66 per cent.
+
+3. G  lesson.md:136-139 (Step 7 item 6) gives stride, region, missAt and hitAt and the miss region, but not three
+   things the learner must decide. The table buffer's size: the app uses hitAt + stride + shaderGroupBaseAlignment,
+   room to align the base address up. The ray generation region: {base, region, region}. Its size must equal its
+   stride, "The size member of pRayGenShaderBindingTable must be equal to its stride member"
+   (VUID-vkCmdTraceRaysKHR-size-04023). And the hit region: {base + hitAt, stride, stride}, with an empty callable
+   region. Fix: name all four regions and the size, each with its reason.
+
+4. G  apps/lesson120/expected.spec, the checks at (44, 13) "Rays go through pixel centres" and (34, 43) "The third
+   arrow". variants.out shows that the shadow ray sent to miss index 0 also fails "Rays go through pixel centres"
+   (rgb(34, 134, 34), a dimmed green), whose hint is "(gl_LaunchIDEXT.xy + 0.5)". A learner whose only mistake is the
+   miss index is sent to the camera. The page's table (Step 5) and the README do not say this. Fix: in the check's
+   why: the sky colour there means the corners, a dimmed green the shadow ray. In its hint, both. Then rerun
+   variants.py for variants.out.
+
+5. G  lesson.md:151 (Step 7 @seen) and sim/step-7.txt: stage 3, "checking your shader", passed though shader.rgen does
+   not exist yet. RunApps.sh:137-146 falls back to the first *.rgen in the folder, the given gen.rgen. The page says
+   only "the pipeline cannot find shader.rgen, and stage 4 says so". A learner who reads "checking your shader" passing
+   before writing one will be puzzled. Fix: add to @seen that stage 3 checked the given gen.rgen, since there was no
+   shader.rgen yet.
+
+6. S  lesson.md:86-88 (Step 5): "the frame at binding 0 and the scene at binding 1, for the ray generation and
+   closest-hit stages" can be read as both bindings for both stages. Step 7 item 4 says the frame is for RAYGEN only.
+   Fix: "the frame at binding 0 for the ray generation stage, the scene at binding 1 for it and the closest-hit stage".
+
+7. S  Naming of the sky's lower colour. sky.rmiss gives mix(warm, blue, up) and the page says "warm looking down". The
+   spec's check calls it "the warm horizon colour", the first check's why calls it "the ground colour", and 120a's
+   answer calls it "its warm horizon". Fix: one name, "the warm colour looking down", everywhere: expected.spec's
+   title and why, and 120a's answer text.
+
+8. S  diagrams.py camera(): the title says "one ray through each pixel's centre" over a 4 x 4 grid that is the top
+   left corner of the 64 x 64 launch. Only the small grey label "launch x, y: 0, 0 here" hints at that. Fix: "the top
+   left 4 x 4 pixels of the launch" in the caption.
+
+9. S  lesson.md:122-124 (Step 7 item 1): "take out ... the glass, the sizes". Lesson 115's app also sets masks
+   (0x01 and 0x02) and stores the instances out of the order of their custom indices. Neither matters here, since
+   gen.rgen uses mask 0xFF. Item 3 rebuilds the three instances anyway. Fix: in item 3, "the three instances in the
+   order of their custom indices, the default mask".
+
+10. S  lesson.md:144 (Step 7 why, "the closest hit given the scene"): the reason is right. The binding that has to
+    change is binding 1's stage flags, and "for RAYGEN | CLOSEST_HIT" is in item 4. Fix: name the binding in the
+    reason: "binding 1 for the closest-hit stage too: Step 1, it traces the shadow ray".
+
+Test-process safety: not applicable. A shader lesson's checks run the app in a process of its own through RunApps, and
+no engine test changed.

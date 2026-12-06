@@ -1,0 +1,43 @@
+//@@ step 18
+#version 460
+
+// One group a panel: the root mean square of its errors, over the panel's pixels (0 off the ball).
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 1, std430) readonly buffer Errors { float errors[]; };
+layout(set = 0, binding = 2, std430) writeonly buffer Results { float rms[]; };
+
+layout(push_constant) uniform Push
+{
+    uint width;   // the picture's width, the errors' row length
+    uint panel;   // a panel's width, and the height of the balls' row
+    uint seed;    // mixed into every pixel's random numbers (not used here)
+} push;
+
+shared float partial[256];
+
+void main()
+{
+    const uint lane  = gl_LocalInvocationIndex;
+    const uint panel = gl_WorkGroupID.x;
+
+    // Each invocation sums the squared errors of every 256th pixel of the panel.
+    float sum = 0.0;
+    for (uint i = lane; i < push.panel * push.panel; i += 256u)
+    {
+        const uint x = panel * push.panel + i % push.panel, y = i / push.panel;
+        sum += errors[y * push.width + x];
+    }
+    partial[lane] = sum;
+    barrier();
+
+    // Lesson 58's tree: 256 sums, halved each step until entry 0 holds them all.
+    for (uint stride = 128u; stride > 0u; stride >>= 1)
+    {
+        if (lane < stride)
+            partial[lane] += partial[lane + stride];
+        barrier();
+    }
+    if (lane == 0u)
+        rms[panel] = sqrt(partial[0] / float(push.panel * push.panel));
+}

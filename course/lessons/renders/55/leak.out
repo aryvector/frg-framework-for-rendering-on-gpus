@@ -1,0 +1,220 @@
+
+Lesson 55 · Compute pipelines
+
+  FAILED   A compute pipeline built by the engine dispatches, and writes what its shader says
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55edd5137560 has 3 leaked
+             objects that have not been destroyed.
+VkShaderModule
+             0x110000000011, VkShaderModule 0x90000000009, VkShaderModule
+             0xe000000000e.
+The Vulkan spec states: All child objects created
+             on device that can be destroyed or freed must have been destroyed
+             or freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Every compute app from Lesson 56 on (blurs, particle updates, the
+             path tracer) is a pipeline like this one.
+
+           Hint
+             A validation error at the dispatch naming the bind point means the
+             pipeline says it is graphics: Build must set it to compute, and
+             Bind use it. Nothing written means the stage never reached
+             vkCreateComputePipelines, or the layout lacks the set the shader
+             writes through. An error about a destroyed layout means a layout
+             given with SetLayout was destroyed with the first pipeline: it is
+             yours.
+
+  FAILED   A compute pipeline builds from each way of giving its shader
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55edd6723990 has 2 leaked
+             objects that have not been destroyed.
+VkShaderModule
+             0x140000000014, VkShaderModule 0xa000000000a.
+The Vulkan spec
+             states: All child objects created on device that can be destroyed
+             or freed must have been destroyed or freed prior to destroying
+             device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Words compiled ahead, code compiled while the program runs, a
+             module shared between pipelines, a file: an app uses whichever it
+             has, and each must reach the same pipeline.
+
+           Hint
+             A module given (ShaderModule or VkShaderModule) is used as it is
+             and never destroyed: the test uses it again after Build. Words and
+             ShaderCode become a module made here; a file is loaded with
+             LoadShaderCode, a .spv as it is.
+
+  FAILED   A specialization constant and a push constant both reach a compute shader
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55edd54df090 has 1 leaked
+             objects that have not been destroyed.
+VkShaderModule
+             0x90000000009
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             Specialization bakes a value in when the pipeline is built; a push
+             constant changes it with every dispatch. Compute work uses both: a
+             workgroup size from the device, a frame number each frame.
+
+           Hint
+             Values of i + 100 mean the constant never arrived (the shader's
+             default, 1); i times 3 alone means the push range is missing from
+             the layout, or pushed at another stage. Build points the stage's
+             pSpecializationInfo at the specialization's Info();
+             AddPushConstantRange goes into the pipeline layout.
+
+  FAILED   A workgroup size from a specialization constant needs maintenance4, and works with it
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55edd6993660 has 1 leaked
+             objects that have not been destroyed.
+VkShaderModule
+             0x90000000009
+The Vulkan spec states: All child objects created on
+             device that can be destroyed or freed must have been destroyed or
+             freed prior to destroying device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             local_size_x_id lets the device choose the size: compiled for
+             Vulkan 1.3, as CompileGlsl compiles, it is LocalSizeId, which the
+             validation layer refuses on a device without maintenance4
+             (VUID-RuntimeSpirv-LocalSizeId-06434).
+
+           Hint
+             A VkPhysicalDeviceVulkan13Features of yours with maintenance4,
+             given to DeviceBuilder::AddExtensionStruct (Lesson 06); the size,
+             32, through SetSpecialization. Four groups of 32 write the first
+             128 words and nothing after them.
+
+  FAILED   Build says what it built, and refuses a pipeline with no shader
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkDestroyDevice(): VkDevice 0x55edd63f8b00 has 2 leaked
+             objects that have not been destroyed.
+VkShaderModule
+             0x90000000009, VkShaderModule 0xf000000000f.
+The Vulkan spec
+             states: All child objects created on device that can be destroyed
+             or freed must have been destroyed or freed prior to destroying
+             device
+             (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#V
+             UID-vkDestroyDevice-device-05137) - that is, something made from
+             the device was still alive when the device was destroyed: a leak,
+             not a mistake in this test's main step
+
+           Why this matters
+             One line at Info for each pipeline built is what a slow start or a
+             wrong shader is found by; a builder with no shader is a mistake to
+             name, once, before the driver sees it.
+
+           Hint
+             "Compute pipeline built: SPIR-V, N words (x ms)" for words, the
+             file's path for a file, "a shader module" for a module. No shader:
+             InvalidArgument, one Error record.
+
+
+craft
+
+
+  20 of 25 passing.
+  For file, line and expression detail:  ./TestEngine.sh 55 verbose
+
+19:24:37.120  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.121  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.132  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.150  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.151  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.161  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.161  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.161  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.162  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 211 words (0.6 ms)          refimpl.cpp:6501
+19:24:37.165  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55edd6a1da20 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkShaderModule 0x90000000009
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+19:24:37.180  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.181  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.190  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.205  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.205  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.213  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.213  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.213  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.214  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 211 words (0.5 ms)          refimpl.cpp:6501
+19:24:37.215  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 211 words (0.2 ms)          refimpl.cpp:6501
+19:24:37.216  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 211 words (0.2 ms)          refimpl.cpp:6501
+19:24:37.219  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55edd5137560 has 3 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkShaderModule 0x110000000011, VkShaderModule 0x90000000009, VkShaderModule 0xe000000000e.
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+19:24:37.236  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.237  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.246  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.246  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.246  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.246  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 211 words (0.3 ms)          refimpl.cpp:6501
+19:24:37.247  INFO     ComputePipeline   Compute pipeline built: a shader module (0.2 ms)            refimpl.cpp:6501
+19:24:37.248  INFO     ComputePipeline   Compute pipeline built: a shader module (0.2 ms)            refimpl.cpp:6501
+19:24:37.249  INFO     Shader            Compute shader loaded: /tmp/frg_test55_fill.comp.spv (844 bytes of SPIR-V)  refimpl.cpp:4453
+19:24:37.249  INFO     ComputePipeline   Compute pipeline built: /tmp/frg_test55_fill.comp.spv (0.3 ms)  refimpl.cpp:6501
+19:24:37.250  INFO     ComputePipeline   Compute pipeline built: a shader module (0.1 ms)            refimpl.cpp:6501
+19:24:37.252  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55edd6723990 has 2 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkShaderModule 0x140000000014, VkShaderModule 0xa000000000a.
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+19:24:37.270  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.270  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.279  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.279  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.279  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.281  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 262 words (1.3 ms)          refimpl.cpp:6501
+19:24:37.285  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55edd54df090 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkShaderModule 0x90000000009
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+19:24:37.302  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.302  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.311  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.328  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.329  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.337  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.337  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.337  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.339  INFO     ComputePipeline   Compute pipeline built: SPIR-V, 223 words (1.3 ms)          refimpl.cpp:6501
+19:24:37.342  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55edd6993660 has 1 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkShaderModule 0x90000000009
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)
+19:24:37.360  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    refimpl.cpp:5560
+19:24:37.360  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  refimpl.cpp:5859
+19:24:37.369  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  refimpl.cpp:5836
+19:24:37.369  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.369  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  refimpl.cpp:5899
+19:24:37.373  ERROR    Validation        vkDestroyDevice(): VkDevice 0x55edd63f8b00 has 2 leaked objects that have not been destroyed.  refimpl.cpp:5469
+                                         VkShaderModule 0x90000000009, VkShaderModule 0xf000000000f.
+                                         The Vulkan spec states: All child objects created on device that can be destroyed or freed must have been destroyed or freed prior to destroying device (https://docs.vulkan.org/spec/latest/chapters/devsandqueues.html#VUID-vkDestroyDevice-device-05137)

@@ -1,0 +1,115 @@
+REVIEW1 of Lesson 139 "Random numbers per pixel" (independent reviewer, 7 November 2026)
+SUMMARY: the measurements reproduce byte for byte, the answer equals refimpl, 14 of 14 mutations caught as stated, both
+fixits verify. But the page and the header say 99,397 pixels "share" a seed (195,555 do; 99,397 is the count of repeats);
+the 256 by 128 image does hold repeated old seeds (154), which the page says it "does not show"; band A's "exactly" is an
+8-bit comparison; the "frame hashed" reason is vague where a measurement shows the real failure (raw XOR makes all 64
+pixels of a band-B row identical); one test indexes a vector with an unchecked float (a learner's NextFloat >= 1 writes
+past the end inside the shared test process); CountRepeatedSeeds on an empty span is untested and a natural mistake
+(size() - 1) passes every test; figure label "a pixel's" is cut short.
+
+What I ran
+- bash renders/make.sh /home/you/gpud-course in a scratch copy (/tmp/work-0/revmake/lessons/139/renders):
+  make.out and words.out identical to the bundle's.
+- numpy (/tmp/work-0/rev139): old seeds x*9781 ^ y*6271 ^ 0x9E3779B9:
+    1920x1080: repeats 99397, pixels in a shared group 195555, largest group 6, groups 96158
+    3840x2160: repeats 772811, pixels in a shared group 1495703, largest group 7
+    256x128:   repeats 154, pixels in a shared group 308, largest group 2
+- numpy (/tmp/work-0/rev139/frameraw.py), band B on the CPU with the engine's PCG:
+    hashed: band B mean 0.5007 spread 0.0358, 64 distinct values in a row, neighbour correlation 0.013
+    raw (index ^ frame): band B mean 0.5019 spread 0.0375, 1 distinct value in a row, neighbour correlation 1.000
+- A copy of renders/mutations.py with two extra mutations (/tmp/work-0/rev139/m139.py, ONLY=, -O0):
+    unchanged                                14 of 14 passing
+    float: 2^-23 sanitize                    CAUGHT 12 of 14 (the test objects are not instrumented, so the bins[64..127]
+                                             write in "The numbers are evenly spread" goes unseen)
+    repeats: size minus one                  MISSED 14 of 14 passing  (for (i = 0; i < s.size() - 1; ...) )
+- bash /tmp/bundle/verify_fixits.sh ... 138a and 139a: both ok, broken.txt unchanged.
+- Rendered route, stream, bands with playwright and looked at them.
+- Checked against lessons 134-138 sources: 134 renders and 138 accumulate.comp seed with ^ s*26699 / ^ frameIndex*26699;
+  135-137 without; Lesson 136 Step 4 says pixel (0, 0) black without the constant (true); Lesson 144 is
+  "Low-discrepancy sequences" (true); Lesson 138 Step 6 gives the 12 / 16 weight (true).
+- Analytically: float(0xFFFFFF80..0xFFFFFFFF) round to 2^32 (128 patterns, 127 below 0xFFFFFFFF): true; 2^32/128 = 33.6
+  million ("about 34 million"): true; 8294400^2/2 = 3.44e13: true; the LCG step has no fixed point ((a-1)x even, c odd).
+
+Findings
+
+1. E  lesson.md 90 ("a seed shared by 4.8% of a 1080p frame"); frg/include/frg/Random.hpp 8-9 ("99,397 pixels (4.8%) share
+   a seed with another pixel, one seed with six of them").
+   99,397 is the number of pixels whose seed an earlier pixel already has (what CountRepeatedSeeds counts). Pixels that
+   share a seed with another pixel: 195,555, 9.4%. "one seed with six of them" reads as seven pixels; the largest group is
+   6 pixels. Fix: "99,397 pixels (4.8%) have a seed an earlier pixel already has; 195,555 share one; at most six share one
+   seed", and the page: "a seed that 4.8% of a 1080p frame repeats". Measure the group numbers in renders/ and cite them.
+
+2. E  lesson.md 83 ("its fault is the repeated seeds, which 256 by 128 does not show").
+   The 256 by 128 image has 154 repeated old seeds (308 pixels). What is true: they are too few to move a band's mean or
+   spread. Fix: print the 256 by 128 repeat count in make.out and say "154 of them at 256 by 128, too few to move a band".
+
+3. E  lesson.md 73-75 ("All 8,192 pixels of band A were the CPU's numbers exactly: integer arithmetic in 32 bits wraps the
+   same way on both").
+   measure139.cpp 672-682 compares the rgba8 byte with lround(NextFloat x 255): agreement to 8 bits, not the numbers. The
+   bit-for-bit claim is the GPU test's (36,864 words). Fix: say "the CPU's numbers to the image's 8 bits; the GPU test
+   compares all 32 bits", or measure 32-bit words.
+
+4. G  lesson.md 172 (Step 10 why "the frame hashed ... so consecutive frames are far apart").
+   No measurement backs "far apart", and the real failure is concrete: with index ^ frame, pixel i in frame f gets the seed
+   pixel i ^ f had in frame 0, so the 64 pixels of a 64-aligned block average the same 64 seeds. On the CPU with the
+   engine's PCG: band B became one value per row, neighbour correlation 1.000 (hashed: 64 values, 0.013). Only the formula
+   test and the GPU test catch the mutation "pixel: the frame unhashed". Fix: add the variant to measure139.cpp (GPU, band B
+   and a neighbour measure), cite it in Step 4's table and in this why row.
+
+5. E  lesson.md 33, Random.hpp 6: "Lessons 134 to 138 seeded each pixel with Hash(x x 9781 ^ y x 6271 ^ 0x9E3779B9)".
+   Lesson 138's accumulate.comp (and 134's measurement shader) also XOR the frame/sample index x 26699; measure139.cpp's
+   variant 2 uses it too. Fix: "(Lesson 138 also XORed in the frame's index x 26699)".
+
+6. G  frg/tests/Test139Random.cpp 113: bins[size_t(NextFloat(rng) * 64.0f)] with no bound check.
+   A learner's NextFloat that can return 1.0 or more (all 32 bits over 2^32, or a scale of 2^-23) writes bins[64] or up to
+   bins[127] past a 64-element vector: undefined behaviour inside the one test process that runs every suite (upto). Fix:
+   compute the bin, count those >= 64 as "outside" without writing, CHECK(outside == 0).
+
+7. G  Test139Random.cpp 95-104 / Random.hpp 62: CountRepeatedSeeds of an empty span is never tested.
+   The mutation "for (i = 0; i < s.size() - 1; ...) s[i+1] == s[i]" passes all 14 tests; on an empty span it reads out of
+   bounds. Fix: header "0 for none"; test CHECK(CountRepeatedSeeds(std::span<const uint32_t>{}) == 0u) as the last check of
+   "The old seed ..." (a crash is then reported by name, which beats a silent latent fault), and a one-element check.
+
+8. G  lesson.md 81-89 (Step 4: "all four right" for the old generator).
+   No criterion is given: the old generator's band D spread is 0.1708 against 0.1667 (0.0041 off, four times the as-given
+   deviation, outside Step 3's own "within 0.0011"); without the constant band A 0.2906 (0.0019). The sampling uncertainty
+   of a spread over 8,192 pixels is about 0.0014 (A) and 0.0018 (D, neighbours share a number), so these are within about
+   2.3 standard errors: plausibly noise, but the page asserts it. Fix: state the uncertainty and measure it (e.g. the
+   as-given and old generators over several frame offsets) so "right" has a stated meaning.
+
+9. E  /tmp/bundle/fixits/139a/page.md 7 ("the smallest, a middle one and the five largest") and lesson 140.md 9 ("the three
+   largest bit patterns").
+   main.cpp tries 0xFFFFFF00, 0xFFFFFF7F, 0xFFFFFF80, 0xFFFFFFC0, 0xFFFFFFFF: not the five largest 32-bit patterns. Fix:
+   "and five near the top"; 140: "for the three of its seven patterns from 0xFFFFFF80 up".
+
+10. G  /tmp/bundle/fixits/138a/page.md @output, lesson.md 9-10 (warm-up): only run 2 is described as wrong.
+   broken.txt shows run 3 wrong too (0.3625 against 0.3500) and "FAIL: 2 of the 3 runs are wrong". Fix: name run 3 in
+   @output ("and the run of 4, 4, 16, 8 samples comes out 0.3625 against 0.3500") and in the warm-up text.
+
+11. S  diagrams.py route(): the Step 10 box reads "a pixel's", a cut-off label. Fix: "a pixel's stream" (box wide enough).
+
+12. S  diagrams.py 31 (stream figure): "shift by the top 4 bits, multiply" omits the XOR, the +4 and the final XOR-shift by
+   22, and is not what Step 2 says. Fix: "xorshift by 4 + top 4 bits, x 277803737, xorshift by 22".
+
+13. S  diagrams.py 51 (bands figure): band D gives "mean 0.5" but not its spread 1/6 = 0.167, which the other three boxes
+   give and make.out line 3 prints. Fix: add "spread 0.167".
+
+14. S  lesson.md 138 (why "+ 4u"): "the step can be undone" uses "step", which the page defined as the LCG step, for the
+   XOR-shift. Fix: "so the top 4 bits survive the XOR, and the XOR can be undone".
+
+15. S  lesson.md 48 ("the state shifted right by 4 plus its own top 4 bits"): can be read as (state >> 4) + top bits. Fix:
+   "the state shifted right by (4 + its own top 4 bits)".
+
+16. S  lesson.md 17-21 (outcome) and diagrams.py bands caption: "four bands that each test one kind of independence"; band
+   A tests the distribution (spread 1/sqrt(12)), not independence. Fix: "band A the spread of one number, B, C and D one kind
+   of independence each".
+
+17. S  lesson.md 33, 36, 46, 103-107: code spans written with " x " for multiplication (`Hash(x x 9781 ^ y x 6271 ...)`,
+   `state x 747796405 + 2891336453`, `(bits >> 8) x 2^-24`, `u x n`) are not code a learner could type, and "x x 9781"
+   reads as a typo. Fix: use * inside code spans, as Steps 8 to 10 and Lesson 136 do.
+
+18. S  Test139Random.cpp 68: Approx(0.99999994f) uses doctest's default epsilon (about 1.2e-5 relative) and accepts 1.0;
+   only the line above catches 1.0. The why row (lesson.md 154) says 0xFFFFFFFF "gives 0.99999994". Fix: compare exactly
+   with 1.0f - 0x1p-24f (0x3F7FFFFF).
+
+19. S  lesson.md 73 ("every spread within 0.0011"): the largest as-given deviation is 0.0009. Fix: "within 0.001".

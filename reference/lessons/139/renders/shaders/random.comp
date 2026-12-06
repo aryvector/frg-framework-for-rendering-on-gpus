@@ -1,0 +1,45 @@
+#version 460
+// Lesson 139's measurements: the engine's PCG in GLSL, on the GPU. Four bands, 64 columns each:
+//   A  each pixel's first number                          mean 0.5, spread 1/sqrt(12) = 0.289
+//   B  its first number, averaged over frames 0 to 63     mean 0.5, spread 0.289 / 8 = 0.036, if frames are independent
+//   C  64 draws from its stream, averaged                 mean 0.5, spread 0.036, if draws are independent
+//   D  0.5 + 2 (u - 0.5)(u_right - 0.5), with the pixel   mean 0.5, if neighbours are independent; spread 1/6
+//      to its right
+// Bit for bit the engine's PcgHash, NextUint and PixelRng: the CPU can predict every number drawn here.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D frame;
+
+uint PcgHash(uint v) {
+  const uint state = v * 747796405u + 2891336453u;
+  const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+uint NextUint(inout uint state) {
+  state = state * 747796405u + 2891336453u;
+  const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+float NextFloat(inout uint state) { return float(NextUint(state) >> 8u) * (1.0 / 16777216.0); }   // [0, 1), never 1
+uint PixelRng(uint x, uint y, uint width, uint frameIndex) { return PcgHash((y * width + x) ^ PcgHash(frameIndex)); }
+
+void main() {
+  const ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(frame);
+  if (any(greaterThanEqual(px, size))) return;
+  const uint x = uint(px.x), y = uint(px.y), w = uint(size.x), band = x / 64u;
+  float value;
+  if (band == 0u) {
+    uint s = PixelRng(x, y, w, 0u); value = NextFloat(s);
+  } else if (band == 1u) {
+    float sum = 0.0;
+    for (uint f = 0u; f < 64u; ++f) { uint s = PixelRng(x, y, w, f); sum += NextFloat(s); }
+    value = sum / 64.0;
+  } else if (band == 2u) {
+    uint s = PixelRng(x, y, w, 0u); float sum = 0.0;
+    for (uint k = 0u; k < 64u; ++k) sum += NextFloat(s);
+    value = sum / 64.0;
+  } else {
+    uint s = PixelRng(x, y, w, 0u), r = PixelRng(x + 1u, y, w, 0u);
+    value = 0.5 + 2.0 * (NextFloat(s) - 0.5) * (NextFloat(r) - 0.5);
+  }
+  imageStore(frame, px, vec4(vec3(value), 1.0));
+}

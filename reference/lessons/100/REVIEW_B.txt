@@ -1,0 +1,79 @@
+REVIEW_B of Lesson 100 "Dynamic state" (independent reviewer, 2026-11-11)
+
+SUMMARY: Steps 9 to 12 are sufficient against Test100DynamicState.cpp: every sentence part, VUID number, count and
+order the tests look for is a rule, the pseudocode follows the answer, the VUIDs on the page exist with the texts
+quoted. 1 error (a false reason in Step 9's hint), 4 gaps (an overstated VUID, two untested paths not labelled, two
+figures that give code), 3 suggestions.
+
+What I ran
+- python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/100 /home/you/gpud-course --out /tmp/work-0/rv/100.html
+  (built; byte for byte the page in the course); read as text; the figures mirror, determinant, tracker_record and
+  tracker screenshot with chromium and looked at.
+- Read lesson.md, B_NOTES.txt, the backup (outside Part 3 only the Step 8 table path changed, to
+  frg/src/Pipelines/DynamicState.cpp, as tools/modules.py says), the answer, DynamicState.hpp,
+  Test100DynamicState.cpp, sim/summary.json (1 new at Step 9, 2 at 10, 3 at 11, 2 at 12), renders/mutations.out and
+  mutations.py (what "dynamics: five" and "mirrors: one column wrong" change).
+- validusage.json: vkCmdDraw-None-07831, 07832, 07840 to 07845, 08608, dynamicPrimitiveTopologyUnrestricted-07500, and
+  None-08971 for each of the six vkCmdSet... commands; texts read in full.
+- Spec sources: features.adoc 166 ("vkGetPhysicalDeviceFeatures2 writes each member to a boolean value ...");
+  limits.adoc has dynamicPrimitiveTopologyUnrestricted (so "a limit" is right).
+- Lessons 05 Step 1 (the 1.3 floor), 08 Step 4 (the mirrored cube), 78 Step 7 (structures only for an extension the
+  device has) looked up: as cited.
+- Worked the test's rotate and swap matrices, and the reading mistakes, by hand (see 6).
+- check_api_names.py: 0 flagged. grep: no @write, @why, stale paths, include list; the quoted sentence parts with a
+  leading space (" is dynamic ...", " was set, ...") are plain text, not code spans, and render with their spaces.
+
+Findings
+
+1. E · Step 9, @hint. "Value-initialise them (`{}`): a field left as whatever was on the stack would be read as an
+   answer." False as a reason: vkGetPhysicalDeviceFeatures2 "writes each member" of every structure in the chain
+   (features.adoc 166), and the properties query likewise fills its structure, so no answer field is read
+   uninitialised. What a stack-garbage value breaks is pNext: an uninitialised pNext at the end of the chain is a
+   pointer the driver follows. Fix: "Value-initialise them (`{}`), so that the last pNext of the chain is null: the
+   query walks pNext, and a stack value there is a pointer to nowhere."
+
+2. G · Step 9, rule "the device's version only | the commands need the instance made for 1.3 as well (...
+   VUID-vkCmdSetCullMode-None-08971 and the same for each)". 08971 is "At least one of the following must be true":
+   the extendedDynamicState feature enabled, the shaderObject feature enabled, or the instance's apiVersion 1.3 or
+   later. The rule quotes the third alternative as if it were the whole requirement. (The text is old, kept; the
+   header's DynamicStateSupport::core13 comment says the same, which is not this lesson's file.) Fix: "the commands
+   need one of: the instance made for 1.3, or the extendedDynamicState (or shaderObject) feature enabled
+   (VUID-vkCmdSetCullMode-None-08971 ...); the engine's instance is always 1.3, since ...".
+
+3. G · Step 9, rule "without the extension, return at once: ... its structures are not asked for | ... The test expects
+   both false then, and fails on any error from the layer." The course's GPU has VK_EXT_extended_dynamic_state3 (the
+   topology test passed in sim/), so neither the early return nor a structure chained without the extension is
+   exercised here, and mutations.out has no such mutation. Lesson 101 Step 7 says exactly this for its twin
+   ("checked only by reading it"); here it is missing, and the two pages read as if they disagree. Fix: append "The
+   course's GPU has the extension, so this path is checked only by reading it." and list it in B_NOTES.
+
+4. G · Step 11, @figure tracker and @figure tracker_record (diagrams.py, kept unchanged). The flowchart's boxes are
+   code: "!bound_", "for each s in dynamic_: !Has(valid_, s)", "for each s in sinceBind_: !Has(dynamic_, s)"; the
+   record's box is BindPipeline line by line, "bound_ true; dynamic_ the list; from valid_, out what is not in it;
+   sinceBind_ cleared". The brief forbids exactly this ("a flowchart box 'if (!best ...)' is the answer"). Fix, in
+   diagrams.py: "is a pipeline bound?", "a dynamic state of the bound pipeline with no valid value?", "a state set since
+   the bind that the pipeline has static?"; and "BindPipeline: the new pipeline's dynamic states; values it fixes no
+   longer valid; nothing set since it" (the held pseudocode carries the lines).
+
+5. G · Step 11, rule "the names of those eight are their enumerators'...; any other state is "dynamic state N", N its
+   number | ... The tests look for each of the eight names." No test passes a ninth state, so "dynamic state N" and the
+   empty VUID for the rest are not exercised. Fix: append "; the form for any other state is checked only by reading
+   it." and list it in B_NOTES.
+
+6. S · Step 10, @idea. "The one trap is reading the matrix: it is stored column by column, so a row is every fourth
+   float." Read wholly the other way (the rows as m[0] m[1] m[2], m[4] m[5] m[6], m[8] m[9] m[10]) the code computes
+   the determinant of the transpose, which is the same number (the rule itself says so): that is no trap. The trap the tests catch is mixing
+   the two, as in mutations.py "mirrors: one column wrong" (a, b, c from m[0], m[1], m[2] with the other rows read
+   right), or the nine floats m[0] to m[8] taken as the 3 x 3, which brings in m[3] and loses m[10] (by hand: the
+   test's swap gives 0 and is called no mirror). Fix: "The one trap is reading the matrix: it is stored column by
+   column, so the 3 x 3 is not its first nine floats. Read it all one way, rows or columns: a matrix and its transpose
+   have the same determinant; mixing the two, or taking m[0] to m[8], gives another number."
+
+7. S · Step 12, rule "... with one state left out of it, both fail (renders/mutations.out, "dynamics: five")". The
+   mutation measured one omission: PRIMITIVE_TOPOLOGY replaced by VIEWPORT (mutations.py line 28). Fix: "with the
+   topology left out of it, both fail (renders/mutations.out, "dynamics: five")".
+
+8. S · Step 10, @figure determinant (outside the held parts): its caption gives the whole computation, the nine
+   indices and "a (e i - f h) - b (d i - f g) + c (d h - e g); below 0, the transform mirrors", which is Mirrors line
+   for line, as the hint and pseudocode give it again. The formula is mathematics a learner may need, so keeping it is
+   defensible; if the step is to be worked out, leave the letters and their indices and move the expansion to the hint.

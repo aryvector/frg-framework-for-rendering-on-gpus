@@ -1,0 +1,94 @@
+D_NOTES, Lesson 86 "Hierarchical depth and occlusion" (job D, 11 November 2026)
+
+Steps: Step 7 (the app, quick) converted, its rules in two groups; the old Step 8 (the shader, 7 @why rows, now some 15
+rules) is split into Step 8 "The pyramid" {think} (level 0, levels 1 to 5, the barriers, the depth in grey) and Step 9
+"The tests, and the kept objects" {think}; Run it is Step 10. Every build step is @job, @idea, (@figure), @rules,
+@checks, @hint, @pseudo, @mine, @seen. No other lesson, fixit or practice page cites Lesson 86's Steps 7 to 9 (grep:
+Lesson 87 cites the lesson, fixit 86a Step 2; unchanged).
+No shader was given in this lesson's folder. The README's scene block (local size, the image, SceneDepth, kRect,
+kDepth, kColour) stays given: it is the contract and the data the checks are worked out for, labelled as such.
+
+Backups: /tmp/work-0/d858690/d86/ (lesson.md.preD, diagrams.py.preD, README.md.preD, expected.spec.preD,
+expected.spec.preS, renders.preD, sim.preD, answer.preD, reference_app.preD).
+
+SCENE CHANGE (item D (c), made, measured): object C moved from texels (14, 14)-(17, 17) to (12, 14)-(15, 17), so that one
+texel read, the rectangle's first, is caught. Reason the old scene let it pass, measured: every object's four texels at
+its level held the same depth (variants.out "C at its old place, and one texel read": 7 of 7). Now C's first texel at
+level 1, (6, 7), covers level-0 texels 12-13 x 14-15, all occluder (0.3), while two of its four take in the hole (1.0).
+- answer/shader.comp, reference_apps/lesson86/shader.comp (equal without markers), the README's scene block: kRect[2].
+- expected.spec: C's check moved from (65, 65) to (61, 61), the texel (15, 15), over the hole and inside the new C;
+  title unchanged; why and hint extended (a test that reads only the first texel culls C). rgb 0 0 255 tol 4.
+- Measured on the new scene (variants.out, all re-run): the reference 7 of 7; one texel read 6 of 7, (61, 61) white
+  (lines 304-329); the nearest of four still 6 of 7, (61, 61) white; every other row as before. C at its old place
+  passes, with and without one texel read (330-339, 340-349): the evidence for the change.
+- renders/measure86.cpp: the same C, its label "C, partly over the hole", and a case 9, one texel read (make.out
+  143-149: C culled, the other four right). make.out lines 1-64 are unchanged but for C's label (every verdict and
+  texel count the same); cases 7 and 8 (races) differ, as they do from run to run; Step 4's text was rewritten for the
+  run shipped (see below).
+- diagrams.py: RECT, the test figure's C lines (and "its first, (6, 7), holds only 0.3: read alone, it culls C"), the
+  picture figure's check at (61, 61).
+- Later lessons: none copies this app or scene (grep "lesson86", "Lesson 86" in lessons/*/lesson.md, apps/*/README.md,
+  fixits). Fixit 86a (Lesson 87's warm-up) has its own CPU scene, "one behind the window", which still describes C.
+
+Added, with evidence (renders/variants.py; every run 11 November with MESA_SHADER_CACHE_DISABLE=true):
+- the pipeline without the set's layout: stage 4, exit code 139 after VUID-VkComputePipelineCreateInfo-layout-07988
+  (lines 350-363);
+- subgroups of 4 (LP_NATIVE_VECTOR_WIDTH=128): the reference 7 of 7; no barrier between the levels 5 of 7 in each of five
+  runs, B and C culled (at 8: B only, 6 of 7). The width is confirmed by a probe writing gl_SubgroupSize into every
+  pixel: 8 with the default vectors, 4 with 128 (lines 574-617, 618-661); renders/subgroups.sh/.out (vulkaninfo).
+- the barrier after the tests inside the if: passes 7 of 7 (undefined behaviour, named as such on the page and in the
+  README). Reason measured (item D (a)): the testers 0 to 4 are in the first subgroup llvmpipe runs; with the tests moved
+  to invocations 59 to 63, the barrier outside the if passed and inside it failed, 5 of 7, B and D undrawn (the last two
+  variants). No scene change can show it: which invocations test is the shader's choice. Not tried at subgroups of 4.
+- T: no culling (every object kept, as "every object at the top level" does) fails, 5 of 7.
+
+MESA SHADER CACHE (brief item, 11 November): my first runs had the cache on. With it off, the 4-wide "no barrier between
+the levels" result changed from 6 of 7 to 5 of 7 (the first was a cached 8-wide shader). Every number on the page is
+from the cache-off runs. renders/make.sh now exports MESA_SHADER_CACHE_DISABLE=true. Three cache-off runs of make.sh
+gave three different sets of race counts (scratch: /tmp/work-0/d858690/make86c.out, make86d1.out, make86d2.out); the
+shipped make.out is make86d2.out. Step 4 now says reads gave 0 (shown 0) or another value (?), that B read 0 and was
+culled while A read "no depth at all" and was kept, and that runs differ; "up to 105 wrong" and "some runs had every texel
+right" are gone, since this run has no fully right run.
+
+expected.spec (S): the stage-3 hint "barrier() after level 0, ..." and "Level 0 is SceneDepth, given" reworded. Backup
+expected.spec.preS. Plus the C check above. Seven picture checks and one method check, as before.
+
+README: rewritten: what you write, the given files, the contract (scene), what shader.comp must do in words, what the
+checks depend on, the failure table (with the new rows), what the checks cannot see (the barrier inside the if).
+
+appsim re-run (twice: after the scene change, and after the hint rewording; identical but for timestamps): step 0
+stage 2; step 7 stage 3; step 8 stage 5, 4 of 7 (the depth buffer, the background, A and E culled; B, C, D fail);
+step 9 all five stages, 7 of 7. @seen notes match. '"frg/' in chunks.json and the page: 0. Pictures 86-step-8.png (new,
+the grey alone) and 86-step-9.png.
+
+Checks: build.sh 86: built, 0 navigation, diagram, prose faults; mentions flagged 0 (after writing `SceneDepth(x, y)`,
+not the bare name, which the checker flags now that no course shader defines it); signatures found. Term links read:
+"moved" (four, wrapped). grep clean. Screenshots, 9 held parts opened, 390 and 1280 px: overflow 0, no errors:
+/tmp/work-0/d858690/shots/86-*.png. The shader figure redrawn in words, 600 wide; at 390 px whole.
+
+Could not verify here: Windows/MSVC, another GPU, subgroup sizes 16 to 64 (llvmpipe at 512 is broken). The Run-it
+sentence says the Windows run predates the module layout and the scene change.
+Independent review: scheduled by the maintainer (item N).
+
+FIX ROUND (11 November, answers REVIEW_D.txt; decisions approved by the coordinator)
+Decision 2, object F, the reviewer's: rectangle (17, 14)-(18, 16), depth 0.5, cyan, in the answer, reference_apps,
+the README's scene block (arrays of 6, kept[6], t < 6, the picture loop to 6), measure86.cpp (six objects, buffer of
+1424 words) and the figures. New check "F, hidden behind the occluder, is kept: the pyramid's test is conservative",
+pixel 73 61 rgb 0 255 255 tol 4. Measured (variants.out re-run whole, cache off): the reference 8 of 8 at both
+widths; every object at level 0, 7 of 8, and no pyramid at all, 7 of 8 (F only); nearest of four 6 of 8 (C and F);
+one texel read 7 of 8 (C: F's first texel takes in the hole); top level and the one-texel level 6 of 8; turned round
+2 of 8; no barrier between the levels 6 of 8 (B and F) in each of five runs, 5 of 8 at width 4 (B, C, F).
+make.out re-run with F (cache off): cases 1 to 6 and 9 as before, F's rows added (level 1: farthest 1.0, kept; level
+0, 6 texels, 0.3, culled; nearest, culled); the races of cases 7 and 8 differ, as every run does; Step 4 rewritten for
+this run (in case 8, C read 0 and was culled, A read no depth at all and was kept; in case 7, level 1 right at the end,
+A, B and F read no depth at all, E read 0). @terminal ranges: 30-45, 46-69, 150-157, 70-149.
+Findings: 1 [E] done (F). 2 [E] done: the subgroups-of-4 runs added (the barrier inside the if passes at 4; with the
+tests on the last invocations, 58 to 63 now, it fails 5 of 8 at both widths, outside it passes); the reason is now the
+reviewer's measured one, that this GPU runs a workgroup's subgroups in order; "nor this mistake with subgroups of 4"
+is gone. 3 [E] done: Step 9's idea says finer levels cull at least as much, level 0 being the exact test, which here
+culls F. 4 [G] done with 2. 5 [G] done (F; the README names the barrier inside the if only, which still passes).
+appsim re-run: step 8 now 4 of 8 (B, C, D, F fail), step 9 8 of 8; notes updated.
+Later lessons: none copies this app or scene. Fixit 86a has its own CPU scene.
+Runs and checks, fix round: appsim re-run; run_reference_apps.sh 85 86 90: "3 of 3 reference apps passing"; build.sh
+86: 0 faults, mentions flagged 0, signatures found; term links read; screenshots, 9 held parts opened, 390 and 1280 px,
+overflow 0, no errors (/tmp/work-0/d858690/shots2/). Backups of the pre-fix state: /tmp/work-0/d858690/fix/86/.

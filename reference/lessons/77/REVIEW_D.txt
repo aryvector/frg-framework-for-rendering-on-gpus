@@ -1,0 +1,146 @@
+REVIEW_D of Lesson 77 "Bandwidth as the limit" (independent reviewer, 11 November 2026)
+
+SUMMARY
+The split into Steps 7 (the runs and the check) and 8 (the clock) is good teaching. The check comes first, the clock
+second. A learner who has done Lesson 75 can write main.cpp and shader.comp from the jobs, ideas, figures and rules,
+and pass all five stages. The rules agree with the answer, expected.spec and RunApps. The answer without its markers
+equals reference_apps/lesson77. The eight added variants are what the page says they are.
+
+The main finding is the one the task asked about (finding 1). The clock the lesson teaches has no check, and a
+portable one exists. The app can write blue into each pixel when its two stamps differ. The specification promises
+that a later timestamp is not lower than an earlier one. Measured: the answer passes 5 of 5, and the app with no clock
+fails 0 of 5.
+
+There are two false or unsupported claims (findings 2 and 3), a stale "run on Windows" sentence (finding 4), a broken
+parenthesis the conversion made (finding 5), expected.spec hints that print the answer (finding 6), and Lesson 80's
+sentence (finding 7).
+Verdict: findings 1 to 7 should be settled before the lesson counts as done. Findings 1, 6 and 7 need the
+maintainer: they touch expected.spec and another lesson.
+
+What I ran
+- The page, built: python3 /tmp/bundle/lessonkit/lesson.py /tmp/bundle/lessons/77 /home/you/gpud-course --out /tmp/work-0/rvD/77.html
+    wrote /tmp/work-0/rvD/77.html
+  It matches the course's page except for the navigation (4 differing lines).
+- check_api_names.py: "mentions flagged: 1", which is lessons/34 (not this lesson). term_links.py on the course page:
+  every link is in its right sense.
+- Playwright, all 9 held parts pressed and held, 390 px: {"opened":9,"overflow":0,"wide":[],"brokenImgs":[],"errors":[]}
+  Figures: /tmp/work-0/rvD/r767783/shots/77-390-fig0.png to fig4.png.
+- Answer = reference: the appsim split at the last step equals reference_apps/lesson77, main.cpp and shader.comp
+  ("equal"). sim/chunks.json and the built page: 0 '"frg/'. step-7/8/9.txt match the @seen and @checks notes.
+- The registry: VUID-vkCmdWriteTimestamp-None-00830 ("All queries used by the command must be unavailable"),
+  -timestampValidBits-00829, VkComputePipelineCreateInfo-layout-07987, vkQueueSubmit2-commandBuffer-03878,
+  VkShaderModuleCreateInfo-pCode-08740: all present, as quoted.
+- The specification (1.3.275 chapters):
+  queries.adoc 1148 "values are written as an array of 32-bit values"; 1176 "may return VK_NOT_READY if there are
+  queries in the unavailable state"; 357-364 "A query is made available by the operation of ...
+  vkCmdWriteTimestamp"; 1792-1795 "Any timestamp write that happens-after another timestamp write in the same
+  submission must not have a lower value unless its value overflows"; 1811 "wrap back to zero".
+  synchronization.adoc 720-727: the 1.0 flags TOP_OF_PIPE ("specifies no stage of execution when specified in the
+  first scope") and BOTTOM_OF_PIPE ("equivalent to VK_PIPELINE_STAGE_ALL_COMMANDS_BIT ... in the first
+  synchronization scope").
+- Measurements re-read: make.out 1-21, app-run.txt 1-10 (14.61 against 8.04 ms; about 10 GFLOP/s), variants.out 1-239
+  (the times 9 to 185 ms against 1680 and 3366 ms; the added lines 93-239, as Step 5's table and the rules cite them).
+- My scratch course /tmp/work-0/rvD/r767783/course (the reference engine, as run_reference_apps.sh sets it up),
+  /tmp/work-0/rvD/r767783/v77/run.sh, output in v77/pos.out. The spec there has rgb 0 255 255 in place of
+  rgb 0 255 0 at all five checks:
+    the answer, blue when the time is above 0 (P.main.cpp): 5 of 5 passing; pixels [(0, 255, 255) x 5]
+    no clock (the answer after Step 7, lessonkit's own split): FAILED all five, 0 of 5 passing; pixels [(0, 255, 0) x 5]
+    the second stamp written before the dispatch: 5 of 5 passing; times 0.01 to 0.06 ms at every count
+
+Findings
+
+1. E (technique without a check, item T), Steps 5, 8 and 10, README, expected.spec. "No check reads a time", and every
+   clock mistake passes. A check that fails without the clock is portable if it asks only that the two stamps differ.
+   - Proposal: each count's pixel gets blue 255 when its second run's masked tick difference is above 0, and 0
+     otherwise. The five checks expect rgb(0, 255, 255). Measured: the answer passes 5 of 5; the app with no clock
+     (Step 7's split) fails all five, 0 of 5.
+   - Why it is portable: the specification says a timestamp write that happens-after another in the same submission
+     "must not have a lower value unless its value overflows" (queries.adoc 1792-1795). Timestamp 1, at BOTTOM_OF_PIPE,
+     has every earlier command in its first scope. So the masked difference is never negative, on any GPU. It is
+     above 0 whenever the dispatch of 4 Mi invocations takes at least one tick between the stamps. That is not
+     promised in words, but no GPU finishes 16384 groups inside one tick (the RX 9070 XT's period is not known
+     here). Say so on the page.
+   - What it does not catch, measured: both stamps before the dispatch still pass (0.01 to 0.06 ms, above 0). The
+     reads without WAIT or without 64_BIT also pass, by variants.out's logs. A check that the 1024-FMA run is
+     slower than the 4-FMA run would catch the first of these (0.03 against 0.06 ms in my run), but how much slower
+     it is on the RX 9070 XT is not measured. It is not portable until it is.
+   - Changes: Step 7's pixel rule, Step 8's time rule (and a rule that the pixel's blue is written), Step 5's table
+     row "no clock at all" (fails 0 of 5), Step 10's "does not check the timing code", the README, and the five
+     checks' expected colour. Their titles ("4 FMAs an element: right") need "and timed". If the maintainer prefers
+     to keep the green check alone, a second row (render size 5 2, blue at (k, 1)) gives the clock checks of its
+     own. That layout is not measured, but it is the same app logic.
+
+2. E (unsupported claim), Step 5, last paragraph, and README. "on another GPU some of them change the times: without
+   the wait, vkGetQueryPoolResults may answer VK_NOT_READY". The README says "(another GPU may answer VK_NOT_READY)".
+   In this app the read comes after ImmediateSubmit has waited for its fence, so both timestamp commands have
+   executed. "A query is made available by the operation of ... vkCmdWriteTimestamp" (queries.adoc 357-364). So no
+   GPU can answer VK_NOT_READY here. Step 8's own rule gives exactly this reason ("the stamps are written before they
+   are read").
+   Fix: "Here the wait is a safeguard: ImmediateSubmit has already waited, and a query is available once its
+   timestamp is written. Read before the work is done (Lesson 80, Step 3), the same call may answer VK_NOT_READY."
+
+3. G (item O, a missing barrier named as passing), Step 5's table ("no barrier to the host | passes, 5 of 5 | nothing
+   checks the CPU's reads") and Step 7's barrier rule ("Measured, without it: all five checks pass here"). A host
+   read without the barrier to HOST is a missing barrier: the specification does not make the shader's writes
+   available to the host without it. The page explains what the barrier does, but never says that leaving it out is
+   undefined behaviour that happens to work here.
+   Fix: "without it the CPU's read is not ordered after the shader's writes: undefined, and it passes here only
+   because ...".
+
+4. E (maintainer rule 7, item R), Step 10. "(Linux 11 November, Windows 10 November)". The notes say "the same app
+   files (unchanged since)", but reference_apps/lesson77/main.cpp changed on 11 November 11:47 (the include lines).
+   Fix: say that the Windows run predates that change.
+
+5. E (prose, made by the conversion), Step 2, lines 47-48. "(the maintainer's measurement, `renders/measure77.cpp`,
+   run by `renders/make.sh`; everything it printed is in `renders/make.out`:". The parenthesis is never closed. The
+   old text closed it after "not in your copy of the course)", which was taken out together with the ")".
+   Fix: put back the ")" before the colon.
+
+6. S (item S), expected.spec hints, which RunApps prints when a check fails:
+   - (0, 0): "fma(a, vec4(0.999, 0.998, 0.997, 0.996), vec4(0.001)), fmas / 4 times, then the four lanes added." This
+     is the answer's line.
+   - (1, 0): "push.fmas / 4 iterations of the four FMAs."
+   - (2, 0): "push.fmas / 4 iterations."
+   The last two also appear outside any held part on the page itself: Step 5's @terminal renders/variants.out 22-75
+   prints them (lines 35 and 43 of that file). The writer turned the same expression into words in Step 5's
+   table for that reason (item B).
+   Proposed: (0, 0) "The kernel and the CPU do the same arithmetic in the same order: the same multipliers, the same
+   addend, the same number of passes, the lanes added in the same order."; (1, 0) "How many passes of four FMAs make
+   the pushed count?"; (2, 0) "Is the loop's count read from the push constant, or written into the shader?".
+   "fma(a, b, c), not a * b + c" names what the check looks for, and can stay.
+   After the change, re-run variants.py, so that the @terminal 22-75 range still holds or moves with the text.
+
+7. E (cross-reference now false), Lesson 80, Step 1, line 41: "Lesson 77's benchmark used two of them, with
+   vkCmdWriteTimestamp, Vulkan 1.0's form, and did not explain them; this lesson is all of it." Lesson 77's Step 8
+   now explains them: ticks and the period, the valid bits and the mask, the reset, WAIT and 64_BIT, and the two
+   stages.
+   Proposed: "Lesson 77's benchmark used two of them, with vkCmdWriteTimestamp, Vulkan 1.0's form, and said in its
+   Step 8 what each part is for; this lesson measures each part and builds them into a timer of the engine's." Not
+   this lesson's file: for the maintainer. Lesson 80's Step 2 also still says "which is not in your copy of the
+   course", the stale phrase the writer listed.
+
+8. S, Step 8's rules, the stages. The rule cites "the specification's VkPipelineStageFlagBits2, as Lesson 80, Step 1
+   quotes it", but this app uses vkCmdWriteTimestamp with the 1.0 flags. Their page (synchronization.adoc 720-727)
+   says the same thing in other words. Fix: cite VkPipelineStageFlagBits: TOP_OF_PIPE "specifies no stage of
+   execution when specified in the first scope", and BOTTOM_OF_PIPE is ALL_COMMANDS there.
+
+9. S (item M), Step 9's rules. The output rule's reason holds the fma rule's reasons: "An FMA is two FLOPs, and what
+   expected.spec asks for. Vulkan's instruction for it 'is not required to be implemented in hardware as a fused
+   operation' ...". Fix: move those two sentences to the rule above ("a vec4 ... fma of itself ...").
+
+10. S, Step 5, last paragraph: "The clock's own mistakes pass, every one measured above: no clock at all, the stamps
+    read without waiting or in 32 bits, and the barrier to the host and the Invalidate left out." The barrier and the
+    Invalidate are not the clock's. Fix: "The clock's mistakes pass ... ; so do the barrier to the host and the
+    Invalidate left out."
+
+11. G, Step 5's table, row "without VK_QUERY_RESULT_64_BIT". The row gives only the run that came out near 2^64 ns
+    (18446744070933.22 ms). The same run also logged 1409.07 ms for 1024 FMAs run 1 (variants.out, line 163), where
+    the right kernel takes several seconds: low 32 bits that wrapped and still look like a time. That is the more
+    dangerous case. Fix: add it ("and 1409.07 ms for 1024 FMAs, a wrapped time that looks real").
+
+Checked and right (no finding): Steps 2 to 4 against make.out (7.22 GB/s, 35.47 GFLOP/s, 4.9 and 2.35, 15.09 and 1.36
+GB/s, 2.78 times, 22.62 against 9.92 and 24.06 against 9.93) and compiled.out; 16384 groups; 4,207 elements a count;
+the push block's offsets 0, 8 and 16 and the 24-byte struct; every exact string in the pseudocode; the hints name
+functions, not lines; Lessons 05 (Step 7), 11 (Step 5), 15, 16, 55 (Step 6), 56 (Step 8), 75, 76 (07987's crash) and
+80 (Steps 1 to 3). Kept: every number, VUID, quote and lesson reference of lesson.md.preD is on the page (scripted
+diff: none missing).

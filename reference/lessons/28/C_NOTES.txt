@@ -1,0 +1,82 @@
+JOB C notes, Lesson 28 "Samplers and filtering" (11 November 2026)
+Shape: Work it out (as Lesson 09). Originals kept beside: lesson.md.preC, diagrams.py.preC, lesson28.spec.preC,
+shaders.preC/, sim.preC/, images.preC/ (the old 28-step-11.png and 28-step-12.png, moved out of the course).
+
+WHAT CHANGED
+- Part 3 "Build it" (Steps 11 and 12) became "Part 3 · Work it out":
+  Step 11 · Linear filtering, whole {background}: the specification's formula as maths (u, v, i0, i1, j0, j1, α, β,
+    the clamp, the four-weight sum), a symbol table, and bullets carrying every old @why reason (the half texel,
+    floor not int(), the clamp on all four numbers with the upper end w - 1, the weights and the three mixes, which
+    checks catch a wrong-axis weight, each channel on its own, within 1 of the GPU).
+  Step 12 · Work it with numbers {think}: six @question blocks.
+  Step 13 · Your shader {think}: @practice (declarations given, rules, edge cases, @image 28-bilinear.png, command,
+    Done when), @hint, @answer = shaders/step-13.frag's main (substring checked), reasons, measured mistakes.
+  Step 14 · Run the checks (was 13).
+- The old final shader shaders/step-12.frag is now shaders/step-13.frag (unchanged text); step-11.frag removed (in
+  shaders.preC). sim re-run: step 13 13 of 13, final 13 of 13.
+- A wrong claim fixed: the old "Done when" said a hard-coded 8 passes all thirteen. Measured, it fails "The shader
+  asks the texture its size" (12 of 13). Step 14 now says only the swapped sizes pass, and that a hard-coded 8 is
+  caught.
+- Step 10 (the task) says what Part 3 does; header time and Before you start updated.
+- diagrams.py: route() Steps 1 to 9 / Step 10 / Steps 11 to 13 / Step 14 "13 of 13 checks".
+
+NUMBERS AND RUNS
+- Questions: turn/questions.py -> questions.out. Variants: turn/variants.py -> variants.out (16 runs; it also renders
+  the GPU's own linear filter for the comparison, and a 16 by 8 texture for the swapped-size test).
+- "14,239 of 65,536 differ, by at most 1" (answer against the GPU's filter): variants.out, same as make.out.
+- 28-bilinear.png: shadertool --headless 256 256, texels.png, nearest, no mips, clamp; identical to the check image.
+
+QUESTIONS: answer, tolerance, wrong answers excluded
+1. α at (100, 100): 0.6406, tol 0.005. Wrong: 0.1406 (no half), 0.3594 (1 - α).
+2. exact red at (100, 100): 100.5, tol 0.6 (takes 100, 100.5, 101). Wrong: 116.5/117 (no half), 112 (nearest),
+   80 (one texel), 91.5/92 (weights reversed).
+3. green at (40, 210) mixed down with α: 232.5, tol 0.6 (measured 233). Wrong: 210.5/211 (the right one).
+4. red at (5, 100): 16, tol 0.6. Wrong: 10.75/11 (i0 unclamped, zeros), 5.5/5 (int()), 89.5 (repeat).
+5. i1 at (250, 100) before the clamp: 8, tol 0.1. Wrong: 7 (already clamped).
+6. red at (48, 100) without the half: 64.5, tol 0.6 (measured 64). Wrong: 48.5/49 (with the half).
+Checked on the built page with Playwright: answers "Right.", every wrong answer above "Not yet".
+
+MISTAKES MEASURED (variants.out)
+  no half texel 5/13; int() for floor 10/13; first texel unclamped 10/13; second unclamped 10/13; clamped to size
+  10/13; mix down with the x weight 10/13; every weight from the other axis 9/13; top-right and bottom-left swapped
+  9/13 (same picture as the previous within 1: 700 pixels differ by 1); weights reversed 6/13; one texel only 6/13;
+  texture() with the bound sampler 5/13; a hard-coded 8 12/13.
+  PASS 13/13: the two sizes swapped (identical picture to the answer; on a 16 by 8 texture it differs at 65,464 of
+  65,536 pixels). The page says so.
+Gap (first round): SUPERSEDED. The reason given was wrong (REVIEW_C finding 6): a second spec catches it with no
+number on the page changed. See FIX ROUND.
+
+NOT VERIFIED / FOR THE MAINTAINER
+- Step 3's figure four() writes the three mixes as code-like text (mix(...)). It is a background figure I did not
+  change; it gives the answer's last three lines. Left as it was; say if it should become words.
+- Independent review (maintainer rule 6) still owed: I could not start a separate agent.
+- Checks run: build, check_api_names 0 flagged, check_prose 0, check_diagrams 0, term_links read, Playwright 390 and
+  1280 with held parts opened.
+
+
+FIX ROUND (REVIEW_C.txt, 11 November), with the coordinator's decisions. Backups: beforeR/.
+1 G (sizes swapped pass) - fixed: shader-specs/lesson28-6x4.spec, `lesson T28`, texels-6x4.png (Lesson 27's file),
+  pixel (100, 100) rgb(75, 50, 96) tol 1. Measured (turn/variants.out, every run also against this spec): answer 1/1
+  (75, 50, 96); sizes swapped 0/1 (50, 75, 96); hard-coded 8 0/1 (101, 101, 96); no half 0/1; mix down with x 0/1;
+  other axis 0/1; TR/BL swapped 0/1; weights reversed 0/1; one texel 0/1; texture() 0/1; int() and the three clamp
+  mistakes 1/1 (caught by the first spec). No mistake now passes both specs.
+2 E (Step 3's figure prints code) - fixed: four() in words, α and β as Step 11 names them; the "f.x in the code"
+  line is gone. Looked at rendered (Playwright element screenshot). Step 3's text "three mixes" now "three blends".
+3 E (u meant two numbers) - fixed: Steps 2, 5 and 6 keep u = coordinate x size; Step 11 now writes u, v = s x w,
+  t x h and p, q = u - 0.5, v - 0.5 (Step 4's p), with i0 = floor(p) and α = p - i0; its table has both rows; the
+  questions use p and q; the answer's `p` is the formula's p. Only Q6 uses u, on purpose (the half left out).
+4 E (Q2, Q4, Q6 answered above) - fixed:
+  Q2 now the exact red at (100, 100) on texels-6x4.png: 75.375, tol 0.6 (takes 75 and 75.4); refuses 50.25 (sizes
+     swapped), 100.5 (hard-coded 8), 91.375 (no half), 80 (nearest). Measured colours agree (variants.out).
+  Q4 now α at (5, 100) before the clamp: 0.6719, tol 0.005; refuses 0.3281 (the usual slip, |p|), 0.1719 (no half),
+     -0.3281 (int()). Step 11's bullet that printed p = -0.33 at pixel 5 now uses pixel 2 (-0.42), so it does not
+     give Q4's p.
+  Q6 now α without the half at (48, 100): 0.5156, tol 0.005; refuses 0.0156 (with the half), 0.4844 (1 - α); Step
+     6's printed red 64 gives 0.5, which is refused too.
+  turn/questions.py -> questions.out. Checked on the built page: answers "Right.", refused values "Not yet".
+5 E (renders/ ships the answer) - fixed: renders/.noship measure28.py and make.sh; ship_lessons.py 28 removed both.
+6 E (notes) - corrected above.
+7 S (outcome wording) - taken: "... until the thirteen checks ... and the one in lesson28-6x4.spec pass."
+Also: every main-spec hint rewritten without answer lines (e.g. the first no longer prints p = uv * vec2(size) - 0.5).
+Counts on the page: outcome, Step 10 (two specs, two commands), Step 13 (rules, edge cases, Done when), the answer's
+mistake list (two counts each), Step 14 Done when, route "13 and 1 checks". sim re-run: step 13 13 of 13.

@@ -1,0 +1,62 @@
+#version 450
+// The scene, in light: a harbour at dusk, a sky from night to the sun's glow, a sun, a row of houses with lit windows,
+// and the sea. Values above 1 are allowed: the sun is 40 times brighter than the sky beside it. The meter (meter.comp)
+// measures this picture, and the exposure (expose.comp) makes it fit a screen.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2D hdr;
+
+const float kSize    = 512.0;
+const float kHorizon = 330.0;   // the row where the sea begins
+const vec2  kSun     = vec2(300.0, 236.0);
+
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+void main()
+{
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const vec2 c = vec2(p) + 0.5;   // the pixel's centre
+
+    vec3 light;
+    const float sunDistance = length(c - kSun);
+    if (c.y < kHorizon)
+    {
+        // The sky: from night at the top to the sun's glow at the horizon, and the glow around the sun.
+        const float h = c.y / kHorizon;
+        light = mix(vec3(0.010, 0.014, 0.050), vec3(0.90, 0.36, 0.12), h * h * h);
+        light += vec3(1.6, 0.7, 0.25) * exp(-sunDistance / 40.0);
+        if (sunDistance < 22.0)
+            light = vec3(40.0, 30.0, 16.0);
+
+        // The houses: a row of roofs along the horizon, each 32 pixels wide and of its own height, with windows.
+        const uint house = uint(p.x) / 32u;
+        const float roof = kHorizon - 16.0 - float(Hash(house + 71u) % 40u);
+        if (c.y > roof)
+        {
+            light = vec3(0.020, 0.016, 0.030);
+            const ivec2 inHouse = ivec2(p.x % 32, 329 - p.y);   // from the house's left, from the horizon up
+            const ivec2 window = inHouse / 8;
+            const bool glass = inHouse.x % 8 >= 2 && inHouse.x % 8 < 6 && inHouse.y % 8 >= 2 && inHouse.y % 8 < 6;
+            if (glass && inHouse.y > 4 && Hash(house * 64u + uint(window.y * 4 + window.x)) % 3u == 0u)
+                light = vec3(3.0, 1.9, 0.8);
+        }
+    }
+    else
+    {
+        // The sea: dark, with the sun's path on it, broken into ripples.
+        const float d = (c.y - kHorizon) / (kSize - kHorizon);
+        light = mix(vec3(0.20, 0.08, 0.05), vec3(0.006, 0.010, 0.030), sqrt(d));
+        const float path = exp(-abs(c.x - kSun.x) / (14.0 + 60.0 * d));
+        const uvec2 q = uvec2(p);
+        const uint dash = Hash(q.y / 2u * 977u + (q.x + 7u * q.y) / 14u);
+        const float ripple = dash % 5u < 2u ? 1.0 : 0.15;
+        light += vec3(5.0, 3.2, 1.4) * path * ripple * (1.0 - 0.6 * d);
+    }
+    imageStore(hdr, p, vec4(light, 1.0));
+}

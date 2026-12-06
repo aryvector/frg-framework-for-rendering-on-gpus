@@ -1,0 +1,127 @@
+REVIEW1 of Lesson 82 "Indirect command buffers" (independent reviewer, 7 November 2026)
+
+SUMMARY: The answer, the 12 tests, fixit 81a (the warm-up) and fixit 82a (this lesson's own) all work, and every quote
+and VUID is word for word right. But the page says three times that the layer cannot see a command's firstInstance. That
+is false: with GPU-assisted validation, this same layer 1.3.275 reports VUID-VkDrawIndirectCommand-firstInstance-00501 for
+Step 2's case (my run). ValidateIndirectDraw also promises that each problem ends with "the same name the layer would
+print", for indexed calls too. That fails twice: the maxDrawIndirectCount problem has no VUID (the layer's is 02719), and
+an indexed call gets vkCmdDrawIndirect's VUIDs, not vkCmdDrawIndexedIndirect's (00528, 00539, 00540). Fixit 82a's own
+output shows the wrong ones, and a test enforces 00476 for an indexed stride.
+
+What I ran
+- Read /tmp/bundle/lessons/82/lesson.md, the built page lessons/82-indirect-command-buffers.html (as text; its 4
+  figures rendered with playwright/chromium, light and dark; no horizontal scroll at 390 px),
+  frg/include/frg/IndirectCommands.hpp, frg/tests/Test82Indirect.cpp, answer/src/IndirectCommands.cpp,
+  renders/{make.out, words.out, measure82.cpp, mutations.py, mutations.out}, sim/step-{0,7,8,9}.txt, final.txt, upto.txt
+  (801 of 801).
+- Every VUID against validusage.json: 02718, 02710, 00488, 00487, 00476 and 02709 are all exact (words.out agrees). I also
+  looked up VUID-vkCmdDrawIndirect-drawCount-02719, VUID-vkCmdDrawIndexedIndirect-drawCount-00528/00539/00540/02719 and
+  VUID-VkDrawIndirectCommand-firstInstance-00501 (texts in findings 2 and 3).
+- Spec quotes against Vulkan-Docs v1.3.275 (features.adoc 451-466, drawing.adoc 1267-1269): "The members of
+  VkDrawIndirectCommand have the same meaning as the similarly named parameters of vkCmdDraw.", the multiDrawIndirect
+  sentences, and the drawIndirectFirstInstance sentence. All are exact.
+- Counted mutations.out: 18 mutations (lines 2-19), 17 CAUGHT and 1 MISSED, as the page says.
+- Compiled renders/measure82.cpp as make.sh does (g++ -O1) and ran it once with
+  VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT (/tmp/work-0/rev82/gpuav.out, gpuav.err). Case 4
+  printed "the layer: VUID-VkDrawIndirectCommand-firstInstance-00501" ("If the drawIndirectFirstInstance feature is not
+  enabled, firstInstance must be 0"). Every other case printed what make.out shows.
+- Fixits 81a and 82a through a read-only copy of verify_fixits.sh (outputs in /tmp/work-0/revtools/fixitout): both
+  "ok". Their broken outputs are identical to the bundle's broken.txt.
+
+Findings
+
+1. E  lesson.md 63-65 (Step 2: "the layer said nothing: the rule was broken, and nothing showed it"), 76 (Step 3: "Step
+   2's first instance was in the buffer, where the layer does not look"), 170 (Step 9 @why: "the commands are only
+   visible before they go into the buffer"). Also the layout figure (diagrams.py 39: "it does not read the commands"),
+   IndirectCommands.hpp 10 ("It cannot check what is in the buffer") and 70-71 ("The layer cannot see them"), Test82
+   294, and Lesson 83 lesson.md 140 ("the layer cannot see a first instance once it is in the buffer").
+   What is wrong: the layer's default checks do not read the buffer, but the installed layer does have a check for
+   exactly this. Run with GPU-assisted validation, case 4 of measure82 printed "the layer:
+   VUID-VkDrawIndirectCommand-firstInstance-00501" (my run, see above; the string is also in
+   libVkLayer_khronos_validation.so).
+   Fix: qualify each one: "the layer's default checks do not read the buffer; its GPU-assisted validation, off by
+   default and slower, does, and reported VUID-VkDrawIndirectCommand-firstInstance-00501 for this case". Add a line to
+   make.out by a case run with GPU-AV, so the claim rests on a pasted run. Keep the CPU-side check, and give its reason
+   as "caught before the GPU runs, with the layer's usual settings".
+
+2. E  IndirectCommands.hpp 54-60 ("Every rule a vkCmdDrawIndirect (or indexed) call ... breaks, each problem ending with
+   the VUID the validation layer gives it"), lesson.md 154-155 (@why "the command's size passed in | ... the same check
+   serves both" and "the VUID at the end | the same name the layer would print, so the two can be matched"), and
+   Test82Indirect.cpp 231.
+   What is wrong: for vkCmdDrawIndexedIndirect the layer prints other VUIDs. validusage.json:
+   VUID-vkCmdDrawIndexedIndirect-drawCount-00528 (stride, "greater than or equal to
+   sizeof(VkDrawIndexedIndirectCommand)"), -00539 (size, one draw), -00540 (size, more than one). Only 02709, 02710,
+   02718 and 02719 have the same numbers for both, and even those carry the command's name in the VUID
+   (VUID-vkCmdDrawIndexedIndirect-...). The answer always writes "VUID-vkCmdDrawIndirect-...". Fixit 82a's broken output,
+   which the warm-up of Lesson 83 shows, prints "(VUID-vkCmdDrawIndirect-drawCount-00476)" and "...-00488" for an
+   indexed call. Test82Indirect.cpp 231 requires "00476" for a 20-byte command.
+   Fix: either (a) restrict the function to vkCmdDrawIndirect in the header and page, or (b) choose the names from
+   commandSize (16: vkCmdDrawIndirect 00476/00487/00488; 20: vkCmdDrawIndexedIndirect 00528/00539/00540) and test the
+   indexed names. Then re-run fixit 82a so its pasted output names the right VUIDs.
+
+3. E  IndirectCommands.hpp 54-58 says "each problem ending with the VUID", but the answer's maxDrawIndirectCount problem
+   (IndirectCommands.cpp 35-37) ends with no VUID. lesson.md 144-145 says only "one naming it".
+   Evidence: validusage.json VUID-vkCmdDrawIndirect-drawCount-02719, "drawCount must be less than or equal to
+   VkPhysicalDeviceLimits::maxDrawIndirectCount". The layer has it.
+   Fix: end that problem with "(VUID-vkCmdDrawIndirect-drawCount-02719)". Say so in "What you write" 3. Test it with
+   Ends(p, "02719") in "Many draws without multiDrawIndirect are reported".
+
+4. E  IndirectCommands.hpp 55: "(Lesson 82, Step 4)" for the VUIDs the layer gives. Step 4 is "commands written on the
+   GPU". The VUIDs are measured in Step 3 (lesson.md 67-77).
+   Fix: "(Lesson 82, Step 3)".
+
+5. E  lesson.md 74-76 (Step 3): "The course's GPU drew anyway, or drew what it could: 15 of 16 where the last command
+   did not fit, 2 where a stride of 12 made each command read part of the next".
+   What is wrong: (a) make.out 18-20, "an offset of 2 ... 15 draws seen", reads as one draw lost to the offset, but
+   measure82.cpp 756 asked for only 15 draws in that case (count 15). The output's title does not say so, so the reader
+   sees two "15"s and only one is "15 of 16". (b) With a stride of 12 all 16 commands drew. "2 draws seen" counts the
+   colours left on the target: commands 0-14 read firstInstance 6 (the next command's vertexCount) and all landed on
+   square 6, while command 15 landed on square 15. "Drew what it could: ... 2" says that only 2 drew.
+   Fix: (a) title case 6 "15 draws at an offset of 2" in measure82.cpp and re-run make.sh. (b) "with a stride of 12
+   every command read the next one's vertexCount as its first instance: 15 of them landed on square 6, so only 2 squares
+   show".
+
+6. G  Step 7 @why (lesson.md 132) and QueryIndirectLimits: the limits are what the GPU supports, not what the device
+   enabled.
+   What is missing: FRG::Devices::DeviceBuilder enables neither multiDrawIndirect nor drawIndirectFirstInstance unless the caller
+   chains them (DeviceFeatures in Device.hpp 26-52 has no field for them). So ValidateIndirectDraw(...,
+   QueryIndirectLimits(physical)) on a default frg device approves a 16-draw call that the layer rejects with 02718. That
+   is make.out case 5, the case this lesson measured. The page covers it with half a sentence in a @why ("which is the
+   caller's to say"). Lesson 83 does it right (enables the features "as the GPU has them"), but this page never shows
+   how.
+   Fix: in Step 7, say plainly: "these are what the GPU can do; if your device was made without a feature, set it false
+   in the IndirectLimits you pass, or the check will pass a call the layer refuses (Step 3, case 5)". Show the three lines
+   that enable both features with AddExtensionStruct.
+
+7. G  Edge case that no test pins: drawCount 0 with an offset past the end of the buffer. IndirectBytesNeeded(offset, 0,
+   ...) is the offset, so the answer reports "a buffer of N bytes, offset needed (VUID-vkCmdDrawIndirect-drawCount-00487)".
+   00487 is "If drawCount is equal to 1" and the layer would not print it for 0 draws. A learner who skips the size check
+   for 0 draws passes every test, and so does the answer.
+   Fix: decide what 0 draws means (the spec has no size rule for it) and test it.
+
+8. S  Step 4 (lesson.md 90-93): "(Lesson 85, Step 4 finds the same when a shader's buffer is not declared writeonly, as
+   this one's was not)". This is a forward reference: the learner cannot check it for three lessons. The claim it
+   carries (the layer sees a shader's writes only to a writeonly buffer) is measured only there.
+   Fix: measure it here (case 11 again with the buffer declared writeonly; one line in make.out), or say only what this
+   lesson measured and move the explanation to Lesson 85.
+
+9. S  Step 5 (lesson.md 99-105): "The CPU's work went from about 5.7 ms ...". make.out 44 says "the layer on", but the
+   prose does not say that the validation layer's own per-call checks are part of the 5.7 ms. With GPU-assisted
+   validation on, my run gave 55.156 ms for the same 4096 vkCmdDraw. So the absolute number depends heavily on the
+   layer's settings, and the ratio is not what a release build sees.
+   Fix: add "with the validation layer on, whose checks are part of each call's cost; without it both numbers are
+   smaller (not measured here)".
+
+10. S  Layout figure (diagrams.py 24-41): "offset" and "stride: ..." are two plain labels on one line with no brackets or
+   arrows marking the spans they name. At 1100 px "offset" ends a few pixels before "stride" begins, so the two read as
+   one sentence.
+   Fix: draw a bracket under the offset (buffer start to command 0) and one under the stride (start of command 0 to start
+   of command 1), each with its label.
+
+11. S  Fixit 82a (this lesson's own, Lesson 83's warm-up): main.cpp line 1 calls it "Eight indexed draws in one call."
+   Its title on the page and in fixit.txt is "The batch loses its instances". After finding 2 is fixed, its broken.txt
+   must be regenerated.
+
+12. S  Fixit 81a (this lesson's warm-up): see Lesson 81 REVIEW1, finding 14. main.cpp line 1's title "What the overlay
+   shows" is not the page's title. Hud.hpp's comment says the compute statistic "is asked for first", but kHudStatistics
+   names VERTEX first.
